@@ -259,6 +259,12 @@
   "remaining": [
    "Windows の上書きの表 nt/builder の 1 歩（開発者の PC #13）は、品質データの名前だけを手で「品質データ」に直し指紋を書き直した（Windows の CI で --take-nt を取り直すまでのつなぎ。push していないので CI は流していない）",
    "クレーム台帳・検査成績はファイルの無い作り物なので、その札の一覧は「読めませんでした」（撮る場面の形）"
+  ],
+  "checks": [
+   "main（版 3.127.0・80e960d）を取り込んだ後に流した。check-all --verify（scratchpad/qtab/check1）: js-check・compileall・cargo-build・no-slow-hook・ruff・fmt-clippy・py-tests（Ran 94・OK）・bundle-tests（Ran 13）・cargo-test・nt-shape・ci-shape はどれも終了コード 0",
+   "verify・verify-local は 1 度目に終了コード 1。共有の desktop/target/debug/LotScope が版 3.129.0 の係の物に置き換わっていた（exe の版の字 3.129.0。自己診断が「試験の版」と読んだ）。自分の作業フォルダで組み直した exe（版の字 3.128.0）で流し直して、どちらも終了コード 0・FAIL 0（12-verify-rerun.log・13-verify-local-rerun.log）",
+   "check-all --ui-only（scratchpad/qtab/check1-ui）: ui-build・ui-check・ui-xss・ui-narrow・ui-dashwait がどれも終了コード 0（計 742 秒）",
+   "評価関数（取り込んだ後）: ui-eval-qualitytab・qualitygroup・srclist・tabs・unify・sources・join がどれも終了コード 0・NG 0。取り込む前: equiporder・schedule・worklog-heal・narrow・recommend・excel・json・toolbar・reopen・unsaved・virtual・colfilter・slicer・drill・allrows も終了コード 0"
   ]
  }
 }
