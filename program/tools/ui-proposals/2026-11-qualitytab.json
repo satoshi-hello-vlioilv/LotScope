@@ -237,5 +237,28 @@
    "advice": "1 位は C（80.8）で合格点に届いた。作るときに直す所: (1) 2 段目の帯を見出しの帯と同じ左右の端（全幅）にそろえ、左の淡い地を無くす。(2) 品質関係の元を足す道が「データ元を管理…」だけなので、D の「＋ ここに足す」を名前のあるグループの見出しにだけ足す（グループなしには付けない）か、2 段目の右に「＋ データ元を足す」を置く。(3) 2 段目の無い画面（仕掛・実績）との一覧の上の高さの差を、切り替えで画面が上下に跳ねないように確かめる。(4) 暗い 2 段目の「データ元を管理…」の字と枠のコントラストを 4.5 以上に保つ。(5) 品質データの欄の頭（題）が送り位置で隠れる（どの案も・今も）のは、欄を開いたとき題が見える位置へ送る。(6) 移した後に 1 度だけ知らせる（F の帯）は、作るなら 1 段・ボタンの形をそろえて添えてよい"
   }
  ],
- "evaluator": "採点係（別のエージェント。案を作っていない）。作った者の画像は使わず、自分で撮った: TPA_UI_EXE=<scratchpad>/qtab/ui_serve（作業場所の ui_serve が片付けで消えていたので写しを使った） TPA_UI_PROGRAM=<作業場所>/program node program/tools/ui-variants.mjs <出力> program/tools/ui-proposals/2026-11-qualitytab.mjs --from qt-add --states qt-add,qt-tabs,qt-card,qt-src,qt-menu,qt-edit を、既定（1728）・--view 1536x864・--view 1280x720 で 1 回ずつ。今は ops の無い案 1 つ（key now）を --states に qt-manual も足して同じ大きさで撮った。終了コードはどれも 0・時間切れなし・metrics の cut はどれも 0。出力は /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/qtab/score1-1728・score1-1536・score1-1280。全案を並べた画を見た後、qt-tabs・qt-card の上の段を 3 つの大きさで並べ、qt-src・qt-menu・qt-edit を 1 枚ずつ開き、C の 2 段目のつながり・B と D の表のグループの見出し（1280）・F の右クリックの添え書き・E の「働き」の段は PIL で切り出して拡大して見た"
+ "evaluator": "採点係（別のエージェント。案を作っていない）。作った者の画像は使わず、自分で撮った: TPA_UI_EXE=<scratchpad>/qtab/ui_serve（作業場所の ui_serve が片付けで消えていたので写しを使った） TPA_UI_PROGRAM=<作業場所>/program node program/tools/ui-variants.mjs <出力> program/tools/ui-proposals/2026-11-qualitytab.mjs --from qt-add --states qt-add,qt-tabs,qt-card,qt-src,qt-menu,qt-edit を、既定（1728）・--view 1536x864・--view 1280x720 で 1 回ずつ。今は ops の無い案 1 つ（key now）を --states に qt-manual も足して同じ大きさで撮った。終了コードはどれも 0・時間切れなし・metrics の cut はどれも 0。出力は /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/qtab/score1-1728・score1-1536・score1-1280。全案を並べた画を見た後、qt-tabs・qt-card の上の段を 3 つの大きさで並べ、qt-src・qt-menu・qt-edit を 1 枚ずつ開き、C の 2 段目のつながり・B と D の表のグループの見出し（1280）・F の右クリックの添え書き・E の「働き」の段は PIL で切り出して拡大して見た",
+ "self_check_built": {
+  "images": "/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/qtab/built-1728・built-1536・built-1280（作った後。版 3.128.0。now.mjs〈ops の無い案〉で撮った *-light-now.png）と before-1728・before-1536・before-1280（作る前。版 3.126.0）",
+  "how_to_shoot": "TPA_UI_EXE=<組んだ ui_serve の写し> TPA_UI_PROGRAM=<作業場所>/program node program/tools/ui-variants.mjs 出力 now.mjs --from qt-add --states qt-add,qt-tabs,qt-card,qt-src,qt-menu,qt-edit,qt-addform,qt-wip,qt-out を 1728・--view 1536x864・--view 1280x720 で（作る前は qt-manual も）",
+  "seen": [
+   "qt-tabs（3 つの大きさ）: 見出しの「品質」のタブは 1 つで 2 番目（前の #tabList）。選んだタブは地の色のまま上の青緑の線で、見出しから続く全幅の暗い 2 段目へつながる。2 段目は 品質データ（選ばれて一覧の地の色）・クレーム台帳・検査成績、右に「＋ データ元を足す」「データ元を管理…」。一覧は 1,500 件。作る前の「品質」が 2 つ並ぶ紛らわしさ（before-*/qt-tabs）は無い。1280 でも見出しが 1 段で「終了」まで見える",
+   "qt-card: 2 段目の札「クレーム台帳」が選ばれ、見出しの「品質」は選ばれたまま（ファイルの無い作り物なので一覧は「読めませんでした」。作る前と同じ場面）。作る前にあった札の段の頭の「品質」の字（札に見えた）は無い",
+   "qt-src: データ元の表は グループなし（実績・仕掛・スケジュール）→ 品質（品質データ〈錠〉・クレーム台帳・検査成績）→ マスタ。名前のあるグループの見出しに「＋ ここに足す」・グループなしには無い。1280 でも見出しの行が 1 段",
+   "qt-menu: 品質データの右クリックの「グループ（押すと移す）」で ✓ 品質。最後の 1 行は「消す・タブを外すはできません（グループに入れる・移す・並べるはほかの元と同じ）」",
+   "qt-edit: 欄の頭の題「品質データ」が見える（1 回目の撮りでは 1536・1280 で「名前とタブ」の段を開くと題が上へ隠れたので直して撮り直した）。説明は「品質データは消せません。グループ（既定は「品質」）・並び・名前・タブを出す人は、ほかのデータ元と同じに変えられます（グループなしへ移すと、見出しに決まったタブが戻ります）」（1280 では 2 段の文。段落なので折り返しは想定どおり）。グループの札は なし・品質 ✓・マスタ・＋ 新しいグループ…",
+   "qt-addform: 2 段目の「＋ データ元を足す」でマスタ管理のデータ元が開き、表の下の「データ元を足す」の欄が題の見える位置まで送られ、名前とタブの要約が「グループ 品質」",
+   "qt-wip: グループに入っていない仕掛も 2 段目に札 1 枚「仕掛」と「データ元を管理…」。2 段目と一覧の面・絞り込みの段の位置は品質データの画面と同じ（ui-eval-qualitytab の ⑥ で ±1px を測った）",
+   "qt-out: 品質データをグループなしへ出すと、見出しの 2 番目が決まったタブ「品質データ」（2 段目は札 1 枚）に戻り、グループ「品質」はマスタの後ろの汎用のタブ。1280 ではスケジュールが「ほか 1 ▾」にまとまり、「終了」まで見える"
+  ],
+  "fixed": [
+   "1 回目の撮り: 1536・1280 の qt-edit で欄の題が上へ隠れた（段を開くと段の見出しを頭へ送っていた）→ 段の見出しの上に題が近ければ題まで戻す（master-sources.js の openSecAt）。撮り直して 3 つの大きさで題が見える",
+   "評価関数で見つけた割れ: マスタ管理を開いたときの送り先の印が無いと頁の誤り（focus.startsWith）→ 直した。1536 で見出しの右端が小数で 1.25px はみ出した（manySources の形）→ fitTabs のはみ出しの見方に右端の部品の縁を足した",
+   "前からの評価関数を新しい形に合わせた（品質データの名前・#tabList がグループのタブ・札の段の頭の字が無い・品質データの入ったグループの並び・結合した表が元に付いて「品質」）: qualitygroup・srclist・unify・sources・join・excel・json"
+  ],
+  "remaining": [
+   "Windows の上書きの表 nt/builder の 1 歩（開発者の PC #13）は、品質データの名前だけを手で「品質データ」に直し指紋を書き直した（Windows の CI で --take-nt を取り直すまでのつなぎ。push していないので CI は流していない）",
+   "クレーム台帳・検査成績はファイルの無い作り物なので、その札の一覧は「読めませんでした」（撮る場面の形）"
+  ]
+ }
 }
