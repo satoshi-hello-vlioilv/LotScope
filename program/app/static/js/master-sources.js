@@ -69,6 +69,9 @@ function stateOf(s) {
 }
 const roleChip = (s) => (s.kind === "view" ? '<span class="sr-role is-view">結合した表</span>' : s.group || s.name.includes(s.role) ? "" : `<span class="sr-role">${escapeHtml(s.role)}</span>`);
 const canHide = (s) => s.key !== "lot" && s.key !== "work";
+/* 既定のグループ（窓の groupDefault: 品質データは「品質」。版 3.128.0）・役割「マスタ」の元は「マスタ」。グループなしへ出すときは「-」（既定へ自動で戻らない） */
+const defGroup = (s) => (s && (s.groupDefault || (s.role === "マスタ" && s.kind !== "view" && s.key !== "lot" ? "マスタ" : ""))) || "";
+let addGroup = "";       // 足す欄を開いたグループ（2 段目・グループの見出しの「＋ データ元を足す」「＋ ここに足す」。版 3.128.0）
 /* 動かせる（並べる・グループへ移す。版 3.122.0）: 実績だけは決まった置き場（グループなしのいちばん上）。品質も動かせる（消す・タブを外すはできない）。
    結合した表は元のグループに並ぶ（窓が元のグループで返す）ので、並べられるがグループは元に付いて動く */
 const movable = (s) => s.key !== "work";
@@ -119,7 +122,7 @@ function placeMovedBar(d) {
 function movedBar(d) {
   const m = lastMove, s = m && d.items.find((x) => x.key === m.key);
   if (!s) return "";
-  const where = !s.listed ? "見出しのタブには出していません" : m.to ? `見出しでは「${escapeHtml(m.to)} › ${escapeHtml(s.name)}」のタブで開きます` : "見出しに 1 つのタブで出ます";
+  const where = !s.listed ? "見出しのタブには出していません" : m.to ? `見出しの「${escapeHtml(m.to)}」のタブの 2 段目に「${escapeHtml(s.name)}」の札で並びます` : "見出しに 1 つのタブで出ます";
   return `<div class="sr-moved" id="srMoved" role="status"><b>✓ ${escapeHtml(s.name)}を${m.to ? `「${escapeHtml(m.to)}」` : "グループなし"}へ移しました</b>`
     + `<span>${where}${m.views.length ? `・結合した表「${escapeHtml(m.views.join("・"))}」も一緒に移りました` : ""}</span>`
     + `<button type="button" class="sr-mundo" data-sr-undo>元に戻す</button><button type="button" class="sr-mx" data-sr-mx aria-label="帯を閉じる" title="帯を閉じる">×</button></div>`;
@@ -137,10 +140,22 @@ async function renderSources({ notice = null, keepMove = false } = {}) {
   // ほかの画面の「データ元を開く」から来たとき: その元を開いて見せる（"others" は、そのほかの接続の見出しへ送る）
   const focus = mstate.focus; mstate.focus = "";
   if (focus && focus !== "others" && d.items.some((s) => s.key === focus)) { openKey = focus; openOther = null; openSec = "conn"; }
+  if (focus.startsWith("+:") && d.canEdit) { openKey = "+"; openOther = null; openSec = "conn"; addGroup = focus.slice(2); }
   paintSources(notice);
   if (focus === "others") box.querySelector(".sr-oh")?.scrollIntoView({ block: "start" });
-  else if (focus) box.querySelector(".sr-card.is-open:not(.sr-other)")?.scrollIntoView({ block: "nearest" });
+  else if (focus) showCardHead();
 }
+/** 開いた欄の頭（題）が見える位置へ送る（版 3.128.0。前は段を開くと題が上へ隠れることがあった。採点 2026-11-qualitytab の advice 5） */
+function showCardHead() {
+  const card = document.querySelector("#masterSettings .sr-card.is-open:not(.sr-other)");
+  if (!card) return;
+  let sc = card.parentElement;
+  while (sc && sc !== document.body && !/(auto|scroll)/.test(getComputedStyle(sc).overflowY)) sc = sc.parentElement;
+  if (!sc || sc === document.body) { card.scrollIntoView({ block: "nearest" }); return; }
+  const top = card.getBoundingClientRect().top - sc.getBoundingClientRect().top;
+  if (top < 0 || top > sc.clientHeight - 120) sc.scrollTop += top - 8;
+}
+let headShown = null;    // 題を見せた欄（同じ欄を描き直しても送り位置を動かさない）
 function paintSources(notice = null) {
   const d = mstate.data.sources, box = $("#masterSettings"), can = d.canEdit && !shareDown();
   const names = Object.fromEntries(d.items.map((x) => [x.key, x.name]));
@@ -181,6 +196,7 @@ function paintSources(notice = null) {
     const shut = cc.has(g) && !q;
     const head = `<tr class="sr-gh" data-group="${escapeHtml(g)}"><td colspan="${COLS}" title="${g ? `見出しの「${escapeHtml(g)}」のタブの中に、出すデータ元が札で並びます` : "見出しに 1 つずつタブが出ます"}"><button type="button" class="sr-gt" data-sr-fold="${escapeHtml(g)}" aria-expanded="${!shut}">${shut ? "▸" : "▾"}</button>`
       + `<b>${g ? escapeHtml(g) : "グループなし"}</b><small>${list.length} 件・出す ${on}${g && dirs.length === 1 && dirs[0] ? `・${escapeHtml(dirs[0])}` : ""}</small>`
+      + (g && can ? `<button type="button" class="sr-gren" data-sr-gadd="${escapeHtml(g)}" title="グループ「${escapeHtml(g)}」に入れてデータ元を足します">＋ ここに足す</button>` : "")
       + (g && can ? `<button type="button" class="sr-gren" data-sr-rename="${escapeHtml(g)}">名前を変える</button><button type="button" class="sr-gren is-danger" data-sr-gdel="${escapeHtml(g)}" title="グループをやめます（中のデータ元は消えず、グループなしへ移ります）">グループを消す</button>` : "")
       + (can && list.some(canHide) ? `<span class="sr-gall"><button type="button" class="sr-gren" data-sr-all="1" data-g="${escapeHtml(g)}"${on === list.filter(canHide).length + list.filter((x) => !canHide(x)).length ? " disabled" : ""}>全部出す</button>`
         + `<button type="button" class="sr-gren" data-sr-all="0" data-g="${escapeHtml(g)}"${list.filter((x) => canHide(x) && x.listed).length ? "" : " disabled"}>全部出さない</button></span>` : "") + "</td></tr>";
@@ -201,6 +217,9 @@ function paintSources(notice = null) {
   bindOthers(box, d);
   const open = box.querySelector(".sr-card.is-open:not(.sr-other)");
   if (open) bindSourceForm(open, d.items.find((x) => x.key === openKey) || null, can, openKey === "+view");
+  if (open && headShown !== openKey) showCardHead();
+  headShown = open ? openKey : null;
+  if (openKey !== "+") addGroup = "";
 }
 /* そのほかの接続（版 3.58.0。データ元ではない所: ロット問い合わせ・更新の置き場・ブラウザ。前の「参照先」のタブ）。
    データ元の行と同じ形（名前・いま効いている値・変える…）で並べ、開くとその行が欄になる。値は参照先の項目（PUT /api/settings/<項目>） */
@@ -272,7 +291,8 @@ function bindList(box, d, can) {
   box.querySelectorAll("[data-sr-fold]").forEach((b) => { b.onclick = () => toggleCollapsed(b.dataset.srFold); });
   const sr = $("#srSearch");
   if (sr) TPA.onText(sr, (el) => { search = el.value; const at = el.selectionStart; paintSources(); const n = $("#srSearch"); if (n) { n.focus(); try { n.setSelectionRange(at, at); } catch (_) { /* 選べない */ } } });
-  const add = $("#srAdd"); if (add) add.onclick = () => open("+", "データ元を足す");
+  const add = $("#srAdd"); if (add) add.onclick = () => { addGroup = ""; open("+", "データ元を足す"); };
+  box.querySelectorAll("[data-sr-gadd]").forEach((b) => { b.onclick = () => { const g = b.dataset.srGadd; if (openKey === "+" && addGroup === g) return; addGroup = g; if (openKey === "+") { paintSources(); return; } open("+", "データ元を足す"); }; });
   placeMovedBar(d);
   const view = $("#srView"); if (view) view.onclick = () => open("+view", "結合した表を作る");
   const grp = $("#srGroup"); if (grp) grp.onclick = () => askName("", (name) => { if (!newGroups.includes(name)) newGroups.push(name); paintSources(); notice("ok", `✓ グループ「${escapeHtml(name)}」を作りました。⠿ を引いてデータ元を入れてください（入れるまでは保存されません）。`); });
@@ -414,8 +434,8 @@ async function moveTo(key, { group, near = null, after = false, undo = false }, 
   const views = items.filter((x) => x.kind === "view" && x.base === key).map((x) => x.name);
   if (s.key === "wip" || s.kind !== "folder") {
     // 役割「マスタ」の元をグループなしへ出すときは「-」（グループを消した印。「マスタ」へ自動で戻らない。版 3.58.0）
-    const want = !group && s.role === "マスタ" ? "-" : group;
-    if ((s.groupSet || "") !== want && !(s.role === "マスタ" && !s.groupSet && group === "マスタ")) {
+    const want = !group && defGroup(s) ? "-" : group;
+    if ((s.groupSet || "") !== want && !(!s.groupSet && defGroup(s) && group === defGroup(s))) {
       if (!(await quick(s, { "グループ": want }))) return;
     }
   }
@@ -561,7 +581,7 @@ function equipSummary(s) {
 function formOf(s, can, isView = false) {
   const d = mstate.data.sources, dis = can ? "" : " disabled";
   const view = isView || (s && s.kind === "view");
-  const v = s || { name: "", role: "その他", equipColumn: "", equipMode: "そのまま", listed: true, groupSet: "", base: "" };
+  const v = s || { name: "", role: "その他", equipColumn: "", equipMode: "そのまま", listed: true, groupSet: isView ? "" : addGroup, group: isView ? "" : addGroup, base: "" };
   const opt = (list, cur) => list.map((x) => `<option${x === cur ? " selected" : ""}>${escapeHtml(x)}</option>`).join("");
   const groups = [...new Set(d.items.map((x) => x.group).filter(Boolean).concat(newGroups))];
   // 段 1: 名前とタブ
@@ -570,7 +590,8 @@ function formOf(s, can, isView = false) {
   const nameSec = `<label><span>表示名${s && s.builtin ? "（空なら元の名前）" : ""}</span><input class="ps-input" data-sr="name" value="${escapeHtml(v.name)}" placeholder="${view ? "例: 品質＋製造条件" : s && s.builtin ? escapeHtml(s.name) : "例: 製造条件マスタ"}" maxlength="24"${dis}></label>`
     + (view ? `<label><span>元（この表の行）</span><select data-sr="base"${dis}${s ? ' title="元を替えるときは、結合した表を作り直してください"' : ""}>${bases.map((b) => `<option value="${escapeHtml(b.key)}"${b.key === curBase ? " selected" : ""}${s && b.key !== curBase ? " disabled" : ""}>${escapeHtml(b.name)}${b.listed ? "" : "（出さない）"}</option>`).join("")}</select></label>`
       : s && s.builtin ? "" : `<label><span>役割</span><select data-sr="role"${dis}>${opt(d.roles, v.role)}</select></label>`)
-    + (fixedTab(s) ? `<p class="ps-hint">見出しのタブ「${escapeHtml(v.name)}」はアプリの決まったタブなので、外せません（出す人はアクセス権限の「見出しのタブ」で決めます）。${groupable(s) ? "グループに入れると、そのグループのタブの中に札で並びます。" : ""}</p>`
+    + (fixedTab(s) && s.key === "lot" ? `<p class="ps-hint">${escapeHtml(v.name)}は消せません。グループ（既定は「${escapeHtml(s.groupDefault || "品質")}」）・並び・名前・タブを出す人は、ほかのデータ元と同じに変えられます（グループなしへ移すと、見出しに決まったタブが戻ります）。</p>`
+      : fixedTab(s) ? `<p class="ps-hint">見出しのタブ「${escapeHtml(v.name)}」はアプリの決まったタブなので、外せません（出す人はアクセス権限の「見出しのタブ」で決めます）。${groupable(s) ? "グループに入れると、そのグループのタブの中に札で並びます。" : ""}</p>`
       : `<label><span>見出しのタブ</span><select data-sr="listed"${dis}><option value="1"${v.listed ? " selected" : ""}>出す</option><option value="0"${v.listed ? "" : " selected"}>出さない（結合・ダッシュボードだけに使う）</option></select></label>`)
     + (groupable(s, view) ? groupField(v, groups, dis) : "");
   const nameSum = `${escapeHtml(v.name || (view ? "（名前を入れる）" : "（名前を入れる）"))}<i>・</i>${fixedTab(s) ? "いつも出す" : v.listed ? "タブに出す" : "タブに出さない"}${v.group ? `<i>・</i>グループ ${escapeHtml(v.group)}` : ""}${view ? `<i>・</i>元 ${escapeHtml((bases.find((b) => b.key === curBase) || {}).name || "")}` : ""}`;
@@ -612,7 +633,7 @@ function formOf(s, can, isView = false) {
 /* 欄のグループ（版 3.122.0。決め方: ui-proposals/2026-11-qualitygroup の J）: 札で選ぶ（なし・今あるグループ・＋ 新しいグループ…）。
    値は隠した欄（data-sr="group"。保存していない変更の見張りも同じ）。役割「マスタ」の元の「なし」は「-」（グループを消した印） */
 function groupField(v, groups, dis) {
-  const cur = v.group || "", raw = v.groupSet || "", none = v.role === "マスタ" ? "-" : "";
+  const cur = v.group || "", raw = v.groupSet || "", none = defGroup(v) ? "-" : "";
   const chip = (g, label) => `<button type="button" role="radio" class="sr-gchip" data-sr-gpick="${escapeHtml(g)}" aria-checked="${g === cur}"${dis}>${escapeHtml(label)}</button>`;
   return `<div class="sr-gfield"><span class="sr-glab" id="srGLab">グループ</span><div class="sr-gchips" role="radiogroup" aria-labelledby="srGLab" data-none="${none}">`
     + chip("", "なし") + groups.map((g) => chip(g, g)).join("")

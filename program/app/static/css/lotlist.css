@@ -476,7 +476,29 @@ tr.ll-ghead[aria-expanded="false"] .ll-gtog{transform:rotate(-90deg)}
 .ll-equipbar.is-sortable .eq-chip:not(.is-missing){cursor:grab}
 .eq-hint{flex:none;padding-bottom:9px;font-size:11.5px;color:var(--muted);white-space:nowrap}
 .eq-chip.is-dragging{background:var(--surface);color:var(--ink);border-color:var(--h-input)}
-@media (max-width:1440px){ .eq-chip{padding:0 7px;font-size:13px} .eq-chip.is-stale{padding-right:14px} .ll-equipbar{gap:8px;padding-left:12px;padding-right:12px} .eq-hint{display:none} }   /* 狭い窓: 余白を詰め、並べ替えの案内の字は畳む（つかんで並べ替えるのはそのまま） */
+@media (max-width:1440px){ .eq-chip{padding:0 7px;font-size:13px} .eq-chip.is-stale{padding-right:14px} .ll-equipbar{gap:8px;padding-left:12px;padding-right:12px} .eq-hint{display:none} }
+/* ---------- 2 段の見出し（版 3.128.0。改良依頼 8。決め方: ui-proposals/2026-11-qualitytab の C）----------
+   札の段（グループのデータ元・作業実績とスケジュールの設備・グループに入っていない元の札 1 枚）は、一覧の面の外で見出しの帯から続く
+   暗い 2 段目。左右は見出しと同じ全幅、色も見出しと同じ（字と枠は地と 4.5 以上）。どの一覧の画面にも同じ高さで出すので、画面を替えても
+   一覧が上下に跳ねない。見出しの選んだタブは地の色のまま 2 段目へつながり（上の青緑の線）、2 段目の選んだ札は一覧の地の色で下へつながる */
+.ll-screen{flex-direction:column}
+.ll-screen > .ll-equipbar{margin:calc(-1 * var(--gap)) calc(-1 * var(--gap)) var(--gap);padding:6px calc(var(--gap) + 18px) 0;min-height:40px;box-sizing:border-box;
+  background:linear-gradient(110deg,#1c3550,#2b5f79);border-bottom:0}
+.ll-equipbar .eq-lab,.ll-equipbar .eq-hint,.ll-equipbar .eq-wait{color:#d3e0e7}
+.ll-equipbar .eq-chip{color:#dbe7ed;height:34px}
+.ll-equipbar .eq-chip:hover{background:rgba(255,255,255,.16);color:#fff}
+.ll-equipbar .eq-chip[aria-selected="true"]{background:var(--bg);color:var(--ink);border-color:transparent;box-shadow:none;margin-bottom:0;height:34px}
+.ll-equipbar .eq-chip.is-stale::after{box-shadow:0 0 0 2px #24496a}
+.ll-equipbar .eq-chip.is-stale[aria-selected="true"]::after{box-shadow:0 0 0 2px var(--bg)}
+.ll-equipbar .eq-manage,.ll-equipbar .eq-more{background:transparent;color:#fff;border-color:#c9d9e0}
+.ll-equipbar .eq-manage{margin-bottom:5px}
+.ll-equipbar .eq-manage:hover,.ll-equipbar .eq-more:hover,.ll-equipbar .eq-more[aria-expanded="true"]{background:rgba(255,255,255,.14);border-color:#fff}
+.ll-equipbar .eq-add{margin-left:auto}
+.ll-equipbar .eq-add + .eq-manage{margin-left:0}
+.ll-equipbar .eq-grpsep{background:rgba(255,255,255,.4)}
+.ll-equipbar .eq-grpchips .eq-chip[aria-pressed="true"]{color:#fff;box-shadow:inset 0 -3px 0 #7fd3c9}
+body.ll-on .screen-tabs .screen-tab[aria-selected="true"]{background:transparent;color:#fff;box-shadow:inset 0 3px 0 #7fd3c9}
+@media (max-width:1440px){ .ll-screen > .ll-equipbar{padding-left:calc(var(--gap) + 12px);padding-right:calc(var(--gap) + 12px)} }   /* 狭い窓: 余白を詰め、並べ替えの案内の字は畳む（つかんで並べ替えるのはそのまま） */
 /* Excel に出力（道具の行の右端）。Excel の緑を枠と字だけに（塗らない＝主の行動の藍・青緑と競わない）。出している間は押せない */
 .ll-xlbtn{display:inline-flex;align-items:center;gap:6px;font-weight:700;color:#1d6f42!important;border-color:#9cc9ad!important}
 .ll-xlbtn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7}

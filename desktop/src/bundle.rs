@@ -1396,10 +1396,14 @@ fn groups_and_uses(out: &mut [Map<String, Value>]) {
     let snapshot: Vec<Map<String, Value>> = out.to_vec();
     for (i, d) in out.iter_mut().enumerate() {
         let set = d["groupSet"].as_str().unwrap_or("").to_string();
+        // 組み込みの既定のグループ（版 3.128.0: 品質データは「品質」。行のグループが空〈前の版の行・行が無い〉なら既定。「-」はグループから出した印）
+        let dflt = d.get("groupDefault").and_then(Value::as_str).unwrap_or("").to_string();
         let group = if set == no_group {
             String::new()
         } else if !set.is_empty() {
             set
+        } else if !dflt.is_empty() {
+            dflt
         } else if d["role"].as_str() == Some(master) && d["api"].as_str().is_some_and(|a| a.starts_with("/api/src/")) {
             master.to_string()
         } else {
@@ -2517,6 +2521,44 @@ mod tests {
         // 実績の行にグループが書いてあっても入れない
         let v = sources_full(&json!({}), &[json!({"キー": "work", "id": 3, "グループ": "工程"})]).unwrap();
         assert_eq!(group(&v, "work"), "");
+    }
+
+    /// 版 3.128.0（改良依頼 8。決め方: ui-proposals/2026-11-qualitytab の C）: 品質データ（lot）は既定でグループ「品質」に入る。
+    /// 行のグループが空（前の版の行・行が無い）なら既定、「-」はグループから出した印、ほかのグループの名前はそのまま。
+    /// グループ「品質」をすでに作っていた人は、その頭に品質データが入る（並べていない品質はいちばん頭）
+    #[test]
+    fn quality_data_starts_in_the_quality_group() {
+        let keys = |v: &[Map<String, Value>]| v.iter().map(|d| d["key"].as_str().unwrap_or("").to_string()).collect::<Vec<_>>();
+        let of = |v: &[Map<String, Value>], k: &str, f: &str| {
+            v.iter().find(|d| d["key"] == k).map(|d| d[f].as_str().unwrap_or("").to_string()).unwrap()
+        };
+        // 行が無い・前の版の行（グループが空）: 既定のグループ「品質」・名前「品質データ」・groupSet は空のまま（行は書き換えない）
+        for rows in [vec![], vec![json!({"キー": "lot", "id": 5, "並び": "", "グループ": ""})]] {
+            let v = sources_full(&json!({}), &rows).unwrap();
+            assert_eq!((of(&v, "lot", "group"), of(&v, "lot", "name"), of(&v, "lot", "groupSet")), ("品質".into(), "品質データ".into(), String::new()));
+            assert_eq!(of(&v, "lot", "groupDefault"), "品質");
+            assert_eq!(keys(&v)[..2], ["lot", "work"]);
+        }
+        // 前の版で名前を変えた人の名前はそのまま
+        let v = sources_full(&json!({}), &[json!({"キー": "lot", "id": 5, "表示名": "異常ロット"})]).unwrap();
+        assert_eq!((of(&v, "lot", "name"), of(&v, "lot", "group")), ("異常ロット".into(), "品質".into()));
+        // グループから出した（「-」）: グループなし・頭
+        let v = sources_full(&json!({}), &[json!({"キー": "lot", "id": 5, "グループ": "-"})]).unwrap();
+        assert_eq!((of(&v, "lot", "group"), keys(&v)[0].clone()), (String::new(), "lot".to_string()));
+        // 前の版でほかのグループに入れていた: そのまま
+        let v = sources_full(&json!({}), &[json!({"キー": "lot", "id": 5, "並び": "30", "グループ": "工程"})]).unwrap();
+        assert_eq!(of(&v, "lot", "group"), "工程");
+        // 同じ名前のグループ「品質」がすでにある: 品質データがその頭（並べていない品質はいちばん頭）。結合した表も元に付いて「品質」
+        let rows = vec![
+            json!({"キー": "s3", "id": 8, "表示名": "クレーム台帳", "場所": "c.sqlite3", "役割": "品質", "グループ": "品質", "並び": "10"}),
+            json!({"キー": "s4", "id": 9, "表示名": "検査成績", "場所": "k.sqlite3", "役割": "品質", "グループ": "品質", "並び": "11"}),
+            json!({"キー": "s1", "id": 7, "表示名": "品質＋条件", "元": "lot", "並び": "40", "結合": "[]"}),
+        ];
+        let v = sources_full(&json!({}), &rows).unwrap();
+        let in_q: Vec<String> = v.iter().filter(|d| d["group"] == "品質").map(|d| d["key"].as_str().unwrap_or("").to_string()).collect();
+        assert_eq!(in_q, ["lot", "s3", "s4", "s1"]);
+        // 実績・仕掛は既定のグループを持たない
+        assert_eq!((of(&v, "work", "group"), of(&v, "wip", "group")), (String::new(), String::new()));
     }
 
     #[test]

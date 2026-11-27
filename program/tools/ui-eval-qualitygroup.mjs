@@ -13,6 +13,8 @@
 // ⑦ スケジュールも移せて保存で残る（前は窓がグループを空にした）・開くと札の帯にグループの札
 // ⑧ 3 つの大きさ（1728・1536・1280）: 見出しの帯が窓に収まり、品質の入ったグループのタブが見出しに残る（「ほか」に入らない）・表が横にはみ出さない・
 //    メニューが窓に収まる
+// 版 3.128.0（改良依頼 8。2 段の見出し）から: 品質データの名前は「品質データ」・既定のグループは「品質」（この評価関数は「-」でグループなしから始め、
+// 終わりに既定へ戻す）。グループのタブに「› 札の名前」は添えず、いま開いている札は見出しから続く 2 段目に見える（ui-eval-qualitytab.mjs）。
 // 全部合えば終了コード 0。
 import { launch, sleep, parseView, manySources } from "./ui-harness.mjs";
 
@@ -42,12 +44,17 @@ const header = (p) => p.evaluate(() => {
       curShown: !!tab("grp:工程").querySelector(".tab-cur") && getComputedStyle(tab("grp:工程").querySelector(".tab-cur")).display !== "none", sel: tab("grp:工程").getAttribute("aria-selected") } : null };
 });
 const chips = (p) => p.$$eval("#llEquipBar .eq-chip", (cs) => cs.map((c) => ({ t: c.textContent.trim(), on: c.getAttribute("aria-selected") === "true", k: c.dataset.equip })));
-const reset = (p) => p.evaluate(async () => {
+const LOT = "品質データ";
+/** 品質をグループなし（「-」。既定の「品質」へ戻らない印）・スケジュールをグループなしへ。end なら品質を既定（空＝「品質」）へ */
+const reset = (p, end = false) => p.evaluate(async (end) => {
   const its = (await (await fetch("/api/sources")).json()).items || [];
-  for (const k of ["lot", "sch"]) { const x = its.find((i) => i.key === k); if (x && x.groupSet) await fetch(`/api/sources/${k}/quick`, TPA.json("POST", { "グループ": "", base_rev: x.rev || 0 })); }
+  for (const k of ["lot", "sch"]) {
+    const x = its.find((i) => i.key === k), want = k === "lot" && !end ? "-" : "";
+    if (x && (x.groupSet || "") !== want) await fetch(`/api/sources/${k}/quick`, TPA.json("POST", { "グループ": want, base_rev: x.rev || 0 }));
+  }
   await fetch("/api/sources/order", TPA.json("POST", { keys: ["lot", ...its.filter((x) => x.key !== "lot" && x.key !== "work").map((x) => x.key)] }));
   document.dispatchEvent(new CustomEvent("tpa:sources-changed"));
-});
+}, end);
 
 const app = await launch();
 try {
@@ -84,8 +91,8 @@ try {
     const bar = await p.$eval("#srMoved", (b) => { const r = b.getBoundingClientRect(), w = document.querySelector(".master-panel").getBoundingClientRect(), s = document.querySelector("#masterSettings").getBoundingClientRect();
       return { text: b.textContent, undo: !!b.querySelector("[data-sr-undo]"), shown: r.height > 0, inside: r.top >= w.top - 1 && r.bottom <= w.bottom + 1 && r.left >= w.left - 1 && r.right <= w.right + 1,
         above: r.bottom <= s.top + 1, cut: [...b.querySelectorAll("b,button")].some((x) => x.scrollWidth > x.clientWidth + 1) }; }).catch(() => null);
-    check(`② ${tag} 移した直後の帯（移した先・「工程 › 品質」・結合した表も一緒・元に戻す）が窓の中で切れず、表の上で表に被らない`,
-      !!bar && bar.shown && /「工程」へ移しました/.test(bar.text) && /工程 › 品質/.test(bar.text) && /結合した表/.test(bar.text) && bar.undo && bar.inside && bar.above && !bar.cut, bar);
+    check(`② ${tag} 移した直後の帯（移した先・「工程」のタブの 2 段目・結合した表も一緒・元に戻す）が窓の中で切れず、表の上で表に被らない`,
+      !!bar && bar.shown && /「工程」へ移しました/.test(bar.text) && /「工程」のタブの 2 段目/.test(bar.text) && /結合した表/.test(bar.text) && bar.undo && bar.inside && bar.above && !bar.cut, bar);
     const over = await p.evaluate(() => { const b = document.querySelector("#masterSettings"); return b.scrollWidth > b.clientWidth + 1; });
     check(`⑧ ${tag} データ元の表が横にはみ出さない`, !over, over);
     // ③
@@ -93,23 +100,23 @@ try {
     const h1 = await header(p);
     check(`③ ${tag} 決まったタブ「品質」は出ず、工程のタブが見出しに残る（「ほか」に入らない）`, h1.list === "none" && h1.grp && h1.grp.shown && !h1.hidden.includes("grp:工程"), h1);
     check(`⑧ ${tag} 見出しの帯が窓に収まる（右端のボタンが見える）`, !h1.over && h1.right <= h1.W, h1);
-    if (full) check(`③ ${tag} 工程のタブに「› 品質」（押すと開く札）`, h1.grp.cur === "› 品質" && h1.grp.curShown, h1.grp);
+    check(`③ ${tag} 工程のタブに「› 札の名前」を添えない（2 段の見出し。版 3.128.0）`, h1.grp.cur === "", h1.grp);
     await p.click('.screen-tabs [data-screen="grp:工程"]'); await sleep(2500);
     const want = await p.evaluate(async () => (await (await fetch("/api/lotlist?page_size=1")).json()).count);
     const shown = await p.$eval("#llCount", (x) => x.textContent).catch(() => "");
     const c1 = await chips(p);
     check(`③ ${tag} 工程のタブを押す 1 手で品質の一覧（件数 ${want} がサーバーと同じ）・札の品質が選ばれている`,
-      new RegExp(Number(want).toLocaleString()).test(shown) && c1.some((c) => c.t === "品質" && c.on) && (await header(p)).grp.sel === "true", { shown, want, c1 });
+      new RegExp(Number(want).toLocaleString()).test(shown) && c1.some((c) => c.t === LOT && c.on) && (await header(p)).grp.sel === "true", { shown, want, c1 });
     if (full) {
       await p.evaluate(() => [...document.querySelectorAll("#llEquipBar .eq-chip")].find((c) => c.textContent.trim() === "スラブ").click()); await sleep(1500);
       const c2 = await chips(p);
       await p.evaluate(() => document.querySelector('#llEquipBar [data-equip="list"]').click()); await sleep(2000);
       const c3 = await chips(p), s3 = await p.$eval("#llCount", (x) => x.textContent).catch(() => "");
-      check("③ 札のスラブへ移って、札の品質へ戻れる（同じ件数）", c2.some((c) => c.t === "スラブ" && c.on) && c3.some((c) => c.t === "品質" && c.on) && s3 === shown, { c2, c3, s3 });
+      check("③ 札のスラブへ移って、札の品質へ戻れる（同じ件数）", c2.some((c) => c.t === "スラブ" && c.on) && c3.some((c) => c.t === LOT && c.on) && s3 === shown, { c2, c3, s3 });
       await p.click('.screen-tabs [data-screen="dash"]'); await sleep(1200);
       await p.keyboard.press("Alt+1"); await sleep(2000);
       const h2 = await header(p), c4 = await chips(p);
-      check("③ Alt＋1 も工程のタブの品質", h2.grp.sel === "true" && c4.some((c) => c.t === "品質" && c.on), { h2, c4 });
+      check("③ Alt＋1 も工程のタブの品質", h2.grp.sel === "true" && c4.some((c) => c.t === LOT && c.on), { h2, c4 });
       // ④
       await openSources(p);
       await rightClick(p, "lot"); await pickMenu(p, "グループなし"); await sleep(1600);
@@ -136,7 +143,7 @@ try {
       const h3 = await p.evaluate(() => ({ list: getComputedStyle(document.querySelector("#tabList")).display, cur: document.querySelector('.screen-tabs [data-screen="grp:台帳"] .tab-cur')?.textContent || "" }));
       await p.click('.screen-tabs [data-screen="grp:台帳"]'); await sleep(2500);
       const c5 = await chips(p);
-      check("⑥ 開き直しても品質は台帳のまま・見出しの台帳のタブの札に品質", (await lotOf(p)).group === "台帳" && h3.list === "none" && c5.some((c) => c.t === "品質"), { h3, c5 });
+      check("⑥ 開き直しても品質は台帳のまま・見出しの台帳のタブの札に品質", (await lotOf(p)).group === "台帳" && h3.list === "none" && c5.some((c) => c.t === LOT), { h3, c5 });
       // ⑦
       await openSources(p);
       await rightClick(p, "sch"); await pickMenu(p, "工程"); await sleep(1800);
@@ -148,7 +155,7 @@ try {
       const sg = await p.$$eval("#llEquipBar .eq-grpchips .eq-chip", (cs) => cs.map((c) => c.textContent.trim()));
       check("⑦ スケジュールを開くと札の帯にグループの札（ほかの元へ移れる）", sg.includes("スラブ") && sg.includes("スケジュール"), sg);
     }
-    await reset(p); await manySources(p, false);
+    await reset(p, true); await manySources(p, false);
     await p.context().close();
   }
   check("画面のエラーが無い", !errors.length, errors);

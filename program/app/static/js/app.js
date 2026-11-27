@@ -1066,7 +1066,7 @@ const lotGroup = () => groupOfScreen("list");
 const srcOf = (screen) => (screen === "list" ? "lot" : screen);
 const masterList = () => groupMembers(MST_GROUP);
 function currentOf(g) {
-  const list = groupMembers(g), want = (TPA.local.get(GRP_KEY, {}) || {})[g] || (g === MST_GROUP ? TPA.local.get(MST_KEY, "") : "");
+  const list = groupMembers(g), want = (TPA.local.get(GRP_KEY, {}) || {})[g] || (g === MST_GROUP ? TPA.local.get(MST_KEY, "") : g === lotGroup() ? "list" : "");
   return (list.find((d) => d.screen === want) || list[0] || {}).screen || "";
 }
 function setCurrent(g, screen) {
@@ -1075,17 +1075,11 @@ function setCurrent(g, screen) {
   const gs = groupScreen(g); if (SCREENS[gs]) SCREENS[gs].source = srcOf(screen);
   paintGroupCur();
 }
-/* グループのタブに、押すと開く札の名前（「工程 › 品質」。版 3.122.0）。狭い帯（is-tight）では省いて、グループのタブを見出しに残す */
+/* グループのタブに添えた札の名前（「工程 › 品質」。版 3.122.0）は、版 3.128.0 の 2 段の見出しで外した（いま開いている札は見出しから続く
+   2 段目の札の段に見える。決め方: ui-proposals/2026-11-qualitytab の C）。前の版の印が残っていれば消す */
 function paintGroupCur() {
   let changed = false;
-  document.querySelectorAll('.screen-tabs .screen-tab[data-screen^="grp:"], .screen-tabs #tabMst').forEach((b) => {
-    const g = b.id === "tabMst" ? MST_GROUP : b.dataset.screen.slice(4), list = groupMembers(g), cur = currentOf(g);
-    const m = list.length > 1 ? list.find((d) => d.screen === cur) : null;
-    let el = b.querySelector(".tab-cur");
-    if (!m) { if (el) { el.remove(); changed = true; } return; }
-    if (!el) { b.querySelector(".tab-name")?.insertAdjacentHTML("afterend", '<span class="tab-cur"></span>'); el = b.querySelector(".tab-cur"); }
-    if (el && el.textContent !== `› ${m.name}`) { el.textContent = `› ${m.name}`; changed = true; }
-  });
+  document.querySelectorAll(".screen-tabs .tab-cur").forEach((el) => { el.remove(); changed = true; });
   if (changed) fitTabs();
 }
 /** グループの画面のまま、同じグループの別のデータ元の一覧へ（札を押した） */
@@ -1107,12 +1101,12 @@ function paintMstEmpty() {
   $("#mstOpenSources").onclick = () => window.openMasterAt && window.openMasterAt("sources");
 }
 async function loadSources() {
-  let list = [];
-  try { list = (await (await fetch("/api/sources")).json()).items || []; } catch (_) { return; }
+  let list = [], canEdit = false;
+  try { const d = await (await fetch("/api/sources")).json(); list = d.items || []; canEdit = !!d.canEdit; } catch (_) { return; }
   // 出さないタブ（タブの権限。版 3.58.0）の元は、タブ・グループの札・マスタのタブから外す（サーバーも読ませない）
   list = list.map((d) => (tabHidden(d.key) ? { ...d, listed: false } : d));
   state.sources = list;
-  window.LotList.defineSources(list);
+  window.LotList.defineSources(list, { canEdit });
   const nav = $(".screen-tabs");
   // 決まった画面のタブ（ダッシュボード・品質・計算・実績）: 品質・実績の名前はデータ元の名前（版 3.58.0。データ元で変えられる）・出さないタブは隠す
   Object.entries(FIXED_TAB_KEY).forEach(([screen, key]) => {
@@ -1124,13 +1118,22 @@ async function loadSources() {
   });
   const want = list.filter((d) => d.listed && d.api.startsWith("/api/src/") && !d.group);
   const groups = [...new Set(list.filter((d) => groupable(d) && d.group && d.group !== MST_GROUP).map((d) => d.group))];
-  // 品質がグループに入ったら、決まったタブ「品質」は出さない（グループのタブの札に並ぶ。版 3.122.0）
+  // 品質データの入ったグループ（版 3.128.0。既定は「品質」。決め方: ui-proposals/2026-11-qualitytab の C）のタブは、前の決まったタブ「品質」
+  // （#tabList・画面の印 list）そのもの: 置き場（ダッシュボードの次）・Alt＋1・一覧の絵・覚えた名前と並び（tpa.tabs.v1 の list）をそのまま引き継ぐ。
+  // 名前は既定でグループの名前、押すとグループの画面（前に開いた札。初めは品質データ）。品質データをグループなしへ出すと、品質データの決まったタブに戻る
   const lg = lotGroup(), tl = $("#tabList");
-  if (tl) tl.toggleAttribute("data-ingroup", !!lg);
-  // 消した・画面に出さなくした元・空になったグループのタブを外す（開いていたら品質異常へ）
-  Object.keys(SCREENS).filter((k) => (k.startsWith("src:") && !want.some((d) => d.screen === k)) || (k.startsWith("grp:") && !groups.includes(k.slice(4)))).forEach((k) => {
-    if (state.screen === k) showScreen("list", { focus: false });
-    $(SCREENS[k].tab).remove(); delete SCREENS[k];
+  if (tl) {
+    if (!tl.dataset.title0) tl.dataset.title0 = tl.title;
+    if (lg) tl.dataset.def = lg;
+    tl.title = lg ? `${lg}（${groupMembers(lg).map((d) => d.name).join("・")}）。中の札で切り替えます（Alt+1）` : tl.dataset.title0;
+    tl.onclick = () => showScreen(lg ? groupScreen(lg) : "list");
+    tl.querySelector(".tab-cur")?.remove();
+  }
+  // 消した・画面に出さなくした元・空になったグループのタブを外す（開いていたら品質異常へ）。品質データの入ったグループは #tabList なので消さない
+  Object.keys(SCREENS).filter((k) => (k.startsWith("src:") && !want.some((d) => d.screen === k)) || (k.startsWith("grp:") && (!groups.includes(k.slice(4)) || k.slice(4) === lg))).forEach((k) => {
+    if (state.screen === k && k.slice(4) !== lg) showScreen("list", { focus: false });
+    if (SCREENS[k].tab !== "#tabList") $(SCREENS[k].tab).remove();
+    if (k.slice(4) !== lg || SCREENS[k].tab !== "#tabList") delete SCREENS[k];
   });
   const tabOf = (id, screen, icon, name) => {
     let b = document.getElementById(id);
@@ -1156,10 +1159,16 @@ async function loadSources() {
     SCREENS[d.screen] = { tab: `#${id}`, panel: "#lotListScreen", source: d.screen, key };
   });
   const moved = [];
+  SCREENS.list.key = lg ? "" : "1";
   groups.forEach((g) => {
-    const id = groupId(g), gs = groupScreen(g), key = altKey(), members = groupMembers(g), before = SCREENS[gs] && SCREENS[gs].source;
-    tabOf(id, gs, GRP_ICON, g).title = `${g}（${members.map((d) => d.name).join("・")}）。中の札で切り替えます${key ? `（Alt+${key}）` : ""}`;
-    SCREENS[gs] = { tab: `#${id}`, panel: "#lotListScreen", source: srcOf(currentOf(g)), key };
+    const gs = groupScreen(g), before = SCREENS[gs] && SCREENS[gs].source;
+    if (g === lg) {
+      SCREENS[gs] = { tab: "#tabList", panel: "#lotListScreen", source: srcOf(currentOf(g)), key: "1" };
+    } else {
+      const id = groupId(g), key = altKey(), members = groupMembers(g);
+      tabOf(id, gs, GRP_ICON, g).title = `${g}（${members.map((d) => d.name).join("・")}）。中の札で切り替えます${key ? `（Alt+${key}）` : ""}`;
+      SCREENS[gs] = { tab: `#${id}`, panel: "#lotListScreen", source: srcOf(currentOf(g)), key };
+    }
     if (state.screen === gs && before && before !== SCREENS[gs].source) moved.push(gs);
   });
   // 「マスタ」のタブ（データ元・グループのタブの後ろ。Alt はその次の数字）

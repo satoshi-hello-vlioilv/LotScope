@@ -97,6 +97,7 @@
   const waitHead = (verb = S.src.waitVerb) => { const e = equipName(S.equip); return `${e ? `${e}の` : ""}${S.src.waitNoun}を${verb}…`; };
   let lotJoined = false;            // 品質データに結合があるか（defineSources が置く）
   let GROUPS = {};                  // 見出しのグループのタブに並ぶデータ元（グループ名 → 並び。「マスタ」も。版 3.53.0・3.54.0）
+  let canAddSource = false;         // データ元を足せる人か（GET /api/sources の canEdit。2 段目の「＋ データ元を足す」。版 3.128.0）
   const joinSigs = {};              // データ元ごとの結合の決まり（変わったら、開いている一覧を引き直す）
   const SOURCES = {
     lot: {
@@ -1978,6 +1979,8 @@
       if (e.target.closest("[data-ll-clear-all]")) { dropAllFilters({ adhoc: true }); S.search = ""; $("#llSearch").value = ""; reload(); }
       if (e.target.closest("[data-ll-refresh]")) refreshFromShare();
       if (e.target.closest("[data-ll-settings]") && window.openMasterAt) window.openMasterAt(S.src.settingsTab, S.src.settingsOpen || "");
+      const add = e.target.closest("[data-ll-addsrc]");
+      if (add && window.openMasterAt) window.openMasterAt("sources", `+:${add.dataset.llAddsrc || ""}`);
       if (e.target.closest("[data-wl-adopt]")) adoptLoose();
     });
     $("#llColBtn").onclick = () => { closeViewMenu(); window.LotListColumns.toggle(); };
@@ -2083,9 +2086,9 @@
     const bar = $("#llEquipBar"); if (!bar) return;
     if (S.src.cm3) { window.LotListSchedule.renderBar(bar, S); groupHead(bar); fitEquip(); return; }
     if (S.src.group && GROUPS[S.src.group]) { renderGroupBar(bar); return; }
-    bar.hidden = S.src.id !== "work";
+    if (S.src.id !== "work") { renderOneBar(bar); return; }
+    bar.hidden = false;
     bar.dataset.kind = "work";
-    if (bar.hidden) return;
     const list = S.equips;
     const manage = S.equipEdit ? '<button type="button" class="eq-manage" data-ll-settings title="作業実績のフォルダと、どの設備を表示するかを決めます（マスタ管理の「作業実績」）">設備を管理…</button>' : "";
     if (list == null) { bar.innerHTML = '<span class="eq-lab">設備</span><span class="eq-wait">設備を探しています…</span>'; return; }
@@ -2101,15 +2104,26 @@
   }
   /* 見出しのグループのタブの中の札（版 3.53.0 の「マスタ」・3.54.0 からどのグループも。作業実績の設備のタブと同じ形・同じ置き場）。
      グループのデータ元が 1 つずつ並ぶ。押すと、そのデータ元の一覧へ（app.js が覚えて開く）。足す・外す・並べるは「データ元を管理…」 */
+  /* 2 段の見出し（版 3.128.0。改良依頼 8。決め方: ui-proposals/2026-11-qualitytab の C）: 札の段は一覧の面の外、見出しの帯から続く暗い 2 段目
+     （どのグループも・作業実績の設備・スケジュールも同じ形）。グループの名前は見出しのタブにあるので、段の頭に字を置かない。
+     右に「＋ データ元を足す」（そのグループに入れて足す欄を開く。足せる人だけ）と「データ元を管理…」 */
+  const MANAGE = '<button type="button" class="eq-manage" data-ll-settings title="データ元を足す・外す・並べる・グループを変える・ほかのデータと結合する（マスタ管理の「データ元」）">データ元を管理…</button>';
+  const addButton = (g) => (canAddSource ? `<button type="button" class="eq-manage eq-add" data-ll-addsrc="${esc(g)}" title="${esc(g ? `グループ「${g}」に入れてデータ元を足します（マスタ管理の「データ元」の足す欄が開きます）` : "データ元を足します（マスタ管理の「データ元」の足す欄が開きます）")}">＋ データ元を足す</button>` : "");
   function renderGroupBar(bar) {
     bar.hidden = false; bar.dataset.kind = "grp";
     bar.classList.remove("is-sortable");
     const cur = S.src.id === "lot" ? "list" : S.src.id;     // 品質の札の画面は list（版 3.122.0）
     const chips = GROUPS[S.src.group].map((m) => `<button type="button" role="tab" class="eq-chip" data-equip="${esc(m.screen)}" aria-selected="${m.screen === cur}"`
       + ` tabindex="${m.screen === cur ? 0 : -1}" title="${esc(`${m.name}（${m.place || "場所が決まっていません"}）`)}">${esc(m.name)}</button>`).join("");
-    bar.innerHTML = `<span class="eq-lab" id="llEquipLab">${esc(S.src.group)}</span><div class="eq-chips" role="tablist" aria-labelledby="llEquipLab">${chips}</div>`
-      + '<button type="button" class="eq-manage" data-ll-settings title="データ元を足す・外す・並べる・グループを変える・ほかのデータと結合する（マスタ管理の「データ元」）">データ元を管理…</button>';
+    bar.innerHTML = `<div class="eq-chips" role="tablist" aria-label="${esc(S.src.group)}">${chips}</div>${addButton(S.src.group)}${MANAGE}`;
     fitEquip();
+  }
+  /* グループに入っていない元（仕掛・グループから出した品質データなど）も同じ 2 段目に、その元の札 1 枚（画面を替えても一覧が上下に跳ねない） */
+  function renderOneBar(bar) {
+    bar.hidden = false; bar.dataset.kind = "one";
+    bar.classList.remove("is-sortable");
+    bar.innerHTML = `<div class="eq-chips" role="tablist" aria-label="${esc(S.src.title)}"><button type="button" role="tab" class="eq-chip" aria-selected="true" tabindex="0"`
+      + ` data-equip="" title="${esc(S.src.title)}">${esc(S.src.title)}</button></div>${MANAGE}`;
   }
   /* スケジュールがグループに入ったとき（版 3.122.0）: 設備の札の前に、グループの札（ほかのデータ元へ移る）を並べる */
   function groupHead(bar) {
@@ -2120,6 +2134,7 @@
   }
   /** 札を押した・← → で移った: 作業実績は設備を替える、マスタはそのマスタの一覧へ（グループの札〈data-grp〉はそのデータ元へ） */
   function pickChip(k, el = null) {
+    if ($("#llEquipBar").dataset.kind === "one") return;
     if ($("#llEquipBar").dataset.kind === "grp" || (el && el.dataset.grp)) document.dispatchEvent(new CustomEvent("tpa:pick-master", { detail: k }));
     else switchEquip(k);
   }
@@ -2212,7 +2227,8 @@
      「いつも適用（固定）」は、その元を開いた最初の1回に当てる（外した固定は、アプリを開き直すと戻る）。
      品質異常と作業実績は同じ画面（#lotListScreen）を使い、元（S）を入れ替える。元ごとの状態はそのまま残る。 */
   /* データ元の並び（app.js が /api/sources から渡す）。1 ファイルの元は、初めて開くときに状態を作る（名前が変わったら札だけ直す） */
-  function defineSources(list) {
+  function defineSources(list, { canEdit = false } = {}) {
+    canAddSource = !!canEdit;
     // 品質に結合がある・ロット番号の列を決めてある（版 3.58.0）ときは Python に尋ねる。ただし窓（Rust）がそれも受け持つ（shellLists。
     // 版 3.60.0）ときは窓に尋ねる
     const lotDef = (list || []).find((d) => d.key === "lot"), workDef = (list || []).find((d) => d.key === "work");
@@ -2241,6 +2257,7 @@
     if (S && (S.src.id.startsWith("src:") || S.src.id === "lot") && root && !root.classList.contains("hidden")) renderEquipBar();
   }
   function activate({ source = "lot", currentLot } = {}) {
+    document.body.classList.add("ll-on");      // 見出しの選んだタブを 2 段目と同じ色でつなぐ（版 3.128.0。lotlist.css）
     const next = STATES[source] || STATES.lot;
     if (next !== S) { closeViewMenu(); S = next; window.LotListSlicer.reset(); window.LotListMarks.reset(); window.LotListPivot.sync(); setZoom(savedZoom(), { reflow: false }); }
     S.currentLot = currentLot || S.currentLot || "";
@@ -2257,6 +2274,7 @@
     clearInterval(pollTimer); pollTimer = setInterval(pollSource, SOURCE_POLL_MS);
   }
   function deactivate() {
+    document.body.classList.remove("ll-on");
     clearInterval(pollTimer); pollTimer = null;
     clearTimeout(healTimer); healTimer = null;
     closePresetMenu(); closeCondMenu(); window.LotListCard.close();
