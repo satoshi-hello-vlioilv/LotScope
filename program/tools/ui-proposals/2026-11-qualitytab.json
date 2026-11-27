@@ -56,9 +56,22 @@
      "moved_out": "グループなしへ移すと行に \"-\"、見出しに決まったタブ「品質データ」が戻る。ほかのグループへ移すとその札",
      "shots": "qt-tabs・qt-card・qt-src・qt-menu・qt-edit",
      "risks": "見出しのタブが「品質 › 品質データ」で長い（1280 では札の名前を省く）。札の段の頭の「品質」の字は札に見える（今と同じ）",
-     "score": {},
+     "score": {
+      "order": 7,
+      "chunk": 7,
+      "hierarchy": 6,
+      "visual": 6,
+      "steps": 7,
+      "effortless": 7,
+      "intuitive": 7,
+      "form": 7,
+      "place": 8,
+      "layout": 7,
+      "tone": 7
+     },
      "minus": [],
-     "seen": ""
+     "seen": "見出しは「品質 › 品質データ」がダッシュボードの次（1728。1536・1280 は「品質」だけ）で、同じ字のタブが 2 つ並ぶ紛らわしさは消えた。札の段は「品質（字）｜品質データ｜クレーム台帳｜検査成績」で、品質データがグループの中の 1 枚に見える。データ元の表は「品質」のグループが頭で品質データがその 1 行目（錠）、名前「品質データ」とグループ「品質」が分かれた。弱い所: 札の段の頭の「品質」の字は札と同じ高さ・同じ灰色で並び、押せる札に見える（qt-tabs・qt-card の 3 つの大きさ）。品質関係の元を足す道は右上の「データ元を管理…」と表の「＋ データ元を足す」だけで、今と同じ（品質のグループへ足す手は見えない）。右クリックは今と同じ形で ✓ が品質に付く",
+     "evaluator": "採点係（別のエージェント。案を作っていない）。作った者の画像は使わず、自分で撮った: TPA_UI_EXE=<scratchpad>/qtab/ui_serve（作業場所の ui_serve が片付けで消えていたので写しを使った） TPA_UI_PROGRAM=<作業場所>/program node program/tools/ui-variants.mjs <出力> program/tools/ui-proposals/2026-11-qualitytab.mjs --from qt-add --states qt-add,qt-tabs,qt-card,qt-src,qt-menu,qt-edit を、既定（1728）・--view 1536x864・--view 1280x720 で 1 回ずつ。今は ops の無い案 1 つ（key now）を --states に qt-manual も足して同じ大きさで撮った。終了コードはどれも 0・時間切れなし・metrics の cut はどれも 0。出力は /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/qtab/score1-1728・score1-1536・score1-1280。全案を並べた画を見た後、qt-tabs・qt-card の上の段を 3 つの大きさで並べ、qt-src・qt-menu・qt-edit を 1 枚ずつ開き、C の 2 段目のつながり・B と D の表のグループの見出し（1280）・F の右クリックの添え書き・E の「働き」の段は PIL で切り出して拡大して見た"
     },
     "B グループを 1 つの行に（印・代表★・置き場・グループの設定）": {
      "id": "B",
@@ -69,9 +82,22 @@
      "moved_out": "品質データをグループの外へ移すと、代表はグループの次の元へ（★ が移る）。グループ「品質」はただのグループとして残り、印と置き場はグループの行のまま（品質データには付いていかない）。品質データは決まったタブ「品質データ」へ",
      "shots": "qt-tabs・qt-card・qt-src・qt-edit",
      "risks": "表が 1 つ増え、グループの名前の変え方・消し方・権限の道が全部変わる（作る量がいちばん多い）。代表（★）の考えを覚えさせる",
-     "score": {},
+     "score": {
+      "order": 8,
+      "chunk": 8,
+      "hierarchy": 8,
+      "visual": 8,
+      "steps": 7,
+      "effortless": 7,
+      "intuitive": 7,
+      "form": 8,
+      "place": 8,
+      "layout": 7,
+      "tone": 7
+     },
      "minus": [],
-     "seen": ""
+     "seen": "見出しは「品質」だけ（3 つの大きさで同じ字・同じ置き場）。札の段の頭は一覧の絵つき「≡ 品質」で札と見分けがつき、代表の札に ★。データ元の表の品質の見出しに「代表 ★ 品質データ・見出しの 2 番目（Alt+1）・グループの設定…」があり、置き場と Alt+1 が表から読める（1280 でも 1 段で「全部出す」に届く。マスタの見出しも同じ形）。欄に「このグループの代表にする」のチェック。弱い所: 代表（★）・グループの設定という新しい考えが増え、見出しの行に「グループの設定…」「名前を変える」「グループを消す」と似た手が 3 つ並ぶ。品質の元を足す手は見えない（今と同じ）。字の行が長く、1280 で見出しの行が右端の「全部出す」近くまで詰まる",
+     "evaluator": "採点係（別のエージェント。案を作っていない）。作った者の画像は使わず、自分で撮った: TPA_UI_EXE=<scratchpad>/qtab/ui_serve（作業場所の ui_serve が片付けで消えていたので写しを使った） TPA_UI_PROGRAM=<作業場所>/program node program/tools/ui-variants.mjs <出力> program/tools/ui-proposals/2026-11-qualitytab.mjs --from qt-add --states qt-add,qt-tabs,qt-card,qt-src,qt-menu,qt-edit を、既定（1728）・--view 1536x864・--view 1280x720 で 1 回ずつ。今は ops の無い案 1 つ（key now）を --states に qt-manual も足して同じ大きさで撮った。終了コードはどれも 0・時間切れなし・metrics の cut はどれも 0。出力は /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/qtab/score1-1728・score1-1536・score1-1280。全案を並べた画を見た後、qt-tabs・qt-card の上の段を 3 つの大きさで並べ、qt-src・qt-menu・qt-edit を 1 枚ずつ開き、C の 2 段目のつながり・B と D の表のグループの見出し（1280）・F の右クリックの添え書き・E の「働き」の段は PIL で切り出して拡大して見た"
     },
     "C 2 段の見出し（グループの札を見出しから続くタブの段に）": {
      "id": "C",
@@ -82,9 +108,22 @@
      "moved_out": "A と同じ。品質データをグループなしへ移すと 2 段目の無い決まったタブ「品質データ」",
      "shots": "qt-tabs・qt-card",
      "risks": "一覧の面の上に暗い段が 1 段増え、見出しと同じ暗さの面積が広がる。グループの無い元（仕掛・実績）は 2 段目が無く、タブごとに一覧の上の高さが変わる",
-     "score": {},
+     "score": {
+      "order": 8,
+      "chunk": 9,
+      "hierarchy": 9,
+      "visual": 8,
+      "steps": 8,
+      "effortless": 8,
+      "intuitive": 9,
+      "form": 8,
+      "place": 8,
+      "layout": 7,
+      "tone": 7
+     },
      "minus": [],
-     "seen": ""
+     "seen": "見出しのタブは「品質」だけで、開くと見出しの帯から続く暗い 2 段目「品質データ｜クレーム台帳｜検査成績」が出て、選んだ見出しのタブが 2 段目と同じ色でつながる（1728・1536・1280 の qt-tabs・qt-card で確かめた。前に揺れたという色も 3 つで当たっていた）。押せない「品質」の字が無く、まとまりの親（見出し）と子（2 段目）がブラウザのタブのような慣れた型で一目で分かる。依頼の『品質のタブの中に品質データ』がいちばんそのまま見える。どのグループにも同じ形なので「マスタ」とも統一。弱い所: 2 段目の帯は左右に約 15px（1728 の画素で）の淡い地を残して始まり、全幅の見出しの帯と左端がそろわない（qt-card-light-C.png の左上）。暗い面積が増え、2 段目の無い画面（仕掛・実績）と一覧の上の高さが変わる。品質関係の元を足す道は 2 段目の右の「データ元を管理…」だけで、データ元の表（qt-src・qt-menu・qt-edit）は A と同じ（品質のグループへ足す手は無い）",
+     "evaluator": "採点係（別のエージェント。案を作っていない）。作った者の画像は使わず、自分で撮った: TPA_UI_EXE=<scratchpad>/qtab/ui_serve（作業場所の ui_serve が片付けで消えていたので写しを使った） TPA_UI_PROGRAM=<作業場所>/program node program/tools/ui-variants.mjs <出力> program/tools/ui-proposals/2026-11-qualitytab.mjs --from qt-add --states qt-add,qt-tabs,qt-card,qt-src,qt-menu,qt-edit を、既定（1728）・--view 1536x864・--view 1280x720 で 1 回ずつ。今は ops の無い案 1 つ（key now）を --states に qt-manual も足して同じ大きさで撮った。終了コードはどれも 0・時間切れなし・metrics の cut はどれも 0。出力は /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/qtab/score1-1728・score1-1536・score1-1280。全案を並べた画を見た後、qt-tabs・qt-card の上の段を 3 つの大きさで並べ、qt-src・qt-menu・qt-edit を 1 枚ずつ開き、C の 2 段目のつながり・B と D の表のグループの見出し（1280）・F の右クリックの添え書き・E の「働き」の段は PIL で切り出して拡大して見た"
     },
     "D データ元の表をグループの枠に（枠の頭にタブの札・＋ ここに足す）": {
      "id": "D",
@@ -95,9 +134,22 @@
      "moved_out": "A と同じ。品質データの行は枠の外（グループなし）へ出る",
      "shots": "qt-src・qt-menu・qt-edit",
      "risks": "グループなしの見出しにも「＋ ここに足す」が付き、上の「＋ データ元を足す」と同じ手が 2 か所",
-     "score": {},
+     "score": {
+      "order": 8,
+      "chunk": 8,
+      "hierarchy": 7,
+      "visual": 7,
+      "steps": 8,
+      "effortless": 8,
+      "intuitive": 8,
+      "form": 7,
+      "place": 7,
+      "layout": 7,
+      "tone": 7
+     },
      "minus": [],
-     "seen": ""
+     "seen": "見出しと札の段は A と同じ（札の段の頭の「品質」の字が札に見える弱さも同じ）。データ元の表で、名前のあるグループを左の帯と淡い面で囲み、見出しに「タブ「品質」・Alt+1」の札と「＋ ここに足す」。品質関係の元を品質のグループに足す道がいちばんはっきり見える（1280 でも 1 段）。弱い所: 「グループなし」にも「＋ ここに足す」が付き、表の上の「＋ データ元を足す」と同じ手が 2 か所（qt-src-light-D.png のグループなしの見出し）。「グループなし」には枠が無く、枠のある・無いが混ざる。見出しの札「タブ「品質」」は押せる手に見えるが何が起きるか読めない",
+     "evaluator": "採点係（別のエージェント。案を作っていない）。作った者の画像は使わず、自分で撮った: TPA_UI_EXE=<scratchpad>/qtab/ui_serve（作業場所の ui_serve が片付けで消えていたので写しを使った） TPA_UI_PROGRAM=<作業場所>/program node program/tools/ui-variants.mjs <出力> program/tools/ui-proposals/2026-11-qualitytab.mjs --from qt-add --states qt-add,qt-tabs,qt-card,qt-src,qt-menu,qt-edit を、既定（1728）・--view 1536x864・--view 1280x720 で 1 回ずつ。今は ops の無い案 1 つ（key now）を --states に qt-manual も足して同じ大きさで撮った。終了コードはどれも 0・時間切れなし・metrics の cut はどれも 0。出力は /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/qtab/score1-1728・score1-1536・score1-1280。全案を並べた画を見た後、qt-tabs・qt-card の上の段を 3 つの大きさで並べ、qt-src・qt-menu・qt-edit を 1 枚ずつ開き、C の 2 段目のつながり・B と D の表のグループの見出し（1280）・F の右クリックの添え書き・E の「働き」の段は PIL で切り出して拡大して見た"
     },
     "E 特別な働きを「働き」の札に（どのデータ元でも同じ欄）": {
      "id": "E",
@@ -108,9 +160,22 @@
      "moved_out": "A と同じ。働きは元に付いて動く",
      "shots": "qt-tabs・qt-card・qt-src・qt-edit",
      "risks": "依頼（品質のタブを多段に）に直接は効かない所が増える。チェックを外せない働き（LotDsp）が欄に並ぶ",
-     "score": {},
+     "score": {
+      "order": 7,
+      "chunk": 7,
+      "hierarchy": 6,
+      "visual": 7,
+      "steps": 7,
+      "effortless": 6,
+      "intuitive": 6,
+      "form": 6,
+      "place": 5,
+      "layout": 6,
+      "tone": 7
+     },
      "minus": [],
-     "seen": ""
+     "seen": "見出しは A と同じ。札「品質データ」に LotDsp の小札、データ元の表の品質データの行に「LotDsp・虫眼鏡・計算へ」の札、欄に「働き」の段（灰色で押せないチェック 4 つ）。品質データだけの特別さを見せる方向で、依頼（品質のタブを多段に・品質の元を集める）には効きが薄い。弱い所: 働きの札が「結合」の列の下に入り、列の見出しと中身が合わない（qt-src-light-E.png）。働きのチェックは全部押せない灰色で、変えられるのか変えられないのか読めない。「働き」の段の頭は ▾ と要約がほかの段より右へずれる（qt-edit 1728 の切り出し）。札の段の LotDsp の小札は選んでいない札の右に浮き、どの札の印か一瞬迷う（qt-card）",
+     "evaluator": "採点係（別のエージェント。案を作っていない）。作った者の画像は使わず、自分で撮った: TPA_UI_EXE=<scratchpad>/qtab/ui_serve（作業場所の ui_serve が片付けで消えていたので写しを使った） TPA_UI_PROGRAM=<作業場所>/program node program/tools/ui-variants.mjs <出力> program/tools/ui-proposals/2026-11-qualitytab.mjs --from qt-add --states qt-add,qt-tabs,qt-card,qt-src,qt-menu,qt-edit を、既定（1728）・--view 1536x864・--view 1280x720 で 1 回ずつ。今は ops の無い案 1 つ（key now）を --states に qt-manual も足して同じ大きさで撮った。終了コードはどれも 0・時間切れなし・metrics の cut はどれも 0。出力は /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/qtab/score1-1728・score1-1536・score1-1280。全案を並べた画を見た後、qt-tabs・qt-card の上の段を 3 つの大きさで並べ、qt-src・qt-menu・qt-edit を 1 枚ずつ開き、C の 2 段目のつながり・B と D の表のグループの見出し（1280）・F の右クリックの添え書き・E の「働き」の段は PIL で切り出して拡大して見た"
     },
     "F 移したことを 1 度だけ知らせる帯（足す・元に戻す）": {
      "id": "F",
@@ -121,18 +186,56 @@
      "moved_out": "「元の形に戻す」か右クリックの「グループなし」で、決まったタブ「品質データ」が戻る（どちらも同じ道）",
      "shots": "qt-tabs・qt-card・qt-menu",
      "risks": "帯が一覧の上を 1 段とる（閉じれば消える）。狭い窓では説明の字を … で詰める（全文は説明の札）",
-     "score": {},
+     "score": {
+      "order": 7,
+      "chunk": 7,
+      "hierarchy": 6,
+      "visual": 6,
+      "steps": 8,
+      "effortless": 8,
+      "intuitive": 7,
+      "form": 7,
+      "place": 7,
+      "layout": 6,
+      "tone": 7
+     },
      "minus": [],
-     "seen": ""
+     "seen": "見出しと札の段は A と同じ。札の段の下に緑の帯「「品質」のタブを、ほかと同じグループのタブにしました。品質データはその中の 1 つです…［＋ データ元を足す…］元の形に戻す ×」が 3 つの大きさで 1 段に収まる（説明の字は … で詰める）。移ったことと、足す手・戻す手が 1 か所にあり、迷わせない。右クリックの「グループなし」の下に「グループなしへ移すと、見出しに決まったタブ「品質データ」が戻ります」（11.5px。1280 でも読める）。弱い所: 帯が一覧の上を 1 段とり、クレーム台帳の札でも出る（qt-card）。「元の形に戻す」が下線のリンクで、ボタンの「＋ データ元を足す…」と形が違う。札の段の頭の「品質」の字が札に見える弱さは A と同じ。1 度だけの帯なので、閉じた後の常の形は A と変わらない",
+     "evaluator": "採点係（別のエージェント。案を作っていない）。作った者の画像は使わず、自分で撮った: TPA_UI_EXE=<scratchpad>/qtab/ui_serve（作業場所の ui_serve が片付けで消えていたので写しを使った） TPA_UI_PROGRAM=<作業場所>/program node program/tools/ui-variants.mjs <出力> program/tools/ui-proposals/2026-11-qualitytab.mjs --from qt-add --states qt-add,qt-tabs,qt-card,qt-src,qt-menu,qt-edit を、既定（1728）・--view 1536x864・--view 1280x720 で 1 回ずつ。今は ops の無い案 1 つ（key now）を --states に qt-manual も足して同じ大きさで撮った。終了コードはどれも 0・時間切れなし・metrics の cut はどれも 0。出力は /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/qtab/score1-1728・score1-1536・score1-1280。全案を並べた画を見た後、qt-tabs・qt-card の上の段を 3 つの大きさで並べ、qt-src・qt-menu・qt-edit を 1 枚ずつ開き、C の 2 段目のつながり・B と D の表のグループの見出し（1280）・F の右クリックの添え書き・E の「働き」の段は PIL で切り出して拡大して見た"
     }
    },
    "baseline": {
     "今（版 3.126.0）": {
-     "score": {},
-     "minus": [],
-     "seen": ""
+     "score": {
+      "order": 5,
+      "chunk": 5,
+      "hierarchy": 5,
+      "visual": 4,
+      "steps": 5,
+      "effortless": 3,
+      "intuitive": 4,
+      "form": 4,
+      "place": 3,
+      "layout": 6,
+      "tone": 7
+     },
+     "minus": [
+      {
+       "kind": "hidden_state",
+       "where": "/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/qtab/score1-1280/qt-tabs-light-now.png の見出し: 2 番目と 8 番目に同じ字「品質」のタブが並び（1536 も同じ。札の名前を省く）、どちらが品質データか見ただけでは分からない"
+      },
+      {
+       "kind": "hidden_state",
+       "where": "/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/qtab/score1-1728/qt-manual-light-now.png の札の段: 手で入れると「品質（字）｜品質（札）｜クレーム台帳｜検査成績」と同じ字が 2 つ続き、見出しは「品質 › 品質」。押せる札と押せない字の区別がつかない"
+      }
+     ],
+     "seen": "見出しに決まったタブ「品質」とグループのタブ「品質 › クレーム台帳」が並ぶ（1728）。決まったタブ「品質」の画面には札の段が無く、ほかのグループのタブと形が違う。データ元の表では品質（データ元）は「グループなし」の頭、同じ名前のグループ「品質」が下にある。右クリックの「グループ（押すと移す）」に品質があり入れられるが、入れるとタブが 4 番目へ動き「品質 › 品質」。欄の説明は「見出しのタブ「品質」はアプリの決まったタブなので、外せません…グループに入れると…」と 2 つの言い方が混ざる。依頼の『多段の作りにできない・品質の中に品質データ』に画面で答えていない",
+     "evaluator": "採点係（別のエージェント。案を作っていない）。作った者の画像は使わず、自分で撮った: TPA_UI_EXE=<scratchpad>/qtab/ui_serve（作業場所の ui_serve が片付けで消えていたので写しを使った） TPA_UI_PROGRAM=<作業場所>/program node program/tools/ui-variants.mjs <出力> program/tools/ui-proposals/2026-11-qualitytab.mjs --from qt-add --states qt-add,qt-tabs,qt-card,qt-src,qt-menu,qt-edit を、既定（1728）・--view 1536x864・--view 1280x720 で 1 回ずつ。今は ops の無い案 1 つ（key now）を --states に qt-manual も足して同じ大きさで撮った。終了コードはどれも 0・時間切れなし・metrics の cut はどれも 0。出力は /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/qtab/score1-1728・score1-1536・score1-1280。全案を並べた画を見た後、qt-tabs・qt-card の上の段を 3 つの大きさで並べ、qt-src・qt-menu・qt-edit を 1 枚ずつ開き、C の 2 段目のつながり・B と D の表のグループの見出し（1280）・F の右クリックの添え書き・E の「働き」の段は PIL で切り出して拡大して見た"
     }
-   }
+   },
+   "evaluator": "採点係（別のエージェント。案を作っていない）。作った者の画像は使わず、自分で撮った: TPA_UI_EXE=<scratchpad>/qtab/ui_serve（作業場所の ui_serve が片付けで消えていたので写しを使った） TPA_UI_PROGRAM=<作業場所>/program node program/tools/ui-variants.mjs <出力> program/tools/ui-proposals/2026-11-qualitytab.mjs --from qt-add --states qt-add,qt-tabs,qt-card,qt-src,qt-menu,qt-edit を、既定（1728）・--view 1536x864・--view 1280x720 で 1 回ずつ。今は ops の無い案 1 つ（key now）を --states に qt-manual も足して同じ大きさで撮った。終了コードはどれも 0・時間切れなし・metrics の cut はどれも 0。出力は /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/qtab/score1-1728・score1-1536・score1-1280。全案を並べた画を見た後、qt-tabs・qt-card の上の段を 3 つの大きさで並べ、qt-src・qt-menu・qt-edit を 1 枚ずつ開き、C の 2 段目のつながり・B と D の表のグループの見出し（1280）・F の右クリックの添え書き・E の「働き」の段は PIL で切り出して拡大して見た",
+   "advice": "1 位は C（80.8）で合格点に届いた。作るときに直す所: (1) 2 段目の帯を見出しの帯と同じ左右の端（全幅）にそろえ、左の淡い地を無くす。(2) 品質関係の元を足す道が「データ元を管理…」だけなので、D の「＋ ここに足す」を名前のあるグループの見出しにだけ足す（グループなしには付けない）か、2 段目の右に「＋ データ元を足す」を置く。(3) 2 段目の無い画面（仕掛・実績）との一覧の上の高さの差を、切り替えで画面が上下に跳ねないように確かめる。(4) 暗い 2 段目の「データ元を管理…」の字と枠のコントラストを 4.5 以上に保つ。(5) 品質データの欄の頭（題）が送り位置で隠れる（どの案も・今も）のは、欄を開いたとき題が見える位置へ送る。(6) 移した後に 1 度だけ知らせる（F の帯）は、作るなら 1 段・ボタンの形をそろえて添えてよい"
   }
- ]
+ ],
+ "evaluator": "採点係（別のエージェント。案を作っていない）。作った者の画像は使わず、自分で撮った: TPA_UI_EXE=<scratchpad>/qtab/ui_serve（作業場所の ui_serve が片付けで消えていたので写しを使った） TPA_UI_PROGRAM=<作業場所>/program node program/tools/ui-variants.mjs <出力> program/tools/ui-proposals/2026-11-qualitytab.mjs --from qt-add --states qt-add,qt-tabs,qt-card,qt-src,qt-menu,qt-edit を、既定（1728）・--view 1536x864・--view 1280x720 で 1 回ずつ。今は ops の無い案 1 つ（key now）を --states に qt-manual も足して同じ大きさで撮った。終了コードはどれも 0・時間切れなし・metrics の cut はどれも 0。出力は /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/qtab/score1-1728・score1-1536・score1-1280。全案を並べた画を見た後、qt-tabs・qt-card の上の段を 3 つの大きさで並べ、qt-src・qt-menu・qt-edit を 1 枚ずつ開き、C の 2 段目のつながり・B と D の表のグループの見出し（1280）・F の右クリックの添え書き・E の「働き」の段は PIL で切り出して拡大して見た"
 }
