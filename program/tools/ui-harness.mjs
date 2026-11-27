@@ -73,7 +73,7 @@ export const CALC_LAYOUT = { "lotlist:仕掛": { order: ["ロット番号", "発
     "寸法": "[板厚] & \"x\" & [板幅]" } } };   // 寸法は読めない式（& は式に無い）。読めない計算列の見せ方の比べ
 
 // 読み替えの列（readcol-*。2026-11 の比べ）: 式の無い作った列「管理区分」に、ほかの列（合金・板厚）を条件にした読み替えルールだけを付けた形
-const RC_RULE = { rows: [
+export const RC_RULE = { rows: [
   { conditions: [{ join: "and", left: { kind: "column", column: "合金" }, op: "eq", right: { kind: "value", value: "A5052" } },
     { join: "and", left: { kind: "column", column: "板厚" }, op: "ge", right: { kind: "value", value: "1" } }], text: "5052厚板", color: "ok" },
   { conditions: [{ join: "and", left: { kind: "column", column: "合金" }, op: "startsWith", right: { kind: "value", value: "A3" } }], text: "3000系", color: "warn" },
@@ -81,6 +81,23 @@ const RC_RULE = { rows: [
 export const READCOL = { r: { "管理区分": RC_RULE }, l: { "lotlist:仕掛": { ...CALC_LAYOUT["lotlist:仕掛"],
   order: ["ロット番号", "発生日", "設備", "不良名", "合金", "板厚", "管理区分", "重量", "重量t", "調質", "板幅", "客先"],
   formulas: { "重量t": "[重量]/1000", "管理区分": "" }, rules: { "管理区分": "管理区分" }, ruleCols: { "管理区分": "管理区分" } } } };   // ruleCols: ルールで作る列（版 3.123.0。式は画面がルールからそろえる）
+
+/** 見方の比べ（cp-*。版 3.129.0）の見方を 4 つ置く（頁の中で動く。品質の表「仕掛」。いまの表示列の設定から作る） */
+export async function cpSeed(rule) {
+  const t = "lotlist:仕掛", L = window.LotListColumns.layoutOf(t), cols = window.LotList.formats.here().columns;
+  const STD = ["ロット番号", "発生日", "設備", "設備_課", "不良名", "合金", "調質", "材調質", "板厚", "板厚区分", "板幅", "重量", "重量t", "管理区分", "客先", "工程", "担当", "数量"];
+  const f = { ...L.formulas }; delete f["寸法"]; f["管理区分"] = "";
+  const all = cols.concat(Object.keys(f).filter((c) => !cols.includes(c)));
+  const layout = (order) => ({ order, hidden: all.filter((c) => !order.includes(c)) });
+  const post = (name, scope, body, standard = false) => fetch("/api/views", TPA.json("POST", { name, scope, target: t, body, standard }));
+  const old = await (await fetch(`/api/views?target=${encodeURIComponent(t)}&source=lot&table=${encodeURIComponent("仕掛")}`)).json();
+  for (const x of (old.items || []).filter((x) => !x.migrated)) await fetch(`/api/views/${x.id}?rev=${x.rev}`, { method: "DELETE" });
+  await post("品質の標準", "default", { columns: { ...layout(STD.filter((c) => all.includes(c))), formulas: f, ruleCols: { "管理区分": "管理区分" }, rules: { "管理区分": "管理区分" } },
+    rules: { "管理区分": rule }, conv: [{ name: "課名", rev: window.Conversions ? window.Conversions.revision() : null }], sorts: [{ column: "発生日", dir: "desc" }] }, true);
+  await post("検査用", "all", { columns: { ...layout(["ロット番号", "発生日", "設備", "不良名", "板厚", "板厚区分", "検査日"]), formulas: { "板厚区分": f["板厚区分"] || "" } } });
+  await post("薄板の確認", "all", { columns: { ...layout(["ロット番号", "設備", "旧課名", "板厚", "重量", "重量t"]), formulas: { "重量t": f["重量t"] || "[重量]/1000", "旧課名": "conv('旧課名', [設備])" } } });
+  await post("自分の見方", "me", { columns: L });
+}
 
 // 件数の行が混んだ所（crowded。headers の続き）: スライサーで設備を 2 つ選び、色付けを 1 つ（不良名が汚れ）
 const CROWDED = {
@@ -211,6 +228,8 @@ function startWindow(env, work) {
 
 /** いまの作業フォルダ（TPA_UI_MASK=1 の shot が画面の字の中の作業フォルダを決めた字に差し替える。版 3.118.2 の作った後の採点の割れ C8） */
 let maskWork = "";
+/** いまの場面の作業フォルダ（版 3.129.0: ui-eval-viewpreset.mjs が置き場の行を別の人の行に書き換える） */
+export const workDir = () => maskWork;
 /** 画面に出る作業フォルダの代わりの字（TPA_UI_MASK=1） */
 export const MASK_WORK = "/tmp/tpa-ui-mask";
 /** 差し替える字の組: 作業フォルダの道（書いたまま・実の道）→ MASK_WORK、名前だけ（「参照…」の窓のパンくずの段）→ tpa-ui-mask */
@@ -347,6 +366,12 @@ export async function waitDash(page, timeout = 30000) {
 }
 
 /** 開いている浮かぶ窓・メニューを閉じる（次の状態の前に） */
+/** 前の版の「書式 ▾」「表示の設定 ▾」は版 3.129.0 から「見方 ▾」の面の下の段にある: 見えていなければ見方の面を開く */
+export async function openOld(page, sel = "#llFormatBtn") {
+  if (await page.isVisible(sel).catch(() => false)) return;
+  if (await page.$("#llViewsBtn")) { await page.click("#llViewsBtn"); await page.waitForSelector(`#llViewsPanel ${sel}`, { timeout: 8000 }).catch(() => {}); await sleep(300); }
+}
+
 async function closeAll(page) {
   // 前の状態で直した物（保存していない変更）は捨ててから閉じる（版 3.43.0。捨てないと、閉じる・移る前の確かめの窓で止まる）
   await page.evaluate(() => { if (window.TPA && TPA.unsaved) TPA.unsaved.pending("*").forEach((w) => { try { w.discard && w.discard(); } catch (_) { /* 撮るだけ */ } }); document.querySelector('.us-card [data-us="discard"]')?.click(); }).catch(() => {});
@@ -493,7 +518,7 @@ export const STATES = [
   ["pivot-quickpick", async (p) => { await closeAll(p); await p.evaluate(() => { document.body.dataset.uiPick = "quick"; }); await p.click("#llPivot [data-pv-qpick]").catch(() => {}); await sleep(500); },
     "[data-next], #llPvPresetPop [data-pv-pin]"],
   // 共有の書式（作業実績の道具の行の「書式 ▾」）: 開いたところ・設備を選ぶところ・当てたところ（元に戻すが出る）
-  ["formats", async (p) => { await closeAll(p); await p.evaluate(() => { delete document.body.dataset.uiPick; }); await p.click('#llViewSwitch [data-pv-view="list"]').catch(() => {}); await sleep(300); await p.click("#llFormatBtn"); await p.waitForSelector("#llFormatPanel .fm-item"); await sleep(400); }, "[data-next], #llFormatPanel .fm-apply"],
+  ["formats", async (p) => { await closeAll(p); await p.evaluate(() => { delete document.body.dataset.uiPick; }); await p.click('#llViewSwitch [data-pv-view="list"]').catch(() => {}); await sleep(300); await openOld(p); await p.click("#llFormatBtn"); await p.waitForSelector("#llFormatPanel .fm-item"); await sleep(400); }, "[data-next], #llFormatPanel .fm-apply"],
   ["formats-pick", async (p) => { await p.click('#llFormatPanel input[name="fmTo"][value="pick"]'); await sleep(300);
     for (const n of [1, 2, 3]) await p.click(`#llFormatPanel .fm-equips label:nth-of-type(${n + 1}) input`).catch(() => {}); await sleep(300); }, "[data-next], #llFormatPanel .fm-apply"],
   ["formats-applied", async (p) => { await p.click("#llFormatPanel .fm-item:first-child .fm-apply"); await sleep(900); }, "[data-next], #llFormatPanel .fm-undo"],
@@ -515,7 +540,7 @@ export const STATES = [
     await p.mouse.move(b.x + 1, b.y + b.height / 2); await p.mouse.down(); await p.mouse.move(b.x + b.width * 0.4, b.y + b.height / 2, { steps: 5 }); await p.mouse.up();
     await sleep(1200);
   }, '[data-next], #llSlicer .tl-card [data-tl-h="lo"]'],
-  ["profile", async (p) => { await p.click("#llProfileBtn"); await sleep(600); }, "[data-next], #llProfileMenu button"],
+  ["profile", async (p) => { await closeAll(p); await openOld(p, "#llProfileBtn"); await p.click("#llProfileBtn"); await sleep(600); }, "[data-next], #llProfileMenu button"],
   // 表示列の設定（一覧の「表示列」）: 開いた直後・列を 1 つ選んだところ
   ["columns", async (p) => { await closeAll(p); await p.click("#tabList"); await sleep(300); await p.click("#llColBtn"); await sleep(600); }, "[data-next], #lcSave"],
   ["columns-detail", async (p) => { await p.click('#lcList li[data-col="発生日"]').catch(() => p.click("#lcList li[data-col]")); await sleep(500); }, "[data-next], #lcSave"],
@@ -1302,18 +1327,37 @@ export const STATES = [
     await p.click("#llColBtn"); await sleep(700);
     const b = await p.$("[data-cv-apply]:not([disabled])"); if (b) { await b.click(); await sleep(500); }
     await p.click("#lcSave").catch(() => {}); await sleep(900);
-    if (await p.evaluate(() => typeof window.__cpList === "function")) { await p.evaluate(() => window.__cpList()); await sleep(500); }
-  }, "[data-next], #llColBtn"],
+    if (await p.evaluate(() => typeof window.__cpList === "function")) { await p.evaluate(() => window.__cpList()); await sleep(500); return; }
+    if (await p.$("#llViewsBtn")) { await p.evaluate(cpSeed, RC_RULE); await p.evaluate(() => window.LotListViews.refresh()); await sleep(900); }
+  }, "[data-next], #llViewsBtn"],
+  // 版 3.129.0 の本物: cp-list で見方を 4 つ置く（全員の既定 ★「品質の標準」〈標準の 18 列・計算列 3・ルールで作る列・変換表 課名・並べ替え〉・
+  // 全員（共有）「検査用」「薄板の確認」〈マスタに無い変換表 旧課名〉・自分だけ「自分の見方」〈いまの形〉）。cp-open … 「見方 ▾」の面・
+  // cp-save … 「＋ いまの見方を置く…」（名前 品質の標準・全員の既定）・cp-diff … ★の行の「差を見る」の確かめの窓・cp-applied … ★の「当てる」の直後
   ...[["cp-open", "__cpOpen"], ["cp-save", "__cpSave"], ["cp-diff", "__cpDiff"], ["cp-applied", "__cpApplied"]].map(([name, fn]) => [name, async (p) => {
-    await closeAll(p);
+    await closeAll(p); await p.evaluate(() => window.LotListViews?.close());
     if (await p.evaluate((f) => typeof window[f] === "function", fn)) { await p.evaluate((f) => window[f](), fn); await sleep(800); return; }
-    if (name === "cp-open") { await p.click("#llFormatBtn"); await sleep(800); }
-    else if (name === "cp-save") { await p.click("#llColBtn"); await sleep(700); await p.click("#lcMore"); await sleep(400); }
-    else if (name === "cp-diff") { await p.click("#llProfileBtn"); await sleep(700); }
-  }, "[data-next], #llColBtn"]),
+    if (!(await p.$("#llViewsBtn"))) {   // 版 3.128.0 までの形（見方が無い）
+      if (name === "cp-open") { await openOld(p); await p.click("#llFormatBtn"); await sleep(800); }
+      else if (name === "cp-save") { await p.click("#llColBtn"); await sleep(700); await p.click("#lcMore"); await sleep(400); }
+      else if (name === "cp-diff") { await openOld(p, "#llProfileBtn"); await p.click("#llProfileBtn"); await sleep(700); }
+      return;
+    }
+    if (name === "cp-open") { await p.click("#llViewsBtn"); await p.waitForSelector("#llViewsPanel .vw-row"); await sleep(400); }
+    else if (name === "cp-save") {
+      await p.click("#llViewsBtn"); await p.waitForSelector("#llViewsPanel .vw-row"); await p.click('#llViewsPanel [data-vw-act="save"]'); await sleep(300);
+      await p.fill("#vwName", "品質の標準"); await p.check('input[name="vwScope"][value="default"]').catch(() => {}); await sleep(300);
+    } else if (name === "cp-diff") { await p.click("#llViewsBtn"); await p.waitForSelector("#llViewsPanel .vw-row.is-std"); await p.click("#llViewsPanel .vw-row.is-std .vw-diffbtn"); await p.waitForSelector(".vw-win .vw-dl"); await sleep(400); }
+    else if (name === "cp-applied") { await p.click("#llViewsBtn"); await p.waitForSelector("#llViewsPanel .vw-row.is-std"); await p.click("#llViewsPanel .vw-row.is-std .vw-apply"); await p.waitForSelector(".vw-toast"); await sleep(900); }
+  }, "[data-next], #llViewsBtn"]),
   ["cp-off", async (p) => {
     await p.evaluate(() => window.__cpOff?.()).catch(() => {}); await closeAll(p);
-    await p.evaluate(async () => { TPA.local.set("tpa.lotlist.layout.v1", {}); TPA.local.set("tpa.lotlist.pivot.v1", {}); await TPA.saveUiState(); });
+    await p.evaluate(async () => {
+      window.LotListViews?.close();
+      const d = await (await fetch("/api/views?target=" + encodeURIComponent("lotlist:仕掛") + "&source=lot&table=" + encodeURIComponent("仕掛"))).json().catch(() => ({ items: [] }));
+      for (const x of (d.items || []).filter((x) => !x.migrated)) await fetch(`/api/views/${x.id}?rev=${x.rev}`, { method: "DELETE" });
+      ["tpa.lotlist.layout.v1", "tpa.lotlist.pivot.v1", "tpa.lotlist.viewApplied.v1", "tpa.lotlist.viewsMoved.v1"].forEach((k) => TPA.local.set(k, {}));
+      await TPA.saveUiState();
+    });
     await p.goto(p.url().replace(/#.*$/, "") + "#screen=list"); await p.reload(); await sleep(1200);
   }, "[data-next], #llSearch"],
 ];

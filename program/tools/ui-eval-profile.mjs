@@ -6,7 +6,7 @@
 // ③ 中身: kind が tpa-lotlist-display で、items が 1 件以上（{key, value}）。知らせの文に、書き出した名前が出る
 // 全部合えば終了コード 0。
 import fs from "node:fs";
-import { launch, sleep } from "./ui-harness.mjs";
+import { launch, sleep, openOld } from "./ui-harness.mjs";
 
 const fails = [];
 const check = (name, ok, got) => { console.log(`${ok ? "OK " : "NG "} ${name}${ok ? "" : `: ${JSON.stringify(got).slice(0, 600)}`}`); if (!ok) fails.push(name); };
@@ -24,7 +24,7 @@ async function exportFrom(p) {
       TPA.download = Object.assign((blob, name) => { blob.text().then((t) => { window.__dl = { name, text: t }; }); return real(blob, name); }, { __wrapped: true });
     }
   });
-  await p.click("#llProfileBtn"); await p.waitForSelector('#llProfileMenu [data-act="export"]');
+  await openOld(p, "#llProfileBtn"); await p.click("#llProfileBtn"); await p.waitForSelector('#llProfileMenu [data-act="export"]');
   await p.click('#llProfileMenu [data-act="export"]');
   await p.waitForFunction(() => window.__dl);
   const dl = await p.evaluate(() => window.__dl);

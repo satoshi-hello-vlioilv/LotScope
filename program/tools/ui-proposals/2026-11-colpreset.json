@@ -329,9 +329,27 @@
      "server": "common_build のまま（preset_rows.rs の行の形・範囲 me・all・default・★）。共有の書式の行は「全員（共有）」の見方へ、条件・スライサー・色付けの部品は「プリセット」の保存した見方へ移す",
      "shots": "cp-list（道具の行に 見方 自分で直した［標準と違う］▾。書式・表示の設定は無い）・cp-open（窓・中身）・cp-save（窓の右に保存）・cp-diff（当てると変わること）・cp-applied（1 段の知らせ）",
      "risks": "窓は一覧を覆う（当てる前に表と見比べられない）",
-     "score": {},
-     "minus": [],
-     "seen": ""
+     "score": {
+      "order": 8,
+      "chunk": 9,
+      "hierarchy": 8,
+      "visual": 9,
+      "steps": 8,
+      "effortless": 8,
+      "intuitive": 8,
+      "form": 9,
+      "place": 9,
+      "layout": 8,
+      "tone": 8
+     },
+     "minus": [
+      {
+       "kind": "wrap",
+       "where": "/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score2-1728/cp-diff-light-G.png の窓の右の差「表示列」の 1 行目（窓の中ほど左）と /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score2-1280/cp-diff-light-G.png の同じ所: 『検査日・入力日時・長さ・比重 ほか 23』の後ろの『（消えません）』だけが 2 段目に落ちる（1536 も同じ。H・I・J の同じ文は 1 段）"
+      }
+     ],
+     "seen": "入口は道具の行の「プリセット なし ▾」と「見方 自分で直した［標準と違う］▾」の 2 つになり、書式・表示の設定は道具の行から消えた（cp-list）。窓の題の下に『表示列・計算列・ルール・変換表の当て方・並べ替えのまとまり。条件は「プリセット」へ』の 1 行。下の段に「当てる所［この表（品質・仕掛）▾］」「書き出し・読み込み ▾」「＋ いまの見方を置く…」で、外した物の行き先が見える（advice 1）。左は置き場ごと（全員の既定・全員（共有）・自分だけ）に見える・直せるを添えた並びで、★ 標準の行だけ橙の「当てる」、⚠ 旧課名 の赤い行もある。右の「中身」は表示列 18 の札・計算列とルールの作り方の表・変換表の当て方とマスタ ✓ で、当てる前に何が入るかが 5 案でいちばんはっきり読める（持ち越し 2）。「当てると変わること」は「いま → 品質の標準」の左右の下に表示列・計算列・変換表・そのほかの差を 2 列、色＋記号＋言葉（− 隠す・＝ 出す・＋ 足す・◇ 残す）。窓は中身に合わせた高さで、1728 でも差の下に大きな空白は無い（advice 5）。保存は右に A の形（入れる物 6 つ・置き場の 3 枚の札・★標準にする・『「品質の標準」〔全員の既定〕に上書き保存』）。当てた後は右下に 1 段の黒い知らせ『「品質の標準」を当てました 前の見方は自分だけに残しました［元に戻す］』で 1728・1280 とも折れない（advice 4）。見方 ▾ は『品質の標準 ★』に替わる。弱い所: 窓が一覧の全体を暗く覆い、当てる前に今の表と見比べられない。差のタブまでは 見方 ▾ → 当てると変わること → この表に当てる の 3 手。差の『（消えません）』が 3 つの大きさで 2 段に折れる。",
+     "evaluator": "採点係（2 回目。別のエージェント。案を作っていない。1 回目の採点係とも別）。作った者の画像は使わず、自分で撮った: TPA_UI_EXE=/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/ui_serve（固定した写し） TPA_UI_PROGRAM=<作業場所>/program node program/tools/ui-variants.mjs <出力> program/tools/ui-proposals/2026-11-colpreset.mjs --from cp-list --states cp-list,cp-open,cp-save,cp-diff,cp-applied,cp-off --only now,G,H,I,J,K を 既定（1728×1152）・--view 1536x864・--view 1280x720 で 1 回ずつ（出力 /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score2-1728・score2-1536・score2-1280）。1728 は終了コード 0。1536・1280 は 36 枚の画像を全部撮り終えた後、全案を並べた一覧（contactSheet）の撮影で Page.captureScreenshot の誤りが出て終了コード 1（1280 は一覧の png も 5 つ出た。1536 の一覧は無いので、PIL で 6 枚を並べた図 /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/crops/sheet1536-*.png を自分で作った）。sheet-* で全体を見たうえで、cp-open・cp-save・cp-diff は全案を 1728 と 1280 で 1 枚ずつ、1536 は G の差・H と I の面・K の保存を 1 枚ずつ見た。cp-list・cp-applied の道具の行と右下の知らせ、I の帯の両端は PIL で切り出して拡大した（crops/）"
     },
     "H 「見方 ▾」→ 下に開く面": {
      "id": "H",
@@ -341,9 +359,22 @@
      "server": "common_build と G と同じ（見方の置き場は preset_rows.rs の行の形）",
      "shots": "cp-open（面）・cp-save（面に保存）・cp-diff（確かめの窓）・cp-applied（知らせ）",
      "risks": "中身を見るには窓をもう 1 つ開く（面と窓の 2 段）",
-     "score": {},
+     "score": {
+      "order": 8,
+      "chunk": 9,
+      "hierarchy": 8,
+      "visual": 9,
+      "steps": 8,
+      "effortless": 8,
+      "intuitive": 9,
+      "form": 9,
+      "place": 9,
+      "layout": 8,
+      "tone": 8
+     },
      "minus": [],
-     "seen": ""
+     "seen": "入口は G と同じ 2 つ（プリセット ▾・見方［標準と違う］▾）。見方 ▾ の下に開く面は、頭に同じ 1 行、置き場ごとの並びで、各行に札（列・ƒx の名前・変換表の名前・ルール・並べ替え）と「中身 ›」と「当てる」（★ 標準は橙の主）、下の段に 当てる所・書き出し・読み込み ▾・＋ いまの見方を置く…。ダッシュボードの保存の面と同じ形で、慣れた型。行の札に計算列・変換表の名前まで出るので、窓を開かずにどれに何が入るかが分かる。⚠ 旧課名 の赤い 1 行は面の幅で 1 段に収まる（1728・1280）。差は真ん中の確かめの窓で、頭に「いま（自分で直した）→ 品質の標準 ★」の左右、その下に［中身｜当てると変わること］のタブと 2 列の差、『当てる前の見方は自分だけに残ります（元に戻すで戻せます）』と やめる／当てる。差の文は 3 つの大きさで 1 段に収まり切れも重なりも無い。保存は同じ面が A の保存に替わる（置き場の 3 枚の札・★標準にする・上書き保存の主ボタン）。当てた後は 1 段の知らせ（1728・1280 で折れない）。面は表の真ん中を覆うが、左の列と右の列は見えたまま。弱い所: 中身・差を見るには面からもう 1 つ窓を開く（面と窓の 2 段）。「中身 ›」の字は小さな青のリンクで、当てる のボタンと比べて目立たない。標準と違うことは 見方 ▾ の小さな札だけで伝える（I・J ほど強くない）。",
+     "evaluator": "採点係（2 回目。別のエージェント。案を作っていない。1 回目の採点係とも別）。作った者の画像は使わず、自分で撮った: TPA_UI_EXE=/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/ui_serve（固定した写し） TPA_UI_PROGRAM=<作業場所>/program node program/tools/ui-variants.mjs <出力> program/tools/ui-proposals/2026-11-colpreset.mjs --from cp-list --states cp-list,cp-open,cp-save,cp-diff,cp-applied,cp-off --only now,G,H,I,J,K を 既定（1728×1152）・--view 1536x864・--view 1280x720 で 1 回ずつ（出力 /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score2-1728・score2-1536・score2-1280）。1728 は終了コード 0。1536・1280 は 36 枚の画像を全部撮り終えた後、全案を並べた一覧（contactSheet）の撮影で Page.captureScreenshot の誤りが出て終了コード 1（1280 は一覧の png も 5 つ出た。1536 の一覧は無いので、PIL で 6 枚を並べた図 /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/crops/sheet1536-*.png を自分で作った）。sheet-* で全体を見たうえで、cp-open・cp-save・cp-diff は全案を 1728 と 1280 で 1 枚ずつ、1536 は G の差・H と I の面・K の保存を 1 枚ずつ見た。cp-list・cp-applied の道具の行と右下の知らせ、I の帯の両端は PIL で切り出して拡大した（crops/）"
     },
     "I 1 段の帯で知らせる": {
      "id": "I",
@@ -353,9 +384,22 @@
      "server": "common_build と G と同じ（見方の置き場は preset_rows.rs の行の形）",
      "shots": "cp-list（1 段の帯）・cp-open（見方の面）・cp-save・cp-diff（確かめの窓）・cp-applied（緑の帯）",
      "risks": "帯が一覧の上を 50px 取る（あとで で畳めば消え、★の版が上がるとまた出る）",
-     "score": {},
+     "score": {
+      "order": 9,
+      "chunk": 9,
+      "hierarchy": 9,
+      "visual": 9,
+      "steps": 9,
+      "effortless": 8,
+      "intuitive": 8,
+      "form": 8,
+      "place": 8,
+      "layout": 7,
+      "tone": 8
+     },
      "minus": [],
-     "seen": ""
+     "seen": "道具の行の下に 1 段の橙の帯『★ 開発者の標準「品質の標準」と、いまの見方が違います 列・計算列・変換表（全員の既定・11/26）［あとで］［差を見る］［当てる］』。窓を開く前に標準があること・違うことが最初に目に入り、当てる は 1 手（advice 3・6）。帯は 1 段で開かず、1 回目の D の 280px からは 50px ほどに減った（1280 でも 1 段）。差を見るは H と同じ確かめの窓（いま → 標準の左右・タブ・差）。当てた後は帯が緑の 1 段『✓「品質の標準」を当てました 前の見方は自分だけに残しました［元に戻す］［×］』に替わり、右下の知らせは出ない。並び・保存は 見方 ▾ の面（H と同じ中身）。弱い所: 帯は道具の行の枠より外へ出て、白い頁の縁いっぱいまで伸びる（1280 で道具の行の枠は x=35〜1565、帯は x=15〜1585。crops/I-edge.png）ので左右がそろわない。帯のぶん表が 1〜2 行減る。見方 ▾ の面を開くと面が帯の説明の字の上にかぶる（cp-open・cp-save）。当てた後の知らせが I だけ帯（ほかの当てる道は知らせ）で、同じ事の置き場が 2 つになる。「あとで」で畳んだ後に違いが見えるかは画像に出ない（見方 ▾ に 標準と違う の札は無い）。",
+     "evaluator": "採点係（2 回目。別のエージェント。案を作っていない。1 回目の採点係とも別）。作った者の画像は使わず、自分で撮った: TPA_UI_EXE=/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/ui_serve（固定した写し） TPA_UI_PROGRAM=<作業場所>/program node program/tools/ui-variants.mjs <出力> program/tools/ui-proposals/2026-11-colpreset.mjs --from cp-list --states cp-list,cp-open,cp-save,cp-diff,cp-applied,cp-off --only now,G,H,I,J,K を 既定（1728×1152）・--view 1536x864・--view 1280x720 で 1 回ずつ（出力 /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score2-1728・score2-1536・score2-1280）。1728 は終了コード 0。1536・1280 は 36 枚の画像を全部撮り終えた後、全案を並べた一覧（contactSheet）の撮影で Page.captureScreenshot の誤りが出て終了コード 1（1280 は一覧の png も 5 つ出た。1536 の一覧は無いので、PIL で 6 枚を並べた図 /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/crops/sheet1536-*.png を自分で作った）。sheet-* で全体を見たうえで、cp-open・cp-save・cp-diff は全案を 1728 と 1280 で 1 枚ずつ、1536 は G の差・H と I の面・K の保存を 1 枚ずつ見た。cp-list・cp-applied の道具の行と右下の知らせ、I の帯の両端は PIL で切り出して拡大した（crops/）"
     },
     "J 「★ 標準を当てる」のボタン": {
      "id": "J",
@@ -365,9 +409,22 @@
      "server": "common_build と G と同じ（見方の置き場は preset_rows.rs の行の形）",
      "shots": "cp-list（★ 標準を当てる）・cp-open（見方の面）・cp-save・cp-diff（ボタンの下の面）・cp-applied（ボタンが消えた道具の行と知らせ）",
      "risks": "違うときだけ出るボタンで、道具の行の幅が変わる（1280 で道具の行が詰まる）",
-     "score": {},
+     "score": {
+      "order": 9,
+      "chunk": 9,
+      "hierarchy": 9,
+      "visual": 8,
+      "steps": 9,
+      "effortless": 9,
+      "intuitive": 8,
+      "form": 8,
+      "place": 8,
+      "layout": 8,
+      "tone": 8
+     },
      "minus": [],
-     "seen": ""
+     "seen": "道具の行の 見方 自分で直した ▾ の右に、違うときだけ橙の地の『★ 標準を当てる』。窓を開く前に標準があることが見え（advice 3）、押すとその下に小さな面（題・いま → 品質の標準 の左右・表示列／計算列／変換表／そのほかの差・前の見方は残ります・閉じる／当てる）で、差を見ながら 2 手で当たる（advice 6）。差の面は 1728・1536・1280 で窓に収まり、差の文は 1 段。当てた後はボタンが消え、見方 ▾ が『品質の標準 ★』に替わり、右下は 1 段の知らせ。並び・保存は 見方 ▾ の面（H と同じ）。弱い所: 差の面には「中身」（作り方の式・マスタ ✓）のタブが無く、何が入るかの細部は 見方 ▾ の面を見ないと分からない。違うときだけ出るボタンで道具の行の幅が変わり、1280 で検索の欄が 190px→150px ほどに縮む（cp-list・cp-applied）。橙の ★ ボタンと 見方 ▾ が並んで、同じ「見方」について入口が 2 つに見える。",
+     "evaluator": "採点係（2 回目。別のエージェント。案を作っていない。1 回目の採点係とも別）。作った者の画像は使わず、自分で撮った: TPA_UI_EXE=/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/ui_serve（固定した写し） TPA_UI_PROGRAM=<作業場所>/program node program/tools/ui-variants.mjs <出力> program/tools/ui-proposals/2026-11-colpreset.mjs --from cp-list --states cp-list,cp-open,cp-save,cp-diff,cp-applied,cp-off --only now,G,H,I,J,K を 既定（1728×1152）・--view 1536x864・--view 1280x720 で 1 回ずつ（出力 /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score2-1728・score2-1536・score2-1280）。1728 は終了コード 0。1536・1280 は 36 枚の画像を全部撮り終えた後、全案を並べた一覧（contactSheet）の撮影で Page.captureScreenshot の誤りが出て終了コード 1（1280 は一覧の png も 5 つ出た。1536 の一覧は無いので、PIL で 6 枚を並べた図 /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/crops/sheet1536-*.png を自分で作った）。sheet-* で全体を見たうえで、cp-open・cp-save・cp-diff は全案を 1728 と 1280 で 1 枚ずつ、1536 は G の差・H と I の面・K の保存を 1 枚ずつ見た。cp-list・cp-applied の道具の行と右下の知らせ、I の帯の両端は PIL で切り出して拡大した（crops/）"
     },
     "K 一覧の右に寄せる「見方」の欄": {
      "id": "K",
@@ -377,19 +434,60 @@
      "server": "common_build と G と同じ（見方の置き場は preset_rows.rs の行の形）",
      "shots": "cp-open（右の欄・中身）・cp-save（欄に保存）・cp-diff（欄に差）・cp-applied（欄を閉じた一覧と知らせ）",
      "risks": "表の幅が 440px 減る。欄の中身は欄の中で送る（中身・差が長い）",
-     "score": {},
-     "minus": [],
-     "seen": ""
+     "score": {
+      "order": 8,
+      "chunk": 8,
+      "hierarchy": 8,
+      "visual": 8,
+      "steps": 8,
+      "effortless": 7,
+      "intuitive": 8,
+      "form": 8,
+      "place": 7,
+      "layout": 6,
+      "tone": 8
+     },
+     "minus": [
+      {
+       "kind": "wrap",
+       "where": "/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score2-1728/cp-save-light-K.png の右の欄「入れる物」の 計算列 の添え書き（右下）と /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score2-1536/cp-save-light-K.png の同じ所: 『重量t・材調質・板厚区分・寸』で折れ、『法』だけが 2 段目に落ちる（語の途中で折れる）"
+      },
+      {
+       "kind": "scroll",
+       "where": "/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score2-1280/cp-save-light-K.png の右の欄の下: 入れる物が 表示列・計算列 の 1 段目で欄の下の縁に切られ、変換表の当て方 ほかは欄の中を送らないと見えない（/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score2-1280/cp-diff-light-K.png も、変換表の 2 行目の下と『そのほか』『前の見方は残ります』が欄の下で送らないと見えない）"
+      }
+     ],
+     "seen": "見方 ▾ を押すと一覧の右に約 440px の欄（頭の 1 行・置き場ごとの並びと当てる・下の段に 当てる所・書き出し・読み込み ▾）。表は左に見えたままで、当てる前に今の列と見比べられる。中身・差・保存を開くと並びは『‹ 見方の並び（4）』の 1 行に畳まれ、「この表に当てる」と保存の主ボタンは題の横に上がる。弱い所: 1728 では欄の下半分が大きく空く（cp-open で並びの下〜下の段まで約 500px、cp-diff・cp-save でも約 380〜400px）。1280 では表が 8〜9 列しか見えない。1280 の保存と差は欄の中で送らないと続きが見えない。保存の置き場だけ 1 行ずつの形で、ほかの案・ダッシュボードの 3 枚の札と形が違う。「＋ いまの見方を置く…」が並びの面の下の段に見えず（cp-open。書き出し・読み込み ▾ しか無い）、置く入口を探させる。差のタブには いま → 標準 の左右が無い。計算列の添え書きが語の途中で折れる。",
+     "evaluator": "採点係（2 回目。別のエージェント。案を作っていない。1 回目の採点係とも別）。作った者の画像は使わず、自分で撮った: TPA_UI_EXE=/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/ui_serve（固定した写し） TPA_UI_PROGRAM=<作業場所>/program node program/tools/ui-variants.mjs <出力> program/tools/ui-proposals/2026-11-colpreset.mjs --from cp-list --states cp-list,cp-open,cp-save,cp-diff,cp-applied,cp-off --only now,G,H,I,J,K を 既定（1728×1152）・--view 1536x864・--view 1280x720 で 1 回ずつ（出力 /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score2-1728・score2-1536・score2-1280）。1728 は終了コード 0。1536・1280 は 36 枚の画像を全部撮り終えた後、全案を並べた一覧（contactSheet）の撮影で Page.captureScreenshot の誤りが出て終了コード 1（1280 は一覧の png も 5 つ出た。1536 の一覧は無いので、PIL で 6 枚を並べた図 /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/crops/sheet1536-*.png を自分で作った）。sheet-* で全体を見たうえで、cp-open・cp-save・cp-diff は全案を 1728 と 1280 で 1 枚ずつ、1536 は G の差・H と I の面・K の保存を 1 枚ずつ見た。cp-list・cp-applied の道具の行と右下の知らせ、I の帯の両端は PIL で切り出して拡大した（crops/）"
     }
    },
-   "evaluator": "",
+   "evaluator": "採点係（2 回目。別のエージェント。案を作っていない。1 回目の採点係とも別）。作った者の画像は使わず、自分で撮った: TPA_UI_EXE=/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/ui_serve（固定した写し） TPA_UI_PROGRAM=<作業場所>/program node program/tools/ui-variants.mjs <出力> program/tools/ui-proposals/2026-11-colpreset.mjs --from cp-list --states cp-list,cp-open,cp-save,cp-diff,cp-applied,cp-off --only now,G,H,I,J,K を 既定（1728×1152）・--view 1536x864・--view 1280x720 で 1 回ずつ（出力 /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score2-1728・score2-1536・score2-1280）。1728 は終了コード 0。1536・1280 は 36 枚の画像を全部撮り終えた後、全案を並べた一覧（contactSheet）の撮影で Page.captureScreenshot の誤りが出て終了コード 1（1280 は一覧の png も 5 つ出た。1536 の一覧は無いので、PIL で 6 枚を並べた図 /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/crops/sheet1536-*.png を自分で作った）。sheet-* で全体を見たうえで、cp-open・cp-save・cp-diff は全案を 1728 と 1280 で 1 枚ずつ、1536 は G の差・H と I の面・K の保存を 1 枚ずつ見た。cp-list・cp-applied の道具の行と右下の知らせ、I の帯の両端は PIL で切り出して拡大した（crops/）",
    "baseline": {
     "今（版 3.126.0）": {
-     "score": {},
-     "minus": [],
-     "seen": ""
+     "score": {
+      "order": 6,
+      "chunk": 6,
+      "hierarchy": 6,
+      "visual": 5,
+      "steps": 5,
+      "effortless": 4,
+      "intuitive": 6,
+      "form": 7,
+      "place": 5,
+      "layout": 7,
+      "tone": 7
+     },
+     "minus": [
+      {
+       "kind": "hidden_state",
+       "where": "/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score2-1728/cp-diff-light-now.png の『表示の設定 ▾』の面: 『初期設定に戻す』（初期設定はまだ配られていません）・『今の表示を初期設定にする 開発者』だけで、当てると何が変わるか・前の形が残るかが出ない"
+      }
+     ],
+     "seen": "道具の行に「プリセット なし ▾」「書式 ▾」「表示の設定 ▾」の似た入口が 3 つ（cp-list）。cp-open は共有の書式の面（置き場は全員で 1 つ・変換表の言葉は無い）、cp-save は表示列の窓の「保存した設定」（この PC だけ）、cp-diff は表示の設定の面（書き出し・読み込み・初期設定に戻す〈まだ配られていません で押せない〉・今の表示を初期設定にする）。開発者の標準を当てても何が変わるかは出ず、元に戻す手も無い。標準があることは開くまで見えない。cp-applied は一覧のまま（当てた後の知らせは無い）。",
+     "evaluator": "採点係（2 回目。別のエージェント。案を作っていない。1 回目の採点係とも別）。作った者の画像は使わず、自分で撮った: TPA_UI_EXE=/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/ui_serve（固定した写し） TPA_UI_PROGRAM=<作業場所>/program node program/tools/ui-variants.mjs <出力> program/tools/ui-proposals/2026-11-colpreset.mjs --from cp-list --states cp-list,cp-open,cp-save,cp-diff,cp-applied,cp-off --only now,G,H,I,J,K を 既定（1728×1152）・--view 1536x864・--view 1280x720 で 1 回ずつ（出力 /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score2-1728・score2-1536・score2-1280）。1728 は終了コード 0。1536・1280 は 36 枚の画像を全部撮り終えた後、全案を並べた一覧（contactSheet）の撮影で Page.captureScreenshot の誤りが出て終了コード 1（1280 は一覧の png も 5 つ出た。1536 の一覧は無いので、PIL で 6 枚を並べた図 /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/crops/sheet1536-*.png を自分で作った）。sheet-* で全体を見たうえで、cp-open・cp-save・cp-diff は全案を 1728 と 1280 で 1 枚ずつ、1536 は G の差・H と I の面・K の保存を 1 枚ずつ見た。cp-list・cp-applied の道具の行と右下の知らせ、I の帯の両端は PIL で切り出して拡大した（crops/）"
     }
-   }
+   },
+   "advice": "2 回目は 1 位 H 84.6 点で合格点 80 以上（2 位 J 84.4・I 83.3・G 80.6・K 70.2）。H に決める。1 回目の advice は 5 案とも直った: 入口は プリセット ▾ と 見方 ▾ の 2 つで面の頭に 1 行、外した物の行き先は下の段（当てる所・書き出し・読み込み ▾・＋ いまの見方を置く）に見える。標準と違うことは窓を開く前に見方 ▾ の札（G・H・K）か帯（I）かボタン（J）で見える。右下の知らせは 5 案とも 1728・1280 で 1 段。G の窓の高さは中身に合い、空白は K だけ残る。★ も共有の物も 2 手以内（I は 1 手）。作るときに直す所（H）: (1) 標準と違うことが 見方 ▾ の小さな札だけで弱い。J の差の面か I の帯の強さを借り、★行の「中身 ›」を「差を見る ›」と同じ強さにして、★ 標準を差を見ながら 2 手で当てられることを見せる。(2) 面 → 確かめの窓の 2 段は残るので、確かめの窓は H の今の形（いま → 標準の左右を上、タブの下に差）のまま、1280 で窓に収まることを作った後も確かめる。(3) 「中身 ›」の青い小さなリンクは押せる物に見えにくいので、行の右の当てる と並ぶ小さなボタン（枠つき）にする。(4) G の差の文『…ほか 23（消えません）』の 2 段の折れ（G で見た）は、H の確かめの窓でも幅が狭い時に出ないよう短く保つ。(5) I の帯を足すなら道具の行の枠の左右にそろえる（I は頁の縁まで出た）。(6) K の保存の添え書き『…・寸／法』の語の途中の折れは、どの面でも名前の区切りで折る。"
   }
  ],
  "evaluator": "採点係（別のエージェント。案を作っていない）。作った者の画像は使わず、自分で撮った: TPA_UI_EXE=/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/ui_serve（写し） TPA_UI_PROGRAM=<作業場所>/program node program/tools/ui-variants.mjs <出力> program/tools/ui-proposals/2026-11-colpreset.mjs --from cp-list --states cp-list,cp-open,cp-save,cp-diff,cp-applied,cp-off を 既定（1728×1152）・--view 1536x864・--view 1280x720 で 1 回ずつ（どれも終了コード 0。出力 /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score1-1728・score1-1536・score1-1280）。sheet-* で全体を見たうえで、1728 は cp-open・cp-save・cp-diff を全案 1 枚ずつ、cp-list・cp-applied は道具の行と右下の知らせを PIL で切り出して拡大、1536・1280 は全案を並べた図と A・C・D・E・F の主な面を 1 枚ずつ見た",

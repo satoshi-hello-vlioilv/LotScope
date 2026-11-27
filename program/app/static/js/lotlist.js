@@ -2478,6 +2478,23 @@
     afterFormat(places, body.adhoc && body.adhoc.value != null ? String(body.adhoc.value) : null);
     return { places: places.length, rules, undo };
   }
+  /** 前の版の共有の書式にあった条件・スライサー・色付け・登録した条件・保存した見方を、いまの所の「プリセット ▾」側へ移す（版 3.129.0。見方への移し。
+      1 度だけ: 呼ぶ側〈lotlist-formats.js の見方〉が書式の id ごとに覚える）。今ある物は消さず、保存した見方 1 つ（名前は書式の名前）と、
+      書式の登録した条件・保存した見方を足す。色付けは、いまの所に色付けが無いときだけ入れる → 足した数 */
+  function importParts(name, parts) {
+    const k = scope(); let n = 0;
+    if (Array.isArray(parts.filters) || parts.slicer) {
+      const v = { id: newId("v"), table: k, name: String(name || "書式").slice(0, 40), filters: (parts.filters || []).filter((f) => f && f.column && f.op).map(({ column, op, value }) => ({ column: String(column), op: String(op), value: value == null ? "" : value })),
+        sorts: [], arrange: null, slicer: (parts.slicer && parts.slicer.cards) || [], search: "" };
+      saveViews(allViews().filter((x) => !(x.table === k && x.name === v.name)).concat([v])); n++;
+    }
+    if (Array.isArray(parts.views)) { saveViews(allViews().concat(parts.views.filter((v) => v && v.name).map((v) => ({ ...TPA.clone(v), id: newId("v"), table: k })))); n += parts.views.length; }
+    if (Array.isArray(parts.presets)) {
+      savePresets(S.presets.concat(parts.presets.map((p, i) => ({ ...TPA.clone(p), id: "p" + Date.now().toString(36) + i + Math.random().toString(36).slice(2, 5), table: k }))).slice(0, 400)); n += parts.presets.length;
+    }
+    if (Array.isArray(parts.marks) && !window.LotListMarks.setupOf(k).length) { window.LotListMarks.setSetup(k, parts.marks); n++; }
+    return n;
+  }
   /** 元に戻す: 当てる前の表示ルールへ（applyFormat の undo をそのまま） */
   function undoFormat(undo) {
     const LC = window.LotListColumns, arr = store.get(KEY.arrange, {}), srt = store.get(KEY.sorts, {}), adh = store.get(KEY.adhoc, {}), act = store.get(KEY.active, {});
@@ -2528,5 +2545,8 @@
     pageUrl: (page, size) => S.src.api + "?" + queryString({ page, pageSize: size }), loaded: () => S.rows.length,
     groupBy: (c) => { setLevels(c ? [{ column: c, dir: "asc", lot: c === S.lotColumn }] : []); load(); },
     formats: { capture: captureFormat, places: formatPlaces, apply: applyFormat, undo: undoFormat,
-      here: () => ({ source: S.src.id, table: S.table, origin: S.src.place(S.table), equip: S.equip, title: S.src.title }) } };
+      here: () => ({ source: S.src.id, table: S.table, origin: S.src.place(S.table), equip: S.equip, title: S.src.title, columns: (S.columns || []).slice() }),
+      importParts },
+    /** 見方（版 3.129.0。lotlist-formats.js の見方）が並べ替え・まとめを当てた後に引き直す */
+    reload: () => { S.adhocScope = null; syncContext(true); load(); } };
 })();

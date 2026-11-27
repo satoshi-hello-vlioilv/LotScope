@@ -8,7 +8,7 @@
 // 全部合えば終了コード 0。
 import fs from "node:fs";
 import path from "node:path";
-import { launch, sleep } from "./ui-harness.mjs";
+import { launch, sleep, openOld } from "./ui-harness.mjs";
 
 const SHOT = process.argv[2] ? path.resolve(process.argv[2]) : "";
 if (SHOT) fs.mkdirSync(SHOT, { recursive: true });
@@ -21,6 +21,8 @@ const POPS = [
   ["色付け", "#llMarkBtn", "#llMarkMenu", "#llMarkMenu > *"],
   ["条件", "#llCondBtn", "#llCondMenu", "#llCondMenu > *"],
   ["表示の設定", "#llProfileBtn", "#llProfileMenu", "#llProfileMenu button"],
+  // 版 3.129.0: 見方の面（共有の書式・表示の設定はこの面の下の段から開く）
+  ["見方", "#llViewsBtn", "#llViewsPanel", "#llViewsPanel .vw-row, #llViewsPanel .vw-empty"],
 ];
 const measure = (p, sel) => p.evaluate((s) => {
   const e = document.querySelector(s); if (!e || e.hidden) return null;
@@ -43,6 +45,7 @@ try {
       for (const [name, opener, pop, ready] of POPS) {
         await p.mouse.click(4, 600); await p.keyboard.press("Escape"); await sleep(150);
         // 窓が狭いと道具の行が画面より広くなる: 開くボタンが画面の外なら、行を送って見える所へ
+        if (opener === "#llFormatBtn" || opener === "#llProfileBtn") await openOld(p, opener);   // 版 3.129.0: 見方の面の下の段
         await p.$eval(opener, (b) => b.scrollIntoView({ block: "nearest", inline: "nearest" }));
         await p.click(opener); await p.waitForSelector(ready, { timeout: 5000 }).catch(() => {}); await sleep(350);
         const m = await measure(p, pop);

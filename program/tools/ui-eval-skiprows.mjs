@@ -24,7 +24,7 @@
 //    TPA_UI_SHARE で撮る）。消した後の一言は中身つきのまま、タブを替えたとき（押す・キー・goTab）とマスタ管理を閉じたときに消える
 // ⑩ 版 3.113.0: 作業実績の登録（データ元の「実績」の欄の「設備」の段）の表の要約の段にも同じ札（表でない行・版の読めない行。押すと同じ面）
 // 撮る出力フォルダを渡すと、各所の画像（skip-<所>-<大きさ>.png。面を開いた所は skip-<所>-open-<大きさ>.png）を置く。全部合えば終了コード 0。
-import { launch, sleep, parseView } from "./ui-harness.mjs";
+import { launch, sleep, parseView, openOld } from "./ui-harness.mjs";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -284,7 +284,7 @@ async function placeWords() {
 }
 
 async function formatsPart(p, tag) {
-  await p.click("#llFormatBtn"); await p.waitForSelector("#llFormatPanel .fm-head"); await sleep(400);
+  await openOld(p); await p.click("#llFormatBtn"); await p.waitForSelector("#llFormatPanel .fm-head"); await sleep(400);
   const fm = await chip(p, "#llFormatPanel .fm-head");
   check(`③ ${tag} 共有の書式の面の札は品質の行だけを数える（1）・はみ出さない・重ならない`, fm && fm.button && fm.visible && fm.inside && !fm.overlap && fm.oneLine
     && fm.text === "⚠ 共有の書式の読めない行 1", fm);

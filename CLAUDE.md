@@ -131,6 +131,7 @@ python program/tools/ui_score.py 採点.json                                    
   変換表の当てる列が多い形（版 3.124.0。--from convx-ka で撮る）: 同梱の課名（入力 1 つに 4 列）・撮るだけの変換表 CONV_MANY（入力 4 つ・当てる列 1・2・3・5・全角 10〜17 字）・そのセルを開いた所・5 列の入力の当てる列を選ぶ面・表示列の窓の変換表の帯・入力 6 つの管理分類（convx-ka・convx・convx-cell・convx-cols・convx-plan・convx-kanri。convx-off が片付ける）。
   変換表の履歴と戻す（版 3.125.0。--from cvb で撮る。履歴の見本は ui-harness の convHistorySeed: 月末のバックアップ〈手で・全体〉→ 管理分類の後ろ 2 行・課名の後ろ 1 行を消して保存〈どちらも書く前の形が自動で残る〉）: 管理分類を開いた所〈一覧の頭の下の状態と「⟲ 履歴と戻す…」・一覧の札「直した · 日時／同梱のまま」〉・保存した直後〈範囲の知らせと「✓ この表だけ保存」〉・履歴と戻すの窓・月末のバックアップを押した差・表の頭の「履歴 ▾」・取り込む前の行の数・今の表を標準にした後・同梱のプリセットを標準にする前の確かめ・表示列の窓の変換表の帯（cvb・cvb-saved・cvb-hist・cvb-diff・cvb-th・cvb-import・cvb-std・cvb-bundled・cvb-plan。cvb-off が月末のバックアップの形に戻す）。
   ダッシュボードの数から明細へ（版 3.126.0。--from drill-entry で撮る。決め方 ui-proposals/2026-11-drilldown の P）: 横棒「保留」を右クリックしたメニュー〈いちばん上に「この数の明細を見る（保留 216）」〉・合わせた表の L-1 の仕掛ロット数を押した明細〈左の 2 枚を覆う〉・Esc で閉じて横棒「保留」〈合わせた表を覆う〉・数字「仕掛ロット数」〈上の段の下の全幅。タブ 2 つ〉・すべて閉じて合わせた表の 5 つの設備を順に押した所〈タブが 5 つで古い方を「前の n ▾」に畳む〉（drill-entry・drill・drill-chart・drill-kpi・drill-more。drill-off が片付ける）。
+  見方（版 3.129.0。--from cp-list で撮る。決め方 ui-proposals/2026-11-colpreset の H）: 品質の表「仕掛」に計算列 4 つと変換表 課名を当てて保存し、見方を 4 つ〈全員の既定 ★「品質の標準」・全員（共有）「検査用」「薄板の確認」〈マスタに無い変換表 旧課名〉・自分だけ「自分の見方」〉置いた一覧〈「見方 ▾」に標準と違う〉・「見方 ▾」の面〈下の段に 当てる所・書き出し・読み込み ▾・書式〉・「＋ いまの見方を置く…」・★の「差を見る」の確かめの窓・★を当てた直後〈右下の知らせ〉（cp-list・cp-open・cp-save・cp-diff・cp-applied。cp-off が見方と覚えを片付ける。ui-harness の cpSeed）。
   集計の組み替え（版 3.50.0）: 札を引いている途中（worklog-pivot-dnd）・値の計算の段に ÷1000 を当てた所（worklog-pivot-calc）・重量の小数を 1 桁にした所（worklog-pivot-dec。版 3.50.1）・ウォーターフォール（dash-waterfall）。
   保存先（版 3.49.0）: 全員（共有）に「標準」★・全員の既定に「標準」と「標準ダッシュボード」を置いた ▾ の面と、同じ名前「標準」を全員の既定へ名前を付けて保存する所（dash-save-pop・dash-saveas。dash-save-off が片付ける）。
   試験用の作業実績は設備 12 台で、1 台はファイルが見つからない・1 台は更新が止まった形。ANF は焼鈍炉の形（版 3.47.0: 1 回の作業が 20〜50 時間・作業終了の時刻は年月日時分秒の列だけ・書き忘れ 2 回・いま炉の中）。作業開始（BOX実績_作業開始_日付）が同じ分割ロットを含み、作業終了（BOX実績_作業終了_日付。版 3.46.0）もある。
@@ -236,6 +237,14 @@ python program/tools/ui_score.py 採点.json                                    
   窓の側は `cargo test --test dash_parity` の明細の段〈焼いた場面の組ごとに、いちばん下の段・小計・総計・設備で分けた系列・合わせた表のまとまり・別のデータの側・上位 N の「その他」のセルを尋ね、明細の行で数え直した数＝セルの数・セルの数＝パネルの答え・ガントと ABC と並べる形は理由〉が見る）。
   `ui-eval-convmany.mjs`（版 3.124.0。利用者の改良依頼 2026-11-17 の 4: 当てる列が 1・2・3・5 で名前が長くても、入力の表の札の名前が全部入り印が重ならない・番号の順が保存した順と同じ〈↑ で替えて開き直しても〉・1 列の札は中身の幅・名前の欄と見出しのそろいとコントラスト 4.5 以上・判定表の見出しと条件の札が切れず語の途中で折れない〈課名・管理分類も〉・1280 の管理分類で ↑↓× が横に送らずに見える・1280 で判定表の行が送らずに見える・選ぶ面が窓に収まり欄が重ならず「データに無い名前を足す」に届く・表示列の窓の変換表の帯の理由が切れない。3 つの大きさで）。
   `ui-eval-convbackup.mjs`（版 3.125.0。利用者の改良依頼 2026-11-17 の 5: 表の保存で時点が増える〈同じ中身なら増えない〉・保存の知らせの範囲・戻すと何が変わるかの行の差が窓の答えと保存の前後の表を node で並びの位置で比べた独立の答えの両方と同じ・この表だけ戻すとほかの表は変わらない・「元に戻す」で取り消せる・全体を戻すと後で足した表が消える・同梱のプリセットを標準にする前に表ごとの行の数・取り込む前の行の数・3 つの大きさで窓が収まり同梱の札が送らずに見え表の頭が 1 段・マスタ編集「部分的編集可」の人には履歴の部品が無く戻す・バックアップ・標準の道は 403〈表の保存はできる〉。差の決まりは人の事例の表 `tests/fixtures/conv_backup_cases.json` を `cargo test --test conv_backup_cases` が窓〈`desktop/src/conv_history.rs`〉と突き合わせ、同じ本で時点の世代〈自動 50〉・壊れたファイルの読み飛ばしも見る）。
+  `ui-eval-viewpreset.mjs`（版 3.129.0。利用者の改良依頼 9 2026-11-27: 入口は「プリセット ▾」と「見方 ▾」の 2 つ〈書式 ▾・表示の設定 ▾ は見方の面の下の段〉・面の頭の 1 行・
+  自分だけ・全員（共有）・全員の既定に画面から保存〈ボタンの字「名前」〔置き場〕に保存〉・別のログイン ID の自分だけは見えない〈置き場の行の持ち主を書き換える〉・
+  差の数〈隠す・出す・同じ・計算列・変換表〉が node で別に数えた答えと同じ・確かめの窓の数の字・★を当てると見出しの列が当てた後の形と同じ・重量t＝重量/1000・管理区分がルールの読みと同じ・
+  設備_課〈変換表〉・並べ替え・自分の列は消えず隠れる・「自分の見方（当てる前）」が残る・右下の知らせが 1 段で元に戻すで前の設定に戻る・無い変換表の ⚠・
+  前の版の共有の書式が全員（共有）の見方に並び当てられ条件はプリセット側へ 1 度だけ・colPresets が自分だけへ 1 度だけ・まだ直していない表に★が当たる・
+  外した書式・表示の設定・当てる所が面の下の段から届く・3 つの大きさで面と確かめの窓と保存の面が収まり切れ・折れ・重なりが無い・マスタを書けない人は全員（共有）に 403。
+  差と移し方の決まりは人の事例の表 `tests/fixtures/view_preset_cases.json` を `cargo test --test view_preset_cases` が窓〈`desktop/src/view_presets.rs`〉と突き合わせ、
+  書けない人の 403 は `view_presets::tests::only_writers_place_shared_views`）。
   値の計算の式の読み方は、画面（num-format.js）と窓（num_expr.rs）で同じ事例の表（`tests/fixtures/num_expr_cases.json`）を突き合わせる（`num-format-check.mjs`・Rust の num_expr の試験）。どれも終了コード 0 で OK
 - 窓の突き合わせの試験（Rust 化の段 ①〜④ で作った評価関数。版 3.119.0〈段 ⑤〉で答え合わせ役〈Python の道〉と凍らせた写しを消し、表だけの形にした）:
   `cargo test --test <本>_parity` ほか 35 本は、焼いた表 `desktop/tests/baked/<表>.json`（場面の宣言・問い合わせ・窓の答え・道の型。行き先と元は `books.json`）の
@@ -251,7 +260,7 @@ python program/tools/ui_score.py 採点.json                                    
   古くなる: 答えが変わらない直しは `--re-source`、答えが変わる直しは `--scope`（settings の画面は `GET /`）で焼き直し、Windows の nt の表を CI 2 回（`--take-nt`）で取り直す
 - 窓の試験のうち人の事例の表と組で見る物（どれも `cargo test --test <名前>`）: body_cases・pynum_cases・pyfloat_cases・jsonnum_cases・bigint_cases・row_cases・
   name_key_cases・layout_cases・seeds_cases・boot_cases・appsettings_cases・sysproxy_cases・cm3_net_cases・ospath_cases・place_cases・builder_cases・bundle_cases・
-  calc_cases・calc_error_cases・json_expand_cases（版 3.120.0）・rule_formula_cases（版 3.123.0）・conv_backup_cases（版 3.125.0）・formula_cases・formula_regex_cases・equip_regex_cases・nest_cases・lotdsp_cases・probe_rows・icon_files（焼いたアイコンの絵。版 3.119.0）。
+  calc_cases・calc_error_cases・json_expand_cases（版 3.120.0）・rule_formula_cases（版 3.123.0）・conv_backup_cases（版 3.125.0）・view_preset_cases（版 3.129.0）・formula_cases・formula_regex_cases・equip_regex_cases・nest_cases・lotdsp_cases・probe_rows・icon_files（焼いたアイコンの絵。版 3.119.0）。
   事例の表を Python の標準の部品から焼く道具（app を import しない）: `tools/pyfloat-cases.py`・`jsonnum-cases.py`・`isdigit-table.py`・`printable-table.py`・
   `key-split-table.py`・`cm3-tables.py`（古い表は `tests/test_*_table(s).py`・`test_*_cases.py` が止める）。app から焼いた表（`desktop/src/*_builtins.json`・`bundle_tables.json`・
   `body_routes.json`・`path_routes.json`・`tests/fixtures/*_cases.json` の多く）は版 3.119.0 から凍った答え（作り直す道具は app と一緒に消した）
