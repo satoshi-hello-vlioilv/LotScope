@@ -37,10 +37,11 @@ const menuItems = (p) => p.$$eval(".tpa-menu button[role=menuitem], .tpa-menu .t
 const pickMenu = (p, label) => p.evaluate((l) => { const b = [...document.querySelectorAll(".tpa-menu button[role=menuitem]")].find((x) => x.querySelector("span")?.textContent.trim() === l); if (b) b.click(); return !!b; }, label);
 const header = (p) => p.evaluate(() => {
   const h = document.querySelector("header"), q = [...h.querySelectorAll("button")].pop();
-  const tab = (s) => document.querySelector(`.screen-tabs [data-screen="${s}"]`);
+  // 品質データの入ったグループのタブは前の決まったタブ #tabList（版 3.128.0。名前がグループの名前）
+  const tab = (s) => document.querySelector(`.screen-tabs [data-screen="${s}"]`) || (s.startsWith("grp:") && document.querySelector("#tabList .tab-name")?.textContent === s.slice(4) ? document.querySelector("#tabList") : null);
   return { over: h.scrollWidth > h.clientWidth + 1, right: q.getBoundingClientRect().right, W: innerWidth,
     hidden: [...document.querySelectorAll(".screen-tabs [data-screen][hidden]")].map((b) => b.dataset.screen),
-    list: tab("list") ? getComputedStyle(tab("list")).display : "", grp: tab("grp:工程") ? { shown: !tab("grp:工程").hidden && getComputedStyle(tab("grp:工程")).display !== "none", cur: tab("grp:工程").querySelector(".tab-cur")?.textContent || "",
+    list: document.querySelector("#tabList .tab-name")?.textContent || "", grp: tab("grp:工程") ? { shown: !tab("grp:工程").hidden && getComputedStyle(tab("grp:工程")).display !== "none", cur: tab("grp:工程").querySelector(".tab-cur")?.textContent || "",
       curShown: !!tab("grp:工程").querySelector(".tab-cur") && getComputedStyle(tab("grp:工程").querySelector(".tab-cur")).display !== "none", sel: tab("grp:工程").getAttribute("aria-selected") } : null };
 });
 const chips = (p) => p.$$eval("#llEquipBar .eq-chip", (cs) => cs.map((c) => ({ t: c.textContent.trim(), on: c.getAttribute("aria-selected") === "true", k: c.dataset.equip })));
@@ -98,10 +99,10 @@ try {
     // ③
     await closeMaster(p);
     const h1 = await header(p);
-    check(`③ ${tag} 決まったタブ「品質」は出ず、工程のタブが見出しに残る（「ほか」に入らない）`, h1.list === "none" && h1.grp && h1.grp.shown && !h1.hidden.includes("grp:工程"), h1);
+    check(`③ ${tag} 品質データの決まったタブは出ず、前の「品質」のタブ（#tabList）が工程のタブになって見出しに残る（「ほか」に入らない。版 3.128.0）`, h1.list === "工程" && h1.grp && h1.grp.shown && !h1.hidden.includes("list"), h1);
     check(`⑧ ${tag} 見出しの帯が窓に収まる（右端のボタンが見える）`, !h1.over && h1.right <= h1.W, h1);
     check(`③ ${tag} 工程のタブに「› 札の名前」を添えない（2 段の見出し。版 3.128.0）`, h1.grp.cur === "", h1.grp);
-    await p.click('.screen-tabs [data-screen="grp:工程"]'); await sleep(2500);
+    await p.click("#tabList"); await sleep(2500);
     const want = await p.evaluate(async () => (await (await fetch("/api/lotlist?page_size=1")).json()).count);
     const shown = await p.$eval("#llCount", (x) => x.textContent).catch(() => "");
     const c1 = await chips(p);
@@ -140,10 +141,10 @@ try {
       check("⑤ 欄で「台帳」を選んで保存すると台帳", (await lotOf(p)).group === "台帳", (await lotOf(p)).group);
       // ⑥
       await p.reload(); await sleep(3500);
-      const h3 = await p.evaluate(() => ({ list: getComputedStyle(document.querySelector("#tabList")).display, cur: document.querySelector('.screen-tabs [data-screen="grp:台帳"] .tab-cur')?.textContent || "" }));
-      await p.click('.screen-tabs [data-screen="grp:台帳"]'); await sleep(2500);
+      const h3 = await p.evaluate(() => ({ list: document.querySelector("#tabList .tab-name")?.textContent || "", cur: document.querySelector("#tabList .tab-cur")?.textContent || "" }));
+      await p.click("#tabList"); await sleep(2500);
       const c5 = await chips(p);
-      check("⑥ 開き直しても品質は台帳のまま・見出しの台帳のタブの札に品質", (await lotOf(p)).group === "台帳" && h3.list === "none" && c5.some((c) => c.t === LOT), { h3, c5 });
+      check("⑥ 開き直しても品質は台帳のまま・見出しの台帳のタブの札に品質", (await lotOf(p)).group === "台帳" && h3.list === "台帳" && c5.some((c) => c.t === LOT), { h3, c5 });
       // ⑦
       await openSources(p);
       await rightClick(p, "sch"); await pickMenu(p, "工程"); await sleep(1800);

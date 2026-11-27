@@ -1,6 +1,6 @@
 // 評価関数（開発用）: データ元を 1 つの仕組みに（版 3.58.0。利用者の要望 2026-10-28。決め方: 採点 2026-10-unify-2（記録は版 3.119.0 で片付けた） の C3・D1）。
 //   node program/tools/ui-eval-unify.mjs
-// ① マスタ管理のナビに参照先・作業実績が無く、データ元が 1 つ。見出しのタブは「品質」「実績」（データ元の名前）
+// ① マスタ管理のナビに参照先・作業実績が無く、データ元が 1 つ。見出しのタブは「品質」（版 3.128.0 から品質データの入ったグループの名前）「実績」（データ元の名前）
 // ② 品質の名前を欄で変えると見出しのタブも変わる・空にすると元の名前に戻る
 // ③ 接続の段: 品質の確かめる間隔を 120 にして保存 → サーバーの接続の設定（参照先の項目）に入る・段の要約に出る → 空にして既定へ
 // ④ 実績を開くと、接続（フォルダ・決まり・間隔・警告）・設備（作業実績の頁と同じ表）・ロット番号の列・結合の段が 1 つの欄に並ぶ
@@ -45,11 +45,15 @@ try {
   await edit(p, "lot");
   await showField(p, '#masterSettings .sr-card.is-open [data-sr="name"]');
   await p.fill('#masterSettings .sr-card.is-open [data-sr="name"]', "品質異常"); await save(p);
-  check("② 品質の名前を変えると、データ元と見出しのタブの名前が変わる", (await items(p)).lot.name === "品質異常" && (await tabName(p, "list")) === "品質異常", [(await items(p)).lot.name, await tabName(p, "list")]);
+  // 版 3.128.0: 品質データは既定でグループ「品質」に入る。見出しのタブ（#tabList）の名前はグループの名前のまま、2 段目の札がデータ元の名前
+  const lotChip = () => p.evaluate(() => { const c = document.querySelector('#llEquipBar .eq-chip[data-equip="list"]'); return c ? c.textContent.trim() : null; });
+  await p.click("#masterCloseBtn").catch(() => {}); await sleep(400); await p.click("#tabList"); await sleep(1500);
+  check("② 品質データの名前を変えると、データ元と 2 段目の札の名前が変わる（見出しのタブはグループの名前「品質」）", (await items(p)).lot.name === "品質異常" && (await lotChip()) === "品質異常" && (await tabName(p, "list")) === "品質", [(await items(p)).lot.name, await lotChip(), await tabName(p, "list")]);
+  await openMaster(p);
   await edit(p, "lot");
   await showField(p, '#masterSettings .sr-card.is-open [data-sr="name"]');
   await p.fill('#masterSettings .sr-card.is-open [data-sr="name"]', ""); await save(p);
-  check("② 空にすると元の名前（品質）に戻る", (await items(p)).lot.name === "品質" && (await tabName(p, "list")) === "品質", (await items(p)).lot.name);
+  check("② 空にすると元の名前（品質データ。版 3.128.0）に戻る", (await items(p)).lot.name === "品質データ" && (await tabName(p, "list")) === "品質", (await items(p)).lot.name);
   // ③
   await edit(p, "lot");
   await showField(p, '#masterSettings .sr-card.is-open [data-sr-conn="refresh"]');

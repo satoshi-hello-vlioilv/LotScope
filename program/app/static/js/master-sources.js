@@ -140,7 +140,7 @@ async function renderSources({ notice = null, keepMove = false } = {}) {
   // ほかの画面の「データ元を開く」から来たとき: その元を開いて見せる（"others" は、そのほかの接続の見出しへ送る）
   const focus = mstate.focus; mstate.focus = "";
   if (focus && focus !== "others" && d.items.some((s) => s.key === focus)) { openKey = focus; openOther = null; openSec = "conn"; }
-  if (focus.startsWith("+:") && d.canEdit) { openKey = "+"; openOther = null; openSec = "conn"; addGroup = focus.slice(2); }
+  if (String(focus || "").startsWith("+:") && d.canEdit) { openKey = "+"; openOther = null; openSec = "conn"; addGroup = focus.slice(2); }
   paintSources(notice);
   if (focus === "others") box.querySelector(".sr-oh")?.scrollIntoView({ block: "start" });
   else if (focus) showCardHead();

@@ -1242,7 +1242,9 @@ function fitTabs() { fitTabsNow(); }
 function fitTabsNow() {
   const nav = $(".screen-tabs"), head = nav && nav.closest("header");
   if (!head) return;
-  const over = () => head.scrollWidth > head.clientWidth + 1;
+  // はみ出し: 帯の送り幅か、右端の部品（終了）の右の縁が窓の右の縁を越える（版 3.128.0。小数の幅で 1px 未満だけ越えて「終了」が切れていた）
+  const tail = head.lastElementChild;
+  const over = () => head.scrollWidth > head.clientWidth + 1 || (!!tail && tail.getBoundingClientRect().right > head.getBoundingClientRect().right + 0.1);
   nav.classList.remove("is-tight", "no-cur");
   $(".tab-more", nav)?.remove();
   const els = tabEls();

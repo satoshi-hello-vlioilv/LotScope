@@ -82,7 +82,7 @@ try {
   check("下の段の できる表 が「仕掛 › 設備別通過回数：m 行 ＋ 分けずに残す k 行 ＝ n 行（元 1,200 行）」", win.out.includes(`仕掛 › 設備別通過回数：${fmt(made)} 行 ＋ 分けずに残す ${fmt(keep)} 行 ＝ ${fmt(pre.stats.out)} 行（元 ${fmt(pre.rows)} 行）`), win.out);
   check("③ に 分けずに残す k 行と合わせた n 行（下の段と同じ数）", win.keep.includes(`分けずに残す ${fmt(keep)} 行`) && win.keep.includes(`合わせて ${fmt(pre.stats.out)} 行`), win.keep);
   check("① の見出しに「帯は先頭 500 行の割合」", /帯は先頭 500 行の割合/.test(win.h1), win.h1);
-  check("窓の頭の札は JSON の列のある元だけ（品質・仕掛。製造条件マスタ・設備マスタは出さない）", JSON.stringify(win.bases) === JSON.stringify(["品質", "仕掛"]), win.bases);
+  check("窓の頭の札は JSON の列のある元だけ（品質データ・仕掛。製造条件マスタ・設備マスタは出さない）", JSON.stringify(win.bases) === JSON.stringify(["品質データ", "仕掛"]), win.bases);
   // 2. 独立の答え（一覧の全部の行を JSON.parse で数える）
   const cells = await p.evaluate(async (col) => {
     const out = []; let page = 1;
