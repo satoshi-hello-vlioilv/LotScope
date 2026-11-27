@@ -2535,7 +2535,10 @@ mod tests {
         // 行が無い・前の版の行（グループが空）: 既定のグループ「品質」・名前「品質データ」・groupSet は空のまま（行は書き換えない）
         for rows in [vec![], vec![json!({"キー": "lot", "id": 5, "並び": "", "グループ": ""})]] {
             let v = sources_full(&json!({}), &rows).unwrap();
-            assert_eq!((of(&v, "lot", "group"), of(&v, "lot", "name"), of(&v, "lot", "groupSet")), ("品質".into(), "品質データ".into(), String::new()));
+            assert_eq!(
+                (of(&v, "lot", "group"), of(&v, "lot", "name"), of(&v, "lot", "groupSet")),
+                ("品質".into(), "品質データ".into(), String::new())
+            );
             assert_eq!(of(&v, "lot", "groupDefault"), "品質");
             assert_eq!(keys(&v)[..2], ["lot", "work"]);
         }

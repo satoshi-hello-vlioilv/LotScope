@@ -12,7 +12,7 @@
   違う版の人には見出しの版の札の横に知らせを出す（止めはしない）。
 """
 APP_VERSION = "3.128.0"
-RELEASE = {"version": "3.128.0", "digest": "df8a843dccddfe2f"}
+RELEASE = {"version": "3.128.0", "digest": "7a0f6479427c8560"}
 
 CHANGELOG = [
     {"version": "3.128.0", "date": "2026-11-27", "notes": [

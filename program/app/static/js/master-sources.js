@@ -670,6 +670,13 @@ function bindSourceForm(card, s, can, isView = false) {
     // 開いた段の見出しから見せる（下の段を開いても、中身が保存の段の下に隠れない）
     const sec = card.querySelector(`.sr-sec[data-sec="${id}"]`);
     sec.scrollIntoView({ block: "start" });
+    // 欄の題（どのデータ元か）が段のすぐ上にあれば、題も見える位置まで戻す（版 3.128.0。採点 2026-11-qualitytab の advice 5）
+    let sc = card.parentElement;
+    while (sc && sc !== document.body && !/(auto|scroll)/.test(getComputedStyle(sc).overflowY)) sc = sc.parentElement;
+    if (sc && sc !== document.body) {
+      const top = sc.getBoundingClientRect().top, head = card.getBoundingClientRect().top - top, at = sec.getBoundingClientRect().top - top;
+      if (head < 0 && at - head < sc.clientHeight * 0.4) sc.scrollTop += head - 8;
+    }
     sec.querySelector(".sr-sb input:not([type=hidden]), .sr-sb select")?.focus({ preventScroll: true });
   };
   card.querySelectorAll("[data-sr-sec]").forEach((b) => { b.onclick = () => openSecAt(b.dataset.srSec, true); });
