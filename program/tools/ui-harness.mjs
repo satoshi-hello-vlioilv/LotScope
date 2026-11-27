@@ -1287,6 +1287,35 @@ export const STATES = [
     await p.evaluate(() => { window.__drillClose?.(); window.DashDrill?.closeAll(); }); await closeAll(p);
     await p.goto(p.url().replace(/#.*$/, "") + "#screen=list"); await p.reload(); await sleep(1200);
   }, "[data-next], #llSearch"],
+  // 利用者の改良依頼 9（2026-11-27。表示列・変換表の当て方をダッシュボードのように保存して共有し、開発者の標準プリセットを当てると一度に当たる。
+  // 比べは ui-proposals/2026-11-colpreset）。--from cp-list で撮る:
+  // cp-list … 品質の表「仕掛」に計算列 4 つ（CALC_LAYOUT）を作り、表示列の窓の「まとめて当てる」で変換表（課名）も当てて保存した一覧（自分でカスタムした形）・
+  // cp-open … 案の入口を開いた所（案の window.__cpOpen。今は「書式 ▾」〈共有の書式〉の面）・
+  // cp-save … いまの表示列を名前を付けて置く所（window.__cpSave。今は表示列の窓の「保存した設定・書き出し ▾」〈この PC だけ〉）・
+  // cp-diff … 開発者の標準を当てる前の確かめ（window.__cpDiff。今は「表示の設定 ▾」〈初期設定に戻す〉）・
+  // cp-applied … 当てた直後（window.__cpApplied。今は当てた後の形が無いので一覧のまま）。cp-off が片付ける
+  ["cp-list", async (p) => {
+    await closeAll(p);
+    await p.evaluate(async (l) => { TPA.local.set("tpa.lotlist.layout.v1", l); TPA.local.set("tpa.lotlist.pivot.v1", {}); await TPA.saveUiState(); }, CALC_LAYOUT);
+    await p.goto(p.url().replace(/#.*$/, "") + "#screen=list"); await p.reload();
+    await p.waitForSelector("#llBody tr[data-i]"); await sleep(600);
+    await p.click("#llColBtn"); await sleep(700);
+    const b = await p.$("[data-cv-apply]:not([disabled])"); if (b) { await b.click(); await sleep(500); }
+    await p.click("#lcSave").catch(() => {}); await sleep(900);
+    if (await p.evaluate(() => typeof window.__cpList === "function")) { await p.evaluate(() => window.__cpList()); await sleep(500); }
+  }, "[data-next], #llColBtn"],
+  ...[["cp-open", "__cpOpen"], ["cp-save", "__cpSave"], ["cp-diff", "__cpDiff"], ["cp-applied", "__cpApplied"]].map(([name, fn]) => [name, async (p) => {
+    await closeAll(p);
+    if (await p.evaluate((f) => typeof window[f] === "function", fn)) { await p.evaluate((f) => window[f](), fn); await sleep(800); return; }
+    if (name === "cp-open") { await p.click("#llFormatBtn"); await sleep(800); }
+    else if (name === "cp-save") { await p.click("#llColBtn"); await sleep(700); await p.click("#lcMore"); await sleep(400); }
+    else if (name === "cp-diff") { await p.click("#llProfileBtn"); await sleep(700); }
+  }, "[data-next], #llColBtn"]),
+  ["cp-off", async (p) => {
+    await p.evaluate(() => window.__cpOff?.()).catch(() => {}); await closeAll(p);
+    await p.evaluate(async () => { TPA.local.set("tpa.lotlist.layout.v1", {}); TPA.local.set("tpa.lotlist.pivot.v1", {}); await TPA.saveUiState(); });
+    await p.goto(p.url().replace(/#.*$/, "") + "#screen=list"); await p.reload(); await sleep(1200);
+  }, "[data-next], #llSearch"],
 ];
 
 // 起動画面の状態（窓が伝える事実の作り物。main.rs の start と同じ順・同じ文）: 中身を起こしている途中と、Python が無くて止まったところ
