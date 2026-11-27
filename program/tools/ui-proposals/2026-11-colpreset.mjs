@@ -264,7 +264,7 @@ const CSS_B = `
 .cpb-mark.is-hide{background:#fdecdf;color:#8a4a12}.cpb-mark.is-keep{background:#e6effa;color:#2b5a8a}.cpb-mark.is-add{background:#e0f3e8;color:#1c6b42}
 #lcList li.cpb-hide{opacity:.62}
 #lcList li.cpb-hide,#lcList li.cpb-keep{position:relative}
-#lcList li .cpb-mark{position:absolute;right:44px;top:50%;transform:translateY(-50%)}
+#lcList li .cpb-mark{position:absolute;left:39%;top:50%;transform:translateY(-50%)}
 .cpb-add{display:flex;align-items:center;gap:8px;padding:6px 12px 6px 18px;background:#f1faf4;border-bottom:1px solid #d7eedf;font-size:13px}
 .cpb-add>span:first-child{font-weight:800;color:#1c6b42}.cpb-add small{color:var(--muted,#5d6b77)}
 `;
