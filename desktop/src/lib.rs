@@ -76,5 +76,6 @@ pub mod sources_write;
 pub mod sysproxy;
 pub mod ui_defaults;
 pub mod update;
+pub mod view_presets;
 pub mod worklog_write;
 pub mod worksum;
