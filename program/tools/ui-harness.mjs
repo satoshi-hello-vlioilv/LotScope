@@ -618,7 +618,7 @@ export const STATES = [
   // 品質関係のデータ元 2 つ（クレーム台帳・検査成績。役割 品質・グループ「品質」。ファイルは無い作り物）を足し、qt-add（データ元の表）→
   // qt-tabs（見出しの「品質」のタブと 2 段目の札〈品質データ・クレーム台帳・検査成績〉）→ qt-card（2 段目の札「クレーム台帳」）→ qt-src（データ元の表の頭）
   // → qt-menu（品質データの行を右クリック）→ qt-edit（品質データの欄。題が見える位置へ送る）→ qt-addform（2 段目の「＋ データ元を足す」で開いた足す欄。グループ「品質」）
-  // → qt-wip（グループに入っていない仕掛の 2 段目。札 1 枚）→ qt-out（品質データをグループなしへ出した所。決まったタブ「品質データ」が戻る）。
+  // → qt-wip（グループに入っていない仕掛の 2 段目。版 3.130.0 から札でなく共有のファイルとグループに入っていない事）→ qt-out（品質データをグループなしへ出した所。決まったタブ「品質データ」が戻る）。
   // qt-manual は版 3.126.0 の今の形を撮るための状態（品質を手で「品質」へ入れる。3.128.0 からは既定でそうなっている）。qt-off が片付ける
   ["qt-add", async (p) => {
     await closeAll(p);
@@ -1389,13 +1389,14 @@ export const STATES = [
   // 版 3.129.0 の本物: cp-list で見方を 4 つ置く（全員の既定 ★「品質の標準」〈標準の 18 列・計算列 3・ルールで作る列・変換表 課名・並べ替え〉・
   // 全員（共有）「検査用」「薄板の確認」〈マスタに無い変換表 旧課名〉・自分だけ「自分の見方」〈いまの形〉）。cp-open … 「見方 ▾」の面・
   // cp-save … 「＋ いまの見方を置く…」（名前 品質の標準・全員の既定）・cp-diff … ★の行の「差を見る」の確かめの窓・cp-applied … ★の「当てる」の直後
-  ...[["cp-open", "__cpOpen"], ["cp-save", "__cpSave"], ["cp-diff", "__cpDiff"], ["cp-applied", "__cpApplied"]].map(([name, fn]) => [name, async (p) => {
+  // cp-delask（版 3.130.0）… 確かめの窓で「★ 標準を消す…」を押した所（赤い確かめの段。消さずに閉じる）
+  ...[["cp-open", "__cpOpen"], ["cp-save", "__cpSave"], ["cp-diff", "__cpDiff"], ["cp-delask", "__cpDelask"], ["cp-applied", "__cpApplied"]].map(([name, fn]) => [name, async (p) => {
     await closeAll(p); await p.evaluate(() => window.LotListViews?.close());
     if (await p.evaluate((f) => typeof window[f] === "function", fn)) { await p.evaluate((f) => window[f](), fn); await sleep(800); return; }
     if (!(await p.$("#llViewsBtn"))) {   // 版 3.128.0 までの形（見方が無い）
       if (name === "cp-open") { await openOld(p); await p.click("#llFormatBtn"); await sleep(800); }
       else if (name === "cp-save") { await p.click("#llColBtn"); await sleep(700); await p.click("#lcMore"); await sleep(400); }
-      else if (name === "cp-diff") { await openOld(p, "#llProfileBtn"); await p.click("#llProfileBtn"); await sleep(700); }
+      else if (name === "cp-diff" || name === "cp-delask") { await openOld(p, "#llProfileBtn"); await p.click("#llProfileBtn"); await sleep(700); }
       return;
     }
     if (name === "cp-open") { await p.click("#llViewsBtn"); await p.waitForSelector("#llViewsPanel .vw-row"); await sleep(400); }
@@ -1403,7 +1404,10 @@ export const STATES = [
       await p.click("#llViewsBtn"); await p.waitForSelector("#llViewsPanel .vw-row"); await p.click('#llViewsPanel [data-vw-act="save"]'); await sleep(300);
       await p.fill("#vwName", "品質の標準"); await p.check('input[name="vwScope"][value="default"]').catch(() => {}); await sleep(300);
     } else if (name === "cp-diff") { await p.click("#llViewsBtn"); await p.waitForSelector("#llViewsPanel .vw-row.is-std"); await p.click("#llViewsPanel .vw-row.is-std .vw-diffbtn"); await p.waitForSelector(".vw-win .vw-dl"); await sleep(400); }
-    else if (name === "cp-applied") { await p.click("#llViewsBtn"); await p.waitForSelector("#llViewsPanel .vw-row.is-std"); await p.click("#llViewsPanel .vw-row.is-std .vw-apply"); await p.waitForSelector(".vw-toast"); await sleep(900); }
+    else if (name === "cp-delask") {   // 版 3.130.0: ★の確かめの窓で「★ 標準を消す…」を押した所（消す前の赤い確かめの段。消さない）
+      await p.click("#llViewsBtn"); await p.waitForSelector("#llViewsPanel .vw-row.is-std"); await p.click("#llViewsPanel .vw-row.is-std .vw-diffbtn"); await p.waitForSelector(".vw-win .vw-dl");
+      await p.click('.vw-win [data-vw-w="del"]'); await sleep(400);
+    } else if (name === "cp-applied") { await p.click("#llViewsBtn"); await p.waitForSelector("#llViewsPanel .vw-row.is-std"); await p.click("#llViewsPanel .vw-row.is-std .vw-apply"); await p.waitForSelector(".vw-toast"); await sleep(900); }
   }, "[data-next], #llViewsBtn"]),
   ["cp-off", async (p) => {
     await p.evaluate(() => window.__cpOff?.()).catch(() => {}); await closeAll(p);

@@ -1,0 +1,77 @@
+{
+ "title": "版 3.130.0 の仕上げ — 版 3.128.0・3.129.0 の作った後の採点で「減点にならないが直すとよい」と残った 4 件をまとめて直す（新しい案出しはしない。CLAUDE.md の手順 7「作った後も…直して撮り直す」）",
+ "rule": "2026-10-17",
+ "request": "利用者の依頼で、採点 2026-11-qualitytab.json（built_2 の勧め。1・2）と 2026-11-colpreset.json（built の勧め。3・4）に残った弱い所 4 件。どれも採点を通って決まった設計の仕上げ",
+ "from": [
+  "2026-11-qualitytab.json（built_2。1・2）",
+  "2026-11-colpreset.json（built。3・4）"
+ ],
+ "fixes": [
+  {
+   "no": 1,
+   "where": "3.128.0 グループに入っていないデータ元の見出しの 2 段目（qt-wip・qt-out）",
+   "before": "見出しのタブと同じ名前の札 1 枚だけ（before-1728/qt/qt-wip-light-now.png の左の「仕掛」・qt-out の「品質データ」）。押しても何も変わらず冗長",
+   "choice": "1 の形は 5 案を ui-variants.mjs で撮って比べた（案の定義 /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/polish130/onebar.mjs。撮れた分は /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/polish130/var1-1728 の qt-wip・qt-out の A・B・C。D・E は撮る途中で止めた）: A 今の札 1 枚／B 要約（共有のファイル・行の数・写した時刻）／C 共有のファイル＋「グループに入っていません（入れると…）」＋「グループに入れる ▾」／D 空の帯（高さだけ残す）／E 札＋場所。B の行の数と写した時刻は件数の行の「全 1,500件」「元データ 12/01 21:58」と同じことを 2 度言う（冗長が残る）。D は意味の無い暗い帯、E は札の冗長が残る。C だけが他に出ていない事（どの共有のファイルか）と、なぜ札が並ばないかと、次の手を出すので C に決めた。2 段目を出さない（帯を畳む）は一覧が上下に跳ねるので取らない",
+   "after": "札をやめ、2 段目の左に「共有のファイル LOTNOW.sqlite3 ｜ グループに入っていません（入れると、同じグループのデータ元がここに札で並びます）」を淡い字で 1 行（ファイル名は白の太字・題に場所の全部。1440px 以下は括弧の説明を畳む）。データ元を書ける人には右に「グループに入れる ▾」（今あるグループ・新しいグループ…。今あるグループは POST /api/sources/<key>/quick で移して知らせを出す。新しいグループはマスタ管理の欄を開く）。2 段目の高さは前と同じ（跳ねない）",
+   "files": [
+    "program/app/static/js/lotlist.js（renderOneBar・inGroupMenu・SRC_DEFS）",
+    "program/app/static/css/lotlist.css（.eq-one）"
+   ],
+   "eval": "ui-eval-qualitytab.mjs ⑥（仕掛の 2 段目に札が無く、共有のファイルの名前が窓の place の末尾・「グループに入っていません」・1 行・字が切れない・「グループに入れる ▾」の面に今あるグループと「新しいグループ…」。跳ねないは前と同じ確かめ）・④（品質データをグループなしへ出した所も同じ形）"
+  },
+  {
+   "no": 2,
+   "where": "3.128.0 データ元の行の右クリックのメニュー（qt-menu。品質データ）",
+   "before": "最後の説明「品質データはアプリの決まったデータ元なので、消す・タブを外すはできません（グループに入れる・移す・並べるはほかの元と同じ）」が 3 行で「消｜す」「移｜す」と語の途中で折れた（before-1728/qt/qt-menu-light-now.png）",
+   "after": "名前はメニューの頭にあるので言わず、できないこと・できることの 2 行に分けた「消す・タブを外すはできません（決まった元）」「グループへ移す・並べるは、ほかの元と同じ」。shared.js の TPA.menu の foot が並びを受け、行ごとに折らない（white-space:nowrap。1 行 20 字ほどでメニューの幅 340px に入る）。実績・ほかの決まった元も同じ形の 2 行",
+   "files": [
+    "program/app/static/js/master-sources.js（fixedFoot）",
+    "program/app/static/js/shared.js（menu の foot の並び）",
+    "program/app/static/css/app.css（.tm-foot .tm-fl）"
+   ],
+   "eval": "ui-eval-qualitygroup.mjs ①（説明が 2 行以内・行ごとに 1 行で語の途中で折れない・面からはみ出さない。3 つの大きさ。行の数は字の箱の縦の中心で数える）"
+  },
+  {
+   "no": 3,
+   "where": "3.129.0 見方の確かめの窓の［消す］（cp-diff）",
+   "before": "★標準の見方でも左下の薄い［消す］（灰の枠に赤い字）と OS の確かめの窓だけで、★が無くなる重みが見えなかった（before-1728/cp/cp-diff-light-now.png の左下）",
+   "after": "［消す］を赤い字と赤い枠の危ない操作の形にし、★標準は太い枠で「★ 標準を消す…」。押すと窓の下の段が赤い確かめの段に替わり「「品質の標準」を消すと、★標準が無くなります／まだこの表を直していない人と新しく入れた PC には、どの見方も当たらなくなります。いま当てている人の表示はそのままです」と［やめる］［★ 標準を消す（赤く塗った）］。焦点は［やめる］。手は前と同じ 2 手（消す… → 消す）。OS の確かめの窓はやめた。撮る状態 cp-delask を足した",
+   "files": [
+    "program/app/static/js/lotlist-formats.js（openWin・askDel）",
+    "program/app/static/css/lotlist-formats.css（.vw-del・.vw-delask）",
+    "program/tools/ui-harness.mjs（cp-delask）"
+   ],
+   "eval": "ui-eval-viewpreset.mjs ⑪（3 つの大きさで: ［消す］が赤い字と枠の「★ 標準を消す…」・押すと赤い段に「★標準が無くなります」と何が起きるか・焦点がやめる・消すが btn-danger・窓に収まり見出しは 1 行・ボタンが折れない・やめると戻り★標準が残る）"
+  },
+  {
+   "no": 4,
+   "where": "3.129.0 「見方 ▾」の面の下の段（cp-open）",
+   "before": "前の「表示の設定 ▾」が「書き出し・読み込み ▾」に名前が替わり、前の名前で探す人が迷う（before-1728/cp/cp-open-light-now.png の右下）",
+   "after": "前の名前「表示の設定 ▾」に戻した（働きは開いた面の 書き出し…・読み込み…・初期設定に戻す と、説明〈title〉「表示の設定: …を書き出す・読み込む・初期設定に戻す（前の「表示の設定 ▾」…）」）。1 回目は「表示の設定 書き出し・読み込み ▾」（淡い頭の字＋働き）にしたが、面の幅で下の段が 2 段に折れ「＋ いまの見方を置く…」が面の下で切れた（1536・1280）ので、前の名前だけにした（前より短い）",
+   "files": [
+    "program/app/static/js/lotlist-formats.js（mountOld）"
+   ],
+   "eval": "ui-eval-viewpreset.mjs ⑫（3 つの大きさで: 下の段のボタンが「表示の設定」で始まり説明に 書き出す・読み込む・ボタンが折れず下の段が 1 段）と ⑧（面の下の段から表示の設定の面〈書き出し・読み込み・初期設定に戻す〉が開く）"
+  }
+ ],
+ "how_to_shoot": "作った後: TPA_UI_EXE=<ui_serve> TPA_UI_PROGRAM=<作業場所>/program node program/tools/ui-variants.mjs 出力 built.mjs（key built・css も ops も空）を、2 つの組で: --from qt-add --states qt-add,qt-tabs,qt-card,qt-src,qt-menu,qt-edit,qt-addform,qt-wip,qt-out,qt-off／--from cp-list --states cp-list,cp-open,cp-save,cp-diff,cp-delask,cp-applied,cp-off。既定（1728×1152）・--view 1536x864・--view 1280x720（台本 /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/polish130/shoot.sh）。作る前は版 3.129.0（f9f6f74）の program の写し（/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/polish130/before-src）と同じ ui_serve で now.mjs（key now）を同じ形で（cp-delask は前の版に無い）",
+ "for_evaluator": "採点は直していない別のエージェントが、自分で how_to_shoot のとおり 3 つの大きさで撮り、画像を見て付ける（決まり 2026-10-17・合格点 80）。見る画像: qt-wip・qt-out（1: 2 段目）・qt-menu（2: 最後の説明）・cp-diff・cp-delask（3: 消すの形と確かめの段）・cp-open（4: 下の段）。qt-tabs・qt-card・cp-applied は変わっていない（跳ねない・崩れない）ことの確かめに。押した後の動き（グループに入れる ▾ で移す・やめる）は評価関数の結果で見る",
+ "applies": "2026-11-colpreset.json",
+ "applies_note": "ui_score.py が読めるように置いた（案の比べの無い仕上げなので、案出しの回〈rounds〉は空）。4 件は 2026-11-qualitytab.json（1・2）・2026-11-colpreset.json（3・4）で決まった形の仕上げ。applies はいちばん新しい 2026-11-colpreset.json を指す。1 の形だけは 5 案を撮って作った者が比べて決めた（fixes[0].choice）。作った後の採点（built）は別の係が付ける",
+ "rounds": [],
+ "self_check_built": {
+  "version": "3.130.0",
+  "images": "作った後は /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/polish130/built-1728・built-1536・built-1280（<組>/*-light-built.png。組は qt・cp）。作る前は /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/polish130/before-1728・before-1536・before-1280（*-light-now.png）。1 の案の比べは /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/polish130/var1-1728",
+  "seen": [
+   "1（qt-wip・qt-out の 3 つの大きさ）: 2 段目の左に「共有のファイル LOTNOW.sqlite3 ｜ グループに入っていません（入れると、同じグループのデータ元がここに札で並びます）」（qt-out は SIKADEF.sqlite3）、右に「グループに入れる ▾」「データ元を管理…」。1280 は括弧の説明を畳んで「グループに入っていません」まで 1 行。2 段目の高さと一覧の面の位置は前と同じ（評価関数 ⑥ の跳ねない確かめも OK）",
+   "2（qt-menu の 3 つの大きさ）: 最後の説明が「消す・タブを外すはできません（決まった元）」「グループへ移す・並べるは、ほかの元と同じ」の 2 行で、語の途中の折れが無い。メニューは前より狭い",
+   "3（cp-diff・cp-delask の 3 つの大きさ）: 左下の［★ 標準を消す…］は赤い字と赤い枠で、右の［やめる］［当てる］と離れている。押すと下の段が淡い赤の段に替わり、見出し「「品質の標準」を消すと、★標準が無くなります」と 2 行の説明、［やめる］［★ 標準を消す（赤く塗った）］。1280 でも窓に収まり、ボタンは折れない",
+   "4（cp-open の 3 つの大きさ）: 下の段は「当てる所［この表（仕掛）］ … 表示の設定 ▾ ｜ 書式 ▾ ｜ ＋ いまの見方を置く…」の 1 段"
+  ],
+  "fixed": [
+   "4 の 1 回目「表示の設定 書き出し・読み込み ▾」は、1536・1280 で面の下の段が 2 段に折れ、「＋ いまの見方を置く…」が面の下の縁で切れた → 前の名前「表示の設定 ▾」だけにして撮り直し、3 つの大きさで 1 段。評価関数 ⑫ に「下の段が 1 段」を足した（⑨ のボタンの折れの確かめでは見つからなかった）",
+   "評価関数の行の数え方: 1 回目は字の範囲の箱の top の数で数え、要素の箱と字の箱・大きさの違う字（12px と 13px）が混ざると 1 行を 3〜4 と数えた → 字の節の箱の縦の中心を 6px より離れた所で分けて数える形にした（ui-eval-qualitygroup ①・ui-eval-qualitytab ⑥）"
+  ],
+  "evals": "ui-eval-viewpreset 終了コード 0（OK 53・NG 0）・ui-eval-qualitytab 0（OK 56）・ui-eval-qualitygroup 0（OK 58）・ui-eval-tabs 0（OK 12）"
+ }
+}

@@ -745,7 +745,7 @@
     /** 右クリックのメニュー（版 3.44.0。表示列の窓・ダッシュボードで同じ形）。押した位置に出し、外側・Esc で閉じる。
         items: [{ label, run, key?（右に添えるキーの字）, icon?（左の 1 字）, danger?, disabled?, why?（押せない理由・説明）, note?（押せる項目の下に添える説明。版 3.107.0）, on?（いま効いている印 ✓）,
                   icoCls?（左の字の組。is-del は消す印の赤）, lead?（名前の頭の字。tm-lead の組で赤。版 3.109.0）} |
-                { group: "見出し" }（まとまりの見出し。前に線） | { sep: true }（線） | { foot: "説明" }（面の下の小さな字。版 3.109.0）]
+                { group: "見出し" }（まとまりの見出し。前に線） | { sep: true }（線） | { foot: "説明" | ["1 行目", "2 行目"] }（面の下の小さな字。版 3.109.0。並びは行ごとに折らない。版 3.130.0）]
         head: いちばん上の太字（何に対するメニューか）。矢印・Home・End で移り、Enter で押す。戻り値: 閉じる関数 */
     menu({ x, y, head = "", items, onClose = null, cls = "" }) {
       document.querySelector(".tpa-menu")?._close?.();
@@ -755,7 +755,8 @@
       m.innerHTML = (head ? `<p class="tm-head">${TPA.esc(head)}</p>` : "") + items.filter(Boolean).map((it) => {
         if (it.sep) return '<hr class="tm-sep">';
         if (it.group) return `<p class="tm-group">${TPA.esc(it.group)}</p>`;
-        if (it.foot) return `<p class="tm-foot">${TPA.esc(it.foot)}</p>`;   // 面の下の小さな説明（押せない。版 3.109.0）
+        // 面の下の小さな説明（押せない。版 3.109.0）。並び（版 3.130.0）は 1 つずつ折らない行（語の途中で折れない）
+        if (it.foot) return `<p class="tm-foot">${Array.isArray(it.foot) ? it.foot.map((t) => `<span class="tm-fl">${TPA.esc(t)}</span>`).join("") : TPA.esc(it.foot)}</p>`;
         acts.push(it);
         return `<button type="button" role="menuitem" data-i="${acts.length - 1}" class="${it.danger ? "is-danger" : ""}${it.on ? " is-on" : ""}"${it.disabled ? " disabled" : ""}${it.why ? ` title="${TPA.esc(it.why)}"` : ""}>`
           + `<i class="tm-ico${it.icoCls ? ` ${it.icoCls}` : ""}" aria-hidden="true">${it.on ? "✓" : TPA.esc(it.icon || "")}</i><span>${it.lead ? `<b class="tm-lead">${TPA.esc(it.lead)}</b>` : ""}${TPA.esc(it.label)}${(it.disabled && it.why) || it.note ? `<small class="tm-why">${TPA.esc(it.disabled && it.why ? it.why : it.note)}</small>` : ""}</span>${it.key ? `<kbd>${TPA.esc(it.key)}</kbd>` : ""}</button>`;

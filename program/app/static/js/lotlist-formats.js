@@ -337,7 +337,9 @@
   function mountOld(el) {
     const slot = el.querySelector("[data-vw-old]"); if (!slot) return;
     const pb = $("#llProfileBtn"), fb = $("#llFormatBtn");
-    if (pb) { pb.textContent = "書き出し・読み込み ▾"; pb.title = "表示の設定（品質異常・作業実績の両方の表示列・スライサー・並び・見せ方・登録した条件）を書き出す・読み込む・初期設定に戻す。開発者は今の表示を初期設定に"; slot.append(pb); }
+    // 版 3.130.0（採点 2026-11-colpreset の built の勧め）: 前の名前「表示の設定」で探す人が迷わないよう、前の名前に戻す（働きは開いた面の
+    // 書き出し…・読み込み…・初期設定に戻す と説明に。「表示の設定 書き出し・読み込み ▾」は面の幅で下の段が 2 段に折れた）
+    if (pb) { pb.textContent = "表示の設定 ▾"; pb.title = "表示の設定: 品質異常・作業実績の両方の表示列・スライサー・並び・見せ方・登録した条件を書き出す・読み込む・初期設定に戻す（前の「表示の設定 ▾」。開発者は今の表示を初期設定に）"; slot.append(pb); }
     if (fb) { fb.title = "前の版の共有の書式（表示列・条件・スライサー・色付けをまとめて当てる。ほかの設備へも）"; slot.append(fb); }
   }
   function closePop(keepBtn) {
@@ -443,7 +445,7 @@
       + `<div class="vw-cmp"><div><h5>いま（${esc(a ? a.name : "自分で直した")}）</h5>${chips(cur)}</div><span class="vw-arrow" aria-hidden="true">→</span><div><h5>${esc(x.name)}${star ? " ★" : ""}</h5>${chips(x.body, p.diff.conv.missing)}</div></div>`
       + `<div class="vw-tabs" role="tablist"><button type="button" role="tab" data-vw-tab="content" aria-selected="${tab === "content"}">中身</button><button type="button" role="tab" data-vw-tab="diff" aria-selected="${tab === "diff"}">当てると変わること</button></div>`
       + `<div class="vw-body" data-vw-body></div><p class="vw-safe">当てる前の見方は「自分の見方（当てる前）」として自分だけに残ります（元に戻すで戻せます）</p>`
-      + `<div class="vw-wacts">${canStar ? '<button type="button" class="btn-ghost" data-vw-w="star">★ 標準にする</button>' : ""}${canDel ? '<button type="button" class="btn-ghost vw-del" data-vw-w="del">消す</button>' : ""}`
+      + `<div class="vw-wacts">${canStar ? '<button type="button" class="btn-ghost" data-vw-w="star">★ 標準にする</button>' : ""}${canDel ? `<button type="button" class="vw-del${star ? " is-std" : ""}" data-vw-w="del" title="${esc(star ? "この見方を消すと★標準が無くなります（押すと、何が起きるかを確かめてから消します）" : "この見方を消します（押すと確かめてから消します）")}">${star ? "★ 標準を消す…" : "消す…"}</button>` : ""}`
       + `<span class="vw-sp"></span><button type="button" class="pv-btn" data-vw-close>やめる</button><button type="button" class="btn-primary" data-vw-w="apply">当てる</button></div></div>`;
     document.body.append(wrap); S.win = wrap;
     const show = (t) => { wrap.querySelectorAll("[data-vw-tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.vwTab === t))); wrap.querySelector("[data-vw-body]").innerHTML = t === "diff" ? diffHtml(p) : contentHtml(x); };
@@ -456,11 +458,26 @@
       try {
         if (w.dataset.vwW === "apply") { closeWin(); await apply(x); }
         else if (w.dataset.vwW === "star") { await api("PUT", `/api/views/${x.id}`, { standard: true, base_rev: x.rev }); closeWin(); await load(); await refreshDiffers(); toast(`<b>「${esc(x.name)}」を★標準にしました</b>`); }
-        else if (w.dataset.vwW === "del") { if (!confirm(`見方「${x.name}」を消します。よろしいですか？`)) return; await api("DELETE", `/api/views/${x.id}?rev=${x.rev}`); closeWin(); await load(); await refreshDiffers(); toast(`<b>見方「${esc(x.name)}」を消しました</b>`); }
+        else if (w.dataset.vwW === "del") askDel(wrap, x, star);
+        else if (w.dataset.vwW === "delno") { wrap.querySelector(".vw-delask")?.remove(); wrap.querySelector(".vw-wacts").hidden = false; wrap.querySelector("[data-vw-w=del]")?.focus(); }
+        else if (w.dataset.vwW === "delyes") { await api("DELETE", `/api/views/${x.id}?rev=${x.rev}`); closeWin(); await load(); await refreshDiffers(); toast(`<b>見方「${esc(x.name)}」を消しました</b>${star ? "<small>★標準は無くなりました</small>" : ""}`); }
       } catch (err) { toast(`<b>${esc(err.message)}</b>`, "is-ng"); }
     });
     wrap.querySelector("[data-vw-w=apply]").focus();
     return p;
+  }
+  /** 消す前の確かめ（版 3.130.0。採点 2026-11-colpreset の built の勧め）: 前は★標準も薄い［消す］と OS の確かめの窓だけで、★が無くなる重みが見えなかった。
+      窓の下の段を赤い確かめの段に替え、何が起きるか（★標準が無くなる・まだ直していない人に当たらない・いま当てている人の表示はそのまま）を言う。
+      手は前と同じ 2 手（消す… → 消す）。初めの焦点は「やめる」 */
+  function askDel(wrap, x, star) {
+    const acts = wrap.querySelector(".vw-wacts"); if (!acts || wrap.querySelector(".vw-delask")) return;
+    const what = star
+      ? ["★標準が無くなります", "まだこの表を直していない人と新しく入れた PC には、どの見方も当たらなくなります。いま当てている人の表示はそのままです。"]
+      : [`${SCOPE().NAME[x.scope] || ""}の並びから消えます`, "いま当てている人の表示はそのままです。元に戻せません。"];
+    acts.hidden = true;
+    acts.insertAdjacentHTML("afterend", `<div class="vw-delask${star ? " is-std" : ""}" role="alertdialog" aria-label="見方を消す前に"><div class="vw-dq"><b>「${esc(x.name)}」を消すと、${esc(what[0])}</b><small>${esc(what[1])}</small></div>`
+      + `<button type="button" class="pv-btn" data-vw-w="delno">やめる</button><button type="button" class="btn-danger" data-vw-w="delyes">${star ? "★ 標準を消す" : "消す"}</button></div>`);
+    wrap.querySelector("[data-vw-w=delno]").focus();
   }
   function closeWin() { if (S.winOff) S.winOff(); S.winOff = null; S.win?.remove(); S.win = null; }
 

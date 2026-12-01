@@ -81,6 +81,13 @@ try {
     const foot = m1.filter((x) => x.kind === "tm-foot").map((x) => x.text);
     check(`① ${tag} 薄い「見出しのタブに出さない」は無く、最後の 1 行で「消す・タブを外すはできません」`,
       !m1.some((x) => /見出しのタブに出/.test(x.text)) && foot.length === 1 && /消す・タブを外すはできません/.test(foot[0]), m1);
+    // 版 3.130.0（採点 2026-11-qualitytab の built_2 の勧め）: 最後の説明は 2 行以内で、語の途中で折れない（行ごとの字の並びが 1 行の箱に収まる・はみ出さない）
+    // 行の数は字（テキストの節）の箱の縦の中心を 6px より離れた所で分けて数える（字の形の違う字が混ざっても 1 行は 1 と数える）
+    const fl = await p.$eval(".tpa-menu .tm-foot", (f) => { const count = (el) => { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), cs = []; let t; while ((t = w.nextNode())) { if (!t.textContent.trim()) continue; const rg = document.createRange(); rg.selectNodeContents(t); for (const q of rg.getClientRects()) if (q.width > 0) cs.push((q.top + q.bottom) / 2); }
+      cs.sort((a, b) => a - b); return cs.reduce((n, c, i) => n + (i && c - cs[i - 1] > 6 ? 1 : 0), cs.length ? 1 : 0); };
+      const parts = [...f.querySelectorAll(".tm-fl")].map((x) => ({ t: x.textContent, rows: count(x), over: x.getBoundingClientRect().right > f.closest(".tpa-menu").getBoundingClientRect().right - 4 }));
+      return { lines: count(f), parts }; });
+    check(`① ${tag} メニューの最後の説明が 2 行以内（${fl.lines} 行）で、行が語の途中で折れず・面からはみ出さない`, fl.lines <= 2 && fl.parts.length >= 1 && fl.parts.every((x) => x.rows === 1 && !x.over), fl);
     const mbox = await p.$eval(".tpa-menu", (m) => { const r = m.getBoundingClientRect(); return [r.top >= 0, r.bottom <= innerHeight, r.left >= 0, r.right <= innerWidth]; });
     check(`⑧ ${tag} メニューが窓に収まる`, mbox.every(Boolean), mbox);
     // ②

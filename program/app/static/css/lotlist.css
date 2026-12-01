@@ -497,6 +497,13 @@ tr.ll-ghead[aria-expanded="false"] .ll-gtog{transform:rotate(-90deg)}
 .ll-equipbar .eq-add + .eq-manage{margin-left:0}
 .ll-equipbar .eq-grpsep{background:rgba(255,255,255,.4)}
 .ll-equipbar .eq-grpchips .eq-chip[aria-pressed="true"]{color:#fff;box-shadow:inset 0 -3px 0 #7fd3c9}
+/* グループに入っていない元の 2 段目（版 3.130.0）: 札の代わりに、読む共有のファイルとグループに入っていないことを淡い字で 1 行（狭いと括弧の説明を畳む） */
+.ll-equipbar .eq-one{display:flex;align-items:center;gap:10px;flex:1;min-width:0;height:34px;color:#d3e0e7;font-size:13px;white-space:nowrap;overflow:hidden}
+.ll-equipbar .eq-one .eq-k{flex:none;font-size:12px}
+.ll-equipbar .eq-one .eq-file{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;color:#fff;font-weight:700}
+.ll-equipbar .eq-one .eq-sep{flex:none;width:1px;height:14px;background:rgba(255,255,255,.35)}
+.ll-equipbar .eq-one .eq-why{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:1440px){ .ll-equipbar .eq-one .eq-why2{display:none} }
 body.ll-on .screen-tabs .screen-tab[aria-selected="true"]{background:transparent;color:#fff;box-shadow:inset 0 3px 0 #7fd3c9}
 @media (max-width:1440px){ .ll-screen > .ll-equipbar{padding-left:calc(var(--gap) + 12px);padding-right:calc(var(--gap) + 12px)} }   /* 狭い窓: 余白を詰め、並べ替えの案内の字は畳む（つかんで並べ替えるのはそのまま） */
 /* Excel に出力（道具の行の右端）。Excel の緑を枠と字だけに（塗らない＝主の行動の藍・青緑と競わない）。出している間は押せない */

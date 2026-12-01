@@ -12,8 +12,10 @@
 // ⑥ マスタに無い変換表の ⚠（行・札・確かめの窓）
 // ⑦ 前の版から: 共有の書式の行が「全員（共有）」の見方に並んで当てられ、その条件はプリセット側（保存した見方）へ 1 度だけ移る。
 //    この PC の colPresets が「自分だけ」へ 1 度だけ移る（2 度目に増えない）。まだ直していない表には★が開いたときに当たる
-// ⑧ 外した物の働き: 面の下の段から 書き出し・読み込み ▾（表示の設定の面）・書式（共有の書式の面）・当てる所 が届く
+// ⑧ 外した物の働き: 面の下の段から 表示の設定 ▾（書き出し・読み込み・初期設定に戻す）・書式（共有の書式の面）・当てる所 が届く
 // ⑨ 3 つの大きさで、面・確かめの窓・保存の面が画面に収まり、字の切れ・ボタンの字の折れ・行の重なりが無い
+// ⑪ ★標準の［消す］（版 3.130.0）: 赤い字と枠の「★ 標準を消す…」・押すと赤い確かめの段に何が起きるか・焦点は「やめる」・やめると戻り消えない。3 つの大きさで
+// ⑫ 前の名前（版 3.130.0）: 見方の面の下の段のボタンが前の名前「表示の設定 ▾」で、下の段が 1 段（3 つの大きさで）
 // ⑩ 権限: 書けない人（一般ユーザー・閲覧のみ）は全員（共有）・全員の既定に置けず 403、自分だけは置ける（最後に。権限を下げると戻せない）
 import fs from "node:fs";
 import path from "node:path";
@@ -91,7 +93,7 @@ try {
   if (!(await p.$("#llViewsPanel"))) await p.click("#llViewsBtn"), await p.waitForSelector("#llViewsPanel .vw-row");
   await p.click("#llViewsPanel #llFormatBtn"); await sleep(900);
   const fmt = await p.evaluate(() => { const m = document.querySelector("#llFormatPanel"); return { open: !!(m && !m.hidden && m.getClientRects().length) }; });
-  check("⑧ 面の下の段から 書き出し・読み込み ▾（書き出し・読み込み・初期設定に戻す）と書式（共有の書式の面）と当てる所が届く",
+  check("⑧ 面の下の段から 表示の設定 ▾（書き出し・読み込み・初期設定に戻す）と書式（共有の書式の面）と当てる所が届く",
     old.prof && old.fmt && old.to && prof.open && ["export", "import", "reset"].every((a) => prof.items.includes(a)) && fmt.open, { old, prof, fmt });
   await p.keyboard.press("Escape"); await p.keyboard.press("Escape"); await p.evaluate(() => window.LotListViews.close()); await sleep(300);
 
@@ -203,7 +205,29 @@ try {
     check(`⑨ ${v}: 確かめの窓が収まり、差の字が切れず・折れず、送らずに全部見える`, b.inView && !b.cut.length && !b.wrap.length && !b.scrollY, b);
     await p.click('.vw-win [data-vw-tab="content"]'); await sleep(200); const b2 = await fit("win");
     check(`⑨ ${v}: 確かめの窓の「中身」も収まる`, b2.inView && !b2.cut.length && !b2.wrap.length, b2);
+    // ⑪ ★標準の消す（版 3.130.0）: 危ない操作の形（赤い字と枠）・押すと赤い確かめの段に何が起きるか・焦点は「やめる」・やめると元の段・消さない
+    const del = await p.$eval('.vw-win [data-vw-w="del"]', (b) => { const c = getComputedStyle(b), red = (x) => { const m = x.match(/\d+/g).map(Number); return m[0] > 140 && m[0] > m[1] * 1.6 && m[0] > m[2] * 1.6; };
+      return { text: b.textContent, color: c.color, border: c.borderTopColor, red: red(c.color) && red(c.borderTopColor) }; });
+    await p.click('.vw-win [data-vw-w="del"]'); await sleep(250);
+    const ask = await p.evaluate(() => { const a = document.querySelector(".vw-win .vw-delask"), w = document.querySelector(".vw-win"); if (!a) return null; const r = a.getBoundingClientRect(), q = w.getBoundingClientRect();
+      const lines = (el) => { const rg = document.createRange(); rg.selectNodeContents(el); return new Set([...rg.getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top))).size; };
+      return { text: a.textContent, focus: document.activeElement?.dataset?.vwW, yes: a.querySelector("[data-vw-w=delyes]")?.className, acts: document.querySelector(".vw-win .vw-wacts").hidden,
+        inside: r.left >= q.left - 1 && r.right <= q.right + 1 && r.bottom <= q.bottom + 1 && q.bottom <= innerHeight, headLines: lines(a.querySelector("b")),
+        wrap: [...a.querySelectorAll("button")].some((b) => b.getBoundingClientRect().height > 40) }; });
+    check(`⑪ ${v}: ★標準の［消す］は危ない操作の形（赤い字と枠「★ 標準を消す…」）`, /★ 標準を消す/.test(del.text) && del.red, del);
+    check(`⑪ ${v}: 押すと赤い確かめの段に「★標準が無くなります」と何が起きるか・焦点は「やめる」・消すは赤・窓に収まり見出しは 1 行・ボタンが折れない`,
+      !!ask && /★標準が無くなります/.test(ask.text) && /直していない人/.test(ask.text) && /そのまま/.test(ask.text) && ask.focus === "delno" && /btn-danger/.test(ask.yes || "") && ask.acts && ask.inside && ask.headLines === 1 && !ask.wrap, ask);
+    await p.click('.vw-win [data-vw-w="delno"]'); await sleep(200);
+    const back = await p.evaluate(() => ({ ask: !!document.querySelector(".vw-win .vw-delask"), acts: !document.querySelector(".vw-win .vw-wacts").hidden }));
+    const still = (await api(`/api/views?${Q}`)).body;
+    check(`⑪ ${v}: やめると元の段に戻り、★標準は消えていない`, !back.ask && back.acts && !!still.standardId, { back, std: still.standardId });
     await p.click(".vw-win [data-vw-close]"); await sleep(200);
+    // ⑫ 前の名前「表示の設定」（版 3.130.0）: 見方の面の下の段のボタンに「表示の設定」の字が見える
+    await p.click("#llViewsBtn"); await p.waitForSelector("#llViewsPanel .vw-row");
+    const old = await p.$eval("#llViewsPanel #llProfileBtn", (b) => { const f = b.closest(".vw-foot"), mids = [...f.children].filter((x) => x.getClientRects().length && x.getBoundingClientRect().width > 0).map((x) => { const r = x.getBoundingClientRect(); return Math.round((r.top + r.bottom) / 2); });
+      return { text: b.textContent, title: b.title, h: Math.round(b.getBoundingClientRect().height), footRows: Math.max(...mids) - Math.min(...mids) <= 6 ? 1 : 2 }; });
+    check(`⑫ ${v}: 見方の面の下の段に前の名前「表示の設定 ▾」（説明に 書き出す・読み込む）・ボタンが折れず、下の段が 1 段`, /^表示の設定/.test(old.text) && /書き出す・読み込む/.test(old.title) && old.h <= 34 && old.footRows === 1, old);
+    await p.evaluate(() => window.LotListViews.close()); await sleep(200);
     await p.click("#llViewsBtn"); await p.waitForSelector("#llViewsPanel .vw-row"); await p.click('#llViewsPanel [data-vw-act="save"]'); await p.fill("#vwName", "品質の標準"); await sleep(200); const c = await fit("pop");
     check(`⑨ ${v}: 保存の面（置き場の 3 枚・★標準にする・〔全員の既定〕に上書き保存）が収まり、切れ・折れが無い`, c.inView && !c.cut.length && !c.wrap.length && !c.scrollY, c);
     await p.evaluate(() => window.LotListViews.close()); await sleep(200);
