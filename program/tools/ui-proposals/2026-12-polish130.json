@@ -73,7 +73,38 @@
    "4 の 1 回目「表示の設定 書き出し・読み込み ▾」は、1536・1280 で面の下の段が 2 段に折れ、「＋ いまの見方を置く…」が面の下の縁で切れた → 前の名前「表示の設定 ▾」だけにして撮り直し、3 つの大きさで 1 段。評価関数 ⑫ に「下の段が 1 段」を足した（⑨ のボタンの折れの確かめでは見つからなかった）",
    "評価関数の行の数え方: 1 回目は字の範囲の箱の top の数で数え、要素の箱と字の箱・大きさの違う字（12px と 13px）が混ざると 1 行を 3〜4 と数えた → 字の節の箱の縦の中心を 6px より離れた所で分けて数える形にした（ui-eval-qualitygroup ①・ui-eval-qualitytab ⑥）"
   ],
-  "evals": "作った後の program で流した（TPA_UI_EXE=scratchpad/polish130/bin/ui_serve）: ui-eval-viewpreset 終了コード 0（OK 53・NG 0）・ui-eval-qualitytab 0（OK 56）・ui-eval-qualitygroup 0（OK 58）・ui-eval-tabs 0（OK 12）・ui-eval-narrow 0（OK 48）・ui-eval-popovers 0（OK 17）"
+  "evals": "作った後の program で流した（TPA_UI_EXE=scratchpad/polish130/bin/ui_serve）: ui-eval-viewpreset 終了コード 0（OK 53・NG 0）・ui-eval-qualitytab 0（OK 56）・ui-eval-qualitygroup 0（OK 58）・ui-eval-tabs 0（OK 12）・ui-eval-narrow 0（OK 48）・ui-eval-popovers 0（OK 17）",
+  "after_built_advice": {
+   "from": "作った後の採点（built。89.2 点・減点なし）の勧めのうち b・c（a〈グループの外の印〉は見送り）。同じ版 3.130.0 で直した",
+   "fixes": [
+    {
+     "no": "b",
+     "before": "cp-delask の赤い確かめの段の説明が 1 つの段落で、1536・1280 で「人の表示はそのままです。」だけが 2 行目に回った（/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/polish130/score-1280/cp/cp-delask-light-built.png）",
+     "after": "説明を文ごとに 1 行（「まだこの表を直していない人と新しい PC には、どの見方も当たらなくなります。」「いま当てている人の表示はそのままです。」）にした。★でない見方は「元に戻せません。」「いま当てている人の表示はそのままです。」",
+     "files": [
+      "program/app/static/js/lotlist-formats.js（askDel）",
+      "program/app/static/css/lotlist-formats.css（.vw-dl2）"
+     ],
+     "eval": "ui-eval-viewpreset.mjs ⑪（3 つの大きさで説明は 2 文・文ごとに 1 行〈語の途中で折れず、短い語だけの行が無い〉）"
+    },
+    {
+     "no": "c",
+     "before": "仕掛（qt-wip）の道具の行の「見方 … ▾」の名前が「…」だけで読めない（/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/polish130/score-1280/qt/qt-wip-light-built.png）。調べると幅で切れたのではなく、窓の /api/views が仕掛の表示列の対象（src:wip:仕掛）を受けず 400 を返し、見方の並びが読めないまま読んでいる途中の「…」が残っていた（見方は品質データ・作業実績の一覧だけの物。1728 でも同じ「…」）",
+     "after": "読めないときは「…」のままにせず、言葉で言う: 対象外（400）は「見方 対象外 ▾」（淡い字。説明に「見方は品質データ・作業実績の一覧で使えます（この表は対象外）…」）、ほかの読めないは「読めません」。開いた面に理由の 1 行と、下の段の「表示の設定 ▾」「書式 ▾」（使える）を出し、置けない「＋ いまの見方を置く…」は出さない。あわせて 1440px 以下は見方の名前の幅を 120px までにし（頭は読める）、道具の行は 1 段のまま",
+     "files": [
+      "program/app/static/js/lotlist-formats.js（errOf・paint・listHtml・footHtml・refresh）",
+      "program/app/static/css/lotlist-formats.css（.vw-now.is-off・1440px 以下の幅）"
+     ],
+     "eval": "ui-eval-viewpreset.mjs ⑬（3 つの大きさで: 品質の一覧は見方の名前が「…」でなく 24px 以上見える・仕掛は「対象外」で切れない・どちらも道具の行が 1 段でボタンが折れない・仕掛で開いた面に対象外の理由と表示の設定 ▾・書式 ▾、置くボタンは無い）"
+    }
+   ],
+   "images": "直した後は /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/polish130/built2-1728・built2-1536・built2-1280（<組>/*-light-built.png。組は qt・cp）",
+   "seen": [
+    "b（cp-delask の 3 つの大きさ）: 赤い段の説明は 2 行で、1 行目「まだこの表を直していない人と新しい PC には、どの見方も当たらなくなります。」・2 行目「いま当てている人の表示はそのままです。」。1280 でも文の途中で折れず、短い語だけの行が無い。ボタンとの間も前と同じ",
+    "c（qt-wip の 3 つの大きさ）: 道具の行に「見方 対象外 ▾」（淡い字）。1280 でも道具の行は 1 段で、ほかのボタンは折れない（検索の欄が少し狭くなるだけ）。品質の一覧（cp-list・cp-open）の「見方 自分で直した 標準と違う ▾」は前と同じ"
+   ],
+   "evals": "直した後の program で流した（TPA_UI_EXE=scratchpad/polish130/bin/ui_serve）: ui-eval-viewpreset 終了コード 0（OK 65・NG 0。⑪ の文ごとに 1 行と ⑬ を足した）・ui-eval-toolbar 0（OK 23）・ui-eval-narrow 0（OK 48）・ui-eval-popovers 0（OK 17）"
+  }
  },
  "built": {
   "name": "作った後（版 3.130.0）",
