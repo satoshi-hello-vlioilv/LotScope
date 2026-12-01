@@ -265,7 +265,29 @@
    "verify・verify-local は 1 度目に終了コード 1。共有の desktop/target/debug/LotScope が版 3.129.0 の係の物に置き換わっていた（exe の版の字 3.129.0。自己診断が「試験の版」と読んだ）。自分の作業フォルダで組み直した exe（版の字 3.128.0）で流し直して、どちらも終了コード 0・FAIL 0（12-verify-rerun.log・13-verify-local-rerun.log）",
    "check-all --ui-only（scratchpad/qtab/check1-ui）: ui-build・ui-check・ui-xss・ui-narrow・ui-dashwait がどれも終了コード 0（計 742 秒）",
    "評価関数（取り込んだ後）: ui-eval-qualitytab・qualitygroup・srclist・tabs・unify・sources・join がどれも終了コード 0・NG 0。取り込む前: equiporder・schedule・worklog-heal・narrow・recommend・excel・json・toolbar・reopen・unsaved・virtual・colfilter・slicer・drill・allrows も終了コード 0"
-  ]
+  ],
+  "after_built_score": {
+   "why": "作った後の採点（built。82.5 点・想定外の折り返し −3 が残り不合格）の直しと、減点外の勧め 2 つ",
+   "fixed": [
+    "移した直後の帯（qg-moved）: 説明の言葉を「「工程」のタブの 2 段目の札で開きます」に短くし、説明の字は 1 段（入りきらないときは … で詰め、全文は説明の札）。1280 でも 1 段で全文が入る（built2-1280/qg-moved）",
+    "ui-eval-qualitygroup の「帯が 1 段」は要素の箱の数で数えていて、2 段に折れても 1 と数えていた（だから 1280 の折れを見落とした）→ 字の範囲（Range）の行の箱で数え、帯の部品が 1 行に並ぶかも見る",
+    "見出しの最後のタブと「データ元: LotDsp」の札の間: 状態の札の段の左に 8px（app.css の .header-right）。ui-eval-qualitytab の ⑩・ui-eval-qualitygroup の ⑧ で 3 つの大きさの間が 8px 以上かを見る",
+    "品質データの欄の説明: 「既定は「品質」」をやめ、「品質データは消せません。グループ・並び・名前・タブを出す人は、ほかのデータ元と同じに変えられます（グループなしへ移すと、見出しに品質データのタブが戻ります）」",
+    "撮り直しで見つけた割れ: 品質データを別のグループ（工程）へ移した後、#tabList（工程のタブ）に選んだ印が付かず、どのタブも選ばれていない形が残った（built2 の 1 回目の qg-tab）→ loadSources の終わりで、いまの画面のタブに選んだ印を合わせ直す。ui-eval-qualitygroup の ③ に「いまの画面のタブに選んだ印が 1 つ」を足した"
+   ],
+   "images": "/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/qtab/built2-1728・built2-1536・built2-1280（master-sources-many・qg-list・qg-menu・qg-moved・qg-edit・qg-tab・qg-tab-lot・qt-add・qt-tabs・qt-card・qt-src・qt-menu・qt-edit・qt-addform・qt-wip・qt-out の 16 状態。*-light-now.png。撮る道具 scratchpad/qtab/shoot2.sh〈--from master〉・TPA_UI_EXE=scratchpad/qtab/ui_serve_fix）",
+   "seen": [
+    "qg-moved（3 つの大きさ）: 帯は 1 段「✓ 品質データを「工程」へ移しました 「工程」のタブの 2 段目の札で開きます・結合した表「品質データ＋製造条件」も一緒に移りました 元に戻す ×」。1280 でも折れず全文が入る",
+    "qg-tab・qt-out・qt-tabs（1536・1280）: 最後のタブ（「ほか n ▾」・スケジュール）と「データ元: LotDsp」の札の間が目で見て 8px 以上空く。qg-tab の「工程」のタブが選ばれた形（地の色・上の青緑の線）で 2 段目の品質データへつながる",
+    "qg-edit: 説明は「品質データは消せません。グループ・並び・名前・タブを出す人は…（グループなしへ移すと、見出しに品質データのタブが戻ります）」。グループの札は グループなし・マスタ・台帳・工程 ✓・＋ 新しいグループ…",
+    "ほかの状態（qt-*・master-sources-many・qg-list・qg-menu・qg-tab-lot）は前の built と同じ形で崩れが無い（16 状態 × 3 つの大きさを 4×4 の並べた縮小で見て、気になる所を切り出した）"
+   ],
+   "checks": [
+    "評価関数（TPA_UI_EXE=scratchpad/qtab/ui_serve_fix）: ui-eval-qualitygroup・qualitytab・tabs・narrow がどれも終了コード 0・NG 0",
+    "check-all --verify（scratchpad/qtab/check2）: js-check・compileall・cargo-build・no-slow-hook・ruff・fmt-clippy・py-tests（Ran 94）・bundle-tests（Ran 13）・cargo-test・nt-shape・ci-shape・verify・verify-local がどれも終了コード 0（verify・verify-local の FAIL 0。今回は共有の exe が自分の版のままだった）",
+    "check-all --ui-only（scratchpad/qtab/check2-ui）: ui-build・ui-check・ui-xss・ui-narrow・ui-dashwait がどれも終了コード 0（計 732 秒）"
+   ]
+  }
  },
  "built": {
   "name": "作った後（版 3.128.0）",
