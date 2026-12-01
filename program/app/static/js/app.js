@@ -1195,6 +1195,10 @@ async function loadSources() {
   if (state.screen === "list" && lg) moved.push(groupScreen(lg));
   else if (state.screen && state.screen.startsWith("grp:") && SCREENS[state.screen] && SCREENS[state.screen].source === "lot" && !lg) moved.push("list");
   moved.forEach((gs) => { state.screen = null; window.LotList.deactivate(); moveTo(gs, { focus: false }); });
+  // 選んだタブの印を今の画面に合わせ直す（版 3.128.0。品質データを別のグループへ移すと、そのグループの画面のタブが #tabList に替わるので、
+  // 替わる前に選んだ古いタブの印のまま #tabList が選ばれていない形が残った）
+  const curTab = state.screen && SCREENS[state.screen] && $(SCREENS[state.screen].tab);
+  if (curTab) Object.values(SCREENS).forEach((v) => { const b = $(v.tab); if (b) { const on = b === curTab; b.setAttribute("aria-selected", on ? "true" : "false"); b.tabIndex = on ? 0 : -1; } });
   paintGroupCur();
   applyTabs();
   document.dispatchEvent(new CustomEvent("tpa:screens-ready"));
