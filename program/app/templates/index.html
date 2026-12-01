@@ -110,13 +110,13 @@
 
 <!-- ============ 品質異常（品質データの手元の写し・WaveLog と同じ絞り込み） ============ -->
 <div id="lotListScreen" class="ll-screen hidden" role="tabpanel" aria-labelledby="tabList">
+  <!-- 2 段の見出し（版 3.128.0。見出しの帯から続く暗い札の段）: グループのデータ元の札・作業実績とスケジュールの設備・グループに入っていない元の札 1 枚 -->
+  <nav id="llEquipBar" class="ll-equipbar" aria-label="設備" hidden></nav>
   <div class="ll-panel">
     <!-- 元データが古い（毎日更新されるはずの元ファイルの更新が止まっている）ときの警告 -->
     <div id="llStale" class="ll-stale" role="alert" hidden></div>
     <!-- 推奨アップデート（配る版に推奨の札が付き、この PC がまだその版でないとき。「あとで」で畳むと見出しの札だけ残る・版 3.35.0） -->
     <div id="recBand" class="rec-band" role="status" hidden></div>
-    <!-- 作業実績のときだけ: どの設備を見るか（札の並び。いま見ている設備は塗る） -->
-    <nav id="llEquipBar" class="ll-equipbar" aria-label="設備" hidden></nav>
     <!-- スケジュールのときだけ: 設備の数の札／HOT コイル作業順の札・作業の流れの図・釜番の札（lotlist-schedule.js。版 3.57.0） -->
     <section id="llSched" class="sd-strip" aria-label="スケジュールの数" hidden></section>
     <section id="llFilterBar" class="generic-filter-bar" aria-label="絞り込み"></section>

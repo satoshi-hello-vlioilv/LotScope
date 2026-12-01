@@ -691,7 +691,10 @@ pub fn handle(store: &Store, route: &Route, query: &str, body: &[u8], cx: &Ctx) 
             for x in members {
                 let val = if !to.is_empty() {
                     to.clone()
-                } else if x.get("role").and_then(Value::as_str) == Some(master) {
+                } else if x.get("role").and_then(Value::as_str) == Some(master)
+                    || x.get("groupDefault").and_then(Value::as_str).is_some_and(|g| !g.is_empty())
+                {
+                    // 既定のグループを持つ元（役割「マスタ」・品質データ〈版 3.128.0〉）は「-」（既定へ自動で戻らない）
                     no_group.into()
                 } else {
                     String::new()

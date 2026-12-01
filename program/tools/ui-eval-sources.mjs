@@ -29,9 +29,12 @@ try {
     await openTab(p, "sources");
     const cs = await cards(p);
     // 試験用のマスタ（製造条件マスタ・設備マスタ。版 3.53.0）が後ろに並ぶ
-    check(`① ${tag} 決まった 3 枚（品質データ・作業実績・仕掛）が先に並ぶ`, cs.slice(0, 3).map((c) => c.key).join() === "lot,work,wip", cs);
-    check(`① ${tag} 場所はファイル名まで（切れない）`, cs[0].file === "SIKADEF.sqlite3" && cs[2].file === "LOTNOW.sqlite3" && cs[1].file === "実績_*.sqlite3" && cs.every((c) => !c.cut), cs);
-    check(`① ${tag} 品質データの状態は「1,500 行」と写した時刻（日付は題に）`, /1,500 行 \d\d:\d\d/.test(cs[0].state) && /写した \d+\/\d+ \d\d:\d\d/.test(cs[0].stateTip), cs[0]);
+    // 版 3.128.0: 品質データは既定でグループ「品質」に入るので、グループなしの頭は作業実績・仕掛、品質データは「品質」のグループの頭
+    const by = (k) => cs.find((c) => c.key === k) || {};
+    const qh = await p.$$eval('#masterSettings tr.sr-row[data-group="品質"]', (rs) => rs.map((r) => r.dataset.key));
+    check(`① ${tag} 決まった 3 枚: 作業実績・仕掛がグループなしの頭、品質データが「品質」のグループの頭`, cs.slice(0, 2).map((c) => c.key).join() === "work,wip" && qh[0] === "lot", { keys: cs.map((c) => c.key), qh });
+    check(`① ${tag} 場所はファイル名まで（切れない）`, by("lot").file === "SIKADEF.sqlite3" && by("wip").file === "LOTNOW.sqlite3" && by("work").file === "実績_*.sqlite3" && cs.every((c) => !c.cut), cs);
+    check(`① ${tag} 品質データの状態は「1,500 行」と写した時刻（日付は題に）`, /1,500 行 \d\d:\d\d/.test(by("lot").state) && /写した \d+\/\d+ \d\d:\d\d/.test(by("lot").stateTip), by("lot"));
     const over = await p.evaluate(() => { const b = document.querySelector("#masterSettings"); return b.scrollWidth > b.clientWidth + 1; });
     check(`⑥ ${tag} データ元の頁が横にはみ出さない`, !over, over);
     if (big) {
@@ -50,7 +53,7 @@ try {
       const back = (await cards(p)).find((c) => c.key === "wip");
       check("② 既定に戻すと、設備の列も既定（残仕掛設備ｺｰｽ・前方一致）に戻る", /残仕掛設備ｺｰｽ（前方一致）/.test(back.facts), back);
       // ③ 足す → タブ → 開く → 消す
-      const lotPlace = cs[0].path;
+      const lotPlace = by("lot").path;
       await p.click("#srAdd"); await sleep(300);
       await showField(p, '#masterSettings .sr-card.is-open [data-sr="name"]');
       await p.fill('#masterSettings .sr-card.is-open [data-sr="name"]', "品質の控え");

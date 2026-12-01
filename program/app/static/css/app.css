@@ -86,7 +86,7 @@ header{height:var(--header-h);padding:0 18px;
 .brand .eyebrow .ver-badge{opacity:.7}
 .brand h1{font-size:var(--fs-xl);margin:0;font-weight:700;letter-spacing:.02em;white-space:nowrap}
 .brand .brand-sub{font-size:12px;font-weight:500;letter-spacing:.04em;opacity:.78;line-height:1.2;white-space:nowrap}
-.header-right{display:flex;align-items:center;gap:8px}
+.header-right{display:flex;align-items:center;gap:8px;margin-left:8px}   /* 見出しの最後のタブと状態の札の間を 8px 以上（版 3.128.0。詰まった帯で 1〜2px だった） */
 .pill{font-size:var(--fs-sm);padding:4px 11px;border-radius:999px;border:1px solid rgba(255,255,255,.3);white-space:nowrap}
 .pill.conn-ok{background:rgba(31,122,77,.28);border-color:rgba(120,220,170,.55)}
 /* 札の状態: 切れた・失敗（赤）／ 注意して待つ（アンバー）／ できた（緑） */

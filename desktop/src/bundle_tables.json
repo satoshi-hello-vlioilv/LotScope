@@ -292,9 +292,10 @@
     "api": "/api/lotlist",
     "equipColumn": "設備",
     "equipMode": "そのまま",
+    "groupDefault": "品質",
     "key": "lot",
     "kind": "file",
-    "name": "品質",
+    "name": "品質データ",
     "role": "品質",
     "screen": "list",
     "settings": {

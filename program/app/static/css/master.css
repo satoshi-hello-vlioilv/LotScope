@@ -550,7 +550,7 @@ table.master-table.pz-table{table-layout:auto}   /* 列の幅は中身に合わ�
 .sr-moved{grid-column:2/4;grid-row:2;display:none;align-items:center;flex-wrap:wrap;gap:6px 12px;margin:10px 18px 0;padding:8px 10px 8px 14px;border-radius:9px;background:#173a55;color:#fff;font-size:13px}
 .master-panel:has(> #masterSettings:not(.hidden) > .sr-page) > .sr-moved{display:flex}
 .master-panel:has(> .sr-moved):has(> #masterSettings:not(.hidden) > .sr-page) > .master-settings{grid-row:3}
-.sr-moved b{white-space:nowrap} .sr-moved span{flex:1 1 240px;min-width:0;color:#dbe7f0}
+.sr-moved b{white-space:nowrap} .sr-moved span{flex:1 1 240px;min-width:0;color:#dbe7f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}   /* 1 段（版 3.128.0。入りきらない説明は … で詰め、全文は説明の札） */
 .sr-moved button{flex:none;height:28px;padding:0 12px;border-radius:6px;font:inherit;font-size:12.5px;cursor:pointer;white-space:nowrap}
 .sr-mundo{border:1px solid #fff;background:#fff;color:#173a55;font-weight:700}
 .sr-mx{border:0;background:transparent;color:#fff;width:28px;padding:0!important;font-size:16px!important}
