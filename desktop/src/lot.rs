@@ -854,6 +854,27 @@ impl Lot {
         crate::dash_sets::answer(&store, &me, route, query, body, &place)
     }
 
+    /// 一覧の見方の 5 本（版 3.129.0。src/view_presets.rs）。行の決まりはセットと同じ（preset_rows）。差の道（plan）は置き場を読まない
+    fn views_route(&self, route: crate::view_presets::Route, query: &str, body: &[u8]) -> Option<(u16, Value)> {
+        if route == crate::view_presets::Route::Plan {
+            return Some(crate::view_presets::plan_answer(body));
+        }
+        let s = self.settings().ok()?;
+        if !s.access.is_object() {
+            return None;
+        }
+        if !matches!(route, crate::view_presets::Route::List) {
+            self.gate.forget();
+        }
+        let me = match self.me_read(&s.access) {
+            Ok(m) => m,
+            Err(r) => return Some(r),
+        };
+        let place = crate::access::Place::from_json(&s.access["place"]);
+        let store = self.store_for(&s.access)?;
+        crate::view_presets::answer(&store, &me, route, query, body, &place)
+    }
+
     /// ダッシュボードの 5 本（版 3.82.0。src/dashboards_write.rs）。書けるかは範囲で決める（セットと同じ。門番の外）
     fn dashboards_route(&self, route: crate::dashboards_write::Route, query: &str, body: &[u8]) -> Option<(u16, Value)> {
         let s = self.settings().ok()?;
@@ -1718,6 +1739,9 @@ impl Lot {
         }
         if let Some(route) = crate::dash_sets::route_of(method, path) {
             return self.dash_sets_route(route, query, body);
+        }
+        if let Some(route) = crate::view_presets::route_of(method, path) {
+            return self.views_route(route, query, body);
         }
         if let Some(route) = crate::card_forms::route_of(method, path) {
             return self.cards_route(route, query, body);

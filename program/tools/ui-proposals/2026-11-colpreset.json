@@ -1,0 +1,519 @@
+{
+ "title": "表示列・変換表の当て方をプリセットとして保存・共有する（利用者の改良依頼 9）— 案出し 1 回目（版 3.126.0 の上で）",
+ "rule": "2026-10-17",
+ "request": "ダッシュボードのように、変換表の適用や表示列も保存データの共有ができるようにしてほしいです。開発者側で作った標準プリセットを適用したら変換表や表示列のカスタムも適用した状態になるというものが理想です。",
+ "goal": "一覧の表示列の設定（列の並び・出す出さない・幅・揃え・表示名・計算列の式・ルールで作る列・変換表の当て方）を、名前を付けて 1 つのプリセットとして置き、ダッシュボードと同じ置き場（自分だけ・全員（共有）・全員の既定 ★）で共有できること。開発者が全員の既定に置いた ★ 標準を当てると、変換表の当て方と表示列のカスタムが一度に当たること。当てる前に何が変わるかが分かり、自分のカスタムを失わず、元に戻せること。似た名前の入口（プリセット・書式・表示の設定・表示列の窓の保存した設定）との関係が分かること",
+ "scene": "ui-harness.mjs の状態 cp-list 〜 cp-off（この比べのために drill-off の後ろへ足した）。cp-list＝品質の表「仕掛」に計算列 4 つ（重量t・材調質・板厚区分・寸法〈読めない式〉）を作り、表示列の窓の「まとめて当てる」で変換表 課名（列 設備_課）を当てて保存した一覧（自分でカスタムした形）・cp-open＝案の入口を開いた所（今は「書式 ▾」の共有の書式の面）・cp-save＝いまの表示列を名前を付けて置く所（今は表示列の窓の「保存した設定・書き出し ▾」）・cp-diff＝開発者の標準を当てる前の確かめ（今は「表示の設定 ▾」）・cp-applied＝当てた直後（今は当てた後の形が無いので一覧のまま）・cp-off が片付ける。プリセットの並び（全員の既定 ★「品質の標準」・全員（共有）「検査用」「薄板の確認〈変換表 旧課名 が無い〉」・自分だけ「自分の見方」）は案の頁の中の見本。cp-applied だけは本物の道（window.LotList.formats.apply。共有の書式と同じ一覧の部品）で、標準の 18 列の並びを当てて残りを隠している（計算列・変換表の列を足す所は見本の言葉だけで、表には出ていない）",
+ "how_to_shoot": "TPA_UI_EXE=/home/user/LotScope/desktop/target/debug/examples/ui_serve TPA_UI_PROGRAM=<作業場所>/program node program/tools/ui-variants.mjs 出力 program/tools/ui-proposals/2026-11-colpreset.mjs --from cp-list --states cp-list,cp-open,cp-save,cp-diff,cp-applied,cp-off を、既定（1728×1152）・--view 1536x864・--view 1280x720 で 1 つずつ（1 回 7 枚〈今＋6 案〉で 1 つの大きさにつき約 8 分）。今の関わる画面は before-*（下の findings_now.images）",
+ "findings_now": {
+  "images": "/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/before-list（sorted-preset・formats・formats-pick・formats-applied・profile・columns）・before-calc（calc-list・calc-cols）・before-readcol（readcol-cols）・before-convx（convx-plan）・before-dash（dash-save-pop・dash-saveas）。どれも 状態-light-now.png。案の回の今は r1-*/cp-*-light-now.png",
+  "seen": [
+   "似た名前の入口が道具の行に 3 つ並ぶ（before-list/sorted-preset-light-now.png）: 「プリセット なし ▾」（登録した条件と保存した見方〈条件・並べ替え・まとめ・スライサー〉）・「書式 ▾」（共有の書式）・「表示の設定 ▾」（書き出し・読み込み・初期設定）。どれも『見方を名前を付けて残す』物に見え、表示列や変換表の当て方がどれに入るかは、面を開いても分からない。プリセットの面の「いまの形」の札は 条件・並べ替え・まとめ・スライサー だけで、表示列は入らない",
+   "表示列の窓の「保存した設定・書き出し ▾」（before-list/columns-light-now.png・before-calc/calc-cols-light-now.png の左下）: 4 つ目の入口。押すと「保存した設定」の選び・名前を付けて登録・削除・書き出し・読み込み。置き場の選びは無く、この PC だけ（コード: lotlist-columns.js の KEY.presets＝localStorage tpa.lotlist.colPresets.v1）。名前はブラウザの prompt で聞く",
+   "共有の書式の面（before-list/formats-light-now.png）: 中身の札（並べ替え 1・登録した条件・スライサー・表示列・並び・まとめ）と「当てる」・当てる所（この設備／設備を選ぶ）・「いまの表示を書式として置く」。表示列と変換表の当て方（式 conv(…)）も実は運べるが、面の言葉は「表示列・並び・条件・スライサー・色付けに名前を付けて」で、変換表は言わない。置き場は全員で 1 つ（自分だけ・全員の既定 ★ の区別が無い）。試験の場面では見出しに「この PC だけ」の札（共有の置き場が無い形）",
+   "表示の設定の面（before-list/profile-light-now.png）: 書き出し…・読み込み…・初期設定に戻す（「初期設定はまだ配られていません」で押せない）・「今の表示を初期設定にする 開発者」。開発者の標準を配る道はここだけで、品質異常・作業実績の両方の表示を丸ごと 1 つにまとめた物。入れたばかりの PC だけに当たり（shared.js の restore: 控えも画面の設定も無いとき）、使っている人は「初期設定に戻す」で今の表示列・スライサー・並び・登録した条件を全部置き換え、頁を開き直す。何が変わるかは出ず、元に戻す手も無い",
+   "変換表の帯（before-convx/convx-plan-light-now.png・before-calc/calc-cols-light-now.png）: 「当てられる変換表 1（1 列を足す）」「まとめて当てる」「選ぶ ▾」（課名 → 列を足す: 設備_課）。当てると表示列の設定の式（conv('課名', …)）になるので、表示列を運べば変換表の当て方も運べる。だがその表示列を共有する道が窓の中に無く、変換表の帯は保存した設定とつながっていない",
+   "ダッシュボードの保存（before-dash/dash-save-pop-light-now.png・dash-saveas-light-now.png）: 面の並びは置き場ごとの見出し（全員（共有）見える 全員 直せる マスタを書ける人／全員の既定 見える 全員 直せる 開発者だけ）・★ 最初に開く・組み込みと入れ替えの札。名前を付けて保存は 名前・置き場の 3 枚の札（自分だけ・全員（共有）・全員の既定）・★ 最初に開く物にする・先の★を外す・『「標準」〔全員の既定〕に上書き保存』。一覧の側にはこの形がどこにも無く、同じアプリで保存の言葉と置き場がそろっていない",
+   "当てる前の差が見えない: 共有の書式の「当てる」（before-list/formats-applied-light-now.png）は押すとすぐ当たり、元に戻すの札が出る。何が変わるか（隠れる列・足す計算列・変換表）は当てる前に出ない。表示の設定の「初期設定に戻す」も同じ",
+   "作業実績は設備ごとの表（before-list/formats-light-now.png は実績・ANF）: 共有の書式は「この設備／設備を選ぶ（1/11 台）」で設備をまたいで当てられる。表示列の窓の保存した設定は表ごと（table）だけ"
+  ],
+  "code": [
+   "表示列の設定: lotlist-columns.js の saved（localStorage tpa.lotlist.layout.v1 = {対象: {order, hidden, widths, locks, names, formats, aligns, formulas, rules, builds, ruleCols}}）。対象は lotlist:<表>（品質）・worklog:<設備>:<表>（作業実績）。変換表の当て方は formulas の conv('表の名前', [列]…)（conversions.js の plan: replace＝その列の式を作り替える・add＝列を足す）。ルールで作る列は ruleCols と rules",
+   "この PC の控え: TPA.local の tpa.* は shared.js の uiState が POST /api/ui-state で作業場所の ui_state.json（desktop/src/presence.rs の ui_state。この PC の作業場所）へ写す。ほかの PC・ほかの人には届かない",
+   "表示列の窓の保存した設定: lotlist-columns.js 1147〜1190 行（KEY.presets＝tpa.lotlist.colPresets.v1・[{table, name, body, savedAt}]）。書き出し・読み込みは JSON のファイル（kind tpa-lotlist-column-layouts）。applyBody は今の一覧に無い列を飛ばし、計算列の式はいつも持ち込む（下書きに入り、保存で確定）",
+   "プリセット ▾: lotlist.js の KEY.presets（tpa.lotlist.presets.v1。登録した条件。group が同じ物がプリセット）・KEY.views（tpa.lotlist.views.v1。保存した見方: 条件・並べ替え・まとめ・スライサー・検索。table が範囲）。この PC だけ",
+   "書式 ▾（共有の書式）: lotlist-formats.js と lotlist.js の captureFormat・applyFormat・undoFormat（2402〜2490 行）。中身の部品は desktop/src/formats_write.rs の PARTS（columns・rules・arrange・sorts・filters・presets・views・slicer・marks・adhoc）＝表示列（変換表の conv 式を含む）も入る。置き場は GET/POST/PUT/DELETE /api/masters/formats（マスタ display_formats。名前は元ごとに 1 つ）。書けるのは現場のマスタを書ける人（access::guard）。範囲（自分だけ・全員の既定）と★標準は無い。当てた所は tpa.lotlist.formatApplied.v1 に {id, name, rev} を覚え、共有の書式が後で上書きされたら札で知らせる。元に戻すは snapshotPlace の控え",
+   "表示の設定 ▾: lotlist-profile.js。範囲は bundle_tables.json の uiProfileKeys（tpa.lotlist.layout.v1・colPresets・rules・presets・views・pivot ほか 18）。初期設定は PUT /api/ui-defaults（desktop/src/ui_defaults.rs。開発者だけ・2 MB まで・全部の名前を丸ごと）。当たるのは shared.js の restore で『控えの版も画面の設定も無い』入れたばかりの PC だけ。初期設定に戻すは範囲の全部を置き換えて location.reload（差も元に戻すも無い）",
+   "ダッシュボードの置き場: desktop/src/preset_rows.rs（版 3.79.0）が 範囲（ID・共通・共通デフォルト＝画面の me・all・default）・★標準（standard_for: 自分 → 共通 → 共通デフォルトの順に先の★が勝つ）・書ける人（Who.gate: default＝開発者・all＝access::can_write・me＝本人）・同じ組の名前は 1 つ を 1 か所に持つ。使う組: ダッシュボード（dashboards_write.rs）・セット（dash_sets.rs）・集計表の組み方のプリセット（pivot_presets.rs）・カードの設計（card_forms.rs）。画面の言葉・印は shared.js の TPA.scope（SCOPES・RULE・head・icon）",
+   "変換表そのもの: マスタ（GET /api/masters/conversions。版 3.125.0 から履歴 conv_history.rs）。プリセット側は名前で引くだけ（式の conv('名前', …)）。表が消えた・名前が変わったときは式が当たらず空の列になり、知らせは表示列の窓の札（convTag）だけ"
+  ]
+ },
+ "storage_now": [
+  {
+   "name": "表示列の設定（いま使っている形）",
+   "where": "この PC（localStorage tpa.lotlist.layout.v1 → 作業場所の ui_state.json）",
+   "shared": "しない",
+   "content": "列の並び・出す出さない・幅・揃え・表示名・書式・計算列の式（変換表の conv を含む）・ルールで作る列"
+  },
+  {
+   "name": "表示列の窓の「保存した設定」",
+   "where": "この PC（tpa.lotlist.colPresets.v1）・ファイルへ書き出し",
+   "shared": "しない（ファイルを手で渡す）",
+   "content": "上の表示列の設定の写し（表ごと）"
+  },
+  {
+   "name": "プリセット ▾（登録した条件・保存した見方）",
+   "where": "この PC（tpa.lotlist.presets.v1・views.v1）",
+   "shared": "しない",
+   "content": "条件・並べ替え・まとめ・スライサー・検索（表示列は入らない）"
+  },
+  {
+   "name": "書式 ▾（共有の書式）",
+   "where": "マスタ display_formats（/api/masters/formats）",
+   "shared": "全員で 1 つ（書くのは現場のマスタを書ける人）",
+   "content": "表示列（変換表の conv 式を含む）・ルール・並び・まとめ・並べ替え・条件・登録した条件・保存した見方・スライサー・色付け・列で絞り込む。★標準・自分だけは無い"
+  },
+  {
+   "name": "表示の設定 ▾（書き出し・初期設定）",
+   "where": "ファイル／マスタ ui_defaults（/api/ui-defaults）",
+   "shared": "初期設定は全員（開発者だけが置く）。当たるのは入れたばかりの PC だけ",
+   "content": "一覧の表示の全部（18 の名前を丸ごと）"
+  },
+  {
+   "name": "ダッシュボード（比べる相手）",
+   "where": "マスタ dashboards（preset_rows.rs の行の形）",
+   "shared": "自分だけ・全員（共有）・全員の既定 ★（書ける人: 本人・マスタを書ける人・開発者）",
+   "content": "ダッシュボードの組み"
+  },
+  {
+   "name": "変換表そのもの",
+   "where": "マスタ conversions（履歴つき）",
+   "shared": "全員",
+   "content": "変換表の行（プリセットは名前で引く）"
+  }
+ ],
+ "problems": [
+  "(1) 見方を名前を付けて残す入口が 4 つ（プリセット・書式・表示の設定・表示列の窓の保存した設定）あり、どれに表示列・変換表の当て方が入るか・だれと共有されるかが名前から分からない（before-list の 4 枚）",
+  "(2) 表示列の窓で作った形（計算列・変換表の当て方）を、窓の中から共有できない。保存した設定はこの PC だけ（lotlist-columns.js KEY.presets）",
+  "(3) 共有の書式には置き場（自分だけ・全員の既定）と★標準が無い。ダッシュボードの置き場の仕組み（preset_rows.rs・TPA.scope）と別の作りで、言葉と形がそろわない（before-dash と before-list/formats の比べ）",
+  "(4) 開発者の標準を配る道（表示の設定の初期設定）は表示の全部を丸ごと・入れたばかりの PC だけ。使っている人に当てるには全部を置き換えて開き直すしかなく、差も元に戻すも無い（before-list/profile・ui_defaults.rs・shared.js restore）",
+  "(5) 当てる前に何が変わるか（隠れる列・足す計算列・変換表）が出ない（共有の書式も初期設定も）",
+  "(6) プリセットが引く変換表が無い・名前が変わったときの知らせが無い（式が空の列になるだけ）",
+  "(7) 作業実績は設備ごとの表で、共有の書式は設備をまたげるが、表示列の保存した設定は表ごとだけ"
+ ],
+ "axes": "案の方向: まとめ方（A 既存の「書式」に置き場と★を足す〈広げる〉／B 表示列の窓の中に新しいプリセット〈表示列だけ〉／C 道具の行の「プリセット」1 つに書式・表示の設定をまとめる〈減らし方・統合〉）／流れの変え方（D 標準があることを一覧の頭の帯で知らせ、差を見てから当てる〈押し出す〉）／置き場（E 専用の窓〈左に置き場ごとの並び・右に中身と差〉／F 表の選びの横の札〈表ごと・今の見方と標準と違う印〉）。入口: A＝道具の行の書式・B＝表示列の窓の下の段・C＝道具の行のプリセット・D＝一覧の頭の帯（並びは A の書式）・E＝道具の行の「見方 ▾」（表示の設定の所）・F＝件数の行の表の選びの横。当てる前の差: A・C・F は面の中、B は表示列の窓の下書き（列の行ごとの印）、D は真ん中の確かめの窓、E は窓のタブ。どの案も common_build を持つ",
+ "common_build": [
+  "(1) 窓の側の置き場は src/preset_rows.rs の行の形（名前・元・範囲・ログインID・標準・中身・備考）をそのまま使う。範囲 me・all・default、★標準（standard_for: 自分 → 全員（共有）→ 全員の既定 の順）、書ける人（Who.gate: 全員の既定＝開発者・全員（共有）＝マスタを書ける人・自分だけ＝本人）、同じ組の名前は 1 つ。ダッシュボード・セット・集計表の組み方のプリセット・カードの設計と共通。画面の言葉と印は TPA.scope（自分だけ・全員（共有）・全員の既定、見える／直せる）",
+  "(2) 中身: {columns: 表示列の設定（order・hidden・widths・names・formats・aligns・formulas〈計算列と変換表の conv(…) の式〉・rules・builds・ruleCols），rules: 使っている読み替えルールの中身，conv: [{name, rev}]（使っている変換表の名前と保存した時の版）}。C・E は任意で sorts・arrange・filters・slicer・marks も（共有の書式の PARTS と同じ鍵）。窓の側の中身の確かめは layout_clean.rs（版 3.81.0）の表示列の部分と、lotlist-columns.js の safeLayout と同じ決まり（揃え・幅の字。版 3.52.1 の脆弱性の直し）",
+  "(3) 元（組の鍵）: 表示列の対象（lotlist:<表>・worklog:<設備>:<表>）。作業実績は設備ごとの表へ当てる（いまの設備、または共有の書式と同じ『設備を選ぶ』）",
+  "(4) 当て方: 一覧の部品 LotList.formats.apply（共有の書式と同じ道。元に戻すの控えも同じ）。標準に無い自分の計算列は消さず隠すだけ。当てる前に差（足す・隠す・同じ・残す。色と言葉と記号で）を出す。当てる前の形は『自分の見方（日時の前）』として自分だけに残す",
+  "(5) 開発者の★: その表をまだ直していない人には開いたときに当たる（今の初期設定と同じ）。直した人には上書きせず、知らせ（入口の札・帯）だけ。★が後で直されたら、当てた版（rev）と比べて知らせる（共有の書式の newer と同じ）",
+  "(6) 変換表の食い違い: 中身の conv の名前がマスタに無い表は、行と当てる前の確かめに『⚠ 変換表「旧課名」がマスタにありません。当てるとその列は空』。版が違う表は『保存した時は 11/25 の版』と添える",
+  "(7) 前の版からの移し方: この PC の表示列の保存した設定（tpa.lotlist.colPresets.v1）は、初めて開いたときに『自分だけ』のプリセットへ移す（名前はそのまま・同じ名前は上書きしない）。共有の書式の行は A・C・E では『全員（共有）』の行として読む（マスタ display_formats に範囲・ログインID・標準の列を足し、無い行は共通）。表示の設定の初期設定（ui_defaults）は残し、★標準の無い表だけに効く",
+  "(8) 書き出し・読み込み: ファイルの形は今の表示列の書き出し（tpa-lotlist-column-layouts）と読める形を保つ"
+ ],
+ "for_evaluator": "採点は案を作っていない別のエージェントが、自分で how_to_shoot のとおり 3 つの大きさで撮り、画像を見て付ける。見る画像: cp-list（入口が見えるか。A は書式の札・B は表示列の札・C はプリセットの札と書式・表示の設定が無い道具の行・D は帯・E は「見方 ▾」・F は表の横の札）・cp-open（並び。置き場ごとの見出し・★・中身の札・変換表が無い⚠）・cp-save（名前・入れる物・置き場の 3 枚・★）・cp-diff（当てる前の差）・cp-applied（当てた後の一覧と元に戻す）。案の部品は頁で DOM を足した再現で、プリセットの並びは見本（cp-applied の列の並びだけ本物の道で当てた）。窓の側の持ち方（server）と前の版からの移し方は画像に出ないので文で比べる。今の画面の関わる所（4 つの入口・ダッシュボードの保存）は findings_now.images",
+ "rounds": [
+  {
+   "name": "1 回目",
+   "images": "/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/r1-1728（1728×1152）・/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/r1-1536x864・/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/r1-1280x720（状態-light-案.png。sheet-状態-light.png が全案の一覧。今は *-light-now.png）",
+   "self_check": "案出し係が今と 6 案（A〜F）を 1728・1536×864・1280×720 で撮り（どれも終了コード 0。頁の誤り『Cannot set properties of null』は今〈now〉でも cp-off の読み直しで出る物で、案の再現の割れではない）、cp-open・cp-save・cp-diff・cp-applied を全案 1728 で 1 枚ずつ、1536・1280 は各案の主な状態（A の並びと置く所・B の面と下書き・C の 2 列・D の帯と確かめの窓・E の窓・F の札と差）を開いて見た。直したこと: (1) 前の状態で開いた案の面・窓・知らせが次の状態の画像に残った（1 回目の r1-1728/cp-applied-light-A.png に cp-diff の面、cp-diff-light-D.png に cp-save の面が重なった）→ 状態ごとに案の面・窓・知らせ・下書きの印を片付けてから呼ぶ包み（wrap）を足した。(2) B・D の面（z-index 70）が表示列の窓（z-index 80）の下に隠れ、B は面が見えず、D の保存の行き先が窓の後ろだった（1 回目の r1-1728/cp-open-light-B.png・cp-save-light-D.png）→ 面・知らせ 3000・窓の幕 2990 に上げた。(3) E の窓が出なかった（窓の幕の CSS を D の分にだけ書いていた。1 回目の r1-1728/cp-open-light-E.png は一覧のまま）→ 幕の CSS を共通へ移した。(4) 置き場の 3 枚の札で『見える 全員　直せる マ／スタを書ける人』が語の途中で折れた（1 回目の r1-1728/cp-save-light-C.png の 全員（共有）・全員の既定）→ 見える・直せるを 2 行にし、折り返さない。(5) C の入れる物の『条件・スライサー』の添え書き『なし（入れると当てた人も絞られ…』が切れた（r1-1728/cp-save-light-C.png）→『入れていません』に短くした。(6) B の下書きで、足す列の行を列の一覧の頭に入れたら一覧の行の決まり（grid）に合わず、隠す・残すの印が名前の下へ折れて 2 段になった（r1-1728/cp-diff-light-B.png の 寸法・検査日・入力日時・長さ）→ 足す列は一覧の外（帯の下）の 2 行にし、一覧は 寸法 の行まで送り、印は行に重ねて置く（行の高さを変えない）。さらに右端に置いた ◇ 残す の印が見え方の字『（値のある行がありません）』に被った（2 回目の r1-1280x720/cp-diff-light-B.png）→ 印を表示名の欄の所（行の 39%）へ移した。(7) 撮っている途中で共有の target の ui_serve が別の係の組み直しで 2 度消え・替わり（01:46 版は見出しの下にグループのタブ『品質｜品質データ』が出る別の作業の窓）、案ごとに土台が食い違った → 01:57 の ui_serve を scratchpad に写し（/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/ui_serve。sha256 の頭 cab9ae321826d98f。グループのタブは出ず main と同じ形）、今と 6 案を 3 つの大きさで全部撮り直した（撮る前後で写しの時刻が同じことを確かめた。どれも終了コード 0）。採点の係も TPA_UI_EXE にこの写しを渡すと同じ土台で撮れる。撮り直した後に、全案の一覧（sheet-*）と、各案の主な画像を 1280 で 1 枚ずつ見直した。直さずに残した所（案の性質なので採点で見てほしい）: F は 1280 で件数の行の札が場所を取り、『ロット番号を押すと計算…』『行をダブルクリックする…』が「…」で切れる（r1-1280x720/cp-list-light-F.png）。D の帯を開いた形（cp-open）は 1280 で一覧の上を約 300px 取り、表が 9 行に減る（r1-1280x720/cp-open-light-D.png）。C の面は 900px で 1280 では表の大半を覆う（r1-1280x720/cp-open-light-C.png）。E の窓の右の下半分は 1728 で空白が多い（r1-1728/cp-open-light-E.png）。cp-applied の一覧は本物の道（LotList.formats.apply）で 18 列の並びを当て残りを隠しただけで、管理区分・管理分類の列は足していない（差の言葉だけ）",
+   "proposals": {
+    "A 「書式 ▾」を広げる": {
+     "id": "A",
+     "direction": "まとめ方: 既存に足す（共有の書式に置き場と★）・入口は道具の行の「書式」",
+     "summary": "道具の行の「書式 ▾」を入口にし、札に今当たっている書式の名前（なし／品質の標準 ★）。面は置き場ごとの見出し（全員の既定・全員（共有）・自分だけ。TPA.scope の見える／直せる）の下に行（名前・★ 標準・中身の札〈列 18・ƒx 計算列の名前・変換表 課名・管理分類・ルール・並べ替え〉・だれ・いつ・当てる）。引く変換表がマスタに無い行は赤の⚠の 1 行。下に「＋ いまの表示を書式として置く…」。置く所は 名前・入れる物（表示列・計算列・変換表の当て方・読み替えルール・並べ替え・まとめ・条件・スライサー）・置き場の 3 枚・★ 標準にする・『「品質の標準」〔全員の既定〕に上書き保存』（ダッシュボードの名前を付けて保存と同じ言葉）。当てる前は面の中に差（隠す 27 列・同じ 3・足す 1・残す 1・変換表 同じ／足す）と『前の見方は自分だけに残ります』・この表に当てる。当てた後は右下の知らせに 元に戻す",
+     "entry": "道具の行の「書式 名前 ▾」（1 手で並び）。当てるは 並び → 当てる（差の確かめ）→ この表に当てる の 2〜3 手",
+     "server": "マスタ display_formats（/api/masters/formats）を preset_rows.rs の行の形に寄せる: 範囲・ログインID・標準の列を足し、書く門を Who.gate に替える（今の書く人＝マスタを書ける人は『全員（共有）』の門と同じ）。中身は今の PARTS のまま＋conv。前の行は範囲が無い＝全員（共有）。formats_write.rs に standard_for を足し、一覧の答えに canEditDefault・standardId",
+     "changes": "lotlist-formats.js（並び・置く所・差）・lotlist.js（captureFormat に conv の名前と版）・desktop/src/formats_write.rs（範囲・標準）・preset_rows.rs の Spec に formats",
+     "shots": "cp-list（書式 なし）・cp-open（並び）・cp-save（置く所）・cp-diff（差）・cp-applied（18 列にした一覧と知らせ）",
+     "risks": "「書式」の名前のままでは表示列・変換表の当て方が入ると分かりにくい（言葉の直しが要る）。道具の行の入口は 4 つのまま（プリセット・書式・表示の設定・表示列の窓の保存した設定）で、(1) の紛らわしさは残る",
+     "score": {
+      "order": 8,
+      "chunk": 9,
+      "hierarchy": 8,
+      "visual": 8,
+      "steps": 8,
+      "effortless": 7,
+      "intuitive": 8,
+      "form": 9,
+      "place": 8,
+      "layout": 8,
+      "tone": 8
+     },
+     "minus": [
+      {
+       "kind": "wrap",
+       "where": "/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score1-1728/cp-applied-light-A.png と score1-1280/cp-applied-light-A.png の右下の知らせ: 「…前の見方は『自分の見方（11/27 の前）』に残しま／した」が 2 段に折れ、「した」だけが 2 段目に落ちる"
+      }
+     ],
+     "seen": "cp-open（1728・1536・1280）: 「書式」の面の頭に『表示列・計算列・変換表の当て方などのまとまり。当てる所: この表（品質・仕掛）』、置き場ごとの見出し（全員の既定 見える 全員 直せる 開発者だけ／全員（共有）／自分だけ）と錠・人・人々の印がダッシュボードの保存の面と同じ形。行ごとに 列 18・ƒx 計算列の名前・変換表 課名・管理分類・ルール・並べ替え の札、だれ・いつ、右に「当てる」（★標準の行だけ橙で主）。薄板の確認の行に赤の ⚠『変換表「旧課名」がマスタにありません。当てるとその列は空になります』が 1 行で読める。1280 でも面は表の上に収まり、切れない。cp-save: 名前・入れる物（表示列・計算列・変換表の当て方・読み替えルール・並べ替え・条件）・置き場の 3 枚の札（自分だけ／全員（共有）／全員の既定、見える・直せるつき）・★標準にする・橙の『「品質の標準」〔全員の既定〕に上書き保存』で、ダッシュボードの名前を付けて保存と同じ言葉。cp-diff: 面の中で 表示列（− 隠す 27 列／= 出す 18 列）・計算列（= 同じ 3／+ 足す 1／◇ 残す 1）・変換表（= 同じ／+ 足す 管理分類 11/25 の版）・そのほか（= 変わらない）が記号＋言葉＋色で分かれ、『当てる前の見方は自分の見方（11/27 の前）として自分だけに残ります』。戻る／この表に当てる。cp-applied: 道具の行の札が『書式 品質の標準 ★』になり、右下の知らせに 元に戻す。弱い所: 道具の行は プリセット・書式・表示の設定 の 3 つが並んだままで（cp-list-light-A.png）、『書式』の名前から表示列・変換表の当て方が入ると分からない（面を開いて頭の説明で初めて分かる）。依頼の 4 つの見どころのうち、置き場の言葉・差・標準の当て方は良いが、紛らわしさは減っていない",
+     "evaluator": "採点係（別のエージェント。案を作っていない）。作った者の画像は使わず、自分で撮った: TPA_UI_EXE=/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/ui_serve（写し） TPA_UI_PROGRAM=<作業場所>/program node program/tools/ui-variants.mjs <出力> program/tools/ui-proposals/2026-11-colpreset.mjs --from cp-list --states cp-list,cp-open,cp-save,cp-diff,cp-applied,cp-off を 既定（1728×1152）・--view 1536x864・--view 1280x720 で 1 回ずつ（どれも終了コード 0。出力 /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score1-1728・score1-1536・score1-1280）。sheet-* で全体を見たうえで、1728 は cp-open・cp-save・cp-diff を全案 1 枚ずつ、cp-list・cp-applied は道具の行と右下の知らせを PIL で切り出して拡大、1536・1280 は全案を並べた図と A・C・D・E・F の主な面を 1 枚ずつ見た"
+    },
+    "B 表示列の窓の下の段でプリセットを選ぶ": {
+     "id": "B",
+     "direction": "置き場: 表示列の窓の中（今の「保存した設定・書き出し ▾」を替える）・まとめ方: 新しい物（表示列だけ）",
+     "summary": "表示列の窓の左下の「保存した設定・書き出し ▾」を「プリセット 自分で直した ▾」にし、押すと上に開く面に置き場ごとの並び（中身の札は短く）と「＋ 名前を付けて保存…・書き出し…・読み込み…」。選ぶと下書きに当たり、列の一覧の頭に『下書き: 「品質の標準」を当てた形 ＋ 足す 2・− 隠す 27・◇ 残す 1』の帯、足す列（管理区分・管理分類）の行が一覧の頭に緑で、隠す列の行は薄くチェックが外れ「− 隠す」の印。保存で確定・閉じれば今のまま（今の表示列の窓の下書きと保存の決まりのまま）。道具の行の「表示列」のボタンに今の名前の札",
+     "entry": "道具の行の「表示列」→ 窓の左下の「プリセット ▾」（2 手）。当てる・確定は 選ぶ → 保存（2 手）",
+     "server": "新しいマスタ column_presets を preset_rows.rs の行の形で（元＝表示列の対象 lotlist:<表>・worklog:<設備>:<表>）。中身は表示列の設定＋rules＋conv。道は /api/column-presets（GET・POST・PUT・DELETE。dash_sets.rs と同じ作り）。共有の書式・表示の設定はそのまま",
+     "changes": "lotlist-columns.js（窓の下の段・下書きの印）・新しい desktop/src/column_presets.rs・router",
+     "shots": "cp-list（表示列の札）・cp-open（窓と上に開く面）・cp-save（名前を付けて保存の面）・cp-diff（窓の下書きの印）・cp-applied（窓を閉じた一覧と知らせ）",
+     "risks": "道具の行から標準の有る無しが見えない（窓を開くまで分からない）。差は列の一覧の印なので、計算列・変換表の差は行を送って探す。共有の書式（表示列も運ぶ）と中身が重なり、入口が 5 つ目になる",
+     "score": {
+      "order": 7,
+      "chunk": 8,
+      "hierarchy": 7,
+      "visual": 9,
+      "steps": 6,
+      "effortless": 6,
+      "intuitive": 7,
+      "form": 8,
+      "place": 6,
+      "layout": 7,
+      "tone": 8
+     },
+     "minus": [
+      {
+       "kind": "more_steps",
+       "where": "/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score1-1728/cp-diff-light-B.png: 開発者の標準を当てるのに 表示列 → 窓の左下の「プリセット ▾」→ 選ぶ → 保存 の 4 手（今の『表示の設定 ▾ → 初期設定に戻す』の 2 手より多い）"
+      },
+      {
+       "kind": "more_steps",
+       "where": "/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score1-1728/cp-list-light-B.png の道具の行: 標準があるか・今どれが当たっているかは窓を開くまで見えず、確かめるだけで 1 手増える"
+      }
+     ],
+     "seen": "cp-open: 表示列の窓の左下から上に開く面『表示列のプリセット』に置き場ごとの並び（全員の既定 ★・全員（共有）・自分だけ）と各行の 当てる。窓の上に面が重なり、窓の列の一覧と右の欄が半分隠れる（1536・1280 でも同じ）。cp-diff: 窓の列の一覧の頭に橙の帯『下書き: 「品質の標準」を当てた形 ＋足す 2 −隠す 27 ◇残す 1 保存で確定・閉じれば今のまま』、足す列（管理区分・管理分類）が緑の行で頭に、隠す列は薄くチェックが外れ『− 隠す』の札。列ごとに何が変わるかは一番細かく見える（視覚化は良い）。だが変換表の差は『管理分類 変換表 管理分類』の 1 行だけで、隠す 27 列は行を送って探す。cp-save: 窓の中の小さな面に 名前・置き場の 3 枚・★標準にする・保存。cp-applied: 道具の行の『表示列』のボタンに『品質の標準 ★』の札と、右下の『列の設定を保存しました（品質の標準 ★ 全員の既定）… 元に戻す』。弱い所: 入口が窓の奥で、標準の有る無しが一覧から見えない。条件・並べ替えなどは入らず、共有の書式と中身が重なって入口が 5 つ目になる",
+     "evaluator": "採点係（別のエージェント。案を作っていない）。作った者の画像は使わず、自分で撮った: TPA_UI_EXE=/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/ui_serve（写し） TPA_UI_PROGRAM=<作業場所>/program node program/tools/ui-variants.mjs <出力> program/tools/ui-proposals/2026-11-colpreset.mjs --from cp-list --states cp-list,cp-open,cp-save,cp-diff,cp-applied,cp-off を 既定（1728×1152）・--view 1536x864・--view 1280x720 で 1 回ずつ（どれも終了コード 0。出力 /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score1-1728・score1-1536・score1-1280）。sheet-* で全体を見たうえで、1728 は cp-open・cp-save・cp-diff を全案 1 枚ずつ、cp-list・cp-applied は道具の行と右下の知らせを PIL で切り出して拡大、1536・1280 は全案を並べた図と A・C・D・E・F の主な面を 1 枚ずつ見た"
+    },
+    "C 道具の行の「プリセット ▾」を 1 つの入口に": {
+     "id": "C",
+     "direction": "減らし方: 統合（プリセット・書式・表示の設定を 1 つの入口に）・部品を選んで当てる",
+     "summary": "道具の行の「プリセット ▾」を 1 つの入口にし、「書式 ▾」「表示の設定 ▾」を道具の行から外す（書き出し・読み込みはこの面の下・アプリのメニューへ）。面は 2 列（ダッシュボードの選ぶ面と同じ）: 左に置き場ごとの並び（中身の札）・「＋ いまの形を保存…」「書き出し・読み込み…」、右に選んだ物の題（★ 標準・置き場・だれ・いつ）と『当てる物（選んだ部品だけ当てます）』のチェック（表示列・計算列・読み替えルール・変換表の当て方・並べ替え・条件とスライサー〈入っていない物は押せない〉）・差を見る・当てる。差を見るで右が差に替わる。保存は右に 名前・入れる物・置き場の 3 枚・★ 標準にする",
+     "entry": "道具の行の「プリセット 名前 ▾」（1 手で並びと右の中身）。当てるは 選ぶ → 当てる（2 手）。差は「差を見る」で 1 手足す",
+     "server": "1 つのマスタ list_presets を preset_rows.rs の行の形で（元＝表示列の対象）。中身は共有の書式の PARTS と同じ鍵＋conv（部品ごとに入れる・入れない）。共有の書式の行は全員（共有）の行として移す。登録した条件・保存した見方（今はこの PC）は『自分だけ』のプリセットの部品へ移す。ui_defaults は書き出しのファイルと入れたばかりの PC の初期設定に残す",
+     "changes": "lotlist.js（プリセットの面を作り直す）・lotlist-formats.js と lotlist-profile.js を面の部品に・新しい desktop/src/list_presets.rs・formats_write.rs の行を移す道",
+     "shots": "cp-list（プリセット 自分で直した・書式と表示の設定の無い道具の行）・cp-open（2 列）・cp-save（右に保存）・cp-diff（右に差）・cp-applied（知らせと元に戻す）",
+     "risks": "今のプリセット（登録した条件の組み合わせ・いつも適用）と書式・表示の設定を 1 つにする移し方が大きい（前の版の設定の移しの試験が要る）。慣れた入口（書式・表示の設定）が道具の行から消える。面が広い（900px）ので 1280 で表の上を大きく覆う",
+     "score": {
+      "order": 8,
+      "chunk": 9,
+      "hierarchy": 8,
+      "visual": 8,
+      "steps": 8,
+      "effortless": 8,
+      "intuitive": 8,
+      "form": 9,
+      "place": 8,
+      "layout": 8,
+      "tone": 8
+     },
+     "minus": [
+      {
+       "kind": "cut",
+       "where": "/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score1-1728/cp-applied-light-C.png の右下の知らせ: 説明が『表示列・計算列・ルール・変換表・並べ替え。前の形は「自分の見方（11/27 の前）」に』で切れ、続き（残しました）が見えない"
+      },
+      {
+       "kind": "cut",
+       "where": "/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score1-1280/cp-applied-light-C.png の右下の知らせ: 1728 と同じく『…（11/27 の前）」に』で切れる"
+      }
+     ],
+     "seen": "cp-list: 道具の行から『書式 ▾』『表示の設定 ▾』が消え、『プリセット 自分で直した ▾』の 1 つになる（入口が減り、道具の行に余白）。cp-open: 2 列の面。左に 説明『表示列・変換表の当て方・条件などのまとまり（この表 仕掛）』と置き場ごとの並び（ダッシュボードと同じ見出しと印）、⚠ 旧課名 の赤い 2 行、＋ いまの形を保存…・書き出し・読み込み…。右に選んだ物の題（★標準・錠・全員の既定・開発者・日時）と『当てる物（選んだ部品だけ当てます）』のチェック（表示列・計算列・読み替えルール・変換表の当て方・並べ替え・条件とスライサー〈入っていない物は薄い〉）・差を見る・当てる。cp-diff: 右が『当てると変わること（いま → 品質の標準）』の差（A と同じ記号と言葉）に替わり、当てる物を選ぶ・当てる。1536・1280 でも面は収まる（1280 で表の大半を覆う）。cp-save: 右に 名前・入れる物・置き場の 3 枚・★標準にする・保存。cp-applied: 札が『プリセット 品質の標準 ★』。知らせの説明が切れる（減点）。弱い所: 今の『プリセット』（登録した条件の組）の意味が大きく変わり、慣れた『書式』『表示の設定』の入口が消える（共有の書式の『設備を選ぶ』・初期設定の道が面のどこにあるかは画像に出ない）",
+     "evaluator": "採点係（別のエージェント。案を作っていない）。作った者の画像は使わず、自分で撮った: TPA_UI_EXE=/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/ui_serve（写し） TPA_UI_PROGRAM=<作業場所>/program node program/tools/ui-variants.mjs <出力> program/tools/ui-proposals/2026-11-colpreset.mjs --from cp-list --states cp-list,cp-open,cp-save,cp-diff,cp-applied,cp-off を 既定（1728×1152）・--view 1536x864・--view 1280x720 で 1 回ずつ（どれも終了コード 0。出力 /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score1-1728・score1-1536・score1-1280）。sheet-* で全体を見たうえで、1728 は cp-open・cp-save・cp-diff を全案 1 枚ずつ、cp-list・cp-applied は道具の行と右下の知らせを PIL で切り出して拡大、1536・1280 は全案を並べた図と A・C・D・E・F の主な面を 1 枚ずつ見た"
+    },
+    "D 標準があることを一覧の頭の帯で知らせる": {
+     "id": "D",
+     "direction": "流れの変え方: 押し出す（開発者の★が今の表示と違えば帯で知らせ、差を見てから当てる）・保存は表示列の窓の「保存 ▾」",
+     "summary": "一覧の道具の行の下に帯『★ 開発者の標準「品質の標準」があります（全員の既定・11/26 17:40 更新。いまの表示とは 列・計算列・変換表 が違います）［あとで］［差を見て当てる…］』（推奨アップデートの帯と同じ形）。押すと真ん中の確かめの窓（いま → 品質の標準 の中身の札を左右に、下に 2 列の差、前の見方は残ります、やめる／当てる）。当てた後の帯は緑で『当てました・前の見方は自分の見方（11/27 の前）に残しました［元に戻す］［閉じる］』。置くのは表示列の窓の「保存 ▾」（この PC の表示に保存〈今までどおり〉／全員（共有）に名前を付けて置く…／全員の既定 ★ として配る…〈開発者〉）。並びと選びは A の「書式 ▾」",
+     "entry": "帯（開けば見える。0 手で気づく）→ 差を見て当てる → 当てる（2 手）。置くのは 表示列 → 保存 ▾ → 行き先（3 手）",
+     "server": "A か B と同じ置き場（preset_rows.rs の行の形。案の再現は A の書式の並び）。帯は画面が 当てた★の版（rev）と今の表示列の設定の指紋（列・式・ルールの字の SHA）を比べて出す。『あとで』は表ごとにこの PC に覚え、★の版が上がったらまた出す",
+     "changes": "lotlist.js（帯）・lotlist-columns.js（保存 ▾）・lotlist-formats.js（A の並び）・置き場は A か B",
+     "shots": "cp-list（帯）・cp-open（帯を開いて差）・cp-save（表示列の窓の保存 ▾）・cp-diff（確かめの窓）・cp-applied（緑の帯）",
+     "risks": "帯が一覧の高さを 40px ほど取る（開いた形は 260px）。開発者の★を直すたびに全員に帯が出る。並び・選ぶ所は別の入口（書式）なので、入口は減らない",
+     "score": {
+      "order": 9,
+      "chunk": 8,
+      "hierarchy": 9,
+      "visual": 9,
+      "steps": 9,
+      "effortless": 7,
+      "intuitive": 8,
+      "form": 8,
+      "place": 6,
+      "layout": 7,
+      "tone": 8
+     },
+     "minus": [],
+     "seen": "cp-list: 道具の行の下に推奨アップデートと同じ形の橙の帯『★ 開発者の標準「品質の標準」があります 錠 全員の既定・11/26 17:40 更新。いまの表示とは 列・計算列・変換表 が違います［あとで］［差を見て当てる…］』。開けばすぐ気づき、最初に見る物が 1 つ（階層が良い）。cp-open: 帯が開いて 2 列の差（表示列・変換表／計算列・そのほか）になり、一覧を約 280px（1536）下へ押す。cp-diff: 真ん中の確かめの窓で『いま（自分で直した）列 45 ƒx 4 変換表 課名 → 品質の標準 ★ 列 18 ƒx 3 変換表 課名・管理分類 ルール 管理区分 並べ替え 1』を左右に並べ、下に 2 列の差・前の見方は残ります・やめる／当てる。いまと標準を横に並べて見せるのは 6 案でいちばん分かりやすい。cp-save: 表示列の窓の『保存 ▾』から 3 つの行き先（この PC の表示に保存〈今までどおり〉・全員（共有）に名前を付けて置く…・全員の既定 ★ として配る…〈開発者〉）。置き場の言葉はそろうが、ダッシュボードの 3 枚の札の形ではない。cp-applied: 帯が緑の『「品質の標準」を当てました 当てる前の見方は「自分の見方（11/27 の前）」として自分だけに残しました［元に戻す］［閉じる］』。弱い所: 並び・選ぶ所は『書式 ▾』（A の並び）、置く所は表示列の窓、知らせは帯と 3 か所に分かれ（言葉と置き場が 6）、道具の行の入口は 4 つのまま。共有（全員）のプリセットを選ぶ道は帯からは見えない",
+     "evaluator": "採点係（別のエージェント。案を作っていない）。作った者の画像は使わず、自分で撮った: TPA_UI_EXE=/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/ui_serve（写し） TPA_UI_PROGRAM=<作業場所>/program node program/tools/ui-variants.mjs <出力> program/tools/ui-proposals/2026-11-colpreset.mjs --from cp-list --states cp-list,cp-open,cp-save,cp-diff,cp-applied,cp-off を 既定（1728×1152）・--view 1536x864・--view 1280x720 で 1 回ずつ（どれも終了コード 0。出力 /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score1-1728・score1-1536・score1-1280）。sheet-* で全体を見たうえで、1728 は cp-open・cp-save・cp-diff を全案 1 枚ずつ、cp-list・cp-applied は道具の行と右下の知らせを PIL で切り出して拡大、1536・1280 は全案を並べた図と A・C・D・E・F の主な面を 1 枚ずつ見た"
+    },
+    "E 見方のプリセットの窓": {
+     "id": "E",
+     "direction": "置き場: 専用の窓（左に置き場ごとの並び・右に中身と差のタブ）・入口は道具の行の「表示の設定 ▾」を「見方 ▾」に",
+     "summary": "道具の行の「表示の設定 ▾」を「見方 名前 ▾」にし、押すと真ん中の窓『見方のプリセット 品質・仕掛の表』。左に置き場ごとの並び・＋ いまの見方を置く…・書き出し…・読み込み…。右に選んだ物の題（★ 標準・置き場・だれ・いつ）とタブ［中身｜当てると変わること］。中身は 表示列 18 列の札・計算列とルールの表（列・作り方の式）・変換表の当て方の表（変換表・当てる列・マスタ ✓ あります／11/25 の版）。下に 複製して直す・この表に当てる。置くのは右に 名前・入れる物・置き場の 3 枚・★",
+     "entry": "道具の行の「見方 ▾」（1 手で窓）→ 選ぶ → この表に当てる（3 手）",
+     "server": "C と同じ 1 つのマスタ（list_presets。preset_rows.rs の行の形）。表示の設定の書き出し・読み込みはこの窓の左下へ移す。ui_defaults の初期設定は残す",
+     "changes": "新しい lotlist-presets.js（窓）・lotlist.js（入口）・lotlist-profile.js（窓の部品に）・desktop/src/list_presets.rs",
+     "shots": "cp-list（見方 ▾）・cp-open（窓と中身）・cp-save（窓の右に置く所）・cp-diff（当てると変わることのタブ）・cp-applied（窓を閉じた一覧と知らせ）",
+     "risks": "窓は一覧を覆う（当てる前の見比べは窓の中だけ）。プリセット・書式の入口は道具の行に残り、見方・プリセット・書式の 3 つの言葉が並ぶ",
+     "score": {
+      "order": 8,
+      "chunk": 9,
+      "hierarchy": 8,
+      "visual": 9,
+      "steps": 7,
+      "effortless": 7,
+      "intuitive": 8,
+      "form": 9,
+      "place": 7,
+      "layout": 8,
+      "tone": 8
+     },
+     "minus": [],
+     "seen": "cp-list: 道具の行の『表示の設定 ▾』が『見方 ▾』に替わる（プリセット・書式・見方の 3 つの言葉が並ぶ）。cp-open: 真ん中の窓『見方のプリセット 品質・仕掛の表』。左に置き場ごとの並び（ダッシュボードと同じ見出しと印・⚠ 旧課名の赤い 2 行）・＋ いまの見方を置く…・書き出し…・読み込み…。右に題（★標準・錠・全員の既定・開発者・日時）とタブ［中身｜当てると変わること］。中身は 表示列 18 列の札、計算列・ルールの表（列｜作り方: [重量]/1000・concat(…)・if(…)・ルール「管理区分」）、変換表の当て方の表（変換表｜当てる列｜マスタ ✓ あります／✓ 11/25 の版）。何が入っているかが 6 案でいちばんはっきり見え、変換表がマスタにあるかも分かる。1280 でも窓は画面に収まり、切れない。cp-diff: タブ『当てると変わること』に A と同じ差（隠す 27・出す 18・同じ 3・足す 1・残す 1・変換表 同じ／足す・そのほか 変わらない）と『前の見方は残ります』。1728 では差の下〜下の段（複製して直す／この表に当てる）の間に約 190px の空白が残る。cp-save: 右に 名前・入れる物・置き場の 3 枚・★標準にする・置く。cp-applied: 札『見方 品質の標準 ★』と右下の知らせ（元に戻す・見方の窓）。弱い所: 窓が一覧を覆い、標準があるかは窓を開くまで分からない（D の帯のような知らせが無い）。『プリセット』『書式』は道具の行に残り、見方・プリセット・書式の 3 語の違いは名前から分からない",
+     "evaluator": "採点係（別のエージェント。案を作っていない）。作った者の画像は使わず、自分で撮った: TPA_UI_EXE=/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/ui_serve（写し） TPA_UI_PROGRAM=<作業場所>/program node program/tools/ui-variants.mjs <出力> program/tools/ui-proposals/2026-11-colpreset.mjs --from cp-list --states cp-list,cp-open,cp-save,cp-diff,cp-applied,cp-off を 既定（1728×1152）・--view 1536x864・--view 1280x720 で 1 回ずつ（どれも終了コード 0。出力 /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score1-1728・score1-1536・score1-1280）。sheet-* で全体を見たうえで、1728 は cp-open・cp-save・cp-diff を全案 1 枚ずつ、cp-list・cp-applied は道具の行と右下の知らせを PIL で切り出して拡大、1536・1280 は全案を並べた図と A・C・D・E・F の主な面を 1 枚ずつ見た"
+    },
+    "F 表の選びの横の「見方」の札": {
+     "id": "F",
+     "direction": "置き場: 件数の行の表の選びの横（見方は表ごと）・今の見方と『標準と違う』の印を常に見せる",
+     "summary": "件数の行の「表 仕掛 ▾」の横に札『見方 自分で直した［標準と違う］▾』。押すと札の下の小さな面（この表（仕掛）の見方: 置き場ごとの並び・当てる・＋ いまの見方を名前を付けて置く…・書き出し・読み込み）。当てる前は同じ面に差。当てた後は札が『見方 品質の標準 ★ 全員の既定 ▾』になり、横に『↶ 元に戻す』のボタン（知らせは出さない）",
+     "entry": "件数の行の札（1 手で並び）→ 当てる → 当てる（差。2 手）",
+     "server": "B と同じ表示列ごとの置き場（column_presets。元＝表示列の対象）。札の『標準と違う』は今の表示列の設定の指紋と★の中身の指紋を比べる（D と同じ）",
+     "changes": "lotlist.js（件数の行の札）・lotlist-columns.js（指紋）・desktop/src/column_presets.rs",
+     "shots": "cp-list（札と標準と違う）・cp-open（札の下の面）・cp-save（置く所）・cp-diff（差）・cp-applied（札が品質の標準 ★・元に戻す）",
+     "risks": "件数の行は効いている物のタブ・ロット番号の説明で混んでおり、札が増えると 1280 で 1 段に収まらない恐れ（版 3.25.0 の toolbar の比べの決まり: 件数の行は 1 段）。道具の行の書式・表示の設定はそのまま",
+     "score": {
+      "order": 8,
+      "chunk": 8,
+      "hierarchy": 9,
+      "visual": 9,
+      "steps": 9,
+      "effortless": 8,
+      "intuitive": 8,
+      "form": 8,
+      "place": 7,
+      "layout": 7,
+      "tone": 8
+     },
+     "minus": [
+      {
+       "kind": "cut",
+       "where": "/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score1-1728/cp-applied-light-F.png の件数の行: 札『見方 品質の標準 ★ 全員の既定 ▾』と『↶ 元に戻す』が入り、右の説明が『ロット番号を押すと計算へ取り込み・🔍 で LotDsp を…』と 1728 でも切れる（今は 1728 で全部読める）"
+      },
+      {
+       "kind": "cut",
+       "where": "/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score1-1280/cp-list-light-F.png・cp-applied-light-F.png の件数の行: 説明が『ロット番号を押すと計…』『ロット番号を押…』、『行をダブルクリックす…』まで切れる"
+      }
+     ],
+     "seen": "cp-list: 件数の行の表の選びの横に札『見方 自分で直した［標準と違う］▾』。いまの見方と標準との違いが一覧を開いたまま常に見える（状態が見える・視覚化が良い）。cp-open: 札の下の小さな面『この表（仕掛）の見方 表示列・計算列・変換表の当て方のまとまり』に置き場ごとの並び（ダッシュボードと同じ見出しと印）・行ごとの 当てる・⚠ 旧課名・＋ いまの見方を名前を付けて置く…・書き出し・読み込み。1280 でも面は収まる。cp-diff: 同じ面が差（A と同じ）に替わり、戻る／当てる。cp-save: 名前・置き場の 3 枚・★標準にする・置く。cp-applied: 札が『見方 品質の標準 ★ 全員の既定 ▾』になり、横に『↶ 元に戻す』のボタン（知らせを出さない）。弱い所: 件数の行が混み、説明の字が 1728 でも切れる（減点）。道具の行の『書式』『表示の設定』はそのままで、見方の札は別の段にあるので入口は 4 つ",
+     "evaluator": "採点係（別のエージェント。案を作っていない）。作った者の画像は使わず、自分で撮った: TPA_UI_EXE=/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/ui_serve（写し） TPA_UI_PROGRAM=<作業場所>/program node program/tools/ui-variants.mjs <出力> program/tools/ui-proposals/2026-11-colpreset.mjs --from cp-list --states cp-list,cp-open,cp-save,cp-diff,cp-applied,cp-off を 既定（1728×1152）・--view 1536x864・--view 1280x720 で 1 回ずつ（どれも終了コード 0。出力 /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score1-1728・score1-1536・score1-1280）。sheet-* で全体を見たうえで、1728 は cp-open・cp-save・cp-diff を全案 1 枚ずつ、cp-list・cp-applied は道具の行と右下の知らせを PIL で切り出して拡大、1536・1280 は全案を並べた図と A・C・D・E・F の主な面を 1 枚ずつ見た"
+    }
+   },
+   "evaluator": "採点係（別のエージェント。案を作っていない）。作った者の画像は使わず、自分で撮った: TPA_UI_EXE=/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/ui_serve（写し） TPA_UI_PROGRAM=<作業場所>/program node program/tools/ui-variants.mjs <出力> program/tools/ui-proposals/2026-11-colpreset.mjs --from cp-list --states cp-list,cp-open,cp-save,cp-diff,cp-applied,cp-off を 既定（1728×1152）・--view 1536x864・--view 1280x720 で 1 回ずつ（どれも終了コード 0。出力 /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score1-1728・score1-1536・score1-1280）。sheet-* で全体を見たうえで、1728 は cp-open・cp-save・cp-diff を全案 1 枚ずつ、cp-list・cp-applied は道具の行と右下の知らせを PIL で切り出して拡大、1536・1280 は全案を並べた図と A・C・D・E・F の主な面を 1 枚ずつ見た",
+   "baseline": {
+    "今（版 3.126.0）": {
+     "score": {
+      "order": 6,
+      "chunk": 5,
+      "hierarchy": 5,
+      "visual": 3,
+      "steps": 5,
+      "effortless": 3,
+      "intuitive": 5,
+      "form": 5,
+      "place": 3,
+      "layout": 7,
+      "tone": 7
+     },
+     "minus": [
+      {
+       "kind": "hidden_state",
+       "where": "/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score1-1728/cp-diff-light-now.png の『表示の設定 ▾』の面: 『初期設定に戻す』（初期設定はまだ配られていません）・『今の表示を初期設定にする 開発者』だけで、当てると何が変わるか・前の形が残るかが出ない"
+      }
+     ],
+     "seen": "cp-list（1728）: 道具の行に プリセット なし・書式 なし・表示の設定 が並び、どれに表示列・変換表の当て方が入るか名前から分からない。cp-open: 『書式 ▾』の共有の書式の面（置き場の区別・★標準が無い）。cp-save: 表示列の窓の左下『保存した設定・書き出し ▾』の小さな面（保存した設定の選び・名前を付けて登録・削除・書き出し・読み込み）。置き場の選びが無く、この PC だけ。ダッシュボードの保存の形と違う。cp-diff: 『表示の設定 ▾』の面（書き出し・読み込み・初期設定に戻す〈押せない〉・今の表示を初期設定にする 開発者）。差も元に戻すも無い。cp-applied: 当てた後の形が無く一覧のまま。依頼の 4 つの見どころのどれにも答えていない",
+     "evaluator": "採点係（別のエージェント。案を作っていない）。作った者の画像は使わず、自分で撮った: TPA_UI_EXE=/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/ui_serve（写し） TPA_UI_PROGRAM=<作業場所>/program node program/tools/ui-variants.mjs <出力> program/tools/ui-proposals/2026-11-colpreset.mjs --from cp-list --states cp-list,cp-open,cp-save,cp-diff,cp-applied,cp-off を 既定（1728×1152）・--view 1536x864・--view 1280x720 で 1 回ずつ（どれも終了コード 0。出力 /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score1-1728・score1-1536・score1-1280）。sheet-* で全体を見たうえで、1728 は cp-open・cp-save・cp-diff を全案 1 枚ずつ、cp-list・cp-applied は道具の行と右下の知らせを PIL で切り出して拡大、1536・1280 は全案を並べた図と A・C・D・E・F の主な面を 1 枚ずつ見た"
+    }
+   }
+  },
+  {
+   "name": "2 回目",
+   "images": "/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/r2-1728（1728×1152）・/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/r2-1536（1536×864）・/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/r2-1280（1280×720）（状態-light-案.png。sheet-状態-light.png が全案の一覧。今は *-light-now.png）。窓は固定した写し /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/ui_serve",
+   "common": "どの案も（1 回目の advice の (a)〜(f)）: 入口は 2 つ。今の「プリセット ▾」（登録した条件・保存した見方。中身も名前も今のまま）と、新しい「見方 ▾」（「書式 ▾」と「表示の設定 ▾」を寄せて道具の行から外し、表示列の後ろに置く）。面の頭に 1 行『表示列・計算列・ルール・変換表の当て方・並べ替えのまとまり。条件は「プリセット」へ』。外した物の行き先を面の下の段に見せる: 「当てる所 [この表（品質・仕掛）▾ / 表・設備を選ぶ…]」（共有の書式の この設備／設備を選ぶ）・「書き出し・読み込み ▾」（表示の設定の 書き出し…・読み込み…・初期設定に戻す）。「今の表示を初期設定にする」は保存の「全員の既定 ★」（★の添え書き『まだ直していない人と、新しく入れた PC に当たります』）。持ち越し: E の「中身」（表示列の札・計算列とルールの式の表・変換表の当て方とマスタ ✓）・D の「いま → 品質の標準」の左右・A の保存（置き場の 3 枚・★標準にする・『「品質の標準」〔全員の既定〕に上書き保存』）・差の書き方（− 隠す・＝ 同じ／出す・＋ 足す・◇ 残す）・赤の ⚠ 変換表が無い・F の「標準と違う」の札（道具の行の 見方 ▾ の中へ）。右下の知らせは 1 段『「品質の標準」を当てました 前の見方は自分だけに残しました［元に戻す］』。全員（共有）の物も ★ も 見方 ▾ → 行の「当てる」の 2 手（J の★は 1 手）。窓の側の持ち方は common_build のまま（preset_rows.rs の行の形。中身は表示列・ルール・conv＋並べ替え・まとめ。共有の書式の行は「全員（共有）」として移し、条件・スライサー・色付けの部品は「プリセット」側の保存した見方へ移す）",
+   "self_check": "案出し係が今と 5 案（G〜K。どれも新しい案。I・J・K は 1 回目に無い方向、G・H は 1 回目の E・A の持ち越しに入口を 2 つにした形）を、固定した窓の写し（scratchpad/colpreset/ui_serve）で 1728・1536×864・1280×720 で撮り（どれも終了コード 0・頁の誤り無し）、cp-list・cp-open・cp-save・cp-diff・cp-applied を全案 1280 で 1 枚ずつ、1728・1536 は主な画像と全案の一覧（sheet-*）で見た。直したこと: (1) G・K の「中身」のタブで、表示列の札・式の表・タブの線が素の字で並んだ（1 回目の撮りの r2-1728/cp-open-light-K.png。札の CSS を E の分にだけ書いていた）→ 札・表・タブの CSS を 2 回目の共通（lib2）へ移した。(2) G の差のタブで 1280 の下の段（複製して直す／この表に当てる）が窓の下で切れた（r2-1280/cp-diff-light-G.png の 1 回目）→ 差を 2 列にし、差の言葉を短く（『検査日・入力日時・長さ・比重 ほか 23（消えません）』『寸法（標準に無い自分の列。消しません）』『管理分類 → 列「管理分類」（11/25 の版）』『条件・スライサー・色付け』『当てる前の見方は自分だけに残ります（元に戻すで戻せます）』。2 回目の案だけ。1 回目の A〜F は変えない）、右の欄は中身だけ送り押す段は送らない形にした → 1280 で押す段まで見え、1728 で差の下の空白は無い（1 回目の E の 190px の指摘）。(3) K の欄（1280 で幅 548px）で、並びの下に中身・差を続けたら差が欄の外で送らないと見えなかった（r2-1280/cp-diff-light-K.png の 1 回目）→ 中身・差・保存を開いている間は並びを『‹ 見方の並び（4）』の 1 行に畳み、「この表に当てる」を題の横へ。いま → 標準の左右は差と同じことを言うので K では出さない。(4) K の保存で、置き場の 3 枚の札・★が欄の下で送らないと見えず、入れる物の添え書きが「…」で切れた（r2-1280/cp-save-light-K.png の 2 回目・3 回目）→ K だけ置き場を 1 行ずつ（印・名前・見える・直せる）にし、置き場 → ★ → 名前 → 入れる物の順に。保存ボタンは題の横（『〔全員の既定〕に上書き保存』）。入れる物は欄の下で送る（名前の下）。(5) K の差の『（消えません）』が狭い欄で 2 段に折れた（r2-1728/cp-diff-light-K.png）→ K では『検査日・入力日時 ほか 25（消えません）』。どの案も右下の知らせは 1 段『「品質の標準」を当てました 前の見方は自分だけに残しました［元に戻す］』で、1280 でも折れず切れない（r2-1280/cp-applied-light-G.png ほか）。直さずに残した所（案の性質）: I の帯は一覧の上を 1 段（約 50px）取る（r2-1280/cp-list-light-I.png。開かない）。J の『★ 標準を当てる』は違うときだけ出るので、道具の行の幅が変わり、1280 で検索の欄が狭くなる（r2-1280/cp-list-light-J.png）。K は表の幅が 440px 減り（1280 で表は 8 列）、1728 の差の下は欄の高さが一覧に合うので空く（r2-1728/cp-diff-light-K.png）。H の差は面と窓の 2 段。件数の行の説明『ロット番号を押すと計算へ取り込み・🔍 で L…』は 1280 では今（now）でも「…」（案の部品は件数の行に足していない）。cp-list の右下の『列の設定を保存しました』は撮る場面の保存の知らせ（今にも出る）。cp-applied の一覧は本物の道（LotList.formats.apply）で 18 列の並びを当て残りを隠しただけ（管理区分・管理分類の列は差の言葉だけ）。プリセットの並びは頁の中の見本",
+   "proposals": {
+    "G 「見方 ▾」→ 窓": {
+     "id": "G",
+     "direction": "置き場: 真ん中の窓（E を持ち越し、高さを中身に合わせる）・入口は道具の行の「見方 ▾」",
+     "summary": "見方 ▾ を押すと真ん中の窓『見方（品質・仕掛の表）』。左に置き場ごとの並びと行ごとの「当てる」（★標準は橙の主）、右に選んだ物の題と［中身｜当てると変わること］のタブ。差のタブは「いま → 品質の標準」の左右の下に差（2 列ではなく 1 列）。下の段に 当てる所・書き出し・読み込み ▾・＋ いまの見方を置く…。窓の高さは中身に合わせ、1728 でも差の下に空白を作らない。置くは右に A の保存の形",
+     "entry": "見方 ▾（1 手で窓）→ 行の 当てる（2 手）。差を見てからなら 見方 ▾ → 当てると変わること → この表に当てる（3 手）",
+     "server": "common_build のまま（preset_rows.rs の行の形・範囲 me・all・default・★）。共有の書式の行は「全員（共有）」の見方へ、条件・スライサー・色付けの部品は「プリセット」の保存した見方へ移す",
+     "shots": "cp-list（道具の行に 見方 自分で直した［標準と違う］▾。書式・表示の設定は無い）・cp-open（窓・中身）・cp-save（窓の右に保存）・cp-diff（当てると変わること）・cp-applied（1 段の知らせ）",
+     "risks": "窓は一覧を覆う（当てる前に表と見比べられない）",
+     "score": {
+      "order": 8,
+      "chunk": 9,
+      "hierarchy": 8,
+      "visual": 9,
+      "steps": 8,
+      "effortless": 8,
+      "intuitive": 8,
+      "form": 9,
+      "place": 9,
+      "layout": 8,
+      "tone": 8
+     },
+     "minus": [
+      {
+       "kind": "wrap",
+       "where": "/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score2-1728/cp-diff-light-G.png の窓の右の差「表示列」の 1 行目（窓の中ほど左）と /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score2-1280/cp-diff-light-G.png の同じ所: 『検査日・入力日時・長さ・比重 ほか 23』の後ろの『（消えません）』だけが 2 段目に落ちる（1536 も同じ。H・I・J の同じ文は 1 段）"
+      }
+     ],
+     "seen": "入口は道具の行の「プリセット なし ▾」と「見方 自分で直した［標準と違う］▾」の 2 つになり、書式・表示の設定は道具の行から消えた（cp-list）。窓の題の下に『表示列・計算列・ルール・変換表の当て方・並べ替えのまとまり。条件は「プリセット」へ』の 1 行。下の段に「当てる所［この表（品質・仕掛）▾］」「書き出し・読み込み ▾」「＋ いまの見方を置く…」で、外した物の行き先が見える（advice 1）。左は置き場ごと（全員の既定・全員（共有）・自分だけ）に見える・直せるを添えた並びで、★ 標準の行だけ橙の「当てる」、⚠ 旧課名 の赤い行もある。右の「中身」は表示列 18 の札・計算列とルールの作り方の表・変換表の当て方とマスタ ✓ で、当てる前に何が入るかが 5 案でいちばんはっきり読める（持ち越し 2）。「当てると変わること」は「いま → 品質の標準」の左右の下に表示列・計算列・変換表・そのほかの差を 2 列、色＋記号＋言葉（− 隠す・＝ 出す・＋ 足す・◇ 残す）。窓は中身に合わせた高さで、1728 でも差の下に大きな空白は無い（advice 5）。保存は右に A の形（入れる物 6 つ・置き場の 3 枚の札・★標準にする・『「品質の標準」〔全員の既定〕に上書き保存』）。当てた後は右下に 1 段の黒い知らせ『「品質の標準」を当てました 前の見方は自分だけに残しました［元に戻す］』で 1728・1280 とも折れない（advice 4）。見方 ▾ は『品質の標準 ★』に替わる。弱い所: 窓が一覧の全体を暗く覆い、当てる前に今の表と見比べられない。差のタブまでは 見方 ▾ → 当てると変わること → この表に当てる の 3 手。差の『（消えません）』が 3 つの大きさで 2 段に折れる。",
+     "evaluator": "採点係（2 回目。別のエージェント。案を作っていない。1 回目の採点係とも別）。作った者の画像は使わず、自分で撮った: TPA_UI_EXE=/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/ui_serve（固定した写し） TPA_UI_PROGRAM=<作業場所>/program node program/tools/ui-variants.mjs <出力> program/tools/ui-proposals/2026-11-colpreset.mjs --from cp-list --states cp-list,cp-open,cp-save,cp-diff,cp-applied,cp-off --only now,G,H,I,J,K を 既定（1728×1152）・--view 1536x864・--view 1280x720 で 1 回ずつ（出力 /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score2-1728・score2-1536・score2-1280）。1728 は終了コード 0。1536・1280 は 36 枚の画像を全部撮り終えた後、全案を並べた一覧（contactSheet）の撮影で Page.captureScreenshot の誤りが出て終了コード 1（1280 は一覧の png も 5 つ出た。1536 の一覧は無いので、PIL で 6 枚を並べた図 /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/crops/sheet1536-*.png を自分で作った）。sheet-* で全体を見たうえで、cp-open・cp-save・cp-diff は全案を 1728 と 1280 で 1 枚ずつ、1536 は G の差・H と I の面・K の保存を 1 枚ずつ見た。cp-list・cp-applied の道具の行と右下の知らせ、I の帯の両端は PIL で切り出して拡大した（crops/）"
+    },
+    "H 「見方 ▾」→ 下に開く面": {
+     "id": "H",
+     "direction": "置き場: 入口の下の面（A の形）・差と中身は確かめの窓（D の形）",
+     "summary": "見方 ▾ を押すと入口の下に面（頭の 1 行・置き場ごとの並び・行ごとに 当てる と『中身 ›』・下の段）。中身 › か ★行の差は真ん中の確かめの窓（題・いま → 品質の標準 の左右・［中身｜当てると変わること］・差・前の見方は残ります・やめる／当てる）。置くは同じ面が A の保存に替わる",
+     "entry": "見方 ▾ → 当てる（2 手）",
+     "server": "common_build と G と同じ（見方の置き場は preset_rows.rs の行の形）",
+     "shots": "cp-open（面）・cp-save（面に保存）・cp-diff（確かめの窓）・cp-applied（知らせ）",
+     "risks": "中身を見るには窓をもう 1 つ開く（面と窓の 2 段）",
+     "score": {
+      "order": 8,
+      "chunk": 9,
+      "hierarchy": 8,
+      "visual": 9,
+      "steps": 8,
+      "effortless": 8,
+      "intuitive": 9,
+      "form": 9,
+      "place": 9,
+      "layout": 8,
+      "tone": 8
+     },
+     "minus": [],
+     "seen": "入口は G と同じ 2 つ（プリセット ▾・見方［標準と違う］▾）。見方 ▾ の下に開く面は、頭に同じ 1 行、置き場ごとの並びで、各行に札（列・ƒx の名前・変換表の名前・ルール・並べ替え）と「中身 ›」と「当てる」（★ 標準は橙の主）、下の段に 当てる所・書き出し・読み込み ▾・＋ いまの見方を置く…。ダッシュボードの保存の面と同じ形で、慣れた型。行の札に計算列・変換表の名前まで出るので、窓を開かずにどれに何が入るかが分かる。⚠ 旧課名 の赤い 1 行は面の幅で 1 段に収まる（1728・1280）。差は真ん中の確かめの窓で、頭に「いま（自分で直した）→ 品質の標準 ★」の左右、その下に［中身｜当てると変わること］のタブと 2 列の差、『当てる前の見方は自分だけに残ります（元に戻すで戻せます）』と やめる／当てる。差の文は 3 つの大きさで 1 段に収まり切れも重なりも無い。保存は同じ面が A の保存に替わる（置き場の 3 枚の札・★標準にする・上書き保存の主ボタン）。当てた後は 1 段の知らせ（1728・1280 で折れない）。面は表の真ん中を覆うが、左の列と右の列は見えたまま。弱い所: 中身・差を見るには面からもう 1 つ窓を開く（面と窓の 2 段）。「中身 ›」の字は小さな青のリンクで、当てる のボタンと比べて目立たない。標準と違うことは 見方 ▾ の小さな札だけで伝える（I・J ほど強くない）。",
+     "evaluator": "採点係（2 回目。別のエージェント。案を作っていない。1 回目の採点係とも別）。作った者の画像は使わず、自分で撮った: TPA_UI_EXE=/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/ui_serve（固定した写し） TPA_UI_PROGRAM=<作業場所>/program node program/tools/ui-variants.mjs <出力> program/tools/ui-proposals/2026-11-colpreset.mjs --from cp-list --states cp-list,cp-open,cp-save,cp-diff,cp-applied,cp-off --only now,G,H,I,J,K を 既定（1728×1152）・--view 1536x864・--view 1280x720 で 1 回ずつ（出力 /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score2-1728・score2-1536・score2-1280）。1728 は終了コード 0。1536・1280 は 36 枚の画像を全部撮り終えた後、全案を並べた一覧（contactSheet）の撮影で Page.captureScreenshot の誤りが出て終了コード 1（1280 は一覧の png も 5 つ出た。1536 の一覧は無いので、PIL で 6 枚を並べた図 /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/crops/sheet1536-*.png を自分で作った）。sheet-* で全体を見たうえで、cp-open・cp-save・cp-diff は全案を 1728 と 1280 で 1 枚ずつ、1536 は G の差・H と I の面・K の保存を 1 枚ずつ見た。cp-list・cp-applied の道具の行と右下の知らせ、I の帯の両端は PIL で切り出して拡大した（crops/）"
+    },
+    "I 1 段の帯で知らせる": {
+     "id": "I",
+     "direction": "流れの変え方: 押し出す（D の帯を開かない 1 段・高さ 42px に）・新しい案",
+     "summary": "標準と今が違うとき、道具の行の下に 1 段の帯『★ 開発者の標準「品質の標準」と、いまの見方が違います 列・計算列・変換表（全員の既定・11/26）［あとで］［差を見る］［当てる］』。帯は開かない（差は確かめの窓）。当てた後は帯が緑の 1 段『✓「品質の標準」を当てました 前の見方は自分だけに残しました［元に戻す］［×］』で、右下の知らせは出さない。並び・置くは 見方 ▾ の面（入口に標準と違うの札は付けない。帯が言う）",
+     "entry": "帯の 当てる（1 手）。共有の物は 見方 ▾ → 当てる（2 手）",
+     "server": "common_build と G と同じ（見方の置き場は preset_rows.rs の行の形）",
+     "shots": "cp-list（1 段の帯）・cp-open（見方の面）・cp-save・cp-diff（確かめの窓）・cp-applied（緑の帯）",
+     "risks": "帯が一覧の上を 50px 取る（あとで で畳めば消え、★の版が上がるとまた出る）",
+     "score": {
+      "order": 9,
+      "chunk": 9,
+      "hierarchy": 9,
+      "visual": 9,
+      "steps": 9,
+      "effortless": 8,
+      "intuitive": 8,
+      "form": 8,
+      "place": 8,
+      "layout": 7,
+      "tone": 8
+     },
+     "minus": [],
+     "seen": "道具の行の下に 1 段の橙の帯『★ 開発者の標準「品質の標準」と、いまの見方が違います 列・計算列・変換表（全員の既定・11/26）［あとで］［差を見る］［当てる］』。窓を開く前に標準があること・違うことが最初に目に入り、当てる は 1 手（advice 3・6）。帯は 1 段で開かず、1 回目の D の 280px からは 50px ほどに減った（1280 でも 1 段）。差を見るは H と同じ確かめの窓（いま → 標準の左右・タブ・差）。当てた後は帯が緑の 1 段『✓「品質の標準」を当てました 前の見方は自分だけに残しました［元に戻す］［×］』に替わり、右下の知らせは出ない。並び・保存は 見方 ▾ の面（H と同じ中身）。弱い所: 帯は道具の行の枠より外へ出て、白い頁の縁いっぱいまで伸びる（1280 で道具の行の枠は x=35〜1565、帯は x=15〜1585。crops/I-edge.png）ので左右がそろわない。帯のぶん表が 1〜2 行減る。見方 ▾ の面を開くと面が帯の説明の字の上にかぶる（cp-open・cp-save）。当てた後の知らせが I だけ帯（ほかの当てる道は知らせ）で、同じ事の置き場が 2 つになる。「あとで」で畳んだ後に違いが見えるかは画像に出ない（見方 ▾ に 標準と違う の札は無い）。",
+     "evaluator": "採点係（2 回目。別のエージェント。案を作っていない。1 回目の採点係とも別）。作った者の画像は使わず、自分で撮った: TPA_UI_EXE=/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/ui_serve（固定した写し） TPA_UI_PROGRAM=<作業場所>/program node program/tools/ui-variants.mjs <出力> program/tools/ui-proposals/2026-11-colpreset.mjs --from cp-list --states cp-list,cp-open,cp-save,cp-diff,cp-applied,cp-off --only now,G,H,I,J,K を 既定（1728×1152）・--view 1536x864・--view 1280x720 で 1 回ずつ（出力 /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score2-1728・score2-1536・score2-1280）。1728 は終了コード 0。1536・1280 は 36 枚の画像を全部撮り終えた後、全案を並べた一覧（contactSheet）の撮影で Page.captureScreenshot の誤りが出て終了コード 1（1280 は一覧の png も 5 つ出た。1536 の一覧は無いので、PIL で 6 枚を並べた図 /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/crops/sheet1536-*.png を自分で作った）。sheet-* で全体を見たうえで、cp-open・cp-save・cp-diff は全案を 1728 と 1280 で 1 枚ずつ、1536 は G の差・H と I の面・K の保存を 1 枚ずつ見た。cp-list・cp-applied の道具の行と右下の知らせ、I の帯の両端は PIL で切り出して拡大した（crops/）"
+    },
+    "J 「★ 標準を当てる」のボタン": {
+     "id": "J",
+     "direction": "減らし方: 手を減らす（違うときだけ道具の行に 1 手のボタン）・新しい案",
+     "summary": "道具の行の 見方 ▾ の右に、標準と今が違うときだけ『★ 標準を当てる』（橙の地）。押すとその下に小さな面（題・いま → 品質の標準 の左右・差・前の見方は残ります・閉じる／当てる）。当てると知らせ（1 段）で 元に戻す。当てた後はボタンが消え、見方 ▾ が『見方 品質の標準 ★』。並び・置くは 見方 ▾ の面",
+     "entry": "★ 標準を当てる → 当てる（2 手。差を見ながら）。共有の物は 見方 ▾ → 当てる（2 手）",
+     "server": "common_build と G と同じ（見方の置き場は preset_rows.rs の行の形）",
+     "shots": "cp-list（★ 標準を当てる）・cp-open（見方の面）・cp-save・cp-diff（ボタンの下の面）・cp-applied（ボタンが消えた道具の行と知らせ）",
+     "risks": "違うときだけ出るボタンで、道具の行の幅が変わる（1280 で道具の行が詰まる）",
+     "score": {
+      "order": 9,
+      "chunk": 9,
+      "hierarchy": 9,
+      "visual": 8,
+      "steps": 9,
+      "effortless": 9,
+      "intuitive": 8,
+      "form": 8,
+      "place": 8,
+      "layout": 8,
+      "tone": 8
+     },
+     "minus": [],
+     "seen": "道具の行の 見方 自分で直した ▾ の右に、違うときだけ橙の地の『★ 標準を当てる』。窓を開く前に標準があることが見え（advice 3）、押すとその下に小さな面（題・いま → 品質の標準 の左右・表示列／計算列／変換表／そのほかの差・前の見方は残ります・閉じる／当てる）で、差を見ながら 2 手で当たる（advice 6）。差の面は 1728・1536・1280 で窓に収まり、差の文は 1 段。当てた後はボタンが消え、見方 ▾ が『品質の標準 ★』に替わり、右下は 1 段の知らせ。並び・保存は 見方 ▾ の面（H と同じ）。弱い所: 差の面には「中身」（作り方の式・マスタ ✓）のタブが無く、何が入るかの細部は 見方 ▾ の面を見ないと分からない。違うときだけ出るボタンで道具の行の幅が変わり、1280 で検索の欄が 190px→150px ほどに縮む（cp-list・cp-applied）。橙の ★ ボタンと 見方 ▾ が並んで、同じ「見方」について入口が 2 つに見える。",
+     "evaluator": "採点係（2 回目。別のエージェント。案を作っていない。1 回目の採点係とも別）。作った者の画像は使わず、自分で撮った: TPA_UI_EXE=/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/ui_serve（固定した写し） TPA_UI_PROGRAM=<作業場所>/program node program/tools/ui-variants.mjs <出力> program/tools/ui-proposals/2026-11-colpreset.mjs --from cp-list --states cp-list,cp-open,cp-save,cp-diff,cp-applied,cp-off --only now,G,H,I,J,K を 既定（1728×1152）・--view 1536x864・--view 1280x720 で 1 回ずつ（出力 /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score2-1728・score2-1536・score2-1280）。1728 は終了コード 0。1536・1280 は 36 枚の画像を全部撮り終えた後、全案を並べた一覧（contactSheet）の撮影で Page.captureScreenshot の誤りが出て終了コード 1（1280 は一覧の png も 5 つ出た。1536 の一覧は無いので、PIL で 6 枚を並べた図 /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/crops/sheet1536-*.png を自分で作った）。sheet-* で全体を見たうえで、cp-open・cp-save・cp-diff は全案を 1728 と 1280 で 1 枚ずつ、1536 は G の差・H と I の面・K の保存を 1 枚ずつ見た。cp-list・cp-applied の道具の行と右下の知らせ、I の帯の両端は PIL で切り出して拡大した（crops/）"
+    },
+    "K 一覧の右に寄せる「見方」の欄": {
+     "id": "K",
+     "direction": "置き場: 一覧の右の欄（表は左に縮む。ダッシュボードの組む所と同じ置き場）・新しい案",
+     "summary": "見方 ▾ を押すと一覧の右に 440px の欄（頭の 1 行・置き場ごとの並びと 当てる・選んだ物の 中身｜当てると変わること〈いま → 標準の左右と差〉・下の段）。表は見えたままで、当てる前に今の列と見比べられる。置くは欄の中に A の保存（入れる物は 1 列）",
+     "entry": "見方 ▾ → 当てる（2 手）",
+     "server": "common_build と G と同じ（見方の置き場は preset_rows.rs の行の形）",
+     "shots": "cp-open（右の欄・中身）・cp-save（欄に保存）・cp-diff（欄に差）・cp-applied（欄を閉じた一覧と知らせ）",
+     "risks": "表の幅が 440px 減る。欄の中身は欄の中で送る（中身・差が長い）",
+     "score": {
+      "order": 8,
+      "chunk": 8,
+      "hierarchy": 8,
+      "visual": 8,
+      "steps": 8,
+      "effortless": 7,
+      "intuitive": 8,
+      "form": 8,
+      "place": 7,
+      "layout": 6,
+      "tone": 8
+     },
+     "minus": [
+      {
+       "kind": "wrap",
+       "where": "/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score2-1728/cp-save-light-K.png の右の欄「入れる物」の 計算列 の添え書き（右下）と /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score2-1536/cp-save-light-K.png の同じ所: 『重量t・材調質・板厚区分・寸』で折れ、『法』だけが 2 段目に落ちる（語の途中で折れる）"
+      },
+      {
+       "kind": "scroll",
+       "where": "/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score2-1280/cp-save-light-K.png の右の欄の下: 入れる物が 表示列・計算列 の 1 段目で欄の下の縁に切られ、変換表の当て方 ほかは欄の中を送らないと見えない（/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score2-1280/cp-diff-light-K.png も、変換表の 2 行目の下と『そのほか』『前の見方は残ります』が欄の下で送らないと見えない）"
+      }
+     ],
+     "seen": "見方 ▾ を押すと一覧の右に約 440px の欄（頭の 1 行・置き場ごとの並びと当てる・下の段に 当てる所・書き出し・読み込み ▾）。表は左に見えたままで、当てる前に今の列と見比べられる。中身・差・保存を開くと並びは『‹ 見方の並び（4）』の 1 行に畳まれ、「この表に当てる」と保存の主ボタンは題の横に上がる。弱い所: 1728 では欄の下半分が大きく空く（cp-open で並びの下〜下の段まで約 500px、cp-diff・cp-save でも約 380〜400px）。1280 では表が 8〜9 列しか見えない。1280 の保存と差は欄の中で送らないと続きが見えない。保存の置き場だけ 1 行ずつの形で、ほかの案・ダッシュボードの 3 枚の札と形が違う。「＋ いまの見方を置く…」が並びの面の下の段に見えず（cp-open。書き出し・読み込み ▾ しか無い）、置く入口を探させる。差のタブには いま → 標準 の左右が無い。計算列の添え書きが語の途中で折れる。",
+     "evaluator": "採点係（2 回目。別のエージェント。案を作っていない。1 回目の採点係とも別）。作った者の画像は使わず、自分で撮った: TPA_UI_EXE=/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/ui_serve（固定した写し） TPA_UI_PROGRAM=<作業場所>/program node program/tools/ui-variants.mjs <出力> program/tools/ui-proposals/2026-11-colpreset.mjs --from cp-list --states cp-list,cp-open,cp-save,cp-diff,cp-applied,cp-off --only now,G,H,I,J,K を 既定（1728×1152）・--view 1536x864・--view 1280x720 で 1 回ずつ（出力 /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score2-1728・score2-1536・score2-1280）。1728 は終了コード 0。1536・1280 は 36 枚の画像を全部撮り終えた後、全案を並べた一覧（contactSheet）の撮影で Page.captureScreenshot の誤りが出て終了コード 1（1280 は一覧の png も 5 つ出た。1536 の一覧は無いので、PIL で 6 枚を並べた図 /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/crops/sheet1536-*.png を自分で作った）。sheet-* で全体を見たうえで、cp-open・cp-save・cp-diff は全案を 1728 と 1280 で 1 枚ずつ、1536 は G の差・H と I の面・K の保存を 1 枚ずつ見た。cp-list・cp-applied の道具の行と右下の知らせ、I の帯の両端は PIL で切り出して拡大した（crops/）"
+    }
+   },
+   "evaluator": "採点係（2 回目。別のエージェント。案を作っていない。1 回目の採点係とも別）。作った者の画像は使わず、自分で撮った: TPA_UI_EXE=/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/ui_serve（固定した写し） TPA_UI_PROGRAM=<作業場所>/program node program/tools/ui-variants.mjs <出力> program/tools/ui-proposals/2026-11-colpreset.mjs --from cp-list --states cp-list,cp-open,cp-save,cp-diff,cp-applied,cp-off --only now,G,H,I,J,K を 既定（1728×1152）・--view 1536x864・--view 1280x720 で 1 回ずつ（出力 /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score2-1728・score2-1536・score2-1280）。1728 は終了コード 0。1536・1280 は 36 枚の画像を全部撮り終えた後、全案を並べた一覧（contactSheet）の撮影で Page.captureScreenshot の誤りが出て終了コード 1（1280 は一覧の png も 5 つ出た。1536 の一覧は無いので、PIL で 6 枚を並べた図 /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/crops/sheet1536-*.png を自分で作った）。sheet-* で全体を見たうえで、cp-open・cp-save・cp-diff は全案を 1728 と 1280 で 1 枚ずつ、1536 は G の差・H と I の面・K の保存を 1 枚ずつ見た。cp-list・cp-applied の道具の行と右下の知らせ、I の帯の両端は PIL で切り出して拡大した（crops/）",
+   "baseline": {
+    "今（版 3.126.0）": {
+     "score": {
+      "order": 6,
+      "chunk": 6,
+      "hierarchy": 6,
+      "visual": 5,
+      "steps": 5,
+      "effortless": 4,
+      "intuitive": 6,
+      "form": 7,
+      "place": 5,
+      "layout": 7,
+      "tone": 7
+     },
+     "minus": [
+      {
+       "kind": "hidden_state",
+       "where": "/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score2-1728/cp-diff-light-now.png の『表示の設定 ▾』の面: 『初期設定に戻す』（初期設定はまだ配られていません）・『今の表示を初期設定にする 開発者』だけで、当てると何が変わるか・前の形が残るかが出ない"
+      }
+     ],
+     "seen": "道具の行に「プリセット なし ▾」「書式 ▾」「表示の設定 ▾」の似た入口が 3 つ（cp-list）。cp-open は共有の書式の面（置き場は全員で 1 つ・変換表の言葉は無い）、cp-save は表示列の窓の「保存した設定」（この PC だけ）、cp-diff は表示の設定の面（書き出し・読み込み・初期設定に戻す〈まだ配られていません で押せない〉・今の表示を初期設定にする）。開発者の標準を当てても何が変わるかは出ず、元に戻す手も無い。標準があることは開くまで見えない。cp-applied は一覧のまま（当てた後の知らせは無い）。",
+     "evaluator": "採点係（2 回目。別のエージェント。案を作っていない。1 回目の採点係とも別）。作った者の画像は使わず、自分で撮った: TPA_UI_EXE=/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/ui_serve（固定した写し） TPA_UI_PROGRAM=<作業場所>/program node program/tools/ui-variants.mjs <出力> program/tools/ui-proposals/2026-11-colpreset.mjs --from cp-list --states cp-list,cp-open,cp-save,cp-diff,cp-applied,cp-off --only now,G,H,I,J,K を 既定（1728×1152）・--view 1536x864・--view 1280x720 で 1 回ずつ（出力 /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score2-1728・score2-1536・score2-1280）。1728 は終了コード 0。1536・1280 は 36 枚の画像を全部撮り終えた後、全案を並べた一覧（contactSheet）の撮影で Page.captureScreenshot の誤りが出て終了コード 1（1280 は一覧の png も 5 つ出た。1536 の一覧は無いので、PIL で 6 枚を並べた図 /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/crops/sheet1536-*.png を自分で作った）。sheet-* で全体を見たうえで、cp-open・cp-save・cp-diff は全案を 1728 と 1280 で 1 枚ずつ、1536 は G の差・H と I の面・K の保存を 1 枚ずつ見た。cp-list・cp-applied の道具の行と右下の知らせ、I の帯の両端は PIL で切り出して拡大した（crops/）"
+    }
+   },
+   "advice": "2 回目は 1 位 H 84.6 点で合格点 80 以上（2 位 J 84.4・I 83.3・G 80.6・K 70.2）。H に決める。1 回目の advice は 5 案とも直った: 入口は プリセット ▾ と 見方 ▾ の 2 つで面の頭に 1 行、外した物の行き先は下の段（当てる所・書き出し・読み込み ▾・＋ いまの見方を置く）に見える。標準と違うことは窓を開く前に見方 ▾ の札（G・H・K）か帯（I）かボタン（J）で見える。右下の知らせは 5 案とも 1728・1280 で 1 段。G の窓の高さは中身に合い、空白は K だけ残る。★ も共有の物も 2 手以内（I は 1 手）。作るときに直す所（H）: (1) 標準と違うことが 見方 ▾ の小さな札だけで弱い。J の差の面か I の帯の強さを借り、★行の「中身 ›」を「差を見る ›」と同じ強さにして、★ 標準を差を見ながら 2 手で当てられることを見せる。(2) 面 → 確かめの窓の 2 段は残るので、確かめの窓は H の今の形（いま → 標準の左右を上、タブの下に差）のまま、1280 で窓に収まることを作った後も確かめる。(3) 「中身 ›」の青い小さなリンクは押せる物に見えにくいので、行の右の当てる と並ぶ小さなボタン（枠つき）にする。(4) G の差の文『…ほか 23（消えません）』の 2 段の折れ（G で見た）は、H の確かめの窓でも幅が狭い時に出ないよう短く保つ。(5) I の帯を足すなら道具の行の枠の左右にそろえる（I は頁の縁まで出た）。(6) K の保存の添え書き『…・寸／法』の語の途中の折れは、どの面でも名前の区切りで折る。"
+  }
+ ],
+ "evaluator": "採点係（別のエージェント。案を作っていない）。作った者の画像は使わず、自分で撮った: TPA_UI_EXE=/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/ui_serve（写し） TPA_UI_PROGRAM=<作業場所>/program node program/tools/ui-variants.mjs <出力> program/tools/ui-proposals/2026-11-colpreset.mjs --from cp-list --states cp-list,cp-open,cp-save,cp-diff,cp-applied,cp-off を 既定（1728×1152）・--view 1536x864・--view 1280x720 で 1 回ずつ（どれも終了コード 0。出力 /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score1-1728・score1-1536・score1-1280）。sheet-* で全体を見たうえで、1728 は cp-open・cp-save・cp-diff を全案 1 枚ずつ、cp-list・cp-applied は道具の行と右下の知らせを PIL で切り出して拡大、1536・1280 は全案を並べた図と A・C・D・E・F の主な面を 1 枚ずつ見た",
+ "advice": "1 回目は 1 位 E 79.6 点で合格点 80 に届かない（2 位 D 79.5・A 77.8・C 71.8・F 70.7・B 67.3）。決めずに案出しからやり直す。持ち越してよい所: (1) E の窓の『中身』のタブ（表示列の札・計算列とルールの式の表・変換表の当て方の表とマスタ ✓ あります／✓ 11/25 の版）— 当てる前に何が入るかが 6 案でいちばんはっきりしている。(2) D の確かめの窓の『いま → 品質の標準』の左右の並びと、標準があることを知らせる帯（推奨アップデートと同じ形。最初に見る物が 1 つ）。(3) A の保存（置き場の 3 枚の札・★標準にする・『「品質の標準」〔全員の既定〕に上書き保存』）— ダッシュボードの名前を付けて保存と同じ言葉と形。(4) どの案も共通の差の書き方（− 隠す・＝ 出す／同じ・＋ 足す・◇ 残す、色＋記号＋言葉）と、⚠ 変換表がマスタに無い行の赤い 1 行は良いので残す。(5) F の『標準と違う』の札（今の状態が常に見える）。直す所: (a) 入口の紛らわしさ（依頼の見どころ 4）がどの案でも減り切っていない。A・D・E・F は プリセット・書式・表示の設定（見方）の 3 つが道具の行に残る。C のように 1 つに寄せる方向は効くが、今の『プリセット』（登録した条件）の意味を替えると慣れた人が迷う。新しい名前（例: 『見方』）に 書式・表示の設定 を寄せ、今の『プリセット』は条件のまま残す、のように 2 つまでに減らし、それぞれの面の頭に何が入るかを 1 行で書く案を出す。(b) 標準の有る無しを窓を開く前に見せる（D の帯か F の札）と、E の窓を 1 つにつなぐ。帯は開いた形で一覧を 280px 押し下げない（差は窓で見せる）。(c) F の札は件数の行の説明を 1728 でも切るので、置くなら道具の行の側にする。(d) C・A の右下の知らせは 1 段に収め、説明を切らない（C は『…に』で切れ、A は『した』が 2 段目に落ちる）。(e) E の 1728 の差のタブの下の約 190px の空白は、差の中身を上下に詰めるか窓の高さを中身に合わせる。(f) 共有（全員）の他人のプリセットを選ぶ道と、開発者の★を当てる道の両方が 2 手以内で届くこと。",
+ "self_check_built": "版 3.129.0 を作った後、作った者が本物の画面（窓は自分で組んだ ui_serve を /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/ui_serve_3129 に写した物。版 3.127.0 を merge した後に組み直し）を now.mjs で cp-list・cp-open・cp-save・cp-diff・cp-applied を 1728・1536×864・1280×720 で撮り（/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/built-1728・built-1536・built-1280。どれも終了コード 0）、作る前は 2 回目の r2-*/cp-*-light-now.png。1280 は全部、1728・1536 は cp-open・cp-save・cp-diff・cp-applied を 1 枚ずつ見た。見えたこと: 道具の行の入口はプリセット ▾ と 見方 自分で直した［標準と違う］▾ の 2 つ（書式・表示の設定は道具の行に無い）・面の頭の 1 行・置き場ごとの見出し（全員の既定・全員（共有）・自分だけ。見える／直せる）・★の行は橙の地に［差を見る］（橙の枠）と［当てる］（橙の主）・ほかの行は枠つきの［中身 ›］と［当てる］・薄板の確認に赤の ⚠ 1 行・下の段に 当てる所・書き出し・読み込み ▾・書式・＋ いまの見方を置く…。確かめの窓は いま → 品質の標準 の左右が上、その下に［中身｜当てると変わること］のタブと 2 列の差（− 隠す 27列・＋ 出す 1列・＝ 同じ 17列・計算列 ＝ 同じ 4・＋ 足す 1・◇ 残す 1・変換表 ＝ 同じ・＋ そろえる 並べ替え）で、1280 でも送らずに全部と押す段が見える。保存は 名前・入れる物 5 つ（2 列）・置き場の 3 枚・★標準にする・「品質の標準」〔全員の既定〕に上書き保存 で、1280 で収まる。当てた後は 18 列・管理区分の色・発生日の並べ替え・見方 品質の標準 ★・右下の 1 段の知らせと［元に戻す］。直したこと: (1) 薄板の確認の ⚠ の字が 1728 で 2 段に折れた（built-1728/cp-open の 1 回目）→ 言葉を短く・折り返さない。(2) 面の下の段の前の版の［書式］のボタンが道具の行の形（灰の地・字が詰まる）のままだった → 下の段のボタンの形にそろえ字の間をあけた。評価関数 ui-eval-viewpreset.mjs は merge の前後とも 0（NG 0）。触った所に関わる formats・profile・popovers・skiprows・colmenu・sortview・calcpivot・readcol・convcols・toolbar・xss・reopen も 0（merge の前は narrow も 0）。残る所: 確かめの窓の［消す］は★の見方にも出る（消すと★が無くなる。確かめの窓で聞く）。作業実績の当てる所（設備を選ぶ）は画像に出ていない（品質の表では「この表」だけ）",
+ "built": {
+  "name": "作った後（版 3.129.0）",
+  "images": "/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score-built-1728・score-built-1536・score-built-1280（*-light-built.png。状態 cp-list・cp-open・cp-save・cp-diff・cp-applied・cp-off）。作る前は /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score2-*（*-light-now.png）",
+  "evaluator": "作っていない採点の係（別のエージェント・採点のみ・2026-12-01。決まり 2026-10-17・合格点 80。案の採点〈rounds〉とも作った者とも別の係）。/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/grader/built.mjs（key built・css も ops も空）で ui-variants.mjs を --from cp-list --states cp-list,cp-open,cp-save,cp-diff,cp-applied,cp-off で、既定 1728・--view 1536x864・--view 1280x720 を 1 つずつ自分で流した（3 回とも終了コード 0。cargo で組み直さず、TPA_UI_EXE=/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/ui_serve_3129 と作業フォルダの program〈TPA_UI_PROGRAM〉を使った）。作った者の画像（built-*）は使っていない。node program/tools/ui-eval-viewpreset.mjs も同じ環境変数で自分で流し、終了コード 0（OK 41 行・FAIL／NG 0）。字の大きさは metrics.json（最小 10px・コントラスト最小 4.56）と lotlist-formats.css の .vw-*（見方の面・窓の字は 11px 以上。10px は前からある版の札など）を見た",
+  "images_scored": "/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/colpreset/score-built-1728・score-built-1536・score-built-1280 の 6 状態（18 枚）。cp-list・cp-open・cp-save・cp-diff・cp-applied は 3 つの大きさとも 1 枚ずつ開き、cp-off は 1728 を開いた。比べに score2-1280/cp-list-light-now.png",
+  "result": {
+   "score": {
+    "order": 9,
+    "chunk": 9,
+    "hierarchy": 9,
+    "visual": 8,
+    "steps": 9,
+    "effortless": 8,
+    "intuitive": 9,
+    "form": 9,
+    "place": 8,
+    "layout": 8,
+    "tone": 9
+   },
+   "minus": [],
+   "seen": "案の採点の指摘（rounds[1].advice）の確かめ: (1) ★の行（品質の標準）は橙の地と橙の枠で囲まれ、右に橙の枠の［差を見る］と橙の主の［当てる］が並ぶ（3 つの大きさの cp-open）。ほかの行の［中身 ›］より強く、★ を差を見てから 2 手で当てる道が見える。道具の行の『見方 自分で直した［標準と違う］▾』の札も残る。直った。(2) ほかの行の［中身 ›］は枠つきの小さなボタンで、［当てる］と同じ高さ・並びに置かれた（cp-open）。直った。(3) 確かめの窓は いま（自分で直した）→ 品質の標準 ★ の左右が上、その下に［中身｜当てると変わること］のタブと 2 列の差で、1280 の cp-diff でも窓（高さ 約 560px）に収まり、［消す］［やめる］［当てる］まで送らずに見える。直った。(4) 差の文『検査日・入力日時・備考 ほか 24（消えません）』『材調質・板厚区分・設備_課 ほか 1』『寸法（自分の列。隠す）』は 3 つの大きさで 1 段。保存の添え書き『重量t・材調質・板厚区分 ほか 1』も 1 段で語の途中の折れは無い。直った。(5) 帯は足していない（入口は道具の行の『見方 ▾』の札）。道具の行は 1280 でも 1 段（プリセット・条件・列で絞り込む・スライサー・色付け・表示列・見方・表の見せ方・Excel に出力）で、Excel に出力まで道具の行の枠の中にそろう。面は『見方 ▾』の下に開き、頁の縁を越えない。該当なし（そろっている）。\n依頼の目的: 保存先は『自分だけ／全員（共有）／全員の既定』の 3 枚に 見える・直せる を添え、★標準にする のチェックと『「品質の標準」〔全員の既定〕に上書き保存』で、ダッシュボードの保存先（版 3.49.0）と同じ言葉と形（cp-save）。入れる物は 表示列・計算列・変換表の当て方・読み替えルール・並べ替え・まとめ の 5 つで、変換表とルールも一緒に配れることが字で分かる。当てる前に変わる物は確かめの窓で『− 隠す 27列・＋ 出す 1列・＝ 同じ 17列／計算列 ＝ 同じ 4・＋ 足す 1・◇ 残す 1／変換表 ＝ 同じ 課名／そのほか ＋ そろえる 並べ替え・＝ 同じ 条件・スライサー・色付け（プリセット）』と色と字で分かり、『当てる前の見方は「自分の見方（当てる前）」として自分だけに残ります』と添える。当てた後（cp-applied）は 18 列・管理区分の色・効いている物『並べ替え 発生日』・見方『品質の標準 ★』に替わり、右下の 1 段の知らせ『「品質の標準」を当てました 前の見方は自分だけに残しました［元に戻す］』。開発者の★は面のいちばん上・橙で、見方 ▾ → 当てる の 2 手。入口の 2 つ: 面の頭に『表示列・計算列・ルール・変換表の当て方・並べ替えのまとまり。条件は「プリセット」へ』とあり、確かめの窓でも『条件・スライサー・色付け（プリセット）』は同じ と言うので、プリセット＝条件、見方＝列の形 の切り分けが読める。外した働き: 面の下の段に『当てる所［この表（仕掛）］｜書き出し・読み込み ▾｜書式 ▾｜＋ いまの見方を置く…』が並び、前の『書式』『表示の設定』に面から 1 手で届く（cp-open の 3 つの大きさ）。薄板の確認の『変換表「旧課名」がマスタにありません（当てるとその列は空）』は赤の地で 1 段。\n崩れ: 18 枚に 切れ・はみ出し・重なり・語の途中の折れ・1 段のはずの 2 段は見当たらない。1280 の cp-list の帯『ロット番号を押すと計算へ取り込み・🔍 で L…』の切れは作る前（score2-1280/cp-list-light-now.png）からある形でこの改良の外。\n作った者の残る所の扱い: (a) 確かめの窓の［消す］は★の見方でも出る（3 つの大きさの cp-diff の左下に赤い字の枠つき［消す］）。開発者の標準を消せる道は要るので機能の減りではなく、主の［当てる］から離れた左下にあり押し違えは起きにくい。消すと★が無くなる重みに比べて見た目が軽いので、★では確かめの中で『★標準を外します』と言うか、編集の所へ移すとよい（減点にしない）。(b) 作業実績の当てる所（設備を選ぶ）はこの 6 状態には出ない。品質の表では『当てる所［この表（仕掛）］』だけが見え、作業実績で設備を選ぶ形は画像で確かめていない（採点の外。撮る状態を足すとよい）。\n点の付け方: 入口 → 面（置き場ごと）→ 差を見る → 当てる → 知らせ と流れ、★の行だけ橙で主が 1 つなので 順序・チャンク・階層化 は 9。差は札の色と ＋ − ＝ ◇ の字で見せるが、変わる数の大きさ（27 列が隠れる）は札の字でしか分からないので 視覚化 8。考えさせない は、前の『表示の設定』の言葉が『書き出し・読み込み ▾』に替わり題でしか分からない・『書式 ▾』（共有の書式＝条件の側）が見方の面の中にある、の 2 つで 8。言葉と置き場 も同じ理由で 8。整列・余白は、★の行だけ『並べ替え 1』の札が 2 段目へ落ちて行の高さがほかと揃わない・1728 の面の行の真ん中が大きく空く、で 8。\n直すとよいが減点にしなかった所: ★の［消す］の重み（上の (a)）。『書き出し・読み込み ▾』に『表示の設定』の言葉を残す（例『表示の設定 ▾』のままか、添え字）。『書式 ▾』は条件の側なので、プリセットの面からも届くとよい。保存の『並べ替え・まとめ ありません』の灰のチェックは押せない理由が字だけ。作業実績の設備を選ぶ所の撮影。"
+  }
+ }
+}

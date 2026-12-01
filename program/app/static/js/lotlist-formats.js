@@ -191,3 +191,349 @@
   }
   window.LotListFormats = { mount, refresh, open };
 })();
+
+/* =========================================================================
+   見方（版 3.129.0。利用者の改良依頼 9 2026-11-27。決め方: ui-proposals/2026-11-colpreset の H）
+   - 表示列の設定（並び・隠す・幅・揃え・表示名・書式・計算列の式・ルールで作る列）＋読み替えルール＋変換表の当て方（conv の式と変換表の名前・版）
+     ＋並べ替え・まとめを「見方」として名前を付けて置き、ダッシュボードと同じ置き場（自分だけ・全員（共有）・全員の既定 ★）で共有する。
+     条件・スライサー・色付けは「プリセット ▾」（保存した見方）に残す
+   - 置き場は窓の道 /api/views（desktop/src/view_presets.rs。行の決まりはダッシュボード・セットと同じ preset_rows）。差は POST /api/views/plan
+   - 道具の行の入口は「プリセット ▾」と「見方 ▾」の 2 つ。前の「書式 ▾」「表示の設定 ▾」は見方の面の下の段へ移す（働きはそのまま）
+   - ★標準: その表をまだ直していない人には開いたときに当てる。直した人には「標準と違う」の札だけ。当てる前の形は「自分の見方（当てる前）」として
+     自分だけに残し、標準に無い自分の列は消さずに隠す（差の道の merged）。当てた後は右下の知らせの［元に戻す］で戻す
+   - 前の版から: この PC の表示列の保存した設定（colPresets）は 1 度だけ「自分だけ」へ。共有の書式の行は窓が「全員（共有）」の見方として並べ、
+     その条件・スライサー・色付けは 1 度だけ「プリセット」側へ（LotList.formats.importParts）。初期設定は窓が「全員の既定」の見方として並べる
+   ========================================================================= */
+(function () {
+  "use strict";
+  const { $, esc } = TPA;
+  const KEY = { applied: "tpa.lotlist.viewApplied.v1", moved: "tpa.lotlist.viewsMoved.v1", colPresets: "tpa.lotlist.colPresets.v1" };
+  const F = () => window.LotList.formats, LC = () => window.LotListColumns;
+  const SCOPE = () => TPA.scope;
+  const S = { list: null, target: "", pop: null, popOff: null, win: null, winOff: null, differs: null, to: "here", picked: new Set(), undo: null };
+  let btn = null;
+
+  const here = () => { const h = F().here(), pl = F().places()[0]; return { ...h, target: pl ? pl.target : "" }; };
+  const srcCols = (h) => (h.columns || []).filter((c) => !LC().isComputed(h.target, c));
+  const convNames = () => (window.Conversions ? window.Conversions.items().map((x) => x.name) : []);
+  const CONV_RE = /conv\(\s*(['"])(.*?)\1/g;
+  const convOf = (layout) => { const out = []; Object.values((layout && layout.formulas) || {}).forEach((e) => { for (const m of String(e).matchAll(CONV_RE)) if (!out.includes(m[2])) out.push(m[2]); }); return out; };
+  const madeOf = (l) => [...new Set(Object.keys((l && l.formulas) || {}).concat(Object.keys((l && l.ruleCols) || {})))];
+  const applied = () => TPA.local.get(KEY.applied, {});
+  const emptyLayout = (l) => !l || Object.values(l).every((v) => (Array.isArray(v) ? !v.length : !Object.keys(v || {}).length));
+  const short = (xs, n = 4) => (xs.length <= n ? xs.join("・") : `${xs.slice(0, n).join("・")} ほか ${xs.length - n}`);
+  const when = (s) => String(s || "").slice(5, 16).replace("T", " ").replace("-", "/");
+  const who = (x) => [x.updatedBy && x.updatedBy.pc, x.updatedBy && x.updatedBy.login].filter(Boolean).join("／");
+  const query = (h) => new URLSearchParams({ target: h.target, source: h.source || "", table: h.table || "" });
+
+  async function api(method, url, body) {
+    const r = await fetch(url, body === undefined ? { method, cache: "no-store" } : TPA.json(method, body));
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error(d.error || `見方を${method === "GET" ? "読め" : "書け"}ませんでした`); e.status = r.status; throw e; }
+    return d;
+  }
+  async function load() {
+    const h = here(); if (!h.target) return null;
+    S.list = await api("GET", `/api/views?${query(h)}`); S.target = h.target;
+    await moveOld(h);
+    return S.list;
+  }
+  const std = () => (S.list ? S.list.items.find((x) => String(x.id) === String(S.list.standardId)) || null : null);
+  /** 差（窓の道）。いまの表示列と見方 x を比べる */
+  function plan(x) {
+    const h = here(), cap = F().capture();
+    return api("POST", "/api/views/plan", { columns: srcCols(h), current: LC().layoutOf(h.target), body: x.body, tables: convNames(), sorts: cap.sorts || [] });
+  }
+
+  /* ---------------- 前の版からの移し（1 度だけ。前の物は消さない） ---------------- */
+  async function moveOld(h) {
+    const moved = TPA.local.get(KEY.moved, {}); let changed = false, posted = false;
+    // この PC の表示列の保存した設定 → 自分だけ
+    for (const p of TPA.local.get(KEY.colPresets, []).filter((p) => p && p.table === h.table && p.name && p.body)) {
+      const k = `cp|${h.target}|${p.name}`; if (moved[k]) continue;
+      if (!S.list.login) break;
+      if (S.list.items.some((x) => x.scope === "me" && x.name === p.name)) { moved[k] = 1; changed = true; continue; }
+      try { await api("POST", "/api/views", { name: p.name, scope: "me", target: h.target, body: { columns: p.body }, note: "この PC の表示列の保存した設定から移しました" }); moved[k] = 1; changed = posted = true; }
+      catch (e) { if (e.status === 400) { moved[k] = 1; changed = true; } }   // 中身の無い設定は移さない（もう尋ねない）
+    }
+    // 共有の書式の条件・スライサー・色付け → プリセット側（この所）
+    for (const x of S.list.items.filter((x) => x.parts && Object.keys(x.parts).length).concat(S.list.partsOnly || [])) {
+      const k = `fp|${h.target}|${x.id}`; if (moved[k]) continue;
+      try { F().importParts(x.name, x.parts); } catch (_) { /* 移せない部品は飛ばす（書式の行は残る） */ }
+      moved[k] = 1; changed = true;
+    }
+    if (changed) TPA.local.set(KEY.moved, moved);
+    if (posted) S.list = await api("GET", `/api/views?${query(h)}`);
+  }
+
+  /* ---------------- 入口の札（見方 名前 ▾ と 標準と違う） ---------------- */
+  function paint() {
+    if (!btn) return;
+    const a = applied()[S.target], s = std(), cur = a && S.list ? S.list.items.find((x) => String(x.id) === String(a.id)) : null;
+    const name = cur ? (S.differs ? `${cur.name}（直した）` : cur.name) : "自分で直した";
+    const badge = s && S.differs ? '<span class="vw-diffb" title="開発者の標準と違います">標準と違う</span>' : s && cur && String(cur.id) === String(s.id) ? '<span class="vw-starb" aria-label="標準">★</span>' : "";
+    btn.innerHTML = `<span class="vw-key">見方</span><b class="vw-now">${esc(S.list ? name : "…")}</b>${badge}<i class="hd-caret" aria-hidden="true">▾</i>`;
+    btn.title = s ? `見方: 表示列・計算列・ルール・変換表の当て方・並べ替えのまとまり。★標準「${s.name}」` : "見方: 表示列・計算列・ルール・変換表の当て方・並べ替えのまとまり（前の「書式」と「表示の設定」もここ）";
+  }
+  /** 表が替わったとき: 並びを読み、まだ直していない表なら★を当て、直した表なら差があるかを見る */
+  async function refresh() {
+    if (!btn) return;
+    closePop(); S.list = null; S.differs = null; S.to = "here"; S.picked.clear(); paint();
+    let list; try { list = await load(); } catch (_) { paint(); return; }
+    const s = std(); if (!list || !s) { paint(); return; }
+    const h = here();
+    if (!applied()[h.target] && emptyLayout(LC().layoutOf(h.target))) { try { await apply(s, { auto: true }); } catch (_) { paint(); } return; }
+    await refreshDiffers();
+  }
+  async function refreshDiffers() { const s = std(); if (!s) { S.differs = null; paint(); return; } try { S.differs = (await plan(s)).differs; } catch (_) { S.differs = null; } paint(); }
+
+  /* ---------------- 面（H: 入口の下に開く） ---------------- */
+  function chips(body, missing = []) {
+    const l = body.columns || {}, made = madeOf(l), conv = convOf(l).concat((body.conv || []).map((c) => c.name)).filter((n, i, a) => a.indexOf(n) === i);
+    const h = here(), src = srcCols(h), cols = src.concat(made.filter((c) => !src.includes(c))).filter((c) => !(l.hidden || []).includes(c));
+    const ng = conv.some((n) => missing.includes(n));
+    return `<span class="vw-chips"><span class="vw-c" title="出す列の数"><i>列</i>${cols.length}</span>`
+      + (made.length ? `<span class="vw-c is-fx" title="計算列: ${esc(made.join("・"))}"><i>ƒx</i>${esc(short(made, 3))}</span>` : "")
+      + (conv.length ? `<span class="vw-c is-cv${ng ? " is-ng" : ""}" title="変換表の当て方: ${esc(conv.join("・"))}"><i>変換表</i>${esc(short(conv, 3))}${ng ? " ⚠" : ""}</span>` : "")
+      + ((body.sorts || []).length ? `<span class="vw-c"><i>並べ替え</i>${body.sorts.length}</span>` : "") + "</span>";
+  }
+  const missingOf = (x) => { const names = convNames(); return convOf(x.body.columns).concat((x.body.conv || []).map((c) => c.name)).filter((n, i, a) => a.indexOf(n) === i && names.length && !names.includes(n)); };
+  function row(x) {
+    const s = std(), star = s && String(s.id) === String(x.id), a = applied()[S.target], on = a && String(a.id) === String(x.id), miss = missingOf(x);
+    const mig = x.migrated ? `<span class="vw-mig" title="前の版の${x.migrated.from === "ui_defaults" ? "初期設定" : "共有の書式"}から移しました">${x.migrated.from === "ui_defaults" ? "初期設定" : "書式"}から</span>` : "";
+    return `<div class="vw-row${star ? " is-std" : ""}${on ? " is-on" : ""}" data-vw-id="${esc(String(x.id))}"><div class="vw-rm"><div class="vw-rn"><b title="${esc(x.name)}">${esc(x.name)}</b>`
+      + (star ? '<span class="vw-badge">★ 標準</span>' : "") + (on ? '<span class="vw-onb">当てている</span>' : "") + mig + "</div>"
+      + chips(x.body, miss) + (miss.length ? `<div class="vw-miss" role="note">⚠ 変換表「${esc(miss.join("・"))}」がマスタにありません（当てるとその列は空）</div>` : "") + "</div>"
+      + `<div class="vw-acts">${star ? '<button type="button" class="vw-diffbtn" data-vw-act="diff">差を見る</button>' : '<button type="button" class="vw-more" data-vw-act="diff" title="中身と、当てると変わることを見ます">中身 ›</button>'}`
+      + `<button type="button" class="${star ? "btn-primary" : "pv-btn"} vw-apply" data-vw-act="apply">当てる</button></div></div>`;
+  }
+  function listHtml() {
+    const L = S.list, items = (L && L.items) || [];
+    const groups = SCOPE().ORDER.slice().reverse().map((k) => { const xs = items.filter((x) => x.scope === k); return xs.length ? `<div class="vw-g">${SCOPE().head(k)}${xs.map(row).join("")}</div>` : ""; }).join("");
+    return `<div class="vw-head"><b>見方</b><small>表示列・計算列・ルール・変換表の当て方・並べ替えのまとまり。条件は「プリセット」へ</small></div>`
+      + `<div class="vw-list">${L ? groups || '<p class="vw-empty">まだ見方がありません。下の「＋ いまの見方を置く…」で置けます。</p>' : '<p class="vw-empty">読んでいます…</p>'}</div>`
+      + `<p class="vw-msg" aria-live="polite" hidden></p>` + footHtml();
+  }
+  function footHtml() {
+    const pls = F().places(), work = pls.length > 1;
+    const sel = `<label class="vw-to" title="作業実績では、ほかの設備にもまとめて当てられます（前の「書式」の 設備を選ぶ）"><span>当てる所</span><select data-vw-to>`
+      + `<option value="here"${S.to === "here" ? " selected" : ""}>${esc(work ? `この設備（${pls[0].label}）` : `この表（${pls[0] ? pls[0].label : ""}）`)}</option>`
+      + (work ? `<option value="pick"${S.to === "pick" ? " selected" : ""}>設備を選ぶ…（${S.to === "pick" ? S.picked.size : 1}/${pls.length} 台）</option>` : "") + "</select></label>";
+    const pick = work && S.to === "pick" ? `<div class="vw-pick">${pls.map((p) => `<label><input type="checkbox" data-vw-pick="${esc(p.key)}"${S.picked.has(p.key) || p.here ? " checked" : ""}${p.here ? " disabled" : ""}>${esc(p.label)}</label>`).join("")}</div>` : "";
+    return `<div class="vw-foot">${sel}<span class="vw-sp"></span><span class="vw-old" data-vw-old></span><button type="button" class="pv-btn" data-vw-act="save">＋ いまの見方を置く…</button></div>${pick}`;
+  }
+  function openPop(html = listHtml()) {
+    closePop(true);
+    const el = document.createElement("div"); el.className = "vw-pop"; el.id = "llViewsPanel"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "見方"); el.innerHTML = html;
+    document.body.append(el); S.pop = el; btn.setAttribute("aria-expanded", "true");
+    mountOld(el);
+    TPA.placeBelow(el, btn, "right");
+    S.popOff = TPA.dismissable(el, () => closePop(), { keep: { contains: (t) => btn.contains(t) || !!(t && t.closest && t.closest("#llProfileMenu, #llFormatPanel, .vw-modal, .tpa-saved, .vw-toast")) } });
+    el.addEventListener("click", onPop); el.addEventListener("change", onPopChange);
+    return el;
+  }
+  /** 前の「表示の設定 ▾」「書式 ▾」のボタンを面の下の段へ（働きはそのまま。閉じたら見えない置き場へ戻す） */
+  const park = () => { let p = $("#vwPark"); if (!p) { p = Object.assign(document.createElement("div"), { id: "vwPark", hidden: true }); document.body.append(p); } return p; };
+  function mountOld(el) {
+    const slot = el.querySelector("[data-vw-old]"); if (!slot) return;
+    const pb = $("#llProfileBtn"), fb = $("#llFormatBtn");
+    if (pb) { pb.textContent = "書き出し・読み込み ▾"; pb.title = "表示の設定（品質異常・作業実績の両方の表示列・スライサー・並び・見せ方・登録した条件）を書き出す・読み込む・初期設定に戻す。開発者は今の表示を初期設定に"; slot.append(pb); }
+    if (fb) { fb.title = "前の版の共有の書式（表示列・条件・スライサー・色付けをまとめて当てる。ほかの設備へも）"; slot.append(fb); }
+  }
+  function closePop(keepBtn) {
+    if (S.popOff) S.popOff(); S.popOff = null;
+    if (S.pop) { const p = park(); S.pop.querySelectorAll("#llProfileBtn, #llFormatBtn").forEach((b) => p.append(b)); S.pop.remove(); S.pop = null; }
+    if (!keepBtn && btn) btn.setAttribute("aria-expanded", "false");
+  }
+  const say = (t, ng) => { const m = S.pop && S.pop.querySelector(".vw-msg"); if (m) { m.hidden = false; m.textContent = t; m.classList.toggle("is-ng", !!ng); } };
+  const byId = (id) => S.list && S.list.items.find((x) => String(x.id) === String(id));
+  async function onPop(e) {
+    const b = e.target.closest("[data-vw-act]"); if (!b) return;
+    const act = b.dataset.vwAct, x = byId(b.closest("[data-vw-id]")?.dataset.vwId);
+    try {
+      if (act === "apply" && x) { closePop(); await apply(x); }
+      else if (act === "diff" && x) { closePop(); await openWin(x, x === std() ? "diff" : "content"); }
+      else if (act === "save") openSave();
+      else if (act === "back") openPop();
+      else if (act === "dosave") await doSave();
+    } catch (err) { if (S.pop) say(err.message, true); else toast(`<b>${esc(err.message)}</b>`, "is-ng"); }
+  }
+  function onPopChange(e) {
+    const t = e.target;
+    if (t.matches("[data-vw-to]")) { S.to = t.value; openPop(); }
+    else if (t.matches("[data-vw-pick]")) { if (t.checked) S.picked.add(t.dataset.vwPick); else S.picked.delete(t.dataset.vwPick); const o = S.pop.querySelector('[data-vw-to] option[value="pick"]'); if (o) o.textContent = `設備を選ぶ…（${targets().length}/${F().places().length} 台）`; }
+    else if (t.matches("#vwStd")) t.dataset.touched = "1";
+    else if (t.matches("#vwName, [name=vwScope]")) paintSave();
+  }
+  if (typeof document !== "undefined") document.addEventListener("input", (e) => { if (S.pop && e.target && e.target.id === "vwName") paintSave(); });
+  const targets = () => { const pls = F().places(); return S.to === "pick" ? pls.filter((p) => p.here || S.picked.has(p.key)) : pls.slice(0, 1); };
+
+  /* ---------------- 当てる ---------------- */
+  async function apply(x, { auto = false } = {}) {
+    const h = here(), before = LC().layoutOf(h.target), p = await plan(x);
+    // 当てる前の形を「自分の見方（当てる前）」として自分だけに残す（同じ名前は上書き）
+    if (!auto && !emptyLayout(before) && p.differs && S.list && S.list.login) {
+      const name = "自分の見方（当てる前）", cap = F().capture(), body = { columns: before };
+      if (cap.rules) body.rules = cap.rules; if (cap.sorts) body.sorts = cap.sorts;
+      const old = S.list.items.find((y) => y.scope === "me" && y.name === name);
+      try { if (old) await api("PUT", `/api/views/${old.id}`, { body, base_rev: old.rev }); else await api("POST", "/api/views", { name, scope: "me", target: h.target, body }); } catch (_) { /* 残せなくても元に戻すで戻せる */ }
+    }
+    const body = { columns: p.merged };
+    ["rules", "sorts", "arrange"].forEach((k) => { if (x.body[k]) body[k] = x.body[k]; });
+    const pls = targets(), prev = applied()[h.target], res = F().apply(body, pls);
+    const all = applied(); pls.forEach((pl) => { all[pl.target] = { id: x.id, rev: x.rev, name: x.name }; }); TPA.local.set(KEY.applied, all);
+    S.undo = { undo: res.undo, prev, target: h.target };
+    S.differs = false; paint();
+    const miss = p.diff.conv.missing;
+    toast(`<b>「${esc(x.name)}」を当てました</b><small>${miss.length ? `⚠ 変換表「${esc(miss.join("・"))}」が無いので、その列は空です` : auto ? "開発者の標準です" : "前の見方は自分だけに残しました"}</small><button type="button" class="is-main" data-vw-undo>元に戻す</button>`, miss.length ? "is-ng" : "");
+    try { await load(); paint(); } catch (_) { /* 札だけ前のまま */ }
+    return p;
+  }
+  function undo() {
+    const u = S.undo; if (!u) return false;
+    F().undo(u.undo); const all = applied(); if (u.prev) all[u.target] = u.prev; else delete all[u.target]; TPA.local.set(KEY.applied, all);
+    S.undo = null; toast("<b>当てる前の見方に戻しました</b>"); refreshDiffers();
+    return true;
+  }
+  let toastTimer = 0;
+  function toast(html, cls = "") {
+    document.querySelector(".vw-toast")?.remove(); clearTimeout(toastTimer);
+    const el = document.createElement("div"); el.className = `vw-toast ${cls}`; el.setAttribute("role", "status"); el.innerHTML = html; document.body.append(el);
+    el.querySelector("[data-vw-undo]")?.addEventListener("click", undo);
+    toastTimer = setTimeout(() => el.remove(), 15000);
+  }
+
+  /* ---------------- 確かめの窓（いま → 見方 の左右・中身｜当てると変わること） ---------------- */
+  const TAG = { hide: ["− 隠す", "is-hide"], show: ["＋ 出す", "is-add"], same: ["＝ 同じ", "is-same"], add: ["＋ 足す", "is-add"], keep: ["◇ 残す", "is-keep"], missing: ["⚠ 無い", "is-ng"], change: ["＋ そろえる", "is-add"] };
+  const line = (k, n, text, title = text) => `<div class="vw-dl ${TAG[k][1]}"><span class="vw-dt">${TAG[k][0]}${n === "" ? "" : ` ${n}`}</span><span class="vw-ds" title="${esc(title)}">${esc(text)}</span></div>`;
+  function diffHtml(p) {
+    const d = p.diff, g = (t, xs) => (xs.length ? `<div class="vw-dg"><h5>${t}</h5>${xs.join("")}</div>` : "");
+    const cols = [d.columns.hide.length ? line("hide", `${d.columns.hide.length}列`, `${short(d.columns.hide, 3)}（消えません）`, d.columns.hide.join("・")) : "",
+      d.columns.show.length ? line("show", `${d.columns.show.length}列`, short(d.columns.show, 3), d.columns.show.join("・")) : "",
+      d.columns.same.length ? line("same", `${d.columns.same.length}列`, "並び・幅は見方にそろえます") : ""].filter(Boolean);
+    const names = (xs) => xs.map((x) => x.column || x);
+    const calc = [d.calc.same.length ? line("same", d.calc.same.length, short(names(d.calc.same), 3)) : "",
+      d.calc.add.length ? line("add", d.calc.add.length, short(d.calc.add.map((x) => (x.was ? `${x.column}（式を替える）` : x.column)), 3), d.calc.add.map((x) => `${x.column}: ${x.rule ? `ルール「${x.rule}」` : x.expr}`).join("\n")) : "",
+      d.calc.keep.length ? line("keep", d.calc.keep.length, `${short(d.calc.keep, 2)}（自分の列。隠す）`, `${d.calc.keep.join("・")}（見方に無い自分の列。消さずに隠します）`) : ""].filter(Boolean);
+    const conv = [d.conv.same.length ? line("same", "", short(d.conv.same, 3)) : "", d.conv.add.length ? line("add", "", short(d.conv.add, 3)) : "",
+      d.conv.keep.length ? line("keep", "", short(d.conv.keep, 3)) : "", d.conv.missing.length ? line("missing", "", `${short(d.conv.missing, 2)}（マスタに無い。列は空）`) : ""].filter(Boolean);
+    const other = [d.sortsSame === false ? line("change", "", "並べ替え・まとめ") : "", line("same", "", "条件・スライサー・色付け（プリセット）")].filter(Boolean);
+    return `<div class="vw-diff">${g("表示列", cols)}${g("計算列", calc)}${g("変換表", conv)}${g("そのほか", other)}</div>`;
+  }
+  function contentHtml(x) {
+    const l = x.body.columns || {}, h = here(), src = srcCols(h), made = madeOf(l), all = src.concat(made.filter((c) => !src.includes(c)));
+    const order = (l.order || []).filter((c) => all.includes(c)).concat(all.filter((c) => !(l.order || []).includes(c))).filter((c) => !(l.hidden || []).includes(c));
+    const names = convNames(), conv = convOf(l).concat((x.body.conv || []).map((c) => c.name)).filter((n, i, a) => a.indexOf(n) === i);
+    const rev = (n) => ((x.body.conv || []).find((c) => c.name === n) || {}).rev;
+    return `<div class="vw-sec"><h5>表示列 ${order.length} 列</h5><div class="vw-cols">${order.map((c) => `<span>${esc(l.names && l.names[c] ? l.names[c] : c)}</span>`).join("")}</div></div>`
+      + (made.length ? `<div class="vw-sec"><h5>計算列・ルール</h5><table class="vw-t"><tr><th>列</th><th>作り方</th></tr>${made.map((c) => `<tr><td>${esc(c)}</td><td>${esc(l.ruleCols && l.ruleCols[c] ? `ルール「${l.ruleCols[c]}」` : (l.formulas || {})[c] || "")}</td></tr>`).join("")}</table></div>` : "")
+      + (conv.length ? `<div class="vw-sec"><h5>変換表の当て方</h5><table class="vw-t"><tr><th>変換表</th><th>当てる列</th><th>マスタ</th></tr>${conv.map((n) => {
+        const cs = Object.entries(l.formulas || {}).filter(([, e]) => String(e).includes(n)).map(([c]) => c), ok = !names.length || names.includes(n);
+        return `<tr><td>${esc(n)}</td><td>${esc(short(cs, 3) || "—")}</td><td class="${ok ? "is-ok" : "is-ng"}">${ok ? `✓ あります${rev(n) != null ? `（保存した時の版 ${esc(String(rev(n)))}）` : ""}` : "⚠ ありません"}</td></tr>`;
+      }).join("")}</table></div>` : "");
+  }
+  async function openWin(x, tab = "diff") {
+    closeWin();
+    const h = here(), cur = { columns: LC().layoutOf(h.target), sorts: F().capture().sorts || [] }, p = await plan(x);
+    const s = std(), star = s && String(s.id) === String(x.id), a = applied()[h.target];
+    const canStar = !star && !x.migrated && x.canEdit, canDel = !x.migrated && x.canEdit;
+    const wrap = document.createElement("div"); wrap.className = "vw-modal";
+    wrap.innerHTML = `<div class="vw-win" role="dialog" aria-modal="true" aria-label="見方を当てる前に"><div class="vw-wh"><b title="${esc(x.name)}">${esc(x.name)}</b>${star ? '<span class="vw-badge">★ 標準</span>' : ""}`
+      + `<small>${SCOPE().icon(x.scope)}${esc(SCOPE().NAME[x.scope] || "")}${who(x) ? `・${esc(who(x))}` : ""}${x.updatedAt ? `・${esc(when(x.updatedAt))}` : ""}</small><span class="vw-sp"></span><button type="button" class="vw-x" data-vw-close aria-label="閉じる">×</button></div>`
+      + `<div class="vw-cmp"><div><h5>いま（${esc(a ? a.name : "自分で直した")}）</h5>${chips(cur)}</div><span class="vw-arrow" aria-hidden="true">→</span><div><h5>${esc(x.name)}${star ? " ★" : ""}</h5>${chips(x.body, p.diff.conv.missing)}</div></div>`
+      + `<div class="vw-tabs" role="tablist"><button type="button" role="tab" data-vw-tab="content" aria-selected="${tab === "content"}">中身</button><button type="button" role="tab" data-vw-tab="diff" aria-selected="${tab === "diff"}">当てると変わること</button></div>`
+      + `<div class="vw-body" data-vw-body></div><p class="vw-safe">当てる前の見方は「自分の見方（当てる前）」として自分だけに残ります（元に戻すで戻せます）</p>`
+      + `<div class="vw-wacts">${canStar ? '<button type="button" class="btn-ghost" data-vw-w="star">★ 標準にする</button>' : ""}${canDel ? '<button type="button" class="btn-ghost vw-del" data-vw-w="del">消す</button>' : ""}`
+      + `<span class="vw-sp"></span><button type="button" class="pv-btn" data-vw-close>やめる</button><button type="button" class="btn-primary" data-vw-w="apply">当てる</button></div></div>`;
+    document.body.append(wrap); S.win = wrap;
+    const show = (t) => { wrap.querySelectorAll("[data-vw-tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.vwTab === t))); wrap.querySelector("[data-vw-body]").innerHTML = t === "diff" ? diffHtml(p) : contentHtml(x); };
+    show(tab);
+    S.winOff = TPA.dismissable(wrap.firstElementChild, () => closeWin());
+    wrap.addEventListener("click", async (e) => {
+      const t = e.target.closest("[data-vw-tab]"); if (t) { show(t.dataset.vwTab); return; }
+      if (e.target.closest("[data-vw-close]")) { closeWin(); return; }
+      const w = e.target.closest("[data-vw-w]"); if (!w) return;
+      try {
+        if (w.dataset.vwW === "apply") { closeWin(); await apply(x); }
+        else if (w.dataset.vwW === "star") { await api("PUT", `/api/views/${x.id}`, { standard: true, base_rev: x.rev }); closeWin(); await load(); await refreshDiffers(); toast(`<b>「${esc(x.name)}」を★標準にしました</b>`); }
+        else if (w.dataset.vwW === "del") { if (!confirm(`見方「${x.name}」を消します。よろしいですか？`)) return; await api("DELETE", `/api/views/${x.id}?rev=${x.rev}`); closeWin(); await load(); await refreshDiffers(); toast(`<b>見方「${esc(x.name)}」を消しました</b>`); }
+      } catch (err) { toast(`<b>${esc(err.message)}</b>`, "is-ng"); }
+    });
+    wrap.querySelector("[data-vw-w=apply]").focus();
+    return p;
+  }
+  function closeWin() { if (S.winOff) S.winOff(); S.winOff = null; S.win?.remove(); S.win = null; }
+
+  /* ---------------- いまの見方を置く（ダッシュボードの名前を付けて保存と同じ言葉と形） ---------------- */
+  const PARTS = [["cols", "表示列"], ["calc", "計算列"], ["conv", "変換表の当て方"], ["rules", "読み替えルール"], ["sorts", "並べ替え・まとめ"]];
+  const isConvCol = (l, c) => /conv\(/.test(String((l.formulas || {})[c] || ""));
+  function openSave() {
+    const h = here(), l = LC().layoutOf(h.target), cap = F().capture(), made = madeOf(l), conv = convOf(l), src = srcCols(h);
+    const note = { cols: `${src.concat(made.filter((c) => !src.includes(c))).filter((c) => !(l.hidden || []).includes(c)).length} 列の並び・幅・表示名`,
+      calc: short(made.filter((c) => !isConvCol(l, c)), 3) || "ありません", conv: short(conv, 3) || "ありません",
+      rules: short(Object.keys(cap.rules || {}), 3) || "使っていません", sorts: (cap.sorts || []).length ? `${cap.sorts.length} 段` : "ありません" };
+    const L = S.list || {}, ok = { me: !!L.login, all: !!L.canEditCommon, default: !!L.canEditDefault };
+    const s0 = ok.all ? "all" : "me";
+    const cards = SCOPE().ORDER.filter((k) => k !== "default" || ok.default).map((k) => `<label class="vw-sc${ok[k] ? "" : " is-off"}${k === s0 ? " is-on" : ""}" title="${ok[k] ? "" : k === "all" ? "全員（共有）に置けるのは、マスタを書ける権限の人だけです" : "ログイン ID が分かりません"}">`
+      + `<input type="radio" name="vwScope" value="${k}"${k === s0 ? " checked" : ""}${ok[k] ? "" : " disabled"}><b>${SCOPE().icon(k)}${SCOPE().NAME[k]}</b><small><i>見える</i>${SCOPE().SCOPES[k].see}<br><i>直せる</i>${SCOPE().SCOPES[k].edit}</small></label>`).join("");
+    const a = applied()[h.target];
+    openPop(`<div class="vw-head"><b>いまの見方を置く</b><small>同じ置き場に同じ名前があれば上書きします</small></div>`
+      + `<label class="vw-field"><span>名前</span><input type="text" id="vwName" maxlength="40" value="${esc(a ? a.name : "")}" placeholder="例: 品質の標準"></label>`
+      + `<div class="vw-field"><span>入れる物</span><div class="vw-parts">${PARTS.map(([k, t]) => `<label class="vw-pt"><input type="checkbox" data-vw-part="${k}"${k === "cols" ? " checked disabled" : k === "sorts" && !(cap.sorts || []).length ? "" : " checked"}><b>${t}</b><small title="${esc(note[k])}">${esc(note[k])}</small></label>`).join("")}</div></div>`
+      + `<div class="vw-field"><span>置き場</span><div class="vw-scopes">${cards}</div></div>`
+      + `<label class="vw-pt vw-stdpt"><input type="checkbox" id="vwStd"><b>★ 標準にする</b><small>まだこの表を直していない人と、新しく入れた PC に当たります</small></label>`
+      + `<p class="vw-msg" aria-live="polite" hidden></p><div class="vw-sacts"><button type="button" class="btn-ghost" data-vw-act="back">戻る</button><span class="vw-sp"></span><button type="button" class="btn-primary" data-vw-act="dosave" id="vwDoSave">保存</button></div>`);
+    paintSave(); S.pop.querySelector("#vwName").focus();
+  }
+  function saveTarget() {
+    const name = (S.pop.querySelector("#vwName").value || "").trim(), scope = (S.pop.querySelector("input[name=vwScope]:checked") || {}).value || "me";
+    const same = S.list && S.list.items.find((x) => !x.migrated && x.scope === scope && x.name === name);
+    return { name, scope, same };
+  }
+  function paintSave() {
+    if (!S.pop) return;
+    const b = S.pop.querySelector("#vwDoSave"); if (!b) return;
+    const { name, scope, same } = saveTarget();
+    S.pop.querySelectorAll(".vw-sc").forEach((l) => l.classList.toggle("is-on", !!l.querySelector("input:checked")));
+    b.textContent = name ? `「${name}」〔${SCOPE().NAME[scope]}〕に${same ? "上書き保存" : "保存"}` : "保存"; b.disabled = !name;
+    const st = S.pop.querySelector("#vwStd"); if (st && st.dataset.touched !== "1") st.checked = !!(same && same.standard);
+  }
+  async function doSave() {
+    const h = here(), { name, scope, same } = saveTarget(); if (!name) return null;
+    const want = Object.fromEntries([...S.pop.querySelectorAll("[data-vw-part]")].map((c) => [c.dataset.vwPart, c.checked]));
+    const l = TPA.clone(LC().layoutOf(h.target)), cap = F().capture();
+    Object.keys(l.formulas || {}).forEach((c) => { const cv = isConvCol(l, c); if ((cv && !want.conv) || (!cv && !want.calc)) { delete l.formulas[c]; delete (l.ruleCols || {})[c]; delete (l.builds || {})[c]; } });
+    if (!want.rules) l.rules = {};
+    const body = { columns: l };
+    if (want.rules && cap.rules) body.rules = cap.rules;
+    if (want.conv) { const rev = window.Conversions ? window.Conversions.revision() : null; const c = convOf(l).map((n) => ({ name: n, rev })); if (c.length) body.conv = c; }
+    if (want.sorts) { if (cap.sorts) body.sorts = cap.sorts; if (cap.arrange) body.arrange = cap.arrange; }
+    const standard = S.pop.querySelector("#vwStd").checked;
+    const done = same ? await api("PUT", `/api/views/${same.id}`, { body, standard, base_rev: same.rev }) : await api("POST", "/api/views", { name, scope, target: h.target, body, standard });
+    const all = applied(); all[h.target] = { id: done.id, rev: done.rev, name: done.name }; TPA.local.set(KEY.applied, all);
+    closePop(); await load(); await refreshDiffers();
+    toast(`<b>「${esc(name)}」〔${esc(SCOPE().NAME[scope])}〕に保存しました</b>${standard ? "<small>★ 標準</small>" : ""}`);
+    return done;
+  }
+
+  /* ---------------- 入口 ---------------- */
+  function mount() {
+    const col = $("#llColBtn"); if (!col || $("#llViewsBtn")) return;
+    btn = Object.assign(document.createElement("button"), { id: "llViewsBtn", type: "button", className: "vw-entry" });
+    btn.setAttribute("aria-haspopup", "dialog"); btn.setAttribute("aria-expanded", "false"); btn.setAttribute("aria-controls", "llViewsPanel");
+    col.after(btn);
+    // 前の「書式 ▾」「表示の設定 ▾」は道具の行から外し、見方の面の下の段に出す（閉じている間は見えない置き場）
+    ["#llFormatBtn", "#llProfileBtn"].forEach((s) => { const b = $(s); if (b) park().append(b); });
+    btn.onclick = async () => {
+      if (S.pop) { closePop(); return; }
+      openPop();
+      if (!S.list) { try { await load(); } catch (e) { say(e.message, true); return; } if (S.pop) openPop(); }
+    };
+    paint();
+  }
+  // 一覧の入口と同じ時に（lotlist.js が LotListFormats.mount・refresh を呼ぶ）
+  const base = window.LotListFormats;
+  window.LotListFormats = { ...base, mount: () => { base.mount(); mount(); refresh(); }, refresh: async () => { await base.refresh(); await refresh(); } };
+  window.LotListViews = { mount, refresh, open: () => btn && btn.click(), close: () => { closePop(); closeWin(); }, plan, load, list: () => S.list, std,
+    apply: (id) => apply(byId(id)), undo, openWin: (id, tab) => openWin(byId(id), tab), openSave, doSave, differs: () => S.differs };
+})();

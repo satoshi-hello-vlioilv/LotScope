@@ -10,7 +10,7 @@
 // 全部合えば終了コード 0。
 import fs from "node:fs";
 import path from "node:path";
-import { launch, sleep } from "./ui-harness.mjs";
+import { launch, sleep, openOld } from "./ui-harness.mjs";
 
 const SHOT = process.argv[2] ? path.resolve(process.argv[2]) : "";
 if (SHOT) fs.mkdirSync(SHOT, { recursive: true });
@@ -40,7 +40,7 @@ const setState = async (p, { filters, sorts, slicer }) => {
   if (!(await p.evaluate(() => document.querySelector("#tabWork")?.getAttribute("aria-selected") === "true"))) await p.click("#tabWork");
   await idle(p);
 };
-const openPanel = async (p) => { if (await p.$eval("#llFormatPanel", (x) => x.hidden)) await p.click("#llFormatBtn"); await p.waitForSelector("#llFormatPanel .fm-save, #llFormatPanel .fm-note"); await sleep(300); };
+const openPanel = async (p) => { if (await p.$eval("#llFormatPanel", (x) => x.hidden)) { await openOld(p); await p.click("#llFormatBtn"); } await p.waitForSelector("#llFormatPanel .fm-save, #llFormatPanel .fm-note"); await sleep(300); };
 const item = (name) => `#llFormatPanel .fm-item:has(.fm-main b:text-is("${name}"))`;
 
 const app = await launch();
