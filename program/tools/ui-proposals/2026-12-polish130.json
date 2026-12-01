@@ -59,6 +59,7 @@
  "applies": "2026-11-colpreset.json",
  "applies_note": "ui_score.py が読めるように置いた（案の比べの無い仕上げなので、案出しの回〈rounds〉は空）。4 件は 2026-11-qualitytab.json（1・2）・2026-11-colpreset.json（3・4）で決まった形の仕上げ。applies はいちばん新しい 2026-11-colpreset.json を指す。1 の形だけは 5 案を撮って作った者が比べて決めた（fixes[0].choice）。作った後の採点（built）は別の係が付ける",
  "rounds": [],
+ "evaluator": "作っていない採点の係（別のエージェント・採点のみ・2026-12-01。決まり 2026-10-17・合格点 80・減点が残らないこと）。作った後（built）だけを、自分で 3 つの大きさで撮った画像で採点した。撮り方・評価関数の終了コードは built.evaluator",
  "self_check_built": {
   "version": "3.130.0",
   "images": "作った後は /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/polish130/built-1728・built-1536・built-1280（<組>/*-light-built.png。組は qt・cp）。作る前は /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/polish130/before-1728・before-1536・before-1280（*-light-now.png）。1 の案の比べは /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/polish130/var1-1728",
@@ -73,5 +74,29 @@
    "評価関数の行の数え方: 1 回目は字の範囲の箱の top の数で数え、要素の箱と字の箱・大きさの違う字（12px と 13px）が混ざると 1 行を 3〜4 と数えた → 字の節の箱の縦の中心を 6px より離れた所で分けて数える形にした（ui-eval-qualitygroup ①・ui-eval-qualitytab ⑥）"
   ],
   "evals": "作った後の program で流した（TPA_UI_EXE=scratchpad/polish130/bin/ui_serve）: ui-eval-viewpreset 終了コード 0（OK 53・NG 0）・ui-eval-qualitytab 0（OK 56）・ui-eval-qualitygroup 0（OK 58）・ui-eval-tabs 0（OK 12）・ui-eval-narrow 0（OK 48）・ui-eval-popovers 0（OK 17）"
+ },
+ "built": {
+  "name": "作った後（版 3.130.0）",
+  "images": "/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/polish130/score-1728・score-1536・score-1280（<組>/*-light-built.png。組は qt〈10 状態〉・cp〈7 状態〉）。作る前は /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/polish130/before-1728・before-1536・before-1280（*-light-now.png）。見出しの切り出しは /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/polish130/score/crop-wip-b.png・crop-wip-a.png",
+  "evaluator": "採点の係（直した者と別のエージェント）・自分で撮った score-*。作った者の画像（built-*）は使わず、ui_serve を /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/polish130/score/ui_serve へ写し（cargo で組み直していない）、TPA_UI_EXE=その写し・TPA_UI_PROGRAM=作業フォルダの program で、shoot.sh と同じ形（built.mjs〈key built・css も ops も空〉・qt は --from qt-add、cp は --from cp-list）を既定 1728・--view 1536x864・--view 1280x720 で流した。終了コードは 6 回とも 0。評価関数も同じ環境変数で自分で流した: ui-eval-viewpreset 終了コード 0（OK の行 53・NG 0）／ui-eval-qualitytab 0（OK 56・「すべて OK」）／ui-eval-qualitygroup は 1 回目が 1（最初の openSources でマスタ管理の #masterTabs [data-tab=sources] がまだ無く TypeError〈null の click〉。3 つを続けて流した直後の起動の待ちで、判定の check は 1 つも流れる前）→ 単独で流し直して 0（OK 58・NG 0・「すべて OK」）。metrics.json の cut・hidden・字の最小・コントラストの最小は、作る前と全部の状態・3 つの大きさで同じ（新しい cp-delask は cut 0・hidden 0・最小 10px・コントラスト最小 4.56 で、ほかの状態と同じ値）",
+  "images_scored": "score-1728・1536・1280 の 17 状態（51 枚）。特に qt-wip（1728・1536・1280）・qt-out（1280）・qt-menu（1728・1280）・cp-open（1728・1536・1280）・cp-diff（1280）・cp-delask（1536・1280）を開き、before の qt-wip（1536）と見出しを切り出して並べた",
+  "result": {
+   "score": {
+    "order": 9,
+    "chunk": 9,
+    "hierarchy": 9,
+    "visual": 8,
+    "steps": 9,
+    "effortless": 9,
+    "intuitive": 9,
+    "form": 9,
+    "place": 9,
+    "layout": 9,
+    "tone": 9
+   },
+   "minus": [],
+   "seen": "1（qt-wip・qt-out の 2 段目）: 直った。前は見出しのタブと同じ名前の札 1 枚（「仕掛」）だけで、押しても何も変わらなかった（crop-wip-b.png）。後は左に淡い字の「共有のファイル」＋白の太字「LOTNOW.sqlite3」（qt-out は SIKADEF.sqlite3）＋縦の仕切り＋「グループに入っていません（入れると、同じグループのデータ元がここに札で並びます）」の 1 行、右に「グループに入れる ▾」「データ元を管理…」（1728・1536）。1280 は括弧の説明を畳んで「グループに入っていません」までの 1 行で、右のボタン 2 つと重ならない。2 段目の高さ・一覧の面の位置は前と同じ（全 1,200件の行の y が同じ）で跳ねない。右の 2 つのボタンは品質のタブの「＋ データ元を足す」「データ元を管理…」と同じ形・同じ置き場で、統一感がある ／ 2（qt-menu の最後の説明）: 直った。「消す・タブを外すはできません（決まった元）」「グループへ移す・並べるは、ほかの元と同じ」の 2 行で、どちらも行の中で語が切れない（1728・1280）。メニューの幅にゆとりがあり、はみ出さない ／ 3（cp-diff・cp-delask）: 直った。cp-diff の左下は赤い字と赤い枠の「★ 標準を消す…」で、右の［やめる］［当てる］から離れて置かれ、危ない操作と分かる。cp-delask は下の段が淡い赤の枠の段に替わり、太字の見出し「「品質の標準」を消すと、★標準が無くなります」、2 行の説明（直していない人・新しい PC には当たらなくなる／いま当てている人はそのまま）、［やめる］（白）と［★ 標準を消す］（赤く塗った）。1536・1280 とも窓の中に収まり、ボタンの字は折れない。手は前と同じ 2 手 ／ 4（cp-open の下の段）: 直った。「当てる所［この表（仕掛）▾］…［表示の設定 ▾］［書式 ▾］［＋ いまの見方を置く…］」が 3 つの大きさで 1 段。前の名前に戻ったので、前の版で表示の設定を探す人がそのまま見つけられる ／ 変わっていない所: qt-tabs・qt-card・qt-edit・cp-list・cp-applied は前と同じ形で、崩れ・跳ねは無い（metrics も同じ）。減点に当たる所（切れ・重なり・折り返し・読めない字・手の増え・色だけの区別）は見つからなかった。点を 9 にとどめた所: 視覚化 8 は 1 の 2 段目が字だけで、グループに入っていないことを形（印）で見せていないため。整列 9 は cp-delask の説明が 1536・1280 で 2 行目に 1 語ぶんだけ回り（「人の表示はそのままです」）、右のボタンとの釣り合いが少し悪いため"
+  },
+  "verdict": "89.2 点（加点 89.2 − 減点 0）。80 点以上で減点も残らないので、この依頼の合格（80 点以上かつ減点なし）。直した 4 件はどれも画像で直ったことを確かめた。減点にならないが直すとよい所: (a) グループに入っていない元の 2 段目は字だけなので、左に小さな印（例: 点線の枠の札の形）を添えると一目で「グループ外」と分かる (b) cp-delask の説明は 1536・1280 で「人の表示はそのままです」だけが 2 行目に回るので、文を 2 つに分けて 2 行にそろえる (c) 仕掛のタブの道具の行の「見方 … ▾」は名前の所が「…」だけで何が当たっているか読めない（前の版から同じ。qt-wip の 3 つの大きさ）"
  }
 }
