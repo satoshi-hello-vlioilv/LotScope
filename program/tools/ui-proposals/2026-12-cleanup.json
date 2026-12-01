@@ -706,5 +706,54 @@
   "6. 名指しの直しは 32 ファイル（上の discrepancies）。desktop/src の 4 つ（view_presets.rs・conv_history.rs・bundle.rs・slow.rs）はコメントだけでも cargo build・clippy・fmt を流す。books.json の about（stage5・stage3f）は sources ではないので --re-source は要らないが bless.py --check で確かめる",
   "7. C6 は wide_int_text（bundle.rs:199〜203。古いコメント 2 行も）と fetch_conf（schedule.rs:198〜205）を消し、clippy -D warnings・表だけの cargo test --no-fail-fast で確かめる。C11 other-ca.pem は鍵が無く作り直しの元にもならないので消してよい",
   "8. D（配る ZIP の許しの並び）は次の版に分ける。するときは app_build.py の RELEASE_GLOBS を許しの並びと同じにし、test_bundle に「ZIP の program は許しの並びと同じ」と old_window_refusals、Windows の CI の verify.py prev を通す"
- ]
+ ],
+ "self_check_built": {
+  "who": "案を作った者（作った後の自分の確かめ。採点〈built〉は別の係が付ける）",
+  "version": "3.130.0",
+  "built_as": "案 F に first_fixes 1〜8 を入れた形（D〈配る ZIP の許しの並び〉は次の版。C7〜C9 と計画書の畳みはしない）",
+  "removed": [
+   "ui-proposals の採点の記録 21（2026-11 の 12 比較。判定と作った後の採点が済んだ物。2026-11-stage2b.mjs とこのファイルは残した）",
+   "ui-diff-allow の画素の比べの許しの表 1",
+   "program/data の CSV の見本 2",
+   "名指し 0 の設計書 1（データ元を 1 つの仕組みに）",
+   "使い手 0 の作り物の CA の控え 1",
+   "窓の使い手 0 の関数 2 と、それだけが使う下請け 1（bundle.rs・schedule.rs）"
+  ],
+  "added": [
+   "program/docs/SCORING_RECORDS.md（畳んだ記録の要約。比較ごとに 題・決まり・判定・決めた案と点・作った後の点・作った版・記録の commit。歴史の節）",
+   "program/tests/test_sixth_table.py と fixtures/sixth_removed.json（拡張子の無い幹 18・消したファイル 26。fifth_removed.json には足していない）"
+  ],
+  "name_fixes": "門が見つけた名指し 61 か所・33 ファイル（うち 2026-12-cleanup.md の 11 か所は作る前の棚卸しの記録なので歴史の節で包んだ。窓の関数 2 の定義は消した）。置き換えは「採点『題』（program/docs/SCORING_RECORDS.md の行）」の形。計画書は今の節の 3 か所だけを手で直した（歴史の節は替えない）。books.json の about 2 か所（stage5・stage3f）",
+  "first_fixes": {
+   "1": "段 ⑥ の門 test_sixth_table.py（幹は前が字・数字・_・-・. でなく後ろが字・数字・_・- でない所で当たる）。test_fifth_table の名の表の試験は、後の版で消した名（sixth_removed の files の名）を除いて比べる形に直した（2026-11-stage4c.json・CSV 2・other-ca.pem が前の commit の凍らせた写しの同じ名で当たるため）",
+   "2": "2026-10-* の幹と templates/index.html には触っていない（表の about に理由）",
+   "3": "要約は program/docs/SCORING_RECORDS.md（.md。ui-proposals に JSON で置かない）",
+   "4": "ui-proposals の置き場と 2026-11-stage2b.mjs は残した（動かしていないので ui-all.mjs:25・boot_cases.json の _about は替えない）。CLAUDE.md の「2026-10 までのファイルは旧い決まり」の文を今に合わせ、畳む決まりと段 ⑥ の門を足した",
+   "5": "books.json の routes・pivot・dashboard の sources から data/roll_master.csv を外し bless.py --re-source → --check「古くありません（35 本・41 ファイル）」。*_parity.rs の除く並び 4 つに残す理由のコメント。README.md:140 を直した。版 3.130.0 と app_build.py --release",
+   "6": "desktop/src のコメント 4 つと関数を消した 2 つは check-all の cargo-build・fmt-clippy・cargo-test で確かめた",
+   "7": "C6 の 2 関数と C11 を消した",
+   "8": "D はしていない"
+  },
+  "measured": {
+   "how": "ls-tree -r -l（直す前 = 採点の commit 90688c7）と ls-files（直した後の索引）。行は diff --cached --shortstat 90688c7",
+   "before": {
+    "files": 549,
+    "bytes": 52650281
+   },
+   "after": {
+    "files": 526,
+    "lines": 328828,
+    "bytes": 50955840
+   },
+   "diff": "26 消して 3 足した（−23 ファイル）・+264 行 −13,768 行（差し引き −13,504 行）・−1,694,441 バイト（−3.2%）",
+   "zip_program": "配る ZIP に入る program: 306 → 283 ファイル・11,703,106 → 10,007,848 バイト（−1.69 MB）"
+  },
+  "checks": {
+   "where": "/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/cleanup130",
+   "check-all --verify（check）": "js-check 0・compileall 0・cargo-build 0・no-slow-hook 0・ruff 0・fmt-clippy 0・py-tests 0（Ran 97 OK）・bundle-tests 0（Ran 13 OK）・verify 0・verify-local 0。cargo-test・nt-shape・ci-shape は 101・101・1 で、どれも No space left on device（ほかの係と空きを分け合って 8 GB を切った。コードの割れではない）",
+   "落ちた 3 段の流し直し（rerun。作業フォルダを消して CARGO_PROFILE_DEV_DEBUG=0・CARGO_INCREMENTAL=0 で組み、check-all.sh と同じ命令）": "cargo-test 0（TPA_NO_PYTHON=1 --no-fail-fast。74 本・401 件 ok・失敗 0）・nt-shape 0・ci-shape 0（流した形はすべて通った）",
+   "check-all --ui-only（check-ui）": "ui-build 0・ui-check 0・ui-xss 0・ui-narrow 0・ui-dashwait 0（段の計 706 秒）。すべて通りました",
+   "門の変異": "試験の中の変異（18 の幹 × 拡張子の無い形・.json つき・歴史の節の中・節の後・採点の記録・books.json・焼いた答え）が通る。本物の木で dashboard.js に「決め方: ui-proposals/2026-11-drilldown の P」を 1 行戻すと test_sixth_table が FAILED（dashboard.js:1898 を名指す）、戻すと段 ⑤ と段 ⑥ の門が OK"
+  }
+ }
 }

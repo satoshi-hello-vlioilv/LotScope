@@ -129,7 +129,7 @@
   // 描いた色は USED に控える（版 3.41.0。組む所の「系列」の見本は、描いた色そのもの: 見本と線の色が食い違っていた）
   let USED = null;
   let SER = null;      // 描いた系列の形と目盛り（名前 → {kind, axis}。組む所の「自動（棒）」に使う。版 3.46.0）
-  /* 種類の色（版 3.121.0。採点 2026-11-calcpivot の built: 同じ区分〈厚・薄〉が集計表と組む所で違う色だった）: 種類の少ない段（8 つまで）の値は、
+  /* 種類の色（版 3.121.0。採点「計算列を集計表・グラフで使う」（program/docs/SCORING_RECORDS.md の行） の built: 同じ区分〈厚・薄〉が集計表と組む所で違う色だった）: 種類の少ない段（8 つまで）の値は、
      名前で決まる色にする（集計表・ダッシュボードで同じ。図の中で同じ色が重なれば次の色へ）。CATF は描く間だけ（draw の ctx.catColor） */
   const CAT = ["#7658ae", "#5c8a2a", "#8a5f18", "#5a6f77", "#7a7a1f", "#8e4f76"];
   const hashOf = (t) => { let h = 0; for (const ch of String(t)) h = (h * 31 + ch.codePointAt(0)) >>> 0; return h; };
@@ -1344,7 +1344,7 @@
     LBL.top = lb === "top" || lb === "both"; LBL.inside = lb === "inside" || lb === "both";
     try { const out = def.draw({ ...ctx, H }); return { ...out, used: [...USED], ser: [...SER] }; } finally { [COLORS, F, LBL.top, LBL.inside, USED, SER, SDEC, LDEC, CATF, DRL] = keep; }
   }
-  /* ---- 計算列の札（版 3.121.0。利用者の改良依頼 2026-11-17 の 1。採点 2026-11-calcpivot の N）: 一覧の集計表と、ダッシュボードの組む所で
+  /* ---- 計算列の札（版 3.121.0。利用者の改良依頼 2026-11-17 の 1。採点「計算列を集計表・グラフで使う」 の N）: 一覧の集計表と、ダッシュボードの組む所で
      同じ形・同じ言葉。カラムの欄の頭に「ƒx 計算列 n」のまとまり（畳める。画面ごとに覚える）、札の 2 段目は札の幅いっぱいに式と種類。
      2 段目は語の切れ目（空白と「 · 」の後ろ）でだけ折り、2 行まで（3 行目からは … で、吹き出しに全部）。読めない式は理由と直す口 */
   const FX_KEY = "tpa.calcfold.v1";

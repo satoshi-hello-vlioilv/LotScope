@@ -195,15 +195,6 @@ impl Cfg {
         Some(Cfg { m, equipments: vec![Equip { code: code.clone(), name: code, term_kbn: term }], inspect, hot })
     }
 
-    /// 取りに行く設定（状態の resigned.for。Python の受け身の係が自分の設定と比べる）
-    pub fn fetch_conf(&self) -> Value {
-        let mut o = Map::new();
-        for k in ["cm3_base_url", "init_path", "client_ip", "timeout_sec", "use_system_proxy", "fetch_engine"] {
-            o.insert(k.into(), self.m.get(k).cloned().unwrap_or(Value::Null));
-        }
-        Value::Object(o)
-    }
-
     pub fn equip(&self, code: &str) -> Option<&Equip> {
         self.equipments.iter().find(|e| e.code == code)
     }

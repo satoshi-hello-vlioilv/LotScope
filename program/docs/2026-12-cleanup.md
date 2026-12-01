@@ -5,6 +5,9 @@
 （採点〈score・evaluator〉は別の係が付ける。採点の者の無い間は `tests/test_ui_score.py` の `test_old_records_still_read` が落ちるので program/docs に置き、
 2026-12-01 に別の係が採点を付けて ui-proposals へ移した）。この段ではファイルを消していない。
 
+版 3.130.0 で採点の 1 位の案 F に採点の指摘 first_fixes 1〜8 を入れた形で作った（D〈配る ZIP の許しの並び〉は次の版）。消した物と畳んだ記録は `program/docs/SCORING_RECORDS.md`、消した名の門は `program/tests/test_sixth_table.py`。下は作る前の棚卸しの記録（歴史の節。門はこの節の中の消した名を数えない）。
+
+<!-- history -->
 ## 1. 今の数（取り出し f9f6f74・版 3.129.0・git ls-files の物）
 
 | 範囲 | ファイル | 行 | バイト |
@@ -84,3 +87,4 @@
 数はすべて `git ls-files` の物をコマンドで数えた（行は改行の数・バイトはファイルの大きさ）。名指しは採点の記録・更新履歴を除いた追跡ファイルの全文を探した。
 台本は作業用のフォルダ（採点のファイルの `measured.where`）に置いた。cargo は組んでいない（コードを読むだけで足りた）。未確かめの事は採点のファイルの
 `measured.not_measured` に書いた。
+<!-- /history -->

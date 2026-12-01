@@ -196,16 +196,6 @@ fn unquote(x: &str) -> String {
     crate::lists::unquote_path(x)
 }
 
-/// Python の int(字)（10 進。前後の空白・符号・数字の間の _。大きな数も並べ替えに使えるよう i128 で持つ。読めなければ None）
-/// Python の int(字)（窓のほかの部品が使う。page.rs・presence.rs）
-pub fn wide_int_text(x: &str) -> Option<i128> {
-    wide_int_str(x)
-}
-
-fn wide_int_str(x: &str) -> Option<i128> {
-    pyfmt::py_int(x).ok().map(|n| n.wide_saturating())
-}
-
 /// Python の int(値)（JSON の値: 真偽は 0・1、小数は 0 の向きへ切る、字は int(字)）。読めなければ None（Python は落ちる）。
 /// 版 3.104.0 から pyfmt::py_int_of の 1 つ。並べる順は Python の int と同じく大きな数も桁で比べる（PyInt の Ord。作った後の採点:
 /// 前は i128 の端へ丸め、端を超える 2 行の順が Python と変わった）
@@ -2523,7 +2513,7 @@ mod tests {
         assert_eq!(group(&v, "work"), "");
     }
 
-    /// 版 3.128.0（改良依頼 8。決め方: ui-proposals/2026-11-qualitytab の C）: 品質データ（lot）は既定でグループ「品質」に入る。
+    /// 版 3.128.0（改良依頼 8。決め方: 採点「『品質』のタブも汎用のグループに」（program/docs/SCORING_RECORDS.md の行） の C）: 品質データ（lot）は既定でグループ「品質」に入る。
     /// 行のグループが空（前の版の行・行が無い）なら既定、「-」はグループから出した印、ほかのグループの名前はそのまま。
     /// グループ「品質」をすでに作っていた人は、その頭に品質データが入る（並べていない品質はいちばん頭）
     #[test]

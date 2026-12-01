@@ -536,7 +536,7 @@
       set(fs, pv);
       if (wrap.scrollHeight > H + 1) continue;
       const rows = Math.max(...tbs.map((tb) => tb.rows.length)), spare = H - wrap.scrollHeight;
-      // 空きは行の上下に配って埋める（版 3.121.0 で上限 9 → 14px。採点 2026-11-calcpivot の built: 総計の下に約 170px の空き）
+      // 空きは行の上下に配って埋める（版 3.121.0 で上限 9 → 14px。採点「計算列を集計表・グラフで使う」（program/docs/SCORING_RECORDS.md の行） の built: 総計の下に約 170px の空き）
       if (spare > rows * 2) { set(fs, pv + Math.min(14, Math.floor(spare / rows / 2))); if (wrap.scrollHeight > H + 1) set(fs, pv); }
       return false;
     }

@@ -609,7 +609,7 @@ table.master-table.pz-table{table-layout:auto}   /* 列の幅は中身に合わ�
 .cv-meta #cvCol{width:200px}.cv-meta #cvOther{width:160px}
 .cv-lab{font-size:12.5px;font-weight:800;color:var(--muted)}
 .cv-in .cv-cands{width:110px;color:var(--muted)}
-/* 入力は 1 行 1 つの縦の表（版 3.124.0。利用者の依頼 2026-11-17 の 4: 当てる列が 2 つ以上だと札が切れた。決め方: ui-proposals/2026-11-convcols の B）。
+/* 入力は 1 行 1 つの縦の表（版 3.124.0。利用者の依頼 2026-11-17 の 4: 当てる列が 2 つ以上だと札が切れた。決め方: 採点「変換表の見切れ」（program/docs/SCORING_RECORDS.md の行） の B）。
    頭の段に見出し（入力の名前・比べ方・当てる列〈番号の順〉）と「＋ 入力」。名前・比べ方・札・× の縦の線をそろえ、札は中身の幅で、入らなければ札の中で折り返す */
 .cv-ins{display:flex;flex-direction:column;align-items:stretch;gap:3px}
 .cv-inshead{display:flex;align-items:center;gap:6px;min-height:28px;padding-left:6px}

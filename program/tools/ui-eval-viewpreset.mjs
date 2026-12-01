@@ -1,5 +1,5 @@
 // 見方（版 3.129.0。利用者の改良依頼 9 2026-11-27「変換表の適用や表示列も保存データの共有…開発者側で作った標準プリセットを適用したら変換表や表示列のカスタムも
-// 適用した状態になる」。決め方: ui-proposals/2026-11-colpreset の H）を本物の窓の画面で確かめる評価関数。
+// 適用した状態になる」。決め方: 採点「見方」（program/docs/SCORING_RECORDS.md の行） の H）を本物の窓の画面で確かめる評価関数。
 //
 //   TPA_UI_EXE=… TPA_UI_PROGRAM=<作業場所>/program node program/tools/ui-eval-viewpreset.mjs
 //
