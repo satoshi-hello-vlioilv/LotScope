@@ -755,5 +755,77 @@
    "check-all --ui-only（check-ui）": "ui-build 0・ui-check 0・ui-xss 0・ui-narrow 0・ui-dashwait 0（段の計 706 秒）。すべて通りました",
    "門の変異": "試験の中の変異（18 の幹 × 拡張子の無い形・.json つき・歴史の節の中・節の後・採点の記録・books.json・焼いた答え）が通る。本物の木で dashboard.js に「決め方: ui-proposals/2026-11-drilldown の P」を 1 行戻すと test_sixth_table が FAILED（dashboard.js:1898 を名指す）、戻すと段 ⑤ と段 ⑥ の門が OK"
   }
+ },
+ "built": {
+  "name": "作った後（版 3.130.0・commit a6e277f。比べる元 f9f6f74〈main・版 3.129.0〉）",
+  "images": "画面に出ない改良（画像は使わない。git diff・git grep・git show で現物を読み、試験と道具を自分で流して確かめた）",
+  "evaluator": "採点の係（作った者と別のエージェント）・自分でコマンドを流して確かめた（2026-12-01。決まり 2026-11-06 の 1 回だけの作った後の採点）。コードは直していない（このファイルに built を足しただけ）",
+  "reading": "物差しの読み替え（案の採点と同じ）: 順序＝門→名指しの直し→消すの並びで入ったか・チャンク＝1 版の中の塊の切り方と先送りの線引き・階層化＝狙い（使われない物を消す）が 1 つか・視覚化＝効き目と残りが数・表で見えるか・ステップ数＝手間と往復（焼き直し・Windows の CI）・考えさせない＝落とし穴（門の抜け・宙に浮く名）の少なさ・直感的＝利用者の決めと今までの型（段 ⑤ の門）に沿うか・形と色＝決まりが 1 か所か・言葉と置き場＝名指しが宙に浮かず探して当たるか・整列＝範囲の釣り合い・調子＝説明の明るさ。減点は 機能が消える＝壊れる道・状態が見えない＝割れが試験で見えない・手が増える＝往復が増える",
+  "measured": {
+   "removed": "git diff --name-status f9f6f74..HEAD: 消した 26（ui-proposals 21・ui-diff-allow 1・program/data の CSV 2・SOURCES_UNIFY_DESIGN.md 1・tls/other-ca.pem 1）＝sixth_removed.json の files と同じ。窓の関数 wide_int_text（と下請け wide_int_str）・fetch_conf を消した。76 ファイル・+1,109 −13,768 行",
+   "counts": "git ls-tree -r -l: f9f6f74 547 ファイル・52,576,554 B → HEAD 526・50,961,038 B（−21 ファイル・−1,615,516 B・−3.1%）。採点の commit 90688c7 からは 549 → 526（−23）。行（ls-files を cat | wc -l）: 341,534 → 328,877（−12,657）。配る ZIP に入る program: 304 → 283 ファイル・11,629,379 → 10,013,046 B（−1.62 MB）。作り手の申告（526・50,955,840 B・328,828 行・program 10,007,848 B）との差 5,198 B・49 行は、測った後に足した self_check_built の分で、合う",
+   "names_left": "消した名を拡張子つき・無しで git grep（焼いた答え・ui-proposals を除く）: 2026-11-* の幹・SOURCES_UNIFY_DESIGN・other-ca・fetch_conf・wide_int_text・ui-diff-allow は、SCORING_RECORDS.md・2026-12-cleanup.md・RUST_PORT_PLAN.md（どれも歴史の節の中）と名の表・門の試験だけ。CI（.github/workflows）・check-all.sh・ui-all.mjs・verify.py・desktop/bundle・app_build.py・desktop/src・program/app に消した物を読む所は 0（desktop.yml:59 の tls/ca.pem は残っている別のファイル）。equipment_master.csv・roll_master.csv は README.md:140（消したと書く文）と *_parity.rs 4 本の除く並び（理由のコメントつき）と焼いた表の場面の宣言だけ",
+   "gates": "(cd program && python -m unittest -v tests.test_fifth_table tests.test_sixth_table): 7 件 ok・skip なし（test_the_table_is_every_removed_file_name も commit 4309e8d..a1d669f を読んで流れた）。変異を本物の木で 6 つ（desktop/src/lot.rs の末尾に 1 行足して流し、戻した）: 「ui-proposals/2026-11-readcol の P」「fetch_conf」「ui-diff-allow/2026-11-stage4c.json」「tests/fixtures/tls/other-ca.pem」「docs/SOURCES_UNIFY_DESIGN.md」は sixth が FAILED（効く）。「旧 program/data/equipment_master.csv を読む」は sixth も fifth も OK（どちらの門も見ない＝割れ 1）。戻した後 git status は空",
+   "fifth_fix": "test_fifth_table の later（sixth_removed.json の files の名を除く）が除くのは 2026-11-stage4c.json・equipment_master.csv・other-ca.pem・roll_master.csv の 4 つ（f9f6f74 では live で除かれていた物と同じ）。凍った 1 組の commit の比べは前と同じ強さで残り、門は弱まっていない。ただし CSV の 2 つは sixth の stems にも無いので、どの門も名指しを見なくなった（割れ 1）",
+   "records": "消した 12 の JSON を git show f9f6f74 で取り出し ui_score.decide に流した: 判定（選ぶ 9・当てた 1・届かずに選ぶ 2）・決めた案と 1 位の点（82.1・85.8・83.6・81.7・81.6・82.4・83.0・80.8・84.6・68.8・70.3）・作った後の点（83.6・81.8・81.6・82.7・86.5・84.5・85.6・87.3・86.4・86.3、stage5 58.3、stage4d は built なし）・回の数・決まり・版（3.120.0〜3.129.0・3.118.3・3.119.0）と、記録の commit の最初と最後（git log f9f6f74 -- <元の置き場>）が SCORING_RECORDS.md の表と全部合う。窓の stage4c の行だけ commit の欄が無い（5e8bf60。割れ 2）",
+   "bless": "python program/tools/bless.py --check: 「焼いた表は古くありません（35 本・41 ファイル）」終了コード 0。baked の差は books.json（sources 3 本から data/roll_master.csv を外す・about と why の名指しの直し）と routes・pivot・dashboard.json の sources の \"data/roll_master.csv\" の指紋 1 行ずつを消しただけで、答えの差は 0",
+   "py": "(cd program && python -m unittest discover -s tests -t .): 終了コード 0・Ran 97・OK。python -m unittest discover -s desktop/bundle -t desktop/bundle: Ran 13・OK",
+   "lint": "ruff 0.15.20（PATH=/usr/local/bin）: All checks passed・0。bash program/tools/js-check.sh: 0。python -m compileall -q program: 0",
+   "cargo": "空き 14 GB を見てから CARGO_TARGET_DIR=/home/user/LotScope/target-score130・CARGO_PROFILE_DEV_DEBUG=0 で: cargo fmt --check 0・cargo clippy --locked --all-targets -- -D warnings 0・TPA_NO_PYTHON=1 cargo test --locked --no-fail-fast --test routes_parity --test pivot_parity --test dash_parity --test ops_parity: 4 本とも test result: ok（CSV と sources に触った本）。作業フォルダは消した（空き 13 GB に戻った）。窓の全部の本と check-all・--ui は流していない（作り手の記録を読んだだけ）"
+  },
+  "result": {
+   "score": {
+    "order": 9,
+    "chunk": 8,
+    "hierarchy": 8,
+    "visual": 7,
+    "steps": 8,
+    "effortless": 6,
+    "intuitive": 8,
+    "form": 7,
+    "place": 7,
+    "layout": 8,
+    "tone": 8
+   },
+   "minus": [
+    {
+     "kind": "hidden_state",
+     "where": "割れ 1: program/data/equipment_master.csv・roll_master.csv の名指しを見る門が無い。desktop/src/lot.rs の末尾に「// 旧 program/data/equipment_master.csv を読む」を足すと test_sixth_table も test_fifth_table も OK（sixth_removed.json の about が CSV を stems から外し、test_fifth_table.py:90〜93 の later が fifth の比べからも外した）。fifth の later のコメント「段 ⑥ の表と門が持つ」は CSV については事実と違う"
+    }
+   ],
+   "seen": "1. first_fixes 1〜8 は全部入っている: (1) 段 ⑥ の門 test_sixth_table.py と sixth_removed.json（幹 18・ファイル 26。宣言の表で commit の sha を持たない）、変異の試験と本物の木の変異 5 つが効く。(2) 2026-10-* の幹と templates/index.html に触っていない（表の about に理由）。(3) 要約は program/docs/SCORING_RECORDS.md（.md・歴史の節）で、題・決まり・判定・案と点・作った後の点・版・commit を持ち、元の記録と合う。(4) ui-proposals と 2026-11-stage2b.mjs は残し、CLAUDE.md の旧い記録の文を今に合わせ、畳む決まりと段 ⑥ の門を書いた。(5) books.json の 3 本から CSV を外して --re-source、答えの差 0・--check 古くない・4 本の表だけの試験 ok、*_parity.rs の除く並びに理由のコメント、README:140 を直した、版 3.130.0 と RELEASE（test_version が通る）。(6) 名指しの直し 33 ファイル（desktop/src のコメント 4 は fmt・clippy 0）。(7) wide_int_text・wide_int_str・fetch_conf を消し、使い手 0 を grep で確かめ、clippy -D warnings 0。other-ca.pem を消した（CI は ca.pem だけを読む）。(8) D はしていない。2. 割れ: (a) CSV の名を見る門が無い（fifth の later と sixth の stems の除外が重なった。fifth の later のコメント「段 ⑥ の表と門が持つ」は CSV については事実と違う）。(b) SCORING_RECORDS.md の stage4c の行の commit の欄が空。(c) 置き換えたコメントの題が「『品質』のタブも汎用のグループに」（CLAUDE.md:130・bundle.rs:2516・lotlist.css:480・app.js:1079・:1121・lotlist.js:2117・master-sources.js:126・ui-harness.mjs:617）で、表の題「「品質」のタブも汎用のグループに・2 段の見出し…」と鉤括弧が違い、写して探すと当たらない。(d) fifth の test_the_table_is_every_removed_file_name の説明（docstring）が「今も追跡している名を除いた物」のままで、後の版で消した名も除くことを言っていない。(e) 片付けの版で、配る program に 90 行の棚卸しの文書 program/docs/2026-12-cleanup.md を足した（中身は採点のファイルと重なる。歴史の節）。3. 良い所: 消す物の全部が名指し 0 を門で確かめてから消え、窓の答え・焼いた答えは替わらず、Windows の CI の往復も増えない。数（−21 ファイル・−1.6 MB・−12,657 行）が採点のファイルにある"
+  },
+  "cracks": [
+   {
+    "id": "1",
+    "what": "CSV 2 つの名指しをどの門も見ない",
+    "where": "program/tests/test_sixth_table.py（STEMS に無い）・program/tests/test_fifth_table.py:90〜93（later で除く）・sixth_removed.json の about",
+    "fix": "test_sixth_table に CSV の名（equipment_master.csv・roll_master.csv）を数える試験を足す: 許すのは desktop/tests/baked/ の焼いた表・*_parity.rs の bk.exclude の行・README.md:140 の 1 文（か歴史の節）だけ（ファイル:行の型の許しの並び）。変異: desktop/src に 1 行戻すと落ちる。fifth の later のコメントを「CSV は段 ⑥ の CSV の試験が見る」に直す"
+   },
+   {
+    "id": "2",
+    "what": "SCORING_RECORDS.md の stage4c の行に記録の commit が無い",
+    "where": "program/docs/SCORING_RECORDS.md の表の最後の行（「前の版の相手は 3.119.0 で消した」）",
+    "fix": "commit の欄に 5e8bf60（git log f9f6f74 -- program/tools/ui-diff-allow/2026-11-stage4c.json）を書き、理由は決めた案の欄へ移す。試験に「表の各行の commit の欄が sha の形（7 桁以上の 16 進）で、その commit が元の置き場を含む」を足すとよい（git の取り出しが浅ければ skip）"
+   },
+   {
+    "id": "3",
+    "what": "コメントの題の鉤括弧が表と違う",
+    "where": "CLAUDE.md:130・desktop/src/bundle.rs:2516・program/app/static/css/lotlist.css:480・program/app/static/js/app.js:1079・:1121・lotlist.js:2117・master-sources.js:126・program/tools/ui-harness.mjs:617（『品質』）と SCORING_RECORDS.md の題（「品質」）",
+    "fix": "表の題を『品質』のタブも汎用のグループに… と書き替える（入れ子の鉤括弧の決まりにそろえる）か、コメントを表の字のままにする。試験: 「採点「…」（program/docs/SCORING_RECORDS.md の行）」の題が全部、表のどれかの題の頭と一致する（test_sixth_table に足す）"
+   },
+   {
+    "id": "4",
+    "what": "段 ⑤ の試験の説明が古い",
+    "where": "program/tests/test_fifth_table.py:81 の docstring",
+    "fix": "「…今も追跡している名と、後の版で消した名（sixth_removed.json の files）を除いた物」に直す"
+   },
+   {
+    "id": "5",
+    "what": "片付けの版で配る program に棚卸しの文書 90 行を足した（採点のファイルと重なる）",
+    "where": "program/docs/2026-12-cleanup.md",
+    "fix": "次の片付けで SCORING_RECORDS.md へ 1 行に畳むか、採点のファイルの inventory を正にして文書は消す（今の版で直すなら名指し 2 か所〈sixth_removed.json の about は採点のファイルを指すので不要〉と RELEASE を直す）。減点はしない（歴史の節で、門と矛盾しない）"
+   }
+  ]
  }
 }
