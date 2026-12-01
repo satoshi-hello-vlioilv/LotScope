@@ -1,4 +1,4 @@
-// 評価関数（開発用）: 品質データもほかのデータ元と同じ汎用のデータに（版 3.122.0。利用者の改良依頼 2026-11-17 の 2。決め方: ui-proposals/2026-11-qualitygroup の K）。
+// 評価関数（開発用）: 品質データもほかのデータ元と同じ汎用のデータに（版 3.122.0。利用者の改良依頼 2026-11-17 の 2。決め方: 採点「品質データもほかのデータ元と同じ汎用のデータに」（program/docs/SCORING_RECORDS.md の行） の K）。
 //   node program/tools/ui-eval-qualitygroup.mjs
 // データ元が多い形（台帳 8・工程 2・マスタ 2・結合した表 1。ui-harness の manySources）で:
 // ① 品質の行: ⠿ がある（引ける）・見出しのタブは押せない錠つきのスイッチ・右クリックのメニューに「グループ（押すと移す）」のまとまりと今のグループの ✓・
@@ -81,7 +81,7 @@ try {
     const foot = m1.filter((x) => x.kind === "tm-foot").map((x) => x.text);
     check(`① ${tag} 薄い「見出しのタブに出さない」は無く、最後の 1 行で「消す・タブを外すはできません」`,
       !m1.some((x) => /見出しのタブに出/.test(x.text)) && foot.length === 1 && /消す・タブを外すはできません/.test(foot[0]), m1);
-    // 版 3.130.0（採点 2026-11-qualitytab の built_2 の勧め）: 最後の説明は 2 行以内で、語の途中で折れない（行ごとの字の並びが 1 行の箱に収まる・はみ出さない）
+    // 版 3.130.0（採点「『品質』のタブも汎用のグループに」〈program/docs/SCORING_RECORDS.md の行〉の built_2 の勧め）: 最後の説明は 2 行以内で、語の途中で折れない（行ごとの字の並びが 1 行の箱に収まる・はみ出さない）
     // 行の数は字（テキストの節）の箱の縦の中心を 6px より離れた所で分けて数える（字の形の違う字が混ざっても 1 行は 1 と数える）
     const fl = await p.$eval(".tpa-menu .tm-foot", (f) => { const count = (el) => { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), cs = []; let t; while ((t = w.nextNode())) { if (!t.textContent.trim()) continue; const rg = document.createRange(); rg.selectNodeContents(t); for (const q of rg.getClientRects()) if (q.width > 0) cs.push((q.top + q.bottom) / 2); }
       cs.sort((a, b) => a - b); return cs.reduce((n, c, i) => n + (i && c - cs[i - 1] > 6 ? 1 : 0), cs.length ? 1 : 0); };

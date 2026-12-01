@@ -1,5 +1,5 @@
 //! 変換表の履歴（版 3.125.0。利用者の改良依頼 2026-11-17 の 5「間違って同梱版に戻されないか心配・全体と一部の表のバックアップ・
-//! いつのデータに戻してどうなるのか」。決め方: program/tools/ui-proposals/2026-11-convbackup.json の案 F）。
+//! いつのデータに戻してどうなるのか」。決め方: 採点「変換表のバックアップと戻す」（program/docs/SCORING_RECORDS.md の行） の案 F）。
 //!
 //! ```text
 //! 置き場  … 変換表（conversions）と同じ置き場の conversions.history/（共有するなら共有のフォルダ、しないなら data/）

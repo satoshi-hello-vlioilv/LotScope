@@ -579,7 +579,7 @@ export const STATES = [
   }, "[data-next], #srAdd"],
   // 版 3.54.0: データ元が多い形（利用者の画面と同じ台帳のマスタ 10 件・結合した表 1 件。見出しのタブに出さない物も）。master-sources-many-off が片付ける
   ["master-sources-many", async (p) => { await manySources(p, true); await tab(p, "equipment"); await sleep(300); await tab(p, "sources"); await sleep(1300); }, "[data-next], #srAdd"],
-  // 版 3.122.0: 品質データもほかのデータ元と同じ汎用のデータに（消せないが、グループに入れる・移す。決め方: ui-proposals/2026-11-qualitygroup の K）:
+  // 版 3.122.0: 品質データもほかのデータ元と同じ汎用のデータに（消せないが、グループに入れる・移す。決め方: 採点「品質データもほかのデータ元と同じ汎用のデータに」 の K）:
   // qg-list（表の頭へ送った所）→ 品質の行を右クリックしたメニュー（グループ（押すと移す）のまとまり）→ 「工程」を押した後（移した直後の帯）
   // → 品質の欄の「名前とタブ」（グループの札・押せない消す）→ 見出しの「工程 › 品質」のタブ（1 手で品質）→ 札の「スラブ」→ 札の「品質」を右クリック（何も出ない）。
   // qg-off が品質をグループなしの頭へ戻し、マスタ管理のデータ元へ戻る（次の master-sources-many-off のため）
@@ -614,7 +614,7 @@ export const STATES = [
     await sleep(800); await p.evaluate(() => showScreen("list")); await sleep(300);
     await p.click("#masterBtn"); await sleep(900); await tab(p, "sources"); await sleep(900);
   }, "[data-next], #srAdd"],
-  // 改良依頼 8（2026-11-27。版 3.128.0。決め方: ui-proposals/2026-11-qualitytab の C）: 「品質」のタブも汎用のグループに（2 段の見出し）。
+  // 改良依頼 8（2026-11-27。版 3.128.0。決め方: 採点「『品質』のタブも汎用のグループに」 の C）: 「品質」のタブも汎用のグループに（2 段の見出し）。
   // 品質関係のデータ元 2 つ（クレーム台帳・検査成績。役割 品質・グループ「品質」。ファイルは無い作り物）を足し、qt-add（データ元の表）→
   // qt-tabs（見出しの「品質」のタブと 2 段目の札〈品質データ・クレーム台帳・検査成績〉）→ qt-card（2 段目の札「クレーム台帳」）→ qt-src（データ元の表の頭）
   // → qt-menu（品質データの行を右クリック）→ qt-edit（品質データの欄。題が見える位置へ送る）→ qt-addform（2 段目の「＋ データ元を足す」で開いた足す欄。グループ「品質」）
@@ -736,7 +736,7 @@ export const STATES = [
     }
     await p.click("[data-cvb-diff]", { timeout: 1500 }).catch(() => {}); await sleep(700);
   }, "[data-next], [data-cv-save]"],
-  // 2 回目（2026-11-convbackup の rounds[1]）: 表の頭の「この表の履歴 ▾」（[data-cvb-th]）を押した所。今と 1 回目の案は何も起きない
+  // 2 回目（採点「変換表のバックアップと戻す」 の rounds[1]）: 表の頭の「この表の履歴 ▾」（[data-cvb-th]）を押した所。今と 1 回目の案は何も起きない
   ["cvb-th", async (p) => {
     await p.click("[data-cvb-close]", { timeout: 800 }).catch(() => {}); await sleep(200);
     await p.click("[data-cvb-th]", { timeout: 1500 }).catch(() => {}); await sleep(700);
@@ -1299,7 +1299,7 @@ export const STATES = [
     await p.evaluate(async () => { TPA.local.set("tpa.lotlist.layout.v1", {}); TPA.local.set("tpa.lotlist.pivot.v1", {}); TPA.local.set("tpa.dash.v1", {}); await TPA.saveUiState(); });
     await p.goto(p.url().replace(/#.*$/, "") + "#screen=list"); await p.reload(); await sleep(1500);
   }, "[data-next], #llSearch"],
-  // 2026-11 読み替えの列（利用者の改良依頼 2026-11-17 の 3「表示列の読み替えルールのさらなる汎用化」。比べは ui-proposals/2026-11-readcol）:
+  // 2026-11 読み替えの列（利用者の改良依頼 2026-11-17 の 3「表示列の読み替えルールのさらなる汎用化」。比べは 採点「読み替えルールだけで作る列」）:
   // 品質の表「仕掛」に、式の無い作った列「管理区分」と読み替えルール「管理区分」（合金・板厚を条件に 5052厚板・3000系・その他）を付けた形（READCOL）。
   // readcol-list（一覧の 管理区分 の列）→ readcol-cols（表示列の窓で 管理区分 を選び ③ 読み替え を開いた所）→ readcol-rule（「ルールを編集」の窓）
   // → readcol-new（「＋ 列を作る」で新しい列「区分」を足した直後に開く作り方の窓）。readcol-off が片付ける。--from readcol-list で撮る
@@ -1369,7 +1369,7 @@ export const STATES = [
     await p.goto(p.url().replace(/#.*$/, "") + "#screen=list"); await p.reload(); await sleep(1200);
   }, "[data-next], #llSearch"],
   // 利用者の改良依頼 9（2026-11-27。表示列・変換表の当て方をダッシュボードのように保存して共有し、開発者の標準プリセットを当てると一度に当たる。
-  // 比べは ui-proposals/2026-11-colpreset）。--from cp-list で撮る:
+  // 比べは 採点「見方」（program/docs/SCORING_RECORDS.md の行））。--from cp-list で撮る:
   // cp-list … 品質の表「仕掛」に計算列 4 つ（CALC_LAYOUT）を作り、表示列の窓の「まとめて当てる」で変換表（課名）も当てて保存した一覧（自分でカスタムした形）・
   // cp-open … 案の入口を開いた所（案の window.__cpOpen。今は「書式 ▾」〈共有の書式〉の面）・
   // cp-save … いまの表示列を名前を付けて置く所（window.__cpSave。今は表示列の窓の「保存した設定・書き出し ▾」〈この PC だけ〉）・

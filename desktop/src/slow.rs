@@ -1,4 +1,4 @@
-//! 試験と撮る道具だけの「遅くする口」（版 3.118.3。段 ④ の 4 つ目。採点 `program/tools/ui-proposals/2026-11-stage4d.json` の案 A）。
+//! 試験と撮る道具だけの「遅くする口」（版 3.118.3。段 ④ の 4 つ目。採点「遅くする口を窓へ」（program/docs/SCORING_RECORDS.md の行） の案 A）。
 //!
 //! 待っている所（ダッシュボードの待ちの印・写している間の札）を本物の段の道（GET /api/dashboard/progress）で撮る・確かめるため、
 //! Python の開発用サーバー（前の Python の開発用サーバー の slow_down）と**同じ 4 つの差し込み口・同じ鍵**を置く:

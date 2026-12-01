@@ -1,4 +1,4 @@
-//! 一覧の「見方」の道（版 3.129.0。利用者の改良依頼 9 2026-11-27。決め方: ui-proposals/2026-11-colpreset の H）:
+//! 一覧の「見方」の道（版 3.129.0。利用者の改良依頼 9 2026-11-27。決め方: 採点「見方」（program/docs/SCORING_RECORDS.md の行） の H）:
 //!
 //! ```text
 //! GET    /api/views?target=&source=&table=  … その表の見方の並び（自分だけ → 全員（共有）→ 全員の既定）・★標準（standardId）・書けるか。

@@ -1,5 +1,5 @@
 {
- "about": "焼いた本 35 本の行き先（版 3.117.0。版 3.119.0〈段 ⑤〉で答え合わせ役〈Python の道〉と keep の本を消した）。phase: 3.115.0〜3.117.2 は窓が焼いた表で比べる本（焼いた版。理由は why。段 ④ の入口までを小さい版 4 つに刻む: 3.117.0 起こしたままの相手と equipgroups・lotdsp／3.117.1 ③-6 と schedule／3.117.2 場面の台本と pivot・routes・dashboard・ops／3.117.3 Windows の切り替えと凍らせる写し。採点 2026-11-stage3f の記録は版 3.119.0 で片付けた）。sources は焼いた時の指紋を取る元（tools/bless.py --check が今の元と比べる。版 3.119.0 から消した答え合わせ役は入れない: 残るのは場面の台本・作り物・画面の型など）。maxMB は表の大きさの上限（UTF-8 のバイト。無ければ 1.5 MB。大きい本は理由を why に書く）。bakedPhases は焼いてある版の並び（tools/bless.py・tools/ci-shape.py・tests/test_baked_tables.py はここから読む。版 3.117.0 の作った後の直し: 前は 3 か所に同じ並びを書いた）。sceneTimesWhy は、場面のファイルの更新時刻が今から 10 分より離れていてよい理由（無い本でそういうファイルがあれば bless.py --check が知らせる: 取り出しのファイルの時刻を写していないか）。windows（版 3.117.3）は Windows の表だけの形（TPA_NO_PYTHON=1。表の宣言から場面を作る段 ④ の後の形）の札: table は焼いた表（posix の答えに tests/baked/nt/<表>.json の Windows の上書きを重ねた形）と比べて落とす本、measure はまだ測るだけの本（Windows の CI の測りの記録を tools/bless.py --take-nt で取り込むと table になる）",
+ "about": "焼いた本 35 本の行き先（版 3.117.0。版 3.119.0〈段 ⑤〉で答え合わせ役〈Python の道〉と keep の本を消した）。phase: 3.115.0〜3.117.2 は窓が焼いた表で比べる本（焼いた版。理由は why。段 ④ の入口までを小さい版 4 つに刻む: 3.117.0 起こしたままの相手と equipgroups・lotdsp／3.117.1 ③-6 と schedule／3.117.2 場面の台本と pivot・routes・dashboard・ops／3.117.3 Windows の切り替えと凍らせる写し。段 ④ の入口の採点の記録は版 3.119.0 で片付けた）。sources は焼いた時の指紋を取る元（tools/bless.py --check が今の元と比べる。版 3.119.0 から消した答え合わせ役は入れない: 残るのは場面の台本・作り物・画面の型など）。maxMB は表の大きさの上限（UTF-8 のバイト。無ければ 1.5 MB。大きい本は理由を why に書く）。bakedPhases は焼いてある版の並び（tools/bless.py・tools/ci-shape.py・tests/test_baked_tables.py はここから読む。版 3.117.0 の作った後の直し: 前は 3 か所に同じ並びを書いた）。sceneTimesWhy は、場面のファイルの更新時刻が今から 10 分より離れていてよい理由（無い本でそういうファイルがあれば bless.py --check が知らせる: 取り出しのファイルの時刻を写していないか）。windows（版 3.117.3）は Windows の表だけの形（TPA_NO_PYTHON=1。表の宣言から場面を作る段 ④ の後の形）の札: table は焼いた表（posix の答えに tests/baked/nt/<表>.json の Windows の上書きを重ねた形）と比べて落とす本、measure はまだ測るだけの本（Windows の CI の測りの記録を tools/bless.py --take-nt で取り込むと table になる）",
  "bakedPhases": [
   "3.115.0",
   "3.116.0",
@@ -23,7 +23,7 @@
     "seeds_parity"
    ],
    "sources": [],
-   "why": "場面の答え 2 試験を焼く。錠の取り合い 3 試験（窓と前の版の Python）は版 3.119.0 で凍らせた写しと一緒に消した（最後に流した記録は採点 2026-11-stage5 の built_plan）。人の表 seeds_cases.json は第 2 の線"
+   "why": "場面の答え 2 試験を焼く。錠の取り合い 3 試験（窓と前の版の Python）は版 3.119.0 で凍らせた写しと一緒に消した（最後に流した記録は採点「段 ⑤ 不要になったファイルの片付け」（program/docs/SCORING_RECORDS.md の行） の built_plan）。人の表 seeds_cases.json は第 2 の線"
   },
   "mirror": {
    "phase": "3.115.0",
@@ -216,8 +216,7 @@
     "tests/lotlist_fixture.py",
     "tests/schedule_fixture.py",
     "tests/scene_files.py",
-    "data/roll_master.json",
-    "data/roll_master.csv"
+    "data/roll_master.json"
    ],
    "why": "開発用サーバー（前の Python の開発用サーバーの build）の場面の本（版 3.117.2 で焼いた）。場面の SQLite は標準の部品だけの台本 tests/ui_scene.py が作業フォルダの下に作り（前は /tmp/tpa-ui-*）、表は指紋だけを持つ。開発用サーバーと答え合わせ役は同じ台本の関数を呼ぶ。キーは呼んだ順の番号から（ui_scene.key_makers）・作り物の CM3 は起こさない（閉じた口 :1）・場面のファイルID は @FID・変換表の版の印は @REV（取り出した時刻から作る字）。Python だけの写し（cache・local）・Python の MasterStore の instance_id・同梱を写しただけの roll_master は場面の宣言に持たない（台本が写す。同梱を変えたら --check が古いと言うよう sources に入れた）。詰めた形。登録の後にファイルが無くなる SL3 は消さずに keep/ へ握ったまま移す（前は消した SL3 のファイル番号を後で作る BAD が ext4 と tmpfs で使い回すかが違い、SL3 は 404・BAD は 503 の答えが入れ替わった。名前つきの歩で言う）。かかった ms（timing.server）は親の鍵が timing のときだけそろえる。HOT は書いた後も 40 時間前のまま（名前つきの歩: 一覧の写しの様子が stale=true）"
   },
@@ -232,8 +231,7 @@
     "tests/lotlist_fixture.py",
     "tests/schedule_fixture.py",
     "tests/scene_files.py",
-    "data/roll_master.json",
-    "data/roll_master.csv"
+    "data/roll_master.json"
    ],
    "why": "開発用サーバー（前の Python の開発用サーバーの build）の場面の本（版 3.117.2 で焼いた）。場面の SQLite は標準の部品だけの台本 tests/ui_scene.py が作業フォルダの下に作り（前は /tmp/tpa-ui-*）、表は指紋だけを持つ。開発用サーバーと答え合わせ役は同じ台本の関数を呼ぶ。キーは呼んだ順の番号から（ui_scene.key_makers）・作り物の CM3 は起こさない（閉じた口 :1）・場面のファイルID は @FID・変換表の版の印は @REV（取り出した時刻から作る字）。Python だけの写し（cache・local）・Python の MasterStore の instance_id・同梱を写しただけの roll_master は場面の宣言に持たない（台本が写す。同梱を変えたら --check が古いと言うよう sources に入れた）。詰めた形。ひげの端の近くの値を作る四分位は台本が標準の部品で数え、答え合わせ役が pivot.describe と同じかを確かめる"
   },
@@ -302,8 +300,7 @@
     "tests/lotlist_fixture.py",
     "tests/schedule_fixture.py",
     "tests/scene_files.py",
-    "data/roll_master.json",
-    "data/roll_master.csv"
+    "data/roll_master.json"
    ],
    "why": "開発用サーバー（前の Python の開発用サーバーの build）の場面の本（版 3.117.2 で焼いた）。場面の SQLite は標準の部品だけの台本 tests/ui_scene.py が作業フォルダの下に作り（前は /tmp/tpa-ui-*）、表は指紋だけを持つ。開発用サーバーと答え合わせ役は同じ台本の関数を呼ぶ。キーは呼んだ順の番号から（ui_scene.key_makers）・作り物の CM3 は起こさない（閉じた口 :1）・場面のファイルID は @FID・変換表の版の印は @REV（取り出した時刻から作る字）。Python だけの写し（cache・local）・Python の MasterStore の instance_id・同梱を写しただけの roll_master は場面の宣言に持たない（台本が写す。同梱を変えたら --check が古いと言うよう sources に入れた）。詰めた形。更新が止まった HOT の更新時刻は台本を流した時の 40 時間前（古さのしきい 36 時間を越える。決めた暦の日にすると古さの時間 ageHours が流す日ごとに替わる）。写しの様子は元の場所・間隔・しきい・写したか・古いか（stale）・届かないか・理由を比べ、時刻と ageHours の数は比べない（common::mirror_part）。HOT の写しの様子は窓と比べる相手のどちらも stale=true を名前つきの確かめで見る"
   },
