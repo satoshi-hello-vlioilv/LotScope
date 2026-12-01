@@ -122,10 +122,12 @@ function placeMovedBar(d) {
 function movedBar(d) {
   const m = lastMove, s = m && d.items.find((x) => x.key === m.key);
   if (!s) return "";
-  // 版 3.127.0: 見出しのタブの字はどの幅でも食い違わない言い方に。版 3.128.0: 札はグループのタブの 2 段目（見出しから続く段）
-  const where = !s.listed ? "見出しのタブには出していません" : m.to ? `見出しの「${escapeHtml(m.to)}」のタブの 2 段目の札で開きます` : "見出しに 1 つのタブで出ます";
+  // 版 3.127.0: 見出しのタブの字はどの幅でも食い違わない言い方に。版 3.128.0: 札はグループのタブの 2 段目（見出しから続く段）。
+  // 帯は 1 段（作った後の採点 2026-11-qualitytab の built: 1280 で語の途中で折れた）: 言葉を短くし、入りきらないときは「…」で詰めて全文は説明の札に
+  const where = !s.listed ? "見出しのタブには出していません" : m.to ? `「${escapeHtml(m.to)}」のタブの 2 段目の札で開きます` : "見出しに 1 つのタブで出ます";
+  const more = `${where}${m.views.length ? `・結合した表「${escapeHtml(m.views.join("・"))}」も一緒に移りました` : ""}`;
   return `<div class="sr-moved" id="srMoved" role="status"><b>✓ ${escapeHtml(s.name)}を${m.to ? `「${escapeHtml(m.to)}」` : "グループなし"}へ移しました</b>`
-    + `<span>${where}${m.views.length ? `・結合した表「${escapeHtml(m.views.join("・"))}」も一緒に移りました` : ""}</span>`
+    + `<span title="${more.replace(/<[^>]*>/g, "")}">${more}</span>`
     + `<button type="button" class="sr-mundo" data-sr-undo>元に戻す</button><button type="button" class="sr-mx" data-sr-mx aria-label="帯を閉じる" title="帯を閉じる">×</button></div>`;
 }
 async function renderSources({ notice = null, keepMove = false } = {}) {
@@ -591,7 +593,7 @@ function formOf(s, can, isView = false) {
   const nameSec = `<label><span>表示名${s && s.builtin ? "（空なら元の名前）" : ""}</span><input class="ps-input" data-sr="name" value="${escapeHtml(v.name)}" placeholder="${view ? "例: 品質＋製造条件" : s && s.builtin ? escapeHtml(s.name) : "例: 製造条件マスタ"}" maxlength="24"${dis}></label>`
     + (view ? `<label><span>元（この表の行）</span><select data-sr="base"${dis}${s ? ' title="元を替えるときは、結合した表を作り直してください"' : ""}>${bases.map((b) => `<option value="${escapeHtml(b.key)}"${b.key === curBase ? " selected" : ""}${s && b.key !== curBase ? " disabled" : ""}>${escapeHtml(b.name)}${b.listed ? "" : "（出さない）"}</option>`).join("")}</select></label>`
       : s && s.builtin ? "" : `<label><span>役割</span><select data-sr="role"${dis}>${opt(d.roles, v.role)}</select></label>`)
-    + (fixedTab(s) && s.key === "lot" ? `<p class="ps-hint">${escapeHtml(v.name)}は消せません。グループ（既定は「${escapeHtml(s.groupDefault || "品質")}」）・並び・名前・タブを出す人は、ほかのデータ元と同じに変えられます（グループなしへ移すと、見出しに決まったタブが戻ります）。</p>`
+    + (fixedTab(s) && s.key === "lot" ? `<p class="ps-hint">${escapeHtml(v.name)}は消せません。グループ・並び・名前・タブを出す人は、ほかのデータ元と同じに変えられます（グループなしへ移すと、見出しに${escapeHtml(v.name)}のタブが戻ります）。</p>`
       : fixedTab(s) ? `<p class="ps-hint">見出しのタブ「${escapeHtml(v.name)}」はアプリの決まったタブなので、外せません（出す人はアクセス権限の「見出しのタブ」で決めます）。${groupable(s) ? "グループに入れると、そのグループのタブの中に札で並びます。" : ""}</p>`
       : `<label><span>見出しのタブ</span><select data-sr="listed"${dis}><option value="1"${v.listed ? " selected" : ""}>出す</option><option value="0"${v.listed ? "" : " selected"}>出さない（結合・ダッシュボードだけに使う）</option></select></label>`)
     + (groupable(s, view) ? groupField(v, groups, dis) : "");

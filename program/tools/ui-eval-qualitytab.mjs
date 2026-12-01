@@ -14,7 +14,7 @@
 //    グラデーションの両端 #1c3550・#2b5f79）と 4.5 以上。選んだ見出しのタブの字も 4.5 以上
 // ⑧ 欄を開くと題（品質データ）が見える位置へ送る（表を下まで送ってから「変える…」）
 // ⑨ タブの権限: 品質データを出さない人（hiddenTabs に lot）は #tabList が出ず、グループ「品質」は残りの 2 つで汎用のタブ
-// ⑩ 3 つの大きさ（1728・1536・1280）: 見出しの帯が窓に収まり右端の「終了」が見える・「品質」のタブが「ほか」に入らない・2 段目が 1 段で札の字が切れない
+// ⑩ 3 つの大きさ（1728・1536・1280）: 見出しの帯が窓に収まり右端の「終了」が見える・「品質」のタブが「ほか」に入らない・2 段目が 1 段で札の字が切れない・最後のタブと状態の札の間が 8px 以上
 // 全部合えば終了コード 0。
 import { launch, sleep, parseView, qualitySources } from "./ui-harness.mjs";
 
@@ -72,9 +72,12 @@ try {
     const hd = await p.evaluate(() => { const h = document.querySelector("header"), q = [...h.querySelectorAll("button")].pop(), bar = document.querySelector("#llEquipBar");
       return { over: h.scrollWidth > h.clientWidth + 1, right: Math.round(q.getBoundingClientRect().right), W: innerWidth, more: document.querySelector("#tabList").hidden,
         barH: Math.round(bar.getBoundingClientRect().height), cut: [...bar.querySelectorAll(".eq-chip, .eq-manage")].filter((x) => !x.hidden).some((x) => x.scrollWidth > x.clientWidth + 1),
-        barOver: bar.scrollWidth > bar.clientWidth + 1 }; });
+        barOver: bar.scrollWidth > bar.clientWidth + 1,
+        gap: (() => { const t = [...document.querySelectorAll(".screen-tabs > *")].filter((x) => !x.hidden && getComputedStyle(x).display !== "none").pop();
+          return Math.round(document.querySelector(".header-right").getBoundingClientRect().left - t.getBoundingClientRect().right); })() }; });
     check(`⑩ ${tag} 見出しの帯が窓に収まり右端が見える・「品質」のタブが「ほか」に入らない`, !hd.over && hd.right <= hd.W && !hd.more, hd);
     check(`⑩ ${tag} 2 段目が 1 段（高さ 46px 以下）で札とボタンの字が切れない・横にはみ出さない`, hd.barH <= 46 && !hd.cut && !hd.barOver, hd);
+    check(`⑩ ${tag} 見出しの最後のタブと状態の札（データ元: …）の間が 8px 以上（${hd.gap}px）`, hd.gap >= 8, hd);
     // ⑦
     const ct = await p.evaluate(`(() => { const C = ${CONTRAST}; const ends = ["rgb(28, 53, 80)", "rgb(43, 95, 121)"];
       const bar = document.querySelector("#llEquipBar"), out = [];

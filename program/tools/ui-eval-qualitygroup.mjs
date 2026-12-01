@@ -39,7 +39,9 @@ const header = (p) => p.evaluate(() => {
   const h = document.querySelector("header"), q = [...h.querySelectorAll("button")].pop();
   // 品質データの入ったグループのタブは前の決まったタブ #tabList（版 3.128.0。名前がグループの名前）
   const tab = (s) => document.querySelector(`.screen-tabs [data-screen="${s}"]`) || (s.startsWith("grp:") && document.querySelector("#tabList .tab-name")?.textContent === s.slice(4) ? document.querySelector("#tabList") : null);
+  const last = [...document.querySelectorAll(".screen-tabs > *")].filter((x) => !x.hidden && getComputedStyle(x).display !== "none").pop();
   return { over: h.scrollWidth > h.clientWidth + 1, right: q.getBoundingClientRect().right, W: innerWidth,
+    gap: Math.round(document.querySelector(".header-right").getBoundingClientRect().left - last.getBoundingClientRect().right),
     hidden: [...document.querySelectorAll(".screen-tabs [data-screen][hidden]")].map((b) => b.dataset.screen),
     list: document.querySelector("#tabList .tab-name")?.textContent || "", grp: tab("grp:工程") ? { shown: !tab("grp:工程").hidden && getComputedStyle(tab("grp:工程")).display !== "none", cur: tab("grp:工程").querySelector(".tab-cur")?.textContent || "",
       curShown: !!tab("grp:工程").querySelector(".tab-cur") && getComputedStyle(tab("grp:工程").querySelector(".tab-cur")).display !== "none", sel: tab("grp:工程").getAttribute("aria-selected") } : null };
@@ -92,18 +94,20 @@ try {
     const bar = await p.$eval("#srMoved", (b) => { const r = b.getBoundingClientRect(), w = document.querySelector(".master-panel").getBoundingClientRect(), s = document.querySelector("#masterSettings").getBoundingClientRect();
       return { text: b.textContent, undo: !!b.querySelector("[data-sr-undo]"), shown: r.height > 0, inside: r.top >= w.top - 1 && r.bottom <= w.bottom + 1 && r.left >= w.left - 1 && r.right <= w.right + 1,
         above: r.bottom <= s.top + 1, cut: [...b.querySelectorAll("b,button")].some((x) => x.scrollWidth > x.clientWidth + 1),
-        lines: [...b.querySelectorAll(":scope > b, :scope > span")].map((x) => new Set([...x.getClientRects()].map((q) => Math.round(q.top))).size) }; }).catch(() => null);
+        // 字の行の数は字の範囲（Range）の行の箱で数える（版 3.128.0 の作った後の採点: 要素の箱は 1 つなので、前の数え方は 2 段に折れても 1 と数えた）。帯の行の数も見る
+        lines: [...b.querySelectorAll(":scope > b, :scope > span")].map((x) => { const rg = document.createRange(); rg.selectNodeContents(x); return new Set([...rg.getClientRects()].filter((q) => q.width > 0).map((q) => Math.round(q.top))).size; }),
+        rows: (() => { const c = [...b.children].map((x) => { const q = x.getBoundingClientRect(); return (q.top + q.bottom) / 2; }); return Math.max(...c) - Math.min(...c) <= 8 ? 1 : 2; })() }; }).catch(() => null);
     // 版 3.127.0: 狭いと見出しのタブは「工程」だけなので「工程 › 品質」と言わない。版 3.128.0: 札は「工程」のタブの 2 段目
     check(`② ${tag} 移した直後の帯（移した先・「工程」のタブの 2 段目の札・結合した表も一緒・元に戻す）が窓の中で切れず、表の上で表に被らない`,
       !!bar && bar.shown && /「工程」へ移しました/.test(bar.text) && /「工程」のタブの 2 段目の札で開きます/.test(bar.text) && !/工程 › 品質/.test(bar.text) && /結合した表/.test(bar.text) && bar.undo && bar.inside && bar.above && !bar.cut, bar);
-    check(`② ${tag} 移した直後の帯の字が 1 段（移した先と開く所が折れない）`, !!bar && bar.lines.length === 2 && bar.lines.every((n) => n === 1), bar && bar.lines);
+    check(`② ${tag} 移した直後の帯の字が 1 段（移した先と開く所が折れない・帯の部品が 1 行）`, !!bar && bar.lines.length === 2 && bar.lines.every((n) => n === 1) && bar.rows === 1, bar && { lines: bar.lines, rows: bar.rows });
     const over = await p.evaluate(() => { const b = document.querySelector("#masterSettings"); return b.scrollWidth > b.clientWidth + 1; });
     check(`⑧ ${tag} データ元の表が横にはみ出さない`, !over, over);
     // ③
     await closeMaster(p);
     const h1 = await header(p);
     check(`③ ${tag} 品質データの決まったタブは出ず、前の「品質」のタブ（#tabList）が工程のタブになって見出しに残る（「ほか」に入らない。版 3.128.0）`, h1.list === "工程" && h1.grp && h1.grp.shown && !h1.hidden.includes("list"), h1);
-    check(`⑧ ${tag} 見出しの帯が窓に収まる（右端のボタンが見える）`, !h1.over && h1.right <= h1.W, h1);
+    check(`⑧ ${tag} 見出しの帯が窓に収まる（右端のボタンが見える）・最後のタブと状態の札の間が 8px 以上（版 3.128.0）`, !h1.over && h1.right <= h1.W && h1.gap >= 8, h1);
     check(`③ ${tag} 工程のタブに「› 札の名前」を添えない（2 段の見出し。版 3.128.0）`, h1.grp.cur === "", h1.grp);
     await p.click("#tabList"); await sleep(2500);
     const want = await p.evaluate(async () => (await (await fetch("/api/lotlist?page_size=1")).json()).count);
