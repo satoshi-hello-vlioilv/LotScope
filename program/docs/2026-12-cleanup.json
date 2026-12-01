@@ -1,0 +1,524 @@
+{
+ "title": "Rust 化の後の不要なファイルの整理（2 回目の見直し）— 案出し 1 回目",
+ "rule": "2026-11-06",
+ "applies_note": "画面に出ない改良（ファイル・コードの片付け。製品の画面と答えは替えない。C7・C8 だけは窓と起動画面のコードに触る）。決まり 2026-11-06: 案 5 つ以上・別の係の採点 1 回。届かなくても案出しをやり直さず、1 位に採点の指摘を入れた形で作る。この段は調べと案出しまでで、まだ消していない。採点（score・evaluator）は別の係が付ける。置き場は program/docs（program/tools/ui-proposals に置くと、採点の者の無い間は test_ui_score.py の test_old_records_still_read が落ちる）。採点が付いたら ui-proposals へ移してよい",
+ "request": "利用者の依頼 2026-12-01「Rust 化で不要になったファイルの整理を、もう一度見直して進めてください」",
+ "user_decisions": {
+  "2026-11-21": "古い採点の記録は消してよい・片付けを改良より先に",
+  "2026-11-25": "版をあまり分けずにファイル整理は進めてほしい（1 版を基本）",
+  "2026-11-06": "画面に関係のない改良は採点を 1 回ずつ"
+ },
+ "measured": {
+  "where": "/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/cl（refs.py: ファイルごとの名指しの数・who.py: 語ごとの名指し・count.py: 候補ごとの数・counts.json・pubfn.py: 使い手 0 の pub の項目・stale.py: 文書の宙に浮いた名）",
+  "how": "取り出し f9f6f74（main。版 3.129.0）の git ls-files の物だけを数えた（行は改行の数・バイトはファイルの大きさ）。名指しは採点の記録・更新履歴を除いた追跡ファイルの全文を探した。cargo は組んでいない（読むだけで足りた）",
+  "now": {
+   "files": 547,
+   "lines": 341534,
+   "bytes": 52576554
+  },
+  "zip_program_now": {
+   "files": 304,
+   "lines": 157014,
+   "bytes": 11629379
+  },
+  "sure_candidates": {
+   "files": 26,
+   "lines": 13677,
+   "bytes": 1713937
+  },
+  "wide_candidates": {
+   "files": 31,
+   "lines": 18036,
+   "bytes": 2404361
+  },
+  "by_place": {
+   "desktop/tests/baked": "57 ファイル・36,251,602 バイト（全体の 69%。残す）",
+   "program/app": "72・4,535,238",
+   "desktop/src": "92・3,378,755",
+   "program/tests/fixtures": "48・2,590,552",
+   "program/tools/ui-proposals": "22・1,681,579",
+   "program/tools（ui-proposals を除く）": "111・1,535,114",
+   "program/docs": "8・806,235"
+  },
+  "found_not_candidates": [
+   "名指し 0 に見えた ui-eval-numwarn・ui-eval-skiprows・ui-eval-capacity は ui-all.mjs が ui-harness を import する本として全部流す（使っている）",
+   "名指し 0 に見えた test_*.py は unittest discover が拾う（使っている）",
+   "画面の static の JS・CSS は全部、型（index.html・lotdsp_link.html）か JS か窓のコードが読む（参照 0 は無い）",
+   "CLAUDE.md・README・CI・check-all.sh の名指すファイル名で、無い物は 0（実行の時にできる物を除く）。段 ⑤ の門が効いている",
+   "desktop の pub の項目で使い手 0 は 2 つだけ（C6）"
+  ],
+  "not_measured": [
+   "C4（CSV）を消した写しでの表だけの cargo test（場面は表の宣言から作るので通る見込み）",
+   "C9 の行の数（変異の試験の書き直しの量しだい）",
+   "C12（配る ZIP の許しの並び）の Windows の CI の verify.py prev（本物の前の版の exe でしか流せない）",
+   "現場の 3.118.0 より前の台数（sidecar.py と前の版と分け合う口を消す条件。利用者の共有の中）"
+  ]
+ },
+ "inventory": {
+  "candidates": [
+   {
+    "id": "C1",
+    "what": "古い採点の記録（program/tools/ui-proposals の 21。2026-11-stage2b.mjs を除く全部）",
+    "size": "21 ファイル・11,967 行・1,637,370 バイト",
+    "evidence": [
+     "12 の JSON はどれも判定が済んでいる（ui_score.decide: 選ぶ 9・当てた 1〈polish127〉・届かずに選ぶ 2〈stage4d・stage5〉）。作った後の採点（built）もどれも付いている",
+     "道具・試験が名で読む物は無い（check-all.sh・CI・bless.py・books.json の sources に無い）。test_ui_score.py の test_old_records_still_read は ui-proposals/*.json を全部 decide にかけるだけ（0 件でも通る）",
+     "利用者の決め 2026-11-21「古い採点の記録は消してよい」。2026-10 までの旧い決まりの記録は版 3.119.0 で消し済み（今あるのは 2026-11 の 22 だけ）"
+    ],
+    "named_by": [
+     "CLAUDE.md（2026-11-colpreset・2026-11-drilldown・2026-11-qualitytab の「決め方」）",
+     "desktop/src のコメント 4（view_presets.rs・conv_history.rs・bundle.rs・slow.rs）",
+     "画面の JS・CSS のコメント（dashboard.js・dashboard-panels.js・lotlist-pivot-charts.js・master-conv.js・master-sources.js・lotlist-formats.js・lotlist-columns.js・app.js・lotlist.js・lotlist.css・master.css・lotlist-columns.css・lotlist-formats.css）",
+     "撮る道具のコメント（ui-harness.mjs 5・ui-eval-calcpivot・viewpreset・convbackup・convmany・drill・qualitygroup・qualitytab・readcol）",
+     "test_fifth_table.py の説明・desktop/tests/baked/books.json の about（2026-11-stage5）",
+     "名指し 0: 2026-11-json.json・.mjs と 2026-11-polish127.json"
+    ],
+    "breaks": "動く物は壊れない（コメントの名指しが宙に浮くだけ）。ただし採点の記録は CLAUDE.md の手順 7 の「作った後も合格点」の証し。消すなら要約（比較・決めた案・点・作った後の点・版）を 1 つの記録に残す",
+    "since": "各比較の版（3.120.0〜3.129.0）で役目を終えた"
+   },
+   {
+    "id": "C2",
+    "what": "道具が読む案の定義 program/tools/ui-proposals/2026-11-stage2b.mjs",
+    "size": "1 ファイル・458 行・44,209 バイト",
+    "evidence": [
+     "ui-all.mjs:25 が ui-variants.mjs の見本として読む（使っている）。CLAUDE.md が例として名指す"
+    ],
+    "breaks": "消すと ui-all.mjs の ui-variants の本が落ちる。消さずに道具の置き場へ移す（記録のフォルダを記録だけにする）か残す",
+    "since": "残す（移すかどうかだけ）"
+   },
+   {
+    "id": "C3",
+    "what": "画素の比べの許しの表 program/tools/ui-diff-allow/2026-11-stage4c.json",
+    "size": "1 ファイル・1,227 行・41,733 バイト",
+    "evidence": [
+     "中身は「窓と前の版の開発用サーバーの違いの理由」。前の版の開発用サーバーは版 3.119.0 で消したので、比べる相手が無い",
+     "読み手は ui-diff.mjs の --allow 引数だけ（既定では読まない）。名指しは ui-diff.mjs の説明 1 行と計画書の歴史の節だけ"
+    ],
+    "breaks": "壊れない。ui-diff.mjs そのものは窓どうしの比べ（TPA_UI_MASK）に使えるので残す",
+    "since": "版 3.119.0"
+   },
+   {
+    "id": "C4",
+    "what": "CSV の見本 program/data/equipment_master.csv・roll_master.csv",
+    "size": "2 ファイル・396 行・26,709 バイト",
+    "evidence": [
+     "窓（desktop/src）は .csv を読まない（grep で 0。読むのは .json）。README.md:140 が「旧 *.csv は移行前の参考資料として残」と書く",
+     "配る ZIP に入る（bundle.py は git ls-files program を全部入れる）"
+    ],
+    "named_by": [
+     "desktop/tests/baked/books.json の sources: routes・pivot・dashboard の 3 本が data/roll_master.csv を指紋の元に持つ",
+     "焼いた表 access.json・calc.json の場面の宣言に app/data/*.csv が 82・84 か所（tests/ui_scene.py が program/data をそのまま写した名残）",
+     "dash_parity・ops_parity・pivot_parity・routes_parity の除く並びに roll_master.csv"
+    ],
+    "breaks": "bless.py --check が元の欠けを知らせる → books.json の sources から外して `bless.py --re-source routes pivot dashboard`。表だけの cargo test を消した写しで流して確かめる（場面は表の宣言から作るので通る見込み。未確かめ）",
+    "since": "マスタを JSON へ移した版（README の記述）"
+   },
+   {
+    "id": "C5a",
+    "what": "計画書 program/docs/RUST_PORT_PLAN.md",
+    "size": "1 ファイル・3,460 行・558,232 バイト",
+    "evidence": [
+     "3,460 行のうち 30 行目から最後まで（3,431 行）が歴史の節（<!-- history -->）。今の節は段 ⑤ の要約 23 行だけ",
+     "Rust 化（段 ①〜⑤）は版 3.119.0 で済んだ"
+    ],
+    "named_by": [
+     "CLAUDE.md:260「下の『Windows の CI』の手順は計画書の段 ④」（Windows の nt の表を取り直す手順が歴史の節の中にある）",
+     "desktop/src/boot.rs:19・master_place.rs:13 のコメント"
+    ],
+    "breaks": "Windows の nt の表の取り直し（--measured・--take-nt・--from-log）の手順の置き場が消える。消す前に手順を CLAUDE.md か DESKTOP_MIGRATION_DESIGN.md へ移す",
+    "since": "版 3.119.0"
+   },
+   {
+    "id": "C5b",
+    "what": "名指し 0 の設計書 program/docs/SOURCES_UNIFY_DESIGN.md",
+    "size": "1 ファイル・68 行・6,998 バイト",
+    "evidence": [
+     "ほかのファイルからの名指し 0。中身は全部歴史の節（版 3.58.0 の設計）"
+    ],
+    "breaks": "壊れない（読む物が無い）。設計の考えは更新履歴と窓のコメントに残る",
+    "since": "版 3.119.0（歴史の節に入れた）"
+   },
+   {
+    "id": "C5c",
+    "what": "歴史だけの設計書 4 つ（LOT_LIST・LOTDSP_IMPORT・SCHEDULE・MASTER_SHARE の *_DESIGN.md）",
+    "size": "4 ファイル・899 行・132,192 バイト",
+    "evidence": [
+     "どれも頭の 3 行の後が全部歴史の節。README.md が「仕組みは …」として名指す（README:153・224・250・258）"
+    ],
+    "breaks": "README の案内が切れる。今も働いている機能（一覧・LotDsp・スケジュール・マスタの共有）の考え方の説明を失う。消すより「今の形」の短い節を足す方が安全",
+    "since": "歴史の節に入れたのは版 3.119.0。機能そのものは生きている"
+   },
+   {
+    "id": "C6",
+    "what": "窓の使い手 0 の関数 2 つ（bundle.rs の pub fn wide_int_text・schedule.rs の pub fn fetch_conf）",
+    "size": "2 か所・約 14 行",
+    "evidence": [
+     "desktop の src・tests・examples で名前が定義の 1 か所だけ（pub なので clippy の dead_code が出ない）",
+     "wide_int_text のコメントは「page.rs・presence.rs が使う」だが今は使っていない。fetch_conf は「Python の受け身の係が自分の設定と比べる」ための物"
+    ],
+    "breaks": "壊れない（cargo build・clippy・cargo test で確かめられる）。製品のコードなので版を上げる",
+    "since": "版 3.118.0〜3.119.0"
+   },
+   {
+    "id": "C7",
+    "what": "窓の engine=python の口（lot.rs 8 か所・folder_browse.rs 1 か所の「engine=python なら答えない」と、画面 lotlist.js の lotJoined → engine: \"python\"・データ元の shellLists）",
+    "size": "9 か所の枝・約 40 行（画面の 5 行を含む）",
+    "evidence": [
+     "bundle::engine_of は版 3.118.0 からいつも \"rust\" → shellLists はいつも true → 画面の lotJoined はいつも false → 画面は engine=python を送らない",
+     "送るのは試験だけ（dash_parity 2・lotdsp_parity・place_parity・release_parity・route_reach・ui-eval-colsort.mjs）"
+    ],
+    "breaks": "route_reach と焼いた本の問い合わせに engine=python の形がある → 道の型を宣言して `bless.py --scope` で焼き直し。画面を変えるので版を上げ RELEASE を書き直す",
+    "since": "版 3.118.0（段 ④）"
+   },
+   {
+    "id": "C8",
+    "what": "起動画面の Python の手がかり（desktop/splash/index.html の HINTS 3 行と説明の ①〜④）と、撮る道具の起動画面の状態（ui-harness.mjs の SPLASH_STATES: Python を探す段・Python が見つからない）",
+    "size": "約 35 行",
+    "evidence": [
+     "窓の段は program・backend・open の 3 つ（main.rs）。splash.step(\"python\") は窓から来ない。「Python が見つかりません」の fail も窓は出さない",
+     "撮る道具の splash・splash-fail の状態は今の窓では起きない画面を撮っている"
+    ],
+    "breaks": "起動画面は exe に入る（版を上げる）。撮る状態の名前（splash・splash-fail）を使う本（ui-check・ui-eval-narrow）を直す",
+    "since": "版 3.118.0"
+   },
+   {
+    "id": "C9",
+    "what": "焼く係の「Python と比べる形」（desktop/tests/common/bake.rs の Mode::Python・Mode::Bless 13 か所と、13 本の parity の bk.python() の枝 17 か所）",
+    "size": "約 30 か所（行は未測。100〜200 行の見込み）",
+    "evidence": [
+     "bake.rs:1548「答え合わせ役を消したので、いつも表だけの形。Python と比べる形は試験の変異（Bake::with）だけが使う」",
+     "Bake::with を呼ぶのは bake_selftest.rs だけ"
+    ],
+    "breaks": "bake_selftest の変異の試験を、表だけの形の変異に書き直す必要がある。焼き直しの道（TPA_BLESS）を壊さないこと",
+    "since": "版 3.119.0"
+   },
+   {
+    "id": "C10",
+    "what": "試験の死んだ枝（test_schedule_source_words.py の app.rglob(\"*.py\")〈今は version.py 1 つ〉・tests/ui_scene.py の PYTHON_ONLY の名）",
+    "size": "数行",
+    "evidence": [
+     "program/app の .py は版の 1 つだけ（test_fifth_table.test_removed_files_are_gone）"
+    ],
+    "breaks": "壊れない（名と説明の直し）",
+    "since": "版 3.119.0"
+   },
+   {
+    "id": "C11",
+    "what": "使い手 0 の作り物の CA program/tests/fixtures/tls/other-ca.pem",
+    "size": "1 ファイル・19 行・1,127 バイト",
+    "evidence": [
+     "読むのは tls_files(name) の name.pem・name.key だけ（server・wrongname・untrusted）と ca.pem。other-ca は untrusted.pem を出した CA の控えで、どこからも読まれない"
+    ],
+    "breaks": "壊れない。ただし untrusted.pem を作り直すときの元（100 年の証明書なので当面は要らない）",
+    "since": "版 3.117.1"
+   },
+   {
+    "id": "C12",
+    "what": "配る ZIP に入るが窓が読まない program の物（program/tests・program/tools・program/docs・app_build.py・ruff.toml）",
+    "size": "223 ファイル・110,979 行・6,911,246 バイト（ZIP に入る program の全部は 304 ファイル・157,014 行・11,629,379 バイト）",
+    "evidence": [
+     "bundle.py の program_files は git ls-files program の全部。窓が実行の時に program から読むのは app（templates・static・master_defaults・brand.json・changelog.json・version.py）・data・config・sidecar.py（印）だけ",
+     "program/tests/fixtures を読む include_str! は試験の組み立て（#[cfg(test)]・tests/）だけで、実行の時には読まない"
+    ],
+    "breaks": "リポジトリのファイルは減らない（配る物だけ減る）。test_bundle.py の OldWindowAccepts（版・名乗り・印を ZIP から読む）・verify.py update・distribute・prev（Windows の CI）で確かめる。自己診断（boot.rs）が読む物を外さないこと",
+    "since": "版 3.119.0（中身の .py が無くなった時から、試験・道具を配る理由が無い）"
+   },
+   {
+    "id": "C15",
+    "what": "更新履歴の 2 つの写し（program/app/version.py の CHANGELOG と、焼いた program/app/changelog.json）",
+    "size": "1 ファイル・1,347 行・300,787 バイト／1 ファイル・1 行・552,687 バイト",
+    "evidence": [
+     "窓が GET /api/changelog で読むのは changelog.json（small_reads.rs）。version.py から窓が読むのは APP_VERSION の 1 行だけ（update::program_version）",
+     "前の版の窓（3.117.x）も取り込みの確かめで APP_VERSION の行だけを読む（test_bundle.py の OldWindowAccepts）",
+     "app_build.py --release が CHANGELOG から changelog.json を焼く。bundle.py は Releases の説明に CHANGELOG を読む"
+    ],
+    "breaks": "test_version.py・app_build.py・bundle.py・test_fifth_table の EXEMPT・CLAUDE.md の手順（版を上げて CHANGELOG の先頭に足す）を一緒に直す。消せるのは片方の写しだけ",
+    "since": "版 3.88.0（焼いた時から 2 つ）"
+   }
+  ],
+  "keep": [
+   {
+    "what": "program/sidecar.py（1 行の印）",
+    "why": "3.117.x とそれより前の窓が取り込みの確かめで見る（OldWindowAccepts・verify.py prev の 1〜3・1c）。現場の「要更新」0 台まで残す"
+   },
+   {
+    "what": "program/app の画面の物（templates・static・master_defaults・brand.json・changelog.json・version.py・services/lotdsp_direct.js）",
+    "why": "窓が読む（include_str! と実行の時）。前の版の窓は version.py と brand.json の置き場で中身を見分ける。置き場も替えない"
+   },
+   {
+    "what": "program/data の *.json・program/config（appsettings.json・appsettings.example.json）",
+    "why": "窓の手元のマスタの元と配った設定。自己診断（boot.rs）が見本を読む"
+   },
+   {
+    "what": "desktop/tests/baked（57・36 MB）と program/tests/fixtures の事例の表",
+    "why": "答え合わせ役が無いので作り直せない凍った答え。CLAUDE.md の「焼いた表の扱い」"
+   },
+   {
+    "what": "独立の答え tools/*-truth.py・事例の表を焼く道具（pyfloat-cases.py・jsonnum-cases.py・isdigit-table.py・printable-table.py・key-split-table.py・cm3-tables.py）と test_*_table(s)・*_cases",
+    "why": "CLAUDE.md が「残す」とした作り手の道具（app を import しない標準の Python）"
+   },
+   {
+    "what": "作り物の相手と場面の台本（fakes_*.py・fakes_serve.py・schedule_fixture.py・lotdsp_cdp_fake.py・lotdsp_samples.py・ui_scene.py・ui_window_scene.py・lists_scene.py・lotlist_fixture.py・scene_files.py・selftest_config.py）",
+    "why": "表だけの cargo test・撮る道具・CI の自己診断が起こす。books.json の sources"
+   },
+   {
+    "what": "bless.py・ci-shape.py・check-all.sh・js-check.sh・slow-hook-check.py・ui_score.py・app_build.py・ruff.toml",
+    "why": "push 前の確かめと焼き直しの道具。CLAUDE.md が名指す"
+   },
+   {
+    "what": "撮る・採点する道具（ui-harness.mjs・ui-check.mjs・ui-variants.mjs・ui-all.mjs・ui-diff.mjs・shot-*.mjs・ui-eval-*.mjs 全部）",
+    "why": "ui-all.mjs が ui-harness を import する本を全部流す（名指し 0 に見える ui-eval-numwarn・skiprows・capacity も ui-all が流す）"
+   },
+   {
+    "what": "画面の部品の評価関数（*-check.mjs・formula-parity.mjs・formula-regex-js.mjs・lotdsp-url-check.mjs・lotdsp-dom-cases.mjs）",
+    "why": "test_screen_parts.py が流す・事例の表の dom の欄を書く"
+   },
+   {
+    "what": "desktop/bundle（bundle.py・verify.py・test_bundle.py・selftest_names.json）",
+    "why": "配る ZIP・更新の通し・前の版の窓の受け入れ・自己診断の名前の 1 か所（CI が読む）"
+   },
+   {
+    "what": "program/docs/SHARED_READ.md",
+    "why": "3 つのリポジトリ（DataRelay・WaveLog と同じ文）の共有の写し方の約束。窓の lot.rs・mirror.rs が名指す"
+   },
+   {
+    "what": "program/docs/DESKTOP_MIGRATION_DESIGN.md",
+    "why": "CLAUDE.md・README・main.rs・bundle.py が名指す（中身は歴史の節でも、入口として残す）"
+   },
+   {
+    "what": "前の版の窓と共有を分け合う口（presence の PythonNow・利用状況の pythonDown と master.js の paintNoPython・bundle::retired_settings・CI の python_attempts の見張り）",
+    "why": "3.117.x の PC が同じ共有に心拍と利用状況を書く間は要る。消す条件は sidecar.py と同じ（現場の 3.118.0 より前 0 台）"
+   },
+   {
+    "what": "desktop/examples/lotbench.rs・ui_serve.rs",
+    "why": "README が測り方として名指す・撮る道具の相手"
+   },
+   {
+    "what": "program/app/static/vendor/three の LICENSE・README.md",
+    "why": "同梱した three.js の許諾の表示"
+   },
+   {
+    "what": "windows クレートの機能 Win32_Security",
+    "why": "名前の grep では 0 だが CreateJobObjectW などの引数の型に要る見込み（Windows 向けの型の確かめ無しに外さない）"
+   }
+  ]
+ },
+ "axes": {
+  "about": "案の方向。列は 減らし方（参照 0／記録を畳む／コードの塊／配る物／文書／生成物の重複）・順（一度に／門が先）・版の割り",
+  "A": "参照 0 だけ／一度に／版なし",
+  "B": "記録を 1 つに畳む／一度に／1 版",
+  "C": "コードの塊／一度に／1 版（焼き直しあり）",
+  "D": "配る物を減らす（リポジトリは減らない）／一度に／1 版",
+  "E": "文書の歴史を git の履歴へ／手順を移してから／1 版",
+  "F": "確かな候補＋小さな塊／門と名指しの直しが先／1 版",
+  "G": "生成物の重複をなくす／一度に／1 版（版の手順が替わる）",
+  "H": "全部／一度に／1 版",
+  "balance": "減らし方で 6 通り（参照 0・畳む・塊・配る物・文書・生成物）、順で 2 通り（一度に・門が先）、範囲で 3 通り（最小 A・中 B〜G・全部 H）。リポジトリを減らさない案（D）も入れた"
+ },
+ "visible": [
+  "どの案も画面の見た目と答えは替わらない",
+  "C の C8 だけが起動画面の字（今の窓では出ない手がかりの文）を消す",
+  "D は利用者の PC の program フォルダの中身（試験・道具・文書）が減る。画面は同じ"
+ ],
+ "rounds": [
+  {
+   "name": "1 回目",
+   "images": "画面に出ない改良なので案ごとの画像なし。測った記録は measured.where",
+   "self_check": "案を作った者が採点に渡す前に確かめたこと: (1) リポジトリのファイルは消していない（足したのはこの採点のファイルと棚卸しの表 program/docs/2026-12-cleanup.md の 2 つだけ）。(2) 数はどれも git ls-files の物をコマンドで数え直した（counts.json）。(3) 名指し 0 に見えた物を 1 つずつ開き、使い手（ui-all.mjs の ui-harness の import・unittest discover・tls_files の名）を見つけた物は候補から外した。(4) 候補の C4 は books.json の sources と焼いた場面の宣言に名があるので「--re-source が要る」と書き直した。(5) この 2 つのファイルを足した後に test_fifth_table と test_ui_score を流し、消した名を名指していないこと・採点の記録の読み方を壊していないことを確かめた",
+   "proposals": {
+    "A 名指し 0 の物だけを消す（最小）": {
+     "id": "A",
+     "name": "A 名指し 0 の物だけを消す（最小）",
+     "summary": "どこからも名指されず、道具・試験・CI も読まない物だけを消す。コメントの直しも要らない範囲に絞る",
+     "direction": "減らし方: 参照 0 だけ。版: 製品のコードに触れないので版を上げない（program の物を消すので RELEASE の要約は書き直す）。門: 足さない",
+     "deletes": [
+      "2026-11-json.json・2026-11-json.mjs・2026-11-polish127.json（名指し 0 の採点の記録）",
+      "SOURCES_UNIFY_DESIGN.md",
+      "tls/other-ca.pem"
+     ],
+     "keeps": [
+      "ほかの採点の記録・計画書・CSV・コードの枝は全部そのまま"
+     ],
+     "reduces": "5 ファイル・1,693 行・220,705 バイト（全体の 0.4%）",
+     "risk": "いちばん低い。ただし利用者の依頼（もう一度見直して進める）に対して減り方が小さく、名指しのある古い記録が残り続ける",
+     "verify": [
+      "push 前の確かめ（check-all.sh）",
+      "test_fifth_table（名指しが増えない）",
+      "test_ui_score（残る記録が読める）"
+     ]
+    },
+    "B 古い採点の記録を 1 つの要約の記録に畳む": {
+     "id": "B",
+     "name": "B 古い採点の記録を 1 つの要約の記録に畳む",
+     "summary": "ui-proposals の 21 を、比較ごとの 1 行（題・決まり・決めた案と点・作った後の点・作った版）を並べた 1 つの記録に畳み、元のファイルは消す。道具が読む案の定義 2026-11-stage2b.mjs は tools の見本（例: ui-variants-sample.mjs）へ移し、ui-all.mjs と CLAUDE.md の例を直す。コメントの「決め方 ui-proposals/2026-11-○○ の X」は要約の記録の行を指す形に書き替える",
+     "direction": "まとめ方: 記録を 1 つに畳む。版: 画面の JS・CSS のコメントを直すので版を上げる。門: 段 ⑤ の門の名の表に消した記録の名を足す",
+     "deletes": [
+      "ui-proposals の 21（21 ファイル・11,967 行・1,637,370 バイト）",
+      "ui-diff-allow/2026-11-stage4c.json"
+     ],
+     "keeps": [
+      "要約の記録 1 つ（約 20 KB の見込み）",
+      "2026-11-stage2b.mjs は置き場を替えて残す"
+     ],
+     "reduces": "22 ファイル消して 1〜2 ファイル足す。差し引き約 1.65 MB・約 13,000 行（全体の 3.1%）",
+     "risk": "中。名指しが CLAUDE.md 3 か所＋窓のコメント 4＋画面のコメント 13 ファイル＋撮る道具 13 ほか（30 余りのファイル）。直し漏れは門が止める。点の証しは要約で残るが、案ごとの seen・減点の where は git の履歴にしか残らない",
+     "verify": [
+      "push 前の確かめ",
+      "test_fifth_table（名の表に足した名が 0）",
+      "test_ui_score（要約の記録を ui-proposals に置くなら、decide が読める形にするか、試験の読む範囲を JSON の形で分ける）",
+      "node program/tools/ui-all.mjs 出力 --only ui-variants（移した見本で流れる）"
+     ]
+    },
+    "C コードの死んだ枝を消す（ファイルではなく塊）": {
+     "id": "C",
+     "name": "C コードの死んだ枝を消す（ファイルではなく塊）",
+     "summary": "使い手の無い窓の関数 2 つ（C6）・engine=python の口（C7）・起動画面の Python の手がかりと撮る状態（C8）・焼く係の Python と比べる形（C9）・試験の名残（C10）を消す",
+     "direction": "減らし方: コードの塊。版: 窓と画面と起動画面を変えるので版を上げる。焼いた表: route_reach ほかの engine=python の問い合わせを --scope で焼き直す",
+     "deletes": [
+      "C6 wide_int_text・fetch_conf",
+      "C7 engine=python の 9 か所の枝・lotJoined・shellLists",
+      "C8 起動画面の HINTS 3 行・説明の ①〜④・SPLASH_STATES の Python の 2 状態",
+      "C9 Mode::Python・Mode::Bless と bk.python() の 17 か所",
+      "C10 rglob(\"*.py\")・PYTHON_ONLY"
+     ],
+     "keeps": [
+      "ファイルは全部残す",
+      "前の版の窓と共有を分け合う口（pythonDown・PythonNow・retired_settings）は残す"
+     ],
+     "reduces": "ファイル 0。約 250〜350 行（測ったのは C6 14 行・C7 約 40 行・C8 約 35 行。C9 は未測）",
+     "risk": "中〜高。窓の答えの形（503 の道）と焼いた表に触る。焼き直しは範囲を宣言しないと書けないので、範囲の外の差は bless が止める。変異の試験（bake_selftest）の書き直しが要る",
+     "verify": [
+      "push 前の確かめ（clippy -D warnings・表だけの cargo test --no-fail-fast）",
+      "bless.py --check・--scope の差が engine=python の問い合わせだけ",
+      "ui-all.mjs（起動画面の状態の名を替えた本）",
+      "test_version（版と RELEASE）",
+      "Windows の CI の自己診断（起動画面は exe に入る）"
+     ]
+    },
+    "D 配る ZIP を許しの並びにする（リポジトリは減らさない）": {
+     "id": "D",
+     "name": "D 配る ZIP を許しの並びにする（リポジトリは減らさない）",
+     "summary": "bundle.py の program_files を「窓が読む物だけ」（program/app・program/data の *.json・program/config・program/sidecar.py）の許しの並びにする。試験・道具・文書・採点の記録・CSV は配らない。test_bundle.py に「ZIP の program は許しの並びと同じ」を足す",
+     "direction": "減らし方: 配る物を減らす（持ち方）。版: 配る物が替わるので版を上げる。前の版の窓: 印・版・名乗りは ZIP に残る",
+     "deletes": [
+      "配る ZIP の program/tests・tools・docs・app_build.py・ruff.toml と data の *.csv（223 ファイル・110,979 行・6,911,246 バイト ＋ CSV 2）"
+     ],
+     "keeps": [
+      "リポジトリのファイルは全部残す"
+     ],
+     "reduces": "リポジトリ 0。配る ZIP の program が 304 → 約 79 ファイル、11.6 MB → 4.7 MB（79 ファイル・4,691,424 バイト。展開した大きさ）",
+     "risk": "中。前の版の窓の取り込み（OldWindowAccepts・verify.py prev）と自己診断が読む物を外さないこと。利用者の PC の program フォルダの中身が減る（入れ替えの時に古い tests などが残るかは install.rs の写し方しだい）",
+     "verify": [
+      "desktop/bundle/test_bundle.py（OldWindowAccepts と許しの並び）",
+      "verify.py local・update・distribute（手元の Linux）",
+      "Windows の CI の verify.py prev・自己診断",
+      "bundle.py build で ZIP の中身の一覧を前後で比べる"
+     ]
+    },
+    "E 文書を畳む（計画書と歴史だけの設計書）": {
+     "id": "E",
+     "name": "E 文書を畳む（計画書と歴史だけの設計書）",
+     "summary": "計画書 RUST_PORT_PLAN.md を、段 ⑤ の要約と「Windows の nt の表を取り直す手順」だけの短い文書にする（手順は先に CLAUDE.md の名指す先へ移す）。名指し 0 の SOURCES_UNIFY_DESIGN.md を消す。歴史だけの設計書 4 つは消さず、頭に「今の形」の短い節を足して歴史の節を畳む（README の案内は残る）",
+     "direction": "まとめ方: 文書の歴史を git の履歴へ。版: 文書だけなら program の中身の要約が替わるので RELEASE を書き直す",
+     "deletes": [
+      "RUST_PORT_PLAN.md の歴史の節 3,431 行（約 0.55 MB）",
+      "SOURCES_UNIFY_DESIGN.md",
+      "（任意）設計書 4 つの歴史の節（4 ファイル・899 行・132,192 バイト）"
+     ],
+     "keeps": [
+      "SHARED_READ.md（3 つのリポジトリの約束）",
+      "DESKTOP_MIGRATION_DESIGN.md（CLAUDE.md などの入口）"
+     ],
+     "reduces": "約 0.56 MB・約 3,500 行（設計書 4 つの歴史も畳めば ＋約 0.13 MB・約 850 行）",
+     "risk": "中。歴史の節は今の動きの「なぜ」を説明する唯一の場所の所がある（例: 共有の錠の長さの理由は master_place.rs が計画書の版 3.100.0 の節を名指す）。名指す所を先に直さないと宙に浮く",
+     "verify": [
+      "push 前の確かめ",
+      "test_fifth_table（歴史の節の外に消した名が出ない）",
+      "文書が名指すファイルの一覧（CLAUDE.md・README・コメント）の宙に浮いた名 0"
+     ]
+    },
+    "F 名指しを先に直して門を強め、確かな候補を 1 版で消す": {
+     "id": "F",
+     "name": "F 名指しを先に直して門を強め、確かな候補を 1 版で消す",
+     "summary": "最初に、消す物を名指す所（CLAUDE.md・窓と画面のコメント・撮る道具・books.json の about と sources・README:140・ui-diff.mjs の説明）を直し、段 ⑤ の門（test_fifth_table と名の表）を「段 ⑥」まで広げて、消す名を表に足す。そのうえで確かな候補（C1 を要約 1 つに畳む・C3・C4・C5b・C11）と、コンパイラで確かめられる小さな塊（C6・C10）を 1 版で消す。C2 は道具の見本の置き場へ移す。CSV は books.json の sources から外して --re-source",
+     "direction": "順: 門 → 名指しの直し → 消す。版: 1 版（利用者の決め 2026-11-25「1 版を基本」）。範囲: 確かな候補と、窓の答えに触らない塊だけ",
+     "deletes": [
+      "C1 の 21 を要約 1 つへ",
+      "C3 stage4c",
+      "C4 CSV 2",
+      "C5b SOURCES_UNIFY_DESIGN.md",
+      "C11 other-ca.pem",
+      "C6 の 2 関数",
+      "C10 の名残"
+     ],
+     "keeps": [
+      "C7・C8・C9（窓の答えと焼いた表に触る塊）は別の改良に回す",
+      "計画書は Windows の手順を移してから（E を後で）"
+     ],
+     "reduces": "26 ファイル（26 ファイル・13,677 行・1,713,937 バイト）を消して要約 1 つを足す。差し引き約 1.69 MB・約 13,400 行（全体の 3.2%）＋コード約 20 行",
+     "risk": "低〜中。消す前に門が名指しを数えるので、直し漏れは試験で落ちる。焼いた表は --re-source だけ（答えは替えない）",
+     "verify": [
+      "門の試験（名の表に足した名が 0・名を戻すと落ちる変異）",
+      "bless.py --check と --re-source の後の表だけの cargo test --no-fail-fast",
+      "test_ui_score",
+      "check-all.sh（push 前の確かめの 8 つ）",
+      "ui-all.mjs --only ui-variants"
+     ]
+    },
+    "G 更新履歴の写しを 1 つにする（生成物を持たない）": {
+     "id": "G",
+     "name": "G 更新履歴の写しを 1 つにする（生成物を持たない）",
+     "summary": "version.py を APP_VERSION・RELEASE・version_key だけにし、更新履歴の元を changelog.json 1 つにする（app_build.py は JSON を読み書き、bundle.py の Releases の説明も JSON から）。逆の形（changelog.json を ZIP を組む時に焼いて追跡しない）も比べる: 窓は開発の取り出しでも changelog.json を読むので、こちらは試験の場面にも焼く手間が要る",
+     "direction": "減らし方: 生成物の重複をなくす。版: 版を上げる手順（CLAUDE.md）が替わる",
+     "deletes": [
+      "version.py の CHANGELOG（約 1,330 行・約 0.29 MB）"
+     ],
+     "keeps": [
+      "changelog.json（窓が読む）",
+      "version.py の APP_VERSION の行（前の版の窓が読む）"
+     ],
+     "reduces": "約 0.29 MB・約 1,330 行",
+     "risk": "中。test_version・app_build・bundle.py・test_fifth_table の例外の並び・CLAUDE.md の手順・README:157〜159 を一緒に直す。前の版の窓は APP_VERSION の行だけ読むので壊れない（OldWindowAccepts で確かめる）",
+     "verify": [
+      "test_version（版を上げずに変えると止まる働きが残る）",
+      "app_build.py --release の往復",
+      "test_bundle の OldWindowAccepts",
+      "窓の GET /api/changelog（small_reads の試験）"
+     ]
+    },
+    "H 全部を 1 版で（A〜G の和）": {
+     "id": "H",
+     "name": "H 全部を 1 版で（A〜G の和）",
+     "summary": "B・C・D・E・F・G を 1 版にまとめる。消す・畳む・配らないを一度に済ませる",
+     "direction": "全部の方向を一度に。版: 1 版",
+     "deletes": [
+      "C1・C3・C4・C5a・C5b・C6〜C11・C15 の CHANGELOG",
+      "配る ZIP の許しの並び"
+     ],
+     "keeps": [
+      "「残す」の表の物"
+     ],
+     "reduces": "リポジトリ約 2.6 MB・約 18,500 行（全体の約 5%）＋コード約 300 行。配る ZIP の program 約 6.9 MB",
+     "risk": "高。窓の答え・焼いた表・配る物・版の手順が一度に替わり、割れた時にどれのせいか分けにくい。Windows の CI（prev・自己診断）でしか見えない割れもある",
+     "verify": [
+      "A〜G の確かめの全部",
+      "check-all.sh --verify --ui",
+      "Windows の CI 2 回（nt の表を取り直すなら）"
+     ]
+    }
+   }
+  }
+ ],
+ "recommendation_by_author": {
+  "proposal": "F",
+  "why": "利用者の 2 つの決め（古い記録は消してよい・1 版を基本）に合い、消す前に門が名指しを数えるので直し漏れが試験で落ちる。窓の答えと焼いた表の答えに触らず（--re-source だけ）、減る量は H を除けばいちばん大きい（約 1.69 MB・約 13,400 行）。D（配る ZIP の許しの並び）は利用者の PC に効く別の方向なので、Windows の CI の prev が通るなら同じ版に足すのを勧める。C7〜C9 と計画書（E）は窓の答え・焼き直し・手順の移しが要るので、次の改良に分ける",
+  "note": "これは案を作った者の見立て。決めるのは別の係の採点"
+ },
+ "for_evaluator": [
+  "分かれ目 1: 採点の記録を消すか畳むか（A は残す・B と F は要約 1 つへ・H は消す）。記録は CLAUDE.md の手順 7 の証し。要約に何を残せば足りるか",
+  "分かれ目 2: 配る ZIP を減らす（D）を今の版でするか。前の版の窓の取り込みは印・版・名乗りだけを読む（evidence は inventory.candidates の C12 と C15）",
+  "分かれ目 3: コードの塊（C）の焼き直しの範囲。engine=python の 503 の道を消すと route_reach の答えが替わる",
+  "分かれ目 4: 計画書（E）を畳む前に、CLAUDE.md が名指す Windows の nt の表の手順をどこへ移すか",
+  "確かめてほしい数: measured.now（547 ファイル・341,534 行・52,576,554 バイト）と各候補の size。数え直しは measured.where の count.py"
+ ]
+}
