@@ -72,6 +72,6 @@
    "4 の 1 回目「表示の設定 書き出し・読み込み ▾」は、1536・1280 で面の下の段が 2 段に折れ、「＋ いまの見方を置く…」が面の下の縁で切れた → 前の名前「表示の設定 ▾」だけにして撮り直し、3 つの大きさで 1 段。評価関数 ⑫ に「下の段が 1 段」を足した（⑨ のボタンの折れの確かめでは見つからなかった）",
    "評価関数の行の数え方: 1 回目は字の範囲の箱の top の数で数え、要素の箱と字の箱・大きさの違う字（12px と 13px）が混ざると 1 行を 3〜4 と数えた → 字の節の箱の縦の中心を 6px より離れた所で分けて数える形にした（ui-eval-qualitygroup ①・ui-eval-qualitytab ⑥）"
   ],
-  "evals": "ui-eval-viewpreset 終了コード 0（OK 53・NG 0）・ui-eval-qualitytab 0（OK 56）・ui-eval-qualitygroup 0（OK 58）・ui-eval-tabs 0（OK 12）"
+  "evals": "作った後の program で流した（TPA_UI_EXE=scratchpad/polish130/bin/ui_serve）: ui-eval-viewpreset 終了コード 0（OK 53・NG 0）・ui-eval-qualitytab 0（OK 56）・ui-eval-qualitygroup 0（OK 58）・ui-eval-tabs 0（OK 12）・ui-eval-narrow 0（OK 48）・ui-eval-popovers 0（OK 17）"
  }
 }
