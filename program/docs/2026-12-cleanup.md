@@ -1,9 +1,9 @@
 # Rust 化の後の不要なファイルの整理（2 回目の見直し）— 棚卸しと案
 
 利用者の依頼（2026-12-01）「Rust 化で不要になったファイルの整理を、もう一度見直して進めてください」の、作る前の段（調べと案出し）。
-決まりは画面に出ない改良の rule 2026-11-06（案 5 つ以上・別の係の採点 1 回）。採点のファイルは同じ所の `2026-12-cleanup.json`
-（採点〈score・evaluator〉は別の係が付ける。`program/tools/ui-proposals` に置くと、採点の者の無い間は `tests/test_ui_score.py` の
-`test_old_records_still_read` が落ちるので、採点が付くまで `program/docs` に置く）。この段ではファイルを消していない。
+決まりは画面に出ない改良の rule 2026-11-06（案 5 つ以上・別の係の採点 1 回）。採点のファイルは `program/tools/ui-proposals/2026-12-cleanup.json`
+（採点〈score・evaluator〉は別の係が付ける。採点の者の無い間は `tests/test_ui_score.py` の `test_old_records_still_read` が落ちるので program/docs に置き、
+2026-12-01 に別の係が採点を付けて ui-proposals へ移した）。この段ではファイルを消していない。
 
 ## 1. 今の数（取り出し f9f6f74・版 3.129.0・git ls-files の物）
 
