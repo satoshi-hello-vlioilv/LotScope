@@ -266,5 +266,33 @@
    "check-all --ui-only（scratchpad/qtab/check1-ui）: ui-build・ui-check・ui-xss・ui-narrow・ui-dashwait がどれも終了コード 0（計 742 秒）",
    "評価関数（取り込んだ後）: ui-eval-qualitytab・qualitygroup・srclist・tabs・unify・sources・join がどれも終了コード 0・NG 0。取り込む前: equiporder・schedule・worklog-heal・narrow・recommend・excel・json・toolbar・reopen・unsaved・virtual・colfilter・slicer・drill・allrows も終了コード 0"
   ]
+ },
+ "built": {
+  "name": "作った後（版 3.128.0）",
+  "images": "/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/qtab/score-built-1728・score-built-1536・score-built-1280（*-light-built.png。状態 qt-add・qt-tabs・qt-card・qt-src・qt-menu・qt-edit・qt-addform・qt-wip・qt-out・qt-manual・qt-off と、ほかのグループの形を見る master-sources-many・qg-list・qg-menu・qg-moved・qg-edit・qg-tab・qg-tab-lot）。作る前は before-*（*-light-now.png）と score1-*",
+  "evaluator": "作っていない採点の係（別のエージェント・採点のみ・2026-11-27。決まり 2026-10-17・合格点 80。案の採点〈rounds〉とも作った者とも別の係）。scratchpad/qtab/scorer/built.mjs（key built・css も ops も空）で ui-variants.mjs を、--from qt-add --states qt-add,qt-tabs,qt-card,qt-src,qt-menu,qt-edit,qt-addform,qt-wip,qt-out,qt-manual,qt-off と、--from master --states master-sources-many,qg-list,qg-menu,qg-moved,qg-edit,qg-tab,qg-tab-lot（--from master-sources-many から始めるとマスタ管理が開いておらず崩れたので --from master で撮り直した）で、既定 1728・--view 1536x864・--view 1280x720 を 1 つずつ順に自分で流した（どれも終了コード 0・状態の警告なし）。TPA_UI_EXE=scratchpad/qtab/ui_serve_built（この作業フォルダの写し。cargo で組み直していない）・TPA_UI_PROGRAM=作業フォルダの program。作った者の画像（built-*）は使っていない。node program/tools/ui-eval-qualitytab.mjs も同じ環境変数で自分で流し、終了コード 0（OK 50 行＋「すべて OK」・NG／FAIL 0）。帯の字のコントラストは PIL で測った（1280 の 2 段目の札の字 8.9〜9.3・「＋ データ元を足す」「データ元を管理…」の字 7.4〜7.8・1728 も 7.6 以上）。一覧の上の高さは PIL で表の見出しの上端を測った",
+  "images_scored": "/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/qtab/score-built-1728・score-built-1536・score-built-1280 の 18 状態（54 枚）を開いた（1728 と 1280 は 1 枚ずつ原寸、1536 の一部と qg-list・qt-add・qt-manual・qt-off・qg-tab-lot は 4 枚を並べた縮小と、気になる所を PIL で切り出して拡大〈見出しの右端と状態の札の境・移した直後の帯・品質データのメニュー〉）。比べに before-1728/1280 の *-light-now.png と score1-1728 の qt-tabs-light-C.png",
+  "result": {
+   "score": {
+    "order": 9,
+    "chunk": 9,
+    "hierarchy": 8,
+    "visual": 8,
+    "steps": 9,
+    "effortless": 8,
+    "intuitive": 9,
+    "form": 9,
+    "place": 8,
+    "layout": 8,
+    "tone": 9
+   },
+   "minus": [
+    {
+     "kind": "wrap",
+     "where": "/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/qtab/score-built-1280/qg-moved-light-built.png の上の帯（y 110〜170）: 「✓ 品質データを「工程」へ移しました 見出しの「工程」のタブの 2 段目の札で開きます・結合した表「品質データ＋製造条件」も一緒に移／りました」が 2 段になり、「移｜りました」と語の途中で折れる（1 段の知らせの帯。1536・1728 は 1 段。版 3.127.0〈main〉の言葉「タブの中の札で開きます」を、この版で「タブの 2 段目の札で開きます」に長くした）"
+    }
+   ],
+   "seen": "advice の確かめ: (1) 全幅 → 3 つの大きさの qt-tabs・qt-card・qt-wip・qt-out・qg-tab で、2 段目の暗い帯は窓の左端から右端まで（見出しの帯と同じ端）。左の淡い地は無い。(2) 足す道 → 2 段目の右に「＋ データ元を足す」と「データ元を管理…」（1280 でも 1 段で見える）。押すと（qt-addform）マスタ管理のデータ元の表の下の「データ元を足す」の欄が開き、頭の題が見え、名前とタブの要約が「グループ 品質」。データ元の表の名前のあるグループの見出し（品質・マスタ・台帳・工程）に「＋ ここに足す」、グループなしには無い。(3) 跳ねない → 2 段目の下端は 3 つの大きさのどの一覧の画面でも y=115（画像の px）、表の見出しの上端は y=260 で、品質データ（qt-tabs）・札 1 枚の仕掛（qt-wip）・グループなしへ出した品質データ（qt-out）・工程の中の品質データ（qg-tab）で同じ。作る前は 210 と 263 で 53px 跳ねていた（before-1728 の qt-tabs と qt-manual）。(4) コントラスト → 2 段目の選んでいない札の字 8.9 以上、2 つのボタンの字 7.4 以上（PIL）。評価関数 ⑦ も 4.5 以上。(5) 欄の題 → qt-edit の 3 つの大きさで欄の頭の「品質データ ● 1,500 行」が見え、その下に「名前とタブ」の段（1280 は説明が 2 行の文）。qg-edit も同じ。\n依頼の目的: 見出しの「品質」のタブは 1 つで 2 番目（qt-tabs）。中の 2 段目が 品質データ・クレーム台帳・検査成績 の札で、品質データが初めに選ばれ一覧 1,500 件。作る前の「品質」と「品質 › クレーム台帳」の 2 つのタブ（before-1728/qt-tabs）と、札の段の頭の押せない「品質」の字は無くなった。品質関係の元を集める道は 2 段目の「＋ データ元を足す」とデータ元の表の「＋ ここに足す」の 2 つで、足す欄のグループが初めから「品質」。データ元の表では品質データが「品質」のグループの頭に錠つきのスイッチで並び、ほかの元と同じ行の形。ほかのグループのタブ（マスタ・台帳・工程）も同じ 2 段の形で、見出しの「マスタ › 製造条件マスタ」のような名前の付け足しが無くなり、見出しの字がそろった（master-sources-many・qg-tab）。結合した表「品質データ＋製造条件」も 2 段目の札で並ぶ。\n申告 2 つの扱い: (a) 品質データをほかのグループ（工程）へ移すと、そのグループのタブ「工程」が見出しの 2 番目（ダッシュボードの次）に来る（qg-tab・qg-tab-lot の 3 つの大きさ。評価関数 ② で Alt＋1 も）。品質データの置き場が 2 番目に残るので目で探す所は変わらず、品質のグループは空になって見出しから消えるので「品質」が 2 つ並ぶことも無い。グループの並び順の決まり（データ元の表では工程は台帳の後ろ）と見出しの並びが食い違うが、品質データに付いてくる約束と読めば筋が通り、減点にしない。(b) 札 1 枚の画面にも 2 段目が出る → 仕掛（qt-wip）・グループなしへ出した品質データ（qt-out）で、2 段目に札 1 枚「仕掛」「品質データ」と「データ元を管理…」。見出しのタブと同じ字の札が 1 枚だけ並ぶのは冗長だが、どの画面でも一覧の上の高さが同じになり（上の (3)）、跳ねない利点の方が大きい。減点にしない（考えさせないを 1 点下げた）。\n崩れ: 54 枚に切れ・はみ出し・重なりは見当たらない（metrics の cut 0・hidden 0）。1280 の qt-out では見出しが詰まり、品質データ・…・品質・ほか 1 ▾ で「終了」まで見える。1536・1280 の qt-out・qg-tab で最後のタブ（スケジュール・ほか 1 ▾）とデータ元の札（LotDsp（直接））の間が 1〜2px（重ならないが、すき間が無い）。字の最小 10px は前からある ▾、コントラスト 2.72 の「全部出す」は全部出しているときの押せない字（版 3.54.0 から）、1.55 は区切りの「・」で、どれもこの改良の外。品質データの右クリックのメニューの最後の説明は 3 行の段落で「消｜す」「移｜す」と折れるが、前の版（before-1728/qt-menu）も同じ段落の形で、段落なので減点にしない。\n点の付け方: 見出し → 2 段目の札 → 道具の行 → 一覧と上から順に流れ、2 段目の暗い帯でグループの中身が一目でまとまる（順序 9・チャンク 9）。選んだ札は一覧の地の色でつながり、主と従は分かるが、見出しのタブの選び（上の青緑の線）と 2 段目の札の選び（白い地）の 2 つの印を見比べる（階層化 8・視覚化 8）。品質データへは 1 手、品質関係の元を足すのも 2 段目から 1 手（ステップ数 9）。札 1 枚の 2 段目の冗長さと、qg-edit の説明「グループ（既定は「品質」）」で「品質」のグループの札が無い（品質が空になって消えた）所で少し考える（考えさせない 8）。どのグループも同じ 2 段の形で慣れた型（直感的 9・形と色 9）。見出しのタブの名前は「品質」、グループなしへ出すと決まったタブの名前が「品質データ」に替わり、見出しの幅でタブの絵（アイコン）が出たり消えたりする（1728 の qt-tabs は絵つき、master-sources-many・qt-out は絵なし）ので、言葉と置き場 8。見出しの最後のタブとデータ元の札のすき間が無い所で整列 8。色数は増えず、暗い帯の字も読みやすい（調子 9）。\n直すとよいが減点にしなかった所: 見出しの最後のタブと「データ元: LotDsp」の札の間に数 px のすき間を置く。札 1 枚の 2 段目は、札の代わりにその元の要約（行の数・写した時刻）を出すと冗長さが減る。qg-edit の説明の「既定は「品質」」は、品質のグループが無い時は「品質」の札（新しく作る）を添えるか言い方を変える。見出しのタブの絵が幅で出たり消えたりするのを、どちらかにそろえる（この改良の前からの fitTabs の形）。"
+  }
  }
 }
