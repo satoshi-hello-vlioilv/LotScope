@@ -1,7 +1,7 @@
 // 評価関数（開発用）: データ元の一覧（版 3.54.0。決め方: 採点 2026-10-srclist（記録は版 3.119.0 で片付けた）*〈2 回目の E2〉）。
 //   node program/tools/ui-eval-srclist.mjs
 // データ元が多い形（台帳 8・工程 2・マスタ 2・結合した表 1。ui-harness の manySources）で:
-// ① 1 行 1 件の表: グループの見出し（グループなし・マスタ・台帳・工程）・行の数＝データ元の数・ファイル名／状態／結合の数が切れない（1728・1536・1280）
+// ① 1 行 1 件の表: グループの見出し（グループなし・品質〈版 3.128.0〉・マスタ・台帳・工程）・行の数＝データ元の数・ファイル名／状態／結合の数が切れない（1728・1536・1280）
 // ② スイッチ 1 手で見出しのタブの出し入れ（サーバーの listed が替わる）・品質データは押せない錠つきのスイッチで、外せない理由が題にある（版 3.122.0）
 // ③ 見出しのグループのタブ（台帳）: 中の札が、出すデータ元だけ・並びのとおり。札を押すとその一覧
 // ④ ⠿ を引いて並べ替え（リピートを組成の前へ）→ サーバーの並び・見出しの札の並びも同じ
@@ -30,7 +30,8 @@ try {
     await openSources(p);
     const rs = await rows(p), all = await items(p);
     const heads = await p.$$eval("#masterSettings tr.sr-gh:not(.sr-oh) b", (bs) => bs.map((b) => b.textContent));
-    check(`① ${tag} グループの見出し（グループなし・マスタ・台帳・工程）`, heads.join() === "グループなし,マスタ,台帳,工程", heads);
+    // 版 3.128.0: 品質データは既定でグループ「品質」（データ元の並びの頭なので、グループなしの次）
+    check(`① ${tag} グループの見出し（グループなし・品質・マスタ・台帳・工程）`, heads.join() === "グループなし,品質,マスタ,台帳,工程", heads);
     check(`① ${tag} 行の数＝データ元の数`, rs.length === all.length, { rows: rs.length, items: all.length });
     check(`① ${tag} ファイル名・状態・結合の数・スイッチの字が切れない`, rs.every((r) => !r.cut.length), rs.filter((r) => r.cut.length));
     const over = await p.evaluate(() => { const b = document.querySelector("#masterSettings"); return b.scrollWidth > b.clientWidth + 1; });
@@ -64,8 +65,10 @@ try {
     const chips = await p.$$eval("#llEquipBar .eq-chip", (cs) => cs.map((c) => c.textContent.trim()));
     const want = (await items(p)).filter((x) => x.group === "台帳" && x.listed).map((x) => x.name);
     check("③ 台帳のタブの札が、出すデータ元だけ・並びのとおり", chips.join() === want.join(), { chips, want });
-    const lab = await p.$eval("#llEquipLab", (x) => x.textContent);
-    check("③ 札の段の頭がグループの名前", lab === "台帳", lab);
+    // 版 3.128.0（2 段の見出し）: 札の段の頭の字は置かず、グループの名前は見出しのタブと札の並びの名前（aria-label）
+    const lab = await p.$eval("#llEquipBar .eq-chips", (x) => x.getAttribute("aria-label"));
+    const sel = await p.$eval('.screen-tabs [data-screen="grp:台帳"]', (b) => [b.getAttribute("aria-selected"), b.querySelector(".tab-name").textContent]);
+    check("③ 札の並びの名前と、選ばれた見出しのタブがグループの名前", lab === "台帳" && sel[0] === "true" && sel[1] === "台帳", { lab, sel });
     // ④
     await openSources(p);
     await p.dragAndDrop(`#masterSettings tr[data-key="${key("リピート")}"]`, `#masterSettings tr[data-key="${key("組成")}"]`, { targetPosition: { x: 40, y: 4 } }); await sleep(1500);
@@ -98,7 +101,10 @@ try {
     const jtext = await p.$eval(`#masterSettings tr[data-key="${vk}"] .sr-j`, (x) => x.textContent);
     check("⑦ 結合した表の結合の列は「＋ 製造条件マスタ」", /＋ 製造条件マスタ/.test(jtext), jtext);
     await p.click("#masterCloseBtn"); await sleep(300);
-    await p.click(`.screen-tabs [data-screen="src:${vk}"]`); await sleep(4000);
+    // 版 3.128.0: 結合した表は元（品質データ）に付いてグループ「品質」に並ぶので、見出しの「品質」のタブの 2 段目の札から開く
+    if (await p.$(`.screen-tabs [data-screen="src:${vk}"]`)) await p.click(`.screen-tabs [data-screen="src:${vk}"]`);
+    else { await p.click("#tabList"); await sleep(1500); await p.click(`#llEquipBar [data-equip="src:${vk}"]`); }
+    await sleep(4000);
     const got = await p.evaluate(async (vk) => { const a = await (await fetch(`/api/src/${vk}?page_size=1`)).json(); const b = await (await fetch("/api/lotlist?page_size=1")).json(); return [a.count, a.columns.length, b.columns.length, document.querySelector("#llCount")?.textContent]; }, vk);
     check("⑦ 結合した表のタブ: 元の行の数（1,500）・元より列が多い", got[0] === 1500 && got[1] > got[2] && /1,500/.test(got[3] || ""), got);
     // ⑧

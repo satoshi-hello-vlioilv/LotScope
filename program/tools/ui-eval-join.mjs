@@ -104,7 +104,7 @@ try {
     check(`⑤ ${tag} 見出しに「マスタ」のタブが 1 つ・マスタごとのタブは出ない`, tabs.filter((t) => t === "mst").length === 1 && !tabs.some((t) => /^src:m/.test(t)), tabs);
     const key = await p.$eval("#tabMst", (b) => (b.title.match(/Alt\+(\d)/) || [])[1]);
     await p.keyboard.press(`Alt+${key}`); await sleep(2500);
-    const bar = () => p.evaluate(() => ({ hidden: document.querySelector("#llEquipBar").hidden, lab: document.querySelector("#llEquipLab")?.textContent,
+    const bar = () => p.evaluate(() => ({ hidden: document.querySelector("#llEquipBar").hidden, lab: document.querySelector("#llEquipBar .eq-chips")?.getAttribute("aria-label"),
       chips: [...document.querySelectorAll("#llEquipBar .eq-chip")].map((c) => [c.textContent.trim(), c.getAttribute("aria-selected")]),
       count: document.querySelector("#llCount").textContent, note: document.querySelector("#llNote").hidden ? "" : document.querySelector("#llNote").textContent,
       hint: (() => { const h = document.querySelector(".ll-lothint"); return h && !h.hidden ? h.textContent : ""; })(),

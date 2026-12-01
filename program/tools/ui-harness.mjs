@@ -589,6 +589,62 @@ export const STATES = [
     await sleep(800); await p.evaluate(() => showScreen("list")); await sleep(300);
     await p.click("#masterBtn"); await sleep(900); await tab(p, "sources"); await sleep(900);
   }, "[data-next], #srAdd"],
+  // 改良依頼 8（2026-11-27。版 3.128.0。決め方: ui-proposals/2026-11-qualitytab の C）: 「品質」のタブも汎用のグループに（2 段の見出し）。
+  // 品質関係のデータ元 2 つ（クレーム台帳・検査成績。役割 品質・グループ「品質」。ファイルは無い作り物）を足し、qt-add（データ元の表）→
+  // qt-tabs（見出しの「品質」のタブと 2 段目の札〈品質データ・クレーム台帳・検査成績〉）→ qt-card（2 段目の札「クレーム台帳」）→ qt-src（データ元の表の頭）
+  // → qt-menu（品質データの行を右クリック）→ qt-edit（品質データの欄。題が見える位置へ送る）→ qt-addform（2 段目の「＋ データ元を足す」で開いた足す欄。グループ「品質」）
+  // → qt-wip（グループに入っていない仕掛の 2 段目。札 1 枚）→ qt-out（品質データをグループなしへ出した所。決まったタブ「品質データ」が戻る）。
+  // qt-manual は版 3.126.0 の今の形を撮るための状態（品質を手で「品質」へ入れる。3.128.0 からは既定でそうなっている）。qt-off が片付ける
+  ["qt-add", async (p) => {
+    await closeAll(p);
+    await qualitySources(p, true);
+    await p.click("#masterBtn"); await sleep(900); await tab(p, "equipment"); await sleep(300); await tab(p, "sources"); await sleep(1300);
+  }, "[data-next], #srAdd"],
+  ["qt-tabs", async (p) => { await closeAll(p); await p.evaluate(() => showScreen("list")); await sleep(1500); }, "[data-next], #llBody .ll-lot"],
+  ["qt-card", async (p) => {
+    await closeAll(p);
+    await p.evaluate(() => { const b = document.querySelector('.screen-tabs .screen-tab[data-screen="grp:品質"]'); if (b) b.click(); else document.querySelector("#tabList").click(); }); await sleep(1200);
+    // グループのタブが品質データを開いた（案）ときは、札の「クレーム台帳」へ
+    await p.evaluate(() => { const c = [...document.querySelectorAll("#llEquipBar .eq-chip")].find((x) => x.textContent.trim() === "クレーム台帳"); if (c && c.getAttribute("aria-selected") !== "true") c.click(); }); await sleep(1200);
+  }, "[data-next], #llEquipBar button"],
+  ["qt-src", async (p) => {
+    await closeAll(p); await p.click("#masterBtn"); await sleep(900); await tab(p, "equipment"); await sleep(300); await tab(p, "sources"); await sleep(1300);
+    await p.evaluate(() => document.querySelector("#masterSettings .sr-page")?.scrollIntoView({ block: "start" })); await sleep(300);
+  }, "[data-next], #srAdd"],
+  ["qt-menu", async (p) => { await p.click('#masterSettings tr.sr-row[data-key="lot"] .sr-nm', { button: "right" }); await sleep(400); }, "[data-next], .tpa-menu button"],
+  ["qt-edit", async (p) => {
+    await p.keyboard.press("Escape"); await sleep(200);
+    await p.click('[data-sr-edit="lot"]'); await sleep(700); await p.click('#masterSettings .sr-card.is-open [data-sr-sec="name"]').catch(() => {}); await sleep(400);
+  }, "[data-next], [data-sr-save]"],
+  ["qt-addform", async (p) => {
+    await closeAll(p); await p.click("#tabList"); await sleep(1500);
+    if (await p.$("#llEquipBar [data-ll-addsrc]")) { await p.click("#llEquipBar [data-ll-addsrc]"); await sleep(1800); }
+  }, "[data-next], #srAdd"],
+  ["qt-wip", async (p) => { await closeAll(p); await p.evaluate(() => showScreen("src:wip")); await sleep(1800); }, "[data-next], #llBody .ll-lot"],
+  ["qt-out", async (p) => {
+    await closeAll(p);
+    await p.evaluate(async () => {
+      const lot = ((await (await fetch("/api/sources")).json()).items || []).find((x) => x.key === "lot");
+      if (lot && lot.group) await fetch("/api/sources/lot/quick", TPA.json("POST", { "グループ": "-", base_rev: lot.rev || 0 }));
+      document.dispatchEvent(new CustomEvent("tpa:sources-changed"));
+    });
+    await sleep(900); await p.click("#tabList"); await sleep(1800);
+  }, "[data-next], #llBody .ll-lot"],
+  ["qt-manual", async (p) => {
+    await closeAll(p);
+    await p.evaluate(async () => {
+      const lot = ((await (await fetch("/api/sources")).json()).items || []).find((x) => x.key === "lot");
+      if (lot && lot.group !== "品質") await fetch("/api/sources/lot/quick", TPA.json("POST", { "グループ": "品質", base_rev: lot.rev || 0 }));
+      document.dispatchEvent(new CustomEvent("tpa:sources-changed"));
+    });
+    await sleep(900); await p.evaluate(() => showScreen("list")); await sleep(1500);
+  }, "[data-next], #llEquipBar button"],
+  ["qt-off", async (p) => {
+    await closeAll(p);
+    await qualitySources(p, false);
+    await sleep(800); await p.evaluate(() => showScreen("list")); await sleep(300);
+    await p.click("#masterBtn"); await sleep(900); await tab(p, "sources"); await sleep(900);
+  }, "[data-next], #srAdd"],
   ["master-sources-many-off", async (p) => { await manySources(p, false); }, "[data-next], #srAdd"],
   ["master-shifts", async (p) => {
     await p.evaluate(async () => { const it = ((await (await fetch("/api/sources")).json()).items || []).find((x) => x.key === "lot");
@@ -1399,6 +1455,31 @@ export async function manySources(p, on) {
   }, { on, list: MANY_SOURCES });
 }
 
+/** 品質関係のデータ元（改良依頼 8・2026-11-27。撮るだけ）: 役割 品質・グループ「品質」の 2 つ。on が偽なら消し、品質データを既定（行のグループを空。
+    版 3.128.0 からはグループ「品質」・前の版はグループなし）と並びの頭へ戻す */
+export const QUALITY_SOURCES = [["クレーム台帳", "QCLAIM"], ["検査成績", "QINSPECT"]];
+export async function qualitySources(p, on) {
+  await p.evaluate(async ({ on, list }) => {
+    const items = (await (await fetch("/api/sources")).json()).items || [];
+    const mine = new Set(list.map((x) => x[0]));
+    for (const it of items.filter((x) => !x.builtin && mine.has(x.name))) await fetch(`/api/sources/${it.key}?rev=${it.rev || ""}`, { method: "DELETE" });
+    if (on) {
+      let n = 2;
+      for (const [name, file] of list) {
+        await fetch("/api/sources", TPA.json("POST", { "表示名": name, "役割": "品質", "場所": `\\\\Nlmsrvngy03\\Read\\【New】品質\\${file}.sqlite3`,
+          "画面": "有", "グループ": "品質", "並び": String(n++) }));
+      }
+      // 品質データを並びの頭へ（前の撮り・評価関数で並べた並びが残っていても、品質データが「品質」の頭）
+      const now = (await (await fetch("/api/sources")).json()).items || [];
+      await fetch("/api/sources/order", TPA.json("POST", { keys: ["lot", ...now.filter((x) => x.key !== "lot" && x.key !== "work").map((x) => x.key)] }));
+    } else {
+      const lot = items.find((x) => x.key === "lot");
+      if (lot && lot.groupSet) await fetch("/api/sources/lot/quick", TPA.json("POST", { "グループ": "", base_rev: lot.rev || 0 }));
+      await fetch("/api/sources/order", TPA.json("POST", { keys: ["lot", ...items.filter((x) => x.key !== "lot" && x.key !== "work" && !mine.has(x.name)).map((x) => x.key)] }));
+    }
+    document.dispatchEvent(new CustomEvent("tpa:sources-changed"));
+  }, { on, list: QUALITY_SOURCES });
+}
 /** 撮るだけの変換表（2026-11-17 の 4）: 入力 4 つで、当てる列が 1・2・3・5 列。列・入力の名前は全角で 10〜17 字（試験のデータに有る列と、無い列〈!〉の両方） */
 export const CONV_MANY = {
   name: "作業の区切り（当てる列が多い見本）",
