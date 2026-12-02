@@ -14,7 +14,11 @@ const SHOT = process.argv[2] || "";      // 撮る所（省けば撮らない）
 
 const fails = [];
 const check = (name, ok, got) => { console.log(`${ok ? "OK " : "NG "} ${name}${ok ? "" : `: ${JSON.stringify(got).slice(0, 400)}`}`); if (!ok) fails.push(name); };
-const tab = async (p, key) => { await p.evaluate((k) => document.querySelector(`#masterTabs [data-tab="${k}"]`).click(), key); await sleep(1500); };
+// 版 3.131.0: マスタ管理の窓が見えた直後はタブの並びが描かれていないことがある（ui-eval-sources の CI の落ちと同じ根）。押す前に待つ
+const tab = async (p, key) => {
+  await p.waitForSelector(`#masterTabs [data-tab="${key}"]`, { state: "attached", timeout: 15000 });
+  await p.evaluate((k) => document.querySelector(`#masterTabs [data-tab="${k}"]`).click(), key); await sleep(1500);
+};
 const look = (p) => p.evaluate(() => {
   const box = document.querySelector("#masterSettings .pin-2"), lines = box ? [...box.querySelectorAll(".pin-line")] : [];
   const pane = document.querySelector("#masterSettings");

@@ -225,3 +225,15 @@ jobs:
       - name: 記録
         if: always()
         run: cat "$RUNNER_TEMP/ui-all/table.md" || true
+      # 落ちたときは ui-all の出力フォルダ（本ごとの記録 logs・撮った画像 run）と状態をたどった記録を成果物に（版 3.131.0。手元で再現しなくても読めるように）
+      - name: 落ちたときの記録を成果物に
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-eval-logs
+          path: |
+            ${{ runner.temp }}/ui-all
+            ${{ runner.temp }}/walk
+            ${{ runner.temp }}/walk-mut.log
+          if-no-files-found: ignore
+          retention-days: 14

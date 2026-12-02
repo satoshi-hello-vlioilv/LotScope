@@ -14,7 +14,11 @@ import { launch, sleep, parseView, joinDemo, openJoinSec } from "./ui-harness.mj
 
 const fails = [];
 const check = (name, ok, got) => { console.log(`${ok ? "OK " : "NG "} ${name}${ok ? "" : `: ${JSON.stringify(got).slice(0, 500)}`}`); if (!ok) fails.push(name); };
-const openTab = async (p, key) => { await p.evaluate((k) => document.querySelector(`#masterTabs [data-tab="${k}"]`).click(), key); await sleep(1200); };
+// 版 3.131.0: マスタ管理の窓が見えた直後はタブの並びが描かれていないことがある（ui-eval-sources の CI の落ちと同じ根）。押す前に待つ
+const openTab = async (p, key) => {
+  await p.waitForSelector(`#masterTabs [data-tab="${key}"]`, { state: "attached", timeout: 15000 });
+  await p.evaluate((k) => document.querySelector(`#masterTabs [data-tab="${k}"]`).click(), key); await sleep(1200);
+};
 const J = "#masterSettings .sr-card.is-open .jn-item";
 const cardsOf = (p, i = 0) => p.$$eval(`${J}[data-jn-i="${i}"] [data-jn-how]`, (bs) => bs.map((b) => ({ how: b.dataset.jnHow, on: b.getAttribute("aria-checked") === "true",
   n: b.querySelector("em").textContent.trim(), cut: [...b.querySelectorAll("b,em")].some((x) => x.scrollWidth > x.clientWidth + 1) })));

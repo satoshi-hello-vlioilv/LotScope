@@ -42,6 +42,8 @@ const cellOf = (p, id, r, c = [], m = 0, g = null) => p.evaluate(({ id, r, c, m,
 const askDrill = (p, id, drill) => p.evaluate(async ({ id, drill }) => {
   const r = await fetch("/api/dashboard/drill", TPA.json("POST", { panel: Dashboard._asked(id), drill: { ...drill, limit: 1 } })); return r.json();
 }, { id, drill });
+/** 明細のタブの数が n になるまで待つ（版 3.131.0: 前は 200ms の決め打ちの後に数えた。遅い PC では閉じる前に数えうる） */
+const tabsTo = (p, n) => p.waitForFunction((k) => ((window.DashDrill && window.DashDrill._state().tabs) || []).length === k, n, { timeout: 10000 }).catch(() => {});
 const clickDr = async (p, sel, how = "click") => { const el = await p.$(sel); if (!el) return false; if (how === "dbl") await el.dblclick(); else await el.click(); await waitDrill(p).catch(() => {}); await sleep(250); return true; };
 
 /** 見た目: 面の中の部品が面に収まり、字が切れず、語の途中で折れない */
@@ -176,11 +178,11 @@ try {
       far(hue.chip) && far(hue.chipEdge) && far(hue.used), hue);
     // × でそのタブ・Esc でいまのタブ・すべて閉じる
     const before = s.tabs.length;
-    await p.click("#dashDrill .dd-tab.is-on .dd-tabx"); await sleep(200); s = await drillNow(p);
+    await p.click("#dashDrill .dd-tab.is-on .dd-tabx"); await tabsTo(p, before - 1); s = await drillNow(p);
     check("③ × でそのタブを閉じる", s.tabs.length === before - 1, s.tabs.length);
-    await p.keyboard.press("Escape"); await sleep(200); s = await drillNow(p);
+    await p.keyboard.press("Escape"); await tabsTo(p, before - 2); s = await drillNow(p);
     check("③ Esc でいまのタブを閉じる", s.tabs.length === before - 2, s.tabs.length);
-    await p.click("#dashDrill [data-dd-all]"); await sleep(200); s = await drillNow(p);
+    await p.click("#dashDrill [data-dd-all]"); await tabsTo(p, 0); s = await drillNow(p);
     check("③ 「すべて閉じる」で明細が消える", !s.open && !s.tabs.length, s);
 
     // ① 横棒（保留）・独立の答え
@@ -204,7 +206,8 @@ try {
     await p.click("#dashDrill [data-dd-all]"); await sleep(200);
     // ② 右クリックの「この数の明細を見る」
     const bb = await (await p.$(bar)).boundingBox();
-    await p.mouse.click(bb.x + bb.width / 2, bb.y + bb.height / 2, { button: "right" }); await sleep(300);
+    await p.mouse.click(bb.x + bb.width / 2, bb.y + bb.height / 2, { button: "right" });
+    await p.waitForSelector(".tpa-menu button", { timeout: 10000 }).catch(() => {}); await sleep(150);   // 版 3.131.0: メニューが描かれるのを待つ（前は 300ms 決め打ち）
     const item = await p.evaluate(() => [...document.querySelectorAll(".tpa-menu button")].map((b) => b.textContent).find((t) => t.includes("この数の明細を見る")) || "");
     check("② 右クリックのメニューに「この数の明細を見る」（押した数の名前）", /保留/.test(item), item);
     await p.evaluate(() => [...document.querySelectorAll(".tpa-menu button")].find((b) => b.textContent.includes("この数の明細を見る"))?.click());
@@ -226,7 +229,8 @@ try {
     check(`⑤ 一覧で開く: 仕掛の一覧の件数 ${listed.count}＝明細 ${T.hold}・帯「明細（一時の絞り）」`, listed.count === T.hold && /一時の絞り/.test(listed.band), listed);
     const bandOk = await p.evaluate(() => { const b = document.querySelector("#llDrillBand"); const r = b.getBoundingClientRect(); return [...b.children].every((x) => { const q = x.getBoundingClientRect(); return q.right <= r.right + 1 && q.left >= r.left - 1; }) && r.right <= innerWidth; });
     check("⑧ 一覧の帯が画面に収まる", bandOk, bandOk);
-    await p.click("[data-ll-droff]"); await sleep(1200);
+    await p.click("[data-ll-droff]");
+    await p.waitForFunction(() => !document.querySelector("#llDrillBand"), null, { timeout: 15000 }).catch(() => {}); await sleep(400);   // 版 3.131.0: 帯が消えるのを待つ
     const off = await p.evaluate(async () => { const d = await (await fetch(LotList.pageUrl(1, 1))).json(); return { count: d.count, band: !!document.querySelector("#llDrillBand") }; });
     check(`⑤ 明細の絞りを外すと元の件数（${off.count}）`, off.count === T.all && !off.band, off);
     await p.evaluate(() => showScreen("dash")); await waitDash(p); await sleep(500);
