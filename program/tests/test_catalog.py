@@ -71,8 +71,40 @@ class Catalog(unittest.TestCase):
         self.assertTrue(any("索引の節が" in x for x in self.check(claude=changed)))
         idx = catalog.index(self.cat)
         self.assertIn("`ui-eval-xss.mjs`", idx)
-        self.assertIn("〔CI〕", idx)
+        self.assertTrue([ln for ln in idx.splitlines() if ln.startswith("- `ui-eval-xss.mjs`") and "〔CI〕" in ln])
         self.assertIn("・master-place・", idx, "撮る状態の名")
+
+    def test_every_ci_and_check_all_run_must_exist(self):
+        """CI の段・check-all の段は 1 つずつ全部が今あること（版 3.131.0 の作った後の採点の割れ 2）。変異: ci.yml から ui-eval の仕事を消すと、
+        評価関数のほかの流れる所（ui-all）が残っていても落ち、索引の〔CI〕の印も消える"""
+        ci = (catalog.REPO / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        a = ci.index("\n  ui-eval:")
+        catalog.OVERRIDE[".github/workflows/ci.yml"] = ci[:a] + "\n"
+        try:
+            bad = catalog.check(self.cat, self.files, self.claude)
+            idx = catalog.index(self.cat)
+        finally:
+            catalog.OVERRIDE.clear()
+        self.assertTrue(any(x.startswith("program/tools/ui-eval-xss.mjs: 流れる所 ci:ui-eval が無い") for x in bad), bad)
+        self.assertTrue(any(x.startswith("program/tools/ui-harness.mjs: 流れる所 ci:ci.yml:TPA_UI_WALK_FAIL が無い") for x in bad), bad)
+        self.assertEqual([ln for ln in idx.splitlines() if ln.startswith("- `") and "〔CI〕" in ln], [], "確かめが通らない流れる所の印は付けない")
+        # check-all の段を消しても落ちる
+        sh = (catalog.REPO / "program/tools/check-all.sh").read_text(encoding="utf-8")
+        catalog.OVERRIDE["program/tools/check-all.sh"] = sh.replace("step ui-dashwait ", "# step ui-dashwait ")
+        try:
+            bad = catalog.check(self.cat, self.files, self.claude)
+        finally:
+            catalog.OVERRIDE.clear()
+        self.assertTrue(any(x.startswith("program/tools/ui-eval-dashwait.mjs: 流れる所 check-all:ui-dashwait が無い") for x in bad), bad)
+
+    def test_the_index_counts_every_state(self):
+        """索引の撮る状態の数＝ui-harness.mjs の STATES.length（.map で作る状態も。版 3.131.0 の作った後の採点の割れ 4: 前は字から拾って 182）"""
+        names = catalog.states()
+        self.assertEqual(len(names), len(set(names)))
+        for n in ("drill", "drill-chart", "drill-kpi", "cp-open", "cp-applied"):
+            self.assertIn(n, names, ".map で作る状態")
+        self.assertIn(f"STATES の {len(names)} 個", catalog.index(self.cat))
+        self.assertGreaterEqual(len(names), 190)
 
     def test_ci_evals_come_from_the_catalog(self):
         names = catalog.ci_evals(self.cat).split(",")

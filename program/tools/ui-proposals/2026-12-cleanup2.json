@@ -760,7 +760,7 @@
   "user_answers_built": {
    "1": "check-all.sh に --fast（速い段: 型・構文・lint・Python・配る ZIP・窓の試験の全部の本を並べて）。付けない形は重い段も（nt-shape・ci-shape・--verify・--ui）。CLAUDE.md の push の決まり 1 と push 前の確かめの節を書き直した（2026-12-02 の日付つき）。割れを見逃さない根拠: 速い段でも窓の試験は全部の本（焼いた本も）を表と比べる。速い段に無いのは、Windows の形（nt-shape。Windows の CI の windows-test が本物で流す）・CI に似せた形（ci-shape。CI の Linux が本物の runner で流す）・窓の通し（CI の desktop-verify と windows-exe が流す）・評価関数（CI の ui-eval が 8 本と全部の状態をたどる・ui-all は手で）。どれも push のたびに CI が流すので、速い段だけで push しても PR を出す前の重い段と CI で見つかる",
    "2": "残した（sidecar.py・OldWindowAccepts・verify prev。許しの並びにも sidecar.py）",
-   "3": "ci.yml に ui-eval の仕事（ui_serve を組み、目録の runs に ci:ui-eval のある 8 本〈xss・virtual・unsaved・drill・dashboard・allrows・sources・wildcard〉を 2 本ずつと、ui-check --walk-only で 182 の状態を前から全部たどる）。手元で同じ命令を流して 8 本とも終了コード 0（118 秒）・たどる 350 秒。CI の見込み: 部品と Chromium 約 3 分・ui_serve を組む 3〜6 分・評価関数 約 2〜3 分・たどる 約 6 分 → 約 15〜17 分。ほかの仕事と並ぶので push の待ち（いちばん長い仕事）は延びない見込み。CLAUDE.md の索引に〔CI〕の印"
+   "3": "ci.yml に ui-eval の仕事（ui_serve を組み、目録の runs に ci:ui-eval のある 8 本〈xss・virtual・unsaved・drill・dashboard・allrows・sources・wildcard〉を 2 本ずつと、ui-check --walk-only で 190 の状態（作った後の採点の割れ 4 で 182 は誤りと分かり、built_fixed で直した）を前から全部たどる）。手元で同じ命令を流して 8 本とも終了コード 0（118 秒）・たどる 350 秒。CI の見込み: 部品と Chromium 約 3 分・ui_serve を組む 3〜6 分・評価関数 約 2〜3 分・たどる 約 6 分 → 約 15〜17 分。ほかの仕事と並ぶので push の待ち（いちばん長い仕事）は延びない見込み。CLAUDE.md の索引に〔CI〕の印"
   },
   "ci_jobs": "ci.yml: desktop から窓の通し（更新・Python の無い PC）を desktop-verify の仕事へ割った（前は desktop の中で約 19 分続けて流し push の待ち 約 31 分を決めていた。見込み: desktop 約 13 分・desktop-verify 約 22 分・ui-eval 約 17 分 → 待ち 約 22 分）。desktop.yml: windows-exe の『exe を作る』で組んだ記録を取り、遅くする口の段は読むだけ（release をもう 1 度組む約 5 分を外す。手元で json-render-diagnostics の記録を slow-hook-check.py が読めることを確かめた）。どの yml も PyYAML で仕事と段を読み直した。CI の実の秒は push していないので測っていない",
   "removed": {
@@ -847,5 +847,17 @@
    ],
    "seen": "良い所: 錨は 3 つとも写され値も正しい（isdigit・printable・cm3 の 2231/34/106/6 字・pyfloat の端）。自分で作った変異 6 つ（作り手と別の所）がどれも狙った試験で FAILED。C7 の 1 か所にした断り方は前の 27 か所と同じ道の分け方で（lotdsp は答える・release/place/fs/settings check/tabaccess・builder の札 2 本以外・calc・書く道 5 つ・presence・schedule・一覧は断る・パネルの数と明細は段を済みにして自分で）、焼いた表と nt の差は 0、変異で lot の試験と release_parity が落ちる。配る ZIP の許しの並びで窓が読む物は抜けず（desktop/src の program を読む所は app・config・data・sidecar.py）、OldWindowAccepts・verify prev・sidecar.py は残る。windows-exe の 1 回組みは json-render-diagnostics で誤りの字を残し $LASTEXITCODE も見る。desktop-verify の分割と ui-eval の仕事は needs 無しで並び、rust-cache・Playwright・ui_serve の道（target/debug/examples）が合う。Python の試験は 164.8 → 54.7 秒、速い段 308 秒、全部 57 → 42 分。CLAUDE.md の push の決まり 2 と採点の決まりの文は 1 字も替わっていない。足りない所: 門と索引の作りに抜けが 4 つ（割れ 1〜4）と、push の決まり 1 の言葉のずれ（割れ 5）。どれも製品の答えは壊さないが、『割れを見逃さない』の狙いに対して、作った見張り（目録の門・walk の終了コード・重い段）自身を見る所が薄い"
   }
+ },
+ "built_fixed": {
+  "who": "作った者（作った後の採点 61.4 点の割れを直した。決まり 2026-11-06 により採点し直さない）",
+  "cracks": {
+   "1": "check-all.sh: ci-shape が 3（流せない PC）なら、続けて段 baked-books（cargo-par.py --only-baked。新しい引数）で焼いた本 37 本（route_reach を含む）を素の形で流し、まとめの NOTE に『焼いた本は段 baked-books で素の形だけ流しました・CI に似せた形の確かめはしていません』を出す。ci-shape.py に流せない PC の形を試す TPA_CI_SHAPE_CANNOT、check-all.sh に --only-steps を足した。変異: TPA_CI_SHAPE_CANNOT=1 bash check-all.sh … --only-steps ci-shape,baked-books → ci-shape 終了コード 3・baked-books 終了コード 0（37 本・route_reach 49 秒）・NOTE が出る",
+   "2": "catalog.py: ci: と check-all: の流れる所は 1 つずつ全部が今あることを見る（無ければ『流れる所 … が無い』）。ci:ui-eval は仕事の段の命令の行（--only \"$(python program/tools/catalog.py --ci-evals)\"）で見る（説明のコメントでは通さない）。索引の〔CI〕〔check-all〕の印は確かめが通った流れる所だけ。test_catalog に変異 2 つ（ci.yml の ui-eval の仕事を消す → xss の ci:ui-eval・ui-harness の walk の見張りの段が落ち、索引の〔CI〕が消える／check-all.sh の ui-dashwait の段を消す → dashwait の check-all:ui-dashwait が落ちる）",
+   "3": "ci.yml の ui-eval の仕事に段『walk の落ちが終了コードになる（TPA_UI_WALK_FAIL の変異）』を足した（TPA_UI_WALK_FAIL=list で ui-check --states list が 0 なら仕事を落とす）。目録の ui-harness.mjs の runs に ci:ci.yml:TPA_UI_WALK_FAIL（段を消すと門が落ちる）。ui-harness.mjs のコメントを現物に合わせた（test_screen_parts は Playwright と ui_serve が要るので CI の段だけ）",
+   "4": "catalog.py の states() を node で ui-harness.mjs を import して STATES の名を出す形に（ui-harness.mjs の chromium は Playwright が無ければ null にし、CI の program の仕事でも読める）。索引の撮る状態は 190 個。test_catalog に『索引の数＝STATES.length・.map で作る drill・cp-* がある』。self_check_built の 182 も直した",
+   "5": "ui-eval-dashwait（107 秒）を目録の ci:ui-eval に足し、CI の評価関数は 9 本に。push の決まり 1 の文を現物に合わせた（重い段の ui は ui-check の list・dash と xss・narrow・dashwait の 3 本・CI は〔CI〕の印の本と全部の状態をたどる確かめ・narrow と ui-check の撮影は重い段だけ・全部は ui-all を手で）。利用者の決め（2026-12-02）の中身は替えていない",
+   "small": "ui-all.mjs の --only・--skip の当たらない名は終了コード 2（変異: --only ui-eval-nai → 2）。dash-kpi-fmt の ×10 の死んだ枝は消した（値ごとの計算は ui-eval-dashcalc が見る）"
+  },
+  "check": "check-all --verify --ui（記録 scratchpad/e131/check2）: 2,671 秒・すべての段の終了コード 0（js 5・build 22・slow-hook 23・ruff 0・clippy 75・py-tests 55〈Ran 98〉・ZIP 1〈Ran 15〉・cargo-test 82・nt-shape 410・ci-shape 967・verify 312・verify-local 22・ui-build 18・ui-check 8・ui-xss 12・ui-narrow 552・ui-dashwait 107）。catalog.py --check『目録は今の形です』・test_catalog 8 件 OK。CI の ui-eval の仕事と同じ命令を手元で: 評価関数 9 本すべて終了コード 0（167 秒）・TPA_UI_WALK_FAIL=list で ui-check 終了コード 1 と見張りの言葉"
  }
 }

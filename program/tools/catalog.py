@@ -49,7 +49,13 @@ def load(path=CATALOG):
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
+# 試験の変異で、ファイルの中身を差し替えて門を流す（{道: 字}。tests/test_catalog.py が使う）
+OVERRIDE = {}
+
+
 def read(rel):
+    if rel in OVERRIDE:
+        return OVERRIDE[rel]
     try:
         return (REPO / rel).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
@@ -63,13 +69,16 @@ def run_ok(path, run, cat):
     kind, _, arg = run.partition(":")
     if kind == "check-all":
         return "" if re.search(rf"^\s*step {re.escape(arg)} ", read("program/tools/check-all.sh"), re.M) else f"check-all.sh に段 {arg} が無い"
+    if kind == "ci" and arg == "ui-eval":
+        arg = "ci.yml:ui-eval"
     if kind == "ci":
         wf, _, step = arg.partition(":")
         text = read(f".github/workflows/{wf}")
         if not text:
             return f"CI のファイル {wf} が無い"
         if step == "ui-eval":
-            ok = "catalog.py --ci-evals" in text and "ci:ui-eval" in cat["items"].get(path, {}).get("runs", [])
+            # 仕事の段が目録から本を選んで流す行そのもの（説明のコメントの名指しでは通さない）
+            ok = '--only "$(python program/tools/catalog.py --ci-evals)"' in text and "ci:ui-eval" in cat["items"].get(path, {}).get("runs", [])
             return "" if ok else f"{wf} の ui-eval の仕事が目録から本を選んでいない"
         return "" if step in text else f"{wf} に「{step}」が無い"
     if kind == "py-tests":
@@ -120,6 +129,11 @@ def check(cat=None, files=None, claude_text=None):
         whys = [run_ok(p, r, cat) for r in runs]
         if all(whys):
             bad.append(f"{p}: 今ある流れる所が 1 つも無い（{'・'.join(whys)}）")
+        # check-all の段と CI の段は、書いた物が 1 つずつ全部今あること（版 3.131.0 の作った後の採点の割れ 2: 前は 1 つ残っていれば通り、
+        # ci.yml の ui-eval の仕事を消しても〈利用者の決め 2026-12-02 の 3〉門が通った）
+        for r, why in zip(runs, whys):
+            if why and r.startswith(("ci:", "check-all:")):
+                bad.append(f"{p}: 流れる所 {r} が無い（{why}）")
     tracked_set = set(files)
     for p, r in sorted(cat.get("removed", {}).items()):
         if p in tracked_set:
@@ -178,17 +192,22 @@ def head(rel):
 
 
 def states():
-    text = read("program/tools/ui-harness.mjs")
-    a = text.index("export const STATES = [")
-    b = text.index("\n];", a)
-    return re.findall(r'^\s*\["([\w-]+)",', text[a:b], re.M)
+    """ui-harness.mjs の STATES の名（node で import して読む。版 3.131.0 の作った後の採点の割れ 4: 前は字から拾い、.map で作る 8 状態を落として
+    182 と数えた。Playwright の無い PC でも読める〈ui-harness.mjs の chromium は無ければ null〉）"""
+    js = ("const m = await import(process.argv[1]); console.log(JSON.stringify(m.STATES.map((s) => s[0])));")
+    url = (PROGRAM / "tools" / "ui-harness.mjs").as_uri()
+    r = subprocess.run(["node", "--input-type=module", "-e", js, url], capture_output=True, text=True, timeout=120)
+    if r.returncode:
+        raise RuntimeError("STATES を読めません: " + r.stderr[-500:])
+    return json.loads(r.stdout.strip().splitlines()[-1])
 
 
 def index(cat=None):
     cat = cat or load()
     items = cat["items"]
+    # 印は、その流れる所が今あると確かめられた物だけ（版 3.131.0 の作った後の採点の割れ 2）
     mark = lambda p: "".join(f"〔{m}〕" for m, r in (("CI", "ci:ui-eval"), ("check-all", "check-all:ui-"))  # noqa: E731
-                            if any(x.startswith(r) for x in items[p].get("runs", [])))
+                            if any(x.startswith(r) and not run_ok(p, x, cat) for x in items[p].get("runs", [])))
     evals = sorted(p for p in items if re.fullmatch(r"program/tools/ui-eval-[\w-]+\.mjs", p))
     parts = sorted(p for p in items if p.startswith("program/tools/") and p.endswith("-check.mjs") and p != "program/tools/ui-check.mjs" or p in (
         "program/tools/formula-parity.mjs", "program/tools/formula-regex-js.mjs"))

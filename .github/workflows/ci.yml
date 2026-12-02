@@ -183,7 +183,8 @@ jobs:
   ui-eval:
     runs-on: ubuntu-latest
     # 見込み（版 3.131.0。手元 4 コアの測りから）: 部品と Chromium 約 3 分・ui_serve を組む 約 3〜6 分（rust-cache が効けば短い）・
-    # 評価関数 8 本を 2 本ずつ 約 3 分・状態をたどる 約 5 分 → 計 約 15〜17 分。ほかの仕事と並ぶので push の待ち（いちばん長い仕事）は延びない見込み
+    # 評価関数 9 本（dashwait を含む）を 2 本ずつ 約 4 分・状態をたどる 約 6 分・見張りの変異 約 0.5 分 → 計 約 17〜20 分。ほかの仕事と並ぶので push の待ち
+    # （いちばん長い仕事）は延びない見込み。ui-eval-narrow（約 9 分）は check-all の重い段（--ui）だけで流す
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -213,6 +214,14 @@ jobs:
         run: node program/tools/ui-all.mjs "$RUNNER_TEMP/ui-all" --jobs 2 --no-build --only "$(python program/tools/catalog.py --ci-evals)"
       - name: 撮る状態を前から全部たどる（どれかに進めなければ落ちる）
         run: node program/tools/ui-check.mjs "$RUNNER_TEMP/walk" light --walk-only
+      # 版 3.131.0 の作った後の採点の割れ 3: walk の落ちが終了コードになる見張りそのものを毎回見る（状態 list の進め方をわざと投げさせる）
+      - name: walk の落ちが終了コードになる（TPA_UI_WALK_FAIL の変異）
+        run: |
+          # 落ちた理由が見張りの言葉であることも見る（窓の開発用サーバーが無いなどほかの理由で落ちたのを、見張りが効いたと読まない）
+          if TPA_UI_WALK_FAIL=list node program/tools/ui-check.mjs "$RUNNER_TEMP/walk-mut" light --states list > "$RUNNER_TEMP/walk-mut.log" 2>&1; then
+            echo "状態 list に進めなかったのに終了コードが 0 でした（ui-harness.mjs の WALK_FAILED の見張りが効いていない）"; exit 1
+          fi
+          grep -F "状態に進めませんでした（終了コードを 0 にしません）: list" "$RUNNER_TEMP/walk-mut.log" || { cat "$RUNNER_TEMP/walk-mut.log"; exit 1; }
       - name: 記録
         if: always()
         run: cat "$RUNNER_TEMP/ui-all/table.md" || true

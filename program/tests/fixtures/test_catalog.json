@@ -1200,7 +1200,8 @@
    "kind": "守る",
    "runs": [
     "check-all:ui-dashwait",
-    "ui-all"
+    "ui-all",
+    "ci:ui-eval"
    ]
   },
   "program/tools/ui-eval-dashwidth.mjs": {
@@ -1496,7 +1497,8 @@
   "program/tools/ui-harness.mjs": {
    "kind": "道具",
    "runs": [
-    "used-by:program/tools/ui-check.mjs"
+    "used-by:program/tools/ui-check.mjs",
+    "ci:ci.yml:TPA_UI_WALK_FAIL"
    ]
   },
   "program/tools/ui-variants.mjs": {

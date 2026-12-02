@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # push 前の確かめ一式（CLAUDE.md の「push 前の確かめ」と同じ物）を 1 つずつ流し、段ごとの記録と最後のまとめを出す。
 #
-#   bash program/tools/check-all.sh [記録のフォルダ] [--fast] [--verify] [--ui] [--ui-only] [--keep-free GB]
+#   bash program/tools/check-all.sh [記録のフォルダ] [--fast] [--verify] [--ui] [--ui-only] [--keep-free GB] [--only-steps 段,…]
 #
 # 2 つの形（版 3.131.0。利用者の決め 2026-12-02: push 前の確かめを「毎回の速い段」と「版を出す前の重い段」に分ける。CLAUDE.md の push の決まり 1）:
 # - --fast（毎回の push の前）: 型・構文・lint・Python の試験・配る ZIP の試験・窓の試験の全部の本（焼いた本も。program/tools/cargo-par.py が
@@ -19,6 +19,10 @@
 #   （cargo test は test = true の example を組んでも、そのままの examples/ui_serve を作らない。始めに examples も消す）、
 #   ui-check の list・dash（--states）・ui-eval-xss・ui-eval-narrow・ui-eval-dashwait。段の計の秒をまとめに出す（上限の目安 15 分）。
 #   --ui-only はほかの段を流さず --ui の段だけ（道具を直したとき。--verify とは一緒に付けられない）。
+# - ci-shape を流せない PC（root でない。終了コード 3）では、全部の形の cargo-test の段が焼いた本を外しているので、続けて段 baked-books
+#   （cargo-par.py --only-baked）で焼いた本を素の形で流し、まとめに「CI に似せた形の確かめはしていない」を出す（版 3.131.0 の作った後の採点の割れ 1:
+#   前は焼いた本が 1 度も流れないまま「すべて通りました」になりえた）
+# - --only-steps 段,…（版 3.131.0）: その段だけを流す（ほかの段は飛ばす。段の決めを試すとき。例: TPA_CI_SHAPE_CANNOT=1 で --only-steps ci-shape,baked-books）
 # - どれか 1 つでも落ちれば終了コード 1（push しない）。
 set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -27,6 +31,7 @@ VERIFY=0
 UI=0
 ONLY_UI=0
 FAST=0
+ONLY_STEPS=""
 KEEP=8
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -35,6 +40,7 @@ while [ $# -gt 0 ]; do
     --ui) UI=1 ;;
     --ui-only) UI=1; ONLY_UI=1 ;;
     --keep-free) KEEP="$2"; shift ;;
+    --only-steps) ONLY_STEPS=",$2,"; shift ;;
     *) OUT="$1" ;;
   esac
   shift
@@ -85,6 +91,11 @@ LAST_RC=0
 step() {
   N=$((N + 1))
   local name="$1"; shift
+  if [ -n "$ONLY_STEPS" ] && [ "${ONLY_STEPS#*,$name,}" = "$ONLY_STEPS" ]; then
+    LAST_RC=0
+    echo "$name（飛ばした: --only-steps）" >> "$OUT/summary.txt"
+    return
+  fi
   local log
   log="$OUT/$(printf '%02d' "$N")-$name.log"
   local t0=$SECONDS
@@ -97,7 +108,7 @@ step() {
   LAST_RC=$rc
   # ci-shape の終了コード 3 は「1 つの形も流せなかった」（root でない PC）。落ちた段にはしないが、まとめに出す（下の NOTE）
   if [ "$name" = ci-shape ] && [ $rc -eq 3 ]; then
-    NOTE="ci-shape は流せませんでした（root でない PC。CI に似せた形の確かめはしていません）"
+    NOTE="ci-shape は流せませんでした（root でない PC。CI に似せた形の確かめはしていません。焼いた本は段 baked-books で素の形だけ流しました）"
   elif [ $rc -ne 0 ]; then
     FAIL=1
   fi
@@ -138,6 +149,10 @@ step nt-shape bash -c "(cd desktop && TPA_BAKE_OS=nt cargo test --locked --test 
 # 4b) CI に似せた形（版 3.116.0。root でない利用者・別の TMPDIR・SQLite の版が違う Python・リポジトリが家の下・時差・Python 無し・
 #     名前を引けない）で、焼いた本の試験を全部流す（program/tools/ci-shape.py。手元と CI の違いで初めて CI で落ちる形を先に見つける）
 step ci-shape python program/tools/ci-shape.py "$OUT/ci-shape"
+# 流せなかった（3）: 焼いた本を素の形で続けて流す（cargo-test の段は焼いた本を外したので、ここで流さないと 1 度も流れない）
+if [ $LAST_RC -eq 3 ]; then
+  step baked-books python program/tools/cargo-par.py --only-baked
+fi
 fi  # FAST
 # 5) 窓の通し（起動・更新・配布の流れを変えたとき）
 if [ $VERIFY -eq 1 ]; then

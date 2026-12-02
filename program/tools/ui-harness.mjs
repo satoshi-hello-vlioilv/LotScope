@@ -19,7 +19,11 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const require = createRequire(import.meta.url);
-export const { chromium } = require(path.join(execSync("npm root -g").toString().trim(), "playwright"));
+// Playwright が無い PC（CI の program の仕事）でも STATES の名だけは読めるように、読めなければ null（版 3.131.0。program/tools/catalog.py の states）。
+// 撮る・採点する道具は launch で使うので、無ければそこで落ちる
+export const chromium = (() => {
+  try { return require(path.join(execSync("npm root -g").toString().trim(), "playwright")).chromium; } catch { return null; }
+})();
 export const PROGRAM = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SPLASH = path.resolve(PROGRAM, "../desktop/splash/index.html");
 export const VIEW = { width: 1728, height: 1152 }; // 利用者の PC。フル HD（1920×1080）・125% なら 1536×864
@@ -146,6 +150,7 @@ const SORTED = { sorts: { "仕掛": [{ column: "重量", dir: "desc" }, { column
 /** サーバーとブラウザーを起こす。{ browser, newPage(テーマ, 大きさ), close() } */
 export async function launch() {
   const { base, stop } = await startServer();
+  if (!chromium) throw new Error("Playwright がありません（npm install -g playwright）");
   const browser = await chromium.launch();
   return {
     browser,
@@ -1171,8 +1176,7 @@ export const STATES = [
     await p.click('#dbEditor input[data-de-fncat][value="num"]', { force: true }); await sleep(300);
     await pick("#dbEditor [data-de-fndec]", "1"); await sleep(300);
     await p.fill("#dbEditor [data-de-futext]", "本/日"); await sleep(600); await waitDash(p);   // 版 3.45.0: 数字の後ろの字は単位の欄
-    // 版 3.45.0 の書式の「計算」の欄は、値ごとの計算へ移って無い（ui-eval-dashcalc の ⑥）。欄のある前の形のときだけ打つ（版 3.131.0。前は無い欄を待って落ちていた）
-    if (await p.$("#dbEditor [data-de-fexpr]")) { await p.fill("#dbEditor [data-de-fexpr]", "×10"); await sleep(700); await waitDash(p); }
+    // 版 3.45.0 の書式の「計算」（×10）の欄は値ごとの計算へ移って無い（ui-eval-dashcalc の ⑥）ので打たない（版 3.131.0。前は無い欄を待って落ちていた）
     await p.evaluate(() => { document.dispatchEvent(new CustomEvent("tpa-show-fmt"));
       const m = document.querySelector("#dbEditor .de-main"), f = document.querySelector("#deFmt");
       if (m && f && f.offsetParent) m.scrollTop = Math.max(0, f.getBoundingClientRect().top - m.getBoundingClientRect().top + m.scrollTop - 120);
@@ -1657,7 +1661,8 @@ export async function openJoinSec(p) {
 /** walk で進め方（go）が投げた状態の名前（この道具を読み込んだ処理の全部の walk の分）。
     版 3.131.0（採点「整理の 3 回目」の first_fixes 2）: 1 つでもあれば、処理の終わりに終了コードを 0 にしない（ui-check・ui-variants・
     walk を使う評価関数のどれも）。前は警告だけで終了コード 0 だったので、版 3.128.0 から master-place・qt-menu・qt-edit が落ちていても誰も気づかなかった。
-    TPA_UI_WALK_FAIL=状態の名前 で、その状態の go をわざと投げさせる（変異。tests/test_screen_parts.py の門が使う） */
+    TPA_UI_WALK_FAIL=状態の名前 で、その状態の go をわざと投げさせる（変異。CI の ui-eval の仕事の段「walk の落ちが終了コードになる」が、
+    ui-check --states list に付けて終了コードが 0 でないことを毎回見る） */
 export const WALK_FAILED = [];
 process.on("exit", (code) => {
   if (!WALK_FAILED.length) return;

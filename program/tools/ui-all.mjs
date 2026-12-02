@@ -97,6 +97,12 @@ async function main() {
     execFileSync("cargo", ["build", "--example", "ui_serve"], { cwd: DESKTOP, stdio: "inherit" });
   }
   let list = tools();
+  // 当たらない名（消した本・打ち間違い）は黙って外さず止める（版 3.131.0 の作った後の採点: 前は知らない名を黙って外し、流さない本を通ったことにしえた）
+  const unknown = [...(o.only || []), ...o.skip].filter((n) => !list.includes(n));
+  if (unknown.length) {
+    console.error(`--only・--skip の名が流す本にありません: ${unknown.join(", ")}（ui-harness.mjs を import する program/tools の .mjs）`);
+    process.exit(2);
+  }
   if (o.only) list = list.filter((n) => o.only.includes(n));
   list = list.filter((n) => !o.skip.includes(n));
   const base = o.base ? JSON.parse(fs.readFileSync(o.base, "utf-8")) : null;
