@@ -782,5 +782,70 @@
    "C7 を消す形（b）・焼いた表を小さくする T10・nt-shape を絞る T8 は、焼いた表と nt の取り直しが要るので次へ（案 E のまま）",
    "CI の実の時間（push の待ち・windows-exe・ui-eval の仕事）は push していないので見込みのまま。push した後に gh api の job の秒で置き替える"
   ]
+ },
+ "built": {
+  "name": "作った後（版 3.131.0・commit 5bfcf4d。比べる元 ff04d93〈その前の main 426e70f〉）",
+  "images": "画面に出ない改良（画像は使わない。git diff・git show で現物を読み、試験・門・変異を自分で流して確かめた）",
+  "evaluator": "採点の係（作った者と別のエージェント）・自分でコマンドを流して確かめた（2026-12-02。決まり 2026-11-06 の 1 回だけの作った後の採点。コードは直していない〈このファイルに built を足しただけ〉）",
+  "reading": "物差しの読み替え（案の採点と同じ）: 順序＝門と錨→消す→速さの並び・チャンク＝速い段と重い段と CI の仕事の切り方・階層化＝狙い（消す・速く・見逃さない）が 1 つか・視覚化＝段の秒・summary・目録で効き目が見えるか・ステップ数＝push の前の手間と待ち・考えさせない＝門の抜けと嘘の説明の少なさ・直感的＝利用者の決めと今までの型に沿うか・形と色＝決めが 1 か所か（PROGRAM_ALLOW と RELEASE_GLOBS・C7 の断り方）・言葉と置き場＝索引と説明が現物と同じか・整列＝範囲の釣り合い・調子＝説明の読みやすさ。減点は 状態が見えない＝割れが試験・門で見えない",
+  "measured": {
+   "checks": "(cd program && python -m unittest discover -s tests -t .) Ran 96 tests in 54.7s・OK・終了コード 0／python -m unittest discover -s desktop/bundle -t desktop/bundle Ran 15・OK／ruff 0.15.20 All checks passed／js-check 0／compileall 0／catalog.py --check『目録は今の形です』／bless.py --check『焼いた表は古くありません（35 本・41 ファイル）』",
+   "baked": "git diff ff04d93 --stat -- desktop/tests/baked: 差 0（nt も 0）。C7 の 1 か所にした断り方で焼き直していない",
+   "cargo": "CARGO_TARGET_DIR=target-s131・DEBUG=0 で lib・pyfloat_cases・pynum_cases・jsonnum_cases・fs_parity・release_parity・place_parity を組んで流した（2 分 37 秒・全部 ok。lib 229 件）。終わって消した",
+   "counts": "git ls-tree: 426e70f 526・51,031,467 B／ff04d93 529・51,146,246 B／HEAD 518・50,600,137 B（ff04d93 から −11 ファイル・−546,109 B）。行（git archive | wc -l）: 329,342 → 330,492 → 328,390（ff04d93 から −2,102）。消したのは 15（試験 6・焼く道具 6・撮るだけ 2・計画書 1）。CLAUDE.md 71,162 → 36,089 B。配る ZIP の program: 275 追跡ファイル中 79・4,716,618 B（申告と同じ）。作り手の申告（518・50,587,274 B・328,331 行・36,005 B）との差は採点の記録の追記ぶん",
+   "times": "Python の試験 54.7 秒（申告 約 51 秒・前 164.8 秒）。check-all の秒は記録 e131/check・check-fast の summary を読んだ: 速い段 308 秒（cargo-test 172）・全部 2,543 秒（cargo-test 83〈焼いた本を外す〉・nt-shape 408・ci-shape 892・verify 317・ui 695）。ci-walk 350 秒・CI の 8 本 118 秒（どれも終了コード 0）"
+  },
+  "mutations": [
+   "isdigit_table.rs の (0x00B2,0x00B3) を (0x00B3,0x00B3)（² を外す。作り手と別の所）→ lib の pyfmt::tests::known_characters_of_the_frozen_tables が FAILED（src/pyfmt.rs:1013）",
+   "printable_table.rs の (0x007F,0x00A0) から 0x85（NEL）を外す（isdigit を戻して単独で）→ 同じ試験が FAILED（src/pyfmt.rs:1016）",
+   "cm3_tables.json の html.names から ; の付いた名を 1 つ消す → cm3::tests::the_frozen_tables_keep_the_known_shape が FAILED（src/cm3.rs:1056。2231 の錨）",
+   "pyfloat_cases.json から 1e+22 の行を消す → pyfloat_cases の the_frozen_table_covers_the_known_edges が FAILED（tests/pyfloat_cases.rs:125）",
+   "lot.rs の refuses_old_engine で calc::is_route を false に → lot::tests::the_window_answers_the_calculation・the_window_answers_pivot_presets が FAILED",
+   "lot.rs の refuses_old_engine から release_place の枝を外す → release_parity の joined_paths_match_python が FAILED（焼いた表の engine=python の歩）",
+   "錨の値そのものを手元の Python 3 で確かめた: '0５²①١½Ⅷa〇'.isdigit は 真×5・偽×4／isprintable の 9 字も試験と同じ／html5 の名 2231・; の無い名 106／cp932 と shift_jis で違う 81xx は 8160・8161・817C・8191・8192・81CA",
+   "目録の門: CLAUDE.md の索引に 1 字足す → catalog.py --check 終了コード 1／removed の covered_by の関数名を無い名に → 1／目録に無い ui-eval を足す → 1。ただし ci.yml の ui-eval の仕事を丸ごと消しても → 終了コード 0・test_catalog 6 件 OK（割れ 2）"
+  ],
+  "cracks": [
+   "1. 全部の形（--fast なし）の check-all で、root でない PC だと焼いた本の Linux の形が 1 度も流れない: cargo-test は cargo-par.py --no-baked で焼いた本を外し（check-all.sh:126〜131）、ci-shape は root でないと終了コード 3 で『落ちた段にしない』（check-all.sh:98〜100）。残る nt-shape は --skip-test route_reach（check-all.sh:137）で nt の上書きと比べる形なので、route_reach（books.json の settings）は全く流れず、ほかの本も Linux の表とは比べない。それでも summary は『すべて通りました。ただし ci-shape は流せませんでした』。直し方: ci-shape が 3（か形を飛ばした）なら check-all が続けて cargo-par.py --only <焼いた本> を流す、または始める前に root と runuser・unshare を見て、流せない PC では cargo-test を --no-baked にしない。NOTE の字にも『焼いた本は流していない』を書く",
+   "2. 利用者の決め 3（評価関数を CI で流す）を門が守らない: catalog.py の run_ok は流れる所のどれか 1 つが今あれば通す（check: all(whys) のときだけ落とす）。ci.yml から ui-eval の仕事を丸ごと消しても、8 本には ui-all・check-all の流れる所が残るので catalog.py --check は『目録は今の形です』・test_catalog 6 件 OK。CLAUDE.md の索引の〔CI〕の印も目録の runs から作るので、CI が流さなくても〔CI〕が残る。直し方: ci: と check-all: の runs は 1 つずつ全部が今あることを見る（無い runs は目録の嘘として落とす）。〔CI〕〔check-all〕の印は run_ok が通った runs からだけ付ける。変異（ui-eval の仕事を消す・--ci-evals を外す）を test_catalog に足す",
+   "3. walk の落ちを終了コードにした形（first_fixes 2）を見る自動の試験が無い: ui-harness.mjs:1660 のコメントは『TPA_UI_WALK_FAIL … tests/test_screen_parts.py の門が使う』と書くが、program/tests のどこにも TPA_UI_WALK_FAIL は無い（grep 0 件。作り手の変異は手で流しただけ）。process.on('exit') の見張りを消しても、CI の ui-check --walk-only は落ちた状態があっても終了コード 0 に戻る。直し方: CI の ui-eval の仕事に『TPA_UI_WALK_FAIL=list node program/tools/ui-check.mjs 出力 light --states list が 0 でない』の段を足す（数秒）か、test_screen_parts から node で流す。コメントを今の現物に合わせる",
+   "4. CLAUDE.md の索引の撮る状態が 182 個で、本当は 190 個: catalog.py の states()（catalog.py:180〜184）は ^\\s*\\[\"名前\", の行だけを拾い、ui-harness.mjs:1371・1415 の ...[…].map(…) で作る 8 状態（drill・drill-chart・drill-kpi・cp-open・cp-save・cp-diff・cp-delask・cp-applied）が落ちる（node で import した STATES.length は 190）。前の CLAUDE.md にはこの状態の説明があったので、索引に替えて消えた。self_check_built の『182 の状態を前から全部たどる』も同じ誤り（walk-only は STATES を全部たどるので 190）。直し方: states() を node で STATES を import して名を出す形にする（node は CI の program の仕事にある）か、spread の配列の字も拾う。test_catalog に『索引の状態の数＝STATES.length』を足す",
+   "5. CLAUDE.md の push の決まり 1 の言葉が現物とずれる: 『CI は今までどおり全部を流す（…重い段の窓の通しと評価関数も CI の仕事が流す）』とあるが、重い段 --ui の評価関数のうち ui-eval-narrow・ui-eval-dashwait は目録の runs に ci:ui-eval が無く CI では流れない（CI の 8 本は allrows・dashboard・drill・sources・unsaved・virtual・wildcard・xss）。また『重い段: …撮る道具と評価関数〈ui〉を足した全部』の『全部』は 77 本のうち 3 本（xss・narrow・dashwait）と ui-check の list・dash。直し方: 文を『評価関数は CI が 8 本（目録の ci:ui-eval）と状態をたどる確かめ、重い段が 3 本、全部は ui-all を手で』の形に直すか、dashwait（107 秒）を ci:ui-eval に足す。push の決まり 2 と採点の決まりの文は ff04d93 と 1 字も違わない（確かめた）",
+   "小さな物（減点しない）: (a) ui-all.mjs の --only は知らない名を黙って外す（ui-all.mjs:100）。CI の 8 本の 1 本が改名されると 7 本だけ流れて通る。--only の名が 1 つでも当たらなければ終了コード 2 にする。(b) ui-harness.mjs の dash-kpi-fmt の ×10 の段は『欄のある前の形のときだけ打つ』になり、今の画面では打たない死んだ枝（状態の説明『数の計算（値×10）』と現物が違う）。消すか、値ごとの計算の欄で打つ形に直す。(c) desktop-verify と ui-eval の仕事の秒・push の待ちは見込みのまま（push していない）"
+  ],
+  "result": {
+   "score": {
+    "order": 8,
+    "chunk": 7,
+    "hierarchy": 8,
+    "visual": 8,
+    "steps": 8,
+    "effortless": 7,
+    "intuitive": 7,
+    "form": 8,
+    "place": 6,
+    "layout": 7,
+    "tone": 7
+   },
+   "minus": [
+    {
+     "kind": "hidden_state",
+     "where": "割れ 1: program/tools/check-all.sh:98〜100・126〜131・137。root でない PC の全部の形で焼いた本の Linux の形と route_reach が流れず、summary は通った扱い"
+    },
+    {
+     "kind": "hidden_state",
+     "where": "割れ 2: program/tools/catalog.py の check（all(whys)）と run_ok。ci.yml の ui-eval の仕事を消しても catalog.py --check 0・test_catalog OK、〔CI〕の印が残る"
+    },
+    {
+     "kind": "hidden_state",
+     "where": "割れ 3: program/tools/ui-harness.mjs:1657〜1666。walk の落ちを終了コードにした見張りを見る試験が無い（TPA_UI_WALK_FAIL は program/tests に 0 件。コメントの『test_screen_parts の門』は無い）"
+    },
+    {
+     "kind": "hidden_state",
+     "where": "割れ 4: program/tools/catalog.py:180〜184 の states()。CLAUDE.md の索引が撮る状態を 182 と書き、spread で作る 8 状態（drill・drill-chart・drill-kpi・cp-open・cp-save・cp-diff・cp-delask・cp-applied）が索引から消えた（STATES は 190）"
+    }
+   ],
+   "seen": "良い所: 錨は 3 つとも写され値も正しい（isdigit・printable・cm3 の 2231/34/106/6 字・pyfloat の端）。自分で作った変異 6 つ（作り手と別の所）がどれも狙った試験で FAILED。C7 の 1 か所にした断り方は前の 27 か所と同じ道の分け方で（lotdsp は答える・release/place/fs/settings check/tabaccess・builder の札 2 本以外・calc・書く道 5 つ・presence・schedule・一覧は断る・パネルの数と明細は段を済みにして自分で）、焼いた表と nt の差は 0、変異で lot の試験と release_parity が落ちる。配る ZIP の許しの並びで窓が読む物は抜けず（desktop/src の program を読む所は app・config・data・sidecar.py）、OldWindowAccepts・verify prev・sidecar.py は残る。windows-exe の 1 回組みは json-render-diagnostics で誤りの字を残し $LASTEXITCODE も見る。desktop-verify の分割と ui-eval の仕事は needs 無しで並び、rust-cache・Playwright・ui_serve の道（target/debug/examples）が合う。Python の試験は 164.8 → 54.7 秒、速い段 308 秒、全部 57 → 42 分。CLAUDE.md の push の決まり 2 と採点の決まりの文は 1 字も替わっていない。足りない所: 門と索引の作りに抜けが 4 つ（割れ 1〜4）と、push の決まり 1 の言葉のずれ（割れ 5）。どれも製品の答えは壊さないが、『割れを見逃さない』の狙いに対して、作った見張り（目録の門・walk の終了コード・重い段）自身を見る所が薄い"
+  }
  }
 }
