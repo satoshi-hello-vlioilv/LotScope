@@ -18,7 +18,7 @@
 //!     取り手 cm3_http::reach: https・配った設定の schedule.use_system_proxy が真ならシステムのプロキシ・届かない言葉は cm3_net の種類ごと。
 //!     前は lotdsp_direct::reachable〈プロキシを通さない http だけ〉で、https の CM3 にいつも「届きません」と言った）
 //!   7 札を待つ間は、ダッシュボードの待ちの段（progress.rs。?ask=）に写した・読んだ設備 n/m で載せる
-//!   SQLite の英語の誤りの字は答えを変えない（日本語に読み替えるかは分からない。計画書）
+//!   SQLite の英語の誤りの字は答えを変えない（日本語に読み替えるかは分からない）
 //!
 //! 窓が答えない（製品では 503）形（Python と同じ字にできない・Python も落ちる形）: ?engine=python・窓の束の設定や一覧の材料を組めない・
 //! 窓が同じに読めない本文（NaN・Infinity・大きな数など: master_rows::unreadable）・表でない本文（並び・数・字。Python は 500）・

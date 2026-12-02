@@ -168,7 +168,9 @@ fn answer(conf: &Value, store: &Arc<Store>, st: &Value, root: &str) -> Option<(u
     // 書く道の本文の門（版 3.104.0。本物の道 Lot::handle_body と同じく部品より先）
     let r = match common::gate(method, path, body.as_bytes()) {
         Err(a) => Some(a),
-        Ok(b) => handle(route, st["query"].as_str().unwrap_or(""), &b, store, &local, &me, &common::program()),
+        // 前の版の比べる口（?engine=python）は窓の入口の 1 か所の決め（lot::old_engine・refuses_old_engine。版 3.131.0）で断る
+        Ok(_) if da_core::lot::old_engine(st["query"].as_str().unwrap_or("")) && da_core::lot::refuses_old_engine(method, path) => None,
+        Ok(b) => handle(route, &b, store, &local, &me, &common::program()),
     };
     if st["revoke"] == true {
         let _ = std::fs::remove_file(&revoke);
@@ -227,7 +229,7 @@ fn master_place_matches_python() {
             let (want, gotn) = same_lock_wait(&want, &gotn).unwrap_or((want, gotn));
             // 焼いた表は錠の秒を伏せてある（「<秒>」）。窓の秒も錠の長さの内なら伏せる
             let gotn = match lock_secs(&gotn, &mut vec![]) {
-                g if !bk.python() && want.to_string().contains("<秒>") => {
+                g if want.to_string().contains("<秒>") => {
                     let mut gs = vec![];
                     lock_secs(&gotn, &mut gs);
                     if gs.iter().all(|n| (1..=21).contains(n)) {

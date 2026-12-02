@@ -12,7 +12,7 @@ mod common;
 use da_core::bundle::{Builder, Env};
 use da_core::lot::Lot;
 use serde_json::{json, Value};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// 伏せる: 確かめるの ms・SQLite の誤りの字（Python の sqlite3 と rusqlite で英語の字が違いうる。疑い 4: 答えは変えない）・更新時刻の小数・
 /// 写しの係が元を見に行った時刻（checkedAt。見に行った瞬間で違う）
@@ -76,7 +76,7 @@ fn builder_reads_match_python_and_the_truth() {
     // 作り物の CM3 とプロキシ（http・https・中継・断る・認証。版 3.117.1 の作った後の直し・割れ 2）は app を import しない台本
     // （program/tests/fakes_serve.py builder）。Python 無しの形では窓の試験がその台本を起こしたままにする。URL は名前つきの @URL(名前)
     bk.fakes = Some(("fakes_serve.py", vec!["builder".to_string()]));
-    let (mut live, o) = bk.live_table();
+    let (live, o) = bk.live_table();
     common::trust_test_ca();
     let mut bad = vec![];
     // 決め（主のセッションの決め 1〜7）が Python と窓で同じ値
@@ -187,56 +187,6 @@ fn builder_reads_match_python_and_the_truth() {
     }
     if ans("GET /api/sources/m1/columns")["samples"] != t["m1Samples"] {
         bad.push(format!("独立の答え マスタの見本: {} / 窓 {}", t["m1Samples"], ans("GET /api/sources/m1/columns")["samples"]));
-    }
-    // 窓と Python が同じ作業場所で同時に「試す」を組む（同じ try-work-<キー> の答えのファイル）。Python を相手にする競い合いなので、
-    // 段 ④ の配布の間だけ凍らせた最後の Python を相手に残す（焼いた表で流すときは見ない）
-    // （Python 無しの形でも作り物の台本を起こしたままにするので、live があるかでなく Python と比べる形かで決める）
-    if let (true, Some(live)) = (bk.python(), live.as_mut()) {
-        let sh = &o["shared"];
-        unsafe { std::env::set_var("TRANSFER_APP_CONFIG", sh["env"]["config"].as_str().unwrap()) };
-        let lot = lot_of(&sh["env"]);
-        let st = json!({"method": "POST", "path": "/api/sources/join/preview", "query": "", "body": sh["body"]});
-        let warm = call(&lot, &st).expect("窓が答える");
-        // 写しは窓が作った（Python は受け身で読む）。答えのファイルは消して、窓と Python が同じ名前を本当に同時に組む形にする
-        let joins = Path::new(sh["root"].as_str().unwrap()).join("local/db_cache/joins");
-        for e in std::fs::read_dir(&joins).into_iter().flatten().flatten() {
-            let _ = std::fs::remove_file(e.path());
-        }
-        std::thread::scope(|s| {
-            let h = s.spawn(|| (0..4).map(|_| call(&lot, &st)).collect::<Vec<_>>());
-            let py = live.ask(&json!({"cmd": "join", "root": sh["root"], "body": sh["body"], "n": 4}).to_string());
-            let rs = h.join().unwrap();
-            for (k, x) in py.as_array().unwrap().iter().enumerate() {
-                if x["status"] != 200 || common::diff(&x["json"], &warm.1, "").is_some() {
-                    bad.push(format!("同時に組む: Python [{k}] {} / 窓の最初 {}", x["json"], warm.1));
-                }
-            }
-            for (k, x) in rs.iter().enumerate() {
-                match x {
-                    Some((200, v)) if common::diff(v, &warm.1, "").is_none() => {}
-                    other => bad.push(format!("同時に組む: 窓 [{k}] {other:?}")),
-                }
-            }
-        });
-        let mut files = 0;
-        for e in std::fs::read_dir(&joins).into_iter().flatten().flatten() {
-            let p = e.path();
-            let n = p.file_name().unwrap().to_string_lossy().into_owned();
-            if n.ends_with(".tmp") {
-                bad.push(format!("同時に組む: 書きかけの残り {n}"));
-            }
-            if n.ends_with(".sqlite3") {
-                files += 1;
-                let c = rusqlite::Connection::open_with_flags(&p, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
-                let ok: Result<i64, _> = c.query_row("SELECT COUNT(*) FROM \"実績\"", [], |r| r.get(0));
-                if ok.is_err() {
-                    bad.push(format!("同時に組む: 読めない答えのファイル {n}"));
-                }
-            }
-        }
-        if files != 14 {
-            bad.push(format!("同時に組む: 答えのファイルの数 {files}（設備 14 台）"));
-        }
     }
     unsafe { std::env::remove_var("TRANSFER_APP_CONFIG") };
     drop(live);

@@ -68,6 +68,55 @@ class Bundle(unittest.TestCase):
         self.assertEqual(bundle.app_version(), json.loads(json.dumps(bundle.app_version())))
 
 
+class ProgramAllow(unittest.TestCase):
+    """配る ZIP の program は許しの並び（bundle.PROGRAM_ALLOW）と等しく、窓が読む物を全部含む（版 3.131.0。採点「整理の 3 回目」の first_fixes 9）"""
+
+    # 窓が実行の時に読む物（読む所）: 前の版の窓の印・名前・版・更新履歴（/api/changelog）・自己診断の設定の見本・マスタの置き場の印（master_place.rs の MARKERS）
+    WINDOW_READS = ("sidecar.py", "app/brand.json", "app/version.py", "app/changelog.json", "app/templates/index.html",
+                    "config/appsettings.example.json", "data/equipment_master.json", "data/roll_master.json", "data/path_settings.json")
+
+    def test_zip_program_equals_the_allow_list(self):
+        import contextlib
+        import io
+        import sys
+        from fnmatch import fnmatchcase
+        tracked = subprocess.run(["git", "ls-files", "-z", "program"], cwd=bundle.REPO, check=True, capture_output=True).stdout.decode("utf-8").split("\0")
+        want = sorted(p for p in tracked if p and any(fnmatchcase(p[len("program/"):], pat) for pat in bundle.PROGRAM_ALLOW))
+        tmp = Path(tempfile.mkdtemp(prefix="da-allow-"))
+        try:
+            exe = tmp / "fake.exe"
+            exe.write_bytes(b"MZ")
+            with contextlib.redirect_stdout(io.StringIO()):
+                built = bundle.build(exe, tmp / "out")
+            top = bundle.brand()["name"] + "/"
+            with zipfile.ZipFile(built["path"]) as z:
+                got = sorted(n[len(top):] for n in z.namelist() if n.startswith(top + "program/"))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        self.assertEqual(([p for p in want if p not in got], [p for p in got if p not in want]), ([], []), "（足りない名・余る名）")
+        self.assertFalse([p for p in got if p.split("/")[1] in ("tests", "tools", "docs") or p.endswith(("app_build.py", "ruff.toml"))],
+                         "試験・道具・文書・作り手の道具は配らない")
+        # 要約（app_build.py の RELEASE_GLOBS）も同じ並び: 要約に入る物 ＋ 要約から外す物（version.py・changelog.json・.md）＝ 配る物
+        sys.path.insert(0, str(bundle.PROGRAM))
+        try:
+            import app_build
+        finally:
+            sys.path.pop(0)
+        summed = {"program/" + r for r in app_build.release_files(bundle.PROGRAM)}
+        skipped = {p for p in got if p[len("program/"):] in app_build.RELEASE_SKIP or p.endswith(".md")}
+        self.assertEqual(sorted(summed | skipped), got, "要約の並び（RELEASE_GLOBS）と配る並び（PROGRAM_ALLOW）が食い違う")
+
+    def test_the_allow_list_holds_what_the_window_reads(self):
+        files = bundle.program_files()
+        self.assertEqual([r for r in self.WINDOW_READS if f"program/{r}" not in files], [], "窓が読む物が許しの並びから漏れた")
+        # 変異: 許しの並びから 1 つ外すと、窓が読む物のどれかが漏れる（並びのどの型も要る）
+        for pat in bundle.PROGRAM_ALLOW:
+            with self.subTest(pat):
+                from fnmatch import fnmatchcase
+                rest = [x for x in bundle.PROGRAM_ALLOW if x != pat]
+                self.assertTrue([r for r in self.WINDOW_READS if not any(fnmatchcase(r, q) for q in rest)], pat)
+
+
 
 def old_window_refusals(zpath: Path, b: dict, version: str) -> list[str]:
     """3.117.3 の窓（main の 19d5cdf）が配る ZIP を受ける決めを写した確かめ（版 3.119.0。段 ⑤ の採点の first_fixes 1）。→ 断る理由（空なら受ける）

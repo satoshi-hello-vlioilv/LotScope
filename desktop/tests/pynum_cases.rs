@@ -47,3 +47,25 @@ fn numbers_read_like_python() {
     assert!(t["cases"].as_array().unwrap().len() > 400, "事例が少ない");
     assert!(bad.is_empty(), "{} 件の食い違い:\n{}", bad.len(), bad.join("\n"));
 }
+
+/// 人の決めの錨（版 3.131.0。採点「整理の 3 回目」の first_fixes 5: 表を Python と比べる試験を消したので、
+/// その試験が見ていた端をここで見る。表は凍った答え）
+#[test]
+fn the_frozen_table_covers_the_known_edges() {
+    let t: Value = serde_json::from_str(include_str!("../../program/tests/fixtures/pynum_cases.json")).unwrap();
+    let systems: u64 = t["digits"].as_array().unwrap().iter().map(|r| (r[1].as_u64().unwrap() - r[0].as_u64().unwrap() + 1) / 10).sum();
+    assert_eq!(systems, 68, "Python 3.13（Unicode 15.1）の数字は 68 系統");
+    let case = |s: &str| t["cases"].as_array().unwrap().iter().find(|c| c["s"] == s).cloned().unwrap_or_else(|| panic!("{s} が表に無い"));
+    assert_eq!(case("᠑:30")["hm"], 90, "モンゴルの数字の時刻も Python は読む");
+    assert_eq!(
+        (case("²")["int"].clone(), case("--5")["int"].clone(), case("1_0")["int"].clone()),
+        (Value::Null, Value::Null, serde_json::json!(10))
+    );
+    assert_eq!((case("1e400")["float"].clone(), case("nan")["float"].clone()), (serde_json::json!("inf"), serde_json::json!("nan")));
+    assert_eq!(
+        (case("4\u{1c}")["int"].clone(), case("4\u{1c}")["float"].clone(), case("4\u{85}")["int"].clone()),
+        (Value::Null, Value::Null, serde_json::json!(4))
+    );
+    assert_eq!(case("99999999999999999999")["int"], "99999999999999999999");
+    assert!(case(&"1".repeat(4301))["int_err"].as_str().unwrap().starts_with("Exceeds the limit (4300 digits)"));
+}

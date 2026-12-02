@@ -6,7 +6,7 @@
 <title>起動中</title>
 <!--
   デスクトップ版の起動画面（exe に入る）。窓（Rust・src/main.rs）が確かめた事実だけで進み具合を言う:
-  ① アプリの中身を探す ② Python を探す ③ アプリの中身を起こす ④ 画面を開く。
+  ① アプリの中身（program フォルダ）を探す ② 設定と置き場を読む ③ 画面を開く（版 3.119.0 から Python は探さない。Python の手がかりは版 3.131.0 で外した）。
   窓が splash.brand(name, subtitle)（名前は program/app/brand.json の1か所）/ splash.version(v) / splash.step(id, state, detail) /
   splash.fail(title, detail) を呼ぶ。state: wait（まだ）・now（いま）・ok（済んだ）・warn（注意しつつ進む）・bad（止まった）。
   形は 7 案＋複合 4 案を 1728×1152 で進行中・失敗の 2 状態を描いて比べて選んだ（版 3.x の 2026-10 の採点。記録は版 3.119.0 で片付けた）:
@@ -110,9 +110,6 @@
   /* よくある理由 → 次にすること（理由の文から見分ける。当てはまらなければ理由だけ出す） */
   const HINTS = [
     [/program フォルダ|sidecar\.py/, "配られた ZIP を展開したフォルダの exe から開いてください（exe と program フォルダが並んでいる形）。"],
-    [/Microsoft Store の入口だけ/, "Python が入っていません。Microsoft Store の「Python 3.13」か、python.org のインストーラー（「Add python.exe to PATH」に印を付ける）で入れてから、開き直してください。"],
-    [/Python が見つかりません/, "Python を入れてから開き直してください（Microsoft Store の「Python 3.13」か、python.org のインストーラーで「Add python.exe to PATH」に印を付ける）。"],
-    [/No module named/, "Python の標準の部品が欠けています。Python を入れ直してから開いてください。"],
     [/版が食い違/, "窓とアプリの中身の組がずれています。配られた ZIP を展開し直してから開いてください。"],
     [/秒たっても準備できません/, "PC が混んでいるか、共有フォルダへの接続で止まっています。少し待ってから開き直してください。"],
   ];

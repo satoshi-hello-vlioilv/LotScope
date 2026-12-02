@@ -210,31 +210,6 @@ fn now_epoch() -> f64 {
 }
 
 #[test]
-fn bless_writes_only_when_the_settled_window_answer_equals_python() {
-    let base = common::work("bake-bless");
-    let out = base.join("out");
-    let run = |py: Value, rs: Value| {
-        let mut bk = Bake::with("selftest", "selftest", Mode::Bless, vec![], None, &base);
-        bk.out = Some(out.clone());
-        bk.took(&json!({"steps": []}));
-        bk.note("k", "GET /api/x", &rs, &py);
-        finished(bk)
-    };
-    let e = run(json!({"v": "Python"}), json!({"v": "窓"})).expect_err("Python と違えば焼かない");
-    assert!(e.contains("焼きません") && !out.join("selftest.json").exists(), "{e}");
-    // 今に近い時刻（同じ形で秒の差が TOL の内）と作業フォルダ（道の字）だけが違うなら焼く
-    let w = base.join("s0").to_string_lossy().into_owned();
-    let f = "%Y-%m-%dT%H:%M:%S";
-    run(json!({"v": "x", "at": at(-5, f), "p": format!("{w}/a")}), json!({"v": "x", "at": at(-65, f), "p": format!("{w}/a")}))
-        .expect("そろえた後が同じなら焼く");
-    let t: Value = serde_json::from_slice(&std::fs::read(out.join("selftest.json")).unwrap()).unwrap();
-    let a = t["answers"]["k"]["at"].as_str().unwrap();
-    assert!(a.starts_with("@T(-Ts|-6") || a.starts_with("@T(-Ts|-"), "今に近い時刻は形と今からの秒: {a}");
-    assert_eq!(t["answers"]["k"]["p"], "@WORK/s0/a");
-    let _ = std::fs::remove_dir_all(&base);
-}
-
-#[test]
 fn only_times_near_now_are_settled_and_their_shape_and_value_are_kept() {
     // 採点の割れ 1（版 3.115.0 の作った後の直し）: 遠い固定の日時・日時でない字・遠い数・ポートはそのまま比べる。今に近い時刻は形と今からの秒で比べる
     let base = common::work("bake-near");
@@ -631,7 +606,7 @@ fn measuring_counts_the_steps_that_differ_without_failing() {
         json!({"same": {"status": 200, "json": {"a": 1}}, "differs": {"status": 200, "json": {"a": "posix の答え"}}, "gone": {"status": 200, "json": {}}}),
         json!({"same": "GET /s", "differs": "GET /d", "gone": "GET /g"}),
     );
-    let mut bk = Bake::with("selftest", "measured", Mode::Python, vec![], Some(t.clone()), &base);
+    let mut bk = Bake::with("selftest", "measured", Mode::Baked, vec![], Some(t.clone()), &base);
     bk.check = false; // 表と比べない PC（Windows）の形
     bk.measure = Some(out.clone());
     bk.note("same", "GET /s", &json!({"status": 200, "json": {"a": 1}}), &Value::Null);
@@ -644,7 +619,7 @@ fn measuring_counts_the_steps_that_differ_without_failing() {
     assert_eq!(keys, ["differs", "new"], "違う歩と表に無い歩だけ: {m}");
     assert!(m["differing"][0]["diff"].as_str().unwrap().contains("posix の答え"), "{m}");
     assert_eq!(m["missing"], json!(["gone"]), "表にあって答えなかった歩");
-    assert_eq!((&m["form"], &m["finished"]), (&json!("python"), &json!(true)), "流した形と、finish まで流れたか: {m}");
+    assert_eq!((&m["form"], &m["finished"]), (&json!("table"), &json!(true)), "流した形と、finish まで流れたか: {m}");
     // 表だけの形（Mode::Baked。段 ④ の後の形。版 3.117.0）でも同じ記録を書く（form: table）。試験が finish に届かなくても（表の答えと
     // 比べて途中で落ちても）、手放すとき（Drop）にそこまでの歩を書く
     let mut bk = Bake::with("selftest", "tabled", Mode::Baked, vec![], Some(t.clone()), &base);
@@ -669,7 +644,7 @@ fn measuring_counts_the_steps_that_differ_without_failing() {
     let m: Value = serde_json::from_slice(&std::fs::read(out.join("noscene.json")).expect("場面を作れなかった表の記録")).unwrap();
     assert!(m["sceneError"].is_string() && m["finished"] == false && m["steps"] == 0, "{m}");
     // 比べる PC（check）では測りの記録を書かない（表と違えば今までどおり落ちる）
-    let mut bk = Bake::with("selftest", "checked", Mode::Python, vec![], Some(table(json!({}), json!({}))), &base);
+    let mut bk = Bake::with("selftest", "checked", Mode::Baked, vec![], Some(table(json!({}), json!({}))), &base);
     bk.check = true;
     bk.measure = Some(out.clone());
     assert!(finished(bk).is_ok() && !out.join("checked.json").exists());
@@ -881,9 +856,9 @@ fn the_windows_overlay_is_compared_in_the_windows_form() {
     let mut nt3 = nt.clone();
     nt3["skip"] = json!(["posix_only", "無い歩"]);
     assert!(run(&good, &nt3).unwrap_err().contains("表に無い歩: 無い歩"), "skip に知らない歩");
-    // 札が measure の本は Windows の形で比べない（測るだけ）・Python と比べる形も表とは比べない
+    // 札が measure の本は Windows の形で比べない（測るだけ）・範囲を宣言して焼き直す形も表とは比べない（焼く形。Windows では焼かない）
     std::fs::write(&ntf, nt.to_string()).unwrap();
-    for (mode, status) in [(Mode::Baked, "measure"), (Mode::Python, "table")] {
+    for (mode, status) in [(Mode::Baked, "measure"), (Mode::BlessScope, "table")] {
         let mut bk = Bake::with("selftest", "selftest", mode, vec![], Some(t.clone()), &base);
         bk.apply_os("nt", &ntf, status);
         assert!(!bk.check && bk.nt.is_some(), "{mode:?} {status}");

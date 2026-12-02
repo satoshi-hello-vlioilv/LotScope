@@ -7,12 +7,13 @@
     python bundle.py notes --release <release.json>  Releases の説明（その版の更新履歴・配り方・指紋）を出す
 
 配る形（ZIP の中。先頭のフォルダはアプリ名）:
-    <name>/<exe>          窓（Rust）。上へたどって program/sidecar.py を探す
-    <name>/program/       アプリ（git ls-files の program。手元の設定・.pyc を混ぜない）
+    <name>/<exe>          窓（Rust）。上へたどって program を探す（desktop/src/update.rs の is_dist）
+    <name>/program/       窓が実行の時に読む物だけ（PROGRAM_ALLOW。git ls-files の program のうち許しの並びに当たる物。手元の設定・.pyc を混ぜない）
     <name>/README.md
 
-Python は同梱しない（利用者の決めたこと 2026-10-05: 各ユーザーが PC に入れる）。窓は PATH の Python → py ランチャーの順に探す
-（desktop/src/locate.rs）。アプリは Python の標準の部品だけで動くので、pip で入れる物は無い。
+版 3.131.0（採点「整理の 3 回目と確かめの合理化」の D）: program の試験・道具・文書（tests・tools・docs・app_build.py・ruff.toml）は配らない
+（前は git ls-files の program の全部で 283 ファイル・10 MB。窓が読むのは app・config・data の .json・前の版の窓が見る印 sidecar.py だけ）。
+版 3.119.0 から中身（Python）は無く、利用者の PC に Python は要らない。
 """
 from __future__ import annotations
 
@@ -73,10 +74,21 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+# 配る program の許しの並び（program からの相対。fnmatch の形で、"*" は "/" もまたぐ）。窓が実行の時に読む物:
+#   app/**            画面（templates・static）・マスタの初期値（master_defaults）・brand.json・version.py・changelog.json
+#   config/*.json     appsettings.json と、自己診断が読む appsettings.example.json
+#   data/*.json       マスタの置き場の初期値（desktop/src/master_place.rs の MARKERS ほか）
+#   sidecar.py        版 3.117.x までの窓が見る印（update.rs の is_dist の説明）
+# 要約（program/app_build.py の RELEASE_GLOBS）も同じ並び（desktop/bundle/test_bundle.py の ProgramAllow が両方を突き合わせる）
+PROGRAM_ALLOW = ("app/*", "config/*.json", "data/*.json", "sidecar.py")
+
+
 def program_files() -> list[str]:
-    """配るアプリのファイル（git が知っている物だけ）。"""
+    """配るアプリのファイル（git が知っている物のうち、許しの並び PROGRAM_ALLOW に当たる物だけ）。"""
+    from fnmatch import fnmatchcase
     out = subprocess.run(["git", "ls-files", "-z", "program"], cwd=REPO, check=True, capture_output=True).stdout
-    return sorted(p for p in out.decode("utf-8").split("\0") if p)
+    return sorted(p for p in out.decode("utf-8").split("\0")
+                  if p and any(fnmatchcase(p[len("program/"):], pat) for pat in PROGRAM_ALLOW))
 
 
 def safe_name(name: str) -> bool:

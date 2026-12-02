@@ -110,7 +110,8 @@ pub fn is_dist(program: &Path) -> bool {
 }
 
 /// ZIP の名前の並び（"/" 区切り）から、配る形の根（program フォルダの親。頭の字で "" か "…/"）。is_dist と同じ 2 つの形を受け、
-/// 根が 2 つ以上あれば浅い方（program の下に入れ子に置いた写し …/tests/old/…/app/version.py は名前が program で終わらないので根にならない）
+/// 根が 2 つ以上あれば浅い方（版 3.130.0 までの ZIP は program/tests の下に前の版の入れ子の写し …/tests/old/…/app/version.py を持っていた。
+/// 名前が program で終わらないので根にならない。版 3.131.0 から ZIP は試験を持たないが、前の版の ZIP も受けるので決めは同じ）
 pub fn dist_root_in_names(names: &[String]) -> Option<String> {
     let has = |n: &str| names.iter().any(|x| x == n);
     let root_of = |n: &str, tail: &str| n.strip_suffix(tail).filter(|r| r.is_empty() || r.ends_with('/')).map(str::to_string);

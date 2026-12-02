@@ -23,8 +23,6 @@ const DESKTOP = path.resolve(PROGRAM, "../desktop");
 const ARGS = {
   "ui-check.mjs": (out) => [out, "light"],
   "ui-variants.mjs": (out) => [out, path.join(TOOLS, "ui-proposals/2026-11-stage2b.mjs"), "--states", "list"],
-  "shot-dashunit.mjs": (out) => [out],
-  "shot-unify.mjs": (out) => [out],
 };
 
 function opts(argv) {

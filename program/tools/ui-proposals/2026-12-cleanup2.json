@@ -7,7 +7,12 @@
   "2026-12-02": "不要なものはテストも含めて削除する方向・テストの効率化と合理化・重要度の低いテストの削除も検討",
   "2026-11-25": "版をあまり分けずにファイル整理は進めてほしい（1 版を基本）",
   "2026-11-21": "古い採点の記録は消してよい・片付けを改良より先に",
-  "2026-11-06": "画面に関係のない改良は採点を 1 回ずつ"
+  "2026-11-06": "画面に関係のない改良は採点を 1 回ずつ",
+  "2026-12-02 の答え（ask_user の 3 つ）": {
+   "1": "push 前の確かめを『毎回の速い段』と『版を出す前の重い段』に分けてよい（CLAUDE.md の push の決まり 1 と push 前の確かめの節を書き直す。CI は今までどおり全部）",
+   "2": "前の版 3.117.x の受け口（sidecar.py・OldWindowAccepts・verify prev）は残す",
+   "3": "評価関数を CI で流す（目録の重要度で選んだ速くて大事な数本。CI の時間の増え方を書く。CLAUDE.md の索引に CI の印）"
+  }
  },
  "ask_user": [
   "push 前の確かめを『毎回の速い段』と『版を出す前・焼いた表や窓の道を変えたときの重い段』に分けるか（CLAUDE.md の決まり 1 の中身が替わる。案 F だけが使う）",
@@ -735,5 +740,47 @@
    "if_yes": "E に CI の仕事を 1 つ足す（ui_serve を組む・Chromium・node。並ぶので待ちは延びない見込み）。first_fixes 2（walk の落ちを終了コードに）が前提",
    "if_no": "E のまま。少なくとも check-all --ui の段で walk の落ちを止める（first_fixes 2）"
   }
- ]
+ ],
+ "self_check_built": {
+  "who": "作った者（案 E に first_fixes 1〜12 と利用者の答え 3 つを入れて作った係）の、作った後の自分の確かめ。built（作った後の採点）は別の係が付ける",
+  "first_fixes": {
+   "1": "ui-harness.mjs の master-place を closeAll → #masterBtn → tab(place) に直した。qt-menu・qt-edit は qt-src で開いたままの品質データの欄（qg-edit の流れ）を閉じてから撮る形に直した。ui-eval-pathpick は 1 本で 17 件 OK（3 本並べて 3 回とも終了コード 0・約 348 秒）",
+   "2": "walk の状態の go が投げたら、処理の終わりに終了コードを 0 にしない（ui-harness.mjs の WALK_FAILED と exit の見張り。walk を使う道具のどれも）。変異: TPA_UI_WALK_FAIL=list で ui-check --states list が終了コード 1・外すと 0。これで全部の状態をたどる ui-check が隠れていた 8 状態の落ち（dash-ops-edit・dash-combo・dash-series〈編集のボタンを待つ〉・dash-dslicer-off〈開き直すと一覧〉・dash-tree・dash-corners〈前の落ちの続き〉・dash-kpi-fmt〈書式のタブと無くなった計算の欄〉・sch-hot〈マスタ管理の窓が開いたまま〉）が分かり、全部直した（walk の 1 行に待った部品の名も出す）。ui-check の全部の状態 終了コード 0",
+   "3": "ui-eval-virtual は sweep の 2 枚の絵の後に、隙間が無く 2 回続けて同じ行になるまで待つ（上限 3 秒）。ui-all --jobs 3 の 4 回（全部の回・3 本並べた 3 回）でどれも 17 件 OK",
+   "4": "runner と nopy は合わせない。check-all の全部の形の cargo-test の段は焼いた本を外し（cargo-par.py --no-baked）、焼いた本は nt-shape・ci-shape の runner・nopy の 3 回に任せた。速い段（--fast）は焼いた本も流す。CI は今のまま素の cargo test を 1 回。CLAUDE.md の『8 つ』の行もそろえた",
+   "5": "Python と比べる表の試験 6 本と焼く道具 5 本を消し、人の決めの錨を窓の試験へ写した（pyfmt の known_characters_of_the_frozen_tables〈isdigit・printable〉・cm3 の the_frozen_tables_keep_the_known_shape〈2231・34・106・6 字〉・pyfloat_cases・pynum_cases・jsonnum_cases の the_frozen_table_covers_the_known_edges）。変異 6 つで錨と焼いた本が落ちることを確かめた（目録の removed の mutation）。key-split-table.py は残した",
+   "6": "CI の『組むのに Python が要らない』は残した（消さない方を選んだ）。目録の証しの言葉は使わず、残す物として目録の items に置いた",
+   "7": "目録 program/tests/fixtures/test_catalog.json（試験・評価関数・道具・作り物 208 件の kind と runs、消した 14 件の why・covered_by・mutation）と門 program/tools/catalog.py --check・tests/test_catalog.py（6 件。変異: ファイルを足す・流れる所を消す・使い手が名指さない・ui-harness を import しない本を ui-all に数える・mutation を空に・covered_by の関数を無い名に・消したファイルを追跡に戻す・CLAUDE.md の索引に 1 行足す、のどれも落ちる）。CLAUDE.md の評価関数と撮る状態の一覧は、道具の頭のコメントと STATES と目録から作る索引（catalog.py --write-claude）に替えた。決まりの文（push の決まり 2・採点の決まり）は替えていない（push の決まり 1 は利用者の答え 1 で書き直した）",
+   "8": "bless.check(only=本) を足した（その本の部分の表と nt を全部・知らない本はいつも・計の大きさは only 無しだけ）。全部の check は test_tables_are_not_stale と計の大きさの 2 回。test_baked_tables 154.0 → 40.7 秒、Python の試験 Ran 101・164.8 秒 → Ran 96・約 51 秒",
+   "9": "配る ZIP の program を許しの並び（app/*・config/*.json・data/*.json・sidecar.py。bundle.PROGRAM_ALLOW）に。test_bundle に ProgramAllow 2 件（ZIP の program＝許しの並び・足りない／余る名を出す・要約 RELEASE_GLOBS と同じ並び／窓が読む 9 つが並びにある・並びの型を 1 つ外すと漏れる変異）。RELEASE_GLOBS を同じ並びにし --amend で要約を書き直した（版は 3.131.0 のまま。指示どおり）。update.rs のコメント・README の名指し（リポジトリの …）・test_version の配った形の飛ばしを直した。ZIP の program 283 ファイル・10,083,399 B → 79・4,716,618 B。CI の更新の通しの秒は push していないので測っていない（手元の verify update は下の check-all）",
+   "10": "engine=python の決めを lot::old_engine と lot::refuses_old_engine の 1 か所に（呼ぶのは Lot の入口 handle_body・handle・sources_list と、段を済みにする 2 本〈組む所の札・パネルの数〉と shell）。master_place・folder_browse・release_place・small_reads の query の引数を外した。焼いた表と nt に触らずに（git status で desktop/tests/baked に差分なし）fs・place・release・builder の parity と全部の焼いた本が通る（cargo-par の 73 本・落ち 0）",
+   "11": "nt の表の取り直しの手順を DESKTOP_MIGRATION_DESIGN.md の新しい節へ移し、計画書 RUST_PORT_PLAN.md を消した。CLAUDE.md・boot.rs・master_place.rs（錠を延ばさない理由をコメントへ）の名指しを直し、幹を sixth_removed.json へ（段 ⑤⑥ の門が通る）",
+   "12": "下の times と ui_all に測った数"
+  },
+  "user_answers_built": {
+   "1": "check-all.sh に --fast（速い段: 型・構文・lint・Python・配る ZIP・窓の試験の全部の本を並べて）。付けない形は重い段も（nt-shape・ci-shape・--verify・--ui）。CLAUDE.md の push の決まり 1 と push 前の確かめの節を書き直した（2026-12-02 の日付つき）。割れを見逃さない根拠: 速い段でも窓の試験は全部の本（焼いた本も）を表と比べる。速い段に無いのは、Windows の形（nt-shape。Windows の CI の windows-test が本物で流す）・CI に似せた形（ci-shape。CI の Linux が本物の runner で流す）・窓の通し（CI の desktop-verify と windows-exe が流す）・評価関数（CI の ui-eval が 8 本と全部の状態をたどる・ui-all は手で）。どれも push のたびに CI が流すので、速い段だけで push しても PR を出す前の重い段と CI で見つかる",
+   "2": "残した（sidecar.py・OldWindowAccepts・verify prev。許しの並びにも sidecar.py）",
+   "3": "ci.yml に ui-eval の仕事（ui_serve を組み、目録の runs に ci:ui-eval のある 8 本〈xss・virtual・unsaved・drill・dashboard・allrows・sources・wildcard〉を 2 本ずつと、ui-check --walk-only で 182 の状態を前から全部たどる）。手元で同じ命令を流して 8 本とも終了コード 0（118 秒）・たどる 350 秒。CI の見込み: 部品と Chromium 約 3 分・ui_serve を組む 3〜6 分・評価関数 約 2〜3 分・たどる 約 6 分 → 約 15〜17 分。ほかの仕事と並ぶので push の待ち（いちばん長い仕事）は延びない見込み。CLAUDE.md の索引に〔CI〕の印"
+  },
+  "ci_jobs": "ci.yml: desktop から窓の通し（更新・Python の無い PC）を desktop-verify の仕事へ割った（前は desktop の中で約 19 分続けて流し push の待ち 約 31 分を決めていた。見込み: desktop 約 13 分・desktop-verify 約 22 分・ui-eval 約 17 分 → 待ち 約 22 分）。desktop.yml: windows-exe の『exe を作る』で組んだ記録を取り、遅くする口の段は読むだけ（release をもう 1 度組む約 5 分を外す。手元で json-render-diagnostics の記録を slow-hook-check.py が読めることを確かめた）。どの yml も PyYAML で仕事と段を読み直した。CI の実の秒は push していないので測っていない",
+  "removed": {
+   "files": "消した 14 ファイル（試験 6・焼く道具 6〈Python 5・Chromium 1〉・撮るだけの道具 2）と計画書 1。目録の removed と sixth_removed.json",
+   "repo": "追跡しているファイル 529・330,492 行・51,146,246 B → 518・328,331 行・50,587,274 B（−11 ファイル・−2,161 行・−558,972 B。足した目録 約 40 KB を含む）",
+   "claude_md": "71,162 B → 36,005 B（索引は 約 14 KB）",
+   "zip_program": "283・10,083,399 B → 79・4,716,618 B（−204・−5.37 MB・−53%）"
+  },
+  "times": {
+   "python_tests": "Ran 101・164.8 秒（test_baked_tables 154.0）→ Ran 96・約 51 秒（test_baked_tables 40.7）",
+   "cargo_test": "本 73 本を順に 480 秒 → cargo-par.py で 4 本ずつ 123〜131 秒（本の秒の計 487〜523）。全部の形の cargo-test の段は焼いた本を外す",
+   "check_all_fast": "308 秒（依存は組んである形。js 5・build 20・slow-hook 21・clippy 36・Python 52・ZIP 2・cargo-test 172）",
+   "check_all_full_before": "3,428 秒（57 分。cargo は空から 136 秒）",
+   "check_all_full_after": "2,543 秒（42.4 分。すべて終了コード 0。前の 3,428 秒〈57 分〉から −885 秒。段: js 4・build 19〈前は空から 136〉・slow-hook 20・clippy 31・py-tests 52〈前 188〉・ZIP 1・cargo-test 83〈前 545。焼いた本を外して並べた〉・nt-shape 408〈前 428〉・ci-shape 892〈前 926〉・verify 317〈前 324〉・verify-local 21・ui の段 695〈前 730〉）",
+   "ui_all": "前 81 本・27.7 分・落ち 2 → 後 79 本（消した 2 本を除く）・27.7 分・落ち 1（ui-check の全部の状態: walk の落ちを終了コードにして見えた 8 状態）→ 直した後の 3 回（ui-check・virtual・narrow／virtual・pathpick・kpimeta ×2）すべて終了コード 0"
+  },
+  "not_done": [
+   "T5（boot::Python の Starting・Down・Missing・set_python）は消していない: 人の事例の表 boot_cases.json が中身の様子の字を入力に持ち、窓の利用状況の答え（python）にも出るので、表を直す別の版で",
+   "C7 を消す形（b）・焼いた表を小さくする T10・nt-shape を絞る T8 は、焼いた表と nt の取り直しが要るので次へ（案 E のまま）",
+   "CI の実の時間（push の待ち・windows-exe・ui-eval の仕事）は push していないので見込みのまま。push した後に gh api の job の秒で置き替える"
+  ]
+ }
 }

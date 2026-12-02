@@ -88,7 +88,7 @@ GitHub の Releases に、版ごとに配る ZIP（`LotScope-<版>-windows.zip`�
 
 動いているあいだに `program` を入れ替えて画面が混ざったときは、アプリが自分で開き直します（版 3.19.0〜。開き直せないときだけ、直し方が出ます）。
 
-仕組み・役割の分け方・確かめ方は [program/docs/DESKTOP_MIGRATION_DESIGN.md](program/docs/DESKTOP_MIGRATION_DESIGN.md) にあります。
+仕組み・役割の分け方・確かめ方は、リポジトリの [program/docs/DESKTOP_MIGRATION_DESIGN.md](program/docs/DESKTOP_MIGRATION_DESIGN.md) にあります。
 
 ## 画面構成
 
@@ -150,7 +150,7 @@ GitHub の Releases に、版ごとに配る ZIP（`LotScope-<版>-windows.zip`�
 - 開いてから保存するまでに同じ行がほかの PC で変わっていたら、相手の内容と自分の入力を並べて「相手の内容を読み込む／自分の内容で上書きする」を選べます。
 - マスタ管理の見出しに、置き場（共有・手元のみ・届かない）と版・最終更新者が出ます。開いている間は、ほかの PC の変更を自動で読み込みます。
 
-最初に共有フォルダを設定した PC が、その PC のマスタを最初の版として共有に置きます。仕組みは `program/docs/MASTER_SHARE_DESIGN.md`。
+最初に共有フォルダを設定した PC が、その PC のマスタを最初の版として共有に置きます。仕組みはリポジトリの `program/docs/MASTER_SHARE_DESIGN.md`。
 
 ## 版とアクセス管理（WaveLog と同じ方式）
 
@@ -182,7 +182,7 @@ GitHub の Releases に、版ごとに配る ZIP（`LotScope-<版>-windows.zip`�
 | `data_dir`（作業場所） | LotScope | 変えてよい（前の名前を `legacy_data_dir` に足す） |
 | `legacy_names`・`legacy_exe`・`legacy_data_dir`（名前の歴史） | TransferPitchAnalyzer・Defect-Analyzer／Defect-Analyzer.exe／TransferPitchAnalyzer | 名前を変えたら、前の名前を足す |
 
-食い違い（exe の名前が作る道具と違う・目印を変えた・コードに名前をじかに書いた）は、試験（`program/tests/test_brand_names.py` と窓の `desktop/src/brand.rs` の試験）が止めます。名前を変えた版を置き場に置くと、各 PC は目印で見分けて取り込み、この PC へ写したアプリとショートカットも新しい名前で作り直します。
+食い違い（exe の名前が作る道具と違う・目印を変えた・コードに名前をじかに書いた）は、試験（リポジトリの `program/tests/test_brand_names.py` と窓の `desktop/src/brand.rs` の試験）が止めます。名前を変えた版を置き場に置くと、各 PC は目印で見分けて取り込み、この PC へ写したアプリとショートカットも新しい名前で作り直します。
 
 **版 3.19.0 で Defect-Analyzer から LotScope に変えました**（作業場所も `TransferPitchAnalyzer` から `LotScope` へ）。各 PC では次のように移ります。何もする必要はありません。
 
@@ -221,7 +221,7 @@ WaveLog の品質データと同じ SQLite、「マスタ管理」の「参照�
 - **行をダブルクリックするとカードで見られます**（「機能」で使う／使わない。既定は使う）: カードは見出しを掴んで動かし、**4辺と4隅**で大きさを変えられます（画面の端・ほかのカードへ吸い付きます。Alt を押すと吸い付きません。動かしているあいだは位置と大きさを数で出します。カードの中で Alt+矢印で 10px ずつ動かし、Alt+Shift+矢印で大きさ、Ctrl も押すと 1px ずつ）。「**📌 残す**」にしたカードは残り、次のダブルクリックは新しいカードに開きます（Ctrl＋ダブルクリックはいつも新しいカード。8枚まで）。開いているカードは一覧の件数の横の「棚」に札で並びます（押すとそのカードが前へ・📌・×・全部閉じる）。2枚以上のときは「**並べる ▾**」で並べ方を絵で選び（横に並べる・縦に積む・格子・右半分に＝一覧を見えたまま・重ねる）、「**違いを強調**」でほかのカードと値が違う項目に印を付けます。列数・文字の大きさ・空欄を隠す、「配置を編集」で項目の並べ替え（ドラッグ）・幅（1〜4枠・1行）・高さ（標準・2倍・3倍）・隠す。配置は表ごと、位置と大きさとともにこの PC に覚えます。◀ ▶（←→）で前後の行、同じロットの行は札で切り替え、「計算画面で開く」でそのロットを取り込みます。
 - 見出しを押すと並べ替え（Shift＋押すでキーを足す・最大 4）。表が複数ある場合は右上で選べます（既定は `仕掛`、`lot_list.table` で指定可）。条件・並べ替えは表ごとにこの PC に覚えます。「いつも適用（固定）」はアプリを開いたときに当て、外した固定はアプリを開き直すと戻ります。
 
-仕組みは `program/docs/LOT_LIST_DESIGN.md`。
+仕組みはリポジトリの `program/docs/LOT_LIST_DESIGN.md`。
 
 ## 作業実績（設備ごとの実績）
 
@@ -247,7 +247,7 @@ ScheduleView（CM3 スケジュールビューア）の機能を、見出しの�
 - **仕掛との突き合わせ**は、マスタ管理の「データ元」の「スケジュール」の結合で決めます（既定: ロットNo = 仕掛のロット番号の列。持ってくる列も選べます）。
 - **CM3 の URL・端末の IP・設備・点検の行の言葉・取り直す間隔**は、マスタ管理の「参照先」で直します（全員の PC に効きます）。HOT の列名などは設定 `schedule.hot`（`config/appsettings.json`）。
 
-設計と確かめ方は `program/docs/SCHEDULE_DESIGN.md`。
+設計と確かめ方はリポジトリの `program/docs/SCHEDULE_DESIGN.md`。
 
 ## 待ちの窓（WAITING）
 
@@ -255,11 +255,12 @@ ScheduleView（CM3 スケジュールビューア）の機能を、見出しの�
 
 「アプリの配布」のタブは、前に読んだ置き場の内容（この窓の中・窓の裏の確認）をすぐ出し、裏で置き場をたどり直して違っていれば描き直します（「最新を確かめています」→「✓ HH:MM に確かめた最新」の札）。版 3.17.0 までは、タブを開くたびに BOX の置き場を 2 回たどり、出るまで待たせていました。
 
-仕組み・取り込む項目・設定は `program/docs/LOTDSP_IMPORT_DESIGN.md`。テストは `program` フォルダで `python -m unittest discover -s tests -t .`。
+仕組み・取り込む項目・設定はリポジトリの `program/docs/LOTDSP_IMPORT_DESIGN.md`。テストはリポジトリの `program` フォルダで `python -m unittest discover -s tests -t .`。
 
 ## 窓（desktop/）を作る・確かめる（開発する人へ）
 
-版 3.9.0 から、窓（Rust・Tauri）の元をこのリポジトリの `desktop/` に置いています（WaveLog の窓を元に作り直しました）。
+版 3.9.0 から、窓（Rust・Tauri）の元をリポジトリの `desktop/` に置いています（WaveLog の窓を元に作り直しました）。
+この節の `desktop/` と、上の節の `program/docs`・`program/tests`・`program/tools` は、どれもリポジトリの物です。配る ZIP には入りません（版 3.131.0 から、ZIP の `program` は窓が読む `app`・`config` と `data` の .json・前の版の窓が見る印 `sidecar.py` だけ）。
 版 3.118.0（段 ④）から `desktop/` がアプリの全部を受け持ちます: 窓・起動画面・1つだけ起動・静的ファイル・画面と API のすべて・外のリンク・終了、
 この PC へ写す・更新（版 3.10.0）、ショートカット・配布の画面の係・配る入口（版 3.11.0）。答えが前の版の Python と同じであることは、焼いた表
 （`desktop/tests/baked`）と人が書いた事例の表を相手にする `cargo test` の突き合わせで確かめます（`TPA_NO_PYTHON=1`。答え合わせ役は版 3.119.0 で消しました）。

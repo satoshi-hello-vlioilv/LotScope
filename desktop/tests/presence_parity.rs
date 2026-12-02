@@ -209,26 +209,6 @@ fn presence_matches_python() {
         // 終わった後のファイルを焼く・表と比べる（Python と同じかは下の決まりで見る。Python 無しでは表とだけ）
         let listed: Value = Value::Object(got.iter().map(|(r, t)| (r.clone(), json!(t))).collect());
         bk.note_files(&format!("{name} files"), &listed, &listed);
-        if !bk.python() {
-            continue;
-        }
-        let want = sc["files"].as_object().unwrap();
-        for (rel, text) in &got {
-            if rel.contains(".tmp") {
-                bad.push(format!("{name}: 窓が残した書きかけ {rel}"));
-                continue;
-            }
-            match want.get(rel) {
-                None => bad.push(format!("{name}: Python に無いファイル {rel}")),
-                Some(w) if w["text"] == json!(text) || w["canon"] == json!(text) => {}
-                Some(w) => bad.push(format!("{name}: ファイル {rel}\n  Python {}\n  窓     {}", w["canon"], json!(text))),
-            }
-        }
-        for rel in want.keys() {
-            if !got.iter().any(|(r, _)| r == rel) {
-                bad.push(format!("{name}: 窓に無いファイル {rel}"));
-            }
-        }
     }
     assert!(steps >= 100, "歩が少ない: {steps}");
     let _ = std::fs::remove_dir_all(&base);

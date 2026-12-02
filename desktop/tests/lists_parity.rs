@@ -162,10 +162,6 @@ fn work_and_source_lists_answer_like_python() {
                     .collect();
                 let (path, _) = Joiner::new(work.join("joiner_rs")).path_for(&format!("k{i}"), &base, "仕掛", &items, &rights).unwrap();
                 let name = path.file_name().unwrap().to_string_lossy().into_owned();
-                // Python とは名前の全部を比べる
-                if bk.python() && Some(name.as_str()) != j["expected"]["name"].as_str() {
-                    bad.push(format!("結合 #{i}: 答えのファイルの名前 {name} / Python {}", j["expected"]["name"]));
-                }
                 json!({"stats": stats, "columns": cols, "rows": rows, "name": name_re.replace(&name, "${1}_<指紋>${2}")})
             }
         };

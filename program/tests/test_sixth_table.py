@@ -4,9 +4,9 @@
 設計書の名・作り物の名・窓の関数の名）を、git が追跡しているファイルの中から探す。「決め方: …/2026-11-○○ の P」のような拡張子の無い形も数える。
 幹は前が字・数字・_・-・. でなく、後ろが字・数字・_・- でない所だけで当たる（2026-11-stage5.json は当たり、2026-11-stage4d-probe は当たらない）。
 例外は歴史の節だけ（段 ⑤ の門と同じ）:
-- 文書（*.md）の印 `<!-- history -->` 〜 `<!-- /history -->` の中（畳んだ採点の記録 docs/SCORING_RECORDS.md の表・計画書の済んだ版の記録）
+- 文書（*.md）の印 `<!-- history -->` 〜 `<!-- /history -->` の中（畳んだ採点の記録 docs/SCORING_RECORDS.md の表・棚卸しの記録）
 - 更新履歴（program/app/version.py の CHANGELOG・焼いた program/app/changelog.json）
-- 採点の記録（program/tools/ui-proposals）・段 ⑤ の名の表（fifth_removed.json。消した名の並び）
+- 採点の記録（program/tools/ui-proposals）・段 ⑤ の名の表（fifth_removed.json。消した名の並び）・試験と道具の目録の removed（test_catalog.json）
 - 焼いた表（desktop/tests/baked の books.json 以外）
 - この門の試験と名の表そのもの
 名を 1 つ戻すと落ちる（test_a_stem_put_back_is_found）。app を import しない（標準の部品だけ）
@@ -26,6 +26,7 @@ STEM_RE = re.compile(r"(?<![\w.-])(" + "|".join(map(re.escape, sorted(STEMS, key
 SELF = "program/tests/test_sixth_table.py"
 HISTORY = re.compile(r"<!-- history -->.*?<!-- /history -->", re.S)
 EXEMPT = (SELF, "program/tests/fixtures/sixth_removed.json", "program/tests/fixtures/fifth_removed.json",
+          "program/tests/fixtures/test_catalog.json",   # 目録の removed（版 3.131.0。消した物の記録）
           "program/app/version.py", "program/app/changelog.json")
 EXEMPT_DIRS = ("program/tools/ui-proposals/",)
 

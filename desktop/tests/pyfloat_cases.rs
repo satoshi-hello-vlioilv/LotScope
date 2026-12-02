@@ -1,5 +1,5 @@
 //! 窓の小数の書き手（pyfmt::float_repr・join::py_dumps）が Python 3.13 の repr・json.dumps と同じ字を書くか（版 3.80.0）。
-//! 表は program/tests/fixtures/pyfloat_cases.json（program/tools/pyfloat-cases.py が焼く。古い表は program/tests/test_pyfloat_cases.py が止める）。
+//! 表は program/tests/fixtures/pyfloat_cases.json（前の版の Python から焼いた凍った答え。版 3.131.0 で焼く道具と取り直しの試験を消し、端の錨は下の the_frozen_table_covers_the_known_edges）。
 //! 前の float_repr（Rust の {:e} のいちばん短い字のまま）は、丁度まん中の値で Python と逆に丸めた。前の py_dumps は小数を serde の字
 //! （0.00001・1e16）で書いた。どちらも、ここで食い違いの数として見える。
 //! 版 3.105.0 から表の fields（欄の値の str()・str(v or "")）で、書く道の欄の値の字（worksum::py_str）と答えるかの決め
@@ -63,7 +63,7 @@ fn floats_are_written_like_python() {
 /// 欄の値の JSON の字 → (Python の str(値), str(値 or ""))（表の fields。版 3.105.0）
 fn fields() -> Vec<(String, String, String)> {
     let t: Value = serde_json::from_str(include_str!("../../program/tests/fixtures/pyfloat_cases.json")).unwrap();
-    let f = t["fields"].as_array().expect("表に fields が無い（python program/tools/pyfloat-cases.py で作り直す）");
+    let f = t["fields"].as_array().expect("表に fields が無い（凍った答え）");
     f.iter().map(|c| (c[0].as_str().unwrap().into(), c[1].as_str().unwrap().into(), c[2].as_str().unwrap().into())).collect()
 }
 
@@ -113,4 +113,21 @@ fn field_values_are_answered_only_when_exact() {
         }
     }
     assert!(bad.is_empty(), "{} 件の食い違い:\n{}", bad.len(), bad.join("\n"));
+}
+
+/// 人の決めの錨（版 3.131.0。採点「整理の 3 回目」の first_fixes 5: 表を Python から取り直す試験と焼く道具を
+/// 消したので、表に知っている端の行があることをここで見る。表は凍った答え）
+#[test]
+fn the_frozen_table_covers_the_known_edges() {
+    let t: Value = serde_json::from_str(include_str!("../../program/tests/fixtures/pyfloat_cases.json")).unwrap();
+    let reprs: Vec<&str> = t["cases"].as_array().unwrap().iter().map(|c| c[1].as_str().unwrap()).collect();
+    for r in ["1059438285926254.2", "1e-05", "0.0001", "1e+16", "-0.0", "5e-324", "1e+22"] {
+        assert!(reprs.contains(&r), "{r} が表に無い");
+    }
+    let field = |k: &str| t["fields"].as_array().unwrap().iter().find(|f| f[0] == k).cloned().unwrap_or(Value::Null);
+    assert_eq!((field("-0.0")[1].clone(), field("-0.0")[2].clone()), (json!("-0.0"), json!("")));
+    assert_eq!(field("1e16")[1], "1e+16");
+    for s in ["9223372036854775807", "9223372036854775808", "18446744073709551615", "18446744073709551616"] {
+        assert_eq!(field(s)[1], s, "整数は桁のまま");
+    }
 }

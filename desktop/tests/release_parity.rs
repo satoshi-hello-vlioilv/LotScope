@@ -130,7 +130,9 @@ fn answer(conf: &Value, st: &Value, root: &str, mover: &Mover, source: &str) -> 
     // 書く道の本文の門（版 3.104.0。本物の道 Lot::handle_body と同じく部品より先）
     let r = match common::gate(method, path, body.as_bytes()) {
         Err(a) => Some(a),
-        Ok(b) => handle(route, st["query"].as_str().unwrap_or(""), &b, &me, mover, &common::program()),
+        // 前の版の比べる口（?engine=python）は窓の入口の 1 か所の決め（lot::old_engine・refuses_old_engine。版 3.131.0）で断る
+        Ok(_) if da_core::lot::old_engine(st["query"].as_str().unwrap_or("")) && da_core::lot::refuses_old_engine(method, path) => None,
+        Ok(b) => handle(route, &b, &me, mover, &common::program()),
     };
     if st["hold"] == true {
         mover.hold(false);
@@ -267,8 +269,7 @@ fn release_place_matches_python() {
     let oracle = bk.table_oracle();
     let mut bad = vec![];
     // 焼いた表と比べる流し方（Python 無し）では、表の答え（読む順で変わる数を伏せてある）と同じ形にして比べる。Python と比べるときは数のまま
-    let with_python = bk.python();
-    let cmp = |v: &Value| if with_python { v.clone() } else { order_free(v) };
+    let cmp = order_free;
     let (mut steps, mut delegated, mut copied, mut denied) = (0, 0, 0, 0);
     for sc in oracle["scenarios"].as_array().unwrap() {
         let name = sc["name"].as_str().unwrap();

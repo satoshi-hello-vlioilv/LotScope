@@ -1,6 +1,6 @@
 //! CM3 の答えを整える（版 3.96.0。Python の 前の版の cm3_schedule の _decode_body・fix_text・行の区分・_stop_text・normalize・
 //! table_rows を写した）。字の決まり（CP932・Shift_JIS・CP1252・HTML の文字参照・charset の名前）は Python から焼いた表
-//! （src/cm3_tables.json。program/tools/cm3-tables.py が焼き、tests/test_cm3_tables.py が古い表を止める）で読む。
+//! （src/cm3_tables.json。前の版の Python から焼いた凍った答え。形の錨は下の the_frozen_tables_keep_the_known_shape）で読む。
 //!
 //! 答えは前の版の Python と同じ。Python が落ちた形（例外で 500）と、窓が同じに整えられない形（窓の持たない codec の charset・NaN の数・
 //! 読みの割れる JSON・印字できない字の repr など）は Fail::Unreadable（windowed が窓の言葉の失敗にする）。
@@ -1048,6 +1048,31 @@ pub fn table_rows(data: &Value) -> R<Vec<Vec<Cell>>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 人の決めの錨（版 3.131.0。採点「整理の 3 回目」の first_fixes 5: 表を Python から取り直す試験と焼く道具を消したので、その試験が見ていた数と違いをここで見る。cp932 と shift_jis の違いの読み分けは焼いた表の schedule_parity も止める）
+    #[test]
+    fn the_frozen_tables_keep_the_known_shape() {
+        let t = tables();
+        assert_eq!(t.names.len(), 2231, "html の名前の参照");
+        assert_eq!(t.charrefs.len(), 34, "invalidCharrefs");
+        assert_eq!(t.names.keys().filter(|k| !k.ends_with(';')).count(), 106, "; の無い名前");
+        let one = |c: &Codec, b: usize| c.one[b].map(|x| x as u32);
+        assert_eq!(
+            [0x80, 0xA0, 0xFD, 0xFF].map(|b| one(&t.cp932, b)),
+            [Some(0x80), Some(0xF8F0), Some(0xF8F1), Some(0xF8F3)],
+            "cp932 だけが読む 1 バイト"
+        );
+        assert_eq!(one(&t.shift_jis, 0xA0), None);
+        let (cp, sj) = (&t.cp932.two[&0x81], &t.shift_jis.two[&0x81]);
+        let diff: Vec<String> = cp
+            .iter()
+            .zip(sj)
+            .enumerate()
+            .filter(|(_, (a, b))| a.is_some() && b.is_some() && a != b)
+            .map(|(i, _)| format!("81{:02X}", 0x40 + i))
+            .collect();
+        assert_eq!(diff, ["8160", "8161", "817C", "8191", "8192", "81CA"], "cp932 と shift_jis で違う 6 字");
+    }
 
     #[test]
     fn codec_names_and_charset_like_python() {
