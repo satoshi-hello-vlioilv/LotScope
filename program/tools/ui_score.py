@@ -40,7 +40,9 @@
 """
 
 import json
+import re
 import sys
+from pathlib import Path
 
 # 加点（4 分類・11 項目。重みの合計 100）。並びは重い分類の順（同じ点のとき、前の分類の点が高い方を上にする）
 CRITERIA = [  # (分類, 鍵, 名前, 重み)
@@ -253,10 +255,10 @@ def describe(entry):
     return "・".join(parts) + (f"／減点: {'、'.join(cuts)}" if cuts else "")
 
 
-def report(data):
+def report(data, path=None, records=None):
     print(f"# {data['title']}")
     if data.get("applies"):
-        return report_applied(data)
+        return report_applied(data, path, records)
     kind, who, rows = decide(data)
     if kind == "利用者が選んだ":
         c = data["chosen_by_user"]
@@ -329,23 +331,59 @@ def report(data):
     return kind, who
 
 
-def report_applied(data):
-    """ほかの比較で決めた形を当てた記録: 決めたファイルの判定を引き、今と作った後だけを採点する"""
+# 判定と作った後の採点が済んで畳んだ比較の表（版 3.130.0。program/docs/SCORING_RECORDS.md の <!-- history --> の表）
+RECORDS = Path(__file__).resolve().parents[1] / "docs" / "SCORING_RECORDS.md"
+
+
+def folded_record(name, records=None):
+    """畳んだ比較の表から、元の記録が name の行を読む → {"kind", "who", "point", "title"}。無ければ None。
+    「元の記録」の欄は「<日付>-<題>.json・.mjs」の形（頭がファイル名。置き場つき〈ui-diff-allow/…〉もある）"""
+    path = Path(records) if records else RECORDS
+    if not path.is_file():
+        return None
+    for line in path.read_text(encoding="utf-8").splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")] if line.startswith("|") else []
+        if len(cells) < 6 or cells[0] in ("比較（題）",) or set(cells[0]) <= set("-"):
+            continue
+        heads = [x.strip() for x in cells[1].split("・")]
+        if name not in heads and not any(h.endswith("/" + name) for h in heads):
+            continue
+        m = re.match(r"^(.*?)\s*(\d+(?:\.\d+)?)\D*$", cells[4])
+        return {"title": cells[0], "kind": re.split(r"[（(]", cells[3])[0].strip(), "who": (m.group(1) if m else cells[4]).strip(),
+                "point": float(m.group(2)) if m else 0.0}
+    return None
+
+
+def applied_source(name, base, records=None):
+    """当てた形を決めた比較の判定 → (判定, 決めた案, 点, どこから)。ファイルが無ければ畳んだ比較の表（SCORING_RECORDS.md）から読む（版 3.131.0。
+    版 3.130.0 の整理で applies の先を表へ畳み、report が FileNotFoundError で落ちた）。表にも無ければ、何が無いかを言う誤り"""
+    src = Path(base) / name
+    if src.is_file():
+        kind, who, rows = decide(json.loads(src.read_text(encoding="utf-8")))
+        return kind, who, rows[0][0], str(src)
+    row = folded_record(name, records)
+    if row is None:
+        raise ValueError(f"当てた形を決めた記録 {name} が無い（{base} にも、畳んだ比較の表 {Path(records) if records else RECORDS} にも無い）")
+    return row["kind"], row["who"], row["point"], f"{RECORDS.name} の表の行「{row['title']}」"
+
+
+def report_applied(data, path=None, records=None):
+    """ほかの比較で決めた形を当てた記録: 決めたファイル（畳んだ比較は表の行）の判定を引き、今と作った後だけを採点する"""
     import os
     if not data.get("evaluator"):
         raise ValueError("採点した者（evaluator）が無い")
-    src = os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])), data["applies"])
-    with open(src, encoding="utf-8") as f:
-        kind, who, rows = decide(json.load(f))
+    base = os.path.dirname(os.path.abspath(path or sys.argv[1]))
+    kind, who, point, where = applied_source(data["applies"], base, records)
     if kind not in ("選ぶ", "届かずに選ぶ"):
         raise ValueError(f"{data['applies']} はまだ決まっていない（{kind}）")
-    print(f"採点: {data['evaluator']}\n当てた形: {data['applies']} で決めた {who}（{rows[0][0]:.1f} 点）")
+    print(f"採点: {data['evaluator']}\n当てた形: {data['applies']} で決めた {who}（{point:.1f} 点。{where}）")
     mark = rule_of(data)["pass"][-1]
     for name, e in data.get("baseline", {}).items():
         print(f"  （{name}）\n      {total(e):5.1f} 点  {describe(e)}\n      見えたこと: {e.get('seen', '')}")
     built = latest_built(data)
-    if not built:
-        raise ValueError("作った後（built）が無い")
+    if not built:   # 版 3.131.0: 作った後の採点を待っている記録は、誤りで止めずに待っていると言う（decide と同じ「直す」）
+        print("→ 作った後（built）の採点を待っている（直していない別のエージェントが付ける）")
+        return "直す", who
     t = total(built["result"])
     print(f"== {built['name']}（作った後の本物の画面）  {t:.1f} 点  {describe(built['result'])}\n      見えたこと: {built['result'].get('seen', '')}")
     kind = applied_kind(data, t)
