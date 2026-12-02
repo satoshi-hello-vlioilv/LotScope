@@ -36,7 +36,7 @@
  "applies": "2026-11-colpreset.json",
  "applies_note": "ui_score.py が読めるように置いた（案の比べの無い仕上げなので、案出しの回〈rounds〉は空）。2 件は 2026-11-qualitytab.json（a）・2026-11-colpreset.json（b）で決まった形の仕上げで、2026-12-polish130.json の続き。applies は polish130 と同じく 2026-11-colpreset.json を指す。a の形だけは 5 案を撮って作った者が比べて決めた（fixes[0].choice）。作った後の採点（built）は別の係が付ける",
  "rounds": [],
- "evaluator": "作っていない採点の係（別のエージェント・採点のみ）。作った後（built）を、自分で 3 つの大きさで撮った画像で採点する（まだ付けていない。付けたら撮り方・評価関数の終了コードを built.evaluator に書く）",
+ "evaluator": "作っていない採点の係（別のエージェント・採点のみ・2026-12-02。決まり 2026-10-17・合格点 80・減点が残らないこと）。作った後（built）だけを、自分で 3 つの大きさで撮った画像で採点した。撮り方・評価関数の終了コードは built.evaluator",
  "self_check_built": {
   "version": "3.131.0",
   "images": "作った後は /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/p131/built-1728・built-1536・built-1280（<組>/*-light-built.png。組は qt〈11 状態〉・cp〈5 状態〉）。作る前は /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/p131/before-1728・before-1536・before-1280（*-light-now.png。1728 の qt-wip-view・qt-out は 1 回目が撮る途中の時間切れで止まったので qt2 で撮り直して qt へ写した）。前後の見出しを切り出して並べた物は scratchpad/p131/ba-qt-wip-<大きさ>.png・ba-qt-out-<大きさ>.png（上が前・下が後）、見方の面は ba-view-<大きさ>.png（赤い線の上が前・下が後）。a の案の比べは scratchpad/p131/var-1728・var-1536・var-1280",
@@ -47,5 +47,29 @@
   ],
   "fixed": [],
   "evals": "作った後の program で流した（TPA_UI_EXE=scratchpad/p131/bin/ui_serve）: ui-eval-qualitytab 終了コード 0（OK 59・NG 0。⑥ の印の確かめ 3 つと ④ の印を足した）・ui-eval-viewpreset 0（OK 68・NG 0。⑭ を 3 つの大きさで足した）・ui-eval-toolbar 0（OK 23）・ui-eval-narrow 0（OK 48）・ui-eval-popovers 0（OK 17）。ruff check program・js-check.sh は 0。(cd program && python -m unittest discover -s tests -t .) は Ran 101・FAILED 1 で、落ちたのは test_old_records_still_read の 2026-12-polish131.json だけ（built がまだ無いので判定が「直す」。別の係が built を書くと通る）"
+ },
+ "built": {
+  "name": "作った後（版 3.131.0）",
+  "images": "/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/p131/score-1728・score-1536・score-1280（<組>/*-light-built.png。組は qt〈11 状態〉・cp〈5 状態〉。48 枚）。作る前は /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/p131/before-1728・before-1536・before-1280（*-light-now.png）",
+  "evaluator": "採点の係（直した者と別のエージェント）・自分で撮った score-*。作った者の画像（built-*）は使わず、ui_serve を /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/p131/score/ui_serve へ写し（cargo で組み直していない）、TPA_UI_EXE=その写し・TPA_UI_PROGRAM=作業フォルダの program で、shoot.sh と同じ形（built.mjs・qt は --from qt-add、cp は --from cp-list）を既定 1728・--view 1536x864・--view 1280x720 で流した。終了コードは 1728 の qt だけ 1（11 状態を全部撮った後、一覧〈sheet〉の撮影で Page.captureScreenshot が落ちた。状態の画像と metrics は残っている）、ほかの 5 回は 0。評価関数も同じ環境変数で自分で流した: ui-eval-qualitytab 終了コード 0（「すべて OK」・NG 0）／ui-eval-viewpreset 0（OK の行 68・NG 0）",
+  "images_scored": "score-1728・1536・1280 の qt-wip・qt-wip-view・qt-out・qt-tabs・qt-menu・cp-diff を開き、before-1536・before-1280 の qt-wip-view と見比べた",
+  "result": {
+   "score": {
+    "order": 9,
+    "chunk": 9,
+    "hierarchy": 9,
+    "visual": 9,
+    "steps": 9,
+    "effortless": 9,
+    "intuitive": 9,
+    "form": 9,
+    "place": 9,
+    "layout": 9,
+    "tone": 9
+   },
+   "minus": [],
+   "seen": "a（qt-wip 1728・1536、qt-out 1280）: 直った。2 段目の「共有のファイル LOTNOW.sqlite3 ｜」の後、「グループに入っていません」の前に点線の小さな空の四角が字と同じ高さで並ぶ。1280 で括弧の説明を畳んでも印は残る。淡い点線で右の実線の「グループに入れる ▾」「データ元を管理…」と形が違い、押せる物には見えない。字と形の両方でグループの外と分かり、色だけの区別でもない。2 段目の高さ・全 1,200件の行・一覧の頭の y は前（before-1536 の qt-wip-view）と同じで跳ねない ／ b（qt-wip-view 1536・1280）: 直った。面の頭は題「見方」だけで、その下に「この表は見方の対象外です（品質データ・作業実績の一覧で使えます）。」「下の段の「表示の設定 ▾」「書式 ▾」は使えます。」が 1 文 1 行。前は頭の説明と理由が同じことを 2 度言い、「使|えます」で文の途中で折れていた。面は前より低くなり、下の段（当てる所・表示の設定 ▾・書式 ▾）は同じ形で 1 段 ／ 前の直しが崩れていない: qt-tabs の 2 段目の札（品質データ・クレーム台帳・検査成績）、qt-menu の最後の説明 2 行（1280 でも語が切れない）、cp-diff の左下の赤い「★ 標準を消す…」と［やめる］［当てる］は前と同じ形。切れ・重なり・折り返し・読めない字・手の増えは見つからなかった。点を 9 にとどめた所: 視覚化は印が淡く小さい（1728 では目を凝らさないと見落とす）ため 9、整列・調子は前の採点と同じく道具の行の「見方 対象外」「見方 自分で直した」が品質と仕掛で語の長さが違い道具の行の釣り合いが変わる程度で 9"
+  },
+  "verdict": "90.0 点（加点 90.0 − 減点 0）。80 点以上で減点も残らないので合格。直した 2 件はどちらも画像で直ったことを確かめた。減点にならないが直すとよい所: 点線の四角は淡い（#c9d9e0 の 1.5px）ので、1728 の高い解像度では見落としやすい。字と同じ色で十分なので強めなくてよいが、気になるなら線を 2px に"
  }
 }
