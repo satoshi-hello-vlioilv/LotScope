@@ -9,7 +9,7 @@
 // ④ 外へ出す: 品質データをグループなしへ（右クリックの「グループなし」）→ 窓の groupSet が「-」・見出しに決まったタブ「品質データ」（#tabList）が戻り、
 //    グループ「品質」は残りの 2 つの汎用のタブ・2 段目は品質データの札 1 枚・Alt＋1 は品質データ。「品質」へ戻すと #tabList が「品質」に戻る
 // ⑤ 前の覚え: tpa.tabs.v1 の list の名前（異常ロット）と並び（仕掛の後ろ）が「品質」のタブに効く（頁を読み直す）
-// ⑥ 跳ねない: 品質データ・クレーム台帳・仕掛・実績・スケジュールで、2 段目の高さ・一覧の面の上の位置が同じ（±1px。絞り込みの段もスケジュールのほかは同じ）。
+// ⑥ 跳ねない（版 3.131.0 から、グループの外の印〈点線の枠の空の四角〉があっても同じ）: 品質データ・クレーム台帳・仕掛・実績・スケジュールで、2 段目の高さ・一覧の面の上の位置が同じ（±1px。絞り込みの段もスケジュールのほかは同じ）。
 //   グループに入っていない仕掛の 2 段目は札でなく、共有のファイルとグループに入っていない事と「グループに入れる ▾」（版 3.130.0）
 // ⑦ コントラスト: 2 段目の選んでいない札の字・「データ元を管理…」「＋ データ元を足す」の字と枠・作業実績の「設備」の字が、地（見出しと同じ
 //    グラデーションの両端 #1c3550・#2b5f79）と 4.5 以上。選んだ見出しのタブの字も 4.5 以上
@@ -30,7 +30,11 @@ const oneBar = (p) => p.evaluate(() => { const b = document.querySelector("#llEq
   return { kind: b.dataset.kind, chips: b.querySelectorAll(".eq-chip").length, file: f && f.textContent, place: f && f.title, why: w && w.textContent,
     cut: [f, w].filter(Boolean).some((x) => x.scrollWidth > x.clientWidth + 1), lines: ((el) => { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), cs = []; let t; while ((t = w.nextNode())) { if (!t.textContent.trim()) continue; const rg = document.createRange(); rg.selectNodeContents(t); for (const q of rg.getClientRects()) if (q.width > 0) cs.push((q.top + q.bottom) / 2); }
       cs.sort((a, b) => a - b); return cs.reduce((n, c, i) => n + (i && c - cs[i - 1] > 6 ? 1 : 0), cs.length ? 1 : 0); })(o),
-    put: !!b.querySelector("[data-ll-ingroup]"), inBar: r.bottom <= b.getBoundingClientRect().bottom + 1 }; });
+    put: !!b.querySelector("[data-ll-ingroup]"), inBar: r.bottom <= b.getBoundingClientRect().bottom + 1,
+    // 版 3.131.0: グループの外の印（点線の枠の小さな空の四角）が「グループに入っていません」の前にあり、2 段目の中に収まる（色だけで分けない）
+    mark: ((m) => { if (!m || !w) return null; const q = m.getBoundingClientRect(), cs = getComputedStyle(m), rg = document.createRange(); rg.selectNodeContents(w); const tx = [...rg.getClientRects()].filter((x) => x.width > 0 && x.left > q.right - 1)[0];
+      return { w: Math.round(q.width), h: Math.round(q.height), dashed: cs.borderTopStyle === "dashed", before: !!tx && q.right <= tx.left + 1 && Math.abs((q.top + q.bottom) / 2 - (tx.top + tx.bottom) / 2) <= 4,
+        inBar: q.top >= b.getBoundingClientRect().top && q.bottom <= b.getBoundingClientRect().bottom }; })(o.querySelector(".eq-why .eq-out")) }; });
 const tabs = (p) => p.$$eval(".screen-tabs [data-screen]", (bs) => bs.filter((b) => !b.hidden && getComputedStyle(b).display !== "none")
   .map((b) => ({ s: b.dataset.screen, id: b.id, t: (b.querySelector(".tab-name") || b).textContent.trim(), sel: b.getAttribute("aria-selected") === "true", cur: !!b.querySelector(".tab-cur") })));
 const count = (p) => p.$eval("#llCount", (x) => x.textContent.replace(/[^\d]/g, "")).catch(() => "");
@@ -116,6 +120,8 @@ try {
     check(`⑥ ${tag} 2 段目は見出しと同じ全幅（左右の端が窓の端）`, g.every(([, x]) => x.bar.l <= 0 && x.bar.r >= x.W), g.map(([n, x]) => [n, x.bar.l, x.bar.r, x.W]));
     check(`⑥ ${tag} グループに入っていない仕掛の 2 段目は札が無く、共有のファイル（${ow && ow.file}）とグループに入っていない事を 1 行で・字が切れない・「グループに入れる ▾」`,
       cw.length === 0 && !!ow && ow.kind === "one" && /\.sqlite3$|\.csv$|\.xlsx?$/i.test(ow.file || "") && (ow.place || "").endsWith(ow.file) && /グループに入っていません/.test(ow.why || "") && !ow.cut && ow.lines === 1 && ow.put && ow.inBar, { cw, ow });
+    check(`⑥ ${tag} 仕掛の 2 段目に、グループの外の印（点線の枠の空の四角 ${ow && ow.mark && ow.mark.w}px）が「グループに入っていません」の前にあり、2 段目の中に収まる`,
+      !!ow && !!ow.mark && ow.mark.dashed && ow.mark.w >= 10 && ow.mark.w <= 20 && ow.mark.h >= 10 && ow.mark.before && ow.mark.inBar, ow && ow.mark);
     check(`⑥ ${tag} 「グループに入れる ▾」の面に今あるグループ（品質・…）と「新しいグループ…」`, gm && gm.includes("品質") && gm[gm.length - 1] === "新しいグループ…", gm);
     if (full) {
       // ②
@@ -170,7 +176,7 @@ try {
       check("④ 見出しに決まったタブ「品質データ」（#tabList・2 番目）とグループ「品質」のタブ（残りの 2 つ）",
         t4[1].id === "tabList" && t4[1].t === "品質データ" && t4.some((t) => t.s === "grp:品質" && t.t === "品質"), t4);
       const o4 = await oneBar(p);
-      check("④ 品質データの 2 段目は札が無く共有のファイルとグループに入っていない事（版 3.130.0）・タブが選ばれている", c4.length === 0 && !!o4 && !!o4.file && /グループに入っていません/.test(o4.why || "") && t4b.find((t) => t.id === "tabList").sel, { c4, o4, t4b });
+      check("④ 品質データの 2 段目は札が無く共有のファイルとグループに入っていない事（版 3.130.0）・グループの外の印（版 3.131.0）・タブが選ばれている", c4.length === 0 && !!o4 && !!o4.file && /グループに入っていません/.test(o4.why || "") && !!o4.mark && o4.mark.dashed && o4.mark.before && o4.mark.inBar && t4b.find((t) => t.id === "tabList").sel, { c4, o4, t4b });
       await p.click('.screen-tabs [data-screen="grp:品質"]'); await sleep(1800);
       const c4b = await chips(p);
       check("④ グループ「品質」のタブは クレーム台帳・検査成績", c4b.map((c) => c.t).join() === "クレーム台帳,検査成績", c4b);

@@ -646,8 +646,13 @@ export const STATES = [
     if (await p.$("#llEquipBar [data-ll-addsrc]")) { await p.click("#llEquipBar [data-ll-addsrc]"); await sleep(1800); }
   }, "[data-next], #srAdd"],
   ["qt-wip", async (p) => { await closeAll(p); await p.evaluate(() => showScreen("src:wip")); await sleep(1800); }, "[data-next], #llBody .ll-lot"],
+  // 版 3.131.0: 仕掛（見方の対象外の表）で「見方 対象外 ▾」を開いた所（頭の説明が無く、理由が 2 文 2 行）
+  ["qt-wip-view", async (p) => {
+    await closeAll(p); await p.evaluate(() => window.LotListViews?.close()); await p.evaluate(() => showScreen("src:wip")); await sleep(1800);
+    if (await p.$("#llViewsBtn")) { await p.click("#llViewsBtn"); await p.waitForSelector("#llViewsPanel").catch(() => {}); await sleep(600); }
+  }, "[data-next], #llBody .ll-lot"],
   ["qt-out", async (p) => {
-    await closeAll(p);
+    await closeAll(p); await p.evaluate(() => window.LotListViews?.close());
     await p.evaluate(async () => {
       const lot = ((await (await fetch("/api/sources")).json()).items || []).find((x) => x.key === "lot");
       if (lot && lot.group) await fetch("/api/sources/lot/quick", TPA.json("POST", { "グループ": "-", base_rev: lot.rev || 0 }));
