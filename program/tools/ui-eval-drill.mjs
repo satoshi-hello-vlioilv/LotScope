@@ -130,6 +130,7 @@ try {
     // ⑨ 右・左に続く列（版 3.127.0）: 表の外の列の数を見出しの位置で別に数え、端の札「あと n 列 ›」の n と同じ・細い送り棒が見える・
     //    札を押すと列の区切りで送られ（左の端が列の頭）「‹ 前 n 列」が出る・右の端まで送ると「あと」が消える
     const edge = () => p.evaluate(() => {
+      const tr0x = (tw) => { const q = tw.getBoundingClientRect(); return q.left + tw.clientLeft - tw.scrollLeft; };
       const tw = document.querySelector("#dashDrill .dd-tw"), ths = [...tw.querySelectorAll("thead th")].slice(1), a = tw.scrollLeft, b = a + tw.clientWidth;
       const vis = (el) => !!el && !el.hidden && el.getBoundingClientRect().width > 0 && getComputedStyle(el).visibility !== "hidden";
       const r = document.querySelector("#dashDrill .dd-side.is-r"), l = document.querySelector("#dashDrill .dd-side.is-l"), bar = document.querySelector("#dashDrill .dd-hbar");
@@ -140,13 +141,15 @@ try {
       const pills = [r, l].filter(vis).map((x) => x.getBoundingClientRect());
       const over = [...tw.querySelectorAll("thead th")].filter((th) => pills.some((pb) => hit(pb, textBox(th)) || hit(pb, th.getBoundingClientRect()))).map((th) => th.textContent.trim());
       // 見えている列（全部が見える所の中）の見出しの字は切れず、ほかの物に覆われない（字の真ん中と両端がその見出し）
-      const shown = ths.filter((th) => th.offsetLeft >= a - 1 && th.offsetLeft + th.offsetWidth <= b + 1);
+      // 列の位置は見た目の位置で測る（見出しは sticky で、offsetLeft は表の外の箱から測られる。版 3.131.0）
+      const o = tr0x(tw), gl = (th) => th.getBoundingClientRect().left - o, gr = (th) => th.getBoundingClientRect().right - o;
+      const shown = ths.filter((th) => gl(th) >= a - 1 && gr(th) <= b + 1);
       const covered = shown.filter((th) => { const tb = textBox(th), y = (tb.top + tb.bottom) / 2;
         return [tb.left + 2, (tb.left + tb.right) / 2, tb.right - 2].some((x) => !th.contains(document.elementFromPoint(x, y))); }).map((th) => th.textContent.trim());
       const cutHead = shown.filter((th) => th.scrollWidth > th.clientWidth + 1 || textBox(th).right > Math.min(th.getBoundingClientRect().right, tr.right) + 0.5).map((th) => th.textContent.trim());
-      return { right: ths.filter((th) => th.offsetLeft + th.offsetWidth > b + 1).length, left: ths.filter((th) => th.offsetLeft < a - 1).length,
+      return { right: ths.filter((th) => gr(th) > b + 1).length, left: ths.filter((th) => gl(th) < a - 1).length,
         rText: vis(r) ? r.textContent : "", lText: vis(l) ? l.textContent : "", bar: vis(bar) && bar.getBoundingClientRect().height >= 6,
-        snap: a === 0 || ths.some((th) => Math.abs(th.offsetLeft - a) <= 1), wide: tw.scrollWidth > tw.clientWidth + 2, end: b >= tw.scrollWidth - 1,
+        snap: a === 0 || ths.some((th) => Math.abs(gl(th) - a) <= 1), wide: tw.scrollWidth > tw.clientWidth + 2, end: b >= tw.scrollWidth - 1,
         over, covered, cutHead, shown: shown.length, rAbove: !vis(r) || r.getBoundingClientRect().bottom <= tr.top + 0.5, rFont: parseFloat(getComputedStyle(r).fontSize) };
     });
     let e0 = await edge();
@@ -159,12 +162,8 @@ try {
     await p.evaluate(() => {
       const tw = document.querySelector("#dashDrill .dd-tw"), pill = document.querySelector("#dashDrill .dd-side.is-r"), r = pill.getBoundingClientRect(), t0 = performance.now();
       const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-      // 押す前に、画面の送り方（sideGo）と同じ計算を写して残す（offsetLeft と見た目の位置〈getBoundingClientRect〉の両方・位置の型・offsetParent）
-      const ths = [...tw.querySelectorAll("thead th")].slice(1), tr0 = tw.getBoundingClientRect(), a0 = tw.scrollLeft, cw = tw.clientWidth;
-      const cut = ths.find((th) => th.offsetLeft + th.offsetWidth > a0 + cw + 1), need = cut ? cut.offsetLeft + cut.offsetWidth - cw : null;
-      const stop = cut ? ths.find((x) => x.offsetLeft >= need) || cut : null;
-      const geo = ths.slice(0, 8).map((th) => { const q = th.getBoundingClientRect(); return [th.offsetLeft, th.offsetWidth, Math.round((q.left - tr0.left - tw.clientLeft + a0) * 10) / 10, Math.round(q.width * 10) / 10, getComputedStyle(th).position, th.offsetParent ? th.offsetParent.className || th.offsetParent.tagName : "-"]; });
-      const plan = { a0, cw, sw: tw.scrollWidth, cut: cut ? ths.indexOf(cut) : -1, need, stop: stop ? ths.indexOf(stop) : -1, stopAt: stop ? stop.offsetLeft : null, geo };
+      const tr0 = tw.getBoundingClientRect(), geo = [...tw.querySelectorAll("thead th")].slice(1, 9).map((th) => { const q = th.getBoundingClientRect(); return [Math.round((q.left - tr0.left - tw.clientLeft + tw.scrollLeft) * 10) / 10, Math.round(q.width * 10) / 10]; });
+      const plan = { a0: tw.scrollLeft, cw: tw.clientWidth, sw: tw.scrollWidth, geo };   // 押す前の列の位置（見た目の位置）
       const g = (window.__ddDiag = { tw, log: [], plan, top: top ? `${top.tagName}.${top.className}` : "", pill: [r.left, r.top, r.width, r.height].map(Math.round) });
       const at = () => Math.round(performance.now() - t0);
       tw.addEventListener("scroll", () => g.log.length < 30 && g.log.push(`scroll ${at()}ms x=${tw.scrollLeft}`));
@@ -197,6 +196,23 @@ try {
     for (let i = 0; i < 20 && (await edge()).lText; i++) { await p.click("#dashDrill .dd-side.is-l"); await sleep(120); }
     const e3 = await edge();
     check("⑨ 「‹ 前 n 列」で左の端まで戻る", e3.left === 0 && !e3.lText && !!e3.rText, e3);
+    // 右で切れている最初の列が少しだけ（4px）切れているときも、札を押すと左の端の列が 1 つは送られ、その列が入り切る
+    // （版 3.131.0。CI の字の幅で 5 列目が 4px 切れ、前は「#」の列だけを隠して止まった＝押しても列が送られなかった）
+    const nudge = await p.evaluate(() => {
+      const tw = document.querySelector("#dashDrill .dd-tw"); tw.scrollLeft = 0;
+      const o = tw.getBoundingClientRect().left + tw.clientLeft, ths = [...tw.querySelectorAll("thead th")].slice(1);
+      const k = ths[3].getBoundingClientRect().right - o - 4;   // 4 列目が 4px 切れる幅
+      tw.style.width = `${tw.offsetWidth + (k - tw.clientWidth)}px`; tw.dispatchEvent(new Event("scroll"));
+      return { cw: tw.clientWidth, k: Math.round(k) };
+    });
+    await sleep(150);
+    await p.click("#dashDrill .dd-side.is-r");
+    await p.waitForFunction(() => document.querySelector("#dashDrill .dd-tw").scrollLeft > 0, null, { timeout: 5000 }).catch(() => {}); await sleep(150);
+    const e4 = await edge();
+    const nudged = await p.evaluate(() => { const tw = document.querySelector("#dashDrill .dd-tw"), o = tw.getBoundingClientRect().left + tw.clientLeft - tw.scrollLeft, th = [...tw.querySelectorAll("thead th")][4];
+      return { x: tw.scrollLeft, fit: th.getBoundingClientRect().right - o <= tw.scrollLeft + tw.clientWidth + 1 }; });
+    check(`⑨ 4px だけ切れた列でも、札を押すと左の端の列が送られ（‹ 前 ${e4.left} 列）、切れていた列が入り切る（送り ${nudged.x}px）`, e4.left >= 1 && e4.snap && nudged.fit && e4.lText === `‹ 前 ${e4.left} 列`, { nudge, e4, nudged });
+    await p.evaluate(() => { const tw = document.querySelector("#dashDrill .dd-tw"); tw.style.width = ""; tw.scrollLeft = 0; window.dispatchEvent(new Event("resize")); }); await sleep(400);
     // ⑩ 色の意味（版 3.127.0）: 橙は押した所（押したパネルの縁・押したセル）だけ。範囲の札「設備」と組みに使った列は橙でない（色相が 40 度より離れる）
     const hue = await p.evaluate(() => {
       const h = (c) => { const m = c.match(/[\d.]+/g).map(Number), [r, g, b] = m.map((x) => x / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
