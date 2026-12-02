@@ -1,4 +1,4 @@
-"""段 ⑤（版 3.119.0。不要になったファイルの片付け）の門: 消した物の名を名指す所が 0（採点 tools/ui-proposals/2026-11-stage5.json の first_fixes 9）。
+"""段 ⑤（版 3.119.0。不要になったファイルの片付け）の門: 消した物の名を名指す所が 0（採点「段 ⑤ 不要になったファイルの片付け」（program/docs/SCORING_RECORDS.md の行） の first_fixes 9）。
 
 消したファイルの名の全部（tests/fixtures/fifth_removed.json の 544。版 3.119.0 の作った後の直し 3: 前は 11 の字だけを見て、消した道具・試験の名を
 今の案内として名指す所が残った）と、消した口の名（TPA_FROZEN_PY・frozen_python・locate::python・Fail::Py・delegates_budget・delegate-count・
@@ -21,6 +21,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 TABLE = ROOT / "program" / "tests" / "fixtures" / "fifth_removed.json"
+SIXTH = ROOT / "program" / "tests" / "fixtures" / "sixth_removed.json"
 REMOVED = json.loads(TABLE.read_text(encoding="utf-8"))
 WORDS = ("ui_server", "_oracle.py", "tests/legacy", "TPA_FROZEN_PY", "frozen_python", "delegates_budget", "delegate-count", "locate::python", "Fail::Py")
 NAMES = tuple(REMOVED["names"]) + WORDS
@@ -77,7 +78,8 @@ class FifthGate(unittest.TestCase):
         self.assertEqual(hits, [], "消した物の名を名指す所があります（歴史の節〈<!-- history -->〉の外）:\n" + "\n".join(hits[:40]))
 
     def test_the_table_is_every_removed_file_name(self):
-        """名の表は、消した 2 つの commit の消したファイルの名から今も追跡している名を除いた物（取り出しが浅く commit が無ければ形だけ見る）"""
+        """名の表は、消した 2 つの commit の消したファイルの名から、今も追跡している名と、後の版で消した名（sixth_removed.json の files）を
+        除いた物（取り出しが浅く commit が無ければ形だけ見る）"""
         names = REMOVED["names"]
         self.assertEqual(names, sorted(set(names)))
         self.assertGreaterEqual(len(names), 540)
@@ -86,7 +88,11 @@ class FifthGate(unittest.TestCase):
         r = run(["git", "diff", "--name-only", "--diff-filter=D", REMOVED["base"], REMOVED["removed"]])
         if r.returncode != 0:
             self.skipTest("消した commit が取り出しに無い（浅い取り出し）")
-        want = sorted({Path(f).name for f in r.stdout.splitlines()} - live)
+        # 版 3.119.0 のときは追跡していて、後の版（3.130.0 の段 ⑥）で消した名（同じ名の写しが前の commit でも消えた物: 画素の比べの許しの表・
+        # CSV の 2 つ・作り物の CA の控え）は、段 ⑥ の表（fixtures/sixth_removed.json の files）が持つ。この表へは足さない（足すとこの門が、
+        # 焼いた答えと *_parity.rs の除く並びに残す CSV の名を落とす）。幹は段 ⑥ の門が、CSV の名は段 ⑥ の CSV の試験（許す所を決めた形）が見る
+        later = {Path(f).name for f in json.loads(SIXTH.read_text(encoding="utf-8"))["files"]}
+        want = sorted({Path(f).name for f in r.stdout.splitlines()} - live - later)
         self.assertEqual(names, want)
 
     def test_a_name_put_back_is_found(self):

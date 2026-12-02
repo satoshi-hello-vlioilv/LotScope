@@ -44,6 +44,7 @@ fn routes_answer_like_python() {
     bk.pack = true;
     bk.script = Some(("ui_scene.py", vec![work.to_string_lossy().into_owned(), "routes".into()]));
     // 答え合わせ役（Python）だけの写し・控えは場面に持たない。場面のファイルID は @FID(道)
+    // ロールマスタの CSV の見本は版 3.130.0 で program/data から消した（窓は読まない）。焼いた表の場面の宣言と同じにするため、除く並びには残す
     bk.exclude.extend(["cache", "local", "instance_id", "roll_master.json", "roll_master.csv"]);
     bk.fid_key = Some("fids");
     let o = bk.table_oracle();

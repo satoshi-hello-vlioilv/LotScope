@@ -97,6 +97,7 @@
   const waitHead = (verb = S.src.waitVerb) => { const e = equipName(S.equip); return `${e ? `${e}の` : ""}${S.src.waitNoun}を${verb}…`; };
   let lotJoined = false;            // 品質データに結合があるか（defineSources が置く）
   let GROUPS = {};                  // 見出しのグループのタブに並ぶデータ元（グループ名 → 並び。「マスタ」も。版 3.53.0・3.54.0）
+  let SRC_DEFS = {};                 // データ元の定義（GET /api/sources の 1 件。画面の id → 定義。2 段目の場所とグループに入れる。版 3.130.0）
   let canAddSource = false;         // データ元を足せる人か（GET /api/sources の canEdit。2 段目の「＋ データ元を足す」。版 3.128.0）
   const joinSigs = {};              // データ元ごとの結合の決まり（変わったら、開いている一覧を引き直す）
   const SOURCES = {
@@ -1989,6 +1990,8 @@
       if (e.target.closest("[data-ll-clear-all]")) { dropAllFilters({ adhoc: true }); S.search = ""; $("#llSearch").value = ""; reload(); }
       if (e.target.closest("[data-ll-refresh]")) refreshFromShare();
       if (e.target.closest("[data-ll-settings]") && window.openMasterAt) window.openMasterAt(S.src.settingsTab, S.src.settingsOpen || "");
+      const ing = e.target.closest("[data-ll-ingroup]");
+      if (ing) { inGroupMenu(ing); return; }
       const add = e.target.closest("[data-ll-addsrc]");
       if (add && window.openMasterAt) window.openMasterAt("sources", `+:${add.dataset.llAddsrc || ""}`);
       if (e.target.closest("[data-wl-adopt]")) adoptLoose();
@@ -2114,7 +2117,7 @@
   }
   /* 見出しのグループのタブの中の札（版 3.53.0 の「マスタ」・3.54.0 からどのグループも。作業実績の設備のタブと同じ形・同じ置き場）。
      グループのデータ元が 1 つずつ並ぶ。押すと、そのデータ元の一覧へ（app.js が覚えて開く）。足す・外す・並べるは「データ元を管理…」 */
-  /* 2 段の見出し（版 3.128.0。改良依頼 8。決め方: ui-proposals/2026-11-qualitytab の C）: 札の段は一覧の面の外、見出しの帯から続く暗い 2 段目
+  /* 2 段の見出し（版 3.128.0。改良依頼 8。決め方: 採点「『品質』のタブも汎用のグループに」（program/docs/SCORING_RECORDS.md の行） の C）: 札の段は一覧の面の外、見出しの帯から続く暗い 2 段目
      （どのグループも・作業実績の設備・スケジュールも同じ形）。グループの名前は見出しのタブにあるので、段の頭に字を置かない。
      右に「＋ データ元を足す」（そのグループに入れて足す欄を開く。足せる人だけ）と「データ元を管理…」 */
   const MANAGE = '<button type="button" class="eq-manage" data-ll-settings title="データ元を足す・外す・並べる・グループを変える・ほかのデータと結合する（マスタ管理の「データ元」）">データ元を管理…</button>';
@@ -2128,12 +2131,34 @@
     bar.innerHTML = `<div class="eq-chips" role="tablist" aria-label="${esc(S.src.group)}">${chips}</div>${addButton(S.src.group)}${MANAGE}`;
     fitEquip();
   }
-  /* グループに入っていない元（仕掛・グループから出した品質データなど）も同じ 2 段目に、その元の札 1 枚（画面を替えても一覧が上下に跳ねない） */
+  /* グループに入っていない元（仕掛・グループから出した品質データなど）も同じ 2 段目に出す（画面を替えても一覧が上下に跳ねない）。
+     版 3.130.0（採点「『品質』のタブも汎用のグループに」〈program/docs/SCORING_RECORDS.md の行〉の built_2 の勧め。案は ui-proposals/2026-12-polish130 の 1）: 前は見出しのタブと同じ名前の札 1 枚だけで冗長だった。
+     札の代わりに、ほかに出ていない事（どの共有のファイルから読むか）と、なぜ札が並ばないか（グループに入っていない）を言い、
+     データ元を書ける人には「グループに入れる ▾」（今あるグループ・新しいグループ…）。行の数と写した時刻は件数の行（全 n件・元データ）にあるので言わない */
   function renderOneBar(bar) {
     bar.hidden = false; bar.dataset.kind = "one";
     bar.classList.remove("is-sortable");
-    bar.innerHTML = `<div class="eq-chips" role="tablist" aria-label="${esc(S.src.title)}"><button type="button" role="tab" class="eq-chip" aria-selected="true" tabindex="0"`
-      + ` data-equip="" title="${esc(S.src.title)}">${esc(S.src.title)}</button></div>${MANAGE}`;
+    const d = SRC_DEFS[S.src.id] || {}, place = d.place || S.src.where || "", file = place.split(/[\\/]/).pop();
+    const where = file ? `<span class="eq-k">共有のファイル</span><b class="eq-file" title="${esc(place)}">${esc(file)}</b><span class="eq-sep" aria-hidden="true"></span>` : "";
+    const put = canAddSource && d.key && d.key !== "work"
+      ? `<button type="button" class="eq-manage eq-add" data-ll-ingroup aria-haspopup="menu" title="${esc(`${S.src.title}をグループに入れます（見出しのグループのタブの中の札になります）`)}">グループに入れる ▾</button>` : "";
+    bar.innerHTML = `<div class="eq-one" role="note" aria-label="${esc(S.src.title)}">${where}<span class="eq-why">グループに入っていません<span class="eq-why2">（入れると、同じグループのデータ元がここに札で並びます）</span></span></div>${put}${MANAGE}`;
+  }
+  /** 「グループに入れる ▾」: 今あるグループへ移す（データ元の行の右クリックの「グループ（押すと移す）」と同じ道）。新しいグループはマスタ管理の欄で */
+  function inGroupMenu(btn) {
+    const d = SRC_DEFS[S.src.id]; if (!d) return;
+    const r = btn.getBoundingClientRect(), groups = [...new Set(Object.values(SRC_DEFS).map((x) => x.group).filter(Boolean))];
+    const move = async (g) => {
+      const res = await fetch(`/api/sources/${encodeURIComponent(d.key)}/quick`, TPA.json("POST", { "グループ": g, base_rev: d.rev || 0 }));
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) { flash(res.status === 409 ? "ほかの PC がこのデータ元を変えました。もう一度お試しください" : (j.error || "グループに入れられませんでした")); document.dispatchEvent(new CustomEvent("tpa:sources-changed")); return; }
+      flash(`${S.src.title}をグループ「${g}」に入れました（見出しの「${g}」のタブの中の札で開きます）`);
+      document.dispatchEvent(new CustomEvent("tpa:sources-changed", { detail: { key: d.key } }));
+    };
+    TPA.menu({ x: r.left, y: r.bottom + 4, head: `${S.src.title}をグループに入れる`, items: [
+      ...groups.map((g) => ({ label: g, icon: "", run: () => move(g) })),
+      { label: "新しいグループ…", icon: "＋", note: "マスタ管理の「データ元」の欄で名前を付けます", run: () => window.openMasterAt && window.openMasterAt("sources", d.key) },
+    ] });
   }
   /* スケジュールがグループに入ったとき（版 3.122.0）: 設備の札の前に、グループの札（ほかのデータ元へ移る）を並べる */
   function groupHead(bar) {
@@ -2249,6 +2274,8 @@
     SOURCES.lot.group = (lotDef && lotDef.listed && lotDef.group) || "";
     if (workDef) Object.assign(SOURCES.work, { title: workDef.name, noun: workDef.name, fileStem: workDef.name });
     GROUPS = {};
+    SRC_DEFS = {};
+    (list || []).forEach((d) => { SRC_DEFS[d.key === "lot" || d.key === "work" ? d.key : `src:${d.key}`] = d; });
     (list || []).filter((d) => d.group && d.listed && d.api && (d.api.startsWith("/api/src/") || d.key === "lot"))
       .forEach((d) => { (GROUPS[d.group] = GROUPS[d.group] || []).push({ screen: d.screen, name: d.name, place: d.place }); });
     // 結合の決まりが変わった元を、開いていれば引き直す（列が増える・減る）

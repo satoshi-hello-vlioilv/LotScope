@@ -477,7 +477,7 @@ tr.ll-ghead[aria-expanded="false"] .ll-gtog{transform:rotate(-90deg)}
 .eq-hint{flex:none;padding-bottom:9px;font-size:11.5px;color:var(--muted);white-space:nowrap}
 .eq-chip.is-dragging{background:var(--surface);color:var(--ink);border-color:var(--h-input)}
 @media (max-width:1440px){ .eq-chip{padding:0 7px;font-size:13px} .eq-chip.is-stale{padding-right:14px} .ll-equipbar{gap:8px;padding-left:12px;padding-right:12px} .eq-hint{display:none} }
-/* ---------- 2 段の見出し（版 3.128.0。改良依頼 8。決め方: ui-proposals/2026-11-qualitytab の C）----------
+/* ---------- 2 段の見出し（版 3.128.0。改良依頼 8。決め方: 採点「『品質』のタブも汎用のグループに」（program/docs/SCORING_RECORDS.md の行） の C）----------
    札の段（グループのデータ元・作業実績とスケジュールの設備・グループに入っていない元の札 1 枚）は、一覧の面の外で見出しの帯から続く
    暗い 2 段目。左右は見出しと同じ全幅、色も見出しと同じ（字と枠は地と 4.5 以上）。どの一覧の画面にも同じ高さで出すので、画面を替えても
    一覧が上下に跳ねない。見出しの選んだタブは地の色のまま 2 段目へつながり（上の青緑の線）、2 段目の選んだ札は一覧の地の色で下へつながる */
@@ -497,6 +497,13 @@ tr.ll-ghead[aria-expanded="false"] .ll-gtog{transform:rotate(-90deg)}
 .ll-equipbar .eq-add + .eq-manage{margin-left:0}
 .ll-equipbar .eq-grpsep{background:rgba(255,255,255,.4)}
 .ll-equipbar .eq-grpchips .eq-chip[aria-pressed="true"]{color:#fff;box-shadow:inset 0 -3px 0 #7fd3c9}
+/* グループに入っていない元の 2 段目（版 3.130.0）: 札の代わりに、読む共有のファイルとグループに入っていないことを淡い字で 1 行（狭いと括弧の説明を畳む） */
+.ll-equipbar .eq-one{display:flex;align-items:center;gap:10px;flex:1;min-width:0;height:34px;color:#d3e0e7;font-size:13px;white-space:nowrap;overflow:hidden}
+.ll-equipbar .eq-one .eq-k{flex:none;font-size:12px}
+.ll-equipbar .eq-one .eq-file{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;color:#fff;font-weight:700}
+.ll-equipbar .eq-one .eq-sep{flex:none;width:1px;height:14px;background:rgba(255,255,255,.35)}
+.ll-equipbar .eq-one .eq-why{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:1440px){ .ll-equipbar .eq-one .eq-why2{display:none} }
 body.ll-on .screen-tabs .screen-tab[aria-selected="true"]{background:transparent;color:#fff;box-shadow:inset 0 3px 0 #7fd3c9}
 @media (max-width:1440px){ .ll-screen > .ll-equipbar{padding-left:calc(var(--gap) + 12px);padding-right:calc(var(--gap) + 12px)} }   /* 狭い窓: 余白を詰め、並べ替えの案内の字は畳む（つかんで並べ替えるのはそのまま） */
 /* Excel に出力（道具の行の右端）。Excel の緑を枠と字だけに（塗らない＝主の行動の藍・青緑と競わない）。出している間は押せない */

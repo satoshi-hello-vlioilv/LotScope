@@ -76,10 +76,12 @@ let addGroup = "";       // 足す欄を開いたグループ（2 段目・グ�
    結合した表は元のグループに並ぶ（窓が元のグループで返す）ので、並べられるがグループは元に付いて動く */
 const movable = (s) => s.key !== "work";
 const regroupable = (s) => movable(s) && s.kind !== "view";
-/* 消せない・外せない元のメニューの最後の 1 行（版 3.122.0: 錠の札・薄い項目と同じことを 2 度言わない） */
-const fixedFoot = (s) => (s.key === "work" ? `${s.name}はアプリの決まったデータ元なので、消す・タブを外す・グループに入れるはできません（いつもグループなしのいちばん上）`
-  : !canHide(s) ? `${s.name}はアプリの決まったデータ元なので、消す・タブを外すはできません（グループに入れる・移す・並べるはほかの元と同じ）`
-    : `${s.name}はアプリの決まったデータ元なので、消せません（タブの出し入れ・グループはほかの元と同じ）`);
+/* 消せない・外せない元のメニューの最後の説明（版 3.122.0: 錠の札・薄い項目と同じことを 2 度言わない）。版 3.130.0（採点「『品質』のタブも汎用のグループに」〈program/docs/SCORING_RECORDS.md の行〉の built_2 の勧め）:
+   前は 1 つの文で 3 行になり「消｜す」「移｜す」と語の途中で折れた。元の名前はメニューの頭にあるので言わず、2 行（できないこと・できること）に分け、
+   行ごとに折らない（shared.js の foot の並び。1 行は 20 字ほどで、メニューの幅 340px に入る） */
+const fixedFoot = (s) => (s.key === "work" ? ["消す・タブを外す・グループはできません", "決まった元で、いつもいちばん上に並びます"]
+  : !canHide(s) ? ["消す・タブを外すはできません（決まった元）", "グループへ移す・並べるは、ほかの元と同じ"]
+    : ["消せません（アプリの決まったデータ元）", "タブの出し入れ・グループは、ほかの元と同じ"]);
 const LOCK = '<svg class="sr-lock" viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><rect x="2" y="5.2" width="8" height="5.6" rx="1.2" fill="currentColor"/><path d="M3.9 5.2V3.8a2.1 2.1 0 0 1 4.2 0v1.4" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>';
 let lastMove = null;          // 直前にグループを移した元（表の上の帯で「元に戻す」。版 3.122.0）
 
@@ -107,7 +109,7 @@ function grouped(items) {
     return { g, list: out };
   });
 }
-/* 移した直後の帯（版 3.122.0。決め方: ui-proposals/2026-11-qualitygroup の K・J）: 移した先・見出しのどのタブで開くか・結合した表も一緒・元に戻す。
+/* 移した直後の帯（版 3.122.0。決め方: 採点「品質データもほかのデータ元と同じ汎用のデータに」（program/docs/SCORING_RECORDS.md の行） の K・J）: 移した先・見出しのどのタブで開くか・結合した表も一緒・元に戻す。
    表の送る箱（#masterSettings）の外、マスタ管理の窓の見出しの下の段に置き、表を下へ押す（表の行には被らない）。ほかのタブでは出さない（CSS） */
 function placeMovedBar(d) {
   const box = $("#masterSettings"), panel = box && box.parentElement;
@@ -123,7 +125,7 @@ function movedBar(d) {
   const m = lastMove, s = m && d.items.find((x) => x.key === m.key);
   if (!s) return "";
   // 版 3.127.0: 見出しのタブの字はどの幅でも食い違わない言い方に。版 3.128.0: 札はグループのタブの 2 段目（見出しから続く段）。
-  // 帯は 1 段（作った後の採点 2026-11-qualitytab の built: 1280 で語の途中で折れた）: 言葉を短くし、入りきらないときは「…」で詰めて全文は説明の札に
+  // 帯は 1 段（作った後の採点「『品質』のタブも汎用のグループに」 の built: 1280 で語の途中で折れた）: 言葉を短くし、入りきらないときは「…」で詰めて全文は説明の札に
   const where = !s.listed ? "見出しのタブには出していません" : m.to ? `「${escapeHtml(m.to)}」のタブの 2 段目の札で開きます` : "見出しに 1 つのタブで出ます";
   const more = `${where}${m.views.length ? `・結合した表「${escapeHtml(m.views.join("・"))}」も一緒に移りました` : ""}`;
   return `<div class="sr-moved" id="srMoved" role="status"><b>✓ ${escapeHtml(s.name)}を${m.to ? `「${escapeHtml(m.to)}」` : "グループなし"}へ移しました</b>`
@@ -148,7 +150,7 @@ async function renderSources({ notice = null, keepMove = false } = {}) {
   if (focus === "others") box.querySelector(".sr-oh")?.scrollIntoView({ block: "start" });
   else if (focus) showCardHead();
 }
-/** 開いた欄の頭（題）が見える位置へ送る（版 3.128.0。前は段を開くと題が上へ隠れることがあった。採点 2026-11-qualitytab の advice 5） */
+/** 開いた欄の頭（題）が見える位置へ送る（版 3.128.0。前は段を開くと題が上へ隠れることがあった。採点「『品質』のタブも汎用のグループに」 の advice 5） */
 function showCardHead() {
   const card = document.querySelector("#masterSettings .sr-card.is-open:not(.sr-other)");
   if (!card) return;
@@ -344,7 +346,7 @@ function bindList(box, d, can) {
     });
   });
 }
-/** 行のメニュー（右クリック・Shift＋F10）。版 3.122.0（決め方: ui-proposals/2026-11-qualitygroup の K）: グループの項目を「グループ（押すと移す）」の
+/** 行のメニュー（右クリック・Shift＋F10）。版 3.122.0（決め方: 採点「品質データもほかのデータ元と同じ汎用のデータに」 の K）: グループの項目を「グループ（押すと移す）」の
     1 まとまりにし、今のグループに ✓。品質も移せる。消せない・外せないは最後の 1 行で言う（押せない薄い項目と 2 度言わない） */
 function rowMenu(key, x, y) {
   const items = mstate.data.sources.items, s = items.find((v) => v.key === key);
@@ -633,7 +635,7 @@ function formOf(s, can, isView = false) {
     </div>
     <div class="ps-result hidden sr-w" data-sr-result aria-live="polite"></div></div>`;
 }
-/* 欄のグループ（版 3.122.0。決め方: ui-proposals/2026-11-qualitygroup の J）: 札で選ぶ（グループなし・今あるグループ・＋ 新しいグループ…）。
+/* 欄のグループ（版 3.122.0。決め方: 採点「品質データもほかのデータ元と同じ汎用のデータに」 の J）: 札で選ぶ（グループなし・今あるグループ・＋ 新しいグループ…）。
    言葉は行のメニュー（rowMenu）と同じ（版 3.127.0。前は欄が「なし」、メニューが「グループなし」・「新しいグループへ…」で食い違っていた）。
    値は隠した欄（data-sr="group"。保存していない変更の見張りも同じ）。役割「マスタ」の元の「なし」は「-」（グループを消した印） */
 function groupField(v, groups, dis) {
@@ -674,7 +676,7 @@ function bindSourceForm(card, s, can, isView = false) {
     // 開いた段の見出しから見せる（下の段を開いても、中身が保存の段の下に隠れない）
     const sec = card.querySelector(`.sr-sec[data-sec="${id}"]`);
     sec.scrollIntoView({ block: "start" });
-    // 欄の題（どのデータ元か）が段のすぐ上にあれば、題も見える位置まで戻す（版 3.128.0。採点 2026-11-qualitytab の advice 5）
+    // 欄の題（どのデータ元か）が段のすぐ上にあれば、題も見える位置まで戻す（版 3.128.0。採点「『品質』のタブも汎用のグループに」 の advice 5）
     let sc = card.parentElement;
     while (sc && sc !== document.body && !/(auto|scroll)/.test(getComputedStyle(sc).overflowY)) sc = sc.parentElement;
     if (sc && sc !== document.body) {

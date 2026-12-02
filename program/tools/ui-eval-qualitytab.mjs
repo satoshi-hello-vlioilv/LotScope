@@ -1,4 +1,4 @@
-// 評価関数（開発用）: 「品質」のタブも汎用のグループに・2 段の見出し（版 3.128.0。利用者の改良依頼 8・2026-11-27。決め方: ui-proposals/2026-11-qualitytab の C）。
+// 評価関数（開発用）: 「品質」のタブも汎用のグループに・2 段の見出し（版 3.128.0。利用者の改良依頼 8・2026-11-27。決め方: 採点「『品質』のタブも汎用のグループに」（program/docs/SCORING_RECORDS.md の行） の C）。
 //   node program/tools/ui-eval-qualitytab.mjs
 // 品質関係のデータ元 2 つ（クレーム台帳・検査成績。グループ「品質」。ui-harness の qualitySources）を足した場面で:
 // ① 見出しに「品質」の字のタブは 1 つ（前の決まったタブ #tabList・2 番目）・2 段目の札が 品質データ・クレーム台帳・検査成績 で、初めて開くと品質データ・
@@ -9,7 +9,8 @@
 // ④ 外へ出す: 品質データをグループなしへ（右クリックの「グループなし」）→ 窓の groupSet が「-」・見出しに決まったタブ「品質データ」（#tabList）が戻り、
 //    グループ「品質」は残りの 2 つの汎用のタブ・2 段目は品質データの札 1 枚・Alt＋1 は品質データ。「品質」へ戻すと #tabList が「品質」に戻る
 // ⑤ 前の覚え: tpa.tabs.v1 の list の名前（異常ロット）と並び（仕掛の後ろ）が「品質」のタブに効く（頁を読み直す）
-// ⑥ 跳ねない: 品質データ・クレーム台帳・仕掛・実績・スケジュールで、2 段目の高さ・一覧の面の上の位置が同じ（±1px。絞り込みの段もスケジュールのほかは同じ）
+// ⑥ 跳ねない: 品質データ・クレーム台帳・仕掛・実績・スケジュールで、2 段目の高さ・一覧の面の上の位置が同じ（±1px。絞り込みの段もスケジュールのほかは同じ）。
+//   グループに入っていない仕掛の 2 段目は札でなく、共有のファイルとグループに入っていない事と「グループに入れる ▾」（版 3.130.0）
 // ⑦ コントラスト: 2 段目の選んでいない札の字・「データ元を管理…」「＋ データ元を足す」の字と枠・作業実績の「設備」の字が、地（見出しと同じ
 //    グラデーションの両端 #1c3550・#2b5f79）と 4.5 以上。選んだ見出しのタブの字も 4.5 以上
 // ⑧ 欄を開くと題（品質データ）が見える位置へ送る（表を下まで送ってから「変える…」）
@@ -23,6 +24,13 @@ const check = (name, ok, got) => { console.log(`${ok ? "OK " : "NG "} ${name}${o
 const items = (p) => p.evaluate(async () => (await (await fetch("/api/sources", { cache: "no-store" })).json()).items);
 const lotOf = async (p) => (await items(p)).find((x) => x.key === "lot");
 const chips = (p) => p.$$eval("#llEquipBar .eq-chip", (cs) => cs.filter((c) => !c.hidden).map((c) => ({ t: c.textContent.trim(), on: c.getAttribute("aria-selected") === "true", k: c.dataset.equip })));
+// グループに入っていない元の 2 段目（版 3.130.0）: 札は無く、共有のファイルの名前とグループに入っていない事・「グループに入れる ▾」
+const oneBar = (p) => p.evaluate(() => { const b = document.querySelector("#llEquipBar"), o = b && b.querySelector(".eq-one"); if (!o) return null;
+  const f = o.querySelector(".eq-file"), w = o.querySelector(".eq-why"), r = o.getBoundingClientRect();
+  return { kind: b.dataset.kind, chips: b.querySelectorAll(".eq-chip").length, file: f && f.textContent, place: f && f.title, why: w && w.textContent,
+    cut: [f, w].filter(Boolean).some((x) => x.scrollWidth > x.clientWidth + 1), lines: ((el) => { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), cs = []; let t; while ((t = w.nextNode())) { if (!t.textContent.trim()) continue; const rg = document.createRange(); rg.selectNodeContents(t); for (const q of rg.getClientRects()) if (q.width > 0) cs.push((q.top + q.bottom) / 2); }
+      cs.sort((a, b) => a - b); return cs.reduce((n, c, i) => n + (i && c - cs[i - 1] > 6 ? 1 : 0), cs.length ? 1 : 0); })(o),
+    put: !!b.querySelector("[data-ll-ingroup]"), inBar: r.bottom <= b.getBoundingClientRect().bottom + 1 }; });
 const tabs = (p) => p.$$eval(".screen-tabs [data-screen]", (bs) => bs.filter((b) => !b.hidden && getComputedStyle(b).display !== "none")
   .map((b) => ({ s: b.dataset.screen, id: b.id, t: (b.querySelector(".tab-name") || b).textContent.trim(), sel: b.getAttribute("aria-selected") === "true", cur: !!b.querySelector(".tab-cur") })));
 const count = (p) => p.$eval("#llCount", (x) => x.textContent.replace(/[^\d]/g, "")).catch(() => "");
@@ -92,7 +100,10 @@ try {
     await p.evaluate(() => [...document.querySelectorAll("#llEquipBar .eq-chip")].find((c) => c.textContent.trim() === "クレーム台帳").click()); await sleep(1500);
     g.push(["クレーム台帳", await geo(p)]);
     await p.click('.screen-tabs [data-screen="src:wip"]'); await sleep(1800); g.push(["仕掛", await geo(p)]);
-    const cw = await chips(p);
+    const cw = await chips(p), ow = await oneBar(p);
+    await p.click("#llEquipBar [data-ll-ingroup]").catch(() => {}); await sleep(300);
+    const gm = await p.$$eval(".tpa-menu button[role=menuitem]", (bs) => bs.map((b) => (b.querySelector("span") || b).childNodes[0]?.textContent.trim())).catch(() => null);
+    await p.keyboard.press("Escape"); await sleep(200);
     await p.click("#tabWork"); await sleep(2500); g.push(["実績", await geo(p)]);
     const ct2 = await p.evaluate(`(() => { const C = ${CONTRAST}; const l = document.querySelector("#llEquipBar .eq-lab"); return l ? Math.min(C.ratio(getComputedStyle(l).color, "rgb(28, 53, 80)"), C.ratio(getComputedStyle(l).color, "rgb(43, 95, 121)")) : 0; })()`);
     check(`⑦ ${tag} 作業実績の 2 段目の「設備」の字も 4.5 以上（${ct2.toFixed(2)}）`, ct2 >= 4.5, ct2);
@@ -103,7 +114,9 @@ try {
       g.every(([n, x]) => x.bar && x.filter && x.panel && Math.abs(x.bar.top - base.bar.top) <= 1 && Math.abs(x.bar.h - base.bar.h) <= 1 && Math.abs(x.panel.top - base.panel.top) <= 1
         && (n === "スケジュール" || Math.abs(x.filter.top - base.filter.top) <= 1)), g);
     check(`⑥ ${tag} 2 段目は見出しと同じ全幅（左右の端が窓の端）`, g.every(([, x]) => x.bar.l <= 0 && x.bar.r >= x.W), g.map(([n, x]) => [n, x.bar.l, x.bar.r, x.W]));
-    check(`⑥ ${tag} グループに入っていない仕掛の 2 段目は札 1 枚（仕掛）`, cw.length === 1 && cw[0].t === "仕掛" && cw[0].on, cw);
+    check(`⑥ ${tag} グループに入っていない仕掛の 2 段目は札が無く、共有のファイル（${ow && ow.file}）とグループに入っていない事を 1 行で・字が切れない・「グループに入れる ▾」`,
+      cw.length === 0 && !!ow && ow.kind === "one" && /\.sqlite3$|\.csv$|\.xlsx?$/i.test(ow.file || "") && (ow.place || "").endsWith(ow.file) && /グループに入っていません/.test(ow.why || "") && !ow.cut && ow.lines === 1 && ow.put && ow.inBar, { cw, ow });
+    check(`⑥ ${tag} 「グループに入れる ▾」の面に今あるグループ（品質・…）と「新しいグループ…」`, gm && gm.includes("品質") && gm[gm.length - 1] === "新しいグループ…", gm);
     if (full) {
       // ②
       await p.click('.screen-tabs [data-screen="dash"]'); await sleep(1500);
@@ -156,12 +169,13 @@ try {
       const c4 = await chips(p), t4b = await tabs(p);
       check("④ 見出しに決まったタブ「品質データ」（#tabList・2 番目）とグループ「品質」のタブ（残りの 2 つ）",
         t4[1].id === "tabList" && t4[1].t === "品質データ" && t4.some((t) => t.s === "grp:品質" && t.t === "品質"), t4);
-      check("④ 品質データの 2 段目は札 1 枚・タブが選ばれている", c4.length === 1 && c4[0].t === "品質データ" && t4b.find((t) => t.id === "tabList").sel, { c4, t4b });
+      const o4 = await oneBar(p);
+      check("④ 品質データの 2 段目は札が無く共有のファイルとグループに入っていない事（版 3.130.0）・タブが選ばれている", c4.length === 0 && !!o4 && !!o4.file && /グループに入っていません/.test(o4.why || "") && t4b.find((t) => t.id === "tabList").sel, { c4, o4, t4b });
       await p.click('.screen-tabs [data-screen="grp:品質"]'); await sleep(1800);
       const c4b = await chips(p);
       check("④ グループ「品質」のタブは クレーム台帳・検査成績", c4b.map((c) => c.t).join() === "クレーム台帳,検査成績", c4b);
       await p.click('.screen-tabs [data-screen="dash"]'); await sleep(1000); await p.keyboard.press("Alt+1"); await sleep(2000);
-      check("④ Alt＋1 は品質データ", (await tabs(p)).find((t) => t.id === "tabList").sel && (await chips(p))[0]?.t === "品質データ", await tabs(p));
+      check("④ Alt＋1 は品質データ", (await tabs(p)).find((t) => t.id === "tabList").sel && (await p.$eval("#lotListScreen", (r) => r.dataset.source)) === "lot", await tabs(p));
       await openSources(p); await rightClick(p, "lot"); await pickMenu(p, "品質"); await sleep(1800);
       await closeMaster(p); await sleep(900);
       const t5 = await tabs(p);

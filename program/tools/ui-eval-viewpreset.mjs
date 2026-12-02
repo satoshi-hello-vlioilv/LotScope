@@ -1,5 +1,5 @@
 // 見方（版 3.129.0。利用者の改良依頼 9 2026-11-27「変換表の適用や表示列も保存データの共有…開発者側で作った標準プリセットを適用したら変換表や表示列のカスタムも
-// 適用した状態になる」。決め方: ui-proposals/2026-11-colpreset の H）を本物の窓の画面で確かめる評価関数。
+// 適用した状態になる」。決め方: 採点「見方」（program/docs/SCORING_RECORDS.md の行） の H）を本物の窓の画面で確かめる評価関数。
 //
 //   TPA_UI_EXE=… TPA_UI_PROGRAM=<作業場所>/program node program/tools/ui-eval-viewpreset.mjs
 //
@@ -12,8 +12,11 @@
 // ⑥ マスタに無い変換表の ⚠（行・札・確かめの窓）
 // ⑦ 前の版から: 共有の書式の行が「全員（共有）」の見方に並んで当てられ、その条件はプリセット側（保存した見方）へ 1 度だけ移る。
 //    この PC の colPresets が「自分だけ」へ 1 度だけ移る（2 度目に増えない）。まだ直していない表には★が開いたときに当たる
-// ⑧ 外した物の働き: 面の下の段から 書き出し・読み込み ▾（表示の設定の面）・書式（共有の書式の面）・当てる所 が届く
+// ⑧ 外した物の働き: 面の下の段から 表示の設定 ▾（書き出し・読み込み・初期設定に戻す）・書式（共有の書式の面）・当てる所 が届く
 // ⑨ 3 つの大きさで、面・確かめの窓・保存の面が画面に収まり、字の切れ・ボタンの字の折れ・行の重なりが無い
+// ⑪ ★標準の［消す］（版 3.130.0）: 赤い字と枠の「★ 標準を消す…」・押すと赤い確かめの段に何が起きるか・焦点は「やめる」・やめると戻り消えない。3 つの大きさで
+// ⑬ 道具の行の見方の名前（版 3.130.0）: 3 つの大きさで品質の一覧は名前が 1 字以上見え、見方の対象外の仕掛は「対象外」と理由・表示の設定 ▾ が届く
+// ⑫ 前の名前（版 3.130.0）: 見方の面の下の段のボタンが前の名前「表示の設定 ▾」で、下の段が 1 段（3 つの大きさで）
 // ⑩ 権限: 書けない人（一般ユーザー・閲覧のみ）は全員（共有）・全員の既定に置けず 403、自分だけは置ける（最後に。権限を下げると戻せない）
 import fs from "node:fs";
 import path from "node:path";
@@ -91,7 +94,7 @@ try {
   if (!(await p.$("#llViewsPanel"))) await p.click("#llViewsBtn"), await p.waitForSelector("#llViewsPanel .vw-row");
   await p.click("#llViewsPanel #llFormatBtn"); await sleep(900);
   const fmt = await p.evaluate(() => { const m = document.querySelector("#llFormatPanel"); return { open: !!(m && !m.hidden && m.getClientRects().length) }; });
-  check("⑧ 面の下の段から 書き出し・読み込み ▾（書き出し・読み込み・初期設定に戻す）と書式（共有の書式の面）と当てる所が届く",
+  check("⑧ 面の下の段から 表示の設定 ▾（書き出し・読み込み・初期設定に戻す）と書式（共有の書式の面）と当てる所が届く",
     old.prof && old.fmt && old.to && prof.open && ["export", "import", "reset"].every((a) => prof.items.includes(a)) && fmt.open, { old, prof, fmt });
   await p.keyboard.press("Escape"); await p.keyboard.press("Escape"); await p.evaluate(() => window.LotListViews.close()); await sleep(300);
 
@@ -203,10 +206,51 @@ try {
     check(`⑨ ${v}: 確かめの窓が収まり、差の字が切れず・折れず、送らずに全部見える`, b.inView && !b.cut.length && !b.wrap.length && !b.scrollY, b);
     await p.click('.vw-win [data-vw-tab="content"]'); await sleep(200); const b2 = await fit("win");
     check(`⑨ ${v}: 確かめの窓の「中身」も収まる`, b2.inView && !b2.cut.length && !b2.wrap.length, b2);
+    // ⑪ ★標準の消す（版 3.130.0）: 危ない操作の形（赤い字と枠）・押すと赤い確かめの段に何が起きるか・焦点は「やめる」・やめると元の段・消さない
+    const del = await p.$eval('.vw-win [data-vw-w="del"]', (b) => { const c = getComputedStyle(b), red = (x) => { const m = x.match(/\d+/g).map(Number); return m[0] > 140 && m[0] > m[1] * 1.6 && m[0] > m[2] * 1.6; };
+      return { text: b.textContent, color: c.color, border: c.borderTopColor, red: red(c.color) && red(c.borderTopColor) }; });
+    await p.click('.vw-win [data-vw-w="del"]'); await sleep(250);
+    const ask = await p.evaluate(() => { const a = document.querySelector(".vw-win .vw-delask"), w = document.querySelector(".vw-win"); if (!a) return null; const r = a.getBoundingClientRect(), q = w.getBoundingClientRect();
+      const lines = (el) => { const rg = document.createRange(); rg.selectNodeContents(el); return new Set([...rg.getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top))).size; };
+      return { text: a.textContent, focus: document.activeElement?.dataset?.vwW, yes: a.querySelector("[data-vw-w=delyes]")?.className, acts: document.querySelector(".vw-win .vw-wacts").hidden,
+        inside: r.left >= q.left - 1 && r.right <= q.right + 1 && r.bottom <= q.bottom + 1 && q.bottom <= innerHeight, headLines: lines(a.querySelector("b")),
+        wrap: [...a.querySelectorAll("button")].some((b) => b.getBoundingClientRect().height > 40),
+        // 版 3.130.0（作った後の採点 b）: 説明は文ごとに 1 行で、短い語だけが次の行に回らない
+        sents: [...a.querySelectorAll(".vw-dl2")].map((x) => ({ t: x.textContent, rows: ((el) => { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), cs = []; let t; while ((t = w.nextNode())) { if (!t.textContent.trim()) continue; const rg = document.createRange(); rg.selectNodeContents(t); for (const q of rg.getClientRects()) if (q.width > 0) cs.push((q.top + q.bottom) / 2); }
+        cs.sort((a, b) => a - b); return cs.reduce((n, c, i) => n + (i && c - cs[i - 1] > 6 ? 1 : 0), cs.length ? 1 : 0); })(x) })) }; });
+    check(`⑪ ${v}: ★標準の［消す］は危ない操作の形（赤い字と枠「★ 標準を消す…」）`, /★ 標準を消す/.test(del.text) && del.red, del);
+    check(`⑪ ${v}: 押すと赤い確かめの段に「★標準が無くなります」と何が起きるか・焦点は「やめる」・消すは赤・窓に収まり見出しは 1 行・ボタンが折れない`,
+      !!ask && /★標準が無くなります/.test(ask.text) && /直していない人/.test(ask.text) && /そのまま/.test(ask.text) && ask.focus === "delno" && /btn-danger/.test(ask.yes || "") && ask.acts && ask.inside && ask.headLines === 1 && !ask.wrap, ask);
+    check(`⑪ ${v}: 確かめの段の説明は文ごとに 1 行（${ask && ask.sents.length} 文）で、語の途中で折れず短い語だけの行が無い`, !!ask && ask.sents.length === 2 && ask.sents.every((x) => x.rows === 1), ask && ask.sents);
+    await p.click('.vw-win [data-vw-w="delno"]'); await sleep(200);
+    const back = await p.evaluate(() => ({ ask: !!document.querySelector(".vw-win .vw-delask"), acts: !document.querySelector(".vw-win .vw-wacts").hidden }));
+    const still = (await api(`/api/views?${Q}`)).body;
+    check(`⑪ ${v}: やめると元の段に戻り、★標準は消えていない`, !back.ask && back.acts && !!still.standardId, { back, std: still.standardId });
     await p.click(".vw-win [data-vw-close]"); await sleep(200);
+    // ⑫ 前の名前「表示の設定」（版 3.130.0）: 見方の面の下の段のボタンに「表示の設定」の字が見える
+    await p.click("#llViewsBtn"); await p.waitForSelector("#llViewsPanel .vw-row");
+    const old = await p.$eval("#llViewsPanel #llProfileBtn", (b) => { const f = b.closest(".vw-foot"), mids = [...f.children].filter((x) => x.getClientRects().length && x.getBoundingClientRect().width > 0).map((x) => { const r = x.getBoundingClientRect(); return Math.round((r.top + r.bottom) / 2); });
+      return { text: b.textContent, title: b.title, h: Math.round(b.getBoundingClientRect().height), footRows: Math.max(...mids) - Math.min(...mids) <= 6 ? 1 : 2 }; });
+    check(`⑫ ${v}: 見方の面の下の段に前の名前「表示の設定 ▾」（説明に 書き出す・読み込む）・ボタンが折れず、下の段が 1 段`, /^表示の設定/.test(old.text) && /書き出す・読み込む/.test(old.title) && old.h <= 34 && old.footRows === 1, old);
+    await p.evaluate(() => window.LotListViews.close()); await sleep(200);
     await p.click("#llViewsBtn"); await p.waitForSelector("#llViewsPanel .vw-row"); await p.click('#llViewsPanel [data-vw-act="save"]'); await p.fill("#vwName", "品質の標準"); await sleep(200); const c = await fit("pop");
     check(`⑨ ${v}: 保存の面（置き場の 3 枚・★標準にする・〔全員の既定〕に上書き保存）が収まり、切れ・折れが無い`, c.inView && !c.cut.length && !c.wrap.length && !c.scrollY, c);
     await p.evaluate(() => window.LotListViews.close()); await sleep(200);
+    // ⑬（版 3.130.0。作った後の採点 c）: 道具の行の「見方 … ▾」の名前が 1 字以上読める。見方の対象外の表（仕掛）では「対象外」と言い、
+    // 面に理由と「表示の設定 ▾」「書式 ▾」（置くボタンは出さない）。道具の行は 1 段のまま
+    const nameOf = () => p.evaluate(() => { const n = document.querySelector("#llViewsBtn .vw-now"), bar = document.querySelector("#llViewsBtn").parentElement;
+      const kids = [...bar.children].filter((x) => x.offsetParent && x.getBoundingClientRect().width > 0).map((x) => { const r = x.getBoundingClientRect(); return Math.round((r.top + r.bottom) / 2); });
+      return { text: n.textContent, w: Math.round(n.clientWidth), cut: n.scrollWidth > n.clientWidth + 1, rows: Math.max(...kids) - Math.min(...kids) <= 8 ? 1 : 2,
+        tall: [...bar.querySelectorAll("button")].filter((b) => b.offsetParent && b.getBoundingClientRect().height > 40).map((b) => b.textContent) }; });
+    const nq = await nameOf();
+    check(`⑬ ${v}: 品質の一覧で見方の名前（${nq.text}）が「…」でなく 1 字以上見える・道具の行が 1 段・ボタンが折れない`, nq.text !== "…" && nq.w >= 24 && nq.rows === 1 && !nq.tall.length, nq);
+    await p.evaluate(() => showScreen("src:wip")); await sleep(2500);
+    const nw = await nameOf();
+    check(`⑬ ${v}: 仕掛（見方の対象外）では名前が「対象外」で切れず、道具の行が 1 段・ボタンが折れない`, nw.text === "対象外" && !nw.cut && nw.rows === 1 && !nw.tall.length, nw);
+    await p.click("#llViewsBtn"); await sleep(600);
+    const wp = await p.evaluate(() => { const el = document.querySelector("#llViewsPanel"); return el && { msg: el.querySelector(".vw-empty")?.textContent || "", prof: !!el.querySelector("#llProfileBtn"), fmt: !!el.querySelector("#llFormatBtn"), save: !!el.querySelector('[data-vw-act="save"]') }; });
+    check(`⑬ ${v}: 仕掛で開いた面に「対象外」の理由・表示の設定 ▾・書式 ▾ があり、置くボタンは無い`, !!wp && /対象外/.test(wp.msg) && wp.prof && wp.fmt && !wp.save, wp);
+    await p.evaluate(() => window.LotListViews.close()); await p.evaluate(() => showScreen("list")); await sleep(2000);
   }
   await p.setViewportSize({ width: 1728, height: 1152 });
 

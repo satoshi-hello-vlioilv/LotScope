@@ -61,10 +61,11 @@
 .ll-screen .generic-filter-bar .fm-panel .fm-undo{height:24px;font-size:12px}
 .fm-loading{margin:0;color:var(--muted)}
 
-/* ===== 見方（版 3.129.0。lotlist-formats.js の見方。決め方: ui-proposals/2026-11-colpreset の H） ===== */
+/* ===== 見方（版 3.129.0。lotlist-formats.js の見方。決め方: 採点「見方」（program/docs/SCORING_RECORDS.md の行） の H） ===== */
 .vw-entry{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .vw-entry .vw-key{font-size:12px;color:var(--muted);font-weight:700}
 .vw-entry .vw-now{font-weight:800;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vw-entry .vw-now.is-off{font-weight:600;color:#5b6773}   /* 対象外・読めない（版 3.130.0）: 当たっている見方が無いので淡く */
 .vw-entry[aria-expanded="true"]{border-color:var(--ll-teal);background:var(--ll-pale)}
 .vw-diffb{font-size:11.5px;font-weight:800;padding:0 7px;border-radius:999px;background:#fff1d6;color:#7a4b00;border:1px solid #ecd29a;line-height:18px;white-space:nowrap}
 .vw-starb{font-size:12px;font-weight:800;color:#7a4b00}
@@ -137,7 +138,16 @@
 .vw-t td.is-ok{color:var(--ok-ink);font-weight:700}.vw-t td.is-ng{color:var(--origin);font-weight:700}
 .vw-safe{margin:0;font-size:12px;color:var(--muted);flex:none}
 .vw-wacts{display:flex;align-items:center;gap:8px;flex:none}.vw-wacts button{height:32px;padding:0 16px;white-space:nowrap}
-.vw-del{color:var(--danger)}
+/* 消す（版 3.130.0）: 危ない操作の形（赤い字と枠）。★標準を消すは太く。押すと下の段が赤い確かめの段に替わる（.vw-delask） */
+.vw-del{height:32px;padding:0 14px;border:1px solid var(--danger-line);border-radius:7px;background:var(--surface);color:#a3271b;font:inherit;font-size:13px;font-weight:700;white-space:nowrap;cursor:pointer}
+.vw-del:hover{background:var(--danger-bg);border-color:var(--danger)}
+.vw-del.is-std{border-width:1.5px;border-color:#d1665a;font-weight:800}
+.vw-delask{display:flex;align-items:center;gap:10px;flex:none;padding:10px 12px;border:1.5px solid #d1665a;border-radius:9px;background:var(--danger-bg)}
+.vw-dq{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.vw-dq b{font-size:13.5px;color:#8f2a1d}.vw-dq small{font-size:12px;color:#5b2a22;line-height:1.45}
+.vw-dq .vw-dl2{display:block}   /* 文ごとに 1 行（版 3.130.0） */
+@media (max-width:1440px){ .vw-entry .vw-now{max-width:120px} }   /* 狭い窓では見方の名前を 120px まで（頭は読める・道具の行は 1 段。版 3.130.0） */
+.vw-delask button{height:32px;padding:0 16px;white-space:nowrap;flex:none}
 .vw-toast{position:fixed;right:24px;bottom:24px;z-index:95;display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:10px;background:#1f2d3a;color:#fff;font-size:13px;box-shadow:0 10px 28px rgba(15,30,50,.3);white-space:nowrap;max-width:calc(100vw - 48px)}
 .vw-toast b{white-space:nowrap}.vw-toast small{color:#cfd9e3;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .vw-toast.is-ng small{color:#ffd8cf}

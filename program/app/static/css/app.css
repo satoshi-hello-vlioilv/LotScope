@@ -697,6 +697,7 @@ button.db-warnb.tpa-skip:focus-visible{outline:2px solid var(--amber-ink);outlin
 /* 版 3.109.0: 消せる行の × と「× の行は…」の × は、確かめの窓の「× 消す」と同じ赤。面の下の小さな説明（太字でない） */
 .tpa-menu .tm-ico.is-del,.tpa-menu .tm-lead{color:#b42318;font-weight:800}
 .tpa-menu .tm-foot{margin:4px 10px 4px 32px;font-size:11.5px;line-height:1.45;color:#56616b;font-weight:400;white-space:normal;overflow-wrap:anywhere}
+.tpa-menu .tm-foot .tm-fl{display:block;white-space:nowrap}   /* 行の並び（版 3.130.0）: 1 行ずつ折らない。メニューはいちばん長い行の幅まで広がる（上限 340px） */
 /* 真ん中の確かめの窓（TPA.confirmBox。版 3.109.0。読めない行を消す） */
 .tpa-confirm-back{position:fixed;inset:0;z-index:300;background:rgba(15,23,32,.38);display:flex;align-items:center;justify-content:center;padding:16px}
 .tpa-confirm{width:min(520px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;background:var(--surface);color:var(--ink);border-radius:12px;

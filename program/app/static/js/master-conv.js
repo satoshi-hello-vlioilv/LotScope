@@ -117,7 +117,7 @@ function listHtml(d) {
 }
 /** 時刻の字（2026-11-26T10:42:00 → 11/26 10:42） */
 const shortAt = (at) => { const m = String(at || "").match(/^\d{4}-(\d{2})-(\d{2})T(\d{2}):(\d{2})/); return m ? `${+m[1]}/${+m[2]} ${m[3]}:${m[4]}` : ""; };
-/** 一覧の札（版 3.125.0。決め方: 2026-11-convbackup の D から持ち越し）: 同梱のプリセットと違えば「直した · 最後の保存」、同じなら「同梱のまま」 */
+/** 一覧の札（版 3.125.0。決め方: 採点「変換表のバックアップと戻す」（program/docs/SCORING_RECORDS.md の行） の D から持ち越し）: 同梱のプリセットと違えば「直した · 最後の保存」、同じなら「同梱のまま」 */
 function stateChip(name) {
   const s = ((hist && hist.state) || []).find((x) => x.name === name);
   if (!s) return "";
@@ -207,7 +207,7 @@ function tryRes(x) {
 function tryHtml(x) {
   return `<div class="cv-try"><span class="cv-lab">試す</span>${x.inputs.map((inp, i) => `<label>${esc(inp.name)}<input class="ps-input" data-cv-try="${i}" value="${esc(tryVals[i] ?? "")}" aria-label="試す値: ${esc(inp.name)}"></label>`).join("")}<span class="cv-tryres">${tryRes(x)}</span></div>`;
 }
-/** 入力の欄（版 3.124.0。1 行 1 入力の縦の表。決め方: ui-proposals/2026-11-convcols の B）: 頭の段に見出しと「＋ 入力」、行ごとに 名前・比べ方・当てる列の札・×。
+/** 入力の欄（版 3.124.0。1 行 1 入力の縦の表。決め方: 採点「変換表の見切れ」 の B）: 頭の段に見出しと「＋ 入力」、行ごとに 名前・比べ方・当てる列の札・×。
     名前の欄の幅はいちばん長い名前に合わせ（--cv-nw）、見出しと縦の線をそろえる */
 function insHtml(x, di) {
   return `<div class="cv-ins" style="--cv-nw:${nameWidth(x.inputs.map((i) => i.name))}px"><div class="cv-inshead">`
@@ -686,7 +686,7 @@ async function remove() {
 
   draft = res.data.items[0] ? clone(res.data.items[0]) : blank(); paint();
 }
-/* ---------------- 履歴と戻す（版 3.125.0。利用者の改良依頼 2026-11-17 の 5。決め方: ui-proposals/2026-11-convbackup の案 F） ----------------
+/* ---------------- 履歴と戻す（版 3.125.0。利用者の改良依頼 2026-11-17 の 5。決め方: 採点「変換表のバックアップと戻す」 の案 F） ----------------
    窓 1 枚: 上の段に「戻せる時点」と「標準」の違いと標準の操作、左に戻せる時点（頭に同梱のプリセット・標準を固定。その下に手で取る・
    新しい順の時点）、右に押した時点に戻すと表ごと・行ごとにどう変わるか（窓が比べた答え: GET /history/<id>）と戻すボタン。
    表の頭の「履歴 ▾」は同じ窓をその表を含む時点だけ・その表の違いだけで開く。戻すと、戻す前の形も時点に残り、「元に戻す」で取り消せる。

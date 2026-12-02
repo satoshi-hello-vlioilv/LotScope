@@ -1076,7 +1076,7 @@ function setCurrent(g, screen) {
   paintGroupCur();
 }
 /* グループのタブに添えた札の名前（「工程 › 品質」。版 3.122.0）は、版 3.128.0 の 2 段の見出しで外した（いま開いている札は見出しから続く
-   2 段目の札の段に見える。決め方: ui-proposals/2026-11-qualitytab の C）。前の版の印が残っていれば消す */
+   2 段目の札の段に見える。決め方: 採点「『品質』のタブも汎用のグループに」（program/docs/SCORING_RECORDS.md の行） の C）。前の版の印が残っていれば消す */
 function paintGroupCur() {
   let changed = false;
   document.querySelectorAll(".screen-tabs .tab-cur").forEach((el) => { el.remove(); changed = true; });
@@ -1118,7 +1118,7 @@ async function loadSources() {
   });
   const want = list.filter((d) => d.listed && d.api.startsWith("/api/src/") && !d.group);
   const groups = [...new Set(list.filter((d) => groupable(d) && d.group && d.group !== MST_GROUP).map((d) => d.group))];
-  // 品質データの入ったグループ（版 3.128.0。既定は「品質」。決め方: ui-proposals/2026-11-qualitytab の C）のタブは、前の決まったタブ「品質」
+  // 品質データの入ったグループ（版 3.128.0。既定は「品質」。決め方: 採点「『品質』のタブも汎用のグループに」 の C）のタブは、前の決まったタブ「品質」
   // （#tabList・画面の印 list）そのもの: 置き場（ダッシュボードの次）・Alt＋1・一覧の絵・覚えた名前と並び（tpa.tabs.v1 の list）をそのまま引き継ぐ。
   // 名前は既定でグループの名前、押すとグループの画面（前に開いた札。初めは品質データ）。品質データをグループなしへ出すと、品質データの決まったタブに戻る
   const lg = lotGroup(), tl = $("#tabList");

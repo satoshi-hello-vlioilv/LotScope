@@ -193,7 +193,7 @@
 })();
 
 /* =========================================================================
-   見方（版 3.129.0。利用者の改良依頼 9 2026-11-27。決め方: ui-proposals/2026-11-colpreset の H）
+   見方（版 3.129.0。利用者の改良依頼 9 2026-11-27。決め方: 採点「見方」（program/docs/SCORING_RECORDS.md の行） の H）
    - 表示列の設定（並び・隠す・幅・揃え・表示名・書式・計算列の式・ルールで作る列）＋読み替えルール＋変換表の当て方（conv の式と変換表の名前・版）
      ＋並べ替え・まとめを「見方」として名前を付けて置き、ダッシュボードと同じ置き場（自分だけ・全員（共有）・全員の既定 ★）で共有する。
      条件・スライサー・色付けは「プリセット ▾」（保存した見方）に残す
@@ -210,7 +210,7 @@
   const KEY = { applied: "tpa.lotlist.viewApplied.v1", moved: "tpa.lotlist.viewsMoved.v1", colPresets: "tpa.lotlist.colPresets.v1" };
   const F = () => window.LotList.formats, LC = () => window.LotListColumns;
   const SCOPE = () => TPA.scope;
-  const S = { list: null, target: "", pop: null, popOff: null, win: null, winOff: null, differs: null, to: "here", picked: new Set(), undo: null };
+  const S = { list: null, target: "", pop: null, popOff: null, win: null, winOff: null, differs: null, to: "here", picked: new Set(), undo: null, err: "" };
   let btn = null;
 
   const here = () => { const h = F().here(), pl = F().places()[0]; return { ...h, target: pl ? pl.target : "" }; };
@@ -224,6 +224,8 @@
   const short = (xs, n = 4) => (xs.length <= n ? xs.join("・") : `${xs.slice(0, n).join("・")} ほか ${xs.length - n}`);
   const when = (s) => String(s || "").slice(5, 16).replace("T", " ").replace("-", "/");
   const who = (x) => [x.updatedBy && x.updatedBy.pc, x.updatedBy && x.updatedBy.login].filter(Boolean).join("／");
+  /** 読めなかった理由: 窓が対象（target）を受けない表（400）は "off"（この表は対象外）、ほかは言葉 */
+  const errOf = (e) => (e && e.status === 400 ? "off" : (e && e.message) || "読めませんでした");
   const query = (h) => new URLSearchParams({ target: h.target, source: h.source || "", table: h.table || "" });
 
   async function api(method, url, body) {
@@ -272,14 +274,17 @@
     const a = applied()[S.target], s = std(), cur = a && S.list ? S.list.items.find((x) => String(x.id) === String(a.id)) : null;
     const name = cur ? (S.differs ? `${cur.name}（直した）` : cur.name) : "自分で直した";
     const badge = s && S.differs ? '<span class="vw-diffb" title="開発者の標準と違います">標準と違う</span>' : s && cur && String(cur.id) === String(s.id) ? '<span class="vw-starb" aria-label="標準">★</span>' : "";
-    btn.innerHTML = `<span class="vw-key">見方</span><b class="vw-now">${esc(S.list ? name : "…")}</b>${badge}<i class="hd-caret" aria-hidden="true">▾</i>`;
+    // 版 3.130.0（採点 2026-12-polish130 の built の勧め c）: 読めない・この表では使えないときは「…」のままにせず、言葉で言う（仕掛・足したデータ元の表は見方の対象外）
+    const now = S.list ? name : S.err === "off" ? "対象外" : S.err ? "読めません" : "…";
+    btn.innerHTML = `<span class="vw-key">見方</span><b class="vw-now${S.err ? " is-off" : ""}">${esc(now)}</b>${badge}<i class="hd-caret" aria-hidden="true">▾</i>`;
+    if (S.err) { btn.title = S.err === "off" ? `見方は品質データ・作業実績の一覧で使えます（この表は対象外）。面の下の段の「表示の設定 ▾」「書式 ▾」は使えます` : `見方を読めませんでした: ${S.err}`; return; }
     btn.title = s ? `見方: 表示列・計算列・ルール・変換表の当て方・並べ替えのまとまり。★標準「${s.name}」` : "見方: 表示列・計算列・ルール・変換表の当て方・並べ替えのまとまり（前の「書式」と「表示の設定」もここ）";
   }
   /** 表が替わったとき: 並びを読み、まだ直していない表なら★を当て、直した表なら差があるかを見る */
   async function refresh() {
     if (!btn) return;
-    closePop(); S.list = null; S.differs = null; S.to = "here"; S.picked.clear(); paint();
-    let list; try { list = await load(); } catch (_) { paint(); return; }
+    closePop(); S.list = null; S.err = ""; S.differs = null; S.to = "here"; S.picked.clear(); paint();
+    let list; try { list = await load(); } catch (e) { S.err = errOf(e); paint(); return; }
     const s = std(); if (!list || !s) { paint(); return; }
     const h = here();
     if (!applied()[h.target] && emptyLayout(LC().layoutOf(h.target))) { try { await apply(s, { auto: true }); } catch (_) { paint(); } return; }
@@ -311,7 +316,9 @@
     const L = S.list, items = (L && L.items) || [];
     const groups = SCOPE().ORDER.slice().reverse().map((k) => { const xs = items.filter((x) => x.scope === k); return xs.length ? `<div class="vw-g">${SCOPE().head(k)}${xs.map(row).join("")}</div>` : ""; }).join("");
     return `<div class="vw-head"><b>見方</b><small>表示列・計算列・ルール・変換表の当て方・並べ替えのまとまり。条件は「プリセット」へ</small></div>`
-      + `<div class="vw-list">${L ? groups || '<p class="vw-empty">まだ見方がありません。下の「＋ いまの見方を置く…」で置けます。</p>' : '<p class="vw-empty">読んでいます…</p>'}</div>`
+      + `<div class="vw-list">${L ? groups || '<p class="vw-empty">まだ見方がありません。下の「＋ いまの見方を置く…」で置けます。</p>'
+        : S.err === "off" ? '<p class="vw-empty">見方（表示列・計算列・変換表の当て方のまとまりの共有）は、品質データと作業実績の一覧で使えます。この表は対象外です。下の段の「表示の設定 ▾」「書式 ▾」は使えます。</p>'
+          : S.err ? `<p class="vw-empty">見方を読めませんでした: ${esc(S.err)}</p>` : '<p class="vw-empty">読んでいます…</p>'}</div>`
       + `<p class="vw-msg" aria-live="polite" hidden></p>` + footHtml();
   }
   function footHtml() {
@@ -320,7 +327,7 @@
       + `<option value="here"${S.to === "here" ? " selected" : ""}>${esc(work ? `この設備（${pls[0].label}）` : `この表（${pls[0] ? pls[0].label : ""}）`)}</option>`
       + (work ? `<option value="pick"${S.to === "pick" ? " selected" : ""}>設備を選ぶ…（${S.to === "pick" ? S.picked.size : 1}/${pls.length} 台）</option>` : "") + "</select></label>";
     const pick = work && S.to === "pick" ? `<div class="vw-pick">${pls.map((p) => `<label><input type="checkbox" data-vw-pick="${esc(p.key)}"${S.picked.has(p.key) || p.here ? " checked" : ""}${p.here ? " disabled" : ""}>${esc(p.label)}</label>`).join("")}</div>` : "";
-    return `<div class="vw-foot">${sel}<span class="vw-sp"></span><span class="vw-old" data-vw-old></span><button type="button" class="pv-btn" data-vw-act="save">＋ いまの見方を置く…</button></div>${pick}`;
+    return `<div class="vw-foot">${sel}<span class="vw-sp"></span><span class="vw-old" data-vw-old></span>${S.err ? "" : '<button type="button" class="pv-btn" data-vw-act="save">＋ いまの見方を置く…</button>'}</div>${pick}`;
   }
   function openPop(html = listHtml()) {
     closePop(true);
@@ -337,7 +344,9 @@
   function mountOld(el) {
     const slot = el.querySelector("[data-vw-old]"); if (!slot) return;
     const pb = $("#llProfileBtn"), fb = $("#llFormatBtn");
-    if (pb) { pb.textContent = "書き出し・読み込み ▾"; pb.title = "表示の設定（品質異常・作業実績の両方の表示列・スライサー・並び・見せ方・登録した条件）を書き出す・読み込む・初期設定に戻す。開発者は今の表示を初期設定に"; slot.append(pb); }
+    // 版 3.130.0（採点「見方」〈program/docs/SCORING_RECORDS.md の行〉の built の勧め）: 前の名前「表示の設定」で探す人が迷わないよう、前の名前に戻す（働きは開いた面の
+    // 書き出し…・読み込み…・初期設定に戻す と説明に。「表示の設定 書き出し・読み込み ▾」は面の幅で下の段が 2 段に折れた）
+    if (pb) { pb.textContent = "表示の設定 ▾"; pb.title = "表示の設定: 品質異常・作業実績の両方の表示列・スライサー・並び・見せ方・登録した条件を書き出す・読み込む・初期設定に戻す（前の「表示の設定 ▾」。開発者は今の表示を初期設定に）"; slot.append(pb); }
     if (fb) { fb.title = "前の版の共有の書式（表示列・条件・スライサー・色付けをまとめて当てる。ほかの設備へも）"; slot.append(fb); }
   }
   function closePop(keepBtn) {
@@ -443,7 +452,7 @@
       + `<div class="vw-cmp"><div><h5>いま（${esc(a ? a.name : "自分で直した")}）</h5>${chips(cur)}</div><span class="vw-arrow" aria-hidden="true">→</span><div><h5>${esc(x.name)}${star ? " ★" : ""}</h5>${chips(x.body, p.diff.conv.missing)}</div></div>`
       + `<div class="vw-tabs" role="tablist"><button type="button" role="tab" data-vw-tab="content" aria-selected="${tab === "content"}">中身</button><button type="button" role="tab" data-vw-tab="diff" aria-selected="${tab === "diff"}">当てると変わること</button></div>`
       + `<div class="vw-body" data-vw-body></div><p class="vw-safe">当てる前の見方は「自分の見方（当てる前）」として自分だけに残ります（元に戻すで戻せます）</p>`
-      + `<div class="vw-wacts">${canStar ? '<button type="button" class="btn-ghost" data-vw-w="star">★ 標準にする</button>' : ""}${canDel ? '<button type="button" class="btn-ghost vw-del" data-vw-w="del">消す</button>' : ""}`
+      + `<div class="vw-wacts">${canStar ? '<button type="button" class="btn-ghost" data-vw-w="star">★ 標準にする</button>' : ""}${canDel ? `<button type="button" class="vw-del${star ? " is-std" : ""}" data-vw-w="del" title="${esc(star ? "この見方を消すと★標準が無くなります（押すと、何が起きるかを確かめてから消します）" : "この見方を消します（押すと確かめてから消します）")}">${star ? "★ 標準を消す…" : "消す…"}</button>` : ""}`
       + `<span class="vw-sp"></span><button type="button" class="pv-btn" data-vw-close>やめる</button><button type="button" class="btn-primary" data-vw-w="apply">当てる</button></div></div>`;
     document.body.append(wrap); S.win = wrap;
     const show = (t) => { wrap.querySelectorAll("[data-vw-tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.vwTab === t))); wrap.querySelector("[data-vw-body]").innerHTML = t === "diff" ? diffHtml(p) : contentHtml(x); };
@@ -456,11 +465,27 @@
       try {
         if (w.dataset.vwW === "apply") { closeWin(); await apply(x); }
         else if (w.dataset.vwW === "star") { await api("PUT", `/api/views/${x.id}`, { standard: true, base_rev: x.rev }); closeWin(); await load(); await refreshDiffers(); toast(`<b>「${esc(x.name)}」を★標準にしました</b>`); }
-        else if (w.dataset.vwW === "del") { if (!confirm(`見方「${x.name}」を消します。よろしいですか？`)) return; await api("DELETE", `/api/views/${x.id}?rev=${x.rev}`); closeWin(); await load(); await refreshDiffers(); toast(`<b>見方「${esc(x.name)}」を消しました</b>`); }
+        else if (w.dataset.vwW === "del") askDel(wrap, x, star);
+        else if (w.dataset.vwW === "delno") { wrap.querySelector(".vw-delask")?.remove(); wrap.querySelector(".vw-wacts").hidden = false; wrap.querySelector("[data-vw-w=del]")?.focus(); }
+        else if (w.dataset.vwW === "delyes") { await api("DELETE", `/api/views/${x.id}?rev=${x.rev}`); closeWin(); await load(); await refreshDiffers(); toast(`<b>見方「${esc(x.name)}」を消しました</b>${star ? "<small>★標準は無くなりました</small>" : ""}`); }
       } catch (err) { toast(`<b>${esc(err.message)}</b>`, "is-ng"); }
     });
     wrap.querySelector("[data-vw-w=apply]").focus();
     return p;
+  }
+  /** 消す前の確かめ（版 3.130.0。採点「見方」〈program/docs/SCORING_RECORDS.md の行〉の built の勧め）: 前は★標準も薄い［消す］と OS の確かめの窓だけで、★が無くなる重みが見えなかった。
+      窓の下の段を赤い確かめの段に替え、何が起きるか（★標準が無くなる・まだ直していない人に当たらない・いま当てている人の表示はそのまま）を言う。
+      手は前と同じ 2 手（消す… → 消す）。初めの焦点は「やめる」。説明は文ごとに 1 行（版 3.130.0 の作った後の採点 b: 1 つの段落だと 1536・1280 で
+      「人の表示はそのままです。」だけが 2 行目に回った） */
+  function askDel(wrap, x, star) {
+    const acts = wrap.querySelector(".vw-wacts"); if (!acts || wrap.querySelector(".vw-delask")) return;
+    const what = star
+      ? ["★標準が無くなります", ["まだこの表を直していない人と新しい PC には、どの見方も当たらなくなります。", "いま当てている人の表示はそのままです。"]]
+      : [`${SCOPE().NAME[x.scope] || ""}の並びから消えます`, ["元に戻せません。", "いま当てている人の表示はそのままです。"]];
+    acts.hidden = true;
+    acts.insertAdjacentHTML("afterend", `<div class="vw-delask${star ? " is-std" : ""}" role="alertdialog" aria-label="見方を消す前に"><div class="vw-dq"><b>「${esc(x.name)}」を消すと、${esc(what[0])}</b><small>${what[1].map((t) => `<span class="vw-dl2">${esc(t)}</span>`).join("")}</small></div>`
+      + `<button type="button" class="pv-btn" data-vw-w="delno">やめる</button><button type="button" class="btn-danger" data-vw-w="delyes">${star ? "★ 標準を消す" : "消す"}</button></div>`);
+    wrap.querySelector("[data-vw-w=delno]").focus();
   }
   function closeWin() { if (S.winOff) S.winOff(); S.winOff = null; S.win?.remove(); S.win = null; }
 
@@ -527,7 +552,7 @@
     btn.onclick = async () => {
       if (S.pop) { closePop(); return; }
       openPop();
-      if (!S.list) { try { await load(); } catch (e) { say(e.message, true); return; } if (S.pop) openPop(); }
+      if (!S.list) { try { await load(); S.err = ""; } catch (e) { S.err = errOf(e); paint(); if (S.pop) openPop(); return; } if (S.pop) openPop(); }
     };
     paint();
   }
