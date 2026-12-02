@@ -13,7 +13,7 @@
 //    ボタンと札の字が折れない・時点の札の名前が切れない・一覧の頭の下の状態とボタンが送らずに見える
 // ⑨ 権限: マスタ編集「部分的編集可」の人には 履歴と戻す・履歴 ▾ が無く、戻す・バックアップ・標準の道は 403。表の保存はできる（前のまま）
 // 全部合えば終了コード 0。
-import { launch, sleep, parseView } from "./ui-harness.mjs";
+import { launch, sleep, parseView, masterTab } from "./ui-harness.mjs";
 
 const fails = [];
 const check = (name, ok, got) => { console.log(`${ok ? "OK " : "NG "} ${name}${ok ? "" : `: ${JSON.stringify(got).slice(0, 700)}`}`); if (!ok) fails.push(name); };
@@ -42,7 +42,7 @@ try {
     if (!(await p.$("#masterOverlay:not(.hidden)"))) { await p.click("#masterBtn"); await p.waitForSelector("#masterOverlay:not(.hidden)"); }
     await p.waitForSelector('#masterTabs [data-tab="conv"]');
     await p.evaluate(() => [...document.querySelectorAll("#masterTabs .tab")].find((b) => b.dataset.tab !== "conv")?.click()); await sleep(400);
-    await p.$eval('#masterTabs [data-tab="conv"]', (b) => b.click()); await p.waitForSelector("[data-cv-save]"); await sleep(800);
+    await masterTab(p, "conv"); await p.waitForSelector("[data-cv-save]"); await sleep(800);
   };
   const pick = async (name) => { await p.evaluate((n) => [...document.querySelectorAll("[data-cv-pick]")].find((b) => b.querySelector("b")?.textContent === n)?.click(), name); await sleep(700); };
 

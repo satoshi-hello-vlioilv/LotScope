@@ -10,14 +10,13 @@
 //    マスタごとのタブは見出しに出ない・Alt の数字で開ける
 // ⑥ 1728×1152・1280×720: 結合の段が横にはみ出さない・保存の段が窓の下の縁に着いて見える・方式の 4 枚の名前と行の数が切れない
 // 全部合えば終了コード 0。
-import { launch, sleep, parseView, joinDemo, openJoinSec } from "./ui-harness.mjs";
+import { launch, sleep, parseView, joinDemo, openJoinSec, masterTab } from "./ui-harness.mjs";
 
 const fails = [];
 const check = (name, ok, got) => { console.log(`${ok ? "OK " : "NG "} ${name}${ok ? "" : `: ${JSON.stringify(got).slice(0, 500)}`}`); if (!ok) fails.push(name); };
 // 版 3.131.0: マスタ管理の窓が見えた直後はタブの並びが描かれていないことがある（ui-eval-sources の CI の落ちと同じ根）。押す前に待つ
 const openTab = async (p, key) => {
-  await p.waitForSelector(`#masterTabs [data-tab="${key}"]`, { state: "attached", timeout: 15000 });
-  await p.evaluate((k) => document.querySelector(`#masterTabs [data-tab="${k}"]`).click(), key); await sleep(1200);
+  await masterTab(p, key, 1200);
 };
 const J = "#masterSettings .sr-card.is-open .jn-item";
 const cardsOf = (p, i = 0) => p.$$eval(`${J}[data-jn-i="${i}"] [data-jn-how]`, (bs) => bs.map((b) => ({ how: b.dataset.jnHow, on: b.getAttribute("aria-checked") === "true",

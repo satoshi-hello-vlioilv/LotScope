@@ -1516,14 +1516,23 @@ export async function buildWeight(p) {
   await p.fill(`${row(2)} .lr-text`, "軽");
 }
 
-/** マスタ管理のタブを押す（見えていなくても押す） */
+/** マスタ管理のタブを 1 回押す（見えていなくても押す）。窓が見えた直後はタブの並びがまだ描かれていないことがあるので、
+    描かれるのを待ってから押す（版 3.131.0。PR 137 の CI で sources・master-release-recommended が描かれる前に押して落ちた）。道具はみなこれを使う */
+export async function masterTab(p, key, settle = 0) {
+  const sel = `#masterTabs [data-tab="${key}"]`;
+  await p.waitForSelector(sel, { state: "attached", timeout: 15000 });
+  await p.$eval(sel, (b) => b.click());
+  if (settle) await sleep(settle);
+}
+
+/** マスタ管理のタブを選ぶ（見えていなくても押す） */
 async function tab(p, key) {
   // マスタ管理を開いた直後は、開く処理があとから既定のタブを選び直すことがある（版 3.118.2 の作った後の直しで、窓の相手の
   // master-release-recommended が 1 度「設備マスタ」のまま撮られた）。押したタブが選ばれ、1 秒たっても選ばれたままになるまで押し直す（8 回まで）
   const sel = `#masterTabs [data-tab="${key}"]`;
   const on = () => p.$eval(sel, (b) => b.classList.contains("active")).catch(() => false);
   for (let i = 0; i < 8; i++) {
-    if (!(await on())) await p.$eval(sel, (b) => b.click());
+    if (!(await on())) await masterTab(p, key);
     await sleep(300);
     if (!(await on())) continue;
     await sleep(700);                 // 選ばれたまま残るか（開く処理の後からの選び直しに負けない）

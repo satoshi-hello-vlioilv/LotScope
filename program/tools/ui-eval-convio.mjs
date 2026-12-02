@@ -9,7 +9,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { launch, sleep, parseView } from "./ui-harness.mjs";
+import { launch, sleep, parseView, masterTab } from "./ui-harness.mjs";
 
 const fails = [];
 const check = (name, ok, got) => { console.log(`${ok ? "OK " : "NG "} ${name}${ok ? "" : `: ${JSON.stringify(got).slice(0, 600)}`}`); if (!ok) fails.push(name); };
@@ -22,7 +22,7 @@ try {
   p.on("pageerror", (e) => errors.push(e.message));
   p.on("dialog", (d) => d.accept());
   await p.click("#masterBtn"); await p.waitForSelector("#masterOverlay:not(.hidden)");
-  await p.$eval('#masterTabs [data-tab="conv"]', (b) => b.click()); await p.waitForSelector("[data-cv-save]"); await sleep(400);
+  await masterTab(p, "conv"); await p.waitForSelector("[data-cv-save]"); await sleep(400);
 
   // ① メモが無い
   const memo = await p.evaluate(() => ({ marks: document.querySelectorAll(".cv-note").length, rowNote: document.querySelectorAll("[data-cv-noteed]").length, note: !!document.querySelector("#cvNote") }));

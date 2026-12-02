@@ -8,7 +8,7 @@
 // ④ 「この PC の置き場を配る」を押すと /__desktop/release/masters へ送り、配布の画面を読み直す
 // ⑤ 1728×1152・1280×720 で、行が窓の外へはみ出さない（横に送らない）
 // 全部合えば終了コード 0。
-import { launch, sleep } from "./ui-harness.mjs";
+import { launch, sleep, masterTab } from "./ui-harness.mjs";
 
 const SHOT = process.argv[2] || "";      // 撮る所（省けば撮らない）
 
@@ -16,8 +16,7 @@ const fails = [];
 const check = (name, ok, got) => { console.log(`${ok ? "OK " : "NG "} ${name}${ok ? "" : `: ${JSON.stringify(got).slice(0, 400)}`}`); if (!ok) fails.push(name); };
 // 版 3.131.0: マスタ管理の窓が見えた直後はタブの並びが描かれていないことがある（ui-eval-sources の CI の落ちと同じ根）。押す前に待つ
 const tab = async (p, key) => {
-  await p.waitForSelector(`#masterTabs [data-tab="${key}"]`, { state: "attached", timeout: 15000 });
-  await p.evaluate((k) => document.querySelector(`#masterTabs [data-tab="${k}"]`).click(), key); await sleep(1500);
+  await masterTab(p, key, 1500);
 };
 const look = (p) => p.evaluate(() => {
   const box = document.querySelector("#masterSettings .pin-2"), lines = box ? [...box.querySelectorAll(".pin-line")] : [];
