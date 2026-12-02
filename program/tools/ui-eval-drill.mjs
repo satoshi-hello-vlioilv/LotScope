@@ -155,9 +155,24 @@ try {
     const headOk = (e) => !e.over.length && !e.covered.length && !e.cutHead.length && e.shown >= 3;
     check(`⑨ 札の箱とどの見出しのセル・字の箱も重ならず、見えている ${e0.shown} 列の見出しの字が切れず覆われない`, headOk(e0), { over: e0.over, covered: e0.covered, cut: e0.cutHead });
     // 版 3.131.0: 押した後は表が送られるのを待つ（前は 250ms 決め打ち）。描き直しで送り位置が左上へ戻った（PR 137 の CI で落ちた根）のも、下の確かめで見る
+    // 落ちたときに根を読むための記録（PR 137 の CI でだけ、押しても送られなかった）: 押す所の一番上の物・押した物・表の作り直し・送りの出来事・状態
+    await p.evaluate(() => {
+      const tw = document.querySelector("#dashDrill .dd-tw"), pill = document.querySelector("#dashDrill .dd-side.is-r"), r = pill.getBoundingClientRect(), t0 = performance.now();
+      const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      const g = (window.__ddDiag = { tw, log: [], top: top ? `${top.tagName}.${top.className}` : "", pill: [r.left, r.top, r.width, r.height].map(Math.round) });
+      const at = () => Math.round(performance.now() - t0);
+      tw.addEventListener("scroll", () => g.log.length < 30 && g.log.push(`scroll ${at()}ms x=${tw.scrollLeft}`));
+      g.mo = new MutationObserver((ms) => { if (ms.some((m) => [...m.removedNodes].some((n) => n.nodeType === 1 && (n === tw || n.contains(tw))))) g.log.length < 30 && g.log.push(`表を作り直した ${at()}ms`); });
+      g.mo.observe(document.body, { childList: true, subtree: true });
+      g.onclick = (e) => g.log.length < 30 && g.log.push(`click ${at()}ms ${e.target.tagName}.${e.target.className}`);
+      document.addEventListener("click", g.onclick, true);
+    });
     await p.click("#dashDrill .dd-side.is-r");
     await p.waitForFunction(() => (document.querySelector("#dashDrill .dd-tw") || {}).scrollLeft > 0, null, { timeout: 5000 }).catch(() => {}); await sleep(150);
     const e1 = await edge();
+    e1.diag = await p.evaluate(() => { const g = window.__ddDiag, tw = document.querySelector("#dashDrill .dd-tw"), st = window.DashDrill._state(); g.mo.disconnect(); document.removeEventListener("click", g.onclick, true);
+      const t = st.tabs[st.cur] || {}; const out = { top: g.top, pill: g.pill, log: g.log, same: tw === g.tw, x: tw.scrollLeft, max: tw.scrollWidth - tw.clientWidth, loading: !!t.loading, rows: t.loaded };
+      delete window.__ddDiag; return out; });
     check(`⑨ 札を押すと列の区切りで送る（左の端が列の頭）・「${e1.lText}」＝${e1.left} 列・あと ${e1.right} 列`,
       e1.snap && e1.left > 0 && e1.lText === `‹ 前 ${e1.left} 列` && e1.right < e0.right && (e1.right ? e1.rText === `あと ${e1.right} 列 ›` : !e1.rText), e1);
     check("⑨ 送った後も、札が見出しに重ならず、見えている見出しの字が切れず覆われない", headOk(e1), { over: e1.over, covered: e1.covered, cut: e1.cutHead });
