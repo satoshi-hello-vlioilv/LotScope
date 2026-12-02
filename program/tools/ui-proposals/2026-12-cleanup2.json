@@ -1,7 +1,7 @@
 {
  "title": "整理の 3 回目と確かめの合理化（回した 3 つ・試験の重要度・速さ）— 案出し 1 回目",
  "rule": "2026-11-06",
- "applies_note": "画面に出ない改良（ファイル・試験・道具・CI の片付けと組み替え。製品の画面と答えは替えない。C7 は窓の振り分け、C8 は起動画面、D は配る ZIP に触る）。決まり 2026-11-06: 案 5 つ以上・別の係の採点 1 回。届かなくても案出しをやり直さず、1 位に採点の指摘を入れた形で作る。この段は調べと案出しまでで、まだ消していない。採点（score・evaluator）は別の係が付ける。置き場は program/docs（program/tools/ui-proposals に置くと、採点の者の無い間は test_ui_score.py の test_old_records_still_read が落ちる）。採点が付いたら ui-proposals へ移してよい。棚卸しと測った表は program/docs/2026-12-cleanup2.md",
+ "applies_note": "画面に出ない改良（ファイル・試験・道具・CI の片付けと組み替え。製品の画面と答えは替えない。C7 は窓の振り分け、C8 は起動画面、D は配る ZIP に触る）。決まり 2026-11-06: 案 5 つ以上・別の係の採点 1 回。届かなくても案出しをやり直さず、1 位に採点の指摘を入れた形で作る。この段は調べと案出しまでで、まだ消していない。採点（score・evaluator）は別の係が付ける。採点の係が付けた後に program/tools/ui-proposals へ移した（前は program/docs。採点の者の無い間は test_ui_score.py の test_old_records_still_read が落ちるため）。棚卸しと測った表は program/docs/2026-12-cleanup2.md",
  "request": "利用者の依頼「次に回した物もまとめて進めてください」（版 3.130.0 で回した D・C7〜C9・E）。利用者の方針 2026-12-02 の 1「不要なものはテストも含めて削除していく方向で整理を進めてください」・2「テストの効率化、合理化を進め、今あるテストも重要度が低い不要なテストの削除なども検討範囲に入れ、アプリ全体としてスマートな状態に持っていきたい」",
  "user_decisions": {
   "2026-12-02": "不要なものはテストも含めて削除する方向・テストの効率化と合理化・重要度の低いテストの削除も検討",
@@ -352,7 +352,22 @@
       "bless.py --check",
       "段 ⑥ の門（RUST_PORT_PLAN の名）",
       "check-all --verify --ui"
-     ]
+     ],
+     "score": {
+      "order": 7,
+      "chunk": 7,
+      "hierarchy": 6,
+      "visual": 6,
+      "steps": 8,
+      "effortless": 8,
+      "intuitive": 3,
+      "form": 7,
+      "place": 7,
+      "layout": 4,
+      "tone": 7
+     },
+     "minus": [],
+     "seen": "数は合う（取り出し 426e70f を git ls-tree で数え直し: 526・329,342 行・51,031,467 B／program 283・144,840 行・10,083,399 B／許しの並び 79・4,709,615 B）。D の許しの並びで抜ける物は見つからない: 窓が実行の時に program から読むのは app（page.rs:278〜291・small_reads.rs:59・84・distribute.rs:55）・config/appsettings.example.json（boot.rs:129）・data の json（master_place.rs:50 の MARKERS）・sidecar.py（update.rs:109 is_dist・locate.rs:114・install.rs:227）だけ。verify.py・ci.yml・desktop.yml が使う program/tests・tools はどれも取り出し（REPO）の物で、展開した ZIP の物ではない（verify.py:368・554・609・671・751）。版の要約 RELEASE の digest は窓が読まない（desktop/src に digest の照らしは無い。test_version だけ）ので、RELEASE_GLOBS を許しに合わせて版を上げれば前の版の PC に害は無い。前の版の窓の決め（test_bundle.py:72〜112 old_window_refusals）は sidecar.py・app/brand.json・app/version.py だけを見る。壊れる道は無いが、利用者の方針 2（試験の効率化・合理化）に何も応えない（時間 0）。"
     },
     "B 消すだけ先・1 版で広く（Python の名残を全部と、重なる撮る道具）": {
      "id": "B",
@@ -380,7 +395,27 @@
       "段 ⑥ の門（足した幹が 0。変異）",
       "ui-all の全部（消した本を流さない・残りが通る）",
       "test_ui_score"
-     ]
+     ],
+     "score": {
+      "order": 7,
+      "chunk": 6,
+      "hierarchy": 6,
+      "visual": 5,
+      "steps": 7,
+      "effortless": 5,
+      "intuitive": 6,
+      "form": 7,
+      "place": 7,
+      "layout": 6,
+      "tone": 6
+     },
+     "minus": [
+      {
+       "kind": "lost",
+       "where": "案の消す物の ui-eval-pathpick（「落ちる・pathfit が重なる」）。pathfit（ui-eval-pathfit.mjs の check 8 つ）は窓の位置と収まりだけを見る。pathpick の ②〜⑥（マスタありの印・切り替え・届かないアドレス・.sqlite3 だけ・実績の設備の数）は ほかのどこも見ない。落ちる理由は道具の状態の鎖（ui-harness.mjs:779 の master-place が cvb-off の closeAll の後にマスタ管理を開き直さない）で、1 行直すと 17 件 OK（採点の係が流した sc2/pathpick-fixed.log）"
+      }
+     ],
+     "seen": "消す向きは方針 1 に合うが、重なりの証しが 1 つ誤り: ui-eval-pathpick を「pathfit が重なって守る」として消すが、pathfit は窓の位置だけ。pathpick を 1 本だけで流し直すと、落ちるのは道具の状態の鎖（qt-menu・qt-edit の状態も walk で落ちている）で、master-place の go を 1 行直すと 17 件 OK。T1 の重なりの証しは変異で確かめた: isdigit_table.rs の (0xFF10,0xFF19) を (0xFF10,0xFF14) にすると presets_parity が落ちる（pivot_parity は通る）・cm3_tables.json の cp932 の 817C を shift_jis と同じにすると schedule_parity が落ちる（lib の cm3 の 5 件は通る＝作り手の名指し『lib の cm3』は違う）。人の決めの錨（html の名前 2231・invalidCharrefs 34・『١』『Ⅷ』『〇』）は Rust のどこにも無い。T4 の証し『test_version の app の .py は配らない』は build.rs が Python を呼ばないことを見ない（program/app には version.py がある。門は test_fifth_table.py:117）。時間は減らない。"
     },
     "C 速さだけ先（消さずに組み替える）": {
      "id": "C",
@@ -401,7 +436,27 @@
       "割った後に落ちた本を 1 回で全部見る（--no-fail-fast）",
       "CI の job の時間を gh api で比べる",
       "変異 1 つ（窓の答えを 1 字替える）が並べた形でも落ちる"
-     ]
+     ],
+     "score": {
+      "order": 7,
+      "chunk": 7,
+      "hierarchy": 7,
+      "visual": 8,
+      "steps": 8,
+      "effortless": 6,
+      "intuitive": 5,
+      "form": 7,
+      "place": 7,
+      "layout": 6,
+      "tone": 7
+     },
+     "minus": [
+      {
+       "kind": "hidden_state",
+       "where": "T7 の ci-shape の runner と nopy を 1 つの形に合わせる。2 つは逆の向き（runner: LANG=ja_JP.UTF-8・古い取り出し・umask 002〈664/775〉／nopy: LANG=C・umask 077・家の下・TZ=Asia/Tokyo）なので、1 つにすると片方の向きの割れ（版 3.115.0〜3.117.0 で CI で初めて落ちた種類）が見えなくなる（ci-shape.py:7〜24）"
+      }
+     ],
+     "seen": "測りの数は記録と合う（check/summary.txt: py-tests 188・cargo-test 545・nt-shape 428・ci-shape 926・verify 324・ui-narrow 585・計 3,428 秒。cargo_rows.json: 73 本の計 480.0 秒・401 件・上の 7 本 308.65 秒。CI の ci-46783150203.txt: 更新の通し 01:08:19〜01:25:26＝1,027 秒）。並べる形は本ごとに別のプロセスなので環境変数（set_var の本 13）はぶつからず、tests の中で固い一時の名は bake_selftest.rs:281 の読みだけ。ただし T7（runner と nopy を 1 つに）は逆の向きの形を 1 つ失う。同じ時間はもっと安く取れる: check-all の cargo-test はすでに TPA_NO_PYTHON=1 で、焼いた本は cargo-test・nt-shape・runner・nopy の 4 回流れるので、落とすなら素の cargo-test の焼いた本の回（約 300 秒）。CI の更新の通しが手元の 3 倍（1,027 対 324 秒）の理由『ZIP を写すのが遅い』は測っていない。消さないので方針 1 に応えない。"
     },
     "D 段に分けて 3 版（回した物 → 名残を消す → 速さ）": {
      "id": "D",
@@ -420,7 +475,39 @@
      "verify": [
       "版ごとに A・B・C の確かめ",
       "版ごとに Windows の CI"
-     ]
+     ],
+     "score": {
+      "order": 8,
+      "chunk": 8,
+      "hierarchy": 6,
+      "visual": 6,
+      "steps": 4,
+      "effortless": 6,
+      "intuitive": 3,
+      "form": 7,
+      "place": 7,
+      "layout": 7,
+      "tone": 7
+     },
+     "minus": [
+      {
+       "kind": "lost",
+       "where": "案の消す物の ui-eval-pathpick（「落ちる・pathfit が重なる」）。pathfit（ui-eval-pathfit.mjs の check 8 つ）は窓の位置と収まりだけを見る。pathpick の ②〜⑥（マスタありの印・切り替え・届かないアドレス・.sqlite3 だけ・実績の設備の数）は ほかのどこも見ない。落ちる理由は道具の状態の鎖（ui-harness.mjs:779 の master-place が cvb-off の closeAll の後にマスタ管理を開き直さない）で、1 行直すと 17 件 OK（採点の係が流した sc2/pathpick-fixed.log）"
+      },
+      {
+       "kind": "hidden_state",
+       "where": "T7 の ci-shape の runner と nopy を 1 つの形に合わせる。2 つは逆の向き（runner: LANG=ja_JP.UTF-8・古い取り出し・umask 002〈664/775〉／nopy: LANG=C・umask 077・家の下・TZ=Asia/Tokyo）なので、1 つにすると片方の向きの割れ（版 3.115.0〜3.117.0 で CI で初めて落ちた種類）が見えなくなる（ci-shape.py:7〜24）"
+      },
+      {
+       "kind": "more_steps",
+       "where": "3 版に分けるので、作った後の採点と Windows の CI（prev・表と比べる段）が 3 組（利用者の決め 2026-11-25『1 版を基本』に反する）。1 組目に対して 2 組目"
+      },
+      {
+       "kind": "more_steps",
+       "where": "同じく 3 組目"
+      }
+     ],
+     "seen": "割れの切り分けは良いが、利用者の決め『版をあまり分けない』に正面から反する。中身は A＋B＋C の和なので、B の pathpick の誤りと C の runner・nopy を合わせる損もそのまま入る。"
     },
     "E 門と重要度の表で守りながら 1 版（勧め）": {
      "id": "E",
@@ -448,7 +535,31 @@
       "ui-all の全部",
       "bless.py --check・表だけの cargo test --no-fail-fast",
       "Windows の CI の prev と表と比べる段"
-     ]
+     ],
+     "score": {
+      "order": 9,
+      "chunk": 8,
+      "hierarchy": 7,
+      "visual": 8,
+      "steps": 7,
+      "effortless": 6,
+      "intuitive": 9,
+      "form": 8,
+      "place": 8,
+      "layout": 8,
+      "tone": 8
+     },
+     "minus": [
+      {
+       "kind": "lost",
+       "where": "案の消す物の ui-eval-pathpick（「落ちる・pathfit が重なる」）。pathfit（ui-eval-pathfit.mjs の check 8 つ）は窓の位置と収まりだけを見る。pathpick の ②〜⑥（マスタありの印・切り替え・届かないアドレス・.sqlite3 だけ・実績の設備の数）は ほかのどこも見ない。落ちる理由は道具の状態の鎖（ui-harness.mjs:779 の master-place が cvb-off の closeAll の後にマスタ管理を開き直さない）で、1 行直すと 17 件 OK（採点の係が流した sc2/pathpick-fixed.log）"
+      },
+      {
+       "kind": "hidden_state",
+       "where": "T7 の ci-shape の runner と nopy を 1 つの形に合わせる。2 つは逆の向き（runner: LANG=ja_JP.UTF-8・古い取り出し・umask 002〈664/775〉／nopy: LANG=C・umask 077・家の下・TZ=Asia/Tokyo）なので、1 つにすると片方の向きの割れ（版 3.115.0〜3.117.0 で CI で初めて落ちた種類）が見えなくなる（ci-shape.py:7〜24）"
+      }
+     ],
+     "seen": "方針 1・2 と 1 版に一番よく合い、答えと焼いた表に触らない範囲に止めて nt の取り直しを避けた切り方は正しい（C7 を消す形と T10 は次へ）。ただし (1) 要約に『pathpick は消す』とあり、証し（pathfit）が誤り（B と同じ。1 行で直り 17 件 OK）。(2) T7 で逆の向きの形を 1 つ失う（C と同じ）。(3) 目録 test_catalog.json の門『covered_by の名が今ある』は名があることしか見ず、守っているかは見ない（今回 T1・T4・pathpick の 3 つの証しが名だけでは誤っていた）。目録が CLAUDE.md の一覧の 2 つ目の写しにならないよう、道具の頭のコメントから作る形が要る。(4) ui-eval-virtual は 1 本で 2 回流して 2 回とも通る（17 件 OK・各 38 秒前後）＝3 本並べた負荷の揺れ。sweep の frames×2 を、描き終わるまで待つ形に直せば残せる。(5) ui-check の walk で qt-menu・qt-edit の状態も落ちている（警告だけで終了コード 0）ので、状態の鎖が割れても誰も気づかない形は E でも残る。"
     },
     "F 1 版で大きく全部（焼いた表と nt も）": {
      "id": "F",
@@ -473,7 +584,39 @@
       "Windows の CI 2 回（--take-nt）",
       "変異の試験が割った #[test] でも落ちる",
       "利用者の決め（段を分けるか）"
-     ]
+     ],
+     "score": {
+      "order": 6,
+      "chunk": 4,
+      "hierarchy": 5,
+      "visual": 8,
+      "steps": 4,
+      "effortless": 4,
+      "intuitive": 5,
+      "form": 7,
+      "place": 7,
+      "layout": 5,
+      "tone": 6
+     },
+     "minus": [
+      {
+       "kind": "lost",
+       "where": "案の消す物の ui-eval-pathpick（「落ちる・pathfit が重なる」）。pathfit（ui-eval-pathfit.mjs の check 8 つ）は窓の位置と収まりだけを見る。pathpick の ②〜⑥（マスタありの印・切り替え・届かないアドレス・.sqlite3 だけ・実績の設備の数）は ほかのどこも見ない。落ちる理由は道具の状態の鎖（ui-harness.mjs:779 の master-place が cvb-off の closeAll の後にマスタ管理を開き直さない）で、1 行直すと 17 件 OK（採点の係が流した sc2/pathpick-fixed.log）"
+      },
+      {
+       "kind": "hidden_state",
+       "where": "T7 の ci-shape の runner と nopy を 1 つの形に合わせる。2 つは逆の向き（runner: LANG=ja_JP.UTF-8・古い取り出し・umask 002〈664/775〉／nopy: LANG=C・umask 077・家の下・TZ=Asia/Tokyo）なので、1 つにすると片方の向きの割れ（版 3.115.0〜3.117.0 で CI で初めて落ちた種類）が見えなくなる（ci-shape.py:7〜24）"
+      },
+      {
+       "kind": "more_steps",
+       "where": "C7 を消す形（b）と T10 で焼いた表の問いが替わり、nt を Windows の CI 2 回（--take-nt）で取り直す往復。1 回目"
+      },
+      {
+       "kind": "more_steps",
+       "where": "同じく 2 回目"
+      }
+     ],
+     "seen": "減る量は一番大きいが、窓の試験の形・焼いた表・nt・決まり（段を分ける）が 1 版で一度に替わり、Windows でしか見えない割れ（nt・prev）がどの塊のせいか分けにくい。check-all を分けるのは利用者の決め（ask_user 1）が要る。E の誤り（pathpick・T7）もそのまま入る。"
     },
     "G 重い所だけ（測った上位の時間を減らす）": {
      "id": "G",
@@ -495,7 +638,31 @@
      "verify": [
       "C の確かめ",
       "D の確かめ"
-     ]
+     ],
+     "score": {
+      "order": 6,
+      "chunk": 6,
+      "hierarchy": 7,
+      "visual": 8,
+      "steps": 8,
+      "effortless": 6,
+      "intuitive": 4,
+      "form": 6,
+      "place": 6,
+      "layout": 5,
+      "tone": 6
+     },
+     "minus": [
+      {
+       "kind": "hidden_state",
+       "where": "T7 の ci-shape の runner と nopy を 1 つの形に合わせる。2 つは逆の向き（runner: LANG=ja_JP.UTF-8・古い取り出し・umask 002〈664/775〉／nopy: LANG=C・umask 077・家の下・TZ=Asia/Tokyo）なので、1 つにすると片方の向きの割れ（版 3.115.0〜3.117.0 で CI で初めて落ちた種類）が見えなくなる（ci-shape.py:7〜24）"
+      },
+      {
+       "kind": "hidden_state",
+       "where": "route_reach の場面を束の代表と事例の種類ごと 1 件に絞る（TOTAL 135 の取り直し）。まれな設定の形で窓が答えない型を見逃す（作り手の risk にも書いてある）"
+      }
+     ],
+     "seen": "時間の効きは C と同じ見込みで、配る ZIP（D）だけ入れる。C7〜C9・E（計画書）を 3 回目も先送りし、方針 1 に応えない。route_reach を絞るのは守る物を減らす向き。"
     }
    }
   }
@@ -511,5 +678,62 @@
   "分かれ目 3: 速さの組み替え（C・E・G）の見込みの数（check-all −約 14 分・CI −約 11 分）が測りに耐えるか。並べた形で共有の物がぶつからないか",
   "分かれ目 4: 評価関数の扱い（ui-all の結果: measured.ui_all）。落ちる本を直すか消すか、CLAUDE.md の一覧を索引に替えてよいか",
   "確かめてほしい数: measured.now（526・329,342 行・51,031,467 B）・zip_program_now と allow・check_all_seconds・cargo_test・python_tests"
+ ],
+ "evaluator": "採点の係（案を作った者と別のエージェント）・自分でコマンドを流して確かめた（2026-12-02。決まり 2026-11-06 の 1 回だけの採点）。作業フォルダ .claude/worktrees/agent-a7e6ed0b28aba9c8b（4265ffd）で: 取り出し 426e70f を git ls-tree で数え直し・許しの並び（app/**・config/*.json・data/*.json・sidecar.py）を数え直し・desktop/src の program を読む所（page.rs・boot.rs・small_reads.rs・distribute.rs・update.rs の is_dist／dist_root／swap_in・master_place.rs の MARKERS）・test_bundle.py の old_window_refusals・verify.py・ci.yml・desktop.yml の program/tests と tools の使い方・app_build.py の RELEASE_GLOBS・engine=python の枝（lot.rs 17 ほか）・T1 の 6 本・test_baked_tables.py・bless.check・ci-shape.py の形を読んだ。測りの記録（cl2/check/summary.txt・cargo_rows.json・ci-46783150203.txt）を数え直した。ui_serve を CARGO_TARGET_DIR=target-sc2・DEBUG=0 で組み（1 分 59 秒）、ui-eval-virtual を 1 本で 2 回（どちらも終了コード 0・17 件 OK）、ui-eval-pathpick を 1 本で流して落ち（walk の master-place）、ui-harness.mjs の master-place を 1 行直した写しで流して 17 件 OK（直しは戻した）。変異 2 つ: isdigit_table.rs の全角数字の範囲を縮める → presets_parity が落ちる／cm3_tables.json の cp932 の 817C を shift_jis と同じにする → schedule_parity が落ち lib の cm3 は通る（どちらも戻した）。物差しの読み替え（前回 2026-12-cleanup.json と同じ）: 順序＝手順の並び（門→直し→消す）・チャンク＝版と塊の切り方・階層化＝狙いが 1 つか・視覚化＝効き目が数で見えるか・ステップ数＝手間と往復（焼き直し・Windows の CI）・考えさせない＝落とし穴の少なさ・直感的＝利用者の決め（方針 1・2・1 版）と今までの型に沿うか・形と色＝決まりが 1 か所か・言葉と置き場＝名指しが宙に浮かないか・整列＝範囲の釣り合い・調子＝理由と証しの明るさ。減点は 機能が消える＝守っていた事を守らなくなる（割れを見逃す道）・状態が見えない＝割れが試験で見えなくなる・手が増える＝往復（版・CI）が増える に読み替えた",
+ "evaluation": {
+  "verified_counts": "作り手の数と同じ: 全体 526・329,342 行・51,031,467 B／配る ZIP の program 283・144,840 行・10,083,399 B／許しの並び 79・4,709,615 B／check-all の段の秒（summary.txt）／cargo test 73 本・480.0 秒・401 件・上の 7 本 308.65 秒／CI の更新の通し 1,027 秒（main 46783150203）",
+  "discrepancies": [
+   "ui-eval-pathpick の『pathfit が重なって守る』は誤り。pathfit は窓の位置と収まりだけ（check 8）。pathpick の落ちは道具の状態の鎖: ui-harness.mjs:779 の master-place は Escape と tab(p,'place') だけで、前の cvb-off（closeAll）でマスタ管理が閉じたまま。tab は隠れたボタンを $eval で押すので active は付くが窓は出ない。go の頭で closeAll＋#masterBtn を押す 1 行で 17 件 OK（6 分 7 秒）。ui-check の master-place の画像も同じ理由で撮れていない見込み",
+   "ui-eval-virtual は揺れ: 1 本で 2 回流して 2 回とも 17 件 OK（37.9 秒）。3 本並べた負荷で sweep の frames×2 が描き終わる前に測った",
+   "ui-check の walk で qt-menu・qt-edit の状態も『page.click: Timeout』で落ちている（pathpick の記録に出る）。walk は警告だけで終了コード 0 なので、版 3.128.0 からの割れに誰も気づいていない",
+   "T1 の証しの名: 作り手は『lib の cm3・isdigit・printable の試験』。変異では cm3 の違いを止めたのは schedule_parity（lib の cm3 の 5 件は通る）、isdigit は presets_parity（焼いた表に ²・５・①・½ がある）。人の決めの錨（html の名前 2231・invalidCharrefs 34・; の無い名 106・cp932 と shift_jis で違う 6 字の並び・『١』『Ⅷ』『〇』）を見る Rust の試験は無い。test_cm3_tables.py の説明が名指す schedule_parity の codecs_match_python は今は無い",
+   "T4 の証し『program/app に .py は無い（test_version の app の .py は配らない）』: program/app には version.py がある（門は test_fifth_table.py:117『version.py の 1 つだけ』と test_version.py:53）。どちらも build.rs が Python を呼ばないことは見ない（見るのは CI の『組むのに Python が要らない』だけ）",
+   "T7 の『1 つの形に合わせる』: runner と nopy は逆の向き（LANG ja／C・umask 002／077）。同じ秒は、check-all の cargo-test（すでに TPA_NO_PYTHON=1）で焼いた本を流す回を外せば、形を失わずに取れる",
+   "D の README の宙に浮く名: README はすでに desktop/ の物（desktop/tests/baked など。265 行）を名指していて ZIP に無い。program/docs・tests だけを直すと言葉がそろわない",
+   "CI の更新の通しが手元の約 3 倍（1,027 対 324 秒）の理由『ZIP を写すのが遅い』は測っていない（D で ZIP の program が 53% 減るので、D の後に測ると効きが分かる）"
+  ],
+  "mutations": [
+   "isdigit_table.rs の (0xFF10, 0xFF19) → (0xFF10, 0xFF14): presets_parity FAILED・pivot_parity ok（戻した）",
+   "cm3_tables.json の cp932 の 81 7C を shift_jis の字に: lib の cm3 5 件 ok・lotdsp_parity ok・schedule_parity FAILED（戻した）"
+  ],
+  "ui_runs": {
+   "ui-eval-virtual": "1 本で 2 回: 終了コード 0・0・各 17 件 OK＝揺れ（割れではない）",
+   "ui-eval-pathpick": "1 本で: 終了コード 1（182 秒前後。#mpForm .pp-open が hidden）。ui-harness.mjs の master-place を 1 行直した写し: 終了コード 0・17 件 OK＝道具の割れ（画面は壊れていない）"
+  },
+  "result": "1 位 E（65.0 点）。合格点 80 に届かない。決まり 2026-11-06 により案出しをやり直さず、E に下の first_fixes を入れた形で作る"
+ },
+ "first_fixes": [
+  "1. ui-eval-pathpick は消さない。ui-harness.mjs:779 の master-place の go を、closeAll の後に #masterBtn を押してマスタ管理を開いてから tab(p,'place') する形に直す（採点の係の写しで 17 件 OK）。同じ鎖で落ちている qt-menu・qt-edit の状態も直し、ui-check の master-place・qt-menu・qt-edit の画像を撮り直す",
+  "2. walk の状態が落ちたら終了コードを 0 にしない（ui-check・ui-variants・walk を使う評価関数）。今は警告だけで、版 3.128.0 からの割れ 3 つに誰も気づかなかった。変異: 状態の go を 1 つ落とすと終了コードが 0 でない",
+  "3. ui-eval-virtual は消さない。sweep の frames×2 を、描いている行が落ち着くまで待つ（上限つき）形に直し、ui-all の --jobs 3 で 3 回通ることを確かめる",
+  "4. T7 は runner と nopy を 1 つに合わせない（逆の向きの形を失う）。代わりに check-all の cargo-test の段で焼いた本（books.json の tests）を外し、runner・nopy・nt-shape の 3 回に任せる（約 300 秒）。CI は今のまま素の形で 1 回。check-all の段の説明と CLAUDE.md の『8 つ』の行もそろえる",
+  "5. T1 は 6 本と焼く道具 5 本を消してよいが、人の決めの錨を Rust の lib の試験へ写してから消す（isdigit の ０５²①١ は真・½Ⅷa〇 は偽／cm3 の html の名前 2231・invalidCharrefs 34・; の無い名 106・cp932 と shift_jis で違う 6 字／pyfloat の表に 1059438285926254.2・1e-05・-0.0・5e-324・1e+22 の行がある）。目録の covered_by は変異で確かめた名（presets_parity・schedule_parity・pyfloat_cases）にする。key-split-table.py は残す（desktop.yml と name_key_cases.rs が名指す）",
+  "6. T4 の『組むのに Python が要らない』は消さずに残すか、build.rs が Python を呼ばないことを見る 1 行の確かめ（試験）に替えてから CI の段を外す。目録の証しの言葉（app の .py は無い）を直す",
+  "7. 目録 test_catalog.json は名の写しの門だけにしない: 『流れる所』（check-all の段・CI の段・ui-all の ARGS）がどれか 1 つは今あることと、消した試験の covered_by に変異の記録（どの割れでどの本が落ちたか）があることを見る。CLAUDE.md の一覧は道具の頭のコメントと STATES から作る索引に替え、目録と同じ元から作る（2 つ目の写しにしない）。CLAUDE.md の決まりの文（push・採点）は 1 字も替えない",
+  "8. T6 の bless.check(tmp, only=[本]) は、その本の部分の表を全部含め、知らない本の確かめと、全部の表の check を 1 回は残す。前後の秒を測って記録に書く",
+  "9. D: test_bundle に『ZIP の program は許しの並びと等しい（足りない・余る名を出す）』と、許しの並びの中に窓が読む物（brand.json・version.py・changelog.json・appsettings.example.json・data の MARKERS の 3 つ・sidecar.py）がある確かめを足す。RELEASE_GLOBS を許しと同じにして版を上げる。update.rs:113 のコメント（tests/old の入れ子）を直す。README は program/docs・tests と desktop/ の名指しを同じ言い方（『リポジトリの …』）にそろえる。D の後に CI の更新の通しの秒を測る",
+  "10. C7（a）: 畳んだ 1 か所の断り方が、今の 27 か所と同じ答え（状態・本文）を返すことを、焼いた表 4 本（fs・place・release_place・builder の delegates 8 歩）を焼き直さずに通すことで確かめる。焼いた表と nt に触れたら止める",
+  "11. E（計画書）: nt の表の取り直しの手順を DESKTOP_MIGRATION_DESIGN.md へ移し、CLAUDE.md:260・boot.rs:19・master_place.rs:13 の名指しを直し、幹 RUST_PORT_PLAN を sixth_removed.json へ",
+  "12. 作った後に: check-all --verify --ui を流して段の秒を前と比べる・ui-all を --jobs 3 で流して 81 本（消した本を除く）がすべて通る・Windows の CI（prev・表と比べる段）が通る。見込みの数（−14 分・−11 分）は測った数に置き替えて記録する"
+ ],
+ "ask_user_evaluator": [
+  {
+   "ask": "push 前の確かめを『毎回の速い段』と『版を出す前・焼いた表や窓の道を変えたときの重い段』に分けるか（CLAUDE.md の決まり 1 の中身が替わる。案 F だけが使う）",
+   "opinion": "今は分けない方がよい。重い段の多くは同じ焼いた本の重なり（4〜5 回）で、first_fixes 4 と T6・T9・CI の verify update の別の仕事化で check-all は約 57 分 → 約 40 分台に下がる見込み。分けるなら『窓の道・焼いた表・desktop/ を変えた push は全部』の条件つきにし、条件を check-all が git diff から自分で決める形（人に選ばせない）にする",
+   "if_yes": "E に『速い段だけで push してよい条件』と check-all の --fast を足す（F の一部を取り込む）。CLAUDE.md の決まり 1 の文を利用者の言葉で書き直す必要がある",
+   "if_no": "E のまま（決まりは替えない）。重なりを減らすだけで時間を取る"
+  },
+  {
+   "ask": "前の版 3.117.x の PC が 0 台か（0 台なら sidecar.py・OldWindowAccepts・verify prev を外せる。どの案も 0 台を前提にしない）",
+   "opinion": "0 台と言い切れる記録が無ければ今は残す（前の版の窓は取り込めないと PC が止まったままになり、直しに行く手が要る）。0 台が確かなら次の版で外すのがよい（Windows の CI の prev 360 秒と sidecar.py・OldWindowAccepts が消える）",
+   "if_yes": "E に sidecar.py・OldWindowAccepts・verify prev・Windows の CI の『前の版の窓から取り込む』段の削除を足す。D の許しの並びから sidecar.py を外し、update.rs の is_dist の sidecar.py の枝も外せる（前の版の配る形を受けなくなるので、置き場に古い ZIP が残っていないことの確かめを先に）",
+   "if_no": "どの案も今のまま（0 台を前提にしない）"
+  },
+  {
+   "ask": "評価関数の速い数本を CI に入れるか（今は ui-eval 74 本がどこでも自動で流れない）",
+   "opinion": "入れる方がよい。今回 pathpick・qt-menu・qt-edit の割れが誰にも見えていなかった。push の待ちを延ばさないよう、別の仕事（並ぶ）で、速い評価関数 5〜8 本（10〜40 秒の物）と walk の全部の状態が落ちないことだけを流す。ui-all の全部は週 1 回の予定の仕事に",
+   "if_yes": "E に CI の仕事を 1 つ足す（ui_serve を組む・Chromium・node。並ぶので待ちは延びない見込み）。first_fixes 2（walk の落ちを終了コードに）が前提",
+   "if_no": "E のまま。少なくとも check-all --ui の段で walk の落ちを止める（first_fixes 2）"
+  }
  ]
 }
