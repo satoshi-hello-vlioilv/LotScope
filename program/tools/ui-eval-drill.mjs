@@ -159,7 +159,13 @@ try {
     await p.evaluate(() => {
       const tw = document.querySelector("#dashDrill .dd-tw"), pill = document.querySelector("#dashDrill .dd-side.is-r"), r = pill.getBoundingClientRect(), t0 = performance.now();
       const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-      const g = (window.__ddDiag = { tw, log: [], top: top ? `${top.tagName}.${top.className}` : "", pill: [r.left, r.top, r.width, r.height].map(Math.round) });
+      // 押す前に、画面の送り方（sideGo）と同じ計算を写して残す（offsetLeft と見た目の位置〈getBoundingClientRect〉の両方・位置の型・offsetParent）
+      const ths = [...tw.querySelectorAll("thead th")].slice(1), tr0 = tw.getBoundingClientRect(), a0 = tw.scrollLeft, cw = tw.clientWidth;
+      const cut = ths.find((th) => th.offsetLeft + th.offsetWidth > a0 + cw + 1), need = cut ? cut.offsetLeft + cut.offsetWidth - cw : null;
+      const stop = cut ? ths.find((x) => x.offsetLeft >= need) || cut : null;
+      const geo = ths.slice(0, 8).map((th) => { const q = th.getBoundingClientRect(); return [th.offsetLeft, th.offsetWidth, Math.round((q.left - tr0.left - tw.clientLeft + a0) * 10) / 10, Math.round(q.width * 10) / 10, getComputedStyle(th).position, th.offsetParent ? th.offsetParent.className || th.offsetParent.tagName : "-"]; });
+      const plan = { a0, cw, sw: tw.scrollWidth, cut: cut ? ths.indexOf(cut) : -1, need, stop: stop ? ths.indexOf(stop) : -1, stopAt: stop ? stop.offsetLeft : null, geo };
+      const g = (window.__ddDiag = { tw, log: [], plan, top: top ? `${top.tagName}.${top.className}` : "", pill: [r.left, r.top, r.width, r.height].map(Math.round) });
       const at = () => Math.round(performance.now() - t0);
       tw.addEventListener("scroll", () => g.log.length < 30 && g.log.push(`scroll ${at()}ms x=${tw.scrollLeft}`));
       g.mo = new MutationObserver((ms) => { if (ms.some((m) => [...m.removedNodes].some((n) => n.nodeType === 1 && (n === tw || n.contains(tw))))) g.log.length < 30 && g.log.push(`表を作り直した ${at()}ms`); });
@@ -171,8 +177,9 @@ try {
     await p.waitForFunction(() => (document.querySelector("#dashDrill .dd-tw") || {}).scrollLeft > 0, null, { timeout: 5000 }).catch(() => {}); await sleep(150);
     const e1 = await edge();
     e1.diag = await p.evaluate(() => { const g = window.__ddDiag, tw = document.querySelector("#dashDrill .dd-tw"), st = window.DashDrill._state(); g.mo.disconnect(); document.removeEventListener("click", g.onclick, true);
-      const t = st.tabs[st.cur] || {}; const out = { top: g.top, pill: g.pill, log: g.log, same: tw === g.tw, x: tw.scrollLeft, max: tw.scrollWidth - tw.clientWidth, loading: !!t.loading, rows: t.loaded };
+      const t = st.tabs[st.cur] || {}; const out = { plan: g.plan, top: g.top, pill: g.pill, log: g.log, same: tw === g.tw, x: tw.scrollLeft, max: tw.scrollWidth - tw.clientWidth, loading: !!t.loading, rows: t.loaded };
       delete window.__ddDiag; return out; });
+    if (process.env.TPA_DRILL_DIAG) console.log("⑨ 記録", JSON.stringify(e1.diag));
     check(`⑨ 札を押すと列の区切りで送る（左の端が列の頭）・「${e1.lText}」＝${e1.left} 列・あと ${e1.right} 列`,
       e1.snap && e1.left > 0 && e1.lText === `‹ 前 ${e1.left} 列` && e1.right < e0.right && (e1.right ? e1.rText === `あと ${e1.right} 列 ›` : !e1.rText), e1);
     check("⑨ 送った後も、札が見出しに重ならず、見えている見出しの字が切れず覆われない", headOk(e1), { over: e1.over, covered: e1.covered, cut: e1.cutHead });
