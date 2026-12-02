@@ -103,7 +103,6 @@ fn ui_defaults_match_python() {
     let base = common::work("ui-defaults");
     // 版 3.116.0: 窓の答えを焼いた表（tests/baked/ui_defaults.json。詰めた形。2 MB の境の本文は繰り返しの字の作り方）にも持つ
     let mut bk = common::bake::Bake::open("ui_defaults", &base);
-    bk.pack = true;
     let oracle = bk.table_oracle();
     let profile: Vec<String> = oracle["profileKeys"].as_array().unwrap().iter().map(|x| x.as_str().unwrap().to_string()).collect();
     let mut bad = vec![];
@@ -120,8 +119,8 @@ fn ui_defaults_match_python() {
                 continue;
             };
             let key = format!("{name} #{i}");
-            let w = bk.want_step(&key, st);
-            bk.note_step(&key, st, status, &got, &w);
+            let w = bk.want_step(&key);
+            bk.note_step(&key, st, status, &got);
             let (want, got) = (&bk.s(&w.1), bk.s(&got));
             let same = { common::diff(&norm(want), &norm(&got), "").is_none() };
             if status as i64 != w.0 || !same {
@@ -149,8 +148,8 @@ fn ui_defaults_match_python() {
         // 終わった後のファイル: 共有と data/ は同じ。写しは窓が書いた物だけ（Python は読むたびに写しを取り直す）が Python と同じ
         let fr = files(Path::new(sc["rs"].as_str().unwrap()));
         let fkey = format!("{name} ファイル");
-        let fp = bk.want(&fkey, || Value::Object(files(Path::new(sc["py"].as_str().unwrap()))));
-        bk.note_files(&fkey, &Value::Object(fr.clone()), &fp);
+        let fp = bk.want(&fkey);
+        bk.note_files(&fkey, &Value::Object(fr.clone()));
         let fp = bk.s(&fp).as_object().cloned().unwrap_or_default();
         let fr: Map<String, Value> = bk.s(&Value::Object(fr)).as_object().cloned().unwrap();
         for (k, v) in &fr {
@@ -169,7 +168,7 @@ fn ui_defaults_match_python() {
     }
     // 版 3.105.0: 任せた歩の下限は置かない（任せる歩は 0 へ減らしていく数で、減らすたびに落ちる。任せるはずの歩を窓が答えないことは歩ごとの確かめが、上限は予算〈common::check_budget〉が見る）
     assert!(steps >= 39, "歩が少ない: {steps}・{delegated}");
-    bk.finish(&bad);
+    bk.finish();
     let _ = std::fs::remove_dir_all(&base);
     assert!(bad.is_empty(), "{} 件の食い違い:\n{}", bad.len(), bad.join("\n"));
 }

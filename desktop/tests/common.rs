@@ -6,6 +6,8 @@ use std::process::Command;
 
 #[path = "common/bake.rs"]
 pub mod bake;
+#[path = "common/python.rs"]
+pub mod python;
 
 /// 正規表現は形ごとに 1 度だけ組んで覚える（版 3.115.0 の CI の時間の直し: debug の regex は組むのに 1 回 約 10 ms かかる。焼く係と試験の
 /// そろえる所が呼ぶたびに組み、焼いた 21 本の試験が 332 → 939 秒に延びた）。試験の中の正規表現はどれもここを通す
@@ -177,22 +179,6 @@ pub fn work(name: &str) -> PathBuf {
     d
 }
 
-/// program/tests/<script> を引数つきで呼び、標準出力の JSON を返す（Python は TPA_PYTHON か python3／python）。
-pub fn python_json(script: &str, args: &[&str]) -> serde_json::Value {
-    let py = std::env::var("TPA_PYTHON").unwrap_or_else(|_| if cfg!(windows) { "python".into() } else { "python3".into() });
-    let out = clean_command(&mut Command::new(&py))
-        .arg(program().join("tests").join(script))
-        .args(args)
-        .env("PYTHONIOENCODING", "utf-8")
-        .env("PYTHONDONTWRITEBYTECODE", "1")
-        .current_dir(program())
-        .output()
-        .unwrap_or_else(|e| panic!("{py} を起こせません: {e}"));
-    assert!(out.status.success(), "{script} が失敗しました:\n{}", String::from_utf8_lossy(&out.stderr));
-    let v: serde_json::Value = json_keep(&out.stdout).expect("Python の答えが JSON ではありません");
-    v
-}
-
 /// 2つの JSON の違い（最初の 1 か所の道筋）。数は値で比べる（1.0 と 1 は別・整数と小数の書き分けも見る）。
 pub fn diff(a: &serde_json::Value, b: &serde_json::Value, path: &str) -> Option<String> {
     use serde_json::Value::*;
@@ -237,20 +223,12 @@ pub struct Live {
 }
 
 impl Live {
-    pub fn start(script: &str, args: &[&str]) -> (Live, serde_json::Value) {
-        Live::start_with(&[], script, args)
-    }
-
     /// app を import しない台本（起こしたままの相手 tests/fakes_serve.py）を、標準の Python で起こしたままにする（python -I。
-    /// Python 無しの形〈TPA_NO_PYTHON=1〉でも使う: 標準の Python は独立の答えと同じく段 ④ の後も残す）
+    /// 標準の Python は独立の答えと同じく段 ④ の後も残す）
     pub fn start_stdlib(script: &str, args: &[&str]) -> (Live, serde_json::Value) {
-        bake::stdlib_python();
-        Live::start_with(&["-I"], script, args)
-    }
-
-    fn start_with(flags: &[&str], script: &str, args: &[&str]) -> (Live, serde_json::Value) {
         use std::io::BufRead;
-        let py = std::env::var("TPA_PYTHON").unwrap_or_else(|_| if cfg!(windows) { "python".into() } else { "python3".into() });
+        let py = bake::stdlib_python();
+        let flags = ["-I"];
         let root = program();
         let mut child = clean_command(&mut Command::new(&py))
             .args(flags)

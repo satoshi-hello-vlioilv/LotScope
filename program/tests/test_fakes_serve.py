@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """起こしたままの相手の台本（tests/fakes_serve.py。版 3.117.0）: app を import しない標準の Python（python -I）で起こせて、
-最初の 1 行で URL を名乗り、標準入力が閉じると終わる。Python 無しの形（TPA_NO_PYTHON=1）の窓の試験が起こす形そのもの。
+最初の 1 行で URL を名乗り、標準入力が閉じると終わる。表だけの形の窓の試験が起こす形そのもの。
 """
 import json
 import subprocess

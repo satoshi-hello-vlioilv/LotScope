@@ -9,10 +9,10 @@
               Python は /usr/bin/python3（SQLite の版が違う）・表だけの形（版 3.119.0 から。前は Python と比べる形）。流している間だけ、取り出しの program/data・program/config を
               「古い取り出し」（更新時刻を 5 日前）・「umask 002 の取り出し」（フォルダ 775・ファイル 664）の形にする（終わったら元へ戻す。
               版 3.116.0 の作った後の直し: 焼いた表が取り出してからの日数と権限に頼ると、ここで落ちる）
-    nopy   … root でない利用者・リポジトリが家の下（HOME=リポジトリの 2 つ上）・TZ=Asia/Tokyo・TMPDIR は /dev/shm・TPA_NO_PYTHON=1。
+    nopy   … root でない利用者・リポジトリが家の下（HOME=リポジトリの 2 つ上）・TZ=Asia/Tokyo・TMPDIR は /dev/shm。
               Python の呼び出しを記録し、呼ばれた台本が program/app を import しない物（独立の答え tools/*-truth.py と場面の台本）だけかを見る。
               PATH の先には偽の python（呼ぶと記録して 127 で落ちる）を置く（TPA_PYTHON を通らない呼び出しを見つける）
-    nodns  … 名前を引く先に届かない名前空間（unshare -m で /etc/resolv.conf を差し替える）・TPA_NO_PYTHON=1。名前を引く場面のある本の
+    nodns  … 名前を引く先に届かない名前空間（unshare -m で /etc/resolv.conf を差し替える）。名前を引く場面のある本の
               試験（NODNS_TESTS）だけを流す（全部を流すと route_reach だけで 3 分かかる。名前を引かない本は nopy と同じ流しになる）
 
 環境変数の形（版 3.117.0。採点の K4）: どの形も、手元の PC にあって CI に無い（またはその逆の）環境変数を置いて流す。プロキシ
@@ -226,7 +226,7 @@ def _run_shape(shape, bins, out, keep, extra=None, as_root=False):
             f.chmod(f.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
         log.touch()
         log.chmod(0o666)
-        env.update(TPA_NO_PYTHON="1", TPA_PYTHON=str(rec), PATH=f"{fake}:{env['PATH']}")
+        env.update(TPA_PYTHON=str(rec), PATH=f"{fake}:{env['PATH']}")
         if shape == "nopy":
             # リポジトリが家の下にある PC（CI の /home/runner/work/…）と、時差のある PC
             env.update(HOME=str(REPO.parent.parent), TZ="Asia/Tokyo")

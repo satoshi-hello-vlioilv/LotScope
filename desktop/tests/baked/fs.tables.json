@@ -39,8 +39,8 @@
   "\"\\\\\\\\srv\\\\share\" win=true": {"crumbs":[{"name":"\\\\srv\\share","path":"\\\\srv\\share"}],"tidy":"\\\\srv\\share"},
   "\"\\\\\\\\srv\\\\share\\\\..\\\\..\" win=false": {"crumbs":[{"name":"\\\\srv\\share","path":"\\\\srv\\share"}],"tidy":"\\\\srv\\share"},
   "\"\\\\\\\\srv\\\\share\\\\..\\\\..\" win=true": {"crumbs":[{"name":"\\\\srv\\share","path":"\\\\srv\\share"}],"tidy":"\\\\srv\\share"},
-  "\"\\\\\\\\srv\\\\share\\\\c\\\\..\\\\d\" win=false": {"crumbs":[{"name":"\\\\srv\\share","path":"\\\\srv\\share"},{"name":"d","path":"\\\\srv\\share\\d"}],"tidy":"\\\\srv\\share\\d"},
-  "\"\\\\\\\\srv\\\\share\\\\c\\\\..\\\\d\" win=true": {"crumbs":[{"name":"\\\\srv\\share","path":"\\\\srv\\share"},{"name":"d","path":"\\\\srv\\share\\d"}],"tidy":"\\\\srv\\share\\d"},
+  "\"\\\\\\\\srv\\\\share\\\\c\\\\..\\\\d\" win=false": {"@same":"324d4b5f64f4"},
+  "\"\\\\\\\\srv\\\\share\\\\c\\\\..\\\\d\" win=true": {"@same":"324d4b5f64f4"},
   "\"\\\\x\\\\..\\\\y\" win=false": {"crumbs":[{"name":"\\x\\..\\y","path":"\\x\\..\\y"}],"tidy":"\\x\\..\\y"},
   "\"\\\\x\\\\..\\\\y\" win=true": {"crumbs":[{"name":"\\","path":"\\"},{"name":"y","path":"\\y"}],"tidy":"\\y"},
   "\"a/../..\" win=false": {"crumbs":[{"name":"..","path":".."}],"tidy":".."},
@@ -333,6 +333,9 @@
   ]
  },
  "os": "posix",
+ "parts": {
+  "324d4b5f64f4": {"crumbs":[{"name":"\\\\srv\\share","path":"\\\\srv\\share"},{"name":"d","path":"\\\\srv\\share\\d"}],"tidy":"\\\\srv\\share\\d"}
+ },
  "routes": {
   "\".\" win=false": "tidy",
   "\".\" win=true": "tidy",

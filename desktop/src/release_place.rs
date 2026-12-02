@@ -1040,8 +1040,7 @@ fn gated(a: Args, rule: &str, cwd: &Path) -> Result<Args, String> {
     })
 }
 
-/// 配布の置き場の 3 本（check・move・progress）。me は move の門番だけが読む。None は 答えない（製品では 503）（?engine=python は Lot の入口が断る:
-/// lot::refuses_old_engine。版 3.131.0）
+/// 配布の置き場の 3 本（check・move・progress）。me は move の門番だけが読む。None は 答えない（製品では 503）
 pub fn handle(route: Route, body: &[u8], me: &dyn Fn() -> Result<Value, String>, mover: &Mover, cwd: &Path) -> Option<(u16, Value)> {
     match route {
         Route::Settings => None,

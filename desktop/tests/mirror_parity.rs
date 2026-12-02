@@ -47,7 +47,6 @@ fn set_age(p: &Path, hours: f64) {
 fn rust_mirrors_like_python() {
     let work = common::work("mirror");
     let mut bk = common::bake::Bake::open("mirror", &work);
-    (bk.strip, bk.strip_in) = (vec!["results".into()], vec!["steps"]);
     let o = bk.table_oracle();
     let base = work.join("rs");
     std::fs::create_dir_all(base.join("share")).unwrap();
@@ -149,15 +148,15 @@ fn rust_mirrors_like_python() {
         };
         let mut got = normalize(&r, &base.display().to_string());
         let key = format!("#{i:02}");
-        let w = bk.want(&key, || o["results"][i]["result"].clone());
+        let w = bk.want(&key);
         let want = &w;
         align_age(want, &mut got);
-        bk.note(&key, st["do"].as_str().unwrap_or(""), &got, want);
+        bk.note(&key, st["do"].as_str().unwrap_or(""), &got);
         if let Some(d) = common::diff(want, &got, "") {
             bad.push(format!("#{i} {st}: {d}"));
         }
     }
-    bk.finish(&bad);
+    bk.finish();
     let _ = std::fs::remove_dir_all(&work);
     assert!(bad.is_empty(), "{} / {} 歩が食い違いました:\n{}", bad.len(), steps.len(), bad.join("\n"));
 }

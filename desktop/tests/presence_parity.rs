@@ -57,12 +57,9 @@ fn files(root: &Path) -> Vec<(String, String)> {
 }
 
 #[test]
-fn presence_matches_python() {
+fn presence_matches_table() {
     let base = common::work("presence");
     let mut bk = common::bake::Bake::open("presence", &base);
-    bk.pack = true;
-    // 歩（op を持つ表）の status・json は焼かない。Python の終わった後のファイル（files）も表の問い合わせには持たない
-    bk.strip_in = vec!["op"];
     let oracle = bk.table_oracle();
     let version = oracle["version"].as_str().unwrap();
     let mut bad = vec![];
@@ -177,12 +174,11 @@ fn presence_matches_python() {
             }
             let got = swap_root(&got, rs, py);
             let key = format!("{name} #{i}");
-            let w = bk.want_step(&key, st);
+            let w = bk.want_step(&key);
             bk.note(
                 &key,
                 &format!("{} {}", st["method"].as_str().unwrap_or("beat"), st["path"].as_str().unwrap_or("")),
                 &json!({"status": status, "json": got}),
-                &json!({"status": w.0, "json": w.1}),
             );
             if w.1.to_string().contains("\\ud8") && !text.contains("\\ud8") {
                 bad.push(format!(
@@ -208,10 +204,10 @@ fn presence_matches_python() {
         let got = files(&rs_root);
         // 終わった後のファイルを焼く・表と比べる（Python と同じかは下の決まりで見る。Python 無しでは表とだけ）
         let listed: Value = Value::Object(got.iter().map(|(r, t)| (r.clone(), json!(t))).collect());
-        bk.note_files(&format!("{name} files"), &listed, &listed);
+        bk.note_files(&format!("{name} files"), &listed);
     }
     assert!(steps >= 100, "歩が少ない: {steps}");
     let _ = std::fs::remove_dir_all(&base);
-    bk.finish(&bad);
+    bk.finish();
     assert!(bad.is_empty(), "{} 件の食い違い:\n{}", bad.len(), bad.join("\n"));
 }

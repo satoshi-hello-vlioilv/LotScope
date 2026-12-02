@@ -1,7 +1,7 @@
 //! 配布の置き場を変える 3 本（src/release_place.rs の handle・plan・Mover）が Python の道（前の版の settings の
 //! POST /api/release/place/check・move・GET progress と 前の版の release_place）と同じ答えか（版 3.95.0）。
 //! 前の版の答え合わせ役 release_place が場面ごとに同じ中身のフォルダを 3 つ（py・rs・pd）作り、py に Python の道で問い合わせの並びを当てる。
-//! ここでは rs に同じ並びを窓の道（Lot::release_route と同じ順: ?engine=python → 道 → move は門番 gate → plan → 写す係）で当て、
+//! ここでは rs に同じ並びを窓の道（Lot::release_route と同じ順: 道 → move は門番 gate → plan → 写す係）で当て、
 //! 1 歩ごとの答え（状態・本文。断る言葉も 1 字まで）と、写し終えた後の進み具合（final）、終わった後のフォルダの中身
 //! （ファイルの中身・大きさ・更新時刻〈copy2 と同じく元の時刻〉・権限）を突き合わせる。写しかけの一時フォルダが残らないことも見る。
 //! 窓が答えない（製品では 503）歩（delegates）は、窓が答えないことを見る。
@@ -130,8 +130,6 @@ fn answer(conf: &Value, st: &Value, root: &str, mover: &Mover, source: &str) -> 
     // 書く道の本文の門（版 3.104.0。本物の道 Lot::handle_body と同じく部品より先）
     let r = match common::gate(method, path, body.as_bytes()) {
         Err(a) => Some(a),
-        // 前の版の比べる口（?engine=python）は窓の入口の 1 か所の決め（lot::old_engine・refuses_old_engine。版 3.131.0）で断る
-        Ok(_) if da_core::lot::old_engine(st["query"].as_str().unwrap_or("")) && da_core::lot::refuses_old_engine(method, path) => None,
         Ok(b) => handle(route, &b, &me, mover, &common::program()),
     };
     if st["hold"] == true {
@@ -194,14 +192,13 @@ fn listing(root: &Path) -> Map<String, Value> {
 fn joined_paths_match_python() {
     let base = common::work("release-tables");
     let mut bk = common::bake::Bake::open_part("release_place", "tables", &base);
-    (bk.strip, bk.strip_in) = (["posix", "win", "posixBase", "winBase", "str"].map(String::from).to_vec(), vec!["parent", "errno"]);
     let oracle = bk.table_oracle();
     let mut bad = vec![];
     for (n, c) in oracle["joins"].as_array().unwrap().iter().enumerate() {
         let up = da_core::pyfmt::strip(c["parent"].as_str().unwrap()).trim_matches('"').to_string();
         let name = c["name"].as_str().unwrap();
         let key = format!("join #{n:02}");
-        let w = bk.want(&key, || json!({"posix": c["posix"], "win": c["win"], "posixBase": c["posixBase"], "winBase": c["winBase"]}));
+        let w = bk.want(&key);
         let mut g = json!({});
         for (win, key, bkey) in [(false, "posix", "posixBase"), (true, "win", "winBase")] {
             let b = py_path_for(&up, win);
@@ -211,7 +208,7 @@ fn joined_paths_match_python() {
             }
             (g[key], g[bkey]) = (json!(got), json!(b));
         }
-        bk.note(&key, "join", &g, &w);
+        bk.note(&key, "join", &g);
     }
     // OSError の str（Linux の errno と文。Windows では表が空）。Windows の表だけの形（版 3.117.3）は表の宣言（posix の errno と文）を
     // 読むが、Windows の OS の文は errno の番号でも別の文になるので流さない（Windows の Python と比べる形と同じく 0 歩。nt の表の skip）
@@ -222,14 +219,14 @@ fn joined_paths_match_python() {
         let msg = text.rsplit_once(" (os error ").map(|(m, _)| m.to_string()).unwrap_or(text);
         let got = py_oserror(Some(n), &msg, c["a"].as_str(), c["b"].as_str());
         let key = format!("oserror #{k:02}");
-        let w = bk.want(&key, || c["str"].clone());
-        bk.note(&key, "oserror", &json!(got), &w);
+        let w = bk.want(&key);
+        bk.note(&key, "oserror", &json!(got));
         if got != w {
             bad.push(format!("OSError: Python {w} / 窓 {got}"));
         }
     }
     assert!(oracle["joins"].as_array().unwrap().len() >= 40, "事例が少ない");
-    bk.finish(&bad);
+    bk.finish();
     let _ = std::fs::remove_dir_all(&base);
     assert!(bad.is_empty(), "{} 件の食い違い:\n{}", bad.len(), bad.join("\n"));
 }
@@ -260,12 +257,9 @@ fn only_the_progress_of_a_failed_copy_is_free_of_the_reading_order() {
 }
 
 #[test]
-fn release_place_matches_python() {
+fn release_place_matches_table() {
     let base = common::work("release");
     let mut bk = common::bake::Bake::open("release_place", &base);
-    bk.strip = ["status", "json", "final", "files", "filesPd"].map(String::from).to_vec();
-    bk.strip_in = vec!["method", "sync", "roots"];
-    bk.drop = vec!["rootUser", "root"];
     let oracle = bk.table_oracle();
     let mut bad = vec![];
     // 焼いた表と比べる流し方（Python 無し）では、表の答え（読む順で変わる数を伏せてある）と同じ形にして比べる。Python と比べるときは数のまま
@@ -273,7 +267,7 @@ fn release_place_matches_python() {
     let (mut steps, mut delegated, mut copied, mut denied) = (0, 0, 0, 0);
     for sc in oracle["scenarios"].as_array().unwrap() {
         let name = sc["name"].as_str().unwrap();
-        let (py, rs) = (sc["roots"]["py"].as_str().unwrap(), sc["roots"]["rs"].as_str().unwrap());
+        let rs = sc["roots"]["rs"].as_str().unwrap();
         let mover = Mover::new(None);
         for (i, st) in sc["steps"].as_array().unwrap().iter().enumerate() {
             steps += 1;
@@ -281,8 +275,8 @@ fn release_place_matches_python() {
                 // 写す係をその場で動かす（2 つの PC が同じ置き場を写す形）
                 let got = Mover::new(None).run_sync(&sub(s["src"].as_str().unwrap(), rs), &sub(s["dest"].as_str().unwrap(), rs));
                 let key = format!("{name} #{i}");
-                let w = bk.want(&key, || norm(&st["json"], py));
-                bk.note(&key, "sync", &order_free(&norm(&got, rs)), &order_free(&w));
+                let w = bk.want(&key);
+                bk.note(&key, "sync", &order_free(&norm(&got, rs)));
                 denied += w.to_string().contains("Permission denied") as usize;
                 if let Some(d) = common::diff(&bk.s(&w), &bk.s(&cmp(&norm(&got, rs))), "") {
                     bad.push(format!("{name} [{i}] 写す係: {d}"));
@@ -290,10 +284,7 @@ fn release_place_matches_python() {
                 continue;
             }
             let key = format!("{name} #{i}");
-            let w = bk.want(&key, || {
-                let f = if st["wait"] == true { norm(&st["final"], py) } else { Value::Null };
-                json!({"status": st["status"], "json": norm(&st["json"], py), "final": f})
-            });
+            let w = bk.want(&key);
             let Some((status, got)) = answer(&sc["conf"], st, rs, &mover, w["json"]["source"].as_str().unwrap_or("")) else {
                 bad.push(format!("{name} [{i}] 窓が答えない: {} {} {}", st["method"], st["path"], st["body"]));
                 continue;
@@ -318,7 +309,7 @@ fn release_place_matches_python() {
                     bad.push(format!("{name} [{i}] 写し終えた後の進み具合: {d}\n  Python {}\n  窓     {}", w["final"], norm(&fin, rs)));
                 }
             }
-            bk.note(&key, &common::bake::route_of(st), &order_free(&g), &order_free(&w));
+            bk.note(&key, &common::bake::route_of(st), &order_free(&g));
         }
         for st in sc["delegates"].as_array().unwrap() {
             delegated += 1;
@@ -332,8 +323,8 @@ fn release_place_matches_python() {
         // 終わった後のフォルダ: 写した物の中身・時刻・権限まで Python と同じ。写しかけの一時フォルダが残らない
         let got = listing(Path::new(rs));
         let fkey = format!("{name} ファイル");
-        let w = bk.want(&fkey, || sc["files"].clone());
-        bk.note(&fkey, "files", &Value::Object(got.clone()), &w);
+        let w = bk.want(&fkey);
+        bk.note(&fkey, "files", &Value::Object(got.clone()));
         let (w, got) = (bk.s(&w), bk.s(&Value::Object(got)).as_object().cloned().unwrap());
         let want = w.as_object().unwrap();
         for k in got.keys().filter(|k| k.contains(".copying-")) {
@@ -354,7 +345,7 @@ fn release_place_matches_python() {
     if cfg!(unix) && common::bake::variant() == "user" {
         assert!(denied >= 3, "root でないのに権限の答え（Permission denied）を比べた歩が少ない: {denied}");
     }
-    bk.finish(&bad);
+    bk.finish();
     unlock(&base);
     let _ = std::fs::remove_dir_all(&base);
     assert!(bad.is_empty(), "{} 件の食い違い:\n{}", bad.len(), bad.join("\n"));

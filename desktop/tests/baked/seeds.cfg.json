@@ -9,55 +9,125 @@
   "scenarios": [
    {
     "name": "空の共有には 3 つとも当て、記録は 3 行",
-    "run": {"expect":{"applied":["2026-09-29-inspection-meter","2026-09-29-first-developer","2026-10-23-kama-date-table"],"counts":{"access_permissions":1,"equipment_master":5},"revisions":{"access_permissions":2,"app_seeds":4,"conversions":1,"equipment_master":2},"seeds":["2026-09-29-inspection-meter","2026-09-29-first-developer","2026-10-23-kama-date-table"],"skipped":false,"stopped":null},"masters":{},"name":"空の共有には 3 つとも当て、記録は 3 行","place":"share","why":"共有に無いマスタは読むとき・書く前に最初の版を置く（版 1）。同梱の最初の変換表にはもう釜番日付があるので書かない（版 1 のまま）"}
+    "run": {
+     "expect": {"applied":["2026-09-29-inspection-meter","2026-09-29-first-developer","2026-10-23-kama-date-table"],"counts":{"access_permissions":1,"equipment_master":5},"revisions":{"access_permissions":2,"app_seeds":4,"conversions":1,"equipment_master":2},"seeds":["2026-09-29-inspection-meter","2026-09-29-first-developer","2026-10-23-kama-date-table"],"skipped":false,"stopped":null},
+     "masters": {},
+     "name": "空の共有には 3 つとも当て、記録は 3 行",
+     "place": "share",
+     "why": "共有に無いマスタは読むとき・書く前に最初の版を置く（版 1）。同梱の最初の変換表にはもう釜番日付があるので書かない（版 1 のまま）"
+    }
    },
    {
     "name": "全部済みなら何も書かない",
-    "run": {"expect":{"applied":[],"revisions":{"app_seeds":4,"equipment_master":3},"seeds":["2026-09-29-inspection-meter","2026-09-29-first-developer","2026-10-23-kama-date-table"],"skipped":false,"stopped":null},"masters":{"app_seeds":{"revision":4,"rows":[{"id":1,"seed":"2026-09-29-inspection-meter"},{"id":2,"seed":"2026-09-29-first-developer"},{"id":3,"seed":"2026-10-23-kama-date-table"}],"schema":1,"updated_at":"","updated_by":{}},"equipment_master":{"revision":3,"rows":[],"schema":1,"updated_at":"","updated_by":{}}},"name":"全部済みなら何も書かない","place":"share","why":"記録にある初期値は当てない（人が消した設備も戻さない）"}
+    "run": {
+     "expect": {"applied":[],"revisions":{"app_seeds":4,"equipment_master":3},"seeds":["2026-09-29-inspection-meter","2026-09-29-first-developer","2026-10-23-kama-date-table"],"skipped":false,"stopped":null},
+     "masters": {"app_seeds":{"revision":4,"rows":[{"id":1,"seed":"2026-09-29-inspection-meter"},{"id":2,"seed":"2026-09-29-first-developer"},{"id":3,"seed":"2026-10-23-kama-date-table"}],"schema":1,"updated_at":"","updated_by":{}},"equipment_master":{"revision":3,"rows":[],"schema":1,"updated_at":"","updated_by":{}}},
+     "name": "全部済みなら何も書かない",
+     "place": "share",
+     "why": "記録にある初期値は当てない（人が消した設備も戻さない）"
+    }
    },
    {
     "name": "記録が消えても、決まっている中身は書かず記録だけ足す",
-    "run": {"expect":{"applied":["2026-09-29-inspection-meter","2026-09-29-first-developer","2026-10-23-kama-date-table"],"revisions":{"access_permissions":3,"app_seeds":8,"conversions":2,"equipment_master":7},"seeds":["2026-09-29-inspection-meter","2026-09-29-first-developer","2026-10-23-kama-date-table"],"skipped":false,"stopped":null},"masters":{"access_permissions":{"revision":3,"rows":[{"id":1,"ログインID":"satoshi-harada"}],"schema":1,"updated_at":"","updated_by":{}},"app_seeds":{"revision":5,"rows":[],"schema":1,"updated_at":"","updated_by":{}},"conversions":{"revision":2,"rows":[{"id":1,"名前":"釜番日付"}],"schema":1,"updated_at":"","updated_by":{}},"equipment_master":{"revision":7,"rows":[{"id":1,"検査計":"有","設備名":"LS3"},{"id":2,"検査計":"有","設備名":"LS4"},{"id":3,"検査計":"有","設備名":"DL2"},{"id":4,"検査計":"有","設備名":"TLV"},{"id":5,"検査計":"有","設備名":"NS1"}],"schema":1,"updated_at":"","updated_by":{}}},"name":"記録が消えても、決まっている中身は書かず記録だけ足す","place":"share","why":"当てる中身が無ければ版を上げない（版 3.110.0）"}
+    "run": {
+     "expect": {"applied":["2026-09-29-inspection-meter","2026-09-29-first-developer","2026-10-23-kama-date-table"],"revisions":{"access_permissions":3,"app_seeds":8,"conversions":2,"equipment_master":7},"seeds":["2026-09-29-inspection-meter","2026-09-29-first-developer","2026-10-23-kama-date-table"],"skipped":false,"stopped":null},
+     "masters": {"access_permissions":{"revision":3,"rows":[{"id":1,"ログインID":"satoshi-harada"}],"schema":1,"updated_at":"","updated_by":{}},"app_seeds":{"revision":5,"rows":[],"schema":1,"updated_at":"","updated_by":{}},"conversions":{"revision":2,"rows":[{"id":1,"名前":"釜番日付"}],"schema":1,"updated_at":"","updated_by":{}},"equipment_master":{"revision":7,"rows":{"@same":"79d14cba2c39"},"schema":1,"updated_at":"","updated_by":{}}},
+     "name": "記録が消えても、決まっている中身は書かず記録だけ足す",
+     "place": "share",
+     "why": "当てる中身が無ければ版を上げない（版 3.110.0）"
+    }
    },
    {
     "name": "rev が読めない検査計の行は、3 つとも当てずに次の起動へ",
-    "run": {"expect":{"applied":[],"revisions":{"app_seeds":2,"equipment_master":3},"seeds":[],"skipped":false,"stopped":"2026-09-29-inspection-meter"},"masters":{"app_seeds":{"revision":2,"rows":[],"schema":1,"updated_at":"","updated_by":{}},"equipment_master":{"revision":3,"rows":[{"id":1,"rev":"abc","検査計":"","設備名":"LS3"}],"schema":1,"updated_at":"","updated_by":{}}},"name":"rev が読めない検査計の行は、3 つとも当てずに次の起動へ","place":"share","why":"1 つ止まったら後ろも当てない（break）"}
+    "run": {
+     "expect": {"applied":[],"revisions":{"app_seeds":2,"equipment_master":3},"seeds":[],"skipped":false,"stopped":"2026-09-29-inspection-meter"},
+     "masters": {"app_seeds":{"revision":2,"rows":[],"schema":1,"updated_at":"","updated_by":{}},"equipment_master":{"revision":3,"rows":[{"id":1,"rev":"abc","検査計":"","設備名":"LS3"}],"schema":1,"updated_at":"","updated_by":{}}},
+     "name": "rev が読めない検査計の行は、3 つとも当てずに次の起動へ",
+     "place": "share",
+     "why": "1 つ止まったら後ろも当てない（break）"
+    }
    },
    {
     "name": "権限のマスタに表でない行があれば、検査計だけ当てる",
-    "run": {"expect":{"applied":["2026-09-29-inspection-meter"],"revisions":{"access_permissions":4,"app_seeds":2,"equipment_master":1},"seeds":["2026-09-29-inspection-meter"],"skipped":false,"stopped":"2026-09-29-first-developer"},"masters":{"access_permissions":{"revision":4,"rows":["壊れた行"],"schema":1,"updated_at":"","updated_by":{}},"app_seeds":{"revision":1,"rows":[],"schema":1,"updated_at":"","updated_by":{}},"equipment_master":{"revision":1,"rows":[{"id":1,"検査計":"有","設備名":"LS3"},{"id":2,"検査計":"有","設備名":"LS4"},{"id":3,"検査計":"有","設備名":"DL2"},{"id":4,"検査計":"有","設備名":"TLV"},{"id":5,"検査計":"有","設備名":"NS1"}],"schema":1,"updated_at":"","updated_by":{}}},"name":"権限のマスタに表でない行があれば、検査計だけ当てる","place":"share","why":"当てた順に記録し、止まった所から後ろは次の起動へ"}
+    "run": {
+     "expect": {"applied":["2026-09-29-inspection-meter"],"revisions":{"access_permissions":4,"app_seeds":2,"equipment_master":1},"seeds":["2026-09-29-inspection-meter"],"skipped":false,"stopped":"2026-09-29-first-developer"},
+     "masters": {"access_permissions":{"revision":4,"rows":["壊れた行"],"schema":1,"updated_at":"","updated_by":{}},"app_seeds":{"revision":1,"rows":[],"schema":1,"updated_at":"","updated_by":{}},"equipment_master":{"revision":1,"rows":{"@same":"79d14cba2c39"},"schema":1,"updated_at":"","updated_by":{}}},
+     "name": "権限のマスタに表でない行があれば、検査計だけ当てる",
+     "place": "share",
+     "why": "当てた順に記録し、止まった所から後ろは次の起動へ"
+    }
    },
    {
     "name": "記録に表でない行があれば何もしない",
-    "run": {"expect":{"applied":[],"revisions":{"app_seeds":3},"seeds":null,"skipped":true,"stopped":null},"masters":{"app_seeds":{"revision":3,"rows":["x"],"schema":1,"updated_at":"","updated_by":{}}},"name":"記録に表でない行があれば何もしない","place":"share","why":"記録を読めないと、どれを当てたか分からない（Python は MASTER_SEEDS_SKIP）"}
+    "run": {
+     "expect": {"applied":[],"revisions":{"app_seeds":3},"seeds":null,"skipped":true,"stopped":null},
+     "masters": {"app_seeds":{"revision":3,"rows":["x"],"schema":1,"updated_at":"","updated_by":{}}},
+     "name": "記録に表でない行があれば何もしない",
+     "place": "share",
+     "why": "記録を読めないと、どれを当てたか分からない（Python は MASTER_SEEDS_SKIP）"
+    }
    },
    {
     "name": "手元のみの PC は data/ に当てる",
-    "run": {"expect":{"applied":["2026-09-29-inspection-meter","2026-09-29-first-developer","2026-10-23-kama-date-table"],"counts":{"access_permissions":1,"equipment_master":5},"seeds":["2026-09-29-inspection-meter","2026-09-29-first-developer","2026-10-23-kama-date-table"],"skipped":false,"stopped":null},"masters":{},"name":"手元のみの PC は data/ に当てる","place":"local","why":"共有の置き場が無ければ同梱の data/ に行の配列で書く（write_local）"}
+    "run": {
+     "expect": {"applied":["2026-09-29-inspection-meter","2026-09-29-first-developer","2026-10-23-kama-date-table"],"counts":{"access_permissions":1,"equipment_master":5},"seeds":["2026-09-29-inspection-meter","2026-09-29-first-developer","2026-10-23-kama-date-table"],"skipped":false,"stopped":null},
+     "masters": {},
+     "name": "手元のみの PC は data/ に当てる",
+     "place": "local",
+     "why": "共有の置き場が無ければ同梱の data/ に行の配列で書く（write_local）"
+    }
    },
    {
     "name": "ほかの PC の生きた錠に 5 回当たれば止め、記録しない",
-    "run": {"expect":{"applied":[],"revisions":{"app_seeds":2,"equipment_master":3},"seeds":[],"skipped":false,"stopped":"2026-09-29-inspection-meter","waits":4},"lock":{"acquired_at":"2026-11-13T10:00:00","expires_at":"2026-11-13T10:00:20","holder_instance":"inst-other:py","holder_login":"他","holder_pc":"PC-他","token":"t-other"},"masters":{"app_seeds":{"revision":2,"rows":[],"schema":1,"updated_at":"","updated_by":{}},"equipment_master":{"revision":3,"rows":[{"id":1,"検査計":"","設備名":"LS3"}],"schema":1,"updated_at":"","updated_by":{}}},"name":"ほかの PC の生きた錠に 5 回当たれば止め、記録しない","place":"share","why":"錠（ほかの係が保存中）は 1 秒おきに 5 回まで試し（待つのは 4 回）、取れなければ次の起動へ。錠の残りは見てからの経過で測るので試験の中では切れない"}
+    "run": {
+     "expect": {"applied":[],"revisions":{"app_seeds":2,"equipment_master":3},"seeds":[],"skipped":false,"stopped":"2026-09-29-inspection-meter","waits":4},
+     "lock": {"acquired_at":"2026-11-13T10:00:00","expires_at":"2026-11-13T10:00:20","holder_instance":"inst-other:py","holder_login":"他","holder_pc":"PC-他","token":"t-other"},
+     "masters": {"app_seeds":{"revision":2,"rows":[],"schema":1,"updated_at":"","updated_by":{}},"equipment_master":{"revision":3,"rows":[{"id":1,"検査計":"","設備名":"LS3"}],"schema":1,"updated_at":"","updated_by":{}}},
+     "name": "ほかの PC の生きた錠に 5 回当たれば止め、記録しない",
+     "place": "share",
+     "why": "錠（ほかの係が保存中）は 1 秒おきに 5 回まで試し（待つのは 4 回）、取れなければ次の起動へ。錠の残りは見てからの経過で測るので試験の中では切れない"
+    }
    },
    {
     "name": "共有に届かなければ何も書かず次の起動へ",
-    "run": {"expect":{"applied":[],"seeds":null,"skipped":false,"stopped":"2026-09-29-inspection-meter"},"masters":{},"name":"共有に届かなければ何も書かず次の起動へ","place":"unreachable","why":"読みは写し・同梱の data/ で続くが、書けないので記録しない"}
+    "run": {
+     "expect": {"applied":[],"seeds":null,"skipped":false,"stopped":"2026-09-29-inspection-meter"},
+     "masters": {},
+     "name": "共有に届かなければ何も書かず次の起動へ",
+     "place": "unreachable",
+     "why": "読みは写し・同梱の data/ で続くが、書けないので記録しない"
+    }
    },
    {
     "name": "記録が一部（管理者だけ済み）・人が直した設備（LS3 は無・NS1 は空）",
-    "run": {"masters":{"app_seeds":{"revision":2,"rows":[{"id":1,"seed":"2026-09-29-first-developer"}],"schema":1,"updated_at":"","updated_by":{}},"conversions":{"revision":9,"rows":[{"id":1,"名前":"課名","表示順":"10"},{"id":2,"名前":"管理分類","表示順":"²"}],"schema":1,"updated_at":"","updated_by":{}},"equipment_master":{"revision":6,"rows":[{"id":1,"rev":4,"検査計":"無","設備名":"LS3"},{"id":2,"rev":"3","検査計":"","設備名":" ns1"},{"id":"x","設備名":"KEN"}],"schema":1,"updated_at":"","updated_by":{}}},"name":"記録が一部（管理者だけ済み）・人が直した設備（LS3 は無・NS1 は空）","place":"share"}
+    "run": {
+     "masters": {"app_seeds":{"revision":2,"rows":[{"id":1,"seed":"2026-09-29-first-developer"}],"schema":1,"updated_at":"","updated_by":{}},"conversions":{"revision":9,"rows":[{"id":1,"名前":"課名","表示順":"10"},{"id":2,"名前":"管理分類","表示順":"²"}],"schema":1,"updated_at":"","updated_by":{}},"equipment_master":{"revision":6,"rows":[{"id":1,"rev":4,"検査計":"無","設備名":"LS3"},{"id":2,"rev":"3","検査計":"","設備名":" ns1"},{"id":"x","設備名":"KEN"}],"schema":1,"updated_at":"","updated_by":{}}},
+     "name": "記録が一部（管理者だけ済み）・人が直した設備（LS3 は無・NS1 は空）",
+     "place": "share"
+    }
    },
    {
     "name": "同じ ID の行・大きな整数の版と id",
-    "run": {"name": "同じ ID の行・大きな整数の版と id", "place": "share", "masters": {"equipment_master": {"schema": 1, "revision": 2, "updated_at": "", "updated_by": {}, "rows": [{"id": 5, "設備名": "LS3", "検査計": "", "rev": 12345678901234567890}, {"id": 5, "設備名": "LS4", "検査計": 0, "rev": 100000000000000000000}, {"id": 100000000000000000000, "設備名": "AP3"}]}, "access_permissions": {"schema": 1, "revision": 1, "updated_at": "", "updated_by": {}, "rows": [{"id": 3, "ログインID": "tanaka"}, {"id": 3, "ログインID": "suzuki"}]}}}
+    "run": {
+     "masters": {"equipment_master": {"schema": 1, "revision": 2, "updated_at": "", "updated_by": {}, "rows": [{"id": 5, "設備名": "LS3", "検査計": "", "rev": 12345678901234567890}, {"id": 5, "設備名": "LS4", "検査計": 0, "rev": 100000000000000000000}, {"id": 100000000000000000000, "設備名": "AP3"}]}, "access_permissions": {"schema": 1, "revision": 1, "updated_at": "", "updated_by": {}, "rows": [{"id": 3, "ログインID": "tanaka"}, {"id": 3, "ログインID": "suzuki"}]}},
+     "name": "同じ ID の行・大きな整数の版と id",
+     "place": "share"
+    }
    },
    {
     "name": "手元のみ・data/ に前からの行",
-    "run": {"masters":{"app_seeds":{"revision":1,"rows":[{"id":1,"seed":"2026-10-23-kama-date-table"}],"schema":1,"updated_at":"","updated_by":{}},"equipment_master":{"revision":1,"rows":[{"id":1,"検査計":"","設備名":"LS3"}],"schema":1,"updated_at":"","updated_by":{}}},"name":"手元のみ・data/ に前からの行","place":"local"}
+    "run": {
+     "masters": {"app_seeds":{"revision":1,"rows":[{"id":1,"seed":"2026-10-23-kama-date-table"}],"schema":1,"updated_at":"","updated_by":{}},"equipment_master":{"revision":1,"rows":[{"id":1,"検査計":"","設備名":"LS3"}],"schema":1,"updated_at":"","updated_by":{}}},
+     "name": "手元のみ・data/ に前からの行",
+     "place": "local"
+    }
    }
   ]
  },
  "os": "posix",
+ "parts": {
+  "79d14cba2c39": [{"id":1,"検査計":"有","設備名":"LS3"},{"id":2,"検査計":"有","設備名":"LS4"},{"id":3,"検査計":"有","設備名":"DL2"},{"id":4,"検査計":"有","設備名":"TLV"},{"id":5,"検査計":"有","設備名":"NS1"}]
+ },
  "routes": {
   "空の共有": "seeds"
  },

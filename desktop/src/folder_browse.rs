@@ -704,7 +704,7 @@ fn browse_args(body: &[u8]) -> Option<(String, String, String)> {
     Some((text("path")?, if purpose.is_empty() { "folder".into() } else { purpose }, text("pattern")?))
 }
 
-/// 2 本の答え（?engine=python は Lot の入口が断る: lot::refuses_old_engine）。app_paths は GET /api/fs/places のこのアプリの場所（呼ぶ側が設定から組む）
+/// 2 本の答え。app_paths は GET /api/fs/places のこのアプリの場所（呼ぶ側が設定から組む）
 pub fn handle(
     route: Route,
     body: &[u8],

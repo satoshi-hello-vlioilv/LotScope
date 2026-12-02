@@ -146,12 +146,10 @@ fn present(v: Option<&Value>) -> bool {
     !matches!(v, None | Some(Value::Null)) && v != Some(&Value::String(String::new()))
 }
 
-/// 一覧の係（desktop.lotlist_engine。版 3.112.0 の作った後の採点の割れ 1: 束とデータ元の並び・見出しのタブで同じ 1 か所の決め）。
-/// 段 ④（版 3.118.0。利用者の決め）から、いつも rust（配った設定に "python" が残っていても窓が係。中身は起こさないので戻す先が無い）。
-/// 残っている設定は起動のときに記録へ 1 行（retired_settings・main.rs）
-pub fn engine_of(_settings: &Value) -> Value {
-    json!("rust")
-}
+/// 一覧の係の印（束の答えの engine と、データ元の並びの品質の shellLists）。段 ④（版 3.118.0。利用者の決め）から、いつも窓（rust）が係
+/// （配った設定の desktop.lotlist_engine に "python" が残っていても見ない。残っている設定は起動のときに記録へ 1 行: retired_settings・main.rs）。
+/// 版 3.132.0 で設定を読む関数（いつも rust を返した）を外し、答えの形を変えないために字だけを残す（焼いた表と前の版の画面が読む欄）
+const ENGINE: &str = "rust";
 
 /// 段 ④（版 3.118.0）から効かない、Python へ戻す設定（配った設定に残っていれば → "段.鍵=値" の並び）。desktop.lotlist_engine と
 /// schedule.fetch_engine の値が rust・window でない物（字の前後の空白と大文字小文字は見ない）
@@ -2000,7 +1998,6 @@ impl Inputs {
             }
         }
         let items_ps = effective_items(&self.settings, &ps_rows)?;
-        let engine_rust = engine_of(&self.settings) == "rust";
         let mut items = sources_full(&self.eff, &ds_rows)?;
         for x in items.iter_mut() {
             let key = x["key"].as_str().unwrap_or("").to_string();
@@ -2020,7 +2017,7 @@ impl Inputs {
             x.insert("conn".into(), conn);
             if key == "lot" {
                 x.insert("placeChanged".into(), json!(changed.iter().any(|c| c == "lot_list.source" || c == "lot_list.table")));
-                x.insert("shellLists".into(), json!(engine_rust));
+                x.insert("shellLists".into(), json!(true)); // 品質の一覧もいつも窓が答える（ENGINE）
             }
             if x.get("kind").and_then(Value::as_str) == Some("folder") {
                 x.insert("equipCount".into(), json!(shown));
@@ -2249,7 +2246,7 @@ impl Builder {
         let inp = self.inputs()?;
         let (settings, eff, who, place) = (&inp.settings, &inp.eff, inp.who.clone(), inp.place.clone());
         let mut problems = inp.problems.clone();
-        let engine = engine_of(settings);
+        let engine = ENGINE;
         // 版 3.112.0: 表でなければ既定の rust（前は束全部を組まなかった。Python の lot_engine は落ちて起動できない）
         if let Some(x) = settings.get("desktop").filter(|x| truthy(Some(x)) && !x.is_object()) {
             problems.push(self.problem("desktop", format!("表でない（{}）ので、一覧の係は既定の rust", kind_name(x))));
@@ -2557,9 +2554,6 @@ mod tests {
     #[test]
     fn python_engines_are_retired() {
         // 段 ④（版 3.118.0。採点の first_fixes 5）: 一覧の係はいつも rust（"python" が残っていても）。残った設定は記録の 1 行に出す
-        for s in [json!({"desktop": {"lotlist_engine": "python"}}), json!({"desktop": "x"}), json!({})] {
-            assert_eq!(engine_of(&s), json!("rust"), "{s}");
-        }
         let s = json!({"desktop": {"lotlist_engine": " Python "}, "schedule": {"fetch_engine": "python"}});
         assert_eq!(retired_settings(&s), [r#"desktop.lotlist_engine=" Python ""#, r#"schedule.fetch_engine="python""#]);
         let quiet = json!({"desktop": {"lotlist_engine": "RUST"}, "schedule": {"fetch_engine": "window"}});

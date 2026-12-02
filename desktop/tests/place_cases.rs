@@ -6,6 +6,9 @@
 //! ほかの PC の行は、独立の答え（tools/place-truth.py の --copied・--tree-size・--followed・--rows。app を import しない）と比べる。
 //! Windows では、道の比べ（同じ所・中）に使う normcase が Python 3.13 の ntpath.normcase（LCMapStringEx）と全部の BMP の字で同じかも見る。
 
+#[path = "common/python.rs"]
+mod python;
+
 use da_core::master_store::{Config, Store, SHARED_ALWAYS};
 use da_core::{access, builder, folder_browse, master_place, release_place};
 use serde_json::{json, Map, Value};
@@ -50,7 +53,7 @@ fn tab_exceptions_match_the_table() {
 #[cfg(windows)]
 #[test]
 fn normcase_is_pythons() {
-    let py = std::env::var("TPA_PYTHON").unwrap_or_else(|_| "python".into());
+    let py = python::name();
     let script = "import json, ntpath, sys\n\
                   cs = [chr(i) for i in range(0x10000) if not 0xD800 <= i < 0xE000]\n\
                   sys.stdout.buffer.write(json.dumps([ntpath.normcase(c) for c in cs]).encode('ascii'))";
@@ -89,7 +92,7 @@ fn program() -> PathBuf {
 
 /// 独立の答え（tools/place-truth.py）に尋ねる
 fn truth(args: &[&str]) -> Value {
-    let py = std::env::var("TPA_PYTHON").unwrap_or_else(|_| if cfg!(windows) { "python".into() } else { "python3".into() });
+    let py = python::name();
     let out = std::process::Command::new(&py)
         .arg(program().join("tools").join("place-truth.py"))
         .args(args)

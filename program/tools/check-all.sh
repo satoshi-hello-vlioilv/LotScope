@@ -133,7 +133,7 @@ step fmt-clippy bash -c "cd desktop && cargo fmt --check && cargo clippy --all-t
 # 4) 試験
 step py-tests bash -c "cd program && python -m unittest discover -s tests -t ."
 step bundle-tests python -m unittest discover -s desktop/bundle -t desktop/bundle
-# 窓の試験（表だけの形 TPA_NO_PYTHON=1。CLAUDE.md の cargo test --locked --no-fail-fast と同じ本を、cargo-par.py が並べて流す。落ちた本で止めず全部の本を流す）。
+# 窓の試験（表だけの形。CLAUDE.md の cargo test --locked --no-fail-fast と同じ本を、cargo-par.py が並べて流す。落ちた本で止めず全部の本を流す）。
 # 速い段（--fast）は焼いた本も流す。全部の形は焼いた本を外す（nt-shape・ci-shape が流す。版 3.131.0）
 if [ $FAST -eq 1 ]; then
   step cargo-test python program/tools/cargo-par.py

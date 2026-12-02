@@ -5,8 +5,8 @@
 //!   違わない形で焼く）を字のまま返す。焼いた版が中身（program）の版と同じで、字が jsonify の形（LF の改行で終わる。Windows の
 //!   checkout で CRLF にされていない。.gitattributes の -text）のときだけ。無い・読めない・版が違う（前の版へ戻した形など）は 答えない（製品では 503）
 //! - GET /api/health は版 3.102.0 から窓が答え（main.rs）、Python の様子を python に添える（health。主のセッションの決め 5。
-//!   窓が ok と言っても Python が止まっていれば python が "stopped"。?engine=python は Python の道＝Python が答えているかの印のまま）
-//! - ?engine=python は Python。HEAD は本文なしで Content-Length（Python と同じ）
+//!   窓が ok と言っても Python が止まっていれば python が "stopped"）
+//! - HEAD は本文なしで Content-Length（Python と同じ）
 //!
 //! app/version.py（約 200 KB）と changelog.json は、ファイルの更新時刻と大きさで覚える。書いた直後（RACY 秒以内）の覚えは使わない
 //! （刻みの粗い置き場で、同じ大きさの書き直しを古いまま答えない。git の racy と同じ考え）。
@@ -97,7 +97,6 @@ pub type Answer = (Vec<(String, String)>, Vec<u8>);
 
 /// 窓の受け口（main.rs の native）: 窓が答えるなら (見出し, 本文)。答えないなら None（製品では 503）
 pub fn reply(method: &str, path: &str, program: &Path) -> Option<Answer> {
-    // ?engine=python（前の版の比べる口）は shell が断る（版 3.131.0。決めは lot::old_engine の 1 か所）
     if !matches!(method, "GET" | "HEAD") {
         return None;
     }
@@ -198,7 +197,7 @@ mod tests {
 
     #[test]
     fn the_window_reply_is_like_python() {
-        // 受け口: Python の準備によらず答える・HEAD は本文なしで Content-Length・/api/health は答えない（?engine=python は shell が断る。版 3.131.0）
+        // 受け口: Python の準備によらず答える・HEAD は本文なしで Content-Length・/api/health は答えない
         let p = program("reply", "3.88.0", Some(BODY));
         let (h, b) = reply("GET", "/api/changelog", &p).expect("窓が答える");
         assert_eq!(b, BODY.as_bytes());

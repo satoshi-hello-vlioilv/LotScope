@@ -87,8 +87,8 @@ fn data_source_writes_match_python() {
             let swap = |t: &str| common::swap_path_json(t, sc["rs"].as_str().unwrap(), sc["py"].as_str().unwrap());
             let got: Value = serde_json::from_str(&swap(&got.to_string())).unwrap();
             let key = format!("{name} #{i}");
-            let w = bk.want_step(&key, st);
-            bk.note_step(&key, st, status, &got, &w);
+            let w = bk.want_step(&key);
+            bk.note_step(&key, st, status, &got);
             let got = bk.s(&got);
             let want = &bk.s(&w.1);
             if status as i64 != w.0 || common::diff(&norm(want), &norm(&got), "").is_some() {
@@ -116,8 +116,8 @@ fn data_source_writes_match_python() {
         }
         let fr = files(Path::new(sc["rs"].as_str().unwrap()));
         let fkey = format!("{name} ファイル");
-        let fp = bk.want(&fkey, || Value::Object(files(Path::new(sc["py"].as_str().unwrap()))));
-        bk.note_files(&fkey, &Value::Object(fr.clone()), &fp);
+        let fp = bk.want(&fkey);
+        bk.note_files(&fkey, &Value::Object(fr.clone()));
         let fp = bk.s(&fp).as_object().cloned().unwrap_or_default();
         let fr: Map<String, Value> = bk.s(&Value::Object(fr)).as_object().cloned().unwrap();
         for (k, v) in &fp {
@@ -142,7 +142,7 @@ fn data_source_writes_match_python() {
     unsafe { std::env::remove_var("TRANSFER_APP_CONFIG") };
     // 版 3.105.0: 任せた歩の下限は置かない（任せる歩は 0 へ減らしていく数で、減らすたびに落ちる。任せるはずの歩を窓が答えないことは歩ごとの確かめが、上限は予算〈common::check_budget〉が見る）
     assert!(steps >= 92, "歩が少ない: {steps}・{delegated}");
-    bk.finish(&bad);
+    bk.finish();
     let _ = std::fs::remove_dir_all(&base);
     assert!(bad.is_empty(), "{} 件の食い違い:\n{}", bad.len(), bad.join("\n"));
 }

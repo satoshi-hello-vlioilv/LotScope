@@ -42,7 +42,7 @@ fn ask(lot: &Lot, m: &str, path: &str, q: &str) -> Option<(u16, Value)> {
         ("GET", "/api/build" | "/api/changelog" | "/api/health" | "/lotdsp-link") => Some((200, json!("native"))),
         ("POST", "/api/heartbeat") => lot.heartbeat(&|| da_core::presence::PythonNow { state: "stopped", why: "試験".into() }),
         ("GET", "/api/access/me" | "/api/masters/access") => lot.access_read(m, path),
-        ("GET", "/api/sources") => lot.sources_list(q),
+        ("GET", "/api/sources") => lot.sources_list(),
         _ => lot.handle_body(m, path, q, b"{}"),
     }
 }

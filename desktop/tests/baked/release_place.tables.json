@@ -735,6 +735,7 @@
   ]
  },
  "os": "posix",
+ "parts": {},
  "routes": {
   "join #00": "join",
   "join #01": "join",

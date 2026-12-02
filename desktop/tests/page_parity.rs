@@ -57,7 +57,6 @@ fn page_and_first_reads_are_like_python() {
     // 版 3.116.0: 窓の答え（状態・画面の字・本文）を焼いた表（tests/baked/settings.pages.json。詰めた形）にも持つ。Python と同じかは
     // この試験の決まりで見て（食い違いがあれば焼かない）、Python 無しでは表とだけ比べる
     let mut bk = common::bake::Bake::open_part("settings", "pages", &work);
-    bk.pack = true;
     let o = bk.table_oracle();
     let mut bad = vec![];
     let (mut same, mut delegated, mut refused) = (std::collections::BTreeMap::<&str, usize>::new(), 0, 0);
@@ -100,7 +99,7 @@ fn page_and_first_reads_are_like_python() {
                 })
             } else if path == "/api/sources" {
                 // スケジュールのカードは Python が起きていない形（起こした直後と同じ。場面の Python も CM3 を見に行っていない）
-                lot.sources_list("").map(|(st, v)| (st, String::new(), v))
+                lot.sources_list().map(|(st, v)| (st, String::new(), v))
             } else {
                 lot.handle_body_with("GET", path, "", b"", &ask).map(|(st, v)| (st, String::new(), v))
             };
@@ -119,7 +118,7 @@ fn page_and_first_reads_are_like_python() {
                     without_mirror_times(&mut tv);
                 }
                 let mine = serde_json::json!({"status": status, "html": html, "json": tv});
-                bk.note_files(&format!("{name} {path}"), &mine, &mine);
+                bk.note_files(&format!("{name} {path}"), &mine);
             }
             // 版 3.102.0: 束の組めない節を使う道は、窓が理由（どのファイル・どの行）を添えて 503 kind settings で断る（ほかの道は答え続ける）。
             // Python は表でない行を飛ばす・窓の読めない字を読むので 200 のことがある。断るのは窓の束に組めない節があるときだけ
@@ -186,6 +185,6 @@ fn page_and_first_reads_are_like_python() {
     ] {
         assert!(same.get(path).copied().unwrap_or(0) >= n, "{path} を窓が答えた場面が足りません: {same:?}");
     }
-    bk.finish(&bad);
+    bk.finish();
     assert!(bad.is_empty(), "{} か所違います:\n{}", bad.len(), bad.join("\n"));
 }

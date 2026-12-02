@@ -67,22 +67,17 @@ def tracked_hits() -> list[str]:
 
 
 CSV_RE = re.compile(r"(?<![\w.-])(" + "|".join(map(re.escape, REMOVED["csv"])) + r")(?![\w-])")
-PARITY = re.compile(r"desktop/tests/[a-z_]+_parity\.rs")
 
 
 def csv_in(path: str, text: str) -> list[str]:
     """CSV の見本の名を名指す所（版 3.130.0 の作った後の採点の割れ 1）。許すのは焼いた表（desktop/tests/baked の場面の宣言）・
-    *_parity.rs の bk.exclude の行（焼いた場面と同じに除く）・歴史の節・記録（採点の記録・名の表・更新履歴）だけ"""
+    歴史の節・記録（採点の記録・名の表・更新履歴）だけ（版 3.132.0 で、読む所の無かった Bake の除く並び bk.exclude と一緒に、
+    *_parity.rs のその行を許す形も外した）"""
     if path in EXEMPT or path.startswith(EXEMPT_DIRS) or path.startswith("desktop/tests/baked/"):
         return []
     if path.endswith(".md"):
         text = HISTORY.sub(lambda m: "\n" * m.group(0).count("\n"), text)
-    out = []
-    for i, line in enumerate(text.splitlines(), 1):
-        if PARITY.fullmatch(path) and "bk.exclude" in line:
-            continue
-        out += [f"{path}:{i}: {m.group(1)}" for m in CSV_RE.finditer(line)]
-    return out
+    return [f"{path}:{i}: {m.group(1)}" for i, line in enumerate(text.splitlines(), 1) for m in CSV_RE.finditer(line)]
 
 
 def grep_hits(words, check) -> list[str]:
@@ -166,19 +161,19 @@ def commit_problems(rows, has_commit, has_file) -> tuple[list[str], int]:
 @unittest.skipUnless(has_git(), "git の作業フォルダでない")
 class SixthGate(unittest.TestCase):
     def test_csv_names_only_where_allowed(self):
-        """CSV の見本の名は、焼いた表・*_parity.rs の bk.exclude の行・歴史の節・記録の外に無い（割れ 1）"""
+        """CSV の見本の名は、焼いた表・歴史の節・記録の外に無い（割れ 1）"""
         hits = grep_hits(REMOVED["csv"], csv_in)
         self.assertEqual(hits, [], "消した CSV の見本の名を名指す所があります:\n" + "\n".join(hits[:40]))
 
     def test_a_csv_name_put_back_is_found(self):
-        """変異: CSV の名を desktop/src に 1 行戻すと落ちる。許す形（parity の bk.exclude の行・焼いた表・歴史の節）は落ちない"""
+        """変異: CSV の名を desktop/src・試験に 1 行戻すと落ちる。許す形（焼いた表・歴史の節）は落ちない"""
         for n in REMOVED["csv"]:
             with self.subTest(n):
                 self.assertEqual(len(csv_in("desktop/src/lot.rs", f"// data/{n} を読む\n")), 1)
                 self.assertEqual(len(csv_in("README.md", f"旧 `{n}`\n")), 1)
-                self.assertEqual(len(csv_in("desktop/tests/dash_parity.rs", f"    // {n} は消した\n")), 1, "parity でも bk.exclude の行の外は数える")
-                self.assertEqual(csv_in("desktop/tests/dash_parity.rs", f'    bk.exclude.extend(["{n}"]);\n'), [])
-                self.assertEqual(len(csv_in("desktop/src/x_parity.rs", f'bk.exclude.extend(["{n}"]);\n')), 1, "parity の試験の外の bk.exclude は許さない")
+                self.assertEqual(len(csv_in("desktop/tests/dash_parity.rs", f"    // {n} は消した\n")), 1)
+                self.assertEqual(len(csv_in("desktop/tests/dash_parity.rs", f'    bk.exclude.extend(["{n}"]);\n')), 1,
+                                 "版 3.132.0 から parity の bk.exclude の行も許さない（除く並びを消した）")
                 self.assertEqual(csv_in("desktop/tests/baked/access.json", n), [])
                 self.assertEqual(csv_in("program/docs/x.md", f"<!-- history -->\n{n}\n<!-- /history -->\n"), [])
                 self.assertEqual(csv_in("desktop/src/x.rs", f"// my_{n}\n"), [], "語の続きには当たらない")

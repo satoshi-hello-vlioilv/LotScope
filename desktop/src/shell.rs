@@ -65,11 +65,6 @@ pub fn html_escape(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;")
 }
 
-/// 前の版の比べる口（?engine=python）。決めは Lot と同じ 1 か所（lot::old_engine。版 3.131.0）
-fn engine_python(query: &str) -> bool {
-    crate::lot::old_engine(query)
-}
-
 /// Lot が答える道（版 3.118.2 に main.rs の native から移した。振る舞いは前のまま）。None はほかへ回す（/static/・門番・window_unanswered）
 pub fn answer(lot: &Lot, req: &Req, ctx: &Ctx) -> Option<Reply> {
     match (req.method, req.path) {
@@ -78,18 +73,17 @@ pub fn answer(lot: &Lot, req: &Req, ctx: &Ctx) -> Option<Reply> {
         (method @ ("GET" | "HEAD"), "/favicon.ico") => {
             crate::small_reads::favicon(method, "/favicon.ico").map(|(headers, body)| Reply { status: 404, headers, body })
         }
-        // 版と更新履歴（版 3.88.0。src/small_reads.rs）。?engine=python・焼いた更新履歴の版が中身と違う・無いときは答えない（窓の言葉で断る）
-        (method @ ("GET" | "HEAD"), path @ ("/api/build" | "/api/changelog")) if !engine_python(req.query) => {
+        // 版と更新履歴（版 3.88.0。src/small_reads.rs）。焼いた更新履歴の版が中身と違う・無いときは答えない（窓の言葉で断る）
+        (method @ ("GET" | "HEAD"), path @ ("/api/build" | "/api/changelog")) => {
             crate::small_reads::reply(method, path, ctx.program).map(|(headers, body)| Reply { status: 200, headers, body })
         }
-        // 生きているか（版 3.102.0）: 窓が答え、中身の様子 absent を添える（前の版の読み手のため。?engine=python は前の版の比べる口で答えない）
-        ("GET", "/api/health") if !engine_python(req.query) => Some(json_reply(&crate::small_reads::health(PythonNow::absent().state))),
+        // 生きているか（版 3.102.0）: 窓が答え、中身の様子 absent を添える（前の版の読み手のため）
+        ("GET", "/api/health") => Some(json_reply(&crate::small_reads::health(PythonNow::absent().state))),
         // 心拍（版 3.71.0。利用状況を書き〈裏の糸〉、古い版か・切断されているかを返す）。版 3.111.0 から窓が生きていれば 200 で、python に
         // 様子（版 3.119.0 からいつも absent）を添える。最初の心拍は「画面の JS が起きた」合図（入れ替えた直後の確かめ。src/boot.rs）
         ("POST", "/api/heartbeat") => lot.heartbeat(&PythonNow::absent).map(|(status, v)| Reply { status, ..json_reply(&v) }),
         // 画面（版 3.85.0。src/page.rs）: 窓が描く。描けない形は理由を窓の言葉で答える（JSON の 503 でなく、画面に出る字）
-        // （?engine=python は前の版の比べる口で答えない）
-        (method @ ("GET" | "HEAD"), "/") if !engine_python(req.query) => {
+        (method @ ("GET" | "HEAD"), "/") => {
             let py = || PythonNow::absent().state;
             let r = lot.page(method == "HEAD", &py).map(|h| Reply { status: 200, headers: h.headers, body: h.body });
             if r.is_none() {
@@ -120,7 +114,7 @@ pub fn answer(lot: &Lot, req: &Req, ctx: &Ctx) -> Option<Reply> {
             lot.access_read(method, path).map(|(status, v)| Reply { status, ..json_reply(&v) })
         }
         // データ元の並び（版 3.87.0。src/sources_list.rs）: 見出しのタブを Python の準備を待たずに描く
-        ("GET", "/api/sources") => lot.sources_list(req.query).map(|(status, v)| Reply { status, ..json_reply(&v) }),
+        ("GET", "/api/sources") => lot.sources_list().map(|(status, v)| Reply { status, ..json_reply(&v) }),
         (method, path) => lot.handle_body(method, path, req.query, req.body).map(|(status, v)| Reply { status, ..json_reply(&v) }),
     }
 }
@@ -169,15 +163,12 @@ pub fn window_unanswered(method: &str, raw: &str, decoded: &str, query: &str) ->
     }
     let route = delegate_form(method, decoded, query);
     crate::delegate::note(&format!("unanswered {route}"));
-    let mut v = json!({
+    let v = json!({
         "error": "この問い合わせには、アプリの窓が答えられません。画面を開き直しても続くときは、配る人に知らせてください。",
         "kind": "window_unanswered",
         "route": route,
         "why": "窓の係が答えない形でした（窓に無い道・窓が読めない形）",
     });
-    if route.starts_with("engine_python") {
-        v["why"] = json!("engine=python は前の版の比べる口です（版 3.119.0 で中身を消したので答えません）");
-    }
     Reply {
         status: 503,
         headers: vec![("Content-Type".into(), "application/json".into())],
@@ -185,11 +176,8 @@ pub fn window_unanswered(method: &str, raw: &str, decoded: &str, query: &str) ->
     }
 }
 
-/// 窓が答えなかった問い合わせの形の名前（"GET /api/masters/shifts/{n}" など。?engine=python は前の版の比べる口なので別の名前）
-pub fn delegate_form(method: &str, path: &str, query: &str) -> String {
-    if engine_python(query) {
-        return format!("engine_python {method}");
-    }
+/// 窓が答えなかった問い合わせの形の名前（"GET /api/masters/shifts/{n}" など。問い合わせの字は名前に入れない）
+pub fn delegate_form(method: &str, path: &str, _query: &str) -> String {
     let mut out: Vec<String> = vec![];
     let mut after_src = false;
     for seg in path.split('/') {
@@ -299,7 +287,7 @@ mod tests {
         assert_eq!(delegate_form("PUT", "/api/masters/shifts/12", ""), "PUT /api/masters/shifts/{n}");
         assert_eq!(delegate_form("GET", "/api/src/仕掛/slicer", "column=a"), "GET /api/src/{key}/slicer");
         assert_eq!(delegate_form("GET", "/api/sources/秘密の名前/columns", ""), "GET /api/sources/{s}/columns");
-        assert_eq!(delegate_form("GET", "/api/lotlist", "engine=python&page=2"), "engine_python GET");
+        assert_eq!(delegate_form("GET", "/api/lotlist", "engine=python&page=2"), "GET /api/lotlist", "問い合わせの字は名前に入れない");
     }
 
     /// 版 3.118.2（採点 first_fixes 2・3）: 振り分けの 1 か所が、移す前の main.rs の native と同じ道を同じ係へ回し、Lot の組み立ての
@@ -347,10 +335,10 @@ mod tests {
                 assert!(r.body.is_empty(), "HEAD は本文なし");
             }
         }
-        // ?engine=python の生きているか・画面は窓の係ではない（ほかへ回す: refuse が 503 window_unanswered）
-        assert!(ask("GET", "/api/health", "engine=python", b"").is_none());
-        assert!(ask("GET", "/", "engine=python", b"").is_none());
-        assert!(ask("GET", "/api/build", "engine=python", b"").is_none(), "版と更新履歴も（版 3.131.0 から shell が断る）");
+        // 前の版の比べる口（?engine=python）は版 3.132.0 で外した: 付いていても同じに答える
+        for path in ["/api/health", "/", "/api/build"] {
+            assert_eq!(ask("GET", path, "engine=python", b"").map(|r| r.status), Some(200), "{path}");
+        }
         let no = refuse(&lot, &Req { method: "GET", path: "/api/no-such-route", query: "", body: b"" });
         assert_eq!(no.status, 503);
         assert_eq!(serde_json::from_slice::<serde_json::Value>(&no.body).unwrap()["kind"], "window_unanswered");

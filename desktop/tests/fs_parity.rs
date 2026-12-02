@@ -25,16 +25,15 @@ fn unlock(dir: &Path) {
 fn tidy_and_crumbs_match_python() {
     let base = common::work("fs-tables");
     let mut bk = common::bake::Bake::open_part("fs", "tables", &base);
-    (bk.strip, bk.strip_in) = (vec!["tidy".into(), "crumbs".into()], vec!["text"]);
     let t = bk.table_oracle();
     let mut bad = vec![];
     for c in t["tidy"].as_array().unwrap() {
         let (s, win) = (c["text"].as_str().unwrap(), c["win"].as_bool().unwrap());
         let key = format!("{s:?} win={win}");
-        let w = bk.want(&key, || json!({"tidy": c["tidy"], "crumbs": c["crumbs"]}));
+        let w = bk.want(&key);
         let got = tidy_for(s, win);
         let cr = json!(crumbs_for(&got, win));
-        bk.note(&key, "tidy", &json!({"tidy": got, "crumbs": cr}), &w);
+        bk.note(&key, "tidy", &json!({"tidy": got, "crumbs": cr}));
         let (w, got, cr) = (bk.s(&w), bk.s(&json!(got)).as_str().unwrap().to_string(), bk.s(&cr));
         if Some(got.as_str()) != w["tidy"].as_str() {
             bad.push(format!("tidy {s:?} win={win}: Python {} / 窓 {got:?}", w["tidy"]));
@@ -45,13 +44,13 @@ fn tidy_and_crumbs_match_python() {
         }
     }
     assert!(t["tidy"].as_array().unwrap().len() >= 40);
-    bk.finish(&bad);
+    bk.finish();
     let _ = std::fs::remove_dir_all(&base);
     assert!(bad.is_empty(), "{} 件:\n{}", bad.len(), bad.join("\n"));
 }
 
 #[test]
-fn folder_browse_matches_python() {
+fn folder_browse_matches_table() {
     let base = common::work("fs");
     let mut bk = common::bake::Bake::open("fs", &base);
     let oracle = bk.table_oracle();
@@ -95,13 +94,6 @@ fn folder_browse_matches_python() {
         // 書く道の本文の門（版 3.104.0。本物の道 Lot::handle_body と同じく部品より先）
         let r = match common::gate(st["method"].as_str().unwrap(), st["path"].as_str().unwrap(), body.as_bytes()) {
             Err(a) => Some(a),
-            // 前の版の比べる口（?engine=python）は窓の入口の 1 か所の決め（lot::old_engine・refuses_old_engine。版 3.131.0）で断る
-            Ok(_)
-                if da_core::lot::old_engine(st["query"].as_str().unwrap_or(""))
-                    && da_core::lot::refuses_old_engine(st["method"].as_str().unwrap(), st["path"].as_str().unwrap()) =>
-            {
-                None
-            }
             Ok(b) => handle(route, &b, &me, &paths),
         };
         if st["revoke"] == true {
@@ -132,9 +124,9 @@ fn folder_browse_matches_python() {
             continue;
         };
         let key = format!("#{i:02}");
-        let w = bk.want_step(&key, st);
+        let w = bk.want_step(&key);
         if !os_bound {
-            bk.note_step(&key, st, status, &got, &w);
+            bk.note_step(&key, st, status, &got);
         }
         let (mut want, mut got) = (bk.s(&w.1), bk.s(&got));
         if os_bound {
@@ -168,7 +160,7 @@ fn folder_browse_matches_python() {
     eprintln!("歩 {steps}・Python に任せた歩 {delegated}");
     // 版 3.105.0: 任せた歩の下限は置かない（任せる歩は 0 へ減らしていく数で、減らすたびに落ちる。任せるはずの歩を窓が答えないことは歩ごとの確かめが、上限は予算〈common::check_budget〉が見る）
     assert!(steps >= 30, "歩が少ない: {steps}・{delegated}");
-    bk.finish(&bad);
+    bk.finish();
     unlock(&base.join("fs"));
     let _ = std::fs::remove_dir_all(&base);
     assert!(bad.is_empty(), "{} 件の食い違い:\n{}", bad.len(), bad.join("\n"));

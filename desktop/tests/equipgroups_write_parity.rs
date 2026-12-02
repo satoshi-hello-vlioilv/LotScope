@@ -8,7 +8,7 @@
 //! 任せる歩では窓が何も置かないことを見る。共有にまだ無い数える材料（作業実績・設備マスタ・データ元）は、版 3.105.0 から窓も Python と
 //! 同じ最初の版を置く（種まき。置いた中身も突き合わせる）。
 //!
-//! 版 3.117.0: 窓の答えを焼いた表（tests/baked/equipgroups.json）に持つ。Python 無しの形（TPA_NO_PYTHON=1）では、場面を表の宣言から作り、
+//! 版 3.117.0: 窓の答えを焼いた表（tests/baked/equipgroups.json）に持つ。表だけの形では、場面を表の宣言から作り、
 //! 作り物の CM3 は app を import しない台本（program/tests/fakes_serve.py equipgroups）を起こしたままにして、焼いた答えと比べる。
 //! 場面の配った設定の中の作り物の URL（流すたびに変わるポート）は、表では名前つきの印 @URL(cm3)。
 
@@ -75,10 +75,6 @@ fn names(root: &Path) -> Vec<String> {
 fn equipment_groups_match_python() {
     let base = common::work("equipgroups-write");
     let mut bk = common::bake::Bake::open("equipgroups", &base);
-    bk.pack = true;
-    // 表の問い合わせに Python の答えを持たない（歩の状態と本文・Python が置いた最初の版・Python が置いたファイルの名前。窓の答えは answers に持つ）
-    bk.strip.extend(["absentPlaced".to_string(), "delegatedFiles".to_string()]);
-    bk.strip_in.push("steps");
     // 作り物の CM3 は窓が問い合わせる間も起こしておく（版 3.96.0 から窓がスケジュールの係）。Python 無しの形では起こしたままの相手の台本を起こす
     bk.fakes = Some(("fakes_serve.py", vec!["equipgroups".to_string()]));
     let (live, oracle) = bk.live_table();
@@ -116,8 +112,8 @@ fn equipment_groups_match_python() {
             };
             let got: Value = serde_json::from_str(&swap(&got.to_string())).unwrap();
             let key = format!("{name} #{i}");
-            let w = bk.want_step(&key, st);
-            bk.note_step(&key, st, status, &got, &w);
+            let w = bk.want_step(&key);
+            bk.note_step(&key, st, status, &got);
             let (got, want) = (bk.s(&got), &bk.s(&w.1));
             if i == 0 {
                 first_seen = want["seen"].clone();
@@ -156,8 +152,8 @@ fn equipment_groups_match_python() {
         // 置かれたマスタのファイル: 窓（答えた歩＋任せた歩）と Python（答えた歩）で同じ名前。任せた歩で Python が最初の版を置くマスタは、窓は置かない
         let nr = names(&rs);
         let nkey = format!("{name} 置かれたファイルの名前");
-        let np = bk.want(&nkey, || json!(names(Path::new(sc["py"].as_str().unwrap()))));
-        bk.note_files(&nkey, &json!(nr), &np);
+        let np = bk.want(&nkey);
+        bk.note_files(&nkey, &json!(nr));
         let np: Vec<String> = np.as_array().into_iter().flatten().filter_map(|x| x.as_str().map(str::to_string)).collect();
         if np != nr {
             let only = |a: &[String], b: &[String]| a.iter().filter(|x| !b.contains(x)).cloned().collect::<Vec<_>>();
@@ -173,8 +169,8 @@ fn equipment_groups_match_python() {
                 .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
                 .and_then(|v| serde_json::from_str::<Value>(&swap(&v.to_string())).ok());
             let akey = format!("{name} 置いた最初の版");
-            let want = bk.want(&akey, || sc["absentPlaced"].clone());
-            bk.note_files(&akey, mine.as_ref().unwrap_or(&Value::Null), &want);
+            let want = bk.want(&akey);
+            bk.note_files(&akey, mine.as_ref().unwrap_or(&Value::Null));
             match (bk.s(&want), mine.map(|m| bk.s(&m))) {
                 (Value::Null, _) => bad.push(format!("{name}: {f} を Python が置かない")),
                 (_, None) => bad.push(format!("{name}: {f} を窓が置かない")),
@@ -200,8 +196,8 @@ fn equipment_groups_match_python() {
         }
         let fr = files(&rs);
         let fkey = format!("{name} ファイル");
-        let fp = bk.want(&fkey, || Value::Object(files(Path::new(sc["py"].as_str().unwrap()))));
-        bk.note_files(&fkey, &Value::Object(fr.clone()), &fp);
+        let fp = bk.want(&fkey);
+        bk.note_files(&fkey, &Value::Object(fr.clone()));
         let fp = bk.s(&fp).as_object().cloned().unwrap_or_default();
         let fr: Map<String, Value> = bk.s(&Value::Object(fr)).as_object().cloned().unwrap();
         for (k, v) in &fp {
@@ -233,7 +229,7 @@ fn equipment_groups_match_python() {
     assert!(placed_by_python >= 6, "共有にまだ無いマスタを窓と Python が同じに置く場面が空振り: {placed_by_python}");
     assert!(cm3_cases >= 2, "スケジュールの元の場面が空振り: {cm3_cases}");
     assert!(seen >= 40, "データ元の設備の列から数えた答えが少ない: {seen}");
-    bk.finish(&bad);
+    bk.finish();
     let _ = std::fs::remove_dir_all(&base);
     assert!(bad.is_empty(), "{} 件の食い違い:\n{}", bad.len(), bad.join("\n"));
 }

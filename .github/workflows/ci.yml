@@ -96,12 +96,10 @@ jobs:
         run: cargo clippy --locked --all-targets -- -D warnings
       # --no-fail-fast: 落ちた本で止めず、全部の本を流す（落ちた所を 1 回の CI で全部見る。落ちた本があれば終了コードは 0 でない。
       # 版 3.115.0 の PR #115 は、最初に落ちた本で止まるので落ちる所が 1 回に 1 つずつしか分からず、4 往復になった）
-      # 版 3.119.0（段 ⑤）: 表だけの形（TPA_NO_PYTHON=1: 焼いた本は表の宣言から場面を作り焼いた答えと比べる）だけ。Python と比べる形は
-      # 答え合わせ役と一緒に消した。CLAUDE.md の「push 前の確かめ」・check-all.sh も同じ
+      # 版 3.119.0（段 ⑤）: 表だけの形（焼いた本は表の宣言から場面を作り焼いた答えと比べる）だけ。Python と比べる形は
+      # 答え合わせ役と一緒に消した（版 3.132.0 で、読む所の無かった印の環境変数も外した）。CLAUDE.md の「push 前の確かめ」・check-all.sh も同じ
       - name: test（Rust・表だけの形）
         working-directory: desktop
-        env:
-          TPA_NO_PYTHON: "1"
         run: cargo test --locked --no-fail-fast
       # 自己診断（desktop/src/selftest.js。版 3.118.1 から項目は全部窓だけの確かめ: 答えの形・道どうしの数・場面の値・決めた答え。中身〈Python〉とは比べない）。
       # 一覧の数を道どうしで見るため、試験用の品質データ（3000 行）を参照先にした設定で起こす

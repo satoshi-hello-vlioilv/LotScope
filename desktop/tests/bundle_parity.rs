@@ -44,7 +44,6 @@ fn for_table(v: &Value) -> Value {
 fn bundle_is_built_like_python() {
     let work = common::work("bundle");
     let mut bk = common::bake::Bake::open_part("settings", "bundle", &work);
-    bk.pack = true;
     let o = bk.table_oracle();
     let mut bad = vec![];
     let (mut same, mut delegated, mut broken_n, mut seeded, mut tabled) = (0, 0, 0, 0, 0);
@@ -98,7 +97,7 @@ fn bundle_is_built_like_python() {
                 placed.insert(f, strip(&mine));
             }
             let placed = Value::Object(placed);
-            bk.note_files(&format!("{name} 置いた物"), &placed, &placed);
+            bk.note_files(&format!("{name} 置いた物"), &placed);
             why
         });
         for (k, v) in &saved {
@@ -145,7 +144,7 @@ fn bundle_is_built_like_python() {
             };
             // 表で決めた場面: 窓の束の全部を焼く（Python とは組めた節だけを下で比べる）
             let whole = for_table(&got);
-            bk.note_files(name, &whole, &whole);
+            bk.note_files(name, &whole);
             let mut keys: Vec<(String, String)> = got["broken"]
                 .as_object()
                 .into_iter()
@@ -179,7 +178,7 @@ fn bundle_is_built_like_python() {
             };
             // 節だけ組まない場面: 窓の束の全部（組まない節の理由も）を焼く（Python とは組めた節だけを下で比べる）
             let whole = for_table(&got);
-            bk.note_files(name, &whole, &whole);
+            bk.note_files(name, &whole);
             let keys: Vec<String> = got["broken"].as_object().map(|m| m.keys().cloned().collect()).unwrap_or_default();
             let mut want_keys: Vec<String> = want_broken.split(',').map(String::from).collect();
             want_keys.sort();
@@ -201,7 +200,7 @@ fn bundle_is_built_like_python() {
             continue;
         }
         same += 1;
-        let mut want = bk.want(name, || for_table(&sc["answer"]));
+        let mut want = bk.want(name);
         let mut got = match got {
             Ok(v) => v,
             Err(e) => {
@@ -213,7 +212,7 @@ fn bundle_is_built_like_python() {
         for v in [&mut want, &mut got] {
             v["conversions"]["rev"] = Value::Null;
         }
-        bk.note(name, "bundle", &got, &want);
+        bk.note(name, "bundle", &got);
         if let Some(d) = common::diff(&bk.s(&want), &bk.s(&got), "") {
             bad.push(format!("{name}: {d}"));
         }
@@ -223,7 +222,7 @@ fn bundle_is_built_like_python() {
             // この PC の覚え（置き場と履歴の数）を焼く・表と比べる。Python とは下で比べる
             let h = over["history"].as_array().map(Vec::len);
             let mine = serde_json::json!({"dir": over["dir"], "history": h});
-            bk.note_files(&format!("{name} 覚え"), &mine, &mine);
+            bk.note_files(&format!("{name} 覚え"), &mine);
             // 2 回目は印をたどらない（同じ置き場が履歴に 2 回載らない）
             let again = b.build();
             let over2: Value =
@@ -253,6 +252,6 @@ fn bundle_is_built_like_python() {
         same >= 30 && broken_n >= 2 && seeded >= 2 && tabled >= 3 && delegated == 0,
         "場面が足りません: 同じ {same}・任せる {delegated}・節だけ組まない {broken_n}・種まき {seeded}・表 {tabled}"
     );
-    bk.finish(&bad);
+    bk.finish();
     assert!(bad.is_empty(), "{} か所違います:\n{}", bad.len(), bad.join("\n"));
 }

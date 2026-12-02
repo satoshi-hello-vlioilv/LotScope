@@ -1,0 +1,319 @@
+{
+ "title": "版 3.132.0 焼いた表を小さくする・前の Python の道の受け口を消す — 案出し 1 回目",
+ "rule": "2026-11-06",
+ "applies_note": "画面に出ない改良（試験の焼いた表・試験の道具・製品の届かない枝）。決まり 2026-11-06: 案 5 つ以上・別の係の採点 1 回。届かなくても案出しをやり直さず、1 位に採点の指摘を入れた形で作る。画面の項目は『作り手が使う道具・試験・表の分かりやすさ・使いやすさ・統一感・整い』に読み替えて付けた（わかりやすさ＝表と試験の作りが読めるか・使いやすさ＝作り手の手数と待ちと迷い・統一感＝同じ物が同じ形と言葉か・美しさ＝コードと表の整い）。",
+ "request": "利用者の方針 2026-12-02「不要なものはテストも含めて削除していく方向で整理」「テストの効率化・合理化、アプリ全体としてスマートに」",
+ "proposals_file": "/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/p132/proposals.md（試しの差分 wt.diff）",
+ "evaluator": "採点の係（案を作った者と別のエージェント。2026-12-02。決まり 2026-11-06 の 1 回だけの採点）。main f7f5d34（版 3.131.0）で自分で測った: du -sb desktop/tests/baked 36,251,468・nt 343,213・tar+gzip -9 3,782,878・詰めた印の無い表 27 ファイル・lotdsp の body_hex 4,873,526 字（直 135・@rep 3・parts 4）・calc の乱数 120 歩の答え 3,735,276 B・nt/calc の 3 歩と posix の違う葉・git grep TPA_NO_PYTHON 46 行（読む所 0）・desktop/src の engine=python 59 行・Bake の死んだ欄を読む所・TPA_PYTHON の既定の写し 7。CARGO_TARGET_DIR=target-s132（DEBUG=0・INCREMENTAL=0）で calc_parity と lotdsp_parity を組み（4 分半）、元の表で calc 36.0・37.1 秒・lotdsp 35.5 秒、案の係の calc.cut.json と自分で字にした lotdsp で calc 28.7・30.1 秒（TPA_BAKE_OS=nt 30.5 秒）・lotdsp 34.1 秒、全部 ok。変異 2 つ（M1: pow2 を x*x → 元の表でも外した表でも落ちる／M2: / t / 1000.0 を / (t * 1000.0) → 元の表は乱数 119 件で落ち、外した表は通る）。作業木は毎回 git checkout で戻し、git status は空、target-s132 は消した。A の全部の焼き直しと D・E のコードは自分では流していない（分からない所は seen に書いた）。",
+ "rounds": [
+  {
+   "name": "1 回目",
+   "images": "/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/p132（proposals.md・wt.diff・calc.cut.json と、採点の係の score/ の測りの記録）",
+   "self_check": "案の係が proposals.md の 4 に書いた自分の確かめ: 作業木で A（26 ファイル）・B・C を当て、焼いた本の試験 38 本（posix と TPA_BAKE_OS=nt）全部 ok・bless.py --check ok・Python の門の試験 41 本 OK。詰めたまま歩を外すと @same の共有で落ちたので、開いた形で外し Rust の焼き直しで詰めた。",
+   "proposals": {
+    "A 詰めた形を既定にする（26 ファイルを詰め直す）": {
+     "id": "A",
+     "score": {
+      "order": 7,
+      "chunk": 7,
+      "hierarchy": 6,
+      "visual": 6,
+      "steps": 8,
+      "effortless": 8,
+      "intuitive": 8,
+      "form": 9,
+      "place": 7,
+      "layout": 7,
+      "tone": 7
+     },
+     "minus": [],
+     "seen": "git grep で bk.pack = true は 15 か所・Bake::with の既定は pack: false（bake.rs:1603）を確かめた。詰めた印（@same・parts）の無い表は books・settle を含め 27 ファイル（formats を含め約 6.7 MB。案の係の 6.61 MB は空白なしの形で、食い違いではない）。詰めても答えは同じで比べは開いた後なので、守る物は減らない。試しの差分 wt.diff は既定を true にしながら dashboards・formats・seed_reads に bk.pack = true を 3 行足しており、案の文の「15 行を消す」と逆（重複）。@T の秒が範囲の外でも書き換わる差分は案の係の指摘どおり。nt は触らない。大きさの得 約 −3.2 MB は自分では焼き直していない（bless を全部の本で流す組みは測らなかった）。",
+     "issues": [
+      "wt.diff の bk.pack = true の 3 行足しをやめ、15 行を消す（既定と重複）",
+      "@T の秒の揺れ: BlessScope で diff_tol の内なら前の答えのまま書く（差分を小さく）",
+      "bake_selftest（pack/unpack）と test_baked_tables の大きさの上限の試験を、既定が替わった形で流す"
+     ],
+     "evaluator_note": "採点の係（案を作った者と別）"
+    },
+    "B calc の乱数の事例 120 歩を全部外す": {
+     "id": "B",
+     "score": {
+      "order": 6,
+      "chunk": 6,
+      "hierarchy": 6,
+      "visual": 6,
+      "steps": 8,
+      "effortless": 7,
+      "intuitive": 7,
+      "form": 7,
+      "place": 7,
+      "layout": 7,
+      "tone": 6
+     },
+     "minus": [
+      {
+       "kind": "lost",
+       "where": "自分で流した変異 M2（src/calc.rs:957 の / t / 1000.0 を / (t * 1000.0) に。最後の桁が変わる組み替え）: 元の表の calc_parity は乱数の歩 119 件の食い違いで FAILED、乱数を外した表（p132/calc.cut.json）の calc_parity は ok で通った。乱数の事例だけが捕まえる割れがある"
+      },
+      {
+       "kind": "lost",
+       "where": "nt/calc.json の上書き 3 歩（乱数 2・24・29）は Windows で最後の桁が違う歩の全部（off_front_m 124.2454719815675 と …759 など 100 葉以上）。calc_cases.json の os 付きの事例は linux の 1 件だけで、Windows の C の数学の部品の答えを見る所は乱数の歩しか無い。全部外すと Windows の calc の最後の桁を誰も見ない"
+      }
+     ],
+     "seen": "calc.json 8,012,697 B・答え 1,887 歩・うち乱数 120 歩の答え 3,735,276 B（整形の形）を数え直した。calc_parity を CARGO_TARGET_DIR=target-s132 で組み、元の表 36.0・37.1 秒 → 乱数を外した表（案の係の calc.cut.json・nt 610 B）28.7・30.1 秒（TPA_BAKE_OS=nt でも 30.5 秒 ok）。−7〜8 秒（案の係の −10 秒より少し小さい）。変異 M1（pow2 を x*x）は外した表でも落ちる（人の事例の錨も lib の試験もある）。変異 M2 は外した表では通ってしまう。案の係は『乱数だけが捕まえる割れがあるかは分からない』としていたが、ある。",
+     "issues": [
+      "全部は外さない（B' にする）。外すなら M2 の形の錨を calc_cases に足す必要がある"
+     ],
+     "evaluator_note": "採点の係（案を作った者と別）"
+    },
+    "C lotdsp の本文を 16 進から字にする": {
+     "id": "C",
+     "score": {
+      "order": 7,
+      "chunk": 7,
+      "hierarchy": 6,
+      "visual": 7,
+      "steps": 8,
+      "effortless": 8,
+      "intuitive": 8,
+      "form": 7,
+      "place": 7,
+      "layout": 7,
+      "tone": 8
+     },
+     "minus": [],
+     "seen": "lotdsp.json の body_hex の字は計 4,873,526 字（案の係と一致）。直の字の値は 135 か所・108 種で全部 UTF-8 として読めた。ほかに @rep の形が 3 か所（5,000,001 字の x などの上限の試し）と、parts に共有された 16 進の字 4 つ（@same で 9 か所から参照）がある。これらも字に直した写しを自分で作り（整形し直した形で 3,379,564 B）、lotdsp_parity.rs:106 を st[\"body\"] に替えて流すと 3 本 ok（35.5 → 34.1 秒。変わらない）。作業木は git checkout で戻した。差分が人に読める字になり、統一（ほかの表は本文を字で持つ）も良くなる。",
+     "issues": [
+      "@rep の 3 か所と parts の 4 つ（@same 参照）の 16 進も字にする（直の body_hex だけを替えると unwrap で落ちる）",
+      "hex 関数は #[allow(dead_code)] で残さず消す（wt.diff は残している）",
+      "about と LOT_LIST_DESIGN などの body_hex の言葉を直す"
+     ],
+     "evaluator_note": "採点の係（案を作った者と別）"
+    },
+    "D 試験の側の受け口と名残を消す": {
+     "id": "D",
+     "score": {
+      "order": 8,
+      "chunk": 8,
+      "hierarchy": 7,
+      "visual": 5,
+      "steps": 8,
+      "effortless": 9,
+      "intuitive": 8,
+      "form": 9,
+      "place": 9,
+      "layout": 8,
+      "tone": 7
+     },
+     "minus": [],
+     "seen": "TPA_NO_PYTHON は git grep で 46 行・表の外 21 ファイル。env::var・os.environ で読む所は 0（cargo-par.py:65・bless.py:944,962・ci-shape.py:229・ci.yml:104・desktop.yml:78 が置くだけ）。Bake の strip・strip_in は strip_answers の中でだけ読まれ、strip_answers を呼ぶ所は 0。exclude は 9 か所で push/extend するが self.exclude を読む所は 0（snapshot の exclude は引数で別物）。drop・fid_key も読む所 0、url_key は serve_404 の枝（bake.rs:1749）だけ。python_json と Live::start は呼ぶ所 0。want( の呼びは 55・oracle/live の _script 引数は使われない。『任せた』の数えは calc_parity の handed（6 行）と delegated（74 行）で、案の係の 45 行とは数え方が違う。TPA_PYTHON の既定の写しは 7 か所で place_cases.rs:53・sysproxy_cases.rs:138 は Linux でも 'python'（案の係と一致）。振る舞いを替えず読み手の迷いが減る（考えさせない・言葉の統一が大きく上がる）。表は 0 バイト。",
+     "issues": [
+      "#![allow(dead_code)] は common.rs・bake.rs が試験の本ごとに組まれる共有の mod なので、外したままにすると本ごとに使わない関数が警告になり clippy -D warnings が落ちる。外すのは一時の洗い出しだけ（全部の本で死んでいる物だけを消す）にし、戻す",
+      "test_sixth_table.py:75-82・169-181 の『bk.exclude の行だけ許す』と変異を、exclude を消した形に直す（sixth_removed.json の about も）",
+      "test_baked_tables.py:235（ci-shape の環境の TPA_NO_PYTHON=1）・271（FORMS の字）・284（form python の写し）を一緒に直す",
+      "bless.py の m.get('form','python') は、手元・CI の古い測りの記録（form の無い物）を読む所なので、既定を table に替えるときは古い記録を読む --from-log・--measured の試験を足す",
+      "*_matches_python の名を替えるなら test_catalog.json の変異の記録（schedule_matches_python）の字と CI・check-all の要約も直す"
+     ],
+     "evaluator_note": "採点の係（案を作った者と別）"
+    },
+    "E 製品の側の ?engine=python の比べる口を消す": {
+     "id": "E",
+     "score": {
+      "order": 7,
+      "chunk": 7,
+      "hierarchy": 6,
+      "visual": 5,
+      "steps": 7,
+      "effortless": 8,
+      "intuitive": 7,
+      "form": 8,
+      "place": 8,
+      "layout": 7,
+      "tone": 7
+     },
+     "minus": [],
+     "seen": "desktop/src の engine=python は 59 行（案の係 58）。bundle::engine_of は json!(\"rust\") だけを返す（bundle.rs:152）ので bundle.rs:2003 の engine_rust はいつも true、画面 lotlist.js:2272 の lotJoined は !lotDef.shellLists で届かない（今の窓では）。lot::old_engine を読む所は lot.rs の 5 か所と shell.rs の engine_python。焼いた表の fs.json:116 などに query engine=python の歩がある。ただし verify.py prev 1c（:791〜821）は『前の版 3.117.x の窓が新しい program で開く』形を確かめており、その窓は自分の束（設定の lotlist_engine）で shellLists を決めるので、lotlist.js の枝を消すと前の窓の下で画面が送る問いが替わる。利用者は 3.117.x の受け口を残すと決めている（2026-12-02）ので、届かないとは言い切れない。",
+     "issues": [
+      "lotlist.js の lotJoined の枝を消す前に、verify prev 1c（Windows の CI）で前の窓＋新しい program の画面が開くことを確かめ、PR に理由を書く。分からなければ lotlist.js は残し Rust 側だけ消す",
+      "delegates の 7 歩は表から歩ごと外す形にする（nt の 4 本の上書きに触らず --take-nt が要らない）。外した後に bless.py --check",
+      "retired_settings（配った設定の古い python の印の知らせ）は利用者に見える知らせなので残す",
+      "selftest.js を替えるので Windows の WebView2 の自己診断（CI desktop.yml）と verify update・local を流す。版を上げ app_build.py --release"
+     ],
+     "evaluator_note": "採点の係（案を作った者と別）"
+    },
+    "F 表を gzip で置く": {
+     "id": "F",
+     "score": {
+      "order": 5,
+      "chunk": 6,
+      "hierarchy": 5,
+      "visual": 4,
+      "steps": 5,
+      "effortless": 4,
+      "intuitive": 4,
+      "form": 6,
+      "place": 6,
+      "layout": 5,
+      "tone": 5
+     },
+     "minus": [
+      {
+       "kind": "hidden_state",
+       "where": "proposals.md の案 F: 表が gz の塊になり、PR の差分で変わった歩・葉が見えない（今は 1 項目 1 行で歩ごとの差分が読める）"
+      }
+     ],
+     "seen": "tar で固めた desktop/tests/baked を gzip -9 で 3,782,878 B（案の係の 3,782,736 と一致）。大きさの得はいちばん大きいが、git は塊の差分を畳めず焼き直しのたびに表の丸ごとが履歴に積もる（測っていない）。段 ⑤・⑥ の門・--check・PC の印の試験など表の字を読む所が全部開いてから読む形に替わり、直し漏れは 0 件で黙って通る。",
+     "issues": [
+      "採らない"
+     ],
+     "evaluator_note": "採点の係（案を作った者と別）"
+    },
+    "G 答えを指紋だけで持つ": {
+     "id": "G",
+     "score": {
+      "order": 5,
+      "chunk": 5,
+      "hierarchy": 5,
+      "visual": 3,
+      "steps": 5,
+      "effortless": 3,
+      "intuitive": 4,
+      "form": 5,
+      "place": 5,
+      "layout": 5,
+      "tone": 4
+     },
+     "minus": [
+      {
+       "kind": "lost",
+       "where": "proposals.md の案 G: diff_tol（@T の秒の TOL 1800 秒の内を同じと見る）と浮く数の最後の桁の比べができなくなり、食い違ったときにどの葉が違うか表から分からない（bless の変わった葉の要約も出ない）"
+      },
+      {
+       "kind": "more_steps",
+       "where": "proposals.md の案 G: nt の表の取り直し（Windows の CI を 2 回・--take-nt）が要る"
+      }
+     ],
+     "seen": "見積もり 約 11.6 MB は自分では測っていない。比べの作り（bake.rs の diff_tol）を替えるので守りが薄くなり、全部の表の焼き直しと nt の取り直しが要る。",
+     "issues": [
+      "採らない"
+     ],
+     "evaluator_note": "採点の係（案を作った者と別）"
+    },
+    "H Windows の上書きを葉の差分で持つ": {
+     "id": "H",
+     "score": {
+      "order": 6,
+      "chunk": 6,
+      "hierarchy": 5,
+      "visual": 5,
+      "steps": 6,
+      "effortless": 6,
+      "intuitive": 5,
+      "form": 6,
+      "place": 6,
+      "layout": 6,
+      "tone": 6
+     },
+     "minus": [],
+     "seen": "nt は 14 ファイル・343,213 B（案の係と一致）。うち nt/calc.json の 176,788 B は乱数 2・24・29 の 3 歩で、違う葉は 1 歩あたり十〜数十（自分で葉を比べた）なので差分の形にすると大きく減るのは確か。ただし残りの得は約 0.15 MB と小さく、table_answer・take-nt・check_nt と手順書を直す手間に見合わない。",
+     "issues": [
+      "今回は採らない"
+     ],
+     "evaluator_note": "採点の係（案を作った者と別）"
+    },
+    "I 詰めた形の参照の印を短くする": {
+     "id": "I",
+     "score": {
+      "order": 5,
+      "chunk": 6,
+      "hierarchy": 5,
+      "visual": 4,
+      "steps": 6,
+      "effortless": 5,
+      "intuitive": 5,
+      "form": 6,
+      "place": 6,
+      "layout": 6,
+      "tone": 5
+     },
+     "minus": [],
+     "seen": "得は −0.7〜0.8 MB の見積もり（自分では測っていない）。印の形を替えると pack/unpack・bless.py・全部の詰めた表を書き直し、@lit の包みの決めと変異の試験が要る。読み手には `{\"@same\":…}` の方が分かりやすい。",
+     "issues": [
+      "今回は採らない"
+     ],
+     "evaluator_note": "採点の係（案を作った者と別）"
+    },
+    "A+B+C+D+E（案のとおり・乱数は全部外す）": {
+     "id": "ABCDE",
+     "score": {
+      "order": 8,
+      "chunk": 8,
+      "hierarchy": 8,
+      "visual": 7,
+      "steps": 9,
+      "effortless": 8,
+      "intuitive": 8,
+      "form": 9,
+      "place": 9,
+      "layout": 8,
+      "tone": 8
+     },
+     "minus": [
+      {
+       "kind": "lost",
+       "where": "案 B と同じ: 変異 M2 を元の表の calc_parity は 119 件で捕まえ、乱数を外した表では通る。Windows の calc の最後の桁を見る歩（nt の 3 歩）も消える"
+      }
+     ],
+     "seen": "A・C は答えを替えずに大きさを減らし、D・E は読む所 0 の受け口と届かない枝を消す。大きさは案の係の試しで 36.25 MB → 26.22 MB（自分では A の焼き直しを流していないが、B −3.9 MB・C −2.6 MB は自分で確かめた形と合う）。ただし B を全部外す所で守りを失う。",
+     "issues": [
+      "B を B' にする"
+     ],
+     "evaluator_note": "採点の係（案を作った者と別）"
+    },
+    "A+B'+C+D+E（乱数は場面ごとに数件残し、Windows で違う 2・24・29 は残す）": {
+     "id": "AB'CDE",
+     "score": {
+      "order": 8,
+      "chunk": 8,
+      "hierarchy": 8,
+      "visual": 7,
+      "steps": 9,
+      "effortless": 9,
+      "intuitive": 8,
+      "form": 9,
+      "place": 9,
+      "layout": 8,
+      "tone": 8
+     },
+     "minus": [],
+     "seen": "A・C・D・E は上のとおり。乱数の歩 1 つの答えは約 31 KB（3,735,276 B / 120）なので、場面ごとに数件（計 15 歩ほど）残しても約 0.47 MB で、B の得の約 9 割（約 −3.4 MB）が残る。変異 M2 は 119 件の乱数の歩で落ちたので数件でも捕まえる。nt の 3 歩（乱数 2・24・29）を残せば nt/calc.json は替わらず --take-nt も要らない。calc_parity の秒は歩の数にほぼ比例し、約 −7 秒が見込める（自分の測り）。依頼『不要な物は試験も含めて消す』『効率化』に、守りを減らさずに応える。",
+     "issues": [
+      "下の first_fixes"
+     ],
+     "evaluator_note": "採点の係（案を作った者と別）"
+    }
+   }
+  }
+ ],
+ "evaluation": {
+  "ranking_note": "1 位は A+B'+C+D+E（83.2）。合格点 80 以上。単独の案では D がいちばん高い（78.9）。",
+  "measured_differences": [
+   "calc_parity の短くなり方: 案の係 40.9〜41.8 → 28.3〜31.4 秒（約 −10 秒）、自分 36.0・37.1 → 28.7・30.1 秒（約 −7 秒）",
+   "乱数の事例だけが捕まえる割れ: 案の係は『分からない』、自分の変異 M2 で『ある』（119 件で落ち、外した表は通る）",
+   "nt/calc の 3 歩は Windows で最後の桁が違う歩の全部で、calc_cases の os 付きの事例は linux の 1 件だけ（案の係は nt は『歩を外すだけ』とだけ書いた）",
+   "lotdsp の body_hex: 案の係 182 か所・108 種。自分は直の字 135・@rep 3・parts の共有 4（@same 9）。字の数 4,873,526 は一致。@rep と parts の形も替える必要がある",
+   "TPA_NO_PYTHON 46 行（案の係 45）・engine=python 59 行（案の係 58）・『任せた』は handed 6 行と delegated 74 行（案の係 45 行。数え方の違い）",
+   "strip・strip_in は strip_answers の中で読まれる（その strip_answers を呼ぶ所が 0 なので、死んでいるという案の係の結論は正しい）"
+  ]
+ },
+ "first_fixes": [
+  "1. B を B' にする: calc の乱数の事例は全部外さず、場面ごとに数件（例 0〜4）と Windows で違う乱数 2・24・29 を残す（nt/calc.json は替わらず --take-nt は要らない）。M2 の形（割り算の組み替え）を乱数の歩が捕まえることを目録か books.json の calc の why に変異の記録として書く",
+  "2. A: wt.diff の bk.pack = true の 3 行足しをやめ、既定を true にして 15 行を消す。@T の秒の揺れは BlessScope で diff_tol の内なら前の答えのまま書く。bake_selftest と test_baked_tables の大きさの上限の試験も流す",
+  "3. C: 直の body_hex に加え、@rep の 3 か所と parts の共有の 16 進 4 つも字にする。hex 関数は消す（#[allow(dead_code)] で残さない）",
+  "4. D: #![allow(dead_code)] は共有の mod（common.rs・bake.rs）なので、外すのは一時の洗い出しだけにして戻す（全部の試験の本で死んでいる物だけ消す）。test_sixth_table の bk.exclude の許しと変異 179〜181 行、test_baked_tables 235・271・284 行、bless.py の form の既定（古い測りの記録を読む所）を一緒に直す。TPA_PYTHON の既定は 1 か所に寄せ、place_cases・sysproxy_cases の Linux の既定が python3 に替わることを CI で確かめる",
+  "5. E: lotlist.js の lotJoined の枝は verify prev 1c（前の 3.117.x の窓が新しい program を開く形）に触るので、Windows の CI の prev を通してから消す（通せないなら画面の枝は残す）。delegates の 7 歩は歩ごと外し nt に触らない。retired_settings は残す。selftest.js・版・RELEASE も",
+  "6. 消した関数・欄の名（old_engine・refuses_old_engine・engine_python・python_json・strip_answers など）を門に入れるなら段 ⑥ の sixth_removed.json の stems へ（焼いた表の query engine=python の字に当たらない幹を選ぶ）",
+  "7. 文書: CLAUDE.md の TPA_NO_PYTHON（44・242 行）と calc_parity の頭の『160 件を比べ 40 件を焼く』、README・DESKTOP_MIGRATION_DESIGN・LOT_LIST_DESIGN を直し、catalog.py --write-claude で索引を作り直す",
+  "8. 作った後に du -b desktop/tests/baked・check-all --fast の秒を測り直し、PR の前に --verify --ui"
+ ]
+}

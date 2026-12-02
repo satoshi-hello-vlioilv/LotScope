@@ -71,8 +71,6 @@ fn fields_of(v: &Value) -> (Vec<String>, std::collections::HashMap<String, Value
 fn builder_reads_match_python_and_the_truth() {
     let base = common::work("builder");
     let mut bk = common::bake::Bake::open("builder", &base);
-    // 同時に組む場面（shared）は Python を相手にする競い合いなので、宣言に持たない（Python で流すときだけ）
-    bk.exclude.push("shared");
     // 作り物の CM3 とプロキシ（http・https・中継・断る・認証。版 3.117.1 の作った後の直し・割れ 2）は app を import しない台本
     // （program/tests/fakes_serve.py builder）。Python 無しの形では窓の試験がその台本を起こしたままにする。URL は名前つきの @URL(名前)
     bk.fakes = Some(("fakes_serve.py", vec!["builder".to_string()]));
@@ -102,8 +100,8 @@ fn builder_reads_match_python_and_the_truth() {
             };
             let got: Value = serde_json::from_str(&swap(&got.to_string())).unwrap();
             let key = format!("{name} #{i}");
-            let w = bk.want_step(&key, st);
-            bk.note_step(&key, st, status, &got, &w);
+            let w = bk.want_step(&key);
+            bk.note_step(&key, st, status, &got);
             let want = &bk.s(&w.1);
             let gs = bk.s(&got);
             if status as i64 != w.0 || common::diff(&norm(want), &norm(&gs), "").is_some() {
@@ -190,7 +188,7 @@ fn builder_reads_match_python_and_the_truth() {
     }
     unsafe { std::env::remove_var("TRANSFER_APP_CONFIG") };
     drop(live);
-    bk.finish(&bad);
+    bk.finish();
     // 版 3.105.0: 任せた歩の下限は置かない（任せる歩は 0 へ減らしていく数で、減らすたびに落ちる。任せるはずの歩を窓が答えないことは歩ごとの確かめが、上限は予算〈common::check_budget〉が見る）
     assert!(steps >= 60, "歩が少ない: {steps}・{delegated}");
     let _ = std::fs::remove_dir_all(&base);

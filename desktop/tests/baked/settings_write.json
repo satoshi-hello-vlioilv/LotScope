@@ -6,20 +6,20 @@
   "Python に任せる形（表でない本文・並びの値・読めない本文・数字でない版・百分率符号） #10": {"json":{"row":{"id":1,"rev":3,"updated_at":"@T(-Ts|-1)","updated_by":{"login":"boss","pc":"PC-1"},"値":"y","項目":"lot_list.table"}},"status":200},
   "Python に任せる形（表でない本文・並びの値・読めない本文・数字でない版・百分率符号） #11": {"json":{"row":{"id":1,"rev":4,"updated_at":"@T(-Ts|0)","updated_by":{"login":"boss","pc":"PC-1"},"値":"y","項目":"lot_list.table"}},"status":200},
   "Python に任せる形（表でない本文・並びの値・読めない本文・数字でない版・百分率符号） #2": {"json":{"error":"本文の形が違います（表で送ってください）。","kind":"body"},"status":400},
-  "Python に任せる形（表でない本文・並びの値・読めない本文・数字でない版・百分率符号） #3": {"json":{"error":"本文の「value」は字で送ってください（並び・表は送れません）。","kind":"body"},"status":400},
-  "Python に任せる形（表でない本文・並びの値・読めない本文・数字でない版・百分率符号） #4": {"json":{"error":"本文の「value」は字で送ってください（並び・表は送れません）。","kind":"body"},"status":400},
-  "Python に任せる形（表でない本文・並びの値・読めない本文・数字でない版・百分率符号） #5": {"json":{"error":"本文に NaN・Infinity か、大きすぎて読めない数があります（数で送ってください）。","kind":"body"},"status":400},
-  "Python に任せる形（表でない本文・並びの値・読めない本文・数字でない版・百分率符号） #6": {"json":{"error":"本文に NaN・Infinity か、大きすぎて読めない数があります（数で送ってください）。","kind":"body"},"status":400},
-  "Python に任せる形（表でない本文・並びの値・読めない本文・数字でない版・百分率符号） #7": {"json":{"error":"「品質の元ファイルを確かめる間隔（秒）」は 10〜3600 で入れてください。","kind":"invalid"},"status":400},
+  "Python に任せる形（表でない本文・並びの値・読めない本文・数字でない版・百分率符号） #3": {"@same":"5cd0325de36a"},
+  "Python に任せる形（表でない本文・並びの値・読めない本文・数字でない版・百分率符号） #4": {"@same":"5cd0325de36a"},
+  "Python に任せる形（表でない本文・並びの値・読めない本文・数字でない版・百分率符号） #5": {"@same":"0b08c48ab828"},
+  "Python に任せる形（表でない本文・並びの値・読めない本文・数字でない版・百分率符号） #6": {"@same":"0b08c48ab828"},
+  "Python に任せる形（表でない本文・並びの値・読めない本文・数字でない版・百分率符号） #7": {"@same":"887e2ae8164a"},
   "Python に任せる形（表でない本文・並びの値・読めない本文・数字でない版・百分率符号） #8": {"json":{"row":{"id":1,"rev":2,"updated_at":"@T(-Ts|0)","updated_by":{"login":"boss","pc":"PC-1"},"値":"123456789012345678901234567890","項目":"lot_list.table"}},"status":200},
-  "Python に任せる形（表でない本文・並びの値・読めない本文・数字でない版・百分率符号） #9": {"json":{"error":"「品質の元ファイルを確かめる間隔（秒）」は 10〜3600 で入れてください。","kind":"invalid"},"status":400},
-  "Python に任せる形（表でない本文・並びの値・読めない本文・数字でない版・百分率符号） ファイル": {"local/master_cache/path_settings.json":{"revision":6,"rows":[{"id":1,"rev":4,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"y","項目":"lot_list.table"}],"schema":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"}},"share/path_settings.json":{"revision":6,"rows":[{"id":1,"rev":4,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"y","項目":"lot_list.table"}],"schema":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"}}},
+  "Python に任せる形（表でない本文・並びの値・読めない本文・数字でない版・百分率符号） #9": {"@same":"887e2ae8164a"},
+  "Python に任せる形（表でない本文・並びの値・読めない本文・数字でない版・百分率符号） ファイル": {"local/master_cache/path_settings.json":{"@same":"477f12551e2a"},"share/path_settings.json":{"@same":"477f12551e2a"}},
   "ほかの PC が保存している途中（錠） #0": {"json":{"error":"PC-8／u8 がマスタを保存中です（あと約20秒）。少し待つと保存できます。","holder_login":"u8","holder_pc":"PC-8","kind":"locked","remaining":20},"status":409},
-  "ほかの PC が保存している途中（錠） #1": {"json":{"error":"「品質の元ファイルを確かめる間隔（秒）」は数で入れてください。","kind":"invalid"},"status":400},
-  "ほかの PC が保存している途中（錠） ファイル": {"local/master_cache/path_settings.json":{"revision":3,"rows":[{"id":4,"rev":2,"updated_at":"<t>","updated_by":{"pc":"X"},"値":"古い表","項目":"lot_list.table"}],"schema":1,"updated_at":"","updated_by":{}},"share/path_settings.json":{"revision":3,"rows":[{"id":4,"rev":2,"updated_at":"<t>","updated_by":{"pc":"X"},"値":"古い表","項目":"lot_list.table"}],"schema":1,"updated_at":"","updated_by":{}}},
+  "ほかの PC が保存している途中（錠） #1": {"@same":"c1b69565b034"},
+  "ほかの PC が保存している途中（錠） ファイル": {"local/master_cache/path_settings.json":{"@same":"49ffa2d72bba"},"share/path_settings.json":{"@same":"49ffa2d72bba"}},
   "値の読み方（数・URL・決まり・置き場・候補） #0": {"json":{"row":{"id":1,"rev":1,"updated_at":"@T(-Ts|0)","updated_by":{"login":"boss","pc":"PC-1"},"値":"60","項目":"lot_list.refresh_seconds"}},"status":200},
   "値の読み方（数・URL・決まり・置き場・候補） #1": {"json":{"row":{"id":1,"rev":2,"updated_at":"@T(-Ts|0)","updated_by":{"login":"boss","pc":"PC-1"},"値":"60","項目":"lot_list.refresh_seconds"}},"status":200},
-  "値の読み方（数・URL・決まり・置き場・候補） #10": {"json":{"error":"「品質の元ファイルを確かめる間隔（秒）」は数で入れてください。","kind":"invalid"},"status":400},
+  "値の読み方（数・URL・決まり・置き場・候補） #10": {"@same":"c1b69565b034"},
   "値の読み方（数・URL・決まり・置き場・候補） #11": {"json":{"row":{"id":2,"rev":1,"updated_at":"@T(-Ts|0)","updated_by":{"login":"boss","pc":"PC-1"},"値":"1000","項目":"work_log.refresh_seconds"}},"status":200},
   "値の読み方（数・URL・決まり・置き場・候補） #12": {"json":{"row":{"id":3,"rev":1,"updated_at":"@T(-Ts|0)","updated_by":{"login":"boss","pc":"PC-1"},"値":"36.0","項目":"lot_list.stale_hours"}},"status":200},
   "値の読み方（数・URL・決まり・置き場・候補） #13": {"json":{"row":{"id":3,"rev":2,"updated_at":"@T(-Ts|0)","updated_by":{"login":"boss","pc":"PC-1"},"値":"10.0","項目":"lot_list.stale_hours"}},"status":200},
@@ -27,8 +27,8 @@
   "値の読み方（数・URL・決まり・置き場・候補） #15": {"json":{"row":{"id":3,"rev":4,"updated_at":"@T(-Ts|0)","updated_by":{"login":"boss","pc":"PC-1"},"値":"0.1","項目":"lot_list.stale_hours"}},"status":200},
   "値の読み方（数・URL・決まり・置き場・候補） #16": {"json":{"row":{"id":3,"rev":5,"updated_at":"@T(-Ts|0)","updated_by":{"login":"boss","pc":"PC-1"},"値":"-0.0","項目":"lot_list.stale_hours"}},"status":200},
   "値の読み方（数・URL・決まり・置き場・候補） #17": {"json":{"row":{"id":4,"rev":1,"updated_at":"@T(-Ts|0)","updated_by":{"login":"boss","pc":"PC-1"},"値":"1440.0","項目":"work_log.stale_hours"}},"status":200},
-  "値の読み方（数・URL・決まり・置き場・候補） #18": {"json":{"error":"「実績の元データが古いと警告するまで（時間）」は 0〜1440 で入れてください。","kind":"invalid"},"status":400},
-  "値の読み方（数・URL・決まり・置き場・候補） #19": {"json":{"error":"「実績の元データが古いと警告するまで（時間）」は 0〜1440 で入れてください。","kind":"invalid"},"status":400},
+  "値の読み方（数・URL・決まり・置き場・候補） #18": {"@same":"f0c577bd9ca5"},
+  "値の読み方（数・URL・決まり・置き場・候補） #19": {"@same":"f0c577bd9ca5"},
   "値の読み方（数・URL・決まり・置き場・候補） #2": {"json":{"row":{"id":1,"rev":3,"updated_at":"@T(-Ts|0)","updated_by":{"login":"boss","pc":"PC-1"},"値":"1200","項目":"lot_list.refresh_seconds"}},"status":200},
   "値の読み方（数・URL・決まり・置き場・候補） #20": {"json":{"row":{"id":4,"rev":2,"updated_at":"@T(-Ts|0)","updated_by":{"login":"boss","pc":"PC-1"},"値":"1e-07","項目":"work_log.stale_hours"}},"status":200},
   "値の読み方（数・URL・決まり・置き場・候補） #21": {"json":{"error":"「ロット問い合わせ（LotDsp）の URL」は http:// か https:// で始まる URL を入れてください。","kind":"invalid"},"status":400},
@@ -47,28 +47,28 @@
   "値の読み方（数・URL・決まり・置き場・候補） #33": {"json":{"row":null},"status":200},
   "値の読み方（数・URL・決まり・置き場・候補） #34": {"json":{"error":"「LotDsp を裏で読むブラウザ（空なら Edge を自動で探す）」: ブラウザは msedge・microsoft-edge・microsoft-edge-stable・google-chrome・chrome・chromium・chromium-browser だけを指せます（安全のため、ほかの実行ファイルは起こしません）。","kind":"invalid"},"status":400},
   "値の読み方（数・URL・決まり・置き場・候補） #35": {"json":{"row":{"id":12,"rev":1,"updated_at":"@T(-Ts|0)","updated_by":{"login":"boss","pc":"PC-1"},"値":"/usr/bin/msedge","項目":"lotdsp_import.direct.browser"}},"status":200},
-  "値の読み方（数・URL・決まり・置き場・候補） #4": {"json":{"error":"「品質の元ファイルを確かめる間隔（秒）」は 10〜3600 で入れてください。","kind":"invalid"},"status":400},
-  "値の読み方（数・URL・決まり・置き場・候補） #5": {"json":{"error":"「品質の元ファイルを確かめる間隔（秒）」は 10〜3600 で入れてください。","kind":"invalid"},"status":400},
-  "値の読み方（数・URL・決まり・置き場・候補） #6": {"json":{"error":"「品質の元ファイルを確かめる間隔（秒）」は数で入れてください。","kind":"invalid"},"status":400},
-  "値の読み方（数・URL・決まり・置き場・候補） #7": {"json":{"error":"「品質の元ファイルを確かめる間隔（秒）」は数で入れてください。","kind":"invalid"},"status":400},
-  "値の読み方（数・URL・決まり・置き場・候補） #8": {"json":{"error":"「品質の元ファイルを確かめる間隔（秒）」は数で入れてください。","kind":"invalid"},"status":400},
-  "値の読み方（数・URL・決まり・置き場・候補） #9": {"json":{"error":"「品質の元ファイルを確かめる間隔（秒）」は数で入れてください。","kind":"invalid"},"status":400},
-  "値の読み方（数・URL・決まり・置き場・候補） ファイル": {"local/master_cache/path_settings.json":{"revision":24,"rows":[{"id":1,"rev":3,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"1200","項目":"lot_list.refresh_seconds"},{"id":2,"rev":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"1000","項目":"work_log.refresh_seconds"},{"id":3,"rev":5,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"-0.0","項目":"lot_list.stale_hours"},{"id":4,"rev":2,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"1e-07","項目":"work_log.stale_hours"},{"id":5,"rev":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"https://lot.example/q","項目":"lotdsp_import.url"},{"id":6,"rev":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"実績_*.sqlite3","項目":"work_log.pattern"},{"id":7,"rev":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"\\\\srv\\実績","項目":"work_log.folder"},{"id":8,"rev":2,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":" ","項目":"update.source"},{"id":9,"rev":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"10.5","項目":"schedule.client_ip"},{"id":10,"rev":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"False","項目":"schedule.equipments"},{"id":11,"rev":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"12","項目":"schedule.inspect_keywords"},{"id":12,"rev":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"/usr/bin/msedge","項目":"lotdsp_import.direct.browser"}],"schema":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"}},"share/path_settings.json":{"revision":24,"rows":[{"id":1,"rev":3,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"1200","項目":"lot_list.refresh_seconds"},{"id":2,"rev":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"1000","項目":"work_log.refresh_seconds"},{"id":3,"rev":5,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"-0.0","項目":"lot_list.stale_hours"},{"id":4,"rev":2,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"1e-07","項目":"work_log.stale_hours"},{"id":5,"rev":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"https://lot.example/q","項目":"lotdsp_import.url"},{"id":6,"rev":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"実績_*.sqlite3","項目":"work_log.pattern"},{"id":7,"rev":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"\\\\srv\\実績","項目":"work_log.folder"},{"id":8,"rev":2,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":" ","項目":"update.source"},{"id":9,"rev":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"10.5","項目":"schedule.client_ip"},{"id":10,"rev":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"False","項目":"schedule.equipments"},{"id":11,"rev":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"12","項目":"schedule.inspect_keywords"},{"id":12,"rev":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"/usr/bin/msedge","項目":"lotdsp_import.direct.browser"}],"schema":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"}}},
+  "値の読み方（数・URL・決まり・置き場・候補） #4": {"@same":"887e2ae8164a"},
+  "値の読み方（数・URL・決まり・置き場・候補） #5": {"@same":"887e2ae8164a"},
+  "値の読み方（数・URL・決まり・置き場・候補） #6": {"@same":"c1b69565b034"},
+  "値の読み方（数・URL・決まり・置き場・候補） #7": {"@same":"c1b69565b034"},
+  "値の読み方（数・URL・決まり・置き場・候補） #8": {"@same":"c1b69565b034"},
+  "値の読み方（数・URL・決まり・置き場・候補） #9": {"@same":"c1b69565b034"},
+  "値の読み方（数・URL・決まり・置き場・候補） ファイル": {"local/master_cache/path_settings.json":{"@same":"f582d2949094"},"share/path_settings.json":{"@same":"f582d2949094"}},
   "共有にまだ無い（写しから最初の版） #0": {"json":{"row":{"id":4,"rev":3,"updated_at":"@T(-Ts|0)","updated_by":{"login":"boss","pc":"PC-1"},"値":"写しから","項目":"lot_list.table"}},"status":200},
-  "共有にまだ無い（写しから最初の版） ファイル": {"local/master_cache/path_settings.json":{"revision":4,"rows":[{"id":4,"rev":3,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"写しから","項目":"lot_list.table"}],"schema":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"}},"share/path_settings.json":{"revision":4,"rows":[{"id":4,"rev":3,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"写しから","項目":"lot_list.table"}],"schema":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"}}},
+  "共有にまだ無い（写しから最初の版） ファイル": {"local/master_cache/path_settings.json":{"@same":"68d7b113fe8a"},"share/path_settings.json":{"@same":"68d7b113fe8a"}},
   "前からある行（項目が同じ最初の行・版の無い行・項目の無い行） #0": {"json":{"row":{"id":4,"rev":3,"updated_at":"@T(-Ts|0)","updated_by":{"login":"boss","pc":"PC-1"},"値":"新しい表","項目":"lot_list.table"}},"status":200},
   "前からある行（項目が同じ最初の行・版の無い行・項目の無い行） #1": {"json":{"row":{"id":9,"rev":2,"updated_at":"@T(-Ts|0)","updated_by":{"login":"boss","pc":"PC-1"},"値":"x_*.db","項目":"work_log.pattern"}},"status":200},
   "前からある行（項目が同じ最初の行・版の無い行・項目の無い行） #2": {"json":{"row":{"id":10,"rev":1,"updated_at":"@T(-Ts|0)","updated_by":{"login":"boss","pc":"PC-1"},"値":"30","項目":"lot_list.refresh_seconds"}},"status":200},
   "前からある行（項目が同じ最初の行・版の無い行・項目の無い行） #3": {"json":{"row":null},"status":200},
   "前からある行（項目が同じ最初の行・版の無い行・項目の無い行） #4": {"json":{"row":{"id":2,"rev":8,"updated_at":"@T(-Ts|0)","updated_by":{"login":"boss","pc":"PC-1"},"値":"2 つ目の行","項目":"lot_list.table"}},"status":200},
-  "前からある行（項目が同じ最初の行・版の無い行・項目の無い行） ファイル": {"local/master_cache/path_settings.json":{"revision":8,"rows":[{"id":9,"rev":2,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"x_*.db","項目":"work_log.pattern"},{"id":2,"rev":8,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"2 つ目の行","項目":"lot_list.table"},{"id":5,"rev":1,"値":"項目の無い行"},{"id":10,"rev":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"30","項目":"lot_list.refresh_seconds"}],"schema":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"}},"share/path_settings.json":{"revision":8,"rows":[{"id":9,"rev":2,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"x_*.db","項目":"work_log.pattern"},{"id":2,"rev":8,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"2 つ目の行","項目":"lot_list.table"},{"id":5,"rev":1,"値":"項目の無い行"},{"id":10,"rev":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"30","項目":"lot_list.refresh_seconds"}],"schema":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"}}},
+  "前からある行（項目が同じ最初の行・版の無い行・項目の無い行） ファイル": {"local/master_cache/path_settings.json":{"@same":"0c69a9662500"},"share/path_settings.json":{"@same":"0c69a9662500"}},
   "手元だけ（共有しない PC） #0": {"json":{"row":{"id":4,"rev":3,"updated_at":"@T(-Ts|0)","updated_by":{"login":"v1","pc":"PC-3"},"値":"手元","項目":"lot_list.table"}},"status":200},
   "手元だけ（共有しない PC） #1": {"json":{"row":{"id":10,"rev":1,"updated_at":"@T(-Ts|0)","updated_by":{"login":"v1","pc":"PC-3"},"値":"12.0","項目":"lot_list.stale_hours"}},"status":200},
   "手元だけ（共有しない PC） #2": {"json":{"row":null},"status":200},
   "手元だけ（共有しない PC） ファイル": {"app/data/path_settings.json":[{"id":4,"rev":3,"updated_at":"<t>","updated_by":{"login":"v1","pc":"PC-3"},"値":"手元","項目":"lot_list.table"},{"id":10,"rev":1,"updated_at":"<t>","updated_by":{"login":"v1","pc":"PC-3"},"値":"12.0","項目":"lot_list.stale_hours"}]},
   "書ける段と門番 #0": {"json":{"error":"この PC の権限（一般ユーザー・マスタ編集「部分的編集可」）では管理のマスタ（アクセス権限・タブの権限・データ元）を書き換えられません。","kind":"forbidden"},"status":403},
-  "書ける段と門番 #1": {"json":{"error":"この PC の権限（一般ユーザー・マスタ編集「閲覧のみ」）では管理のマスタ（アクセス権限・タブの権限・データ元）を書き換えられません。","kind":"forbidden"},"status":403},
-  "書ける段と門番 #2": {"json":{"error":"この PC の権限（一般ユーザー・マスタ編集「閲覧のみ」）では管理のマスタ（アクセス権限・タブの権限・データ元）を書き換えられません。","kind":"forbidden"},"status":403},
+  "書ける段と門番 #1": {"@same":"53b170afd7d1"},
+  "書ける段と門番 #2": {"@same":"53b170afd7d1"},
   "書ける段と門番 ファイル": {"local/master_cache/path_settings.json":{"revision":3,"rows":[],"schema":1,"updated_at":"","updated_by":{}},"share/path_settings.json":{"revision":3,"rows":[],"schema":1,"updated_at":"","updated_by":{}}},
   "本文の形 #0": {"json":{"row":null},"status":200},
   "本文の形 #1": {"json":{"row":{"id":1,"rev":1,"updated_at":"@T(-Ts|0)","updated_by":{"login":"boss","pc":"PC-1"},"値":"y","項目":"lot_list.table"}},"status":200},
@@ -80,14 +80,14 @@
   "本文の形 #7": {"json":{"row":{"id":1,"rev":1,"updated_at":"@T(-Ts|0)","updated_by":{"login":"boss","pc":"PC-1"},"値":"base_rev が null","項目":"lot_list.table"}},"status":200},
   "本文の形 #8": {"json":{"row":{"id":1,"rev":2,"updated_at":"@T(-Ts|0)","updated_by":{"login":"boss","pc":"PC-1"},"値":"base_rev が空","項目":"lot_list.table"}},"status":200},
   "本文の形 #9": {"json":{"error":"本文を JSON として読めません。","kind":"body"},"status":400},
-  "本文の形 ファイル": {"local/master_cache/path_settings.json":{"revision":12,"rows":[{"id":1,"rev":2,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"base_rev が空","項目":"lot_list.table"}],"schema":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"}},"share/path_settings.json":{"revision":12,"rows":[{"id":1,"rev":2,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"base_rev が空","項目":"lot_list.table"}],"schema":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"}}},
+  "本文の形 ファイル": {"local/master_cache/path_settings.json":{"@same":"e7fa42e1e391"},"share/path_settings.json":{"@same":"e7fa42e1e391"}},
   "真偽の id（次の id は int(True)+1） #0": {"json":{"row":{"id":2,"rev":1,"updated_at":"@T(-Ts|0)","updated_by":{"login":"boss","pc":"PC-1"},"値":"t","項目":"lot_list.table"}},"status":200},
-  "真偽の id（次の id は int(True)+1） ファイル": {"local/master_cache/path_settings.json":{"revision":4,"rows":[{"id":true,"rev":1,"値":"1","項目":"x"},{"id":2,"rev":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"t","項目":"lot_list.table"}],"schema":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"}},"share/path_settings.json":{"revision":4,"rows":[{"id":true,"rev":1,"値":"1","項目":"x"},{"id":2,"rev":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"t","項目":"lot_list.table"}],"schema":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"}}},
+  "真偽の id（次の id は int(True)+1） ファイル": {"local/master_cache/path_settings.json":{"@same":"042696058395"},"share/path_settings.json":{"@same":"042696058395"}},
   "置き場の行の版・値が読めない（その項目は断る・ほかは置ける） #0": {"json":{"error":"path_settings.json の 1 行目が読めません（版（rev）が読めません（'x'））。ファイルを直すまで保存しません。","kind":"master_unreadable"},"status":503},
   "置き場の行の版・値が読めない（その項目は断る・ほかは置ける） #1": {"json":{"row":{"id":3,"rev":1,"updated_at":"@T(-Ts|0)","updated_by":{"login":"boss","pc":"PC-1"},"値":"y","項目":"lot_list.source"}},"status":200},
   "置き場の行の版・値が読めない（その項目は断る・ほかは置ける） #2": {"json":{"error":"ファイル名の決まり「z」には、設備名の所に * をちょうど 1 つ書いてください（例: 実績_*.sqlite3）。","kind":"invalid"},"status":400},
   "置き場の行の版・値が読めない（その項目は断る・ほかは置ける） #3": {"json":{"row":null},"status":200},
-  "置き場の行の版・値が読めない（その項目は断る・ほかは置ける） ファイル": {"local/master_cache/path_settings.json":{"revision":5,"rows":[{"id":1,"rev":"x","値":"x","項目":"lot_list.table"},{"id":3,"rev":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"y","項目":"lot_list.source"}],"schema":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"}},"share/path_settings.json":{"revision":5,"rows":[{"id":1,"rev":"x","値":"x","項目":"lot_list.table"},{"id":3,"rev":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"y","項目":"lot_list.source"}],"schema":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"}}},
+  "置き場の行の版・値が読めない（その項目は断る・ほかは置ける） ファイル": {"local/master_cache/path_settings.json":{"@same":"9b20ecd50a84"},"share/path_settings.json":{"@same":"9b20ecd50a84"}},
   "足す・直す・消す・行の版 #0": {"json":{"row":{"id":1,"rev":1,"updated_at":"@T(-Ts|0)","updated_by":{"login":"","pc":""},"値":"品質","項目":"lot_list.table"}},"status":200},
   "足す・直す・消す・行の版 #1": {"json":{"row":{"id":1,"rev":2,"updated_at":"@T(-Ts|0)","updated_by":{"login":"","pc":""},"値":"品質2","項目":"lot_list.table"}},"status":200},
   "足す・直す・消す・行の版 #10": {"json":{"row":null},"status":200},
@@ -101,8 +101,8 @@
   "足す・直す・消す・行の版 #3": {"json":{"row":{"id":1,"rev":3,"updated_at":"@T(-Ts|0)","updated_by":{"login":"","pc":""},"値":"全角の版","項目":"lot_list.table"}},"status":200},
   "足す・直す・消す・行の版 #4": {"json":{"row":{"id":1,"rev":4,"updated_at":"@T(-Ts|0)","updated_by":{"login":"","pc":""},"値":"小数の版","項目":"lot_list.table"}},"status":200},
   "足す・直す・消す・行の版 #5": {"json":{"row":{"id":1,"rev":5,"updated_at":"@T(-Ts|0)","updated_by":{"login":"","pc":""},"値":"読めない版は確かめない","項目":"lot_list.table"}},"status":200},
-  "足す・直す・消す・行の版 #6": {"json":{"row":{"id":1,"rev":6,"updated_at":"@T(-Ts|0)","updated_by":{"login":"","pc":""},"値":"問い合わせの版","項目":"lot_list.table"}},"status":200},
-  "足す・直す・消す・行の版 #7": {"json":{"current":{"id":1,"rev":6,"updated_at":"@T(-Ts|0)","updated_by":{"login":"","pc":""},"値":"問い合わせの版","項目":"lot_list.table"},"error":"この行は、開いたあとに ほかの PC が変更しました（@T(- m|-42)）。","kind":"conflict"},"status":409},
+  "足す・直す・消す・行の版 #6": {"json":{"row":{"@same":"785d8747907a"}},"status":200},
+  "足す・直す・消す・行の版 #7": {"json":{"current":{"@same":"785d8747907a"},"error":"この行は、開いたあとに ほかの PC が変更しました（@T(- m|-42)）。","kind":"conflict"},"status":409},
   "足す・直す・消す・行の版 #8": {"json":{"row":null},"status":200},
   "足す・直す・消す・行の版 #9": {"json":{"row":null},"status":200},
   "足す・直す・消す・行の版 ファイル": {"local/master_cache/path_settings.json":{"revision":14,"rows":[],"schema":1,"updated_at":"<t>","updated_by":{"login":"","pc":""}},"share/path_settings.json":{"revision":14,"rows":[],"schema":1,"updated_at":"<t>","updated_by":{"login":"","pc":""}}}
@@ -112,107 +112,322 @@
  "oracle": {
   "scenarios": [
    {
-    "conf": {"place":{"cache":"@WORK/s0/rs/local/master_cache","data":"@WORK/s0/rs/app/data","defaults":"@REPO/program/app/master_defaults","lockTtl":20.0,"presence":"@WORK/s0/rs/share/presence_tpa","refreshSeconds":0.0,"shareDir":"@WORK/s0/rs/share","shared":["access_permissions","app_seeds","conversion_defaults","conversions","dashboard_settings","dashboards","data_sources","display_formats","equipment_groups","equipment_master","path_settings","pivot_presets","pivot_quick","roll_master","shift_patterns","tab_access","ui_defaults","work_log_files"]},"who":{"key":"_@_-06d90d","login":"","pc":"","pcSource":"試験"}},
+    "conf": {
+     "place": {"cache":"@WORK/s0/rs/local/master_cache","data":"@WORK/s0/rs/app/data","defaults":"@REPO/program/app/master_defaults","lockTtl":20.0,"presence":"@WORK/s0/rs/share/presence_tpa","refreshSeconds":0.0,"shareDir":"@WORK/s0/rs/share","shared":{"@same":"756f30240b75"}},
+     "who": {"key":"_@_-06d90d","login":"","pc":"","pcSource":"試験"}
+    },
     "delegates": [],
     "name": "足す・直す・消す・行の版",
     "py": "@WORK/s0/py",
     "rs": "@WORK/s0/rs",
-    "steps": [{"body":"{\"value\": \" 品質 \"}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \"品質2\", \"base_rev\": 1}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \"古い版\", \"base_rev\": 1}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \"全角の版\", \"base_rev\": \"２\"}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \"小数の版\", \"base_rev\": 3.9}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \"読めない版は確かめない\", \"base_rev\": \"x\"}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \"問い合わせの版\"}","method":"PUT","path":"/api/settings/lot_list.table","query":"rev=5","who":["boss","PC-1"]},{"body":"{\"value\": \"大きな版\", \"base_rev\": \"99999999999999999999\"}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \"\"}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \"   \"}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},{"body":"{\"value\": null, \"base_rev\": 0}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \"x\", \"base_rev\": 3}","method":"PUT","path":"/api/settings/lot_list.source","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \"\\\"C:\\\\共有\\\\品質.sqlite3\\\"\", \"base_rev\": 0}","method":"PUT","path":"/api/settings/lot_list.source","query":"","who":["boss","PC-1"]},{"body":"{\"value\": null, \"base_rev\": true}","method":"PUT","path":"/api/settings/lot_list.source","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \"x\"}","method":"PUT","path":"/api/settings/知らない.項目","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \"x\"}","method":"PUT","path":"/api/settings/lot_list.table/x","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \"x\"}","method":"PUT","path":"/api/settings/check","query":"","who":["boss","PC-1"]}],
-    "storeWho": {"login":"","pc":""}
+    "steps": [
+     {"body":"{\"value\": \" 品質 \"}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \"品質2\", \"base_rev\": 1}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \"古い版\", \"base_rev\": 1}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \"全角の版\", \"base_rev\": \"２\"}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \"小数の版\", \"base_rev\": 3.9}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \"読めない版は確かめない\", \"base_rev\": \"x\"}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \"問い合わせの版\"}","method":"PUT","path":"/api/settings/lot_list.table","query":"rev=5","who":["boss","PC-1"]},
+     {"body":"{\"value\": \"大きな版\", \"base_rev\": \"99999999999999999999\"}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \"\"}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \"   \"}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": null, \"base_rev\": 0}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \"x\", \"base_rev\": 3}","method":"PUT","path":"/api/settings/lot_list.source","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \"\\\"C:\\\\共有\\\\品質.sqlite3\\\"\", \"base_rev\": 0}","method":"PUT","path":"/api/settings/lot_list.source","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": null, \"base_rev\": true}","method":"PUT","path":"/api/settings/lot_list.source","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \"x\"}","method":"PUT","path":"/api/settings/知らない.項目","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \"x\"}","method":"PUT","path":"/api/settings/lot_list.table/x","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \"x\"}","method":"PUT","path":"/api/settings/check","query":"","who":["boss","PC-1"]}
+    ],
+    "storeWho": {
+     "login": "",
+     "pc": ""
+    }
    },
    {
-    "conf": {"place":{"cache":"@WORK/s1/rs/local/master_cache","data":"@WORK/s1/rs/app/data","defaults":"@REPO/program/app/master_defaults","lockTtl":20.0,"presence":"@WORK/s1/rs/share/presence_tpa","refreshSeconds":0.0,"shareDir":"@WORK/s1/rs/share","shared":["access_permissions","app_seeds","conversion_defaults","conversions","dashboard_settings","dashboards","data_sources","display_formats","equipment_groups","equipment_master","path_settings","pivot_presets","pivot_quick","roll_master","shift_patterns","tab_access","ui_defaults","work_log_files"]},"who":{"key":"PC-1@boss","login":"boss","pc":"PC-1","pcSource":"試験"}},
+    "conf": {
+     "place": {"cache":"@WORK/s1/rs/local/master_cache","data":"@WORK/s1/rs/app/data","defaults":"@REPO/program/app/master_defaults","lockTtl":20.0,"presence":"@WORK/s1/rs/share/presence_tpa","refreshSeconds":0.0,"shareDir":"@WORK/s1/rs/share","shared":{"@same":"756f30240b75"}},
+     "who": {"key":"PC-1@boss","login":"boss","pc":"PC-1","pcSource":"試験"}
+    },
     "delegates": [],
     "name": "値の読み方（数・URL・決まり・置き場・候補）",
     "py": "@WORK/s1/py",
     "rs": "@WORK/s1/rs",
-    "steps": [{"body":"{\"value\": 60}","method":"PUT","path":"/api/settings/lot_list.refresh_seconds","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \"６０.0\"}","method":"PUT","path":"/api/settings/lot_list.refresh_seconds","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \" 1_200 \"}","method":"PUT","path":"/api/settings/lot_list.refresh_seconds","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \"10.5\"}","method":"PUT","path":"/api/settings/lot_list.refresh_seconds","query":"","who":["boss","PC-1"]},{"body":"{\"value\": 5}","method":"PUT","path":"/api/settings/lot_list.refresh_seconds","query":"","who":["boss","PC-1"]},{"body":"{\"value\": 3601}","method":"PUT","path":"/api/settings/lot_list.refresh_seconds","query":"","who":["boss","PC-1"]},{"body":"{\"value\": true}","method":"PUT","path":"/api/settings/lot_list.refresh_seconds","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \"nan\"}","method":"PUT","path":"/api/settings/lot_list.refresh_seconds","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \"inf\"}","method":"PUT","path":"/api/settings/lot_list.refresh_seconds","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \"abc\"}","method":"PUT","path":"/api/settings/lot_list.refresh_seconds","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \"1e400\"}","method":"PUT","path":"/api/settings/lot_list.refresh_seconds","query":"","who":["boss","PC-1"]},{"body":"{\"value\": 1000.0}","method":"PUT","path":"/api/settings/work_log.refresh_seconds","query":"","who":["boss","PC-1"]},{"body":"{\"value\": 36}","method":"PUT","path":"/api/settings/lot_list.stale_hours","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \"1e1\"}","method":"PUT","path":"/api/settings/lot_list.stale_hours","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \"１２０\"}","method":"PUT","path":"/api/settings/lot_list.stale_hours","query":"","who":["boss","PC-1"]},{"body":"{\"value\": 0.1}","method":"PUT","path":"/api/settings/lot_list.stale_hours","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \"-0\"}","method":"PUT","path":"/api/settings/lot_list.stale_hours","query":"","who":["boss","PC-1"]},{"body":"{\"value\": 1440.0}","method":"PUT","path":"/api/settings/work_log.stale_hours","query":"","who":["boss","PC-1"]},{"body":"{\"value\": 1440.5}","method":"PUT","path":"/api/settings/work_log.stale_hours","query":"","who":["boss","PC-1"]},{"body":"{\"value\": -1}","method":"PUT","path":"/api/settings/work_log.stale_hours","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \"1e-7\"}","method":"PUT","path":"/api/settings/work_log.stale_hours","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \"ftp://x\"}","method":"PUT","path":"/api/settings/lotdsp_import.url","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \" https://lot.example/q \"}","method":"PUT","path":"/api/settings/lotdsp_import.url","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \"HTTP://x\"}","method":"PUT","path":"/api/settings/schedule.cm3_base_url","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \"a*b*\"}","method":"PUT","path":"/api/settings/work_log.pattern","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \"実績\"}","method":"PUT","path":"/api/settings/work_log.pattern","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \" 実績_*.sqlite3 \"}","method":"PUT","path":"/api/settings/work_log.pattern","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \" \\\"\\\\\\\\srv\\\\実績\\\" \"}","method":"PUT","path":"/api/settings/work_log.folder","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \"\\\"a\\\"; b\\n\\\"c\\\" ;;\"}","method":"PUT","path":"/api/settings/update.source","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \" ; \\\" \\\" \"}","method":"PUT","path":"/api/settings/update.source","query":"","who":["boss","PC-1"]},{"body":"{\"value\": 10.5}","method":"PUT","path":"/api/settings/schedule.client_ip","query":"","who":["boss","PC-1"]},{"body":"{\"value\": false}","method":"PUT","path":"/api/settings/schedule.equipments","query":"","who":["boss","PC-1"]},{"body":"{\"value\": 12}","method":"PUT","path":"/api/settings/schedule.inspect_keywords","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \"  \"}","method":"PUT","path":"/api/settings/lotdsp_import.direct.browser","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \"C:\\\\x.exe\"}","method":"PUT","path":"/api/settings/lotdsp_import.direct.browser","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \" \\\"/usr/bin/msedge\\\" \"}","method":"PUT","path":"/api/settings/lotdsp_import.direct.browser","query":"","who":["boss","PC-1"]}],
-    "storeWho": {"login":"boss","pc":"PC-1"}
+    "steps": [
+     {"body":"{\"value\": 60}","method":"PUT","path":"/api/settings/lot_list.refresh_seconds","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \"６０.0\"}","method":"PUT","path":"/api/settings/lot_list.refresh_seconds","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \" 1_200 \"}","method":"PUT","path":"/api/settings/lot_list.refresh_seconds","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \"10.5\"}","method":"PUT","path":"/api/settings/lot_list.refresh_seconds","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": 5}","method":"PUT","path":"/api/settings/lot_list.refresh_seconds","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": 3601}","method":"PUT","path":"/api/settings/lot_list.refresh_seconds","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": true}","method":"PUT","path":"/api/settings/lot_list.refresh_seconds","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \"nan\"}","method":"PUT","path":"/api/settings/lot_list.refresh_seconds","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \"inf\"}","method":"PUT","path":"/api/settings/lot_list.refresh_seconds","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \"abc\"}","method":"PUT","path":"/api/settings/lot_list.refresh_seconds","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \"1e400\"}","method":"PUT","path":"/api/settings/lot_list.refresh_seconds","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": 1000.0}","method":"PUT","path":"/api/settings/work_log.refresh_seconds","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": 36}","method":"PUT","path":"/api/settings/lot_list.stale_hours","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \"1e1\"}","method":"PUT","path":"/api/settings/lot_list.stale_hours","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \"１２０\"}","method":"PUT","path":"/api/settings/lot_list.stale_hours","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": 0.1}","method":"PUT","path":"/api/settings/lot_list.stale_hours","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \"-0\"}","method":"PUT","path":"/api/settings/lot_list.stale_hours","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": 1440.0}","method":"PUT","path":"/api/settings/work_log.stale_hours","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": 1440.5}","method":"PUT","path":"/api/settings/work_log.stale_hours","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": -1}","method":"PUT","path":"/api/settings/work_log.stale_hours","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \"1e-7\"}","method":"PUT","path":"/api/settings/work_log.stale_hours","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \"ftp://x\"}","method":"PUT","path":"/api/settings/lotdsp_import.url","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \" https://lot.example/q \"}","method":"PUT","path":"/api/settings/lotdsp_import.url","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \"HTTP://x\"}","method":"PUT","path":"/api/settings/schedule.cm3_base_url","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \"a*b*\"}","method":"PUT","path":"/api/settings/work_log.pattern","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \"実績\"}","method":"PUT","path":"/api/settings/work_log.pattern","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \" 実績_*.sqlite3 \"}","method":"PUT","path":"/api/settings/work_log.pattern","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \" \\\"\\\\\\\\srv\\\\実績\\\" \"}","method":"PUT","path":"/api/settings/work_log.folder","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \"\\\"a\\\"; b\\n\\\"c\\\" ;;\"}","method":"PUT","path":"/api/settings/update.source","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \" ; \\\" \\\" \"}","method":"PUT","path":"/api/settings/update.source","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": 10.5}","method":"PUT","path":"/api/settings/schedule.client_ip","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": false}","method":"PUT","path":"/api/settings/schedule.equipments","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": 12}","method":"PUT","path":"/api/settings/schedule.inspect_keywords","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \"  \"}","method":"PUT","path":"/api/settings/lotdsp_import.direct.browser","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \"C:\\\\x.exe\"}","method":"PUT","path":"/api/settings/lotdsp_import.direct.browser","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \" \\\"/usr/bin/msedge\\\" \"}","method":"PUT","path":"/api/settings/lotdsp_import.direct.browser","query":"","who":["boss","PC-1"]}
+    ],
+    "storeWho": {
+     "login": "boss",
+     "pc": "PC-1"
+    }
    },
    {
-    "conf": {"place":{"cache":"@WORK/s2/rs/local/master_cache","data":"@WORK/s2/rs/app/data","defaults":"@REPO/program/app/master_defaults","lockTtl":20.0,"presence":"@WORK/s2/rs/share/presence_tpa","refreshSeconds":0.0,"shareDir":"@WORK/s2/rs/share","shared":["access_permissions","app_seeds","conversion_defaults","conversions","dashboard_settings","dashboards","data_sources","display_formats","equipment_groups","equipment_master","path_settings","pivot_presets","pivot_quick","roll_master","shift_patterns","tab_access","ui_defaults","work_log_files"]},"who":{"key":"PC-1@boss","login":"boss","pc":"PC-1","pcSource":"試験"}},
+    "conf": {
+     "place": {"cache":"@WORK/s2/rs/local/master_cache","data":"@WORK/s2/rs/app/data","defaults":"@REPO/program/app/master_defaults","lockTtl":20.0,"presence":"@WORK/s2/rs/share/presence_tpa","refreshSeconds":0.0,"shareDir":"@WORK/s2/rs/share","shared":{"@same":"756f30240b75"}},
+     "who": {"key":"PC-1@boss","login":"boss","pc":"PC-1","pcSource":"試験"}
+    },
     "delegates": [],
     "name": "本文の形",
     "py": "@WORK/s2/py",
     "rs": "@WORK/s2/rs",
-    "steps": [{"body":"0","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \"y\"}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},{"body":"","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \"z\"}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},{"body":"null","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \"w\"}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},{"body":"[]","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \"base_rev が null\", \"base_rev\": null}","method":"PUT","path":"/api/settings/lot_list.table","query":"rev=99","who":["boss","PC-1"]},{"body":"{\"value\": \"base_rev が空\", \"base_rev\": \"\"}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},{"body":"{壊れた","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]}],
-    "storeWho": {"login":"boss","pc":"PC-1"}
+    "steps": [
+     {"body":"0","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \"y\"}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},
+     {"body":"","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \"z\"}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},
+     {"body":"null","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \"w\"}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},
+     {"body":"[]","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \"base_rev が null\", \"base_rev\": null}","method":"PUT","path":"/api/settings/lot_list.table","query":"rev=99","who":["boss","PC-1"]},
+     {"body":"{\"value\": \"base_rev が空\", \"base_rev\": \"\"}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},
+     {"body":"{壊れた","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]}
+    ],
+    "storeWho": {
+     "login": "boss",
+     "pc": "PC-1"
+    }
    },
    {
-    "conf": {"place":{"cache":"@WORK/s3/rs/local/master_cache","data":"@WORK/s3/rs/app/data","defaults":"@REPO/program/app/master_defaults","lockTtl":20.0,"presence":"@WORK/s3/rs/share/presence_tpa","refreshSeconds":0.0,"shareDir":"@WORK/s3/rs/share","shared":["access_permissions","app_seeds","conversion_defaults","conversions","dashboard_settings","dashboards","data_sources","display_formats","equipment_groups","equipment_master","path_settings","pivot_presets","pivot_quick","roll_master","shift_patterns","tab_access","ui_defaults","work_log_files"]},"who":{"key":"PC-1@boss","login":"boss","pc":"PC-1","pcSource":"試験"}},
+    "conf": {
+     "place": {"cache":"@WORK/s3/rs/local/master_cache","data":"@WORK/s3/rs/app/data","defaults":"@REPO/program/app/master_defaults","lockTtl":20.0,"presence":"@WORK/s3/rs/share/presence_tpa","refreshSeconds":0.0,"shareDir":"@WORK/s3/rs/share","shared":{"@same":"756f30240b75"}},
+     "who": {"key":"PC-1@boss","login":"boss","pc":"PC-1","pcSource":"試験"}
+    },
     "delegates": [],
     "name": "前からある行（項目が同じ最初の行・版の無い行・項目の無い行）",
     "py": "@WORK/s3/py",
     "rs": "@WORK/s3/rs",
-    "steps": [{"body":"{\"value\": \"新しい表\", \"base_rev\": 2}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \"x_*.db\", \"base_rev\": 1}","method":"PUT","path":"/api/settings/work_log.pattern","query":"","who":["boss","PC-1"]},{"body":"{\"value\": 30}","method":"PUT","path":"/api/settings/lot_list.refresh_seconds","query":"","who":["boss","PC-1"]},{"body":"{\"value\": null, \"base_rev\": 3}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \"2 つ目の行\", \"base_rev\": 7}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]}],
-    "storeWho": {"login":"boss","pc":"PC-1"}
+    "steps": [
+     {"body":"{\"value\": \"新しい表\", \"base_rev\": 2}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \"x_*.db\", \"base_rev\": 1}","method":"PUT","path":"/api/settings/work_log.pattern","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": 30}","method":"PUT","path":"/api/settings/lot_list.refresh_seconds","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": null, \"base_rev\": 3}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \"2 つ目の行\", \"base_rev\": 7}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]}
+    ],
+    "storeWho": {
+     "login": "boss",
+     "pc": "PC-1"
+    }
    },
    {
-    "conf": {"place":{"cache":"@WORK/s4/rs/local/master_cache","data":"@WORK/s4/rs/app/data","defaults":"@REPO/program/app/master_defaults","lockTtl":20.0,"presence":"@WORK/s4/rs/share/presence_tpa","refreshSeconds":0.0,"shareDir":"@WORK/s4/rs/share","shared":["access_permissions","app_seeds","conversion_defaults","conversions","dashboard_settings","dashboards","data_sources","display_formats","equipment_groups","equipment_master","path_settings","pivot_presets","pivot_quick","roll_master","shift_patterns","tab_access","ui_defaults","work_log_files"]},"who":{"key":"PC-1@boss","login":"boss","pc":"PC-1","pcSource":"試験"}},
+    "conf": {
+     "place": {"cache":"@WORK/s4/rs/local/master_cache","data":"@WORK/s4/rs/app/data","defaults":"@REPO/program/app/master_defaults","lockTtl":20.0,"presence":"@WORK/s4/rs/share/presence_tpa","refreshSeconds":0.0,"shareDir":"@WORK/s4/rs/share","shared":{"@same":"756f30240b75"}},
+     "who": {"key":"PC-1@boss","login":"boss","pc":"PC-1","pcSource":"試験"}
+    },
     "delegates": [],
     "name": "真偽の id（次の id は int(True)+1）",
     "py": "@WORK/s4/py",
     "rs": "@WORK/s4/rs",
-    "steps": [{"body":"{\"value\": \"t\"}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]}],
-    "storeWho": {"login":"boss","pc":"PC-1"}
+    "steps": [
+     {"body":"{\"value\": \"t\"}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]}
+    ],
+    "storeWho": {
+     "login": "boss",
+     "pc": "PC-1"
+    }
    },
    {
-    "conf": {"place":{"cache":"@WORK/s5/rs/local/master_cache","data":"@WORK/s5/rs/app/data","defaults":"@REPO/program/app/master_defaults","lockTtl":20.0,"presence":"@WORK/s5/rs/share/presence_tpa","refreshSeconds":0.0,"shareDir":"@WORK/s5/rs/share","shared":["access_permissions","app_seeds","conversion_defaults","conversions","dashboard_settings","dashboards","data_sources","display_formats","equipment_groups","equipment_master","path_settings","pivot_presets","pivot_quick","roll_master","shift_patterns","tab_access","ui_defaults","work_log_files"]},"who":{"key":"PC-1@boss","login":"boss","pc":"PC-1","pcSource":"試験"}},
+    "conf": {
+     "place": {"cache":"@WORK/s5/rs/local/master_cache","data":"@WORK/s5/rs/app/data","defaults":"@REPO/program/app/master_defaults","lockTtl":20.0,"presence":"@WORK/s5/rs/share/presence_tpa","refreshSeconds":0.0,"shareDir":"@WORK/s5/rs/share","shared":{"@same":"756f30240b75"}},
+     "who": {"key":"PC-1@boss","login":"boss","pc":"PC-1","pcSource":"試験"}
+    },
     "delegates": [],
     "name": "Python に任せる形（表でない本文・並びの値・読めない本文・数字でない版・百分率符号）",
     "py": "@WORK/s5/py",
     "rs": "@WORK/s5/rs",
-    "steps": [{"body":"[1]","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},{"body":"\"x\"","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},{"body":"5","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},{"body":"{\"value\": [1, 2]}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},{"body":"{\"value\": {\"a\": 1}}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},{"body":"{\"value\": NaN}","method":"PUT","path":"/api/settings/lot_list.refresh_seconds","query":"","who":["boss","PC-1"]},{"body":"{\"value\": 1e400}","method":"PUT","path":"/api/settings/lot_list.refresh_seconds","query":"","who":["boss","PC-1"]},{"body":"{\"value\": 99999999999999999999}","method":"PUT","path":"/api/settings/lot_list.refresh_seconds","query":"","who":["boss","PC-1"],"window":true},{"body":"{\"value\": 123456789012345678901234567890}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"],"window":true},{"body":"{\"value\": -0}","method":"PUT","path":"/api/settings/lot_list.refresh_seconds","query":"","who":["boss","PC-1"],"window":true},{"body":"{\"value\": \"y\", \"base_rev\": \"²\"}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"],"window":true},{"body":"{\"value\": \"y\"}","method":"PUT","path":"/api/settings/lot%5Flist.table","query":"","who":["boss","PC-1"],"window":true}],
-    "storeWho": {"login":"boss","pc":"PC-1"}
+    "steps": [
+     {"body":"[1]","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},
+     {"body":"\"x\"","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},
+     {"body":"5","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": [1, 2]}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": {\"a\": 1}}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": NaN}","method":"PUT","path":"/api/settings/lot_list.refresh_seconds","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": 1e400}","method":"PUT","path":"/api/settings/lot_list.refresh_seconds","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": 99999999999999999999}","method":"PUT","path":"/api/settings/lot_list.refresh_seconds","query":"","who":["boss","PC-1"],"window":true},
+     {"body":"{\"value\": 123456789012345678901234567890}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"],"window":true},
+     {"body":"{\"value\": -0}","method":"PUT","path":"/api/settings/lot_list.refresh_seconds","query":"","who":["boss","PC-1"],"window":true},
+     {"body":"{\"value\": \"y\", \"base_rev\": \"²\"}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"],"window":true},
+     {"body":"{\"value\": \"y\"}","method":"PUT","path":"/api/settings/lot%5Flist.table","query":"","who":["boss","PC-1"],"window":true}
+    ],
+    "storeWho": {
+     "login": "boss",
+     "pc": "PC-1"
+    }
    },
    {
-    "conf": {"place":{"cache":"@WORK/s6/rs/local/master_cache","data":"@WORK/s6/rs/app/data","defaults":"@REPO/program/app/master_defaults","lockTtl":20.0,"presence":"@WORK/s6/rs/share/presence_tpa","refreshSeconds":0.0,"shareDir":"@WORK/s6/rs/share","shared":["access_permissions","app_seeds","conversion_defaults","conversions","dashboard_settings","dashboards","data_sources","display_formats","equipment_groups","equipment_master","path_settings","pivot_presets","pivot_quick","roll_master","shift_patterns","tab_access","ui_defaults","work_log_files"]},"who":{"key":"PC-1@boss","login":"boss","pc":"PC-1","pcSource":"試験"}},
+    "conf": {
+     "place": {"cache":"@WORK/s6/rs/local/master_cache","data":"@WORK/s6/rs/app/data","defaults":"@REPO/program/app/master_defaults","lockTtl":20.0,"presence":"@WORK/s6/rs/share/presence_tpa","refreshSeconds":0.0,"shareDir":"@WORK/s6/rs/share","shared":{"@same":"756f30240b75"}},
+     "who": {"key":"PC-1@boss","login":"boss","pc":"PC-1","pcSource":"試験"}
+    },
     "delegates": [],
     "name": "置き場の行の版・値が読めない（その項目は断る・ほかは置ける）",
     "py": "@WORK/s6/py",
     "rs": "@WORK/s6/rs",
-    "steps": [{"body":"{\"value\": \"y\"}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"],"window":true},{"body":"{\"value\": \"y\"}","method":"PUT","path":"/api/settings/lot_list.source","query":"","who":["boss","PC-1"],"window":true},{"body":"{\"value\": \"z\"}","method":"PUT","path":"/api/settings/work_log.pattern","query":"","who":["boss","PC-1"],"window":true},{"body":"{\"value\": null}","method":"PUT","path":"/api/settings/work_log.pattern","query":"","who":["boss","PC-1"],"window":true}],
-    "storeWho": {"login":"boss","pc":"PC-1"}
+    "steps": [
+     {"body":"{\"value\": \"y\"}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"],"window":true},
+     {"body":"{\"value\": \"y\"}","method":"PUT","path":"/api/settings/lot_list.source","query":"","who":["boss","PC-1"],"window":true},
+     {"body":"{\"value\": \"z\"}","method":"PUT","path":"/api/settings/work_log.pattern","query":"","who":["boss","PC-1"],"window":true},
+     {"body":"{\"value\": null}","method":"PUT","path":"/api/settings/work_log.pattern","query":"","who":["boss","PC-1"],"window":true}
+    ],
+    "storeWho": {
+     "login": "boss",
+     "pc": "PC-1"
+    }
    },
    {
-    "conf": {"place":{"cache":"@WORK/s7/rs/local/master_cache","data":"@WORK/s7/rs/app/data","defaults":"@REPO/program/app/master_defaults","lockTtl":20.0,"presence":"@WORK/s7/rs/share/presence_tpa","refreshSeconds":0.0,"shareDir":"@WORK/s7/rs/share","shared":["access_permissions","app_seeds","conversion_defaults","conversions","dashboard_settings","dashboards","data_sources","display_formats","equipment_groups","equipment_master","path_settings","pivot_presets","pivot_quick","roll_master","shift_patterns","tab_access","ui_defaults","work_log_files"]},"who":{"key":"PC-1@boss","login":"boss","pc":"PC-1","pcSource":"試験"}},
+    "conf": {
+     "place": {"cache":"@WORK/s7/rs/local/master_cache","data":"@WORK/s7/rs/app/data","defaults":"@REPO/program/app/master_defaults","lockTtl":20.0,"presence":"@WORK/s7/rs/share/presence_tpa","refreshSeconds":0.0,"shareDir":"@WORK/s7/rs/share","shared":{"@same":"756f30240b75"}},
+     "who": {"key":"PC-1@boss","login":"boss","pc":"PC-1","pcSource":"試験"}
+    },
     "delegates": [],
     "name": "書ける段と門番",
     "py": "@WORK/s7/py",
     "rs": "@WORK/s7/rs",
-    "steps": [{"body":"{\"value\": \"部分的編集可\"}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["p1","PC-2"]},{"body":"{\"value\": \"閲覧のみは書けない\"}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["v1","PC-3"]},{"body":"{\"value\": \"x\"}","method":"PUT","path":"/api/settings/知らない","query":"","who":["v1","PC-3"]}],
-    "storeWho": {"login":"boss","pc":"PC-1"}
+    "steps": [
+     {"body":"{\"value\": \"部分的編集可\"}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["p1","PC-2"]},
+     {"body":"{\"value\": \"閲覧のみは書けない\"}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["v1","PC-3"]},
+     {"body":"{\"value\": \"x\"}","method":"PUT","path":"/api/settings/知らない","query":"","who":["v1","PC-3"]}
+    ],
+    "storeWho": {
+     "login": "boss",
+     "pc": "PC-1"
+    }
    },
    {
-    "conf": {"place":{"cache":"@WORK/s8/rs/local/master_cache","data":"@WORK/s8/rs/app/data","defaults":"@REPO/program/app/master_defaults","lockTtl":20.0,"presence":"@WORK/s8/rs/local/presence","refreshSeconds":0.0,"shareDir":"","shared":["access_permissions","app_seeds","conversion_defaults","conversions","dashboard_settings","dashboards","data_sources","display_formats","equipment_groups","equipment_master","path_settings","pivot_presets","pivot_quick","roll_master","shift_patterns","tab_access","ui_defaults","work_log_files"]},"who":{"key":"PC-3@v1","login":"v1","pc":"PC-3","pcSource":"試験"}},
+    "conf": {
+     "place": {"cache":"@WORK/s8/rs/local/master_cache","data":"@WORK/s8/rs/app/data","defaults":"@REPO/program/app/master_defaults","lockTtl":20.0,"presence":"@WORK/s8/rs/local/presence","refreshSeconds":0.0,"shareDir":"","shared":{"@same":"756f30240b75"}},
+     "who": {"key":"PC-3@v1","login":"v1","pc":"PC-3","pcSource":"試験"}
+    },
     "delegates": [],
     "name": "手元だけ（共有しない PC）",
     "py": "@WORK/s8/py",
     "rs": "@WORK/s8/rs",
-    "steps": [{"body":"{\"value\": \"手元\", \"base_rev\": 2}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},{"body":"{\"value\": 12}","method":"PUT","path":"/api/settings/lot_list.stale_hours","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \"\"}","method":"PUT","path":"/api/settings/work_log.pattern","query":"","who":["boss","PC-1"]}],
-    "storeWho": {"login":"v1","pc":"PC-3"}
+    "steps": [
+     {"body":"{\"value\": \"手元\", \"base_rev\": 2}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": 12}","method":"PUT","path":"/api/settings/lot_list.stale_hours","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \"\"}","method":"PUT","path":"/api/settings/work_log.pattern","query":"","who":["boss","PC-1"]}
+    ],
+    "storeWho": {
+     "login": "v1",
+     "pc": "PC-3"
+    }
    },
    {
-    "conf": {"place":{"cache":"@WORK/s9/rs/local/master_cache","data":"@WORK/s9/rs/app/data","defaults":"@REPO/program/app/master_defaults","lockTtl":20.0,"presence":"@WORK/s9/rs/share/presence_tpa","refreshSeconds":0.0,"shareDir":"@WORK/s9/rs/share","shared":["access_permissions","app_seeds","conversion_defaults","conversions","dashboard_settings","dashboards","data_sources","display_formats","equipment_groups","equipment_master","path_settings","pivot_presets","pivot_quick","roll_master","shift_patterns","tab_access","ui_defaults","work_log_files"]},"who":{"key":"PC-1@boss","login":"boss","pc":"PC-1","pcSource":"試験"}},
+    "conf": {
+     "place": {"cache":"@WORK/s9/rs/local/master_cache","data":"@WORK/s9/rs/app/data","defaults":"@REPO/program/app/master_defaults","lockTtl":20.0,"presence":"@WORK/s9/rs/share/presence_tpa","refreshSeconds":0.0,"shareDir":"@WORK/s9/rs/share","shared":{"@same":"756f30240b75"}},
+     "who": {"key":"PC-1@boss","login":"boss","pc":"PC-1","pcSource":"試験"}
+    },
     "delegates": [],
     "name": "共有にまだ無い（写しから最初の版）",
     "py": "@WORK/s9/py",
     "rs": "@WORK/s9/rs",
-    "steps": [{"body":"{\"value\": \"写しから\", \"base_rev\": 2}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]}],
-    "storeWho": {"login":"boss","pc":"PC-1"}
+    "steps": [
+     {"body":"{\"value\": \"写しから\", \"base_rev\": 2}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]}
+    ],
+    "storeWho": {
+     "login": "boss",
+     "pc": "PC-1"
+    }
    },
    {
-    "conf": {"place":{"cache":"@WORK/s10/rs/local/master_cache","data":"@WORK/s10/rs/app/data","defaults":"@REPO/program/app/master_defaults","lockTtl":20.0,"presence":"@WORK/s10/rs/share/presence_tpa","refreshSeconds":0.0,"shareDir":"@WORK/s10/rs/share","shared":["access_permissions","app_seeds","conversion_defaults","conversions","dashboard_settings","dashboards","data_sources","display_formats","equipment_groups","equipment_master","path_settings","pivot_presets","pivot_quick","roll_master","shift_patterns","tab_access","ui_defaults","work_log_files"]},"who":{"key":"PC-1@boss","login":"boss","pc":"PC-1","pcSource":"試験"}},
+    "conf": {
+     "place": {"cache":"@WORK/s10/rs/local/master_cache","data":"@WORK/s10/rs/app/data","defaults":"@REPO/program/app/master_defaults","lockTtl":20.0,"presence":"@WORK/s10/rs/share/presence_tpa","refreshSeconds":0.0,"shareDir":"@WORK/s10/rs/share","shared":{"@same":"756f30240b75"}},
+     "who": {"key":"PC-1@boss","login":"boss","pc":"PC-1","pcSource":"試験"}
+    },
     "delegates": [],
     "name": "ほかの PC が保存している途中（錠）",
     "py": "@WORK/s10/py",
     "rs": "@WORK/s10/rs",
-    "steps": [{"body":"{\"value\": \"錠\", \"base_rev\": 2}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},{"body":"{\"value\": \"x\"}","method":"PUT","path":"/api/settings/lot_list.refresh_seconds","query":"","who":["boss","PC-1"]}],
-    "storeWho": {"login":"boss","pc":"PC-1"}
+    "steps": [
+     {"body":"{\"value\": \"錠\", \"base_rev\": 2}","method":"PUT","path":"/api/settings/lot_list.table","query":"","who":["boss","PC-1"]},
+     {"body":"{\"value\": \"x\"}","method":"PUT","path":"/api/settings/lot_list.refresh_seconds","query":"","who":["boss","PC-1"]}
+    ],
+    "storeWho": {
+     "login": "boss",
+     "pc": "PC-1"
+    }
    }
   ]
  },
  "os": "posix",
+ "parts": {
+  "042696058395": {"revision":4,"rows":{"@same":"53c0241a2fd1"},"schema":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"}},
+  "06d5c0a9b76c": {"id":12,"rev":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"/usr/bin/msedge","項目":"lotdsp_import.direct.browser"},
+  "0b08c48ab828": {"json":{"@same":"c950278f4377"},"status":400},
+  "0c69a9662500": {"revision":8,"rows":{"@same":"2d56cdfb48a6"},"schema":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"}},
+  "1f6f8644e924": {"error":"「実績の元データが古いと警告するまで（時間）」は 0〜1440 で入れてください。","kind":"invalid"},
+  "2c3833f99d7a": {"id":7,"rev":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"\\\\srv\\実績","項目":"work_log.folder"},
+  "2d56cdfb48a6": [{"id":9,"rev":2,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"x_*.db","項目":"work_log.pattern"},{"@same":"b110a3a4bb40"},{"id":5,"rev":1,"値":"項目の無い行"},{"@same":"d601daf96395"}],
+  "2ee7e9ea7f70": {"id":3,"rev":5,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"-0.0","項目":"lot_list.stale_hours"},
+  "3bcaf4fc0376": {"id":2,"rev":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"1000","項目":"work_log.refresh_seconds"},
+  "42d81f0eeb91": {"id":11,"rev":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"12","項目":"schedule.inspect_keywords"},
+  "477f12551e2a": {"revision":6,"rows":[{"id":1,"rev":4,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"y","項目":"lot_list.table"}],"schema":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"}},
+  "487ec4e28006": {"id":4,"rev":3,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"写しから","項目":"lot_list.table"},
+  "49ffa2d72bba": {"revision":3,"rows":[{"id":4,"rev":2,"updated_at":"<t>","updated_by":{"pc":"X"},"値":"古い表","項目":"lot_list.table"}],"schema":1,"updated_at":"","updated_by":{}},
+  "53b170afd7d1": {"json":{"@same":"7c5fe4944e18"},"status":403},
+  "53c0241a2fd1": [{"id":true,"rev":1,"値":"1","項目":"x"},{"id":2,"rev":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"t","項目":"lot_list.table"}],
+  "5cd0325de36a": {"json":{"error":"本文の「value」は字で送ってください（並び・表は送れません）。","kind":"body"},"status":400},
+  "68d7b113fe8a": {"revision":4,"rows":{"@same":"cae2f9d79c99"},"schema":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"}},
+  "6ab298cdecff": {"id":4,"rev":2,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"1e-07","項目":"work_log.stale_hours"},
+  "6badca0927ca": {"id":10,"rev":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"False","項目":"schedule.equipments"},
+  "756f30240b75": ["access_permissions","app_seeds","conversion_defaults","conversions","dashboard_settings","dashboards","data_sources","display_formats","equipment_groups","equipment_master","path_settings","pivot_presets","pivot_quick","roll_master","shift_patterns","tab_access","ui_defaults","work_log_files"],
+  "758cd6e30de7": "この PC の権限（一般ユーザー・マスタ編集「閲覧のみ」）では管理のマスタ（アクセス権限・タブの権限・データ元）を書き換えられません。",
+  "76a87b8523fa": {"id":5,"rev":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"https://lot.example/q","項目":"lotdsp_import.url"},
+  "785d8747907a": {"id":1,"rev":6,"updated_at":"@T(-Ts|0)","updated_by":{"login":"","pc":""},"値":"問い合わせの版","項目":"lot_list.table"},
+  "7c5fe4944e18": {"error":{"@same":"758cd6e30de7"},"kind":"forbidden"},
+  "7e0caec1fd2f": {"id":1,"rev":2,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"base_rev が空","項目":"lot_list.table"},
+  "887e2ae8164a": {"json":{"@same":"b3591f891543"},"status":400},
+  "93907df6cbdd": [{"@same":"9f12fb6a599e"},{"@same":"3bcaf4fc0376"},{"@same":"2ee7e9ea7f70"},{"@same":"6ab298cdecff"},{"@same":"76a87b8523fa"},{"@same":"ff010245fbc5"},{"@same":"2c3833f99d7a"},{"id":8,"rev":2,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":" ","項目":"update.source"},{"id":9,"rev":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"10.5","項目":"schedule.client_ip"},{"@same":"6badca0927ca"},{"@same":"42d81f0eeb91"},{"@same":"06d5c0a9b76c"}],
+  "9ab7be19b3a3": [{"@same":"7e0caec1fd2f"}],
+  "9b20ecd50a84": {"revision":5,"rows":{"@same":"eb1d569449ee"},"schema":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"}},
+  "9f12fb6a599e": {"id":1,"rev":3,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"1200","項目":"lot_list.refresh_seconds"},
+  "b110a3a4bb40": {"id":2,"rev":8,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"2 つ目の行","項目":"lot_list.table"},
+  "b3591f891543": {"error":"「品質の元ファイルを確かめる間隔（秒）」は 10〜3600 で入れてください。","kind":"invalid"},
+  "c1b69565b034": {"json":{"@same":"c683ca007301"},"status":400},
+  "c683ca007301": {"error":"「品質の元ファイルを確かめる間隔（秒）」は数で入れてください。","kind":"invalid"},
+  "c950278f4377": {"error":"本文に NaN・Infinity か、大きすぎて読めない数があります（数で送ってください）。","kind":"body"},
+  "cae2f9d79c99": [{"@same":"487ec4e28006"}],
+  "d601daf96395": {"id":10,"rev":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"30","項目":"lot_list.refresh_seconds"},
+  "e7fa42e1e391": {"revision":12,"rows":{"@same":"9ab7be19b3a3"},"schema":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"}},
+  "eb1d569449ee": [{"id":1,"rev":"x","値":"x","項目":"lot_list.table"},{"id":3,"rev":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"y","項目":"lot_list.source"}],
+  "f0c577bd9ca5": {"json":{"@same":"1f6f8644e924"},"status":400},
+  "f582d2949094": {"revision":24,"rows":{"@same":"93907df6cbdd"},"schema":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"}},
+  "ff010245fbc5": {"id":6,"rev":1,"updated_at":"<t>","updated_by":{"login":"boss","pc":"PC-1"},"値":"実績_*.sqlite3","項目":"work_log.pattern"}
+ },
  "routes": {
   "Python に任せる形（表でない本文・並びの値・読めない本文・数字でない版・百分率符号） #0": "PUT /api/settings/lot_list.table",
   "Python に任せる形（表でない本文・並びの値・読めない本文・数字でない版・百分率符号） #1": "PUT /api/settings/lot_list.table",

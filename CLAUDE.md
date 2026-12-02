@@ -41,7 +41,7 @@ ruff check program
 # 3. テスト（Python の道具と台本・Rust）
 (cd program && python -m unittest discover -s tests -t .)   # app を import しない試験（版 3.119.0 で program/app の .py を消した）
 python -m unittest discover -s desktop/bundle -t desktop/bundle
-(cd desktop && TPA_NO_PYTHON=1 cargo test --locked --no-fail-fast)   # 表だけの形。落ちた本で止めず全部の本を流す（落ちた所を 1 回で全部見る。CI・check-all.sh も同じ）
+(cd desktop && cargo test --locked --no-fail-fast)   # 表だけの形。落ちた本で止めず全部の本を流す（落ちた所を 1 回で全部見る。CI・check-all.sh も同じ）
 ```
 
 - 上の 8 つは `bash program/tools/check-all.sh 記録のフォルダ --fast` で 1 回に流せる（速い段。版 3.131.0。窓の試験の本は `program/tools/cargo-par.py` が
@@ -239,7 +239,7 @@ python program/tools/ui_score.py 採点.json                                    
   第 2 の線は、人が仕様から書いた事例の表 `program/tests/fixtures/*_cases.json`（`cargo test --test *_cases` が読む）と、app を import しない独立の答え
   `program/tools/*-truth.py`（place・builder・capacity。標準の Python だけで動く）と、作り物の相手（`program/tests/fakes_serve.py`・`fakes_*.py`・`schedule_fixture.py`・
   `lotdsp_cdp_fake.py`）と場面の台本（`tests/ui_scene.py`・`lists_scene.py`・`lotlist_fixture.py`・`scene_files.py`）。焼いた表は **答え合わせ役が無いので Python と比べて焼き直せない**:
-  焼き直すのは範囲を宣言する `python program/tools/bless.py --scope 道の型 本…`（TPA_NO_PYTHON=1・TPA_BLESS=道の型。範囲の外が変わったら書かない）だけ。
+  焼き直すのは範囲を宣言する `python program/tools/bless.py --scope 道の型 本…`（TPA_BLESS=道の型。範囲の外が変わったら書かない。許す幅の内の揺れは前の答えのまま書く）だけ。
   元〈books.json の sources〉のコメントだけを直したときは `python program/tools/bless.py --re-source 本…`（答えは替えず元の指紋だけ書き直す。書いた後に表だけの形の試験で確かめる）。
   表の古さ・焼いた PC の指紋は `python program/tools/bless.py --check`（`tests/test_baked_tables.py` からも）、大きさは `--stats`、CI に似せた形は `python program/tools/ci-shape.py`、
   Windows の測りと取り込みは `--measured`・`--take-nt`・`--from-log`（nt の表の取り直しの手順は `program/docs/DESKTOP_MIGRATION_DESIGN.md` の「Windows の焼いた表（nt）の取り直し」）。

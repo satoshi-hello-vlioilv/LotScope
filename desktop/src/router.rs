@@ -109,7 +109,7 @@ mod tests {
     #[test]
     fn an_absent_backend_is_never_asked_and_the_window_answers_why() {
         let r = router(&std::env::temp_dir());
-        for (m, p) in [("GET", "/api/lotlist/settings"), ("GET", "/api/dashboard/fields?source=lot&engine=python"), ("POST", "/api/x/12")] {
+        for (m, p) in [("GET", "/api/lotlist/settings"), ("GET", "/api/dashboard/fields?source=lot"), ("POST", "/api/x/12")] {
             let a = r.handle(&req(m, &format!("tpa://localhost{p}"), b"{}"));
             let v: serde_json::Value = serde_json::from_slice(a.body()).unwrap();
             assert_eq!((a.status().as_u16(), a.headers()["x-tpa-by"].to_str().unwrap()), (503, "shell"), "{p}");

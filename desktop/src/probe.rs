@@ -11,7 +11,6 @@
 //! 待ちは Condvar（前は 5 ms ごとに見に行った）。終わった鍵は片付ける。上限に当たった・時間切れの答えは None（呼ぶ側は reachable
 //! null＝確かめ中で答え、false〈届かない〉にしない: 版 3.100.0 の決まり。null は保存を止めない）。覚え（memo）は、鍵が塞がっている・
 //! 時間切れのときに、MEMO 秒以内に終わった同じ尋ね方の答えで代える（using・places の行だけ。GET /api/masters/status は呼ぶたびに確かめる）。
-//! Python の 4 つの糸（folder_browse._bounded・places・master_place._bounded・using）は ?engine=python のときだけ動く（段 ④ で消える）。
 
 use std::any::Any;
 use std::collections::{HashMap, HashSet};

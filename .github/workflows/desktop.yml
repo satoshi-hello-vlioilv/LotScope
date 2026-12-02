@@ -70,28 +70,26 @@ jobs:
           if (-not $c) { throw "Root に作り物の CA（$tp）が見えません" }
           Write-Host "入れた CA: $($c.Thumbprint) $($c.Subject)"
       # 版 3.118.0（段 ④。採点の first_fixes 9）: Python と比べる形の cargo test と、その形の測りは外した。窓の試験は表だけの形
-      # （TPA_NO_PYTHON=1。版 3.119.0〈段 ⑤〉で凍らせた写しと凍らせた試験も消した）。焼いた本の試験は下の 2 段（札が table の本は表と比べて落とす・
+      # （版 3.119.0〈段 ⑤〉で凍らせた写しと凍らせた試験も消した）。焼いた本の試験は下の 2 段（札が table の本は表と比べて落とす・
       # measure の本は測るだけ）、それ以外の試験（--lib --bins と本でない tests/*.rs。bless.py --nonbook-args）はこの段で落とす
       - name: test（Rust・Windows・表だけの形。焼いた本でない試験）
         working-directory: desktop
-        env:
-          TPA_NO_PYTHON: "1"
         run: |
           $a = (python ..\program\tools\bless.py --nonbook-args) -split ' '
           cargo test --locked --no-fail-fast @a
-      # 表だけの形（版 3.117.0 から測り、版 3.117.3 から比べる）: 焼いた本の試験だけを TPA_NO_PYTHON=1（段 ④ の後の形。Python を呼ばず、
+      # 表だけの形（版 3.117.0 から測り、版 3.117.3 から比べる）: 焼いた本の試験だけを表だけの形（段 ④ の後の形。Python を呼ばず、
       # 表の宣言から場面を作って焼いた答えと比べる）でもう 1 回流す。上の形は Windows の Python が場面を作るので、④ の後に残る形で
       # Windows が通るかは、この 2 段でしか分からない。本は books.json の windows の札で 2 つに分ける:
       # - table: 焼いた表（posix の答えに desktop/tests/baked/nt/<表>.json の Windows の上書きを重ねた形）と比べて落とす（この段は落ちたら落ちる）
       # - measure: まだ測るだけ（落ちても続ける）。測りの記録（違う歩の Windows の答え got・流さない歩・作れない場面の物）は仕事の終わりの段が
       #   「measure-z| 」の行で記録に出し、python program/tools/bless.py --take-nt 記録 で nt の表に取り込むと札が table になる
       # route_reach は長い（Windows で約 19 分）ので流さない（答えは数だけで、歩を表に持たない）。組み直しは無い（上の段と同じ debug）
-      - name: 焼いた本を表だけの形（TPA_NO_PYTHON=1）で表と比べる（札が table の本。落ちたら落ちる）
+      - name: 焼いた本を表だけの形で表と比べる（札が table の本。落ちたら落ちる）
         # 手で取り消したときは流さない（版 3.117.3 の作った後の直し・割れ 4 (d)。上の cargo test が落ちても流す）
         if: ${{ !cancelled() }}
         timeout-minutes: 20
         run: python program/tools/bless.py --no-python --all --windows table --skip-test route_reach
-      - name: 焼いた本を表だけの形（TPA_NO_PYTHON=1）で流す（札が measure の本。測るだけ・落ちても続ける）
+      - name: 焼いた本を表だけの形で流す（札が measure の本。測るだけ・落ちても続ける）
         if: always()
         continue-on-error: true
         timeout-minutes: 20
