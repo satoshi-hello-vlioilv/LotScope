@@ -1,8 +1,14 @@
 #!/usr/bin/env bash
 # push 前の確かめ一式（CLAUDE.md の「push 前の確かめ」と同じ物）を 1 つずつ流し、段ごとの記録と最後のまとめを出す。
 #
-#   bash program/tools/check-all.sh [記録のフォルダ] [--verify] [--ui] [--ui-only] [--keep-free GB]
+#   bash program/tools/check-all.sh [記録のフォルダ] [--fast] [--verify] [--ui] [--ui-only] [--keep-free GB] [--only-steps 段,…]
 #
+# 2 つの形（版 3.131.0。利用者の決め 2026-12-02: push 前の確かめを「毎回の速い段」と「版を出す前の重い段」に分ける。CLAUDE.md の push の決まり 1）:
+# - --fast（毎回の push の前）: 型・構文・lint・Python の試験・配る ZIP の試験・窓の試験の全部の本（焼いた本も。program/tools/cargo-par.py が
+#   本を並べて流す）。重い段（nt-shape・ci-shape・窓の通し・ui）は流さない。--verify・--ui とは一緒に付けられない
+# - 付けない（版を出す前〈PR を出す前〉。--verify --ui も付ける）: 速い段に重い段を足した全部。cargo-test の段は焼いた本を外す（焼いた本は同じ回の
+#   nt-shape〈Windows の形〉と ci-shape の runner・nopy〈CI に似せた逆の向きの 2 つの形〉が流す。採点「整理の 3 回目」の first_fixes 4: 前は 1 回の
+#   check-all で同じ焼いた本を 4〜5 回流していた）
 # - 始める前に cargo の作業フォルダの古い物（2 時間より前の試験の実行ファイル・incremental・examples）を消し、空きを確かめる。
 #   空きが --keep-free（既定 8 GB）より少なければ、確かめを始めずに止める（窓の通しは版を何度も写すので、空きが尽きると
 #   取り込みの段が「No space left on device」で落ち、コードの割れと見分けにくい）。
@@ -13,6 +19,10 @@
 #   （cargo test は test = true の example を組んでも、そのままの examples/ui_serve を作らない。始めに examples も消す）、
 #   ui-check の list・dash（--states）・ui-eval-xss・ui-eval-narrow・ui-eval-dashwait。段の計の秒をまとめに出す（上限の目安 15 分）。
 #   --ui-only はほかの段を流さず --ui の段だけ（道具を直したとき。--verify とは一緒に付けられない）。
+# - ci-shape を流せない PC（root でない。終了コード 3）では、全部の形の cargo-test の段が焼いた本を外しているので、続けて段 baked-books
+#   （cargo-par.py --only-baked）で焼いた本を素の形で流し、まとめに「CI に似せた形の確かめはしていない」を出す（版 3.131.0 の作った後の採点の割れ 1:
+#   前は焼いた本が 1 度も流れないまま「すべて通りました」になりえた）
+# - --only-steps 段,…（版 3.131.0）: その段だけを流す（ほかの段は飛ばす。段の決めを試すとき。例: TPA_CI_SHAPE_CANNOT=1 で --only-steps ci-shape,baked-books）
 # - どれか 1 つでも落ちれば終了コード 1（push しない）。
 set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -20,13 +30,17 @@ OUT=""
 VERIFY=0
 UI=0
 ONLY_UI=0
+FAST=0
+ONLY_STEPS=""
 KEEP=8
 while [ $# -gt 0 ]; do
   case "$1" in
+    --fast) FAST=1 ;;
     --verify) VERIFY=1 ;;
     --ui) UI=1 ;;
     --ui-only) UI=1; ONLY_UI=1 ;;
     --keep-free) KEEP="$2"; shift ;;
+    --only-steps) ONLY_STEPS=",$2,"; shift ;;
     *) OUT="$1" ;;
   esac
   shift
@@ -35,6 +49,10 @@ OUT="${OUT:-${TMPDIR:-/tmp}/check-all}"
 # --ui-only はほかの段を流さないので、--verify と一緒には付けない（黙って窓の通しを飛ばさない。版 3.118.3 の作った後の採点の割れ 10）
 if [ $ONLY_UI -eq 1 ] && [ $VERIFY -eq 1 ]; then
   echo "--ui-only と --verify は一緒に付けられません（--ui-only は ui の段だけ流します）。全部の段と ui の段なら --verify --ui を付けてください。" >&2
+  exit 2
+fi
+if [ $FAST -eq 1 ] && { [ $VERIFY -eq 1 ] || [ $UI -eq 1 ]; }; then
+  echo "--fast は速い段だけです。--verify・--ui・--ui-only とは一緒に付けられません（版を出す前は --fast を外して --verify --ui）。" >&2
   exit 2
 fi
 mkdir -p "$OUT"
@@ -73,6 +91,11 @@ LAST_RC=0
 step() {
   N=$((N + 1))
   local name="$1"; shift
+  if [ -n "$ONLY_STEPS" ] && [ "${ONLY_STEPS#*,$name,}" = "$ONLY_STEPS" ]; then
+    LAST_RC=0
+    echo "$name（飛ばした: --only-steps）" >> "$OUT/summary.txt"
+    return
+  fi
   local log
   log="$OUT/$(printf '%02d' "$N")-$name.log"
   local t0=$SECONDS
@@ -85,7 +108,7 @@ step() {
   LAST_RC=$rc
   # ci-shape の終了コード 3 は「1 つの形も流せなかった」（root でない PC）。落ちた段にはしないが、まとめに出す（下の NOTE）
   if [ "$name" = ci-shape ] && [ $rc -eq 3 ]; then
-    NOTE="ci-shape は流せませんでした（root でない PC。CI に似せた形の確かめはしていません）"
+    NOTE="ci-shape は流せませんでした（root でない PC。CI に似せた形の確かめはしていません。焼いた本は段 baked-books で素の形だけ流しました）"
   elif [ $rc -ne 0 ]; then
     FAIL=1
   fi
@@ -110,9 +133,14 @@ step fmt-clippy bash -c "cd desktop && cargo fmt --check && cargo clippy --all-t
 # 4) 試験
 step py-tests bash -c "cd program && python -m unittest discover -s tests -t ."
 step bundle-tests python -m unittest discover -s desktop/bundle -t desktop/bundle
-# --no-fail-fast: 落ちた本で止めず、全部の本を流す（CI と同じ。落ちた本があれば終了コードは 0 でない）
-# 表だけの形（TPA_NO_PYTHON=1。CLAUDE.md の「push 前の確かめ」の命令そのまま。版 3.119.0〈段 ⑤〉で Python と比べる形は答え合わせ役と一緒に消した）
-step cargo-test bash -c "cd desktop && TPA_NO_PYTHON=1 cargo test --locked --no-fail-fast"
+# 窓の試験（表だけの形 TPA_NO_PYTHON=1。CLAUDE.md の cargo test --locked --no-fail-fast と同じ本を、cargo-par.py が並べて流す。落ちた本で止めず全部の本を流す）。
+# 速い段（--fast）は焼いた本も流す。全部の形は焼いた本を外す（nt-shape・ci-shape が流す。版 3.131.0）
+if [ $FAST -eq 1 ]; then
+  step cargo-test python program/tools/cargo-par.py
+else
+  step cargo-test python program/tools/cargo-par.py --no-baked
+fi
+if [ $FAST -eq 0 ]; then
 # 4a) Linux の上の Windows の形（版 3.117.3。TPA_BAKE_OS=nt）: 札が table の本（books.json の windows）を、Windows の CI と同じ読み方
 #     （nt の表・札・Windows で作れない物の数え方）で表だけの形で流す。Windows の CI の 1 回目で初めて落ちる形（作れない物の数え違いなど）を先に見つける。
 #     答えは Linux の窓の答えなので、道の区切り・OS の誤りの字のような Windows の答えそのものはここでは守れない（それは Windows の CI）
@@ -121,6 +149,11 @@ step nt-shape bash -c "(cd desktop && TPA_BAKE_OS=nt cargo test --locked --test 
 # 4b) CI に似せた形（版 3.116.0。root でない利用者・別の TMPDIR・SQLite の版が違う Python・リポジトリが家の下・時差・Python 無し・
 #     名前を引けない）で、焼いた本の試験を全部流す（program/tools/ci-shape.py。手元と CI の違いで初めて CI で落ちる形を先に見つける）
 step ci-shape python program/tools/ci-shape.py "$OUT/ci-shape"
+# 流せなかった（3）: 焼いた本を素の形で続けて流す（cargo-test の段は焼いた本を外したので、ここで流さないと 1 度も流れない）
+if [ $LAST_RC -eq 3 ]; then
+  step baked-books python program/tools/cargo-par.py --only-baked
+fi
+fi  # FAST
 # 5) 窓の通し（起動・更新・配布の流れを変えたとき）
 if [ $VERIFY -eq 1 ]; then
   # 窓の通しは版を何度も写して 7〜10 GB 使う。cargo の試験が済んだので、試験の実行ファイルと incremental を消して空きを作る
@@ -176,6 +209,9 @@ if [ $UI -eq 1 ]; then
   echo "ui の段の計: $((SECONDS - U0)) 秒（目安 900 秒）" | tee -a "$OUT/summary.txt"
 fi
 
+if [ $FAST -eq 1 ]; then
+  echo "（速い段だけ: 重い段〈nt-shape・ci-shape・窓の通し・ui〉は版を出す前に --verify --ui で流す）" | tee -a "$OUT/summary.txt"
+fi
 if [ $FAIL -eq 0 ]; then
   echo "すべて通りました${NOTE:+。ただし $NOTE}" | tee -a "$OUT/summary.txt"
 else

@@ -16,6 +16,7 @@
 // ⑨ 3 つの大きさで、面・確かめの窓・保存の面が画面に収まり、字の切れ・ボタンの字の折れ・行の重なりが無い
 // ⑪ ★標準の［消す］（版 3.130.0）: 赤い字と枠の「★ 標準を消す…」・押すと赤い確かめの段に何が起きるか・焦点は「やめる」・やめると戻り消えない。3 つの大きさで
 // ⑬ 道具の行の見方の名前（版 3.130.0）: 3 つの大きさで品質の一覧は名前が 1 字以上見え、見方の対象外の仕掛は「対象外」と理由・表示の設定 ▾ が届く
+// ⑭ 見方の対象外の面（版 3.131.0）: 頭の説明を出さず、理由は 2 文で文ごとに 1 行（語の途中で折れない）・面に収まる
 // ⑫ 前の名前（版 3.130.0）: 見方の面の下の段のボタンが前の名前「表示の設定 ▾」で、下の段が 1 段（3 つの大きさで）
 // ⑩ 権限: 書けない人（一般ユーザー・閲覧のみ）は全員（共有）・全員の既定に置けず 403、自分だけは置ける（最後に。権限を下げると戻せない）
 import fs from "node:fs";
@@ -250,6 +251,15 @@ try {
     await p.click("#llViewsBtn"); await sleep(600);
     const wp = await p.evaluate(() => { const el = document.querySelector("#llViewsPanel"); return el && { msg: el.querySelector(".vw-empty")?.textContent || "", prof: !!el.querySelector("#llProfileBtn"), fmt: !!el.querySelector("#llFormatBtn"), save: !!el.querySelector('[data-vw-act="save"]') }; });
     check(`⑬ ${v}: 仕掛で開いた面に「対象外」の理由・表示の設定 ▾・書式 ▾ があり、置くボタンは無い`, !!wp && /対象外/.test(wp.msg) && wp.prof && wp.fmt && !wp.save, wp);
+    // ⑭（版 3.131.0。採点 2026-12-polish130 の built_2 の勧め 1）: 対象外の面は頭の説明（small）を出さず、理由は 2 文で文ごとに 1 行（語の途中で折れない）・面に収まる
+    const wo = await p.evaluate(() => { const el = document.querySelector("#llViewsPanel"); if (!el) return null; const q = el.getBoundingClientRect();
+      const rows = (x) => { const w = document.createTreeWalker(x, NodeFilter.SHOW_TEXT), cs = []; let t; while ((t = w.nextNode())) { if (!t.textContent.trim()) continue; const rg = document.createRange(); rg.selectNodeContents(t); for (const r of rg.getClientRects()) if (r.width > 0) cs.push((r.top + r.bottom) / 2); }
+        cs.sort((a, b) => a - b); return cs.reduce((n, c, i) => n + (i && c - cs[i - 1] > 6 ? 1 : 0), cs.length ? 1 : 0); };
+      const sm = el.querySelector(".vw-head small");
+      return { head: !!(sm && sm.getClientRects().length && sm.textContent.trim()), sents: [...el.querySelectorAll(".vw-offwhy .vw-dl2")].map((x) => { const r = x.getBoundingClientRect();
+        return { t: x.textContent, rows: rows(x), inside: r.left >= q.left - 1 && r.right <= q.right + 1, cut: x.scrollWidth > x.clientWidth + 1 }; }), inView: q.left >= 0 && q.right <= innerWidth && q.bottom <= innerHeight }; });
+    check(`⑭ ${v}: 仕掛の対象外の面に頭の説明が無く、理由は 2 文（対象外・使える物）で文ごとに 1 行・面に収まる`,
+      !!wo && !wo.head && wo.sents.length === 2 && /対象外/.test(wo.sents[0].t) && /表示の設定/.test(wo.sents[1].t) && wo.sents.every((x) => /。$/.test(x.t) && x.rows === 1 && x.inside && !x.cut) && wo.inView, wo);
     await p.evaluate(() => window.LotListViews.close()); await p.evaluate(() => showScreen("list")); await sleep(2000);
   }
   await p.setViewportSize({ width: 1728, height: 1152 });

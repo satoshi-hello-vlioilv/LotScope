@@ -1,4 +1,4 @@
-// 焼いた表（program/tools/isdigit-table.py。Python 3.13.18・Unicode 15.1.0）。手で直さない
+// 焼いた表（前の版の焼く道具が Python 3.13.18・Unicode 15.1.0 から焼いた凍った答え。版 3.131.0 で道具を消した）。手で直さない。錨は pyfmt の試験
 // Python の str.isdigit() が真の字の範囲（83 の範囲）。pyfmt::is_digit が使う
 pub const IS_DIGIT: &[(u32, u32)] = &[
     (0x0030, 0x0039),

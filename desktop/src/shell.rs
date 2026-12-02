@@ -65,8 +65,9 @@ pub fn html_escape(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;")
 }
 
+/// 前の版の比べる口（?engine=python）。決めは Lot と同じ 1 か所（lot::old_engine。版 3.131.0）
 fn engine_python(query: &str) -> bool {
-    crate::lotlist::parse_query(query).iter().any(|(k, v)| k == "engine" && v == "python")
+    crate::lot::old_engine(query)
 }
 
 /// Lot が答える道（版 3.118.2 に main.rs の native から移した。振る舞いは前のまま）。None はほかへ回す（/static/・門番・window_unanswered）
@@ -78,8 +79,8 @@ pub fn answer(lot: &Lot, req: &Req, ctx: &Ctx) -> Option<Reply> {
             crate::small_reads::favicon(method, "/favicon.ico").map(|(headers, body)| Reply { status: 404, headers, body })
         }
         // 版と更新履歴（版 3.88.0。src/small_reads.rs）。?engine=python・焼いた更新履歴の版が中身と違う・無いときは答えない（窓の言葉で断る）
-        (method @ ("GET" | "HEAD"), path @ ("/api/build" | "/api/changelog")) => {
-            crate::small_reads::reply(method, path, req.query, ctx.program).map(|(headers, body)| Reply { status: 200, headers, body })
+        (method @ ("GET" | "HEAD"), path @ ("/api/build" | "/api/changelog")) if !engine_python(req.query) => {
+            crate::small_reads::reply(method, path, ctx.program).map(|(headers, body)| Reply { status: 200, headers, body })
         }
         // 生きているか（版 3.102.0）: 窓が答え、中身の様子 absent を添える（前の版の読み手のため。?engine=python は前の版の比べる口で答えない）
         ("GET", "/api/health") if !engine_python(req.query) => Some(json_reply(&crate::small_reads::health(PythonNow::absent().state))),
@@ -349,6 +350,7 @@ mod tests {
         // ?engine=python の生きているか・画面は窓の係ではない（ほかへ回す: refuse が 503 window_unanswered）
         assert!(ask("GET", "/api/health", "engine=python", b"").is_none());
         assert!(ask("GET", "/", "engine=python", b"").is_none());
+        assert!(ask("GET", "/api/build", "engine=python", b"").is_none(), "版と更新履歴も（版 3.131.0 から shell が断る）");
         let no = refuse(&lot, &Req { method: "GET", path: "/api/no-such-route", query: "", body: b"" });
         assert_eq!(no.status, 503);
         assert_eq!(serde_json::from_slice::<serde_json::Value>(&no.body).unwrap()["kind"], "window_unanswered");

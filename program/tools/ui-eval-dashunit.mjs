@@ -9,7 +9,14 @@
 //    題が切れない・道具の行は「n / m 枚 済み・待っている k 枚」の字（棒・札なし）・待つ間にグリッドが下へずれない・済めば円は点に戻る
 // 全部合えば終了コード 0
 import { launch, parseView, sleep, waitDash } from "./ui-harness.mjs";
-import { LAYOUT } from "./shot-dashunit.mjs";
+// 撮る組み（版 3.92.0 の撮るだけの道具から版 3.131.0 に移した。撮るだけの道具は消した）
+const LAYOUT = { rows: 8, panels: [
+  { id: "t1", x: 0, y: 0, w: 6, h: 5, title: "不良ごとの重量の合計・ロット数", visual: "none", source: "lot", sort: "desc", top: 6,
+    body: { rows: [{ column: "不良名", part: "" }], cols: [], measures: [{ agg: "sum", column: "重量", expr: "÷1000", dec: 1 }, { agg: "lots" }], grand: true },
+    fmt: { num: '#,##0.0"t"', numUi: { cat: "num", dec: 1, sep: true, neg: "minus", pre: "", suf: "t" } } },
+  { id: "k1", x: 6, y: 0, w: 3, h: 2, title: "仕掛ロット数", visual: "kpi", source: "lot", body: { rows: [], cols: [], measures: [{ agg: "lots" }], grand: true } },
+  { id: "k2", x: 9, y: 0, w: 3, h: 2, title: "重量の合計", visual: "kpi", source: "lot", body: { rows: [], cols: [], measures: [{ agg: "sum", column: "重量", expr: "÷1000", dec: 1 }, { agg: "lots" }], grand: true }, fmt: { utext: "t" } },
+  { id: "k3", x: 6, y: 2, w: 6, h: 1, title: "前日の実績本数", visual: "kpi", source: "work", period: { column: "@workday", kind: "yesterday" }, body: { rows: [], cols: [], measures: [{ agg: "lots" }], grand: true } }] };
 
 process.env.TPA_UI_BYPASS_CSP = "1";
 const layout = JSON.parse(JSON.stringify(LAYOUT));

@@ -1005,6 +1005,20 @@ fn meridiem_of(s: &str) -> Option<bool> {
 mod tests {
     use super::*;
 
+    /// 人の決めの錨（版 3.131.0。採点「整理の 3 回目」の first_fixes 5: 表を Python から取り直す試験と
+    /// 焼く道具を消したので、その試験が見ていた知っている字をここで見る。表を縮めると落ちる）
+    #[test]
+    fn known_characters_of_the_frozen_tables() {
+        // str.isdigit(): 「0」・全角の「５」・「²」・丸数字「①」・アラビア文字の「١」は真、「½」・「Ⅷ」・「a」・「〇」は偽（isnumeric とは違う）
+        assert_eq!("0５²①١½Ⅷa〇".chars().map(is_digit).collect::<Vec<_>>(), [true, true, true, true, true, false, false, false, false]);
+        // str.isprintable() が偽: 制御字・全角の空白・NEL・幅の無い空白・DEL・タグの字。空白・A・あ は真
+        let not = |n: u32| !is_printable(char::from_u32(n).unwrap());
+        assert_eq!(
+            [0x1C, 0x3000, 0x85, 0x200B, 0x7F, 0xE0001, 0x20, 0x41, 0x3042].map(not),
+            [true, true, true, true, true, true, false, false, false]
+        );
+    }
+
     #[test]
     fn floats_like_python_repr() {
         for (f, s) in [

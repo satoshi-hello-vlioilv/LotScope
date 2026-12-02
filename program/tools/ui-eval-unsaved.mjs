@@ -10,14 +10,14 @@
 // ④ 表示列の窓: 列を隠して × → 窓 → 保存せずに進むで閉じ、列は隠れない。Esc でも聞く。直していなければ × ですぐ閉じる
 // ⑤ 終了ボタン・窓の ×: 直していれば窓（戻るで終わらない）・アプリを閉じる（beforeunload）を止める。直していなければ止めない
 // 全部合えば終了コード 0。
-import { launch, sleep, parseView, waitDash } from "./ui-harness.mjs";
+import { launch, sleep, parseView, waitDash, masterTab } from "./ui-harness.mjs";
 
 const fails = [];
 const check = (name, ok, got) => { console.log(`${ok ? "OK " : "NG "} ${name}${ok ? "" : `: ${JSON.stringify(got).slice(0, 500)}`}`); if (!ok) fails.push(name); };
 const errors = [];
 const dialog = (p) => p.evaluate(() => { const c = document.querySelector(".us-card"); return c ? { items: [...c.querySelectorAll("li")].map((x) => x.textContent), focus: document.activeElement.dataset.us || "", save: !!c.querySelector('[data-us="save"]') } : null; });
 const press = async (p, which) => { await p.click(`.us-card [data-us="${which}"]`); await sleep(700); };
-const tab = (p, key) => p.$eval(`#masterTabs [data-tab="${key}"]`, (b) => b.click());
+const tab = (p, key) => masterTab(p, key);
 const masterOpen = (p) => p.$eval("#masterOverlay", (o) => !o.classList.contains("hidden"));
 const beforeUnloadBlocked = (p) => p.evaluate(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
 

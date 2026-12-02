@@ -7,7 +7,7 @@
 // ④ 選んだ列は一覧で当たる: 品質データの列の並びでは「合金」、仕掛では「製造材質」（Conversions.matchColumn）。保存すると表に残る
 // ⑤ 面はマスタ管理の窓の中に収まる（面ごとは送らない）・同じ名前の列にはほかのデータの印・Esc で閉じる
 // 全部合えば終了コード 0。
-import { launch, sleep, parseView } from "./ui-harness.mjs";
+import { launch, sleep, parseView, masterTab } from "./ui-harness.mjs";
 
 const fails = [];
 const check = (name, ok, got) => { console.log(`${ok ? "OK " : "NG "} ${name}${ok ? "" : `: ${JSON.stringify(got).slice(0, 600)}`}`); if (!ok) fails.push(name); };
@@ -23,7 +23,7 @@ try {
   check("① データ元ごとの列（品質データ・作業実績・仕掛）と値の見本", ["lot", "work", "src:wip"].every((k) => by[k] && by[k].columns.length > 5)
     && by.lot.columns.some((c) => c.column === "合金") && by["src:wip"].columns.some((c) => c.column === "製造材質" && c.samples.length), api.map((s) => [s.key, s.columns.length, s.error]));
   await p.click("#masterBtn"); await p.waitForSelector("#masterOverlay:not(.hidden)");
-  await p.$eval('#masterTabs [data-tab="conv"]', (b) => b.click()); await p.waitForSelector("[data-cv-save]"); await sleep(500);
+  await masterTab(p, "conv"); await p.waitForSelector("[data-cv-save]"); await sleep(500);
   await p.click("[data-cv-new]"); await sleep(300);
   await p.fill("#cvName", "試しの材質"); await p.press("#cvName", "Tab");
   await p.click('[data-cv-cols="0"]'); await p.waitForSelector(".cv-cpi"); await sleep(300);

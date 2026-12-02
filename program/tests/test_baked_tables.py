@@ -61,7 +61,7 @@ class BakedTables(unittest.TestCase):
             self.assertTrue(any("焼いた表の計が大きい" in x for x in bless.check()))
             bless.MAX_TOTAL_MB = old_total
             bless.BOOKS["calc"]["maxMB"] = 1.0
-            self.assertTrue(any(x.startswith("calc: 表が大きい") for x in bless.check()))
+            self.assertTrue(any(x.startswith("calc: 表が大きい") for x in bless.check(only={"calc"})))
         finally:
             bless.MAX_TOTAL_MB = old_total
             bless.BOOKS["calc"]["maxMB"] = old_cap
@@ -72,7 +72,7 @@ class BakedTables(unittest.TestCase):
             t = json.loads((tmp / "presence.json").read_text(encoding="utf-8"))
             t["parts"].pop(next(iter(t["parts"])))
             (tmp / "presence.json").write_text(json.dumps(t), encoding="utf-8")       # 対の無い代用字は \\udXXX のまま書く
-            self.assertTrue(any(x.startswith("presence:") and "parts にありません" in x for x in bless.check(tmp)))
+            self.assertTrue(any(x.startswith("presence:") and "parts にありません" in x for x in bless.check(tmp, only={"presence"})))
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
@@ -493,38 +493,41 @@ class BakedTables(unittest.TestCase):
             old = bless.PROGRAM
             bless.PROGRAM = tmp
             try:
-                self.assertEqual([x for x in bless.check() if x.startswith("calc:")], [])
+                self.assertEqual(bless.check(only={"calc"}), [])
                 (tmp / "tests" / src.name).write_text(src.read_text(encoding="utf-8") + "# 1 字\n", encoding="utf-8")
-                self.assertTrue(any("calc: 元" in x for x in bless.check()))
+                self.assertTrue(any("calc: 元" in x for x in bless.check(only={"calc"})))
             finally:
                 bless.PROGRAM = old
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
     def test_every_table_is_checked_even_the_parts(self):
-        """部分の表（本.部分.json）も確かめる（版 3.115.0 の作った後の直し: 前は 本.json だけを見て、部分の表の答えを消しても通った）"""
+        """部分の表（本.部分.json）も確かめる（版 3.115.0 の作った後の直し: 前は 本.json だけを見て、部分の表の答えを消しても通った）。
+        版 3.131.0: 壊した部分の表の本だけを確かめる（only。全部の表は test_tables_are_not_stale が 1 回見る。前は変異ごとに全部の 36 MB を読み 65 秒）。
+        only でも、その本の部分の表を全部見る（本の表 1 つだけを見ない）"""
         tmp = Path(tempfile.mkdtemp())
         try:
             for p in bless.BAKED.glob("*.json"):
                 shutil.copy(p, tmp / p.name)
-            self.assertEqual(bless.check(tmp), [])
             parts = [n for n in bless.tables(tmp) if "." in n]
             self.assertGreaterEqual(len(parts), 5, parts)
             for name in parts:
                 with self.subTest(name):
+                    book = bless.tables(tmp)[name]
+                    self.assertEqual(bless.check(tmp, only={book}), [], book)
                     t = json.loads((tmp / f"{name}.json").read_text(encoding="utf-8"))
                     keep = json.dumps(t, ensure_ascii=False)
                     t.pop("answers")
                     (tmp / f"{name}.json").write_text(json.dumps(t, ensure_ascii=False), encoding="utf-8")
-                    self.assertTrue(any(x.startswith(f"{name}:") for x in bless.check(tmp)), "答えを消した部分の表")
+                    self.assertTrue(any(x.startswith(f"{name}:") for x in bless.check(tmp, only={book})), "答えを消した部分の表")
                     t = json.loads(keep)
                     # 元が空の本（版 3.119.0 で答え合わせ役を元から外した本）は、知らない元を足して壊す
                     t["sources"] = {k: "0" * 16 for k in t["sources"]} or {"tests/無い元.py": "0" * 16}
                     (tmp / f"{name}.json").write_text(json.dumps(t, ensure_ascii=False), encoding="utf-8")
-                    self.assertTrue(any(x.startswith((f"{name}: 元", f"{name}: 表に知らない元")) for x in bless.check(tmp)), "指紋を壊した部分の表")
+                    self.assertTrue(any(x.startswith((f"{name}: 元", f"{name}: 表に知らない元")) for x in bless.check(tmp, only={book})), "指紋を壊した部分の表")
                     (tmp / f"{name}.json").write_text(keep, encoding="utf-8")
             (tmp / "知らない本.json").write_text("{}", encoding="utf-8")
-            self.assertTrue(any("知らない本" in x for x in bless.check(tmp)))
+            self.assertTrue(any("知らない本" in x for x in bless.check(tmp, only=set())), "知らない本の表は only でも見る")
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
@@ -534,11 +537,11 @@ class BakedTables(unittest.TestCase):
         try:
             for p in bless.BAKED.glob("*.json"):
                 shutil.copy(p, tmp / p.name)
-            self.assertEqual([x for x in bless.check(tmp) if "焼いた PC" in x], [])
+            self.assertEqual([x for x in bless.check(tmp, only={"settings_write"}) if "焼いた PC" in x], [])   # 全部の表は test_tables_are_not_stale
             t = json.loads((tmp / "settings_write.json").read_text(encoding="utf-8"))
             t["oracle"]["x"] = str(PROGRAM / "app" / "master_defaults")
             (tmp / "settings_write.json").write_text(json.dumps(t, ensure_ascii=False), encoding="utf-8")
-            self.assertTrue(any("settings_write: 焼いた PC のリポジトリの根" in x for x in bless.check(tmp)))
+            self.assertTrue(any("settings_write: 焼いた PC のリポジトリの根" in x for x in bless.check(tmp, only={"settings_write"})))
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
@@ -546,7 +549,7 @@ class BakedTables(unittest.TestCase):
         """焼いた表に、焼いた PC の指紋（PC の名前・一時フォルダの下の作業フォルダ・流すたびに変わるポート・ファイルID）が字のまま残っていない
         （版 3.117.0。採点の K2）。変異: 1 つずつ書き込むと --check が落ちる。許す形（場面が決めた閉じた口・時刻・@ の印）は落ちない"""
         import socket
-        self.assertEqual([x for x in bless.check() if "焼いた PC の指紋" in x], [])
+        # 全部の表に指紋が無いことは test_tables_are_not_stale の全部の check が見る（版 3.131.0: ここで全部を読み直さない）
         host = socket.gethostname()
         marks = {"この PC の名前": [f'{{"pc": "{host}"}}', f'{{"key": "{host}@root"}}', f'{{"error": "PC {host} が保存中"}}'],
                  "一時フォルダ": ['{"dir": "/tmp/da-fs-1234/share"}', '{"file": "/tmp/tpa-ui-abc/【New】実績/x.sqlite3"}', '{"a": "/dev/shm/da-x-9"}'],
@@ -582,13 +585,13 @@ class BakedTables(unittest.TestCase):
             t["answers"]["x"] = {"url": "http://127.0.0.1:43211/api"}
             t["routes"]["x"] = "GET /x"
             (tmp / "builder.json").write_text(json.dumps(t, ensure_ascii=False), encoding="utf-8")
-            self.assertTrue(any(x.startswith("builder: 焼いた PC の指紋") and "ポート" in x for x in bless.check(tmp)))
+            self.assertTrue(any(x.startswith("builder: 焼いた PC の指紋") and "ポート" in x for x in bless.check(tmp, only={"builder"})))
             # 名前を書く欄に焼いた利用者の名前（"login":"root" など）を 1 つ書き込むと --check が落ちる（割れ 2: 前は「古くありません」と言った）
             user = bless.os_user()
             text = (tmp / "equipgroups.json").read_text(encoding="utf-8")
             self.assertIn('"login":"@USER"', text)
             (tmp / "equipgroups.json").write_text(text.replace('"login":"@USER"', '"login":' + json.dumps(user), 1), encoding="utf-8")
-            self.assertTrue(any(x.startswith("equipgroups: 焼いた PC の指紋") and "焼いた利用者の名前" in x for x in bless.check(tmp)), user)
+            self.assertTrue(any(x.startswith("equipgroups: 焼いた PC の指紋") and "焼いた利用者の名前" in x for x in bless.check(tmp, only={"equipgroups"})), user)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
@@ -631,12 +634,12 @@ class BakedTables(unittest.TestCase):
         try:
             for p in bless.BAKED.glob("*.json"):
                 shutil.copy(p, tmp / p.name)
-            self.assertEqual([x for x in bless.check(tmp) if "名前を引く係" in x], [])
+            self.assertEqual([x for x in bless.check(tmp, only={"builder"}) if "名前を引く係" in x], [])
             for word in ("[Errno -2] Name or service not known", "[Errno -3] Temporary failure in name resolution"):
                 t = json.loads((tmp / "builder.json").read_text(encoding="utf-8"))
                 t["answers"]["x"] = {"error": f"予定の元に接続できません: {word}"}
                 (tmp / "builder.json").write_text(json.dumps(t, ensure_ascii=False), encoding="utf-8")
-                self.assertTrue(any("builder: PC の名前を引く係" in x for x in bless.check(tmp)), word)
+                self.assertTrue(any("builder: PC の名前を引く係" in x for x in bless.check(tmp, only={"builder"})), word)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 

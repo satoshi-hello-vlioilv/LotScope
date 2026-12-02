@@ -43,12 +43,24 @@ const scrollTo = async (p, frac) => { await p.evaluate((f) => { const w = docume
 // 読んだ行の数（版 3.56.0 から頁の送りは無く、送れば続きを読み足す。ここでは一度に 2000 行を読む設定で、試験の 1500 行を全部読んだ形を見る。
 // 読み足しそのものは ui-eval-allrows.mjs）
 const total = (p) => p.evaluate(() => window.LotList.loaded());
+/** 描いている行が落ち着くまで待つ（上限 3 秒）: 隙間が無く、続けて 2 回読んだ行が同じになったら返す。上限まで落ち着かなければ最後に読んだ形
+    （隙間が残れば NG のまま）。版 3.131.0（採点「整理の 3 回目」の first_fixes 3）: 前は 2 枚の絵の後に 1 度だけ読み、3 本を並べた負荷で
+    描き終わる前に測って 868px の隙間を NG にした（1 本ずつ流すと 2 回とも OK＝揺れ） */
+async function settled(p) {
+  let prev = null, v = await view(p);
+  for (const t0 = Date.now(); Date.now() - t0 < 3000; v = await view(p)) {
+    if (v.gap <= 1 && prev && JSON.stringify(prev.ids) === JSON.stringify(v.ids)) return v;
+    prev = v;
+    await frames(p);
+  }
+  return v;
+}
 /** 送る範囲のどこでも隙間が無く、順に続く（まとめていないとき）か */
 async function sweep(p, label, { ordered = true } = {}) {
   const out = [];
   for (const f of [0, 0.25, 0.5, 0.75, 1]) {
     await scrollTo(p, f);
-    const v = await view(p);
+    const v = await settled(p);
     const seq = !ordered || v.ids.every((x, k) => k === 0 || x === v.ids[k - 1] + 1);
     out.push({ f, gap: v.gap, seq, first: v.first, last: v.last, rendered: v.rendered, atEnd: v.atEnd });
   }

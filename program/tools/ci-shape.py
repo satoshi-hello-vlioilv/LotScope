@@ -179,7 +179,9 @@ def run_shape(shape, bins, out, keep, extra=None, as_root=False):
 
 
 def cannot_run():
-    """形を流せない理由（流せるなら空）"""
+    """形を流せない理由（流せるなら空）。TPA_CI_SHAPE_CANNOT=1 は流せない PC の形を試す（版 3.131.0。check-all の流せないときの続きを変異で確かめる）"""
+    if os.environ.get("TPA_CI_SHAPE_CANNOT"):
+        return "TPA_CI_SHAPE_CANNOT（流せない PC の形を試す）"
     if os.geteuid() != 0 or not shutil.which("runuser"):
         return "root でない・runuser が無い"
     if not shutil.which("unshare"):

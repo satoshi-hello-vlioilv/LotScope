@@ -15,7 +15,7 @@
 // ⑦ 6 つの状態（課名・CONV_MANY・セルを直す所・選ぶ面・管理分類・表示列の窓の帯）で、ボタン・札・見出し・小見出し・判定表のセルの字が枠からはみ出さない・
 //    語の途中で段が替わらない・ボタンの字は 1 行・判定表に 40px 以上の空きがあればどのセルも 2 段にならない・左の一覧は 240px 以上
 // 全部合えば終了コード 0。
-import { launch, sleep, parseView, CONV_MANY, convMany } from "./ui-harness.mjs";
+import { launch, sleep, parseView, CONV_MANY, convMany, masterTab } from "./ui-harness.mjs";
 
 const fails = [];
 const check = (name, ok, got) => { console.log(`${ok ? "OK " : "NG "} ${name}${ok ? "" : `: ${JSON.stringify(got).slice(0, 700)}`}`); if (!ok) fails.push(name); };
@@ -222,7 +222,7 @@ try {
     const q = await app.newPage("light", VIEW);
     const qerr = []; q.on("pageerror", (e) => qerr.push(e.message)); q.on("dialog", (d) => d.accept());
     await q.click("#masterBtn"); await q.waitForSelector("#masterOverlay:not(.hidden)"); await sleep(600);
-    await q.$eval('#masterTabs [data-tab="conv"]', (b) => b.click()); await q.waitForSelector("[data-cv-pick]"); await sleep(500);
+    await masterTab(q, "conv"); await q.waitForSelector("[data-cv-pick]"); await sleep(500);
     const audit = async (state) => {
       const a = await q.evaluate(auditPage);
       check(`${tag}⑦ ${state}: 字が枠からはみ出さない・語の途中で折れない・ボタンは 1 行`, !a.out.length && !a.breaks.length && !a.multi.length, a);

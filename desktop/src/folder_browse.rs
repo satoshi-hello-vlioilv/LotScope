@@ -704,17 +704,13 @@ fn browse_args(body: &[u8]) -> Option<(String, String, String)> {
     Some((text("path")?, if purpose.is_empty() { "folder".into() } else { purpose }, text("pattern")?))
 }
 
-/// 2 本の答え（?engine=python は Python）。app_paths は GET /api/fs/places のこのアプリの場所（呼ぶ側が設定から組む）
+/// 2 本の答え（?engine=python は Lot の入口が断る: lot::refuses_old_engine）。app_paths は GET /api/fs/places のこのアプリの場所（呼ぶ側が設定から組む）
 pub fn handle(
     route: Route,
-    query: &str,
     body: &[u8],
     me: &dyn Fn() -> Result<Value, String>,
     app_paths: &dyn Fn() -> Option<Vec<(String, String, String)>>,
 ) -> Option<(u16, Value)> {
-    if crate::lotlist::parse_query(query).iter().any(|(k, v)| k == "engine" && v == "python") {
-        return None;
-    }
     if let Some(no) = gate(&me()) {
         return Some(no);
     }

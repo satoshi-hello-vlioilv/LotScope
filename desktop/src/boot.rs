@@ -15,8 +15,8 @@
 //!   tests/fixtures/boot_cases.json（desktop/tests/boot_cases.rs が読む。Python には頼らない。独立の答えは表そのもの）。
 //!
 //! 範囲外（3.111.0 では変えない）: exe が替わって開き直した新しい窓そのものが起動の途中で落ちる形（Rust の panic）は、
-//! 窓が決めに着く前に終わるので今も戻らない。validate_dist・revert・dist_root が program/sidecar.py を「中身がある」の印に使う所は
-//! 段 ④ で窓の準備の印に替える（program/docs/RUST_PORT_PLAN.md）。
+//! 窓が決めに着く前に終わるので今も戻らない。validate_dist・revert・dist_root が「中身がある」の印に使う所は、版 3.118.0（段 ④）から
+//! update::is_dist の 1 か所（program/sidecar.py か、app の version.py と brand.json）。
 
 use serde_json::{json, Value};
 use std::path::Path;

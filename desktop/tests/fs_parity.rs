@@ -57,8 +57,6 @@ fn folder_browse_matches_python() {
     let oracle = bk.table_oracle();
     let root = oracle["root"].as_str().unwrap().to_string();
     let esc = serde_json::to_string(&root).unwrap();
-    // 表だけの形か（Python と比べる形は、答え合わせ役の Python に渡したのと同じ宣言の字を窓にも渡す）
-    let table_form = !bk.python();
     let app_paths: Vec<(String, String, String)> = oracle["appPaths"]
         .as_array()
         .unwrap()
@@ -88,7 +86,7 @@ fn folder_browse_matches_python() {
         // 「file://C:/…」がサーバー名 C: になる（Windows の Python と比べる形も同じ答えで、場面の作り方の割れ）ので、Windows の file の URL の
         // 書き方（file:///C:/…・file://localhost/C:/…）にする。Python と比べる形は書き直さない（版 3.117.3 の 1 回目の Windows の CI の直し:
         // Python と比べる形でも書き直し、答え合わせ役の Python と窓に違う字を渡して [24][25][26] が食い違った）
-        let body = if cfg!(windows) && table_form {
+        let body = if cfg!(windows) {
             common::re(r"(?i)(file://(?:localhost)?)@ROOT").replace_all(body, "${1}/@ROOT").into_owned()
         } else {
             body.to_string()
@@ -97,7 +95,14 @@ fn folder_browse_matches_python() {
         // 書く道の本文の門（版 3.104.0。本物の道 Lot::handle_body と同じく部品より先）
         let r = match common::gate(st["method"].as_str().unwrap(), st["path"].as_str().unwrap(), body.as_bytes()) {
             Err(a) => Some(a),
-            Ok(b) => handle(route, st["query"].as_str().unwrap_or(""), &b, &me, &paths),
+            // 前の版の比べる口（?engine=python）は窓の入口の 1 か所の決め（lot::old_engine・refuses_old_engine。版 3.131.0）で断る
+            Ok(_)
+                if da_core::lot::old_engine(st["query"].as_str().unwrap_or(""))
+                    && da_core::lot::refuses_old_engine(st["method"].as_str().unwrap(), st["path"].as_str().unwrap()) =>
+            {
+                None
+            }
+            Ok(b) => handle(route, &b, &me, &paths),
         };
         if st["revoke"] == true {
             let _ = std::fs::remove_file(&revoke);
@@ -118,7 +123,7 @@ fn folder_browse_matches_python() {
         let drive = common::re(r"^(?:\\\\\?\\)?[A-Za-z]:").is_match(&path_of) && !path_of.contains("@ROOT");
         let os_bound =
             ["\"/\"", "~nobody"].iter().any(|b| body_text.contains(b)) || (cfg!(windows) && (body_text.contains("\"~") || drive));
-        if os_bound && !bk.python() {
+        if os_bound {
             continue;
         }
         steps += 1;

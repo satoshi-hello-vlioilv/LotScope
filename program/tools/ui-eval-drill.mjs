@@ -42,6 +42,8 @@ const cellOf = (p, id, r, c = [], m = 0, g = null) => p.evaluate(({ id, r, c, m,
 const askDrill = (p, id, drill) => p.evaluate(async ({ id, drill }) => {
   const r = await fetch("/api/dashboard/drill", TPA.json("POST", { panel: Dashboard._asked(id), drill: { ...drill, limit: 1 } })); return r.json();
 }, { id, drill });
+/** 明細のタブの数が n になるまで待つ（版 3.131.0: 前は 200ms の決め打ちの後に数えた。遅い PC では閉じる前に数えうる） */
+const tabsTo = (p, n) => p.waitForFunction((k) => ((window.DashDrill && window.DashDrill._state().tabs) || []).length === k, n, { timeout: 10000 }).catch(() => {});
 const clickDr = async (p, sel, how = "click") => { const el = await p.$(sel); if (!el) return false; if (how === "dbl") await el.dblclick(); else await el.click(); await waitDrill(p).catch(() => {}); await sleep(250); return true; };
 
 /** 見た目: 面の中の部品が面に収まり、字が切れず、語の途中で折れない */
@@ -128,6 +130,7 @@ try {
     // ⑨ 右・左に続く列（版 3.127.0）: 表の外の列の数を見出しの位置で別に数え、端の札「あと n 列 ›」の n と同じ・細い送り棒が見える・
     //    札を押すと列の区切りで送られ（左の端が列の頭）「‹ 前 n 列」が出る・右の端まで送ると「あと」が消える
     const edge = () => p.evaluate(() => {
+      const tr0x = (tw) => { const q = tw.getBoundingClientRect(); return q.left + tw.clientLeft - tw.scrollLeft; };
       const tw = document.querySelector("#dashDrill .dd-tw"), ths = [...tw.querySelectorAll("thead th")].slice(1), a = tw.scrollLeft, b = a + tw.clientWidth;
       const vis = (el) => !!el && !el.hidden && el.getBoundingClientRect().width > 0 && getComputedStyle(el).visibility !== "hidden";
       const r = document.querySelector("#dashDrill .dd-side.is-r"), l = document.querySelector("#dashDrill .dd-side.is-l"), bar = document.querySelector("#dashDrill .dd-hbar");
@@ -138,13 +141,15 @@ try {
       const pills = [r, l].filter(vis).map((x) => x.getBoundingClientRect());
       const over = [...tw.querySelectorAll("thead th")].filter((th) => pills.some((pb) => hit(pb, textBox(th)) || hit(pb, th.getBoundingClientRect()))).map((th) => th.textContent.trim());
       // 見えている列（全部が見える所の中）の見出しの字は切れず、ほかの物に覆われない（字の真ん中と両端がその見出し）
-      const shown = ths.filter((th) => th.offsetLeft >= a - 1 && th.offsetLeft + th.offsetWidth <= b + 1);
+      // 列の位置は見た目の位置で測る（見出しは sticky で、offsetLeft は表の外の箱から測られる。版 3.131.0）
+      const o = tr0x(tw), gl = (th) => th.getBoundingClientRect().left - o, gr = (th) => th.getBoundingClientRect().right - o;
+      const shown = ths.filter((th) => gl(th) >= a - 1 && gr(th) <= b + 1);
       const covered = shown.filter((th) => { const tb = textBox(th), y = (tb.top + tb.bottom) / 2;
         return [tb.left + 2, (tb.left + tb.right) / 2, tb.right - 2].some((x) => !th.contains(document.elementFromPoint(x, y))); }).map((th) => th.textContent.trim());
       const cutHead = shown.filter((th) => th.scrollWidth > th.clientWidth + 1 || textBox(th).right > Math.min(th.getBoundingClientRect().right, tr.right) + 0.5).map((th) => th.textContent.trim());
-      return { right: ths.filter((th) => th.offsetLeft + th.offsetWidth > b + 1).length, left: ths.filter((th) => th.offsetLeft < a - 1).length,
+      return { right: ths.filter((th) => gr(th) > b + 1).length, left: ths.filter((th) => gl(th) < a - 1).length,
         rText: vis(r) ? r.textContent : "", lText: vis(l) ? l.textContent : "", bar: vis(bar) && bar.getBoundingClientRect().height >= 6,
-        snap: a === 0 || ths.some((th) => Math.abs(th.offsetLeft - a) <= 1), wide: tw.scrollWidth > tw.clientWidth + 2, end: b >= tw.scrollWidth - 1,
+        snap: a === 0 || ths.some((th) => Math.abs(gl(th) - a) <= 1), wide: tw.scrollWidth > tw.clientWidth + 2, end: b >= tw.scrollWidth - 1,
         over, covered, cutHead, shown: shown.length, rAbove: !vis(r) || r.getBoundingClientRect().bottom <= tr.top + 0.5, rFont: parseFloat(getComputedStyle(r).fontSize) };
     });
     let e0 = await edge();
@@ -152,17 +157,62 @@ try {
       e0.wide && e0.right > 0 && e0.rText === `あと ${e0.right} 列 ›` && !e0.lText && e0.bar && e0.rAbove && e0.rFont >= 11, e0);
     const headOk = (e) => !e.over.length && !e.covered.length && !e.cutHead.length && e.shown >= 3;
     check(`⑨ 札の箱とどの見出しのセル・字の箱も重ならず、見えている ${e0.shown} 列の見出しの字が切れず覆われない`, headOk(e0), { over: e0.over, covered: e0.covered, cut: e0.cutHead });
-    await p.click("#dashDrill .dd-side.is-r"); await sleep(250);
+    // 版 3.131.0: 押した後は表が送られるのを待つ（前は 250ms 決め打ち）。描き直しで送り位置が左上へ戻った（PR 137 の CI で落ちた根）のも、下の確かめで見る
+    // 落ちたときに根を読むための記録（PR 137 の CI でだけ、押しても送られなかった）: 押す所の一番上の物・押した物・表の作り直し・送りの出来事・状態
+    await p.evaluate(() => {
+      const tw = document.querySelector("#dashDrill .dd-tw"), pill = document.querySelector("#dashDrill .dd-side.is-r"), r = pill.getBoundingClientRect(), t0 = performance.now();
+      const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      const tr0 = tw.getBoundingClientRect(), geo = [...tw.querySelectorAll("thead th")].slice(1, 9).map((th) => { const q = th.getBoundingClientRect(); return [Math.round((q.left - tr0.left - tw.clientLeft + tw.scrollLeft) * 10) / 10, Math.round(q.width * 10) / 10]; });
+      const plan = { a0: tw.scrollLeft, cw: tw.clientWidth, sw: tw.scrollWidth, geo };   // 押す前の列の位置（見た目の位置）
+      const g = (window.__ddDiag = { tw, log: [], plan, top: top ? `${top.tagName}.${top.className}` : "", pill: [r.left, r.top, r.width, r.height].map(Math.round) });
+      const at = () => Math.round(performance.now() - t0);
+      tw.addEventListener("scroll", () => g.log.length < 30 && g.log.push(`scroll ${at()}ms x=${tw.scrollLeft}`));
+      g.mo = new MutationObserver((ms) => { if (ms.some((m) => [...m.removedNodes].some((n) => n.nodeType === 1 && (n === tw || n.contains(tw))))) g.log.length < 30 && g.log.push(`表を作り直した ${at()}ms`); });
+      g.mo.observe(document.body, { childList: true, subtree: true });
+      g.onclick = (e) => g.log.length < 30 && g.log.push(`click ${at()}ms ${e.target.tagName}.${e.target.className}`);
+      document.addEventListener("click", g.onclick, true);
+    });
+    await p.click("#dashDrill .dd-side.is-r");
+    await p.waitForFunction(() => (document.querySelector("#dashDrill .dd-tw") || {}).scrollLeft > 0, null, { timeout: 5000 }).catch(() => {}); await sleep(150);
     const e1 = await edge();
+    e1.diag = await p.evaluate(() => { const g = window.__ddDiag, tw = document.querySelector("#dashDrill .dd-tw"), st = window.DashDrill._state(); g.mo.disconnect(); document.removeEventListener("click", g.onclick, true);
+      const t = st.tabs[st.cur] || {}; const out = { plan: g.plan, top: g.top, pill: g.pill, log: g.log, same: tw === g.tw, x: tw.scrollLeft, max: tw.scrollWidth - tw.clientWidth, loading: !!t.loading, rows: t.loaded };
+      delete window.__ddDiag; return out; });
+    if (process.env.TPA_DRILL_DIAG) console.log("⑨ 記録", JSON.stringify(e1.diag));
     check(`⑨ 札を押すと列の区切りで送る（左の端が列の頭）・「${e1.lText}」＝${e1.left} 列・あと ${e1.right} 列`,
       e1.snap && e1.left > 0 && e1.lText === `‹ 前 ${e1.left} 列` && e1.right < e0.right && (e1.right ? e1.rText === `あと ${e1.right} 列 ›` : !e1.rText), e1);
     check("⑨ 送った後も、札が見出しに重ならず、見えている見出しの字が切れず覆われない", headOk(e1), { over: e1.over, covered: e1.covered, cut: e1.cutHead });
+    // 描き直し（窓の大きさが変わる・ほかのタブの読み終わり・続きの行の読み始め）でも送り位置が戻らない（版 3.131.0。前は表を作り直すたびに左上へ戻った）
+    await p.evaluate(() => { const tw = document.querySelector("#dashDrill .dd-tw"); tw.scrollTop = Math.min(tw.scrollHeight - tw.clientHeight, 27 * 7); }); await sleep(200);
+    const pos0 = await p.evaluate(() => { const tw = document.querySelector("#dashDrill .dd-tw"); window.__ddOld = tw; return { x: tw.scrollLeft, y: tw.scrollTop }; });
+    await sleep(200); await p.evaluate(() => window.dispatchEvent(new Event("resize")));
+    await p.waitForFunction(() => { const tw = document.querySelector("#dashDrill .dd-tw"); return tw && tw !== window.__ddOld; }, null, { timeout: 5000 }).catch(() => {}); await sleep(200);
+    const pos1 = await p.evaluate(() => { const tw = document.querySelector("#dashDrill .dd-tw"); return { made: tw !== window.__ddOld, x: tw.scrollLeft, y: tw.scrollTop }; });
+    check(`⑨ 描き直しても送り位置が戻らない（横 ${pos0.x}→${pos1.x}・縦 ${pos0.y}→${pos1.y}）`, pos1.made && pos0.x > 0 && pos0.y > 0 && pos1.x === pos0.x && pos1.y === pos0.y, { pos0, pos1 });
+    await p.evaluate(() => { delete window.__ddOld; document.querySelector("#dashDrill .dd-tw").scrollTop = 0; }); await sleep(150);
     for (let i = 0; i < 20 && (await edge()).rText; i++) { await p.click("#dashDrill .dd-side.is-r"); await sleep(120); }
     const e2 = await edge();
     check("⑨ 右の端まで送ると「あと n 列」が消える", e2.end && !e2.rText && e2.right === 0 && !!e2.lText, e2);
     for (let i = 0; i < 20 && (await edge()).lText; i++) { await p.click("#dashDrill .dd-side.is-l"); await sleep(120); }
     const e3 = await edge();
     check("⑨ 「‹ 前 n 列」で左の端まで戻る", e3.left === 0 && !e3.lText && !!e3.rText, e3);
+    // 右で切れている最初の列が少しだけ（4px）切れているときも、札を押すと左の端の列が 1 つは送られ、その列が入り切る
+    // （版 3.131.0。CI の字の幅で 5 列目が 4px 切れ、前は「#」の列だけを隠して止まった＝押しても列が送られなかった）
+    const nudge = await p.evaluate(() => {
+      const tw = document.querySelector("#dashDrill .dd-tw"); tw.scrollLeft = 0;
+      const o = tw.getBoundingClientRect().left + tw.clientLeft, ths = [...tw.querySelectorAll("thead th")].slice(1);
+      const k = ths[3].getBoundingClientRect().right - o - 4;   // 4 列目が 4px 切れる幅
+      tw.style.width = `${tw.offsetWidth + (k - tw.clientWidth)}px`; tw.dispatchEvent(new Event("scroll"));
+      return { cw: tw.clientWidth, k: Math.round(k) };
+    });
+    await sleep(150);
+    await p.click("#dashDrill .dd-side.is-r");
+    await p.waitForFunction(() => document.querySelector("#dashDrill .dd-tw").scrollLeft > 0, null, { timeout: 5000 }).catch(() => {}); await sleep(150);
+    const e4 = await edge();
+    const nudged = await p.evaluate(() => { const tw = document.querySelector("#dashDrill .dd-tw"), o = tw.getBoundingClientRect().left + tw.clientLeft - tw.scrollLeft, th = [...tw.querySelectorAll("thead th")][4];
+      return { x: tw.scrollLeft, fit: th.getBoundingClientRect().right - o <= tw.scrollLeft + tw.clientWidth + 1 }; });
+    check(`⑨ 4px だけ切れた列でも、札を押すと左の端の列が送られ（‹ 前 ${e4.left} 列）、切れていた列が入り切る（送り ${nudged.x}px）`, e4.left >= 1 && e4.snap && nudged.fit && e4.lText === `‹ 前 ${e4.left} 列`, { nudge, e4, nudged });
+    await p.evaluate(() => { const tw = document.querySelector("#dashDrill .dd-tw"); tw.style.width = ""; tw.scrollLeft = 0; window.dispatchEvent(new Event("resize")); }); await sleep(400);
     // ⑩ 色の意味（版 3.127.0）: 橙は押した所（押したパネルの縁・押したセル）だけ。範囲の札「設備」と組みに使った列は橙でない（色相が 40 度より離れる）
     const hue = await p.evaluate(() => {
       const h = (c) => { const m = c.match(/[\d.]+/g).map(Number), [r, g, b] = m.map((x) => x / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
@@ -176,11 +226,11 @@ try {
       far(hue.chip) && far(hue.chipEdge) && far(hue.used), hue);
     // × でそのタブ・Esc でいまのタブ・すべて閉じる
     const before = s.tabs.length;
-    await p.click("#dashDrill .dd-tab.is-on .dd-tabx"); await sleep(200); s = await drillNow(p);
+    await p.click("#dashDrill .dd-tab.is-on .dd-tabx"); await tabsTo(p, before - 1); s = await drillNow(p);
     check("③ × でそのタブを閉じる", s.tabs.length === before - 1, s.tabs.length);
-    await p.keyboard.press("Escape"); await sleep(200); s = await drillNow(p);
+    await p.keyboard.press("Escape"); await tabsTo(p, before - 2); s = await drillNow(p);
     check("③ Esc でいまのタブを閉じる", s.tabs.length === before - 2, s.tabs.length);
-    await p.click("#dashDrill [data-dd-all]"); await sleep(200); s = await drillNow(p);
+    await p.click("#dashDrill [data-dd-all]"); await tabsTo(p, 0); s = await drillNow(p);
     check("③ 「すべて閉じる」で明細が消える", !s.open && !s.tabs.length, s);
 
     // ① 横棒（保留）・独立の答え
@@ -204,7 +254,8 @@ try {
     await p.click("#dashDrill [data-dd-all]"); await sleep(200);
     // ② 右クリックの「この数の明細を見る」
     const bb = await (await p.$(bar)).boundingBox();
-    await p.mouse.click(bb.x + bb.width / 2, bb.y + bb.height / 2, { button: "right" }); await sleep(300);
+    await p.mouse.click(bb.x + bb.width / 2, bb.y + bb.height / 2, { button: "right" });
+    await p.waitForSelector(".tpa-menu button", { timeout: 10000 }).catch(() => {}); await sleep(150);   // 版 3.131.0: メニューが描かれるのを待つ（前は 300ms 決め打ち）
     const item = await p.evaluate(() => [...document.querySelectorAll(".tpa-menu button")].map((b) => b.textContent).find((t) => t.includes("この数の明細を見る")) || "");
     check("② 右クリックのメニューに「この数の明細を見る」（押した数の名前）", /保留/.test(item), item);
     await p.evaluate(() => [...document.querySelectorAll(".tpa-menu button")].find((b) => b.textContent.includes("この数の明細を見る"))?.click());
@@ -226,7 +277,8 @@ try {
     check(`⑤ 一覧で開く: 仕掛の一覧の件数 ${listed.count}＝明細 ${T.hold}・帯「明細（一時の絞り）」`, listed.count === T.hold && /一時の絞り/.test(listed.band), listed);
     const bandOk = await p.evaluate(() => { const b = document.querySelector("#llDrillBand"); const r = b.getBoundingClientRect(); return [...b.children].every((x) => { const q = x.getBoundingClientRect(); return q.right <= r.right + 1 && q.left >= r.left - 1; }) && r.right <= innerWidth; });
     check("⑧ 一覧の帯が画面に収まる", bandOk, bandOk);
-    await p.click("[data-ll-droff]"); await sleep(1200);
+    await p.click("[data-ll-droff]");
+    await p.waitForFunction(() => !document.querySelector("#llDrillBand"), null, { timeout: 15000 }).catch(() => {}); await sleep(400);   // 版 3.131.0: 帯が消えるのを待つ
     const off = await p.evaluate(async () => { const d = await (await fetch(LotList.pageUrl(1, 1))).json(); return { count: d.count, band: !!document.querySelector("#llDrillBand") }; });
     check(`⑤ 明細の絞りを外すと元の件数（${off.count}）`, off.count === T.all && !off.band, off);
     await p.evaluate(() => showScreen("dash")); await waitDash(p); await sleep(500);

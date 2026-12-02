@@ -88,13 +88,6 @@ fn bundle_is_built_like_python() {
                     why.push(format!("{name}: 置いた最初の版 {d}"));
                 }
             }
-            for e in std::fs::read_dir(&share).unwrap().flatten() {
-                let f = e.file_name().to_string_lossy().into_owned();
-                let every = da_core::bundle::EVERY_READ.iter().any(|n| f == format!("{n}.json"));
-                if bk.python() && !sc["shareAfter"].as_object().unwrap().contains_key(&f) && !every {
-                    why.push(format!("{name}: 窓だけが置いた {f}"));
-                }
-            }
             // 窓が置いた最初の版（更新時刻は除く）を焼く・表と比べる
             let mut placed = serde_json::Map::new();
             let mut names: Vec<String> =
@@ -146,7 +139,7 @@ fn bundle_is_built_like_python() {
                 .iter()
                 .find(|c| c["name"] == case)
                 .unwrap_or_else(|| panic!("{name}: 事例 {case} が無い"));
-            let Ok(mut got) = got else {
+            let Ok(got) = got else {
                 bad.push(format!("{name}: 窓が束を組めない（表 {case} は組む）"));
                 continue;
             };
@@ -176,39 +169,11 @@ fn bundle_is_built_like_python() {
             if keys != want_keys || stages != want_stages {
                 bad.push(format!("{name}: 節 {keys:?}・段 {stages:?}（表 {case}: {want_keys:?}・{want_stages:?}）"));
             }
-            let mut want = sc["answer"].clone();
-            if !bk.python() {
-                continue;
-            }
-            if !want.is_null() {
-                for v in [&mut want, &mut got] {
-                    v["conversions"]["rev"] = Value::Null;
-                    v["broken"] = Value::Null;
-                    if let Some(o) = v.as_object_mut() {
-                        o.remove("settingsBroken");
-                    }
-                    for (k, _) in &want_keys {
-                        match k.as_str() {
-                            "lot_list" => {
-                                for f in ["source", "refresh_seconds", "stale_hours", "table", "page_size"] {
-                                    v[f] = Value::Null;
-                                }
-                            }
-                            k => v["lists"][k] = Value::Null,
-                        }
-                    }
-                }
-                if let Some(d) = common::diff(&want, &got, "") {
-                    bad.push(format!("{name}（組めた節）: {d}"));
-                }
-            } else {
-                bad.push(format!("{name}: Python が束を答えない（版 3.112.0 から _set の直しで起きるはず）"));
-            }
             continue;
         }
         if let Some(want_broken) = sc["expect"].as_str().and_then(|e| e.strip_prefix("broken:")) {
             broken_n += 1;
-            let Ok(mut got) = got else {
+            let Ok(got) = got else {
                 bad.push(format!("{name}: 窓が束を組めない（{} の節だけ組まないはず）", want_broken));
                 continue;
             };
@@ -233,27 +198,6 @@ fn bundle_is_built_like_python() {
                 }
             }
             // ほかの節は Python と同じ（Python の答えが JSON で渡せたとき）
-            let mut want = sc["answer"].clone();
-            if bk.python() && !want.is_null() {
-                for v in [&mut want, &mut got] {
-                    v["conversions"]["rev"] = Value::Null;
-                    v["broken"] = Value::Null;
-                    for k in &want_keys {
-                        match k.as_str() {
-                            "lot_list" => {
-                                for f in ["source", "refresh_seconds", "stale_hours", "table", "page_size"] {
-                                    v[f] = Value::Null;
-                                }
-                            }
-                            "conversions" => v["conversions"]["tables"] = Value::Null,
-                            k => v["lists"][k] = Value::Null,
-                        }
-                    }
-                }
-                if let Some(d) = common::diff(&want, &got, "") {
-                    bad.push(format!("{name}（組めた節）: {d}"));
-                }
-            }
             continue;
         }
         same += 1;
@@ -280,15 +224,6 @@ fn bundle_is_built_like_python() {
             let h = over["history"].as_array().map(Vec::len);
             let mine = serde_json::json!({"dir": over["dir"], "history": h});
             bk.note_files(&format!("{name} 覚え"), &mine, &mine);
-            if bk.python() {
-                if over["dir"] != sc["override"]["dir"] {
-                    bad.push(format!("{name}: この PC の覚えの置き場 {} / Python {}", over["dir"], sc["override"]["dir"]));
-                }
-                let ph = sc["override"]["history"].as_array().map(Vec::len);
-                if h != ph {
-                    bad.push(format!("{name}: 覚えの履歴の数 {h:?} / Python {ph:?}"));
-                }
-            }
             // 2 回目は印をたどらない（同じ置き場が履歴に 2 回載らない）
             let again = b.build();
             let over2: Value =

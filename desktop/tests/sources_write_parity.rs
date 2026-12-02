@@ -132,11 +132,7 @@ fn data_source_writes_match_python() {
             for e in std::fs::read_dir(Path::new(sc["rs"].as_str().unwrap()).join(d)).into_iter().flatten().flatten() {
                 let f = e.file_name().to_string_lossy().into_owned();
                 // 場面が置いたほかの PC の錠（Python の側にも同じ物がある）は窓が残した物ではない
-                let placed = if bk.python() {
-                    Path::new(sc["py"].as_str().unwrap()).join(d).join(&f).exists()
-                } else {
-                    bk.in_scene(&Path::new(sc["rs"].as_str().unwrap()).join(d).join(&f))
-                };
+                let placed = bk.in_scene(&Path::new(sc["rs"].as_str().unwrap()).join(d).join(&f));
                 if !placed && (f.ends_with(".lock.json") || f.contains(".tmp") || f.contains(".gone")) {
                     bad.push(format!("{name}: 窓が残した {d}/{f}"));
                 }

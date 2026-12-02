@@ -1184,7 +1184,7 @@ mod tests {
         let (st, _, body) = ask_with(&r, "GET", "/favicon.ico", b"");
         assert_eq!((st, body), (404, da_core::small_reads::favicon("GET", "/favicon.ico").unwrap().1));
         let (st, _, body) = ask_with(&r, "GET", "/api/build", b"");
-        assert_eq!((st, body), (200, da_core::small_reads::reply("GET", "/api/build", "", &program).unwrap().1));
+        assert_eq!((st, body), (200, da_core::small_reads::reply("GET", "/api/build", &program).unwrap().1));
         let (_, _, body) = ask_with(&r, "GET", "/api/health", b"");
         assert_eq!(serde_json::from_slice::<serde_json::Value>(&body).unwrap(), da_core::small_reads::health("absent"));
         let (st, _, body) = ask_with(&r, "GET", "/api/no-such-route", b"");

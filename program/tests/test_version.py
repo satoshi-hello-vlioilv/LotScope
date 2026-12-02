@@ -60,14 +60,12 @@ if __name__ == "__main__":
 
 
 class Desktop(unittest.TestCase):
-    """デスクトップ版（desktop/）の版は、アプリの版と同じ（窓の版と中身の版がずれない）。配る ZIP には desktop が無いので、そのときは比べない。"""
+    """デスクトップ版（desktop/）の版は、アプリの版と同じ（窓の版と中身の版がずれない）。"""
 
     def test_same_version(self):
         import json
         from pathlib import Path
-        root = Path(app_build.BASE).parent / "desktop"
-        if not root.is_dir():
-            self.skipTest("desktop フォルダが無い（配った形）")
+        root = Path(app_build.BASE).parent / "desktop"   # 版 3.131.0 から試験は配らない（配った形の飛ばしは要らない）
         cargo = re.search(r'^version\s*=\s*"([^"]+)"', (root / "Cargo.toml").read_text(encoding="utf-8"), re.M).group(1)
         conf = json.loads((root / "tauri.conf.json").read_text(encoding="utf-8"))["version"]
         self.assertEqual((cargo, conf), (APP_VERSION, APP_VERSION), "desktop/Cargo.toml と tauri.conf.json の version をアプリの版に合わせてください")

@@ -315,9 +315,12 @@
   function listHtml() {
     const L = S.list, items = (L && L.items) || [];
     const groups = SCOPE().ORDER.slice().reverse().map((k) => { const xs = items.filter((x) => x.scope === k); return xs.length ? `<div class="vw-g">${SCOPE().head(k)}${xs.map(row).join("")}</div>` : ""; }).join("");
-    return `<div class="vw-head"><b>見方</b><small>表示列・計算列・ルール・変換表の当て方・並べ替えのまとまり。条件は「プリセット」へ</small></div>`
+    // 版 3.131.0（採点 2026-12-polish130 の built_2 の勧め 1）: 対象外の表では頭の説明を出さず（理由と同じことを 2 度言わない）、
+    // 理由を 2 文 2 行（文ごとに 1 行。★ 標準を消す確かめの段と同じ形）にする
+    const off = !L && S.err === "off";
+    return `<div class="vw-head"><b>見方</b>${off ? "" : "<small>表示列・計算列・ルール・変換表の当て方・並べ替えのまとまり。条件は「プリセット」へ</small>"}</div>`
       + `<div class="vw-list">${L ? groups || '<p class="vw-empty">まだ見方がありません。下の「＋ いまの見方を置く…」で置けます。</p>'
-        : S.err === "off" ? '<p class="vw-empty">見方（表示列・計算列・変換表の当て方のまとまりの共有）は、品質データと作業実績の一覧で使えます。この表は対象外です。下の段の「表示の設定 ▾」「書式 ▾」は使えます。</p>'
+        : off ? '<p class="vw-empty vw-offwhy" role="note"><span class="vw-dl2">この表は見方の対象外です（品質データ・作業実績の一覧で使えます）。</span><span class="vw-dl2">下の段の「表示の設定 ▾」「書式 ▾」は使えます。</span></p>'
           : S.err ? `<p class="vw-empty">見方を読めませんでした: ${esc(S.err)}</p>` : '<p class="vw-empty">読んでいます…</p>'}</div>`
       + `<p class="vw-msg" aria-live="polite" hidden></p>` + footHtml();
   }

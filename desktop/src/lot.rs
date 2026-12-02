@@ -22,6 +22,72 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+/// 前の版の比べる口（?engine=python）か（版 3.131.0。採点「整理の 3 回目と確かめの合理化」の C7（a）: 前は同じ字の確かめが窓の 27 か所に散っていた。
+/// いまは決めがこの 2 つの関数で、呼ぶのは Lot の入口〈handle_body・handle・sources_list〉と、段を済みにする 2 本〈組む所の札・パネルの数〉と
+/// shell〈生きているか・画面・版と更新履歴・形の名前〉だけ）。答えない（製品では 503 window_unanswered の engine_python）
+pub fn old_engine(query: &str) -> bool {
+    lotlist::parse_query(query).iter().any(|(k, v)| k == "engine" && v == "python")
+}
+
+/// ?engine=python を handle_body の頭で断る道か（handle_body の振り分けと同じ順）。断らない道は ?engine=python でも窓が答える
+/// （LotDsp の 9 本・権限を書く道・マスタの行・勤務体系・設備・画面の既定・セット・見方・カード・プリセット・ダッシュボード・書式・
+/// 画面の設定・データの並び・設備の木・待ちの段・明細）。組む所の札 2 本とパネルの数は、段を済みにしてから自分の所で断る
+/// （前の 27 か所と同じ答え。確かめは焼いた表 fs・place・release_place・builder の delegates 8 歩を焼き直さずに通すことと lot の試験）
+pub fn refuses_old_engine(method: &str, path: &str) -> bool {
+    use crate::builder::Route as B;
+    if crate::lotdsp::route_of(method, path).is_some() {
+        return false;
+    }
+    if crate::release_place::route_of(method, path).is_some()
+        || crate::master_place::route_of(method, path).is_some()
+        || crate::folder_browse::route_of(method, path).is_some()
+        || matches!((method, path), ("POST", "/api/settings/check") | ("GET", "/api/masters/tabaccess"))
+    {
+        return true;
+    }
+    if let Some(r) = crate::builder::route_of(method, path) {
+        return !matches!(r, B::Fields | B::DataColumns);
+    }
+    if crate::access_write::route_of(method, path).is_some() {
+        return false;
+    }
+    if crate::calc::is_route(method, path) {
+        return true;
+    }
+    if crate::master_rows::rows_route_of(method, path).is_some() || crate::shifts_write::route_of(method, path).is_some() {
+        return false;
+    }
+    if crate::settings_write::route_of(method, path).is_some()
+        || crate::sources_write::route_of(method, path).is_some()
+        || crate::worklog_write::route_of(method, path).is_some()
+        || crate::conversions_write::route_of(method, path).is_some()
+        || crate::equipgroups_write::route_of(method, path).is_some()
+    {
+        return true;
+    }
+    if crate::equip_write::route_of(method, path).is_some()
+        || crate::ui_defaults::route_of(method, path).is_some()
+        || crate::dash_sets::route_of(method, path).is_some()
+        || crate::view_presets::route_of(method, path).is_some()
+        || crate::card_forms::route_of(method, path).is_some()
+        || crate::pivot_presets::route_of(method, path).is_some()
+        || crate::dashboards_write::route_of(method, path).is_some()
+        || crate::formats_write::route_of(method, path).is_some()
+    {
+        return false;
+    }
+    if presence::is_route(method, path) || path == "/api/ui-state" {
+        return true;
+    }
+    match (method, path) {
+        ("GET", "/api/config" | "/api/dashboard/sources" | "/api/dashboard/equip-tree" | "/api/dashboard/progress") => false,
+        ("POST", "/api/dashboard/drill" | "/api/dashboard/query") => false, // パネルの数は段を済みにしてから断る
+        ("GET", "/api/schedule" | "/api/schedule/card") => true,
+        // 残りは handle（一覧・作業実績・データ元。Route::of に無い道は窓が答えない）
+        _ => true,
+    }
+}
+
 /// 設定を覚える長さ（ほかの PC が参照先を直したときも、遅くともこれで切り替わる）。
 pub const SETTINGS_TTL: Duration = Duration::from_secs(10);
 
@@ -340,9 +406,6 @@ impl Lot {
         body: &[u8],
     ) -> Option<(u16, Value)> {
         use crate::worklog_write::{Route, NAME};
-        if lotlist::parse_query(query).iter().any(|(k, v)| k == "engine" && v == "python") {
-            return None;
-        }
         // 窓が束を組める形だけ（データ元の書く道と同じ）。束が Python から来た形（窓が置き場を同じに読めない）は 答えない（製品では 503）
         let builder = self.bundle.lock().unwrap().clone()?;
         let inp = builder.inputs().ok()?;
@@ -406,9 +469,6 @@ impl Lot {
         body: &[u8],
     ) -> Option<(u16, Value)> {
         use crate::conversions_write::Route;
-        if lotlist::parse_query(query).iter().any(|(k, v)| k == "engine" && v == "python") {
-            return None;
-        }
         let builder = self.bundle.lock().unwrap().clone()?;
         let inp = builder.inputs().ok()?;
         let access = json!({"who": inp.who, "place": inp.place});
@@ -445,9 +505,6 @@ impl Lot {
         body: &[u8],
     ) -> Option<(u16, Value)> {
         use crate::equipgroups_write::Route;
-        if lotlist::parse_query(query).iter().any(|(k, v)| k == "engine" && v == "python") {
-            return None;
-        }
         let builder = self.bundle.lock().unwrap().clone()?;
         let inp = builder.inputs().ok()?;
         let access = json!({"who": inp.who, "place": inp.place});
@@ -964,8 +1021,8 @@ impl Lot {
     /// 名乗り・置き場・設定は、この道が読む材料（Builder::inputs）から取る（束全体を組めない PC〈共有にまだ設備マスタなどの最初の版が
     /// 無い〉でも答える。束を Python に尋ねた答えと、この道で読んだ並びの 2 つの時点を混ぜない）
     pub fn sources_list(&self, query: &str) -> Option<(u16, Value)> {
-        if lotlist::parse_query(query).iter().any(|(k, v)| k == "engine" && v == "python") {
-            return None;
+        if old_engine(query) {
+            return None; // shell から直に呼ばれる（handle_body の頭を通らない）
         }
         let builder = self.bundle.lock().unwrap().clone()?;
         let inp = builder.inputs().ok()?;
@@ -1005,9 +1062,6 @@ impl Lot {
     /// （Python の put_setting と同じ。更新の置き場は main.rs が更新の係を起こす）。組めない・窓が答えない形は None（Python が答える）
     pub fn settings_route(&self, route: crate::settings_write::Route, query: &str, body: &[u8]) -> Option<(u16, Value)> {
         use crate::settings_write::{Route, NAME};
-        if lotlist::parse_query(query).iter().any(|(k, v)| k == "engine" && v == "python") {
-            return None;
-        }
         let builder = self.bundle.lock().unwrap().clone()?;
         let inp = builder.inputs().ok()?;
         inp.check(NAME).ok()?;
@@ -1055,11 +1109,8 @@ impl Lot {
     /// 更新と配布の流れの 4 本（版 3.95.0。src/release_place.rs）: GET /api/update/settings・POST /api/release/place/check・move・
     /// GET progress。材料は窓の束の材料（Python が居なくても読める）。?engine=python は Python（move は Python が断る: 写す係は窓の 1 つ）。
     /// 束の材料を組めない形は、更新の置き場は Python に任せ、move の門番は「権限を読めない」で断る（Python の Mover を動かさない）
-    pub fn release_route(&self, route: crate::release_place::Route, query: &str, body: &[u8]) -> Option<(u16, Value)> {
+    pub fn release_route(&self, route: crate::release_place::Route, body: &[u8]) -> Option<(u16, Value)> {
         use crate::release_place::Route;
-        if lotlist::parse_query(query).iter().any(|(k, v)| k == "engine" && v == "python") {
-            return None;
-        }
         if route == Route::Settings {
             // 決まらない形（版 3.112.0 の作った後の採点の割れ 1）: 窓が理由つきで断る（中身へ回さない）
             self.bundle.lock().unwrap().as_ref()?;
@@ -1077,17 +1128,14 @@ impl Lot {
             self.gate.forget(); // 置き場を変える前は、いまの権限の表で決める
             self.gate.me(&json!({"who": inp.who, "place": inp.place}))
         };
-        crate::release_place::handle(route, query, body, &me, &self.release, &cwd)
+        crate::release_place::handle(route, body, &me, &self.release, &cwd)
     }
 
     /// マスタの置き場の 4 本（版 3.101.0。src/master_place.rs）: GET /api/masters/status・place・POST place/check・move。
     /// 材料は窓の書く係（置き場ごとに 1 つ）と束の材料（配った設定の置き場・この PC の作業場所）。?engine=python・束を組めない形・
     /// 窓が答えない形は Python（move は Python が断る: 写す係は窓の 1 つ）。写して切り替えたら、一覧の設定と権限の覚えを捨てる
     /// （次に束を組むとき、この PC の覚え master_share.json から新しい置き場を読む）
-    fn place_route(&self, route: crate::master_place::Route, query: &str, body: &[u8]) -> Option<(u16, Value)> {
-        if lotlist::parse_query(query).iter().any(|(k, v)| k == "engine" && v == "python") {
-            return None;
-        }
+    fn place_route(&self, route: crate::master_place::Route, body: &[u8]) -> Option<(u16, Value)> {
         let s = self.settings().ok()?;
         if !s.access.is_object() {
             return None;
@@ -1103,7 +1151,7 @@ impl Lot {
             }
             self.gate.me(&s.access)
         };
-        let r = crate::master_place::handle(route, query, body, &store, &local, &me, &cwd)?;
+        let r = crate::master_place::handle(route, body, &store, &local, &me, &cwd)?;
         if mv && r.0 == 200 {
             self.invalidate();
             self.gate.forget();
@@ -1112,7 +1160,7 @@ impl Lot {
     }
 
     /// 「参照…」の 2 本（版 3.101.0。src/folder_browse.rs）: POST /api/fs/browse・GET /api/fs/places
-    fn fs_route(&self, route: crate::folder_browse::Route, query: &str, body: &[u8]) -> Option<(u16, Value)> {
+    fn fs_route(&self, route: crate::folder_browse::Route, body: &[u8]) -> Option<(u16, Value)> {
         let s = self.settings().ok()?;
         if !s.access.is_object() {
             return None;
@@ -1146,14 +1194,11 @@ impl Lot {
             }
             Some(out)
         };
-        crate::folder_browse::handle(route, query, body, &me, &app_paths)
+        crate::folder_browse::handle(route, body, &me, &app_paths)
     }
 
     /// 参照先の「確かめる」（POST /api/settings/check。版 3.101.0。入口はデータ元の conn/check と同じ builder::check_entry）
-    fn settings_check_route(&self, query: &str, body: &[u8]) -> Option<(u16, Value)> {
-        if lotlist::parse_query(query).iter().any(|(k, v)| k == "engine" && v == "python") {
-            return None;
-        }
+    fn settings_check_route(&self, body: &[u8]) -> Option<(u16, Value)> {
         let inp = self.bundle.lock().unwrap().clone()?.inputs().ok()?;
         let need = ["dash", "work"];
         if let Some(r) = self.refused(&need) {
@@ -1166,10 +1211,7 @@ impl Lot {
     }
 
     /// タブの権限を読む（GET /api/masters/tabaccess。版 3.101.0。src/access_write.rs の tabs_answer）
-    fn tabaccess_route(&self, query: &str) -> Option<(u16, Value)> {
-        if lotlist::parse_query(query).iter().any(|(k, v)| k == "engine" && v == "python") {
-            return None;
-        }
+    fn tabaccess_route(&self) -> Option<(u16, Value)> {
         let s = self.settings().ok()?;
         if !s.access.is_object() {
             return None;
@@ -1228,10 +1270,8 @@ impl Lot {
     pub fn builder_route(&self, method: &str, route: crate::builder::Route, query: &str, body: &[u8]) -> Option<(u16, Value)> {
         use crate::builder::{self, Route as B};
         let qs = lotlist::parse_query(query);
-        let python = qs.iter().any(|(k, v)| k == "engine" && v == "python");
-        if python && !matches!(route, B::Fields | B::DataColumns) {
-            return None;
-        }
+        // ?engine=python は札の 2 本（Fields・DataColumns）だけがここへ来る（ほかは handle_body の頭で断った）
+        let python = old_engine(query);
         // その道の元が使う節が組めなければ理由つきで断る（版 3.112.0 の作った後の採点の割れ 1・4）
         let source = qs.iter().find(|(k, _)| k == "source").map(|(_, v)| v.clone()).unwrap_or_default();
         let need: Vec<&'static str> = match &route {
@@ -1316,9 +1356,6 @@ impl Lot {
         query: &str,
         body: &[u8],
     ) -> Option<(u16, Value)> {
-        if lotlist::parse_query(query).iter().any(|(k, v)| k == "engine" && v == "python") {
-            return None;
-        }
         let builder = self.bundle.lock().unwrap().clone()?;
         let inp = builder.inputs().ok()?;
         for name in ["data_sources", "path_settings"] {
@@ -1575,9 +1612,6 @@ impl Lot {
     /// 利用状況の 7 本と画面の設定の控え（版 3.71.0）。me を決められないとき・engine=python（窓の自己診断が Python との枠を確かめる）は
     /// None（Python が答える）
     fn presence_route(&self, method: &str, path: &str, query: &str, body: &[u8]) -> Option<(u16, Value)> {
-        if lotlist::parse_query(query).iter().any(|(k, v)| k == "engine" && v == "python") {
-            return None;
-        }
         match (method, path) {
             ("GET", "/api/ui-state") => return presence::ui_state::load_exact(&self.local_root).map(|v| (200, v)),
             ("POST", "/api/ui-state") => return presence::ui_state::post(&self.local_root, body),
@@ -1596,10 +1630,7 @@ impl Lot {
 
     /// 転写距離・ピッチ計算と検査計の有無（版 3.72.0。src/calc.rs）。設定の calculation・置き場が無い・
     /// engine=python は Python が答える。版 3.116.0 から本文の形（Python が例外で答える形・大きな整数）はどれも窓が答える
-    fn calc_route(&self, path: &str, query: &str, body: &[u8]) -> Option<(u16, Value)> {
-        if lotlist::parse_query(query).iter().any(|(k, v)| k == "engine" && v == "python") {
-            return None;
-        }
+    fn calc_route(&self, path: &str, body: &[u8]) -> Option<(u16, Value)> {
         let s = self.settings().ok()?;
         let calculation = s.calculation.as_ref()?;
         if !s.access.is_object() {
@@ -1670,7 +1701,12 @@ impl Lot {
         // 書く道の本文の門（版 3.104.0。src/body.rs）: どの係よりも先（Python も前の係の列のいちばん前）。読めない本文は窓が断り、
         // 整数の -0 は 0 に書き直して部品へ渡す。?engine=python は Python の門が見る
         let gated;
-        let body: &[u8] = if lotlist::parse_query(query).iter().any(|(k, v)| k == "engine" && v == "python") {
+        let old = old_engine(query);
+        // 前の版の比べる口（?engine=python）を断る道は、この 1 か所で断る（版 3.131.0。refuses_old_engine）
+        if old && refuses_old_engine(method, path) {
+            return None;
+        }
+        let body: &[u8] = if old {
             body
         } else {
             match crate::body::gate(method, path, body) {
@@ -1686,18 +1722,18 @@ impl Lot {
             return Some(self.lotdsp_route(route, query, body));
         }
         if let Some(route) = crate::release_place::route_of(method, path) {
-            return self.release_route(route, query, body);
+            return self.release_route(route, body);
         }
         // 置き場と設定の 8 本（版 3.101.0）: マスタの置き場の 4 本・「参照…」の 2 本・参照先の「確かめる」・タブの権限を読む
         if let Some(route) = crate::master_place::route_of(method, path) {
-            return self.place_route(route, query, body);
+            return self.place_route(route, body);
         }
         if let Some(route) = crate::folder_browse::route_of(method, path) {
-            return self.fs_route(route, query, body);
+            return self.fs_route(route, body);
         }
         match (method, path) {
-            ("POST", "/api/settings/check") => return self.settings_check_route(query, body),
-            ("GET", "/api/masters/tabaccess") => return self.tabaccess_route(query),
+            ("POST", "/api/settings/check") => return self.settings_check_route(body),
+            ("GET", "/api/masters/tabaccess") => return self.tabaccess_route(),
             _ => {}
         }
         // 組む所の読み 7 本（版 3.99.0。src/builder.rs）: 窓が答え、窓が同じに答えられない形だけ 答えない（製品では 503）
@@ -1708,7 +1744,7 @@ impl Lot {
             return self.access_write(method, path, route, query, body);
         }
         if crate::calc::is_route(method, path) {
-            return self.calc_route(path, query, body);
+            return self.calc_route(path, body);
         }
         if let Some((decoded, name, row)) = crate::master_rows::rows_route_of(method, path) {
             return self.rows_route(method, &decoded, &name, &row, query);
@@ -1787,9 +1823,6 @@ impl Lot {
             }
             // スケジュールの設備のタブと設定・データ元の一覧の行の様子（版 3.96.0。Python の schedule_meta・schedule_card）
             ("GET", "/api/schedule" | "/api/schedule/card") => {
-                if lotlist::parse_query(query).iter().any(|(k, v)| k == "engine" && v == "python") {
-                    return None;
-                }
                 let s = self.settings().ok()?;
                 if s.engine != "rust" {
                     return None;
@@ -1827,7 +1860,7 @@ impl Lot {
         let qs = lotlist::parse_query(query);
         let tag = qs.iter().find(|(k, _)| k == "ask").map(|(_, v)| v.clone()).unwrap_or_default();
         let guard = self.progress.begin(&tag, body);
-        if qs.iter().any(|(k, v)| k == "engine" && v == "python") {
+        if old_engine(query) {
             return None; // 前の版の比べる口（答えない。段は guard を捨てて済みに）
         }
         // パネルと合わせる別のデータの元が使う節だけ（版 3.112.0 の作った後の採点の割れ 4。前はどのパネルも全部の節を要った）
@@ -1845,8 +1878,8 @@ impl Lot {
     /// 作業実績・データ元も。段取りは src/lists.rs）
     pub fn handle(&self, method: &str, path: &str, query: &str) -> Option<(u16, Value)> {
         let route = Route::of(method, path)?;
-        if lotlist::parse_query(query).iter().any(|(k, v)| k == "engine" && v == "python") {
-            return None;
+        if old_engine(query) {
+            return None; // 試験の入口 handle_with と GET の道（handle_body の頭を通らない呼び方）も同じ決め
         }
         let s = match self.settings() {
             Ok(s) => s,

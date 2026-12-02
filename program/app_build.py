@@ -56,9 +56,10 @@ def fingerprint(base=BASE):
 
 
 # ------------------------------------------------------------------ 配る物の中身の要約（版の管理）
-# 配る物: app/（three.js も）・前の版の窓が見る印（sidecar.py。版 3.119.0 から 1 行）・この道具・設定・マスタの初期値（入口の exe は desktop/ で作る）。
-# 説明（README・docs・.md）とテストは含めない。app/version.py 自身も含めない（RELEASE を書くと要約が変わるため）
-RELEASE_GLOBS = ("app/**/*", "*.py", "config/*.json", "data/*")
+# 配る物: app/（three.js も）・前の版の窓が見る印（sidecar.py。版 3.119.0 から 1 行）・設定・マスタの初期値（入口の exe は desktop/ で作る）。
+# 配る ZIP の許しの並び（desktop/bundle/bundle.py の PROGRAM_ALLOW）と同じ物（版 3.131.0。前は "*.py" でこの道具も要約に入れ、"data/*" だった。
+# 突き合わせは desktop/bundle/test_bundle.py の ProgramAllow）。説明（README・docs・.md）とテストは含めない。app/version.py 自身も含めない（RELEASE を書くと要約が変わるため）
+RELEASE_GLOBS = ("app/**/*", "config/*.json", "data/*.json", "sidecar.py")
 # app/changelog.json は app/version.py の CHANGELOG を焼いた物（版 3.88.0。窓が /api/changelog を答える）。
 # 配った版の注記を直しただけで要約が変わらないよう、version.py と同じく要約に入れない
 RELEASE_SKIP = {"app/version.py", "app/changelog.json"}

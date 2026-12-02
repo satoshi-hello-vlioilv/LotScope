@@ -166,43 +166,7 @@ fn page_and_first_reads_are_like_python() {
                 bad.push(format!("{name} {path}: 状態 窓 {status} / Python {}", py["status"]));
                 continue;
             }
-            *same.entry(path).or_default() += 1;
-            if !bk.python() {
-                continue; // Python 無し: 上で表と比べた
-            }
-            let text = py["body"].as_str().unwrap();
-            if path == "/" {
-                if html != text {
-                    let at = html.chars().zip(text.chars()).take_while(|(a, b)| a == b).count();
-                    let near = |s: &str| s.chars().skip(at.saturating_sub(40)).take(120).collect::<String>();
-                    bad.push(format!("{name} /: 画面の字が違う（{at} 字目）\n  窓     {}\n  Python {}", near(&html), near(text)));
-                }
-                for (k, want) in py["headers"].as_object().unwrap() {
-                    if v.get(k) != Some(want) {
-                        bad.push(format!("{name} /: 見出し {k} 窓 {:?} / Python {want}", v.get(k)));
-                    }
-                }
-                continue;
-            }
-            // 大きな整数は窓と同じく桁のまま読む（版 3.108.0。common::json_keep）
-            match common::json_keep(text.as_bytes()).ok_or(()) {
-                Ok(mut want) => {
-                    let mut v = v;
-                    if path == "/api/sources" {
-                        // 場面の Python は、どの元にも受け身の写しの係を作ってから尋ねる（前の版の答え合わせ役 settings）ので、どの元も写しの様子を比べる
-                        // （Python が null・窓が答える、は割れ）。見に行った時刻で決まる物（確かめた・写した時刻・届かない理由・いまからの古さ）
-                        // だけは比べない: 窓の写しの係は場面の前の道（画面・設備の木）で動き始めていることがあり、動いている係の値が答え。
-                        // 周回の様子のファイル（state.json）を受け身の係が読むことは lot::tests::the_window_answers_the_sources_list
-                        for x in [&mut want, &mut v] {
-                            without_mirror_times(x);
-                        }
-                    }
-                    if let Some(d) = common::diff(&want, &v, "") {
-                        bad.push(format!("{name} {path}: {d}\n  窓     {}\n  Python {}", short(&v), short(&want)));
-                    }
-                }
-                Err(_) => bad.push(format!("{name} {path}: Python の答えが JSON でないのに窓が答えた")),
-            }
+            *same.entry(path).or_default() += 1; // 答えは上で表と比べた（Python と比べる形は版 3.131.0 で消した）
         }
         for (k, v) in &saved {
             match v {

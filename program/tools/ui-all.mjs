@@ -23,8 +23,6 @@ const DESKTOP = path.resolve(PROGRAM, "../desktop");
 const ARGS = {
   "ui-check.mjs": (out) => [out, "light"],
   "ui-variants.mjs": (out) => [out, path.join(TOOLS, "ui-proposals/2026-11-stage2b.mjs"), "--states", "list"],
-  "shot-dashunit.mjs": (out) => [out],
-  "shot-unify.mjs": (out) => [out],
 };
 
 function opts(argv) {
@@ -99,6 +97,12 @@ async function main() {
     execFileSync("cargo", ["build", "--example", "ui_serve"], { cwd: DESKTOP, stdio: "inherit" });
   }
   let list = tools();
+  // 当たらない名（消した本・打ち間違い）は黙って外さず止める（版 3.131.0 の作った後の採点: 前は知らない名を黙って外し、流さない本を通ったことにしえた）
+  const unknown = [...(o.only || []), ...o.skip].filter((n) => !list.includes(n));
+  if (unknown.length) {
+    console.error(`--only・--skip の名が流す本にありません: ${unknown.join(", ")}（ui-harness.mjs を import する program/tools の .mjs）`);
+    process.exit(2);
+  }
   if (o.only) list = list.filter((n) => o.only.includes(n));
   list = list.filter((n) => !o.skip.includes(n));
   const base = o.base ? JSON.parse(fs.readFileSync(o.base, "utf-8")) : null;
@@ -127,6 +131,14 @@ async function main() {
     `# ui-all（相手 ${o.server}）`, "",
     `本 ${sum.total}・終了コード 0 が ${sum.pass}・0 でない ${sum.fail}（基準でも落ちていた「前から」${sum.failOld}・この相手だけ ${sum.failNew}）・${sum.minutes} 分`, "",
     "| 本 | 終了コード | 秒 | 相手 | OK 行 | NG 行 | 基準の終了コード | 分け |", "|---|---|---|---|---|---|---|---|", ...rows, ""].join("\n"));
+  // 落ちた本は、記録の頭の数行と NG・誤りの行をここにも出す（版 3.131.0。CI の ui-eval の仕事が落ちたとき、成果物を開かずに仕事の記録だけで読めるように。
+  // 前は PR 137 の CI で drill・sources が落ちても、NG の行の中身がどこにも出なかった）
+  for (const r of results.filter((x) => x.code !== 0)) {
+    const lines = fs.readFileSync(path.join(o.out, "logs", r.name.replace(/\.mjs$/, ".log")), "utf-8").split(/\r?\n/);
+    const bad = lines.filter((l) => /(^|\s)(NG|✗|FAIL)(\s|$|:)|Error|Timeout|進めませんでした/.test(l));
+    console.log(`----- ${r.name}（終了コード ${r.code}）頭の 5 行と NG・誤りの行 ${bad.length}:`);
+    for (const l of [...lines.slice(0, 5), "…", ...bad.slice(0, 40)]) console.log(`  ${l.slice(0, 1500)}`);
+  }
   console.log(`SUMMARY server=${sum.server} total=${sum.total} pass=${sum.pass} fail=${sum.fail} failOld=${sum.failOld} failNew=${sum.failNew} minutes=${sum.minutes}`);
   process.exit(sum.fail ? 1 : 0);
 }

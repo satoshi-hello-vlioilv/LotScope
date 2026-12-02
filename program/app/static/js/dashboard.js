@@ -1589,7 +1589,7 @@
     try { TPA.local.set(HINT_KEY, 1); } catch (_) { /* 覚えられなくても明細は開く */ }
   }
   async function load(t, offset) {
-    t.loading = true; if (!offset) { t.rows = []; } if (tab() === t) paintBody();
+    t.loading = true; if (!offset) { t.rows = []; t.sy = 0; } if (tab() === t) paintBody();   // 読み直し（並べ替え）は上から。続きを読むときは送り位置を保つ
     const my = (t.ask = (t.ask || 0) + 1);
     try {
       const r = await fetch("/api/dashboard/drill", TPA.json("POST", { panel: t.panel, drill: { ...t.drill, sort: t.sort, desc: t.desc, offset, limit: PAGE } }));
@@ -1750,13 +1750,20 @@
       // 読んだ行の終わりに近づいたら、続きを読む
       if (!t.pick && !t.loading && t.ans && t.rows.length < (t.ans.total || 0) && end >= t.rows.length - 5) { t.loading = true; load(t, t.rows.length); }
     };
-    tw.onscroll = draw;
+    // 送り位置はタブが覚え、描き直し（窓の大きさ・ほかのタブの読み終わり・続きの行の読み始め）でも戻す（版 3.131.0。前は表を作り直すたびに左上へ戻った）
+    tw.onscroll = () => { t.sx = tw.scrollLeft; t.sy = tw.scrollTop; draw(); };
     draw();
+    if (t.sx || t.sy) { tw.scrollLeft = t.sx || 0; tw.scrollTop = t.sy || 0; draw(); }
   }
   /** 見えている所の外の列（見出しの th の位置で数える。一部でも切れていれば外に数える）。{ left: [th…], right: [th…] } */
   function outside(tw) {
-    const ths = [...tw.querySelectorAll("thead th")].slice(1), a = tw.scrollLeft, b = a + tw.clientWidth;
-    return { left: ths.filter((th) => th.offsetLeft < a - 1), right: ths.filter((th) => th.offsetLeft + th.offsetWidth > b + 1) };
+    const cs = cols(tw), a = tw.scrollLeft, b = a + tw.clientWidth;
+    return { left: cs.filter((c) => c.l < a - 1).map((c) => c.th), right: cs.filter((c) => c.r > b + 1).map((c) => c.th) };
+  }
+  /** 見出しの列の位置（表の中の座標。見た目の位置で測る。見出しは sticky なので offsetLeft は表の外の箱から測られ、当てにしない。版 3.131.0） */
+  function cols(tw) {
+    const tr = tw.getBoundingClientRect(), o = tr.left + tw.clientLeft - tw.scrollLeft;
+    return [...tw.querySelectorAll("thead th")].slice(1).map((th) => { const q = th.getBoundingClientRect(); return { th, l: q.left - o, r: q.right - o }; });
   }
   /** 表の上の札「‹ 前 n 列」「あと n 列 ›」と細い送り棒（版 3.127.0）。札は範囲の札の行の右（見出しの行には重ねない） */
   function sides(inn) {
@@ -1776,17 +1783,19 @@
   }
   /** 端の札を押した: 次の列（右なら切れている最初の列の左の端を、左なら前の列を見える所の左の端へ。列の区切りで止める） */
   function sideGo(inn, dir) {
-    const tw = inn.querySelector(".dd-tw"), o = outside(tw), ths = [...tw.querySelectorAll("thead th")].slice(1), max = tw.scrollWidth - tw.clientWidth;
-    if (dir > 0 && o.right.length) {
-      // 切れている最初の列が見える所に入り切るまで、列の区切りで送る（左の端に来るのは列の頭）
-      const th = o.right[0], need = th.offsetLeft + th.offsetWidth - tw.clientWidth;
-      const stop = ths.find((x) => x.offsetLeft >= need) || th;
-      tw.scrollLeft = Math.min(max, stop.offsetLeft);
-    } else if (dir < 0 && o.left.length) {
-      // 左に切れている最後の列が右の端に入る所まで（列の区切りで止める）
-      const th = o.left[o.left.length - 1], want = th.offsetLeft + th.offsetWidth - tw.clientWidth;
-      const stop = ths.find((x) => x.offsetLeft >= want) || ths[0];
-      tw.scrollLeft = stop === ths[0] ? 0 : Math.min(stop.offsetLeft, th.offsetLeft);   // いちばん左なら # の列も見せる
+    const tw = inn.querySelector(".dd-tw"), cs = cols(tw), a = tw.scrollLeft, w = tw.clientWidth, max = tw.scrollWidth - w;
+    const cut = dir > 0 ? cs.find((c) => c.r > a + w + 1) : [...cs].reverse().find((c) => c.l < a - 1);
+    if (!cut) return;
+    if (dir > 0) {
+      // 切れている最初の列が入り切る所まで、列の区切りで送る（左の端に来るのは列の頭）。少しだけ切れているときも、
+      // 左の端の列を 1 つは送る（前は 4px 切れの列で「#」の列だけを隠して止まり、押しても列が送られなかった。版 3.131.0）
+      const head = cs.find((c) => c.l >= a - 1), least = head ? head.l + 1 : a + 1;
+      const stop = cs.find((c) => c.l >= Math.max(cut.r - w, least)) || cut;
+      tw.scrollLeft = Math.min(max, Math.round(stop.l));
+    } else {
+      // 左に切れている最後の列が見える所に入る所まで（列の区切りで止める。いちばん左なら # の列も見せる）
+      const stop = cs.find((c) => c.l >= cut.r - w) || cs[0];
+      tw.scrollLeft = stop === cs[0] ? 0 : Math.round(Math.min(stop.l, cut.l));
     }
   }
   /** 細い送り棒を押す・引く（押した所へ送る） */
@@ -1867,8 +1876,8 @@
     if (!t) return;
     if (b.dataset.ddSort != null) { const c = b.dataset.ddSort; t.desc = t.sort === c ? !t.desc : false; t.sort = c; load(t, 0); return; }
     if (b.hasAttribute("data-dd-inner")) { D.inner = D.inner ? null : ""; paintBody(); return; }
-    if (b.dataset.ddPick != null) { t.pick = { col: D.inner, at: columnsOf(t).cols.find((c) => c.name === D.inner).at, v: b.dataset.ddPick }; D.inner = null; paintBody(); return; }
-    if (b.hasAttribute("data-dd-unpick")) { t.pick = null; paintBody(); return; }
+    if (b.dataset.ddPick != null) { t.pick = { col: D.inner, at: columnsOf(t).cols.find((c) => c.name === D.inner).at, v: b.dataset.ddPick }; t.sy = 0; D.inner = null; paintBody(); return; }
+    if (b.hasAttribute("data-dd-unpick")) { t.pick = null; t.sy = 0; paintBody(); return; }
     if (b.dataset.ddSide != null) { sideGo(b.closest(".dd-in"), +b.dataset.ddSide); return; }
     if (b.hasAttribute("data-dd-list")) { openList(); return; }
     if (b.hasAttribute("data-dd-xlsx")) { exportRows("xlsx"); return; }

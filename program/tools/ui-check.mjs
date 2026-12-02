@@ -1,6 +1,10 @@
 // 画面の撮影と測定（開発用。画面を直す前と後で同じ物差しで比べる。元は Inventor の同じ名前の道具）。
 //
-//   node program/tools/ui-check.mjs 出力フォルダ [light|dark|both] [1536x864] [--states list,dash]
+//   node program/tools/ui-check.mjs 出力フォルダ [light|dark|both] [1536x864] [--states list,dash] [--walk-only]
+//
+// --walk-only（版 3.131.0。採点「整理の 3 回目」の first_fixes 2 と利用者の決め 2026-12-02 の 3）: 撮らず測らず、STATES を前から全部たどるだけ
+// （どれかの状態に進めなければ終了コード 1。ui-harness.mjs の WALK_FAILED）。CI の ui-eval の仕事が流す（版 3.128.0 から master-place・qt-menu・qt-edit が
+// 落ちていたのに誰も気づかなかった形を止める）
 //
 // --states（版 3.118.3）: 撮る状態をその名前だけに（ui-harness.mjs の STATES の名前。check-all.sh の任意の段 --ui）。状態ごとに新しい頁で
 // その状態から始める（walk の only と from。only だけでは選んだ状態のうち最後の物までの前の状態を全部たどる）。起動画面は撮らない。
@@ -18,6 +22,8 @@ import { launch, measure, parseView, shot, STATES, walk, walkSplash } from "./ui
 const argv = process.argv.slice(2);
 const si = argv.indexOf("--states");
 const ONLY = si >= 0 ? (argv.splice(si, 2)[1] || "").split(",").filter(Boolean) : null;
+const wi = argv.indexOf("--walk-only");
+const WALK_ONLY = wi >= 0 && !!argv.splice(wi, 1);
 const OUT = path.resolve(argv[0] ?? "ui-check");
 const THEMES = { light: ["light"], dark: ["dark"], both: ["light", "dark"] }[argv[1] ?? "light"];
 const VIEW = parseView(argv[2]); // 省くと利用者の PC の大きさ（1728×1152）
@@ -36,11 +42,12 @@ try {
     // --states なら状態ごとに新しい頁でその状態から（起動画面は撮らない）。付けなければ起動画面と、STATES を前から全部
     // --states で選んだ状態の進め方（go）が投げたら、撮っても終了コード 1（前の状態の積み重ねが要る状態を、崩れたまま撮って 0 にしない。
     // 版 3.118.3 の作った後の採点の割れ 9）
-    const runs = ONLY ? ONLY.map((name) => [app.newPage, async (pg, visit) => { const f = await walk(pg, visit, [name], name); broken.push(...f.map((x) => `${x}-${theme}`)); }])
+    const runs = WALK_ONLY ? [[app.newPage, walk]] : ONLY ? ONLY.map((name) => [app.newPage, async (pg, visit) => { const f = await walk(pg, visit, [name], name); broken.push(...f.map((x) => `${x}-${theme}`)); }])
       : [[app.newSplash, walkSplash], [app.newPage, walk]];
     for (const [open, steps] of runs) {
       const page = await open(theme, VIEW);
       await steps(page, async (name, next) => {
+        if (WALK_ONLY) { console.log(`${name}-${theme} たどった`); return; }
         await shot(page, path.join(OUT, `${name}-${theme}.png`));      // TPA_UI_MASK=1 は時計の字を伏せる（ui-diff.mjs で比べるとき）
         report[`${name}-${theme}`] = await page.evaluate(measure, next);
         console.log(`${name}-${theme}`, JSON.stringify(report[`${name}-${theme}`]));

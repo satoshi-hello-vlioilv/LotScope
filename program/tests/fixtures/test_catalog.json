@@ -1,0 +1,1626 @@
+{
+ "about": "試験と道具の目録（版 3.131.0。採点「整理の 3 回目と確かめの合理化」program/tools/ui-proposals/2026-12-cleanup2.json の案 E・first_fixes 7）。items は追跡している試験・評価関数・道具・作り物・場面の台本ごとに kind（守る＝今の働きを守る・重なる・高い＝重いが守る・作り物＝試験の相手や場面・道具＝作り手が流す）と runs（流れる所: check-all:段・ci:ワークフロー:段の名・ci:ui-eval＝CI の ui-eval の仕事が流す評価関数・py-tests・bundle-tests・cargo-test・ui-all・used-by:使い手・manual:流し方を書いた文書）。説明は持たない（ファイルの頭のコメントが 1 か所）。removed は消した物（why・covered_by・試験なら mutation＝その割れを入れたとき落ちた本）。門は program/tools/catalog.py --check（tests/test_catalog.py）。CLAUDE.md の索引はここと頭のコメントと STATES から作る（--write-claude）",
+ "items": {
+  "desktop/bundle/bundle.py": {
+   "kind": "道具",
+   "runs": [
+    "used-by:desktop/bundle/test_bundle.py",
+    "ci:desktop.yml:配る ZIP を作る"
+   ]
+  },
+  "desktop/bundle/test_bundle.py": {
+   "kind": "守る",
+   "runs": [
+    "bundle-tests",
+    "check-all:bundle-tests",
+    "ci:ci.yml:test（Python・配る ZIP の組み立て）"
+   ]
+  },
+  "desktop/bundle/verify.py": {
+   "kind": "守る",
+   "runs": [
+    "check-all:verify",
+    "ci:ci.yml:verify.py update",
+    "ci:desktop.yml:verify.py"
+   ]
+  },
+  "desktop/examples/lotbench.rs": {
+   "kind": "道具",
+   "runs": [
+    "manual:README.md"
+   ]
+  },
+  "desktop/examples/ui_serve.rs": {
+   "kind": "作り物",
+   "runs": [
+    "cargo-test",
+    "check-all:ui-build",
+    "ci:ci.yml:examples/ui_serve"
+   ]
+  },
+  "desktop/tests/access_parity.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:nt-shape",
+    "check-all:ci-shape",
+    "ci:desktop.yml:焼いた本を表だけの形"
+   ]
+  },
+  "desktop/tests/access_write_parity.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:nt-shape",
+    "check-all:ci-shape",
+    "ci:desktop.yml:焼いた本を表だけの形"
+   ]
+  },
+  "desktop/tests/appsettings_cases.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:cargo-test"
+   ]
+  },
+  "desktop/tests/bake_selftest.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:cargo-test"
+   ]
+  },
+  "desktop/tests/bigint_cases.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:cargo-test"
+   ]
+  },
+  "desktop/tests/body_cases.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:cargo-test"
+   ]
+  },
+  "desktop/tests/boot_cases.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:cargo-test"
+   ]
+  },
+  "desktop/tests/builder_cases.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:cargo-test"
+   ]
+  },
+  "desktop/tests/builder_parity.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:nt-shape",
+    "check-all:ci-shape",
+    "ci:desktop.yml:焼いた本を表だけの形"
+   ]
+  },
+  "desktop/tests/bundle_cases.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:cargo-test"
+   ]
+  },
+  "desktop/tests/bundle_parity.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:nt-shape",
+    "check-all:ci-shape",
+    "ci:desktop.yml:焼いた本を表だけの形"
+   ]
+  },
+  "desktop/tests/calc_cases.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:cargo-test"
+   ]
+  },
+  "desktop/tests/calc_error_cases.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:cargo-test"
+   ]
+  },
+  "desktop/tests/calc_parity.rs": {
+   "kind": "高い",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:nt-shape",
+    "check-all:ci-shape",
+    "ci:desktop.yml:焼いた本を表だけの形"
+   ]
+  },
+  "desktop/tests/cards_parity.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:nt-shape",
+    "check-all:ci-shape",
+    "ci:desktop.yml:焼いた本を表だけの形"
+   ]
+  },
+  "desktop/tests/cm3_net_cases.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:cargo-test"
+   ]
+  },
+  "desktop/tests/common.rs": {
+   "kind": "作り物",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）"
+   ]
+  },
+  "desktop/tests/common/bake.rs": {
+   "kind": "作り物",
+   "runs": [
+    "used-by:desktop/tests/common.rs"
+   ]
+  },
+  "desktop/tests/conv_backup_cases.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:cargo-test"
+   ]
+  },
+  "desktop/tests/conversions_write_parity.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:nt-shape",
+    "check-all:ci-shape",
+    "ci:desktop.yml:焼いた本を表だけの形"
+   ]
+  },
+  "desktop/tests/dash_parity.rs": {
+   "kind": "高い",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:nt-shape",
+    "check-all:ci-shape",
+    "ci:desktop.yml:焼いた本を表だけの形"
+   ]
+  },
+  "desktop/tests/dashboards_parity.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:nt-shape",
+    "check-all:ci-shape",
+    "ci:desktop.yml:焼いた本を表だけの形"
+   ]
+  },
+  "desktop/tests/equip_regex_cases.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:cargo-test"
+   ]
+  },
+  "desktop/tests/equip_rows_parity.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:nt-shape",
+    "check-all:ci-shape",
+    "ci:desktop.yml:焼いた本を表だけの形"
+   ]
+  },
+  "desktop/tests/equipgroups_write_parity.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:nt-shape",
+    "check-all:ci-shape",
+    "ci:desktop.yml:焼いた本を表だけの形"
+   ]
+  },
+  "desktop/tests/formats_parity.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:nt-shape",
+    "check-all:ci-shape",
+    "ci:desktop.yml:焼いた本を表だけの形"
+   ]
+  },
+  "desktop/tests/formula_cases.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:cargo-test"
+   ]
+  },
+  "desktop/tests/formula_regex_cases.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:cargo-test"
+   ]
+  },
+  "desktop/tests/fs_parity.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:nt-shape",
+    "check-all:ci-shape",
+    "ci:desktop.yml:焼いた本を表だけの形"
+   ]
+  },
+  "desktop/tests/icon_files.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:cargo-test"
+   ]
+  },
+  "desktop/tests/json_expand_cases.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:cargo-test"
+   ]
+  },
+  "desktop/tests/jsonnum_cases.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:cargo-test"
+   ]
+  },
+  "desktop/tests/layout_cases.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:cargo-test"
+   ]
+  },
+  "desktop/tests/lists_parity.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:nt-shape",
+    "check-all:ci-shape",
+    "ci:desktop.yml:焼いた本を表だけの形"
+   ]
+  },
+  "desktop/tests/lotdsp_cases.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:cargo-test"
+   ]
+  },
+  "desktop/tests/lotdsp_parity.rs": {
+   "kind": "高い",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:nt-shape",
+    "check-all:ci-shape",
+    "ci:desktop.yml:焼いた本を表だけの形"
+   ]
+  },
+  "desktop/tests/lotlist_parity.rs": {
+   "kind": "高い",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:nt-shape",
+    "check-all:ci-shape",
+    "ci:desktop.yml:焼いた本を表だけの形"
+   ]
+  },
+  "desktop/tests/masters_parity.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:nt-shape",
+    "check-all:ci-shape",
+    "ci:desktop.yml:焼いた本を表だけの形"
+   ]
+  },
+  "desktop/tests/mirror_parity.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:nt-shape",
+    "check-all:ci-shape",
+    "ci:desktop.yml:焼いた本を表だけの形"
+   ]
+  },
+  "desktop/tests/mirror_writer.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:cargo-test"
+   ]
+  },
+  "desktop/tests/name_key_cases.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:nt-shape",
+    "check-all:ci-shape",
+    "ci:desktop.yml:焼いた本を表だけの形"
+   ]
+  },
+  "desktop/tests/nest_cases.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:cargo-test"
+   ]
+  },
+  "desktop/tests/ops_parity.rs": {
+   "kind": "高い",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:nt-shape",
+    "check-all:ci-shape",
+    "ci:desktop.yml:焼いた本を表だけの形"
+   ]
+  },
+  "desktop/tests/ospath_cases.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:cargo-test"
+   ]
+  },
+  "desktop/tests/page_parity.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:nt-shape",
+    "check-all:ci-shape",
+    "ci:desktop.yml:焼いた本を表だけの形"
+   ]
+  },
+  "desktop/tests/pivot_parity.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:nt-shape",
+    "check-all:ci-shape",
+    "ci:desktop.yml:焼いた本を表だけの形"
+   ]
+  },
+  "desktop/tests/place_cases.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:cargo-test"
+   ]
+  },
+  "desktop/tests/place_parity.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:nt-shape",
+    "check-all:ci-shape",
+    "ci:desktop.yml:焼いた本を表だけの形"
+   ]
+  },
+  "desktop/tests/presence_parity.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:nt-shape",
+    "check-all:ci-shape",
+    "ci:desktop.yml:焼いた本を表だけの形"
+   ]
+  },
+  "desktop/tests/presets_parity.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:nt-shape",
+    "check-all:ci-shape",
+    "ci:desktop.yml:焼いた本を表だけの形"
+   ]
+  },
+  "desktop/tests/probe_rows.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:cargo-test"
+   ]
+  },
+  "desktop/tests/pyfloat_cases.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:cargo-test"
+   ]
+  },
+  "desktop/tests/pynum_cases.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:cargo-test"
+   ]
+  },
+  "desktop/tests/release_parity.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:nt-shape",
+    "check-all:ci-shape",
+    "ci:desktop.yml:焼いた本を表だけの形"
+   ]
+  },
+  "desktop/tests/route_reach.rs": {
+   "kind": "高い",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:nt-shape",
+    "check-all:ci-shape",
+    "ci:desktop.yml:焼いた本を表だけの形"
+   ]
+  },
+  "desktop/tests/routes_parity.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:nt-shape",
+    "check-all:ci-shape",
+    "ci:desktop.yml:焼いた本を表だけの形"
+   ]
+  },
+  "desktop/tests/row_cases.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:cargo-test"
+   ]
+  },
+  "desktop/tests/rule_formula_cases.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:cargo-test"
+   ]
+  },
+  "desktop/tests/schedule_parity.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:nt-shape",
+    "check-all:ci-shape",
+    "ci:desktop.yml:焼いた本を表だけの形"
+   ]
+  },
+  "desktop/tests/search_index.rs": {
+   "kind": "高い",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:cargo-test"
+   ]
+  },
+  "desktop/tests/seed_reads_parity.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:nt-shape",
+    "check-all:ci-shape",
+    "ci:desktop.yml:焼いた本を表だけの形"
+   ]
+  },
+  "desktop/tests/seeds_cases.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:cargo-test"
+   ]
+  },
+  "desktop/tests/seeds_parity.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:nt-shape",
+    "check-all:ci-shape",
+    "ci:desktop.yml:焼いた本を表だけの形"
+   ]
+  },
+  "desktop/tests/sets_parity.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:nt-shape",
+    "check-all:ci-shape",
+    "ci:desktop.yml:焼いた本を表だけの形"
+   ]
+  },
+  "desktop/tests/settings_write_parity.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:nt-shape",
+    "check-all:ci-shape",
+    "ci:desktop.yml:焼いた本を表だけの形"
+   ]
+  },
+  "desktop/tests/shifts_parity.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:nt-shape",
+    "check-all:ci-shape",
+    "ci:desktop.yml:焼いた本を表だけの形"
+   ]
+  },
+  "desktop/tests/sources_write_parity.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:nt-shape",
+    "check-all:ci-shape",
+    "ci:desktop.yml:焼いた本を表だけの形"
+   ]
+  },
+  "desktop/tests/sysproxy_cases.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:cargo-test"
+   ]
+  },
+  "desktop/tests/ui_defaults_parity.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:nt-shape",
+    "check-all:ci-shape",
+    "ci:desktop.yml:焼いた本を表だけの形"
+   ]
+  },
+  "desktop/tests/view_preset_cases.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:cargo-test"
+   ]
+  },
+  "desktop/tests/worklog_write_parity.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:nt-shape",
+    "check-all:ci-shape",
+    "ci:desktop.yml:焼いた本を表だけの形"
+   ]
+  },
+  "program/tests/__init__.py": {
+   "kind": "作り物",
+   "runs": [
+    "py-tests"
+   ]
+  },
+  "program/tests/fakes_builder.py": {
+   "kind": "作り物",
+   "runs": [
+    "used-by:desktop/tests/baked/books.json"
+   ]
+  },
+  "program/tests/fakes_equipgroups.py": {
+   "kind": "作り物",
+   "runs": [
+    "used-by:desktop/tests/baked/books.json"
+   ]
+  },
+  "program/tests/fakes_lotdsp.py": {
+   "kind": "作り物",
+   "runs": [
+    "used-by:desktop/tests/baked/books.json"
+   ]
+  },
+  "program/tests/fakes_schedule.py": {
+   "kind": "作り物",
+   "runs": [
+    "used-by:desktop/tests/baked/books.json"
+   ]
+  },
+  "program/tests/fakes_serve.py": {
+   "kind": "作り物",
+   "runs": [
+    "used-by:desktop/tests/baked/books.json"
+   ]
+  },
+  "program/tests/fakes_uicm3.py": {
+   "kind": "作り物",
+   "runs": [
+    "used-by:program/tests/ui_window_scene.py"
+   ]
+  },
+  "program/tests/lists_scene.py": {
+   "kind": "作り物",
+   "runs": [
+    "used-by:desktop/tests/baked/books.json"
+   ]
+  },
+  "program/tests/lotdsp_cdp_fake.py": {
+   "kind": "作り物",
+   "runs": [
+    "used-by:desktop/tests/baked/books.json"
+   ]
+  },
+  "program/tests/lotdsp_samples.py": {
+   "kind": "作り物",
+   "runs": [
+    "used-by:desktop/tests/baked/books.json"
+   ]
+  },
+  "program/tests/lotlist_fixture.py": {
+   "kind": "作り物",
+   "runs": [
+    "used-by:desktop/tests/baked/books.json"
+   ]
+  },
+  "program/tests/scene_files.py": {
+   "kind": "作り物",
+   "runs": [
+    "used-by:desktop/tests/baked/books.json"
+   ]
+  },
+  "program/tests/schedule_fixture.py": {
+   "kind": "作り物",
+   "runs": [
+    "used-by:desktop/tests/baked/books.json"
+   ]
+  },
+  "program/tests/selftest_config.py": {
+   "kind": "作り物",
+   "runs": [
+    "used-by:.github/workflows/ci.yml"
+   ]
+  },
+  "program/tests/test_baked_tables.py": {
+   "kind": "守る",
+   "runs": [
+    "py-tests",
+    "check-all:py-tests",
+    "ci:ci.yml:test（Python・道具と台本"
+   ]
+  },
+  "program/tests/test_brand_names.py": {
+   "kind": "守る",
+   "runs": [
+    "py-tests",
+    "check-all:py-tests",
+    "ci:ci.yml:test（Python・道具と台本"
+   ]
+  },
+  "program/tests/test_catalog.py": {
+   "kind": "守る",
+   "runs": [
+    "py-tests",
+    "check-all:py-tests",
+    "ci:ci.yml:test（Python・道具と台本"
+   ]
+  },
+  "program/tests/test_fakes_serve.py": {
+   "kind": "守る",
+   "runs": [
+    "py-tests",
+    "check-all:py-tests",
+    "ci:ci.yml:test（Python・道具と台本"
+   ]
+  },
+  "program/tests/test_fifth_table.py": {
+   "kind": "守る",
+   "runs": [
+    "py-tests",
+    "check-all:py-tests",
+    "ci:ci.yml:test（Python・道具と台本"
+   ]
+  },
+  "program/tests/test_no_dialogs.py": {
+   "kind": "守る",
+   "runs": [
+    "py-tests",
+    "check-all:py-tests",
+    "ci:ci.yml:test（Python・道具と台本"
+   ]
+  },
+  "program/tests/test_schedule_source_words.py": {
+   "kind": "守る",
+   "runs": [
+    "py-tests",
+    "check-all:py-tests",
+    "ci:ci.yml:test（Python・道具と台本"
+   ]
+  },
+  "program/tests/test_screen_parts.py": {
+   "kind": "守る",
+   "runs": [
+    "py-tests",
+    "check-all:py-tests",
+    "ci:ci.yml:test（Python・道具と台本"
+   ]
+  },
+  "program/tests/test_sixth_table.py": {
+   "kind": "守る",
+   "runs": [
+    "py-tests",
+    "check-all:py-tests",
+    "ci:ci.yml:test（Python・道具と台本"
+   ]
+  },
+  "program/tests/test_slow_hook_check.py": {
+   "kind": "守る",
+   "runs": [
+    "py-tests",
+    "check-all:py-tests",
+    "ci:ci.yml:test（Python・道具と台本"
+   ]
+  },
+  "program/tests/test_ui_score.py": {
+   "kind": "守る",
+   "runs": [
+    "py-tests",
+    "check-all:py-tests",
+    "ci:ci.yml:test（Python・道具と台本"
+   ]
+  },
+  "program/tests/test_version.py": {
+   "kind": "守る",
+   "runs": [
+    "py-tests",
+    "check-all:py-tests",
+    "ci:ci.yml:test（Python・道具と台本"
+   ]
+  },
+  "program/tests/ui_scene.py": {
+   "kind": "作り物",
+   "runs": [
+    "used-by:desktop/tests/baked/books.json"
+   ]
+  },
+  "program/tests/ui_window_scene.py": {
+   "kind": "作り物",
+   "runs": [
+    "used-by:desktop/examples/ui_serve.rs"
+   ]
+  },
+  "program/tools/bless.py": {
+   "kind": "道具",
+   "runs": [
+    "check-all:nt-shape",
+    "used-by:program/tests/test_baked_tables.py",
+    "ci:desktop.yml:bless.py",
+    "manual:CLAUDE.md"
+   ]
+  },
+  "program/tools/builder-truth.py": {
+   "kind": "道具",
+   "runs": [
+    "used-by:desktop/tests/builder_cases.rs"
+   ]
+  },
+  "program/tools/capacity-truth.py": {
+   "kind": "道具",
+   "runs": [
+    "used-by:program/tools/ui-eval-capacity.mjs"
+   ]
+  },
+  "program/tools/cargo-par.py": {
+   "kind": "道具",
+   "runs": [
+    "check-all:cargo-test",
+    "used-by:program/tools/check-all.sh"
+   ]
+  },
+  "program/tools/catalog.py": {
+   "kind": "道具",
+   "runs": [
+    "used-by:program/tests/test_catalog.py",
+    "ci:ci.yml:catalog.py --ci-evals"
+   ]
+  },
+  "program/tools/check-all.sh": {
+   "kind": "道具",
+   "runs": [
+    "manual:CLAUDE.md"
+   ]
+  },
+  "program/tools/ci-shape.py": {
+   "kind": "道具",
+   "runs": [
+    "check-all:ci-shape",
+    "manual:CLAUDE.md"
+   ]
+  },
+  "program/tools/conv-plan-check.mjs": {
+   "kind": "守る",
+   "runs": [
+    "used-by:program/tests/test_screen_parts.py"
+   ]
+  },
+  "program/tools/formula-builder-check.mjs": {
+   "kind": "守る",
+   "runs": [
+    "used-by:program/tests/test_screen_parts.py"
+   ]
+  },
+  "program/tools/formula-parity.mjs": {
+   "kind": "守る",
+   "runs": [
+    "used-by:program/tests/test_screen_parts.py"
+   ]
+  },
+  "program/tools/formula-regex-js.mjs": {
+   "kind": "守る",
+   "runs": [
+    "used-by:program/tests/test_screen_parts.py"
+   ]
+  },
+  "program/tools/js-check.sh": {
+   "kind": "道具",
+   "runs": [
+    "check-all:js-check",
+    "ci:ci.yml:js-check.sh"
+   ]
+  },
+  "program/tools/key-split-table.py": {
+   "kind": "道具",
+   "runs": [
+    "manual:desktop/tests/name_key_cases.rs",
+    "used-by:.github/workflows/desktop.yml"
+   ]
+  },
+  "program/tools/lotdsp-url-check.mjs": {
+   "kind": "守る",
+   "runs": [
+    "used-by:program/tests/test_screen_parts.py"
+   ]
+  },
+  "program/tools/num-format-check.mjs": {
+   "kind": "守る",
+   "runs": [
+    "used-by:program/tests/test_screen_parts.py"
+   ]
+  },
+  "program/tools/pivot-dnd-check.mjs": {
+   "kind": "守る",
+   "runs": [
+    "used-by:program/tests/test_screen_parts.py"
+   ]
+  },
+  "program/tools/pivot-model-check.mjs": {
+   "kind": "守る",
+   "runs": [
+    "used-by:program/tests/test_screen_parts.py"
+   ]
+  },
+  "program/tools/place-truth.py": {
+   "kind": "道具",
+   "runs": [
+    "used-by:desktop/tests/place_cases.rs"
+   ]
+  },
+  "program/tools/rule-formula-check.mjs": {
+   "kind": "守る",
+   "runs": [
+    "used-by:program/tests/test_screen_parts.py"
+   ]
+  },
+  "program/tools/slow-hook-check.py": {
+   "kind": "道具",
+   "runs": [
+    "check-all:no-slow-hook",
+    "ci:ci.yml:slow-hook-check.py",
+    "used-by:program/tests/test_slow_hook_check.py"
+   ]
+  },
+  "program/tools/ui-all.mjs": {
+   "kind": "道具",
+   "runs": [
+    "ci:ci.yml:ui-all.mjs",
+    "manual:CLAUDE.md"
+   ]
+  },
+  "program/tools/ui-check.mjs": {
+   "kind": "道具",
+   "runs": [
+    "check-all:ui-check",
+    "ui-all",
+    "ci:ci.yml:--walk-only"
+   ]
+  },
+  "program/tools/ui-diff.mjs": {
+   "kind": "道具",
+   "runs": [
+    "manual:program/tools/ui-check.mjs"
+   ]
+  },
+  "program/tools/ui-eval-abcrank.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-allrows.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all",
+    "ci:ui-eval"
+   ]
+  },
+  "program/tools/ui-eval-calcpivot.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-capacity.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-cardform.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-colfilter.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-colmenu.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-colsort.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-convbackup.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-convcols.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-convedit.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-convio.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-convmany.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-dash8.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-dashboard-more.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-dashboard.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all",
+    "ci:ui-eval"
+   ]
+  },
+  "program/tools/ui-eval-dashbuild.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-dashcalc.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-dasheq.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-dashfmt.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-dashlink.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-dashmenu.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-dashopscol.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-dashperiod.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-dashsave.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-dashscroll.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-dashslice.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-dashstyle.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-dashunit.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-dashwait.mjs": {
+   "kind": "守る",
+   "runs": [
+    "check-all:ui-dashwait",
+    "ui-all",
+    "ci:ui-eval"
+   ]
+  },
+  "program/tools/ui-eval-dashwidth.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-drill.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all",
+    "ci:ui-eval"
+   ]
+  },
+  "program/tools/ui-eval-dslicer.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-equiporder.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-excel.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-formats.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-formula.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-ime.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-join.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-json.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-kpimeta.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-labels.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-marks.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-masterpin.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-narrow.mjs": {
+   "kind": "守る",
+   "runs": [
+    "check-all:ui-narrow",
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-numwarn.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-pathfit.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-pathpick.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-pivot-charts.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-pivot-month.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-pivot.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-pivotdnd.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-popovers.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-profile.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-qualitygroup.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-qualitytab.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-readcol.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-recommend.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-reopen.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-schedule.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-skiprows.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-slicer-tools.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-slicer.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-sortview.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-sources.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all",
+    "ci:ui-eval"
+   ]
+  },
+  "program/tools/ui-eval-srclist.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-tabs.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-timeline.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-toolbar.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-unify.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-unsaved.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all",
+    "ci:ui-eval"
+   ]
+  },
+  "program/tools/ui-eval-viewpreset.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-virtual.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all",
+    "ci:ui-eval"
+   ]
+  },
+  "program/tools/ui-eval-waterfall.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-wildcard.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all",
+    "ci:ui-eval"
+   ]
+  },
+  "program/tools/ui-eval-worklog-heal.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-xss.mjs": {
+   "kind": "守る",
+   "runs": [
+    "check-all:ui-xss",
+    "ui-all",
+    "ci:ui-eval"
+   ]
+  },
+  "program/tools/ui-harness.mjs": {
+   "kind": "道具",
+   "runs": [
+    "used-by:program/tools/ui-check.mjs",
+    "ci:ci.yml:TPA_UI_WALK_FAIL"
+   ]
+  },
+  "program/tools/ui-variants.mjs": {
+   "kind": "道具",
+   "runs": [
+    "manual:CLAUDE.md",
+    "ui-all"
+   ]
+  },
+  "program/tools/ui_score.py": {
+   "kind": "道具",
+   "runs": [
+    "used-by:program/tests/test_ui_score.py",
+    "manual:CLAUDE.md"
+   ]
+  },
+  "program/tools/xlsx-check.mjs": {
+   "kind": "守る",
+   "runs": [
+    "used-by:program/tests/test_screen_parts.py"
+   ]
+  }
+ },
+ "removed": {
+  "program/tests/test_isdigit_table.py": {
+   "test": true,
+   "why": "表（desktop/src/isdigit_table.rs）がいまの手元の Python の str.isdigit と同じかを見ていた（歴史: 版 3.119.0 から表は凍った答え）",
+   "covered_by": [
+    "desktop/src/pyfmt.rs#known_characters_of_the_frozen_tables",
+    "desktop/tests/presets_parity.rs"
+   ],
+   "mutation": "版 3.131.0 に流した: isdigit_table.rs の全角数字の範囲 (0xFF10, 0xFF19) を (0xFF10, 0xFF14) に縮める → lib の pyfmt::tests::known_characters_of_the_frozen_tables が FAILED・presets_parity（presets_match_python）が FAILED（採点の係の変異でも presets_parity が落ちた）"
+  },
+  "program/tests/test_printable_table.py": {
+   "test": true,
+   "why": "表（desktop/src/printable_table.rs）がいまの手元の Python の str.isprintable と同じかを見ていた（歴史）",
+   "covered_by": [
+    "desktop/src/pyfmt.rs#known_characters_of_the_frozen_tables"
+   ],
+   "mutation": "版 3.131.0 に流した: printable_table.rs から (0x3000, 0x3000)（全角の空白）を外す → lib の pyfmt::tests::known_characters_of_the_frozen_tables が FAILED・pynum_cases（numbers_read_like_python）が FAILED"
+  },
+  "program/tests/test_cm3_tables.py": {
+   "test": true,
+   "why": "CM3 の字の表（desktop/src/cm3_tables.json）がいまの手元の Python の codecs・html と同じかを見ていた（歴史）",
+   "covered_by": [
+    "desktop/src/cm3.rs#the_frozen_tables_keep_the_known_shape",
+    "desktop/tests/schedule_parity.rs"
+   ],
+   "mutation": "版 3.131.0 に流した: cm3_tables.json の cp932 の 81 7C を shift_jis の字にする → lib の cm3::tests::the_frozen_tables_keep_the_known_shape が FAILED・schedule_parity（schedule_matches_python）が FAILED（採点の係の変異では lib の cm3 の 5 件は通り schedule_parity だけが落ちた→錨を足した）"
+  },
+  "program/tests/test_pyfloat_cases.py": {
+   "test": true,
+   "why": "小数の字の事例表がいまの手元の Python の repr と同じかを見ていた（歴史）",
+   "covered_by": [
+    "desktop/tests/pyfloat_cases.rs#the_frozen_table_covers_the_known_edges",
+    "desktop/tests/pyfloat_cases.rs#floats_are_written_like_python"
+   ],
+   "mutation": "版 3.131.0 に流した: pyfloat_cases.json から 5e-324 の行を消す → pyfloat_cases の the_frozen_table_covers_the_known_edges が FAILED（前は表の行を消しても窓の試験は落ちなかった）"
+  },
+  "program/tests/test_pynum_cases.py": {
+   "test": true,
+   "why": "数の読み方の事例表がいまの手元の Python の int()・float()・\\d と同じかを見ていた（歴史）",
+   "covered_by": [
+    "desktop/tests/pynum_cases.rs#the_frozen_table_covers_the_known_edges"
+   ],
+   "mutation": "版 3.131.0 に流した: pynum_cases.json の 1_0 の int を 11 にする → pynum_cases の the_frozen_table_covers_the_known_edges と numbers_read_like_python が FAILED"
+  },
+  "program/tests/test_jsonnum_cases.py": {
+   "test": true,
+   "why": "本文の数の字の事例表がいまの手元の Python と同じかを見ていた（歴史）",
+   "covered_by": [
+    "desktop/tests/jsonnum_cases.rs#the_frozen_table_covers_the_known_edges"
+   ],
+   "mutation": "版 3.131.0 に流した: jsonnum_cases.json の -0 の str を -0.0 にする → jsonnum_cases の the_frozen_table_covers_the_known_edges が FAILED"
+  },
+  "program/tools/isdigit-table.py": {
+   "why": "上の表を Python から焼く道具（表は凍った答え）",
+   "covered_by": [
+    "desktop/src/isdigit_table.rs"
+   ]
+  },
+  "program/tools/printable-table.py": {
+   "why": "上の表を Python から焼く道具（表は凍った答え）",
+   "covered_by": [
+    "desktop/src/printable_table.rs"
+   ]
+  },
+  "program/tools/cm3-tables.py": {
+   "why": "上の表を Python から焼く道具（表は凍った答え）",
+   "covered_by": [
+    "desktop/src/cm3_tables.json"
+   ]
+  },
+  "program/tools/pyfloat-cases.py": {
+   "why": "上の表を Python から焼く道具（表は凍った答え）",
+   "covered_by": [
+    "program/tests/fixtures/pyfloat_cases.json"
+   ]
+  },
+  "program/tools/jsonnum-cases.py": {
+   "why": "上の表を Python から焼く道具（表は凍った答え）",
+   "covered_by": [
+    "program/tests/fixtures/jsonnum_cases.json"
+   ]
+  },
+  "program/tools/lotdsp-dom-cases.mjs": {
+   "why": "LotDsp の HTML の事例の dom の欄を Chromium で焼く道具（どこからも流れない・表は凍った答え）",
+   "covered_by": [
+    "desktop/tests/lotdsp_cases.rs"
+   ]
+  },
+  "program/tools/shot-unify.mjs": {
+   "why": "版 3.58.0 の採点で撮るだけの道具（確かめ 0 行。撮るのは ui-check・ui-variants）",
+   "covered_by": [
+    "program/tools/ui-eval-unify.mjs"
+   ]
+  },
+  "program/tools/shot-dashunit.mjs": {
+   "why": "版 3.92.0 の採点で撮るだけの道具（確かめ 0 行。組みの LAYOUT は ui-eval-dashunit.mjs へ移した）",
+   "covered_by": [
+    "program/tools/ui-eval-dashunit.mjs"
+   ]
+  }
+ }
+}

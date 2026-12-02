@@ -14,8 +14,15 @@
 ## push の決まり
 
 1. **push の前に、手元で型・構文（typecheck）・lint・test をすべて通す（green にしてから push する）。**
-   CI で初めて失敗に気づく push はしない。下の「push 前の確かめ」を全部通してから push する。1 つでも落ちていれば push しない。
-   文書だけの変更でも同じ。
+   CI で初めて失敗に気づく push はしない。下の「push 前の確かめ」を通してから push する。1 つでも落ちていれば push しない。
+   文書だけの変更でも同じ。確かめは 2 つの段に分ける（利用者が決めた。2026-12-02）:
+   - **毎回の push の前は速い段**（`bash program/tools/check-all.sh 記録のフォルダ --fast`。型・構文・lint・Python の試験・配る ZIP の試験・
+     窓の試験の全部の本〈焼いた本も〉）。
+   - **版を出す前（PR を出す前・PR に版の最後の push をする前）は重い段も**（`bash program/tools/check-all.sh 記録のフォルダ --verify --ui`。
+     速い段に、Windows の形〈nt-shape〉・CI に似せた形〈ci-shape〉・窓の通し〈verify〉・撮る道具と評価関数の 3 本〈ui: ui-check の list・dash と ui-eval-xss・narrow・dashwait〉を足した物）。
+   - CI は今までどおり全部を流す（push のたびに）。重い段のうち、Windows の形は Windows の CI が本物で、CI に似せた形は CI の Linux が、窓の通しは
+     CI の desktop-verify・windows-exe が流す。評価関数は CI の ui-eval の仕事が〔CI〕の印の本〈ui-eval-dashwait・xss も〉と全部の撮る状態をたどる確かめを流す
+     （ui-eval-narrow〈約 9 分〉と ui-check の撮影は重い段〈--ui〉だけ。全部の評価関数は ui-all.mjs で手で流す）。
 2. **レビューの指摘は、1 件ずつ直して push しない。まとめて直し、1 回で push する。**
    届いた指摘をすべて直し、「push 前の確かめ」を通してから 1 回だけ push する。
 
@@ -37,11 +44,14 @@ python -m unittest discover -s desktop/bundle -t desktop/bundle
 (cd desktop && TPA_NO_PYTHON=1 cargo test --locked --no-fail-fast)   # 表だけの形。落ちた本で止めず全部の本を流す（落ちた所を 1 回で全部見る。CI・check-all.sh も同じ）
 ```
 
-- 上の 8 つは `bash program/tools/check-all.sh 記録のフォルダ [--verify]` で 1 回に流せる（版 3.87.0。始める前に cargo の作業フォルダの古い
-  試験の実行ファイル・incremental を消し、空きが 8 GB 未満なら始めない〈空きが尽きると窓の通しの取り込みの段が落ち、コードの割れと見分けにくい〉。
-  段ごとの記録と、終了コード・Ran/OK/FAILED・test result のまとめ〈summary.txt〉を残す。--verify は窓の通し〈verify.py update〉も流して作業フォルダを消す。
-  任意の段 --ui〈版 3.118.3〉は窓の開発用サーバー〈examples/ui_serve〉を自分で組み〈cargo test は test = true の example のそのままの実行ファイルを作らない〉、ui-check の list・dash〈--states〉・ui-eval-xss・ui-eval-narrow・ui-eval-dashwait を窓の相手で流して段の計の秒を出す〈約 7 分〉。--ui-only はその段だけ）。
-  全部で約 35 分（--verify つきは約 70 分）かかるので、背景で流すときは制限時間を 120 分にする（既定の 10 分で切られると結果が残らない）
+- 上の 8 つは `bash program/tools/check-all.sh 記録のフォルダ --fast` で 1 回に流せる（速い段。版 3.131.0。窓の試験の本は `program/tools/cargo-par.py` が
+  本を並べて流す〈cargo test と同じ本・同じ表だけの形。4 コアで流す 480 秒 → 約 130 秒〉）。`--fast` を外すと重い段も流す: 焼いた本を Windows の形
+  〈nt-shape〉と CI に似せた逆の向きの 2 つの形〈ci-shape の runner・nopy〉で流し〈この形では cargo-test の段は焼いた本を外す。同じ本を 1 回の確かめで
+  4〜5 回流さない〉、`--verify` は窓の通し〈verify.py update・local〉、`--ui` は窓の開発用サーバー〈examples/ui_serve〉を組んで ui-check の list・dash
+  〈--states〉・ui-eval-xss・ui-eval-narrow・ui-eval-dashwait を流す。始める前に cargo の作業フォルダの古い試験の実行ファイル・incremental を消し、
+  空きが 8 GB 未満なら始めない〈空きが尽きると窓の通しの取り込みの段が落ち、コードの割れと見分けにくい〉。段ごとの記録と、終了コード・
+  Ran/OK/FAILED・test result のまとめ〈summary.txt〉を残す。時間（手元 4 コア・版 3.131.0 の測り）: 速い段 約 5 分（依存を組んである形。窓の試験の本 約 3 分）・`--verify --ui` の全部 約 42 分（前の版は 約 57 分）。
+  背景で流すときは制限時間を 120 分にする（既定の 10 分で切られると結果が残らない）
 - 版 3.119.0（段 ⑤）から、アプリの中身（Python）は無い。Python は作り手の道具だけに残る（ruff・compileall・app を import しない試験・独立の答え
   `tools/*-truth.py`・作り物の相手・焼く道具。cargo test の表だけの形も、独立の答えと作り物に標準の Python を呼ぶ）。利用者の PC には要らない
 - 型検査の道具（TypeScript・mypy）は入れていないので、JavaScript・Python は構文の確かめで代えている。入れたら差し替える。Rust はコンパイラが型を確かめる。
@@ -111,143 +121,118 @@ python program/tools/ui_score.py 採点.json                                    
 ```
 
 - 道具は Inventor のリポジトリの同じ名前の道具を、このアプリに合わせて移した（開発用のサーバーは窓の答えの係〈`desktop/examples/ui_serve.rs`。版 3.118.2 から。場面は `tests/ui_window_scene.py`〉で、試験用の品質データ 1500 行で起こす。前の Python の開発用サーバーは版 3.119.0 で消した。
-  撮る状態は `ui-harness.mjs` の `STATES`: 品質異常・並び・まとめ・列の見出しの札（狭い列・3 段・並べ替え・計算列）・件数の行が混んだ所（3 段のまとめ＋並べ替え＋選んだ値＋色付け＋書式の名前。1 段に収まるか）・表の見せ方・並べ替え（件数の行のタブ）とプリセットの面（保存した見方）・カード・計算の検索前・作業実績・作業実績を日＋直でまとめた所と日・直を押して絞った所・集計表・グラフ（時系列・ヒストグラム・グラフの形の面・組み方の面〈すぐに見るの選び〉）・共有の書式（開いた・設備を選ぶ・当てた）・マスタの置き場の「参照…」の窓・アプリのメニュー・更新履歴・スライサー・タイムライン（発生日の期間を引いた所）・表示の設定・表示列の設定（列を選んだ所・この列の作り方を開いた所・作り方の窓で組み立てた所・式を書く所）・マスタ管理の各タブ（勤務体系・設備グループも。アプリの配布は推奨の札が付いた形と、「推奨にする」を押した直後も）・推奨アップデートの知らせ（品質異常・作業実績）・データ元（カードの並び・仕掛を直す欄）・仕掛のタブ・ダッシュボード（最初の画面。グリッドのパネル・パネルを絞る面・編集・パネルを組む所・組む所の書式・合わせた表を組む所〈表全体・まとまり〉・設備を 3 つ選んだ出し方〈重ねる・並べる〉・別のデータと合わせる〈データの札・全体の札〉・設備グループ→設備の表と小計）・ダッシュボードのスライサー（先月＋L ライン・「設備…」の面）・系列ごとの書式（設備 3 つの折れ線）・合わせた表の行を設備グループの見出しの下で引いている途中・四隅の取っ手・マスタの変換表（管理分類の判定表・セルを直す所と試す）・数字のパネルの書式（表示形式を数値・小数 1 桁・単位を本/日にした所）・保存していない変更の窓・変換表の当てる列を選ぶ面・表示列の窓の列の右クリック・ダッシュボードのパネルとすき間の右クリック・待ちの窓・計算の 3D（ロットを取り込み、汚れ位置を入れた所）・作業実績の設備が 24 台の所・一覧の列を値で絞る面（見出しの下の値で絞る段の設備の ▾）・見出しのタブの名前と並び（右クリックのメニュー）・組む所の条件（値で絞る面）・
-  稼働のガント〈直近 4 日〉と ABC 分析・換算係数〈合金 × 調質〉のパネル（dash-ops）・組む所の品種の札（dash-ops-edit）・組み合わせのグラフと系列の形と目盛り（dash-combo）・ダッシュボードのセットのタブと面（dash-set・dash-set-pop。撮った後は dash-set-off が片付ける）・
-  組む所の ABC の全設備のリードタイムと出す項目（dash-ops-lead）・ガントの設備を手で並べる所（dash-eorder）・積み上げ横棒（dash-hstack）・組み込みの標準を入れ替えた所と外した所の面（dash-swap-pop・dash-hide-pop。dash-swap-off が片付け、dash の状態も前の案の入れ替え・外しを戻してから始める）。ABC の段（版 3.51.0）: 線 4 本で A〜E のパネルと組む所・線 26 本で A〜AA・品種ごと・同じ線を打った知らせ（dash-ops-ranks・dash-ops-ranks-edit・dash-ops-ranks-many・dash-ops-ranks-each・dash-ops-ranks-err）。
-  ダッシュボードのスライサー（版 3.52.0）: 日付の暦（10/1〜10/2 を選んで開き直した所）・「スライサー ▾」の面・パネルのスライサー（仕掛区分で保留を選んだ所）（dash-dslicer-cal・dash-dslicer-cfg・dash-dslicer-panel。dash-dslicer-off が片付ける）。
-  データ元の結合とマスタのタブ（版 3.53.0）: 品質データのカードで製造条件マスタを 合金＝材質・調質＝質別 で組んだ所（master-sources-join。`joinDemo`）・
-  見出しの「マスタ」のタブで製造条件マスタを開いた所（mst-tab。--from tabs-menu）。
-  データ元の一覧とグループ（版 3.54.0）: データ元が多い形〈台帳 8・工程 2・マスタ 2・結合した表 1。見出しに出さない元も〉の 1 行 1 件の表（master-sources-many。`manySources`。
-  master-sources-many-off が片付ける）・値で絞るの条件で「で始まらない」に「C?*」を打った所（list-wildcard。list-colfilter の続き）。試験用のマスタは製造条件マスタ（材質＋質別。A3004/H24 は無い・「a5052 」の書き方のゆれ）と設備マスタ（設備名）。
-  カードの設計（版 3.55.0）: デザインを直している所で 4 つ目の項目をダブルクリックして項目の面を開いた所・カード全体の見栄え（名前と値の置き方の 8 つの見本の札）・
-  組み込みの「フォーム」を当てたカード（card-edit・card-look・card-builtin。card の続き）。
-  カードの分けて出す・大きな窓（版 3.56.0）: 組み込みの「タブで分ける」の 2 つ目のタブ・「畳める見出し」・「5 列」（card-tabs・card-fold・card-dense。card の続き）。
-  スケジュール（版 3.57.0。ScheduleView を移した）: 設備 L-1 の予定（主の数・区分の札・完了予定と CM3 の時刻）と HOT コイル作業順（主の数・設備の札・抜き出し方・作業の流れの図・釜番の札）
-  （sch・sch-hot。--from sch で撮る。作り物の CM3 は `tests/schedule_fixture.py`。仕掛の作り物に釜番の列〈設計_PIT炉番炉順〉を足してある）。
-  JSON の列の展開（版 3.120.0。場面は TPA_UI_JSON=1 で、品質データと仕掛に JSON の列 5 つ〈5 つの形・壊れた行・空・違う形〉を足す〈tests/ui_window_scene.py の json_cells〉。JSON の列の無い場面では窓を開けずにそのまま撮る）: 仕掛の一覧の「{ } JSON」の窓・合わない行と設備マスタに無い鍵（CR1）を開いた所・表を作ってパネルも足した後のダッシュボード・そのパネルを組む所（入口と「›」の札）・組む所から開いた窓（json・json-check・json-toast〈作った直後の知らせ〉・json-made・json-dash・json-dashwin。--from json。json-off が片付ける）。
-  計算列を集計表・グラフで使う（版 3.121.0。--from calc-list で撮る）: 品質の表「仕掛」に計算列 4 つ（重量t＝[重量]/1000・材調質＝concat・板厚区分＝if・寸法＝読めない式。ui-harness の CALC_LAYOUT）を作った一覧・表示列の窓で 重量t を選んだ所（「集計表で値に置く」）・集計表（合金ごと・板厚区分別の重量t の合計。カラムの欄の頭の「ƒx 計算列」）・組む所（品質。板厚区分を行・重量t を値）（calc-list・calc-cols・pivot-calc・dash-calc。calc-off が片付ける）。
-  品質データをグループに入れる・移す（版 3.122.0。--from master で撮る。データ元が多い形〈manySources〉）: 品質の行を表の頭へ送った所・右クリックのメニュー〈「グループ（押すと移す）」のまとまりと今のグループの ✓〉・「工程」へ移した直後の帯・品質の欄〈グループの札・押せない「このデータ元を消す」〉・見出しの工程のタブ〈版 3.128.0 から「› 品質」は添えず、2 段目の札〉・そのタブで品質の一覧を開いた所（qg-list・qg-menu・qg-moved・qg-edit・qg-tab・qg-tab-lot。qg-off が品質とスケジュールを元の置き場へ戻す）。
-  「品質」のタブも汎用のグループに・2 段の見出し（版 3.128.0。--from qt-add で撮る。決め方 採点「『品質』のタブも汎用のグループに」 の C。品質関係のデータ元 2 つ〈クレーム台帳・検査成績。グループ「品質」。ui-harness の qualitySources〉）: データ元の表・見出しの「品質」のタブと 2 段目の札〈品質データ・クレーム台帳・検査成績〉・札のクレーム台帳・表の頭〈「品質」のグループと「＋ ここに足す」〉・品質データの行の右クリック・品質データの欄〈題が見える〉・2 段目の「＋ データ元を足す」で開いた足す欄〈グループ「品質」〉・グループに入っていない仕掛の 2 段目〈札 1 枚〉・品質データをグループなしへ出した所〈決まったタブ「品質データ」が戻る〉（qt-add・qt-tabs・qt-card・qt-src・qt-menu・qt-edit・qt-addform・qt-wip・qt-out。qt-manual は版 3.126.0 の今を撮るための状態。qt-off が片付ける）。
-  ルールで作る列（版 3.123.0。--from readcol-list で撮る）: 品質の表「仕掛」に、ルール「管理区分」（合金・板厚 → 5052厚板・3000系・その他）で作る列を置いた一覧・表示列の窓の作り方の段（「ƒx 式で作る｜≡ ルールで作る」と 3 行の件数）・ルールの窓・「＋ 列を作る」で足した列の作り方の窓で保存したルールのカードを押した所（readcol-list・readcol-cols・readcol-rule・readcol-new。readcol-off が片付ける）。
-  変換表の当てる列が多い形（版 3.124.0。--from convx-ka で撮る）: 同梱の課名（入力 1 つに 4 列）・撮るだけの変換表 CONV_MANY（入力 4 つ・当てる列 1・2・3・5・全角 10〜17 字）・そのセルを開いた所・5 列の入力の当てる列を選ぶ面・表示列の窓の変換表の帯・入力 6 つの管理分類（convx-ka・convx・convx-cell・convx-cols・convx-plan・convx-kanri。convx-off が片付ける）。
-  変換表の履歴と戻す（版 3.125.0。--from cvb で撮る。履歴の見本は ui-harness の convHistorySeed: 月末のバックアップ〈手で・全体〉→ 管理分類の後ろ 2 行・課名の後ろ 1 行を消して保存〈どちらも書く前の形が自動で残る〉）: 管理分類を開いた所〈一覧の頭の下の状態と「⟲ 履歴と戻す…」・一覧の札「直した · 日時／同梱のまま」〉・保存した直後〈範囲の知らせと「✓ この表だけ保存」〉・履歴と戻すの窓・月末のバックアップを押した差・表の頭の「履歴 ▾」・取り込む前の行の数・今の表を標準にした後・同梱のプリセットを標準にする前の確かめ・表示列の窓の変換表の帯（cvb・cvb-saved・cvb-hist・cvb-diff・cvb-th・cvb-import・cvb-std・cvb-bundled・cvb-plan。cvb-off が月末のバックアップの形に戻す）。
-  ダッシュボードの数から明細へ（版 3.126.0。--from drill-entry で撮る。決め方 採点「ダッシュボードの数から明細へ」 の P）: 横棒「保留」を右クリックしたメニュー〈いちばん上に「この数の明細を見る（保留 216）」〉・合わせた表の L-1 の仕掛ロット数を押した明細〈左の 2 枚を覆う〉・Esc で閉じて横棒「保留」〈合わせた表を覆う〉・数字「仕掛ロット数」〈上の段の下の全幅。タブ 2 つ〉・すべて閉じて合わせた表の 5 つの設備を順に押した所〈タブが 5 つで古い方を「前の n ▾」に畳む〉（drill-entry・drill・drill-chart・drill-kpi・drill-more。drill-off が片付ける）。
-  見方（版 3.129.0。--from cp-list で撮る。決め方 採点「見方」（program/docs/SCORING_RECORDS.md の行） の H）: 品質の表「仕掛」に計算列 4 つと変換表 課名を当てて保存し、見方を 4 つ〈全員の既定 ★「品質の標準」・全員（共有）「検査用」「薄板の確認」〈マスタに無い変換表 旧課名〉・自分だけ「自分の見方」〉置いた一覧〈「見方 ▾」に標準と違う〉・「見方 ▾」の面〈下の段に 当てる所・書き出し・読み込み ▾・書式〉・「＋ いまの見方を置く…」・★の「差を見る」の確かめの窓・★を当てた直後〈右下の知らせ〉（cp-list・cp-open・cp-save・cp-diff・cp-applied。cp-off が見方と覚えを片付ける。ui-harness の cpSeed）。
-  集計の組み替え（版 3.50.0）: 札を引いている途中（worklog-pivot-dnd）・値の計算の段に ÷1000 を当てた所（worklog-pivot-calc）・重量の小数を 1 桁にした所（worklog-pivot-dec。版 3.50.1）・ウォーターフォール（dash-waterfall）。
-  保存先（版 3.49.0）: 全員（共有）に「標準」★・全員の既定に「標準」と「標準ダッシュボード」を置いた ▾ の面と、同じ名前「標準」を全員の既定へ名前を付けて保存する所（dash-save-pop・dash-saveas。dash-save-off が片付ける）。
-  試験用の作業実績は設備 12 台で、1 台はファイルが見つからない・1 台は更新が止まった形。ANF は焼鈍炉の形（版 3.47.0: 1 回の作業が 20〜50 時間・作業終了の時刻は年月日時分秒の列だけ・書き忘れ 2 回・いま炉の中）。作業開始（BOX実績_作業開始_日付）が同じ分割ロットを含み、作業終了（BOX実績_作業終了_日付。版 3.46.0）もある。
-  勤務体系は全設備共通の交替勤務(1,2,3直) と CR2 だけの 4,5直。設備グループは「ライン別」に CR ライン（CR1・CR2 を選んだ物）と L ライン（名前が L- で始まるルール）。仕掛は 1,200 ロット〈WaveLog の仕掛と同じ列の頭・残仕掛設備ｺｰｽ は「CR1 L-1 LS3」の形・仕掛区分の列〈作り物〉〉。
+  撮る状態は `ui-harness.mjs` の `STATES`（名前と並びは下の索引。何を撮るかは STATES の各行のコメント。前の状態の積み重ねが要る状態は `--from` の状態から撮る）。
+  試験用の作業実績は設備 12 台で、1 台はファイルが見つからない・1 台は更新が止まった形。ANF は焼鈍炉の形（1 回の作業が 20〜50 時間・作業終了の時刻は年月日時分秒の列だけ・
+  書き忘れ 2 回・いま炉の中）。勤務体系は全設備共通の交替勤務(1,2,3直) と CR2 だけの 4,5直。設備グループは「ライン別」に CR ライン と L ライン。仕掛は 1,200 ロット。
   ダッシュボードの「前日」は、試験データの日に合わせて 10/2。最初の画面はダッシュボードなので、撮る頁は頁の印 `#screen=list` で一覧から始める〈ui-harness.mjs の newPage〉）
-- 画面の部品の評価関数（node で流す。Python の試験 `tests/test_screen_parts.py` からも流れる）: `program/tools/formula-builder-check.mjs`（式ビルダー）・
-  `xlsx-check.mjs`（Excel を組む部品）。本物の画面で流す評価関数: `ui-eval-formula.mjs`（この列の作り方の窓: 組み立て→式・当てる・開き直し・入力のラグ）・`ui-eval-sortview.mjs`（並べ替えの外し方・件数の行の札・保存した見方）・`ui-eval-pivot.mjs`（集計表・グラフ・右の表の合計する列・表示の状態の保存）・`ui-eval-pivot-month.mjs`（集計表の月ごと・月で区切る・月の ◀▶・数値ラベル・組み方のプリセットと標準）・`ui-eval-pivot-charts.mjs`（集計表のグラフの 14 形の数＝表の数・形の面・すぐに見るの ID ごとの選びと並び・共通デフォルト）・`ui-eval-formats.mjs`（共有の書式に条件・並べ替え・スライサーで選んだ値を入れて置き、当てる・ほかの設備へ・元に戻す）・`ui-eval-popovers.mjs`（道具の行から開く 5 つの窓が窓の幅 1728〜1100 で画面に収まり、横に送らずに読める）・`ui-eval-equiporder.mjs`（作業実績の設備のタブの並び替え: タブを引く・Ctrl＋Shift＋← →・設備を管理の ⋮⋮・表示しない設備は動かない）・`ui-eval-pathpick.mjs`（フォルダ・ファイルの欄の補助: 参照… の窓・よく使う場所の札・中身の印・置き場の切り替え・届かない所・ファイルだけを出す欄）・`ui-eval-virtual.mjs`（行を見える分＋上下 1 ページだけ描く: 隙間・順・縞・固定・拡大・畳み・カード）・`ui-eval-toolbar.mjs`（件数の行・上の段が 1 段・ボタンの字が折れない・効いている物のタブと面・拡大の面）・`ui-eval-slicer.mjs`（計算列のスライサー・開閉が画面ごと）・`ui-eval-slicer-tools.mjs`（スライサーの操作: （すべて）・1 つだけ選ぶ・0 件を隠す・カードの並べ替え・幅と高さ・字の大きさ・書式に運ぶ形）・
-  `ui-eval-timeline.mjs`（タイムライン: 足し口・取っ手を引く・キー・柱・日付の欄・件数がサーバーと合う／スライサーの値の並び・手で並べる／幅 200px で字が切れない／作業実績の 0 件の日・開き直したときのまとめ方）・
-  `ui-eval-excel.mjs`（Excel に出力）・`ui-eval-marks.mjs`（色付け〈条件付き書式〉と、ロット番号の横の虫眼鏡）・
-  `ui-eval-profile.mjs`（表示の設定の書き出し: 名前が「アプリ名_表示の設定_日付.json」・どの画面から書き出しても同じ・中身の形）・
-  `ui-eval-reopen.mjs`（開き直したとき、閉じる前の見え方に戻る: スライサー・一覧の拡大〈画面ごと〉・畳んだまとまり。窓を閉じて開く／作業場所が消えた PC）・
-  `ui-eval-worklog-heal.mjs`（作業実績が「読めない」ままにならない: 一瞬見えなかったファイル・作り直した登録を、待つ・マスタ管理を閉じるだけで読む／読み込みを待っている 30 秒は「待っている」、過ぎたら「読めませんでした」）・
-  `ui-eval-masterpin.mjs`（全員のマスタの置き場: 配布の画面とマスタの置き場の画面の同じ形の行・ずれた形・届かない形・この PC の置き場を配る・1280 ではみ出さない／版 3.100.0: 置き場の状態が確かめ中〈reachable null〉なら帯は「確かめ中」で保存の手を止めず、届かない〈false〉なら止める）・
-  `ui-eval-recommend.mjs`（推奨アップデート: 一覧の面のいちばん上の帯・見出しの札「↻ 推奨」・あとで〈4 時間・開き直しても〉・札で戻す・更新して開き直す・出ない形・配布の画面の「推奨にする…／推奨を外す」・1280 で 1 段）・
-  `ui-eval-sources.mjs`（データ元: 3 枚のカード・場所はファイル名まで・写した時刻と行の数・カードを押して直す・既定に戻す・足すとタブ・消すとタブが消える・参照先に品質データの場所が出ない・仕掛のタブ）・
-  `ui-eval-dashboard.mjs`（ダッシュボード: 最初の画面・3 つの大きさでスクロールしない／パネルからはみ出さない・数字・仕掛区分の横棒・合わせた表の数がサーバーと合う・
-  パネルを狭めても収まる・組む所で変えるとその場で描き直る・条件・当てる／元に戻す・見出しを掴んで動かす／重なる所へは置けない・名前を付けて保存して開き直す・消す・合わせた表を組む〈並べ替え・隠す・見せ方・条件〉・計算列をパネルに使う・組む所で開いても表の右が切れない）・
-  `ui-eval-dashlink.mjs`（ダッシュボードの版 3.40.0: 設備を 3 つ選ぶと重ねる〈設備ごとの系列〉・並べる・合算・行に置く・別のデータと合わせる〈目標と実績・積み上げ・差・やめる〉・設備グループ→設備の表と小計・設備グループのマスタの設備の札〈実際に出てくる設備〉とルール・画面の印刷とハードコピー〈どの画面も窓の大きさの PNG〉。どの数もサーバーへ同じ組みを問い合わせた答えと突き合わせる）・
-  `ui-eval-dashslice.mjs`（ダッシュボードの版 3.41.0: 折れ線の数値ラベルがどの系列にも付く・系列ごとの書式と見本の色・組む所の外枠が送られない・保存の往復と描き直し・合わせた表の行を引いて並べる〈ゴースト・線・上下で同じ決まり・設備グループの見出し〉・四隅の取っ手・スライサー〈数がサーバーと合う・効く／効かないパネル・月を送る・覚える・道具の行の下の帯に 1280 でも 1 段・題が切れない〉）・
-  `ui-eval-dashboard-more.mjs`（ダッシュボードの改良〈版 3.39.0〉: パネルを絞る〈値・設備〉と開き直し・組む所で設備を複数選ぶ・足した 8 つの形の印・統計と累計・計算列を組む所で作る・枠と数字の形と合わせた表の見せ方・色の組と系列の色・書式〈日だけ・段の中の数・基準線・縦軸〉・設備をまとめる〈合算・このパネルのグループ・設備グループのマスタ〉。どの数もサーバーへ同じ組みを問い合わせた答えと突き合わせる）・
-  `formula-parity.mjs`・`formula-regex-js.mjs`（計算列の式と式の正規表現を画面〈list-formula.js〉で答える。答えは事例表 `tests/fixtures/formula_cases.json`・`formula_regex_cases.json` の js 欄〈凍った答え〉で、
-  `tests/test_screen_parts.py` が node で画面の答えと同じかを見る〈片割れの代用字は表の {"utf16": […]} の形にそろえる。変異: list-formula.js の upper・regexRisk を替えると落ちる〉。
-  Rust〈`desktop/src/formula.rs`〉は `cargo test --test formula_cases`・`formula_regex_cases` が node 無しで同じ表と突き合わせる。画面の式を直したら、この 2 つの道具の答えで表の js 欄を直す）・
-  `ui-eval-colsort.mjs`（版 3.42.0: 列の幅の取っ手〈左端へ動かした列・まとめて見出し行を付けた表の左端の列を引いた量どおりに狭める・拡大〉と、計算列の並べ替え〈▲▼外す・全件で式の答えの順・式を添えて Python が答える・まとめた表・仕掛〉）・
-  `conv-plan-check.mjs`（変換表を一覧の列に当てる計画: 列の見つけ方・足す所・まとめて当てる・当て直し。node で流す。`tests/test_screen_parts.py` からも）・
-  `ui-eval-narrow.mjs`（1728・1536・1280 の 3 つの大きさで、ボタンの字の折れ・切れ・1 段のはずの段の 2 段・3D の札の重なり・見出し帯の操作に届くか）・
-  `num-format-check.mjs`（版 3.43.0。数の表示形式〈Excel の書式コード〉の答え。node で流す。`tests/test_screen_parts.py` からも）・
-  `ui-eval-dashfmt.mjs`（パネルの題を変える・カラムの検索・表示形式〈数値・ユーザー定義・見本・知らせ〉・配置と字・合わせた表・保存して開き直す・1280 で切れない）・
-  `ui-eval-convio.mjs`（変換表のメモが無い・条件の × が見えて外せる・書き出す→取り込む→標準にする→同梱に戻す）・
-  `ui-eval-unsaved.mjs`（保存していない変更の窓: 直していなければ聞かない・マスタの各タブ・変換表の中で表を移る・保存して進む・ダッシュボードの編集・表示列の窓・終了・beforeunload）・
-  `ui-eval-convedit.mjs`（版 3.44.0。変換表で値を直した直後に別の欄を押しても、判定表・マスタの面の送り位置が戻らず、押した欄に焦点が移る・比べ方を替えて描き直しても戻る・打ってすぐ「閉じる」が効く・判定表とマスタの面の下に 24px 以上の余白）・
-  `ui-eval-convcols.mjs`（変換表の当てる列: データ元ごとの実際の列と値の見本・値で探す・別名を選ぶ〈有るデータの印〉・順・手で足す「!」・一覧ごとに有る方へ当たる・保存）・
-  `ui-eval-colmenu.mjs`（表示列の窓: 作った列だけにごみ箱・右クリックのメニュー〈元データは消せず理由・1 つ下へ・隠す・F2・Esc・Alt+↑・複製・まとめて消す〉・Delete キー・画面に収まる）・
-  `ui-eval-dashmenu.mjs`（ダッシュボードの右クリック: パネルのメニュー・パネルの画像・表の値をコピー・題・消す／元に戻す・空きが無ければ複製は押せない・パネルをコピーしてほかのダッシュボードへ貼り付け・ここにパネルを足す・Shift+F10・画面に収まる）・
-  `ui-eval-colfilter.mjs`（版 3.45.0。一覧の列を値で絞る: 値と件数がサーバーと同じ・チェックで絞った件数・検索して OK・いまの選びに足す・条件と値・右クリック・並べ替え・作業実績と仕掛・計算列・画面に収まる）・
-  `ui-eval-dashcalc.mjs`（数の計算と単位: ×10・÷60・読めない式の知らせ・単位を変える・出さない・自動に戻す・表の総計・保存して開き直す）・
-  `ui-eval-dashwidth.mjs`（組む所の幅とカラムの欄の幅を引く・切れていたカラム名が見える・開き直し・← →・ダブルクリック・1280 で収まる）・
-  `ui-eval-tabs.mjs`（見出しのタブの名前を変える・F2 と Esc・空で元の名前・引いて並べ替え・Ctrl＋Shift＋→・Alt＋数字・元に戻す・1280 で 1 段）・
-  `ui-eval-ime.mjs`（版 3.46.0。絞り込み・検索の欄 16 か所で、本物の IME の道〈CDP の変換中・確定〉で日本語を打つ: 変換中に欄が作り直されない・確定した字だけが残る・確定した字で絞れる）・
-  `ui-eval-dash8.mjs`（版 3.48.0。組み込みの標準を直して保存→入れ替え→戻す・外す→空の画面→戻す／積み上げ横棒の行の順と合計がサーバーと合う／ガントの日付の札と境の線が現場歴の作業日の区切り／ABC の出す項目・リードタイムの数がサーバーと合う／作業開始の列／設備を手で並べた順がガントの行と答えに効く）・
-  `ui-eval-dashsave.mjs`（版 3.49.0。名前を付けて保存: 組み込みと同じ名前は組み込みの代わり・同じ置き場の同じ名前は上書き・新しい名前は 1 つ増える／先の置き場の★に負けるときの「★を外す」／面の置き場の見出し／ABC の占有時間・負荷比・換算本数の計がサーバーと合う／係数の期間〈地点 A〉の換算がサーバーと合う）・
-  `ui-eval-labels.mjs`（版 3.47.0。グラフの項目の名前を、余白があるのに「…」で切らない: 12 の形 × パネルの 3 つの大きさと一覧の大きさで、切った字の全部がそこの幅に入らないこと・同じ段の字が重ならない・図からはみ出さない）・
-  `pivot-dnd-check.mjs`（版 3.50.0。行・列・値の札を引いて組み替える決まり: 並べ替え・行 ⇔ 列・カラムの札から足す・満ちていれば入れ替え・総当たりで札が増減しない。node で流す。`tests/test_screen_parts.py` からも）・
-  `ui-eval-pivotdnd.mjs`（札を本物のマウスで引く: 影・置ける枠・差し込む線・行 ⇔ 列・値の並べ替え・欄へ戻して外す・Alt＋矢印・Delete・合わせた表のまとまり／値の計算の段〈÷1000 の総計がサーバー÷1000・前 → 後・札・読めない式〉／小数の桁〈版 3.50.1: 1桁で表・総計・前 → 後・数値ラベルが系列ごとにその桁・自動で外れる・組む所でも計算の札は畳まず小数の札は次の行〉／⇄ 入れ替え。一覧とダッシュボード）・
-  `ui-eval-abcrank.mjs`（版 3.51.0。ABC の段を A・B・C に限らない: 線 4 本で A〜E がサーバーと同じ・段の色が A → 最後へ明るく・札の字の差 4.5 以上・下の段の数の計・パレート図の線の数／品種ごとに A, B, …／前の a・b は A・B・C／組む所で線を足す・直す・外す・同じ線の知らせ・品種ごとの切り替え・組む所に収まる）・
-  `ui-eval-dslicer.mjs`（版 3.52.0。ダッシュボードのスライサー: 暦が日付の札の真下・始めと終わりの日で当たる・数がサーバーの日付の範囲〈range〉の答えと同じ・札とパネルの言葉・から〜まで の欄／
-  「スライサー ▾」で帯を OFF〈効かない・「スライサー OFF」・この PC だけ〉・出す物・編集中は組みに入る／パネルのスライサー〈札の件数がサーバーと同じ・押すと同じデータのほかのパネルが in の答えと同じ・自分は絞らない・札・開き直し・外す〉・
-  「＋ 列の値で絞るパネルを足す…」・帯が 1 段で面が窓に収まる）・
-  `ui-eval-xss.mjs`（版 3.52.1。脆弱性の確認: 表示列の設定の揃え・幅・読み替えの色に細工した字を入れて一覧と表示列の窓を開き、JS が動かない・細工した <img> が無い・
-  画面の HTML に CSP〈script-src 'self' と印 nonce・object-src 'none'〉が付き、あとから入れた onerror が動かない・アプリの印つき <script> は動く。直した所の試験は窓の試験 lot::tests ほか）・
-  `ui-eval-join.mjs`（版 3.53.0。データ元の結合: 方式の 4 枚の残る行の数・当たった数がサーバーの「試す」の答えと同じ・方式で言葉が替わる・← →・
-  名前の同じ列が無い相手は空の鍵・保存するとカードに 1 行・一覧に持ってきた列と当たった数・外すと消える・保存していない変更の窓／「マスタ」のタブ: 札の段・Alt・
-  ロット番号の警告を出さない／1728・1280 ではみ出さない・保存の段が窓の下の縁に着く）・
-  `ui-eval-wildcard.mjs`（版 3.54.0。絞り込みの比べ方の段・で始まらない／で終わらない・値の * ?〈読み方と並んだ値のうち当たる数・件数がサーバーと同じ・条件の字〉・値を検索の * ?・
-  一覧を検索の * ? と「%」は字そのもの・1280 で OK に届く。* ? の型は Python〈lot_list.like_pattern〉と Rust〈lotlist.rs〉で同じ事例の表 `tests/fixtures/like_cases.json` を突き合わせる）・
-  `ui-eval-srclist.mjs`（版 3.54.0。データ元の 1 行 1 件の表: グループの見出し・3 つの大きさで切れない・スイッチ 1 手・見出しのグループのタブの札・⠿ で並べ替え〈見出しの札も同じ順〉・
-  右クリックの「グループへ移す」・Alt＋↓・グループの名前を変える・全部出す／出さない・結合した表〈元の行の数・列が増える・作る・元の下に └・消す〉・名前で探す）・
-  `ui-eval-pathfit.mjs`（版 3.54.1。「参照…」の窓が欄の位置〈画面の高さの 15〜85%〉と窓の大きさ〈1728・1536×864・1536×830・1536×805・1280〉によらず頁に収まり、欄を覆わない・開いたまま後ろを送っても付いていく・開いた欄の入力欄が潰れていない）・
-  `ui-eval-cardform.mjs`（版 3.55.0。カードの設計: 組み込みの標準・直す画面でも項目の位置と大きさが同じ・四隅の取っ手で 1 升・Ctrl＋Z・重なる所へは置けない・
-  ダブルクリックで項目の面がカードの外に開き線で結ぶ・名前と字の大きさがその場で効く・名前と値の置き方 8 通り〈見本の札の字が切れない・名前と値の並び・項目に収まる・全部に当てる〉・
-  組み合わせた項目の式の値・見栄え・名前を付けて保存〈自分だけ・★標準〉→ 開き直して当たる・消す。3 つの大きさで）・
-  `ui-eval-allrows.mjs`（版 3.56.0。一覧とカードで全部の行をページで止めずに送る: 開いた直後から全部の行のぶんのスクロール・いちばん下で最後の行がサーバーと同じ・抜けが無い・
-  読んでいない真ん中へ飛ぶ・並べ替え＋検索・カードの ▶ で読んでいない行・まとめた一覧・最初に出るまでの速さと長いタスク。答えは同じ問い合わせをサーバーへ 1 ページで尋ねた並び）・
-  `ui-eval-cardform.mjs` には版 3.56.0 の分も（組み込みのタブ・畳める見出し・似た名前・日付・4〜6 列／タブを押す・Ctrl＋PageDown／畳んで開いて覚える／日付の順と間の日数／直すときに＋ タブ・ほかのタブへ移す）・
-  `ui-eval-schedule.mjs`（版 3.57.0。スケジュールのタブ: 設備のタブ・主の数と区分の札の数がサーバーと同じ・区分の札〈点検・設備停止・仕掛に無い〉で絞った件数がサーバーと同じ・
-  行の区分の色と日付の境・HOT の設備の札と釜番の札で絞る・帯の釜番の字が重ならず 8 割以上の帯に出る・上の段が 1 段ではみ出さない・見出しの「終了」が画面に収まる。3 つの大きさ・版 3.117.3 から、待っている間の知らせの見出しがいま読んでいる設備の名前を言い、ほかの設備・予定の元の名前を言わない〈答えを遅らせて設備を切り替える〉。3 つの大きさで）・
-  `ui-eval-unify.mjs`（版 3.58.0。データ元を 1 つの仕組みに: ナビに参照先・作業実績が無い・見出しのタブは品質・実績〈データ元の名前。変える・空で戻る〉・
-  接続の段〈品質の間隔が参照先の項目に入る・要約〉・実績の 5 段〈接続・設備の表・ロット番号の列・結合〉・ロット番号の列〈自動・なし・この列がサーバーの lotSet〉・
-  グループを消す・そのほかの接続〈保存・既定に戻す〉・見出しのタブの権限〈✕ を保存・人の段・例外の札・出さないタブが見出しから消える〉・3 つの大きさではみ出さない。
-  撮るだけの道具は `shot-unify.mjs 出力フォルダ`）・
-  `ui-eval-dasheq.mjs`（版 3.69.0。組む所の「設備」に、期間・条件に作業の無い設備も含めてその元のすべての設備が並び、選べる・件数はパネルの期間・条件の数）・
-  `ui-eval-dashbuild.mjs`（版 3.69.0。組んでいるパネルの見出しのボタンは「組んでいます」〈押せない〉・押しても Enter でもパネルの大きさと置き場が変わらない・閉じると「組む」に戻る）・
-  `ui-eval-dashperiod.mjs`（版 3.69.0。期間の 今日を含まない n 日・直近 n か月・今年・昨年・直近 n 年: 答えの範囲が今日から別に数えた範囲と同じ・件数がサーバーと同じ・数の欄の単位と上限・
-  パネルの添え書き・パネルを絞る面にも並ぶ。期間の範囲は Python と Rust を `pivot_parity`・`dash_parity` でも突き合わせる）・
-  `ui-eval-dashstyle.mjs`（版 3.70.0。組む所の上のタブ〈データと数え方・デザイン・書式〉・デザインのタブ〈テーマ・見せ方・スタイル・色の組〉・テーマで 3 つが一緒に替わり食い違わない・
-  スタイル 7 つがグラフに効く〈グラデーション・角丸・影・枠だけ〉・色の組 21 と自分の色〈直す・足す・外す〉・見せ方 9 つ〈夜の字のコントラスト 4.5 以上〉・当てたあとも残る。
-  保存のときの確かめは焼いた本 dashboards・layout_cases）・
-  `ui-eval-dashopscol.mjs`（版 3.73.0。ガント・ABC の作業開始・作業終了の列: 候補に今の列・選ぶと答えの列と棒が替わる・自動に戻す・組む所で作った計算列を選ぶ〈式が問い合わせに載る・同じ棒〉・当てて開き直す・計算列の名前を変える／消すと付いていく・一覧で設備ごとに作った同じ名前の計算列は選んだ設備〈HOT〉の式で数える。選んだ列が空・式が読めないときにほかの列へ移らないことは `ops_parity`。版 3.74.0 から: 設備を 2 つ選ぶ・すべての設備でも、設備ごとにその設備の式で数える〈パネルの calc.equips。サーバーの設備ごとの重ね方は `dash_parity`・`ops_parity`〉）・
-  `ui-eval-dashscroll.mjs`（版 3.74.0。組む所で設備の並びを下へ送ってチェック・もう 1 つ・外すをしても、並びと右の欄の送り位置が戻らない・押した設備が見えている）・
-  `ui-eval-waterfall.mjs`（ウォーターフォール: 棒の数・計＝サーバーの総計・前の棒の終わりから・増加と減少・足せない値は計なし・計算・はみ出さない・一覧でも）・
-  `ui-eval-dashunit.mjs`（版 3.92.0。表の上位 N＋「その他（n 行）」＝総計・値ごとの単位〈重量だけに t・ロット数に t も .0 も無い〉・見出しに式を出さない・
-  数字のパネルの 2 つの値〈同じ大きさ・単位と仕切りの間 8px 以上・添え書きを上〉・組む所は確定後と同じ大きさ・④ 置き方の見本・
-  待っている間〈進みの線・広いパネルは見出しに秒・狭いパネルの題が切れない・道具の行の「n 枚中 k 枚 済み」・グリッドが下へずれない〉。3 つの大きさで。
-  撮るだけの道具は `shot-dashunit.mjs`〈作った後は TPA_DASHUNIT_BUILT=1〉。表の形の決まりは node で流す `pivot-model-check.mjs`〈`tests/test_screen_parts.py` からも〉）。
-  `ui-eval-kpimeta.mjs`（版 3.96.0。利用者の報告 2026-11-11: 数字のパネルの ④ 期間・元の置き場〈下・上・横 1 列〉が、組む所の見本・編集中・「編集を終える」で確定した所・保存して開き直した所で選んだとおり。
-  置き方 3 × 値の並べ方 4〈主と添え・値 1 つ・左右・上下〉× 低い・普通・広い × 3 つの大きさ。見本を押して 150ms でその形・引き直さない・はみ出さない・期間の札が潰れない・
-  入らない形〈数が 16px 未満・期間・元を出せない〉は ④ で知らせ、黙って横に替えない。前は中身の高さ 96px 未満を画面が横 1 列にしていた）。
-  `ui-eval-dashwait.mjs`（版 3.97.0。利用者の要望 2026-11-11: 待ちの印は 1 つ。窓の開発用サーバー〈版 3.118.3 から。遅くする口は lib の `desktop/src/slow.rs`〈feature testing〉で ui_serve が渡す。TPA_UI_SERVER=python で前の Python の開発用サーバー〉を TPA_UI_SLOW_FILE で遅くし、本物の段の道〈GET /api/dashboard/progress〉で待ちを起こして刻みごとに:
-  題の頭の点が円になり〈回る印・上の縁の線・道具の行の棒なし〉済めば点に戻る・円の量と字の n/m が同じ数〈n/m の無い段は輪だけ〉・作業実績を読む n/11 台／合わせた表を組む k/2 済み／稼働のガントを組む n/11 台・
-  前回が無い初回は経過の秒、前回があれば「あと約 n 秒」「まもなく」、前回より長ければ言い替えと茶色の輪と道具の行の「前回より長い n 枚」・字の要素を作り直さない・3 つの大きさではみ出さず n/m を残す・
-  写している間は「写した 5/11」〈合わせた表も。前は 6/12〉と道具の行の札 1 つ・Python に任せた形は経過だけ・順番待ち〈Python〉と写しを待つ間は前回と比べない〈比べるのは数え始めてからの時間〉・
-  本物の写し〈TPA_UI_SLOW_FILE の copy: バイト/秒で作業実績の写しを遅くする〉で札に「あと約 n 秒」〈速さが分かるまでは経過の秒〉と説明に MB・MB/秒。段を記録する係は窓 `desktop/src/progress.rs`〈`cargo test --lib progress`・
-  `lot::tests::the_window_answers_dashboard_progress`・写しの数え方は `dashboard::tests::copying_is_counted_within_one_data_source`〉）。
-  `ui-eval-json.mjs`（版 3.120.0。利用者の依頼 2026-11-17「６）JSONデータ列」。TPA_UI_JSON=1 を自分で付ける: 仕掛の一覧の「{ } JSON」の窓の ① 列の帯と勧める形が窓の見分けの答え・② の行の数と ③ の分ける行と下の段の できる表 が試す答えと同じ・試す答えの数〈分ける・空・壊れ・違う形・できる行〉が一覧の全部の行を JSON.parse で数えた独立の答えと同じ・見本が元の行の鍵の順と値・合わない行の例と理由・設備マスタに無い鍵〈CR1〉の行の例・名前をその場で ③ の見出しへ・表を作る → データ元に並び件数が同じ・新しいダッシュボードに作り組み込みの標準を書き換えない・足したパネルの設備ごとの合計が独立の合計と同じ・添え書き・開き直しても残る・組む所の入口と「›」の札と同じ窓・3 つの大きさで標準の数字のパネルの数が残り・棒が 1 色・窓が収まり、説明の 1 行と できる表 を畳まず、名前が切れない。分ける決まりは人の事例の表 `tests/fixtures/json_expand_cases.json` を `cargo test --test json_expand_cases` が窓〈`desktop/src/json_expand.rs`〉と突き合わせる）。
-  `ui-eval-calcpivot.mjs`（版 3.121.0。利用者の改良依頼 2026-11-17 の 1: 一覧の集計表のカラムの欄の頭に「ƒx 計算列」のまとまり〈読めない式は最後に理由と「表示列で直す ›」〉・
-  合金ごと・板厚区分別の重量t の合計が、サーバーへ同じ組み〈式つき〉を問い合わせた答えと、一覧の全部の行を画面の式で数えた独立の答えと同じ・式を添えないと 400・
-  組む所も同じ札で同じ答え・作業実績は同じ名前の計算列でも設備ごとの式・「表示列で直す ›」で作り方の窓・表示列の窓の「集計表で値に置く」・畳むと開き直し〈画面ごと〉・
-  3 つの大きさで札の名前と 2 段目〈式〉が切れず語の途中で折れない・すぐに見るの行が 1 段・表の同じ値の小数の桁がそろう・一覧の計算列の値に小数の誤差が出ない。
-  窓の集計の道が calc を受けて数えることは `lot::tests::hidden_tabs_unknown_sources_and_window_copies`）。
-  `ui-eval-qualitygroup.mjs`（版 3.122.0。利用者の改良依頼 2026-11-17 の 2: 品質の行の ⠿・錠つきのスイッチ〈錠は「タブを外せない」だけ〉・メニューのグループのまとまりと ✓・右クリック／⠿ を引く／欄の札で移して `/api/sources` のグループが合う・結合した表が元に付いて動く・移した直後の帯が表に被らず［元に戻す］が効く・見出しのグループのタブ 1 手で品質の一覧〈件数がサーバーと同じ〉・札の切り替えと Alt＋1・読み直しても残る・スケジュールのグループが保存で残る・3 つの大きさで品質の入ったグループのタブが見出しに残りはみ出さない。窓の側は `bundle::tests::quality_data_moves_like_other_sources` と sources_write の行の試験）。
-  `ui-eval-qualitytab.mjs`（版 3.128.0。利用者の改良依頼 8・2026-11-27: 見出しに「品質」のタブは 1 つ〈前の決まったタブ #tabList・2 番目〉で 2 段目に品質データ・クレーム台帳・検査成績〈初めは品質データ〉・一覧の件数がサーバーと同じ・窓の答えの group 品質／name 品質データ／groupSet 空・Alt＋1〈前に開いた札〉・2 段目の「＋ データ元を足す」で足す欄〈グループ「品質」〉→ 足すと窓のグループが「品質」・表の名前のあるグループの見出しに「＋ ここに足す」・グループなしへ出すと groupSet「-」で決まったタブ「品質データ」が戻りグループ「品質」は残りの 2 つ・戻すと #tabList が「品質」・品質データを出さない人〈hiddenTabs〉は #tabList が出ずグループ「品質」は汎用のタブ・前の覚え〈tpa.tabs.v1 の list の名前と並び〉が効く・品質データ／クレーム台帳／仕掛／実績／スケジュールで 2 段目と一覧の面が跳ねない・2 段目は全幅・2 段目の字と枠と選んだ見出しのタブの字が地と 4.5 以上・欄を開くと題が見える・3 つの大きさで見出しが収まり 2 段目が 1 段。窓の側は `bundle::tests::quality_data_starts_in_the_quality_group`〈既定のグループ・「-」で外へ・前の版の行・ほかのグループ・同じ名前のグループがすでにある〉）。
-  `ui-eval-readcol.mjs`（版 3.123.0。利用者の改良依頼 2026-11-17 の 3: ルールで作る列のセル・並べ替えの問い合わせに式が付き全部の行が昇順・集計表の件数が、サーバーの答えと全部の行をルールで数えた独立の答えの両方と同じ・札と 3 行の件数・③ 読み替えの段が無い・ルールの窓の言葉と試した結果のロット番号・作り方の窓の保存したルール・式とルールの切り替え・3 つの大きさで結果の段が欄の中。ルール → 式の決まりは人の事例の表 `tests/fixtures/rule_formula_cases.json` を、画面は `rule-formula-check.mjs`〈`tests/test_screen_parts.py` からも〉、窓は `cargo test --test rule_formula_cases` が突き合わせる）。
-  `ui-eval-drill.mjs`（版 3.126.0。利用者の改良依頼 2026-11-17 の 7: 合わせた表のセル〈L-1・CR1〈全角の ＣＲ１ も同じ設備〉〉・まとまりの計・前日の実績の直のセル〈作業実績〉・横棒「保留」・数字〈仕掛ロット数・前日の実績本数〉を押すと、明細の行の数・ロット数・確かめの札が、パネルの数と、同じ組みをサーバーへ別に尋ねた答えと、仕掛の全部の行を一覧の道で読んでパネルと同じ決まりで数えた独立の答えの 3 つと同じ・ダブルクリックと右クリックの「この数の明細を見る」・同じ数でタブが増えない・5 つ目から「前の n ▾」・× と Esc と「すべて閉じる」・開いても組みが変わらない〈保存していない変更なし・画面の覚えに明細が無い〉・コピーは見出し＋全部の行・一覧で開くと同じ件数と帯・外すと元の件数・設備をまたぐ明細は一覧で開けず理由・出せない形〈ガント・差〉は理由の 1 行・3 つの大きさで面が押したパネルに重ならずほかのパネルの縁にそろい、頭の帯・題・札・押す手が切れず重ならず、表の高さが行の高さの倍数。
-  窓の側は `cargo test --test dash_parity` の明細の段〈焼いた場面の組ごとに、いちばん下の段・小計・総計・設備で分けた系列・合わせた表のまとまり・別のデータの側・上位 N の「その他」のセルを尋ね、明細の行で数え直した数＝セルの数・セルの数＝パネルの答え・ガントと ABC と並べる形は理由〉が見る）。
-  `ui-eval-convmany.mjs`（版 3.124.0。利用者の改良依頼 2026-11-17 の 4: 当てる列が 1・2・3・5 で名前が長くても、入力の表の札の名前が全部入り印が重ならない・番号の順が保存した順と同じ〈↑ で替えて開き直しても〉・1 列の札は中身の幅・名前の欄と見出しのそろいとコントラスト 4.5 以上・判定表の見出しと条件の札が切れず語の途中で折れない〈課名・管理分類も〉・1280 の管理分類で ↑↓× が横に送らずに見える・1280 で判定表の行が送らずに見える・選ぶ面が窓に収まり欄が重ならず「データに無い名前を足す」に届く・表示列の窓の変換表の帯の理由が切れない。3 つの大きさで）。
-  `ui-eval-convbackup.mjs`（版 3.125.0。利用者の改良依頼 2026-11-17 の 5: 表の保存で時点が増える〈同じ中身なら増えない〉・保存の知らせの範囲・戻すと何が変わるかの行の差が窓の答えと保存の前後の表を node で並びの位置で比べた独立の答えの両方と同じ・この表だけ戻すとほかの表は変わらない・「元に戻す」で取り消せる・全体を戻すと後で足した表が消える・同梱のプリセットを標準にする前に表ごとの行の数・取り込む前の行の数・3 つの大きさで窓が収まり同梱の札が送らずに見え表の頭が 1 段・マスタ編集「部分的編集可」の人には履歴の部品が無く戻す・バックアップ・標準の道は 403〈表の保存はできる〉。差の決まりは人の事例の表 `tests/fixtures/conv_backup_cases.json` を `cargo test --test conv_backup_cases` が窓〈`desktop/src/conv_history.rs`〉と突き合わせ、同じ本で時点の世代〈自動 50〉・壊れたファイルの読み飛ばしも見る）。
-  `ui-eval-viewpreset.mjs`（版 3.129.0。利用者の改良依頼 9 2026-11-27: 入口は「プリセット ▾」と「見方 ▾」の 2 つ〈書式 ▾・表示の設定 ▾ は見方の面の下の段〉・面の頭の 1 行・
-  自分だけ・全員（共有）・全員の既定に画面から保存〈ボタンの字「名前」〔置き場〕に保存〉・別のログイン ID の自分だけは見えない〈置き場の行の持ち主を書き換える〉・
-  差の数〈隠す・出す・同じ・計算列・変換表〉が node で別に数えた答えと同じ・確かめの窓の数の字・★を当てると見出しの列が当てた後の形と同じ・重量t＝重量/1000・管理区分がルールの読みと同じ・
-  設備_課〈変換表〉・並べ替え・自分の列は消えず隠れる・「自分の見方（当てる前）」が残る・右下の知らせが 1 段で元に戻すで前の設定に戻る・無い変換表の ⚠・
-  前の版の共有の書式が全員（共有）の見方に並び当てられ条件はプリセット側へ 1 度だけ・colPresets が自分だけへ 1 度だけ・まだ直していない表に★が当たる・
-  外した書式・表示の設定・当てる所が面の下の段から届く・3 つの大きさで面と確かめの窓と保存の面が収まり切れ・折れ・重なりが無い・マスタを書けない人は全員（共有）に 403。
-  差と移し方の決まりは人の事例の表 `tests/fixtures/view_preset_cases.json` を `cargo test --test view_preset_cases` が窓〈`desktop/src/view_presets.rs`〉と突き合わせ、
-  書けない人の 403 は `view_presets::tests::only_writers_place_shared_views`）。
-  値の計算の式の読み方は、画面（num-format.js）と窓（num_expr.rs）で同じ事例の表（`tests/fixtures/num_expr_cases.json`）を突き合わせる（`num-format-check.mjs`・Rust の num_expr の試験）。どれも終了コード 0 で OK
+- 評価関数と撮る状態の索引（版 3.131.0。前はここに 1 本ずつの説明を書いていた〈約 52 KB〉。今は道具の頭のコメントと `ui-harness.mjs` の STATES と
+  試験と道具の目録 `program/tests/fixtures/test_catalog.json` から作る。直すのは道具の頭のコメント・STATES・目録で、索引は
+  `python program/tools/catalog.py --write-claude` で作り直す。`tests/test_catalog.py` が、索引が作った字と同じ・目録に全部の試験と道具がある・
+  どれにも今ある流れる所〈check-all の段・CI の段・ui-all・使い手〉がある・消した試験に守っていた事の証し〈covered_by〉と変異の記録がある、を見る）。
+  評価関数は `node program/tools/ui-all.mjs 出力フォルダ --jobs 3` で全部を流す（約 30 分。版 3.131.0 から、撮る状態に進めなければ〈ui-harness.mjs の walk〉
+  どの道具も終了コードが 0 でない）。〔CI〕の印の本は CI の ui-eval の仕事でも流れる（利用者が決めた。2026-12-02。本は目録の runs の `ci:ui-eval` で選ぶ）。
+  値の計算の式の読み方は、画面（num-format.js）と窓（num_expr.rs）で同じ事例の表（`tests/fixtures/num_expr_cases.json`）を突き合わせる（`num-format-check.mjs`・
+  Rust の num_expr の試験）。どれも終了コード 0 で OK
+
+<!-- catalog-index（python program/tools/catalog.py --write-claude が目録・道具の頭のコメント・STATES から作る。手で直さない） -->
+
+評価関数（本物の画面で流す ui-eval-* 77 本。ui-all.mjs が全部を流す。〔CI〕は CI の ui-eval の仕事・〔check-all〕は check-all.sh --ui でも流れる。説明は各ファイルの頭のコメントの 1 行目、確かめの全部はファイルの頭のコメント）:
+
+- `ui-eval-abcrank.mjs`（版 3.51.0）: ABC 分析を A・B・C の 3 つに限らず、A からアルファベットを付ける）。
+- `ui-eval-allrows.mjs`（版 3.56.0）〔CI〕: 一覧とカードで、絞り込み・並べ替えに当たる全部の行を、ページで止まらずに見られる。
+- `ui-eval-calcpivot.mjs`（版 3.121.0）: 計算列を集計表・グラフとダッシュボードで使う。
+- `ui-eval-capacity.mjs`（版 3.103.0）: 設備の実力の評価関数。
+- `ui-eval-cardform.mjs`（版 3.55.0）: カードの設計。
+- `ui-eval-colfilter.mjs`（版 3.45.0）: 一覧の列の値で絞る。
+- `ui-eval-colmenu.mjs`（版 3.44.0）: 表示列の窓の、作った列を消す・右クリックのメニュー。
+- `ui-eval-colsort.mjs`（版 3.42.0）: 列の幅の取っ手と、計算列の並べ替え。
+- `ui-eval-convbackup.mjs`（版 3.125.0）: 変換表の履歴と戻す。
+- `ui-eval-convcols.mjs`（版 3.44.0）: 変換表の入力の「当てる列」を、取り込んでいるデータの列から選ぶ。
+- `ui-eval-convedit.mjs`（版 3.44.0）: マスタの変換表の入力のしやすさ。
+- `ui-eval-convio.mjs`（版 3.43.0）: マスタの変換表の版 3.43.0。
+- `ui-eval-convmany.mjs`（版 3.124.0）: 変換表の当てる列が多い・名前が長いときに切れない
+- `ui-eval-dash8.mjs`（版 3.48.0）: ダッシュボードの 7 つの改良を本物の画面で確かめる。
+- `ui-eval-dashboard-more.mjs`（版 3.39.0）: ダッシュボードの改良を本物の画面で確かめる。
+- `ui-eval-dashboard.mjs`（版 3.37.0）〔CI〕: ダッシュボード。
+- `ui-eval-dashbuild.mjs`（版 3.69.0）: ダッシュボードのパネルの「組む」ボタンの意味と挙動。
+- `ui-eval-dashcalc.mjs`（版 3.45.0）: ダッシュボードの数の計算と単位。
+- `ui-eval-dasheq.mjs`（版 3.69.0）: ダッシュボードの組む所の「設備」で、その元のすべての設備を選べるか。
+- `ui-eval-dashfmt.mjs`（版 3.43.0）: ダッシュボードの版 3.43.0。
+- `ui-eval-dashlink.mjs`（版 3.40.0）: ダッシュボードの版 3.40.0を本物の画面で確かめる。
+- `ui-eval-dashmenu.mjs`（版 3.44.0）: ダッシュボードの右クリックのメニュー。
+- `ui-eval-dashopscol.mjs`（版 3.73.0）: ダッシュボードのガント・ABC で作業開始・作業終了の列を選ぶと、その列で数える。
+- `ui-eval-dashperiod.mjs`（版 3.69.0）: ダッシュボードの期間の種類。
+- `ui-eval-dashsave.mjs`（版 3.49.0）: ダッシュボードの保存先と ABC 分析の負荷の見積もりを本物の画面で確かめる。
+- `ui-eval-dashscroll.mjs`（版 3.74.0）: ダッシュボードの組む所で、設備を選ぶ面を下へ送ってチェックしても、送り位置が戻らない。
+- `ui-eval-dashslice.mjs`（版 3.41.0）: ダッシュボードの版 3.41.0。
+- `ui-eval-dashstyle.mjs`（版 3.69.0）: ダッシュボードの色の組・スタイル・見せ方。
+- `ui-eval-dashunit.mjs`（版 3.92.0）: 本物の画面で、ダッシュボードの次を 3 つの大きさで確かめる。
+- `ui-eval-dashwait.mjs`（版 3.97.0）〔CI〕〔check-all〕: 「くるくるとバーの両方出るのがうっとうしい。
+- `ui-eval-dashwidth.mjs`（版 3.45.0）: ダッシュボードの組む所の幅。
+- `ui-eval-drill.mjs`（版 3.126.0）〔CI〕: ダッシュボードの数から明細へ。
+- `ui-eval-dslicer.mjs`（版 3.52.0）: ダッシュボードのスライサーで日付を変える・帯の ON/OFF と編集・パネルに自由なスライサー）。
+- `ui-eval-equiporder.mjs`（版 3.28.0）: 作業実績の設備のタブの並び替え。
+- `ui-eval-excel.mjs`（版 3.20.0）: 一覧の「Excel に出力」が、いまの絞り込みに当たる全件を表示列の見え方のまま出すか。
+- `ui-eval-formats.mjs`（版 3.28.0）: 共有の書式に、絞り込みの状態と並べ替えを入れて置き、当てると戻るか。
+- `ui-eval-formula.mjs`（版 3.22.0）: 表示列の「この列の作り方」の窓。
+- `ui-eval-ime.mjs`（版 3.46.0）: 絞り込み・検索の欄で日本語入力ができるか
+- `ui-eval-join.mjs`（版 3.53.0）: データ元の結合と、見出しの「マスタ」のタブ。
+- `ui-eval-json.mjs`（版 3.120.0）: JSON の列を分ける窓と、分けた表をダッシュボードで合計する道JSONデータ列に対応してほしい」）。
+- `ui-eval-kpimeta.mjs`（版 3.96.0）: 数字のパネルの「④ 置き方 → 期間・元の置き場」が、
+- `ui-eval-labels.mjs`（版 3.47.0）: グラフの字を、余白があるのに「…」で切っていないか。
+- `ui-eval-marks.mjs`（版 3.21.0）: 色付けと、ロット番号の横の虫眼鏡。
+- `ui-eval-masterpin.mjs`（版 3.34.0）: 全員のマスタの置き場を画面で見せ、直せるか。
+- `ui-eval-narrow.mjs`（版 3.32.0）〔check-all〕: 狭い画面・大きい表示倍率でも画面が崩れない。
+- `ui-eval-numwarn.mjs`（版 3.106.0）: 配った設定の数の設定が数でないときの知らせ。
+- `ui-eval-pathfit.mjs`（版 3.54.1）: 「参照…」の窓が、欄の位置によらず窓に収まる
+- `ui-eval-pathpick.mjs`（版 3.29.0）: フォルダ・ファイルの欄の補助。
+- `ui-eval-pivot-charts.mjs`（版 3.27.0）: 集計表・グラフの形を 14 に増やした所と、すぐに見る
+- `ui-eval-pivot-month.mjs`（版 3.26.0）: 集計表・グラフの 月ごと・月で区切る・月を ◀ ▶ で送る・数値ラベル・組み方のプリセット
+- `ui-eval-pivot.mjs`（版 3.23.0）: 集計表・グラフと、作業実績の右の日・直の表の「合計する列」、表示の状態の保存。
+- `ui-eval-pivotdnd.mjs`（版 3.50.0）: 行・列・値の札を引いて組み替える。
+- `ui-eval-popovers.mjs`（版 3.28.0）: 道具の行から開く浮かぶ面が、画面に収まり横に送らずに読めるか。
+- `ui-eval-profile.mjs`（版 3.32.1）: 表示の設定の書き出し。
+- `ui-eval-qualitygroup.mjs`（版 3.122.0）: 品質データもほかのデータ元と同じ汎用のデータに。
+- `ui-eval-qualitytab.mjs`（版 3.128.0）: 「品質」のタブも汎用のグループに・2 段の見出し。
+- `ui-eval-readcol.mjs`（版 3.123.0）: ルールで作る列。
+- `ui-eval-recommend.mjs`（版 3.35.0）: 推奨アップデートの札と、使っている人への控えめな知らせ。
+- `ui-eval-reopen.mjs`（版 3.33.0）: 開き直したとき、閉じる前の見え方に戻るか。
+- `ui-eval-schedule.mjs`（版 3.57.0）: スケジュールのタブ。
+- `ui-eval-skiprows.mjs`（版 3.107.0）: 置き場の読めない行の知らせ。
+- `ui-eval-slicer-tools.mjs`（版 3.30.0）: スライサーの操作。
+- `ui-eval-slicer.mjs`（版 3.20.0）: スライサーで計算列を選べるか・開閉が画面ごとか。
+- `ui-eval-sortview.mjs`（版 3.22.0）: 並べ替えの外し方と、条件＋並べ替えをまとめた「保存した見方」の保存と読み出し。
+- `ui-eval-sources.mjs`（版 3.36.0）〔CI〕: データ元。
+- `ui-eval-srclist.mjs`（版 3.54.0）: データ元の一覧。
+- `ui-eval-tabs.mjs`（版 3.45.0）: 見出しのタブの名前と並び。
+- `ui-eval-timeline.mjs`（版 3.31.0）: タイムライン・スライサーの値の並び・狭い幅で字が切れない・作業実績の 0 件の日
+- `ui-eval-toolbar.mjs`（版 3.25.0）: 件数の行を 1 段のままにする。
+- `ui-eval-unify.mjs`（版 3.58.0）: データ元を 1 つの仕組みに。
+- `ui-eval-unsaved.mjs`（版 3.43.0）〔CI〕: 保存していない変更の警告
+- `ui-eval-viewpreset.mjs`（版 3.129.0）: 見方
+- `ui-eval-virtual.mjs`（版 3.24.0）〔CI〕: 一覧の行を、見える分＋先行の分だけ描く作り。
+- `ui-eval-waterfall.mjs`（版 3.50.0）: ウォーターフォール図。
+- `ui-eval-wildcard.mjs`（版 3.54.0）〔CI〕: 絞り込みの で始まらない・で終わらない と、Excel と同じ * ?。
+- `ui-eval-worklog-heal.mjs`（版 3.33.0）: 作業実績が「読めない」ままにならないか。
+- `ui-eval-xss.mjs`（版 3.52.1）〔CI〕〔check-all〕: 表示列の設定の揃え・幅・読み替えの色に細工した字を入れると JS が動いた）。
+
+画面の部品の評価関数（node で流す。tests/test_screen_parts.py からも流れる）:
+
+- `conv-plan-check.mjs`: 変換表を一覧の列に当てる計画。
+- `formula-builder-check.mjs`: 式ビルダーで組み立てた物が、式の決まりで
+- `formula-parity.mjs`（版 3.38.0）: 画面の式の答えを出す。
+- `formula-regex-js.mjs`（版 3.113.0）: 式の正規表現を画面の JavaScriptが読めるか。
+- `lotdsp-url-check.mjs`: LotDsp を開く URLが、WaveLogと同じ URL を作るか。
+- `num-format-check.mjs`（版 3.43.0）: 数の表示形式が、Excel の「セルの書式設定 → 表示形式」と同じ字を出すかを
+- `pivot-dnd-check.mjs`（版 3.50.0）: 行・列・値の札を引いて組み替える決まり。
+- `pivot-model-check.mjs`（版 3.92.0）: 集計の答え → 表の形。
+- `rule-formula-check.mjs`（版 3.123.0）: ルールで作る列の決まりを、事例の表で確かめる。
+- `xlsx-check.mjs`（版 3.21.0）: Excelを組む部品が、正しい .xlsx を書くか。
+
+撮る状態（ui-harness.mjs の STATES の 190 個。並びはたどる順・説明は STATES の各行のコメント）: list・list-colfilter・list-wildcard・tabs-menu・mst-tab・grouped・headers・crowded・viewmenu・sorted・sorted-preset・card・card-edit・card-look・card-builtin・card-tabs・card-fold・card-dense・calc・worklog・worklog-work・worklog-pick・worklog-pivot・worklog-pivot-dnd・worklog-pivot-calc・worklog-pivot-dec・worklog-hist・pivot-pick・pivot-quickpick・formats・formats-pick・formats-applied・appmenu・changelog・slicer・slicer-time・profile・columns・columns-detail・columns-conv・columns-menu・columns-fx・columns-fxpanel・columns-fxwrite・master・master-paths・master-worklog・master-sources・master-sources-edit・master-sources-join・master-sources-joined・master-sources-many・qg-list・qg-menu・qg-moved・qg-edit・qg-tab・qg-tab-lot・qg-off・qt-add・qt-tabs・qt-card・qt-src・qt-menu・qt-edit・qt-addform・qt-wip・qt-wip-view・qt-out・qt-manual・qt-off・master-sources-many-off・master-shifts・master-egroups・master-egroups-rule・master-conv・master-conv-cell・master-conv-cols・convx-ka・convx・convx-cell・convx-cols・convx-kanri・convx-plan・convx-off・cvb・cvb-saved・cvb-hist・cvb-diff・cvb-th・cvb-import・cvb-std・cvb-bundled・cvb-plan・cvb-off・master-place・master-place-pick・master-access・master-presence・master-release・waiting・calc3d・worklog-many・update-recommended・dash・dash-ops・dash-ops-ranks・dash-ops-ranks-edit・dash-ops-ranks-many・dash-ops-ranks-each・dash-ops-ranks-err・dash-ops-edit・dash-ops-lead・dash-eorder・dash-combo・dash-set・dash-set-pop・dash-set-off・dash-hstack・dash-waterfall・cap・cap-edit・dash-swap-pop・dash-hide-pop・dash-swap-off・dash-save-pop・dash-saveas・dash-save-off・dash-menu・dash-filter・dash-edit・dash-gridmenu・dash-panel・dash-cond・dash-panel-fmt・dash-panel-design・dash-board・dash-board-group・dash-split・dash-facet・dash-link・dash-link-whole・dash-subtotal・dash-slicer・dash-slicer-pick・dash-dslicer-cal・dash-dslicer-cfg・dash-dslicer-panel・dash-dslicer-off・dash-series・dash-tree・dash-corners・dash-kpi-fmt・wip・update-recommended-work・master-release-recommended・master-release-recask・unsaved・sch・sch-hot・json・json-check・json-toast・json-made・json-dash・json-dashwin・json-off・calc-list・calc-cols・pivot-calc・dash-calc・calc-off・readcol-list・readcol-cols・readcol-rule・readcol-new・readcol-off・drill-entry・drill・drill-chart・drill-kpi・drill-more・drill-off・cp-list・cp-open・cp-save・cp-diff・cp-delask・cp-applied・cp-off
+
+<!-- /catalog-index -->
+
 - 窓の突き合わせの試験（Rust 化の段 ①〜④ で作った評価関数。版 3.119.0〈段 ⑤〉で答え合わせ役〈Python の道〉と凍らせた写しを消し、表だけの形にした）:
   `cargo test --test <本>_parity` ほか 35 本は、焼いた表 `desktop/tests/baked/<表>.json`（場面の宣言・問い合わせ・窓の答え・道の型。行き先と元は `books.json`）の
   宣言から場面を作り、窓の答えを焼いた答えと比べる（焼く係は `desktop/tests/common/bake.rs`。そろえる決まりは `settle.json`。Windows の上書きは `baked/nt/`）。
@@ -257,18 +242,20 @@ python program/tools/ui_score.py 採点.json                                    
   焼き直すのは範囲を宣言する `python program/tools/bless.py --scope 道の型 本…`（TPA_NO_PYTHON=1・TPA_BLESS=道の型。範囲の外が変わったら書かない）だけ。
   元〈books.json の sources〉のコメントだけを直したときは `python program/tools/bless.py --re-source 本…`（答えは替えず元の指紋だけ書き直す。書いた後に表だけの形の試験で確かめる）。
   表の古さ・焼いた PC の指紋は `python program/tools/bless.py --check`（`tests/test_baked_tables.py` からも）、大きさは `--stats`、CI に似せた形は `python program/tools/ci-shape.py`、
-  Windows の測りと取り込みは `--measured`・`--take-nt`・`--from-log`（下の「Windows の CI」の手順は計画書の段 ④）。
+  Windows の測りと取り込みは `--measured`・`--take-nt`・`--from-log`（nt の表の取り直しの手順は `program/docs/DESKTOP_MIGRATION_DESIGN.md` の「Windows の焼いた表（nt）の取り直し」）。
   **画面の型 `program/app/templates/index.html`・`app/brand.json`・場面の台本 `tests/ui_scene.py` を変えたら**、焼いた本（settings・routes・pivot・dashboard・ops）が
   古くなる: 答えが変わらない直しは `--re-source`、答えが変わる直しは `--scope`（settings の画面は `GET /`）で焼き直し、Windows の nt の表を CI 2 回（`--take-nt`）で取り直す
 - 窓の試験のうち人の事例の表と組で見る物（どれも `cargo test --test <名前>`）: body_cases・pynum_cases・pyfloat_cases・jsonnum_cases・bigint_cases・row_cases・
   name_key_cases・layout_cases・seeds_cases・boot_cases・appsettings_cases・sysproxy_cases・cm3_net_cases・ospath_cases・place_cases・builder_cases・bundle_cases・
   calc_cases・calc_error_cases・json_expand_cases（版 3.120.0）・rule_formula_cases（版 3.123.0）・conv_backup_cases（版 3.125.0）・view_preset_cases（版 3.129.0）・formula_cases・formula_regex_cases・equip_regex_cases・nest_cases・lotdsp_cases・probe_rows・icon_files（焼いたアイコンの絵。版 3.119.0）。
-  事例の表を Python の標準の部品から焼く道具（app を import しない）: `tools/pyfloat-cases.py`・`jsonnum-cases.py`・`isdigit-table.py`・`printable-table.py`・
-  `key-split-table.py`・`cm3-tables.py`（古い表は `tests/test_*_table(s).py`・`test_*_cases.py` が止める）。app から焼いた表（`desktop/src/*_builtins.json`・`bundle_tables.json`・
+  Python・Chromium から焼いた事例の表（pyfloat・pynum・jsonnum・cm3_tables・isdigit・printable・lotdsp_html の dom）は版 3.131.0 から凍った答え
+  （取り直しの試験と焼く道具を消した。人の決めの錨は窓の試験〈pyfmt・cm3 の lib の試験と pyfloat_cases・pynum_cases・jsonnum_cases の端の行〉が見る）。
+  残す焼く道具は `tools/key-split-table.py` だけ（Rust を上げて name_key_cases が落ちたときに表を足す）。app から焼いた表（`desktop/src/*_builtins.json`・`bundle_tables.json`・
   `body_routes.json`・`path_routes.json`・`tests/fixtures/*_cases.json` の多く）は版 3.119.0 から凍った答え（作り直す道具は app と一緒に消した）
 - 段 ⑤ の門（版 3.119.0）: `tests/test_fifth_table.py`（消した物の名を名指す所が 0。例外は文書の `<!-- history -->` の節・更新履歴・採点の記録）。
   段 ⑥ の門（版 3.130.0。不要なファイルの整理の 2 回目）: `tests/test_sixth_table.py`（名の表 `tests/fixtures/sixth_removed.json` の拡張子の無い幹〈消した採点の記録・設計書・作り物・窓の関数の名〉を
   名指す所が 0。例外は段 ⑤ の門と同じ。幹を 1 つ戻すと落ちる変異つき）。消した物を足すときは段 ⑤ の表ではなくこの表へ。
+  消した試験・道具は目録 `tests/fixtures/test_catalog.json` の removed にも、理由・守っていた事を今守る試験（covered_by）・変異の記録と一緒に書く（`tests/test_catalog.py`）。
   前の版の窓の受け入れ: `desktop/bundle/test_bundle.py` の OldWindowAccepts（3.117.3 の窓の決めを写した確かめ。`program/sidecar.py` は 1 行の印）と
   `verify.py prev` の 1〜3・1c（入れ替えた後に開き直せなかった前の窓。Windows の CI が Releases の v3.117.x で流す）
 - 検索の索引とカラムの札を覚える評価関数（版 3.66.0）: `cargo test --test search_index`（語ごとに索引と今の形〈全列に CStr LIKE〉で当たる行を突き合わせる・

@@ -2,6 +2,11 @@
 # - program: 版 3.119.0（段 ⑤）でアプリの中身（Python。program/app の .py）を消した。残る Python は作り手の道具・場面の台本・独立の答えで、
 #   標準の部品だけで動くので、部品は入れずに試す（入れないこと自体が確かめ）
 # - desktop: 窓（Rust・Tauri）の書式・作成・試験と、本物の窓（WebKitGTK）での自己診断（Windows の WebView2 は desktop.yml）
+# - desktop-verify（版 3.131.0。採点「整理の 3 回目」の T11）: 窓の通し（更新の通し・Python の無い PC の通し）を desktop から別の仕事に割った
+#   （前は desktop の中で約 19 分続けて流し、push の待ち〈約 31 分〉を決めていた。並ぶので待ちは長い方の仕事で決まる）
+# - ui-eval（版 3.131.0。利用者の決め 2026-12-02 の 3: 評価関数を CI で流す）: 窓の開発用サーバー（examples/ui_serve）を組み、目録
+#   （program/tests/fixtures/test_catalog.json の runs に ci:ui-eval のある本。python program/tools/catalog.py --ci-evals）の評価関数と、
+#   撮る状態（ui-harness.mjs の STATES）を前から全部たどる確かめ（ui-check.mjs --walk-only）を流す
 name: CI
 
 on:
@@ -141,6 +146,32 @@ jobs:
               sys.exit(6)
           sys.exit(0 if r.get("ok") else 1)
           PY
+      - name: 記録
+        if: always()
+        run: tail -n 40 "$RUNNER_TEMP"/root/logs/*.log || true
+
+  desktop-verify:
+    runs-on: ubuntu-latest
+    # 窓の通しだけ（版 3.131.0 に desktop から割った）。前の desktop の仕事の中で約 19 分
+    timeout-minutes: 60
+    env:
+      TPA_PYTHON: python
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13.18"
+      - name: 窓を作る部品（WebKitGTK）と画面の無い X
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev xvfb
+      - uses: dtolnay/rust-toolchain@1.97.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop
+      - name: 窓を作る
+        working-directory: desktop
+        run: cargo build --locked
       # 更新の通し（desktop/bundle/verify.py）: 共有から写る → 裏で取り込む → 次の起動で入れ替わる → 閉じている間に置いた版に 1 回の起動で入れ替わる → 壊れた版は控えへ戻す → 配る版を戻す
       - name: 更新の通し（本物の窓・WebKitGTK）
         run: xvfb-run -a python desktop/bundle/verify.py update --exe desktop/target/debug/$(python desktop/bundle/bundle.py brand exe | sed 's/\.exe$//') --work "$RUNNER_TEMP/verify"
@@ -148,6 +179,61 @@ jobs:
       # 版 3.118.0 から更新の通し（update）も窓を Python の無い PATH で開き、窓の記録に中身を起こした印が 1 度も無いことを見る
       - name: Python の無い PC の通し（本物の窓・WebKitGTK）
         run: xvfb-run -a python desktop/bundle/verify.py local --exe desktop/target/debug/$(python desktop/bundle/bundle.py brand exe | sed 's/\.exe$//') --work "$RUNNER_TEMP/verify-local"
+
+  ui-eval:
+    runs-on: ubuntu-latest
+    # 見込み（版 3.131.0。手元 4 コアの測りから）: 部品と Chromium 約 3 分・ui_serve を組む 約 3〜6 分（rust-cache が効けば短い）・
+    # 評価関数 9 本（dashwait を含む）を 2 本ずつ 約 4 分・状態をたどる 約 6 分・見張りの変異 約 0.5 分 → 計 約 17〜20 分。ほかの仕事と並ぶので push の待ち
+    # （いちばん長い仕事）は延びない見込み。ui-eval-narrow（約 9 分）は check-all の重い段（--ui）だけで流す
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13.18"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: 窓を作る部品（WebKitGTK）
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev
+      # 道具は Playwright を npm の全体の置き場から読む（ui-harness.mjs: npm root -g）。手元と同じ版
+      - name: Playwright と Chromium
+        run: |
+          npm install -g playwright@1.63.0
+          npx -y playwright@1.63.0 install --with-deps chromium
+      - uses: dtolnay/rust-toolchain@1.97.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop
+      - name: 窓の開発用サーバーを組む（examples/ui_serve）
+        working-directory: desktop
+        run: cargo build --locked --example ui_serve
+      - name: 評価関数（目録の ci:ui-eval の本）
+        run: node program/tools/ui-all.mjs "$RUNNER_TEMP/ui-all" --jobs 2 --no-build --only "$(python program/tools/catalog.py --ci-evals)"
+      - name: 撮る状態を前から全部たどる（どれかに進めなければ落ちる）
+        run: node program/tools/ui-check.mjs "$RUNNER_TEMP/walk" light --walk-only
+      # 版 3.131.0 の作った後の採点の割れ 3: walk の落ちが終了コードになる見張りそのものを毎回見る（状態 list の進め方をわざと投げさせる）
+      - name: walk の落ちが終了コードになる（TPA_UI_WALK_FAIL の変異）
+        run: |
+          # 落ちた理由が見張りの言葉であることも見る（窓の開発用サーバーが無いなどほかの理由で落ちたのを、見張りが効いたと読まない）
+          if TPA_UI_WALK_FAIL=list node program/tools/ui-check.mjs "$RUNNER_TEMP/walk-mut" light --states list > "$RUNNER_TEMP/walk-mut.log" 2>&1; then
+            echo "状態 list に進めなかったのに終了コードが 0 でした（ui-harness.mjs の WALK_FAILED の見張りが効いていない）"; exit 1
+          fi
+          grep -F "状態に進めませんでした（終了コードを 0 にしません）: list" "$RUNNER_TEMP/walk-mut.log" || { cat "$RUNNER_TEMP/walk-mut.log"; exit 1; }
       - name: 記録
         if: always()
-        run: tail -n 40 "$RUNNER_TEMP"/root/logs/*.log || true
+        run: cat "$RUNNER_TEMP/ui-all/table.md" || true
+      # 落ちたときは ui-all の出力フォルダ（本ごとの記録 logs・撮った画像 run）と状態をたどった記録を成果物に（版 3.131.0。手元で再現しなくても読めるように）
+      - name: 落ちたときの記録を成果物に
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-eval-logs
+          path: |
+            ${{ runner.temp }}/ui-all
+            ${{ runner.temp }}/walk
+            ${{ runner.temp }}/walk-mut.log
+          if-no-files-found: ignore
+          retention-days: 14

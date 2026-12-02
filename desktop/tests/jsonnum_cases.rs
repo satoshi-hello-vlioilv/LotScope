@@ -1,5 +1,5 @@
 //! マスタを書く道の本文の数の字が Python と同じに読めるか（版 3.77.0）。program/tests/fixtures/jsonnum_cases.json
-//! （program/tools/jsonnum-cases.py が同梱と同じ Python で焼いた表）で、窓の判定（master_rows::unreadable）を確かめる:
+//! （前の版の焼く道具が同梱と同じ Python で焼いた凍った答え。版 3.131.0 で道具を消した）で、窓の判定（master_rows::unreadable）を確かめる:
 //! - 窓が答える（unreadable でない）物は、値の str() が Python と同じ字（マスタに置く字）
 //! - Python が読み、有限の小数か i64 に入る整数（整数の -0 を除く）・真偽・null は、窓が必ず答える（任せすぎない）
 //! - 字の中の数（{"v": "字"}）は数として見ない（字はどれも窓が答え、字のまま置く）
@@ -45,4 +45,21 @@ fn numbers_in_bodies_read_like_python() {
         }
     }
     assert!(bad.is_empty(), "{} 件の食い違い:\n{}", bad.len(), bad.join("\n"));
+}
+
+/// 人の決めの錨（版 3.131.0。採点「整理の 3 回目」の first_fixes 5: 表を Python から取り直す試験と焼く道具を
+/// 消したので、その試験が見ていた端をここで見る。表は凍った答え）
+#[test]
+fn the_frozen_table_covers_the_known_edges() {
+    use serde_json::json;
+    let t: Value = serde_json::from_str(include_str!("../../program/tests/fixtures/jsonnum_cases.json")).unwrap();
+    let case = |s: &str| t["cases"].as_array().unwrap().iter().find(|c| c["s"] == s).cloned().unwrap_or_else(|| panic!("{s} が表に無い"));
+    // 整数の -0 は Python では int の 0（窓の serde は小数の -0.0）・小数の -0.0 はどちらも -0.0
+    assert_eq!((case("-0")["str"].clone(), case("-0")["plain"].clone()), (json!("0"), json!(false)));
+    assert_eq!((case("-0.0")["str"].clone(), case("-0.0")["plain"].clone()), (json!("-0.0"), json!(true)));
+    assert_eq!(
+        (case("1e16")["str"].clone(), case("1e400")["str"].clone(), case("NaN")["str"].clone()),
+        (json!("1e+16"), json!("inf"), json!("nan"))
+    );
+    assert_eq!((case("9223372036854775808")["plain"].clone(), case("00")["loads"].clone()), (json!(false), json!(false)));
 }

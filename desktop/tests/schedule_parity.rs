@@ -153,10 +153,9 @@ fn schedule_matches_python() {
     let mut live = live.expect("作り物の CM3 を起こしたままにする相手");
     common::trust_test_ca();
     // 走る係ごとの中継のプロキシ（答えと状態の via.proxy の名前:番号）は Python の側の物にそろえる
-    let hp = |k: &str| oracle["urls"][k].as_str().unwrap_or("").trim_start_matches("http://").to_string();
     let urls_now: Value = bk.ctx.urls.iter().map(|(n, u)| (n.clone(), json!(u))).collect::<Map<String, Value>>().into();
     let hp_now = |k: &str| urls_now[k].as_str().unwrap_or("").trim_start_matches("http://").to_string();
-    let (relay_rs, relay_py) = (hp_now("relay_rs"), if bk.python() { hp("relay_py") } else { hp_now("relay_py") });
+    let (relay_rs, relay_py) = (hp_now("relay_rs"), hp_now("relay_py"));
     let relay = |v: &Value| -> Value {
         if relay_rs.is_empty() {
             return v.clone();

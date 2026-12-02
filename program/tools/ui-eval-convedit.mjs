@@ -5,7 +5,7 @@
 //    比べ方を替えて描き直しても、送り位置と焦点が戻る。直した値は表の札にも出る。打ってすぐ「閉じる」を押しても、押したことが消えない
 // ② 送る所の下に余白: 判定表をいちばん下まで送ったとき、最後の行の下・マスタの面の最後の部品の下に 24px 以上の空き
 // 全部合えば終了コード 0。
-import { launch, sleep, parseView } from "./ui-harness.mjs";
+import { launch, sleep, parseView, masterTab } from "./ui-harness.mjs";
 
 const fails = [];
 const check = (name, ok, got) => { console.log(`${ok ? "OK " : "NG "} ${name}${ok ? "" : `: ${JSON.stringify(got).slice(0, 600)}`}`); if (!ok) fails.push(name); };
@@ -21,7 +21,7 @@ try {
   p.on("pageerror", (e) => errors.push(e.message));
   p.on("dialog", (d) => d.accept());
   await p.click("#masterBtn"); await p.waitForSelector("#masterOverlay:not(.hidden)");
-  await p.$eval('#masterTabs [data-tab="conv"]', (b) => b.click()); await p.waitForSelector("[data-cv-save]"); await sleep(500);
+  await masterTab(p, "conv"); await p.waitForSelector("[data-cv-save]"); await sleep(500);
   // 管理分類（35 行）の 20 行目の形状区分のセルを開き、条件を 2 つにする。表とマスタの面を、その行が真ん中に来るまで送る
   const R = 19, K = "形状区分";
   await p.evaluate(({ R, K }) => document.querySelector(`[data-cv-cell="${R}|${K}"]`).scrollIntoView({ block: "center" }), { R, K });

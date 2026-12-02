@@ -269,14 +269,18 @@ def pc_marks(text, host=None, tmp=None, user=None, book=None):
     return out
 
 
-def check(baked=None):
-    """→ 食い違いの言葉の並び（空なら古くない）。tests/baked の表を全部（部分の表も）確かめる（版 3.115.0 の作った後の直し: 前は 本.json だけを見た）"""
+def check(baked=None, only=None):
+    """→ 食い違いの言葉の並び（空なら古くない）。tests/baked の表を全部（部分の表も）確かめる（版 3.115.0 の作った後の直し: 前は 本.json だけを見た）。
+    only（本の名前の集まり。版 3.131.0。採点「整理の 3 回目」の first_fixes 8）: その本の表（部分の表も全部）と nt の表だけを確かめる（試験の変異で
+    1 本だけを壊したとき、36 MB の全部を読み直さない）。知らない本の表はいつも見る。全部の表の計の大きさは only の無いときだけ見る"""
     bad = []
     size = {}
     tabs = tables(baked)
     for name, book in tabs.items():
         if book not in BOOKS:
             bad.append(f"{name}: 知らない本の表（books.json に無い）")
+            continue
+        if only is not None and book not in only:
             continue
         if BOOKS[book]["phase"] not in PHASES:
             bad.append(f"{name}: 焼く版でない本（phase {BOOKS[book]['phase']}）に表がある")
@@ -321,12 +325,14 @@ def check(baked=None):
         elif not t["answers"] and not name.endswith(".shared"):
             bad.append(f"{name}: 答えが 1 つもありません")
     for book, b in sorted(BOOKS.items()):
+        if only is not None and book not in only:
+            continue
         if b["phase"] in PHASES and book not in tabs.values():
             bad.append(f"{book}: 焼いた表がありません（python tools/bless.py --scope all {book} で焼く）")
         if b["phase"] in PHASES and b.get("windows") not in WINDOWS:
             bad.append(f"{book}: books.json の windows の札が {b.get('windows')!r}（table か measure）")
     # Windows の上書きの表（版 3.117.3）: 形・上書きの元の posix の答えの指紋。大きさは本の表に足して上限を見る
-    nt_bad, nt_size = check_nt(baked)
+    nt_bad, nt_size = check_nt(baked, only)
     bad += nt_bad
     for book, n in nt_size.items():
         size[book] = size.get(book, 0) + n
@@ -335,7 +341,7 @@ def check(baked=None):
         cap = BOOKS[book].get("maxMB", MAX_MB)
         if n > cap * 1e6:
             bad.append(f"{book}: 表が大きい（{n / 1e6:.2f} MB > 上限 {cap} MB）")
-    if sum(size.values()) > MAX_TOTAL_MB * 1e6:
+    if only is None and sum(size.values()) > MAX_TOTAL_MB * 1e6:
         bad.append(f"焼いた表の計が大きい（{sum(size.values()) / 1e6:.1f} MB > 上限 {MAX_TOTAL_MB} MB）")
     return bad
 
@@ -565,12 +571,14 @@ def nt_tables(nt=None):
     return {p.stem: p.stem.split(".")[0] for p in sorted(nt.glob("*.json"))} if nt.is_dir() else {}
 
 
-def check_nt(baked=None):
-    """→ (食い違いの言葉の並び, {本: nt の表の UTF-8 のバイト})。nt の表の形と、上書きした posix の答えの指紋が今の posix の答えと同じか"""
+def check_nt(baked=None, only=None):
+    """→ (食い違いの言葉の並び, {本: nt の表の UTF-8 のバイト})。nt の表の形と、上書きした posix の答えの指紋が今の posix の答えと同じか（only は check と同じ）"""
     bad, size = [], {}
     base = baked or BAKED
     tabs = tables(baked)
     for name, book in nt_tables(base / "nt").items():
+        if only is not None and book not in only:
+            continue
         text = (base / "nt" / f"{name}.json").read_text(encoding="utf-8")
         size[book] = size.get(book, 0) + len(text.encode("utf-8"))
         if name not in tabs:

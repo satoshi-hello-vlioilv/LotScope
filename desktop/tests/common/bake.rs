@@ -9,7 +9,8 @@
 //! - TPA_BAKE_OUT=フォルダ: 表を desktop/tests/baked でなくそこへ書く
 //! - TPA_MEASURE=フォルダ（表と比べない PC＝Windows の札 measure の本）: 測るだけ。表と違う歩を落とさずに数えて <フォルダ>/<表>.json に書く
 //!   （形は table。試験そのものは表の答えと比べて落ちるので、CI の段は落ちても続ける）
-//! - Python と比べる形（Mode::Python）と Python と同じときだけ焼く形（Mode::Bless）は、焼く係そのものの試験（bake_selftest の Bake::with）だけが使う
+//! - 版 3.131.0（採点「整理の 3 回目」の C9）: Python と比べる形（Mode::Python）と Python と同じときだけ焼く形（Mode::Bless）を消した
+//!   （版 3.119.0 から焼く係そのものの試験だけが使っていた。焼き直しは範囲を宣言する形〈BlessScope〉、比べるのは表だけの形〈Baked〉）
 //!
 //! そろえる決まり（tests/baked/settle.json）は「鍵の名前の表＋字の形」で、揺れなくても常に当てる。焼いた表と比べるときは、窓の答えも
 //! 同じ決まりでそろえてから比べる。独立の答え（tools/*-truth.py）と人が書いた事例の表（tests/fixtures/*_cases.json）は bless が書き換えない
@@ -29,13 +30,9 @@ pub const TOL: i64 = 1800;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Mode {
-    /// Python と比べる（焼いた表とも比べる）
-    Python,
-    /// Python を呼ばない。表の宣言から場面を作り、焼いた答えと比べる
+    /// 表の宣言から場面を作り、焼いた答えと比べる
     Baked,
-    /// Python と同じときだけ焼く
-    Bless,
-    /// 範囲を宣言して焼き直す（Python を呼ばない）
+    /// 範囲を宣言して焼き直す
     BlessScope,
 }
 
@@ -1546,8 +1543,7 @@ impl Bake {
             unsafe { std::env::set_var("TZ", "UTC") };
         }
         // 版 3.119.0（段 ⑤）: 答え合わせ役（Python の道）を消したので、いつも表だけの形（TPA_NO_PYTHON の有る無しによらない）。
-        // TPA_BLESS=道の型,… なら範囲を宣言して焼き直す（範囲の外が変わったら書かない）。Python と比べる形・Python と同じときだけ焼く形は
-        // 試験の変異（Bake::with）だけが使う
+        // TPA_BLESS=道の型,… なら範囲を宣言して焼き直す（範囲の外が変わったら書かない）
         let bless = std::env::var("TPA_BLESS").unwrap_or_default();
         let mode = if matches!(bless.as_str(), "" | "0") { Mode::Baked } else { Mode::BlessScope };
         let scope = if mode == Mode::BlessScope { bless.split(',').map(|s| s.trim().to_string()).collect() } else { vec![] };
@@ -1555,7 +1551,7 @@ impl Bake {
         let table = std::fs::read(&path)
             .ok()
             .map(|b| unpack_table(&super::json_keep(&b).unwrap_or_else(|| panic!("{} が読めません", path.display()))));
-        if (mode == Mode::Baked || mode == Mode::BlessScope) && table.is_none() {
+        if table.is_none() {
             panic!("焼いた表 {} がありません（TPA_BLESS=1 で焼く）", path.display());
         }
         let mut bk = Bake::with(book, &file, mode, scope, table, base);
@@ -1571,8 +1567,7 @@ impl Bake {
 
     /// 比べる OS の形を決める（本番の読み方の 1 か所。試験の変異も同じ口を通す。版 3.117.3 の作った後の直し・割れ 2）。
     /// Windows の形（os が nt）: nt の表（nt_file。無ければ上書きなし）を読み、表だけの形は札（status）が table の本だけ焼いた表
-    /// （nt の上書きを重ねた形）と比べて落とす。Python と比べる形は ④ まで Windows の Python と比べ、表とは比べない（測るだけ）。
-    /// 札が measure の本は表だけの形でも測るだけ。posix の形は何も変えない
+    /// （nt の上書きを重ねた形）と比べて落とす。札が measure の本は表だけの形でも測るだけ。posix の形は何も変えない
     pub fn apply_os(&mut self, os: &'static str, nt_file: &Path, status: &str) {
         self.os = os;
         if os != "nt" {
@@ -1586,7 +1581,7 @@ impl Bake {
 
     /// 流し方と表を決めて作る（試験の変異で使う。open_part は環境変数と tests/baked から決める）
     pub fn with(book: &str, file: &str, mode: Mode, scope: Vec<String>, table: Option<Value>, base: &Path) -> Bake {
-        let check = cfg!(unix) && mode != Mode::Bless;
+        let check = cfg!(unix);
         Bake {
             out: None,
             book: book.into(),
@@ -1628,17 +1623,9 @@ impl Bake {
         }
     }
 
-    pub fn python(&self) -> bool {
-        matches!(self.mode, Mode::Python | Mode::Bless)
-    }
-
-    /// 比べるときにそろえる（Python で流しているときはそのまま。焼いた表と比べるときは両方をそろえる）
+    /// 比べるときにそろえる（焼いた表と比べるので両方をそろえる）
     pub fn s(&self, v: &Value) -> Value {
-        if self.python() {
-            v.clone()
-        } else {
-            without_offsets(&settle(v, &self.ctx, &self.keys))
-        }
+        without_offsets(&settle(v, &self.ctx, &self.keys))
     }
 
     fn strip_answers(&self, v: &Value) -> Value {
@@ -1656,48 +1643,23 @@ impl Bake {
 
     /// 焼いた表の問い合わせと場面（版 3.119.0。答え合わせ役を消したので、突き合わせの試験はいつもこれ: 表の宣言から場面のフォルダを作る）
     pub fn table_oracle(&mut self) -> Value {
-        assert!(!self.python(), "答え合わせ役（Python の道）は版 3.119.0 で消した。表だけの形で流す");
         self.rebuild_from_table()
     }
 
     /// 起こしたままの相手（作り物の台本 fakes。app を import しない）を起こし、焼いた表の問い合わせと場面を作る（版 3.119.0）
     pub fn live_table(&mut self) -> (Option<super::Live>, Value) {
-        assert!(!self.python(), "答え合わせ役（Python の道）は版 3.119.0 で消した。表だけの形で流す");
         self.live("", &[])
     }
 
-    /// 答え合わせ役の答え（Python）か、焼いた表から作り直した物（場面のフォルダも作る）
-    pub fn oracle(&mut self, script: &str, args: &[&str]) -> Value {
-        if self.python() {
-            let v = super::python_json(script, args);
-            self.took(&v);
-            v
-        } else {
-            self.rebuild_from_table()
-        }
+    /// 焼いた表から作り直した物（場面のフォルダも作る）。台本の名前は前の版の答え合わせ役の名残で、使わない（試験の変異が渡す）
+    pub fn oracle(&mut self, _script: &str, _args: &[&str]) -> Value {
+        self.rebuild_from_table()
     }
 
-    /// oracle と同じだが、表の問い合わせ（oracle）には keep で残した形だけを持つ（Python の答えそのもの〈expected・終わった後のファイル〉や
-    /// 焼かない事例を除く。版 3.116.0）。返すのは答え合わせ役の答えの全部（Python と比べるのに使う）。焼いた表で流すときは表の形
-    pub fn oracle_with(&mut self, script: &str, args: &[&str], keep: impl Fn(&Value) -> Value) -> Value {
-        if self.python() {
-            let v = super::python_json(script, args);
-            self.took(&keep(&v));
-            v
-        } else {
-            self.rebuild_from_table()
-        }
-    }
-
-    /// 起こしたままにする答え合わせ役（common::Live）。焼いた表で流すときは、起こしたままの相手の台本（fakes。app を import しない）を
-    /// 起こしたままにする（fakes が無ければ None）。どちらも作り物の URL を名前つきで覚えてから、場面と問い合わせを写す・作り直す
-    pub fn live(&mut self, script: &str, args: &[&str]) -> (Option<super::Live>, Value) {
-        if self.python() {
-            let (l, v) = super::Live::start(script, args);
-            self.name_urls(&v);
-            self.took(&v);
-            (Some(l), v)
-        } else if let Some((fakes, fargs)) = self.fakes.clone() {
+    /// 起こしたままの相手の台本（fakes。app を import しない）を起こしたままにする（fakes が無ければ None）。作り物の URL を名前つきで覚えてから、
+    /// 場面と問い合わせを作り直す
+    pub fn live(&mut self, _script: &str, _args: &[&str]) -> (Option<super::Live>, Value) {
+        if let Some((fakes, fargs)) = self.fakes.clone() {
             let fargs: Vec<&str> = fargs.iter().map(String::as_str).collect();
             let (l, v) = super::Live::start_stdlib(fakes, &fargs);
             self.name_urls(&v);
@@ -1712,92 +1674,6 @@ impl Bake {
         for (name, url) in v["urls"].as_object().into_iter().flatten() {
             if let Some(u) = url.as_str() {
                 self.ctx.url_named(name, u);
-            }
-        }
-    }
-
-    /// Python の答えを受けた直後: 場面を写し、表の宣言・問い合わせと比べる（表が古いか）
-    pub fn took(&mut self, v: &Value) {
-        let ex: Vec<&str> = self.exclude.clone();
-        // 場面の台本が作ったファイル（答え合わせ役が同じ台本を呼んで作り、その相対の道を sceneMade で答える）
-        let made: Vec<String> =
-            v["sceneMade"].as_array().map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default();
-        self.scene = snapshot_with(&self.base, &self.ctx, &ex, &made);
-        let ctx = self.ctx.clone();
-        // 今に近い時刻（答え合わせ役の now・錠や切断の指示の時刻）は場面と同じく今からのずれで持つ（作り直す時に今へずらす）
-        self.oracle = map_strings(&self.strip_answers(v), &|s| text_decl(s, &ctx));
-        // 答え合わせ役の答えの、利用者の名前を書く欄の OS の利用者の名前（Python の書いた人・名乗り）は @USER@（作り直す時に今の利用者へ）
-        self.oracle = named_users(&self.oracle, "");
-        if let Some(o) = self.oracle.as_object_mut() {
-            o.retain(|k, _| !self.drop.contains(&k.as_str()));
-        }
-        if let Some(url) = self.url_key.and_then(|k| v[k].as_str()).filter(|u| !u.is_empty()) {
-            let url = url.to_string();
-            self.ctx.url(&url);
-            self.oracle = map_strings(&self.oracle, &|s| s.replace(url.as_str(), "@URL"));
-        }
-        if let Some(k) = self.fid_key {
-            // ファイルID（装置の番号と inode）は作り直すと変わるので、場面の中身と答え合わせ役の答えでは @FID(場面の道) にする
-            let mut pairs = vec![];
-            for (fid, name) in v[k].as_object().cloned().unwrap_or_default() {
-                let name = name.as_str().unwrap_or("").to_string();
-                let rel = self.scene["files"]
-                    .as_object()
-                    .unwrap()
-                    .keys()
-                    .chain(self.scene["dirs"].as_object().unwrap().keys())
-                    .find(|r| r.rsplit('/').next() == Some(name.as_str()))
-                    .cloned();
-                if let Some(rel) = rel {
-                    pairs.push((fid, format!("@FID({rel})")));
-                }
-            }
-            let f = |s: &str| {
-                pairs
-                    .iter()
-                    .fold(s.to_string(), |t, (a, b)| if t == *a || t.contains(&format!("\"{a}\"")) { t.replace(a.as_str(), b) } else { t })
-            };
-            self.scene = map_strings(&self.scene, &f);
-            self.oracle = map_strings(&self.oracle, &f);
-        }
-        if self.mode == Mode::Python && !self.check && self.measure.is_some() {
-            // 測るだけ: 場面と問い合わせが表と違うか（落とさない。比べる途中で落ちても試験は続ける）
-            if let Some(t) = self.table.clone() {
-                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    let now_free = |v: &Value| {
-                        let re = super::re(r"@NOW\(-?\d+ms");
-                        settle(&map_strings(v, &|s| re.replace_all(s, "@NOW(~").into_owned()), &self.ctx, &self.keys)
-                    };
-                    (
-                        diff_tol(&now_free(&t["oracle"]), &now_free(&self.oracle), "oracle"),
-                        super::diff(&decl_cmp(&t["scene"]), &decl_cmp(&self.scene), "scene"),
-                    )
-                }));
-                let (o, s) = r.unwrap_or((Some("（測りが落ちた）".into()), Some("（測りが落ちた）".into())));
-                if let Some(d) = o {
-                    self.measured_decl.insert("oracle".into(), json!(cut(&d)));
-                }
-                if let Some(d) = s {
-                    self.measured_decl.insert("scene".into(), json!(cut(&d)));
-                }
-            }
-        }
-        if self.mode == Mode::Python && self.check {
-            let Some(t) = &self.table else {
-                self.bad.push(format!("焼いた表 tests/baked/{}.json がありません（TPA_BLESS=1 で焼く）", self.file));
-                return;
-            };
-            let now_free = |v: &Value| {
-                let re = super::re(r"@NOW\(-?\d+ms");
-                settle(&map_strings(v, &|s| re.replace_all(s, "@NOW(~").into_owned()), &self.ctx, &self.keys)
-            };
-            let (a, b) = (now_free(&t["oracle"]), now_free(&self.oracle));
-            if let Some(d) = diff_tol(&a, &b, "oracle") {
-                self.bad.push(format!("表が古い（答え合わせ役の場面・歩が変わった。tools/bless.py で焼き直す）: {d}"));
-            }
-            // どの利用者でも比べる（読めない段の中は decl_cmp が除く）
-            if let Some(d) = super::diff(&decl_cmp(&t["scene"]), &decl_cmp(&self.scene), "scene") {
-                self.bad.push(format!("表が古い（場面のフォルダが表の宣言と違う）: {}", cut(&d)));
             }
         }
     }
@@ -1921,13 +1797,9 @@ impl Bake {
         t["answers"].get(key).cloned()
     }
 
-    /// 比べる相手の答え: Python で流しているときは py()、焼いた表で流すときは表の答え（そろえた形）
-    pub fn want(&self, key: &str, py: impl FnOnce() -> Value) -> Value {
-        if self.python() {
-            py()
-        } else {
-            self.table_answer(key).unwrap_or_else(|| json!({"<表に無い歩>": key}))
-        }
+    /// 比べる相手の答え: 焼いた表の答え（そろえた形）。2 つ目の引数は前の版の Python の答えの作り方の名残（呼ばない。版 3.131.0）
+    pub fn want(&self, key: &str, _py: impl FnOnce() -> Value) -> Value {
+        self.table_answer(key).unwrap_or_else(|| json!({"<表に無い歩>": key}))
     }
 
     /// (状態, 本文) の形の want
@@ -1943,13 +1815,8 @@ impl Bake {
             key.push('~');
         }
         let g = settle(got, &self.ctx, &self.keys);
-        if self.mode == Mode::Bless {
-            let w = settle(want, &self.ctx, &self.keys);
-            if let Some(d) = diff_tol(&w, &g, &key) {
-                self.bad.push(format!("そろえた後の窓の答えが Python と違う（焼かない）: {}", cut(&d)));
-            }
-        }
-        if !self.check && self.measure.is_some() && self.table.is_some() && matches!(self.mode, Mode::Python | Mode::Baked) {
+        let _ = want;
+        if !self.check && self.measure.is_some() && self.table.is_some() && self.mode == Mode::Baked {
             // 測るだけ（表と比べない PC）: 表と違う歩を記す（ここでは落とさない。表だけの形〈Baked〉は試験そのものの比べが落とす）
             let d = match self.table_answer(&key) {
                 None => Some("<表に無い歩>".to_string()),
@@ -1979,15 +1846,7 @@ impl Bake {
 
     /// 終わった後のファイルの表（Python は読むたびに写しを取り直すので、Python と同じかは試験そのものの決まりで見る。ここでは焼く・表と比べるだけ）
     pub fn note_files(&mut self, key: &str, got: &Value, want: &Value) {
-        let mode = self.mode;
-        if mode == Mode::Bless {
-            self.mode = Mode::Python;
-        }
-        let check = self.check;
-        self.check = check && mode != Mode::Bless;
         self.note(key, "files", got, want);
-        self.mode = mode;
-        self.check = check;
     }
 
     /// (状態, 本文) の形の note
@@ -1996,10 +1855,11 @@ impl Bake {
         self.note(key, &route, &json!({"status": status.into(), "json": got}), &json!({"status": want.0, "json": want.1}));
     }
 
-    /// 終わり: 焼く・表と比べた食い違いを知らせる。test_bad は試験そのものの食い違い（Python と比べた分）
-    pub fn finish(mut self, test_bad: &[String]) {
+    /// 終わり: 焼く・表と比べた食い違いを知らせる。2 つ目の引数は試験そのものの食い違い（前は Python と同じときだけ焼く形が焼くかを決めるのに
+    /// 使った。版 3.131.0 からは試験が自分で落とすので見ない）
+    pub fn finish(mut self, _test_bad: &[String]) {
         self.write_measure(true);
-        if self.os == "nt" && matches!(self.mode, Mode::Bless | Mode::BlessScope) {
+        if self.os == "nt" && self.mode == Mode::BlessScope {
             panic!(
                 "{}: Windows では焼きません（posix の表は Linux で焼き、Windows の答えは tools/bless.py --take-nt で nt の表に取り込む）",
                 self.file
@@ -2023,18 +1883,6 @@ impl Bake {
             }
         }
         match self.mode {
-            Mode::Bless => {
-                if !test_bad.is_empty() || !self.bad.is_empty() {
-                    panic!(
-                        "{}: Python との食い違いがあるので焼きません（試験 {} 件・そろえた後 {} 件）:\n{}",
-                        self.file,
-                        test_bad.len(),
-                        self.bad.len(),
-                        self.bad.iter().chain(test_bad).take(20).cloned().collect::<Vec<_>>().join("\n")
-                    );
-                }
-                self.write();
-            }
             Mode::BlessScope => {
                 // 比べる前の答えは、この利用者が読む答え（root でなければ variants.user を重ねた形）
                 let t = self.table.as_ref().unwrap();
@@ -2092,10 +1940,10 @@ impl Bake {
         if self.measure_done {
             return;
         }
-        let (Some(dir), Some(t), false, Mode::Python | Mode::Baked) = (&self.measure, &self.table, self.check, self.mode) else { return };
+        let (Some(dir), Some(t), false, Mode::Baked) = (&self.measure, &self.table, self.check, self.mode) else { return };
         let mut missing: Vec<String> = self.table_keys().into_iter().filter(|k| !self.answers.contains_key(k)).collect();
         missing.sort();
-        let form = if self.mode == Mode::Baked { "table" } else { "python" };
+        let form = "table"; // 版 3.131.0 から表だけの形だけ（前は Python と比べる形 python も）
         let mut v = json!({"file": self.file, "book": self.book, "os": std::env::consts::OS, "form": form, "finished": finished,
                            "steps": self.answers.len(),
                            "tableSteps": t["answers"].as_object().map(|o| o.len()).unwrap_or(0),

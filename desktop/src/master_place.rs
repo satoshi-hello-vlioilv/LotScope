@@ -10,7 +10,11 @@
 //!
 //! 写す係（引っ越し）は窓の 1 つ（shell::SERVES に place を名乗り、Python は move を 409 で断る。配布の置き場と同じ型）。
 //! 引っ越しは、利用状況の記録（もともと錠の外で書かれる物）を錠の外で先に写し、マスタだけを錠の中で写す。錠は延ばさない
-//! （理由は docs/RUST_PORT_PLAN.md の版 3.100.0 の割れ 2）。錠の長さの半分を過ぎたら・読んだマスタが変わったら、切り替えずに止める。
+//! 錠の長さの半分を過ぎたら・読んだマスタが変わったら、切り替えずに止める。錠を延ばさない理由（版 3.100.0 の作った後の採点の割れ 2）:
+//! ほかの PC（前の版の Python・窓）は錠の残りを「錠に書いた期限（持ち主の時計。lock_ttl までに抑える）」と「その錠の印を自分が最初に見てからの経過
+//! （自分の時計）」の長い方で測る（master_store.rs）。同じ印のまま期限を書き直して延ばしても、読む PC の時計が持ち主より lock_ttl 以上進んでいれば期限は
+//! 効かず、最初に見てから lock_ttl で切れたと見て保存する（時計を信じない作りなので延びない PC が残る）。印を替えて延ばすと、切れたと見てどけている途中の
+//! PC と錠の置き換えが重なり、2 つの PC が持つ順番を作りうる。だからデータが消えない側（延ばさずに止め、前の置き場のまま）で決めた。
 //!
 //! 主のセッションの決め（版 3.101.0）:
 //!   - 種まき（共有にまだ無いマスタの最初の版を置く）は Python に任せたまま（窓の status は種まきの要る形を Python に任せた）。
@@ -980,19 +984,15 @@ fn gated((parent, name): (String, String), rule: &str, cwd: &Path) -> Result<(St
     Ok((v.remove("parent").unwrap_or_default(), v.remove("name").unwrap_or_default()))
 }
 
-/// 4 本の答え。None は 答えない（製品では 503）（?engine=python も。move は製品では Python が断る: 写す係は窓の 1 つ）
+/// 4 本の答え。None は 答えない（製品では 503）（?engine=python は Lot の入口が断る: lot::refuses_old_engine。版 3.131.0）
 pub fn handle(
     route: Route,
-    query: &str,
     body: &[u8],
     store: &Arc<Store>,
     local: &Local,
     me: &dyn Fn() -> Result<Value, String>,
     cwd: &Path,
 ) -> Option<(u16, Value)> {
-    if crate::lotlist::parse_query(query).iter().any(|(k, v)| k == "engine" && v == "python") {
-        return None;
-    }
     match route {
         Route::Status => status(store, local).map(|v| (200, v)),
         Route::Place => place_answer(store, local, &me(), now_local()).map(|v| (200, v)),

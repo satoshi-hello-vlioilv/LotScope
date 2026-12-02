@@ -7,11 +7,15 @@
 // ⑤ 参照先・作業実績の頁は無く（版 3.58.0）、そのほかの接続にも品質の場所が出ない（直す所は 1 つ）
 // ⑥ 1728×1152・1280×720 で、データ元の頁が横にはみ出さない・カードの場所が切れない
 // 全部合えば終了コード 0。
-import { launch, sleep, parseView, showField } from "./ui-harness.mjs";
+import { launch, sleep, parseView, showField, masterTab } from "./ui-harness.mjs";
 
 const fails = [];
 const check = (name, ok, got) => { console.log(`${ok ? "OK " : "NG "} ${name}${ok ? "" : `: ${JSON.stringify(got).slice(0, 400)}`}`); if (!ok) fails.push(name); };
-const openTab = async (p, key) => { await p.evaluate((k) => document.querySelector(`#masterTabs [data-tab="${k}"]`).click(), key); await sleep(1200); };
+// 版 3.131.0: マスタ管理の窓が見えた直後は、タブの並びがまだ描かれていないことがある（PR 137 の CI で 1280 の頁の頭で null を押して落ちた。
+// 手元でも 2 コアに絞って並べると 6 回に 1 回）。押す前にそのタブが描かれるのを待つ
+const openTab = async (p, key) => {
+  await masterTab(p, key, 1200);
+};
 // 版 3.54.0: 一覧は 1 行 1 件の表（行 tr.sr-row・開いた欄 tr.sr-formrow の .sr-card.is-open）。設備の列・表は名前の題に
 const cards = (p) => p.$$eval("#masterSettings tr.sr-row, #masterSettings .sr-card.is-open", (cs) => cs.map((c) => ({ key: c.dataset.key, open: c.classList.contains("is-open"),
   name: c.querySelector(".sr-nm b, .sr-name b")?.textContent || "", path: c.querySelector(".sr-file")?.title || "", file: c.querySelector(".sr-fname")?.textContent || "",

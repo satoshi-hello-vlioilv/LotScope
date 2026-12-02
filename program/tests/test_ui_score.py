@@ -1,6 +1,9 @@
 """改良案の評価関数（tools/ui_score.py）: 決め方（CLAUDE.md の「改良するときは…」）どおりに判定するか。"""
+import contextlib
 import importlib.util
+import io
 import json
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -207,11 +210,48 @@ class UiScore(unittest.TestCase):
         self.assertEqual(ui.decide(d)[0], "記録")
 
     def test_old_records_still_read(self):
-        """旧い決まり（7 基準の数の並び）の記録も読める（判定はしない）"""
+        """旧い決まり（7 基準の数の並び）の記録も読める（判定はしない）。
+        版 3.131.0: decide は当てた記録（applies）の先を読まないので、先のファイルが消えても（版 3.130.0 の整理）ここは通り、
+        ui_score.py の report だけが FileNotFoundError で落ちていた。当てた記録は report の道（先の判定を引く）でも流す"""
         for path in (Path(__file__).resolve().parents[1] / "tools" / "ui-proposals").glob("*.json"):
             d = json.loads(path.read_text(encoding="utf-8"))
             kind, _, _ = ui.decide(d)
+            if d.get("applies"):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(ui.report(d, path)[0], kind, path.name)
             self.assertIn(kind, ("記録", "選ぶ", "届かずに選ぶ", "出し直す", "当てた", "利用者が選んだ", "利用者が受け入れた", "採点し直す"), path.name)
+
+    def test_applies_reads_folded_records(self):
+        """当てた記録の先が畳んだ比較の表（docs/SCORING_RECORDS.md）にだけあるとき（版 3.131.0）: 表の行の判定・決めた案・点を引いて判定まで通る。
+        表にも無ければ、何が無いかを言う ValueError（FileNotFoundError で落ちない）"""
+        props = Path(__file__).resolve().parents[1] / "tools" / "ui-proposals"
+        # 先の名は polish130 の applies から引く（消した記録の名を名指さない: 段 ⑥ の門 test_sixth_table）
+        gone = json.loads((props / "2026-12-polish130.json").read_text(encoding="utf-8"))["applies"]
+        row = ui.folded_record(gone)
+        self.assertEqual((row["kind"], row["point"]), ("選ぶ", 84.6))
+        self.assertTrue(row["who"].startswith("H「"), row)
+        self.assertFalse((props / gone).exists(), "先のファイルが戻ったら、この試験は表の道を見なくなる")
+        for name, want in (("2026-12-polish130.json", ("当てた",)), ("2026-12-polish131.json", ("当てた", "直す"))):
+            path = props / name
+            d = json.loads(path.read_text(encoding="utf-8"))
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                kind, who = ui.report(d, path)
+            self.assertIn(kind, want, name)
+            self.assertEqual(kind, ui.decide(d)[0], name)
+            self.assertIn("SCORING_RECORDS.md の表の行", out.getvalue(), name)
+        # 表にも無い先
+        with tempfile.TemporaryDirectory() as tmp:
+            md = Path(tmp) / "records.md"
+            md.write_text("| 比較（題） | 元の記録 | 決まり | 判定 | 決めた案（1 位の点） | 作った後の点 |\n|---|---|---|---|---|---|\n"
+                          "| ほか | 2026-11-other.json・.mjs | 2026-10-17 | 選ぶ（1 回） | A「a」81.0 | 85.0 |\n", encoding="utf-8")
+            d = {"title": "t", "rule": "2026-10-17", "evaluator": "e", "applies": "2026-11-none.json", "rounds": [],
+                 "built": {"name": "作った後", "result": {"score": {k: 9 for k in ui.KEYS}, "seen": "s"}}}
+            with contextlib.redirect_stdout(io.StringIO()):
+                with self.assertRaisesRegex(ValueError, "2026-11-none.json が無い"):
+                    ui.report(d, Path(tmp) / "x.json", md)
+                d["applies"] = "2026-11-other.json"   # 表にある先は通る
+                self.assertEqual(ui.report(d, Path(tmp) / "x.json", md), ("当てた", "A「a」"))
 
     def test_rescore_pending(self):
         """減点を直して別のエージェントの採点し直しを待つ記録（rescore に fixes と images）は「採点し直す」（版 3.113.0）。無ければ「直す」"""

@@ -96,8 +96,9 @@ pub fn changelog(program: &Path) -> Option<Vec<u8>> {
 pub type Answer = (Vec<(String, String)>, Vec<u8>);
 
 /// 窓の受け口（main.rs の native）: 窓が答えるなら (見出し, 本文)。答えないなら None（製品では 503）
-pub fn reply(method: &str, path: &str, query: &str, program: &Path) -> Option<Answer> {
-    if !matches!(method, "GET" | "HEAD") || crate::lotlist::parse_query(query).iter().any(|(k, v)| k == "engine" && v == "python") {
+pub fn reply(method: &str, path: &str, program: &Path) -> Option<Answer> {
+    // ?engine=python（前の版の比べる口）は shell が断る（版 3.131.0。決めは lot::old_engine の 1 か所）
+    if !matches!(method, "GET" | "HEAD") {
         return None;
     }
     let body = match path {
@@ -197,21 +198,20 @@ mod tests {
 
     #[test]
     fn the_window_reply_is_like_python() {
-        // 受け口: Python の準備によらず答える・HEAD は本文なしで Content-Length・?engine=python と /api/health は Python
+        // 受け口: Python の準備によらず答える・HEAD は本文なしで Content-Length・/api/health は答えない（?engine=python は shell が断る。版 3.131.0）
         let p = program("reply", "3.88.0", Some(BODY));
-        let (h, b) = reply("GET", "/api/changelog", "", &p).expect("窓が答える");
+        let (h, b) = reply("GET", "/api/changelog", &p).expect("窓が答える");
         assert_eq!(b, BODY.as_bytes());
         assert!(
             h.contains(&("Content-Length".into(), BODY.len().to_string()))
                 && h.contains(&("Content-Type".into(), "application/json".into()))
         );
-        let (h, b) = reply("HEAD", "/api/build", "", &p).unwrap();
+        let (h, b) = reply("HEAD", "/api/build", &p).unwrap();
         assert!(b.is_empty() && h.contains(&("Content-Length".into(), "21".into())), "{h:?}");
-        assert!(reply("GET", "/api/build", "engine=python", &p).is_none());
-        assert!(reply("GET", "/api/health", "", &p).is_none(), "生きているかは Python");
-        assert!(reply("POST", "/api/build", "", &p).is_none());
+        assert!(reply("GET", "/api/health", &p).is_none(), "生きているかは Python");
+        assert!(reply("POST", "/api/build", &p).is_none());
         std::fs::remove_file(p.join("app").join("changelog.json")).unwrap();
-        assert!(reply("GET", "/api/changelog", "", &p).is_none(), "焼いていなければ Python");
+        assert!(reply("GET", "/api/changelog", &p).is_none(), "焼いていなければ Python");
         let _ = std::fs::remove_dir_all(&p);
     }
 }

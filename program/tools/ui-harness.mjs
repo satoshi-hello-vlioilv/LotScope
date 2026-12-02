@@ -19,7 +19,11 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const require = createRequire(import.meta.url);
-export const { chromium } = require(path.join(execSync("npm root -g").toString().trim(), "playwright"));
+// Playwright が無い PC（CI の program の仕事）でも STATES の名だけは読めるように、読めなければ null（版 3.131.0。program/tools/catalog.py の states）。
+// 撮る・採点する道具は launch で使うので、無ければそこで落ちる
+export const chromium = (() => {
+  try { return require(path.join(execSync("npm root -g").toString().trim(), "playwright")).chromium; } catch { return null; }
+})();
 export const PROGRAM = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SPLASH = path.resolve(PROGRAM, "../desktop/splash/index.html");
 export const VIEW = { width: 1728, height: 1152 }; // 利用者の PC。フル HD（1920×1080）・125% なら 1536×864
@@ -146,6 +150,7 @@ const SORTED = { sorts: { "仕掛": [{ column: "重量", dir: "desc" }, { column
 /** サーバーとブラウザーを起こす。{ browser, newPage(テーマ, 大きさ), close() } */
 export async function launch() {
   const { base, stop } = await startServer();
+  if (!chromium) throw new Error("Playwright がありません（npm install -g playwright）");
   const browser = await chromium.launch();
   return {
     browser,
@@ -370,6 +375,14 @@ export async function waitDash(page, timeout = 30000) {
 export async function openOld(page, sel = "#llFormatBtn") {
   if (await page.isVisible(sel).catch(() => false)) return;
   if (await page.$("#llViewsBtn")) { await page.click("#llViewsBtn"); await page.waitForSelector(`#llViewsPanel ${sel}`, { timeout: 8000 }).catch(() => {}); await sleep(300); }
+}
+
+/** ダッシュボードを編集の形にする（版 3.131.0。採点「整理の 3 回目」の first_fixes 2 で walk の落ちを終了コードにしたら、版 3.69.0 から
+    dash-ops-edit・dash-combo・dash-series が「編集」（編集の外にだけある [data-db-editmode]）を待って落ちていた〈前の状態で組む所が開いたまま〉）:
+    開いている組む所を閉じ、編集でなければ「編集」を押す */
+async function dashEdit(p) {
+  if (await p.$("[data-de-cancel]")) { await p.click("[data-de-cancel]"); await sleep(400); }
+  if (!(await p.$("#dashScreen.is-edit")) && (await p.$("[data-db-editmode]"))) { await p.click("[data-db-editmode]"); await sleep(400); }
 }
 
 async function closeAll(page) {
@@ -634,6 +647,9 @@ export const STATES = [
   }, "[data-next], #llEquipBar button"],
   ["qt-src", async (p) => {
     await closeAll(p); await p.click("#masterBtn"); await sleep(900); await tab(p, "equipment"); await sleep(300); await tab(p, "sources"); await sleep(1300);
+    // 版 3.131.0（採点「整理の 3 回目」の first_fixes 1）: 前の状態（qg-edit・qt-card の流れ）で開いた品質データの欄が開いたまま残ると、表の行が欄に
+    // 替わって qt-menu・qt-edit が行を押せずに落ちていた（版 3.128.0 から）。開いた欄は閉じてから撮る
+    if (await p.$("#masterSettings [data-sr-close]")) { await p.click("#masterSettings [data-sr-close]"); await sleep(600); }
     await p.evaluate(() => document.querySelector("#masterSettings .sr-page")?.scrollIntoView({ block: "start" })); await sleep(300);
   }, "[data-next], #srAdd"],
   ["qt-menu", async (p) => { await p.click('#masterSettings tr.sr-row[data-key="lot"] .sr-nm', { button: "right" }); await sleep(400); }, "[data-next], .tpa-menu button"],
@@ -646,8 +662,13 @@ export const STATES = [
     if (await p.$("#llEquipBar [data-ll-addsrc]")) { await p.click("#llEquipBar [data-ll-addsrc]"); await sleep(1800); }
   }, "[data-next], #srAdd"],
   ["qt-wip", async (p) => { await closeAll(p); await p.evaluate(() => showScreen("src:wip")); await sleep(1800); }, "[data-next], #llBody .ll-lot"],
+  // 版 3.131.0: 仕掛（見方の対象外の表）で「見方 対象外 ▾」を開いた所（頭の説明が無く、理由が 2 文 2 行）
+  ["qt-wip-view", async (p) => {
+    await closeAll(p); await p.evaluate(() => window.LotListViews?.close()); await p.evaluate(() => showScreen("src:wip")); await sleep(1800);
+    if (await p.$("#llViewsBtn")) { await p.click("#llViewsBtn"); await p.waitForSelector("#llViewsPanel").catch(() => {}); await sleep(600); }
+  }, "[data-next], #llBody .ll-lot"],
   ["qt-out", async (p) => {
-    await closeAll(p);
+    await closeAll(p); await p.evaluate(() => window.LotListViews?.close());
     await p.evaluate(async () => {
       const lot = ((await (await fetch("/api/sources")).json()).items || []).find((x) => x.key === "lot");
       if (lot && lot.group) await fetch("/api/sources/lot/quick", TPA.json("POST", { "グループ": "-", base_rev: lot.rev || 0 }));
@@ -776,7 +797,9 @@ export const STATES = [
     await convHistorySeed(p, false);   // 月末のバックアップの形（全体）に戻す
     await p.evaluate(async () => { await fetch("/api/masters/conversions/defaults", TPA.json("POST", { from: "bundled" })); document.dispatchEvent(new CustomEvent("tpa:masters-changed")); });
   }, "[data-next], #llBody .ll-lot"],
-  ["master-place", async (p) => { await p.keyboard.press("Escape"); await tab(p, "place"); await sleep(900); }, "[data-next], #mpGo"],
+  // 版 3.131.0: 前の状態（cvb-off の closeAll）でマスタ管理が閉じているので、開き直してからタブを押す（tab は隠れたボタンでも押すので、
+  // 開かずに押すと active だけが付いて窓が出ず、ui-eval-pathpick と ui-check の master-place が落ちていた。採点「整理の 3 回目」の first_fixes 1）
+  ["master-place", async (p) => { await closeAll(p); await p.click("#masterBtn"); await sleep(900); await tab(p, "place"); await sleep(900); }, "[data-next], #mpGo"],
   // マスタの置き場の「📁 参照…」の窓（版 3.29.0。よく使う場所・中身の印）
   ["master-place-pick", async (p) => { await p.click("#mpForm .pp-open"); await sleep(1300); }, "[data-next], .pp-dlg .pp-go"],
   ["master-access", async (p) => { await p.click('.pp-dlg [data-pp="close"]').catch(() => {}); await tab(p, "access"); await sleep(800); }, "[data-next], #masterAddBtn"],
@@ -863,7 +886,7 @@ export const STATES = [
     await p.evaluate(() => { const r = document.querySelector("[data-de-abcrow]"); if (r) r.scrollIntoView({ block: "center" }); }); await sleep(300);
   }, "[data-next], [data-de-apply]"],
   ["dash-ops-edit", async (p) => {
-    await p.click("[data-db-editmode]"); await sleep(400);
+    await dashEdit(p);
     await p.click('#dashGrid .db-p[data-id="abc"] [data-db-edit]'); await p.waitForSelector("#deFields .pv-f"); await waitDash(p); await sleep(600);
   }, "[data-next], [data-de-apply]"],
   // 版 3.48.0: 組む所の ABC で、全設備の時間をリードタイムにし、出す項目の「換算本数」「下の段」を外した所（パネルも描き直る）
@@ -881,7 +904,7 @@ export const STATES = [
   // 版 3.46.0: 組み合わせのグラフと、組む所の書式の「系列」（系列ごとの形・目盛り）
   ["dash-combo", async (p) => {
     await p.evaluate((l) => Dashboard._setLayout(l), COMBO_LAYOUT); await sleep(500); await waitDash(p);
-    await p.click("[data-db-editmode]"); await sleep(400);
+    await dashEdit(p);
     await p.click('#dashGrid .db-p[data-id="combo"] [data-db-edit]'); await p.waitForSelector("#deFields .pv-f"); await waitDash(p); await sleep(600);
     await p.evaluate(() => { const m = document.querySelector("#dbEditor .de-main"), f = document.querySelector("#dbEditor .de-sers");
       if (m && f) m.scrollTop = Math.max(0, f.getBoundingClientRect().top - m.getBoundingClientRect().top + m.scrollTop - 160); }); await sleep(400);
@@ -1103,7 +1126,7 @@ export const STATES = [
   }, "[data-next], [data-db-spv]"],
   ["dash-dslicer-off", async (p) => {
     await p.evaluate(() => { const m = JSON.parse(localStorage.getItem("tpa.dash.v1") || "{}"); delete m.slice; delete m.pick; delete m.bar; localStorage.setItem("tpa.dash.v1", JSON.stringify(m)); });
-    await p.reload(); await waitDash(p); await sleep(400);
+    await p.reload(); await p.click("#tabDash"); await waitDash(p); await sleep(400);   // 版 3.131.0: 頁の印は一覧（#screen=list）なので、開き直したらダッシュボードへ
     await p.keyboard.press("Escape"); await sleep(100);
     if (await p.$('[data-ds-period="last_month"]')) await p.click('[data-ds-period="last_month"]'); else await p.selectOption("[data-ds-psel]", "last_month");
     await sleep(400); await waitDash(p);
@@ -1111,7 +1134,7 @@ export const STATES = [
   ["dash-series", async (p) => {
     await p.keyboard.press("Escape"); await sleep(200);
     if (await p.$("[data-ds-clear]")) { await p.click("[data-ds-clear]"); await sleep(500); await waitDash(p); }
-    await p.click("[data-db-editmode]"); await sleep(400);
+    await dashEdit(p);
     await p.focus('#dashGrid .db-p[data-id="workDays"]'); await p.keyboard.press("Enter");
     await p.waitForSelector("#deFields .pv-f"); await waitDash(p); await sleep(300);
     await p.click("[data-de-eqopen]"); await p.waitForSelector("[data-ck-deq]"); await sleep(300);
@@ -1148,10 +1171,12 @@ export const STATES = [
     await p.focus('#dashGrid .db-p[data-id="workTotal"]'); await p.keyboard.press("Enter");
     await p.waitForSelector("#deFields .pv-f"); await waitDash(p); await sleep(300);
     const pick = (sel, v) => p.evaluate(([s, x]) => { const e = document.querySelector(s); e.focus(); e.value = x; e.dispatchEvent(new Event("change", { bubbles: true })); }, [sel, v]);
+    // 版 3.131.0: 書式は組む所の上のタブ「書式」の中（版 3.70.0 から）。先にそのタブへ（前は見えない欄を押して落ちていた）
+    await p.evaluate(() => document.dispatchEvent(new CustomEvent("tpa-show-fmt"))); await sleep(300);
     await p.click('#dbEditor input[data-de-fncat][value="num"]', { force: true }); await sleep(300);
     await pick("#dbEditor [data-de-fndec]", "1"); await sleep(300);
     await p.fill("#dbEditor [data-de-futext]", "本/日"); await sleep(600); await waitDash(p);   // 版 3.45.0: 数字の後ろの字は単位の欄
-    await p.fill("#dbEditor [data-de-fexpr]", "×10"); await sleep(700); await waitDash(p);       // 版 3.45.0: 数の計算（値×10）
+    // 版 3.45.0 の書式の「計算」（×10）の欄は値ごとの計算へ移って無い（ui-eval-dashcalc の ⑥）ので打たない（版 3.131.0。前は無い欄を待って落ちていた）
     await p.evaluate(() => { document.dispatchEvent(new CustomEvent("tpa-show-fmt"));
       const m = document.querySelector("#dbEditor .de-main"), f = document.querySelector("#deFmt");
       if (m && f && f.offsetParent) m.scrollTop = Math.max(0, f.getBoundingClientRect().top - m.getBoundingClientRect().top + m.scrollTop - 120);
@@ -1194,7 +1219,8 @@ export const STATES = [
   }, "[data-next], .us-card [data-us=back]"],
   // 版 3.57.0: スケジュール（CM3 の作業予定。作り物の CM3: L-1・L-2・L-3）。設備 L-1 の予定と、HOT コイル作業順（--from sch で撮る）
   ["sch", async (p) => {
-    await p.keyboard.press("Escape").catch(() => {});
+    // 版 3.131.0: 前の状態（unsaved）のマスタ管理の窓が開いたまま残ると、sch-hot が HOT の札を押せずに落ちていた（walk の落ちを終了コードにして分かった）
+    await closeAll(p);
     await p.evaluate(() => { TPA.local.set("tpa.sch.equip.v1", "L-1"); document.dispatchEvent(new CustomEvent("tpa:show-screen", { detail: "src:sch" })); });
     await p.waitForSelector('#llEquipBar [data-equip="L-1"][aria-selected="true"]', { timeout: 20000 });
     await p.waitForSelector("#llSched:not([hidden]) .sd-row", { timeout: 20000 }); await sleep(900);
@@ -1422,26 +1448,24 @@ export const STATES = [
   }, "[data-next], #llSearch"],
 ];
 
-// 起動画面の状態（窓が伝える事実の作り物。main.rs の start と同じ順・同じ文）: 中身を起こしている途中と、Python が無くて止まったところ
+// 起動画面の状態（窓が伝える事実の作り物。main.rs の start と同じ順・同じ文）: 設定と置き場を読んでいる途中と、アプリの中身が見つからずに止まったところ
+// （版 3.131.0: 前は Python を探す段と「Python が見つかりません」を撮っていた。版 3.119.0 からの窓では起きない画面なので、今の窓の段と断り方に替えた）
 const APP = "C:\\Users\\user\\AppData\\Local\\LotScope\\app\\program";
-const PY = "C:\\Users\\user\\AppData\\Local\\Programs\\Python\\Python313\\python.exe";
 export const SPLASH_STATES = [
   ["splash", async (p) => {
-    await p.evaluate(([app, py]) => { splash.version?.("3.16.0"); splash.step("program", "ok", app); splash.step("python", "ok", py); splash.step("backend", "now", "Python でアプリの中身を読み込んでいます…"); }, [APP, PY]);
+    await p.evaluate(([app]) => { splash.version?.("3.16.0"); splash.step("program", "ok", app); splash.step("backend", "now", "配った設定と置き場を窓が読んでいます…"); }, [APP]);
     await sleep(1300);
   }, "[data-next]"],
-  // 実際の流れと同じく、まっさらな起動画面から: 中身は見つかり、Python を探している段で止まる
+  // 実際の流れと同じく、まっさらな起動画面から: exe と並ぶ program フォルダが無くて止まる
   ["splash-fail", async (p) => {
     await p.reload();
-    await p.evaluate(([app]) => {
+    await p.evaluate(() => {
       splash.brand("LotScope", "転写距離・ピッチ解析");
       splash.version?.("3.16.0");
-      splash.step("program", "ok", app);
-    }, [APP]);
+    });
     await sleep(1500);   // 探して見つからないまでの間（経過の秒が 0 にならないように）
     await p.evaluate(() => {
-      splash.step("python", "bad", "見つかりません");
-      splash.fail("Python が見つかりません", "Python が見つかりません。\n探した場所:\nPATH の python.exe\npy ランチャー（py -3）\nC:\\Users\\user\\AppData\\Local\\Programs\\Python\\Python3*\\python.exe\nMicrosoft Store の入口だけがあり、Python は入っていません（使いません）:\nC:\\Users\\user\\AppData\\Local\\Microsoft\\WindowsApps\\python.exe");
+      splash.fail("アプリの中身が見つかりません", "exe と並ぶ program フォルダが見つかりません。\n探した場所:\nC:\\Users\\user\\Downloads\\LotScope\\program");
     });
     await sleep(300);
   }, "[data-next]"],
@@ -1492,14 +1516,23 @@ export async function buildWeight(p) {
   await p.fill(`${row(2)} .lr-text`, "軽");
 }
 
-/** マスタ管理のタブを押す（見えていなくても押す） */
+/** マスタ管理のタブを 1 回押す（見えていなくても押す）。窓が見えた直後はタブの並びがまだ描かれていないことがあるので、
+    描かれるのを待ってから押す（版 3.131.0。PR 137 の CI で sources・master-release-recommended が描かれる前に押して落ちた）。道具はみなこれを使う */
+export async function masterTab(p, key, settle = 0) {
+  const sel = `#masterTabs [data-tab="${key}"]`;
+  await p.waitForSelector(sel, { state: "attached", timeout: 15000 });
+  await p.$eval(sel, (b) => b.click());
+  if (settle) await sleep(settle);
+}
+
+/** マスタ管理のタブを選ぶ（見えていなくても押す） */
 async function tab(p, key) {
   // マスタ管理を開いた直後は、開く処理があとから既定のタブを選び直すことがある（版 3.118.2 の作った後の直しで、窓の相手の
   // master-release-recommended が 1 度「設備マスタ」のまま撮られた）。押したタブが選ばれ、1 秒たっても選ばれたままになるまで押し直す（8 回まで）
   const sel = `#masterTabs [data-tab="${key}"]`;
   const on = () => p.$eval(sel, (b) => b.classList.contains("active")).catch(() => false);
   for (let i = 0; i < 8; i++) {
-    if (!(await on())) await p.$eval(sel, (b) => b.click());
+    if (!(await on())) await masterTab(p, key);
     await sleep(300);
     if (!(await on())) continue;
     await sleep(700);                 // 選ばれたまま残るか（開く処理の後からの選び直しに負けない）
@@ -1634,6 +1667,18 @@ export async function openJoinSec(p) {
   if (b) { await b.click(); await sleep(200); }
 }
 
+/** walk で進め方（go）が投げた状態の名前（この道具を読み込んだ処理の全部の walk の分）。
+    版 3.131.0（採点「整理の 3 回目」の first_fixes 2）: 1 つでもあれば、処理の終わりに終了コードを 0 にしない（ui-check・ui-variants・
+    walk を使う評価関数のどれも）。前は警告だけで終了コード 0 だったので、版 3.128.0 から master-place・qt-menu・qt-edit が落ちていても誰も気づかなかった。
+    TPA_UI_WALK_FAIL=状態の名前 で、その状態の go をわざと投げさせる（変異。CI の ui-eval の仕事の段「walk の落ちが終了コードになる」が、
+    ui-check --states list に付けて終了コードが 0 でないことを毎回見る） */
+export const WALK_FAILED = [];
+process.on("exit", (code) => {
+  if (!WALK_FAILED.length) return;
+  console.error(`状態に進めませんでした（終了コードを 0 にしません）: ${[...new Set(WALK_FAILED)].join(", ")}`);
+  if (!code) process.exitCode = 1;
+});
+
 /** 状態を順に進め、各状態で visit(名前, 次に押すべきもの) を呼ぶ（only を渡せば、その状態だけ）。
     返すのは進め方（go）が投げた状態の名前の並び（版 3.118.3: ui-check --states が終了コードに使う。前は console.warn だけ） */
 export async function walk(page, visit, only = null, from = "") {
@@ -1644,10 +1689,12 @@ export async function walk(page, visit, only = null, from = "") {
   const first = from ? Math.max(0, STATES.findIndex(([name]) => name === from)) : 0;
   for (const [name, go, next] of STATES.slice(first, last + 1)) {   // 撮る状態のうち最後の物まで（その先へは進まない）
     try {
+      if (process.env.TPA_UI_WALK_FAIL === name) throw new Error("TPA_UI_WALK_FAIL（変異）");
       await go(page);
     } catch (e) {
-      console.warn(`${name}: ${e.message.split("\n")[0]}`);
+      console.warn(`${name}: ${e.message.split("\n").filter(Boolean).slice(0, 3).join(" / ")}`);   // 版 3.131.0: 待った部品の名前も（何で止まったかを 1 行で）
       failed.push(name);
+      WALK_FAILED.push(name);
     }
     if (!only || only.includes(name)) await visit(name, next);
   }
