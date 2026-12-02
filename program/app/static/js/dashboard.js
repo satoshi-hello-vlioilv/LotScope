@@ -1589,7 +1589,7 @@
     try { TPA.local.set(HINT_KEY, 1); } catch (_) { /* 覚えられなくても明細は開く */ }
   }
   async function load(t, offset) {
-    t.loading = true; if (!offset) { t.rows = []; } if (tab() === t) paintBody();
+    t.loading = true; if (!offset) { t.rows = []; t.sy = 0; } if (tab() === t) paintBody();   // 読み直し（並べ替え）は上から。続きを読むときは送り位置を保つ
     const my = (t.ask = (t.ask || 0) + 1);
     try {
       const r = await fetch("/api/dashboard/drill", TPA.json("POST", { panel: t.panel, drill: { ...t.drill, sort: t.sort, desc: t.desc, offset, limit: PAGE } }));
@@ -1750,8 +1750,10 @@
       // 読んだ行の終わりに近づいたら、続きを読む
       if (!t.pick && !t.loading && t.ans && t.rows.length < (t.ans.total || 0) && end >= t.rows.length - 5) { t.loading = true; load(t, t.rows.length); }
     };
-    tw.onscroll = draw;
+    // 送り位置はタブが覚え、描き直し（窓の大きさ・ほかのタブの読み終わり・続きの行の読み始め）でも戻す（版 3.131.0。前は表を作り直すたびに左上へ戻った）
+    tw.onscroll = () => { t.sx = tw.scrollLeft; t.sy = tw.scrollTop; draw(); };
     draw();
+    if (t.sx || t.sy) { tw.scrollLeft = t.sx || 0; tw.scrollTop = t.sy || 0; draw(); }
   }
   /** 見えている所の外の列（見出しの th の位置で数える。一部でも切れていれば外に数える）。{ left: [th…], right: [th…] } */
   function outside(tw) {
@@ -1867,8 +1869,8 @@
     if (!t) return;
     if (b.dataset.ddSort != null) { const c = b.dataset.ddSort; t.desc = t.sort === c ? !t.desc : false; t.sort = c; load(t, 0); return; }
     if (b.hasAttribute("data-dd-inner")) { D.inner = D.inner ? null : ""; paintBody(); return; }
-    if (b.dataset.ddPick != null) { t.pick = { col: D.inner, at: columnsOf(t).cols.find((c) => c.name === D.inner).at, v: b.dataset.ddPick }; D.inner = null; paintBody(); return; }
-    if (b.hasAttribute("data-dd-unpick")) { t.pick = null; paintBody(); return; }
+    if (b.dataset.ddPick != null) { t.pick = { col: D.inner, at: columnsOf(t).cols.find((c) => c.name === D.inner).at, v: b.dataset.ddPick }; t.sy = 0; D.inner = null; paintBody(); return; }
+    if (b.hasAttribute("data-dd-unpick")) { t.pick = null; t.sy = 0; paintBody(); return; }
     if (b.dataset.ddSide != null) { sideGo(b.closest(".dd-in"), +b.dataset.ddSide); return; }
     if (b.hasAttribute("data-dd-list")) { openList(); return; }
     if (b.hasAttribute("data-dd-xlsx")) { exportRows("xlsx"); return; }

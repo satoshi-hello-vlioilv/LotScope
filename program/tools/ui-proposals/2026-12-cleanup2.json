@@ -864,7 +864,8 @@
    "sources": "根: 道具の待ちの不足。マスタ管理の窓が見えた直後（#masterOverlay:not(.hidden)）にタブの並びがまだ描かれておらず、openTab が null を押して例外（Cannot read properties of null (reading 'click')）。CI では 2 枚目の頁（1280×720）の頭で起き、手元でも 2 コアに絞って 3 本を並べた 6 回のうち 1 回（1728 の頭）で同じ例外を出して再現した。直し: 押す前に #masterTabs [data-tab=…] を待つ。同じ形の ui-eval-join・ui-eval-masterpin の押し方も直した",
    "drill": "手元では再現しなかった（CI に似せた形: root でない利用者・LANG=C.UTF-8・HOME をリポジトリの上・USER=runner・CI に近い字体だけの fontconfig・1〜2 コアに絞って並べる、の計 22 回すべて 107 件 OK）。CI の記録に NG の中身が無いので、どの確かめかは分からない。決め打ちの待ちの後に数えていた所（× と Esc と『すべて閉じる』の後のタブの数・右クリックのメニュー・明細の絞りを外した後の帯）を、その状態になるまで待つ形に直した（根を確かめたとは言えない。次に落ちたら下の記録で分かる）",
    "diagnostics": "ui-all.mjs: 落ちた本ごとに記録の頭の 5 行と NG・誤りの行（40 行まで）を出す（変異: 窓の開発用サーバーの道を無い道にすると例外の行が出る）。ci.yml の ui-eval: 落ちたとき ui-all の出力フォルダ・状態をたどった記録・見張りの変異の記録を成果物 ui-eval-logs（14 日）に上げる",
-   "verify": "CI の ui-eval の仕事と同じ命令を CI に似せた形（LANG=C.UTF-8・USER=runner・--jobs 2 --no-build・目録の 9 本・--walk-only・TPA_UI_WALK_FAIL の変異）で 2 回: 2 回とも 9 本すべて終了コード 0・たどる 0・変異は見張りの言葉で落ちる。check-all --fast すべて 0。check-all --verify --ui（記録 scratchpad/e131/check3）2,612 秒・すべての段 0"
+   "verify": "CI の ui-eval の仕事と同じ命令を CI に似せた形（LANG=C.UTF-8・USER=runner・--jobs 2 --no-build・目録の 9 本・--walk-only・TPA_UI_WALK_FAIL の変異）で 2 回: 2 回とも 9 本すべて終了コード 0・たどる 0・変異は見張りの言葉で落ちる。check-all --fast すべて 0。check-all --verify --ui（記録 scratchpad/e131/check3）2,612 秒・すべての段 0",
+   "drill_root": "CI の 2 回目（f5af2c7）で落ちた中身が記録に出た: ⑨ 札を押した後も左の端のまま（left 0・right 11）。根は画面の不具合: 明細の表は描き直すたびに作り直し、送り位置が左上へ戻っていた（窓の大きさ・ほかのタブの読み終わり・続きの行の読み始め）。直し: タブごとに送り位置を覚えて描き直しで戻す。評価関数 ⑨ に「描き直しても送り位置が戻らない」を足し、直しを外すと 横 207→0・縦 189→0 で落ちることを確かめた"
   }
  }
 }

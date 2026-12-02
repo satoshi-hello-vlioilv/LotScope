@@ -154,11 +154,21 @@ try {
       e0.wide && e0.right > 0 && e0.rText === `あと ${e0.right} 列 ›` && !e0.lText && e0.bar && e0.rAbove && e0.rFont >= 11, e0);
     const headOk = (e) => !e.over.length && !e.covered.length && !e.cutHead.length && e.shown >= 3;
     check(`⑨ 札の箱とどの見出しのセル・字の箱も重ならず、見えている ${e0.shown} 列の見出しの字が切れず覆われない`, headOk(e0), { over: e0.over, covered: e0.covered, cut: e0.cutHead });
-    await p.click("#dashDrill .dd-side.is-r"); await sleep(250);
+    // 版 3.131.0: 押した後は表が送られるのを待つ（前は 250ms 決め打ち）。描き直しで送り位置が左上へ戻った（PR 137 の CI で落ちた根）のも、下の確かめで見る
+    await p.click("#dashDrill .dd-side.is-r");
+    await p.waitForFunction(() => (document.querySelector("#dashDrill .dd-tw") || {}).scrollLeft > 0, null, { timeout: 5000 }).catch(() => {}); await sleep(150);
     const e1 = await edge();
     check(`⑨ 札を押すと列の区切りで送る（左の端が列の頭）・「${e1.lText}」＝${e1.left} 列・あと ${e1.right} 列`,
       e1.snap && e1.left > 0 && e1.lText === `‹ 前 ${e1.left} 列` && e1.right < e0.right && (e1.right ? e1.rText === `あと ${e1.right} 列 ›` : !e1.rText), e1);
     check("⑨ 送った後も、札が見出しに重ならず、見えている見出しの字が切れず覆われない", headOk(e1), { over: e1.over, covered: e1.covered, cut: e1.cutHead });
+    // 描き直し（窓の大きさが変わる・ほかのタブの読み終わり・続きの行の読み始め）でも送り位置が戻らない（版 3.131.0。前は表を作り直すたびに左上へ戻った）
+    await p.evaluate(() => { const tw = document.querySelector("#dashDrill .dd-tw"); tw.scrollTop = Math.min(tw.scrollHeight - tw.clientHeight, 27 * 7); }); await sleep(200);
+    const pos0 = await p.evaluate(() => { const tw = document.querySelector("#dashDrill .dd-tw"); window.__ddOld = tw; return { x: tw.scrollLeft, y: tw.scrollTop }; });
+    await sleep(200); await p.evaluate(() => window.dispatchEvent(new Event("resize")));
+    await p.waitForFunction(() => { const tw = document.querySelector("#dashDrill .dd-tw"); return tw && tw !== window.__ddOld; }, null, { timeout: 5000 }).catch(() => {}); await sleep(200);
+    const pos1 = await p.evaluate(() => { const tw = document.querySelector("#dashDrill .dd-tw"); return { made: tw !== window.__ddOld, x: tw.scrollLeft, y: tw.scrollTop }; });
+    check(`⑨ 描き直しても送り位置が戻らない（横 ${pos0.x}→${pos1.x}・縦 ${pos0.y}→${pos1.y}）`, pos1.made && pos0.x > 0 && pos0.y > 0 && pos1.x === pos0.x && pos1.y === pos0.y, { pos0, pos1 });
+    await p.evaluate(() => { delete window.__ddOld; document.querySelector("#dashDrill .dd-tw").scrollTop = 0; }); await sleep(150);
     for (let i = 0; i < 20 && (await edge()).rText; i++) { await p.click("#dashDrill .dd-side.is-r"); await sleep(120); }
     const e2 = await edge();
     check("⑨ 右の端まで送ると「あと n 列」が消える", e2.end && !e2.rText && e2.right === 0 && !!e2.lText, e2);
