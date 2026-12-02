@@ -78,7 +78,8 @@ class FifthGate(unittest.TestCase):
         self.assertEqual(hits, [], "消した物の名を名指す所があります（歴史の節〈<!-- history -->〉の外）:\n" + "\n".join(hits[:40]))
 
     def test_the_table_is_every_removed_file_name(self):
-        """名の表は、消した 2 つの commit の消したファイルの名から今も追跡している名を除いた物（取り出しが浅く commit が無ければ形だけ見る）"""
+        """名の表は、消した 2 つの commit の消したファイルの名から、今も追跡している名と、後の版で消した名（sixth_removed.json の files）を
+        除いた物（取り出しが浅く commit が無ければ形だけ見る）"""
         names = REMOVED["names"]
         self.assertEqual(names, sorted(set(names)))
         self.assertGreaterEqual(len(names), 540)
@@ -87,8 +88,9 @@ class FifthGate(unittest.TestCase):
         r = run(["git", "diff", "--name-only", "--diff-filter=D", REMOVED["base"], REMOVED["removed"]])
         if r.returncode != 0:
             self.skipTest("消した commit が取り出しに無い（浅い取り出し）")
-        # 版 3.119.0 のときは追跡していて、後の版（3.130.0 の段 ⑥）で消した名（同じ名の写しが前の commit でも消えた物）は、段 ⑥ の表
-        # （fixtures/sixth_removed.json の files）と門（test_sixth_table.py）が持つ。この表へは足さない（CSV の名は焼いた答えに残るので）
+        # 版 3.119.0 のときは追跡していて、後の版（3.130.0 の段 ⑥）で消した名（同じ名の写しが前の commit でも消えた物: 画素の比べの許しの表・
+        # CSV の 2 つ・作り物の CA の控え）は、段 ⑥ の表（fixtures/sixth_removed.json の files）が持つ。この表へは足さない（足すとこの門が、
+        # 焼いた答えと *_parity.rs の除く並びに残す CSV の名を落とす）。幹は段 ⑥ の門が、CSV の名は段 ⑥ の CSV の試験（許す所を決めた形）が見る
         later = {Path(f).name for f in json.loads(SIXTH.read_text(encoding="utf-8"))["files"]}
         want = sorted({Path(f).name for f in r.stdout.splitlines()} - live - later)
         self.assertEqual(names, want)

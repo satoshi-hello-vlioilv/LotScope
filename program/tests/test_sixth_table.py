@@ -65,8 +65,150 @@ def tracked_hits() -> list[str]:
     return out
 
 
+CSV_RE = re.compile(r"(?<![\w.-])(" + "|".join(map(re.escape, REMOVED["csv"])) + r")(?![\w-])")
+PARITY = re.compile(r"desktop/tests/[a-z_]+_parity\.rs")
+
+
+def csv_in(path: str, text: str) -> list[str]:
+    """CSV の見本の名を名指す所（版 3.130.0 の作った後の採点の割れ 1）。許すのは焼いた表（desktop/tests/baked の場面の宣言）・
+    *_parity.rs の bk.exclude の行（焼いた場面と同じに除く）・歴史の節・記録（採点の記録・名の表・更新履歴）だけ"""
+    if path in EXEMPT or path.startswith(EXEMPT_DIRS) or path.startswith("desktop/tests/baked/"):
+        return []
+    if path.endswith(".md"):
+        text = HISTORY.sub(lambda m: "\n" * m.group(0).count("\n"), text)
+    out = []
+    for i, line in enumerate(text.splitlines(), 1):
+        if PARITY.fullmatch(path) and "bk.exclude" in line:
+            continue
+        out += [f"{path}:{i}: {m.group(1)}" for m in CSV_RE.finditer(line)]
+    return out
+
+
+def grep_hits(words, check) -> list[str]:
+    """追跡しているファイルのうち words のどれかを含む物を、check（道・字 → 名指す所）で調べる"""
+    args = ["git", "grep", "-l", "-I", "-F"]
+    for w in words:
+        args += ["-e", w]
+    r = run(args)
+    assert r.returncode in (0, 1), r.stderr
+    out = []
+    for path in r.stdout.splitlines():
+        try:
+            out += check(path, (ROOT / path).read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError):
+            continue
+    return out
+
+
+# 畳んだ採点の記録の表（版 3.130.0 の作った後の採点の割れ 2・3）
+RECORDS = ROOT / "program" / "docs" / "SCORING_RECORDS.md"
+RECORDS_NOTE = "program/docs/SCORING_RECORDS.md の行"
+LABEL_RE = re.compile(r"採点「(.+?)」[（〈]" + re.escape(RECORDS_NOTE) + r"[）〉]")  # 題の中の「」も読む（入れ子の違いを見落とさない）
+SHA_RE = re.compile(r"(?<![0-9a-f])[0-9a-f]{7,40}(?![0-9a-f])")
+
+
+def record_rows(text: str) -> list[list[str]]:
+    """表の行（歴史の節の中の「| 題 | 元の記録 | … | 記録の commit |」。見出しと区切りを除く）の欄の並び"""
+    body = HISTORY.search(text).group(0)
+    rows = []
+    for line in body.splitlines():
+        if not line.startswith("| ") or line.startswith("| 比較（題）"):
+            continue
+        rows.append([c.strip() for c in line.strip().strip("|").split(" | ")])
+    return rows
+
+
+def labels_in(path: str, text: str) -> list[tuple[str, str]]:
+    """コメントの「採点「題」（…SCORING_RECORDS.md の行）」の題（道:行 と題）。記録（ui-proposals・更新履歴）は見ない"""
+    if path in EXEMPT or path.startswith(EXEMPT_DIRS) or path == "program/docs/SCORING_RECORDS.md":  # 表そのもの（説明の例を含む）
+        return []
+    out = []
+    for i, line in enumerate(text.splitlines(), 1):
+        found = [m.group(1) for m in LABEL_RE.finditer(line)]
+        # 名指しの言葉があるのに「採点「題」（…）」の形で読めない行も、表に無い題として数える
+        out += [(f"{path}:{i}", x) for x in found or (["（題を読めない）"] if RECORDS_NOTE in line else [])]
+    return out
+
+
+def label_problems(labels, titles) -> list[str]:
+    """題が表のどの題の頭とも同じでない所"""
+    return [f"{at}: 「{label}」" for at, label in labels if not any(t.startswith(label) for t in titles)]
+
+
+def record_path(orig: str) -> str:
+    """元の記録の欄（「2026-11-x.json・.mjs」「ui-diff-allow/…」「docs/…」）の最初のファイルの道"""
+    first = orig.split("・")[0]
+    if first.startswith("docs/"):
+        return "program/" + first
+    if first.startswith("ui-diff-allow/"):
+        return "program/tools/" + first
+    return "program/tools/ui-proposals/" + first
+
+
+def commit_problems(rows, has_commit, has_file) -> tuple[list[str], int]:
+    """記録の commit の欄が sha の形で、その commit に元の記録がある。→（割れ、取り出しに無くて見られなかった sha の数）"""
+    bad, missing = [], 0
+    for row in rows:
+        title, orig, commits = row[0], row[1], row[-1]
+        shas = SHA_RE.findall(commits)
+        if not shas:
+            bad.append(f"{title}: 記録の commit が sha の形でない（{commits}）")
+            continue
+        for sha in shas:
+            if not has_commit(sha):
+                missing += 1
+            elif not has_file(sha, record_path(orig)):
+                bad.append(f"{title}: {sha} に {record_path(orig)} が無い")
+    return bad, missing
+
+
 @unittest.skipUnless(has_git(), "git の作業フォルダでない")
 class SixthGate(unittest.TestCase):
+    def test_csv_names_only_where_allowed(self):
+        """CSV の見本の名は、焼いた表・*_parity.rs の bk.exclude の行・歴史の節・記録の外に無い（割れ 1）"""
+        hits = grep_hits(REMOVED["csv"], csv_in)
+        self.assertEqual(hits, [], "消した CSV の見本の名を名指す所があります:\n" + "\n".join(hits[:40]))
+
+    def test_a_csv_name_put_back_is_found(self):
+        """変異: CSV の名を desktop/src に 1 行戻すと落ちる。許す形（parity の bk.exclude の行・焼いた表・歴史の節）は落ちない"""
+        for n in REMOVED["csv"]:
+            with self.subTest(n):
+                self.assertEqual(len(csv_in("desktop/src/lot.rs", f"// data/{n} を読む\n")), 1)
+                self.assertEqual(len(csv_in("README.md", f"旧 `{n}`\n")), 1)
+                self.assertEqual(len(csv_in("desktop/tests/dash_parity.rs", f"    // {n} は消した\n")), 1, "parity でも bk.exclude の行の外は数える")
+                self.assertEqual(csv_in("desktop/tests/dash_parity.rs", f'    bk.exclude.extend(["{n}"]);\n'), [])
+                self.assertEqual(len(csv_in("desktop/src/x_parity.rs", f'bk.exclude.extend(["{n}"]);\n')), 1, "parity の試験の外の bk.exclude は許さない")
+                self.assertEqual(csv_in("desktop/tests/baked/access.json", n), [])
+                self.assertEqual(csv_in("program/docs/x.md", f"<!-- history -->\n{n}\n<!-- /history -->\n"), [])
+                self.assertEqual(csv_in("desktop/src/x.rs", f"// my_{n}\n"), [], "語の続きには当たらない")
+
+    def test_record_labels_match_the_table(self):
+        """コメントの「採点「題」（SCORING_RECORDS.md の行）」の題が、表のどれかの題の頭と同じ字（割れ 3。入れ子の鉤括弧も）"""
+        titles = [r[0] for r in record_rows(RECORDS.read_text(encoding="utf-8"))]
+        self.assertGreaterEqual(len(titles), 14)
+        labels = grep_hits([RECORDS_NOTE], labels_in)
+        self.assertGreaterEqual(len(labels), 20, "題で指すコメントが見つからない（探し方が壊れた）")
+        self.assertEqual(label_problems(labels, titles), [])
+        # 変異: 表に無い題・鉤括弧の違う題は落ちる
+        self.assertEqual(len(label_problems([("x.js:1", "無い題")], titles)), 1)
+        bad = labels_in("program/app/static/js/x.js", f"/* 採点「「品質」のタブも汎用のグループに」（{RECORDS_NOTE}） */\n")
+        self.assertEqual(len(label_problems(bad, titles)), 1)
+        good = labels_in("program/app/static/js/x.js", f"/* 採点「『品質』のタブも汎用のグループに」〈{RECORDS_NOTE}〉 */\n")
+        self.assertEqual((len(good), label_problems(good, titles)), (1, []))
+
+    def test_record_commits_hold_the_records(self):
+        """表の各行の記録の commit が sha の形で、その commit に元の記録がある（割れ 2。取り出しが浅く commit が無ければ形だけ見る）"""
+        rows = record_rows(RECORDS.read_text(encoding="utf-8"))
+        has_commit = lambda sha: run(["git", "cat-file", "-e", f"{sha}^{{commit}}"]).returncode == 0  # noqa: E731
+        has_file = lambda sha, path: run(["git", "cat-file", "-e", f"{sha}:{path}"]).returncode == 0  # noqa: E731
+        bad, missing = commit_problems(rows, has_commit, has_file)
+        self.assertEqual(bad, [])
+        # 変異: sha の無い欄・元の記録の無い commit は落ちる
+        self.assertEqual(len(commit_problems([["t", "a.json", "前の版で消した"]], has_commit, has_file)[0]), 1)
+        self.assertEqual(len(commit_problems([["t", "a.json", "1234567"]], lambda s: True, lambda s, p: False)[0]), 1)
+        if missing:
+            self.skipTest(f"取り出しに無い commit が {missing}（浅い取り出し）。形だけ見た")
+
     def test_nothing_names_what_was_removed(self):
         hits = tracked_hits()
         self.assertEqual(hits, [], "消した物の幹を名指す所があります（歴史の節〈<!-- history -->〉の外）:\n" + "\n".join(hits[:40]))

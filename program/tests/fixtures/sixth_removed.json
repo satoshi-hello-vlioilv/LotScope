@@ -1,5 +1,5 @@
 {
- "about": "版 3.130.0（不要なファイルの整理の 2 回目。採点 tools/ui-proposals/2026-12-cleanup.json の案 F と first_fixes 1・2）で消した物の表。stems は拡張子の無い幹（採点の記録の名・設計書の名・作り物の名・窓の関数の名）で、tests/test_sixth_table.py が歴史の節の外に名指す所 0 を見る（幹は前が字・数字・_・-・. でなく、後ろが字・数字・_・- でない所だけで当たる。後ろの . は当たる: 2026-11-stage5.json も「2026-11-stage5 の A」も数え、2026-11-stage4d-probe は数えない）。files は消したファイルの道で、追跡していないことを見る（消した commit の sha は squash で main では替わるので持たない）。CSV の名（equipment_master.csv・roll_master.csv）は stems に入れない: 焼いた表の場面の宣言と *_parity.rs の除く並びに、焼いた答えとして残すため（理由はそこのコメント）。2026-10-* の幹（版 3.119.0 で消した記録）は templates/index.html と settings の焼いた本に触るので、この版では門に入れない（次の版）",
+ "about": "版 3.130.0（不要なファイルの整理の 2 回目。採点 tools/ui-proposals/2026-12-cleanup.json の案 F と first_fixes 1・2）で消した物の表。stems は拡張子の無い幹（採点の記録の名・設計書の名・作り物の名・窓の関数の名）で、tests/test_sixth_table.py が歴史の節の外に名指す所 0 を見る（幹は前が字・数字・_・-・. でなく、後ろが字・数字・_・- でない所だけで当たる。後ろの . は当たる: 2026-11-stage5.json も「2026-11-stage5 の A」も数え、2026-11-stage4d-probe は数えない）。files は消したファイルの道で、追跡していないことを見る（消した commit の sha は squash で main では替わるので持たない）。CSV の名（csv の 2 つ）は stems に入れず、test_sixth_table.py の CSV の試験が別に見る: 許すのは焼いた表（desktop/tests/baked。場面の宣言）・*_parity.rs の bk.exclude の行（焼いた場面と同じに除く）・歴史の節と記録だけ（版 3.130.0 の作った後の採点の割れ 1）。棚卸しの文書 docs/2026-12-cleanup.md は割れ 5 で docs/SCORING_RECORDS.md の 1 行に畳んで消した（files）。2026-10-* の幹（版 3.119.0 で消した記録）は templates/index.html と settings の焼いた本に触るので、この版では門に入れない（次の版）",
  "stems": [
   "2026-11-calcpivot",
   "2026-11-colpreset",
@@ -23,6 +23,7 @@
  "files": [
   "program/data/equipment_master.csv",
   "program/data/roll_master.csv",
+  "program/docs/2026-12-cleanup.md",
   "program/docs/SOURCES_UNIFY_DESIGN.md",
   "program/tests/fixtures/tls/other-ca.pem",
   "program/tools/ui-diff-allow/2026-11-stage4c.json",
@@ -47,5 +48,9 @@
   "program/tools/ui-proposals/2026-11-readcol.mjs",
   "program/tools/ui-proposals/2026-11-stage4d.json",
   "program/tools/ui-proposals/2026-11-stage5.json"
+ ],
+ "csv": [
+  "equipment_master.csv",
+  "roll_master.csv"
  ]
 }

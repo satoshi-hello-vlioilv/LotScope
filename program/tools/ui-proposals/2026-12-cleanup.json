@@ -827,5 +827,30 @@
     "fix": "次の片付けで SCORING_RECORDS.md へ 1 行に畳むか、採点のファイルの inventory を正にして文書は消す（今の版で直すなら名指し 2 か所〈sixth_removed.json の about は採点のファイルを指すので不要〉と RELEASE を直す）。減点はしない（歴史の節で、門と矛盾しない）"
    }
   ]
+ },
+ "built_fixed": {
+  "who": "案を作った者（決まり 2026-11-06: 作った後の採点は 1 回だけ。割れを全部直して試験に足し、採点し直さない）",
+  "base": "合わせた枝 merge130 の 06ca3d9 から（この係は自分の作業フォルダの外で git を使えないので、自分の作業フォルダに枝 merge130-fix を作って直した。merge130 へ早送りできる）",
+  "fixes": [
+   "割れ 1【−3】: test_sixth_table.py に CSV の名（sixth_removed.json の csv）を数える試験 test_csv_names_only_where_allowed を足した。許すのは焼いた表（desktop/tests/baked）・desktop/tests/*_parity.rs の bk.exclude の行・歴史の節・記録（採点の記録・名の表・更新履歴）だけ。parity 4 本の上のコメントは CSV の名を言わない形に直した。test_fifth_table.py の later のコメント（90〜93 行）を事実（CSV の名は段 ⑥ の CSV の試験が見る・段 ⑤ の表に足すと除く並びの CSV の名で落ちる）に合わせた",
+   "割れ 2: SCORING_RECORDS.md の許しの表の行の commit に 5e8bf60（理由は決めた案の欄へ）。試験 test_record_commits_hold_the_records: 表の各行の commit の欄が sha の形で、その commit に元の記録がある（git cat-file -e sha:道。取り出しに無ければ形だけ見て skip）",
+   "割れ 3: 表の題を入れ子の鉤括弧の決まりにそろえ『品質』のタブも汎用のグループに・2 段の見出し にした（コメント 12 か所の字と同じになる。コメントを「「品質」…」の二重かっこにするより読みやすいので、採点の指摘の 1 つ目の直し方を選んだ）。試験 test_record_labels_match_the_table: 追跡ファイルの「採点「題」（〈）program/docs/SCORING_RECORDS.md の行（）〉」の題が全部、表のどれかの題の頭と同じ字。題は .+? で読み「」の入れ子の違いも拾う（最初の形 [^」]+ は「「品質」…」を読めずにすり抜けた。変異の試験が見つけて直した）。名指しの言葉があるのに題を読めない行も割れに数える",
+   "割れ 4: test_fifth_table.py の docstring を「今も追跡している名と、後の版で消した名（sixth_removed.json の files）を除いた物」に直した",
+   "割れ 5: 棚卸しの文書 program/docs/2026-12-cleanup.md を SCORING_RECORDS.md の 1 行（10d2463 → a6e277f）に畳んで消した（採点のファイルの inventory が正）。sixth_removed.json の files に足した（名指しは 0 だった）"
+  ],
+  "tests_added": {
+   "test_csv_names_only_where_allowed": "本物の木で 0 件",
+   "test_a_csv_name_put_back_is_found": "変異 8 形（desktop/src・README・parity の bk.exclude の外・parity の bk.exclude の行・parity でない所の bk.exclude・焼いた表・歴史の節・語の続き）",
+   "test_record_labels_match_the_table": "題で指すコメント 20 か所以上が全部表の題と同じ。変異 3 形（表に無い題・「「品質」…」・〈〉の形）",
+   "test_record_commits_hold_the_records": "14 行の sha が全部その commit に元の記録を持つ。変異 2 形（sha の無い欄・記録の無い commit）",
+   "real_tree_mutation": "本物の木で desktop/src/lot.rs に「// data/roll_master.csv を読む」を 1 行・lotlist.css の題を「「品質」…」にすると test_sixth_table が FAILED（2 件。lot.rs:5071・lotlist.css:480）、戻すと OK"
+  },
+  "release": "app_build.py --release --amend は「記録済み（3.130.0・118016b489b3d4b1）」: 直したのは試験・文書・名の表だけで RELEASE_GLOBS の外。test_version OK",
+  "checks": {
+   "how": "空きが約 13 GB だったので desktop/target は使わず CARGO_TARGET_DIR=/home/user/LotScope/target-merge130・CARGO_PROFILE_DEV_DEBUG=0・CARGO_INCREMENTAL=0（終わったら消した）",
+   "check-all --verify（/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/merge130/check）": "js-check 0・compileall 0・cargo-build 0・no-slow-hook 0・ruff 0・fmt-clippy 0・py-tests 0（Ran 101）・bundle-tests 0（Ran 13）・cargo-test 0・nt-shape 0・ci-shape 0・verify 0・verify-local 0。すべて通りました",
+   "check-all --ui-only（/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/merge130/check-ui）": "ui-build 0・ui-check 0・ui-xss 0・ui-narrow 0・ui-dashwait 0（段の計 702 秒）。すべて通りました",
+   "bless": "bless.py --check: 古くありません（35 本・41 ファイル）"
+  }
  }
 }
