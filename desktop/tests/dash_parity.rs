@@ -104,6 +104,87 @@ fn with_drill(c: &Value, drill: &Value) -> Vec<u8> {
     format!("{},\"drill\":{}}}", &raw[..end], drill).into_bytes()
 }
 
+/// 行の鍵の集まりの明細（版 3.136.0）の突き合わせ（drill.rs）。合わせた表・別のデータ・設備で並べた形は外す
+fn drill_rows(lot: &Lot, cases: &[(String, Value, Value)], ask: &dyn Fn() -> Result<Value, String>, bad: &mut Vec<String>) {
+    let (mut asked, mut none) = (0, 0);
+    for (key, c, want) in cases {
+        let w = &want["body"];
+        if want["status"] != 200
+            || w.get("groups").is_some()
+            || w.get("link").is_some()
+            || w.get("facets").and_then(Value::as_array).is_some_and(|f| !f.is_empty())
+        {
+            continue;
+        }
+        let agg = w["measures"][0]["agg"].as_str().unwrap_or("");
+        if !(agg == "count" || agg == "sum")
+            || w["measures"][0].get("expr").is_some_and(|e| !e.is_null() && e != "")
+            || w["measures"][0].get("show").is_some_and(|e| !e.is_null() && e != "")
+        {
+            continue;
+        }
+        let nr = w["dims"]["rows"].as_array().map(|a| a.len()).unwrap_or(0);
+        if nr == 0 {
+            continue;
+        }
+        let leaves: Vec<&Value> = w["cells"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|x| x["r"].as_array().is_some_and(|a| a.len() == nr) && x["c"].as_array().is_some_and(|a| a.is_empty()))
+            .collect();
+        if leaves.len() < 2 {
+            continue;
+        }
+        let pick: Vec<&Value> = leaves.iter().step_by((leaves.len() / 3).max(1)).take(3).copied().collect();
+        let want_sum: f64 = pick.iter().map(|x| x["v"][0].as_f64().unwrap_or(0.0)).sum();
+        let rs: Vec<Value> = pick.iter().map(|x| x["r"].clone()).collect();
+        let drill = json!({"r": [], "c": [], "m": 0, "rs": rs, "span": "試験"});
+        let Some((st, v)) = lot.handle_body_with("POST", "/api/dashboard/drill", "", &with_drill(c, &drill), ask) else { continue };
+        if v.get("unsupported").is_some() {
+            continue;
+        }
+        if st != 200 {
+            bad.push(format!("{key} rs: 明細が {st}（{}）", v["error"]));
+            continue;
+        }
+        asked += 1;
+        let again = v["check"]["again"].as_f64().unwrap_or(f64::NAN);
+        if (again - want_sum).abs() > 1e-6 * want_sum.abs().max(1.0) {
+            bad.push(format!("{key} rs {drill}: 明細から数え直した数 {again} ≠ セルの和 {want_sum}"));
+        }
+        // 足せる値（件数・合計）は、選んだ行のセルの計（raw）と明細から数えた数を比べて same を出す（版 3.136.0 の作った後の直し）
+        // 選んだセルに値が 1 つも無い（どの行も値が空）ときは、比べる数が無いので raw・same とも無し
+        let has = pick.iter().any(|x| !x["v"][0].is_null());
+        let raw = v["check"]["raw"].as_f64().unwrap_or(f64::NAN);
+        if !has {
+            if !v["check"]["raw"].is_null() || !v["check"]["same"].is_null() {
+                bad.push(format!("{key} rs: 値の無いセルだけなのに確かめ raw {}・same {}", v["check"]["raw"], v["check"]["same"]));
+            }
+        } else if (raw - want_sum).abs() > 1e-6 * want_sum.abs().max(1.0) || v["check"]["same"] != json!(true) {
+            bad.push(format!("{key} rs: 確かめ raw {raw}（セルの和 {want_sum}）・same {}", v["check"]["same"]));
+        }
+        if !v["conds"]
+            .as_array()
+            .is_some_and(|cs| cs.iter().any(|x| x["from"] == "cell" && x["value"].as_str().is_some_and(|t| t.starts_with("試験"))))
+        {
+            bad.push(format!("{key} rs: 範囲の札に年の棒の名前が無い（{}）", v["conds"]));
+        }
+        // 当たらない鍵の集まりは 0 行
+        let miss = json!({"r": [], "c": [], "m": 0, "rs": [["\u{1}当たらない鍵"]]});
+        if let Some((200, v)) = lot.handle_body_with("POST", "/api/dashboard/drill", "", &with_drill(c, &miss), ask) {
+            if v["total"].as_u64() != Some(0) {
+                bad.push(format!("{key} rs: 当たらない鍵で {} 行", v["total"]));
+            }
+            none += 1;
+        }
+    }
+    eprintln!("行の鍵の集まりの明細: {asked} 組（当たらない鍵 {none} 組）");
+    if asked < 5 {
+        bad.push(format!("行の鍵の集まりの明細を尋ねた組が少ない（{asked}）"));
+    }
+}
+
 /// 明細（版 3.126.0）の突き合わせ: 焼いた場面の組ごとに、答えのセル（いちばん下の段・小計・総計）を最大 16 ずつ尋ねる
 fn drill_cells(lot: &Lot, cases: &[(String, Value, Value)], ask: &dyn Fn() -> Result<Value, String>, bad: &mut Vec<String>) {
     let (mut asked, mut same, mut subs, mut boards, mut sides, mut series, mut no) = (0, 0, 0, 0, 0, 0, 0);
@@ -276,6 +357,9 @@ fn dashboard_answers_like_python() {
     // 明細（版 3.126.0。POST /api/dashboard/drill）: どの組のどのセル（小計・総計・設備で分けた系列・合わせた表のまとまり・別のデータの側）も、
     // 選んだ行で数え直した数（check.again）がセルの数（check.raw）と同じで、セルの数（check.cell）がパネルの答えのセルと同じ
     drill_cells(&lot, &answered, &ask, &mut bad);
+    // 行の鍵の集まりの明細（版 3.136.0。長期推移・設備の実力の年の棒）: 行の葉の鍵を 2〜3 つまとめて尋ねると、件数・合計はそのセルの数の和。
+    // 鍵が当たらない集まりは 0 行。数の確かめ（same）は出さない（null）
+    drill_rows(&lot, &answered, &ask, &mut bad);
     // 設定を替えて問い直す段: 「いま」を変える（前の「いま」で同じ組を先に問い、答えの控えに入れてから）・出さないタブ
     let mut phases = 0;
     for ph in o["phases"].as_array().unwrap() {

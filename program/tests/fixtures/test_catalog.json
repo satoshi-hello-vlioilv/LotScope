@@ -973,6 +973,12 @@
     "used-by:program/tests/test_screen_parts.py"
    ]
   },
+  "program/tools/longterm-check.mjs": {
+   "kind": "守る",
+   "runs": [
+    "used-by:program/tests/test_screen_parts.py"
+   ]
+  },
   "program/tools/pivot-dnd-check.mjs": {
    "kind": "守る",
    "runs": [
@@ -1284,6 +1290,12 @@
    ]
   },
   "program/tools/ui-eval-labels.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-longterm.mjs": {
    "kind": "守る",
    "runs": [
     "ui-all"

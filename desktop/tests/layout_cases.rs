@@ -58,3 +58,24 @@ fn layout_checks_answer_like_python() {
     assert!(answered >= 65, "答えた {answered}・任せた {delegated}");
     assert!(bad.is_empty(), "{} 件の食い違い:\n{}", bad.len(), bad.join("\n"));
 }
+
+/// 長期推移・設備の実力（版 3.136.0）: 形の名前を通し、書式の lt は 区切り（年度と始まりの月）・平均線・直あたり だけを残し、既定（年・両方・日量）は書かない
+#[test]
+fn longterm_format_is_kept_and_cleaned() {
+    let panel = |visual: &str, lt: &str| {
+        format!(
+            r#"{{"rows": 8, "panels": [{{"id": "a", "x": 0, "y": 0, "w": 12, "h": 4, "title": "", "visual": "{visual}", "source": "work", "body": {{"rows": [{{"column": "@workday", "part": "ym"}}], "cols": [], "measures": [{{"agg": "lots"}}]}}, "fmt": {{"lt": {lt}}}}}]}}"#
+        )
+    };
+    let fmt_of = |visual: &str, lt: &str| {
+        let (v, _) = clean_layout(&Tree::parse(&panel(visual, lt)).unwrap()).unwrap_or_else(|_| panic!("{visual} {lt}"));
+        assert_eq!(v["panels"][0]["visual"], visual, "形の名前");
+        v["panels"][0].get("fmt").cloned().unwrap_or(Value::Null)
+    };
+    let got = fmt_of("longterm", r#"{"span": "fy", "fy": 4, "avg": "cur", "per": "shift", "junk": 1}"#);
+    assert_eq!(got["lt"], serde_json::json!({"span": "fy", "fy": 4, "avg": "cur", "per": "shift"}), "{got}");
+    let got = fmt_of("capacity", r#"{"span": "year", "fy": 4, "avg": "both", "per": "day"}"#);
+    assert!(got.get("lt").is_none(), "既定は書かない: {got}");
+    let got = fmt_of("longterm", r#"{"span": "fy", "fy": 1, "avg": "bad"}"#);
+    assert!(got.get("lt").is_none(), "1 月始まりの年度は年と同じ・知らない平均線は捨てる: {got}");
+}

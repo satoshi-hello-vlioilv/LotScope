@@ -275,7 +275,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          $tag = gh release list --limit 20 --json tagName --jq '[.[] | .tagName | select(startswith("v3.117."))][0]'
+          # 版 3.136.0: 前は新しい方から 20 件だけを見ていて、v3.135.0 の札で v3.117.3 が 21 番目に下がり見つからなくなった。札が増えても届くように全部（1000 件まで）を見る
+          $tag = gh release list --limit 1000 --json tagName --jq '[.[] | .tagName | select(startswith("v3.117."))][0]'
           if (-not $tag) { Write-Host "::error::Releases に v3.117.x がありません"; exit 1 }
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\prev-zip" | Out-Null
           gh release download $tag --pattern "*-windows.zip" --dir "$env:RUNNER_TEMP\prev-zip"

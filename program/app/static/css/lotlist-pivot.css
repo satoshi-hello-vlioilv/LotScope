@@ -215,6 +215,14 @@
 .pv-vl.pv-in{fill:#fff;stroke:rgba(0,0,0,.32);stroke-width:2.2px}
 .pv-tm{font-size:12px;font-weight:800;fill:#fff;paint-order:stroke;stroke:rgba(0,0,0,.3);stroke-width:2.2px}.pv-tm.is-v{font-weight:600;font-size:11px}
 .pv-ref-t{font-weight:700;paint-order:stroke;stroke:#fff;stroke-width:3px}
+/* 長期推移（版 3.136.0）: 過去と今年の区切り・区切りの見出し・平均線（今年＝緑・過去＝紫）と枠つきの札・まだ来ない月 */
+.lt-sep{stroke:#9aa7b2;stroke-width:1;stroke-dasharray:4 4}
+.lt-grp{font-size:12px;font-weight:700;fill:#2c3a46}
+.lt-avg{stroke-width:1.8}
+.lt-vl{paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round}
+.lt-avgbox{fill:#fff;fill-opacity:.94;stroke-width:1.2}
+.lt-avgt{font-size:11.5px;font-weight:700}
+.lt-future{fill:#8995a0}
 /* サンキー図の節の名前（帯の上でも読めるよう白い縁） */
 .pv-sk{paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round;font-weight:700;fill:#33414e}
 /* ★を付けたが先の置き場の★に負けている組み方（版 3.49.0） */

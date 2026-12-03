@@ -13,6 +13,8 @@
   前は app を import する試験が同じ所を見ていた）。片割れの代用字は表の {"utf16": [単位]} の形にそろえて比べる
 - ルールで作る列（static/js/lotlist-rules.js の formulaOf。版 3.123.0）: 事例の表 rule_formula_cases.json の式が画面の作る式と同じで、
   その式の答えと一覧のセルの道（ルールの判定）の答えが、人が書いた答えと同じ（rule-formula-check.mjs。窓は cargo test --test rule_formula_cases）
+- 長期推移・設備の実力のグラフ（lotlist-pivot-charts.js の longModel・ltOpts・capPick）と積み上げを一時的に合計に（dashboard-panels.js の flatAnswer。版 3.136.0）:
+  過去の年は月平均・今年は月ごと・途中の月は今年の月平均に入れない・率は Σ÷Σ・年度の始まり（longterm-check.mjs）
 - ui-all.mjs の本ごとの一時の置き場（版 3.135.0）: 作り物の子で、通れば消える・落ちれば残して道を言う・TPA_KEEP_WORK=1 は残す（ui-all-tmp-check.mjs）
 - 評価関数の本の静的な見張り（版 3.135.0。node は要らない）: 本（ui-harness.mjs を import する .mjs）は一時の置き場を自分で作らない
   （mkdtempSync・os.tmpdir()・download.saveAs が無い。ダウンロード・取り込みは harness の download・upload でバイト列のまま）・
@@ -95,6 +97,9 @@ class ScreenParts(unittest.TestCase):
 
     def test_rule_columns_give_the_same_values(self):
         self.run_tool("rule-formula-check.mjs")
+
+    def test_long_term_and_capacity_charts(self):
+        self.run_tool("longterm-check.mjs")
 
     def test_formula_cases_are_the_answers_of_the_screen(self):
         cases, got = formula_answers()

@@ -25,6 +25,8 @@
   const colorOf = (src) => SOURCE_COLOR[kindOf(src)];
   // 名前ごとの色は、データの種類の色（藍・青緑・琥珀）を使わない（区分の色が「作業実績」などと読めないように。2026-10-grid の 2 回目の指摘）
   // 警告の赤（前日 0 本の札・読めない）と近い赤・桃も使わない（3 回目の指摘）
+  // 長期推移・設備の実力（版 3.136.0）: 凡例は低いパネルでも出す（色がどの設備か・どの線が何の平均かを言う所。採点 1 回目の指摘 2: 1280 で消えた）
+  const LONG = new Set(["longterm", "capacity"]);
   const CAT = C.CAT;   // 種類の色（版 3.121.0 から集計表と同じ物: lotlist-pivot-charts.js の catColors）
   /* 色の組（版 3.39.0。書式 palette。利用者の要望 7）: "" はデータの種類の色（今まで）。版 3.69.0 から組は dashboard-style.js に
      （カラフル・単色の濃淡・自分で作った組 custom〈fmt.pcolors〉。利用者の要望 2026-11-04 の 2） */
@@ -257,7 +259,17 @@
     if (kind === "treemap") return 40;
     return Math.max(2, Math.floor((W - 54) / 26));     // 縦棒・パレート・積み上げ: 1 本 26px まで
   }
-  function chart(box, p, d, W, H) {
+  /* 積み上げを一時的に合計にする（版 3.136.0。利用者の要望 2026-12-03: ドリルダウンのとき、積み上げを解いて棒 1 本の合計で見たい）。
+     列の段を外した答えにする（サーバーは列の段の頭が空の数〈その行の全体〉をいつも返すので、数え直さない。明細の鍵も列が空の鍵になる） */
+  const STACKS = new Set(["time", "stack", "stack100", "hstack", "hstack100", "stackarea", "longterm", "capacity"]);
+  /** 合計にできるか（積み上げの形で、列に段がある答え） */
+  const stackable = (p, d) => !!d && STACKS.has(p.visual) && !p.link && ((d.dims || {}).cols || []).length > 0;
+  function flatAnswer(d) {
+    const nr = d.dims.rows.length;
+    return { ...d, dims: { ...d.dims, cols: [] }, cells: d.cells.filter((x) => x.c.length === 0), orders: (d.orders || []).slice(0, nr), labels: (d.labels || []).slice(0, nr) };
+  }
+  function chart(box, p, d0, W, H) {
+    const d = p._flat && stackable(p, d0) ? flatAnswer(d0) : d0;
     const { m: m0, s } = modelOf(p, d);
     if (!m0.rows.some((r) => r.type === "data")) { box.innerHTML = '<p class="dp-empty">当たる行がありません（条件・期間を見直してください）</p>'; return ""; }
     let m = m0, note = "";
@@ -270,7 +282,7 @@
     }
     // 凡例を描く高さ（列の段・値が 2 つ以上のときだけ。低いパネルでは出さない）
     const fm = p.fmt || {};
-    const wantLegend = fm.legend !== "none" && (m.nc > 0 || d.measures.length > 1 || ["bubble", "diag45", "xbar", "violin", "waterfall"].includes(kind)) && H >= 150 && kind !== "donut" && kind !== "treemap";
+    const wantLegend = fm.legend !== "none" && (m.nc > 0 || d.measures.length > 1 || ["bubble", "diag45", "xbar", "violin", "waterfall", "longterm", "capacity"].includes(kind)) && (H >= 150 || (H >= 90 && LONG.has(kind))) && kind !== "donut" && kind !== "treemap";
     const gh = Math.max(60, H - (wantLegend ? 20 : 0));
     const colors = seriesColors(p), pal = ST.paletteOf(fm);
     const r0 = (d.dims.rows || [])[0], few = m.nr === 1 && m.nc === 0 && r0 && !r0.column.startsWith("@") && !C.isTimeDim(r0) && m0.rows.filter((r) => r.type === "data").length <= 8;   // 描けた行でなく全部の行で決める（版 3.120.0: 窓が狭いと行を減らして色が替わった）
@@ -281,15 +293,19 @@
     const cols = link && !(fm.palette) ? d.measures.map((x, j) => ROLE_COLOR[x.role] || colors[j % colors.length]) : colors;
     // 列の段の種類（厚・薄など 8 つまで）の系列は名前で決まる色（集計表と同じ。色の組を選んだ・別のデータと合わせたときは今までの色）
     const catColor = !link && !pal && !p._facetColor ? C.fewColors(d.dims.cols, m0.cols.filter((c) => c.type === "data").map((c) => m0.colName(c))) : null;
-    const out = C.draw(kind, { m, d, s, W, H: gh, measName, dimName: (x) => dimName(x, p), label: (c) => c, compact: true, colors: cols, rowColor, catColor, fmt: fm, oneAxis: link, drill: true });
+    const out = C.draw(kind, { m, d, s, W, H: gh, measName, dimName: (x) => dimName(x, p), label: (c) => c, compact: true, colors: cols, rowColor, catColor, fmt: fm, oneAxis: link, drill: true, flat: !!p._flat });
     if (!p._facetColor) { drawn.set(p.id, new Map(out.used || [])); drawnSer.set(p.id, new Map(out.ser || [])); }
     // スタイル（版 3.69.0。角丸・グラデーション・枠だけ・淡い塗り・影・太い線）: 系列・項目の色で塗った印だけに当てる
     if (fm.style) out.svg = ST.apply(out.svg, fm.style, [...cols, ...(out.used || []).map((x) => x[1])]);
     const sideOk = out.side && (kind === "donut" ? W - (Math.min(gh / 2 - 6, W / 2 - 8, 160) * 2 + 16) >= 150 : W >= 760);
-    const legend = wantLegend ? `<div class="dp-legend">${(out.legend || "").replace(/<small class="pv-cnote">[\s\S]*?<\/small>/g, "")}</div>` : "";
+    // 長期推移・設備の実力で凡例が下のとき: 下の知らせ（※10月は途中 など）を凡例と同じ行に入れ、図の高さを 1 行分空ける（採点 2 回目の指摘 3: 1280 で下の図が低い）
+    // 凡例は下（長期推移・設備の実力の既定。参考画像の並び。採点「長期推移」3 回目で決めた H2）
+    const legBottom = fm.legend === "bottom" || (LONG.has(kind) && (!fm.legend || fm.legend === "auto"));
+    const lowLeg = LONG.has(kind) && legBottom && H < 260;   // 高いパネルは下の行のまま（凡例の行に入らず切れるので）
+    const legend = wantLegend ? `<div class="dp-legend">${lowLeg ? (out.legend || "").replace(/<small class="pv-cnote">/g, '<small class="pv-cnote dp-lnote">') : (out.legend || "").replace(/<small class="pv-cnote">[\s\S]*?<\/small>/g, "")}</div>` : "";
     const cls = `dp-chart${fm.grid === false ? " no-grid" : ""}${fm.size ? ` fs-${fm.size}` : ""}`;
-    box.innerHTML = fm.legend === "bottom" ? `<div class="${cls}">${out.svg}${sideOk ? out.side : ""}</div>${legend}` : `${legend}<div class="${cls}">${out.svg}${sideOk ? out.side : ""}</div>`;
-    return [note, out.note || ""].filter(Boolean).join("・");   // 形からの知らせ（ウォーターフォールの「計の棒は出しません」など）も下に
+    box.innerHTML = legBottom ? `<div class="${cls}">${out.svg}${sideOk ? out.side : ""}</div>${legend}` : `${legend}<div class="${cls}">${out.svg}${sideOk ? out.side : ""}</div>`;
+    return [note, lowLeg && wantLegend ? "" : out.note || ""].filter(Boolean).join("・");   // 形からの知らせ（ウォーターフォールの「計の棒は出しません」など）も下に
   }
 
   /* ---- 表（集計表と同じ表を、字と行の高さを詰めて収める） ---- */
@@ -562,7 +578,7 @@
     box.innerHTML = `<div class="dp-facets" style="--fc:${cols}">${shown.map((f, i) => `<section class="dp-facet" data-i="${i}"><h4 title="${esc(f.name)}">${esc(f.name)}</h4><div class="dp-fbox"></div></section>`).join("")}</div>`;
     // 縦軸は全部の小さな図で同じ（設備どうしを高さで比べられる。2026-10-dashlink の採点）。色は重ねるときのその設備の色
     const fm0 = p.fmt || {}, j = Math.min((p.body || {}).chartAt || 0, ((d.measures || []).length || 1) - 1);
-    const leafMax = (a) => { const nr = a.dims.rows.length, nc = a.dims.cols.length; return Math.max(0, ...a.cells.filter((c) => c.r.length === nr && c.c.length === (nc && ["time", "stack", "stack100", "hstack", "hstack100", "stackarea"].includes(p.visual) ? 0 : nc)).map((c) => +c.v[j] || 0)); };
+    const leafMax = (a) => { const nr = a.dims.rows.length, nc = a.dims.cols.length; return Math.max(0, ...a.cells.filter((c) => c.r.length === nr && c.c.length === (nc && STACKS.has(p.visual) ? 0 : nc)).map((c) => +c.v[j] || 0)); };
     const top = Math.max(...shown.map((f) => leafMax(f.answer)));
     const pal = seriesColors(p), base = (n, i) => (fm0.colors || {})[n] || pal[(i + 1) % pal.length];
     const one = (f, i) => ({ ...p, esplit: "", _facetColor: base(f.name, i), fmt: { ...fm0, legend: fm0.legend || (kpiLike ? "none" : ""), ...(fm0.ymax == null && top > 0 && !kpiLike && p.visual !== "none" ? { ymax: top } : {}) } });
@@ -663,6 +679,6 @@
   const periodNFor = (old, kind) => { const u = PERIOD_N[kind]; if (!u) return old && old.n ? old.n : 7;
     const ou = PERIOD_N[old && old.kind]; return ou && ou[0] === u[0] ? periodN({ kind, n: old.n }) : u[2]; };
 
-  window.DashPanels = { withOther, trimRows, PERIOD_KINDS, PERIOD_N, periodN, periodWord, periodNInput, periodNFor, ROLE_COLOR, render, calcd, autoUnit, board, notes, periodText, measName, headName, dimName, md, colorOf, kindOf, groupTitle, unitOf, boardKeys, boardTree, NONE_GROUP, SOURCE_COLOR, PALETTES, seriesColors, drawnColor: (id, name) => (drawn.get(id) || new Map()).get(name),
+  window.DashPanels = { stackable, flatAnswer, withOther, trimRows, PERIOD_KINDS, PERIOD_N, periodN, periodWord, periodNInput, periodNFor, ROLE_COLOR, render, calcd, autoUnit, board, notes, periodText, measName, headName, dimName, md, colorOf, kindOf, groupTitle, unitOf, boardKeys, boardTree, NONE_GROUP, SOURCE_COLOR, PALETTES, seriesColors, drawnColor: (id, name) => (drawn.get(id) || new Map()).get(name),
     drawnSeries: (id, name) => (drawnSer.get(id) || new Map()).get(name) || null };
 })();

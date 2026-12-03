@@ -467,7 +467,7 @@
   function fitInfo(s) {
     const r0 = s.rows[0], ms = s.measures.length ? s.measures : [{ agg: "count" }];
     return { rows: s.rows.length, cols: s.cols.length, meas: ms.length, numMeas: ms.filter((m) => m.column && isNum(m.column)).length,
-      addMeas: ms.filter((m) => C.ADDITIVE.has(m.agg)).length, additive: C.ADDITIVE.has(ms[0].agg), time: !!r0 && C.isTimeDim(r0), bin: !!r0 && r0.part === "bin" };
+      addMeas: ms.filter((m) => C.ADDITIVE.has(m.agg)).length, additive: C.ADDITIVE.has(ms[0].agg), time: !!r0 && C.isTimeDim(r0), month: !!r0 && C.isMonthDim(r0), bin: !!r0 && r0.part === "bin" };
   }
   function paintChartPop() {
     const el = popOf("chart"); if (!el) return;

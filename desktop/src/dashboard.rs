@@ -1353,8 +1353,23 @@ pub fn drill(cx: &Ctx, body: &[u8]) -> Option<(u16, Value)> {
     let num = |k: &str, dflt: usize| d.get(k).and_then(Value::as_u64).map(|x| x as usize).unwrap_or(dflt);
     let sort = Some(s_or(d.get("sort"))).filter(|x| !x.is_empty()).map(|c| (c, d.get("desc").is_some_and(json_truthy)));
     let keep = d.get("keep").filter(|k| k.is_array()).map(|k| arr(Some(k)).iter().map(keys).collect::<std::collections::HashSet<_>>());
-    let mut dr =
-        pivot::Drill { r: keys(&d["r"]), c: keys(&d["c"]), keep, m: num("m", 0), sort, offset: num("offset", 0), limit: num("limit", 500) };
+    // 行の鍵のどれか（版 3.136.0。長期推移の年の棒）。行の鍵の数の上限は明細の行の番号の上限と同じ（大きな本文で止まらない）
+    let rs = d
+        .get("rs")
+        .filter(|k| k.is_array())
+        .map(|k| arr(Some(k)).iter().take(pivot::DRILL_ROWIDS_MAX).map(keys).collect::<Vec<_>>())
+        .filter(|v| !v.is_empty());
+    let rs_span = s_or(d.get("span"));
+    let mut dr = pivot::Drill {
+        r: keys(&d["r"]),
+        c: keys(&d["c"]),
+        keep,
+        rs,
+        m: num("m", 0),
+        sort,
+        offset: num("offset", 0),
+        limit: num("limit", 500),
+    };
     let no = |why: &str| Some((200, json!({"unsupported": why})));
     let vis = s_or(p.get("visual"));
     if OPS_VISUALS.contains(&vis.as_str()) {
@@ -1421,12 +1436,24 @@ pub fn drill(cx: &Ctx, body: &[u8]) -> Option<(u16, Value)> {
     };
     // セルが無い（当たる行が無い）ときは、明細も 0 行なら同じ
     let empty = raw_v.is_null() && x["total"].as_u64() == Some(0);
-    let same = if dr.keep.is_some() || m["agg"] == "base" { Value::Null } else { json!(empty || close(&raw_v, &again_v)) };
+    // 年の棒（rs）: 足せる値だけ、その年の月のセルの計と比べる（ロット数・率の元は比べない）
+    let same = if dr.keep.is_some() || m["agg"] == "base" || (dr.rs.is_some() && raw_v.is_null()) {
+        Value::Null
+    } else {
+        json!(empty || close(&raw_v, &again_v))
+    };
     // 値の計算・見せ方・割る数（案の common_build の (6)）: 表の数と明細から数えた数の違いを言う
     if m["agg"] == "base" || m.get("per").is_some_and(json_truthy) {
         notes.push("割る数（稼働直・換算稼働日など）は勤務体系から数えるので、明細の行にはありません".into());
     }
-    if m.get("expr").is_some_and(json_truthy) && !close(&raw_v, &cell_v) {
+    if dr.rs.is_some() && !raw_v.is_null() {
+        let e = s_or(m.get("expr"));
+        notes.push(if e.is_empty() {
+            format!("棒の数は、明細から数えた数 {} を月の数で割った月平均です", num_text(&raw_v))
+        } else {
+            format!("棒の数は、明細から数えた数 {} に値の計算（{e}）を当て、月の数で割った月平均です", num_text(&raw_v))
+        });
+    } else if m.get("expr").is_some_and(json_truthy) && !close(&raw_v, &cell_v) {
         notes.push(format!(
             "表の数は値の計算（{}）を当てた数です（明細から数えた数 {} → {}）",
             s_or(m.get("expr")),
@@ -1474,6 +1501,20 @@ pub fn drill(cx: &Ctx, body: &[u8]) -> Option<(u16, Value)> {
     }
     for (i, k) in dr.c.iter().enumerate() {
         conds.push(json!({"what": s_or(dims["cols"][i].get("name")), "value": label(nr + i, k), "from": "cell"}));
+    }
+    if let Some(rs) = &dr.rs {
+        // 年の棒: その年の月（行の 1 段目の鍵）の始めと終わりと数
+        let mut ks: Vec<String> = rs.iter().filter_map(|r| r.first().cloned()).collect();
+        ks.sort();
+        ks.dedup();
+        let span = match (ks.first(), ks.last()) {
+            (Some(a), Some(z)) if a != z => format!("{}〜{}", label(0, a), label(0, z)),
+            (Some(a), _) => label(0, a),
+            _ => String::new(),
+        };
+        let what = s_or(dims["rows"][0].get("name"));
+        let value = if rs_span.is_empty() { span } else { format!("{rs_span}（{span}）") };
+        conds.push(json!({"what": what, "value": value, "from": "cell"}));
     }
     if dr.keep.is_some() {
         conds.push(json!({"what": "行", "value": "その他（上位に入らなかった行）", "from": "cell"}));
