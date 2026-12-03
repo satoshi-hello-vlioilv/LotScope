@@ -302,7 +302,9 @@
     // 凡例は下（長期推移・設備の実力の既定。参考画像の並び。採点「長期推移」3 回目で決めた H2）
     const legBottom = fm.legend === "bottom" || (LONG.has(kind) && (!fm.legend || fm.legend === "auto"));
     const lowLeg = LONG.has(kind) && legBottom && H < 260;   // 高いパネルは下の行のまま（凡例の行に入らず切れるので）
-    const legend = wantLegend ? `<div class="dp-legend">${lowLeg ? (out.legend || "").replace(/<small class="pv-cnote">/g, '<small class="pv-cnote dp-lnote">') : (out.legend || "").replace(/<small class="pv-cnote">[\s\S]*?<\/small>/g, "")}</div>` : "";
+    // 低い図の凡例の行は、入らない所を「…」にし、全部の字は title で（知らせが字の途中で切れた。採点 2026-12-longterm2）
+    const legTip = lowLeg && out.note ? ` title="${esc(out.note)}"` : "";
+    const legend = wantLegend ? `<div class="dp-legend"${legTip}>${lowLeg ? (out.legend || "").replace(/<small class="pv-cnote">/g, '<small class="pv-cnote dp-lnote">') : (out.legend || "").replace(/<small class="pv-cnote">[\s\S]*?<\/small>/g, "")}</div>` : "";
     const cls = `dp-chart${fm.grid === false ? " no-grid" : ""}${fm.size ? ` fs-${fm.size}` : ""}`;
     box.innerHTML = legBottom ? `<div class="${cls}">${out.svg}${sideOk ? out.side : ""}</div>${legend}` : `${legend}<div class="${cls}">${out.svg}${sideOk ? out.side : ""}</div>`;
     return [note, lowLeg && wantLegend ? "" : out.note || ""].filter(Boolean).join("・");   // 形からの知らせ（ウォーターフォールの「計の棒は出しません」など）も下に

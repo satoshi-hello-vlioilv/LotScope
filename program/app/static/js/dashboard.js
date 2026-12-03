@@ -125,7 +125,7 @@
   /** 見出しの「積み上げ｜合計」（設備の実力は「並べる｜全体」）。採点「長期推移」（2026-12-longterm）3 回目で決めた H2 */
   function flatCtl(p, a) {
     if (!canFlat(p, a) || S.edit) return "";
-    const on = flatOn(p.id), cap = p.visual === "capacity", w0 = cap ? "並べる" : "積み上げ", w1 = cap ? "全体" : "合計";
+    const on = flatOn(p.id), cap = p.visual === "capacity", w0 = cap ? "並べる" : "積み上げ", w1 = (cap ? "全体" : "合計") + (on && (window.__LTV2 || {}).note === "seg" ? "（一時的）" : "");
     const tip = cap ? "設備ごとに並べた実力を、一時的に全体（選んだ設備の出来高の計 ÷ 稼働の計）の 1 本にします。保存はされません"
       : "積み上げを一時的に合計（棒 1 本）にします。合計の棒を押すと、内訳をまとめた明細を開きます。保存はされません";
     return `<span class="db-flat" role="radiogroup" aria-label="棒の見せ方" title="${esc(tip)}"><button type="button" role="radio" aria-checked="${!on}" class="${on ? "" : "on"}" data-db-flat="0">${w0}</button><button type="button" role="radio" aria-checked="${on}" class="${on ? "on" : ""}" data-db-flat="1">${w1}</button></span>`;
@@ -391,8 +391,9 @@
     const qn = Q.chips(quickOf(p.id)).length;
     const filt = (width < NARROW || fold) && S.edit ? "" : `<button type="button" class="db-pbtn db-filt${qn ? " is-on" : ""}" data-db-filter aria-haspopup="dialog" title="このパネルだけを、設備・期間・値で絞ります（この PC の見え方）">`
       + `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12l-4.5 5.2V13l-3 1.2V8.2z"/></svg>${qn ? `絞り込み ${qn}` : "絞る"}</button>`;
+    const NOTE = (window.__LTV2 || {}).note || "split", hn = NOTE === "head" && flatOn(p.id) && canFlat(p, a) && !S.edit ? `<span class="db-flatnote db-flathead">${flatWord(p)}</span>` : "";
     return `${dot}<h3 title="${esc(titleOf(p))}">${titleHtml(p)}</h3><span class="db-sp"></span>`
-      + badge + flatCtl(p, a) + filt + tools;
+      + badge + hn + flatCtl(p, a) + filt + tools;
   }
   /* ---- 待っている様子（版 3.97.0。利用者の要望 2026-11-11。3 回目の採点で決めた I2。前は回る印・上の縁の進みの線・道具の行の棒の 3 つ）----
      印は 1 つ: 待っている間だけ、題の左のデータの色の点が、字の n/m と同じだけ満ちる 16px の円になる（n/m の無い段は輪だけ。
@@ -661,9 +662,11 @@
     }
     // 凡例の頭・図の角の切り替え（案の knob。見出しの物は headHtml）
     // 合計で見ている間は、パネルの中にも言葉で出す: 図の左上（図が空けた所〈.lt-flatroom〉）。低い図は凡例の行の頭に（図を下げない）
-    if (flatOn(id) && canFlat(p, a)) {
+    const NOTE = (window.__LTV2 || {}).note || "split";
+    if (flatOn(id) && canFlat(p, a) && NOTE === "sub") { subEl.insertAdjacentHTML("beforeend", ` <span class="db-flatnote db-flatsub">${flatWord(p)}</span>`); }
+    else if (flatOn(id) && canFlat(p, a) && (NOTE === "split" || NOTE === "above" || NOTE === "legend")) {
       const fnote = `<span class="db-flatnote">${flatWord(p)}</span>`, c0 = body.querySelector(".dp-chart"), L0 = body.querySelector(".dp-legend");
-      if (c0 && c0.querySelector(".lt-flatroom")) c0.insertAdjacentHTML("afterbegin", `<div class="db-flatline">${fnote}</div>`);
+      if (NOTE !== "legend" && c0 && c0.querySelector(".lt-flatroom")) c0.insertAdjacentHTML("afterbegin", `<div class="db-flatline">${fnote}</div>`);
       else if (L0) {        // 凡例の行に入らなければ「（一時的）」を外す（行の右の知らせを切らない。作った後の確かめ: 1280 の右下で「※10月は途中」が切れた）
         L0.insertAdjacentHTML("afterbegin", fnote);
         if (L0.scrollWidth > L0.clientWidth + 1) { const f = L0.querySelector(".db-flatnote"); f.textContent = flatWord(p).replace("（一時的）", ""); f.title = flatWord(p); }
