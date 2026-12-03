@@ -41,7 +41,8 @@ try {
   const openConv = async () => {
     if (!(await p.$("#masterOverlay:not(.hidden)"))) { await p.click("#masterBtn"); await p.waitForSelector("#masterOverlay:not(.hidden)"); }
     await p.waitForSelector('#masterTabs [data-tab="conv"]');
-    await p.evaluate(() => [...document.querySelectorAll("#masterTabs .tab")].find((b) => b.dataset.tab !== "conv")?.click()); await sleep(400);
+    const other = await p.$$eval("#masterTabs .tab", (bs) => bs.map((b) => b.dataset.tab).find((t) => t && t !== "conv"));   // 1 度ほかのタブへ（masterTab で待ってから押す）
+    if (other) await masterTab(p, other, 400);
     await masterTab(p, "conv"); await p.waitForSelector("[data-cv-save]"); await sleep(800);
   };
   const pick = async (name) => { await p.evaluate((n) => [...document.querySelectorAll("[data-cv-pick]")].find((b) => b.querySelector("b")?.textContent === n)?.click(), name); await sleep(700); };

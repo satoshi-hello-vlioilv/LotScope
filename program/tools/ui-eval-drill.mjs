@@ -13,6 +13,8 @@
 // ⑨ 右・左に続く列（版 3.127.0）: 表の上の札「あと n 列 ›」「‹ 前 n 列」の n が見出しの位置で数えた外の列の数・細い送り棒・押すと列の区切りで送る・
 //    札の箱とどの見出しのセルの字の箱も重ならず、見えている列の見出しの字が切れず覆われない（作った後の採点の重なり −5 を直した）
 // ⑩ 色の意味（版 3.127.0）: 範囲の札と組みに使った列は、押したパネルの橙と別の色（橙は押した所だけ）
+// ⑪ 道具の行の知らせ（版 3.135.0。1 つ目の大きさだけ）: 読めなかった知らせ（start の失敗）も 6 秒で消え、後に回した知らせ（sayLater）が続いて出る・
+//    編集中は後に回した知らせを出さず、編集を終えると出す
 // 全部合えば終了コード 0。
 import { launch, sleep, parseView, waitDash } from "./ui-harness.mjs";
 
@@ -86,6 +88,38 @@ const truth = (p) => p.evaluate(async () => {
   const by = (f) => (d.rows || []).filter(f).length;
   return { all: (d.rows || []).length, L1: by((r) => eq(r) === "L-1"), CR1: by((r) => eq(r) === "CR1"), hold: by((r) => r["仕掛区分"] === "保留") };
 });
+
+/** ⑪ 道具の行の知らせ（版 3.135.0 の作った後の採点の割れ b）: 後に回した知らせ（明細の知らせ・sayLater）が出ないままにならない・編集中は出さない */
+async function sayChecks(p) {
+  const B = "試しの後に回した知らせ";
+  const now = () => p.evaluate(() => Dashboard._msg());
+  // ダッシュボードを読めなかった知らせ（start の失敗）も 6 秒で消え、その後に回した知らせが続いて出る（前は S.msg を直に書き、次の知らせまで出なかった）
+  await p.evaluate(() => Dashboard._sayReset());
+  await p.evaluate(() => {
+    window.__realFetch = window.fetch;
+    window.fetch = (u, o) => (String(u).split("?")[0] === "/api/dashboards" ? Promise.resolve(new Response(JSON.stringify({ error: "試しの読めない" }), { status: 500 })) : window.__realFetch(u, o));
+    Dashboard.deactivate(); Dashboard.activate();
+  });
+  await p.waitForFunction(() => /試しの読めない/.test(Dashboard._msg().msg), null, { timeout: 5000 }).catch(() => {});
+  const failed = await now();
+  await p.evaluate((t) => { window.fetch = window.__realFetch; Dashboard._sayLater(t); }, B);
+  const queued = await now();
+  await p.waitForFunction((t) => Dashboard._msg().msg === t, B, { timeout: 9000 }).catch(() => {});
+  const after = await now();
+  check("⑪ 読めなかった知らせも 6 秒で消え、後に回した知らせが続いて出る", /試しの読めない/.test(failed.msg) && queued.later.includes(B) && after.msg === B && !after.later.length, { failed, queued, after });
+  // 編集中は後に回した知らせを出さず、編集を終えて描き直したときに出す
+  await p.evaluate(() => Dashboard._sayReset());
+  await p.click("#dashBar [data-db-editmode]");
+  await p.evaluate((t) => Dashboard._sayLater(t), B);
+  await sleep(6600);                                   // 編集に入った知らせ（6 秒）が消えた後
+  const inEdit = await now();
+  check("⑪ 編集中は後に回した知らせを出さない（知らせが消えても）", inEdit.edit && inEdit.msg !== B && inEdit.later.includes(B), inEdit);
+  await p.click("#dashBar [data-db-leave]");
+  await p.waitForFunction((t) => Dashboard._msg().msg === t, B, { timeout: 3000 }).catch(() => {});
+  const left = await now();
+  check("⑪ 編集を終えると、後に回した知らせが出る", !left.edit && left.msg === B && !left.later.length, left);
+  await p.evaluate(() => Dashboard._sayReset());
+}
 
 const app = await launch();
 try {
@@ -301,6 +335,7 @@ try {
     // ④ 覚えた見え方に明細が無い（一時的）
     const saved = await p.evaluate(async () => { await TPA.saveUiState?.(); const s = await (await fetch("/api/ui-state")).json(); const keys = JSON.stringify(s); return keys.includes("rowid") || keys.includes("DashDrill") || /"dr":/.test(keys); });   // 覚えてよいのは初めの知らせを出したかの印（tpa.drill.hint）だけ
     check("④ 明細は覚えない（画面の覚えに明細が無い）", !saved, saved);
+    if (view === VIEWS[0]) await sayChecks(p);
     await p.context().close();
   }
   check("頁のエラーが無い", !errors.length, errors);

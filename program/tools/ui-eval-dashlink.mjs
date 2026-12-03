@@ -12,7 +12,7 @@
 // ⑥ 画面の印刷・ハードコピー: アプリのメニューに 3 つ・どの画面（ダッシュボード・品質異常・マスタ管理）も窓の大きさの PNG になる（白紙でない）
 //    印刷は、印刷の時だけ画面の画像（#hcPrint）を出す CSS
 // 頁の誤りが無いこと。全部合えば終了コード 0。
-import { launch, sleep, parseView, waitDash } from "./ui-harness.mjs";
+import { launch, sleep, parseView, waitDash, masterTab } from "./ui-harness.mjs";
 
 const fails = [];
 const check = (name, ok, got) => { console.log(`${ok ? "OK " : "NG "} ${name}${ok ? "" : `: ${JSON.stringify(got).slice(0, 600)}`}`); if (!ok) fails.push(name); };
@@ -131,7 +131,7 @@ try {
   check("⑥ 印刷の時だけ画面の画像（#hcPrint）を出す CSS がある", printCss, printCss);
 
   // ④ 設備グループのマスタ（マスタ管理を開いている）
-  await click(p, '#masterTabs [data-tab="egroups"]');
+  await masterTab(p, "egroups");
   await p.waitForSelector("[data-eg-save]", { timeout: 15000 }); await sleep(800);
   const server = await p.evaluate(async () => (await (await fetch("/api/masters/equipgroups")).json()).equipments);
   const chips = await p.$$eval("[data-eg-eq]", (xs) => xs.map((x) => x.dataset.egEq));

@@ -71,19 +71,20 @@ const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 /** 子に渡す環境: 一時の置き場を TMPDIR・TEMP・TMP に（node の os.tmpdir・Python の tempfile・Chromium は、Linux は TMPDIR、Windows は TEMP・TMP を読む） */
 export const workEnv = (env, tmp) => ({ ...env, TMPDIR: tmp, TEMP: tmp, TMP: tmp });
 /** 置き場を残す理由（desktop/src/test_work.rs の keep_reason と同じ順: 落ちた → TPA_KEEP_WORK=1 → 残さない〈null〉） */
-export const keepWhy = (failed, env = process.env) => (failed ? "落ちた" : env.TPA_KEEP_WORK === "1" ? "TPA_KEEP_WORK=1" : null);
-/** 置き場に本が残した物の名（node-compile-cache は node が自分で作る物なので数えない） */
-export const leftovers = (tmp) => { try { return fs.readdirSync(tmp).filter((f) => f !== "node-compile-cache").sort(); } catch { return []; } };
+export const keepWhy = (failed, env = process.env) => (failed ? "試験が落ちた" : env.TPA_KEEP_WORK === "1" ? "TPA_KEEP_WORK=1" : null);
+/** 置き場に本が残した物の名（node-compile-cache は node が自分で作る物なので数えない。tpa-ev-* は harness が落ちた回・TPA_KEEP_WORK=1 の回に
+    わざと残すファイルの置き場なので数えない〈版 3.135.0 の作った後の採点の割れ c〉） */
+export const leftovers = (tmp) => { try { return fs.readdirSync(tmp).filter((f) => f !== "node-compile-cache" && !/^tpa-ev-/.test(f)).sort(); } catch { return []; } };
 /** 本が終わった後の置き場を片づける → { kept, why, left, note }。残す理由があれば残して道を言う。無ければ消し、消し損ねたら wait だけ待って
     1 度消し直し（Windows の開いたままのファイル）、それでも残れば道を言う */
 export async function settleWork(tmp, failed, env = process.env, wait = 500) {
   const left = leftovers(tmp);
   const why = keepWhy(failed, env);
-  if (why) return { kept: fs.existsSync(tmp), why, left, note: fs.existsSync(tmp) ? `一時フォルダを残しました（${why}）: ${tmp}` : "" };
+  if (why) return { kept: fs.existsSync(tmp), why, left, note: fs.existsSync(tmp) ? `試験の作業場所を残しました（${why}）: ${tmp}` : "" };
   const rm = () => { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* 下で確かめる */ } };
   rm();
   if (fs.existsSync(tmp)) { await sleep(wait); rm(); }
-  if (fs.existsSync(tmp)) return { kept: true, why: "消せなかった", left, note: `一時フォルダを消せませんでした（開いたままのファイル）: ${tmp}` };
+  if (fs.existsSync(tmp)) return { kept: true, why: "消せなかった", left, note: `試験の作業場所を消せませんでした（開いたままのファイル）: ${tmp}` };
   return { kept: false, why: null, left, note: "" };
 }
 /** node で args を流す（cwd・本ごとの一時の置き場 tmp）→ { code, signal, text, work }。本ごとに自分のプロセスの組（detached）で起こし、本が終わったら
@@ -169,7 +170,7 @@ async function main() {
   fs.writeFileSync(path.join(o.out, "table.md"), [
     `# ui-all（相手 ${o.server}）`, "",
     `本 ${sum.total}・終了コード 0 が ${sum.pass}・0 でない ${sum.fail}（基準でも落ちていた「前から」${sum.failOld}・この相手だけ ${sum.failNew}）・${sum.minutes} 分`, "",
-    "| 本 | 終了コード | 秒 | 相手 | OK 行 | NG 行 | 基準の終了コード | 分け | 通った本が置き場に残した物 | 残した一時フォルダ |", "|---|---|---|---|---|---|---|---|---|---|", ...rows, ""].join("\n"));
+    "| 本 | 終了コード | 秒 | 相手 | OK 行 | NG 行 | 基準の終了コード | 分け | 通った本が置き場に残した物 | 残した作業場所 |", "|---|---|---|---|---|---|---|---|---|---|", ...rows, ""].join("\n"));
   // 落ちた本は、記録の頭の数行と NG・誤りの行をここにも出す（版 3.131.0。CI の ui-eval の仕事が落ちたとき、成果物を開かずに仕事の記録だけで読めるように。
   // 前は PR 137 の CI で drill・sources が落ちても、NG の行の中身がどこにも出なかった）
   for (const r of results.filter((x) => x.code !== 0)) {
@@ -179,7 +180,7 @@ async function main() {
     for (const l of [...lines.slice(0, 5), "…", ...bad.slice(0, 40)]) console.log(`  ${l.slice(0, 1500)}`);
   }
   const kept = results.filter((r) => r.tmp);
-  if (kept.length) { console.log(`一時フォルダを残した本 ${kept.length}:`); for (const r of kept) console.log(`  ${r.name}: ${r.tmp}`); }
+  if (kept.length) { console.log(`作業場所を残した本 ${kept.length}:`); for (const r of kept) console.log(`  ${r.name}: ${r.tmp}`); }
   console.log(`SUMMARY server=${sum.server} total=${sum.total} pass=${sum.pass} fail=${sum.fail} failOld=${sum.failOld} failNew=${sum.failNew} minutes=${sum.minutes}`);
   process.exit(sum.fail ? 1 : 0);
 }

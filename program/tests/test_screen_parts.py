@@ -142,8 +142,12 @@ def books():
 # 本が一時の置き場を自分で作る書き方（版 3.135.0。前は xl-・pv-・mk-・tpa-cvb-・tpa-convio- が /tmp に残った。一時の置き場を作るのは ui-harness.mjs の係だけ:
 # 持ち主の印つきの作業フォルダ ownedWork・落ちた回だけ書き出す keepFile・引数の無い出力フォルダ outDir）
 TEMP_USES = [("mkdtempSync", re.compile(r"\bmkdtempSync\b")), ("os.tmpdir()", re.compile(r"\btmpdir\(")), ("download.saveAs", re.compile(r"\.saveAs\("))]
-# マスタ管理のタブを描かれるのを待たずに押す書き方（版 3.135.0。ui-eval-unify・qualitygroup が揺れた。harness の masterTab は待ってから押す）
-TAB_NOWAIT = re.compile(r"""querySelector\(\s*[`'"]#masterTabs \[data-tab=[^\n]*?\)\??\.click\(\)""")
+# マスタ管理のタブを masterTab を通らずに押す書き方（版 3.135.0。ui-eval-unify・qualitygroup が揺れた。harness の masterTab は待ってから押す）。
+# 版 3.135.0 の作った後の採点の割れ e: 前は querySelector('#masterTabs [data-tab=…]').click() の形だけを見て、p.click('#masterTabs …')・
+# querySelectorAll('#masterTabs .tab').find(…).click()・本の中の押す係（click(p, '#masterTabs …')）を見なかった。今は 1 つの文（; で区切る）の中に
+# #masterTabs を含む字と click があれば止める（読むだけ〈$$eval・textContent〉・待つだけ・masterTab(p, 名) は当たらない）。ui-harness.mjs は本でないので見ない
+TAB_SEL = re.compile(r"""[`'"][^`'"\n]*#masterTabs[^`'"\n]*[`'"]""")
+TAB_CLICK = re.compile(r"\bclick\b")
 
 
 def temp_offenders(texts):
@@ -151,7 +155,8 @@ def temp_offenders(texts):
 
 
 def tab_offenders(texts):
-    return [(name, m.group(0)) for name, text in texts.items() for m in TAB_NOWAIT.finditer(text)]
+    return [(name, seg.strip()) for name, text in texts.items() for line in text.splitlines() for seg in line.split(";")
+            if TAB_SEL.search(seg) and TAB_CLICK.search(seg)]
 
 
 class BookWatch(unittest.TestCase):
@@ -182,6 +187,30 @@ class BookWatch(unittest.TestCase):
         texts["ui-eval-unify.mjs"] = texts["ui-eval-unify.mjs"].replace(
             a, 'await p.evaluate((t) => document.querySelector(`#masterTabs [data-tab="${t}"]`).click(), tab); await sleep(900);')
         self.assertEqual([n for n, _ in tab_offenders(texts)], ["ui-eval-unify.mjs"])
+
+    def test_other_ways_to_click_a_tab_without_waiting_are_found(self):
+        """変異（版 3.135.0 の作った後の採点の割れ e）: masterTab を通らずに押す書き方は、どれも止まる"""
+        bad = [
+            'await p.click(\'#masterTabs [data-tab="conv"]\');',
+            'await p.evaluate(() => [...document.querySelectorAll("#masterTabs .tab")].find((b) => b.dataset.tab !== "conv")?.click());',
+            'await click(p, \'#masterTabs [data-tab="egroups"]\');',
+            'await p.locator("#masterTabs .tab", { hasText: "変換表" }).click();',
+            'await p.$eval(`#masterTabs [data-tab="${t}"]`, (b) => b.click());',
+        ]
+        for i, line in enumerate(bad):
+            with self.subTest(line=line):
+                self.assertEqual(len(tab_offenders({f"b{i}": f"const x = 1;\n  {line}\n"})), 1)
+
+    def test_good_ways_are_not_stopped(self):
+        """良い書き方（masterTab・読むだけ・待つだけ・ほかの物を押す）は止めない"""
+        good = [
+            'await masterTab(p, "conv"); await p.waitForSelector("[data-cv-save]");',
+            'await p.waitForSelector(\'#masterTabs [data-tab="conv"]\'); await masterTab(p, "conv");',
+            'const other = await p.$$eval("#masterTabs .tab", (bs) => bs.map((b) => b.dataset.tab).find((t) => t && t !== "conv")); if (other) await masterTab(p, other);',
+            'const t = await p.evaluate(() => document.querySelector("#masterTabs .tab.active")?.dataset.tab);',
+            'const n = await p.$(\'#masterTabs [data-tab="paths"]\'); await p.click("#masterBtn");',
+        ]
+        self.assertEqual(tab_offenders({"g": "\n".join(good)}), [])
 
 
 @unittest.skipUnless(shutil.which("node"), "node がありません")

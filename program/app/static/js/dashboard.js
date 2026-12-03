@@ -272,6 +272,7 @@
     // 版 3.135.0: 急がない知らせ（sayLater）。ほかの知らせ（「ダッシュボード『…』を作りました」など）を出している間は、その知らせが消えてから出す
     // （前は 0.6 秒後に上書きし、作った知らせが読めなかった）。出したときに印を付ける（後に回している間に閉じても、初めての 1 回を失わない）
     else if (window.DashDrill && !DashDrill.hintSeen() && !S.hintQueued && S.layout.panels.length) { S.hintQueued = true; setTimeout(() => sayLater("数（表のセル・棒・数字）を押すと、その数の元の行（明細）を一時的に見られます", () => DashDrill.markHint()), 600); }
+    if (!S.edit) sayNext();                              // 編集中に後に回した知らせは、編集を終えて描き直したときに出す
     g.style.setProperty("--rows", S.layout.rows);
     g.style.gridTemplateRows = rowTemplate(g);
     const ids = new Set(S.layout.panels.map((p) => p.id));
@@ -704,15 +705,21 @@
     w.innerHTML = D.barHtml(sliceState(), sliceInfo());
     if (w.scrollWidth > w.clientWidth + 1) w.innerHTML = D.compactHtml(sliceState(), sliceInfo());
   }
-  // 道具の行の知らせ（6 秒で消える）。消えたとき（say("") でも）、後に回した急がない知らせ（sayLater）があれば次に出す（版 3.135.0）
-  const say = (t) => {
+  // 道具の行の知らせ（6 秒で消える）。消えたとき（say("") でも）、後に回した急がない知らせ（sayLater）があれば次に出す（版 3.135.0）。
+  // 知らせの欄はここだけで書く（S.msg を直に書くと 6 秒の消しが置かれず、後に回した知らせが次の say まで出ない。版 3.135.0 の作った後の採点の割れ b）
+  function say(t) {
     S.msg = t || ""; const m = document.querySelector("#dashBar .db-msg"); if (m) m.textContent = S.msg; clearTimeout(say.t);
     if (t) say.t = setTimeout(() => say(""), 6000);
-    else if (say.later.length) { const [next, shown] = say.later.shift(); say(next); if (shown) shown(); }
-  };
+    else sayNext();
+  }
   say.later = [];
-  /** 急がない知らせ: 知らせの欄が空なら今出し、ほかの知らせを出している間は、その知らせが消えてから出す（上書きして読めなくしない）。shown は出したときに呼ぶ */
-  const sayLater = (t, shown) => { if (S.msg) say.later.push([t, shown]); else { say(t); if (shown) shown(); } };
+  /** 後に回した知らせを 1 つ出す: 知らせの欄が空で、編集中でないときだけ（編集中は出さずに、編集を終えて描き直したとき〈paint〉へ回す） */
+  function sayNext() {
+    if (S.msg || S.edit || !say.later.length) return;
+    const [next, shown] = say.later.shift(); say(next); if (shown) shown();
+  }
+  /** 急がない知らせ: 知らせの欄が空なら今出し、ほかの知らせを出している間・編集中は、後に回す（上書きして読めなくしない）。shown は出したときに呼ぶ */
+  const sayLater = (t, shown) => { say.later.push([t, shown]); sayNext(); };
 
   /* ---------------- 浮かぶ面（ダッシュボードを選ぶ・名前を付けて保存・1 枚の表の条件） ---------------- */
   let popEl = null, popOff = null;
@@ -1461,7 +1468,7 @@
       const ds = setDash(), m = mem();
       if (!S.layout) open(ds.length && !ds.some((x) => String(x.id) === String(m.id)) ? ds[0].id : m.id);
       else { paint(); refresh(false); }
-    } catch (e) { S.msg = String(e.message || e); paint(); }
+    } catch (e) { say(String(e.message || e)); paint(); }   // say を通す（6 秒で消え、後に回した知らせが続いて出る）
     S.loading = false;
   }
 
@@ -1539,6 +1546,9 @@
     _state: () => ({ id: S.id, edit: S.edit, layout: TPA.clone(S.layout), answers: Object.fromEntries([...S.answers].map(([k, v]) => [k, v.d || { error: v.err }])) }),
     _asked: (id) => { const p = panelOf(id); return p ? asked(p) : null; },   // 評価関数（ui-eval-drill.mjs）: 数を尋ねた組み（版 3.126.0）
     _dirty: () => dirty(),
+    // 評価関数（ui-eval-drill.mjs）から: 道具の行の知らせ（版 3.135.0。後に回した知らせが出ないままにならない・編集中は出さない）
+    _say: (t) => say(t), _sayLater: (t) => sayLater(t), _msg: () => ({ msg: S.msg, later: say.later.map((x) => x[0]), edit: S.edit }),
+    _sayReset: () => { say.later.length = 0; say(""); },
   };
 })();
 

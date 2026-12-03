@@ -1676,9 +1676,13 @@
    "why": "版 3.135.0: マスタ管理のタブを描かれるのを待たずに押す（querySelector('#masterTabs [data-tab=…]').click()）と、窓が見えた直後にタブがまだ無く投げる（ui-eval-unify・qualitygroup が揺れた）。本は harness の masterTab（描かれるのを待ってから押す）を使う",
    "mutation": "版 3.135.0 に流した: ca00c46 の program/tools で見張りを流す → dashboard-more・numwarn・pathfit・qualitygroup・qualitytab・recommend・skiprows（4 か所）・srclist・unify の 12 か所で落ちる。試験の中の変異 test_a_book_that_clicks_a_tab_without_waiting_is_found（ui-eval-unify.mjs に前の押し方を戻す → 1 か所）"
   },
+  "program/tests/test_screen_parts.py#test_other_ways_to_click_a_tab_without_waiting_are_found": {
+   "why": "版 3.135.0 の作った後の採点の割れ e: マスタ管理のタブを masterTab を通らずに押す書き方は、querySelector(…).click() の形だけでなく p.click('#masterTabs …')・querySelectorAll('#masterTabs .tab')…find(…).click()・本の中の押す係（click(p, '#masterTabs …')）・locator(…).click()・$eval(…, (b) => b.click()) も止める（1 つの文の中に #masterTabs を含む字と click）。良い書き方（masterTab・読むだけ・待つだけ・ほかの物を押す）は test_good_ways_are_not_stopped が止めないことを見る",
+   "mutation": "版 3.135.0 の割れ e の直しに流した: 前の見張り（querySelector の形の正規表現）に戻すと、5 つの書き方のどれも当たらず 5 件の subTest が落ちる。f55c254 の program/tools では ui-eval-convbackup（querySelectorAll…find…click）・ui-eval-dashlink（click(p, '#masterTabs …')）の 2 か所で test_books_wait_for_the_master_tabs が落ちた（masterTab に替えた）"
+  },
   "program/tests/test_screen_parts.py#test_each_book_gets_a_work_folder_that_is_kept_only_when_it_fails": {
-   "why": "版 3.135.0（採点「評価関数の一時フォルダ」の案 D）: ui-all.mjs が本ごとの一時の置き場を TMPDIR・TEMP・TMP で渡し、通れば消し、落ちた回・TPA_KEEP_WORK=1・打ち切りの回は残して道を言う（desktop/src/test_work.rs の keep_reason と同じ順）。作り物の子（node -e）で ui-all-tmp-check.mjs が確かめる",
-   "mutation": "版 3.135.0 に流した: ca00c46 の ui-all.mjs（TPA_UI_ALL）で流す → runInWork が無く「投げずに終わる」が NG で落ちる（終了コード 1）。試験の中の変異 test_a_work_folder_that_is_not_removed_is_found（settleWork から消す所を外す → ① 0 で終わる → 置き場は消える が NG で落ちる）"
+   "why": "版 3.135.0（採点「評価関数の一時フォルダ」の案 D）: ui-all.mjs が本ごとの一時の置き場を TMPDIR・TEMP・TMP で渡し、通れば消し、落ちた回・TPA_KEEP_WORK=1・打ち切りの回は残して道を言う（desktop/src/test_work.rs の keep_reason と同じ順）。作り物の子（node -e）で ui-all-tmp-check.mjs が確かめる。版 3.135.0 の作った後の採点の割れ a・c・d も見る: ⑥ 残した知らせの言葉と理由が test_work.rs と同じ（試験の作業場所を残しました（試験が落ちた）: 道）・⑦ harness がわざと残す tpa-ev-* は「通った本が置き場に残した物」に数えない・残すファイルの名に拡張子・⑧ harness の sweepStale が前の版の dashwait の形（中の owner）も持ち主の PID が居ないときだけ消す",
+   "mutation": "版 3.135.0 に流した: ca00c46 の ui-all.mjs（TPA_UI_ALL）で流す → runInWork が無く「投げずに終わる」が NG で落ちる（終了コード 1）。試験の中の変異 test_a_work_folder_that_is_not_removed_is_found（settleWork から消す所を外す → ① 0 で終わる → 置き場は消える が NG で落ちる）。割れ a・c・d の直しに流した（TPA_UI_ALL・TPA_UI_HARNESS に写しを渡す）: ui-all.mjs の知らせを前の「一時フォルダを残しました」に戻す → ②③ が落ちる・harness の知らせを戻す → ⑥ が落ちる・leftovers から tpa-ev- の除きを外す → ⑦ が落ちる・keptName の拡張子を足す所を外す → ⑦ が落ちる・sweepStale から前の形の枝を外す → ⑧ が落ちる（tpa-dashwait-aaaa1 が残る）・読めない・空・数でない印を消す形にする → ⑧ が落ちる（空・abc の印の物を消す）"
   }
  }
 }
