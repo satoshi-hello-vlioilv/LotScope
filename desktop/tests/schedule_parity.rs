@@ -321,7 +321,6 @@ fn schedule_matches_table() {
     drop(live);
     unsafe { std::env::remove_var("TRANSFER_APP_CONFIG") };
     bk.finish();
-    let _ = std::fs::remove_dir_all(&base);
     assert!(bad.is_empty(), "{} 件の食い違い:\n{}", bad.len(), bad.join("\n"));
 }
 

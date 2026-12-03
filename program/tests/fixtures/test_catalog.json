@@ -1637,6 +1637,10 @@
   "desktop/src/main.rs#the_dev_server_route_answers_like_the_product_router": {
    "why": "版 3.133.0 の作った後の採点の割れ 1: 製品の振り分けと開発用サーバーの本文の書いた時刻（updated_at）は、秒の境の揺れ（差が 2 秒以内）だけを揃えて比べ、日付・時・時差のずれや 2 秒より大きい差は食い違いとして落とす（前は時刻を丸ごと伏せ、ずれが見えなかった）",
    "mutation": "版 3.133.0 に流した: main.rs の settle_at の差の確かめ（(a - b).abs() <= 2）を外していつも揃える形にする → bin:LotScope の tests::the_dev_server_route_answers_like_the_product_router が FAILED（本の頭の『3 秒の差は揃えず落とす』の確かめで落ちる）"
+  },
+  "desktop/src/lot.rs#removing_the_test_work_stops_the_mirrors": {
+   "why": "版 3.134.0: 写しの係（mirror.rs の DbMirror）の裏の糸に止める口が無く、試験が作業場所を消した後も、周回の終わりの <キー>.state.json の書き込み（write_json_atomic の create_dir_all）が db_cache を作り直し、通った回も /tmp/da-lot-* などを残した。試験の片づけ（Lot::remove_test_work・tests/common.rs の Work〈mirror::stop_under〉）が止める印を立て、糸の終わりを待ってから消す。印を見るのは周回の頭・refresh の頭・record（試験は wake で次の周回を起こし、周回と同じ道の refresh をその場で通すので、眠って待たない）",
+   "mutation": "版 3.134.0 に流した: mirror.rs の DbMirror::is_stopped をいつも false にする（止める印を見ない前の形）→ lib の lot::tests::removing_the_test_work_stops_the_mirrors が 3 回流して 3 回とも FAILED（消した作業場所に local/db_cache/lot_list.state.json と work_log/work_log_k1.state.json が作り直される）。戻すと 3 回とも ok"
   }
  }
 }

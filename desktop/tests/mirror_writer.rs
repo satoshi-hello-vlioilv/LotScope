@@ -85,7 +85,6 @@ fn does_not_copy_while_the_writer_is_publishing() {
     std::fs::remove_file(&mark).unwrap();
     assert_eq!(m.refresh()["updated"], true);
     assert_eq!(version_of(&m.read_path().unwrap()), 0);
-    let _ = std::fs::remove_dir_all(&work);
 }
 
 /// 写しと DataRelay の公開がぶつかる場面を、毎回同じ順に必ず起こす（6 回とも、読み手が元を開いて写している最中に入れ替えを試みる）。
@@ -131,5 +130,4 @@ fn publishing_never_goes_pending_and_copies_are_whole() {
         6 - replaced_while_open
     );
     assert!(writer_marks(&remote).is_empty(), "書きかけが残らない");
-    let _ = std::fs::remove_dir_all(&work);
 }

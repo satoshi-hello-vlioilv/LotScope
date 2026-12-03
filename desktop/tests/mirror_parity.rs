@@ -157,6 +157,5 @@ fn rust_mirrors_like_python() {
         }
     }
     bk.finish();
-    let _ = std::fs::remove_dir_all(&work);
     assert!(bad.is_empty(), "{} / {} 歩が食い違いました:\n{}", bad.len(), steps.len(), bad.join("\n"));
 }

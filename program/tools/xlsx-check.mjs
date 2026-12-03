@@ -30,7 +30,10 @@ const sheets = [
   { name: "桁", rows: [["設備", "重量t", "本数"], ["CR1", 972.3654, 1234.4], ["CR2", 17.9824, 5]], digits: [null, 1, 0] },
 ];
 const bytes = await ctx.XlsxWriter.build(sheets);
-const out = process.argv[2] || path.join(fs.mkdtempSync(path.join(os.tmpdir(), "xlsx-")), "check.xlsx");
+// 出力の場所を渡さないときは自分で作った一時フォルダに書き、終わるとき（落ちた回も）に消す（版 3.134.0。前は /tmp に xlsx-* を毎回 1 つ残した）
+const tmp = process.argv[2] ? null : fs.mkdtempSync(path.join(os.tmpdir(), "xlsx-"));
+if (tmp) process.on("exit", () => fs.rmSync(tmp, { recursive: true, force: true }));
+const out = process.argv[2] || path.join(tmp, "check.xlsx");
 fs.writeFileSync(out, bytes);
 const py = String.raw`
 import json, sys, zipfile, xml.etree.ElementTree as ET
@@ -87,6 +90,6 @@ for (const [k, v] of Object.entries(want)) {
 }
 console.log(`空のセルは書かない: B3=${JSON.stringify(got.B3)}`, got.B3 == null ? "OK" : "NG");
 if (got.B3 != null) ng++;
-console.log(`${(bytes.length / 1024).toFixed(0)} KB → ${out}`);
+console.log(`${(bytes.length / 1024).toFixed(0)} KB → ${tmp ? "一時フォルダ（終わると消す）" : out}`);
 console.log(ng ? `FAILED ${ng}` : "OK");
 process.exit(ng ? 1 : 0);

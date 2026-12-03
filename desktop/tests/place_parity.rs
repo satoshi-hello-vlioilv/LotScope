@@ -301,7 +301,6 @@ fn master_place_matches_table() {
     let min_steps = if cfg!(windows) { 74 } else { 76 };
     assert!(steps >= min_steps && moved >= 4, "歩が少ない: {steps}・{delegated}・{moved}");
     bk.finish();
-    let _ = std::fs::remove_dir_all(&base);
     assert!(bad.is_empty(), "{} 件の食い違い:\n{}", bad.len(), bad.join("\n"));
 }
 

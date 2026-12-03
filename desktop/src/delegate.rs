@@ -30,6 +30,13 @@ pub fn set_dir(dir: PathBuf) {
     STATE.lock().unwrap_or_else(|e| e.into_inner()).dir = Some(dir);
 }
 
+/// 記録の置き場を外す（版 3.134.0。試験だけ）: 置き場はプロセスに 1 つなので、試験が消した置き場を、同じプロセスのほかの試験の
+/// note() の書き込み（flush_locked の create_dir_all）が作り直していた。外した後は数えるだけで書かない
+#[cfg(test)]
+fn clear_dir() {
+    STATE.lock().unwrap_or_else(|e| e.into_inner()).dir = None;
+}
+
 fn today() -> String {
     chrono::Local::now().format("%Y-%m-%d").to_string()
 }
@@ -131,6 +138,10 @@ mod tests {
         let m = unanswered_map();
         assert!(m.is_object() && m["unanswered GET /api/x"].as_u64().unwrap() >= 1, "{m}");
         assert!(m.as_object().unwrap().keys().all(|k| k.starts_with("unanswered")), "{m}");
+        clear_dir();
         let _ = std::fs::remove_dir_all(&d);
+        note("bundle_seed");
+        flush();
+        assert!(!d.exists(), "置き場を外した後の数えは書かない（消した置き場を作り直さない）");
     }
 }

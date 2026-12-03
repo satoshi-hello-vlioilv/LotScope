@@ -277,7 +277,6 @@ fn master_writes_match_python() {
         }
     }
     bk.finish();
-    let _ = std::fs::remove_dir_all(&base);
     assert!(bad.is_empty(), "{} 件の食い違い:\n{}", bad.len(), bad.join("\n"));
 }
 
@@ -346,7 +345,6 @@ fn numbers_the_window_cannot_keep_are_refused() {
         let v: Value = serde_json::from_slice(&std::fs::read(&share).unwrap()).unwrap();
         assert_eq!(v["revision"], json!(want), "版 {rev}");
     }
-    let _ = std::fs::remove_dir_all(&work);
 }
 
 /// 錠の「あと約 n 秒」は、錠を置いた時刻の秒の端数で決まる（版 3.115.0 の PR #115 の CI の直しの再現）。期限は秒まで書き
@@ -383,7 +381,6 @@ fn the_seconds_left_on_a_lock_depend_on_the_fraction_of_the_second() {
     let (n19, n20) = (late.iter().filter(|x| **x == 19).count(), late.iter().filter(|x| **x == 20).count());
     eprintln!("秒の終わりぎわ（端数 {frac}）で置いた錠 {tries} 回: 19 が {n19} 回・20 が {n20} 回");
     assert_eq!(n19 + n20, tries, "19 か 20 のどちらか: {late:?}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// 2 つの置き場の Store を同じ糸で使っても、錠の置き場が混ざらない（Python の _where は MasterStore ごと）。
@@ -431,5 +428,4 @@ fn shared_always_matches_table() {
     bk.note("shared", "shared", &json!(rs));
     assert_eq!(rs, py);
     bk.finish();
-    let _ = std::fs::remove_dir_all(&base);
 }

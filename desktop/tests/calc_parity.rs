@@ -63,7 +63,6 @@ fn calc_matches_table() {
             }
         }
     }
-    let _ = std::fs::remove_dir_all(&base);
     println!("窓が答えた {answered}");
     assert!(answered >= 1200, "窓が答えた数が少ない: {answered}");
     // 乱数の事例（変異 M2 を捕まえる歩）は場面ごとに残す

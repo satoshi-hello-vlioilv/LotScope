@@ -97,6 +97,5 @@ fn reads_seed_the_same_masters_as_python() {
     eprintln!("窓が答えた道 {answered}・任せた道 {delegated}・Python が置いたファイル {seeded}");
     assert!(answered >= 20 && seeded >= 80, "場面が足りない: 答えた {answered}・置いた {seeded}");
     bk.finish();
-    let _ = std::fs::remove_dir_all(&base);
     assert!(bad.is_empty(), "{} 件の食い違い:\n{}", bad.len(), bad.join("\n"));
 }

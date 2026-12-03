@@ -173,7 +173,6 @@ fn pivot_answers_like_python() {
         }
     }
     assert!(n >= 200, "値の計算の事例が足りません: {n}");
-    let _ = std::fs::remove_dir_all(&work);
     bk.finish();
     assert!(bad.is_empty(), "{} 通りが食い違いました:\n{}", bad.len(), bad.join("\n"));
 }

@@ -360,6 +360,14 @@ impl Lists {
         }
     }
 
+    /// 作業実績・データ元の全部の写しの係に止める印を立てる（版 3.134.0。試験の片づけ。Lot::remove_test_work）
+    #[cfg(any(test, feature = "testing"))]
+    pub fn stop_mirrors(&self) -> Vec<Arc<DbMirror>> {
+        let mut v = self.work.stop_all();
+        v.extend(self.src.stop_all());
+        v
+    }
+
     /// 受け身の Python からの「写して」（{prefix, key, remote, interval, stale}）
     pub fn notice(&self, v: &Value) {
         if v["event"] == "schedule" {

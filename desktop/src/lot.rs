@@ -1618,13 +1618,23 @@ impl Lot {
 
     /// 試験の作業場所を消す（版 3.133.0 の作った後の採点の割れ 2）: 心拍の裏の糸が書き終えるのを待って（最大 10 秒）から消し、
     /// 消し損ねたら少し待って 1 度だけ消し直す。試験の片づけの係（main.rs の Work・下の lib の試験の Clean）が Drop から呼ぶので、
-    /// 試験が落ちた回も作業場所（/tmp/da-*）が残らない
+    /// 試験が落ちた回も作業場所（/tmp/da-*）が残らない。
+    /// 版 3.134.0: 写しの係（品質・作業実績・データ元の全部）にも止める印を立て、背景の糸が終わるのを同じ期限で待ってから消す
+    /// （前は止める口が無く、周回の終わりの <キー>.state.json の書き込みが消した db_cache を作り直していた）
     #[cfg(any(test, feature = "testing"))]
     pub fn remove_test_work(&self, dir: &std::path::Path) {
+        let mut mirrors = self.lists.stop_mirrors();
+        if let Some(m) = self.mirror.lock().unwrap().clone() {
+            m.stop();
+            mirrors.push(m);
+        }
+        // 束から外れた係（元を替えて置いて行った係も周回を続ける）も、作業場所の下に書く物は止める
+        crate::mirror::stop_under(dir, std::time::Duration::ZERO);
         let t0 = std::time::Instant::now();
-        while self.presence_beating() && t0.elapsed() < std::time::Duration::from_secs(10) {
+        while (self.presence_beating() || mirrors.iter().any(|m| m.running())) && t0.elapsed() < std::time::Duration::from_secs(10) {
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
+        crate::mirror::stop_under(dir, std::time::Duration::from_secs(10).saturating_sub(t0.elapsed()));
         if std::fs::remove_dir_all(dir).is_err() && dir.exists() {
             std::thread::sleep(std::time::Duration::from_millis(100));
             let _ = std::fs::remove_dir_all(dir);
@@ -2129,6 +2139,54 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// 試験の片づけが写しの係を止める（版 3.134.0。目録 guards の mirror-stop）: 品質（lot_list）と作業実績の写しの係を起こした Lot の
+    /// 作業場所を remove_test_work で消し、wake() で次の周回を起こして、周回と同じ道（refresh）をこの糸で通す（眠って待たない）。
+    /// 止める印を見ない形（前の形）では、周回の終わりの <キー>.state.json の書き込み（write_json_atomic の create_dir_all）が
+    /// 消した db_cache を作り直して落ちる。直した形では作業場所は 0 のまま
+    #[test]
+    fn removing_the_test_work_stops_the_mirrors() {
+        let dir = std::env::temp_dir().join(format!("da-lot-stop-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let src = fixture(&dir);
+        let lot = Lot::new(dir.join("local").join("db_cache"));
+        let ask =
+            || Ok(json!({"source": src.display().to_string(), "refresh_seconds": 60, "stale_hours": 36, "table": "", "page_size": 500}));
+        let (st, v) = lot.handle_with("GET", "/api/lotlist", "page=1", &ask).unwrap();
+        assert_eq!((st, v["source"]["mirrored"].as_bool()), (200, Some(true)), "{v}");
+        lot.notice(&json!({"id": 0, "event": "mirror", "prefix": "work_log", "key": "k1", "remote": src.display().to_string(), "interval": 60, "stale": 36}));
+        let q = lot.mirror.lock().unwrap().clone().expect("品質の写しの係");
+        let w = lot.lists.work.peek("k1").expect("作業実績の写しの係");
+        w.wait_first(Duration::from_secs(30));
+        let cache = dir.join("local").join("db_cache");
+        assert!(cache.join("lot_list.state.json").exists() && cache.join("work_log").join("work_log_k1.state.json").exists());
+        assert!(q.running() && w.running(), "背景の糸が動いている");
+        lot.remove_test_work(&dir);
+        assert!(!dir.exists(), "片づけで消える");
+        for m in [&q, &w] {
+            m.wake();
+            m.refresh();
+        }
+        let left: Vec<_> = walk(&dir);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(left.is_empty() && !dir.exists(), "止めた写しの係が、消した作業場所を作り直した: {left:?}");
+        assert!(!q.running() && !w.running(), "止める印で背景の糸が抜ける");
+    }
+
+    /// dir の下のファイルの道（無ければ空。試験の落ちた理由に出す）
+    fn walk(dir: &std::path::Path) -> Vec<PathBuf> {
+        let mut out = vec![];
+        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                out.extend(walk(&p));
+            } else {
+                out.push(p);
+            }
+        }
+        out
+    }
+
     #[test]
     fn calc_sorts_with_the_conversion_tables_of_the_settings() {
         // 計算列で並べ替える一覧（版 3.59.0）: 式の conv は設定の答えの変換表を引く。版が同じ間は読み解いた表を使い回し、版が変われば読み直す
@@ -2304,7 +2362,8 @@ mod tests {
         assert!(v["error"].as_str().unwrap().starts_with("作業実績のフォルダに届きません（"));
         let (st, v) = lot.handle_with("GET", "/api/worklog", "equip=d", &ask).unwrap();
         assert_eq!((st, v["kind"].as_str()), (503, Some("unreachable")), "写し終えていない係では見せない（前の写しが無い）: {v}");
-        let _ = std::fs::remove_dir_all(&dir);
+        // 写しの係を止めてから消す（版 3.134.0。止めないと周回の終わりの書き込みが db_cache を作り直す）
+        lot.remove_test_work(&dir);
     }
 
     #[test]
@@ -2691,7 +2750,8 @@ mod tests {
         let (st, v) = lot.handle_with("GET", "/api/lotlist", "", &down).unwrap();
         assert_ne!(v["kind"], json!("settings"), "品質の一覧は勤務体系を使わない: {st} {v}");
         assert_eq!(lot.sources_list().map(|(st, _)| st), Some(200), "データ元の並びは答える");
-        let _ = std::fs::remove_dir_all(&work);
+        // 写しの係を止めてから消す（版 3.134.0。止めないと周回の終わりの書き込みが db_cache を作り直す）
+        lot.remove_test_work(&work);
     }
 
     #[test]
@@ -3118,7 +3178,8 @@ mod tests {
             (200, json!(false), 2),
             "正規表現で足したグループも並ぶ"
         );
-        let _ = std::fs::remove_dir_all(&work);
+        // 写しの係を止めてから消す（版 3.134.0。止めないと周回の終わりの書き込みが db_cache を作り直す）
+        lot.remove_test_work(&work);
     }
 
     #[test]
@@ -3301,7 +3362,8 @@ mod tests {
         let (st, _) = no_settings("LotDsp", lot.handle_body_with("POST", "/api/lots/import-lotdsp", "", body.as_bytes(), &down));
         assert_eq!(st, 200);
         assert_eq!(asked.get(), 0, "Python に尋ねない");
-        let _ = std::fs::remove_dir_all(&work);
+        // 写しの係を止めてから消す（版 3.134.0。止めないと周回の終わりの書き込みが db_cache を作り直す）
+        lot.remove_test_work(&work);
     }
 
     #[test]
@@ -3366,7 +3428,8 @@ mod tests {
         assert_eq!(v["error"].as_str().unwrap().matches("data_sources.json").count(), 1, "ファイルごとに 1 つ: {v}");
         let (_, v) = lot.handle("GET", "/api/lotlist", "").unwrap();
         assert_ne!(v["kind"], "settings", "品質の一覧は断らない: {v}");
-        let _ = std::fs::remove_dir_all(&work);
+        // 写しの係を止めてから消す（版 3.134.0。止めないと周回の終わりの書き込みが db_cache を作り直す）
+        lot.remove_test_work(&work);
     }
 
     #[test]

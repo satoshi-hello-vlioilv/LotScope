@@ -125,7 +125,6 @@ fn operation_answers_like_python() {
         }
     }
     recount_after_refresh(&lot, &o, &mut bad);
-    let _ = std::fs::remove_dir_all(&work);
     assert!(
         total >= 150 && gantt >= 15 && abc >= 20 && fails >= 6 && phased >= 100,
         "組が足りません: {total} 通り・ガント {gantt}・ABC {abc}・失敗 {fails}・段の中 {phased}"

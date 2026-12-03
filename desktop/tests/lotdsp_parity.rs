@@ -231,7 +231,6 @@ fn lotdsp_matches_table() {
     println!("道 {steps} 歩・見えない Edge {} 場面", oracle["direct"].as_array().unwrap().len());
     assert!(steps >= 150, "歩が少ない: {steps}");
     bk.finish();
-    let _ = std::fs::remove_dir_all(&base);
     assert!(bad.is_empty(), "{} 件の食い違い:\n{}", bad.len(), bad.join("\n"));
 }
 
@@ -322,7 +321,6 @@ fn every_route_is_answered_by_the_window() {
         }
     }
     assert!(route_of("HEAD", "/lotdsp-link").is_some());
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// 本物の Chromium（ある PC だけ）で、見本の LotDsp（program/tests/fixtures/lotdsp_site_fake.html）を見えない Edge の係で読み、取り込める
@@ -399,5 +397,4 @@ fn a_real_browser_reads_the_fake_site() {
     d.shutdown();
     let left = temp_profiles(&tmp);
     assert!(left.is_empty(), "閉じたら一時プロファイルは消す: {left:?}");
-    let _ = std::fs::remove_dir_all(&base);
 }

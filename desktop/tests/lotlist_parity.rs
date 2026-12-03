@@ -73,7 +73,6 @@ fn rust_answers_like_python() {
             bad.push(format!("#{i} {case}: {d}"));
         }
     }
-    let _ = std::fs::remove_dir_all(&work);
     bk.finish();
     assert!(bad.is_empty(), "{} / {} 通りが食い違いました:\n{}", bad.len(), cases.len(), bad.join("\n"));
 }
