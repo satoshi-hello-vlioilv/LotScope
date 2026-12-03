@@ -780,7 +780,7 @@
       return `${ctx.measName(d.measures[j])} ${fmt(n)} ÷ ${CAP_BASE[o.per]} ${fmt(Math.round(dn * 100) / 100)}`; };
     const foot = [];
     bars.forEach((b, i) => {
-      const cx = xOf(i), bw = bwOf(b), past = b.kind === "past", op = past ? 0.5 : 0.92;
+      const cx = xOf(i), bw = bwOf(b), past = b.kind === "past", op = past ? 0.6 : 0.92;   // 過去の薄さ: 0.5 では薄い赤と薄い桃が近く見えた（採点 2026-12-longterm2 の 1 回目）
       const what = past ? (cap ? `${b.label}（${b.months} か月の合計から）` : `${b.label}の月平均（${b.months} か月）`) : b.label;
       if (group) {      // 設備の実力で系列が 2 つ以上: 並べる（率は足せない）
         const sw = bw / series.length;
@@ -837,9 +837,11 @@
       const short = `${l.short} ${vt(l.v)}`, w1 = (x) => textW(x, 11.5, 700) + 14;
       let lab = [t], tw = w1(t);
       if (tw > room) { lab = [short]; tw = w1(short); }
-      if (tw > room) { lab = [l.short, vt(l.v)]; tw = Math.max(w1(l.short), w1(vt(l.v))); }
+      // 短い名でも区画に入らなければ、札は描かず数を凡例の線の名に（2 段の札にしない。採点 2026-12-longterm2 の 1 回目: 1728 の右下で
+      //   「過去の直あたり／1.53」が 2 段に折れ、左下は 1 段で、同じ札の形がそろわなかった）
+      if (tw > room) { l.inLegend = true; return; }
       tw = Math.min(tw, W - pr - pl - 4);
-      const bh = lab.length > 1 ? 31 : 17;
+      const bh = 17;
       // 右の端 → 左の端（月の棒の無い所）の順に、線の上・下・もう一段上・下
       const ys = [y - bh - 3, y + 3, y - bh - 22, y + 22].map((v) => Math.max(pt - 12, Math.min(pt + ih - bh - 1, v)));
       const order = [x1 - tw - 6, l.x0 + 4];   // 区切りの破線の手前に余白

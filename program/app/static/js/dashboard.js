@@ -125,7 +125,7 @@
   /** 見出しの「積み上げ｜合計」（設備の実力は「並べる｜全体」）。採点「長期推移」（2026-12-longterm）3 回目で決めた H2 */
   function flatCtl(p, a) {
     if (!canFlat(p, a) || S.edit) return "";
-    const on = flatOn(p.id), cap = p.visual === "capacity", w0 = cap ? "並べる" : "積み上げ", w1 = (cap ? "全体" : "合計") + (on && (window.__LTV2 || {}).note === "seg" ? "（一時的）" : "");
+    const on = flatOn(p.id), cap = p.visual === "capacity", w0 = cap ? "並べる" : "積み上げ", w1 = (cap ? "全体" : "合計") + (on && ["seg", "segframe"].includes((window.__LTV2 || {}).note) ? "（一時的）" : "");
     const tip = cap ? "設備ごとに並べた実力を、一時的に全体（選んだ設備の出来高の計 ÷ 稼働の計）の 1 本にします。保存はされません"
       : "積み上げを一時的に合計（棒 1 本）にします。合計の棒を押すと、内訳をまとめた明細を開きます。保存はされません";
     return `<span class="db-flat" role="radiogroup" aria-label="棒の見せ方" title="${esc(tip)}"><button type="button" role="radio" aria-checked="${!on}" class="${on ? "" : "on"}" data-db-flat="0">${w0}</button><button type="button" role="radio" aria-checked="${on}" class="${on ? "on" : ""}" data-db-flat="1">${w1}</button></span>`;
@@ -663,7 +663,9 @@
     // 凡例の頭・図の角の切り替え（案の knob。見出しの物は headHtml）
     // 合計で見ている間は、パネルの中にも言葉で出す: 図の左上（図が空けた所〈.lt-flatroom〉）。低い図は凡例の行の頭に（図を下げない）
     const NOTE = (window.__LTV2 || {}).note || "split";
+    el.classList.toggle("is-flatframe", NOTE === "segframe" && flatOn(id) && canFlat(p, a));
     if (flatOn(id) && canFlat(p, a) && NOTE === "sub") { subEl.insertAdjacentHTML("beforeend", ` <span class="db-flatnote db-flatsub">${flatWord(p)}</span>`); }
+    else if (flatOn(id) && canFlat(p, a) && NOTE === "lead") { subEl.insertAdjacentHTML("afterbegin", `<span class="db-flatnote db-flatlead">${flatWord(p)}</span>`); }
     else if (flatOn(id) && canFlat(p, a) && (NOTE === "split" || NOTE === "above" || NOTE === "legend")) {
       const fnote = `<span class="db-flatnote">${flatWord(p)}</span>`, c0 = body.querySelector(".dp-chart"), L0 = body.querySelector(".dp-legend");
       if (NOTE !== "legend" && c0 && c0.querySelector(".lt-flatroom")) c0.insertAdjacentHTML("afterbegin", `<div class="db-flatline">${fnote}</div>`);
