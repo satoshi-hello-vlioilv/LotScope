@@ -16,7 +16,7 @@
 // 版 3.128.0（改良依頼 8。2 段の見出し）から: 品質データの名前は「品質データ」・既定のグループは「品質」（この評価関数は「-」でグループなしから始め、
 // 終わりに既定へ戻す）。グループのタブに「› 札の名前」は添えず、いま開いている札は見出しから続く 2 段目に見える（ui-eval-qualitytab.mjs）。
 // 全部合えば終了コード 0。
-import { launch, sleep, parseView, manySources } from "./ui-harness.mjs";
+import { launch, sleep, parseView, manySources, masterTab } from "./ui-harness.mjs";
 
 const fails = [];
 const check = (name, ok, got) => { console.log(`${ok ? "OK " : "NG "} ${name}${ok ? "" : `: ${JSON.stringify(got).slice(0, 1500)}`}`); if (!ok) fails.push(name); };
@@ -24,7 +24,7 @@ const items = (p) => p.evaluate(async () => (await (await fetch("/api/sources"))
 const lotOf = async (p) => (await items(p)).find((x) => x.key === "lot");
 const openSources = async (p) => {
   if (!(await p.$("#masterOverlay:not(.hidden)"))) { await p.click("#masterBtn"); await p.waitForSelector("#masterOverlay:not(.hidden)"); }
-  await p.evaluate(() => document.querySelector('#masterTabs [data-tab="sources"]').click()); await p.waitForSelector("#masterSettings tr.sr-row"); await sleep(700);
+  await masterTab(p, "sources"); await p.waitForSelector("#masterSettings tr.sr-row"); await sleep(700);
 };
 const closeMaster = async (p) => { await p.click("#masterCloseBtn").catch(() => {}); await sleep(500); };
 const rightClick = async (p, key) => {

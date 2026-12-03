@@ -13,7 +13,7 @@
 // ⑧ 要望「推奨にするとコメント欄でボタンが見切れる。コメント欄は無くて良い」（版 3.38.1）: 1728・1280 で、
 //    押した後も配っている版の行のボタンが表の枠と窓の中（切れない・字が折れない）
 // 全部合えば終了コード 0。
-import { launch, sleep, parseView } from "./ui-harness.mjs";
+import { launch, sleep, parseView, masterTab } from "./ui-harness.mjs";
 
 const fails = [];
 const check = (name, ok, got) => { console.log(`${ok ? "OK " : "NG "} ${name}${ok ? "" : `: ${JSON.stringify(got).slice(0, 400)}`}`); if (!ok) fails.push(name); };
@@ -114,8 +114,7 @@ try {
       });
       await page.click("#masterBtn"); await page.waitForSelector("#masterOverlay:not(.hidden)");
       // マスタ管理のタブは権限を読んでから並ぶ（窓の相手では、開いた直後にはまだ無いことがある。版 3.118.2）
-      await page.waitForSelector('#masterTabs [data-tab="release"]', { state: "attached" });
-      await page.evaluate(() => document.querySelector('#masterTabs [data-tab="release"]').click()); await sleep(1500);
+      await masterTab(page, "release", 1500);
       const row = () => page.evaluate(() => {
         const live = document.querySelector("#masterSettings tr.is-live");
         return { tags: live ? [...live.querySelectorAll(".m-chip")].map((c) => c.textContent) : [], acts: live ? [...live.querySelectorAll("button")].map((b) => b.textContent) : [],

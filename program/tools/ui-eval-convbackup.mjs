@@ -13,7 +13,7 @@
 //    ボタンと札の字が折れない・時点の札の名前が切れない・一覧の頭の下の状態とボタンが送らずに見える
 // ⑨ 権限: マスタ編集「部分的編集可」の人には 履歴と戻す・履歴 ▾ が無く、戻す・バックアップ・標準の道は 403。表の保存はできる（前のまま）
 // 全部合えば終了コード 0。
-import { launch, sleep, parseView, masterTab } from "./ui-harness.mjs";
+import { launch, sleep, parseView, masterTab, upload } from "./ui-harness.mjs";
 
 const fails = [];
 const check = (name, ok, got) => { console.log(`${ok ? "OK " : "NG "} ${name}${ok ? "" : `: ${JSON.stringify(got).slice(0, 700)}`}`); if (!ok) fails.push(name); };
@@ -41,7 +41,8 @@ try {
   const openConv = async () => {
     if (!(await p.$("#masterOverlay:not(.hidden)"))) { await p.click("#masterBtn"); await p.waitForSelector("#masterOverlay:not(.hidden)"); }
     await p.waitForSelector('#masterTabs [data-tab="conv"]');
-    await p.evaluate(() => [...document.querySelectorAll("#masterTabs .tab")].find((b) => b.dataset.tab !== "conv")?.click()); await sleep(400);
+    const other = await p.$$eval("#masterTabs .tab", (bs) => bs.map((b) => b.dataset.tab).find((t) => t && t !== "conv"));   // 1 度ほかのタブへ（masterTab で待ってから押す）
+    if (other) await masterTab(p, other, 400);
     await masterTab(p, "conv"); await p.waitForSelector("[data-cv-save]"); await sleep(800);
   };
   const pick = async (name) => { await p.evaluate((n) => [...document.querySelectorAll("[data-cv-pick]")].find((b) => b.querySelector("b")?.textContent === n)?.click(), name); await sleep(700); };
@@ -143,10 +144,8 @@ try {
   // ⑦ 取り込む前の確かめ
   const doc = { kind: "tpa-conversions", version: 1, items: (await api("/api/masters/conversions/export")).body.items };
   const ji = doc.items.find((x) => x.name === "地取区分"); ji.rows = ji.rows.slice(0, 2); doc.items = [ji];
-  const fs = await import("node:fs"), os = await import("node:os"), path = await import("node:path");
-  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "tpa-cvb-")), "imp.json"); fs.writeFileSync(f, JSON.stringify(doc));
   const [chooser] = await Promise.all([p.waitForEvent("filechooser"), p.click("[data-cv-import]")]);
-  await chooser.setFiles(f); await p.waitForSelector(".cv-imp"); await sleep(300);
+  await chooser.setFiles(upload("imp.json", doc)); await p.waitForSelector(".cv-imp"); await sleep(300);   // ファイルは置かずにバイト列で（版 3.135.0）
   const imp = await p.$eval(".cv-imp", (x) => x.textContent);
   check("⑦ 取り込む前に 5 行 → 2 行（3 行が消える）・ほかの表は変えない・履歴に残す", /地取区分」5 行 → 2 行（3 行が消える）/.test(imp) && /ほかの \d+ 表は変えません/.test(imp) && /履歴に残します/.test(imp), imp);
   await p.click("[data-cv-impno]"); await sleep(300);

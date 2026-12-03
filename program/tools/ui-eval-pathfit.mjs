@@ -6,7 +6,7 @@
 // ④ 開いた欄の入力欄（グループの欄も）が潰れていない
 // ① 窓の上下左右が頁の中（OK・やめるに届く）② 欄（行）を覆わない（窓は欄の上か下）③ 開いたあと後ろを送っても、窓は頁の中・欄に付いていく
 // 全部合えば終了コード 0。
-import { launch, sleep, parseView, manySources } from "./ui-harness.mjs";
+import { launch, sleep, parseView, manySources, masterTab } from "./ui-harness.mjs";
 
 const fails = [];
 const check = (name, ok, got) => { console.log(`${ok ? "OK " : "NG "} ${name}${ok ? "" : `: ${JSON.stringify(got).slice(0, 400)}`}`); if (!ok) fails.push(name); };
@@ -26,7 +26,7 @@ try {
     p.on("pageerror", (e) => errors.push(e.message));
     await manySources(p, true); await sleep(500);
     await p.click("#masterBtn"); await p.waitForSelector("#masterOverlay:not(.hidden)");
-    await p.evaluate(() => document.querySelector('#masterTabs [data-tab="sources"]').click());
+    await masterTab(p, "sources");
     await p.waitForSelector("#masterSettings tr.sr-row"); await sleep(600);
     const key = await p.evaluate(() => (document.querySelectorAll("#masterSettings tr.sr-row[data-group='台帳']")[2] || {}).dataset?.key);
     await p.click(`#masterSettings [data-sr-edit="${key}"]`); await sleep(500);

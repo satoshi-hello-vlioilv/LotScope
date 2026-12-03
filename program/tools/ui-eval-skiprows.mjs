@@ -24,7 +24,7 @@
 //    TPA_UI_SHARE で撮る）。消した後の一言は中身つきのまま、タブを替えたとき（押す・キー・goTab）とマスタ管理を閉じたときに消える
 // ⑩ 版 3.113.0: 作業実績の登録（データ元の「実績」の欄の「設備」の段）の表の要約の段にも同じ札（表でない行・版の読めない行。押すと同じ面）
 // 撮る出力フォルダを渡すと、各所の画像（skip-<所>-<大きさ>.png。面を開いた所は skip-<所>-open-<大きさ>.png）を置く。全部合えば終了コード 0。
-import { launch, sleep, parseView, openOld } from "./ui-harness.mjs";
+import { launch, sleep, parseView, openOld, masterTab } from "./ui-harness.mjs";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -239,7 +239,7 @@ async function backPart(p, tag) {
   const closed = await p.evaluate(() => ({ master: !!document.querySelector("#masterOverlay:not(.hidden)"), toast: !!document.querySelector(".tpa-toast") }));
   check(`⑨ ${tag} 札で Esc を押すとマスタ管理を閉じ、一言も消える`, !closed.master && !closed.toast, closed);
   await p.click("#masterBtn"); await p.waitForSelector("#masterOverlay:not(.hidden)"); await sleep(600);
-  await p.evaluate(() => document.querySelector('#masterTabs [data-tab="equipment"]')?.click()); await sleep(900);
+  await masterTab(p, "equipment", 900);
   // 一言は中身（id・設備名）つきのまま、タブをキーで替えると消える・goTab で移っても消える
   await p.evaluate(() => TPA.toast("✓ 設備マスタの 18 行目（id 'x'・設備名 '壊れた設備'）を消しました。", { rest: "読めない行は残り 1" }));
   const kept = await p.evaluate(() => document.querySelector(".tpa-toast")?.textContent || "");
@@ -262,7 +262,7 @@ async function placeWords() {
         const tag = `${view.width}x${view.height}`;
         const p = await app2.newPage("light", view);
         await p.click("#masterBtn"); await p.waitForSelector("#masterOverlay:not(.hidden)"); await sleep(600);
-        await p.evaluate(() => document.querySelector('#masterTabs [data-tab="equipment"]')?.click()); await sleep(1200);
+        await masterTab(p, "equipment", 1200);
         const band = await p.evaluate(() => document.querySelector("#masterPlace")?.textContent || "");
         const has = !!(await p.$(".master-place .tpa-skip"));
         check(`⑨ ${tag} ${mode}: 帯に置き場（${mode === "shared" ? "共有" : "共有に届きません"}）と読めない行の札`, has && (mode === "shared" ? /共有/.test(band) : /共有に届きません/.test(band)), band);
@@ -337,7 +337,7 @@ async function presetsPart(p, tag) {
 
 async function masterPart(p, tag) {
   await p.click("#masterBtn"); await p.waitForSelector("#masterOverlay:not(.hidden)"); await sleep(600);
-  await p.evaluate(() => document.querySelector('#masterTabs [data-tab="equipment"]')?.click()); await sleep(900);
+  await masterTab(p, "equipment", 900);
   const band = await p.evaluate(() => {
     const c = document.querySelector(".master-place .tpa-skip"), go = document.querySelector("#masterPlaceGo"); if (!c) return null;
     const a = c.getBoundingClientRect(), b = go.getBoundingClientRect();
@@ -434,7 +434,7 @@ async function masterPart(p, tag) {
   }
   // ⑧ データ元の面: 見出しは 1 段の「この画面の行（一覧・読みでは使っています）」、止めている事は面の下の小さな字（太字でない）
   if (await p.$(".tpa-menu")) await closeMenu(p);
-  await p.evaluate(() => document.querySelector('#masterTabs [data-tab="sources"]')?.click());
+  await masterTab(p, "sources");
   // 帯の札が移った先（データ元）の札に替わるまで待ってから押す（版 3.110.0 の作った後の採点の割れ 4。前は 1.2 秒で押し、帯が 5 秒ごとの
   // 見直しまで設備マスタの札のままだと設備マスタの面が開いた）
   const bandSrc = await p.waitForFunction(() => /^⚠ データ元の読めない行/.test(document.querySelector(".master-place .tpa-skip")?.textContent || ""), null, { timeout: 2000 })

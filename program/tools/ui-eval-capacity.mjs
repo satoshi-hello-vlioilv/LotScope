@@ -1,6 +1,6 @@
 // 設備の実力（基準の数。版 3.103.0）の評価関数。本物の画面（開発用サーバー）で、1728・1536×864・1280×720 の 3 つの大きさで確かめる。
 //
-//   node program/tools/ui-eval-capacity.mjs [出力フォルダ]
+//   node program/tools/ui-eval-capacity.mjs [出力フォルダ]（無ければ一時の置き場に新しく作って道を言う。ui-all.mjs は本の出力フォルダを渡す）
 //
 // 数の答えは、app を使わない独立の答え（tools/capacity-truth.py: 作業実績のファイルを自分で読み、作業開始の日時から勤務体系で作業日と直を決めて数える）。
 //   1. 設備の実力（直近 14 日）のパネル: 設備ごとの 重量÷稼働直・稼働率・稼働直 と総計（Σ分子÷Σ分母）が独立の答えと同じ。表の字（24.5t/直・21%・9直）も同じ数
@@ -21,13 +21,11 @@
 //   （名前と決め方が 1 行・切れない）・組むパネル・当てる・やめる・題の欄・カラムの欄と重ならない・↑↓・Home・End（押せない項目は飛ばす）
 // 終了コード 0 で OK。
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { launch, sleep, waitDash, PROGRAM, CAP_LAYOUT, STATES } from "./ui-harness.mjs";
+import { launch, sleep, waitDash, PROGRAM, CAP_LAYOUT, STATES, outDir } from "./ui-harness.mjs";
 
-const OUT = path.resolve(process.argv[2] || path.join(os.tmpdir(), "ui-eval-capacity"));
-fs.mkdirSync(OUT, { recursive: true });
+const OUT = outDir(process.argv[2], "ui-eval-capacity-");
 const VIEWS = [{ width: 1728, height: 1152 }, { width: 1536, height: 864 }, { width: 1280, height: 720 }];
 const NOW = "2026-10-03 10:00:00";      // 開発用サーバーの「いま」（開発用サーバーの場面の DASHBOARD_NOW〈ui_window_scene.py の NOW・前の Python の開発用サーバー〉: 試験データの翌日の 10 時）
 let bad = 0, ok = 0;

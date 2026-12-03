@@ -12,9 +12,14 @@
   formula_regex_cases.json の js・jsWhy 欄が、いまの画面の式の答えと同じ（formula-parity.mjs・formula-regex-js.mjs。版 3.119.0 の作った後の直し 1:
   前は app を import する試験が同じ所を見ていた）。片割れの代用字は表の {"utf16": [単位]} の形にそろえて比べる
 - ルールで作る列（static/js/lotlist-rules.js の formulaOf。版 3.123.0）: 事例の表 rule_formula_cases.json の式が画面の作る式と同じで、
-  その式の答えと一覧のセルの道（ルールの判定）の答えが、人が書いた答えと同じ（rule-formula-check.mjs。窓は cargo test --test rule_formula_cases）"""
+  その式の答えと一覧のセルの道（ルールの判定）の答えが、人が書いた答えと同じ（rule-formula-check.mjs。窓は cargo test --test rule_formula_cases）
+- ui-all.mjs の本ごとの一時の置き場（版 3.135.0）: 作り物の子で、通れば消える・落ちれば残して道を言う・TPA_KEEP_WORK=1 は残す（ui-all-tmp-check.mjs）
+- 評価関数の本の静的な見張り（版 3.135.0。node は要らない）: 本（ui-harness.mjs を import する .mjs）は一時の置き場を自分で作らない
+  （mkdtempSync・os.tmpdir()・download.saveAs が無い。ダウンロード・取り込みは harness の download・upload でバイト列のまま）・
+  マスタ管理のタブを描かれるのを待たずに押さない（querySelector('#masterTabs [data-tab=…]').click() が無い。harness の masterTab を使う）"""
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -120,6 +125,116 @@ class ScreenParts(unittest.TestCase):
             p.write_text(mutated, encoding="utf-8")
             cases, got = regex_answers({"TPA_LIST_FORMULA": str(p)})
             self.assertTrue(any(c["js"] != g["js"] for c, g in zip(cases, got)), "regexRisk を替えても落ちない")
+
+
+def books():
+    """評価関数の本（ui-all.mjs の tools と同じ決め: ui-harness.mjs を import する program/tools の .mjs。道具そのもの・ui-all・ui-diff を除く）→ {名: 字}"""
+    out = {}
+    for f in sorted(TOOLS.glob("*.mjs")):
+        if f.name in ("ui-harness.mjs", "ui-all.mjs", "ui-diff.mjs"):
+            continue
+        text = f.read_text(encoding="utf-8")
+        if re.search(r"""from\s+["']\./ui-harness\.mjs["']|import\(["']\./ui-harness\.mjs["']\)""", text):
+            out[f.name] = text
+    return out
+
+
+# 本が一時の置き場を自分で作る書き方（版 3.135.0。前は xl-・pv-・mk-・tpa-cvb-・tpa-convio- が /tmp に残った。一時の置き場を作るのは ui-harness.mjs の係だけ:
+# 持ち主の印つきの作業フォルダ ownedWork・落ちた回だけ書き出す keepFile・引数の無い出力フォルダ outDir）
+TEMP_USES = [("mkdtempSync", re.compile(r"\bmkdtempSync\b")), ("os.tmpdir()", re.compile(r"\btmpdir\(")), ("download.saveAs", re.compile(r"\.saveAs\("))]
+# マスタ管理のタブを masterTab を通らずに押す書き方（版 3.135.0。ui-eval-unify・qualitygroup が揺れた。harness の masterTab は待ってから押す）。
+# 版 3.135.0 の作った後の採点の割れ e: 前は querySelector('#masterTabs [data-tab=…]').click() の形だけを見て、p.click('#masterTabs …')・
+# querySelectorAll('#masterTabs .tab').find(…).click()・本の中の押す係（click(p, '#masterTabs …')）を見なかった。今は 1 つの文（; で区切る）の中に
+# #masterTabs を含む字と click があれば止める（読むだけ〈$$eval・textContent〉・待つだけ・masterTab(p, 名) は当たらない）。ui-harness.mjs は本でないので見ない
+TAB_SEL = re.compile(r"""[`'"][^`'"\n]*#masterTabs[^`'"\n]*[`'"]""")
+TAB_CLICK = re.compile(r"\bclick\b")
+
+
+def temp_offenders(texts):
+    return [(name, what) for name, text in texts.items() for what, pat in TEMP_USES if pat.search(text)]
+
+
+def tab_offenders(texts):
+    return [(name, seg.strip()) for name, text in texts.items() for line in text.splitlines() for seg in line.split(";")
+            if TAB_SEL.search(seg) and TAB_CLICK.search(seg)]
+
+
+class BookWatch(unittest.TestCase):
+    def test_books_do_not_make_temp_folders(self):
+        texts = books()
+        self.assertGreaterEqual(len(texts), 70, "本の見つけ方が壊れた")
+        self.assertEqual(temp_offenders(texts), [], "本が一時の置き場を自分で作る（harness の download・upload・outDir・ownedWork を使う）")
+
+    def test_a_book_that_makes_a_temp_folder_is_found(self):
+        """変異: ui-eval-excel.mjs に前の mkdtemp・saveAs を戻すと落ちる"""
+        texts = books()
+        self.assertEqual(texts["ui-eval-excel.mjs"].count("download(p, click)"), 1)
+        texts["ui-eval-excel.mjs"] = texts["ui-eval-excel.mjs"].replace(
+            "const save = (p, click) => download(p, click);",
+            'const dir = fs.mkdtempSync(path.join(os.tmpdir(), "xl-"));\n'
+            "async function save(p, click) { const [dl] = await Promise.all([p.waitForEvent(\"download\"), click()]); "
+            "const f = path.join(dir, dl.suggestedFilename()); await dl.saveAs(f); return f; }")
+        self.assertEqual(sorted(w for n, w in temp_offenders(texts) if n == "ui-eval-excel.mjs"), ["download.saveAs", "mkdtempSync", "os.tmpdir()"])
+
+    def test_books_wait_for_the_master_tabs(self):
+        self.assertEqual(tab_offenders(books()), [], "マスタ管理のタブを待たずに押す（harness の masterTab を使う）")
+
+    def test_a_book_that_clicks_a_tab_without_waiting_is_found(self):
+        """変異: ui-eval-unify.mjs に前の押し方を戻すと落ちる"""
+        texts = books()
+        a = "await masterTab(p, tab, 900);"
+        self.assertIn(a, texts["ui-eval-unify.mjs"])
+        texts["ui-eval-unify.mjs"] = texts["ui-eval-unify.mjs"].replace(
+            a, 'await p.evaluate((t) => document.querySelector(`#masterTabs [data-tab="${t}"]`).click(), tab); await sleep(900);')
+        self.assertEqual([n for n, _ in tab_offenders(texts)], ["ui-eval-unify.mjs"])
+
+    def test_other_ways_to_click_a_tab_without_waiting_are_found(self):
+        """変異（版 3.135.0 の作った後の採点の割れ e）: masterTab を通らずに押す書き方は、どれも止まる"""
+        bad = [
+            'await p.click(\'#masterTabs [data-tab="conv"]\');',
+            'await p.evaluate(() => [...document.querySelectorAll("#masterTabs .tab")].find((b) => b.dataset.tab !== "conv")?.click());',
+            'await click(p, \'#masterTabs [data-tab="egroups"]\');',
+            'await p.locator("#masterTabs .tab", { hasText: "変換表" }).click();',
+            'await p.$eval(`#masterTabs [data-tab="${t}"]`, (b) => b.click());',
+        ]
+        for i, line in enumerate(bad):
+            with self.subTest(line=line):
+                self.assertEqual(len(tab_offenders({f"b{i}": f"const x = 1;\n  {line}\n"})), 1)
+
+    def test_good_ways_are_not_stopped(self):
+        """良い書き方（masterTab・読むだけ・待つだけ・ほかの物を押す）は止めない"""
+        good = [
+            'await masterTab(p, "conv"); await p.waitForSelector("[data-cv-save]");',
+            'await p.waitForSelector(\'#masterTabs [data-tab="conv"]\'); await masterTab(p, "conv");',
+            'const other = await p.$$eval("#masterTabs .tab", (bs) => bs.map((b) => b.dataset.tab).find((t) => t && t !== "conv")); if (other) await masterTab(p, other);',
+            'const t = await p.evaluate(() => document.querySelector("#masterTabs .tab.active")?.dataset.tab);',
+            'const n = await p.$(\'#masterTabs [data-tab="paths"]\'); await p.click("#masterBtn");',
+        ]
+        self.assertEqual(tab_offenders({"g": "\n".join(good)}), [])
+
+
+@unittest.skipUnless(shutil.which("node"), "node がありません")
+class UiAllWork(unittest.TestCase):
+    def check(self, env=None):
+        return subprocess.run(["node", str(TOOLS / "ui-all-tmp-check.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=120,
+                              env={**os.environ, **(env or {})}, check=False)
+
+    def test_each_book_gets_a_work_folder_that_is_kept_only_when_it_fails(self):
+        r = self.check()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue(r.stdout.splitlines()[-1].startswith("OK"), r.stdout)
+
+    def test_a_work_folder_that_is_not_removed_is_found(self):
+        """変異: ui-all.mjs の settleWork から消す所を外すと、① が落ちる"""
+        src = (TOOLS / "ui-all.mjs").read_text(encoding="utf-8")
+        a = "  rm();\n  if (fs.existsSync(tmp)) { await sleep(wait); rm(); }\n"
+        self.assertEqual(src.count(a), 1)
+        with tempfile.TemporaryDirectory() as d:
+            m = Path(d) / "ui-all.mjs"
+            m.write_text(src.replace(a, ""), encoding="utf-8")
+            r = self.check({"TPA_UI_ALL": str(m)})
+        self.assertNotEqual(r.returncode, 0, r.stdout)
+        self.assertIn("NG  ① 0 で終わる → 置き場は消える", r.stdout)
 
 
 if __name__ == "__main__":

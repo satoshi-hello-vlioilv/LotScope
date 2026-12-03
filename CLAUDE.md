@@ -128,9 +128,11 @@ python program/tools/ui_score.py 採点.json                                    
 - 評価関数と撮る状態の索引（版 3.131.0。前はここに 1 本ずつの説明を書いていた〈約 52 KB〉。今は道具の頭のコメントと `ui-harness.mjs` の STATES と
   試験と道具の目録 `program/tests/fixtures/test_catalog.json` から作る。直すのは道具の頭のコメント・STATES・目録で、索引は
   `python program/tools/catalog.py --write-claude` で作り直す。`tests/test_catalog.py` が、索引が作った字と同じ・目録に全部の試験と道具がある・
-  どれにも今ある流れる所〈check-all の段・CI の段・ui-all・使い手〉がある・消した試験に守っていた事の証し〈covered_by〉と変異の記録がある、を見る）。
+  どれにも今ある流れる所〈check-all の段・CI の段・ui-all・使い手〉がある・消した試験に守っていた事の証し〈covered_by〉と変異の記録がある、を見る。
+  ファイルの単位にならない試験〈lib・bin の中の試験など〉は、目録の guards の節に `道#関数` の名で、理由〈why〉・変異の記録〈mutation〉と一緒に書き、門〈catalog.py〉が関数の名と記録を見る〈版 3.133.0〉）。
   評価関数は `node program/tools/ui-all.mjs 出力フォルダ --jobs 3` で全部を流す（約 30 分。版 3.131.0 から、撮る状態に進めなければ〈ui-harness.mjs の walk〉
-  どの道具も終了コードが 0 でない）。〔CI〕の印の本は CI の ui-eval の仕事でも流れる（利用者が決めた。2026-12-02。本は目録の runs の `ci:ui-eval` で選ぶ）。
+  どの道具も終了コードが 0 でない。版 3.135.0 から、本ごとに一時の置き場〈短い名の tpa-all-* を TMPDIR・TEMP・TMP〉を渡し、通れば消し、落ちた回と
+  `TPA_KEEP_WORK=1` の回は残して道を table.md と標準出力に書く。本は一時の置き場を自分で作らない〈ダウンロード・取り込みは ui-harness.mjs の download・upload〉）。〔CI〕の印の本は CI の ui-eval の仕事でも流れる（利用者が決めた。2026-12-02。本は目録の runs の `ci:ui-eval` で選ぶ）。
   値の計算の式の読み方は、画面（num-format.js）と窓（num_expr.rs）で同じ事例の表（`tests/fixtures/num_expr_cases.json`）を突き合わせる（`num-format-check.mjs`・
   Rust の num_expr の試験）。どれも終了コード 0 で OK
 
@@ -227,6 +229,7 @@ python program/tools/ui_score.py 採点.json                                    
 - `pivot-dnd-check.mjs`（版 3.50.0）: 行・列・値の札を引いて組み替える決まり。
 - `pivot-model-check.mjs`（版 3.92.0）: 集計の答え → 表の形。
 - `rule-formula-check.mjs`（版 3.123.0）: ルールで作る列の決まりを、事例の表で確かめる。
+- `ui-all-tmp-check.mjs`（版 3.135.0）: ui-all.mjs の本ごとの一時の置き場を、作り物の子で確かめる。
 - `xlsx-check.mjs`（版 3.21.0）: Excelを組む部品が、正しい .xlsx を書くか。
 
 撮る状態（ui-harness.mjs の STATES の 190 個。並びはたどる順・説明は STATES の各行のコメント）: list・list-colfilter・list-wildcard・tabs-menu・mst-tab・grouped・headers・crowded・viewmenu・sorted・sorted-preset・card・card-edit・card-look・card-builtin・card-tabs・card-fold・card-dense・calc・worklog・worklog-work・worklog-pick・worklog-pivot・worklog-pivot-dnd・worklog-pivot-calc・worklog-pivot-dec・worklog-hist・pivot-pick・pivot-quickpick・formats・formats-pick・formats-applied・appmenu・changelog・slicer・slicer-time・profile・columns・columns-detail・columns-conv・columns-menu・columns-fx・columns-fxpanel・columns-fxwrite・master・master-paths・master-worklog・master-sources・master-sources-edit・master-sources-join・master-sources-joined・master-sources-many・qg-list・qg-menu・qg-moved・qg-edit・qg-tab・qg-tab-lot・qg-off・qt-add・qt-tabs・qt-card・qt-src・qt-menu・qt-edit・qt-addform・qt-wip・qt-wip-view・qt-out・qt-manual・qt-off・master-sources-many-off・master-shifts・master-egroups・master-egroups-rule・master-conv・master-conv-cell・master-conv-cols・convx-ka・convx・convx-cell・convx-cols・convx-kanri・convx-plan・convx-off・cvb・cvb-saved・cvb-hist・cvb-diff・cvb-th・cvb-import・cvb-std・cvb-bundled・cvb-plan・cvb-off・master-place・master-place-pick・master-access・master-presence・master-release・waiting・calc3d・worklog-many・update-recommended・dash・dash-ops・dash-ops-ranks・dash-ops-ranks-edit・dash-ops-ranks-many・dash-ops-ranks-each・dash-ops-ranks-err・dash-ops-edit・dash-ops-lead・dash-eorder・dash-combo・dash-set・dash-set-pop・dash-set-off・dash-hstack・dash-waterfall・cap・cap-edit・dash-swap-pop・dash-hide-pop・dash-swap-off・dash-save-pop・dash-saveas・dash-save-off・dash-menu・dash-filter・dash-edit・dash-gridmenu・dash-panel・dash-cond・dash-panel-fmt・dash-panel-design・dash-board・dash-board-group・dash-split・dash-facet・dash-link・dash-link-whole・dash-subtotal・dash-slicer・dash-slicer-pick・dash-dslicer-cal・dash-dslicer-cfg・dash-dslicer-panel・dash-dslicer-off・dash-series・dash-tree・dash-corners・dash-kpi-fmt・wip・update-recommended-work・master-release-recommended・master-release-recask・unsaved・sch・sch-hot・json・json-check・json-toast・json-made・json-dash・json-dashwin・json-off・calc-list・calc-cols・pivot-calc・dash-calc・calc-off・readcol-list・readcol-cols・readcol-rule・readcol-new・readcol-off・drill-entry・drill・drill-chart・drill-kpi・drill-more・drill-off・cp-list・cp-open・cp-save・cp-diff・cp-delask・cp-applied・cp-off

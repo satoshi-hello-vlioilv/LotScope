@@ -2,18 +2,15 @@
 //   node program/tools/ui-eval-excel.mjs
 // ① 品質異常: 設備＝CR1 で絞り、表示名を 1 つ変え、出力 → 行の数＝件数・見出しに表示名・ロット番号の並び＝サーバーの並び
 // ② 作業実績: 日＋直ごとにまとめて出力 → 一覧のシートの行＝行の数・「日・直ごとのロット数」の合計＝右の表の合計・出力の条件のシート
-// .xlsx は Python の標準の zipfile と xml で読み戻す。全部合えば終了コード 0。
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
+// .xlsx は Python の標準の zipfile と xml で読み戻す（版 3.135.0 から置かずにバイト列で渡す。落ちた回だけ ui-harness.mjs が一時の置き場に書き出して道を言う）。
+// 全部合えば終了コード 0。
 import { execFileSync } from "node:child_process";
-import { launch, sleep } from "./ui-harness.mjs";
+import { launch, sleep, download } from "./ui-harness.mjs";
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), "xl-"));
 const READ = String.raw`
-import json, sys, zipfile, xml.etree.ElementTree as ET
+import io, json, sys, zipfile, xml.etree.ElementTree as ET
 m = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
-z = zipfile.ZipFile(sys.argv[1])
+z = zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read()))
 names = [s.get("name") for s in ET.fromstring(z.read("xl/workbook.xml")).find(m + "sheets")]
 def rows(i):
     out = []
@@ -26,11 +23,8 @@ def rows(i):
         out.append(cells)
     return out
 print(json.dumps({"names": names, "sheets": [rows(i + 1) for i in range(len(names))]}, ensure_ascii=False))`;
-const readXlsx = (f) => JSON.parse(execFileSync("python3", ["-c", READ, f], { encoding: "utf8", maxBuffer: 64 << 20 }));
-async function save(p, click) {
-  const [dl] = await Promise.all([p.waitForEvent("download", { timeout: 60000 }), click()]);
-  const f = path.join(dir, dl.suggestedFilename()); await dl.saveAs(f); return f;
-}
+const readXlsx = (f) => JSON.parse(execFileSync("python3", ["-c", READ], { input: f.bytes, encoding: "utf8", maxBuffer: 64 << 20 }));
+const save = (p, click) => download(p, click);
 
 const app = await launch();
 let ok = false;

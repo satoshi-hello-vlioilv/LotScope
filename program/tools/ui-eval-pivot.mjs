@@ -9,19 +9,15 @@
 // ⑥ 品質異常でも: すぐに見る（年月ごとの件数）で時系列。Excel に出力で「集計」「出力の条件」のシート
 // ⑦ 設備を替えて集計を開き直しても、［行］は 1 回で 1 つ入り、× は 1 つだけ外す（以前は開き直すたびに押した時の処理が増え、偶数個で効かなかった）
 // 全部合えば終了コード 0。
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { launch, pickChart, sleep } from "./ui-harness.mjs";
+import { launch, pickChart, sleep, download } from "./ui-harness.mjs";
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pv-"));
 const fails = [];
 const check = (name, ok, got) => { console.log(`${ok ? "OK " : "NG "} ${name}${ok ? "" : `: ${JSON.stringify(got)}`}`); if (!ok) fails.push(name); };
 const READ = String.raw`
-import json, sys, zipfile, xml.etree.ElementTree as ET
+import io, json, sys, zipfile, xml.etree.ElementTree as ET
 m = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
-z = zipfile.ZipFile(sys.argv[1])
+z = zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read()))
 names = [s.get("name") for s in ET.fromstring(z.read("xl/workbook.xml")).find(m + "sheets")]
 def rows(i):
     out = []
@@ -128,9 +124,8 @@ try {
   await p.click('#llPivot .pv-quickbig .pv-quick >> nth=0'); await p.waitForSelector("#llPivot .pv-table"); await sleep(600);
   const lot = await p.evaluate(() => ({ count: document.querySelector("#llPivot .pv-hint")?.textContent, svg: !!document.querySelector("#llPvChart svg"), vals: [...document.querySelectorAll("#llPivot .pv-chip.v b")].map((x) => x.textContent) }));
   check("品質異常: 年月ごとの件数・ロット数の時系列", /（年月）ごとの件数/.test(lotQuick[0]) && lot.svg && lot.vals.join() === "件数,ロット数", { lotQuick, lot });
-  const [dl] = await Promise.all([p.waitForEvent("download", { timeout: 60000 }), p.click("#llPivot [data-pv-xlsx]")]);
-  const f = path.join(dir, dl.suggestedFilename()); await dl.saveAs(f);
-  const x = JSON.parse(execFileSync("python3", ["-c", READ, f], { encoding: "utf8" }));
+  const f = await download(p, () => p.click("#llPivot [data-pv-xlsx]"));   // 置かずにバイト列で（版 3.135.0）
+  const x = JSON.parse(execFileSync("python3", ["-c", READ], { input: f.bytes, encoding: "utf8" }));
   const head = x.sheets[0][0], last = x.sheets[0][x.sheets[0].length - 1];
   check("Excel に出力: 集計（見出し・総計）と出力の条件のシート", x.names.join() === "集計,出力の条件" && head[1] === "件数" && head[2] === "ロット数" && last[0] === "総計", { names: x.names, head, last });
   check("頁の誤りが無い", !errors.length, errors);

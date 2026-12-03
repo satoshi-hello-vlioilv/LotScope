@@ -23,31 +23,19 @@
 //    （分かるまでは経過の秒）・札の説明に MB と MB/秒。札の n/m とパネルの「写した n/m」が同じ（作った後の採点: 写している間、あとどのくらいがどこにも出なかった）
 // 全部合えば終了コード 0
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 
-/** 前に後始末できずに残った遅くする設定の一時フォルダ（tpa-dashwait-*）を消す: 持ち主の印（owner の PID）が居ない物と、印の無い 1 分より前の物（版 3.118.3 の前の形） */
-function sweepDashwait(dir = os.tmpdir()) {
-  for (const f of fs.readdirSync(dir)) {
-    if (!f.startsWith("tpa-dashwait-")) continue;
-    const d = path.join(dir, f);
-    try {
-      const pid = Number(fs.readFileSync(path.join(d, "owner"), "utf-8").trim());
-      if (pid) { try { process.kill(pid, 0); continue; } catch (e) { if (e.code === "EPERM") continue; } }
-    } catch { if (Date.now() - fs.statSync(d).mtimeMs < 60000) continue; }
-    fs.rmSync(d, { recursive: true, force: true });
-  }
-}
-sweepDashwait();
-// 一時フォルダは作った直後から、どう終わっても消す（前は launch が投げると finally に届かず残った。版 3.118.3 の first_fixes 8）
-const DIR = fs.mkdtempSync(path.join(os.tmpdir(), "tpa-dashwait-"));
-process.once("exit", () => fs.rmSync(DIR, { recursive: true, force: true }));
-fs.writeFileSync(path.join(DIR, "owner"), String(process.pid));
+// 遅くする設定のファイル（窓の開発用サーバーが読む）の置き場は、ui-harness.mjs の持ち主の印つきの作業フォルダ（tpa-dashwait-*）。
+// 版 3.135.0: 前はこの本に写した掃き（sweepDashwait）を持っていた。harness の sweepStale に寄せた（手で流す回の SIGKILL の残りも、
+// 次に流すどの本の起動でも同じ決まりで掃く。片づけの形を増やさない）。作った直後から、どう終わっても消す（版 3.118.3 の first_fixes 8）
+const { launch, parseView, sleep, waitDash, ownedWork, removeWork, sweepStale } = await import("./ui-harness.mjs");
+sweepStale();
+const DIR = ownedWork("tpa-dashwait-");
+process.once("exit", () => removeWork(DIR));
 const SLOW = path.join(DIR, "slow.json");
 process.env.TPA_UI_SLOW_FILE = SLOW;
 process.env.TPA_UI_BYPASS_CSP = "1";
 fs.writeFileSync(SLOW, "{}");
-const { launch, parseView, sleep, waitDash } = await import("./ui-harness.mjs");
 const slow = (o) => fs.writeFileSync(SLOW, JSON.stringify(o));
 
 let n = 0, bad = 0;

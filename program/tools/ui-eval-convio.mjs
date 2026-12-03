@@ -6,15 +6,11 @@
 //    取り込む前に「置き換え・足す」の表の名前が出る・「取り込んで標準にもする」で取り込み、標準が「自分で決めた表」になる・標準に戻すと取り込んだ中身・
 //    「同梱に戻す」（版 3.125.0 から履歴と戻すの窓の「同梱のプリセットを標準にする…」→ 確かめ）で同梱のプリセットへ
 // 全部合えば終了コード 0。
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import { launch, sleep, parseView, masterTab } from "./ui-harness.mjs";
+import { launch, sleep, parseView, masterTab, upload } from "./ui-harness.mjs";
 
 const fails = [];
 const check = (name, ok, got) => { console.log(`${ok ? "OK " : "NG "} ${name}${ok ? "" : `: ${JSON.stringify(got).slice(0, 600)}`}`); if (!ok) fails.push(name); };
 const errors = [];
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tpa-convio-"));
 
 const app = await launch();
 try {
@@ -54,10 +50,10 @@ try {
   const ji = doc.items.find((x) => x.name === "地取区分");
   ji.rows = ji.rows.slice(0, 2);
   doc.items = [ji, { name: "試しの表", inputs: [{ name: "x", type: "text", columns: ["x"] }], rows: [{ when: { x: [{ op: "eq", v: ["1"] }] }, out: "一" }], other: "", apply: { mode: "add", column: "試し", place: "end" } }];
-  // 試験のブラウザへ渡すファイルの名前は英字（日本語の名前は、選んだ後のファイルが空で届く）
-  const mine = path.join(dir, "import.json"); fs.writeFileSync(mine, JSON.stringify(doc));
+  // 試験のブラウザへ渡すファイルは置かずにバイト列で（版 3.135.0。前は mkdtemp が launch の外で、launch が投げると残った）。
+  // 名前は英字（前の置いたファイルの形では、日本語の名前は選んだ後のファイルが空で届いた）
   const [chooser] = await Promise.all([p.waitForEvent("filechooser"), p.click("[data-cv-import]")]);
-  await chooser.setFiles(mine); await p.waitForSelector(".cv-imp", { timeout: 5000 }); await sleep(200);
+  await chooser.setFiles(upload("import.json", doc)); await p.waitForSelector(".cv-imp", { timeout: 5000 }); await sleep(200);
   const pre = await p.$eval(".cv-imp", (x) => x.textContent);
   check("③ 取り込む前に、置き換え・足す表の名前が出る", /置き換え「地取区分」/.test(pre) && /足す「試しの表」/.test(pre), pre);
   await p.click("[data-cv-impstd]"); await sleep(900);
@@ -74,7 +70,6 @@ try {
   check("頁の誤りが無い", !errors.length, errors);
 } finally {
   await app.close();
-  fs.rmSync(dir, { recursive: true, force: true });
 }
 console.log(fails.length ? `NG ${fails.length} 件` : "OK");
 process.exit(fails.length ? 1 : 0);
