@@ -1,0 +1,182 @@
+{
+ "title": "版 3.133.0 心拍の答えの version が片方の道だけ null（bin:LotScope の the_dev_server_route_answers_like_the_product_router が負荷の下で落ちる） — 案出し 1 回目",
+ "rule": "2026-11-06",
+ "applies_note": "画面に出ない改良（製品の心拍の順と試験）。決まり 2026-11-06: 案 5 つ以上・別の係の採点 1 回。届かなくても 1 位に指摘を入れて作る。項目の読み替え: わかりやすさ＝直しの筋と試験の読みやすさ（順序＝根から直しへの筋・チャンク＝製品と試験の直しの分け・階層化＝主の直しが 1 つ・視覚化＝揺れと状態が試験で見える）、使いやすさ＝作り手の手数・利用者への響き・決まった振る舞いか、統一感＝既存の作り（裏の糸の狙い・前の Python）と言葉の揃い、美しさ＝差分の簡潔さと整い。",
+ "proposals_file": "/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/hb133/proposals.md",
+ "evaluator": "採点の係（案を作った者と別のエージェント。2026-12-03。決まり 2026-11-06 の 1 回だけの採点）。main 15c4ce4（版 3.132.0）で lot.rs・presence.rs・main.rs の試験・route_reach.rs・焼いた表・app.js paintBeat・前の Python（a1d669f^）を読み、bin:LotScope を組んで 8 本の CPU 負荷の下で直しなし 30 回・C の入れ替え 180 回を流した。作業木は git checkout で戻し、git status は空、target-hbs と /tmp/da-main-* は消した。D〜G のコードは流していない。",
+ "rounds": [
+  {
+   "name": "1 回目",
+   "images": "/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/hb133（proposals.md・runload.sh）",
+   "self_check": "案の係が根を遅れの差し口で確かめた（proposals.md の 1 の表: spawn と答えの間で 300ms 待つと 9/10 で 製品=値・開発=null、裏の糸の頭で 2000ms 待つと 0/40）。",
+   "proposals": {
+    "A 試験: 心拍は落ち着いた答えを比べる": {
+     "id": "A",
+     "score": {
+      "order": 7,
+      "chunk": 7,
+      "hierarchy": 6,
+      "visual": 6,
+      "steps": 6,
+      "effortless": 6,
+      "intuitive": 6,
+      "form": 7,
+      "place": 7,
+      "layout": 6,
+      "tone": 6
+     },
+     "minus": [
+      {
+       "kind": "hidden_state",
+       "where": "製品の lot.rs 1518–1519 の順はそのまま: 起動直後の 1 回目の心拍の version が null／値のどちらになるかは CPU の混み具合しだいのまま残る（自分で流した無直しの 30 回で 10 回が食い違い）"
+      }
+     ],
+     "seen": "読み替え: わかりやすさ＝直しの筋と試験の読みやすさ・使いやすさ＝作り手の手数と迷い・利用者への響き・統一感＝既存の作り（前の Python の _presence_beat）との揃いと言葉・美しさ＝差分の簡潔さ。打ち直しの心拍は last_write が書かれる前でも busy で糸を立てず、書いた後は WRITE_INTERVAL 20 秒の内なので状態を進めない、の主張はコード（presence.rs 773–789）で確かめた。試験の揺れは消えるが、期限つきの待ちを試験に足し、製品の揺れを『許す』形。値の入った形の突き合わせを足す点は良い（C と組むと効く）。",
+     "evaluator": "採点の係（案を作った者と別のエージェント。2026-12-03。決まり 2026-11-06 の 1 回だけの採点）"
+    },
+    "B 試験: 比べる場から心拍の書き手を外す": {
+     "id": "B",
+     "score": {
+      "order": 6,
+      "chunk": 6,
+      "hierarchy": 6,
+      "visual": 5,
+      "steps": 7,
+      "effortless": 6,
+      "intuitive": 6,
+      "form": 6,
+      "place": 6,
+      "layout": 7,
+      "tone": 6
+     },
+     "minus": [
+      {
+       "kind": "lost",
+       "where": "製品の道と開発用の道で、置き場のある心拍の答え（version に値が入る形）が同じかの突き合わせが消える（main.rs 1149 の事例の守りが null どうしの比べだけになる）"
+      }
+     ],
+     "seen": "test_lot は master_share.dir を空にしても利用状況の置き場が組まれ（負荷の下で実際に値が入って落ちた＝dir が Some）、置き場を無くすには場の作りを変える要る。製品の揺れは残る。",
+     "evaluator": "採点の係（案を作った者と別のエージェント。2026-12-03。決まり 2026-11-06 の 1 回だけの採点）"
+    },
+    "C 製品: 答えを作ってから裏の糸を立てる": {
+     "id": "C",
+     "score": {
+      "order": 9,
+      "chunk": 8,
+      "hierarchy": 9,
+      "visual": 7,
+      "steps": 9,
+      "effortless": 8,
+      "intuitive": 8,
+      "form": 8,
+      "place": 8,
+      "layout": 9,
+      "tone": 8
+     },
+     "minus": [],
+     "seen": "自分で測った（CARGO_TARGET_DIR=target-hbs・DEBUG=0・INCREMENTAL=0、組み 1 分 34 秒）。8 本の CPU 負荷・4 コアで the_dev_server_route_answers_like_the_product_router を: 直しなし 30 回で 10 回落ち（全部 POST /api/heartbeat の本文）。lot.rs 1518–1519 を『let a = answer_with_python; beat_async; a』に入れ替えて 40＋60＋80＝180 回で 1 回だけ落ち、その 1 回は心拍の事例ではなかった（心拍の行の grep に当たらず。記録を残す前に上書きしたので何の事例かは分からない。後の 140 回は 0）。直しは 2 行で、答えが同じ心拍の糸と競わなくなる（Some は None に戻らず、答えは前の心拍までの数えだけを読む）。前の Python（git の a1d669f^ の routes/system.py _presence_beat）も touch_async → version_notice の順で同じ競争を持っていたので、C は Python の『数えは裏の糸』の狙いを決まった形にしたもの。利用者への響き: 今の普通の回（ほとんど null）と同じで、札は次の心拍（約 3 秒）から。焼いた表（settings.pages/bundle.json）は心拍の道の名だけで答えは持たないので響かない。route_reach.rs は答えの中身を見ない。lot.rs の the_window_answers_the_heartbeat_and_presence は version を見ない。ui_serve の撮影の最初の心拍は、いつも null に揃う（揺れが減る）。作った後は確かめて流す要る。",
+     "evaluator": "採点の係（案を作った者と別のエージェント。2026-12-03。決まり 2026-11-06 の 1 回だけの採点）"
+    },
+    "D 製品: 最初の数えだけ同期で済ませる": {
+     "id": "D",
+     "score": {
+      "order": 7,
+      "chunk": 6,
+      "hierarchy": 7,
+      "visual": 7,
+      "steps": 7,
+      "effortless": 6,
+      "intuitive": 6,
+      "form": 5,
+      "place": 6,
+      "layout": 6,
+      "tone": 6
+     },
+     "minus": [],
+     "seen": "最初の心拍から札が出る利点はあるが、心拍の主の糸で共有の history/ と印を読む（presence.rs 845–895 の latest_version → history・online）。裏の糸に移した理由（共有が遅くても心拍を待たせない。presence.rs 772 のコメント）に反し、遅い共有では最初の『接続 ●』が遅れる。自分の版を候補に足す決めは裏の糸の数え（書いてから数える）と、役 開発者（LATEST_EXCLUDED_ROLE）・want.json の場で同じになるかの確かめが要り、newest.1 の置き方で裏の初回の数えが 300 秒先送りになる落とし穴も案のとおり。自分では流していない。",
+     "evaluator": "採点の係（案を作った者と別のエージェント。2026-12-03。決まり 2026-11-06 の 1 回だけの採点）"
+    },
+    "E 製品: 答える側で裏の糸を短く待つ": {
+     "id": "E",
+     "score": {
+      "order": 6,
+      "chunk": 6,
+      "hierarchy": 6,
+      "visual": 6,
+      "steps": 6,
+      "effortless": 5,
+      "intuitive": 6,
+      "form": 6,
+      "place": 6,
+      "layout": 5,
+      "tone": 5
+     },
+     "minus": [
+      {
+       "kind": "hidden_state",
+       "where": "期限（100ms）の境が残り、極端な負荷では 1 回目の答えがまだ揺れる（案の文の落とし穴。主の糸が 2ms 以上止まると値が入る測り〈proposals.md〉から、期限を越える止まりも負荷下ではありうる）"
+      }
+     ],
+     "seen": "Condvar/mpsc を足し、20 秒ごとの書く心拍でも最大 100ms 待つ。試験では期限を延ばす差し口が要り、製品と試験で形が違う。自分では流していない。",
+     "evaluator": "採点の係（案を作った者と別のエージェント。2026-12-03。決まり 2026-11-06 の 1 回だけの採点）"
+    },
+    "F 作り: 糸の立て方を差し替え、試験は手で回す": {
+     "id": "F",
+     "score": {
+      "order": 6,
+      "chunk": 6,
+      "hierarchy": 5,
+      "visual": 7,
+      "steps": 4,
+      "effortless": 5,
+      "intuitive": 6,
+      "form": 5,
+      "place": 6,
+      "layout": 5,
+      "tone": 6
+     },
+     "minus": [
+      {
+       "kind": "hidden_state",
+       "where": "製品の順（lot.rs 1518–1519）は変えないので、起動直後の心拍の揺れは製品に残る"
+      }
+     ],
+     "seen": "揺れを決定的に再現できるのは強いが、Spawner を Presence・shell::lot_for に通す変更が大きく、lot.rs 4693–4700 などのポーリングで待つ試験と 2 つの作りが混ざる。根は断たない。",
+     "evaluator": "採点の係（案を作った者と別のエージェント。2026-12-03。決まり 2026-11-06 の 1 回だけの採点）"
+    },
+    "G 作り: 版の数えを configure から 1 本の糸で": {
+     "id": "G",
+     "score": {
+      "order": 6,
+      "chunk": 6,
+      "hierarchy": 6,
+      "visual": 6,
+      "steps": 5,
+      "effortless": 5,
+      "intuitive": 5,
+      "form": 6,
+      "place": 6,
+      "layout": 5,
+      "tone": 5
+     },
+     "minus": [
+      {
+       "kind": "hidden_state",
+       "where": "競争が『configure から最初の心拍まで』に移るだけで、1 回目の答えはまだ揺れる（案の文）"
+      }
+     ],
+     "seen": "configure は心拍のたびに呼ばれる（lot.rs 1515）ので『1 回だけ』の印が要り、自分の印を書く前の数えで自分の版が入らない落とし穴は D と同じ。試験は待つ口と組む要る。",
+     "evaluator": "採点の係（案を作った者と別のエージェント。2026-12-03。決まり 2026-11-06 の 1 回だけの採点）"
+    }
+   }
+  }
+ ],
+ "first_fixes": [
+  "1. C: lot.rs の Lot::heartbeat で、答え（answer_with_python）を作ってから裏の糸（beat_async）を立てる。数えるのは今までどおり裏の糸",
+  "2. A の比べを組む: main.rs の突き合わせの試験で、心拍の事例は最初の答え（両方 null）を比べた後、両方の道で version が null でなくなるまで心拍を打ち直し（期限 10 秒・WRITE_INTERVAL の内なので状態を進めない）、数え終えた後の本文を比べる。期限で落ちたときは『数えられなかった』と言う",
+  "3. 前の順で必ず落ちる試験: lot.rs の lot::tests::the_first_heartbeat_answer_does_not_depend_on_the_count_it_starts（#[cfg(test)] の口 set_inline_beat で裏の糸をその場で流す）。変異（前の順に戻す）で 3 回とも FAILED。目録の guards に書き、門（catalog.py）と test_catalog.py が見る",
+  "4. 札は数え終えた後の心拍から出る（共有が遅いと 2 回目もまだ null になりうる）ことを試験のコメントと version.py の版の説明に書く",
+  "5. 片づけ: main.rs の試験の作業場所を片づけ係（Work の Drop）にし、裏の糸が書き終えるのを待ってから消す（落ちた回も消す）",
+  "6. 採点の係が見た 180 回に 1 回の心拍でない落ち: 負荷の下 150 回で 1 回再現し、POST /api/masters/access の updated_at が秒の境で 1 秒違う（01:11:17 と 01:11:18）と分かった。比べる前に updated_at の時刻を伏せる"
+ ]
+}

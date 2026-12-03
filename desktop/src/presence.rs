@@ -359,6 +359,10 @@ pub struct Presence {
     last_write: Mutex<f64>,
     newest: Mutex<(Option<String>, f64)>,
     busy: AtomicBool,
+    /// 試験だけの口（版 3.133.0。lib の単体の試験だけで組まれ、製品には無い）: 心拍の書く所を裏の糸でなくその場で流す。
+    /// 「心拍の答えは、同じ心拍が立てた数えに左右されない」を決まった形で確かめる（lot.rs の試験）
+    #[cfg(test)]
+    inline_beat: AtomicBool,
     version: Mutex<String>,
     /// 中身（program）の置き場。書く版は書くたびにここから読む（更新で入れ替わる。update::program_version）
     program: Mutex<Option<PathBuf>>,
@@ -376,6 +380,8 @@ impl Presence {
             last_write: Mutex::new(0.0),
             newest: Mutex::new((None, 0.0)),
             busy: AtomicBool::new(false),
+            #[cfg(test)]
+            inline_beat: AtomicBool::new(false),
             version: Mutex::new(String::new()),
             program: Mutex::default(),
             who: Mutex::default(),
@@ -777,6 +783,12 @@ impl Presence {
         if self.busy.swap(true, Ordering::AcqRel) {
             return;
         }
+        #[cfg(test)]
+        if self.inline_beat.load(Ordering::Acquire) {
+            self.beat(me);
+            self.busy.store(false, Ordering::Release);
+            return;
+        }
         let (me2, this) = (me.clone(), self.clone());
         let spawned = std::thread::Builder::new().name("presence".into()).spawn(move || {
             let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| this.beat(&me2)));
@@ -785,6 +797,18 @@ impl Presence {
         if spawned.is_err() {
             self.busy.store(false, Ordering::Release);
         }
+    }
+
+    /// 試験だけの口（版 3.133.0）: 心拍の書く所を裏の糸でなくその場で流す（inline_beat）
+    #[cfg(test)]
+    pub(crate) fn set_inline_beat(&self, on: bool) {
+        self.inline_beat.store(on, Ordering::Release);
+    }
+
+    /// 裏の糸が書いている最中か（版 3.133.0。試験の片づけが糸の終わりを待つ。製品の窓には組まれない）
+    #[cfg(any(test, feature = "testing"))]
+    pub fn beating(&self) -> bool {
+        self.busy.load(Ordering::Acquire)
     }
 
     /// 使い終わり（アプリの終了。presence.leave）: いまのファイルを消し、記録を最後まで書く

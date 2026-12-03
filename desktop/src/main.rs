@@ -1056,8 +1056,35 @@ mod tests {
         (a.status().as_u16(), a.headers()["x-tpa-by"].to_str().unwrap().to_string(), a.body().clone())
     }
 
-    /// 試験の作業場所に組んだ Lot（製品と同じ shell::lot_for）と中身のフォルダ
-    fn test_lot(tag: &str) -> (std::path::PathBuf, std::path::PathBuf, Arc<Lot>) {
+    /// 試験の作業場所の片づけ係（版 3.133.0）: 試験が落ちても（巻き戻しで）消し、心拍の裏の糸が書き終えるのを待ってから消す
+    /// （前は試験の最後で消したので、落ちた回と、裏の糸が書いている最中に消した回に /tmp/da-main-* が残った）
+    struct Work {
+        dir: std::path::PathBuf,
+        lot: Arc<Lot>,
+    }
+
+    impl std::ops::Deref for Work {
+        type Target = std::path::Path;
+        fn deref(&self) -> &std::path::Path {
+            &self.dir
+        }
+    }
+
+    impl Drop for Work {
+        fn drop(&mut self) {
+            let t0 = std::time::Instant::now();
+            while self.lot.presence_beating() && t0.elapsed() < std::time::Duration::from_secs(10) {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            if std::fs::remove_dir_all(&self.dir).is_err() && self.dir.exists() {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                let _ = std::fs::remove_dir_all(&self.dir);
+            }
+        }
+    }
+
+    /// 試験の作業場所に組んだ Lot（製品と同じ shell::lot_for）と中身のフォルダ。作業場所は片づけ係（Work）が消す
+    fn test_lot(tag: &str) -> (Work, std::path::PathBuf, Arc<Lot>) {
         let work = std::env::temp_dir().join(format!("da-main-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&work);
         for d in [work.join("local"), work.join("base").join("data")] {
@@ -1069,7 +1096,7 @@ mod tests {
         let env =
             da_core::bundle::Env { base: work.join("base"), program: program.clone(), local: work.join("local"), config: cfg, now: None };
         let (lot, _) = da_core::shell::lot_for(env, &program);
-        (work, program, lot)
+        (Work { dir: work, lot: lot.clone() }, program, lot)
     }
 
     /// 製品の native の形（窓の情報・窓の絵 → Lot が答える道。Tauri に頼る道は除く）と製品の門番で組んだ本物の振り分け
@@ -1115,7 +1142,7 @@ mod tests {
         assert!(!u.keys().any(|k| k.contains("favicon")), "窓の絵は窓が答えなかった数に入れない: {v}");
         assert!(u.keys().all(|k| k.starts_with("unanswered")), "{v}");
         assert_eq!((v["python_state"].as_str(), v["program_version"].as_str()), (Some("absent"), Some("0.0.0")), "{v}");
-        let _ = std::fs::remove_dir_all(&work);
+        drop(work); // 作業場所を消す（片づけ係）
     }
 
     /// 版 3.118.2 の作った後の採点の割れ C12: 開発用サーバーの振り分け（shell::dev_route。examples/ui_serve.rs が呼び、見出しに
@@ -1137,8 +1164,12 @@ mod tests {
         let nonce = |b: &[u8]| {
             let t = String::from_utf8_lossy(b).replace(&pw, "@WORK").replace(&dw, "@WORK");
             let re = regex::Regex::new(r#"nonce(-|=")[A-Za-z0-9+/=_-]+"#).unwrap();
-            re.replace_all(&t, "nonce$1@NONCE").into_owned()
+            // 書いた時刻（秒まで）も伏せる（版 3.133.0）: 2 つの道は同じ順に別々に書くので、秒の境をまたぐと 1 秒違う
+            // （負荷の下で 150 回に 1 回、POST /api/masters/access の updated_at が 01:11:17 と 01:11:18 で落ちた）
+            let at = regex::Regex::new(r#""updated_at":"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}""#).unwrap();
+            at.replace_all(&re.replace_all(&t, "nonce$1@NONCE"), r#""updated_at":"@T""#).into_owned()
         };
+        assert_eq!(nonce(br#"{"updated_at":"2026-12-03T01:11:17"}"#), nonce(br#"{"updated_at":"2026-12-03T01:11:18"}"#), "秒の境を伏せる");
         let ui_state = br#"{"changed": {"tpa.dev.v1": "{\"a\": 1}"}, "removed": []}"#;
         let cases: Vec<(&str, &str, &[u8])> = vec![
             ("GET", "/favicon.ico", b""),
@@ -1177,6 +1208,27 @@ mod tests {
             );
             assert_eq!((st, &ph), (d.status, &dhn), "{method} {pq}: 状態と見出し");
             assert_eq!(pn, dn, "{method} {pq}: 本文");
+            if (method, path) == ("POST", "/api/heartbeat") {
+                // 版 3.133.0: 最初の心拍の答えは、同じ心拍が立てた数え（裏の糸）を読まないので両方 null（version が値の形を守らない）。
+                // 値の入った形も比べる: 両方の道で裏の糸が数え終え、version が null でなくなるまで心拍を打ち直してから比べる。
+                // 打ち直しは状態を進めない（数えている最中は busy で、書いた後は WRITE_INTERVAL の 20 秒の内なので、裏の糸を立てず読むだけ）。
+                // 札は数え終えた後の心拍から出る（共有が遅いと 2 回目もまだ null になりうる。製品と同じ振る舞いなので、ここは期限まで待つ）
+                let t0 = std::time::Instant::now();
+                let counted = |b: &[u8]| serde_json::from_slice::<serde_json::Value>(b).is_ok_and(|v| !v["version"].is_null());
+                let (mut pb, mut db) = (got.clone(), d.body.clone());
+                while !(counted(&pb) && counted(&db)) {
+                    assert!(
+                        t0.elapsed() < std::time::Duration::from_secs(10),
+                        "心拍の version を 10 秒の内に数えられなかった（裏の糸が数え終えていない）: 製品 {} ／ 開発用 {}",
+                        String::from_utf8_lossy(&pb),
+                        String::from_utf8_lossy(&db)
+                    );
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                    pb = ask_with(&r, method, pq, body).2;
+                    db = da_core::shell::dev_route(&lot, &da_core::shell::Req { method, path, query, body }, &ctx, &static_dir).body;
+                }
+                assert_eq!(nonce(&pb), nonce(&db), "{method} {pq}: 数え終えた後の本文");
+            }
         }
         // 移していない部品の答え（移す前の main.rs と同じ部品）
         let (st, _, body) = ask_with(&r, "GET", "/favicon.ico", b"");
@@ -1190,8 +1242,6 @@ mod tests {
         assert_eq!((st, body), (503, w.body));
         // 窓の絵は窓が答えなかった数に入れない（開発用サーバーも）
         assert!(!da_core::delegate::unanswered_map().as_object().unwrap().keys().any(|k| k.contains("favicon")));
-        for w in [&work, &dwork] {
-            let _ = std::fs::remove_dir_all(w);
-        }
+        // 作業場所は片づけ係（Work）が、裏の糸が書き終えるのを待ってから消す
     }
 }
