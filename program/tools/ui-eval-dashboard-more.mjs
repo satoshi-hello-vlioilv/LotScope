@@ -13,7 +13,7 @@
 // ⑧ 書式: 横軸を日だけ・積み上げの段の中の数・基準線・縦軸の最大・凡例を出さない
 // ⑨ 設備をまとめる: 選んだ設備を合算・このパネルのグループ（入らない設備はその他）・設備グループのマスタ（マスタ管理の頁で足す）
 // 頁の誤りが無いこと。全部合えば終了コード 0。
-import { launch, sleep, parseView, waitDash } from "./ui-harness.mjs";
+import { launch, sleep, parseView, waitDash, masterTab } from "./ui-harness.mjs";
 
 const fails = [];
 const check = (name, ok, got) => { console.log(`${ok ? "OK " : "NG "} ${name}${ok ? "" : `: ${JSON.stringify(got).slice(0, 600)}`}`); if (!ok) fails.push(name); };
@@ -190,7 +190,7 @@ try {
 
   // ⑨ マスタ管理の「設備グループ」の頁
   await p.click("#masterBtn"); await sleep(900);
-  await p.evaluate(() => document.querySelector('#masterTabs [data-tab="egroups"]').click()); await sleep(1500);
+  await masterTab(p, "egroups", 1500);
   const mg = await p.evaluate(() => ({ items: [...document.querySelectorAll(".sh-item")].map((x) => x.textContent), set: [...document.querySelectorAll(".eg-setname")].map((x) => x.textContent) }));
   check("⑨ マスタ管理に「設備グループ」の頁があり、足したグループがまとめ方の下に並ぶ", mg.set.includes("評価のまとめ方") && mg.items.some((t) => t.includes("ライン X")), mg);
   await click(p, "[data-eg-new]"); await sleep(400);

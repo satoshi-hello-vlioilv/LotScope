@@ -207,21 +207,34 @@ export const UI_EXE = process.env.TPA_UI_EXE
 /** 作業フォルダの持ち主の印（作業フォルダの横の 作業フォルダ.owner に node の PID。版 3.118.2 の作った後の採点の割れ C10） */
 const ownerOf = (work) => `${work}.owner`;
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } };
-/** 前に node が SIGKILL などで後始末できずに残した作業フォルダ（持ち主の PID がもう居ない tpa-ui-*）を消す。持ち主の印の無い物には触れない */
+/** 前に node が SIGKILL などで後始末できずに残した作業フォルダ（持ち主の PID がもう居ない tpa-ui-*・tpa-dashwait-*）を消す。持ち主の印の無い物には触れない。
+    版 3.135.0: 読めない・空・数でない印（別の本が書いている途中の印など）は「持ち主が分からない」として消さない（前は空の字を pid 0 と見て、
+    生きている作業フォルダを消しえた）。印は ownedWork が一時の名で書いてから名を替えるので、書きかけの印は .owner の名で見えない */
 export function sweepStale(dir = os.tmpdir()) {
   const gone = [];
   for (const f of fs.readdirSync(dir)) {
-    if (!/^tpa-ui-.+\.owner$/.test(f)) continue;
+    if (!/^tpa-(ui|dashwait)-.+\.owner$/.test(f)) continue;
     const owner = path.join(dir, f), work = owner.slice(0, -".owner".length);
-    const pid = Number(fs.readFileSync(owner, "utf-8").trim());
-    if (pid && alive(pid)) continue;
+    let text;
+    try { text = fs.readFileSync(owner, "utf-8").trim(); } catch { continue; }
+    const pid = /^\d+$/.test(text) ? Number(text) : 0;
+    if (!(pid > 0) || alive(pid)) continue;
     fs.rmSync(work, { recursive: true, force: true });
     fs.rmSync(owner, { force: true });
     gone.push(work);
   }
   return gone;
 }
-const removeWork = (work) => { fs.rmSync(work, { recursive: true, force: true }); fs.rmSync(ownerOf(work), { force: true }); };
+/** 持ち主の印つきの作業フォルダを消す（印も） */
+export const removeWork = (work) => { fs.rmSync(work, { recursive: true, force: true }); fs.rmSync(ownerOf(work), { force: true }); };
+/** 持ち主の印つきの作業フォルダ（頭は tpa-ui-・tpa-dashwait-。sweepStale が見る）を一時の置き場に作る。印は一時の名で書いてから名を替える（版 3.135.0） */
+export function ownedWork(prefix) {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  const temp = `${ownerOf(work)}.${process.pid}.tmp`;
+  fs.writeFileSync(temp, String(process.pid));
+  fs.renameSync(temp, ownerOf(work));
+  return work;
+}
 
 /** 窓の開発用サーバー（場面の台本 tests/ui_window_scene.py が作業フォルダに場面を作り、ui_serve を起こす）→ { server, ready(出力), grace } */
 function startWindow(env, work) {
@@ -244,8 +257,7 @@ const maskWorks = () => (maskWork ? [[maskWork, MASK_WORK], [fs.realpathSync(mas
     stop は子を止めて作業フォルダを消す */
 export async function startServer() {
   sweepStale();
-  const work = fs.mkdtempSync(path.join(os.tmpdir(), "tpa-ui-"));
-  fs.writeFileSync(ownerOf(work), String(process.pid));
+  const work = ownedWork("tpa-ui-");
   maskWork = work;
   const env = { ...process.env, TPA_UI_WORK: work };
   let started;
@@ -767,11 +779,10 @@ export const STATES = [
     const doc = await p.evaluate(async () => ({ kind: "tpa-conversions", version: 1, items: (await (await fetch("/api/masters/conversions/export")).json()).items }));
     const ji = doc.items.find((x) => x.name === "地取区分"); if (ji) ji.rows = ji.rows.slice(0, 2);
     doc.items = [ji, { name: "試しの表", inputs: [{ name: "x", type: "text", columns: ["x"] }], rows: [{ when: { x: [{ op: "eq", v: ["1"] }] }, out: "一" }], other: "", apply: { mode: "add", column: "試し", place: "end" } }].filter(Boolean);
-    const file = path.join(os.tmpdir(), `tpa-cvb-${process.pid}.json`); fs.writeFileSync(file, JSON.stringify(doc));   // 名前は英字（日本語はファイルが空で届く）
     await p.evaluate((items) => { window.__cvbIncoming = items; document.querySelector("[data-cvb-pre-import]")?.click(); }, doc.items); await sleep(300);   // 案が取り込むを面の中へ移したときは、面を開いてから
     const [chooser] = await Promise.all([p.waitForEvent("filechooser"), p.click("[data-cv-import]")]);
-    await chooser.setFiles(file); await p.waitForSelector(".cv-imp, [data-cvb-imp]", { timeout: 5000 }); await sleep(500);
-    fs.rmSync(file, { force: true });
+    // ファイルを置かずにバイト列で渡す（版 3.135.0。名前は英字: 前の置いたファイルの形では、日本語の名前はファイルが空で届いた）
+    await chooser.setFiles(upload("imp.json", doc)); await p.waitForSelector(".cv-imp, [data-cvb-imp]", { timeout: 5000 }); await sleep(500);
   }, "[data-next], [data-cv-impno]"],
   ["cvb-std", async (p) => {
     await p.click("[data-cv-impno]", { timeout: 1500 }).catch(() => {}); await sleep(300);
@@ -1678,6 +1689,46 @@ process.on("exit", (code) => {
   console.error(`状態に進めませんでした（終了コードを 0 にしません）: ${[...new Set(WALK_FAILED)].join(", ")}`);
   if (!code) process.exitCode = 1;
 });
+
+/** 落ちた回に中身を見たいファイル（版 3.135.0。採点「評価関数の一時フォルダ」の案 F）。評価関数はダウンロード・取り込みのファイルを一時の置き場に
+    置かず、バイト列のまま扱う（download・upload）。通った回は何も書かない。落ちた回と TPA_KEEP_WORK=1 の回だけ、一時の置き場（ui-all の下では
+    本ごとの置き場）に書き出して道を言う（desktop/src/test_work.rs の keep_reason と同じ順）。cwd には書かない（手で流した回にリポジトリを汚さない） */
+const KEPT = [];
+export const keepFile = (name, bytes) => { KEPT.push({ name: String(name || "file").replace(/[\\/:*?"<>|]/g, "_"), bytes: Buffer.from(bytes) }); };
+/** 残す理由（落ちた → TPA_KEEP_WORK=1 → 残さない〈null〉）。exit の係の引数 code は、先に登録された係（上の WALK_FAILED の係）が後から書いた
+    process.exitCode を映さないので、両方を見る（採点で測った: 引数 0・終了コード 1） */
+export const keepReason = (code, exitCode = process.exitCode, env = process.env) =>
+  (Number(code) || Number(exitCode) ? "落ちた" : env.TPA_KEEP_WORK === "1" ? "TPA_KEEP_WORK=1" : null);
+process.on("exit", (code) => {
+  const why = KEPT.length ? keepReason(code) : null;
+  if (!why) return;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tpa-ev-"));
+  KEPT.forEach((f, i) => fs.writeFileSync(path.join(dir, `${i + 1}-${f.name}`), f.bytes));
+  console.error(`一時フォルダを残しました（${why}）: ${dir}`);
+});
+/** click() で始まるダウンロードを、置かずにバイト列で受ける → { name, bytes }（Playwright の download.createReadStream） */
+export async function download(p, click, timeout = 60000) {
+  const [dl] = await Promise.all([p.waitForEvent("download", { timeout }), click()]);
+  const parts = [];
+  for await (const c of await dl.createReadStream()) parts.push(c);
+  const f = { name: dl.suggestedFilename(), bytes: Buffer.concat(parts) };
+  keepFile(f.name, f.bytes);
+  return f;
+}
+/** 取り込みの窓（filechooser.setFiles）へ置かずに渡すファイル。data は字か JSON にする値 */
+export function upload(name, data, mimeType = "application/json") {
+  const buffer = Buffer.from(typeof data === "string" ? data : JSON.stringify(data));
+  keepFile(name, buffer);
+  return { name, mimeType, buffer };
+}
+/** 出力フォルダ（引数が無ければ一時の置き場に新しく作って道を言う。版 3.135.0: 前の決まった名〈/tmp/ui-eval-capacity〉は、共有の /tmp で
+    ほかの人の同じ名の物があると書けなかった） */
+export function outDir(arg, prefix) {
+  if (arg) { const d = path.resolve(arg); fs.mkdirSync(d, { recursive: true }); return d; }
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  console.log(`出力フォルダ（引数が無いので一時の置き場に作りました）: ${d}`);
+  return d;
+}
 
 /** 状態を順に進め、各状態で visit(名前, 次に押すべきもの) を呼ぶ（only を渡せば、その状態だけ）。
     返すのは進め方（go）が投げた状態の名前の並び（版 3.118.3: ui-check --states が終了コードに使う。前は console.warn だけ） */

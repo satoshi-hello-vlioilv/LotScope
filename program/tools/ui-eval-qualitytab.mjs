@@ -17,7 +17,7 @@
 // ⑨ タブの権限: 品質データを出さない人（hiddenTabs に lot）は #tabList が出ず、グループ「品質」は残りの 2 つで汎用のタブ
 // ⑩ 3 つの大きさ（1728・1536・1280）: 見出しの帯が窓に収まり右端の「終了」が見える・「品質」のタブが「ほか」に入らない・2 段目が 1 段で札の字が切れない・最後のタブと状態の札の間が 8px 以上
 // 全部合えば終了コード 0。
-import { launch, sleep, parseView, qualitySources } from "./ui-harness.mjs";
+import { launch, sleep, parseView, qualitySources, masterTab } from "./ui-harness.mjs";
 
 const fails = [];
 const check = (name, ok, got) => { console.log(`${ok ? "OK " : "NG "} ${name}${ok ? "" : `: ${JSON.stringify(got).slice(0, 1500)}`}`); if (!ok) fails.push(name); };
@@ -45,7 +45,7 @@ const geo = (p) => p.evaluate(() => {
 });
 const openSources = async (p) => {
   if (!(await p.$("#masterOverlay:not(.hidden)"))) { await p.click("#masterBtn"); await p.waitForSelector("#masterOverlay:not(.hidden)"); }
-  await p.evaluate(() => document.querySelector('#masterTabs [data-tab="sources"]').click()); await p.waitForSelector("#masterSettings tr.sr-row"); await sleep(700);
+  await masterTab(p, "sources"); await p.waitForSelector("#masterSettings tr.sr-row"); await sleep(700);
 };
 const closeMaster = async (p) => { await p.click("#masterCloseBtn").catch(() => {}); await sleep(500); };
 const rightClick = async (p, key) => {

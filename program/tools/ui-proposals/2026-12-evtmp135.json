@@ -1,0 +1,192 @@
+{
+ "title": "版 3.134.0 node の評価関数が /tmp に一時フォルダを残す — 案出し 1 回目",
+ "rule": "2026-11-06",
+ "applies_note": "画面に出ない改良（評価関数の一時の置き場の片づけ）。決まり 2026-11-06: 案 5 つ以上・別の係の採点 1 回。項目の読み替え: わかりやすさ＝直しの筋と試験の読みやすさ（順序＝根から直しへの筋・チャンク＝本の直しと流す係〈ui-all・harness〉の直しの分け・階層化＝主の直しが 1 つ・視覚化＝残った物と落ちた回の場所が見える）、使いやすさ＝作り手の手数（差分の量と危うさ）・考えさせない（手で 1 本・ui-all・check-all --ui・CI で同じに効く／次に足す本が忘れても効く）・直感的（慣れた型: TMPDIR・try/finally・メモリで扱う口）、統一感＝Rust の TestWork の決まり（通れば消す・落ちた回と TPA_KEEP_WORK=1 は残して場所を言う）と harness の .owner・言葉の揃い、美しさ＝差分の簡潔さと仕組みを増やさないこと。減点は画面の項目に当たる物が無く、割れは seen に書いた。",
+ "proposals_file": "/tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/ev135/proposals.md",
+ "evaluator": "採点の係（案を作った者と別のエージェント。2026-12-03。決まり 2026-11-06 の 1 回だけの採点）。ca00c46 で test_work.rs・ui-harness.mjs（launch・sweepStale・startServer・cvb-import・WALK_FAILED の exit の係）・ui-eval-excel／pivot／marks／convbackup／convio／dashwait／capacity・xlsx-check・ui-all.mjs（runOne・ARGS）・ui_window_scene.py・ci.yml の ui-eval を読み、ui-eval-excel を 1 回流して /tmp の差（xl-* 1 個）を測り、node の exit の係の順・Playwright の setInputFiles(buffer)・download.createReadStream()・長い TMPDIR での Chromium の起動を小さな台本で確かめた。作った /tmp の物は消し、git status は空。",
+ "rounds": [
+  {
+   "name": "1 回目",
+   "images": "（画面に出ない改良。測った数は proposals.md と seen）",
+   "self_check": "案の係が ui-all の全部を流して残りを数えた（proposals.md）",
+   "proposals": {
+    "A 共通の係 tempWork（harness に寄せ、落ちた回と TPA_KEEP_WORK=1 は残して場所を言う）": {
+     "id": "A",
+     "score": {
+      "order": 8,
+      "chunk": 7,
+      "hierarchy": 8,
+      "visual": 7,
+      "steps": 5,
+      "effortless": 7,
+      "intuitive": 7,
+      "form": 9,
+      "place": 8,
+      "layout": 5,
+      "tone": 6
+     },
+     "minus": [],
+     "seen": "TestWork の決まり（keep_reason の言葉と順）に最もまっすぐ揃い、手で 1 本流しても効く。ただし差分が大きい（harness・7 本・場面の台本 ui_window_scene.py 257 行の rmtree に TPA_KEEP_WORK を読ませる・sweepStale の接頭辞の移し替え・dashwait の写しの撤去）。測った落とし穴: node の exit の係の引数 code は、先に登録された係（harness の WALK_FAILED の係。1676 行・読み込み時に登録）が process.exitCode を書き換えても 0 のまま（小さな台本で確かめた: code 引数 0・process.exitCode 1・終了コード 1）。code 引数で消すか決めると、walk の落ちた回に消してしまう → process.exitCode も見る要。Playwright の profile・artifacts（SIGKILL の残り）には届かない。",
+     "evaluator": "採点の係（案を作った者と別のエージェント。2026-12-03。決まり 2026-11-06 の 1 回だけの採点）"
+    },
+    "B 各本に try/finally": {
+     "id": "B",
+     "score": {
+      "order": 6,
+      "chunk": 5,
+      "hierarchy": 5,
+      "visual": 3,
+      "steps": 8,
+      "effortless": 4,
+      "intuitive": 8,
+      "form": 3,
+      "place": 4,
+      "layout": 7,
+      "tone": 6
+     },
+     "minus": [],
+     "seen": "差分は最小で convio の launch の外の mkdtemp（17 行。読んで確かめた）も直るが、片づけの形は本ごとのまま 5 通り、落ちた回も消すので TestWork と逆向き。SIGKILL・60 分の打ち切りで残る。動かす試験は窓が要り部品の試験で流せず、静的な見張りは『finally に同じ変数の rmSync』の数え方が脆い。",
+     "evaluator": "採点の係（案を作った者と別のエージェント。2026-12-03。決まり 2026-11-06 の 1 回だけの採点）"
+    },
+    "C process.once('exit') で消す": {
+     "id": "C",
+     "score": {
+      "order": 6,
+      "chunk": 5,
+      "hierarchy": 5,
+      "visual": 3,
+      "steps": 8,
+      "effortless": 5,
+      "intuitive": 7,
+      "form": 4,
+      "place": 5,
+      "layout": 6,
+      "tone": 6
+     },
+     "minus": [],
+     "seen": "dashwait・xlsx-check と同じ型で、投げた回・launch の前でも消える。落ちた回も消す（TestWork と揃わない）・SIGKILL で残る・写しが本ごとに増える。試すには結局関数に出す要があり案 A に寄る（案の係の見立てどおり）。",
+     "evaluator": "採点の係（案を作った者と別のエージェント。2026-12-03。決まり 2026-11-06 の 1 回だけの採点）"
+    },
+    "D ui-all が本ごとの TMPDIR を渡し、通れば掃き・落ちれば残して表に道": {
+     "id": "D",
+     "score": {
+      "order": 7,
+      "chunk": 8,
+      "hierarchy": 7,
+      "visual": 8,
+      "steps": 7,
+      "effortless": 6,
+      "intuitive": 8,
+      "form": 7,
+      "place": 7,
+      "layout": 7,
+      "tone": 7
+     },
+     "minus": [],
+     "seen": "Playwright の profile・artifacts、Chromium の .org.chromium.Chromium.*（単一起動のソケットの置き場）まで、本が何を作っても本の置き場に入るので SIGKILL の残りまで片づくのはこの案だけ。CI の ui-eval は落ちた回に ui-all の出力を成果物に上げる（ci.yml の if: failure() の upload）ので、落ちた回の中身が手元に無くても読める。案の係の『分からない』を測った: TMPDIR を 137 字の道にしても Playwright の Chromium（headless）は起きた（ソケットの長さの割れは出なかった）。代わりに子の置き場に node-compile-cache が出来た → 『通った本の置き場が空か』の見張りはこれを除く要。ui-all を通さない流し方（手で 1 本・check-all --ui の 3 本）は直らない。Windows は TEMP・TMP を渡し、組を止める 3 秒（runOne の exit の後の SIGKILL）の後に消し、開いたままのファイルは TestWork と同じく 1 度待って消し直す要。",
+     "evaluator": "採点の係（案を作った者と別のエージェント。2026-12-03。決まり 2026-11-06 の 1 回だけの採点）"
+    },
+    "E 次の回に掃く範囲を広げる（時刻・SingletonLock）": {
+     "id": "E",
+     "score": {
+      "order": 5,
+      "chunk": 5,
+      "hierarchy": 4,
+      "visual": 3,
+      "steps": 6,
+      "effortless": 5,
+      "intuitive": 4,
+      "form": 4,
+      "place": 4,
+      "layout": 4,
+      "tone": 5
+     },
+     "minus": [],
+     "seen": "残りは次に流すまで残り、落ちた回に残して場所を言う決まりも持たない。印の無い物を時刻で消すのは共有の /tmp でほかの人の物を消す恐れ: 採点の間にも、ほかの者が流す ui-eval-unify（pid 24106）の tpa-ui-*・playwright_chromiumdev_profile-*・playwright-artifacts-* が /tmp に現れた（触れていない）。Playwright・Chromium の内側の形（SingletonLock）に頼るのも脆い。",
+     "evaluator": "採点の係（案を作った者と別のエージェント。2026-12-03。決まり 2026-11-06 の 1 回だけの採点）"
+    },
+    "F 一時の置き場を使わない（ダウンロードはメモリで読み、取り込みはバイト列で渡す）": {
+     "id": "F",
+     "score": {
+      "order": 8,
+      "chunk": 7,
+      "hierarchy": 9,
+      "visual": 5,
+      "steps": 8,
+      "effortless": 7,
+      "intuitive": 8,
+      "form": 7,
+      "place": 7,
+      "layout": 9,
+      "tone": 8
+     },
+     "minus": [],
+     "seen": "根を断つ: 作る物が無ければ残らない。Playwright 1.63.0 で確かめた: setInputFiles に {name:'imp.json', mimeType, buffer} で日本語を含む中身がそのまま届き、download.createReadStream() でバイト列が読め、どちらも /tmp に何も残さなかった（Playwright 自身の artifacts は close で消えた）。convio（launch の外の mkdtemp）・harness の cvb-import（waitForSelector が投げると残る）も同時に消える。ui-eval-excel を流して xl-*（download 22 KB）が通った回に残るのを測り直した（終了コード 0）。足りない所: 落ちた回に .xlsx を残して場所を言う所が無い（TestWork と揃えるには、落ちた回だけ書き出して道を言う。cwd に書くと手で流した回にリポジトリの最上位を汚す）・Playwright の SIGKILL の残り・dashwait の slow.json（窓が読むファイル）は残る。静的な見張り（ui-eval-*.mjs に mkdtempSync・os.tmpdir()・saveAs が無い。例外は dashwait と harness）は今の形で確かに落ちる。",
+     "evaluator": "採点の係（案を作った者と別のエージェント。2026-12-03。決まり 2026-11-06 の 1 回だけの採点）"
+    },
+    "G ui-all の終わりに /tmp の差を数えて落とす（見張りだけ）": {
+     "id": "G",
+     "score": {
+      "order": 5,
+      "chunk": 5,
+      "hierarchy": 4,
+      "visual": 7,
+      "steps": 7,
+      "effortless": 5,
+      "intuitive": 5,
+      "form": 5,
+      "place": 5,
+      "layout": 5,
+      "tone": 6
+     },
+     "minus": [],
+     "seen": "直しではなく見張り。共有の /tmp では別の者の物（採点中に現れた pid 24106 の物）を数えてしまい、並べると本を時刻でしか当てられない。D の本ごとの置き場があれば要らない。",
+     "evaluator": "採点の係（案を作った者と別のエージェント。2026-12-03。決まり 2026-11-06 の 1 回だけの採点）"
+    },
+    "F＋D（組み合わせ: 4 本と convio・cvb-import は置き場を使わず、ui-all は本ごとの TMPDIR で落ちた回は残して表に道、capacity は ARGS に足す）": {
+     "id": "FD",
+     "score": {
+      "order": 9,
+      "chunk": 9,
+      "hierarchy": 8,
+      "visual": 8,
+      "steps": 7,
+      "effortless": 9,
+      "intuitive": 8,
+      "form": 8,
+      "place": 8,
+      "layout": 8,
+      "tone": 8
+     },
+     "minus": [],
+     "seen": "F で根（本が作る置き場）を断ち、D で本の外の物（Playwright・Chromium の SIGKILL の残り）と『落ちた回は残して場所を言う・TPA_KEEP_WORK=1 は残す』を ui-all（CI の ui-eval も通る）で TestWork と同じ決まりにする。手で 1 本流す回も F で 4 本が残さなくなる。capacity は ui-all の ARGS に足せば出力が本の run の下に入る（決まった名の /tmp/ui-eval-capacity は共有の /tmp で別の人の物があると書けない）。残る形は harness の .owner・dashwait の写し・xlsx-check の exit と D の 4 つ（今の 5 通りよりは減るが 1 つにはならない）。",
+     "evaluator": "採点の係（案を作った者と別のエージェント。2026-12-03。決まり 2026-11-06 の 1 回だけの採点）"
+    }
+   }
+  }
+ ],
+ "first_fixes": [
+  "1. 落ちた回の残し方（F）: ダウンロードの .xlsx・取り込みの JSON は、落ちた回だけ書き出して標準エラーに「一時フォルダを残しました（落ちた）: 道」（TestWork の言葉）。置き場は cwd ではなく os.tmpdir() の mkdtemp（ui-all の下では D の本の TMPDIR に入る）。手で流した回にリポジトリの最上位を汚さない",
+  "2. D の決め方は子の終了コードと TPA_KEEP_WORK（keep_reason と同じ順: 落ちた → TPA_KEEP_WORK=1 → 消す）。table.md と標準出力に残した道を書く。消すのは runOne の組を止める 3 秒の SIGKILL の後（Chromium がまだ握る）で、消し損ねたら 1 度待って消し直し、残れば道を言う（Windows）。Windows では TMPDIR に加え TEMP・TMP を渡す",
+  "3. D の見張り（通った本の置き場が空でない）は node-compile-cache（長い TMPDIR の試しで子の置き場に出来た）を除く。60 分の打ち切り（child.kill の SIGKILL）でも置き場を残して道を言う",
+  "4. A の要素を 1 つだけ取り込むなら: node の exit の係で落ちたかを決める所は、引数の code ではなく process.exitCode も見る（harness の WALK_FAILED の係が後から exitCode を書く。採点で測った: 引数 0・終了 1）",
+  "5. capacity: ui-all の ARGS に (out) => [out] を足す。引数の無い既定は決まった名 /tmp/ui-eval-capacity でなく mkdtemp にして道を言う（共有の /tmp で別の人の同名の物があると書けない）",
+  "6. 足す試験: (a) 静的な見張り（Python。test_screen_parts か目録の試験）: ui-eval-*.mjs に mkdtempSync・os.tmpdir()・saveAs が無い（例外は dashwait と harness を名指し）。変異: excel の mkdtemp を戻すと落ちる。(b) ui-all の置き場の係を純な関数に出し、作り物の子（node -e で TMPDIR に作り 0／1 で終わる）で ① 0 → 消える ② 1 → 残り道が出る ③ TPA_KEEP_WORK=1 で 0 → 残る、を node だけで（変異: 消しを外すと ① が落ちる）。どちらも ca00c46 の形で落ちることを確かめてから入れる",
+  "7. dashwait の slow.json（窓が読むファイル）と harness の .owner・sweepStale は残る。dashwait の写し（sweepDashwait）は D の下では要らなくなるが、手で流す回のために残すか、harness の sweepStale に寄せるかを決めて書く（形を増やさない）"
+ ],
+ "built_plan": {
+  "who": "作った者（版 3.135.0。決まり 2026-11-06: 1 位の F＋D に採点の指摘〈first_fixes〉を直して入れた形で作る。作った後の採点は別の係が付ける〈built の欄は空けておく〉）",
+  "first_fixes": {
+   "1": "入れた: ui-harness.mjs に download（download.createReadStream でバイト列）・upload（filechooser.setFiles に {name, mimeType, buffer}）・keepFile を置き、ui-eval-excel・pivot・marks・convbackup・convio と harness の cvb-import は一時の置き場を使わない（.xlsx は Python の読み手へ標準入力で渡す）。落ちた回（と TPA_KEEP_WORK=1）だけ、harness の exit の係が os.tmpdir() の mkdtemp（tpa-ev-*。ui-all の下では本の置き場）に書き出して「一時フォルダを残しました（落ちた）: 道」と標準エラーに言う。cwd には書かない",
+   "2": "入れた: ui-all.mjs の runInWork が本ごとに一時の置き場の短い名のフォルダ（tpa-all-*。初めは 出力/run/本/tmp にしたが、場面の作業フォルダの道が長くなり道の字の幅を見る ui-eval-sources・masterpin が落ちたので短くした）を TMPDIR・TEMP・TMP で渡す（3 つとも渡す: Linux の TEMP・TMP は読まれないだけ）。決め方は keepWhy（落ちた → TPA_KEEP_WORK=1 → 消す。test_work.rs の keep_reason と同じ順）。片づけ（settleWork）は子の exit から grace（3 秒）後に組を SIGKILL した後。消し損ねたら 1 度待って消し直し、残れば「一時フォルダを消せませんでした（開いたままのファイル）: 道」。残した道は table.md の列「残した一時フォルダ」・logs/本.log・標準出力（本ごとと終わりのまとめ）に書く",
+   "3": "入れた: 通った本が置き場に残した物（leftovers。node-compile-cache を除く）を results.json の left と table.md の列「通った本が置き場に残した物」に書く（落とさない: 見張りは数を見せるだけ）。60 分の打ち切り（limit で child.kill）は落ちた回として残して道を言う（ui-all-tmp-check.mjs の ④）",
+   "4": "入れた: harness の keepReason(code, exitCode) は exit の係の引数 code と process.exitCode の両方を見る（WALK_FAILED の係が先に登録され、後から exitCode を書く）。KEPT の exit の係は WALK_FAILED の係より後に登録した",
+   "5": "入れた: ui-all の ARGS に \"ui-eval-capacity.mjs\": (out) => [out]。引数の無い既定は harness の outDir（mkdtemp の ui-eval-capacity-* に作り「出力フォルダ（引数が無いので一時の置き場に作りました）: 道」と言う）",
+   "6": "入れた: (a) tests/test_screen_parts.py の BookWatch（node は要らない）: 本（ui-harness.mjs を import する .mjs。ui-all の tools と同じ決め）に mkdtempSync・os.tmpdir()・.saveAs( が無い。dashwait を harness に寄せたので例外の名指しは要らなくなった（一時の置き場を作るのは harness の係だけ）。変異: excel に前の mkdtemp・saveAs を戻す → 3 件で落ちる。ca00c46 の program/tools では 16 件で落ちた。(b) ui-all-tmp-check.mjs（作り物の子 node -e）: ① 0 → 消える・子の os.tmpdir() は置き場・残した物の名（node-compile-cache を除く）② 1 → 残り道が出る ③ TPA_KEEP_WORK=1 → 残る ④ 打ち切り → 残る ⑤ 理由の順。変異: settleWork から消す所を外す → ① が落ちる（UiAllWork）。ca00c46 の ui-all.mjs では runInWork が無く落ちた。目録に ui-all-tmp-check.mjs と guards 3 本を書いた",
+   "7": "決めた: dashwait の写し（sweepDashwait）は harness の sweepStale に寄せた。理由: 手で 1 本流す回（ui-all の外）の SIGKILL の残りも、次に流すどの本の起動でも同じ決まり（持ち主の印 .owner の PID が居ない物を消す）で掃け、写しを持たずに済む（形を 1 つ減らす）。dashwait は harness の ownedWork（tpa-dashwait-*。印は横の .owner に一時の名で書いてから名を替える）で作り、exit で removeWork。sweepStale は tpa-ui-*・tpa-dashwait-* の印を見る。前の形（中に owner を置いた tpa-dashwait-*）は見ないので、前の版の SIGKILL の残りは手で消す。片づけの形は harness（.owner・sweepStale・exit）・xlsx-check（exit）・ui-all（D）の 3 つになった"
+  },
+  "also": [
+   "同じ版で直した評価関数の落ち: ui-eval-json（製品の割れ。dashboard.js の明細の知らせが 600ms 後に「ダッシュボード『…』を作りました」を上書きした → 急がない知らせ sayLater: ほかの知らせを出している間は、その知らせが消えてから出す。印〈tpa.drill.hint〉は出したときに付ける）・unify・qualitygroup ほか 9 本の待たずに押すタブ（harness の masterTab に揃え、BookWatch の test_books_wait_for_the_master_tabs が見る）・harness の sweepStale（読めない・空・数でない印は消さない）"
+  ]
+ }
+}

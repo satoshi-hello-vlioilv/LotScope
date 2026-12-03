@@ -11,7 +11,7 @@
 // ④ 1728×1152・1536×864・1280×720 で、札が見出しの段からはみ出さない・頁が横にはみ出さない
 // ⑤ 数の設定が正しい形（環境を外した開発用サーバー）では札も知らせも出ない（ui-eval-sources.mjs が今までどおり通ることでも見る）
 // 全部合えば終了コード 0。
-import { launch, sleep, parseView } from "./ui-harness.mjs";
+import { launch, sleep, parseView, masterTab } from "./ui-harness.mjs";
 
 const fails = [];
 const check = (name, ok, got) => { console.log(`${ok ? "OK " : "NG "} ${name}${ok ? "" : `: ${JSON.stringify(got).slice(0, 400)}`}`); if (!ok) fails.push(name); };
@@ -19,7 +19,7 @@ let LABEL = "", TAG = "";
 
 async function openWork(p) {
   await p.click("#masterBtn"); await p.waitForSelector("#masterOverlay:not(.hidden)");
-  await p.evaluate(() => document.querySelector('#masterTabs [data-tab="sources"]').click()); await sleep(1200);
+  await masterTab(p, "sources", 1200);
   await p.click('#masterSettings [data-sr-edit="work"]'); await sleep(1500);
 }
 const sec = (p, id) => p.evaluate((k) => {

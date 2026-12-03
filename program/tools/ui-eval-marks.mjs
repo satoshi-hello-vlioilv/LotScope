@@ -11,17 +11,14 @@
 //   ⑧ 押すと WaveLog と同じ URL（その行のロット番号と鋳造番号の linkkey・既定のタブ 1＝進度情報）で開き、ロット番号を写す。
 //      計算へ移らない（版 3.21.1。前は LotDsp の窓を操作していた） ⑨ 機能を切ると消える
 // 全部合えば終了コード 0。
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { launch, openActive, sleep } from "./ui-harness.mjs";
+import { launch, openActive, sleep, download } from "./ui-harness.mjs";
 
 // .xlsx の 1 枚目のシート → [[値, 書式の番号], …] の行の並び（Python の標準の zipfile と xml で読む）
 const READ = String.raw`
-import json, sys, zipfile, xml.etree.ElementTree as ET
+import io, json, sys, zipfile, xml.etree.ElementTree as ET
 m = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
-z = zipfile.ZipFile(sys.argv[1])
+z = zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read()))
 out = []
 for r in ET.fromstring(z.read("xl/worksheets/sheet1.xml")).iter(m + "row"):
     row = {}
@@ -105,10 +102,8 @@ try {
   const ok6 = out.six.hit > 0 && out.six.wrong === 0;
 
   // ⑩ Excel に出力（全件。塗りは画面と同じ組・同じ優先）
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mk-"));
-  const [dl] = await Promise.all([p.waitForEvent("download", { timeout: 60000 }), p.click("#llExcelBtn")]);
-  const file = path.join(dir, dl.suggestedFilename()); await dl.saveAs(file);
-  const sheet = JSON.parse(execFileSync("python3", ["-c", READ, file], { encoding: "utf8", maxBuffer: 64 << 20 }));
+  const file = await download(p, () => p.click("#llExcelBtn"));   // 置かずにバイト列で（版 3.135.0）
+  const sheet = JSON.parse(execFileSync("python3", ["-c", READ], { input: file.bytes, encoding: "utf8", maxBuffer: 64 << 20 }));
   const col = Object.keys(sheet[0]).find((k) => sheet[0][k][0] === "不良名");
   const body = sheet.slice(1).map((r) => r[col] || ["", "0"]);
   out.ten = { rows: body.length, painted: body.filter(([, st]) => st !== "0").length, wrong: body.filter(([v, st]) => (st !== "0") !== (v === "汚れ")).length, want: out.one.want };

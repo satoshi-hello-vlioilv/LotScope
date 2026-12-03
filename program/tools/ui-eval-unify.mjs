@@ -11,14 +11,14 @@
 //    出さないタブ（/api/access/me の hiddenTabs）は見出しから消える
 // ⑨ 1728・1536・1280 で、データ元の頁（実績を開いた所）と権限の表が横にはみ出さない・段の要約が 1 段
 // 全部合えば終了コード 0。
-import { launch, sleep, parseView, manySources, showField } from "./ui-harness.mjs";
+import { launch, sleep, parseView, manySources, showField, masterTab } from "./ui-harness.mjs";
 
 const fails = [];
 const check = (name, ok, got) => { console.log(`${ok ? "OK " : "NG "} ${name}${ok ? "" : `: ${JSON.stringify(got).slice(0, 500)}`}`); if (!ok) fails.push(name); };
 const items = (p) => p.evaluate(async () => Object.fromEntries((await (await fetch("/api/sources", { cache: "no-store" })).json()).items.map((x) => [x.key, x])));
 const openMaster = async (p, tab = "sources") => {
   if (await p.evaluate(() => document.querySelector("#masterOverlay").classList.contains("hidden"))) { await p.click("#masterBtn"); await p.waitForSelector("#masterOverlay:not(.hidden)"); }
-  await p.evaluate((t) => document.querySelector(`#masterTabs [data-tab="${t}"]`).click(), tab); await sleep(900);
+  await masterTab(p, tab, 900);
 };
 const edit = async (p, key) => { await p.click(`#masterSettings [data-sr-edit="${key}"]`); await p.waitForSelector("#masterSettings .sr-card.is-open .sr-acc"); await sleep(500); };
 const save = async (p) => { await p.click("#masterSettings .sr-card.is-open [data-sr-save]"); await sleep(1800); };

@@ -11,14 +11,14 @@
 // ⑧ ＋ 結合した表で作る（元: 仕掛・製造材質＝材質・製造調質＝質別）→ 仕掛の下に └ で入る → 消す
 // ⑨ 名前・ファイルで探す（QZ*）
 // 全部合えば終了コード 0。
-import { launch, sleep, parseView, manySources, showField, openJoinSec } from "./ui-harness.mjs";
+import { launch, sleep, parseView, manySources, showField, openJoinSec, masterTab } from "./ui-harness.mjs";
 
 const fails = [];
 const check = (name, ok, got) => { console.log(`${ok ? "OK " : "NG "} ${name}${ok ? "" : `: ${JSON.stringify(got).slice(0, 500)}`}`); if (!ok) fails.push(name); };
 const items = (p) => p.evaluate(async () => (await (await fetch("/api/sources")).json()).items);
 const rows = (p) => p.$$eval("#masterSettings tr.sr-row:not(.sr-orow)", (trs) => trs.map((tr) => ({ key: tr.dataset.key, group: tr.dataset.group, name: tr.querySelector(".sr-nm b").textContent,
   cut: [".sr-fname", ".sr-state", ".sr-j em", ".sr-sw span"].filter((q) => { const x = tr.querySelector(q); return x && (x.scrollWidth > x.clientWidth + 1 || x.getBoundingClientRect().right > x.closest("td").getBoundingClientRect().right + 1); }) })));
-const openSources = async (p) => { await p.click("#masterBtn"); await p.waitForSelector("#masterOverlay:not(.hidden)"); await p.evaluate(() => document.querySelector('#masterTabs [data-tab="sources"]').click()); await p.waitForSelector("#masterSettings tr.sr-row"); await sleep(600); };
+const openSources = async (p) => { await p.click("#masterBtn"); await p.waitForSelector("#masterOverlay:not(.hidden)"); await masterTab(p, "sources"); await p.waitForSelector("#masterSettings tr.sr-row"); await sleep(600); };
 const app = await launch();
 try {
   const errors = [];

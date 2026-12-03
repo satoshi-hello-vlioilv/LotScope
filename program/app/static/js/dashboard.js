@@ -269,7 +269,9 @@
     box.classList.toggle("is-edit", S.edit);
     if (S.edit) window.DashDrill?.closeAll();          // 編集に入ったら明細を閉じる（明細は見ているときだけ）
     // 初めての 1 回だけ、数を押すと明細を見られることを知らせる（版 3.126.0）
-    else if (window.DashDrill && !DashDrill.hintSeen() && S.layout.panels.length) { DashDrill.markHint(); setTimeout(() => say("数（表のセル・棒・数字）を押すと、その数の元の行（明細）を一時的に見られます"), 600); }
+    // 版 3.135.0: 急がない知らせ（sayLater）。ほかの知らせ（「ダッシュボード『…』を作りました」など）を出している間は、その知らせが消えてから出す
+    // （前は 0.6 秒後に上書きし、作った知らせが読めなかった）。出したときに印を付ける（後に回している間に閉じても、初めての 1 回を失わない）
+    else if (window.DashDrill && !DashDrill.hintSeen() && !S.hintQueued && S.layout.panels.length) { S.hintQueued = true; setTimeout(() => sayLater("数（表のセル・棒・数字）を押すと、その数の元の行（明細）を一時的に見られます", () => DashDrill.markHint()), 600); }
     g.style.setProperty("--rows", S.layout.rows);
     g.style.gridTemplateRows = rowTemplate(g);
     const ids = new Set(S.layout.panels.map((p) => p.id));
@@ -702,7 +704,15 @@
     w.innerHTML = D.barHtml(sliceState(), sliceInfo());
     if (w.scrollWidth > w.clientWidth + 1) w.innerHTML = D.compactHtml(sliceState(), sliceInfo());
   }
-  const say = (t) => { S.msg = t || ""; const m = document.querySelector("#dashBar .db-msg"); if (m) m.textContent = S.msg; clearTimeout(say.t); if (t) say.t = setTimeout(() => { S.msg = ""; const n = document.querySelector("#dashBar .db-msg"); if (n) n.textContent = ""; }, 6000); };
+  // 道具の行の知らせ（6 秒で消える）。消えたとき（say("") でも）、後に回した急がない知らせ（sayLater）があれば次に出す（版 3.135.0）
+  const say = (t) => {
+    S.msg = t || ""; const m = document.querySelector("#dashBar .db-msg"); if (m) m.textContent = S.msg; clearTimeout(say.t);
+    if (t) say.t = setTimeout(() => say(""), 6000);
+    else if (say.later.length) { const [next, shown] = say.later.shift(); say(next); if (shown) shown(); }
+  };
+  say.later = [];
+  /** 急がない知らせ: 知らせの欄が空なら今出し、ほかの知らせを出している間は、その知らせが消えてから出す（上書きして読めなくしない）。shown は出したときに呼ぶ */
+  const sayLater = (t, shown) => { if (S.msg) say.later.push([t, shown]); else { say(t); if (shown) shown(); } };
 
   /* ---------------- 浮かぶ面（ダッシュボードを選ぶ・名前を付けて保存・1 枚の表の条件） ---------------- */
   let popEl = null, popOff = null;
