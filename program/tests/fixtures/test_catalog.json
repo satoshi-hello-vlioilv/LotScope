@@ -1639,8 +1639,28 @@
    "mutation": "版 3.133.0 に流した: main.rs の settle_at の差の確かめ（(a - b).abs() <= 2）を外していつも揃える形にする → bin:LotScope の tests::the_dev_server_route_answers_like_the_product_router が FAILED（本の頭の『3 秒の差は揃えず落とす』の確かめで落ちる）"
   },
   "desktop/src/lot.rs#removing_the_test_work_stops_the_mirrors": {
-   "why": "版 3.134.0: 写しの係（mirror.rs の DbMirror）の裏の糸に止める口が無く、試験が作業場所を消した後も、周回の終わりの <キー>.state.json の書き込み（write_json_atomic の create_dir_all）が db_cache を作り直し、通った回も /tmp/da-lot-* などを残した。試験の片づけ（Lot::remove_test_work・tests/common.rs の Work〈mirror::stop_under〉）が止める印を立て、糸の終わりを待ってから消す。印を見るのは周回の頭・refresh の頭・record（試験は wake で次の周回を起こし、周回と同じ道の refresh をその場で通すので、眠って待たない）",
+   "why": "版 3.134.0: 写しの係（mirror.rs の DbMirror）の裏の糸に止める口が無く、試験が作業場所を消した後も、周回の終わりの <キー>.state.json の書き込み（write_json_atomic の create_dir_all）が db_cache を作り直し、通った回も /tmp/da-lot-* などを残した。試験の片づけ（Lot::remove_test_work と、lib・exe・突き合わせの試験が使う 1 つの片づけの係 desktop/src/test_work.rs の TestWork〈mirror::stop_under〉）が止める印を立て、糸の終わりを待ってから消す。印を見るのは周回の頭・refresh の頭・record（試験は wake で次の周回を起こし、周回と同じ道の refresh をその場で通すので、眠って待たない）",
    "mutation": "版 3.134.0 に流した: mirror.rs の DbMirror::is_stopped をいつも false にする（止める印を見ない前の形）→ lib の lot::tests::removing_the_test_work_stops_the_mirrors が 3 回流して 3 回とも FAILED（消した作業場所に local/db_cache/lot_list.state.json と work_log/work_log_k1.state.json が作り直される）。戻すと 3 回とも ok"
+  },
+  "desktop/src/test_work.rs#dropping_the_work_removes_it": {
+   "why": "版 3.134.0 の作った後の採点の割れ 2: 試験の作業場所の片づけの係（TestWork。tests/common.rs の work()・main.rs の test_lot・lot.rs の試験が使う）は、手放すと作業場所を消す（前は Drop を外しても試験が落ちず、bundle・page・calc・masters が green のまま 7 個・約 21 MB 残した）",
+   "mutation": "版 3.134.0 に流した: test_work.rs の impl Drop for TestWork を外す（M1）→ lib の test_work::tests::dropping_the_work_removes_it・a_failed_test_keeps_the_work_and_says_where・the_mirrors_under_the_work_are_stopped_before_it_is_removed の 3 本が FAILED（/tmp/da-testwork-* が残る）。戻すと ok"
+  },
+  "desktop/src/test_work.rs#the_mirrors_under_the_work_are_stopped_before_it_is_removed": {
+   "why": "版 3.134.0 の作った後の採点の割れ 2: 片づけの係は、作業場所の下に書く写しの係を止めて糸の終わりを待ってから消す。止めないと、次の周回（wake で起こし refresh をその場で通す）の <キー>.state.json の書き込みが消した作業場所を作り直す（前は Drop から stop_under を外しても、どの試験も落ちなかった）",
+   "mutation": "版 3.134.0 に流した: test_work.rs の quiet から mirror::stop_under を外す（M3）→ lib の test_work::tests::the_mirrors_under_the_work_are_stopped_before_it_is_removed が FAILED（10 秒待って消した後、止まっていない係が作業場所を作り直す）。戻すと ok"
+  },
+  "desktop/src/test_work.rs#a_failed_test_keeps_the_work_and_says_where": {
+   "why": "版 3.134.0 の作った後の採点の割れ 3: 落ちた回の扱いを 1 つの決まりに揃えた（前は tests/common の Work は残し、main.rs の Work・lot.rs の Clean・remove_test_work は消した）。落ちた回（panicking）は消さずに残し、場所を標準エラーへ直に言う（TPA_KEEP_WORK=1 も同じ。知らせは cargo test の取り込みを通らないので通った回も見える）",
+   "mutation": "版 3.134.0 に流した: test_work.rs の finish で keep_reason に panicking の代わりに false を渡す（落ちた回も消す前の lib の形）→ lib の test_work::tests::a_failed_test_keeps_the_work_and_says_where が FAILED。戻すと ok"
+  },
+  "desktop/src/test_work.rs#a_mirror_under_another_name_of_the_work_is_stopped": {
+   "why": "版 3.134.0 の作った後の採点の割れ 5: 止める係を探す比べ（stop_under・running_under・心拍の beating_under）は、両方の道を揃えてから比べる（test_work::under・settle: 在る一番近い親を canonicalize）。Windows の temp_dir の 8.3 の短い名前（RUNNER~1）と長い名前で外れない。Linux ではシンボリックリンクの別名で同じ形を確かめる（Windows の本物の短い名前は測っていない）",
+   "mutation": "版 3.134.0 に流した: test_work.rs の under を綴りのままの starts_with だけにする（前の形）→ lib の test_work::tests::a_mirror_under_another_name_of_the_work_is_stopped が FAILED（別名で覚えた係を止めない）。戻すと ok"
+  },
+  "desktop/src/test_work.rs#the_tests_make_their_work_with_this_keeper": {
+   "why": "版 3.134.0 の作った後の採点の割れ 1: lot.rs の the_real_paths_use_the_shell_me_for_tabs_and_shifts が Lot を 3 つ起こすのに最後が素の remove_dir_all で、並べた 3 回のうち 2 回 /tmp/da-lot-access-*/cache3/work_log/work_log_a.state.json を残した。lot.rs・main.rs の試験の作業場所は全部（46 か所）片づけの係 TestWork::new で作り、手で 1 本ずつ消す形をやめた。この試験は試験の mod の temp_dir() が TestWork::new の外に出ないことを見る（漏れない形の見張り）",
+   "mutation": "版 3.134.0 に流した: lot.rs の the_real_paths_use_the_shell_me_for_tabs_and_shifts の作業場所を素の std::env::temp_dir().join(..) に戻す → lib の test_work::tests::the_tests_make_their_work_with_this_keeper が FAILED（片づけの係を通らない作業場所の行を名指す）。戻すと ok"
   }
  }
 }

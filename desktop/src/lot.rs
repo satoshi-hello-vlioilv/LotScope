@@ -1616,11 +1616,10 @@ impl Lot {
         self.presence.beating()
     }
 
-    /// 試験の作業場所を消す（版 3.133.0 の作った後の採点の割れ 2）: 心拍の裏の糸が書き終えるのを待って（最大 10 秒）から消し、
-    /// 消し損ねたら少し待って 1 度だけ消し直す。試験の片づけの係（main.rs の Work・下の lib の試験の Clean）が Drop から呼ぶので、
-    /// 試験が落ちた回も作業場所（/tmp/da-*）が残らない。
-    /// 版 3.134.0: 写しの係（品質・作業実績・データ元の全部）にも止める印を立て、背景の糸が終わるのを同じ期限で待ってから消す
-    /// （前は止める口が無く、周回の終わりの <キー>.state.json の書き込みが消した db_cache を作り直していた）
+    /// 試験の作業場所を片づける（版 3.133.0 の作った後の採点の割れ 2・版 3.134.0）: この Lot の写しの係（品質・作業実績・データ元の全部）に
+    /// 止める印を立て、心拍の裏の糸と写しの係の糸が終わるのを待って（最大 10 秒）から消す。決まりは試験の片づけの係と同じ
+    /// （crate::test_work::finish: 束から外れた係も dir の下なら止める・落ちた回と TPA_KEEP_WORK=1 は残して場所を言う）。
+    /// exe の試験（main.rs の Work）と lib の試験 removing_the_test_work_stops_the_mirrors が呼ぶ
     #[cfg(any(test, feature = "testing"))]
     pub fn remove_test_work(&self, dir: &std::path::Path) {
         let mut mirrors = self.lists.stop_mirrors();
@@ -1628,17 +1627,7 @@ impl Lot {
             m.stop();
             mirrors.push(m);
         }
-        // 束から外れた係（元を替えて置いて行った係も周回を続ける）も、作業場所の下に書く物は止める
-        crate::mirror::stop_under(dir, std::time::Duration::ZERO);
-        let t0 = std::time::Instant::now();
-        while (self.presence_beating() || mirrors.iter().any(|m| m.running())) && t0.elapsed() < std::time::Duration::from_secs(10) {
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-        crate::mirror::stop_under(dir, std::time::Duration::from_secs(10).saturating_sub(t0.elapsed()));
-        if std::fs::remove_dir_all(dir).is_err() && dir.exists() {
-            std::thread::sleep(std::time::Duration::from_millis(100));
-            let _ = std::fs::remove_dir_all(dir);
-        }
+        crate::test_work::finish(dir, &|| self.presence_beating() || mirrors.iter().any(|m| m.running()));
     }
 
     #[cfg(test)]
@@ -2085,6 +2074,7 @@ fn percent_decode(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_work::TestWork;
 
     /// 本文の門が断った答えか（版 3.104.0。前は窓が答えずに Python に任せた本文）
     fn body_refused(r: Option<(u16, Value)>) -> bool {
@@ -2103,9 +2093,7 @@ mod tests {
 
     #[test]
     fn answers_with_the_mirror() {
-        let dir = std::env::temp_dir().join(format!("da-lot-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = TestWork::new(std::env::temp_dir().join(format!("da-lot-{}", std::process::id())));
         let src = fixture(&dir);
         let lot = Lot::new(dir.join("cache"));
         let asked = Cell::new(0);
@@ -2136,7 +2124,6 @@ mod tests {
         lot.invalidate();
         assert!(lot.handle_with("GET", "/api/lotlist", "", &ask).is_some());
         assert_eq!(asked.get(), 2, "保存のあとは尋ね直す");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// 試験の片づけが写しの係を止める（版 3.134.0。目録 guards の mirror-stop）: 品質（lot_list）と作業実績の写しの係を起こした Lot の
@@ -2145,9 +2132,7 @@ mod tests {
     /// 消した db_cache を作り直して落ちる。直した形では作業場所は 0 のまま
     #[test]
     fn removing_the_test_work_stops_the_mirrors() {
-        let dir = std::env::temp_dir().join(format!("da-lot-stop-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = TestWork::new(std::env::temp_dir().join(format!("da-lot-stop-{}", std::process::id())));
         let src = fixture(&dir);
         let lot = Lot::new(dir.join("local").join("db_cache"));
         let ask =
@@ -2162,14 +2147,15 @@ mod tests {
         assert!(cache.join("lot_list.state.json").exists() && cache.join("work_log").join("work_log_k1.state.json").exists());
         assert!(q.running() && w.running(), "背景の糸が動いている");
         lot.remove_test_work(&dir);
-        assert!(!dir.exists(), "片づけで消える");
+        let keeping = std::env::var("TPA_KEEP_WORK").is_ok_and(|v| v == "1");
+        assert_eq!(dir.exists(), keeping, "片づけで消える（TPA_KEEP_WORK=1 なら残して場所を言う）");
+        let _ = std::fs::remove_dir_all(&cache); // 残した回も、止めた係が置き場を書き直さないことを見る
         for m in [&q, &w] {
             m.wake();
             m.refresh();
         }
-        let left: Vec<_> = walk(&dir);
-        let _ = std::fs::remove_dir_all(&dir);
-        assert!(left.is_empty() && !dir.exists(), "止めた写しの係が、消した作業場所を作り直した: {left:?}");
+        let left: Vec<_> = walk(&cache);
+        assert!(left.is_empty() && !cache.exists(), "止めた写しの係が、消した作業場所を作り直した: {left:?}");
         assert!(!q.running() && !w.running(), "止める印で背景の糸が抜ける");
     }
 
@@ -2190,9 +2176,7 @@ mod tests {
     #[test]
     fn calc_sorts_with_the_conversion_tables_of_the_settings() {
         // 計算列で並べ替える一覧（版 3.59.0）: 式の conv は設定の答えの変換表を引く。版が同じ間は読み解いた表を使い回し、版が変われば読み直す
-        let dir = std::env::temp_dir().join(format!("da-lot4-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = TestWork::new(std::env::temp_dir().join(format!("da-lot4-{}", std::process::id())));
         let src = fixture(&dir);
         let lot = Lot::new(dir.join("cache"));
         let table = |out_l1: &str| json!({"t": {"inputs": [{"name": "x", "type": "text"}], "rows": [{"when": {"x": [{"op": "eq", "v": ["L1"]}]}, "out": out_l1}], "other": "b"}});
@@ -2224,15 +2208,12 @@ mod tests {
         lot.invalidate();
         let (_, v) = lot.handle_with("GET", "/api/lotlist", &q, &ask).unwrap();
         assert_eq!(order(&v), ["L1", "L2"], "版が変われば新しい表（L1→a < L2→b）");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn hidden_tabs_unknown_sources_and_window_copies() {
         // 版 3.60.0: 出さないタブは 403・知らない元は 404・スケジュールは Python・前の版の中身（lists が無い）とは品質だけ
-        let dir = std::env::temp_dir().join(format!("da-lot5-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = TestWork::new(std::env::temp_dir().join(format!("da-lot5-{}", std::process::id())));
         let src = fixture(&dir);
         let lot = Lot::new(dir.join("cache"));
         // 読めない表（無い表を引く view。集計の中で読めない＝503 と元の様子。Python の src_pivot のほかの例外と同じ）
@@ -2316,15 +2297,13 @@ mod tests {
         assert!(
             lot.handle_with("GET", "/api/src/m1", "", &old).is_none() && lot.handle_with("GET", "/api/worklog", "equip=k", &old).is_none()
         );
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn work_logs_follow_renames_and_fall_back_to_the_last_copy() {
         // 作業実績の段取り（版 3.60.0）: 名前が変わったファイルは同じファイルID でたどる（renamed）・設備ごとの表・
         // フォルダに届かなくなっても前に写した物で見せる（fail-open）・写していない設備は届かない理由の 503
-        let dir = std::env::temp_dir().join(format!("da-lot6-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = TestWork::new(std::env::temp_dir().join(format!("da-lot6-{}", std::process::id())));
         let folder = dir.join("実績");
         std::fs::create_dir_all(&folder).unwrap();
         let c = rusqlite::Connection::open(folder.join("実績_A.sqlite3")).unwrap();
@@ -2362,16 +2341,13 @@ mod tests {
         assert!(v["error"].as_str().unwrap().starts_with("作業実績のフォルダに届きません（"));
         let (st, v) = lot.handle_with("GET", "/api/worklog", "equip=d", &ask).unwrap();
         assert_eq!((st, v["kind"].as_str()), (503, Some("unreachable")), "写し終えていない係では見せない（前の写しが無い）: {v}");
-        // 写しの係を止めてから消す（版 3.134.0。止めないと周回の終わりの書き込みが db_cache を作り直す）
-        lot.remove_test_work(&dir);
     }
 
     #[test]
     fn the_window_answers_ui_defaults() {
         // 版 3.78.0: 一覧の表示の初期設定の 2 本は窓が受ける（本物の道: Lot::handle_body → ui_defaults_route）。範囲の名前は一覧の設定の答え
         // （uiProfileKeys）から。答えに無い（前の版の Python）・判定の材料が無い・窓が読めない本文は 答えない（製品では 503）
-        let dir = std::env::temp_dir().join(format!("da-lot-uidef-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = TestWork::new(std::env::temp_dir().join(format!("da-lot-uidef-{}", std::process::id())));
         let (share, local) = (dir.join("share"), dir.join("local"));
         for d in [&share, &local, &dir.join("data")] {
             std::fs::create_dir_all(d).unwrap();
@@ -2412,15 +2388,13 @@ mod tests {
         assert!(Lot::new(dir.join("c3")).handle_body_with("GET", "/api/ui-defaults", "", b"", &none).is_none());
         assert!(body_refused(lot.handle_body_with("PUT", "/api/ui-defaults", "", br#"{"keys": {}, "x": NaN}"#, &ask_boss)));
         assert!(lot.handle_body_with("POST", "/api/ui-defaults", "", b"{}", &ask_boss).is_none());
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn the_window_answers_dashboard_sets() {
         // 版 3.79.0: ダッシュボードのセットの 4 本は窓が受ける（本物の道: Lot::handle_body → dash_sets_route）。判定の材料が無い・
         // 窓が Python と同じに書けない本文（小数の名前・NaN）・置き場の行の形が違う・ASCII でない id の道は 答えない（製品では 503）
-        let dir = std::env::temp_dir().join(format!("da-lot-sets-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = TestWork::new(std::env::temp_dir().join(format!("da-lot-sets-{}", std::process::id())));
         let (share, local) = (dir.join("share"), dir.join("local"));
         for d in [&share, &local, &dir.join("data")] {
             std::fs::create_dir_all(d).unwrap();
@@ -2477,15 +2451,13 @@ mod tests {
             "全角の id も Python の <int:…> と同じに読む"
         );
         assert!(lot.handle_body_with("PATCH", "/api/dashboard-sets/2", "", b"{}", &ask).is_none());
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn the_window_answers_formats_and_card_forms() {
         // 版 3.80.0: 共有の書式とカードの設計の 4 本ずつは窓が受ける（本物の道: Lot::handle_body → formats_route・cards_route）。
         // 書式は門番を通し、中身は送った順のまま置く。窓が Python と同じに書けない本文・数の字・ASCII でない id の道は 答えない（製品では 503）
-        let dir = std::env::temp_dir().join(format!("da-lot-fmtcard-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = TestWork::new(std::env::temp_dir().join(format!("da-lot-fmtcard-{}", std::process::id())));
         let (share, local) = (dir.join("share"), dir.join("local"));
         for d in [&share, &local, &dir.join("data")] {
             std::fs::create_dir_all(d).unwrap();
@@ -2529,15 +2501,13 @@ mod tests {
         );
         let none = || Ok(json!({"source": "", "lists": {"hidden": []}}));
         assert!(Lot::new(dir.join("c2")).handle_body_with("GET", "/api/card-forms", "source=card%3Alotlist%3AT", b"", &none).is_none());
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn the_window_answers_pivot_presets() {
         // 版 3.81.0: 組み方のプリセットの 5 本は窓が受ける（本物の道: Lot::handle_body → presets_route）。組み込みの組み方は焼いた表から。
         // 窓が Python と同じに読めない形（ASCII でないすぐに見るの id・NaN の本文・ASCII でない id の道）は 答えない（製品では 503）
-        let dir = std::env::temp_dir().join(format!("da-lot-presets-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = TestWork::new(std::env::temp_dir().join(format!("da-lot-presets-{}", std::process::id())));
         let (share, local) = (dir.join("share"), dir.join("local"));
         for d in [&share, &local, &dir.join("data")] {
             std::fs::create_dir_all(d).unwrap();
@@ -2571,15 +2541,13 @@ mod tests {
         assert!(body_refused(lot.handle_body_with("POST", "/api/pivot-presets", "", br#"{"name": "a", "x": NaN}"#, &ask)));
         assert!(lot.handle_body_with("DELETE", "/api/pivot-presets/\u{ff11}", "", b"", &ask).is_some());
         assert_eq!(lot.handle_body_with("DELETE", "/api/pivot-presets/1", "rev=1", b"", &ask).unwrap(), (200, json!({"ok": true})));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn the_window_applies_the_seeds_without_python() {
         // 版 3.110.0: 起動の初期値は窓が当てる（係は窓の 1 つ。Python に尋ねない＝ Python が居なくても当たる）。置き場は束の材料が
         // 引っ越しの印をたどった後の置き場。2 回目は記録があるので何も書かない
-        let work = std::env::temp_dir().join(format!("da-lot-seeds-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&work);
+        let work = TestWork::new(std::env::temp_dir().join(format!("da-lot-seeds-{}", std::process::id())));
         let (old, new) = (work.join("old"), work.join("new"));
         for d in [work.join("local"), work.join("base").join("data"), old.clone(), new.clone()] {
             std::fs::create_dir_all(d).unwrap();
@@ -2603,7 +2571,6 @@ mod tests {
         assert!(again.applied.is_empty() && again.stopped.is_none(), "{again:?}");
         assert_eq!(read("equipment_master")["revision"], rev, "2 回目は書かない");
         assert_eq!(waited.get(), 0);
-        let _ = std::fs::remove_dir_all(&work);
     }
 
     /// 引っ越した後の置き場（前の置き場 old に印 → new）と配った設定 cfg_text の Lot（試験の置き場）
@@ -2628,7 +2595,7 @@ mod tests {
         // 版 3.110.0 の作った後の採点の割れ 1: 起動の同じ瞬間に束を組むほかの糸（更新の係・warm・最初の画面）と初期値の糸が
         // 同時に引っ越しの印をたどると、前は初期値の糸がたどり終える前の古い覚えを読み、前の置き場へ当てた（300 回中 122 回）。
         // 覚えを読む所から覚えを書き終えるまでを 1 本にした（bundle::Builder::place_of）。前の置き場には印の外に何も書かれない
-        let base = std::env::temp_dir().join(format!("da-lot-seeds-race-{}", std::process::id()));
+        let base = TestWork::new(std::env::temp_dir().join(format!("da-lot-seeds-race-{}", std::process::id())));
         for round in 0..300 {
             let work = base.join(format!("r{round}"));
             let (lot, old, new) = moved_lot(&work, r#"{"master_share": {"dir": @OLD}}"#);
@@ -2651,14 +2618,13 @@ mod tests {
             assert!(new.join("app_seeds.json").exists(), "r{round}: 引っ越し先に当たる");
             let _ = std::fs::remove_dir_all(&work);
         }
-        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
     fn the_seeds_are_applied_even_when_the_distributed_settings_cannot_be_bundled() {
         // 版 3.110.0 の作った後の採点の割れ 2: 配った設定に NaN・Infinity・i64 を超える整数があると、束は組めない（Python に尋ねる）が、
         // 初期値は置き場の材料（寛い読み）だけで当てる。前は窓も Python（seeds を名乗られた）も当てなかった
-        let base = std::env::temp_dir().join(format!("da-lot-seeds-cfg-{}", std::process::id()));
+        let base = TestWork::new(std::env::temp_dir().join(format!("da-lot-seeds-cfg-{}", std::process::id())));
         for (i, extra) in ["NaN", "Infinity", "100000000000000000000"].iter().enumerate() {
             let work = base.join(format!("c{i}"));
             let (lot, old, new) =
@@ -2669,14 +2635,12 @@ mod tests {
             let eq: Value = serde_json::from_slice(&std::fs::read(new.join("equipment_master.json")).unwrap()).unwrap();
             assert_eq!(eq["rows"].as_array().unwrap().len(), 5, "{extra}");
         }
-        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
     fn the_window_builds_the_settings_bundle_itself() {
         // 版 3.84.0: 束は窓が組む（Python が答えなくても窓の道が答える）。組めない形だけ Python に尋ねる
-        let work = std::env::temp_dir().join(format!("da-lot-bundle-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&work);
+        let work = TestWork::new(std::env::temp_dir().join(format!("da-lot-bundle-{}", std::process::id())));
         std::fs::create_dir_all(work.join("local")).unwrap();
         std::fs::create_dir_all(work.join("base")).unwrap();
         let program = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("program");
@@ -2701,7 +2665,6 @@ mod tests {
         lot.invalidate();
         let e = lot.settings().unwrap_err();
         assert!(e.contains("config.json") && e.contains("JSON として読めません"), "{e}");
-        let _ = std::fs::remove_dir_all(&work);
     }
 
     #[test]
@@ -2709,8 +2672,7 @@ mod tests {
         // 版 3.102.0: 束を節ごとに組む。勤務体系が読めない（途中で切れた）と、勤務体系を使う道（作業実績・ダッシュボード）だけが
         // 503 kind settings でどのファイルかを言い、品質の一覧・データ元の並びは答え続ける。表でない行だけなら飛ばして答える。
         // Python には尋ねない（前は束全部を尋ねた）
-        let work = std::env::temp_dir().join(format!("da-lot-broken-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&work);
+        let work = TestWork::new(std::env::temp_dir().join(format!("da-lot-broken-{}", std::process::id())));
         let data = work.join("base").join("data");
         for d in [work.join("local"), data.clone()] {
             std::fs::create_dir_all(d).unwrap();
@@ -2750,15 +2712,12 @@ mod tests {
         let (st, v) = lot.handle_with("GET", "/api/lotlist", "", &down).unwrap();
         assert_ne!(v["kind"], json!("settings"), "品質の一覧は勤務体系を使わない: {st} {v}");
         assert_eq!(lot.sources_list().map(|(st, _)| st), Some(200), "データ元の並びは答える");
-        // 写しの係を止めてから消す（版 3.134.0。止めないと周回の終わりの書き込みが db_cache を作り直す）
-        lot.remove_test_work(&work);
     }
 
     #[test]
     fn the_window_draws_the_page_without_python() {
         // 版 3.85.0: 画面と最初の画面の読む道は、中身（Python）が答えなくても窓が答える（本物の道: Lot::page・handle_body）
-        let work = std::env::temp_dir().join(format!("da-lot-page-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&work);
+        let work = TestWork::new(std::env::temp_dir().join(format!("da-lot-page-{}", std::process::id())));
         let share = work.join("share");
         for d in [work.join("local"), work.join("base"), share.clone()] {
             std::fs::create_dir_all(d).unwrap();
@@ -2841,7 +2800,6 @@ mod tests {
         // （ready に固定すると None になり、入れ替えた直後の PC が 60 秒で前の版へ戻った）
         let h = lot2.page(false, &|| "absent").expect("中身を起こさない窓は、配った設定が JSON でなくても画面を描く");
         assert!(String::from_utf8(h.body).unwrap().contains(r#"window.TPA_CONVERSIONS = {"items": [], "revision": null};"#));
-        let _ = std::fs::remove_dir_all(&work);
     }
 
     #[test]
@@ -2849,8 +2807,7 @@ mod tests {
         // 版 3.91.0: 作業実績の登録の 6 本は Python が起きていなくても窓が答える（本物の道: Lot::handle_body → worklog_route）。
         // 探し直して足した行・並べ替えは一覧の設定（束の work.rows）に効く（invalidate）。答えの古さは差し替えた時刻で測る。
         // 門番（書けない人は 403）・読めない本文は 答えない（製品では 503）
-        let work = std::env::temp_dir().join(format!("da-lot-worklog-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&work);
+        let work = TestWork::new(std::env::temp_dir().join(format!("da-lot-worklog-{}", std::process::id())));
         let (share, folder) = (work.join("share"), work.join("実績"));
         for d in [work.join("local"), work.join("base"), share.clone(), folder.clone()] {
             std::fs::create_dir_all(d).unwrap();
@@ -2910,7 +2867,6 @@ mod tests {
         assert_eq!((st, v["kind"].clone()), (403, json!("forbidden")), "{v}");
         let (st, v) = lot.handle_body_with("GET", "/api/worklog/files", "", b"", &down).unwrap();
         assert_eq!((st, v["canEdit"].clone()), (200, json!(false)));
-        let _ = std::fs::remove_dir_all(&work);
     }
 
     #[test]
@@ -2918,8 +2874,7 @@ mod tests {
         // 版 3.113.0（採点の指摘 11。2 台の PC）: 3.112.0 の PC（Python が読む・窓は中身へ回す）と 3.113.0 の PC（窓が答える）が同じ共有で動く。
         // 3.113.0 は入力が表の行を隔て、入力が並びそのものの行は読む。どちらの行も書き戻すときに値を変えない（3.112.0 の PC が前と同じに読む）。
         // 3.113.0 が通した枝の長さの違う後読みの式は、普通の字として置く（3.112.0 の Python は読めずに直すと断るが、ファイルは壊さない）
-        let work = std::env::temp_dir().join(format!("da-lot-twopc-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&work);
+        let work = TestWork::new(std::env::temp_dir().join(format!("da-lot-twopc-{}", std::process::id())));
         let share = work.join("share");
         for d in [work.join("local"), work.join("base"), share.clone()] {
             std::fs::create_dir_all(d).unwrap();
@@ -2976,7 +2931,6 @@ mod tests {
         );
         assert_eq!(rows[1]["名前"], json!("並びの入力を直す"));
         assert_eq!(rows[2]["その他"], json!("=extract([a], '(?<=L|CR)\\d')"), "後読みの式は普通の字");
-        let _ = std::fs::remove_dir_all(&work);
     }
 
     #[test]
@@ -2984,8 +2938,7 @@ mod tests {
         // 版 3.93.0: 変換表の 8 本は Python が起きていなくても窓が答える（本物の道: Lot::handle_body → conversions_route）。
         // 足した表・取り込んだ表は一覧の設定（式の conv が引く表）に効く（invalidate）。共有にまだ無い標準は最初の版を置いてから読む。
         // 門番（書けない人は 403）・空の本文は 答えない（製品では 503）
-        let work = std::env::temp_dir().join(format!("da-lot-conv-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&work);
+        let work = TestWork::new(std::env::temp_dir().join(format!("da-lot-conv-{}", std::process::id())));
         let share = work.join("share");
         for d in [work.join("local"), work.join("base"), share.clone()] {
             std::fs::create_dir_all(d).unwrap();
@@ -3068,7 +3021,6 @@ mod tests {
         assert_eq!((st, v["kind"].clone()), (403, json!("forbidden")), "{v}");
         let (st, v) = lot.handle_body_with("GET", "/api/masters/conversions", "", b"", &down).unwrap();
         assert_eq!((st, v["canEdit"].clone(), v["items"].as_array().unwrap().len()), (200, json!(false), 2));
-        let _ = std::fs::remove_dir_all(&work);
     }
 
     #[test]
@@ -3076,8 +3028,7 @@ mod tests {
         // 版 3.94.0: 設備グループの 4 本は Python が起きていなくても窓が答える（本物の道: Lot::handle_body → equipgroups_route）。
         // 選べる設備は設備の木と同じ数え方（作業実績 → 設備マスタ。出どころつき）。足したグループはダッシュボードの設備グループ（一覧の設定・
         // 設備の木）に効く（invalidate）。一部だけの直しは残りを今の行から。正規表現・門番・空の本文は 答えない（製品では 503）
-        let work = std::env::temp_dir().join(format!("da-lot-egroups-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&work);
+        let work = TestWork::new(std::env::temp_dir().join(format!("da-lot-egroups-{}", std::process::id())));
         let share = work.join("share");
         for d in [work.join("local"), work.join("base"), share.clone()] {
             std::fs::create_dir_all(d).unwrap();
@@ -3178,8 +3129,6 @@ mod tests {
             (200, json!(false), 2),
             "正規表現で足したグループも並ぶ"
         );
-        // 写しの係を止めてから消す（版 3.134.0。止めないと周回の終わりの書き込みが db_cache を作り直す）
-        lot.remove_test_work(&work);
     }
 
     #[test]
@@ -3187,8 +3136,7 @@ mod tests {
         // 版 3.89.0: 参照先の項目の 2 本（GET /api/settings・PUT /api/settings/<key>）は Python が起きていなくても窓が答える
         // （本物の道: Lot::handle_body → settings_route。材料は窓の束の材料）。書いたら一覧の設定を捨てて組み直し、次の束・GET に効く。
         // 門番（書けない人は 403）・知らない項目・誤りの言葉・行の版・ブラウザの欄（答えない（製品では 503））
-        let work = std::env::temp_dir().join(format!("da-lot-pathset-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&work);
+        let work = TestWork::new(std::env::temp_dir().join(format!("da-lot-pathset-{}", std::process::id())));
         let share = work.join("share");
         for d in [work.join("local"), work.join("base"), share.clone()] {
             std::fs::create_dir_all(d).unwrap();
@@ -3266,7 +3214,6 @@ mod tests {
         let (st, v) = lot.handle_body_with("GET", "/api/settings", "", b"", &down).expect("重ねる行があっても窓が答える");
         let up = v["items"].as_array().unwrap().iter().find(|i| i["key"] == "update.source").cloned().unwrap();
         assert_eq!((st, up["value"].clone()), (200, json!("C:/x")), "{up}");
-        let _ = std::fs::remove_dir_all(&work);
     }
 
     #[test]
@@ -3275,8 +3222,7 @@ mod tests {
         // 窓は束を組み（前は節を broken〈window〉にして一覧・作業実績・ダッシュボード・勤務体系の道を 503 で断った）、LotDsp も答える
         // （前は lotdsp_inputs の split_file で 503「参照先」「設備マスタ」）。Python には尋ねない。束の材料と答えに印の字（src/held.rs の
         // mark()）が字として漏れない（大きな整数の設備名は Python の str() の桁の字）
-        let work = std::env::temp_dir().join(format!("da-lot-bigint-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&work);
+        let work = TestWork::new(std::env::temp_dir().join(format!("da-lot-bigint-{}", std::process::id())));
         let share = work.join("share");
         for d in [work.join("local"), work.join("base"), share.clone()] {
             std::fs::create_dir_all(d).unwrap();
@@ -3362,16 +3308,13 @@ mod tests {
         let (st, _) = no_settings("LotDsp", lot.handle_body_with("POST", "/api/lots/import-lotdsp", "", body.as_bytes(), &down));
         assert_eq!(st, 200);
         assert_eq!(asked.get(), 0, "Python に尋ねない");
-        // 写しの係を止めてから消す（版 3.134.0。止めないと周回の終わりの書き込みが db_cache を作り直す）
-        lot.remove_test_work(&work);
     }
 
     #[test]
     fn the_window_builds_what_it_used_to_ask_python_for() {
         // 版 3.112.0（段 ③ の最初）: 前の版で窓が束を Python に尋ねた 2 つの節（bundle_window: 結合の字の中の NaN・式が引く変換表の大きな整数）も
         // 窓が組む（Python に尋ねる口は無い）。Python も落ちる形（間隔が inf）は理由つきで断り（window にしない）、理由はファイルと何行目か
-        let work = std::env::temp_dir().join(format!("da-lot-window-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&work);
+        let work = TestWork::new(std::env::temp_dir().join(format!("da-lot-window-{}", std::process::id())));
         let data = work.join("base").join("data");
         for d in [work.join("local"), data.clone()] {
             std::fs::create_dir_all(d).unwrap();
@@ -3428,8 +3371,6 @@ mod tests {
         assert_eq!(v["error"].as_str().unwrap().matches("data_sources.json").count(), 1, "ファイルごとに 1 つ: {v}");
         let (_, v) = lot.handle("GET", "/api/lotlist", "").unwrap();
         assert_ne!(v["kind"], "settings", "品質の一覧は断らない: {v}");
-        // 写しの係を止めてから消す（版 3.134.0。止めないと周回の終わりの書き込みが db_cache を作り直す）
-        lot.remove_test_work(&work);
     }
 
     #[test]
@@ -3437,8 +3378,7 @@ mod tests {
         // 版 3.113.0（採点の指摘 3。前は画面の任せ〈中身が起きていれば中身が描く〉と、読めない控えを書き戻さない形を残した）: 控えの 4 形
         // （i64 に入らない版・字の大きな整数の版・対の無い代用字・入れ子 130 段）を窓が Python の json.loads と同じに読み、画面を描き、
         // 書き込みは版を桁のまま +1・対の無い代用字を \udXXX の字のまま・ほかの名前を残して重ねる（Python の ui_state.merge も同じに直した）
-        let work = std::env::temp_dir().join(format!("da-lot-uistate-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&work);
+        let work = TestWork::new(std::env::temp_dir().join(format!("da-lot-uistate-{}", std::process::id())));
         let local = work.join("local");
         std::fs::create_dir_all(work.join("base").join("data")).unwrap();
         std::fs::create_dir_all(&local).unwrap();
@@ -3483,7 +3423,6 @@ mod tests {
             }
             assert!(!after.contains("\"x\""), "知らない鍵は書き戻さない（Python と同じ）");
         }
-        let _ = std::fs::remove_dir_all(&work);
     }
 
     #[test]
@@ -3491,8 +3430,7 @@ mod tests {
         // 版 3.112.0（採点の指摘 5。前は束を Python に尋ねた〈印 bundle_seed〉）: 共有にまだ無いマスタの最初の版を、ほかの PC が置いている途中
         // （生きた錠）なら、この PC の写し（master_cache）があれば写しで組む。写しも無い（入れたばかりの PC）節だけ組まず（seed・理由「共有の錠」）、
         // その束は覚えない（次の問い合わせでまき直す。錠が外れたら置いて組む）
-        let work = std::env::temp_dir().join(format!("da-lot-seedlock-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&work);
+        let work = TestWork::new(std::env::temp_dir().join(format!("da-lot-seedlock-{}", std::process::id())));
         let (share, local) = (work.join("share"), work.join("local"));
         for d in [share.clone(), local.join("master_cache"), work.join("base")] {
             std::fs::create_dir_all(d).unwrap();
@@ -3531,7 +3469,6 @@ mod tests {
         let s2 = lot.settings().expect("束");
         assert!(s2.broken.as_object().is_none_or(|m| m.values().all(|w| w["seed"] != true)), "{}", s2.broken);
         assert!(share.join("work_log_files.json").exists(), "錠が外れたら最初の版を置く");
-        let _ = std::fs::remove_dir_all(&work);
     }
 
     #[test]
@@ -3539,8 +3476,7 @@ mod tests {
         // 版 3.98.0（作った後の採点の割れ 4）: LotDsp の道は本物の配線（Lot::handle_body → bundle.rs の lotdsp_inputs）で材料を読む。
         // 参照先で直した URL が効く（調べる道具の場所）・設備マスタで取込を絞る。設備マスタ・参照先が読めなければ 503 kind settings
         // （前は黙って空の設備マスタ・配った設定に戻り、「すべて設備マスタに無い設備です」と誤った理由で断った）
-        let work = std::env::temp_dir().join(format!("da-lot-lotdsp-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&work);
+        let work = TestWork::new(std::env::temp_dir().join(format!("da-lot-lotdsp-{}", std::process::id())));
         let share = work.join("share");
         for d in [work.join("local"), work.join("base"), share.clone()] {
             std::fs::create_dir_all(d).unwrap();
@@ -3643,15 +3579,13 @@ mod tests {
             assert_eq!((st, st2), (200, 200), "{learned}");
             assert_eq!(c["lotdsp_api"], a, "{learned}");
         }
-        let _ = std::fs::remove_dir_all(&work);
     }
 
     #[test]
     fn the_window_answers_the_place_and_settings_reads() {
         // 版 3.101.0: 置き場と設定の 8 本は Python が起きていなくても窓が答える（本物の道: Lot::handle_body → place_route・fs_route・
         // settings_check_route・tabaccess_route。材料は窓の束の材料）。写して切り替えたら、次の答えは新しい置き場（この PC の覚えから束を組み直す）
-        let work = std::env::temp_dir().join(format!("da-lot-place-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&work);
+        let work = TestWork::new(std::env::temp_dir().join(format!("da-lot-place-{}", std::process::id())));
         let share = work.join("share");
         for d in [work.join("local"), work.join("base"), share.clone(), work.join("nas")] {
             std::fs::create_dir_all(d).unwrap();
@@ -3700,7 +3634,7 @@ mod tests {
         let (_, v) = ask("GET", "/api/masters/status", "", "").unwrap();
         assert_eq!(v["dir"], json!(work.join("nas").join("New").to_string_lossy()), "切り替えた置き場で答える: {v}");
         assert!(share.join("_MOVED.json").exists(), "前の置き場に引っ越し先の印");
-        let (st, v) = ask("POST", "/api/fs/browse", "", &json!({"path": work}).to_string()).unwrap();
+        let (st, v) = ask("POST", "/api/fs/browse", "", &json!({"path": *work}).to_string()).unwrap();
         assert_eq!((st, v["exists"].clone()), (200, json!(true)), "{v}");
         assert!(v["entries"].as_array().unwrap().iter().any(|e| e["name"] == "nas"));
         let (st, v) = ask("GET", "/api/fs/places", "", "").unwrap();
@@ -3709,7 +3643,6 @@ mod tests {
         assert_eq!((st, v["ok"].clone()), (200, json!(true)), "{v}");
         let (st, v) = ask("GET", "/api/masters/tabaccess", "", "").unwrap();
         assert_eq!((st, v["tabs"][0]["key"].clone(), v["canEdit"].clone()), (200, json!("dash"), json!(true)), "{v}");
-        let _ = std::fs::remove_dir_all(&work);
     }
 
     #[test]
@@ -3717,8 +3650,7 @@ mod tests {
         // 版 3.95.0: 更新の置き場（GET /api/update/settings）と配布の置き場の 3 本は Python が起きていなくても窓が答える
         // （本物の道: Lot::handle_body → release_route。材料は窓の束の材料）。更新の係・配布の画面（main.rs）が読む update_settings も同じ答え。
         // 参照先を窓が書くと次の答えに効く・写す（裏の糸・進み具合・更新時刻）・忙しい・門番・Python が落ちる段
-        let work = std::env::temp_dir().join(format!("da-lot-release-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&work);
+        let work = TestWork::new(std::env::temp_dir().join(format!("da-lot-release-{}", std::process::id())));
         let share = work.join("share");
         for d in [work.join("local"), work.join("base"), share.clone(), work.join("new")] {
             std::fs::create_dir_all(d).unwrap();
@@ -3821,15 +3753,13 @@ mod tests {
         }
         std::fs::write(&cfg, json!({"master_share": {"dir": share}, "update": {"source": 12}}).to_string()).unwrap();
         assert_eq!(lot.update_settings().unwrap()["source"], "12", "str(12)");
-        let _ = std::fs::remove_dir_all(&work);
     }
 
     #[test]
     fn the_window_writes_data_sources_and_rebuilds() {
         // 版 3.90.0: データ元の書く道は Python が起きていなくても窓が答え（本物の道: Lot::handle_body → sources_write_route）、
         // 書いた直後の並び（GET /api/sources）と一覧の設定（束）は新しい行で組み直す。門番
-        let work = std::env::temp_dir().join(format!("da-lot-srcw-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&work);
+        let work = TestWork::new(std::env::temp_dir().join(format!("da-lot-srcw-{}", std::process::id())));
         let share = work.join("share");
         for d in [work.join("local"), work.join("base"), share.clone()] {
             std::fs::create_dir_all(d).unwrap();
@@ -3895,7 +3825,6 @@ mod tests {
         std::fs::write(share.join("access_permissions.json"), json!({"schema": 1, "revision": 2, "rows": [{"id": 1, "ログインID": login, "PC名": "", "権限区分": "一般ユーザー", "マスタ編集": "閲覧のみ", "rev": 1}]}).to_string()).unwrap();
         let (st, v) = lot.handle_body_with("DELETE", &format!("/api/sources/{key}"), "", b"", &down).unwrap();
         assert_eq!((st, v["kind"].clone()), (403, json!("forbidden")), "{v}");
-        let _ = std::fs::remove_dir_all(&work);
     }
 
     #[test]
@@ -3903,8 +3832,7 @@ mod tests {
         // 版 3.87.0: データ元の並び（GET /api/sources）は Python が起きていなくても窓が待たずに答える（見出しのタブを先に描く）。
         // スケジュールのカードは Python の覚えなので、中身が起きていれば尋ね、起きていなければ起こした直後と同じ形。
         // まだ開いていない元も写しの様子を台帳から読み、窓が写した元は行の数も言う
-        let work = std::env::temp_dir().join(format!("da-lot-srclist-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&work);
+        let work = TestWork::new(std::env::temp_dir().join(format!("da-lot-srclist-{}", std::process::id())));
         let share = work.join("share");
         for d in [work.join("local"), work.join("base"), share.clone()] {
             std::fs::create_dir_all(d).unwrap();
@@ -3995,15 +3923,13 @@ mod tests {
         assert!(own["broken"]["dash"].is_null(), "設備マスタ・設備グループも置いて組む: {}", own["broken"]);
         assert!(share.join("equipment_master.json").exists() && share.join("equipment_groups.json").exists());
         assert_eq!(lot.sources_list().map(|(st, _)| st), Some(200), "データ元の並びは答える");
-        let _ = std::fs::remove_dir_all(&work);
     }
 
     #[test]
     fn the_window_answers_dashboards() {
         // 版 3.82.0: ダッシュボードの 5 本は窓が受ける（本物の道: Lot::handle_body → dashboards_route）。組み込みは焼いた表から、
         // 組み込みと同じ名前は中身に replaces。窓が Python と同じに読めない形・まだ無い前の版の条件のマスタは 答えない（製品では 503）
-        let dir = std::env::temp_dir().join(format!("da-lot-dashboards-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = TestWork::new(std::env::temp_dir().join(format!("da-lot-dashboards-{}", std::process::id())));
         let (share, local) = (dir.join("share"), dir.join("local"));
         for d in [&share, &local, &dir.join("data")] {
             std::fs::create_dir_all(d).unwrap();
@@ -4041,15 +3967,13 @@ mod tests {
         assert!(body_refused(lot.handle_body_with("PUT", "/api/dashboards-hidden", "", b"", &ask)), "本文が要る道の空");
         assert!(lot.handle_body_with("DELETE", "/api/dashboards/\u{ff11}", "", b"", &ask).is_some());
         assert_eq!(lot.handle_body_with("DELETE", "/api/dashboards/1", "rev=1", b"", &ask).unwrap(), (200, json!({"ok": true})));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn the_window_writes_equipment_and_rolls() {
         // 版 3.77.0: 設備・ロールの 8 本は窓が受ける（本物の道: Lot::handle_body → equip_route）。読むのは門番なし、書くのは門番を通し、
         // 書いたら一覧の設定を捨てる。窓が Python と同じに読めない本文・行（整数の -0・並びの値・並びの項目の行）は 答えない（製品では 503）
-        let dir = std::env::temp_dir().join(format!("da-lot-equip-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = TestWork::new(std::env::temp_dir().join(format!("da-lot-equip-{}", std::process::id())));
         let (share, local) = (dir.join("share"), dir.join("local"));
         for d in [&share, &local, &dir.join("data")] {
             std::fs::create_dir_all(d).unwrap();
@@ -4149,15 +4073,13 @@ mod tests {
         assert_eq!(asked.get(), before + 1, "消したら一覧の設定を尋ね直す");
         let (st, _) = lot.handle_body_with("DELETE", "/api/masters/rows/roll_master/2", &q, b"", &ask_boss).unwrap();
         assert_eq!(st, 404, "もう無い行は消さない");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn the_window_answers_shift_masters() {
         // 版 3.75.0: 勤務体系の 4 本は窓が受ける（本物の道: Lot::handle_body → shifts_route）。読むのは門番なし、書くのは門番を通し、
         // 書いたら一覧の設定を捨てる。窓が Python と同じに読めない形（字の id・大きすぎる表示順・NaN の区分・表の適用設備）は 答えない（製品では 503）
-        let dir = std::env::temp_dir().join(format!("da-lot-shifts-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = TestWork::new(std::env::temp_dir().join(format!("da-lot-shifts-{}", std::process::id())));
         let (share, local) = (dir.join("share"), dir.join("local"));
         for d in [&share, &local, &dir.join("data")] {
             std::fs::create_dir_all(d).unwrap();
@@ -4256,15 +4178,13 @@ mod tests {
             assert_eq!((st, v["items"].clone(), v["skipped"].clone()), (200, json!([]), json!([want])), "{bad}");
         }
         assert!(lot.handle_body_with("GET", "/api/masters/%73hifts", "", b"", &ask_boss).is_none(), "百分率符号で書いた道は Python");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn the_window_writes_access_masters() {
         // 版 3.68.0（順 5 の 2 段目 b）: 権限のマスタを書く 4 本は窓が受ける（Python へ回さない）。門番を通し、窓の書く係で共有と写しを書き、
         // 書いたら権限の覚えを捨てる。判定の材料が無いときと、百分率符号で書いた道は 答えない（製品では 503）
-        let dir = std::env::temp_dir().join(format!("da-lot-awrite-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = TestWork::new(std::env::temp_dir().join(format!("da-lot-awrite-{}", std::process::id())));
         let (share, local) = (dir.join("share"), dir.join("local"));
         for d in [&share, &local, &dir.join("data")] {
             std::fs::create_dir_all(d).unwrap();
@@ -4395,15 +4315,13 @@ mod tests {
             lot.handle_body_with("DELETE", "/api/masters/access/1", "rev=%C2%B2", b"", &ask_boss).is_some(),
             "10 進でない数の字（²）: Python の int() は ValueError で版を確かめない。版 3.104.0 から窓も同じ（前は Python に任せた）"
         );
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn the_real_paths_use_the_shell_me_for_tabs_and_shifts() {
         // 版 3.65.1（順 5 の 1 段目 b）: 窓が答える本物の道（一覧 handle・ダッシュボード handle_body）が、出さないタブと勤務体系を直せるかを
         // Python の答えた値でなく窓の me から決める（lists_of を通る）。Python の値はわざと逆にしておく
-        let dir = std::env::temp_dir().join(format!("da-lot-access-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = TestWork::new(std::env::temp_dir().join(format!("da-lot-access-{}", std::process::id())));
         let (folder, share, pres) = (dir.join("実績"), dir.join("share"), dir.join("presence"));
         for d in [&folder, &share, &pres] {
             std::fs::create_dir_all(d).unwrap();
@@ -4492,15 +4410,13 @@ mod tests {
         assert_eq!(lot3.handle_with("GET", "/api/lotlist/source", "", &ask).map(|r| r.0), Some(200), "品質のデータの時刻は窓");
         assert_eq!(lot3.handle_with("POST", "/api/lotlist/refresh", "", &ask).map(|r| r.0), Some(200), "品質の再読込は窓");
         assert!(lot3.handle_with("GET", "/api/worklog/source", "equip=a", &ask).is_some(), "作業実績のデータの時刻は窓");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn the_window_answers_dashboard_progress() {
         // 版 3.97.0: パネルの問い合わせに印（ask）を付けると、窓が段を覚え、GET /api/dashboard/progress で答える。
         // 前回の時間は同じ組みを数えた時だけ覚える（控えに当たった時は覚え直さない）・窓が答えない形は「python」と経過だけ
-        let dir = std::env::temp_dir().join(format!("da-lot-progress-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = TestWork::new(std::env::temp_dir().join(format!("da-lot-progress-{}", std::process::id())));
         let folder = dir.join("実績");
         std::fs::create_dir_all(&folder).unwrap();
         let mut rows = vec![];
@@ -4539,15 +4455,13 @@ mod tests {
         let lot2 = Lot::new(dir.join("cache2")); // ダッシュボードの材料（lists.dash）の無い設定
         assert!(lot2.handle_body_with("POST", "/api/dashboard/query", "ask=p-6", &body, &old).is_none());
         assert_eq!(lot2.handle_body_with("GET", "/api/dashboard/progress", "ask=p-6", b"", &old).unwrap().1["asks"]["p-6"]["done"], true);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn the_window_answers_the_builder_reads() {
         // 版 3.99.0: 組む所の札（すべての設備）を窓が答え、合わせた本当の種類・値の無い設備を数えない数・13 台目からの列を出す。
         // 印（ask）を付けると読んだ設備 n/m を待ちの段に載せる。窓が答えない形は答えない（段は済み）
-        let dir = std::env::temp_dir().join(format!("da-lot-builder-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = TestWork::new(std::env::temp_dir().join(format!("da-lot-builder-{}", std::process::id())));
         let folder = dir.join("実績");
         std::fs::create_dir_all(&folder).unwrap();
         let mut rows = vec![];
@@ -4586,15 +4500,13 @@ mod tests {
         // 確かめるは材料の要らない道（Python が居なくても答える）
         let (st, c) = lot.handle_body_with("POST", "/api/sources/check", "", br#"{"place": ""}"#, &ask).unwrap();
         assert_eq!((st, c["ok"].as_bool()), (200, Some(false)));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn nocache_counts_the_same_panel_again_for_panels_boards_and_operations() {
         // 版 3.118.3 の first_fixes 3: 遅くする口（src/slow.rs）の nocache は、同じ本文の 2 回目も控えに当たらず数え直す
         // （パネル・合わせた表〈まとまりごとに同じ控えを通る〉・稼働のガントの 3 形）。口が無ければ 2 回目は控えから（待たない）
-        let dir = std::env::temp_dir().join(format!("da-lot-nocache-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = TestWork::new(std::env::temp_dir().join(format!("da-lot-nocache-{}", std::process::id())));
         let folder = dir.join("実績");
         std::fs::create_dir_all(&folder).unwrap();
         let names = ["SLOWNA", "SLOWNB"];
@@ -4656,15 +4568,13 @@ mod tests {
             let _g = crate::slow::guard(Some(json!({kind: 0.001, "only": ["ほかの設備"], "nocache": true})));
             assert_eq!(opened(&body), 0, "{what}: only に無い設備のパネルは控えのまま（ほかの試験の控えを外さない）");
         }
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn the_copy_stage_moves_while_waiting() {
         // 作った後の採点（版 3.99.0）: 最初の写しを待つ間も、写し終えた設備の数を数え直して段に記録する（0/m → k/m → m/m の途中が出る）。
         // 前は待つ前と後の 2 回だけで、組む所の札が最大 30 秒「共有から写した 0/m 台」のまま進まなかった。1 台（SLOWX）だけ写しを遅くする
-        let dir = std::env::temp_dir().join(format!("da-lot-copytick-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = TestWork::new(std::env::temp_dir().join(format!("da-lot-copytick-{}", std::process::id())));
         let folder = dir.join("実績");
         std::fs::create_dir_all(&folder).unwrap();
         let mut rows = vec![];
@@ -4696,7 +4606,6 @@ mod tests {
         drop(slow);
         let seen = seen.into_inner().unwrap();
         assert!(seen.contains(&(2, 3)), "写した 2/3 台の途中が段に出る: {seen:?}");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -4729,7 +4638,7 @@ mod tests {
             assert!(!Lot::changes_settings(m, p, s), "{m} {p} {s}");
         }
         // つなぎ（after_write）: マスタを書いたあとは設定を尋ね直し、画面の状態の保存では尋ね直さない
-        let dir = std::env::temp_dir().join(format!("da-lot7-{}", std::process::id()));
+        let dir = TestWork::new(std::env::temp_dir().join(format!("da-lot7-{}", std::process::id())));
         let lot = Lot::new(dir.join("cache"));
         let asked = Cell::new(0);
         let ask = || {
@@ -4743,16 +4652,16 @@ mod tests {
         lot.after_write("PUT", "/api/sources/wip", 200);
         lot.handle_with("GET", "/api/lotlist", "", &ask);
         assert_eq!(asked.get(), 2, "データ元を書いたら尋ね直す");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn no_source_is_a_reasoned_400_and_a_dead_python_is_left_to_python() {
-        let lot = Lot::new(std::env::temp_dir().join(format!("da-lot2-{}", std::process::id())));
+        let dir = TestWork::new(std::env::temp_dir().join(format!("da-lot2-{}", std::process::id())));
+        let lot = Lot::new(dir.join("cache"));
         let ask = || Ok(json!({"source": ""}));
         let (st, v) = lot.handle_with("GET", "/api/lotlist", "", &ask).unwrap();
         assert_eq!((st, v["error"].as_str()), (400, Some(crate::lists::NO_SOURCE)));
-        let lot = Lot::new(std::env::temp_dir().join("da-lot3"));
+        let lot = Lot::new(dir.join("cache3"));
         let dead = || Err("止まっています".to_string());
         assert!(lot.handle_with("GET", "/api/lotlist", "", &dead).is_none());
     }
@@ -4761,8 +4670,7 @@ mod tests {
     fn the_window_answers_the_heartbeat_and_presence() {
         // 版 3.71.0（順 5 の 3 段目）: 心拍・利用状況の 7 本・画面の設定の控えは窓が答える（書き手は窓の 1 つ）。
         // 中身（Python）が止まっていれば心拍は 503（画面の「接続 ●」を今と同じに）。判定の材料が無いときは 答えない（製品では 503）
-        let dir = std::env::temp_dir().join(format!("da-lot-presence-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = TestWork::new(std::env::temp_dir().join(format!("da-lot-presence-{}", std::process::id())));
         let (share, local) = (dir.join("share"), dir.join("local"));
         for d in [&share, &local, &dir.join("data")] {
             std::fs::create_dir_all(d).unwrap();
@@ -4834,7 +4742,6 @@ mod tests {
         let (st, v) = lot3.heartbeat_with(&fail, &absent).unwrap();
         assert_eq!((st, v["kind"].as_str()), (503, Some("window_unanswered")), "{v}");
         assert!(!v["error"].as_str().unwrap().contains("Python"), "{v}");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -4843,8 +4750,7 @@ mod tests {
         // 裏の糸が先に数え終えて version に値が入り、止まらなければ null と揺れた（main.rs の突き合わせの試験が負荷の下で約 35% 落ちた）。
         // 試験だけの口で裏の糸をその場で流す（＝裏の糸がいちばん早く終わる形）。前の順（糸 → 答え）に戻すと最初の答えに値が入って必ず落ちる。
         // 札は数え終えた後の心拍から出る（共有が遅いと 2 回目もまだ null になりうる。今と同じ振る舞い）
-        let dir = std::env::temp_dir().join(format!("da-lot-hbfirst-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = TestWork::new(std::env::temp_dir().join(format!("da-lot-hbfirst-{}", std::process::id())));
         let (share, local) = (dir.join("share"), dir.join("local"));
         for d in [&share, &local, &dir.join("data")] {
             std::fs::create_dir_all(d).unwrap();
@@ -4858,14 +4764,6 @@ mod tests {
                                     "presence": share.join("presence_tpa"), "lockTtl": 20.0}});
         let ask = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": conf.clone()}));
         let lot = Lot::new(local.join("db_cache"));
-        // 片づけの係（main.rs の Work と同じ考え）: 落ちた回も Drop で作業場所を消す
-        struct Clean<'a>(&'a Lot, PathBuf);
-        impl Drop for Clean<'_> {
-            fn drop(&mut self) {
-                self.0.remove_test_work(&self.1);
-            }
-        }
-        let _clean = Clean(&lot, dir.clone());
         lot.presence.set_version("3.133.0");
         lot.presence.set_inline_beat(true);
         let ready = presence::PythonNow::ready;
@@ -4884,8 +4782,7 @@ mod tests {
         // 段 ④（版 3.118.0。採点の first_fixes 3 (b)(c)・8）: 中身を起こさない窓（absent）の心拍は 200 で python {state: absent}。利用状況のいま
         // 使っている印には python の鍵を書かない（版 3.117.x の配布の画面・画面は「書かない＝起きている」と読む）ので、配布の画面の
         // 「中身の起きない PC」（pythonDown）に数えない。窓が答えられなかった回数は印の unanswered（形の名前と回数。1 度も無ければ書かない）
-        let dir = std::env::temp_dir().join(format!("da-lot-absent-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = TestWork::new(std::env::temp_dir().join(format!("da-lot-absent-{}", std::process::id())));
         let (share, local) = (dir.join("share"), dir.join("local"));
         for d in [&share, &local, &dir.join("data")] {
             std::fs::create_dir_all(d).unwrap();
@@ -4918,7 +4815,6 @@ mod tests {
         assert!(d["unanswered"]["unanswered GET /api/試験"].as_u64().unwrap_or(0) >= 1, "{d}");
         assert!(d.get("python").is_none(), "{d}");
         lot.leave();
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -4927,8 +4823,7 @@ mod tests {
         // 起きていなくても一覧・設備のタブ・カード・データの時刻・再読込を答え、世代と状態のファイルを置く。受け身の Python の知らせ
         // （event: schedule）でも取り、状態の seq を進める。版 3.118.0 から fetch_engine の python も窓が取る（係を降りない）
         use std::io::{Read, Write};
-        let work = std::env::temp_dir().join(format!("da-lot-schedule-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&work);
+        let work = TestWork::new(std::env::temp_dir().join(format!("da-lot-schedule-{}", std::process::id())));
         let share = work.join("share");
         for d in [work.join("local"), work.join("base"), share.clone()] {
             std::fs::create_dir_all(d).unwrap();
@@ -5031,15 +4926,13 @@ mod tests {
         let s2 = state(&state_file);
         assert_eq!((s2["resigned"].clone(), s2["writer"].clone()), (Value::Null, json!("rs")), "係を降りない: {s2}");
         assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 4, "窓が取りに行った");
-        let _ = std::fs::remove_dir_all(&work);
     }
 
     #[test]
     fn the_window_answers_the_calculation() {
         // 版 3.72.0（順 6 の 1 段目）: POST /api/calculate と POST /api/equipment/inspection は窓が答える（マスタは置き場から読む）。
         // 設定に calculation が無い（前の版の Python）・読めない本文は 答えない（製品では 503）
-        let dir = std::env::temp_dir().join(format!("da-lot-calc-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = TestWork::new(std::env::temp_dir().join(format!("da-lot-calc-{}", std::process::id())));
         let data = dir.join("data");
         std::fs::create_dir_all(&data).unwrap();
         std::fs::write(data.join("equipment_master.json"),
@@ -5097,6 +4990,5 @@ mod tests {
             Lot::new(dir.join("l2").join("db_cache")).handle_body_with("POST", "/api/calculate", "", &b, &old).is_none(),
             "calculation の無い前の版の Python"
         );
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

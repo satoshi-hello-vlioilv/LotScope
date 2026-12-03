@@ -183,5 +183,81 @@
   "5. 根 4（H）: tests/common.rs の work() を Drop の係 Work（Deref<Target = PathBuf>・AsRef<Path>）に。呼ぶ側は &work・work.join(..) のまま。最後の remove_dir_all の行（関数の頭の段の 70 行）は消し、TPA_KEEP_WORK=1 と落ちた回の残しが効くようにした（42 本・85 呼びを替えずに組めた。AsRef を外して組むと、&work を AsRef に渡す 3 か所だけが割れ、値で渡して早く消す所は無いと確かめた）。消す前に da_core::mirror::stop_under（testing の口。糸を起こした係を弱い参照で覚え、その下に書く係を止めて待つ）を呼ぶので、Lot を持たない本（route_reach・schedule_parity）でも作り直されない。std::thread::panicking() と TPA_KEEP_WORK=1 のときは消さずに場所を eprintln する。名前は pid のまま。消し損ねは 100 ミリ秒待って 1 度だけ消し直す（Windows の開いたままのファイル）",
   "6. 片づけの無い所: bundle_parity・page_parity は Work の Drop で消える。lotdsp_direct の fake_with は置き場を消す係 Gone を返し（4 本）、名前に連番を足した（同じ keep・preempt の試験が並ぶと、片方の片づけがもう片方の置き場を消すため）。delegate は #[cfg(test)] の clear_dir で試験の後に置き場を外し、外した後の note・flush が置き場を作らないことを確かめる。xlsx-check.mjs は自分で作った一時フォルダを終わるとき（process の exit。落ちた回も）に消す",
   "7. lib の手作りの作業場所 約 80 か所（KB の小さな物）は今回は替えない（採点の H のとおり）。ui-all の評価関数（ui-eval-excel・pivot・marks・convbackup）の残りは測っておらず、今回は触らない"
- ]
+ ],
+ "built": {
+  "name": "作った後（版 3.134.0・commit 11db6a7。比べる元 6c36f19〈版 3.133.0〉）",
+  "images": "画面に出ない改良（画像は使わない。git show 11db6a7 で現物を読み、cargo-par で並べた窓の試験・変異・負荷を自分で流して /tmp の残りを数えた）",
+  "evaluator": "採点の係（作った者と別のエージェント）・自分でコマンドを流して確かめた（2026-12-03。決まり 2026-11-06 の 1 回だけの作った後の採点。リポジトリは変えていない〈変異は一時に入れて git checkout で戻し、git status は空。target-tmps2 と /tmp の残りは消した〉）",
+  "reading": "物差しの読み替え（案の採点と同じ）: 順序＝根（写しの係の周回の書き込みが消した置き場を作り直す）から直しへの筋・チャンク＝製品の直し（mirror.rs の止める印）と試験の片づけ（remove_test_work・Work・Gone・clear_dir・xlsx）の分け・階層化＝主の直しが 1 つ・視覚化＝落ちた回に残した場所と理由が見えるか・ステップ数＝作り手の手数（呼ぶ側の差分の量）と待ち・考えさせない＝どの試験の作業場所が消えるかを覚えずに済むか・直感的＝Drop（RAII）の慣れた型・製品の振る舞いが変わらない・形と色＝既存の片づけ（main.rs の Work・lot.rs の Clean・remove_test_work）との揃い・言葉と置き場＝コメント・版の説明・コミット・目録が現物と同じか・整列＝差分の簡潔さ・調子＝コメントの読みやすさ。減点の『状態が見えない』＝残りや割れが試験で見えない所",
+  "measured": {
+   "build": "worktree で CARGO_TARGET_DIR=target-tmps2・CARGO_PROFILE_DEV_DEBUG=0・CARGO_INCREMENTAL=0。cargo test --no-run 6 分 25 秒。cargo tree -e features --edges normal -i defect-analyzer-desktop で製品の窓の feature は default・custom-protocol だけ（testing は dev-dependencies の自分への参照からだけ。STARTED・stop・running・stop_under・stop_all・stop_mirrors は製品に組まれない）",
+   "runs": "流す前の /tmp の da-*・qa-*・tpa-*・xlsx-* は 0。cargo-par.py（check-all の cargo-test の段と同じ形・4 コア）を 3 回: 1 回目 285 秒・全部 ok・残り 1（/tmp/da-lot-access-<pid>/cache3/work_log/work_log_a.state.json。16 KB）、2 回目 217 秒・全部 ok・残り 1（同じ da-lot-access）、3 回目は CPU を回す 6 本の負荷の下で 421 秒・全部 ok・残り 0。lib だけ（231 件）を素の cargo test で 3 回: 残り 0。program の python -m unittest tests.test_catalog tests.test_version tests.test_screen_parts Ran 28・OK、xlsx-* の残り 0。catalog.py --check『目録は今の形です』",
+   "mutations": "M2 is_stopped をいつも false: lib の lot::tests::removing_the_test_work_stops_the_mirrors が 3/3 FAILED（lot_list.state.json と work_log_k1.state.json が作り直される。片づけは 10 秒の期限まで待って 12.6 秒で落ちる。固まらない）。M3 tests/common.rs の Work の Drop から stop_under を外す: 試験が 2 本以上の本 9 つ（access・appsettings・fs・masters・place・release・search_index・seeds_cases・seeds）と写しの係を起こす本 8 つ（mirror・lists・mirror_writer・sources_write・bundle・page・lotlist・worklog_write）を流して、どれも ok・残り 0（変異が見えない）。M1 Work の Drop をまるごと外す: bundle・page・calc・masters の 4 本が全部 ok のまま 7 個（6.2＋6.8＋7.8 MB ほか）残る（試験が落ちない）。M4 calc_parity をわざと落とす: 『試験の作業場所を残しました（試験が落ちた）: /tmp/da-calc-<pid>』と出て残る。TPA_KEEP_WORK=1 の bundle_parity は残るが、通った回は cargo test が出力を隠すので場所の知らせは見えない（--nocapture のときだけ）。どれも git checkout で戻し、残りは消した"
+  },
+  "result": {
+   "score": {
+    "order": 9,
+    "chunk": 9,
+    "hierarchy": 8,
+    "visual": 8,
+    "steps": 9,
+    "effortless": 7,
+    "intuitive": 9,
+    "form": 7,
+    "place": 7,
+    "layout": 8,
+    "tone": 8
+   },
+   "minus": [
+    {
+     "kind": "hidden_state",
+     "where": "desktop/src/lot.rs 4401–4494 lot::tests::the_real_paths_use_the_shell_me_for_tabs_and_shifts: Lot を 3 つ（cache・cache2・cache3）組んで作業実績の写しの係を起こすのに、最後は素の remove_dir_all のまま（直した 5 本に入っていない）。cargo-par で並べた 3 回のうち 2 回、green の回に /tmp/da-lot-access-<pid>/cache3/work_log/work_log_a.state.json が残った（コミットの『流した後の残りは 0』と違う）。直し: 最後を lot.remove_test_work(&dir) に（中の stop_under が lot2・lot3 の係も止める）。同じ形の候補は lot.rs の answers_with_the_mirror（2104）・calc_sorts_with_the_conversion_tables_of_the_settings（2190）・hidden_tabs_unknown_sources_and_window_copies（2230）・the_window_answers_the_work_log_registration（2847）・only_master_writes_ask_the_settings_again（4702）。lot.rs の Clean のような片づけ係にまとめると漏れない"
+    },
+    {
+     "kind": "hidden_state",
+     "where": "desktop/tests/common.rs 195–211 Work の Drop: M1（Drop を外す）で 4 本が green のまま 7 個・約 21 MB 残し、M3（stop_under を外す）では何も変わらない。片づけそのものを見張る試験が無く、目録の guards も lib の 1 本だけ。直し: bake_selftest などに『work() を手放すと消える・panicking の回は残る・下の写しの係を止めてから消す（2 本目の試験の間に state.json を作り直さない）』の試験を足し、M1・M3 の変異を目録に書く"
+    }
+   ],
+   "seen": "根は断てた: mirror.rs で止める印を周回の頭・refresh の頭・record・届かない元の stat の待ちで見て、M2 で lib の決まった形の試験が 3/3 落ち、戻すと通る。製品への響きは無い: 印を立てる口と弱い参照の覚え（STARTED）は any(test, feature=\"testing\") だけで、cargo tree で製品の組みに testing が入らないのを確かめた。製品が足した物は AtomicBool の load 4 か所（周回ごと・refresh ごとの 1 回で負荷にならない）と JoinHandle の保持（前から糸は切り離しで、DbMirror は糸が Arc を持つので落ちない。循環も増えない）。止めて待つ所は 10 ms ごとに is_finished を見る期限つき（remove_test_work は 10 秒、Work は stop_under の 10 秒）で、M2 でも 12.6 秒で抜けて固まらない。STARTED のロックは upgrade と starts_with の間だけで他のロックを取らず、start は started のロックの中で STARTED を取るが逆順は無いので組み合わせで固まらない。starts_with は部品ごとの比べで da-x-12 と da-x-123 を取り違えない。名前は pid のままで cargo-par の本は別のプロセスなのでぶつからず、同じ本の中の work の名前も重なりが無い（全 85 呼びを数えた）。Work は全部 let で受けていて一時値で先に消える呼び方は無い。外した 70 行はどれも試験の最後で、後の確かめが消えた場所を前提にしない（bk.finish は前から dir があってもなくても同じ）。落ちた回は残して場所を言う（M4）。lotdsp_direct の Gone は _gone で受けて最後まで生き、連番で並んでもぶつからない。delegate の clear_dir は試験だけ。xlsx-check.mjs は exit の時に消し、python の読み戻しは node の中なので先に消えない。版の同期（version.py・RELEASE・Cargo.toml・Cargo.lock・tauri.conf.json・changelog.json が 3.134.0）は test_version が通る。点を下げた所: 考えさせない・形は、片づけの決まりが 2 つに分かれた（tests/common の Work は落ちた回に残す・main.rs の Work と lot.rs の Clean・remove_test_work は落ちた回も消す。lib の大半は手作りの temp_dir のまま）ので、どの試験の作業場所が残るかを覚える要がある。言葉と置き場は、版の説明が『落ちた回は作業フォルダを丸ごと残していたのを片づけます』と書いた直後に『落ちた回は…残して場所を言います』と書いて読み手を迷わせる、コミットの『流した後の残りは 0』『写しの係を起こす lib の試験 5 本』が現物（6 本目が残る）と違う、TPA_KEEP_WORK=1 の知らせは通った回は cargo test に隠れる（コメントは『場所を言う』）。Windows で開いたままのファイルに当たると 100 ms 後に 1 度だけ消し直して黙って残す（Lot::remove_test_work と同じ。止める係が mirror だけなので心拍など他の糸が掴む物は残り得るが、Windows の測りはしていないので分からない）。Windows の temp_dir が 8.3 の短い名前で返り、写しの係の cache_dir が別の綴りだと stop_under の starts_with が外れる恐れも、測っていないので分からない",
+   "evaluator": "採点の係（作った者と別のエージェント）・自分でコマンドを流して確かめた（2026-12-03。決まり 2026-11-06 の 1 回だけの作った後の採点。リポジトリは変えていない〈変異は一時に入れて git checkout で戻し、git status は空。target-tmps2 と /tmp の残りは消した〉）"
+  },
+  "verdict": "下の ui_score.py の判定を見る。見つけた割れ: (1) lot.rs の the_real_paths_use_the_shell_me_for_tabs_and_shifts が素の remove_dir_all のままで、並べた 3 回のうち 2 回 da-lot-access を残す → remove_test_work に（同じ形の候補 5 本も）（−3）。(2) Work の片づけ・stop_under を見張る試験が無い（M1・M3 で green）→ 片づけの試験と変異を目録に（−3）。(3) 落ちた回の決まりが tests/common と lib・main で分かれる・版の説明の言葉の食い違い・TPA_KEEP_WORK の知らせが隠れる（減点なし）"
+ },
+ "built_fixed": {
+  "who": "作った者（作った後の採点の割れ 5 件と記録を直した。決まり 2026-11-06 により採点し直さない）",
+  "cracks": {
+   "1": {
+    "root": "lot.rs の the_real_paths_use_the_shell_me_for_tabs_and_shifts が Lot を 3 つ起こすのに最後が素の remove_dir_all で、cache3 の作業実績の写しの係の周回の書き込みが /tmp/da-lot-access-*/cache3/work_log/work_log_a.state.json を作り直した（並べた 3 回のうち 2 回）。lot.rs の試験は 1 本ずつ手で片づけていたので漏れた",
+    "fix": "lib に試験だけの片づけの係 desktop/src/test_work.rs（TestWork。cfg(any(test, feature=\"testing\"))）を置き、lot.rs の試験の作業場所 46 か所（候補 5 本を含む全部）と main.rs の test_lot を TestWork::new で作る形に替えた。Drop が、作業場所の下に書く写しの係（どの Lot の係でも。mirror::stop_under）を止め、写しの係と心拍の裏の糸（presence::beating_under。裏の糸を起こした心拍の係を弱い参照で覚える）が終わるのを最大 10 秒待ってから消す。手で書いていた最後の remove_dir_all・remove_test_work 42 行と lot.rs の Clean・main.rs の Work を外した",
+    "tests": "test_work::tests::the_tests_make_their_work_with_this_keeper: lot.rs・main.rs の試験の mod の temp_dir() が TestWork::new の外に無いこと（漏れない形の見張り）",
+    "mutations": "the_real_paths_use_the_shell_me_for_tabs_and_shifts の作業場所を素の temp_dir に戻す → FAILED（行を名指す）"
+   },
+   "2": {
+    "root": "片づけそのものを見張る試験が無く、Work の Drop を外しても（M1）、Drop から stop_under を外しても（M3）どの試験も落ちなかった",
+    "fix": "test_work.rs に見張りの試験 5 本: dropping_the_work_removes_it・a_failed_test_keeps_the_work_and_says_where・the_keep_reason_is_one_rule・the_mirrors_under_the_work_are_stopped_before_it_is_removed（写しの係を起こし、手放した後に wake と refresh で次の周回を通す）・a_mirror_under_another_name_of_the_work_is_stopped。目録 test_catalog.json の guards に 5 本を書いた",
+    "tests": "lib の test_work::tests の 6 本（上の 5 本と見張り）",
+    "mutations": "M1（impl Drop for TestWork を外す）→ dropping・a_failed・the_mirrors の 3 本 FAILED。M3（quiet から stop_under を外す）→ the_mirrors が FAILED（10 秒待った後に作り直す）。M5（落ちた回も消す）→ a_failed が FAILED。M6（under を綴りの starts_with だけに）→ a_mirror_under_another_name が FAILED。どれも戻すと ok"
+   },
+   "3": {
+    "root": "落ちた回の扱いが 2 つに分かれていた（tests/common の Work は残す・main.rs の Work と lot.rs の Clean・remove_test_work は消す）",
+    "fix": "決まりを test_work::finish の 1 つにした: 落ちた回（panicking）と TPA_KEEP_WORK=1 は消さずに残して場所を言い、ほかは消す（消し損ねたら 100 ms 後に 1 度消し直し、それでも残れば場所を言う）。tests/common.rs の Work は da_core::test_work::TestWork の別名、Lot::remove_test_work も finish を通る。testing の feature は dev-dependencies の自分への参照からだけで、cargo tree -e features --edges normal で製品の窓は default・custom-protocol だけ（test_work は製品に組まれない）",
+    "tests": "a_failed_test_keeps_the_work_and_says_where・the_keep_reason_is_one_rule",
+    "mutations": "M5 で FAILED"
+   },
+   "4": {
+    "root": "version.py の版 3.134.0 の説明が『落ちた回は丸ごと残していたのを片づけます』と『落ちた回は残して場所を言います』で食い違い、TPA_KEEP_WORK=1 の知らせは通った回は cargo test の取り込みに隠れて見えなかった",
+    "fix": "知らせを eprintln! でなく標準エラーへ直に書く（std::io::stderr への writeln!。cargo test の出力の取り込みを通らない）ので、通った回の TPA_KEEP_WORK=1 も見える（TPA_KEEP_WORK=1 cargo test --lib で『試験の作業場所を残しました（TPA_KEEP_WORK=1）: /tmp/da-…』が出るのを見た）。版の説明を『通った回も残していた一時フォルダを片づける・落ちた回と TPA_KEEP_WORK=1 は残して場所を標準エラーに出す（通った回でも見える）』の 1 つの言い方にし、app_build.py --release --amend で changelog.json も書き直した",
+    "tests": "test_version・test_catalog が通る"
+   },
+   "5": {
+    "root": "stop_under の starts_with が、Windows の temp_dir の 8.3 の短い名前（RUNNER~1）と長い名前で外れる恐れ",
+    "fix": "比べる両方の道を test_work::settle で揃える（在る一番近い親を canonicalize し、残りの部品を足す。Windows の canonicalize は短い名前を長い名前に、頭を \\\\?\\ にそろえるので、両方が同じ形になる）。綴りのままで外れたときだけ揃えて比べ直す。cfg(windows) のコードは足していない",
+    "tests": "a_mirror_under_another_name_of_the_work_is_stopped（Linux のシンボリックリンクの別名で代わりに確かめる）",
+    "mutations": "M6 で FAILED",
+    "unknown": "Windows の本物の 8.3 の短い名前では測っていない（分からない）。Windows の CI の cargo test が流れる"
+   }
+  },
+  "load": "流す前の /tmp の da-*・qa-*・tpa-*・xlsx-* は 0。cargo-par.py（check-all の cargo-test の段と同じ形・4 コア）を 3 回: 202・201・200 秒、どれも終了コード 0（test result ok 146 行）・残り 0／0／0。CPU を回す 6 本の負荷の下で 1 回: 425 秒・終了コード 0・残り 0",
+  "check": "check-all --verify --ui（重い段）: 終了コード 0『すべて通りました』。段ごとの終了コード: js-check 0・compileall 0・cargo-build 0・no-slow-hook 0・ruff 0・fmt-clippy 0・py-tests 0〈Ran 99〉・bundle-tests 0〈Ran 15〉・cargo-test 0・nt-shape 0・ci-shape 0・verify 0・verify-local 0・ui-build 0・ui-check 0・ui-xss 0・ui-narrow 0・ui-dashwait 0。verify の [nan-config] の FAIL 行は壊した設定を断る想定どおりの行。流した後の /tmp の残り 0"
+ }
 }

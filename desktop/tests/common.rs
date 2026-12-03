@@ -173,49 +173,15 @@ impl Drop for ProxyEnv {
 
 /// 試験の作業場所（/tmp/da-<名>-<pid>）。手放すときに消す（版 3.134.0。前は呼ぶ側の最後の 1 行の remove_dir_all だけで、
 /// 片づけの無い本〈bundle・page〉は green でも 6〜7 MB ずつ、落ちた本は丸ごと〈route_reach で 33 MB〉残した）。
-/// - 消す前に、この下に書く写しの係の背景の糸を止めて終わるのを待つ（da_core::mirror::stop_under。止めないと周回の様子の書き込みが作り直す）
-/// - 試験が落ちた回（std::thread::panicking）と TPA_KEEP_WORK=1 のときは消さず、場所を言う（落ちた回に中身を見るため）
-/// - Windows は開いたままのファイルを消せないので、消し損ねたら少し待って 1 度だけ消し直す（Lot::remove_test_work と同じ）
+/// 片づけの係は lib の da_core::test_work::TestWork（lib・exe の試験と同じ 1 つの決まり）:
+/// - 消す前に、この下に書く写しの係・心拍の裏の糸を止めて終わるのを待つ（止めないと周回の様子の書き込みが作り直す）
+/// - 試験が落ちた回と TPA_KEEP_WORK=1 のときは消さず、場所を標準エラーへ直に言う（cargo test の取り込みを通らないので通った回も見える）
 /// - 名前は pid のまま（焼いた表は @WORK に畳む・cargo-par で本を並べてもぶつからない）。呼ぶ側は &work・work.join(..) のまま（Deref）
-pub struct Work(PathBuf);
-
-impl std::ops::Deref for Work {
-    type Target = PathBuf;
-    fn deref(&self) -> &PathBuf {
-        &self.0
-    }
-}
-
-impl AsRef<std::path::Path> for Work {
-    fn as_ref(&self) -> &std::path::Path {
-        &self.0
-    }
-}
-
-impl Drop for Work {
-    fn drop(&mut self) {
-        da_core::mirror::stop_under(&self.0, std::time::Duration::from_secs(10));
-        let keep = std::env::var("TPA_KEEP_WORK").is_ok_and(|v| v == "1");
-        if std::thread::panicking() || keep {
-            if self.0.exists() {
-                let why = if keep { "TPA_KEEP_WORK=1" } else { "試験が落ちた" };
-                eprintln!("試験の作業場所を残しました（{why}）: {}", self.0.display());
-            }
-            return;
-        }
-        if std::fs::remove_dir_all(&self.0).is_err() && self.0.exists() {
-            std::thread::sleep(std::time::Duration::from_millis(100));
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
-}
+pub use da_core::test_work::TestWork as Work;
 
 pub fn work(name: &str) -> Work {
     clean_env();
-    let d = std::env::temp_dir().join(format!("da-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&d);
-    std::fs::create_dir_all(&d).unwrap();
-    Work(d)
+    Work::new(std::env::temp_dir().join(format!("da-{name}-{}", std::process::id())))
 }
 
 /// 2つの JSON の違い（最初の 1 か所の道筋）。数は値で比べる（1.0 と 1 は別・整数と小数の書き分けも見る）。

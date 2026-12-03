@@ -705,14 +705,14 @@ impl DbMirror {
 static STARTED: Mutex<Vec<std::sync::Weak<DbMirror>>> = Mutex::new(Vec::new());
 
 /// dir の下に書く写しの係（背景の糸を起こした物）に止める印を立て、糸が終わるのを最大 timeout 待つ（版 3.134.0。試験の作業場所の
-/// 片づけ: desktop/tests/common.rs の Work が消す前に呼ぶ。Lot を持たない片づけでも、消した置き場を周回の様子の書き込みが作り直さない）。
-/// 止めた係の数を返す
+/// 片づけ: test_work::quiet が消す前に呼ぶ。Lot を持たない片づけでも、消した置き場を周回の様子の書き込みが作り直さない）。
+/// 道は test_work::under で揃えて比べる（Windows の 8.3 の短い名前と長い名前）。止めた係の数を返す
 #[cfg(any(test, feature = "testing"))]
 pub fn stop_under(dir: &Path, timeout: Duration) -> usize {
     let mine: Vec<Arc<DbMirror>> = {
         let mut all = STARTED.lock().unwrap_or_else(|e| e.into_inner());
         all.retain(|w| w.strong_count() > 0);
-        all.iter().filter_map(std::sync::Weak::upgrade).filter(|m| m.cache_dir.starts_with(dir)).collect()
+        all.iter().filter_map(std::sync::Weak::upgrade).filter(|m| crate::test_work::under(&m.cache_dir, dir)).collect()
     };
     for m in &mine {
         m.stop();
@@ -722,6 +722,13 @@ pub fn stop_under(dir: &Path, timeout: Duration) -> usize {
         std::thread::sleep(Duration::from_millis(10));
     }
     mine.len()
+}
+
+/// dir の下に書く写しの係の背景の糸がまだ動いているか（試験の片づけ〈test_work::quiet〉が終わりを待つ）
+#[cfg(any(test, feature = "testing"))]
+pub fn running_under(dir: &Path) -> bool {
+    let all = STARTED.lock().unwrap_or_else(|e| e.into_inner());
+    all.iter().filter_map(std::sync::Weak::upgrade).any(|m| m.running() && crate::test_work::under(&m.cache_dir, dir))
 }
 
 /// 元のファイルが同じかを比べる形（Python の work_log.same_place と同じ考え: 前後の空白と " を除き、. と .. と重なった区切りを畳む。
