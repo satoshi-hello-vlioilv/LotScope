@@ -78,5 +78,4 @@ fn each_run_like_the_table() {
             assert!(!root.join("無い共有").exists(), "{name}: 届かない共有は作らない");
         }
     }
-    let _ = std::fs::remove_dir_all(&base);
 }

@@ -162,7 +162,6 @@ fn work_and_source_lists_answer_like_python() {
         }
     }
     assert!(failed >= 2, "結合の失敗の事例が足りません: {failed}");
-    let _ = std::fs::remove_dir_all(&work);
     bk.finish();
     assert!(bad.is_empty(), "{} 通りが食い違いました:\n{}", bad.len(), bad.join("\n"));
 }

@@ -13,6 +13,7 @@
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -171,6 +172,11 @@ pub struct DbMirror {
     started: Mutex<bool>,
     /// いま写している途中のファイル（写しかけの一時ファイル・元の大きさ・写し始めた時刻。版 3.97.0: 画面の「あと約 n 秒」の材料）
     copying: Mutex<Option<(PathBuf, u64, Instant)>>,
+    /// 止める印（版 3.134.0）。立っていれば、周回の頭で背景の糸を抜け、record は周回の様子を書かない（消した置き場を作り直さない）。
+    /// 立てるのは試験の片づけ（stop。Lot::remove_test_work）だけ。製品は立てない（窓を閉じるときも糸の終わりを待たない）
+    stopped: AtomicBool,
+    /// 背景の糸（stop の後に、終わったかを見る）
+    thread: Mutex<Option<std::thread::JoinHandle<()>>>,
 }
 
 /// 写している途中の様子（copy_progress）
@@ -194,6 +200,8 @@ impl DbMirror {
             wake: Arc::default(),
             started: Mutex::new(false),
             copying: Mutex::default(),
+            stopped: AtomicBool::new(false),
+            thread: Mutex::default(),
         })
     }
 
@@ -316,6 +324,9 @@ impl DbMirror {
         let mut err = None;
         for w in waits {
             if *w > 0.0 {
+                if self.is_stopped() {
+                    break; // 止めた係は、届かない元を待ち続けない（試験の片づけを待たせない）
+                }
                 std::thread::sleep(Duration::from_secs_f64(*w));
             }
             match std::fs::metadata(remote) {
@@ -357,6 +368,10 @@ impl DbMirror {
     /// 1回ぶん確かめ、元が変わっていれば写し直す（Python の refresh と同じ。「再読込」も同じ道）。
     pub fn refresh(&self) -> Value {
         let _one = self.refresh_lock.lock().unwrap_or_else(|e| e.into_inner());
+        if self.is_stopped() {
+            // 止めた係（版 3.134.0。試験の片づけの後）は元も置き場も見ない: 前の周回の様子をそのまま返す
+            return Value::Object(self.state.lock().unwrap().clone());
+        }
         Value::Object(self.refresh_inner())
     }
 
@@ -461,6 +476,10 @@ impl DbMirror {
 
     fn record(&self, res: Map<String, Value>) -> Map<String, Value> {
         *self.state.lock().unwrap() = res.clone();
+        if self.is_stopped() {
+            // 止めた係は書かない（版 3.134.0。試験が消した作業場所を、周回の終わりの書き込みの create_dir_all が作り直していた）
+            return res;
+        }
         // 受け身の Python が読む周回の様子（理由・届かない・最後に確かめた時刻）。書けなくても写しは続ける
         let _ = write_json_atomic(&self.cache_dir.join(format!("{}.state.json", self.key)), &Value::Object(res.clone()));
         res
@@ -617,32 +636,60 @@ impl DbMirror {
         }
         *started = true;
         let me = self.clone();
-        std::thread::Builder::new()
-            .name(format!("db-mirror-{}", self.key))
-            .spawn(move || {
+        let spawned = std::thread::Builder::new().name(format!("db-mirror-{}", self.key)).spawn(move || {
+            if !me.is_stopped() {
                 me.refresh();
-                {
-                    let (m, cv) = &*me.wake;
-                    m.lock().unwrap().first_done = true;
-                    cv.notify_all();
-                }
-                loop {
-                    let (m, cv) = &*me.wake;
-                    let end = Instant::now() + me.next_wait();
-                    let mut g = m.lock().unwrap();
-                    while !g.woken {
-                        let left = end.saturating_duration_since(Instant::now());
-                        if left.is_zero() {
-                            break;
-                        }
-                        g = cv.wait_timeout(g, left).unwrap().0;
+            }
+            {
+                let (m, cv) = &*me.wake;
+                m.lock().unwrap().first_done = true;
+                cv.notify_all();
+            }
+            loop {
+                let (m, cv) = &*me.wake;
+                let end = Instant::now() + me.next_wait();
+                let mut g = m.lock().unwrap();
+                while !g.woken {
+                    let left = end.saturating_duration_since(Instant::now());
+                    if left.is_zero() {
+                        break;
                     }
-                    g.woken = false;
-                    drop(g);
-                    me.refresh();
+                    g = cv.wait_timeout(g, left).unwrap().0;
                 }
-            })
-            .is_ok()
+                g.woken = false;
+                drop(g);
+                if me.is_stopped() {
+                    return; // 止める印: 次の周回をしない
+                }
+                me.refresh();
+            }
+        });
+        match spawned {
+            Ok(h) => {
+                *self.thread.lock().unwrap() = Some(h);
+                #[cfg(any(test, feature = "testing"))]
+                STARTED.lock().unwrap_or_else(|e| e.into_inner()).push(Arc::downgrade(self));
+                true
+            }
+            Err(_) => false,
+        }
+    }
+
+    fn is_stopped(&self) -> bool {
+        self.stopped.load(Ordering::SeqCst)
+    }
+
+    /// 止める印を立てて背景の糸を起こす（版 3.134.0。試験の片づけだけ。待たない: 終わったかは running で見る）
+    #[cfg(any(test, feature = "testing"))]
+    pub fn stop(&self) {
+        self.stopped.store(true, Ordering::SeqCst);
+        self.wake();
+    }
+
+    /// 背景の糸がまだ動いているか（起こしていなければ false）
+    #[cfg(any(test, feature = "testing"))]
+    pub fn running(&self) -> bool {
+        self.thread.lock().unwrap().as_ref().is_some_and(|h| !h.is_finished())
     }
 
     /// 次の周回を今すぐにする。
@@ -651,6 +698,37 @@ impl DbMirror {
         m.lock().unwrap().woken = true;
         cv.notify_all();
     }
+}
+
+/// 背景の糸を起こした係（版 3.134.0。試験と撮る道具の組みだけ: 試験の作業場所の片づけ〈stop_under〉が、その下に書く係を探す）
+#[cfg(any(test, feature = "testing"))]
+static STARTED: Mutex<Vec<std::sync::Weak<DbMirror>>> = Mutex::new(Vec::new());
+
+/// dir の下に書く写しの係（背景の糸を起こした物）に止める印を立て、糸が終わるのを最大 timeout 待つ（版 3.134.0。試験の作業場所の
+/// 片づけ: test_work::quiet が消す前に呼ぶ。Lot を持たない片づけでも、消した置き場を周回の様子の書き込みが作り直さない）。
+/// 道は test_work::under で揃えて比べる（Windows の 8.3 の短い名前と長い名前）。止めた係の数を返す
+#[cfg(any(test, feature = "testing"))]
+pub fn stop_under(dir: &Path, timeout: Duration) -> usize {
+    let mine: Vec<Arc<DbMirror>> = {
+        let mut all = STARTED.lock().unwrap_or_else(|e| e.into_inner());
+        all.retain(|w| w.strong_count() > 0);
+        all.iter().filter_map(std::sync::Weak::upgrade).filter(|m| crate::test_work::under(&m.cache_dir, dir)).collect()
+    };
+    for m in &mine {
+        m.stop();
+    }
+    let t0 = Instant::now();
+    while mine.iter().any(|m| m.running()) && t0.elapsed() < timeout {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    mine.len()
+}
+
+/// dir の下に書く写しの係の背景の糸がまだ動いているか（試験の片づけ〈test_work::quiet〉が終わりを待つ）
+#[cfg(any(test, feature = "testing"))]
+pub fn running_under(dir: &Path) -> bool {
+    let all = STARTED.lock().unwrap_or_else(|e| e.into_inner());
+    all.iter().filter_map(std::sync::Weak::upgrade).any(|m| m.running() && crate::test_work::under(&m.cache_dir, dir))
 }
 
 /// 元のファイルが同じかを比べる形（Python の work_log.same_place と同じ考え: 前後の空白と " を除き、. と .. と重なった区切りを畳む。
@@ -759,6 +837,16 @@ impl Mirrors {
         self.all.lock().unwrap().get(key).cloned()
     }
 
+    /// 束の全部の係に止める印を立てる（版 3.134.0。試験の片づけ。止めた係を返す: 糸の終わりは呼ぶ側が running で待つ）
+    #[cfg(any(test, feature = "testing"))]
+    pub fn stop_all(&self) -> Vec<Arc<DbMirror>> {
+        let all: Vec<Arc<DbMirror>> = self.all.lock().unwrap().values().cloned().collect();
+        for m in &all {
+            m.stop();
+        }
+        all
+    }
+
     /// キーの写しの係。まだ無ければ、同じファイルを指す別のキーの係（get と同じく分け合う）、それも無ければ写さずに台帳と
     /// 周回の様子（`<キー>.state.json`）を読むだけの係（束に入れない・背景の周回を始めない。版 3.87.0: データ元の並びの答えは、
     /// 窓がまだ開いていない元も写しの様子を言う。受け身の Python の _status と同じ読み方）
@@ -861,6 +949,11 @@ mod tests {
         assert_eq!(same_place("/a//b/../c/"), if cfg!(windows) { "\\a\\c" } else { "/a/c" });
         assert_eq!(same_place("/A/c") == same_place("/a/C"), cfg!(windows));
         assert_eq!(same_place(""), "");
+        // 片づけ（版 3.134.0）: 背景の糸を止め、終わるのを待ってから消す（止めないと周回の様子の書き込みが cache を作り直す）。
+        // 束から外れた係（置いて行った a は元が空でも周回を続ける）も止めるので、束の stop_all ではなく置き場の下の全部（stop_under）
+        assert!(ms.stop_all().len() >= 2);
+        assert!(stop_under(&dir, Duration::from_secs(10)) == 2, "置いて行った係（a）も止める");
+        assert!(!a.running() && !c.running());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

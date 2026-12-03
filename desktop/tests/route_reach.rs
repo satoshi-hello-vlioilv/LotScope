@@ -180,6 +180,5 @@ fn only_the_listed_route_types_go_unanswered() {
     if total != TOTAL {
         bad.push(format!("道ごとに窓が答えない当たりが {total}（TOTAL {TOTAL}）。増えたら理由を書いて上げ、減ったら下げる"));
     }
-    let _ = std::fs::remove_dir_all(&work);
     assert!(bad.is_empty(), "{} か所:\n{}", bad.len(), bad.join("\n"));
 }

@@ -349,6 +349,18 @@ pub fn python_down(v: Option<&Value>) -> bool {
     v.and_then(|p| p.get("state")).and_then(Value::as_str) == Some("stopped")
 }
 
+/// 裏の糸を起こした心拍の係（版 3.134.0。試験と撮る道具の組みだけ: 試験の作業場所の片づけ〈test_work::quiet〉が書き終えるのを待つ）
+#[cfg(any(test, feature = "testing"))]
+static BEATERS: Mutex<Vec<std::sync::Weak<Presence>>> = Mutex::new(Vec::new());
+
+/// dir の下に書く心拍の裏の糸が書いている最中か（試験の片づけ）
+#[cfg(any(test, feature = "testing"))]
+pub fn beating_under(dir: &Path) -> bool {
+    let mut all = BEATERS.lock().unwrap_or_else(|e| e.into_inner());
+    all.retain(|w| w.strong_count() > 0);
+    all.iter().filter_map(std::sync::Weak::upgrade).any(|p| p.beating() && p.writes_under(dir))
+}
+
 pub struct Presence {
     clock: Clock,
     /// 中身（Python）の様子（心拍のたびに置く。版 3.111.0）
@@ -790,6 +802,14 @@ impl Presence {
             return;
         }
         let (me2, this) = (me.clone(), self.clone());
+        #[cfg(any(test, feature = "testing"))]
+        {
+            let mut all = BEATERS.lock().unwrap_or_else(|e| e.into_inner());
+            all.retain(|w| w.strong_count() > 0);
+            if !all.iter().any(|w| std::ptr::eq(w.as_ptr(), Arc::as_ptr(self))) {
+                all.push(Arc::downgrade(self));
+            }
+        }
         let spawned = std::thread::Builder::new().name("presence".into()).spawn(move || {
             let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| this.beat(&me2)));
             this.busy.store(false, Ordering::Release);
@@ -809,6 +829,12 @@ impl Presence {
     #[cfg(any(test, feature = "testing"))]
     pub fn beating(&self) -> bool {
         self.busy.load(Ordering::Acquire)
+    }
+
+    /// 書く置き場（共有の presence・この PC の置き場）が dir の下か（試験の片づけ）
+    #[cfg(any(test, feature = "testing"))]
+    fn writes_under(&self, dir: &Path) -> bool {
+        crate::test_work::under(&self.local_root, dir) || self.dir().is_some_and(|d| crate::test_work::under(&d, dir))
     }
 
     /// 使い終わり（アプリの終了。presence.leave）: いまのファイルを消し、記録を最後まで書く

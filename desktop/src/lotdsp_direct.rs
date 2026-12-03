@@ -1422,7 +1422,15 @@ mod tests {
     }
 
     type Made = Arc<Mutex<Vec<(bool, Arc<AtomicBool>)>>>;
-    type Fake = (Arc<Direct>, Arc<FakeTime>, Arc<AtomicBool>, Made, Cfg);
+    type Fake = (Arc<Direct>, Arc<FakeTime>, Arc<AtomicBool>, Made, Cfg, Gone);
+
+    /// 試験の窓のプロファイルの置き場を、試験の終わり（落ちた回も）に消す係（版 3.134.0。前は消さず /tmp に残した）
+    struct Gone(PathBuf);
+    impl Drop for Gone {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
 
     struct FakeProc(Arc<AtomicBool>);
 
@@ -1501,17 +1509,25 @@ mod tests {
         let login = Arc::new(AtomicBool::new(true));
         let made = Arc::new(Mutex::new(vec![]));
         let d = Direct::new(Box::new(FakeLaunch { login: login.clone(), made: made.clone() }), clock, sleep);
-        let tmp =
-            std::env::temp_dir().join(format!("da-lotdsp-watch-{}-{}-{}", std::process::id(), (keep * 10.0) as i64, preempt.as_millis()));
+        // 1 回ごとに別の名前（同じ keep・preempt の試験が並んで走っても、片方の片づけがもう片方の置き場を消さない）
+        static SEQ: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = SEQ.fetch_add(1, Ordering::SeqCst);
+        let tmp = std::env::temp_dir().join(format!(
+            "da-lotdsp-watch-{}-{}-{}-{n}",
+            std::process::id(),
+            (keep * 10.0) as i64,
+            preempt.as_millis()
+        ));
         let li = json!({"url": "http://x/LotDspWeb/", "direct": {"keep_seconds": keep, "window_keep_seconds": window_keep,
                         "window_profile": tmp.join("win").to_string_lossy()}});
-        (d, t, login, made, Cfg::from(&li, &tmp).unwrap())
+        let cfg = Cfg::from(&li, &tmp).unwrap();
+        (d, t, login, made, cfg, Gone(tmp))
     }
 
     #[test]
     fn the_window_after_the_headless_stays_for_window_keep_seconds() {
         // 見えない → ログインが要る → 窓: 600 秒たっても窓は残り、1800 秒で閉じる（前は見えない Edge の見張りが 300 秒で閉じた）
-        let (d, t, _login, made, cfg) = fake(300.0, 1800.0);
+        let (d, t, _login, made, cfg, _gone) = fake(300.0, 1800.0);
         assert_eq!(d.fetch("L7150C0", &cfg, false).unwrap_err().kind, "login");
         assert_eq!(d.fetch("L7150C0", &cfg, true).unwrap(), "<html/>");
         let win = made.lock().unwrap().last().unwrap().1.clone();
@@ -1527,7 +1543,7 @@ mod tests {
 
     #[test]
     fn keep_zero_closes_the_headless_but_not_the_window() {
-        let (d, _t, login, made, cfg) = fake(0.0, 1800.0);
+        let (d, _t, login, made, cfg, _gone) = fake(0.0, 1800.0);
         login.store(false, Ordering::SeqCst);
         d.fetch("L7150C0", &cfg, false).unwrap();
         assert!(d.session.lock().unwrap().is_none(), "見えない Edge は毎回閉じる");
@@ -1543,7 +1559,7 @@ mod tests {
     }
 
     fn one_watcher_closes((keep, window_keep): (f64, f64), preempt: Duration) {
-        let (d, t, login, _made, cfg) = fake_with(keep, window_keep, preempt);
+        let (d, t, login, _made, cfg, _gone) = fake_with(keep, window_keep, preempt);
         login.store(false, Ordering::SeqCst);
         for _ in 0..3 {
             d.fetch("L7150C0", &cfg, false).unwrap();
@@ -1561,7 +1577,7 @@ mod tests {
     #[test]
     fn the_fake_clock_wakes_a_watcher_that_read_the_time_before_it_moved() {
         one_watcher_closes((300.0, 1800.0), Duration::from_millis(350));
-        let (d, t, _login, made, cfg) = fake_with(300.0, 1800.0, Duration::from_millis(350));
+        let (d, t, _login, made, cfg, _gone) = fake_with(300.0, 1800.0, Duration::from_millis(350));
         assert_eq!(d.fetch("L7150C0", &cfg, false).unwrap_err().kind, "login");
         assert_eq!(d.fetch("L7150C0", &cfg, true).unwrap(), "<html/>");
         let win = made.lock().unwrap().last().unwrap().1.clone();

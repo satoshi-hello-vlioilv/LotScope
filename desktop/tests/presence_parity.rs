@@ -207,7 +207,6 @@ fn presence_matches_table() {
         bk.note_files(&format!("{name} files"), &listed);
     }
     assert!(steps >= 100, "歩が少ない: {steps}");
-    let _ = std::fs::remove_dir_all(&base);
     bk.finish();
     assert!(bad.is_empty(), "{} 件の食い違い:\n{}", bad.len(), bad.join("\n"));
 }

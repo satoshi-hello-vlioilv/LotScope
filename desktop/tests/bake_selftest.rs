@@ -34,7 +34,6 @@ fn a_one_character_change_in_the_window_answer_is_caught() {
     assert!(same("窓の答え").is_ok(), "同じ答えは通る");
     let e = same("窓の答へ").expect_err("1 字変えた答えは落ちる");
     assert!(e.contains("焼いた表と違う"), "{e}");
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 #[test]
@@ -57,7 +56,6 @@ fn a_scoped_bless_refuses_changes_outside_the_scope() {
     let w: Value = serde_json::from_slice(&std::fs::read(out.join("selftest.json")).unwrap()).unwrap();
     assert_eq!(w["answers"]["b"]["json"], 9);
     assert_eq!(w["answers"]["a"]["json"], 1);
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// 範囲を決めた焼き直しは、許す幅の内で前と同じ歩（@T の秒の揺れ）を前の答えのまま書く（版 3.132.0。採点「焼いた表を小さくする」の
@@ -85,7 +83,6 @@ fn a_scoped_bless_keeps_old_answers_within_the_tolerance() {
     let _ = std::fs::remove_file(out.join("selftest.json"));
     let e = run(-22 - 2 * common::bake::TOL).expect_err("幅を超えた揺れは範囲の外の変わり");
     assert!(e.contains("範囲") && !out.join("selftest.json").exists(), "{e}");
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// 利用者の別（root・root でない利用者）は Bake の欄で決まり、試験を流している利用者に左右されない（版 3.115.0 の CI の直し: root でない
@@ -129,7 +126,6 @@ fn the_user_variant_is_chosen_by_the_field_not_by_who_runs_the_test() {
     let w: Value = serde_json::from_slice(&std::fs::read(out.join("selftest.json")).unwrap()).unwrap();
     assert_eq!(w["answers"]["b"]["json"], 8);
     assert_eq!(w["variants"]["user"]["b"]["json"], 5, "root の焼き直しは variants.user を変えない");
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// 場面の SQLite のファイルは、作った SQLite の版によらない形で比べる（版 3.115.0 の PR #115 の CI の直し: 答え合わせ役の Python に付く
@@ -194,7 +190,6 @@ fn sqlite_files_in_a_scene_are_compared_by_content_not_by_the_library_version() 
     let mut broken2 = broken.clone();
     broken2[150] = 0xAB;
     assert_ne!(decl_cmp(&scene(&broken)), decl_cmp(&scene(&broken2)));
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// 錠の「あと約 n 秒」は、焼いた表との比べでも差 1 までを同じとみなす（版 3.115.0 の PR #115 の CI の直し: 期限は秒まで・今は小数なので、
@@ -268,7 +263,6 @@ fn only_times_near_now_are_settled_and_their_shape_and_value_are_kept() {
     differ(json!({"t": now_epoch()}), json!({"t": now_epoch() - 30.0}), "時刻の鍵でない数はそのまま");
     same(json!({"at": now_epoch()}), json!({"at": now_epoch() - 40.0}), "時刻の鍵の今に近い数");
     differ(json!({"at": now_epoch()}), json!({"at": now_epoch() - 4000.0}), "時刻の鍵の数でも秒の差が TOL を超えれば違う");
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 #[test]
@@ -296,7 +290,6 @@ fn only_the_work_folder_and_named_users_are_replaced() {
         let v = settle(&json!({"login": u, "name": u, "updated_by": {"login": u, "pc": "PC-1"}}), &ctx, &[]);
         assert_eq!(v, json!({"login": "@USER", "name": u, "updated_by": {"login": "@USER", "pc": "PC-1"}}), "名前を書く欄だけ");
     }
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 #[test]
@@ -329,7 +322,6 @@ fn the_repository_is_the_same_wherever_it_is_checked_out() {
         assert_eq!(settle(&json!(p), &ctx, &[]), json!("@REPO/program/app/master_defaults"), "家 {home:?}");
         assert_eq!(settle(&json!(raw), &ctx, &[]), json!("@REPO/program/app"), "desktop/.. の書き方も");
     }
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 #[test]
@@ -340,7 +332,6 @@ fn baking_fixes_the_time_zone() {
     // 決めるので、時差だけを見る（版 3.115.0 の CI の直し: 前は表だけの形で流すとこの試験だけが落ちた）
     let _ = catch_unwind(AssertUnwindSafe(|| Bake::open("selftest", &base)));
     assert_eq!(std::env::var("TZ").as_deref(), Ok("UTC"));
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 #[test]
@@ -359,7 +350,6 @@ fn dropping_a_settle_rule_lets_the_wobble_through() {
     }
     assert_eq!(settle(&json!("http://127.0.0.1:40123/x"), &ctx, &[]), json!("@URL/x"), "作り物のサーバーの URL だけ");
     assert_ne!(settle(&json!({"v": "古い表"}), &ctx, &[]), settle(&json!({"v": "古い衣"}), &ctx, &[]));
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 #[test]
@@ -382,7 +372,6 @@ fn a_scoped_bless_refuses_steps_vanishing_outside_the_scope() {
     let e = run(false).expect_err("範囲の外の歩が消えたら書かない");
     assert!(e.contains("消えた") && !out.join("selftest.json").exists(), "{e}");
     run(true).expect("範囲の外が同じなら書く");
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 #[test]
@@ -431,7 +420,6 @@ fn a_scene_comes_back_from_its_declaration() {
         assert!(std::fs::symlink_metadata(b.join("pipe")).unwrap().file_type().is_fifo());
         assert_eq!(std::fs::metadata(b.join("bin.sqlite3")).unwrap().permissions().mode() & 0o777, 0o600);
     }
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 // ------------------------------------------------------------------ 版 3.116.0: 詰める形・場面の台本の指紋・測るだけ
@@ -493,7 +481,6 @@ fn packing_round_trips_and_references_do_not_move() {
     };
     assert!(same(&long("z")).is_ok(), "同じ答えは通る");
     assert!(same(&long("z").replacen('z', "Z", 1)).expect_err("1 字違う").contains("焼いた表と違う"));
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// 場面の台本が作るファイルは、表に中身でなく指紋を持つ: 同じ中身なら同じ指紋（SQLite は作った版によらない形）・1 行違えば違う指紋・
@@ -569,7 +556,6 @@ fn urls_of_live_fakes_are_settled_by_name_and_come_back() {
         std::fs::read_to_string(b.join("config.json")).unwrap(),
         r#"{"schedule": {"cm3_base_url": "http://127.0.0.1:50001"}, "x": "http://127.0.0.1:41235"}"#
     );
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// 流す PC の環境変数のうち答えを PC ごとに変える物（プロキシ・TLS の信じる根の置き場）は、試験の頭で外す（版 3.117.0。common::clean_env）。
@@ -672,7 +658,6 @@ fn measuring_counts_the_steps_that_differ_without_failing() {
     bk.check = true;
     bk.measure = Some(out.clone());
     assert!(finished(bk).is_ok() && !out.join("checked.json").exists());
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// 版 3.116.0 で足したそろえる決まり 2 つは狭い: 画面の指紋（今の program の指紋の字そのものだけ）と、名乗りの鍵（値「端末@利用者」の
@@ -731,7 +716,6 @@ fn the_build_stamp_and_the_terminal_key_are_settled_narrowly() {
         who("PC-1", key(u, "PC-1")),
         "決まりを外すと利用者の名前が残る"
     );
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// 詰める形の往復は、2 回出る部分の無い表でも、乱数で作った表でも成り立つ（版 3.116.0 の作った後の採点の割れ 4: 前は parts の無い表が
@@ -890,7 +874,6 @@ fn the_host_name_is_settled_only_in_the_pc_field() {
         json!({"name": host, "text": format!("{host} から")})
     );
     assert_eq!(settle_with(&who(host), &ctx, &[], Some("@HOST"))["who"]["pc"], json!(host), "決まりを外すとホスト名が残る");
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 #[test]
@@ -913,7 +896,6 @@ fn the_scene_file_id_is_the_window_file_id() {
     std::fs::write(&c, b"y").unwrap();
     assert_ne!(common::bake::fid_of(&c), fid, "別のファイルは違うファイルID");
     assert_eq!(common::bake::fid_of(&base.join("無い.sqlite3")), "", "無いファイルは空");
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// Windows の上書きの表（版 3.117.3。tests/baked/nt/<表>.json）: Windows の形（os が nt）は、posix の本の答えに nt の answers を重ねて比べ、
@@ -984,7 +966,6 @@ fn the_windows_overlay_is_compared_in_the_windows_form() {
     let mut bk = Bake::with("selftest", "selftest", Mode::BlessScope, vec!["all".into()], Some(t.clone()), &base);
     bk.apply_os("nt", &ntf, "table");
     assert!(finished(bk).unwrap_err().contains("Windows では焼きません"));
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// Windows で作れない場面の物（unmade）は nt の表と同じ並び: Linux は宣言のどれも作れるので、nt の表に 1 つ書くと「減った」で落ちる。
@@ -1018,7 +999,6 @@ fn the_unmade_scene_entries_and_the_windows_answers_are_kept() {
     let m: Value = serde_json::from_slice(&std::fs::read(out.join("measured-nt.json")).unwrap()).unwrap();
     assert_eq!(m["differing"][0]["got"], json!({"status": 200, "json": {"a": "Windows"}}), "{m}");
     assert!(m["unmade"].is_array() && m["tableSha"].is_string() && m["ntSha"].is_string(), "{m}");
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// Windows で作れない物の決め（版 3.117.3 の作った後の直し・割れ 1）: 権限は持ち主が読めない・書けない物だけ（0o755・0o644 は数えない）・
@@ -1057,7 +1037,6 @@ fn only_what_windows_cannot_express_is_unmade() {
     let got = materialize_os(&bad, &base, &Ctx::new(&base), "nt");
     assert_eq!(got, predicted_unmade(&bad, "nt"));
     assert!(!base.join("pipe").exists() && !base.join("COM0").exists() && base.join("z.bin").exists());
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// 焼いた表の全部の場面を Windows の形の決めで数える: 札が table の本の表はどれも作れない物 0（nt の表が無い本は unmade も空のはず。
@@ -1121,5 +1100,4 @@ fn same_path_is_the_same_place_not_the_same_spelling() {
     if cfg!(windows) {
         assert!(common::same_path(&t.replace('\\', "/"), &t), "区切りの違い");
     }
-    let _ = std::fs::remove_dir_all(&base);
 }

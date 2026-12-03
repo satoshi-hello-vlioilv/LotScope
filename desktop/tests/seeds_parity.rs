@@ -51,7 +51,6 @@ fn the_window_leaves_the_same_files_as_python() {
         }
     }
     bk.finish();
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 fn rows(share: &Path, name: &str) -> Vec<Value> {
@@ -120,7 +119,6 @@ fn two_windows_reading_the_record_together_apply_once() {
         assert_eq!((oa.stopped.clone(), ob.stopped.clone()), (None, None), "r{round}: {oa:?} {ob:?}");
         once_each(&share, &format!("窓と窓 r{round}"));
     }
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// 配った設定 cfg の Lot（作業場所 work・共有 share。版 3.110.0 の作った後の直し）
@@ -181,5 +179,4 @@ fn settings_the_window_cannot_bundle_still_get_the_same_seeds_as_python() {
         }
     }
     bk.finish();
-    let _ = std::fs::remove_dir_all(&base);
 }

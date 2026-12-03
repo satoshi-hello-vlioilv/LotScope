@@ -181,7 +181,6 @@ fn settings_are_read_like_the_table() {
     for (i, c) in cases.iter().enumerate() {
         bad.extend(check(c, &work.join(format!("c{i}"))));
     }
-    let _ = std::fs::remove_dir_all(&work);
     assert!(bad.is_empty(), "{} か所違います:\n{}", bad.len(), bad.join("\n"));
 }
 
@@ -242,6 +241,5 @@ fn a_broken_stage_refuses_only_the_routes_that_use_it() {
             bad.push(format!("{name}: {m} {path} {body} → {got:?}（設定で断る {refuse}）"));
         }
     }
-    let _ = std::fs::remove_dir_all(&work);
     assert!(bad.is_empty(), "{} か所:\n{}", bad.len(), bad.join("\n"));
 }

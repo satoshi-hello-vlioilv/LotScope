@@ -1056,30 +1056,12 @@ mod tests {
         (a.status().as_u16(), a.headers()["x-tpa-by"].to_str().unwrap().to_string(), a.body().clone())
     }
 
-    /// 試験の作業場所の片づけ係（版 3.133.0）: 試験が落ちても（巻き戻しで）消し、心拍の裏の糸が書き終えるのを待ってから消す
-    /// （前は試験の最後で消したので、落ちた回と、裏の糸が書いている最中に消した回に /tmp/da-main-* が残った）
-    struct Work {
-        dir: std::path::PathBuf,
-        lot: Arc<Lot>,
-    }
-
-    impl std::ops::Deref for Work {
-        type Target = std::path::Path;
-        fn deref(&self) -> &std::path::Path {
-            &self.dir
-        }
-    }
-
-    impl Drop for Work {
-        fn drop(&mut self) {
-            self.lot.remove_test_work(&self.dir); // 糸の終わりを待って消す（lib の試験の片づけの係と共通）
-        }
-    }
-
-    /// 試験の作業場所に組んだ Lot（製品と同じ shell::lot_for）と中身のフォルダ。作業場所は片づけ係（Work）が消す
-    fn test_lot(tag: &str) -> (Work, std::path::PathBuf, Arc<Lot>) {
-        let work = std::env::temp_dir().join(format!("da-main-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&work);
+    /// 試験の作業場所に組んだ Lot（製品と同じ shell::lot_for）と中身のフォルダ。作業場所は片づけの係（da_core::test_work::TestWork。
+    /// 版 3.133.0 の Work から替えた: lib・突き合わせの試験と同じ 1 つの決まり）が、心拍の裏の糸と写しの係が書き終えるのを待ってから
+    /// 消す（前は試験の最後で消したので、裏の糸が書いている最中に消した回に /tmp/da-main-* が残った）。落ちた回と TPA_KEEP_WORK=1 は
+    /// 残して場所を言う
+    fn test_lot(tag: &str) -> (da_core::test_work::TestWork, std::path::PathBuf, Arc<Lot>) {
+        let work = da_core::test_work::TestWork::new(std::env::temp_dir().join(format!("da-main-{tag}-{}", std::process::id())));
         for d in [work.join("local"), work.join("base").join("data")] {
             std::fs::create_dir_all(d).unwrap();
         }
@@ -1089,7 +1071,7 @@ mod tests {
         let env =
             da_core::bundle::Env { base: work.join("base"), program: program.clone(), local: work.join("local"), config: cfg, now: None };
         let (lot, _) = da_core::shell::lot_for(env, &program);
-        (Work { dir: work, lot: lot.clone() }, program, lot)
+        (work, program, lot)
     }
 
     /// 製品の native の形（窓の情報・窓の絵 → Lot が答える道。Tauri に頼る道は除く）と製品の門番で組んだ本物の振り分け
@@ -1257,6 +1239,6 @@ mod tests {
         assert_eq!((st, body), (503, w.body));
         // 窓の絵は窓が答えなかった数に入れない（開発用サーバーも）
         assert!(!da_core::delegate::unanswered_map().as_object().unwrap().keys().any(|k| k.contains("favicon")));
-        // 作業場所は片づけ係（Work）が、裏の糸が書き終えるのを待ってから消す
+        // 作業場所は片づけの係（TestWork）が、裏の糸が書き終えるのを待ってから消す
     }
 }

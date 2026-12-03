@@ -343,7 +343,6 @@ fn dashboard_answers_like_python() {
     assert_eq!(r.1["result"]["updated"], true, "写し直した: {}", r.1);
     let after = count(&lot);
     assert_eq!(after, before.map(|n| n - 1), "写しが新しくなったら数え直す（控えのまま {before:?} を返さない）");
-    let _ = std::fs::remove_dir_all(&work);
     bk.finish();
     assert!(bad.is_empty(), "{} / {total} 通りが食い違いました:\n{}", bad.len(), bad.join("\n"));
 }

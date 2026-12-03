@@ -74,6 +74,5 @@ fn name_keys_match_python() {
         }
     }
     bk.finish();
-    let _ = std::fs::remove_dir_all(&base);
     assert!(bad.is_empty(), "並びの例で答えが違う:\n{}", bad.join("\n"));
 }

@@ -74,6 +74,9 @@ pub mod small_reads;
 pub mod sources_list;
 pub mod sources_write;
 pub mod sysproxy;
+/// 試験の作業場所の片づけの係（版 3.134.0。試験と撮る道具の組みだけ。配る窓には入らない）
+#[cfg(any(test, feature = "testing"))]
+pub mod test_work;
 pub mod ui_defaults;
 pub mod update;
 pub mod view_presets;

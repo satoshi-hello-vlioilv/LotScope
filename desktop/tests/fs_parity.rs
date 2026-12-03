@@ -45,7 +45,6 @@ fn tidy_and_crumbs_match_python() {
     }
     assert!(t["tidy"].as_array().unwrap().len() >= 40);
     bk.finish();
-    let _ = std::fs::remove_dir_all(&base);
     assert!(bad.is_empty(), "{} 件:\n{}", bad.len(), bad.join("\n"));
 }
 
@@ -162,6 +161,5 @@ fn folder_browse_matches_table() {
     assert!(steps >= 30, "歩が少ない: {steps}・{delegated}");
     bk.finish();
     unlock(&base.join("fs"));
-    let _ = std::fs::remove_dir_all(&base);
     assert!(bad.is_empty(), "{} 件の食い違い:\n{}", bad.len(), bad.join("\n"));
 }

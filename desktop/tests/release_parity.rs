@@ -227,7 +227,6 @@ fn joined_paths_match_python() {
     }
     assert!(oracle["joins"].as_array().unwrap().len() >= 40, "事例が少ない");
     bk.finish();
-    let _ = std::fs::remove_dir_all(&base);
     assert!(bad.is_empty(), "{} 件の食い違い:\n{}", bad.len(), bad.join("\n"));
 }
 
@@ -347,6 +346,5 @@ fn release_place_matches_table() {
     }
     bk.finish();
     unlock(&base);
-    let _ = std::fs::remove_dir_all(&base);
     assert!(bad.is_empty(), "{} 件の食い違い:\n{}", bad.len(), bad.join("\n"));
 }
