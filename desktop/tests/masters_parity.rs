@@ -244,7 +244,6 @@ fn master_writes_match_python() {
     let base = common::work("masters-parity");
     // 場面の置き場は窓が場面の宣言（scenario）から作る（setup）ので、焼いた表の宣言には持たない
     let mut bk = common::bake::Bake::open("masters", &base);
-    (bk.strip, bk.strip_in) = (vec!["results".into()], vec!["scenario"]);
     let oracle = bk.table_oracle();
     let mut bad = vec![];
     let cases = oracle.as_array().unwrap();
@@ -258,28 +257,26 @@ fn master_writes_match_python() {
         let st = store_of(&work, sc, &shared);
         let mut got = vec![];
         run(&work, &st, sc["steps"].as_array().unwrap(), &mut got);
-        let pw = case["work"].as_str().unwrap();
-        let want =
-            bk.want(&format!("{name} 答え"), || Value::Array(case["results"].as_array().unwrap().iter().map(|x| norm(x, pw)).collect()));
+        let want = bk.want(&format!("{name} 答え"));
         let mut got: Vec<Value> = got.iter().map(|x| norm(x, work.to_str().unwrap())).collect();
         for (w, g) in want.as_array().unwrap().iter().zip(got.iter_mut()) {
             same_remaining(w, g);
         }
         let got = Value::Array(got);
-        bk.note(&format!("{name} 答え"), "masters", &got, &want);
+        bk.note(&format!("{name} 答え"), "masters", &got);
         let (want, got) = (bk.s(&want), bk.s(&got));
         if let Some(d) = common::diff(&want, &got, "答え") {
             bad.push(format!("{name}: {d}\n  Python {want}\n  Rust   {got}"));
         }
-        let fp = bk.want(&format!("{name} ファイル"), || norm(&files(Path::new(pw)), pw));
+        let fp = bk.want(&format!("{name} ファイル"));
         let fr = norm(&files(&work), work.to_str().unwrap());
-        bk.note(&format!("{name} ファイル"), "files", &fr, &fp);
+        bk.note(&format!("{name} ファイル"), "files", &fr);
         let (fp, fr) = (bk.s(&fp), bk.s(&fr));
         if let Some(d) = common::diff(&fp, &fr, "ファイル") {
             bad.push(format!("{name}: {d}\n  Python {fp}\n  Rust   {fr}"));
         }
     }
-    bk.finish(&bad);
+    bk.finish();
     let _ = std::fs::remove_dir_all(&base);
     assert!(bad.is_empty(), "{} 件の食い違い:\n{}", bad.len(), bad.join("\n"));
 }
@@ -422,18 +419,17 @@ fn stores_keep_their_own_lock_place() {
 
 /// 窓の SHARED_ALWAYS（共有フォルダがあればいつも共有するマスタ）が Python と同じ
 #[test]
-fn shared_always_matches_python() {
+fn shared_always_matches_table() {
     let base = common::work("masters-shared");
     let mut bk = common::bake::Bake::open_part("masters", "shared", &base);
-    (bk.strip, bk.strip_in) = (vec!["results".into()], vec!["scenario"]);
     let oracle = bk.table_oracle();
     let py: Vec<String> = oracle[0]["config"]["shared"].as_array().unwrap().iter().map(|x| x.as_str().unwrap().to_string()).collect();
     let mut rs: Vec<String> = da_core::master_store::SHARED_ALWAYS.iter().map(|s| s.to_string()).collect();
     rs.extend(["equipment_master".to_string(), "roll_master".to_string()]);
     rs.sort();
     rs.dedup();
-    bk.note("shared", "shared", &json!(rs), &json!(py));
+    bk.note("shared", "shared", &json!(rs));
     assert_eq!(rs, py);
-    bk.finish(&[]);
+    bk.finish();
     let _ = std::fs::remove_dir_all(&base);
 }

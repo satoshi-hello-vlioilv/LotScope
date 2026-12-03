@@ -102,10 +102,10 @@
      左に主の数（最初に見る物は 1 つ）・区切り・押して絞る丸い札（色は一覧の行の色と同じ・釜番の札と同じ型）・右に時刻。設備も HOT も同じ形 */
   const chip = (key, label, n, cls = "", on = false, tip = "", extra = "") =>
     `<button type="button" class="sd-kchip${cls}${on ? " is-on" : ""}" data-sd-pick="${esc(key)}" aria-pressed="${on}"${tip ? ` title="${esc(tip)}"` : ""}>${label}${n != null ? ` <b>${esc(n)}</b>` : ""}${extra}</button>`;
-  // 取った道（版 3.117.1。段 ③-6: 取った係〈窓・Python〉・https か・直かプロキシ越しか。データの時刻の title に出す。現場で 1 回通ったかを
-  // 画面の写しで分かるように）
+  // 取った道（版 3.117.1。段 ③-6: https か・直かプロキシ越しか。データの時刻の title に出す。現場で 1 回通ったかを画面の写しで分かるように）。
+  // 取った係はいつも窓（desktop/src/schedule.rs が engine "rs" を返す。前の Python の戻り道の枝は版 3.132.0 で消した）
   const viaText = (v) => (v && v.engine
-    ? `取った係: ${v.engine === "rs" ? "窓（Rust）" : "Python（戻り道）"}・${v.tls ? "https" : "http"}・${v.proxy ? `プロキシ ${v.proxy} 越し` : "直"}`
+    ? `取った係: 窓（Rust）・${v.tls ? "https" : "http"}・${v.proxy ? `プロキシ ${v.proxy} 越し` : "直"}`
     : "");
   const lead = (n, unit, tip) => `<span class="sd-lead" title="${esc(tip)}"><b>${esc(n)}</b><span>${esc(unit)}</span></span>`;
   function paint(S, extra) {

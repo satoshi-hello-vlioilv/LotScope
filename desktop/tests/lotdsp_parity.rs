@@ -4,7 +4,7 @@
 //! ここでは同じ設定・同じ設備マスタ・同じ作り物で窓の係に同じ本文を当て、答え・覚え・命令の並びが同じか（時刻と秒は伏せる）を見る。
 //! 窓は 9 本のどの形も自分で答える（Python に任せない）ことも確かめる。
 //!
-//! 版 3.117.0: 窓の答えを焼いた表（tests/baked/lotdsp.json）に持つ。Python 無しの形（TPA_NO_PYTHON=1）では、作り物の LotDsp の API と
+//! 版 3.117.0: 窓の答えを焼いた表（tests/baked/lotdsp.json）に持つ。表だけの形では、作り物の LotDsp の API と
 //! サイトを app を import しない台本（program/tests/fakes_serve.py lotdsp）で起こしたままにして、焼いた答えと比べる。作り物の URL
 //! （流すたびに変わるポート）は、表では名前つきの印 @URL(lotdsp)。作り物のブラウザを起こす包み（sh の台本）と、実行できないブラウザの
 //! 見本は、窓の試験の側（作業フォルダの rs/）に作る（答え合わせ役の側 py/ は Python だけの写しで、表の場面に持たない）。
@@ -27,10 +27,6 @@ fn mask(v: &Value) -> Value {
         Value::Array(a) => Value::Array(a.iter().map(mask).collect()),
         x => x.clone(),
     }
-}
-
-fn hex(s: &str) -> Vec<u8> {
-    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
 }
 
 /// 作り物のブラウザ（program/tests/lotdsp_cdp_fake.py）を Edge として起こす包み（sh の台本）を dir/browser/chromium に作る → その道。
@@ -63,14 +59,9 @@ fn lotdsp(local: &Path) -> Arc<Lotdsp> {
 }
 
 #[test]
-fn lotdsp_matches_python() {
+fn lotdsp_matches_table() {
     let base = common::work("lotdsp");
     let mut bk = common::bake::Bake::open("lotdsp", &base);
-    bk.pack = true;
-    // 表の問い合わせに Python の答えを持たない（歩の状態・本文・学びの覚え、見えない Edge の答え・命令の並び・残り・閉じた時期・かかった秒。
-    // 窓の答えは answers に持つ。かかった秒は流すたびに変わるので焼かない）
-    bk.strip = ["status", "json", "map", "result", "log", "left", "seconds", "closed"].iter().map(|s| s.to_string()).collect();
-    bk.strip_in = vec!["method", "name"];
     // Python 無しの形では、作り物の LotDsp（API とサイト）を起こしたままの相手の台本で起こす
     bk.fakes = Some(("fakes_serve.py", vec!["lotdsp".to_string()]));
     let (live, oracle) = bk.live_table();
@@ -103,15 +94,15 @@ fn lotdsp_matches_python() {
             let inp = || Ok(Inputs { app: li.clone(), eff: li.clone(), equipment: equipment.clone() });
             let t0 = std::time::Instant::now();
             let (status, got) =
-                l.handle(route, st["query"].as_str().unwrap_or(""), &hex(st["body_hex"].as_str().unwrap()), &inp, &move || {
+                l.handle(route, st["query"].as_str().unwrap_or(""), st["body"].as_str().unwrap().as_bytes(), &inp, &move || {
                     t0.elapsed().as_secs_f64()
                 });
             let map = std::fs::read_to_string(local.join("lotdsp_api_map.json")).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok());
             let map = map.map(|m| mask(&m)).unwrap_or(Value::Null);
             let key = format!("{name} #{i} {}", st.get("name").and_then(Value::as_str).unwrap_or(path));
-            let w = bk.want(&key, || json!({"status": st["status"], "json": st["json"], "map": st["map"]}));
+            let w = bk.want(&key);
             let g = json!({"status": status, "json": mask(&got), "map": map});
-            bk.note(&key, &format!("{method} {path}"), &g, &w);
+            bk.note(&key, &format!("{method} {path}"), &g);
             let (g, w) = (bk.s(&g), bk.s(&w));
             if g["status"] != w["status"] {
                 bad.push(format!(
@@ -163,11 +154,11 @@ fn lotdsp_matches_python() {
                 continue;
             }
             let key = format!("見えない Edge / {name}");
-            let w = bk.want(&key, || json!({"closed": sc["closed"], "log": sc["log"]}));
+            let w = bk.want(&key);
             match watch_scenario(sc, &browser, &site, &base.join("rs").join("direct-watch")) {
                 Err(x) => bad.push(format!("見えない Edge / {name}: {x}")),
                 Ok(g) => {
-                    bk.note(&key, "direct watch", &g, &w);
+                    bk.note(&key, "direct watch", &g);
                     let (g, w) = (bk.s(&g), bk.s(&w));
                     if g["closed"] != w["closed"] {
                         bad.push(format!("見えない Edge / {name}: 閉じた時期 Python {} / 窓 {}", w["closed"], g["closed"]));
@@ -215,13 +206,13 @@ fn lotdsp_matches_python() {
         let log: Vec<Value> =
             std::fs::read_to_string(d.join("rs.log")).unwrap_or_default().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
         let key = format!("見えない Edge / {name}");
-        let w = bk.want(&key, || json!({"result": sc["result"], "left": sc["left"], "log": sc["log"]}));
+        let w = bk.want(&key);
         let g = if scripted {
             json!({"result": got, "left": left, "log": log})
         } else {
             json!({"result": swap(&got, &rs_dir, &py_dir), "left": null, "log": null})
         };
-        bk.note(&key, "direct", &g, &w);
+        bk.note(&key, "direct", &g);
         let (g, w) = (bk.s(&g), bk.s(&w));
         if let Some(x) = common::diff(&w["result"], &g["result"], "") {
             bad.push(format!("見えない Edge / {name}: 答え {x}"));
@@ -239,7 +230,7 @@ fn lotdsp_matches_python() {
     drop(live);
     println!("道 {steps} 歩・見えない Edge {} 場面", oracle["direct"].as_array().unwrap().len());
     assert!(steps >= 150, "歩が少ない: {steps}");
-    bk.finish(&bad);
+    bk.finish();
     let _ = std::fs::remove_dir_all(&base);
     assert!(bad.is_empty(), "{} 件の食い違い:\n{}", bad.len(), bad.join("\n"));
 }
@@ -322,7 +313,7 @@ fn every_route_is_answered_by_the_window() {
             continue; // 画面は main.rs が描く（描けなければ 500）
         }
         for b in bodies {
-            for q in ["", "lot=L1", "engine=python"] {
+            for q in ["", "lot=L1"] {
                 let (st, v) = l.handle(route_of(m, p).unwrap(), q, b, &inp, &|| 0.0);
                 assert!(st >= 200 && v.is_object(), "{m} {p} {b:?}: {st} {v}");
                 let (st, v) = l.handle(route_of(m, p).unwrap(), q, b, &none, &|| 0.0);

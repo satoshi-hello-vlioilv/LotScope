@@ -3,8 +3,8 @@
 //!
 //! - 設定（元ファイル・写す間隔・古さのしきい・既定の表と件数・係）は窓が束に組む（src/bundle.rs。版 3.112.0 から Python に尋ねない）。
 //!   10 秒覚え、参照先を保存したら（invalidate）すぐ組み直す
-//! - 設定の係（desktop.lotlist_engine）は段 ④（版 3.118.0）からいつも rust（bundle::engine_of）。前は "python" なら答えなかった。問い合わせに engine=python を
-//!   付けたときも、その1回だけ 答えない（製品では 503）（自己診断の突き合わせ・食い違いの切り分け）
+//! - 設定の係（desktop.lotlist_engine）は段 ④（版 3.118.0）から見ない（いつも窓が係）。前の版の比べる口（問い合わせの engine=python）は
+//!   版 3.132.0 で外した（付いていても同じに答える）
 //! - 写しの係（mirror.rs）は 1 つだけ。Python は窓が lotlist を受け持つと名乗ると写さず、同じ台帳を読む
 
 use crate::access::Gate;
@@ -22,72 +22,6 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-/// 前の版の比べる口（?engine=python）か（版 3.131.0。採点「整理の 3 回目と確かめの合理化」の C7（a）: 前は同じ字の確かめが窓の 27 か所に散っていた。
-/// いまは決めがこの 2 つの関数で、呼ぶのは Lot の入口〈handle_body・handle・sources_list〉と、段を済みにする 2 本〈組む所の札・パネルの数〉と
-/// shell〈生きているか・画面・版と更新履歴・形の名前〉だけ）。答えない（製品では 503 window_unanswered の engine_python）
-pub fn old_engine(query: &str) -> bool {
-    lotlist::parse_query(query).iter().any(|(k, v)| k == "engine" && v == "python")
-}
-
-/// ?engine=python を handle_body の頭で断る道か（handle_body の振り分けと同じ順）。断らない道は ?engine=python でも窓が答える
-/// （LotDsp の 9 本・権限を書く道・マスタの行・勤務体系・設備・画面の既定・セット・見方・カード・プリセット・ダッシュボード・書式・
-/// 画面の設定・データの並び・設備の木・待ちの段・明細）。組む所の札 2 本とパネルの数は、段を済みにしてから自分の所で断る
-/// （前の 27 か所と同じ答え。確かめは焼いた表 fs・place・release_place・builder の delegates 8 歩を焼き直さずに通すことと lot の試験）
-pub fn refuses_old_engine(method: &str, path: &str) -> bool {
-    use crate::builder::Route as B;
-    if crate::lotdsp::route_of(method, path).is_some() {
-        return false;
-    }
-    if crate::release_place::route_of(method, path).is_some()
-        || crate::master_place::route_of(method, path).is_some()
-        || crate::folder_browse::route_of(method, path).is_some()
-        || matches!((method, path), ("POST", "/api/settings/check") | ("GET", "/api/masters/tabaccess"))
-    {
-        return true;
-    }
-    if let Some(r) = crate::builder::route_of(method, path) {
-        return !matches!(r, B::Fields | B::DataColumns);
-    }
-    if crate::access_write::route_of(method, path).is_some() {
-        return false;
-    }
-    if crate::calc::is_route(method, path) {
-        return true;
-    }
-    if crate::master_rows::rows_route_of(method, path).is_some() || crate::shifts_write::route_of(method, path).is_some() {
-        return false;
-    }
-    if crate::settings_write::route_of(method, path).is_some()
-        || crate::sources_write::route_of(method, path).is_some()
-        || crate::worklog_write::route_of(method, path).is_some()
-        || crate::conversions_write::route_of(method, path).is_some()
-        || crate::equipgroups_write::route_of(method, path).is_some()
-    {
-        return true;
-    }
-    if crate::equip_write::route_of(method, path).is_some()
-        || crate::ui_defaults::route_of(method, path).is_some()
-        || crate::dash_sets::route_of(method, path).is_some()
-        || crate::view_presets::route_of(method, path).is_some()
-        || crate::card_forms::route_of(method, path).is_some()
-        || crate::pivot_presets::route_of(method, path).is_some()
-        || crate::dashboards_write::route_of(method, path).is_some()
-        || crate::formats_write::route_of(method, path).is_some()
-    {
-        return false;
-    }
-    if presence::is_route(method, path) || path == "/api/ui-state" {
-        return true;
-    }
-    match (method, path) {
-        ("GET", "/api/config" | "/api/dashboard/sources" | "/api/dashboard/equip-tree" | "/api/dashboard/progress") => false,
-        ("POST", "/api/dashboard/drill" | "/api/dashboard/query") => false, // パネルの数は段を済みにしてから断る
-        ("GET", "/api/schedule" | "/api/schedule/card") => true,
-        // 残りは handle（一覧・作業実績・データ元。Route::of に無い道は窓が答えない）
-        _ => true,
-    }
-}
-
 /// 設定を覚える長さ（ほかの PC が参照先を直したときも、遅くともこれで切り替わる）。
 pub const SETTINGS_TTL: Duration = Duration::from_secs(10);
 
@@ -98,7 +32,6 @@ pub struct Settings {
     pub stale_hours: f64,
     pub table: String,
     pub page_size: i64,
-    pub engine: String,
     /// 計算列の式の conv が引く変換表（マスタ「変換表」）と、その版（版が変わったときだけ読み直す）
     pub conversions_rev: String,
     pub conversions: Value,
@@ -123,7 +56,6 @@ impl Settings {
             stale_hours: num("stale_hours", 36.0),
             table: v["table"].as_str().unwrap_or("").into(),
             page_size: num("page_size", 500.0) as i64,
-            engine: v["engine"].as_str().unwrap_or("rust").into(),
             conversions_rev: v["conversions"]["rev"].to_string(),
             conversions: v["conversions"]["tables"].clone(),
             lists: v["lists"].clone(),
@@ -681,7 +613,7 @@ impl Lot {
     /// ダッシュボードの数える係の持ち物を組んで f に渡す（POST /api/dashboard/query・GET /api/dashboard/equip-tree）
     fn with_dash<T>(&self, need: &[&str], f: impl FnOnce(&dashboard::Ctx) -> Option<T>) -> Option<T> {
         let s = self.settings().ok()?;
-        if s.engine != "rust" || s.lists.get("dash").is_none_or(Value::is_null) {
+        if s.lists.get("dash").is_none_or(Value::is_null) {
             return None; // ダッシュボードの材料を答えない中身（前の版の Python）は、Python が答える
         }
         // 数える材料の節を組めない（版 3.102.0）: 欠けた材料で数えない（道は呼ぶ側が 503 で断る。設備グループの選べる設備は 答えない（製品では 503））
@@ -708,7 +640,7 @@ impl Lot {
     /// 中身へ回し、中身が起きない PC では理由の無い 503 になった）
     fn refused(&self, need: &[&str]) -> Option<(u16, Value)> {
         let s = self.settings().ok()?;
-        (s.engine == "rust").then(|| s.refuse(need)).flatten()
+        s.refuse(need)
     }
 
     /// 置き場の答え（一覧の設定の access）に合わせた書く係（置き場か名乗りが変われば作り直す）
@@ -1020,18 +952,10 @@ impl Lot {
     /// Python に尋ね、Python が起きていなければ写しの様子が黙って消えた。いまは組めない理由を cardWhy に添える）
     /// 名乗り・置き場・設定は、この道が読む材料（Builder::inputs）から取る（束全体を組めない PC〈共有にまだ設備マスタなどの最初の版が
     /// 無い〉でも答える。束を Python に尋ねた答えと、この道で読んだ並びの 2 つの時点を混ぜない）
-    pub fn sources_list(&self, query: &str) -> Option<(u16, Value)> {
-        if old_engine(query) {
-            return None; // shell から直に呼ばれる（handle_body の頭を通らない）
-        }
+    pub fn sources_list(&self) -> Option<(u16, Value)> {
         let builder = self.bundle.lock().unwrap().clone()?;
         let inp = builder.inputs().ok()?;
-        // 品質の写しを Python が受け持つ設定（desktop.lotlist_engine = python）は、ほかの道と同じく 答えない（製品では 503）。係の決めは束と同じ 1 か所
-        // （版 3.112.0 の作った後の採点の割れ 1: 前は desktop の段が表でないと中身へ回し、束は既定の rust で食い違った）
         let s = self.settings().ok()?;
-        if s.engine != "rust" {
-            return None;
-        }
         // データ元の節が組めなければ理由つきで断る
         if let Some(r) = s.refuse(&["sources"]) {
             return Some(r);
@@ -1107,7 +1031,7 @@ impl Lot {
     }
 
     /// 更新と配布の流れの 4 本（版 3.95.0。src/release_place.rs）: GET /api/update/settings・POST /api/release/place/check・move・
-    /// GET progress。材料は窓の束の材料（Python が居なくても読める）。?engine=python は Python（move は Python が断る: 写す係は窓の 1 つ）。
+    /// GET progress。材料は窓の束の材料（Python が居なくても読める）。
     /// 束の材料を組めない形は、更新の置き場は Python に任せ、move の門番は「権限を読めない」で断る（Python の Mover を動かさない）
     pub fn release_route(&self, route: crate::release_place::Route, body: &[u8]) -> Option<(u16, Value)> {
         use crate::release_place::Route;
@@ -1132,8 +1056,8 @@ impl Lot {
     }
 
     /// マスタの置き場の 4 本（版 3.101.0。src/master_place.rs）: GET /api/masters/status・place・POST place/check・move。
-    /// 材料は窓の書く係（置き場ごとに 1 つ）と束の材料（配った設定の置き場・この PC の作業場所）。?engine=python・束を組めない形・
-    /// 窓が答えない形は Python（move は Python が断る: 写す係は窓の 1 つ）。写して切り替えたら、一覧の設定と権限の覚えを捨てる
+    /// 材料は窓の書く係（置き場ごとに 1 つ）と束の材料（配った設定の置き場・この PC の作業場所）。束を組めない形・
+    /// 窓が答えない形は答えない（製品では 503）。写して切り替えたら、一覧の設定と権限の覚えを捨てる
     /// （次に束を組むとき、この PC の覚え master_share.json から新しい置き場を読む）
     fn place_route(&self, route: crate::master_place::Route, body: &[u8]) -> Option<(u16, Value)> {
         let s = self.settings().ok()?;
@@ -1270,8 +1194,6 @@ impl Lot {
     pub fn builder_route(&self, method: &str, route: crate::builder::Route, query: &str, body: &[u8]) -> Option<(u16, Value)> {
         use crate::builder::{self, Route as B};
         let qs = lotlist::parse_query(query);
-        // ?engine=python は札の 2 本（Fields・DataColumns）だけがここへ来る（ほかは handle_body の頭で断った）
-        let python = old_engine(query);
         // その道の元が使う節が組めなければ理由つきで断る（版 3.112.0 の作った後の採点の割れ 1・4）
         let source = qs.iter().find(|(k, _)| k == "source").map(|(_, v)| v.clone()).unwrap_or_default();
         let need: Vec<&'static str> = match &route {
@@ -1332,9 +1254,6 @@ impl Lot {
                 // 待っている間の段（決め 7）: 写した・読んだ設備 n/m を GET /api/dashboard/progress で答える
                 let tag = qs.iter().find(|(k, _)| k == "ask").map(|(_, v)| v.clone()).unwrap_or_default();
                 let guard = self.progress.begin(&tag, body);
-                if python {
-                    return None; // 前の版の比べる口（答えない。段は guard を捨てて済みに）
-                }
                 let r = self.with_dash(&need, |cx| {
                     if route == B::Fields {
                         builder::fields(cx, method == "POST", query, body)
@@ -1539,9 +1458,7 @@ impl Lot {
     /// 起動の直後: 設定を尋ねて写し始める（一覧を開いたときに待たせない）。
     pub fn warm(&self) {
         if let Ok(s) = self.settings() {
-            if s.engine == "rust" {
-                self.mirror(&s);
-            }
+            self.mirror(&s);
         }
     }
 
@@ -1609,8 +1526,7 @@ impl Lot {
         ))
     }
 
-    /// 利用状況の 7 本と画面の設定の控え（版 3.71.0）。me を決められないとき・engine=python（窓の自己診断が Python との枠を確かめる）は
-    /// None（Python が答える）
+    /// 利用状況の 7 本と画面の設定の控え（版 3.71.0）。me を決められないときは None（答えない。製品では 503）
     fn presence_route(&self, method: &str, path: &str, query: &str, body: &[u8]) -> Option<(u16, Value)> {
         match (method, path) {
             ("GET", "/api/ui-state") => return presence::ui_state::load_exact(&self.local_root).map(|v| (200, v)),
@@ -1628,8 +1544,8 @@ impl Lot {
         self.presence.handle_with_place(&me, &crate::access::Place::from_json(&s.access["place"]), method, path, query, body)
     }
 
-    /// 転写距離・ピッチ計算と検査計の有無（版 3.72.0。src/calc.rs）。設定の calculation・置き場が無い・
-    /// engine=python は Python が答える。版 3.116.0 から本文の形（Python が例外で答える形・大きな整数）はどれも窓が答える
+    /// 転写距離・ピッチ計算と検査計の有無（版 3.72.0。src/calc.rs）。設定の calculation・置き場が無い形は
+    /// 答えない（製品では 503）。版 3.116.0 から本文の形（Python が例外で答える形・大きな整数）はどれも窓が答える
     fn calc_route(&self, path: &str, body: &[u8]) -> Option<(u16, Value)> {
         let s = self.settings().ok()?;
         let calculation = s.calculation.as_ref()?;
@@ -1699,25 +1615,16 @@ impl Lot {
     pub fn handle_body(&self, method: &str, path: &str, query: &str, body: &[u8]) -> Option<(u16, Value)> {
         READING.with(|r| r.set(matches!(method, "GET" | "HEAD")));
         // 書く道の本文の門（版 3.104.0。src/body.rs）: どの係よりも先（Python も前の係の列のいちばん前）。読めない本文は窓が断り、
-        // 整数の -0 は 0 に書き直して部品へ渡す。?engine=python は Python の門が見る
+        // 整数の -0 は 0 に書き直して部品へ渡す（版 3.132.0 から前の版の比べる口 ?engine=python は見ない: 付いていても同じに答える）
         let gated;
-        let old = old_engine(query);
-        // 前の版の比べる口（?engine=python）を断る道は、この 1 か所で断る（版 3.131.0。refuses_old_engine）
-        if old && refuses_old_engine(method, path) {
-            return None;
-        }
-        let body: &[u8] = if old {
-            body
-        } else {
-            match crate::body::gate(method, path, body) {
-                crate::body::Gate::Refuse(status, v) => return Some((status, v)),
-                crate::body::Gate::Pass(b) => {
-                    gated = b;
-                    &gated
-                }
+        let body: &[u8] = match crate::body::gate(method, path, body) {
+            crate::body::Gate::Refuse(status, v) => return Some((status, v)),
+            crate::body::Gate::Pass(b) => {
+                gated = b;
+                &gated
             }
         };
-        // LotDsp の 9 本（版 3.98.0）: 窓がただ 1 つの係。どの形も窓が答える（Python に任せない。?engine=python も窓が答える）
+        // LotDsp の 9 本（版 3.98.0）: 窓がただ 1 つの係。どの形も窓が答える（Python に任せない）
         if let Some(route) = crate::lotdsp::route_of(method, path) {
             return Some(self.lotdsp_route(route, query, body));
         }
@@ -1799,11 +1706,8 @@ impl Lot {
             ("GET", "/api/config") => return self.config_route(),
             ("GET", "/api/dashboard/sources") => {
                 let s = self.settings().ok()?;
-                if let Some(r) = (s.engine == "rust").then(|| s.refuse(&sections_for(path, false))).flatten() {
+                if let Some(r) = s.refuse(&sections_for(path, false)) {
                     return Some(r);
-                }
-                if s.engine != "rust" {
-                    return None;
                 }
                 let lists = self.lists_of(&s)?;
                 let mut v = dashboard::sources_answer(&Conf { v: &lists }, &crate::bundle::tables()["periods"])?;
@@ -1816,7 +1720,7 @@ impl Lot {
                 return Some((200, v));
             }
             ("GET", "/api/dashboard/equip-tree") => {
-                if let Some(r) = self.settings().ok().filter(|s| s.engine == "rust").and_then(|s| s.refuse(&sections_for(path, false))) {
+                if let Some(r) = self.settings().ok().and_then(|s| s.refuse(&sections_for(path, false))) {
                     return Some(r);
                 }
                 return self.with_dash(&DASH_ALL, dashboard::equip_tree_answer).map(|v| (200, v));
@@ -1824,9 +1728,6 @@ impl Lot {
             // スケジュールの設備のタブと設定・データ元の一覧の行の様子（版 3.96.0。Python の schedule_meta・schedule_card）
             ("GET", "/api/schedule" | "/api/schedule/card") => {
                 let s = self.settings().ok()?;
-                if s.engine != "rust" {
-                    return None;
-                }
                 // スケジュールの段が表でない（版 3.112.0 の作った後の採点の割れ 1）: 理由つきで断る（前は中身へ回した）
                 let cfg = match crate::schedule::Cfg::from_section(Some(s.lists.get("scheduleConf")?)) {
                     Ok(c) => c,
@@ -1860,9 +1761,6 @@ impl Lot {
         let qs = lotlist::parse_query(query);
         let tag = qs.iter().find(|(k, _)| k == "ask").map(|(_, v)| v.clone()).unwrap_or_default();
         let guard = self.progress.begin(&tag, body);
-        if old_engine(query) {
-            return None; // 前の版の比べる口（答えない。段は guard を捨てて済みに）
-        }
         // パネルと合わせる別のデータの元が使う節だけ（版 3.112.0 の作った後の採点の割れ 4。前はどのパネルも全部の節を要った）
         let need = sections_for_body(body);
         if let Some(r) = self.refused(&need) {
@@ -1878,16 +1776,13 @@ impl Lot {
     /// 作業実績・データ元も。段取りは src/lists.rs）
     pub fn handle(&self, method: &str, path: &str, query: &str) -> Option<(u16, Value)> {
         let route = Route::of(method, path)?;
-        if old_engine(query) {
-            return None; // 試験の入口 handle_with と GET の道（handle_body の頭を通らない呼び方）も同じ決め
-        }
         let s = match self.settings() {
             Ok(s) => s,
             // 設定を尋ねられない（Python が止まっている等）→ 答えない（製品では 503）（同じ理由の答えが返る）
             Err(_) => return None,
         };
         // 段取りの材料（lists）を答えない中身（前の版の Python）とは、品質だけを今までどおり受け持つ
-        if s.engine != "rust" || (s.lists.is_null() && !matches!(route, Route::Lot(_))) {
+        if s.lists.is_null() && !matches!(route, Route::Lot(_)) {
             return None;
         }
         // 道が使う節を組めない（版 3.102.0）: 理由つきで断る（ほかの節の道は答え続ける）
@@ -2171,18 +2066,16 @@ mod tests {
     }
 
     #[test]
-    fn answers_with_the_mirror_and_follows_the_engine() {
+    fn answers_with_the_mirror() {
         let dir = std::env::temp_dir().join(format!("da-lot-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let src = fixture(&dir);
         let lot = Lot::new(dir.join("cache"));
         let asked = Cell::new(0);
-        let engine = Mutex::new("rust");
         let ask = || {
             asked.set(asked.get() + 1);
-            Ok(json!({"source": src.display().to_string(), "refresh_seconds": 60, "stale_hours": 36, "table": "", "page_size": 500,
-                      "engine": *engine.lock().unwrap()}))
+            Ok(json!({"source": src.display().to_string(), "refresh_seconds": 60, "stale_hours": 36, "table": "", "page_size": 500}))
         };
         let (st, v) = lot.handle_with("GET", "/api/lotlist", "page=1", &ask).expect("Rust が答える");
         assert_eq!((st, v["count"].as_i64(), v["source"]["mirrored"].as_bool()), (200, Some(2), Some(true)), "写してから引く: {v}");
@@ -2200,11 +2093,12 @@ mod tests {
         std::fs::File::options().write(true).open(&src).unwrap().set_modified(mtime).unwrap();
         let (_, r) = lot.handle_with("POST", "/api/lotlist/refresh", "", &ask).unwrap();
         assert_eq!(r["result"]["updated"], true, "変わった元は写す: {r}");
-        assert!(lot.handle_with("GET", "/api/lotlist", "engine=python", &ask).is_none(), "engine=python はその1回だけ Python");
-        assert!(lot.handle_with("GET", "/api/lotlist/settings", "", &ask).is_none(), "設定そのものは Python");
-        *engine.lock().unwrap() = "python";
+        // 前の版の比べる口（?engine=python）は版 3.132.0 で外した: 付いていても同じに答える
+        let (_, py) = lot.handle_with("GET", "/api/lotlist", "page=1&engine=python", &ask).expect("engine=python でも窓が答える");
+        assert_eq!(py["count"], v["count"]);
+        assert!(lot.handle_with("GET", "/api/lotlist/settings", "", &ask).is_none(), "設定そのものは窓の道ではない");
         lot.invalidate();
-        assert!(lot.handle_with("GET", "/api/lotlist", "", &ask).is_none(), "設定の係が python なら 答えない（製品では 503）");
+        assert!(lot.handle_with("GET", "/api/lotlist", "", &ask).is_some());
         assert_eq!(asked.get(), 2, "保存のあとは尋ね直す");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -2221,7 +2115,7 @@ mod tests {
         let conv = Mutex::new((json!(1), table("c")));
         let ask = || {
             let (rev, tables) = conv.lock().unwrap().clone();
-            Ok(json!({"source": src.display().to_string(), "engine": "rust", "conversions": {"rev": rev, "tables": tables}}))
+            Ok(json!({"source": src.display().to_string(), "conversions": {"rev": rev, "tables": tables}}))
         };
         let enc = |t: &str| {
             t.bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect::<String>()
@@ -2270,7 +2164,7 @@ mod tests {
             {"key": "e1", "kind": "file", "name": "空", "api": "/api/src/e1", "place": empty.display().to_string(), "joins": [], "read": {}},
             {"key": "sch", "kind": "cm3", "name": "スケジュール", "api": "/api/src/sch", "joins": [], "read": {}}],
             "work": {"rows": []}, "shifts": []});
-        let ask = || Ok(json!({"source": src.display().to_string(), "engine": "rust", "lists": lists.clone()}));
+        let ask = || Ok(json!({"source": src.display().to_string(), "lists": lists.clone()}));
         let (st, v) = lot.handle_with("GET", "/api/lotlist", "", &ask).unwrap();
         assert_eq!((st, v["kind"].as_str()), (403, Some("forbidden")), "{v}");
         assert!(v["error"].as_str().unwrap().starts_with("「品質」を見る権限がありません"));
@@ -2332,7 +2226,7 @@ mod tests {
         assert!(m.read_path().is_some(), "最初の周回で写す");
         assert!(dir.join("cache").join("work_log").join("work_log_k1.state.json").exists(), "周回の様子を置く");
         // 前の版の中身（lists が無い）とは、品質だけを受け持つ
-        let old = || Ok(json!({"source": src.display().to_string(), "engine": "rust"}));
+        let old = || Ok(json!({"source": src.display().to_string()}));
         let lot = Lot::new(dir.join("cache2"));
         assert_eq!(lot.handle_with("GET", "/api/lotlist", "", &old).unwrap().0, 200);
         assert!(
@@ -2363,7 +2257,7 @@ mod tests {
             {"キー": "d", "設備名": "D", "ファイル名": "実績_D.sqlite3", "ファイルID": "", "表示": "有", "表": ""}]}});
         let mut lot = Lot::new(dir.join("cache"));
         lot.lists.list_ttl = Duration::ZERO;
-        let ask = || Ok(json!({"source": "", "engine": "rust", "lists": lists.clone()}));
+        let ask = || Ok(json!({"source": "", "lists": lists.clone()}));
         let (st, v) = lot.handle_with("GET", "/api/worklog", "equip=a", &ask).unwrap();
         assert_eq!((st, v["equip"]["renamed"].as_bool(), v["equip"]["file"].as_str()), (200, Some(true), Some("実績_A.sqlite3")), "{v}");
         let (st, v) = lot.handle_with("GET", "/api/worklog", "equip=b", &ask).unwrap();
@@ -2408,10 +2302,8 @@ mod tests {
         };
         let (boss, u1) = (conf("boss"), conf("u1"));
         let keys = json!(["tpa.lotlist.layout.v1", "tpa.lotlist.pageSize.v1"]);
-        let ask_boss =
-            || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}, "access": boss.clone(), "uiProfileKeys": keys.clone()}));
-        let ask_u1 =
-            || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}, "access": u1.clone(), "uiProfileKeys": keys.clone()}));
+        let ask_boss = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": boss.clone(), "uiProfileKeys": keys.clone()}));
+        let ask_u1 = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": u1.clone(), "uiProfileKeys": keys.clone()}));
         let lot = Lot::new(dir.join("cache"));
         let (st, v) = lot.handle_body_with("GET", "/api/ui-defaults", "", b"", &ask_boss).expect("窓が受ける");
         assert_eq!(
@@ -2429,9 +2321,9 @@ mod tests {
         assert_eq!(lot_u1.handle_body_with("GET", "/api/ui-defaults", "", b"", &ask_u1).unwrap().1["canPublish"], json!(false));
         assert_eq!(lot_u1.handle_body_with("PUT", "/api/ui-defaults", "", &body, &ask_u1).unwrap().0, 403, "開発者でなければ置けない");
         // 答えない（製品では 503）: 範囲の名前が無い・判定の材料が無い・窓が読めない本文・ほかの方法
-        let old = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}, "access": boss.clone()}));
+        let old = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": boss.clone()}));
         assert!(Lot::new(dir.join("c2")).handle_body_with("GET", "/api/ui-defaults", "", b"", &old).is_none(), "前の版の Python");
-        let none = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}, "uiProfileKeys": keys.clone()}));
+        let none = || Ok(json!({"source": "", "lists": {"hidden": []}, "uiProfileKeys": keys.clone()}));
         assert!(Lot::new(dir.join("c3")).handle_body_with("GET", "/api/ui-defaults", "", b"", &none).is_none());
         assert!(body_refused(lot.handle_body_with("PUT", "/api/ui-defaults", "", br#"{"keys": {}, "x": NaN}"#, &ask_boss)));
         assert!(lot.handle_body_with("POST", "/api/ui-defaults", "", b"{}", &ask_boss).is_none());
@@ -2457,7 +2349,7 @@ mod tests {
         let conf = json!({"who": {"login": "boss", "pc": "PC-1", "pcSource": "", "key": "PC-1@boss"},
                           "place": {"shareDir": share, "shared": ["access_permissions", "tab_access", "dashboards"], "data": dir.join("data"),
                                     "defaults": dir.join("defaults"), "cache": local.join("master_cache"), "presence": "", "lockTtl": 20.0}});
-        let ask = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}, "access": conf.clone()}));
+        let ask = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": conf.clone()}));
         let lot = Lot::new(dir.join("cache"));
         let (st, v) = lot.handle_body_with("GET", "/api/dashboard-sets", "", b"", &ask).expect("窓が受ける");
         assert_eq!((st, v["items"].clone(), v["max"].clone(), v["standardId"].clone()), (200, json!([]), json!(12), Value::Null), "{v}");
@@ -2481,7 +2373,7 @@ mod tests {
         assert_eq!(lot.handle_body_with("DELETE", "/api/dashboard-sets/2", "rev=1", b"", &ask).unwrap(), (200, json!({"ok": true})));
         // 答えない（製品では 503）: 判定の材料が無い。版 3.105.0 から名前の小数は窓が str() の字で答える。版 3.106.0 から名前が並びの本文は
         // 本文の門が欄の型で断る（Python も同じ言葉）
-        let none = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}}));
+        let none = || Ok(json!({"source": "", "lists": {"hidden": []}}));
         assert!(Lot::new(dir.join("c2")).handle_body_with("GET", "/api/dashboard-sets", "", b"", &none).is_none());
         assert!(body_refused(lot.handle_body_with(
             "POST",
@@ -2523,7 +2415,7 @@ mod tests {
                           "place": {"shareDir": share, "shared": ["access_permissions", "tab_access", "dashboards", "display_formats"],
                                     "data": dir.join("data"), "defaults": dir.join("defaults"), "cache": local.join("master_cache"),
                                     "presence": "", "lockTtl": 20.0}});
-        let ask = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}, "access": conf.clone()}));
+        let ask = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": conf.clone()}));
         let lot = Lot::new(dir.join("cache"));
         // 共有の書式: 中身の鍵は送った順のまま（serde の Map の字の順ではない）
         let body = r#"{"name": "朝", "source": "lot", "body": {"sorts": [{"col": "b"}], "adhoc": {"z": 1, "a": 2}}}"#.as_bytes();
@@ -2550,7 +2442,7 @@ mod tests {
             lot.handle_body_with("POST", "/api/card-forms", "", full.as_bytes(), &ask).is_some(),
             "全角の数の字は Python の int() と同じに窓が読む"
         );
-        let none = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}}));
+        let none = || Ok(json!({"source": "", "lists": {"hidden": []}}));
         assert!(Lot::new(dir.join("c2")).handle_body_with("GET", "/api/card-forms", "source=card%3Alotlist%3AT", b"", &none).is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -2575,7 +2467,7 @@ mod tests {
                           "place": {"shareDir": share, "shared": ["access_permissions", "tab_access", "pivot_presets", "pivot_quick"],
                                     "data": dir.join("data"), "defaults": dir.join("defaults"), "cache": local.join("master_cache"),
                                     "presence": "", "lockTtl": 20.0}});
-        let ask = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}, "access": conf.clone()}));
+        let ask = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": conf.clone()}));
         let lot = Lot::new(dir.join("cache"));
         let (st, v) = lot.handle_body_with("GET", "/api/pivot-presets", "source=lot", b"", &ask).expect("窓が受ける");
         assert_eq!((st, v["items"].as_array().map(Vec::len), v["quickCustom"].clone()), (200, Some(9), json!(false)), "{v}");
@@ -2772,7 +2664,7 @@ mod tests {
         assert!(v["error"].as_str().unwrap().contains("手元の shift_patterns.json が読めません（途中で切れています"), "{v}");
         let (st, v) = lot.handle_with("GET", "/api/lotlist", "", &down).unwrap();
         assert_ne!(v["kind"], json!("settings"), "品質の一覧は勤務体系を使わない: {st} {v}");
-        assert_eq!(lot.sources_list("").map(|(st, _)| st), Some(200), "データ元の並びは答える");
+        assert_eq!(lot.sources_list().map(|(st, _)| st), Some(200), "データ元の並びは答える");
         let _ = std::fs::remove_dir_all(&work);
     }
 
@@ -2870,7 +2762,7 @@ mod tests {
     fn the_window_answers_the_work_log_registration() {
         // 版 3.91.0: 作業実績の登録の 6 本は Python が起きていなくても窓が答える（本物の道: Lot::handle_body → worklog_route）。
         // 探し直して足した行・並べ替えは一覧の設定（束の work.rows）に効く（invalidate）。答えの古さは差し替えた時刻で測る。
-        // 門番（書けない人は 403）・?engine=python・読めない本文は 答えない（製品では 503）
+        // 門番（書けない人は 403）・読めない本文は 答えない（製品では 503）
         let work = std::env::temp_dir().join(format!("da-lot-worklog-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&work);
         let (share, folder) = (work.join("share"), work.join("実績"));
@@ -2923,7 +2815,6 @@ mod tests {
         let (_, files) = lot.handle_body_with("GET", "/api/worklog/files", "", b"", &down).unwrap();
         assert_eq!(files["items"][0]["name"], json!("B"), "並べ替えは作業実績のタブの並びに効く");
         // 答えない（製品では 503）形
-        assert!(lot.handle_body_with("GET", "/api/masters/worklog", "engine=python", b"", &down).is_none());
         assert!(body_refused(lot.handle_body_with("PUT", "/api/masters/worklog/order", "", b"", &down)), "空の本文は門が断る");
         assert!(body_refused(lot.handle_body_with("PUT", "/api/masters/worklog/1", "", b"[1]", &down)));
         // 書けない人は門番が断る（読むのは誰でも・canEdit は偽）
@@ -3006,7 +2897,7 @@ mod tests {
     fn the_window_answers_conversions() {
         // 版 3.93.0: 変換表の 8 本は Python が起きていなくても窓が答える（本物の道: Lot::handle_body → conversions_route）。
         // 足した表・取り込んだ表は一覧の設定（式の conv が引く表）に効く（invalidate）。共有にまだ無い標準は最初の版を置いてから読む。
-        // 門番（書けない人は 403）・?engine=python・空の本文は 答えない（製品では 503）
+        // 門番（書けない人は 403）・空の本文は 答えない（製品では 503）
         let work = std::env::temp_dir().join(format!("da-lot-conv-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&work);
         let share = work.join("share");
@@ -3082,7 +2973,6 @@ mod tests {
         let (st, v) = lot.handle_body_with("GET", "/api/masters/conversions/export", "which=defaults", b"", &down).unwrap();
         assert_eq!((st, v["items"][0]["name"].clone()), (200, json!("形")));
         // 答えない（製品では 503）形
-        assert!(lot.handle_body_with("GET", "/api/masters/conversions", "engine=python", b"", &down).is_none());
         assert!(body_refused(lot.handle_body_with("POST", "/api/masters/conversions", "", b"", &down)), "空の本文は門が断る");
         assert!(body_refused(lot.handle_body_with("PUT", "/api/masters/conversions/1", "", b"[1]", &down)), "表でない真の本文は門が断る");
         // 書けない人は門番が断る（読むのは誰でも・canEdit は偽）
@@ -3099,7 +2989,7 @@ mod tests {
     fn the_window_answers_equipment_groups() {
         // 版 3.94.0: 設備グループの 4 本は Python が起きていなくても窓が答える（本物の道: Lot::handle_body → equipgroups_route）。
         // 選べる設備は設備の木と同じ数え方（作業実績 → 設備マスタ。出どころつき）。足したグループはダッシュボードの設備グループ（一覧の設定・
-        // 設備の木）に効く（invalidate）。一部だけの直しは残りを今の行から。正規表現・門番・?engine=python・空の本文は 答えない（製品では 503）
+        // 設備の木）に効く（invalidate）。一部だけの直しは残りを今の行から。正規表現・門番・空の本文は 答えない（製品では 503）
         let work = std::env::temp_dir().join(format!("da-lot-egroups-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&work);
         let share = work.join("share");
@@ -3159,7 +3049,6 @@ mod tests {
         let (st, v) = lot.handle_body_with("POST", e, "", z.as_bytes(), &down).unwrap();
         assert!(st == 400 && v["error"].as_str().is_some_and(|m| m.contains("窓で写せない書き方")), "{st} {v}");
         // 答えない（製品では 503）形
-        assert!(lot.handle_body_with("GET", e, "engine=python", b"", &down).is_none());
         assert!(body_refused(lot.handle_body_with("POST", e, "", b"", &down)), "空の本文は門が断る");
         assert!(body_refused(lot.handle_body_with("PUT", &format!("{e}/1"), "", b"[1]", &down)), "表でない真の本文は門が断る");
         // 配る設定の形（CI の自己診断・製品）: CM3 の場所と設備があると、組み込みのスケジュールの元が設備の列を持つ。選べる設備は CM3 に
@@ -3210,7 +3099,7 @@ mod tests {
     fn the_window_answers_path_settings() {
         // 版 3.89.0: 参照先の項目の 2 本（GET /api/settings・PUT /api/settings/<key>）は Python が起きていなくても窓が答える
         // （本物の道: Lot::handle_body → settings_route。材料は窓の束の材料）。書いたら一覧の設定を捨てて組み直し、次の束・GET に効く。
-        // 門番（書けない人は 403）・知らない項目・誤りの言葉・行の版・ブラウザの欄（答えない（製品では 503））・?engine=python
+        // 門番（書けない人は 403）・知らない項目・誤りの言葉・行の版・ブラウザの欄（答えない（製品では 503））
         let work = std::env::temp_dir().join(format!("da-lot-pathset-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&work);
         let share = work.join("share");
@@ -3270,8 +3159,7 @@ mod tests {
                 lot.handle_body_with("PUT", "/api/settings/lotdsp_import.direct.browser", "", br#"{"value": "C:\\x.exe"}"#, &down).unwrap();
             assert_eq!((st, v["kind"].clone()), (400, json!("invalid")), "{v}");
         }
-        // 答えない（製品では 503）: ?engine=python・表でない本文
-        assert!(lot.handle_body_with("GET", "/api/settings", "engine=python", b"", &down).is_none());
+        // 答えない（製品では 503）: 表でない本文
         assert!(body_refused(lot.handle_body_with("PUT", "/api/settings/lot_list.table", "", b"[1]", &down)));
         // 門番: 閲覧の人は書けない（読むことはできる）
         std::fs::write(share.join("access_permissions.json"), json!({"schema": 1, "revision": 2, "rows": [{"id": 1, "ログインID": login, "PC名": "", "権限区分": "一般ユーザー", "マスタ編集": "閲覧のみ", "rev": 1}]}).to_string()).unwrap();
@@ -3713,7 +3601,6 @@ mod tests {
             (200, json!("shared"), json!(true), json!(4)),
             "{v}"
         );
-        assert!(ask("GET", "/api/masters/status", "engine=python", "").is_none(), "?engine=python は Python");
         let (st, v) = ask("GET", "/api/masters/place", "", "").unwrap();
         assert_eq!((st, v["canChange"].clone(), v["using"][0]["reachable"].clone()), (200, json!(true), json!(true)), "{v}");
         let body = json!({"parent": work.join("nas"), "name": "New"}).to_string();
@@ -3740,7 +3627,7 @@ mod tests {
     fn the_window_answers_update_and_release_place() {
         // 版 3.95.0: 更新の置き場（GET /api/update/settings）と配布の置き場の 3 本は Python が起きていなくても窓が答える
         // （本物の道: Lot::handle_body → release_route。材料は窓の束の材料）。更新の係・配布の画面（main.rs）が読む update_settings も同じ答え。
-        // 参照先を窓が書くと次の答えに効く・写す（裏の糸・進み具合・更新時刻）・忙しい・門番・?engine=python・Python が落ちる段
+        // 参照先を窓が書くと次の答えに効く・写す（裏の糸・進み具合・更新時刻）・忙しい・門番・Python が落ちる段
         let work = std::env::temp_dir().join(format!("da-lot-release-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&work);
         let share = work.join("share");
@@ -3821,15 +3708,6 @@ mod tests {
         assert!(!work.join("local").join("release_move.json").exists(), "写し終えたら写している印を消す");
         let (_, v) = lot.handle_body_with("POST", "/api/release/place/move", "", body.as_bytes(), &down).unwrap();
         assert_eq!((v["mode"].clone(), v["started"].clone()), (json!("switch"), json!(false)), "写した後は既に置き場: {v}");
-        // 答えない（製品では 503）: ?engine=python（move も: 製品の Python は写さずに断る）・並びの名前
-        for (m, p) in [
-            ("GET", "/api/update/settings"),
-            ("POST", "/api/release/place/check"),
-            ("POST", "/api/release/place/move"),
-            ("GET", "/api/release/place/progress"),
-        ] {
-            assert!(lot.handle_body_with(m, p, "engine=python", body.as_bytes(), &down).is_none(), "{p}");
-        }
         // 版 3.106.0: 名前が並びの本文は本文の門が欄の型で断る（Python も同じ言葉）
         assert!(body_refused(lot.handle_body_with("POST", "/api/release/place/check", "", br#"{"name": ["a"], "parent": "x"}"#, &down)));
         // 門番: 版を置けない人は move を断る（確かめるは門番なし）。だれが（who）も canRelease が偽
@@ -3860,7 +3738,7 @@ mod tests {
     #[test]
     fn the_window_writes_data_sources_and_rebuilds() {
         // 版 3.90.0: データ元の書く道は Python が起きていなくても窓が答え（本物の道: Lot::handle_body → sources_write_route）、
-        // 書いた直後の並び（GET /api/sources）と一覧の設定（束）は新しい行で組み直す。?engine=python・門番
+        // 書いた直後の並び（GET /api/sources）と一覧の設定（束）は新しい行で組み直す。門番
         let work = std::env::temp_dir().join(format!("da-lot-srcw-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&work);
         let share = work.join("share");
@@ -3886,7 +3764,7 @@ mod tests {
         lot.set_bundle(crate::bundle::Builder::new(env));
         let down = || -> Result<Value, String> { Err("中身（Python）が答えません".into()) };
         let listed = |lot: &Lot| {
-            let (_, v) = lot.sources_list("").unwrap();
+            let (_, v) = lot.sources_list().unwrap();
             v["items"].as_array().unwrap().iter().find(|d| d["key"] == "wip").unwrap()["listed"].clone()
         };
         assert_eq!(listed(&lot), json!(true));
@@ -3904,7 +3782,6 @@ mod tests {
         assert_eq!(st, 201, "{v}");
         let key = v["row"]["キー"].as_str().unwrap().to_string();
         assert!(key.len() == 9 && key.starts_with('s'), "{key}");
-        assert!(lot.handle_body_with("POST", "/api/sources", "engine=python", b"{}", &down).is_none(), "?engine=python は Python");
         // 版 3.108.0: データ元に読めない行（版が字）があると、Python は読みでは使い触れる書きだけを断る（隔てて見出しのタブを消さない）。
         // 版 3.113.0 から窓も同じに答える（前は道を Python に任せた）: 足すは通し、その行に触れる書きは理由つきで断る
         let ds = share.join("data_sources.json");
@@ -3969,7 +3846,7 @@ mod tests {
         )
         .unwrap();
         let t0 = Instant::now();
-        let (st, v) = lot.sources_list("").expect("Python が起きていなくても窓が答える");
+        let (st, v) = lot.sources_list().expect("Python が起きていなくても窓が答える");
         assert!(t0.elapsed() < Duration::from_secs(2), "待たない: {:?}", t0.elapsed());
         let keys: Vec<&str> = v["items"].as_array().unwrap().iter().filter_map(|d| d["key"].as_str()).collect();
         assert_eq!((st, keys), (200, vec!["lot", "work", "wip", "sch"]));
@@ -3991,35 +3868,34 @@ mod tests {
         let conf = |engine: &str| json!({"master_share": {"dir": share}, "sources": {"wip": {"source": wip}}, "desktop": {"lotlist_engine": engine}});
         std::fs::write(work.join("config.json"), conf("python").to_string()).unwrap();
         lot.invalidate();
-        let (_, v) = lot.sources_list("").expect("engine = python が残っていても窓が答える");
+        let (_, v) = lot.sources_list().expect("engine = python が残っていても窓が答える");
         assert!(v["items"].as_array().is_some_and(|a| a.iter().all(|d| d.get("shellLists").is_none_or(|x| *x == json!(true)))), "{v}");
         std::fs::write(work.join("config.json"), conf("rust").to_string()).unwrap();
         lot.invalidate();
         // 品質の写しの係が最初の周回の途中でも待たない（届かない共有を指す係を動かしてから尋ねる）
         lot.warm_with(&down);
         let t1 = Instant::now();
-        assert!(lot.sources_list("").is_some());
+        assert!(lot.sources_list().is_some());
         assert!(t1.elapsed() < Duration::from_secs(2), "周回の途中でも待たない: {:?}", t1.elapsed());
         assert!(v["roles"].is_array() && v["newConn"].as_array().is_some_and(|a| a.len() == 5) && v["revision"] == json!(4), "{v}");
         // スケジュールのカードは窓の係の状態から（版 3.96.0）。版 3.102.0 から中身に尋ねる口も無い（main.rs の schedule_card を外した）:
         // スケジュールの設定を組めない形でも Python に尋ねず、組めない理由を添える（前は Python が起きていなければ写しの様子が黙って消えた）
         let bad_sched = json!({"master_share": {"dir": share}, "sources": {"wip": {"source": wip}}, "schedule": {"auto_refresh_sec": "x"}});
         std::fs::write(work.join("config.json"), bad_sched.to_string()).unwrap();
-        let (_, v) = lot.sources_list("").unwrap();
+        let (_, v) = lot.sources_list().unwrap();
         let sch = v["items"].as_array().unwrap().iter().find(|d| d["key"] == "sch").cloned().unwrap_or_default();
         assert!(sch["cardWhy"].as_str().is_some_and(|w| w.contains("取り直しの秒が数でない")), "{sch}");
         std::fs::write(work.join("config.json"), conf("rust").to_string()).unwrap();
         // 窓が写した元は行の数も言う
         let _ = lot.handle_with("GET", "/api/src/wip", "", &down);
         lot.lists.src.wait_first(&["wip".to_string()], Duration::from_secs(10));
-        let (_, v) = lot.sources_list("").unwrap();
+        let (_, v) = lot.sources_list().unwrap();
         assert_eq!(
             (v["items"][2]["mirror"]["mirrored"].clone(), v["items"][2]["rows"].clone()),
             (json!(true), json!(3)),
             "{}",
             v["items"][2]
         );
-        assert!(lot.sources_list("engine=python").is_none(), "?engine=python は Python");
         // 共有にまだ設備マスタ・設備グループの最初の版が無い PC（自己診断の共有の exe の形）: 版 3.105.0 から窓が束を組むときに最初の版を置く
         // （前は種まきを待って、その節だけ組めなかった）。データ元の並びは窓が答える
         for n in ["equipment_master", "equipment_groups"] {
@@ -4029,7 +3905,7 @@ mod tests {
         let own = lot.own_bundle().unwrap().unwrap();
         assert!(own["broken"]["dash"].is_null(), "設備マスタ・設備グループも置いて組む: {}", own["broken"]);
         assert!(share.join("equipment_master.json").exists() && share.join("equipment_groups.json").exists());
-        assert_eq!(lot.sources_list("").map(|(st, _)| st), Some(200), "データ元の並びは答える");
+        assert_eq!(lot.sources_list().map(|(st, _)| st), Some(200), "データ元の並びは答える");
         let _ = std::fs::remove_dir_all(&work);
     }
 
@@ -4052,7 +3928,7 @@ mod tests {
                           "place": {"shareDir": share, "shared": ["access_permissions", "tab_access", "dashboards", "dashboard_settings"],
                                     "data": dir.join("data"), "defaults": dir.join("defaults"), "cache": local.join("master_cache"),
                                     "presence": "", "lockTtl": 20.0}});
-        let ask = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}, "access": conf.clone()}));
+        let ask = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": conf.clone()}));
         let lot = Lot::new(dir.join("cache"));
         // 前の版の条件のマスタがまだ無い: 版 3.105.0 から窓も Python と同じく読むときに最初の版を置いて答える（前は Python に任せた）
         let (st, v) = lot.handle_body_with("GET", "/api/dashboards", "", b"", &ask).expect("窓が受ける");
@@ -4110,9 +3986,9 @@ mod tests {
         let asked = std::cell::Cell::new(0);
         let ask_boss = || {
             asked.set(asked.get() + 1);
-            Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}, "access": boss.clone()}))
+            Ok(json!({"source": "", "lists": {"hidden": []}, "access": boss.clone()}))
         };
-        let ask_v1 = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}, "access": v1.clone()}));
+        let ask_v1 = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": v1.clone()}));
         let lot = Lot::new(dir.join("cache"));
         // ① 読む: 旧い列名は読み替え・版の無い行は 1
         let (st, v) = lot.handle_body_with("GET", "/api/masters/equipment", "", b"", &ask_boss).expect("窓が受ける");
@@ -4156,7 +4032,7 @@ mod tests {
             r#"{"設備": "z", "本数": [1]}"#.as_bytes(),
             &ask_boss
         )));
-        let ask_none = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}}));
+        let ask_none = || Ok(json!({"source": "", "lists": {"hidden": []}}));
         assert!(Lot::new(dir.join("c3")).handle_body_with("GET", "/api/masters/equipment", "", b"", &ask_none).is_none());
         assert!(lot.handle_body_with("GET", "/api/masters/%65quipment", "", b"", &ask_boss).is_none());
         // ⑥ 置き場の行の名前の列が並びなら、版 3.107.0 から窓も Python の str() の字で一覧に出し（隔てない。作った後の採点の割れ 1）、消せる
@@ -4212,8 +4088,8 @@ mod tests {
                              "presence": "", "lockTtl": 20.0}})
         };
         let (boss, v1) = (conf("boss"), conf("v1"));
-        let ask_boss = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}, "access": boss.clone()}));
-        let ask_v1 = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}, "access": v1.clone()}));
+        let ask_boss = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": boss.clone()}));
+        let ask_v1 = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": v1.clone()}));
         let lot = Lot::new(dir.join("cache"));
         // ① 読む: 区分が字でない行は区分なし（Python の json.loads と同じ）・選べる設備は作業実績の登録から
         let (st, v) = lot.handle_body_with("GET", "/api/masters/shifts", "", b"", &ask_boss).expect("窓が受ける");
@@ -4315,7 +4191,7 @@ mod tests {
                              "defaults": dir.join("defaults"), "cache": local.join("master_cache"), "presence": "", "lockTtl": 20.0}})
         };
         let boss = conf("boss");
-        let ask_boss = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}, "access": boss.clone()}));
+        let ask_boss = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": boss.clone()}));
         let lot = Lot::new(dir.join("cache"));
         let before = lot.gate.me(&boss).unwrap();
         assert_eq!(before["rows"].as_array().unwrap().len(), 2);
@@ -4338,12 +4214,12 @@ mod tests {
         assert_eq!(st, 200);
         // ④ 門番: 部分的編集可は管理のマスタを書けない（Python へ回さずに窓が断る）
         let u1 = conf("u1");
-        let ask_u1 = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}, "access": u1.clone()}));
+        let ask_u1 = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": u1.clone()}));
         let lot_u1 = Lot::new(dir.join("cache-u1"));
         let (st, v) = lot_u1.handle_body_with("PUT", "/api/masters/access/2", "", b"{}", &ask_u1).unwrap();
         assert_eq!((st, v["kind"].as_str()), (403, Some("forbidden")), "{v}");
         // ⑤ 判定の材料が無い（前の版の Python）・百分率符号で書いた道・知らない道は 答えない（製品では 503）
-        let ask_none = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}}));
+        let ask_none = || Ok(json!({"source": "", "lists": {"hidden": []}}));
         assert!(Lot::new(dir.join("c3")).handle_body_with("POST", "/api/masters/access", "", b"{}", &ask_none).is_none());
         assert!(lot.handle_body_with("POST", "/api/masters/%61ccess", "", b"{}", &ask_boss).is_none());
         assert!(lot.handle_body_with("PUT", "/api/masters/access/x", "", b"{}", &ask_boss).is_none());
@@ -4384,7 +4260,7 @@ mod tests {
         assert!(lot_v.access_read_with("POST", "/api/access/me", &ask_boss).is_none(), "読む道は GET だけ");
         assert!(lot_v.access_read_with("GET", "/api/access/me/", &ask_boss).is_none(), "ほかの字の道は Python");
         // 名乗りを読めない（me を決められない）・判定の材料が無いときは Python
-        let ask_bad = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}, "access": {"place": boss["place"]}}));
+        let ask_bad = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": {"place": boss["place"]}}));
         let lot_b = Lot::new(dir.join("cache-b"));
         lot_b.presence.set_version("3.76.0");
         // 版 3.118.0 の作った後の採点の割れ 1: me を決められない読む道は理由つきの 503（Python も MasterUnreadable で断った）
@@ -4455,7 +4331,7 @@ mod tests {
         let access = json!({"who": {"login": "u1", "pc": "PC-1", "pcSource": "", "key": "PC-1@u1"},
             "place": {"shareDir": share, "shared": ["access_permissions", "tab_access"], "data": dir.join("data"),
                       "defaults": dir.join("defaults"), "cache": dir.join("mcache"), "presence": pres}});
-        let ask = || Ok(json!({"source": "", "engine": "rust", "lists": lists.clone(), "access": access.clone()}));
+        let ask = || Ok(json!({"source": "", "lists": lists.clone(), "access": access.clone()}));
         let mut lot = Lot::new(dir.join("cache"));
         lot.lists.list_ttl = Duration::ZERO;
         let admin = json!({"id": 9, "ログインID": "boss", "PC名": "", "権限区分": "開発者"});
@@ -4547,7 +4423,7 @@ mod tests {
         let lists = json!({"hidden": [], "sources": [], "shifts": [], "dash": {"now": "2026-11-04 10:00:00"},
             "work": {"folder": folder.display().to_string(), "pattern": "実績_*.sqlite3", "table": "", "refresh_seconds": 60, "stale_hours": 36,
                      "page_size": 500, "canEditShifts": false, "rows": rows}});
-        let ask = || Ok(json!({"source": "", "engine": "rust", "lists": lists.clone()}));
+        let ask = || Ok(json!({"source": "", "lists": lists.clone()}));
         let lot = Lot::new(dir.join("cache"));
         let body = serde_json::to_vec(&json!({"panel": {"id": "p", "visual": "kpi", "source": "work"}})).unwrap();
         let progress = |q: &str| lot.handle_body_with("GET", "/api/dashboard/progress", q, b"", &ask).unwrap();
@@ -4569,12 +4445,9 @@ mod tests {
         // 印の無い問い合わせ・知らない印は記録しない／答えない
         lot.handle_body_with("POST", "/api/dashboard/query", "", &body, &ask).unwrap();
         assert_eq!(progress("ask=zz,p-1").1["asks"].as_object().unwrap().len(), 1);
-        // ?engine=python（前の版の比べる口）・窓が答えない形は答えず、段は済みにする（版 3.119.0。前は Python に任せて経過を数え続けた）
-        assert!(lot.handle_body_with("POST", "/api/dashboard/query", "ask=p-5&engine=python", &body, &ask).is_none());
-        let e = progress("ask=p-5").1["asks"]["p-5"].clone();
-        assert_eq!(e["done"].as_bool(), Some(true), "{e}");
-        let old = || Ok(json!({"source": "", "engine": "python", "lists": lists.clone()}));
-        let lot2 = Lot::new(dir.join("cache2")); // 設定の覚えを持たない窓（前の版の中身は段取りの材料を答えない）
+        // 窓が答えない形は答えず、段は済みにする（版 3.119.0。前は Python に任せて経過を数え続けた）
+        let old = || Ok(json!({"source": "", "lists": {"hidden": []}}));
+        let lot2 = Lot::new(dir.join("cache2")); // ダッシュボードの材料（lists.dash）の無い設定
         assert!(lot2.handle_body_with("POST", "/api/dashboard/query", "ask=p-6", &body, &old).is_none());
         assert_eq!(lot2.handle_body_with("GET", "/api/dashboard/progress", "ask=p-6", b"", &old).unwrap().1["asks"]["p-6"]["done"], true);
         let _ = std::fs::remove_dir_all(&dir);
@@ -4583,7 +4456,7 @@ mod tests {
     #[test]
     fn the_window_answers_the_builder_reads() {
         // 版 3.99.0: 組む所の札（すべての設備）を窓が答え、合わせた本当の種類・値の無い設備を数えない数・13 台目からの列を出す。
-        // 印（ask）を付けると読んだ設備 n/m を待ちの段に載せる。?engine=python・窓が答えない形は答えない（段は済み）
+        // 印（ask）を付けると読んだ設備 n/m を待ちの段に載せる。窓が答えない形は答えない（段は済み）
         let dir = std::env::temp_dir().join(format!("da-lot-builder-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let folder = dir.join("実績");
@@ -4602,7 +4475,7 @@ mod tests {
         let lists = json!({"hidden": [], "sources": [{"key": "work", "name": "実績"}], "shifts": [], "dash": {"now": "2026-11-04 10:00:00"},
             "work": {"folder": folder.display().to_string(), "pattern": "実績_*.sqlite3", "table": "", "refresh_seconds": 60, "stale_hours": 36,
                      "page_size": 500, "canEditShifts": false, "rows": rows}});
-        let ask = || Ok(json!({"source": "", "engine": "rust", "lists": lists.clone()}));
+        let ask = || Ok(json!({"source": "", "lists": lists.clone()}));
         let lot = Lot::new(dir.join("cache"));
         let (st, v) = lot.handle_body_with("GET", "/api/dashboard/fields", "source=work&ask=f-1", b"", &ask).expect("窓が答える");
         assert_eq!(st, 200, "{v}");
@@ -4618,9 +4491,6 @@ mod tests {
         assert_eq!((p["asks"]["f-1"]["stage"].as_str(), p["asks"]["f-1"]["of"].as_u64()), (Some("read"), Some(14)), "{p}");
         // 2 回目は合わせた答えを覚えている（同じ答え）
         assert_eq!(lot.handle_body_with("GET", "/api/dashboard/fields", "source=work", b"", &ask).unwrap().1, v);
-        // 前の版の比べる口（答えない。段は済み）
-        assert!(lot.handle_body_with("GET", "/api/dashboard/fields", "source=work&engine=python&ask=f-2", b"", &ask).is_none());
-        assert_eq!(lot.handle_body_with("GET", "/api/dashboard/progress", "ask=f-2", b"", &ask).unwrap().1["asks"]["f-2"]["done"], true);
         // 版 3.115.0 から本文の門が断る（前は Python に任せた）
         assert_eq!(lot.handle_body_with("POST", "/api/dashboard/fields", "", b"[1]", &ask).unwrap().0, 400, "表でない本文");
         assert_eq!(lot.handle_body_with("POST", "/api/sources/check", "", br#"{"place": ["x"]}"#, &ask).unwrap().0, 400, "字でない場所");
@@ -4653,7 +4523,7 @@ mod tests {
         let lists = json!({"hidden": [], "sources": [], "shifts": [], "dash": {"now": "2026-11-04 10:00:00"},
             "work": {"folder": folder.display().to_string(), "pattern": "実績_*.sqlite3", "table": "", "refresh_seconds": 60, "stale_hours": 36,
                      "page_size": 500, "canEditShifts": false, "rows": rows}});
-        let ask = || Ok(json!({"source": "", "engine": "rust", "lists": lists.clone()}));
+        let ask = || Ok(json!({"source": "", "lists": lists.clone()}));
         let lot = Lot::new(dir.join("cache"));
         let m = json!({"agg": "lots"});
         let panels = [
@@ -4719,7 +4589,7 @@ mod tests {
         let lists = json!({"hidden": [], "sources": [{"key": "work", "name": "実績"}], "shifts": [], "dash": {"now": "2026-11-04 10:00:00"},
             "work": {"folder": folder.display().to_string(), "pattern": "実績_*.sqlite3", "table": "", "refresh_seconds": 60, "stale_hours": 36,
                      "page_size": 500, "canEditShifts": false, "rows": rows}});
-        let ask = || Ok(json!({"source": "", "engine": "rust", "lists": lists.clone()}));
+        let ask = || Ok(json!({"source": "", "lists": lists.clone()}));
         let lot = Lot::new(dir.join("cache"));
         let seen = std::sync::Mutex::new(vec![]);
         std::thread::scope(|s| {
@@ -4775,7 +4645,7 @@ mod tests {
         let asked = Cell::new(0);
         let ask = || {
             asked.set(asked.get() + 1);
-            Ok(json!({"source": "", "engine": "rust"}))
+            Ok(json!({"source": ""}))
         };
         lot.handle_with("GET", "/api/lotlist", "", &ask);
         lot.after_write("PUT", "/api/ui-state", 200);
@@ -4790,7 +4660,7 @@ mod tests {
     #[test]
     fn no_source_is_a_reasoned_400_and_a_dead_python_is_left_to_python() {
         let lot = Lot::new(std::env::temp_dir().join(format!("da-lot2-{}", std::process::id())));
-        let ask = || Ok(json!({"source": "", "engine": "rust"}));
+        let ask = || Ok(json!({"source": ""}));
         let (st, v) = lot.handle_with("GET", "/api/lotlist", "", &ask).unwrap();
         assert_eq!((st, v["error"].as_str()), (400, Some(crate::lists::NO_SOURCE)));
         let lot = Lot::new(std::env::temp_dir().join("da-lot3"));
@@ -4814,7 +4684,7 @@ mod tests {
                           "place": {"shareDir": share, "shared": ["access_permissions", "tab_access"], "data": dir.join("data"),
                                     "defaults": dir.join("defaults"), "cache": local.join("master_cache"),
                                     "presence": share.join("presence_tpa"), "lockTtl": 20.0}});
-        let ask = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}, "access": conf.clone()}));
+        let ask = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": conf.clone()}));
         let lot = Lot::new(local.join("db_cache"));
         lot.presence.set_version("3.71.0");
         let stopped = || presence::PythonNow { state: "stopped", why: "Python が見つかりません".into() };
@@ -4859,7 +4729,7 @@ mod tests {
         lot.leave();
         assert!(!mine.exists(), "使い終わり: いま使っているの印を消す");
         // 判定の材料（access）が無い前の版の Python: 心拍も利用状況も Python が答える
-        let old = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}}));
+        let old = || Ok(json!({"source": "", "lists": {"hidden": []}}));
         let lot2 = Lot::new(dir.join("c2").join("db_cache"));
         assert!(lot2.heartbeat_with(&old, &ready).is_none());
         assert!(lot2.handle_body_with("GET", "/api/presence", "", b"", &old).is_none());
@@ -4895,7 +4765,7 @@ mod tests {
                           "place": {"shareDir": share, "shared": ["access_permissions", "tab_access"], "data": dir.join("data"),
                                     "defaults": dir.join("defaults"), "cache": local.join("master_cache"),
                                     "presence": share.join("presence_tpa"), "lockTtl": 20.0}});
-        let ask = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}, "access": conf.clone()}));
+        let ask = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": conf.clone()}));
         let lot = Lot::new(local.join("db_cache"));
         lot.presence.set_version("3.118.0");
         let (st, v) = lot.heartbeat_with(&ask, &presence::PythonNow::absent).unwrap();
@@ -4999,7 +4869,6 @@ mod tests {
         let (st, _) = lot.handle_body_with("POST", "/api/src/sch/refresh", "equip=L-1", b"", &down).unwrap();
         assert_eq!((st, hits.load(std::sync::atomic::Ordering::SeqCst)), (200, 2), "再読込は今すぐ取り直す");
         assert_eq!(state(&state_file)["path"], s1["path"], "中身が同じなら置き直さない");
-        assert!(lot.handle_body_with("GET", "/api/src/sch", "engine=python&equip=L-1", b"", &down).is_none());
         // 受け身の Python の知らせ: 窓が取って状態の seq を進める
         let seq = state(&state_file)["seq"].as_u64().unwrap();
         lot.notice(&json!({"event": "schedule", "equip": "L-1", "termKbn": "4", "inspect": ["点検板"], "maxAge": 0, "force": true, "seq": seq,
@@ -5037,7 +4906,7 @@ mod tests {
     #[test]
     fn the_window_answers_the_calculation() {
         // 版 3.72.0（順 6 の 1 段目）: POST /api/calculate と POST /api/equipment/inspection は窓が答える（マスタは置き場から読む）。
-        // 設定に calculation が無い（前の版の Python）・engine=python・読めない本文は 答えない（製品では 503）
+        // 設定に calculation が無い（前の版の Python）・読めない本文は 答えない（製品では 503）
         let dir = std::env::temp_dir().join(format!("da-lot-calc-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let data = dir.join("data");
@@ -5051,7 +4920,7 @@ mod tests {
         .unwrap();
         let place = json!({"shareDir": "", "shared": [], "data": data, "defaults": dir.join("defaults"), "cache": dir.join("cache"), "presence": "", "lockTtl": 20.0});
         let conf = json!({"who": {"login": "u", "pc": "PC", "key": "PC@u"}, "place": place});
-        let ask = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}, "access": conf.clone(), "calculation": {}}));
+        let ask = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": conf.clone(), "calculation": {}}));
         let lot = Lot::new(dir.join("local").join("db_cache"));
         let body = json!({"lot": {"density": 2.7, "processes": [
             {"no": 1, "equipment": "L-1", "thickness": 1.0, "width": 1000, "weight": 5000, "unwind": "上"},
@@ -5066,7 +4935,6 @@ mod tests {
         assert_eq!((st, v["inspection"].clone()), (200, json!({"TLV": true, "L-1": false, "x": false})));
         let (st, v) = lot.handle_body_with("POST", "/api/calculate", "", br#"{"inputs": {}}"#, &ask).unwrap();
         assert_eq!((st, v["error"].as_str()), (400, Some("計算するロット（lot）がありません。")));
-        assert!(lot.handle_body_with("POST", "/api/calculate", "engine=python", &b, &ask).is_none(), "engine=python は Python");
         assert!(body_refused(lot.handle_body_with("POST", "/api/calculate", "", b"{\"lot\": NaN}", &ask)), "読めない本文は門が断る");
         // 版 3.116.0: Python が例外で答える形（欄が無い・数でない・大きな整数・names が数）も窓が答える（前は Python に任せた）
         let ans = |path: &str, b: &str| lot.handle_body_with("POST", path, "", b.as_bytes(), &ask).expect("窓が答える");
@@ -5093,7 +4961,7 @@ mod tests {
         assert_eq!((st, v["type"].as_str()), (400, Some("KeyError")), "マスタを読む前の誤りが先: {v}");
         let (st, v) = ans("/api/equipment/inspection", br#"{"names": ["TLV"]}"#);
         assert_eq!((st, v["kind"].as_str()), (503, Some("master_unreadable")), "{v}");
-        let old = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}, "access": conf.clone()}));
+        let old = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": conf.clone()}));
         assert!(
             Lot::new(dir.join("l2").join("db_cache")).handle_body_with("POST", "/api/calculate", "", &b, &old).is_none(),
             "calculation の無い前の版の Python"

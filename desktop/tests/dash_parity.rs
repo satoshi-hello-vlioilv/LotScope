@@ -76,12 +76,8 @@ fn one(
     };
     strip(&mut got);
     let got = json!({"status": status, "body": got});
-    let want = bk.want(key, || {
-        let mut b = c["body"].clone();
-        strip(&mut b);
-        json!({"status": c["status"], "body": b})
-    });
-    bk.note(key, "POST /api/dashboard/query", &got, &want);
+    let want = bk.want(key);
+    bk.note(key, "POST /api/dashboard/query", &got);
     // 名前つきの確かめ: 窓も比べる相手も、HOT の写しの様子はどれも stale=true
     let (mut gs, mut ws) = (vec![], vec![]);
     hot_stale(&got, &mut gs);
@@ -252,11 +248,7 @@ fn drill_cells(lot: &Lot, cases: &[(String, Value, Value)], ask: &dyn Fn() -> Re
 fn dashboard_answers_like_python() {
     let work = common::work("dash");
     let mut bk = common::bake::Bake::open("dashboard", &work);
-    bk.pack = true;
     bk.script = Some(("ui_scene.py", vec![work.to_string_lossy().into_owned(), "dashboard".into()]));
-    // ロールマスタの CSV の見本は版 3.130.0 で program/data から消した（窓は読まない）。焼いた表の場面の宣言と同じにするため、除く並びには残す
-    bk.exclude.extend(["cache", "local", "instance_id", "roll_master.json", "roll_master.csv"]);
-    bk.fid_key = Some("fids");
     let o = bk.table_oracle();
     let settings = o["settings"].clone();
     assert_eq!(settings["engine"], "rust");
@@ -325,9 +317,7 @@ fn dashboard_answers_like_python() {
             bad.push(format!("{}: 窓が理由つきの 503 で断らない（{got:?}）", c["name"]));
         }
     }
-    // engine=python はその 1 回だけ Python
     let body = serde_json::to_vec(&json!({"panel": o["cases"][0]["panel"]})).unwrap();
-    assert!(lot.handle_body_with("POST", "/api/dashboard/query", "engine=python", &body, &ask).is_none());
     assert!(lot.handle_body_with("POST", "/api/dashboard/query", "", &body, &ask).is_some(), "ふつうは窓が答える");
     // 材料（lists.dash）を答えない中身（前の版の Python）とは、ダッシュボードを 答えない（製品では 503）
     let mut old = settings.clone();
@@ -335,12 +325,6 @@ fn dashboard_answers_like_python() {
     lot.invalidate();
     let ask_old = || Ok(old.clone());
     assert!(lot.handle_body_with("POST", "/api/dashboard/query", "", &body, &ask_old).is_none(), "材料の無い中身は Python へ回す");
-    lot.invalidate();
-    // 中身の係が python なら（食い違いに気づいて Python に戻した設定）、ダッシュボードも Python
-    let mut py = settings.clone();
-    py["engine"] = json!("python");
-    let ask_py = || Ok(py.clone());
-    assert!(lot.handle_body_with("POST", "/api/dashboard/query", "", &body, &ask_py).is_none(), "engine が python なら Python へ回す");
     lot.invalidate();
     // 答えの控え: 同じ組でも、写しが新しくなれば数え直す（控えの鍵に写しのファイルの印）
     let kpi =
@@ -360,6 +344,6 @@ fn dashboard_answers_like_python() {
     let after = count(&lot);
     assert_eq!(after, before.map(|n| n - 1), "写しが新しくなったら数え直す（控えのまま {before:?} を返さない）");
     let _ = std::fs::remove_dir_all(&work);
-    bk.finish(&bad);
+    bk.finish();
     assert!(bad.is_empty(), "{} / {total} 通りが食い違いました:\n{}", bad.len(), bad.join("\n"));
 }

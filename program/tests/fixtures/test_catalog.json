@@ -191,6 +191,12 @@
     "used-by:desktop/tests/common.rs"
    ]
   },
+  "desktop/tests/common/python.rs": {
+   "kind": "作り物",
+   "runs": [
+    "used-by:desktop/tests/common.rs"
+   ]
+  },
   "desktop/tests/conv_backup_cases.rs": {
    "kind": "守る",
    "runs": [
@@ -1547,7 +1553,7 @@
     "desktop/src/cm3.rs#the_frozen_tables_keep_the_known_shape",
     "desktop/tests/schedule_parity.rs"
    ],
-   "mutation": "版 3.131.0 に流した: cm3_tables.json の cp932 の 81 7C を shift_jis の字にする → lib の cm3::tests::the_frozen_tables_keep_the_known_shape が FAILED・schedule_parity（schedule_matches_python）が FAILED（採点の係の変異では lib の cm3 の 5 件は通り schedule_parity だけが落ちた→錨を足した）"
+   "mutation": "版 3.131.0 に流した: cm3_tables.json の cp932 の 81 7C を shift_jis の字にする → lib の cm3::tests::the_frozen_tables_keep_the_known_shape が FAILED・schedule_parity（schedule_matches_table。版 3.132.0 で *_matches_python から名を替えた）が FAILED（採点の係の変異では lib の cm3 の 5 件は通り schedule_parity だけが落ちた→錨を足した）"
   },
   "program/tests/test_pyfloat_cases.py": {
    "test": true,

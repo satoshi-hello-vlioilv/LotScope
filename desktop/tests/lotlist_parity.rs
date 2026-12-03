@@ -29,11 +29,8 @@ fn args(case: &Value) -> Args {
 fn rust_answers_like_python() {
     let work = common::work("lotlist");
     let mut bk = common::bake::Bake::open("lotlist", &work);
-    bk.pack = true;
     // 場面の品質データは標準の部品だけの台本（lotlist_fixture.py）が作り、表は指紋だけを持つ
     bk.script = Some(("lotlist_fixture.py", vec![work.join("lotlist_fixture.sqlite3").to_string_lossy().into_owned()]));
-    // Python の答え（expected）は表に持たない（表は窓の答えを answers に持つ）
-    bk.drop.push("expected");
     let o = bk.table_oracle();
     let db = std::path::PathBuf::from(o["db"].as_str().unwrap());
     let today = NaiveDate::parse_from_str(o["today"].as_str().unwrap(), "%Y-%m-%d").unwrap();
@@ -63,7 +60,7 @@ fn rust_answers_like_python() {
             Err(e) => serde_json::json!({"error": e}),
         };
         let key = format!("#{i}");
-        let want = bk.want(&key, || o["expected"][i].clone());
+        let want = bk.want(&key);
         let route = if case.get("combos").is_some() {
             "slicer combos"
         } else if case.get("slicer").is_some() {
@@ -71,12 +68,12 @@ fn rust_answers_like_python() {
         } else {
             "query"
         };
-        bk.note(&key, route, &got, &want);
+        bk.note(&key, route, &got);
         if let Some(d) = common::diff(&bk.s(&want), &bk.s(&got), "") {
             bad.push(format!("#{i} {case}: {d}"));
         }
     }
     let _ = std::fs::remove_dir_all(&work);
-    bk.finish(&bad);
+    bk.finish();
     assert!(bad.is_empty(), "{} / {} 通りが食い違いました:\n{}", bad.len(), cases.len(), bad.join("\n"));
 }

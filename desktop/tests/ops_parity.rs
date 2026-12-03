@@ -47,12 +47,8 @@ fn check(bk: &mut common::bake::Bake, lot: &Lot, settings: &Value, c: &Value, la
     };
     strip(&mut got);
     let got = json!({"status": status, "body": got});
-    let want = bk.want(label, || {
-        let mut b = c["body"].clone();
-        strip(&mut b);
-        json!({"status": c["status"], "body": b})
-    });
-    bk.note(label, "POST /api/dashboard/query", &got, &want);
+    let want = bk.want(label);
+    bk.note(label, "POST /api/dashboard/query", &got);
     let (w, g) = (bk.s(&want), bk.s(&got));
     if g["status"] != w["status"] {
         bad.push(format!(
@@ -97,11 +93,7 @@ fn recount_after_refresh(lot: &Lot, o: &Value, bad: &mut Vec<String>) {
 fn operation_answers_like_python() {
     let work = common::work("ops");
     let mut bk = common::bake::Bake::open("ops", &work);
-    bk.pack = true;
     bk.script = Some(("ui_scene.py", vec![work.to_string_lossy().into_owned(), "ops".into()]));
-    // ロールマスタの CSV の見本は版 3.130.0 で program/data から消した（窓は読まない）。焼いた表の場面の宣言と同じにするため、除く並びには残す
-    bk.exclude.extend(["cache", "local", "instance_id", "roll_master.json", "roll_master.csv"]);
-    bk.fid_key = Some("fids");
     let o = bk.table_oracle();
     let settings = o["settings"].clone();
     let lot = Lot::new(work.join("db_cache"));
@@ -138,6 +130,6 @@ fn operation_answers_like_python() {
         total >= 150 && gantt >= 15 && abc >= 20 && fails >= 6 && phased >= 100,
         "組が足りません: {total} 通り・ガント {gantt}・ABC {abc}・失敗 {fails}・段の中 {phased}"
     );
-    bk.finish(&bad);
+    bk.finish();
     assert!(bad.is_empty(), "{} / {total} 通りが食い違いました:\n{}", bad.len(), bad.join("\n"));
 }

@@ -66,18 +66,12 @@ fn search_index_finds_the_same_rows() {
     let dir = common::work("search-index");
     da_core::search_index::set_dir(dir.join("search_index"));
     let db = dir.join("q.sqlite3");
-    let out = std::process::Command::new(std::env::var("TPA_PYTHON").unwrap_or_else(|_| {
-        if cfg!(windows) {
-            "python".into()
-        } else {
-            "python3".into()
-        }
-    }))
-    .arg(common::program().join("tests").join("lotlist_fixture.py"))
-    .arg(&db)
-    .arg("3000")
-    .output()
-    .unwrap();
+    let out = std::process::Command::new(common::python::name())
+        .arg(common::program().join("tests").join("lotlist_fixture.py"))
+        .arg(&db)
+        .arg("3000")
+        .output()
+        .unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let t = "仕掛";
     // 実際の値から語を切り出す（列ごとに先頭の 40 行から、2〜4 字の部分）

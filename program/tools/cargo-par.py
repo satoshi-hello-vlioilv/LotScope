@@ -2,7 +2,7 @@
 
     python program/tools/cargo-par.py [--jobs N] [--no-baked | --only-baked] [--only 本,…]
 
-`cargo test --locked --no-fail-fast`（表だけの形。TPA_NO_PYTHON=1）と同じ試験の実行ファイル（lib・bin・試験の本・test = true の example）を
+`cargo test --locked --no-fail-fast`（表だけの形）と同じ試験の実行ファイル（lib・bin・試験の本・test = true の example）を
 `cargo test --no-run` で組み、本を N 本ずつ（既定はコアの数。4 コアなら 4）並べて流す。cargo test は本を 1 本ずつ順に流し、重い本
 （dash_parity・route_reach・lotlist_parity など）は #[test] が 1 つで 1 コアしか使わないので、並べると計の時間が縮む（測りは採点のファイルの
 self_check_built）。本どうしは別のプロセスで、作業フォルダは本ごとに別（std::process::id や tempdir）なのでぶつからない。
@@ -62,7 +62,7 @@ def main(argv=None):
     ap.add_argument("--only-baked", action="store_true")
     ap.add_argument("--only", default="")
     a = ap.parse_args(argv)
-    env = {**os.environ, "TPA_NO_PYTHON": "1"}
+    env = dict(os.environ)
     t0 = time.time()
     bins = build(env)
     built = time.time() - t0

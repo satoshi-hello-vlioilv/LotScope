@@ -2,6 +2,9 @@
 //! Python は 前の版の試験 test_sysproxy_cases が同じ表を urllib の関数に当てる。env・bypass・choose・pac の事例は posix と nt（Windows）の
 //! 2 つの答えを持ち、どの OS で流しても両方を確かめる（読み方は nt を選ぶ純粋な関数。版 3.117.1 の作った後の直し・割れ 1）。
 
+#[path = "common/python.rs"]
+mod python;
+
 use da_core::sysproxy::{self, Choice, Reg, RegVal, System};
 use serde_json::{json, Value};
 
@@ -135,7 +138,7 @@ fn the_real_registry_reads_like_windows_python() {
          print(json.dumps({{'proxies': [[k, v] for k, v in u.getproxies().items()], 'bypass': {{h: bool(u.proxy_bypass(h)) for h in hosts}}, 'pac': pac}}))",
         note = da_core::sysproxy::PAC_NOTE
     );
-    let py = std::env::var("TPA_PYTHON").unwrap_or_else(|_| "python".into());
+    let py = python::name();
     let out = std::process::Command::new(&py).arg("-c").arg(&script).output().expect("Windows の Python を起こせません");
     assert!(out.status.success(), "Windows の Python: {}", String::from_utf8_lossy(&out.stderr));
     let want: Value = serde_json::from_slice(&out.stdout).unwrap();

@@ -11,12 +11,12 @@
                                             一時フォルダ・ポート・ファイルID）も見る。違えば終了コード 1
     python tools/bless.py --measured フォルダ … [--json] … Windows の測るだけの仕事（.github/workflows/desktop.yml の TPA_MEASURE）が残した記録を読み、
                                             本ごとに「焼いた表（posix）と違う歩」の数と、違う葉の鍵・見本を出す（落とさない。終了コード 0）。
-                                            フォルダは流した形ごと（Python と比べる形・表だけの形〈TPA_NO_PYTHON=1。段 ④ の後の形〉）で、形ごとに別の行で出す。
+                                            フォルダは流した形ごと（記録の form。今の形は表だけの形 table だけ。form の無い前の版の記録は別の行）で出す。
                                             --json は記録そのものを 1 表 1 行（「measure-json| 」で始まる行）でも出す（成果物を取れないときは仕事の記録から読む）。
                                             焼いた表の一覧と比べ、形ごとに「記録の無い表 n（名前）」も出す（--skip-test 試験,… で流さなかった試験だけが焼く表は除く）
     python tools/bless.py --from-log 記録 出力フォルダ … 仕事の記録（--json の行）から測りの記録を <出力フォルダ>/<形>/<表>.json に戻す（読めなかった行の数も言う）
     python tools/bless.py --no-python --all --skip-test 試験,… … Python 無しの形で流すが、名前を挙げた試験は流さない（Windows の測り: route_reach は長い）
-    python tools/bless.py --scope 道の型 本 … … 範囲を宣言して焼き直す（TPA_NO_PYTHON=1・TPA_BLESS=道の型）。範囲の外が変わったら書かない
+    python tools/bless.py --scope 道の型 本 … … 範囲を宣言して焼き直す（TPA_BLESS=道の型）。範囲の外が変わったら書かない（範囲の外の答えは、許す幅の内なら前の答えのまま書く）
     python tools/bless.py --nonbook-args … … 焼いた本の試験でない窓の試験を流す cargo test の引数（--lib --bins --test …。版 3.118.0。Windows の CI）
     python tools/bless.py --no-python --all --windows table|measure … … Windows の表だけの形で、books.json の windows の札が table の本だけ・
                                             measure の本だけを流す（版 3.117.3。desktop.yml は table の本を落とす段・measure の本を測るだけの段に分ける）
@@ -406,7 +406,7 @@ def tests_of(books):
 
 
 def nonbook_args():
-    """焼いた本の試験でない窓の試験を流す cargo test の引数（版 3.118.0。Windows の CI が表だけの形〈TPA_NO_PYTHON=1〉で、札が measure の本を
+    """焼いた本の試験でない窓の試験を流す cargo test の引数（版 3.118.0。Windows の CI が表だけの形で、札が measure の本を
     落とさずにほかの試験を流すため: --lib --bins と、本の試験でない desktop/tests/*.rs の --test）"""
     books = set(tests_of(BOOKS))
     rest = sorted(p.stem for p in (DESKTOP / "tests").glob("*.rs") if p.stem not in books)
@@ -629,11 +629,14 @@ def z_lines(m):
     import zlib
     data = base64.b64encode(zlib.compress(json.dumps(m, ensure_ascii=False, separators=(",", ":")).encode("utf-8"), 9)).decode("ascii")
     parts = [data[i:i + Z_CHUNK] for i in range(0, len(data), Z_CHUNK)] or [""]
-    head = f"{m.get('file', '?')}|{m.get('form', 'python')}"
+    head = f"{m.get('file', '?')}|{m.get('form', UNTAGGED)}"
     return [f"{JSON_Z}{head} {i + 1}/{len(parts)} {c}" for i, c in enumerate(parts)]
 
 
-FORMS = {"python": "Python と比べる形（その PC の Python が場面を作る）", "table": "表だけの形（TPA_NO_PYTHON=1。表の宣言から場面を作る。段 ④ の後の形）"}
+# 記録の形（記録の form）。今の窓が書くのは table だけ（版 3.131.0 で Python と比べる形を消した）。form の無い記録は版 3.117.0 より前の
+# 記録（Python と比べる形）なので、表だけの形と見なさずに別の行で出す（--take-nt は取り込まない）
+UNTAGGED = "untagged"
+FORMS = {"table": "表だけの形（表の宣言から場面を作る。段 ④ の後の形）", UNTAGGED: "形の無い前の版の記録（表だけの形と見なさない）"}
 JSON_LINE = "measure-json| "
 
 
@@ -644,7 +647,7 @@ def expected_tables(skip=()):
 
 def measured(folders, as_json=False, skip=()):
     """測るだけの仕事の記録（desktop/tests/common/bake.rs が TPA_MEASURE のフォルダに書いた <表>.json）のまとめ。落とさない。
-    フォルダは流した形ごと（記録の form: python・table）。形ごとに別の行で出す（版 3.117.0）。
+    フォルダは流した形ごと（記録の form: table。form の無い前の版の記録は untagged）。形ごとに別の行で出す（版 3.117.0）。
     焼いた表の一覧と比べ、記録の無い表（段が上限で切れた・試験が Bake を開く前に落ちた）を名前で出す（版 3.117.0 の作った後の直し・割れ 3。
     skip は流さなかった試験〈--skip-test〉で、その試験だけが焼く本の表は数えない）"""
     want = expected_tables(skip)
@@ -655,7 +658,7 @@ def measured(folders, as_json=False, skip=()):
             continue
         # 表だけの形で札が table の本（Windows でも表と比べて落とす本。版 3.117.3）は測りの記録を書かない
         tabled = {n for n, b in tables().items() if BOOKS.get(b, {}).get("windows") == "table"}
-        form_of = {json.loads(f.read_text(encoding="utf-8")).get("form", "python") for f in files[:1]} if files else set()
+        form_of = {json.loads(f.read_text(encoding="utf-8")).get("form", UNTAGGED) for f in files[:1]} if files else set()
         absent = [n for n in want if n not in {f.stem for f in files} and not ("table" in form_of and n in tabled)]
         steps = differ = unanswered = 0
         noscene, cut_short, forms = [], [], set()
@@ -666,7 +669,7 @@ def measured(folders, as_json=False, skip=()):
             except ValueError as e:
                 rows.append(f"{f.stem}: 記録が読めません（{e}）")
                 continue
-            forms.add(m.get("form", "python"))
+            forms.add(m.get("form", UNTAGGED))
             d = m.get("differing", [])
             steps += m.get("steps", 0)
             differ += len(d)
@@ -730,7 +733,7 @@ def from_log(log, out):
             continue
         recs.append(m)
     for m in recs:
-        d = Path(out) / m.get("form", "python")
+        d = Path(out) / m.get("form", UNTAGGED)
         d.mkdir(parents=True, exist_ok=True)
         (d / f"{m['file']}.json").write_text(json.dumps(m, ensure_ascii=False, indent=1), encoding="utf-8")
         n += 1
@@ -941,7 +944,7 @@ def main():
         books = [b for b in books if BOOKS[b].get("windows", "measure") == windows]
     if args[0] == "--scope":
         scope, books = args[1], args[2:]
-        sys.exit(cargo(tests_of(books), {"TPA_NO_PYTHON": "1", "TPA_BLESS": scope}))
+        sys.exit(cargo(tests_of(books), {"TPA_BLESS": scope}))
     unknown = [b for b in books if b not in BOOKS or not baked(b)]
     if unknown:
         sys.exit(f"焼く本ではありません: {unknown}")
@@ -959,7 +962,7 @@ def main():
         # 表だけの形＝program/app を使わない形（独立の答え tools/*-truth.py・作り物の標準の Python は残す）
         skipped = Path(os.environ.get("CARGO_TARGET_DIR", DESKTOP / "target")) / "tmp" / "frozen-skipped.txt"
         skipped.unlink(missing_ok=True)
-        env = {"TPA_NO_PYTHON": "1"}
+        env = {}
         # --as-windows（版 3.117.3 の作った後の直し・割れ 2）: Linux の上で Windows の形（TPA_BAKE_OS=nt。nt の表の読み方・札・作れない物の数え方は
         # 本番と同じ）。答えは Linux の窓の答えなので、--windows table（札が table の本）と一緒に流す（check-all の段 nt-shape）
         if "--as-windows" in args:

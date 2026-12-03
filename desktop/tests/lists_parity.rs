@@ -28,10 +28,7 @@ fn py(v: &Value) -> Py<'_> {
 fn work_and_source_lists_answer_like_python() {
     let work = common::work("lists");
     let mut bk = common::bake::Bake::open("lists", &work);
-    bk.pack = true;
     bk.script = Some(("lists_scene.py", vec![work.to_string_lossy().into_owned()]));
-    // Python が作った結合の答え（joins_py・joiner_py）は場面に入れない
-    bk.exclude.extend(["joins_py", "joiner_py"]);
     // Python の答え（expected・結合の expected）は表の問い合わせに持たない（表は窓の答えを answers に持つ）
     let o = bk.table_oracle();
     let today = NaiveDate::parse_from_str(o["today"].as_str().unwrap(), "%Y-%m-%d").unwrap();
@@ -81,8 +78,8 @@ fn work_and_source_lists_answer_like_python() {
             Err(e) => json!({"error": e}),
         };
         let key = format!("#{i}");
-        let want = bk.want(&key, || o["expected"][i].clone());
-        bk.note(&key, "list", &got, &want);
+        let want = bk.want(&key);
+        bk.note(&key, "list", &got);
         grouped += usize::from(want["ok"]["work"]["buckets"].as_array().is_some_and(|b| !b.is_empty()));
         if let Some(d) = common::diff(&bk.s(&want), &bk.s(&got), "") {
             bad.push(format!("#{i} {case}: {d}"));
@@ -111,13 +108,7 @@ fn work_and_source_lists_answer_like_python() {
     let mut failed = 0;
     for (i, j) in joins.iter().enumerate() {
         let key = format!("結合 #{i}");
-        let want = bk.want(&key, || {
-            let mut w = j["expected"].clone();
-            if let Some(n) = w["name"].as_str() {
-                w["name"] = json!(name_re.replace(n, "${1}_<指紋>${2}"));
-            }
-            w
-        });
+        let want = bk.want(&key);
         // 結合の基は小さい物（lists_scene の quality_s・wip_s）
         let base = std::path::PathBuf::from(o["dbs"][format!("{}_s", j["base"].as_str().unwrap())].as_str().unwrap());
         let items = Join::list(&j["items"]);
@@ -165,13 +156,13 @@ fn work_and_source_lists_answer_like_python() {
                 json!({"stats": stats, "columns": cols, "rows": rows, "name": name_re.replace(&name, "${1}_<指紋>${2}")})
             }
         };
-        bk.note(&key, "join", &got, &want);
+        bk.note(&key, "join", &got);
         if let Some(d) = common::diff(&bk.s(&want), &bk.s(&got), "") {
             bad.push(format!("結合 #{i}: {d}"));
         }
     }
     assert!(failed >= 2, "結合の失敗の事例が足りません: {failed}");
     let _ = std::fs::remove_dir_all(&work);
-    bk.finish(&bad);
+    bk.finish();
     assert!(bad.is_empty(), "{} 通りが食い違いました:\n{}", bad.len(), bad.join("\n"));
 }

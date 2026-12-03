@@ -20,7 +20,7 @@
 //!   7 札を待つ間は、ダッシュボードの待ちの段（progress.rs。?ask=）に写した・読んだ設備 n/m で載せる
 //!   SQLite の英語の誤りの字は答えを変えない（日本語に読み替えるかは分からない）
 //!
-//! 窓が答えない（製品では 503）形（Python と同じ字にできない・Python も落ちる形）: ?engine=python・窓の束の設定や一覧の材料を組めない・
+//! 窓が答えない（製品では 503）形（Python と同じ字にできない・Python も落ちる形）: 窓の束の設定や一覧の材料を組めない・
 //! 窓が同じに読めない本文（NaN・Infinity・大きな数など: master_rows::unreadable）・表でない本文（並び・数・字。Python は 500）・
 //! 字でない欄（source・equip・key・base・place など。Python は str() の字にするか落ちる）・字でない設備の並び・
 //! スケジュールを窓が答えない形（panel_parts の Ok(None)）・道の鍵に百分率符号・結合の決まりの窓の読めない形（sources_write の Delegate）・

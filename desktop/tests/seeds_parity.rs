@@ -30,8 +30,6 @@ fn the_window_leaves_the_same_files_as_python() {
     let base = common::work("seeds-parity");
     // 場面の置き場は窓が事例の表の走らせる形（run）から作る（seeds_store）ので、宣言には持たない（答え合わせ役の作業フォルダ oracle は除く）
     let mut bk = common::bake::Bake::open("seeds", &base);
-    bk.exclude.push("oracle");
-    (bk.strip, bk.strip_in) = (vec!["applied".into(), "files".into()], vec!["run"]);
     let oracle = bk.table_oracle();
     let scenes = oracle["scenarios"].as_array().unwrap();
     assert!(scenes.len() >= 11, "事例の表の 8 と足した 3");
@@ -41,18 +39,18 @@ fn the_window_leaves_the_same_files_as_python() {
         let root = base.join(format!("{i}-rs"));
         let store = common::seeds_store(&root, run, "rs");
         let o = seeds::run(&store, &|_: Duration| {});
-        let w = bk.want(name, || json!({"applied": sc["applied"], "files": sc["files"]}));
+        let w = bk.want(name);
         assert_eq!(json!(o.applied), w["applied"], "{name}: 当てた初期値");
         let mut rs = Value::Object(common::seeds_files(&root, run));
         let mut py = w["files"].clone();
         mask(&mut rs);
         mask(&mut py);
-        bk.note(name, "seeds", &json!({"applied": o.applied, "files": rs}), &json!({"applied": w["applied"], "files": py}));
+        bk.note(name, "seeds", &json!({"applied": o.applied, "files": rs}));
         if let Some(d) = common::diff(&bk.s(&py), &bk.s(&rs), name) {
             panic!("{name}: 終わった後のファイルが Python と違う: {d}");
         }
     }
-    bk.finish(&[]);
+    bk.finish();
     let _ = std::fs::remove_dir_all(&base);
 }
 
@@ -144,12 +142,10 @@ fn settings_the_window_cannot_bundle_still_get_the_same_seeds_as_python() {
     // Python が空の共有に当てた形（答えの元の最初の場面）と同じ
     let base = common::work("seeds-cfg");
     let mut bk = common::bake::Bake::open_part("seeds", "cfg", &base);
-    bk.exclude.push("oracle");
-    (bk.strip, bk.strip_in) = (vec!["applied".into(), "files".into()], vec!["run"]);
     let oracle = bk.table_oracle();
     let first = &oracle["scenarios"][0];
     assert!(first["name"].as_str().unwrap().contains("空の共有"));
-    let first = bk.want("空の共有", || json!({"applied": first["applied"], "files": first["files"]}));
+    let first = bk.want("空の共有");
     let mut py = first["files"].clone();
     mask(&mut py);
     for (i, extra) in ["NaN", "Infinity", "100000000000000000000"].iter().enumerate() {
@@ -175,12 +171,7 @@ fn settings_the_window_cannot_bundle_still_get_the_same_seeds_as_python() {
                     .map(|n| (n.to_string(), v[*n].clone()))
                     .collect()
             };
-            bk.note(
-                "空の共有",
-                "seeds",
-                &json!({"applied": o.applied, "files": four(&rs)}),
-                &json!({"applied": first["applied"], "files": four(&py)}),
-            );
+            bk.note("空の共有", "seeds", &json!({"applied": o.applied, "files": four(&rs)}));
         }
         let (py, rs) = (bk.s(&py), bk.s(&rs));
         for name in ["app_seeds", "equipment_master", "access_permissions", "conversions"] {
@@ -189,6 +180,6 @@ fn settings_the_window_cannot_bundle_still_get_the_same_seeds_as_python() {
             }
         }
     }
-    bk.finish(&[]);
+    bk.finish();
     let _ = std::fs::remove_dir_all(&base);
 }

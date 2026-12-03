@@ -1,5 +1,5 @@
 {
- "about": "焼いた本 35 本の行き先（版 3.117.0。版 3.119.0〈段 ⑤〉で答え合わせ役〈Python の道〉と keep の本を消した）。phase: 3.115.0〜3.117.2 は窓が焼いた表で比べる本（焼いた版。理由は why。段 ④ の入口までを小さい版 4 つに刻む: 3.117.0 起こしたままの相手と equipgroups・lotdsp／3.117.1 ③-6 と schedule／3.117.2 場面の台本と pivot・routes・dashboard・ops／3.117.3 Windows の切り替えと凍らせる写し。段 ④ の入口の採点の記録は版 3.119.0 で片付けた）。sources は焼いた時の指紋を取る元（tools/bless.py --check が今の元と比べる。版 3.119.0 から消した答え合わせ役は入れない: 残るのは場面の台本・作り物・画面の型など）。maxMB は表の大きさの上限（UTF-8 のバイト。無ければ 1.5 MB。大きい本は理由を why に書く）。bakedPhases は焼いてある版の並び（tools/bless.py・tools/ci-shape.py・tests/test_baked_tables.py はここから読む。版 3.117.0 の作った後の直し: 前は 3 か所に同じ並びを書いた）。sceneTimesWhy は、場面のファイルの更新時刻が今から 10 分より離れていてよい理由（無い本でそういうファイルがあれば bless.py --check が知らせる: 取り出しのファイルの時刻を写していないか）。windows（版 3.117.3）は Windows の表だけの形（TPA_NO_PYTHON=1。表の宣言から場面を作る段 ④ の後の形）の札: table は焼いた表（posix の答えに tests/baked/nt/<表>.json の Windows の上書きを重ねた形）と比べて落とす本、measure はまだ測るだけの本（Windows の CI の測りの記録を tools/bless.py --take-nt で取り込むと table になる）",
+ "about": "焼いた本 35 本の行き先（版 3.117.0。版 3.119.0〈段 ⑤〉で答え合わせ役〈Python の道〉と keep の本を消した）。phase: 3.115.0〜3.117.2 は窓が焼いた表で比べる本（焼いた版。理由は why。段 ④ の入口までを小さい版 4 つに刻む: 3.117.0 起こしたままの相手と equipgroups・lotdsp／3.117.1 ③-6 と schedule／3.117.2 場面の台本と pivot・routes・dashboard・ops／3.117.3 Windows の切り替えと凍らせる写し。段 ④ の入口の採点の記録は版 3.119.0 で片付けた）。sources は焼いた時の指紋を取る元（tools/bless.py --check が今の元と比べる。版 3.119.0 から消した答え合わせ役は入れない: 残るのは場面の台本・作り物・画面の型など）。maxMB は表の大きさの上限（UTF-8 のバイト。無ければ 1.5 MB。大きい本は理由を why に書く）。bakedPhases は焼いてある版の並び（tools/bless.py・tools/ci-shape.py・tests/test_baked_tables.py はここから読む。版 3.117.0 の作った後の直し: 前は 3 か所に同じ並びを書いた）。sceneTimesWhy は、場面のファイルの更新時刻が今から 10 分より離れていてよい理由（無い本でそういうファイルがあれば bless.py --check が知らせる: 取り出しのファイルの時刻を写していないか）。windows（版 3.117.3）は Windows の表だけの形（表の宣言から場面を作る段 ④ の後の形）の札: table は焼いた表（posix の答えに tests/baked/nt/<表>.json の Windows の上書きを重ねた形）と比べて落とす本、measure はまだ測るだけの本（Windows の CI の測りの記録を tools/bless.py --take-nt で取り込むと table になる）",
  "bakedPhases": [
   "3.115.0",
   "3.116.0",
@@ -329,7 +329,7 @@
     "tests/scene_files.py"
    ],
    "maxMB": 9.0,
-   "why": "詰めた形で全部の答えを焼く（2 乗は C の pow のまま。利用者の決め 2026-11-18）。乱数の事例は Python とは 160 件を比べ、表には 40 件。人の事例の表 calc_cases.json（test_calculator の手で確かめた値）が第 2 の線。Windows で最後の桁が違う歩は測るだけの仕事が数える"
+   "why": "詰めた形で全部の答えを焼く（2 乗は C の pow のまま。利用者の決め 2026-11-18）。乱数の事例は版 3.132.0 から場面ごとに 0〜4 と 2・24・29（前は 40 件。Windows の上書き nt/calc.json の当たる 2・24・29 を残す）。変異の記録（版 3.132.0）: src/calc.rs の伸びの式の / t / 1000.0 を / (t * 1000.0) にすると、残した乱数 17 件すべてが食い違って落ちる。人の事例の表 calc_cases.json（test_calculator の手で確かめた値）が第 2 の線。Windows で最後の桁が違う歩は測るだけの仕事が数える"
   },
   "lists": {
    "phase": "3.116.0",

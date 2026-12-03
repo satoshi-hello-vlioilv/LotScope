@@ -984,7 +984,7 @@ fn gated((parent, name): (String, String), rule: &str, cwd: &Path) -> Result<(St
     Ok((v.remove("parent").unwrap_or_default(), v.remove("name").unwrap_or_default()))
 }
 
-/// 4 本の答え。None は 答えない（製品では 503）（?engine=python は Lot の入口が断る: lot::refuses_old_engine。版 3.131.0）
+/// 4 本の答え。None は 答えない（製品では 503）
 pub fn handle(
     route: Route,
     body: &[u8],

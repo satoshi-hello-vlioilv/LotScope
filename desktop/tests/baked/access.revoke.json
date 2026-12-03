@@ -355,6 +355,7 @@
   "now": "2026-11-03T10:00:00.250000"
  },
  "os": "posix",
+ "parts": {},
  "routes": {
   "-NaN は読めない": "revoke",
   "1NaN は読めない": "revoke",

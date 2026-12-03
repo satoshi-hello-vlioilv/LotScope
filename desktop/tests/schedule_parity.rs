@@ -134,21 +134,14 @@ fn req_view(r: &Value) -> Value {
 }
 
 #[test]
-fn schedule_matches_python() {
+fn schedule_matches_table() {
     let base = common::work("schedule-parity");
-    // 版 3.117.1: 窓の答えを焼いた表（tests/baked/schedule.json）に持つ。Python 無しの形（TPA_NO_PYTHON=1）では、場面を表の宣言から作り、
+    // 版 3.117.1: 窓の答えを焼いた表（tests/baked/schedule.json）に持つ。表だけの形では、場面を表の宣言から作り、
     // 作り物（CM3・https・プロキシ）は app を import しない台本（program/tests/fakes_serve.py schedule）を起こしたままにして、焼いた答えと比べる
     let mut bk = common::bake::Bake::open("schedule", &base);
-    bk.pack = true;
-    // 表の問い合わせに Python の答えを持たない（歩の状態と本文・置いたファイル・CM3 とプロキシが受けた要求。窓の答えは answers に持つ）
-    bk.strip = ["status", "json", "files", "requests", "proxylog"].iter().map(|s| s.to_string()).collect();
-    bk.strip_in = vec!["method", "name"];
     // Python 無しの形の作り物の仕掛の SQLite（届く場面の予定の元。台本が lotlist_fixture で作る。答え合わせ役は場面の LOTNOW.sqlite3 を使う）
     let fake_wip = base.join("fakes").join("wip.sqlite3");
     bk.fakes = Some(("fakes_serve.py", vec!["schedule".to_string(), fake_wip.to_string_lossy().into_owned()]));
-    bk.exclude.push("fakes");
-    // 答え合わせ役の答えの上の段の作り物のポート（流すたびに変わる。URL は名前つきの @URL で持つ）
-    bk.drop.push("port");
     let (live, oracle) = bk.live_table();
     let mut live = live.expect("作り物の CM3 を起こしたままにする相手");
     common::trust_test_ca();
@@ -193,9 +186,9 @@ fn schedule_matches_python() {
                 ok_lists += 1;
             }
             let key = format!("{name} #{i}");
-            let w = bk.want_step(&key, st);
+            let w = bk.want_step(&key);
             let (want, got) = (norm(&w.1, rs, py), norm(&relay(&v), rs, py));
-            bk.note_step(&key, st, status, &got, &(w.0, want.clone()));
+            bk.note_step(&key, st, status, &got);
             let (want, got) = (bk.s(&want), bk.s(&got));
             if status as i64 != w.0 || common::diff(&want, &got, "").is_some() {
                 bad.push(format!(
@@ -226,9 +219,9 @@ fn schedule_matches_python() {
             )
         };
         let fkey = format!("{name} ファイル");
-        let fp = bk.want(&fkey, || view(sc["files"].as_object().unwrap()));
+        let fp = bk.want(&fkey);
         let fr = view(relay(&Value::Object(files(Path::new(rs)))).as_object().unwrap());
-        bk.note_files(&fkey, &fr, &fp);
+        bk.note_files(&fkey, &fr);
         let (fp, fr) = (bk.s(&fp).as_object().cloned().unwrap_or_default(), bk.s(&fr).as_object().cloned().unwrap_or_default());
         let keys = |m: &Map<String, Value>| m.keys().cloned().collect::<Vec<_>>();
         if keys(&fp) != keys(&fr) {
@@ -248,9 +241,9 @@ fn schedule_matches_python() {
             Value::Array(out)
         };
         let pkey = format!("{name} プロキシが受けた要求");
-        let pw = bk.want(&pkey, || plv(&sc["proxylog"]));
+        let pw = bk.want(&pkey);
         let pg = plv(&live.ask("proxylog relay_rs"));
-        bk.note_files(&pkey, &pg, &pw);
+        bk.note_files(&pkey, &pg);
         if bk.s(&pg) != bk.s(&pw) {
             bad.push(format!("{name}: プロキシが受けた要求 Python {pw} / 窓 {pg}"));
         }
@@ -265,10 +258,10 @@ fn schedule_matches_python() {
                 Value::Array(v.into_iter().map(|x| x.2).collect::<Vec<_>>())
             };
             let rkey = format!("{name} CM3 への要求");
-            let pr = bk.want(&rkey, || sorted(sc["requests"].as_array().unwrap().iter().map(req_view).collect()));
+            let pr = bk.want(&rkey);
             let wr =
                 sorted(live.ask(&format!("requests rs {scene}")).as_array().cloned().unwrap_or_default().iter().map(req_view).collect());
-            bk.note_files(&rkey, &wr, &pr);
+            bk.note_files(&rkey, &wr);
             let (pr, wr) = (bk.s(&pr).as_array().cloned().unwrap_or_default(), bk.s(&wr).as_array().cloned().unwrap_or_default());
             req_cmp += pr.len();
             if wr != pr {
@@ -327,7 +320,7 @@ fn schedule_matches_python() {
     no_resign(&base, change, &mut live, &mut bad);
     drop(live);
     unsafe { std::env::remove_var("TRANSFER_APP_CONFIG") };
-    bk.finish(&bad);
+    bk.finish();
     let _ = std::fs::remove_dir_all(&base);
     assert!(bad.is_empty(), "{} 件の食い違い:\n{}", bad.len(), bad.join("\n"));
 }

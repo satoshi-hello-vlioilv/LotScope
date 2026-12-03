@@ -1,7 +1,7 @@
 //! マスタの置き場の 4 本（src/master_place.rs の handle・plan・move_to・status）が Python の道（前の版の masters の GET /api/masters/status・
 //! 前の版の settings の GET /api/masters/place・POST place/check・move と 前の版の master_place）と同じ答えか（版 3.101.0）。
 //! 前の版の答え合わせ役 place が場面ごとに同じ中身のフォルダを 3 つ（py・rs・pd）作り、py に Python の道で問い合わせの並びを当てる。
-//! ここでは rs に同じ並びを窓の道（Lot::place_route と同じ順: ?engine=python → 道 → move は門番 → plan → 写して切り替える）で当て、
+//! ここでは rs に同じ並びを窓の道（Lot::place_route と同じ順: 道 → move は門番 → plan → 写して切り替える）で当て、
 //! 1 歩ごとの答え（状態・本文。断る言葉も 1 字まで）と、終わった後のフォルダの中身（引っ越し先のマスタ・利用状況の記録・前の置き場の印・
 //! この PC の覚え・写し）を突き合わせる。窓が答えない（製品では 503）歩（delegates）は、窓が答えないことを見る。
 //! 比べない所: 場面のフォルダの道（@ROOT にそろえる）・時刻（<時刻>）・一時フォルダの名前の印。
@@ -118,7 +118,7 @@ fn listing(root: &Path) -> Map<String, Value> {
 
 /// 独立の答え（tools/place-truth.py）に尋ねる
 fn truth(args: &[&str]) -> Value {
-    // 独立の答えは app を import しない標準の Python の台本（TPA_NO_PYTHON でも要る。無ければ分かる言葉で落とす）
+    // 独立の答えは app を import しない標準の Python の台本（無ければ分かる言葉で落とす）
     let py = common::bake::stdlib_python();
     let out = std::process::Command::new(&py)
         .arg(common::program().join("tools").join("place-truth.py"))
@@ -168,8 +168,6 @@ fn answer(conf: &Value, store: &Arc<Store>, st: &Value, root: &str) -> Option<(u
     // 書く道の本文の門（版 3.104.0。本物の道 Lot::handle_body と同じく部品より先）
     let r = match common::gate(method, path, body.as_bytes()) {
         Err(a) => Some(a),
-        // 前の版の比べる口（?engine=python）は窓の入口の 1 か所の決め（lot::old_engine・refuses_old_engine。版 3.131.0）で断る
-        Ok(_) if da_core::lot::old_engine(st["query"].as_str().unwrap_or("")) && da_core::lot::refuses_old_engine(method, path) => None,
         Ok(b) => handle(route, &b, store, &local, &me, &common::program()),
     };
     if st["revoke"] == true {
@@ -187,19 +185,16 @@ fn follow(conf: &mut Value, rs: &Path) {
 }
 
 #[test]
-fn master_place_matches_python() {
+fn master_place_matches_table() {
     let _one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let base = common::work("place");
     let mut bk = common::bake::Bake::open("place", &base);
-    bk.strip = ["status", "json", "files"].map(String::from).to_vec();
-    bk.strip_in = vec!["method", "roots", "follow"];
-    bk.drop = vec!["rootUser", "root"];
     let oracle = bk.table_oracle();
     let mut bad = vec![];
     let (mut steps, mut delegated, mut moved) = (0, 0, 0);
     for sc in oracle["scenarios"].as_array().unwrap() {
         let name = sc["name"].as_str().unwrap();
-        let (py, rs) = (sc["roots"]["py"].as_str().unwrap(), sc["roots"]["rs"].as_str().unwrap());
+        let rs = sc["roots"]["rs"].as_str().unwrap();
         let mut conf = sc["conf"].clone();
         let mut store = store_of(&conf);
         for (i, st) in sc["steps"].as_array().unwrap().iter().enumerate() {
@@ -224,7 +219,7 @@ fn master_place_matches_python() {
                 continue;
             };
             let key = format!("{name} #{i}");
-            let w = bk.want_step(&key, &json!({"status": st["status"], "json": norm(&st["json"], py)}));
+            let w = bk.want_step(&key);
             let (want, gotn) = (bk.s(&w.1), bk.s(&norm(&got, rs)));
             let (want, gotn) = same_lock_wait(&want, &gotn).unwrap_or((want, gotn));
             // 焼いた表は錠の秒を伏せてある（「<秒>」）。窓の秒も錠の長さの内なら伏せる
@@ -240,7 +235,7 @@ fn master_place_matches_python() {
                 }
                 _ => gotn,
             };
-            bk.note_step(&key, st, status, &gotn, &(w.0, want.clone()));
+            bk.note_step(&key, st, status, &gotn);
             if status as i64 != w.0 || common::diff(&want, &gotn, "").is_some() {
                 bad.push(format!(
                     "{name} [{i}] {} {} {}: {}\n  Python {} {want}\n  窓     {status} {gotn}",
@@ -284,9 +279,9 @@ fn master_place_matches_python() {
         }
         let got = listing(Path::new(rs));
         let fkey = format!("{name} ファイル");
-        let want = bk.want(&fkey, || norm(&sc["files"], py));
+        let want = bk.want(&fkey);
         let gotn = norm(&Value::Object(got), rs);
-        bk.note(&fkey, "files", &gotn, &want);
+        bk.note(&fkey, "files", &gotn);
         let (gotn, wantn) = (bk.s(&gotn), bk.s(&want));
         let (g, w) = (gotn.as_object().unwrap(), wantn.as_object().unwrap());
         for k in g.keys().filter(|k| k.contains(".tmp-") || k.contains(".probe-") || k.ends_with("master.lock.json")) {
@@ -305,7 +300,7 @@ fn master_place_matches_python() {
     // 版 3.114.0 の作った後の直し: 相対の道の 4 歩・名前が誤りの 3 歩と、空白だけの上のフォルダを Windows でも
     let min_steps = if cfg!(windows) { 74 } else { 76 };
     assert!(steps >= min_steps && moved >= 4, "歩が少ない: {steps}・{delegated}・{moved}");
-    bk.finish(&bad);
+    bk.finish();
     let _ = std::fs::remove_dir_all(&base);
     assert!(bad.is_empty(), "{} 件の食い違い:\n{}", bad.len(), bad.join("\n"));
 }

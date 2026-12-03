@@ -58,11 +58,7 @@ fn fail_of(e: &Fail) -> Value {
 fn pivot_answers_like_python() {
     let work = common::work("pivot");
     let mut bk = common::bake::Bake::open("pivot", &work);
-    bk.pack = true;
     bk.script = Some(("ui_scene.py", vec![work.to_string_lossy().into_owned(), "pivot".into()]));
-    // ロールマスタの CSV の見本は版 3.130.0 で program/data から消した（窓は読まない）。焼いた表の場面の宣言と同じにするため、除く並びには残す
-    bk.exclude.extend(["cache", "local", "instance_id", "roll_master.json", "roll_master.csv"]);
-    bk.fid_key = Some("fids");
     let o = bk.table_oracle();
     let now = NaiveDateTime::parse_from_str(o["now"].as_str().unwrap(), "%Y-%m-%d %H:%M:%S").unwrap();
     let conv = Arc::new(Tables::from_json(&Value::Null));
@@ -110,12 +106,8 @@ fn pivot_answers_like_python() {
             Err(e) => fail_of(&e),
         };
         let key = format!("#{i} {name}");
-        let want = bk.want(&key, || match (c.get("answer"), c.get("fail")) {
-            (Some(w), _) => json!({"answer": w}),
-            (_, Some(f)) => json!({"fail": f}),
-            _ => json!({}),
-        });
-        bk.note(&key, "query_many", &got, &want);
+        let want = bk.want(&key);
+        bk.note(&key, "query_many", &got);
         answered += want.get("answer").is_some() as usize;
         failed += want.get("fail").is_some() as usize;
         let (want, got) = (bk.s(&want), bk.s(&got));
@@ -140,11 +132,8 @@ fn pivot_answers_like_python() {
             Err(e) => json!({"fail": format!("{e:?}")}),
         };
         let key = format!("カラムの札 #{i}");
-        let want = bk.want(&key, || match f.get("answer") {
-            Some(w) => json!({"answer": w}),
-            None => json!({"fail": f["fail"]}),
-        });
-        bk.note(&key, "fields", &got, &want);
+        let want = bk.want(&key);
+        bk.note(&key, "fields", &got);
         calc_field |= want["answer"]["fields"].as_array().is_some_and(|x| x.iter().any(|c| c["calc"] == true));
         let (want, got) = (bk.s(&want), bk.s(&got));
         if want.get("answer").is_none() || got.get("answer").is_none() {
@@ -164,12 +153,8 @@ fn pivot_answers_like_python() {
             Ok(Some(e)) => json!({"v": e.apply(v)}),
         };
         let key = format!("値の計算 #{i}");
-        let want = bk.want(&key, || match x[2].as_str() {
-            Some("err") => json!({"err": x.get(3).cloned().unwrap_or(Value::Null)}),
-            Some("none") => json!({"none": true}),
-            _ => json!({"v": x[2]}),
-        });
-        bk.note(&key, "num_expr", &got, &want);
+        let want = bk.want(&key);
+        bk.note(&key, "num_expr", &got);
         let same = match (&got["v"], &want["v"]) {
             (Value::Null, Value::Null) => {
                 // 失敗の言葉は Python が言葉を添えた時だけ比べる
@@ -189,6 +174,6 @@ fn pivot_answers_like_python() {
     }
     assert!(n >= 200, "値の計算の事例が足りません: {n}");
     let _ = std::fs::remove_dir_all(&work);
-    bk.finish(&bad);
+    bk.finish();
     assert!(bad.is_empty(), "{} 通りが食い違いました:\n{}", bad.len(), bad.join("\n"));
 }

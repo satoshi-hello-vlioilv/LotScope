@@ -232,7 +232,7 @@ class BakedTables(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):      # 「NG dump」（試験の実行ファイルでないので test result が無い）は出さない
                 ci.run_shape("nopy", {"dump": str(dump)}, tmp, False)
             text = (tmp / "nopy-dump.log").read_text(encoding="utf-8")
-            for want in ("http_proxy=http://127.0.0.1:9", "HTTPS_PROXY=http://127.0.0.1:9", "no_proxy=", "LANG=C", "TPA_NO_PYTHON=1",
+            for want in ("http_proxy=http://127.0.0.1:9", "HTTPS_PROXY=http://127.0.0.1:9", "no_proxy=", "LANG=C",
                          "umask=0077", "host=ci-shape-host", "TZ=Asia/Tokyo"):
                 self.assertIn(want + "\n", text)
             self.assertRegex(text, r"SSL_CERT_FILE=\S+/empty-cert\.pem\n")
@@ -246,13 +246,13 @@ class BakedTables(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
     def test_the_windows_measure_summary_reads_the_records(self):
-        """Windows の測るだけの仕事の記録のまとめ（bless.py --measured。落とさない）。流した形（Python と比べる形・表だけの形）ごとに
-        別の行で出し、--json の行（仕事の記録）から記録を戻せる（版 3.117.0）"""
+        """Windows の測るだけの仕事の記録のまとめ（bless.py --measured。落とさない）。流した形（表だけの形 table・form の無い前の版の記録）ごとに
+        別の行で出し、--json の行（仕事の記録）から記録を戻せる（版 3.117.0。版 3.132.0 から form の無い記録は表だけの形と見なさない）"""
         import contextlib
         import io
         tmp = Path(tempfile.mkdtemp())
         try:
-            py, tab = tmp / "py", tmp / "table"
+            py, tab = tmp / "old", tmp / "table"
             py.mkdir()
             tab.mkdir()
             (py / "calc.json").write_text(json.dumps({"file": "calc", "os": "windows", "steps": 3, "tableSteps": 3, "missing": [], "differing": [
@@ -267,8 +267,8 @@ class BakedTables(unittest.TestCase):
             text = out.getvalue()
             self.assertIn("calc（windows）: 歩 3・表と違う歩 1", text)
             self.assertIn("total_off_front_m×1", text)
-            self.assertIn("計（Python と比べる形（その PC の Python が場面を作る））: 表 1 つ・歩 3・焼いた表（posix）と違う歩 1・表にあって答えない歩 0・場面を作れなかった表 0", text)
-            self.assertIn("計（表だけの形（TPA_NO_PYTHON=1。表の宣言から場面を作る。段 ④ の後の形））: 表 2 つ・歩 3・焼いた表（posix）と違う歩 0・"
+            self.assertIn("計（形の無い前の版の記録（表だけの形と見なさない））: 表 1 つ・歩 3・焼いた表（posix）と違う歩 1・表にあって答えない歩 0・場面を作れなかった表 0", text)
+            self.assertIn("計（表だけの形（表の宣言から場面を作る。段 ④ の後の形））: 表 2 つ・歩 3・焼いた表（posix）と違う歩 0・"
                           "表にあって答えない歩 2・場面を作れなかった表 1（fs）・終わりまで流れなかった表 1（fs）", text)
             self.assertIn("sceneError: 名前「a:b」は作れません", text)
             self.assertIn("測りの記録がありません", text)
@@ -281,8 +281,8 @@ class BakedTables(unittest.TestCase):
             cut.write_text(log.read_text(encoding="utf-8") + "\nx " + bless.JSON_LINE + '{"file": "calc", "ste\n' + bless.JSON_LINE + '{"steps": 1}\n',
                            encoding="utf-8")
             self.assertEqual(bless.from_log(cut, tmp / "back2"), (3, 2))
-            for form, name in (("python", "calc"), ("table", "calc"), ("table", "fs")):
-                src = json.loads(((py if form == "python" else tab) / f"{name}.json").read_text(encoding="utf-8"))
+            for form, name in ((bless.UNTAGGED, "calc"), ("table", "calc"), ("table", "fs")):
+                src = json.loads(((py if form == bless.UNTAGGED else tab) / f"{name}.json").read_text(encoding="utf-8"))
                 self.assertEqual(json.loads((tmp / "back" / form / f"{name}.json").read_text(encoding="utf-8")), src)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)

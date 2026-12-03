@@ -4,7 +4,7 @@
 //! 焼いた表（desktop/tests/baked/<本>.json）に持ち、試験は毎回その表と比べる。
 //!
 //! 流し方（環境変数。版 3.119.0〈段 ⑤〉で答え合わせ役を消し、表だけの形がいつもの形になった）:
-//! - 何も付けない（TPA_NO_PYTHON=1 も同じ）: Python（program/app）を呼ばない。場面のフォルダは表の宣言（scene）から作り、焼いた答えとだけ比べる
+//! - 何も付けない: Python（program/app）を呼ばない。場面のフォルダは表の宣言（scene）から作り、焼いた答えとだけ比べる
 //! - TPA_BLESS=道の型,…: 範囲を宣言して焼き直す。範囲の外の答えが変わったら書かずに止める
 //! - TPA_BAKE_OUT=フォルダ: 表を desktop/tests/baked でなくそこへ書く
 //! - TPA_MEASURE=フォルダ（表と比べない PC＝Windows の札 measure の本）: 測るだけ。表と違う歩を落とさずに数えて <フォルダ>/<表>.json に書く
@@ -75,7 +75,7 @@ fn books() -> &'static Value {
     B.get_or_init(|| serde_json::from_str(include_str!("../baked/books.json")).expect("books.json"))
 }
 
-/// 本の Windows の札（books.json の windows）: "table" は Windows の表だけの形（TPA_NO_PYTHON=1）でも焼いた表（nt の上書きを重ねた形）と
+/// 本の Windows の札（books.json の windows）: "table" は Windows の表だけの形でも焼いた表（nt の上書きを重ねた形）と
 /// 比べて落とす本、"measure" はまだ測るだけの本（無ければ measure）。版 3.117.3
 pub fn windows_status(book: &str) -> &'static str {
     match books()["books"][book]["windows"].as_str() {
@@ -632,10 +632,28 @@ const MARKS: [&str; 3] = ["@same", "@rep", "@lit"];
 /// 指紋を取る字（中身の字。大きな整数・NaN は桁のまま）
 fn canon(v: &Value) -> String {
     if da_core::held::has_held(v) || da_core::held::has_nonfinite(v) || da_core::held::has_lone(v) {
-        da_core::held::to_text(v, None)
+        held_text(v)
     } else {
         serde_json::to_string(v).unwrap()
     }
+}
+
+/// 持っている値（大きな整数・NaN）・対の無い代用字のある値の字（表の鍵はいつも並べた順）。版 3.132.0 の作った後の直し（割れ 1）:
+/// 前は held::to_text で書き、to_text は窓が読んだファイルの鍵の順（held の ORDER。同じ試験の中で窓が共有のファイルを読むと覚える）で
+/// 表を組むので、焼き直しのたびに指紋と字が「その回に窓が何を読んだか」で替わった（sets の 対の無い代用字の歩の parts の指紋）。
+/// ここは窓の答えの字ではなく表の字なので、覚えた順を使わない
+pub fn held_text(v: &Value) -> String {
+    use da_core::pyjson::J;
+    fn sorted(v: &Value) -> J {
+        match v {
+            Value::String(_) => da_core::held::held(v).unwrap_or_else(|| J::from_value(v)),
+            Value::Array(a) => J::Arr(a.iter().map(sorted).collect()),
+            // serde の表は鍵を並べた順に持つ（preserve_order 無し）
+            Value::Object(m) => J::Obj(m.iter().map(|(k, x)| (k.clone(), sorted(x))).collect()),
+            _ => J::from_value(v),
+        }
+    }
+    da_core::held::lone_escaped(&sorted(v).dumps(None))
 }
 
 fn print_of(text: &str) -> String {
@@ -1112,30 +1130,6 @@ pub fn snapshot_with(base: &Path, ctx: &Ctx, exclude: &[&str], made: &[String]) 
     json!({"files": files, "dirs": dirs, "links": links, "blobs": blobs})
 }
 
-/// 何を尋ねられても 404 を答える作り物のサーバー（組む所の CM3。前の版の答え合わせ役 builder の _Cm3 と同じ）→ URL
-pub fn serve_404() -> String {
-    use std::io::{Read, Write};
-    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let url = format!("http://127.0.0.1:{}", l.local_addr().unwrap().port());
-    std::thread::spawn(move || {
-        for c in l.incoming().flatten() {
-            std::thread::spawn(move || {
-                let mut c = c;
-                let _ = c.set_read_timeout(Some(Duration::from_secs(5)));
-                let (mut buf, mut got) = ([0u8; 4096], vec![]);
-                while !got.windows(4).any(|w| w == b"\r\n\r\n") {
-                    match c.read(&mut buf) {
-                        Ok(0) | Err(_) => break,
-                        Ok(n) => got.extend_from_slice(&buf[..n]),
-                    }
-                }
-                let _ = c.write_all(b"HTTP/1.0 404 Not Found\r\nContent-Length: 0\r\n\r\n");
-            });
-        }
-    });
-    url
-}
-
 /// ファイルID（Python の work_log.file_id と同じ形。窓の same_fid で比べる）。窓の lists::file_id をそのまま呼ぶ（版 3.117.2 の作った後の
 /// 採点の割れ 2: 前は試験に unix の「装置:inode」の写しだけを持ち、Windows では空を返して、表だけの形で名前を変えた HOT を同じファイルID で
 /// たどる歩が落ちる形だった。Windows は窓と同じ「巻の番号:ファイル番号:作った時刻 ns」。bake_selftest の
@@ -1456,19 +1450,7 @@ pub struct Bake {
     pub ctx: Ctx,
     /// 本ごとに足すそろえる鍵
     pub keys: Vec<String>,
-    /// 答え合わせ役の答えの中で、歩の答え（焼かない欄。表は窓の答えを answers に持つ）
-    pub strip: Vec<String>,
-    /// strip を当てる表の印の鍵（歩の表は method を持つ）
-    pub strip_in: Vec<&'static str>,
-    /// 場面の宣言から除く名前（Python だけの写し）
-    pub exclude: Vec<&'static str>,
-    /// 答え合わせ役の答えの中の「ファイルID → 名前」の表の鍵（作業実績）。場面と答え合わせ役の答えのファイルID を @FID(道) にする
-    pub fid_key: Option<&'static str>,
-    /// 答え合わせ役が起こした作り物のサーバーの URL の鍵（組む所の CM3）。焼いた表では @URL にし、Python 無しでは窓の側で 404 を答える作り物を起こす
-    pub url_key: Option<&'static str>,
-    /// 答え合わせ役の答えの上の段で、焼かない鍵（root で流したか など利用者で変わる印）
-    pub drop: Vec<&'static str>,
-    /// 表を詰めた形（pack_table）で書くか（版 3.116.0 の大きい本。小さい 21 本は今の形のまま）
+    /// 表を詰めた形（pack_table）で書くか（版 3.116.0 の大きい本から。版 3.132.0 から全部の本の既定。試験の変異が開いた形を選べる）
     pub pack: bool,
     /// 場面の台本（標準の部品だけの Python。program/tests からの相対の道と引数。版 3.116.0）。Python 無しの形では、表の宣言から場面を
     /// 作る前にこれを流す。台本が作るファイルは、答え合わせ役の答えの "sceneMade"（場面の相対の道の並び）で知る
@@ -1505,15 +1487,12 @@ pub struct Bake {
     bad: Vec<String>,
 }
 
-/// 独立の答え（tools/*-truth.py。app を import しない標準の Python の台本）を流す Python。TPA_NO_PYTHON は「program/app を使わない」形で、
-/// 標準の Python は独立の答えにだけ要る（段 ④ の後も残す）。起こせなければ分かる言葉で落とす
+/// 独立の答え（tools/*-truth.py。app を import しない標準の Python の台本）を流す Python（名の決めは common/python.rs）。
+/// 標準の Python は独立の答え・作り物・場面の台本にだけ要る（段 ④ の後も残す）。起こせなければ分かる言葉で落とす
 pub fn stdlib_python() -> String {
-    let py = std::env::var("TPA_PYTHON").unwrap_or_else(|_| if cfg!(windows) { "python".into() } else { "python3".into() });
+    let py = super::python::name();
     let ok = std::process::Command::new(&py).arg("-c").arg("import sys; sys.exit(0)").output().is_ok_and(|o| o.status.success());
-    assert!(
-        ok,
-        "独立の答え（program/tools/*-truth.py）に標準の Python（{py}）が要ります。TPA_NO_PYTHON は program/app を使わない形で、標準の Python は残します"
-    );
+    assert!(ok, "独立の答え（program/tools/*-truth.py）・作り物・場面の台本に標準の Python（{py}。TPA_PYTHON で替えられる）が要ります");
     py
 }
 
@@ -1521,10 +1500,6 @@ pub fn stdlib_python() -> String {
 fn file_sha(p: &Path) -> String {
     use sha2::Digest;
     std::fs::read(p).map(|b| format!("{:x}", sha2::Sha256::digest(&b))[..16].to_string()).unwrap_or_default()
-}
-
-fn env_on(k: &str) -> bool {
-    std::env::var(k).is_ok_and(|v| !v.is_empty() && v != "0")
 }
 
 impl Bake {
@@ -1542,7 +1517,7 @@ impl Bake {
             // SAFETY: 焼く係を開くのは試験の最初（窓・答え合わせ役を起こす前）。同じ試験の実行ファイルのほかの試験も同じ値にするだけ
             unsafe { std::env::set_var("TZ", "UTC") };
         }
-        // 版 3.119.0（段 ⑤）: 答え合わせ役（Python の道）を消したので、いつも表だけの形（TPA_NO_PYTHON の有る無しによらない）。
+        // 版 3.119.0（段 ⑤）: 答え合わせ役（Python の道）を消したので、いつも表だけの形。
         // TPA_BLESS=道の型,… なら範囲を宣言して焼き直す（範囲の外が変わったら書かない）
         let bless = std::env::var("TPA_BLESS").unwrap_or_default();
         let mode = if matches!(bless.as_str(), "" | "0") { Mode::Baked } else { Mode::BlessScope };
@@ -1552,7 +1527,10 @@ impl Bake {
             .ok()
             .map(|b| unpack_table(&super::json_keep(&b).unwrap_or_else(|| panic!("{} が読めません", path.display()))));
         if table.is_none() {
-            panic!("焼いた表 {} がありません（TPA_BLESS=1 で焼く）", path.display());
+            panic!(
+                "焼いた表 {} がありません（範囲を宣言する焼き直し〈python program/tools/bless.py --scope〉は、ある表だけを書き直す）",
+                path.display()
+            );
         }
         let mut bk = Bake::with(book, &file, mode, scope, table, base);
         bk.variant = variant();
@@ -1594,13 +1572,7 @@ impl Bake {
             base: base.to_path_buf(),
             ctx: Ctx::new(base),
             keys: vec![],
-            strip: vec!["status".into(), "json".into()],
-            strip_in: vec!["method"],
-            exclude: vec!["py", "pd"],
-            fid_key: None,
-            url_key: None,
-            drop: vec!["rootUser"],
-            pack: false,
+            pack: true,
             script: None,
             fakes: None,
             measure: None,
@@ -1628,37 +1600,14 @@ impl Bake {
         without_offsets(&settle(v, &self.ctx, &self.keys))
     }
 
-    fn strip_answers(&self, v: &Value) -> Value {
-        match v {
-            Value::Object(o) => Value::Object(
-                o.iter()
-                    .filter(|(k, _)| !(self.strip_in.iter().any(|m| o.contains_key(*m)) && self.strip.contains(k)))
-                    .map(|(k, x)| (k.clone(), self.strip_answers(x)))
-                    .collect(),
-            ),
-            Value::Array(a) => Value::Array(a.iter().map(|x| self.strip_answers(x)).collect()),
-            _ => v.clone(),
-        }
-    }
-
     /// 焼いた表の問い合わせと場面（版 3.119.0。答え合わせ役を消したので、突き合わせの試験はいつもこれ: 表の宣言から場面のフォルダを作る）
     pub fn table_oracle(&mut self) -> Value {
         self.rebuild_from_table()
     }
 
-    /// 起こしたままの相手（作り物の台本 fakes。app を import しない）を起こし、焼いた表の問い合わせと場面を作る（版 3.119.0）
+    /// 起こしたままの相手の台本（fakes。app を import しない）を起こしたままにし（fakes が無ければ None）、作り物の URL を名前つきで覚えてから、
+    /// 焼いた表の問い合わせと場面を作る（版 3.119.0）
     pub fn live_table(&mut self) -> (Option<super::Live>, Value) {
-        self.live("", &[])
-    }
-
-    /// 焼いた表から作り直した物（場面のフォルダも作る）。台本の名前は前の版の答え合わせ役の名残で、使わない（試験の変異が渡す）
-    pub fn oracle(&mut self, _script: &str, _args: &[&str]) -> Value {
-        self.rebuild_from_table()
-    }
-
-    /// 起こしたままの相手の台本（fakes。app を import しない）を起こしたままにする（fakes が無ければ None）。作り物の URL を名前つきで覚えてから、
-    /// 場面と問い合わせを作り直す
-    pub fn live(&mut self, _script: &str, _args: &[&str]) -> (Option<super::Live>, Value) {
         if let Some((fakes, fargs)) = self.fakes.clone() {
             let fargs: Vec<&str> = fargs.iter().map(String::as_str).collect();
             let (l, v) = super::Live::start_stdlib(fakes, &fargs);
@@ -1746,9 +1695,7 @@ impl Bake {
         self.oracle = t["oracle"].clone();
         let ctx = self.ctx.clone();
         let base = self.base.clone();
-        let url = if self.url_key.is_some() { serve_404() } else { String::new() };
-        self.ctx.url(&url);
-        let o = map_strings(&t["oracle"], &|s| fid_unsub(&text_of_decl(s, &ctx), &base).replace("@URL", &url));
+        let o = map_strings(&t["oracle"], &|s| fid_unsub(&text_of_decl(s, &ctx), &base));
         unnamed_users(&o)
     }
 
@@ -1797,25 +1744,24 @@ impl Bake {
         t["answers"].get(key).cloned()
     }
 
-    /// 比べる相手の答え: 焼いた表の答え（そろえた形）。2 つ目の引数は前の版の Python の答えの作り方の名残（呼ばない。版 3.131.0）
-    pub fn want(&self, key: &str, _py: impl FnOnce() -> Value) -> Value {
+    /// 比べる相手の答え: 焼いた表の答え（そろえた形）
+    pub fn want(&self, key: &str) -> Value {
         self.table_answer(key).unwrap_or_else(|| json!({"<表に無い歩>": key}))
     }
 
     /// (状態, 本文) の形の want
-    pub fn want_step(&self, key: &str, st: &Value) -> (i64, Value) {
-        let w = self.want(key, || json!({"status": st["status"], "json": st["json"]}));
+    pub fn want_step(&self, key: &str) -> (i64, Value) {
+        let w = self.want(key);
         (w["status"].as_i64().unwrap_or(-1), w["json"].clone())
     }
 
-    /// 窓の答えを 1 つ記す（route は道の型。範囲の宣言と要約に使う）。want は want() の答え
-    pub fn note(&mut self, key: &str, route: &str, got: &Value, want: &Value) {
+    /// 窓の答えを 1 つ記す（route は道の型。範囲の宣言と要約に使う）
+    pub fn note(&mut self, key: &str, route: &str, got: &Value) {
         let mut key = key.to_string();
         while self.answers.contains_key(&key) {
             key.push('~');
         }
         let g = settle(got, &self.ctx, &self.keys);
-        let _ = want;
         if !self.check && self.measure.is_some() && self.table.is_some() && self.mode == Mode::Baked {
             // 測るだけ（表と比べない PC）: 表と違う歩を記す（ここでは落とさない。表だけの形〈Baked〉は試験そのものの比べが落とす）
             let d = match self.table_answer(&key) {
@@ -1844,20 +1790,19 @@ impl Bake {
         self.answers.insert(key, g);
     }
 
-    /// 終わった後のファイルの表（Python は読むたびに写しを取り直すので、Python と同じかは試験そのものの決まりで見る。ここでは焼く・表と比べるだけ）
-    pub fn note_files(&mut self, key: &str, got: &Value, want: &Value) {
-        self.note(key, "files", got, want);
+    /// 終わった後のファイルの表（焼く・表と比べる）
+    pub fn note_files(&mut self, key: &str, got: &Value) {
+        self.note(key, "files", got);
     }
 
     /// (状態, 本文) の形の note
-    pub fn note_step(&mut self, key: &str, st: &Value, status: impl Into<i64>, got: &Value, want: &(i64, Value)) {
+    pub fn note_step(&mut self, key: &str, st: &Value, status: impl Into<i64>, got: &Value) {
         let route = route_of(st);
-        self.note(key, &route, &json!({"status": status.into(), "json": got}), &json!({"status": want.0, "json": want.1}));
+        self.note(key, &route, &json!({"status": status.into(), "json": got}));
     }
 
-    /// 終わり: 焼く・表と比べた食い違いを知らせる。2 つ目の引数は試験そのものの食い違い（前は Python と同じときだけ焼く形が焼くかを決めるのに
-    /// 使った。版 3.131.0 からは試験が自分で落とすので見ない）
-    pub fn finish(mut self, _test_bad: &[String]) {
+    /// 終わり: 焼く・表と比べた食い違いを知らせる（試験そのものの食い違いは試験が自分で落とす）
+    pub fn finish(mut self) {
         self.write_measure(true);
         if self.os == "nt" && self.mode == Mode::BlessScope {
             panic!(
@@ -1916,6 +1861,13 @@ impl Bake {
                 if !out.is_empty() {
                     panic!("{}: 範囲（{}）の外が変わったので焼きません:\n{}", self.file, self.scope.join(","), out.join("\n"));
                 }
+                // 許す幅（diff_tol: @T の秒の差が TOL の内など）の内で前と同じ歩は、前の答えのまま書く（版 3.132.0。採点「焼いた表を小さくする」
+                // の first_fixes 2: 前は今回の窓の答えを書き、範囲の外でも @T(…|秒) の秒が揺れて差分に出た）
+                for (k, g) in self.answers.iter_mut() {
+                    if let Some(o) = old.get(k).filter(|o| diff_tol(o, g, k).is_none()) {
+                        *g = o.clone();
+                    }
+                }
                 self.write();
             }
             _ => {
@@ -1933,9 +1885,8 @@ impl Bake {
         }
     }
 
-    /// 測るだけの記録を書く（TPA_MEASURE のフォルダ。表と比べない PC だけ。書けなくても試験は続ける）。form は流した形
-    /// （python: Python と比べる形・table: 表の宣言から場面を作る形）、finished は試験が finish まで流れたか（途中で落ちた試験は
-    /// そこまでの歩だけを数えている。Drop が書く）
+    /// 測るだけの記録を書く（TPA_MEASURE のフォルダ。表と比べない PC だけ。書けなくても試験は続ける）。form は流した形（いつも table:
+    /// 表の宣言から場面を作る形）、finished は試験が finish まで流れたか（途中で落ちた試験はそこまでの歩だけを数えている。Drop が書く）
     fn write_measure(&mut self, finished: bool) {
         if self.measure_done {
             return;
@@ -1943,7 +1894,7 @@ impl Bake {
         let (Some(dir), Some(t), false, Mode::Baked) = (&self.measure, &self.table, self.check, self.mode) else { return };
         let mut missing: Vec<String> = self.table_keys().into_iter().filter(|k| !self.answers.contains_key(k)).collect();
         missing.sort();
-        let form = "table"; // 版 3.131.0 から表だけの形だけ（前は Python と比べる形 python も）
+        let form = "table";
         let mut v = json!({"file": self.file, "book": self.book, "os": std::env::consts::OS, "form": form, "finished": finished,
                            "steps": self.answers.len(),
                            "tableSteps": t["answers"].as_object().map(|o| o.len()).unwrap_or(0),
@@ -2046,9 +1997,7 @@ pub fn lines(v: &Value, depth: usize) -> String {
                 format!("[\n{}\n{}]", items.join(",\n"), pad(depth))
             }
             // 大きな整数（held の印の字）は桁のまま書く（読み戻すと common::json_keep が同じ印にする）
-            _ if da_core::held::has_held(v) || da_core::held::has_nonfinite(v) || da_core::held::has_lone(v) => {
-                da_core::held::to_text(v, None)
-            }
+            _ if da_core::held::has_held(v) || da_core::held::has_nonfinite(v) || da_core::held::has_lone(v) => held_text(v),
             _ => serde_json::to_string(v).unwrap(),
         }
     }

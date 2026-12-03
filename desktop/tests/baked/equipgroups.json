@@ -3201,7 +3201,7 @@
  },
  "sources": {
   "tests/fakes_equipgroups.py": "a7c4827e5e7f0005",
-  "tests/fakes_serve.py": "b5faa043efa143de",
+  "tests/fakes_serve.py": "929e37c93367e40c",
   "tests/schedule_fixture.py": "d5703c248324aa2f"
  },
  "variant": "root"

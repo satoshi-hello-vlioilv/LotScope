@@ -41,12 +41,7 @@ fn strip(v: &mut Value, path: &str) {
 fn routes_answer_like_python() {
     let work = common::work("routes");
     let mut bk = common::bake::Bake::open("routes", &work);
-    bk.pack = true;
     bk.script = Some(("ui_scene.py", vec![work.to_string_lossy().into_owned(), "routes".into()]));
-    // 答え合わせ役（Python）だけの写し・控えは場面に持たない。場面のファイルID は @FID(道)
-    // ロールマスタの CSV の見本は版 3.130.0 で program/data から消した（窓は読まない）。焼いた表の場面の宣言と同じにするため、除く並びには残す
-    bk.exclude.extend(["cache", "local", "instance_id", "roll_master.json", "roll_master.csv"]);
-    bk.fid_key = Some("fids");
     let o = bk.table_oracle();
     let phases = o["phases"].as_array().unwrap();
     assert_eq!(phases.len(), 2, "開発者と、タブを出さない一般ユーザーの 2 段");
@@ -72,12 +67,8 @@ fn routes_answer_like_python() {
             forbidden += (got["kind"] == "forbidden") as usize;
             strip(&mut got, path);
             let got = json!({"status": status, "body": got});
-            let want = bk.want(&key, || {
-                let mut b = a["body"].clone();
-                strip(&mut b, path);
-                json!({"status": a["status"], "body": b})
-            });
-            bk.note(&key, path, &got, &want);
+            let want = bk.want(&key);
+            bk.note(&key, path, &got);
             if ph["name"] == "開発者" {
                 for (n, l) in o["named"].as_object().unwrap() {
                     if l.as_str() == Some(label.as_str()) {
@@ -122,6 +113,6 @@ fn routes_answer_like_python() {
     assert!(work.join("db_cache").join("work_log").join("_mirror.json").exists(), "作業実績の写しの台帳");
     assert!(std::fs::read_dir(work.join("db_cache").join("joins")).map(|d| d.count()).unwrap_or(0) >= 2, "結合の答えのファイル");
     let _ = std::fs::remove_dir_all(&work);
-    bk.finish(&bad);
+    bk.finish();
     assert!(bad.is_empty(), "{} / {total} 通りが食い違いました:\n{}", bad.len(), bad.join("\n"));
 }

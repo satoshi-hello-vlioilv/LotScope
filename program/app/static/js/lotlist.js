@@ -103,7 +103,8 @@
   const SOURCES = {
     lot: {
       id: "lot", api: "/api/lotlist", title: "品質異常", noun: "品質データ", fileStem: "品質異常",
-      // 結合のある品質データ（版 3.53.0）は Python が合わせた答えを読む（デスクトップ版の Rust は結合を知らないので、Python に任せる印）
+      // engine=python は前の窓へ送る印（今の窓は版 3.132.0 から見ず、付いていても同じに答える。今の窓は shellLists を付けるので lotJoined はいつも偽）。
+      // lotJoined を残すのは、前の窓 3.117.x が新しい program を開く形（verify.py prev 1c）の受け口を残すと利用者が決めたため
       params: () => (lotJoined ? { engine: "python" } : {}), scope: (t) => t, target: (t) => "lotlist:" + (t || ""), owns: (k) => !k.startsWith("wl:") && !k.startsWith("src:"),
       colTable: (t) => t, place: (t) => t,
       loadTable: () => store.get(KEY.table, ""), saveTable: (t) => store.set(KEY.table, t),
@@ -2266,8 +2267,8 @@
   /* データ元の並び（app.js が /api/sources から渡す）。1 ファイルの元は、初めて開くときに状態を作る（名前が変わったら札だけ直す） */
   function defineSources(list, { canEdit = false } = {}) {
     canAddSource = !!canEdit;
-    // 品質に結合がある・ロット番号の列を決めてある（版 3.58.0）ときは Python に尋ねる。ただし窓（Rust）がそれも受け持つ（shellLists。
-    // 版 3.60.0）ときは窓に尋ねる
+    // 品質に結合がある・ロット番号の列を決めてあり、データ元に shellLists が無い（前の窓 3.117.x の形）ときだけ lotJoined。今の窓（bundle.rs）は
+    // いつも shellLists を付け、一覧もいつも窓が答える。残すのは verify.py prev 1c（前の窓が新しい program を開く形）の受け口（利用者の決め）
     const lotDef = (list || []).find((d) => d.key === "lot"), workDef = (list || []).find((d) => d.key === "work");
     lotJoined = !!(lotDef && !lotDef.shellLists && ((lotDef.joins || []).length || lotDef.lotSet));
     // 組み込みの元の名前（版 3.58.0。データ元で変えられる。既定は「品質」「実績」）を、一覧の題・Excel の名前に

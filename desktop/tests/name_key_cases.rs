@@ -21,9 +21,8 @@ fn raw_key(s: &str) -> String {
 fn name_keys_match_python() {
     let base = common::work("name-key");
     let mut bk = common::bake::Bake::open("name_key", &base);
-    bk.drop = vec!["changed", "samples"];
     let oracle = bk.table_oracle();
-    let changed = bk.want("changed", || oracle["changed"].clone());
+    let changed = bk.want("changed");
     let py: HashMap<u32, String> =
         changed.as_array().unwrap().iter().map(|x| (x[0].as_u64().unwrap() as u32, x[1].as_str().unwrap().to_string())).collect();
     assert!(py.len() > 6000, "Python の答えが少ない: {}", py.len());
@@ -63,18 +62,18 @@ fn name_keys_match_python() {
         table.len(),
         table.iter().take(20).cloned().collect::<Vec<_>>().join(" ")
     );
-    bk.note("changed", "name_key", &json!(mine), &changed);
-    let samples = bk.want("samples", || oracle["samples"].clone());
+    bk.note("changed", "name_key", &json!(mine));
+    let samples = bk.want("samples");
     let mut bad = vec![];
     let mine: Vec<Value> = samples.as_array().unwrap().iter().map(|x| json!([x[0], py_key(x[0].as_str().unwrap())])).collect();
-    bk.note("samples", "name_key", &json!(mine), &samples);
+    bk.note("samples", "name_key", &json!(mine));
     for x in samples.as_array().unwrap() {
         let (t, want) = (x[0].as_str().unwrap(), x[1].as_str().unwrap());
         if py_key(t) != want {
             bad.push(format!("{t:?}: Python {want:?} / 窓 {:?} / 素 {:?}", py_key(t), raw_key(t)));
         }
     }
-    bk.finish(&bad);
+    bk.finish();
     let _ = std::fs::remove_dir_all(&base);
     assert!(bad.is_empty(), "並びの例で答えが違う:\n{}", bad.join("\n"));
 }

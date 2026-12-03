@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::bake::{diff_tol, materialize, settle, settle_with, snapshot, Bake, Ctx, Mode};
+use common::bake::{diff_tol, materialize, settle, settle_with, snapshot, unpack_table, Bake, Ctx, Mode};
 use serde_json::{json, Value};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
@@ -14,7 +14,7 @@ fn table(answers: Value, routes: Value) -> Value {
 }
 
 fn finished(bk: Bake) -> Result<(), String> {
-    catch_unwind(AssertUnwindSafe(|| bk.finish(&[])))
+    catch_unwind(AssertUnwindSafe(|| bk.finish()))
         .map_err(|e| e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default())
 }
 
@@ -27,9 +27,8 @@ fn a_one_character_change_in_the_window_answer_is_caught() {
         let mut bk = Bake::with("selftest", "selftest", Mode::Baked, vec![], Some(t.clone()), &base);
         // 焼いた表と比べる形を明示する（Windows は焼いた表と比べない決め〈nt の上書きは 2 版目〉なので、ここで比べる形にする）
         bk.check = true;
-        let _ = bk.oracle("unused.py", &[]);
-        let want = bk.want("k", || Value::Null);
-        bk.note("k", "GET /api/x", &json!({"status": 200, "json": {"a": text, "updated_at": "2001-01-01T00:00:00"}}), &want);
+        let _ = bk.table_oracle();
+        bk.note("k", "GET /api/x", &json!({"status": 200, "json": {"a": text, "updated_at": "2001-01-01T00:00:00"}}));
         finished(bk)
     };
     assert!(same("窓の答え").is_ok(), "同じ答えは通る");
@@ -47,9 +46,9 @@ fn a_scoped_bless_refuses_changes_outside_the_scope() {
     let run = |a: i64, b: i64| {
         let mut bk = Bake::with("selftest", "selftest", Mode::BlessScope, vec!["POST /api/y".into()], Some(t.clone()), &base);
         bk.out = Some(out.clone());
-        let _ = bk.oracle("unused.py", &[]);
-        bk.note("a", "GET /api/x", &json!({"status": 200, "json": a}), &Value::Null);
-        bk.note("b", "POST /api/y", &json!({"status": 200, "json": b}), &Value::Null);
+        let _ = bk.table_oracle();
+        bk.note("a", "GET /api/x", &json!({"status": 200, "json": a}));
+        bk.note("b", "POST /api/y", &json!({"status": 200, "json": b}));
         finished(bk)
     };
     let e = run(9, 2).expect_err("範囲の外（GET /api/x）が変わったら書かない");
@@ -58,6 +57,34 @@ fn a_scoped_bless_refuses_changes_outside_the_scope() {
     let w: Value = serde_json::from_slice(&std::fs::read(out.join("selftest.json")).unwrap()).unwrap();
     assert_eq!(w["answers"]["b"]["json"], 9);
     assert_eq!(w["answers"]["a"]["json"], 1);
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// 範囲を決めた焼き直しは、許す幅の内で前と同じ歩（@T の秒の揺れ）を前の答えのまま書く（版 3.132.0。採点「焼いた表を小さくする」の
+/// first_fixes 2: 前は範囲の外の歩も今回の秒で書き換え、差分に出た）。幅を超えた揺れは範囲の外なら書かない
+#[test]
+fn a_scoped_bless_keeps_old_answers_within_the_tolerance() {
+    let base = common::work("bake-scope-tol");
+    let out = base.join("out");
+    let t = table(
+        json!({"a": {"status": 200, "json": {"at": "@T(-Ts|-22)"}}, "b": {"status": 200, "json": 2}}),
+        json!({"a": "GET /api/x", "b": "POST /api/y"}),
+    );
+    let run = |secs: i64| {
+        let mut bk = Bake::with("selftest", "selftest", Mode::BlessScope, vec!["POST /api/y".into()], Some(t.clone()), &base);
+        bk.out = Some(out.clone());
+        let _ = bk.table_oracle();
+        bk.note("a", "GET /api/x", &json!({"status": 200, "json": {"at": format!("@T(-Ts|{secs})")}}));
+        bk.note("b", "POST /api/y", &json!({"status": 200, "json": 9}));
+        finished(bk)
+    };
+    run(-17).expect("幅の内の揺れは範囲の外でも変わっていない");
+    let w = unpack_table(&serde_json::from_slice(&std::fs::read(out.join("selftest.json")).unwrap()).unwrap());
+    assert_eq!(w["answers"]["a"]["json"]["at"], "@T(-Ts|-22)", "前の答えのまま");
+    assert_eq!(w["answers"]["b"]["json"], 9, "範囲の中は今回の答え");
+    let _ = std::fs::remove_file(out.join("selftest.json"));
+    let e = run(-22 - 2 * common::bake::TOL).expect_err("幅を超えた揺れは範囲の外の変わり");
+    assert!(e.contains("範囲") && !out.join("selftest.json").exists(), "{e}");
     let _ = std::fs::remove_dir_all(&base);
 }
 
@@ -77,15 +104,13 @@ fn the_user_variant_is_chosen_by_the_field_not_by_who_runs_the_test() {
         bk.variant = variant;
         bk.out = Some(out.clone());
         bk.check = true;
-        let _ = bk.oracle("unused.py", &[]);
+        let _ = bk.table_oracle();
         bk
     };
     let run = |mode: Mode, variant: &'static str, a: i64, b: i64| {
         let mut bk = bake(mode, variant);
-        let wa = bk.want("a", || Value::Null);
-        let wb = bk.want("b", || Value::Null);
-        bk.note("a", "GET /api/x", &json!({"status": 200, "json": a}), &wa);
-        bk.note("b", "POST /api/y", &json!({"status": 200, "json": b}), &wb);
+        bk.note("a", "GET /api/x", &json!({"status": 200, "json": a}));
+        bk.note("b", "POST /api/y", &json!({"status": 200, "json": b}));
         finished(bk)
     };
     // 焼いた表と比べる: root は本の答え、user は variants.user を重ねた答え
@@ -311,8 +336,8 @@ fn the_repository_is_the_same_wherever_it_is_checked_out() {
 fn baking_fixes_the_time_zone() {
     // 採点の割れ 4: 焼く・比べるときの時差は UTC（答え合わせ役の地方時の日時が PC の時差で違う更新時刻にならない）
     let base = common::work("bake-tz");
-    // 本「selftest」の焼いた表は無いので、TPA_NO_PYTHON=1 の流し方では開いた後に「焼いた表がありません」で落ちる。時差は表を探す前に
-    // 決めるので、どの流し方でも時差だけを見る（版 3.115.0 の CI の直し: 前は TPA_NO_PYTHON=1 で流すとこの試験だけが落ちた）
+    // 本「selftest」の焼いた表は無いので、開いた後に「焼いた表がありません」で落ちる。時差は表を探す前に
+    // 決めるので、時差だけを見る（版 3.115.0 の CI の直し: 前は表だけの形で流すとこの試験だけが落ちた）
     let _ = catch_unwind(AssertUnwindSafe(|| Bake::open("selftest", &base)));
     assert_eq!(std::env::var("TZ").as_deref(), Ok("UTC"));
     let _ = std::fs::remove_dir_all(&base);
@@ -347,11 +372,11 @@ fn a_scoped_bless_refuses_steps_vanishing_outside_the_scope() {
     let run = |note_a: bool| {
         let mut bk = Bake::with("selftest", "selftest", Mode::BlessScope, vec!["POST /api/y".into()], Some(t.clone()), &base);
         bk.out = Some(out.clone());
-        let _ = bk.oracle("unused.py", &[]);
+        let _ = bk.table_oracle();
         if note_a {
-            bk.note("a", "GET /api/x", &json!({"status": 200, "json": 1}), &Value::Null);
+            bk.note("a", "GET /api/x", &json!({"status": 200, "json": 1}));
         }
-        bk.note("b", "POST /api/y", &json!({"status": 200, "json": 9}), &Value::Null);
+        bk.note("b", "POST /api/y", &json!({"status": 200, "json": 9}));
         finished(bk)
     };
     let e = run(false).expect_err("範囲の外の歩が消えたら書かない");
@@ -456,14 +481,13 @@ fn packing_round_trips_and_references_do_not_move() {
     let same = |text: &str| {
         let mut bk = Bake::with("selftest", "selftest", Mode::Baked, vec![], Some(unpack_table(&packed)), &base);
         bk.check = true;
-        let _ = bk.oracle("unused.py", &[]);
+        let _ = bk.table_oracle();
         for k in ["a", "b", "c", "d"] {
             let mut got = answers[k].clone();
             if k == "a" {
                 got["json"]["lot"]["n"] = json!(text);
             }
-            let want = bk.want(k, || Value::Null);
-            bk.note(k, &format!("GET /{k}"), &got, &want);
+            bk.note(k, &format!("GET /{k}"), &got);
         }
         finished(bk)
     };
@@ -609,9 +633,9 @@ fn measuring_counts_the_steps_that_differ_without_failing() {
     let mut bk = Bake::with("selftest", "measured", Mode::Baked, vec![], Some(t.clone()), &base);
     bk.check = false; // 表と比べない PC（Windows）の形
     bk.measure = Some(out.clone());
-    bk.note("same", "GET /s", &json!({"status": 200, "json": {"a": 1}}), &Value::Null);
-    bk.note("differs", "GET /d", &json!({"status": 200, "json": {"a": "nt の答え"}}), &Value::Null);
-    bk.note("new", "GET /n", &json!({"status": 200, "json": {}}), &Value::Null);
+    bk.note("same", "GET /s", &json!({"status": 200, "json": {"a": 1}}));
+    bk.note("differs", "GET /d", &json!({"status": 200, "json": {"a": "nt の答え"}}));
+    bk.note("new", "GET /n", &json!({"status": 200, "json": {}}));
     assert!(finished(bk).is_ok(), "測るだけは落とさない");
     let m: Value = serde_json::from_slice(&std::fs::read(out.join("measured.json")).expect("測りの記録")).unwrap();
     assert_eq!((m["steps"].as_u64(), m["tableSteps"].as_u64()), (Some(3), Some(3)));
@@ -625,8 +649,8 @@ fn measuring_counts_the_steps_that_differ_without_failing() {
     let mut bk = Bake::with("selftest", "tabled", Mode::Baked, vec![], Some(t.clone()), &base);
     bk.check = false;
     bk.measure = Some(out.clone());
-    bk.note("same", "GET /s", &json!({"status": 200, "json": {"a": 1}}), &Value::Null);
-    bk.note("differs", "GET /d", &json!({"status": 200, "json": {"a": "nt の答え"}}), &Value::Null);
+    bk.note("same", "GET /s", &json!({"status": 200, "json": {"a": 1}}));
+    bk.note("differs", "GET /d", &json!({"status": 200, "json": {"a": "nt の答え"}}));
     drop(bk);
     let m: Value = serde_json::from_slice(&std::fs::read(out.join("tabled.json")).expect("表だけの形の測りの記録")).unwrap();
     assert_eq!((&m["form"], &m["finished"]), (&json!("table"), &json!(false)), "{m}");
@@ -638,7 +662,7 @@ fn measuring_counts_the_steps_that_differ_without_failing() {
     let mut bk = Bake::with("selftest", "noscene", Mode::Baked, vec![], Some(broken), &base.join("noscene"));
     bk.check = false;
     bk.measure = Some(out.clone());
-    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| bk.oracle("無い台本.py", &[])));
+    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| bk.table_oracle()));
     assert!(r.is_err(), "場面を作れなければ試験は落ちる");
     drop(bk);
     let m: Value = serde_json::from_slice(&std::fs::read(out.join("noscene.json")).expect("場面を作れなかった表の記録")).unwrap();
@@ -764,6 +788,86 @@ fn packing_round_trips_without_repeats_and_for_random_tables() {
     assert!(with_parts >= 50 && without >= 50, "重なりのある表 {with_parts}・無い表 {without} の両方を見る");
 }
 
+/// 詰めた表の字は、窓が同じ試験の中で読んだファイルの鍵の順によらない（版 3.132.0 の作った後の直し・割れ 1）。前は、対の無い代用字・
+/// 大きな整数のある部分の指紋と字を held::to_text で作り、to_text は窓が読んだファイルの鍵の順（held の ORDER）で表を組むので、
+/// 範囲の焼き直しで窓が共有のファイル（鍵が並べた順でない行）を読むと、答えが同じでも範囲の外の歩の parts の指紋が替わった
+#[test]
+fn packing_does_not_depend_on_key_orders_the_window_has_read() {
+    use common::bake::{lines, pack_table};
+    use sha2::Digest;
+    // 対の無い代用字のある行（鍵が並べた順でない）を窓と同じ形で読む（held::parse は鍵の順を ORDER に覚える＝窓が共有のファイルを読んだ形）
+    // 名前は参照にならない長さ（PACK_MIN 以下）・行は参照になる長さ（PACK_MIN より長い）
+    let name = format!("n{}", "x".repeat(90));
+    let row = da_core::held::parse(&format!(r#"{{"zname": "{name}", "id": "r1", "body": "\ud800"}}"#)).expect("対の無い代用字の行を読む");
+    assert!(da_core::held::has_lone(&row), "行に対の無い代用字がある");
+    assert!(da_core::held::to_text(&row, None).starts_with(r#"{"zname""#), "窓の答えの字は書かれた順（覚えた順）");
+    // 2 つの歩に出る（2 回出る部分は parts に置く）
+    let t = table(
+        json!({"a": {"status": 200, "json": {"rows": [row.clone()]}}, "b": {"status": 201, "json": {"rows": [row]}}}),
+        json!({"a": "GET /a", "b": "GET /b"}),
+    );
+    let text = lines(&pack_table(&t), 0);
+    // 表の字と指紋は鍵を並べた順の字（覚えた順でない）
+    let sorted = format!(r#"{{"body": "\ud800", "id": "r1", "zname": "{name}"}}"#);
+    let print = format!("{:x}", sha2::Sha256::digest(sorted.as_bytes()))[..12].to_string();
+    assert!(text.contains(&sorted), "parts の字が窓の覚えた鍵の順になった: {text}");
+    assert!(text.contains(&format!("\"{print}\"")), "指紋が窓の覚えた鍵の順の字から取られた: {text}");
+    assert!(!text.contains(r#"{"zname""#), "表の字に覚えた順が出た");
+}
+
+/// どの焼いた表（詰めた表）も、今の詰める係で詰め直すと今のファイルと同じ字（版 3.132.0 の作った後の直し・割れ 1）。答えの同じ
+/// 範囲の焼き直しで範囲の外の parts の指紋が替わる（詰める係と表の字がずれている）のを、焼き直す前に止める。変異: 表の 1 つの
+/// 指紋を別の 12 桁に（参照と一緒に）替えると、開いた答えは同じでも落ちる
+#[test]
+fn every_packed_table_packs_back_to_its_own_bytes() {
+    use common::bake::{baked_dir, lines, pack_table, unpack_table};
+    fn repacked(text: &str) -> String {
+        let t = common::json_keep(text.as_bytes()).expect("表を読む");
+        lines(&pack_table(&unpack_table(&t)), 0) + "\n"
+    }
+    let mut names: Vec<_> = std::fs::read_dir(baked_dir())
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .collect();
+    names.sort();
+    // 表ごとに糸を分ける（debug の組みで大きい表は 1 つ 15 秒ほど。順に流すと 95 秒）
+    let rows: Vec<Option<(String, String, bool, bool)>> = std::thread::scope(|sc| {
+        let hs: Vec<_> = names
+            .iter()
+            .map(|p| {
+                sc.spawn(move || {
+                    let text = std::fs::read_to_string(p).unwrap();
+                    let t = common::json_keep(text.as_bytes()).expect("表を読む");
+                    t.get("parts").and_then(Value::as_object)?;
+                    let same = repacked(&text) == text;
+                    let lone = text.contains("\\ud");
+                    Some((p.file_name().unwrap().to_string_lossy().into_owned(), text, same, lone))
+                })
+            })
+            .collect();
+        hs.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    let rows: Vec<_> = rows.into_iter().flatten().collect();
+    let (seen, lone) = (rows.len(), rows.iter().filter(|r| r.3).count());
+    let bad: Vec<&str> = rows.iter().filter(|r| !r.2).map(|r| r.0.as_str()).collect();
+    // 変異に使う表: parts のある小さい表
+    let sample = rows.iter().filter(|r| r.1.len() < 200_000).find_map(|r| {
+        let t = common::json_keep(r.1.as_bytes()).unwrap();
+        t["parts"].as_object().and_then(|m| m.keys().next().cloned()).map(|h| (r.1.clone(), h))
+    });
+    assert!(bad.is_empty(), "詰め直すと字が替わる表（python program/tools/bless.py --scope で焼き直す前に詰める係を直す）: {bad:?}");
+    assert!(seen >= 30 && lone >= 1, "詰めた表 {seen}・対の無い代用字のある表 {lone}");
+    // 変異: 指紋を 1 つ替える（parts の鍵と参照の全部。開いた答えは同じ）
+    let (text, h) = sample.expect("parts のある表");
+    let tampered = text.replace(&format!("\"{h}\""), "\"000000000000\"");
+    assert_ne!(tampered, text);
+    let (a, b) = (common::json_keep(text.as_bytes()).unwrap(), common::json_keep(tampered.as_bytes()).unwrap());
+    assert_eq!(unpack_table(&a), unpack_table(&b), "変異は開いた答えを変えない");
+    assert_ne!(repacked(&tampered), tampered, "指紋を替えた表を見逃した");
+}
+
 /// この PC の名前（ホスト名）は、表の「pc」の欄の値がホスト名そのもののときだけ @HOST にそろえる（PR #116 の CI の直し: 名乗りを決めて
 /// いない場面の答えに焼いた PC の名前が入り、CI の runner で落ちた）。名乗りの鍵も @HOST で作り直す。ほかの端末の名前・ほかの欄の
 /// ホスト名はそのまま比べる（窓の名乗りの係が違う名前を答えたら、表との比べで落ちる）。決まりを外すとホスト名が残る
@@ -833,7 +937,7 @@ fn the_windows_overlay_is_compared_in_the_windows_form() {
         let mut bk = Bake::with("selftest", "selftest", Mode::Baked, vec![], Some(t.clone()), &base);
         bk.apply_os("nt", &ntf, "table");
         for (k, v) in answers {
-            bk.note(k, "GET /x", v, &Value::Null);
+            bk.note(k, "GET /x", v);
         }
         finished(bk)
     };
@@ -873,7 +977,7 @@ fn the_windows_overlay_is_compared_in_the_windows_form() {
     bk.nt = Some(nt.clone());
     bk.check = true;
     for (k, v) in &good {
-        bk.note(k, "GET /x", v, &Value::Null);
+        bk.note(k, "GET /x", v);
     }
     assert!(finished(bk).is_err(), "posix の形で Windows の答えは落ちる");
     // Windows の形で焼かない（posix の表を Windows の答えで書き換えない）
@@ -896,8 +1000,8 @@ fn the_unmade_scene_entries_and_the_windows_answers_are_kept() {
         std::fs::write(&ntf, json!({"answers": {}, "posix": {}, "skip": [], "unmade": unmade}).to_string()).unwrap();
         let mut bk = Bake::with("selftest", "selftest", Mode::Baked, vec![], Some(t.clone()), &base.join("s"));
         bk.apply_os("nt", &ntf, "table");
-        let _ = bk.oracle("無い台本.py", &[]);
-        bk.note("k", "GET /k", &json!({"status": 200, "json": {"a": "posix"}}), &Value::Null);
+        let _ = bk.table_oracle();
+        bk.note("k", "GET /k", &json!({"status": 200, "json": {"a": "posix"}}));
         finished(bk)
     };
     assert!(run(json!([])).is_ok());
@@ -908,8 +1012,8 @@ fn the_unmade_scene_entries_and_the_windows_answers_are_kept() {
     let mut bk = Bake::with("selftest", "measured-nt", Mode::Baked, vec![], Some(t.clone()), &base.join("m"));
     bk.apply_os("nt", &base.join("無い.json"), "measure");
     bk.measure = Some(out.clone());
-    let _ = bk.oracle("無い台本.py", &[]);
-    bk.note("k", "GET /k", &json!({"status": 200, "json": {"a": "Windows"}}), &Value::Null);
+    let _ = bk.table_oracle();
+    bk.note("k", "GET /k", &json!({"status": 200, "json": {"a": "Windows"}}));
     assert!(finished(bk).is_ok());
     let m: Value = serde_json::from_slice(&std::fs::read(out.join("measured-nt.json")).unwrap()).unwrap();
     assert_eq!(m["differing"][0]["got"], json!({"status": 200, "json": {"a": "Windows"}}), "{m}");

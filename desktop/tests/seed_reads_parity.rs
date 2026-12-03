@@ -44,7 +44,6 @@ fn masked(v: &Value) -> Value {
 fn reads_seed_the_same_masters_as_python() {
     let base = common::work("seed-reads");
     let mut bk = common::bake::Bake::open("seed_reads", &base);
-    (bk.strip, bk.strip_in) = (vec!["files".into(), "status".into()], vec!["path"]);
     let oracle = bk.table_oracle();
     let mut bad = vec![];
     let (mut answered, mut delegated, mut seeded) = (0, 0, 0);
@@ -60,13 +59,13 @@ fn reads_seed_the_same_masters_as_python() {
         let (path, query) = (sc["path"].as_str().unwrap(), sc["query"].as_str().unwrap());
         let got = match path {
             "/" => lot.page(false, &|| "ready").map(|_| 200u16),
-            "/api/sources" => lot.sources_list(query).map(|(st, _)| st),
+            "/api/sources" => lot.sources_list().map(|(st, _)| st),
             _ => lot.handle_body_with("GET", path, query, b"", &ask).map(|(st, _)| st),
         };
         let mine = share_files(Path::new(sc["rs"].as_str().unwrap()), sc["rs"].as_str().unwrap(), sc["py"].as_str().unwrap());
         // 焼いた表には窓が置いたファイルを記す（Python と同じかは下の決まりで見る。窓は束と門番のマスタを多く置いてよい）
-        let w = bk.want(name, || sc["files"].clone());
-        bk.note_files(name, &Value::Object(mine.clone()), &w);
+        let w = bk.want(name);
+        bk.note_files(name, &Value::Object(mine.clone()));
         let mine: Map<String, Value> = bk.s(&Value::Object(mine)).as_object().cloned().unwrap();
         let w = bk.s(&w);
         let want = w.as_object().unwrap();
@@ -97,7 +96,7 @@ fn reads_seed_the_same_masters_as_python() {
     unsafe { std::env::remove_var("TRANSFER_APP_CONFIG") };
     eprintln!("窓が答えた道 {answered}・任せた道 {delegated}・Python が置いたファイル {seeded}");
     assert!(answered >= 20 && seeded >= 80, "場面が足りない: 答えた {answered}・置いた {seeded}");
-    bk.finish(&bad);
+    bk.finish();
     let _ = std::fs::remove_dir_all(&base);
     assert!(bad.is_empty(), "{} 件の食い違い:\n{}", bad.len(), bad.join("\n"));
 }

@@ -1,7 +1,7 @@
 {
  "about": "窓が焼いた答え（版 3.115.0 の bless。desktop/tests/common/bake.rs）。本 masters.shared。作り直すのは python program/tools/bless.py masters.shared",
  "answers": {
-  "shared": ["access_permissions","app_seeds","conversion_defaults","conversions","dashboard_settings","dashboards","data_sources","display_formats","equipment_groups","equipment_master","path_settings","pivot_presets","pivot_quick","roll_master","shift_patterns","tab_access","ui_defaults","work_log_files"]
+  "shared": {"@same":"756f30240b75"}
  },
  "book": "masters",
  "file": "masters.shared",
@@ -16,14 +16,22 @@
     "pc": "PC1",
     "role": "rs",
     "share": "@WORK/py/s0/share",
-    "shared": ["access_permissions","app_seeds","conversion_defaults","conversions","dashboard_settings","dashboards","data_sources","display_formats","equipment_groups","equipment_master","path_settings","pivot_presets","pivot_quick","roll_master","shift_patterns","tab_access","ui_defaults","work_log_files"],
+    "shared": {
+     "@same": "756f30240b75"
+    },
     "ttl": 20.0
    },
    "scenario": {
-    "files": {"share/equipment_master.json":{"revision":3,"rows":[{"id":1,"name":"CR1","rev":1},{"id":2,"name":"CR2","rev":1}],"schema":1}},
+    "files": {
+     "share/equipment_master.json": {"revision":3,"rows":[{"id":1,"name":"CR1","rev":1},{"id":2,"name":"CR2","rev":1}],"schema":1}
+    },
     "name": "共有: 足す・直す・消す",
     "shared": true,
-    "steps": [{"do":[{"append":{"name":"L-1"}}],"name":"equipment_master","op":"write"},{"do":[{"set":[2,"name","CR2改"]}],"name":"equipment_master","op":"write"},{"do":[{"delete":1}],"name":"equipment_master","op":"write"}]
+    "steps": [
+     {"do":[{"append":{"name":"L-1"}}],"name":"equipment_master","op":"write"},
+     {"do":[{"set":[2,"name","CR2改"]}],"name":"equipment_master","op":"write"},
+     {"do":[{"delete":1}],"name":"equipment_master","op":"write"}
+    ]
    },
    "work": "@WORK/py/s0"
   },
@@ -37,14 +45,20 @@
     "pc": "PC1",
     "role": "rs",
     "share": "@WORK/py/s1/share",
-    "shared": ["access_permissions","app_seeds","conversion_defaults","conversions","dashboard_settings","dashboards","data_sources","display_formats","equipment_groups","equipment_master","path_settings","pivot_presets","pivot_quick","roll_master","shift_patterns","tab_access","ui_defaults","work_log_files"],
+    "shared": {
+     "@same": "756f30240b75"
+    },
     "ttl": 20.0
    },
    "scenario": {
-    "files": {"local/master_cache/equipment_master.json":{"revision":7,"rows":[{"id":1,"name":"CR1","rev":1},{"id":2,"name":"CR2","rev":1}],"schema":1}},
+    "files": {
+     "local/master_cache/equipment_master.json": {"revision":7,"rows":[{"id":1,"name":"CR1","rev":1},{"id":2,"name":"CR2","rev":1}],"schema":1}
+    },
     "name": "共有: 共有にまだ無い（写し → seed）",
     "shared": true,
-    "steps": [{"do":[{"append":{"name":"X"}}],"name":"equipment_master","op":"write"}]
+    "steps": [
+     {"do":[{"append":{"name":"X"}}],"name":"equipment_master","op":"write"}
+    ]
    },
    "work": "@WORK/py/s1"
   },
@@ -58,14 +72,21 @@
     "pc": "PC1",
     "role": "rs",
     "share": "@WORK/py/s2/share",
-    "shared": ["access_permissions","app_seeds","conversion_defaults","conversions","dashboard_settings","dashboards","data_sources","display_formats","equipment_groups","equipment_master","path_settings","pivot_presets","pivot_quick","roll_master","shift_patterns","tab_access","ui_defaults","work_log_files"],
+    "shared": {
+     "@same": "756f30240b75"
+    },
     "ttl": 20.0
    },
    "scenario": {
-    "files": {"data/equipment_master.json":[{"id":1,"name":"CR1","rev":1},{"id":2,"name":"CR2","rev":1}]},
+    "files": {
+     "data/equipment_master.json": [{"id":1,"name":"CR1","rev":1},{"id":2,"name":"CR2","rev":1}]
+    },
     "name": "共有: 共有にも写しにも無い（同梱の data/ → seed）",
     "shared": true,
-    "steps": [{"name":"equipment_master","op":"pull"},{"do":[{"append":{"name":"Y"}}],"name":"equipment_master","op":"write"}]
+    "steps": [
+     {"name":"equipment_master","op":"pull"},
+     {"do":[{"append":{"name":"Y"}}],"name":"equipment_master","op":"write"}
+    ]
    },
    "work": "@WORK/py/s2"
   },
@@ -79,14 +100,18 @@
     "pc": "PC1",
     "role": "rs",
     "share": "@WORK/py/s3/share",
-    "shared": ["access_permissions","app_seeds","conversion_defaults","conversions","dashboard_settings","dashboards","data_sources","display_formats","equipment_groups","equipment_master","path_settings","pivot_presets","pivot_quick","roll_master","shift_patterns","tab_access","ui_defaults","work_log_files"],
+    "shared": {
+     "@same": "756f30240b75"
+    },
     "ttl": 20.0
    },
    "scenario": {
     "files": {},
     "name": "共有: どこにも無い（空で始める）",
     "shared": true,
-    "steps": [{"do":[{"append":{"name":"Z"}}],"name":"equipment_master","op":"write"}]
+    "steps": [
+     {"do":[{"append":{"name":"Z"}}],"name":"equipment_master","op":"write"}
+    ]
    },
    "work": "@WORK/py/s3"
   },
@@ -100,14 +125,21 @@
     "pc": "PC1",
     "role": "rs",
     "share": "",
-    "shared": ["access_permissions","app_seeds","conversion_defaults","conversions","dashboard_settings","dashboards","data_sources","display_formats","equipment_groups","equipment_master","path_settings","pivot_presets","pivot_quick","roll_master","shift_patterns","tab_access","ui_defaults","work_log_files"],
+    "shared": {
+     "@same": "756f30240b75"
+    },
     "ttl": 20.0
    },
    "scenario": {
-    "files": {"data/equipment_master.json":[{"id":1,"name":"CR1","rev":1},{"id":2,"name":"CR2","rev":1}]},
+    "files": {
+     "data/equipment_master.json": [{"id":1,"name":"CR1","rev":1},{"id":2,"name":"CR2","rev":1}]
+    },
     "name": "手元だけ: data/ に行の配列で書く",
     "shared": false,
-    "steps": [{"do":[{"append":{"name":"L-2"}}],"name":"equipment_master","op":"write"},{"do":[{"delete":2}],"name":"equipment_master","op":"write"}]
+    "steps": [
+     {"do":[{"append":{"name":"L-2"}}],"name":"equipment_master","op":"write"},
+     {"do":[{"delete":2}],"name":"equipment_master","op":"write"}
+    ]
    },
    "work": "@WORK/py/s4"
   },
@@ -121,14 +153,20 @@
     "pc": "PC1",
     "role": "rs",
     "share": "@WORK/py/s5/share",
-    "shared": ["access_permissions","app_seeds","conversion_defaults","conversions","dashboard_settings","dashboards","data_sources","display_formats","equipment_groups","equipment_master","path_settings","pivot_presets","pivot_quick","roll_master","shift_patterns","tab_access","ui_defaults","work_log_files"],
+    "shared": {
+     "@same": "756f30240b75"
+    },
     "ttl": 20.0
    },
    "scenario": {
-    "files": {"data/card_forms.json":[{"id":1,"name":"a"}]},
+    "files": {
+     "data/card_forms.json": [{"id":1,"name":"a"}]
+    },
     "name": "共有しない名前は手元（共有の設定でも）",
     "shared": true,
-    "steps": [{"do":[{"append":{"name":"b"}}],"name":"card_forms","op":"write"}]
+    "steps": [
+     {"do":[{"append":{"name":"b"}}],"name":"card_forms","op":"write"}
+    ]
    },
    "work": "@WORK/py/s5"
   },
@@ -142,14 +180,23 @@
     "pc": "PC1",
     "role": "rs",
     "share": "@WORK/py/s6/share",
-    "shared": ["access_permissions","app_seeds","conversion_defaults","conversions","dashboard_settings","dashboards","data_sources","display_formats","equipment_groups","equipment_master","path_settings","pivot_presets","pivot_quick","roll_master","shift_patterns","tab_access","ui_defaults","work_log_files"],
+    "shared": {
+     "@same": "756f30240b75"
+    },
     "ttl": 20.0
    },
    "scenario": {
-    "files": {"share/equipment_master.json":{"revision":1,"rows":[{"id":1,"name":"CR1","rev":1},{"id":2,"name":"CR2","rev":1}],"schema":1}},
+    "files": {
+     "@same": "113ea9df97bd"
+    },
     "name": "断る: 見つからない・行の衝突・同じ名前",
     "shared": true,
-    "steps": [{"do":[{"set":[9,"name","x"]}],"name":"equipment_master","op":"write"},{"do":[{"raise":"conflict"}],"name":"equipment_master","op":"write"},{"do":[{"raise":"duplicate"}],"name":"equipment_master","op":"write"},{"do":[{"append":{"name":"後"}}],"name":"equipment_master","op":"write"}]
+    "steps": [
+     {"do":[{"set":[9,"name","x"]}],"name":"equipment_master","op":"write"},
+     {"do":[{"raise":"conflict"}],"name":"equipment_master","op":"write"},
+     {"do":[{"raise":"duplicate"}],"name":"equipment_master","op":"write"},
+     {"do":[{"append":{"name":"後"}}],"name":"equipment_master","op":"write"}
+    ]
    },
    "work": "@WORK/py/s6"
   },
@@ -163,14 +210,21 @@
     "pc": "PC1",
     "role": "rs",
     "share": "@WORK/py/s7/share",
-    "shared": ["access_permissions","app_seeds","conversion_defaults","conversions","dashboard_settings","dashboards","data_sources","display_formats","equipment_groups","equipment_master","path_settings","pivot_presets","pivot_quick","roll_master","shift_patterns","tab_access","ui_defaults","work_log_files"],
+    "shared": {
+     "@same": "756f30240b75"
+    },
     "ttl": 20.0
    },
    "scenario": {
-    "files": {"share/equipment_master.json":{"revision":1,"rows":[{"id":1,"name":"CR1","rev":1},{"id":2,"name":"CR2","rev":1}],"schema":1}},
+    "files": {
+     "@same": "113ea9df97bd"
+    },
     "name": "錠: ほかの PC の生きた錠",
     "shared": true,
-    "steps": [{"holder":"other","left":15,"op":"lock"},{"do":[{"append":{"name":"x"}}],"name":"equipment_master","op":"write"}]
+    "steps": [
+     {"holder":"other","left":15,"op":"lock"},
+     {"do":[{"append":{"name":"x"}}],"name":"equipment_master","op":"write"}
+    ]
    },
    "work": "@WORK/py/s7"
   },
@@ -184,14 +238,21 @@
     "pc": "PC1",
     "role": "rs",
     "share": "@WORK/py/s8/share",
-    "shared": ["access_permissions","app_seeds","conversion_defaults","conversions","dashboard_settings","dashboards","data_sources","display_formats","equipment_groups","equipment_master","path_settings","pivot_presets","pivot_quick","roll_master","shift_patterns","tab_access","ui_defaults","work_log_files"],
+    "shared": {
+     "@same": "756f30240b75"
+    },
     "ttl": 20.0
    },
    "scenario": {
-    "files": {"share/equipment_master.json":{"revision":1,"rows":[{"id":1,"name":"CR1","rev":1},{"id":2,"name":"CR2","rev":1}],"schema":1}},
+    "files": {
+     "@same": "113ea9df97bd"
+    },
     "name": "錠: 同じ PC のもう 1 つの係（py）の錠",
     "shared": true,
-    "steps": [{"holder":"sibling","left":15,"op":"lock"},{"do":[{"append":{"name":"x"}}],"name":"equipment_master","op":"write"}]
+    "steps": [
+     {"holder":"sibling","left":15,"op":"lock"},
+     {"do":[{"append":{"name":"x"}}],"name":"equipment_master","op":"write"}
+    ]
    },
    "work": "@WORK/py/s8"
   },
@@ -205,14 +266,21 @@
     "pc": "PC1",
     "role": "rs",
     "share": "@WORK/py/s9/share",
-    "shared": ["access_permissions","app_seeds","conversion_defaults","conversions","dashboard_settings","dashboards","data_sources","display_formats","equipment_groups","equipment_master","path_settings","pivot_presets","pivot_quick","roll_master","shift_patterns","tab_access","ui_defaults","work_log_files"],
+    "shared": {
+     "@same": "756f30240b75"
+    },
     "ttl": 20.0
    },
    "scenario": {
-    "files": {"share/equipment_master.json":{"revision":1,"rows":[{"id":1,"name":"CR1","rev":1},{"id":2,"name":"CR2","rev":1}],"schema":1}},
+    "files": {
+     "@same": "113ea9df97bd"
+    },
     "name": "錠: 自分の残した錠は引き継ぐ",
     "shared": true,
-    "steps": [{"holder":"mine","left":15,"op":"lock"},{"do":[{"append":{"name":"x"}}],"name":"equipment_master","op":"write"}]
+    "steps": [
+     {"holder":"mine","left":15,"op":"lock"},
+     {"do":[{"append":{"name":"x"}}],"name":"equipment_master","op":"write"}
+    ]
    },
    "work": "@WORK/py/s9"
   },
@@ -226,14 +294,21 @@
     "pc": "PC1",
     "role": "rs",
     "share": "@WORK/py/s10/share",
-    "shared": ["access_permissions","app_seeds","conversion_defaults","conversions","dashboard_settings","dashboards","data_sources","display_formats","equipment_groups","equipment_master","path_settings","pivot_presets","pivot_quick","roll_master","shift_patterns","tab_access","ui_defaults","work_log_files"],
+    "shared": {
+     "@same": "756f30240b75"
+    },
     "ttl": 20.0
    },
    "scenario": {
-    "files": {"share/equipment_master.json":{"revision":1,"rows":[{"id":1,"name":"CR1","rev":1},{"id":2,"name":"CR2","rev":1}],"schema":1}},
+    "files": {
+     "@same": "113ea9df97bd"
+    },
     "name": "錠: 係の無い錠（版 3.63.0 まで）は Python の物",
     "shared": true,
-    "steps": [{"holder":"legacy","left":15,"op":"lock"},{"do":[{"append":{"name":"x"}}],"name":"equipment_master","op":"write"}]
+    "steps": [
+     {"holder":"legacy","left":15,"op":"lock"},
+     {"do":[{"append":{"name":"x"}}],"name":"equipment_master","op":"write"}
+    ]
    },
    "work": "@WORK/py/s10"
   },
@@ -247,14 +322,23 @@
     "pc": "PC1",
     "role": "rs",
     "share": "@WORK/py/s11/share",
-    "shared": ["access_permissions","app_seeds","conversion_defaults","conversions","dashboard_settings","dashboards","data_sources","display_formats","equipment_groups","equipment_master","path_settings","pivot_presets","pivot_quick","roll_master","shift_patterns","tab_access","ui_defaults","work_log_files"],
+    "shared": {
+     "@same": "756f30240b75"
+    },
     "ttl": 0.3
    },
    "scenario": {
-    "files": {"share/equipment_master.json":{"revision":1,"rows":[{"id":1,"name":"CR1","rev":1},{"id":2,"name":"CR2","rev":1}],"schema":1}},
+    "files": {
+     "@same": "113ea9df97bd"
+    },
     "name": "錠: 切れた錠は見てからの経過でどける",
     "shared": true,
-    "steps": [{"holder":"other","left":-5,"op":"lock"},{"do":[{"append":{"name":"x"}}],"name":"equipment_master","op":"write"},{"op":"sleep","sec":0.45},{"do":[{"append":{"name":"y"}}],"name":"equipment_master","op":"write"}],
+    "steps": [
+     {"holder":"other","left":-5,"op":"lock"},
+     {"do":[{"append":{"name":"x"}}],"name":"equipment_master","op":"write"},
+     {"op":"sleep","sec":0.45},
+     {"do":[{"append":{"name":"y"}}],"name":"equipment_master","op":"write"}
+    ],
     "ttl": 0.3
    },
    "work": "@WORK/py/s11"
@@ -269,14 +353,23 @@
     "pc": "PC1",
     "role": "rs",
     "share": "@WORK/py/s12/share",
-    "shared": ["access_permissions","app_seeds","conversion_defaults","conversions","dashboard_settings","dashboards","data_sources","display_formats","equipment_groups","equipment_master","path_settings","pivot_presets","pivot_quick","roll_master","shift_patterns","tab_access","ui_defaults","work_log_files"],
+    "shared": {
+     "@same": "756f30240b75"
+    },
     "ttl": 0.3
    },
    "scenario": {
-    "files": {"share/equipment_master.json":{"revision":1,"rows":[{"id":1,"name":"CR1","rev":1},{"id":2,"name":"CR2","rev":1}],"schema":1}},
+    "files": {
+     "@same": "113ea9df97bd"
+    },
     "name": "錠: 時計の進んだ PC の錠（期限が錠の長さより先）",
     "shared": true,
-    "steps": [{"holder":"other","left":3600,"op":"lock"},{"do":[{"append":{"name":"x"}}],"name":"equipment_master","op":"write"},{"op":"sleep","sec":0.45},{"do":[{"append":{"name":"y"}}],"name":"equipment_master","op":"write"}],
+    "steps": [
+     {"holder":"other","left":3600,"op":"lock"},
+     {"do":[{"append":{"name":"x"}}],"name":"equipment_master","op":"write"},
+     {"op":"sleep","sec":0.45},
+     {"do":[{"append":{"name":"y"}}],"name":"equipment_master","op":"write"}
+    ],
     "ttl": 0.3
    },
    "work": "@WORK/py/s12"
@@ -291,14 +384,23 @@
     "pc": "PC1",
     "role": "rs",
     "share": "@WORK/py/s13/share",
-    "shared": ["access_permissions","app_seeds","conversion_defaults","conversions","dashboard_settings","dashboards","data_sources","display_formats","equipment_groups","equipment_master","path_settings","pivot_presets","pivot_quick","roll_master","shift_patterns","tab_access","ui_defaults","work_log_files"],
+    "shared": {
+     "@same": "756f30240b75"
+    },
     "ttl": 0.3
    },
    "scenario": {
-    "files": {"share/equipment_master.json":{"revision":1,"rows":[{"id":1,"name":"CR1","rev":1},{"id":2,"name":"CR2","rev":1}],"schema":1}},
+    "files": {
+     "@same": "113ea9df97bd"
+    },
     "name": "錠: 壊れた錠",
     "shared": true,
-    "steps": [{"holder":"broken","op":"lock"},{"do":[{"append":{"name":"x"}}],"name":"equipment_master","op":"write"},{"op":"sleep","sec":0.45},{"do":[{"append":{"name":"y"}}],"name":"equipment_master","op":"write"}],
+    "steps": [
+     {"holder":"broken","op":"lock"},
+     {"do":[{"append":{"name":"x"}}],"name":"equipment_master","op":"write"},
+     {"op":"sleep","sec":0.45},
+     {"do":[{"append":{"name":"y"}}],"name":"equipment_master","op":"write"}
+    ],
     "ttl": 0.3
    },
    "work": "@WORK/py/s13"
@@ -313,14 +415,40 @@
     "pc": "PC1",
     "role": "rs",
     "share": "@WORK/py/s14/share",
-    "shared": ["access_permissions","app_seeds","conversion_defaults","conversions","dashboard_settings","dashboards","data_sources","display_formats","equipment_groups","equipment_master","path_settings","pivot_presets","pivot_quick","roll_master","shift_patterns","tab_access","ui_defaults","work_log_files"],
+    "shared": {
+     "@same": "756f30240b75"
+    },
     "ttl": 0.3
    },
    "scenario": {
-    "files": {"share/equipment_master.json":{"revision":1,"rows":[{"id":1,"name":"CR1","rev":1},{"id":2,"name":"CR2","rev":1}],"schema":1}},
+    "files": {
+     "@same": "113ea9df97bd"
+    },
     "name": "錠: 空の錠 {}・印の無い錠・印が null・印が数（切れた後にどける）",
     "shared": true,
-    "steps": [{"holder":"empty","op":"lock"},{"do":[{"append":{"name":"a"}}],"name":"equipment_master","op":"write"},{"op":"sleep","sec":0.45},{"do":[{"append":{"name":"b"}}],"name":"equipment_master","op":"write"},{"op":"sleep","sec":3.2},{"holder":"notoken","left":-5,"op":"lock"},{"do":[{"append":{"name":"c"}}],"name":"equipment_master","op":"write"},{"op":"sleep","sec":0.45},{"do":[{"append":{"name":"c2"}}],"name":"equipment_master","op":"write"},{"op":"sleep","sec":3.2},{"holder":"nulltoken","left":-5,"op":"lock"},{"do":[{"append":{"name":"d"}}],"name":"equipment_master","op":"write"},{"op":"sleep","sec":0.45},{"do":[{"append":{"name":"d2"}}],"name":"equipment_master","op":"write"},{"holder":"numtoken","left":-5,"op":"lock"},{"do":[{"append":{"name":"e"}}],"name":"equipment_master","op":"write"},{"op":"sleep","sec":0.45},{"do":[{"append":{"name":"f"}}],"name":"equipment_master","op":"write"},{"holder":"bigtoken","left":-5,"op":"lock"},{"op":"sleep","sec":0.45},{"do":[{"append":{"name":"g"}}],"name":"equipment_master","op":"write"}],
+    "steps": [
+     {"holder":"empty","op":"lock"},
+     {"do":[{"append":{"name":"a"}}],"name":"equipment_master","op":"write"},
+     {"op":"sleep","sec":0.45},
+     {"do":[{"append":{"name":"b"}}],"name":"equipment_master","op":"write"},
+     {"op":"sleep","sec":3.2},
+     {"holder":"notoken","left":-5,"op":"lock"},
+     {"do":[{"append":{"name":"c"}}],"name":"equipment_master","op":"write"},
+     {"op":"sleep","sec":0.45},
+     {"do":[{"append":{"name":"c2"}}],"name":"equipment_master","op":"write"},
+     {"op":"sleep","sec":3.2},
+     {"holder":"nulltoken","left":-5,"op":"lock"},
+     {"do":[{"append":{"name":"d"}}],"name":"equipment_master","op":"write"},
+     {"op":"sleep","sec":0.45},
+     {"do":[{"append":{"name":"d2"}}],"name":"equipment_master","op":"write"},
+     {"holder":"numtoken","left":-5,"op":"lock"},
+     {"do":[{"append":{"name":"e"}}],"name":"equipment_master","op":"write"},
+     {"op":"sleep","sec":0.45},
+     {"do":[{"append":{"name":"f"}}],"name":"equipment_master","op":"write"},
+     {"holder":"bigtoken","left":-5,"op":"lock"},
+     {"op":"sleep","sec":0.45},
+     {"do":[{"append":{"name":"g"}}],"name":"equipment_master","op":"write"}
+    ],
     "ttl": 0.3
    },
    "work": "@WORK/py/s14"
@@ -335,14 +463,21 @@
     "pc": "PC1",
     "role": "rs",
     "share": "",
-    "shared": ["access_permissions","app_seeds","conversion_defaults","conversions","dashboard_settings","dashboards","data_sources","display_formats","equipment_groups","equipment_master","path_settings","pivot_presets","pivot_quick","roll_master","shift_patterns","tab_access","ui_defaults","work_log_files"],
+    "shared": {
+     "@same": "756f30240b75"
+    },
     "ttl": 20.0
    },
    "scenario": {
-    "files": {"data/equipment_master.json":[{"id":1,"name":"CR1","rev":1},{"id":2,"name":"CR2","rev":1}]},
+    "files": {
+     "data/equipment_master.json": [{"id":1,"name":"CR1","rev":1},{"id":2,"name":"CR2","rev":1}]
+    },
     "name": "錠: 手元の data/ の錠（もう 1 つの係）",
     "shared": false,
-    "steps": [{"holder":"sibling","left":15,"local":true,"op":"lock"},{"do":[{"append":{"name":"x"}}],"name":"equipment_master","op":"write"}]
+    "steps": [
+     {"holder":"sibling","left":15,"local":true,"op":"lock"},
+     {"do":[{"append":{"name":"x"}}],"name":"equipment_master","op":"write"}
+    ]
    },
    "work": "@WORK/py/s15"
   },
@@ -356,14 +491,20 @@
     "pc": "PC1",
     "role": "rs",
     "share": "@WORK/py/s16/share",
-    "shared": ["access_permissions","app_seeds","conversion_defaults","conversions","dashboard_settings","dashboards","data_sources","display_formats","equipment_groups","equipment_master","path_settings","pivot_presets","pivot_quick","roll_master","shift_patterns","tab_access","ui_defaults","work_log_files"],
+    "shared": {
+     "@same": "756f30240b75"
+    },
     "ttl": 20.0
    },
    "scenario": {
-    "files": {"share/equipment_master.json":{"revision":1,"rows":[{"id":1,"name":"CR1","rev":1},{"id":2,"name":"CR2","rev":1}],"schema":1}},
+    "files": {
+     "@same": "113ea9df97bd"
+    },
     "name": "置き換える直前: 共有が変わった",
     "shared": true,
-    "steps": [{"do":[{"append":{"name":"x"}},{"touch":"share/equipment_master.json"}],"name":"equipment_master","op":"write"}]
+    "steps": [
+     {"do":[{"append":{"name":"x"}},{"touch":"share/equipment_master.json"}],"name":"equipment_master","op":"write"}
+    ]
    },
    "work": "@WORK/py/s16"
   },
@@ -377,14 +518,20 @@
     "pc": "PC1",
     "role": "rs",
     "share": "@WORK/py/s17/share",
-    "shared": ["access_permissions","app_seeds","conversion_defaults","conversions","dashboard_settings","dashboards","data_sources","display_formats","equipment_groups","equipment_master","path_settings","pivot_presets","pivot_quick","roll_master","shift_patterns","tab_access","ui_defaults","work_log_files"],
+    "shared": {
+     "@same": "756f30240b75"
+    },
     "ttl": 20.0
    },
    "scenario": {
-    "files": {"share/equipment_master.json":{"revision":1,"rows":[{"id":1,"name":"CR1","rev":1},{"id":2,"name":"CR2","rev":1}],"schema":1}},
+    "files": {
+     "@same": "113ea9df97bd"
+    },
     "name": "置き換える直前: 錠を取られた",
     "shared": true,
-    "steps": [{"do":[{"append":{"name":"x"}},{"steal":true}],"name":"equipment_master","op":"write"}]
+    "steps": [
+     {"do":[{"append":{"name":"x"}},{"steal":true}],"name":"equipment_master","op":"write"}
+    ]
    },
    "work": "@WORK/py/s17"
   },
@@ -398,14 +545,20 @@
     "pc": "PC1",
     "role": "rs",
     "share": "",
-    "shared": ["access_permissions","app_seeds","conversion_defaults","conversions","dashboard_settings","dashboards","data_sources","display_formats","equipment_groups","equipment_master","path_settings","pivot_presets","pivot_quick","roll_master","shift_patterns","tab_access","ui_defaults","work_log_files"],
+    "shared": {
+     "@same": "756f30240b75"
+    },
     "ttl": 20.0
    },
    "scenario": {
-    "files": {"data/equipment_master.json":[{"id":1,"name":"CR1","rev":1},{"id":2,"name":"CR2","rev":1}]},
+    "files": {
+     "data/equipment_master.json": [{"id":1,"name":"CR1","rev":1},{"id":2,"name":"CR2","rev":1}]
+    },
     "name": "置き換える直前: 手元のファイルが変わった",
     "shared": false,
-    "steps": [{"do":[{"append":{"name":"x"}},{"touch":"data/equipment_master.json"}],"name":"equipment_master","op":"write"}]
+    "steps": [
+     {"do":[{"append":{"name":"x"}},{"touch":"data/equipment_master.json"}],"name":"equipment_master","op":"write"}
+    ]
    },
    "work": "@WORK/py/s18"
   },
@@ -419,14 +572,25 @@
     "pc": "PC1",
     "role": "rs",
     "share": "@WORK/py/s19/share",
-    "shared": ["access_permissions","app_seeds","conversion_defaults","conversions","dashboard_settings","dashboards","data_sources","display_formats","equipment_groups","equipment_master","path_settings","pivot_presets","pivot_quick","roll_master","shift_patterns","tab_access","ui_defaults","work_log_files"],
+    "shared": {
+     "@same": "756f30240b75"
+    },
     "ttl": 20.0
    },
    "scenario": {
-    "files": {"share/equipment_master.json":{"revision":1,"rows":[{"id":1,"name":"CR1","rev":1},{"id":2,"name":"CR2","rev":1}],"schema":1}},
+    "files": {
+     "@same": "113ea9df97bd"
+    },
     "name": "共有に届かない",
     "shared": true,
-    "steps": [{"name":"equipment_master","op":"pull"},{"op":"unshare"},{"do":[{"append":{"name":"x"}}],"name":"equipment_master","op":"write"},{"name":"equipment_master","op":"pull"},{"op":"reshare"},{"do":[{"append":{"name":"y"}}],"name":"equipment_master","op":"write"}]
+    "steps": [
+     {"name":"equipment_master","op":"pull"},
+     {"op":"unshare"},
+     {"do":[{"append":{"name":"x"}}],"name":"equipment_master","op":"write"},
+     {"name":"equipment_master","op":"pull"},
+     {"op":"reshare"},
+     {"do":[{"append":{"name":"y"}}],"name":"equipment_master","op":"write"}
+    ]
    },
    "work": "@WORK/py/s19"
   },
@@ -440,14 +604,20 @@
     "pc": "PC1",
     "role": "rs",
     "share": "@WORK/py/s20/share",
-    "shared": ["access_permissions","app_seeds","conversion_defaults","conversions","dashboard_settings","dashboards","data_sources","display_formats","equipment_groups","equipment_master","path_settings","pivot_presets","pivot_quick","roll_master","shift_patterns","tab_access","ui_defaults","work_log_files"],
+    "shared": {
+     "@same": "756f30240b75"
+    },
     "ttl": 20.0
    },
    "scenario": {
-    "files": {"share/equipment_master.json":{"revision":1,"rows":[{"id":1,"name":"CR1","rev":1},{"id":2,"name":"CR2","rev":1}],"schema":1}},
+    "files": {
+     "@same": "113ea9df97bd"
+    },
     "name": "丸ごと扱う間（exclusive）の中の書き込み",
     "shared": true,
-    "steps": [{"do":[{"do":[{"append":{"name":"x"}}],"name":"equipment_master","op":"write"},{"do":[{"append":{"name":"r"}}],"name":"roll_master","op":"write"}],"op":"exclusive"}]
+    "steps": [
+     {"do":[{"do":[{"append":{"name":"x"}}],"name":"equipment_master","op":"write"},{"do":[{"append":{"name":"r"}}],"name":"roll_master","op":"write"}],"op":"exclusive"}
+    ]
    },
    "work": "@WORK/py/s20"
   },
@@ -461,14 +631,23 @@
     "pc": "PC1",
     "role": "rs",
     "share": "@WORK/py/s21/share",
-    "shared": ["access_permissions","app_seeds","conversion_defaults","conversions","dashboard_settings","dashboards","data_sources","display_formats","equipment_groups","equipment_master","path_settings","pivot_presets","pivot_quick","roll_master","shift_patterns","tab_access","ui_defaults","work_log_files"],
+    "shared": {
+     "@same": "756f30240b75"
+    },
     "ttl": 20.0
    },
    "scenario": {
-    "files": {"data/equipment_master.json":[{"id":1,"name":"CR1","rev":1},{"id":2,"name":"CR2","rev":1}]},
+    "files": {
+     "data/equipment_master.json": [{"id":1,"name":"CR1","rev":1},{"id":2,"name":"CR2","rev":1}]
+    },
     "name": "丸ごと扱う間: 共有に届かなければ data/ の錠",
     "shared": true,
-    "steps": [{"op":"unshare"},{"do":[],"op":"exclusive"},{"holder":"other","left":15,"local":true,"op":"lock"},{"do":[],"op":"exclusive"}]
+    "steps": [
+     {"op":"unshare"},
+     {"do":[],"op":"exclusive"},
+     {"holder":"other","left":15,"local":true,"op":"lock"},
+     {"do":[],"op":"exclusive"}
+    ]
    },
    "work": "@WORK/py/s21"
   },
@@ -482,14 +661,21 @@
     "pc": "PC1",
     "role": "rs",
     "share": "@WORK/py/s22/share",
-    "shared": ["access_permissions","app_seeds","conversion_defaults","conversions","dashboard_settings","dashboards","data_sources","display_formats","equipment_groups","equipment_master","path_settings","pivot_presets","pivot_quick","roll_master","shift_patterns","tab_access","ui_defaults","work_log_files"],
+    "shared": {
+     "@same": "756f30240b75"
+    },
     "ttl": 20.0
    },
    "scenario": {
-    "files": {"share/equipment_master.json":{"revision":1,"rows":[{"id":1,"name":"CR1","rev":1},{"id":2,"name":"CR2","rev":1}],"schema":1}},
+    "files": {
+     "@same": "113ea9df97bd"
+    },
     "name": "丸ごと扱う間: ほかの PC の錠",
     "shared": true,
-    "steps": [{"holder":"other","left":15,"op":"lock"},{"do":[],"op":"exclusive"}]
+    "steps": [
+     {"holder":"other","left":15,"op":"lock"},
+     {"do":[],"op":"exclusive"}
+    ]
    },
    "work": "@WORK/py/s22"
   },
@@ -503,14 +689,22 @@
     "pc": "PC1",
     "role": "rs",
     "share": "@WORK/py/s23/share",
-    "shared": ["access_permissions","app_seeds","conversion_defaults","conversions","dashboard_settings","dashboards","data_sources","display_formats","equipment_groups","equipment_master","path_settings","pivot_presets","pivot_quick","roll_master","shift_patterns","tab_access","ui_defaults","work_log_files"],
+    "shared": {
+     "@same": "756f30240b75"
+    },
     "ttl": 20.0
    },
    "scenario": {
-    "files": {"share/equipment_master.json":{"revision":1,"rows":[{"id":1,"name":"CR1","rev":1},{"id":2,"name":"CR2","rev":1}],"schema":1}},
+    "files": {
+     "@same": "113ea9df97bd"
+    },
     "name": "写しだけが変わっていても、書く前に共有から取り直す",
     "shared": true,
-    "steps": [{"do":[{"append":{"name":"x"}}],"name":"equipment_master","op":"write"},{"json":{"revision":50,"rows":[],"schema":1},"op":"file","path":"local/master_cache/equipment_master.json"},{"do":[{"append":{"name":"y"}}],"name":"equipment_master","op":"write"}]
+    "steps": [
+     {"do":[{"append":{"name":"x"}}],"name":"equipment_master","op":"write"},
+     {"json":{"revision":50,"rows":[],"schema":1},"op":"file","path":"local/master_cache/equipment_master.json"},
+     {"do":[{"append":{"name":"y"}}],"name":"equipment_master","op":"write"}
+    ]
    },
    "work": "@WORK/py/s23"
   },
@@ -524,19 +718,31 @@
     "pc": "PC1",
     "role": "rs",
     "share": "@WORK/py/s24/share",
-    "shared": ["access_permissions","app_seeds","conversion_defaults","conversions","dashboard_settings","dashboards","data_sources","display_formats","equipment_groups","equipment_master","path_settings","pivot_presets","pivot_quick","roll_master","shift_patterns","tab_access","ui_defaults","work_log_files"],
+    "shared": {
+     "@same": "756f30240b75"
+    },
     "ttl": 20.0
    },
    "scenario": {
-    "files": {"bom:share/roll_master.json":[{"id":1,"name":"CR1","rev":1},{"id":2,"name":"CR2","rev":1}],"share/equipment_master.json":{"extra":1,"revision":"4","rows":[{"id":1,"name":"CR1","rev":1},{"id":2,"name":"CR2","rev":1}],"schema":1,"updated_by":null}},
+    "files": {
+     "bom:share/roll_master.json": [{"id":1,"name":"CR1","rev":1},{"id":2,"name":"CR2","rev":1}],
+     "share/equipment_master.json": {"extra":1,"revision":"4","rows":[{"id":1,"name":"CR1","rev":1},{"id":2,"name":"CR2","rev":1}],"schema":1,"updated_by":null}
+    },
     "name": "版の字・BOM・昔の形の写し",
     "shared": true,
-    "steps": [{"do":[{"append":{"name":"x"}}],"name":"equipment_master","op":"write"},{"do":[{"set":[1,"name","R"]}],"name":"roll_master","op":"write"}]
+    "steps": [
+     {"do":[{"append":{"name":"x"}}],"name":"equipment_master","op":"write"},
+     {"do":[{"set":[1,"name","R"]}],"name":"roll_master","op":"write"}
+    ]
    },
    "work": "@WORK/py/s24"
   }
  ],
  "os": "posix",
+ "parts": {
+  "113ea9df97bd": {"share/equipment_master.json":{"revision":1,"rows":[{"id":1,"name":"CR1","rev":1},{"id":2,"name":"CR2","rev":1}],"schema":1}},
+  "756f30240b75": ["access_permissions","app_seeds","conversion_defaults","conversions","dashboard_settings","dashboards","data_sources","display_formats","equipment_groups","equipment_master","path_settings","pivot_presets","pivot_quick","roll_master","shift_patterns","tab_access","ui_defaults","work_log_files"]
+ },
  "routes": {
   "shared": "shared"
  },

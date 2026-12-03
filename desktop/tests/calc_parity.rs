@@ -2,9 +2,11 @@
 //! （版 3.72.0。順 6 の 1 段目）。前の版の答え合わせ役 calc が場面ごとに置き場と設定を作り、本文ごとの Python の答えを出す。
 //! ここでは同じ置き場（access::Place の読み方）と設定で窓の道に同じ本文を当て、状態・本文が同じか（数は 0 と 0.0 を分けて比べる）を見る。
 //! 版 3.116.0 から窓はどの形も答える（Python が例外で答える形・大きな整数・答えに NaN の出る形。任せる歩は 0）。
-//! 2 乗は C の pow のまま（利用者の決め 2026-11-18）。窓の答えは焼いた表（tests/baked/calc.json。詰めた形）にも持ち、Python 無し
-//! （TPA_NO_PYTHON=1）では表とだけ比べる。乱数の事例は Python とは 160 件を比べ、表には 40 件を焼く（"bake": false の事例は焼かない）。
-//! Windows で最後の桁が違う歩は、Windows の測るだけの仕事（.github/workflows/desktop.yml）が数える。
+//! 2 乗は C の pow のまま（利用者の決め 2026-11-18）。窓の答えは焼いた表（tests/baked/calc.json。詰めた形）に持ち、表とだけ比べる。
+//! 乱数の事例（前の版は場面ごとに 40 件）は、版 3.132.0 から場面ごとに乱数 0〜4 の 5 件と、Windows で最後の桁が違う乱数 2・24・29
+//! （tests/baked/nt/calc.json の上書き）だけを表に残す（3 場面で 17 件。採点「焼いた表を小さくする」の B'。割り算の組み替え〈変異 M2〉を
+//! 捕まえるのは乱数の歩だけなので、全部は外さない: 変異の記録は tests/baked/books.json の calc の why）。
+//! Windows で最後の桁が違う歩は、Windows の CI が nt の表と比べる。
 
 mod common;
 
@@ -13,14 +15,11 @@ use da_core::calc::{handle, Masters};
 use serde_json::{json, Value};
 
 #[test]
-fn calc_matches_python() {
+fn calc_matches_table() {
     let base = common::work("calc");
     let mut bk = common::bake::Bake::open("calc", &base);
-    bk.pack = true;
-    // 事例（name・path・body）の status・json は焼かない（表は窓の答えを answers に持つ）
-    bk.strip_in = vec!["body"];
     let oracle = bk.table_oracle();
-    let (mut bad, mut answered, mut handed, mut typed) = (vec![], 0, 0, 0);
+    let (mut bad, mut answered, mut typed) = (vec![], 0, 0);
     let table: Value = serde_json::from_str(include_str!("../../program/tests/fixtures/calc_error_cases.json")).unwrap();
     let kinds = table["kinds"].as_object().unwrap().clone();
     for sc in oracle["scenarios"].as_array().unwrap() {
@@ -39,20 +38,14 @@ fn calc_matches_python() {
                 Ok(b) => handle(path, &b, &calc, &masters),
             };
             let Some((status, got)) = r else {
-                handed += 1;
                 bad.push(format!("{case}: 窓が答えない"));
                 continue;
             };
             answered += 1;
             // 画面へ返す字（held::reply_bytes: 大きな整数は桁のまま・NaN と Infinity は null）で比べる
             let got = common::json_keep(&da_core::held::reply_bytes(&got)).expect("窓の答えの字");
-            let (want_status, want) = if c["bake"] == false {
-                (c["status"].as_i64().unwrap(), c["json"].clone())
-            } else {
-                let w = bk.want_step(&case, c);
-                bk.note(&case, &format!("POST {path}"), &json!({"status": status, "json": got}), &json!({"status": w.0, "json": w.1}));
-                w
-            };
+            let (want_status, want) = bk.want_step(&case);
+            bk.note(&case, &format!("POST {path}"), &json!({"status": status, "json": got}));
             // Python の例外の答え（type の欄つき）は、どれも事例の表の種類で、日本語の言葉（版 3.115.0。前は「'thickness'」などの例外の字）
             if let Some(ty) = want["type"].as_str() {
                 typed += 1;
@@ -71,10 +64,14 @@ fn calc_matches_python() {
         }
     }
     let _ = std::fs::remove_dir_all(&base);
-    println!("窓が答えた {answered}・Python に任せた {handed}");
-    assert!(answered >= 1200, "窓が答えた数が少ない: {answered}（任せた {handed}）");
-    assert_eq!(handed, 0, "窓が答えない形がある");
+    println!("窓が答えた {answered}");
+    assert!(answered >= 1200, "窓が答えた数が少ない: {answered}");
+    // 乱数の事例（変異 M2 を捕まえる歩）は場面ごとに残す
+    let rand =
+        |sc: &Value| sc["cases"].as_array().unwrap().iter().filter(|c| c["name"].as_str().unwrap_or("").starts_with("乱数 ")).count();
+    let per: Vec<usize> = oracle["scenarios"].as_array().unwrap().iter().map(rand).filter(|n| *n > 0).collect();
+    assert!(per.len() == 3 && per.iter().all(|n| *n >= 5), "乱数の事例が少ない: {per:?}");
     assert!(typed >= 150, "例外の答えが少ない: {typed}");
-    bk.finish(&bad);
-    assert!(bad.is_empty(), "{} 件の食い違い（答えた {answered}・任せた {handed}）:\n{}", bad.len(), bad.join("\n"));
+    bk.finish();
+    assert!(bad.is_empty(), "{} 件の食い違い（答えた {answered}）:\n{}", bad.len(), bad.join("\n"));
 }

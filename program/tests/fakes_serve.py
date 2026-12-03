@@ -15,7 +15,7 @@
 窓の突き合わせの試験は、前の版の答え合わせ役（app を使う）を起こしたまま、同じ作り物に問い合わせてきた。段 ④ で Python（program/app）を
 外すと答え合わせ役は無くなるが、作り物の相手は試験の道具として残る。そこで作り物を起こす所を app から切り離し、
 - Python と比べる形: 答え合わせ役がここの start(種類) を呼ぶ（作り物の中身は 1 か所）
-- Python 無しの形（TPA_NO_PYTHON=1）: 窓の試験（desktop/tests/common/bake.rs の Bake::live）がこの台本を標準の Python で起こす
+- 表だけの形: 窓の試験（desktop/tests/common/bake.rs の Bake::live）がこの台本を標準の Python で起こす
 の両方が同じ作り物を使う。焼いた表（desktop/tests/baked）では、作り物の URL（流すたびに変わるポート）を名前つきの印 @URL(名前)・
 @ADDR(名前) にそろえる（名前はここの urls の鍵）。
 """
