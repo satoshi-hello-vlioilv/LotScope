@@ -2075,8 +2075,7 @@ mod tests {
         let asked = Cell::new(0);
         let ask = || {
             asked.set(asked.get() + 1);
-            Ok(json!({"source": src.display().to_string(), "refresh_seconds": 60, "stale_hours": 36, "table": "", "page_size": 500,
-                      "engine": "rust"}))
+            Ok(json!({"source": src.display().to_string(), "refresh_seconds": 60, "stale_hours": 36, "table": "", "page_size": 500}))
         };
         let (st, v) = lot.handle_with("GET", "/api/lotlist", "page=1", &ask).expect("Rust が答える");
         assert_eq!((st, v["count"].as_i64(), v["source"]["mirrored"].as_bool()), (200, Some(2), Some(true)), "写してから引く: {v}");
@@ -2116,7 +2115,7 @@ mod tests {
         let conv = Mutex::new((json!(1), table("c")));
         let ask = || {
             let (rev, tables) = conv.lock().unwrap().clone();
-            Ok(json!({"source": src.display().to_string(), "engine": "rust", "conversions": {"rev": rev, "tables": tables}}))
+            Ok(json!({"source": src.display().to_string(), "conversions": {"rev": rev, "tables": tables}}))
         };
         let enc = |t: &str| {
             t.bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect::<String>()
@@ -2165,7 +2164,7 @@ mod tests {
             {"key": "e1", "kind": "file", "name": "空", "api": "/api/src/e1", "place": empty.display().to_string(), "joins": [], "read": {}},
             {"key": "sch", "kind": "cm3", "name": "スケジュール", "api": "/api/src/sch", "joins": [], "read": {}}],
             "work": {"rows": []}, "shifts": []});
-        let ask = || Ok(json!({"source": src.display().to_string(), "engine": "rust", "lists": lists.clone()}));
+        let ask = || Ok(json!({"source": src.display().to_string(), "lists": lists.clone()}));
         let (st, v) = lot.handle_with("GET", "/api/lotlist", "", &ask).unwrap();
         assert_eq!((st, v["kind"].as_str()), (403, Some("forbidden")), "{v}");
         assert!(v["error"].as_str().unwrap().starts_with("「品質」を見る権限がありません"));
@@ -2227,7 +2226,7 @@ mod tests {
         assert!(m.read_path().is_some(), "最初の周回で写す");
         assert!(dir.join("cache").join("work_log").join("work_log_k1.state.json").exists(), "周回の様子を置く");
         // 前の版の中身（lists が無い）とは、品質だけを受け持つ
-        let old = || Ok(json!({"source": src.display().to_string(), "engine": "rust"}));
+        let old = || Ok(json!({"source": src.display().to_string()}));
         let lot = Lot::new(dir.join("cache2"));
         assert_eq!(lot.handle_with("GET", "/api/lotlist", "", &old).unwrap().0, 200);
         assert!(
@@ -2258,7 +2257,7 @@ mod tests {
             {"キー": "d", "設備名": "D", "ファイル名": "実績_D.sqlite3", "ファイルID": "", "表示": "有", "表": ""}]}});
         let mut lot = Lot::new(dir.join("cache"));
         lot.lists.list_ttl = Duration::ZERO;
-        let ask = || Ok(json!({"source": "", "engine": "rust", "lists": lists.clone()}));
+        let ask = || Ok(json!({"source": "", "lists": lists.clone()}));
         let (st, v) = lot.handle_with("GET", "/api/worklog", "equip=a", &ask).unwrap();
         assert_eq!((st, v["equip"]["renamed"].as_bool(), v["equip"]["file"].as_str()), (200, Some(true), Some("実績_A.sqlite3")), "{v}");
         let (st, v) = lot.handle_with("GET", "/api/worklog", "equip=b", &ask).unwrap();
@@ -2303,10 +2302,8 @@ mod tests {
         };
         let (boss, u1) = (conf("boss"), conf("u1"));
         let keys = json!(["tpa.lotlist.layout.v1", "tpa.lotlist.pageSize.v1"]);
-        let ask_boss =
-            || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}, "access": boss.clone(), "uiProfileKeys": keys.clone()}));
-        let ask_u1 =
-            || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}, "access": u1.clone(), "uiProfileKeys": keys.clone()}));
+        let ask_boss = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": boss.clone(), "uiProfileKeys": keys.clone()}));
+        let ask_u1 = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": u1.clone(), "uiProfileKeys": keys.clone()}));
         let lot = Lot::new(dir.join("cache"));
         let (st, v) = lot.handle_body_with("GET", "/api/ui-defaults", "", b"", &ask_boss).expect("窓が受ける");
         assert_eq!(
@@ -2324,9 +2321,9 @@ mod tests {
         assert_eq!(lot_u1.handle_body_with("GET", "/api/ui-defaults", "", b"", &ask_u1).unwrap().1["canPublish"], json!(false));
         assert_eq!(lot_u1.handle_body_with("PUT", "/api/ui-defaults", "", &body, &ask_u1).unwrap().0, 403, "開発者でなければ置けない");
         // 答えない（製品では 503）: 範囲の名前が無い・判定の材料が無い・窓が読めない本文・ほかの方法
-        let old = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}, "access": boss.clone()}));
+        let old = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": boss.clone()}));
         assert!(Lot::new(dir.join("c2")).handle_body_with("GET", "/api/ui-defaults", "", b"", &old).is_none(), "前の版の Python");
-        let none = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}, "uiProfileKeys": keys.clone()}));
+        let none = || Ok(json!({"source": "", "lists": {"hidden": []}, "uiProfileKeys": keys.clone()}));
         assert!(Lot::new(dir.join("c3")).handle_body_with("GET", "/api/ui-defaults", "", b"", &none).is_none());
         assert!(body_refused(lot.handle_body_with("PUT", "/api/ui-defaults", "", br#"{"keys": {}, "x": NaN}"#, &ask_boss)));
         assert!(lot.handle_body_with("POST", "/api/ui-defaults", "", b"{}", &ask_boss).is_none());
@@ -2352,7 +2349,7 @@ mod tests {
         let conf = json!({"who": {"login": "boss", "pc": "PC-1", "pcSource": "", "key": "PC-1@boss"},
                           "place": {"shareDir": share, "shared": ["access_permissions", "tab_access", "dashboards"], "data": dir.join("data"),
                                     "defaults": dir.join("defaults"), "cache": local.join("master_cache"), "presence": "", "lockTtl": 20.0}});
-        let ask = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}, "access": conf.clone()}));
+        let ask = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": conf.clone()}));
         let lot = Lot::new(dir.join("cache"));
         let (st, v) = lot.handle_body_with("GET", "/api/dashboard-sets", "", b"", &ask).expect("窓が受ける");
         assert_eq!((st, v["items"].clone(), v["max"].clone(), v["standardId"].clone()), (200, json!([]), json!(12), Value::Null), "{v}");
@@ -2376,7 +2373,7 @@ mod tests {
         assert_eq!(lot.handle_body_with("DELETE", "/api/dashboard-sets/2", "rev=1", b"", &ask).unwrap(), (200, json!({"ok": true})));
         // 答えない（製品では 503）: 判定の材料が無い。版 3.105.0 から名前の小数は窓が str() の字で答える。版 3.106.0 から名前が並びの本文は
         // 本文の門が欄の型で断る（Python も同じ言葉）
-        let none = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}}));
+        let none = || Ok(json!({"source": "", "lists": {"hidden": []}}));
         assert!(Lot::new(dir.join("c2")).handle_body_with("GET", "/api/dashboard-sets", "", b"", &none).is_none());
         assert!(body_refused(lot.handle_body_with(
             "POST",
@@ -2418,7 +2415,7 @@ mod tests {
                           "place": {"shareDir": share, "shared": ["access_permissions", "tab_access", "dashboards", "display_formats"],
                                     "data": dir.join("data"), "defaults": dir.join("defaults"), "cache": local.join("master_cache"),
                                     "presence": "", "lockTtl": 20.0}});
-        let ask = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}, "access": conf.clone()}));
+        let ask = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": conf.clone()}));
         let lot = Lot::new(dir.join("cache"));
         // 共有の書式: 中身の鍵は送った順のまま（serde の Map の字の順ではない）
         let body = r#"{"name": "朝", "source": "lot", "body": {"sorts": [{"col": "b"}], "adhoc": {"z": 1, "a": 2}}}"#.as_bytes();
@@ -2445,7 +2442,7 @@ mod tests {
             lot.handle_body_with("POST", "/api/card-forms", "", full.as_bytes(), &ask).is_some(),
             "全角の数の字は Python の int() と同じに窓が読む"
         );
-        let none = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}}));
+        let none = || Ok(json!({"source": "", "lists": {"hidden": []}}));
         assert!(Lot::new(dir.join("c2")).handle_body_with("GET", "/api/card-forms", "source=card%3Alotlist%3AT", b"", &none).is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -2470,7 +2467,7 @@ mod tests {
                           "place": {"shareDir": share, "shared": ["access_permissions", "tab_access", "pivot_presets", "pivot_quick"],
                                     "data": dir.join("data"), "defaults": dir.join("defaults"), "cache": local.join("master_cache"),
                                     "presence": "", "lockTtl": 20.0}});
-        let ask = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}, "access": conf.clone()}));
+        let ask = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": conf.clone()}));
         let lot = Lot::new(dir.join("cache"));
         let (st, v) = lot.handle_body_with("GET", "/api/pivot-presets", "source=lot", b"", &ask).expect("窓が受ける");
         assert_eq!((st, v["items"].as_array().map(Vec::len), v["quickCustom"].clone()), (200, Some(9), json!(false)), "{v}");
@@ -3931,7 +3928,7 @@ mod tests {
                           "place": {"shareDir": share, "shared": ["access_permissions", "tab_access", "dashboards", "dashboard_settings"],
                                     "data": dir.join("data"), "defaults": dir.join("defaults"), "cache": local.join("master_cache"),
                                     "presence": "", "lockTtl": 20.0}});
-        let ask = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}, "access": conf.clone()}));
+        let ask = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": conf.clone()}));
         let lot = Lot::new(dir.join("cache"));
         // 前の版の条件のマスタがまだ無い: 版 3.105.0 から窓も Python と同じく読むときに最初の版を置いて答える（前は Python に任せた）
         let (st, v) = lot.handle_body_with("GET", "/api/dashboards", "", b"", &ask).expect("窓が受ける");
@@ -3989,9 +3986,9 @@ mod tests {
         let asked = std::cell::Cell::new(0);
         let ask_boss = || {
             asked.set(asked.get() + 1);
-            Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}, "access": boss.clone()}))
+            Ok(json!({"source": "", "lists": {"hidden": []}, "access": boss.clone()}))
         };
-        let ask_v1 = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}, "access": v1.clone()}));
+        let ask_v1 = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": v1.clone()}));
         let lot = Lot::new(dir.join("cache"));
         // ① 読む: 旧い列名は読み替え・版の無い行は 1
         let (st, v) = lot.handle_body_with("GET", "/api/masters/equipment", "", b"", &ask_boss).expect("窓が受ける");
@@ -4035,7 +4032,7 @@ mod tests {
             r#"{"設備": "z", "本数": [1]}"#.as_bytes(),
             &ask_boss
         )));
-        let ask_none = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}}));
+        let ask_none = || Ok(json!({"source": "", "lists": {"hidden": []}}));
         assert!(Lot::new(dir.join("c3")).handle_body_with("GET", "/api/masters/equipment", "", b"", &ask_none).is_none());
         assert!(lot.handle_body_with("GET", "/api/masters/%65quipment", "", b"", &ask_boss).is_none());
         // ⑥ 置き場の行の名前の列が並びなら、版 3.107.0 から窓も Python の str() の字で一覧に出し（隔てない。作った後の採点の割れ 1）、消せる
@@ -4091,8 +4088,8 @@ mod tests {
                              "presence": "", "lockTtl": 20.0}})
         };
         let (boss, v1) = (conf("boss"), conf("v1"));
-        let ask_boss = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}, "access": boss.clone()}));
-        let ask_v1 = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}, "access": v1.clone()}));
+        let ask_boss = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": boss.clone()}));
+        let ask_v1 = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": v1.clone()}));
         let lot = Lot::new(dir.join("cache"));
         // ① 読む: 区分が字でない行は区分なし（Python の json.loads と同じ）・選べる設備は作業実績の登録から
         let (st, v) = lot.handle_body_with("GET", "/api/masters/shifts", "", b"", &ask_boss).expect("窓が受ける");
@@ -4194,7 +4191,7 @@ mod tests {
                              "defaults": dir.join("defaults"), "cache": local.join("master_cache"), "presence": "", "lockTtl": 20.0}})
         };
         let boss = conf("boss");
-        let ask_boss = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}, "access": boss.clone()}));
+        let ask_boss = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": boss.clone()}));
         let lot = Lot::new(dir.join("cache"));
         let before = lot.gate.me(&boss).unwrap();
         assert_eq!(before["rows"].as_array().unwrap().len(), 2);
@@ -4217,12 +4214,12 @@ mod tests {
         assert_eq!(st, 200);
         // ④ 門番: 部分的編集可は管理のマスタを書けない（Python へ回さずに窓が断る）
         let u1 = conf("u1");
-        let ask_u1 = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}, "access": u1.clone()}));
+        let ask_u1 = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": u1.clone()}));
         let lot_u1 = Lot::new(dir.join("cache-u1"));
         let (st, v) = lot_u1.handle_body_with("PUT", "/api/masters/access/2", "", b"{}", &ask_u1).unwrap();
         assert_eq!((st, v["kind"].as_str()), (403, Some("forbidden")), "{v}");
         // ⑤ 判定の材料が無い（前の版の Python）・百分率符号で書いた道・知らない道は 答えない（製品では 503）
-        let ask_none = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}}));
+        let ask_none = || Ok(json!({"source": "", "lists": {"hidden": []}}));
         assert!(Lot::new(dir.join("c3")).handle_body_with("POST", "/api/masters/access", "", b"{}", &ask_none).is_none());
         assert!(lot.handle_body_with("POST", "/api/masters/%61ccess", "", b"{}", &ask_boss).is_none());
         assert!(lot.handle_body_with("PUT", "/api/masters/access/x", "", b"{}", &ask_boss).is_none());
@@ -4263,7 +4260,7 @@ mod tests {
         assert!(lot_v.access_read_with("POST", "/api/access/me", &ask_boss).is_none(), "読む道は GET だけ");
         assert!(lot_v.access_read_with("GET", "/api/access/me/", &ask_boss).is_none(), "ほかの字の道は Python");
         // 名乗りを読めない（me を決められない）・判定の材料が無いときは Python
-        let ask_bad = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}, "access": {"place": boss["place"]}}));
+        let ask_bad = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": {"place": boss["place"]}}));
         let lot_b = Lot::new(dir.join("cache-b"));
         lot_b.presence.set_version("3.76.0");
         // 版 3.118.0 の作った後の採点の割れ 1: me を決められない読む道は理由つきの 503（Python も MasterUnreadable で断った）
@@ -4334,7 +4331,7 @@ mod tests {
         let access = json!({"who": {"login": "u1", "pc": "PC-1", "pcSource": "", "key": "PC-1@u1"},
             "place": {"shareDir": share, "shared": ["access_permissions", "tab_access"], "data": dir.join("data"),
                       "defaults": dir.join("defaults"), "cache": dir.join("mcache"), "presence": pres}});
-        let ask = || Ok(json!({"source": "", "engine": "rust", "lists": lists.clone(), "access": access.clone()}));
+        let ask = || Ok(json!({"source": "", "lists": lists.clone(), "access": access.clone()}));
         let mut lot = Lot::new(dir.join("cache"));
         lot.lists.list_ttl = Duration::ZERO;
         let admin = json!({"id": 9, "ログインID": "boss", "PC名": "", "権限区分": "開発者"});
@@ -4426,7 +4423,7 @@ mod tests {
         let lists = json!({"hidden": [], "sources": [], "shifts": [], "dash": {"now": "2026-11-04 10:00:00"},
             "work": {"folder": folder.display().to_string(), "pattern": "実績_*.sqlite3", "table": "", "refresh_seconds": 60, "stale_hours": 36,
                      "page_size": 500, "canEditShifts": false, "rows": rows}});
-        let ask = || Ok(json!({"source": "", "engine": "rust", "lists": lists.clone()}));
+        let ask = || Ok(json!({"source": "", "lists": lists.clone()}));
         let lot = Lot::new(dir.join("cache"));
         let body = serde_json::to_vec(&json!({"panel": {"id": "p", "visual": "kpi", "source": "work"}})).unwrap();
         let progress = |q: &str| lot.handle_body_with("GET", "/api/dashboard/progress", q, b"", &ask).unwrap();
@@ -4449,7 +4446,7 @@ mod tests {
         lot.handle_body_with("POST", "/api/dashboard/query", "", &body, &ask).unwrap();
         assert_eq!(progress("ask=zz,p-1").1["asks"].as_object().unwrap().len(), 1);
         // 窓が答えない形は答えず、段は済みにする（版 3.119.0。前は Python に任せて経過を数え続けた）
-        let old = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}}));
+        let old = || Ok(json!({"source": "", "lists": {"hidden": []}}));
         let lot2 = Lot::new(dir.join("cache2")); // ダッシュボードの材料（lists.dash）の無い設定
         assert!(lot2.handle_body_with("POST", "/api/dashboard/query", "ask=p-6", &body, &old).is_none());
         assert_eq!(lot2.handle_body_with("GET", "/api/dashboard/progress", "ask=p-6", b"", &old).unwrap().1["asks"]["p-6"]["done"], true);
@@ -4478,7 +4475,7 @@ mod tests {
         let lists = json!({"hidden": [], "sources": [{"key": "work", "name": "実績"}], "shifts": [], "dash": {"now": "2026-11-04 10:00:00"},
             "work": {"folder": folder.display().to_string(), "pattern": "実績_*.sqlite3", "table": "", "refresh_seconds": 60, "stale_hours": 36,
                      "page_size": 500, "canEditShifts": false, "rows": rows}});
-        let ask = || Ok(json!({"source": "", "engine": "rust", "lists": lists.clone()}));
+        let ask = || Ok(json!({"source": "", "lists": lists.clone()}));
         let lot = Lot::new(dir.join("cache"));
         let (st, v) = lot.handle_body_with("GET", "/api/dashboard/fields", "source=work&ask=f-1", b"", &ask).expect("窓が答える");
         assert_eq!(st, 200, "{v}");
@@ -4526,7 +4523,7 @@ mod tests {
         let lists = json!({"hidden": [], "sources": [], "shifts": [], "dash": {"now": "2026-11-04 10:00:00"},
             "work": {"folder": folder.display().to_string(), "pattern": "実績_*.sqlite3", "table": "", "refresh_seconds": 60, "stale_hours": 36,
                      "page_size": 500, "canEditShifts": false, "rows": rows}});
-        let ask = || Ok(json!({"source": "", "engine": "rust", "lists": lists.clone()}));
+        let ask = || Ok(json!({"source": "", "lists": lists.clone()}));
         let lot = Lot::new(dir.join("cache"));
         let m = json!({"agg": "lots"});
         let panels = [
@@ -4592,7 +4589,7 @@ mod tests {
         let lists = json!({"hidden": [], "sources": [{"key": "work", "name": "実績"}], "shifts": [], "dash": {"now": "2026-11-04 10:00:00"},
             "work": {"folder": folder.display().to_string(), "pattern": "実績_*.sqlite3", "table": "", "refresh_seconds": 60, "stale_hours": 36,
                      "page_size": 500, "canEditShifts": false, "rows": rows}});
-        let ask = || Ok(json!({"source": "", "engine": "rust", "lists": lists.clone()}));
+        let ask = || Ok(json!({"source": "", "lists": lists.clone()}));
         let lot = Lot::new(dir.join("cache"));
         let seen = std::sync::Mutex::new(vec![]);
         std::thread::scope(|s| {
@@ -4648,7 +4645,7 @@ mod tests {
         let asked = Cell::new(0);
         let ask = || {
             asked.set(asked.get() + 1);
-            Ok(json!({"source": "", "engine": "rust"}))
+            Ok(json!({"source": ""}))
         };
         lot.handle_with("GET", "/api/lotlist", "", &ask);
         lot.after_write("PUT", "/api/ui-state", 200);
@@ -4663,7 +4660,7 @@ mod tests {
     #[test]
     fn no_source_is_a_reasoned_400_and_a_dead_python_is_left_to_python() {
         let lot = Lot::new(std::env::temp_dir().join(format!("da-lot2-{}", std::process::id())));
-        let ask = || Ok(json!({"source": "", "engine": "rust"}));
+        let ask = || Ok(json!({"source": ""}));
         let (st, v) = lot.handle_with("GET", "/api/lotlist", "", &ask).unwrap();
         assert_eq!((st, v["error"].as_str()), (400, Some(crate::lists::NO_SOURCE)));
         let lot = Lot::new(std::env::temp_dir().join("da-lot3"));
@@ -4687,7 +4684,7 @@ mod tests {
                           "place": {"shareDir": share, "shared": ["access_permissions", "tab_access"], "data": dir.join("data"),
                                     "defaults": dir.join("defaults"), "cache": local.join("master_cache"),
                                     "presence": share.join("presence_tpa"), "lockTtl": 20.0}});
-        let ask = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}, "access": conf.clone()}));
+        let ask = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": conf.clone()}));
         let lot = Lot::new(local.join("db_cache"));
         lot.presence.set_version("3.71.0");
         let stopped = || presence::PythonNow { state: "stopped", why: "Python が見つかりません".into() };
@@ -4732,7 +4729,7 @@ mod tests {
         lot.leave();
         assert!(!mine.exists(), "使い終わり: いま使っているの印を消す");
         // 判定の材料（access）が無い前の版の Python: 心拍も利用状況も Python が答える
-        let old = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}}));
+        let old = || Ok(json!({"source": "", "lists": {"hidden": []}}));
         let lot2 = Lot::new(dir.join("c2").join("db_cache"));
         assert!(lot2.heartbeat_with(&old, &ready).is_none());
         assert!(lot2.handle_body_with("GET", "/api/presence", "", b"", &old).is_none());
@@ -4768,7 +4765,7 @@ mod tests {
                           "place": {"shareDir": share, "shared": ["access_permissions", "tab_access"], "data": dir.join("data"),
                                     "defaults": dir.join("defaults"), "cache": local.join("master_cache"),
                                     "presence": share.join("presence_tpa"), "lockTtl": 20.0}});
-        let ask = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}, "access": conf.clone()}));
+        let ask = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": conf.clone()}));
         let lot = Lot::new(local.join("db_cache"));
         lot.presence.set_version("3.118.0");
         let (st, v) = lot.heartbeat_with(&ask, &presence::PythonNow::absent).unwrap();
@@ -4923,7 +4920,7 @@ mod tests {
         .unwrap();
         let place = json!({"shareDir": "", "shared": [], "data": data, "defaults": dir.join("defaults"), "cache": dir.join("cache"), "presence": "", "lockTtl": 20.0});
         let conf = json!({"who": {"login": "u", "pc": "PC", "key": "PC@u"}, "place": place});
-        let ask = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}, "access": conf.clone(), "calculation": {}}));
+        let ask = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": conf.clone(), "calculation": {}}));
         let lot = Lot::new(dir.join("local").join("db_cache"));
         let body = json!({"lot": {"density": 2.7, "processes": [
             {"no": 1, "equipment": "L-1", "thickness": 1.0, "width": 1000, "weight": 5000, "unwind": "上"},
@@ -4964,7 +4961,7 @@ mod tests {
         assert_eq!((st, v["type"].as_str()), (400, Some("KeyError")), "マスタを読む前の誤りが先: {v}");
         let (st, v) = ans("/api/equipment/inspection", br#"{"names": ["TLV"]}"#);
         assert_eq!((st, v["kind"].as_str()), (503, Some("master_unreadable")), "{v}");
-        let old = || Ok(json!({"source": "", "engine": "rust", "lists": {"hidden": []}, "access": conf.clone()}));
+        let old = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": conf.clone()}));
         assert!(
             Lot::new(dir.join("l2").join("db_cache")).handle_body_with("POST", "/api/calculate", "", &b, &old).is_none(),
             "calculation の無い前の版の Python"

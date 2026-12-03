@@ -788,6 +788,86 @@ fn packing_round_trips_without_repeats_and_for_random_tables() {
     assert!(with_parts >= 50 && without >= 50, "重なりのある表 {with_parts}・無い表 {without} の両方を見る");
 }
 
+/// 詰めた表の字は、窓が同じ試験の中で読んだファイルの鍵の順によらない（版 3.132.0 の作った後の直し・割れ 1）。前は、対の無い代用字・
+/// 大きな整数のある部分の指紋と字を held::to_text で作り、to_text は窓が読んだファイルの鍵の順（held の ORDER）で表を組むので、
+/// 範囲の焼き直しで窓が共有のファイル（鍵が並べた順でない行）を読むと、答えが同じでも範囲の外の歩の parts の指紋が替わった
+#[test]
+fn packing_does_not_depend_on_key_orders_the_window_has_read() {
+    use common::bake::{lines, pack_table};
+    use sha2::Digest;
+    // 対の無い代用字のある行（鍵が並べた順でない）を窓と同じ形で読む（held::parse は鍵の順を ORDER に覚える＝窓が共有のファイルを読んだ形）
+    // 名前は参照にならない長さ（PACK_MIN 以下）・行は参照になる長さ（PACK_MIN より長い）
+    let name = format!("n{}", "x".repeat(90));
+    let row = da_core::held::parse(&format!(r#"{{"zname": "{name}", "id": "r1", "body": "\ud800"}}"#)).expect("対の無い代用字の行を読む");
+    assert!(da_core::held::has_lone(&row), "行に対の無い代用字がある");
+    assert!(da_core::held::to_text(&row, None).starts_with(r#"{"zname""#), "窓の答えの字は書かれた順（覚えた順）");
+    // 2 つの歩に出る（2 回出る部分は parts に置く）
+    let t = table(
+        json!({"a": {"status": 200, "json": {"rows": [row.clone()]}}, "b": {"status": 201, "json": {"rows": [row]}}}),
+        json!({"a": "GET /a", "b": "GET /b"}),
+    );
+    let text = lines(&pack_table(&t), 0);
+    // 表の字と指紋は鍵を並べた順の字（覚えた順でない）
+    let sorted = format!(r#"{{"body": "\ud800", "id": "r1", "zname": "{name}"}}"#);
+    let print = format!("{:x}", sha2::Sha256::digest(sorted.as_bytes()))[..12].to_string();
+    assert!(text.contains(&sorted), "parts の字が窓の覚えた鍵の順になった: {text}");
+    assert!(text.contains(&format!("\"{print}\"")), "指紋が窓の覚えた鍵の順の字から取られた: {text}");
+    assert!(!text.contains(r#"{"zname""#), "表の字に覚えた順が出た");
+}
+
+/// どの焼いた表（詰めた表）も、今の詰める係で詰め直すと今のファイルと同じ字（版 3.132.0 の作った後の直し・割れ 1）。答えの同じ
+/// 範囲の焼き直しで範囲の外の parts の指紋が替わる（詰める係と表の字がずれている）のを、焼き直す前に止める。変異: 表の 1 つの
+/// 指紋を別の 12 桁に（参照と一緒に）替えると、開いた答えは同じでも落ちる
+#[test]
+fn every_packed_table_packs_back_to_its_own_bytes() {
+    use common::bake::{baked_dir, lines, pack_table, unpack_table};
+    fn repacked(text: &str) -> String {
+        let t = common::json_keep(text.as_bytes()).expect("表を読む");
+        lines(&pack_table(&unpack_table(&t)), 0) + "\n"
+    }
+    let mut names: Vec<_> = std::fs::read_dir(baked_dir())
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .collect();
+    names.sort();
+    // 表ごとに糸を分ける（debug の組みで大きい表は 1 つ 15 秒ほど。順に流すと 95 秒）
+    let rows: Vec<Option<(String, String, bool, bool)>> = std::thread::scope(|sc| {
+        let hs: Vec<_> = names
+            .iter()
+            .map(|p| {
+                sc.spawn(move || {
+                    let text = std::fs::read_to_string(p).unwrap();
+                    let t = common::json_keep(text.as_bytes()).expect("表を読む");
+                    t.get("parts").and_then(Value::as_object)?;
+                    let same = repacked(&text) == text;
+                    let lone = text.contains("\\ud");
+                    Some((p.file_name().unwrap().to_string_lossy().into_owned(), text, same, lone))
+                })
+            })
+            .collect();
+        hs.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    let rows: Vec<_> = rows.into_iter().flatten().collect();
+    let (seen, lone) = (rows.len(), rows.iter().filter(|r| r.3).count());
+    let bad: Vec<&str> = rows.iter().filter(|r| !r.2).map(|r| r.0.as_str()).collect();
+    // 変異に使う表: parts のある小さい表
+    let sample = rows.iter().filter(|r| r.1.len() < 200_000).find_map(|r| {
+        let t = common::json_keep(r.1.as_bytes()).unwrap();
+        t["parts"].as_object().and_then(|m| m.keys().next().cloned()).map(|h| (r.1.clone(), h))
+    });
+    assert!(bad.is_empty(), "詰め直すと字が替わる表（python program/tools/bless.py --scope で焼き直す前に詰める係を直す）: {bad:?}");
+    assert!(seen >= 30 && lone >= 1, "詰めた表 {seen}・対の無い代用字のある表 {lone}");
+    // 変異: 指紋を 1 つ替える（parts の鍵と参照の全部。開いた答えは同じ）
+    let (text, h) = sample.expect("parts のある表");
+    let tampered = text.replace(&format!("\"{h}\""), "\"000000000000\"");
+    assert_ne!(tampered, text);
+    let (a, b) = (common::json_keep(text.as_bytes()).unwrap(), common::json_keep(tampered.as_bytes()).unwrap());
+    assert_eq!(unpack_table(&a), unpack_table(&b), "変異は開いた答えを変えない");
+    assert_ne!(repacked(&tampered), tampered, "指紋を替えた表を見逃した");
+}
+
 /// この PC の名前（ホスト名）は、表の「pc」の欄の値がホスト名そのもののときだけ @HOST にそろえる（PR #116 の CI の直し: 名乗りを決めて
 /// いない場面の答えに焼いた PC の名前が入り、CI の runner で落ちた）。名乗りの鍵も @HOST で作り直す。ほかの端末の名前・ほかの欄の
 /// ホスト名はそのまま比べる（窓の名乗りの係が違う名前を答えたら、表との比べで落ちる）。決まりを外すとホスト名が残る

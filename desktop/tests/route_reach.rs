@@ -111,8 +111,9 @@ fn only_the_listed_route_types_go_unanswered() {
     // 束の焼いた表（tests/baked/settings.bundle.json）の場面と道の型の並びを借りる（この試験の答えは当たりの数だけ。表には書かない）
     let o = common::bake::Bake::open_part("settings", "bundle", &work).table_oracle();
     let table = common::json_keep(include_bytes!("../../program/tests/fixtures/appsettings_cases.json")).unwrap();
-    // 許す並び（前の版の予算の routerForward）: 前の版の比べる口 engine=python の道として残した GET /api/lotlist/settings（窓は呼ばない）
-    let allow_v = json!([{"why": "前の版の比べる口（GET /api/lotlist/settings。製品では 503 window_unanswered）", "scenes": ".", "routes": ["GET /api/lotlist/settings"]}]);
+    // 許す並び（前の版の予算の routerForward）: GET /api/lotlist/settings は前の Python の設定の束の道で、道の型の並び（前の app の道の表）に
+    // 残る。窓は束を自分で組み（bundle.rs）、画面も窓の中もこの道を呼ばないので答えない（版 3.132.0 の作った後の直し: 前は消した比べる口を指していた）
+    let allow_v = json!([{"why": "前の Python の設定の束の道（GET /api/lotlist/settings。窓は束を自分で組み、だれも呼ばない。製品では 503 window_unanswered）", "scenes": ".", "routes": ["GET /api/lotlist/settings"]}]);
     let allow = allow_v.as_array().unwrap();
     let routes: Vec<(String, String)> = o["routes"]
         .as_array()

@@ -109,7 +109,7 @@
    {
     "name": "同じ ID の行・大きな整数の版と id",
     "run": {
-     "masters": {"equipment_master": {"schema": 1, "revision": 2, "updated_at": "", "updated_by": {}, "rows": [{"id": 5, "設備名": "LS3", "検査計": "", "rev": 12345678901234567890}, {"id": 5, "設備名": "LS4", "検査計": 0, "rev": 100000000000000000000}, {"id": 100000000000000000000, "設備名": "AP3"}]}, "access_permissions": {"schema": 1, "revision": 1, "updated_at": "", "updated_by": {}, "rows": [{"id": 3, "ログインID": "tanaka"}, {"id": 3, "ログインID": "suzuki"}]}},
+     "masters": {"access_permissions": {"revision": 1, "rows": [{"id": 3, "ログインID": "tanaka"}, {"id": 3, "ログインID": "suzuki"}], "schema": 1, "updated_at": "", "updated_by": {}}, "equipment_master": {"revision": 2, "rows": [{"id": 5, "rev": 12345678901234567890, "検査計": "", "設備名": "LS3"}, {"id": 5, "rev": 100000000000000000000, "検査計": 0, "設備名": "LS4"}, {"id": 100000000000000000000, "設備名": "AP3"}], "schema": 1, "updated_at": "", "updated_by": {}}},
      "name": "同じ ID の行・大きな整数の版と id",
      "place": "share"
     }

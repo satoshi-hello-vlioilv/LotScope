@@ -632,10 +632,28 @@ const MARKS: [&str; 3] = ["@same", "@rep", "@lit"];
 /// 指紋を取る字（中身の字。大きな整数・NaN は桁のまま）
 fn canon(v: &Value) -> String {
     if da_core::held::has_held(v) || da_core::held::has_nonfinite(v) || da_core::held::has_lone(v) {
-        da_core::held::to_text(v, None)
+        held_text(v)
     } else {
         serde_json::to_string(v).unwrap()
     }
+}
+
+/// 持っている値（大きな整数・NaN）・対の無い代用字のある値の字（表の鍵はいつも並べた順）。版 3.132.0 の作った後の直し（割れ 1）:
+/// 前は held::to_text で書き、to_text は窓が読んだファイルの鍵の順（held の ORDER。同じ試験の中で窓が共有のファイルを読むと覚える）で
+/// 表を組むので、焼き直しのたびに指紋と字が「その回に窓が何を読んだか」で替わった（sets の 対の無い代用字の歩の parts の指紋）。
+/// ここは窓の答えの字ではなく表の字なので、覚えた順を使わない
+pub fn held_text(v: &Value) -> String {
+    use da_core::pyjson::J;
+    fn sorted(v: &Value) -> J {
+        match v {
+            Value::String(_) => da_core::held::held(v).unwrap_or_else(|| J::from_value(v)),
+            Value::Array(a) => J::Arr(a.iter().map(sorted).collect()),
+            // serde の表は鍵を並べた順に持つ（preserve_order 無し）
+            Value::Object(m) => J::Obj(m.iter().map(|(k, x)| (k.clone(), sorted(x))).collect()),
+            _ => J::from_value(v),
+        }
+    }
+    da_core::held::lone_escaped(&sorted(v).dumps(None))
 }
 
 fn print_of(text: &str) -> String {
@@ -1979,9 +1997,7 @@ pub fn lines(v: &Value, depth: usize) -> String {
                 format!("[\n{}\n{}]", items.join(",\n"), pad(depth))
             }
             // 大きな整数（held の印の字）は桁のまま書く（読み戻すと common::json_keep が同じ印にする）
-            _ if da_core::held::has_held(v) || da_core::held::has_nonfinite(v) || da_core::held::has_lone(v) => {
-                da_core::held::to_text(v, None)
-            }
+            _ if da_core::held::has_held(v) || da_core::held::has_nonfinite(v) || da_core::held::has_lone(v) => held_text(v),
             _ => serde_json::to_string(v).unwrap(),
         }
     }

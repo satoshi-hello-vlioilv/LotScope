@@ -315,5 +315,89 @@
   "6. 消した関数・欄の名（old_engine・refuses_old_engine・engine_python・python_json・strip_answers など）を門に入れるなら段 ⑥ の sixth_removed.json の stems へ（焼いた表の query engine=python の字に当たらない幹を選ぶ）",
   "7. 文書: CLAUDE.md の TPA_NO_PYTHON（44・242 行）と calc_parity の頭の『160 件を比べ 40 件を焼く』、README・DESKTOP_MIGRATION_DESIGN・LOT_LIST_DESIGN を直し、catalog.py --write-claude で索引を作り直す",
   "8. 作った後に du -b desktop/tests/baked・check-all --fast の秒を測り直し、PR の前に --verify --ui"
- ]
+ ],
+ "built": {
+  "name": "作った後（版 3.132.0・commit ddb576e。比べる元 f7f5d34〈版 3.131.0〉）",
+  "images": "画面に出ない改良（画像は使わない。git diff・git show で現物を読み、試験・門・変異を自分で流して確かめた）",
+  "evaluator": "採点の係（作った者と別のエージェント）・自分でコマンドを流して確かめた（2026-12-02。決まり 2026-11-06 の 1 回だけの作った後の採点。コードは直していない。調べるために作業木に入れた変異と一時の試験の本は毎回戻し、git status は空。CARGO_TARGET_DIR=target-v132 は終わって消した）",
+  "reading": "物差しの読み替え（案の採点と同じ）: 順序＝錨を残す→表を小さく→受け口を消す→門と文書の並び・チャンク＝A〜E の切り分けと書いた場所・階層化＝狙い（小さく・名残を消す・守りを減らさない）が 1 つか・視覚化＝変異の記録・books.json の why・bless の要約で効き目が見えるか・ステップ数＝作り手の手数と待ち（試験の秒・焼き直しの手）・考えさせない＝読まれない欄や印・嘘の説明の少なさ・直感的＝利用者の決めと今までの型に沿うか・形と色＝決めが 1 か所か（詰める既定・Python の名・engine の字）・言葉と置き場＝説明と索引が現物と同じか・整列＝範囲の釣り合い・調子＝説明の読みやすさ。減点の『状態が見えない』は、割れが試験・門で見えないこと",
+  "measured": {
+   "checks": "catalog.py --check『目録は今の形です』0／bless.py --check『焼いた表は古くありません（35 本・41 ファイル）』0／(cd program && python -m unittest discover -s tests -t .) Ran 98・OK・0／desktop/bundle Ran 15・OK／python -m ruff（0.15.20）All checks passed（PATH の ruff は 0.16.9 で 273 件。これは版の割れではなく手元の道具の版。f7f5d34 でも 272 件）／js-check 0／cargo fmt --check 0／cargo clippy --locked --all-targets -D warnings 0（Linux だけ。Windows の形は流していない）",
+   "baked": "git ls-tree の大きさ: f7f5d34 57 ファイル 36,251,468 B → ddb576e 57 ファイル 27,029,499 B（−25.4%。PR の 27,029,249 とは 250 B 違う）。calc 8,012,697 → 4,695,444・lotdsp 5,959,318 → 3,320,941。nt/ は 14 ファイルとも差 0。bless.py の unpack で全部の表を開いて前後を比べた: 答えの変わった歩 0・消えた歩は calc の乱数 103（1,887 → 1,784）だけ・oracle が変わったのは builder・fs・place・release_place（engine=python の delegates 7 歩を外した。builder 2・fs 1・place 1・release_place 3）と calc（乱数 103 件）と lotdsp（body_hex → body）。焼いた表に engine=python の字は 0",
+   "cargo": "CARGO_TARGET_DIR=target-v132・DEBUG=0・INCREMENTAL=0 で組み（1 分 53 秒）、lib 229・calc_parity（29.0 秒。採点の前の測り 36〜37 秒）・lotdsp_parity 3 本（34.0 秒）・bake_selftest 29・fs_parity・release_parity・place_parity・builder_parity・route_reach・dash_parity・place_cases・sysproxy_cases（Linux の既定が python3 に替わった形）・search_index・sets_parity を流して全部 ok",
+   "bless": "範囲の焼き直し（TPA_BLESS='GET /api/dashboard-sets'・TPA_BAKE_OUT=scratchpad）を sets で 2 回: 答えは変わらず、2 回の出力は同じバイト。ただし リポジトリの sets.json とは 12 行違う（範囲の外の歩『共有のファイルの字に 対の無い代用字（窓も答える） ファイル』〈道の型 files〉の parts の指紋 d1169a100538/5b509ca7b410 → 6bda05c43336/bf1c4907dad2。開いた中身は同じ）。一時の試験の本で全部の表を pack_table(開いた表) の字と比べると、41 ファイル中 sets.json だけが不動点でない（6 行）",
+   "times": "check-all の秒（PR の 304 秒・--verify --ui 約 41 分）は自分では測っていない（分からない）"
+  },
+  "mutations": [
+   "M2（指示どおり）: desktop/src/calc.rs:957 の / t / 1000.0 を / (t * 1000.0) → calc_parity が FAILED『焼いた表との食い違い 17 件』で、17 件すべてが残した乱数（3 場面 × 0〜4 と 24・29）。TPA_BAKE_OS=nt でも FAILED 17 件。戻した後は ok",
+   "範囲の門: M2 を入れたまま TPA_BLESS='GET /x'・TPA_BAKE_OUT=scratchpad で calc を焼き直す → 『範囲（GET /x）の外が変わったので焼きません』で止まり、出力のフォルダは空（書かない）",
+   "段 ⑥ の門: desktop/src/lot.rs に // old_engine、desktop/tests/common/bake.rs に // strip_answers を 1 行ずつ戻す → test_sixth_table が FAILED（2 か所とも名指し）。戻して OK",
+   "許す幅の内は前の答え（bake_selftest の a_scoped_bless_keeps_old_answers_within_the_tolerance）は流れて ok（読んだ: 幅の内の @T の揺れは前の答え・幅の外は範囲の外として書かない、の両方を見る）"
+  ],
+  "fixes_check": [
+   "1 B'（乱数を残す）: 入った。3 場面に乱数 0〜4 と 24・29（6・6・5＝17 件）。nt/calc.json は差 0。calc_parity に『場面ごとに 5 件以上』の門。books.json の calc の why に M2 の変異の記録。自分の M2 で 17 件とも落ちた",
+   "2 A（詰める既定）: 入った。Bake::with の pack: true・試験の bk.pack = true は 0 行・BlessScope は diff_tol の内なら前の答えのまま書く（試験 1 本足した）。ただし割れ 1（sets.json が詰める係の不動点でない）",
+   "3 C（lotdsp を字に）: 入った。@rep・parts も字になり、lotdsp_parity は st[\"body\"] を読む。hex 関数は消えた。body_hex の字は歴史の記録 docs/2026-12-cleanup2.md だけ",
+   "4 D（試験の受け口）: 入った。#![allow(dead_code)] は残した・TPA_NO_PYTHON は門と記録の外に 0・want/note/finish/oracle の名残の引数と読まれない欄（strip・strip_in・exclude・fid_key・url_key・drop）と python_json・Live::start・serve_404 を消した・TPA_PYTHON の既定は common/python.rs の 1 か所・bless.py の form の既定は untagged にして test_baked_tables が見る・test_sixth_table の bk.exclude の許しを外した。Windows の形（Windows で python の名）は CI に任せていて自分では見ていない",
+   "5 E（窓の受け口）: 入った。old_engine・refuses_old_engine・engine_python・engine_of と Settings.engine を消し、?engine=python は付いていても同じに答える（lot の試験は件数が同じ・shell の試験は 3 本が 200）。delegates 7 歩は歩ごと外し nt に触っていない。残した retired_settings（bundle.rs:150 に理由）・lotlist.js の lotJoined（LOT_LIST_DESIGN.md:4 に理由）。selftest.js には前から engine=python の呼びは無かった（コメント 1 つだけ）。版 3.132.0・test_version OK。verify prev 1c（Windows の CI）は自分では流していない（分からない）",
+   "6 段 ⑥ の名の表: 入った。17 の幹（TPA_NO_PYTHON・old_engine など・*_matches_python 9 本）。戻す変異で落ちる",
+   "7 文書: 入った。CLAUDE.md・README・ci.yml・desktop.yml・DESKTOP_MIGRATION_DESIGN・LOT_LIST_DESIGN の TPA_NO_PYTHON と『160 件を比べ 40 件を焼く』は 0。catalog.py --check 0。ただし割れ 2・4 の言葉の名残",
+   "8 測り直し: 大きさは自分の測りとほぼ同じ（250 B 違い）。check-all の秒は自分では測っていない"
+  ],
+  "cracks": [
+   "1. 焼いた表 sets.json が、詰める係（bake.rs の pack_table）の不動点でない: 一時の試験の本で 41 ファイルを lines(pack_table(t)) と比べると sets.json だけが 6 行違い、範囲を決めた焼き直し（TPA_BLESS='GET /api/dashboard-sets'）を答えの変わらないまま流しても、範囲の外の歩『共有のファイルの字に 対の無い代用字（窓も答える） ファイル』（files）の parts の指紋が d1169a100538/5b509ca7b410 から 6bda05c43336/bf1c4907dad2 に替わり、12 行の差分が出る（開いた中身は同じ・2 回流すと同じバイト）。対の無い代用字（\\ud800）を含む部分で、canon（bake.rs:633。has_lone のときだけ held::to_text）の字が、窓の答えから詰めたときと表から読み直して詰めたときで違うと見られる（原因の行までは確かめていない）。first_fixes 2 の狙い『範囲の外の差分を出さない』が、この 1 本で守られない。直し方: sets.json を今の係で 1 回詰め直す（--re-source か範囲の焼き直し）うえで、bake_selftest か test_baked_tables に『どの表も pack_table(開いた表) の字が今のファイルと同じ』の試験を足す（変異: parts の指紋を 1 つ替えると落ちる）。できれば canon を、代用字の持ち方によらず同じ字になる形にする",
+   "2. route_reach.rs:114〜115 の許す並びの理由が消した口を指したまま: 『前の版の比べる口 engine=python の道として残した GET /api/lotlist/settings』『前の版の比べる口（GET /api/lotlist/settings。製品では 503 window_unanswered）』。版 3.132.0 で比べる口は消えたので、この道を許す理由（場面の道の型の並びに残っているだけで、窓は答えない・誰も呼ばない）を今の言葉に直すか、settings の焼いた本の道の型の並びから外すかを決める（外すなら settings の焼き直し）",
+   "3. lot.rs の試験の作り物の束（lot.rs:2079・2119・2168・2230・2261・2307・2309・2327・2329 の 9 か所）が、もう読まれない \"engine\": \"rust\" を渡し続ける（Settings から engine の欄を消した）。読む人が『engine を見ている』と推し量る名残。直し方: 9 か所から外す（束の答えの engine は bundle.rs の ENGINE の試験が見る）",
+   "4. 前の Python の道の受け口が画面に 2 つ残る（この版の範囲の外だが、題『前の Python の道の受け口を消す』と同じ種類）: program/app/static/js/lotlist-schedule.js:108 の『v.engine === \"rs\" ? 窓（Rust）: Python（戻り道）』（窓の schedule.rs:608 はいつも rs）と、lotlist.js:105〜107・2269〜2272 のコメント『Python に任せる印』『Python に尋ねる』（lotJoined を残す理由は LOT_LIST_DESIGN.md:4 にだけあり、コードの横には無い）。直し方: lotJoined のコメントに『前の窓 3.117.x のために残す（verify prev 1c）』を 1 行足し、戻り道の字は次の版で消す（program を替えるので版と RELEASE を上げる）"
+  ],
+  "result": {
+   "score": {
+    "order": 9,
+    "chunk": 8,
+    "hierarchy": 9,
+    "visual": 8,
+    "steps": 9,
+    "effortless": 8,
+    "intuitive": 9,
+    "form": 9,
+    "place": 8,
+    "layout": 8,
+    "tone": 8
+   },
+   "minus": [
+    {
+     "kind": "hidden_state",
+     "where": "割れ 1: desktop/tests/baked/sets.json が pack_table の不動点でなく、範囲を決めた焼き直しで範囲の外の歩（files）の parts の指紋が替わり 12 行の差分が出る。これを見る試験が無い"
+    }
+   ],
+   "seen": "良い所: 指摘 8 件はどれも入っている。守りを失っていない: M2 は残した乱数 17 件すべてが捕まえ（posix・nt とも）、calc_parity に場面ごとの下限の門がある。全部の表を開いて前後を比べ、答えの変わった歩は 0（消えたのは calc の乱数 103 と engine=python の delegates 7 だけ）・nt は差 0。範囲の門は M2 を範囲の外として止めて書かない。製品の答え: 束の engine は字の ENGINE で rust のまま・shellLists はいつも真・Settings.engine はもともといつも rust だったので、engine=python の付かない問いの答えは同じ（焼いた表がそのまま通る）。付いた問いは 503 から『同じに答える』に替わり、lot と shell の試験が見る。名の門は戻すと落ちる。残した物の理由は bundle.rs:150 と LOT_LIST_DESIGN.md:4 にある。表は 25% 小さく、calc_parity は約 7 秒短い。弱い所: 割れ 1（詰めた形が 1 本だけ不動点でない）・割れ 2〜4 の言葉の名残。Windows の clippy・nt の本・verify prev・WebView2 の自己診断・check-all の秒は自分では流していない（分からない）"
+  }
+ },
+ "built_fixed": {
+  "who": "作った者（作った後の採点 81.6 点の割れ 4 件を直した。決まり 2026-11-06 により採点し直さない）",
+  "cracks": {
+   "1": {
+    "root": "窓の held::to_text は、窓が同じプロセスで読んだファイルの表の鍵の順（held の ORDER。held::parse・note_text_order が覚える）で表を組む。焼く係の canon（指紋の字）と lines（表の字）は、大きな整数・NaN・対の無い代用字のある部分だけ to_text を使っていたので、その部分の指紋と字が『その回に窓が何を読んだか』で替わった。範囲の焼き直しでは窓が共有のファイル（鍵が並べた順でない行）を読むので、答えが同じでも範囲の外の歩の parts の指紋が替わった。今のファイルも焼いた回の覚えた順で書かれていて、詰め直しの不動点でなかったのは sets だけでなく presence・seeds・seeds.cfg の 4 ファイル（採点の時は試験のプロセスが覚えた順の違いで sets だけが見えた）",
+    "fix": "bake.rs に held_text（覚えた順を使わず、表の鍵をいつも並べた順で J に組み、対の無い代用字は \\udXXX）を足し、canon と lines の両方をこれにした（窓の答えの字は替えない。表の字だけ）。4 ファイルは範囲の焼き直し（bless.py --scope 'GET /api/dashboard-sets' sets・'GET /api/ui-state' presence・seeds seeds）で今の係で詰め直した: どれも『変わった葉 0 型』（答えの変わった葉 0）、差分は 7 行（sets の参照の指紋 2 つと parts の 2 行・presence の 1 歩の鍵の順・seeds と seeds.cfg の場面の宣言の 1 行の鍵の順）。もう一度 sets を焼き直しても同じバイト。nt の表には触っていない（4 本とも nt の表が無い）",
+    "tests": "bake_selftest に 2 本: packing_does_not_depend_on_key_orders_the_window_has_read（鍵が並べた順でない対の無い代用字の行を held::parse で読んで ORDER に覚えさせた後に詰め、parts の字と指紋が並べた順の字か）・every_packed_table_packs_back_to_its_own_bytes（tests/baked の詰めた表 41 ファイルのどれも、今の詰める係で詰め直すと今のファイルと同じ字。表ごとに糸を分けて約 30 秒。中に変異: 小さい表の指紋 1 つを参照と一緒に別の 12 桁に替えると、開いた答えは同じでも落ちる）",
+    "mutations": "canon と lines を前の held::to_text に戻す → packing_does_not_depend… が落ちる（parts の字が窓の覚えた鍵の順）／sets.json を直す前（ddb576e）に戻す → every_packed… が落ちる（詰め直すと字が替わる表 [sets.json]）／指紋を 1 つ替える変異は試験の中で毎回落ちることを見る"
+   },
+   "2": {
+    "root": "版 3.132.0 で前の版の比べる口（?engine=python）を消したが、route_reach の許す並びの理由がその口を指したままだった。GET /api/lotlist/settings は前の Python の設定の束の道で、道の型の並び（前の app の道の表）に残っているだけ",
+    "fix": "許す理由を今の言葉に直した: 前の Python の設定の束の道・窓は束を自分で組み（bundle.rs）だれも呼ばない・製品では 503 window_unanswered。並びからは外さない（外すと settings の焼き直しが要る。許す並びが 1 度も当たらないと落ちる今の試験がそのまま守る）",
+    "tests": "route_reach（今の試験）で確かめる"
+   },
+   "3": {
+    "root": "Settings から engine の欄を消した後も、lot.rs の試験の作り物の束が読まれない \"engine\": \"rust\" を渡していた（採点の挙げた 9 か所のほか、同じ形が試験の部に合わせて 37 か所）",
+    "fix": "lot.rs の試験の部（#[cfg(test)] の後）の 37 か所すべてから外した（製品の束の答えの engine は bundle.rs の ENGINE の試験が見る。?engine=python を付けても同じに答える試験はそのまま）",
+    "tests": "lot.rs の試験（cargo test の lib）がそのまま通る"
+   },
+   "4": {
+    "root": "画面に前の Python の道の名残: lotlist-schedule.js の viaText の『Python（戻り道）』の枝（窓の schedule.rs はいつも engine \"rs\"）と、lotlist.js の lotJoined のコメント『Python に任せる』『Python に尋ねる』",
+    "fix": "viaText の枝を消し、取った係はいつも『窓（Rust）』に（理由のコメントつき）。lotlist.js の 2 か所のコメントを今の言葉に直し、lotJoined を残す理由（verify.py prev 1c: 前の窓 3.117.x が新しい program を開く形の受け口を残すと利用者が決めた）を横に書いた。版は 3.132.0 のまま app_build.py --release --amend で RELEASE を書き直した。bless.py --check は『焼いた表は古くありません』",
+    "tests": "js-check と重い段の ui（ui-check・xss・narrow・dashwait）で確かめる。段 ⑥ の門に足す幹は無い（消したのは字の枝とコメントで、名の付いた物ではない）"
+   }
+  },
+  "check": "check-all --fast（2 回目）: すべての段の終了コード 0（js 4・build 19・slow-hook 19・ruff 0・fmt-clippy 67・py-tests 45〈Ran 98〉・ZIP 2〈Ran 15〉・cargo-test 174）。1 回目は cargo fmt の掛け忘れと bin:LotScope の the_dev_server_route_answers_like_the_product_router の 1 回の落ち（POST /api/heartbeat の version が片方だけ null。心拍の書く所が裏の糸〈presence::beat_async〉で新しい版を数えるので、重い時に 2 つの振り分けの間で間に合う・間に合わないが分かれる形と見られる。この直しは触っていない所で、1 本だけ 3 回・bin 全部 5 回流してどれも通った。根は確かめていない）。check-all --verify --ui: すべての段の終了コード 0（nt-shape 405・ci-shape 936・verify 297・verify-local 21・ui-build 18・ui-check 9・ui-xss 11・ui-narrow 547・ui-dashwait 106）。bake_selftest 31 件 OK（約 32 秒）"
+ }
 }
