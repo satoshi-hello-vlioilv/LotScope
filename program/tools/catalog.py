@@ -14,6 +14,8 @@ app を import しない（標準の部品だけ）。
 1. 追跡しているファイルのうち ITEM_GLOBS に当たる物が全部 items にあり、items に無いファイルが無い
 2. どの item にも、今ある「流れる所」が 1 つはある（名だけの写しにしない。下の run_ok がファイルの中を見る）
 3. removed: ファイルを追跡していない・covered_by の名が今ある（道#関数 なら関数の名がファイルにある）・試験なら mutation に落ちた本の記録がある
+3b. guards（版 3.133.0）: ファイルの中の試験（道#関数。lib の単体の試験など、items の単位にならない物）で、前の割れに戻すと必ず落ちることを
+    変異で確かめた物。関数の名がファイルにあり、why と mutation（どの割れでどの本が落ちたか）がある
 4. CLAUDE.md の索引の節が、目録と頭のコメントと ui-harness.mjs の STATES から作った字と同じ（2 つ目の写しにしない）
 """
 import fnmatch
@@ -150,6 +152,12 @@ def check(cat=None, files=None, claude_text=None):
             m = r.get("mutation", "")
             if not r.get("covered_by") or not re.search(r"FAILED|落ちる|落ちた", m):
                 bad.append(f"removed の {p}: 試験を消したのに covered_by と変異の記録（どの割れでどの本が落ちたか）が無い")
+    for c, r in sorted(cat.get("guards", {}).items()):
+        f, _, fn = c.partition("#")
+        if not fn or not (REPO / f).exists() or not re.search(rf"\bfn {re.escape(fn)}\b|def {re.escape(fn)}\b", read(f)):
+            bad.append(f"guards の {c}: 試験の関数がファイルに無い")
+        if not r.get("why") or not re.search(r"FAILED|落ちる|落ちた", r.get("mutation", "")):
+            bad.append(f"guards の {c}: why と変異の記録（どの割れでどの本が落ちたか）が無い")
     text = read("CLAUDE.md") if claude_text is None else claude_text
     a, b = text.find(BEGIN), text.find(END)
     if a < 0 or b < 0:

@@ -1515,8 +1515,13 @@ impl Lot {
             200,
             match me {
                 Ok(m) => {
+                    // 版 3.133.0: 答えを作ってから裏の糸を立てる。答えの version は前の心拍までに裏の糸が数え終えた値だけで、
+                    // 同じ心拍が立てた数え（裏の糸）とは競わない（前は糸を立てた直後に答えたので、主の糸が数 ms 止まると値・止まらなければ
+                    // null と、CPU の混み具合で揺れた）。起動して最初の心拍はいつも null で、版の札は数え終えた後の心拍から出る
+                    // （共有が遅いと 2 回目もまだ null になりうる。前の普通の回と同じ振る舞い）。数えるのは今までどおり裏の糸
+                    let a = self.presence.answer_with_python(&m);
                     self.presence.beat_async(&m);
-                    self.presence.answer_with_python(&m)
+                    a
                 }
                 Err(_) => {
                     let p = self.presence.answer_with_python(&json!({}));
@@ -1603,6 +1608,27 @@ impl Lot {
         python: &dyn Fn() -> presence::PythonNow,
     ) -> Option<(u16, Value)> {
         given::with(ask, || self.heartbeat(python))
+    }
+
+    /// 心拍の裏の糸が書いている最中か（版 3.133.0。試験の片づけが糸の終わりを待ってから作業場所を消す。製品の窓には組まれない）
+    #[cfg(any(test, feature = "testing"))]
+    pub fn presence_beating(&self) -> bool {
+        self.presence.beating()
+    }
+
+    /// 試験の作業場所を消す（版 3.133.0 の作った後の採点の割れ 2）: 心拍の裏の糸が書き終えるのを待って（最大 10 秒）から消し、
+    /// 消し損ねたら少し待って 1 度だけ消し直す。試験の片づけの係（main.rs の Work・下の lib の試験の Clean）が Drop から呼ぶので、
+    /// 試験が落ちた回も作業場所（/tmp/da-*）が残らない
+    #[cfg(any(test, feature = "testing"))]
+    pub fn remove_test_work(&self, dir: &std::path::Path) {
+        let t0 = std::time::Instant::now();
+        while self.presence_beating() && t0.elapsed() < std::time::Duration::from_secs(10) {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        if std::fs::remove_dir_all(dir).is_err() && dir.exists() {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            let _ = std::fs::remove_dir_all(dir);
+        }
     }
 
     #[cfg(test)]
@@ -4746,6 +4772,48 @@ mod tests {
         assert_eq!((st, v["kind"].as_str()), (503, Some("window_unanswered")), "{v}");
         assert!(!v["error"].as_str().unwrap().contains("Python"), "{v}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_first_heartbeat_answer_does_not_depend_on_the_count_it_starts() {
+        // 版 3.133.0: 心拍の答えは、同じ心拍が立てた数え（裏の糸）に左右されない。前は糸を立てた直後に答えたので、主の糸が数 ms 止まると
+        // 裏の糸が先に数え終えて version に値が入り、止まらなければ null と揺れた（main.rs の突き合わせの試験が負荷の下で約 35% 落ちた）。
+        // 試験だけの口で裏の糸をその場で流す（＝裏の糸がいちばん早く終わる形）。前の順（糸 → 答え）に戻すと最初の答えに値が入って必ず落ちる。
+        // 札は数え終えた後の心拍から出る（共有が遅いと 2 回目もまだ null になりうる。今と同じ振る舞い）
+        let dir = std::env::temp_dir().join(format!("da-lot-hbfirst-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (share, local) = (dir.join("share"), dir.join("local"));
+        for d in [&share, &local, &dir.join("data")] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        // 開発者は最新版の数えから除く（LATEST_EXCLUDED_ROLE）ので、数えに入る一般ユーザーで打つ
+        let user = json!({"id": 1, "ログインID": "kimi", "PC名": "", "権限区分": "一般ユーザー"});
+        std::fs::write(share.join("access_permissions.json"), json!({"schema": 1, "revision": 1, "rows": [user]}).to_string()).unwrap();
+        let conf = json!({"who": {"login": "kimi", "pc": "PC-2", "pcSource": "", "key": "PC-2@kimi"},
+                          "place": {"shareDir": share, "shared": ["access_permissions", "tab_access"], "data": dir.join("data"),
+                                    "defaults": dir.join("defaults"), "cache": local.join("master_cache"),
+                                    "presence": share.join("presence_tpa"), "lockTtl": 20.0}});
+        let ask = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": conf.clone()}));
+        let lot = Lot::new(local.join("db_cache"));
+        // 片づけの係（main.rs の Work と同じ考え）: 落ちた回も Drop で作業場所を消す
+        struct Clean<'a>(&'a Lot, PathBuf);
+        impl Drop for Clean<'_> {
+            fn drop(&mut self) {
+                self.0.remove_test_work(&self.1);
+            }
+        }
+        let _clean = Clean(&lot, dir.clone());
+        lot.presence.set_version("3.133.0");
+        lot.presence.set_inline_beat(true);
+        let ready = presence::PythonNow::ready;
+        let (st, v) = lot.heartbeat_with(&ask, &ready).unwrap();
+        assert_eq!(st, 200, "{v}");
+        assert!(share.join("presence_tpa").join("PC-2@kimi.json").exists(), "この心拍で数え終えている（その場で流した）");
+        assert_eq!(v["version"], Value::Null, "最初の心拍の答えは、同じ心拍が立てた数えを読まない（前の心拍までの数えだけ）: {v}");
+        // 次の心拍は数え終えた値を読む（WRITE_INTERVAL の内なので裏の糸は立たず、状態は進まない）
+        let (_, v) = lot.heartbeat_with(&ask, &ready).unwrap();
+        assert_eq!(v["version"]["latestVersion"].as_str(), Some("3.133.0"), "{v}");
+        assert_eq!((v["version"]["myVersion"].as_str(), v["version"]["outdated"].as_bool()), (Some("3.133.0"), Some(false)), "{v}");
     }
 
     #[test]
