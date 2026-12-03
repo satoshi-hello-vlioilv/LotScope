@@ -1633,6 +1633,10 @@
   "desktop/src/lot.rs#the_first_heartbeat_answer_does_not_depend_on_the_count_it_starts": {
    "why": "版 3.133.0: 心拍の答えの version が、同じ心拍が立てた裏の糸の数えとの競争で null か値かに揺れた（bin:LotScope の the_dev_server_route_answers_like_the_product_router が 8 本の CPU 負荷・4 コアで約 35% 落ちた）。答えを作ってから裏の糸を立てる順を守る（試験だけの口 set_inline_beat で裏の糸をその場で流し、決まった形で見る）",
    "mutation": "版 3.133.0 に流した: lot.rs の Lot::heartbeat を前の順（beat_async → answer_with_python）に戻す → lib の lot::tests::the_first_heartbeat_answer_does_not_depend_on_the_count_it_starts が 3 回流して 3 回とも FAILED（最初の心拍の version に latestVersion の値が入る）"
+  },
+  "desktop/src/main.rs#the_dev_server_route_answers_like_the_product_router": {
+   "why": "版 3.133.0 の作った後の採点の割れ 1: 製品の振り分けと開発用サーバーの本文の書いた時刻（updated_at）は、秒の境の揺れ（差が 2 秒以内）だけを揃えて比べ、日付・時・時差のずれや 2 秒より大きい差は食い違いとして落とす（前は時刻を丸ごと伏せ、ずれが見えなかった）",
+   "mutation": "版 3.133.0 に流した: main.rs の settle_at の差の確かめ（(a - b).abs() <= 2）を外していつも揃える形にする → bin:LotScope の tests::the_dev_server_route_answers_like_the_product_router が FAILED（本の頭の『3 秒の差は揃えず落とす』の確かめで落ちる）"
   }
  }
 }

@@ -1616,6 +1616,21 @@ impl Lot {
         self.presence.beating()
     }
 
+    /// 試験の作業場所を消す（版 3.133.0 の作った後の採点の割れ 2）: 心拍の裏の糸が書き終えるのを待って（最大 10 秒）から消し、
+    /// 消し損ねたら少し待って 1 度だけ消し直す。試験の片づけの係（main.rs の Work・下の lib の試験の Clean）が Drop から呼ぶので、
+    /// 試験が落ちた回も作業場所（/tmp/da-*）が残らない
+    #[cfg(any(test, feature = "testing"))]
+    pub fn remove_test_work(&self, dir: &std::path::Path) {
+        let t0 = std::time::Instant::now();
+        while self.presence_beating() && t0.elapsed() < std::time::Duration::from_secs(10) {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        if std::fs::remove_dir_all(dir).is_err() && dir.exists() {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+
     #[cfg(test)]
     fn settings_with(&self, ask: &dyn Fn() -> Result<Value, String>) -> Result<Settings, String> {
         given::with(ask, || self.settings())
@@ -4780,6 +4795,14 @@ mod tests {
                                     "presence": share.join("presence_tpa"), "lockTtl": 20.0}});
         let ask = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": conf.clone()}));
         let lot = Lot::new(local.join("db_cache"));
+        // 片づけの係（main.rs の Work と同じ考え）: 落ちた回も Drop で作業場所を消す
+        struct Clean<'a>(&'a Lot, PathBuf);
+        impl Drop for Clean<'_> {
+            fn drop(&mut self) {
+                self.0.remove_test_work(&self.1);
+            }
+        }
+        let _clean = Clean(&lot, dir.clone());
         lot.presence.set_version("3.133.0");
         lot.presence.set_inline_beat(true);
         let ready = presence::PythonNow::ready;
@@ -4791,7 +4814,6 @@ mod tests {
         let (_, v) = lot.heartbeat_with(&ask, &ready).unwrap();
         assert_eq!(v["version"]["latestVersion"].as_str(), Some("3.133.0"), "{v}");
         assert_eq!((v["version"]["myVersion"].as_str(), v["version"]["outdated"].as_bool()), (Some("3.133.0"), Some(false)), "{v}");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

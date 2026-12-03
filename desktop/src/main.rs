@@ -1072,14 +1072,7 @@ mod tests {
 
     impl Drop for Work {
         fn drop(&mut self) {
-            let t0 = std::time::Instant::now();
-            while self.lot.presence_beating() && t0.elapsed() < std::time::Duration::from_secs(10) {
-                std::thread::sleep(std::time::Duration::from_millis(10));
-            }
-            if std::fs::remove_dir_all(&self.dir).is_err() && self.dir.exists() {
-                std::thread::sleep(std::time::Duration::from_millis(100));
-                let _ = std::fs::remove_dir_all(&self.dir);
-            }
+            self.lot.remove_test_work(&self.dir); // 糸の終わりを待って消す（lib の試験の片づけの係と共通）
         }
     }
 
@@ -1164,12 +1157,32 @@ mod tests {
         let nonce = |b: &[u8]| {
             let t = String::from_utf8_lossy(b).replace(&pw, "@WORK").replace(&dw, "@WORK");
             let re = regex::Regex::new(r#"nonce(-|=")[A-Za-z0-9+/=_-]+"#).unwrap();
-            // 書いた時刻（秒まで）も伏せる（版 3.133.0）: 2 つの道は同じ順に別々に書くので、秒の境をまたぐと 1 秒違う
-            // （負荷の下で 150 回に 1 回、POST /api/masters/access の updated_at が 01:11:17 と 01:11:18 で落ちた）
-            let at = regex::Regex::new(r#""updated_at":"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}""#).unwrap();
-            at.replace_all(&re.replace_all(&t, "nonce$1@NONCE"), r#""updated_at":"@T""#).into_owned()
+            re.replace_all(&t, "nonce$1@NONCE").into_owned()
         };
-        assert_eq!(nonce(br#"{"updated_at":"2026-12-03T01:11:17"}"#), nonce(br#"{"updated_at":"2026-12-03T01:11:18"}"#), "秒の境を伏せる");
+        // 書いた時刻（updated_at。版 3.133.0）: 2 つの道は同じ順に別々に書くので、秒の境をまたぐと 1 秒違う（負荷の下で 150 回に 1 回、
+        // POST /api/masters/access の updated_at が 01:11:17 と 01:11:18 で落ちた）。2 つの本文の updated_at を順に読み、数が同じで
+        // どの組も差が 2 秒以内のときだけ、開発用サーバーの時刻を製品の時刻に揃える（伏せる）。日付・時・時差がずれた・2 秒より離れた・
+        // 片方にしか無いときは揃えず、本文の食い違いとして落とす（作った後の採点の割れ 1。前は時刻を丸ごと伏せ、ずれが見えなかった）
+        let at = regex::Regex::new(r#""updated_at":"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})""#).unwrap();
+        let settle_at = |p: &str, d: &str| -> String {
+            let read = |t: &str| -> Vec<String> { at.captures_iter(t).map(|c| c[1].to_string()).collect() };
+            let (pa, da) = (read(p), read(d));
+            let secs = |x: &str| chrono::NaiveDateTime::parse_from_str(x, "%Y-%m-%dT%H:%M:%S").ok().map(|t| t.and_utc().timestamp());
+            let near = pa.len() == da.len()
+                && pa.iter().zip(&da).all(|(a, b)| matches!((secs(a), secs(b)), (Some(a), Some(b)) if (a - b).abs() <= 2));
+            if !near {
+                return d.to_string();
+            }
+            let mut it = pa.iter();
+            at.replace_all(d, |_: &regex::Captures| format!(r#""updated_at":"{}""#, it.next().unwrap())).into_owned()
+        };
+        let body_of = |t: &str| format!(r#"{{"updated_at":"{t}"}}"#);
+        let settled = |a: &str, b: &str| settle_at(&body_of(a), &body_of(b)) == body_of(a);
+        assert!(settled("2026-12-03T01:11:17", "2026-12-03T01:11:18"), "秒の境（1 秒）は揃える");
+        assert!(settled("2026-12-03T01:11:59", "2026-12-03T01:12:01"), "分の境をまたぐ 2 秒も揃える");
+        assert!(!settled("2026-12-03T01:11:17", "2026-12-03T01:11:20"), "3 秒の差は揃えず落とす");
+        assert!(!settled("2026-12-03T01:11:17", "2026-12-04T01:11:17"), "日付のずれは揃えず落とす");
+        assert!(!settled("2026-12-03T01:11:17", "2026-12-03T10:11:17"), "時（時差）のずれは揃えず落とす");
         let ui_state = br#"{"changed": {"tpa.dev.v1": "{\"a\": 1}"}, "removed": []}"#;
         let cases: Vec<(&str, &str, &[u8])> = vec![
             ("GET", "/favicon.ico", b""),
@@ -1202,6 +1215,7 @@ mod tests {
             dh.push(("x-tpa-by".into(), "shell".into()));
             dh.sort();
             let (pn, dn) = (nonce(&got), nonce(&d.body));
+            let dn = settle_at(&pn, &dn);
             let (ph, dhn): (Vec<_>, Vec<_>) = (
                 heads.iter().map(|(k, v)| (k.clone(), nonce(v.as_bytes()))).collect(),
                 dh.iter().map(|(k, v)| (k.clone(), nonce(v.as_bytes()))).collect(),
@@ -1227,7 +1241,8 @@ mod tests {
                     pb = ask_with(&r, method, pq, body).2;
                     db = da_core::shell::dev_route(&lot, &da_core::shell::Req { method, path, query, body }, &ctx, &static_dir).body;
                 }
-                assert_eq!(nonce(&pb), nonce(&db), "{method} {pq}: 数え終えた後の本文");
+                let (pn, dn) = (nonce(&pb), nonce(&db));
+                assert_eq!(pn, settle_at(&pn, &dn), "{method} {pq}: 数え終えた後の本文");
             }
         }
         // 移していない部品の答え（移す前の main.rs と同じ部品）

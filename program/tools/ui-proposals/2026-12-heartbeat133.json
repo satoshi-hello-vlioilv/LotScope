@@ -178,5 +178,65 @@
   "4. 札は数え終えた後の心拍から出る（共有が遅いと 2 回目もまだ null になりうる）ことを試験のコメントと version.py の版の説明に書く",
   "5. 片づけ: main.rs の試験の作業場所を片づけ係（Work の Drop）にし、裏の糸が書き終えるのを待ってから消す（落ちた回も消す）",
   "6. 採点の係が見た 180 回に 1 回の心拍でない落ち: 負荷の下 150 回で 1 回再現し、POST /api/masters/access の updated_at が秒の境で 1 秒違う（01:11:17 と 01:11:18）と分かった。比べる前に updated_at の時刻を伏せる"
- ]
+ ],
+ "built": {
+  "name": "作った後（版 3.133.0・commit 629b341。比べる元 15c4ce4〈版 3.132.0〉）",
+  "images": "画面に出ない改良（画像は使わない。git show 629b341 で現物を読み、試験・変異・負荷を自分で流して確かめた）",
+  "evaluator": "採点の係（作った者と別のエージェント）・自分でコマンドを流して確かめた（2026-12-03。決まり 2026-11-06 の 1 回だけの作った後の採点。リポジトリは変えていない〈変異は一時に入れて git checkout で戻し、git status は空〉）",
+  "reading": "物差しの読み替え（案の採点と同じ）: 順序＝根から直しへの筋・チャンク＝製品の直し（lot.rs の順）と試験の直し（A の比べ・片づけ・時刻を伏せる）の分け・階層化＝主の直しが 1 つ（答え→裏の糸の順）・視覚化＝揺れと状態が試験と落ちたときの言葉で見えるか・ステップ数＝作り手の手数と待ち（期限 10 秒・Drop の待ち）・考えさせない＝試験の決め（何を許し何を見るか）が読めば分かるか・直感的＝利用者への響きと決まった振る舞い・形と色＝既存の作り（feature=testing の口・目録の removed の型）との揃い・言葉と置き場＝コメント・版の説明・目録・門の言葉が現物と同じか・整列＝差分の簡潔さ・調子＝コメントと説明の読みやすさ。減点の『状態が見えない』＝割れが試験で見えなくなる所",
+  "measured": {
+   "build": "worktree で CARGO_TARGET_DIR=target-hbs2・CARGO_PROFILE_DEV_DEBUG=0・CARGO_INCREMENTAL=0。cargo fmt --check 通る・cargo clippy --all-targets -D warnings 通る。cargo tree -e features --edges normal で製品の窓に feature testing が入らない（default・custom-protocol だけ）。testing は dev-dependencies の自分への参照からだけ入る（版 3.112.0 からの型と同じ）",
+   "load": "CPU を回す 8 本の負荷・4 コアで bin:LotScope の tests::the_dev_server_route_answers_like_the_product_router を 150 回: 落ちた 0/150（304 秒）・/tmp/da-main-* の残り 0。lib の lot::tests::the_first_heartbeat_answer_does_not_depend_on_the_count_it_starts を 60 回: 0/60。lib 全部（230 件）と bin 全部（15 件）を負荷の下で 3 回ずつ: 全部 ok",
+   "mutations": "M1 lot.rs を前の順（beat_async → answer_with_python）に戻す: lib の新しい試験 10/10 FAILED（最初の心拍の version に latestVersion 3.133.0 が入る）・負荷の下の bin の対象 15/40 FAILED（どれも POST /api/heartbeat: 本文）。M2 updated_at を伏せる所を外す: 本の頭の『秒の境を伏せる』の確かめで決まって FAILED（0.09 秒）。M3 打ち直しが状態を進めないかの数え（裏の糸を立てる所と打ち直しに印を出す一時の変更）: 負荷の下 40 回とも、裏の糸は 2 本（2 つの Lot に 1 本ずつ）・打ち直しは 1 回で ok。M4 最新版を数えない形（refresh_newest が newest に書かない）: 10.37 秒で『心拍の version を 10 秒の内に数えられなかった（裏の糸が数え終えていない）: 製品 … ／ 開発用 …』と落ち、/tmp/da-main-* は 0（片づけ係が落ちた回も消した）。どれも git checkout で戻した",
+   "python": "python -m unittest tests.test_catalog tests.test_version Ran 17・OK。catalog.py --check『目録は今の形です』。版の同期: version.py・RELEASE・Cargo.toml・Cargo.lock・tauri.conf.json・changelog.json が 3.133.0（test_version が通る）"
+  },
+  "result": {
+   "score": {
+    "order": 9,
+    "chunk": 9,
+    "hierarchy": 9,
+    "visual": 8,
+    "steps": 9,
+    "effortless": 8,
+    "intuitive": 9,
+    "form": 8,
+    "place": 9,
+    "layout": 9,
+    "tone": 8
+   },
+   "minus": [
+    {
+     "kind": "hidden_state",
+     "where": "desktop/src/main.rs 1169–1170（nonce の閉じの中）: updated_at を『秒の境』のために伏せるが、伏せ方が時刻の丸ごと（\"updated_at\":\"@T\"）で、2 つの道の日付・時・時差（UTC と地方時など）が違っても見えなくなる。秒の境の揺れだけを許すなら、伏せる前に 2 つの本文の updated_at を読み、差が 2 秒以内であることを確かめてから伏せる（または差が 2 秒以内の時だけ伏せる）。コメントとコミットの言葉『秒まで』『秒を伏せた』も、実際は時刻の全部を伏せているので現物とずれる"
+    }
+   ],
+   "seen": "根は断てた: lot.rs 1518–1524 で answer_with_python を先に作り beat_async を後に立てるので、同じ心拍の数えとは競わない（M1 で前の順に戻すと lib の試験が 10/10・bin が負荷の下 15/40 落ち、今の形は 0/150・0/60）。答えが読む物は newest（version_notice）と me・python だけで、裏の糸の書く物のうち newest 以外は答えに出ない（presence.rs 925–944）ので、順の入れ替えで別の値がずれることも無い。製品に試験の口は残らない: set_inline_beat と inline_beat は #[cfg(test)]（lib の単体の試験だけ）、beating・presence_beating は any(test, feature=\"testing\") で、testing は dev-dependencies からだけ入る（cargo tree で確かめた）。Drop の待ちは期限 10 秒（10 ms ごとに busy を見る）で、糸が終わらなくても止まらず消しにいく。busy は AtomicBool でロックを取らないので、巻き戻しの中の Drop でも固まらない。打ち直しは状態を進めない（M3: 裏の糸はいつも 2 本・打ち直し 1 回）。期限で落ちたときの言葉は『数えられなかった』と両方の本文を出し、何が足りないか分かる（M4）。目録の guards の門は removed の型（why・mutation に FAILED|落ちる|落ちた）と揃い、test_catalog.py に変異（無い関数・記録を消す）つきの試験がある。版の同期の漏れは見つからない。version.py の説明は心拍の既定 3 秒（app.js 599）と合う。点を下げた所: 視覚化と考えさせないは上の減点（時刻を丸ごと伏せるので、秒の境より大きい食い違いが試験で見えない）。形は、同じ版で main.rs に片づけ係（Work の Drop）を入れたのに、lib の新しい試験は最後の remove_dir_all だけで、落ちた回に /tmp/da-lot-hbfirst-<pid> が残る（M1 で 10 個残った）ので 8。調子は、CLAUDE.md の決まりの本文に guards の節が書かれていない（目録の about と catalog.py の頭のコメントにはある）ので 8。減点にしないが、/tmp には変更の前から lib の試験（da-lot-window・da-lot-egroups・da-bundle・da-page など）の残りが約 760 あった（この版の割れではない）",
+   "evaluator": "採点の係（作った者と別のエージェント）・自分でコマンドを流して確かめた（2026-12-03。決まり 2026-11-06 の 1 回だけの作った後の採点。リポジトリは変えていない〈変異は一時に入れて git checkout で戻し、git status は空〉）"
+  },
+  "verdict": "下の ui_score.py の判定を見る。見つけた割れ: (1) updated_at を丸ごと伏せる → 差が 2 秒以内を確かめてから伏せる（−3）。(2) lib の新しい試験が落ちた回に作業場所を残す → Drop の係で消す（減点なし）。(3) CLAUDE.md に guards の一言が無い（減点なし）"
+ },
+ "built_fixed": {
+  "who": "作った者（作った後の採点の割れ 3 件を直した。決まり 2026-11-06 により採点し直さない）",
+  "cracks": {
+   "1": {
+    "root": "main.rs の突き合わせの試験（the_dev_server_route_answers_like_the_product_router）が、秒の境の揺れを許すために本文の updated_at を時刻の丸ごと（\"@T\"）伏せていたので、2 つの道の日付・時・時差がずれても見えなかった。コメントの『秒まで伏せる』も現物と合わなかった",
+    "fix": "伏せる係（nonce）から updated_at を外し、settle_at を足した: 2 つの本文の updated_at を順に読み、数が同じでどの組も差が 2 秒以内（chrono で秒に直して比べる。分・日の境をまたいでも正しい）のときだけ、開発用サーバーの時刻を製品の時刻に揃える。日付・時・時差のずれ・2 秒より大きい差・片方にしか無いときは揃えず、本文の食い違いとして落とす。心拍の打ち直しの比べにも同じ係を当てる。コメントと版の説明（version.py の 3.133.0）を現物の言葉に直した",
+    "tests": "本の頭に 5 行の確かめ: 1 秒差と分の境をまたぐ 2 秒差は揃える・3 秒差・日付のずれ・時（時差）のずれは揃えない。目録の guards に main.rs#the_dev_server_route_answers_like_the_product_router を足した",
+    "mutations": "settle_at の差の確かめ（(a - b).abs() <= 2）を外していつも揃える → 『3 秒の差は揃えず落とす』で FAILED（0.09 秒）"
+   },
+   "2": {
+    "root": "lib の新しい試験 the_first_heartbeat_answer_does_not_depend_on_the_count_it_starts の片づけが最後の remove_dir_all だけで、落ちた回に /tmp/da-lot-hbfirst-<pid> が残った",
+    "fix": "片づけの中身を lib の Lot::remove_test_work（any(test, feature=\"testing\")。裏の糸の終わりを最大 10 秒待って消し、消し損ねたら 100 ms 後に 1 度消し直す）にまとめ、main.rs の Work の Drop と lib の試験の小さな Drop の係（Clean）の両方がこれを呼ぶ（共通）",
+    "tests": "lib の試験がそのまま通る",
+    "mutations": "試験の最後の確かめを一時に落ちる値（3.999.0）にする → FAILED で、/tmp/da-lot-hbfirst-* の残りは 0（Drop の係が落ちた回も消した）"
+   },
+   "3": {
+    "root": "CLAUDE.md の本文に目録の guards の一言が無い（減点なし）",
+    "fix": "CLAUDE.md は作り手（この係）が書き換えない決まりなので直していない。guards の説明は目録の about と catalog.py の頭のコメントにある",
+    "tests": "なし"
+   }
+  },
+  "load": "8 本の CPU 負荷・4 コアで bin:LotScope の tests::the_dev_server_route_answers_like_the_product_router を 70 回: 落ちた 0/70。lib の lot::tests::the_first_heartbeat_answer_does_not_depend_on_the_count_it_starts を 30 回: 0/30。終わった後の /tmp/da-* の残り 0",
+  "check": "check-all --verify --ui（重い段・1 回目）: 終了コード 0『すべて通りました』。段ごとの終了コード: js-check 0・compileall 0・cargo-build 0・no-slow-hook 0・ruff 0・fmt-clippy 0・py-tests 0〈Ran 99・OK〉・bundle-tests 0〈Ran 15・OK〉・cargo-test 0・nt-shape 0・ci-shape 0・verify 0・verify-local 0・ui-build 0・ui-check 0・ui-xss 0・ui-narrow 0・ui-dashwait 0。verify の [nan-config] の FAIL 行は壊した設定を断る想定どおりの行"
+ }
 }
