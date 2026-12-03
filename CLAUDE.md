@@ -138,7 +138,7 @@ python program/tools/ui_score.py 採点.json                                    
 
 <!-- catalog-index（python program/tools/catalog.py --write-claude が目録・道具の頭のコメント・STATES から作る。手で直さない） -->
 
-評価関数（本物の画面で流す ui-eval-* 77 本。ui-all.mjs が全部を流す。〔CI〕は CI の ui-eval の仕事・〔check-all〕は check-all.sh --ui でも流れる。説明は各ファイルの頭のコメントの 1 行目、確かめの全部はファイルの頭のコメント）:
+評価関数（本物の画面で流す ui-eval-* 78 本。ui-all.mjs が全部を流す。〔CI〕は CI の ui-eval の仕事・〔check-all〕は check-all.sh --ui でも流れる。説明は各ファイルの頭のコメントの 1 行目、確かめの全部はファイルの頭のコメント）:
 
 - `ui-eval-abcrank.mjs`（版 3.51.0）: ABC 分析を A・B・C の 3 つに限らず、A からアルファベットを付ける）。
 - `ui-eval-allrows.mjs`（版 3.56.0）〔CI〕: 一覧とカードで、絞り込み・並べ替えに当たる全部の行を、ページで止まらずに見られる。
@@ -182,6 +182,7 @@ python program/tools/ui_score.py 採点.json                                    
 - `ui-eval-json.mjs`（版 3.120.0）: JSON の列を分ける窓と、分けた表をダッシュボードで合計する道JSONデータ列に対応してほしい」）。
 - `ui-eval-kpimeta.mjs`（版 3.96.0）: 数字のパネルの「④ 置き方 → 期間・元の置き場」が、
 - `ui-eval-labels.mjs`（版 3.47.0）: グラフの字を、余白があるのに「…」で切っていないか。
+- `ui-eval-longterm.mjs`（版 3.136.0）: 長期推移・設備の実力のグラフと、積み上げを一時的に合計にする切り替え。
 - `ui-eval-marks.mjs`（版 3.21.0）: 色付けと、ロット番号の横の虫眼鏡。
 - `ui-eval-masterpin.mjs`（版 3.34.0）: 全員のマスタの置き場を画面で見せ、直せるか。
 - `ui-eval-narrow.mjs`（版 3.32.0）〔check-all〕: 狭い画面・大きい表示倍率でも画面が崩れない。
@@ -224,6 +225,7 @@ python program/tools/ui_score.py 採点.json                                    
 - `formula-builder-check.mjs`: 式ビルダーで組み立てた物が、式の決まりで
 - `formula-parity.mjs`（版 3.38.0）: 画面の式の答えを出す。
 - `formula-regex-js.mjs`（版 3.113.0）: 式の正規表現を画面の JavaScriptが読めるか。
+- `longterm-check.mjs`（版 3.136.0）: 長期推移・設備の実力の数と、積み上げを一時的に合計にする答え。
 - `lotdsp-url-check.mjs`: LotDsp を開く URLが、WaveLogと同じ URL を作るか。
 - `num-format-check.mjs`（版 3.43.0）: 数の表示形式が、Excel の「セルの書式設定 → 表示形式」と同じ字を出すかを
 - `pivot-dnd-check.mjs`（版 3.50.0）: 行・列・値の札を引いて組み替える決まり。
@@ -232,7 +234,7 @@ python program/tools/ui_score.py 採点.json                                    
 - `ui-all-tmp-check.mjs`（版 3.135.0）: ui-all.mjs の本ごとの一時の置き場を、作り物の子で確かめる。
 - `xlsx-check.mjs`（版 3.21.0）: Excelを組む部品が、正しい .xlsx を書くか。
 
-撮る状態（ui-harness.mjs の STATES の 190 個。並びはたどる順・説明は STATES の各行のコメント）: list・list-colfilter・list-wildcard・tabs-menu・mst-tab・grouped・headers・crowded・viewmenu・sorted・sorted-preset・card・card-edit・card-look・card-builtin・card-tabs・card-fold・card-dense・calc・worklog・worklog-work・worklog-pick・worklog-pivot・worklog-pivot-dnd・worklog-pivot-calc・worklog-pivot-dec・worklog-hist・pivot-pick・pivot-quickpick・formats・formats-pick・formats-applied・appmenu・changelog・slicer・slicer-time・profile・columns・columns-detail・columns-conv・columns-menu・columns-fx・columns-fxpanel・columns-fxwrite・master・master-paths・master-worklog・master-sources・master-sources-edit・master-sources-join・master-sources-joined・master-sources-many・qg-list・qg-menu・qg-moved・qg-edit・qg-tab・qg-tab-lot・qg-off・qt-add・qt-tabs・qt-card・qt-src・qt-menu・qt-edit・qt-addform・qt-wip・qt-wip-view・qt-out・qt-manual・qt-off・master-sources-many-off・master-shifts・master-egroups・master-egroups-rule・master-conv・master-conv-cell・master-conv-cols・convx-ka・convx・convx-cell・convx-cols・convx-kanri・convx-plan・convx-off・cvb・cvb-saved・cvb-hist・cvb-diff・cvb-th・cvb-import・cvb-std・cvb-bundled・cvb-plan・cvb-off・master-place・master-place-pick・master-access・master-presence・master-release・waiting・calc3d・worklog-many・update-recommended・dash・dash-ops・dash-ops-ranks・dash-ops-ranks-edit・dash-ops-ranks-many・dash-ops-ranks-each・dash-ops-ranks-err・dash-ops-edit・dash-ops-lead・dash-eorder・dash-combo・dash-set・dash-set-pop・dash-set-off・dash-hstack・dash-waterfall・cap・cap-edit・dash-swap-pop・dash-hide-pop・dash-swap-off・dash-save-pop・dash-saveas・dash-save-off・dash-menu・dash-filter・dash-edit・dash-gridmenu・dash-panel・dash-cond・dash-panel-fmt・dash-panel-design・dash-board・dash-board-group・dash-split・dash-facet・dash-link・dash-link-whole・dash-subtotal・dash-slicer・dash-slicer-pick・dash-dslicer-cal・dash-dslicer-cfg・dash-dslicer-panel・dash-dslicer-off・dash-series・dash-tree・dash-corners・dash-kpi-fmt・wip・update-recommended-work・master-release-recommended・master-release-recask・unsaved・sch・sch-hot・json・json-check・json-toast・json-made・json-dash・json-dashwin・json-off・calc-list・calc-cols・pivot-calc・dash-calc・calc-off・readcol-list・readcol-cols・readcol-rule・readcol-new・readcol-off・drill-entry・drill・drill-chart・drill-kpi・drill-more・drill-off・cp-list・cp-open・cp-save・cp-diff・cp-delask・cp-applied・cp-off
+撮る状態（ui-harness.mjs の STATES の 192 個。並びはたどる順・説明は STATES の各行のコメント）: list・list-colfilter・list-wildcard・tabs-menu・mst-tab・grouped・headers・crowded・viewmenu・sorted・sorted-preset・card・card-edit・card-look・card-builtin・card-tabs・card-fold・card-dense・calc・worklog・worklog-work・worklog-pick・worklog-pivot・worklog-pivot-dnd・worklog-pivot-calc・worklog-pivot-dec・worklog-hist・pivot-pick・pivot-quickpick・formats・formats-pick・formats-applied・appmenu・changelog・slicer・slicer-time・profile・columns・columns-detail・columns-conv・columns-menu・columns-fx・columns-fxpanel・columns-fxwrite・master・master-paths・master-worklog・master-sources・master-sources-edit・master-sources-join・master-sources-joined・master-sources-many・qg-list・qg-menu・qg-moved・qg-edit・qg-tab・qg-tab-lot・qg-off・qt-add・qt-tabs・qt-card・qt-src・qt-menu・qt-edit・qt-addform・qt-wip・qt-wip-view・qt-out・qt-manual・qt-off・master-sources-many-off・master-shifts・master-egroups・master-egroups-rule・master-conv・master-conv-cell・master-conv-cols・convx-ka・convx・convx-cell・convx-cols・convx-kanri・convx-plan・convx-off・cvb・cvb-saved・cvb-hist・cvb-diff・cvb-th・cvb-import・cvb-std・cvb-bundled・cvb-plan・cvb-off・master-place・master-place-pick・master-access・master-presence・master-release・waiting・calc3d・worklog-many・update-recommended・dash・dash-longterm・dash-longterm-flat・dash-ops・dash-ops-ranks・dash-ops-ranks-edit・dash-ops-ranks-many・dash-ops-ranks-each・dash-ops-ranks-err・dash-ops-edit・dash-ops-lead・dash-eorder・dash-combo・dash-set・dash-set-pop・dash-set-off・dash-hstack・dash-waterfall・cap・cap-edit・dash-swap-pop・dash-hide-pop・dash-swap-off・dash-save-pop・dash-saveas・dash-save-off・dash-menu・dash-filter・dash-edit・dash-gridmenu・dash-panel・dash-cond・dash-panel-fmt・dash-panel-design・dash-board・dash-board-group・dash-split・dash-facet・dash-link・dash-link-whole・dash-subtotal・dash-slicer・dash-slicer-pick・dash-dslicer-cal・dash-dslicer-cfg・dash-dslicer-panel・dash-dslicer-off・dash-series・dash-tree・dash-corners・dash-kpi-fmt・wip・update-recommended-work・master-release-recommended・master-release-recask・unsaved・sch・sch-hot・json・json-check・json-toast・json-made・json-dash・json-dashwin・json-off・calc-list・calc-cols・pivot-calc・dash-calc・calc-off・readcol-list・readcol-cols・readcol-rule・readcol-new・readcol-off・drill-entry・drill・drill-chart・drill-kpi・drill-more・drill-off・cp-list・cp-open・cp-save・cp-diff・cp-delask・cp-applied・cp-off
 
 <!-- /catalog-index -->
 

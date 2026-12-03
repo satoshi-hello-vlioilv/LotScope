@@ -121,6 +121,22 @@ const HSTACK_LAYOUT = { rows: 8, panels: [
     body: { rows: [{ column: "@equip", part: "" }], cols: [{ column: "@shift", part: "" }], measures: [{ agg: "lots" }] }, fmt: { labels: "inside" } },
   { id: "hs100", x: 7, y: 0, w: 5, h: 8, title: "", visual: "hstack100", source: "work", period: { column: "@workday", kind: "days", n: 7 },
     body: { rows: [{ column: "作業区分", part: "" }], cols: [{ column: "@shift", part: "" }], measures: [{ agg: "lots" }] } }] };
+// 長期推移と設備の実力（版 3.136.0）: 品質データの重量（t）の長期推移（直近 3 年・設備で積み上げ。過去の年は月平均・今年は月ごと）と、
+// 作業実績の設備の実力（日量＝ロット数 ÷ 換算稼働日・全体）・設備ごとに並べた直あたり
+const CAP_BASES = [{ name: "換算稼働日", expr: "[稼働直]÷[1日の直数]", each: true, unit: "日" }];
+const CAP_MEAS = [{ agg: "lots" }, { agg: "base", base: "稼働直", utext: "直", dec: 0 }, { agg: "base", base: "換算稼働日", utext: "日", dec: 1 }];
+/** ダッシュボードを開き、長期推移・設備の実力の組みを当てる（撮る状態 dash-longterm・dash-longterm-flat） */
+async function toLongterm(p) {
+  await closeAll(p); await p.click("#tabDash"); await waitDash(p);
+  await p.evaluate((l) => Dashboard._setLayout(l), LONGTERM_LAYOUT); await sleep(500); await waitDash(p); await sleep(500);
+}
+export const LONGTERM_LAYOUT = { rows: 8, panels: [
+  { id: "lt", x: 0, y: 0, w: 12, h: 5, title: "長期推移（廃棄重量）", visual: "longterm", source: "lot", period: { column: "発生日", kind: "years", n: 3 },
+    body: { rows: [{ column: "発生日", part: "ym" }], cols: [{ column: "設備", part: "" }], measures: [{ agg: "sum", column: "重量", expr: "÷1000", utext: "t", hideExpr: true }] }, fmt: { labels: "top" } },
+  { id: "cap", x: 0, y: 5, w: 6, h: 3, title: "設備の実力（日量）", visual: "capacity", source: "work", period: { column: "@workday", kind: "years", n: 3 },
+    body: { rows: [{ column: "@workday", part: "ym" }], cols: [], measures: CAP_MEAS, bases: CAP_BASES } },
+  { id: "capEq", x: 6, y: 5, w: 6, h: 3, title: "設備の実力（直あたり・設備ごと）", visual: "capacity", source: "work", period: { column: "@workday", kind: "years", n: 3 }, equips: ["CR1", "CR2", "L-1", "L-2"],
+    body: { rows: [{ column: "@workday", part: "ym" }], cols: [{ column: "@equip", part: "" }], measures: CAP_MEAS, bases: CAP_BASES }, fmt: { lt: { per: "shift" } } }] };
 // 組み合わせのグラフ（直近 14 日のロット数＝棒・重量の平均＝線〈右〉）と、設備ごとの組み合わせ（本数・速度の平均）
 const COMBO_LAYOUT = { rows: 8, panels: [
   { id: "combo", x: 0, y: 0, w: 7, h: 8, title: "", visual: "combo", source: "work", period: { column: "@workday", kind: "days", n: 14 }, body: { rows: [{ column: "@workday", part: "" }], cols: [], measures: [{ agg: "lots" }, { agg: "avg", column: "重量" }] },
@@ -881,6 +897,13 @@ export const STATES = [
     });
     if (reset) await p.reload();
     await closeAll(p); await p.click("#tabDash"); await waitDash(p); await sleep(400);
+  }, "[data-next], [data-db-editmode]"],
+  // 版 3.136.0: 長期推移・設備の実力（dash-longterm）と、長期推移と設備ごとの実力を一時的に合計（全体）で見た所（dash-longterm-flat）
+  //   どちらもその状態だけで撮れる（ダッシュボードを開いてから組みを当てる。ui-check.mjs --states dash-longterm,dash-longterm-flat）
+  ["dash-longterm", async (p) => { await toLongterm(p); await sleep(300); }, "[data-next], [data-db-editmode]"],
+  ["dash-longterm-flat", async (p) => {
+    if (!(await p.$('#dashGrid .db-p[data-id="lt"]'))) await toLongterm(p);
+    await p.evaluate(() => { Dashboard._flat("lt", true); Dashboard._flat("capEq", true); }); await sleep(700);
   }, "[data-next], [data-db-editmode]"],
   // 版 3.46.0: 稼働（ガント）と ABC 分析・換算係数のパネル
   ["dash-ops", async (p) => { await p.evaluate((l) => Dashboard._setLayout(l), OPS_LAYOUT); await sleep(500); await waitDash(p); await sleep(600); }, "[data-next], [data-db-editmode]"],

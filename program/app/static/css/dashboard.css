@@ -1268,3 +1268,12 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .dd-wait{font-size:12px;color:#5d6b78}
 .dd-msg{margin:8px 0;font-size:13.5px;color:#3e4f60}.dd-msg.is-err{color:#9b1c1c}
 .dd-msg.is-no{padding:10px 12px;border:1px solid #e6c98f;border-radius:8px;background:#fff8e8;color:#3d2c08;line-height:1.6}
+/* 積み上げ ⇄ 合計（版 3.136.0。一時的。保存しない）: 見出しの 2 つの札（いまの見せ方が濃い）・スイッチ・凡例の頭の札・図の角の札 */
+.db-flat{display:inline-flex;flex:0 0 auto;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--surface)}
+.db-flat button{height:22px;padding:0 9px;border:0;background:transparent;font:inherit;font-size:12px;font-weight:700;color:var(--muted);cursor:pointer}
+.db-flat button+button{border-left:1px solid var(--line)}
+.db-flat button.on{background:var(--h-input);color:#fff;cursor:default}
+.dp-chart{position:relative}
+.db-flatnote{display:inline-flex;align-items:center;height:20px;padding:0 8px;margin-right:8px;border-radius:10px;background:#e8eef6;color:#1d4e89;font-size:12px;font-weight:700}
+.db-flatline{position:absolute;left:0;top:0;z-index:1;pointer-events:none}
+.dp-legend .dp-lnote{display:inline;margin-left:10px;color:var(--muted);font-size:12px}

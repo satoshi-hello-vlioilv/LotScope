@@ -34,8 +34,10 @@ const MAX_BYTES: usize = 64 * 1024;
 const EXPR_MAX: usize = 60; // aggregate.EXPR_MAX
 const DEC_MAX: f64 = 6.0; // aggregate.DEC_MAX
 const WHAT: &str = "組み方";
-const CHARTS: [&str; 28] = [
+const CHARTS: [&str; 30] = [
     "time",
+    "longterm",
+    "capacity",
     "line",
     "area",
     "control",

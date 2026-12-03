@@ -28,6 +28,7 @@
     id: null, layout: null, saved: "", edit: false, history: [], sel: "", sources: [],
     tree: null, answers: new Map(), at: 0, timer: null, active: false, loading: false, msg: "", confirm: "", pop: null, editing: "",
     sets: [], setStd: null, setId: null, setMax: 12, hidden: [],
+    flat: new Set(),     // 積み上げを一時的に合計で見ているパネル（版 3.136.0。保存しない・覚えない。ほかのダッシュボードを開くと戻る）
   };
 
   /* ---------------- 覚え・置き場 ---------------- */
@@ -108,6 +109,26 @@
     const x = TPA.clone(p), add = (o) => { const mine = fs.filter((f) => f.source === o.source).map((f) => f.filter); if (mine.length) o.filters = (o.filters || []).concat(mine); };
     if (x.visual === "board") (x.groups || []).forEach(add); else if (x.link) (x.link.sides || []).forEach(add); else add(x);
     return x;
+  }
+  /** 描くときの組み（スライサーのパネルは選んだ値など・合計で見ているパネルは _flat） */
+  const viewOf = (p) => (S.flat.has(p.id) ? { ...slicerView(p), _flat: true } : slicerView(p));
+  /* 積み上げ ⇄ 合計（版 3.136.0。利用者の要望 2026-12-03）: 積み上げの形のパネルを、一時的に棒 1 本の合計で見る（押せば明細も合計の行）。
+     保存しない（この画面を開いている間だけ）。切り替えは見出しの 2 つの札と右クリックのメニュー */
+  const flatOn = (id) => S.flat.has(id);
+  const canFlat = (p, a) => !!(a && a.d && P.stackable(p, a.d));
+  function setFlat(id, on) {
+    if (on) S.flat.add(id); else S.flat.delete(id);
+    paintPanel(id, true);
+    say(on ? "積み上げを一時的に合計にしました（棒を押すと、合計の明細を開きます。保存はされません）" : "積み上げに戻しました");
+  }
+  const flatWord = (p) => (p.visual === "capacity" ? "全体で表示中（一時的）" : "合計で表示中（一時的）");
+  /** 見出しの「積み上げ｜合計」（設備の実力は「並べる｜全体」）。採点「長期推移」（2026-12-longterm）3 回目で決めた H2 */
+  function flatCtl(p, a) {
+    if (!canFlat(p, a) || S.edit) return "";
+    const on = flatOn(p.id), cap = p.visual === "capacity", w0 = cap ? "並べる" : "積み上げ", w1 = cap ? "全体" : "合計";
+    const tip = cap ? "設備ごとに並べた実力を、一時的に全体（選んだ設備の出来高の計 ÷ 稼働の計）の 1 本にします。保存はされません"
+      : "積み上げを一時的に合計（棒 1 本）にします。合計の棒を押すと、内訳をまとめた明細を開きます。保存はされません";
+    return `<span class="db-flat" role="radiogroup" aria-label="棒の見せ方" title="${esc(tip)}"><button type="button" role="radio" aria-checked="${!on}" class="${on ? "" : "on"}" data-db-flat="0">${w0}</button><button type="button" role="radio" aria-checked="${on}" class="${on ? "on" : ""}" data-db-flat="1">${w1}</button></span>`;
   }
   /** スライサーのパネルを描くときの組み（選んだ値・効くパネルの数・データの名前を添える） */
   const slicerView = (p) => (p.visual !== "slicer" ? p : { ...p, _picked: pickOf(p.id), _srcName: (S.sources.find((x) => x.key === p.source) || {}).name || "",
@@ -204,7 +225,7 @@
       S.id = null; S.layout = { rows: 8, panels: [] }; S.saved = JSON.stringify(S.layout); S.history = []; S.sel = ""; S.edit = false;
       paint(); return;
     }
-    S.id = it.id; S.layout = TPA.clone(it.body); S.saved = JSON.stringify(S.layout); S.history = []; S.sel = "";
+    S.id = it.id; S.layout = TPA.clone(it.body); S.saved = JSON.stringify(S.layout); S.history = []; S.sel = ""; S.flat.clear();
     if (!keepEdit) S.edit = false;
     window.DashDrill?.closeAll();          // 明細（版 3.126.0）は開いていたダッシュボードの数の物
     remember({ id: it.id });
@@ -371,7 +392,7 @@
     const filt = (width < NARROW || fold) && S.edit ? "" : `<button type="button" class="db-pbtn db-filt${qn ? " is-on" : ""}" data-db-filter aria-haspopup="dialog" title="このパネルだけを、設備・期間・値で絞ります（この PC の見え方）">`
       + `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12l-4.5 5.2V13l-3 1.2V8.2z"/></svg>${qn ? `絞り込み ${qn}` : "絞る"}</button>`;
     return `${dot}<h3 title="${esc(titleOf(p))}">${titleHtml(p)}</h3><span class="db-sp"></span>`
-      + badge + filt + tools;
+      + badge + flatCtl(p, a) + filt + tools;
   }
   /* ---- 待っている様子（版 3.97.0。利用者の要望 2026-11-11。3 回目の採点で決めた I2。前は回る印・上の縁の進みの線・道具の行の棒の 3 つ）----
      印は 1 つ: 待っている間だけ、題の左のデータの色の点が、字の n/m と同じだけ満ちる 16px の円になる（n/m の無い段は輪だけ。
@@ -575,7 +596,7 @@
     if (!p || !el) return;
     queueMicrotask(() => window.DashDrill?.sync());     // 明細の印と置き場（版 3.126.0。描き直しで印が作り直される）
     const a1 = S.answers.get(id), bd = el.querySelector(".db-pb");
-    const sig = canon([{ ...p, x: 0, y: 0 }, a1 ? a1.n : 0, el.clientWidth, el.clientHeight, bd.clientWidth, bd.clientHeight, S.edit, S.editing === id, S.confirm, quickOf(id), sliceOf(p), picksOn(p), p.visual === "slicer" ? pickOf(id) : 0, S.sources.length]);
+    const sig = canon([{ ...p, x: 0, y: 0 }, a1 ? a1.n : 0, el.clientWidth, el.clientHeight, bd.clientWidth, bd.clientHeight, S.edit, S.editing === id, S.confirm, flatOn(id), quickOf(id), sliceOf(p), picksOn(p), p.visual === "slicer" ? pickOf(id) : 0, S.sources.length]);
     if (!force && el._sig === sig) return;
     el._sig = sig;
     // 形を替えた直後は、前の形の答え（合わせた表の答えとふつうの答えは形が違う）では描かない（引き直した答えを待つ）
@@ -631,12 +652,22 @@
     else if (a.err && !a.d) body.innerHTML = errHtml(a);
     else {
       body.classList.toggle("is-busy", !!a.busy);
-      note = p.visual === "board" ? P.board(body, p, a.d, size.h) : P.render(body, slicerView(p), a.d, size, p.visual === "kpi" ? meta : "");
+      note = p.visual === "board" ? P.board(body, p, a.d, size.h) : P.render(body, viewOf(p), a.d, size, p.visual === "kpi" ? meta : "");
     }
     foot.hidden = !note; foot.textContent = note || ""; foot.title = note || "";
     if (note && body.clientHeight < size.h - 2) {          // 下の知らせの分だけ低くなった: もう一度、新しい高さで描く
       if (a && a.d && p.visual === "board") P.board(body, p, a.d, body.clientHeight);
-      else if (a && a.d) P.render(body, slicerView(p), a.d, { w: body.clientWidth, h: body.clientHeight }, p.visual === "kpi" ? meta : "");
+      else if (a && a.d) P.render(body, viewOf(p), a.d, { w: body.clientWidth, h: body.clientHeight }, p.visual === "kpi" ? meta : "");
+    }
+    // 凡例の頭・図の角の切り替え（案の knob。見出しの物は headHtml）
+    // 合計で見ている間は、パネルの中にも言葉で出す: 図の左上（図が空けた所〈.lt-flatroom〉）。低い図は凡例の行の頭に（図を下げない）
+    if (flatOn(id) && canFlat(p, a)) {
+      const fnote = `<span class="db-flatnote">${flatWord(p)}</span>`, c0 = body.querySelector(".dp-chart"), L0 = body.querySelector(".dp-legend");
+      if (c0 && c0.querySelector(".lt-flatroom")) c0.insertAdjacentHTML("afterbegin", `<div class="db-flatline">${fnote}</div>`);
+      else if (L0) {        // 凡例の行に入らなければ「（一時的）」を外す（行の右の知らせを切らない。作った後の確かめ: 1280 の右下で「※10月は途中」が切れた）
+        L0.insertAdjacentHTML("afterbegin", fnote);
+        if (L0.scrollWidth > L0.clientWidth + 1) { const f = L0.querySelector(".db-flatnote"); f.textContent = flatWord(p).replace("（一時的）", ""); f.title = flatWord(p); }
+      }
     }
     // 組んでいる数字のパネル: 選んだ置き方で数が小さくなりすぎたら、組む所の ④ で知らせる（版 3.96.0。置き方は替えない）
     if (S.editing === id && p.visual === "kpi") { const k = body.querySelector(".dp-kpi"); E.kfit(k && k.dataset.ktight ? k.dataset.ktight : ""); }
@@ -1301,6 +1332,7 @@
     TPA.menu({ x, y, head: name, onClose: () => el.classList.remove("is-menu"), items: [
       { group: "見る" },
       dr && !S.edit ? { icon: "☰", label: drName ? `この数の明細を見る（${drName}）` : "この数の明細を見る", why: "この数の元の行を、一時的に見ます（押す・ダブルクリックでも）", run: () => drillFrom(dr) } : null,
+      canFlat(p, S.answers.get(id)) && !S.edit ? { icon: "Σ", label: flatOn(id) ? "積み上げに戻す" : "積み上げを一時的に合計にする", why: "棒 1 本の合計で見ます（押すと合計の明細）。保存はされません", run: () => setFlat(id, !flatOn(id)) } : null,
       { icon: "↻", label: "このパネルを引き直す", run: () => queryPanel(p) },
       { icon: "⧩", label: qn ? `絞り込みを直す（${qn}）…` : "このパネルを絞る…", run: () => openFilter(id, el.querySelector("[data-db-filter]") || el.querySelector(".db-ph")) },
       qn ? { icon: "×", label: "絞り込みを外す", run: () => { setQuick(id, null); refresh(false); paintPanel(id); } } : null,
@@ -1353,11 +1385,12 @@
     let k; try { k = JSON.parse(el.dataset.dr); } catch (_) { return; }
     const q = asked(p), drill = { r: k.r || [], c: k.c || [], m: k.m || 0 };
     if (k.keep) drill.keep = k.keep;
+    if (k.rs) { drill.rs = k.rs; drill.avg = k.avg || 1; drill.span = k.span || ""; }    // 長期推移の年の棒（版 3.136.0）: その年の月の行を全部・棒の数は月平均
     if (p.visual === "board") drill.g = k.g || 0;
     if (q.link) drill.side = drill.m;            // 別のデータと合わせた答え: 値の番号が側（差・達成率は側の外）
-    const shownText = (el.querySelector("b") || el).textContent.replace(/[^\d.,-]/g, "").replace(/,/g, "");
+    const shownText = k.v != null ? String(k.v) : (el.querySelector("b") || el).textContent.replace(/[^\d.,-]/g, "").replace(/,/g, "");
     const src = S.sources.find((x) => x.key === (p.visual === "board" ? ((p.groups || [])[drill.g] || {}).source : p.source));
-    window.DashDrill.open({ panelId: p.id, title: titleOf(p), panel: q, drill, dr: el.dataset.dr, shown: shownText === "" ? null : Number(shownText), shownText: (el.textContent || "").trim().slice(0, 12), srcName: src ? src.name : "" });
+    window.DashDrill.open({ panelId: p.id, title: titleOf(p), panel: q, drill, dr: el.dataset.dr, shown: shownText === "" ? null : Number(shownText), shownText: k.v != null ? (Math.round(k.v * 100) / 100).toLocaleString("ja-JP") : (el.textContent || "").trim().slice(0, 12), srcName: src ? src.name : "" });
   }
   function onClick(e) {
     const t = e.target; if (!t.closest) return;
@@ -1367,6 +1400,7 @@
     if (!b && pEl && !S.edit && !S.editing) { const dr = t.closest("[data-dr]"); if (dr && pEl.contains(dr)) { drillFrom(dr); return; } }
     if (!b) return;
     if (b.dataset.dbTab) { if (S.edit && dirty()) { say("編集中の変えた所を保存するか、やめてから開いてください"); return; } open(b.dataset.dbTab); return; }
+    if (b.dataset.dbFlat != null && pEl) { setFlat(pEl.dataset.id, b.dataset.dbFlat === "1"); return; }
     if (b.hasAttribute("data-db-pick")) { if (S.pop === "pick") closePop(); else { S.confirm = ""; openPop("pick", b, pickHtml(), "db-pickpop"); } return; }
     if (b.hasAttribute("data-db-refresh")) { refresh(true); return; }
     // スライサー
@@ -1540,6 +1574,7 @@
     /** 案を撮る道具（ui-variants.mjs）から: 組みを置き換えて描く（保存はしない） */
     /** 案を撮る道具から: スライサーの字（compact で詰めた形）。置き場を替える案が、道具の行の外に描くため */
     _slicerHtml: (compact = false) => (compact ? D.compactHtml : D.barHtml)(sliceState(), sliceInfo()),
+    _flat: (id, on) => setFlat(id, !!on),     // 評価関数（ui-eval-longterm.mjs）・撮る状態: 積み上げを一時的に合計に（版 3.136.0）
     _setLayout(l) { S.layout = TPA.clone(l); S.saved = JSON.stringify(S.layout); S.answers.clear(); paint(); refresh(true); },
     _open(id) { open(id); },                   // 評価関数（ui-eval-json.mjs）から: そのダッシュボードを開く（版 3.120.0）
     _layout: () => TPA.clone(S.layout),        // 評価関数の見る口（版 3.103.0。tools/ui-eval-capacity.mjs）
@@ -1668,6 +1703,15 @@
   function checkHtml(t) {
     const a = t.ans || {}, ck = a.check || {}, m = a.measure || {};
     const what = m.agg === "lots" || m.agg === "count" ? "" : `${m.name || ""} `;
+    // 長期推移・設備の実力の年の棒（版 3.136.0）: 明細はその年の月の行を全部。棒の数は月平均（か率）。
+    //   足せる値（件数・合計）は、サーバーがその年の月のセルの計（値の計算の前）と明細から数えた数を比べる（ck.same）。
+    //   ロット数は、明細の数を月の数で割って棒の数と比べる（月をまたぐロットがあると少し違いうる）
+    if (t.drill.rs && ck.again != null) {
+      const n = t.drill.avg || 1, per = Number(ck.again) / n;
+      const same = ck.same != null ? ck.same : t.shown != null && n > 1 && Math.abs(Number(t.shown) - per) <= Math.max(0.051, Math.abs(per) * 0.005);
+      return n > 1 ? `<span class="dd-ok${same ? "" : " is-bad"}" title="棒の数は ${n} か月の月平均です">${same ? "✓ パネルと同じ" : "! パネルと違う"} ${esc(what)}${n} か月の計 ${esc(num(ck.again))} ${esc(unitOf(a))}（棒は月平均）</span>`
+        : `<span class="dd-ok" title="棒の数は出来高を稼働の数で割った率です。明細は出来高の元の行です">${esc(t.drill.span || "")}の出来高 ${esc(what)}${esc(num(ck.again))} ${esc(unitOf(a))}（棒は率）</span>`;
+    }
     if (ck.same === true) return `<span class="dd-ok" title="明細の行から数え直した数（${esc(num(ck.again))}）が、パネルの数（${esc(num(ck.raw))}）と同じです">✓ パネルと同じ ${esc(what)}${esc(num(ck.again))} ${esc(unitOf(a))}</span>`;
     if (ck.same === false) return `<span class="dd-ok is-bad" title="明細の行から数え直した数と、パネルの数が違います">! パネルと違う（明細 ${esc(num(ck.again))}・パネル ${esc(num(ck.raw))}）</span>`;
     if (t.drill.keep && t.shown != null && ck.again != null) {

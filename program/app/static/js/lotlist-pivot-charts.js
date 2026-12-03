@@ -141,7 +141,8 @@
   /** 行・列の段の種類の色（集計表・ダッシュボードの共通の決め方）: 段が 1 つで時の段でなく、8 種類までなら名前で決まる色 → 関数（当てないなら null） */
   function fewColors(dims, names, list = CAT) {
     const d0 = (dims || [])[0];
-    if ((dims || []).length !== 1 || !d0 || String(d0.column).startsWith("@") || isTimeDim(d0) || !names.length || names.length > 8) return null;
+    // 色の数より多い種類は、名前の色にしない（版 3.136.0。前は 8 つまでを 6 色で塗り、2 つの名前が同じ色になった〈LS3・ＣＲ２・ﾛｰﾙ1 が同じ緑〉）
+    if ((dims || []).length !== 1 || !d0 || String(d0.column).startsWith("@") || isTimeDim(d0) || !names.length || names.length > Math.min(8, list.length)) return null;
     return catColors([...names].sort(), list);
   }
   let CATF = null;
@@ -242,6 +243,8 @@
   const dayAt = (d) => { const r = d.dims.rows; return r.length > 1 && r[0].part === "ym" && r[1].column === r[0].column && isDay(r[1]) ? 1 : 0; };
   const isTimeDim = (x) => !!x && (x.column === "@workday" || TIME_PARTS.has(x.part));
   const isTime = (d) => isTimeDim(d.dims.rows[dayAt(d)]);
+  /** 月に分けられる時の段か（年月・年月日・作業日〈日・年月〉。長期推移の向く組み方） */
+  const isMonthDim = (x) => !!x && (x.column === "@workday" ? x.part !== "year" : x.part === "ym" || x.part === "date");
   const dataRows = (m) => m.rows.filter((r) => r.type === "data" && r.path.length);
   const dataCols = (m, n = 12) => m.cols.filter((c) => c.type === "data" || c.type === "all").slice(0, n);
   const chartAt = (ctx) => Math.min(ctx.s.chartAt || 0, ctx.d.measures.length - 1);
@@ -615,6 +618,217 @@
     const legend = [["▲ 増加", col.up, "bar"], ["▼ 減少", col.down, "bar"]].concat(add ? [["計", col.total, "bar"]] : []);
     const note = add ? "" : `${ctx.measName(d.measures[j])}は足し上げられないので、計の棒は出しません`;
     return { svg: svgOf(W, H, g, "ウォーターフォール図"), legend: legendHtml(legend) + (note ? `<small class="pv-cnote">${esc(note)}</small>` : ""), note };
+  }
+
+  /* ================= 長期推移・設備の実力（版 3.136.0。利用者の要望 2026-12-03） =================
+     長期推移: 過去の年（年度）は 1 本ずつの月平均の棒・今年（今年度）は 12 か月の月ごとの棒。列の段（か足し上げる値が 2 つ以上）で積み上げ、
+       平均線（今年の月平均・過去の月平均）を引く。
+     設備の実力: 同じ区切りで、出来高（1 つ目の値。ロット数〈設備ごとに作業開始が同じ行は 1 ロット〉・重量の合計など）を割る数で割った率。
+       日量＝出来高 ÷ 換算稼働日（稼働直 ÷ 勤務体系の 1日の直数。設備ごとに当てて足す）・直あたり＝出来高 ÷ 稼働直（実績のある作業日×直。
+       1 本も作っていない直は数えない）。年の棒・平均線は月の率の平均でなく、合計どうしの割り算（Σ出来高 ÷ Σ割る数）。列の段は並べる（積まない）
+     区切りは書式 lt（{span: "fy"〈年度〉, fy: 始まりの月 1〜12〈既定 4〉, avg: both・cur・past・none, per: "shift"〈直あたり。既定は日量〉}）。
+     「今」は期間の終わり（期間が無ければ答えのいちばん新しい月）。月の数は期間の中の月（期間が無ければ答えの最初の月から）で数える */
+  const LT_SPAN = { year: "年", fy: "年度" };
+  /** 長期推移・設備の実力の書式（既定を埋めた形） */
+  const ltOpts = (fm) => { const o = (fm && fm.lt) || {}, fy = Math.max(1, Math.min(12, Math.trunc(+o.fy) || 4));
+    return { span: o.span === "fy" && fy !== 1 ? "fy" : "year", fy: o.span === "fy" && fy !== 1 ? fy : 1, avg: ["cur", "past", "none"].includes(o.avg) ? o.avg : "both", per: o.per === "shift" ? "shift" : "day" }; };
+  /** 設備の実力の割る数（値の基準の数の名前） */
+  const CAP_BASE = { day: "換算稼働日", shift: "稼働直" };
+  const CAP_UNIT = { day: "日量", shift: "直あたり" };
+  const ymOf = (k) => (/^\d{4}-\d{2}/.test(String(k ?? "")) ? String(k).slice(0, 7) : "");
+  const ymNum = (ym) => +ym.slice(0, 4) * 12 + (+ym.slice(5, 7) - 1);
+  const numYm = (n) => `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, "0")}`;
+  /** 答え → 長期推移の形（描かずに数だけ。評価関数 tools/longterm-check.mjs）。
+      m … buildModel・d … 答え（period の ranges を見る）・o … ltOpts・series … [{name, get(r)〈出来高〉, den?(r)〈割る数。あれば率の形〉}]
+      → {bars: [{kind: "past"|"month", label, months〈期間の中の月の数〉, keys〈行の鍵〉, vals〈系列ごと〉, nums, dens, total, future}],
+         cur: {year, label}, avg: {cur, curN, past, pastN, years, pastLabel}} か null（月の鍵が無い）
+      率の形: vals＝Σ出来高÷Σ割る数（割る数が 0 なら null）・total＝全系列のΣ出来高÷全系列のΣ割る数・平均線も同じ割り算 */
+  function longModel(m, d, o, series) {
+    const rows = dataRows(m).filter((r) => ymOf(r.path[0]));
+    if (!rows.length) return null;
+    const ratio = series.some((q) => q.den);
+    const yearOf = (ym) => Math.floor((ymNum(ym) - (o.fy - 1)) / 12);   // その月の年（年度は始まりの月から）
+    const startOf = (y) => y * 12 + (o.fy - 1);                          // その年（年度）の最初の月の番号
+    const data = rows.map((r) => ymNum(ymOf(r.path[0])));
+    const pr = d.period && (d.period.ranges || [])[0];
+    const refN = pr && ymOf(pr.to) ? ymNum(ymOf(pr.to)) : Math.max(...data);
+    // 途中の月（期間の終わりが月の末日でない）: 足し上げる値の月平均には入れない（3 日分の月が平均を下げない）。率は途中でも同じ重みで比べられるので入れる
+    const lastDay = (n) => new Date(Date.UTC(Math.floor(n / 12), (n % 12) + 1, 0)).getUTCDate();
+    const partN = pr && /^\d{4}-\d{2}-\d{2}/.test(pr.to || "") && +pr.to.slice(8, 10) < lastDay(refN) ? refN : null;
+    // 数える月の始め: 期間の始めと、答えの最初の月の遅い方（データの無い前の月で年の月平均を薄めない: 4 月から始まった年は 9 か月で割る）
+    const fromN = Math.max(pr && ymOf(pr.from) ? ymNum(ymOf(pr.from)) : -Infinity, Math.min(...data));
+    const cy = yearOf(numYm(refN));
+    const label = (y) => (o.span === "fy" ? `${y}年度` : `${y}年`);
+    const inSpan = (n) => n >= fromN && n <= refN;
+    const sums = (rs, f) => series.map((q) => rs.reduce((a, r) => a + Math.max(0, (f(q) && f(q)(r)) || 0), 0));
+    const sumAll = (xs) => xs.reduce((a, b) => a + b, 0);
+    /** 行の集まり → 棒の数（months … 月平均で割る月の数。率の形では使わない） */
+    function bar(rs, months) {
+      const nums = sums(rs, (q) => q.get);
+      if (!ratio) { const vals = nums.map((v) => v / months); return { nums, vals, total: rs.length ? sumAll(vals) : null }; }
+      const dens = sums(rs, (q) => q.den), N = sumAll(nums), Dn = sumAll(dens);
+      return { nums, dens, vals: nums.map((v, k) => (dens[k] > 0 ? v / dens[k] : null)), total: Dn > 0 ? N / Dn : null };
+    }
+    const pastYears = [...new Set(data.map((n) => yearOf(numYm(n))).filter((y) => y < cy))].sort((a, b) => a - b);
+    const bars = pastYears.map((y) => {
+      const rs = rows.filter((r) => yearOf(ymOf(r.path[0])) === y);
+      const months = Array.from({ length: 12 }, (_, i) => startOf(y) + i).filter(inSpan).length || 1;
+      return { kind: "past", year: y, label: label(y), months, keys: rs.map((r) => r.path), ...bar(rs, months) };
+    });
+    for (let i = 0; i < 12; i++) {
+      const n = startOf(cy) + i, ym = numYm(n), rs = rows.filter((r) => ymOf(r.path[0]) === ym);
+      bars.push({ kind: "month", ym, label: `${+ym.slice(5, 7)}月`, months: 1, keys: rs.map((r) => r.path), ...bar(rs, 1), future: n > refN, partial: n === partN });
+    }
+    const cur = bars.filter((b) => b.kind === "month" && inSpan(ymNum(b.ym)) && (ratio || !b.partial)), past = bars.filter((b) => b.kind === "past");
+    const pastN = past.reduce((a, b) => a + b.months, 0);
+    const avgOf = (bs, n) => {
+      if (!bs.length) return null;
+      if (!ratio) return n ? bs.reduce((a, b) => a + (b.total || 0) * b.months, 0) / n : null;
+      const N = sumAll(bs.map((b) => sumAll(b.nums))), Dn = sumAll(bs.map((b) => sumAll(b.dens)));
+      return Dn > 0 ? N / Dn : null;
+    };
+    return { ratio, bars, cur: { year: cy, label: label(cy) },
+      avg: { cur: avgOf(cur, cur.length), curN: cur.length, past: avgOf(past, pastN), pastN, years: past.length,
+        pastLabel: past.length ? (past.length === 1 ? past[0].label : `${past[0].label}〜${past[past.length - 1].label}`) : "" } };
+  }
+  /** 設備の実力の値の並び → {num〈出来高の値の番号〉, den〈割る数の値の番号〉} か理由の字 */
+  function capPick(d, per) {
+    const ms = d.measures, num = ms.findIndex((x) => ADDITIVE.has(x.agg) && x.agg !== "base" && !x.show && !x.per);
+    const den = ms.findIndex((x) => x.agg === "base" && x.base === CAP_BASE[per]);
+    if (num < 0) return "設備の実力は、出来高の値（ロット数・重量の合計など）で描けます。";
+    if (den < 0) return `設備の実力の${CAP_UNIT[per]}には、値に「${CAP_BASE[per]}」が要ります（組む所で形を選び直すと入ります）。`;
+    return { num, den };
+  }
+  /** 長期推移（mode "sum"）と設備の実力（mode "cap"）のグラフ */
+  function longChart(ctx, mode = "sum") {
+    const { m, d, W, H } = ctx, o = ltOpts(F), cap = mode === "cap";
+    let j = chartAt(ctx), den = -1;
+    if (cap) { const pk = capPick(d, o.per); if (typeof pk === "string") return empty(pk); j = pk.num; den = pk.den; }
+    else if (!ADDITIVE.has(d.measures[j].agg) || d.measures[j].show) return empty("長期推移は、足し上げる値（件数・ロット数・合計）で描けます（年の棒は月平均にするため）。");
+    let series;
+    if (m.nc) {
+      const cs = m.cols.filter((c) => c.type === "data"), lim = cap ? 8 : 12;
+      // 同じ名前（設備）は、どのパネルでも同じ色（名前を NFKC で読みそろえた字の色。採点 1 回目の指摘 4: 上と右下で CR1 の色が違った）
+      const key = (nm) => String(nm).normalize("NFKC").toUpperCase(), byName = catColors(cs.map((c) => key(m.colName(c))).sort(), COLORS);
+      series = cs.slice(0, lim).map((c) => { const nm = m.colName(c); return { name: nm, cp: c.path, mj: j, get: (r) => m.value(r, c, j), den: cap ? (r) => m.value(r, c, den) : null, color: cof(nm, CATF ? CATF(nm) : byName(key(nm))) }; });
+      if (!cap && cs.length > lim) series.push({ name: `その他（${cs.length - lim}）`, cp: null, mj: j, get: (r) => cs.slice(lim).reduce((a, c) => a + (m.value(r, c, j) || 0), 0), color: "#a9b4be" });
+    } else if (cap) {
+      series = [{ name: `${CAP_UNIT[o.per]}（${ctx.measName(d.measures[j])} ÷ ${CAP_BASE[o.per]}）`, cp: [], mj: j, get: (r) => m.value(r, ALL, j), den: (r) => m.value(r, ALL, den), color: cof(CAP_UNIT[o.per], COLORS[0]) }];
+    } else {
+      const ms = d.measures.map((x, k) => [x, k]).filter(([x]) => ADDITIVE.has(x.agg) && !x.show && x.agg !== "base");
+      series = (ms.length > 1 ? ms : [[d.measures[j], j]]).map(([x, k], i) => { const nm = ctx.measName(x); return { name: nm, cp: [], mj: k, get: (r) => m.value(r, ALL, k), color: cof(nm, COLORS[i % COLORS.length]) }; });
+    }
+    const lm = longModel(m, d, o, series);
+    if (!lm) return empty(`${cap ? "設備の実力" : "長期推移"}は、行の 1 段目が日付・作業日（年月か年月日）のときに描けます。`);
+    const { bars, avg } = lm, nPast = bars.filter((b) => b.kind === "past").length, group = cap && series.length > 1;
+    const wantAvg = !group;
+    const showCur = wantAvg && avg.cur != null && (o.avg === "both" || o.avg === "cur"), showPast = wantAvg && avg.past != null && (o.avg === "both" || o.avg === "past");
+    const hi = Math.max(0, ...bars.map((b) => (group ? Math.max(0, ...b.vals.map((v) => v || 0)) : b.total || 0)), showCur ? avg.cur : 0, showPast ? avg.past : 0);
+    // 縦軸の上: 4 等分した目盛りもきりの良い数になる上の端を細かく（1・1.2・1.6・2・2.4・3・4・6・8・10 × 10^k）。
+    // 前の 4 等分の数（1・2・4・6・8・10）では 201 が 400 になり上が半分空いた。2.5 は目盛りが 62.5 になるので使わない
+    const fine = (v) => { if (v <= 0) return 1; const e = 10 ** Math.floor(Math.log10(v)); return [1, 1.2, 1.6, 2, 2.4, 3, 4, 6, 8, 10].map((k) => k * e).find((x) => x >= v * 1.04); };
+    const top = F.ymax != null ? F.ymax : fine(hi), lo = lowOf(top);
+    const vt = (v) => (cap ? nf(Math.round(v * 100) / 100) : lf(v));
+    // 合計で見ている間の言葉（dashboard.js が図の左上に重ねる）の分だけ、図を下げる。低い図は下げず、言葉は凡例の行に（採点 3 回目の指摘）
+    const flatRoom = !!ctx.flat && H >= 200;
+    const pl = pad(ctx, 60, 44), pr = pad(ctx, 20, 12), pt = (LBL.top || cap ? 24 : 14) + (flatRoom ? 20 : 0), pb = pad(ctx, 52, 42), iw = Math.max(40, W - pl - pr), ih = Math.max(30, H - pt - pb);
+    // 横の置き場: 過去の棒と月の棒の間に区切りの隙間（1 本の半分）
+    const gapU = nPast ? 0.5 : 0, units = bars.length + gapU, gw = iw / units;
+    const xOf = (i) => pl + gw * (i + 0.5 + (i >= nPast ? gapU : 0));
+    const bwOf = (b) => Math.max(4, Math.min(64, gw * 0.68));
+    const yOf = (v) => pt + ih * (1 - Math.max(0, Math.min(1, (v - lo) / ((top - lo) || 1))));
+    let g = "", vls = "";      // 棒の上の数は平均線の後に描く（線が字を消さない。白い縁取り。採点 1 回目の指摘 1）
+    const sepX = nPast ? pl + gw * (nPast + gapU / 2) : 0;
+    g += axisY(pl, pt, ih, top, false, W + 36, MUTED, nf, lo);
+    if (flatRoom) g += '<g class="lt-flatroom"></g>';
+    if (nPast) g += `<line x1="${sepX}" x2="${sepX}" y1="${pt - 6}" y2="${H - 4}" class="lt-sep"/>`;
+    // 明細の鍵: 月の棒（長期推移）はその月のセルの鍵。年の棒・設備の実力は行の鍵の集まり（rs）と、棒の数（v）・月の数（avg）・名前（span）
+    const dKey = (b, q, v) => {
+      if (!DRL || !q.cp || !b.keys.length) return "";
+      const k = !cap && b.keys.length === 1 && b.kind === "month" ? { r: b.keys[0], c: q.cp, m: q.mj } : { r: [], rs: b.keys, c: q.cp, m: q.mj, avg: cap ? 1 : b.months, span: b.label, v };
+      return ` data-dr="${esc(JSON.stringify(k))}"`;
+    };
+    const capTip = (b, k) => { const n = k < 0 ? b.nums.reduce((a, x) => a + x, 0) : b.nums[k], dn = k < 0 ? b.dens.reduce((a, x) => a + x, 0) : b.dens[k];
+      return `${ctx.measName(d.measures[j])} ${fmt(n)} ÷ ${CAP_BASE[o.per]} ${fmt(Math.round(dn * 100) / 100)}`; };
+    const foot = [];
+    bars.forEach((b, i) => {
+      const cx = xOf(i), bw = bwOf(b), past = b.kind === "past", op = past ? 0.5 : 0.92;
+      const what = past ? (cap ? `${b.label}（${b.months} か月の合計から）` : `${b.label}の月平均（${b.months} か月）`) : b.label;
+      if (group) {      // 設備の実力で系列が 2 つ以上: 並べる（率は足せない）
+        const sw = bw / series.length;
+        series.forEach((q, k) => {
+          const v = b.vals[k]; if (v == null) return;
+          const x0 = cx - bw / 2 + sw * k, y1 = yOf(v);
+          g += `<rect x="${x0}" y="${y1}" width="${Math.max(1, sw - 1)}" height="${Math.max(0, yOf(0) - y1)}" fill="${q.color}" opacity="${op}" class="lt-bar${past ? " is-past" : ""}"${dKey(b, q, v)}><title>${esc(what)} / ${esc(q.name)}: ${esc(fmt(Math.round(v * 100) / 100))}（${esc(capTip(b, k))}）</title></rect>`;
+        });
+      } else {
+        let base = 0;
+        series.forEach((q, k) => {
+          const v = b.vals[k]; if (!v) return;
+          const y1 = yOf(base + v), y0 = yOf(base);
+          const tip = cap ? `${esc(fmt(Math.round(v * 100) / 100))}（${esc(capTip(b, k))}）` : esc(fmt(v));
+          g += `<rect x="${cx - bw / 2}" y="${y1}" width="${bw}" height="${Math.max(0, y0 - y1)}" fill="${q.color}" opacity="${op}" class="lt-bar${past ? " is-past" : ""}"${dKey(b, q, v)}><title>${esc(what)} / ${esc(q.name)}: ${tip}</title></rect>`;
+          const t = lf(v);
+          if (!cap && LBL.inside && y0 - y1 >= 14 && bw >= textW(t) + 4) g += `<text x="${cx}" y="${(y0 + y1) / 2 + 4}" text-anchor="middle" class="pv-vl pv-in">${esc(t)}</text>`;
+          base += v;
+        });
+        if (b.total && (cap || LBL.top || !LBL.inside)) vls += `<text x="${cx}" y="${yOf(b.total) - 5}" text-anchor="middle" class="pv-vl lt-vl">${esc(vt(b.total))}</text>`;
+      }
+      // 目盛りの名前: 月の数の足りない年は「（9か月）」・途中の月は「（途中）」。入らなければ「※」にして、下の知らせで言う
+      const extra = past && b.months < 12 ? `（${b.months}か月）` : b.partial ? "（途中）" : "";
+      let tick = b.label + extra;
+      if (extra && textW(tick) > gw - 2) { tick = `${b.label}※`; foot.push(past ? `※ ${b.label}は ${b.months} か月の${cap ? "合計から" : "月平均"}` : `※ ${b.label}は途中`); }
+      g += `<text x="${cx}" y="${pt + ih + 15}" text-anchor="middle" class="pv-ax${b.future ? " lt-future" : ""}">${esc(fitW(tick, Math.max(gw - 2, 24)))}</text>`;
+    });
+    // 区切りの見出し（横軸の下の 2 段目）
+    const midPast = nPast ? (pl + sepX) / 2 : 0, midCur = (sepX || pl) + (W - pr - (sepX || pl)) / 2;
+    if (nPast) g += `<text x="${midPast}" y="${pt + ih + 33}" text-anchor="middle" class="lt-grp">${esc(fitW(cap ? `過去の${LT_SPAN[o.span]}（${LT_SPAN[o.span]}の合計から）` : `過去の${LT_SPAN[o.span]}（月平均）`, sepX - pl))}</text>`;
+    g += `<text x="${midCur}" y="${pt + ih + 33}" text-anchor="middle" class="lt-grp">${esc(lm.cur.label)}</text>`;
+    g += `<line x1="${pl}" x2="${W - pr}" y1="${pt + ih}" y2="${pt + ih}" class="pv-axis"/>` + refLines(yOf, pl, W - pr, pt, pt + ih);
+    // 平均線（今年＝緑の破線・過去＝紫の点線）: 線はそれぞれの区画の中だけに引き、札は区画の右の端に枠つきで（採点「長期推移」3 回目で決めた H2）
+    const avgWord = cap ? CAP_UNIT[o.per] : "月平均", yr = LT_SPAN[o.span];
+    const lines = [];
+    if (showCur) lines.push({ cls: "lt-avg-cur", color: "#1f8a5b", v: avg.cur, text: `${lm.cur.label}の${avgWord}（${avg.curN} か月）`, short: `${lm.cur.label}の${avgWord}`, x0: sepX || pl, dash: "8 4" });
+    if (showPast) lines.push({ cls: "lt-avg-past", color: "#7658ae", v: avg.past, text: `過去の${avgWord}（${avg.pastLabel}・${avg.years} ${yr}）`, x0: pl, short: `過去の${avgWord}`, x1: sepX || W - pr, dash: "3 3" });
+    // 札の置き場: 線の右の端の上（入らなければ下）。棒と棒の上の数・前の札に重ならない所（どこも重なるなら上）
+    const tops = bars.map((b, i) => ({ x0: xOf(i) - bwOf(b) / 2, x1: xOf(i) + bwOf(b) / 2,
+      y: (group ? Math.min(...b.vals.map((v) => (v == null ? yOf(0) : yOf(v)))) : b.total ? yOf(b.total) : yOf(0)) - 16 }));
+    const boxes = [];
+    const hits = (x0, x1, y0, y1) => tops.some((t) => t.x0 < x1 && x0 < t.x1 && t.y < y1 && y0 < yOf(0)) || boxes.some((b) => b.x0 < x1 && x0 < b.x1 && b.y0 < y1 && y0 < b.y1);
+    lines.sort((a, b) => yOf(a.v) - yOf(b.v)).forEach((l) => {
+      const y = yOf(l.v), x1 = l.x1 || W - pr, t = `${l.text} ${vt(l.v)}`;
+      // 近い 2 本を見分ける: 今年は長い破線・過去は細かい点線（色だけで分けない）
+      g += `<line x1="${l.x0}" x2="${x1}" y1="${y}" y2="${y}" stroke="${l.color}" stroke-dasharray="${l.dash}" class="lt-avg ${l.cls}"><title>${esc(l.text)}: ${esc(fmt(l.v))}</title></line>`;
+      // 札の字: 線の区画（区画の中だけの線は区画）に入らなければ短い名（「過去の月平均 153.76」）、それでも入らなければ 2 段（名前／数）。
+      //   採点 2 回目の指摘 1: 1280 で過去の札が狭い過去の区画に入らず、線の無い 2026 年の上に浮いた
+      const room = x1 - l.x0 - 14;
+      const short = `${l.short} ${vt(l.v)}`, w1 = (x) => textW(x, 11.5, 700) + 14;
+      let lab = [t], tw = w1(t);
+      if (tw > room) { lab = [short]; tw = w1(short); }
+      if (tw > room) { lab = [l.short, vt(l.v)]; tw = Math.max(w1(l.short), w1(vt(l.v))); }
+      tw = Math.min(tw, W - pr - pl - 4);
+      const bh = lab.length > 1 ? 31 : 17;
+      // 右の端 → 左の端（月の棒の無い所）の順に、線の上・下・もう一段上・下
+      const ys = [y - bh - 3, y + 3, y - bh - 22, y + 22].map((v) => Math.max(pt - 12, Math.min(pt + ih - bh - 1, v)));
+      const order = [x1 - tw - 6, l.x0 + 4];   // 区切りの破線の手前に余白
+      const cand = order.map((x) => Math.max(pl + 2, Math.min(W - tw - 2, x))).flatMap((x) => ys.map((v) => [x, v]));   // 図の外へ出さない
+      // どこも重なるなら、図の幅の中を左から右へ探す
+      const scan = [];
+      for (let x = pl + 2; x <= W - tw - 2; x += 16) ys.forEach((v) => scan.push([x, v]));
+      const free = ([x, v]) => !hits(x, x + tw, v, v + bh);
+      const [bx, ly] = cand.find(free) || scan.find(free) || cand[0];
+      boxes.push({ x0: bx, x1: bx + tw, y0: ly, y1: ly + bh });
+      const tx = lab.map((x, k) => `<text x="${bx + tw - 7}" y="${ly + 12.5 + k * 14}" text-anchor="end" class="lt-avgt" fill="${l.color}">${esc(fitW(x, tw - 14, 11.5, 700))}</text>`).join("");
+      g += `<rect x="${bx}" y="${ly}" width="${tw}" height="${bh}" rx="4" class="lt-avgbox" stroke="${l.color}"/>` + tx;
+    });
+    g += vls;
+    const legend = legendHtml(series.map((q) => [q.name, q.color, "bar"]).concat(lines.map((l) => [l.text, l.color, "line"])));
+    const more = cap && m.nc ? m.cols.filter((c) => c.type === "data").length - series.length : 0;
+    const part = bars.find((b) => b.partial);
+    const note = [...foot, group ? "平均線は、設備を全体で見るときに引きます" : "", more > 0 ? `${series.length} 台まで並べています（ほか ${more} 台。設備で絞るか、全体で見てください）` : "",
+      part && !cap && showCur ? `${part.label}は途中なので、${lm.cur.label}の月平均に入れていません` : ""].filter((x, i, a) => x && a.indexOf(x) === i).join("・");
+    const ttl = `${cap ? `設備の実力（${CAP_UNIT[o.per]}）` : "長期推移"}（${lm.bars[0].label}〜${lm.cur.label}）`;
+    return { svg: svgOf(W, H, g, ttl), legend: legend + (note ? `<small class="pv-cnote">${note}</small>` : ""), note };
   }
 
   /* ================= 内訳を見る ================= */
@@ -1113,6 +1327,10 @@
   const DEFS = [
     { k: "time", n: "時系列", g: "trend", tip: "日付・年月・作業日の段を、時の流れのまま（間の日も空けて）描きます。1 つ目の値は棒、2 つ目からは折れ線",
       icon: "M3 17h14M5 15v-4M8 15V8M11 15v-3M14 15V6M4 9l4-3 3 4 5-6", fit: (f) => (f.time ? "" : "行の 1 段目が日付・作業日のとき"), draw: (c) => (isTime(c.d) ? trendChart(c, "time") : barChart(c, "column", true)) },
+    { k: "longterm", n: "長期推移", g: "trend", one: true, tip: "過去の年（年度）は月平均の 1 本・今年（今年度）は月ごとの棒で、長い推移を 1 つの図に積み上げます。平均線（今年・過去の月平均）つき",
+      icon: "M3 17h14M4 15v-5M7 15v-5M9.5 3v14M12 15V8M14.5 15v-6M17 15V7M3 9h14", fit: (f) => (f.time && f.month && f.additive ? "" : "行の 1 段目が日付・作業日（年月か年月日）で、値が件数・ロット数・合計のとき"), draw: (c) => longChart(c, "sum") },
+    { k: "capacity", n: "設備の実力", g: "trend", tip: "出来高（ロット数など）を稼働の数で割った設備の実力を、長期推移と同じ区切り（過去は年・今年は月）で描きます。日量＝出来高 ÷ 換算稼働日（稼働直 ÷ 1日の直数）・直あたり＝出来高 ÷ 稼働直。1 本も作っていない直は数えません",
+      icon: "M3 17h14M5 15V9M8 15V8M10.5 3v14M13 15V7M16 15V6M3 6h14", fit: (f) => (f.time && f.month && f.work ? "" : "作業実績で、行の 1 段目が作業日（年月）のとき（選ぶと出来高と稼働の数を入れます）"), draw: (c) => longChart(c, "cap") },
     { k: "line", n: "折れ線", g: "trend", tip: "値の移り変わりを線で描きます（列の段があれば列ごとの線）。平均などの比べにも",
       icon: "M3 15l4-5 3 3 4-6 3 3", fit: (f) => (f.time ? "" : "行の 1 段目が日付・作業日のとき（種類の段なら縦棒）"), draw: (c) => trendChart(c, "line") },
     { k: "area", n: "面", g: "trend", tip: "値の移り変わりを線と、その下を塗った面で描きます（量の大きさが目に入る）。列の段があれば列ごとの面を重ねる",
@@ -1371,6 +1589,6 @@
   /** 札の吹き出し: 名前・式（全部） */
   const fxTip = (name, formula, bad) => `${name}（計算列。一覧の表示列で作った列）\n= ${formula}${bad ? "\n式が読めません。表示列の「この列の作り方」で直してください" : ""}`;
 
-  window.LotListPivotCharts = { DEFS, GROUPS, get: (k) => byKey.get(k), draw, iconSvg, fmt, short, numText, numHtml, textW, fitW, AGGS, SHOWS, aggOf, measLabel, measHead, perHead, exprText, measFmt, dayAt, isDay, isTimeDim, ADDITIVE, COLORS, buildModel, tableHtml, autoDigits, CAT, catColors, fewColors,
+  window.LotListPivotCharts = { DEFS, longModel, ltOpts, capPick, CAP_BASE, GROUPS, get: (k) => byKey.get(k), draw, iconSvg, fmt, short, numText, numHtml, textW, fitW, AGGS, SHOWS, aggOf, measLabel, measHead, perHead, exprText, measFmt, dayAt, isDay, isTimeDim, isMonthDim, ADDITIVE, COLORS, buildModel, tableHtml, autoDigits, CAT, catColors, fewColors,
     fx: { head: fxHead, rawHead: fxRawHead, line: fxLine, tip: fxTip, MARK: FX_MARK, folded: fxFolded, setFolded: setFxFolded } };
 })();

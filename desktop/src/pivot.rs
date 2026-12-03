@@ -1012,6 +1012,8 @@ pub struct Drill {
     pub c: Vec<String>,
     /// 上位 N に入らなかった行（その他）: 行の葉（全部の段の鍵）がこれに無い行。r は空
     pub keep: Option<HashSet<Vec<String>>>,
+    /// 行の鍵のどれか（版 3.136.0。長期推移の年の棒: その年の月の行の鍵をまとめて。r は空）: 行の鍵の頭がこのどれかと同じ行
+    pub rs: Option<Vec<Vec<String>>>,
     /// 値の番号（確かめに数え直す値）
     pub m: usize,
     /// 並べ替え（列・大きい順）
@@ -1324,6 +1326,11 @@ fn drill_hit(dr: &Drill, ks: &[u32], ids: &[Ids], nr: usize) -> bool {
     }
     if dr.r.iter().enumerate().any(|(i, k)| key(i) != k) || dr.c.iter().enumerate().any(|(i, k)| key(nr + i) != k) {
         return false;
+    }
+    if let Some(rs) = &dr.rs {
+        if !rs.iter().any(|r| r.len() <= nr && r.iter().enumerate().all(|(i, k)| key(i) == k)) {
+            return false;
+        }
     }
     match &dr.keep {
         Some(keep) => !keep.contains(&(0..nr).map(|i| key(i).to_string()).collect::<Vec<_>>()),
@@ -1858,8 +1865,25 @@ pub fn query_many(parts: Vec<Part>, a: &Ask) -> R<Value> {
         None
     };
     // 明細（版 3.126.0）: 値の計算・見せ方を当てる前のセルの数（選んだ行で数え直した数と比べる）
-    let drill_raw: Option<Vec<aggregate::Cell>> =
-        a.drill.filter(|d| d.keep.is_none()).and_then(|d| out_cells.iter().find(|x| x.r == d.r && x.c == d.c).map(|x| x.v.clone()));
+    // 長期推移の年の棒（rs。版 3.136.0）: その年の月のセルの計（足せる値〈件数・合計〉だけ。ロット数は月をまたぐロットを 2 度数えるので無し）
+    let drill_raw: Option<Vec<aggregate::Cell>> = a.drill.filter(|d| d.keep.is_none()).and_then(|d| match &d.rs {
+        None => out_cells.iter().find(|x| x.r == d.r && x.c == d.c).map(|x| x.v.clone()),
+        Some(rs) => {
+            let hit: Vec<&aggregate::OutCell> = out_cells.iter().filter(|x| x.c == d.c && rs.contains(&x.r)).collect();
+            Some(
+                (0..ms.len())
+                    .map(|j| match ms[j]["agg"].as_str().unwrap_or("") {
+                        "sum" | "count" => {
+                            // 値の無いセルだけなら無し（明細から数えた数も無し）
+                            let vs: Vec<N> = hit.iter().filter_map(|x| x.v[j]).collect();
+                            (!vs.is_empty()).then(|| N::sum(vs))
+                        }
+                        _ => None,
+                    })
+                    .collect(),
+            )
+        }
+    });
     aggregate::apply_expr_env(&mut out_cells, &ms, &envs, &capacity::names_of(&own));
     aggregate::apply_show(&mut out_cells, &ms, nr, &order_keys);
     for x in out_cells.iter_mut() {
@@ -1910,7 +1934,11 @@ pub fn query_many(parts: Vec<Part>, a: &Ask) -> R<Value> {
         out["pre"] = json!(pre.iter().map(|v| v.map(N::json).unwrap_or(Value::Null)).collect::<Vec<_>>());
     }
     if let Some(dr) = a.drill {
-        let cell = if dr.keep.is_some() { None } else { out_cells.iter().find(|x| x.r == dr.r && x.c == dr.c).map(|x| x.v.clone()) };
+        let cell = if dr.keep.is_some() || dr.rs.is_some() {
+            None
+        } else {
+            out_cells.iter().find(|x| x.r == dr.r && x.c == dr.c).map(|x| x.v.clone())
+        };
         let again_v: Vec<Value> = ms
             .iter()
             .enumerate()

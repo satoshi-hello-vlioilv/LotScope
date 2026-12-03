@@ -1,0 +1,164 @@
+// 評価関数（開発用）: 長期推移・設備の実力のグラフと、積み上げを一時的に合計にする切り替え（版 3.136.0。利用者の要望 2026-12-03）。
+//   node program/tools/ui-eval-longterm.mjs        （3 つの大きさ 1728・1536×864・1280×720 で流す。1 つだけなら引数に 1280x720 など）
+// 数の答えの決まり（月平均・途中の月・年度・率は Σ÷Σ）は tools/longterm-check.mjs が見る。ここは本物の画面で次を見る:
+// ① 長期推移: 過去の年の棒が 2 本（2024 年・2025 年）・今年の月の目盛りが 12・平均線が 2 本（今年・過去）。
+//    過去の年の棒の数（全体）＝パネルの答えのセルのその年の月の合計 ÷ 月の数（独立の答え: 答えのセルから数え直す）
+// ② 年の棒を押すと明細: その年の月の行を全部（明細の確かめが「✓ パネルと同じ 月平均」）・明細のタブの名前に年
+// ③ 積み上げ ⇄ 合計: 見出しの「合計」で、凡例が 1 系列・年の棒の数は積み上げの合計と同じ・保存していない変更にならない。
+//    合計の月の棒を押すと明細の確かめが「パネルと同じ」。「積み上げ」で戻る。右クリックのメニューにも「積み上げを一時的に合計にする」
+// ④ 設備の実力（日量）: 月の棒の数＝その月の生産ロット数 ÷ 換算稼働日（答えのセルから。1 本も無い直は稼働直に入らない＝サーバーの稼働直）
+//    設備ごと（直あたり）: 設備ごとに並べ、「全体」で 1 系列・平均線が出る
+// ⑤ 書式: 区切りを年度（4 月から）にすると、過去の棒の名前が「年度」・平均線「なし」で線が消える
+// ⑥ 見た目: 3 つの大きさで、グラフの字・平均線の札がパネルの図から出ない・札どうしが重ならない
+// ⑦ 決めた形（採点「長期推移」3 回目の H2）: 平均線はそれぞれの区画の中だけ（過去の線と札は区切りの左・今年の線は区切りの右）・
+//    凡例は図の下で、どの大きさでも設備ごとのパネルの凡例に 4 台の名前・合計で見ている間はパネルの中に「合計で表示中（一時的）」
+// 全部合えば終了コード 0。
+import { launch, sleep, parseView, waitDash, LONGTERM_LAYOUT } from "./ui-harness.mjs";
+
+const fails = [];
+const check = (name, ok, got) => { console.log(`${ok ? "OK " : "NG "} ${name}${ok ? "" : `: ${JSON.stringify(got).slice(0, 700)}`}`); if (!ok) fails.push(name); };
+const VIEWS = process.argv[2] ? [process.argv[2]] : ["1728x1152", "1536x864", "1280x720"];
+const P = (id) => `#dashGrid .db-p[data-id="${id}"]`;
+const errors = [];
+const near = (a, b) => a != null && b != null && Math.abs(a - b) <= Math.max(0.011, Math.abs(b) * 0.002);
+
+/** パネルの図の今: 棒の鍵・目盛り・平均線・凡例 */
+const chartNow = (p, id) => p.evaluate((sel) => {
+  const el = document.querySelector(sel); if (!el) return null;
+  const keys = [...el.querySelectorAll(".lt-bar[data-dr]")].map((r) => JSON.parse(r.dataset.dr));
+  return { keys, past: el.querySelectorAll(".lt-bar.is-past").length, ticks: [...el.querySelectorAll("svg text.pv-ax")].map((t) => t.textContent),
+    grp: [...el.querySelectorAll("svg .lt-grp")].map((t) => t.textContent), avg: [...el.querySelectorAll("svg line.lt-avg")].map((l) => l.getAttribute("class")),
+    legend: [...el.querySelectorAll(".pv-legend > *, .pv-lg > *")].map((x) => x.textContent.trim()).filter(Boolean) };
+}, P(id));
+/** パネルの答えの、列の前置きが空のセル（行の計）: 行の鍵 → 値 */
+const rowTotals = (p, id) => p.evaluate((id) => {
+  const a = Dashboard._state().answers[id]; const o = {};
+  for (const c of a.cells || []) if (!c.c.length && c.r.length === 1) o[c.r[0]] = c.v;
+  return o;
+}, id);
+const waitDrill = (p) => p.waitForFunction(() => { const s = window.DashDrill && window.DashDrill._state(); const t = s && s.tabs[s.cur]; return t && !t.loading && (t.total != null || t.unsupported || t.err); }, null, { timeout: 15000 });
+const drillText = (p) => p.evaluate(() => ({ ok: document.querySelector("#dashDrill .dd-ok")?.textContent || "", tab: document.querySelector("#dashDrill .dd-tab.is-on")?.textContent || "", st: window.DashDrill._state() }));
+const closeDrill = (p) => p.evaluate(() => window.DashDrill && DashDrill.closeAll());
+const setFmt = async (p, id, fmt) => {
+  await p.evaluate(({ id, fmt }) => { const l = Dashboard._layout(); const x = l.panels.find((q) => q.id === id); x.fmt = { ...(x.fmt || {}), ...fmt }; Dashboard._setLayout(l); }, { id, fmt });
+  await sleep(400); await waitDash(p); await sleep(500);
+};
+
+/** ⑥ 見た目: 図の字・札が図（svg）の中・札どうしが重ならない */
+const looks = (p) => p.evaluate(() => {
+  const bad = [];
+  for (const svg of document.querySelectorAll("#dashGrid .db-p svg")) {
+    if (!svg.querySelector(".lt-bar, .lt-avg")) continue;
+    const S = svg.getBoundingClientRect(), name = svg.closest(".db-p").dataset.id;
+    for (const t of svg.querySelectorAll("text")) {
+      const r = t.getBoundingClientRect(); if (!r.width) continue;
+      if (r.left < S.left - 1 || r.right > S.right + 1 || r.top < S.top - 1 || r.bottom > S.bottom + 1) bad.push(`${name}: 字が図の外「${t.textContent.slice(0, 16)}」`);
+    }
+    const boxes = [...svg.querySelectorAll(".lt-avgbox")].map((b) => b.getBoundingClientRect());
+    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i], b = boxes[j];
+      if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) bad.push(`${name}: 平均線の札が重なる`);
+    }
+  }
+  return bad;
+});
+
+const app = await launch();
+try {
+  for (const view of VIEWS) {
+    console.log(`--- ${view}`);
+    const p = await app.newPage("light", parseView(view), { screen: "dash" });
+    p.on("pageerror", (e) => errors.push(`${view}: ${e.message}`));
+    await waitDash(p); await sleep(300);
+    await p.evaluate((l) => Dashboard._setLayout(l), LONGTERM_LAYOUT); await sleep(500); await waitDash(p); await sleep(800);
+
+    // ① 長期推移の形と数
+    let c = await chartNow(p, "lt");
+    const pastLabels = [...new Set(c.keys.filter((k) => k.rs).map((k) => k.span))];
+    check(`① 過去の年の棒が 2 本（${pastLabels.join("・")}）・月の目盛り 12・平均線 2 本`, pastLabels.length === 2 && /2024/.test(pastLabels[0]) && /2025/.test(pastLabels[1])
+      && c.ticks.filter((t) => /^\d+月/.test(t)).length === 12 && c.avg.length === 2, { pastLabels, ticks: c.ticks, avg: c.avg });
+    const tot = await rowTotals(p, "lt");
+    const yearKeys = c.keys.find((k) => k.span === pastLabels[1]).rs.map((r) => r[0]);
+    const want = yearKeys.reduce((a, k) => a + ((tot[k] || [])[0] || 0), 0) / yearKeys.length;
+    const shown = c.keys.filter((k) => k.span === pastLabels[1]).reduce((a, k) => a + k.v, 0);
+    check(`① ${pastLabels[1]}の棒（積み上げの計 ${shown.toFixed(2)}）＝答えのセルの ${yearKeys.length} か月の計 ÷ ${yearKeys.length}（${want.toFixed(2)}）`, near(shown, want), { shown, want, yearKeys });
+
+    // ② 年の棒を押すと明細（その年の月の行を全部）
+    const seg = `${P("lt")} .lt-bar.is-past[data-dr]`;
+    const segs = await p.$$(seg); await segs[segs.length - 1].click(); await waitDrill(p).catch(() => {}); await sleep(300);
+    let d = await drillText(p);
+    check(`② 年の棒を押すと明細: 確かめ「${d.ok.slice(0, 40)}」・タブ「${d.tab.slice(0, 30)}」`, /パネルと同じ/.test(d.ok) && /月平均/.test(d.ok) && /2025/.test(d.tab), d);
+    await closeDrill(p); await sleep(200);
+
+    // ③ 積み上げ ⇄ 合計
+    await p.click(`${P("lt")} [data-db-flat="1"]`); await sleep(700);
+    const f = await chartNow(p, "lt");
+    const flatPast = f.keys.filter((k) => k.span === pastLabels[1]);
+    check(`③ 「合計」: 年の棒は 1 本（${flatPast.length}）で、数は積み上げの計と同じ（${flatPast[0] && flatPast[0].v.toFixed(2)}）`, flatPast.length === 1 && near(flatPast[0].v, shown), flatPast);
+    const dirty = await p.evaluate(() => Dashboard._dirty());
+    check("③ 合計にしても、保存していない変更にならない（一時的）", !dirty, dirty);
+    const mon = `${P("lt")} .lt-bar:not(.is-past)[data-dr]`;
+    await (await p.$(mon)).click(); await waitDrill(p).catch(() => {}); await sleep(300);
+    d = await drillText(p);
+    check(`③ 合計の月の棒を押すと明細: 「${d.ok.slice(0, 40)}」`, d.st.tabs[d.st.cur] && d.st.tabs[d.st.cur].check && d.st.tabs[d.st.cur].check.same === true, d);
+    await closeDrill(p); await sleep(200);
+    await p.click(`${P("lt")} [data-db-flat="0"]`); await sleep(700);
+    c = await chartNow(p, "lt");
+    check("③ 「積み上げ」で戻る（年の棒が設備ごとに積まれる）", c.keys.filter((k) => k.span === pastLabels[1]).length > 1, c.keys.length);
+    const bb = await (await p.$(`${P("lt")} .dp-chart`)).boundingBox();
+    await p.mouse.click(bb.x + bb.width / 2, bb.y + 20, { button: "right" });
+    await p.waitForSelector(".tpa-menu button", { timeout: 10000 }).catch(() => {}); await sleep(150);
+    const item = await p.evaluate(() => [...document.querySelectorAll(".tpa-menu button")].map((b) => b.textContent).find((t) => t.includes("積み上げを一時的に合計にする")) || "");
+    check("③ 右クリックのメニューに「積み上げを一時的に合計にする」", !!item, item);
+    await p.keyboard.press("Escape"); await sleep(150);
+
+    // ④ 設備の実力
+    const cap = await chartNow(p, "cap"), ct = await p.evaluate(() => { const a = Dashboard._state().answers.cap; const o = {}; for (const x of a.cells || []) if (!x.c.length && x.r.length === 1) o[x.r[0]] = x.v; return { o, ms: a.measures.map((m) => m.agg + ":" + (m.base || "")) }; });
+    const iL = ct.ms.indexOf("lots:"), iD = ct.ms.indexOf("base:換算稼働日");
+    const bad4 = cap.keys.filter((k) => { const ym = k.rs[0][0], v = ct.o[ym]; return !v || !near(k.v, v[iL] / v[iD]); });
+    check(`④ 日量の月の棒（${cap.keys.length} 本）＝その月のロット数 ÷ 換算稼働日`, cap.keys.length >= 3 && iL >= 0 && iD >= 0 && !bad4.length, { bad4, ms: ct.ms });
+    let ce = await chartNow(p, "capEq");
+    const eqs = new Set(ce.keys.map((k) => JSON.stringify(k.c)));
+    check(`④ 設備ごと: 設備ごとに並べる（${eqs.size} 台）・平均線は引かない`, eqs.size >= 2 && !ce.avg.length, { eqs: [...eqs], avg: ce.avg });
+    await p.click(`${P("capEq")} [data-db-flat="1"]`); await sleep(700);
+    ce = await chartNow(p, "capEq");
+    check("④ 「全体」で 1 系列・平均線が出る", new Set(ce.keys.map((k) => JSON.stringify(k.c))).size === 1 && ce.avg.length >= 1, ce);
+    await p.click(`${P("capEq")} [data-db-flat="0"]`); await sleep(500);
+
+    // ⑦ 区画の中だけの平均線と札
+    const zone = await p.evaluate((sel) => {
+      const svg = document.querySelector(`${sel} .dp-chart svg`), sep = svg.querySelector(".lt-sep"), sx = +sep.getAttribute("x1");
+      const past = svg.querySelector(".lt-avg-past"), cur = svg.querySelector(".lt-avg-cur");
+      const pb = [...svg.querySelectorAll(".lt-avgbox")].find((b) => b.getAttribute("stroke") === past.getAttribute("stroke"));
+      return { sx, pastX2: +past.getAttribute("x2"), curX1: +cur.getAttribute("x1"), box: pb && [+pb.getAttribute("x"), +pb.getAttribute("x") + +pb.getAttribute("width")] };
+    }, P("lt"));
+    check(`⑦ 過去の平均線と札は区切り（x=${Math.round(zone.sx)}）の左・今年の線は右`, Math.abs(zone.pastX2 - zone.sx) < 1 && Math.abs(zone.curX1 - zone.sx) < 1 && zone.box && zone.box[1] <= zone.sx, zone);
+    const leg = await p.evaluate((sel) => { const el = document.querySelector(sel); const L = el.querySelector(".dp-legend"), C = el.querySelector(".dp-chart");
+      return { names: L ? L.textContent : "", below: !!(L && C && L.getBoundingClientRect().top >= C.getBoundingClientRect().bottom - 1) }; }, P("capEq"));
+    check("⑦ 設備ごとのパネルの凡例は図の下に、4 台の名前（低いパネルでも消えない）", leg.below && ["CR1", "CR2", "L-1", "L-2"].every((x) => leg.names.includes(x)), leg);
+    await p.click(`${P("lt")} [data-db-flat="1"]`); await p.click(`${P("capEq")} [data-db-flat="1"]`); await sleep(800);
+    const fnote = await p.evaluate(() => ["lt", "capEq"].map((id) => document.querySelector(`#dashGrid .db-p[data-id="${id}"] .db-flatnote`)?.textContent || ""));
+    check(`⑦ 合計・全体で見ている間は、パネルの中に言葉（${fnote.join("・")}）`, /合計で表示中/.test(fnote[0]) && /全体で表示中/.test(fnote[1]), fnote);
+    const lk2 = await looks(p); check("⑥ 合計で見ている間も、図の字・札が図の中・札が重ならない", !lk2.length, lk2);
+    await p.click(`${P("lt")} [data-db-flat="0"]`); await p.click(`${P("capEq")} [data-db-flat="0"]`); await sleep(600);
+    // ⑥ 見た目
+    const lk = await looks(p); check("⑥ 図の字・平均線の札が図の中・札が重ならない", !lk.length, lk);
+
+    // ⑤ 書式: 年度・平均線なし
+    if (view === VIEWS[0]) {
+      await setFmt(p, "lt", { lt: { span: "fy", fy: 4 } });
+      c = await chartNow(p, "lt");
+      const fy = [...new Set(c.keys.filter((k) => k.rs).map((k) => k.span))];
+      check(`⑤ 年度（4 月から）: 過去の棒「${fy.join("・")}」・今年度の見出し「${c.grp.join("・")}」`, fy.length >= 1 && fy.every((t) => /年度/.test(t)) && c.grp.some((t) => /年度/.test(t)), { fy, grp: c.grp });
+      await setFmt(p, "lt", { lt: { avg: "none" } });
+      c = await chartNow(p, "lt");
+      check("⑤ 平均線「なし」で線が消える", !c.avg.length, c.avg);
+    }
+    await p.context().close();
+  }
+  check("頁のエラーが無い", !errors.length, errors);
+} finally {
+  await app.close();
+}
+console.log(fails.length ? `NG ${fails.length} 件` : "OK すべて");
+process.exit(fails.length ? 1 : 0);

@@ -70,8 +70,10 @@ const PERIODS: [&str; 12] = [
     "last_year",
     "years",
 ];
-const CHARTS: [&str; 28] = [
+const CHARTS: [&str; 30] = [
     "time",
+    "longterm",
+    "capacity",
     "line",
     "area",
     "control",
@@ -115,6 +117,7 @@ const BOARD_LOOKS: [&str; 8] = ["bar", "heat", "num", "stack", "share", "dot", "
 const BOARD_ORDERS: [&str; 4] = ["value", "name", "equip", "manual"];
 const ABC_ITEMS: [&str; 10] = ["share", "occ", "lshare", "cum", "rank", "avg", "factor", "conv", "chart", "foot"];
 const SERIES_LABELS: [&str; 3] = ["top", "below", "off"];
+const LT_AVGS: [&str; 3] = ["cur", "past", "none"];
 const SERIES_KINDS: [&str; 3] = ["bar", "line", "area"];
 const SERIES_AXES: [&str; 2] = ["left", "right"];
 const NUM_CATS: [&str; 5] = ["num", "cur", "pct", "sci", "custom"];
@@ -738,6 +741,24 @@ fn clean_fmt(t: Option<&Tree>) -> R<Option<Value>> {
     for (k, choices) in [("align", &ALIGNS[..]), ("valign", &VALIGNS[..]), ("nsize", &NSIZES[..])] {
         if is_in(get(v, k), choices) {
             out.insert(k.into(), json!(s_of(get(v, k)).unwrap()));
+        }
+    }
+    // 長期推移（版 3.136.0）: 区切り（年・年度と始まりの月）と平均線。既定（年・両方）は書かない
+    if let Some(lt @ Tree::Obj(_)) = get(v, "lt") {
+        let mut o = Map::new();
+        let fy = int_of(get(lt, "fy"), 1, 12, 4)?;
+        if s_of(get(lt, "span")) == Some("fy") && fy != 1 {
+            o.insert("span".into(), json!("fy"));
+            o.insert("fy".into(), json!(fy));
+        }
+        if is_in(get(lt, "avg"), &LT_AVGS) {
+            o.insert("avg".into(), json!(s_of(get(lt, "avg")).unwrap()));
+        }
+        if s_of(get(lt, "per")) == Some("shift") {
+            o.insert("per".into(), json!("shift")); // 設備の実力の直あたり（既定は日量）
+        }
+        if !o.is_empty() {
+            out.insert("lt".into(), Value::Object(o));
         }
     }
     if s_of(get(v, "bold")) == Some("off") {

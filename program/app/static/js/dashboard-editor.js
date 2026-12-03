@@ -62,6 +62,10 @@
     ["signal", "信号", "しきい値で ●よい・▲注意・✕要対応"], ["spark", "小さな線", "列の段（日など）の移りを 1 本の線で", true]];
   // パネルの見せ方（枠）・数字の形
   const FRAMES = window.DashStyle.FRAMES;     // パネルの見せ方（版 3.69.0 で 5 → 9。dashboard-style.js）
+  // 長期推移（版 3.136.0）の区切りと平均線
+  const LT_SPANS = [["year", "年（1〜12月）", "暦の年で区切ります"], ["fy", "年度", "始まりの月から 12 か月で区切ります（4 月始まりなど）"]];
+  const LT_AVGS = [["both", "両方", "今年（今年度）の月平均と、過去の月平均の 2 本"], ["cur", "今年だけ", "今年（今年度）の月平均の線だけ"], ["past", "過去だけ", "過去の年の月平均の線だけ"], ["none", "なし", "平均線を引きません"]];
+  const LT_PERS = [["day", "日量", "出来高 ÷ 換算稼働日（稼働直 ÷ 勤務体系の 1日の直数）"], ["shift", "直あたり", "出来高 ÷ 稼働直（実績のある直）"]];
   const KPI_LOOKS = [["num", "数", "大きな数だけ"], ["bar", "目標までの棒", "目標に対する達成率を棒で"], ["gauge", "メーター", "目標に対する達成率を半円で"]];
   // 書式の選び（サーバーの dashboard.clean_fmt と同じ鍵）
   const LABELS = [["", "自動"], ["none", "なし"], ["top", "上"], ["inside", "棒の中"], ["both", "両方"]];
@@ -351,6 +355,7 @@
       delete p.egroup; delete p.esplit;
       changed(); return;
     }
+    if (k === "capacity") { setCapacity(); return; }
     p.visual = k;
     const b = p.body;
     if (isLink()) { b.grand = k === "none" || k === "kpi"; changed(false); return; }    // 行・値は合わせるデータの軸と値
@@ -358,9 +363,15 @@
     if (k !== "kpi" && k !== "none" && !b.rows.length) {   // 行の段が要る形: 向く段を 1 つ入れる（作業実績は作業日・ほかは設備か種類の少ない列。スライサーは種類の少ない列を先に）
       const sp = special().map((x) => x.column);
       const few = ((fields && fields.fields) || []).filter((f) => !f.numeric && !f.date && f.kinds >= 2 && f.kinds <= 30).sort((a, c) => a.kinds - c.kinds)[0]?.column;
-      const pick = k === "slicer" ? few || (sp.includes("@equip") ? "@equip" : "") : (k === "time" || k === "line" || k === "area" || k === "stackarea" || k === "control" || k === "xbar") ? (sp.includes("@workday") ? "@workday" : ((fields && fields.fields) || []).find((f) => f.date)?.column)
+      const pick = k === "slicer" ? few || (sp.includes("@equip") ? "@equip" : "") : (k === "time" || k === "longterm" || k === "line" || k === "area" || k === "stackarea" || k === "control" || k === "xbar") ? (sp.includes("@workday") ? "@workday" : ((fields && fields.fields) || []).find((f) => f.date)?.column)
         : sp.includes("@equip") ? "@equip" : ((fields && fields.fields) || []).filter((f) => !f.numeric && !f.date && f.kinds >= 2 && f.kinds <= 30).sort((a, c) => a.kinds - c.kinds)[0]?.column;
       if (pick) { b.rows = [{ column: pick, part: defaultPart(pick) }]; host.toast(`この形には行の段が要るので「${dimLabel(b.rows[0])}」を入れました`); }
+    }
+    // 長期推移（版 3.136.0）: 日付の段は年月に（年の棒は月から作る・明細の鍵が少ない）。期間が無ければ直近 3 年（今年を含む）
+    if (k === "longterm") {
+      const r0 = b.rows[0];
+      if (r0 && r0.column !== "@workday" && r0.part === "date") { b.rows = [{ ...r0, part: "ym" }].concat(b.rows.slice(1)); }
+      if (r0 && C.isMonthDim(b.rows[0]) && !(t.period && t.period.kind)) { t.period = { column: r0.column, kind: "years", n: 3 }; host.toast("長期推移の期間を「直近 3 年（今年を含む）」にしました（条件の期間で替えられます）"); }
     }
     // 値の数のカラムが要る形（箱ひげ・バイオリン・X̄-R は 1 つ、散布図・45度線は 2 つ、バブルは 3 つ）: 足りなければ数のカラムの平均を入れて知らせる
     const need = { box: 1, violin: 1, xbar: 1, scatter: 2, diag45: 2, bubble: 3 }[k] || 0;
@@ -372,6 +383,26 @@
       else host.toast(`この形には数のカラムの値が ${need} つ要ります`);
     }
     b.grand = k === "none" || k === "kpi";
+    changed();
+  }
+  /** 設備の実力（版 3.136.0。利用者の要望 2026-12-03）: 作業実績の作業日（年月）ごとの出来高・稼働直・換算稼働日を入れる。
+      出来高は今の 1 つ目の値（足し上げる値なら。ロット数＝設備ごとに作業開始が同じ行は 1 ロット）・無ければロット数。期間が無ければ直近 3 年 */
+  function setCapacity() {
+    if (isLink()) unlink();
+    const said = [];
+    if (p.source !== "work") { p.source = "work"; delete p.equip; delete p.calc; p.filters = []; p.search = ""; said.push("データを作業実績に"); }
+    p.visual = "capacity";
+    const b = p.body, m0 = (b.measures || [])[0];
+    const num = m0 && C.ADDITIVE.has(m0.agg) && m0.agg !== "base" && !m0.show && p.source === "work" ? { ...m0 } : { agg: "lots" };
+    delete num.per;
+    b.rows = [{ column: "@workday", part: "ym" }];
+    b.cols = (b.cols || []).filter((x) => x.column === "@equip" || x.column === "@egroup").slice(0, 1);
+    b.measures = [num, { agg: "base", base: "稼働直", utext: "直", dec: 0 }, { agg: "base", base: "換算稼働日", utext: "日", dec: 1 }];
+    b.grand = false;
+    if (!(t.period && t.period.kind)) { t.period = { column: "@workday", kind: "years", n: 3 }; said.push("期間を直近 3 年に"); }
+    else if (t.period.column !== "@workday") t.period = { ...t.period, column: "@workday" };
+    syncBases(p);
+    host.toast(`設備の実力: 行を作業日（年月）・値を出来高（${P.measName(num)}）と稼働直・換算稼働日にしました${said.length ? `（${said.join("・")}しました）` : ""}`);
     changed();
   }
   /** ふつうのパネル → 合わせた表（いまの組みを 1 つ目のまとまりに。行の段は設備） */
@@ -1084,11 +1115,11 @@
   function fitInfo() {
     if (isLink()) {        // 合わせたデータ: 値＝データの数（どれも数）。軸が日なら時の形
       const ss = p.link.sides, k = ss[0].key;
-      return { rows: 1, cols: 0, meas: ss.length, numMeas: ss.length, addMeas: ss.length, additive: true, time: !!k && C.isTimeDim(k), bin: false };
+      return { rows: 1, cols: 0, meas: ss.length, numMeas: ss.length, addMeas: ss.length, additive: true, time: !!k && C.isTimeDim(k), month: !!k && C.isMonthDim(k), bin: false };
     }
     const b = p.body || {}, r0 = (b.rows || [])[0], ms = b.measures && b.measures.length ? b.measures : [{ agg: "lots" }];
     return { rows: (b.rows || []).length, cols: (b.cols || []).length, meas: ms.length, numMeas: ms.filter((m) => m.column && isNum(m.column)).length,
-      addMeas: ms.filter((m) => C.ADDITIVE.has(m.agg)).length, additive: C.ADDITIVE.has(ms[0].agg), time: !!r0 && C.isTimeDim(r0), bin: !!r0 && r0.part === "bin" };
+      addMeas: ms.filter((m) => C.ADDITIVE.has(m.agg)).length, additive: C.ADDITIVE.has(ms[0].agg), time: !!r0 && C.isTimeDim(r0), month: !!r0 && C.isMonthDim(r0), work: p.source === "work", bin: !!r0 && r0.part === "bin" };
   }
   /** 条件を 1 列ぶん直す（value-filter.js の面。値はこの組み〈その列の条件を除く〉に当たる行の値と件数） */
   function editCond(col, anchor) {
@@ -1131,7 +1162,10 @@
       const frames = `<span class="de-frames" role="radiogroup" aria-label="パネルの見せ方">${FRAMES.map(([k, n, tip]) => `<label class="de-frame${frame === k ? " on" : ""}" title="${esc(tip)}"><input type="radio" name="de-frame" value="${k}" data-de-frame${frame === k ? " checked" : ""}><i class="fr-${k}" aria-hidden="true"></i>${n}</label>`).join("")}</span>`;
       const kpi = p.visual === "kpi" ? `<div class="de-row"><span class="de-l">数字</span>${segs("kpilook", KPI_LOOKS, fm.kpi || "num", "数字の形")}`
         + (fm.kpi === "bar" || fm.kpi === "gauge" ? `<label class="pv-ck">目標<input type="number" step="any" data-de-target value="${fm.target ?? ""}" class="de-n2" aria-label="目標の値" placeholder="例 30"></label>${fm.target ? "" : '<small class="de-hint is-warn">目標を入れると出ます</small>'}` : "") + "</div>" : "";
-      return `<div class="de-sec"><h4>見せ方<small>パネルの枠と地</small></h4>${frames}</div>${kpi}`;
+      const lo = C.ltOpts(fm), lt = p.visual === "longterm" || p.visual === "capacity" ? `${p.visual === "capacity" ? `<div class="de-row"><span class="de-l">実力</span>${segs("ltper", LT_PERS, lo.per, "日量か直あたりか")}</div>` : ""}<div class="de-row de-wrap"><span class="de-l">区切り</span>${segs("ltspan", LT_SPANS, lo.span, "年で区切るか年度で区切るか")}`
+        + (lo.span === "fy" ? `<label class="pv-ck">始まり<select data-de-ltfy aria-label="年度の始まりの月">${Array.from({ length: 11 }, (_, i) => i + 2).map((n) => `<option value="${n}"${n === lo.fy ? " selected" : ""}>${n} 月</option>`).join("")}</select></label>` : "")
+        + `</div><div class="de-row"><span class="de-l">平均線</span>${segs("ltavg", LT_AVGS, lo.avg, "平均線")}</div>` : "";
+      return `<div class="de-sec"><h4>見せ方<small>パネルの枠と地</small></h4>${frames}</div>${kpi}${lt}`;
     }
     const g = p.groups[gi], base = P.colorOf(g.source), hasCols = (g.cols || []).length > 0;
     const looks = LOOKS.filter(([, , , cols]) => !cols || hasCols).map(([k, n, tip]) => [k, n, tip]);
@@ -1963,6 +1997,14 @@
       if (x.matches("[data-de-sort]")) { p.sort = x.value; changed(false); return; }
       if (x.matches("[data-de-emph]")) { p.emph = x.checked; changed(false); return; }
       if (x.matches("[data-de-frame]")) { if (x.value === "card") delete p.frame; else p.frame = x.value; p.emph = x.value === "emph"; changed(false); return; }
+      if (x.matches("[data-de-ltspan],[data-de-ltfy],[data-de-ltavg],[data-de-ltper]")) {   // 長期推移の区切り・平均線（既定は書かない: 年・両方）
+        const o = { ...((p.fmt || {}).lt || {}) };
+        if (x.matches("[data-de-ltspan]")) { if (x.value === "fy") { o.span = "fy"; o.fy = o.fy || 4; } else { delete o.span; delete o.fy; } }
+        if (x.matches("[data-de-ltfy]")) o.fy = +x.value;
+        if (x.matches("[data-de-ltavg]")) { if (x.value === "both") delete o.avg; else o.avg = x.value; }
+        if (x.matches("[data-de-ltper]")) { if (x.value === "day") delete o.per; else o.per = x.value; }
+        setFmt("lt", Object.keys(o).length ? o : ""); return;
+      }
       if (x.matches("[data-de-kpilook]")) { setFmt("kpi", x.value === "num" ? "" : x.value); return; }
       if (x.matches("[data-de-target]")) { setFmt("target", x.value === "" ? "" : +x.value); return; }
       if (x.dataset.ckDeq != null || x.matches("[data-ck-deq-all]")) {
