@@ -1275,10 +1275,5 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .db-flat button+button{border-left:1px solid var(--line)}
 .db-flat button.on{background:var(--h-input);color:#fff;cursor:default}
 .dp-chart{position:relative}
-.db-flatnote{display:inline-flex;align-items:center;height:20px;padding:0 8px;margin-right:8px;border-radius:10px;background:#e8eef6;color:#1d4e89;font-size:12px;font-weight:700}
-.db-flatline{position:absolute;left:0;top:0;z-index:1;pointer-events:none}
+.db-flatnote{display:inline-flex;align-items:center;height:18px;padding:0 8px;margin-left:8px;border-radius:9px;background:#e8eef6;color:#1d4e89;font-size:11.5px;font-weight:700;vertical-align:middle}
 .dp-legend .dp-lnote{display:block;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;margin-left:10px;color:var(--muted);font-size:12px}
-.db-psub .db-flatsub{height:18px;margin:0 0 0 8px;font-size:11.5px;vertical-align:middle}
-.db-ph .db-flathead{margin-right:6px;flex:none}
-.db-psub .db-flatlead{height:18px;margin:0 8px 0 0;font-size:11.5px;vertical-align:middle}
-.db-p.is-flatframe{box-shadow:inset 0 0 0 2px #8fb0d6,var(--shadow-sm)}

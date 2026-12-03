@@ -12,8 +12,12 @@
 // ⑥ 見た目: 3 つの大きさで、グラフの字・平均線の札がパネルの図から出ない・札どうしが重ならない
 // ⑦ 決めた形（採点「長期推移」3 回目の H2）: 平均線はそれぞれの区画の中だけ（過去の線と札は区切りの左・今年の線は区切りの右）・
 //    凡例は図の下で、どの大きさでも設備ごとのパネルの凡例に 4 台の名前・合計で見ている間はパネルの中に「合計で表示中（一時的）」
-// 全部合えば終了コード 0。
-import { launch, sleep, parseView, waitDash, LONGTERM_LAYOUT } from "./ui-harness.mjs";
+// ⑧ 決めた形（版 3.137.0。採点「長期推移の残りの指摘」〈2026-12-longterm2〉2 回目の J）: 合計・全体で見ている間の言葉は、高い図（長期推移）も
+//    低い図（設備ごと）も添え書きの行（.db-psub）の中／積み上げの 8 色は見分けやすい（OKLab の色合いの距離がどの 2 色も 0.05 より大きい）・
+//    同じ設備は上のパネルと右下のパネルで同じ色／棒の上の数の字に平均線が掛からない／設備の実力は 1〜5 月にも棒がある（場面 TPA_UI_HISTORY=1）
+// 全部合えば終了コード 0。場面は過去の作業実績を足した形（TPA_UI_HISTORY=1。この道具が自分で付ける。tests/ui_window_scene.py の add_work_history）
+process.env.TPA_UI_HISTORY = "1";
+const { launch, sleep, parseView, waitDash, LONGTERM_LAYOUT } = await import("./ui-harness.mjs");
 
 const fails = [];
 const check = (name, ok, got) => { console.log(`${ok ? "OK " : "NG "} ${name}${ok ? "" : `: ${JSON.stringify(got).slice(0, 700)}`}`); if (!ok) fails.push(name); };
@@ -115,8 +119,11 @@ try {
     // ④ 設備の実力
     const cap = await chartNow(p, "cap"), ct = await p.evaluate(() => { const a = Dashboard._state().answers.cap; const o = {}; for (const x of a.cells || []) if (!x.c.length && x.r.length === 1) o[x.r[0]] = x.v; return { o, ms: a.measures.map((m) => m.agg + ":" + (m.base || "")) }; });
     const iL = ct.ms.indexOf("lots:"), iD = ct.ms.indexOf("base:換算稼働日");
-    const bad4 = cap.keys.filter((k) => { const ym = k.rs[0][0], v = ct.o[ym]; return !v || !near(k.v, v[iL] / v[iD]); });
-    check(`④ 日量の月の棒（${cap.keys.length} 本）＝その月のロット数 ÷ 換算稼働日`, cap.keys.length >= 3 && iL >= 0 && iD >= 0 && !bad4.length, { bad4, ms: ct.ms });
+    const monthKeys = cap.keys.filter((k) => k.rs.length === 1);      // 月の棒（過去の年の棒は月の集まり）
+    const bad4 = monthKeys.filter((k) => { const ym = k.rs[0][0], v = ct.o[ym]; return !v || !near(k.v, v[iL] / v[iD]); });
+    check(`④ 日量の月の棒（${monthKeys.length} 本）＝その月のロット数 ÷ 換算稼働日`, monthKeys.length >= 3 && iL >= 0 && iD >= 0 && !bad4.length, { bad4, ms: ct.ms });
+    const capMonths = monthKeys.map((k) => k.span);
+    check(`⑧ 設備の実力は 1〜5 月にも棒がある（${capMonths.join("・")}）`, ["1月", "2月", "3月", "4月", "5月"].every((x) => capMonths.includes(x)) && cap.past >= 1, { capMonths, past: cap.past });
     let ce = await chartNow(p, "capEq");
     const eqs = new Set(ce.keys.map((k) => JSON.stringify(k.c)));
     check(`④ 設備ごと: 設備ごとに並べる（${eqs.size} 台）・平均線は引かない`, eqs.size >= 2 && !ce.avg.length, { eqs: [...eqs], avg: ce.avg });
@@ -137,12 +144,36 @@ try {
       return { names: L ? L.textContent : "", below: !!(L && C && L.getBoundingClientRect().top >= C.getBoundingClientRect().bottom - 1) }; }, P("capEq"));
     check("⑦ 設備ごとのパネルの凡例は図の下に、4 台の名前（低いパネルでも消えない）", leg.below && ["CR1", "CR2", "L-1", "L-2"].every((x) => leg.names.includes(x)), leg);
     await p.click(`${P("lt")} [data-db-flat="1"]`); await p.click(`${P("capEq")} [data-db-flat="1"]`); await sleep(800);
-    const fnote = await p.evaluate(() => ["lt", "capEq"].map((id) => document.querySelector(`#dashGrid .db-p[data-id="${id}"] .db-flatnote`)?.textContent || ""));
-    check(`⑦ 合計・全体で見ている間は、パネルの中に言葉（${fnote.join("・")}）`, /合計で表示中/.test(fnote[0]) && /全体で表示中/.test(fnote[1]), fnote);
+    const fnote = await p.evaluate(() => ["lt", "capEq"].map((id) => { const n = document.querySelector(`#dashGrid .db-p[data-id="${id}"] .db-flatnote`);
+      return { t: n?.textContent || "", inSub: !!n?.closest(".db-psub"), cut: n ? n.getBoundingClientRect().right > n.closest(".db-p").getBoundingClientRect().right : true }; }));
+    check(`⑧ 合計・全体で見ている間の言葉は、高い図も低い図も添え書きの行に全文（${fnote.map((x) => x.t).join("・")}）`,
+      /合計で表示中（一時的）/.test(fnote[0].t) && /全体で表示中（一時的）/.test(fnote[1].t) && fnote.every((x) => x.inSub && !x.cut), fnote);
     const lk2 = await looks(p); check("⑥ 合計で見ている間も、図の字・札が図の中・札が重ならない", !lk2.length, lk2);
     await p.click(`${P("lt")} [data-db-flat="0"]`); await p.click(`${P("capEq")} [data-db-flat="0"]`); await sleep(600);
     // ⑥ 見た目
     const lk = await looks(p); check("⑥ 図の字・平均線の札が図の中・札が重ならない", !lk.length, lk);
+    // ⑧ 色: 凡例の印の色（設備 → 色）。8 色は見分けやすく、同じ設備は上と右下で同じ色
+    const legC = (id) => p.evaluate((sel) => Object.fromEntries([...document.querySelectorAll(`${sel} .pv-legend > span`)].filter((x) => !x.querySelector("i.is-line"))
+      .map((x) => [x.textContent.trim().normalize("NFKC").toUpperCase(), getComputedStyle(x.querySelector("i")).backgroundColor])), P(id));
+    const cLt = await legC("lt"), cEq = await legC("capEq");
+    const rgb = (t) => (t.match(/\d+(\.\d+)?/g) || []).slice(0, 3).map(Number);
+    const lab = ([r, g, b]) => { const f = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; const [R, G, B] = [f(r), f(g), f(b)];
+      const l = Math.cbrt(0.4122214708 * R + 0.5363325363 * G + 0.0514459929 * B), m = Math.cbrt(0.2119034982 * R + 0.6806995451 * G + 0.1073969566 * B), q = Math.cbrt(0.0883024619 * R + 0.2817188376 * G + 0.6299787005 * B);
+      return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * q, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * q, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * q]; };
+    const ltCols = Object.values(cLt).map((c) => lab(rgb(c)));
+    let minD = 9;
+    for (let i = 0; i < ltCols.length; i++) for (let k = i + 1; k < ltCols.length; k++) { const a = ltCols[i], b = ltCols[k]; minD = Math.min(minD, Math.hypot(0.3 * (a[0] - b[0]), a[1] - b[1], a[2] - b[2])); }
+    check(`⑧ 積み上げの ${ltCols.length} 色は見分けやすい（いちばん近い 2 色の距離 ${minD.toFixed(3)} > 0.05）`, ltCols.length >= 6 && minD > 0.05, cLt);
+    const same = Object.keys(cEq).filter((k) => cLt[k]).map((k) => [k, cLt[k] === cEq[k]]);
+    check(`⑧ 同じ設備は上と右下で同じ色（${same.map(([k, ok]) => `${k}${ok ? "" : "✗"}`).join("・")}）`, same.length >= 3 && same.every(([, ok]) => ok), { cLt, cEq });
+    // ⑧ 棒の上の数の字に平均線が掛からない（どのパネルも）
+    const cross = await p.evaluate(() => { const bad = [];
+      for (const svg of document.querySelectorAll("#dashGrid .db-p svg")) for (const t of svg.querySelectorAll("text.lt-vl")) {
+        const r = t.getBoundingClientRect();
+        for (const l of svg.querySelectorAll("line.lt-avg")) { const q = l.getBoundingClientRect(), y = (q.top + q.bottom) / 2;
+          if (q.left < r.right - 2 && r.left + 2 < q.right && y > r.top + 2 && y < r.bottom - 2) bad.push(`${svg.closest(".db-p").dataset.id}: ${t.textContent}`); }
+      } return bad; });
+    check("⑧ 棒の上の数の字に平均線が掛からない", !cross.length, cross);
 
     // ⑤ 書式: 年度・平均線なし
     if (view === VIEWS[0]) {

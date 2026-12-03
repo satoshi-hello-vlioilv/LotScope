@@ -900,6 +900,7 @@ export const STATES = [
   }, "[data-next], [data-db-editmode]"],
   // 版 3.136.0: 長期推移・設備の実力（dash-longterm）と、長期推移と設備ごとの実力を一時的に合計（全体）で見た所（dash-longterm-flat）
   //   どちらもその状態だけで撮れる（ダッシュボードを開いてから組みを当てる。ui-check.mjs --states dash-longterm,dash-longterm-flat）
+  //   設備の実力の過去の年と 1〜5 月まで見るときは、場面に過去の作業実績を足して撮る（TPA_UI_HISTORY=1。版 3.137.0。tests/ui_window_scene.py の add_work_history）
   ["dash-longterm", async (p) => { await toLongterm(p); await sleep(300); }, "[data-next], [data-db-editmode]"],
   ["dash-longterm-flat", async (p) => {
     if (!(await p.$('#dashGrid .db-p[data-id="lt"]'))) await toLongterm(p);

@@ -6,6 +6,7 @@
 //           lead: どれも添え書きの行の頭・segframe: 切り替えの札を「合計（一時的）」に＋パネルの縁を青く）
 //   col  … 設備の色（hash: 前の形〈12 色から名前で〉・distinct: 12 色から見分けやすい順に 8 色を選び、名前で・seq: 見分けやすい順の色を名前の順に）
 //   gap  … 積み上げの段の間に白い線
+// 2 回目の J（82.4 点）に決めて作った（版 3.137.0）。作った後のコードに knob（window.__LTV2）は無いので、この定義は採点の記録として残す（いま撮ると全案が J の形になる）
 const knob = (v) => [["script", `window.__LTV2 = ${JSON.stringify(v)};`]];
 // 1 回目（A〜F。合格なし。1 位 C 79.5 点）の定義:
 //   A legend+distinct・B above+distinct・C sub+distinct・D head+distinct・E seg+seq+gap・F sub+seq+gap
