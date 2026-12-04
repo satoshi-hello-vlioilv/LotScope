@@ -1136,10 +1136,12 @@
   function ltCtlHtml() {
     const k = ltKind(); if (!k) return "";
     const cur = kindOf(k), tipOf = ([x, n, f, tip]) => esc(x === "sum" ? `量: ${tip}` : `${n}＝出来高 ${f}。${tip}`);
-    const hint = k === "sum" ? "量＝出来高をそのまま描きます（過去の年は月平均）" : `${cur[1]}＝出来高 ${cur[2]}。${cur[3]}（年の棒・平均線は Σ出来高 ÷ Σ${C.CAP_BASE[k]}）`;
+    // 括弧の中は 1 つの塊（折れるなら括弧の前で。作った後の採点: 「（年の／棒・平均線は…）」と括弧の途中で折れた）
+    const hint = k === "sum" ? `量＝出来高をそのまま描きます<span class="lt-nb">（過去の年は月平均）</span>`
+      : `${esc(cur[1])}＝出来高 ${esc(cur[2])}。${esc(cur[3])}<span class="lt-nb">（年の棒・平均線は Σ出来高 ÷ Σ${esc(C.CAP_BASE[k])}）</span>`;
     return `<div class="lt-purpose" role="radiogroup" aria-label="何の推移を見るか"><div class="lt-ph"><b>何の推移を見るか</b><small>選ぶと値・割る数・形がそろいます</small></div>`
       + `<div class="lt-pl">${LT_KINDS.map((x) => `<button type="button" class="lt-pb${x[0] === k ? " on" : ""}" role="radio" aria-checked="${x[0] === k}" data-de-ltkind="${x[0]}" title="${tipOf(x)}"><b>${esc(x[1])}</b><span>${esc(x[2])}</span></button>`).join("")}</div>`
-      + `<small class="lt-khint">${esc(hint)}</small><div class="lt-popts">${ltOptsHtml()}</div></div>`;
+      + `<small class="lt-khint">${hint}</small><div class="lt-popts">${ltOptsHtml()}</div></div>`;
   }
   function visualsHtml() {
     if (inGroup()) return "";

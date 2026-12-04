@@ -1289,5 +1289,6 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .lt-pb:hover{border-color:#9fb3c7}
 .lt-pb.on{border-color:#3f6591;background:var(--input-soft);box-shadow:inset 0 0 0 1px #3f6591}
 .lt-khint{display:block;margin-top:5px;font-size:12px;color:#4f5b66;line-height:1.5;text-wrap:pretty}
+.lt-nb{display:inline-block;white-space:nowrap}
 .lt-popts{margin-top:6px;padding-top:4px;border-top:1px dashed #d3dbe3}
 .lt-popts .de-row{margin:6px 0 0}
