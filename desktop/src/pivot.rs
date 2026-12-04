@@ -1020,6 +1020,191 @@ pub struct Drill {
     pub sort: Option<(String, bool)>,
     pub offset: usize,
     pub limit: usize,
+    /// 明細の中を更に絞る（版 3.141.0。再分析で押した所: 列＝値の並び。全部に合う行だけ）
+    pub path: Vec<DrillCond>,
+    /// 明細の行を階層に分けて数える（版 3.141.0。再分析の段。空なら分けない）
+    pub group: Vec<DrillCol>,
+    /// 階層の数え方（件数・ロット数・数の列の合計・平均）
+    pub val: DrillVal,
+}
+
+/// 明細の列（版 3.141.0）: 列の名前と、日付の区切り（"" そのまま・"y" 年・"ym" 年月・"ymd" 年月日）。"@part" はファイル（設備）の名前
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct DrillCol {
+    pub column: String,
+    pub part: String,
+}
+
+/// 明細の絞り（版 3.141.0）: 列（区切り込み）の値の字が value と同じ
+#[derive(Debug, Clone, Default)]
+pub struct DrillCond {
+    pub col: DrillCol,
+    pub value: String,
+}
+
+/// 階層の数え方（版 3.141.0）: agg は count・lots・sum・avg（sum・avg は column の数）
+#[derive(Debug, Clone, Default)]
+pub struct DrillVal {
+    pub agg: String,
+    pub column: String,
+}
+
+/// 再分析の階層の段の上限・1 つの段のまとまりの上限（超えた分は「ほか」に足す）・木の節の上限（超えた所から下は畳む）
+pub const DRILL_GROUP_MAX: usize = 4;
+pub const DRILL_KIDS_MAX: usize = 200;
+pub const DRILL_NODES_MAX: usize = 20_000;
+/// ファイル（設備）の名前の列（明細の行がいくつかのファイルにまたがるとき）
+pub const DRILL_PART_COL: &str = "@part";
+
+/// 明細の値の字（絞り・階層の鍵。空は ""）
+fn own_text(v: &Own) -> String {
+    match v {
+        Own::None | Own::Blob(_) => String::new(),
+        Own::Int(i) => i.to_string(),
+        Own::Float(_) => own_json(v).to_string(),
+        Own::Text(t) => t.clone(),
+    }
+}
+
+/// 明細の値の数（合計・平均。字の数は桁の区切りを外して読む。読めなければ無し）
+fn own_num(v: &Own) -> Option<f64> {
+    match v {
+        Own::Int(i) => Some(*i as f64),
+        Own::Float(f) => f.is_finite().then_some(*f),
+        Own::Text(t) => t.trim().replace(',', "").parse::<f64>().ok().filter(|f| f.is_finite()),
+        _ => None,
+    }
+}
+
+/// 日付の区切り（版 3.141.0）: 2026-12-04・2026/12/4・2026-12-04 08:00 の頭の年・月・日を読み、年（y）・年月（ym）・年月日（ymd）の字にそろえる。
+/// 読めない字はそのまま（日付でない列に区切りを付けても、値で分ける）
+pub fn drill_part(text: &str, part: &str) -> String {
+    let t = text.trim();
+    if part.is_empty() {
+        return text.to_string();
+    }
+    let mut it = t.split(['-', '/', ' ', 'T', '.']);
+    let y = it.next().unwrap_or("");
+    if y.len() != 4 || !y.bytes().all(|b| b.is_ascii_digit()) {
+        return t.to_string();
+    }
+    let num2 = |s: Option<&str>| -> Option<u32> {
+        let d: String = s?.chars().take_while(char::is_ascii_digit).collect();
+        if d.is_empty() || d.len() > 2 {
+            return None;
+        }
+        d.parse().ok()
+    };
+    match part {
+        "y" => y.to_string(),
+        "ym" => match num2(it.next()) {
+            Some(m) if (1..=12).contains(&m) => format!("{y}-{m:02}"),
+            _ => t.to_string(),
+        },
+        "ymd" => match (num2(it.next()), num2(it.next())) {
+            (Some(m), Some(d)) if (1..=12).contains(&m) && (1..=31).contains(&d) => format!("{y}-{m:02}-{d:02}"),
+            _ => t.to_string(),
+        },
+        _ => t.to_string(),
+    }
+}
+
+/// 再分析の木を作る材料: 行ごとの段の鍵・ロットの番号・数
+struct TreeCx<'a> {
+    keys: Vec<Vec<String>>,
+    lks: Vec<u64>,
+    nums: Vec<Option<f64>>,
+    lots_on: bool,
+    val: &'a DrillVal,
+    group: &'a [DrillCol],
+}
+
+impl TreeCx<'_> {
+    /// 行の集まりの数: 行の数・ロット数・値
+    fn stat(&self, idx: &[usize]) -> Value {
+        let n = idx.len();
+        let lots = if self.lots_on { idx.iter().map(|&i| self.lks[i]).collect::<HashSet<_>>().len() } else { n };
+        let xs: Vec<f64> = idx.iter().filter_map(|&i| self.nums[i]).collect();
+        let sum: f64 = xs.iter().sum();
+        let v = match self.val.agg.as_str() {
+            "lots" => json!(lots),
+            "sum" => serde_json::Number::from_f64(sum).map(Value::Number).unwrap_or(Value::Null),
+            "avg" if !xs.is_empty() => serde_json::Number::from_f64(sum / xs.len() as f64).map(Value::Number).unwrap_or(Value::Null),
+            "avg" => Value::Null,
+            _ => json!(n),
+        };
+        json!({"n": n, "lots": lots, "v": v})
+    }
+    /// lv 段目で分けた節（日付の区切りの段は鍵の順・ほかは値の大きい順）。多すぎる段の残りは「ほか」の 1 節に、木の節の上限を超えたら下を畳む
+    fn build(&self, idx: &[usize], lv: usize, budget: &mut usize, cut: &mut bool) -> Vec<Value> {
+        let mut by: Vec<(String, Vec<usize>)> = vec![];
+        let mut at: HashMap<&str, usize> = HashMap::new();
+        for &i in idx {
+            let k = self.keys[i][lv].as_str();
+            match at.get(k) {
+                Some(&j) => by[j].1.push(i),
+                None => {
+                    at.insert(k, by.len());
+                    by.push((k.to_string(), vec![i]));
+                }
+            }
+        }
+        let mut nodes: Vec<(String, Vec<usize>, Value)> = by
+            .into_iter()
+            .map(|(k, ix)| {
+                let st = self.stat(&ix);
+                (k, ix, st)
+            })
+            .collect();
+        let date = !self.group[lv].part.is_empty();
+        let vnum = |x: &Value| x["v"].as_f64().unwrap_or(f64::NEG_INFINITY);
+        nodes.sort_by(|a, b| {
+            let key = || match (a.0.is_empty(), b.0.is_empty()) {
+                (true, false) => std::cmp::Ordering::Greater, // 空は後ろ
+                (false, true) => std::cmp::Ordering::Less,
+                _ => own_cmp(&key_own(&a.0), &key_own(&b.0)),
+            };
+            if date {
+                key()
+            } else {
+                vnum(&b.2).partial_cmp(&vnum(&a.2)).unwrap_or(std::cmp::Ordering::Equal).then_with(key)
+            }
+        });
+        let rest: Vec<usize> = nodes.iter().skip(DRILL_KIDS_MAX).flat_map(|x| x.1.iter().copied()).collect();
+        let rest_groups = nodes.len().saturating_sub(DRILL_KIDS_MAX);
+        nodes.truncate(DRILL_KIDS_MAX);
+        let mut out = vec![];
+        for (k, ix, mut st) in nodes {
+            st["k"] = json!(k);
+            *budget = budget.saturating_sub(1);
+            if lv + 1 < self.group.len() {
+                if *budget > 0 {
+                    st["kids"] = json!(self.build(&ix, lv + 1, budget, cut));
+                } else {
+                    *cut = true;
+                }
+            }
+            out.push(st);
+        }
+        if rest_groups > 0 {
+            let mut st = self.stat(&rest);
+            st["k"] = Value::Null;
+            st["other"] = json!(rest_groups);
+            out.push(st);
+        }
+        out
+    }
+}
+
+/// 鍵の字の比べ方（数の字は数で）
+fn key_own(k: &str) -> Own {
+    if let Ok(i) = k.parse::<i64>() {
+        return Own::Int(i);
+    }
+    match k.parse::<f64>() {
+        Ok(f) if f.is_finite() => Own::Float(f),
+        _ => Own::Text(k.to_string()),
+    }
 }
 
 /// 明細に返す行の上限（1 回の問い合わせ）と、一覧で開くときに渡す行の番号の上限
@@ -1344,6 +1529,7 @@ fn drill_answer(
     dr: &Drill,
     states: &[State],
     picked: &[(usize, usize)],
+    lks: &[u64],
     count: i64,
     lots: i64,
     again: Vec<Value>,
@@ -1362,6 +1548,48 @@ fn drill_answer(
         let st = &states[pi];
         st.show.iter().find(|(c, _)| c == col).map(|(_, p)| get(&st.data[ri], *p)).unwrap_or(&Own::None)
     };
+    // 再分析（版 3.141.0）: 押して絞った所（path）に合う行だけにし、行の数・ロット数・行の番号もその行で数える
+    let key_of = |pi: usize, ri: usize, c: &DrillCol| -> String {
+        if c.column == DRILL_PART_COL {
+            states[pi].name.clone()
+        } else {
+            drill_part(&own_text(val(pi, ri, &c.column)), &c.part)
+        }
+    };
+    let lots_on = states.iter().all(|s| !s.lots_by.is_empty());
+    let keep: Vec<usize> =
+        (0..picked.len()).filter(|&i| dr.path.iter().all(|cd| key_of(picked[i].0, picked[i].1, &cd.col) == cd.value)).collect();
+    let (picked, lks): (Vec<(usize, usize)>, Vec<u64>) = keep.iter().map(|&i| (picked[i], lks.get(i).copied().unwrap_or(i as u64))).unzip();
+    let all = count;
+    let (count, lots) = if dr.path.is_empty() {
+        (count, lots)
+    } else {
+        (picked.len() as i64, if lots_on { lks.iter().collect::<HashSet<_>>().len() as i64 } else { picked.len() as i64 })
+    };
+    let tree = (!dr.group.is_empty()).then(|| {
+        let group = &dr.group[..dr.group.len().min(DRILL_GROUP_MAX)];
+        let cx = TreeCx {
+            keys: picked.iter().map(|&(pi, ri)| group.iter().map(|c| key_of(pi, ri, c)).collect()).collect(),
+            lks: lks.clone(),
+            nums: picked
+                .iter()
+                .map(|&(pi, ri)| if dr.val.column.is_empty() { None } else { own_num(val(pi, ri, &dr.val.column)) })
+                .collect(),
+            lots_on,
+            val: &dr.val,
+            group,
+        };
+        let all_ix: Vec<usize> = (0..picked.len()).collect();
+        let (mut budget, mut cut) = (DRILL_NODES_MAX, false);
+        let nodes = cx.build(&all_ix, 0, &mut budget, &mut cut);
+        let mut t = cx.stat(&all_ix);
+        t["nodes"] = json!(nodes);
+        t["cut"] = json!(cut);
+        t["levels"] = json!(group.iter().map(|c| json!({"column": c.column, "part": c.part})).collect::<Vec<_>>());
+        t["val"] = json!({"agg": if dr.val.agg.is_empty() { "count" } else { dr.val.agg.as_str() }, "column": dr.val.column});
+        t
+    });
+    let picked = &picked[..];
     let mut order: Vec<(usize, usize)> = picked.to_vec();
     if let Some((col, desc)) = &dr.sort {
         if columns.contains(col) {
@@ -1404,11 +1632,18 @@ fn drill_answer(
     let cells = |v: Option<Vec<aggregate::Cell>>| {
         v.map(|x| json!(x.iter().map(|c| c.map(N::json).unwrap_or(Value::Null)).collect::<Vec<_>>())).unwrap_or(Value::Null)
     };
-    json!({
+    let mut out = json!({
         "columns": columns, "multi": states.len() > 1, "rows": rows, "offset": dr.offset, "total": count, "lots": lots,
         "again": again, "raw": cells(raw), "cell": cells(cell), "m": dr.m, "parts": parts,
         "equipColumn": states.iter().find_map(|s| s.equip.as_ref().map(|e| e.column().to_string()).filter(|c| !c.is_empty())),
-    })
+    });
+    if !dr.path.is_empty() {
+        out["all"] = json!(all); // 押した数の行の数（絞る前）
+    }
+    if let Some(t) = tree {
+        out["tree"] = t;
+    }
+    out
 }
 
 pub(crate) fn commas(n: i64) -> String {
@@ -1645,6 +1880,7 @@ pub fn query_many(parts: Vec<Part>, a: &Ask) -> R<Value> {
     let mut count = 0usize;
     // 明細（版 3.126.0）: 選んだ行（ファイルの番目・行の番目）と、選んだ行だけで数え直した数
     let mut picked: Vec<(usize, usize)> = vec![];
+    let mut picked_lk: Vec<u64> = vec![]; // 選んだ行のロットの番号（再分析で絞った後のロット数。版 3.141.0）
     let mut again =
         Acc3 { count: 0, lots: HashSet::new(), accs: ms.iter().map(|m| Acc::new(m["agg"].as_str().unwrap_or("count"))).collect() };
     for (pi, st) in states.iter_mut().enumerate() {
@@ -1765,6 +2001,7 @@ pub fn query_many(parts: Vec<Part>, a: &Ask) -> R<Value> {
                 if let Some(dr) = a.drill {
                     if drill_hit(dr, &ks, &ids, nr) {
                         picked.push((pi, ri));
+                        picked_lk.push(lk);
                         again.count += 1;
                         if !st.lots_by.is_empty() && lots_on {
                             again.lots.insert(lk);
@@ -1956,6 +2193,7 @@ pub fn query_many(parts: Vec<Part>, a: &Ask) -> R<Value> {
             dr,
             &states,
             &picked,
+            &picked_lk,
             again.count,
             if lots_by.is_empty() { again.count } else { again.lots.len() as i64 },
             again_v,

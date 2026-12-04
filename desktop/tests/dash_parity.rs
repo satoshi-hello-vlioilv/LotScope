@@ -185,6 +185,179 @@ fn drill_rows(lot: &Lot, cases: &[(String, Value, Value)], ask: &dyn Fn() -> Res
     }
 }
 
+/// 明細の再分析（版 3.141.0。POST /api/dashboard/drill の path・group・val）の突き合わせ: 総計のセルの明細の行（5,000 行まで）を
+/// テストの中で独立に数えた答えと、窓の階層の答えを比べる。
+/// ① 2 段の階層: 1 段目・2 段目の鍵ごとの行の数が同じ・子の行の数の和が親・根の数が行の数
+/// ② 押して絞る（path）: 1 段目のいちばん大きい鍵で絞ると、行の数がその節の数・返した行がみなその値・絞った後の 2 段目の木が親の子と同じ
+/// ③ 日付の区切り（年月 ym）: 日付の字の列を年月で分けた数が、字の頭から読んだ年月で数えた数と同じ
+/// ④ 数の列の合計（sum）: 根の値が行の数の和と同じ（字の数は桁の区切りを外して読む）
+fn drill_tree(lot: &Lot, cases: &[(String, Value, Value)], ask: &dyn Fn() -> Result<Value, String>, bad: &mut Vec<String>) {
+    use std::collections::BTreeMap;
+    let text = |v: &Value| match v {
+        Value::Null => String::new(),
+        Value::String(s) => s.clone(),
+        x => x.to_string(),
+    };
+    let post = |c: &Value, d: Value| lot.handle_body_with("POST", "/api/dashboard/drill", "", &with_drill(c, &d), ask);
+    let (mut seen, mut dated, mut summed) = (0, 0, 0);
+    for (name, c, want) in cases.iter().take(40) {
+        let b = &want["body"];
+        let vis = c["panel"]["visual"].as_str().unwrap_or("");
+        if want["status"] != 200
+            || b.get("cells").is_none()
+            || b.get("groups").is_some()
+            || b.get("link").is_some()
+            || vis == "gantt"
+            || vis == "abc"
+        {
+            continue;
+        }
+        let base = json!({"r": [], "c": [], "m": 0, "limit": 5000});
+        let Some((200, v)) = post(c, base.clone()) else { continue };
+        let rows = v["rows"].as_array().cloned().unwrap_or_default();
+        let total = v["total"].as_u64().unwrap_or(0) as usize;
+        if v.get("unsupported").is_some() || rows.is_empty() || rows.len() != total {
+            continue;
+        }
+        let cols: Vec<String> = v["columns"].as_array().unwrap().iter().map(|x| x.as_str().unwrap().to_string()).collect();
+        // 分ける列: 種類が 2〜40 の列を先から 2 つ
+        let kinds = |i: usize| rows.iter().map(|r| text(&r[i])).collect::<std::collections::HashSet<_>>().len();
+        let pickc: Vec<usize> = (0..cols.len()).filter(|&i| (2..=40).contains(&kinds(i))).take(2).collect();
+        if pickc.len() < 2 {
+            continue;
+        }
+        seen += 1;
+        let key = format!("再分析 {name}");
+        let (a, z) = (pickc[0], pickc[1]);
+        // 独立の答え: 1 段目 → (行の数, 2 段目 → 行の数)
+        let mut want_t: BTreeMap<String, (usize, BTreeMap<String, usize>)> = BTreeMap::new();
+        for r in &rows {
+            let e = want_t.entry(text(&r[a])).or_default();
+            e.0 += 1;
+            *e.1.entry(text(&r[z])).or_default() += 1;
+        }
+        let group = json!([{"column": cols[a]}, {"column": cols[z]}]);
+        let mut d = base.clone();
+        d["group"] = group.clone();
+        let Some((200, t)) = post(c, d) else {
+            bad.push(format!("{key}: 階層を窓が答えません"));
+            continue;
+        };
+        let tree = &t["tree"];
+        if tree["n"].as_u64() != Some(total as u64) {
+            bad.push(format!("{key}: 根の行の数 {} ≠ 行の数 {total}", tree["n"]));
+        }
+        let mut got_t: BTreeMap<String, (usize, BTreeMap<String, usize>)> = BTreeMap::new();
+        for nd in tree["nodes"].as_array().unwrap() {
+            let kids = nd["kids"].as_array().unwrap();
+            let ks: usize = kids.iter().map(|k| k["n"].as_u64().unwrap() as usize).sum();
+            if ks != nd["n"].as_u64().unwrap() as usize {
+                bad.push(format!("{key}: 節 {} の子の和 {ks} ≠ 節の数 {}", nd["k"], nd["n"]));
+            }
+            if nd["lots"].as_u64().unwrap() > nd["n"].as_u64().unwrap() {
+                bad.push(format!("{key}: 節 {} のロット数 {} が行の数 {} より多い", nd["k"], nd["lots"], nd["n"]));
+            }
+            got_t.insert(
+                text(&nd["k"]),
+                (nd["n"].as_u64().unwrap() as usize, kids.iter().map(|k| (text(&k["k"]), k["n"].as_u64().unwrap() as usize)).collect()),
+            );
+        }
+        if got_t != want_t {
+            bad.push(format!("{key}: 2 段の階層が独立に数えた答えと違う\n  窓 {got_t:?}\n  答え {want_t:?}"));
+        }
+        // 1 段目は値の大きい順（同じなら鍵の順）
+        let ns: Vec<u64> = tree["nodes"].as_array().unwrap().iter().map(|x| x["n"].as_u64().unwrap()).collect();
+        if ns.windows(2).any(|w| w[0] < w[1]) {
+            bad.push(format!("{key}: 1 段目が大きい順でない {ns:?}"));
+        }
+        // ② いちばん大きい鍵で絞る
+        let top = &tree["nodes"][0];
+        let tk = text(&top["k"]);
+        let mut d = base.clone();
+        d["path"] = json!([{"column": cols[a], "value": tk}]);
+        d["group"] = json!([{"column": cols[z]}]);
+        let Some((200, p)) = post(c, d) else {
+            bad.push(format!("{key}: 絞った明細を窓が答えません"));
+            continue;
+        };
+        if p["total"] != top["n"] || p["tree"]["n"] != top["n"] || p["all"].as_u64() != Some(total as u64) {
+            bad.push(format!(
+                "{key}: {}＝{tk} で絞った行の数 {}・木 {}・絞る前 {} ≠ 節の数 {}・{total}",
+                cols[a], p["total"], p["tree"]["n"], p["all"], top["n"]
+            ));
+        }
+        if p["lots"] != top["lots"] {
+            bad.push(format!("{key}: 絞ったロット数 {} ≠ 節のロット数 {}", p["lots"], top["lots"]));
+        }
+        let pa = p["columns"].as_array().unwrap().iter().position(|x| x == &json!(cols[a])).unwrap();
+        if p["rows"].as_array().unwrap().iter().any(|r| text(&r[pa]) != tk) {
+            bad.push(format!("{key}: 絞った明細に {}≠{tk} の行がある", cols[a]));
+        }
+        let sub: BTreeMap<String, usize> =
+            p["tree"]["nodes"].as_array().unwrap().iter().map(|k| (text(&k["k"]), k["n"].as_u64().unwrap() as usize)).collect();
+        if Some(&sub) != want_t.get(&tk).map(|x| &x.1) {
+            bad.push(format!("{key}: 絞った後の木 {sub:?} ≠ 親の子 {:?}", want_t.get(&tk)));
+        }
+        if !p["conds"].as_array().unwrap().iter().any(|x| x["from"] == "path" && x["what"] == json!(cols[a])) {
+            bad.push(format!("{key}: 範囲の札に押して絞った所が無い"));
+        }
+        // ③ 日付の区切り（年月）
+        let ym = |s: &str| -> Option<String> {
+            let s = s.trim();
+            let y = s.get(..4)?;
+            if !y.bytes().all(|b| b.is_ascii_digit()) || !matches!(s.as_bytes().get(4), Some(b'-') | Some(b'/')) {
+                return None;
+            }
+            let m: String = s[5..].chars().take_while(char::is_ascii_digit).collect();
+            let m: u32 = m.parse().ok().filter(|m| (1..=12).contains(m))?;
+            Some(format!("{y}-{m:02}"))
+        };
+        if let Some(di) = (0..cols.len()).find(|&i| rows.iter().all(|r| ym(&text(&r[i])).is_some())) {
+            let mut want_m: BTreeMap<String, usize> = BTreeMap::new();
+            for r in &rows {
+                *want_m.entry(ym(&text(&r[di])).unwrap()).or_default() += 1;
+            }
+            let mut d = base.clone();
+            d["group"] = json!([{"column": cols[di], "part": "ym"}]);
+            if let Some((200, m)) = post(c, d) {
+                let got: Vec<(String, usize)> =
+                    m["tree"]["nodes"].as_array().unwrap().iter().map(|k| (text(&k["k"]), k["n"].as_u64().unwrap() as usize)).collect();
+                if got != want_m.clone().into_iter().collect::<Vec<_>>() {
+                    bad.push(format!("{key}: {} の年月で分けた数 {got:?} ≠ 答え {want_m:?}（年月の順）", cols[di]));
+                }
+                dated += 1;
+            }
+        }
+        // ④ 数の列の合計
+        let numv = |v: &Value| match v {
+            Value::Number(n) => n.as_f64(),
+            Value::String(s) => s.trim().replace(',', "").parse::<f64>().ok(),
+            _ => None,
+        };
+        if let Some(ni) = (0..cols.len()).find(|&i| rows.iter().filter(|r| r[i].is_number()).count() * 2 > rows.len()) {
+            let want_s: f64 = rows.iter().filter_map(|r| numv(&r[ni])).sum();
+            let mut d = base.clone();
+            d["group"] = json!([{"column": cols[a]}]);
+            d["val"] = json!({"agg": "sum", "column": cols[ni]});
+            if let Some((200, m)) = post(c, d) {
+                let got = m["tree"]["v"].as_f64().unwrap_or(f64::NAN);
+                if (got - want_s).abs() > 1e-6 * want_s.abs().max(1.0) {
+                    bad.push(format!("{key}: {} の合計 {got} ≠ 答え {want_s}", cols[ni]));
+                }
+                let kids: f64 = m["tree"]["nodes"].as_array().unwrap().iter().filter_map(|k| k["v"].as_f64()).sum();
+                if (kids - want_s).abs() > 1e-6 * want_s.abs().max(1.0) {
+                    bad.push(format!("{key}: {} の節の合計の和 {kids} ≠ 答え {want_s}", cols[ni]));
+                }
+                summed += 1;
+            }
+        }
+    }
+    eprintln!("再分析: {seen} の組（年月 {dated}・合計 {summed}）");
+    if seen < 3 || dated == 0 || summed == 0 {
+        bad.push(format!("再分析: 確かめた組が少ない（{seen} の組・年月 {dated}・合計 {summed}）"));
+    }
+}
+
 /// 明細（版 3.126.0）の突き合わせ: 焼いた場面の組ごとに、答えのセル（いちばん下の段・小計・総計）を最大 16 ずつ尋ねる
 fn drill_cells(lot: &Lot, cases: &[(String, Value, Value)], ask: &dyn Fn() -> Result<Value, String>, bad: &mut Vec<String>) {
     let (mut asked, mut same, mut subs, mut boards, mut sides, mut series, mut no) = (0, 0, 0, 0, 0, 0, 0);
@@ -360,6 +533,8 @@ fn dashboard_answers_like_python() {
     // 行の鍵の集まりの明細（版 3.136.0。長期推移・設備の実力の年の棒）: 行の葉の鍵を 2〜3 つまとめて尋ねると、件数・合計はそのセルの数の和。
     // 鍵が当たらない集まりは 0 行。数の確かめ（same）は出さない（null）
     drill_rows(&lot, &answered, &ask, &mut bad);
+    // 明細の再分析（版 3.141.0）: 押して絞る・階層に分ける・日付の区切り・合計を、明細の行から独立に数えた答えと比べる
+    drill_tree(&lot, &answered, &ask, &mut bad);
     // 設定を替えて問い直す段: 「いま」を変える（前の「いま」で同じ組を先に問い、答えの控えに入れてから）・出さないタブ
     let mut phases = 0;
     for ph in o["phases"].as_array().unwrap() {

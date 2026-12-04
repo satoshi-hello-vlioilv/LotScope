@@ -49,7 +49,7 @@ const rowTotals = (p, id) => p.evaluate((id) => {
   return o;
 }, id);
 const waitDrill = (p) => p.waitForFunction(() => { const s = window.DashDrill && window.DashDrill._state(); const t = s && s.tabs[s.cur]; return t && !t.loading && (t.total != null || t.unsupported || t.err); }, null, { timeout: 15000 });
-const drillText = (p) => p.evaluate(() => ({ ok: document.querySelector("#dashDrill .dd-ok")?.textContent || "", tab: document.querySelector("#dashDrill .dd-tab.is-on")?.textContent || "", st: window.DashDrill._state() }));
+const drillText = (p) => p.evaluate(() => ({ ok: document.querySelector("#dashDrill .dd-ok")?.textContent || "", tab: document.querySelector("#dashDrill .dd2-cr.is-on")?.textContent || "", st: window.DashDrill._state() }));
 const closeDrill = (p) => p.evaluate(() => window.DashDrill && DashDrill.closeAll());
 const setFmt = async (p, id, fmt) => {
   await p.evaluate(({ id, fmt }) => { const l = Dashboard._layout(); const x = l.panels.find((q) => q.id === id); x.fmt = { ...(x.fmt || {}), ...fmt }; Dashboard._setLayout(l); }, { id, fmt });
@@ -104,7 +104,7 @@ try {
     const seg = `${P("lt")} .lt-bar.is-past[data-dr]`;
     const segs = await p.$$(seg); await segs[segs.length - 1].click(); await waitDrill(p).catch(() => {}); await sleep(300);
     let d = await drillText(p);
-    check(`② 年の棒を押すと明細: 確かめ「${d.ok.slice(0, 40)}」・タブ「${d.tab.slice(0, 30)}」`, /パネルと同じ/.test(d.ok) && /月平均/.test(d.ok) && /2025/.test(d.tab), d);
+    check(`② 年の棒を押すと明細: 確かめ「${d.ok.slice(0, 40)}」・パンくず「${d.tab.slice(0, 30)}」`, /パネルと同じ/.test(d.ok) && /月平均/.test(d.ok) && /2025/.test(d.tab), d);
     await closeDrill(p); await sleep(200);
 
     // ③ 積み上げ ⇄ 合計
