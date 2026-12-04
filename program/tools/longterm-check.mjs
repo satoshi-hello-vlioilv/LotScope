@@ -9,6 +9,10 @@
 //    途中の月も平均に入れる（率は途中でも比べられる）
 // 5. 書式の既定（年・両方・日量）・年度の始まりが 1 月なら年・設備の実力の値の選び（出来高と割る数・無ければ理由）
 // 6. 合計で見る: 列の段を外した答え（列の頭が空のセルだけ・行の並びと名前は行の段の分）・積み上げの形で列に段があるときだけ
+// 7. 過去の年は期間の年をすべて（版 3.138.0。利用者の不具合 2026-12-04: 直近 5 年にしても、データのある 2 年だけを描き、描く範囲が変わらなかった）:
+//    直近 n 年なら過去の年は n−1 本・データの無い年は none（数は null・月の数 0）で、過去の月平均・平均の年の数に入れない
+// 8. グラフの系列の名（版 3.138.0。dashboard-panels.js の seriesNamer・serFmt）: 見出しに式を出さない値は式を外した名・出す値は式つき・
+//    外した名が別の値と同じなら式つきで見分ける・系列ごとの色は前の名（式つき）で決めた物も引く
 // 全部合えば終了コード 0
 import fs from "node:fs";
 import path from "node:path";
@@ -63,9 +67,10 @@ check("2 期間の終わりが月末（10/31）なら 10 月も平均に入れ�
 
 // 3. 年度（4 月始まり）
 const o3 = C.ltOpts({ lt: { span: "fy", fy: 4 } }), lm3 = C.longModel(m1, d1, o3, ser(m1, false));
-const past3 = lm3.bars.filter((b) => b.kind === "past"), mon3 = lm3.bars.filter((b) => b.kind === "month");
+const past3 = lm3.bars.filter((b) => b.kind === "past" && !b.none), mon3 = lm3.bars.filter((b) => b.kind === "month");
 check("3 今年度は 2026年度（4 月〜翌 3 月）", lm3.cur.label === "2026年度" && mon3[0].ym === "2026-04" && mon3[11].ym === "2027-03", [lm3.cur, mon3[0].ym, mon3[11].ym]);
 check("3 過去の年度は 2024年度・2025年度（2026 年 1〜3 月は 2025 年度）", past3.map((b) => b.label).join() === "2024年度,2025年度" && past3[1].keys.some((k) => k[0] === "2026-03"), past3.map((b) => [b.label, b.keys.length]));
+check("3 期間の始め（2024 年 1 月）の年度 2023年度は、データが無いので none の棒（版 3.138.0）", lm3.bars[0].label === "2023年度" && lm3.bars[0].none === true, lm3.bars[0]);
 check("3 2024 年度は 4 月〜翌 3 月の 12 か月（2025 年 3 月の 40 を含む）", past3[0].months === 12 && near(past3[0].vals[0], 150 / 12), past3[0]);
 
 // 4. 設備の実力（率の形）: 出来高 ÷ 換算稼働日。2025 年の A は (11×10＋40) ÷ (12×2) ＝ 6.25（月の率の平均 (11×5＋20)/12 ＝ 6.25 と同じにならない値にする）
@@ -100,6 +105,29 @@ const fa = P.flatAnswer(d1);
 check("6 合計の答えは列の頭が空のセルだけ・列の段は無い", fa.dims.cols.length === 0 && fa.cells.every((x) => x.c.length === 0) && fa.cells.length === Object.keys(vals).length && fa.orders.length === 1 && fa.labels.length === 1, fa.dims);
 const mf = C.buildModel(fa, S), lmf = C.longModel(mf, fa, o1, [{ name: "計", get: (r) => mf.value(r, { type: "all", path: [] }, 0) }]);
 check("6 合計で見た年の棒は、積み上げの合計と同じ", near(lmf.bars[1].total, past[1].total), [lmf.bars[1].total, past[1].total]);
+
+// 7. 過去の年は期間の年をすべて
+const d7 = answer(vals, "2022-01-01", "2026-10-03"), m7 = C.buildModel(d7, S), lm7 = C.longModel(m7, d7, o1, ser(m7, false));
+const past7 = lm7.bars.filter((b) => b.kind === "past");
+check("7 直近 5 年の過去の年は 2022〜2025 年の 4 本", past7.map((b) => b.label).join() === "2022年,2023年,2024年,2025年", past7.map((b) => b.label));
+check("7 データの無い年（2022・2023）は none で数は null・月の数 0", past7.slice(0, 2).every((b) => b.none && b.total == null && b.months === 0 && !b.keys.length), past7.slice(0, 2));
+check("7 データのある年は前と同じ（2024 年は 9 か月）", !past7[2].none && past7[2].months === 9 && near(past7[2].total, 30), past7[2]);
+check("7 過去の月平均はデータのある年だけ（21 か月・2 年・2024年〜2025年）", lm7.avg.pastN === 21 && lm7.avg.years === 2 && lm7.avg.pastLabel === "2024年〜2025年" && near(lm7.avg.past, lm.avg.past), lm7.avg);
+const d7b = answer(vals, "2025-01-01", "2026-10-03"), m7b = C.buildModel(d7b, S), lm7b = C.longModel(m7b, d7b, o1, ser(m7b, false));
+check("7 直近 2 年の過去の年は 2025 年の 1 本（期間の前の行は数えない）", lm7b.bars.filter((b) => b.kind === "past").map((b) => b.label).join() === "2025年", lm7b.bars.filter((b) => b.kind === "past").map((b) => b.label));
+const d7c = answer(vals, null), m7c = C.buildModel(d7c, S), lm7c = C.longModel(m7c, d7c, o1, ser(m7c, false));
+check("7 期間が無ければ答えの最初の年から", lm7c.bars.filter((b) => b.kind === "past").map((b) => b.label).join() === "2024年,2025年");
+
+// 8. グラフの系列の名
+const mh = { agg: "sum", column: "重量", expr: "÷1000", hideExpr: true }, ms0 = { agg: "sum", column: "重量", expr: "÷1000" }, mr = { agg: "sum", column: "重量" };
+check("8 式を出さない値の系列の名は式を外す", P.seriesNamer([mh])(mh) === "重量の合計", P.seriesNamer([mh])(mh));
+check("8 式を出す値の系列の名は式つき", /÷1000/.test(P.seriesNamer([ms0])(ms0)), P.seriesNamer([ms0])(ms0));
+const both = [mr, mh], nb = P.seriesNamer(both);
+check("8 外した名が別の値と同じなら式つきで見分ける", nb(mr) !== nb(mh) && /÷1000/.test(nb(mh)), [nb(mr), nb(mh)]);
+const sf = P.serFmt({ colors: { [P.measName(mh)]: "#123456" }, series: { [P.measName(mh)]: { dash: true } } }, [mh]);
+check("8 前の名（式つき）で決めた色・書式も、いまの名で引ける", sf.colors["重量の合計"] === "#123456" && sf.series["重量の合計"].dash === true, sf);
+const keep = { colors: { "重量の合計": "#abcdef", [P.measName(mh)]: "#123456" } };
+check("8 いまの名で決めた色が先", P.serFmt(keep, [mh]).colors["重量の合計"] === "#abcdef");
 
 console.log(bad ? `NG ${n} 件中 ${bad} 件が違う` : `OK（${n} 件）`);
 process.exit(bad ? 1 : 0);

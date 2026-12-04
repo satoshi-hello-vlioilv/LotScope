@@ -308,7 +308,7 @@
     if (x.visual === "abc") { const c = [].concat((x.ops || {}).cls || []); return `${c.length ? `${c.join(" × ")}の` : "品種の"}ABC 分析と換算係数`; }
     if (x.visual === "slicer") return `${((x.body || {}).rows || []).length ? dimLabel(x.body.rows[0]) : "列の値"}で絞る`;
     if (x.visual === "board") return (x.groups || []).length ? `${dimLabel(x.rows || { column: "@equip" })}ごとの${x.groups.map((g) => g.title || P.groupTitle(g, null)).join("と")}` : "合わせた表";
-    const b = x.body || {}, ms = (b.measures || []).map(P.measName).join("・") || "ロット数";
+    const b = x.body || {}, ms = (b.measures || []).map(P.headName).join("・") || "ロット数";
     const pr = x.period && x.period.kind ? `${perName(x.period)}の` : "";
     const src = (srcOf(x.source) || {}).name || "";
     if (!(b.rows || []).length) return `${pr}${src ? src + "の" : ""}${ms}`;
@@ -379,7 +379,7 @@
     if (have.length < need) {
       const nums = ((fields && fields.fields) || []).filter((f) => f.numeric && !f.error).map((f) => f.column).filter((c) => !have.some((m) => m.column === c));
       const add = nums.slice(0, need - have.length).map((c) => ({ agg: "avg", column: c }));
-      if (add.length) { b.measures = have.concat(add).slice(0, MAX_MEASURES); host.toast(`この形には数の値が ${need} つ要るので「${add.map(P.measName).join("」「")}」を入れました（値の札で替えられます）`); }
+      if (add.length) { b.measures = have.concat(add).slice(0, MAX_MEASURES); host.toast(`この形には数の値が ${need} つ要るので「${add.map(P.headName).join("」「")}」を入れました（値の札で替えられます）`); }
       else host.toast(`この形には数のカラムの値が ${need} つ要ります`);
     }
     b.grand = k === "none" || k === "kpi";
@@ -402,7 +402,7 @@
     if (!(t.period && t.period.kind)) { t.period = { column: "@workday", kind: "years", n: 3 }; said.push("期間を直近 3 年に"); }
     else if (t.period.column !== "@workday") t.period = { ...t.period, column: "@workday" };
     syncBases(p);
-    host.toast(`設備の実力: 行を作業日（年月）・値を出来高（${P.measName(num)}）と稼働直・換算稼働日にしました${said.length ? `（${said.join("・")}しました）` : ""}`);
+    host.toast(`設備の実力: 行を作業日（年月）・値を出来高（${P.headName(num)}）と稼働直・換算稼働日にしました${said.length ? `（${said.join("・")}しました）` : ""}`);
     changed();
   }
   /** ふつうのパネル → 合わせた表（いまの組みを 1 つ目のまとまりに。行の段は設備） */
@@ -479,7 +479,7 @@
     const keyText = (k) => (k ? dimLabel(k) + (k.part ? `（${(k.column === "@workday" ? WORKDAY_NAME : PART_NAME)[k.part] || k.part}）` : "") : "（軸を選ぶ）");
     const cards = ss.map((x, i) => `<div class="de-lnkcard" style="--rc:${ROLE_COLOR[x.role || ""]}"><button type="button" class="de-lnk-go" data-de-tab="${i}" title="このデータを組む">${n[i]} ${esc(x.title || (srcOf(x.source) || {}).name || "")}</button>`
       + `<div class="de-lnkrow">${segs(`role-${i}`, ROLES, x.role || "", "役割")}</div>`
-      + `<div class="de-lnkkv"><span>軸</span><b>${esc(keyText(x.key))}</b><span>値</span><b>${esc(P.measName(x.measure || { agg: "lots" }))}</b></div>`
+      + `<div class="de-lnkkv"><span>軸</span><b>${esc(keyText(x.key))}</b><span>値</span><b>${esc(P.headName(x.measure || { agg: "lots" }))}</b></div>`
       + `<div class="de-lnkrow">${segs(`build-${i}`, BUILDS, x.build || "as", "作り方")}</div><div class="de-lnkwhere">${where(x.role || "")}</div></div>`).join("");
     return linkPick() + `<div class="de-row de-top"><span class="de-l">合わせ方</span><div class="de-lnk"><div class="de-lnkc">${cards}</div>`
       + `<small class="de-hint">軸の値（日・年月・設備名・字）が同じ行をそろえます。カードの名前を押すと、そのデータを組みます</small></div></div>`
@@ -1193,7 +1193,7 @@
     if (m.nc) return m.cols.filter((c) => c.type === "data").slice(0, 12).map((c) => m.colName(c));
     const rows = m.rows.filter((r) => r.type === "data");
     if (["column", "bar", "lollipop", "donut", "treemap", "pareto", "bubble", "box", "violin"].includes(p.visual) && rows.length <= 16) return rows.map((r) => m.rowName(r));
-    return d.measures.map((x) => P.measName(x));
+    return d.measures.map(P.seriesNamer(d.measures));     // グラフの凡例と同じ名（式を出さない値は式を外す。版 3.138.0）
   }
   function fmtHtml() {
     if (inGroup() || isOps(p)) return "";                    // 稼働の形は数の書式を使わない（稼働率・換算係数は決まった形）
@@ -1206,7 +1206,7 @@
     if (kpi || tableish) return `<div class="de-fmt">${sec("表示形式", "数の形・単位・桁", numFmtHtml(fm, digits, sel))}${sec("配置と字", "そろえ・大きさ・色", alignHtml(fm, kpi))}</div>`;
     // 合わせたデータは役割の色（グラフ・札と同じ。3 回目の採点: 見本だけ別の色だった）
     const d0 = host.answer && host.answer();
-    const names = seriesNames(), colors = isLink() && d0 && d0.measures ? d0.measures.map((x) => P.ROLE_COLOR[x.role] || "#5a6f77") : P.seriesColors(p);
+    const names = seriesNames(), sfm = P.serFmt(fm, d0 && d0.measures), colors = isLink() && d0 && d0.measures ? d0.measures.map((x) => P.ROLE_COLOR[x.role] || "#5a6f77") : P.seriesColors(p);
     // 系列ごと（版 3.41.0。利用者の要望 1: 個別に詳細も決める）: 色（見本は描いた色そのもの）・数値ラベル（パネルの数値に従う・上・下・出さない）・線（実線・破線）
     const lineish = LINE_VIS.has(p.visual), combo = COMBO_VIS.has(p.visual);
     const group = (name, html) => `<span class="de-sgrp"><small>${name}</small>${html}</span>`;
@@ -1214,7 +1214,7 @@
     // 手で決めた系列は「自動」とだけ（「線」を押したのに「自動（線）」も並ぶと、差が分からない: 2026-10-combo の 2 回目の採点）
     const autoOf = (list, cur, chosen) => list.map(([k, n]) => (k === "" && !chosen && AUTO_NAME[cur] ? [k, `自動（${AUTO_NAME[cur]}）`] : [k, n]));
     const named = names.length ? `<div class="de-sers" role="table" aria-label="系列ごとの書式">${names.map((n, i) => {
-      const c = (fm.colors || {})[n], sf = (fm.series || {})[n] || {}, shown = c || (isLink() ? colors[i % colors.length] : P.drawnColor(p.id, n) || colors[i % colors.length]);
+      const c = (sfm.colors || {})[n], sf = (sfm.series || {})[n] || {}, shown = c || (isLink() ? colors[i % colors.length] : P.drawnColor(p.id, n) || colors[i % colors.length]);
       const set = c || sf.label || sf.dash || sf.kind || sf.axis, drawnS = P.drawnSeries(p.id, n) || {};
       // 組み合わせは、名前の行の右端に、いま描いている形の印（系列の色。グラフの凡例と同じ印）と目盛り（2026-10-combo の 3 回目で決めた E）
       const kNow = sf.kind || drawnS.kind, aNow = sf.axis || drawnS.axis;
@@ -1809,7 +1809,10 @@
       const txt = String(v || "").trim(), ex = N.expr(txt, { names: baseNames() });
       if (txt && ex.error) return ex.error;
       if ((m.expr || "") === txt) return "";
-      if (txt) m.expr = txt; else delete m.expr;
+      // 新しく式を当てた値は、見出しに式を出さない（既定。版 3.138.0 の利用者の要望: ［値÷1000］が題・凡例に出て不格好）。
+      // 式を書き替えただけなら、決めた見出しのまま。式を外したら見出しの決めも外す
+      if (txt && !m.expr) m.hideExpr = true;
+      if (txt) m.expr = txt; else { delete m.expr; delete m.hideExpr; }
       changed(false); return "";
     }, (i, dec) => {                       // 値の桁（版 3.50.1）
       const m = t && t.body.measures[i]; if (!m) return;
@@ -1883,7 +1886,9 @@
       if (b.hasAttribute("data-de-paladd")) { setPcolors((cs) => cs.concat([ST.ramp((cs.length * 47) % 360, 0.55)[2]])); return; }
       if (b.dataset.deSerx != null) {
         const n = b.dataset.deSerx, cs = { ...((p.fmt || {}).colors || {}) }, ss = { ...((p.fmt || {}).series || {}) };
-        delete cs[n]; delete ss[n];
+        // 前の名（式つきの名など）で決めた物も消す（残すと、引き継いで同じ色に戻る）
+        const ms = ((host.answer && host.answer()) || {}).measures || [], hit = ms.find((x) => P.serAliases(ms, x)[0] === n);
+        (hit ? P.serAliases(ms, hit) : [n]).forEach((k) => { delete cs[k]; delete ss[k]; });
         p.fmt = { ...(p.fmt || {}), colors: cs, series: ss };
         ["colors", "series"].forEach((k) => { if (!Object.keys(p.fmt[k]).length) delete p.fmt[k]; });
         if (!Object.keys(p.fmt).length) delete p.fmt;

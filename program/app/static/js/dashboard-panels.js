@@ -55,6 +55,25 @@
   const measName = (m) => (m.role != null && m.name ? m.name : C.measLabel(m));
   /** 見出し・数字の名前に出す字（版 3.92.0）: 計算の式を出さない値は式を外す（系列の色・書式の鍵は measName のまま） */
   const headName = (m) => (m.role != null && m.name ? m.name : C.measHead(m));
+  /** グラフの系列・系列ごとの書式の名前（版 3.138.0。利用者の不具合 2026-12-04: 見出しを「式を出さない」にしても、グラフの凡例・題に［値÷1000］が出た）:
+      見出しの字（headName）。式を外した名が別の値と同じになるときだけ、式つきの名で見分ける */
+  function seriesNamer(ms) {
+    const hs = (ms || []).map(headName);
+    return (m) => { const h = headName(m); return hs.filter((x) => x === h).length > 1 ? measName(m) : h; };
+  }
+  /** 値 m の系列の名と、前の名（式つきの名・式を外した名）。系列ごとの書式は前の名で決めた物も引く（式を出す・出さないを替えても色が残る） */
+  const serAliases = (ms, m) => { const n = seriesNamer(ms)(m); return [n, ...[measName(m), headName(m)].filter((x, i, a) => x !== n && a.indexOf(x) === i)]; };
+  /** 書式の系列ごとの色・書式（fmt.colors・fmt.series）を、いまの系列の名で引ける形に（前の名で決めた物を写す。元は変えない） */
+  function serFmt(fm, ms) {
+    let out = fm || {};
+    ["colors", "series"].forEach((k) => {
+      const src = out[k]; if (!src) return;
+      let map = null;
+      (ms || []).forEach((m) => { const [n, ...old] = serAliases(ms, m); const o = src[n] == null && old.find((x) => src[x] != null); if (o) { map = map || { ...src }; map[n] = src[o]; } });
+      if (map) out = { ...out, [k]: map };
+    });
+    return out;
+  }
   const md = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ""); return m ? `${+m[2]}/${+m[3]}` : iso || ""; };
   /** 期間の見せ方（「前日 10/15（現場歴）」「直近 14 日 10/2〜10/15」）。設備で日が違えば、いちばん多い範囲 */
   function periodText(p, d) {
@@ -281,7 +300,7 @@
       if (t.rest) note = `${p.sort ? (p.sort === "desc" ? "大きい順" : "小さい順") + "に" : ""}${t.total - t.rest} / ${t.total} を描いています`;
     }
     // 凡例を描く高さ（列の段・値が 2 つ以上のときだけ。低いパネルでは出さない）
-    const fm = p.fmt || {};
+    const fm = serFmt(p.fmt, d.measures);
     const wantLegend = fm.legend !== "none" && (m.nc > 0 || d.measures.length > 1 || ["bubble", "diag45", "xbar", "violin", "waterfall", "longterm", "capacity"].includes(kind)) && (H >= 150 || (H >= 90 && LONG.has(kind))) && kind !== "donut" && kind !== "treemap";
     const gh = Math.max(60, H - (wantLegend ? 20 : 0));
     const colors = seriesColors(p), pal = ST.paletteOf(fm);
@@ -293,7 +312,7 @@
     const cols = link && !(fm.palette) ? d.measures.map((x, j) => ROLE_COLOR[x.role] || colors[j % colors.length]) : colors;
     // 列の段の種類（厚・薄など 8 つまで）の系列は名前で決まる色（集計表と同じ。色の組を選んだ・別のデータと合わせたときは今までの色）
     const catColor = !link && !pal && !p._facetColor ? C.fewColors(d.dims.cols, m0.cols.filter((c) => c.type === "data").map((c) => m0.colName(c))) : null;
-    const out = C.draw(kind, { m, d, s, W, H: gh, measName, dimName: (x) => dimName(x, p), label: (c) => c, compact: true, colors: cols, rowColor, catColor, fmt: fm, oneAxis: link, drill: true, flat: !!p._flat });
+    const out = C.draw(kind, { m, d, s, W, H: gh, measName: seriesNamer(d.measures), dimName: (x) => dimName(x, p), label: (c) => c, compact: true, colors: cols, rowColor, catColor, fmt: fm, oneAxis: link, drill: true, flat: !!p._flat });
     if (!p._facetColor) { drawn.set(p.id, new Map(out.used || [])); drawnSer.set(p.id, new Map(out.ser || [])); }
     // スタイル（版 3.69.0。角丸・グラデーション・枠だけ・淡い塗り・影・太い線）: 系列・項目の色で塗った印だけに当てる
     if (fm.style) out.svg = ST.apply(out.svg, fm.style, [...cols, ...(out.used || []).map((x) => x[1])]);
@@ -684,6 +703,6 @@
   const periodNFor = (old, kind) => { const u = PERIOD_N[kind]; if (!u) return old && old.n ? old.n : 7;
     const ou = PERIOD_N[old && old.kind]; return ou && ou[0] === u[0] ? periodN({ kind, n: old.n }) : u[2]; };
 
-  window.DashPanels = { stackable, flatAnswer, withOther, trimRows, PERIOD_KINDS, PERIOD_N, periodN, periodWord, periodNInput, periodNFor, ROLE_COLOR, render, calcd, autoUnit, board, notes, periodText, measName, headName, dimName, md, colorOf, kindOf, groupTitle, unitOf, boardKeys, boardTree, NONE_GROUP, SOURCE_COLOR, PALETTES, seriesColors, drawnColor: (id, name) => (drawn.get(id) || new Map()).get(name),
+  window.DashPanels = { stackable, flatAnswer, withOther, trimRows, PERIOD_KINDS, PERIOD_N, periodN, periodWord, periodNInput, periodNFor, ROLE_COLOR, render, calcd, autoUnit, board, notes, periodText, measName, headName, seriesNamer, serAliases, serFmt, dimName, md, colorOf, kindOf, groupTitle, unitOf, boardKeys, boardTree, NONE_GROUP, SOURCE_COLOR, PALETTES, seriesColors, drawnColor: (id, name) => (drawn.get(id) || new Map()).get(name),
     drawnSeries: (id, name) => (drawnSer.get(id) || new Map()).get(name) || null };
 })();
