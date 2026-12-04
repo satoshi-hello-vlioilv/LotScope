@@ -1277,3 +1277,30 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .dp-chart{position:relative}
 .db-flatnote{display:inline-flex;align-items:center;height:18px;padding:0 8px;margin-left:8px;border-radius:9px;background:#e8eef6;color:#1d4e89;font-size:11.5px;font-weight:700;vertical-align:middle}
 .dp-legend .dp-lnote{display:block;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;margin-left:10px;color:var(--muted);font-size:12px}
+/* 長期推移の見るもの（版 3.139.0。量か、出来高 ÷ あたりの基準の実力か。案の比べ 2026-12-capui） */
+.lt-ctl{display:flex;flex-direction:column;gap:6px;margin:8px 0 4px}
+.lt-kinds .de-seg small{font-weight:600;margin-left:1px}
+.lt-khint{display:block;margin-left:62px;font-size:12px;color:#4f5b66;line-height:1.5}
+.lt-bh{display:flex;gap:8px;align-items:baseline;margin:10px 0 4px}
+.lt-bh b{font-size:13px;font-weight:800;color:var(--ink)}
+.lt-bh small{font-size:12px;color:var(--muted)}
+.lt-block{display:grid;gap:4px;margin:0 0 6px}
+.lt-opt{position:relative;display:grid;grid-template-columns:18px 92px 120px minmax(0,1fr) auto;align-items:center;gap:6px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);cursor:pointer}
+.lt-opt input{margin:0}
+.lt-opt b{font-size:13px;font-weight:800;color:var(--ink)}
+.lt-opt .lt-f{font-size:12.5px;font-weight:700;color:#3f5466}
+.lt-opt small{font-size:12px;color:#56616b;min-width:0}
+.lt-opt em{font-style:normal;font-weight:800;font-size:12.5px;color:#24446a}
+.lt-opt.on{border-color:#3f6591;background:var(--input-soft);box-shadow:inset 0 0 0 1px #3f6591}
+.lt-purpose{margin:0 0 8px;padding:7px 10px 8px;border:1px solid #c9d3dc;border-radius:10px;background:color-mix(in srgb,var(--surface) 82%,#eef3f7)}
+.lt-ph{display:flex;gap:10px;align-items:baseline}
+.lt-ph b{font-size:12.5px;font-weight:800;color:var(--ink)}
+.lt-ph small{font-size:12px;color:#56616b}
+.lt-pl{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:6px;margin-top:6px}
+.lt-pb{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);font:inherit;text-align:left;cursor:pointer}
+.lt-pb b{font-size:12.5px;font-weight:800;color:var(--ink)}
+.lt-pb span{font-size:12px;font-weight:700;color:#3f5466}
+.lt-pb small{font-size:11.5px;color:#56616b;line-height:1.35}
+.lt-pb.on{border-color:#3f6591;background:var(--input-soft);box-shadow:inset 0 0 0 1px #3f6591}
+.lt-sentsel{height:28px;border:1px solid #3f6591;border-radius:7px;background:var(--input-soft);color:#24446a;font:inherit;font-size:12.5px;font-weight:800;padding:0 6px;margin:0 2px}
+.lt-sentw{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}

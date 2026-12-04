@@ -11,6 +11,7 @@ app を import しない（sqlite3・json・datetime だけ）。作業実績の
        "equipment": [{"name", "path", "table"（省けば最初の表）, "start": 作業開始の列, "weight": 重量の列, "segments": [{"name", "start", "end", "dayOffset"}]}],
        "views": [{"id", "kind": "equip" | "equip_month" | "day" | "equip_shift", "period": {"kind": "days"|"yesterday"|"days_before", "n"} | null}]}
 作業開始の字は「YYYY/MM/DD H:MM[:SS]」「YYYY-MM-DD HH:MM[:SS]」だけを読む（読めない行の数を unread に出す。試験はそれが 0 のデータで比べる）。
+月のセル（equip_month）の期間の日数は、期間（期間が無ければ設備のデータの最初〜最後の作業日。版 3.139.0）を月で切った暦の日数。
 答え: {"unread": n, "views": {id: {"cells": [{"r": [鍵…], "稼働直", "稼働日", "1日の直数", "期間の日数", "期間の直数", "換算稼働日", "稼働率",
        "重量", "重量/稼働直", "重量/換算稼働日", "行"}]}}}  鍵は equip → [設備名]・equip_month → [設備名, 年月]（設備名 "" は総計）・
        day → [作業日]・equip_shift → [設備名, 直の名前]。[] は総計
@@ -158,16 +159,19 @@ def main():
             cells.append({"r": [], **cell(eqs, data, ranges, inside, names)})
         elif v["kind"] == "equip_month":
             months = sorted({r["day"][:7] for e in eqs for r in data[e["name"]]})
+            # 月のセルの期間の日数は、期間（期間が無ければ設備のデータの最初〜最後の作業日。版 3.139.0）を月で切った暦の日数
+            mr = {e["name"]: ranges[e["name"]] or ((min(r["day"] for r in data[e["name"]]), max(r["day"] for r in data[e["name"]])) if data[e["name"]] else None)
+                  for e in eqs}
             for ym in months:
                 def keep(e, r, ym=ym):
                     return r["day"][:7] == ym
                 for e in eqs:
                     if any(keep(e, r) for r in data[e["name"]]):
-                        cells.append({"r": [e["name"], ym], **cell(eqs, data, ranges, keep, {e["name"]})})
-                cells.append({"r": ["", ym], **cell(eqs, data, ranges, keep, names)})
+                        cells.append({"r": [e["name"], ym], **cell(eqs, data, mr, keep, {e["name"]}, clip=month_span(ym))})
+                cells.append({"r": ["", ym], **cell(eqs, data, mr, keep, names, clip=month_span(ym))})
             for e in eqs:
-                cells.append({"r": [e["name"], ""], **cell(eqs, data, ranges, lambda e2, r: True, {e["name"]})})
-            cells.append({"r": [], **cell(eqs, data, ranges, lambda e2, r: True, names)})
+                cells.append({"r": [e["name"], ""], **cell(eqs, data, mr, lambda e2, r: True, {e["name"]})})
+            cells.append({"r": [], **cell(eqs, data, mr, lambda e2, r: True, names)})
         elif v["kind"] == "day":
             days = sorted({r["day"] for e in eqs for r in data[e["name"]] if inside(e, r)})
             for d in days:

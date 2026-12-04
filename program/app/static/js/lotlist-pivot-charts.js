@@ -657,10 +657,11 @@
   const LT_SPAN = { year: "年", fy: "年度" };
   /** 長期推移・設備の実力の書式（既定を埋めた形） */
   const ltOpts = (fm) => { const o = (fm && fm.lt) || {}, fy = Math.max(1, Math.min(12, Math.trunc(+o.fy) || 4));
-    return { span: o.span === "fy" && fy !== 1 ? "fy" : "year", fy: o.span === "fy" && fy !== 1 ? fy : 1, avg: ["cur", "past", "none"].includes(o.avg) ? o.avg : "both", per: o.per === "shift" ? "shift" : "day" }; };
-  /** 設備の実力の割る数（値の基準の数の名前） */
-  const CAP_BASE = { day: "換算稼働日", shift: "稼働直" };
-  const CAP_UNIT = { day: "日量", shift: "直あたり" };
+    return { span: o.span === "fy" && fy !== 1 ? "fy" : "year", fy: o.span === "fy" && fy !== 1 ? fy : 1, avg: ["cur", "past", "none"].includes(o.avg) ? o.avg : "both", per: CAP_BASE[o.per] ? o.per : "day" }; };
+  /** 設備の実力の割る数（値の基準の数の名前）と、実力の名前（版 3.139.0: 稼働日あたり・暦日あたりを足した。利用者の要望 2026-12-04:
+      長期推移に割る数を付けた形と設備の実力の形が別々で、どれを選べばよいか分からなかった → 1 つの「実力（あたり）」の選びに） */
+  const CAP_BASE = { day: "換算稼働日", shift: "稼働直", wday: "稼働日", cal: "期間の日数" };
+  const CAP_UNIT = { day: "日量", shift: "直あたり", wday: "稼働日あたり", cal: "暦日あたり" };
   const ymOf = (k) => (/^\d{4}-\d{2}/.test(String(k ?? "")) ? String(k).slice(0, 7) : "");
   const ymNum = (ym) => +ym.slice(0, 4) * 12 + (+ym.slice(5, 7) - 1);
   const numYm = (n) => `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, "0")}`;
@@ -1643,6 +1644,6 @@
   /** 札の吹き出し: 名前・式（全部） */
   const fxTip = (name, formula, bad) => `${name}（計算列。一覧の表示列で作った列）\n= ${formula}${bad ? "\n式が読めません。表示列の「この列の作り方」で直してください" : ""}`;
 
-  window.LotListPivotCharts = { DEFS, longModel, ltOpts, capPick, CAP_BASE, GROUPS, get: (k) => byKey.get(k), draw, iconSvg, fmt, short, numText, numHtml, textW, fitW, AGGS, SHOWS, aggOf, measLabel, measHead, perHead, exprText, measFmt, dayAt, isDay, isTimeDim, isMonthDim, ADDITIVE, COLORS, buildModel, tableHtml, autoDigits, CAT, catColors, fewColors,
+  window.LotListPivotCharts = { DEFS, longModel, ltOpts, capPick, CAP_BASE, CAP_UNIT, GROUPS, get: (k) => byKey.get(k), draw, iconSvg, fmt, short, numText, numHtml, textW, fitW, AGGS, SHOWS, aggOf, measLabel, measHead, perHead, exprText, measFmt, dayAt, isDay, isTimeDim, isMonthDim, ADDITIVE, COLORS, buildModel, tableHtml, autoDigits, CAT, catColors, fewColors,
     fx: { head: fxHead, rawHead: fxRawHead, line: fxLine, tip: fxTip, MARK: FX_MARK, folded: fxFolded, setFolded: setFxFolded } };
 })();
