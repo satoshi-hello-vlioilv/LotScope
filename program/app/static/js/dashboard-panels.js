@@ -104,8 +104,10 @@
     else if (p.sort === "asc") rows.sort((a, b) => val(a) - val(b));
     const limit = Math.max(1, Math.min(p.top || Infinity, fit || Infinity));
     const rest = Math.max(0, rows.length - limit);
-    rows = rows.slice(0, limit);
-    return { m: { ...m, rows: rows.concat(other) }, rest, total: data.length };
+    // 日付の並び（並べ替え・上位 n なし）で幅に入らないときは、新しい方を残す（版 3.140.0。前は古い方から入るだけ描き、いちばん新しい日〈前日〉を落とした）
+    const newest = rest > 0 && !p.sort && !p.top && C.isTimeDim(((p.body || {}).rows || [])[0]);
+    rows = newest ? rows.slice(-limit) : rows.slice(0, limit);
+    return { m: { ...m, rows: rows.concat(other) }, rest, total: data.length, newest };
   }
 
   /** 上位 N で切った表（版 3.92.0）: 切った行を「その他（n 行）」の 1 行にまとめ、総計をその表の行の足し上げにする（表の中で数が合う）。
@@ -297,7 +299,7 @@
       const fit = kind === "heat" ? Math.max(2, Math.floor((H - 30) / 12)) : fitCount(kind, W, H);
       const t = trimRows(m0, p, fit);
       m = t.m;
-      if (t.rest) note = `${p.sort ? (p.sort === "desc" ? "大きい順" : "小さい順") + "に" : ""}${t.total - t.rest} / ${t.total} を描いています`;
+      if (t.rest) note = `${p.sort ? (p.sort === "desc" ? "大きい順" : "小さい順") + "に" : t.newest ? "新しい方の " : ""}${t.total - t.rest} / ${t.total} を描いています`;
     }
     // 凡例を描く高さ（列の段・値が 2 つ以上のときだけ。低いパネルでは出さない）
     const fm = serFmt(p.fmt, d.measures);

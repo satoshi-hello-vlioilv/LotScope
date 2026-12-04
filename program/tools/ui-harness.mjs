@@ -158,6 +158,18 @@ async function ltKindShow(p) {
   await p.evaluate(() => { const e = document.querySelector("#dbEditor .lt-purpose"); if (e) e.scrollIntoView({ block: "center" }); });
   await sleep(300);
 }
+// 縦に並べる型（版 3.140.0。layout.flow = "scroll"）: 同じ型のパネルを設備ごとに軒並み並べた 24 枚（数字 12 枚＋直近 14 日の棒 12 枚。約 2 画面分）
+const SCROLL_EQ = ["L-1", "CR1", "LS3", "ANF", "L-2", "DL2", "CR2", "TLV", "SL1", "CAL", "HOT", "XYZ"];
+export const SCROLL_LAYOUT = { rows: 15, flow: "scroll", panels: [
+  ...SCROLL_EQ.map((e, i) => ({ id: `k${i}`, x: (i % 4) * 3, y: Math.floor(i / 4), w: 3, h: 1, title: `${e} 前日`, visual: "kpi", source: "work", equips: [e],
+    period: { column: "@workday", kind: "yesterday" }, body: { rows: [], cols: [], measures: [{ agg: "lots" }] } })),
+  ...SCROLL_EQ.map((e, i) => ({ id: `c${i}`, x: (i % 3) * 4, y: 3 + Math.floor(i / 3) * 3, w: 4, h: 3, title: `${e} 直近 14 日の実績本数`, visual: "column", source: "work", equips: [e],
+    period: { column: "@workday", kind: "days", n: 14 }, body: { rows: [{ column: "@workday", part: "" }], cols: [], measures: [{ agg: "lots" }] }, fmt: { labels: "top" } }))] };
+async function toScroll(p, edit) {
+  await closeAll(p); await p.click("#tabDash"); await waitDash(p);
+  await p.evaluate((l) => { Dashboard._setLayout(l); Dashboard._say(""); }, SCROLL_LAYOUT); await sleep(500); await waitDash(p); await sleep(1500);   // 棒を描き終えるまで
+  if (edit && !(await p.$("#dashScreen.is-edit"))) { await p.click("[data-db-editmode]"); await sleep(400); }
+}
 // 組み合わせのグラフ（直近 14 日のロット数＝棒・重量の平均＝線〈右〉）と、設備ごとの組み合わせ（本数・速度の平均）
 const COMBO_LAYOUT = { rows: 8, panels: [
   { id: "combo", x: 0, y: 0, w: 7, h: 8, title: "", visual: "combo", source: "work", period: { column: "@workday", kind: "days", n: 14 }, body: { rows: [{ column: "@workday", part: "" }], cols: [], measures: [{ agg: "lots" }, { agg: "avg", column: "重量" }] },
@@ -930,6 +942,17 @@ export const STATES = [
   // 版 3.139.0: 組む所で長期推移の「見るもの」（② 数え方の頭の小さなカード 5 枚: 量・日量・直あたり・稼働日あたり・暦日あたり）を選ぶ所。前の版の割る数（期間の日数）の
   //   長期推移を開くと「暦日あたり」の実力に移る（dash-capkind）。稼働日あたりへ替えた所（dash-capkind-wday）。前の状態の続き
   ["dash-capkind", async (p) => { await toCapkind(p); }, "[data-next], [data-de-apply]"],
+  // 縦に並べる型（版 3.140.0）: 見ているとき（上の端）・編集（下の端の足す所）・画面 1 枚の型の編集（並べ方の切り替え）
+  ["dash-scroll", async (p) => { await toScroll(p, false); }, "[data-next], [data-db-scrolldown], [data-db-editmode]"],
+  ["dash-scroll-edit", async (p) => {
+    await toScroll(p, true);
+    await p.evaluate(() => { const g = document.querySelector("#dashGrid"); g.scrollTop = g.scrollHeight; }); await sleep(600); await waitDash(p); await sleep(1500);   // 見えてから引いた数を描き終えるまで
+  }, "[data-next], [data-db-addat], .db-cell"],
+  ["dash-fit-edit", async (p) => {      // 画面 1 枚の型の編集: 並べ方の切り替え（縦に並べる型から戻した形）
+    await closeAll(p); await p.click("#tabDash"); await waitDash(p);
+    await p.evaluate((l) => { Dashboard._setLayout(l); Dashboard._say(""); }, COMBO_LAYOUT); await sleep(500); await waitDash(p);
+    if (!(await p.$("#dashScreen.is-edit"))) { await p.click("[data-db-editmode]"); await sleep(400); }
+  }, "[data-next], [data-db-flow], .db-cell"],
   ["dash-capkind-wday", async (p) => {
     if (!(await p.$("#dbEditor .lt-purpose"))) await toCapkind(p);   // その状態だけでも撮れる（ui-check.mjs --states は状態ごとに新しい頁）
     await p.click('#dbEditor [data-de-ltkind="wday"]');

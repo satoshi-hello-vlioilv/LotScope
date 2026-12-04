@@ -368,7 +368,8 @@ fn list(rows: &[Value], settings: &[Value], who: &Who) -> Option<Answer> {
     Some((
         200,
         json!({"items": items, "login": who.login, "canEditCommon": who.common_ok, "canEditDefault": who.default_ok,
-               "standardId": standard_id, "cols": lc::GRID_COLS, "rowsRange": [lc::ROWS_MIN, lc::ROWS_MAX], "hidden": hidden}),
+               "standardId": standard_id, "cols": lc::GRID_COLS, "rowsRange": [lc::ROWS_MIN, lc::ROWS_MAX],
+               "scrollRows": lc::ROWS_SCROLL_MAX, "maxPanels": [lc::MAX_PANELS_FIT, lc::MAX_PANELS_SCROLL], "hidden": hidden}),
     ))
 }
 
