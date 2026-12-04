@@ -149,6 +149,10 @@ async function toCapkind(p) {
   await p.click('#dashGrid .db-p[data-id="ck"] [data-db-edit]'); await p.waitForSelector("#deFields .pv-f"); await waitDash(p); await sleep(900);
   await ltKindShow(p);
 }
+/** ダッシュボードの組む所を閉じ、編集を終える（変えた所は捨てる）。編集でなければ何もしない */
+async function leaveDashEdit(p) {
+  for (const sel of ["[data-de-cancel]", "[data-db-leave]", "[data-db-discard]"]) if (await p.$(sel)) { await p.click(sel); await sleep(300); }
+}
 /** 組む所の「見るもの」を画面の中ほどへ送る */
 async function ltKindShow(p) {
   await p.evaluate(() => { const e = document.querySelector("#dbEditor .lt-purpose"); if (e) e.scrollIntoView({ block: "center" }); });
@@ -932,7 +936,8 @@ export const STATES = [
     await sleep(500); await waitDash(p); await sleep(900); await ltKindShow(p);
   }, "[data-next], [data-de-apply]"],
   // 版 3.46.0: 稼働（ガント）と ABC 分析・換算係数のパネル
-  ["dash-ops", async (p) => { await p.evaluate((l) => Dashboard._setLayout(l), OPS_LAYOUT); await sleep(500); await waitDash(p); await sleep(600); }, "[data-next], [data-db-editmode]"],
+  // 前の dash-capkind・dash-capkind-wday は組む所を開いた編集のまま終わるので、組む所を閉じ・編集を終えてから（版 3.139.0。後の状態は見ているときから始める）
+  ["dash-ops", async (p) => { await leaveDashEdit(p); await p.evaluate((l) => Dashboard._setLayout(l), OPS_LAYOUT); await sleep(500); await waitDash(p); await sleep(600); }, "[data-next], [data-db-editmode]"],
   // 版 3.47.0: 組む所の ABC の品種（合金 × 調質 の組み合わせの札）
   // 版 3.51.0: ABC の段を A・B・C に限らない（線 4 本 → A〜E の 5 段）。パネルと、組む所の「ABC線」の段まで送った所
   ["dash-ops-ranks", async (p) => {
