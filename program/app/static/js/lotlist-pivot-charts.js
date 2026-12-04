@@ -695,9 +695,12 @@
       const dens = sums(rs, (q) => q.den), N = sumAll(nums), Dn = sumAll(dens);
       return { nums, dens, vals: nums.map((v, k) => (dens[k] > 0 ? v / dens[k] : null)), total: Dn > 0 ? N / Dn : null };
     }
-    const pastYears = [...new Set(data.map((n) => yearOf(numYm(n))).filter((y) => y < cy))].sort((a, b) => a - b);
-    const bars = pastYears.map((y) => {
+    // 過去の年: 期間の始めの年から去年まで全部（データの無い年も none の棒で場所を取る。版 3.138.0。利用者の不具合 2026-12-04:
+    //   データのある年だけを描いたので、直近 5 年にしても描く範囲が変わらなかった）。期間が無ければ答えの最初の年から
+    const y0 = pr && ymOf(pr.from) ? yearOf(ymOf(pr.from)) : yearOf(numYm(Math.min(...data)));
+    const bars = Array.from({ length: Math.max(0, cy - y0) }, (_, i) => y0 + i).map((y) => {
       const rs = rows.filter((r) => yearOf(ymOf(r.path[0])) === y);
+      if (!rs.length) return { kind: "past", year: y, label: label(y), months: 0, keys: [], none: true, nums: series.map(() => 0), vals: series.map(() => null), total: null };
       const months = Array.from({ length: 12 }, (_, i) => startOf(y) + i).filter(inSpan).length || 1;
       return { kind: "past", year: y, label: label(y), months, keys: rs.map((r) => r.path), ...bar(rs, months) };
     });
@@ -705,7 +708,7 @@
       const n = startOf(cy) + i, ym = numYm(n), rs = rows.filter((r) => ymOf(r.path[0]) === ym);
       bars.push({ kind: "month", ym, label: `${+ym.slice(5, 7)}月`, months: 1, keys: rs.map((r) => r.path), ...bar(rs, 1), future: n > refN, partial: n === partN });
     }
-    const cur = bars.filter((b) => b.kind === "month" && inSpan(ymNum(b.ym)) && (ratio || !b.partial)), past = bars.filter((b) => b.kind === "past");
+    const cur = bars.filter((b) => b.kind === "month" && inSpan(ymNum(b.ym)) && (ratio || !b.partial)), past = bars.filter((b) => b.kind === "past" && !b.none);
     const pastN = past.reduce((a, b) => a + b.months, 0);
     const avgOf = (bs, n) => {
       if (!bs.length) return null;
@@ -781,7 +784,9 @@
     bars.forEach((b, i) => {
       const cx = xOf(i), bw = bwOf(b), past = b.kind === "past", op = past ? 0.6 : 0.92;   // 過去の薄さ: 0.5 では薄い赤と薄い桃が近く見えた（採点 2026-12-longterm2 の 1 回目）
       const what = past ? (cap ? `${b.label}（${b.months} か月の合計から）` : `${b.label}の月平均（${b.months} か月）`) : b.label;
-      if (group) {      // 設備の実力で系列が 2 つ以上: 並べる（率は足せない）
+      // データの無い過去の年（期間の中）: 棒の場所に薄い「なし」（期間の年の数が見える。0 の棒と見分ける）
+      if (b.none) g += `<text x="${cx}" y="${yOf(0) - 5}" text-anchor="middle" class="pv-ax lt-none"><title>${esc(b.label)}: 期間の中ですが、データがありません</title>${esc(fitW("なし", Math.max(gw - 2, 16)))}</text>`;
+      else if (group) {      // 設備の実力で系列が 2 つ以上: 並べる（率は足せない）
         const sw = bw / series.length;
         series.forEach((q, k) => {
           const v = b.vals[k]; if (v == null) return;
@@ -802,7 +807,7 @@
         if (b.total && (cap || LBL.top || !LBL.inside)) vls.push({ x: cx, y: yOf(b.total) - 5, t: vt(b.total) });
       }
       // 目盛りの名前: 月の数の足りない年は「（9か月）」・途中の月は「（途中）」。入らなければ「※」にして、下の知らせで言う
-      const extra = past && b.months < 12 ? `（${b.months}か月）` : b.partial ? "（途中）" : "";
+      const extra = past && !b.none && b.months < 12 ? `（${b.months}か月）` : b.partial ? "（途中）" : "";
       let tick = b.label + extra;
       if (extra && textW(tick) > gw - 2) { tick = `${b.label}※`; foot.push(past ? `※ ${b.label}は ${b.months} か月の${cap ? "合計から" : "月平均"}` : `※ ${b.label}は途中`); }
       // 年の名が入らなければ下 2 桁（2024年 → 24年。「202…」と切らない）
@@ -858,6 +863,9 @@
       g += `<rect x="${bx}" y="${ly}" width="${tw}" height="${bh}" rx="4" class="lt-avgbox" stroke="${l.color}"/>` + tx;
     });
     // 棒の上の数が平均線に掛かるなら、数を線の上へ（字の上を線が通らない。採点 2026-12-longterm2 の 2 回目: 1536・1280 で「144.4」の上を緑の破線が通った）
+    // 棒の上の数: どれかが 1 本の幅に入らなければ、どの棒にも描かない（隣の数と重ねない・一部の棒だけに数があると特別に見える。
+    //   版 3.138.0: 直近 5 年で棒が増え、1280 の小さいパネルで「152.3154.79」と重なった。数は棒の札〈マウスを乗せる〉で見える）
+    if (vls.some((v) => textW(v.t, AXPX(), 700) > gw - 2)) vls.length = 0;
     const drawn = lines.map((l) => ({ y: yOf(l.v), x0: l.x0, x1: l.x1 || W - pr }));
     vls.forEach((v) => {
       const hw = textW(v.t, AXPX(), 700) / 2 + 2;

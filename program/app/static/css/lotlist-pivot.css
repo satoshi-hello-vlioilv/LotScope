@@ -223,6 +223,7 @@
 .lt-avgbox{fill:#fff;fill-opacity:.94;stroke-width:1.2}
 .lt-avgt{font-size:11.5px;font-weight:700}
 .lt-future{fill:#8995a0}
+.lt-none{fill:#66727e;font-size:11px}
 /* サンキー図の節の名前（帯の上でも読めるよう白い縁） */
 .pv-sk{paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round;font-weight:700;fill:#33414e}
 /* ★を付けたが先の置き場の★に負けている組み方（版 3.49.0） */

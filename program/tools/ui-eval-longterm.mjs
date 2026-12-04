@@ -15,6 +15,9 @@
 // ⑧ 決めた形（版 3.137.0。採点「長期推移の残りの指摘」〈2026-12-longterm2〉2 回目の J）: 合計・全体で見ている間の言葉は、高い図（長期推移）も
 //    低い図（設備ごと）も添え書きの行（.db-psub）の中／積み上げの 8 色は見分けやすい（OKLab の色合いの距離がどの 2 色も 0.05 より大きい）・
 //    同じ設備は上のパネルと右下のパネルで同じ色／棒の上の数の字に平均線が掛からない／設備の実力は 1〜5 月にも棒がある（場面 TPA_UI_HISTORY=1）
+// ⑨ 版 3.138.0（利用者の不具合 2026-12-04）: 期間を直近 5 年にすると過去の年の目盛りが 4 つ（直近 3 年は 2 つ。データの無い年も「なし」で場所を取る・
+//    「（0か月）」と出さない）／見出しに式を出さない値は、自動の題・凡例・図の字に「÷」が出ない（出す値には出る）／
+//    組む所で新しく式（÷1000）を当てた値は、見出しの「出さない」が既定
 // 全部合えば終了コード 0。場面は過去の作業実績を足した形（TPA_UI_HISTORY=1。この道具が自分で付ける。tests/ui_window_scene.py の add_work_history）
 process.env.TPA_UI_HISTORY = "1";
 const { launch, sleep, parseView, waitDash, LONGTERM_LAYOUT } = await import("./ui-harness.mjs");
@@ -30,7 +33,7 @@ const near = (a, b) => a != null && b != null && Math.abs(a - b) <= Math.max(0.0
 const chartNow = (p, id) => p.evaluate((sel) => {
   const el = document.querySelector(sel); if (!el) return null;
   const keys = [...el.querySelectorAll(".lt-bar[data-dr]")].map((r) => JSON.parse(r.dataset.dr));
-  return { keys, past: el.querySelectorAll(".lt-bar.is-past").length, ticks: [...el.querySelectorAll("svg text.pv-ax")].map((t) => t.textContent),
+  return { keys, past: el.querySelectorAll(".lt-bar.is-past").length, ticks: [...el.querySelectorAll("svg text.pv-ax:not(.lt-none)")].map((t) => t.textContent), none: el.querySelectorAll("svg text.lt-none").length,
     grp: [...el.querySelectorAll("svg .lt-grp")].map((t) => t.textContent), avg: [...el.querySelectorAll("svg line.lt-avg")].map((l) => l.getAttribute("class")),
     legend: [...el.querySelectorAll(".pv-legend > *, .pv-lg > *")].map((x) => x.textContent.trim()).filter(Boolean) };
 }, P(id));
@@ -184,6 +187,39 @@ try {
       await setFmt(p, "lt", { lt: { avg: "none" } });
       c = await chartNow(p, "lt");
       check("⑤ 平均線「なし」で線が消える", !c.avg.length, c.avg);
+    }
+    // ⑨ 期間の年の数・見出しの式（最初の大きさだけ）
+    if (view === VIEWS[0]) {
+      const layOf = (f) => { const l = JSON.parse(JSON.stringify(LONGTERM_LAYOUT)); f(l.panels.find((x) => x.id === "lt")); return l; };
+      const setLay = async (l) => { await p.evaluate((x) => Dashboard._setLayout(x), l); await sleep(500); await waitDash(p); await sleep(700); };
+      const pastTicks = async () => (await chartNow(p, "lt")).ticks.filter((t) => /^\d{2,4}年/.test(t));
+      for (const n of [3, 5]) {
+        await setLay(layOf((x) => { x.period.n = n; }));
+        const t = await pastTicks();
+        const lm = await p.evaluate(() => { const a = Dashboard._state().answers.lt; return [...new Set((a.cells || []).filter((c) => c.r.length === 1).map((c) => c.r[0].slice(0, 4)))].filter((y) => +y < new Date().getFullYear()).length; });
+        const none = (await chartNow(p, "lt")).none;
+        check(`⑨ 直近 ${n} 年: 過去の年の目盛りが ${n - 1} つ（${t.join("・")}）・データの無い ${none} 年は「なし」・「0か月」と出さない`, t.length === n - 1 && none === n - 1 - lm && !t.some((x) => /0か月/.test(x)), { t, none, dataYears: lm });
+      }
+      const texts = () => p.evaluate((sel) => { const el = document.querySelector(sel);
+        return { title: el.querySelector(".db-ph h3")?.textContent || "", legend: [...el.querySelectorAll(".pv-legend > *")].map((x) => x.textContent).join("｜"), svg: [...el.querySelectorAll("svg text, svg title")].map((x) => x.textContent).join("｜") }; }, P("lt"));
+      await setLay(layOf((x) => { x.title = ""; x.body.cols = []; }));
+      const hid = await texts();
+      check(`⑨ 式を出さない値: 題「${hid.title}」・凡例「${hid.legend.slice(0, 60)}」・図の字に「÷」が無い`, /重量の合計/.test(hid.title) && /重量の合計/.test(hid.legend) && ![hid.title, hid.legend, hid.svg].some((x) => /÷/.test(x)), hid);
+      await setLay(layOf((x) => { x.title = ""; x.body.cols = []; delete x.body.measures[0].hideExpr; }));
+      const shownX = await texts();
+      check(`⑨ 式を出す値: 題「${shownX.title}」・凡例に「÷1000」が出る`, /÷1000/.test(shownX.title) && /÷1000/.test(shownX.legend), shownX);
+      // 組む所で新しく式を当てる → 見出しは「出さない」が既定
+      await setLay(layOf((x) => { x.title = ""; x.body.cols = []; delete x.body.measures[0].expr; delete x.body.measures[0].hideExpr; }));
+      if (!(await p.$("#dashScreen.is-edit"))) { await p.click("[data-db-editmode]"); await sleep(300); }
+      await p.focus(P("lt")); await p.keyboard.press("Enter");
+      await p.waitForSelector("#deFields .pv-f"); await waitDash(p); await sleep(300);
+      const CIN = "#dbEditor [data-pc-in=\"0\"]";
+      await p.evaluate((s) => { const pn = document.querySelector(s)?.closest(".de-pane"); if (pn && pn.hidden) document.querySelector(`[data-de-pane="${pn.dataset.pane}"]`)?.click(); }, CIN);
+      await p.fill(CIN, ""); await p.type(CIN, "÷1000"); await sleep(1300); await waitDash(p); await sleep(500);
+      const def = await p.evaluate(() => ({ on: document.querySelector('#dbEditor [data-pc-head="1"][data-pc-hi="0"]')?.getAttribute("aria-checked"),
+        title: document.querySelector('#dashGrid .db-p[data-id="lt"] .db-ph h3')?.textContent || "" }));
+      check(`⑨ 新しく式を当てた値は、見出しの「出さない」が既定（題「${def.title}」）`, def.on === "true" && !/÷/.test(def.title), def);
+      await p.click("[data-de-cancel]").catch(() => {}); await sleep(300);
     }
     await p.context().close();
   }
