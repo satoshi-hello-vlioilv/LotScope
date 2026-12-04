@@ -1483,19 +1483,31 @@ export const STATES = [
     if (await p.$(".tpa-menu")) { await p.keyboard.press("Escape"); await sleep(150); }
     const kind = { drill: "table", "drill-chart": "chart", "drill-kpi": "kpi" }[name];
     if (await p.evaluate(() => typeof window.__drillGo === "function")) { await p.evaluate((k) => window.__drillGo(k), kind); await sleep(900); return; }
-    if (kind === "chart" && await p.$("#dashDrill")) { await p.keyboard.press("Escape"); await sleep(300); }
+    if (kind !== "table" && await p.$("#dashDrill")) { await p.evaluate(() => window.DashDrill?.closeAll()); await sleep(300); }   // 版 3.141.0: 明細は画面いっぱいの窓なので、閉じてから押す
     const sel = { table: '#dashGrid .db-p[data-id="board"] tbody tr:first-child td.db-lots', chart: '#dashGrid .db-p[data-id="wipClass"] svg [data-dr*="保留"]', kpi: '#dashGrid .db-p[data-id="wipTotal"] .dp-num' }[kind];
     const el = await p.$(sel); if (el) await el.click().catch(() => {});
     await p.waitForSelector("#dashDrill .dd-t, #dashDrill .dd-msg.is-no", { timeout: 8000 }).catch(() => {}); await sleep(600);
   }, "[data-next], [data-db-editmode]"]),
+  // 版 3.141.0（明細の分析。画面いっぱいの窓）: drill-tree … 合わせた表の L-1 の仕掛ロット数の明細を、勧めの列 2 つで階層に分け、1 つ目の節を開いて
+  // 2 つ目の節を選んだ所（下に、選んだ節の明細の行）・drill-more … drill-tree の 1 つ目の節で「この中で分析 ›」を押し、残りの段で分けた所（パンくずが 2 段）
+  ["drill-tree", async (p) => {
+    if (await p.evaluate(() => typeof window.__drillTree === "function")) { await p.evaluate(() => window.__drillTree()); await sleep(900); return; }
+    await p.evaluate(() => window.DashDrill?.closeAll()); await sleep(300);
+    { const el = await p.$('#dashGrid .db-p[data-id="board"] tbody tr:first-child td.db-lots'); if (el) await el.click().catch(() => {}); }
+    await p.waitForSelector("#dashDrill .dd2-sb", { timeout: 8000 }).catch(() => {});
+    for (let i = 0; i < 2; i++) {
+      const b = await p.$("#dashDrill .dd2-sb"); if (!b) break;
+      await b.click().catch(() => {});
+      await p.waitForFunction((n) => (window.DashDrill?._state().group || []).length === n && !window.DashDrill._state().tabs[0].loading, i + 1, { timeout: 8000 }).catch(() => {});
+    }
+    const car = await p.$("#dashDrill .dd2-node .dd2-car"); if (car) { await car.click().catch(() => {}); await sleep(200); }
+    const kid = await p.$('#dashDrill .dd2-node[aria-level="2"]'); if (kid) await kid.click({ position: { x: 60, y: 14 } }).catch(() => {});
+    await p.waitForFunction(() => !window.DashDrill?._state().tabs[0].loading, null, { timeout: 8000 }).catch(() => {}); await sleep(600);
+  }, "[data-next], [data-db-editmode]"],
   ["drill-more", async (p) => {
     if (await p.evaluate(() => typeof window.__drillMore === "function")) { await p.evaluate(() => window.__drillMore()); await sleep(900); return; }
-    await p.evaluate(() => window.DashDrill?.closeAll()); await sleep(300);
-    for (let i = 1; i <= 5; i++) {
-      const el = await p.$(`#dashGrid .db-p[data-id="board"] tbody tr:nth-child(${i}) td.db-lots`); if (el) await el.click().catch(() => {});
-      await sleep(500);
-    }
-    await p.waitForSelector("#dashDrill .dd-t", { timeout: 8000 }).catch(() => {}); await sleep(700);
+    const go = await p.$("#dashDrill .dd2-node .dd2-go"); if (go) await go.click().catch(() => {});
+    await p.waitForFunction(() => (window.DashDrill?._state().depth || 0) >= 1 && !window.DashDrill._state().tabs[0].loading, null, { timeout: 8000 }).catch(() => {}); await sleep(700);
   }, "[data-next], [data-db-editmode]"],
   ["drill-off", async (p) => {
     await p.evaluate(() => { window.__drillClose?.(); window.DashDrill?.closeAll(); }); await closeAll(p);

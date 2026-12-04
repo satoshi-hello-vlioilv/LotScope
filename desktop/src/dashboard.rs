@@ -1369,7 +1369,25 @@ pub fn drill(cx: &Ctx, body: &[u8]) -> Option<(u16, Value)> {
         sort,
         offset: num("offset", 0),
         limit: num("limit", 500),
+        ..Default::default()
     };
+    // 再分析（版 3.141.0）: 明細の中を押して絞った所（path）・階層に分ける列（group）・数え方（val）
+    let col_of = |v: &Value| pivot::DrillCol { column: s_or(v.get("column")).chars().take(200).collect(), part: s_or(v.get("part")) };
+    dr.path = arr(d.get("path"))
+        .iter()
+        .take(32)
+        .filter(|v| v.is_object())
+        .map(|v| pivot::DrillCond { col: col_of(v), value: json_str(&v["value"]) })
+        .filter(|c| !c.col.column.is_empty())
+        .collect();
+    dr.group = arr(d.get("group")).iter().filter(|v| v.is_object()).map(col_of).filter(|c| !c.column.is_empty()).take(pivot::DRILL_GROUP_MAX).collect();
+    if let Some(v) = d.get("val").filter(|v| v.is_object()) {
+        let agg = s_or(v.get("agg"));
+        dr.val = pivot::DrillVal {
+            agg: if ["count", "lots", "sum", "avg"].contains(&agg.as_str()) { agg } else { "count".into() },
+            column: s_or(v.get("column")),
+        };
+    }
     let no = |why: &str| Some((200, json!({"unsupported": why})));
     let vis = s_or(p.get("visual"));
     if OPS_VISUALS.contains(&vis.as_str()) {
@@ -1519,6 +1537,10 @@ pub fn drill(cx: &Ctx, body: &[u8]) -> Option<(u16, Value)> {
     if dr.keep.is_some() {
         conds.push(json!({"what": "行", "value": "その他（上位に入らなかった行）", "from": "cell"}));
     }
+    for c in &dr.path {
+        let what = if c.col.column == pivot::DRILL_PART_COL { "ファイル（設備）".to_string() } else { c.col.column.clone() };
+        conds.push(json!({"what": what, "value": if c.value.is_empty() { "（空）".to_string() } else { c.value.clone() }, "from": "path"}));
+    }
     // 組みに使った列（明細の列で先に並べる）
     let mut used: Vec<String> = vec![];
     let mut use_col = |c: &str| {
@@ -1554,7 +1576,8 @@ pub fn drill(cx: &Ctx, body: &[u8]) -> Option<(u16, Value)> {
             "columns": x["columns"], "rows": x["rows"], "multi": x["multi"], "offset": x["offset"], "total": x["total"], "lots": x["lots"],
             "parts": x["parts"], "lotsBy": a["lotsBy"], "sourceName": a["sourceName"], "source": s_or(q.get("source")),
             "measure": m, "check": {"cell": cell_v, "raw": raw_v, "again": again_v, "same": same, "rows": x["total"], "lots": x["lots"]},
-            "used": used, "conds": conds, "notes": notes, "now": a["now"],
+            "used": used, "conds": conds, "notes": notes, "now": a["now"], "all": x.get("all").cloned().unwrap_or(x["total"].clone()),
+            "tree": x.get("tree").cloned().unwrap_or(Value::Null),
         }),
     ))
 }

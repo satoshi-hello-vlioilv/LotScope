@@ -1224,23 +1224,9 @@ body.de-sizing{user-select:none;cursor:col-resize}
 #dashGrid .dp-kpi.is-pair:has(.dd-src){background:none}
 #dashGrid .dp-kv:has(.dd-src){background:rgba(224,138,0,.16);border-radius:6px}
 /* 面 */
-.dd{position:fixed;z-index:30;display:flex;flex-direction:column;background:var(--surface);border:1px solid #c9d3de;border-radius:var(--radius);box-shadow:0 10px 30px rgba(15,30,50,.2);box-sizing:border-box;overflow:hidden;font-size:13px;color:var(--ink)}
-.dd-strip{display:flex;align-items:flex-end;gap:8px;flex:none;height:38px;padding:0 8px 0 12px;background:#eef2f6;border-bottom:1px solid #d6dee6;white-space:nowrap;min-width:0;overflow:hidden}
-.dd-strip > .dd-lab,.dd-strip > .dd-srcname,.dd-strip > .dd-temp,.dd-strip > .dd-all,.dd-strip > .dd-sp{align-self:center}
 .dd-lab{font-size:13px;color:#1f2d3a}
-.dd-srcname{font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;background:#fff;border:1px solid #d6dee6;color:#3e4f60}
-.dd-tabs{display:flex;align-items:flex-end;gap:2px;flex:none}
-.dd-tab{display:inline-flex;align-items:center;height:31px;border:1px solid #d6dee6;border-bottom:none;border-radius:7px 7px 0 0;background:#f7f9fb;white-space:nowrap}
-.dd-tab.is-on{background:#fff;box-shadow:inset 0 3px 0 #e08a00;height:32px;margin-bottom:-1px}
-.dd-tabb{height:100%;padding:0 4px 0 10px;border:0;background:none;font:inherit;font-size:12.5px;font-weight:700;color:#3e4f60;cursor:pointer;white-space:nowrap}
-.dd-tab.is-on .dd-tabb{color:#1f2d3a}
-.dd-tabx{width:22px;height:22px;margin-right:4px;border:0;border-radius:4px;background:none;font:inherit;font-size:14px;color:#5d6b78;cursor:pointer}
-.dd-tabx:hover{background:#e4e9ef;color:#1f2d3a}
-.dd-more{align-self:center;height:26px;padding:0 9px;border:1px solid #c9d3de;border-radius:6px;background:#fff;font:inherit;font-size:12px;font-weight:700;color:#3e4f60;cursor:pointer;white-space:nowrap}
 .dd-sp{flex:1}
 .dd-temp{font-size:12px;color:#5d6b78;flex:none}
-.dd-all{height:26px;padding:0 10px;border:1px solid #c9d3de;border-radius:6px;background:#fff;font:inherit;font-size:12px;font-weight:700;color:#3e4f60;cursor:pointer;white-space:nowrap;flex:none;margin-left:6px}
-.dd-all:hover{border-color:#a3322a;color:#a3322a}
 .dd-in{flex:1;min-height:0;display:flex;flex-direction:column;gap:6px;padding:8px 12px 10px;overflow:hidden}
 .dd-ttl{display:flex;align-items:center;gap:10px;flex:none;white-space:nowrap;min-width:0}
 .dd-ttl h2{margin:0;font-size:16px;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -1254,19 +1240,6 @@ body.de-sizing{user-select:none;cursor:col-resize}
 /* この数の範囲（押したセルの行・列）と、組みに使った列は藍（版 3.127.0。前は橙で、押したパネルの縁・押したセルの橙と同じ色に 2 つの意味があった。
    橙は「押した所」だけ） */
 .dd-c.is-cell{border-color:#a9bfdc;background:#edf3fb}.dd-c.is-cell i{background:#d3e0f1;color:#23466f}
-.dd-inb{height:26px;padding:0 9px;border:1px solid #c9d3de;border-radius:6px;background:#fff;font:inherit;font-size:12px;font-weight:700;color:#3e4f60;cursor:pointer;flex:none}
-.dd-inb[aria-expanded="true"]{border-color:var(--h-input);color:var(--h-input)}
-.dd-inner{flex:none;border:1px solid #d6dee6;border-radius:8px;padding:6px 8px;background:#fbfcfd}
-.dd-ih{display:flex;align-items:center;gap:8px;margin-bottom:4px}.dd-ih select{height:26px;font:inherit;font-size:12.5px}.dd-ih small{color:#5d6b78}
-.dd-ix{width:24px;height:24px;border:0;background:none;font-size:15px;color:#5d6b78;cursor:pointer}
-.dd-il{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:3px 12px}
-.dd-iv{display:grid;grid-template-columns:minmax(0,1fr) 70px 46px;align-items:center;gap:6px;height:24px;padding:0 4px;border:0;border-radius:4px;background:none;font:inherit;font-size:12.5px;text-align:left;cursor:pointer}
-.dd-iv:hover{background:#eef3f8}
-.dd-iname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dd-ibar{height:8px;border-radius:2px;background:#e6ebf0;overflow:hidden}.dd-ibar i{display:block;height:100%;background:#7f9bb8}
-.dd-iv b{text-align:right;font-variant-numeric:tabular-nums}
-.dd-irest{font-size:12px;color:#5d6b78;align-self:center}
-.dd-picked{flex:none;font-size:12.5px;color:#3e4f60}.dd-pickx{margin-left:6px;height:22px;border:1px solid #c9d3de;border-radius:5px;background:#fff;font:inherit;font-size:12px;cursor:pointer}
 .dd-tbox{position:relative;flex:0 1 auto;min-height:0;display:flex;flex-direction:column;min-width:0}
 .dd-tw{overflow:auto;border:1px solid #dbe2ea;border-bottom:0;border-radius:8px 8px 0 0;background:#fff}
 /* 横の送りは下の細い送り棒（.dd-hbar）で見せるので、元の横の送り棒は出さない（2 本にしない。縦は元のまま） */
@@ -1297,6 +1270,111 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .dd-wait{font-size:12px;color:#5d6b78}
 .dd-msg{margin:8px 0;font-size:13.5px;color:#3e4f60}.dd-msg.is-err{color:#9b1c1c}
 .dd-msg.is-no{padding:10px 12px;border:1px solid #e6c98f;border-radius:8px;background:#fff8e8;color:#3d2c08;line-height:1.6}
+/* 明細の分析（版 3.141.0）: 画面いっぱいの窓。左に明細の列・真ん中に分けて数えた階層・下（右）に明細の行。
+   置き場は格子の名前（f: 列・s: 分ける／数える・t: 階層・r: 明細の行）。採点 2026-12-drill2 の B「左右」（階層の右に明細の行） */
+body.dd2-on{overflow:hidden}
+.dd2{position:fixed;inset:0;z-index:40;background:rgba(20,32,46,.42);display:flex;padding:14px;box-sizing:border-box;font-size:13px;color:var(--ink)}
+.dd2-box{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--surface);border-radius:12px;box-shadow:0 18px 48px rgba(10,20,35,.35);overflow:hidden}
+.dd2-hd{display:flex;align-items:center;gap:10px;flex:none;min-height:52px;padding:6px 10px 6px 16px;background:#eef2f6;border-bottom:1px solid #d6dee6;white-space:nowrap;min-width:0}
+.dd2-lab{font-size:15px;color:#1f2d3a}
+.dd-srcname{font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;background:#fff;border:1px solid #d6dee6;color:#3e4f60;flex:none}
+.dd2-close{height:32px;padding:0 14px;border:1px solid #c9d3de;border-radius:7px;background:#fff;font:inherit;font-size:13px;font-weight:800;color:#3e4f60;cursor:pointer;flex:none}
+.dd2-close:hover{border-color:#a3322a;color:#a3322a}
+/* パンくず: 押すとその段へ戻る。いまの段は橙の下線（押した数の印と同じ色） */
+.dd2-crumbs{display:flex;align-items:center;gap:2px;min-width:0;overflow-x:auto;scrollbar-width:thin;flex:0 1 auto}
+.dd2-cr{display:inline-flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;height:42px;padding:0 10px;border:1px solid transparent;border-radius:7px;background:none;font:inherit;text-align:left;cursor:pointer;flex:none;max-width:260px}
+.dd2-cr small{font-size:11px;font-weight:700;color:#5d6b78;line-height:1.2;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.dd2-cr b{font-size:13.5px;color:#23466f;line-height:1.25;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.dd2-cr i{font-style:normal;font-size:11px;color:#5d6b78;line-height:1.2;font-variant-numeric:tabular-nums}
+.dd2-cr > span{display:flex;align-items:baseline;gap:6px;max-width:100%;min-width:0}
+.dd2-cr b{flex:0 1 auto}
+.dd2-cr i{flex:none}
+.dd2-cr:hover:not(.is-on):not(:disabled){background:#fff;border-color:#c9d3de}
+.dd2-cr.is-on{background:#fff;border-color:#e3b25a;box-shadow:inset 0 -3px 0 #e08a00;cursor:default}
+.dd2-cr.is-on b{color:#1f2d3a}
+.dd2-sep{color:#8a98a6;font-size:16px;flex:none}
+/* 中 */
+.dd2-main{flex:1;min-height:0;display:grid;gap:10px;padding:10px 12px 12px;grid-template-columns:232px minmax(468px,.78fr) minmax(0,1.45fr);grid-template-rows:auto minmax(0,1fr);grid-template-areas:"f s s" "f t r"}
+/* 階層の表は中身の高さまで（空いた枠を見せない。多いときは柱の高さで止めて中を送る） */
+.dd2-tree{align-self:start;max-height:100%}
+.dd2-ana{display:contents}
+.dd2-fields{grid-area:f}.dd2-setup{grid-area:s}.dd2-tree{grid-area:t}.dd2-rows{grid-area:r}
+.dd2-fields,.dd2-tree,.dd2-rows{min-height:0;min-width:0;border:1px solid #d6dee6;border-radius:10px;background:#fff}
+.dd2-rows{display:flex}.dd2-rows .dd-in{flex:1;min-width:0}
+/* 明細の列（左） */
+.dd2-fields{display:flex;flex-direction:column;background:#f7f9fb;overflow:hidden}
+.dd2-fh{display:flex;align-items:baseline;gap:6px;padding:9px 12px 4px;flex:none}.dd2-fh small{color:#5d6b78;font-size:12px}
+.dd2-fq{margin:2px 10px 6px;height:30px;padding:0 9px;border:1px solid #c9d3de;border-radius:7px;font:inherit;font-size:13px;flex:none;min-width:0}
+.dd2-fl{list-style:none;margin:0;padding:0 6px 8px;overflow:auto;flex:1;min-height:0;background:linear-gradient(#f7f9fb 30%,rgba(247,249,251,0)) top,linear-gradient(rgba(247,249,251,0),#f7f9fb 70%) bottom,radial-gradient(farthest-side at 50% 0,rgba(31,45,58,.18),rgba(31,45,58,0)) top,radial-gradient(farthest-side at 50% 100%,rgba(31,45,58,.18),rgba(31,45,58,0)) bottom;background-repeat:no-repeat;background-size:100% 28px,100% 28px,100% 10px,100% 10px;background-attachment:local,local,scroll,scroll}
+/* 上と下に続く列があると、その端に薄い影（送れると分かる） */
+.dd2-f{display:flex;align-items:center;gap:6px;padding:4px 4px 4px 8px;margin:0 0 2px;border:1px solid transparent;border-radius:7px;cursor:grab;user-select:none}
+.dd2-f:hover{background:#fff;border-color:#c9d3de}
+.dd2-f > span{display:flex;flex-direction:column;min-width:0;flex:1}
+.dd2-f b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dd2-f.is-on b{color:#2b5d34}
+.dd2-k{font-size:11px;font-weight:700;color:#5d6b78;white-space:nowrap}
+.dd2-k::before{content:"";display:inline-block;width:7px;height:7px;border-radius:2px;margin-right:4px;vertical-align:0;background:#9aa8b6}
+.dd2-k.is-date::before{background:#7a5bb5}.dd2-k.is-num::before{background:#c06a1b}.dd2-k.is-text::before{background:#3f6591}
+.dd2-fadd{width:26px;height:26px;border:1px solid #c9d3de;border-radius:6px;background:#fff;font:inherit;font-size:15px;font-weight:800;color:#2b5d34;cursor:pointer;flex:none}
+.dd2-fadd:disabled{opacity:.35;cursor:default}
+.dd2-fadd:not(:disabled):hover{background:#e7f3ea;border-color:#7fae8a}
+.dd2-fn{margin:0;padding:6px 12px 8px;border-top:1px solid #e3e9ef;font-size:12px;color:#5d6b78}
+.dd2-none{margin:4px 12px 8px;font-size:12px;color:#5d6b78}
+/* 分ける・数える（上の帯） */
+.dd2-setup{display:flex;flex-direction:column;gap:6px;min-width:0}
+.dd2-sl{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
+.dd2-sl .pv-w{display:inline-flex;flex-direction:column;width:62px;font-size:13px;font-weight:800;color:#2c3a48;flex:none;line-height:1.15}
+.dd2-sl .pv-w small{font-size:11px;font-weight:700;color:#5d6b78}
+.dd2-slot{display:flex;align-items:center;gap:6px;min-height:38px;padding:3px 6px;flex:0 1 auto;min-width:240px;border:1.5px dashed #b8c6d4;border-radius:9px;background:#fbfcfd;box-sizing:border-box}
+.dd2-slot.is-v{min-width:0}
+.dd2-slot .pv-chip{height:30px}
+.dd2-slot .pv-chip select{height:24px;font:inherit;font-size:12.5px;font-weight:700;margin-left:4px;border:1px solid rgba(255,255,255,.5);border-radius:5px;background:#fff;color:#1f2d3a}
+.dd2-slot .pv-chip select:first-child{margin-left:0}
+.dd2-lv{font-style:normal;display:inline-grid;place-items:center;width:17px;height:17px;margin-right:4px;border-radius:50%;background:#2b5d34;color:#fff;font-size:11px;font-weight:800}
+.dd2-ph{font-size:12.5px;color:#5d6b78;padding:0 6px}
+.dd2-sug{display:inline-flex;align-items:center;gap:5px;min-width:0;flex-wrap:wrap}
+.dd2-sug small{font-size:12px;color:#5d6b78}
+.dd2-sb{height:28px;padding:0 9px;border:1px dashed #8fb59a;border-radius:7px;background:#fff;font:inherit;font-size:12.5px;font-weight:700;color:#2b5d34;cursor:pointer;white-space:nowrap}
+.dd2-sb:hover{background:#e7f3ea;border-style:solid}
+.dd2-sl > select{height:30px;font:inherit;font-size:12.5px}
+.dd2-all{height:28px;padding:0 10px;white-space:nowrap}
+/* 階層の表 */
+.dd2-tree{display:flex;flex-direction:column;overflow:hidden;--tcols:minmax(96px,1fr) minmax(28px,.7fr) 64px 56px 124px}
+.dd2-tree.has-lots{--tcols:minmax(96px,1fr) minmax(28px,.7fr) 64px 56px 56px 124px}
+.dd2-tree.no-n{--tcols:minmax(96px,1fr) minmax(28px,.7fr) 64px 124px}
+.dd2-tree.no-n.has-lots{--tcols:minmax(96px,1fr) minmax(28px,.7fr) 64px 56px 124px}
+.dd2-th,.dd2-node{display:grid;grid-template-columns:var(--tcols);align-items:center;gap:10px;padding:0 10px}
+.dd2-th{flex:none;height:32px;background:#f3f6f9;border-bottom:1px solid #d6dee6;font-size:12px;font-weight:800;color:#3e4f60;white-space:nowrap}
+.dd2-th > span:first-child{grid-column:1 / span 2;overflow:hidden;text-overflow:ellipsis}
+.dd2-thv,.dd2-thn{text-align:right}
+.dd2-tb{flex:1;min-height:0;overflow:auto}
+.dd2-node{height:32px;border-bottom:1px solid #eef1f4;cursor:pointer;outline:none}
+.dd2-node:hover{background:#f4f8fd}
+.dd2-node:focus-visible{box-shadow:inset 0 0 0 2px var(--h-input)}
+.dd2-node.is-sel{background:#e5eefa;box-shadow:inset 4px 0 0 #3f6591}
+.dd2-node.is-other{cursor:default;color:#5d6b78}
+.dd2-nk{display:flex;align-items:center;gap:4px;min-width:0;padding-left:calc(var(--lv,0) * 22px)}
+.dd2-car{width:22px;height:22px;border:0;border-radius:5px;background:none;font:inherit;font-size:13px;color:#3e4f60;cursor:pointer;flex:none}
+.dd2-car:hover{background:#dde6f0}
+.dd2-car0{width:22px;flex:none}
+.dd2-kt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
+.dd2-node[aria-level="1"] .dd2-kt{font-weight:800}
+.dd2-bar{height:12px;border-radius:3px;background:#edf1f5;overflow:hidden}.dd2-bar i{display:block;height:100%;background:#6f8fb3;border-radius:3px}
+.dd2-node[aria-level="2"] .dd2-bar i{background:#8faacb}.dd2-node[aria-level="3"] .dd2-bar i,.dd2-node[aria-level="4"] .dd2-bar i{background:#adc2da}
+.dd2-nv,.dd2-nn{text-align:right;font-variant-numeric:tabular-nums}
+.dd2-nn{color:#5d6b78;font-size:12.5px}
+.dd2-ng{display:flex;justify-content:flex-end}
+.dd2-go{height:26px;padding:0 8px;border:1px solid transparent;border-radius:6px;background:none;font:inherit;font-size:12.5px;font-weight:700;color:#6b7a88;cursor:pointer;white-space:nowrap}
+/* 「この中で分析」は指を置いた行・選んだ行・手前の行だけ橙で強く（全部の行に橙を並べない） */
+.dd2-node:hover .dd2-go,.dd2-node.is-sel .dd2-go,.dd2-node:focus-within .dd2-go,.dd2-go:focus-visible{border-color:#e3b25a;background:#fff8ec;color:#7a4a00;font-weight:800}
+.dd2-go:hover{background:#ffe9c4;border-color:#e08a00}
+.dd2-tf{display:flex;align-items:baseline;gap:8px;flex:none;height:32px;box-sizing:border-box;padding:7px 12px 0;border-top:1px solid #d6dee6;background:#eef2f6;font-weight:800;white-space:nowrap;overflow:hidden}
+.dd2-tf span{margin-left:auto;font-size:12px;font-weight:700;color:#5d6b78;overflow:hidden;text-overflow:ellipsis}
+.dd2-empty{margin:auto;max-width:560px;padding:20px;text-align:center;color:#3e4f60}
+.dd2-empty b{display:block;font-size:26px;color:#1f2d3a}.dd2-empty span{font-size:13px;font-weight:700}
+.dd2-empty p{margin:10px 0 0;line-height:1.7}
+.dd-c.is-path{border-color:#e3b25a;background:#fff8ec}.dd-c.is-path i{background:#ffe6bd;color:#7a4a00}
+.dd2-unsel{height:26px;padding:0 9px;border:1px solid #a9bfdc;border-radius:6px;background:#edf3fb;font:inherit;font-size:12px;font-weight:800;color:#23466f;cursor:pointer;white-space:nowrap}
 /* 積み上げ ⇄ 合計（版 3.136.0。一時的。保存しない）: 見出しの 2 つの札（いまの見せ方が濃い）・スイッチ・凡例の頭の札・図の角の札 */
 .db-flat{display:inline-flex;flex:0 0 auto;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--surface)}
 .db-flat button{height:22px;padding:0 9px;border:0;background:transparent;font:inherit;font-size:12px;font-weight:700;color:var(--muted);cursor:pointer}
