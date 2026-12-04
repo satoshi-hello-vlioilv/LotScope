@@ -48,6 +48,7 @@
     const ms = measures || [];
     if (!ms.length) return "";
     const one = (m, j) => {
+      if (opt.skip && opt.skip(m)) return "";      // 段に出さない値（長期推移の実力の基準。版 3.139.0）
       const ex = m.expr && N() ? N().expr(m.expr, { names: opt.names }) : { error: "" };
       return `<span class="pc-item" data-pc-i="${j}"><span class="pc-name">${esc(opt.name(m))}</span>`
         + `<input class="pc-in${ex.error ? " is-bad" : ""}" data-pc-in="${j}" value="${esc(m.expr || "")}" maxlength="60" spellcheck="false" autocomplete="off" placeholder="例: ÷1000" aria-label="「${esc(opt.name(m))}」の計算（四則演算）">`

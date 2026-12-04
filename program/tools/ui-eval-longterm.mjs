@@ -18,9 +18,14 @@
 // ⑨ 版 3.138.0（利用者の不具合 2026-12-04）: 期間を直近 5 年にすると過去の年の目盛りが 4 つ（直近 3 年は 2 つ。データの無い年も「なし」で場所を取る・
 //    「（0か月）」と出さない）／見出しに式を出さない値は、自動の題・凡例・図の字に「÷」が出ない（出す値には出る）／
 //    組む所で新しく式（÷1000）を当てた値は、見出しの「出さない」が既定
+// ⑩ 版 3.139.0（利用者の不具合と要望 2026-12-04）: 前の版の割る数（期間の日数）で組んだ長期推移を組む所で開くと「暦日あたり」の実力に移る／
+//    長期推移の間は「÷ 基準」「＋ 基準の数を値に」「見本から組む」を出さない（設備の実力の入口は「見るもの」1 つ）／
+//    見るものを 量・日量・直あたり・稼働日あたり・暦日あたり と替えると、値の割る数（換算稼働日・稼働直・稼働日・期間の日数）と形がそろい、
+//    グラフの今年の月の棒＝答えのセルのその月の 出来高 ÷ 割る数（独立の答え）で、割る数を替えると棒の数が変わる（数は最初の大きさだけ）／
+//    3 つの大きさで、棒の上の数が平均線の札に重ならない（⑥ の見た目にも足した）
 // 全部合えば終了コード 0。場面は過去の作業実績を足した形（TPA_UI_HISTORY=1。この道具が自分で付ける。tests/ui_window_scene.py の add_work_history）
 process.env.TPA_UI_HISTORY = "1";
-const { launch, sleep, parseView, waitDash, LONGTERM_LAYOUT } = await import("./ui-harness.mjs");
+const { launch, sleep, parseView, waitDash, LONGTERM_LAYOUT, CAPKIND_LAYOUT } = await import("./ui-harness.mjs");
 
 const fails = [];
 const check = (name, ok, got) => { console.log(`${ok ? "OK " : "NG "} ${name}${ok ? "" : `: ${JSON.stringify(got).slice(0, 700)}`}`); if (!ok) fails.push(name); };
@@ -65,6 +70,11 @@ const looks = (p) => p.evaluate(() => {
     for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
       const a = boxes[i], b = boxes[j];
       if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) bad.push(`${name}: 平均線の札が重なる`);
+    }
+    // 棒の上の数が平均線の札に重ならない（版 3.139.0。採点 2026-12-capui の 2 回目: 1536 で 9 月の「8,328.9」が札に重なった）
+    for (const t of svg.querySelectorAll("text.lt-vl")) {
+      const a = t.getBoundingClientRect();
+      if (boxes.some((b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1)) bad.push(`${name}: 棒の上の数「${t.textContent}」が平均線の札に重なる`);
     }
   }
   return bad;
@@ -219,6 +229,43 @@ try {
       const def = await p.evaluate(() => ({ on: document.querySelector('#dbEditor [data-pc-head="1"][data-pc-hi="0"]')?.getAttribute("aria-checked"),
         title: document.querySelector('#dashGrid .db-p[data-id="lt"] .db-ph h3')?.textContent || "" }));
       check(`⑨ 新しく式を当てた値は、見出しの「出さない」が既定（題「${def.title}」）`, def.on === "true" && !/÷/.test(def.title), def);
+      await p.click("[data-de-cancel]").catch(() => {}); await sleep(300);
+    }
+    // ⑩ 見るもの（数の確かめは最初の大きさだけ。見た目は 3 つの大きさで）
+    {
+      await p.evaluate((x) => Dashboard._setLayout(x), CAPKIND_LAYOUT); await sleep(500); await waitDash(p); await sleep(700);
+      if (!(await p.$("#dashScreen.is-edit"))) { await p.click("[data-db-editmode]"); await sleep(300); }
+      await p.focus(P("ck")); await p.keyboard.press("Enter"); await p.waitForSelector("#deFields .pv-f"); await waitDash(p); await sleep(900);
+      const now = () => p.evaluate(() => { const x = DashEditor._panel(); return { visual: x.visual, meas: x.body.measures.map((m) => m.agg === "base" ? `÷${m.base}` : m.agg), per: ((x.fmt || {}).lt || {}).per || "",
+        per0: !!document.querySelector("#dbEditor [data-de-per]"), addb: !!document.querySelector("#dbEditor [data-de-addbase]"), ex: !!document.querySelector("#dbEditor .cp-ex") }; });
+      let s0 = await now();
+      check(`⑩ 前の版の割る数（期間の日数）の長期推移は「暦日あたり」に移る（${s0.visual}・${s0.meas.join(" ")}）`, s0.visual === "capacity" && s0.meas.join(" ") === "sum ÷期間の日数" && s0.per === "cal", s0);
+      check("⑩ 長期推移の間は「÷ 基準」「＋ 基準の数を値に」「見本から組む」を出さない", !s0.per0 && !s0.addb && !s0.ex, s0);
+      const lk0 = await looks(p); check("⑩ 暦日あたり: 図の字・札が図の中・棒の上の数が札に重ならない", !lk0.length, lk0);
+      const pick = async (k) => {
+        await p.click(`#dbEditor [data-de-ltkind="${k}"]`);
+        await sleep(500); await waitDash(p); await sleep(900);
+      };
+      /** 今年の月の棒の数と、答えのセル（行の計）の 出来高 ÷ 割る数 */
+      const bars = () => p.evaluate((sel) => {
+        const a = Dashboard._state().answers.ck, y = String(new Date().getFullYear()), el = document.querySelector(sel);
+        const shown = Object.fromEntries([...el.querySelectorAll(".lt-bar[data-dr]")].map((r) => JSON.parse(r.dataset.dr))
+          .map((k) => (k.rs && k.rs.length === 1 ? [String(k.rs[0][0]), k.v] : k.rs ? null : [String(k.r[0]), null])).filter((x) => x && x[0].startsWith(y)));
+        const want = {}; for (const c of a.cells) if (c.r.length === 1 && !c.c.length && c.r[0].startsWith(y)) want[c.r[0]] = c.v.length > 1 ? (c.v[1] ? c.v[0] / c.v[1] : null) : c.v[0];
+        return { shown, want };
+      }, P("ck"));
+      const BASE = { day: "換算稼働日", shift: "稼働直", wday: "稼働日", cal: "期間の日数" }, seen = {};
+      for (const k of view === VIEWS[0] ? ["wday", "day", "shift", "cal", "sum"] : []) {
+        await pick(k);
+        const st = await now(), b = await bars(), months = Object.keys(b.want);
+        // 量（月平均）の月の棒の鍵は数を持たない（その月のセルの鍵）ので、棒がある事だけ見る
+        const bad = months.filter((m) => !(m in b.shown) || (k !== "sum" && !near(b.shown[m], b.want[m])));
+        seen[k] = months.map((m) => b.shown[m]);
+        const meas = k === "sum" ? "sum" : `sum ÷${BASE[k]}`;
+        check(`⑩ 見るもの ${k}: 値は「${st.meas.join(" ")}」・形 ${st.visual}・今年の月の棒 ${months.length} 本＝出来高 ÷ 割る数`,
+          st.meas.join(" ") === meas && st.visual === (k === "sum" ? "longterm" : "capacity") && months.length >= 3 && !bad.length, { st, bad: bad.map((m) => [m, b.shown[m], b.want[m]]) });
+      }
+      if (view === VIEWS[0]) check("⑩ 割る数を替えると棒の数が変わる（稼働日あたり ≠ 暦日あたり）", JSON.stringify(seen.wday) !== JSON.stringify(seen.cal), { wday: seen.wday, cal: seen.cal });
       await p.click("[data-de-cancel]").catch(() => {}); await sleep(300);
     }
     await p.context().close();

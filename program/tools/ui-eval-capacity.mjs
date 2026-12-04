@@ -2,6 +2,7 @@
 //
 //   node program/tools/ui-eval-capacity.mjs [出力フォルダ]（無ければ一時の置き場に新しく作って道を言う。ui-all.mjs は本の出力フォルダを渡す）
 //
+// 2b（版 3.139.0）: 期間の無いパネルの月の期間の日数は、設備のデータの最初〜最後の作業日を月で切った暦の日数（独立の答えと突き合わせる）。
 // 数の答えは、app を使わない独立の答え（tools/capacity-truth.py: 作業実績のファイルを自分で読み、作業開始の日時から勤務体系で作業日と直を決めて数える）。
 //   1. 設備の実力（直近 14 日）のパネル: 設備ごとの 重量÷稼働直・稼働率・稼働直 と総計（Σ分子÷Σ分母）が独立の答えと同じ。表の字（24.5t/直・21%・9直）も同じ数
 //   2. 月の稼働日数（期間なし）: 設備 × 作業月の換算稼働日が独立の答えと同じ。終わりまで数えていない月（10 月）の見出しに「途中（10/1〜10/2）」
@@ -103,6 +104,20 @@ try {
         check(near(mc[k], c["換算稼働日"]), `月の稼働日数 ${k}: ${mc[k]} / 独立の答え ${c["換算稼働日"]}`); m++;
       }
       check(m >= 40, `月の稼働日数の比べたセルが少ない（${m}）`);
+      // 2b. 期間の無いパネルの月の期間の日数（版 3.139.0。利用者の不具合 2026-12-04: 月のセルが「その月の最初〜最後の作業日」になり、毎日動く設備では
+      //     稼働日と同じ数で、割る数を「期間の日数」に替えてもグラフが変わらなかった）: 設備のデータの最初〜最後の作業日を月で切った暦の日数・稼働日も独立の答えと同じ
+      const pd = await ask({ id: "pd", visual: "none", source: "work", body: { rows: [{ column: "@equip", part: "" }], cols: [{ column: "@workday", part: "ym" }], grand: true,
+        measures: [{ agg: "base", base: "期間の日数" }, { agg: "base", base: "稼働日" }] } });
+      const pc = {};
+      (pd.cells || []).forEach((c) => { pc[`${c.r[0] || ""}|${c.c[0] || ""}`] = c.v; });
+      let pm = 0, full = 0;
+      for (const c of t.views.month.cells) {
+        const k = c.r.length ? `${c.r[0]}|${c.r[1]}` : "|", v = pc[k] || [];
+        check(v[0] === c["期間の日数"] && v[1] === c["稼働日"], `期間の無い月の期間の日数・稼働日 ${k}: ${v.join("/")} / 独立の答え ${c["期間の日数"]}/${c["稼働日"]}`); pm++;
+        const ym = c.r[1] || "";
+        if (ym && c.r[0] && c["期間の日数"] === new Date(+ym.slice(0, 4), +ym.slice(5, 7), 0).getDate() && c["稼働日"] < c["期間の日数"]) full++;
+      }
+      check(pm >= 40 && full >= 10, `期間の無い月の期間の日数を比べたセル ${pm}・暦の日数で稼働日より多い月 ${full}（暦の日数になっていない）`);
       const heads = await page.$$eval('#dashGrid .db-p[data-id="capMonth"] thead th', (th) => th.map((x) => x.textContent));
       check(heads.some((h) => /2026\/10\s*途中（10\/1〜10\/2）/.test(h)), `途中の月の印が無い: ${heads.join(" / ")}`);
       check(!heads.some((h) => /2026\/09.*途中/.test(h)), "数え終えた月に途中の印");

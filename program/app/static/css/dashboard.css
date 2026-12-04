@@ -1277,3 +1277,18 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .dp-chart{position:relative}
 .db-flatnote{display:inline-flex;align-items:center;height:18px;padding:0 8px;margin-left:8px;border-radius:9px;background:#e8eef6;color:#1d4e89;font-size:11.5px;font-weight:700;vertical-align:middle}
 .dp-legend .dp-lnote{display:block;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;margin-left:10px;color:var(--muted);font-size:12px}
+/* 長期推移の見るもの（版 3.139.0。② 数え方の頭に小さなカード 5 枚: 量か、出来高 ÷ あたりの基準の実力か。採点 2026-12-capui の 2 回目の I） */
+.lt-purpose{margin:0 0 8px;padding:7px 10px 8px;border:1px solid #c9d3dc;border-radius:10px;background:color-mix(in srgb,var(--surface) 82%,#eef3f7)}
+.lt-ph{display:flex;gap:10px;align-items:baseline}
+.lt-ph b{font-size:12.5px;font-weight:800;color:var(--ink)}
+.lt-ph small{font-size:12px;color:#56616b}
+.lt-pl{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin-top:6px}
+.lt-pb{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;padding:5px 7px;border:1px solid var(--line);border-radius:8px;background:var(--surface);font:inherit;text-align:left;cursor:pointer}
+.lt-pb b{font-size:12.5px;font-weight:800;color:var(--ink);white-space:nowrap}
+.lt-pb span{font-size:12px;font-weight:700;color:#3f5466;white-space:nowrap}
+.lt-pb:hover{border-color:#9fb3c7}
+.lt-pb.on{border-color:#3f6591;background:var(--input-soft);box-shadow:inset 0 0 0 1px #3f6591}
+.lt-khint{display:block;margin-top:5px;font-size:12px;color:#4f5b66;line-height:1.5;text-wrap:pretty}
+.lt-nb{display:inline-block;white-space:nowrap}
+.lt-popts{margin-top:6px;padding-top:4px;border-top:1px dashed #d3dbe3}
+.lt-popts .de-row{margin:6px 0 0}

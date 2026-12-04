@@ -137,6 +137,27 @@ export const LONGTERM_LAYOUT = { rows: 8, panels: [
     body: { rows: [{ column: "@workday", part: "ym" }], cols: [], measures: CAP_MEAS, bases: CAP_BASES } },
   { id: "capEq", x: 6, y: 5, w: 6, h: 3, title: "設備の実力（直あたり・設備ごと）", visual: "capacity", source: "work", period: { column: "@workday", kind: "years", n: 3 }, equips: ["CR1", "CR2", "L-1", "L-2"],
     body: { rows: [{ column: "@workday", part: "ym" }], cols: [{ column: "@equip", part: "" }], measures: CAP_MEAS, bases: CAP_BASES }, fmt: { lt: { per: "shift" } } }] };
+// 前の版の割る数（期間の日数）で組んだ長期推移（版 3.139.0 の撮る状態 dash-capkind。開くと「暦日あたり」の実力に移る）
+export const CAPKIND_LAYOUT = { rows: 8, panels: [
+  { id: "ck", x: 0, y: 0, w: 8, h: 4, title: "HOT実力日量推移", visual: "longterm", source: "work", equips: ["CR1"],
+    body: { rows: [{ column: "@workday", part: "ym" }], cols: [{ column: "@equip", part: "" }], measures: [{ agg: "sum", column: "重量", per: "期間の日数", hideExpr: true, dec: 1 }] } }] };
+/** 前の版の割る数（期間の日数）の長期推移を組む所で開き、見るものを画面の中ほどへ（撮る状態 dash-capkind・dash-capkind-wday） */
+async function toCapkind(p) {
+  await closeAll(p); await p.click("#tabDash"); await waitDash(p);
+  await p.evaluate((l) => Dashboard._setLayout(l), CAPKIND_LAYOUT); await sleep(500); await waitDash(p); await sleep(500);
+  if (!(await p.$("#dashScreen.is-edit"))) { await p.click("[data-db-editmode]"); await sleep(300); }
+  await p.click('#dashGrid .db-p[data-id="ck"] [data-db-edit]'); await p.waitForSelector("#deFields .pv-f"); await waitDash(p); await sleep(900);
+  await ltKindShow(p);
+}
+/** ダッシュボードの組む所を閉じ、編集を終える（変えた所は捨てる）。編集でなければ何もしない */
+async function leaveDashEdit(p) {
+  for (const sel of ["[data-de-cancel]", "[data-db-leave]", "[data-db-discard]"]) if (await p.$(sel)) { await p.click(sel); await sleep(300); }
+}
+/** 組む所の「見るもの」を画面の中ほどへ送る */
+async function ltKindShow(p) {
+  await p.evaluate(() => { const e = document.querySelector("#dbEditor .lt-purpose"); if (e) e.scrollIntoView({ block: "center" }); });
+  await sleep(300);
+}
 // 組み合わせのグラフ（直近 14 日のロット数＝棒・重量の平均＝線〈右〉）と、設備ごとの組み合わせ（本数・速度の平均）
 const COMBO_LAYOUT = { rows: 8, panels: [
   { id: "combo", x: 0, y: 0, w: 7, h: 8, title: "", visual: "combo", source: "work", period: { column: "@workday", kind: "days", n: 14 }, body: { rows: [{ column: "@workday", part: "" }], cols: [], measures: [{ agg: "lots" }, { agg: "avg", column: "重量" }] },
@@ -906,8 +927,17 @@ export const STATES = [
     if (!(await p.$('#dashGrid .db-p[data-id="lt"]'))) await toLongterm(p);
     await p.evaluate(() => { Dashboard._flat("lt", true); Dashboard._flat("capEq", true); }); await sleep(700);
   }, "[data-next], [data-db-editmode]"],
+  // 版 3.139.0: 組む所で長期推移の「見るもの」（② 数え方の頭の小さなカード 5 枚: 量・日量・直あたり・稼働日あたり・暦日あたり）を選ぶ所。前の版の割る数（期間の日数）の
+  //   長期推移を開くと「暦日あたり」の実力に移る（dash-capkind）。稼働日あたりへ替えた所（dash-capkind-wday）。前の状態の続き
+  ["dash-capkind", async (p) => { await toCapkind(p); }, "[data-next], [data-de-apply]"],
+  ["dash-capkind-wday", async (p) => {
+    if (!(await p.$("#dbEditor .lt-purpose"))) await toCapkind(p);   // その状態だけでも撮れる（ui-check.mjs --states は状態ごとに新しい頁）
+    await p.click('#dbEditor [data-de-ltkind="wday"]');
+    await sleep(500); await waitDash(p); await sleep(900); await ltKindShow(p);
+  }, "[data-next], [data-de-apply]"],
   // 版 3.46.0: 稼働（ガント）と ABC 分析・換算係数のパネル
-  ["dash-ops", async (p) => { await p.evaluate((l) => Dashboard._setLayout(l), OPS_LAYOUT); await sleep(500); await waitDash(p); await sleep(600); }, "[data-next], [data-db-editmode]"],
+  // 前の dash-capkind・dash-capkind-wday は組む所を開いた編集のまま終わるので、組む所を閉じ・編集を終えてから（版 3.139.0。後の状態は見ているときから始める）
+  ["dash-ops", async (p) => { await leaveDashEdit(p); await p.evaluate((l) => Dashboard._setLayout(l), OPS_LAYOUT); await sleep(500); await waitDash(p); await sleep(600); }, "[data-next], [data-db-editmode]"],
   // 版 3.47.0: 組む所の ABC の品種（合金 × 調質 の組み合わせの札）
   // 版 3.51.0: ABC の段を A・B・C に限らない（線 4 本 → A〜E の 5 段）。パネルと、組む所の「ABC線」の段まで送った所
   ["dash-ops-ranks", async (p) => {

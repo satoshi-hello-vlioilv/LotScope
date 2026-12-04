@@ -754,8 +754,9 @@ fn clean_fmt(t: Option<&Tree>) -> R<Option<Value>> {
         if is_in(get(lt, "avg"), &LT_AVGS) {
             o.insert("avg".into(), json!(s_of(get(lt, "avg")).unwrap()));
         }
-        if s_of(get(lt, "per")) == Some("shift") {
-            o.insert("per".into(), json!("shift")); // 設備の実力の直あたり（既定は日量）
+        // 設備の実力のあたり（既定は日量＝換算稼働日）: 直あたり・稼働日あたり・暦日あたり（版 3.139.0 で稼働日・暦日を足した）
+        if let Some(per @ ("shift" | "wday" | "cal")) = s_of(get(lt, "per")) {
+            o.insert("per".into(), json!(per));
         }
         if !o.is_empty() {
             out.insert("lt".into(), Value::Object(o));

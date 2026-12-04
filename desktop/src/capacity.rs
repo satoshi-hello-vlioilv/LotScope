@@ -171,6 +171,8 @@ pub struct Unit {
     names: Option<Vec<String>>,
     pub range: Option<(String, String)>,
     pub ekeys: Vec<String>,
+    /// この設備のデータの最初と最後の作業日（日の通し番号。期間の無いパネルの「期間の日数」の期間。版 3.139.0）
+    seen: Option<(u32, u32)>,
 }
 
 /// 設備 1 つの（作業日, 直）と作業日の集まり（日は通し番号）
@@ -201,6 +203,8 @@ pub struct Cells {
     day_ids: HashMap<String, u32>,
     day_text: Vec<String>,
     clip: Vec<usize>,
+    /// 期間の無いパネル（版 3.139.0）: 期間の日数は、設備のデータの最初〜最後の作業日を期間とみなし、作業日の段で切る
+    implicit: bool,
     shift_dims: Vec<usize>,
     pub equip_dims: Vec<usize>,
     pub hidden: HashSet<usize>,
@@ -217,12 +221,18 @@ impl Cells {
         period_col: &str,
         by_name: bool,
     ) -> Cells {
+        // 期間の日数を切る段: 期間の列の段（期間が無ければ作業日の段。版 3.139.0: 前は期間が無いと切らず、月のセルの期間の日数が
+        //   「その月の最初〜最後の作業日」になり、毎日動く設備では稼働日と同じ数で、割る数を替えてもグラフが変わらなかった）
+        let implicit = period_col.is_empty();
         let clip = dims
             .iter()
             .enumerate()
             .filter(|(_, (c, p))| {
-                !period_col.is_empty()
-                    && ((period_col == "@workday" && c == "@workday") || (c == period_col && ["date", "ym", "year"].contains(&p.as_str())))
+                if implicit {
+                    c == "@workday"
+                } else {
+                    (period_col == "@workday" && c == "@workday") || (c == period_col && ["date", "ym", "year"].contains(&p.as_str()))
+                }
             })
             .map(|(i, _)| i)
             .collect();
@@ -241,6 +251,7 @@ impl Cells {
             day_ids: HashMap::new(),
             day_text: vec![],
             clip,
+            implicit,
             shift_dims,
             equip_dims,
             hidden: HashSet::new(),
@@ -261,6 +272,7 @@ impl Cells {
             names: segments,
             range,
             ekeys: vec![],
+            seen: None,
         });
         u
     }
@@ -302,10 +314,27 @@ impl Cells {
             st.per[e].1.insert((d, idx));
         }
         let t = &self.day_text;
-        st.span = Some(match st.span {
-            None => (d, d),
-            Some((lo, hi)) => (if t[d as usize] < t[lo as usize] { d } else { lo }, if t[d as usize] > t[hi as usize] { d } else { hi }),
-        });
+        let wider = |x: Option<(u32, u32)>| {
+            Some(match x {
+                None => (d, d),
+                Some((lo, hi)) => {
+                    (if t[d as usize] < t[lo as usize] { d } else { lo }, if t[d as usize] > t[hi as usize] { d } else { hi })
+                }
+            })
+        };
+        st.span = wider(st.span);
+        self.units[u].seen = wider(self.units[u].seen);
+    }
+
+    /// 設備の期間（期間の日数を数える日の範囲）: パネルの期間。期間が無く作業日の段があれば、設備のデータの最初〜最後の作業日（版 3.139.0）
+    fn range_of(&self, u: &Unit) -> Option<(String, String)> {
+        if u.range.is_some() {
+            return u.range.clone();
+        }
+        if !self.implicit || self.clip.is_empty() {
+            return None;
+        }
+        u.seen.map(|(a, b)| (self.day_text[a as usize].clone(), self.day_text[b as usize].clone()))
     }
 
     /// セルの最初と最後の日（Python の span）
@@ -354,7 +383,7 @@ impl Cells {
     }
 
     fn clipped(&self, u: &Unit, key: &[u32], name_of: &dyn Fn(usize, u32) -> String) -> Option<(String, String)> {
-        let (mut lo, mut hi) = u.range.clone()?;
+        let (mut lo, mut hi) = self.range_of(u)?;
         for &i in &self.clip {
             let Some(k) = self.key_at(key, i, name_of) else { continue };
             let (a, b) = key_span(&self.dims[i].1, &k)?;
@@ -369,7 +398,7 @@ impl Cells {
     }
 
     fn pdays(&self, u: &Unit, key: &[u32], name_of: &dyn Fn(usize, u32) -> String) -> Option<i64> {
-        u.range.as_ref()?;
+        self.range_of(u)?;
         Some(self.clipped(u, key, name_of).map(|(a, b)| days(&a, &b)).unwrap_or(0))
     }
 
@@ -407,7 +436,7 @@ impl Cells {
             }
         }
         out.insert(SPD.into(), if spds.len() == 1 { spds[0].map(N::I) } else { None });
-        if mem.iter().any(|&j| self.units[j].range.is_some()) {
+        if mem.iter().any(|&j| self.range_of(&self.units[j]).is_some()) {
             let mut spans: Vec<(String, String)> = mem.iter().filter_map(|&j| self.clipped(&self.units[j], key, name_of)).collect();
             spans.sort();
             let (mut n, mut end): (i64, Option<String>) = (0, None);

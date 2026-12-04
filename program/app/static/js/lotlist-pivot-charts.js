@@ -657,10 +657,11 @@
   const LT_SPAN = { year: "年", fy: "年度" };
   /** 長期推移・設備の実力の書式（既定を埋めた形） */
   const ltOpts = (fm) => { const o = (fm && fm.lt) || {}, fy = Math.max(1, Math.min(12, Math.trunc(+o.fy) || 4));
-    return { span: o.span === "fy" && fy !== 1 ? "fy" : "year", fy: o.span === "fy" && fy !== 1 ? fy : 1, avg: ["cur", "past", "none"].includes(o.avg) ? o.avg : "both", per: o.per === "shift" ? "shift" : "day" }; };
-  /** 設備の実力の割る数（値の基準の数の名前） */
-  const CAP_BASE = { day: "換算稼働日", shift: "稼働直" };
-  const CAP_UNIT = { day: "日量", shift: "直あたり" };
+    return { span: o.span === "fy" && fy !== 1 ? "fy" : "year", fy: o.span === "fy" && fy !== 1 ? fy : 1, avg: ["cur", "past", "none"].includes(o.avg) ? o.avg : "both", per: CAP_BASE[o.per] ? o.per : "day" }; };
+  /** 設備の実力の割る数（値の基準の数の名前）と、実力の名前（版 3.139.0: 稼働日あたり・暦日あたりを足した。利用者の要望 2026-12-04:
+      長期推移に割る数を付けた形と設備の実力の形が別々で、どれを選べばよいか分からなかった → 1 つの「実力（あたり）」の選びに） */
+  const CAP_BASE = { day: "換算稼働日", shift: "稼働直", wday: "稼働日", cal: "期間の日数" };
+  const CAP_UNIT = { day: "日量", shift: "直あたり", wday: "稼働日あたり", cal: "暦日あたり" };
   const ymOf = (k) => (/^\d{4}-\d{2}/.test(String(k ?? "")) ? String(k).slice(0, 7) : "");
   const ymNum = (ym) => +ym.slice(0, 4) * 12 + (+ym.slice(5, 7) - 1);
   const numYm = (n) => `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, "0")}`;
@@ -760,7 +761,8 @@
     // 前の 4 等分の数（1・2・4・6・8・10）では 201 が 400 になり上が半分空いた。2.5 は目盛りが 62.5 になるので使わない
     const fine = (v) => { if (v <= 0) return 1; const e = 10 ** Math.floor(Math.log10(v)); return [1, 1.2, 1.6, 2, 2.4, 3, 4, 6, 8, 10].map((k) => k * e).find((x) => x >= v * 1.04); };
     const top = F.ymax != null ? F.ymax : fine(hi), lo = lowOf(top);
-    const vt = (v) => (cap ? nf(Math.round(v * 100) / 100) : lf(v));
+    // 棒の上の数・平均線の札は値の書式で（実力も量と同じ。前は実力だけ目盛りの書き方〈1.1万〉で、量の 9,592.4 と混ざった。採点 2026-12-capui の 1 回目）
+    const vt = (v) => lf(cap ? Math.round(v * 100) / 100 : v);
     const pl = pad(ctx, 60, 44), pr = pad(ctx, 20, 12), pt = LBL.top || cap ? 24 : 14, pb = pad(ctx, 52, 42), iw = Math.max(40, W - pl - pr), ih = Math.max(30, H - pt - pb);
     // 横の置き場: 過去の棒と月の棒の間に区切りの隙間（1 本の半分）
     const gapU = nPast ? 0.5 : 0, units = bars.length + gapU, gw = iw / units;
@@ -827,7 +829,9 @@
     if (showCur) lines.push({ cls: "lt-avg-cur", color: "#1f8a5b", v: avg.cur, text: `${lm.cur.label}の${avgWord}（${avg.curN} か月）`, short: `${lm.cur.label}の${avgWord}`, x0: sepX || pl, dash: "8 4" });
     if (showPast) lines.push({ cls: "lt-avg-past", color: "#7658ae", v: avg.past, text: `過去の${avgWord}（${avg.pastLabel}・${avg.years} ${yr}）`, x0: pl, short: `過去の${avgWord}`, x1: sepX || W - pr, dash: "3 3" });
     // 札の置き場: 線の右の端の上（入らなければ下）。棒と棒の上の数・前の札に重ならない所（どこも重なるなら上）
-    const tops = bars.map((b, i) => ({ x0: xOf(i) - bwOf(b) / 2, x1: xOf(i) + bwOf(b) / 2,
+    //   避ける幅は棒と、棒の上の数の字の広い方（字は棒より広い。採点 2026-12-capui の 2 回目: 1536 で 9 月の「8,328.9」の端に札が重なった）
+    const vlW = (i) => { const v = vls.find((x) => Math.abs(x.x - xOf(i)) < 0.5); return v ? textW(v.t, AXPX(), 700) / 2 + 2 : 0; };
+    const tops = bars.map((b, i) => ({ x0: xOf(i) - Math.max(bwOf(b) / 2, vlW(i)), x1: xOf(i) + Math.max(bwOf(b) / 2, vlW(i)),
       y: (group ? Math.min(...b.vals.map((v) => (v == null ? yOf(0) : yOf(v)))) : b.total ? yOf(b.total) : yOf(0)) - 16 }));
     const boxes = [];
     const hits = (x0, x1, y0, y1) => tops.some((t) => t.x0 < x1 && x0 < t.x1 && t.y < y1 && y0 < yOf(0)) || boxes.some((b) => b.x0 < x1 && x0 < b.x1 && b.y0 < y1 && y0 < b.y1);
@@ -870,6 +874,8 @@
     vls.forEach((v) => {
       const hw = textW(v.t, AXPX(), 700) / 2 + 2;
       drawn.forEach((l) => { if (v.x + hw > l.x0 && v.x - hw < l.x1 && v.y - 11 < l.y + 2 && v.y + 3 > l.y - 2) v.y = l.y - 5; });
+      // 線の上へ動かした先に平均線の札があれば、札の上へ（数を札に重ねない。採点 2026-12-capui の 2 回目: 1536 で 9 月の「8,328.9」が札に重なった）
+      boxes.forEach((b) => { if (v.x + hw > b.x0 && v.x - hw < b.x1 && v.y - 11 < b.y1 && v.y + 3 > b.y0) v.y = b.y0 - 4; });
       g += `<text x="${v.x}" y="${v.y}" text-anchor="middle" class="pv-vl lt-vl">${esc(v.t)}</text>`;
     });
     // 凡例が図の幅に入らなければ、線の名を短い名に（「過去の直あたり（2024年〜2025年・2 年）」が右で切れた）
@@ -1643,6 +1649,6 @@
   /** 札の吹き出し: 名前・式（全部） */
   const fxTip = (name, formula, bad) => `${name}（計算列。一覧の表示列で作った列）\n= ${formula}${bad ? "\n式が読めません。表示列の「この列の作り方」で直してください" : ""}`;
 
-  window.LotListPivotCharts = { DEFS, longModel, ltOpts, capPick, CAP_BASE, GROUPS, get: (k) => byKey.get(k), draw, iconSvg, fmt, short, numText, numHtml, textW, fitW, AGGS, SHOWS, aggOf, measLabel, measHead, perHead, exprText, measFmt, dayAt, isDay, isTimeDim, isMonthDim, ADDITIVE, COLORS, buildModel, tableHtml, autoDigits, CAT, catColors, fewColors,
+  window.LotListPivotCharts = { DEFS, longModel, ltOpts, capPick, CAP_BASE, CAP_UNIT, GROUPS, get: (k) => byKey.get(k), draw, iconSvg, fmt, short, numText, numHtml, textW, fitW, AGGS, SHOWS, aggOf, measLabel, measHead, perHead, exprText, measFmt, dayAt, isDay, isTimeDim, isMonthDim, ADDITIVE, COLORS, buildModel, tableHtml, autoDigits, CAT, catColors, fewColors,
     fx: { head: fxHead, rawHead: fxRawHead, line: fxLine, tip: fxTip, MARK: FX_MARK, folded: fxFolded, setFolded: setFxFolded } };
 })();
