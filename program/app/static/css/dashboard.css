@@ -34,13 +34,9 @@
 .db-addband button.is-wide{height:38px;padding:0 22px;font-size:14px}
 .db-addband button:hover{border-color:var(--h-input);background:var(--input-soft)}
 .db-addband > span{color:var(--muted);font-size:13px}
+.db-addband small{color:var(--muted);font-size:12.5px}
 .db-addband .db-addl{color:var(--h-meta);font-weight:700}
 .db-szi{display:inline-block;width:36px;height:12px;border:1px solid #9fb0c2;border-radius:2px;background:linear-gradient(90deg,#3f6591 calc(var(--w) * 100%),transparent 0)}
-.db-more-pill{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:6;display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 16px;border-radius:999px;
-  border:1px solid #2f5079;background:#3f6591;color:#fff;font:inherit;font-size:13px;font-weight:700;cursor:pointer;box-shadow:0 6px 18px rgba(15,30,50,.22)}
-.db-more-pill b{font-size:14px}
-.db-more-pill:hover{background:#34557c}
-.db-more-pill[hidden]{display:none}
 .db-flow{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:var(--surface);flex:0 0 auto}
 .db-flowb{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px;border:0;background:transparent;font:inherit;font-size:13px;color:var(--ink);cursor:pointer}
 .db-flowb + .db-flowb{border-left:1px solid var(--line)}
@@ -49,9 +45,20 @@
 .db-flowb.is-on{background:#3f6591;color:#fff;font-weight:700}
 .db-flow.is-icon .db-flowb{padding:0 8px}
 .db-count{color:var(--h-meta);font-size:12.5px;font-weight:700}
-.db-rail{position:relative;flex:0 0 46px;align-self:stretch;border:1px solid var(--line-soft);border-radius:8px;background:var(--surface);overflow:hidden;cursor:pointer}
-.db-rail i{position:absolute;box-sizing:border-box;border:1.5px solid #fff;background:color-mix(in srgb,var(--c) 55%,#dfe6ee);border-radius:2px}
-.db-rail-view{position:absolute;left:0;right:0;border:2px solid #3f6591;background:rgba(63,101,145,.10);border-radius:4px;pointer-events:none}
+/* 下にまだあることの知らせ（見ているとき。グリッドの下の細い帯。中身には被せない） */
+.db-flowbar{flex:0 0 auto;display:flex;align-items:center;justify-content:center;gap:10px;height:30px;margin-top:-2px}
+.db-fb{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 16px;border-radius:999px;border:1px solid #2f5079;background:#3f6591;color:#fff;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.db-fb b{font-size:14px}
+.db-fb:hover:not(:disabled){background:#34557c}
+.db-fb.is-quiet{background:var(--surface);color:var(--h-input);border-color:var(--line)}
+.db-fb.is-quiet:hover:not(:disabled){background:var(--input-soft);border-color:var(--h-input)}
+.db-fb:disabled{opacity:.45;cursor:default}
+.db-fbt{color:var(--h-meta);font-size:13px}
+.db-fbt b{color:var(--ink)}
+.db-flowbar small{color:var(--muted);font-size:12.5px}
+.db-moreb b{font-size:14px}
+.db-grid.is-scroll.is-more{-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 56px),rgba(0,0,0,.25));mask-image:linear-gradient(to bottom,#000 calc(100% - 56px),rgba(0,0,0,.25))}
+
 .db-grid{flex:1;min-width:0;min-height:0;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px;position:relative}
 .db-wait{color:var(--muted);font-size:13px;margin:0}
 .db-cell{border:1.5px dashed #c9d4de;border-radius:8px;background:transparent;cursor:copy;min-width:0;min-height:0;padding:0;opacity:.75}

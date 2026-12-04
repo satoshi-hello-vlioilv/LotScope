@@ -315,11 +315,15 @@
   /** グリッドの段の高さ: 画面 1 枚の型は段の数で等しく割る・縦に並べる型は固定の高さ（--rowh。窓の大きさが変わったら測り直す） */
   const rowTemplate = () => isScroll() ? `repeat(${gridRows()}, var(--rowh, 120px))` : `repeat(${S.layout.rows}, minmax(0, 1fr))`;
   /* 縦に並べる型の見せ方（採点 2026-12-dashscroll の案の印。決めた後に定数へ畳む） */
-  const FLOW = () => window.__DSV || { sw: "seg", add: "band", more: "pill", rail: false, sizes: false };
+  const FLOW = () => window.__DSV || { sw: "seg", add: "band", more: "strip", sizes: false };
   const addRows = () => FLOW().add === "band" ? 1 : EXTRA_ROWS;
   function measureRow() {
     const g = $("#dashGrid"); if (!g || !isScroll()) return;
-    const h = Math.max(48, Math.floor((g.clientHeight - GAP * (SCREEN_ROWS - 1)) / SCREEN_ROWS));
+    // 高さは画面 1 枚の型のグリッドと同じ所（グリッドの上の端から画面の下の余白まで）で測る。下の知らせの帯の分を引かない
+    // （引くと 1 段が低くなり、1 段のパネルの字が切れた。2 回目の自分の確かめ・1280×720）
+    const box = $("#dashScreen"), pad = parseFloat(getComputedStyle(box).paddingBottom) || 0;
+    const avail = box.getBoundingClientRect().bottom - pad - g.getBoundingClientRect().top;
+    const h = Math.max(48, Math.floor((avail - GAP * (SCREEN_ROWS - 1)) / SCREEN_ROWS));
     if (g.style.getPropertyValue("--rowh") !== `${h}px`) g.style.setProperty("--rowh", `${h}px`);
   }
   /** 縦に並べる型では、保存する段の数＝下の端（画面 1 枚の型へ戻すときの段の数にもなる） */
@@ -386,6 +390,8 @@
   const flowIcon = (f) => f === "fit"
     ? '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M5 6h6M5 9h6"/></svg>'
     : '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="1.5" width="10" height="13" rx="1.5"/><path d="M8 5v6M6 9l2 2 2-2"/></svg>';
+  /** 編集に入ったときの知らせ（足す所は型で違う: 画面 1 枚は空いたマス・縦に並べる型は下の「＋ パネル」） */
+  const editHint = () => `見出しで動かす・四隅で大きさ・${isScroll() ? (FLOW().add === "band" ? "下の「＋ パネル」で足す" : "下の空いたマスで足す") : "空いたマスで足す"}`;
   /** 道具の行（編集）: 並べ方の切り替えと、画面 1 枚の型の段の数／縦に並べる型の枚数 */
   function flowCtl() {
     const now = isScroll() ? "scroll" : "fit", v = FLOW();
@@ -411,9 +417,9 @@
     }
     $("#dashGrid").scrollTop = 0;
   }
-  /** 縦に並べる型の添え物: 編集の下に足す帯・見ているときの「下にあと n 枚」・右の小さな地図 */
+  /** 縦に並べる型の添え物: 編集の下に足す帯・見ているときの「下にまだある」の知らせ（グリッドの下の細い帯か、道具の行。中身には被せない） */
   function paintFlow() {
-    const g = $("#dashGrid"), stage = g.parentElement, v = FLOW(), on = isScroll();
+    const g = $("#dashGrid"), v = FLOW(), on = isScroll();
     g.querySelector(".db-addband")?.remove();
     if (on && S.edit && v.add === "band") {
       const band = document.createElement("div");
@@ -421,34 +427,44 @@
       const full = S.layout.panels.length >= maxPanels();
       band.innerHTML = full ? `<span>パネルは ${maxPanels()} 枚までです</span>`
         : v.sizes
-          ? `<span class="db-addl">下に足す</span>` + [[4, 2, "1/3 の幅"], [6, 3, "半分の幅"], [12, 3, "全部の幅"]].map(([w, h, t]) => `<button type="button" data-db-addat="${w},${h}" title="${w}×${h} のパネルを下に足して、組む所を開きます"><i class="db-szi" style="--w:${w / 12}"></i>＋ ${t}</button>`).join("")
-          : `<button type="button" class="is-wide" data-db-addat="4,2" title="最後のパネルの右か下に足して、組む所を開きます">＋ パネルを下に足す</button>`;
+          ? `<span class="db-addl">＋ パネル</span>` + [[4, 2, "1/3 の幅"], [6, 3, "半分の幅"], [12, 3, "全部の幅"]].map(([w, h, t]) => `<button type="button" data-db-addat="${w},${h}" title="${w}×${h} のパネルを、最後のパネルの右か下に足して、組む所を開きます"><i class="db-szi" style="--w:${w / 12}"></i>${t}</button>`).join("")
+            + `<small>最後のパネルの右か下に足します</small>`
+          : `<button type="button" class="is-wide" data-db-addat="4,2" title="最後のパネルの右か下に足して、組む所を開きます">＋ パネル</button><small>最後のパネルの右か下に足します</small>`;
       g.append(band);
     }
-    let more = stage.querySelector(".db-more-pill");
-    if (on && v.more === "pill") {
-      if (!more) { more = document.createElement("button"); more.type = "button"; more.className = "db-more-pill"; more.dataset.dbScrolldown = ""; stage.append(more); }
-    } else more?.remove();
-    let rail = stage.querySelector(".db-rail");
-    if (on && v.rail) {
-      if (!rail) { rail = document.createElement("nav"); rail.className = "db-rail"; rail.setAttribute("aria-label", "パネルの地図（押すとそこへ送る）"); g.after(rail); }
-      const b = Math.max(bottomRow(), SCREEN_ROWS);
-      rail.innerHTML = S.layout.panels.map((p) => `<i style="left:${p.x / COLS * 100}%;top:${p.y / b * 100}%;width:${p.w / COLS * 100}%;height:${p.h / b * 100}%;--c:${P.colorOf(p.source)}"></i>`).join("") + '<b class="db-rail-view"></b>';
-    } else rail?.remove();
+    const box = $("#dashScreen");
+    let bar = box.querySelector(".db-flowbar");
+    if (on && !S.edit && v.more !== "tool") {
+      if (!bar) { bar = document.createElement("div"); bar.className = "db-flowbar"; box.append(bar); }
+    } else bar?.remove();
     paintScrollState();
   }
-  /** 送った位置に合わせる: 「下にあと n 枚」（下の端より下にあるパネルの数）と、地図の見えている枠 */
+  /** 送った位置に合わせる: 下にまだ何枚あるか（下の端より下にあるパネルの数）・何枚目まで見えているか・何画面目か */
   function paintScrollState() {
     const g = $("#dashGrid"); if (!g || !S.layout) return;
-    const stage = g.parentElement, more = stage.querySelector(".db-more-pill"), rail = stage.querySelector(".db-rail-view");
-    if (more) {
-      const gb = g.getBoundingClientRect().bottom;
-      const below = S.edit ? 0 : [...g.querySelectorAll(".db-p")].filter((el) => el.getBoundingClientRect().top > gb - 24).length;
-      more.hidden = !below;
-      more.innerHTML = `<span aria-hidden="true">↓</span> 下にあと <b>${below}</b> 枚`;
-      more.title = "押すと 1 画面分 下へ送ります（ホイールでも送れます）";
+    const v = FLOW(), bar = $("#dashScreen .db-flowbar"), chip = $("#dashBar .db-moreb");
+    if (!bar && !chip) return;
+    g.classList.toggle("is-more", false);
+    const gb = g.getBoundingClientRect(), els = [...g.querySelectorAll(".db-p")];
+    const below = els.filter((el) => el.getBoundingClientRect().top > gb.bottom - 24).length, n = els.length, seen = n - below;
+    const end = g.scrollTop + g.clientHeight >= g.scrollHeight - 2, top = g.scrollTop < 2;
+    const down = (t) => `<button type="button" class="db-fb" data-db-scrolldown title="1 画面分 下へ送ります（ホイールでも送れます）">${t}</button>`;
+    const up = `<button type="button" class="db-fb is-quiet" data-db-scrolltop title="いちばん上へ戻ります">↑ いちばん上へ</button>`;
+    if (chip) {
+      chip.hidden = !n; chip.disabled = end;
+      chip.innerHTML = end ? "全部見ています" : `↓ 下にあと <b>${below}</b> 枚`;
+      return;
     }
-    if (rail) { const H = g.scrollHeight || 1; rail.style.top = `${g.scrollTop / H * 100}%`; rail.style.height = `${g.clientHeight / H * 100}%`; }
+    if (v.more === "pages") {
+      const pages = Math.max(1, Math.ceil((g.scrollHeight - 2) / g.clientHeight)), at = end ? pages : Math.min(pages, Math.floor(g.scrollTop / g.clientHeight + 0.5) + 1);
+      bar.innerHTML = `<button type="button" class="db-fb is-quiet" data-db-scrollup${top ? " disabled" : ""} aria-label="前の画面">▲</button><span class="db-fbt">画面 <b>${at}</b> / ${pages}</span>`
+        + `<button type="button" class="db-fb is-quiet" data-db-scrolldown${end ? " disabled" : ""} aria-label="次の画面">▼</button><small>パネル ${n} 枚・縦に送れます</small>`;
+      return;
+    }
+    if (v.more === "fade") g.classList.toggle("is-more", !end);
+    bar.innerHTML = end
+      ? `<span class="db-fbt">${n} 枚を全部見ています</span>${top ? "" : up}`
+      : (v.more === "fade" ? `<span class="db-fbt">${seen} / ${n} 枚を表示</span>` : "") + down(`↓ 下にあと <b>${below}</b> 枚`);
   }
   /** 編集のとき: 空いたマスの印（押すと、そこにパネルを足す） */
   function paintCells() {
@@ -817,11 +833,13 @@
     const msg = `<span class="db-msg" aria-live="polite">${esc(S.msg)}</span>`;
     if (!S.edit) {
       bar.innerHTML = pick + (S.skip || "") + msg + `<span class="db-wbar" hidden></span><span class="db-sp"></span>${barCfg().off && S.layout ? D.cfgBtn(sliceInfo(), true) : ""}<small class="db-when" title="出ているあいだは 1 分ごとに引き直します">${when ? `${when} の数` : ""}</small>`
+        + (isScroll() && FLOW().more === "tool" ? `<button type="button" class="pv-btn db-moreb" data-db-scrolldown title="1 画面分 下へ送ります（ホイールでも送れます）" hidden></button>` : "")
         + `<button type="button" class="pv-btn" data-db-refresh title="いま引き直す">↻ 引き直す</button>`
         // ダッシュボードが 1 つも無いときは「編集」を出さない（何を編集するのか分からない。空の画面の知らせから作る・戻す）
         + (it ? `<button type="button" class="btn-primary db-editbtn" data-db-editmode title="パネルを足す・動かす・大きさを変える・組む">編集</button>` : "");
       paintWaitBar();
       paintSlicer();
+      paintScrollState();
       return;
     }
     const rows = flowCtl();
@@ -1205,7 +1223,8 @@
   }
   function addPanel(at) {
     if (!roomForMore()) return;
-    const spot = at && at.tail ? tailSpot(at.w, at.h) : at ? { x: at.x, y: at.y, w: 1, h: 1 } : freeSpot();
+    // 縦に並べる型の「＋ パネル」（道具の行・下の帯）は、どちらも最後のパネルの右か下へ（上の途中の空きには入れない）
+    const spot = at && at.tail ? tailSpot(at.w, at.h) : at ? { x: at.x, y: at.y, w: 1, h: 1 } : isScroll() ? tailSpot(4, 2) : freeSpot();
     if (!spot) { say("空きがありません。パネルを小さくするか、段を増やしてください"); return; }
     // 押したマスなら、そこから右下へ空いている分だけ広げる（4×2 まで。sizes で大きさの候補を渡せる）
     if (at && !at.tail) { for (const [w, h] of at.sizes || [[4, 2], [3, 2], [2, 2], [4, 1], [3, 1], [2, 1]]) if (fits({ x: at.x, y: at.y, w, h })) { spot.w = w; spot.h = h; break; } }
@@ -1530,7 +1549,7 @@
       { group: "画面" },
       { icon: "↻", label: "すべて引き直す", run: () => refresh(true) },
       { icon: "🖼", label: "画面の画像をコピー", run: () => shot("copy") },
-      S.edit ? null : { icon: "✎", label: "編集に入る", run: () => { editing(); say("見出しで動かす・四隅で大きさ・空いたマスで足す"); } },
+      S.edit ? null : { icon: "✎", label: "編集に入る", run: () => { editing(); say(editHint()); } },
     ] });
   }
   function onMenu(e) {
@@ -1558,8 +1577,6 @@
   function onClick(e) {
     const t = e.target; if (!t.closest) return;
     const b = t.closest("button"); const pEl = t.closest(".db-p");
-    const rail = t.closest(".db-rail");      // 地図（縦に並べる型）: 押した所が真ん中に来るように送る
-    if (rail) { const g = $("#dashGrid"), r = rail.getBoundingClientRect(); g.scrollTo({ top: (e.clientY - r.top) / r.height * g.scrollHeight - g.clientHeight / 2, behavior: "smooth" }); return; }
     if (S.edit && pEl && !b && !S.editing) { S.sel = pEl.dataset.id; document.querySelectorAll("#dashGrid .db-p").forEach((x) => x.classList.toggle("is-sel", x === pEl)); }
     // 数を押す（版 3.126.0）: 明細を開く（編集中・組んでいる間は開かない）
     if (!b && pEl && !S.edit && !S.editing) { const dr = t.closest("[data-dr]"); if (dr && pEl.contains(dr)) { drillFrom(dr); return; } }
@@ -1581,7 +1598,7 @@
     if (b.hasAttribute("data-ds-clear")) { setSlice({ set: (sliceState() || {}).set }); say("スライサーを外しました"); return; }
     if (b.hasAttribute("data-ds-date")) { if (S.pop === "date") closePop(); else openCal(); return; }
     if (b.hasAttribute("data-ds-cfg")) { if (S.pop === "cfg") closePop(); else openPop("cfg", "#dashBar [data-ds-cfg], #dashSlicer:not([hidden]) [data-ds-cfg]", D.cfgHtml(barCfg(), cfgInfo()), "db-cfgpop"); return; }
-    if (b.hasAttribute("data-db-editmode")) { S.edit = true; S.confirm = ""; paint(); say("見出しで動かす・四隅で大きさ・空いたマスで足す"); return; }
+    if (b.hasAttribute("data-db-editmode")) { S.edit = true; S.confirm = ""; paint(); say(editHint()); return; }
     if (b.hasAttribute("data-db-leave")) { if (dirty()) { S.confirm = "leave"; paintBar(); } else { S.edit = false; closeEditor(); paint(); } return; }
     if (b.hasAttribute("data-db-stay")) { S.confirm = ""; paintBar(); return; }
     if (b.hasAttribute("data-db-discard")) { S.confirm = ""; closeEditor(); const id = S.id; S.edit = false; if (id != null) open(id); else open(S.standardId); return; }
@@ -1596,7 +1613,8 @@
     if (b.hasAttribute("data-db-add")) { addPanel(); return; }
     if (b.dataset.dbFlow) { setFlow(b.dataset.dbFlow); return; }
     if (b.dataset.dbAddat) { const [w, h] = b.dataset.dbAddat.split(",").map(Number); addPanel({ tail: true, w, h }); return; }
-    if (b.hasAttribute("data-db-scrolldown")) { const g = $("#dashGrid"); g.scrollBy({ top: g.clientHeight * 0.85, behavior: "smooth" }); return; }
+    if (b.hasAttribute("data-db-scrolldown") || b.hasAttribute("data-db-scrollup")) { const g = $("#dashGrid"); g.scrollBy({ top: g.clientHeight * (b.hasAttribute("data-db-scrollup") ? -1 : 1), behavior: "smooth" }); return; }
+    if (b.hasAttribute("data-db-scrolltop")) { $("#dashGrid").scrollTo({ top: 0, behavior: "smooth" }); return; }
     if (b.hasAttribute("data-db-undo")) { undo(); return; }
     if (b.dataset.cell) { const [x, y] = b.dataset.cell.split(",").map(Number); addPanel({ x, y }); return; }
     const id = pEl && pEl.dataset.id;

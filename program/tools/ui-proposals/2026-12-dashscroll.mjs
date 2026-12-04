@@ -7,16 +7,21 @@
 // 案が違うのは（window.__DSV）:
 //   sw … 並べ方の切り替えの置き場と形: seg（編集の道具の行に札 2 つ「1 画面に収める｜縦に並べる」）／select（段の選ぶ欄の最後に「縦に並べる」）／
 //        icon（絵だけの札 2 つ）
-//   add … 下へ足す所: band（最後のパネルの下に 1 段の帯「＋ パネルを下に足す」）／cells（下に 3 段の空きマス）
+//   add … 下へ足す所: band（最後のパネルの下に 1 段の帯「＋ パネル」）／cells（下に 3 段の空きマス）
 //   sizes … 帯に大きさの札 3 つ（1/3・半分・全部の幅）
-//   more … 見ているとき、下にまだあることを: pill（下の真ん中に「↓ 下にあと n 枚」）／none（送りの棒だけ）
-//   rail … 右に小さな地図（パネルの置き場と見えている枠。押すとそこへ）
+//   more … 見ているとき、下にまだあることを（2 回目。どれも中身に被せない）: strip（グリッドの下の細い帯に「↓ 下にあと n 枚」）／
+//          tool（道具の行の右に「↓ 下にあと n 枚」）／fade（下の端を薄くし、帯に「12 / 24 枚を表示」と ↓）／pages（帯に「画面 1 / 2」と ▲ ▼）
+// 1 回目（A〜F。合格なし。1 位 A 76.0 点）の定義:
+//   A {sw: seg, add: band, more: pill（下の真ん中に浮かぶ札）}・B {select, cells, none}・C {icon, band, pill, sizes}・D {seg, band, none, rail（右の地図）}・
+//   E {seg, band, pill, rail, sizes}・F {seg, cells, pill}
+// 2 回目: 全案共通で 1 回目の指摘を直した（下にまだあることの知らせを中身に被せない・編集の知らせの言葉を型に合わせる〈下の「＋ パネル」で足す〉・
+//   道具の行の「＋ パネル」と下の帯の「＋ パネル」は同じ言葉・同じ動き〈最後のパネルの右か下〉・日付の並びの棒は幅に入らないとき新しい方を残す）。
+//   地図（rail）は 2 案とも幅を削って棒が切れたので外した。A を直した A2 と、新しい 4 案（G・H・I・J）
 const knob = (v) => [["script", `window.__DSV = ${JSON.stringify(v)}; Dashboard._paint();`]];
 export const PROPOSALS = [
-  { key: "A", name: "札 2 つ（1 画面｜縦に並べる）＋下の帯＋「下にあと n 枚」", ops: knob({ sw: "seg", add: "band", more: "pill", rail: false, sizes: false }) },
-  { key: "B", name: "段の選ぶ欄に「縦に並べる」＋下の空きマス（いちばん少ない足し方）", ops: knob({ sw: "select", add: "cells", more: "none", rail: false, sizes: false }) },
-  { key: "C", name: "絵の札 2 つ＋下の帯に大きさ 3 つ＋「下にあと n 枚」", ops: knob({ sw: "icon", add: "band", more: "pill", rail: false, sizes: true }) },
-  { key: "D", name: "札 2 つ＋下の帯＋右の地図（どこにいるか・押して飛ぶ）", ops: knob({ sw: "seg", add: "band", more: "none", rail: true, sizes: false }) },
-  { key: "E", name: "札 2 つ＋下の帯に大きさ 3 つ＋「下にあと n 枚」＋右の地図", ops: knob({ sw: "seg", add: "band", more: "pill", rail: true, sizes: true }) },
-  { key: "F", name: "札 2 つ＋下の空きマス＋「下にあと n 枚」", ops: knob({ sw: "seg", add: "cells", more: "pill", rail: false, sizes: false }) },
+  { key: "A2", name: "札 2 つ＋下の帯「＋ パネル」＋グリッドの下の帯に「↓ 下にあと n 枚」", ops: knob({ sw: "seg", add: "band", more: "strip", sizes: false }) },
+  { key: "G", name: "札 2 つ＋下の帯「＋ パネル」＋道具の行の右に「↓ 下にあと n 枚」", ops: knob({ sw: "seg", add: "band", more: "tool", sizes: false }) },
+  { key: "H", name: "札 2 つ＋下の帯に大きさ 3 つ＋グリッドの下の帯に「↓ 下にあと n 枚」", ops: knob({ sw: "seg", add: "band", more: "strip", sizes: true }) },
+  { key: "I", name: "札 2 つ＋下の帯に大きさ 3 つ＋下の端を薄く・「12 / 24 枚を表示」と ↓", ops: knob({ sw: "seg", add: "band", more: "fade", sizes: true }) },
+  { key: "J", name: "札 2 つ＋下の帯に大きさ 3 つ＋「画面 1 / 2」と ▲ ▼", ops: knob({ sw: "seg", add: "band", more: "pages", sizes: true }) },
 ];
