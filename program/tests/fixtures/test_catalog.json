@@ -1154,6 +1154,12 @@
     "ui-all"
    ]
   },
+  "program/tools/ui-eval-dashflow.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
   "program/tools/ui-eval-dashfmt.mjs": {
    "kind": "守る",
    "runs": [

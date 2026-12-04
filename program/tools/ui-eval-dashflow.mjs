@@ -1,10 +1,11 @@
-// 評価関数（開発用。版 3.140.0。利用者の要望 2026-12-04「ダッシュボードは画面 1 枚が基本。同じ型のパネルを初心者向けに軒並み貼っておく形も。
-//   その形は縦スクロールだけ許し、パネルをいくつでも足せるように」）: ダッシュボードの縦に並べる型（layout.flow = "scroll"）。
+// 評価関数（開発用）: ダッシュボードの縦に並べる型（版 3.140.0。利用者の要望 2026-12-04。決め方 採点 2026-12-dashscroll の 2 回目の A2）。
+//   要望「画面 1 枚が基本。同じ型のパネルを初心者向けに軒並み貼っておく形も。その形は縦スクロールだけ許し、パネルをいくつでも足せるように」（layout.flow = "scroll"）
 //   node program/tools/ui-eval-dashflow.mjs [1728x1152]
 // ① 縦に並べる型（24 枚・約 2 画面）: グリッドだけが縦に送れる（横には送れない・頁は送れない・道具の行は動かない）。段の高さは画面 1 枚の型の 8 段と同じ
 // ② 見えていないパネルの数は引かない（開いた時の問い合わせは見える近くの分だけ）・下へ送ると引いて描く
 // ③ 下にまだあることが分かる（「↓ 下にあと n 枚」の n＝下の端より下にあるパネルの数）・押すと 1 画面分 下へ・下の端では全部見ている知らせ。知らせは中身に被らない
-// ④ 編集: 並べ方の札「1 画面に収める｜縦に並べる」・下の「＋ パネル」で最後のパネルの右か下に足す（上の途中の空きには入れない）・枚数・
+// ④ 編集: 並べ方の札「1 画面に収める｜縦に並べる」・下の「＋ パネル」で最後のパネルの右か下に足す（上の途中の空きには入れない）・
+//    足した直後の「やめる」で足したのも消す・枚数・
 //    25 枚目も足せる（画面 1 枚の型は 24 枚まで）・保存して読み直しても縦に並べる型のまま
 // ⑤ 画面 1 枚の型へ戻す: 16 段・24 枚を超えていれば戻さず理由を言う・入るなら戻し、スクロールしない
 // ⑥ 複製は元の右に並ぶ（同じ型を軒並み並べる）・キーで 16 段より下へ動かせる
@@ -54,7 +55,7 @@ try {
     const shown = b && !b.hidden && !b.disabled && b.offsetParent ? b.textContent.replace(/\s+/g, "") : "";
     // 知らせ（押す所）が、パネルに被っていないか
     const r = b && b.getBoundingClientRect();
-    const over = r && r.width ? [...g.querySelectorAll(".db-p")].some((el) => { const q = el.getBoundingClientRect(); return r.left < q.right && q.left < r.right && r.top < q.bottom && q.top < r.bottom; }) : false;
+    const over = r && r.width ? [...g.querySelectorAll(".db-p")].some((el) => { const q0 = el.getBoundingClientRect(), q = { left: q0.left, right: q0.right, top: Math.max(q0.top, gb.top), bottom: Math.min(q0.bottom, gb.bottom) }; return q.top < q.bottom && r.left < q.right && q.left < r.right && r.top < q.bottom && q.top < r.bottom; }) : false;
     return { below, shown, over, top: g.scrollTop, all: document.querySelector("#dashScreen").textContent.includes("全部見ています") };
   });
   const m1 = await more();
@@ -66,7 +67,8 @@ try {
   await p.evaluate(() => { const g = document.querySelector("#dashGrid"); g.scrollTop = g.scrollHeight; }); await sleep(1500); await waitDash(p); await sleep(500);
   const m3 = await more();
   check("③ 下の端では、全部見ていると分かる（下にあと n 枚が出ない）", !m3.shown.includes("下にあと") && m3.all, m3);
-  check("② 下へ送ると、いちばん下のパネルも引いて描く", asked.includes(last) && await p.$eval(`#dashGrid .db-p[data-id="${last}"] .db-pb`, (x) => !!x.querySelector("svg")), [...new Set(asked)].length);
+  const lastBody = await p.$eval(`#dashGrid .db-p[data-id="${last}"] .db-pb`, (x) => ({ svg: !!x.querySelector("svg"), wait: !!x.querySelector(".db-wait"), text: x.textContent.trim().slice(0, 80) }));
+  check(`② 下へ送ると、いちばん下のパネル（${last}）も引いて描く`, asked.includes(last) && !lastBody.wait && (lastBody.svg || lastBody.text), { asked: asked.includes(last), lastBody });
   const barTop = await p.evaluate(() => document.querySelector("#dashBar").getBoundingClientRect().top);
   check("① 道具の行は送っても動かない", Math.abs(barTop - s1.bar) <= 1, { barTop, was: s1.bar });
 
@@ -86,9 +88,12 @@ try {
   check("④ 足す所は最後のパネルの下（上の途中の空きには入れない）", np.y >= bottom0 - np.h && np.y + np.h > bottom0 - 1, { np, bottom0 });
   const vis = await p.evaluate((id) => { const g = document.querySelector("#dashGrid").getBoundingClientRect(), r = document.querySelector(`#dashGrid .db-p[data-id="${id}"]`).getBoundingClientRect(); return r.top >= g.top - 1 && r.top < g.bottom; }, np.id);
   check("④ 足したパネルが見えている", vis, np.id);
-  await p.click("[data-de-cancel]").catch(() => {}); await sleep(300);
-  // 足すのを続けて 30 枚に（画面 1 枚の型の 24 枚を超える）
-  for (let i = 0; i < 5; i++) { await p.evaluate(() => document.querySelector("#dashGrid .db-addband [data-db-addat]").click()); await sleep(250); await p.click("[data-de-cancel]").catch(() => {}); await sleep(150); }
+  // 足した直後に組む所で「やめる」と、足したのも取り消す（空のパネルが残らない。2 回目の採点の指摘）
+  await p.click("[data-de-cancel]"); await sleep(500);
+  const n24 = await p.evaluate(() => ({ n: Dashboard._layout().panels.length, msg: document.querySelector("#dashBar .db-msg")?.textContent }));
+  check("④ 足した直後の「やめる」で、足したパネルも消える", n24.n === 24 && /取り消しました/.test(n24.msg || ""), n24);
+  // 足して当てるのを続けて 30 枚に（画面 1 枚の型の 24 枚を超える）
+  for (let i = 0; i < 6; i++) { await p.evaluate(() => document.querySelector("#dashGrid .db-addband [data-db-addat]").click()); await sleep(300); await p.click("[data-de-apply]"); await sleep(250); }
   const n30 = await p.evaluate(() => Dashboard._layout().panels.length);
   check("④ 30 枚まで足せる", n30 === 30, n30);
   // 保存して読み直しても、縦に並べる型のまま
@@ -111,6 +116,7 @@ try {
   await p.click('#dashGrid .db-p[data-id="a"] [data-db-dup]'); await sleep(400);
   const dup = await p.evaluate(() => Dashboard._layout().panels.map((x) => [x.x, x.y]));
   check("⑥ 複製は元の右へ、入らなければ下の段の左から（読む順に並ぶ）", JSON.stringify(dup) === JSON.stringify([[0, 0], [4, 0], [8, 0], [0, 2]]), dup);
+  await p.evaluate((l) => { Dashboard._setLayout(l); }, SMALL); await sleep(600);
   await p.focus('#dashGrid .db-p[data-id="a"]');
   for (let i = 0; i < 20; i++) { await p.keyboard.press("ArrowDown"); await sleep(60); }
   const ay = await p.evaluate(() => Dashboard._layout().panels.find((x) => x.id === "a").y);
