@@ -1149,7 +1149,13 @@ impl TreeCx<'_> {
                 }
             }
         }
-        let mut nodes: Vec<(String, Vec<usize>, Value)> = by.into_iter().map(|(k, ix)| { let st = self.stat(&ix); (k, ix, st) }).collect();
+        let mut nodes: Vec<(String, Vec<usize>, Value)> = by
+            .into_iter()
+            .map(|(k, ix)| {
+                let st = self.stat(&ix);
+                (k, ix, st)
+            })
+            .collect();
         let date = !self.group[lv].part.is_empty();
         let vnum = |x: &Value| x["v"].as_f64().unwrap_or(f64::NEG_INFINITY);
         nodes.sort_by(|a, b| {
@@ -1551,7 +1557,8 @@ fn drill_answer(
         }
     };
     let lots_on = states.iter().all(|s| !s.lots_by.is_empty());
-    let keep: Vec<usize> = (0..picked.len()).filter(|&i| dr.path.iter().all(|cd| key_of(picked[i].0, picked[i].1, &cd.col) == cd.value)).collect();
+    let keep: Vec<usize> =
+        (0..picked.len()).filter(|&i| dr.path.iter().all(|cd| key_of(picked[i].0, picked[i].1, &cd.col) == cd.value)).collect();
     let (picked, lks): (Vec<(usize, usize)>, Vec<u64>) = keep.iter().map(|&i| (picked[i], lks.get(i).copied().unwrap_or(i as u64))).unzip();
     let all = count;
     let (count, lots) = if dr.path.is_empty() {
@@ -1564,7 +1571,10 @@ fn drill_answer(
         let cx = TreeCx {
             keys: picked.iter().map(|&(pi, ri)| group.iter().map(|c| key_of(pi, ri, c)).collect()).collect(),
             lks: lks.clone(),
-            nums: picked.iter().map(|&(pi, ri)| if dr.val.column.is_empty() { None } else { own_num(val(pi, ri, &dr.val.column)) }).collect(),
+            nums: picked
+                .iter()
+                .map(|&(pi, ri)| if dr.val.column.is_empty() { None } else { own_num(val(pi, ri, &dr.val.column)) })
+                .collect(),
             lots_on,
             val: &dr.val,
             group,

@@ -203,7 +203,13 @@ fn drill_tree(lot: &Lot, cases: &[(String, Value, Value)], ask: &dyn Fn() -> Res
     for (name, c, want) in cases.iter().take(40) {
         let b = &want["body"];
         let vis = c["panel"]["visual"].as_str().unwrap_or("");
-        if want["status"] != 200 || b.get("cells").is_none() || b.get("groups").is_some() || b.get("link").is_some() || vis == "gantt" || vis == "abc" {
+        if want["status"] != 200
+            || b.get("cells").is_none()
+            || b.get("groups").is_some()
+            || b.get("link").is_some()
+            || vis == "gantt"
+            || vis == "abc"
+        {
             continue;
         }
         let base = json!({"r": [], "c": [], "m": 0, "limit": 5000});
@@ -251,7 +257,10 @@ fn drill_tree(lot: &Lot, cases: &[(String, Value, Value)], ask: &dyn Fn() -> Res
             if nd["lots"].as_u64().unwrap() > nd["n"].as_u64().unwrap() {
                 bad.push(format!("{key}: 節 {} のロット数 {} が行の数 {} より多い", nd["k"], nd["lots"], nd["n"]));
             }
-            got_t.insert(text(&nd["k"]), (nd["n"].as_u64().unwrap() as usize, kids.iter().map(|k| (text(&k["k"]), k["n"].as_u64().unwrap() as usize)).collect()));
+            got_t.insert(
+                text(&nd["k"]),
+                (nd["n"].as_u64().unwrap() as usize, kids.iter().map(|k| (text(&k["k"]), k["n"].as_u64().unwrap() as usize)).collect()),
+            );
         }
         if got_t != want_t {
             bad.push(format!("{key}: 2 段の階層が独立に数えた答えと違う\n  窓 {got_t:?}\n  答え {want_t:?}"));
@@ -272,7 +281,10 @@ fn drill_tree(lot: &Lot, cases: &[(String, Value, Value)], ask: &dyn Fn() -> Res
             continue;
         };
         if p["total"] != top["n"] || p["tree"]["n"] != top["n"] || p["all"].as_u64() != Some(total as u64) {
-            bad.push(format!("{key}: {}＝{tk} で絞った行の数 {}・木 {}・絞る前 {} ≠ 節の数 {}・{total}", cols[a], p["total"], p["tree"]["n"], p["all"], top["n"]));
+            bad.push(format!(
+                "{key}: {}＝{tk} で絞った行の数 {}・木 {}・絞る前 {} ≠ 節の数 {}・{total}",
+                cols[a], p["total"], p["tree"]["n"], p["all"], top["n"]
+            ));
         }
         if p["lots"] != top["lots"] {
             bad.push(format!("{key}: 絞ったロット数 {} ≠ 節のロット数 {}", p["lots"], top["lots"]));
@@ -281,7 +293,8 @@ fn drill_tree(lot: &Lot, cases: &[(String, Value, Value)], ask: &dyn Fn() -> Res
         if p["rows"].as_array().unwrap().iter().any(|r| text(&r[pa]) != tk) {
             bad.push(format!("{key}: 絞った明細に {}≠{tk} の行がある", cols[a]));
         }
-        let sub: BTreeMap<String, usize> = p["tree"]["nodes"].as_array().unwrap().iter().map(|k| (text(&k["k"]), k["n"].as_u64().unwrap() as usize)).collect();
+        let sub: BTreeMap<String, usize> =
+            p["tree"]["nodes"].as_array().unwrap().iter().map(|k| (text(&k["k"]), k["n"].as_u64().unwrap() as usize)).collect();
         if Some(&sub) != want_t.get(&tk).map(|x| &x.1) {
             bad.push(format!("{key}: 絞った後の木 {sub:?} ≠ 親の子 {:?}", want_t.get(&tk)));
         }
@@ -307,7 +320,8 @@ fn drill_tree(lot: &Lot, cases: &[(String, Value, Value)], ask: &dyn Fn() -> Res
             let mut d = base.clone();
             d["group"] = json!([{"column": cols[di], "part": "ym"}]);
             if let Some((200, m)) = post(c, d) {
-                let got: Vec<(String, usize)> = m["tree"]["nodes"].as_array().unwrap().iter().map(|k| (text(&k["k"]), k["n"].as_u64().unwrap() as usize)).collect();
+                let got: Vec<(String, usize)> =
+                    m["tree"]["nodes"].as_array().unwrap().iter().map(|k| (text(&k["k"]), k["n"].as_u64().unwrap() as usize)).collect();
                 if got != want_m.clone().into_iter().collect::<Vec<_>>() {
                     bad.push(format!("{key}: {} の年月で分けた数 {got:?} ≠ 答え {want_m:?}（年月の順）", cols[di]));
                 }

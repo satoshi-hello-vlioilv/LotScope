@@ -1380,7 +1380,13 @@ pub fn drill(cx: &Ctx, body: &[u8]) -> Option<(u16, Value)> {
         .map(|v| pivot::DrillCond { col: col_of(v), value: json_str(&v["value"]) })
         .filter(|c| !c.col.column.is_empty())
         .collect();
-    dr.group = arr(d.get("group")).iter().filter(|v| v.is_object()).map(col_of).filter(|c| !c.column.is_empty()).take(pivot::DRILL_GROUP_MAX).collect();
+    dr.group = arr(d.get("group"))
+        .iter()
+        .filter(|v| v.is_object())
+        .map(col_of)
+        .filter(|c| !c.column.is_empty())
+        .take(pivot::DRILL_GROUP_MAX)
+        .collect();
     if let Some(v) = d.get("val").filter(|v| v.is_object()) {
         let agg = s_or(v.get("agg"));
         dr.val = pivot::DrillVal {
