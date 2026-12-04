@@ -761,7 +761,8 @@
     // 前の 4 等分の数（1・2・4・6・8・10）では 201 が 400 になり上が半分空いた。2.5 は目盛りが 62.5 になるので使わない
     const fine = (v) => { if (v <= 0) return 1; const e = 10 ** Math.floor(Math.log10(v)); return [1, 1.2, 1.6, 2, 2.4, 3, 4, 6, 8, 10].map((k) => k * e).find((x) => x >= v * 1.04); };
     const top = F.ymax != null ? F.ymax : fine(hi), lo = lowOf(top);
-    const vt = (v) => (cap ? nf(Math.round(v * 100) / 100) : lf(v));
+    // 棒の上の数・平均線の札は値の書式で（実力も量と同じ。前は実力だけ目盛りの書き方〈1.1万〉で、量の 9,592.4 と混ざった。採点 2026-12-capui の 1 回目）
+    const vt = (v) => lf(cap ? Math.round(v * 100) / 100 : v);
     const pl = pad(ctx, 60, 44), pr = pad(ctx, 20, 12), pt = LBL.top || cap ? 24 : 14, pb = pad(ctx, 52, 42), iw = Math.max(40, W - pl - pr), ih = Math.max(30, H - pt - pb);
     // 横の置き場: 過去の棒と月の棒の間に区切りの隙間（1 本の半分）
     const gapU = nPast ? 0.5 : 0, units = bars.length + gapU, gw = iw / units;

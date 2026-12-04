@@ -388,9 +388,10 @@
   /* ---- 長期推移の「見るもの」（版 3.139.0。利用者の要望 2026-12-04: 設備の実力を長期推移で描こうとして、長期推移の形＋値の割る数・設備の実力の形・
      デザインの「実力（日量・直あたり）」の 3 か所に分かれた選びで迷った）: 量（月平均）か、実力（出来高 ÷ あたりの基準）を 1 か所で選ぶ。
      量は長期推移の形・実力は設備の実力の形（年の棒・平均線は Σ出来高 ÷ Σ基準）。割る数の基準の値は組む所の文に出さない（選びが決める） */
-  const LT_KINDS = [["sum", "量", "月平均", "出来高をそのまま。過去の年は月平均"], ["day", "日量", "÷ 換算稼働日", "稼働直 ÷ 1日の直数。止まった直を除いた 1 日あたり"],
-    ["shift", "直あたり", "÷ 稼働直", "作った直 1 つあたり"], ["wday", "稼働日あたり", "÷ 稼働日", "作った日 1 日あたり（直の数は見ない）"],
-    ["cal", "暦日あたり", "÷ 期間の日数", "止まった日も含めた暦の 1 日あたり"]];
+  // [鍵, 名前, 式, 説明, 短い説明（札・行に出す。説明の全文は title）]
+  const LT_KINDS = [["sum", "量", "月平均", "出来高をそのまま。過去の年は月平均", "出来高そのまま"], ["day", "日量", "÷ 換算稼働日", "稼働直 ÷ 1日の直数。止まった直を除いた 1 日あたり", "止まった直を除く"],
+    ["shift", "直あたり", "÷ 稼働直", "作った直 1 つあたり", "作った直 1 つ"], ["wday", "稼働日あたり", "÷ 稼働日", "作った日 1 日あたり（直の数は見ない）", "作った日 1 日"],
+    ["cal", "暦日あたり", "÷ 期間の日数", "止まった日も含めた暦の 1 日あたり", "止まった日も含む"]];
   const CAP_DAY_BASE = { name: "換算稼働日", expr: "[稼働直]÷[1日の直数]", each: true, unit: "日" };
   /** いまの見るもの（長期推移でなければ null） */
   const ltKind = () => (p && p.visual === "longterm" ? "sum" : p && p.visual === "capacity" ? C.ltOpts(p.fmt).per : null);
@@ -1124,15 +1125,19 @@
   /* ---- 見るものの選び（版 3.139.0）の置き場と見せ方。採点 2026-12-capui で案を比べる間だけ window.__LTV3 で替える（決めたら 1 つにする） */
   const LTV = () => ({ place: "form", optsInCtl: true, nums: false, ...(window.__LTV3 || {}) });
   /** 実力の例の数（いまの答えから: Σ出来高 ÷ Σ基準。答えが実力の形のときだけ） */
+  /** 見るもの k のいまの数: 今年の Σ出来高 ÷ Σ割る数（グラフの今年の平均線と同じ数・値の書式）。答えに k の割る数が無ければ "" */
   function ltExample(k) {
     const a = host.answer && host.answer(); if (!a || !a.cells || !a.measures || k === "sum") return "";
     const den = a.measures.findIndex((x) => x.agg === "base" && x.base === C.CAP_BASE[k]), num = a.measures.findIndex((x) => x.agg !== "base");
     if (den < 0 || num < 0) return "";
-    let n = 0, d = 0;
+    const y = String(new Date().getFullYear());
     // 行（月）ごとの全体のセル。列（設備）で分けた形で全体のセルが無いときは、設備ごとのセルを足す
-    const rows = a.cells.filter((c) => c.r.length === 1 && !c.c.length), use = rows.length ? rows : a.cells.filter((c) => c.r.length === 1 && c.c.length === 1);
+    const rows = a.cells.filter((c) => c.r.length === 1 && !c.c.length), use = (rows.length ? rows : a.cells.filter((c) => c.r.length === 1 && c.c.length === 1)).filter((c) => String(c.r[0]).startsWith(y));
+    let n = 0, d = 0;
     for (const c of use) { n += +(c.v[num] || 0); d += +(c.v[den] || 0); }
-    return d > 0 ? (Math.round((n / d) * 100) / 100).toLocaleString("ja-JP") : "";
+    if (!(d > 0)) return "";
+    const mm = p.body.measures.find((x) => x.agg !== "base") || {}, dec = Number.isInteger(mm.dec) ? mm.dec : 2;
+    return `今年 ${(Math.round((n / d) * 10 ** dec) / 10 ** dec).toLocaleString("ja-JP", { minimumFractionDigits: dec, maximumFractionDigits: dec })}`;
   }
   /** 区切り・平均線（長期推移の書式。見るものの選びと同じ所にも、デザインにも置ける） */
   function ltOptsHtml() {
@@ -1142,28 +1147,42 @@
       + `</div><div class="de-row"><span class="de-l">平均線</span>${segs("ltavg", LT_AVGS, lo.avg, "平均線")}</div>`;
   }
   const kindOf = (k) => LT_KINDS.find((x) => x[0] === k);
-  /** 見るものの選び（place: form＝形の札の下の段・split＝形の札を量と実力の 2 枚に分けて実力のあたりを下に・block＝専用の段の一覧・purpose＝② の頭の目的の札・sent＝値の文の中） */
+  /** 見るものの選び。置き場 place: top＝② 数え方の頭（見本から組むの所）・form＝③ 形の札の下・split＝形の札を量と実力に分け実力の下・sent＝値の文の中。
+      見せ方 style: seg＝横並びの札・rows＝縦の行（式・説明・今年の数）・cards＝カード・mini＝小さなカード（名前と式）・two＝量か実力かの 2 段 */
   function ltCtlHtml() {
     const k = ltKind(); if (!k) return "";
-    const v = LTV(), cur = kindOf(k), opts = v.optsInCtl ? ltOptsHtml() : "";
+    const v = LTV(), cur = kindOf(k), opts = v.optsInCtl ? ltOptsHtml() : "", style = v.style || (v.place === "block" ? "rows" : v.place === "purpose" ? "cards" : "seg");
+    const tipOf = ([x, n, f, tip]) => esc(x === "sum" ? `量: ${tip}` : `${n}＝出来高 ${f}。${tip}`);
     const hint = `<small class="lt-khint">${k === "sum" ? "出来高をそのまま描きます（過去の年は月平均）" : `${esc(cur[1])}＝出来高 ${esc(cur[2])}。${esc(cur[3])}（年の棒・平均線は Σ出来高 ÷ Σ${esc(C.CAP_BASE[k])}）`}</small>`;
-    if (v.place === "form" || v.place === "split") {
+    const radio = (x) => `<input type="radio" name="de-ltkind" value="${x}" data-de-ltkind${x === k ? " checked" : ""}>`;
+    const head = (sub) => `<div class="lt-ph"><b>何の推移を見るか</b><small>${sub}</small></div>`;
+    const top = v.place === "top" || v.place === "purpose";
+    const wrap = (body, cls = "") => (top ? `<div class="lt-purpose ${cls}" role="radiogroup" aria-label="何の推移を見るか">${head("選ぶと値・割る数・形がそろいます")}${body}${opts ? `<div class="lt-popts">${opts}</div>` : ""}</div>` : `<div class="lt-ctl ${cls}">${body}${opts}</div>`);
+    if (v.place === "split" && k === "sum") return `<div class="lt-ctl">${opts}</div>`;
+    if (style === "seg") {
       const list = v.place === "split" ? LT_KINDS.filter((x) => x[0] !== "sum") : LT_KINDS;
-      if (v.place === "split" && k === "sum") return `<div class="lt-ctl">${opts}</div>`;
-      return `<div class="lt-ctl"><div class="de-row de-wrap"><span class="de-l">${v.place === "split" ? "あたり" : "見るもの"}</span><span class="de-segs lt-kinds" role="radiogroup" aria-label="長期推移で見るもの">`
-        + list.map(([x, n, f, tip]) => `<label class="de-seg${x === k ? " on" : ""}" title="${esc(`${n}: ${f}。${tip}`)}"><input type="radio" name="de-ltkind" value="${x}" data-de-ltkind${x === k ? " checked" : ""}>${esc(n)}${x === "sum" ? "<small>（月平均）</small>" : ""}</label>`).join("")
-        + `</span></div>${hint}${opts}</div>`;
+      return wrap(`<div class="de-row de-wrap">${top ? "" : `<span class="de-l">${v.place === "split" ? "あたり" : "見るもの"}</span>`}<span class="de-segs lt-kinds" role="radiogroup" aria-label="長期推移で見るもの">`
+        + list.map((x) => `<label class="de-seg${x[0] === k ? " on" : ""}" title="${tipOf(x)}">${radio(x[0])}${esc(x[0] === "sum" ? "量（月平均）" : x[1])}</label>`).join("")
+        + `</span></div>${hint}`);
     }
-    if (v.place === "block") {
-      return `<div class="lt-ctl lt-block" role="radiogroup" aria-label="長期推移で見るもの">${LT_KINDS.map(([x, n, f, tip]) => { const ex = v.nums ? ltExample(x) : "";
-        return `<label class="lt-opt${x === k ? " on" : ""}"><input type="radio" name="de-ltkind" value="${x}" data-de-ltkind${x === k ? " checked" : ""}><b>${esc(n)}</b><span class="lt-f">${esc(f)}</span><small>${esc(tip)}</small>${ex ? `<em title="いまの期間の全体">${esc(ex)}</em>` : ""}</label>`; }).join("")}</div>${opts ? `<div class="lt-ctl">${opts}</div>` : ""}`;
+    if (style === "two") {
+      const capK = k === "sum" ? "day" : k;
+      return wrap(`<div class="de-row de-wrap"><span class="de-l">見るもの</span><span class="de-segs" role="radiogroup" aria-label="量か実力か">`
+        + `<label class="de-seg${k === "sum" ? " on" : ""}" title="出来高をそのまま（過去の年は月平均）"><input type="radio" name="de-lttwo" value="sum" data-de-ltkind${k === "sum" ? " checked" : ""}>量（月平均）</label>`
+        + `<label class="de-seg${k !== "sum" ? " on" : ""}" title="出来高をあたりの基準で割った実力"><input type="radio" name="de-lttwo" value="${capK}" data-de-ltkind${k !== "sum" ? " checked" : ""}>実力（出来高 ÷ 基準）</label></span></div>`
+        + (k === "sum" ? "" : `<div class="de-row de-wrap"><span class="de-l">あたり</span><span class="de-segs lt-kinds" role="radiogroup" aria-label="実力のあたり">`
+          + LT_KINDS.filter((x) => x[0] !== "sum").map((x) => `<label class="de-seg${x[0] === k ? " on" : ""}" title="${tipOf(x)}">${radio(x[0])}${esc(x[1])}</label>`).join("") + `</span></div>`)
+        + hint);
     }
-    if (v.place === "purpose") {
-      return `<div class="lt-purpose" role="radiogroup" aria-label="何の推移を見るか"><div class="lt-ph"><b>何の推移を見るか</b><small>押すと値・割る数・形がそろいます</small></div><div class="lt-pl">`
-        + LT_KINDS.map(([x, n, f, tip]) => `<button type="button" class="lt-pb${x === k ? " on" : ""}" role="radio" aria-checked="${x === k}" data-de-ltkind="${x}"><b>${x === k ? "✓ " : ""}${esc(n === "量" ? "量（月平均）" : n)}</b><span>${esc(f)}</span><small>${esc(tip)}</small></button>`).join("")
-        + `</div></div>`;
+    if (style === "rows") {
+      return wrap(`<div class="lt-block" role="radiogroup" aria-label="長期推移で見るもの">${LT_KINDS.map((x) => { const ex = v.nums ? ltExample(x[0]) : "";
+        return `<label class="lt-opt${x[0] === k ? " on" : ""}" title="${tipOf(x)}">${radio(x[0])}<b>${esc(x[0] === "sum" ? "量（月平均）" : x[1])}</b><span class="lt-f">${esc(x[0] === "sum" ? "" : x[2])}</span><small>${esc(x[4])}</small><em title="今年の Σ出来高 ÷ Σ割る数（グラフの今年の平均線と同じ数）">${esc(ex)}</em></label>`; }).join("")}</div>`, "lt-rows");
     }
-    return "";
+    if (style === "mini") {
+      return wrap(`<div class="lt-pl lt-mini">${LT_KINDS.map((x) => `<button type="button" class="lt-pb${x[0] === k ? " on" : ""}" role="radio" aria-checked="${x[0] === k}" data-de-ltkind="${x[0]}" title="${tipOf(x)}"><b>${esc(x[0] === "sum" ? "量（月平均）" : x[1])}</b><span>${esc(x[0] === "sum" ? "そのまま" : x[2])}</span></button>`).join("")}</div>${hint}`);
+    }
+    // cards
+    return wrap(`<div class="lt-pl">${LT_KINDS.map((x) => `<button type="button" class="lt-pb${x[0] === k ? " on" : ""}" role="radio" aria-checked="${x[0] === k}" data-de-ltkind="${x[0]}" title="${tipOf(x)}"><b>${esc(x[0] === "sum" ? "量（月平均）" : x[1])}</b><span>${esc(x[0] === "sum" ? "" : x[2])}</span><small>${esc(x[4])}</small></button>`).join("")}</div>`);
   }
   /** 値の文の中の見るもの（place: sent）:「ロット数 を［日量（÷ 換算稼働日）▾］で出す」 */
   function sentKind() {
@@ -1193,7 +1212,7 @@
       const split = LTV().place === "split" && ltKind();
       const row = `<div class="de-vfit"><span class="de-l">形</span>${split ? splitCards() : cur ? btn(cur) : ""}${fit.length ? `<span class="de-vfn">向く形</span>${fit.map(btn).join("")}` : ""}`
         + `<button type="button" class="pv-btn de-vall" data-de-formmore aria-expanded="${formOpen}">${formOpen ? "閉じる" : `すべての形（${all.length}）…`}</button></div>`;
-      return row + (["form", "split", "block"].includes(LTV().place) ? (LTV().place === "block" && ltKind() ? '<div class="lt-bh"><b>見るもの</b><small>量か、出来高をあたりの基準で割った実力か</small></div>' : "") + ltCtlHtml() : "") + grid;
+      return row + (["form", "split", "block"].includes(LTV().place) ? (LTV().style === "rows" || LTV().place === "block" ? (ltKind() ? '<div class="lt-bh"><b>見るもの</b><small>量か、出来高をあたりの基準で割った実力か</small></div>' : "") : "") + ltCtlHtml() : "") + grid;
     }
     const me = EXTRA.find((x) => x.k === "board");
     return `<div class="de-row de-form"><span class="de-l">形</span><span class="pv-cbtn on de-formcard" title="${esc(me.tip)}">${ico(me)}<span>${esc(me.n)}</span></span>`
@@ -1856,7 +1875,7 @@
     if (!whole) {
       if (repaintFields) $("#deFields").innerHTML = fieldsHtml();
       $("#deData").innerHTML = dataHtml();
-      const se = $("#deSent"); window.PivotCalc.keepFocus(se, () => { se.innerHTML = (LTV().place === "purpose" && ltKind() ? ltCtlHtml() : examplesHtml()) + sentenceHtml() + calcBand(); });
+      const se = $("#deSent"); window.PivotCalc.keepFocus(se, () => { se.innerHTML = ((LTV().place === "purpose" || LTV().place === "top") && ltKind() ? ltCtlHtml() : examplesHtml()) + sentenceHtml() + calcBand(); });
       if (perPop) { if (!baseOk() || (perPop.i >= 0 && !t.body.measures[perPop.i])) closePop(); else paintPop(); }
       if (!typingIn("#deCond")) $("#deCond").innerHTML = condHtml();
       $("#deSort").innerHTML = sortHtml();
