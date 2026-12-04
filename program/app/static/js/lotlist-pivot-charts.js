@@ -829,7 +829,9 @@
     if (showCur) lines.push({ cls: "lt-avg-cur", color: "#1f8a5b", v: avg.cur, text: `${lm.cur.label}の${avgWord}（${avg.curN} か月）`, short: `${lm.cur.label}の${avgWord}`, x0: sepX || pl, dash: "8 4" });
     if (showPast) lines.push({ cls: "lt-avg-past", color: "#7658ae", v: avg.past, text: `過去の${avgWord}（${avg.pastLabel}・${avg.years} ${yr}）`, x0: pl, short: `過去の${avgWord}`, x1: sepX || W - pr, dash: "3 3" });
     // 札の置き場: 線の右の端の上（入らなければ下）。棒と棒の上の数・前の札に重ならない所（どこも重なるなら上）
-    const tops = bars.map((b, i) => ({ x0: xOf(i) - bwOf(b) / 2, x1: xOf(i) + bwOf(b) / 2,
+    //   避ける幅は棒と、棒の上の数の字の広い方（字は棒より広い。採点 2026-12-capui の 2 回目: 1536 で 9 月の「8,328.9」の端に札が重なった）
+    const vlW = (i) => { const v = vls.find((x) => Math.abs(x.x - xOf(i)) < 0.5); return v ? textW(v.t, AXPX(), 700) / 2 + 2 : 0; };
+    const tops = bars.map((b, i) => ({ x0: xOf(i) - Math.max(bwOf(b) / 2, vlW(i)), x1: xOf(i) + Math.max(bwOf(b) / 2, vlW(i)),
       y: (group ? Math.min(...b.vals.map((v) => (v == null ? yOf(0) : yOf(v)))) : b.total ? yOf(b.total) : yOf(0)) - 16 }));
     const boxes = [];
     const hits = (x0, x1, y0, y1) => tops.some((t) => t.x0 < x1 && x0 < t.x1 && t.y < y1 && y0 < yOf(0)) || boxes.some((b) => b.x0 < x1 && x0 < b.x1 && b.y0 < y1 && y0 < b.y1);
@@ -872,6 +874,8 @@
     vls.forEach((v) => {
       const hw = textW(v.t, AXPX(), 700) / 2 + 2;
       drawn.forEach((l) => { if (v.x + hw > l.x0 && v.x - hw < l.x1 && v.y - 11 < l.y + 2 && v.y + 3 > l.y - 2) v.y = l.y - 5; });
+      // 線の上へ動かした先に平均線の札があれば、札の上へ（数を札に重ねない。採点 2026-12-capui の 2 回目: 1536 で 9 月の「8,328.9」が札に重なった）
+      boxes.forEach((b) => { if (v.x + hw > b.x0 && v.x - hw < b.x1 && v.y - 11 < b.y1 && v.y + 3 > b.y0) v.y = b.y0 - 4; });
       g += `<text x="${v.x}" y="${v.y}" text-anchor="middle" class="pv-vl lt-vl">${esc(v.t)}</text>`;
     });
     // 凡例が図の幅に入らなければ、線の名を短い名に（「過去の直あたり（2024年〜2025年・2 年）」が右で切れた）

@@ -11,13 +11,14 @@
 //           split: 形の札を「量の長期推移」「実力の長期推移」の 2 つに分け、実力の下に札
 //   optsInCtl … 区切り・平均線を「見るもの」の下に置く（false ならデザインのタブ）
 //   nums … 縦の行に、いまの期間の全体の数を出す
-const knob = (v) => [["script", `window.__LTV3 = ${JSON.stringify(v)}; DashEditor._repaint(); const e = document.querySelector("#dbEditor .lt-block, #dbEditor .lt-purpose, #dbEditor .lt-ctl, #dbEditor .lt-sentsel, #dbEditor [data-de-ltkind]"); if (e) e.scrollIntoView({ block: "center" });`]];
+const knob = (v) => [["script", `window.__LTV3 = ${JSON.stringify(v)}; DashEditor._repaint && DashEditor._repaint(); const e = document.querySelector("#dbEditor .lt-block, #dbEditor .lt-purpose, #dbEditor .lt-ctl, #dbEditor .lt-sentsel, #dbEditor [data-de-ltkind]"); if (e) e.scrollIntoView({ block: "center" });`]];
 // 1 回目（A〜E。合格なし。1 位 C 74.3 点）の定義:
 //   A {place: "form", optsInCtl: true}（seg）・B {place: "sent", optsInCtl: false}・C {place: "purpose", optsInCtl: true}（cards）・
 //   D {place: "block", optsInCtl: true, nums: true}（rows）・E {place: "split", optsInCtl: true}
 // 2 回目: 全案共通で 1 回目の指摘を直した（実力の棒の上の数・平均線の札を値の書式に〈前は 1.1万 と 9,592.4 が混ざった〉・札と行の説明を短く
 //   〈1 字だけ次の段に落ちない。全文は title〉・「量（月平均）」を普通の字に・行の数は今年の平均〈グラフの今年の平均線と同じ数・値の書式〉）。
 //   C・D を直して持ち越し、新しい 4 案（F・G・H・I。どれも ② 数え方の頭に置き、区切り・平均線をすぐ下に）
+// 2 回目の I（80.9 点）に決めて作った（版 3.139.0）。作った後のコードに knob（window.__LTV3）は無いので、この定義は採点の記録として残す（いま撮ると全案が I の形になる）
 export const PROPOSALS = [
   { key: "C2", name: "C を直した形（② の頭にカード 5 枚・短い説明）", ops: knob({ place: "top", style: "cards", optsInCtl: true }) },
   { key: "D2", name: "D を直した形（③ 形の下に縦の行・今年の数）", ops: knob({ place: "form", style: "rows", optsInCtl: true, nums: true }) },

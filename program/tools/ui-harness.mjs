@@ -141,9 +141,17 @@ export const LONGTERM_LAYOUT = { rows: 8, panels: [
 export const CAPKIND_LAYOUT = { rows: 8, panels: [
   { id: "ck", x: 0, y: 0, w: 8, h: 4, title: "HOT実力日量推移", visual: "longterm", source: "work", equips: ["CR1"],
     body: { rows: [{ column: "@workday", part: "ym" }], cols: [{ column: "@equip", part: "" }], measures: [{ agg: "sum", column: "重量", per: "期間の日数", hideExpr: true, dec: 1 }] } }] };
+/** 前の版の割る数（期間の日数）の長期推移を組む所で開き、見るものを画面の中ほどへ（撮る状態 dash-capkind・dash-capkind-wday） */
+async function toCapkind(p) {
+  await closeAll(p); await p.click("#tabDash"); await waitDash(p);
+  await p.evaluate((l) => Dashboard._setLayout(l), CAPKIND_LAYOUT); await sleep(500); await waitDash(p); await sleep(500);
+  if (!(await p.$("#dashScreen.is-edit"))) { await p.click("[data-db-editmode]"); await sleep(300); }
+  await p.click('#dashGrid .db-p[data-id="ck"] [data-db-edit]'); await p.waitForSelector("#deFields .pv-f"); await waitDash(p); await sleep(900);
+  await ltKindShow(p);
+}
 /** 組む所の「見るもの」を画面の中ほどへ送る */
 async function ltKindShow(p) {
-  await p.evaluate(() => { const e = document.querySelector("#dbEditor .lt-block, #dbEditor .lt-purpose, #dbEditor .lt-ctl, #dbEditor .lt-sentsel, #dbEditor [data-de-ltkind]"); if (e) e.scrollIntoView({ block: "center" }); });
+  await p.evaluate(() => { const e = document.querySelector("#dbEditor .lt-purpose"); if (e) e.scrollIntoView({ block: "center" }); });
   await sleep(300);
 }
 // 組み合わせのグラフ（直近 14 日のロット数＝棒・重量の平均＝線〈右〉）と、設備ごとの組み合わせ（本数・速度の平均）
@@ -915,19 +923,12 @@ export const STATES = [
     if (!(await p.$('#dashGrid .db-p[data-id="lt"]'))) await toLongterm(p);
     await p.evaluate(() => { Dashboard._flat("lt", true); Dashboard._flat("capEq", true); }); await sleep(700);
   }, "[data-next], [data-db-editmode]"],
-  // 版 3.139.0: 組む所で長期推移の「見るもの」（量・日量・直あたり・稼働日あたり・暦日あたり）を選ぶ所。前の版の割る数（期間の日数）の
+  // 版 3.139.0: 組む所で長期推移の「見るもの」（② 数え方の頭の小さなカード 5 枚: 量・日量・直あたり・稼働日あたり・暦日あたり）を選ぶ所。前の版の割る数（期間の日数）の
   //   長期推移を開くと「暦日あたり」の実力に移る（dash-capkind）。稼働日あたりへ替えた所（dash-capkind-wday）。前の状態の続き
-  ["dash-capkind", async (p) => {
-    await closeAll(p); await p.click("#tabDash"); await waitDash(p);
-    await p.evaluate((l) => Dashboard._setLayout(l), CAPKIND_LAYOUT); await sleep(500); await waitDash(p); await sleep(500);
-    if (!(await p.$("#dashScreen.is-edit"))) { await p.click("[data-db-editmode]"); await sleep(300); }
-    await p.click('#dashGrid .db-p[data-id="ck"] [data-db-edit]'); await p.waitForSelector("#deFields .pv-f"); await waitDash(p); await sleep(900);
-    await ltKindShow(p);
-  }, "[data-next], [data-de-apply]"],
+  ["dash-capkind", async (p) => { await toCapkind(p); }, "[data-next], [data-de-apply]"],
   ["dash-capkind-wday", async (p) => {
-    const sel = await p.$("#dbEditor select[data-de-ltkind]");
-    if (sel) await sel.selectOption("wday");
-    else await p.click('#dbEditor [data-de-ltkind="wday"], #dbEditor label:has(> [data-de-ltkind][value="wday"])');
+    if (!(await p.$("#dbEditor .lt-purpose"))) await toCapkind(p);   // その状態だけでも撮れる（ui-check.mjs --states は状態ごとに新しい頁）
+    await p.click('#dbEditor [data-de-ltkind="wday"]');
     await sleep(500); await waitDash(p); await sleep(900); await ltKindShow(p);
   }, "[data-next], [data-de-apply]"],
   // 版 3.46.0: 稼働（ガント）と ABC 分析・換算係数のパネル
