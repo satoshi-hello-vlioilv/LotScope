@@ -24,7 +24,7 @@
   const scopeIcon = TPA.scope.icon;
   const STAR_RULE = `★＝アプリを開いたときに最初に出す物。${TPA.scope.RULE}`;
   const S = {
-    list: [], login: "", canEditCommon: false, canEditDefault: false, standardId: null, rowsRange: [4, 16],
+    list: [], login: "", canEditCommon: false, canEditDefault: false, standardId: null, rowsRange: [4, 16], scrollRows: 1200, maxPanels: [24, 300],
     id: null, layout: null, saved: "", edit: false, history: [], sel: "", sources: [],
     tree: null, answers: new Map(), at: 0, timer: null, active: false, loading: false, msg: "", confirm: "", pop: null, editing: "",
     sets: [], setStd: null, setId: null, setMax: 12, hidden: [],
@@ -173,7 +173,7 @@
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.error || "ダッシュボードを読めませんでした");
     Object.assign(S, { list: d.items || [], login: d.login || "", canEditCommon: !!d.canEditCommon, canEditDefault: !!d.canEditDefault,
-      standardId: d.standardId, rowsRange: d.rowsRange || [4, 16], hidden: d.hidden || [],
+      standardId: d.standardId, rowsRange: d.rowsRange || [4, 16], scrollRows: d.scrollRows || 1200, maxPanels: d.maxPanels || [24, 300], hidden: d.hidden || [],
       skip: TPA.skipNote(d, "dashboards", { here: (s) => s === "dash" || s === "dashset" || s === "dashoff" || s === "" }) });     // 読めない行・読めないファイルの知らせ（版 3.107.0。道具の行の札）
   }
   /* ---------------- セット（版 3.46.0。利用者の要望 2026-10-21 の 7）: いくつかのダッシュボードの束を、道具の行のタブで切り替える。
@@ -272,21 +272,65 @@
     if (!S.layout) return;
     S.at = Date.now();
     const ps = S.layout.panels;
-    ps.forEach((p) => { const a = S.answers.get(p.id); if (force || !a || a.key !== qkey(p)) queryPanel(p); });
+    ps.forEach((p) => { const a = S.answers.get(p.id); if (force || !a || a.key !== qkey(p)) askOrLater(p); });
     paintBar();
+  }
+  /* 縦に並べる型（版 3.140.0）: 見えていないパネルの数は引かず、見える所の近く（上下に半画面）に来たときに引く。何十枚並べても、
+     1 分ごとの引き直しと開いた時の待ちは見えている数枚の分だけ（画面 1 枚の型は全部が見えているので、今までどおり全部を引く） */
+  const later = new Set(), near = new Set();
+  let io = null;
+  function askOrLater(p) {
+    if (!isScroll() || near.has(p.id) || !panelEl(p.id) || typeof IntersectionObserver === "undefined") { later.delete(p.id); queryPanel(p); return; }
+    later.add(p.id);
+  }
+  function watchNear(el) {
+    if (typeof IntersectionObserver === "undefined") return;
+    if (!io) io = new IntersectionObserver((es) => es.forEach((x) => {
+      const id = x.target.dataset.id;
+      if (!x.isIntersecting) { near.delete(id); return; }
+      near.add(id);
+      const p = panelOf(id);
+      if (p && later.delete(id) && S.active) queryPanel(p);
+    }), { root: $("#dashGrid"), rootMargin: "50% 0px 50% 0px" });
+    io.observe(el);
   }
 
   /* ---------------- 描く ---------------- */
   // パネルの中の札で見せ方を替えた（ABC 分析の設備の札など。版 3.46.0）: そのパネルだけ描き直す（数は引き直さない）
   document.addEventListener("dash:repaint", (e) => { const el = e.target.closest && e.target.closest(".db-p"); if (el) paintPanel(el.dataset.id, true); });
-  /* グリッドの段の高さ: 段の数で等しく割る（版 3.119.0 で中身〈Python〉が止まった知らせの段の分の手当てを外した） */
-  const rowTemplate = () => `repeat(${S.layout.rows}, minmax(0, 1fr))`;
+  /* 2 つの型（版 3.140.0。利用者の要望 2026-12-04「画面 1 枚が基本。同じ型のパネルを初心者向けに軒並み貼っておく形も。その形は縦スクロールだけ許し、
+     パネルをいくつでも足せる」）:
+     - 画面 1 枚の型（既定。layout.flow なし）: 段の数（4〜16）で窓の高さを等しく割る。スクロールしない
+     - 縦に並べる型（layout.flow = "scroll"）: 段の高さは窓の高さ ÷ SCREEN_ROWS で固定（既定の型の 8 段と同じ大きさのパネル）。段は中身に合わせて
+       下へ伸び（保存する rows は下の端）、グリッドだけが縦に送れる（横には送らない。道具の行は動かない）。編集の間は下に足す所を出す
+     段の数を読む所は、下の 3 つだけを使う（描く段・置ける段の上限・下の端） */
+  const SCREEN_ROWS = 8, EXTRA_ROWS = 3;
+  const isScroll = () => !!(S.layout && S.layout.flow === "scroll");
+  const bottomRow = () => Math.max(0, ...(S.layout ? S.layout.panels.map((p) => p.y + p.h) : [0]));
+  /** 描く段の数（縦に並べる型: 1 画面より短ければ 1 画面。編集の間は下に足す所の段も） */
+  const gridRows = () => !isScroll() ? S.layout.rows : Math.max(SCREEN_ROWS, bottomRow() + (S.edit ? addRows() : 0));
+  /** 置ける段の上限（縦に並べる型は下へいくらでも〈サーバーの上限まで〉） */
+  const roomRows = () => isScroll() ? S.scrollRows : S.layout.rows;
+  const maxPanels = () => S.maxPanels[isScroll() ? 1 : 0];
+  /** グリッドの段の高さ: 画面 1 枚の型は段の数で等しく割る・縦に並べる型は固定の高さ（--rowh。窓の大きさが変わったら測り直す） */
+  const rowTemplate = () => isScroll() ? `repeat(${gridRows()}, var(--rowh, 120px))` : `repeat(${S.layout.rows}, minmax(0, 1fr))`;
+  /* 縦に並べる型の見せ方（採点 2026-12-dashscroll の案の印。決めた後に定数へ畳む） */
+  const FLOW = () => window.__DSV || { sw: "seg", add: "band", more: "pill", rail: false, sizes: false };
+  const addRows = () => FLOW().add === "band" ? 1 : EXTRA_ROWS;
+  function measureRow() {
+    const g = $("#dashGrid"); if (!g || !isScroll()) return;
+    const h = Math.max(48, Math.floor((g.clientHeight - GAP * (SCREEN_ROWS - 1)) / SCREEN_ROWS));
+    if (g.style.getPropertyValue("--rowh") !== `${h}px`) g.style.setProperty("--rowh", `${h}px`);
+  }
+  /** 縦に並べる型では、保存する段の数＝下の端（画面 1 枚の型へ戻すときの段の数にもなる） */
+  function settleRows(L) { if (L.flow === "scroll") L.rows = Math.max(S.rowsRange[0], Math.min(S.scrollRows, Math.max(...L.panels.map((p) => p.y + p.h), 0))); }
   function paint() {
     const box = $("#dashScreen");
     if (!box) return;
     paintBar();
     const g = $("#dashGrid");
     if (!S.layout) { g.innerHTML = `<p class="db-wait">${esc(S.msg || "読んでいます…")}</p>`; return; }
+    g.querySelector(":scope > .db-wait")?.remove();      // 読む前の知らせ（中身がまだ無い間の物。前は残り、縦に並べる型では下の端に出た）
     box.classList.toggle("is-edit", S.edit);
     if (S.edit) window.DashDrill?.closeAll();          // 編集に入ったら明細を閉じる（明細は見ているときだけ）
     // 初めての 1 回だけ、数を押すと明細を見られることを知らせる（版 3.126.0）
@@ -294,7 +338,10 @@
     // （前は 0.6 秒後に上書きし、作った知らせが読めなかった）。出したときに印を付ける（後に回している間に閉じても、初めての 1 回を失わない）
     else if (window.DashDrill && !DashDrill.hintSeen() && !S.hintQueued && S.layout.panels.length) { S.hintQueued = true; setTimeout(() => sayLater("数（表のセル・棒・数字）を押すと、その数の元の行（明細）を一時的に見られます", () => DashDrill.markHint()), 600); }
     if (!S.edit) sayNext();                              // 編集中に後に回した知らせは、編集を終えて描き直したときに出す
-    g.style.setProperty("--rows", S.layout.rows);
+    g.style.setProperty("--rows", gridRows());
+    g.classList.toggle("is-scroll", isScroll());
+    box.classList.toggle("is-scroll", isScroll());
+    measureRow();
     g.style.gridTemplateRows = rowTemplate(g);
     const ids = new Set(S.layout.panels.map((p) => p.id));
     [...g.querySelectorAll(".db-p")].forEach((el) => { if (!ids.has(el.dataset.id)) el.remove(); });
@@ -306,10 +353,12 @@
         el.innerHTML = '<div class="db-ph"></div><div class="db-psub"></div><div class="db-pq" hidden></div><div class="db-pb"></div><div class="db-pf" hidden></div>' + ["nw", "ne", "sw", "se"].map((d) => `<i class="db-rz" data-rz="${d}" aria-hidden="true"></i>`).join("");
         g.append(el);
         if (ro) ro.observe(el);
+        watchNear(el);
       }
       place(el, p);
     });
     paintCells();
+    paintFlow();
     S.layout.panels.forEach((p) => paintPanel(p.id));
     // ダッシュボードが 1 つも無い（組み込みも外した。版 3.48.0）: 何をすればよいかをグリッドの真ん中に
     let none = g.querySelector(".db-none");
@@ -330,13 +379,85 @@
     window.DashStyle.FRAMES.forEach(([f]) => { if (f !== "card" && f !== "emph") el.classList.toggle(`is-frame-${f}`, frame === f); });
     el.style.setProperty("--pc", P.seriesColors(p.visual === "board" ? { ...p, source: ((p.groups || [])[0] || {}).source } : p)[0]);
   }
+  /* ---------------- 並べ方（版 3.140.0）: 画面 1 枚に収める ⇄ 縦に並べる ---------------- */
+  const FLOW_WORD = { fit: "1 画面に収める", scroll: "縦に並べる" };
+  const FLOW_TIP = { fit: "窓の高さに全部のパネルを収めます（スクロールしない。段の数で高さを割る）",
+    scroll: "パネルを下へいくつでも並べます（縦にだけスクロール。パネルの大きさは 1 画面の型の 8 段と同じ）" };
+  const flowIcon = (f) => f === "fit"
+    ? '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M5 6h6M5 9h6"/></svg>'
+    : '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="1.5" width="10" height="13" rx="1.5"/><path d="M8 5v6M6 9l2 2 2-2"/></svg>';
+  /** 道具の行（編集）: 並べ方の切り替えと、画面 1 枚の型の段の数／縦に並べる型の枚数 */
+  function flowCtl() {
+    const now = isScroll() ? "scroll" : "fit", v = FLOW();
+    const rowsSel = (extra = "") => `<label class="pv-ck" title="グリッドの段の数（多いほど 1 段が低い）">段<select data-db-rows>${Array.from({ length: S.rowsRange[1] - S.rowsRange[0] + 1 }, (_, i) => S.rowsRange[0] + i)
+      .map((n) => `<option${!isScroll() && n === S.layout.rows ? " selected" : ""}${n < minRows() ? " disabled" : ""}>${n}</option>`).join("")}${extra}</select></label>`;
+    const count = `<small class="db-count" title="縦に並べる型のパネルの数（${maxPanels()} 枚まで）">${S.layout.panels.length} 枚</small>`;
+    if (v.sw === "select") return rowsSel(`<option value="scroll"${isScroll() ? " selected" : ""}>縦に並べる（スクロール）</option>`) + (isScroll() ? count : "");
+    const btn = (f) => `<button type="button" class="db-flowb${f === now ? " is-on" : ""}" data-db-flow="${f}" aria-pressed="${f === now}" aria-label="${FLOW_WORD[f]}" title="${FLOW_WORD[f]}: ${esc(FLOW_TIP[f])}">${flowIcon(f)}${v.sw === "icon" ? "" : FLOW_WORD[f]}</button>`;
+    return `<span class="db-flow${v.sw === "icon" ? " is-icon" : ""}" role="group" aria-label="並べ方">${btn("fit")}${btn("scroll")}</span>` + (isScroll() ? count : rowsSel());
+  }
+  /** 並べ方を替える。縦に並べた物を 1 画面に戻すのは、全部が 16 段・24 枚に入るときだけ（入らなければ、何を直せばよいかを言う） */
+  function setFlow(f) {
+    if ((f === "scroll") === isScroll()) return;
+    if (f === "fit") {
+      const b = bottomRow(), n = S.layout.panels.length;
+      if (b > S.rowsRange[1] || n > S.maxPanels[0]) {
+        say(`1 画面に収まりません（${b > S.rowsRange[1] ? `パネルが ${b} 段目まであります。${S.rowsRange[1]} 段までに` : ""}${n > S.maxPanels[0] ? `${b > S.rowsRange[1] ? "・" : ""}${n} 枚あります。${S.maxPanels[0]} 枚までに` : ""}してから戻してください）`);
+        paintBar(); return;
+      }
+      commit((L) => { delete L.flow; L.rows = Math.max(SCREEN_ROWS, b, S.rowsRange[0]); }, "1 画面に収める型にしました（スクロールしません）");
+    } else {
+      commit((L) => { L.flow = "scroll"; }, "縦に並べる型にしました。下の「＋」でパネルをいくつでも足せます");
+    }
+    $("#dashGrid").scrollTop = 0;
+  }
+  /** 縦に並べる型の添え物: 編集の下に足す帯・見ているときの「下にあと n 枚」・右の小さな地図 */
+  function paintFlow() {
+    const g = $("#dashGrid"), stage = g.parentElement, v = FLOW(), on = isScroll();
+    g.querySelector(".db-addband")?.remove();
+    if (on && S.edit && v.add === "band") {
+      const band = document.createElement("div");
+      band.className = "db-addband"; band.style.gridColumn = "1 / -1"; band.style.gridRow = `${bottomRow() + 1}`;
+      const full = S.layout.panels.length >= maxPanels();
+      band.innerHTML = full ? `<span>パネルは ${maxPanels()} 枚までです</span>`
+        : v.sizes
+          ? `<span class="db-addl">下に足す</span>` + [[4, 2, "1/3 の幅"], [6, 3, "半分の幅"], [12, 3, "全部の幅"]].map(([w, h, t]) => `<button type="button" data-db-addat="${w},${h}" title="${w}×${h} のパネルを下に足して、組む所を開きます"><i class="db-szi" style="--w:${w / 12}"></i>＋ ${t}</button>`).join("")
+          : `<button type="button" class="is-wide" data-db-addat="4,2" title="最後のパネルの右か下に足して、組む所を開きます">＋ パネルを下に足す</button>`;
+      g.append(band);
+    }
+    let more = stage.querySelector(".db-more-pill");
+    if (on && v.more === "pill") {
+      if (!more) { more = document.createElement("button"); more.type = "button"; more.className = "db-more-pill"; more.dataset.dbScrolldown = ""; stage.append(more); }
+    } else more?.remove();
+    let rail = stage.querySelector(".db-rail");
+    if (on && v.rail) {
+      if (!rail) { rail = document.createElement("nav"); rail.className = "db-rail"; rail.setAttribute("aria-label", "パネルの地図（押すとそこへ送る）"); g.after(rail); }
+      const b = Math.max(bottomRow(), SCREEN_ROWS);
+      rail.innerHTML = S.layout.panels.map((p) => `<i style="left:${p.x / COLS * 100}%;top:${p.y / b * 100}%;width:${p.w / COLS * 100}%;height:${p.h / b * 100}%;--c:${P.colorOf(p.source)}"></i>`).join("") + '<b class="db-rail-view"></b>';
+    } else rail?.remove();
+    paintScrollState();
+  }
+  /** 送った位置に合わせる: 「下にあと n 枚」（下の端より下にあるパネルの数）と、地図の見えている枠 */
+  function paintScrollState() {
+    const g = $("#dashGrid"); if (!g || !S.layout) return;
+    const stage = g.parentElement, more = stage.querySelector(".db-more-pill"), rail = stage.querySelector(".db-rail-view");
+    if (more) {
+      const gb = g.getBoundingClientRect().bottom;
+      const below = S.edit ? 0 : [...g.querySelectorAll(".db-p")].filter((el) => el.getBoundingClientRect().top > gb - 24).length;
+      more.hidden = !below;
+      more.innerHTML = `<span aria-hidden="true">↓</span> 下にあと <b>${below}</b> 枚`;
+      more.title = "押すと 1 画面分 下へ送ります（ホイールでも送れます）";
+    }
+    if (rail) { const H = g.scrollHeight || 1; rail.style.top = `${g.scrollTop / H * 100}%`; rail.style.height = `${g.clientHeight / H * 100}%`; }
+  }
   /** 編集のとき: 空いたマスの印（押すと、そこにパネルを足す） */
   function paintCells() {
     const g = $("#dashGrid");
     g.querySelectorAll(".db-cell").forEach((x) => x.remove());
     if (!S.edit) return;
     const used = occupancy();
-    for (let y = 0; y < S.layout.rows; y++) for (let x = 0; x < COLS; x++) {
+    for (let y = 0; y < gridRows(); y++) for (let x = 0; x < COLS; x++) {
+      if (isScroll() && FLOW().add === "band" && y >= bottomRow()) continue;     // 下に足す所の帯（paintFlow）の段にはマスを出さない
       if (used[y][x]) continue;
       const c = document.createElement("button");
       c.type = "button"; c.className = "db-cell"; c.dataset.cell = `${x},${y}`; c.tabIndex = -1;
@@ -703,8 +824,7 @@
       paintSlicer();
       return;
     }
-    const rows = `<label class="pv-ck" title="グリッドの段の数（多いほど 1 段が低い）">段<select data-db-rows>${Array.from({ length: S.rowsRange[1] - S.rowsRange[0] + 1 }, (_, i) => S.rowsRange[0] + i)
-      .map((n) => `<option${n === S.layout.rows ? " selected" : ""}${n < minRows() ? " disabled" : ""}>${n}</option>`).join("")}</select></label>`;
+    const rows = flowCtl();
     const canSave = canSaveIt(it);
     const leave = S.confirm === "leave"
       ? `<span class="db-armed">変えた所を捨てますか</span><button type="button" class="btn-ghost" data-db-stay>戻る</button><button type="button" class="pv-btn is-danger" data-db-discard>捨てる</button>`
@@ -1041,20 +1161,22 @@
 
   /* ---------------- 編集: 置き場の計算 ---------------- */
   function occupancy(skip = "") {
-    const g = Array.from({ length: S.layout.rows }, () => new Array(COLS).fill(""));
+    const g = Array.from({ length: Math.max(gridRows(), bottomRow()) }, () => new Array(COLS).fill(""));
     S.layout.panels.forEach((p) => { if (p.id === skip) return; for (let y = p.y; y < p.y + p.h; y++) for (let x = p.x; x < p.x + p.w; x++) if (g[y]) g[y][x] = p.id; });
     return g;
   }
   const fits = (r, skip) => {
-    if (r.x < 0 || r.y < 0 || r.w < 1 || r.h < 1 || r.x + r.w > COLS || r.y + r.h > S.layout.rows) return false;
+    if (r.x < 0 || r.y < 0 || r.w < 1 || r.h < 1 || r.x + r.w > COLS || r.y + r.h > roomRows() || r.h > S.rowsRange[1]) return false;
     const g = occupancy(skip);
-    for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (g[y][x]) return false;
+    for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (g[y] && g[y][x]) return false;     // 下の端より下は空き
     return true;
   };
   /** 空いた所（大きい方から: w×h → 小さくしていく）。無ければ null */
   function freeSpot(w = 4, h = 2) {
     for (const [ww, hh] of [[w, h], [3, 2], [2, 2], [3, 1], [2, 1], [1, 1]]) {
-      for (let y = 0; y + hh <= S.layout.rows; y++) for (let x = 0; x + ww <= COLS; x++) if (fits({ x, y, w: ww, h: hh })) return { x, y, w: ww, h: hh };
+      // 縦に並べる型は下の端のすぐ下まで探す（必ず見つかる）。空きは上から: 途中の空き → 最後の段の右 → 下
+      const last = isScroll() ? bottomRow() : roomRows() - hh;
+      for (let y = 0; y <= last; y++) for (let x = 0; x + ww <= COLS; x++) if (fits({ x, y, w: ww, h: hh })) return { x, y, w: ww, h: hh };
     }
     return null;
   }
@@ -1063,6 +1185,7 @@
     S.history.push(JSON.stringify(S.layout));
     if (S.history.length > HISTORY) S.history.shift();
     mut(S.layout);
+    settleRows(S.layout);
     S.confirm = "";
     paint();
     refresh(false);
@@ -1075,15 +1198,21 @@
     paint(); refresh(false); say("元に戻しました");
   }
   const newId = () => { let i = S.layout.panels.length + 1; while (panelOf(`p${i}`)) i++; return `p${i}`; };
+  /** パネルの数の上限（画面 1 枚の型 24・縦に並べる型 300。サーバーと同じ数）。超えるなら知らせて false */
+  function roomForMore() {
+    if (S.layout.panels.length < maxPanels()) return true;
+    say(`パネルは ${maxPanels()} 枚までです${isScroll() ? "" : "。もっと並べるときは「縦に並べる」にしてください"}`); return false;
+  }
   function addPanel(at) {
-    const spot = at ? { x: at.x, y: at.y, w: 1, h: 1 } : freeSpot();
+    if (!roomForMore()) return;
+    const spot = at && at.tail ? tailSpot(at.w, at.h) : at ? { x: at.x, y: at.y, w: 1, h: 1 } : freeSpot();
     if (!spot) { say("空きがありません。パネルを小さくするか、段を増やしてください"); return; }
     // 押したマスなら、そこから右下へ空いている分だけ広げる（4×2 まで。sizes で大きさの候補を渡せる）
-    if (at) { for (const [w, h] of at.sizes || [[4, 2], [3, 2], [2, 2], [4, 1], [3, 1], [2, 1]]) if (fits({ x: at.x, y: at.y, w, h })) { spot.w = w; spot.h = h; break; } }
+    if (at && !at.tail) { for (const [w, h] of at.sizes || [[4, 2], [3, 2], [2, 2], [4, 1], [3, 1], [2, 1]]) if (fits({ x: at.x, y: at.y, w, h })) { spot.w = w; spot.h = h; break; } }
     const src = (S.sources.find((x) => x.place) || {}).key || "work";
     const p = { id: newId(), ...spot, title: "", visual: "kpi", source: src, equip: "", body: { rows: [], cols: [], measures: [{ agg: "lots" }], grand: true, labels: true }, filters: [], search: "", period: null, sort: "", top: 0, basis: "work" };
     commit((L) => L.panels.push(p));
-    S.sel = p.id; openEditor(p.id);
+    S.sel = p.id; openEditor(p.id); showPanel(p.id);
   }
   /** 「＋ 列の値で絞るパネルを足す…」（版 3.52.0）: 編集に入り、空いた所にスライサーのパネルを足して組む所を開く。
       値の札にする列は、種類の少ない字の列（2〜30 種類）を先に入れておく（組む所の行の段で替えられる） */
@@ -1091,7 +1220,8 @@
     if (!S.edit) { S.edit = true; S.confirm = ""; paint(); }
     let spot = freeSpot(3, 3) || freeSpot(2, 3) || freeSpot(2, 2);
     // 空きが無ければ、下に段を 3 つ足してそこへ置く（段の上限まで）
-    if (!spot && S.layout.rows + 3 <= S.rowsRange[1]) { const y = S.layout.rows; commit((L) => { L.rows += 3; }); spot = freeSpot(3, 3) || { x: 0, y, w: 3, h: 3 }; }
+    if (!roomForMore()) return;
+    if (!spot && !isScroll() && S.layout.rows + 3 <= S.rowsRange[1]) { const y = S.layout.rows; commit((L) => { L.rows += 3; }); spot = freeSpot(3, 3) || { x: 0, y, w: 3, h: 3 }; }
     if (!spot) { say("空きがありません。パネルを小さくするか、段を減らしたパネルを消してください"); return; }
     const src = (S.sources.find((x) => x.place) || S.sources[0] || {}).key || "work";
     let col = "";
@@ -1108,11 +1238,28 @@
     say(col ? `スライサーのパネルを足しました（「${col === "@equip" ? "設備" : col}」の値の札）。行の段で列を替えられます` : "スライサーのパネルを足しました。行の段（値の札にする列）を選んでください");
   }
   function duplicate(id) {
-    const p = panelOf(id); if (!p) return;
-    const spot = freeSpot(p.w, p.h);
+    const p = panelOf(id); if (!p || !roomForMore()) return;
+    const spot = nextTo(p) || freeSpot(p.w, p.h);
     if (!spot) { say("空きがありません。パネルを小さくするか、段を増やしてください"); return; }
-    commit((L) => L.panels.push({ ...TPA.clone(p), id: newId(), ...spot }), "複製しました");
+    const q = { ...TPA.clone(p), id: newId(), ...spot };
+    commit((L) => L.panels.push(q), "複製しました");
+    S.sel = q.id; showPanel(q.id);
   }
+  /** 写しの置き場（縦に並べる型・版 3.140.0）: 元の右 → 元のすぐ下の段の左から → null（freeSpot に任せる）。同じ形が読む順に並ぶ */
+  function nextTo(p) {
+    if (!isScroll()) return null;
+    if (fits({ x: p.x + p.w, y: p.y, w: p.w, h: p.h })) return { x: p.x + p.w, y: p.y, w: p.w, h: p.h };
+    for (let x = 0; x + p.w <= COLS; x++) if (fits({ x, y: p.y + p.h, w: p.w, h: p.h })) return { x, y: p.y + p.h, w: p.w, h: p.h };
+    return null;
+  }
+  /** 下に足す所（縦に並べる型の帯）: 最後のパネルの段の右 → その下。上の途中の空きには入れない（「下に足す」と言った所に出す） */
+  function tailSpot(w, h) {
+    const b = bottomRow(), lastTop = Math.max(0, ...S.layout.panels.filter((p) => p.y + p.h === b).map((p) => p.y));
+    for (let y = S.layout.panels.length ? lastTop : 0; y <= b; y++) for (let x = 0; x + w <= COLS; x++) if (fits({ x, y, w, h })) return { x, y, w, h };
+    return { x: 0, y: b, w, h };
+  }
+  /** 足した・写したパネルを見える所へ（縦に並べる型で、下に足したパネルが見えないままにしない） */
+  const showPanel = (id) => requestAnimationFrame(() => { const el = panelEl(id); if (el && isScroll()) el.scrollIntoView({ block: "nearest", behavior: "smooth" }); });
   function remove(id) {
     if (S.confirm !== "del:" + id) { S.confirm = "del:" + id; paintPanel(id); return; }
     if (S.editing === id) closeEditor();
@@ -1127,8 +1274,10 @@
   /* ---------------- 編集: 掴んで動かす・大きさを変える ---------------- */
   let drag = null;
   function cellSize() {
-    const g = $("#dashGrid").getBoundingClientRect();
-    return { g, cw: (g.width - GAP * (COLS - 1)) / COLS, ch: (g.height - GAP * (S.layout.rows - 1)) / S.layout.rows };
+    // 縦に並べる型はグリッドが送れるので、高さは中身の全部（scrollHeight）・上の端は送った分だけ上（画面 1 枚の型は同じ数になる）
+    const el = $("#dashGrid"), b = el.getBoundingClientRect(), n = gridRows(), H = el.scrollHeight;
+    const g = { left: b.left, top: b.top - el.scrollTop, width: b.width, height: H };
+    return { g, cw: (g.width - GAP * (COLS - 1)) / COLS, ch: (H - GAP * (n - 1)) / n };
   }
   function ghost(r, ok) {
     let el = $("#dbGhost");
@@ -1146,24 +1295,45 @@
     e.preventDefault();
     S.sel = p.id;
     const { cw, ch } = cellSize();
-    drag = { id: p.id, mode: rz ? "size" : "move", dir: rz ? rz.dataset.rz || "se" : "", x0: e.clientX, y0: e.clientY, r0: { x: p.x, y: p.y, w: p.w, h: p.h }, cw: cw + GAP, ch: ch + GAP, r: null };
+    drag = { id: p.id, mode: rz ? "size" : "move", dir: rz ? rz.dataset.rz || "se" : "", x0: e.clientX, y0: e.clientY, r0: { x: p.x, y: p.y, w: p.w, h: p.h }, cw: cw + GAP, ch: ch + GAP, r: null,
+      st0: $("#dashGrid").scrollTop, cx: e.clientX, cy: e.clientY };
     el.classList.add("is-drag");
     document.body.classList.add("db-dragging");
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp, { once: true });
   }
   /** 角（nw・ne・sw・se）を dx・dy マス引いた大きさ（向かいの角は動かない。1 マスより小さく・グリッドの外へはしない） */
-  const sized = (r0, dir, dx, dy) => TPA.grid.sized(r0, dir, dx, dy, COLS, S.layout.rows);   // 方眼の決まりは shared.js（カードの設計と同じ）
+  const sized = (r0, dir, dx, dy) => TPA.grid.sized(r0, dir, dx, dy, COLS, roomRows());   // 1 枚の高さの上限（16 段）は fits が見る   // 方眼の決まりは shared.js（カードの設計と同じ）
   function onMove(e) {
     if (!drag) return;
-    const dx = Math.round((e.clientX - drag.x0) / drag.cw), dy = Math.round((e.clientY - drag.y0) / drag.ch), r0 = drag.r0;
+    if (e) { drag.cx = e.clientX; drag.cy = e.clientY; edgeScroll(); }
+    // 送った分（縦に並べる型で、引いている間にグリッドを送った）も動かした量に入れる
+    const g = $("#dashGrid"), dx = Math.round((drag.cx - drag.x0) / drag.cw), dy = Math.round((drag.cy - drag.y0 + g.scrollTop - drag.st0) / drag.ch), r0 = drag.r0;
     const r = drag.mode === "move"
-      ? { ...r0, x: Math.max(0, Math.min(COLS - r0.w, r0.x + dx)), y: Math.max(0, Math.min(S.layout.rows - r0.h, r0.y + dy)) }
+      ? { ...r0, x: Math.max(0, Math.min(COLS - r0.w, r0.x + dx)), y: Math.max(0, Math.min(roomRows() - r0.h, r0.y + dy)) }
       : sized(r0, drag.dir, dx, dy);
     drag.r = r; drag.ok = fits(r, drag.id);
     ghost(r, drag.ok);
   }
+  /** 引いている間、グリッドの上下の端に近ければ送る（縦に並べる型。下へ伸ばす・下のパネルの所へ動かす） */
+  function edgeScroll() {
+    if (!drag || !isScroll() || drag.raf) return;
+    const step = () => {
+      drag && (drag.raf = 0);
+      if (!drag) return;
+      const g = $("#dashGrid"), b = g.getBoundingClientRect(), edge = 56;
+      const v = drag.cy > b.bottom - edge ? Math.min(24, drag.cy - (b.bottom - edge)) : drag.cy < b.top + edge ? -Math.min(24, b.top + edge - drag.cy) : 0;
+      if (!v) return;
+      const before = g.scrollTop;
+      if (v > 0 && g.scrollTop + g.clientHeight >= g.scrollHeight - 1) { const n = gridRows() + 1; g.style.gridTemplateRows = `repeat(${n}, var(--rowh, 120px))`; }   // 下の端: 段を 1 つ足して下へ
+      g.scrollTop += v;
+      if (g.scrollTop !== before) onMove(null);
+      drag.raf = requestAnimationFrame(step);
+    };
+    drag.raf = requestAnimationFrame(step);
+  }
   function onUp() {
+    if (drag && drag.raf) cancelAnimationFrame(drag.raf);
     window.removeEventListener("pointermove", onMove);
     document.body.classList.remove("db-dragging");
     const d = drag; drag = null;
@@ -1298,7 +1468,7 @@
   }
   /** 写したパネルを置く（at のマスから・無ければ空いた所）。大きさは写した時のまま、入らなければ小さく */
   function paste(at) {
-    const c = clip(); if (!c || !S.layout) return;
+    const c = clip(); if (!c || !S.layout || !roomForMore()) return;
     editing();
     let spot = null;
     if (at) for (const [w, h] of [[c.w, c.h], [Math.min(c.w, 4), Math.min(c.h, 2)], [2, 2], [2, 1], [1, 1]]) if (fits({ x: at.x, y: at.y, w, h })) { spot = { x: at.x, y: at.y, w, h }; break; }
@@ -1312,7 +1482,7 @@
   function cellAt(x, y) {
     if (!S.layout) return null;
     const { g, cw, ch } = cellSize(), cx = Math.floor((x - g.left) / (cw + GAP)), cy = Math.floor((y - g.top) / (ch + GAP));
-    return cx >= 0 && cy >= 0 && cx < COLS && cy < S.layout.rows ? { x: cx, y: cy } : null;
+    return cx >= 0 && cy >= 0 && cx < COLS && cy < gridRows() ? { x: cx, y: cy } : null;
   }
   const shot = (f, el, part) => requestAnimationFrame(() => requestAnimationFrame(() => window.Hardcopy && Hardcopy[f](el, part)));   // メニューが消えてから写す
   function panelMenu(id, x, y, dr = null) {
@@ -1388,6 +1558,8 @@
   function onClick(e) {
     const t = e.target; if (!t.closest) return;
     const b = t.closest("button"); const pEl = t.closest(".db-p");
+    const rail = t.closest(".db-rail");      // 地図（縦に並べる型）: 押した所が真ん中に来るように送る
+    if (rail) { const g = $("#dashGrid"), r = rail.getBoundingClientRect(); g.scrollTo({ top: (e.clientY - r.top) / r.height * g.scrollHeight - g.clientHeight / 2, behavior: "smooth" }); return; }
     if (S.edit && pEl && !b && !S.editing) { S.sel = pEl.dataset.id; document.querySelectorAll("#dashGrid .db-p").forEach((x) => x.classList.toggle("is-sel", x === pEl)); }
     // 数を押す（版 3.126.0）: 明細を開く（編集中・組んでいる間は開かない）
     if (!b && pEl && !S.edit && !S.editing) { const dr = t.closest("[data-dr]"); if (dr && pEl.contains(dr)) { drillFrom(dr); return; } }
@@ -1422,6 +1594,9 @@
       nm.addEventListener("keydown", (e) => { if (e.key === "Enter" && !TPA.composing(e)) { e.preventDefault(); saveAs(); } });   // 名前を打って Enter で保存（版 3.43.0）
     } return; }
     if (b.hasAttribute("data-db-add")) { addPanel(); return; }
+    if (b.dataset.dbFlow) { setFlow(b.dataset.dbFlow); return; }
+    if (b.dataset.dbAddat) { const [w, h] = b.dataset.dbAddat.split(",").map(Number); addPanel({ tail: true, w, h }); return; }
+    if (b.hasAttribute("data-db-scrolldown")) { const g = $("#dashGrid"); g.scrollBy({ top: g.clientHeight * 0.85, behavior: "smooth" }); return; }
     if (b.hasAttribute("data-db-undo")) { undo(); return; }
     if (b.dataset.cell) { const [x, y] = b.dataset.cell.split(",").map(Number); addPanel({ x, y }); return; }
     const id = pEl && pEl.dataset.id;
@@ -1445,7 +1620,12 @@
       const g = D.groupsOf(S.tree || {}, (sliceState() || {}).set).find((x) => x.name === t.value);
       setSlice({ ...(sliceState() || {}), equips: g ? g.members.slice() : [] }); return;
     }
-    if (t.matches && t.matches("[data-db-rows]")) { const n = +t.value; if (n >= minRows()) commit((L) => { L.rows = n; }); }
+    if (t.matches && t.matches("[data-db-rows]")) {
+      if (t.value === "scroll") { setFlow("scroll"); return; }
+      const n = +t.value;
+      if (isScroll()) { setFlow("fit"); if (!isScroll() && n >= minRows()) commit((L) => { L.rows = n; }); return; }
+      if (n >= minRows()) commit((L) => { L.rows = n; });
+    }
   }
 
   /* ---------------- 大きさが変わったら描き直す（窓・グリッドの段・パネルそのもの〈焦点など〉） ---------------- */
@@ -1455,6 +1635,7 @@
     if (ro || typeof ResizeObserver === "undefined") return;
     ro = new ResizeObserver(() => { clearTimeout(roT); roT = setTimeout(() => {
       if (!S.active || !S.layout || drag) return;
+      measureRow(); paintScrollState();          // 縦に並べる型: 窓の高さが変われば段の高さも（1 画面に 8 段）
       S.layout.panels.forEach((p) => {      // 大きさが変わったパネルだけ描き直す
         const el = document.querySelector(`#dashGrid .db-p[data-id="${CSS.escape(p.id)}"]`); if (!el) return;
         const k = `${el.clientWidth}x${el.clientHeight}`;
@@ -1472,6 +1653,7 @@
     box.addEventListener("click", onClick);
     box.addEventListener("change", onChange);
     $("#dashGrid").addEventListener("pointerdown", onDown);
+    $("#dashGrid").addEventListener("scroll", () => requestAnimationFrame(paintScrollState), { passive: true });
     $("#dashGrid").addEventListener("contextmenu", onMenu);
     // ダブルクリックでも明細（版 3.126.0。Excel のピボットと同じ手。1 回目の押すで開いているので、同じ数なら開いたまま）
     $("#dashGrid").addEventListener("dblclick", (e) => { if (S.edit || S.editing) return; const dr = e.target.closest && e.target.closest("[data-dr]"); if (dr) drillFrom(dr); });
@@ -1568,6 +1750,8 @@
     /** 案を撮る道具から: スライサーの字（compact で詰めた形）。置き場を替える案が、道具の行の外に描くため */
     _slicerHtml: (compact = false) => (compact ? D.compactHtml : D.barHtml)(sliceState(), sliceInfo()),
     _flat: (id, on) => setFlat(id, !!on),     // 評価関数（ui-eval-longterm.mjs）・撮る状態: 積み上げを一時的に合計に（版 3.136.0）
+    _paint() { paint(); },
+    _say(t) { say(t); },
     _setLayout(l) { S.layout = TPA.clone(l); S.saved = JSON.stringify(S.layout); S.answers.clear(); paint(); refresh(true); },
     _open(id) { open(id); },                   // 評価関数（ui-eval-json.mjs）から: そのダッシュボードを開く（版 3.120.0）
     _layout: () => TPA.clone(S.layout),        // 評価関数の見る口（版 3.103.0。tools/ui-eval-capacity.mjs）

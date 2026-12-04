@@ -32,8 +32,13 @@ pub const GRID_COLS: i64 = 12;
 pub const ROWS_MIN: i64 = 4;
 pub const ROWS_MAX: i64 = 16;
 pub const ROWS_DEFAULT: i64 = 8;
-const MAX_PANELS: usize = 24;
+// 縦に並べる型（版 3.140.0。layout.flow = "scroll"。利用者の要望 2026-12-04「同じ型のパネルを軒並み貼る形も。縦スクロールだけ許し、パネルを
+// いくつでも足せる」）: 段は中身に合わせて下へ伸びる（上限 ROWS_SCROLL_MAX）。パネル 1 枚の高さは画面 1 枚の型と同じ上限（ROWS_MAX）
+pub const ROWS_SCROLL_MAX: i64 = 1200;
+pub const MAX_PANELS_FIT: usize = 24;
+pub const MAX_PANELS_SCROLL: usize = 300;
 const MAX_BYTES: usize = 64 * 1024 * 2;
+const MAX_BYTES_SCROLL: usize = 1024 * 1024;
 const MAX_FILTERS: usize = 20;
 const IN_MAX: usize = 20000;
 const MAX_EQUIPS: usize = 200;
@@ -1090,7 +1095,7 @@ pub fn clean_panel(p: &Tree, i: usize, rows: i64) -> R<Map<String, Value>> {
     let pid_ok = (1..=16).contains(&pid.len()) && pid.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
     let pid = if pid_ok { pid } else { format!("p{}", i + 1) };
     let w = int_of(get(p, "w"), 1, GRID_COLS, 4)?;
-    let h = int_of(get(p, "h"), 1, rows, 2)?;
+    let h = int_of(get(p, "h"), 1, rows.min(ROWS_MAX), 2)?;
     let mut out = Map::new();
     out.insert("id".into(), json!(pid));
     out.insert("x".into(), json!(int_of(get(p, "x"), 0, GRID_COLS - w, 0)?));
@@ -1210,10 +1215,13 @@ pub fn clean_layout(body: &Tree) -> R<(Value, String)> {
     if !matches!(body, Tree::Obj(_)) {
         return err("中身の形が違います。");
     }
-    let rows = int_of(get(body, "rows"), ROWS_MIN, ROWS_MAX, ROWS_DEFAULT)?;
+    let scroll = s_of(get(body, "flow")) == Some("scroll");
+    let (rows_max, max_panels, max_bytes) =
+        if scroll { (ROWS_SCROLL_MAX, MAX_PANELS_SCROLL, MAX_BYTES_SCROLL) } else { (ROWS_MAX, MAX_PANELS_FIT, MAX_BYTES) };
+    let rows = int_of(get(body, "rows"), ROWS_MIN, rows_max, ROWS_DEFAULT)?;
     let raw = arr(get(body, "panels"));
-    if raw.len() > MAX_PANELS {
-        return err(format!("パネルは {MAX_PANELS} 枚までです。"));
+    if raw.len() > max_panels {
+        return err(format!("パネルは {max_panels} 枚までです。"));
     }
     let mut panels: Vec<Map<String, Value>> = vec![];
     let mut ids: Vec<String> = vec![];
@@ -1240,6 +1248,9 @@ pub fn clean_layout(body: &Tree) -> R<(Value, String)> {
         panels.push(x);
     }
     let mut out = json!({"rows": rows, "panels": panels});
+    if scroll {
+        out["flow"] = json!("scroll");
+    }
     let sc = clean_slicer(get(body, "slicer"));
     if sc.as_object().is_some_and(|m| !m.is_empty()) {
         out["slicer"] = sc;
@@ -1252,7 +1263,7 @@ pub fn clean_layout(body: &Tree) -> R<(Value, String)> {
         out["replaces"] = json!(s_of(get(body, "replaces")).unwrap_or(&rep)); // 字の "standard" だけが当たる
     }
     let text = crate::join::py_dumps(&out);
-    if text.len() > MAX_BYTES {
+    if text.len() > max_bytes {
         return err("ダッシュボードが大きすぎます。");
     }
     Ok((out, text))
