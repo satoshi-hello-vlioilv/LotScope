@@ -317,7 +317,9 @@ impl Cells {
         let wider = |x: Option<(u32, u32)>| {
             Some(match x {
                 None => (d, d),
-                Some((lo, hi)) => (if t[d as usize] < t[lo as usize] { d } else { lo }, if t[d as usize] > t[hi as usize] { d } else { hi }),
+                Some((lo, hi)) => {
+                    (if t[d as usize] < t[lo as usize] { d } else { lo }, if t[d as usize] > t[hi as usize] { d } else { hi })
+                }
             })
         };
         st.span = wider(st.span);
