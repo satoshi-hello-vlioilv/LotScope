@@ -659,16 +659,9 @@
       if (a && a.d && p.visual === "board") P.board(body, p, a.d, body.clientHeight);
       else if (a && a.d) P.render(body, viewOf(p), a.d, { w: body.clientWidth, h: body.clientHeight }, p.visual === "kpi" ? meta : "");
     }
-    // 凡例の頭・図の角の切り替え（案の knob。見出しの物は headHtml）
-    // 合計で見ている間は、パネルの中にも言葉で出す: 図の左上（図が空けた所〈.lt-flatroom〉）。低い図は凡例の行の頭に（図を下げない）
-    if (flatOn(id) && canFlat(p, a)) {
-      const fnote = `<span class="db-flatnote">${flatWord(p)}</span>`, c0 = body.querySelector(".dp-chart"), L0 = body.querySelector(".dp-legend");
-      if (c0 && c0.querySelector(".lt-flatroom")) c0.insertAdjacentHTML("afterbegin", `<div class="db-flatline">${fnote}</div>`);
-      else if (L0) {        // 凡例の行に入らなければ「（一時的）」を外す（行の右の知らせを切らない。作った後の確かめ: 1280 の右下で「※10月は途中」が切れた）
-        L0.insertAdjacentHTML("afterbegin", fnote);
-        if (L0.scrollWidth > L0.clientWidth + 1) { const f = L0.querySelector(".db-flatnote"); f.textContent = flatWord(p).replace("（一時的）", ""); f.title = flatWord(p); }
-      }
-    }
+    // 合計（全体）で見ている間は、添え書きの行の右に知らせ（高い図も低い図も同じ置き場。図の高さを変えない。
+    //   採点「長期推移の残りの指摘」〈2026-12-longterm2〉2 回目で決めた J。前は高い図は図の左上・低い図は凡例の行の頭で、置き場が違った）
+    if (flatOn(id) && canFlat(p, a)) { subEl.hidden = false; subEl.insertAdjacentHTML("beforeend", `<span class="db-flatnote">${flatWord(p)}</span>`); }
     // 組んでいる数字のパネル: 選んだ置き方で数が小さくなりすぎたら、組む所の ④ で知らせる（版 3.96.0。置き方は替えない）
     if (S.editing === id && p.visual === "kpi") { const k = body.querySelector(".dp-kpi"); E.kfit(k && k.dataset.ktight ? k.dataset.ktight : ""); }
     paintWait(el, a1);

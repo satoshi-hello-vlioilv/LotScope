@@ -133,10 +133,36 @@
      名前で決まる色にする（集計表・ダッシュボードで同じ。図の中で同じ色が重なれば次の色へ）。CATF は描く間だけ（draw の ctx.catColor） */
   const CAT = ["#7658ae", "#5c8a2a", "#8a5f18", "#5a6f77", "#7a7a1f", "#8e4f76"];
   const hashOf = (t) => { let h = 0; for (const ch of String(t)) h = (h * 31 + ch.codePointAt(0)) >>> 0; return h; };
-  function catColors(names, list = CAT) {
-    const used = new Set(), map = new Map();
-    names.forEach((n) => { let i = hashOf(n) % list.length; for (let k = 0; k < list.length && used.has(i); k++) i = (i + 1) % list.length; used.add(i); map.set(n, list[i]); });
-    return (n) => map.get(n) || list[hashOf(n) % list.length];
+  /** base … 名前の色を選ぶ頭の色の数（既定は全部）。頭の色が尽きた名前だけ、残りの色へ（見分けやすい順に並べた組の頭 8 色を使う: longChart） */
+  function catColors(names, list = CAT, base = list.length) {
+    const used = new Set(), map = new Map(), b = Math.min(base, list.length);
+    names.forEach((n) => {
+      let i = hashOf(n) % b;
+      for (let k = 0; k < b && used.has(i); k++) i = (i + 1) % b;
+      if (used.has(i)) i = list.findIndex((_, x) => !used.has(x));
+      if (i < 0) i = hashOf(n) % list.length;
+      used.add(i); map.set(n, list[i]);
+    });
+    return (n) => map.get(n) || list[hashOf(n) % b];
+  }
+  /** 色の組から、見分けやすい順に n 色を選ぶ（OKLab の距離で、選んだ色からいちばん遠い色を次に。頭は組の 1 色目）。積み上げの隣の段は
+      明るさより色合いで見分けるので、明るさの差は 0.3 倍に数える（1 倍では赤と暗い赤・黄土と茶が両方残った） */
+  function oklab(hex) {
+    const v = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    const l = Math.cbrt(0.4122214708 * v[0] + 0.5363325363 * v[1] + 0.0514459929 * v[2]), m = Math.cbrt(0.2119034982 * v[0] + 0.6806995451 * v[1] + 0.1073969566 * v[2]),
+      s = Math.cbrt(0.0883024619 * v[0] + 0.2817188376 * v[1] + 0.6299787005 * v[2]);
+    return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
+  }
+  function distinctColors(list, n) {
+    const ok = list.filter((c) => /^#[0-9a-f]{6}$/i.test(c));
+    if (ok.length <= 1) return list;
+    const lab = ok.map(oklab), dist = (a, b) => Math.hypot(0.3 * (a[0] - b[0]), a[1] - b[1], a[2] - b[2]), out = [0];
+    while (out.length < Math.min(n, ok.length)) {
+      let best = -1, bd = -1;
+      ok.forEach((_, i) => { if (out.includes(i)) return; const d = Math.min(...out.map((k) => dist(lab[i], lab[k]))); if (d > bd) { bd = d; best = i; } });
+      out.push(best);
+    }
+    return out.map((i) => ok[i]);
   }
   /** 行・列の段の種類の色（集計表・ダッシュボードの共通の決め方）: 段が 1 つで時の段でなく、8 種類までなら名前で決まる色 → 関数（当てないなら null） */
   function fewColors(dims, names, list = CAT) {
@@ -709,7 +735,10 @@
     if (m.nc) {
       const cs = m.cols.filter((c) => c.type === "data"), lim = cap ? 8 : 12;
       // 同じ名前（設備）は、どのパネルでも同じ色（名前を NFKC で読みそろえた字の色。採点 1 回目の指摘 4: 上と右下で CR1 の色が違った）
-      const key = (nm) => String(nm).normalize("NFKC").toUpperCase(), byName = catColors(cs.map((c) => key(m.colName(c))).sort(), COLORS);
+      // 色は、色の組から見分けやすい順に並べた頭の 8 色を名前で（採点 2026-12-longterm2 で決めた J。前は 12 色から名前で選び、黄土・茶・オリーブが並んだ）。
+      // 組の並びはデータの種類で頭が替わる（dashboard-panels.js の seriesColors）ので、並べ直してから選ぶ（どのパネルでも同じ名前は同じ色）
+      const pal = distinctColors([...COLORS].sort(), COLORS.length);
+      const key = (nm) => String(nm).normalize("NFKC").toUpperCase(), byName = catColors(cs.map((c) => key(m.colName(c))).sort(), pal, 8);
       series = cs.slice(0, lim).map((c) => { const nm = m.colName(c); return { name: nm, cp: c.path, mj: j, get: (r) => m.value(r, c, j), den: cap ? (r) => m.value(r, c, den) : null, color: cof(nm, CATF ? CATF(nm) : byName(key(nm))) }; });
       if (!cap && cs.length > lim) series.push({ name: `その他（${cs.length - lim}）`, cp: null, mj: j, get: (r) => cs.slice(lim).reduce((a, c) => a + (m.value(r, c, j) || 0), 0), color: "#a9b4be" });
     } else if (cap) {
@@ -729,18 +758,16 @@
     const fine = (v) => { if (v <= 0) return 1; const e = 10 ** Math.floor(Math.log10(v)); return [1, 1.2, 1.6, 2, 2.4, 3, 4, 6, 8, 10].map((k) => k * e).find((x) => x >= v * 1.04); };
     const top = F.ymax != null ? F.ymax : fine(hi), lo = lowOf(top);
     const vt = (v) => (cap ? nf(Math.round(v * 100) / 100) : lf(v));
-    // 合計で見ている間の言葉（dashboard.js が図の左上に重ねる）の分だけ、図を下げる。低い図は下げず、言葉は凡例の行に（採点 3 回目の指摘）
-    const flatRoom = !!ctx.flat && H >= 200;
-    const pl = pad(ctx, 60, 44), pr = pad(ctx, 20, 12), pt = (LBL.top || cap ? 24 : 14) + (flatRoom ? 20 : 0), pb = pad(ctx, 52, 42), iw = Math.max(40, W - pl - pr), ih = Math.max(30, H - pt - pb);
+    const pl = pad(ctx, 60, 44), pr = pad(ctx, 20, 12), pt = LBL.top || cap ? 24 : 14, pb = pad(ctx, 52, 42), iw = Math.max(40, W - pl - pr), ih = Math.max(30, H - pt - pb);
     // 横の置き場: 過去の棒と月の棒の間に区切りの隙間（1 本の半分）
     const gapU = nPast ? 0.5 : 0, units = bars.length + gapU, gw = iw / units;
     const xOf = (i) => pl + gw * (i + 0.5 + (i >= nPast ? gapU : 0));
     const bwOf = (b) => Math.max(4, Math.min(64, gw * 0.68));
     const yOf = (v) => pt + ih * (1 - Math.max(0, Math.min(1, (v - lo) / ((top - lo) || 1))));
-    let g = "", vls = "";      // 棒の上の数は平均線の後に描く（線が字を消さない。白い縁取り。採点 1 回目の指摘 1）
+    let g = "";
+    const vls = [];      // 棒の上の数は平均線の後に描く（線が字を消さない。白い縁取り。採点 1 回目の指摘 1）
     const sepX = nPast ? pl + gw * (nPast + gapU / 2) : 0;
     g += axisY(pl, pt, ih, top, false, W + 36, MUTED, nf, lo);
-    if (flatRoom) g += '<g class="lt-flatroom"></g>';
     if (nPast) g += `<line x1="${sepX}" x2="${sepX}" y1="${pt - 6}" y2="${H - 4}" class="lt-sep"/>`;
     // 明細の鍵: 月の棒（長期推移）はその月のセルの鍵。年の棒・設備の実力は行の鍵の集まり（rs）と、棒の数（v）・月の数（avg）・名前（span）
     const dKey = (b, q, v) => {
@@ -752,7 +779,7 @@
       return `${ctx.measName(d.measures[j])} ${fmt(n)} ÷ ${CAP_BASE[o.per]} ${fmt(Math.round(dn * 100) / 100)}`; };
     const foot = [];
     bars.forEach((b, i) => {
-      const cx = xOf(i), bw = bwOf(b), past = b.kind === "past", op = past ? 0.5 : 0.92;
+      const cx = xOf(i), bw = bwOf(b), past = b.kind === "past", op = past ? 0.6 : 0.92;   // 過去の薄さ: 0.5 では薄い赤と薄い桃が近く見えた（採点 2026-12-longterm2 の 1 回目）
       const what = past ? (cap ? `${b.label}（${b.months} か月の合計から）` : `${b.label}の月平均（${b.months} か月）`) : b.label;
       if (group) {      // 設備の実力で系列が 2 つ以上: 並べる（率は足せない）
         const sw = bw / series.length;
@@ -767,22 +794,26 @@
           const v = b.vals[k]; if (!v) return;
           const y1 = yOf(base + v), y0 = yOf(base);
           const tip = cap ? `${esc(fmt(Math.round(v * 100) / 100))}（${esc(capTip(b, k))}）` : esc(fmt(v));
-          g += `<rect x="${cx - bw / 2}" y="${y1}" width="${bw}" height="${Math.max(0, y0 - y1)}" fill="${q.color}" opacity="${op}" class="lt-bar${past ? " is-past" : ""}"${dKey(b, q, v)}><title>${esc(what)} / ${esc(q.name)}: ${tip}</title></rect>`;
+          g += `<rect x="${cx - bw / 2}" y="${y1}" width="${bw}" height="${Math.max(0, y0 - y1)}" fill="${q.color}" opacity="${op}"${y0 - y1 >= 6 ? ' stroke="#fff" stroke-width="1"' : ""} class="lt-bar${past ? " is-past" : ""}"${dKey(b, q, v)}><title>${esc(what)} / ${esc(q.name)}: ${tip}</title></rect>`;
           const t = lf(v);
           if (!cap && LBL.inside && y0 - y1 >= 14 && bw >= textW(t) + 4) g += `<text x="${cx}" y="${(y0 + y1) / 2 + 4}" text-anchor="middle" class="pv-vl pv-in">${esc(t)}</text>`;
           base += v;
         });
-        if (b.total && (cap || LBL.top || !LBL.inside)) vls += `<text x="${cx}" y="${yOf(b.total) - 5}" text-anchor="middle" class="pv-vl lt-vl">${esc(vt(b.total))}</text>`;
+        if (b.total && (cap || LBL.top || !LBL.inside)) vls.push({ x: cx, y: yOf(b.total) - 5, t: vt(b.total) });
       }
       // 目盛りの名前: 月の数の足りない年は「（9か月）」・途中の月は「（途中）」。入らなければ「※」にして、下の知らせで言う
       const extra = past && b.months < 12 ? `（${b.months}か月）` : b.partial ? "（途中）" : "";
       let tick = b.label + extra;
       if (extra && textW(tick) > gw - 2) { tick = `${b.label}※`; foot.push(past ? `※ ${b.label}は ${b.months} か月の${cap ? "合計から" : "月平均"}` : `※ ${b.label}は途中`); }
+      // 年の名が入らなければ下 2 桁（2024年 → 24年。「202…」と切らない）
+      if (textW(tick) > gw - 2) tick = tick.replace(/^\d{2}(\d{2}年)/, "$1");
       g += `<text x="${cx}" y="${pt + ih + 15}" text-anchor="middle" class="pv-ax${b.future ? " lt-future" : ""}">${esc(fitW(tick, Math.max(gw - 2, 24)))}</text>`;
     });
     // 区切りの見出し（横軸の下の 2 段目）
     const midPast = nPast ? (pl + sepX) / 2 : 0, midCur = (sepX || pl) + (W - pr - (sepX || pl)) / 2;
-    if (nPast) g += `<text x="${midPast}" y="${pt + ih + 33}" text-anchor="middle" class="lt-grp">${esc(fitW(cap ? `過去の${LT_SPAN[o.span]}（${LT_SPAN[o.span]}の合計から）` : `過去の${LT_SPAN[o.span]}（月平均）`, sepX - pl))}</text>`;
+    // 過去の組の名: 入らなければ括弧を外す（「過去の年（年の合計…」と切らない。括弧の中は下の知らせ・棒の札でも分かる）
+    const pastWord = cap ? `過去の${LT_SPAN[o.span]}（${LT_SPAN[o.span]}の合計から）` : `過去の${LT_SPAN[o.span]}（月平均）`;
+    if (nPast) g += `<text x="${midPast}" y="${pt + ih + 33}" text-anchor="middle" class="lt-grp">${esc(fitW(textW(pastWord, 12, 700) <= sepX - pl - 4 ? pastWord : `過去の${LT_SPAN[o.span]}`, sepX - pl, 12, 700))}</text>`;
     g += `<text x="${midCur}" y="${pt + ih + 33}" text-anchor="middle" class="lt-grp">${esc(lm.cur.label)}</text>`;
     g += `<line x1="${pl}" x2="${W - pr}" y1="${pt + ih}" y2="${pt + ih}" class="pv-axis"/>` + refLines(yOf, pl, W - pr, pt, pt + ih);
     // 平均線（今年＝緑の破線・過去＝紫の点線）: 線はそれぞれの区画の中だけに引き、札は区画の右の端に枠つきで（採点「長期推移」3 回目で決めた H2）
@@ -805,24 +836,39 @@
       const short = `${l.short} ${vt(l.v)}`, w1 = (x) => textW(x, 11.5, 700) + 14;
       let lab = [t], tw = w1(t);
       if (tw > room) { lab = [short]; tw = w1(short); }
-      if (tw > room) { lab = [l.short, vt(l.v)]; tw = Math.max(w1(l.short), w1(vt(l.v))); }
+      // 短い名でも区画に入らなければ、札は描かず数を凡例の線の名に（2 段の札にしない。採点 2026-12-longterm2 の 1 回目: 1728 の右下で
+      //   「過去の直あたり／1.53」が 2 段に折れ、左下は 1 段で、同じ札の形がそろわなかった）
+      if (tw > room) { l.inLegend = true; return; }
       tw = Math.min(tw, W - pr - pl - 4);
-      const bh = lab.length > 1 ? 31 : 17;
+      const bh = 17;
       // 右の端 → 左の端（月の棒の無い所）の順に、線の上・下・もう一段上・下
       const ys = [y - bh - 3, y + 3, y - bh - 22, y + 22].map((v) => Math.max(pt - 12, Math.min(pt + ih - bh - 1, v)));
       const order = [x1 - tw - 6, l.x0 + 4];   // 区切りの破線の手前に余白
       const cand = order.map((x) => Math.max(pl + 2, Math.min(W - tw - 2, x))).flatMap((x) => ys.map((v) => [x, v]));   // 図の外へ出さない
-      // どこも重なるなら、図の幅の中を左から右へ探す
+      // どこも重なるなら、線の区画の中を左から右へ探す
       const scan = [];
-      for (let x = pl + 2; x <= W - tw - 2; x += 16) ys.forEach((v) => scan.push([x, v]));
+      for (let x = Math.max(pl + 2, l.x0 + 4); x <= Math.min(W - tw - 2, x1 - tw - 6); x += 16) ys.forEach((v) => scan.push([x, v]));   // 線の区画の中だけ（区画の外に浮かせない）
       const free = ([x, v]) => !hits(x, x + tw, v, v + bh);
-      const [bx, ly] = cand.find(free) || scan.find(free) || cand[0];
+      const at = cand.find(free) || scan.find(free);
+      // どこも重なる（低い図）: 札は描かず、数は凡例の線の名に付ける（札が棒の上の数を隠さない。採点「長期推移」2 回目〈2026-12-longterm2〉の 1280 の設備の実力）
+      if (!at) { l.inLegend = true; return; }
+      const [bx, ly] = at;
       boxes.push({ x0: bx, x1: bx + tw, y0: ly, y1: ly + bh });
       const tx = lab.map((x, k) => `<text x="${bx + tw - 7}" y="${ly + 12.5 + k * 14}" text-anchor="end" class="lt-avgt" fill="${l.color}">${esc(fitW(x, tw - 14, 11.5, 700))}</text>`).join("");
       g += `<rect x="${bx}" y="${ly}" width="${tw}" height="${bh}" rx="4" class="lt-avgbox" stroke="${l.color}"/>` + tx;
     });
-    g += vls;
-    const legend = legendHtml(series.map((q) => [q.name, q.color, "bar"]).concat(lines.map((l) => [l.text, l.color, "line"])));
+    // 棒の上の数が平均線に掛かるなら、数を線の上へ（字の上を線が通らない。採点 2026-12-longterm2 の 2 回目: 1536・1280 で「144.4」の上を緑の破線が通った）
+    const drawn = lines.map((l) => ({ y: yOf(l.v), x0: l.x0, x1: l.x1 || W - pr }));
+    vls.forEach((v) => {
+      const hw = textW(v.t, AXPX(), 700) / 2 + 2;
+      drawn.forEach((l) => { if (v.x + hw > l.x0 && v.x - hw < l.x1 && v.y - 11 < l.y + 2 && v.y + 3 > l.y - 2) v.y = l.y - 5; });
+      g += `<text x="${v.x}" y="${v.y}" text-anchor="middle" class="pv-vl lt-vl">${esc(v.t)}</text>`;
+    });
+    // 凡例が図の幅に入らなければ、線の名を短い名に（「過去の直あたり（2024年〜2025年・2 年）」が右で切れた）
+    const legW = (ls) => series.concat(ls).reduce((a, x) => a + textW(x.name, 12) + 28, 0);
+    let lnames = lines.map((l) => ({ name: l.inLegend ? `${l.text} ${vt(l.v)}` : l.text, color: l.color }));
+    if (legW(lnames) > W) lnames = lines.map((l) => ({ name: l.inLegend ? `${l.short} ${vt(l.v)}` : l.short, color: l.color }));
+    const legend = legendHtml(series.map((q) => [q.name, q.color, "bar"]).concat(lnames.map((l) => [l.name, l.color, "line"])));
     const more = cap && m.nc ? m.cols.filter((c) => c.type === "data").length - series.length : 0;
     const part = bars.find((b) => b.partial);
     const note = [...foot, group ? "平均線は、設備を全体で見るときに引きます" : "", more > 0 ? `${series.length} 台まで並べています（ほか ${more} 台。設備で絞るか、全体で見てください）` : "",

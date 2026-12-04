@@ -13,7 +13,7 @@
    仕掛・マスタの置き場を差し替える。TPA_UI_WORK_STALE は作業実績の古さの時間・TPA_UI_SHARE=shared/down は共有のマスタの置き場）
 4. 権限の表に撮る人（この PC の名乗り getpass.getuser）を「開発者・編集可」で 1 行足す（Python の開発用サーバーは判定を差し替えた: as_role）
 5. 窓の開発用サーバーを起こし（TPA_DASHBOARD_NOW は試験データの翌日の 10 時）、登録を書く道で当てる
-6. TPA_UI_BAD_ROWS の読めない行（TPA_UI_JSON=1 は 1 の後に品質データと仕掛へ JSON の列 5 つを足す）・TPA_UI_SHARE=down の名前替え・ui_scene.finish（前の Python の開発用サーバー と同じ順と中身）
+6. TPA_UI_BAD_ROWS の読めない行（TPA_UI_JSON=1 は 1 の後に品質データと仕掛へ JSON の列 5 つを、TPA_UI_HISTORY=1 は作業実績へ過去の写しを足す）・TPA_UI_SHARE=down の名前替え・ui_scene.finish（前の Python の開発用サーバー と同じ順と中身）
 7. 「LISTEN http://127.0.0.1:ポート」の 1 行を出し、標準入力が閉じるまで起こしておく（閉じたら窓と CM3 を止め、作業フォルダを消す）
 
 起動の初期値（検査計・最初の管理者・釜番日付）は当てない（Python の開発用サーバーと同じ）。キーは窓の乱数のまま（道具は画面と API から読む）。
@@ -109,6 +109,47 @@ def add_json_columns(path):
                    [json_cells(i) + [rid] for i, rid in enumerate(ids)])
     db.commit()
     db.close()
+
+
+# 過去の作業実績（版 3.137.0。採点「長期推移・設備の実力」の作った後の指摘 ④: 試験の作業実績は 10/2 から前の 120 日だけで、設備の実力の
+# 1〜5 月と過去の年が空いた）。TPA_UI_HISTORY=1 のときだけ、各設備の今の行を 120 日ずつ前へずらした写しを 5 回足す（2024 年 10 月ごろから）。
+# 写しごとに行の 0〜25% を落とす（月ごとの数が同じ形の繰り返しにならない。乱数は設備と回から決める）。焼鈍炉（ANF）は形が違うので足さない。
+# ほかの評価関数の場面は変えない（長期推移の評価関数 ui-eval-longterm.mjs と、その撮る状態を撮るときに付ける）
+HISTORY_SHIFTS = 5
+HISTORY_DAYS = 120
+
+
+def add_work_history(folder):
+    """作業実績のファイル（実績_<設備>.sqlite3）に、120 日ずつ前へずらした写しを足す（TPA_UI_HISTORY=1）"""
+    import random as _random
+    import sqlite3
+    cols = lotlist_fixture.WORK_COLUMNS
+    i_start, i_day, i_end = cols.index("BOX実績_作業開始_日付"), cols.index("作業日"), cols.index("BOX実績_作業終了_日付")
+
+    def back(text, days, has_time):
+        if not text:
+            return text
+        d, _, t = str(text).partition(" ")
+        moved = (datetime.strptime(d, "%Y/%m/%d") - timedelta(days=days)).strftime("%Y/%m/%d")
+        return f"{moved} {t}" if has_time and t else moved
+    for f in sorted(Path(folder).glob("実績_*.sqlite3")):
+        if f.stem == "実績_ANF":
+            continue
+        db = sqlite3.connect(f)
+        rows = [list(r) for r in db.execute("SELECT " + ",".join(f"[{c}]" for c in cols) + " FROM 実績 ORDER BY rowid")]
+        add = []
+        for k in range(1, HISTORY_SHIFTS + 1):
+            r = _random.Random(f"history-{f.stem}-{k}")
+            keep = 1 - r.uniform(0, 0.25)
+            for row in rows:
+                if r.random() > keep:
+                    continue
+                x = list(row)
+                x[i_start], x[i_day], x[i_end] = back(x[i_start], HISTORY_DAYS * k, True), back(x[i_day], HISTORY_DAYS * k, False), back(x[i_end], HISTORY_DAYS * k, True)
+                add.append(x)
+        db.executemany("INSERT INTO 実績 VALUES (" + ",".join("?" * len(cols)) + ")", add)
+        db.commit()
+        db.close()
 
 
 # 登録で書くマスタ（Python の開発用サーバーが共有の置き場へ先に置いた物）
@@ -210,6 +251,8 @@ def serve(work, exe):
     if os.environ.get("TPA_UI_JSON"):          # JSON の列の展開の案を撮る形（版 3.120.0）
         add_json_columns(made["quality"])
         add_json_columns(made["wip"])          # 仕掛にも（ダッシュボードの組む所の撮る形〈仕掛区分のパネル〉が仕掛のデータを組むため）
+    if os.environ.get("TPA_UI_HISTORY"):       # 過去の作業実績（版 3.137.0。長期推移・設備の実力を撮る形）
+        add_work_history(made["folder"])
     cm3 = fakes_serve.start("uicm3", str(made["wip"]))
     share_mode = os.environ.get("TPA_UI_SHARE", "")
     master_share = work / "マスタ共有"

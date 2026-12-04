@@ -302,10 +302,15 @@
     // 凡例は下（長期推移・設備の実力の既定。参考画像の並び。採点「長期推移」3 回目で決めた H2）
     const legBottom = fm.legend === "bottom" || (LONG.has(kind) && (!fm.legend || fm.legend === "auto"));
     const lowLeg = LONG.has(kind) && legBottom && H < 260;   // 高いパネルは下の行のまま（凡例の行に入らず切れるので）
-    const legend = wantLegend ? `<div class="dp-legend">${lowLeg ? (out.legend || "").replace(/<small class="pv-cnote">/g, '<small class="pv-cnote dp-lnote">') : (out.legend || "").replace(/<small class="pv-cnote">[\s\S]*?<\/small>/g, "")}</div>` : "";
+    // 低い図でも、知らせが凡例の行に入りきらなければ下の行へ（字の途中で切らない。採点 2026-12-longterm2 の 1 回目: 1280 の設備の実力で
+    //   「※2024年は 3 か月の…」と切れた）。凡例の幅は字の幅＋印と間（1 つ 28px）で見積もる
+    const legPlain = (out.legend || "").replace(/<small class="pv-cnote">[\s\S]*?<\/small>/g, ""), legItems = (legPlain.match(/<i[ >]/g) || []).length;
+    const legW = C.textW(legPlain.replace(/<[^>]+>/g, ""), 12) + legItems * 28, noteFits = !!out.note && legW + C.textW(out.note, 12) + 16 <= W;
+    const legNote = lowLeg && noteFits;
+    const legend = wantLegend ? `<div class="dp-legend">${legNote ? (out.legend || "").replace(/<small class="pv-cnote">/g, '<small class="pv-cnote dp-lnote">') : (out.legend || "").replace(/<small class="pv-cnote">[\s\S]*?<\/small>/g, "")}</div>` : "";
     const cls = `dp-chart${fm.grid === false ? " no-grid" : ""}${fm.size ? ` fs-${fm.size}` : ""}`;
     box.innerHTML = legBottom ? `<div class="${cls}">${out.svg}${sideOk ? out.side : ""}</div>${legend}` : `${legend}<div class="${cls}">${out.svg}${sideOk ? out.side : ""}</div>`;
-    return [note, lowLeg && wantLegend ? "" : out.note || ""].filter(Boolean).join("・");   // 形からの知らせ（ウォーターフォールの「計の棒は出しません」など）も下に
+    return [note, legNote && wantLegend ? "" : out.note || ""].filter(Boolean).join("・");   // 形からの知らせ（ウォーターフォールの「計の棒は出しません」など）も下に
   }
 
   /* ---- 表（集計表と同じ表を、字と行の高さを詰めて収める） ---- */
