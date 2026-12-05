@@ -60,6 +60,7 @@ pub mod pyfmt;
 pub mod pyjson;
 pub mod release;
 pub mod release_place;
+pub mod routes;
 pub mod row_check;
 pub mod schedule;
 pub mod search_index;

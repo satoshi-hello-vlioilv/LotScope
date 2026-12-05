@@ -302,5 +302,83 @@
   "8. path_routes.json の受け口は道の字を手で渡す（release_place.rs:1049・1059、master_place.rs:1002・1009。path_gate::fields_of は当たらなければ空で門を外す）: 表の欄『道の欄あり』の行は、受け口が渡す字が表の道と同じことを試験で見る（字の書き違えで黙って門が外れるのを止める）",
   "9. code-metrics の物差しは足さない（表が全部の道を持つことは 6 の試験が見るので重なる）。足すなら『表に無いのに route_of が取る道の数（0 を保つ）』のように道で数え、字の数（道の字を持つファイルの数）にはしない（組み立てた道 /api/lotlist + '/slicer' を見落とす）",
   "10. 目録 test_catalog.json に route_table.rs を kind 守る・runs cargo-test・ci で足し、変異の記録（表の 1 行の権限の種類を替える・行を 1 本消す・1 の直しを外す、のそれぞれで落ちる）を書く。measured の誤り（0 ファイル 8 本の読み・TOTAL の意味・native の腕の数・GUARDED 42→39）は author_corrections に書いて直す"
+ ],
+ "author_corrections": [
+  "measured.duplication の『0 ファイル 8 本は前の版の道で、窓は答えず（ALLOW）、画面の JS も呼ばない』は誤り。lot.rs の Route::of が答え、画面も `${api}/slicer` などと組み立てて呼ぶ。台本が道の字の完全一致で見たため（採点の discrepancies 1）。表（src/routes.rs）では Lot の行として持ち、行動の試験 routes_table_decode_is_what_the_lot_does が窓が答えることを見る",
+  "measured.tables の『route_reach.rs の TOTAL 135（窓が答えない型）』は誤り。135 は場面 × 型の当たりの数で、窓が答えない型は GET /api/lotlist/settings の 1 本（採点の discrepancies 2）。表では、この道を窓が答えない行（Layer::Gone と理由）にし、tests/route_reach.rs の許す並びをこの行から作る（作った後の採点の割れ 6 で直した。commit 87ab36e では理由が空の Lot の行で、この行の前の書き方は誤りだった）",
+  "measured.routes の 138 は前の版の Flask の道の一覧で、窓が答える道の全部ではない（採点の discrepancies 3）。表は Native 20・Shell 10・Lot 140・窓が答えない 1 の 171 本を持ち、138 は『oracle.routes ⊂ 表』として試験 the_flask_route_list_is_in_the_table が見る",
+  "measured.dispatch の『window_reads と 10 の腕』は誤りで、native は window_reads と合わせて 20 の道（表の Native の行）（採点の discrepancies 4。試験 native_rows_are_the_window_arms が main.rs の腕と表の Native の行を突き合わせる）。shell::answer の腕 8 は、道に開くと 10 本（/api/build・/api/changelog と /api/access/me・/api/masters/access が 1 腕に 2 本。試験 shell_rows_are_the_shell_arms）",
+  "measured.permission の『GUARDED の書く道 42』は、guard が除く 3 本（settings/check・sources/check・<key>/conn/check）を数えていた。表では 3 本を NoWrite にした（採点の discrepancies 6）。表を作る途中で、json の probe・preview も書かない POST（NoWrite）、fs/browse は係の中の門（Checked: folder_browse）と分かり、試験の答えに合わせて表を直した",
+  "first_fixes 6 のうち route_reach.rs の見本の道（sample）は表の routes::sample に替えて写しを 1 つ減らした（焼いた道の一覧に <id> は無いので答えは同じ）。ask（native の順の写し）は残した: 窓の native と shell は Tauri の Req・Ctx を要り、統合試験から同じ入口で当てると焼いた表の答え（build・changelog の中身）が場面ごとに替わる。代わりに、表の Native・Shell の行を main.rs・shell.rs の腕と突き合わせる 2 本の試験で写しのずれを止める",
+  "first_fixes 7 の Presence（心拍）は表の 1 行（Shell の POST /api/heartbeat）で、行動は前からある lot::tests::the_window_answers_the_heartbeat_and_presence が見る。新しい行動の試験には入れていない。Scoped は全員の既定・全員・他人の行の 3 つの範囲で確かめる（routes_table_scoped_rows_keep_the_default_to_developers）",
+  "first_fixes 10 の『desktop/tests/route_table.rs を目録の items に足す』は、試験を lib の中（src/routes/tests.rs と src/lot/tests.rs の routes_table_*）に置いたので、目録の guards に道#関数の名で、理由と変異の記録と一緒に書いた"
+ ],
+ "built": {
+  "name": "作った後（版 3.144.0・commit 87ab36e。比べる元 66f5ac2）",
+  "images": "画面に出ない改良（画像は使わない。表〈desktop/src/routes.rs〉の行と、実の振り分け・門番・本文の門・道の門のコードを読み、変異を当てて試験の働きを測った）",
+  "evaluator": "採点の係（Claude。案も作った物も作っていない別のエージェント）。読んだ物: git diff 66f5ac2..87ab36e の全部と、access.rs の GUARDED・guard、shell.rs の answer・dev_route、main.rs の window_reads・native、lot.rs の handle_body・Route::of・ui_defaults_route・JoinPreview・presence_route、presence.rs の管理の道、ui_defaults.rs の門。流した物: 一時の試験 3 本（src の \"/api/…\" の字 253 本と表の見本を 4 つの方法で当て表と突き合わせる・符号で書いた Shell の道 5 本・Checked の Lot の行 9 本を閲覧のみで当てる）と、変異 10 本（cargo test --locked --lib routes）。落ちなかった変異 8 本: 表に無い新しい Lot の道（view_presets の route_of に POST /copy）・Guarded のマスタ名の取り違え（rolls を equipment_master）・Native の更新の道を Local・Shell の decode を Yes・Checked の係の取り違え・初期設定の開発者の門を外す・Scoped を Local（M10）。落ちた 2 本: 利用状況の管理の門を外す（prune だけ）・JoinPreview の門番の字の書き違え。どの変異も戻し、最後の git status --short は空",
+  "result": {
+   "score": {
+    "order": 7,
+    "chunk": 6,
+    "hierarchy": 7,
+    "visual": 7,
+    "steps": 6,
+    "effortless": 6,
+    "intuitive": 6,
+    "form": 8,
+    "place": 7,
+    "layout": 7,
+    "tone": 7
+   },
+   "minus": [
+    {
+     "kind": "hidden_state",
+     "where": "Lot の層の『表に無いのに窓が答える道（決め忘れ）』を見ていない。view_presets.rs の route_of に新しい道を足しても試験が通る"
+    },
+    {
+     "kind": "hidden_state",
+     "where": "the_guard_is_what_the_table_says は Guarded(名) の名を『管理のマスタか』でしか見ない（rolls を equipment_master と書いても通る）。Checked(名) の名はどこも見ない"
+    },
+    {
+     "kind": "hidden_state",
+     "where": "routes_table_writes_from_a_read_only_pc_are_refused の Checked の節は『2xx にならない』と下限だけ。本文 {} の 400・記録の無い PC の 404 で門の前に止まり、初期設定の開発者の門や利用状況の管理の門を外しても通る"
+    },
+    {
+     "kind": "hidden_state",
+     "where": "Scoped・Local・NoWrite の取り違えを見ない（POST /api/dashboards を Local と書いても通る）。routes_scene が読む道の種のマスタを先に置かず、share_kept が増えたファイルを見ない"
+    },
+    {
+     "kind": "hidden_state",
+     "where": "Native の行の perm と、Shell・Native の行の decode をどの試験も見ない。表の GET /api/sources（Shell）の decode=true は誤り（窓は /api/%73ources に答えない）"
+    },
+    {
+     "kind": "hidden_state",
+     "where": "GET /api/lotlist/settings は Layer::Lot・理由が空で、窓が答えない道であることを表が言わない（author_corrections 2 と違う）。GET /lotdsp-link の 2 つの層の二重も表に書いていない"
+    }
+   ],
+   "seen": "良い所: 171 本の道を 1 つの const の表にまとめ、層・権限の種類・本文の門・道の欄・decode・since を 1 行で言える。突き合わせは門番（符号の道も）・body_routes.json・path_routes.json と受け口が手で渡す字・main.rs の腕・shell.rs の腕・Flask の一覧の 6 方向に効く。Guarded の 403 は道のままと符号の道の 2 通りで本物の Lot に当て、置き場が変わらないことまで見る。悪い所: 権限の名・Checked の門・Scoped/Local/NoWrite の区別・Native の権限・Shell の decode は試験が値を見ない飾りの欄で、誤った行（GET /api/sources の decode）が通っている。いちばんのねらいの『Lot の道の決め忘れ』を止める試験が無い。d(...) の 2 つの bool を位置で読ませる。頭のコメントの並びの説明が実際と違う。加点 67.2−減点 18＝49.2（合格点 80 に届かない。決まり 2026-11-06 により、採点し直さず割れを直して突き合わせの試験に足す）"
+  },
+  "cracks": [
+   "1. Lot の道の決め忘れを止める試験が無い（表に無いのに窓が答える道は 0、を src の \"/api/…\" の字・表の見本・見本/x で見る）",
+   "2. Checked の行を行ごとに 403 で見る（門まで届く本文と、利用状況の 2 台目の PC の記録を置く）",
+   "3. Guarded(名)・Checked(名) の名を突き合わせる（門番が決めるマスタ名を返す関数・Checked の係を enum にし、断る言葉で見分ける）",
+   "4. Native・Shell の欄を見る（Shell の decode を符号の道で・Native の書く道の perm を腕の中身で。GET /api/sources の decode を false に）",
+   "5. Scoped・Local・NoWrite の取り違えを見る（読む道の種を先にまき、増えたファイルも見る）",
+   "6. 答えない道と二重の道を表で言う（GET /api/lotlist/settings に印と理由・route_reach の許す並びをその行から作る・GET /lotdsp-link の二重を表に書く）",
+   "7. 表の読みやすさ（2 つの bool を名のある型に・頭のコメントの並びを実際に合わせるか試験で固定・decode の説明）",
+   "8. 腕の読み取りが字の形に頼る（腕の頭の数と読めた数を比べる。(\"POST\" | \"PUT\", …) の形・2 行の頭で落ちること）"
+  ]
+ },
+ "built_fixed": [
+  "割れ 1: 試験 lot::tests::routes_table_no_undeclared_route を足した。src の \"/api/…\" の字・同じファイルの頭 ＋ \"/…\" の字（係が頭を外して残りの字で当てる形）・表の見本と見本/x を 4 つの方法で開発者の場面に当て、答えた道が表の Lot の行に当たることを見る（先の層が答える道は routes::SHADOWED で許す）。採点の係の形（\"/api/…\" の字と見本/x だけ）では view_presets の POST /copy の変異を捕まえられなかったので、同じファイルの組み合わせを足した",
+  "割れ 2: Checked の節を行ごとに 403 と断る言葉（係ごとの言葉）で見る形にした。本文に相手の PC の鍵を入れ、置き場の利用状況に 2 台目の PC の記録を置いて（routes_other_pc）、allow・disconnect・forget も門まで届く。9 本すべて 403",
+  "割れ 3: access::guarded_master（門番が決めるマスタの名）を出し、guard もそれを使う。the_guard_is_what_the_table_says が表の Guarded の名と道のまま・符号の道の 2 通りで突き合わせる。Checked の名は enum Gate（Presence・ReleasePlace・UiDefaults・FolderBrowse・Updater）にし、割れ 2 の断る言葉で見分ける",
+  "割れ 4: 表の GET /api/sources（Shell）の decode を No に直した（窓は /api/%73ources に答えない）。routes_table_decode_is_what_the_lot_does が Shell の行も符号の道で見る。native_rows_are_the_window_arms が、更新の係の設定を読む書く腕と表の Checked(Gate::Updater) が同じこと・Native の行がどれも Decode::No であることを見る",
+  "割れ 5: routes_scene が読む道を 1 回ずつ当てて種（dashboards・pivot_quick・dashboard_settings・conversion_defaults）を先にまかせ、比べる側（share_changed）は増えた・消えたファイルも見る。routes_table_no_write_and_local_routes_leave_the_share_alone は中身のある本文で当て、同じ本文で Scoped の POST /api/dashboards が dashboards.json を書くことも見る",
+  "割れ 6: GET /api/lotlist/settings を Layer::Gone(理由) にし、tests/route_reach.rs の許す並びをこの行から作る（写しを消した）。decode の試験は『道のままに答えない行 == Gone の行』を見る。GET /lotdsp-link の二重は routes::SHADOWED に理由つきで書いた（lotdsp::ROUTES の Page は前の版の 9 本の並びを保つために残す。外すと lotdsp_parity の答えが替わる）",
+  "割れ 7: 2 つの bool を名のある型（Fields::Gated・Open／Decode::Yes・No）にし、表に #[rustfmt::skip] を付けて 1 行 1 道に保つ。頭のコメントの並びの説明を実際（Native が先・その後は道の字の順・同じ道は GET・POST・PUT・DELETE）に直し、試験 the_table_is_in_its_stated_order_and_gone_rows_say_why が固定する。decode の説明に『/api/ の次の 1 字を符号にした道で見る』と書いた",
+  "割れ 8: 腕の読み手を 1 つ（arms）にし、(\"GET\" | \"HEAD\", \"/x\")・method @ (…)・path @ (…) の形を読み、頭が 2 行にわたる腕・道の字の無い頭は落とす。腕と同じ字下げの頭の数（arm_heads）と読めた頭の数を比べる",
+  "確かめ: 変異 25 本（作り手の 12 本・採点の係が空回りを見つけた 8 本〈S1〜S4・S6・S9・S10、S7・S8 は前から〉・割れ 8 の腕の形 2 本・答えない道を Lot と書く 1 本）が、どれも cargo test --locked --lib routes で落ちる。記録は目録の guards"
  ]
 }

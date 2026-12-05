@@ -2905,3 +2905,354 @@ fn every_write_reads_the_permission_table_again() {
     }
     assert!(missed.is_empty(), "覚えた権限のまま書いた（書く前に読み直していない）: {missed:#?}");
 }
+
+// ------------------------------------------------------------------ 道の表の行動の試験（版 3.144.0。src/routes.rs）
+
+/// 道の表を当てる場面: 置き場のマスタ（空）と配った設定・この PC の権限の行（区分・マスタ編集）。the_window_answers_path_settings と同じ形
+fn routes_scene(tag: &str, role: &str, edit: &str) -> (TestWork, Lot, PathBuf) {
+    let work = TestWork::new(std::env::temp_dir().join(format!("da-lot-routes-{tag}-{}", std::process::id())));
+    let share = work.join("share");
+    for d in [work.join("local"), work.join("base"), share.clone()] {
+        std::fs::create_dir_all(d).unwrap();
+    }
+    std::fs::write(work.join("local").join("instance_id"), "inst-routes").unwrap();
+    let program = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("program");
+    let cfg = work.join("config.json");
+    std::fs::write(&cfg, json!({"master_share": {"dir": share}, "lot_list": {"table": "既定の表"}}).to_string()).unwrap();
+    let perm = json!({"schema": 1, "revision": 1, "rows": [{"id": 1, "ログインID": crate::bundle::login_id(), "PC名": "", "権限区分": role, "マスタ編集": edit, "rev": 1}]});
+    std::fs::write(share.join("access_permissions.json"), perm.to_string()).unwrap();
+    let doc = json!({"schema": 1, "revision": 4, "rows": []}).to_string();
+    // 書く道が触るマスタは全部、先に置く（読むときに無ければ種をまく〈master_store の seed。Python と同じ読みの副作用〉ので、
+    // 置いておかないと「書いたか」と「種をまいたか」を見分けられない）
+    for n in [
+        "path_settings",
+        "data_sources",
+        "work_log_files",
+        "equipment_master",
+        "roll_master",
+        "equipment_groups",
+        "shift_patterns",
+        "conversions",
+        "display_formats",
+        "tab_access",
+        "pivot_presets",
+        "ui_defaults",
+    ] {
+        std::fs::write(share.join(format!("{n}.json")), &doc).unwrap();
+    }
+    let env = crate::bundle::Env { base: work.join("base"), program, local: work.join("local"), config: cfg, now: None };
+    let lot = Lot::new(work.join("local").join("db_cache"));
+    lot.set_bundle(crate::bundle::Builder::new(env));
+    // 読む道を 1 回ずつ当て、読むときにまく種（無いマスタの既定の行: dashboards・pivot_quick など）を先にまかせる。後で置き場のファイルを
+    // 比べるとき、増えたファイルも「書いた」と見られる（share_changed）
+    for d in crate::routes::ROUTES.iter().filter(|d| d.layer == crate::routes::Layer::Lot && d.method == "GET") {
+        let _ = routes_ask(&lot, d.method, &crate::routes::sample(d.rule));
+    }
+    (work, lot, share)
+}
+
+/// 置き場の利用状況に 2 台目の PC の記録を置く（この PC の心拍の記録を写し、鍵・ログイン ID・PC 名を替える）→ 2 台目の鍵
+fn routes_other_pc(lot: &Lot, share: &std::path::Path) -> String {
+    let _ = lot.heartbeat();
+    let dir = share.join("presence_tpa");
+    let mine = (0..200)
+        .find_map(|_| {
+            let f = std::fs::read_dir(&dir).ok().and_then(|r| r.flatten().find(|e| e.path().extension().is_some_and(|x| x == "json")));
+            if f.is_none() {
+                std::thread::sleep(Duration::from_millis(25)); // 心拍は裏の糸で書く
+            }
+            f
+        })
+        .expect("心拍が利用状況の記録を書かない");
+    let mut rec: Value = serde_json::from_slice(&std::fs::read(mine.path()).unwrap()).unwrap();
+    rec["key"] = json!("other-pc@someone");
+    rec["login"] = json!("someone");
+    rec["pc"] = json!("other-pc");
+    std::fs::write(dir.join("other-pc@someone.json"), rec.to_string()).unwrap();
+    "other-pc@someone".into()
+}
+
+/// Lot の層の道を 1 本当てる（中身〈Python〉は起きていない）
+fn routes_ask(lot: &Lot, m: &str, p: &str) -> Option<(u16, Value)> {
+    let down = || -> Result<Value, String> { Err("中身（Python）が答えません".into()) };
+    lot.handle_body_with(m, p, "", b"{}", &down)
+}
+
+#[test]
+fn routes_table_writes_from_a_read_only_pc_are_refused() {
+    // 表の Guarded の書く道は、閲覧のみの PC では全部 403（道のまま・百分率符号で書いた道の 2 通り。符号の道は、係が戻して当てる
+    // 〈decode〉なら 403、当てないなら窓が答えない＝製品では 503）。版 3.143.1 の門番の抜けの種類を、表の全部の道で止める
+    use crate::routes::{encoded, sample, Decode, Gate, Layer, Perm, ROUTES};
+    let (_w, lot, share) = routes_scene("ro", "一般ユーザー", "閲覧のみ");
+    let before = share_files(&share);
+    let mut bad = vec![];
+    let mut seen = 0;
+    for d in ROUTES.iter().filter(|d| d.layer == Layer::Lot && matches!(d.perm, Perm::Guarded(_))) {
+        let p = sample(d.rule);
+        let raw = routes_ask(&lot, d.method, &p);
+        if !matches!(&raw, Some((403, v)) if v["kind"] == "forbidden") {
+            bad.push(format!("{} {p}: {raw:?}", d.method));
+        }
+        let q = encoded(&p);
+        let enc = routes_ask(&lot, d.method, &q);
+        let decode = d.decode == Decode::Yes;
+        let ok = matches!(&enc, Some((403, v)) if v["kind"] == "forbidden") || (!decode && enc.is_none());
+        if !ok || (decode && enc.is_none()) {
+            bad.push(format!("{} {q}（decode {decode}）: {enc:?}", d.method));
+        }
+        seen += 1;
+    }
+    assert!(seen >= 40, "Guarded の書く道が少ない: {seen}");
+    // 表の Checked（係の中の門）は、閲覧のみ・一般ユーザーの PC で行ごとに 403 で断り、断る言葉が表の係の言葉。門まで届くように、
+    // 本文に相手の PC の鍵を入れ（利用状況の allow・disconnect・forget は記録の無い PC に門の前で 404）、2 台目の PC の記録を置く
+    let other = routes_other_pc(&lot, &share);
+    let body = json!({"key": other, "days": 30}).to_string();
+    let down = || -> Result<Value, String> { Err("中身（Python）が答えません".into()) };
+    let says = |g: Gate| match g {
+        Gate::Presence => "この PC の権限区分（",
+        Gate::ReleasePlace => "配布の置き場を変えられるのは",
+        Gate::UiDefaults => "初期設定を置けるのは開発者だけ",
+        Gate::FolderBrowse => "フォルダを見る補助は使えません",
+        Gate::Updater => "（窓そのものの道。Lot には無い）",
+    };
+    let mut checked = 0;
+    for d in ROUTES.iter().filter(|d| d.layer == Layer::Lot && matches!(d.perm, Perm::Checked(_))) {
+        let Perm::Checked(g) = d.perm else { unreachable!() };
+        let p = sample(d.rule);
+        let got = lot.handle_body_with(d.method, &p, "", body.as_bytes(), &down);
+        let ok = matches!(&got, Some((403, v)) if v["kind"] == "forbidden" && v["error"].as_str().is_some_and(|e| e.contains(says(g))));
+        if !ok {
+            bad.push(format!("{} {p}: 表は {g:?} の門なのに: {got:?}", d.method));
+        }
+        checked += 1;
+    }
+    assert!(checked >= 9, "Checked の Lot の道が少ない: {checked}");
+    // 表の NoWrite（書かない POST）と Local（この PC にだけ書く）は門番を当てない道: 閲覧のみの PC でも forbidden で断らない
+    // （Guarded の書く道を NoWrite・Local と書き違えると、ここで 403 が出て止まる）
+    for d in ROUTES.iter().filter(|d| d.layer == Layer::Lot && matches!(d.perm, Perm::NoWrite | Perm::Local)) {
+        let p = sample(d.rule);
+        let got = routes_ask(&lot, d.method, &p);
+        if matches!(&got, Some((403, v)) if v["kind"] == "forbidden") {
+            bad.push(format!("{} {p}: 表は {:?} なのに門番が断った", d.method, d.perm));
+        }
+    }
+    assert_eq!(share_changed(&before, &share), Vec::<String>::new(), "閲覧のみの PC の書く道で置き場のファイルが変わった");
+    assert!(bad.is_empty(), "{} 本:\n{}", bad.len(), bad.join("\n"));
+}
+
+/// 置き場の共有のファイル（名と中身。フォルダ〈利用状況など〉は見ない）
+fn share_files(share: &std::path::Path) -> std::collections::BTreeMap<String, Vec<u8>> {
+    std::fs::read_dir(share)
+        .unwrap()
+        .flatten()
+        .filter(|e| e.path().is_file())
+        .map(|e| (e.file_name().to_string_lossy().into_owned(), std::fs::read(e.path()).unwrap()))
+        .collect()
+}
+
+/// 置き場の共有のファイルのうち、変わった・増えた・消えた物の名（場面は読む道の種をまいてあるので、増えたファイルも書いた物）
+fn share_changed(before: &std::collections::BTreeMap<String, Vec<u8>>, share: &std::path::Path) -> Vec<String> {
+    let now = share_files(share);
+    let names: std::collections::BTreeSet<&String> = before.keys().chain(now.keys()).collect();
+    names.into_iter().filter(|n| before.get(*n) != now.get(*n)).cloned().collect()
+}
+
+#[test]
+fn routes_table_decode_is_what_the_lot_does() {
+    // 表の decode は、係が百分率符号を戻した道でも当てるか: 開発者の PC で、Lot の行ごとに道のままと符号で書いた道を当て、符号の道に
+    // 答えるか（答える＝Decode::Yes）を見る。道のままに答えない行は、表で窓が答えない（Layer::Gone）と書いた行と同じ。
+    // Shell の行は shell::answer が道の字の完全一致で答えるので、符号の道は handle_body へ回る: 窓が答えるかが decode と同じ
+    use crate::routes::{encoded, sample, Decode, Layer, ROUTES};
+    let (_w, lot, _share) = routes_scene("dec", "開発者", "全編集可");
+    let mut bad = vec![];
+    let mut seen = 0;
+    let mut unanswered = std::collections::BTreeSet::new();
+    for d in ROUTES.iter().filter(|d| matches!(d.layer, Layer::Lot | Layer::Shell | Layer::Gone(_))) {
+        let p = sample(d.rule);
+        if d.layer != Layer::Shell && routes_ask(&lot, d.method, &p).is_none() {
+            unanswered.insert(format!("{} {}", d.method, d.rule));
+            continue;
+        }
+        if encoded(&p) == p {
+            // /api/ で始まらない道（/・/lotdsp-link など）は符号の道を作らない: decode は No と書く
+            if d.decode != Decode::No {
+                bad.push(format!("{} {}: /api/ の外の道は Decode::No", d.method, d.rule));
+            }
+            continue;
+        }
+        seen += 1;
+        let enc = routes_ask(&lot, d.method, &encoded(&p));
+        if enc.is_some() != (d.decode == Decode::Yes) {
+            let got = if enc.is_some() { "答えた" } else { "答えない" };
+            bad.push(format!("{} {}: 表の decode {:?}・符号の道に {got}", d.method, encoded(&p), d.decode));
+        }
+    }
+    let gone: std::collections::BTreeSet<String> =
+        ROUTES.iter().filter(|d| matches!(d.layer, Layer::Gone(_))).map(|d| format!("{} {}", d.method, d.rule)).collect();
+    assert_eq!(unanswered, gone, "道のままに窓が答えない行と、表の Layer::Gone の行");
+    assert!(seen >= 140, "当たった道が少ない: {seen}");
+    assert!(bad.is_empty(), "{} 本:\n{}", bad.len(), bad.join("\n"));
+}
+
+#[test]
+fn routes_table_no_write_and_local_routes_leave_the_share_alone() {
+    // 表の NoWrite（書かない POST）と Local（この PC にだけ書く）の道は、開発者の PC で中身のある本文（名前・元・範囲〈自分〉・中身）を
+    // 当てても、置き場の共有のファイルを変えない・増やさない。同じ本文で表の Scoped の POST /api/dashboards は dashboards.json を書く
+    // （本文が書くのに足りることの確かめ。Scoped の道を Local と書き違えると、ここで置き場が変わって止まる）
+    use crate::routes::{sample, Layer, Perm, ROUTES};
+    let (_w, lot, share) = routes_scene("nw", "開発者", "全編集可");
+    let body = json!({"name": "道の表の試験", "source": "lotlist:既定の表", "target": "lotlist:既定の表", "scope": "me", "standard": false,
+        "body": {"panels": []}, "keys": ["x"], "rows": [], "days": 30})
+    .to_string();
+    let down = || -> Result<Value, String> { Err("中身（Python）が答えません".into()) };
+    let mut seen = 0;
+    for d in ROUTES.iter().filter(|d| d.layer == Layer::Lot && matches!(d.perm, Perm::NoWrite | Perm::Local)) {
+        let before = share_files(&share);
+        let _ = lot.handle_body_with(d.method, &sample(d.rule), "", body.as_bytes(), &down);
+        assert_eq!(share_changed(&before, &share), Vec::<String>::new(), "{} {} が置き場のファイルを変えた", d.method, d.rule);
+        seen += 1;
+    }
+    assert!(seen >= 15, "{seen}");
+    let before = share_files(&share);
+    let got = lot.handle_body_with("POST", "/api/dashboards", "", body.as_bytes(), &down);
+    assert_eq!(
+        (got.map(|g| g.0), share_changed(&before, &share)),
+        (Some(201), vec!["dashboards.json".to_string()]),
+        "本文が書くのに足りない"
+    );
+}
+
+#[test]
+fn routes_table_scoped_rows_keep_the_default_to_developers() {
+    // 表の Scoped（行の範囲で書ける人が決まる道。preset_rows::Who::gate）: 全員の既定（共通デフォルト）・全員（共通）・他人の行（ID）の
+    // 行を置いた場面で、閲覧のみの一般ユーザーが番号の道（直す・消す）を当てると 403 で断られ、ファイルは変わらない。開発者・全編集可の PC
+    // では全員の既定・全員の行を断らない（試験が空回りしない。他人の行は開発者でも書けない）。番号の無い道（足す・隠す・すぐ組む）は、
+    // 範囲を「全員の既定」にして送っても通らない（2xx にならない）
+    use crate::routes::{sample, Layer, Perm, ROUTES};
+    // 道の頭 → 書くマスタと行の元（どの Scoped の道もどれかに当たる）
+    let kinds = [
+        ("/api/card-forms", "dashboards", "card:lotlist:既定の表"),
+        ("/api/dashboard-sets", "dashboards", "dashset"),
+        ("/api/dashboards", "dashboards", "dash"),
+        ("/api/views", "dashboards", "view:lotlist:既定の表"),
+        ("/api/pivot-presets", "pivot_presets", "lotlist:既定の表"),
+        ("/api/pivot-quick", "pivot_quick", "lotlist:既定の表"),
+    ];
+    let body = json!({"name": "全員の既定2", "source": "lotlist:既定の表", "target": "lotlist:既定の表", "scope": "default", "standard": true, "body": {}, "keys": ["x"], "rev": 1}).to_string();
+    let down = || -> Result<Value, String> { Err("中身（Python）が答えません".into()) };
+    let mut bad = vec![];
+    let (mut numbered, mut whole) = (0, 0);
+    for d in ROUTES.iter().filter(|d| d.layer == Layer::Lot && matches!(d.perm, Perm::Scoped)) {
+        let Some((_, master, src)) =
+            kinds.iter().find(|(h, _, _)| d.rule == *h || d.rule.starts_with(&format!("{h}/")) || d.rule.starts_with(&format!("{h}-")))
+        else {
+            bad.push(format!("{} {}: どのマスタに書く道か、この試験の表に無い", d.method, d.rule));
+            continue;
+        };
+        let p = sample(d.rule);
+        let numbered_route = d.rule.contains("<int:item_id>");
+        // 番号の無い道は置いた行の範囲によらないので、全員の既定の 1 つだけ
+        let scopes: &[(&str, &str)] = if numbered_route {
+            &[("共通デフォルト", ""), ("共通", ""), ("ID", "someone-else")]
+        } else {
+            &[("共通デフォルト", "")]
+        };
+        for &(scope, owner) in scopes {
+            for (role, edit) in [("一般ユーザー", "閲覧のみ"), ("開発者", "全編集可")] {
+                let (_w, lot, share) = routes_scene("scoped", role, edit);
+                let row = json!({"id": 1, "名前": "置いた行", "元": src, "範囲": scope, "ログインID": owner, "標準": "", "中身": "{}", "備考": "", "rev": 1});
+                std::fs::write(share.join(format!("{master}.json")), json!({"schema": 1, "revision": 4, "rows": [row]}).to_string())
+                    .unwrap();
+                let before = share_files(&share);
+                let got = lot.handle_body_with(d.method, &p, "", body.as_bytes(), &down);
+                let forbidden = matches!(&got, Some((403, v)) if v["kind"] == "forbidden");
+                let passed = matches!(&got, Some((st, _)) if *st < 300);
+                match (numbered_route, role == "開発者") {
+                    (true, false) if !forbidden => bad.push(format!("閲覧のみ {} {p}: {scope} の行を断らない: {got:?}", d.method)),
+                    (true, true) if forbidden && scope != "ID" => {
+                        bad.push(format!("開発者 {} {p}: {scope} の行を断った（試験が空回り）: {got:?}", d.method))
+                    }
+                    (false, false) if passed => bad.push(format!("閲覧のみ {} {p}: 全員の既定に足せた: {got:?}", d.method)),
+                    _ => {}
+                }
+                if role != "開発者" {
+                    let kept = share_changed(&before, &share);
+                    if !kept.is_empty() {
+                        bad.push(format!("閲覧のみ {} {p}（{scope}）: 置き場のファイルが変わった: {kept:?}", d.method));
+                    }
+                    if numbered_route {
+                        numbered += 1
+                    } else {
+                        whole += 1
+                    }
+                }
+            }
+        }
+    }
+    assert!(numbered >= 30 && whole >= 5, "Scoped の道 × 範囲が少ない: 番号 {numbered}・番号なし {whole}");
+    assert!(bad.is_empty(), "{} 本:\n{}", bad.len(), bad.join("\n"));
+}
+
+#[test]
+fn routes_table_no_undeclared_route() {
+    // 表に無い道に窓が答えない（道の決め忘れを止める）: 開発者の PC の場面で、候補の道（src の "/api/…" の字・同じファイルの "/api/…" の字に
+    // 同じファイルの "/…" の字を足した道・表の見本の道・見本に /x を足した道）を 4 つの方法で handle_body に当て、答えた（方法, 道）は
+    // 表の Lot の行に当たる（百分率符号は戻して探す）。先の層が答える道（routes::SHADOWED）は、後の層の係が答えても許す。
+    // 係の route_of に新しい道を足して表に書き忘れると、ここで止まる
+    use crate::routes::{find, sample, Layer, ROUTES, SHADOWED};
+    let (_w, lot, _share) = routes_scene("und", "開発者", "全編集可");
+    let lit = regex::Regex::new(r#""(/api/[^"\s{}]*)""#).unwrap();
+    let mut cands = std::collections::BTreeSet::new();
+    fn rs_files(dir: &std::path::Path, out: &mut Vec<PathBuf>) {
+        for e in std::fs::read_dir(dir).unwrap().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                rs_files(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                out.push(p);
+            }
+        }
+    }
+    let mut files = vec![];
+    rs_files(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src"), &mut files);
+    // 係は自分の道の頭（"/api/views"）を外し、残りを同じファイルの字（"/plan"）で当てる形が多いので、同じファイルの頭 ＋ 残りの字も候補にする
+    let tail = regex::Regex::new(r#""(/[A-Za-z0-9_./-]{1,40})""#).unwrap();
+    for f in &files {
+        let text = std::fs::read_to_string(f).unwrap();
+        let heads: Vec<String> = lit.captures_iter(&text).map(|c| c[1].split('?').next().unwrap().to_string()).collect();
+        let tails: std::collections::BTreeSet<&str> =
+            tail.captures_iter(&text).map(|c| c.get(1).unwrap().as_str()).filter(|t| !t.starts_with("/api/")).collect();
+        for h in &heads {
+            cands.insert(h.clone());
+            if !h.ends_with('/') {
+                cands.extend(tails.iter().map(|t| format!("{h}{t}")));
+            }
+        }
+    }
+    for d in ROUTES {
+        cands.insert(sample(d.rule));
+        cands.insert(format!("{}/x", sample(d.rule)));
+    }
+    assert!(cands.len() >= 300, "候補の道が少ない: {}", cands.len());
+    let mut bad = vec![];
+    let mut answered = 0;
+    for p in &cands {
+        for m in ["GET", "POST", "PUT", "DELETE"] {
+            if routes_ask(&lot, m, p).is_none() {
+                continue;
+            }
+            answered += 1;
+            let q = crate::body::unquote(p);
+            let ok = match find(m, &q) {
+                Some(d) if d.layer == Layer::Lot => true,
+                Some(d) => SHADOWED.iter().any(|(sm, sr, _)| *sm == m && *sr == d.rule),
+                None => false,
+            };
+            if !ok {
+                bad.push(format!("{m} {p}: 窓が答えるのに表の Lot の行に当たらない（表 {:?}）", find(m, &q).map(|d| (d.rule, d.layer))));
+            }
+        }
+    }
+    assert!(answered >= 150, "答えた道が少ない: {answered}");
+    assert!(bad.is_empty(), "{} 本:\n{}", bad.len(), bad.join("\n"));
+}

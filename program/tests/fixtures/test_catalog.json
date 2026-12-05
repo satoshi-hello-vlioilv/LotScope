@@ -1725,6 +1725,54 @@
   "desktop/src/lot/tests.rs#every_write_reads_the_permission_table_again": {
    "why": "版 3.143.0（利用者の決め 2026-12-05）: 書く道は、覚えた権限（2 秒）に頼らず、書く前にいまの権限の表で決める（Lot::me_for の Rule::writes）。前は設備・ロールのマスタと結合を試す道が読み直さず、権限を下げた直後は覚えた前の権限で書けた（設備のマスタは 201 で書けた）",
    "mutation": "版 3.143.0 に流した: lot.rs の Lot::me_for の self.gate.forget() を外す → lib の lot::tests::every_write_reads_the_permission_table_again が FAILED（書く道 19 本すべてが 403 でなく、設備・アクセス権限・ダッシュボードのセットなどは 201 で書けた）。共通化の前の形（受け口ごとの forget）でも、読み直していなかった設備・ロール・結合を試す の 3 本で FAILED"
+  },
+  "desktop/src/lot/tests.rs#routes_table_decode_is_what_the_lot_does": {
+   "why": "版 3.144.0 の道の表（採点の first_fixes 4）: 表の decode（係が百分率符号を戻した道でも当てるか）が、開発者の PC で窓が答えるかと同じ。戻して当てる道は、門番も戻した道で見ないと版 3.143.1 の割れになる。作った後の採点の割れ 4・6 で、Shell の行も符号の道で見て、道のままに答えない行は表の Layer::Gone の行と同じことを見る",
+   "mutation": "版 3.144.0 に流した: 表の POST /api/sources/order の decode を true から false に替える → lib の lot::tests::routes_table_decode_is_what_the_lot_does が FAILED。(2) 表の GET /api/masters/access（Shell）の decode を Yes にする → 同じ本が FAILED"
+  },
+  "desktop/src/lot/tests.rs#routes_table_scoped_rows_keep_the_default_to_developers": {
+   "why": "版 3.144.0 の道の表の行動（採点の first_fixes 7）: 表の Scoped の道（ダッシュボード・セット・カード・見方・組み方・すぐ組む）で、全員の既定・全員・他人の行を閲覧のみの一般ユーザーが直す・消すと 403 で、ファイルは変わらない。開発者・全編集可では全員の既定・全員の行を断らない（空回りしない）",
+   "mutation": "版 3.144.0 に流した: preset_rows.rs の Who::can_edit を (1) \"default\" => true (2) \"all\" => true (3) ID の行を誰でも true、の 3 通りに壊す → どれも lib の lot::tests::routes_table_scoped_rows_keep_the_default_to_developers が FAILED"
+  },
+  "desktop/src/lot/tests.rs#routes_table_writes_from_a_read_only_pc_are_refused": {
+   "why": "版 3.144.0 の道の表の行動: 閲覧のみの PC で、表の Guarded の書く道は道のまま・百分率符号の 2 通りで 403、Checked は行ごとに 403 で断る言葉が表の係の言葉（作った後の採点の割れ 2・3。門まで届くように相手の PC の鍵の本文と 2 台目の PC の利用状況の記録を置く）、NoWrite・Local は門番が断らない。置き場のファイルは変わらず増えない",
+   "mutation": "版 3.144.0 に流した: (1) access.rs の guard の crate::body::unquote(path) を外す → lib の lot::tests::routes_table_writes_from_a_read_only_pc_are_refused が FAILED。(2) 表の POST /api/masters/equipment を NoWrite と書き違える → 同じ本が FAILED（門番が断る）。(3) 表の POST /api/fs/browse を Checked から NoWrite に替える → 同じ本が FAILED。(4) 作った後の採点の割れ 2・3: 初期設定の開発者の門を外す（ui_defaults.rs の if role != DEVELOPER）・利用状況の管理の門を外す（presence.rs の manager）・表の POST /api/presence/allow を Checked(Gate::Updater) と書き違える・lot.rs の JoinPreview が門番へ渡す道の字を書き違える → どれも同じ本が FAILED"
+  },
+  "desktop/src/routes/tests.rs#shell_rows_are_the_shell_arms": {
+   "why": "版 3.144.0 の道の表: shell::answer の腕と表の Shell の行が同じ。作った後の採点の割れ 8 で、腕の頭は 1 つの読み手（arms）で読み、腕と同じ字下げの頭の数と読めた頭の数を比べる（読み落とした腕は表と腕の両方から消えても合ってしまう）",
+   "mutation": "版 3.144.0 に流した: 表の GET /api/health を Layer::Shell から Layer::Lot に替える → lib の routes::tests::shell_rows_are_the_shell_arms が FAILED"
+  },
+  "desktop/src/routes/tests.rs#the_body_gate_is_what_the_table_says": {
+   "why": "版 3.144.0 の道の表: 表の本文の門（need・read・skip・理由つきの Off）が body::mode_of と body_routes.json と同じ。書く道で本文の門が無い行は理由を持つ",
+   "mutation": "版 3.144.0 に流した: 表の POST /api/masters/equipment の本文の門を Need から Read に替える → lib の routes::tests::the_body_gate_is_what_the_table_says が FAILED"
+  },
+  "desktop/src/routes/tests.rs#the_flask_route_list_is_in_the_table": {
+   "why": "版 3.144.0 の道の表: 前の版の Flask の道の一覧（焼いた表 settings.bundle.json の oracle.routes。138 本）が表に全部あり、表にだけある道は足した版を持つ（行を消すと宣言の外の道ができる）",
+   "mutation": "版 3.144.0 に流した: 表の POST /api/masters/access の行を消す → lib の routes::tests::the_flask_route_list_is_in_the_table が FAILED"
+  },
+  "desktop/src/routes/tests.rs#the_guard_is_what_the_table_says": {
+   "why": "版 3.144.0 の道の表（src/routes.rs）: 表の権限の種類（Guarded のマスタ名）と門番 access::guard の決めが、道のままと百分率符号で書いた道の 2 通りで同じ。版 3.143.1 の割れ（/api/%73ources が閲覧のみの PC でも書けた）の種類を、表の全部の道で止める。作った後の採点の割れ 3 で、門番が決めるマスタの名（access::guarded_master）と表の Guarded の名も突き合わせる",
+   "mutation": "版 3.144.0 に流した: (1) 表の POST /api/masters/equipment を Guarded から Scoped に替える → lib の routes::tests::the_guard_is_what_the_table_says と lot::tests::routes_table_scoped_rows_keep_the_default_to_developers が FAILED。(2) access.rs の guard の頭の crate::body::unquote(path) を外す（版 3.143.1 の直しを外す）→ the_guard_is_what_the_table_says と lot::tests::routes_table_writes_from_a_read_only_pc_are_refused が FAILED。(3) 作った後の採点の割れ 3: 表の POST /api/masters/rolls を Guarded(\"equipment_master\") と書き違える → the_guard_is_what_the_table_says が FAILED"
+  },
+  "desktop/src/routes/tests.rs#the_path_gate_is_what_the_table_says_and_receivers_name_table_rules": {
+   "why": "版 3.144.0 の道の表（採点の first_fixes 8）: path_gate::fields_of は当たらない道の字には空を返して門を外すので、受け口（folder_browse・master_place・release_place）が渡す道の字が表の道と同じことを見る（字の書き違えで黙って門が外れるのを止める）",
+   "mutation": "版 3.144.0 に流した: release_place.rs の gated に渡す \"/api/release/place/check\" を \"/api/release/place/chek\" に書き違える → lib の routes::tests::the_path_gate_is_what_the_table_says_and_receivers_name_table_rules が FAILED"
+  },
+  "desktop/src/routes/tests.rs#native_rows_are_the_window_arms": {
+   "why": "版 3.144.0 の道の表（作った後の採点の割れ 4・8）: main.rs の window_reads・native の腕と表の Native の行が同じ・腕の頭の数と読めた頭の数が同じ・更新の係の設定を読む書く腕と表の Checked(Updater) が同じ・Native の行はどれも Decode::No",
+   "mutation": "版 3.144.0 に流した: (1) 表の POST /__desktop/release/distribute を Checked(Gate::Updater) から Local に替える → lib の routes::tests::native_rows_are_the_window_arms が FAILED。(2) main.rs の腕の頭 (\"POST\", \"/__desktop/reveal\") を (\"POST\" | \"PUT\", \"/__desktop/reveal\") にする → 同じ本が FAILED（PUT の行が表に無い）。(3) 同じ頭を 2 行に割る → 同じ本が FAILED（頭が 2 行にわたる腕は読めない）"
+  },
+  "desktop/src/routes/tests.rs#the_table_is_in_its_stated_order_and_gone_rows_say_why": {
+   "why": "版 3.144.0 の道の表（作った後の採点の割れ 6・7）: 表の並び（Native が先・その後は道の字の順・同じ道は GET・POST・PUT・DELETE）を頭のコメントどおりに固定し、窓が答えない行（Layer::Gone）は理由を持つ",
+   "mutation": "版 3.144.0 に流した: 表の GET /api/lotlist/settings を Layer::Gone から Layer::Lot に替える → lib の routes::tests::the_table_is_in_its_stated_order_and_gone_rows_say_why と lot::tests::routes_table_decode_is_what_the_lot_does が FAILED"
+  },
+  "desktop/src/lot/tests.rs#routes_table_no_write_and_local_routes_leave_the_share_alone": {
+   "why": "版 3.144.0 の道の表の行動（作った後の採点の割れ 5）: 表の NoWrite・Local の道は、開発者の PC で中身のある本文を当てても置き場の共有のファイルを変えない・増やさない（場面は読む道の種を先にまく）。同じ本文で Scoped の POST /api/dashboards が書くことも見て、本文が書くのに足りることを確かめる",
+   "mutation": "版 3.144.0 に流した: 表の POST /api/dashboards を Scoped から Local に替える → lib の lot::tests::routes_table_no_write_and_local_routes_leave_the_share_alone が FAILED（dashboards.json が変わる）"
+  },
+  "desktop/src/lot/tests.rs#routes_table_no_undeclared_route": {
+   "why": "版 3.144.0 の道の表（作った後の採点の割れ 1）: 表に無い道に窓が答えない（道の決め忘れを止める）。src の \"/api/…\" の字・同じファイルの頭 ＋ \"/…\" の字・表の見本と見本/x を 4 つの方法で開発者の場面の handle_body に当て、答えた道が表の Lot の行に当たる（先の層が答える道〈SHADOWED〉は許す）",
+   "mutation": "版 3.144.0 に流した: view_presets.rs の route_of に (\"POST\", \"/copy\") => Some(Route::Create) を足す → lib の lot::tests::routes_table_no_undeclared_route が FAILED。表の POST /api/masters/access の行を消す → 同じ本と routes::tests::the_flask_route_list_is_in_the_table が FAILED"
   }
  }
 }
