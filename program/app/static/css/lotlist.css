@@ -387,7 +387,7 @@ table.ll-grid{border-collapse:separate;border-spacing:0;font-size:13.5px}
 tr.ll-ghead[aria-expanded="false"] .ll-gtog{transform:rotate(-90deg)}
 /* 段の名前の札: 段が浅いほど濃い（見出しの階層を色の濃さでも示す） */
 .ll-gk{margin-right:6px;padding:0 6px;border-radius:4px;font-size:var(--fs-xs);font-weight:700}
-.ll-gk0{background:var(--h-input);color:var(--on-fill)}.ll-gk1{background:#c9d8ea;color:#244569}.ll-gk2{background:#e3ebf4;color:var(--h-input)}
+.ll-gk0{background:var(--h-input);color:var(--on-fill)}.ll-gk1{background:#c9d8ea;color:#244569}.ll-gk2{background:#e3ebf4;color:#3f6591}
 .ll-gv{color:var(--ink);font-weight:800}
 .ll-gn{margin-left:8px;padding:0 7px;border-radius:999px;background:var(--surface);color:var(--h-input);font-size:var(--fs-xs);font-weight:800;font-variant-numeric:tabular-nums}
 .ll-lot.is-sub{font-size:13px;font-weight:600;color:#6a86a6;text-decoration-color:transparent}

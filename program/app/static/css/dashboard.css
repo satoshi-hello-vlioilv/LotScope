@@ -18,10 +18,10 @@
 .db-when{color:var(--muted);font-size:12.5px}
 .db-msg{color:var(--h-meta);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}
 .db-editing{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:999px;background:var(--amber-soft);border:1px solid var(--amber-line);color:var(--amber-ink);font-size:12.5px;font-weight:800}
-.db-armed{color:var(--origin);font-weight:700;font-size:12.5px}
+.db-armed{color:#8a2a1c;font-weight:700;font-size:12.5px}
 .pv-btn.is-danger{color:#a3322a}
-.pv-btn.is-danger:hover:not(:disabled){border-color:#c0392b;color:var(--origin)}
-.pv-btn.is-armed{background:#fbe7e3;border-color:#c0392b;color:var(--origin)}
+.pv-btn.is-danger:hover:not(:disabled){border-color:#c0392b;color:#8a2a1c}
+.pv-btn.is-armed{background:#fbe7e3;border-color:#c0392b;color:#8a2a1c}
 .db-tools .btn-primary,.db-tools .btn-ghost{height:30px}
 
 /* ---- グリッド（横 12 列 × 縦 --rows 段） ---- */
@@ -40,11 +40,11 @@
 .db-flowb + .db-flowb{border-left:1px solid var(--line)}
 .db-flowb svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4;flex:0 0 auto}
 .db-flowb:hover:not(.is-on){background:var(--input-soft)}
-.db-flowb.is-on{background:var(--h-input);color:var(--on-fill);font-weight:700}
+.db-flowb.is-on{background:#3f6591;color:var(--on-fill);font-weight:700}
 .db-count{color:var(--h-meta);font-size:12.5px;font-weight:700}
 /* 下にまだあることの知らせ（見ているとき。グリッドの下の細い帯。中身には被せない） */
 .db-flowbar{flex:0 0 auto;display:flex;align-items:center;justify-content:center;gap:10px;height:30px;margin-top:-2px}
-.db-fb{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 16px;border-radius:999px;border:1px solid #2f5079;background:var(--h-input);color:var(--on-fill);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.db-fb{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 16px;border-radius:999px;border:1px solid #2f5079;background:#3f6591;color:var(--on-fill);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
 .db-fb b{font-size:14px}
 .db-fb:hover:not(:disabled){background:#34557c}
 .db-fb.is-quiet{background:var(--surface);color:var(--h-input);border-color:var(--line)}
@@ -60,7 +60,7 @@
 .db-cell:hover{border-color:var(--h-input);background:var(--input-soft);opacity:1}
 .db-ghost{border:2px solid var(--h-input);background:rgba(63,101,145,.10);border-radius:10px;z-index:5;pointer-events:none;display:flex;align-items:center;justify-content:center;
   font-weight:800;color:var(--h-input);font-size:13px}
-.db-ghost.is-bad{border-color:#c0392b;background:rgba(192,57,43,.08);color:var(--origin)}
+.db-ghost.is-bad{border-color:#c0392b;background:rgba(192,57,43,.08);color:#8a2a1c}
 body.db-dragging{cursor:grabbing;user-select:none}
 
 /* ---- パネル ---- */
@@ -87,7 +87,7 @@ body.db-dragging{cursor:grabbing;user-select:none}
 .db-pbtn:hover{border-color:var(--h-input);color:var(--h-input)}
 .db-pbtn.is-on[data-db-editing]{background:var(--h-input);border-color:var(--h-input);color:var(--on-fill);cursor:default}
 .db-pbtn.is-danger{color:#a3322a}
-.db-pbtn.is-armed{background:#fbe7e3;border-color:#c0392b;color:var(--origin)}
+.db-pbtn.is-armed{background:#fbe7e3;border-color:#c0392b;color:#8a2a1c}
 /* 見ているときの「組む」（版 3.121.0。前は指を載せたパネルにしか見えず、どのパネルも組めると分からなかった）: どのパネルにも、枠の無い控えめな形で出す */
 .db-quiet{border-color:transparent;background:transparent}
 .db-p:hover .db-quiet,.db-p:focus-within .db-quiet{border-color:var(--line);background:var(--surface)}
@@ -643,7 +643,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .de-gname{display:inline-flex;align-items:center;gap:6px;font-weight:800;color:var(--ink)}
 .de-gname i{font-style:normal;color:var(--muted);letter-spacing:-2px;font-size:12px}
 .de-gto{color:var(--h-input);font-size:12.5px}
-.de-ghost.is-bad .de-gto{color:var(--origin)}
+.de-ghost.is-bad .de-gto{color:#8a2a1c}
 .de-ghost.is-bad{border-color:#c0392b!important;opacity:.7}
 .de-dropline{position:absolute;left:-4px;right:-4px;height:3px;border-radius:2px;background:var(--h-input);pointer-events:none;z-index:2;box-shadow:0 0 0 2px rgba(63,101,145,.18)}
 .de-dropline::before{content:"";position:absolute;left:-3px;top:-3px;width:9px;height:9px;border-radius:50%;background:var(--h-input)}
@@ -811,11 +811,11 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .og-badge small{font-size:12px;color:#4a5a63;font-variant-numeric:tabular-nums}
 .og-badge.is-short small{display:none}
 .og-name{font-size:12.5px;font-weight:700;fill:var(--ink)}
-.og-bar{stroke:var(--on-fill);stroke-width:.6}
-.og-bl{font-size:11px;fill:var(--on-fill);pointer-events:none}
+.og-bar{stroke:#ffffff;stroke-width:.6}
+.og-bl{font-size:11px;fill:#ffffff;pointer-events:none}
 /* 版 3.47.0: 作業中（作業終了がまだ無い）は白い斜めの縞を重ねる・範囲の端で切った作業は ‹ › の印・棒の無い行のわけ・区間の分からない作業の数 */
 .og-run{fill:url(#ogRun);pointer-events:none}
-.og-cut{fill:none;stroke:var(--on-fill);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.og-cut{fill:none;stroke:#ffffff;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 .og-msg{font-size:12px;fill:#55636b}
 .og-msg.is-warn{fill:#8a4b0f;font-weight:700}
 .og-nend{font-size:11px;fill:#7a4310;font-weight:700}
@@ -947,7 +947,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 /* 系列の札の組の見出し（形・目盛り・数値・線）と、押した札をはっきり（版 3.46.0。2026-10-combo の 1 回目の採点） */
 .de-sgrp{display:inline-flex;align-items:center;gap:4px}
 .de-sgrp > small{font-size:11px;color:var(--muted);font-weight:700;min-width:2.2em}
-.de-ser .de-seg.on{font-weight:800;box-shadow:inset 0 0 0 1.5px var(--h-input);color:#24446a}
+.de-ser .de-seg.on{font-weight:800;box-shadow:inset 0 0 0 1.5px #3f6591;color:#24446a}
 
 /* セットの面: 操作が効くダッシュボードの名前・いまのセットに入っている印（版 3.46.0。2026-10-sets の 1 回目の採点） */
 .db-setfor{font-size:12px;color:var(--muted);align-self:center;margin-right:2px;white-space:nowrap;max-width:14em;overflow:hidden;text-overflow:ellipsis}
@@ -1114,8 +1114,8 @@ body.de-sizing{user-select:none;cursor:col-resize}
 /* ---- ④ 置き方の見本の札（版 3.92.0）: 3 列 × 2 段。選んだ札は濃い青の枠 ---- */
 .de-kthumbs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 8px}
 .de-kth{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px;border:1px solid #c9d4de;border-radius:8px;background:#fff;font:inherit;color:#24384d;cursor:pointer}
-.de-kth:hover:not(:disabled){border-color:var(--h-input)}
-.de-kth.on{border-color:var(--h-input);box-shadow:0 0 0 2px #c9dbef}
+.de-kth:hover:not(:disabled){border-color:#3f6591}
+.de-kth.on{border-color:#3f6591;box-shadow:0 0 0 2px #c9dbef}
 .de-kth:disabled{opacity:.45;cursor:not-allowed}
 .de-kth>small{font-size:12px;white-space:nowrap}
 .de-kmini{width:100%;height:40px;border-radius:4px;background:#f3f6f9;display:flex;align-items:center;justify-content:center;gap:6px}
@@ -1259,7 +1259,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .dd-t thead th{position:sticky;top:0;z-index:1;background:#f3f6f9;font-weight:800;color:#3e4f60;border-bottom:1px solid #d6dee6;cursor:pointer;user-select:none}
 .dd-t thead th:hover{color:var(--h-input)}
 .dd-t th.is-used{background:#dde8f5;color:#23466f}.dd-t td.is-used{background:#f4f8fd;font-weight:700}
-.dd-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--h-input);margin-right:5px;vertical-align:1px}
+.dd-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#3f6591;margin-right:5px;vertical-align:1px}
 .dd-t .dd-n{color:#6b7a88;font-variant-numeric:tabular-nums;text-align:right;width:1%;cursor:default}
 .dd-t tbody tr:nth-child(even) td{background-color:#fafbfc}.dd-t tbody tr:nth-child(even) td.is-used{background:#ecf2fa}
 .dd-t tr.dd-pad td{padding:0;border:0;background:none !important}
@@ -1314,7 +1314,7 @@ body.dd2-on{overflow:hidden}
 .dd2-f.is-on b{color:#2b5d34}
 .dd2-k{font-size:11px;font-weight:700;color:#5d6b78;white-space:nowrap}
 .dd2-k::before{content:"";display:inline-block;width:7px;height:7px;border-radius:2px;margin-right:4px;vertical-align:0;background:#9aa8b6}
-.dd2-k.is-date::before{background:#7a5bb5}.dd2-k.is-num::before{background:#c06a1b}.dd2-k.is-text::before{background:var(--h-input)}
+.dd2-k.is-date::before{background:#7a5bb5}.dd2-k.is-num::before{background:#c06a1b}.dd2-k.is-text::before{background:#3f6591}
 .dd2-fadd{width:26px;height:26px;border:1px solid #c9d3de;border-radius:6px;background:#fff;font:inherit;font-size:15px;font-weight:800;color:#2b5d34;cursor:pointer;flex:none}
 .dd2-fadd:disabled{opacity:.35;cursor:default}
 .dd2-fadd:not(:disabled):hover{background:#e7f3ea;border-color:#7fae8a}
@@ -1351,7 +1351,7 @@ body.dd2-on{overflow:hidden}
 .dd2-node{height:32px;border-bottom:1px solid #eef1f4;cursor:pointer;outline:none}
 .dd2-node:hover{background:#f4f8fd}
 .dd2-node:focus-visible{box-shadow:inset 0 0 0 2px var(--h-input)}
-.dd2-node.is-sel{background:#e5eefa;box-shadow:inset 4px 0 0 var(--h-input)}
+.dd2-node.is-sel{background:#e5eefa;box-shadow:inset 4px 0 0 #3f6591}
 .dd2-node.is-other{cursor:default;color:#5d6b78}
 .dd2-nk{display:flex;align-items:center;gap:4px;min-width:0;padding-left:calc(var(--lv,0) * 22px)}
 .dd2-car{width:22px;height:22px;border:0;border-radius:5px;background:none;font:inherit;font-size:13px;color:#3e4f60;cursor:pointer;flex:none}
@@ -1394,7 +1394,7 @@ body.dd2-on{overflow:hidden}
 .lt-pb b{font-size:12.5px;font-weight:800;color:var(--ink);white-space:nowrap}
 .lt-pb span{font-size:12px;font-weight:700;color:#3f5466;white-space:nowrap}
 .lt-pb:hover{border-color:#9fb3c7}
-.lt-pb.on{border-color:var(--h-input);background:var(--input-soft);box-shadow:inset 0 0 0 1px var(--h-input)}
+.lt-pb.on{border-color:#3f6591;background:var(--input-soft);box-shadow:inset 0 0 0 1px #3f6591}
 .lt-khint{display:block;margin-top:5px;font-size:12px;color:#4f5b66;line-height:1.5;text-wrap:pretty}
 .lt-nb{display:inline-block;white-space:nowrap}
 .lt-popts{margin-top:6px;padding-top:4px;border-top:1px dashed #d3dbe3}

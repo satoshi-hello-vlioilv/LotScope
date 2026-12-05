@@ -9,8 +9,8 @@
 //!   共有が落ちた朝に全員の PC が前の版へ戻る）。Python も見ない（Python が無い・遅い・すぐ終わる版でも戻さない）。
 //! - 画面の合図: 窓の準備だけで確かめ終えると、画面の JS が壊れた版（static の構文の誤り）を見ない。画面の JS が最初の心拍を送った
 //!   （頁が起きた）ことを確かめの印を消す条件にし、来なければ戻す。いつ「来ない」と決めるかは page_of（画面を開いて BEAT_LIMIT を過ぎ、
-//!   画面の JS が /api/config を尋ねもしない・答えを受けて AFTER_CONFIG たっても心拍が無い）。答えを待つ間（窓が設定を組めず Python に回す）は
-//!   待つ。自己診断が送る心拍（X-TPA-Selftest）は数えない（main.rs）。
+//!   画面の JS が /api/config を尋ねもしない・答えを受けて AFTER_CONFIG たっても心拍が無い）。答えを待つ間は待つ（版 3.119.0 から窓が
+//!   答えない形は 503 ですぐ返るので、待つのは窓の答えが遅いときだけ）。自己診断が送る心拍（X-TPA-Selftest）は数えない（main.rs）。
 //! - 決め（decide）: 事実 → 行うこと の純粋な関数。どれが「戻す」でどれが「戻さない」かは、仕様から人が書いた事例の表
 //!   tests/fixtures/boot_cases.json（desktop/tests/boot_cases.rs が読む。Python には頼らない。独立の答えは表そのもの）。
 //!
@@ -26,7 +26,7 @@ use std::time::Duration;
 pub const BEAT_LIMIT: Duration = Duration::from_secs(60);
 /// 画面の JS が /api/config の答えを受けてから、最初の心拍を送るまで待つ長さ（app.js の boot は答えの直後に心拍を始める）
 pub const AFTER_CONFIG: Duration = Duration::from_secs(15);
-/// 画面の JS が /api/config を尋ねて答えが無いまま待つ上限（窓が Python に回す問い合わせの上限 ASK_WAIT と同じ）
+/// 画面の JS が /api/config を尋ねて答えが無いまま待つ上限（前の版で窓が Python に回した問い合わせの上限と同じ長さ）
 pub const ASK_LIMIT: Duration = Duration::from_secs(600);
 
 /// 画面の様子を時刻から決める（純粋な関数。版 3.111.0 の作った後の採点の割れ 2）。open は画面を開いてから・asked は画面の JS が
@@ -195,7 +195,7 @@ pub fn decide(f: &Facts) -> Vec<Act> {
     match f.page {
         Page::NotOpened if fresh && !f.window_ok => vec![Revert],
         Page::NotOpened if fresh => vec![Open, AwaitBeat],
-        // 入れ替えた直後でなければ戻す物が無い: 窓の準備が通らなくても開く（画面は Python が描けるかもしれない）
+        // 入れ替えた直後でなければ戻す物が無い: 窓の準備が通らなくても開く（画面は Lot::page が既定の形に落として描ける）
         Page::NotOpened if f.installed => vec![Open, Maintain, Cleanup],
         Page::NotOpened => vec![Open],
         _ if !fresh => vec![],

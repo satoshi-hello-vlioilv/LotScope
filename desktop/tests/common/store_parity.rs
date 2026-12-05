@@ -2,7 +2,7 @@
 //! 写していたのを 1 か所に。採点「リファクタリングの計画」の案 G の段 4）。焼いた表の場面ごとに、同じ中身のフォルダへ問い合わせの並びを
 //! 窓の道で当て、1 歩ごとの答えと、終わった後のマスタのファイル（中身の字まで）を焼いた答えと突き合わせる。delegates の歩（窓が読めない本文・
 //! Python の int()・str() と同じにできない項目・置き場の行の形が違う・ASCII でない id の道）は、窓が答えないこと（製品では 503）を確かめる。
-//! 試験ごとに違うのは Spec（表・比べるファイル・歩の下限・門番を当てるか）と、道の部品（answer・route_of）だけ
+//! 試験ごとに違うのは Spec（表・比べるファイル・歩の下限）と、道の部品（route_of で受けると決めてから answer。門番が要る道は部品の中で当てる）だけ
 use da_core::access;
 use da_core::master_store::{Config, Store};
 use serde_json::{json, Map, Value};
@@ -18,8 +18,6 @@ pub struct Spec {
     pub files: &'static [&'static str],
     /// 歩の下限（焼いた表の歩が減っていないこと）
     pub min_steps: usize,
-    /// 本物の道（Lot::formats_route）と同じく、部品より先に門番（access::guard）を当てる
-    pub guard: bool,
 }
 
 /// 道の部品: (置き場, me, 方法, 道, 問い, 本文, 置き場の決め) → 答え。None は窓が答えない（製品では 503）
@@ -66,7 +64,7 @@ pub fn store_of(conf: &Value, who: &Value) -> Store {
 }
 
 /// 窓の道。None は窓が答えない（製品では 503）
-fn ask(spec: &Spec, route: Route, store: &Store, conf: &Value, step: &Value) -> Option<(u16, Value)> {
+fn ask(route: Route, store: &Store, conf: &Value, step: &Value) -> Option<(u16, Value)> {
     let (method, path) = (step["method"].as_str().unwrap(), step["path"].as_str().unwrap());
     // 書く道の本文の門（版 3.104.0）: 本物の道（Lot::handle_body）と同じく、門番・部品より先
     let gated = match super::gate(method, path, step["body"].as_str().unwrap_or("").as_bytes()) {
@@ -81,11 +79,6 @@ fn ask(spec: &Spec, route: Route, store: &Store, conf: &Value, step: &Value) -> 
     let place = access::Place::from_json(&c["place"]);
     let revoked = access::revocation(place.presence.as_deref(), &key, chrono::Local::now().naive_local());
     let me = access::me(&c, revoked).expect("me");
-    if spec.guard {
-        if let Some((status, kind, msg)) = access::guard(method, path, &me) {
-            return Some((status, json!({"error": msg, "kind": kind})));
-        }
-    }
     route(store, &me, method, path, step["query"].as_str().unwrap_or(""), &gated, &place)
 }
 
@@ -116,7 +109,7 @@ pub fn run(spec: &Spec, route: Route) {
         let store = store_of(&sc["conf"], &sc["storeWho"]);
         for (i, st) in sc["steps"].as_array().unwrap().iter().enumerate() {
             steps += 1;
-            let Some((status, got)) = ask(spec, route, &store, &sc["conf"], st) else {
+            let Some((status, got)) = ask(route, &store, &sc["conf"], st) else {
                 bad.push(format!("{name} [{i}] 窓が答えない: {} {} {}", st["method"], st["path"], st["body"]));
                 continue;
             };
@@ -140,7 +133,7 @@ pub fn run(spec: &Spec, route: Route) {
         // 窓が答えない（製品では 503）歩（書く前に断る＝窓のファイルは変わらない）
         for st in sc["delegates"].as_array().unwrap() {
             delegated += 1;
-            if let Some((status, got)) = ask(spec, route, &store, &sc["conf"], st) {
+            if let Some((status, got)) = ask(route, &store, &sc["conf"], st) {
                 bad.push(format!("{name}: 窓が答えた（答えないはず） {} {} {}: 窓 {status} {got}", st["method"], st["path"], st["body"]));
             }
         }

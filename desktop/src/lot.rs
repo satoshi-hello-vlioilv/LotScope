@@ -229,7 +229,7 @@ pub struct Lot {
     page: crate::page::Page,
     /// 足すデータ元のキーを作る係（版 3.90.0。既定は sources_write::new_key。突き合わせの試験は Python と同じ並びに差し替える）
     new_key: Mutex<Option<NewKey>>,
-    /// 画面（GET /）を最後に Python に任せた理由（記録: main.rs が desktop.log に書く）
+    /// 画面（GET /）を描けなかった・既定の形に落とした最後の理由（記録: main.rs が desktop.log に書く）
     page_why: Mutex<String>,
     /// いまの時刻（秒。版 3.91.0: 作業実績の登録の古さ〈mark_stale〉。突き合わせの試験は Python と同じ時刻に差し替える）
     clock: Mutex<Option<Clock>>,
@@ -940,7 +940,7 @@ impl Lot {
 
     /// 更新と配布の流れの 4 本（版 3.95.0。src/release_place.rs）: GET /api/update/settings・POST /api/release/place/check・move・
     /// GET progress。材料は窓の束の材料（Python が居なくても読める）。
-    /// 束の材料を組めない形は、更新の置き場は Python に任せ、move の門番は「権限を読めない」で断る（Python の Mover を動かさない）
+    /// 束の材料を組めない形は、更新の置き場は理由つきの 503 で断り、move の門番は「権限を読めない」で断る（Python の Mover を動かさない）
     pub fn release_route(&self, route: crate::release_place::Route, body: &[u8]) -> Option<(u16, Value)> {
         use crate::release_place::Route;
         if route == Route::Settings {

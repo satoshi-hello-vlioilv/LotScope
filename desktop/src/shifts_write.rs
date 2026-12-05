@@ -334,8 +334,8 @@ pub fn handle(
     if route == Route::List {
         return Some((200, listing(store, me, read)));
     }
-    // 直す・消す道は先に routes/common.base_rev が本文を silent で読む: 窓が読めない本文（NaN・1e400 など）は Python に任せ、
-    // 表でない本文（並び・字・数）は Python が body.get で落ちて 500 になり書かない（作った後の採点で見つけた。access_write と同じ）
+    // 直す・消す道は先に routes/common.base_rev が本文を silent で読む: 窓が読めない本文（NaN・1e400 など）は答えず（製品では 503）、
+    // 表でない本文（並び・字・数）は前の版の Python が body.get で落ちて 500 になり書かなかった（作った後の採点で見つけた。access_write と同じ）
     if matches!(route, Route::Update(_) | Route::Delete(_)) && !body.iter().all(|b| b.is_ascii_whitespace()) {
         match serde_json::from_slice::<Value>(body) {
             Err(_) => return None,

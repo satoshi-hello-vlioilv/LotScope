@@ -10,6 +10,6 @@ use da_core::pivot_presets::{answer, route_of};
 
 #[test]
 fn presets_match_python() {
-    let spec = Spec { table: "presets", work: "presets", files: &["pivot_presets", "pivot_quick"], min_steps: 147, guard: false };
+    let spec = Spec { table: "presets", work: "presets", files: &["pivot_presets", "pivot_quick"], min_steps: 147 };
     run(&spec, &|store, me, method, path, query, body, place| answer(store, me, route_of(method, path)?, query, body, place));
 }

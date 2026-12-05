@@ -8,10 +8,19 @@
 mod common;
 
 use common::store_parity::{run, Spec};
+use da_core::access;
 use da_core::formats_write::{answer, route_of};
+use serde_json::json;
 
 #[test]
 fn formats_match_python() {
-    let spec = Spec { table: "formats", work: "formats", files: &["display_formats"], min_steps: 89, guard: true };
-    run(&spec, &|store, me, method, path, query, body, place| answer(store, me, route_of(method, path)?, query, body, place));
+    let spec = Spec { table: "formats", work: "formats", files: &["display_formats"], min_steps: 89 };
+    // 本物の道（Lot::handle_body → formats_route）と同じ順: route_of で受けると決めてから、me_for の門番（access::guard）→ 部品
+    run(&spec, &|store, me, method, path, query, body, place| {
+        let route = route_of(method, path)?;
+        if let Some((status, kind, msg)) = access::guard(method, path, me) {
+            return Some((status, json!({"error": msg, "kind": kind})));
+        }
+        answer(store, me, route, query, body, place)
+    });
 }

@@ -10,6 +10,6 @@ use da_core::card_forms::{answer, route_of};
 
 #[test]
 fn cards_match_python() {
-    let spec = Spec { table: "cards", work: "cards", files: &["dashboards"], min_steps: 121, guard: false };
+    let spec = Spec { table: "cards", work: "cards", files: &["dashboards"], min_steps: 121 };
     run(&spec, &|store, me, method, path, query, body, place| answer(store, me, route_of(method, path)?, query, body, place));
 }

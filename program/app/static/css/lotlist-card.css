@@ -162,17 +162,17 @@
 .cfv-i.k-text{border-style:dashed;background:transparent}.cfv-txt{font-size:13.5px;color:var(--ro-ink);white-space:pre-wrap;overflow:hidden}
 .cfv-i.k-combo .cfv-l::after{content:"";}
 .cfv-tag{font-style:normal;padding:0 6px;border-radius:999px;background:var(--info-soft);color:var(--info-ink);font-size:11px;font-weight:700}
-.cfv-diff{font-style:normal;padding:0 6px;border-radius:999px;background:var(--amber-pale,var(--warn-soft));color:var(--warn-ink);font-size:11px;font-weight:700}
+.cfv-diff{font-style:normal;padding:0 6px;border-radius:999px;background:var(--amber-pale,#fff1d6);color:var(--warn-ink);font-size:11px;font-weight:700}
 .cfv-i.is-diff{box-shadow:inset 3px 0 0 var(--accent)}
 .cfv-none{grid-column:1/-1;margin:0;padding:18px;color:var(--muted);text-align:center}
 /* 色の鍵: アクセント（見出しの線・太い枠）・字の色・地の色 */
 .cfv-a-blue{--cf-acc:#3f6591}.cfv-a-teal{--cf-acc:#2f7d78}.cfv-a-green{--cf-acc:#3f7d55}.cfv-a-amber{--cf-acc:#a8700f}.cfv-a-red{--cf-acc:#b23a2c}.cfv-a-purple{--cf-acc:#6a4f9c}
 .cfv-c-ink .cfv-v,.cfv-c-ink .cfv-sec{color:var(--ink)}.cfv-c-muted .cfv-v,.cfv-c-muted .cfv-sec{color:var(--muted)}
-.cfv-c-blue .cfv-v,.cfv-c-blue .cfv-sec{color:var(--info-ink)}.cfv-c-teal .cfv-v,.cfv-c-teal .cfv-sec{color:var(--ll-teal-dark)}.cfv-c-green .cfv-v,.cfv-c-green .cfv-sec{color:#1c6b41}
-.cfv-c-amber .cfv-v,.cfv-c-amber .cfv-sec{color:var(--warn-ink)}.cfv-c-red .cfv-v,.cfv-c-red .cfv-sec{color:#a3281b}.cfv-c-purple .cfv-v,.cfv-c-purple .cfv-sec{color:#5b3f8c}
+.cfv-c-blue .cfv-v,.cfv-c-blue .cfv-sec{color:#2b5a8a}.cfv-c-teal .cfv-v,.cfv-c-teal .cfv-sec{color:#1f5f5b}.cfv-c-green .cfv-v,.cfv-c-green .cfv-sec{color:#1c6b41}
+.cfv-c-amber .cfv-v,.cfv-c-amber .cfv-sec{color:#8a5a00}.cfv-c-red .cfv-v,.cfv-c-red .cfv-sec{color:#a3281b}.cfv-c-purple .cfv-v,.cfv-c-purple .cfv-sec{color:#5b3f8c}
 .cfv-c-red.k-field{border-left:4px solid #c0392b}
-.cfv-b-white{background:#fff}.cfv-b-pale{background:var(--surface-2)}.cfv-b-blue{background:#eaf1fa}.cfv-b-teal{background:var(--ll-pale)}.cfv-b-green{background:var(--ok-soft)}
-.cfv-b-amber{background:#fff4dd}.cfv-b-red{background:var(--found-bg)}.cfv-b-gray{background:#e6ebef}
+.cfv-b-white{background:#fff}.cfv-b-pale{background:#f6f9fb}.cfv-b-blue{background:#eaf1fa}.cfv-b-teal{background:#e5f3f1}.cfv-b-green{background:#e3f3ea}
+.cfv-b-amber{background:#fff4dd}.cfv-b-red{background:#fdeee9}.cfv-b-gray{background:#e6ebef}
 /* 直すとき: 方眼の線・点線の枠・選んだ項目の四隅の取っ手（ダッシュボードのパネルと同じ形）・引いている所の影 */
 .cfv.is-edit{background-image:linear-gradient(to right,#e3eaf0 1px,transparent 1px),linear-gradient(to bottom,#e3eaf0 1px,transparent 1px);
   background-size:calc((100% + 8px) / var(--cf-cols)) calc(var(--cf-row) + 8px);background-position:-5px -5px;outline:1px dashed #b9cde2;outline-offset:3px;border-radius:4px}
@@ -214,10 +214,10 @@ body.cfv-dragging{cursor:grabbing}
 .cf-sw{width:22px;height:22px;padding:0;border:1px solid #b5c0c8;border-radius:5px;cursor:pointer;background:#fff}
 .cf-sw[aria-pressed="true"]{outline:2px solid var(--edit-focus);outline-offset:1px}
 .cfv-tx-none{background:linear-gradient(135deg,#fff 45%,#c5ced5 46%,#c5ced5 54%,#fff 55%)}.cfv-tx-ink{background:#1b2733}.cfv-tx-muted{background:#5d6b77}.cfv-tx-blue{background:#2b5a8a}
-.cfv-tx-teal{background:var(--ll-teal-dark)}.cfv-tx-green{background:#1c6b41}.cfv-tx-amber{background:#a8700f}.cfv-tx-red{background:#a3281b}.cfv-tx-purple{background:#5b3f8c}
-.cfv-bg-none{background:linear-gradient(135deg,#fff 45%,#c5ced5 46%,#c5ced5 54%,#fff 55%)}.cfv-bg-white{background:#fff}.cfv-bg-pale{background:var(--surface-2)}.cfv-bg-blue{background:#eaf1fa}.cfv-bg-teal{background:var(--ll-pale)}
-.cfv-bg-green{background:var(--ok-soft)}.cfv-bg-amber{background:#fff4dd}.cfv-bg-red{background:var(--found-bg)}.cfv-bg-gray{background:#e6ebef}
-.cfv-sw-blue{background:var(--h-input)}.cfv-sw-teal{background:#2f7d78}.cfv-sw-green{background:var(--h-pitch)}.cfv-sw-amber{background:#a8700f}.cfv-sw-red{background:#b23a2c}.cfv-sw-purple{background:#6a4f9c}
+.cfv-tx-teal{background:#1f5f5b}.cfv-tx-green{background:#1c6b41}.cfv-tx-amber{background:#a8700f}.cfv-tx-red{background:#a3281b}.cfv-tx-purple{background:#5b3f8c}
+.cfv-bg-none{background:linear-gradient(135deg,#fff 45%,#c5ced5 46%,#c5ced5 54%,#fff 55%)}.cfv-bg-white{background:#fff}.cfv-bg-pale{background:#f6f9fb}.cfv-bg-blue{background:#eaf1fa}.cfv-bg-teal{background:#e5f3f1}
+.cfv-bg-green{background:#e3f3ea}.cfv-bg-amber{background:#fff4dd}.cfv-bg-red{background:#fdeee9}.cfv-bg-gray{background:#e6ebef}
+.cfv-sw-blue{background:#3f6591}.cfv-sw-teal{background:#2f7d78}.cfv-sw-green{background:#3f7d55}.cfv-sw-amber{background:#a8700f}.cfv-sw-red{background:#b23a2c}.cfv-sw-purple{background:#6a4f9c}
 .cf-side footer{display:flex;align-items:center;gap:8px;padding-top:6px;border-top:1px solid var(--line-soft)}
 .cf-side footer .cf-size{flex:1}
 .cf-del{height:28px;padding:0 10px;border:1px solid var(--danger-line);border-radius:6px;background:var(--surface);color:var(--danger);font:inherit;font-size:12px;cursor:pointer}
