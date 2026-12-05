@@ -9,8 +9,9 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
+/// src のファイルの字（改行は LF にそろえる: Windows の取り出しは CRLF で、関数の終わり "\n}\n" や腕の字下げの読みが外れる）
 fn src(name: &str) -> String {
-    std::fs::read_to_string(root().join("src").join(name)).unwrap()
+    std::fs::read_to_string(root().join("src").join(name)).unwrap().replace("\r\n", "\n")
 }
 
 /// 書く道（GET・HEAD 以外）
