@@ -509,7 +509,7 @@ td.edit select.auto{appearance:none;-webkit-appearance:none;padding-right:24px}
 .ver-badge:hover{background:var(--on-dark-hover)}
 .ver-new{margin-left:4px;border:0;background:var(--accent);color:var(--accent-ink);border-radius:4px;font:700 10px/1 "Segoe UI","Yu Gothic UI",sans-serif;
   padding:3px 6px;cursor:pointer;vertical-align:1px}
-.ver-new.is-ready{background:var(--ok);color:#fff}
+.ver-new.is-ready{background:var(--ok);color:var(--on-fill)}
 .ver-new.is-rec{background:var(--input-soft);color:var(--h-input);font-size:11px;letter-spacing:.02em}   /* 推奨アップデート（知らせの帯と同じ藍） */
 .me-chip{background:var(--on-dark-fill);color:var(--on-fill);cursor:pointer;font-family:inherit}
 .me-chip:hover{background:rgba(255,255,255,.18)}
@@ -588,7 +588,7 @@ td.edit select.auto{appearance:none;-webkit-appearance:none;padding-right:24px}
 .fp-se::after{content:"";position:absolute;right:3px;bottom:3px;width:8px;height:8px;
   background:linear-gradient(135deg,transparent 45%,#9aabb8 45%,#9aabb8 55%,transparent 55%,transparent 70%,#9aabb8 70%,#9aabb8 80%,transparent 80%)}
 .fp-h:hover{background:rgba(63,101,145,.14)}
-.fp-read{position:absolute;right:18px;bottom:10px;z-index:7;padding:3px 9px;border-radius:6px;background:#1f3b54;color:#fff;
+.fp-read{position:absolute;right:18px;bottom:10px;z-index:7;padding:3px 9px;border-radius:6px;background:#1f3b54;color:var(--on-fill);
   font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;pointer-events:none;box-shadow:0 6px 16px rgba(10,30,45,.25)}
 body.fp-busy{user-select:none}
 body.fp-busy iframe{pointer-events:none}
@@ -621,7 +621,7 @@ code.tpa-saved-p{font-family:Consolas,"BIZ UDGothic",monospace;font-size:12.5px;
 body.tpa-sorting,body.tpa-sorting *{cursor:grabbing!important;user-select:none}
 /* 画面の印刷・ハードコピー（版 3.40.0。hardcopy.js）: メニューの区切り・知らせ・印刷の時は画面の画像だけ（用紙 横 1 枚） */
 .app-menu .am-sep{height:1px;background:var(--line);margin:4px 6px}
-.hc-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:120;padding:9px 16px;border-radius:8px;background:#1b2733;color:#fff;font-size:13px;font-weight:700;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+.hc-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:120;padding:9px 16px;border-radius:8px;background:#1b2733;color:var(--on-fill);font-size:13px;font-weight:700;box-shadow:0 6px 18px rgba(0,0,0,.25)}
 #hcPrint{display:none}
 @media print{
   @page{size:A4 landscape;margin:8mm}
@@ -637,7 +637,7 @@ body.tpa-sorting,body.tpa-sorting *{cursor:grabbing!important;user-select:none}
 .us-card{width:min(480px,calc(100vw - 32px));box-sizing:border-box;padding:18px 20px 16px;border-radius:12px;background:var(--surface);box-shadow:0 18px 48px rgba(10,20,32,.32);border-top:4px solid #c27a12}
 .us-head{display:flex;align-items:center;gap:10px}
 .us-head h3{margin:0;font-size:16px;color:var(--ink)}
-.us-ico{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:#fff1d6;color:#8a5200;font-weight:800;flex:0 0 auto}
+.us-ico{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--warn-soft);color:#8a5200;font-weight:800;flex:0 0 auto}
 .us-body{margin:10px 0 0 34px;font-size:13.5px;color:var(--ink)}
 .us-body p{margin:0 0 6px}
 .us-body ul{margin:0;padding-left:1.2em;max-height:180px;overflow:auto}
@@ -708,12 +708,12 @@ button.db-warnb.tpa-skip:focus-visible{outline:2px solid var(--amber-ink);outlin
 .tpa-confirm p{margin:0 0 14px;font-size:12px;color:#4f5b66;line-height:1.5}
 .tpa-confirm-btns{display:flex;justify-content:flex-end;gap:10px}
 .tpa-confirm-btns button{min-width:96px;height:32px;padding:0 14px;font-size:13px;font-weight:700}
-.tpa-confirm-ok{border:1px solid #b42318;background:#b42318;color:#fff;border-radius:8px;cursor:pointer}
+.tpa-confirm-ok{border:1px solid #b42318;background:#b42318;color:var(--on-fill);border-radius:8px;cursor:pointer}
 .tpa-confirm-ok:hover,.tpa-confirm-ok:focus-visible{background:#912018;border-color:#912018}
 .tpa-confirm-btns button:focus{outline:2px solid var(--h-input);outline-offset:2px}   /* 焦点（開いたときは「やめる」）が見える */
 /* 短い知らせ（TPA.toast。版 3.109.0）。マスタ管理の中では表の枠の中の下（left・bottom・max-width は画面が入れる） */
 .tpa-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:310;width:max-content;max-width:calc(100vw - 32px);padding:9px 16px;
-  border-radius:8px;background:#1b2733;color:#fff;font-size:13px;font-weight:700;line-height:1.45;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+  border-radius:8px;background:#1b2733;color:var(--on-fill);font-size:13px;font-weight:700;line-height:1.45;box-shadow:0 6px 18px rgba(0,0,0,.25)}
 .tpa-toast-rest{display:inline-block;white-space:nowrap;color:#cfe3f5}
 .tpa-skipmenu .tm-why{color:#4f5b66}
 /* 面の下の直し方の字（置き場の道を言う。版 3.110.0）は語の途中で折らず、2 段なら釣り合わせる（1280 で「…を直／します」と動詞の途中で折れた） */

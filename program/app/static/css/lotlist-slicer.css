@@ -158,13 +158,13 @@ body.sx-resizing .ll-bodyrow[data-place="top"]{cursor:row-resize}
 .tl-bars{display:flex;align-items:flex-end;gap:1px;height:40px;margin:8px 7px 0}
 .tl-bars button{flex:1 1 0;min-width:0;height:100%;padding:0;border:0;background:none;cursor:pointer;position:relative}
 .tl-bars button::before{content:"";position:absolute;left:0;right:0;bottom:0;height:var(--h);min-height:1px;border-radius:1px 1px 0 0;background:#cfd8e1}
-.tl-bars button.on::before{background:#3f6591}
+.tl-bars button.on::before{background:var(--h-input)}
 .tl-bars button:hover::before{background:#7f9bbb}.tl-bars button.on:hover::before{background:#2f5079}
 .tl-bars button:focus-visible{outline:2px solid var(--h-input);outline-offset:1px}
 .tl-track{position:relative;height:20px;margin:2px 7px 0;touch-action:none;cursor:pointer}
 .tl-track::before{content:"";position:absolute;left:0;right:0;top:8px;height:4px;border-radius:2px;background:#d6dee6}
-.tl-fill{position:absolute;top:8px;height:4px;border-radius:2px;background:#3f6591}
-.tl-h{position:absolute;top:2px;width:16px;height:16px;margin-left:-8px;box-sizing:border-box;border-radius:50%;background:#fff;border:2px solid #3f6591;
+.tl-fill{position:absolute;top:8px;height:4px;border-radius:2px;background:var(--h-input)}
+.tl-h{position:absolute;top:2px;width:16px;height:16px;margin-left:-8px;box-sizing:border-box;border-radius:50%;background:#fff;border:2px solid var(--h-input);
   box-shadow:0 1px 3px rgba(0,0,0,.25);cursor:ew-resize}
 .tl-h:focus-visible{outline:none;box-shadow:0 0 0 4px var(--focus-ring),0 1px 3px rgba(0,0,0,.25)}
 .tl-track.is-dragging .tl-h{cursor:ew-resize}
