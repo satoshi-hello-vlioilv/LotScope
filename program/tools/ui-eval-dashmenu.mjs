@@ -6,7 +6,8 @@
 // ④ 題を変える: 編集に入り、題が変わる（保存するまでは、この PC の画面だけ）
 // ⑤ 消す（元に戻すで戻る）・複製（空きが無ければ押せず理由・空いたら 1 つ増える）
 // ⑥ パネルをコピー → ほかのダッシュボード（新しく作った空の物）の空いた所を右クリック →「貼り付け」で同じ組みのパネルが、押したマスに入る
-// ⑦ 空いたマスを右クリック →「ここにパネルを足す」で、そのマスにパネルが足される
+// ⑦ 空いたマスを右クリック →「ここにパネルを足す」→ 組む所の「当てる」で、そのマスにパネルが足される。「やめる」なら足したパネルを取り消す
+//    （足したばかりのパネルをやめるで消すのは決めた振る舞い。版 3.143.0 で評価関数をこれに合わせた）
 // ⑧ キー: パネルに焦点を置いて Shift+F10 で開き、↓ で次の項目・Esc で閉じる
 // ⑨ 右下の端のパネルで開いても、メニューは画面に収まる
 // 全部合えば終了コード 0。
@@ -85,10 +86,18 @@ try {
     const pasted = await p.evaluate(() => [...document.querySelectorAll("#dashGrid .db-p")].map((x) => [x.querySelector("h3").textContent, x.style.gridColumn, x.style.gridRow]));
     check("⑥ 貼り付けたパネルが、押したマスに入る", pasted.length === 1 && pasted[0][0] === "試しの題" && pasted[0][1].startsWith("3 ") && pasted[0][2].startsWith("2 "), pasted);
     const c2 = await p.$('.db-cell[data-cell="0,5"]'), b2 = await c2.boundingBox();
-    await rclickAt(p, b2.x + b2.width / 2, b2.y + b2.height / 2); await sleep(250); await choose(p, "ここにパネルを足す");
-    await p.evaluate(() => window.DashEditor && document.querySelector("[data-de-cancel], [data-de-close]")?.click()); await sleep(400);
-    const added = await p.evaluate(() => [...document.querySelectorAll("#dashGrid .db-p")].map((x) => [x.style.gridColumn, x.style.gridRow]));
-    check("⑦ ここにパネルを足す: そのマスに入る", added.length === 2 && added.some(([c, r]) => c.startsWith("1 ") && r.startsWith("6 ")), added);
+    const at = () => p.evaluate(() => [...document.querySelectorAll("#dashGrid .db-p")].map((x) => [x.style.gridColumn, x.style.gridRow]));
+    const addHere = async (btn) => {
+      await rclickAt(p, b2.x + b2.width / 2, b2.y + b2.height / 2); await sleep(250); await choose(p, "ここにパネルを足す");
+      await p.waitForSelector(btn, { timeout: 5000 }); await p.click(btn); await sleep(500);
+      return at();
+    };
+    // 足したばかりのパネルは、組む所の「やめる」で取り消す（足す前に戻る。dashboard.js の onCancel）
+    const cancelled = await addHere("[data-de-cancel]");
+    check("⑦ ここにパネルを足す → やめる: 足したパネルを取り消す", cancelled.length === 1, cancelled);
+    // 「当てる」で残し、押したマスに入る
+    const added = await addHere("[data-de-apply]");
+    check("⑦ ここにパネルを足す → 当てる: そのマスに入る", added.length === 2 && added.some(([c, r]) => c.startsWith("1 ") && r.startsWith("6 ")), added);
   }
   // ⑧ キー
   const first = await p.$eval("#dashGrid .db-p", (x) => x.dataset.id);
