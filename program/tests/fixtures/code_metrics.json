@@ -2,12 +2,11 @@
  "about": "作りの評価関数 program/tools/code-metrics.py の基準（ファイルごと・数え方ごと）。増えたら落とし、減ったら同じ commit で --write で下げる。門は tests/test_code_metrics.py",
  "totals": {
   "css_color": 1559,
-  "gate_forget": 23,
+  "gate_forget": 9,
   "js_color": 243,
   "long_fn_js": 7,
   "long_fn_rs": 12,
-  "me_prelude": 20,
-  "python_stale": 27,
+  "python_stale": 26,
   "route_match": 17,
   "test_dup": 923,
   "window_global": 47
@@ -33,7 +32,7 @@
    "program/app/static/css/value-filter.css": 6
   },
   "gate_forget": {
-   "desktop/src/lot.rs": 23
+   "desktop/src/lot.rs": 9
   },
   "js_color": {
    "program/app/static/js/dashboard-editor.js": 13,
@@ -70,14 +69,11 @@
    "desktop/src/pivot.rs": 1,
    "desktop/src/worklog_write.rs": 1
   },
-  "me_prelude": {
-   "desktop/src/lot.rs": 20
-  },
   "python_stale": {
    "desktop/src/access_write.rs": 1,
    "desktop/src/dashboard.rs": 4,
    "desktop/src/lists.rs": 1,
-   "desktop/src/lot.rs": 19,
+   "desktop/src/lot.rs": 18,
    "desktop/src/main.rs": 1,
    "desktop/src/shell.rs": 1
   },
