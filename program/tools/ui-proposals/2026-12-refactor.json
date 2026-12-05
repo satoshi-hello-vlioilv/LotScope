@@ -1,0 +1,443 @@
+{
+  "title": "リファクタリングの計画（作りの共通化・名残の整理・大きな塊の分け方）— 案出し 1 回目",
+  "rule": "2026-11-06",
+  "request": "利用者の依頼 2026-12-05「リファクタリングの計画を立ててください」。上位の目的（利用者の好み）: 汎用的で論理的な設計・冗長を避けて共通化・長期の保守に耐える作り・答えの速さ。画面の見た目と答えは替えない（振る舞いを保つ作り直し）",
+  "user_decisions": {
+    "2026-11-25": "版をあまり分けない（1 版を基本）",
+    "2026-11-06": "画面に関係のない改良は採点を 1 回ずつ（届かなくても 1 位に指摘を入れて作る）",
+    "2026-12-02": "前の版 3.117.x の受け口（sidecar.py・OldWindowAccepts・verify prev）は残す"
+  },
+  "measured": {
+    "where": "取り出し 51ea874（版 3.142.0）。測る台本は scratchpad の rf/measure.py（関数の長さは中括弧の対応で数えた概数・重複は空白を詰めた 8 行の窓の一致）",
+    "size": "desktop/src 93 ファイル（本体 58,364 行＋内蔵の試験 8,418 行）・program/app 70 ファイル 3.93 MB（JS 46 本・CSS 17 本）。大きい順: lot.rs 344 KB（本体 2,073 行・内蔵の試験 2,922 行）・dashboard-editor.js 241 KB・lotlist.js 221 KB・lotlist-pivot-charts.js 177 KB・master.js 174 KB・dashboard.js 161 KB・bundle.rs 142 KB",
+    "route_adapters": "lot.rs の受け口 *_route が 25。うち 15 が同じ 6 段（settings()?・access が object か・書く道なら gate.forget()・me_read／me_strict・Place::from_json・store_for → 係の answer）。違いは me_read と me_strict・forget の条件（List 以外など）・guard の有無だけ（lot.rs:810〜955 ほか）",
+    "routes_scattered": "画面が使う /api の道 92 種・窓の字としての \"/api/…\" は 20 ファイルに 264 種（lot.rs に 359 か所）。(method, path) の match の振り分けは 13 ファイル 17 か所（main.rs 3・lot.rs 3・各 *_write.rs）。道の一覧は body_routes.json・path_routes.json・access.rs の guard・route_reach の試験にも別々にある",
+    "python_vestiges": "本体（#[cfg(test)] より前）で Python を名指す行 2,351（うちコードの行 754）。今は誤りの記述（「Python が答える」「Python に尋ね」「Python へ回す」）82 行（lot.rs 51・bundle.rs 19）。名前: presence の python 欄・PythonNow・answer_with_python・heartbeat(python)・page(python)。ただし pyfmt・pyjson・printable_table は「前の版と同じ字を書く決まり」（焼いた表の答えの錨）、presence の python 欄は共有の印として前の版が読む形の候補（確かめが要る）",
+    "long_functions": "Rust 3,076 関数のうち 150 行以上 13（pivot.rs query_many 535・calc.rs calculate 351・conversions_write.rs handle 298・operation.rs read_ops 265・dashboard.rs drill 246）。JS 2,988 関数のうち 150 行以上 9（lotlist-rules.js makeEditor 506・dashboard-editor.js bind 317・pathpick.js 211・json-expand.js colsHtml 199・master-join.js mount 184）",
+    "duplication": "Rust 本体の 8 行窓の重なり 693 のうち 578 は焼いた字の範囲の表（key_split_table と printable_table。データで、作りの重複ではない）。作りの重複は lot.rs の受け口（上）・layout_clean と pivot_presets（24）・equip_write と row_check（7）。desktop/tests の重なり 203（cards と dashboards 58・access_write と equip_rows 41・access_write と cards 31・conversions_write と equipgroups_write 30）。共通の係は tests/common の bake.rs・python.rs だけ。JS は字のままの重なり 0（同じ名の関数 paint 17・mount 13・bind 12 は各部品の型で、重複ではない）。浮かぶ面は TPA.dismissable 28・placeBelow 20・menu 15 と共通の部品が使われているが、openPop／closePop／place／fit を自前で持つ所が 4 ファイル（dashboard.js・lotlist-pivot.js・lotlist-formats.js・master-conv.js）",
+    "js_globals": "classic script 45 本を index.html の並び順に頼って読む（ES module は explain3d.js だけ）。window への公開名 41、うち 39 がほかのファイルから使われる（WL 6・LotListPivotCharts 6・LotListColumns 6・NumFormat 5）。読み込み順の決まりは index.html の並びにしか書かれていない",
+    "colors": "CSS の色の直書き 1,689 か所・786 種（#fff 143・#4c5864 19・#3f6591 18）。var(--…) は 3,288。:root の札は app.css（32）・lotlist-pivot.css・lotlist-schedule.css・master.css の 4 か所に分かれる。dashboard.css 517・master.css 287・app.css 190 が多い。JS の中の色 243・style の直書き 235。CLAUDE.md の「ダークの見た目がまだ無い」に対し、ダークを入れるときの障り",
+    "dynamic_json": "Rust で serde_json::Value の字 3,384（Python から移した形のまま、型の無い JSON を受け渡す）。.unwrap() 1,571（試験を含む）",
+    "build_time": "手元（4 コア・依存を組んである形）で 1 ファイルを変えた後の cargo build: lot.rs 5.9 秒・pyfmt.rs 4.4 秒。crate を分けても組み直しの速さの得は小さい。重い確かめの時間は check-all --fast 約 5 分・--verify --ui 約 42 分・ui-all 約 30 分（CLAUDE.md の記録）",
+    "safety_nets": "答えを守る網: 焼いた表の突き合わせ 35 本（route_reach を含む。窓の答えを焼いた答えと比べる）・人の事例の表 30 本・lib の試験 227 件。画面を守る網: ui-eval 79 本（ui-all）・ui-check の 198 状態・ui-diff.mjs（画素の比べ）。JS の単体の試験は node の check 12 本だけ"
+  },
+  "axes": {
+    "about": "案の方向。列は 範囲（Rust の受け口／道の表／名残／JS／CSS／試験／crate）・手段（共通化・分ける・名前と記述・型）・順（測る門が先か）・版の数",
+    "A": "Rust の受け口だけ／共通化／門なし／1 版",
+    "B": "道の表／1 か所の宣言にまとめる／門なし／1 版",
+    "C": "名残／記述と名前を今に合わせる／門なし／1 版",
+    "D": "JS／大きな関数とファイルを分け、公開名を 1 か所の登録に／門なし／1 版",
+    "E": "CSS と JS の色／意味の札に寄せる（画素は同じ）／ui-diff で門／1 版",
+    "F": "全部（A〜E と試験の係）／一度に／1 版",
+    "G": "測る門を先に作り（ratchet）、答えも画素も替えない低い危うさの物（A・C・E・試験の係）を 1 版、B・D は門の数で次に回す",
+    "H": "crate を分ける（形式と表・マスタ・Lot・窓）／作りの向きを強制／1 版",
+    "balance": "範囲で Rust（A・B・H）・名残（C）・画面（D・E）・全部（F・G）。手段で 共通化（A・B）・分ける（D・H）・記述（C）・札（E）。順で 門が先（G）・一度に（ほか）。危うさで 低（A・C・E）・中（B・D・G）・高（F・H）"
+  },
+  "rounds": [
+    {
+      "name": "1 回目",
+      "images": "画面に出ない改良なので案ごとの画像なし（E は作る時に ui-check と ui-diff で前後の画素を比べる）。測った記録は measured.where",
+      "self_check": "案を作った者が採点に渡す前に確かめたこと: (1) リポジトリはこの採点のファイルを足しただけで、コードは替えていない。(2) 数は measure.py と grep でコマンドから数え直した（受け口 15 は `let store = self.store_for(&s.access)?;` の数、forget は 14、_route は 25、me_read／me_strict は 20）。(3) Rust の重なり 693 の内訳を開いて見て、578 は焼いた字の範囲の表（key_split_table.rs と printable_table.rs の頭のコメント）で作りの重複ではないと確かめ、案から外した。(4) JS の字のままの重なり 0 を見て、同じ名の関数（paint・mount・bind）は各部品の型であって重複ではないと読み、D を「共通化」ではなく「分ける・登録を 1 か所に」に直した。(5) crate 分け（H）の根拠を測るため 1 ファイルを変えた後の組み直しを流し、4〜6 秒で得が小さいことを measured.build_time に書いた。(6) Python の名残のうち、pyfmt・pyjson・printable_table は答えの錨（焼いた表）で、名を替えても答えは替わらないが、presence の python 欄は前の版が読む共有の形かもしれないので、C では『確かめてから』とした",
+      "proposals": {
+        "A 受け口の共通化だけ（最小・答えを替えない）": {
+          "id": "A",
+          "summary": "lot.rs の 15 の受け口が繰り返す 6 段を、1 つの共通の手順 `fn master_ctx(&self, who: Who, writes: bool) -> Result<Ctx, Option<Reply>>`（Ctx = settings・me・place・store）にまとめ、各受け口は「係の answer を呼ぶ 1〜3 行」にする。あわせて lot.rs の内蔵の試験 2,922 行を lot/tests.rs（同じ crate の子のモジュール）へ移し、本体を 2,073 行のファイルにする",
+          "changes": [
+            "lot.rs の 15 の受け口（ui_defaults・dash_sets・views・dashboards・presets・cards・formats ほか）",
+            "lot.rs → lot/mod.rs ＋ lot/tests.rs"
+          ],
+          "reduces": "約 300〜400 行（受け口 1 つ 15〜20 行 → 3〜5 行）。権限の確かめの順が 1 か所になり、新しい受け口で forget を忘れる・me_read と me_strict を取り違える割れの道が消える",
+          "keeps": "答え・道・試験は全部同じ",
+          "risk": "低い。forget の条件（List 以外・PUT だけ・Plan は先に答える）を受け口ごとに取り違えると、書く前の権限の表が古いまま決まる（権限の割れ）",
+          "verify": [
+            "cargo test の焼いた本（masters_parity・route_reach・sets_parity・cards_parity・dashboards_parity・presets_parity ほか）",
+            "lib の試験",
+            "変異: 共通の手順で forget を外すと落ちる試験があるか（無ければ足す）",
+            "check-all --fast"
+          ],
+          "score": {
+            "order": 6,
+            "chunk": 7,
+            "hierarchy": 8,
+            "visual": 4,
+            "steps": 8,
+            "effortless": 5,
+            "intuitive": 6,
+            "form": 7,
+            "place": 6,
+            "layout": 4,
+            "tone": 6
+          },
+          "minus": [],
+          "seen": "良い所: 狙いが 1 つ（lot.rs の受け口の繰り返し）で危うさが低く、1 版で済む。本体 2,073 行・内蔵の試験 2,922 行（4994 行のファイル）は数え直して合う。`let store = self.store_for(&s.access)?;` は 15・fn *_route( は 25・me_read/me_strict の呼び 20 で合う。変異を名指している（forget を外すと落ちる試験があるか）。悪い所: (1) 15 の内訳が『同じ 6 段』ではない。15 には access_write（_route でない。lot.rs:671）・place_route（me を closure で渡し guard も無い。1062）・fs_route（closure の中。1107）・tabaccess（refused が先・me_strict・forget 無し。1138）が入る。逆に同じ段を踏むのに材料を inp から作る conversions(395)・equipgroups(431)・settings_route(987)・sources_write_route(1270)・builder の JoinPreview(1222) は外れている。(2) 違いが 3 つではない: 書く前の forget の条件は 9 通り（!Get|Files・!List|Export・!=List・PUT だけ・method!=GET・いつも・無し〈equip_route:787 は書く道でも forget しない＝前からの差〉・Plan は settings より先に答える〈views:848〉）、guard の有無（ui_defaults・dash_sets・views・dashboards・presets・cards は門番の外）、me_strict（ui_defaults:819・tabaccess:1147・presence:1545）、前の段（refused〈worklog・shifts・sources_write・tabaccess〉・ui_profile_keys〈812〉・needs_python〈673〉・inp.check）、後始末（invalidate の条件が 2xx／書けば／saved==true〈747〉／==200〈770〉／method!=GET〈802〉、forget_listing・warm）。案の形 `master_ctx(who, writes)` ではこれを表せず、guard を落とすか足すかのどちらかで答えが替わる。(3) 書く前の forget を守る試験が無い（採点の係の変異: 7 本の書く前の forget を外しても cards・sets・dashboards・presets・formats・ui_defaults・access・route_reach の 8 本と lib の lot の 45 件が全部通った）。案は『無ければ足す』と書いていて正しいが、順（試験が先）を言っていない。(4) 減る行 300〜400 は多い。単純な 11 本は 1 本 16〜20 行 → 5〜6 行で、150 前後の見込み。(5) lot の試験を lot/tests.rs に移すと目録の guards 2 つ（desktop/src/lot.rs#the_first_heartbeat_…・#removing_the_test_work_…）の道が替わる（catalog.py:155〜158 が関数を探すので落ちて気づくが、手が要る）。(6) 計画としては範囲が 1 か所だけで、名残・色・試験の重なりに触れない（範囲の釣り合いが低い）。"
+        },
+        "B 道の表を 1 か所の宣言に": {
+          "id": "B",
+          "summary": "264 の道を 1 つの宣言の表（method・path・権限の種類〈読む／書く／管理〉・本文の門・係）にまとめ、lot.rs の handle／handle_body／of() と main.rs・各 *_write.rs の match 17 か所、access.rs の guard、body.rs の gate、route_reach の道の一覧をその表から引く。道を足すのは表の 1 行",
+          "changes": [
+            "新しい routes.rs（表）",
+            "lot.rs の振り分け 3 か所・main.rs 3 か所・*_write.rs の match",
+            "access.rs の guard・body.rs の gate",
+            "tests の route_reach"
+          ],
+          "reduces": "振り分けの match 17 か所 → 1 つ。道の名指しの写し 4 つ（match・guard・body_routes.json・path_routes.json）→ 1 つ",
+          "keeps": "道と答えは同じ",
+          "risk": "中。門番（access の guard）は百分率符号を戻した道で見る（router.rs の注）・本文の門の形が道ごとに違う・焼いた本の body_routes.json と path_routes.json は凍った答えなので、表から作り直すと答えの錨が消える（表と凍った答えを突き合わせる試験に替える要あり）",
+          "verify": [
+            "route_reach（全部の道に答えが届く）",
+            "router の試験（%61ccess の抜け）",
+            "焼いた本の全部",
+            "表と凍った body_routes.json・path_routes.json の突き合わせの試験を足す"
+          ],
+          "score": {
+            "order": 5,
+            "chunk": 6,
+            "hierarchy": 7,
+            "visual": 4,
+            "steps": 6,
+            "effortless": 4,
+            "intuitive": 5,
+            "form": 8,
+            "place": 7,
+            "layout": 5,
+            "tone": 5
+          },
+          "minus": [],
+          "seen": "良い所: 道の名指しを 1 か所にする狙いは決まりを 1 か所にする方向で筋が良い。凍った body_routes.json・path_routes.json を表から作り直すと答えの錨が消える、と自分で気づき突き合わせの試験を足すと書いている。悪い所: 数が大きく出すぎ。採点の係の数え: desktop/src の \"/api/…\" の字は 206 種・34 ファイル（ファイル全部）だが、#[cfg(test)] mod より前の本体では 85 種・156 か所。lot.rs の 350 か所のうち本体は 35 で、残りは内蔵の試験。(method, path) の match は 16 か所・13 ファイル（17 ではない）。各 *_write.rs は自分の Route::of で道を 1 か所に読んでいるので、写しの数は案の言うほど多くない。門番は百分率符号を戻した道で見る（router の注）・本文の門の形が道ごとに違う・Route の enum を表から作ると型の確かめが弱くなる、で落とし穴が多い。得は中・危うさは中で、門の数を見てからでよい（G の言うとおり）"
+        },
+        "C Python の名残を今の言葉と名前に": {
+          "id": "C",
+          "summary": "段 ⑤（版 3.119.0）で Python の道は消えたが、本体に「Python が答える」など今は誤りの記述が 82 行、Python を名指す行が 2,351 残る。(1) 誤りの記述 82 行を今の振る舞いに直す。(2) 名前を意味の名に: PythonNow・answer_with_python・heartbeat(python)・page(python) は、共有の印の形を前の版が読むかを確かめ、読まない物は消す／読む物は欄の名を残して型の名を『前の版のための欄』と分かる名に。(3) pyfmt・pyjson は『前の版と同じ字を書く決まり』の名（例 legacy_fmt）と頭のコメントに。段 ⑥ の門（sixth_removed.json）に消した名を足す",
+          "changes": [
+            "desktop/src の 7 ファイルの記述（lot.rs 51・bundle.rs 19 ほか）",
+            "presence.rs・lot.rs・main.rs・page.rs の python の引数",
+            "pyfmt・pyjson の名（使う所 182）"
+          ],
+          "reduces": "誤りの記述 82 → 0。Python を名指す本体の行 2,351 → 数百（答えの錨の説明だけ）",
+          "keeps": "答え・共有の印の形（前の版 3.117.x の受け口は残す決め）",
+          "risk": "低〜中。presence の python 欄を前の版の窓が読んでいれば、欄を消すと前の版で利用状況の札が崩れる。名前の替えは使う所が多い（pyfmt 182）ので差分が大きく、ほかの直しと重なると読みにくい",
+          "verify": [
+            "段 ⑤・⑥ の門（test_fifth_table・test_sixth_table）",
+            "presence_parity・焼いた本の全部",
+            "verify prev（Windows の CI。前の版の窓の受け入れ）",
+            "check-all --fast"
+          ],
+          "score": {
+            "order": 6,
+            "chunk": 7,
+            "hierarchy": 8,
+            "visual": 5,
+            "steps": 6,
+            "effortless": 5,
+            "intuitive": 5,
+            "form": 6,
+            "place": 8,
+            "layout": 5,
+            "tone": 7
+          },
+          "minus": [],
+          "seen": "良い所: 狙いが 1 つ（今は誤りの記述を今の振る舞いに）で、名指しが宙に浮く所を減らす。presence の python 欄を『確かめてから』とした慎重さは正しかった。確かめた事: python の欄は消せない。読む物が 3 つある: verify.py:94・499（自己診断の python == \"absent\"）と 783（prev 3: 前の版に戻すと python == \"ready\"）、今の画面 master.js:1292〜1297（fleet.pythonDown と x.python.state === \"stopped\"。3.117.x の PC が書く利用状況の印から数える）、shell.rs:39 の注（心拍・/api/health・/__desktop/info の python は前の版の配布の画面と CI が読む）、main.rs:176〜180（python_state）。一方、製品では PythonNow はいつも absent（shell.rs:81〜87・main.rs:180）で mark() は書かない（presence.rs:334〜341）ので、heartbeat・page の python の引数（closure）と set_python の書く道は消してよい（読む側 python_down・fleet は残す）。needs_python（access_write.rs:404）は master_rows::unreadable の別名で、名だけ替えればよい。悪い所: (1) 数が合わない。採点の係の数え（#[cfg(test)] mod より前・大小を問わず）で Python を名指す行は 1,720（ファイル全部で 2,052）で 2,351 にならない。誤りの記述は句の決め方で 58（「Python が答え」「Python に尋ね」「Python へ回」: lot.rs 27・bundle.rs 19）〜118（「Python に任せ」「Python が描」なども）で、82 は再現できない＝物差しを字で決めていない。(2) pyfmt・pyjson を legacy_fmt にする替えは勧めない: 名は『Python の str/repr/json.dumps と同じ字を書く』という凍った決まりを言っていて正しく、替えると desktop/src の 391 か所・目録の 4 か所・CLAUDE.md・文書と道具 7 ファイルが揺れ、差分が大きくなる。(3) 新しい誤りの記述が増えるのを止める門が無い（段 ⑤・⑥ の門は消した名だけを見る）。(4) 構造の共通化は無く、利用者の好み（共通化・評価関数を先に）には半分"
+        },
+        "D 画面の JS の大きな塊を分け、公開名を 1 か所に登録": {
+          "id": "D",
+          "summary": "(1) 150 行以上の JS の関数 9 つ（makeEditor 506・bind 317 ほか）を役割ごとの関数に分ける。(2) 200 KB を超える dashboard-editor.js・lotlist.js を 2〜3 本に分ける（組む札／条件と期間／見せ方）。(3) window への公開名 41 を TPA.mod('名前', 部品) の 1 か所の登録にし、読む側は TPA.need('名前') で受ける（読み込み順の割れを起動時に名前で知らせる）。(4) 浮かぶ面を自前で持つ 4 ファイルを TPA の dismissable／placeBelow へ寄せる",
+          "changes": [
+            "JS 9 関数・2 ファイルの分け",
+            "公開名 41 の登録（39 の使う所）",
+            "index.html の script の並び"
+          ],
+          "reduces": "150 行以上の関数 9 → 0。読み込み順の決まりが index.html の並びだけ → 登録と need の名で確かめられる。浮かぶ面の自前の実装 4 → 0",
+          "keeps": "画面の見た目と振る舞い",
+          "risk": "中。JS の単体の試験が少なく、守りは ui-all（約 30 分）と ui-check の状態。焼いた本の settings の画面（GET /）は index.html を変えると古くなり --re-source（答えが変わらない直し）が要る。浮かぶ面を寄せると閉じ方（Esc・外側）が微妙に替わりうる",
+          "verify": [
+            "ui-all（79 本）",
+            "ui-check の全部の状態と ui-diff で前後の画素",
+            "js-check",
+            "bless.py --re-source（index.html）と nt の取り直しの要否"
+          ],
+          "score": {
+            "order": 5,
+            "chunk": 5,
+            "hierarchy": 6,
+            "visual": 6,
+            "steps": 4,
+            "effortless": 4,
+            "intuitive": 6,
+            "form": 7,
+            "place": 6,
+            "layout": 6,
+            "tone": 5
+          },
+          "minus": [
+            {
+              "kind": "more_steps",
+              "where": "index.html の script の並びを替える（公開名の登録・ファイルを分けて script を足す）→ 焼いた本 settings.pages（GET / の HTML の全部）と nt/settings.pages.json が古くなり、答えが替わるので --scope と Windows の CI 2 回（--take-nt）の往復（案は --re-source と書くが当たらない）。1 回目"
+            },
+            {
+              "kind": "more_steps",
+              "where": "同じく nt の取り直しの 2 回目（CLAUDE.md の「画面の型 index.html を変えたら」の節）"
+            }
+          ],
+          "seen": "良い所: 150 行以上の JS の関数 9（makeEditor 506・bind 317 ほか。採点の係が measure.py を流して同じ数）と、読み込み順の決まりが index.html の並びにしか無い所（script 47・type=module 0）を名で確かめられるようにする狙いは保守性に効く。公開名は 41 で合う（ほかのファイルが使う 40。案は 39）。悪い所: (1) 守りが重い: JS の単体の試験は node の check 11〜12 本だけで、割れは ui-all（約 30 分）と ui-check の状態でしか見えない。(2) TPA はすでに 37 ファイルが使う共通の名前空間で、TPA.mod/need は 2 つ目の登録の仕組みになりうる（今の TPA.* に寄せる形を書くべき）。(3) index.html を替えると焼いた本 settings の画面（GET /）の答えが替わる（--re-source では足りず --scope と nt の取り直し）。(4) 浮かぶ面を TPA.dismissable に寄せると閉じ方（Esc・外側）が替わりうるのに、それを見る評価関数を名指していない（ui-eval-popovers は収まりを見る）。危うさに対して得が見えにくく、門の数を見てからでよい"
+        },
+        "E 色を意味の札に寄せる（画素は同じ）": {
+          "id": "E",
+          "summary": "CSS の色の直書き 1,689 か所・786 種と JS の色 243 を、1 か所の :root（新しい tokens.css）の意味の札（文字・弱い文字・線・面・主・注意・危険・系列 1〜8 など）へ寄せる。値は今の色のまま置き換える（画素は同じ）。786 種のうち近い色（ΔE が小さい物）は札にまとめる候補として表に出し、まとめるかは画面の改良として別に採点する。4 か所に分かれた :root も 1 つに",
+          "changes": [
+            "CSS 17 本",
+            "JS の色 243 と style の直書きのうち色の物",
+            "新しい tokens.css（index.html に 1 行）"
+          ],
+          "reduces": "色の直書き 1,689 → 札の定義だけ（目安 60〜100）。色を替える所が 1 か所になり、ダークの見た目を入れる下地になる",
+          "keeps": "画素（値をそのまま札にするので見た目は同じ）",
+          "risk": "低〜中。置き換えの取り違え（似た色）で画素が替わる。index.html を変えるので焼いた本の settings が古くなる（--re-source）",
+          "verify": [
+            "ui-check の全部の状態を前後で撮り ui-diff で画素の差 0",
+            "ui-eval-xss（色の欄の細工）",
+            "門: CSS の直書きの色の数が増えない試験"
+          ],
+          "score": {
+            "order": 6,
+            "chunk": 7,
+            "hierarchy": 8,
+            "visual": 7,
+            "steps": 5,
+            "effortless": 5,
+            "intuitive": 6,
+            "form": 9,
+            "place": 7,
+            "layout": 6,
+            "tone": 6
+          },
+          "minus": [
+            {
+              "kind": "more_steps",
+              "where": "新しい tokens.css を index.html に 1 行足す → 焼いた本 settings.pages（GET / の HTML の全部を持つ。books.json の注）と Windows の上書き nt/settings.pages.json が古くなる。答え（HTML）が替わるので --re-source ではなく --scope と Windows の CI 2 回（--take-nt）の往復。1 回目"
+            },
+            {
+              "kind": "more_steps",
+              "where": "同じく nt の取り直しの 2 回目（CLAUDE.md の「画面の型 index.html を変えたら」の節）"
+            },
+            {
+              "kind": "hidden_state",
+              "where": "『画素は同じ』を ui-check の撮る状態と ui-diff だけで見る。CSS の色 1,687 のうち 141 は :hover・:focus・:active・:disabled の規則にあり（採点の係の数え）、撮る状態に出ない。そこで似た色を取り違えても試験で見えない"
+            }
+          ],
+          "seen": "良い所: 色を 1 か所の札にする狙いは『同じ物は同じ形・同じ色』をコードで強いる方向で、ダークを入れる下地になる。値をそのまま札にして画素を替えない・近い色をまとめるのは画面の改良として別に採点する、の分け方は正しい。数は合う（measure.py: 1,689 か所・786 種・var(--…) 3,288・#fff 143。:root は app.css〈2〉・lotlist-pivot.css・lotlist-schedule.css・master.css の 4 ファイル）。ui-diff.mjs は --tol 0（既定）で同じ相手を 2 回撮れば 0 画素（頭のコメント 1〜16 行）なので、撮る状態の画素が同じことは確かめられる。悪い所: (1) 撮らない状態の色: CSS の色 1,687 のうち 141 が :hover・:focus・:active・:disabled の規則にあり、ui-check の 198 状態には出ない。取り違えを見るには、札を値に戻した CSS が元と字で同じことを見る静的な突き合わせが要る。(2) 新しい tokens.css を index.html に足すと、焼いた本 settings.pages（GET / の HTML の全部）と nt/settings.pages.json の答えが替わる（--re-source ではなく --scope と Windows の CI 2 回）。CSS の中身は指紋（?v=）が焼いた表で @BUILD にそろうので、札を app.css の :root に置けば焼き直しは要らない。(3) 数え方は #hex と rgb()/rgba() だけで、色の名（white・black・transparent など）・hsl は入っていない。master.css の data:image/svg の中の %23… は var() にできない。(4) JS の色 243 のうち dashboard-style.js の 6 組（落ち着いた・はっきり・色覚に配慮…）と lotlist-pivot-charts.js の COLORS は利用者が選ぶ色の組というデータで、意味の札（主・注意）ではない。寄せる物を分けて書いていない"
+        },
+        "F 全部を 1 版で（A＋B＋C＋D＋E＋試験の係）": {
+          "id": "F",
+          "summary": "A〜E に加え、desktop/tests の重なり 203（cards／dashboards・access_write／equip_rows ほか）を tests/common の係（場面を作る・行を書く・答えを比べる）へまとめる。1 版で全部",
+          "changes": [
+            "A〜E の全部",
+            "desktop/tests の parity 8 本と common"
+          ],
+          "reduces": "A〜E の和＋試験の重なり 203 → 数十",
+          "keeps": "答え・画素",
+          "risk": "高い。割れが出たとき、どの直しが原因かを切り分けにくい。index.html・settings の焼き直しと nt の取り直し（Windows の CI 2 回）が要る。差分が大きく、作った後の採点 1 回で見切れない",
+          "verify": [
+            "check-all --verify --ui",
+            "ui-all",
+            "Windows の CI（nt・prev）"
+          ],
+          "score": {
+            "order": 4,
+            "chunk": 3,
+            "hierarchy": 3,
+            "visual": 7,
+            "steps": 3,
+            "effortless": 3,
+            "intuitive": 4,
+            "form": 8,
+            "place": 7,
+            "layout": 4,
+            "tone": 5
+          },
+          "minus": [
+            {
+              "kind": "more_steps",
+              "where": "E と D の index.html の替え → settings.pages と nt/settings.pages.json の答えが替わり、Windows の CI 2 回（--take-nt）の往復。1 回目"
+            },
+            {
+              "kind": "more_steps",
+              "where": "同じく nt の取り直しの 2 回目（CLAUDE.md の「画面の型 index.html を変えたら」の節）"
+            },
+            {
+              "kind": "hidden_state",
+              "where": "『画素は同じ』を ui-check の撮る状態と ui-diff だけで見る。CSS の色 1,687 のうち 141 は :hover・:focus・:active・:disabled の規則にあり（採点の係の数え）、撮る状態に出ない。そこで似た色を取り違えても試験で見えない"
+            }
+          ],
+          "seen": "良い所: 1 版で全部が片づき、効き目の数（A〜E の和と試験の重なり 203。採点の係の measure.py でも 203 で、上位は cards/dashboards 58・access_write/equip_rows 41）が大きい。悪い所: 作り手の risk のとおり、割れが出たときにどの直しかを切り分けられない。Rust の受け口（A の 9 通りの forget の条件）・JS の分け（単体の試験が薄い）・色（撮らない :hover の 141）・道の表（凍った答えの錨）が同じ版で重なり、作った後の採点 1 回で見切れない。利用者の『評価関数を作って問題を明確にしてから対策』に反する（門が無い）。index.html の替えで nt の取り直しも要る"
+        },
+        "G 測る門を先に作り、答えも画素も替えない物を 1 版で（A＋C＋E＋試験の係）、B・D は門の数で次に": {
+          "id": "G",
+          "summary": "(1) 先に作りの評価関数 `program/tools/code-metrics.py` を作る: 受け口の 6 段の繰り返しの数・(method,path) の match の箇所・誤りの Python の記述・150 行以上の関数・CSS／JS の色の直書き・window の公開名・試験の重なりを数え、`tests/test_code_metrics.py` が『前の版より増えない』（ratchet。目録 test_catalog.json に登録・変異の記録つき）を見る。(2) 同じ版で、答えも画素も替えない A（受け口の共通化と lot の試験の移し）・C（誤りの記述と使わない python の引数。前の版が読む欄は残す）・E（色の札。ui-diff で画素の差 0）・試験の係（tests/common へ）を入れる。(3) B（道の表）と D（JS の分け・登録）は危うさが中なので、門の数を見て次の版で別に採点する",
+          "changes": [
+            "新しい code-metrics.py と test_code_metrics.py（目録と check-all --fast）",
+            "A・C・E と tests/common"
+          ],
+          "reduces": "受け口の繰り返し 15 → 0・誤りの記述 82 → 0・色の直書き 1,689 → 札だけ・試験の重なり 203 → 数十。以後は門が増えるのを止める",
+          "keeps": "答え・画素・道",
+          "risk": "中。E で index.html を替えるので settings の焼き直し（--re-source）が要る。門の物差しが粗い（中括弧で数える関数の長さ）と、誤りで落ちる・逃す",
+          "verify": [
+            "test_code_metrics（門）と変異（数を 1 つ増やすと落ちる）",
+            "焼いた本の全部・lib の試験",
+            "ui-check の全部の状態の前後を ui-diff で差 0",
+            "check-all --verify --ui・ui-all"
+          ],
+          "score": {
+            "order": 9,
+            "chunk": 6,
+            "hierarchy": 6,
+            "visual": 9,
+            "steps": 5,
+            "effortless": 5,
+            "intuitive": 8,
+            "form": 8,
+            "place": 7,
+            "layout": 7,
+            "tone": 7
+          },
+          "minus": [
+            {
+              "kind": "more_steps",
+              "where": "G の (2) に入る E の新しい tokens.css を index.html に足す → settings.pages と nt/settings.pages.json の答えが替わる（G の risk の『--re-source』は当たらない。--scope と Windows の CI 2 回の nt の取り直し）。1 回目"
+            },
+            {
+              "kind": "more_steps",
+              "where": "同じく nt の取り直しの 2 回目（CLAUDE.md の「画面の型 index.html を変えたら」の節）"
+            },
+            {
+              "kind": "hidden_state",
+              "where": "G の verify は『ui-check の全部の状態の前後を ui-diff で差 0』だけ。CSS の色 1,687 のうち 141 は :hover・:focus・:active・:disabled の規則で撮らないので、取り違えが試験で見えない"
+            }
+          ],
+          "seen": "良い所: 順が利用者の好みどおり（作りの評価関数＝門を先に作り、答えも画素も替えない物を入れ、危うさの中の B・D は門の数を見て次に）。効き目が数で残り、以後は増えない（視覚化と順が高い）。門は目録の決まりに乗る: code-metrics.py は kind『道具』・runs『used-by:program/tests/test_code_metrics.py』、test_code_metrics.py は kind『守る』・runs『py-tests』『check-all:py-tests』『ci:ci.yml:test（Python・道具と台本』（test_version.py と同じ。test_catalog.json の about と catalog.py:137・155）で、変異は test_sixth_table のように試験の中に持てる。1 版で前の版の受け口を残す決めにも沿う。悪い所: (1) 物差しが字で決まっていない: 誤りの Python の記述は句の決め方で 58〜118（82 は再現しない）、『受け口の 6 段の繰り返しの数』は何を数えるか書いていない、関数の長さは中括弧の対応の概数（pathpick.js:26 の名の無い包みも数える）。ratchet の基の数をどこに置き（例 tests/fixtures/code_metrics.json）、減ったときに同じ commit で締めるか、ファイルごとか全体か、を決めていない（全体の数だけだと、ある所を減らして別の所に古い形を足しても通る）。(2) A の部分は A の割れを引き継ぐ（共通の手順の形が受け口の違い 9 通りの forget・guard の有無・me_strict・前の段・後始末を表せない。書く前の forget を守る試験が無い〈変異で 8 本と lib の lot 45 件が通った〉のに、G の verify は門の変異しか名指さない）。(3) E の部分は index.html に tokens.css を足す形のままで、nt の取り直しの往復と、撮らない :hover などの色の見逃しがある。(4) A・C・E・試験の係を 1 版に入れるので塊が大きく（Rust・CSS・試験の係が混ざる）、狙いが 1 つとは言いにくい。版の中を commit で分けると書いていない"
+        },
+        "H crate を分けて作りの向きを強制する": {
+          "id": "H",
+          "summary": "da_core（80 モジュール）を workspace の crate に分ける: tpa-format（pyfmt・pyjson・字の範囲の表・num_expr）・tpa-master（master_*・access・*_write・preset_rows）・tpa-query（lot・lotlist・pivot・dashboard・calc・formula）・窓（main・update・install・distribute）。依存の向き（窓 → 問い → マスタ → 形式）を crate の境で強制し、逆の向き（例: 形式が lot を使う）を組めなくする",
+          "changes": [
+            "Cargo.toml の workspace・desktop/src の全部の置き場",
+            "tests の use・CI のキャッシュ"
+          ],
+          "reduces": "作りの向きの割れの道が組めなくなる。組み直しの速さの得は小さい（1 ファイルを変えた後の build は今 4〜6 秒）",
+          "keeps": "答え",
+          "risk": "高い。crate の間の循環（pyfmt を 182 か所が使い、held 137・master_rows 105 も横に使われる）をほどく作り直しが要る。CI・ci-shape・cargo-par・bless の道が変わる",
+          "verify": [
+            "cargo test の全部",
+            "CI の全部（Windows を含む）"
+          ],
+          "score": {
+            "order": 4,
+            "chunk": 4,
+            "hierarchy": 6,
+            "visual": 4,
+            "steps": 3,
+            "effortless": 2,
+            "intuitive": 3,
+            "form": 7,
+            "place": 5,
+            "layout": 3,
+            "tone": 6
+          },
+          "minus": [
+            {
+              "kind": "more_steps",
+              "where": "workspace にすると crate の道が替わり、ci-shape.py・cargo-par.py・bless.py（books.json の sources の道）・CI のキャッシュ・Windows の CI を直して通す往復が要る（作り手の risk にもある）"
+            }
+          ],
+          "seen": "良い所: 作りの向きを crate の境で強いる狙いは論理的で、決まりがコンパイラに乗る。組み直しの速さの得が小さいことを測って書いている（採点の係の変異の回でも lot.rs を替えた後の lib の試験の組み直しは約 6 秒）。悪い所: 循環が案の見立てより深い。採点の係が desktop/src の 86 モジュールの crate:: の依存（コメントを除く・内蔵の試験を除く）を強連結成分に分けると、57 が 1 つの輪に入る。最も下に置くはずの tpa-format の pyfmt も輪の中にある（pyfmt → held → master_rows／master_store／join → bundle → …）。crate に分ける前に 57 の輪をほどく作り直しが要り、答えを替えない保証が取りにくい。得（向きの強制）に対して手間と落とし穴が最も大きい"
+        }
+      }
+    }
+  ],
+  "recommendation_by_author": "G（門を先に・答えと画素を替えない物を 1 版で）。理由: 利用者の好み『評価関数を作り、検証して問題を明確にしてから対策』と『1 版を基本』に合い、危うさが中以上の B・D を門の数で次に回せる。ただし採点は別の係が決める",
+  "for_evaluator": [
+    "分かれ目 1: A の共通の手順で、受け口ごとの違い（me_read と me_strict・forget の条件・guard・Plan の先の答え）を取りこぼさずに表せるか。lot.rs:810〜955 と 25 の _route を読んで確かめてほしい",
+    "分かれ目 2: C で presence の python 欄・PythonNow を消してよいか（前の版 3.117.x の窓や共有の印を読む物が使うか）。消せないなら名前だけ替える範囲で足りるか",
+    "分かれ目 3: E の『画素は同じ』が ui-diff で本当に確かめられるか（ui-diff.mjs の使い方・許しの幅）。index.html を替えると焼いた本 settings が古くなり nt の取り直しが要るか（CLAUDE.md の『画面の型を変えたら』の節）",
+    "分かれ目 4: G の門（ratchet）の物差しが、誤って落ちる・逃すことなく数えられるか。目録 test_catalog.json の決まり（covered_by・mutation）に乗るか",
+    "分かれ目 5: B・D・H の得と危うさの見積もり（JS の単体の試験の薄さ・crate の循環）",
+    "確かめてほしい数: measured の受け口 15・道 264 と match 17・誤りの記述 82・150 行以上の関数 Rust 13／JS 9・色の直書き 1,689・公開名 41・試験の重なり 203・組み直し 4〜6 秒"
+  ],
+  "evaluator": "採点の係（案を作った者と別のエージェント）・自分でコマンドを流して読んで採点した（2026-12-05。決まり 2026-11-06 の 1 回だけの採点）。取り出し 51ea874（版 3.142.0）の作業の木で: lot.rs の 25 の *_route と access_write・access_read・sources_list・me_read/me_strict・after_write を 320〜1564 行で全部読み、forget・me・guard・store_for の位置を grep で並べた。作り手の measure.py を流し直し（関数の長さ・重なり・公開名・色）、別の台本で本体（#[cfg(test)] mod より前）の Python を名指す行・誤りの記述の句・\"/api/\" の字・(method, path) の match・公開名（ほかのファイルが使う数）・:hover などの規則の色・モジュールの依存の強連結成分を数えた。presence.rs の PythonNow・mark・python_down・fleet、shell.rs:39〜87、main.rs:170〜185、verify.py:85〜95・499・783、test_bundle.py の OldWindowAccepts、master.js:1292〜1297、access_write.rs:404、ui-diff.mjs の頭、page.rs の指紋、baked/books.json の settings.pages の注と baked/nt の並び、test_catalog.json と catalog.py・test_catalog.py、hardcopy.js、dashboard-style.js の配色を読んだ。変異 1 つ（戻した）: lot.rs の 7 本（ui_defaults・dash_sets・views・dashboards・presets・cards・formats）の書く前の gate.forget() を外し、既にある desktop/target で cards・access・sets・dashboards・presets・formats・ui_defaults・route_reach の 8 本と lib の lot:: 45 件を流した → 全部通った（書く前の forget を守る試験が無い）。物差しの読み替えは前の回（2026-12-cleanup2.json）と同じ: 順序＝手順の並び・チャンク＝版と塊の切り方・階層化＝狙いが 1 つか・視覚化＝効き目が数で見えるか・ステップ数＝手間と往復・考えさせない＝落とし穴の少なさ・直感的＝利用者の決めと今までの型に沿うか・形と色＝決まりが 1 か所か・言葉と置き場＝名指しが宙に浮かないか・整列＝範囲の釣り合い・調子＝理由と証しの明るさ。減点は 機能が消える＝守っていた事を守らなくなる・状態が見えない＝割れが試験で見えなくなる・手が増える＝往復（版・CI）が増える。作り手の勧め（G）は見ずに付け、付けた後に比べた",
+  "evaluation": {
+    "verified_counts": "合う: fn *_route( 25・`let store = self.store_for(&s.access)?;` 15・me_read/me_strict 20・lot.rs 本体 2,073 行と内蔵の試験 2,922 行・Rust 3,076 関数で 150 行以上 13・JS 2,988 関数で 150 行以上 9・Rust の 8 行窓の重なり 693（うち焼いた字の範囲の表 578）・desktop/tests の重なり 203・CSS の色 1,689 か所 786 種・var(--…) 3,288・JS の色 243・公開名 41・.unwrap() 1,571・Value 3,384・組み直し約 6 秒（変異の回の lib の試験の組み直しで同じ）",
+    "discrepancies": [
+      "受け口 15 は『同じ 6 段』の数ではない: access_write（_route でない）・place_route・fs_route（me を closure で渡す）・tabaccess（refused が先・me_strict・forget 無し）を含み、同じ段を inp の材料で踏む conversions・equipgroups・settings_route・sources_write_route・builder の JoinPreview の 5 本を含まない。違いは 3 つでなく、書く前の forget の条件 9 通り（equip_route は書く道でも forget しない）・guard の有無・me_strict・前の段・後始末の条件",
+      "Python を名指す本体の行 2,351 → 採点の係は 1,720（#[cfg(test)] mod より前・大小を問わず）、ファイル全部でも 2,052",
+      "誤りの記述 82 → 句の決め方で 58（『Python が答え』『Python に尋ね』『Python へ回』: lot.rs 27・bundle.rs 19）〜118（『Python に任せ』『Python が描』なども）。82 を再現する句の並びが記録に無い",
+      "道 264 種・lot.rs に 359 か所 → \"/api/…\" の字はファイル全部で 206 種・34 ファイル、本体だけでは 85 種・156 か所（lot.rs の 350 か所のうち本体は 35）。(method, path) の match は 16 か所・13 ファイル",
+      "公開名のうちほかのファイルが使う物 39 → 40",
+      "減る行 300〜400（A）→ 単純な 11 本が 1 本 16〜20 行から 5〜6 行で 150 前後の見込み",
+      "E・G の『index.html を替えたら --re-source』→ GET / の HTML の全部が焼いた答えなので答えが替わり、--scope と nt/settings.pages.json の取り直し（Windows の CI 2 回）"
+    ],
+    "mutations": [
+      "lot.rs の書く前の gate.forget() 7 か所（817・835・856・874・892・910・936）を外す → cards_parity・access_parity・sets_parity・dashboards_parity・presets_parity・formats_parity・ui_defaults_parity・route_reach と lib の lot:: 45 件が全部通った（守る試験が無い）。戻して git status は採点のファイルだけ"
+    ],
+    "other_measures": [
+      "CSS の色 1,687（規則の中）のうち :hover・:focus・:active・:disabled の規則に 141",
+      "desktop/src の 86 モジュールの依存の強連結成分: 57 が 1 つの輪（pyfmt・held・master_rows・bundle・access・lot の周り）",
+      "python の欄を読む物: verify.py:94・499・783・master.js:1292〜1297・shell.rs:39 の注・main.rs:180"
+    ],
+    "result": "1 位 G。合格点 80 に届かない。決まり 2026-11-06 により案出しをやり直さず、G に下の first_fixes を入れた形で作る（点は ui_score.py の出力のとおり）"
+  },
+  "first_fixes": [
+    "1. 門（code-metrics.py）の物差しを字で決める: 誤りの記述は句の並びを道具に固定する（今は句の決め方で 58〜118 に揺れる）。受け口の物差しは『lot.rs で共通の手順の外に書いた access::guard( と書く前の gate.forget() の数』にして 0 を目指す。基の数はファイルごと・物差しごとに tests/fixtures/code_metrics.json に置き、増えたら落ち、減ったら同じ commit で数を下げる（締める。下げ忘れも落とす）。目録: code-metrics.py は kind 道具・runs used-by:program/tests/test_code_metrics.py、test_code_metrics.py は kind 守る・runs py-tests・check-all:py-tests・ci:ci.yml:test（Python・道具と台本。変異（物差しごとに 1 つ足すと落ちる）は試験の中に持つ",
+    "2. A の共通の手順の形を直す: master_ctx(who, writes) ではなく、材料 access: &Value（s.access と inp から作る 5 本〈conversions・equipgroups・settings_route・sources_write_route・JoinPreview〉も入れる）・me の読み方（Read／Strict）・guard（Option<(method, path)>）・書く前の forget（bool）を持つ型にする。前の段（refused・ui_profile_keys・Plan・needs_python・inp.check）は受け口に残し、後始末（invalidate の条件 2xx／書けば／saved==true／==200／method!=GET と forget・forget_listing・warm）は 1 つの enum で言う。place_route・fs_route（me を closure で渡す）は外す",
+    "3. 共通化の前に、書く前の forget を守る試験を足す（権限の表を書き換えた直後の書く道が新しい権限で決まる）。採点の係の変異（7 か所を外す）で今は 8 本と lib の lot 45 件が全部通るので、足した試験がこの変異で落ちることを確かめ、目録の guards に why と mutation で書く。equip_route（lot.rs:787）は書く前の forget が無い前からの差なので、足すか（答えが替わりうる）残すかを決めて試験に書く",
+    "4. E の札は新しい tokens.css を index.html に足さず、app.css のすでにある :root に置く（CSS の中身は焼いた表で指紋が @BUILD にそろうので焼き直し・nt の取り直しが要らない）。index.html を替える形にするなら --re-source ではなく --scope と Windows の CI 2 回の nt の取り直しを計画に書く",
+    "5. E の確かめに静的な突き合わせを足す: 置き換えは道具で機械的に行い、札を値に戻した CSS が元の CSS と字で同じことを門で見る（:hover・:focus・:active・:disabled の規則の色 141 は撮る状態に出ないので ui-diff では見えない）。ui-diff は --tol 0 で撮る状態の差 0 を見る。数えるのは #hex・rgb/rgba に加えて色の名・hsl も。master.css の data:image/svg の %23… は外す。JS の色は意味の色（注意・弱い文字など）だけを札にし、利用者が選ぶ配色（dashboard-style.js の 6 組・lotlist-pivot-charts.js の COLORS）はデータとして残す",
+    "6. C は記述と内側の名だけ: python の欄（心拍の答え・/api/health・/__desktop/info の python_state・利用状況の印の python・fleet.pythonDown）は消さない（verify.py:94・499・783、master.js:1292〜1297、shell.rs:39 の注が読む）。製品では PythonNow はいつも absent なので、heartbeat・page の python の引数と set_python の書く道は消し、読む側（python_down・fleet）は残す。needs_python（access_write.rs:404）は unreadable の名に。pyfmt・pyjson は名を替えない（Python と同じ字を書く凍った決まりを名が言っている。替えると 391 か所と目録・文書が揺れる）",
+    "7. lot.rs の内蔵の試験を lot/tests.rs へ移すなら、目録の guards の 2 つ（desktop/src/lot.rs#the_first_heartbeat_answer_does_not_depend_on_the_count_it_starts・#removing_the_test_work_stops_the_mirrors）の道を同じ commit で直す",
+    "8. 1 版の中で commit を『門』『A（試験を先に）』『C』『E』『試験の係』に分け、各 commit で check-all --fast を通す（割れの切り分け）。版の最後に --verify --ui と ui-all",
+    "9. measured の数を直す（Python を名指す行 1,720／誤りの記述は句の並びとともに／道は本体 85 種・156 か所・match 16／ほかのファイルが使う公開名 40／A の減る行 150 前後）。B・D の次の版の判断は、この直した数と門の数で行う。H は 86 モジュールのうち 57 が 1 つの輪（pyfmt も中）なので、輪をほどく前に crate 分けを計画に入れない"
+  ],
+  "author_corrections": [
+    "案を作った者の数え違い（採点の係が数え直した。案の数は記録としてそのまま残し、計画はこちらの数で書く）",
+    "Python を名指す本体の行 2,351 → 1,720。#[cfg(test)] の行で本体を切ったが、試験のモジュールの外の試験用の関数や注の数え方が粗かった",
+    "誤りの記述 82 → 数える句で 58〜118 に揺れる。句を道具に固定していなかったので再現できない数だった",
+    "道 264 種 → 206 種（本体だけなら 85 種・156 か所）。試験の中の道の字まで数えていた",
+    "(method, path) の match 17 → 16。ほかのファイルが使う公開名 39 → 40",
+    "『同じ 6 段の受け口 15』→ store_for の行の数で、同じ形は 13。違い（forget の条件 9 通り・guard・me_strict・前の段・後始末）を見落とし、A の共通の手順の形が足りなかった。減る行の見込みも 300〜400 → 150 前後"
+  ],
+  "plan": {
+    "decided": "G に first_fixes 1〜9 を入れた形（62.6 点。合格点 80 に 17.4 点届かない。決まり 2026-11-06 で 1 位に指摘を入れて作る）",
+    "shortfall_why": "点が伸びない主な理由: (1) どの案も効き目が『行が減る・数が減る』で、利用者の手の速さや画面には出ない（視覚化・直感的が低い）。(2) 書く前の forget を守る試験が無く、A の安全が試験で示せない（考えさせないが低い）。(3) E の画素が同じことを撮るだけでは示せない（:hover 等の色 141）",
+    "version": "1 版（3.143.0 の見込み）。commit を 5 つに分け、各 commit で check-all --fast を通す。版の最後に --verify --ui と ui-all",
+    "steps": [
+      {
+        "n": 0,
+        "name": "門（評価関数）を先に",
+        "do": "program/tools/code-metrics.py と tests/test_code_metrics.py と基準 tests/fixtures/code_metrics.json。数えるのは ファイルごと・数え方ごと: 受け口の段の繰り返し・(method,path) の match・誤りの Python の記述（数える句を道具に固定）・150 行以上の関数（Rust・JS）・色の直書き（CSS・JS。色の名と hsl も数え、SVG の %23 と利用者が選ぶ配色のデータは外す）・window の公開名・試験の重なり。増えたら落ち、減ったら同じ commit で基準を下げる（ratchet）。目録 test_catalog.json に道具と守る試験として載せ、変異（数を 1 つ増やすと落ちる）を記録"
+      },
+      {
+        "n": 1,
+        "name": "A 受け口の共通化（試験を先に）",
+        "do": "先に、書く前の forget を守る試験を足し、7 か所の forget を外す変異で落ちることを確かめる（今は外しても 8 本と lib の 45 件が通る）。次に、材料 access・me の読み方（read／strict）・guard の有無・forget の条件・後始末の条件を持つ型で、13 の受け口と、権限の材料を inp から作る 5 本（conversions・equipgroups・settings・sources_write・JoinPreview）をまとめる。place・fs は外す。lot.rs の試験は lot/tests.rs へ移し、目録の guards の 2 件の道を同じ commit で直す"
+      },
+      {
+        "n": 2,
+        "name": "C Python の名残",
+        "do": "誤りの記述を固定した句で 0 に。presence の python の欄は消さない（verify.py・master.js が読む）。製品でいつも absent の heartbeat・page の python の引数と set_python の書く道は消す。needs_python は名だけ替える。pyfmt・pyjson は名を替えず、頭のコメントで『前の版と同じ字を書く決まり』と書く"
+      },
+      {
+        "n": 3,
+        "name": "E 色を札に（画素は同じ）",
+        "do": "札は app.css の今ある :root に置く（index.html を替えない → 焼き直しと Windows の nt の取り直しが要らない）。4 か所に分かれた :root も app.css へ。値はそのまま。門: 札を値に戻した CSS が元の CSS と字で同じ（静的な突き合わせ）＋ ui-check の全部の状態を ui-diff --tol 0。dashboard-style.js の 6 組・グラフの COLORS は札にしない。近い色をまとめるのは画面の改良として別に採点（rule 2026-10-17）"
+      },
+      {
+        "n": 4,
+        "name": "試験の係",
+        "do": "desktop/tests の重なり（cards と dashboards 58・access_write と equip_rows 41 ほか）を tests/common の係へ。焼いた表の問いと答えは替えない"
+      }
+    ],
+    "later": [
+      "B 道の表: 凍った body_routes.json・path_routes.json と表を突き合わせる試験を足す形で、門の数（match 16）を見て次の版で別に採点",
+      "D JS の分け・公開名の登録: index.html を替えるので焼き直しと nt の取り直しが要る。JS の単体の試験を先に足してから別に採点",
+      "H crate 分け: 86 モジュールのうち 57 が 1 つの循環に入り、pyfmt もその中。循環をほどくまで計画に入れない。組み直しの得も小さい（約 6 秒）"
+    ],
+    "open_question": "equip_route（lot.rs:787）は書く道でも書く前の forget をしない（ほかの書く受け口はする）。前からの差で、共通化では今の振る舞いを保って注を書くが、不具合かどうかは利用者に確かめる"
+  }
+}
