@@ -2,7 +2,7 @@
 //!
 //! 1 枚のパネル（本文 {panel}。送った順の木で読む）を確かめ（保存の道と同じ layout_clean::clean_panel。版 3.83.0）、段取り（どのファイルを読むか: lists.rs）をして、集計（pivot.rs の query_many）で数え、
 //! 形に合わせて組み立てる: 設備の分け方（重ねる series・並べる facet・合算 sum）・別のデータを合わせる（link）・合わせた表（board）。
-//! スケジュール（CM3）は版 3.96.0 から窓が係（lists.rs の src_plan_eq → schedule.rs）。窓の束の設定が無い形・係を降りた設定は Python が答える（None）。
+//! スケジュール（CM3）は版 3.96.0 から窓が係（lists.rs の src_plan_eq → schedule.rs）。窓の束の設定が無い形・係を降りた設定は None（答えない。製品では 503）。
 //! 材料（データ元・作業実績の登録・勤務体系・設備の名前・設備グループ・試験の「いま」）は、一覧の設定の答え（lists）で受け取る。
 //! 答えが同じことは desktop/tests/dash_parity.rs が Python の答え（焼いた表 desktop/tests/baked（前の版の答え合わせ役 dash））と突き合わせて確かめる。
 
@@ -266,7 +266,7 @@ struct Parts {
     copying: Vec<Option<crate::mirror::CopyProgress>>,
 }
 
-/// 段取りの答え: Ok(Some) 数える物・Ok(None) Python へ回す（スケジュールを窓が答えない形）・Err 失敗の答え
+/// 段取りの答え: Ok(Some) 数える物・Ok(None) 答えない（スケジュールを窓が答えない形。製品では 503）・Err 失敗の答え
 type Planned = Result<Option<Parts>, Value>;
 
 impl Ctx<'_> {
@@ -544,7 +544,7 @@ impl Ctx<'_> {
         self.now.format("%Y-%m-%d %H:%M:%S").to_string()
     }
 
-    /// 1 つの組みの数 → 答え（Python の _answer）。Ok(None) は Python へ回す
+    /// 1 つの組みの数 → 答え（Python の _answer）。Ok(None) は答えない（製品では 503）
     fn answer(&self, p: &Map<String, Value>) -> Option<Value> {
         let s = |k: &str| s_or(p.get(k));
         let equips = names(p.get("equips"), MAX_EQUIPS);
@@ -1147,7 +1147,7 @@ fn panel_of(body: &[u8]) -> Option<Tree> {
     Some(t.get("panel").filter(|p| layout_clean::truthy(p)).cloned().unwrap_or(empty))
 }
 
-/// 1 枚のパネルの数（本文 {panel}。Python の dashboard_query）。None は Python へ回す（スケジュールを窓が答えない形・読めない本文）
+/// 1 枚のパネルの数（本文 {panel}。Python の dashboard_query）。None は答えない（製品では 503。スケジュールを窓が答えない形・読めない本文）
 /// GET /api/dashboard/sources（前の版の dashboard の dashboard_sources・source_items）: パネルに使えるデータの並びと、作業実績の表示する設備・
 /// 期間の種類・設備グループのまとめ方。材料は一覧の設定の答え（lists）。役割（role）の無い答え（前の版の Python）なら None（答えない（製品では 503））
 pub fn sources_answer(conf: &Conf, periods: &Value) -> Option<Value> {

@@ -640,8 +640,7 @@ fn the_window_draws_the_page_without_python() {
     let lot = Lot::new(work.join("local").join("db_cache"));
     lot.set_bundle(crate::bundle::Builder::new(env));
     let down = || -> Result<Value, String> { Err("中身（Python）が答えません".into()) };
-    // 共有にまだ初期設定・変換表が無く、ほかの PC が長く保存していて窓も最初の版を置けない形: Python が生きていれば 答えない（製品では 503）
-    // （版 3.105.0 から、置ければ窓が置いて描く: 下）
+    // 共有にまだ初期設定・変換表が無く、ほかの PC が長く保存していて窓も最初の版を置けない形（版 3.105.0 から、置ければ窓が置いて描く: 下）
     let lock = share.join("master.lock.json");
     let at = chrono::Local::now();
     std::fs::write(
@@ -652,26 +651,22 @@ fn the_window_draws_the_page_without_python() {
         .to_string(),
     )
     .unwrap();
-    assert!(lot.page(false, &|| "ready").is_none(), "Python が生きていれば、窓が同じに描けない形は Python");
-    // 段 ④（版 3.118.0）: 中身を起こさない窓（absent）も止まった（stopped）と同じに、既定の形に落として描く（採点の first_fixes 3 (d)）
-    let h = lot.page(false, &|| "absent").expect("中身を起こさない窓も、変換表が読めない（錠）形で画面を描く");
-    assert!(String::from_utf8(h.body).unwrap().contains(r#"window.TPA_CONVERSIONS = {"items": [], "revision": null};"#));
-    // Python が答えないときは既定の形に落として窓が描く（画面は開く）
-    let h = lot.page(false, &|| "stopped").expect("Python が答えなくても画面は窓が描く");
+    // 段 ④（版 3.118.0。採点の first_fixes 3 (d)）: 変換表が読めない（錠）形も、既定の形に落として窓が描く（画面は開く）
+    let h = lot.page(false).expect("変換表が読めない（錠）形でも画面を描く");
     let body = String::from_utf8(h.body).unwrap();
     assert!(body.contains(r#"window.TPA_CONVERSIONS = {"items": [], "revision": null};"#), "空の変換表");
     assert!(body.contains(r#""defaults": {}"#), "既定の見せ方");
     let csp = &h.headers.iter().find(|(k, _)| k == "Content-Security-Policy").unwrap().1;
     let nonce = csp.split("nonce-").nth(1).unwrap().split('\'').next().unwrap();
     assert_eq!(body.matches(&format!("nonce=\"{nonce}\"")).count(), 4, "見出しの印と同じ印を 4 つの <script> に");
-    let head = lot.page(true, &|| "stopped").unwrap();
+    let head = lot.page(true).unwrap();
     assert!(head.body.is_empty() && head.headers.iter().any(|(k, v)| k == "Content-Length" && v.parse::<usize>().unwrap() > 1000));
-    // 共有に置けば Python が生きていても窓が描く
+    // 共有に置けば、置いた版で描く
     let doc = json!({"schema": 1, "revision": 4, "rows": []}).to_string();
     for n in ["ui_defaults", "conversions"] {
         std::fs::write(share.join(format!("{n}.json")), &doc).unwrap();
     }
-    assert!(String::from_utf8(lot.page(false, &|| "ready").unwrap().body).unwrap().contains(r#""revision": 4"#));
+    assert!(String::from_utf8(lot.page(false).unwrap().body).unwrap().contains(r#""revision": 4"#));
     // /api/config・ダッシュボードのデータの並びも Python 無しで（束に使うマスタが共有にある形。無ければ Python が最初の版を作るので任せる）
     // 版 3.112.0: 共有にまだ参照先が無くても窓が答える（読むときに最初の版を置く。置けなければ写し・同梱の中身で読む）
     assert_eq!(lot.handle_body_with("GET", "/api/config", "", b"", &down).map(|r| r.0), Some(200), "共有にまだ参照先が無い");
@@ -684,28 +679,22 @@ fn the_window_draws_the_page_without_python() {
     let (_, d) = lot.handle_body_with("GET", "/api/dashboard/sources", "", b"", &down).expect("データの並びは窓");
     assert_eq!(d["items"][0]["key"], "lot");
     assert!(d["periods"]["today"].is_string());
-    // 版 3.105.0: 錠が外れれば、共有にまだ無い初期設定は窓が最初の版を置いて描く（Python が生きていても）
+    // 版 3.105.0: 錠が外れれば、共有にまだ無い初期設定は窓が最初の版を置いて描く
     std::fs::remove_file(&lock).unwrap();
     std::fs::remove_file(share.join("ui_defaults.json")).unwrap();
-    assert!(lot.page(false, &|| "ready").is_some(), "窓が置いて描く");
+    assert!(lot.page(false).is_some(), "窓が置いて描く");
     assert!(share.join("ui_defaults.json").exists(), "初期設定の最初の版を置いた");
-    // 版 3.111.0 の作った後の採点の割れ 4: 束の材料を組めない（配った設定が JSON でない）PC。中身を起こしている最中・起きていれば
-    // Python に描かせ（None。main.rs は起こしている最中なら準備を待ってから描き直す）、止まっているときだけ既定の形で窓が描く
+    // 段 ④（版 3.118.0。採点の first_fixes 3 (a)・verify.py の 4d）: 束の材料を組めない（配った設定が JSON でない）PC でも画面を既定の形で描く
+    // （描かないと、入れ替えた直後の PC が 60 秒で前の版へ戻った）
     let bad = work.join("bad.json");
     std::fs::write(&bad, "{ 壊れた設定").unwrap();
     let program = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("program");
     let env2 = crate::bundle::Env { base: work.join("base"), program, local: work.join("local2"), config: bad, now: None };
     let lot2 = Lot::new(work.join("local2").join("db_cache"));
     lot2.set_bundle(crate::bundle::Builder::new(env2));
-    assert!(lot2.page(false, &|| "starting").is_none(), "起こしている最中は既定の形で描かない（Python を待つ）");
-    assert!(lot2.page_why().starts_with("束の材料"), "{}", lot2.page_why());
-    assert!(lot2.page(false, &|| "ready").is_none(), "起きていれば Python が描く");
-    let h = lot2.page(false, &|| "stopped").expect("止まっていれば窓が既定の形で描く（画面が開き、心拍を送れる）");
+    let h = lot2.page(false).expect("配った設定が JSON でなくても画面を描く（画面が開き、心拍を送れる）");
     assert!(String::from_utf8(h.body).unwrap().contains(r#"window.TPA_CONVERSIONS = {"items": [], "revision": null};"#));
-    // 段 ④（版 3.118.0。採点の first_fixes 3 (a)・verify.py の 4d）: 中身を起こさない窓も、配った設定が JSON でない PC で画面を既定の形で描く
-    // （ready に固定すると None になり、入れ替えた直後の PC が 60 秒で前の版へ戻った）
-    let h = lot2.page(false, &|| "absent").expect("中身を起こさない窓は、配った設定が JSON でなくても画面を描く");
-    assert!(String::from_utf8(h.body).unwrap().contains(r#"window.TPA_CONVERSIONS = {"items": [], "revision": null};"#));
+    assert!(lot2.page_why().starts_with("束の材料") && lot2.page_why().ends_with("（既定の形で描いた）"), "{}", lot2.page_why());
 }
 
 #[test]
@@ -1286,9 +1275,7 @@ fn the_ui_state_forms_python_reads_are_read_and_written_by_the_window() {
     ] {
         let f = local.join("ui_state.json");
         std::fs::write(&f, &text).unwrap();
-        for py in ["ready", "stopped"] {
-            assert!(lot.page(false, &|| py).is_some(), "窓が描く（中身が {py}）: {text:.60}");
-        }
+        assert!(lot.page(false).is_some(), "窓が描く: {text:.60}");
         let (st, got) = lot.handle_body("GET", "/api/ui-state", "", b"").expect("窓が答える");
         let reply = String::from_utf8(crate::held::reply_bytes(&got)).unwrap().replace(' ', "");
         assert_eq!(st, 200);
@@ -2508,7 +2495,7 @@ fn no_source_is_a_reasoned_400_and_a_dead_python_is_left_to_python() {
 #[test]
 fn the_window_answers_the_heartbeat_and_presence() {
     // 版 3.71.0（順 5 の 3 段目）: 心拍・利用状況の 7 本・画面の設定の控えは窓が答える（書き手は窓の 1 つ）。
-    // 中身（Python）が止まっていれば心拍は 503（画面の「接続 ●」を今と同じに）。判定の材料が無いときは 答えない（製品では 503）
+    // 判定の材料が無いときは答えない（製品では 503）。止まった PC の数え（pythonDown）は前の版（3.117.x）の PC が書く印を読む
     let dir = TestWork::new(std::env::temp_dir().join(format!("da-lot-presence-{}", std::process::id())));
     let (share, local) = (dir.join("share"), dir.join("local"));
     for d in [&share, &local, &dir.join("data")] {
@@ -2523,11 +2510,9 @@ fn the_window_answers_the_heartbeat_and_presence() {
     let ask = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": conf.clone()}));
     let lot = Lot::new(local.join("db_cache"));
     lot.presence.set_version("3.71.0");
-    let stopped = || presence::PythonNow { state: "stopped", why: "Python が見つかりません".into() };
-    let ready = presence::PythonNow::ready;
-    // 版 3.111.0: 中身（Python）が止まっていても窓は 200 で答え、様子を添え、利用状況にも書く（前は 503＝「未接続」で書かなかった）
-    let (st, v) = lot.heartbeat_with(&ask, &stopped).unwrap();
-    assert_eq!((st, v["python"]["state"].as_str(), v["revoked"].clone()), (200, Some("stopped"), Value::Null), "{v}");
+    // 窓が生きていれば 200 で答え、中身の様子（いつも absent）を添え、利用状況に書く
+    let (st, v) = lot.heartbeat_with(&ask).unwrap();
+    assert_eq!((st, v["python"]["state"].as_str(), v["revoked"].clone()), (200, Some("absent"), Value::Null), "{v}");
     let mine = share.join("presence_tpa").join("PC-1@boss.json");
     let t0 = Instant::now();
     while !mine.exists() && t0.elapsed() < Duration::from_secs(5) {
@@ -2535,28 +2520,23 @@ fn the_window_answers_the_heartbeat_and_presence() {
     }
     let d: Value = serde_json::from_slice(&std::fs::read(&mine).expect("裏の糸が書く")).unwrap();
     assert_eq!((d["version"].as_str(), d["role"].as_str()), (Some("3.71.0"), Some("開発者")));
-    assert_eq!(d["python"], json!({"state": "stopped", "why": "Python が見つかりません"}), "中身の起きない PC と分かる");
+    assert!(d.get("python").is_none(), "窓は中身の様子を印に書かない（前の版の読み手は起きていると読む）: {d}");
     let (st, v) = lot.handle_body_with("GET", "/api/presence", "", b"", &ask).expect("窓が答える");
-    assert_eq!((st, v["fleet"]["pythonDown"].as_i64()), (200, Some(1)), "{v}");
-    // 起きたら印から外す（WRITE_INTERVAL を待たずに書き直す）
-    lot.presence.set_python(ready());
-    lot.presence.touch("boss", "PC-1", "開発者", "PC-1@boss", true);
-    let d: Value = serde_json::from_slice(&std::fs::read(&mine).unwrap()).unwrap();
-    assert!(d.get("python").is_none(), "起きていれば前の版と同じ形: {d}");
-    let (st, v) = lot.heartbeat_with(&ask, &ready).unwrap();
-    assert_eq!((st, v["revoked"].clone(), v["python"]["state"].as_str()), (200, Value::Null, Some("ready")), "{v}");
-    // 心拍のたびに中身の様子を尋ねる（main.rs の python_now が止まった中身の起こし直しを始める＝心拍が起こし直しの合図）
-    let asked = std::sync::atomic::AtomicUsize::new(0);
-    let counting = || {
-        asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        ready() // 様子を替えない（替えると裏の糸が書き直し、下の使い終わりと競う）
-    };
-    for _ in 0..3 {
-        lot.heartbeat_with(&ask, &counting).unwrap();
+    assert_eq!(
+        (st, v["fleet"]["total"].as_i64(), v["fleet"]["pythonDown"].as_i64(), v["me"].as_str()),
+        (200, Some(1), Some(0), Some("PC-1@boss")),
+        "{v}"
+    );
+    // 前の版（3.117.x）の PC が書いた「中身が止まった」印は、配布の画面の「中身の起きない PC」に数える
+    let mut old_pc = d.clone();
+    for (k, x) in [("key", "PC-9@old"), ("login", "old"), ("pc", "PC-9"), ("version", "3.117.3")] {
+        old_pc[k] = json!(x);
     }
-    assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 3, "心拍 1 回に 1 回");
+    old_pc["python"] = json!({"state": "stopped", "why": "Python が見つかりません"});
+    std::fs::write(share.join("presence_tpa").join("PC-9@old.json"), old_pc.to_string()).unwrap();
     let (st, v) = lot.handle_body_with("GET", "/api/presence", "", b"", &ask).expect("窓が答える");
-    assert_eq!((st, v["fleet"]["total"].as_i64(), v["me"].as_str()), (200, Some(1), Some("PC-1@boss")), "{v}");
+    assert_eq!((st, v["fleet"]["total"].as_i64(), v["fleet"]["pythonDown"].as_i64()), (200, Some(2), Some(1)), "{v}");
+    std::fs::remove_file(share.join("presence_tpa").join("PC-9@old.json")).unwrap();
     let (st, v) = lot.handle_body_with("POST", "/api/ui-state", "", br#"{"changed": {"tpa.a": "1"}}"#, &ask).unwrap();
     assert_eq!((st, v["rev"].as_i64()), (200, Some(1)));
     assert_eq!(lot.handle_body_with("GET", "/api/ui-state", "", b"", &ask).unwrap().1["keys"]["tpa.a"], "1");
@@ -2564,21 +2544,15 @@ fn the_window_answers_the_heartbeat_and_presence() {
     assert!(body_refused(lot.handle_body_with("POST", "/api/ui-state", "", br#"{"x": "\ud800"}"#, &ask)), "対の無い代用字は門が断る");
     lot.leave();
     assert!(!mine.exists(), "使い終わり: いま使っているの印を消す");
-    // 判定の材料（access）が無い前の版の Python: 心拍も利用状況も Python が答える
+    // 判定の材料（access）が無い前の版の Python の束: 心拍も利用状況も答えない（製品では 503）
     let old = || Ok(json!({"source": "", "lists": {"hidden": []}}));
     let lot2 = Lot::new(dir.join("c2").join("db_cache"));
-    assert!(lot2.heartbeat_with(&old, &ready).is_none());
+    assert!(lot2.heartbeat_with(&old).is_none());
     assert!(lot2.handle_body_with("GET", "/api/presence", "", b"", &old).is_none());
-    // 設定を尋ねられないが中身は生きている: Python が答える（書かない）／止まっている: 503
+    // 設定を組めない: 窓は me を決められないので 503。言葉は窓の言葉（中身の言葉を使わない）
     let fail = || Err("x".to_string());
     let lot3 = Lot::new(dir.join("c3").join("db_cache")); // 設定を覚えていない窓
-    assert!(lot3.heartbeat_with(&fail, &ready).is_none());
-    let starting = || presence::PythonNow { state: "starting", why: String::new() };
-    assert!(lot3.heartbeat_with(&fail, &starting).is_none(), "起こしている最中は Python が答える（待つ）");
-    assert_eq!(lot3.heartbeat_with(&fail, &stopped).unwrap().0, 503, "設定を組めず Python も止まっていれば、窓は me を決められない");
-    // 段 ④（版 3.118.0）: 中身を起こさない窓（absent）も同じく 503。言葉は窓の言葉（中身の言葉を使わない）
-    let absent = presence::PythonNow::absent;
-    let (st, v) = lot3.heartbeat_with(&fail, &absent).unwrap();
+    let (st, v) = lot3.heartbeat_with(&fail).unwrap();
     assert_eq!((st, v["kind"].as_str()), (503, Some("window_unanswered")), "{v}");
     assert!(!v["error"].as_str().unwrap().contains("Python"), "{v}");
 }
@@ -2605,13 +2579,12 @@ fn the_first_heartbeat_answer_does_not_depend_on_the_count_it_starts() {
     let lot = Lot::new(local.join("db_cache"));
     lot.presence.set_version("3.133.0");
     lot.presence.set_inline_beat(true);
-    let ready = presence::PythonNow::ready;
-    let (st, v) = lot.heartbeat_with(&ask, &ready).unwrap();
+    let (st, v) = lot.heartbeat_with(&ask).unwrap();
     assert_eq!(st, 200, "{v}");
     assert!(share.join("presence_tpa").join("PC-2@kimi.json").exists(), "この心拍で数え終えている（その場で流した）");
     assert_eq!(v["version"], Value::Null, "最初の心拍の答えは、同じ心拍が立てた数えを読まない（前の心拍までの数えだけ）: {v}");
     // 次の心拍は数え終えた値を読む（WRITE_INTERVAL の内なので裏の糸は立たず、状態は進まない）
-    let (_, v) = lot.heartbeat_with(&ask, &ready).unwrap();
+    let (_, v) = lot.heartbeat_with(&ask).unwrap();
     assert_eq!(v["version"]["latestVersion"].as_str(), Some("3.133.0"), "{v}");
     assert_eq!((v["version"]["myVersion"].as_str(), v["version"]["outdated"].as_bool()), (Some("3.133.0"), Some(false)), "{v}");
 }
@@ -2635,7 +2608,7 @@ fn the_window_without_python_is_not_counted_as_a_stopped_pc() {
     let ask = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": conf.clone()}));
     let lot = Lot::new(local.join("db_cache"));
     lot.presence.set_version("3.118.0");
-    let (st, v) = lot.heartbeat_with(&ask, &presence::PythonNow::absent).unwrap();
+    let (st, v) = lot.heartbeat_with(&ask).unwrap();
     assert_eq!((st, v["python"]["state"].as_str()), (200, Some("absent")), "{v}");
     let mine = share.join("presence_tpa").join("PC-1@boss.json");
     let t0 = Instant::now();

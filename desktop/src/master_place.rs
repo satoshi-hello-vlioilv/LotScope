@@ -528,7 +528,7 @@ fn share_root(store: &Store, server: &str, name: &str, cwd: &Path) -> Option<Val
 
 // ------------------------------------------------------------------ 変える（move）
 
-/// 写すのが止まった（ValueError の理由）か、窓が答えない（答えない（製品では 503））か、書く係が断った（錠など）か
+/// 写すのが止まった（ValueError の理由）か、窓が答えない（製品では 503）か、書く係が断った（錠など）か
 pub enum MoveError {
     Invalid(String),
     Master(MasterError),

@@ -6,7 +6,6 @@
   "js_color": 243,
   "long_fn_js": 7,
   "long_fn_rs": 12,
-  "python_stale": 26,
   "route_match": 17,
   "test_dup": 923,
   "window_global": 47
@@ -68,14 +67,6 @@
    "desktop/src/operation.rs": 1,
    "desktop/src/pivot.rs": 1,
    "desktop/src/worklog_write.rs": 1
-  },
-  "python_stale": {
-   "desktop/src/access_write.rs": 1,
-   "desktop/src/dashboard.rs": 4,
-   "desktop/src/lists.rs": 1,
-   "desktop/src/lot.rs": 18,
-   "desktop/src/main.rs": 1,
-   "desktop/src/shell.rs": 1
   },
   "route_match": {
    "desktop/src/access.rs": 1,
