@@ -791,6 +791,14 @@
     "ci:ci.yml:test（Python・道具と台本"
    ]
   },
+  "program/tests/test_code_metrics.py": {
+   "kind": "守る",
+   "runs": [
+    "py-tests",
+    "check-all:py-tests",
+    "ci:ci.yml:test（Python・道具と台本"
+   ]
+  },
   "program/tests/test_fakes_serve.py": {
    "kind": "守る",
    "runs": [
@@ -921,6 +929,12 @@
    "runs": [
     "check-all:ci-shape",
     "manual:CLAUDE.md"
+   ]
+  },
+  "program/tools/code-metrics.py": {
+   "kind": "道具",
+   "runs": [
+    "used-by:program/tests/test_code_metrics.py"
    ]
   },
   "program/tools/conv-plan-check.mjs": {
