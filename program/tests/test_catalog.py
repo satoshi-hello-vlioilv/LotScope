@@ -68,13 +68,13 @@ class Catalog(unittest.TestCase):
         """guards（版 3.133.0。ファイルの中の試験で変異を確かめた物）は、関数がファイルにあり why と変異の記録を持つ。
         変異: 関数の名を無い名にする・変異の記録を消すと落ちる"""
         guards = self.cat.get("guards", {})
-        self.assertIn("desktop/src/lot.rs#the_first_heartbeat_answer_does_not_depend_on_the_count_it_starts", guards)
+        self.assertIn("desktop/src/lot/tests.rs#the_first_heartbeat_answer_does_not_depend_on_the_count_it_starts", guards)
         g = next(iter(guards))
         cat = copy.deepcopy(self.cat)
-        cat["guards"]["desktop/src/lot.rs#無い試験"] = cat["guards"][g]
+        cat["guards"]["desktop/src/lot/tests.rs#無い試験"] = cat["guards"][g]
         cat["guards"][g] = dict(cat["guards"][g], mutation="")
         bad = self.check(cat)
-        self.assertIn("guards の desktop/src/lot.rs#無い試験: 試験の関数がファイルに無い", bad)
+        self.assertIn("guards の desktop/src/lot/tests.rs#無い試験: 試験の関数がファイルに無い", bad)
         self.assertIn(f"guards の {g}: why と変異の記録（どの割れでどの本が落ちたか）が無い", bad)
 
     def test_the_claude_index_is_made_from_the_same_source(self):

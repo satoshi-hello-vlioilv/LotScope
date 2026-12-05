@@ -274,7 +274,7 @@
     const a = applied()[S.target], s = std(), cur = a && S.list ? S.list.items.find((x) => String(x.id) === String(a.id)) : null;
     const name = cur ? (S.differs ? `${cur.name}（直した）` : cur.name) : "自分で直した";
     const badge = s && S.differs ? '<span class="vw-diffb" title="開発者の標準と違います">標準と違う</span>' : s && cur && String(cur.id) === String(s.id) ? '<span class="vw-starb" aria-label="標準">★</span>' : "";
-    // 版 3.130.0（採点 2026-12-polish130 の built の勧め c）: 読めない・この表では使えないときは「…」のままにせず、言葉で言う（仕掛・足したデータ元の表は見方の対象外）
+    // 版 3.130.0（採点「版 3.130.0 の仕上げ」（program/docs/SCORING_RECORDS.md の行） の built の勧め c）: 読めない・この表では使えないときは「…」のままにせず、言葉で言う（仕掛・足したデータ元の表は見方の対象外）
     const now = S.list ? name : S.err === "off" ? "対象外" : S.err ? "読めません" : "…";
     btn.innerHTML = `<span class="vw-key">見方</span><b class="vw-now${S.err ? " is-off" : ""}">${esc(now)}</b>${badge}<i class="hd-caret" aria-hidden="true">▾</i>`;
     if (S.err) { btn.title = S.err === "off" ? `見方は品質データ・作業実績の一覧で使えます（この表は対象外）。面の下の段の「表示の設定 ▾」「書式 ▾」は使えます` : `見方を読めませんでした: ${S.err}`; return; }
@@ -315,7 +315,7 @@
   function listHtml() {
     const L = S.list, items = (L && L.items) || [];
     const groups = SCOPE().ORDER.slice().reverse().map((k) => { const xs = items.filter((x) => x.scope === k); return xs.length ? `<div class="vw-g">${SCOPE().head(k)}${xs.map(row).join("")}</div>` : ""; }).join("");
-    // 版 3.131.0（採点 2026-12-polish130 の built_2 の勧め 1）: 対象外の表では頭の説明を出さず（理由と同じことを 2 度言わない）、
+    // 版 3.131.0（採点「版 3.130.0 の仕上げ」（program/docs/SCORING_RECORDS.md の行） の built_2 の勧め 1）: 対象外の表では頭の説明を出さず（理由と同じことを 2 度言わない）、
     // 理由を 2 文 2 行（文ごとに 1 行。★ 標準を消す確かめの段と同じ形）にする
     const off = !L && S.err === "off";
     return `<div class="vw-head"><b>見方</b>${off ? "" : "<small>表示列・計算列・ルール・変換表の当て方・並べ替えのまとまり。条件は「プリセット」へ</small>"}</div>`

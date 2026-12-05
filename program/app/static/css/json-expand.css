@@ -1,20 +1,20 @@
 /* JSON の列を分ける窓（版 3.120.0。js/json-expand.js） */
 .jx-back{position:fixed;inset:0;background:rgba(16,28,44,.38);z-index:8990}
 .jx{position:fixed;z-index:9000;left:50%;top:50%;transform:translate(-50%,-50%);width:min(1240px,calc(100vw - 32px));max-height:calc(100vh - 24px);display:flex;flex-direction:column;background:var(--surface);border-radius:12px;box-shadow:0 16px 40px rgba(20,35,55,.3);overflow:hidden;color:var(--ink);font-size:13.5px}
-.jx-h{display:flex;align-items:center;gap:12px;padding:10px 18px;background:#1e3a57;color:#fff;min-width:0}
+.jx-h{display:flex;align-items:center;gap:12px;padding:10px 18px;background:#1e3a57;color:var(--on-fill);min-width:0}
 .jx-h b{font-size:17px;white-space:nowrap}
 .jx-h small{font-size:12.5px;color:#d6e2ee;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .jx-sp{flex:1}
-.jx-x{border:0;background:none;color:#fff;font-size:22px;line-height:1;cursor:pointer;padding:0 4px}
+.jx-x{border:0;background:none;color:var(--on-fill);font-size:22px;line-height:1;cursor:pointer;padding:0 4px}
 .jx-bases{display:inline-flex;border:1px solid rgba(255,255,255,.45);border-radius:8px;overflow:hidden;flex:none}
-.jx-bases button{border:0;border-right:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:13px;padding:3px 12px;cursor:pointer;white-space:nowrap}
+.jx-bases button{border:0;border-right:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.08);color:var(--on-fill);font:inherit;font-size:13px;padding:3px 12px;cursor:pointer;white-space:nowrap}
 .jx-bases button:last-child{border-right:0}
 .jx-bases button.is-on{background:#fff;color:#1e3a57;font-weight:700}
 .jx-body{display:grid;grid-template-columns:minmax(0,0.9fr) minmax(0,1.1fr) minmax(0,1.1fr);overflow:auto;min-height:0}
 .jx-body section{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-right:1px solid var(--line);min-width:0}
 .jx-body section:last-child{border-right:0}
 .jx-body h5{margin:0;font-size:14px;display:flex;gap:7px;align-items:center}
-.jx-body h5 i{font-style:normal;display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#2d5f9e;color:#fff;font-size:12px}
+.jx-body h5 i{font-style:normal;display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#2d5f9e;color:var(--on-fill);font-size:12px}
 .jx-body h5 .wait-spin{width:12px;height:12px;background:none}
 .jx-cols{display:flex;flex-direction:column;gap:5px}
 .jx-col{display:flex;flex-direction:column;gap:3px;text-align:left;border:1px solid #d7e1ec;border-radius:8px;background:var(--surface);padding:6px 9px;font:inherit;font-size:13.5px;cursor:pointer;min-width:0;color:var(--ink)}
@@ -37,14 +37,14 @@
 .jx-pat em{font-style:normal;font-size:13px;font-weight:700;display:flex;flex-direction:column;align-items:flex-end;white-space:nowrap;flex:none}
 .jx-pat em small{font-size:11.5px;font-weight:400;color:#4c5864}
 .jx-pat.is-fit em{color:#1d6b3a}
-.jx-pb .jx-rec{font-style:normal;font-size:11px;font-weight:700;color:#fff;background:#1d7a44;border-radius:9px;padding:0 7px;line-height:18px}
+.jx-pb .jx-rec{font-style:normal;font-size:11px;font-weight:700;color:var(--on-fill);background:#1d7a44;border-radius:9px;padding:0 7px;line-height:18px}
 .jx-names{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:13px}
 .jx-names label{display:flex;align-items:center;gap:6px;white-space:nowrap}
 .jx-names input{width:110px;padding:3px 7px;border:1px solid #cfd9e4;border-radius:6px;font:inherit}
 .jx-names .jx-path input{width:96px}
 .jx-km{font-size:12.5px;color:#4c5864;display:flex;flex-wrap:wrap;gap:4px;align-items:center}
 .jx-miss{border:1px solid #e1c2bd;background:#fdf3f1;color:#8a2a1f;border-radius:10px;padding:0 8px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;line-height:20px}
-.jx-miss.is-on{background:#8a2a1f;color:#fff;border-color:#8a2a1f}
+.jx-miss.is-on{background:#8a2a1f;color:var(--on-fill);border-color:#8a2a1f}
 .jx-prev{border-collapse:collapse;font-size:12.5px;width:100%;table-layout:fixed}
 .jx-prev th{background:#eef3f8;color:#2b3947;font-weight:700;text-align:left;padding:3px 8px;border-bottom:1px solid #cfd9e4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .jx-prev th small{font-weight:400;color:#4c5864;margin-left:5px;font-size:11.5px}
@@ -55,7 +55,7 @@
 .jx-prev tr.is-first td{border-top:2px solid #c3d2e3}
 .jx-prev tr.jx-moreline td,.jx-prev tr.jx-cap td{color:#4c5864;font-size:12px;white-space:normal}
 .jx-prev tr.jx-cap td{background:#fdf3f1;color:#8a2a1f;font-weight:700}
-.jx-null{color:#8995a0;font-size:11.5px}
+.jx-null{color:var(--faint);font-size:11.5px}
 .jx-iss{display:flex;flex-direction:column;gap:3px;font-size:13px;padding:7px 10px;border-radius:8px;background:#f6f8fb;border:1px solid #dde5ee}
 .jx-ok{color:#1d6b3a;font-weight:700}.jx-mute{color:#4c5864}.jx-ng{color:#8a2a1f}.jx-err{color:#8a2a1f}
 .jx-issues{margin:2px 0 0;padding:0 0 0 14px;display:flex;flex-direction:column;gap:2px;font-size:12.5px;color:#6b3b33}

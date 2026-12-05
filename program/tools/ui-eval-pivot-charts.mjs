@@ -5,6 +5,7 @@
 // ② グラフの形の面: 目的の行 6 つに全部の形（登録 DEFS の数。版 3.39.0 で 24）・いまの形が押されている・向くの印（日の段に ロット数＋重量の合計 → 折れ線は向く・縦棒は向かない）。
 //    もう一度押すと閉じる（外を押したとして閉じ、同じ押しでまた開く、を起こさない）
 // ③ 組み込みの組み方（共通デフォルト）を作業実績・品質異常で 1 つずつ当てる → どれも描ける（描けない案内が出ない）・形のボタンの名前が替わる
+//    組み込みに無い形は、いまの組みに向けば描け、向かなければ描くか描けない理由を出す（長期推移・設備の実力は日付の段が要る。版 3.143.0 で評価関数を合わせた）
 // ④ グラフの数と表の数を突き合わせる: パレート図（大きい順・値＝表・累積の最後が 100%）／ドーナツ（真ん中＝総計・割合の和 100%）／
 //    ヒートマップ（升の数＝行×列・値＝表）／管理図（中心線＝表の値の平均・UCL−CL＝3×移動範囲の平均÷1.128）／
 //    箱ひげ図（箱の数＝表の行・箱の平均＝表の平均）／散布図（点の数・相関係数＝表の 2 つの値から数え直した r）／積み上げ（凡例＝表の列）
@@ -97,10 +98,18 @@ try {
   await applyBuiltin(p, "few-pair");
   const rest = [];
   for (const k of (await p.evaluate(() => window.LotListPivotCharts.DEFS.map((x) => x.k))).filter((k) => !charts.has(k) && k !== "none")) {
+    // 選ぶ前のいまの組みに、その形が向くか（形の面の「向く」の印＝登録の fit）
+    await p.click("#llPvChartBtn"); await p.waitForSelector("#llPvChartPop .pv-cbtn");
+    const fit = await p.$eval(`#llPvChartPop .pv-cbtn[data-pv-chart="${k}"]`, (b) => !!b.querySelector(".pv-fit"));
+    await p.click("#llPvChartBtn"); await sleep(200);
     await pickChart(p, k); await idle(p);
-    rest.push(await p.evaluate((kk) => ({ k: kk, svg: !!document.querySelector("#llPvChart svg[role=img]"), empty: document.querySelector("#llPvChart .pv-cempty")?.textContent || "" }), k));
+    rest.push(await p.evaluate(({ kk, fit }) => ({ k: kk, fit, svg: !!document.querySelector("#llPvChart svg[role=img]"), empty: document.querySelector("#llPvChart .pv-cempty")?.textContent || "" }), { kk: k, fit }));
   }
-  check(`組み込みに無い形（${rest.map((x) => x.k).join("・")}）も描ける`, rest.length >= 3 && rest.every((x) => x.svg && !x.empty), rest);
+  // 向く形は描ける。向かない形（長期推移・設備の実力は日付の段が要る。版 3.136.0）は、描くか、描けない理由を出す（空の枠にしない）
+  const restBad = rest.filter((x) => (x.fit ? !x.svg || x.empty : !x.svg && !x.empty.trim()));
+  const restDrawn = rest.filter((x) => x.svg && !x.empty);
+  check(`組み込みに無い形（${rest.map((x) => x.k).join("・")}）は、向けば描け、向かなければ描くか理由を出す（描けた ${restDrawn.length}・理由 ${rest.length - restDrawn.length}）`,
+    rest.length >= 3 && !restBad.length && restDrawn.length >= rest.length - 3, restBad.length ? restBad : rest);
   // ④ グラフの数と表の数（作業実績）
   await toSrc(p, "#tabWork");
   await applyBuiltin(p, "pareto");

@@ -314,9 +314,9 @@ pub fn online_in(master_dir: &Path, now: NaiveDateTime) -> Option<Vec<Value>> {
     Some(seen.into_iter().map(|(pc, login)| json!({"pc": pc, "login": login})).collect())
 }
 
-/// 中身（Python）の様子（版 3.111.0。心拍の答えの python と、利用状況のいま使っているの印に書く物）。
-/// state は ready・starting・stopped（/api/health と同じ字）・absent（版 3.118.0。窓が中身を起こさない＝製品の形。窓の決めは stopped と同じ
-/// 〈without_python〉だが、利用状況の印・画面の帯・配布の画面の「中身の起きない PC」には出さない）。why は止まった理由の短い字
+/// 中身（Python）の様子（版 3.111.0。心拍の答え・/api/health・/__desktop/info の python。前の版の画面・配布の画面・CI が読む）。
+/// 版 3.119.0 から窓は中身を起こさないので、製品ではいつも absent（版 3.143.0 で置く口〈set_python〉・印に書く形〈mark〉・ready を消した）。
+/// 利用状況の印には書かない（版 3.117.x の配布の画面・画面は「書かない＝起きている」と読む）。止まった PC の数え（python_down）は前の版の PC が書く印を読む
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PythonNow {
     pub state: &'static str,
@@ -324,24 +324,10 @@ pub struct PythonNow {
 }
 
 impl PythonNow {
-    pub fn ready() -> PythonNow {
-        PythonNow { state: "ready", why: String::new() }
-    }
     /// 窓が中身を起こさない（版 3.118.0。段 ④）
     pub fn absent() -> PythonNow {
         PythonNow { state: "absent", why: String::new() }
     }
-    /// 利用状況に書く形（起きていれば書かない＝前の版の印と同じ形。Python が書く印もこの形）。absent も書かない（前の版の画面・配布の画面は
-    /// 「書かない＝起きている」と読む。書けば版 3.117.x の配布の画面が新しい版の PC を「中身の起きない PC」と数える）
-    fn mark(&self) -> Option<Value> {
-        (!self.state.is_empty() && self.state != "ready" && self.state != "absent")
-            .then(|| json!({"state": self.state, "why": self.why.chars().take(200).collect::<String>()}))
-    }
-}
-
-/// 中身に頼れない様子か（版 3.118.0。止まった stopped と起こさない absent: 窓が既定の形で答える・心拍が 503 で断る所の 1 か所の決め）
-pub fn without_python(state: &str) -> bool {
-    matches!(state, "stopped" | "absent")
 }
 
 /// いま使っている PC の印の python が「止まっている」か（配布の画面の「中身の起きない PC」。Python の presence._python_down と同じ）
@@ -363,8 +349,6 @@ pub fn beating_under(dir: &Path) -> bool {
 
 pub struct Presence {
     clock: Clock,
-    /// 中身（Python）の様子（心拍のたびに置く。版 3.111.0）
-    python: Mutex<PythonNow>,
     local_root: PathBuf,
     dir: Mutex<Option<PathBuf>>,
     st: Mutex<State>,
@@ -385,7 +369,6 @@ impl Presence {
     pub fn new(local_root: PathBuf, clock: Clock) -> Presence {
         Presence {
             clock,
-            python: Mutex::new(PythonNow::ready()),
             local_root,
             dir: Mutex::default(),
             st: Mutex::default(),
@@ -416,15 +399,6 @@ impl Presence {
             *self.version.lock().unwrap() = v;
         }
         self.version.lock().unwrap().clone()
-    }
-
-    /// 中身（Python）の様子を置く（心拍のたびに。次に書くいま使っているの印に入る）
-    pub fn set_python(&self, now: PythonNow) {
-        let mut cur = self.python.lock().unwrap();
-        if cur.state != now.state {
-            *self.last_write.lock().unwrap() = 0.0; // 様子が替わったら、次の心拍で WRITE_INTERVAL を待たずに書き直す
-        }
-        *cur = now;
     }
 
     /// 置き場（一覧の設定の access.place.presence。マスタの置き場が移れば付いてくる）
@@ -751,10 +725,6 @@ impl Presence {
         }
         let mut doc = json!({"key": key, "login": login, "pc": pc, "role": role, "version": self.app_version(),
                              "since": st.since, "at": now_s});
-        // 中身（Python）が起きていなければ様子を添える（版 3.111.0。配る人が「中身の起きない PC」を数える。前の版の読み手は知らない鍵を読まない）
-        if let Some(py) = self.python.lock().unwrap().mark() {
-            doc["python"] = py;
-        }
         // 窓が答えられなかった回数（版 3.118.0。採点の first_fixes 8: 形の名前と回数だけ。1 度も無ければ鍵を書かない。前の版の読み手は知らない鍵を
         // 読まない）。配る人が共有の利用状況で「段 ⑤ に進む前に、現場で 0 か」を見る材料
         if let Some(u) = crate::delegate::unanswered() {
@@ -961,10 +931,10 @@ impl Presence {
         json!({"version": self.version_notice(me["flags"]["role"].as_str().unwrap_or("")), "revoked": me["revoked"]})
     }
 
-    /// 心拍の答え（窓。版 3.111.0）: answer に中身（Python）の様子を添える
+    /// 心拍の答え（窓。版 3.111.0）: answer に中身（Python）の様子（いつも absent。前の版の画面が読む）を添える
     pub fn answer_with_python(&self, me: &Value) -> Value {
         let mut v = self.answer(me);
-        let py = self.python.lock().unwrap().clone();
+        let py = PythonNow::absent();
         v["python"] = json!({"state": py.state, "why": py.why});
         v
     }
@@ -1065,7 +1035,7 @@ impl Presence {
         let caps = me["caps"].clone();
         let deny = |what: String| Some((403, json!({"error": what, "kind": "forbidden"})));
         let body = || -> Option<Map<String, Value>> {
-            if crate::access_write::needs_python(body) {
+            if crate::master_rows::unreadable(body) {
                 return None;
             }
             match serde_json::from_slice::<Value>(body).ok().filter(truthy) {
@@ -1287,7 +1257,7 @@ pub mod ui_state {
     /// 版 3.113.0（採点の指摘 3）: 版は桁のまま +1（Python の int と同じ字）、控えの対の無い代用字は \udXXX の字のまま書き戻す
     /// （Python も同じに直した: 前は大きさを数える encode("utf-8") の UnicodeEncodeError で 400 になり、以後どの設定も控えに入らなかった）
     pub fn post(local_root: &Path, body: &[u8]) -> Option<(u16, Value)> {
-        if crate::access_write::needs_python(body) {
+        if crate::master_rows::unreadable(body) {
             return None;
         }
         let b: Value = serde_json::from_slice(body).ok().filter(truthy).unwrap_or(json!({}));

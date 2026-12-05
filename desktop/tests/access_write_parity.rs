@@ -7,9 +7,9 @@ mod common;
 
 use da_core::access;
 use da_core::access_write::{handle, route_of};
-use da_core::master_store::{Config, Store};
+use da_core::master_store::Store;
 use serde_json::{json, Map, Value};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 /// 時刻を伏せる（比べるのは形と中身）。断る言葉の中の「（年-月-日 時:分）」も伏せる（Python が答えを作った分と、窓が答えた分が
 /// 分の境をまたぐと字が違う。CI で 02:58 と 02:59 に分かれて落ちた）
@@ -29,24 +29,6 @@ fn norm(v: &Value) -> Value {
         Value::Array(a) => Value::Array(a.iter().map(norm).collect()),
         _ => v.clone(),
     }
-}
-
-fn store_of(conf: &Value, who: &Value) -> Store {
-    let p = &conf["place"];
-    let path = |k: &str| p[k].as_str().filter(|s| !s.is_empty()).map(PathBuf::from);
-    let cache = path("cache").unwrap();
-    Store::new(Config {
-        data: path("data").unwrap(),
-        defaults: path("defaults").unwrap(),
-        share_dir: path("shareDir"),
-        shared: p["shared"].as_array().unwrap().iter().map(|x| x.as_str().unwrap().to_string()).collect(),
-        local_root: cache.parent().unwrap().to_path_buf(),
-        cache,
-        pc: who["pc"].as_str().unwrap_or("").into(),
-        login: who["login"].as_str().unwrap_or("").into(),
-        role: "rs".into(),
-        lock_ttl: 20.0,
-    })
 }
 
 /// 窓の道: 門番を通してから受ける（Lot と同じ順）
@@ -107,7 +89,7 @@ fn access_writes_match_python() {
     for sc in oracle["scenarios"].as_array().unwrap() {
         let name = sc["name"].as_str().unwrap();
         // 窓の読み（access::Place）が共有にまだ無いマスタを読むときに種をまく係として覚えさせる（版 3.105.0。本物の窓は Lot::store_for）
-        let store = std::sync::Arc::new(store_of(&sc["conf"], &sc["storeWho"]));
+        let store = std::sync::Arc::new(common::store_parity::store_of(&sc["conf"], &sc["storeWho"]));
         da_core::master_store::remember_seeder(&store);
         for (i, st) in sc["steps"].as_array().unwrap().iter().enumerate() {
             steps += 1;
@@ -150,24 +132,7 @@ fn access_writes_match_python() {
         }
         // 終わった後のファイル: 共有と data/ は同じ。写しは窓が書いた物だけ（Python は読むたびに写しを取り直す）が Python と同じ
         let fr = files(Path::new(sc["rs"].as_str().unwrap()));
-        let fkey = format!("{name} ファイル");
-        let fp = bk.want(&fkey);
-        bk.note_files(&fkey, &Value::Object(fr.clone()));
-        let fp = bk.s(&fp).as_object().cloned().unwrap_or_default();
-        let fr: Map<String, Value> = bk.s(&Value::Object(fr)).as_object().cloned().unwrap();
-        for (k, v) in &fr {
-            if k.ends_with(".lock.json") || k.contains(".tmp") || k.contains(".gone") {
-                bad.push(format!("{name}: 窓が残した {k}"));
-            }
-            if let Some(d) = common::diff(fp.get(k).unwrap_or(&Value::Null), v, k) {
-                bad.push(format!("{name}: ファイル {d}"));
-            }
-        }
-        for k in fp.keys().filter(|k| !k.starts_with("local/")) {
-            if !fr.contains_key(k) {
-                bad.push(format!("{name}: 窓に無いファイル {k}"));
-            }
-        }
+        common::store_parity::check_files(&mut bk, name, fr, &mut bad);
     }
     // 版 3.105.0: 任せた歩の下限は置かない（任せる歩は 0 へ減らしていく数で、減らすたびに落ちる。任せるはずの歩を窓が答えないことは歩ごとの確かめが、上限は予算〈common::check_budget〉が見る）
     assert!(steps >= 50, "歩が少ない: {steps}・{delegated}");

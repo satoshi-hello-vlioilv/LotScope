@@ -251,7 +251,7 @@ try {
     await p.click("#llViewsBtn"); await sleep(600);
     const wp = await p.evaluate(() => { const el = document.querySelector("#llViewsPanel"); return el && { msg: el.querySelector(".vw-empty")?.textContent || "", prof: !!el.querySelector("#llProfileBtn"), fmt: !!el.querySelector("#llFormatBtn"), save: !!el.querySelector('[data-vw-act="save"]') }; });
     check(`⑬ ${v}: 仕掛で開いた面に「対象外」の理由・表示の設定 ▾・書式 ▾ があり、置くボタンは無い`, !!wp && /対象外/.test(wp.msg) && wp.prof && wp.fmt && !wp.save, wp);
-    // ⑭（版 3.131.0。採点 2026-12-polish130 の built_2 の勧め 1）: 対象外の面は頭の説明（small）を出さず、理由は 2 文で文ごとに 1 行（語の途中で折れない）・面に収まる
+    // ⑭（版 3.131.0。採点「版 3.130.0 の仕上げ」（program/docs/SCORING_RECORDS.md の行） の built_2 の勧め 1）: 対象外の面は頭の説明（small）を出さず、理由は 2 文で文ごとに 1 行（語の途中で折れない）・面に収まる
     const wo = await p.evaluate(() => { const el = document.querySelector("#llViewsPanel"); if (!el) return null; const q = el.getBoundingClientRect();
       const rows = (x) => { const w = document.createTreeWalker(x, NodeFilter.SHOW_TEXT), cs = []; let t; while ((t = w.nextNode())) { if (!t.textContent.trim()) continue; const rg = document.createRange(); rg.selectNodeContents(t); for (const r of rg.getClientRects()) if (r.width > 0) cs.push((r.top + r.bottom) / 2); }
         cs.sort((a, b) => a - b); return cs.reduce((n, c, i) => n + (i && c - cs[i - 1] > 6 ? 1 : 0), cs.length ? 1 : 0); };

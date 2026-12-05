@@ -35,12 +35,11 @@ fn query_for(path: &str) -> &'static str {
 
 /// main.rs の native と同じ順に当てる → 窓が答えたか（None は窓が答えない＝製品では 503）
 fn ask(lot: &Lot, m: &str, path: &str, q: &str) -> Option<(u16, Value)> {
-    let py = || "stopped";
     match (m, path) {
-        ("GET", "/") => lot.page(false, &py).map(|_| (200, json!("page"))),
+        ("GET", "/") => lot.page(false).map(|_| (200, json!("page"))),
         // main.rs の native が答える（src/small_reads.rs・health・調べる道具の画面）
         ("GET", "/api/build" | "/api/changelog" | "/api/health" | "/lotdsp-link") => Some((200, json!("native"))),
-        ("POST", "/api/heartbeat") => lot.heartbeat(&|| da_core::presence::PythonNow { state: "stopped", why: "試験".into() }),
+        ("POST", "/api/heartbeat") => lot.heartbeat(),
         ("GET", "/api/access/me" | "/api/masters/access") => lot.access_read(m, path),
         ("GET", "/api/sources") => lot.sources_list(),
         _ => lot.handle_body(m, path, q, b"{}"),

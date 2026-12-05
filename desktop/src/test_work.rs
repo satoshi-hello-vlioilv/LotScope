@@ -245,8 +245,11 @@ mod tests {
     /// 片づけの係を使わない試験の作業場所が lib・exe の試験に無い（漏れない形の見張り）: 試験の mod の temp_dir() は TestWork::new の中だけ
     #[test]
     fn the_tests_make_their_work_with_this_keeper() {
-        for (name, text) in [("src/lot.rs", include_str!("lot.rs")), ("src/main.rs", include_str!("main.rs"))] {
-            let tests = &text[text.find("mod tests {").unwrap_or_else(|| panic!("{name}: 試験の mod"))..];
+        // 試験の mod を中に書く物は mod tests { より下、mod tests; で別のファイルにした物（版 3.143.0 の lot/tests.rs）は全部
+        let inline = |name: &'static str, text: &'static str| {
+            (name, &text[text.find("mod tests {").unwrap_or_else(|| panic!("{name}: 試験の mod"))..])
+        };
+        for (name, tests) in [inline("src/main.rs", include_str!("main.rs")), ("src/lot/tests.rs", include_str!("lot/tests.rs"))] {
             let bare: Vec<&str> = tests.lines().filter(|l| l.contains("temp_dir()") && !l.contains("TestWork::new(")).collect();
             assert!(bare.is_empty(), "{name}: 片づけの係（TestWork）を通らない作業場所: {bare:#?}");
         }

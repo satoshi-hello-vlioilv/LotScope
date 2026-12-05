@@ -197,6 +197,12 @@
     "used-by:desktop/tests/common.rs"
    ]
   },
+  "desktop/tests/common/store_parity.rs": {
+   "kind": "作り物",
+   "runs": [
+    "used-by:desktop/tests/common.rs"
+   ]
+  },
   "desktop/tests/conv_backup_cases.rs": {
    "kind": "守る",
    "runs": [
@@ -791,6 +797,14 @@
     "ci:ci.yml:test（Python・道具と台本"
    ]
   },
+  "program/tests/test_code_metrics.py": {
+   "kind": "守る",
+   "runs": [
+    "py-tests",
+    "check-all:py-tests",
+    "ci:ci.yml:test（Python・道具と台本"
+   ]
+  },
   "program/tests/test_fakes_serve.py": {
    "kind": "守る",
    "runs": [
@@ -921,6 +935,12 @@
    "runs": [
     "check-all:ci-shape",
     "manual:CLAUDE.md"
+   ]
+  },
+  "program/tools/code-metrics.py": {
+   "kind": "道具",
+   "runs": [
+    "used-by:program/tests/test_code_metrics.py"
    ]
   },
   "program/tools/conv-plan-check.mjs": {
@@ -1654,7 +1674,7 @@
   }
  },
  "guards": {
-  "desktop/src/lot.rs#the_first_heartbeat_answer_does_not_depend_on_the_count_it_starts": {
+  "desktop/src/lot/tests.rs#the_first_heartbeat_answer_does_not_depend_on_the_count_it_starts": {
    "why": "版 3.133.0: 心拍の答えの version が、同じ心拍が立てた裏の糸の数えとの競争で null か値かに揺れた（bin:LotScope の the_dev_server_route_answers_like_the_product_router が 8 本の CPU 負荷・4 コアで約 35% 落ちた）。答えを作ってから裏の糸を立てる順を守る（試験だけの口 set_inline_beat で裏の糸をその場で流し、決まった形で見る）",
    "mutation": "版 3.133.0 に流した: lot.rs の Lot::heartbeat を前の順（beat_async → answer_with_python）に戻す → lib の lot::tests::the_first_heartbeat_answer_does_not_depend_on_the_count_it_starts が 3 回流して 3 回とも FAILED（最初の心拍の version に latestVersion の値が入る）"
   },
@@ -1662,7 +1682,7 @@
    "why": "版 3.133.0 の作った後の採点の割れ 1: 製品の振り分けと開発用サーバーの本文の書いた時刻（updated_at）は、秒の境の揺れ（差が 2 秒以内）だけを揃えて比べ、日付・時・時差のずれや 2 秒より大きい差は食い違いとして落とす（前は時刻を丸ごと伏せ、ずれが見えなかった）",
    "mutation": "版 3.133.0 に流した: main.rs の settle_at の差の確かめ（(a - b).abs() <= 2）を外していつも揃える形にする → bin:LotScope の tests::the_dev_server_route_answers_like_the_product_router が FAILED（本の頭の『3 秒の差は揃えず落とす』の確かめで落ちる）"
   },
-  "desktop/src/lot.rs#removing_the_test_work_stops_the_mirrors": {
+  "desktop/src/lot/tests.rs#removing_the_test_work_stops_the_mirrors": {
    "why": "版 3.134.0: 写しの係（mirror.rs の DbMirror）の裏の糸に止める口が無く、試験が作業場所を消した後も、周回の終わりの <キー>.state.json の書き込み（write_json_atomic の create_dir_all）が db_cache を作り直し、通った回も /tmp/da-lot-* などを残した。試験の片づけ（Lot::remove_test_work と、lib・exe・突き合わせの試験が使う 1 つの片づけの係 desktop/src/test_work.rs の TestWork〈mirror::stop_under〉）が止める印を立て、糸の終わりを待ってから消す。印を見るのは周回の頭・refresh の頭・record（試験は wake で次の周回を起こし、周回と同じ道の refresh をその場で通すので、眠って待たない）",
    "mutation": "版 3.134.0 に流した: mirror.rs の DbMirror::is_stopped をいつも false にする（止める印を見ない前の形）→ lib の lot::tests::removing_the_test_work_stops_the_mirrors が 3 回流して 3 回とも FAILED（消した作業場所に local/db_cache/lot_list.state.json と work_log/work_log_k1.state.json が作り直される）。戻すと 3 回とも ok"
   },
@@ -1701,6 +1721,10 @@
   "program/tests/test_screen_parts.py#test_each_book_gets_a_work_folder_that_is_kept_only_when_it_fails": {
    "why": "版 3.135.0（採点「評価関数の一時フォルダ」の案 D）: ui-all.mjs が本ごとの一時の置き場を TMPDIR・TEMP・TMP で渡し、通れば消し、落ちた回・TPA_KEEP_WORK=1・打ち切りの回は残して道を言う（desktop/src/test_work.rs の keep_reason と同じ順）。作り物の子（node -e）で ui-all-tmp-check.mjs が確かめる。版 3.135.0 の作った後の採点の割れ a・c・d も見る: ⑥ 残した知らせの言葉と理由が test_work.rs と同じ（試験の作業場所を残しました（試験が落ちた）: 道）・⑦ harness がわざと残す tpa-ev-* は「通った本が置き場に残した物」に数えない・残すファイルの名に拡張子・⑧ harness の sweepStale が前の版の dashwait の形（中の owner）も持ち主の PID が居ないときだけ消す",
    "mutation": "版 3.135.0 に流した: ca00c46 の ui-all.mjs（TPA_UI_ALL）で流す → runInWork が無く「投げずに終わる」が NG で落ちる（終了コード 1）。試験の中の変異 test_a_work_folder_that_is_not_removed_is_found（settleWork から消す所を外す → ① 0 で終わる → 置き場は消える が NG で落ちる）。割れ a・c・d の直しに流した（TPA_UI_ALL・TPA_UI_HARNESS に写しを渡す）: ui-all.mjs の知らせを前の「一時フォルダを残しました」に戻す → ②③ が落ちる・harness の知らせを戻す → ⑥ が落ちる・leftovers から tpa-ev- の除きを外す → ⑦ が落ちる・keptName の拡張子を足す所を外す → ⑦ が落ちる・sweepStale から前の形の枝を外す → ⑧ が落ちる（tpa-dashwait-aaaa1 が残る）・読めない・空・数でない印を消す形にする → ⑧ が落ちる（空・abc の印の物を消す）"
+  },
+  "desktop/src/lot/tests.rs#every_write_reads_the_permission_table_again": {
+   "why": "版 3.143.0（利用者の決め 2026-12-05）: 書く道は、覚えた権限（2 秒）に頼らず、書く前にいまの権限の表で決める（Lot::me_for の Rule::writes）。前は設備・ロールのマスタと結合を試す道が読み直さず、権限を下げた直後は覚えた前の権限で書けた（設備のマスタは 201 で書けた）",
+   "mutation": "版 3.143.0 に流した: lot.rs の Lot::me_for の self.gate.forget() を外す → lib の lot::tests::every_write_reads_the_permission_table_again が FAILED（書く道 19 本すべてが 403 でなく、設備・アクセス権限・ダッシュボードのセットなどは 201 で書けた）。共通化の前の形（受け口ごとの forget）でも、読み直していなかった設備・ロール・結合を試す の 3 本で FAILED"
   }
  }
 }

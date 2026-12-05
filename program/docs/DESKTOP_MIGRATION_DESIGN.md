@@ -187,6 +187,8 @@ Python の起動を待たずに写し始めるには、参照先マスタの読�
 
 移さないもの: LotDsp の画面の解析・API の学習（`lotdsp_progress.py`・`lotdsp_api.py`）、計算（`calculator.py`）、マスタの共有（`master_store.py`）。試験で固めた業務の処理で、Python のままで遅くない。
 
+> **その後（版 3.119.0 までに）**: この 3 つも Rust へ移し、アプリの中身（Python）は無くなった。今の置き場は `desktop/src` の `lotdsp.rs`・`lotdsp_html.rs`（LotDsp の読み取り）・`calc.rs`（計算）・`master_store.rs`（マスタの共有）。上の「移さない」は版 2.2.0 のときの決めの記録。
+
 ## 9. 段階 4: Python を同梱する（版 2.3.0）
 
 各 PC に Python と Flask を入れなくても動く「配る ZIP」を足した。Python を Rust に書き換えるのではなく、**Python の置き場所と版を配る側が決める**段階。

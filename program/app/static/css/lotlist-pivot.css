@@ -32,9 +32,9 @@
 .pv-f.is-special.is-used{background:#f3faf9}
 .pv-r{height:22px;border:1px solid var(--line);border-radius:5px;background:var(--surface);font:inherit;font-size:11px;font-weight:700;color:var(--muted);cursor:pointer;padding:0}
 .pv-r:hover{color:var(--ink);border-color:var(--h-input)}
-.pv-r.on.r-rows{background:var(--pv-row);border-color:var(--pv-row);color:#fff}
-.pv-r.on.r-cols{background:var(--pv-col);border-color:var(--pv-col);color:#fff}
-.pv-r.on.r-vals{background:var(--pv-val);border-color:var(--pv-val);color:#fff}
+.pv-r.on.r-rows{background:var(--pv-row);border-color:var(--pv-row);color:var(--on-fill)}
+.pv-r.on.r-cols{background:var(--pv-col);border-color:var(--pv-col);color:var(--on-fill)}
+.pv-r.on.r-vals{background:var(--pv-val);border-color:var(--pv-val);color:var(--on-fill)}
 .pv-none{color:var(--muted);padding:8px;margin:0}
 
 .pv-main{display:flex;flex-direction:column;gap:8px;min-width:0;min-height:0;overflow:auto;padding-right:2px}
@@ -43,11 +43,11 @@
 .pv-ph{color:var(--muted);font-size:12px}
 .pv-w{color:var(--h-meta);font-weight:700;white-space:nowrap}
 .pv-sp{flex:1}
-.pv-chip{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 3px 0 9px;border-radius:999px;font-weight:800;font-size:12.5px;color:#fff;max-width:280px}
+.pv-chip{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 3px 0 9px;border-radius:999px;font-weight:800;font-size:12.5px;color:var(--on-fill);max-width:280px}
 .pv-chip b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pv-chip.r{background:var(--pv-row)}.pv-chip.c{background:var(--pv-col)}.pv-chip.v{background:var(--pv-val)}
 .pv-chip select{height:20px;border:0;border-radius:5px;background:rgba(255,255,255,.92);color:var(--ink);font:inherit;font-size:11.5px;font-weight:700;padding:0 2px}
-.pv-chip button{width:20px;height:20px;border:0;border-radius:50%;background:transparent;color:#fff;font-size:13px;cursor:pointer;padding:0}
+.pv-chip button{width:20px;height:20px;border:0;border-radius:50%;background:transparent;color:var(--on-fill);font-size:13px;cursor:pointer;padding:0}
 .pv-chip button:hover{background:rgba(255,255,255,.25)}
 .pv-ck{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;color:var(--h-meta);cursor:pointer;white-space:nowrap}
 .pv-ck select{height:26px;border:1px solid var(--edit-line);border-radius:6px;background:var(--edit-field);font:inherit;font-size:12.5px}
@@ -138,7 +138,7 @@
 .pv-pact button{height:24px;border:1px solid var(--line);border-radius:6px;background:var(--surface);font:inherit;font-size:11.5px;padding:0 7px;cursor:pointer;color:var(--h-meta);white-space:nowrap}
 .pv-pact button:hover:not(:disabled){border-color:var(--h-input);color:var(--h-input)}
 .pv-pact button:disabled{opacity:.45;cursor:default}
-.pv-pact button[aria-pressed="true"]{color:#8f6418;border-color:#d9b46a;background:#fdf7ea;font-weight:700}
+.pv-pact button[aria-pressed="true"]{color:var(--pv-val);border-color:#d9b46a;background:#fdf7ea;font-weight:700}
 .pv-psave{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 8px;align-items:center;border-top:1px solid var(--line);margin-top:6px;padding-top:4px}
 .pv-psave .pv-psec{grid-column:1/-1}
 .pv-psave input[type=text]{height:30px;border:1px solid var(--edit-line);border-radius:6px;padding:0 8px;background:var(--edit-field);font:inherit;font-size:13px;min-width:0}
@@ -153,7 +153,7 @@
 .pv-lim{stroke:#c9564a;stroke-width:1.4;stroke-dasharray:6 4}.pv-lim-t{fill:#a5372c;font-weight:700}
 .pv-cl{stroke:#2f7d78;stroke-width:1.6}.pv-cl-t{fill:#24615d;font-weight:700}
 .pv-p80{stroke:#c9564a;stroke-width:1.2;stroke-dasharray:4 4}.pv-p80-t{fill:#a5372c;font-weight:700}
-.pv-wh{stroke:#4a62b0;stroke-width:1.4}
+.pv-wh{stroke:var(--pv-col);stroke-width:1.4}
 .pv-hv{font-size:11px;font-weight:700;fill:#22323f;font-variant-numeric:tabular-nums}.pv-hv.is-dark{fill:#fff}
 .pv-axn{font-size:12px;font-weight:700;fill:#3e4d5a}
 .pv-dl{font-size:11.5px;font-weight:800;fill:#fff;paint-order:stroke;stroke:rgba(0,0,0,.28);stroke-width:2px}
@@ -165,7 +165,7 @@
 .pv-dlist span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pv-dlist b{font-variant-numeric:tabular-nums}.pv-dlist small{color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
 .pv-ramp{display:inline-flex;align-items:center;gap:6px}.pv-ramp i{width:90px;height:10px;border-radius:3px;background:linear-gradient(90deg,var(--a),var(--b));border:1px solid var(--line-soft)}
-.pv-stats tr.is-alert td{color:#a5372c;font-weight:800}.pv-stats tr.is-warn td{color:#8f6418;font-weight:800}
+.pv-stats tr.is-alert td{color:#a5372c;font-weight:800}.pv-stats tr.is-warn td{color:var(--pv-val);font-weight:800}
 .pv-quick{display:inline-flex;align-items:center;gap:5px}
 .pv-quick .pv-ico{color:var(--muted)}
 .pv-quick.is-on{border-color:var(--pv-row);background:var(--pv-row-bg);font-weight:700}
@@ -222,7 +222,7 @@
 .lt-vl{paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round}
 .lt-avgbox{fill:#fff;fill-opacity:.94;stroke-width:1.2}
 .lt-avgt{font-size:11.5px;font-weight:700}
-.lt-future{fill:#8995a0}
+.lt-future{fill:var(--faint)}
 .lt-none{fill:#66727e;font-size:11px}
 /* サンキー図の節の名前（帯の上でも読めるよう白い縁） */
 .pv-sk{paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round;font-weight:700;fill:#33414e}
@@ -270,7 +270,7 @@ body.pv-dnd-body,body.pv-dnd-body *{cursor:grabbing!important;user-select:none}
 .pc-qs{display:inline-flex;gap:4px}
 .pc-q{height:24px;padding:0 8px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font:12px ui-monospace,Consolas,monospace;color:var(--ink);cursor:pointer}
 .pc-q:hover{border-color:var(--pv-val)}
-.pc-q.on{background:var(--pv-val);border-color:var(--pv-val);color:#fff}
+.pc-q.on{background:var(--pv-val);border-color:var(--pv-val);color:var(--on-fill)}
 /* 小数の桁（版 3.50.1）。選んだ札は濃い灰（計算の茶と分ける）。狭い段（組む所など）では、よく使う計算の札を「よく使う ▾」1 つに畳む */
 .pc-band{container-type:inline-size}
 .pc-dg{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
@@ -280,9 +280,9 @@ body.pv-dnd-body,body.pv-dnd-body *{cursor:grabbing!important;user-select:none}
 .pc-dec button{height:24px;padding:0 7px;border:0;border-left:1px solid var(--line);background:var(--surface);font-size:12px;color:var(--ink);cursor:pointer}
 .pc-dec button:first-child{border-left:0}
 .pc-dec button:hover:not(.on){box-shadow:inset 0 0 0 1px #41525f}
-.pc-dec button.on{background:#41525f;color:#fff}
+.pc-dec button.on{background:#41525f;color:var(--on-fill)}
 .pc-more{display:none;height:26px;max-width:9em;border:1px solid var(--line);border-radius:999px;background:var(--surface);font:inherit;font-size:12px;padding:0 6px;color:var(--ink);cursor:pointer}
-.pc-more:has(option[selected]:not([value=""])){background:var(--pv-val);border-color:var(--pv-val);color:#fff}
+.pc-more:has(option[selected]:not([value=""])){background:var(--pv-val);border-color:var(--pv-val);color:var(--on-fill)}
 /* 値ごとに 1 行・列をそろえた表の形（版 3.50.1。作った後の採点: 値が 2 つで 1 段に札が 13 個並ぶと混む・2 段のとき「小数」の左端がそろわない）。
    値の名前・計算の欄・変わり方・よく使う計算・小数を、値どうしで同じ縦の列に置く（subgrid） */
 .pc-band{display:grid;grid-template-columns:max-content repeat(5,max-content) 1fr;column-gap:8px;row-gap:5px}
@@ -308,7 +308,7 @@ body.pv-dnd-body,body.pv-dnd-body *{cursor:grabbing!important;user-select:none}
 .pv-chip[data-dnd-role],.pv-f[data-dnd-col] > span{user-select:none;-webkit-user-select:none}
 
 /* 計算列の札（版 3.121.0。一覧の集計表とダッシュボードの組む所で同じ形。lotlist-pivot-charts.js の fx） */
-.fx-mark{display:inline-flex;align-items:center;justify-content:center;flex:none;width:22px;height:18px;border-radius:5px;background:var(--h-input);color:#fff;font:italic 800 11px/1 system-ui,sans-serif}
+.fx-mark{display:inline-flex;align-items:center;justify-content:center;flex:none;width:22px;height:18px;border-radius:5px;background:var(--h-input);color:var(--on-fill);font:italic 800 11px/1 system-ui,sans-serif}
 .fx-head{flex:none;display:flex;flex-wrap:wrap;align-items:center;column-gap:8px;row-gap:2px;margin:6px 2px 2px;padding:6px 2px 2px;border-top:1px solid var(--line-soft)}
 .fx-head .fx-hl{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .fx-head b{font-size:13px}

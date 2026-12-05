@@ -40,11 +40,11 @@
 .db-flowb + .db-flowb{border-left:1px solid var(--line)}
 .db-flowb svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4;flex:0 0 auto}
 .db-flowb:hover:not(.is-on){background:var(--input-soft)}
-.db-flowb.is-on{background:#3f6591;color:#fff;font-weight:700}
+.db-flowb.is-on{background:#3f6591;color:var(--on-fill);font-weight:700}
 .db-count{color:var(--h-meta);font-size:12.5px;font-weight:700}
 /* 下にまだあることの知らせ（見ているとき。グリッドの下の細い帯。中身には被せない） */
 .db-flowbar{flex:0 0 auto;display:flex;align-items:center;justify-content:center;gap:10px;height:30px;margin-top:-2px}
-.db-fb{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 16px;border-radius:999px;border:1px solid #2f5079;background:#3f6591;color:#fff;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.db-fb{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 16px;border-radius:999px;border:1px solid #2f5079;background:#3f6591;color:var(--on-fill);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
 .db-fb b{font-size:14px}
 .db-fb:hover:not(:disabled){background:#34557c}
 .db-fb.is-quiet{background:var(--surface);color:var(--h-input);border-color:var(--line)}
@@ -85,7 +85,7 @@ body.db-dragging{cursor:grabbing;user-select:none}
 .db-pf{flex:0 0 auto;font-size:11.5px;color:var(--h-meta);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-top:2px}
 .db-pbtn{height:24px;padding:0 9px;border:1px solid var(--line);border-radius:6px;background:var(--surface);font:inherit;font-size:12px;font-weight:700;color:var(--h-meta);cursor:pointer;flex:0 0 auto}
 .db-pbtn:hover{border-color:var(--h-input);color:var(--h-input)}
-.db-pbtn.is-on[data-db-editing]{background:var(--h-input);border-color:var(--h-input);color:#fff;cursor:default}
+.db-pbtn.is-on[data-db-editing]{background:var(--h-input);border-color:var(--h-input);color:var(--on-fill);cursor:default}
 .db-pbtn.is-danger{color:#a3322a}
 .db-pbtn.is-armed{background:#fbe7e3;border-color:#c0392b;color:#8a2a1c}
 /* 見ているときの「組む」（版 3.121.0。前は指を載せたパネルにしか見えず、どのパネルも組めると分からなかった）: どのパネルにも、枠の無い控えめな形で出す */
@@ -122,7 +122,7 @@ body.db-dragging{cursor:grabbing;user-select:none}
 .dp-tbl .pv-table th,.dp-tbl .pv-table td{padding:var(--dp-pad,4px 8px)}
 /* 設備ごとに並べる（版 3.40.0。esplit facet）: 小さな図の格子。見出しは設備名（同じ大きさ・同じ形で比べる） */
 .dp-facets{display:grid;grid-template-columns:repeat(var(--fc,2),minmax(0,1fr));gap:8px;height:100%;min-height:0}
-.dp-facet{min-width:0;min-height:0;display:flex;flex-direction:column;border:1px solid var(--line-soft);border-radius:8px;padding:2px 6px 4px;background:#fbfcfd}
+.dp-facet{min-width:0;min-height:0;display:flex;flex-direction:column;border:1px solid var(--line-soft);border-radius:8px;padding:2px 6px 4px;background:var(--surface-1)}
 .dp-facet h4{margin:0;font-size:12.5px;line-height:18px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dp-facet h4::before{content:"";display:inline-block;width:9px;height:9px;border-radius:2px;background:var(--fc0,var(--muted));margin-right:6px;vertical-align:0}
 .dp-fbox{flex:1;min-height:0;overflow:hidden}
@@ -182,8 +182,8 @@ body.db-dragging{cursor:grabbing;user-select:none}
 .db-editor-pane{position:fixed;right:12px;top:calc(var(--header-h) + 54px);bottom:12px;width:720px;max-width:calc(100vw - 260px);z-index:21;display:flex;flex-direction:column;
   background:var(--surface);border:1px solid var(--pop-line);border-radius:var(--radius);box-shadow:0 10px 30px var(--pop-shadow);overflow:hidden;overflow:clip}
 .db-scrim{position:fixed;left:0;right:0;top:calc(var(--header-h) + 54px);bottom:0;z-index:19;background:rgba(238,242,245,.9)}
-.db-p.is-focus{z-index:20;box-shadow:0 12px 36px rgba(12,34,48,.22)!important}
-.db-ftag{position:fixed;z-index:20;margin:0;padding:2px 9px;font-size:12px;color:#6a4b10;background:#fff8ea;border:1px solid #e8cf98;border-radius:5px;white-space:nowrap}
+.db-p.is-focus{z-index:20;box-shadow:0 12px 36px var(--pop-shadow)!important}
+.db-ftag{position:fixed;z-index:20;margin:0;padding:2px 9px;font-size:12px;color:#6a4b10;background:var(--edit-bg);border:1px solid #e8cf98;border-radius:5px;white-space:nowrap}
 .db-editor-pane[hidden]{display:none}
 .de-head{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line-soft);background:var(--surface-1)}
 .de-head b{font-size:14px;white-space:nowrap}
@@ -259,7 +259,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .de-seg,.de-frame{position:relative}
 .de-seg.on{background:var(--input-soft);color:var(--h-input)}
 .de-sws{display:inline-flex;gap:4px}
-.de-sw{width:24px;height:24px;border-radius:6px;border:2px solid transparent;background:var(--sw);color:#fff;font-size:11px;font-weight:800;cursor:pointer;padding:0}
+.de-sw{width:24px;height:24px;border-radius:6px;border:2px solid transparent;background:var(--sw);color:var(--on-fill);font-size:11px;font-weight:800;cursor:pointer;padding:0}
 .de-sw.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--surface) inset}
 .de-gt{flex:1;min-width:200px}.de-gt input{flex:1;min-width:0}
 .de-gacts{padding-top:4px;border-top:1px dashed var(--line)}
@@ -402,7 +402,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .de-par input{width:58px;height:24px;border:1px solid var(--edit-line);border-radius:5px;padding:0 4px;font:inherit;font-size:12.5px}
 .pv-chip .de-show{max-width:7.5em;color:var(--h-meta)}
 .de-n2{width:84px}
-.de-hint.is-warn{color:#8a5a00;font-weight:700}
+.de-hint.is-warn{color:var(--warn-ink);font-weight:700}
 .de-l2{font-size:12.5px;font-weight:800;color:var(--h-meta);margin-left:8px}
 /* 設備（複数）・まとめる */
 .de-eqbtn{display:inline-flex;align-items:center;gap:8px;height:30px;max-width:420px;padding:0 10px;border:1px solid var(--edit-line);border-radius:7px;background:var(--edit-field);font:inherit;font-size:13px;color:var(--ink);cursor:pointer;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
@@ -413,7 +413,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .de-eg > input{width:130px;height:28px;border:1px solid var(--edit-line);border-radius:6px;padding:0 6px;font:inherit;font-size:13px;font-weight:700}
 .de-egm{display:flex;flex-wrap:wrap;gap:4px;flex:1;min-width:0}
 .de-egm .sh-eq{height:26px;padding:0 9px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font:inherit;font-size:12.5px;cursor:pointer;color:var(--h-meta)}
-.de-egm .sh-eq[aria-pressed="true"]{background:var(--h-input);border-color:var(--h-input);color:#fff;font-weight:700}
+.de-egm .sh-eq[aria-pressed="true"]{background:var(--h-input);border-color:var(--h-input);color:var(--on-fill);font-weight:700}
 .de-egprev{display:flex;flex-direction:column;gap:2px;font-size:12.5px;color:var(--h-meta)}
 .de-egprev b{color:var(--ink);margin-right:8px}
 /* 書式（畳める。畳んだときは効いている物の要約） */
@@ -509,7 +509,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .de-step{display:flex;align-items:baseline;gap:8px;margin-top:4px;padding-top:8px;border-top:1px solid var(--line-soft);font-size:13px;font-weight:800;color:var(--ink)}
 .de-step:first-child{border-top:0;margin-top:0;padding-top:0}
 .de-step small{font-weight:600;color:var(--muted);font-size:12px}
-.de-step i{font-style:normal;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:var(--h-input);color:#fff;font-size:12px;flex:0 0 auto}
+.de-step i{font-style:normal;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:var(--h-input);color:var(--on-fill);font-size:12px;flex:0 0 auto}
 #dbEditor.is-board .de-step{display:none}
 .de-vrow{grid-template-columns:86px minmax(0,1fr)}
 .de-vg{white-space:nowrap}
@@ -594,7 +594,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .ds-chips{display:inline-flex;gap:3px;flex:0 0 auto}
 .ds-chip{height:26px;padding:0 9px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font:inherit;font-size:12.5px;font-weight:700;color:var(--h-meta);cursor:pointer;white-space:nowrap}
 .ds-chip:hover{border-color:var(--h-input);color:var(--h-input)}
-.ds-chip.on{background:var(--h-input);border-color:var(--h-input);color:#fff}
+.ds-chip.on{background:var(--h-input);border-color:var(--h-input);color:var(--on-fill)}
 .ds-chip.ds-pick i{font-style:normal;font-size:10px;margin-left:4px}
 .ds-month{display:inline-flex;align-items:center;height:26px;border:1px solid var(--line);border-radius:999px;background:var(--surface);flex:0 0 auto;overflow:hidden}
 .ds-month b{font-size:12.5px;min-width:3.2em;text-align:center;color:var(--h-meta)}
@@ -847,7 +847,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .oa-tabs{display:flex;gap:4px;flex-wrap:nowrap;overflow:hidden;flex:0 0 auto}
 .oa-tab{border:1px solid var(--line);background:#fff;border-radius:999px;padding:1px 10px;font-size:12px;line-height:22px;color:var(--ink);cursor:pointer;white-space:nowrap}
 .oa-tab:hover{border-color:#8fb8b3}
-.oa-tab.on{background:#2f7d78;border-color:#2f7d78;color:#fff;font-weight:700}
+.oa-tab.on{background:#2f7d78;border-color:#2f7d78;color:var(--on-fill);font-weight:700}
 .oa-main{display:flex;gap:10px;min-height:0;flex:1 1 auto;overflow:hidden}
 .oa-chart{flex:0 0 auto;display:block}
 .oa-ax{stroke:#9aa7ad}
@@ -866,7 +866,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .oa-table th[scope=row],.oa-table thead th:first-child{text-align:left;max-width:12em;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
 .oa-cum{display:inline-block;width:38px;height:6px;border-radius:3px;background:#e3e8ea;margin-right:5px;vertical-align:1px;overflow:hidden}
 .oa-cum i{display:block;height:100%}
-.oa-rank{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:16px;padding:0 3px;box-sizing:border-box;border-radius:4px;background:var(--rc);color:var(--rf,#fff);font-size:11.5px;font-weight:700}
+.oa-rank{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:16px;padding:0 3px;box-sizing:border-box;border-radius:4px;background:var(--rc);color:var(--rf,var(--on-fill));font-size:11.5px;font-weight:700}
 .oa-nend{color:#7a4310;font-weight:700}
 .oa-wrap.no-x1 .oa-x1,.oa-wrap.no-x2 .oa-x2,.oa-wrap.no-x3 .oa-x3,.oa-wrap.no-x4 .oa-x4{display:none}
 .oa-table td.is-up{color:#7a4310;font-weight:700}
@@ -1030,7 +1030,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .ds-day{height:30px;border:0;border-radius:6px;background:transparent;font:inherit;font-size:13px;color:var(--ink);cursor:pointer;font-variant-numeric:tabular-nums}
 .ds-day:hover{background:var(--input-soft,#eef3f9);color:var(--h-input)}
 .ds-day.is-in{background:#dbe6f2;color:#183a5c}
-.ds-day.is-end{background:var(--h-input);color:#fff;font-weight:800}
+.ds-day.is-end{background:var(--h-input);color:var(--on-fill);font-weight:800}
 .ds-day.is-today{box-shadow:inset 0 0 0 1.5px #9db6cc}
 .ds-calsay{margin:6px 0;font-size:12px;color:var(--h-meta);min-height:2.6em}
 .ds-calin{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--h-meta)}
@@ -1048,7 +1048,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .sp-v:hover{border-color:var(--h-input)}
 .sp-v .sp-l{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sp-v .sp-n{font-variant-numeric:tabular-nums;color:var(--h-meta)}
 .sp-v i{position:absolute;left:0;bottom:0;height:3px;background:#9db6cc;pointer-events:none}
-.sp-v.on{background:var(--h-input);border-color:var(--h-input);color:#fff}.sp-v.on .sp-n{color:#e4ecf4}.sp-v.on i{background:#9fc0df}
+.sp-v.on{background:var(--h-input);border-color:var(--h-input);color:var(--on-fill)}.sp-v.on .sp-n{color:#e4ecf4}.sp-v.on i{background:#9fc0df}
 .sp-v.is-out{color:var(--h-meta);background:#f6f8fa}
 .sp-foot{margin-top:auto;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
@@ -1185,7 +1185,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .dp-tbl .pv-table th{white-space:pre-line}
 .cp-it.is-have:disabled{opacity:1;cursor:default}
 .cp-it.is-have i{border-color:#5c6b78;background:#5c6b78}
-.cp-have{display:inline-block;margin-left:8px;padding:0 6px;border-radius:999px;background:#5c6b78;color:#fff;font-size:11.5px;font-weight:700;line-height:18px;vertical-align:1px}
+.cp-have{display:inline-block;margin-left:8px;padding:0 6px;border-radius:999px;background:#5c6b78;color:var(--on-fill);font-size:11.5px;font-weight:700;line-height:18px;vertical-align:1px}
 .cp-pop > *{flex:none}       /* 面が低いとき、項目を縮めて重ねない（面の中を送る） */
 .cp-ft{position:sticky;bottom:-6px;padding-bottom:6px;background:var(--surface)}     /* 面の中を送っても、なし・作るは下に見えたまま */
 /* 値にある基準の数（足す面）: 選んでいる形（● と黄の帯）と分け、灰の字で押せない形に */
@@ -1213,12 +1213,12 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .db-screen:not(.is-edit) #dashGrid td[data-dr]:hover{box-shadow:inset 0 0 0 1.5px #e0a030;background-color:#fff7e6}
 .db-screen:not(.is-edit) #dashGrid rect[data-dr]:hover,.db-screen:not(.is-edit) #dashGrid path[data-dr]:hover,.db-screen:not(.is-edit) #dashGrid circle[data-dr]:hover{stroke:#e0a030;stroke-width:2px}
 .db-screen:not(.is-edit) #dashGrid .dp-num[data-dr]:hover{text-decoration:underline dotted #e0a030 2px;text-underline-offset:5px}
-.db-screen:not(.is-edit) #dashGrid small[data-dr]:hover{color:#8a5a00;text-decoration:underline dotted #e0a030 2px}
+.db-screen:not(.is-edit) #dashGrid small[data-dr]:hover{color:var(--warn-ink);text-decoration:underline dotted #e0a030 2px}
 /* 押した数と押したパネル（パネルは橙の縁と影。明細の面は同じ縁を付けない） */
 #dashGrid .db-p.dd-keep{box-shadow:0 0 0 2px #e08a00,0 10px 26px rgba(15,30,50,.18)}
 #dashGrid td.dd-src{outline:2.5px solid #e08a00;outline-offset:-2px;background-color:#fff4dd}
 #dashGrid rect.dd-src,#dashGrid path.dd-src,#dashGrid circle.dd-src{stroke:#e08a00;stroke-width:3px}
-#dashGrid small.dd-src{color:#8a5a00;background:#fff1d6;border-radius:4px}
+#dashGrid small.dd-src{color:var(--warn-ink);background:var(--warn-soft);border-radius:4px}
 /* 数字のパネルは、数の段の全体を淡い橙の地（字に線を引かない。数の上の端まで地が届く） */
 #dashGrid .dp-kpi:has(.dd-src){background:rgba(224,138,0,.16);border-radius:6px}
 #dashGrid .dp-kpi.is-pair:has(.dd-src){background:none}
@@ -1263,7 +1263,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .dd-t .dd-n{color:#6b7a88;font-variant-numeric:tabular-nums;text-align:right;width:1%;cursor:default}
 .dd-t tbody tr:nth-child(even) td{background-color:#fafbfc}.dd-t tbody tr:nth-child(even) td.is-used{background:#ecf2fa}
 .dd-t tr.dd-pad td{padding:0;border:0;background:none !important}
-.dd-sum{display:flex;align-items:baseline;gap:8px;flex:none;height:30px;box-sizing:border-box;padding:6px 10px 0;border:1px solid #d6dee6;border-radius:0 0 8px 8px;background:#eef2f6;font-weight:800;white-space:nowrap;overflow:hidden}
+.dd-sum{display:flex;align-items:baseline;gap:8px;flex:none;height:30px;box-sizing:border-box;padding:6px 10px 0;border:1px solid #d6dee6;border-radius:0 0 8px 8px;background:var(--plain-soft);font-weight:800;white-space:nowrap;overflow:hidden}
 .dd-sum span{margin-left:auto;font-size:12px;font-weight:700;color:#5d6b78}
 .dd-ft{display:flex;align-items:center;gap:8px;flex:none;margin-top:2px}
 .dd-ft .btn-primary,.dd-ft .pv-btn{height:30px;padding:0 12px;white-space:nowrap}
@@ -1271,11 +1271,11 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .dd-msg{margin:8px 0;font-size:13.5px;color:#3e4f60}.dd-msg.is-err{color:#9b1c1c}
 .dd-msg.is-no{padding:10px 12px;border:1px solid #e6c98f;border-radius:8px;background:#fff8e8;color:#3d2c08;line-height:1.6}
 /* 明細の分析（版 3.141.0）: 画面いっぱいの窓。左に明細の列・真ん中に分けて数えた階層・下（右）に明細の行。
-   置き場は格子の名前（f: 列・s: 分ける／数える・t: 階層・r: 明細の行）。採点 2026-12-drill2 の B「左右」（階層の右に明細の行） */
+   置き場は格子の名前（f: 列・s: 分ける／数える・t: 階層・r: 明細の行）。採点「明細の分析」（program/docs/SCORING_RECORDS.md の行） の B「左右」（階層の右に明細の行） */
 body.dd2-on{overflow:hidden}
 .dd2{position:fixed;inset:0;z-index:40;background:rgba(20,32,46,.42);display:flex;padding:14px;box-sizing:border-box;font-size:13px;color:var(--ink)}
 .dd2-box{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--surface);border-radius:12px;box-shadow:0 18px 48px rgba(10,20,35,.35);overflow:hidden}
-.dd2-hd{display:flex;align-items:center;gap:10px;flex:none;min-height:52px;padding:6px 10px 6px 16px;background:#eef2f6;border-bottom:1px solid #d6dee6;white-space:nowrap;min-width:0}
+.dd2-hd{display:flex;align-items:center;gap:10px;flex:none;min-height:52px;padding:6px 10px 6px 16px;background:var(--plain-soft);border-bottom:1px solid #d6dee6;white-space:nowrap;min-width:0}
 .dd2-lab{font-size:15px;color:#1f2d3a}
 .dd-srcname{font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;background:#fff;border:1px solid #d6dee6;color:#3e4f60;flex:none}
 .dd2-close{height:32px;padding:0 14px;border:1px solid #c9d3de;border-radius:7px;background:#fff;font:inherit;font-size:13px;font-weight:800;color:#3e4f60;cursor:pointer;flex:none}
@@ -1325,12 +1325,12 @@ body.dd2-on{overflow:hidden}
 .dd2-sl{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
 .dd2-sl .pv-w{display:inline-flex;flex-direction:column;width:62px;font-size:13px;font-weight:800;color:#2c3a48;flex:none;line-height:1.15}
 .dd2-sl .pv-w small{font-size:11px;font-weight:700;color:#5d6b78}
-.dd2-slot{display:flex;align-items:center;gap:6px;min-height:38px;padding:3px 6px;flex:0 1 auto;min-width:240px;border:1.5px dashed #b8c6d4;border-radius:9px;background:#fbfcfd;box-sizing:border-box}
+.dd2-slot{display:flex;align-items:center;gap:6px;min-height:38px;padding:3px 6px;flex:0 1 auto;min-width:240px;border:1.5px dashed #b8c6d4;border-radius:9px;background:var(--surface-1);box-sizing:border-box}
 .dd2-slot.is-v{min-width:0}
 .dd2-slot .pv-chip{height:30px}
 .dd2-slot .pv-chip select{height:24px;font:inherit;font-size:12.5px;font-weight:700;margin-left:4px;border:1px solid rgba(255,255,255,.5);border-radius:5px;background:#fff;color:#1f2d3a}
 .dd2-slot .pv-chip select:first-child{margin-left:0}
-.dd2-lv{font-style:normal;display:inline-grid;place-items:center;width:17px;height:17px;margin-right:4px;border-radius:50%;background:#2b5d34;color:#fff;font-size:11px;font-weight:800}
+.dd2-lv{font-style:normal;display:inline-grid;place-items:center;width:17px;height:17px;margin-right:4px;border-radius:50%;background:#2b5d34;color:var(--on-fill);font-size:11px;font-weight:800}
 .dd2-ph{font-size:12.5px;color:#5d6b78;padding:0 6px}
 .dd2-sug{display:inline-flex;align-items:center;gap:5px;min-width:0;flex-wrap:wrap}
 .dd2-sug small{font-size:12px;color:#5d6b78}
@@ -1369,7 +1369,7 @@ body.dd2-on{overflow:hidden}
 .dd2-node:hover .dd2-go{border-color:#c9d3de;background:#fff;color:#3e4f60}
 .dd2-go:hover,.dd2-node.is-sel .dd2-go,.dd2-node:focus-visible .dd2-go,.dd2-go:focus-visible{border-color:#e3b25a;background:#fff8ec;color:#7a4a00;font-weight:800}
 .dd2-go:hover{background:#ffe9c4;border-color:#e08a00}
-.dd2-tf{display:flex;align-items:baseline;gap:8px;flex:none;height:32px;box-sizing:border-box;padding:7px 12px 0;border-top:1px solid #d6dee6;background:#eef2f6;font-weight:800;white-space:nowrap;overflow:hidden}
+.dd2-tf{display:flex;align-items:baseline;gap:8px;flex:none;height:32px;box-sizing:border-box;padding:7px 12px 0;border-top:1px solid #d6dee6;background:var(--plain-soft);font-weight:800;white-space:nowrap;overflow:hidden}
 .dd2-tf span{margin-left:auto;font-size:12px;font-weight:700;color:#5d6b78;overflow:hidden;text-overflow:ellipsis}
 .dd2-empty{margin:auto;max-width:560px;padding:20px;text-align:center;color:#3e4f60}
 .dd2-empty b{display:block;font-size:26px;color:#1f2d3a}.dd2-empty span{font-size:13px;font-weight:700}
@@ -1380,11 +1380,11 @@ body.dd2-on{overflow:hidden}
 .db-flat{display:inline-flex;flex:0 0 auto;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--surface)}
 .db-flat button{height:22px;padding:0 9px;border:0;background:transparent;font:inherit;font-size:12px;font-weight:700;color:var(--muted);cursor:pointer}
 .db-flat button+button{border-left:1px solid var(--line)}
-.db-flat button.on{background:var(--h-input);color:#fff;cursor:default}
+.db-flat button.on{background:var(--h-input);color:var(--on-fill);cursor:default}
 .dp-chart{position:relative}
 .db-flatnote{display:inline-flex;align-items:center;height:18px;padding:0 8px;margin-left:8px;border-radius:9px;background:#e8eef6;color:#1d4e89;font-size:11.5px;font-weight:700;vertical-align:middle}
 .dp-legend .dp-lnote{display:block;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;margin-left:10px;color:var(--muted);font-size:12px}
-/* 長期推移の見るもの（版 3.139.0。② 数え方の頭に小さなカード 5 枚: 量か、出来高 ÷ あたりの基準の実力か。採点 2026-12-capui の 2 回目の I） */
+/* 長期推移の見るもの（版 3.139.0。② 数え方の頭に小さなカード 5 枚: 量か、出来高 ÷ あたりの基準の実力か。採点「設備の実力の入口を 1 つに」（program/docs/SCORING_RECORDS.md の行） の 2 回目の I） */
 .lt-purpose{margin:0 0 8px;padding:7px 10px 8px;border:1px solid #c9d3dc;border-radius:10px;background:color-mix(in srgb,var(--surface) 82%,#eef3f7)}
 .lt-ph{display:flex;gap:10px;align-items:baseline}
 .lt-ph b{font-size:12.5px;font-weight:800;color:var(--ink)}
