@@ -105,10 +105,17 @@ fn only_the_listed_route_types_go_unanswered() {
     // 束の焼いた表（tests/baked/settings.bundle.json）の場面と道の型の並びを借りる（この試験の答えは当たりの数だけ。表には書かない）
     let o = common::bake::Bake::open_part("settings", "bundle", &work).table_oracle();
     let table = common::json_keep(include_bytes!("../../program/tests/fixtures/appsettings_cases.json")).unwrap();
-    // 許す並び（前の版の予算の routerForward）: GET /api/lotlist/settings は前の Python の設定の束の道で、道の型の並び（前の app の道の表）に
-    // 残る。窓は束を自分で組み（bundle.rs）、画面も窓の中もこの道を呼ばないので答えない（版 3.132.0 の作った後の直し: 前は消した比べる口を指していた）
-    let allow_v = json!([{"why": "前の Python の設定の束の道（GET /api/lotlist/settings。窓は束を自分で組み、だれも呼ばない。製品では 503 window_unanswered）", "scenes": ".", "routes": ["GET /api/lotlist/settings"]}]);
-    let allow = allow_v.as_array().unwrap();
+    // 許す並び（前の版の予算の routerForward）: 道の表（src/routes.rs）で窓が答えない（Layer::Gone）と書いた行と、その理由（版 3.144.0 から
+    // 表の 1 か所。前はここに写しを持っていた）。どの場面でも答えない
+    let allow_v: Vec<Value> = da_core::routes::ROUTES
+        .iter()
+        .filter_map(|d| match d.layer {
+            da_core::routes::Layer::Gone(why) => Some(json!({"why": why, "scenes": ".", "routes": [format!("{} {}", d.method, d.rule)]})),
+            _ => None,
+        })
+        .collect();
+    assert!(!allow_v.is_empty(), "表に窓が答えない行が無い");
+    let allow = &allow_v;
     let routes: Vec<(String, String)> = o["routes"]
         .as_array()
         .unwrap()

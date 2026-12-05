@@ -944,9 +944,10 @@ pub fn admin_refusal(me: &Value, what: &str) -> Option<(u16, &'static str, Strin
     ))
 }
 
-/// 書き込みの門番（routes/access._access_guard）。断るなら (状態, 種類, 言葉)
-pub fn guard(method: &str, path: &str, me: &Value) -> Option<(u16, &'static str, String)> {
-    // 道は百分率符号を戻してから見る（版 3.144.0。Python は web.App.handle が unquote した道で門番を当てた。係の route_of も戻した道で
+/// 門番が書く権限を見るマスタの名（門番が見ない道は None: 読む道・書かない確かめの道・接頭辞の外の道）。guard と、道の表の
+/// 突き合わせ（src/routes/tests.rs の the_guard_is_what_the_table_says）が使う
+pub fn guarded_master(method: &str, path: &str) -> Option<String> {
+    // 道は百分率符号を戻してから見る（版 3.143.1。Python は web.App.handle が unquote した道で門番を当てた。係の route_of も戻した道で
     // 当てるので、符号のままの道で接頭辞を見ると /api/%73ources が門番を抜けて書けた）
     let path = &crate::body::unquote(path);
     // 確かめの道（書かない）は POST のときだけ除く（DELETE /api/sources/check は「check」というデータ元を消す道になる）
@@ -958,10 +959,15 @@ pub fn guard(method: &str, path: &str, me: &Value) -> Option<(u16, &'static str,
     }
     // 読めない行を何行目かで消す道（/api/masters/rows/<名前>/<n>。版 3.108.0）は道のマスタの名前で見る（Python の _row_master と同じ）
     let row_name = path.strip_prefix("/api/masters/rows/").map(|r| r.split('/').next().unwrap_or("")).filter(|n| !n.is_empty());
-    let name = match GUARDED.iter().find(|(p, _)| path.starts_with(p)) {
-        Some((_, n)) => *n,
-        None => row_name?,
-    };
+    match GUARDED.iter().find(|(p, _)| path.starts_with(p)) {
+        Some((_, n)) => Some(n.to_string()),
+        None => row_name.map(String::from),
+    }
+}
+
+/// 書き込みの門番（routes/access._access_guard）。断るなら (状態, 種類, 言葉)
+pub fn guard(method: &str, path: &str, me: &Value) -> Option<(u16, &'static str, String)> {
+    let name = guarded_master(method, path)?;
     if let Some(r) = me.get("revoked").filter(|r| truthy(r)) {
         let by = r.get("by").filter(|v| truthy(v)).map(py_str).unwrap_or_else(|| "管理する人".into());
         let left = r.get("remainingSec").and_then(Value::as_i64).unwrap_or(0).div_euclid(60) + 1;
@@ -970,7 +976,7 @@ pub fn guard(method: &str, path: &str, me: &Value) -> Option<(u16, &'static str,
     }
     let f = &me["flags"];
     let lv = f["masterEdit"].as_str().unwrap_or("");
-    let scope = master_scope(name);
+    let scope = master_scope(&name);
     if master_edit_can(lv, "write", scope) {
         return None;
     }
