@@ -1271,7 +1271,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .dd-msg{margin:8px 0;font-size:13.5px;color:#3e4f60}.dd-msg.is-err{color:#9b1c1c}
 .dd-msg.is-no{padding:10px 12px;border:1px solid #e6c98f;border-radius:8px;background:#fff8e8;color:#3d2c08;line-height:1.6}
 /* 明細の分析（版 3.141.0）: 画面いっぱいの窓。左に明細の列・真ん中に分けて数えた階層・下（右）に明細の行。
-   置き場は格子の名前（f: 列・s: 分ける／数える・t: 階層・r: 明細の行）。採点 2026-12-drill2 の B「左右」（階層の右に明細の行） */
+   置き場は格子の名前（f: 列・s: 分ける／数える・t: 階層・r: 明細の行）。採点「明細の分析」（program/docs/SCORING_RECORDS.md の行） の B「左右」（階層の右に明細の行） */
 body.dd2-on{overflow:hidden}
 .dd2{position:fixed;inset:0;z-index:40;background:rgba(20,32,46,.42);display:flex;padding:14px;box-sizing:border-box;font-size:13px;color:var(--ink)}
 .dd2-box{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--surface);border-radius:12px;box-shadow:0 18px 48px rgba(10,20,35,.35);overflow:hidden}
@@ -1384,7 +1384,7 @@ body.dd2-on{overflow:hidden}
 .dp-chart{position:relative}
 .db-flatnote{display:inline-flex;align-items:center;height:18px;padding:0 8px;margin-left:8px;border-radius:9px;background:#e8eef6;color:#1d4e89;font-size:11.5px;font-weight:700;vertical-align:middle}
 .dp-legend .dp-lnote{display:block;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;margin-left:10px;color:var(--muted);font-size:12px}
-/* 長期推移の見るもの（版 3.139.0。② 数え方の頭に小さなカード 5 枚: 量か、出来高 ÷ あたりの基準の実力か。採点 2026-12-capui の 2 回目の I） */
+/* 長期推移の見るもの（版 3.139.0。② 数え方の頭に小さなカード 5 枚: 量か、出来高 ÷ あたりの基準の実力か。採点「設備の実力の入口を 1 つに」（program/docs/SCORING_RECORDS.md の行） の 2 回目の I） */
 .lt-purpose{margin:0 0 8px;padding:7px 10px 8px;border:1px solid #c9d3dc;border-radius:10px;background:color-mix(in srgb,var(--surface) 82%,#eef3f7)}
 .lt-ph{display:flex;gap:10px;align-items:baseline}
 .lt-ph b{font-size:12.5px;font-weight:800;color:var(--ink)}

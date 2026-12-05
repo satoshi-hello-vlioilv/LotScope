@@ -122,7 +122,7 @@
     say(on ? "積み上げを一時的に合計にしました（棒を押すと、合計の明細を開きます。保存はされません）" : "積み上げに戻しました");
   }
   const flatWord = (p) => (p.visual === "capacity" ? "全体で表示中（一時的）" : "合計で表示中（一時的）");
-  /** 見出しの「積み上げ｜合計」（設備の実力は「並べる｜全体」）。採点「長期推移」（2026-12-longterm）3 回目で決めた H2 */
+  /** 見出しの「積み上げ｜合計」（設備の実力は「並べる｜全体」）。採点「長期推移の積み上げグラフ」（program/docs/SCORING_RECORDS.md の行）3 回目で決めた H2 */
   function flatCtl(p, a) {
     if (!canFlat(p, a) || S.edit) return "";
     const on = flatOn(p.id), cap = p.visual === "capacity", w0 = cap ? "並べる" : "積み上げ", w1 = cap ? "全体" : "合計";
@@ -314,7 +314,7 @@
   const maxPanels = () => S.maxPanels[isScroll() ? 1 : 0];
   /** グリッドの段の高さ: 画面 1 枚の型は段の数で等しく割る・縦に並べる型は固定の高さ（--rowh。窓の大きさが変わったら測り直す） */
   const rowTemplate = () => isScroll() ? `repeat(${gridRows()}, var(--rowh, 120px))` : `repeat(${S.layout.rows}, minmax(0, 1fr))`;
-  /** 編集の間に、下の端より下に描く段（下に足す帯の 1 段。採点 2026-12-dashscroll の 2 回目で決めた A2） */
+  /** 編集の間に、下の端より下に描く段（下に足す帯の 1 段。採点「ダッシュボードの縦に並べる型」（program/docs/SCORING_RECORDS.md の行） の 2 回目で決めた A2） */
   const addRows = () => 1;
   function measureRow() {
     const g = $("#dashGrid"); if (!g || !isScroll()) return;
@@ -777,7 +777,7 @@
       else if (a && a.d) P.render(body, viewOf(p), a.d, { w: body.clientWidth, h: body.clientHeight }, p.visual === "kpi" ? meta : "");
     }
     // 合計（全体）で見ている間は、添え書きの行の右に知らせ（高い図も低い図も同じ置き場。図の高さを変えない。
-    //   採点「長期推移の残りの指摘」〈2026-12-longterm2〉2 回目で決めた J。前は高い図は図の左上・低い図は凡例の行の頭で、置き場が違った）
+    //   採点「長期推移・設備の実力の残りの指摘」〈program/docs/SCORING_RECORDS.md の行〉2 回目で決めた J。前は高い図は図の左上・低い図は凡例の行の頭で、置き場が違った）
     if (flatOn(id) && canFlat(p, a)) { subEl.hidden = false; subEl.insertAdjacentHTML("beforeend", `<span class="db-flatnote">${flatWord(p)}</span>`); }
     // 組んでいる数字のパネル: 選んだ置き方で数が小さくなりすぎたら、組む所の ④ で知らせる（版 3.96.0。置き方は替えない）
     if (S.editing === id && p.visual === "kpi") { const k = body.querySelector(".dp-kpi"); E.kfit(k && k.dataset.ktight ? k.dataset.ktight : ""); }

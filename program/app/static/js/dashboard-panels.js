@@ -323,7 +323,7 @@
     // 凡例は下（長期推移・設備の実力の既定。参考画像の並び。採点「長期推移」3 回目で決めた H2）
     const legBottom = fm.legend === "bottom" || (LONG.has(kind) && (!fm.legend || fm.legend === "auto"));
     const lowLeg = LONG.has(kind) && legBottom && H < 260;   // 高いパネルは下の行のまま（凡例の行に入らず切れるので）
-    // 低い図でも、知らせが凡例の行に入りきらなければ下の行へ（字の途中で切らない。採点 2026-12-longterm2 の 1 回目: 1280 の設備の実力で
+    // 低い図でも、知らせが凡例の行に入りきらなければ下の行へ（字の途中で切らない。採点「長期推移・設備の実力の残りの指摘」（program/docs/SCORING_RECORDS.md の行） の 1 回目: 1280 の設備の実力で
     //   「※2024年は 3 か月の…」と切れた）。凡例の幅は字の幅＋印と間（1 つ 28px）で見積もる
     const legPlain = (out.legend || "").replace(/<small class="pv-cnote">[\s\S]*?<\/small>/g, ""), legItems = (legPlain.match(/<i[ >]/g) || []).length;
     const legW = C.textW(legPlain.replace(/<[^>]+>/g, ""), 12) + legItems * 28, noteFits = !!out.note && legW + C.textW(out.note, 12) + 16 <= W;

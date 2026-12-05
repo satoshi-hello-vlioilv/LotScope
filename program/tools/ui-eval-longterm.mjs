@@ -12,7 +12,7 @@
 // ⑥ 見た目: 3 つの大きさで、グラフの字・平均線の札がパネルの図から出ない・札どうしが重ならない
 // ⑦ 決めた形（採点「長期推移」3 回目の H2）: 平均線はそれぞれの区画の中だけ（過去の線と札は区切りの左・今年の線は区切りの右）・
 //    凡例は図の下で、どの大きさでも設備ごとのパネルの凡例に 4 台の名前・合計で見ている間はパネルの中に「合計で表示中（一時的）」
-// ⑧ 決めた形（版 3.137.0。採点「長期推移の残りの指摘」〈2026-12-longterm2〉2 回目の J）: 合計・全体で見ている間の言葉は、高い図（長期推移）も
+// ⑧ 決めた形（版 3.137.0。採点「長期推移・設備の実力の残りの指摘」〈program/docs/SCORING_RECORDS.md の行〉2 回目の J）: 合計・全体で見ている間の言葉は、高い図（長期推移）も
 //    低い図（設備ごと）も添え書きの行（.db-psub）の中／積み上げの 8 色は見分けやすい（OKLab の色合いの距離がどの 2 色も 0.05 より大きい）・
 //    同じ設備は上のパネルと右下のパネルで同じ色／棒の上の数の字に平均線が掛からない／設備の実力は 1〜5 月にも棒がある（場面 TPA_UI_HISTORY=1）
 // ⑨ 版 3.138.0（利用者の不具合 2026-12-04）: 期間を直近 5 年にすると過去の年の目盛りが 4 つ（直近 3 年は 2 つ。データの無い年も「なし」で場所を取る・
@@ -71,7 +71,7 @@ const looks = (p) => p.evaluate(() => {
       const a = boxes[i], b = boxes[j];
       if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) bad.push(`${name}: 平均線の札が重なる`);
     }
-    // 棒の上の数が平均線の札に重ならない（版 3.139.0。採点 2026-12-capui の 2 回目: 1536 で 9 月の「8,328.9」が札に重なった）
+    // 棒の上の数が平均線の札に重ならない（版 3.139.0。採点「設備の実力の入口を 1 つに」（program/docs/SCORING_RECORDS.md の行） の 2 回目: 1536 で 9 月の「8,328.9」が札に重なった）
     for (const t of svg.querySelectorAll("text.lt-vl")) {
       const a = t.getBoundingClientRect();
       if (boxes.some((b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1)) bad.push(`${name}: 棒の上の数「${t.textContent}」が平均線の札に重なる`);
