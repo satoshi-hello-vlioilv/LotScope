@@ -302,5 +302,15 @@
   "8. path_routes.json の受け口は道の字を手で渡す（release_place.rs:1049・1059、master_place.rs:1002・1009。path_gate::fields_of は当たらなければ空で門を外す）: 表の欄『道の欄あり』の行は、受け口が渡す字が表の道と同じことを試験で見る（字の書き違えで黙って門が外れるのを止める）",
   "9. code-metrics の物差しは足さない（表が全部の道を持つことは 6 の試験が見るので重なる）。足すなら『表に無いのに route_of が取る道の数（0 を保つ）』のように道で数え、字の数（道の字を持つファイルの数）にはしない（組み立てた道 /api/lotlist + '/slicer' を見落とす）",
   "10. 目録 test_catalog.json に route_table.rs を kind 守る・runs cargo-test・ci で足し、変異の記録（表の 1 行の権限の種類を替える・行を 1 本消す・1 の直しを外す、のそれぞれで落ちる）を書く。measured の誤り（0 ファイル 8 本の読み・TOTAL の意味・native の腕の数・GUARDED 42→39）は author_corrections に書いて直す"
+ ],
+ "author_corrections": [
+  "measured.duplication の『0 ファイル 8 本は前の版の道で、窓は答えず（ALLOW）、画面の JS も呼ばない』は誤り。lot.rs の Route::of が答え、画面も `${api}/slicer` などと組み立てて呼ぶ。台本が道の字の完全一致で見たため（採点の discrepancies 1）。表（src/routes.rs）では Lot の行として持ち、行動の試験 routes_table_decode_is_what_the_lot_does が窓が答えることを見る",
+  "measured.tables の『route_reach.rs の TOTAL 135（窓が答えない型）』は誤り。135 は場面 × 型の当たりの数で、窓が答えない型は GET /api/lotlist/settings の 1 本（採点の discrepancies 2）。表では、この道を Body::Off の理由つきの Lot の行にしている",
+  "measured.routes の 138 は前の版の Flask の道の一覧で、窓が答える道の全部ではない（採点の discrepancies 3）。表は Native 20・Shell 10・Lot 141 の 171 本を持ち、138 は『oracle.routes ⊂ 表』として試験 the_flask_route_list_is_in_the_table が見る",
+  "measured.dispatch の『window_reads と 10 の腕』は誤りで、native は window_reads と合わせて 20 の道（表の Native の行）（採点の discrepancies 4。試験 native_rows_are_the_window_arms が main.rs の腕と表の Native の行を突き合わせる）。shell::answer の腕 8 は、道に開くと 10 本（/api/build・/api/changelog と /api/access/me・/api/masters/access が 1 腕に 2 本。試験 shell_rows_are_the_shell_arms）",
+  "measured.permission の『GUARDED の書く道 42』は、guard が除く 3 本（settings/check・sources/check・<key>/conn/check）を数えていた。表では 3 本を NoWrite にした（採点の discrepancies 6）。表を作る途中で、json の probe・preview も書かない POST（NoWrite）、fs/browse は係の中の門（Checked: folder_browse）と分かり、試験の答えに合わせて表を直した",
+  "first_fixes 6 のうち route_reach.rs の見本の道（sample）は表の routes::sample に替えて写しを 1 つ減らした（焼いた道の一覧に <id> は無いので答えは同じ）。ask（native の順の写し）は残した: 窓の native と shell は Tauri の Req・Ctx を要り、統合試験から同じ入口で当てると焼いた表の答え（build・changelog の中身）が場面ごとに替わる。代わりに、表の Native・Shell の行を main.rs・shell.rs の腕と突き合わせる 2 本の試験で写しのずれを止める",
+  "first_fixes 7 の Presence（心拍）は表の 1 行（Shell の POST /api/heartbeat）で、行動は前からある lot::tests::the_window_answers_the_heartbeat_and_presence が見る。新しい行動の試験には入れていない。Scoped は全員の既定・全員・他人の行の 3 つの範囲で確かめる（routes_table_scoped_rows_keep_the_default_to_developers）",
+  "first_fixes 10 の『desktop/tests/route_table.rs を目録の items に足す』は、試験を lib の中（src/routes/tests.rs と src/lot/tests.rs の routes_table_*）に置いたので、目録の guards に道#関数の名で、理由と変異の記録と一緒に書いた"
  ]
 }

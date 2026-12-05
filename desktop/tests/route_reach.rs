@@ -15,13 +15,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{mpsc, Arc};
 use std::time::Duration;
 
-fn sample(rule: &str) -> String {
-    rule.replace("<int:item_id>", "1")
-        .replace("<int:row>", "1")
-        .replace("<name>", "data_sources")
-        .replace("<path:key>", "lot_list.source")
-        .replace("<key>", "s3")
-}
+/// 道の型 → 当てる見本の道（版 3.144.0 から道の表〈src/routes.rs〉の 1 か所。前はここに写しを持っていた）
+use da_core::routes::sample;
 
 fn query_for(path: &str) -> &'static str {
     if path.starts_with("/api/worklog") && !path.ends_with("files") {
