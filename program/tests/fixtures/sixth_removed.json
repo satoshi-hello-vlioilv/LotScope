@@ -15,6 +15,10 @@
   "2026-11-stage4c",
   "2026-11-stage4d",
   "2026-11-stage5",
+  "2026-12-baked132",
+  "2026-12-evtmp135",
+  "2026-12-heartbeat133",
+  "2026-12-tmpwork134",
   "RUST_PORT_PLAN",
   "SOURCES_UNIFY_DESIGN",
   "TPA_NO_PYTHON",
@@ -94,7 +98,11 @@
   "program/tools/ui-proposals/2026-11-readcol.json",
   "program/tools/ui-proposals/2026-11-readcol.mjs",
   "program/tools/ui-proposals/2026-11-stage4d.json",
-  "program/tools/ui-proposals/2026-11-stage5.json"
+  "program/tools/ui-proposals/2026-11-stage5.json",
+  "program/tools/ui-proposals/2026-12-baked132.json",
+  "program/tools/ui-proposals/2026-12-evtmp135.json",
+  "program/tools/ui-proposals/2026-12-heartbeat133.json",
+  "program/tools/ui-proposals/2026-12-tmpwork134.json"
  ],
  "csv": [
   "equipment_master.csv",
