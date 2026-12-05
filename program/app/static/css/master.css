@@ -219,7 +219,7 @@ table.master-table tbody tr.is-sel td:first-child{box-shadow:inset 3px 0 0 var(-
 .pz-kpi span{display:block;font-size:12px;color:var(--muted)}
 .pz-kpi b{font-size:20px;color:var(--ink);font-variant-numeric:tabular-nums}
 .pz-kpi i{font-style:normal;margin-left:3px;color:var(--muted);font-size:12px}
-.pz-kpi.warn{background:#fff8ea;border-color:#f0d49a}
+.pz-kpi.warn{background:var(--edit-bg);border-color:#f0d49a}
 .pz-kpi.warn b{color:var(--warn-ink)}
 .pz-where{grid-column:1/-1;margin:0;color:var(--muted);font-size:12.5px;line-height:1.5}
 .pz-where code{font-family:Consolas,monospace;font-size:12px}
@@ -343,7 +343,7 @@ table.master-table.pz-table{table-layout:auto}   /* 列の幅は中身に合わ�
 .mp-tag::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
 .mp-tag.local{background:var(--plain-soft);color:var(--plain-ink)}
 .mp-tag.shared{background:#e3f4f1;color:#1d6b62}
-.mp-tag.off{background:#fff3d6;color:#8a5a00}
+.mp-tag.off{background:var(--amber-pale);color:var(--warn-ink)}
 .mp-sec{display:grid;gap:8px;padding:14px 16px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
 .mp-sec > h3{margin:0;font-size:14px}
 .mp-sec .mp-form{margin:0;border:0;padding:0}
@@ -357,7 +357,7 @@ table.master-table.pz-table{table-layout:auto}   /* 列の幅は中身に合わ�
 .master-tabs .tab .tab-state:empty{display:none}
 .master-tabs .tab .tab-state.local{background:var(--plain-soft);color:var(--plain-ink)}
 .master-tabs .tab .tab-state.shared{background:#e3f4f1;color:#1d6b62}
-.master-tabs .tab .tab-state.off{background:#fff3d6;color:#8a5a00}
+.master-tabs .tab .tab-state.off{background:var(--amber-pale);color:var(--warn-ink)}
 .master-place .place-go[hidden]{display:none}
 
 /* ---------- 作業実績（設備の登録）: 上にフォルダ → 探す、下に設備ごとの表。表示しない行は淡く、見つからない行は赤の札 ---------- */
@@ -514,7 +514,7 @@ table.master-table.pz-table{table-layout:auto}   /* 列の幅は中身に合わ�
 .sr-row.is-off td{color:var(--ro-ink)} .sr-row.is-off .sr-nm b{font-weight:600;color:var(--ro-ink)}
 .sr-row.is-drag td{opacity:.45}
 .sr-row.drop-before td{box-shadow:inset 0 2px 0 var(--h-input)} .sr-row.drop-after td{box-shadow:inset 0 -2px 0 var(--h-input)}
-.sr-gh.drop-in td,.sr-empty.drop-in td{background:var(--input-soft,#e6effa);box-shadow:inset 0 0 0 2px var(--h-input)}
+.sr-gh.drop-in td,.sr-empty.drop-in td{background:var(--input-soft,var(--info-soft));box-shadow:inset 0 0 0 2px var(--h-input)}
 .sr-nm{cursor:pointer} .sr-nm b{font-weight:700}
 .sr-tree{color:#8d9ba6;font-family:Consolas,monospace;margin-right:4px}
 .sr-grip{display:inline-block;color:#8d9ba6;cursor:grab;font-size:15px;line-height:1;padding:2px 1px;border-radius:4px}
@@ -540,20 +540,20 @@ table.master-table.pz-table{table-layout:auto}   /* 列の幅は中身に合わ�
 .sr-sw i{position:relative;width:30px;height:17px;border-radius:999px;background:#b5c0c8;flex:none;transition:background .15s}
 .sr-sw i::after{content:"";position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:left .15s}
 .sr-sw.on i{background:var(--h-xfer)} .sr-sw.on i::after{left:15px}
-.sr-sw span{font-size:12px;color:var(--ro-ink)} .sr-sw.on span{color:#1f5f5b;font-weight:700}
+.sr-sw span{font-size:12px;color:var(--ro-ink)} .sr-sw.on span{color:var(--ll-teal-dark);font-weight:700}
 .sr-sw:disabled{cursor:default;opacity:.6}
 .sr-sw:focus-visible{outline:2px solid var(--edit-focus);outline-offset:2px;border-radius:6px}
 /* 外せないタブ（品質・実績。版 3.122.0）: ほかの行と同じスイッチの形で ON・押せない・錠（錠は「タブを外せない」だけに使う） */
 .sr-sw.is-locked{cursor:default} .sr-sw.is-locked i{background:#8fb5b1} .sr-sw.is-locked span{color:#3f6461}
 .sr-lock{color:#4f5d69;margin-left:-2px;flex:none}
 /* 移した直後の帯（版 3.122.0）: 表の送る箱の外（窓の見出しの下の段）に置き、表を下へ押す（表の行に被らない）。データ元のタブのときだけ出す */
-.sr-moved{grid-column:2/4;grid-row:2;display:none;align-items:center;flex-wrap:wrap;gap:6px 12px;margin:10px 18px 0;padding:8px 10px 8px 14px;border-radius:9px;background:#173a55;color:#fff;font-size:13px}
+.sr-moved{grid-column:2/4;grid-row:2;display:none;align-items:center;flex-wrap:wrap;gap:6px 12px;margin:10px 18px 0;padding:8px 10px 8px 14px;border-radius:9px;background:#173a55;color:var(--on-fill);font-size:13px}
 .master-panel:has(> #masterSettings:not(.hidden) > .sr-page) > .sr-moved{display:flex}
 .master-panel:has(> .sr-moved):has(> #masterSettings:not(.hidden) > .sr-page) > .master-settings{grid-row:3}
 .sr-moved b{white-space:nowrap} .sr-moved span{flex:1 1 240px;min-width:0;color:#dbe7f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}   /* 1 段（版 3.128.0。入りきらない説明は … で詰め、全文は説明の札） */
 .sr-moved button{flex:none;height:28px;padding:0 12px;border-radius:6px;font:inherit;font-size:12.5px;cursor:pointer;white-space:nowrap}
 .sr-mundo{border:1px solid #fff;background:#fff;color:#173a55;font-weight:700}
-.sr-mx{border:0;background:transparent;color:#fff;width:28px;padding:0!important;font-size:16px!important}
+.sr-mx{border:0;background:transparent;color:var(--on-fill);width:28px;padding:0!important;font-size:16px!important}
 .sr-mundo:focus-visible,.sr-mx:focus-visible{outline:2px solid #ffd56a;outline-offset:2px}
 /* 欄のグループ（版 3.122.0）: 札で選ぶ（なし・今あるグループ・＋ 新しいグループ…） */
 .sr-gfield{display:flex;flex-direction:column;gap:6px;font-size:13px}
@@ -682,7 +682,7 @@ table.master-table.pz-table{table-layout:auto}   /* 列の幅は中身に合わ�
 .cv-stchip.is-mine{color:#8a4d00}
 /* 表の頭: 保存した印・履歴 ▾・⋯（標準に戻す・この表を消すは ⋯ の中） */
 .cv-top .cv-name{min-width:200px}
-.cv-saved{font-size:12.5px;font-weight:700;color:var(--ok-ink,#1c7c4a);white-space:nowrap}
+.cv-saved{font-size:12.5px;font-weight:700;color:var(--ok-ink,var(--ok-ink));white-space:nowrap}
 .cv-top .pv-btn{white-space:nowrap}
 .cv-tmenu{min-width:34px;justify-content:center}
 .cv-implist{margin:2px 0;padding-left:0;list-style:none;display:grid;gap:3px;font-size:13px}
@@ -725,7 +725,7 @@ table.master-table.pz-table{table-layout:auto}   /* 列の幅は中身に合わ�
 .cvh-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.cvh-title b{font-size:16px}
 .cvh-say{margin:5px 0;font-size:13px;line-height:1.6}
 .cvh-go{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:6px}
-.cvh-go .pv-btn.is-danger{border-color:var(--danger-line,#e6bcb6);color:var(--danger,#c0392b);font-weight:800}
+.cvh-go .pv-btn.is-danger{border-color:var(--danger-line,var(--danger-line));color:var(--danger,#c0392b);font-weight:800}
 .cvh-conf{border-left:4px solid var(--danger,#c0392b);padding-left:10px}
 .cvh-dt,.cvh-rt{width:100%;border-collapse:collapse;font-size:13px}
 .cvh-dt th,.cvh-rt th{text-align:left;font-size:12px;color:var(--muted);font-weight:700;padding:5px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
@@ -740,7 +740,7 @@ table.master-table.pz-table{table-layout:auto}   /* 列の幅は中身に合わ�
 .cvh-hint{color:var(--muted);font-size:13px}
 .cv-imp{display:flex;flex-direction:column;gap:6px;margin:0 0 10px;padding:10px 12px;border:1px solid var(--h-input);border-radius:9px;background:var(--input-soft);font-size:13px}
 .cv-imptag{display:inline-block;margin-right:6px;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:700}
-.cv-imptag.rep{background:#fff1d6;color:#7a4b00}.cv-imptag.add{background:#dff3e6;color:#1d6a3a}
+.cv-imptag.rep{background:var(--warn-soft);color:#7a4b00}.cv-imptag.add{background:#dff3e6;color:#1d6a3a}
 .cv-impbtns{display:flex;gap:8px;margin-top:2px}
 /* 当てる列（版 3.44.0。利用者の要望 2026-10-17 の 3）: 入力の欄の右の札（選んだ列と、その列が有るデータの印）と、押して開く選ぶ面 */
 /* 札は中身の幅で、入らなければ札の中で折り返す。列ごとに当てる順の番号（版 3.124.0。前は max-width:300px で 2 つ目から先が切れ、印が字に重なった） */
@@ -753,7 +753,7 @@ table.master-table.pz-table{table-layout:auto}   /* 列の幅は中身に合わ�
 .cv-alias{display:inline-flex;align-items:center;gap:2px;padding:0 5px 0 6px;min-height:20px;border-radius:5px;background:#eef3f8;min-width:0;max-width:100%;box-sizing:border-box}
 .cv-alias b{font-weight:700;min-width:0;overflow-wrap:anywhere}
 .cv-colsbtn .cv-alias b::before,.cv-cpchosen .cv-alias b::before{counter-increment:cva;content:counter(cva);margin-right:4px;color:#4b5f72;font-size:11px;font-weight:800}
-.cv-src{flex:none;display:inline-grid;place-items:center;width:19px;height:19px;border-radius:50%;background:var(--c);color:#fff;font-style:normal;font-size:12.5px;font-weight:800;line-height:1}
+.cv-src{flex:none;display:inline-grid;place-items:center;width:19px;height:19px;border-radius:50%;background:var(--c);color:var(--on-fill);font-style:normal;font-size:12.5px;font-weight:800;line-height:1}
 .cv-src.is-none{background:#fff;color:#b45309;box-shadow:inset 0 0 0 1.5px #d97706}
 /* 面は窓の下端までに収め（placeBelow が max-height を決める）、送るのはデータ元ごとの列の並びだけ（面ごと送らない＝足す欄が並びに重ならない） */
 .cv-colpop{position:fixed;z-index:80;width:min(820px,calc(100vw - 24px));display:flex;flex-direction:column;gap:8px;padding:12px 14px;background:var(--surface);border:1px solid var(--pop-line);border-radius:12px;box-shadow:0 18px 44px var(--pop-shadow);overflow:auto}
@@ -824,7 +824,7 @@ table.master-table.pz-table{table-layout:auto}   /* 列の幅は中身に合わ�
    人ごとの例外は右の列の札（＋緑＝その人だけ出す・−赤＝その人だけ出さない）。頁の送りは 1 つ（表の見出しは上に留める） */
 .ta-seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface);flex:none}
 .ta-seg button{border:0;background:none;padding:0 14px;height:30px;font:inherit;font-size:13px;color:var(--muted);cursor:pointer}
-.ta-seg button.on{background:var(--h-input);color:#fff;font-weight:700}
+.ta-seg button.on{background:var(--h-input);color:var(--on-fill);font-weight:700}
 .ta-seg button:focus-visible{outline:2px solid var(--focus-ring);outline-offset:-2px}
 .master-toolbar .ta-seg{margin-right:8px}
 .ta-page{display:flex;flex-direction:column;gap:10px;max-width:1180px}
@@ -849,7 +849,7 @@ table.master-table.pz-table{table-layout:auto}   /* 列の幅は中身に合わ�
 .ta-fold{border:0;background:none;width:20px;font:inherit;color:var(--muted);cursor:pointer}
 .ta-ck{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:6px;border:1.5px solid #9aa9bb;background:#fff;font-size:14px;font-weight:800;cursor:pointer;padding:0}
 .ta-ck.on{background:#e3f4e9;border-color:#8cc9a2;color:#1d6b3a}
-.ta-ck.off{background:#c0392b;border-color:#c0392b;color:#fff}
+.ta-ck.off{background:#c0392b;border-color:#c0392b;color:var(--on-fill)}
 .ta-ck.lock{background:#d8dee6;border-color:#d8dee6;color:#4d5868;cursor:default}
 .ta-ck:focus-visible,.ta-gall:focus-visible,.ta-chip:focus-visible,.ta-add:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
 .ta-ck:disabled{cursor:default;opacity:.75}
@@ -927,7 +927,7 @@ table.master-table.pz-table{table-layout:auto}   /* 列の幅は中身に合わ�
 .master-tabs .tab .tab-state.below{margin-left:0;flex-basis:100%;width:max-content;max-width:max-content}
 .master-place .place-dir.is-tail{word-break:normal;white-space:nowrap}
 /* 配布の画面の「中身（Python）の起きない PC」（版 3.111.0。見出しの下の知らせの段と同じ色の 1 行） */
-.dz-nopy{display:inline-block;margin:6px 0;padding:3px 10px;border-radius:6px;background:#fff3d6;color:#4a3700;border:1px solid #e9c46a;font-weight:700}
+.dz-nopy{display:inline-block;margin:6px 0;padding:3px 10px;border-radius:6px;background:var(--amber-pale);color:#4a3700;border:1px solid #e9c46a;font-weight:700}
 /* 作業実績の登録の読めない行の札（版 3.113.0 の作った後の採点 B1）: データ元の一覧の「実績」の状態と「設備」の段の見出しの要約。形は .db-warnb のまま */
 .sr-skip{flex:none;margin-left:6px;vertical-align:1px;cursor:default}
 .sr-sum .sr-skip{margin-left:0}

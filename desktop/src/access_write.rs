@@ -17,7 +17,7 @@
 //!
 //! Python と違う所（どれも画面が送る形〈application/json・数の base_rev・字の項目〉では起きない。作った後の採点で確かめた）:
 //! - 本文の Content-Type を見ない（Python は application/json でなければ {} と読む。画面はいつも application/json）
-//! - 窓が読めない本文（NaN・Infinity・1e400・片割れの代用字など）は、窓は答えない（製品では 503）（needs_python。{} と読んで空の行を作らない）
+//! - 窓が読めない本文（NaN・Infinity・1e400・片割れの代用字など）は、窓は答えない（製品では 503）（master_rows::unreadable。{} と読んで空の行を作らない）
 //! - 足す道の本文が並び・字・数のとき・rules の値が数のとき、Python は例外で 500、窓は 400（error）。言葉は型によらず同じ
 //!   （直す・消す道の本文が表でないときは、Python と同じく 500 で書かない）
 //! - 版の番号に窓の表に無い系統の数字（数学の太字の数字・クメールなど）があれば、窓は答えない（製品では 503）
@@ -40,7 +40,7 @@ const PERM_FIELDS: [&str; 7] = ["ログインID", "PC名", "権限区分", "マ�
 /// 権限の組（SPECS["access_permissions"]: 名前が 1 つずつの列は無い。ログインID と PC名 の組は check_row）
 const PERM_SPEC: Spec = Spec { name: PERM, fields: &PERM_FIELDS, unique: None, renamed: &[] };
 
-/// 窓が受ける道か（受けないなら None: Python が答える）
+/// 窓が受ける道か（受けないなら None（答えない。製品では 503））
 pub fn route_of(method: &str, path: &str) -> Option<Route> {
     match (method, path) {
         ("POST", "/api/masters/access") => Some(Route::Create),
@@ -401,12 +401,8 @@ pub fn tabs_answer(store: &Store, me: &Value, tabs: &[Value], sources: &[Map<Str
     ))
 }
 
-pub fn needs_python(body: &[u8]) -> bool {
-    crate::master_rows::unreadable(body)
-}
-
 /// 窓が受ける 4 本を答える。me は窓が決めた me（門番は呼ぶ側が通した）。rows は me の権限の行
-/// 窓が答えない（答えない（製品では 503））なら None: 版の番号に窓の表に無い系統の数字がある
+/// 窓が答えない（製品では 503）なら None: 版の番号に窓の表に無い系統の数字がある
 /// tabs はタブの権限の置き場の行（タブの権限を書く道の確かめに使う）
 pub fn handle(store: &Store, me: &Value, route: Route, query: &str, body: &[u8], tabs: &[Value]) -> Option<Answer> {
     // 置き場の行の id・版・型が読めない行は、版 3.107.0 から書く道を断る（row_check::refuse_strict。master_rows::prepare が書く前に）。

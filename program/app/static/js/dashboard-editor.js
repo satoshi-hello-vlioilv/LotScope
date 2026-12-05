@@ -1132,7 +1132,7 @@
   }
   const kindOf = (k) => LT_KINDS.find((x) => x[0] === k);
   /** 見るものの選び（② 数え方の頭。見本から組むの所）: 小さなカード 5 枚（名前と式）・選んだ物の式の一言・区切りと平均線。
-      採点 2026-12-capui の 2 回目で決めた I（前は形の「設備の実力」・÷ 基準・＋ 基準の数を値に・見本・デザインの「実力」の 5 か所に分かれていた） */
+      採点「設備の実力の入口を 1 つに」（program/docs/SCORING_RECORDS.md の行） の 2 回目で決めた I（前は形の「設備の実力」・÷ 基準・＋ 基準の数を値に・見本・デザインの「実力」の 5 か所に分かれていた） */
   function ltCtlHtml() {
     const k = ltKind(); if (!k) return "";
     const cur = kindOf(k), tipOf = ([x, n, f, tip]) => esc(x === "sum" ? `量: ${tip}` : `${n}＝出来高 ${f}。${tip}`);

@@ -81,11 +81,10 @@ pub fn answer(lot: &Lot, req: &Req, ctx: &Ctx) -> Option<Reply> {
         ("GET", "/api/health") => Some(json_reply(&crate::small_reads::health(PythonNow::absent().state))),
         // 心拍（版 3.71.0。利用状況を書き〈裏の糸〉、古い版か・切断されているかを返す）。版 3.111.0 から窓が生きていれば 200 で、python に
         // 様子（版 3.119.0 からいつも absent）を添える。最初の心拍は「画面の JS が起きた」合図（入れ替えた直後の確かめ。src/boot.rs）
-        ("POST", "/api/heartbeat") => lot.heartbeat(&PythonNow::absent).map(|(status, v)| Reply { status, ..json_reply(&v) }),
+        ("POST", "/api/heartbeat") => lot.heartbeat().map(|(status, v)| Reply { status, ..json_reply(&v) }),
         // 画面（版 3.85.0。src/page.rs）: 窓が描く。描けない形は理由を窓の言葉で答える（JSON の 503 でなく、画面に出る字）
         (method @ ("GET" | "HEAD"), "/") => {
-            let py = || PythonNow::absent().state;
-            let r = lot.page(method == "HEAD", &py).map(|h| Reply { status: 200, headers: h.headers, body: h.body });
+            let r = lot.page(method == "HEAD").map(|h| Reply { status: 200, headers: h.headers, body: h.body });
             if r.is_none() {
                 (ctx.log)(&format!("PAGE {}", lot.page_why())); // 窓が画面を描けなかった理由
                 crate::delegate::note("page");
@@ -108,7 +107,7 @@ pub fn answer(lot: &Lot, req: &Req, ctx: &Ctx) -> Option<Reply> {
                 status: 500, ..json_reply(&json!({"error": "調べる道具の画面を描けません（型が読めません）。"}))
             },
         }),
-        // 権限の読む 2 本（版 3.76.0。窓の me から答える。中身が答えなければ Python へ回す＝前と同じ失敗）
+        // 権限の読む 2 本（版 3.76.0。窓の me から答える。me を決められなければ答えない。製品では 503）
         // 版 3.111.0: 中身（Python）が止まっていても窓の me で答える（出さないタブ・権限の札・マスタ管理の入口が Python に依らない）
         (method @ "GET", path @ ("/api/access/me" | "/api/masters/access")) => {
             lot.access_read(method, path).map(|(status, v)| Reply { status, ..json_reply(&v) })

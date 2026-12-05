@@ -331,7 +331,7 @@ fn lot_answer(req: &router::Req, lot: &Lot, program: &std::path::Path, wake: &dy
 }
 
 /// 更新の置き場の設定（置き場・だれが・マスタの置き場）。版 3.95.0 から窓が読み（src/release_place.rs・Lot::update_settings）、
-/// 版 3.112.0 から Python に尋ねない（窓は束も更新の置き場も Python に尋ねる口を持たない。採点の指摘 1）
+/// 版 3.112.0 から Python に尋ねない（窓は束も更新の置き場も自分で決め、Python への口は無い。採点の指摘 1）
 fn update_settings(lot: &Lot) -> Result<serde_json::Value, String> {
     lot.update_settings().ok_or_else(|| "更新の置き場が決まりません（配った設定が読めない・update の段が表でない）".to_string())
 }

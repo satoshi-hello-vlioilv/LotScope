@@ -68,7 +68,8 @@ class Brand(unittest.TestCase):
         for root, pats in roots:
             for pat in pats:
                 for p in (root.rglob(pat) if root != PROGRAM else root.glob(pat)):
-                    if p in skip or "tests" in p.parts or p.name.startswith("test_") or "__pycache__" in p.parts:
+                    # Rust の試験は #[cfg(test)] より下か、mod tests; で別にした tests.rs（版 3.143.0 の lot/tests.rs）
+                    if p in skip or "tests" in p.parts or p.name.startswith("test_") or p.name == "tests.rs" or "__pycache__" in p.parts:
                         continue
                     for i, line in code_lines(p):
                         for w, why in words.items():

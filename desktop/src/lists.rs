@@ -542,7 +542,7 @@ impl Lists {
         }
     }
 
-    /// データ元（/api/src/<キー>）の段取り（Python の src_plan）。Ok(None) はスケジュール（Python が答える）
+    /// データ元（/api/src/<キー>）の段取り（Python の src_plan）。Ok(None) はスケジュールを窓が答えない形（答えない。製品では 503）
     pub fn src_plan(&self, conf: &Conf, q: &Quality, key: &str, need_copy: bool, joined: bool) -> Result<Option<Plan>, Fail> {
         self.src_plan_eq(conf, q, key, need_copy, joined, "", false)
     }

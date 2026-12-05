@@ -54,7 +54,7 @@
 .ll-screen .mk-menu .mk-addc{align-self:flex-start;height:28px;border:1px dashed var(--line);border-radius:7px;background:var(--surface);color:var(--h-input);font-weight:700;padding:0 10px;cursor:pointer}
 .mk-style{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--muted);font-size:12px;font-weight:700}
 .mk-acts{display:flex;justify-content:flex-end}
-.ll-screen .mk-menu .mk-go{height:30px;padding:0 16px;border:0;border-radius:7px;background:var(--h-input);color:#fff;font-weight:800;cursor:pointer}
+.ll-screen .mk-menu .mk-go{height:30px;padding:0 16px;border:0;border-radius:7px;background:var(--h-input);color:var(--on-fill);font-weight:800;cursor:pointer}
 .ll-screen .mk-menu .mk-go:disabled{opacity:.45;cursor:default}
 
 /* 件数の行の凡例の札（押すと消す／付ける。消した札は灰色の打ち消し線） */

@@ -90,7 +90,7 @@ fn digits_len(s: &str) -> usize {
 }
 
 /// 本文を窓が答えてよいか（読めない・表でない本文、Python の str() と書き方の違う値は 答えない（製品では 503））
-pub fn needs_python(body: &[u8]) -> bool {
+pub fn unanswerable_body(body: &[u8]) -> bool {
     if body.iter().all(|b| b.is_ascii_whitespace()) {
         return true; // get_json(force=True) は空の本文を読めない（Flask の 400）
     }
@@ -145,7 +145,7 @@ fn clean_segments(v: Option<&Value>) -> Result<String, String> {
     let parsed;
     let segs = match v {
         Some(Value::String(s)) => {
-            // Python の json.loads も読めない字（窓が読めず Python が読む NaN などは needs_python で Python に任せた）
+            // Python の json.loads も読めない字（窓が読めず Python が読む NaN などは 前は Python に任せた。今は unanswerable_body で答えない）
             parsed = serde_json::from_str(if s.is_empty() { "[]" } else { s }).map_err(|_| "勤務区分の形が読めません。".to_string())?;
             &parsed
         }
@@ -334,8 +334,8 @@ pub fn handle(
     if route == Route::List {
         return Some((200, listing(store, me, read)));
     }
-    // 直す・消す道は先に routes/common.base_rev が本文を silent で読む: 窓が読めない本文（NaN・1e400 など）は Python に任せ、
-    // 表でない本文（並び・字・数）は Python が body.get で落ちて 500 になり書かない（作った後の採点で見つけた。access_write と同じ）
+    // 直す・消す道は先に routes/common.base_rev が本文を silent で読む: 窓が読めない本文（NaN・1e400 など）は答えず（製品では 503）、
+    // 表でない本文（並び・字・数）は前の版の Python が body.get で落ちて 500 になり書かなかった（作った後の採点で見つけた。access_write と同じ）
     if matches!(route, Route::Update(_) | Route::Delete(_)) && !body.iter().all(|b| b.is_ascii_whitespace()) {
         match serde_json::from_slice::<Value>(body) {
             Err(_) => return None,
@@ -344,7 +344,7 @@ pub fn handle(
         }
     }
     // 足す・直す道は本文を get_json(force=True) で読む（読めない・空なら Flask の 400）
-    if matches!(route, Route::Create | Route::Update(_)) && needs_python(body) {
+    if matches!(route, Route::Create | Route::Update(_)) && unanswerable_body(body) {
         return None;
     }
     let parsed: Value = serde_json::from_slice(body).ok().filter(truthy).unwrap_or(json!({}));

@@ -946,6 +946,9 @@ pub fn admin_refusal(me: &Value, what: &str) -> Option<(u16, &'static str, Strin
 
 /// 書き込みの門番（routes/access._access_guard）。断るなら (状態, 種類, 言葉)
 pub fn guard(method: &str, path: &str, me: &Value) -> Option<(u16, &'static str, String)> {
+    // 道は百分率符号を戻してから見る（版 3.144.0。Python は web.App.handle が unquote した道で門番を当てた。係の route_of も戻した道で
+    // 当てるので、符号のままの道で接頭辞を見ると /api/%73ources が門番を抜けて書けた）
+    let path = &crate::body::unquote(path);
     // 確かめの道（書かない）は POST のときだけ除く（DELETE /api/sources/check は「check」というデータ元を消す道になる）
     let check = path == "/api/settings/check"
         || path == "/api/sources/check"
@@ -1082,6 +1085,10 @@ mod tests {
         assert_eq!(guard("PUT", "/api/masters/access/3", &m).unwrap().1, "forbidden");
         assert!(guard("GET", "/api/masters/access", &m).is_none());
         assert!(guard("POST", "/api/sources/q1/conn/check", &m).is_none());
+        // 百分率符号で書いた道も同じに見る（版 3.144.0）
+        assert_eq!(guard("POST", "/api/%73ources", &m).unwrap().1, "forbidden");
+        assert_eq!(guard("PUT", "/api/%6Dasters/access/3", &m).unwrap().1, "forbidden");
+        assert!(guard("POST", "/api/sources/q1/conn/%63heck", &m).is_none(), "確かめの道は戻した道で見る");
         let cut = json!({"flags": m["flags"], "revoked": {"by": "", "remainingSec": 61, "reason": "点検"}});
         assert_eq!(
             guard("POST", "/api/masters/rolls", &cut).unwrap().2,

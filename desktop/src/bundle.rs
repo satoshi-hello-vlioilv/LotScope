@@ -1637,7 +1637,7 @@ fn conv_rows(rows: &[Value], keep_big: bool) -> R<Vec<(PyInt, Value)>> {
     Ok(out)
 }
 
-/// 変換表の画面の形（conversions.view。表示順も）を ordered の順に。表示順が JSON の数（i64）に入らなければ Err（画面は Python が描く）
+/// 変換表の画面の形（conversions.view。表示順も）を ordered の順に。表示順が JSON の数（i64）に入らなければ Err（呼ぶ側は答えない。製品では 503。画面は Lot::page が空の変換表に落として描く）
 pub fn conv_views(rows: &[Value]) -> R<Vec<Value>> {
     conv_rows(rows, true)?
         .into_iter()

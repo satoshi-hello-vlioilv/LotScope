@@ -739,7 +739,7 @@
     if (m.nc) {
       const cs = m.cols.filter((c) => c.type === "data"), lim = cap ? 8 : 12;
       // 同じ名前（設備）は、どのパネルでも同じ色（名前を NFKC で読みそろえた字の色。採点 1 回目の指摘 4: 上と右下で CR1 の色が違った）
-      // 色は、色の組から見分けやすい順に並べた頭の 8 色を名前で（採点 2026-12-longterm2 で決めた J。前は 12 色から名前で選び、黄土・茶・オリーブが並んだ）。
+      // 色は、色の組から見分けやすい順に並べた頭の 8 色を名前で（採点「長期推移・設備の実力の残りの指摘」（program/docs/SCORING_RECORDS.md の行） で決めた J。前は 12 色から名前で選び、黄土・茶・オリーブが並んだ）。
       // 組の並びはデータの種類で頭が替わる（dashboard-panels.js の seriesColors）ので、並べ直してから選ぶ（どのパネルでも同じ名前は同じ色）
       const pal = distinctColors([...COLORS].sort(), COLORS.length);
       const key = (nm) => String(nm).normalize("NFKC").toUpperCase(), byName = catColors(cs.map((c) => key(m.colName(c))).sort(), pal, 8);
@@ -761,7 +761,7 @@
     // 前の 4 等分の数（1・2・4・6・8・10）では 201 が 400 になり上が半分空いた。2.5 は目盛りが 62.5 になるので使わない
     const fine = (v) => { if (v <= 0) return 1; const e = 10 ** Math.floor(Math.log10(v)); return [1, 1.2, 1.6, 2, 2.4, 3, 4, 6, 8, 10].map((k) => k * e).find((x) => x >= v * 1.04); };
     const top = F.ymax != null ? F.ymax : fine(hi), lo = lowOf(top);
-    // 棒の上の数・平均線の札は値の書式で（実力も量と同じ。前は実力だけ目盛りの書き方〈1.1万〉で、量の 9,592.4 と混ざった。採点 2026-12-capui の 1 回目）
+    // 棒の上の数・平均線の札は値の書式で（実力も量と同じ。前は実力だけ目盛りの書き方〈1.1万〉で、量の 9,592.4 と混ざった。採点「設備の実力の入口を 1 つに」（program/docs/SCORING_RECORDS.md の行） の 1 回目）
     const vt = (v) => lf(cap ? Math.round(v * 100) / 100 : v);
     const pl = pad(ctx, 60, 44), pr = pad(ctx, 20, 12), pt = LBL.top || cap ? 24 : 14, pb = pad(ctx, 52, 42), iw = Math.max(40, W - pl - pr), ih = Math.max(30, H - pt - pb);
     // 横の置き場: 過去の棒と月の棒の間に区切りの隙間（1 本の半分）
@@ -784,7 +784,7 @@
       return `${ctx.measName(d.measures[j])} ${fmt(n)} ÷ ${CAP_BASE[o.per]} ${fmt(Math.round(dn * 100) / 100)}`; };
     const foot = [];
     bars.forEach((b, i) => {
-      const cx = xOf(i), bw = bwOf(b), past = b.kind === "past", op = past ? 0.6 : 0.92;   // 過去の薄さ: 0.5 では薄い赤と薄い桃が近く見えた（採点 2026-12-longterm2 の 1 回目）
+      const cx = xOf(i), bw = bwOf(b), past = b.kind === "past", op = past ? 0.6 : 0.92;   // 過去の薄さ: 0.5 では薄い赤と薄い桃が近く見えた（採点「長期推移・設備の実力の残りの指摘」（program/docs/SCORING_RECORDS.md の行） の 1 回目）
       const what = past ? (cap ? `${b.label}（${b.months} か月の合計から）` : `${b.label}の月平均（${b.months} か月）`) : b.label;
       // データの無い過去の年（期間の中）: 棒の場所に薄い「なし」（期間の年の数が見える。0 の棒と見分ける）
       if (b.none) g += `<text x="${cx}" y="${yOf(0) - 5}" text-anchor="middle" class="pv-ax lt-none"><title>${esc(b.label)}: 期間の中ですが、データがありません</title>${esc(fitW("なし", Math.max(gw - 2, 16)))}</text>`;
@@ -829,7 +829,7 @@
     if (showCur) lines.push({ cls: "lt-avg-cur", color: "#1f8a5b", v: avg.cur, text: `${lm.cur.label}の${avgWord}（${avg.curN} か月）`, short: `${lm.cur.label}の${avgWord}`, x0: sepX || pl, dash: "8 4" });
     if (showPast) lines.push({ cls: "lt-avg-past", color: "#7658ae", v: avg.past, text: `過去の${avgWord}（${avg.pastLabel}・${avg.years} ${yr}）`, x0: pl, short: `過去の${avgWord}`, x1: sepX || W - pr, dash: "3 3" });
     // 札の置き場: 線の右の端の上（入らなければ下）。棒と棒の上の数・前の札に重ならない所（どこも重なるなら上）
-    //   避ける幅は棒と、棒の上の数の字の広い方（字は棒より広い。採点 2026-12-capui の 2 回目: 1536 で 9 月の「8,328.9」の端に札が重なった）
+    //   避ける幅は棒と、棒の上の数の字の広い方（字は棒より広い。採点「設備の実力の入口を 1 つに」（program/docs/SCORING_RECORDS.md の行） の 2 回目: 1536 で 9 月の「8,328.9」の端に札が重なった）
     const vlW = (i) => { const v = vls.find((x) => Math.abs(x.x - xOf(i)) < 0.5); return v ? textW(v.t, AXPX(), 700) / 2 + 2 : 0; };
     const tops = bars.map((b, i) => ({ x0: xOf(i) - Math.max(bwOf(b) / 2, vlW(i)), x1: xOf(i) + Math.max(bwOf(b) / 2, vlW(i)),
       y: (group ? Math.min(...b.vals.map((v) => (v == null ? yOf(0) : yOf(v)))) : b.total ? yOf(b.total) : yOf(0)) - 16 }));
@@ -845,7 +845,7 @@
       const short = `${l.short} ${vt(l.v)}`, w1 = (x) => textW(x, 11.5, 700) + 14;
       let lab = [t], tw = w1(t);
       if (tw > room) { lab = [short]; tw = w1(short); }
-      // 短い名でも区画に入らなければ、札は描かず数を凡例の線の名に（2 段の札にしない。採点 2026-12-longterm2 の 1 回目: 1728 の右下で
+      // 短い名でも区画に入らなければ、札は描かず数を凡例の線の名に（2 段の札にしない。採点「長期推移・設備の実力の残りの指摘」（program/docs/SCORING_RECORDS.md の行） の 1 回目: 1728 の右下で
       //   「過去の直あたり／1.53」が 2 段に折れ、左下は 1 段で、同じ札の形がそろわなかった）
       if (tw > room) { l.inLegend = true; return; }
       tw = Math.min(tw, W - pr - pl - 4);
@@ -859,14 +859,14 @@
       for (let x = Math.max(pl + 2, l.x0 + 4); x <= Math.min(W - tw - 2, x1 - tw - 6); x += 16) ys.forEach((v) => scan.push([x, v]));   // 線の区画の中だけ（区画の外に浮かせない）
       const free = ([x, v]) => !hits(x, x + tw, v, v + bh);
       const at = cand.find(free) || scan.find(free);
-      // どこも重なる（低い図）: 札は描かず、数は凡例の線の名に付ける（札が棒の上の数を隠さない。採点「長期推移」2 回目〈2026-12-longterm2〉の 1280 の設備の実力）
+      // どこも重なる（低い図）: 札は描かず、数は凡例の線の名に付ける（札が棒の上の数を隠さない。採点「長期推移・設備の実力の残りの指摘」〈program/docs/SCORING_RECORDS.md の行〉2 回目の 1280 の設備の実力）
       if (!at) { l.inLegend = true; return; }
       const [bx, ly] = at;
       boxes.push({ x0: bx, x1: bx + tw, y0: ly, y1: ly + bh });
       const tx = lab.map((x, k) => `<text x="${bx + tw - 7}" y="${ly + 12.5 + k * 14}" text-anchor="end" class="lt-avgt" fill="${l.color}">${esc(fitW(x, tw - 14, 11.5, 700))}</text>`).join("");
       g += `<rect x="${bx}" y="${ly}" width="${tw}" height="${bh}" rx="4" class="lt-avgbox" stroke="${l.color}"/>` + tx;
     });
-    // 棒の上の数が平均線に掛かるなら、数を線の上へ（字の上を線が通らない。採点 2026-12-longterm2 の 2 回目: 1536・1280 で「144.4」の上を緑の破線が通った）
+    // 棒の上の数が平均線に掛かるなら、数を線の上へ（字の上を線が通らない。採点「長期推移・設備の実力の残りの指摘」（program/docs/SCORING_RECORDS.md の行） の 2 回目: 1536・1280 で「144.4」の上を緑の破線が通った）
     // 棒の上の数: どれかが 1 本の幅に入らなければ、どの棒にも描かない（隣の数と重ねない・一部の棒だけに数があると特別に見える。
     //   版 3.138.0: 直近 5 年で棒が増え、1280 の小さいパネルで「152.3154.79」と重なった。数は棒の札〈マウスを乗せる〉で見える）
     if (vls.some((v) => textW(v.t, AXPX(), 700) > gw - 2)) vls.length = 0;
@@ -874,7 +874,7 @@
     vls.forEach((v) => {
       const hw = textW(v.t, AXPX(), 700) / 2 + 2;
       drawn.forEach((l) => { if (v.x + hw > l.x0 && v.x - hw < l.x1 && v.y - 11 < l.y + 2 && v.y + 3 > l.y - 2) v.y = l.y - 5; });
-      // 線の上へ動かした先に平均線の札があれば、札の上へ（数を札に重ねない。採点 2026-12-capui の 2 回目: 1536 で 9 月の「8,328.9」が札に重なった）
+      // 線の上へ動かした先に平均線の札があれば、札の上へ（数を札に重ねない。採点「設備の実力の入口を 1 つに」（program/docs/SCORING_RECORDS.md の行） の 2 回目: 1536 で 9 月の「8,328.9」が札に重なった）
       boxes.forEach((b) => { if (v.x + hw > b.x0 && v.x - hw < b.x1 && v.y - 11 < b.y1 && v.y + 3 > b.y0) v.y = b.y0 - 4; });
       g += `<text x="${v.x}" y="${v.y}" text-anchor="middle" class="pv-vl lt-vl">${esc(v.t)}</text>`;
     });

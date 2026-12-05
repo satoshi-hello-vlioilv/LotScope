@@ -8,6 +8,8 @@ use std::process::Command;
 pub mod bake;
 #[path = "common/python.rs"]
 pub mod python;
+#[path = "common/store_parity.rs"]
+pub mod store_parity;
 
 /// 正規表現は形ごとに 1 度だけ組んで覚える（版 3.115.0 の CI の時間の直し: debug の regex は組むのに 1 回 約 10 ms かかる。焼く係と試験の
 /// そろえる所が呼ぶたびに組み、焼いた 21 本の試験が 332 → 939 秒に延びた）。試験の中の正規表現はどれもここを通す

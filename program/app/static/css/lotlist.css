@@ -170,7 +170,7 @@
 .ll-akey{padding:0 10px;font-size:12px;font-weight:700;color:var(--muted);white-space:nowrap}
 .ll-atab{display:inline-flex;align-items:center;gap:5px;height:100%;min-width:0;flex:0 1 auto;padding:0 9px;border:0;border-left:1px solid var(--line);background:var(--atab-bg);
   color:var(--atab-ink);font-family:inherit;font-size:12.5px;font-weight:700;white-space:nowrap;cursor:pointer}
-.ll-atab .ll-an{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 4px;border-radius:999px;background:var(--atab-bar);color:#fff;font-size:11px;font-weight:800;flex:0 0 auto}
+.ll-atab .ll-an{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 4px;border-radius:999px;background:var(--atab-bar);color:var(--on-fill);font-size:11px;font-weight:800;flex:0 0 auto}
 .ll-atab .ll-akind{flex:0 0 auto}
 .ll-atab .ll-aname{min-width:3em;overflow:hidden;text-overflow:ellipsis;font-weight:800}   /* 3 字読めないなら畳む（lotlist-active.js の fit。版 3.32.0） */
 .ll-atab i{font-style:normal;font-size:10.5px;color:var(--muted);flex:0 0 auto}
@@ -355,7 +355,7 @@ table.ll-grid{border-collapse:separate;border-spacing:0;font-size:13.5px}
 .rec-band{display:flex;align-items:center;gap:10px;min-width:0;height:32px;box-sizing:border-box;margin:6px 16px 0;padding:0 4px 0 10px;flex:0 0 auto;
   border-radius:8px;background:var(--input-soft);border:1px solid #b9cde2;border-left:4px solid var(--h-input);font-size:13px;color:var(--ink)}
 .rec-band[hidden]{display:none}
-.rec-band .rec-ic{flex:none;width:18px;height:18px;border-radius:50%;background:var(--h-input);color:#fff;font:700 12px/18px sans-serif;text-align:center;font-style:normal}
+.rec-band .rec-ic{flex:none;width:18px;height:18px;border-radius:50%;background:var(--h-input);color:var(--on-fill);font:700 12px/18px sans-serif;text-align:center;font-style:normal}
 .rec-band b{color:var(--h-input);font-size:13.5px;white-space:nowrap;flex:none}
 .rec-band .rec-note{color:#41566c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}
 .rec-band .rec-sp{flex:1 1 0}
@@ -414,7 +414,7 @@ tr.ll-ghead[aria-expanded="false"] .ll-gtog{transform:rotate(-90deg)}
 .ll-grid tbody tr.is-carded td{box-shadow:inset 0 2px 0 var(--h-input),inset 0 -2px 0 var(--h-input)}
 .ll-grid tbody tr.is-carded td:first-child{box-shadow:inset 0 2px 0 var(--h-input),inset 0 -2px 0 var(--h-input),inset 3px 0 0 var(--h-input)}
 /* カードで開いている行: カードの窓に隠れない左の列（ロット番号）に琥珀の地と枠（版 3.56.0。カードは一覧のロット番号の列だけ残して開く） */
-.ll-grid tbody tr.is-carded > td.ll-lotcol{background:#fff3d6;box-shadow:inset 4px 0 0 #d08a0c,inset 0 2px 0 #d08a0c,inset 0 -2px 0 #d08a0c;font-weight:800}
+.ll-grid tbody tr.is-carded > td.ll-lotcol{background:var(--amber-pale);box-shadow:inset 4px 0 0 #d08a0c,inset 0 2px 0 #d08a0c,inset 0 -2px 0 #d08a0c;font-weight:800}
 
 /* 件数の横: まとめているとき（何が効いているか・全部開く／畳む・やめる）と、カードの案内 */
 .ll-groupbar{display:flex;align-items:center;gap:6px}
@@ -468,7 +468,7 @@ tr.ll-ghead[aria-expanded="false"] .ll-gtog{transform:rotate(-90deg)}
 .eq-chip.is-stale{padding-right:16px}   /* 更新が止まった印（橙の点）の場所を空けておく（字に被せない。版 3.32.0） */
 .eq-chip.is-stale::after{content:"";position:absolute;top:6px;right:4px;width:7px;height:7px;border-radius:50%;background:#dc7f2a;box-shadow:0 0 0 2px #e9f0f3}
 .eq-chip.is-stale[aria-selected="true"]::after{box-shadow:0 0 0 2px var(--surface)}
-.eq-warn{display:inline-grid;place-items:center;width:15px;height:15px;margin-left:6px;border-radius:50%;background:#c0392b;color:#fff;font-size:10px;font-style:normal;font-weight:800;vertical-align:1px}
+.eq-warn{display:inline-grid;place-items:center;width:15px;height:15px;margin-left:6px;border-radius:50%;background:#c0392b;color:var(--on-fill);font-size:10px;font-style:normal;font-weight:800;vertical-align:1px}
 .eq-wait{padding-bottom:9px;color:var(--muted);font-size:13px}
 .eq-manage{flex:none;margin-bottom:6px;height:28px;padding:0 12px;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--h-input);font-family:inherit;font-size:12.5px;cursor:pointer;white-space:nowrap}
 .eq-manage:hover{border-color:var(--h-input)}
@@ -486,27 +486,27 @@ tr.ll-ghead[aria-expanded="false"] .ll-gtog{transform:rotate(-90deg)}
   background:linear-gradient(110deg,#1c3550,#2b5f79);border-bottom:0}
 .ll-equipbar .eq-lab,.ll-equipbar .eq-hint,.ll-equipbar .eq-wait{color:#d3e0e7}
 .ll-equipbar .eq-chip{color:#dbe7ed;height:34px}
-.ll-equipbar .eq-chip:hover{background:rgba(255,255,255,.16);color:#fff}
+.ll-equipbar .eq-chip:hover{background:rgba(255,255,255,.16);color:var(--on-fill)}
 .ll-equipbar .eq-chip[aria-selected="true"]{background:var(--bg);color:var(--ink);border-color:transparent;box-shadow:none;margin-bottom:0;height:34px}
 .ll-equipbar .eq-chip.is-stale::after{box-shadow:0 0 0 2px #24496a}
 .ll-equipbar .eq-chip.is-stale[aria-selected="true"]::after{box-shadow:0 0 0 2px var(--bg)}
-.ll-equipbar .eq-manage,.ll-equipbar .eq-more{background:transparent;color:#fff;border-color:#c9d9e0}
+.ll-equipbar .eq-manage,.ll-equipbar .eq-more{background:transparent;color:var(--on-fill);border-color:#c9d9e0}
 .ll-equipbar .eq-manage{margin-bottom:5px}
 .ll-equipbar .eq-manage:hover,.ll-equipbar .eq-more:hover,.ll-equipbar .eq-more[aria-expanded="true"]{background:rgba(255,255,255,.14);border-color:#fff}
 .ll-equipbar .eq-add{margin-left:auto}
 .ll-equipbar .eq-add + .eq-manage{margin-left:0}
 .ll-equipbar .eq-grpsep{background:rgba(255,255,255,.4)}
-.ll-equipbar .eq-grpchips .eq-chip[aria-pressed="true"]{color:#fff;box-shadow:inset 0 -3px 0 #7fd3c9}
+.ll-equipbar .eq-grpchips .eq-chip[aria-pressed="true"]{color:var(--on-fill);box-shadow:inset 0 -3px 0 #7fd3c9}
 /* グループに入っていない元の 2 段目（版 3.130.0）: 札の代わりに、読む共有のファイルとグループに入っていないことを淡い字で 1 行（狭いと括弧の説明を畳む） */
 .ll-equipbar .eq-one{display:flex;align-items:center;gap:10px;flex:1;min-width:0;height:34px;color:#d3e0e7;font-size:13px;white-space:nowrap;overflow:hidden}
 .ll-equipbar .eq-one .eq-k{flex:none;font-size:12px}
-.ll-equipbar .eq-one .eq-file{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;color:#fff;font-weight:700}
+.ll-equipbar .eq-one .eq-file{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--on-fill);font-weight:700}
 .ll-equipbar .eq-one .eq-sep{flex:none;width:1px;height:14px;background:rgba(255,255,255,.35)}
 .ll-equipbar .eq-one .eq-why{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 /* グループの外の印（版 3.131.0）: 点線の枠の小さな空の四角（札の入る所が空）。字の前に添える */
 .ll-equipbar .eq-one .eq-out{display:inline-block;vertical-align:-3px;width:14px;height:14px;box-sizing:border-box;border:1.5px dashed #c9d9e0;border-radius:3px;margin-right:7px}
 @media (max-width:1440px){ .ll-equipbar .eq-one .eq-why2{display:none} }
-body.ll-on .screen-tabs .screen-tab[aria-selected="true"]{background:transparent;color:#fff;box-shadow:inset 0 3px 0 #7fd3c9}
+body.ll-on .screen-tabs .screen-tab[aria-selected="true"]{background:transparent;color:var(--on-fill);box-shadow:inset 0 3px 0 #7fd3c9}
 @media (max-width:1440px){ .ll-screen > .ll-equipbar{padding-left:calc(var(--gap) + 12px);padding-right:calc(var(--gap) + 12px)} }   /* 狭い窓: 余白を詰め、並べ替えの案内の字は畳む（つかんで並べ替えるのはそのまま） */
 /* Excel に出力（道具の行の右端）。Excel の緑を枠と字だけに（塗らない＝主の行動の藍・青緑と競わない）。出している間は押せない */
 .ll-xlbtn{display:inline-flex;align-items:center;gap:6px;font-weight:700;color:#1d6f42!important;border-color:#9cc9ad!important}
@@ -535,6 +535,6 @@ body.tpa-sorting .screen-tab{cursor:grabbing}
 
 /* 明細の一時の絞り（版 3.126.0。ダッシュボードの数から「一覧で開く ›」）: どの数の元の行か・戻る・外す */
 .ll-drillband{display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap;flex:none;margin:8px 10px 0;padding:7px 12px;border-radius:9px;border:1px solid #e6c98f;background:#fff8e8;font-size:13px;color:#3d2c08}
-.ll-drlab{padding:0 9px;border-radius:999px;background:#7a4b00;color:#fff;font-size:12px;font-weight:800;line-height:22px;white-space:nowrap}
+.ll-drlab{padding:0 9px;border-radius:999px;background:#7a4b00;color:var(--on-fill);font-size:12px;font-weight:800;line-height:22px;white-space:nowrap}
 .ll-drsay{flex:1 1 360px;min-width:0;line-height:1.5}
 .ll-drillband .pv-btn,.ll-drillband .btn-ghost{height:28px;white-space:nowrap}

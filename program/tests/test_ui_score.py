@@ -225,21 +225,29 @@ class UiScore(unittest.TestCase):
         """当てた記録の先が畳んだ比較の表（docs/SCORING_RECORDS.md）にだけあるとき（版 3.131.0）: 表の行の判定・決めた案・点を引いて判定まで通る。
         表にも無ければ、何が無いかを言う ValueError（FileNotFoundError で落ちない）"""
         props = Path(__file__).resolve().parents[1] / "tools" / "ui-proposals"
-        # 先の名は polish130 の applies から引く（消した記録の名を名指さない: 段 ⑥ の門 test_sixth_table）
-        gone = json.loads((props / "2026-12-polish130.json").read_text(encoding="utf-8"))["applies"]
+        # 先の名は畳んだ表の「選ぶ」の最初の行から引く（消した記録の名を名指さない: 段 ⑥ の門 test_sixth_table）
+        gone = None
+        for line in ui.RECORDS.read_text(encoding="utf-8").splitlines():
+            cells = [c.strip() for c in line.strip().strip("|").split("|")] if line.startswith("|") else []
+            if len(cells) >= 6 and cells[3].startswith("選ぶ") and "/" not in cells[1].split("・")[0]:
+                gone = cells[1].split("・")[0]
+                break
+        self.assertTrue(gone and gone.endswith(".json"), gone)
         row = ui.folded_record(gone)
-        self.assertEqual((row["kind"], row["point"]), ("選ぶ", 84.6))
-        self.assertTrue(row["who"].startswith("H「"), row)
+        self.assertEqual(row["kind"], "選ぶ")
+        self.assertGreater(row["point"], 0)
+        self.assertTrue(row["who"], row)
         self.assertFalse((props / gone).exists(), "先のファイルが戻ったら、この試験は表の道を見なくなる")
-        for name, want in (("2026-12-polish130.json", ("当てた",)), ("2026-12-polish131.json", ("当てた", "直す"))):
-            path = props / name
-            d = json.loads(path.read_text(encoding="utf-8"))
+        # 当てた記録（案出しの回の無い仕上げ）。作った後が合格点以上なら「当てた」、届かなければ「直す」
+        for score, want in ((9, ("当てた",)), (6, ("当てた", "直す"))):
+            d = {"title": "仕上げ", "rule": "2026-10-17", "evaluator": "別のエージェント", "applies": gone, "rounds": [],
+                 "built": {"name": "作った後", "result": {"score": {k: score for k in ui.KEYS}, "minus": [], "seen": "s"}}}
             out = io.StringIO()
-            with contextlib.redirect_stdout(out):
-                kind, who = ui.report(d, path)
-            self.assertIn(kind, want, name)
-            self.assertEqual(kind, ui.decide(d)[0], name)
-            self.assertIn("SCORING_RECORDS.md の表の行", out.getvalue(), name)
+            with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(out):
+                kind, who = ui.report(d, Path(tmp) / "x.json")
+            self.assertIn(kind, want, score)
+            self.assertEqual(kind, ui.decide(d)[0], score)
+            self.assertIn("SCORING_RECORDS.md の表の行", out.getvalue(), score)
         # 表にも無い先
         with tempfile.TemporaryDirectory() as tmp:
             md = Path(tmp) / "records.md"

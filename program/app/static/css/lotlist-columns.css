@@ -39,9 +39,9 @@ body.ll-resizing{cursor:col-resize;user-select:none}
 /* 読み替えの色（一覧のセル・試した結果・結果の見本で同じ） */
 .cell-ok{color:var(--ok)!important;font-weight:700}
 .cell-ng{color:var(--danger)!important;font-weight:700}
-.cell-warn{color:#9a6200!important;font-weight:700;background:#fff5e0}
+.cell-warn{color:#9a6200!important;font-weight:700;background:var(--ll-warn-bg)}
 .cell-muted{color:#9aa6b0!important}
-td.cell-warn{background:#fff5e0!important}
+td.cell-warn{background:var(--ll-warn-bg)!important}
 
 /* ---------- 右端の群（表示列・表の見せ方） ---------- */
 .filter-search-row-actions{flex:0 0 auto;display:flex;gap:6px;align-items:center;margin-left:auto}
@@ -58,7 +58,7 @@ td.cell-warn{background:#fff5e0!important}
 .vm-lv.dragging{opacity:.45}
 .vm-lv.drop-before{box-shadow:inset 0 3px 0 var(--accent)}.vm-lv.drop-after{box-shadow:inset 0 -3px 0 var(--accent)}
 .vm-grip{font-style:normal;color:#8fb5b0;letter-spacing:-2px}
-.vm-lvn{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:5px;background:#2f7d78;color:#fff;font-size:11.5px;min-width:0!important}
+.vm-lvn{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:5px;background:#2f7d78;color:var(--on-fill);font-size:11.5px;min-width:0!important}
 .vm-lvname{font-weight:800;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vm-lv-empty{padding:8px 10px;border:1px dashed var(--line);border-radius:8px;color:var(--muted);font-size:12.5px;line-height:1.5}
 .vm-seg{display:inline-flex}
@@ -384,7 +384,7 @@ td.cell-warn{background:#fff5e0!important}
 .lc-cvlab{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:999px;background:#d6efea;color:#0f5f58;font-size:11.5px;font-weight:800}
 .lc-cvtxt{min-width:0;overflow:hidden;text-overflow:ellipsis}.lc-cvtxt b{font-weight:800}
 .lc-sp{flex:1}
-.ll-colpanel .lc-cvgo{height:30px;padding:0 12px;border:1px solid #0f766e;border-radius:8px;background:#0f766e;color:#fff;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
+.ll-colpanel .lc-cvgo{height:30px;padding:0 12px;border:1px solid #0f766e;border-radius:8px;background:#0f766e;color:var(--on-fill);font:inherit;font-size:13px;font-weight:800;cursor:pointer}
 .ll-colpanel .lc-cvgo:disabled{opacity:.5;cursor:default}
 .ll-colpanel .lc-cvmore{height:30px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
 .lc-cvpick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 10px;margin-top:8px;padding:6px 8px;border:1px solid var(--line);border-radius:9px;background:#fff;font-size:12.5px;max-height:min(30vh,420px);overflow:auto}   /* 当てられない表は 1 行に畳む（版 3.125.0）。それでも多い表のときは帯の中を送る（版 3.124.0） */
@@ -402,7 +402,7 @@ td.cell-warn{background:#fff5e0!important}
 
 /* 計算列（版 3.121.0）: 集計表・組む所の札と同じ ƒx の印。作り方の段の下に「集計表で値に置く」 */
 .lc-step > h4 > i:has(.lc-fxmark){background:none;padding:0}
-.lc-fxmark{display:inline-flex;align-items:center;justify-content:center;width:22px;height:18px;border-radius:5px;background:var(--h-input);color:#fff;font:italic 800 11px/1 system-ui,sans-serif}
+.lc-fxmark{display:inline-flex;align-items:center;justify-content:center;width:22px;height:18px;border-radius:5px;background:var(--h-input);color:var(--on-fill);font:italic 800 11px/1 system-ui,sans-serif}
 .lc-fxuse{display:flex;align-items:center;gap:8px;margin:-2px 0 10px;padding:8px 12px;border:1px solid var(--line-soft,#d7dee7);border-radius:10px;background:var(--surface-2,#f7f9fb);font-size:12.5px}
 .lc-fxuse > span{flex:1;min-width:0}
 .lc-fxuse button{white-space:nowrap;border:1px solid var(--h-input);background:#fff;color:var(--h-input);border-radius:7px;padding:4px 10px;font:700 12.5px system-ui,sans-serif;cursor:pointer}
@@ -443,7 +443,7 @@ td.cell-warn{background:#fff5e0!important}
 .lr-rcard:focus-visible{outline:2px solid var(--h-input);outline-offset:1px}
 .lr-rcard.is-on{border-color:var(--h-input);background:#f3f7fc;box-shadow:inset 3px 0 0 var(--h-input)}
 .lr-rchk{width:22px;height:22px;border-radius:50%;border:2px solid #b9c6d6;display:grid;place-items:center;font-weight:900;font-size:12px;color:#1f3d63}
-.lr-rcard.is-on .lr-rchk{background:var(--h-input);border-color:var(--h-input);color:#fff}
+.lr-rcard.is-on .lr-rchk{background:var(--h-input);border-color:var(--h-input);color:var(--on-fill)}
 .lr-rname{display:grid;gap:1px;min-width:0}
 .lr-rname small{color:var(--muted);font-size:12px}
 .lr-rvals{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
