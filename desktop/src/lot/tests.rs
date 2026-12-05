@@ -1073,6 +1073,19 @@ fn the_window_answers_path_settings() {
     std::fs::write(share.join("access_permissions.json"), json!({"schema": 1, "revision": 2, "rows": [{"id": 1, "ログインID": login, "PC名": "", "権限区分": "一般ユーザー", "マスタ編集": "閲覧のみ", "rev": 1}]}).to_string()).unwrap();
     let (st, v) = lot.handle_body_with("PUT", "/api/settings/lot_list.table", "", br#"{"value": "y"}"#, &down).unwrap();
     assert_eq!((st, v["kind"].clone()), (403, json!("forbidden")), "{v}");
+    // 版 3.144.0: 百分率符号で書いた道も門番が断る（前は門番が符号のままの道で接頭辞を見て通し、係は戻した道で当てて書いた。
+    // 採点「道の表」の係が /api/%73ources で 201 を見つけた）。どの書く道の系でも同じ: 設定・データ元・行のマスタ・組む所
+    for (m, p, b) in [
+        ("PUT", "/api/%73ettings/lot_list.table", r#"{"value": "y"}"#),
+        ("POST", "/api/%73ources", r#"{"表示名": "抜け", "場所": "/n.sqlite3"}"#),
+        ("POST", "/api/source%73", r#"{"表示名": "抜け", "場所": "/n.sqlite3"}"#),
+        ("PUT", "/api/%73ources/wip", r#"{"備考": "抜け"}"#),
+        ("POST", "/api/%6Dasters/equipment", r#"{"設備": "抜け"}"#),
+    ] {
+        // 書けない: 門番が断る（403）か、道を当てる係が無く窓が答えない（製品では 503。設備のマスタは符号のままの道を当てない）
+        let got = lot.handle_body_with(m, p, "", b.as_bytes(), &down);
+        assert!(got.is_none() || matches!(&got, Some((403, v)) if v["kind"] == "forbidden"), "{m} {p}: {got:?}");
+    }
     // 値を重ねる配った設定の段が表でない形（版 3.112.0: Python の _set も重ねずに飛ばすので落ちない）は、書く道も窓が書く
     // （前は Python に任せた。効かないことは束の settingsBroken が言う）
     std::fs::write(share.join("access_permissions.json"), perm.to_string()).unwrap();
