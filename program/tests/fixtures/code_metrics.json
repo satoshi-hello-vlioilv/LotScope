@@ -7,7 +7,7 @@
   "long_fn_js": 7,
   "long_fn_rs": 12,
   "route_match": 17,
-  "test_dup": 923,
+  "test_dup": 325,
   "window_global": 47
  },
  "counts": {
@@ -84,25 +84,21 @@
    "desktop/src/worklog_write.rs": 1
   },
   "test_dup": {
-   "desktop/tests/access_write_parity.rs": 72,
+   "desktop/tests/access_write_parity.rs": 45,
    "desktop/tests/appsettings_cases.rs": 6,
-   "desktop/tests/cards_parity.rs": 94,
+   "desktop/tests/common/store_parity.rs": 3,
    "desktop/tests/conversions_write_parity.rs": 33,
    "desktop/tests/dash_parity.rs": 9,
-   "desktop/tests/dashboards_parity.rs": 89,
-   "desktop/tests/equip_rows_parity.rs": 72,
+   "desktop/tests/equip_rows_parity.rs": 45,
    "desktop/tests/equipgroups_write_parity.rs": 30,
-   "desktop/tests/formats_parity.rs": 82,
    "desktop/tests/fs_parity.rs": 5,
    "desktop/tests/ops_parity.rs": 9,
    "desktop/tests/place_parity.rs": 5,
-   "desktop/tests/presets_parity.rs": 88,
    "desktop/tests/route_reach.rs": 6,
-   "desktop/tests/sets_parity.rs": 94,
-   "desktop/tests/settings_write_parity.rs": 58,
-   "desktop/tests/shifts_parity.rs": 71,
-   "desktop/tests/sources_write_parity.rs": 31,
-   "desktop/tests/ui_defaults_parity.rs": 49,
+   "desktop/tests/settings_write_parity.rs": 30,
+   "desktop/tests/shifts_parity.rs": 44,
+   "desktop/tests/sources_write_parity.rs": 29,
+   "desktop/tests/ui_defaults_parity.rs": 6,
    "desktop/tests/worklog_write_parity.rs": 20
   },
   "window_global": {
