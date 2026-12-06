@@ -821,6 +821,14 @@
     "ci:ci.yml:test（Python・道具と台本"
    ]
   },
+  "program/tests/test_js_names.py": {
+   "kind": "守る",
+   "runs": [
+    "py-tests",
+    "check-all:py-tests",
+    "ci:ci.yml:test（Python・道具と台本"
+   ]
+  },
   "program/tests/test_no_dialogs.py": {
    "kind": "守る",
    "runs": [
@@ -972,6 +980,20 @@
    "runs": [
     "check-all:js-check",
     "ci:ci.yml:js-check.sh"
+   ]
+  },
+  "program/tools/js-names.mjs": {
+   "kind": "守る",
+   "runs": [
+    "check-all:js-check",
+    "ci:ci.yml:js-check.sh",
+    "used-by:program/tests/test_js_names.py"
+   ]
+  },
+  "program/tools/js-scope.mjs": {
+   "kind": "道具",
+   "runs": [
+    "used-by:program/tools/js-names.mjs"
    ]
   },
   "program/tools/key-split-table.py": {

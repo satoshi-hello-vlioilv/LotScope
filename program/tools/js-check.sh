@@ -13,4 +13,7 @@ while IFS= read -r f; do
     node --check "$f" || { echo "構文の誤り: $f"; bad=1; }
   fi
 done < <(find program/app/static/js program/tools desktop/src -name '*.js' -o -name '*.mjs')
+# 画面の JS の名と読み込み順の門（版 3.145.0。program/tools/js-names.mjs の頭のコメント）と、そのスコープを解く部品の事例の表
+node program/tools/js-names.mjs --check || bad=1
+node program/tools/js-names.mjs --scope-cases || bad=1
 exit $bad
