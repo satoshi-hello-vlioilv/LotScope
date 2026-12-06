@@ -45,7 +45,7 @@
   （関数の中＝遅い使い方と見る。数は late_forward）・window.X = (M) => {…} の作り手を、置いたファイルより後で呼ぶ順（master.js が読み込み時に
   呼ぶ master-*.js の作り手）・js-scope.mjs の頭のコメントの取りこぼす種類（別名の付け替え・分割代入の代入・SYNC_CALLBACKS に無い呼び返し）。
   評価関数は program/tools 直下の .mjs だけを見る。ui-proposals/*.mjs の案の定義は、その比較の時の画面に当てて撮った記録で（判定の済んだ比較は
-  SCORING_RECORDS.md に畳む）、今の画面に当て直す物でないので見ない（例: 2026-11-stage2b.mjs は包む前の app.js の setConn・fitTabs を使う）。
+  SCORING_RECORDS.md に畳む）、今の画面に当て直す物でないので見ない（例えば app.js を包む前の比較の案は、包む前の名を使う）。案の定義の見本 ui-variants-sample.mjs は program/tools 直下に置き、今の画面に当てる。
   スコープは js-scope.mjs が解く（構文は写した acorn 8.18.0）。 */
 import fs from "node:fs";
 import path from "node:path";

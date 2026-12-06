@@ -262,9 +262,9 @@ python program/tools/ui_score.py 採点.json                                    
   （取り直しの試験と焼く道具を消した。人の決めの錨は窓の試験〈pyfmt・cm3 の lib の試験と pyfloat_cases・pynum_cases・jsonnum_cases の端の行〉が見る）。
   残す焼く道具は `tools/key-split-table.py` だけ（Rust を上げて name_key_cases が落ちたときに表を足す）。app から焼いた表（`desktop/src/*_builtins.json`・`bundle_tables.json`・
   `body_routes.json`・`path_routes.json`・`tests/fixtures/*_cases.json` の多く）は版 3.119.0 から凍った答え（作り直す道具は app と一緒に消した）
-- 段 ⑤ の門（版 3.119.0）: `tests/test_fifth_table.py`（消した物の名を名指す所が 0。例外は文書の `<!-- history -->` の節・更新履歴・採点の記録）。
-  段 ⑥ の門（版 3.130.0。不要なファイルの整理の 2 回目）: `tests/test_sixth_table.py`（名の表 `tests/fixtures/sixth_removed.json` の拡張子の無い幹〈消した採点の記録・設計書・作り物・窓の関数の名〉を
-  名指す所が 0。例外は段 ⑤ の門と同じ。幹を 1 つ戻すと落ちる変異つき）。消した物を足すときは段 ⑤ の表ではなくこの表へ。
+- 消した物の名の門（版 3.147.0 で段 ⑤〈版 3.119.0〉と段 ⑥〈版 3.130.0〉の 2 本を 1 本に）: `tests/test_removed_names.py`（名の表 `tests/fixtures/removed_names.json`
+  の節 stage5〈段 ⑤ で消したファイルの名と口の字〉と later〈後に消した物の幹・道・CSV の名〉を名指す所が 0。例外は文書の `<!-- history -->` の節・更新履歴・
+  採点の記録。名を 1 つ戻すと落ちる変異つき）。消した物を足すときは later へ。
   消した試験・道具は目録 `tests/fixtures/test_catalog.json` の removed にも、理由・守っていた事を今守る試験（covered_by）・変異の記録と一緒に書く（`tests/test_catalog.py`）。
   前の版の窓の受け入れ: `desktop/bundle/test_bundle.py` の OldWindowAccepts（3.117.3 の窓の決めを写した確かめ。`program/sidecar.py` は 1 行の印）と
   `verify.py prev` の 1〜3・1c（入れ替えた後に開き直せなかった前の窓。Windows の CI が Releases の v3.117.x で流す）
@@ -272,7 +272,7 @@ python program/tools/ui_score.py 採点.json                                    
   * ? とつなぎの字・ビュー・WITHOUT ROWID は今の形・書き換えた後に作り直す〈時刻を戻した書き換えも〉・壊れた索引は作り直す・1 つの接続で 2 つの表・札は覚える／書き換えで数え直す／計算列は覚えない）
 - 採点のファイルの形は `ui_score.py` の冒頭。案ごとに「画像で見えたこと」（`"seen"`）と、だれが撮って採点したか（`"evaluator"`）を必ず書く。
   案の値が 7 つの数の並びのファイルは旧い決まり（7 基準・80 点・7 案）の記録で、判定はしない（2026-10 までの記録は版 3.119.0 で消した）
-- 案の定義と採点は `program/tools/ui-proposals/` に比較ごとに置く（例: `2026-11-stage2b.mjs`）。判定と作った後の採点が済んだ比較は、
+- 案の定義と採点は `program/tools/ui-proposals/` に比較ごとに置く（案の定義の見本は `program/tools/ui-variants-sample.mjs`）。判定と作った後の採点が済んだ比較は、
   `program/docs/SCORING_RECORDS.md` の表に 1 行（題・決まり・判定・決めた案と点・作った後の点・作った版・記録の commit）へ畳んでよい（版 3.130.0。全文は git の履歴）
 - 案は、今の画面に案の CSS と DOM の組み替えを当てて再現する（`ui-variants.mjs` の冒頭の説明）
 - 全案を並べた一覧（`sheet-状態-テーマ.png`）で全体を見る。細部（隠れる・切れる・折り返す・空く）は 1 枚ずつの画像で見る

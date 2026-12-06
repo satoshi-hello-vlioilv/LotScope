@@ -225,7 +225,7 @@ class UiScore(unittest.TestCase):
         """当てた記録の先が畳んだ比較の表（docs/SCORING_RECORDS.md）にだけあるとき（版 3.131.0）: 表の行の判定・決めた案・点を引いて判定まで通る。
         表にも無ければ、何が無いかを言う ValueError（FileNotFoundError で落ちない）"""
         props = Path(__file__).resolve().parents[1] / "tools" / "ui-proposals"
-        # 先の名は畳んだ表の「選ぶ」の最初の行から引く（消した記録の名を名指さない: 段 ⑥ の門 test_sixth_table）
+        # 先の名は畳んだ表の「選ぶ」の最初の行から引く（消した記録の名を名指さない: 消した物の名の門 test_removed_names）
         gone = None
         for line in ui.RECORDS.read_text(encoding="utf-8").splitlines():
             cells = [c.strip() for c in line.strip().strip("|").split("|")] if line.startswith("|") else []

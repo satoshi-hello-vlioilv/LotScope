@@ -6,9 +6,9 @@ CLAUDE.md の「改良するときは …」の手順 7（作った後も合格�
 案ごとの「画像で見えたこと」（seen）・減点の場所（where）・採点の指摘の全文は、下の commit の git の履歴にある（`git show <commit>:<元の置き場>`）。
 
 `program/tools/ui-proposals` は今も採点の記録の置き場（CLAUDE.md の決まり・`ui_score.py` の使い方）。新しい比較はそこに置き、判定と作った後の採点が済んだら、ここへ畳んでよい。
-消した名がまた今の案内として出てこないことは、門 `program/tests/test_sixth_table.py`（名の表 `tests/fixtures/sixth_removed.json`）が見る。
+消した名がまた今の案内として出てこないことは、門 `program/tests/test_removed_names.py`（名の表 `tests/fixtures/removed_names.json` の later）が見る。
 画面・窓のコメントが「決め方」として指すのは、下の表の行（題）。コメントの「採点「題」（program/docs/SCORING_RECORDS.md の行）」の題は、表の題の頭と同じ字
-（入れ子の鉤括弧は『』。test_sixth_table.py が見る）。記録の commit は sha の形で、その commit に元の記録がある（同じ試験。取り出しに無ければ飛ばす）。
+（入れ子の鉤括弧は『』。test_removed_names.py が見る）。記録の commit は sha の形で、その commit に元の記録がある（同じ試験。取り出しに無ければ飛ばす）。
 
 <!-- history -->
 | 比較（題） | 元の記録 | 決まり | 判定 | 決めた案（1 位の点） | 作った後の点 | 作った版 | 記録の commit（最初 → 最後） |

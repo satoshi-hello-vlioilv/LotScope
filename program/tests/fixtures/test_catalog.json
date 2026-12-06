@@ -813,14 +813,6 @@
     "ci:ci.yml:test（Python・道具と台本"
    ]
   },
-  "program/tests/test_fifth_table.py": {
-   "kind": "守る",
-   "runs": [
-    "py-tests",
-    "check-all:py-tests",
-    "ci:ci.yml:test（Python・道具と台本"
-   ]
-  },
   "program/tests/test_js_names.py": {
    "kind": "守る",
    "runs": [
@@ -853,7 +845,7 @@
     "ci:ci.yml:test（Python・道具と台本"
    ]
   },
-  "program/tests/test_sixth_table.py": {
+  "program/tests/test_removed_names.py": {
    "kind": "守る",
    "runs": [
     "py-tests",
@@ -1618,6 +1610,13 @@
     "ui-all"
    ]
   },
+  "program/tools/ui-variants-sample.mjs": {
+   "kind": "道具",
+   "runs": [
+    "manual:CLAUDE.md",
+    "used-by:program/tools/ui-all.mjs"
+   ]
+  },
   "program/tools/ui_score.py": {
    "kind": "道具",
    "runs": [
@@ -1731,6 +1730,22 @@
    "covered_by": [
     "program/tools/ui-eval-dashunit.mjs"
    ]
+  },
+  "program/tests/test_fifth_table.py": {
+   "test": true,
+   "why": "段 ⑤（版 3.119.0）で消したファイルの名と口の字を名指す所が 0 を見ていた。版 3.147.0 で段 ⑥ の門と 1 本にまとめた（名の表も 1 つ: removed_names.json の stage5）",
+   "covered_by": [
+    "program/tests/test_removed_names.py"
+   ],
+   "mutation": "版 3.147.0 に流した: desktop/src/lot.rs の末尾に、段 ⑤ で消した program/app の入口のファイルの名（stage5 の names の 1 つ）を名指す 1 行を足す → test_removed_names の Stage5.test_nothing_names_what_was_removed が FAILED（desktop/src/lot.rs:1954 のその名）"
+  },
+  "program/tests/test_sixth_table.py": {
+   "test": true,
+   "why": "版 3.130.0 から後に消した物の幹・道・CSV の名と、畳んだ採点の記録の表の題と commit を見ていた。版 3.147.0 で段 ⑤ の門と 1 本にまとめた（名の表も 1 つ: removed_names.json の later）",
+   "covered_by": [
+    "program/tests/test_removed_names.py"
+   ],
+   "mutation": "版 3.147.0 に流した: desktop/src/lot.rs の末尾に「// 決め方は 2026-12-js の案 G」を足す → test_removed_names の Later.test_nothing_names_what_was_removed が FAILED（desktop/src/lot.rs:1954: 2026-12-js）"
   }
  },
  "guards": {

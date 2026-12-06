@@ -29,7 +29,7 @@ const DESKTOP = path.resolve(PROGRAM, "../desktop");
 const ARGS = {
   "ui-eval-capacity.mjs": (out) => [out],
   "ui-check.mjs": (out) => [out, "light"],
-  "ui-variants.mjs": (out) => [out, path.join(TOOLS, "ui-proposals/2026-11-stage2b.mjs"), "--states", "list"],
+  "ui-variants.mjs": (out) => [out, path.join(TOOLS, "ui-variants-sample.mjs"), "--states", "list"],
 };
 
 function opts(argv) {
