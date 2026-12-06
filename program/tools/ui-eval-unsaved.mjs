@@ -9,6 +9,8 @@
 // ③ ダッシュボード: 編集でパネルの題を変えて当て、品質異常のタブを押す → 窓・戻るでダッシュボードのまま → 保存せずに進むで移り、戻ると元の題
 // ④ 表示列の窓: 列を隠して × → 窓 → 保存せずに進むで閉じ、列は隠れない。Esc でも聞く。直していなければ × ですぐ閉じる
 // ⑤ 終了ボタン・窓の ×: 直していれば窓（戻るで終わらない）・アプリを閉じる（beforeunload）を止める。直していなければ止めない
+// ⑥ 窓を出している間に、移る先のタブが出せなくなった（権限が替わった）: 保存せずに進んでも、頁の誤り無しに今の画面に残る
+//    （版 3.145.0。採点「画面の JS の作り」2026-12-js の first_fixes 1。前は app.js の moveTo が無い名 opts を使い ReferenceError で止まった）
 // 全部合えば終了コード 0。
 import { launch, sleep, parseView, waitDash, masterTab } from "./ui-harness.mjs";
 
@@ -128,6 +130,19 @@ try {
   dg = await dialog(p);
   check("⑤ 窓の ×（窓が tpa:close-requested を知らせる）でも窓", !!dg && dg.items.some((t) => t.includes("終了の試し")), dg);
   if (dg) await press(p, "back");
+  // ⑥ 窓の間に移る先のタブが出せなくなる
+  await p.click("#masterCloseBtn"); await sleep(400);
+  if (await dialog(p)) await press(p, "discard");
+  await p.evaluate(() => TPA.app.showScreen("dash")); await waitDash(p).catch(() => {}); await sleep(400);
+  const e0 = errors.length;
+  await p.evaluate(() => { TPA.unsaved.watch("zz-probe", { label: "試しの下書き", dirty: () => true, discard: () => {}, scope: "dash" }); TPA.app.showScreen("work"); });
+  await sleep(400);
+  dg = await dialog(p);
+  const h0 = await p.evaluate(() => { const me = TPA.app.state.me, was = JSON.stringify(me.hiddenTabs ?? null); me.hiddenTabs = [...(me.hiddenTabs || []), "work"]; return was; });
+  if (dg) await press(p, "discard");
+  const at = await p.evaluate(() => TPA.app.state.screen);
+  await p.evaluate((was) => { TPA.app.state.me.hiddenTabs = JSON.parse(was) ?? undefined; TPA.unsaved.unwatch("zz-probe"); }, h0);
+  check(`⑥ 窓の間に移る先のタブが出せなくなっても、頁の誤り無しに今の画面に残る（${at}）`, !!dg && at === "dash" && errors.length === e0, { dialog: !!dg, at, errors: errors.slice(e0) });
   check("頁の誤りが無い", !errors.length, errors);
 } finally {
   await app.close();

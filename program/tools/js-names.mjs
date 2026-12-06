@@ -29,6 +29,7 @@
        中の自由な名は、ブラウザの名か、頁が置く名（1・2・3 と同じ決まりで window.X・TPA.x も見る）。関数は頁へ字で送られるので、
        評価関数の側の名（閉包）は届かない
     8. どの頁にも入らないファイル（読み忘れ）は落とす
+    9. app.js がほかへ渡す口 TPA.app の鍵は、どれも画面の JS か評価関数が使う（使われない口を残さない。口を増やすのは使う所と一緒に）
   取りこぼす種類（静的に見えない。門は止めない。目録 test_catalog.json の guards にも書く）: window[名]・TPA[名] の計算した名・字の中の名
   （innerHTML の onclick など。index.html に中の書き手は 0）・字で渡す page.evaluate（評価関数は app の名を字の evaluate で使わない決まり）・
   読み込み時に呼ぶ関数（init など）の中の使い方（関数の中＝遅い使い方と見る）・window.X = (M) => {…} の作り手を、置いたファイルより
@@ -130,9 +131,10 @@ function chainText(n) {
   if (n.type === "MemberExpression" && !n.computed && n.property.type === "Identifier") { const o = chainText(n.object); return o && `${o}.${n.property.name}`; }
   return null;
 }
+/** 構文の木をたどる。f が "skip" を返した節の下には入らない */
 function walk(n, f) {
   if (!n || typeof n.type !== "string") return;
-  f(n);
+  if (f(n) === "skip") return;
   for (const k of Object.keys(n)) {
     if (k === "loc") continue;
     const v = n[k];
@@ -274,13 +276,14 @@ function moduleUses(ast, url, code) {
   walk(ast, (n) => {   // その import を含む関数の名
     if (n.type === "FunctionDeclaration" && code.slice(n.start, n.end).includes(`import(window.${url})`)) fns.add(n.id.name);
   });
-  walk(ast, (fnode) => {   // その関数を await した名（その名を宣言した関数の中だけ）
+  // その関数を await した名: 宣言にいちばん近い関数の中だけを見る（同じ名の別の変数を拾わない）
+  const awaited = (n) => n.type === "VariableDeclarator" && n.init && n.init.type === "AwaitExpression" && n.init.argument.type === "CallExpression"
+    && n.init.argument.callee.type === "Identifier" && fns.has(n.init.argument.callee.name) && n.id.type === "Identifier";
+  const inner = (fnode, f) => walk(fnode.body, (n) => { if (n !== fnode.body && /Function/.test(n.type)) return "skip"; return f(n); });
+  walk(ast, (fnode) => {
     if (!/Function/.test(fnode.type)) return;
     const names = new Set();
-    walk(fnode.body, (n) => {
-      if (n.type === "VariableDeclarator" && n.init && n.init.type === "AwaitExpression" && n.init.argument.type === "CallExpression"
-        && n.init.argument.callee.type === "Identifier" && fns.has(n.init.argument.callee.name) && n.id.type === "Identifier") names.add(n.id.name);
-    });
+    inner(fnode, (n) => { if (awaited(n)) names.add(n.id.name); });
     if (names.size) walk(fnode.body, (n) => { if (n.type === "MemberExpression" && !n.computed && names.has(chainText(n.object))) uses.add(n.property.name); });
   });
   walk(ast, (n) => {
@@ -355,6 +358,11 @@ export function run() {
   const modules = checkModules(pages, errors);
   const tools = checkTools(pages, browser, errors);
   checkOrphans(pages, errors);
+  // 決まり 9: TPA.app の口は、どれも使われる
+  const appKeys = pages.index.shapes.app || [];
+  const usedApp = new Set([...Object.keys(tools).filter((k) => k.startsWith("TPA.app.")).map((k) => k.slice(8)),
+    ...Object.values(pages).flatMap((P) => P.items.flatMap((it) => it.f.tpaUse.filter((u) => u.path[0] === "app" && u.path[1]).map((u) => u.path[1])))]);
+  for (const k of appKeys) if (!usedApp.has(k)) errors.push(`TPA.app.${k} はどこも使わない（決まり 9。使わない口は消す）`);
   const table = { pages: Object.fromEntries(Object.entries(pages).map(([k, v]) => [k, v.table])), modules, tools };
   return { table, errors };
 }

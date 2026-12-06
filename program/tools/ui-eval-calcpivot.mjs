@@ -114,7 +114,7 @@ try {
   }
 
   // ③ 組む所
-  await p.evaluate(() => showScreen("dash")); await waitDash(p); await sleep(500);
+  await p.evaluate(() => TPA.app.showScreen("dash")); await waitDash(p); await sleep(500);
   await p.click("[data-db-editmode]"); await sleep(500);
   const b = await p.$('#dashGrid .db-p[data-id="wipClass"] [data-db-edit]');
   if (b) await b.click(); else { await p.focus('#dashGrid .db-p[data-id="wipClass"]'); await p.keyboard.press("Enter"); }
@@ -205,7 +205,7 @@ try {
     check(`⑧ ${v}: 集計表の計算列の札 ${pf.length} 枚の名前と 2 段目が切れず、語の途中で折れない（2 段目は 2 行まで）`, pf.length === 4 && !bad.length && pf.filter((x) => !/寸法/.test(x.col)).every((x) => x.lines <= 2), pf);
     const bar = await q3.evaluate(() => { const pre = document.querySelector("#llPvPreset"), pick = document.querySelector("#llPvChartBtn"); return { pre: pre && pre.getBoundingClientRect().top, pick: pick && pick.getBoundingClientRect().top }; });
     check(`⑧ ${v}: すぐに見るの行が 1 段（「組み方 ▾」が グラフ ▾ と同じ段）`, bar.pre != null && Math.abs(bar.pre - bar.pick) < 8, bar);
-    await q3.evaluate(() => showScreen("dash")); await waitDash(q3); await sleep(400);
+    await q3.evaluate(() => TPA.app.showScreen("dash")); await waitDash(q3); await sleep(400);
     await q3.click("[data-db-editmode]"); await sleep(400);
     const eb = await q3.$('#dashGrid .db-p[data-id="wipClass"] [data-db-edit]');
     if (eb) await eb.click(); else { await q3.focus('#dashGrid .db-p[data-id="wipClass"]'); await q3.keyboard.press("Enter"); }

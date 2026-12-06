@@ -1,3 +1,4 @@
+(function () {
 "use strict";
 /* =========================================================================
    LotScope（仕掛・作業実績・品質の見える化）フロントエンド
@@ -1819,5 +1820,11 @@ document.addEventListener("tpa:settings-changed", async (e) => {
   paintLotdspRoute();
 });
 
+/* ほかのファイルと評価関数へ渡す口（版 3.145.0。採点「画面の JS の作り」ui-proposals/2026-12-js.json の案 G）。app.js は関数に包み、
+   大域に名を置かない（前は頭の宣言 195 が共有の大域に入り、ほかのファイルの頭の宣言とぶつかり得た）。口はこの 5 つだけで、
+   js-names.mjs の表（tests/fixtures/js_names.json）に出る。state と SCREENS は中身を替えて使う物なので、参照を渡す（置き換えない） */
+window.TPA.app = { showScreen, pollUpdate, importLotdspHtml, state, SCREENS };
+
 /* 起動 */
 boot();
+})();

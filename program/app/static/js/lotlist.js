@@ -1847,7 +1847,7 @@
     const d = S.drill;
     band.innerHTML = `<span class="ll-drlab">明細（一時の絞り）</span><span class="ll-drsay">ダッシュボードの「<b>${TPA.esc(d.panel)}</b>」の <b>${TPA.esc(d.cell)}</b>（${TPA.esc(d.value)}）の元の行 ${d.rowids.length.toLocaleString()} 行だけを出しています。外すと元の一覧に戻り、一覧の覚えは変わりません</span>`
       + '<button type="button" class="pv-btn" data-ll-drback>‹ ダッシュボードへ戻る</button><button type="button" class="btn-ghost" data-ll-droff>明細の絞りを外す</button>';
-    band.querySelector("[data-ll-drback]").onclick = () => window.showScreen && showScreen("dash");
+    band.querySelector("[data-ll-drback]").onclick = () => TPA.app.showScreen("dash");
     band.querySelector("[data-ll-droff]").onclick = () => { S.drill = null; S.page = 1; renderDrillBand(); load(); };
   }
   function renderAll() {
@@ -2595,7 +2595,7 @@
     if (id === "work" && equip && st.equip !== equip) { st.equip = equip; st.equipName = ""; store.set(KEY.workEquip, equip); }
     const screen = id === "lot" ? "list" : id;
     if (S === st && root && !root.classList.contains("hidden")) { renderAll(); load(); }
-    if (window.showScreen) showScreen(screen);
+    TPA.app.showScreen(screen);
     return true;
   }
   window.LotList = { mount, activate, deactivate, defineSources, openDrill, drill: () => (S.drill ? { ...S.drill, rowids: S.drill.rowids.length } : null), focus: () => $("#llSearch")?.focus(), source: () => S.src.id,

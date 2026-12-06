@@ -296,7 +296,7 @@
     t.insertAdjacentHTML("beforeend", ' <button type="button" class="jx-jump" data-jx-jump>見る</button>');
     t.querySelector("[data-jx-jump]").onclick = () => {
       t.remove();
-      if (typeof showScreen === "function") showScreen("dash");
+      TPA.app.showScreen("dash");
       setTimeout(() => window.Dashboard && Dashboard.focusPanelTitled && Dashboard.focusPanelTitled(title), 300);
     };
   }

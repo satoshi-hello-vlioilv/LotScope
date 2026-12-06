@@ -3,7 +3,7 @@
 
    出す物:
    - top     … 頭の宣言（名 → var・let・const・function・class・import）。クラシックのスクリプトでは、これが共有の大域に入る
-   - free    … ファイルの中に宣言の無い名の参照 { name, line, late, typeof, write }
+   - free    … ファイルの中に宣言の無い名の参照 { name, line, start, end, late, typeof, write }（start・end は字の位置）
                 late: 関数の中（すぐ呼ぶ関数〈IIFE〉の本体は読み込み時と見る）。typeof: typeof の後ろ（無くても落ちない）。write: 代入の左
    - chains  … 名から始まる静的なメンバーの鎖（window.TPA.app.showScreen → base window・path [TPA, app, showScreen]）
                 { base, path, line, late, write, call, alias }。base が window の別名（UMD の root など）なら alias "window"。
@@ -69,7 +69,7 @@ export function analyse(code, sourceType = isModule(code) ? "module" : "script")
   let depth = 0;
   const lookup = (name) => { for (let i = scopes.length - 1; i >= 0; i--) if (scopes[i].has(name)) return scopes[i].get(name); return null; };
   const push = (names, info = () => ({})) => scopes.push(new Map(names.map((n) => [n, info(n)])));
-  const ref = (id, extra = {}) => { if (!lookup(id.name)) free.push({ name: id.name, line: id.loc.start.line, late: depth > 0, ...extra }); };
+  const ref = (id, extra = {}) => { if (!lookup(id.name)) free.push({ name: id.name, line: id.loc.start.line, start: id.start, end: id.end, late: depth > 0, ...extra }); };
 
   /** 静的なメンバーの鎖（a.b.c。計算した鍵で切れる）→ { base 名の Identifier, path } か null */
   const chainOf = (n) => {
@@ -79,8 +79,11 @@ export function analyse(code, sourceType = isModule(code) ? "module" : "script")
     if (x.type === "ChainExpression") return null;
     return x.type === "Identifier" && path.length ? { id: x, path } : null;
   };
-  const noteChain = (n, { write = false, call = false } = {}) => {
-    const c = chainOf(n);
+  const noteChain = (n0, { write = false, call = false } = {}) => {
+    // a.b[k].c のように計算した鍵で終わる・挟まる形は、計算した鍵の前までの静的な鎖（a.b）を読む物と見る
+    let n = n0, c = null;
+    while (n.type === "MemberExpression" && !(c = chainOf(n))) n = n.object;
+    if (n !== n0) { write = false; call = false; }
     if (!c) return;
     const info = lookup(c.id.name);
     if (info && !info.alias) return;

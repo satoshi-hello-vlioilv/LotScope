@@ -53,9 +53,7 @@
      "master.js",
      "dashboard-drill.js"
     ],
-    "globals": {
-     "app.js": 195
-    },
+    "globals": {},
     "names": {
      "CardForm": [
       "card-form.js"
@@ -206,9 +204,6 @@
      ],
      "openMasterAt": [
       "master.js"
-     ],
-     "showScreen": [
-      "app.js"
      ]
     },
     "tpa": {
@@ -229,6 +224,9 @@
      ],
      "afterIme": [
       "shared.js"
+     ],
+     "app": [
+      "app.js"
      ],
      "clone": [
       "shared.js"
@@ -692,9 +690,6 @@
     "ui-eval-viewpreset.mjs",
     "ui-harness.mjs"
    ],
-   "SCREENS": [
-    "ui-eval-qualitygroup.mjs"
-   ],
    "TPA": [
     "ui-eval-abcrank.mjs",
     "ui-eval-calcpivot.mjs",
@@ -735,6 +730,28 @@
     "ui-eval-worklog-heal.mjs",
     "ui-harness.mjs"
    ],
+   "TPA.app.SCREENS": [
+    "ui-eval-qualitygroup.mjs"
+   ],
+   "TPA.app.importLotdspHtml": [
+    "ui-harness.mjs"
+   ],
+   "TPA.app.pollUpdate": [
+    "ui-eval-recommend.mjs",
+    "ui-harness.mjs"
+   ],
+   "TPA.app.showScreen": [
+    "ui-eval-calcpivot.mjs",
+    "ui-eval-drill.mjs",
+    "ui-eval-qualitytab.mjs",
+    "ui-eval-viewpreset.mjs",
+    "ui-harness.mjs"
+   ],
+   "TPA.app.state": [
+    "ui-eval-marks.mjs",
+    "ui-eval-qualitygroup.mjs",
+    "ui-eval-qualitytab.mjs"
+   ],
    "TPA_UI_PROFILE": [
     "ui-eval-sortview.mjs"
    ],
@@ -745,30 +762,11 @@
     "ui-eval-colsort.mjs",
     "ui-eval-formula.mjs"
    ],
-   "importLotdspHtml": [
-    "ui-harness.mjs"
-   ],
    "openMasterAt": [
     "ui-eval-skiprows.mjs"
    ],
-   "pollUpdate": [
-    "ui-eval-recommend.mjs",
-    "ui-harness.mjs"
-   ],
-   "showScreen": [
-    "ui-eval-calcpivot.mjs",
-    "ui-eval-drill.mjs",
-    "ui-eval-qualitytab.mjs",
-    "ui-eval-viewpreset.mjs",
-    "ui-harness.mjs"
-   ],
    "splash": [
     "ui-harness.mjs"
-   ],
-   "state": [
-    "ui-eval-marks.mjs",
-    "ui-eval-qualitygroup.mjs",
-    "ui-eval-qualitytab.mjs"
    ]
   }
  }

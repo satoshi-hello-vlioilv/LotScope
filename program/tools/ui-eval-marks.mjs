@@ -125,7 +125,7 @@ try {
   // ⑧ 押す → WaveLog と同じ URL で開き、ロット番号を写す（開く先と写しは作り物で受ける）
   await lens.evaluate(() => { window.__opened = []; window.open = (u) => { window.__opened.push(u); return null; };
     window.__copied = ""; Object.defineProperty(navigator, "clipboard", { value: { writeText: async (t) => { window.__copied = t; } }, configurable: true });
-    state.config = Object.assign({}, state.config, { lotdsp_url: "http://nlmfangyweb1a/LotDspWeb/" }); });
+    TPA.app.state.config = Object.assign({}, TPA.app.state.config, { lotdsp_url: "http://nlmfangyweb1a/LotDspWeb/" }); });
   const row = await lens.$eval("#llBody tr[data-i] .ll-lens", (b) => ({ lot: b.dataset.lens, cast: b.dataset.cast }));
   const castShown = await lens.evaluate(() => { const at = [...document.querySelectorAll("#llHead th")].findIndex((th) => th.dataset.col === "鋳造番号");
     return document.querySelector("#llBody tr[data-i]").children[at].textContent.trim(); });

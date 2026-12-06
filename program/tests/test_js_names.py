@@ -38,8 +38,8 @@ def gate(override=None, mode="--check"):
 def swap(rel, old, new, count=1):
     """rel の字の old を new に替えた {rel: 字}（old が思った数だけ無ければ試験の書き違い）"""
     t = read(rel)
-    if count is not None and t.count(old) != count:
-        raise AssertionError(f"{rel} に {old!r} が {t.count(old)} 個（{count} 個のはず）")
+    if (count is not None and t.count(old) != count) or not t.count(old):
+        raise AssertionError(f"{rel} に {old!r} が {t.count(old)} 個（{count or '1 個以上'}のはず）")
     return {rel: t.replace(old, new)}
 
 
@@ -105,14 +105,31 @@ class JsNames(unittest.TestCase):
                            JS + "xlsx-writer.js": read(JS + "xlsx-writer.js") + "\nfunction zzClash() {}\n"}, "頭の宣言 zzClash が")
 
     def test_rule7_a_tool_sends_a_name_the_page_does_not_have(self):
-        self.assert_fails(swap("program/tools/ui-eval-recommend.mjs", "await page.evaluate(() => pollUpdate());", "await page.evaluate(() => pollUpdat());", None),
-                          "ui-eval-recommend.mjs", "pollUpdat を使うが、頁に置く所が無い（決まり 7")
+        # 包む前の形（app.js の頭の名を裸で使う）に戻すと落ちる
+        self.assert_fails(swap("program/tools/ui-eval-recommend.mjs", "TPA.app.pollUpdate()", "pollUpdate()", None),
+                          "ui-eval-recommend.mjs", "pollUpdate を使うが、頁に置く所が無い（決まり 7")
 
     def test_rule8_a_file_no_page_reads(self):
         t = read(INDEX)
         line = "<script src=\"{{ url_for('static', filename='js/pivot-dnd.js') }}\"></script>\n"
         self.assertEqual(t.count(line), 1)
         self.assert_fails({INDEX: t.replace(line, "")}, "pivot-dnd.js はどの頁にも入らない")
+
+    def test_rule3_a_misspelt_app_port_in_a_tool(self):
+        self.assert_fails(swap("program/tools/ui-eval-recommend.mjs", "TPA.app.pollUpdate()", "TPA.app.pollUpdat()", None),
+                          "ui-eval-recommend.mjs", "TPA.app.pollUpdat は TPA.app に無い")
+
+    def test_rule9_an_unused_app_port(self):
+        self.assert_fails(swap(JS + "app.js", "window.TPA.app = { showScreen,", "window.TPA.app = { showScreen, moveTo,"), "TPA.app.moveTo はどこも使わない（決まり 9")
+
+    def test_app_js_puts_no_name_into_the_global(self):
+        # 版 3.145.0: app.js を関数に包み、頭の宣言 195 を共有の大域から外した。包みを外すと表の globals に戻り、門が落ちる
+        table = json.loads(read("program/tests/fixtures/js_names.json"))["table"]
+        self.assertEqual({p: t["globals"] for p, t in table["pages"].items()}, {"index": {}, "lotdsp_link": {}, "splash": {}})
+        t = read(JS + "app.js")
+        self.assertTrue(t.startswith('(function () {\n"use strict";'))
+        unwrapped = t.replace('(function () {\n"use strict";', '"use strict";', 1).rsplit("})();", 1)[0]
+        self.assert_fails({JS + "app.js": unwrapped}, "表が")
 
     def test_dynamic_parent_must_load_the_file(self):
         self.assert_fails(swap(JS + "dashboard.js", "dashboard-drill.js", "dashboard-drill2.js", None), "DYNAMIC の dashboard-drill.js を dashboard.js が読まない")

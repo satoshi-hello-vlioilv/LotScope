@@ -690,7 +690,7 @@ export const STATES = [
     await p.evaluate(() => document.querySelector('#masterSettings tr.sr-row[data-key="lot"]')?.scrollIntoView({ block: "center" })); await sleep(200);
   }, "[data-next], #srAdd"],
   ["qg-edit", async (p) => { await p.click('[data-sr-edit="lot"]'); await sleep(700); await p.click('#masterSettings .sr-card.is-open [data-sr-sec="name"]').catch(() => {}); await sleep(400); }, "[data-next], [data-sr-save]"],
-  ["qg-tab", async (p) => { await closeAll(p); await p.evaluate(() => showScreen("grp:工程")); await sleep(1600); }, "[data-next], #llEquipBar button"],
+  ["qg-tab", async (p) => { await closeAll(p); await p.evaluate(() => TPA.app.showScreen("grp:工程")); await sleep(1600); }, "[data-next], #llEquipBar button"],
   ["qg-tab-lot", async (p) => {
     // 札の「スラブ」へ移ってから「品質」へ戻る（グループの中で品質もほかの札と同じに切り替わる）
     await p.evaluate(() => [...document.querySelectorAll("#llEquipBar .eq-chip")].find((b) => b.textContent.trim() === "スラブ")?.click()); await sleep(1200);
@@ -704,7 +704,7 @@ export const STATES = [
       await fetch("/api/sources/order", TPA.json("POST", { keys: ["lot", ...items.filter((x) => x.key !== "lot" && x.key !== "work").map((x) => x.key)] }));
       document.dispatchEvent(new CustomEvent("tpa:sources-changed"));
     });
-    await sleep(800); await p.evaluate(() => showScreen("list")); await sleep(300);
+    await sleep(800); await p.evaluate(() => TPA.app.showScreen("list")); await sleep(300);
     await p.click("#masterBtn"); await sleep(900); await tab(p, "sources"); await sleep(900);
   }, "[data-next], #srAdd"],
   // 改良依頼 8（2026-11-27。版 3.128.0。決め方: 採点「『品質』のタブも汎用のグループに」 の C）: 「品質」のタブも汎用のグループに（2 段の見出し）。
@@ -718,7 +718,7 @@ export const STATES = [
     await qualitySources(p, true);
     await p.click("#masterBtn"); await sleep(900); await tab(p, "equipment"); await sleep(300); await tab(p, "sources"); await sleep(1300);
   }, "[data-next], #srAdd"],
-  ["qt-tabs", async (p) => { await closeAll(p); await p.evaluate(() => showScreen("list")); await sleep(1500); }, "[data-next], #llBody .ll-lot"],
+  ["qt-tabs", async (p) => { await closeAll(p); await p.evaluate(() => TPA.app.showScreen("list")); await sleep(1500); }, "[data-next], #llBody .ll-lot"],
   ["qt-card", async (p) => {
     await closeAll(p);
     await p.evaluate(() => { const b = document.querySelector('.screen-tabs .screen-tab[data-screen="grp:品質"]'); if (b) b.click(); else document.querySelector("#tabList").click(); }); await sleep(1200);
@@ -741,10 +741,10 @@ export const STATES = [
     await closeAll(p); await p.click("#tabList"); await sleep(1500);
     if (await p.$("#llEquipBar [data-ll-addsrc]")) { await p.click("#llEquipBar [data-ll-addsrc]"); await sleep(1800); }
   }, "[data-next], #srAdd"],
-  ["qt-wip", async (p) => { await closeAll(p); await p.evaluate(() => showScreen("src:wip")); await sleep(1800); }, "[data-next], #llBody .ll-lot"],
+  ["qt-wip", async (p) => { await closeAll(p); await p.evaluate(() => TPA.app.showScreen("src:wip")); await sleep(1800); }, "[data-next], #llBody .ll-lot"],
   // 版 3.131.0: 仕掛（見方の対象外の表）で「見方 対象外 ▾」を開いた所（頭の説明が無く、理由が 2 文 2 行）
   ["qt-wip-view", async (p) => {
-    await closeAll(p); await p.evaluate(() => window.LotListViews?.close()); await p.evaluate(() => showScreen("src:wip")); await sleep(1800);
+    await closeAll(p); await p.evaluate(() => window.LotListViews?.close()); await p.evaluate(() => TPA.app.showScreen("src:wip")); await sleep(1800);
     if (await p.$("#llViewsBtn")) { await p.click("#llViewsBtn"); await p.waitForSelector("#llViewsPanel").catch(() => {}); await sleep(600); }
   }, "[data-next], #llBody .ll-lot"],
   ["qt-out", async (p) => {
@@ -763,12 +763,12 @@ export const STATES = [
       if (lot && lot.group !== "品質") await fetch("/api/sources/lot/quick", TPA.json("POST", { "グループ": "品質", base_rev: lot.rev || 0 }));
       document.dispatchEvent(new CustomEvent("tpa:sources-changed"));
     });
-    await sleep(900); await p.evaluate(() => showScreen("list")); await sleep(1500);
+    await sleep(900); await p.evaluate(() => TPA.app.showScreen("list")); await sleep(1500);
   }, "[data-next], #llEquipBar button"],
   ["qt-off", async (p) => {
     await closeAll(p);
     await qualitySources(p, false);
-    await sleep(800); await p.evaluate(() => showScreen("list")); await sleep(300);
+    await sleep(800); await p.evaluate(() => TPA.app.showScreen("list")); await sleep(300);
     await p.click("#masterBtn"); await sleep(900); await tab(p, "sources"); await sleep(900);
   }, "[data-next], #srAdd"],
   ["master-sources-many-off", async (p) => { await manySources(p, false); }, "[data-next], #srAdd"],
@@ -896,7 +896,7 @@ export const STATES = [
   ["calc3d", async (p) => {
     await p.evaluate(() => window.__wait?.done?.()); await closeAll(p);
     await p.click("#tabCalc"); await sleep(300);
-    await p.evaluate((html) => importLotdspHtml(html, "L7150C0", "試験の見本"), fs.readFileSync(path.join(PROGRAM, "tests/fixtures/lotdsp_progress_L7150C0.html"), "utf-8"));
+    await p.evaluate((html) => TPA.app.importLotdspHtml(html, "L7150C0", "試験の見本"), fs.readFileSync(path.join(PROGRAM, "tests/fixtures/lotdsp_progress_L7150C0.html"), "utf-8"));
     await p.waitForFunction(() => document.querySelector("#foundEquipment")?.value);
     await p.fill("#soilA", "660"); await p.press("#soilA", "Tab"); await p.fill("#soilB", "663.73"); await p.press("#soilB", "Tab");
     await p.waitForSelector("#explainStage canvas"); await sleep(1500);
@@ -916,7 +916,7 @@ export const STATES = [
   ["update-recommended", async (p) => {
     await p.route("**/__desktop/update", (route) => route.fulfill({ json: UPDATE_RECOMMENDED }));
     await p.click("#tabList"); await sleep(400);
-    await p.evaluate(() => pollUpdate()); await sleep(900);
+    await p.evaluate(() => TPA.app.pollUpdate()); await sleep(900);
   }, "[data-next], #verNew"],
   // ダッシュボード（版 3.37.0 からグリッドのパネル・最初の画面）: 組み込みの標準を見る所・1 枚の表の条件の面・編集・パネルを組む所（仕掛区分ごと）
   ["dash", async (p) => {
@@ -1295,7 +1295,7 @@ export const STATES = [
   ["update-recommended-work", async (p) => {
     await p.route("**/__desktop/update", (route) => route.fulfill({ json: UPDATE_RECOMMENDED }));
     await p.click("#tabWork"); await sleep(2500);
-    await p.evaluate(() => pollUpdate()); await sleep(900);
+    await p.evaluate(() => TPA.app.pollUpdate()); await sleep(900);
   }, "[data-next], #verNew"],
   // 配布の画面で、配っている版（3.13.0）に推奨の札が付いている所（update-recommended の知らせと同じ版）
   ["master-release-recommended", async (p) => {
@@ -1415,7 +1415,7 @@ export const STATES = [
   }, "[data-next], #llPivot [data-pv-pick]"],
   ["dash-calc", async (p) => {
     await closeAll(p);
-    await p.evaluate(() => showScreen("dash")); await waitDash(p); await sleep(500);
+    await p.evaluate(() => TPA.app.showScreen("dash")); await waitDash(p); await sleep(500);
     await p.click("[data-db-editmode]"); await sleep(500);
     const b = await p.$('#dashGrid .db-p[data-id="wipClass"] [data-db-edit]');
     if (b) await b.click(); else { await p.focus('#dashGrid .db-p[data-id="wipClass"]'); await p.keyboard.press("Enter"); }

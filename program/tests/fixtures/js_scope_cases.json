@@ -299,6 +299,37 @@
    "chains": []
   },
   {
+   "why": "計算した鍵で終わる鎖は、鍵の前までを読む物と見る（書いても置く物でない）",
+   "code": "TPA.app.SCREENS[k4].tab; TPA.app.state[k5] = 1;",
+   "free": [
+    "TPA",
+    "k4",
+    "k5"
+   ],
+   "chains": [
+    {
+     "base": "TPA",
+     "path": [
+      "app",
+      "SCREENS"
+     ],
+     "write": false,
+     "alias": null,
+     "late": false
+    },
+    {
+     "base": "TPA",
+     "path": [
+      "app",
+      "state"
+     ],
+     "write": false,
+     "alias": null,
+     "late": false
+    }
+   ]
+  },
+  {
    "why": "ES モジュール: import は宣言",
    "module": true,
    "code": "import { a1 } from \"x\"; export const b1 = a1 + c1;",
