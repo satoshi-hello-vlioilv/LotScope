@@ -336,5 +336,75 @@
         "do": "版 3.146.0。check-all --fast（段ごと）・--verify --ui と ui-all（版の前）。作った後の採点 1 回"
       }
     ]
+  },
+  "built_steps": {
+    "about": "計画（plan）の段ごとに作った物と測った数（版 3.146.0）。作った後の採点は built に書く",
+    "1": {
+      "commit": "8fd1cc9",
+      "what": "js-fn-metrics.mjs（構文で数える）・code-metrics.py の long_fn_js・long_line_js・js_globals・例外の表 JS_LONG_EXCEPT（makeEditor）",
+      "count": "構文の数えで 8 本（前の数えでは 7 本。dashboard-editor.js の 173 行の聞き手を見ていなかった）。makeEditor を例外にして基準 7",
+      "cases": "js_fn_cases.json 11 事例",
+      "mutations": "道具を 9 か所壊すと、どれも事例の表で落ちた（すぐ呼ぶ関数・.call・window に置く関数を包みと見ない／関数の中でも包みと見る／入れ子を数えない・下りない／呼び返しの名を付けない／行を 1 つ少なく数える／window でない物も包みと見る）",
+      "check": "check-all --fast すべて 0（py-tests Ran 146）"
+    },
+    "2": {
+      "commit": "af0291c",
+      "what": "js-coverage.mjs（ui-harness.mjs の TPA_JS_COVERAGE）・js-coverage-check.mjs",
+      "found": [
+        "Profiler を頁を読む前に始めても、同じ字の読み直しでは V8 が写しを使い枝の範囲が消える（手元で確かめた）→ 読むたびに字の末尾へ違う注",
+        "頁を移る要求を route で止めている間は takePreciseCoverage が返らない・止めずに取ると前の文書が消えている（どちらも手元で確かめた）→ Playwright の goto・reload などを包んで前に取り出す。頁の中からの読み直しは lost に数える",
+        "1 行の関数（const ls = () => window.localStorage）は枝の範囲が無く返ることがある → 中に枝の無い関数は通ったと見る",
+        "頁を離れるとき（pagehide）に動く関数は枝の範囲が無く返る（shared.js の save と呼び返しの 2 つ）→ 分からないに数える"
+      ],
+      "mutations": "写しを使う読み直し・移る前に取り出さない・遅い始め・頁の中の読み直し・字の違いの 5 つが、どれも思った形で外れる"
+    },
+    "3": {
+      "what": "ui-all を通りつきで（--jobs 3・29.4 分）",
+      "result": "82 本のうち 81 本が通った。ui-eval-kpimeta.mjs の 1 件（1280x720 組む所 s-low 置き方を替えても引き直さない: 1）は通りつきでだけ落ち、通りなしで流し直すと通った（195 秒・NG 0）。測りで頁が遅くなる所の時間の見張りと見るが、確かめていない（未確定）",
+      "takes": 1257,
+      "lost": 1,
+      "noblock": [
+        {
+          "rel": "program/app/static/js/shared.js",
+          "line": 48,
+          "name": "save"
+        },
+        {
+          "rel": "program/app/static/js/shared.js",
+          "line": 53,
+          "name": "(無名)"
+        }
+      ],
+      "all_files": {
+        "branches": 31247,
+        "hit": 20184
+      },
+      "long": {
+        "dashboard-editor.js#bind": "枝 177/484・字 59.3%",
+        "dashboard-editor.js#el.addEventListener(\"change\")": "枝 105/301・字 57%",
+        "explain3d.js#buildScene": "枝 93/108・字 97.6%",
+        "lotlist-columns.js#bindPanel": "枝 47/143・字 44%",
+        "lotlist-pivot-charts.js#trendChart": "枝 283/318・字 90.3%",
+        "lotlist-pivot-charts.js#longChart": "枝 198/242・字 92.4%",
+        "lotlist-rules.js#makeEditor": "枝 419/626・字 79.8%",
+        "master-join.js#mount": "枝 142/229・字 73.5%"
+      },
+      "files": {
+        "dashboard-editor.js": "枝 2191/3563・字 79.2%",
+        "lotlist-rules.js": "枝 536/843・字 78.7%",
+        "lotlist-pivot-charts.js": "枝 1938/2330・字 92.5%",
+        "explain3d.js": "枝 338/553・字 81.7%",
+        "master-join.js": "枝 171/282・字 74.5%",
+        "lotlist-columns.js": "枝 858/1402・字 75.6%"
+      },
+      "note": "採点の係の取り直し（198 の状態だけ）は bind 39%・札の分かれ 29/149。評価関数 79 本を足すと bind の枝は 177/484（click・change・input の全部）。通らない分かれは B で差分の試験（delegate-check.mjs）にする"
+    },
+    "4": {
+      "what": "shared.js の TPA.delegate（条件 has・val・is・when・any。最初に当たった行の受け手）・dashboard-editor.js の bind の click（58 行）・change（85 行）を表に・delegate-check.mjs・事例の表 delegate_cases.json",
+      "parity": "表にする前の if の鎖の条件の字（--extract で取った 58・85）から作り物の要素 6745 を作り、前の鎖と今の表が同じ受け手を選ぶ（違い 0）。表の門: 同じ条件の行・前の行に食われて届かない行・val の行が空の値で選ばれる、が 0",
+      "mutations": "試験（test_screen_parts.py の Delegate）が、行の入れ替え（deCancel と deApply）・has と val の取り違え・同じ条件の行を足す、の 3 つで落ちる",
+      "pixels": "書き換えの前と後の 198 の状態を TPA_UI_MASK=1 で撮り ui-diff --tol 0: 200 枚のうち 177 枚が同じ。違う 23 枚は、撮った時刻の字（05:25 と 05:36。変換表の履歴・データ元の一覧・保存した書式）・ダッシュボードの明細の案内（setTimeout で出る時機）・入力欄のカーソル（1px）で、組む所の画素の差は 0（画像を切り出して見た）",
+      "count": "long_fn_js 7 → 5（bind と change の聞き手が 150 行を下回った）"
+    }
   }
 }

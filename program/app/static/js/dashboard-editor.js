@@ -1882,287 +1882,294 @@
       allHead: (show) => { (t ? t.body.measures : []).forEach((m) => { if (!m.expr) return; if (show) delete m.hideExpr; else m.hideExpr = true; }); changed(false); },
     });
   }
+  /* ---- 編集の面の札の受け手（版 3.146.0。採点 2026-12-jsfn の案 B。前は bind の中の click 58・change 85 の if の鎖〈bind が 317 行〉）
+     表の上から順に、押された・替わった要素に最初に当たった行の受け手を呼ぶ（前の鎖と同じ並び。program/tools/delegate-check.mjs が、
+     前の鎖と札ごと・2 つの札の組ごとに同じ受け手を選ぶかと、前の行に食われて届かない行が無いかを見る）。
+     条件は TPA.delegate の has（札がある）・val（札が空でない）・is（選び方に当たる）・when（関数が真）・any（どれかに当たる） ---- */
+  const D = TPA.delegate;
+  // 稼働を見る形の欄（版 3.46.0）: 空なら外す
+  const setOps = (k, v) => { const o = { ...(p.ops || {}) }; if (v === "" || v == null) delete o[k]; else o[k] = v; p.ops = o; changed(false); };
+  /** 押した札（button） */
+  const ON_CLICK = D.table([
+    [D.has("deKlay"), (b) => setFmt(b.dataset.deKlay, b.dataset.v)],     // ④ 置き方の見本（版 3.92.0）
+    [D.has("dePer"), (b) => openPop(+b.dataset.dePer)],                    // 割る数の面（版 3.103.0）
+    [D.has("deAddbase"), () => { if (perPop && perPop.i === -1) closePop(); else openPop(-1); }],
+    [D.val("deEx"), (b) => useExample(b.dataset.deEx)],
+    [D.has("deExtoggle"), () => { exOpen = !exOpen; try { localStorage.setItem(EX_KEY, exOpen ? "1" : "0"); } catch (_) { /* 覚えられない PC */ } paint(false); }],
+    [D.has("deCancel"), () => host.onCancel()],
+    [D.has("deApply"), () => host.onApply(TPA.clone(p))],
+    [D.has("deTab"), (b) => select(+b.dataset.deTab)],
+    [D.has("deFormmore"), () => { formOpen = !formOpen; $("#deVis").innerHTML = visualsHtml(); }],
+    [D.has("deGadd"), () => addGroup()],
+    [D.val("deEqput"), (b) => { // 設備を行・列の段の頭に置く（要望 2）
+      const role = b.dataset.deEqput, bd = p.body;
+      if (bd[role].length >= MAX_DIMS) { host.toast(`${role === "rows" ? "行" : "列"}の段は ${MAX_DIMS} つまでです`); return; }
+      bd[role === "rows" ? "cols" : "rows"] = bd[role === "rows" ? "cols" : "rows"].filter((d) => d.column !== "@equip");
+      bd[role] = [{ column: "@equip", part: "" }].concat(bd[role].filter((d) => d.column !== "@equip"));
+      if (p.visual === "kpi") p.visual = role === "rows" ? "column" : "none";
+      delete p.esplit; changed();
+    }],
+    [D.val("deGmove"), (b) => moveGroup(gi, +b.dataset.deGmove)],
+    [D.has("deGdel"), () => removeGroup(gi)],
+    [D.any(D.has("deRup"), D.has("deRdown")), (b) => { const i = +(b.dataset.deRup ?? b.dataset.deRdown); moveRow(b.closest("[data-de-row]").dataset.deRow, b.dataset.deRup != null ? i - 1 : i + 1); }],
+    [D.has("deColor"), (b) => { p.groups[gi].color = b.dataset.deColor; changed(false); }],
+    // 設備（複数）・まとめる
+    [D.has("deEqopen"), () => { eqOpen = !eqOpen; if (eqOpen) loadEquips(); paint(false); }],
+    [D.any(D.has("deEqall"), D.has("ckDeqClear")), () => setEquips([])],
+    [D.has("deEomove"), (b) => { // 設備の並び（版 3.48.0）: 1 つ前・後ろへ
+      const ks = eorderKeys(), i = +b.dataset.deEomove, j = i + +b.dataset.d;
+      if (j < 0 || j >= ks.length) return;
+      ks.splice(j, 0, ks.splice(i, 1)[0]); p.eorder = ks; changed(false);
+    }],
+    [D.has("deEgadd"), () => { const eg = p.egroup; eg.groups = (eg.groups || []).concat([{ name: `グループ ${(eg.groups || []).length + 1}`, members: [] }]); changed(false); }],
+    [D.has("deEgdel"), (b) => { p.egroup.groups.splice(+b.dataset.deEgdel, 1); changed(false); }],
+    [D.has("deEgm"), (b) => {
+      const g = p.egroup.groups[+b.closest(".de-eg").dataset.k], n = b.dataset.deEgm;
+      g.members = (g.members || []).includes(n) ? g.members.filter((x) => x !== n) : (g.members || []).concat([n]);
+      changed(false);
+    }],
+    // 書式
+    [D.has("deFmtopen"), () => { fmtOpen = !fmtOpen; $("#deFmt").innerHTML = fmtHtml(); }],
+    [D.has("deNex"), (b) => setNum({ cat: "custom", code: b.dataset.deNex })],
+    [D.has("deFncolorx"), () => setFmt("ncolor", "")],
+    [D.has("deFitcols"), () => fitColumns()],
+    [D.has("deFutextx"), () => { setFmt("utext", ""); $("#deFmt").innerHTML = fmtHtml(); }],
+    [D.has("dePal"), (b) => { if (b.dataset.dePal === "custom") setPcolors((cs) => cs); else { const fm = { ...(p.fmt || {}) }; delete fm.pcolors; p.fmt = fm; setFmt("palette", b.dataset.dePal); } }],
+    [D.has("deSty"), (b) => setFmt("style", b.dataset.deSty)],
+    [D.has("deTheme"), (b) => setTheme(+b.dataset.deTheme)],
+    [D.has("dePane"), (b) => setPane(b.dataset.dePane)],
+    [D.has("dePalx"), (b) => { const i = +b.dataset.dePalx; setPcolors((cs) => cs.filter((_, j) => j !== i)); }],
+    [D.has("dePaladd"), () => setPcolors((cs) => cs.concat([ST.ramp((cs.length * 47) % 360, 0.55)[2]]))],
+    [D.has("deSerx"), (b) => {
+      const n = b.dataset.deSerx, cs = { ...((p.fmt || {}).colors || {}) }, ss = { ...((p.fmt || {}).series || {}) };
+      // 前の名（式つきの名など）で決めた物も消す（残すと、引き継いで同じ色に戻る）
+      const ms = ((host.answer && host.answer()) || {}).measures || [], hit = ms.find((x) => P.serAliases(ms, x)[0] === n);
+      (hit ? P.serAliases(ms, hit) : [n]).forEach((k) => { delete cs[k]; delete ss[k]; });
+      p.fmt = { ...(p.fmt || {}), colors: cs, series: ss };
+      ["colors", "series"].forEach((k) => { if (!Object.keys(p.fmt[k]).length) delete p.fmt[k]; });
+      if (!Object.keys(p.fmt).length) delete p.fmt;
+      changed(false);
+    }],
+    [D.has("deScolx"), (b) => { const cs = { ...((p.fmt || {}).colors || {}) }; delete cs[b.dataset.deScolx]; setFmt("colors", Object.keys(cs).length ? cs : ""); }],
+    [D.has("deRefadd"), () => { const fm = p.fmt || {}; setFmt("refs", (fm.refs || []).concat([{ value: 0, label: "目標", color: REF_COLORS[0] }])); }],
+    [D.has("deRefdel"), (b) => { const r = ((p.fmt || {}).refs || []).slice(); r.splice(+b.dataset.deRefdel, 1); setFmt("refs", r.length ? r : ""); }],
+    [D.has("deRefc"), (b) => { const r = ((p.fmt || {}).refs || []).map((x) => ({ ...x })), i = +b.closest(".de-ref").dataset.i; r[i].color = b.dataset.deRefc; setFmt("refs", r); }],
+    // 計算列
+    [D.has("deCalcnew"), () => openCalc("")],
+    [D.val("fxFold"), () => { C.fx.setFolded("dash", !C.fx.folded("dash")); $("#deFields").innerHTML = fieldsHtml(); }],
+    [D.has("deFxfix"), (b) => { if (!(window.LotListColumns && LotListColumns.openFx(b.dataset.deFxfix))) host.toast("一覧（品質など）を開き、「表示列」の「この列の作り方」で直してください"); }],
+    [D.has("deJson"), () => openJson()],
+    [D.has("deCalcopen"), (b, e) => { e.stopPropagation(); openCalc(b.dataset.deCalcopen); }],
+    [D.has("deCalcx"), () => { calcEdit = null; paintCalc(); }],
+    [D.has("deCalcok"), () => saveCalc(false)],
+    [D.has("deCalcdel"), () => { if (confirm(`計算列「${calcEdit.was}」を消します。使っている段・値・条件からも外します。よろしいですか？`)) saveCalc(true); }],
+    [D.has("deOpick"), (b) => { // 稼働を見る形の札（色分け: 押した列にする・品種: 押した列を足す／外す〈組み合わせ〉）
+      const c = b.dataset.deOpick;
+      if (p.visual !== "gantt") { const cls = clsOf(p); setCls(cls.includes(c) ? cls.filter((x) => x !== c) : cls.concat([c]), true); return; }
+      const o = { ...(p.ops || {}) };
+      if (o.color === c) delete o.color; else o.color = c;
+      p.ops = o; changed();
+    }],
+    [D.has("deLimadd"), () => { // 線を足す（版 3.51.0）: 最後の線と 100% の中ほど。足した欄に焦点を移す
+      const xs = abcLims(p.ops || {}), last = xs[xs.length - 1], v = Math.round(((last + 100) / 2) * 10) / 10;
+      if (v <= last || v > 100) return;
+      setLims(xs.concat([v]));
+      const k = xs.length; requestAnimationFrame(() => { const f = $(`[data-de-lim="${k}"]`); if (f) { f.focus(); f.select(); } });
+    }],
+    [D.has("deLimx"), (b) => { const xs = abcLims(p.ops || {}); xs.splice(+b.dataset.deLimx, 1); setLims(xs); }],
+    [D.has("deClsx"), (b) => { const cls = clsOf(p); cls.splice(+b.dataset.deClsx, 1); setCls(cls, true); }],
+    [D.has("deClsl"), (b) => { const cls = clsOf(p), i = +b.dataset.deClsl; [cls[i - 1], cls[i]] = [cls[i], cls[i - 1]]; setCls(cls, true); }],
+    [D.val("deAdd"), (b) => {
+      const role = b.dataset.deAdd, col = b.dataset.col;
+      if (role === "vals") addMeasure(col === "@lots" ? { agg: "lots" } : col === "@count" ? { agg: "count" } : isNum(col) ? { agg: "sum", column: col } : { agg: "distinct", column: col });
+      else addDim(role, col);
+    }],
+    [D.has("deSwap"), () => { const r = t.body.rows; t.body.rows = t.body.cols; t.body.cols = r; changed(); }],
+    [D.val("deX"), (b) => { t.body[b.dataset.deX].splice(+b.dataset.i, 1); changed(); }],
+    [D.has("deMx"), (b) => { t.body.measures.splice(+b.dataset.deMx, 1); if (!t.body.measures.length) t.body.measures = [{ agg: "lots" }]; changed(); }],
+    [D.val("deVis"), (b) => setVisual(b.dataset.deVis)],
+    [D.val("deLtkind"), (b) => setLtKind(b.dataset.deLtkind)],
+    [D.has("deFedit"), (b) => editCond(b.dataset.deFedit, b)],
+    [D.has("deFdel"), (b) => { const c = b.dataset.deFdel; t.filters = t.filters.filter((f) => f.column !== c); $("#deCond").innerHTML = condHtml(); changed(false); }],
+  ]);
+  /** 替わった欄（select・input・チェック） */
+  const ON_CHANGE = D.table([
+    [D.is("[data-de-src]"), (x) => setSource(x.value, "")],
+    [D.is("[data-de-equip]"), (x) => setSource(t.source, x.value)],
+    [D.is("[data-de-basis]"), (x) => { t.basis = x.value; changed(false); }],
+    [D.is("[data-de-part]"), (x) => { t.body[x.dataset.dePart][+x.dataset.i].part = x.value; changed(false); }],
+    [D.is("[data-de-agg]"), (x) => {
+      const m = t.body.measures[+x.dataset.deAgg]; m.agg = x.value;
+      if (m.agg === "pct" && !m.p) m.p = 90;
+      if (m.agg === "cpk" && m.lsl == null && m.usl == null) { host.toast("Cpk は規格の下限か上限を入れると数えます"); paint(false); return; }
+      changed(false);
+    }],
+    [D.is("[data-de-show]"), (x) => { const m = t.body.measures[+x.dataset.deShow]; if (x.value) m.show = x.value; else delete m.show; changed(false); }],
+    [D.is("[data-de-mp]"), (x) => { t.body.measures[+x.dataset.deMp].p = Math.max(1, Math.min(99, +x.value || 90)); changed(false); }],
+    [D.is("[data-de-mlsl],[data-de-musl]"), (x) => {
+      const i = +(x.dataset.deMlsl ?? x.dataset.deMusl), m = t.body.measures[i], k = x.dataset.deMlsl != null ? "lsl" : "usl";
+      if (x.value === "") delete m[k]; else m[k] = +x.value;
+      if (m.lsl == null && m.usl == null) { host.toast("Cpk は規格の下限か上限が要ります"); return; }
+      if (m.lsl != null && m.usl != null && m.lsl >= m.usl) { host.toast("規格は 下限 < 上限 にしてください"); return; }
+      changed(false);
+    }],
+    [D.is("[data-de-pkind]"), (x) => {
+      const dates = special().some((s) => s.column === "@workday") ? "@workday" : (((fields && fields.fields) || []).find((f) => f.date) || {}).column || "";
+      t.period = periodOf(t.period, x.value, (t.period && t.period.column) || dates);
+      $("#deCond").innerHTML = condHtml(); changed(false);
+    }],
+    [D.is("[data-de-pcol]"), (x) => { t.period.column = x.value; changed(false); }],
+    // 稼働を見る形（版 3.46.0）
+    [D.is("[data-de-oend]"), (x) => setOps("end", x.value)],
+    [D.is("[data-de-ostart]"), (x) => setOps("start", x.value)],
+    // 換算係数の期間（地点 A。版 3.49.0）: 係数だけをこの期間で出し、パネルの期間（地点 B）の本数に掛ける
+    [D.is("[data-de-rkind]"), (x) => setOps("refPeriod", periodOf((p.ops || {}).refPeriod, x.value, "@workday"))],
+    [D.is("[data-de-rn]"), (x) => setOps("refPeriod", { ...p.ops.refPeriod, n: P.periodN({ ...p.ops.refPeriod, n: x.value }) })],
+    [D.is("[data-de-rfrom],[data-de-rto]"), (x) => setOps("refPeriod", { ...p.ops.refPeriod, [x.matches("[data-de-rfrom]") ? "from" : "to"]: x.value })],
+    [D.is("[data-de-ospan]"), (x) => setOps("span", x.value === "lead" ? "lead" : "")],
+    [D.is("[data-de-ohide]"), (x) => { // ABC の表示項目（版 3.48.0）: チェックを外した項目を hide に
+      const hide = new Set((p.ops || {}).hide || []); if (x.checked) hide.delete(x.dataset.deOhide); else hide.add(x.dataset.deOhide);
+      setOps("hide", hide.size ? ABC_ITEMS.map((y) => y[0]).filter((k) => hide.has(k)) : "");
+    }],
+    [D.is("[data-de-eord]"), (x) => { // 設備の並び（版 3.48.0）: 手で並べる＝いまの並びから始める
+      if (x.value !== "hand") { delete p.eorder; changed(false); return; }
+      (async () => { await loadEoAll(); p.eorder = eorderKeys(); if (!p.eorder.length) host.toast("並べる設備がありません"); changed(false); })();
+    }],
+    [D.is("[data-de-ocolor]"), (x) => setOps("color", x.value)],
+    [D.is("[data-de-olabel]"), (x) => setOps("label", x.value)],
+    [D.is("[data-de-ocls]"), (x) => { if (x.value) setCls(clsOf(p).concat([x.value])); }],
+    [D.is("[data-de-oqty]"), (x) => setOps("qty", x.value)],
+    [D.is("[data-de-oqcol]"), (x) => { if (x.value) setOps("qty", x.value); }],
+    [D.is("[data-de-obase]"), (x) => setOps("base", x.value === "avg" ? "" : x.value)],
+    [D.is("[data-de-rankby]"), (x) => setOps("rankBy", x.value === "each" ? "each" : "")],
+    [D.is("[data-de-lim]"), (x) => { // 線の数（版 3.51.0）: 0 より大きく 100 以下・同じ線は 2 本置かない。読めなければ欄を赤くして字で知らせ、当てない
+      const vs = [...document.querySelectorAll("[data-de-lim]")].map((y) => +y.value), v = +x.value, i = +x.dataset.deLim;
+      const why = !(v > 0 && v <= 100) ? "線は 0 より大きく 100 以下の % で書きます" : vs.some((w, j) => j !== i && w === v) ? `${v}% の線はもうあります` : "";
+      x.classList.toggle("is-bad", !!why); x.setAttribute("aria-invalid", why ? "true" : "false");
+      const er = $("[data-de-limerr]"); if (er) er.textContent = why;
+      if (why) return;
+      setLims(vs);
+    }],
+    [D.is("[data-de-pfrom],[data-de-pto]"), (x) => { t.period[x.matches("[data-de-pfrom]") ? "from" : "to"] = x.value; changed(false); }],
+    [D.is("[data-de-pn]"), (x) => { t.period.n = P.periodN({ ...t.period, n: x.value }); changed(false); }],
+    [D.is("[data-de-sort]"), (x) => { p.sort = x.value; changed(false); }],
+    [D.is("[data-de-emph]"), (x) => { p.emph = x.checked; changed(false); }],
+    [D.is("[data-de-frame]"), (x) => { if (x.value === "card") delete p.frame; else p.frame = x.value; p.emph = x.value === "emph"; changed(false); }],
+    [D.is("[data-de-ltkind]"), (x) => setLtKind(x.value)],
+    [D.is("[data-de-ltspan],[data-de-ltfy],[data-de-ltavg]"), (x) => { // 長期推移の区切り・平均線（既定は書かない: 年・両方）
+      const o = { ...((p.fmt || {}).lt || {}) };
+      if (x.matches("[data-de-ltspan]")) { if (x.value === "fy") { o.span = "fy"; o.fy = o.fy || 4; } else { delete o.span; delete o.fy; } }
+      if (x.matches("[data-de-ltfy]")) o.fy = +x.value;
+      if (x.matches("[data-de-ltavg]")) { if (x.value === "both") delete o.avg; else o.avg = x.value; }
+      setFmt("lt", Object.keys(o).length ? o : "");
+    }],
+    [D.is("[data-de-kpilook]"), (x) => setFmt("kpi", x.value === "num" ? "" : x.value)],
+    [D.is("[data-de-target]"), (x) => setFmt("target", x.value === "" ? "" : +x.value)],
+    [D.any(D.has("ckDeq"), D.is("[data-ck-deq-all]")), (x) => {
+      if (x.matches("[data-ck-deq-all]")) { setEquips([]); return; }
+      const set = new Set(eqHost().equips || []); if (x.checked) set.add(x.dataset.ckDeq); else set.delete(x.dataset.ckDeq);
+      setEquips((eqItems || []).map((i) => i.value).filter((v) => set.has(v)));
+    }],
+    [D.is("[data-de-split]"), (x) => {
+      const v = x.value, eg = p.egroup || {};
+      if (v === "sum") { p.egroup = { mode: "sum", rest: "keep", ...(eg.mode === "sum" ? { name: eg.name } : {}) }; delete p.esplit; }
+      else if (v === "group") { p.egroup = eg.mode === "panel" || eg.mode === "master" ? eg : { mode: (host.egroupSets && host.egroupSets().length) ? "master" : "panel", rest: "keep", set: ((host.egroupSets ? host.egroupSets() : [])[0] || {}).name || "", groups: [{ name: "グループ 1", members: [] }] }; delete p.esplit; loadEquips(); }
+      else { delete p.egroup; p.esplit = v; }
+      changed(false);
+    }],
+    [D.is("[data-de-egsrc]"), (x) => {
+      const eg = p.egroup; eg.mode = x.value;
+      if (x.value === "panel" && !(eg.groups || []).length) eg.groups = [{ name: "グループ 1", members: [] }];
+      if (x.value === "master" && !eg.set) eg.set = ((host.egroupSets ? host.egroupSets() : [])[0] || {}).name || "";
+      if (x.value === "panel") loadEquips();
+      changed(false);
+    }],
+    [D.is("[data-de-linkmode]"), (x) => { // 数える物: 1 つのデータ ⇔ 別のデータと合わせる
+      if (x.value === "link" && !isLink()) startLink();
+      else if (x.value === "one" && isLink()) { unlink(); host.toast("1 つ目のデータだけのパネルに戻しました"); loadFields(); changed(); }
+    }],
+    [D.is("[data-de-sub]"), (x) => { p.body.sub = x.checked; changed(false); }],
+    [D.when((x) => x.name && /^de-(role|build)-\d+$/.test(x.name)), (x) => {
+      const [, k, i] = /^de-(role|build)-(\d+)$/.exec(x.name), g = p.link.sides[+i];
+      if (k === "role" && x.value) p.link.sides.forEach((y, j) => { if (j !== +i && y.role === x.value) y.role = ""; });    // 目標・実績は 1 つずつ
+      g[k] = x.value; changed(false);
+    }],
+    [D.is("[data-de-extra]"), (x) => { const ex = new Set(p.link.extra || []); if (x.checked) ex.add(x.dataset.deExtra); else ex.delete(x.dataset.deExtra); p.link.extra = [...ex]; changed(false); }],
+    [D.is("[data-de-stitle]"), (x) => { p.link.sides[gi].title = x.value.trim().slice(0, 40); changed(false); }],
+    [D.is("[data-de-egmode]"), (x) => {
+      if (!x.value) delete p.egroup;
+      else p.egroup = { mode: x.value, rest: (p.egroup || {}).rest || "keep", ...(x.value === "panel" ? { groups: (p.egroup || {}).groups || [{ name: "グループ 1", members: [] }] } : {}),
+        ...(x.value === "master" ? { set: ((host.egroupSets ? host.egroupSets() : [])[0] || {}).name || "" } : {}) };
+      if (x.value === "panel") loadEquips();
+      if (x.value === "sum" && !(eqHost().equips || []).length) host.toast("選んだ設備を合算します（設備を選ばなければ、すべての設備の計）");
+      changed(false);
+    }],
+    [D.is("[data-de-egname]"), (x) => { p.egroup.name = x.value.trim().slice(0, 40); changed(false); }],
+    [D.is("[data-de-eggname]"), (x) => { p.egroup.groups[+x.closest(".de-eg").dataset.k].name = x.value.trim().slice(0, 40) || `グループ ${+x.closest(".de-eg").dataset.k + 1}`; changed(false); }],
+    [D.is("[data-de-egset]"), (x) => { p.egroup.set = x.value; changed(false); }],
+    [D.is("[data-de-egrest]"), (x) => { p.egroup.rest = x.value; changed(false); }],
+    [D.is("[data-de-palc]"), (x) => { const i = +x.dataset.dePalc; setPcolors((cs) => { cs[i] = x.value; return cs; }); }],
+    [D.is("[data-de-flabels]"), (x) => setFmt("labels", x.value)],
+    [D.is("[data-de-fxdate]"), (x) => setFmt("xdate", x.value)],
+    [D.is("[data-de-fxrot]"), (x) => setFmt("xrot", x.value)],
+    [D.is("[data-de-fdigits]"), (x) => setFmt("digits", x.value === "" ? "" : +x.value)],
+    [D.is("[data-de-funit]"), (x) => setFmt("unit", x.value)],
+    [D.is("[data-de-fncat]"), (x) => setNum({ cat: x.value })],
+    [D.is("[data-de-fndec]"), (x) => setNum({ dec: +x.value })],
+    [D.is("[data-de-nsep]"), (x) => setNum({ sep: x.checked })],
+    [D.is("[data-de-fnneg]"), (x) => setNum({ neg: x.value })],
+    [D.is("[data-de-npre]"), (x) => { clearTimeout(numTimer); setNum({ pre: x.value.trim() }); }],
+    [D.is("[data-de-nsuf]"), (x) => { clearTimeout(numTimer); setNum({ suf: x.value.trim() }); }],
+    [D.is("[data-de-ncode]"), (x) => { clearTimeout(numTimer); setNum({ cat: "custom", code: x.value.trim() }); }],
+    [D.is("[data-de-falign]"), (x) => setFmt("align", x.value)],
+    [D.is("[data-de-fvalign]"), (x) => setFmt("valign", x.value)],
+    [D.is("[data-de-fnsize]"), (x) => setFmt("nsize", x.value)],
+    [D.is("[data-de-fbold]"), (x) => setFmt("bold", x.checked ? "" : "off")],
+    [D.is("[data-de-fncolor]"), (x) => setFmt("ncolor", x.value)],
+    [D.is("[data-de-fymin],[data-de-fymax]"), (x) => setFmt(x.matches("[data-de-fymin]") ? "ymin" : "ymax", x.value === "" ? "" : +x.value)],
+    [D.is("[data-de-fgrid]"), (x) => setFmt("grid", x.checked ? "" : false)],
+    [D.is("[data-de-flegend]"), (x) => setFmt("legend", x.value)],
+    [D.is("[data-de-fsize]"), (x) => setFmt("size", x.value)],
+    [D.is("[data-de-refv],[data-de-refl]"), (x) => {
+      const r = ((p.fmt || {}).refs || []).map((y) => ({ ...y })), i = +x.closest(".de-ref").dataset.i;
+      if (x.matches("[data-de-refv]")) r[i].value = +x.value || 0; else r[i].label = x.value.trim().slice(0, 20);
+      setFmt("refs", r);
+    }],
+    [D.is("[data-de-slab],[data-de-sdash],[data-de-skind],[data-de-saxis]"), (x) => {
+      const n = x.closest("[data-de-ser]").dataset.deSer, ss = { ...((p.fmt || {}).series || {}) }, one = { ...(ss[n] || {}) };
+      const k = x.matches("[data-de-slab]") ? "label" : x.matches("[data-de-skind]") ? "kind" : x.matches("[data-de-saxis]") ? "axis" : "";
+      if (k) { if (x.value) one[k] = x.value; else delete one[k]; } else if (x.value) one.dash = true; else delete one.dash;
+      if (Object.keys(one).length) ss[n] = one; else delete ss[n];
+      setFmt("series", Object.keys(ss).length ? ss : "");
+    }],
+    [D.is("[data-de-scol]"), (x) => setFmt("colors", { ...((p.fmt || {}).colors || {}), [x.dataset.deScol]: x.value })],
+    [D.is("[data-de-lwarn],[data-de-lalert],[data-de-ldir]"), (x) => {
+      const g = p.groups[gi], L = { ...(g.limits || {}) };
+      if (x.matches("[data-de-ldir]")) L.dir = x.value;
+      else { const k = x.matches("[data-de-lwarn]") ? "warn" : "alert"; if (x.value === "") delete L[k]; else L[k] = +x.value; }
+      if (L.warn == null && L.alert == null) delete g.limits; else g.limits = { dir: "high", ...L };
+      changed(false);
+    }],
+    [D.is("[data-de-top]"), (x) => { p.top = Math.max(0, Math.min(60, +x.value || 0)); changed(false); }],
+    [D.is("[data-de-look]"), (x) => { p.groups[gi].look = x.value; changed(false); }],
+    [D.is("[data-de-total]"), (x) => { p.groups[gi].total = x.checked; changed(false); }],
+    [D.is("[data-de-zero]"), (x) => { p.groups[gi].zero = x.checked; changed(false); }],
+    [D.is("[data-de-gtitle]"), (x) => { p.groups[gi].title = x.value.trim().slice(0, 40); changed(false); }],
+    [D.is("[data-de-border]"), (x) => { const [by, dir] = x.value.split(":"); Object.assign(p.order, { by, ...(dir ? { dir } : {}) }); if (by === "manual" && !p.order.list.length) p.order.list = rowKeys().map((r) => r.key); changed(false); }],
+    [D.is("[data-de-slice]"), (x) => { if (x.checked) delete p.noslice; else p.noslice = true; changed(false); }],
+    [D.is("[data-de-btree]"), (x) => { if (x.value) p.order.tree = x.value; else { delete p.order.tree; delete p.order.glist; } changed(false); }],
+    [D.is("[data-de-bgroup]"), (x) => { p.order.group = +x.value; changed(false); }],
+    [D.is("[data-de-rshow]"), (x) => toggleRow(x.closest("[data-de-row]").dataset.deRow)],
+    [D.is("[data-de-fpick]"), (x) => { const c = x.value; x.value = ""; if (c) editCond(c, x); }],
+  ]);
+
   function bind(el) {
     bindDnd(el);
     el.addEventListener("click", (e) => {
       const b = e.target.closest("button"); if (!b || !p) return;
-      if (b.hasAttribute("data-de-klay")) { setFmt(b.dataset.deKlay, b.dataset.v); return; }     // ④ 置き方の見本（版 3.92.0）
-      if (b.dataset.dePer != null) { openPop(+b.dataset.dePer); return; }                    // 割る数の面（版 3.103.0）
-      if (b.hasAttribute("data-de-addbase")) { if (perPop && perPop.i === -1) closePop(); else openPop(-1); return; }
-      if (b.dataset.deEx) { useExample(b.dataset.deEx); return; }
-      if (b.hasAttribute("data-de-extoggle")) { exOpen = !exOpen; try { localStorage.setItem(EX_KEY, exOpen ? "1" : "0"); } catch (_) { /* 覚えられない PC */ } paint(false); return; }
-      if (b.hasAttribute("data-de-cancel")) { host.onCancel(); return; }
-      if (b.hasAttribute("data-de-apply")) { host.onApply(TPA.clone(p)); return; }
-      if (b.dataset.deTab != null) { select(+b.dataset.deTab); return; }
-      if (b.hasAttribute("data-de-formmore")) { formOpen = !formOpen; $("#deVis").innerHTML = visualsHtml(); return; }
-      if (b.hasAttribute("data-de-gadd")) { addGroup(); return; }
-
-      if (b.dataset.deEqput) {          // 設備を行・列の段の頭に置く（要望 2）
-        const role = b.dataset.deEqput, bd = p.body;
-        if (bd[role].length >= MAX_DIMS) { host.toast(`${role === "rows" ? "行" : "列"}の段は ${MAX_DIMS} つまでです`); return; }
-        bd[role === "rows" ? "cols" : "rows"] = bd[role === "rows" ? "cols" : "rows"].filter((d) => d.column !== "@equip");
-        bd[role] = [{ column: "@equip", part: "" }].concat(bd[role].filter((d) => d.column !== "@equip"));
-        if (p.visual === "kpi") p.visual = role === "rows" ? "column" : "none";
-        delete p.esplit; changed(); return;
-      }
-      if (b.dataset.deGmove) { moveGroup(gi, +b.dataset.deGmove); return; }
-      if (b.hasAttribute("data-de-gdel")) { removeGroup(gi); return; }
-      if (b.dataset.deRup != null || b.dataset.deRdown != null) { const i = +(b.dataset.deRup ?? b.dataset.deRdown); moveRow(b.closest("[data-de-row]").dataset.deRow, b.dataset.deRup != null ? i - 1 : i + 1); return; }
-      if (b.dataset.deColor != null) { p.groups[gi].color = b.dataset.deColor; changed(false); return; }
-      // 設備（複数）・まとめる
-      if (b.hasAttribute("data-de-eqopen")) { eqOpen = !eqOpen; if (eqOpen) loadEquips(); paint(false); return; }
-      if (b.hasAttribute("data-de-eqall") || b.hasAttribute("data-ck-deq-clear")) { setEquips([]); return; }
-      if (b.dataset.deEomove != null) {         // 設備の並び（版 3.48.0）: 1 つ前・後ろへ
-        const ks = eorderKeys(), i = +b.dataset.deEomove, j = i + +b.dataset.d;
-        if (j < 0 || j >= ks.length) return;
-        ks.splice(j, 0, ks.splice(i, 1)[0]); p.eorder = ks; changed(false); return;
-      }
-      if (b.hasAttribute("data-de-egadd")) { const eg = p.egroup; eg.groups = (eg.groups || []).concat([{ name: `グループ ${(eg.groups || []).length + 1}`, members: [] }]); changed(false); return; }
-      if (b.dataset.deEgdel != null) { p.egroup.groups.splice(+b.dataset.deEgdel, 1); changed(false); return; }
-      if (b.dataset.deEgm != null) {
-        const g = p.egroup.groups[+b.closest(".de-eg").dataset.k], n = b.dataset.deEgm;
-        g.members = (g.members || []).includes(n) ? g.members.filter((x) => x !== n) : (g.members || []).concat([n]);
-        changed(false); return;
-      }
-      // 書式
-      if (b.hasAttribute("data-de-fmtopen")) { fmtOpen = !fmtOpen; $("#deFmt").innerHTML = fmtHtml(); return; }
-      if (b.dataset.deNex != null) { setNum({ cat: "custom", code: b.dataset.deNex }); return; }
-      if (b.hasAttribute("data-de-fncolorx")) { setFmt("ncolor", ""); return; }
-      if (b.hasAttribute("data-de-fitcols")) { fitColumns(); return; }
-      if (b.hasAttribute("data-de-futextx")) { setFmt("utext", ""); $("#deFmt").innerHTML = fmtHtml(); return; }
-      if (b.dataset.dePal != null) { if (b.dataset.dePal === "custom") setPcolors((cs) => cs); else { const fm = { ...(p.fmt || {}) }; delete fm.pcolors; p.fmt = fm; setFmt("palette", b.dataset.dePal); } return; }
-      if (b.dataset.deSty != null) { setFmt("style", b.dataset.deSty); return; }
-      if (b.dataset.deTheme != null) { setTheme(+b.dataset.deTheme); return; }
-      if (b.dataset.dePane != null) { setPane(b.dataset.dePane); return; }
-      if (b.dataset.dePalx != null) { const i = +b.dataset.dePalx; setPcolors((cs) => cs.filter((_, j) => j !== i)); return; }
-      if (b.hasAttribute("data-de-paladd")) { setPcolors((cs) => cs.concat([ST.ramp((cs.length * 47) % 360, 0.55)[2]])); return; }
-      if (b.dataset.deSerx != null) {
-        const n = b.dataset.deSerx, cs = { ...((p.fmt || {}).colors || {}) }, ss = { ...((p.fmt || {}).series || {}) };
-        // 前の名（式つきの名など）で決めた物も消す（残すと、引き継いで同じ色に戻る）
-        const ms = ((host.answer && host.answer()) || {}).measures || [], hit = ms.find((x) => P.serAliases(ms, x)[0] === n);
-        (hit ? P.serAliases(ms, hit) : [n]).forEach((k) => { delete cs[k]; delete ss[k]; });
-        p.fmt = { ...(p.fmt || {}), colors: cs, series: ss };
-        ["colors", "series"].forEach((k) => { if (!Object.keys(p.fmt[k]).length) delete p.fmt[k]; });
-        if (!Object.keys(p.fmt).length) delete p.fmt;
-        changed(false); return;
-      }
-      if (b.dataset.deScolx != null) { const cs = { ...((p.fmt || {}).colors || {}) }; delete cs[b.dataset.deScolx]; setFmt("colors", Object.keys(cs).length ? cs : ""); return; }
-      if (b.hasAttribute("data-de-refadd")) { const fm = p.fmt || {}; setFmt("refs", (fm.refs || []).concat([{ value: 0, label: "目標", color: REF_COLORS[0] }])); return; }
-      if (b.dataset.deRefdel != null) { const r = ((p.fmt || {}).refs || []).slice(); r.splice(+b.dataset.deRefdel, 1); setFmt("refs", r.length ? r : ""); return; }
-      if (b.dataset.deRefc != null) { const r = ((p.fmt || {}).refs || []).map((x) => ({ ...x })), i = +b.closest(".de-ref").dataset.i; r[i].color = b.dataset.deRefc; setFmt("refs", r); return; }
-      // 計算列
-      if (b.hasAttribute("data-de-calcnew")) { openCalc(""); return; }
-      if (b.dataset.fxFold) { C.fx.setFolded("dash", !C.fx.folded("dash")); $("#deFields").innerHTML = fieldsHtml(); return; }
-      if (b.dataset.deFxfix != null) { if (!(window.LotListColumns && LotListColumns.openFx(b.dataset.deFxfix))) host.toast("一覧（品質など）を開き、「表示列」の「この列の作り方」で直してください"); return; }
-      if (b.hasAttribute("data-de-json")) { openJson(); return; }
-      if (b.dataset.deCalcopen != null) { e.stopPropagation(); openCalc(b.dataset.deCalcopen); return; }
-      if (b.hasAttribute("data-de-calcx")) { calcEdit = null; paintCalc(); return; }
-      if (b.hasAttribute("data-de-calcok")) { saveCalc(false); return; }
-      if (b.hasAttribute("data-de-calcdel")) { if (confirm(`計算列「${calcEdit.was}」を消します。使っている段・値・条件からも外します。よろしいですか？`)) saveCalc(true); return; }
-      if (b.dataset.deOpick != null) {       // 稼働を見る形の札（色分け: 押した列にする・品種: 押した列を足す／外す〈組み合わせ〉）
-        const c = b.dataset.deOpick;
-        if (p.visual !== "gantt") { const cls = clsOf(p); setCls(cls.includes(c) ? cls.filter((x) => x !== c) : cls.concat([c]), true); return; }
-        const o = { ...(p.ops || {}) };
-        if (o.color === c) delete o.color; else o.color = c;
-        p.ops = o; changed(); return;
-      }
-      if (b.hasAttribute("data-de-limadd")) {     // 線を足す（版 3.51.0）: 最後の線と 100% の中ほど。足した欄に焦点を移す
-        const xs = abcLims(p.ops || {}), last = xs[xs.length - 1], v = Math.round(((last + 100) / 2) * 10) / 10;
-        if (v <= last || v > 100) return;
-        setLims(xs.concat([v]));
-        const k = xs.length; requestAnimationFrame(() => { const f = $(`[data-de-lim="${k}"]`); if (f) { f.focus(); f.select(); } });
-        return;
-      }
-      if (b.dataset.deLimx != null) { const xs = abcLims(p.ops || {}); xs.splice(+b.dataset.deLimx, 1); setLims(xs); return; }
-      if (b.dataset.deClsx != null) { const cls = clsOf(p); cls.splice(+b.dataset.deClsx, 1); setCls(cls, true); return; }
-      if (b.dataset.deClsl != null) { const cls = clsOf(p), i = +b.dataset.deClsl; [cls[i - 1], cls[i]] = [cls[i], cls[i - 1]]; setCls(cls, true); return; }
-      if (b.dataset.deAdd) {
-        const role = b.dataset.deAdd, col = b.dataset.col;
-        if (role === "vals") addMeasure(col === "@lots" ? { agg: "lots" } : col === "@count" ? { agg: "count" } : isNum(col) ? { agg: "sum", column: col } : { agg: "distinct", column: col });
-        else addDim(role, col);
-        return;
-      }
-      if (b.hasAttribute("data-de-swap")) { const r = t.body.rows; t.body.rows = t.body.cols; t.body.cols = r; changed(); return; }
-      if (b.dataset.deX) { t.body[b.dataset.deX].splice(+b.dataset.i, 1); changed(); return; }
-      if (b.dataset.deMx != null) { t.body.measures.splice(+b.dataset.deMx, 1); if (!t.body.measures.length) t.body.measures = [{ agg: "lots" }]; changed(); return; }
-      if (b.dataset.deVis) { setVisual(b.dataset.deVis); return; }
-      if (b.dataset.deLtkind) { setLtKind(b.dataset.deLtkind); return; }
-      if (b.dataset.deFedit != null) { editCond(b.dataset.deFedit, b); return; }
-      if (b.dataset.deFdel != null) { const c = b.dataset.deFdel; t.filters = t.filters.filter((f) => f.column !== c); $("#deCond").innerHTML = condHtml(); changed(false); }
+      ON_CLICK.run(b, e);
     });
-    el.addEventListener("change", (e) => {
-      const x = e.target; if (!p) return;
-      if (x.matches("[data-de-src]")) { setSource(x.value, ""); return; }
-      if (x.matches("[data-de-equip]")) { setSource(t.source, x.value); return; }
-      if (x.matches("[data-de-basis]")) { t.basis = x.value; changed(false); return; }
-      if (x.matches("[data-de-part]")) { t.body[x.dataset.dePart][+x.dataset.i].part = x.value; changed(false); return; }
-      if (x.matches("[data-de-agg]")) {
-        const m = t.body.measures[+x.dataset.deAgg]; m.agg = x.value;
-        if (m.agg === "pct" && !m.p) m.p = 90;
-        if (m.agg === "cpk" && m.lsl == null && m.usl == null) { host.toast("Cpk は規格の下限か上限を入れると数えます"); paint(false); return; }
-        changed(false); return;
-      }
-      if (x.matches("[data-de-show]")) { const m = t.body.measures[+x.dataset.deShow]; if (x.value) m.show = x.value; else delete m.show; changed(false); return; }
-      if (x.matches("[data-de-mp]")) { t.body.measures[+x.dataset.deMp].p = Math.max(1, Math.min(99, +x.value || 90)); changed(false); return; }
-      if (x.matches("[data-de-mlsl],[data-de-musl]")) {
-        const i = +(x.dataset.deMlsl ?? x.dataset.deMusl), m = t.body.measures[i], k = x.dataset.deMlsl != null ? "lsl" : "usl";
-        if (x.value === "") delete m[k]; else m[k] = +x.value;
-        if (m.lsl == null && m.usl == null) { host.toast("Cpk は規格の下限か上限が要ります"); return; }
-        if (m.lsl != null && m.usl != null && m.lsl >= m.usl) { host.toast("規格は 下限 < 上限 にしてください"); return; }
-        changed(false); return;
-      }
-      if (x.matches("[data-de-pkind]")) {
-        const dates = special().some((s) => s.column === "@workday") ? "@workday" : (((fields && fields.fields) || []).find((f) => f.date) || {}).column || "";
-        t.period = periodOf(t.period, x.value, (t.period && t.period.column) || dates);
-        $("#deCond").innerHTML = condHtml(); changed(false); return;
-      }
-      if (x.matches("[data-de-pcol]")) { t.period.column = x.value; changed(false); return; }
-      // 稼働を見る形（版 3.46.0）
-      const setOps = (k, v) => { const o = { ...(p.ops || {}) }; if (v === "" || v == null) delete o[k]; else o[k] = v; p.ops = o; changed(false); };
-      if (x.matches("[data-de-oend]")) { setOps("end", x.value); return; }
-      if (x.matches("[data-de-ostart]")) { setOps("start", x.value); return; }
-      // 換算係数の期間（地点 A。版 3.49.0）: 係数だけをこの期間で出し、パネルの期間（地点 B）の本数に掛ける
-      if (x.matches("[data-de-rkind]")) { setOps("refPeriod", periodOf((p.ops || {}).refPeriod, x.value, "@workday")); return; }
-      if (x.matches("[data-de-rn]")) { setOps("refPeriod", { ...p.ops.refPeriod, n: P.periodN({ ...p.ops.refPeriod, n: x.value }) }); return; }
-      if (x.matches("[data-de-rfrom],[data-de-rto]")) { setOps("refPeriod", { ...p.ops.refPeriod, [x.matches("[data-de-rfrom]") ? "from" : "to"]: x.value }); return; }
-      if (x.matches("[data-de-ospan]")) { setOps("span", x.value === "lead" ? "lead" : ""); return; }
-      if (x.matches("[data-de-ohide]")) {          // ABC の表示項目（版 3.48.0）: チェックを外した項目を hide に
-        const hide = new Set((p.ops || {}).hide || []); if (x.checked) hide.delete(x.dataset.deOhide); else hide.add(x.dataset.deOhide);
-        setOps("hide", hide.size ? ABC_ITEMS.map((y) => y[0]).filter((k) => hide.has(k)) : ""); return;
-      }
-      if (x.matches("[data-de-eord]")) {          // 設備の並び（版 3.48.0）: 手で並べる＝いまの並びから始める
-        if (x.value !== "hand") { delete p.eorder; changed(false); return; }
-        (async () => { await loadEoAll(); p.eorder = eorderKeys(); if (!p.eorder.length) host.toast("並べる設備がありません"); changed(false); })();
-        return;
-      }
-      if (x.matches("[data-de-ocolor]")) { setOps("color", x.value); return; }
-      if (x.matches("[data-de-olabel]")) { setOps("label", x.value); return; }
-      if (x.matches("[data-de-ocls]")) { if (x.value) setCls(clsOf(p).concat([x.value])); return; }
-      if (x.matches("[data-de-oqty]")) { setOps("qty", x.value); return; }
-      if (x.matches("[data-de-oqcol]")) { if (x.value) setOps("qty", x.value); return; }
-      if (x.matches("[data-de-obase]")) { setOps("base", x.value === "avg" ? "" : x.value); return; }
-      if (x.matches("[data-de-rankby]")) { setOps("rankBy", x.value === "each" ? "each" : ""); return; }
-      if (x.matches("[data-de-lim]")) {         // 線の数（版 3.51.0）: 0 より大きく 100 以下・同じ線は 2 本置かない。読めなければ欄を赤くして字で知らせ、当てない
-        const vs = [...document.querySelectorAll("[data-de-lim]")].map((y) => +y.value), v = +x.value, i = +x.dataset.deLim;
-        const why = !(v > 0 && v <= 100) ? "線は 0 より大きく 100 以下の % で書きます" : vs.some((w, j) => j !== i && w === v) ? `${v}% の線はもうあります` : "";
-        x.classList.toggle("is-bad", !!why); x.setAttribute("aria-invalid", why ? "true" : "false");
-        const er = $("[data-de-limerr]"); if (er) er.textContent = why;
-        if (why) return;
-        setLims(vs); return;
-      }
-      if (x.matches("[data-de-pfrom],[data-de-pto]")) { t.period[x.matches("[data-de-pfrom]") ? "from" : "to"] = x.value; changed(false); return; }
-      if (x.matches("[data-de-pn]")) { t.period.n = P.periodN({ ...t.period, n: x.value }); changed(false); return; }
-      if (x.matches("[data-de-sort]")) { p.sort = x.value; changed(false); return; }
-      if (x.matches("[data-de-emph]")) { p.emph = x.checked; changed(false); return; }
-      if (x.matches("[data-de-frame]")) { if (x.value === "card") delete p.frame; else p.frame = x.value; p.emph = x.value === "emph"; changed(false); return; }
-      if (x.matches("[data-de-ltkind]")) { setLtKind(x.value); return; }
-      if (x.matches("[data-de-ltspan],[data-de-ltfy],[data-de-ltavg]")) {   // 長期推移の区切り・平均線（既定は書かない: 年・両方）
-        const o = { ...((p.fmt || {}).lt || {}) };
-        if (x.matches("[data-de-ltspan]")) { if (x.value === "fy") { o.span = "fy"; o.fy = o.fy || 4; } else { delete o.span; delete o.fy; } }
-        if (x.matches("[data-de-ltfy]")) o.fy = +x.value;
-        if (x.matches("[data-de-ltavg]")) { if (x.value === "both") delete o.avg; else o.avg = x.value; }
-        setFmt("lt", Object.keys(o).length ? o : ""); return;
-      }
-      if (x.matches("[data-de-kpilook]")) { setFmt("kpi", x.value === "num" ? "" : x.value); return; }
-      if (x.matches("[data-de-target]")) { setFmt("target", x.value === "" ? "" : +x.value); return; }
-      if (x.dataset.ckDeq != null || x.matches("[data-ck-deq-all]")) {
-        if (x.matches("[data-ck-deq-all]")) { setEquips([]); return; }
-        const set = new Set(eqHost().equips || []); if (x.checked) set.add(x.dataset.ckDeq); else set.delete(x.dataset.ckDeq);
-        setEquips((eqItems || []).map((i) => i.value).filter((v) => set.has(v))); return;
-      }
-      if (x.matches("[data-de-split]")) {
-        const v = x.value, eg = p.egroup || {};
-        if (v === "sum") { p.egroup = { mode: "sum", rest: "keep", ...(eg.mode === "sum" ? { name: eg.name } : {}) }; delete p.esplit; }
-        else if (v === "group") { p.egroup = eg.mode === "panel" || eg.mode === "master" ? eg : { mode: (host.egroupSets && host.egroupSets().length) ? "master" : "panel", rest: "keep", set: ((host.egroupSets ? host.egroupSets() : [])[0] || {}).name || "", groups: [{ name: "グループ 1", members: [] }] }; delete p.esplit; loadEquips(); }
-        else { delete p.egroup; p.esplit = v; }
-        changed(false); return;
-      }
-      if (x.matches("[data-de-egsrc]")) {
-        const eg = p.egroup; eg.mode = x.value;
-        if (x.value === "panel" && !(eg.groups || []).length) eg.groups = [{ name: "グループ 1", members: [] }];
-        if (x.value === "master" && !eg.set) eg.set = ((host.egroupSets ? host.egroupSets() : [])[0] || {}).name || "";
-        if (x.value === "panel") loadEquips();
-        changed(false); return;
-      }
-      if (x.matches("[data-de-linkmode]")) {           // 数える物: 1 つのデータ ⇔ 別のデータと合わせる
-        if (x.value === "link" && !isLink()) startLink();
-        else if (x.value === "one" && isLink()) { unlink(); host.toast("1 つ目のデータだけのパネルに戻しました"); loadFields(); changed(); }
-        return;
-      }
-      if (x.matches("[data-de-sub]")) { p.body.sub = x.checked; changed(false); return; }
-      if (x.name && /^de-(role|build)-\d+$/.test(x.name)) {
-        const [, k, i] = /^de-(role|build)-(\d+)$/.exec(x.name), g = p.link.sides[+i];
-        if (k === "role" && x.value) p.link.sides.forEach((y, j) => { if (j !== +i && y.role === x.value) y.role = ""; });    // 目標・実績は 1 つずつ
-        g[k] = x.value; changed(false); return;
-      }
-      if (x.matches("[data-de-extra]")) { const ex = new Set(p.link.extra || []); if (x.checked) ex.add(x.dataset.deExtra); else ex.delete(x.dataset.deExtra); p.link.extra = [...ex]; changed(false); return; }
-      if (x.matches("[data-de-stitle]")) { p.link.sides[gi].title = x.value.trim().slice(0, 40); changed(false); return; }
-      if (x.matches("[data-de-egmode]")) {
-        if (!x.value) delete p.egroup;
-        else p.egroup = { mode: x.value, rest: (p.egroup || {}).rest || "keep", ...(x.value === "panel" ? { groups: (p.egroup || {}).groups || [{ name: "グループ 1", members: [] }] } : {}),
-          ...(x.value === "master" ? { set: ((host.egroupSets ? host.egroupSets() : [])[0] || {}).name || "" } : {}) };
-        if (x.value === "panel") loadEquips();
-        if (x.value === "sum" && !(eqHost().equips || []).length) host.toast("選んだ設備を合算します（設備を選ばなければ、すべての設備の計）");
-        changed(false); return;
-      }
-      if (x.matches("[data-de-egname]")) { p.egroup.name = x.value.trim().slice(0, 40); changed(false); return; }
-      if (x.matches("[data-de-eggname]")) { p.egroup.groups[+x.closest(".de-eg").dataset.k].name = x.value.trim().slice(0, 40) || `グループ ${+x.closest(".de-eg").dataset.k + 1}`; changed(false); return; }
-      if (x.matches("[data-de-egset]")) { p.egroup.set = x.value; changed(false); return; }
-      if (x.matches("[data-de-egrest]")) { p.egroup.rest = x.value; changed(false); return; }
-      if (x.matches("[data-de-palc]")) { const i = +x.dataset.dePalc; setPcolors((cs) => { cs[i] = x.value; return cs; }); return; }
-      if (x.matches("[data-de-flabels]")) { setFmt("labels", x.value); return; }
-      if (x.matches("[data-de-fxdate]")) { setFmt("xdate", x.value); return; }
-      if (x.matches("[data-de-fxrot]")) { setFmt("xrot", x.value); return; }
-      if (x.matches("[data-de-fdigits]")) { setFmt("digits", x.value === "" ? "" : +x.value); return; }
-      if (x.matches("[data-de-funit]")) { setFmt("unit", x.value); return; }
-      if (x.matches("[data-de-fncat]")) { setNum({ cat: x.value }); return; }
-      if (x.matches("[data-de-fndec]")) { setNum({ dec: +x.value }); return; }
-      if (x.matches("[data-de-nsep]")) { setNum({ sep: x.checked }); return; }
-      if (x.matches("[data-de-fnneg]")) { setNum({ neg: x.value }); return; }
-      if (x.matches("[data-de-npre]")) { clearTimeout(numTimer); setNum({ pre: x.value.trim() }); return; }
-      if (x.matches("[data-de-nsuf]")) { clearTimeout(numTimer); setNum({ suf: x.value.trim() }); return; }
-      if (x.matches("[data-de-ncode]")) { clearTimeout(numTimer); setNum({ cat: "custom", code: x.value.trim() }); return; }
-      if (x.matches("[data-de-falign]")) { setFmt("align", x.value); return; }
-      if (x.matches("[data-de-fvalign]")) { setFmt("valign", x.value); return; }
-      if (x.matches("[data-de-fnsize]")) { setFmt("nsize", x.value); return; }
-      if (x.matches("[data-de-fbold]")) { setFmt("bold", x.checked ? "" : "off"); return; }
-      if (x.matches("[data-de-fncolor]")) { setFmt("ncolor", x.value); return; }
-      if (x.matches("[data-de-fymin],[data-de-fymax]")) { setFmt(x.matches("[data-de-fymin]") ? "ymin" : "ymax", x.value === "" ? "" : +x.value); return; }
-      if (x.matches("[data-de-fgrid]")) { setFmt("grid", x.checked ? "" : false); return; }
-      if (x.matches("[data-de-flegend]")) { setFmt("legend", x.value); return; }
-      if (x.matches("[data-de-fsize]")) { setFmt("size", x.value); return; }
-      if (x.matches("[data-de-refv],[data-de-refl]")) {
-        const r = ((p.fmt || {}).refs || []).map((y) => ({ ...y })), i = +x.closest(".de-ref").dataset.i;
-        if (x.matches("[data-de-refv]")) r[i].value = +x.value || 0; else r[i].label = x.value.trim().slice(0, 20);
-        setFmt("refs", r); return;
-      }
-      if (x.matches("[data-de-slab],[data-de-sdash],[data-de-skind],[data-de-saxis]")) {
-        const n = x.closest("[data-de-ser]").dataset.deSer, ss = { ...((p.fmt || {}).series || {}) }, one = { ...(ss[n] || {}) };
-        const k = x.matches("[data-de-slab]") ? "label" : x.matches("[data-de-skind]") ? "kind" : x.matches("[data-de-saxis]") ? "axis" : "";
-        if (k) { if (x.value) one[k] = x.value; else delete one[k]; } else if (x.value) one.dash = true; else delete one.dash;
-        if (Object.keys(one).length) ss[n] = one; else delete ss[n];
-        setFmt("series", Object.keys(ss).length ? ss : ""); return;
-      }
-      if (x.matches("[data-de-scol]")) { setFmt("colors", { ...((p.fmt || {}).colors || {}), [x.dataset.deScol]: x.value }); return; }
-      if (x.matches("[data-de-lwarn],[data-de-lalert],[data-de-ldir]")) {
-        const g = p.groups[gi], L = { ...(g.limits || {}) };
-        if (x.matches("[data-de-ldir]")) L.dir = x.value;
-        else { const k = x.matches("[data-de-lwarn]") ? "warn" : "alert"; if (x.value === "") delete L[k]; else L[k] = +x.value; }
-        if (L.warn == null && L.alert == null) delete g.limits; else g.limits = { dir: "high", ...L };
-        changed(false); return;
-      }
-      if (x.matches("[data-de-top]")) { p.top = Math.max(0, Math.min(60, +x.value || 0)); changed(false); return; }
-      if (x.matches("[data-de-look]")) { p.groups[gi].look = x.value; changed(false); return; }
-      if (x.matches("[data-de-total]")) { p.groups[gi].total = x.checked; changed(false); return; }
-      if (x.matches("[data-de-zero]")) { p.groups[gi].zero = x.checked; changed(false); return; }
-      if (x.matches("[data-de-gtitle]")) { p.groups[gi].title = x.value.trim().slice(0, 40); changed(false); return; }
-      if (x.matches("[data-de-border]")) { const [by, dir] = x.value.split(":"); Object.assign(p.order, { by, ...(dir ? { dir } : {}) }); if (by === "manual" && !p.order.list.length) p.order.list = rowKeys().map((r) => r.key); changed(false); return; }
-      if (x.matches("[data-de-slice]")) { if (x.checked) delete p.noslice; else p.noslice = true; changed(false); return; }
-      if (x.matches("[data-de-btree]")) { if (x.value) p.order.tree = x.value; else { delete p.order.tree; delete p.order.glist; } changed(false); return; }
-      if (x.matches("[data-de-bgroup]")) { p.order.group = +x.value; changed(false); return; }
-      if (x.matches("[data-de-rshow]")) { toggleRow(x.closest("[data-de-row]").dataset.deRow); return; }
-      if (x.matches("[data-de-fpick]")) { const c = x.value; x.value = ""; if (c) editCond(c, x); }
-    });
+    el.addEventListener("change", (e) => { if (p) ON_CHANGE.run(e.target, e); });
     el.addEventListener("input", (e) => {
       // 書式コードを打つ間は、見本だけをその場で替える（欄は作り直さない。確かめて当てるのは change）
       // 前後の字・書式コードは打つ間に当てる（パネルも見本もその場で変わる。数は引き直さない）

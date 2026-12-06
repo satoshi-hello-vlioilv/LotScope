@@ -223,6 +223,7 @@ python program/tools/ui_score.py 採点.json                                    
 画面の部品の評価関数（node で流す。tests/test_screen_parts.py からも流れる）:
 
 - `conv-plan-check.mjs`: 変換表を一覧の列に当てる計画。
+- `delegate-check.mjs`（版 3.146.0）: 委譲の表が、前の if の鎖と同じ受け手を選び、表に届かない行が無いか。
 - `formula-builder-check.mjs`: 式ビルダーで組み立てた物が、式の決まりで
 - `formula-parity.mjs`（版 3.38.0）: 画面の式の答えを出す。
 - `formula-regex-js.mjs`（版 3.113.0）: 式の正規表現を画面の JavaScriptが読めるか。

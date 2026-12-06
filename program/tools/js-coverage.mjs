@@ -10,7 +10,9 @@
      頁の中から移る所の前の分は取れず、その回数を lost に出す）・状態をたどる walk の状態ごと・page.close と launch の close の前。通ったか（1 回以上）を字の位置ごとに足し合わせ、閉じるときにフォルダへ書く
    - 枝の範囲を持たない関数（isBlockCoverage: false）が 1 回以上呼ばれたら、本体の字に足さず「分からない」に数える。数えるときに、
      中に枝の無い関数（1 行の関数など。V8 が枝の範囲を付けないことがある）は関数の回数がそのまま正しいので通ったと見て、中に枝のある物だけを
-     noblock に出す（0 でなければ取り方が崩れている）。配った字とリポジトリの字が違うファイルは mismatch に書き、数えない
+     noblock に出す。頁を離れるとき（pagehide など）に動く関数は、移る前に取り出した後に消えかけの前の文書で動くので、枝の範囲の無いまま
+     返ってくる（ui-all の通しで shared.js の save とその中の呼び返しの 2 つ。分からないに数え、通ったとは数えない）。それより多く出たら
+     取り方の崩れを疑う（js-coverage-check.mjs の変異「写しを使う読み直し」がこの形）。配った字とリポジトリの字が違うファイルは mismatch に書き、数えない
 
    出す物（node program/tools/js-coverage.mjs フォルダ [--fn 道#名]… [--lines 道:始め-終わり]… [--json 出力]）:
    - ファイルごと: 枝（下の BRANCHES）の数・通った数・分からない数、空白でない字の通った割合
@@ -261,7 +263,8 @@ function main(argv) {
     console.log(`${k}: 枝 ${x.hit}/${x.branches}。通らない枝:`);
     for (const m of x.missed) console.log(`  ${m.line} 行目 ${m.kind}${m.unknown ? "（分からない）" : ""}`);
   }
-  const bad = r.mismatch.length || r.noblock.length || Object.values(r.files).some((x) => x.error);
+  // 終了コード: 配った字の違い・字の数の違い（数えた物が今の字に合わない）。noblock は出すだけ（頁を離れるときの関数は上の理由で出る）
+  const bad = r.mismatch.length || Object.values(r.files).some((x) => x.error);
   return bad ? 1 : 0;
 }
 

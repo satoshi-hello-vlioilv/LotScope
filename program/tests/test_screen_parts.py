@@ -16,6 +16,9 @@
 - 長期推移・設備の実力のグラフ（lotlist-pivot-charts.js の longModel・ltOpts・capPick）と積み上げを一時的に合計に（dashboard-panels.js の flatAnswer。版 3.136.0）:
   過去の年は月平均・今年は月ごと・途中の月は今年の月平均に入れない・率は Σ÷Σ・年度の始まり（longterm-check.mjs）
 - ui-all.mjs の本ごとの一時の置き場（版 3.135.0）: 作り物の子で、通れば消える・落ちれば残して道を言う・TPA_KEEP_WORK=1 は残す（ui-all-tmp-check.mjs）
+- 委譲の表（shared.js の TPA.delegate。版 3.146.0）: dashboard-editor.js の札の受け手の表が、表にする前の if の鎖と札ごと・2 つの札の組ごとに
+  同じ受け手を選び、前の行に食われて届かない行が無い（delegate-check.mjs。事例の表 delegate_cases.json）。行の入れ替え・has と val の取り違え・
+  同じ条件の行の変異で落ちる
 - 画面の JS の通りを測る道具（js-coverage.mjs。版 3.146.0）: 作り物の頁で、頁を読む前に Profiler を始め・読むたびに字を変え・移る前に取り出すと
   if の鎖の通った枝と通らない枝が正しく出て、その 3 つを外す変異と頁の中から読み直す形がそれぞれ思った形で外れる（js-coverage-check.mjs。
   Chromium が要るので、Playwright が無い所では飛ばす。CI は ui-eval の仕事で流す）
@@ -219,6 +222,56 @@ class BookWatch(unittest.TestCase):
             'const n = await p.$(\'#masterTabs [data-tab="paths"]\'); await p.click("#masterBtn");',
         ]
         self.assertEqual(tab_offenders({"g": "\n".join(good)}), [])
+
+
+@unittest.skipUnless(shutil.which("node"), "node がありません")
+class Delegate(unittest.TestCase):
+    JS = TOOLS.parent / "app" / "static" / "js"
+    EDITOR = "dashboard-editor.js"
+
+    def check(self, editor=None):
+        """delegate-check.mjs を流す（editor: dashboard-editor.js の字を替えた写しで流す）"""
+        with tempfile.TemporaryDirectory() as d:
+            env = dict(os.environ)
+            if editor is not None:
+                shutil.copy(self.JS / "shared.js", Path(d) / "shared.js")
+                (Path(d) / self.EDITOR).write_text(editor, encoding="utf-8")
+                env["TPA_DELEGATE_JS"] = d
+            return subprocess.run(["node", str(TOOLS / "delegate-check.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=300,
+                                  env=env, check=False)
+
+    def source(self):
+        return (self.JS / self.EDITOR).read_text(encoding="utf-8")
+
+    def test_the_tables_choose_the_same_handlers_as_the_old_chains(self):
+        r = self.check()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("delegate の確かめ: OK", r.stdout)
+
+    def mutated(self, old, new):
+        src = self.source()
+        self.assertEqual(src.count(old), 1, old)
+        r = self.check(src.replace(old, new, 1))
+        self.assertNotEqual(r.returncode, 0, r.stdout)
+        return r.stdout + r.stderr
+
+    def test_swapped_rows_are_found(self):
+        # 変異: 2 つの行の並びを入れ替える（同じ要素に 2 つの札が付くと、前と違う受け手が選ばれる）
+        a = '    [D.has("deCancel"), () => host.onCancel()],\n'
+        b = '    [D.has("deApply"), () => host.onApply(TPA.clone(p))],\n'
+        out = self.mutated(a + b, b + a)
+        self.assertIn("ON_CLICK", out)
+
+    def test_has_and_val_mixed_up_are_found(self):
+        # 変異: 札がある（has）を札が空でない（val）に取り違える（値の空の札で、前は選ばれた受け手が選ばれない）
+        out = self.mutated('[D.has("deTab"), ', '[D.val("deTab"), ')
+        self.assertIn("data-de-tab", out)
+
+    def test_an_unreachable_row_is_found(self):
+        # 変異: 前の行と同じ条件の行を足す（前の行に食われて届かない）
+        out = self.mutated('    [D.has("deCancel"), () => host.onCancel()],\n',
+                           '    [D.has("deCancel"), () => host.onCancel()],\n    [D.has("deCancel"), () => host.onApply(TPA.clone(p))],\n')
+        self.assertIn("同じ条件", out)
 
 
 def has_chromium():

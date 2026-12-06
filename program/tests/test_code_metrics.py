@@ -5,6 +5,7 @@
 """
 import importlib.util
 import json
+import re
 import shutil
 import unittest
 from pathlib import Path
@@ -79,8 +80,9 @@ class CodeMetrics(unittest.TestCase):
         at = code.index("  function bind(")
         extra = "  function wire(el) {\n    el.addEventListener(\"input\", () => {\n" + "      a();\n" * cm.LONG + "    });\n  }\n"
         bad = cm.compare(self.measure_with(DASH_EDITOR, code[:at] + extra + code[at:]), self.base)
-        # wire と中の聞き手の 2 本（入れ子は 1 本ずつ）。聞き手は呼ぶ物と最初の字の引数で名付ける
-        self.assertIn(f"増えた: long_fn_js {DASH_EDITOR} 2 → 4（重さを戻さない。共通の部品へ寄せる）", bad)
+        # wire と中の聞き手の 2 本（入れ子は 1 本ずつ。今の数によらず 2 本ふえる）。聞き手は呼ぶ物と最初の字の引数で名付ける
+        grew = [re.fullmatch(rf"増えた: long_fn_js {re.escape(DASH_EDITOR)} (\d+) → (\d+)（重さを戻さない。共通の部品へ寄せる）", x) for x in bad]
+        self.assertEqual([int(m[2]) - int(m[1]) for m in grew if m], [2], bad)
         names = [f["name"] for f in cm.js_long_texts({"x.js": extra})["x.js"]]
         self.assertEqual(names, ["wire", 'el.addEventListener("input")'])
 

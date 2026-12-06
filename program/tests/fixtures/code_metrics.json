@@ -6,9 +6,9 @@
   "gate_forget": 9,
   "guard_direct": 1,
   "js_color": 243,
-  "long_fn_js": 7,
+  "long_fn_js": 5,
   "long_fn_rs": 12,
-  "long_line_js": 796,
+  "long_line_js": 793,
   "me_direct": 11,
   "route_match": 17,
   "test_dup": 325,
@@ -73,7 +73,6 @@
    "program/app/static/js/num-format.js": 16
   },
   "long_fn_js": {
-   "program/app/static/js/dashboard-editor.js": 2,
    "program/app/static/js/explain3d.js": 1,
    "program/app/static/js/lotlist-columns.js": 1,
    "program/app/static/js/lotlist-pivot-charts.js": 2,
@@ -96,7 +95,7 @@
    "program/app/static/js/app.js": 4,
    "program/app/static/js/card-form.js": 3,
    "program/app/static/js/dashboard-drill.js": 33,
-   "program/app/static/js/dashboard-editor.js": 137,
+   "program/app/static/js/dashboard-editor.js": 134,
    "program/app/static/js/dashboard-filter.js": 8,
    "program/app/static/js/dashboard-ops.js": 29,
    "program/app/static/js/dashboard-panels.js": 31,
