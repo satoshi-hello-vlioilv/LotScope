@@ -539,7 +539,8 @@ export const STATES = [
     await p.evaluate(() => { const b = document.querySelector("#llFormatBtn"); if (b) { b.querySelector(".fm-now").textContent = "異常ロット表示"; b.classList.add("has-now"); } });
     await sleep(700);
   }, '[data-next], #llActiveTabs [data-kind="group"]'],
-  ["viewmenu", async (p) => { await p.click("#llViewBtn"); await sleep(400); }, "[data-next], #llLvAdd"],
+  // 版 3.146.0: 前の状態（crowded）の後、並べて流す負荷（ui-all の --jobs 3）の下で「表の見せ方」の札が 5 秒で出ないことがあった（版 3.145.0 の ui-all で 1 回。単独では通る）。札が出るまで待ってから押す
+  ["viewmenu", async (p) => { await p.waitForSelector("#llViewBtn", { state: "visible", timeout: 15000 }); await p.click("#llViewBtn"); await sleep(400); }, "[data-next], #llLvAdd"],
   // 並べ替え（まとめずに 2 つのキー: 重量 ▼ → 板厚 ▲）と条件 1 つ。並べ替えの見え方・外し方、条件と並べ替えの保存の入口を見る
   ["sorted", async (p) => {
     await closeAll(p);
