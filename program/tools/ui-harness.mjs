@@ -17,6 +17,7 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { covAttach } from "./js-coverage.mjs";
 
 const require = createRequire(import.meta.url);
 // Playwright が無い PC（CI の program の仕事）でも STATES の名だけは読めるように、読めなければ null（版 3.131.0。program/tools/catalog.py の states）。
@@ -196,6 +197,22 @@ export const CAP_LAYOUT = { rows: 8, panels: [
       bases: [{ name: "換算稼働日", expr: "[稼働直]÷[1日の直数]", each: true, unit: "日" }] } }] };
 const SORTED = { sorts: { "仕掛": [{ column: "重量", dir: "desc" }, { column: "板厚", dir: "asc" }] }, active: { "仕掛": [{ column: "不良名", op: "not_empty", value: "" }] } };
 
+/** TPA_JS_COVERAGE=フォルダ のとき、newPage の頁の JS の通りを測り、閉じるときにフォルダへ cov-*.json を書く（版 3.146.0。
+    数えるのは program/tools/js-coverage.mjs。頁を読む前に Profiler を始め、walk の状態ごと・移る前・閉じる前に取り出す） */
+const COVERAGE = process.env.TPA_JS_COVERAGE || "";
+const covs = [];
+const covOf = new WeakMap();
+function covWrite() {
+  for (const c of covs.filter((x) => !x.written)) {
+    fs.mkdirSync(COVERAGE, { recursive: true });
+    fs.writeFileSync(path.join(COVERAGE, `cov-${process.pid}-${covs.indexOf(c)}.json`), JSON.stringify(c.cov.serialize()));
+    c.written = true;
+  }
+}
+if (COVERAGE) process.once("exit", covWrite);   // close を呼ばずに終わる本も、取り出した分は書く
+/** 頁の通りを取り出す（walk の状態ごとに呼ぶ。測っていなければ何もしない） */
+export const covTake = async (page) => { await covOf.get(page)?.take(); };
+
 /** サーバーとブラウザーを起こす。{ browser, newPage(テーマ, 大きさ), close() } */
 export async function launch() {
   const { base, stop } = await startServer();
@@ -226,6 +243,11 @@ export async function launch() {
       await context.request.post(`${base}/api/ui-state`, { data: { changed: {}, removed: Object.keys(saved.keys) } });
       const page = await context.newPage();
       page.on("pageerror", (e) => console.warn(`[${theme}] page error: ${e.message}`));
+      if (COVERAGE) {
+        const cov = await covAttach(page, (rel) => { try { return fs.readFileSync(path.resolve(PROGRAM, "..", rel), "utf8"); } catch { return null; } });
+        covs.push({ cov, written: false });
+        covOf.set(page, cov);
+      }
       await page.goto(`${base}/#screen=${screen}`);
       if (screen === "dash") await waitDash(page);
       else await page.waitForSelector("#llBody tr[data-i]", { timeout: 30000 });
@@ -242,6 +264,8 @@ export async function launch() {
       return page;
     },
     async close() {
+      for (const c of covs) await c.cov.take();
+      covWrite();
       await browser.close();
       removeWork(ctmp);
       await stop();
@@ -1865,6 +1889,7 @@ export async function walk(page, visit, only = null, from = "") {
       WALK_FAILED.push(name);
     }
     if (!only || only.includes(name)) await visit(name, next);
+    await covTake(page);
   }
   return failed;
 }

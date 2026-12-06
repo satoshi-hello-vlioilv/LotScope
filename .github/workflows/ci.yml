@@ -208,6 +208,9 @@ jobs:
       - name: 窓の開発用サーバーを組む（examples/ui_serve）
         working-directory: desktop
         run: cargo build --locked --example ui_serve
+      # 版 3.146.0: 画面の JS の通りを測る道具（js-coverage.mjs）の確かめ。Chromium が要るので program の仕事（Python の試験）では飛ぶ
+      - name: 通りの道具の確かめ（js-coverage-check）
+        run: node program/tools/js-coverage-check.mjs
       - name: 評価関数（目録の ci:ui-eval の本）
         run: node program/tools/ui-all.mjs "$RUNNER_TEMP/ui-all" --jobs 2 --no-build --only "$(python program/tools/catalog.py --ci-evals)"
       - name: 撮る状態を前から全部たどる（どれかに進めなければ落ちる）

@@ -226,6 +226,7 @@ python program/tools/ui_score.py 採点.json                                    
 - `formula-builder-check.mjs`: 式ビルダーで組み立てた物が、式の決まりで
 - `formula-parity.mjs`（版 3.38.0）: 画面の式の答えを出す。
 - `formula-regex-js.mjs`（版 3.113.0）: 式の正規表現を画面の JavaScriptが読めるか。
+- `js-coverage-check.mjs`（版 3.146.0）: 画面の JS の通りを測る道具 js-coverage.mjs が、枝の通った・通らないを正しく取り、取り方の崩れを見つけるか。
 - `longterm-check.mjs`（版 3.136.0）: 長期推移・設備の実力の数と、積み上げを一時的に合計にする答え。
 - `lotdsp-url-check.mjs`: LotDsp を開く URLが、WaveLogと同じ URL を作るか。
 - `num-format-check.mjs`（版 3.43.0）: 数の表示形式が、Excel の「セルの書式設定 → 表示形式」と同じ字を出すかを

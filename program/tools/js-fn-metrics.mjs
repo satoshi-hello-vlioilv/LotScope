@@ -52,15 +52,17 @@ function nameOf(n, parent, code) {
   }
 }
 
-/** 1 つのファイルの long 行以上の関数 [{name, line, lines}]（包む関数は外す） */
-export function longFunctions(code, long = LONG) {
+/** 1 つのファイルの全部の関数 [{name, line, lines, start, end, wrapper, block, bodyStart, bodyFirst}]（出る順。wrapper: ファイルを包む関数。
+    block・bodyStart・bodyFirst: 本体が { } か・本体の始め・本体の最初の文の始め。js-coverage.mjs が使う） */
+export function allFunctions(code) {
   const ast = parse(code, isModule(code) ? "module" : "script");
   const out = [];
   const walk = (n, parent, grand, depth) => {
     let d = depth;
     if (FN.has(n.type)) {
-      const lines = n.loc.end.line - n.loc.start.line + 1;
-      if (!(depth === 0 && isWrapper(n, parent, grand)) && lines >= long) out.push({ name: nameOf(n, parent, code), line: n.loc.start.line, lines });
+      const block = n.body.type === "BlockStatement";
+      out.push({ name: nameOf(n, parent, code), line: n.loc.start.line, lines: n.loc.end.line - n.loc.start.line + 1, start: n.start, end: n.end,
+        wrapper: depth === 0 && isWrapper(n, parent, grand), block, bodyStart: n.body.start, bodyFirst: block ? n.body.body[0]?.start ?? null : null });
       d = depth + 1;
     }
     for (const k of Object.keys(n)) {
@@ -73,6 +75,10 @@ export function longFunctions(code, long = LONG) {
   walk(ast, null, null, 0);
   return out;
 }
+
+/** 1 つのファイルの long 行以上の関数 [{name, line, lines}]（包む関数は外す） */
+export const longFunctions = (code, long = LONG) =>
+  allFunctions(code).filter((f) => !f.wrapper && f.lines >= long).map(({ name, line, lines }) => ({ name, line, lines }));
 
 function main(argv) {
   if (argv[0] === "--stdin") {

@@ -16,6 +16,9 @@
 - 長期推移・設備の実力のグラフ（lotlist-pivot-charts.js の longModel・ltOpts・capPick）と積み上げを一時的に合計に（dashboard-panels.js の flatAnswer。版 3.136.0）:
   過去の年は月平均・今年は月ごと・途中の月は今年の月平均に入れない・率は Σ÷Σ・年度の始まり（longterm-check.mjs）
 - ui-all.mjs の本ごとの一時の置き場（版 3.135.0）: 作り物の子で、通れば消える・落ちれば残して道を言う・TPA_KEEP_WORK=1 は残す（ui-all-tmp-check.mjs）
+- 画面の JS の通りを測る道具（js-coverage.mjs。版 3.146.0）: 作り物の頁で、頁を読む前に Profiler を始め・読むたびに字を変え・移る前に取り出すと
+  if の鎖の通った枝と通らない枝が正しく出て、その 3 つを外す変異と頁の中から読み直す形がそれぞれ思った形で外れる（js-coverage-check.mjs。
+  Chromium が要るので、Playwright が無い所では飛ばす。CI は ui-eval の仕事で流す）
 - 評価関数の本の静的な見張り（版 3.135.0。node は要らない）: 本（ui-harness.mjs を import する .mjs）は一時の置き場を自分で作らない
   （mkdtempSync・os.tmpdir()・download.saveAs が無い。ダウンロード・取り込みは harness の download・upload でバイト列のまま）・
   マスタ管理のタブを描かれるのを待たずに押さない（querySelector('#masterTabs [data-tab=…]').click() が無い。harness の masterTab を使う）"""
@@ -216,6 +219,24 @@ class BookWatch(unittest.TestCase):
             'const n = await p.$(\'#masterTabs [data-tab="paths"]\'); await p.click("#masterBtn");',
         ]
         self.assertEqual(tab_offenders({"g": "\n".join(good)}), [])
+
+
+def has_chromium():
+    """ui-harness.mjs が Playwright（npm の全体の置き場）を読めるか"""
+    if not shutil.which("node"):
+        return False
+    r = subprocess.run(["node", "--input-type=module", "-e",
+                        f"import {{ chromium }} from {json.dumps((TOOLS / 'ui-harness.mjs').as_uri())}; process.exit(chromium ? 0 : 3)"],
+                       capture_output=True, text=True, encoding="utf-8", timeout=120, check=False)
+    return r.returncode == 0
+
+
+@unittest.skipUnless(has_chromium(), "Playwright（Chromium）がありません")
+class JsCoverage(unittest.TestCase):
+    def test_the_coverage_tool_takes_branches_and_finds_its_own_breakage(self):
+        r = subprocess.run(["node", str(TOOLS / "js-coverage-check.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=300, check=False)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("js-coverage の確かめ: OK", r.stdout)
 
 
 @unittest.skipUnless(shutil.which("node"), "node がありません")
