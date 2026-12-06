@@ -6,6 +6,10 @@
   "gate_forget": 9,
   "guard_direct": 1,
   "js_color": 243,
+  "js_globals": 0,
+  "long_fn_js": 0,
+  "long_fn_js_grown": 0,
+  "long_fn_js_stale": 0,
   "long_fn_rs": 12,
   "long_line_js": 791,
   "me_direct": 11,
@@ -71,6 +75,10 @@
    "program/app/static/js/master-join.js": 7,
    "program/app/static/js/num-format.js": 16
   },
+  "js_globals": {},
+  "long_fn_js": {},
+  "long_fn_js_grown": {},
+  "long_fn_js_stale": {},
   "long_fn_rs": {
    "desktop/src/bundle.rs": 1,
    "desktop/src/calc.rs": 1,

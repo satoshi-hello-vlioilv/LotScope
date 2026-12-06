@@ -2065,8 +2065,8 @@
     }],
     [D.is("[data-de-kpilook]"), (x) => setFmt("kpi", x.value === "num" ? "" : x.value)],
     [D.is("[data-de-target]"), (x) => setFmt("target", x.value === "" ? "" : +x.value)],
-    [D.any(D.has("ckDeq"), D.is("[data-ck-deq-all]")), (x) => {
-      if (x.matches("[data-ck-deq-all]")) { setEquips([]); return; }
+    [D.is("[data-ck-deq-all]"), () => setEquips([])],
+    [D.has("ckDeq"), (x) => {
       const set = new Set(eqHost().equips || []); if (x.checked) set.add(x.dataset.ckDeq); else set.delete(x.dataset.ckDeq);
       setEquips((eqItems || []).map((i) => i.value).filter((v) => set.has(v)));
     }],

@@ -337,7 +337,7 @@
       }
     ]
   },
-  "built_steps": {
+  "build_steps": {
     "about": "計画（plan）の段ごとに作った物と測った数（版 3.146.0）。作った後の採点は built に書く",
     "1": {
       "commit": "8fd1cc9",
@@ -420,5 +420,277 @@
       "count": "long_fn_js 5 → 0（例外 makeEditor 1 本）。long_line_js 793 → 791",
       "node": "longterm-check・pivot-model-check・rule-formula-check・delegate-check・js-names・js-check はどれも OK"
     }
+  },
+  "built": {
+    "name": "作った後（版 3.146.0・commit 58d77b6。比べる元 6e2f13e）",
+    "evaluator": "採点の係（Claude。案も作った物も作っていない別のエージェント）。2026-12-06、決まり 2026-11-06 の作った後の 1 回だけの採点。リポジトリの作業の木は替えず（背景の check-all の重い段を止めないため）、前（6e2f13e）と今（58d77b6）の JS を git show で scratchpad/built146/old・new に写し、変異も写しで当てた。読んだ物: 2026-12-jsfn.json（plan・first_fixes 1〜8・author_corrections・built_steps 1〜5）、git diff 6e2f13e..58d77b6 の全部（shared.js の TPA.delegate・dashboard-editor.js の ON_CLICK・ON_CHANGE と bind・explain3d.js・lotlist-pivot-charts.js・master-join.js・lotlist-columns.js・lotlist-rules.js・js-fn-metrics.mjs・js-coverage.mjs・js-coverage-check.mjs・delegate-check.mjs・rule-tree-check.mjs・code-metrics.py・ui-harness.mjs・test_code_metrics.py・test_screen_parts.py・delegate_cases.json・js_fn_cases.json・code_metrics.json・js_names.json・version.py・CLAUDE.md・ci.yml）、ui_score.py の DEDUCTIONS、前例 2026-12-js.json の built。流した物（台本はどれも scratchpad/built146）: (1) 受け手の体の突き合わせ bodies.mjs: 前の bind の click 58・change 85 の if の then と、今の表の受け手を acorn のトークンで比べた（引数の名をそろえ、最後の return; を外す）→ 143 本とも同じ。free.mjs で受け手が引数に無い el・e・b・x を使っていない（setOps は表の前に移した 1 つだけ）・名 D の影なし。(2) charts-fuzz.mjs: 前と今の lotlist-pivot-charts.js を別の vm に読み（Math.random を同じ種に替える）、作った答え（日・年月・月で区切る・作業日・種類・2 段の行、列の段 0〜14、値 1〜4、書式 labels・xrot・lt・refs・series・ymin・digits、drill・oneAxis・colors）で draw の出す {svg, legend, used, ser} を突き合わせた: 種 2 つ × 400 答え、time・line・area・combo・stackarea・longterm・capacity を毎回と全 30 形を 10 回に 1 回、計 8,000 描き → 違い 0（longterm が絵を出したのは 147/440・capacity 69/440）。(3) e3d-cmp.mjs: 前と今の explain3d.js の写しに同じ口（beginScene を THREE.Group を返す作り物に替え、data を入れて buildScene を呼ぶ）を足し、本物の three-bundle.min.js を node で読み、焼いた表 desktop/tests/baked/calc.json の窓の答え 348 件（origins の steps が並びの物）の起点ごとの 490 場面で、組んだ物の木（足す順・種類・位置・向き・大きさ・形の頂点の指紋・材の色と透け・札の class と字）を比べた → 組めた 373 場面・物 88,694 個で違い 0（117 場面は前も今も同じ例外）。(4) join-fuzz.mjs: 前と今の master-join.js の mount を作り物の box と request（列の答え・写し中・読めない・試すの答え・byEquip の failed）で動かし、box と帯に書いた字・要求の順・onChange を記録して比べた → 1,500 場面・記録 25,860 行で違い 0（skipHtml を通った 29・鍵の行 375 / 600 場面）。(5) rules-fuzz.mjs: 前と今の lotlist-rules.js の makeEditor の中に同じ口（draft・hits・selfColumn・src・computed を入れ、render と同じく rowHtml・readOf・hitStat を呼ぶ。今は treeView を通す）を足し、かっこ 4 段までの乱れた下書きで rule・formula の窓を 6,000 描き → 違い 0。(6) bindpanel.mjs: 前の bindPanel の文と、今の bindPanel＋bindPanelKeys・Tools・ColList・Save の文をトークンで並べて比べた → 2,670 トークンで同じ。locals.mjs: 割った関数が前の局所の名を宣言なしで使う所は、外へ出した hsOf・prevOf・outerR・opt だけ。(7) 変異を写しで当てた: delegate-check 9（TPA_DELEGATE_JS）・js-coverage-check 7（道具 5 本と vendor を写したフォルダ）・rule-tree-check 9（道具と static/js の 2 本を写したフォルダ）。(8) node program/tools/delegate-check.mjs（OK・要素 6745）・rule-tree-check.mjs（OK・32 件）・js-coverage-check.mjs（OK・1.3 秒）・code-metrics.py（基準どおり）・python -m unittest tests.test_code_metrics tests.test_screen_parts.Delegate（Ran 14・OK）。(9) wrappers.mjs で包みと見た関数のうちファイルの 8 割に満たない物を数えた。重い撮影（ui-check・ui-all・check-all）は流していない（決まりの制約）",
+    "images": "作り手の撮った scratchpad/b5s/before・after（198 の状態・200 枚）と b4/diff.log を自分で見た。違う画素を 16px の升でつないでかたまりに分け（blobs.py → built146/b5blobs.json）、版の札の外のかたまりを前後に並べて切り出した（built146/crops/b5-diff-sheet.png）。見えたこと: 版の札の外の違いは、撮った時刻の字（変換表の履歴 12/6 06:15↔06:04・データ元の一覧・保存した書式・見方の 12/06 06:21↔06:10・この表だけ保存 06:15↔06:05・保存していない変更の窓の 12/6 06:15↔06:05）と、ダッシュボードの明細の案内『数（表のセル・棒・数字）を押すと…一時的に見られます』が後だけに出ている所（setTimeout の時機）と、新着履歴の『いまの版』の字（前 3.146.0・後 3.145.0）だけで、作り手の見立てどおり。calc3d・cap・cap-edit・dash-longterm・dash-longterm-flat・dash-capkind・dash-ops 系・readcol 系・calc 系は画素が同じか版の札だけ、columns 系 8・master-sources-join・master-sources-joined・worklog-pivot 系 4 は版の札だけ。後の画像の一覧（crops/b5-after-sheet.png）で、calc3d の 3D（板・コイル・札・つなぎの矢印）、dash-longterm の積み上げの年の棒と平均線と札、cap の表とグラフ、worklog-pivot の時系列の棒と線、columns-fxpanel・readcol-rule の条件の木（もし・かつ・かっこ・読み方・試した数）が崩れずに描けている事を見た。ただし、撮った時刻を見ると『後』は 06:00〜06:11 に版 3.145.0 の札で、『前』は 06:11〜06:22 に 3.146.0 の札で撮られていて、名と撮った順・版が逆に見える（記録に撮った順と、前の JS をどう置いたかが無い）",
+    "result": {
+      "score": {
+        "order": 8,
+        "chunk": 8,
+        "hierarchy": 8,
+        "visual": 7,
+        "steps": 8,
+        "effortless": 6,
+        "intuitive": 7,
+        "form": 7,
+        "place": 7,
+        "layout": 6,
+        "tone": 7
+      },
+      "minus": [
+        {
+          "kind": "hidden_state",
+          "where": "program/tools/delegate-check.mjs の parity（『const got = rows.find((r) => D.hit(r.cond, el))』）と gate。突き合わせは本物の TPA.delegate.table の pick・run を通らず、自分で『最初に当たった行』を作り直している",
+          "why": "shared.js の pick を findLast に替える（M6）・run が知らせ e を受け手へ渡さない（M7。deCalcopen の e.stopPropagation が落ちる）のどちらも『delegate の確かめ: OK』のまま通った。表の並びの意味（最初に当たった行）の本物を見ていない"
+        },
+        {
+          "kind": "hidden_state",
+          "where": "delegate-check.mjs と delegate_cases.json は条件（選ぶ所）だけを持ち、受け手の体を持たない。dashboard-editor.js の ON_CLICK の 2 行の受け手を入れ替える（deFncolorx ↔ deFitcols。M1）・deGadd の受け手を空にする（M9）が通った",
+          "why": "143 本の受け手の体を if の鎖から表へ写した事の同じさは、どの試験・記録にも無い（採点の係が bodies.mjs で 1 回だけ確かめ、今は 143 本とも同じ）。表にする前の鎖の条件を凍らせて持つのと同じく、体も作るときの 1 回の突き合わせの記録が要る"
+        },
+        {
+          "kind": "hidden_state",
+          "where": "program/tools/js-coverage-check.mjs の変異『写しを使う読み直し』の見る所（『(x) => x.noblock > 0』）。js-coverage.mjs の paint の『if (r.blind) { if (r.count > 0) f.unknown.fill(…) }』を f.hit へ足す形に戻す（T1）と、within の分からないを通ったに数える（T5）が通った",
+          "why": "T1 は first_fixes 1 の核（取り出しの和では、枝の範囲を持たない関数の範囲を本体の全部の字に足さない）で、版 3.145.0 の作り手の測りの誤りその物。確かめは noblock が出る事しか見ず、そのとき else の枝が『分からない』のまま残る（通ったに化けない）事を見ていない"
+        },
+        {
+          "kind": "hidden_state",
+          "where": "program/tools/rule-tree-check.mjs（32 件）。lotlist-rules.js の condHtml の『i > 0 && cond.join === \"or\"』の i > 0 を外す（R2: 行の先頭の条件にも または の印）・readOf に表示名を渡さない（R7）・式の欄の理由を esc しない（R9）・makeEditor の treeView の hits を空にする（R8）の 4 つが通った",
+          "why": "頭の注は『先頭と 2 つ目の または のかっこ・字の逃がし』を固めたと言うが、先頭の条件（かっこでない）・読み方の表示名・式の理由の逃がしは見ていない。treeView（窓の状態 → v のつなぎ）はどの node の試験も通らない"
+        },
+        {
+          "kind": "hidden_state",
+          "where": "program/tools/code-metrics.py の JS_LONG_EXCEPT（lotlist-rules.js#makeEditor）と long_fn_js_stale",
+          "why": "例外の関数が 150 行に届かなくなった・名が替わったときは落ちるが、432 行から伸びても何も言わない（例外は数えから外すだけで、行の上限を持たない）。理由つきの例外が、長い関数を足し込む置き場になる"
+        },
+        {
+          "kind": "hidden_state",
+          "where": "2026-12-jsfn.json の built_steps 4・5（pixels・node）と first_fixes 7・5",
+          "why": "first_fixes 7 の『1 本ごとに通りが下がらない（ファイルの通った字・元の if の then ごとの通りを行の範囲で比べる）』が、段 4・5 のどちらの記録にも無い（通りの数は段 3 の割る前だけ）。first_fixes 5 の node の事例は条件の木（rule-tree-check）だけで、trendChart の通らない 2 つの分かれ・makeEditor の save・explain3d・master-join の itemHtml の事例は足していない。画素の比べ（ui-diff --tol 0）は時刻の字が伏せられず 106 枚・23 枚が unexplained のまま目で見て片付けていて（--allow の囲みの表が無い）、『前』と『後』の撮った順と版の札が逆に見え、前の JS を本当に配ったかの証し（配った static/js の指紋）も記録に無い"
+        }
+      ],
+      "seen": "加点 71.5 − 減点 18（hidden_state 6 つ）＝ 53.5。振る舞い: 割った 7 本と表にした 2 本は、どの突き合わせでも前と同じだった（受け手の体 143 本・グラフ 8,000 描き・3D 373 場面の物 88,694 個・結合の欄 1,500 場面・ルールの窓 6,000 描き・bindPanel のトークン 2,670）。描く順（trendAxes→Marks→Ticks→Labels・ltBars→Groups→AvgLines→ValueLabels・stationStrip→Marks→Coil→Labels）、SER.set・cof（USED）の順、columns() の要求の順（leftCols → columns → nameOf → counts。counts は字を書かない）、受け手を付ける順は前と同じ。式の書き換え（hsOf(g.k) と Math.max(1, +g.k.horizontal_split || 1)・yv/y の 1 本化・barQ を trendScale へ・vls.length = 0 を return へ・forEach の k → z と t → p の付け替え）はどれも同じ値。名の取り違え・影は無い。読みやすさ: 長い関数は描く順の名の部品になり、頭の注に描く順が書いてあり、読む順に流れる（order・chunk・hierarchy 8）。TPA.delegate の表は 1 行 1 受け手で、札を足すのが 1 行（steps 8）。一方、部品の間は t・lt・f・k の大きな袋の物を渡し、stationStrip が f に 15 の欄を Object.assign で足す・trendScale の答えを t に混ぜる形で、どの部品がどの欄を作るかを読む人が追う（effortless 6）。ON_CLICK・ON_CHANGE は 1 行が長く、long_line_js は 793 → 791 にしか減らない（dashboard-editor.js 134 行。layout 6）。名の付け方は trend*・station*・bindPanel* とそろうが、長期推移だけ lt* の略（form 7）。ckDeq の any の行の受け手は中で matches を見直していて、first_fixes 3 の『受け手が分かれを 1 つだけ持つ』から少し外れる。道具: js-fn-metrics の事例 11・code-metrics の数えは基準どおり、delegate-check は要素 6,745 で条件の取り違え・行の消し・any/every・val/has・when の正規表現の変異を捕まえる（9 のうち 5）、js-coverage-check は数えの崩れ 4（子の範囲・else を数えない・和で前を消す・lost）を捕まえる（7 のうち 4）、rule-tree-check は 9 のうち 5。記録・注・更新履歴（version.py 3.146.0・CLAUDE.md の 3 行・ci.yml の段・shared.js と dashboard-editor.js と explain3d.js の注）は事実と合う（『8 本のうち 7 本を割り』『要素 6,745』『7 → 8 本』『bind が 317 行』）。まだの物: check-all --fast は段 1 の記録だけ、--verify --ui と ui-all（版の前）はいま背景で流れている最中、ui-eval-kpimeta の通りつきでだけ落ちた 1 件は未確定のまま"
+    },
+    "cracks": [
+      {
+        "what": "delegate-check が本物の TPA.delegate.table の pick・run を通らない（findLast・知らせを渡さない変異が通る）",
+        "where": "program/tools/delegate-check.mjs の parity（rows.find((r) => D.hit(r.cond, el))）",
+        "fix": "readTables で読んだ行から D.table(rows.map((r) => [r.cond, () => r.key])) を組み、got は table.pick(el)?.[1]() で取る。run も、受け手が (el, ...args) をそのまま受け取るかを作り物の受け手で見る（run(el, 'e') が受け手に 'e' を渡し、当たらなければ false）",
+        "test": "test_screen_parts.py の Delegate に変異 2 つ: shared.js の rows.find を rows.findLast に替える（ON_CLICK の 2 つの札の組で落ちる）・run の r[1](el, ...args) を r[1](el) に替える（run の知らせの確かめで落ちる）"
+      },
+      {
+        "what": "受け手の体を if の鎖から表へ写した同じさが、どの試験・記録にも無い（体の入れ替え・空の受け手が通る）",
+        "where": "program/tools/delegate-check.mjs・tests/fixtures/delegate_cases.json（old は条件の字だけ）",
+        "fix": "--extract で条件と一緒に then の体の字（最後の return; を外し、トークンで正規化。引数の名は b・x・e にそろえる）も凍らせ、今の表の受け手の体と行ごとに比べる（採点の係の scratchpad/built146/bodies.mjs の形。今は 143 本とも同じ）。前の鎖の体は 6e2f13e で凍った物なので、受け手を直した後は --write で体の指紋だけ書き直す",
+        "test": "delegate-check に『体の突き合わせ』を足し、変異 2 つ: ON_CLICK の deFncolorx と deFitcols の受け手を入れ替える・deGadd の受け手を () => {} にする、のどちらも落ちる"
+      },
+      {
+        "what": "js-coverage-check が、枝の範囲を持たない関数の範囲を本体の字に足す形（版 3.145.0 の測りの誤りそのもの）を捕まえない",
+        "where": "program/tools/js-coverage-check.mjs の mutants の『写しを使う読み直し』（seen: x.noblock > 0）",
+        "fix": "その変異の seen に『pick の else（4 行目）が missed に残り unknown: true』と『ファイルの hit が 4 を超えない』を足す。正しい取り方の run にも file.unknown === 0 を足す",
+        "test": "js-coverage-check を写しの道具で流す変異 2 つ: paint の blind の範囲を f.hit へ足す（T1）・within で unknown の枝を hit に数える（T5）。どちらも『js-coverage の確かめ: n 件ちがう』で落ちる"
+      },
+      {
+        "what": "rule-tree-check が、行の先頭の条件の または の印・読み方の表示名・式の理由の逃がし・treeView のつなぎを見ない",
+        "where": "program/tools/rule-tree-check.mjs（32 件）と lotlist-rules.js の makeEditor の treeView",
+        "fix": "事例を足す: (a) 行の先頭の条件が join: 'or' でも lr-cond に is-or が付かない、(b) 読み方の字に labelOf の表示名（重量(kg)）が出る、(c) 式の欄に '<' を含む読めない式を入れたとき理由の字が &lt; で出る。treeView は LotListRules._tree に view(editor の状態) を出すか、採点の係の rules-fuzz.mjs のように前（6e2f13e）の rowHtml と同じ入力で突き合わせる事例を凍らせる",
+        "test": "rule-tree-check を写しで流す変異 4 つ（R2: i > 0 を外す・R7: readOf に c => c を渡す・R9: 理由の esc を外す・R8: treeView の hits を [] にする）が、どれも落ちる"
+      },
+      {
+        "what": "例外の makeEditor（432 行）が伸びても門が何も言わない",
+        "where": "program/tools/code-metrics.py の JS_LONG_EXCEPT と measure の long_fn_js・long_fn_js_stale",
+        "fix": "例外を {理由, 上限の行} にし（makeEditor は 432）、今の行が上限を超えたら long_fn_js_grown に数えて落とす。上限を下げるのは --write で同じ commit に",
+        "test": "test_code_metrics.py に変異: OVERRIDE で lotlist-rules.js の makeEditor の中に 1 行足した字を渡すと『増えた: long_fn_js_grown』で落ちる"
+      },
+      {
+        "what": "first_fixes 7（1 本ごとに通りが下がらない）が記録に無い。first_fixes 5 の node の事例は条件の木だけで、trendChart・longChart・buildScene・itemHtml の事例が無い",
+        "where": "2026-12-jsfn.json の built_steps 4・5、program/tools/（longterm-check.mjs は longModel の数だけ）",
+        "fix": "段 3 の通りつきの ui-all の cov フォルダを残し、58d77b6 で同じく流して js-coverage.mjs の --lines（元の行の範囲 6e2f13e の dashboard-editor.js:1885-2201・explain3d.js:466-637・lotlist-pivot-charts.js:316-477・733-892・master-join.js:55-238・lotlist-columns.js:1087-1238）とファイルごとの割合を前後で並べて built_steps に書く。node の事例は、採点の係の charts-fuzz.mjs・e3d-cmp.mjs・join-fuzz.mjs の形（vm で読み、作った入力で出る字・組んだ物の木を見る）を、前の答えを凍らせた事例の表（例 tests/fixtures/chart_svg_cases.json に入力と svg の指紋）にして足す",
+        "test": "凍らせた事例の表を読む node の確かめを 1 本（charts・3D・結合の欄）足し、変異: trendMarks と trendTicks の順を入れ替える・stationMarks を stationStrip の前に呼ぶ・itemView の counts を null にする、のどれも落ちる"
+      },
+      {
+        "what": "画素の比べの記録が弱い: 時刻の字が伏せられず unexplained が 106 枚・23 枚のまま、撮った順と版の札が名と逆、前の JS を配った証しが無い",
+        "where": "scratchpad/b5s（before は 06:11〜06:22・版 3.146.0、after は 06:00〜06:11・版 3.145.0）・b4/diff.log・ui-harness.mjs の TPA_UI_MASK・2026-12-jsfn.json の built_steps 4・5 の pixels",
+        "fix": "(a) TPA_UI_MASK の伏せる字に、変換表の履歴・データ元の一覧・保存した書式・見方の『12/06 hh:mm』と『この表だけ保存 hh:mm』を足す（同じ相手で 2 回撮れば 0 画素の約束に戻す）。(b) 版の番号は両方を撮ってから書く。(c) ui-check の記録に配った static/js の指紋（sha256 の頭 12 字）を書き、前と後で違う事を diff.log に出す。(d) 残る時機の違い（明細の案内）は ui-diff の --allow の囲みと理由で表に書き、SUMMARY の unexplained を 0 にする",
+        "test": "ui-diff の確かめ（同じ JS で 2 回撮った物が --tol 0 で 0 画素）を、時刻の出る cvb・formats・master-sources の状態で 1 回流す。記録の pixels に unexplained 0 と前後の指紋を書く"
+      },
+      {
+        "what": "（小）ファイルを包む関数の見分けが形だけ（どの関数の中でもない所の、すぐ呼ぶ関数・window に置く関数は長さによらず外す）",
+        "where": "program/tools/js-fn-metrics.mjs の isWrapper。今は lotlist-formats.js の 2 つの IIFE（186・361 行。ファイルの 33%・64%）と dashboard.js:1771 の 8 行の IIFE も包みと見ている",
+        "fix": "包みと見るのは、ファイルの頭の文の並びの中で、その関数がファイルの文の大半（例 8 割）を占めるときか、包みの表（道#行 → 理由）に載せた物だけにする。lotlist-formats.js の 2 つは表に理由つきで載せる",
+        "test": "js_fn_cases.json に事例: ファイルの頭の『window.helper = function () {…150 行…}』と、ほかの文が並ぶ中の 150 行の IIFE を、長い関数として数える"
+      },
+      {
+        "what": "（小）js_globals がいつも 0 で、出力に出ない",
+        "where": "program/tools/code-metrics.py の put('js_globals', …)（js_names.json の pages の globals はどの頁も {}。put は 0 を書かない）",
+        "fix": "頭の注を『頭の宣言で大域に漏れる名（今 0。1 でも出れば増えたで落ちる）』と書き直し、0 でも一覧に出す（または window_global と重なるなら外す）",
+        "test": "test_code_metrics.py に変異: OVERRIDE で 1 つのファイルの頭に var leaked = 1; を足すと js_globals が増えたで落ちる（js-names の表を作り直す形で）"
+      },
+      {
+        "what": "（小）ckDeq の any の行の受け手が、中で matches('[data-ck-deq-all]') を見直している（first_fixes 3 の『受け手が分かれを 1 つだけ持つ』から外れる）",
+        "where": "dashboard-editor.js の ON_CHANGE の [D.any(D.has('ckDeq'), D.is('[data-ck-deq-all]')), …] の行",
+        "fix": "[D.is('[data-ck-deq-all]'), () => setEquips([])] を前の行に分け、ckDeq の行は has だけにする（前の鎖で ck-deq-all が先に見られる事と同じ並び）。delegate_cases の expect は 1 本を 2 本に分けるので、old の 1 つの条件が 2 行のどちらかへ行く写しを extra で足す",
+        "test": "delegate-check の 2 つの札の組の要素（data-ck-deq と data-ck-deq-all の両方）で、前と同じく『全部』の受け手が選ばれる"
+      },
+      {
+        "what": "（未確定）ui-eval-kpimeta が通りつきでだけ落ちた 1 件が調べられていない",
+        "where": "2026-12-jsfn.json の built_steps 3（1280x720 組む所 s-low 置き方を替えても引き直さない: 1）",
+        "fix": "版を出す前の ui-all に合わせて、kpimeta だけを TPA_JS_COVERAGE つきで 3 回流し、落ちる回の時間（引き直しの待ち）を記録する。測りで頁が遅くなるせいなら評価関数の待ちを『引き直しの要求が来ない事を n 秒見る』形にする",
+        "test": "kpimeta を通りつき・なしで各 3 回流し、どちらも NG 0 を記録に書く"
+      }
+    ]
+  },
+  "built_fixed": {
+    "rule": "2026-11-06（作った後の採点は 1 回だけ。見つかった割れはすべて直し、突き合わせの試験〈変異つきの試験・凍らせた事例の表〉に足して終わる。採点し直さない）",
+    "fixes": [
+      "割れ 1（delegate-check が本物の TPA.delegate を通らない）: 表の行から D.table を組み、got は table.pick で取り、table.run が受け手へ要素と知らせをそのまま渡すかを作り物の受け手で見る。試験 test_the_table_pick_is_the_first_match（shared.js の find → findLast）・test_the_run_passes_the_event（run が知らせを渡さない）",
+      "割れ 2（受け手の体の同じさの記録が無い）: --extract で前の鎖（6e2f13e）の then の体を、acorn のトークンで正規化した指紋（引数の名を前の要素の名と e にそろえ、最後の return; を外す）にして delegate_cases.json の body に凍らせ、今の表の受け手の体と行ごとに比べる（わざと替えた所は changed に理由）。試験 test_swapped_handler_bodies_are_found（deFncolorx ↔ deFitcols）・test_an_emptied_handler_is_found（deGadd を空に）",
+      "割れ 3（js-coverage-check が範囲の無い関数を本体へ足す形を見ない）: 変異『写しを使う読み直し』で、pick の else（4 行目）が missed に unknown: true で残り、ファイルの通った枝が 4 を超えず、分からないが 1 以上、を見る。正しい取り方にも分からない 0 を足した。採点の係の変異 7 本を写しで当て、T1・T5 を含む 6 本が落ちる（T4〈枝の頭を中括弧に〉はこの作り物では同じ答えになる変異）",
+      "割れ 4（rule-tree-check の見落とし）: 事例を足した（行の先頭の条件は join が or でも印もつなぎの選び肢も無い・読み方は表示名〈重量(kg)〉・式の誤りの字を逃がす〈式の確かめを < を含む誤りを返す形に 1 つだけ差し替える〉）。treeView の門（構文で、部品 8 つの使う v.X が全部 treeView にあり、fx・labelOf・selfColumn・draft・hits を同じ名のまま渡す）。32 → 39 件。採点の係の変異 9 本（R2・R7・R8・R9 を含む）がどれも落ちる。出力の最後の行を『OK（…）』にした（tests/test_screen_parts.py の run_tool の決まり）",
+      "割れ 5（例外の makeEditor が伸びても黙る）: JS_LONG_EXCEPT を {why, max} にし、上限（432 行）を超えたら long_fn_js_grown で落とす（上限は上げない）。試験 test_a_grown_exception_is_caught（makeEditor に 1 行足す）",
+      "割れ 6（割った部品の node の事例が無い）: parts-check.mjs と parts_cases.json を足した。推移・長期推移のグラフ（作り物の集計の答え 300 場面 × 形。2,760 描き）・3D の移りの場面（焼いた表 calc.json の答えを開いて〈@same を戻す〉同じ入力をまとめた 1,944 場面から 5 つに 1 つの 389 場面・物 154,337 個）・結合の欄（300 場面。2 つに 1 つは相手の列の読みが『試す』の後に届く）の出す物の指紋を、割る前（6e2f13e）の部品で凍らせ、今の部品が同じかを見る。試験 Parts の変異 3 本（trendMarks と trendTicks の順・stationMarks を stationStrip の前に・itemView の数を空に）がどれも落ちる。結合の欄の数の変異は、列が先に届く場面だけでは描き直しが起きず見逃したので、列が遅れて届く場面を足した（本物の画面でも、相手のファイルの写しが遅いと起きる形）",
+      "割れ 7（画素の比べの記録が弱い）: (a) TPA_UI_MASK で伏せる字に、保存した・残した時刻（変換表の最後のバックアップ・直した表の札・この表だけ保存・履歴の時点と知らせ・保存した書式・見方の窓・保存していない変更の窓の一覧）と、試験のファイルの更新日時（作業実績の置き場の一覧・『参照…』の窓）を足した。(b)(c) ui-check.mjs が撮り始めと撮り終わりの画面の字（static・templates・version.py）の指紋と版を served.json に書き、撮っている間に替われば終了コード 1。ui-diff.mjs が前後の指紋・版・違うファイルを並べる。(d) ダッシュボードの明細の案内（setTimeout の時機）は --allow の囲みと理由で許す。同じ JS で全部の状態を 2 回撮った結果は pixels",
+      "小 1（包みの見分けが形だけ）: 包みの形で、ファイルの行の 8 割以上を占める物だけを包みと見る（WRAP_SHARE）。届かない物は包みの表 WRAP_FILES（lotlist-formats.js の 2 つ。理由つき）だけ。js_fn_cases.json に、window に置く 150 行の関数とほかの文と並ぶ 150 行のすぐ呼ぶ関数を数える事例・8 割の境の 2 事例を足し、1 つのファイルに包みを並べた前の 2 事例は形ごとの 5 事例に分けた",
+      "小 2（js_globals がいつも 0 で出ない）: 0 でも totals に出す（ALWAYS: js_globals・long_fn_js・long_fn_js_grown・long_fn_js_stale）。頭の注に『今 0。1 でも出れば増えたで落ちる』。試験 test_a_leaked_top_name_is_caught（shared.js の頭に var leaked = 1; を足して js-names.mjs で表を作り直すと、shared.js を読む頁の数だけ増えて落ちる）",
+      "小 3（ckDeq の受け手が中で見直す）: [D.is('[data-ck-deq-all]'), () => setEquips([])] を前の行に分け、ckDeq の行は has だけ。delegate_cases の 35 番目の expect を 2 行の並びにし、changed に理由、両方の札の要素は extra の want で『全部』の行へ行く事を見る。試験 test_the_all_row_comes_before_the_equip_row（2 行の並びを入れ替える）",
+      "通りを測る ui-all の通しで見つけた（採点の外）: ui-eval-dashopscol.mjs の ⑤（計算列の名前を変えると作業開始の列も替わる）が、同じ字で 3 回に 2 回ほど落ちた。段ごとの字（af0291c・e0605b5・58d77b6・今）で流して、どの字でも落ちる・通るがあり、割った所の振る舞いの違いではないと確かめた。根は試験の待ち方: 計算列を直すと組む所は札を読み直し（POST /api/dashboard/fields）、読み終えてから 250ms 後に問い合わせる（dashboard.js の onChange）のに、試験は『250ms → パネルの待ちの印 → 500ms』で、札の読み直しを待たなかった。札の待ちの印（[data-de-fwait]）が消えるのを待ち、250ms を越えてからパネルの待ちの印を待つ形にした。直した後 4 回続けて 26 項目すべて OK・通りを測る形でも OK"
+    ],
+    "pixels": {
+      "how": "同じ JS（配った字の指紋 523550b9a6a8・版 3.146.0）で、TPA_UI_MASK=1 の ui-check.mjs で全部の状態を 2 回撮り（2160×1440 の 200 枚）、ui-diff.mjs --tol 0 --allow で比べた",
+      "images": 200,
+      "same": 198,
+      "differ": 2,
+      "allowed": 2,
+      "unexplained": 0,
+      "served": "前後とも 523550b9a6a8（3.146.0）・撮っている間の替わり 0",
+      "allowed_rows": [
+        {
+          "image": "dash-light",
+          "box": [
+            [
+              300,
+              80,
+              700,
+              40
+            ]
+          ],
+          "max": 8000,
+          "why": "ダッシュボードの明細の案内『数（表のセル・棒・数字）を押すと…一時的に見られます』は、描いた後の setTimeout で出る。撮る時機で出る・出ないが替わる（同じ JS で 2 回撮った違い。字の中身は同じ）"
+        },
+        {
+          "image": "convx-ka-light",
+          "box": [
+            [
+              820,
+              700,
+              14,
+              140
+            ]
+          ],
+          "max": 200,
+          "why": "変換表の判定表の 8 行目（梱包課）で、出力の列の左の境の縦の線（幅 1 画素）が描く回で出る・出ないが替わる。行の位置・送り位置・ほかの画素は同じで、配った字の指紋も同じ（同じ JS で 2 回撮った違い。横に固定した列の隣の境の描き）"
+        }
+      ],
+      "earlier": "伏せる字を足す前の 2 回（A・B）は、違う 4 枚（dash・master-place-pick〈参照… の窓の更新日時〉・master-sources・master-worklog〈置き場の一覧の更新日時〉）。更新日時を伏せる字に足して 2 枚に減り、残る 2 枚は描く時機の違いとして囲みと理由で許した"
+    },
+    "coverage": {
+      "how": "TPA_JS_COVERAGE で ui-all.mjs --jobs 3 を前（6e2f13e の字。af0291c で測った）と今（3.146.0 の字）で流し、割った所の行の範囲とファイルごとに枝の通りを比べた（scratchpad の covcmp.mjs）。途中で落ちた本（前は kpimeta・今は dashopscol）は、同じ字で通りを測る形で流し直して足した（前: kpimeta・dashopscol とも OK。今: dashopscol OK）",
+      "ranges": [
+        {
+          "what": "組む所の受け手（bind）",
+          "before": "枝 177/484（36.6%）・字 59.3%",
+          "after": "枝 171/477（35.8%）・字 57.5%"
+        },
+        {
+          "what": "3D の移りの場面（buildScene）",
+          "before": "枝 93/108（86.1%）・字 97.6%",
+          "after": "枝 98/111（88.3%）・字 97.9%"
+        },
+        {
+          "what": "推移のグラフ（trendChart）",
+          "before": "枝 283/318（89.0%）・字 90.3%",
+          "after": "枝 291/325（89.5%）・字 91.2%"
+        },
+        {
+          "what": "長期推移のグラフ（longChart）",
+          "before": "枝 198/242（81.8%）・字 92.4%",
+          "after": "枝 202/246（82.1%）・字 93.2%"
+        },
+        {
+          "what": "結合の欄（mount）",
+          "before": "枝 142/229（62.0%）・字 73.5%",
+          "after": "枝 146/231（63.2%）・字 75%"
+        },
+        {
+          "what": "表示列の窓（bindPanel）",
+          "before": "枝 47/143（32.9%）・字 44%",
+          "after": "枝 51/147（34.7%）・字 47.3%"
+        },
+        {
+          "what": "ルールの窓（makeEditor）",
+          "before": "枝 419/626（66.9%）・字 79.8%",
+          "after": "枝 421/628（67.0%）・字 80.2%"
+        }
+      ],
+      "files": [
+        {
+          "file": "dashboard-editor.js",
+          "before": "枝 2191/3563（61.5%）・字 79.2%",
+          "after": "枝 2190/3561（61.5%）・字 79.2%"
+        },
+        {
+          "file": "explain3d.js",
+          "before": "枝 338/553（61.1%）・字 81.7%",
+          "after": "枝 343/556（61.7%）・字 82.1%"
+        },
+        {
+          "file": "lotlist-pivot-charts.js",
+          "before": "枝 1938/2330（83.2%）・字 92.5%",
+          "after": "枝 1950/2341（83.3%）・字 92.7%"
+        },
+        {
+          "file": "master-join.js",
+          "before": "枝 171/282（60.6%）・字 74.5%",
+          "after": "枝 175/284（61.6%）・字 75.6%"
+        },
+        {
+          "file": "lotlist-columns.js",
+          "before": "枝 858/1402（61.2%）・字 75.6%",
+          "after": "枝 862/1406（61.3%）・字 75.8%"
+        },
+        {
+          "file": "lotlist-rules.js",
+          "before": "枝 536/843（63.6%）・字 78.7%",
+          "after": "枝 538/845（63.7%）・字 79.1%"
+        }
+      ],
+      "all": {
+        "before": {
+          "branches": 31247,
+          "hit": 20184
+        },
+        "after": {
+          "branches": 31289,
+          "hit": 20233
+        }
+      },
+      "lost": [
+        1,
+        1
+      ],
+      "noblock": [
+        2,
+        3
+      ],
+      "mismatch": [
+        0,
+        0
+      ],
+      "bind_reading": "組む所の受け手（bind）の 177/484 → 171/477 は、枝を 1 本ずつ並べて読んだ（scratchpad の bindcmp.mjs）。前に通った if の then は、今は表の行の受け手（関数の中）として 1 対 1 で通る。減った分は (1) 条件の || の右 3 本（deRup || deRdown・ck-deq-clear・ck-deq-all）が D.any と行の分けで構文の枝でなくなった (2) setOps の 5 本が比べる範囲の外（1891 行）へ移った（範囲の外で 5 本とも通る）。前に通って今は通らない受け手は 0",
+      "noblock_reading": "今の 3 つ目は app.js の beat（数秒ごとの心拍。app.js は 6e2f13e から替わらない）。移る前に取り出した後に消えかけの文書で時計が動いた回だけ出る形で、分からないに数え通ったとは数えない。js-coverage.mjs の頭の注に書き足した"
+    },
+    "kpimeta": "ui-eval-kpimeta.mjs: 通りを測らない形 3 回・TPA_JS_COVERAGE の形 3 回、どれも終了コード 0（前の通しで落ちたのは測る形の負荷の下の 1 回。前の字〈6e2f13e〉でも測る形で 1 回流して OK）"
   }
 }

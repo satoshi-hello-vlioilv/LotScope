@@ -5,7 +5,8 @@
 // 正しい取り方なら、x=1 の then と x=2 の then が通り、それ以外の else と「|| 1」の右だけが通らない（ファイルの枝 6 のうち 4）。
 // 枝の範囲の無い関数・取りこぼした読み直し・配った字の違いは 0。
 // 変異（どれも正しい答えから外れることを見る。外れなければ道具の確かめが効いていないので落ちる）:
-// - 写しを使う読み直し（unique: false … 字を変えずに出す）: 読み直しの後に V8 が前に組んだ写しを使い、枝の範囲が消える → 枝の範囲の無い関数が 0 でない
+// - 写しを使う読み直し（unique: false … 字を変えずに出す）: 読み直しの後に V8 が前に組んだ写しを使い、枝の範囲が消える → 枝の範囲の無い関数が 0 でない。
+//   そのとき、通ったか分からない所（else）は「分からない」のまま残し、通ったに数えない（ファイルの通った枝は 4 を超えない。版 3.146.0 の作った後の採点の割れ 3）
 // - 移る前に取り出さない（navTake: false）: #1 で通った then が消える
 // - 読んだ後に Profiler を始める（late: true。始めてから読み直す）: 始める前の #1 の分が無い
 // - 頁の中から読み直す（location.reload。Playwright の呼び出しの外）: #1 の分は取れず、取りこぼした回数 lost が 1
@@ -82,9 +83,10 @@ const bad = blindRule();
 try {
   const ok = await run(browser);
   if (!right(ok)) bad.push(`正しい取り方の答えが違う: ${JSON.stringify(ok)}（望み ${JSON.stringify(WANT)}）`);
-  if (ok.file?.branches !== 6 || ok.file?.hit !== 4) bad.push(`ファイルの枝が 6 のうち 4 でない: ${JSON.stringify(ok.file)}`);
+  if (ok.file?.branches !== 6 || ok.file?.hit !== 4 || ok.file?.unknown !== 0) bad.push(`ファイルの枝が 6 のうち 4 でない: ${JSON.stringify(ok.file)}`);
   const mutants = {
-    "写しを使う読み直し": [{ unique: false }, (x) => x.noblock > 0],
+    "写しを使う読み直し": [{ unique: false }, (x) => x.noblock > 0 && x.file?.hit <= 4 && x.file?.unknown > 0
+      && x.missed?.some((m) => m.line === 4 && m.unknown)],
     "移る前に取り出さない": [{ navTake: false }, (x) => x.noblock === 0 && x.missed?.some((m) => m.line === 2)],
     "読んだ後に Profiler を始める": [{ late: true }, (x) => x.noblock === 0 && x.missed?.some((m) => m.line === 2)],
     "頁の中から読み直す（取りこぼしを lost に数える）": [{ inpage: true }, (x) => x.lost === 1 && x.missed?.some((m) => m.line === 2)],

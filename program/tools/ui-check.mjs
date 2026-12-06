@@ -14,10 +14,12 @@
 // 撮り（状態名-テーマ.png。起動画面の進行中・失敗も）、迷いやすさに関わる量を測る（metrics.json。測る量は ui-harness.mjs の measure）。
 // このアプリにはダークの見た目がまだ無いので、テーマの既定は light（入れたら both で撮る）。
 // 改良案どうしを画像で比べるときは ui-variants.mjs。撮る相手（窓・Python）どうしを画素で比べるときは TPA_UI_MASK=1 で撮って ui-diff.mjs。
+// served.json（版 3.146.0 の作った後の採点の割れ 7）: 撮り始めと撮り終わりの画面の JS・CSS・型（program/app の static と templates）と版の指紋。
+// 撮っている間に字が替わったら終了コード 1（前は撮影の途中で版の番号を書き、前後の比べに版の札の違いが混ざった）。ui-diff.mjs が前後の指紋を並べる
 
 import fs from "node:fs";
 import path from "node:path";
-import { launch, measure, parseView, shot, STATES, walk, walkSplash } from "./ui-harness.mjs";
+import { launch, measure, parseView, served, shot, STATES, walk, walkSplash } from "./ui-harness.mjs";
 
 const argv = process.argv.slice(2);
 const si = argv.indexOf("--states");
@@ -33,6 +35,7 @@ if (ONLY && (!ONLY.length || unknown.length)) {
   process.exit(2);
 }
 
+const atStart = served();
 const app = await launch();
 const report = {};
 const broken = [];
@@ -59,6 +62,12 @@ try {
   await app.close();
 }
 fs.writeFileSync(path.join(OUT, "metrics.json"), JSON.stringify(report, null, 1));
+const atEnd = served();
+fs.writeFileSync(path.join(OUT, "served.json"), JSON.stringify({ start: atStart, end: atEnd }, null, 1));
+if (atStart.all !== atEnd.all) {
+  console.error(`撮っている間に画面の字が替わりました（served.json。前後の比べに使わない）: ${Object.keys(atEnd.files).filter((f) => atStart.files[f] !== atEnd.files[f]).join(", ")}`);
+  process.exit(1);
+}
 if (broken.length) {
   console.error(`状態に進めませんでした（その状態だけでは撮れない。前の状態の積み重ねが要る）: ${broken.join(", ")}`);
   process.exit(1);

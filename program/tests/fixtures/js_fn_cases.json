@@ -35,8 +35,8 @@
    ]
   },
   {
-   "why": "ファイルを包む関数の 3 つの形は外す（中の関数は数える）",
-   "code": "(function () {\n  function inner() {\n    a();\n    b();\n  }\n})();\nwindow.X = (() => {\n  a();\n  b();\n  c();\n})();\nwindow.Y = (M) => {\n  a();\n  b();\n  c();\n};\n",
+   "why": "ファイルを包む関数の形 1: すぐ呼ぶ関数は外す（中の関数は数える）。包みは 1 本でファイルの 8 割以上を占める物（版 3.146.0 で 3 つの形を 1 つのファイルに並べた事例を形ごとに分けた）",
+   "code": "(function () {\n  function inner() {\n    a();\n    b();\n  }\n})();\n",
    "expect": [
     {
      "name": "inner",
@@ -46,8 +46,23 @@
    ]
   },
   {
-   "why": ".call(this)・.apply で呼ぶ包みも外す",
-   "code": "(function () {\n  a();\n  b();\n  c();\n}).call(this);\n(function () {\n  a();\n  b();\n  c();\n}).apply(this, []);\n",
+   "why": "ファイルを包む関数の形 2: window に置く、すぐ呼ぶ関数の答えも外す",
+   "code": "window.X = (() => {\n  a();\n  b();\n  c();\n})();\n",
+   "expect": []
+  },
+  {
+   "why": "ファイルを包む関数の形 3: window に置く関数は外す",
+   "code": "window.Y = (M) => {\n  a();\n  b();\n  c();\n};\n",
+   "expect": []
+  },
+  {
+   "why": ".call(this) で呼ぶ包みも外す",
+   "code": "(function () {\n  a();\n  b();\n  c();\n}).call(this);\n",
+   "expect": []
+  },
+  {
+   "why": ".apply で呼ぶ包みも外す",
+   "code": "(function () {\n  a();\n  b();\n  c();\n}).apply(this, []);\n",
    "expect": []
   },
   {
@@ -148,6 +163,38 @@
      "name": "go",
      "line": 4,
      "lines": 4
+    }
+   ]
+  },
+  {
+   "why": "包みの形でも、ファイルの 8 割に届かない物は数える（版 3.146.0 の作った後の採点の小さな割れ: 前は形だけで外した）。ファイルの頭の window に置く 150 行の関数と、ほかの文と並ぶ 150 行のすぐ呼ぶ関数",
+   "code": "window.helper = function () {\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n};\nconst a = () => 1;\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\n(function () {\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n})();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\n",
+   "expect": [
+    {
+     "name": "window.helper",
+     "line": 1,
+     "lines": 152
+    },
+    {
+     "name": "(すぐ呼ぶ関数)",
+     "line": 214,
+     "lines": 152
+    }
+   ]
+  },
+  {
+   "why": "ファイルの 8 割以上を占める包みは外す（ちょうど 8 割の境: 包み 152 行・ファイル 190 行〈最後の改行の後の空の行も 1 行と数える〉）",
+   "code": "(function () {\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n})();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\n",
+   "expect": []
+  },
+  {
+   "why": "8 割に 1 行届かない包みは数える（包み 152 行・ファイル 191 行）",
+   "code": "(function () {\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n  a();\n})();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\na();\n",
+   "expect": [
+    {
+     "name": "(すぐ呼ぶ関数)",
+     "line": 1,
+     "lines": 152
     }
    ]
   }

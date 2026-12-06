@@ -7,6 +7,9 @@
    - すぐ呼ぶ関数   (function () {…})()・(() => {…})()
    - .call・.apply で呼ぶ関数   (function () {…}).call(this)
    - window に置く関数   window.X = (M) => {…}・window.X = function () {…}（globalThis・self も。window.X = (() => {…})() は上の形）
+   のどれかの形で、ファイルの行の 8 割以上を占める物（WRAP_SHARE）。8 割に届かない包みの形は、包みの表 WRAP_FILES に理由つきで載せた
+   ファイルの物だけを外す（版 3.146.0 の作った後の採点の小さな割れ: 前は形だけで見たので、ほかの文と並ぶ 150 行のすぐ呼ぶ関数・
+   window に置く関数を数えなかった）
    前の数え方（行の頭の字と中括弧の数え）は、行をまたぐテンプレートの字の中の中括弧で数え違え、無名の呼び返しとメソッドを見なかった。
 
    名: 宣言の名・変数の名・鍵の名・代入の左の字。無名の呼び返しは「呼ぶ物("最初の字の引数")」（例 root.addEventListener("change")）。
@@ -22,6 +25,14 @@ import { parse, isModule } from "./js-scope.mjs";
 export const LONG = 150;
 const FN = new Set(["FunctionDeclaration", "FunctionExpression", "ArrowFunctionExpression"]);
 const GLOBAL = new Set(["window", "globalThis", "self"]);
+
+/** 包みと見る、ファイルの行の割合 */
+const WRAP_SHARE = 0.8;
+/** 8 割に届かない包みの形を外すファイル（道 → 理由） */
+export const WRAP_FILES = {
+  "program/app/static/js/lotlist-formats.js": "共有の書式（LotListFormats）と保存した見方（LotListViews）の 2 つの部品を、1 つのファイルに 2 つの包み（186・361 行）で"
+    + "並べて置く。どちらもその部品の全部を包む物で、中の関数は 1 本ずつ数える",
+};
 
 const onGlobal = (m) => m?.type === "MemberExpression" && m.object.type === "Identifier" && GLOBAL.has(m.object.name);
 
@@ -54,15 +65,17 @@ function nameOf(n, parent, code) {
 
 /** 1 つのファイルの全部の関数 [{name, line, lines, start, end, wrapper, block, bodyStart, bodyFirst}]（出る順。wrapper: ファイルを包む関数。
     block・bodyStart・bodyFirst: 本体が { } か・本体の始め・本体の最初の文の始め。js-coverage.mjs が使う） */
-export function allFunctions(code) {
+export function allFunctions(code, rel = "") {
   const ast = parse(code, isModule(code) ? "module" : "script");
   const out = [];
+  const total = code.split("\n").length;
+  const wraps = (n) => Object.hasOwn(WRAP_FILES, rel) || n.loc.end.line - n.loc.start.line + 1 >= WRAP_SHARE * total;
   const walk = (n, parent, grand, depth) => {
     let d = depth;
     if (FN.has(n.type)) {
       const block = n.body.type === "BlockStatement";
       out.push({ name: nameOf(n, parent, code), line: n.loc.start.line, lines: n.loc.end.line - n.loc.start.line + 1, start: n.start, end: n.end,
-        wrapper: depth === 0 && isWrapper(n, parent, grand), block, bodyStart: n.body.start, bodyFirst: block ? n.body.body[0]?.start ?? null : null });
+        wrapper: depth === 0 && isWrapper(n, parent, grand) && wraps(n), block, bodyStart: n.body.start, bodyFirst: block ? n.body.body[0]?.start ?? null : null });
       d = depth + 1;
     }
     for (const k of Object.keys(n)) {
@@ -77,21 +90,21 @@ export function allFunctions(code) {
 }
 
 /** 1 つのファイルの long 行以上の関数 [{name, line, lines}]（包む関数は外す） */
-export const longFunctions = (code, long = LONG) =>
-  allFunctions(code).filter((f) => !f.wrapper && f.lines >= long).map(({ name, line, lines }) => ({ name, line, lines }));
+export const longFunctions = (code, long = LONG, rel = "") =>
+  allFunctions(code, rel).filter((f) => !f.wrapper && f.lines >= long).map(({ name, line, lines }) => ({ name, line, lines }));
 
 function main(argv) {
   if (argv[0] === "--stdin") {
     const { long = LONG, files } = JSON.parse(fs.readFileSync(0, "utf8"));
     const res = {};
     for (const [p, code] of Object.entries(files)) {
-      try { res[p] = longFunctions(code, long); } catch (e) { res[p] = { error: String(e.message || e) }; }
+      try { res[p] = longFunctions(code, long, p); } catch (e) { res[p] = { error: String(e.message || e) }; }
     }
     process.stdout.write(JSON.stringify(res));
     return 0;
   }
   if (!argv.length) { console.error("使い方: node program/tools/js-fn-metrics.mjs ファイル… | --stdin"); return 2; }
-  for (const f of argv) for (const x of longFunctions(fs.readFileSync(f, "utf8"))) console.log(`${f}:${x.line} ${x.name} ${x.lines} 行`);
+  for (const f of argv) for (const x of longFunctions(fs.readFileSync(f, "utf8"), LONG, f.split("\\").join("/").replace(/^.*?(?=program\/app\/)/, ""))) console.log(`${f}:${x.line} ${x.name} ${x.lines} 行`);
   return 0;
 }
 

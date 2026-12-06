@@ -2,11 +2,14 @@
 // 採点「画面の JS の長い関数」program/tools/ui-proposals/2026-12-jsfn.json の makeEditor（理由つきの例外）。条件の木を描く所だけを、
 // 窓の状態を持たない部品（いまの見え方 v を引数で受ける）として LotListRules._tree へ出した。評価関数（ui-all）の撮る状態が通らない所
 // （かっこの入れ子の上限・または で始まる かっこ・届かない行・元の値の無い列）を、ここで事例として先に固める。node で流す（tests/test_screen_parts.py からも）。
-//   node program/tools/rule-tree-check.mjs     終了コード 0 で「rule-tree の確かめ: OK」
+// 版 3.146.0 の作った後の採点の割れ 4: 部品の事例だけでは、makeEditor が部品へ渡す見え方（treeView）を見なかった。
+// treeView の門（8.）が、部品の使う v.X が全部 treeView にあり、窓の状態（fx・labelOf・selfColumn・draft・hits）を同じ名のまま渡すかを、構文で見る。
+//   node program/tools/rule-tree-check.mjs     終了コード 0 で最後の行が「OK（rule-tree の確かめ・N 件）」
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import { parse } from "./js-scope.mjs";
 
 const JS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../app/static/js");
 // lotlist-rules.js は窓（ブラウザ）の部品なので、使わない口（DOM・置き場・保存していない変更の見張り）は空の物で代える
@@ -22,6 +25,11 @@ ctx.TPA = {
 vm.createContext(ctx);
 for (const f of ["list-formula.js", "lotlist-rules.js"]) vm.runInContext(fs.readFileSync(path.join(JS, f), "utf8"), ctx, { filename: f });
 const T = ctx.LotListRules._tree;
+// 式の確かめ（WL.formula.check）の誤りの字は今は入れた式を含まないので、< を含む誤りを返す形を 1 つだけ差し込む（逃がすかを見る。7.）
+const realFormula = ctx.WL.formula;
+ctx.WL.formula = Object.assign(Object.create(realFormula), {
+  check: (e) => (e === "__lt__" ? { ok: false, error: "列 <b> がありません" } : realFormula.check(e)),
+});
 
 const val = (value) => ({ kind: "value", value });
 const cond = (value, join = "and", op = "eq") => ({ join, left: { kind: "self" }, op, right: val(value) });
@@ -57,6 +65,10 @@ const check = (name, ok, got) => cases.push({ name, ok: !!ok, got });
   const first = { conditions: [group([cond("E")], "or")], text: "" };
   const hf = T.rowHtml(view({ draft: [first] }), first, 0);
   check("先頭のかっこは または の印なし", hf.includes('<div class="lr-group depth-0" data-path="0.0">') && hf.includes('<span class="lr-conj">もし</span>'), hf);
+  // 先頭の条件も同じ（つなぎが または でも、前が無いので印もつなぎの選び肢も無い）
+  const lone = { conditions: [cond("F", "or")], text: "" };
+  const hl = T.rowHtml(view({ draft: [lone] }), lone, 0);
+  check("先頭の条件は または の印なし", hl.includes('<div class="lr-cond">') && !hl.includes("is-or\">") && !hl.includes("lr-join"), hl);
 }
 // 3. かっこの入れ子の上限（PAREN_MAX＝3 段）: 3 段目の中には「＋ かっこ」と「（ ）」が無い
 {
@@ -112,10 +124,53 @@ const check = (name, ok, got) => cases.push({ name, ok: !!ok, got });
   const row = { conditions: [cond('<b>"x"</b>')], text: "<i>" };
   const h = T.rowHtml(view({ draft: [row] }), row, 0);
   check("値の字を逃がす", h.includes('value="&lt;b&gt;&quot;x&quot;&lt;/b&gt;"') && !h.includes("<b>\"x\""), h);
+  const why = T.condHtml(view(), { join: "and", left: { kind: "calc", expr: "__lt__" }, op: "formula" }, "0.0", 0, true);
+  check("式の誤りの字を逃がす", why.includes("列 &lt;b&gt; がありません") && !why.includes("列 <b>"), why);
+}
+// 8. 読み方は列の表示名で書く（labelOf。重量 → 重量(kg)）
+{
+  const row = { conditions: [{ join: "and", left: { kind: "column", column: "重量" }, op: "gt", right: val("10") }], text: "" };
+  const h = T.rowHtml(view({ draft: [row] }), row, 0);
+  const read = (h.match(/<span class="lr-read-text">([^<]*)<\/span>/) || [])[1] || "";
+  check("読み方は表示名", read.includes("重量(kg)"), read);
+}
+// 9. treeView の門: makeEditor が部品へ渡す見え方に、部品の使う v.X が全部あり、窓の状態は同じ名の物をそのまま渡す
+{
+  const ast = parse(fs.readFileSync(path.join(JS, "lotlist-rules.js"), "utf8"));
+  const PARTS = new Set(["operandParts", "itemsHtml", "groupHtml", "condHtml", "readOf", "hitStat", "textHint", "rowHtml"]);
+  const SAME = ["fx", "labelOf", "selfColumn", "draft", "hits"];
+  const used = new Set(), seenParts = new Set();
+  let keys = null, shorthand = null;
+  const walk = (n, inPart) => {
+    if (!n || typeof n.type !== "string") return;
+    let part = inPart;
+    const nameOf = n.type === "FunctionDeclaration" ? n.id && n.id.name : null;
+    if (nameOf && PARTS.has(nameOf)) { part = true; seenParts.add(nameOf); }
+    if (n.type === "VariableDeclarator" && n.id.type === "Identifier") {
+      if (PARTS.has(n.id.name)) { part = true; seenParts.add(n.id.name); }
+      if (n.id.name === "treeView" && n.init && n.init.body && n.init.body.type === "ObjectExpression") {
+        keys = n.init.body.properties.map((p) => p.key.name);
+        shorthand = n.init.body.properties.filter((p) => p.value.type === "Identifier" && p.value.name === p.key.name).map((p) => p.key.name);
+      }
+    }
+    if (part && n.type === "MemberExpression" && !n.computed && n.object.type === "Identifier" && n.object.name === "v") used.add(n.property.name);
+    for (const [k, c] of Object.entries(n)) {
+      if (k === "loc" || k === "start" || k === "end") continue;
+      if (Array.isArray(c)) c.forEach((x) => walk(x, part));
+      else if (c && typeof c === "object") walk(c, part);
+    }
+  };
+  walk(ast, false);
+  check("部品を全部見つけた", seenParts.size === PARTS.size, [...seenParts]);
+  check("treeView を見つけた", Array.isArray(keys), keys);
+  const missing = [...used].filter((k) => !(keys || []).includes(k));
+  check("部品の使う v.X が全部 treeView にある", used.size >= 6 && !missing.length, { used: [...used], missing });
+  const notSame = SAME.filter((k) => !(shorthand || []).includes(k));
+  check("窓の状態は同じ名のまま渡す", !notSame.length, notSame);
 }
 
 const bad = cases.filter((c) => !c.ok);
 for (const c of bad) console.error(`ちがう: ${c.name}\n  ${typeof c.got === "string" ? c.got.replace(/\s+/g, " ").slice(0, 400) : JSON.stringify(c.got)}`);
 if (cases.length < 30) { console.log(`rule-tree の確かめ: 事例が少なすぎる（${cases.length}）`); process.exit(1); }
-console.log(bad.length ? `rule-tree の確かめ: ${bad.length} 件ちがう` : `rule-tree の確かめ: OK（${cases.length} 件）`);
+console.log(bad.length ? `rule-tree の確かめ: ${bad.length} 件ちがう` : `OK（rule-tree の確かめ・${cases.length} 件）`);
 process.exit(bad.length ? 1 : 0);

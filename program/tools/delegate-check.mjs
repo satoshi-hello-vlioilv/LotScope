@@ -6,6 +6,10 @@
 //    作り物の要素を作り、前の鎖の最初に当たる条件と、今の表の最初に当たる行が同じか（expect: 前の i 番目の条件 → 今の行の鍵）を見る。
 //    要素は、条件に出る札・選び方ごとに「値あり」「値が空」の 2 つ、2 つの札を持つ要素の全部の組（同じ要素に 2 つの札が付くときの並び）、
 //    事例の表の extra（名前で決まる条件など）。
+//    前と今の選び方は本物の表（delegate.table の pick と run）で取る。run が受け手に要素と知らせ（e）をそのまま渡すかも見る。
+//    expect の 1 つが並び（[鍵, 鍵]）のときは、前の 1 つの条件を今の表で 2 行に分けた所（どちらかへ行けばよい。並びは extra の want で決める）。
+//    受け手の体: 事例の表の body は、前の鎖の then の体（最後の return; を外す）のトークンの指紋（6e2f13e で凍らせた）。今の表の行の受け手の体
+//    （引数の名を前の要素の名と e にそろえる）と行ごとに比べる。わざと体を替えた所は changed に理由を書いて外す
 // 2. 表の門（今の表だけで）: 行の鍵が重ならない・札と選び方の行は、その札だけを持つ要素で自分が選ばれる（前の行に食われて届かない行が無い）・
 //    val（札が空でない）の行は、値の空の要素では選ばれない
 //   node program/tools/delegate-check.mjs                    突き合わせと門。終了コード 0 で「delegate の確かめ: OK」
@@ -15,7 +19,9 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import { createHash } from "node:crypto";
 import { parse } from "./js-scope.mjs";
+import * as acorn from "./vendor/acorn/acorn.mjs";
 
 const PROGRAM = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // TPA_DELEGATE_JS: 画面の JS のフォルダの代わり（試験の変異が、表を壊した写しで流す）
@@ -40,11 +46,24 @@ export function loadDelegate(code = fs.readFileSync(path.join(JS, "shared.js"), 
   return vm.runInNewContext(`(${code.slice(init.start, init.end)})`);
 }
 
+/** 字のトークンの並び（空白・注を除く。ren: 名の読み替え） */
+const toks = (code, ren = {}) => {
+  const out = [];
+  for (const t of acorn.tokenizer(code, { ecmaVersion: "latest" })) {
+    let v = t.value !== undefined ? String(t.value) : t.type.label;
+    if (t.type.label === "name" && ren[v]) v = ren[v];
+    out.push(t.type.label === "template" ? "`" + v : v);
+  }
+  return out.join(" ");
+};
+const fp = (s) => createHash("sha256").update(s).digest("hex").slice(0, 16);
+
 /** 条件の鍵（表の行の名。同じ条件は同じ字） */
 export const keyOf = (c) => (c.any ? `any(${c.any.map(keyOf).join(" | ")})` : c.has != null ? `has:${c.has}` : c.val != null ? `val:${c.val}`
   : c.is != null ? `is:${c.is}` : `when:${String(c.when).replace(/\s+/g, " ")}`);
 
-/** ファイルの const 名 = X.table([[条件, 受け手], …]) を読む → {名: [{cond, key, line}]}（条件は delegate の部品で組む） */
+/** ファイルの const 名 = X.table([[条件, 受け手], …]) を読む → {名: [{cond, key, line, body(el)}]}（条件は delegate の部品で組む。
+    body(el): 受け手の体のトークンの指紋。1 つ目の引数を el・2 つ目を e と読み替える） */
 export function readTables(code, D) {
   const out = {};
   walk(parse(code), (n) => {
@@ -55,7 +74,10 @@ export function readTables(code, D) {
     out[n.id.name] = n.init.arguments[0].elements.map((row) => {
       const src = code.slice(row.elements[0].start, row.elements[0].end);
       const cond = vm.runInNewContext(src, { [ns]: D });
-      return { cond, key: keyOf(cond), line: row.loc.start.line };
+      const h = row.elements[1], ps = (h.params || []).map((x) => x.name);
+      const stmts = h.body?.type === "BlockStatement" ? h.body.body.map((x) => code.slice(x.start, x.end)) : h.body ? [`${code.slice(h.body.start, h.body.end)};`] : [];
+      const body = (el) => fp(stmts.map((x) => toks(x, { ...(ps[0] ? { [ps[0]]: el } : {}), ...(ps[1] ? { [ps[1]]: "e" } : {}) })).join(" "));
+      return { cond, key: keyOf(cond), line: row.loc.start.line, body };
     });
   });
   return out;
@@ -101,7 +123,12 @@ export function extract(code, fnName) {
       const c = s.consequent, last = c.type === "BlockStatement" ? c.body[c.body.length - 1] : c;
       if (i < ifs.length - 1 && last?.type !== "ReturnStatement") throw new Error(`${kind} の ${s.loc.start.line} 行目の if が return で終わらない（鎖の途中で次へ落ちる）`);
     });
-    out[kind] = { el, old: ifs.map((s) => code.slice(s.test.start, s.test.end)) };
+    const bodyOf = (s) => {
+      let st = s.consequent.type === "BlockStatement" ? s.consequent.body : [s.consequent];
+      if (st.length && st[st.length - 1].type === "ReturnStatement" && !st[st.length - 1].argument) st = st.slice(0, -1);
+      return fp(st.map((x) => toks(code.slice(x.start, x.end))).join(" "));
+    };
+    out[kind] = { el, old: ifs.map((s) => code.slice(s.test.start, s.test.end)), body: ifs.map(bodyOf) };
   });
   return out;
 }
@@ -109,22 +136,43 @@ export function extract(code, fnName) {
 /** 前の鎖の条件の字 → 要素を受ける関数 */
 const compile = (el, src) => new Function(el, `return !!(${src});`);
 
-/** 1 つの表の突き合わせ → 食い違いの言葉の並び */
+/** 1 つの表の突き合わせ → 食い違いの言葉の並び（選ぶ受け手・run の渡し方・受け手の体） */
 export function parity(rows, spec) {
   const old = spec.old.map((src) => compile(spec.el, src));
   const atoms = [...new Set(spec.old.flatMap(attrsOfSrc))];
   const els = [];
   for (const a of atoms) els.push(fake({ [a]: "1" }), fake({ [a]: "" }));
   for (let i = 0; i < atoms.length; i++) for (let j = i + 1; j < atoms.length; j++) els.push(fake({ [atoms[i]]: "1", [atoms[j]]: "1" }));
-  for (const x of spec.extra || []) els.push(fake(x.attrs || {}, x.name || ""));
+  const pinned = new Map();
+  for (const x of spec.extra || []) { const el = fake(x.attrs || {}, x.name || ""); els.push(el); if (x.want) pinned.set(el, x.want); }
   const D = loadDelegate();
+  // 本物の表で選ぶ（受け手は、呼ばれた行と渡された物を覚えるだけの作り物）
+  const calls = [];
+  const T = D.table(rows.map((r) => [r.cond, (el, ...a) => { calls.push({ key: r.key, el, a }); }]));
+  const keyAt = (picked) => (picked ? rows[T.rows.indexOf(picked)].key : null);
   const bad = [];
   for (const el of els) {
     const i = old.findIndex((f) => f(el));
-    const want = i < 0 ? null : spec.expect[i];
-    const got = rows.find((r) => D.hit(r.cond, el))?.key ?? null;
-    if (want !== got) bad.push(`${el}: 前は ${i < 0 ? "どれにも当たらない" : `${i} 番目（${spec.old[i]}）→ ${want}`}・今は ${got}`);
+    const want = pinned.get(el) ?? (i < 0 ? null : spec.expect[i]);
+    const got = keyAt(T.pick(el));
+    const ok = Array.isArray(want) ? want.includes(got) : want === got;
+    if (!ok) bad.push(`${el}: 前は ${i < 0 ? "どれにも当たらない" : `${i} 番目（${spec.old[i]}）→ ${want}`}・今は ${got}`);
+    calls.length = 0;
+    const ran = T.run(el, "知らせ");
+    const c = calls[0];
+    if (ran !== (got != null) || (got != null && (calls.length !== 1 || c.key !== got || c.el !== el || c.a.length !== 1 || c.a[0] !== "知らせ")))
+      bad.push(`${el}: run が選んだ受け手に要素と知らせをそのまま渡さない（run → ${ran}・呼ばれた ${JSON.stringify(calls.map((x) => [x.key, x.a]))}）`);
   }
+  // 受け手の体（前の鎖の then の体と、同じ受け手を選ぶ今の行の体）
+  (spec.body || []).forEach((want, i) => {
+    if (spec.changed && spec.changed[i] != null) return;
+    const keys = Array.isArray(spec.expect[i]) ? spec.expect[i] : [spec.expect[i]];
+    for (const k of keys) {
+      const r = rows.find((x) => x.key === k);
+      if (r && r.body(spec.el) !== want) bad.push(`${i} 番目（${spec.old[i]}）の受け手の体が前の鎖の体と違う（${r.line} 行目の ${k}）`);
+    }
+  });
+  if (!(spec.body || []).length) bad.push("事例の表に受け手の体（body）がありません");
   return { bad, elements: els.length };
 }
 

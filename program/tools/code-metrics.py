@@ -22,9 +22,10 @@
                   無名の呼び返し・メソッド・入れ子も 1 本ずつ数え、ファイルを包む関数（すぐ呼ぶ・.call で呼ぶ・window に置く）は外す。
                   版 3.146.0 で行の頭の字と中括弧の数えから替えた（前の数えはテンプレートの字の中の中括弧で数え違え、
                   dashboard-editor.js の 173 行の呼び返しを見なかった。7 → 8 本）。理由つきの例外は JS_LONG_EXCEPT（数えから外し、
-                  150 行に届かなくなった・名が替わった例外は long_fn_js_stale で落とす）
+                  150 行に届かなくなった・名が替わった例外は long_fn_js_stale で、上限の行を超えて伸びた例外は long_fn_js_grown で落とす）
 - long_line_js  … 画面の JS の 200 字を超える行（読む字の幅。版 3.146.0）
-- js_globals    … 画面の JS が共有の大域に置く頭の名（名と読み込み順の門の表 tests/fixtures/js_names.json の pages の globals の和。版 3.146.0）
+- js_globals    … 画面の JS が共有の大域に置く頭の名（名と読み込み順の門の表 tests/fixtures/js_names.json の pages の globals の和。版 3.146.0）。
+                  今は 0（頭の宣言で大域に漏れる名が無い）。1 でも出れば増えたで落ちる。0 の数え方も totals に出す（ALWAYS。0 で消えて見えなくならない）
 - css_bound     … 画面の CSS で、意味が 1 つに決まった札を使う所の数（列の見出しの系統 --h-*・仮の発生設備 --origin・発見設備 --found-* の var()、
                   利用者が選ぶカードの配色 .cfv-* の規則の中の var()、塗った面の上の文字の札 --on-*・*-ink を fill・stroke に使う所）。
                   値が同じだけで意味の違う札を借りると、その札の色を替えたときに関係の無い所まで替わる（版 3.143.0 の作った後の採点の割れ 1〜3）。
@@ -63,12 +64,14 @@ RS_FN = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:const\s+)?(?:async\s+)?(?:u
 JS_FN_TOOL = REPO / "program" / "tools" / "js-fn-metrics.mjs"
 JS_NAMES = REPO / "program" / "tests" / "fixtures" / "js_names.json"
 LONG_LINE = 200
-# 長い関数の理由つきの例外（「道#名」→ 理由）。数えから外す。150 行に届かなくなった・名が替わった例外は long_fn_js_stale で落とす
+# 長い関数の理由つきの例外（「道#名」→ {why: 理由, max: 上限の行}）。数えから外す。150 行に届かなくなった・名が替わった例外は
+# long_fn_js_stale で、上限の行を超えて伸びた例外は long_fn_js_grown で落とす（版 3.146.0 の作った後の採点の割れ 5: 前は伸びても何も言わなかった。
+# 上限は縮めたら同じ commit で下げる。上げない）
 JS_LONG_EXCEPT = {
-    "program/app/static/js/lotlist-rules.js#makeEditor": (
+    "program/app/static/js/lotlist-rules.js#makeEditor": {"max": 432, "why": (
         "条件の式の編集の窓の部品の作り手。中は 36 の関数の並びで、17 の状態（let）を共有する。部品に割ると状態を 1 つの物で渡す書き直しになり、"
         "「入力中は組み直さない（カーソルが飛ぶ）」と部分の描き直し（renderTry・paintMode・refreshCounts など）の時機を崩す危うさが大きい。"
-        "条件の木を描く所だけは ctx を引数で受ける関数として LotListRules の口へ出す（採点 2026-12-jsfn の first_fixes 4）"),
+        "条件の木を描く所だけは ctx を引数で受ける関数として LotListRules の口へ出す（採点 2026-12-jsfn の first_fixes 4）")},
 }
 
 # 試験が中身を差し替えて数える（{repo からの道: 字}。tests/test_code_metrics.py の変異が使う）
@@ -192,9 +195,15 @@ def files():
     return src, js, css, tests
 
 
+# 0 でも totals に出す数え方（今 0 で、増えれば落ちる事を見せる。版 3.146.0 の作った後の採点の小さな割れ）
+ALWAYS = ("js_globals", "long_fn_js", "long_fn_js_grown", "long_fn_js_stale")
+
+
 def measure():
     src, js, css, tests = files()
     m = defaultdict(dict)
+    for kind in ALWAYS:
+        m[kind] = {}
 
     def put(kind, p, n):
         if n:
@@ -216,10 +225,14 @@ def measure():
     for path, fns in js_long_functions(js).items():
         p = REPO / path
         put("long_fn_js", p, sum(f"{path}#{f['name']}" not in JS_LONG_EXCEPT for f in fns))
-    for key in JS_LONG_EXCEPT:
+    for key, ex in JS_LONG_EXCEPT.items():
         path, name = key.split("#", 1)
-        if not any(f["name"] == name for f in js_long_functions(js).get(path, [])):
+        mine = [f for f in js_long_functions(js).get(path, []) if f["name"] == name]
+        if not mine:
             m["long_fn_js_stale"][path] = m["long_fn_js_stale"].get(path, 0) + 1
+        grown = sum(f["lines"] > ex["max"] for f in mine)
+        if grown:
+            m["long_fn_js_grown"][path] = m["long_fn_js_grown"].get(path, 0) + grown
     names = json.loads(read(JS_NAMES))["table"]["pages"]
     put("js_globals", JS_NAMES, sum(len(x["globals"]) for x in names.values()))
     for p in css:
@@ -247,7 +260,8 @@ def compare(now, base):
     return out
 
 
-HINT = {"long_fn_js_stale": "例外の表 JS_LONG_EXCEPT から外す。もう 150 行に届かないか、名が替わった"}
+HINT = {"long_fn_js_stale": "例外の表 JS_LONG_EXCEPT から外す。もう 150 行に届かないか、名が替わった",
+        "long_fn_js_grown": "例外の関数が JS_LONG_EXCEPT の上限の行を超えた。伸ばさず部品へ出す（上限は上げない）"}
 
 
 def totals(m):

@@ -6,7 +6,10 @@
 import importlib.util
 import json
 import re
+import os
 import shutil
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -100,7 +103,19 @@ class CodeMetrics(unittest.TestCase):
         bad = cm.compare(self.measure_with(RULES, code.replace("function makeEditor(", "function makeEditor2(", 1)), self.base)
         self.assertTrue(any(x.startswith(f"増えた: long_fn_js_stale {RULES} 0 → 1（例外の表") for x in bad), bad)
         self.assertTrue(any(x.startswith(f"増えた: long_fn_js {RULES}") for x in bad), bad)
-        self.assertTrue(all(len(v) > 40 for v in cm.JS_LONG_EXCEPT.values()), "例外には理由を書く")
+        self.assertTrue(all(len(v["why"]) > 40 for v in cm.JS_LONG_EXCEPT.values()), "例外には理由を書く")
+
+    def test_a_grown_exception_is_caught(self):
+        # 変異: 例外の makeEditor の中に 1 行足す（上限 432 行を超える。版 3.146.0 の作った後の採点の割れ 5: 前は伸びても何も言わなかった）
+        code = (cm.REPO / RULES).read_text(encoding="utf-8")
+        at = code.index("    const treeView = () =>")
+        bad = cm.compare(self.measure_with(RULES, code[:at] + "    let grown = 0;\n" + code[at:]), self.base)
+        self.assertIn(f"増えた: long_fn_js_grown {RULES} 0 → 1（例外の関数が JS_LONG_EXCEPT の上限の行を超えた。伸ばさず部品へ出す（上限は上げない））", bad)
+        self.assertEqual([x for x in bad if "long_fn_js " in x or "long_fn_js_stale" in x], [], "伸びても例外のまま（名は同じ）")
+        # 上限ちょうどは通る（今の形）。0 の数え方も基準の totals に出す
+        self.assertEqual(cm.JS_LONG_EXCEPT[f"{RULES}#makeEditor"]["max"], 432)
+        totals = json.loads(cm.BASELINE.read_text(encoding="utf-8"))["totals"]
+        self.assertTrue(all(k in totals for k in cm.ALWAYS), totals)
 
     def test_long_lines_and_globals_are_caught(self):
         code = (cm.REPO / DASH_EDITOR).read_text(encoding="utf-8")
@@ -113,6 +128,25 @@ class CodeMetrics(unittest.TestCase):
         doc["table"]["pages"]["index"]["globals"] = {"leaked": ["app.js"]}
         bad = cm.compare(self.measure_with(names_rel, json.dumps(doc, ensure_ascii=False)), self.base)
         self.assertIn(f"増えた: js_globals {names_rel} 0 → 1（重さを戻さない。共通の部品へ寄せる）", bad)
+
+    def test_a_leaked_top_name_is_caught(self):
+        # 変異: 頁の 1 つのファイルの頭に var leaked = 1; を足し、名と読み込み順の門の表を作り直す（js-names.mjs）と js_globals が増えて落ちる
+        shared = "program/app/static/js/shared.js"
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "override.json"
+            f.write_text(json.dumps({shared: "var leaked = 1;\n" + (cm.REPO / shared).read_text(encoding="utf-8")}, ensure_ascii=False), encoding="utf-8")
+            r = subprocess.run(["node", str(cm.REPO / "program/tools/js-names.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=300,
+                               env={**os.environ, "TPA_JS_NAMES_OVERRIDE": str(f)}, check=False)
+        lines = r.stdout.split("\n")
+        table = json.loads("\n".join(lines[lines.index("{"): lines.index("}") + 1]))
+        self.assertEqual(table["pages"]["index"]["globals"], {"shared.js": 1}, r.stdout[-2000:])
+        doc = json.loads(cm.JS_NAMES.read_text(encoding="utf-8"))
+        doc["table"] = table
+        names_rel = cm.rel(cm.JS_NAMES)
+        bad = cm.compare(self.measure_with(names_rel, json.dumps(doc, ensure_ascii=False)), self.base)
+        pages = sum("shared.js" in x["globals"] for x in table["pages"].values())   # shared.js を読む頁ごとに 1
+        self.assertGreaterEqual(pages, 1)
+        self.assertIn(f"増えた: js_globals {names_rel} 0 → {pages}（重さを戻さない。共通の部品へ寄せる）", bad)
 
 
     def test_how_each_kind_is_counted(self):

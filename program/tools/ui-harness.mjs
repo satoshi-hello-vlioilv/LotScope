@@ -12,6 +12,7 @@
 // 起動画面（desktop/splash。窓が出す）は別の頁で、窓の代わりに splash.brand・step・fail を呼んで進める（SPLASH_STATES）。
 
 import { spawn, execSync } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
@@ -31,6 +32,21 @@ export const VIEW = { width: 1728, height: 1152 }; // 利用者の PC。フル H
 /** "1536x864" → { width, height }（無ければ利用者の PC の大きさ） */
 export const parseView = (text) => (text ? Object.fromEntries(text.split("x").map((v, i) => [i ? "height" : "width", Number(v)])) : VIEW);
 export const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+/** 画面の字の指紋（program/app の static・templates と app/version.py。sha256 の頭 12 字）→ {all, version, files}。ui-check.mjs が撮り始めと撮り終わりに
+    served.json へ書き、ui-diff.mjs が前後で並べる（版 3.146.0 の作った後の採点の割れ 7: 前は前後の撮影にどの JS を配ったかの証しが無かった） */
+export function served() {
+  const app = path.join(PROGRAM, "app"), files = {};
+  const walkDir = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+    const p = path.join(d, e.name);
+    if (e.isDirectory()) { if (e.name !== "vendor") walkDir(p); } else files[path.relative(PROGRAM, p).split(path.sep).join("/")] = crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex").slice(0, 12);
+  } };
+  walkDir(path.join(app, "static"));
+  walkDir(path.join(app, "templates"));
+  const v = path.join(app, "version.py");
+  files["app/version.py"] = crypto.createHash("sha256").update(fs.readFileSync(v)).digest("hex").slice(0, 12);
+  const version = (fs.readFileSync(v, "utf8").match(/^APP_VERSION = "([^"]+)"/m) || [])[1] || "";
+  return { all: crypto.createHash("sha256").update(JSON.stringify(files)).digest("hex").slice(0, 12), version, files };
+}
 
 const DESK = "C:\\Users\\user\\Desktop";
 const START = "C:\\Users\\user\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs";
@@ -403,6 +419,12 @@ export const TIME_TEXT = [
   { sel: "#llFresh, #llStale, .db-when, .db-meta, .sr-state small", re: CLOCK, why: "時刻（写した・確かめた・数えた時刻）" },
   // スケジュールの「取得 hh:mm」（.sd-meta の最後の太字。予定の元の更新と完了予定は作り物の決めた時刻なので伏せない）
   { sel: ".sd-meta > b:last-of-type", re: CLOCK, why: "予定の元から取った時刻" },
+  // 保存した・残した時刻（版 3.146.0 の作った後の採点の割れ 7: 前は伏せず、同じ JS で撮り直しても変換表の「最後のバックアップ 12/6 hh:mm」が違った）。
+  // 変換表の最後のバックアップ・直した表の札・この表だけ保存・履歴の時点と知らせ、保存した書式の更新の時刻、見方を当てる前の窓の更新の時刻、
+  // 保存していない変更の窓の変更の一覧（直した時刻を名に含む）
+  { sel: ".cv-iostate, .cv-stchip, .cv-saved, .cvh-pt1, .cvh-title, .cvh-msg, .fm-who, .vw-wh small, .us-body li", re: CLOCK, why: "保存した・残した時刻" },
+  // 試験のファイルの更新日時（場面の台本が起こすたびに書くので、撮るたびに時刻が変わる）: 作業実績の置き場の一覧の更新の列・「参照…」の窓の行
+  { sel: ".wl-tablelist td.num, .pp-row-i time", re: CLOCK, why: "試験のファイルの更新日時" },
   { sel: "#llPivot", re: String.raw`\d+ms`, why: "集計表のかかった時間" },
   // ダッシュボードの待ちの経過・残りの秒（「数え直し・29.8 秒」「あと約 3 秒」。撮った時にまだ数え直していたパネル）
   { sel: "#dashGrid .db-p, #dashBar", re: String.raw`\d+(\.\d+)? 秒`, why: "ダッシュボードの待ちの秒" },

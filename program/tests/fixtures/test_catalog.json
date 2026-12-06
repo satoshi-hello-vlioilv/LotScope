@@ -1071,6 +1071,12 @@
     "used-by:program/tests/test_screen_parts.py"
    ]
   },
+  "program/tools/parts-check.mjs": {
+   "kind": "守る",
+   "runs": [
+    "used-by:program/tests/test_screen_parts.py"
+   ]
+  },
   "program/tools/rule-tree-check.mjs": {
    "kind": "守る",
    "runs": [

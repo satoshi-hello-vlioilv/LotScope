@@ -11,7 +11,8 @@
    - 枝の範囲を持たない関数（isBlockCoverage: false）が 1 回以上呼ばれたら、本体の字に足さず「分からない」に数える。数えるときに、
      中に枝の無い関数（1 行の関数など。V8 が枝の範囲を付けないことがある）は関数の回数がそのまま正しいので通ったと見て、中に枝のある物だけを
      noblock に出す。頁を離れるとき（pagehide など）に動く関数は、移る前に取り出した後に消えかけの前の文書で動くので、枝の範囲の無いまま
-     返ってくる（ui-all の通しで shared.js の save とその中の呼び返しの 2 つ。分からないに数え、通ったとは数えない）。それより多く出たら
+     返ってくる（ui-all の通しで shared.js の save とその中の呼び返しの 2 つ。数秒ごとの時計の app.js の beat〈心拍〉も、取り出した後に
+     消えかけの文書で時計が動いた回だけ出る。分からないに数え、通ったとは数えない）。それより多く出たら
      取り方の崩れを疑う（js-coverage-check.mjs の変異「写しを使う読み直し」がこの形）。配った字とリポジトリの字が違うファイルは mismatch に書き、数えない
 
    出す物（node program/tools/js-coverage.mjs フォルダ [--fn 道#名]… [--lines 道:始め-終わり]… [--json 出力]）:
@@ -219,7 +220,7 @@ export function report(acc, { fns = [], lines = [], read = (rel) => fs.readFileS
   for (const rel of Object.keys(acc.files).sort()) {
     const code = read(rel), f = acc.files[rel];
     if (code.length !== f.hit.length) { files[rel] = { error: `字の数が違う（測った ${f.hit.length}・今 ${code.length}）` }; continue; }
-    const bs = branches(code), line = lineAt(code), all = allFunctions(code);
+    const bs = branches(code), line = lineAt(code), all = allFunctions(code, rel);
     // 枝の範囲を持たない関数: 中に枝が無い（自分の本体の頭のほかに枝の頭が無い。入れ子の関数も無い）なら関数の回数がそのまま正しいので通ったと見る
     // （const ls = () => window.localStorage のような 1 行の関数に V8 が枝の範囲を付けないことがあった）。中に枝がある物は取り方の崩れとして出す
     for (const x of acc.noblockAt.filter((y) => y.rel === rel)) {

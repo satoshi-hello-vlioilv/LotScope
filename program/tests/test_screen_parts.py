@@ -234,13 +234,13 @@ class Delegate(unittest.TestCase):
     JS = TOOLS.parent / "app" / "static" / "js"
     EDITOR = "dashboard-editor.js"
 
-    def check(self, editor=None):
-        """delegate-check.mjs を流す（editor: dashboard-editor.js の字を替えた写しで流す）"""
+    def check(self, editor=None, shared=None):
+        """delegate-check.mjs を流す（editor・shared: dashboard-editor.js・shared.js の字を替えた写しで流す）"""
         with tempfile.TemporaryDirectory() as d:
             env = dict(os.environ)
-            if editor is not None:
-                shutil.copy(self.JS / "shared.js", Path(d) / "shared.js")
-                (Path(d) / self.EDITOR).write_text(editor, encoding="utf-8")
+            if editor is not None or shared is not None:
+                (Path(d) / "shared.js").write_text(shared if shared is not None else (self.JS / "shared.js").read_text(encoding="utf-8"), encoding="utf-8")
+                (Path(d) / self.EDITOR).write_text(editor if editor is not None else self.source(), encoding="utf-8")
                 env["TPA_DELEGATE_JS"] = d
             return subprocess.run(["node", str(TOOLS / "delegate-check.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=300,
                                   env=env, check=False)
@@ -277,6 +277,85 @@ class Delegate(unittest.TestCase):
         out = self.mutated('    [D.has("deCancel"), () => host.onCancel()],\n',
                            '    [D.has("deCancel"), () => host.onCancel()],\n    [D.has("deCancel"), () => host.onApply(TPA.clone(p))],\n')
         self.assertIn("同じ条件", out)
+
+    # 版 3.146.0 の作った後の採点の割れ 1: 前の確かめは表の行の条件だけを比べ、TPA.delegate の選び方と、受け手の体を見なかった
+
+    def shared_mutated(self, old, new):
+        src = (self.JS / "shared.js").read_text(encoding="utf-8")
+        self.assertEqual(src.count(old), 1, old)
+        r = self.check(shared=src.replace(old, new, 1))
+        self.assertNotEqual(r.returncode, 0, r.stdout)
+        return r.stdout + r.stderr
+
+    def test_the_table_pick_is_the_first_match(self):
+        # 変異: TPA.delegate の選び方を最後に当たる行にする（同じ要素に 2 つの札が付くと、前の鎖と違う受け手になる）
+        self.shared_mutated("rows.find(([c]) => hit(c, el))", "rows.findLast(([c]) => hit(c, el))")
+
+    def test_the_run_passes_the_event(self):
+        # 変異: 受け手に知らせ（e）を渡さない
+        out = self.shared_mutated("if (r) r[1](el, ...args);", "if (r) r[1](el);")
+        self.assertIn("知らせ", out)
+
+    def test_swapped_handler_bodies_are_found(self):
+        # 変異: 2 つの行の受け手だけを入れ替える（条件は前と同じで、体が前の鎖と違う）
+        out = self.mutated('[D.has("deFncolorx"), () => setFmt("ncolor", "")],\n    [D.has("deFitcols"), () => fitColumns()],',
+                           '[D.has("deFncolorx"), () => fitColumns()],\n    [D.has("deFitcols"), () => setFmt("ncolor", "")],')
+        self.assertIn("体が前の鎖の体と違う", out)
+
+    def test_the_all_row_comes_before_the_equip_row(self):
+        # 変異: 設備の「全部」の行を設備の札の行の後ろへ回す（両方の札の要素で、前の鎖と違って 1 台の受け手が選ばれる）
+        a = '    [D.is("[data-ck-deq-all]"), () => setEquips([])],\n'
+        src = self.source()
+        self.assertEqual(src.count(a), 1)
+        rest = src.replace(a, "", 1)
+        j = rest.index('    [D.has("ckDeq"), (x) => {')
+        k = rest.index("    }],\n", j) + len("    }],\n")
+        r = self.check(rest[:k] + a + rest[k:])
+        self.assertNotEqual(r.returncode, 0, r.stdout)
+        self.assertIn('"data-ck-deq-all"', r.stdout + r.stderr)
+
+    def test_an_emptied_handler_is_found(self):
+        # 変異: 受け手の体を空にする
+        out = self.mutated('[D.has("deGadd"), () => addGroup()]', '[D.has("deGadd"), () => {}]')
+        self.assertIn("has:deGadd", out)
+
+
+class Parts(unittest.TestCase):
+    """割った部品（集計表のグラフ・3D の移りの場面・結合の欄）が、割る前（6e2f13e）と同じ物を出すか（parts-check.mjs。版 3.146.0 の作った後の採点の割れ 6）"""
+    JS = TOOLS.parent / "app" / "static" / "js"
+
+    def check(self, name=None, old=None, new=None, only=None):
+        with tempfile.TemporaryDirectory() as d:
+            env = dict(os.environ)
+            if only:
+                env["TPA_PARTS_ONLY"] = only
+            if name is not None:
+                for f in self.JS.glob("*.js"):
+                    shutil.copy(f, Path(d) / f.name)
+                src = (self.JS / name).read_text(encoding="utf-8")
+                self.assertEqual(src.count(old), 1, old)
+                (Path(d) / name).write_text(src.replace(old, new, 1), encoding="utf-8")
+                env["TPA_PARTS_JS"] = d
+            return subprocess.run(["node", str(TOOLS / "parts-check.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=600,
+                                  env=env, check=False)
+
+    def test_the_split_parts_give_what_they_gave_before(self):
+        r = self.check()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue(r.stdout.splitlines()[-1].startswith("OK"), r.stdout)
+
+    def test_mutants_are_found(self):
+        # 変異: 割った部品を呼ぶ順を替える・渡す物を空にする（どれも画面の字・組んだ物が変わる）
+        for name, old, new, only, where in [
+            ("lotlist-pivot-charts.js", "trendAxes(t) + trendMarks(t) + trendTicks(t)", "trendAxes(t) + trendTicks(t) + trendMarks(t)", "charts", "グラフ"),
+            ("explain3d.js", "  stationStrip(f, k, cursor);\n  const pairMid = stationMarks(f);", "  const pairMid = stationMarks(f);\n  stationStrip(f, k, cursor);",
+             "scene3d", "3D"),
+            ("master-join.js", "n: counts(stats[i]) });", "n: null });", "join", "結合の欄"),
+        ]:
+            with self.subTest(name):
+                r = self.check(name, old, new, only)
+                self.assertNotEqual(r.returncode, 0, r.stdout)
+                self.assertIn(where, r.stdout + r.stderr)
 
 
 def has_chromium():

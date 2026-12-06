@@ -231,6 +231,7 @@ python program/tools/ui_score.py 採点.json                                    
 - `longterm-check.mjs`（版 3.136.0）: 長期推移・設備の実力の数と、積み上げを一時的に合計にする答え。
 - `lotdsp-url-check.mjs`: LotDsp を開く URLが、WaveLogと同じ URL を作るか。
 - `num-format-check.mjs`（版 3.43.0）: 数の表示形式が、Excel の「セルの書式設定 → 表示形式」と同じ字を出すかを
+- `parts-check.mjs`（版 3.146.0）: 割った部品が、割る前と同じ物を出すか。
 - `pivot-dnd-check.mjs`（版 3.50.0）: 行・列・値の札を引いて組み替える決まり。
 - `pivot-model-check.mjs`（版 3.92.0）: 集計の答え → 表の形。
 - `rule-formula-check.mjs`（版 3.123.0）: ルールで作る列の決まりを、事例の表で確かめる。
