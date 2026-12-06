@@ -191,6 +191,12 @@
     "used-by:desktop/tests/common.rs"
    ]
   },
+  "desktop/tests/common/lot_parity.rs": {
+   "kind": "作り物",
+   "runs": [
+    "used-by:desktop/tests/common.rs"
+   ]
+  },
   "desktop/tests/common/python.rs": {
    "kind": "作り物",
    "runs": [
