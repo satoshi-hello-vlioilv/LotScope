@@ -1,4 +1,4 @@
-/* 1 つのスクリプト（か ES モジュール）のスコープを解く部品（版 3.145.0。採点「画面の JS の作り」program/tools/ui-proposals/2026-12-js.json の
+/* 1 つのスクリプト（か ES モジュール）のスコープを解く部品（版 3.145.0。採点「画面の JS の作り」（program/docs/SCORING_RECORDS.md の行）の
    案 G・first_fixes 2）。名と読み込み順の門 js-names.mjs が使う。構文は写した acorn（program/tools/vendor/acorn。8.18.0）で読む。
 
    出す物:

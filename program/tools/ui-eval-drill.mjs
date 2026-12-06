@@ -382,7 +382,7 @@ try {
     check(`⑤ 一覧で開く: 仕掛の一覧の件数 ${listed.count}＝明細 ${T.hold}・帯「明細（一時の絞り）」`, listed.count === T.hold && /一時の絞り/.test(listed.band), listed);
     const bandOk = await p.evaluate(() => { const b = document.querySelector("#llDrillBand"); const r = b.getBoundingClientRect(); return [...b.children].every((x) => { const q = x.getBoundingClientRect(); return q.right <= r.right + 1 && q.left >= r.left - 1; }) && r.right <= innerWidth; });
     check("⑧ 一覧の帯が画面に収まる", bandOk, bandOk);
-    // 版 3.145.0（採点「画面の JS の作り」2026-12-js の first_fixes 7）: 帯の「ダッシュボードへ戻る」は app.js の口 TPA.app.showScreen で移る。
+    // 版 3.145.0（採点「画面の JS の作り」（program/docs/SCORING_RECORDS.md の行）の first_fixes 7）: 帯の「ダッシュボードへ戻る」は app.js の口 TPA.app.showScreen で移る。
     // 前は window.showScreen を確かめてから呼んだので、app.js を包んで口を付け忘れると、押しても黙って移らなかった
     const back = await p.evaluate(() => TPA.app.state.screen);
     await p.click("[data-ll-drback]"); await waitDash(p).catch(() => {}); await sleep(300);   // 移らないときは下の NG で言う

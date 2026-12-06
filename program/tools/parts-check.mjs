@@ -1,5 +1,5 @@
 // 評価関数（開発用。版 3.146.0）: 割った部品（集計表のグラフ・3D の移りの場面・結合の欄）が、割る前（6e2f13e）と同じ物を出すか。
-// 採点「画面の JS の長い関数」program/tools/ui-proposals/2026-12-jsfn.json の作った後の採点の割れ 6（first_fixes 5 の node の事例が条件の木だけで、
+// 採点「画面の JS の長い関数」（program/docs/SCORING_RECORDS.md の行）の作った後の採点の割れ 6（first_fixes 5 の node の事例が条件の木だけで、
 // trendChart・longChart・buildScene・itemHtml の事例が無かった）。作った入力で部品を動かし、出た物の指紋を、割る前の部品で凍らせた
 // 事例の表 program/tests/fixtures/parts_cases.json と比べる。node で流す（tests/test_screen_parts.py からも。Chromium は要らない）。
 //

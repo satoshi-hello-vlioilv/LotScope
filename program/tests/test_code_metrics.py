@@ -68,7 +68,7 @@ class CodeMetrics(unittest.TestCase):
         now = self.measure_with(APP_CSS, css.replace(line, line.replace("#fff", "var(--x)", 1), 1))
         self.assertTrue(any(x.startswith("減った: css_color " + APP_CSS) for x in cm.compare(now, self.base)))
 
-    # ---- 画面の JS（版 3.146.0。採点 2026-12-jsfn の案 E・first_fixes 6）----
+    # ---- 画面の JS（版 3.146.0。採点「画面の JS の長い関数」（program/docs/SCORING_RECORDS.md の行）の案 E・first_fixes 6）----
 
     def test_js_fn_cases(self):
         # 人が書いた事例の表（行をまたぐテンプレートの字・無名の聞き手・包む関数の 3 つの形・.call・入れ子・メソッド・ES モジュール）

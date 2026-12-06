@@ -1,4 +1,4 @@
-/* 画面の JS の長い関数を構文で数える道具（版 3.146.0。採点「画面の JS の長い関数」program/tools/ui-proposals/2026-12-jsfn.json の
+/* 画面の JS の長い関数を構文で数える道具（版 3.146.0。採点「画面の JS の長い関数」（program/docs/SCORING_RECORDS.md の行）の
    案 E・first_fixes 6）。作りの評価関数 code-metrics.py の long_fn_js が呼ぶ。構文は js-scope.mjs の parse（写した acorn）。
 
    数える物: 関数（宣言・式・矢印・メソッド・class の欄・呼び返しの無名の関数）の始まりの行から終わりの行までが long 行以上の物。

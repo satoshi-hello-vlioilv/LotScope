@@ -1,4 +1,4 @@
-//! 道の表（版 3.144.0。採点「道の表」〈program/tools/ui-proposals/2026-12-routes.json〉の 1 位 G）: 窓が答える道（方法 × 道の型）を
+//! 道の表（版 3.144.0。採点「道の表」（program/docs/SCORING_RECORDS.md の行）の 1 位 G）: 窓が答える道（方法 × 道の型）を
 //! 1 行ずつ並べ、道ごとの決め（どの層が答えるか・書く道の権限の種類・本文の門・道の欄の門・百分率符号を戻して当てるか・足した版）を
 //! 1 か所で言う。振り分けは今のまま（main.rs の native → shell::answer → Lot::handle_body の係の route_of）で、この表は振り分けに使わない。
 //! 表と実の食い違いは試験が止める: 静的な突き合わせ（下の tests: 門番 access::guard・本文の門 body::mode_of・道の門 path_gate::fields_of・

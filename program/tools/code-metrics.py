@@ -1,4 +1,4 @@
-"""作りの評価関数（版 3.143.0。採点「リファクタリングの計画」program/tools/ui-proposals/2026-12-refactor.json の案 G・first_fixes 1）。
+"""作りの評価関数（版 3.143.0。採点「リファクタリングの計画」（program/docs/SCORING_RECORDS.md の行）の案 G・first_fixes 1）。
 標準の部品だけ（app を import しない）。
 
     python program/tools/code-metrics.py            今の数と基準（tests/fixtures/code_metrics.json）の差を出す
@@ -71,7 +71,7 @@ JS_LONG_EXCEPT = {
     "program/app/static/js/lotlist-rules.js#makeEditor": {"max": 432, "why": (
         "条件の式の編集の窓の部品の作り手。中は 36 の関数の並びで、17 の状態（let）を共有する。部品に割ると状態を 1 つの物で渡す書き直しになり、"
         "「入力中は組み直さない（カーソルが飛ぶ）」と部分の描き直し（renderTry・paintMode・refreshCounts など）の時機を崩す危うさが大きい。"
-        "条件の木を描く所だけは ctx を引数で受ける関数として LotListRules の口へ出す（採点 2026-12-jsfn の first_fixes 4）")},
+        "条件の木を描く所だけは ctx を引数で受ける関数として LotListRules の口へ出す（採点「画面の JS の長い関数」（program/docs/SCORING_RECORDS.md の行）の first_fixes 4）")},
 }
 
 # 試験が中身を差し替えて数える（{repo からの道: 字}。tests/test_code_metrics.py の変異が使う）

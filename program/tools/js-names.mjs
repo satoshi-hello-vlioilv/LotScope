@@ -1,4 +1,4 @@
-/* 画面の JS の名と読み込み順の門（版 3.145.0。採点「画面の JS の作り」program/tools/ui-proposals/2026-12-js.json の案 G）。
+/* 画面の JS の名と読み込み順の門（版 3.145.0。採点「画面の JS の作り」（program/docs/SCORING_RECORDS.md の行）の案 G）。
 
     node program/tools/js-names.mjs            表（公開名の登録）と、決まりに反した所を出す
     node program/tools/js-names.mjs --check    門: 決まりに反した所があるか、表が program/tests/fixtures/js_names.json の table と違えば終了コード 1

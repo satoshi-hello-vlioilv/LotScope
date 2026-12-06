@@ -1,4 +1,4 @@
-/* 画面の JS のどこを評価関数が通ったかを測る道具（版 3.146.0。採点「画面の JS の長い関数」program/tools/ui-proposals/2026-12-jsfn.json の
+/* 画面の JS のどこを評価関数が通ったかを測る道具（版 3.146.0。採点「画面の JS の長い関数」（program/docs/SCORING_RECORDS.md の行）の
    案 F・first_fixes 1・2・7）。割る前と後で「通りが下がらない」を数で見るため、と、評価関数が通らない枝を差分の試験で補うため。
 
    取り方（ui-harness.mjs の newPage が、TPA_JS_COVERAGE=フォルダ のとき covAttach を呼ぶ）:

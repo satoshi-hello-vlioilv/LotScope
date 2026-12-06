@@ -1,4 +1,4 @@
-"""版 3.130.0（不要なファイルの整理の 2 回目）の門: 消した物の幹を名指す所が 0（採点 tools/ui-proposals/2026-12-cleanup.json の first_fixes 1）。
+"""版 3.130.0（不要なファイルの整理の 2 回目）の門: 消した物の幹を名指す所が 0（採点「不要なファイルの整理（2 回目）」（program/docs/SCORING_RECORDS.md の行）の first_fixes 1）。
 
 段 ⑤ の門（test_fifth_table.py）は拡張子つきの名だけを見る。ここは拡張子の無い幹（tests/fixtures/sixth_removed.json の stems。採点の記録の名・
 設計書の名・作り物の名・窓の関数の名）を、git が追跡しているファイルの中から探す。「決め方: …/2026-11-○○ の P」のような拡張子の無い形も数える。

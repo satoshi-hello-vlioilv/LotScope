@@ -10,7 +10,7 @@
 // ④ 表示列の窓: 列を隠して × → 窓 → 保存せずに進むで閉じ、列は隠れない。Esc でも聞く。直していなければ × ですぐ閉じる
 // ⑤ 終了ボタン・窓の ×: 直していれば窓（戻るで終わらない）・アプリを閉じる（beforeunload）を止める。直していなければ止めない
 // ⑥ 窓を出している間に、移る先のタブが出せなくなった（権限が替わった）: 保存せずに進んでも、頁の誤り無しに今の画面に残る
-//    （版 3.145.0。採点「画面の JS の作り」2026-12-js の first_fixes 1。前は app.js の moveTo が無い名 opts を使い ReferenceError で止まった）
+//    （版 3.145.0。採点「画面の JS の作り」（program/docs/SCORING_RECORDS.md の行）の first_fixes 1。前は app.js の moveTo が無い名 opts を使い ReferenceError で止まった）
 // 全部合えば終了コード 0。
 import { launch, sleep, parseView, waitDash, masterTab } from "./ui-harness.mjs";
 

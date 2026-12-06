@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""画面の JS の名と読み込み順の門（program/tools/js-names.mjs。版 3.145.0。採点「画面の JS の作り」program/tools/ui-proposals/2026-12-js.json の案 G）を
+"""画面の JS の名と読み込み順の門（program/tools/js-names.mjs。版 3.145.0。採点「画面の JS の作り」（program/docs/SCORING_RECORDS.md の行）の案 G）を
 確かめる（node が無い所では飛ばす）:
 - 今の画面の JS は門を通り、表（公開名の登録 tests/fixtures/js_names.json）が今の形と同じ
 - スコープを解く部品（js-scope.mjs）が、人が書いた事例の表 js_scope_cases.json と同じ答えを出す
@@ -139,7 +139,7 @@ class JsNames(unittest.TestCase):
     def test_module_exports_match_the_consumer(self):
         self.assert_fails(swap(JS + "explain3d.js", "export function pause(", "export function pauseAll("), "pause を使うが export に無い")
 
-    # 作った後の採点（2026-12-js.json の built。割れ C1〜C9）で、門が通してしまった形。どれも今は落ちる
+    # 作った後の採点（採点「画面の JS の作り」（program/docs/SCORING_RECORDS.md の行）の作った後。割れ C1〜C9）で、門が通してしまった形。どれも今は落ちる
     def test_injected_selftest_uses_only_the_port_and_legacy_names_inside_it(self):
         st = "desktop/src/selftest.js"
         # C1: 包んだ後の app.js の名を裸で読む（自己診断が「起動が終わる」で落ちた形）
