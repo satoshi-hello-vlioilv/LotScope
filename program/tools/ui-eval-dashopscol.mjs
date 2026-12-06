@@ -20,7 +20,14 @@ const answer = (p, id) => p.evaluate((k) => Dashboard._state().answers[k], id);
 const panel = (p, id) => p.evaluate((k) => Dashboard._state().layout.panels.find((x) => x.id === k), id);
 const bars = (a) => (a && a.equips ? a.equips.reduce((s, e) => s + (e.ops || []).length, 0) : -1);
 const firstBar = (a) => { const e = a && a.equips && a.equips.find((x) => (x.ops || []).length); return e ? e.ops[0].slice(0, 2) : null; };
-const settle = async (p) => { await sleep(250); await waitDash(p); await sleep(500); };
+// 待つ（版 3.146.0）: 計算列を作る・直すと、組む所は札を読み直し（POST /api/dashboard/fields。読む間は [data-de-fwait]）、読み終えてから
+// changed() → ダッシュボードが 250ms 後に問い合わせる（dashboard.js の onChange）。前は「250ms → パネルの待ちの印 → 500ms」で、札の読み直しが
+// 長いと古い答えを読んだ（⑤ が 3 回に 2 回ほど落ちた）。札を読み終えるのを待ち、問い合わせが始まる 250ms を越えてから、パネルの待ちの印を待つ
+const settle = async (p) => {
+  await sleep(250);
+  await p.waitForFunction(() => !document.querySelector("#dbEditor [data-de-fwait]"), null, { timeout: 30000 });
+  await sleep(400); await waitDash(p); await sleep(500);
+};
 const app = await launch();
 try {
   const p = await app.newPage("light", VIEW, { screen: "dash" });

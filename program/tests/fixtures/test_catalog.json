@@ -957,6 +957,12 @@
     "used-by:program/tests/test_screen_parts.py"
    ]
   },
+  "program/tools/delegate-check.mjs": {
+   "kind": "守る",
+   "runs": [
+    "used-by:program/tests/test_screen_parts.py"
+   ]
+  },
   "program/tools/formula-builder-check.mjs": {
    "kind": "守る",
    "runs": [
@@ -980,6 +986,26 @@
    "runs": [
     "check-all:js-check",
     "ci:ci.yml:js-check.sh"
+   ]
+  },
+  "program/tools/js-coverage-check.mjs": {
+   "kind": "守る",
+   "runs": [
+    "used-by:program/tests/test_screen_parts.py",
+    "ci:ci.yml:通りの道具の確かめ（js-coverage-check）"
+   ]
+  },
+  "program/tools/js-coverage.mjs": {
+   "kind": "道具",
+   "runs": [
+    "used-by:program/tools/ui-harness.mjs",
+    "manual:CLAUDE.md"
+   ]
+  },
+  "program/tools/js-fn-metrics.mjs": {
+   "kind": "道具",
+   "runs": [
+    "used-by:program/tools/code-metrics.py"
    ]
   },
   "program/tools/js-names.mjs": {
@@ -1040,6 +1066,18 @@
    ]
   },
   "program/tools/rule-formula-check.mjs": {
+   "kind": "守る",
+   "runs": [
+    "used-by:program/tests/test_screen_parts.py"
+   ]
+  },
+  "program/tools/parts-check.mjs": {
+   "kind": "守る",
+   "runs": [
+    "used-by:program/tests/test_screen_parts.py"
+   ]
+  },
+  "program/tools/rule-tree-check.mjs": {
    "kind": "守る",
    "runs": [
     "used-by:program/tests/test_screen_parts.py"

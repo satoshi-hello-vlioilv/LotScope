@@ -12,11 +12,13 @@
 // 起動画面（desktop/splash。窓が出す）は別の頁で、窓の代わりに splash.brand・step・fail を呼んで進める（SPLASH_STATES）。
 
 import { spawn, execSync } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { covAttach } from "./js-coverage.mjs";
 
 const require = createRequire(import.meta.url);
 // Playwright が無い PC（CI の program の仕事）でも STATES の名だけは読めるように、読めなければ null（版 3.131.0。program/tools/catalog.py の states）。
@@ -30,6 +32,21 @@ export const VIEW = { width: 1728, height: 1152 }; // 利用者の PC。フル H
 /** "1536x864" → { width, height }（無ければ利用者の PC の大きさ） */
 export const parseView = (text) => (text ? Object.fromEntries(text.split("x").map((v, i) => [i ? "height" : "width", Number(v)])) : VIEW);
 export const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+/** 画面の字の指紋（program/app の static・templates と app/version.py。sha256 の頭 12 字）→ {all, version, files}。ui-check.mjs が撮り始めと撮り終わりに
+    served.json へ書き、ui-diff.mjs が前後で並べる（版 3.146.0 の作った後の採点の割れ 7: 前は前後の撮影にどの JS を配ったかの証しが無かった） */
+export function served() {
+  const app = path.join(PROGRAM, "app"), files = {};
+  const walkDir = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+    const p = path.join(d, e.name);
+    if (e.isDirectory()) { if (e.name !== "vendor") walkDir(p); } else files[path.relative(PROGRAM, p).split(path.sep).join("/")] = crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex").slice(0, 12);
+  } };
+  walkDir(path.join(app, "static"));
+  walkDir(path.join(app, "templates"));
+  const v = path.join(app, "version.py");
+  files["app/version.py"] = crypto.createHash("sha256").update(fs.readFileSync(v)).digest("hex").slice(0, 12);
+  const version = (fs.readFileSync(v, "utf8").match(/^APP_VERSION = "([^"]+)"/m) || [])[1] || "";
+  return { all: crypto.createHash("sha256").update(JSON.stringify(files)).digest("hex").slice(0, 12), version, files };
+}
 
 const DESK = "C:\\Users\\user\\Desktop";
 const START = "C:\\Users\\user\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs";
@@ -196,6 +213,22 @@ export const CAP_LAYOUT = { rows: 8, panels: [
       bases: [{ name: "換算稼働日", expr: "[稼働直]÷[1日の直数]", each: true, unit: "日" }] } }] };
 const SORTED = { sorts: { "仕掛": [{ column: "重量", dir: "desc" }, { column: "板厚", dir: "asc" }] }, active: { "仕掛": [{ column: "不良名", op: "not_empty", value: "" }] } };
 
+/** TPA_JS_COVERAGE=フォルダ のとき、newPage の頁の JS の通りを測り、閉じるときにフォルダへ cov-*.json を書く（版 3.146.0。
+    数えるのは program/tools/js-coverage.mjs。頁を読む前に Profiler を始め、walk の状態ごと・移る前・閉じる前に取り出す） */
+const COVERAGE = process.env.TPA_JS_COVERAGE || "";
+const covs = [];
+const covOf = new WeakMap();
+function covWrite() {
+  for (const c of covs.filter((x) => !x.written)) {
+    fs.mkdirSync(COVERAGE, { recursive: true });
+    fs.writeFileSync(path.join(COVERAGE, `cov-${process.pid}-${covs.indexOf(c)}.json`), JSON.stringify(c.cov.serialize()));
+    c.written = true;
+  }
+}
+if (COVERAGE) process.once("exit", covWrite);   // close を呼ばずに終わる本も、取り出した分は書く
+/** 頁の通りを取り出す（walk の状態ごとに呼ぶ。測っていなければ何もしない） */
+export const covTake = async (page) => { await covOf.get(page)?.take(); };
+
 /** サーバーとブラウザーを起こす。{ browser, newPage(テーマ, 大きさ), close() } */
 export async function launch() {
   const { base, stop } = await startServer();
@@ -226,6 +259,11 @@ export async function launch() {
       await context.request.post(`${base}/api/ui-state`, { data: { changed: {}, removed: Object.keys(saved.keys) } });
       const page = await context.newPage();
       page.on("pageerror", (e) => console.warn(`[${theme}] page error: ${e.message}`));
+      if (COVERAGE) {
+        const cov = await covAttach(page, (rel) => { try { return fs.readFileSync(path.resolve(PROGRAM, "..", rel), "utf8"); } catch { return null; } });
+        covs.push({ cov, written: false });
+        covOf.set(page, cov);
+      }
       await page.goto(`${base}/#screen=${screen}`);
       if (screen === "dash") await waitDash(page);
       else await page.waitForSelector("#llBody tr[data-i]", { timeout: 30000 });
@@ -242,6 +280,8 @@ export async function launch() {
       return page;
     },
     async close() {
+      for (const c of covs) await c.cov.take();
+      covWrite();
       await browser.close();
       removeWork(ctmp);
       await stop();
@@ -379,6 +419,12 @@ export const TIME_TEXT = [
   { sel: "#llFresh, #llStale, .db-when, .db-meta, .sr-state small", re: CLOCK, why: "時刻（写した・確かめた・数えた時刻）" },
   // スケジュールの「取得 hh:mm」（.sd-meta の最後の太字。予定の元の更新と完了予定は作り物の決めた時刻なので伏せない）
   { sel: ".sd-meta > b:last-of-type", re: CLOCK, why: "予定の元から取った時刻" },
+  // 保存した・残した時刻（版 3.146.0 の作った後の採点の割れ 7: 前は伏せず、同じ JS で撮り直しても変換表の「最後のバックアップ 12/6 hh:mm」が違った）。
+  // 変換表の最後のバックアップ・直した表の札・この表だけ保存・履歴の時点と知らせ、保存した書式の更新の時刻、見方を当てる前の窓の更新の時刻、
+  // 保存していない変更の窓の変更の一覧（直した時刻を名に含む）
+  { sel: ".cv-iostate, .cv-stchip, .cv-saved, .cvh-pt1, .cvh-title, .cvh-msg, .fm-who, .vw-wh small, .us-body li", re: CLOCK, why: "保存した・残した時刻" },
+  // 試験のファイルの更新日時（場面の台本が起こすたびに書くので、撮るたびに時刻が変わる）: 作業実績の置き場の一覧の更新の列・「参照…」の窓の行
+  { sel: ".wl-tablelist td.num, .pp-row-i time", re: CLOCK, why: "試験のファイルの更新日時" },
   { sel: "#llPivot", re: String.raw`\d+ms`, why: "集計表のかかった時間" },
   // ダッシュボードの待ちの経過・残りの秒（「数え直し・29.8 秒」「あと約 3 秒」。撮った時にまだ数え直していたパネル）
   { sel: "#dashGrid .db-p, #dashBar", re: String.raw`\d+(\.\d+)? 秒`, why: "ダッシュボードの待ちの秒" },
@@ -539,7 +585,8 @@ export const STATES = [
     await p.evaluate(() => { const b = document.querySelector("#llFormatBtn"); if (b) { b.querySelector(".fm-now").textContent = "異常ロット表示"; b.classList.add("has-now"); } });
     await sleep(700);
   }, '[data-next], #llActiveTabs [data-kind="group"]'],
-  ["viewmenu", async (p) => { await p.click("#llViewBtn"); await sleep(400); }, "[data-next], #llLvAdd"],
+  // 版 3.146.0: 前の状態（crowded）の後、並べて流す負荷（ui-all の --jobs 3）の下で「表の見せ方」の札が 5 秒で出ないことがあった（版 3.145.0 の ui-all で 1 回。単独では通る）。札が出るまで待ってから押す
+  ["viewmenu", async (p) => { await p.waitForSelector("#llViewBtn", { state: "visible", timeout: 15000 }); await p.click("#llViewBtn"); await sleep(400); }, "[data-next], #llLvAdd"],
   // 並べ替え（まとめずに 2 つのキー: 重量 ▼ → 板厚 ▲）と条件 1 つ。並べ替えの見え方・外し方、条件と並べ替えの保存の入口を見る
   ["sorted", async (p) => {
     await closeAll(p);
@@ -1864,6 +1911,7 @@ export async function walk(page, visit, only = null, from = "") {
       WALK_FAILED.push(name);
     }
     if (!only || only.includes(name)) await visit(name, next);
+    await covTake(page);
   }
   return failed;
 }

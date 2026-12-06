@@ -1,0 +1,307 @@
+{
+ "about": "割った部品（集計表のグラフ trendChart・longChart、3D の移りの場面 buildScene、結合の欄 MasterJoin.mount）が出す物の指紋（program/tools/parts-check.mjs。tests/test_screen_parts.py の Parts が流す）。割る前（6e2f13e）の部品で --write して凍らせた。グラフは形ごとに 50 場面ずつ・3D は 25 場面ずつ・結合の欄は 50 場面ずつの指紋。errs は部品が例外で止まった場面の数で、割る前から同じく止まる（3D は焼いた表の厚さが NaN → null の答えなど。止まり方も指紋に入れて比べる）",
+ "charts": {
+  "area": {
+   "runs": 300,
+   "svg": 300,
+   "errs": 0,
+   "fp": [
+    "b2ad1c99b03c9460",
+    "9d6039cf6c43705a",
+    "b98be0020215d33c",
+    "58f3e9f967737b83",
+    "6e9f68b39545b2d6",
+    "bb9037e1dbcd6410"
+   ]
+  },
+  "bar": {
+   "runs": 30,
+   "svg": 30,
+   "errs": 0,
+   "fp": [
+    "c938998523d6a9b6"
+   ]
+  },
+  "box": {
+   "runs": 30,
+   "svg": 0,
+   "errs": 0,
+   "fp": [
+    "c3d1338fd2743870"
+   ]
+  },
+  "bubble": {
+   "runs": 30,
+   "svg": 22,
+   "errs": 0,
+   "fp": [
+    "27ba5bdc120f0ccf"
+   ]
+  },
+  "capacity": {
+   "runs": 300,
+   "svg": 122,
+   "errs": 0,
+   "fp": [
+    "a6f23557c1a7b25a",
+    "37b722786803375a",
+    "2d48001f0aae8f1d",
+    "7368bcfbf48f8d00",
+    "582aac6dcbf1d6b3",
+    "181125e01fe197cf"
+   ]
+  },
+  "column": {
+   "runs": 30,
+   "svg": 30,
+   "errs": 0,
+   "fp": [
+    "94b76bf3002a7e22"
+   ]
+  },
+  "combo": {
+   "runs": 300,
+   "svg": 300,
+   "errs": 0,
+   "fp": [
+    "e7ba369131ef29ed",
+    "0bae04533f8e45ea",
+    "cfc26606f6f64d1d",
+    "83ba5d6a9149ad28",
+    "34352db97f92b469",
+    "ef46fcfa8cea9e6c"
+   ]
+  },
+  "control": {
+   "runs": 30,
+   "svg": 30,
+   "errs": 0,
+   "fp": [
+    "63a8d805a60f5609"
+   ]
+  },
+  "diag45": {
+   "runs": 30,
+   "svg": 27,
+   "errs": 0,
+   "fp": [
+    "a8098ef91e8fa675"
+   ]
+  },
+  "donut": {
+   "runs": 30,
+   "svg": 18,
+   "errs": 0,
+   "fp": [
+    "33ec2c12a2f561a7"
+   ]
+  },
+  "heat": {
+   "runs": 30,
+   "svg": 30,
+   "errs": 0,
+   "fp": [
+    "824ae77b5494250e"
+   ]
+  },
+  "hist": {
+   "runs": 30,
+   "svg": 0,
+   "errs": 0,
+   "fp": [
+    "47d94de2d9699b24"
+   ]
+  },
+  "hstack": {
+   "runs": 30,
+   "svg": 30,
+   "errs": 0,
+   "fp": [
+    "a18a0ed1852b8c07"
+   ]
+  },
+  "hstack100": {
+   "runs": 30,
+   "svg": 30,
+   "errs": 0,
+   "fp": [
+    "604bcf25bddeef53"
+   ]
+  },
+  "line": {
+   "runs": 300,
+   "svg": 300,
+   "errs": 0,
+   "fp": [
+    "89d0cb34ecc0d880",
+    "bdb62ecbeb249113",
+    "da0fceedc9fc29a4",
+    "31ec809fb73a68a3",
+    "a56b059665d7ee19",
+    "4b150467e3b41494"
+   ]
+  },
+  "lollipop": {
+   "runs": 30,
+   "svg": 30,
+   "errs": 0,
+   "fp": [
+    "a14530a1bdc7cc8e"
+   ]
+  },
+  "longterm": {
+   "runs": 300,
+   "svg": 115,
+   "errs": 0,
+   "fp": [
+    "9dd6104e5ee693cd",
+    "4ef953ebc22e088f",
+    "4977368221a14622",
+    "bb3d0fee65a5b5e4",
+    "e0d4311ebbab96a4",
+    "4f734fb647f199a8"
+   ]
+  },
+  "pareto": {
+   "runs": 30,
+   "svg": 30,
+   "errs": 0,
+   "fp": [
+    "fd827b893a82e731"
+   ]
+  },
+  "sankey": {
+   "runs": 30,
+   "svg": 10,
+   "errs": 0,
+   "fp": [
+    "0808df90bb71dc77"
+   ]
+  },
+  "scatter": {
+   "runs": 30,
+   "svg": 27,
+   "errs": 0,
+   "fp": [
+    "c3ae7872860165cb"
+   ]
+  },
+  "stack": {
+   "runs": 30,
+   "svg": 30,
+   "errs": 0,
+   "fp": [
+    "3af25a8c7dcb4dca"
+   ]
+  },
+  "stack100": {
+   "runs": 30,
+   "svg": 30,
+   "errs": 0,
+   "fp": [
+    "e8bb166121e8e39b"
+   ]
+  },
+  "stackarea": {
+   "runs": 300,
+   "svg": 300,
+   "errs": 0,
+   "fp": [
+    "8b7d86626737d048",
+    "0f9233134e302c3a",
+    "122ed40a8619c43b",
+    "a1c49238b4ec4a0a",
+    "c7410a729abae12f",
+    "09aaadd6385b5ead"
+   ]
+  },
+  "swimlane": {
+   "runs": 30,
+   "svg": 17,
+   "errs": 0,
+   "fp": [
+    "c9690854b23d5862"
+   ]
+  },
+  "time": {
+   "runs": 300,
+   "svg": 300,
+   "errs": 0,
+   "fp": [
+    "c57714d1f7e6db65",
+    "66ffd75e5ebfeeaa",
+    "ee5a3f90be4a794b",
+    "2ee3c5323bfd2c3d",
+    "901251e89e182d66",
+    "f556d87f093fea32"
+   ]
+  },
+  "treemap": {
+   "runs": 30,
+   "svg": 18,
+   "errs": 0,
+   "fp": [
+    "d66e6cbf9e62fdaf"
+   ]
+  },
+  "violin": {
+   "runs": 30,
+   "svg": 0,
+   "errs": 0,
+   "fp": [
+    "29ab2d45386e4075"
+   ]
+  },
+  "waterfall": {
+   "runs": 30,
+   "svg": 30,
+   "errs": 0,
+   "fp": [
+    "682d5037d94694cb"
+   ]
+  },
+  "xbar": {
+   "runs": 30,
+   "svg": 0,
+   "errs": 0,
+   "fp": [
+    "b1d5f5e0f6353717"
+   ]
+  }
+ },
+ "scene3d": {
+  "scenes": 389,
+  "nodes": 154337,
+  "errs": 3,
+  "fp": [
+   "5826c78a481da78b",
+   "6afaab3905d678b7",
+   "e7a1d8185849940a",
+   "bf506c9dd1d91744",
+   "9729da8608451433",
+   "9a16cb3b65bf18a0",
+   "b28cb372e56e385d",
+   "d124c813a01a80c6",
+   "3d6f83764bc035d2",
+   "606e6f241e9885df",
+   "58518bcd9b8926ee",
+   "88f05ff923dd4d19",
+   "525fd14a85463b6d",
+   "d3dd251581c53ea9",
+   "385d680e80a0f448",
+   "595f89d4ab64e1ef"
+  ]
+ },
+ "join": {
+  "scenes": 300,
+  "lines": 5366,
+  "fp": [
+   "9a57795aa8619f6b",
+   "2df1034a0261d049",
+   "0ced33778a19e7b2",
+   "e529f894cc7a080f",
+   "68421e6e87539d19",
+   "560ae7176b4017f3"
+  ]
+ }
+}

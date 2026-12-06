@@ -13,6 +13,7 @@
 // --tol n: 色の 4 つの値の差がどれも n 以下の画素は同じに数える（既定 0＝1 でも違えば違う。同じ相手で撮っても、絵の縁の
 // にじみが少し違うことがある: 版 3.118.2 の作った後の採点の割れ C7 の直しで、Python 同士の master-sources-join の丸の縁が 7 画素・差 1〜2、
 // 1280 の list・headers の絞り込みの漏斗の絵の縁が 2 画素・差 8。窓と Python を比べるときは --tol 8。字が 1px ずれる・色が替わるのは差が大きく残る）。
+// 配った字（版 3.146.0）: 両方のフォルダに ui-check.mjs の served.json があれば、撮り終わりの画面の字の指紋・版と、違うファイルを出す（出力の summary.served）。
 // 終了コード: 許していない違いが無ければ 0。片方にしか無い画像も違いに数える。PIL に頼らない（Playwright の Chromium だけ）。
 
 import fs from "node:fs";
@@ -89,8 +90,15 @@ await browser.close();
 const same = rows.filter((r) => r.diff === 0).length;
 const differ = rows.filter((r) => r.diff !== 0);
 const unexplained = differ.filter((r) => !r.allowed);
-const summary = { a, b, tol: TOL, images: rows.length, same, differ: differ.length, allowed: differ.length - unexplained.length, unexplained: unexplained.length };
+// 前後の撮影に配った画面の字（ui-check.mjs の served.json。版 3.146.0）: 撮り終わりの指紋と版、違うファイル
+const servedOf = (dir) => { try { return JSON.parse(fs.readFileSync(path.join(dir, "served.json"), "utf-8")).end; } catch { return null; } };
+const sa = servedOf(a), sb = servedOf(b);
+const served = sa && sb ? { a: `${sa.all}（${sa.version}）`, b: `${sb.all}（${sb.version}）`,
+  changed: [...new Set([...Object.keys(sa.files), ...Object.keys(sb.files)])].filter((f) => sa.files[f] !== sb.files[f]).sort() } : null;
+const summary = { a, b, tol: TOL, images: rows.length, same, differ: differ.length, allowed: differ.length - unexplained.length, unexplained: unexplained.length, served };
 for (const r of differ) console.log(`${r.allowed ? "許す" : "違う"} ${r.name} ${r.only || `${r.diff} 画素（${r.ratio}%）`} ${r.box ? JSON.stringify(r.box) : ""}${r.allowed ? ` … ${r.allowed}` : ""}${r.over ? ` … 許しの外: ${r.over}` : ""}`);
+console.log(served ? `配った字: 前 ${served.a}・後 ${served.b}${served.changed.length ? `・違うファイル ${served.changed.join(", ")}` : "・同じ"}`
+  : "配った字: served.json が無い（ui-check.mjs で撮ると書く）");
 console.log(`SUMMARY images=${summary.images} same=${summary.same} differ=${summary.differ} allowed=${summary.allowed} unexplained=${summary.unexplained}`);
 if (outArg) fs.writeFileSync(outArg, JSON.stringify({ summary, rows }, null, 1));
 process.exit(unexplained.length ? 1 : 0);

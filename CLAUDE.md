@@ -223,15 +223,19 @@ python program/tools/ui_score.py 採点.json                                    
 画面の部品の評価関数（node で流す。tests/test_screen_parts.py からも流れる）:
 
 - `conv-plan-check.mjs`: 変換表を一覧の列に当てる計画。
+- `delegate-check.mjs`（版 3.146.0）: 委譲の表が、前の if の鎖と同じ受け手を選び、表に届かない行が無いか。
 - `formula-builder-check.mjs`: 式ビルダーで組み立てた物が、式の決まりで
 - `formula-parity.mjs`（版 3.38.0）: 画面の式の答えを出す。
 - `formula-regex-js.mjs`（版 3.113.0）: 式の正規表現を画面の JavaScriptが読めるか。
+- `js-coverage-check.mjs`（版 3.146.0）: 画面の JS の通りを測る道具 js-coverage.mjs が、枝の通った・通らないを正しく取り、取り方の崩れを見つけるか。
 - `longterm-check.mjs`（版 3.136.0）: 長期推移・設備の実力の数と、積み上げを一時的に合計にする答え。
 - `lotdsp-url-check.mjs`: LotDsp を開く URLが、WaveLogと同じ URL を作るか。
 - `num-format-check.mjs`（版 3.43.0）: 数の表示形式が、Excel の「セルの書式設定 → 表示形式」と同じ字を出すかを
+- `parts-check.mjs`（版 3.146.0）: 割った部品が、割る前と同じ物を出すか。
 - `pivot-dnd-check.mjs`（版 3.50.0）: 行・列・値の札を引いて組み替える決まり。
 - `pivot-model-check.mjs`（版 3.92.0）: 集計の答え → 表の形。
 - `rule-formula-check.mjs`（版 3.123.0）: ルールで作る列の決まりを、事例の表で確かめる。
+- `rule-tree-check.mjs`（版 3.146.0）: ルール・この列の作り方の窓の条件の木の字が、かっこ・つなぎ・届かない行を正しく描くか。
 - `ui-all-tmp-check.mjs`（版 3.135.0）: ui-all.mjs の本ごとの一時の置き場を、作り物の子で確かめる。
 - `xlsx-check.mjs`（版 3.21.0）: Excelを組む部品が、正しい .xlsx を書くか。
 

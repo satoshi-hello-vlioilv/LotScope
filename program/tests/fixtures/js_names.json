@@ -245,6 +245,9 @@
      "confirmBox": [
       "shared.js"
      ],
+     "delegate": [
+      "shared.js"
+     ],
      "dismissable": [
       "shared.js"
      ],
@@ -430,6 +433,9 @@
       "shared.js"
      ],
      "confirmBox": [
+      "shared.js"
+     ],
+     "delegate": [
       "shared.js"
      ],
      "dismissable": [

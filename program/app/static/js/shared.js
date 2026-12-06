@@ -316,8 +316,24 @@
     if (!skipOrigin) return;
     skipOrigin.focused = e.target.closest && e.target.closest(".tpa-skip[data-skip]") ? e.target : null;
   });
+  /* 委譲の表（版 3.146.0。採点 2026-12-jsfn の案 B）: 押された・替わった要素から、表の上から順に最初に当たった行の受け手を呼ぶ
+     （長い if の鎖の代わり。受け手は行ごとの短い関数）。条件は字のデータで書く（program/tools/delegate-check.mjs が画面なしで読み、
+     前の鎖と同じ受け手を選ぶか・届かない行が無いかを見る。そのため、この部品は外の名を使わない）:
+       has(札) … data-* の札がある（dataset[札] != null。hasAttribute と同じ）・val(札) … 札が空でない・is(選び方) … matches に当たる・
+       when(関数) … 関数が真・any(条件, …) … どれかに当たる。
+     table([[条件, 受け手(要素, 知らせ)], …]) → { rows, pick(要素) → 当たった行か null, run(要素, 知らせ) → 呼んだか } */
+  const delegate = (() => {
+    const has = (k) => ({ has: k }), val = (k) => ({ val: k }), is = (sel) => ({ is: sel }), when = (fn) => ({ when: fn }), any = (...cs) => ({ any: cs });
+    const hit = (c, el) => (c.any ? c.any.some((x) => hit(x, el)) : c.has != null ? el.dataset[c.has] != null : c.val != null ? !!el.dataset[c.val]
+      : c.is != null ? el.matches(c.is) : !!c.when(el));
+    const table = (rows) => {
+      const pick = (el) => rows.find(([c]) => hit(c, el)) || null;
+      return { rows, pick, run: (el, ...args) => { const r = pick(el); if (r) r[1](el, ...args); return !!r; } };
+    };
+    return { has, val, is, when, any, hit, table };
+  })();
   window.TPA = {
-    scope, grid,
+    scope, grid, delegate,
     FILTER_OPS, REL_UNIT, opLabel, opShort, noValueOp, relText, condLabel, inText, opOptions, wild, TEXT_OPS,
     /** HTML に差し込む文字を無害にする（& < > " ' ）。 */
     esc: (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ESC[c]),
