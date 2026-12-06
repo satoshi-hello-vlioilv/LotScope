@@ -28,6 +28,26 @@
                                             （と今の nt の表）で取った物だけを取り込む（指紋で見る）。本の表のどれもが終わりまで流れた記録を取り込めた本は、
                                             books.json の windows の札を table にする（次の Windows の CI から表と比べて落とす）
 
+Windows の焼いた表（nt）の取り直し（版 3.147.0 に、消した移行の設計書から移した）:
+
+焼いた表（desktop/tests/baked/<表>.json）は Linux（posix）の窓の答え。Windows で答えが違う歩だけを desktop/tests/baked/nt/<表>.json に持つ:
+answers（posix と違う歩の Windows の答え）・posix（上書きした posix の答えの指紋。今の posix の答えと違えば --check が古いと言う）・
+skip（Windows では流さない歩）・unmade（Windows で作れない場面の物）。読む所は desktop/tests/common/bake.rs の table_answer の 1 か所、
+書く所は --take-nt の 1 か所。本ごとの札（books.json の windows）: table は Windows の表だけの形でも比べて落とす本・measure は測るだけの本。
+取り直しは CI を 2 回に分ける:
+  1. その版の PR の Windows の CI（1 回目）: 札が table の本は表と比べて落とす。measure の本は表だけの形で流して測り、記録（TPA_MEASURE の
+     <表>.json）に違う歩の Windows の答え got・答えない歩・作れない場面の物 unmade・比べた表と nt の表の指紋 tableSha・ntSha を書く。仕事の終わりの段
+     （--emit）が記録を zlib・base64 にして 2,000 字ずつの行「measure-z| 表|形 i/n …」で仕事の記録に出す（成果物の置き場に届かなくても取り込める）。
+  2. その仕事（windows-test）の記録を取り、--take-nt 記録（--from-log で記録の行から）を流す: 今の表・今の nt の表で取った・終わりまで流れた・
+     場面を作れた記録だけを nt の表に取り込み（posix と同じ答えは上書きしない・流さない歩の上書きは外す）、本の表のどれもが取り込めた本の札を
+     table にする。最後に --check を流す。
+  3. 取り込んだ物をコミットして push（2 回目）: その本も Windows で比べて落とす。
+- 取り込めない記録（終わりまで流れなかった・場面を作れなかった・別の表で取った）は理由を出して札は measure のまま（直して 1 から）。
+- nt の表に Windows の runner の字（利用者のフォルダ・8.3 の RUNNER~1・一時フォルダ・作業フォルダ da-）が残れば --check が落とす（WIN_MARKS・pc_marks）。
+- posix の表を焼き直して上書きした歩の posix の答えが変わると、--check が指紋で古いと言う（Windows の記録を取り直す）。上書きしていない歩だけが
+  変わったときは言わない。その歩の Windows の答えが posix と違えば、札が table の本なら Windows の CI が落として知らせる（札を measure に戻して取り直す）。
+- 手元の Linux で Windows の形を先に見るのは check-all.sh の段 nt-shape（TPA_BAKE_OS=nt。札が table の本を nt の表と Windows の読み方で）。
+
 焼いた表は desktop/tests/baked/<本>.json。焼くのは窓の試験（desktop/tests/common/bake.rs）で、この道具はそれを流して確かめるだけ。
 独立の答え（tools/*-truth.py）と人が書いた事例の表（tests/fixtures/*_cases.json）は書き換えない（第 2 の線）。
 """

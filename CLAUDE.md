@@ -65,7 +65,7 @@ python -m unittest discover -s desktop/bundle -t desktop/bundle
   `windows` クレートに頼る小さな作業用クレートへ写し、`cargo check --target x86_64-pc-windows-msvc` で型を確かめる。
 - 起動・更新・配布の流れ（`desktop/src/install.rs`・`update.rs`・`distribute.rs`・`main.rs`）を変えたら、`desktop/bundle/verify.py` の通し
   （local・update・distribute）を本物の窓で確かめる（Windows は CI。手元の Linux では Windows だけの部分を差し替えて流す）。
-- Windows の本物の WebView2 での自己診断は CI（`.github/workflows/desktop.yml`）が行う。手順の考え方は `program/docs/DESKTOP_MIGRATION_DESIGN.md`。
+- Windows の本物の WebView2 での自己診断は CI（`.github/workflows/desktop.yml`）が行う。
 - 結果は**終了コードと「Ran … / OK / FAILED」の行で**読む。出力の最後の 1 行だけ（`tail -1` など）で判断しない
   （Python の試験は最後に ResourceWarning が出ることがあり、FAILED の行が隠れる。版 3.5.0 で、これを見落として CI で初めて失敗に気づいた）。
 - 失敗が残っているときは push しない。直せない理由があるときは、push せずに利用者へ伝える。
@@ -252,7 +252,7 @@ python program/tools/ui_score.py 採点.json                                    
   焼き直すのは範囲を宣言する `python program/tools/bless.py --scope 道の型 本…`（TPA_BLESS=道の型。範囲の外が変わったら書かない。許す幅の内の揺れは前の答えのまま書く）だけ。
   元〈books.json の sources〉のコメントだけを直したときは `python program/tools/bless.py --re-source 本…`（答えは替えず元の指紋だけ書き直す。書いた後に表だけの形の試験で確かめる）。
   表の古さ・焼いた PC の指紋は `python program/tools/bless.py --check`（`tests/test_baked_tables.py` からも）、大きさは `--stats`、CI に似せた形は `python program/tools/ci-shape.py`、
-  Windows の測りと取り込みは `--measured`・`--take-nt`・`--from-log`（nt の表の取り直しの手順は `program/docs/DESKTOP_MIGRATION_DESIGN.md` の「Windows の焼いた表（nt）の取り直し」）。
+  Windows の測りと取り込みは `--measured`・`--take-nt`・`--from-log`（nt の表の取り直しの手順は `program/tools/bless.py` の頭のコメントの「Windows の焼いた表（nt）の取り直し」）。
   **画面の型 `program/app/templates/index.html`・`app/brand.json`・場面の台本 `tests/ui_scene.py` を変えたら**、焼いた本（settings・routes・pivot・dashboard・ops）が
   古くなる: 答えが変わらない直しは `--re-source`、答えが変わる直しは `--scope`（settings の画面は `GET /`）で焼き直し、Windows の nt の表を CI 2 回（`--take-nt`）で取り直す
 - 窓の試験のうち人の事例の表と組で見る物（どれも `cargo test --test <名前>`）: body_cases・pynum_cases・pyfloat_cases・jsonnum_cases・bigint_cases・row_cases・

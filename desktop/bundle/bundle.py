@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""配る ZIP を組み立てる（窓の exe と、アプリ program）。設計は program/docs/DESKTOP_MIGRATION_DESIGN.md §12.1。
+"""配る ZIP を組み立てる（窓の exe と、アプリ program）。置き場での形（版のフォルダ・release.json・.sha256）は release.rs の頭のコメント。
 
     python bundle.py brand <項目>                    名前の定義（program/app/brand.json）の値を出す（CI が名前を書き写さない）
     python bundle.py build --exe <exe> --out <出力先> 配る ZIP と release.json・.sha256 を作る

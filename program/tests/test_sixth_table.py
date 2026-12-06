@@ -96,6 +96,18 @@ def grep_hits(words, check) -> list[str]:
     return out
 
 
+DESIGN_POINTER = re.compile(r"設計書\s*(?:§|「|『)")
+
+
+def design_pointers_in(path: str, text: str) -> list[str]:
+    """消した設計書を節の番号・題だけで指す所（版 3.147.0）。歴史の節と記録（found_in と同じ例外）は見ない"""
+    if path in EXEMPT or path.startswith(EXEMPT_DIRS) or path.startswith("desktop/tests/baked/"):
+        return []
+    if path.endswith(".md"):
+        text = HISTORY.sub(lambda m: "\n" * m.group(0).count("\n"), text)
+    return [f"{path}:{i}: {line.strip()[:80]}" for i, line in enumerate(text.splitlines(), 1) if DESIGN_POINTER.search(line)]
+
+
 # 畳んだ採点の記録の表（版 3.130.0 の作った後の採点の割れ 2・3）
 RECORDS = ROOT / "program" / "docs" / "SCORING_RECORDS.md"
 RECORDS_NOTE = "program/docs/SCORING_RECORDS.md の行"
@@ -216,6 +228,17 @@ class SixthGate(unittest.TestCase):
         for key in ("stems", "files"):
             self.assertEqual(REMOVED[key], sorted(set(REMOVED[key])), key)
         self.assertGreaterEqual(len(REMOVED["files"]), 26)
+
+    def test_no_design_section_pointers(self):
+        """版 3.147.0: 設計書は消した。名を書かずに節の番号・題だけで指す形（「設計書 §14」「設計書「更新」」）も 0（名の幹では止まらない形）"""
+        hits = grep_hits(["設計書"], design_pointers_in)
+        self.assertEqual(hits, [], "消した設計書を節で指す所があります:\n" + "\n".join(hits[:40]))
+        # 変異: 節の番号・題で指すと落ちる。歴史の節・記録の中と、ほかの語の「設計」は落ちない
+        self.assertEqual(len(design_pointers_in("desktop/src/x.rs", "//! 配布（設計書 §14）\n")), 1)
+        self.assertEqual(len(design_pointers_in("desktop/bundle/x.py", '"""確かめる（設計書「更新（B+）」）"""\n')), 1)
+        self.assertEqual(design_pointers_in("program/docs/x.md", "<!-- history -->\n設計書 §1\n<!-- /history -->\n"), [])
+        self.assertEqual(design_pointers_in("program/tools/ui-proposals/x.json", "設計書 §1"), [])
+        self.assertEqual(design_pointers_in("desktop/src/x.rs", "// カードの設計（版 3.55.0）\n"), [])
 
     def test_a_stem_put_back_is_found(self):
         """変異: 幹を 1 つ戻すと落ちる（拡張子の無い形・拡張子つき・歴史の節の中なら落ちない・節を閉じた後なら落ちる）。幹は前後の字で区切る"""

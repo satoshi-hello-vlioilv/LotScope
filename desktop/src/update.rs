@@ -500,7 +500,7 @@ pub fn launch_check(p: &Paths, source: &str, app_id: &str, current: &str, wait: 
     }
 }
 
-/// 写した exe から「インターネットから来た」印（Zone.Identifier）を外す（開くたびの実行前の警告を出さない・設計書 §14.3）。
+/// 写した exe から「インターネットから来た」印（Zone.Identifier）を外す（開くたびの実行前の警告を出さない）。
 /// Windows の写し方は印も写すので、出どころの分かっている自分で写した物だけ外す。ほかの OS には印が無い。
 pub fn drop_web_mark(path: &Path) {
     if cfg!(windows) {

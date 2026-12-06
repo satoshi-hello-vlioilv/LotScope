@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""配る形と更新の通しを、本物の窓で確かめる（評価関数・設計書「更新（B+）」）。Windows の CI と、手元の Linux（xvfb-run の下）で流す。
+"""配る形と更新の通しを、本物の窓で確かめる（評価関数。更新は「置き場の新しい版を app へ写して開き直す・失敗したら前の版へ戻す」の形）。Windows の CI と、手元の Linux（xvfb-run の下）で流す。
 
     python verify.py update --exe <作った exe> [--work <作業フォルダ>] [--keep]
     python verify.py local --exe <作った exe> [--work <作業フォルダ>] [--keep]   作業場所の窓だけ・Python の無い PC（版 3.111.0。版 3.112.0 から

@@ -3,7 +3,7 @@
 # - windows-exe: 本番の作り方（--release）で exe を作り、本物の WebView2 で自己診断し、更新の通し（verify.py）を流して、
 #   通った exe・配る ZIP（release.json・.sha256 つき）・自己診断の結果を Artifacts（desktop-windows）に置く
 # main に入ったとき（と手で全部を動かしたとき）は、両方が通った後に、確かめ終えた配る ZIP を GitHub の Releases にも版の札（v<版>）で載せる（release）。
-# 割った訳: 1 つの仕事は約 80 分（cargo test 約 40 分〈route_reach だけで約 19 分〉・release の組み立て 6 分・自己診断 3 分・更新の通し 約 28 分）で、
+# 割った訳: 1 つの仕事は約 80 分（cargo test 約 40 分〈route_reach だけで約 19 分。今は Windows で route_reach を流さない: 下の --skip-test〉・release の組み立て 6 分・自己診断 3 分・更新の通し 約 28 分）で、
 # 上限 90 分に余りが約 10 分しか無かった（PR #116）。試験（debug）と exe（release）は別の組み立てなので、割っても組み直しは増えない
 # （取り出しと道具の支度が 2 回になるだけ）。見込みは windows-test 約 55 分（cargo test 約 44 分＋表だけの形の測り 約 10 分）・windows-exe 約 39 分。
 name: desktop

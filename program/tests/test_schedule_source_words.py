@@ -124,7 +124,7 @@ def found():
             if WORD.search(line) and not allowed(line):
                 hits.append(f"{p.relative_to(REPO)}:{i}: {line.strip()[:80]}")
     jsons = [REPO / "desktop" / "src" / "bundle_tables.json", app / "changelog.json", *sorted((app / "master_defaults").glob("*.json"))]
-    jsons += [PROGRAM / "tests" / "fixtures" / f for f in ("cm3_net_cases.json", "cm3_timeout_cases.json", "sysproxy_cases.json", "schedule_golden.json")]
+    jsons += [PROGRAM / "tests" / "fixtures" / f for f in ("cm3_net_cases.json", "cm3_timeout_cases.json", "sysproxy_cases.json")]
     for p in jsons:
         if not p.exists():
             continue
