@@ -982,6 +982,12 @@
     "ci:ci.yml:js-check.sh"
    ]
   },
+  "program/tools/js-fn-metrics.mjs": {
+   "kind": "道具",
+   "runs": [
+    "used-by:program/tools/code-metrics.py"
+   ]
+  },
   "program/tools/js-names.mjs": {
    "kind": "守る",
    "runs": [

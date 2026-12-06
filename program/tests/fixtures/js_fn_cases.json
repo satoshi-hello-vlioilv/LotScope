@@ -1,0 +1,155 @@
+{
+ "about": "js-fn-metrics.mjs（画面の JS の長い関数を構文で数える）の事例の表。long は 4 行（事例を短くするため）。expect は数える関数 {name, line, lines} の並び（出る順）。tests/test_code_metrics.py が流す",
+ "long": 4,
+ "cases": [
+  {
+   "why": "行をまたぐテンプレートの字の中の中括弧で数え違えない（前の数えは makeEditor を 428 行と数えた）。3 行の関数は短い",
+   "code": "function f() {\n  const s = `a {\n  b {`; }\nfunction g() {\n  return 1;\n}\n",
+   "expect": []
+  },
+  {
+   "why": "同じ形で 4 行の関数は長い（テンプレートの中の } で早く閉じたと数えない）",
+   "code": "function f() {\n  const s = `a }\n  b }`;\n  return s;\n}\n",
+   "expect": [
+    {
+     "name": "f",
+     "line": 1,
+     "lines": 5
+    }
+   ]
+  },
+  {
+   "why": "関数の中の無名の矢印の聞き手を、呼ぶ物と最初の字の引数で名付けて数える（dashboard-editor.js の 173 行の形）",
+   "code": "function bind(el) {\n  el.addEventListener(\"change\", (e) => {\n    a();\n    b();\n    c();\n  });\n}\n",
+   "expect": [
+    {
+     "name": "bind",
+     "line": 1,
+     "lines": 7
+    },
+    {
+     "name": "el.addEventListener(\"change\")",
+     "line": 2,
+     "lines": 5
+    }
+   ]
+  },
+  {
+   "why": "ファイルを包む関数の 3 つの形は外す（中の関数は数える）",
+   "code": "(function () {\n  function inner() {\n    a();\n    b();\n  }\n})();\nwindow.X = (() => {\n  a();\n  b();\n  c();\n})();\nwindow.Y = (M) => {\n  a();\n  b();\n  c();\n};\n",
+   "expect": [
+    {
+     "name": "inner",
+     "line": 2,
+     "lines": 4
+    }
+   ]
+  },
+  {
+   "why": ".call(this)・.apply で呼ぶ包みも外す",
+   "code": "(function () {\n  a();\n  b();\n  c();\n}).call(this);\n(function () {\n  a();\n  b();\n  c();\n}).apply(this, []);\n",
+   "expect": []
+  },
+  {
+   "why": "包みの形でも、関数の中なら数える（すぐ呼ぶ関数・window に置く関数）",
+   "code": "function outer() {\n  (function () {\n    a();\n    b();\n  })();\n  window.Z = () => {\n    a();\n    b();\n  };\n}\n",
+   "expect": [
+    {
+     "name": "outer",
+     "line": 1,
+     "lines": 10
+    },
+    {
+     "name": "(すぐ呼ぶ関数)",
+     "line": 2,
+     "lines": 4
+    },
+    {
+     "name": "window.Z",
+     "line": 6,
+     "lines": 4
+    }
+   ]
+  },
+  {
+   "why": "入れ子は 1 本ずつ（外と中の 2 本）。メソッド・class の欄・変数に入れた矢印も数える",
+   "code": "const o = {\n  m() {\n    a();\n    b();\n  },\n};\nclass C {\n  f = () => {\n    a();\n    b();\n  };\n}\nconst h = async () => {\n  a();\n  b();\n};\n",
+   "expect": [
+    {
+     "name": "m",
+     "line": 2,
+     "lines": 4
+    },
+    {
+     "name": "f",
+     "line": 8,
+     "lines": 4
+    },
+    {
+     "name": "h",
+     "line": 13,
+     "lines": 4
+    }
+   ]
+  },
+  {
+   "why": "window でない物に置く関数は包みでない（TPA.x = の形は数える）。3 行は短い",
+   "code": "TPA.x = function () {\n  a();\n  b();\n  c();\n};\nTPA.y = () => {\n  a();\n};\n",
+   "expect": [
+    {
+     "name": "TPA.x",
+     "line": 1,
+     "lines": 5
+    }
+   ]
+  },
+  {
+   "why": "ES モジュールも読む（頭の関数は包みでない）",
+   "code": "import { q } from \"./q.js\";\nexport function buildScene() {\n  a();\n  b();\n  q();\n}\n",
+   "expect": [
+    {
+     "name": "buildScene",
+     "line": 2,
+     "lines": 5
+    }
+   ]
+  },
+  {
+   "why": "関数の中の .call で呼ぶ関数も「すぐ呼ぶ関数」と名付けて数える",
+   "code": "function o() {\n  (function () {\n    a();\n    b();\n  }).call(this);\n}\n",
+   "expect": [
+    {
+     "name": "o",
+     "line": 1,
+     "lines": 6
+    },
+    {
+     "name": "(すぐ呼ぶ関数)",
+     "line": 2,
+     "lines": 4
+    }
+   ]
+  },
+  {
+   "why": "包みの中の入れ子の深い所まで 1 本ずつ数える（dashboard-editor.js の 包み → bind → 聞き手 の形の、もう 1 段下）",
+   "code": "(function () {\n  function bind(el) {\n    el.addEventListener(\"change\", (e) => {\n      const go = () => {\n        a();\n        b();\n      };\n      go();\n    });\n  }\n})();\n",
+   "expect": [
+    {
+     "name": "bind",
+     "line": 2,
+     "lines": 9
+    },
+    {
+     "name": "el.addEventListener(\"change\")",
+     "line": 3,
+     "lines": 7
+    },
+    {
+     "name": "go",
+     "line": 4,
+     "lines": 4
+    }
+   ]
+  }
+ ]
+}
