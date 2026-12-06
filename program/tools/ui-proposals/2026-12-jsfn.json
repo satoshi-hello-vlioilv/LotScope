@@ -1,0 +1,340 @@
+{
+  "title": "画面の JS の長い関数（150 行以上）— 計画 2026-12-refactor・2026-12-js の G が次の版に回した C",
+  "rule": "2026-11-06",
+  "request": "利用者の依頼 2026-12-06「CI通ったらメインにマージして次に進めて」（版 3.145.0 を main に入れた後）。2026-12-js.json の案 G の『C の長い関数は、門ができた後の次の版で 1 本ずつ』と、first_fixes 10（code-metrics に大域の名の数・long_fn_js を構文で数え直す）。上位の目的（利用者の好み）: 汎用的で論理的な作り・冗長を避けた共通化・長く使えるメンテナンス性。画面の見た目と働きは替えない（作り手の整理）",
+  "measured": {
+    "where": "取り出し 6e2f13e（版 3.145.0 を main に入れた merge）。測った台本は作業用（scratchpad の jsc/longfn.mjs・outline.mjs・cover2.mjs・coverfn.mjs・uncov.mjs・branches.mjs）。構文は program/tools/vendor の acorn（js-scope.mjs の parse）",
+    "count": "今の code-metrics の long_fn_js は 7（正規表現で function 名(…) { と中括弧を数える）。構文（acorn）で 150 行以上の関数を数えると 42。うち 31 はファイル全体を包む IIFE、3 は window.MasterConv = (M) => {…}・MasterSources・MasterTabAccess の作り手（ファイル全体の包み）。包みを除くと 8: lotlist-rules.js:223 makeEditor 506 行・dashboard-editor.js:1885 bind 317 行（その中の change の受け手 173 行の無名関数も 150 行を超える）・master-join.js:55 mount 184 行・explain3d.js:466 buildScene 172 行・lotlist-pivot-charts.js:316 trendChart 162 行・733 longChart 160 行・lotlist-columns.js:1087 bindPanel 152 行。今の数え方は bind の中の 173 行の無名関数を見落とす（名の無い関数・矢印の関数を数えない）",
+    "density": "行の詰め方（平均の字・200 字を超える行）: makeEditor 86・39 行、bind 86・11 行、mount 76・6、buildScene 77・4、trendChart 106・20、longChart 112・21、bindPanel 68・2。trendChart・longChart は 1 行が長いので、行の数だけでは重さを小さく見る",
+    "shape": {
+      "makeEditor": "ルールで作る列の編集の窓の部品（引数 cfg）。直下の文 66・局所の名 76・書き換える状態の let 17（panel・win・draft・mode・selfColumn・src・onDone・hits・ruleName・toFormulaCb・tab・written・synced・computed・chosenRule・tryTimer・shot）。中に関数 36（ensurePanel 70 行・bind 61・open 37・recount 30・renderRulePane 28 ほか）。字を作るだけの関数（joinHtml・itemsHtml・groupHtml・condHtml・rowHtml・hitStat・operandParts）は局所の名を 0〜9 個しか使わない",
+      "bind": "組む所の受け手を 1 つの要素に結ぶ。click 106 行（if で return する分かれ 58・return しない if 1）・change 173 行（同 85・1）・input 34 行（同 3・1）。分かれの条件は b.dataset.X・hasAttribute('data-X')・x.matches('[data-X]')。ほかのファイルにも同じ並びがある（1 行の『if (b.dataset… / hasAttribute / matches』の数: dashboard-editor.js 156・dashboard.js 56・lotlist-pivot.js 30・master.js 18・dashboard-drill.js 18・value-filter.js 11・json-expand.js 11・dashboard-filter.js 10）",
+      "mount": "データ元の結合の欄の部品（引数 box と {self, sources, can, request, onChange}）。直下の文 29・局所の名 26・let 5。中の関数 columns・leftCols・preview・itemHtml・skipHtml・paintResults・paint・suggest と受け手 3 つ",
+      "buildScene": "3D の場面を組む。直下の文 17。129 行の flow.forEach（工程ごとに THREE.Group を組む）が本体",
+      "trendChart": "集計表のグラフ（時間の棒・線・面・組み合わせ）。直下の文 61・局所の名 52。系列を作る・値を拾う・軸を決める・描く が 1 本に並ぶ",
+      "longChart": "長期推移のグラフ。直下の文 54・局所の名 52。trendChart と同じ行は 7 だけ（difflib。似た形だが写しではない）",
+      "bindPanel": "表示列の窓の受け手を結ぶ。直下の文 26（ほぼ 1 つずつの onclick・addEventListener）・局所の名 5"
+    },
+    "coverage": "ui-check と同じ 198 の状態を 1 つの頁でたどり、状態ごとに CDP の Profiler.takePreciseCoverage で取り出して足した、関数の中の通った字（空白を除く）の割合: makeEditor 82%（groupHtml 0%・save 0%・bind 58%・mountParts 71%）・bind 96%（click 95%・change 99%・input 81%。通らない行 13）・mount 73%（leftCols 35%・skipHtml 9%）・buildScene 98%・trendChart 87%（分かれ 2 つが 17%・9%）・longChart 92%・bindPanel 39%（最後の段 4%）。評価関数 79 本は walk より多くを通るが、全部での通りは測っていない（Playwright の page.coverage は頁を読み直すと前の分を失うので、状態ごとに取り出す形が要る。最初に page.coverage で測ったら、読み直した後の頁の分しか残らず、ほぼ 0% と出た）",
+    "tests": "名でこれらの関数を名指す評価関数・node の試験: lotlist-rules 1 本（rule-formula-check は決まりの字だけ）・lotlist-pivot-charts 2 本（longterm-check は数の答え）。ほかの 5 本は名指す試験が無く、画面を通す評価関数（ui-eval-readcol・ui-eval-dash*・ui-eval-join・calc3d の状態・ui-eval-longterm・ui-eval-pivot-charts・ui-eval-colsort など）だけが守る",
+    "nochange": "振る舞いを替えない確かめの道具: ui-check.mjs の撮影と ui-diff.mjs（画素で比べる）・ui-all.mjs（評価関数 81 本・約 30 分）。前の版の色の札の作業（版 3.143.0）で ui-diff --tol 0 を使った",
+    "ui_all_3145": "版 3.145.0 の ui-all（--jobs 3）は 81 本のうち 80 本が通り、頁の割れ（page error の行）は 0。落ちた ui-check.mjs は状態 viewmenu で #llViewBtn を 5 秒待って切れた（並べて流した負荷の下。同じコードで単独で流すと通った）。版 3.146.0 で、その状態は札が出るまで 15 秒待つ形にした（ui-harness.mjs）",
+    "coverage_corrected": "採点の係が取り直した数（Profiler を始めた後に static/js の字の末尾へ毎回違う注を足して読み直し、198 の状態をたどった。eval/cover3.mjs・cover-walk3.json）: bind 39%（click 35・change 39・input 51・札の分かれ 29/149）・makeEditor 76・trendChart 81・bindPanel 33・mount 73・buildScene 98・longChart 92。measured.coverage の数は author_corrections の理由で多めの誤り"
+  },
+  "axes": {
+    "about": "案の方向。列は 何で解くか（割る・表で減らす・純粋な所を外す・型を替える・測って止める・網を先に）／範囲／危うさ",
+    "A": "割る／8 本の直下の段を、同じ閉包の中の名のある関数に分ける（閉包はそのまま）／中",
+    "B": "表で減らす／組む所の受け手の分かれ（143）を、順のある表と共通の部品 TPA.delegate に寄せる（ほかのファイルの同じ並びも使える）／中",
+    "C": "純粋な所を外す／字を作る・系列を作る・形を測る所を、閉包の外の純粋な関数にし、node の試験（*-check.mjs）を足す／中",
+    "D": "型を替える／部品の閉包（makeEditor・mount）を、状態の物と描く・結ぶの手続きに組み替える／高",
+    "E": "測って止める／long_fn_js を構文で数え直し（包みを除き、無名の関数も数える）、大域の名の数も足し、増やさない門だけを入れる（割らない）／低",
+    "F": "網を先に／評価関数を流すときに JS の通りを測る道具を足し、通らない段に評価関数の確かめを足してから割る／低〜中",
+    "G": "組み合わせ: E＋F＋B（bind）＋ A・C（ほかの 7 本を、通りの高い物から 1 本ずつ。前後で ui-check の画素と ui-all が同じ）",
+    "balance": "何で解くかが 6 通り（割る・表・純粋・型・測る・網）。範囲は 1 本（bind）から 8 本と、ほかのファイルの同じ並びまで。危うさは低から高まで"
+  },
+  "rounds": [
+    {
+      "name": "1 回目",
+      "images": "画面に出ない改良なので案ごとの画像なし。測った記録は measured",
+      "self_check": "案を作った者が採点に渡す前に確かめたこと: (1) コードは替えていない（ui-harness.mjs の viewmenu の待ちだけ。版 3.145.0 の ui-all の揺れの直しで、案と別）。(2) 長い関数の数は、今の code-metrics（7）と構文の数え（包みを除き 8）の両方を出し、差（bind の中の 173 行の無名関数）を確かめた。(3) 通りの割合は最初 page.coverage で測ってほぼ 0% と出た。頁を読み直す状態が 24 あり、読み直した後の頁の分しか残らないためと分かり、状態ごとに CDP で取り出す形で測り直した。通らない行を出して（bind の click で 13 行）、数え方が行と合うことを確かめた。(4) bind の分かれの形（return する if・しない if・ほかの文）は構文で数えた。(5) trendChart と longChart の重なりは difflib で 7 行と測り、写しをまとめる案にはしなかった。(6) 7 案は、何で解くかが偏らないように 6 通りに分けた",
+      "proposals": {
+        "A 段で割る": {
+          "summary": "8 本の長い関数の直下の段（受け手・字を作る所・工程ごとの組み立て・系列を作る所）を、同じ閉包の中の名のある関数に移す。閉包と状態の持ち方は替えない。bind は bindClick・bindChange・bindInput に分け、173 行の change はさらに札の種類（書式・値・段・設備）ごとに分ける。makeEditor は 36 の中の関数のうち、長い ensurePanel・bind・open を段ごとに分ける（makeEditor 自体は中の関数の並びで 150 行を超えたまま）",
+          "changes": [
+            "lotlist-rules.js・dashboard-editor.js・master-join.js・explain3d.js・lotlist-pivot-charts.js・lotlist-columns.js"
+          ],
+          "reduces": "1 本ずつの長さ。150 行を超える関数 8 → 1〜2（makeEditor は部品の閉包なので残る）",
+          "keeps": "画面の見た目と働き・閉包の状態",
+          "risk": "中。分けた段の間で局所の名（makeEditor は 76）を引数か閉包で渡す。通りの低い所（bindPanel 39%・mount 73%）は評価関数で見えない",
+          "score": {
+            "order": 6,
+            "chunk": 7,
+            "hierarchy": 5,
+            "visual": 3,
+            "steps": 6,
+            "effortless": 5,
+            "intuitive": 7,
+            "form": 5,
+            "place": 6,
+            "layout": 6,
+            "tone": 5
+          },
+          "minus": [
+            {
+              "kind": "hidden_state",
+              "where": "dashboard-editor.js:1885 bind。採点の係が取り直した通り（scratchpad の eval/cover3.mjs・cover-walk3.json。Profiler を始めた後に static/js の字の末尾に注を足して頁を読み直し、どの取り出しにも枝の範囲がある形）で、bind の通りは 39%（作り手の 96% でない）・受け手の直下の札の分かれ 149 のうち then を通るのは 29（click 12/59・change 15/86・input 2/4）",
+              "note": "割った後に、割る前と同じに動くかを、たどる状態と ui-diff では 8 割の分かれで見られない。案は網を持たない"
+            }
+          ],
+          "seen": "良い所: 慣れた形（名のある関数に分ける）で、閉包を替えないので状態の持ち方の割れは出にくい。bindPanel（直下の文 26・局所の名 5）・buildScene（129 行の forEach が本体・局所の名 12）・longChart は段で割るのが素直。悪い所: (1) makeEditor は案自身が『150 行を超えたまま』と書く（中の関数 36・let 17・局所の名 76。直下の段を外へ出すと 76 の名を引数で回す）。(2) bind は分けても bindClick 106・bindChange 173 行の if の鎖が残り、change はさらに札の種類で割ると言うが、その中の分かれの 8 割（下の減点）を流す網が無い。(3) 割り方の決まり（どこで切るか）がファイルごとに違い、形がそろわない。(4) 数える道具（long_fn_js）を直さないので、割った後の数も正規表現の数え（makeEditor を 428 行と数える・無名の 173 行を数えない）で見ることになる"
+        },
+        "B 委譲の表": {
+          "summary": "shared.js に TPA.delegate(el, 種類, [[条件, 受け手], …]) を足す（順のある表。条件は札の名〈data-de-klay〉か選び方。最初に当たった受け手を呼び、受け手が TPA.delegate.next を返したら次へ）。dashboard-editor.js の bind の click 58・change 85・input 3 の分かれを表にする。表の 1 行は 1〜3 行の受け手になり、bind は表を並べるだけになる。ほかのファイルの同じ並び（dashboard.js 56 など）は、この版では替えず数を記録し、次から寄せる",
+          "changes": [
+            "shared.js（TPA.delegate）",
+            "dashboard-editor.js の bind",
+            "js-names の表（TPA.delegate の鍵）"
+          ],
+          "reduces": "bind 317 行の if の鎖 → 表（1 つの受け手が 1 行の札に対応）。分かれの順が表の並びとして見える",
+          "keeps": "見た目と働き（順は表の並びで保つ）",
+          "risk": "中。return しない if（3 つ）と、分かれの前に置いた共通の文（『const b = closest(\"button\"); if (!b || !p) return;』）を表の外の前置きに残す必要がある。条件の書き方が 3 種（dataset の有無・hasAttribute・matches）あり、dataset.X != null と hasAttribute の違い（空の値）を保つ",
+          "score": {
+            "order": 6,
+            "chunk": 8,
+            "hierarchy": 7,
+            "visual": 6,
+            "steps": 8,
+            "effortless": 6,
+            "intuitive": 6,
+            "form": 8,
+            "place": 7,
+            "layout": 5,
+            "tone": 6
+          },
+          "minus": [
+            {
+              "kind": "hidden_state",
+              "where": "案 B の risk と dashboard-editor.js:1887〜2199 の条件の書き方（採点の係が字で数えた: b.dataset.X の真偽 8・dataset.X != null 25・hasAttribute 23・x.matches 89）",
+              "note": "risk の『dataset.X != null と hasAttribute の違い（空の値）』は違う。dataset は札が無ければ undefined、空の札なら \"\" を返すので != null と hasAttribute は同じ。違うのは真偽で見る 8 つ（deEx・deEqput・deGmove・fxFold・deAdd・deX・deVis・deLtkind。空の札なら落ちて次へ進む）。表に札の名だけを書く形だと、この 8 つの意味が黙って替わる。ほかに表に乗らない条件: 2 つの札の || （1910 deRup||deRdown・1914 eqall||ck-deq-clear・change の ckDeq != null || matches）、x.name の正規表現（/^de-(role|build)-\\d+$/）、change の途中で宣言する const setOps（2021。表の外の前置きへ移す要る）、deCalcopen の e.stopPropagation、受け手の中で途中の return（deEomove・deLimadd）、input の nt と calcEdit の落ちる道"
+            },
+            {
+              "kind": "hidden_state",
+              "where": "採点の係が取り直した通り（scratchpad の eval/cover3.mjs・cover-walk3.json。Profiler を始めた後に static/js の字の末尾に注を足して頁を読み直し、どの取り出しにも枝の範囲がある形）。bind の直下の札の分かれ 149 のうち then を通るのは 29",
+              "note": "作り手の 96%・99% は、頁を読んだ後に Profiler を始めたので関数の単位の回数を本体の全部の字に足した数（採点の係の probe で、Cpk の枝〈data-de-mlsl。ui-harness も評価関数も触らない〉が、枝の範囲の無い取り出しで『通った』に数わっていた）。表にする 146 の分かれのうち 117 は、たどる状態では前後を比べられない"
+            }
+          ],
+          "seen": "良い所: 効き目がいちばん大きく形もそろう所。bind の if の鎖（直下の if 149: return する 146・しない 3）は、ほぼ全部が『札がある → 1〜3 行の受け手 → return』の同じ形で、順のある表にすると 1 行 1 札になり、足すときも 1 行で済む。同じ並びはほかのファイルにも多い（採点の係の字の数え: dashboard.js 58・lotlist-pivot.js 30・master.js 19・dashboard-drill.js 18・value-filter.js 11・json-expand.js 11・dashboard-filter.js 10）。悪い所: (1) 上の減点のとおり、条件の種類が 3 では足りない（有る・空でない・選び方・関数の 4 つと、|| の組）。(2) TPA.delegate.next を返すと次へ、という独自の約束は読み手に推測させる（慣れた型でない）。(3) 範囲が bind 1 本で、ほかの 7 本の長い関数は残る。(4) 網が無い（通る分かれは 2 割）"
+        },
+        "C 純粋な所を外す": {
+          "summary": "閉包の状態に触れない所（makeEditor の joinHtml・itemsHtml・groupHtml・condHtml・rowHtml・hitStat・operandParts、trendChart・longChart の系列を作る所と値を拾う所、buildScene の工程ごとの寸法の計算）を、ファイルの IIFE の段の純粋な関数（入力 → 出力）に出し、node の試験（rule-formula-check.mjs・pivot-model-check.mjs・longterm-check.mjs に事例を足す）で答えを固定する",
+          "changes": [
+            "lotlist-rules.js・lotlist-pivot-charts.js・explain3d.js",
+            "program/tools/*-check.mjs と事例の表"
+          ],
+          "reduces": "長い関数の中の計算を外へ（makeEditor −約 70 行・trendChart −約 60・longChart −約 60・buildScene −約 40）。計算が画面なしで試せる",
+          "keeps": "見た目と働き",
+          "risk": "中。node の試験はファイルを読み込む形（UMD の root）が要る。lotlist-pivot-charts.js は IIFE の中で TPA に頼るので、外へ出す関数が TPA を使わない形にする。bind・mount・bindPanel は受け手が主で、純粋な所が少ない（この案では残る）",
+          "score": {
+            "order": 6,
+            "chunk": 7,
+            "hierarchy": 6,
+            "visual": 6,
+            "steps": 6,
+            "effortless": 6,
+            "intuitive": 7,
+            "form": 6,
+            "place": 6,
+            "layout": 5,
+            "tone": 6
+          },
+          "minus": [
+            {
+              "kind": "hidden_state",
+              "where": "lotlist-rules.js:327〜402（operandParts・joinHtml・itemsHtml・groupHtml・condHtml・hitStat・rowHtml）と案 C の summary『閉包の状態に触れない所』",
+              "note": "触れている。operandParts は hasSelf()（fx・computed）・srcColumns()・labelOf（src）・selfColumn、hitStat は draft・hits、rowHtml は fx・draft・hasSelf・readOf（labelOf・selfColumn）を使い、itemsHtml・groupHtml・condHtml は operandParts を通して同じ物に依る。閉包を使わないのは joinHtml・addButtons・calcWhy だけ。外へ出すには ctx（fx・hasSelf・columns・labelOf・selfColumn・draft・hits）を渡す形が要り、案の『−約 70 行』を出しても makeEditor は約 436 行で 150 を超えたまま"
+            },
+            {
+              "kind": "hidden_state",
+              "where": "explain3d.js:29〜30・87（採点の係が node で import('./explain3d.js') を試した）",
+              "note": "そのままでは読めない（window is not defined。87 行の const esc = window.TPA.esc）。globalThis.window を置くと三次元の部品は読めて TPA.esc で落ちる。node の試験には window と TPA.esc の作り物を先に置く形が要るが、changes に無い（今 explain3d を読む node の試験は無い）"
+            }
+          ],
+          "seen": "良い所: 画面なしで答えを固定できるので、たどる状態が通らない所（makeEditor の groupHtml は通り 0%・かっこの描き方）を node の事例で守れる。trendChart・longChart は lotlist-pivot-charts.js を既に vm で読む試験（longterm-check.mjs・pivot-model-check.mjs）があり、LotListPivotCharts の口に足せば大域の名を増やさずに試せる。悪い所: 上の 2 つの減点。bind・mount・bindPanel（受け手が主）は残る。『純粋』の言い方が実の依りを隠すので、作る人が外へ出してから閉包の名を引数に足し回すことになる"
+        },
+        "D 部品の型": {
+          "summary": "makeEditor・mount のような閉包の部品を、状態を 1 つの物（S）に集め、描く（render(S)）・結ぶ（bind(el, S)）・開閉（open・close）の手続きに分ける型にそろえる。共通の小さな部品 TPA.component({ state, render, events }) を足す",
+          "changes": [
+            "shared.js（TPA.component）",
+            "lotlist-rules.js・master-join.js（ほかの部品は次から）"
+          ],
+          "reduces": "makeEditor の let 17 個 → S の鍵。部品の形が 1 つになる",
+          "keeps": "見た目と働き",
+          "risk": "高。2 つの部品の書き直し。状態の持ち方を替えるので、描き直しの時機（いつ何を描き直すか）が替わる危うさ。通りが 82%・73% で、通らない所（save 0%・groupHtml 0%・leftCols 35%）は評価関数が見ない",
+          "score": {
+            "order": 5,
+            "chunk": 7,
+            "hierarchy": 7,
+            "visual": 3,
+            "steps": 4,
+            "effortless": 5,
+            "intuitive": 4,
+            "form": 8,
+            "place": 7,
+            "layout": 3,
+            "tone": 3
+          },
+          "minus": [
+            {
+              "kind": "lost",
+              "where": "lotlist-rules.js:470〜481（bind の .lr-val の oninput の注『入力中は組み直さない（カーソルが飛ぶ）。数え直すのは打つ手が止まってから』）と、部分を描き直す関数 renderTry・paintMode・paintWrite・paintWarn・refreshCounts・renderUsage",
+              "note": "makeEditor は描き直す所を細かく分けて、打っている欄を組み直さないようにしている。案の render(S) で 1 つにすると、打つたびに欄が作り直されてカーソル・IME の変換が飛ぶ（打ち続けられなくなる）。部分の描き直しを保つ決まりが案に無い"
+            },
+            {
+              "kind": "hidden_state",
+              "where": "採点の係が取り直した通り（scratchpad の eval/cover3.mjs・cover-walk3.json。Profiler を始めた後に static/js の字の末尾に注を足して頁を読み直し、どの取り出しにも枝の範囲がある形）。makeEditor 76%（save 0%・groupHtml 0%）・mount 73%（leftCols・skipHtml）",
+              "note": "書き直す 2 つの部品の 1/4 はたどる状態で通らない"
+            }
+          ],
+          "seen": "良い所: 部品の形が 1 つになり（状態の物・描く・結ぶ・開閉）、let 17 個がばらばらに書き換わる makeEditor の見通しは良くなる。悪い所: 2 つの部品の書き直しで差分がいちばん大きく、TPA.component という新しい独自の型を覚えさせる。状態の持ち方と描き直しの時機を同時に替えるので、振る舞いを替えないという上位の決めに最も反しやすい。長い関数 8 本のうち 2 本しか扱わない"
+        },
+        "E 測って止める": {
+          "summary": "code-metrics の long_fn_js を構文で数える形に替える（node の小さな道具 js-fn-metrics.mjs を js-scope.mjs の parse で書き、code-metrics.py が呼ぶ）。ファイルを包む関数（IIFE・window.X = (M) => {…} の作り手）は数えず、無名の関数・矢印の関数・メソッドは数える。行の数に加え、1 行の字が 200 を超える行の数（long_line_js）と、大域の名の数（js_names.json の globals の和）を足し、増やさない門にする。関数は割らない",
+          "changes": [
+            "program/tools/js-fn-metrics.mjs（新しい）・code-metrics.py・tests/fixtures/code_metrics.json・tests/test_code_metrics.py"
+          ],
+          "reduces": "数え違い（bind の中の 173 行を見落とす）を直す。これ以上長くしない",
+          "keeps": "画面の JS は替えない",
+          "risk": "低。今の長い関数は残る（重さは減らない）",
+          "score": {
+            "order": 7,
+            "chunk": 6,
+            "hierarchy": 3,
+            "visual": 9,
+            "steps": 5,
+            "effortless": 6,
+            "intuitive": 8,
+            "form": 7,
+            "place": 7,
+            "layout": 7,
+            "tone": 8
+          },
+          "minus": [],
+          "seen": "良い所: 数え違いを直す確かな手。採点の係が今の code-metrics の数え（JS_FN の正規表現と strip_code）を同じ形で流すと、当たる 7 本は構文の数えと同じだが、makeEditor を 428 行と数える（構文では 506 行。strip_code が行ごとに字を外すので、行をまたぐテンプレートの字の中の中括弧で閉じたと見る）・bind の中の 173 行の無名の矢印（dashboard-editor.js:1993）を数えない。構文の数えは採点の係の流し直しでも 42（包み 31＋作り手 3＋8）で作り手と同じ。危うさは低く、CI の program の仕事に node（22）があるので code-metrics.py から node を呼べる。悪い所: 依頼（C の長い関数を 1 本ずつ）の目的の重さは 1 行も減らない（主の目的に届かない。hierarchy・steps を低く付けた）"
+        },
+        "F 網を先に": {
+          "summary": "ui-harness.mjs に TPA_JS_COVERAGE=フォルダ を足す（newPage で CDP の Profiler を始め、状態ごと・頁を閉じる前に取り出して足す）。program/tools/js-coverage.mjs が関数ごとの通りの割合を出す。ui-all をこれで流し、長い関数の中で通らない段（bindPanel の最後の段 4%・mount の skipHtml 9%・makeEditor の save 0%・groupHtml 0% など）に、評価関数の確かめを足す。割るのはその後（この案では割らない）",
+          "changes": [
+            "ui-harness.mjs・program/tools/js-coverage.mjs（新しい）・評価関数 3〜5 本に確かめを足す"
+          ],
+          "reduces": "割る前の網の穴。割った後に通りが同じかを数で比べられる",
+          "keeps": "画面の JS は替えない",
+          "risk": "低〜中。評価関数を足す手間。測りの道具の数え方（いちばん内の範囲）を事例で固める要る",
+          "score": {
+            "order": 7,
+            "chunk": 6,
+            "hierarchy": 5,
+            "visual": 8,
+            "steps": 6,
+            "effortless": 6,
+            "intuitive": 6,
+            "form": 6,
+            "place": 6,
+            "layout": 6,
+            "tone": 7
+          },
+          "minus": [
+            {
+              "kind": "hidden_state",
+              "where": "案 F の summary『newPage で CDP の Profiler を始め』と ui-harness.mjs:215〜237（newPage が goto してから頁を返す）、作り手の cover2.mjs",
+              "note": "頁を読んだ後に Profiler を始めると、先に組んだ関数（同じ字のまま読み直した JS も V8 の写しを使う）は枝の数を持たず、関数の回数を本体の全部の字に足す。作り手の測りは bind 96%（真は 39%）・change 99%（39%）・makeEditor 82%（76%）・trendChart 87%（81%）・bindPanel 39%（33%）と多めに出た。案の形のまま道具にすると、網の穴を『無い』と見せる"
+            }
+          ],
+          "seen": "良い所: 割る前に網の穴を数で出す、という順は正しい。通りの割合は割った前後の比べにも使える。採点の係が測り方を直して取り直すと、穴は作り手の数より大きい（bind の札の分かれ 149 のうち 29 しか通らない）ので、この案の価値は作り手の見立てより高い。悪い所: 上の減点。測る道具の数え方（いちばん内の範囲・取り出しごとの和・枝の範囲が無い関数の扱い）を事例で固める試験が案に無い。割らないので重さは減らない"
+        },
+        "G E＋F＋B＋A・C（測る・網・表・1 本ずつ割る）": {
+          "summary": "段 1: E（構文で数える門・大域の名・長い行）と F（通りの道具）を入れ、ui-all を通りつきで流して、長い関数ごとの通りを記録する。段 2: 通りの低い段に評価関数の確かめを足す（bindPanel・mount・makeEditor の save）。段 3: B（TPA.delegate）で bind を表にする。段 4: A・C で残りを 1 本ずつ割る（純粋な所は外へ出して node の試験、受け手は段ごとの関数）。1 本ごとに、割る前後で ui-check の全部の状態の画素（ui-diff --tol 0）と、その関数を通る評価関数と、通りの割合が同じであることを確かめる。long_fn_js を 0 にし、基準を下げる",
+          "changes": [
+            "E・F・B の全部",
+            "A・C の 7 本"
+          ],
+          "reduces": "150 行を超える関数 8 → 0（包みを除く）。数え違いを直す。網の穴を埋めてから割る",
+          "keeps": "画面の見た目と働き・index.html（焼き直し無し）",
+          "risk": "中。差分が大きい（7 ファイル＋道具）。段ごとに commit を分け、各 commit で check-all --fast を通す",
+          "score": {
+            "order": 9,
+            "chunk": 8,
+            "hierarchy": 8,
+            "visual": 8,
+            "steps": 6,
+            "effortless": 7,
+            "intuitive": 7,
+            "form": 8,
+            "place": 8,
+            "layout": 6,
+            "tone": 7
+          },
+          "minus": [
+            {
+              "kind": "hidden_state",
+              "where": "案 G の reduces『150 行を超える関数 8 → 0』と案 A の summary『makeEditor 自体は中の関数の並びで 150 行を超えたまま』",
+              "note": "G は A・C で makeEditor も 0 にすると言うが、A は残ると書き、C を当てても約 436 行。makeEditor を 150 未満にする手（部品の中をさらに部品に分ける）が案に無く、目標と手が合っていない"
+            },
+            {
+              "kind": "hidden_state",
+              "where": "案 G の段 2『通りの低い段に評価関数の確かめを足す（bindPanel・mount・makeEditor の save）』と 採点の係が取り直した通り（scratchpad の eval/cover3.mjs・cover-walk3.json。Profiler を始めた後に static/js の字の末尾に注を足して頁を読み直し、どの取り出しにも枝の範囲がある形）",
+              "note": "段 2 の的は作り手の多めの通りで選んでいる。測り直すと最も穴の大きいのは bind（39%。札の分かれ 120 が通らない）で、B で表にする所そのもの。段 2 の的に bind が入っていない"
+            }
+          ],
+          "seen": "良い所: 順序がいちばん良い（数え方を直す → 網の穴を測る → 穴を埋める → 割る → 前後を画素・評価関数・通りで比べる）。B で共通の部品を作り、ほかのファイルの同じ並びにも次から当てられる。index.html を替えないので焼いた本は古くならない（books.json の元に static/js は無い。採点の係が確かめた）。1 本ごとに commit を分けて check-all --fast を通す計画も決まりに合う。悪い所: 上の 2 つの減点（目標と手のずれ・網の的のずれ）。差分が 7 ファイル＋道具と大きく、B の条件の種類の割れ（B の減点）もそのまま持ち込む。ui-diff --tol 0 と ui-check の 198 の状態は、bind の分かれの 2 割しか通らないので、それだけでは『同じ』の証しにならない"
+        }
+      }
+    }
+  ],
+  "evaluator": "採点の係（案を作った者と別のエージェント）。2026-12-06・取り出し 46f6003（6e2f13e の merge の後に ui-harness の viewmenu の待ちを足した commit）の作業の木で、決まり 2026-11-06 の 1 回だけの採点。読んだ所: CLAUDE.md の『改良するときは…』の節、ui_score.py の冒頭、2026-12-js.json の rounds[0].proposals・evaluator・evaluation・first_fixes、code-metrics.py の JS_FN・strip_code・long_functions と code_metrics.json、js-scope.mjs・js-names.mjs の頭、dashboard-editor.js:1885〜2201（bind の全部）、lotlist-rules.js:223〜728（makeEditor）、lotlist-pivot-charts.js:316〜340、explain3d.js:29〜30・87・466〜490、lotlist-columns.js:1087〜1237、ui-harness.mjs:199〜260・1852〜1870、rule-formula-check.mjs・longterm-check.mjs・pivot-model-check.mjs の読み込み、desktop/tests/baked/books.json、.github/workflows/ci.yml の node。流した物（どれも scratchpad の台本。リポジトリは替えていない）: 作り手の longfn.mjs・outline.mjs・branches.mjs・coverfn.mjs・uncov.mjs を流し直し、code-metrics の数えを同じ関数で 1 本ずつ出し直した（7 本の名と行数）。字の数え（行の詰め方・bind の条件の書き方 4 種・ほかのファイルの同じ並び）。node で explain3d.js の import を試した。通りは作り手の cover-walk2.json を枝の範囲の有無で分けて調べ（probe.mjs・blockcov.mjs・lowcov.mjs）、多めに出る訳を見つけたので、Profiler を始めた後に static/js の字の末尾に毎回ちがう注を足して頁を読み直す形（eval/cover3.mjs）で ui-check と同じ 198 の状態を本物の窓（TPA_UI_SERVER=window・desktop/target/debug/examples/ui_serve）でたどり直した（落ちた状態 0・JS の読み込み 900・dashboard-editor.js の取り出し 68 のすべてに枝の範囲）。bind の直下の札の分かれごとの通りは branchhit.mjs で数えた。台本と記録は /tmp/claude-0/-home-user-LotScope/66dc7058-7f80-52ba-b6e1-f7add4f4b2ea/scratchpad/eval/",
+  "evaluation": {
+    "verified_counts": "合う: 構文で 150 行以上の関数 42（ファイルを包む IIFE 31・window.X = (M) => {…} の作り手 3・残り 8〈makeEditor 506・bind 317・その中の change の無名 173・mount 184・buildScene 172・trendChart 162・longChart 160・bindPanel 152〉）。今の code-metrics の long_fn_js 7 と、当たる 7 本の名。bind の受け手の形（click 106 行・return する if 58・しない if 1／change 173・85・1／input 34・3・1）。makeEditor の直下の文 66・局所の名 76・let 17・中の関数 36。mount の直下の文 29・局所の名 26・let 5。trendChart・longChart の局所の名 52。bindPanel の直下の文 26・局所の名 5。名でこれらを名指す node の試験が lotlist-rules・lotlist-pivot-charts だけなこと。焼いた本の元に static/js が無い（index.html を替えなければ焼き直しは要らない）。CI の program の仕事に node 22 がある",
+    "discrepancies": [
+      "通りの割合が多めに出ていた（いちばん大きな違い）: cover2.mjs は newPage が頁を読んだ後に Profiler を始めるので、先に組んだ関数と、同じ字のまま読み直した JS（V8 の写しを使う）は枝の数を持たず、関数の回数を本体の全部の字に足していた。dashboard-editor.js の取り出し 67 のうち枝の範囲があるのは 32 で、枝の範囲がある取り出しでも bind の受け手は関数の範囲だけの物があった（probe.mjs: Cpk の欄 data-de-mlsl の枝は、枝の数のある取り出しではいつも 0、関数だけの取り出しで『通った』に数わる。ui-harness も評価関数もこの札を触らない）。字を替えて読み直して取り直すと: bind 96→39%（click 95→35・change 99→39・input 81→51）・makeEditor 82→76%・trendChart 87→81%・bindPanel 39→33%・mount 73%・buildScene 98%・longChart 92% は同じ。bind の直下の札の分かれ 149 のうち then を通るのは 29（click 12/59・change 15/86・input 2/4）。ui-harness.mjs が名指す change の札は 89 種のうち 15",
+      "B の risk の言い分: dataset.X != null と hasAttribute は同じ（札が無ければ undefined・空の札は \"\"）。違うのは真偽で見る 8 つ（空の札で落ちる）。axes の『分かれ（143）』は、直下の return する if が 146（58＋85＋3）・しない if が 3 で、計 149",
+      "C の『閉包の状態に触れない所』: operandParts・itemsHtml・groupHtml・condHtml・hitStat・rowHtml は閉包の状態（fx・computed・src・selfColumn・draft・hits）に依る。measured.shape の『局所の名を 0〜9 個しか使わない』は正しいが、0 なのは joinHtml・addButtons・calcWhy だけ",
+      "C の explain3d の試験: node でそのまま import できない（87 行の window.TPA.esc）",
+      "G の『8 → 0』は A の『makeEditor は残る』と食い違う",
+      "今の code-metrics の数えは makeEditor を 428 行と数える（構文では 506。行をまたぐテンプレートの字）。7 本が 150 を超える事は合うが、行の数は違う",
+      "行の詰め方の数は数え方で少し違う（採点の係が頭の字下げと空の行を除いて数えると makeEditor 平均 79 字・200 字超 34 行、bind 80・10、trendChart 101・17、longChart 107・20、bindPanel 62・2）。傾き（trendChart・longChart が詰まっている）は同じ。数え方を記録に書く"
+    ]
+  },
+  "first_fixes": [
+    "1. 通りの道具（F・G の段 1）は、Profiler を頁の JS を組む前に始める。今の newPage は goto してから返すので、(a) newPage に『読む前に Profiler を始める』口を足すか、(b) 始めた後に static/js の字を替えて読み直す（採点の係の eval/cover3.mjs の形。字の末尾に注を足すので位置は替わらない）。取り出しの和では、枝の範囲を持たない関数の範囲を本体の全部の字に足さない。道具の試験: 枝の範囲がある事を確かめ（無ければ落ちる）、作り物の関数（if の鎖の 1 つだけ通す）で『通らない枝が 0% と出る』事例と、写しを使う読み直しの変異で落ちる事を見る。measured.coverage を取り直した数（bind 39%・札の分かれ 29/149・makeEditor 76・trendChart 81・bindPanel 33）に直す",
+    "2. 網の的を取り直した数で選び直す: いちばん大きな穴は bind（B で表にする所そのもの）。表にする前に、(a) ui-all を通りつきで流し、評価関数 79 本を足した後の札の分かれの通りを記録する、(b) それでも通らない分かれは、表にする前後で『どの要素でどの受け手が選ばれるか』を node で突き合わせる差分の試験にする（受け手を選ぶ所を TPA.delegate の中の純粋な関数にし、dashboard-editor.js の今の if の鎖から札を全部拾い、札ごとに作った要素で前と後が同じ受け手を選ぶ事を見る）。ui-diff --tol 0 と ui-check の 198 の状態だけでは分かれの 2 割しか見ない事を記録に書く",
+    "3. TPA.delegate の条件の種類を実の形に合わせる: 『札がある（has。dataset.X != null と hasAttribute は同じ）』・『札が空でない（val。今の真偽で見る 8 つ: deEx・deEqput・deGmove・fxFold・deAdd・deX・deVis・deLtkind）』・『選び方（matches）』・『関数（x.name の正規表現など）』の 4 つと、|| の組（deRup||deRdown・eqall||ck-deq-clear・ckDeq != null || matches）。change の途中の const setOps（2021 行）は表の前へ、deCalcopen の e.stopPropagation、受け手の中の途中の return（deEomove・deLimadd）、return しない if 3 つ、input の nt と calcEdit の落ちる道を、表の外の前置き・後置きとして残す。TPA.delegate.next のような独自の約束は避け、受け手が分かれ（札・選び方）を 1 つだけ持つ形にする。並び（最初に当たった物）は表の順で保ち、同じ要素に 2 つの札が付く組を差分の試験（2）で見る",
+    "4. makeEditor の目標を決める: G の『8 → 0』は A・C の手では届かない（C を当てても約 436 行）。部品の中を部品に分ける（条件の木を描く operandParts〜rowHtml、試しの数え recount〜renderTry・refreshCounts、作り方のタブ setTab〜renderRulePane、受け手 bind・ensurePanel の字）、分けた部品の間で持つ状態を 1 つの物にして渡す形まで書くか、makeEditor を基準の例外に理由つきで残すかを、作る前に決めて記録に書く。D の全体の描き直し（render(S)）は採らない: lotlist-rules.js:478 の『入力中は組み直さない（カーソルが飛ぶ）』を守り、部分の描き直し（renderTry・paintMode・paintWrite・paintWarn・refreshCounts・renderUsage）はそのまま残す",
+    "5. C の外へ出す関数は『純粋』でなく『引数で受ける』形にする: operandParts・itemsHtml・groupHtml・condHtml・hitStat・rowHtml は ctx（fx・hasSelf・columns・labelOf・selfColumn・draft・hits）を引数で受ける。口は今の window.LotListRules・window.LotListPivotCharts に足し、大域の名を増やさない（js-names の表は --write で同じ commit に）。node の事例は、たどる状態が通らない所（groupHtml のかっこ・makeEditor の save・trendChart の通らない 2 つの分かれ）を先に入れる。explain3d.js の試験は、import の前に globalThis.window と TPA.esc の作り物を置く（採点の係の試しで三次元の部品は node で読めた）か、寸法の計算を window に依らない別の ES モジュールにする（そのときは js-names の頁の模型と index.html を替えない事を確かめる）",
+    "6. E の数え方の試験の事例: 行をまたぐテンプレートの字の中の中括弧（今の数えは makeEditor を 428 行と数える）・無名の矢印の聞き手（dashboard-editor.js:1993 の 173 行）・ファイルを包む関数の 3 つの形（(function(){…})()・window.X = (() => {…})()・window.X = (M) => {…}）を包みとして外す・.call(this) の IIFE・入れ子（bind と中の change を 2 本と数える）。基準は 7 から構文の数えの 8 へ替える（数え方を替えた事を同じ commit に書く）",
+    "7. 1 本ごとの前後の確かめに『通りが下がらない』を足す: 割った後は関数の名と位置が替わるので、ファイルごとの通った字の割合と、元の if の then ごとの通り（行の範囲を写して）で比べる。画素（ui-diff --tol 0）・その関数を通る評価関数・頁の割れ 0 と合わせて記録に書く",
+    "8. 段ごとに commit を分け、各 commit で check-all --fast を通す。版を出す前は --verify --ui と ui-all（約 30 分）を流す（CI の ui-eval で流れる本だけでは dashboard-editor の受け手の多くを通らない）"
+  ],
+  "author_corrections": [
+    "measured.coverage の通りの割合は多めに出ていた（採点の係の evaluation）。cover2.mjs は頁を読み込んだ後に Profiler を始めたので、先に組まれた関数と、同じ字のまま読み直した JS（V8 が組んだ物を使い回す）は枝ごとの回数を持たず、呼ばれた回数が本体の全部の字に足された。取り直した数: bind 39%（click 35・change 39・input 51。札の分かれ 149 のうち通るのは 29）・makeEditor 76・trendChart 81・bindPanel 33。mount・buildScene・longChart は同じ。最初の page.coverage での 0% を直した時に、数え方の検証を通らない行の 1 つの関数（bind の click）だけで済ませ、枝の範囲があるかを確かめなかった",
+    "案 B の危うさに書いた『dataset.X != null と hasAttribute の違い（空の値）』は誤り。2 つは同じ意味で、違うのは札の値を真偽で見る 8 つ（deEx・deEqput・deGmove・fxFold・deAdd・deX・deVis・deLtkind。値が空だと次の分かれへ落ちる）。分かれの数も 143 でなく 149（return する if 146 と、しない if 3）",
+    "案 C の『閉包の状態に触れない所』は誤り。operandParts・rowHtml・hitStat などは fx・computed・src・selfColumn・draft・hits を使う。閉包を使わないのは joinHtml・addButtons・calcWhy だけ。explain3d.js は window.TPA.esc に頼り、node でそのまま import できない",
+    "案 G の『8 → 0』は、案 A に書いた『makeEditor は 150 行を超えたまま』と食い違っていた。下の plan で makeEditor は理由つきの例外に決めた",
+    "今の code-metrics の long_fn_js が makeEditor を 428 行と数える事（行をまたぐテンプレートの字の中の中括弧で閉じたと見る）を測りに書いていなかった"
+  ],
+  "plan": {
+    "decided": "G に first_fixes 1〜8 を入れた形（68.1 点。合格点 80 に 11.9 点届かない。決まり 2026-11-06 で 1 位に指摘を入れて作る）",
+    "makeEditor": "理由つきの例外にする（first_fixes 4 の 2 つ目）。中は 36 の関数の並びで 17 の状態（let）を共有する部品の作り手。中を部品に割ると状態を 1 つの物で渡す書き直しになり、D の減点と同じ『入力中は組み直さない』と部分の描き直しの時機を崩す危うさが大きい。条件の木を描く所（joinHtml・operandParts・itemsHtml・groupHtml・condHtml・hitStat・rowHtml）だけは ctx を引数で受ける関数として LotListRules の口へ出し、node の事例（groupHtml のかっこなど、たどる状態が通らない所を先に）で答えを固める",
+    "shortfall_why": "点が伸びない主な理由（採点の係）: 作りの改良で画面に出ない（視覚化・直感的が低い）。網（評価関数）が bind の分かれの 2 割しか通らず、表にした前後の同じさを画面では示しきれない（node の差分の試験で補う）",
+    "steps": [
+      {
+        "n": 1,
+        "name": "E 構文で数える",
+        "do": "program/tools/js-fn-metrics.mjs（js-scope.mjs の parse）。ファイルを包む関数の 3 つの形と .call の IIFE を外し、無名・矢印・メソッド・入れ子を数える。long_fn_js（例外の表と理由つき）・long_line_js（200 字を超える行）・js_globals（js_names.json の globals の和）を code-metrics.py から呼ぶ。事例の表と変異。基準は 7 → 8（数え方を替えた事を同じ commit に）"
+      },
+      {
+        "n": 2,
+        "name": "F 通りの道具",
+        "do": "ui-harness.mjs の newPage に、読む前に Profiler を始める口（TPA_JS_COVERAGE=フォルダ）。状態ごと・読み直しの前・閉じる前に取り出して足す。枝の範囲を持たない関数は本体に足さない（数えた数を出す）。program/tools/js-coverage.mjs が関数・ファイル・行の範囲ごとの通りを出す。数え方の事例と変異"
+      },
+      {
+        "n": 3,
+        "name": "網の記録",
+        "do": "ui-all を通りつきで流し、長い関数と札の分かれの通りを記録する"
+      },
+      {
+        "n": 4,
+        "name": "B 委譲の表",
+        "do": "shared.js に TPA.delegate（条件 4 種: has・val・matches・関数と || の組。最初に当たった物。前置き・後置きは表の外）。dashboard-editor.js の bind を表に。受け手を選ぶ純粋な関数で、前の if の鎖と表が札ごとに同じ受け手を選ぶ事を node で突き合わせる（作るときの 1 回の突き合わせの記録と、表の門〈同じ条件の重なり・届かない行〉の試験）"
+      },
+      {
+        "n": 5,
+        "name": "A・C 1 本ずつ",
+        "do": "trendChart・longChart（系列を作る所を ctx で受ける関数へ）・buildScene（工程ごとの組み立て）・mount・bindPanel（受け手を段ごとに）・makeEditor の条件の木の字（ctx で受けて口へ）。1 本ごとに ui-check の画素（ui-diff --tol 0）・その画面の評価関数・通りが下がらない"
+      },
+      {
+        "n": 6,
+        "name": "版",
+        "do": "版 3.146.0。check-all --fast（段ごと）・--verify --ui と ui-all（版の前）。作った後の採点 1 回"
+      }
+    ]
+  }
+}
