@@ -56,7 +56,7 @@ try {
     let answer = update(), applied = 0;
     await page.route("**/__desktop/update", (route) => route.fulfill({ json: answer }));
     await page.route("**/__desktop/update/apply", (route) => { applied++; return route.fulfill({ json: { ok: true } }); });
-    await page.evaluate(() => { TPA.local.remove("tpa.recommend.later"); pollUpdate(); }); await sleep(800);
+    await page.evaluate(() => { TPA.local.remove("tpa.recommend.later"); TPA.app.pollUpdate(); }); await sleep(800);
 
     // ① 一覧の面のいちばん上に 1 段の帯
     const a = await look(page);
@@ -89,17 +89,17 @@ try {
     check(`④ ${tag} 「更新して開き直す」で /__desktop/update/apply へ送る`, applied === 1, { applied });
     await page.reload(); await page.waitForSelector("#llBody tr[data-i]"); await sleep(400);
     answer = update({ state: "staging", ready: null, detail: "3.13.0" });
-    await page.evaluate(() => pollUpdate()); await sleep(600);
+    await page.evaluate(() => TPA.app.pollUpdate()); await sleep(600);
     const staging = await look(page);
     check(`④ ${tag} まだ取り込んでいないときは「取り込みの様子」（開き直すと言わない）`, staging.shown && staging.buttons.includes("取り込みの様子") && !staging.buttons.includes("更新して開き直す"), staging);
 
     // ⑤ 出ない形
     answer = update({ current: "3.13.0", state: "latest", ready: null });
-    await page.evaluate(() => pollUpdate()); await sleep(600);
+    await page.evaluate(() => TPA.app.pollUpdate()); await sleep(600);
     const same = await look(page);
     check(`⑤ ${tag} この PC がもう配る版なら、帯も推奨の札も出ない`, !same.shown && !same.chipRec, same);
     answer = update({ distributed: { version: "3.13.0", previous: "3.12.0" } });
-    await page.evaluate(() => pollUpdate()); await sleep(600);
+    await page.evaluate(() => TPA.app.pollUpdate()); await sleep(600);
     const plain = await look(page);
     check(`⑤ ${tag} 推奨の札が無ければ、帯は出ず、札はこれまでの「更新あり 3.13.0」`, !plain.shown && plain.chip === "更新あり 3.13.0" && !plain.chipRec, plain);
 

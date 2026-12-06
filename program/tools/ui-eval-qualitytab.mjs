@@ -111,7 +111,7 @@ try {
     await p.click("#tabWork"); await sleep(2500); g.push(["実績", await geo(p)]);
     const ct2 = await p.evaluate(`(() => { const C = ${CONTRAST}; const l = document.querySelector("#llEquipBar .eq-lab"); return l ? Math.min(C.ratio(getComputedStyle(l).color, "rgb(28, 53, 80)"), C.ratio(getComputedStyle(l).color, "rgb(43, 95, 121)")) : 0; })()`);
     check(`⑦ ${tag} 作業実績の 2 段目の「設備」の字も 4.5 以上（${ct2.toFixed(2)}）`, ct2 >= 4.5, ct2);
-    await p.evaluate(() => showScreen("src:sch")); await sleep(2500); g.push(["スケジュール", await geo(p)]);
+    await p.evaluate(() => TPA.app.showScreen("src:sch")); await sleep(2500); g.push(["スケジュール", await geo(p)]);
     const base = g[0][1];
     // スケジュールは一覧の面の頭に数の札の段（llSched）があるので、絞り込みの段は比べず、2 段目と一覧の面の位置だけを比べる
     check(`⑥ ${tag} 画面を替えても 2 段目の高さ・一覧の面・絞り込みの段の位置が同じ（跳ねない）`,
@@ -187,7 +187,7 @@ try {
       const t5 = await tabs(p);
       check("④ 「品質」へ戻すと #tabList が「品質」・グループの別のタブは無い", t5.find((t) => t.id === "tabList").t === "品質" && !t5.some((t) => t.s === "grp:品質"), t5);
       // ⑨ タブの権限（品質データを出さない人）
-      await p.evaluate(() => { state.me = { ...(state.me || {}), hiddenTabs: ["lot"] }; document.dispatchEvent(new CustomEvent("tpa:sources-changed")); }); await sleep(1500);
+      await p.evaluate(() => { TPA.app.state.me = { ...(TPA.app.state.me || {}), hiddenTabs: ["lot"] }; document.dispatchEvent(new CustomEvent("tpa:sources-changed")); }); await sleep(1500);
       const t9 = await tabs(p);
       await p.click('.screen-tabs [data-screen="grp:品質"]').catch(() => {}); await sleep(1800);
       const c9 = await chips(p);

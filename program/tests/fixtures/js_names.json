@@ -1,0 +1,785 @@
+{
+ "about": "",
+ "table": {
+  "pages": {
+   "index": {
+    "order": [
+     "index.html#1",
+     "index.html#2",
+     "index.html#3",
+     "index.html#4",
+     "shared.js",
+     "unsaved.js",
+     "value-filter.js",
+     "list-formula.js",
+     "conversions.js",
+     "formula-builder.js",
+     "lotlist-rules.js",
+     "lotlist-columns.js",
+     "card-form.js",
+     "lotlist-card.js",
+     "lotlist-slicer.js",
+     "lotlist-marks.js",
+     "lotlist-profile.js",
+     "lotlist-formats.js",
+     "lotlist-work.js",
+     "lotlist-schedule.js",
+     "lotdsp-url.js",
+     "xlsx-writer.js",
+     "lotlist-export.js",
+     "num-format.js",
+     "lotlist-pivot-charts.js",
+     "pivot-dnd.js",
+     "pivot-calc.js",
+     "lotlist-pivot.js",
+     "lotlist-active.js",
+     "virtual-rows.js",
+     "json-expand.js",
+     "lotlist.js",
+     "dashboard-style.js",
+     "dashboard-panels.js",
+     "dashboard-ops.js",
+     "dashboard-filter.js",
+     "dashboard-slicer.js",
+     "dashboard-editor.js",
+     "dashboard.js",
+     "hardcopy.js",
+     "app.js",
+     "pathpick.js",
+     "master-join.js",
+     "master-sources.js",
+     "master-tabaccess.js",
+     "master-conv.js",
+     "master.js",
+     "dashboard-drill.js",
+     "desktop/src/selftest.js"
+    ],
+    "late_forward": 11,
+    "globals": {},
+    "names": {
+     "CardForm": [
+      "card-form.js"
+     ],
+     "Conversions": [
+      "conversions.js"
+     ],
+     "DashDrill": [
+      "dashboard-drill.js"
+     ],
+     "DashDrillHost": [
+      "dashboard.js"
+     ],
+     "DashEditor": [
+      "dashboard-editor.js"
+     ],
+     "DashFilter": [
+      "dashboard-filter.js"
+     ],
+     "DashOps": [
+      "dashboard-ops.js"
+     ],
+     "DashPanels": [
+      "dashboard-panels.js"
+     ],
+     "DashSlicer": [
+      "dashboard-slicer.js"
+     ],
+     "DashStyle": [
+      "dashboard-style.js"
+     ],
+     "Dashboard": [
+      "dashboard.js"
+     ],
+     "EXPLAIN3D_URL": [
+      "index.html#1"
+     ],
+     "FormulaBuilder": [
+      "formula-builder.js"
+     ],
+     "Hardcopy": [
+      "hardcopy.js"
+     ],
+     "JsonExpand": [
+      "json-expand.js"
+     ],
+     "LotDspReport": [
+      "lotdsp-url.js"
+     ],
+     "LotDspUrl": [
+      "lotdsp-url.js"
+     ],
+     "LotList": [
+      "lotlist.js"
+     ],
+     "LotListActive": [
+      "lotlist-active.js"
+     ],
+     "LotListCard": [
+      "lotlist-card.js"
+     ],
+     "LotListColumns": [
+      "lotlist-columns.js"
+     ],
+     "LotListExport": [
+      "lotlist-export.js"
+     ],
+     "LotListFormats": [
+      "lotlist-formats.js"
+     ],
+     "LotListMarks": [
+      "lotlist-marks.js"
+     ],
+     "LotListPivot": [
+      "lotlist-pivot.js"
+     ],
+     "LotListPivotCharts": [
+      "lotlist-pivot-charts.js"
+     ],
+     "LotListProfile": [
+      "lotlist-profile.js"
+     ],
+     "LotListRules": [
+      "lotlist-rules.js"
+     ],
+     "LotListSchedule": [
+      "lotlist-schedule.js"
+     ],
+     "LotListSlicer": [
+      "lotlist-slicer.js"
+     ],
+     "LotListViews": [
+      "lotlist-formats.js"
+     ],
+     "LotListWork": [
+      "lotlist-work.js"
+     ],
+     "MasterConv": [
+      "master-conv.js"
+     ],
+     "MasterJoin": [
+      "master-join.js"
+     ],
+     "MasterSources": [
+      "master-sources.js"
+     ],
+     "MasterTabAccess": [
+      "master-tabaccess.js"
+     ],
+     "NumFormat": [
+      "num-format.js"
+     ],
+     "PivotCalc": [
+      "pivot-calc.js"
+     ],
+     "PivotDnd": [
+      "pivot-dnd.js"
+     ],
+     "TPA": [
+      "shared.js"
+     ],
+     "TPA_CONVERSIONS": [
+      "index.html#4"
+     ],
+     "TPA_UI_PROFILE": [
+      "index.html#3",
+      "lotlist-profile.js",
+      "lotlist.js"
+     ],
+     "TPA_UI_STATE": [
+      "index.html#2"
+     ],
+     "ValueFilter": [
+      "value-filter.js"
+     ],
+     "VirtualRows": [
+      "virtual-rows.js"
+     ],
+     "WL": [
+      "list-formula.js"
+     ],
+     "XlsxWriter": [
+      "xlsx-writer.js"
+     ],
+     "__tpaErrors": [
+      "desktop/src/main.rs"
+     ],
+     "__tpaQuitting": [
+      "lotlist-profile.js",
+      "app.js"
+     ],
+     "openMasterAt": [
+      "master.js"
+     ]
+    },
+    "tpa": {
+     "$": [
+      "shared.js"
+     ],
+     "$$": [
+      "shared.js"
+     ],
+     "FILTER_OPS": [
+      "shared.js"
+     ],
+     "REL_UNIT": [
+      "shared.js"
+     ],
+     "TEXT_OPS": [
+      "shared.js"
+     ],
+     "afterIme": [
+      "shared.js"
+     ],
+     "app": [
+      "app.js"
+     ],
+     "clone": [
+      "shared.js"
+     ],
+     "composing": [
+      "shared.js"
+     ],
+     "condLabel": [
+      "shared.js"
+     ],
+     "confirmBox": [
+      "shared.js"
+     ],
+     "dismissable": [
+      "shared.js"
+     ],
+     "download": [
+      "shared.js"
+     ],
+     "dragSort": [
+      "shared.js"
+     ],
+     "esc": [
+      "shared.js"
+     ],
+     "floatPanel": [
+      "shared.js"
+     ],
+     "grid": [
+      "shared.js"
+     ],
+     "inText": [
+      "shared.js"
+     ],
+     "json": [
+      "shared.js"
+     ],
+     "keepSize": [
+      "shared.js"
+     ],
+     "layer": [
+      "shared.js"
+     ],
+     "local": [
+      "shared.js"
+     ],
+     "me": [
+      "app.js",
+      "master.js"
+     ],
+     "menu": [
+      "shared.js"
+     ],
+     "moveKey": [
+      "shared.js"
+     ],
+     "noValueOp": [
+      "shared.js"
+     ],
+     "numWarnTag": [
+      "shared.js"
+     ],
+     "onText": [
+      "shared.js"
+     ],
+     "onTextIn": [
+      "shared.js"
+     ],
+     "opLabel": [
+      "shared.js"
+     ],
+     "opOptions": [
+      "shared.js"
+     ],
+     "opShort": [
+      "shared.js"
+     ],
+     "openSkip": [
+      "shared.js"
+     ],
+     "pad2": [
+      "shared.js"
+     ],
+     "pathPick": [
+      "pathpick.js"
+     ],
+     "pathTidy": [
+      "pathpick.js"
+     ],
+     "pickJson": [
+      "shared.js"
+     ],
+     "placeAt": [
+      "shared.js"
+     ],
+     "placeBelow": [
+      "shared.js"
+     ],
+     "relText": [
+      "shared.js"
+     ],
+     "roleKey": [
+      "shared.js"
+     ],
+     "saveJson": [
+      "shared.js"
+     ],
+     "saveUiState": [
+      "shared.js"
+     ],
+     "scope": [
+      "shared.js"
+     ],
+     "session": [
+      "shared.js"
+     ],
+     "setPlace": [
+      "shared.js"
+     ],
+     "skipDelete": [
+      "shared.js"
+     ],
+     "skipNote": [
+      "shared.js"
+     ],
+     "skipRoute": [
+      "shared.js"
+     ],
+     "skipWhat": [
+      "shared.js"
+     ],
+     "skipWhere": [
+      "shared.js"
+     ],
+     "sortable": [
+      "shared.js"
+     ],
+     "textWidth": [
+      "shared.js"
+     ],
+     "toast": [
+      "shared.js"
+     ],
+     "toastClear": [
+      "shared.js"
+     ],
+     "unsaved": [
+      "unsaved.js"
+     ],
+     "waiting": [
+      "shared.js"
+     ],
+     "wild": [
+      "shared.js"
+     ]
+    }
+   },
+   "lotdsp_link": {
+    "order": [
+     "shared.js",
+     "lotdsp-link.js"
+    ],
+    "late_forward": 0,
+    "globals": {},
+    "names": {
+     "TPA": [
+      "shared.js"
+     ]
+    },
+    "tpa": {
+     "$": [
+      "shared.js"
+     ],
+     "$$": [
+      "shared.js"
+     ],
+     "FILTER_OPS": [
+      "shared.js"
+     ],
+     "REL_UNIT": [
+      "shared.js"
+     ],
+     "TEXT_OPS": [
+      "shared.js"
+     ],
+     "afterIme": [
+      "shared.js"
+     ],
+     "clone": [
+      "shared.js"
+     ],
+     "composing": [
+      "shared.js"
+     ],
+     "condLabel": [
+      "shared.js"
+     ],
+     "confirmBox": [
+      "shared.js"
+     ],
+     "dismissable": [
+      "shared.js"
+     ],
+     "download": [
+      "shared.js"
+     ],
+     "dragSort": [
+      "shared.js"
+     ],
+     "esc": [
+      "shared.js"
+     ],
+     "floatPanel": [
+      "shared.js"
+     ],
+     "grid": [
+      "shared.js"
+     ],
+     "inText": [
+      "shared.js"
+     ],
+     "json": [
+      "shared.js"
+     ],
+     "keepSize": [
+      "shared.js"
+     ],
+     "layer": [
+      "shared.js"
+     ],
+     "local": [
+      "shared.js"
+     ],
+     "menu": [
+      "shared.js"
+     ],
+     "moveKey": [
+      "shared.js"
+     ],
+     "noValueOp": [
+      "shared.js"
+     ],
+     "numWarnTag": [
+      "shared.js"
+     ],
+     "onText": [
+      "shared.js"
+     ],
+     "onTextIn": [
+      "shared.js"
+     ],
+     "opLabel": [
+      "shared.js"
+     ],
+     "opOptions": [
+      "shared.js"
+     ],
+     "opShort": [
+      "shared.js"
+     ],
+     "openSkip": [
+      "shared.js"
+     ],
+     "pad2": [
+      "shared.js"
+     ],
+     "pickJson": [
+      "shared.js"
+     ],
+     "placeAt": [
+      "shared.js"
+     ],
+     "placeBelow": [
+      "shared.js"
+     ],
+     "relText": [
+      "shared.js"
+     ],
+     "roleKey": [
+      "shared.js"
+     ],
+     "saveJson": [
+      "shared.js"
+     ],
+     "saveUiState": [
+      "shared.js"
+     ],
+     "scope": [
+      "shared.js"
+     ],
+     "session": [
+      "shared.js"
+     ],
+     "setPlace": [
+      "shared.js"
+     ],
+     "skipDelete": [
+      "shared.js"
+     ],
+     "skipNote": [
+      "shared.js"
+     ],
+     "skipRoute": [
+      "shared.js"
+     ],
+     "skipWhat": [
+      "shared.js"
+     ],
+     "skipWhere": [
+      "shared.js"
+     ],
+     "sortable": [
+      "shared.js"
+     ],
+     "textWidth": [
+      "shared.js"
+     ],
+     "toast": [
+      "shared.js"
+     ],
+     "toastClear": [
+      "shared.js"
+     ],
+     "waiting": [
+      "shared.js"
+     ],
+     "wild": [
+      "shared.js"
+     ]
+    }
+   },
+   "splash": {
+    "order": [
+     "index.html#1"
+    ],
+    "late_forward": 0,
+    "globals": {},
+    "names": {
+     "splash": [
+      "index.html#1"
+     ]
+    },
+    "tpa": {}
+   }
+  },
+  "modules": {
+   "explain3d.js": {
+    "exports": [
+     "earlierOffs",
+     "focusTo",
+     "mount",
+     "pause",
+     "show",
+     "windingOf"
+    ],
+    "used": [
+     "focusTo",
+     "mount",
+     "pause",
+     "show"
+    ]
+   }
+  },
+  "tools": {
+   "Conversions": [
+    "ui-eval-convcols.mjs",
+    "ui-harness.mjs"
+   ],
+   "DashDrill": [
+    "ui-eval-drill.mjs",
+    "ui-eval-longterm.mjs",
+    "ui-harness.mjs"
+   ],
+   "DashEditor": [
+    "ui-eval-calcpivot.mjs",
+    "ui-eval-dasheq.mjs",
+    "ui-eval-longterm.mjs"
+   ],
+   "DashFilter": [
+    "ui-eval-ime.mjs",
+    "ui-harness.mjs"
+   ],
+   "DashOps": [
+    "ui-eval-dashboard.mjs"
+   ],
+   "DashStyle": [
+    "ui-eval-dashstyle.mjs"
+   ],
+   "Dashboard": [
+    "ui-eval-abcrank.mjs",
+    "ui-eval-capacity.mjs",
+    "ui-eval-dash8.mjs",
+    "ui-eval-dashboard-more.mjs",
+    "ui-eval-dashboard.mjs",
+    "ui-eval-dashbuild.mjs",
+    "ui-eval-dashcalc.mjs",
+    "ui-eval-dasheq.mjs",
+    "ui-eval-dashflow.mjs",
+    "ui-eval-dashfmt.mjs",
+    "ui-eval-dashlink.mjs",
+    "ui-eval-dashopscol.mjs",
+    "ui-eval-dashperiod.mjs",
+    "ui-eval-dashsave.mjs",
+    "ui-eval-dashscroll.mjs",
+    "ui-eval-dashslice.mjs",
+    "ui-eval-dashstyle.mjs",
+    "ui-eval-dashunit.mjs",
+    "ui-eval-dashwait.mjs",
+    "ui-eval-drill.mjs",
+    "ui-eval-dslicer.mjs",
+    "ui-eval-json.mjs",
+    "ui-eval-kpimeta.mjs",
+    "ui-eval-longterm.mjs",
+    "ui-eval-pivotdnd.mjs",
+    "ui-eval-unsaved.mjs",
+    "ui-eval-waterfall.mjs",
+    "ui-harness.mjs"
+   ],
+   "Hardcopy": [
+    "ui-eval-dashlink.mjs"
+   ],
+   "LotList": [
+    "ui-eval-allrows.mjs",
+    "ui-eval-drill.mjs",
+    "ui-eval-formats.mjs",
+    "ui-eval-viewpreset.mjs",
+    "ui-eval-virtual.mjs",
+    "ui-harness.mjs"
+   ],
+   "LotListCard": [
+    "ui-eval-allrows.mjs",
+    "ui-eval-virtual.mjs"
+   ],
+   "LotListColumns": [
+    "ui-eval-calcpivot.mjs",
+    "ui-eval-dashopscol.mjs",
+    "ui-eval-readcol.mjs",
+    "ui-eval-viewpreset.mjs",
+    "ui-harness.mjs"
+   ],
+   "LotListPivot": [
+    "ui-eval-calcpivot.mjs",
+    "ui-eval-pivot-charts.mjs",
+    "ui-eval-pivot-month.mjs",
+    "ui-eval-pivot.mjs",
+    "ui-eval-pivotdnd.mjs",
+    "ui-eval-waterfall.mjs"
+   ],
+   "LotListPivotCharts": [
+    "ui-eval-dashboard.mjs",
+    "ui-eval-labels.mjs",
+    "ui-eval-pivot-charts.mjs"
+   ],
+   "LotListRules": [
+    "ui-eval-colmenu.mjs",
+    "ui-eval-readcol.mjs",
+    "ui-eval-viewpreset.mjs"
+   ],
+   "LotListSlicer": [
+    "ui-eval-slicer-tools.mjs",
+    "ui-eval-sortview.mjs",
+    "ui-eval-timeline.mjs"
+   ],
+   "LotListViews": [
+    "ui-eval-viewpreset.mjs",
+    "ui-harness.mjs"
+   ],
+   "TPA": [
+    "ui-eval-abcrank.mjs",
+    "ui-eval-calcpivot.mjs",
+    "ui-eval-capacity.mjs",
+    "ui-eval-cardform.mjs",
+    "ui-eval-colfilter.mjs",
+    "ui-eval-colsort.mjs",
+    "ui-eval-convio.mjs",
+    "ui-eval-dash8.mjs",
+    "ui-eval-dashboard-more.mjs",
+    "ui-eval-dashflow.mjs",
+    "ui-eval-dashsave.mjs",
+    "ui-eval-dashslice.mjs",
+    "ui-eval-drill.mjs",
+    "ui-eval-dslicer.mjs",
+    "ui-eval-excel.mjs",
+    "ui-eval-formats.mjs",
+    "ui-eval-json.mjs",
+    "ui-eval-marks.mjs",
+    "ui-eval-pivot.mjs",
+    "ui-eval-profile.mjs",
+    "ui-eval-qualitygroup.mjs",
+    "ui-eval-qualitytab.mjs",
+    "ui-eval-readcol.mjs",
+    "ui-eval-recommend.mjs",
+    "ui-eval-reopen.mjs",
+    "ui-eval-schedule.mjs",
+    "ui-eval-skiprows.mjs",
+    "ui-eval-slicer-tools.mjs",
+    "ui-eval-slicer.mjs",
+    "ui-eval-sortview.mjs",
+    "ui-eval-tabs.mjs",
+    "ui-eval-timeline.mjs",
+    "ui-eval-unsaved.mjs",
+    "ui-eval-viewpreset.mjs",
+    "ui-eval-virtual.mjs",
+    "ui-eval-waterfall.mjs",
+    "ui-eval-worklog-heal.mjs",
+    "ui-harness.mjs"
+   ],
+   "TPA.app.SCREENS": [
+    "ui-eval-qualitygroup.mjs"
+   ],
+   "TPA.app.importLotdspHtml": [
+    "ui-harness.mjs"
+   ],
+   "TPA.app.pollUpdate": [
+    "ui-eval-recommend.mjs",
+    "ui-harness.mjs"
+   ],
+   "TPA.app.showScreen": [
+    "ui-eval-calcpivot.mjs",
+    "ui-eval-drill.mjs",
+    "ui-eval-qualitytab.mjs",
+    "ui-eval-unsaved.mjs",
+    "ui-eval-viewpreset.mjs",
+    "ui-harness.mjs"
+   ],
+   "TPA.app.state": [
+    "ui-eval-drill.mjs",
+    "ui-eval-marks.mjs",
+    "ui-eval-qualitygroup.mjs",
+    "ui-eval-qualitytab.mjs",
+    "ui-eval-unsaved.mjs"
+   ],
+   "TPA_UI_PROFILE": [
+    "ui-eval-sortview.mjs"
+   ],
+   "TPA_UI_STATE": [
+    "ui-eval-xss.mjs"
+   ],
+   "WL": [
+    "ui-eval-colsort.mjs",
+    "ui-eval-formula.mjs"
+   ],
+   "openMasterAt": [
+    "ui-eval-skiprows.mjs"
+   ],
+   "splash": [
+    "ui-harness.mjs"
+   ]
+  }
+ }
+}

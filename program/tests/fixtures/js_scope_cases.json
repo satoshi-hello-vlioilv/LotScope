@@ -1,0 +1,501 @@
+{
+ "about": "js-scope.mjs（画面の JS のスコープを解く部品）の事例の表（版 3.145.0。採点「画面の JS の作り」2026-12-js.json の first_fixes 2）。人が言語の決まりから書いた答え。free は typeof の後ろでない自由な名（重ねず並べる）、typeof は typeof の後ろだけの自由な名、late は名ごとの『関数の中で使うか』、chains は window の別名から始まる鎖。node program/tools/js-names.mjs --scope-cases が流す（tests/test_js_names.py）",
+ "cases": [
+  {
+   "why": "var と関数の宣言は巻き上がる",
+   "code": "f(); function f() { return x; } var x;",
+   "free": []
+  },
+  {
+   "why": "頭の let は前の行の関数の中から見える（TDZ は実行の決まりで、名は宣言されている）",
+   "code": "{ g(); } let g = () => 1;",
+   "free": []
+  },
+  {
+   "why": "ブロックの let・const・class はブロックの中で見える",
+   "code": "{ let bl = 1; const bc = 2; class BK {} bl + bc; new BK(); }",
+   "free": []
+  },
+  {
+   "why": "ブロックの let は外から見えない",
+   "code": "{ let a = 1; } a;",
+   "free": [
+    "a"
+   ]
+  },
+  {
+   "why": "分割代入: 既定値・計算した鍵・右辺は参照、受ける名は宣言",
+   "code": "const { p = q, [k]: r } = o; p; r;",
+   "free": [
+    "k",
+    "o",
+    "q"
+   ]
+  },
+  {
+   "why": "名前付きのクラス式の名は中で見える",
+   "code": "const C = class D { m() { return D; } };",
+   "free": []
+  },
+  {
+   "why": "名前付きのクラス式の名は外から見えない",
+   "code": "const C2 = class D2 {}; D2;",
+   "free": [
+    "D2"
+   ]
+  },
+  {
+   "why": "クラスの宣言: 親・static の欄・private",
+   "code": "class E extends F { static s = G; #p = 1; m() { return this.#p; } } new E();",
+   "free": [
+    "F",
+    "G"
+   ]
+  },
+  {
+   "why": "catch の引数（分割代入も）は catch の中で見える",
+   "code": "try { t(); } catch ({ message: em }) { em; } try {} catch (e2) { e2; }",
+   "free": [
+    "t"
+   ]
+  },
+  {
+   "why": "catch の引数は外から見えない",
+   "code": "try {} catch (e3) {} e3;",
+   "free": [
+    "e3"
+   ]
+  },
+  {
+   "why": "名前付きの関数式の名は中で見える",
+   "code": "const h = function k() { return k; };",
+   "free": []
+  },
+  {
+   "why": "名前付きの関数式の名は外から見えない",
+   "code": "const h2 = function k2() {}; k2;",
+   "free": [
+    "k2"
+   ]
+  },
+  {
+   "why": "既定の引数は前の引数と外の名を見る",
+   "code": "function f2(a, b = a + c) { return b; }",
+   "free": [
+    "c"
+   ]
+  },
+  {
+   "why": "版 3.144.0 の moveTo の割れの形: 分割代入の引数に無い名を使う",
+   "code": "function mv(name, { focus = true } = {}) { use(name, opts, focus); }",
+   "free": [
+    "opts",
+    "use"
+   ]
+  },
+  {
+   "why": "for の let は for の中で見える",
+   "code": "for (let i = 0; i < n; i++) { i; }",
+   "free": [
+    "n"
+   ]
+  },
+  {
+   "why": "for の let は外から見えない",
+   "code": "for (let j = 0; j < 1; j++) {} j;",
+   "free": [
+    "j"
+   ]
+  },
+  {
+   "why": "for…of の分割代入",
+   "code": "for (const [k2, v2] of es) k2 + v2;",
+   "free": [
+    "es"
+   ]
+  },
+  {
+   "why": "switch の let は switch の中で見える",
+   "code": "switch (x) { case 1: let y = 2; break; default: y; }",
+   "free": [
+    "x"
+   ]
+  },
+  {
+   "why": "switch の let は外から見えない",
+   "code": "switch (1) { case 1: let y3 = 2; } y3;",
+   "free": [
+    "y3"
+   ]
+  },
+  {
+   "why": "ラベルは名でない",
+   "code": "lab: for (;;) { break lab; }",
+   "free": []
+  },
+  {
+   "why": "物の鍵と属性は名でない。省いた書き方の値は名",
+   "code": "({ a: b, c }).d; e.f;",
+   "free": [
+    "b",
+    "c",
+    "e"
+   ]
+  },
+  {
+   "why": "typeof の後ろの名だけを分ける（属性の前は普通の参照）",
+   "code": "typeof zz; typeof yy.q;",
+   "free": [
+    "yy"
+   ],
+   "typeof": [
+    "zz"
+   ]
+  },
+  {
+   "why": "矢印の関数は arguments を持たない。ふつうの関数は持つ",
+   "code": "const fa = () => arguments; function fb() { return arguments; }",
+   "free": [
+    "arguments"
+   ]
+  },
+  {
+   "why": "宣言の無い名への代入（暗黙の大域）",
+   "code": "w = 1; w2 += 1; w3++;",
+   "free": [
+    "w",
+    "w2",
+    "w3"
+   ]
+  },
+  {
+   "why": "すぐ呼ぶ関数の本体は読み込み時、宣言した関数の中は遅い",
+   "code": "(function () { A; })(); (() => { A2; })(); function z() { B; }",
+   "free": [
+    "A",
+    "A2",
+    "B"
+   ],
+   "late": {
+    "A": false,
+    "A2": false,
+    "B": true
+   }
+  },
+  {
+   "why": "UMD の root は window の別名",
+   "code": "(function (root) { root.Q = 1; })(typeof window !== \"undefined\" ? window : globalThis);",
+   "free": [
+    "globalThis",
+    "window"
+   ],
+   "typeof": [],
+   "chains": [
+    {
+     "base": "root",
+     "path": [
+      "Q"
+     ],
+     "write": true,
+     "alias": "window",
+     "late": false
+    }
+   ]
+  },
+  {
+   "why": "static ブロックの let はその中だけ",
+   "code": "class S { static { let t = 1; t; u; } }",
+   "free": [
+    "u"
+   ]
+  },
+  {
+   "why": "?. と計算した鍵",
+   "code": "o2?.[k2]?.m(n2);",
+   "free": [
+    "k2",
+    "n2",
+    "o2"
+   ]
+  },
+  {
+   "why": "字の型の中の式とタグ",
+   "code": "tag`${v1} と ${v2.w}`;",
+   "free": [
+    "tag",
+    "v1",
+    "v2"
+   ]
+  },
+  {
+   "why": "ゲッター・計算した名のメソッド",
+   "code": "({ get g1() { return h1; }, [i1]() {} });",
+   "free": [
+    "h1",
+    "i1"
+   ]
+  },
+  {
+   "why": "分割代入の代入（宣言でない）",
+   "code": "({ a2, b: [c2] } = d2);",
+   "free": [
+    "a2",
+    "c2",
+    "d2"
+   ]
+  },
+  {
+   "why": "引数が外の名を隠す",
+   "code": "const s1 = 1; function f3(s1) { return () => s1 + t1; }",
+   "free": [
+    "t1"
+   ]
+  },
+  {
+   "why": "new.target は名でない",
+   "code": "function f4() { return new.target; }",
+   "free": []
+  },
+  {
+   "why": "ブロックの中の var は関数へ巻き上がる",
+   "code": "function f5() { { var vv = 1; } return vv; }",
+   "free": []
+  },
+  {
+   "why": "鎖: window.TPA.app.x を書く・読む・呼ぶ",
+   "code": "window.TPA.app = {}; TPA.local.get(k3);",
+   "free": [
+    "TPA",
+    "k3",
+    "window"
+   ],
+   "chains": [
+    {
+     "base": "window",
+     "path": [
+      "TPA",
+      "app"
+     ],
+     "write": true,
+     "alias": null,
+     "late": false
+    },
+    {
+     "base": "TPA",
+     "path": [
+      "local",
+      "get"
+     ],
+     "write": false,
+     "alias": null,
+     "late": false
+    }
+   ]
+  },
+  {
+   "why": "局所の物の属性は鎖に出さない",
+   "code": "function f6() { const o = {}; o.a = 1; return o.a; }",
+   "free": [],
+   "chains": []
+  },
+  {
+   "why": "計算した鍵で終わる鎖は、鍵の前までを読む物と見る（書いても置く物でない）",
+   "code": "TPA.app.SCREENS[k4].tab; TPA.app.state[k5] = 1;",
+   "free": [
+    "TPA",
+    "k4",
+    "k5"
+   ],
+   "chains": [
+    {
+     "base": "TPA",
+     "path": [
+      "app",
+      "SCREENS"
+     ],
+     "write": false,
+     "alias": null,
+     "late": false
+    },
+    {
+     "base": "TPA",
+     "path": [
+      "app",
+      "state"
+     ],
+     "write": false,
+     "alias": null,
+     "late": false
+    }
+   ]
+  },
+  {
+   "why": "既定の引数の式は、本体の var・let を見ない（引数の段と本体の段は別）",
+   "code": "function f7(a = v7, b = w7) { var v7; let w7; return a + b + v7 + w7; }",
+   "free": [
+    "v7",
+    "w7"
+   ]
+  },
+  {
+   "why": "本体の var が引数と同じ名なら同じ物（UMD の root の別名は消えない）",
+   "code": "(function (root) { var root; root.Q2 = 1; })(window);",
+   "free": [
+    "window"
+   ],
+   "chains": [
+    {
+     "base": "root",
+     "path": [
+      "Q2"
+     ],
+     "write": true,
+     "alias": "window",
+     "late": false
+    }
+   ]
+  },
+  {
+   "why": "読み込み時に走る所: class の static ブロックと static の欄・.call の IIFE・読み込み時の forEach の呼び返し。ふつうの欄・メソッド・関数の中の forEach は遅い",
+   "code": "class K1 { static { S1; } static f = S2; g = S3; m() { S4; } } (function () { S5; }).call(this); [1].forEach(() => S6); function z2() { [1].forEach(() => S7); }",
+   "free": [
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "S5",
+    "S6",
+    "S7"
+   ],
+   "late": {
+    "S1": false,
+    "S2": false,
+    "S3": true,
+    "S4": true,
+    "S5": false,
+    "S6": false,
+    "S7": true
+   }
+  },
+  {
+   "why": "window の別の読み方: globalThis・self・字の鍵 window[\"X\"]・分割代入 const { X } = window・\"X\" in window（無いときの枝）",
+   "code": "globalThis.G1; self.G2; window[\"G3\"]; const { G4, G5: g5 } = window; \"G7\" in window;",
+   "free": [
+    "globalThis",
+    "self",
+    "window"
+   ],
+   "chains": [
+    {
+     "base": "globalThis",
+     "path": [
+      "G1"
+     ],
+     "write": false,
+     "alias": "window",
+     "late": false
+    },
+    {
+     "base": "self",
+     "path": [
+      "G2"
+     ],
+     "write": false,
+     "alias": "window",
+     "late": false
+    },
+    {
+     "base": "window",
+     "path": [
+      "G3"
+     ],
+     "write": false,
+     "alias": null,
+     "late": false
+    },
+    {
+     "base": "window",
+     "path": [
+      "G4"
+     ],
+     "write": false,
+     "alias": null,
+     "late": false
+    },
+    {
+     "base": "window",
+     "path": [
+      "G5"
+     ],
+     "write": false,
+     "alias": null,
+     "late": false
+    },
+    {
+     "base": "window",
+     "path": [
+      "G7"
+     ],
+     "write": false,
+     "alias": null,
+     "late": false
+    }
+   ]
+  },
+  {
+   "why": "別名: const w = window は宣言より前の行の関数の中からも効く。const T = TPA・const { t2 } = TPA.app も鎖に出す",
+   "code": "function u() { w.G6; } const w = window; const T = TPA; T.t1; const { t2 } = TPA.app;",
+   "free": [
+    "TPA",
+    "window"
+   ],
+   "chains": [
+    {
+     "base": "w",
+     "path": [
+      "G6"
+     ],
+     "write": false,
+     "alias": "window",
+     "late": true
+    },
+    {
+     "base": "T",
+     "path": [
+      "t1"
+     ],
+     "write": false,
+     "alias": "TPA",
+     "late": false
+    },
+    {
+     "base": "TPA",
+     "path": [
+      "app"
+     ],
+     "write": false,
+     "alias": null,
+     "late": false
+    },
+    {
+     "base": "TPA",
+     "path": [
+      "app",
+      "t2"
+     ],
+     "write": false,
+     "alias": null,
+     "late": false
+    }
+   ]
+  },
+  {
+   "why": "ES モジュール: import は宣言",
+   "module": true,
+   "code": "import { a1 } from \"x\"; export const b1 = a1 + c1;",
+   "free": [
+    "c1"
+   ]
+  }
+ ]
+}

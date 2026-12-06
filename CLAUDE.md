@@ -32,7 +32,7 @@
 
 ```sh
 # 1. 型・構文（JavaScript・Python・Rust）
-bash program/tools/js-check.sh   # import を使う .js はモジュールとして確かめる（node --check だけでは見逃す）
+bash program/tools/js-check.sh   # import を使う .js はモジュールとして確かめる（node --check だけでは見逃す）。画面の JS の名と読み込み順の門 js-names.mjs も（版 3.145.0）
 python -m compileall -q program
 (cd desktop && cargo build --locked)
 # 2. lint（Python・Rust）

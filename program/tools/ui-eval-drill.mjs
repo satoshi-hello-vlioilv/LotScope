@@ -382,11 +382,19 @@ try {
     check(`⑤ 一覧で開く: 仕掛の一覧の件数 ${listed.count}＝明細 ${T.hold}・帯「明細（一時の絞り）」`, listed.count === T.hold && /一時の絞り/.test(listed.band), listed);
     const bandOk = await p.evaluate(() => { const b = document.querySelector("#llDrillBand"); const r = b.getBoundingClientRect(); return [...b.children].every((x) => { const q = x.getBoundingClientRect(); return q.right <= r.right + 1 && q.left >= r.left - 1; }) && r.right <= innerWidth; });
     check("⑧ 一覧の帯が画面に収まる", bandOk, bandOk);
+    // 版 3.145.0（採点「画面の JS の作り」2026-12-js の first_fixes 7）: 帯の「ダッシュボードへ戻る」は app.js の口 TPA.app.showScreen で移る。
+    // 前は window.showScreen を確かめてから呼んだので、app.js を包んで口を付け忘れると、押しても黙って移らなかった
+    const back = await p.evaluate(() => TPA.app.state.screen);
+    await p.click("[data-ll-drback]"); await waitDash(p).catch(() => {}); await sleep(300);   // 移らないときは下の NG で言う
+    const went = await p.evaluate(() => TPA.app.state.screen);
+    check(`⑤ 帯の「ダッシュボードへ戻る」でダッシュボードへ移る（${back} → ${went}）`, went === "dash" && back !== "dash", { back, went });
+    await p.evaluate((s) => TPA.app.showScreen(s), back);
+    await p.waitForSelector("#llDrillBand", { timeout: 15000 }).catch(() => {}); await sleep(400);
     await p.click("[data-ll-droff]");
     await p.waitForFunction(() => !document.querySelector("#llDrillBand"), null, { timeout: 15000 }).catch(() => {}); await sleep(400);   // 版 3.131.0: 帯が消えるのを待つ
     const off = await p.evaluate(async () => { const d = await (await fetch(LotList.pageUrl(1, 1))).json(); return { count: d.count, band: !!document.querySelector("#llDrillBand") }; });
     check(`⑤ 明細の絞りを外すと元の件数（${off.count}）`, off.count === T.all && !off.band, off);
-    await p.evaluate(() => showScreen("dash")); await waitDash(p); await sleep(500);
+    await p.evaluate(() => TPA.app.showScreen("dash")); await waitDash(p); await sleep(500);
     check("④ 画面を移ると明細は消える（一時的）", !(await drillNow(p)).open, await drillNow(p));
     // ⑥ 出せない形: ガント
     const ok6 = await p.evaluate(async () => {

@@ -1,3 +1,4 @@
+(function () {
 "use strict";
 /* =========================================================================
    LotScope（仕掛・作業実績・品質の見える化）フロントエンド
@@ -1023,7 +1024,7 @@ function showScreen(name, opts = {}) {
 }
 function moveTo(name, { focus = true } = {}) {
   if (!SCREENS[name] || state.screen === name) return;
-  if (FIXED_TAB_KEY[name] && tabHidden(FIXED_TAB_KEY[name])) { hiddenScreen(name, opts); return; }   // 出さないタブ（Alt＋数字・頁の印でも）
+  if (FIXED_TAB_KEY[name] && tabHidden(FIXED_TAB_KEY[name])) { hiddenScreen(name, { focus }); return; }   // 出さないタブ（Alt＋数字・頁の印でも。版 3.145.0: 前は無い名 opts を渡し ReferenceError）
   const prev = state.screen;
   state.screen = name;
   const panel = SCREENS[name].panel;
@@ -1191,9 +1192,9 @@ async function loadSources() {
     : { tab: "#tabMst", panel: "#mstEmpty", key: mkey, show: paintMstEmpty };
   // 開いていたデータ元がグループから消えた・外れた: 残っているデータ元（無ければ案内）へ
   if (wasMst && before !== SCREENS.mst.source) moved.push("mst");
-  // 品質の画面を開いていて、品質がグループに入った（出た）: そのグループのタブ（決まったタブ）へ移す
+  // 品質の画面を開いていて、品質がグループに入った: そのグループのタブ（決まったタブ）へ移す。品質がグループから出たときは、上の groups の
+  // 作り直しで、そのグループの画面のまま残りの札へ移る（moved に入る。版 3.145.0 で、作り直しの後に見て届かなかった list へ移す枝を消した）
   if (state.screen === "list" && lg) moved.push(groupScreen(lg));
-  else if (state.screen && state.screen.startsWith("grp:") && SCREENS[state.screen] && SCREENS[state.screen].source === "lot" && !lg) moved.push("list");
   moved.forEach((gs) => { state.screen = null; window.LotList.deactivate(); moveTo(gs, { focus: false }); });
   // 選んだタブの印を今の画面に合わせ直す（版 3.128.0。品質データを別のグループへ移すと、そのグループの画面のタブが #tabList に替わるので、
   // 替わる前に選んだ古いタブの印のまま #tabList が選ばれていない形が残った）
@@ -1819,5 +1820,12 @@ document.addEventListener("tpa:settings-changed", async (e) => {
   paintLotdspRoute();
 });
 
+/* ほかのファイルと評価関数へ渡す口（版 3.145.0。採点「画面の JS の作り」ui-proposals/2026-12-js.json の案 G）。app.js は関数に包み、
+   大域に名を置かない（前は頭の宣言 195 が共有の大域に入り、ほかのファイルの頭の宣言とぶつかり得た）。口はこの 6 つだけで、
+   js-names.mjs の表（tests/fixtures/js_names.json）に出る。使い手は評価関数と窓の自己診断（desktop/src/selftest.js の appApi）。
+   state・SCREENS・FIXED_TAB_KEY は中身を替えて使う・読む物なので、参照を渡す（置き換えない） */
+window.TPA.app = { showScreen, pollUpdate, importLotdspHtml, state, SCREENS, FIXED_TAB_KEY };
+
 /* 起動 */
 boot();
+})();

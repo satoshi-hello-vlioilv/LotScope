@@ -114,7 +114,7 @@ try {
     await closeMaster(p);
     const h1 = await header(p);
     // 版 3.128.0 の作った後の直し: 品質データを別のグループへ移した後も、いまの画面のタブ（品質データの入ったグループは #tabList）に選んだ印
-    const selOk = await p.evaluate(() => { const v = SCREENS[state.screen]; const b = v && document.querySelector(v.tab); return { screen: state.screen, ok: !!b && b.getAttribute("aria-selected") === "true", n: document.querySelectorAll(".screen-tabs [aria-selected=true]").length }; });
+    const selOk = await p.evaluate(() => { const v = TPA.app.SCREENS[TPA.app.state.screen]; const b = v && document.querySelector(v.tab); return { screen: TPA.app.state.screen, ok: !!b && b.getAttribute("aria-selected") === "true", n: document.querySelectorAll(".screen-tabs [aria-selected=true]").length }; });
     check(`③ ${tag} 移した後も、いまの画面（${selOk.screen}）のタブに選んだ印が 1 つ`, selOk.ok && selOk.n === 1, selOk);
     check(`③ ${tag} 品質データの決まったタブは出ず、前の「品質」のタブ（#tabList）が工程のタブになって見出しに残る（「ほか」に入らない。版 3.128.0）`, h1.list === "工程" && h1.grp && h1.grp.shown && !h1.hidden.includes("list"), h1);
     check(`⑧ ${tag} 見出しの帯が窓に収まる（右端のボタンが見える）・最後のタブと状態の札の間が 8px 以上（版 3.128.0）`, !h1.over && h1.right <= h1.W && h1.gap >= 8, h1);

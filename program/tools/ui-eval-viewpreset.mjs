@@ -245,7 +245,7 @@ try {
         tall: [...bar.querySelectorAll("button")].filter((b) => b.offsetParent && b.getBoundingClientRect().height > 40).map((b) => b.textContent) }; });
     const nq = await nameOf();
     check(`⑬ ${v}: 品質の一覧で見方の名前（${nq.text}）が「…」でなく 1 字以上見える・道具の行が 1 段・ボタンが折れない`, nq.text !== "…" && nq.w >= 24 && nq.rows === 1 && !nq.tall.length, nq);
-    await p.evaluate(() => showScreen("src:wip")); await sleep(2500);
+    await p.evaluate(() => TPA.app.showScreen("src:wip")); await sleep(2500);
     const nw = await nameOf();
     check(`⑬ ${v}: 仕掛（見方の対象外）では名前が「対象外」で切れず、道具の行が 1 段・ボタンが折れない`, nw.text === "対象外" && !nw.cut && nw.rows === 1 && !nw.tall.length, nw);
     await p.click("#llViewsBtn"); await sleep(600);
@@ -260,7 +260,7 @@ try {
         return { t: x.textContent, rows: rows(x), inside: r.left >= q.left - 1 && r.right <= q.right + 1, cut: x.scrollWidth > x.clientWidth + 1 }; }), inView: q.left >= 0 && q.right <= innerWidth && q.bottom <= innerHeight }; });
     check(`⑭ ${v}: 仕掛の対象外の面に頭の説明が無く、理由は 2 文（対象外・使える物）で文ごとに 1 行・面に収まる`,
       !!wo && !wo.head && wo.sents.length === 2 && /対象外/.test(wo.sents[0].t) && /表示の設定/.test(wo.sents[1].t) && wo.sents.every((x) => /。$/.test(x.t) && x.rows === 1 && x.inside && !x.cut) && wo.inView, wo);
-    await p.evaluate(() => window.LotListViews.close()); await p.evaluate(() => showScreen("list")); await sleep(2000);
+    await p.evaluate(() => window.LotListViews.close()); await p.evaluate(() => TPA.app.showScreen("list")); await sleep(2000);
   }
   await p.setViewportSize({ width: 1728, height: 1152 });
 
