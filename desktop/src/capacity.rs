@@ -1,12 +1,12 @@
-//! 基準の数（版 3.103.0。Python の 前の版の capacity と同じ決め方・同じ答え）。
+//! 基準の数（版 3.103.0。前の版と同じ決め方・同じ答え）。
 //!
 //! 集計（src/pivot.rs の query_many）のセルごとに、そのセルの行から数える数。値の計算の式で ［稼働直］ のように読み、
-//! 値を割る（値の per）・値として出す（agg "base"）・作った数の式に使う。決め方の説明は 前の版の capacity の冒頭と同じ:
+//! 値を割る（値の per）・値として出す（agg "base"）・作った数の式に使う。決め方（前の版と同じ）:
 //!     稼働直＝実績のある（作業日×直）の数・稼働日＝実績のある作業日の数（設備ごとに数えて足す）・1日の直数＝勤務体系の直の数
 //!     （直の段で絞られたセルはその直だけ）・期間の日数＝パネルの期間の日数（日の段で切る。期間なしはセルの最初〜最後の作業日）・
 //!     期間の直数＝期間の日数×1日の直数（設備ごとに掛けて足す）・作った数（each は設備ごとに当てて足す）。
 //! 足す設備は、セルの設備の段に当たるパネルのすべての設備（実績の無い設備も）。答えが同じことは pivot_parity・dash_parity
-//! （← 焼いた表 desktop/tests/baked（前の版の答え合わせ役 pivot）・前の版の答え合わせ役 dashboard）で確かめ、Python は独立の答え tools/capacity-truth.py と比べる。
+//! （← 焼いた表 desktop/tests/baked（前の版の答え合わせ役 pivot）・前の版の答え合わせ役 dashboard）で確かめ、独立の答え tools/capacity-truth.py とも比べる。
 
 use crate::aggregate::N;
 use crate::lotlist::{json_str, json_truthy};
@@ -21,7 +21,7 @@ pub const SPD: &str = "1日の直数";
 pub const PDAYS: &str = "期間の日数";
 pub const PSHIFTS: &str = "期間の直数";
 pub const FIXED: [&str; 5] = [SHIFTS, DAYS, SPD, PDAYS, PSHIFTS];
-/// 勤務体系の直が要る数（作業実績だけ）。Python の NEED_SHIFT と同じ並び
+/// 勤務体系の直が要る数（作業実績だけ）。前の版と同じ並び
 pub const NEED_SHIFT: [&str; 3] = [SHIFTS, SPD, PSHIFTS];
 const OWN_MAX: usize = 12;
 const NAME_MAX: usize = 16;
@@ -45,7 +45,7 @@ fn take(s: &str, n: usize) -> String {
     s.chars().take(n).collect()
 }
 
-/// Python の str(x.get(k) or "")
+/// 値の字（無い・偽の値は空の字。ほかは str(x) の字: 前の版と同じ）
 fn py_s(v: Option<&Value>) -> String {
     match v {
         Some(x) if json_truthy(x) => json_str(x),
@@ -53,7 +53,7 @@ fn py_s(v: Option<&Value>) -> String {
     }
 }
 
-/// 作った数の並び → 確かめた並び（Python の clean_own）。並びでなければ None
+/// 作った数の並び → 確かめた並び。並びでなければ None
 pub fn clean_own(v: Option<&Value>) -> Option<Vec<OwnBase>> {
     let Some(Value::Array(xs)) = v else { return None };
     let fixed = fixed_names();
@@ -141,7 +141,7 @@ fn days(a: &str, b: &str) -> i64 {
     }
 }
 
-/// 日の段の鍵 → (はじめ, おわり)（Python の key_span）
+/// 日の段の鍵 → (はじめ, おわり)
 pub fn key_span(part: &str, key: &str) -> Option<(String, String)> {
     if key.is_empty() {
         return None;
@@ -189,7 +189,7 @@ pub type Key = Vec<u32>;
 /// セルの数（名前 → 数か None）
 pub type Env = HashMap<String, Option<N>>;
 
-/// セルごと・設備ごとに（作業日, 直）と作業日をためる係（Python の Cells）
+/// セルごと・設備ごとに（作業日, 直）と作業日をためる係
 pub struct Cells {
     pub fixed: BTreeSet<String>,
     pub own: Vec<OwnBase>,
@@ -337,7 +337,7 @@ impl Cells {
         u.seen.map(|(a, b)| (self.day_text[a as usize].clone(), self.day_text[b as usize].clone()))
     }
 
-    /// セルの最初と最後の日（Python の span）
+    /// セルの最初と最後の日
     pub fn spans(&self) -> Vec<(&Key, (String, String))> {
         self.at
             .iter()
@@ -402,7 +402,7 @@ impl Cells {
         Some(self.clipped(u, key, name_of).map(|(a, b)| days(&a, &b)).unwrap_or(0))
     }
 
-    /// セルの鍵 → 名前 → 数（Python の env）。name_of(段, 鍵の番号) → 鍵の字
+    /// セルの鍵 → 名前 → 数。name_of(段, 鍵の番号) → 鍵の字
     pub fn env(&self, key: &[u32], name_of: &dyn Fn(usize, u32) -> String) -> Env {
         let st = self.at.get(key).map(|&i| &self.stats[i]);
         let mem = self.members(key, name_of);

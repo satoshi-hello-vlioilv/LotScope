@@ -1,4 +1,4 @@
-//! 写しの係（src/mirror.rs）が、共有の書き手（DataRelay）と干渉しないか。Python の 前の版の試験 test_mirror_writer と同じ筋書き。
+//! 写しの係（src/mirror.rs）が、共有の書き手（DataRelay）と干渉しないか。前の版の試験と同じ筋書き。
 //! DataRelay の公開: 隠しファイル .<名前>.<番号>.incoming を書き切り、置き換え（Windows の MoveFileEx・os.replace と同じ）で
 //! 丸ごと入れ替える。ほかが開いていると「使用中」で拒まれ、20 秒粘ってだめなら .pending_ に保留する。
 //! Windows の本物の規則は CI（desktop.yml の cargo test）で確かめる。
@@ -31,7 +31,7 @@ fn version_of(path: &Path) -> i64 {
 }
 
 /// DataRelay の publish と同じ手順（書きかけを置き、置き換えで入れ替える。だめなら間を空けて粘り、20 秒でだめなら保留）を、
-/// 1 回ずつ試せる形にした物（入れ替えの合間に、試験が読み手を動かせるように）。Python の Publish と同じ。
+/// 1 回ずつ試せる形にした物（入れ替えの合間に、試験が読み手を動かせるように）。
 struct Publish {
     incoming: PathBuf,
     dst: PathBuf,
@@ -89,7 +89,7 @@ fn does_not_copy_while_the_writer_is_publishing() {
 
 /// 写しと DataRelay の公開がぶつかる場面を、毎回同じ順に必ず起こす（6 回とも、読み手が元を開いて写している最中に入れ替えを試みる）。
 /// 前はスレッドで休まず写し続けて入れ替えとぶつけていたが、入れ替えが「開いていない一瞬」に当たるかどうかが時の運で、
-/// Windows では 20 秒のうちに一度も当たらずに保留になり、落ちることがあった（Python 版で起きた）。順を決めれば時間に左右されない。
+/// Windows では 20 秒のうちに一度も当たらずに保留になり、落ちることがあった（前の版の試験で起きた）。順を決めれば時間に左右されない。
 #[test]
 fn publishing_never_goes_pending_and_copies_are_whole() {
     use std::io::Read;

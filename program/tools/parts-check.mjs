@@ -158,7 +158,8 @@ async function scene3d() {
   try { E = (await import(pathToFileURL(file).href)).__parts; } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
   const { Group } = await import(vendor);
   const R = (x) => (typeof x === "number" ? Math.round(x * 1e9) / 1e9 : x);
-  const h = (arr) => fp(Buffer.from(new Float64Array(Array.from(arr, Number)).buffer));
+  // 形の点の指紋: 型付きの配列を 64 ビットの小数の並びにして取る（版 3.147.0: 前の Array.from(arr, Number) と同じ値・同じ指紋で、3D の段の時間の 4 割を食っていた）
+  const h = (arr) => fp(Buffer.from(Float64Array.from(arr).buffer));
   const ser = (o) => {
     const g = o.geometry, m = o.material, el = o.element;
     return { t: o.type, p: o.position.toArray().map(R), q: o.quaternion.toArray().map(R), s: o.scale.toArray().map(R),

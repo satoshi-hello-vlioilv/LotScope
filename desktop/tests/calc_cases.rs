@@ -1,6 +1,6 @@
 //! 転写距離・ピッチ計算の、人が手で確かめた値の事例の表（program/tests/fixtures/calc_cases.json。版 3.116.0）を窓の calc::calculate が
-//! 満たすか。Python は 前の版の試験 test_calc_cases が同じ表を読む。焼いた表（tests/baked/calc.json。窓が自分の答えを焼いた物）とは別の、
-//! bless が書き換えない第 2 の線（段 ④ で Python の 前の版の試験 test_calculator が消えても残る）。Python を呼ばない。
+//! 満たすか。焼いた表（tests/baked/calc.json。窓が自分の答えを焼いた物）とは別の、
+//! bless が書き換えない第 2 の線。Python を呼ばない。
 
 use da_core::calc::{calculate, Masters};
 use serde_json::{json, Map, Value};

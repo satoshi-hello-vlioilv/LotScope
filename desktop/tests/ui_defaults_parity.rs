@@ -1,112 +1,16 @@
-//! 一覧の表示の初期設定の道（src/ui_defaults.rs）が Python の道（前の版の system の GET／PUT /api/ui-defaults）と同じ答えか（版 3.78.0）。
-//! 前の版の答え合わせ役 ui_defaults が場面ごとに同じ中身のフォルダを 2 つ作り、片方に Python の道で問い合わせの並びを当てる。
-//! ここではもう片方に同じ並びを窓の道（ui_defaults::handle。書く係は master_store）で当て、1 歩ごとの答えと、終わった後のファイルを突き合わせる。
-//! delegates の歩（窓が読めない本文・置き場の行の形が違う）は、窓が答えないこと（答えない（製品では 503））を確かめる。
-//! 切断の指示は窓の me と同じく置き場から読む（access::revocation）。範囲の名前は答えの係の profileKeys（窓は一覧の設定の答えで受け取る）
-
+//! 手順（場面のフォルダ・歩ごとの比べ・delegates・終わった後のファイル）は共通の係 common/store_parity.rs（版 3.147.0 に写しから寄せた）。
 mod common;
 
-use common::store_parity::{norm, store_of};
-use da_core::access;
-use da_core::master_store::Store;
+use common::store_parity::{run, Spec};
 use da_core::ui_defaults::{handle, route_of, NAME};
-use serde_json::{json, Map, Value};
-use std::path::Path;
-
-/// 窓の道（門番の外。置けるかは handle が見る）。None は窓が答えない（答えない（製品では 503））
-fn answer(store: &Store, conf: &Value, step: &Value, profile: &[String]) -> Option<(u16, Value)> {
-    let mut c = conf.clone();
-    // 書く道の本文の門（版 3.104.0）: 本物の道（Lot::handle_body）と同じく、門番・部品より先
-    let gated = match common::gate(
-        step["method"].as_str().unwrap(),
-        step["path"].as_str().unwrap(),
-        step["body"].as_str().unwrap_or("").as_bytes(),
-    ) {
-        Ok(b) => b,
-        Err(a) => return Some(a),
-    };
-    c["who"]["login"] = step["who"][0].clone();
-    c["who"]["pc"] = step["who"][1].clone();
-    let key = format!("{}@{}", step["who"][1].as_str().unwrap(), step["who"][0].as_str().unwrap());
-    c["who"]["key"] = json!(key);
-    let place = access::Place::from_json(&c["place"]);
-    let revoked = access::revocation(place.presence.as_deref(), &key, chrono::Local::now().naive_local());
-    let me = access::me(&c, revoked).expect("me");
-    let route = route_of(step["method"].as_str().unwrap(), step["path"].as_str().unwrap()).expect("窓が受ける道");
-    let rows = place.rows(NAME).unwrap();
-    handle(store, &me, route, &gated, &rows, profile)
-}
-
-/// 置き場のマスタのファイル（共有・同梱の data/・写し。錠と書きかけの残りは無いこと）
-fn files(root: &Path) -> Map<String, Value> {
-    let mut out = Map::new();
-    for d in ["share", "app/data", "local/master_cache"] {
-        let Ok(rd) = std::fs::read_dir(root.join(d)) else { continue };
-        let mut names: Vec<String> = rd.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
-        names.sort();
-        // 初期設定のファイルだけを比べる（Python は権限を読むとき、タブの権限などほかのマスタの共有のファイルを作る〈読みの副作用〉）
-        for n in names.into_iter().filter(|n| n.starts_with("ui_defaults")) {
-            let b = std::fs::read(root.join(d).join(&n)).unwrap();
-            let v = common::file_value(&b);
-            out.insert(format!("{d}/{n}"), norm(&v));
-        }
-    }
-    out
-}
 
 #[test]
-fn ui_defaults_match_python() {
-    let base = common::work("ui-defaults");
-    // 版 3.116.0: 窓の答えを焼いた表（tests/baked/ui_defaults.json。詰めた形。2 MB の境の本文は繰り返しの字の作り方）にも持つ
-    let mut bk = common::bake::Bake::open("ui_defaults", &base);
-    let oracle = bk.table_oracle();
-    let profile: Vec<String> = oracle["profileKeys"].as_array().unwrap().iter().map(|x| x.as_str().unwrap().to_string()).collect();
-    let mut bad = vec![];
-    let (mut steps, mut delegated) = (0, 0);
-    for sc in oracle["scenarios"].as_array().unwrap() {
-        let name = sc["name"].as_str().unwrap();
-        // 窓の読み（access::Place）が共有にまだ無いマスタを読むときに種をまく係として覚えさせる（版 3.105.0。本物の窓は Lot::store_for）
-        let store = std::sync::Arc::new(store_of(&sc["conf"], &sc["storeWho"]));
-        da_core::master_store::remember_seeder(&store);
-        for (i, st) in sc["steps"].as_array().unwrap().iter().enumerate() {
-            steps += 1;
-            let Some((status, got)) = answer(&store, &sc["conf"], st, &profile) else {
-                bad.push(format!("{name} [{i}] 窓が答えない: {} {} {}", st["method"], st["path"], st["body"]));
-                continue;
-            };
-            let key = format!("{name} #{i}");
-            let w = bk.want_step(&key);
-            bk.note_step(&key, st, status, &got);
-            let (want, got) = (&bk.s(&w.1), bk.s(&got));
-            let same = { common::diff(&norm(want), &norm(&got), "").is_none() };
-            if status as i64 != w.0 || !same {
-                bad.push(format!(
-                    "{name} [{i}] {} {}?{}: Python {} {} / 窓 {status} {}",
-                    st["method"].as_str().unwrap(),
-                    st["path"].as_str().unwrap(),
-                    st["query"].as_str().unwrap(),
-                    w.0,
-                    norm(want),
-                    norm(&got)
-                ));
-            }
-        }
-        // 窓が答えない（製品では 503）歩（書く前に断る＝窓のファイルは変わらない）
-        for st in sc["delegates"].as_array().unwrap() {
-            delegated += 1;
-            if let Some((status, got)) = answer(&store, &sc["conf"], st, &profile) {
-                bad.push(format!(
-                    "{name}: 窓が答えた（答えない（製品では 503）はず） {} {} {}: 窓 {status} {got}",
-                    st["method"], st["path"], st["body"]
-                ));
-            }
-        }
-        // 終わった後のファイル: 共有と data/ は同じ。写しは窓が書いた物だけ（Python は読むたびに写しを取り直す）が Python と同じ
-        let fr = files(Path::new(sc["rs"].as_str().unwrap()));
-        common::store_parity::check_files(&mut bk, name, fr, &mut bad);
-    }
-    // 版 3.105.0: 任せた歩の下限は置かない（任せる歩は 0 へ減らしていく数で、減らすたびに落ちる。任せるはずの歩を窓が答えないことは歩ごとの確かめが、上限は予算〈common::check_budget〉が見る）
-    assert!(steps >= 39, "歩が少ない: {steps}・{delegated}");
-    bk.finish();
-    assert!(bad.is_empty(), "{} 件の食い違い:\n{}", bad.len(), bad.join("\n"));
+fn ui_defaults_match_the_baked_answers() {
+    let spec = Spec { table: "ui_defaults", work: "ui-defaults", files: &["ui_defaults"], min_steps: 39, seeder: true };
+    run(&spec, &|store, me, method, path, _, body, place, at| {
+        let profile: Vec<String> = at.oracle["profileKeys"].as_array().unwrap().iter().map(|x| x.as_str().unwrap().to_string()).collect();
+        let route = route_of(method, path).expect("窓が受ける道");
+        let rows = place.rows(NAME).unwrap();
+        handle(store, me, route, body, &rows, &profile)
+    });
 }

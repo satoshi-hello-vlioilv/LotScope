@@ -1,8 +1,6 @@
-//! 利用状況・使用の履歴・画面の設定の控え（src/presence.rs）が Python の道（心拍・前の版の access の利用状況・/api/ui-state）と
-//! 同じ答えか（版 3.71.0。順 5 の 3 段目）。前の版の答え合わせ役 presence が場面ごとに同じ中身のフォルダを 2 つ作り、
-//! 片方に Python の道で歩みの並びを当てる（1 歩ごとに時計を差し替える）。ここではもう片方に同じ並びを窓の道で当て、
-//! 1 歩ごとの答え（状態・本文）と、終わった後のファイル（中身・字下げ・改行。書きかけの残りが無いこと）を突き合わせる。
-//! 版 3.116.0 から窓の答えと終わった後のファイルを焼いた表（tests/baked/presence.json。詰めた形）にも持ち、Python 無しでは表とだけ比べる。
+//! 利用状況・使用の履歴・画面の設定の控え（src/presence.rs。心拍・利用状況・/api/ui-state）が前の版と同じ答えか（版 3.71.0。順 5 の 3 段目）。
+//! 焼いた表（desktop/tests/baked/presence.json。詰めた形）の場面ごとにフォルダを作り、歩みの並びを窓の道で当て（1 歩ごとに時計を差し替える）、
+//! 1 歩ごとの答え（状態・本文）と、終わった後のファイル（中身・字下げ・改行。書きかけの残りが無いこと）を焼いた答えと突き合わせる。
 
 mod common;
 
@@ -13,7 +11,7 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-/// 窓の答えの中の置き場の道（rs の作業フォルダ）を Python の物（py）に書き換える
+/// 窓の答えの中の置き場の道（rs の作業フォルダ）を焼いた表の物（py）に書き換える
 fn swap_root(v: &Value, rs: &str, py: &str) -> Value {
     let esc = |s: &str| serde_json::to_string(s).unwrap().trim_matches('"').to_string();
     serde_json::from_str(&serde_json::to_string(v).unwrap().replace(&esc(rs), &esc(py))).unwrap()
@@ -145,7 +143,7 @@ fn presence_matches_table() {
                             } else {
                                 let m = me();
                                 let r = pres.handle(&m, place.share_dir.is_some(), method, path, st["query"].as_str().unwrap_or(""), body);
-                                // 窓が答えない（製品では 503）歩（Python は例外で 500。版 3.104.0 の作った後の採点: 月の名前の年が datetime の外）
+                                // 窓が答えない（製品では 503）歩（前の版は例外で 500。版 3.104.0 の作った後の採点: 月の名前の年が datetime の外）
                                 if st["delegate"] == true {
                                     if let Some((status, got)) = r {
                                         bad.push(format!(
@@ -200,9 +198,9 @@ fn presence_matches_table() {
                 ));
             }
         }
-        // 終わった後のファイル: 同じ物があり、窓が書いた物は Python の字下げ・改行と同じ（鍵の並びは問わない）
+        // 終わった後のファイル: 同じ物があり、窓が書いた物は前の版の字下げ・改行と同じ（鍵の並びは問わない）
         let got = files(&rs_root);
-        // 終わった後のファイルを焼く・表と比べる（Python と同じかは下の決まりで見る。Python 無しでは表とだけ）
+        // 終わった後のファイルを焼く・表と比べる
         let listed: Value = Value::Object(got.iter().map(|(r, t)| (r.clone(), json!(t))).collect());
         bk.note_files(&format!("{name} files"), &listed);
     }

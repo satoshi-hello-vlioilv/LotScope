@@ -122,12 +122,9 @@ async function reanalysis(p) {
   await p.click('#dashDrill .dd2-node[aria-level="2"] .dd2-kt');
   await p.waitForFunction(() => window.DashDrill._state().sel && !window.DashDrill._state().tabs[0].loading, null, { timeout: 8000 }).catch(() => {}); await sleep(300);
   s = await drillNow(p);
-  const vis = await p.evaluate(() => { const tv = document.querySelector("#dashDrill [data-dd-view=rows]"); if (tv) tv.click(); });
-  void vis; await sleep(200);
   check(`③ 2 段目の節「${top.k} › ${kid.k}」を選ぶと、明細の行がその ${kid.n} 行`, JSON.stringify(s.sel) === JSON.stringify([top.k, kid.k]) && s.cur.rowsTotal === kid.n && s.cur.total === top.n + (s.cur.total - top.n), { sel: s.sel, rows: s.cur.rowsTotal, kid });
   await p.keyboard.press("Escape"); await sleep(300); s = await drillNow(p);
   check("③ Esc で選んだ節を外す（窓は開いたまま）", s.open && !s.sel && s.depth === 0, { sel: s.sel, depth: s.depth });
-  await p.evaluate(() => document.querySelector("#dashDrill [data-dd-view=tree]")?.click());
   // 段を 4 つにして、「この中で分析 ›」を 4 回続ける
   for (const c of want.slice(2)) { await p.click(`#dashDrill .dd2-f[data-dnd-col="${c}"] .dd2-fadd`); await waitIdle(p); }
   s = await drillNow(p);

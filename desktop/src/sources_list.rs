@@ -2,10 +2,10 @@
 //!
 //! マスタと設定から決まる部分（並び・接続の設定・参照先の項目の答え）は bundle.rs の `Inputs::sources_parts`。ここは動く部分:
 //! - 写しの様子（mirror）: 品質は窓の写しの係・ほかの元は窓の写しの係（まだ開いていない元も、写さずに台帳から様子を読む。
-//!   Python の `_mirrors().peek` はそのプロセスが開いた元だけで、ほかは null だった。窓はより多く答える）
+//!   前の版はそのプロセスが開いた元だけで、ほかは null だった。窓はより多く答える）
 //! - 行の数（rows）: 手元の写しの COUNT(*)（待たない）。結合した表は最後に組んだ答えの行の数
-//! - 結合の数（joinStats）: db_cache/joins の答えの覚え（Python の Joiner.recent のファイルの読み方と同じ。`<キー>_*.json` → `try-<キー>_*.json`）
-//! - スケジュールのカード: 版 3.96.0 から窓の係（schedule.rs）の状態のファイルから（Lot::sources_list が渡す。受け身の Python と同じ所を読む）。
+//! - 結合の数（joinStats）: db_cache/joins の答えの覚え（前の版と同じ読み方。`<キー>_*.json` → `try-<キー>_*.json`）
+//! - スケジュールのカード: 版 3.96.0 から窓の係（schedule.rs）の状態のファイルから（Lot::sources_list が渡す。前の版と同じ所を読む）。
 //!   窓がスケジュールの設定を組めないときだけ中身に尋ね、起きていなければ起こした直後と同じ `{mirror: null, equipCount}`
 //!
 //! 書けるか（canEdit・othersCanEdit）は窓の me、共有か・版（shared・revision）は窓のマスタの置き場の係から。
@@ -34,7 +34,7 @@ pub struct Live<'a> {
 
 /// 手元の写しの行の数（前の版の sources の _rows_of。読めなければ null）
 fn rows_of(m: Option<&Arc<DbMirror>>, d: &Map<String, Value>) -> Value {
-    // 待たない（最初の周回の途中でも、見出しのタブを止めない。受け身の Python の read_path も待たない）
+    // 待たない（最初の周回の途中でも、見出しのタブを止めない。前の版も待たない）
     let Some(path) = m.and_then(|m| m.read_path_wait(false)) else { return Value::Null };
     let tl = &tables()["sourcesList"];
     let cands: Vec<&str> =
@@ -68,7 +68,7 @@ fn py_eq(a: &Value, b: &Value) -> bool {
     }
 }
 
-/// Python の `(v or 0)` を比べられる数（真偽・数）。比べられない（字・表）なら Err（Python は > で落ちる）
+/// `(v or 0)` を比べられる数（真偽・数）。比べられない（字・表）なら Err（前の版は比べる所で止まる）
 fn built_at(m: &Map<String, Value>) -> Result<f64, ()> {
     match m.get("builtAt") {
         None | Some(Value::Null) => Ok(0.0),
@@ -82,7 +82,7 @@ fn built_at(m: &Map<String, Value>) -> Result<f64, ()> {
 }
 
 /// 最後に組んだ結合の覚え（data_join.Joiner.recent のファイルの読み方）。決まり items が今と同じ物のうち、いちばん新しい物。
-/// Python が落ちる形（比べられない builtAt）は Err（窓は答えない（製品では 503））
+/// 前の版が止まる形（比べられない builtAt）は Err（窓は答えない（製品では 503））
 fn recent(root: &Path, key: &str, items: &Value) -> Result<Option<Map<String, Value>>, ()> {
     let head = format!("{key}_");
     let mut best: Option<Map<String, Value>> = None;
@@ -118,7 +118,7 @@ fn recent_either(root: &Path, d: &Map<String, Value>) -> Result<Option<Map<Strin
     }
 }
 
-/// 覚えの stats（`got.get("stats") or []`）。並びでない真の値・表でない項目は Python が落ちる（Err）
+/// 覚えの stats（`got.get("stats") or []`）。並びでない真の値・表でない項目は前の版が止まる（Err）
 fn stats_of(got: &Map<String, Value>) -> Result<Vec<Map<String, Value>>, ()> {
     match got.get("stats") {
         Some(Value::Array(a)) => a.iter().map(|x| x.as_object().cloned().ok_or(())).collect(),
@@ -210,7 +210,7 @@ pub fn answer(inp: &Inputs, me: &Value, store: &Store, live: &Live) -> Option<Va
             _ => rows,
         };
         let mut info = m.as_ref().map(|m| m.source_info()).unwrap_or(Value::Null);
-        // 写しの係の間隔は i64 の秒（飽和）。i64 に入らない間隔は Python と同じく束の値（int(float) の桁）で見せる（版 3.109.0）
+        // 写しの係の間隔は i64 の秒（飽和）。i64 に入らない間隔は前の版と同じく束の値（int(float) の桁）で見せる（版 3.109.0）
         let r = &read["refresh_seconds"];
         if info.is_object() && (crate::held::big_digits(r).is_some() || (r.as_u64().is_some() && r.as_i64().is_none())) {
             info["interval_sec"] = r.clone();
@@ -275,7 +275,7 @@ mod tests {
 
     #[test]
     fn python_crashes_are_left_to_python() {
-        // Python が落ちる（500）形は窓も答えない（Err → GET /api/sources を 答えない（製品では 503））
+        // 前の版が止まる（500）形は窓も答えない（Err → GET /api/sources を 答えない（製品では 503））
         let rule = json!([{"with": "wip", "how": "left", "on": [], "cols": []}]);
         let it = item(rule.clone());
         for (name, files) in [
@@ -290,7 +290,7 @@ mod tests {
             assert!(join_stats(&d, &it).is_err() || view_rows(&d, &it).is_err(), "{name}");
             let _ = std::fs::remove_dir_all(&d);
         }
-        // 1 つだけなら比べないので、字の builtAt でも Python は落ちない
+        // 1 つだけなら比べないので、字の builtAt でも前の版は止まらない
         let d = joins_dir("one");
         std::fs::write(d.join("s1_0.json"), json!({"items": rule, "builtAt": "x", "stats": []}).to_string()).unwrap();
         assert_eq!(join_stats(&d, &it), Ok(json!([])));

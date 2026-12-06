@@ -1,26 +1,25 @@
-//! 設定の束（版 3.84.0。Python の GET /api/lotlist/settings の答え）を窓が自分で組む。
+//! 設定の束（版 3.84.0。GET /api/lotlist/settings の答え）を窓が自分で組む。
 //!
-//! 前は窓が 10 秒ごとに Python へ束を尋ね、窓が受け持つ道（一覧・集計・ダッシュボード・保存の道・権限・使用の履歴・計算）も、
-//! Python が答えないと全部 Python へ回していた（lot.rs の settings が Err）。この部品は同じ束を、配った設定（config/appsettings.json）と
-//! マスタの置き場から組む。決まりの元は Python の 1 か所で、窓は Python から焼いた表（bundle_tables.json。前の版の道具 bundle-tables が焼き、
-//! 古い表は 前の版の試験 test_bundle_tables が止める）と、ここに写した組み方を持つ。答えが Python と同じことは desktop/tests/bundle_parity.rs が
+//! 窓が受け持つ道（一覧・集計・ダッシュボード・保存の道・権限・使用の履歴・計算）は、どれもこの束を使う。この部品は束を、配った設定
+//! （config/appsettings.json）とマスタの置き場から組む。窓は焼いた決まりの表（bundle_tables.json。前の版の道具 bundle-tables が焼いた
+//! 凍った答え）と、ここに書いた組み方を持つ。答えが前の版と同じことは desktop/tests/bundle_parity.rs が
 //! 焼いた表 desktop/tests/baked（前の版の答え合わせ役 settings） と突き合わせて確かめる。
 //!
 //! 組む物（前の版の lotlist の lotlist_settings・lists_settings・_access_place・_conversions と同じ）:
 //! - source・refresh_seconds・stale_hours・table・page_size … 配った設定に参照先マスタ（path_settings）を重ねた lot_list（path_settings.effective）
 //! - engine … 配った設定の desktop.lotlist_engine（既定 rust）
-//! - conversions … 変換表の表（conversions.tables）と版の印（窓が読み直すかを決める字。Python の字とは別の形で、比べない）
+//! - conversions … 変換表の表（conversions.tables）と版の印（窓が読み直すかを決める字。前の版の字とは別の形で、比べない）
 //! - lists … hidden・work.canEditShifts は窓が権限を受け持つので null。dash（設備の名前・設備グループ・試験の「いま」）・sources（データ元の並び）・
 //!   work（作業実績の決まりと登録）・shifts（勤務体系）
 //! - access … who（名乗り。前の版の identity と同じ順）と place（マスタ・利用状況の置き場）。置き場の引っ越しの印をたどる係は窓の 1 つ
-//!   （follow_moved。Python は窓が名乗ると印をたどらず、この PC の覚え master_share.json を読み直すだけ）
+//!   （follow_moved）
 //! - calculation・uiProfileKeys
 //!
-//! 版 3.112.0（段 ③ の最初）から、窓は束を Python に尋ねない（尋ねる口〈lot.rs の AskSettings・main.rs の lot_settings〉を消した）。
-//! 配った設定は Python の json.loads と同じく 1 か所（read_settings。src/held.rs の印の字で NaN・Infinity・大きな整数・代用字）で読み、
-//! 段が表でない形（Python も落ちた形を含む）は、その段だけ組まず理由（settingsBroken・節の broken の stage）を付ける。置き場・名乗り・権限・
+//! 版 3.112.0（段 ③ の最初）から、束はいつも窓が組む（前の版の尋ねる口〈lot.rs の AskSettings・main.rs の lot_settings〉は消した）。
+//! 配った設定は json.loads と同じ読み方で 1 か所（read_settings。src/held.rs の印の字で NaN・Infinity・大きな整数・代用字）で読み、
+//! 段が表でない形（前の版も落ちた形を含む）は、その段だけ組まず理由（settingsBroken・節の broken の stage）を付ける。置き場・名乗り・権限・
 //! 更新の置き場は、どの段が壊れても組む。決めは仕様から人が書いた事例の表 program/tests/fixtures/appsettings_cases.json
-//! （cargo test --test appsettings_cases。Python は 前の版の試験 test_appsettings_cases）。束を組まないのは、配った設定が読めず、この PC の
+//! （cargo test --test appsettings_cases）。束を組まないのは、配った設定が読めず、この PC の
 //! 覚えた置き場も無い（置き場が決まらない）ときだけ。
 
 use crate::access::Place;
@@ -33,7 +32,7 @@ use std::time::Instant;
 
 static TABLES: LazyLock<Value> = LazyLock::new(|| serde_json::from_str(include_str!("bundle_tables.json")).expect("bundle_tables.json"));
 
-/// Python から焼いた決まりの表（page.rs も使う）
+/// 焼いた決まりの表（前の版の答えから焼いた凍った表。page.rs も使う）
 pub fn tables() -> &'static Value {
     &TABLES
 }
@@ -46,15 +45,15 @@ fn t(path: &[&str]) -> &'static Value {
     v
 }
 
-/// 束・節を組めない理由（版 3.112.0 から Python に尋ねない: 節の broken か置き場が決まらない Err）。版 3.109.0 の作った後の採点の割れ 1: 組めない理由を作った所で、原因のマスタの行（file・row）と、
-/// Python も同じ形で組めないか（python_too）を持つ（前は理由の字だけで、window_why が節のファイルの隔てた行を当て推量で原因と言った）
+/// 束・節を組めない理由（版 3.112.0 から: 節の broken か置き場が決まらない Err）。版 3.109.0 の作った後の採点の割れ 1: 組めない理由を作った所で、原因のマスタの行（file・row）と、
+/// 前の版も同じ形で組めないか（python_too）を持つ（前は理由の字だけで、window_why が節のファイルの隔てた行を当て推量で原因と言った）
 #[derive(Debug, Clone, PartialEq)]
 pub struct Py {
     pub why: &'static str,
     /// 原因のマスタの名前（.json の前）と、その行（Inputs::row_no が何行目かを探す）
     pub file: Option<&'static str>,
     pub row: Option<Value>,
-    /// Python も同じ所で落ちて節を組めない（窓が Python に尋ねても同じ。window にしない）
+    /// 前の版も同じ所で落ちて節を組めない形（窓だけが組めない形ではない。window にしない）
     pub python_too: bool,
     /// 字を組み立てた理由（版 3.112.0。置き場が決まらない理由など。あれば why より先に言う）
     pub text: Option<String>,
@@ -76,7 +75,7 @@ impl Py {
         self
     }
 
-    /// Python も同じ形で落ちる（節は Python でも組めない）
+    /// 前の版も同じ形で落ちる（節は前の版でも組めない）
     pub fn python_too(mut self) -> Py {
         self.python_too = true;
         self
@@ -122,17 +121,17 @@ fn truthy(v: Option<&Value>) -> bool {
     }
 }
 
-/// `v or {}` を表として（真で表でなければ Python は .get で落ちる）
+/// `v or {}` を表として（真で表でなければ断る。前の版も .get で落ちた形）
 fn dict_or_empty(v: Option<&Value>) -> R<Map<String, Value>> {
     match v {
         Some(Value::Object(o)) => Ok(o.clone()),
         x if !truthy(x) => Ok(Map::new()),
-        // Python の `(v or {}).get` も落ちる（版 3.112.0: Python も組めない形。窓が Python に尋ねても同じなので window にしない）
+        // `(v or {}).get` が落ちる形（版 3.112.0: 前の版も組めない形。窓だけが組めない形ではないので window にしない）
         _ => Err(Py("表でない段").python_too()),
     }
 }
 
-/// Python の _get(d, "a.b.c")（表の中だけをたどる。無ければ None）
+/// 点で区切った鍵 "a.b.c" をたどる（表の中だけ。無ければ None）
 fn dotted<'a>(d: &'a Value, key: &str) -> Option<&'a Value> {
     let mut cur = d;
     for part in key.split('.') {
@@ -141,7 +140,7 @@ fn dotted<'a>(d: &'a Value, key: &str) -> Option<&'a Value> {
     Some(cur)
 }
 
-/// Python の `v not in (None, "")`
+/// `v not in (None, "")`（null でも空の字でもない）
 fn present(v: Option<&Value>) -> bool {
     !matches!(v, None | Some(Value::Null)) && v != Some(&Value::String(String::new()))
 }
@@ -151,7 +150,7 @@ fn present(v: Option<&Value>) -> bool {
 /// 版 3.132.0 で設定を読む関数（いつも rust を返した）を外し、答えの形を変えないために字だけを残す（焼いた表と前の版の画面が読む欄）
 const ENGINE: &str = "rust";
 
-/// 段 ④（版 3.118.0）から効かない、Python へ戻す設定（配った設定に残っていれば → "段.鍵=値" の並び）。desktop.lotlist_engine と
+/// 段 ④（版 3.118.0）から効かない、前の係へ戻す設定（配った設定に残っていれば → "段.鍵=値" の並び）。desktop.lotlist_engine と
 /// schedule.fetch_engine の値が rust・window でない物（字の前後の空白と大文字小文字は見ない）
 pub fn retired_settings(settings: &Value) -> Vec<String> {
     let mut out = vec![];
@@ -179,7 +178,7 @@ fn kind_name(v: &Value) -> String {
     }
 }
 
-/// 数でない値（NaN・Infinity の印の字）を null にした写し（Python の答え〈前の版の web の _finite〉と同じ。版 3.112.0）
+/// 数でない値（NaN・Infinity の印の字）を null にした写し（前の版の答えと同じ。版 3.112.0）
 fn finite(v: Value) -> Value {
     match v {
         x if crate::held::is_nonfinite(&x) => Value::Null,
@@ -194,9 +193,9 @@ fn unquote(x: &str) -> String {
     crate::lists::unquote_path(x)
 }
 
-/// Python の int(値)（JSON の値: 真偽は 0・1、小数は 0 の向きへ切る、字は int(字)）。読めなければ None（Python は落ちる）。
-/// 版 3.104.0 から pyfmt::py_int_of の 1 つ。並べる順は Python の int と同じく大きな数も桁で比べる（PyInt の Ord。作った後の採点:
-/// 前は i128 の端へ丸め、端を超える 2 行の順が Python と変わった）
+/// int(値) と同じ読み方（JSON の値: 真偽は 0・1、小数は 0 の向きへ切る、字は int(字)）。読めなければ None。
+/// 版 3.104.0 から pyfmt::py_int_of の 1 つ。並べる順は前の版と同じく大きな数も桁で比べる（PyInt の Ord。作った後の採点:
+/// 前は i128 の端へ丸め、端を超える 2 行の順が前の版と変わった）
 fn wide_int(v: &Value) -> Option<PyInt> {
     pyfmt::py_int_of(v.into()).ok()
 }
@@ -206,7 +205,7 @@ fn int_key(x: &str) -> Option<PyInt> {
     pyfmt::py_int(x).ok()
 }
 
-/// int(x)（JSON の値。読めなければ Python は落ちる）
+/// int(x)（JSON の値。読めなければ Err）
 fn int_of(v: Option<&Value>) -> R<PyInt> {
     match v {
         None | Some(Value::Null) => Ok(PyInt::Small(0)),
@@ -562,14 +561,14 @@ pub struct Env {
     pub local: PathBuf,
     /// 配った設定のファイル（TRANSFER_APP_CONFIG があればそれ・無ければ config/appsettings.json・それも無ければ見本）
     pub config: PathBuf,
-    /// 試験の「いま」（TPA_DASHBOARD_NOW。Python の DASHBOARD_NOW。製品では無い）
+    /// 試験の「いま」（TPA_DASHBOARD_NOW。製品では無い）
     pub now: Option<String>,
 }
 
 impl Env {
     /// 製品の形（窓が中身〈program〉と作業場所から決める。app_env.config_path と同じ順）
     pub fn production(program: &Path, local: &Path) -> Env {
-        // 相対の道は中身のフォルダから（前の版の Python は中身のフォルダで動いた）
+        // 相対の道は中身のフォルダから（前の版は中身のフォルダで動いた）
         let config = std::env::var_os("TRANSFER_APP_CONFIG")
             .map(|v| program.join(v))
             .unwrap_or_else(|| program.join("config").join("appsettings.json"));
@@ -609,7 +608,7 @@ fn norm(p: &str) -> String {
 }
 
 /// 配った設定の字（BOM 付きの UTF-8〈メモ帳の「UTF-8 (BOM 付き)」〉も読む。RFC 8259 §8.1。版 3.102.0: 前は serde が
-/// 「expected value」で読めず、束を組めなかった。Python の app_env.load_settings も utf-8-sig で読む）
+/// 「expected value」で読めず、束を組めなかった。前の版も utf-8-sig で読む）
 pub fn read_config(p: &Path) -> Option<String> {
     let t = std::fs::read_to_string(p).ok()?;
     Some(t.strip_prefix('\u{feff}').map(str::to_string).unwrap_or(t))
@@ -665,7 +664,7 @@ impl Builder {
     }
 
     /// 置き場の段（master_share）を読む（版 3.112.0: どの値が壊れていても置き場は組む。読めない値は焼いた既定にし、理由を problems に足す。
-    /// 前は段が表でない・共有の名前が字でない・秒が数でないと束全部を組まず、Python に尋ねた）
+    /// 前は段が表でない・共有の名前が字でない・秒が数でないと束全部を組まなかった）
     fn store(&self, settings: &Value, problems: &mut Vec<Value>) -> Store {
         let cfg = match dict_or_empty(settings.get("master_share")) {
             Ok(c) => c,
@@ -743,8 +742,8 @@ impl Builder {
         json!({"stage": stage, "file": file, "why": format!("配った設定（{file}）の「{stage}」が{why}。")})
     }
 
-    /// 配った設定を Python の json.loads と同じに読む（版 3.112.0。読むのはこの 1 か所: src/held.rs の印の字で NaN・Infinity・
-    /// 大きな整数・対の無い代用字を持つ。前は serde で読めないと束全部を Python に尋ねた）。→ (設定, 読めない理由)。読めなければ空の表
+    /// 配った設定を json.loads と同じに読む（版 3.112.0。読むのはこの 1 か所: src/held.rs の印の字で NaN・Infinity・
+    /// 大きな整数・対の無い代用字を持つ。前は serde で読めないと束全部を組まなかった）。→ (設定, 読めない理由)。読めなければ空の表
     pub fn read_settings(&self) -> (Value, Option<String>) {
         let Some(text) = read_config(&self.env.config) else {
             return (json!({}), Some("読めません（ファイルが開けない・UTF-8 でない）".into()));
@@ -756,7 +755,7 @@ impl Builder {
         }
     }
 
-    /// 設定ファイルの master_share.dir（Python の MasterStore.configured_dir: Path(os.path.expandvars(dir))。無ければ ""）。版 3.101.0
+    /// 設定ファイルの master_share.dir（Path(os.path.expandvars(dir)) の字。無ければ ""）。版 3.101.0
     /// 版 3.112.0（作った後の採点の割れ 1）: 配った設定が読めない・置き場の段が表でないときは ""（配った設定の値は読めない。置き場の画面は
     /// この PC の覚えた置き場で答える。前は Err で「マスタの置き場」の 4 本を中身へ回し、中身が起きない PC で置き場を直す画面が開かなかった）
     pub fn configured_dir(&self) -> R<String> {
@@ -803,7 +802,7 @@ impl Builder {
         }
     }
 
-    /// 引っ越しの印をたどる（master_store.follow_moved。窓が名乗ったときの係は窓の 1 つ。Python はこの PC の覚えを読み直すだけ）。
+    /// 引っ越しの印をたどる（follow_moved。たどる係は窓の 1 つ）。
     /// 移ったら新しい置き場を覚えて（master_share.json）、その置き場を返す。数秒（refresh_seconds）に 1 回だけ見るのと錠は呼ぶ側（place_of）
     fn follow_moved(&self, st: &Store, who: &Value) -> Option<String> {
         if let Some(pin) = self.pin_target() {
@@ -860,11 +859,11 @@ impl Builder {
 }
 
 // ------------------------------------------------------------------ 参照先の重ね（前の版の path_settings の effective・parse）
-/// 画面から来た字 → その項目の値（Ok(None) は空・合わない値で、既定のまま。Python の parse の ValueError と同じ）。
+/// 画面から来た字 → その項目の値（Ok(None) は空・合わない値で、既定のまま。前の版と同じ）。
 /// 読み方は書く道と同じ 1 つの関数（settings_write::parse_value。版 3.89.0）。ブラウザの欄・並びの値は 答えない（製品では 503）
 fn parse_item(item: &Value, raw: Option<&Value>) -> Option<Value> {
     use crate::settings_write::{parse_value, Bad};
-    // 並び・表の値は Python の str()（repr）の字として読む（版 3.112.0。前は Python に読ませた）
+    // 並び・表の値は Python の str()（repr）の字として読む（版 3.112.0）
     let raw = match raw {
         Some(x @ (Value::Array(_) | Value::Object(_))) => Some(Value::String(py_str(x))),
         x => x.cloned(),
@@ -887,13 +886,13 @@ fn set_dotted(d: &mut Value, key: &str, v: Value) -> R<()> {
 }
 
 /// 参照先マスタを配った設定に重ねる（path_settings.effective）。重ねる項目は焼いた表の items（束は pathItems、/api/config は configItems も）。
-/// 版 3.112.0: 値を重ねる段が表でない（字・null・並び・数）項目は重ねずに飛ばし（Python の path_settings._set も同じに直した。前は
-/// Python が落ちて起動できず、窓も束を組まなかった）、理由を返す（束の settingsBroken）。→ (重ねた設定, 段の壊れ)
+/// 版 3.112.0: 値を重ねる段が表でない（字・null・並び・数）項目は重ねずに飛ばし（前は起動できず、
+/// 束も組まなかった）、理由を返す（束の settingsBroken）。→ (重ねた設定, 段の壊れ)
 fn effective(settings: &Value, rows: &[Value], items: &[&str], file: &str) -> (Value, Vec<Value>) {
     let mut by: Vec<(String, &Value)> = vec![];
     for r in rows {
         let Some(o) = r.as_object() else { continue };
-        // str(r.get("項目") or "")。strip しない（Python の by_key と同じ）
+        // str(r.get("項目") or "")。strip しない（前の版と同じ）
         let k = if truthy(o.get("項目")) { o.get("項目").map(py_str).unwrap_or_default() } else { String::new() };
         match by.iter_mut().find(|(n, _)| *n == k) {
             Some(slot) => slot.1 = r,
@@ -909,7 +908,7 @@ fn effective(settings: &Value, rows: &[Value], items: &[&str], file: &str) -> (V
             None => skipped.push((stage, vec![key.to_string()])),
         }
     };
-    // 束に出ない項目も Python は重ねる。その段が表でなければ重ねない（理由だけ）
+    // 束に出ない項目も重ねる。その段が表でなければ重ねない（理由だけ）
     for key in t(&["otherItems"]).as_array().into_iter().flatten().filter_map(Value::as_str) {
         let Some((_, row)) = by.iter().find(|(n, _)| n == key) else { continue };
         let def = t(&["settingsItems"]).as_array().into_iter().flatten().find(|i| i["key"] == key);
@@ -961,10 +960,10 @@ fn num_of(v: Option<&Value>, dflt: &Value) -> R<Value> {
     let x = s(v)?;
     let Ok(n) = pyfmt::py_float(&x) else { return Ok(dflt.clone()) };
     if !n.is_finite() {
-        // Python も int(inf) で落ちて節を組めない（window にしない）
+        // 前の版も int(inf) で落ちて節を組めない形（window にしない）
         return Err(Py("データ元の行の間隔が inf・nan（Python は int() で落ちる）").python_too());
     }
-    // int(n) if n == int(n) else n。i64・u64 に入らない整数も Python の int(float) の桁のまま（版 3.109.0。src/held.rs の印の字。
+    // int(n) if n == int(n) else n。i64・u64 に入らない整数も int(float) の桁のまま（版 3.109.0。src/held.rs の印の字。
     // 前は組まずに節を window にした。写しの係へは lists::num が飽和の秒で渡す）
     if n.fract() != 0.0 {
         return Ok(json!(n));
@@ -975,9 +974,9 @@ fn num_of(v: Option<&Value>, dflt: &Value) -> R<Value> {
     }
 }
 
-/// 数の設定（写し直す間隔・古さの警告の時間）を読む（版 3.106.0。Python の services/num_setting.read と同じ決まり。作業実績・品質・
-/// データ元の読みと「接続」の段は、どれもこの 1 つの部品）: null・空の字は既定（読めた扱い）、Python の float() で読める値はそのまま、
-/// 読めない字は既定（読めない）。並び・表は Python の知らせの字（repr）を窓が作れないので束を組まない
+/// 数の設定（写し直す間隔・古さの警告の時間）を読む（版 3.106.0。前の版と同じ決まり。作業実績・品質・
+/// データ元の読みと「接続」の段は、どれもこの 1 つの部品）: null・空の字は既定（読めた扱い）、float() で読める値はそのまま、
+/// 読めない字は既定（読めない）。並び・表も既定（読めない。知らせの字は repr。版 3.112.0）
 pub(crate) fn num_setting(v: &Value, dflt: &Value) -> R<(Value, bool)> {
     match v {
         Value::Null => Ok((dflt.clone(), true)),
@@ -987,7 +986,7 @@ pub(crate) fn num_setting(v: &Value, dflt: &Value) -> R<(Value, bool)> {
         // NaN・Infinity（印の字。版 3.112.0）は float() で読める（答えでは null）
         Value::String(_) if crate::held::is_nonfinite(v) => Ok((v.clone(), true)),
         Value::String(x) => Ok(if pyfmt::py_float(x).is_ok() { (v.clone(), true) } else { (dflt.clone(), false) }),
-        // 並び・表は float() が TypeError（既定と知らせ。知らせの字は Python の str()〈repr〉。版 3.112.0: 前は束を組まなかった）
+        // 並び・表は float() が TypeError（既定と知らせ。知らせの字は str()〈repr〉。版 3.112.0: 前は束を組まなかった）
         Value::Array(_) | Value::Object(_) => Ok((dflt.clone(), false)),
         _ => Ok((v.clone(), true)),
     }
@@ -1009,8 +1008,8 @@ pub(crate) fn num_warn(key: &str, v: &Value, dflt: &Value) -> String {
     format!("全員の設定ファイルの{label}の値「{}」が数ではないので、{} {unit}で見ています。", py_str(v), py_str(dflt))
 }
 
-/// /api/config の数の設定（版 3.112.0。事例の表 num_setting_cases.json の config）: max_rows は Python の int()、心拍の秒は float()。
-/// 読めない値（字・null・並び・NaN を int()）は Python が落ちる形で、窓は既定（25・3.0）。NaN・Infinity の秒は Python と同じく答えの null
+/// /api/config の数の設定（版 3.112.0。事例の表 num_setting_cases.json の config）: max_rows は int()、心拍の秒は float() で読む。
+/// 読めない値（字・null・並び・NaN を int()）は既定（25・3.0。前の版は落ちた形）。NaN・Infinity の秒は前の版と同じく答えの null
 /// （画面は既定の 3 秒）。大きな整数は桁のまま
 pub(crate) fn config_num(key: &str, v: Option<&Value>) -> Value {
     let Some(v) = v else { return if key == "max_rows" { json!(25) } else { json!(3.0) } };
@@ -1061,7 +1060,7 @@ fn read_params(settings: &Value, key: &str, row: &Map<String, Value>) -> R<Value
     Ok(Value::Object(out))
 }
 
-/// 並びの字（Python の `it.get(k) or []` を回す: 字は 1 字ずつ・表は鍵・数と真は落ちる）
+/// 並びの字（`it.get(k) or []` を回すのと同じ: 字は 1 字ずつ・表は鍵・数と真は断る）
 fn py_iter(v: Option<&Value>) -> R<Vec<Value>> {
     match v {
         x if !truthy(x) => Ok(vec![]),
@@ -1073,6 +1072,7 @@ fn py_iter(v: Option<&Value>) -> R<Vec<Value>> {
 }
 
 /// 行の「結合」の決まりの並び（data_join.parse。事例の表 rowshape_cases.json の sources を確かめる。読めなければ None）
+#[cfg(any(test, feature = "testing"))]
 pub fn joins_value(v: Option<&Value>) -> Option<Value> {
     joins_of(v).ok()
 }
@@ -1082,9 +1082,9 @@ fn joins_of(v: Option<&Value>) -> R<Value> {
     let items: Vec<Value> = match v {
         Some(Value::Array(a)) => a.clone(),
         Some(Value::String(x)) if !pyfmt::strip(x).is_empty() => {
-            // 整数の -0 は Python と同じ 0 と読む（版 3.107.0。読み手は master_rows::inner_text の 1 つ）
-            // 大きな整数・NaN・Infinity・深い入れ子も Python の json.loads と同じ J で読み、印の字で持つ（版 3.112.0。前は NaN・深い入れ子で
-            // 節を window にし、束を Python に尋ねた）。読めない字は Python の except と同じく結合なし
+            // 整数の -0 は 0 と読む（前の版と同じ。版 3.107.0。読み手は master_rows::inner_text の 1 つ）
+            // 大きな整数・NaN・Infinity・深い入れ子も json.loads と同じ J で読み、印の字で持つ（版 3.112.0。前は NaN・深い入れ子で
+            // 節を window にした）。読めない字は前の版と同じく結合なし
             match crate::held::parse(&crate::master_rows::inner_text(x)) {
                 Ok(Value::Array(a)) => a,
                 _ => vec![],
@@ -1261,7 +1261,7 @@ fn sources_all(settings: &Value, rows: &[Value], full: bool) -> R<Vec<Map<String
         let d = one().map_err(|e| if row.is_empty() { e } else { e.at("data_sources", &Value::Object(row.clone())) })?;
         out.push(d);
     }
-    // 足した元は行の順（同じキーの行が 2 つあれば 2 つとも。Python の added は rows を回す）
+    // 足した元は行の順（同じキーの行が 2 つあれば 2 つとも。前の版と同じ）
     for row in rows {
         let r = row.as_object().ok_or(Py("データ元の行が表でない"))?;
         let k = &s(r.get("キー")).map_err(|e| e.at("data_sources", row))?;
@@ -1318,7 +1318,7 @@ fn sources_all(settings: &Value, rows: &[Value], full: bool) -> R<Vec<Map<String
         } else {
             PyInt::Small(0)
         };
-        // int() で読めない id（"x"）は 0（版 3.108.0。Python の data_sources.sources と同じ。前は Python が落ちた）
+        // int() で読めない id（"x"）は 0（版 3.108.0。前の版と同じ）
         let id = if truthy(d.get("id")) { wide_int(&d["id"]).unwrap_or(PyInt::Small(0)) } else { PyInt::Small(0) };
         keyed.push(((a, if builtin { 0 } else { 1 }, id), d));
     }
@@ -1441,8 +1441,8 @@ fn groups_and_uses(out: &mut [Map<String, Value>]) {
 
 // ------------------------------------------------------------------ 設備グループ（前の版の equip_groups の view・ordered）
 /// 設備グループの行のルール（equip_groups.rules_of）→ (当てる決まり, 除く設備, 当てていない決まり〈{op, value, why}〉)。
-/// 読めない・重い・窓で写せない正規表現の決まりは、その決まりだけを当てずに理由を添えて残し、ほかは残す（版 3.102.0。Python と同じ。
-/// 前は Python が 1 つでも断る決まりがあると全部を消し、窓は正規表現があると束を Python に尋ねた）
+/// 読めない・重い・窓で写せない正規表現の決まりは、その決まりだけを当てずに理由を添えて残し、ほかは残す（版 3.102.0。前の版と同じ。
+/// 前は 1 つでも断る決まりがあると全部を消し、正規表現があると束を組めなかった）
 pub(crate) fn group_rules(row: &Map<String, Value>) -> R<(Value, Value, Vec<Value>)> {
     let text = if truthy(row.get("ルール")) { row.get("ルール").cloned().unwrap() } else { json!("{}") };
     let d: Value = match &text {
@@ -1462,7 +1462,7 @@ pub(crate) fn group_rules(row: &Map<String, Value>) -> R<(Value, Value, Vec<Valu
     let mut unapplied: Vec<Value> = vec![];
     if let Some(Value::Array(a)) = d.get("rules") {
         for r in a.iter().take(max) {
-            // 読めない決まりも黙って外さず、理由を添えて残す（版 3.102.0 の作った後の採点の割れ 4。Python の rules_of と同じ）
+            // 読めない決まりも黙って外さず、理由を添えて残す（版 3.102.0 の作った後の採点の割れ 4。前の版と同じ）
             let Some(o) = r.as_object() else {
                 unapplied.push(json!({"op": null, "value": "", "why": "読めない決まりです（表でない）。"}));
                 continue;
@@ -1563,7 +1563,7 @@ fn conv_j(v: Option<&Value>, list: bool, keep_big: bool) -> R<Value> {
         Some(x @ (Value::Array(_) | Value::Object(_))) => return Ok(x.clone()),
         Some(Value::String(t)) if !pyfmt::strip(t).is_empty() && !crate::held::is_held(v.unwrap()) => {
             // i64・u64 に入らない整数は桁のまま持つ（版 3.108.0。src/held.rs）。式が引く形（conv_tables）も版 3.112.0 から同じ
-            // （式の conv は印の字を画面の JavaScript と同じ数の字で比べる: formula::json_text。前は Python に尋ねた）
+            // （式の conv は印の字を画面の JavaScript と同じ数の字で比べる: formula::json_text）
             if keep_big && crate::master_rows::split_wide(t.as_bytes()) {
                 let x = (crate::master_rows::json_depth(t.as_bytes()) < crate::master_rows::SERDE_DEPTH)
                     .then(|| crate::held::parse(&crate::master_rows::inner_text(t)).ok())
@@ -1597,7 +1597,7 @@ pub fn conv_order_index(rows: &[Value]) -> R<Vec<usize>> {
     let mut keyed = vec![];
     for (i, r) in rows.iter().enumerate() {
         let o = r.as_object().ok_or(Py("変換表の行が表でない"))?;
-        // int() で読めない id（"y"）は 0（版 3.108.0。Python の conversions.ordered と同じ。前は Python が落ちた）
+        // int() で読めない id（"y"）は 0（版 3.108.0。前の版と同じ）
         let id = if truthy(o.get("id")) { wide_int(&o["id"]).unwrap_or(PyInt::Small(0)) } else { PyInt::Small(0) };
         keyed.push(((conv_order(o), id), i));
     }
@@ -1622,7 +1622,7 @@ fn conv_rows(rows: &[Value], keep_big: bool) -> R<Vec<(PyInt, Value)>> {
         };
             let other = match o.get("その他") {
                 x if !truthy(x) => String::new(),
-                // 並び・表は Python の str()（repr。版 3.113.0。前は Python に尋ねた）
+                // 並び・表は Python の str()（repr。版 3.113.0）
                 Some(x) => py_str(x),
                 None => String::new(),
             };
@@ -1688,7 +1688,7 @@ fn work_ordered(rows: &[Value]) -> R<Vec<&Value>> {
 fn name_of(r: &Value, k: &str) -> R<String> {
     match r.get(k) {
         x if !truthy(x) => Ok(String::new()),
-        // 並び・表の名前は Python の str() の字（['X']。版 3.108.0。前は束を組めず、設備グループの選べる設備も Python に任せた）
+        // 並び・表の名前は Python の str() の字（['X']。版 3.108.0。前は束を組めなかった）
         Some(x) => Ok(py_str(x)),
         None => Ok(String::new()),
     }
@@ -1713,9 +1713,9 @@ pub struct Inputs {
 }
 
 impl Inputs {
-    /// 窓が Python と同じに読めないマスタ（共有にまだ無い）は組まない。版 3.109.0（H3）: i64・u64 に入らない整数のファイルも
-    /// src/held.rs の印の字で読み（前は Place::split_file で Python に尋ねた）、データ元・実績の設備の読めない行（値が並び・表）も
-    /// Python の str()（repr）で読む（前は Python に尋ねた）
+    /// 窓が読めないマスタ（共有にまだ無い）は組まない。版 3.109.0（H3）: i64・u64 に入らない整数のファイルも
+    /// src/held.rs の印の字で読み、データ元・実績の設備の読めない行（値が並び・表）も
+    /// Python の str()（repr）の字で読む
     pub fn check(&self, name: &str) -> R<()> {
         if !self.p.seed(name) {
             return Err(Py("共有にまだ無いマスタ（Python が写しから最初の版を作る）"));
@@ -1724,7 +1724,7 @@ impl Inputs {
     }
 
     /// マスタの行（MasterRepository の読み方: 前の名前の列を今の名前へ・版の無い行は 1）。表でない行は飛ばす
-    /// （版 3.102.0。Python の MasterRepository._list と同じ。飛ばした行は束の節の broken の警告〈warn〉が言う）
+    /// （版 3.102.0。前の版と同じ。飛ばした行は束の節の broken の警告〈warn〉が言う）
     pub fn rows(&self, name: &str) -> R<Vec<Value>> {
         let rows = self.p.rows(name).map_err(|_| Py("マスタが読めない"))?;
         Ok(rows.iter().filter_map(|r| norm_row(name, r)).collect())
@@ -1741,7 +1741,7 @@ impl Inputs {
         self.p.revision(name).map_err(|_| Py("マスタの版が読めない"))
     }
 
-    /// 参照先の項目ごとの答え（GET /api/settings の items。path_settings.effective の items。版 3.89.0）。Python と同じに組めなければ Err
+    /// 参照先の項目ごとの答え（GET /api/settings の items。path_settings.effective の items。版 3.89.0）。前の版と同じに組めなければ Err
     pub fn settings_items(&self) -> R<Vec<Value>> {
         self.check("path_settings")?;
         effective_items(&self.settings, &self.rows("path_settings")?)
@@ -1750,7 +1750,7 @@ impl Inputs {
     /// 更新の置き場（GET /api/update/settings の source。版 3.95.0）: `str((effective_settings(app).get("update") or {}).get("source") or "")`。
     /// 版 3.112.0: 決めるのは update.source の段だけ（ほかの段〈lot_list など〉が壊れていても、配った設定が NaN でも決まる。更新の係が
     /// 置き場を見失って直した版を配れなくならないように）。参照先が読めない・共有にまだ無いときは配った設定で動く（effective_settings と同じ）。
-    /// update の段が表でない（字・並び・数・null）ときは参照先の値を重ねず（Python の _set も飛ばす）、配った設定の値も読めないので ""（更新を確かめない）
+    /// update の段が表でない（字・並び・数・null）ときは参照先の値を重ねず（前の版も重ねない）、配った設定の値も読めないので ""（更新を確かめない）
     /// Err は置き場が決まらない形（窓の通しの 4d で見つけた: 前は空の字を答え、更新の係が控えた置き場を空で上書きして、次の起動で
     /// 新しい版を見つけられなかった）: 配った設定が読めず参照先にも更新の置き場が無い・update の段が表でない字・並び・数（null は「置かない」の空）
     pub fn update_source(&self) -> R<String> {
@@ -1804,11 +1804,11 @@ pub struct SourcesParts {
     pub items: Vec<Map<String, Value>>,
     pub others: Vec<Value>,
     pub new_conn: Value,
-    /// スケジュールの設備の数（schedule.config の equipments。カードを Python に尋ねられないとき）
+    /// スケジュールの設備の数（schedule.config の equipments）
     pub schedule_equips: usize,
 }
 
-/// 参照先の値を配った設定に重ねられるか（path_settings._set: 途中の段が無ければ作り、表なら下りる。表でない段〈字・null・並び〉は Python が落ちる）
+/// 参照先の値を配った設定に重ねられるか（path_settings._set: 途中の段が無ければ作り、表なら下りる。表でない段〈字・null・並び〉は重ねられない）
 pub fn sections_ok(settings: &Value, key: &str) -> bool {
     let parts: Vec<&str> = key.split('.').collect();
     let mut cur = settings;
@@ -1837,7 +1837,7 @@ fn effective_items(settings: &Value, rows: &[Value]) -> R<Vec<Value>> {
         let key = it["key"].as_str().unwrap_or("");
         let default = dotted(settings, key).cloned().unwrap_or(Value::Null);
         let row = by.iter().find(|(n, _)| n == key).map(|(_, r)| *r);
-        // 値を重ねる段が表でなくても、項目の答えは値を言う（Python の path_settings.effective も _set を飛ばして項目は返す。版 3.112.0）
+        // 値を重ねる段が表でなくても、項目の答えは値を言う（前の版も重ねずに項目は返す。版 3.112.0）
         let value = row.and_then(|r| parse_item(it, r.get("値")));
         let mut o = it.as_object().cloned().unwrap_or_default();
         let has = value.is_some();
@@ -1976,7 +1976,7 @@ fn schedule_equips(eff: &Value) -> R<usize> {
 }
 
 impl Inputs {
-    /// GET /api/sources のマスタと設定から決まる部分（前の版の sources の sources_list）。Python と同じに組めなければ Err
+    /// GET /api/sources のマスタと設定から決まる部分（前の版の sources の sources_list）。前の版と同じに組めなければ Err
     pub fn sources_parts(&self) -> R<SourcesParts> {
         for name in ["path_settings", "data_sources", "work_log_files"] {
             self.check(name)?;
@@ -2062,8 +2062,8 @@ impl Builder {
     }
 
     /// GET /api/config（前の版の system の config）→ (状態, 答え)。版 3.113.0 から窓はどの形も答える（採点の指摘 4。前は LotDsp の学びの
-    /// 形・待つ秒の読めない字などで Err にして中身へ回した）: lotdsp_import が表でなければ Python の StageBroken と同じ理由つきの 503、
-    /// api・direct の段が表でない・秒が読めない・request_fields が表でない・extra_args が並びでない形は既定で読む（Python も同じに直した。
+    /// 形・待つ秒の読めない字などで Err にして中身へ回した）: lotdsp_import が表でなければ前の版と同じ理由つきの 503、
+    /// api・direct の段が表でない・秒が読めない・request_fields が表でない・extra_args が並びでない形は既定で読む（前の版も同じ。
     /// 事例は tests/fixtures/rowshape_cases.json の config）。学びの覚えは lotdsp::KeyMap の 1 か所で読む（/api/lotdsp/status と同じ答え）
     pub fn config(&self) -> R<(u16, Value)> {
         let inp = self.inputs()?;
@@ -2099,7 +2099,7 @@ impl Builder {
         let flag = |m: &Map<String, Value>, k: &str| m.get(k).map(|v| truthy(Some(v))).unwrap_or(true);
         let api_on = flag(&a, "enabled") && (!url.is_empty() || truthy(a.get("search_url")));
         let direct_on = flag(&d, "enabled") && !url.is_empty();
-        // 心拍・表示の初期設定の段（版 3.112.0）: 表でない（null・字）なら空の段として読む（Python の s.get(k, {}).get は落ちる。
+        // 心拍・表示の初期設定の段（版 3.112.0）: 表でない（null・字）なら空の段として読む（前の版は落ちた形。
         // 事例の表 appsettings_cases.json の「心拍の段が null」）
         let section = |k: &str| -> Map<String, Value> { eff.get(k).and_then(Value::as_object).cloned().unwrap_or_default() };
         let (beat, ui) = (section("presence"), section("ui_defaults"));
@@ -2117,8 +2117,8 @@ impl Builder {
         ))
     }
 
-    /// 束（Python の GET /api/lotlist/settings と同じ形。版 3.112.0 から答えに settingsBroken〈配った設定の段の壊れ〉も）。
-    /// Err は置き場が決まらない形だけ（窓は Python に尋ねない）
+    /// 束（GET /api/lotlist/settings の形。版 3.112.0 から答えに settingsBroken〈配った設定の段の壊れ〉も）。
+    /// Err は置き場が決まらない形だけ
     pub fn build(&self) -> R<Value> {
         let r = self.build_inner();
         *self.last_skip.lock().unwrap() = r.as_ref().err().map(|e| e.why);
@@ -2129,7 +2129,7 @@ impl Builder {
     /// 基の置き場は create_app の BASE_DIR〈中身を解いた道〉）。GET /api/settings の config_file（版 3.89.0）
     pub fn config_file(&self) -> String {
         let base = resolved(&self.env.program);
-        // str(Path(字)) は字のまま（相対の道も）。有るかは Python の今のフォルダ＝中身のフォルダから見る
+        // str(Path(字)) は字のまま（相対の道も）。有るかは中身のフォルダから見る（前の版の今のフォルダ）
         let (text, at) = match std::env::var_os("TRANSFER_APP_CONFIG") {
             Some(v) => (PathBuf::from(&v), base.join(&v)),
             None => {
@@ -2142,11 +2142,11 @@ impl Builder {
     }
 
     /// LotDsp の道の材料（版 3.98.0。src/lotdsp.rs）: (配った lotdsp_import, 参照先を重ねた lotdsp_import, 設備マスタの行)。
-    /// 読めなければ Err の字（「設定の束」「参照先」「設備マスタ」。道は 503 kind settings で断る。Python の routes/lots._inputs と同じ順・同じ字。
+    /// 読めなければ Err の字（「設定の束」「参照先」「設備マスタ」。道は 503 kind settings で断る。前の版と同じ順・同じ字。
     /// 作った後の採点の割れ 4: 前は黙って空の設備マスタ・配った設定に戻り、誤った理由で断った）
     pub fn lotdsp_inputs(&self) -> Result<(Value, Value, Vec<Value>), &'static str> {
         let inp = self.inputs().map_err(|_| "設定の束")?;
-        // 版 3.109.0（H3）: 大きな整数のファイルも読む（前は split_file で 503「参照先」「設備マスタ」。Python は答えた）
+        // 版 3.109.0（H3）: 大きな整数のファイルも読む（前は split_file で 503「参照先」「設備マスタ」で断った）
         let rows = inp.rows("path_settings").map_err(|_| "参照先")?;
         let equipment = inp.rows("equipment_master").map_err(|_| "設備マスタ")?;
         let (eff, _) = effective(&inp.settings, &rows, &["pathItems", "configItems"], &inp.config_name);
@@ -2216,11 +2216,11 @@ impl Builder {
 
     /// 束・画面・/api/config が使う材料（配った設定・参照先を重ねた設定・名乗り・マスタの置き場）。版 3.112.0: 配った設定が窓の読めない字
     /// （NaN・Infinity・大きな整数）でも、段が表でなくても組む（理由は problems。事例の表 tests/fixtures/appsettings_cases.json）。
-    /// Err は置き場が決まらない形（配った設定が読めず、この PC の覚えも無い）だけ。窓は束を Python に尋ねない
+    /// Err は置き場が決まらない形（配った設定が読めず、この PC の覚えも無い）だけ
     pub fn inputs(&self) -> R<Inputs> {
         let (settings, bad) = self.read_settings();
         let mut problems = vec![];
-        // 引っ越しの印をたどる係は窓の 1 つ（Python は窓が名乗るとたどらない）。置き場の段と名乗りから先にたどる（起動の初期値も同じ材料）
+        // 引っ越しの印をたどる係は窓の 1 つ。置き場の段と名乗りから先にたどる（起動の初期値も同じ材料）
         let (who, st) = self.place_of(&settings, &mut problems);
         if let Some(why) = self.place_unknown(&bad) {
             *self.last_skip.lock().unwrap() = Some("置き場が決まらない");
@@ -2229,7 +2229,7 @@ impl Builder {
         let place = self.place_json(&st);
         let p = Place::from_json(&place);
         // 置き場の書く係（種をまく係）を作って覚えさせ（版 3.105.0）、どの問い合わせでも読むマスタ（参照先・門番の権限 2 つ）の種をまく
-        // （Python はどの道でも参照先〈effective_settings〉を、門番のある道は権限を読み、共有にまだ無ければ最初の版を置く）
+        // （どの道でも参照先〈effective_settings〉を、門番のある道は権限を読み、共有にまだ無ければ最初の版を置く。前の版と同じ）
         let _ = crate::master_store::shared_store(&json!({"who": who, "place": place}));
         for n in EVERY_READ {
             p.seed(n);
@@ -2247,7 +2247,7 @@ impl Builder {
         let (settings, eff, who, place) = (&inp.settings, &inp.eff, inp.who.clone(), inp.place.clone());
         let mut problems = inp.problems.clone();
         let engine = ENGINE;
-        // 版 3.112.0: 表でなければ既定の rust（前は束全部を組まなかった。Python の lot_engine は落ちて起動できない）
+        // 版 3.112.0: 表でなければ既定の rust（前は束全部を組まなかった）
         if let Some(x) = settings.get("desktop").filter(|x| truthy(Some(x)) && !x.is_object()) {
             problems.push(self.problem("desktop", format!("表でない（{}）ので、一覧の係は既定の rust", kind_name(x))));
         }
@@ -2255,7 +2255,7 @@ impl Builder {
         let mut broken = Map::new();
         // 配った設定が読めない（版 3.112.0）: 配った設定を使う節（品質・データ元・作業実績）は組まない（空の設定で組むと「元が無い」と
         // 誤って答える）。マスタだけで組む節（設備・勤務体系・変換表）は組む
-        // 配った設定の段が表でない（字・並び・数）節も組まない（Python の `.get` も落ちる形。理由は段の名前）
+        // 配った設定の段が表でない（字・並び・数）節も組まない（前の版も落ちる形。理由は段の名前）
         let config_stage = |name: &str| -> Option<Value> {
             let file = &inp.config_name;
             let stage = match name {
@@ -2371,7 +2371,7 @@ impl Builder {
                   "access": {"who": who, "place": place},
                   "calculation": settings.get("calculation").cloned().unwrap_or(json!({})),
                   "uiProfileKeys": t(&["uiProfileKeys"]), "broken": broken});
-        // 配った設定の段の壊れ（版 3.112.0）。答えにだけ載せる（共有には書かない。前の版の窓・Python は知らない鍵を読まない）
+        // 配った設定の段の壊れ（版 3.112.0）。答えにだけ載せる（共有には書かない。前の版は知らない鍵を読まない）
         if !problems.is_empty() {
             out["settingsBroken"] = json!(problems);
         }
@@ -2381,10 +2381,10 @@ impl Builder {
 }
 
 /// 窓がどの問い合わせでも読むマスタ（版 3.105.0。束の材料の参照先と、門番の権限 2 つ）。束の材料を読むときに種をまく。
-/// 窓が Python のその道より多く置いてよいのは、これと束の節のマスタ（SECTIONS）だけ（tests/seed_reads_parity.rs が確かめる）
+/// 窓が前の版のその道より多く置いてよいのは、これと束の節のマスタ（SECTIONS）だけ（tests/seed_reads_parity.rs が確かめる）
 pub const EVERY_READ: [&str; 3] = ["path_settings", "access_permissions", "tab_access"];
 
-/// 束の節（版 3.102.0）と、節が使うマスタ（Python の routes/lotlist.SECTIONS と同じ。tests/fixtures/bundle_cases.json）
+/// 束の節（版 3.102.0）と、節が使うマスタ（前の版と同じ。tests/fixtures/bundle_cases.json）
 pub const SECTIONS: [(&str, &[&str]); 6] = [
     ("lot_list", &["path_settings"]),
     ("sources", &["data_sources", "path_settings"]),
@@ -2410,8 +2410,8 @@ fn norm_row(name: &str, r: &Value) -> Option<Value> {
 
 /// 窓が節を組めなかった理由（版 3.109.0）。原因は組めない理由を作った所が Py に添えたマスタの行（file・row）で、何行目かは
 /// Inputs::row_no が探す（作った後の採点の割れ 1: 前は節のファイルの隔てた行を当て推量で原因と言い、無ければ節の全部のファイルを並べた）。
-/// Python も同じ所で落ちる形（python_too）は window にしない（Python に尋ねても組めない）。ほかは window: true（窓だけが組めない形の印。
-/// 版 3.112.0 から Lot::settings は Python に尋ねず、その節の道を理由つきで断る。settings_oracle の場面では任せる歩に数える）
+/// 前の版も同じ所で落ちる形（python_too）は window にしない（窓だけが組めない形ではない）。ほかは window: true（窓だけが組めない形の印。
+/// 版 3.112.0 から Lot::settings はその節の道を理由つきで断る。settings_oracle の場面では任せる歩に数える）
 fn window_why(inp: &Inputs, name: &str, e: &Py) -> Value {
     let mut out = match (e.file, e.row.as_ref()) {
         (Some(f), Some(row)) => {
@@ -2419,7 +2419,7 @@ fn window_why(inp: &Inputs, name: &str, e: &Py) -> Value {
             json!({"why": format!("{f}.json{at}を{}組めません（{}）", if e.python_too { "" } else { "窓が Python と同じに" }, e.why),
                    "file": format!("{f}.json")})
         }
-        // 行に結べない理由（配った設定・参照先を重ねた設定）。Python も落ちる形は配った設定の段の形（版 3.112.0: 配った設定のファイルの名前で言う）、
+        // 行に結べない理由（配った設定・参照先を重ねた設定）。前の版も落ちる形は配った設定の段の形（版 3.112.0: 配った設定のファイルの名前で言う）、
         // ほかは節の材料のファイルの名前で言う（行は言わない）
         _ => {
             let files = SECTIONS.iter().find(|(n, _)| *n == name).map(|(_, f)| *f).unwrap_or(&[]);
@@ -2433,16 +2433,16 @@ fn window_why(inp: &Inputs, name: &str, e: &Py) -> Value {
     out
 }
 
-/// 表でない行の理由の言葉（Python の master_repository.bad_rows_text と同じ）
+/// 表でない行の理由の言葉（前の版と同じ）
 pub fn bad_rows_text(name: &str, bad: &[usize]) -> String {
     let shown: Vec<String> = bad.iter().take(5).map(|n| n.to_string()).collect();
     format!("{name}.json の {}{} 行目が読めません（表でない行）", shown.join("・"), if bad.len() > 5 { " ほか" } else { "" })
 }
 
-/// 節が使うマスタが組めるか → 組めなければ {why, file, seed?, window?}・表でない行だけなら {why, file, warn: true}（Python の section_broken と同じ順で見る）。
+/// 節が使うマスタが組めるか → 組めなければ {why, file, seed?, window?}・表でない行だけなら {why, file, warn: true}（前の版と同じ順で見る）。
 /// seed: 共有にまだ無く、窓が置けなかったマスタ（版 3.105.0 から窓も読むときに Place::seed で置く。置けなかった〈錠・書けない〉ときだけ
 /// 版 3.112.0 から写しがあれば写しで組み、写しも無いときだけ seed。Lot::settings はその束を覚えない）・
-/// window: 窓が Python と同じに読めない字（Python は組めることがある）
+/// window: 窓が前の版と同じに読めない字（前の版は組めることがある）
 fn section_broken(inp: &Inputs, name: &str) -> Option<Value> {
     let files = SECTIONS.iter().find(|(n, _)| *n == name).map(|(_, f)| *f).unwrap_or(&[]);
     // 表でない行だけなら警告（warn。節は読める行で組む）。読めないファイル・窓の読めない字・種まきは組めない（見つけたらすぐ返す）
@@ -2450,7 +2450,7 @@ fn section_broken(inp: &Inputs, name: &str) -> Option<Value> {
     for f in files {
         let file = format!("{f}.json");
         // 共有にまだ無ければ最初の版を置いてから読む（版 3.105.0）。置けなかった（ほかの PC が錠を持っている・書けない）ときは、
-        // この PC の写し（master_cache）があれば写しで組む（Python の _maybe_refresh と同じ。版 3.112.0: 前は束を Python に尋ねた）。
+        // この PC の写し（master_cache）があれば写しで組む（前の版と同じ。版 3.112.0）。
         // 写しも無い（入れたばかりの PC）ときだけ、その節を組まない（seed。覚えずに次の問い合わせでまき直す: Lot::settings）
         if !inp.p.seed(f) && !inp.p.cache.join(&file).is_file() {
             return Some(
@@ -2560,7 +2560,7 @@ mod tests {
         assert!(retired_settings(&quiet).is_empty() && retired_settings(&json!({"schedule": {"fetch_engine": null}})).is_empty());
     }
 
-    /// 数の設定の読み方（版 3.106.0）: program/tests/fixtures/num_setting_cases.json（Python は 前の版の試験 test_num_setting）を、束の num_setting・
+    /// 数の設定の読み方（版 3.106.0）: program/tests/fixtures/num_setting_cases.json を、束の num_setting・
     /// num_warn と一覧の lists::num（写しの係へ渡す数）が同じに読むか
     #[test]
     fn num_setting_like_the_table() {
@@ -2611,7 +2611,7 @@ mod tests {
         }
         assert!(config_num("max_rows", None) == json!(25) && config_num("heartbeat_interval_seconds", None) == json!(3.0), "無ければ既定");
         assert!(bad.is_empty(), "{}", bad.join("\n"));
-        // 言葉は 1 か所の決まり: 接続の段の欄の名前（Python から焼いた connSpecs）と同じ
+        // 言葉は 1 か所の決まり: 接続の段の欄の名前（焼いた connSpecs）と同じ
         for k in ["stale", "refresh"] {
             assert_eq!(t(&["sourcesList", "connSpecs", k, "label"]).as_str(), Some(num_label(k).1), "{k}");
         }
@@ -2629,7 +2629,7 @@ mod tests {
     #[test]
     fn terminal_keys_are_like_python() {
         assert_eq!(terminal_key("yamada", "PC01"), "PC01@yamada");
-        // 名乗れないときの「?」もファイル名に使えない字なので「_」にして sha1 を足す（Python の presence.terminal_key の答え）
+        // 名乗れないときの「?」もファイル名に使えない字なので「_」にして sha1 を足す（前の版の答え）
         assert_eq!(terminal_key("", ""), "_@_-06d90d");
         assert_eq!(terminal_key("a b", "C:1"), "C_1@a_b-b5ea73");
     }

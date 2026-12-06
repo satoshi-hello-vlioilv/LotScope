@@ -1,7 +1,7 @@
-//! 集計（版 3.61.0）: src/pivot.rs の query_many が、Python の services/pivot.query_many と同じ答え・同じ失敗を返すか。
-//! 前の版の答え合わせ役 pivot が開発用サーバーと同じ試験データで、ダッシュボードが使う形（いくつかのファイル・設備の段・設備で絞る・
-//! 設備のまとめ・設備グループの段・期間・計算列・箱ひげ・区間・読めないファイル・組み方の誤り）を Python で数えた答えと突き合わせる。
-//! 値の計算（四則演算）は、Python が答えた事例を src/num_expr.rs でも計算して比べる。かかった時間（timing）は比べない。
+//! 集計（版 3.61.0）: src/pivot.rs の query_many が、前の版と同じ答え・同じ失敗を返すか。開発用サーバーと同じ試験データで、
+//! ダッシュボードが使う形（いくつかのファイル・設備の段・設備で絞る・設備のまとめ・設備グループの段・期間・計算列・箱ひげ・区間・
+//! 読めないファイル・組み方の誤り）を数え、焼いた表（desktop/tests/baked/pivot.json）の答えと突き合わせる。
+//! 値の計算（四則演算）は、焼いた表の事例を src/num_expr.rs でも計算して比べる。かかった時間（timing）は比べない。
 //! 版 3.117.2 から窓の答えを焼いた表（tests/baked/pivot.json。詰めた形）にも持つ。場面は作業フォルダの下で、SQLite は標準の部品だけの台本
 //! （program/tests/ui_scene.py）が作り、表は指紋だけを持つ。
 
@@ -55,7 +55,7 @@ fn fail_of(e: &Fail) -> Value {
 }
 
 #[test]
-fn pivot_answers_like_python() {
+fn pivot_answers_match_the_baked_answers() {
     let work = common::work("pivot");
     let mut bk = common::bake::Bake::open("pivot", &work);
     bk.script = Some(("ui_scene.py", vec![work.to_string_lossy().into_owned(), "pivot".into()]));
@@ -143,7 +143,7 @@ fn pivot_answers_like_python() {
         }
     }
     assert!(fields.len() >= 3 && calc_field);
-    // 値の計算（四則演算）: Python が答えた事例（表は窓の答え。数は 1e-15 の内を同じとみなす）
+    // 値の計算（四則演算）: 焼いた表の事例（表は窓の答え。数は 1e-15 の内を同じとみなす）
     let mut n = 0;
     for (i, x) in o["num_expr"].as_array().unwrap().iter().enumerate() {
         let (src, v) = (x[0].as_str().unwrap(), x[1].as_f64().unwrap());
@@ -157,7 +157,7 @@ fn pivot_answers_like_python() {
         bk.note(&key, "num_expr", &got);
         let same = match (&got["v"], &want["v"]) {
             (Value::Null, Value::Null) => {
-                // 失敗の言葉は Python が言葉を添えた時だけ比べる
+                // 失敗の言葉は焼いた答えに言葉がある時だけ比べる
                 got.get("err").is_some() == want.get("err").is_some()
                     && got.get("none") == want.get("none")
                     && (want["err"].is_null() || got["err"] == want["err"])

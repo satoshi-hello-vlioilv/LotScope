@@ -1,4 +1,4 @@
-//! 作業実績の登録の道（版 3.91.0）。Python の `前の版の worklog` のマスタ管理の 5 本と、作業実績のタブが開くたびに呼ぶ 1 本を窓が受ける:
+//! 作業実績の登録の道（版 3.91.0）。次の、マスタ管理の 5 本と、作業実績のタブが開くたびに呼ぶ 1 本を窓が受ける:
 //!
 //! ```text
 //! GET    /api/masters/worklog          … 登録の行（いま結んでいるファイル・状態）と、まだ登録していないファイル（?fresh=1 はフォルダを読み直す）
@@ -9,11 +9,11 @@
 //! GET    /api/worklog/files            … 作業実績のタブで選べる設備（?all=1 は表示しない行も・?fresh=1）
 //! ```
 //!
-//! 決まりは Python と同じ（評価関数: tests/worklog_write_parity.rs ← 焼いた表 desktop/tests/baked（前の版の答え合わせ役 worklog_write））:
-//! services/work_log の view・match（同じ名前 → 同じファイルID〈same_fid。Python と同じ決まり〉の順・taken つき）・ordered・order_numbers・
+//! 決まりは前の版と同じ（評価関数: tests/worklog_write_parity.rs ← 焼いた表 desktop/tests/baked（前の版の答え合わせ役 worklog_write））:
+//! services/work_log の view・match（同じ名前 → 同じファイルID〈same_fid。前の版と同じ決まり〉の順・taken つき）・ordered・order_numbers・
 //! mark_stale と、master_repository の work_log_sync・update・delete・order。フォルダの中身と 10 秒の覚えは src/lists.rs の 1 つ（found_fresh）。
 //!
-//! 窓が答えない（製品では 503）形: 読めない・空の本文（Python は get_json(force=True) で 400 の HTML）・表でない真の本文（500）・
+//! 窓が答えない（製品では 503）形: 読めない・空の本文（前の版は 400 の HTML）・表でない真の本文（500）・
 //! 並びや表の値（Python の str() の repr）・版の番号に 10 進でない数の字・i64 に入らない id・置き場の行を窓が同じに読めない・
 //! 古さの警告の時間が数で読めない・百分率符号の道。
 
@@ -64,7 +64,7 @@ type Answer = (u16, Value);
 pub struct Delegate;
 type D<T> = Result<T, Delegate>;
 
-/// Python の str(v or "")（偽の値は ""・並びと表は repr の字。版 3.113.0 から窓も repr で読む〈前は任せた〉）
+/// str(v or "") の字（偽の値は ""・並びと表は repr の字。版 3.113.0 から窓も repr で読む〈前は答えなかった〉）
 fn s_or(v: Option<&Value>) -> D<String> {
     match v {
         Some(x) if truthy(x) => Ok(py_str(x)),
@@ -79,7 +79,7 @@ fn or_empty(r: &Value, k: &str) -> Value {
 
 // ------------------------------------------------------------------ 並び（work_log.ordered・order_numbers）
 /// 並びの番号（int(str(並び or "").strip())。読めなければ None）。版 3.108.0 から Python の int と同じく桁のまま比べる（PyInt。
-/// 前は 39 桁から Python に任せた）
+/// 前は 39 桁から答えなかった）
 fn order_num(r: &Value) -> D<Option<PyInt>> {
     let t = s_or(r.get("並び"))?;
     let t = pyfmt::strip(&t);
@@ -157,7 +157,7 @@ fn match_rows(rows: &[Value], order: &[usize], found: &[Found]) -> D<Matched> {
     Ok(Matched { linked, renamed, new, missing })
 }
 
-/// Python の float の答え（小数の書き方は JSON に任せる。整数の大きさは u64）
+/// ファイルの答え（前の版と同じ形。小数の書き方は JSON に任せる。整数の大きさは u64）
 fn file_json(f: &Found) -> Value {
     json!({"file": f.file, "equipment": f.equipment, "size": f.size, "mtime": f.mtime})
 }
@@ -265,7 +265,7 @@ fn master_view(store: &Store, cx: &Ctx, rows: &[Value], fresh: bool) -> D<Value>
     Ok(out)
 }
 
-/// 登録の読めない行の知らせ（版 3.113.0。採点の指摘 6。Python の routes/worklog._row_notes）: 表でない行（一覧から飛ばす）と、一覧には出すが
+/// 登録の読めない行の知らせ（版 3.113.0。採点の指摘 6）: 表でない行（一覧から飛ばす）と、一覧には出すが
 /// 触れる書きを断る行（字の版・数でない値）を、ほかのマスタの一覧と同じ skipped・unreadable で添える（前は黙って飛ばし、窓は道を中身へ回した）
 fn notes(out: &mut Value, cx: &Ctx) {
     let mut all = cx.rows.to_vec();
@@ -276,7 +276,7 @@ fn notes(out: &mut Value, cx: &Ctx) {
     }
 }
 
-/// 本文（get_json(force=True)〈silent でない〉 or {}）: 空・読めない本文は Python（400 の HTML）、表でない真の本文も Python（500）
+/// 本文（get_json(force=True)〈silent でない〉 or {}）: 空・読めない本文と表でない真の本文は答えない（前の版は 400 の HTML・500）
 fn strict_body(body: &[u8]) -> D<Map<String, Value>> {
     if body.iter().all(|b| b.is_ascii_whitespace()) || crate::master_rows::unreadable(body) || crate::master_rows::split_number(body) {
         return Err(Delegate);
@@ -298,14 +298,14 @@ fn normalized(rows: &[Value]) -> Vec<Value> {
 
 /// 窓が受ける 6 本を答える（門番は呼ぶ側が通した）。窓が答えない形は None
 pub fn handle(store: &Store, route: Route, query: &str, body: &[u8], cx: &Ctx) -> Option<Answer> {
-    // 読めない行（row_check）は、Python が読みでは使い、触れる書きだけを断る（版 3.108.0。参照先と同じ。隔てると設備が消える）。
+    // 読めない行（row_check）は、読みでは使い、触れる書きだけを断る（前の版と同じ。版 3.108.0。参照先と同じ。隔てると設備が消える）。
     // 版 3.113.0 から窓も同じに読む（表でない行は飛ばして skipped で知らせ、値の並び・表は str() の repr。触れる書きは master_rows の
-    // update・delete・prepare が Python と同じ言葉で断る）。前は読めない行・並びの値が 1 つでもあれば道を全部中身へ回した（採点の指摘 6）
+    // update・delete・prepare が前の版と同じ言葉で断る）。前は読めない行・並びの値が 1 つでもあれば道を全部中身へ回した（採点の指摘 6）
     let q = crate::lotlist::parse_query(query);
     let flag = |k: &str| q.iter().any(|(n, v)| n == k && v == "1");
     let rows = normalized(cx.rows);
     let ok = |v: D<Value>| v.ok().map(|v| (200, v));
-    // 書いた後の答え（_master_view）は古さの時間を読む。読めない形は書く前に 答えない（製品では 503）（書いた後に任せると Python がもう一度書き、版が 2 つ上がる）
+    // 書いた後の答え（_master_view）は古さの時間を読む。読めない形は書く前に 答えない（製品では 503）（書いた後に答えないと、書き直しで版が 2 つ上がる）
     // 並びの番号（ordered）も同じ（39 桁を超える並びは 答えない（製品では 503））
     if matches!(route, Route::Scan | Route::Order) && (stale_of(cx.work).is_err() || ordered(&rows).is_err()) {
         return None;
@@ -334,7 +334,7 @@ pub fn handle(store: &Store, route: Route, query: &str, body: &[u8], cx: &Ctx) -
                 Err(e) => return Some((503, json!({"error": e, "kind": "unreachable"}))),
             };
             let r = store.write(NAME, |have, stamp| {
-                // 表でない行は書かない・読めない行は隔てる（版 3.108.0。Python の _normalize_all と同じ）。隔てた行には結ばず、
+                // 表でない行は書かない・読めない行は隔てる（版 3.108.0。前の版と同じ）。隔てた行には結ばず、
                 // その行のファイルも新しい設備として足さない（行はそのまま書き戻す）
                 let iso = crate::master_rows::prepare(have, &SPEC)?;
                 // 名前でも、ファイルID でも（名前を変えたファイル）当たれば足さない（版 3.108.0 の作った後の採点の割れ 6）
@@ -416,9 +416,9 @@ pub fn handle(store: &Store, route: Route, query: &str, body: &[u8], cx: &Ctx) -
                     k => py_str(k),
                 });
             }
-            order_numbers(&rows, &ks).ok()?; // 窓が読めない並びの番号は書く前に Python へ
+            order_numbers(&rows, &ks).ok()?; // 窓が読めない並びの番号は書く前に答えない
             let r = store.write(NAME, |have, stamp| {
-                // 隔てた行は並べず、そのまま書き戻す（版 3.108.0。Python の work_log_order と同じ）
+                // 隔てた行は並べず、そのまま書き戻す（版 3.108.0。前の版と同じ）
                 let iso = crate::master_rows::prepare(have, &SPEC)?;
                 let good: Vec<usize> = (0..have.len()).filter(|i| !crate::row_check::is_isolated(&iso, *i)).collect();
                 let sub: Vec<Value> = good.iter().map(|&i| have[i].clone()).collect();

@@ -1,5 +1,5 @@
 //! 稼働（ガントチャート）・ABC 分析と換算係数（版 3.63.0）: 窓（src/operation.rs・src/dashboard.rs の稼働の道）が POST /api/dashboard/query の
-//! gantt・abc のパネルに、前の版の Python の道と同じ答え・同じ失敗を返すか。場面は台本 tests/ui_scene.py の ops_bench・ops_base・ops_added
+//! gantt・abc のパネルに、前の版と同じ答え・同じ失敗を返すか。場面は台本 tests/ui_scene.py の ops_bench・ops_base・ops_added
 //! （9 つの書き方の設備に、区間を出せない理由のすべて・棒の上限を超える設備・読めない設備・品種と量の列・勤務体系の違う設備を足した物）で、
 //! ガントと ABC の選び方ごとの答えは焼いた表 tests/baked/ops.json（版 3.119.0 から答え合わせ役は無い）と突き合わせる。設定を替えて問い直す段も
 //! （足した設備〈値の書き方・勤務体系の形・上限の両側〉・いまを替える〈答えの控えを残したまま。組ごとに設定を持つ〉・勤務体系が無い）。
@@ -37,7 +37,7 @@ fn strip(v: &mut Value) {
     }
 }
 
-/// 1 つの組を窓に尋ね、比べる相手（Python か焼いた表）と比べる → 比べる相手の答え（窓が答えなければ None）
+/// 1 つの組を窓に尋ね、比べる相手（焼いた表）と比べる → 比べる相手の答え（窓が答えなければ None）
 fn check(bk: &mut common::bake::Bake, lot: &Lot, settings: &Value, c: &Value, label: &str, bad: &mut Vec<String>) -> Option<Value> {
     let ask = || Ok(settings.clone());
     let body = serde_json::to_vec(&json!({"panel": c["panel"]})).unwrap();
@@ -90,7 +90,7 @@ fn recount_after_refresh(lot: &Lot, o: &Value, bad: &mut Vec<String>) {
 }
 
 #[test]
-fn operation_answers_like_python() {
+fn operation_answers_match_the_baked_answers() {
     let work = common::work("ops");
     let mut bk = common::bake::Bake::open("ops", &work);
     bk.script = Some(("ui_scene.py", vec![work.to_string_lossy().into_owned(), "ops".into()]));

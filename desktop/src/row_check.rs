@@ -1,7 +1,7 @@
-//! 置き場の読めない行を行ごとに隔てる決まり（版 3.107.0。Rust 化の段 ① の 4 歩目・案 E3＋E4）。Python の 前の版の row_check と同じ。
-//! 事例は tests/fixtures/row_cases.json（cargo test --test row_cases。Python は 前の版の試験 test_row_cases）。
+//! 置き場の読めない行を行ごとに隔てる決まり（版 3.107.0。Rust 化の段 ① の 4 歩目・案 E3＋E4）。決まりは前の版と同じ。
+//! 事例は tests/fixtures/row_cases.json（cargo test --test row_cases）。
 //!
-//! 前は置き場に読めない行が 1 行あるだけで、その道を全部 Python に任せていた（Python の答えにも誤り: NaN の行で一覧が JSON でない・
+//! 前は置き場に読めない行が 1 行あるだけで、その道を全部中身に任せていた（前の版の答えにも誤り: NaN の行で一覧が JSON でない・
 //! 名前が数の行で 500・版の読めない行で PUT は「見つかりません」・DELETE は書かずに {ok: true}）。いまは:
 //! - 隔てた行は一覧に出さず、答えの skipped（{row, why}）で知らせる
 //! - 書く道は、隔てた行に触れる直す・消すだけを止める（guard）。足すは通す。次の id・名前の重なりは隔てた行も数え、隔てた行は書き戻す
@@ -56,7 +56,7 @@ pub const CONTENT_COLS: [(&str, &[&str]); 10] = [
 /// 行を丸ごと答える（一覧が行をそのまま返す）マスタ: 知らない鍵の数でない値も答えに出るので隔てる
 pub const RAW: [&str; 2] = ["equipment_master", "roll_master"];
 pub const STRICT: [&str; 2] = ["access_permissions", "tab_access"];
-/// 一覧と同じく、束・ダッシュボードの問い合わせ・式の変換表・直の当て方でも隔てた行を使わないマスタ（access::Place::rows。Python の row_check.FILTERED）。
+/// 一覧と同じく、束・ダッシュボードの問い合わせ・式の変換表・直の当て方でも隔てた行を使わないマスタ（access::Place::rows）。
 /// 版 3.108.0 から変換表の標準も。データ元・作業実績の登録は参照先と同じく入れない（隔てると見出しのタブ・設備がまるごと消えるので、
 /// 読むのは今どおり使い、触れる書きだけを断る。STATUS には入れて知らせる）
 pub const FILTERED: [&str; 11] = [
@@ -72,7 +72,7 @@ pub const FILTERED: [&str; 11] = [
     "dashboard_settings",
     "conversion_defaults",
 ];
-/// マスタの置き場の状態で隔てた行を知らせるマスタ（Python の row_check.STATUS）
+/// マスタの置き場の状態で隔てた行を知らせるマスタ
 pub const STATUS: [&str; 16] = [
     "equipment_master",
     "roll_master",
@@ -91,10 +91,10 @@ pub const STATUS: [&str; 16] = [
     "access_permissions",
     "tab_access",
 ];
-/// 行を id で引かないマスタ（データ元はキーで引く・変換表の標準は丸ごと置き換える）: id の型は見ない（版 3.108.0。Python の row_check.ID_FREE）
+/// 行を id で引かないマスタ（データ元はキーで引く・変換表の標準は丸ごと置き換える）: id の型は見ない（版 3.108.0）
 pub const ID_FREE: [&str; 2] = ["data_sources", "conversion_defaults"];
-/// 中身の列の形（版 3.113.0。採点の指摘 2。Python の row_check.SHAPES）: 読んだ値（JSON の字なら読んだ物）が決めた型（true は並び・
-/// false は表）でなければ隔てる。前は Python が表のまま一覧へ素通しで答え、画面が TypeError で落ち、窓は道を全部中身へ回していた。
+/// 中身の列の形（版 3.113.0。採点の指摘 2）: 読んだ値（JSON の字なら読んだ物）が決めた型（true は並び・
+/// false は表）でなければ隔てる。前は中身が表のまま一覧へ素通しで答え、画面が TypeError で落ち、窓は道を全部中身へ回していた。
 /// 空・null・JSON として読めない字は今どおり（既定の空として読む）。事例は tests/fixtures/rowshape_cases.json
 const CONV_SHAPES: &[(&str, bool)] = &[("入力", true), ("判定", true), ("当て方", false)];
 pub const SHAPES: [(&str, &[(&str, bool)]); 2] = [("conversions", CONV_SHAPES), ("conversion_defaults", CONV_SHAPES)];
@@ -105,7 +105,7 @@ fn find<T: Copy>(table: &[(&str, T)], name: &str) -> Option<T> {
     table.iter().find(|(n, _)| *n == name).map(|(_, v)| *v)
 }
 
-/// 理由に添える値（Python の repr。30 字を超えれば … で切る）
+/// 理由に添える値（repr の字。30 字を超えれば … で切る）
 pub fn short(v: &Value) -> String {
     let t = held::repr(v);
     if t.chars().count() <= SHORT {
@@ -116,7 +116,7 @@ pub fn short(v: &Value) -> String {
     s
 }
 
-/// int(v) が読めればその数（Python の row_check.as_int）。i64 に入らなければ Big の字
+/// int(v) が読めればその数。i64 に入らなければ Big の字
 pub fn as_int(v: &Value) -> Option<crate::pyfmt::PyInt> {
     if held::is_held(v) {
         return match held::held(v) {
@@ -185,7 +185,7 @@ fn nonfinite(j: &crate::pyjson::J) -> bool {
     }
 }
 
-/// 値の型の言葉（理由に添える。Python の row_check.kind_of）
+/// 値の型の言葉（理由に添える）
 pub fn kind_of(v: &crate::pyjson::J) -> &'static str {
     use crate::pyjson::J;
     match v {
@@ -198,7 +198,7 @@ pub fn kind_of(v: &crate::pyjson::J) -> &'static str {
     }
 }
 
-/// 中身の列の形の理由（隔てないなら None。SHAPES。Python の row_check.shape_problem）
+/// 中身の列の形の理由（隔てないなら None。SHAPES）
 pub fn shape_problem(col: &str, v: Option<&Value>, list: bool) -> Option<String> {
     use crate::pyjson::J;
     let v = v?;
@@ -210,7 +210,7 @@ pub fn shape_problem(col: &str, v: Option<&Value>, list: bool) -> Option<String>
             }
             match crate::pyjson::loads(t) {
                 Ok(J::Null) => return None,
-                // 入れ子が深すぎる字は content_problem が先に隔てる（Python の RecursionError）
+                // 入れ子が深すぎる字は content_problem が先に隔てる（前の版の RecursionError に当たる形）
                 Err(_) if crate::master_rows::json_depth(t.as_bytes()) >= crate::master_rows::SERDE_DEPTH => return None,
                 Err(_) => return Some(format!("「{col}」が JSON として読めません（{}）", short(v))),
                 Ok(x) => x,
@@ -222,7 +222,7 @@ pub fn shape_problem(col: &str, v: Option<&Value>, list: bool) -> Option<String>
     if !ok {
         return Some(format!("「{col}」が{}ではありません（{}）", if list { "並び" } else { "表" }, kind_of(&x)));
     }
-    // 画面が落ちる要素の形（版 3.113.0 の作った後の採点の割れ 3。Python の row_check.shape_problem と同じ）
+    // 画面が落ちる要素の形（版 3.113.0 の作った後の採点の割れ 3。前の版と同じ）
     if col == "入力" {
         for (i, it) in x.items().iter().enumerate() {
             let J::Obj(_) = it else {
@@ -241,7 +241,7 @@ pub fn shape_problem(col: &str, v: Option<&Value>, list: bool) -> Option<String>
     None
 }
 
-/// 行の理由（隔てないなら None。Python の row_check.problem と同じ順に見る）。fields はそのマスタの置く項目。
+/// 行の理由（隔てないなら None。前の版と同じ順に見る）。fields はそのマスタの置く項目。
 /// 版 3.107.0 の作った後の採点の割れ 1（機能を減らさない）: 隔てるのは値を読めない・書き戻すと壊れる形だけ。型だけが違う値（名前が数・
 /// 字の列が並び）は隔てず、一覧では str() で読む（coerce）
 pub fn problem(name: &str, r: &Value, fields: &[&str]) -> Option<String> {
@@ -267,7 +267,7 @@ pub fn problem(name: &str, r: &Value, fields: &[&str]) -> Option<String> {
         if held::has_nonfinite(v) {
             return Some(format!("「{k}」に数でない値（NaN・Infinity）があります"));
         }
-        // 権限の 2 つは型の違う値も今どおり止める（Python の row_check.problem と同じ）
+        // 権限の 2 つは型の違う値も今どおり止める（前の版と同じ）
         if strict && (v.is_array() || v.is_object()) {
             return Some(format!("「{k}」が並び・表です（{}）", short(v)));
         }
@@ -294,7 +294,7 @@ pub fn problem(name: &str, r: &Value, fields: &[&str]) -> Option<String> {
     None
 }
 
-/// 一覧に出す行（写し）: 名前の列・字だけの列の、字でない値（数・並び・表・真偽）を Python の str() の字にする（Python の row_check.coerce）
+/// 一覧に出す行（写し）: 名前の列・字だけの列の、字でない値（数・並び・表・真偽）を str() の字にする（前の版と同じ）
 pub fn coerce(name: &str, r: &Value) -> Value {
     let mut out = r.clone();
     let Some(o) = out.as_object_mut() else { return out };
@@ -312,7 +312,7 @@ pub fn coerce(name: &str, r: &Value) -> Value {
     out
 }
 
-/// 読めない行の生の値の要約（知らせの面: id と名前の列。Python の row_check.summary）
+/// 読めない行の生の値の要約（知らせの面: id と名前の列）
 pub fn summary(name: &str, r: &Value) -> String {
     let Some(o) = r.as_object() else { return short(r) };
     let mut parts = vec![];
@@ -327,7 +327,7 @@ pub fn summary(name: &str, r: &Value) -> String {
     parts.join("・")
 }
 
-/// 組ごとの中身の確かめ（窓が同じに扱えない中身の形。Python の master_repository.EXTRA_CHECKS）
+/// 組ごとの中身の確かめ（窓が同じに扱えない中身の形）
 pub type Extra<'a> = Option<&'a dyn Fn(&Map<String, Value>) -> Option<String>>;
 
 /// 隔てた行: (行の位置, 何行目, 理由)。表でない行も入れる
@@ -341,7 +341,7 @@ pub fn isolated(name: &str, rows: &[Value], fields: &[&str], extra: Extra) -> Ve
         .collect()
 }
 
-/// 隔てた行の知らせ（答えの skipped）。rows を渡すと生の値の要約（summary）と、元の列が字なら source を添える（Python の skipped_of）
+/// 隔てた行の知らせ（答えの skipped）。rows を渡すと生の値の要約（summary）と、元の列が字なら source を添える
 pub fn skipped_of(iso: &[(usize, usize, String)]) -> Value {
     Value::Array(iso.iter().map(|(_, n, why)| json!({"row": n, "why": why})).collect())
 }
@@ -354,7 +354,7 @@ pub fn skipped_with(name: &str, rows: &[Value], iso: &[(usize, usize, String)]) 
                 if let Some(s) = rows[*i].get("元").filter(|v| v.is_string() && !held::is_held(v)) {
                     x["source"] = s.clone();
                 }
-                // 道の id（int() が読めて i64 に入れば。Python の skipped_of と同じ）
+                // 道の id（int() が読めて i64 に入れば。前の版と同じ）
                 if let Some(n) = rows[*i].as_object().and_then(|o| o.get("id")).and_then(as_int).and_then(|n| n.small()) {
                     x["id"] = json!(n);
                 }
@@ -364,12 +364,12 @@ pub fn skipped_with(name: &str, rows: &[Value], iso: &[(usize, usize, String)]) 
     )
 }
 
-/// 読めない行の目印（版 3.108.0 の作った後の採点の割れ 4。Python の master_repository.row_key と同じ字）: 形をそろえた行の
-/// json.dumps(ensure_ascii=True, sort_keys=True) の sha1 の頭 16 字。対の無い代用字は \udXXX の字（Python と同じ）
+/// 読めない行の目印（版 3.108.0 の作った後の採点の割れ 4。前の版と同じ字）: 形をそろえた行の
+/// json.dumps(ensure_ascii=True, sort_keys=True) の sha1 の頭 16 字。対の無い代用字は \udXXX の字（前の版と同じ）
 pub fn row_key(name: &str, r: &Value) -> String {
     let mut norm = vec![r.clone()];
     if fields_of(name).is_empty() {
-        // SPECS に無い名前は形をそろえない（Python と同じ）
+        // SPECS に無い名前は形をそろえない（前の版と同じ）
     } else {
         normalize_like_specs(name, &mut norm);
     }
@@ -391,12 +391,12 @@ pub fn row_key(name: &str, r: &Value) -> String {
     crate::bundle::sha1_hex(out.as_bytes())[..16].to_string()
 }
 
-/// 道の id が int() で当たる隔てた行の位置（Python の isolated_hit）
+/// 道の id が int() で当たる隔てた行の位置
 pub fn isolated_hit(rows: &[Value], iso: &[(usize, usize, String)], item_id: &crate::pyfmt::PyInt) -> Option<usize> {
     iso.iter().map(|(i, _, _)| *i).find(|i| rows[*i].as_object().and_then(|o| o.get("id")).and_then(as_int).as_ref() == Some(item_id))
 }
 
-/// 名前の重なり・行の確かめ（check(行の並び) が断る）を、読める行で当ててから隔てた行と 1 つずつ当てる（Python の dup_checked）
+/// 名前の重なり・行の確かめ（check(行の並び) が断る）を、読める行で当ててから隔てた行と 1 つずつ当てる
 pub fn dup_checked(
     name: &str,
     rows: &[Value],
@@ -430,7 +430,7 @@ pub fn is_isolated(iso: &[(usize, usize, String)], i: usize) -> bool {
     iso.iter().any(|(j, _, _)| *j == i)
 }
 
-/// 直す行が隔てた行なら書かない（Python の master_repository.guard。消すのは通す: isolated_hit で値を読まずに除く）
+/// 直す行が隔てた行なら書かない（消すのは通す: isolated_hit で値を読まずに除く）
 pub fn guard(name: &str, rows: &[Value], iso: &[(usize, usize, String)], item_id: &crate::pyfmt::PyInt) -> Result<(), MasterError> {
     if let Some(i) = isolated_hit(rows, iso, item_id) {
         let (_, n, why) = iso.iter().find(|(j, _, _)| *j == i).unwrap();
@@ -441,7 +441,7 @@ pub fn guard(name: &str, rows: &[Value], iso: &[(usize, usize, String)], item_id
     Ok(())
 }
 
-/// キーで引く行（データ元のキー）が隔てた行なら書かない（版 3.108.0。Python の master_repository.key_guard と同じ言葉）
+/// キーで引く行（データ元のキー）が隔てた行なら書かない（版 3.108.0。前の版と同じ言葉）
 pub fn key_guard(name: &str, rows: &[Value], iso: &[(usize, usize, String)], col: &str, key: &str) -> Result<(), MasterError> {
     let hit = iso
         .iter()
@@ -458,7 +458,7 @@ pub fn refuse_row(name: &str, n: usize, why: &str) -> MasterError {
     MasterError::Unreadable(format!("{name}.json の {n} 行目が読めません（{why}）。ファイルを直すまで保存しません。"))
 }
 
-/// 権限の 2 つ: 隔てる形の行があれば書かない（Python の _normalize_all）
+/// 権限の 2 つ: 隔てる形の行があれば書かない
 pub fn refuse_strict(name: &str, iso: &[(usize, usize, String)]) -> Result<(), MasterError> {
     if iso.is_empty() || !STRICT.contains(&name) {
         return Ok(());
@@ -466,7 +466,7 @@ pub fn refuse_strict(name: &str, iso: &[(usize, usize, String)]) -> Result<(), M
     Err(MasterError::Unreadable(format!("{}。ファイルを直すまで保存しません。", skipped_text(name, iso))))
 }
 
-/// 一覧の答えに添える知らせ（Python の routes/common.row_notes。無ければ足さない）
+/// 一覧の答えに添える知らせ（無ければ足さない）
 pub fn notes(out: &mut Map<String, Value>, name: &str, rows: &[Value], iso: &[(usize, usize, String)], unreadable: Option<String>) {
     if !iso.is_empty() {
         out.insert("skipped".into(), skipped_with(name, rows, iso));
@@ -481,7 +481,7 @@ pub fn good(name: &str, rows: &[Value], iso: &[(usize, usize, String)]) -> Vec<V
     rows.iter().enumerate().filter(|(i, r)| r.is_object() && !is_isolated(iso, *i)).map(|(_, r)| coerce(name, r)).collect()
 }
 
-/// 組ごとの中身の確かめ（Python の master_repository.EXTRA_CHECKS）
+/// 組ごとの中身の確かめ（マスタの名前 → 確かめ）
 /// 行の確かめの関数
 type Check = fn(&Map<String, Value>) -> Option<String>;
 
@@ -496,13 +496,13 @@ fn extra_of(name: &str) -> Option<Check> {
     }
 }
 
-/// 隔てた行（組ごとの中身の確かめも。Python の master_repository.isolated）
+/// 隔てた行（組ごとの中身の確かめも）
 pub fn check(name: &str, rows: &[Value], fields: &[&str]) -> Vec<(usize, usize, String)> {
     let extra = extra_of(name);
     isolated(name, rows, fields, extra.as_ref().map(|f| f as &dyn Fn(&Map<String, Value>) -> Option<String>))
 }
 
-/// dashboards の組ごとの確かめ: カードの設計の行（元 card:…）だけ（Python の master_repository._dashboards_extra）
+/// dashboards の組ごとの確かめ: カードの設計の行（元 card:…）だけ
 fn dashboards_extra(r: &Map<String, Value>) -> Option<String> {
     let card = r.get("元").and_then(Value::as_str).is_some_and(|s| s.starts_with("card:"));
     if card {
@@ -512,7 +512,7 @@ fn dashboards_extra(r: &Map<String, Value>) -> Option<String> {
     }
 }
 
-/// マスタの置く項目（Python の master_repository.SPECS の fields。状態の skipped を数えるとき）
+/// マスタの置く項目（SPECS の fields。状態の skipped を数えるとき）
 pub fn fields_of(name: &str) -> &'static [&'static str] {
     match name {
         "equipment_master" => &["設備名", "巻取方向", "ライン方向", "同一工程", "検査計"],
@@ -565,7 +565,7 @@ pub fn fields_of(name: &str) -> &'static [&'static str] {
     }
 }
 
-/// 行の形をそろえる（Python の master_repository._normalize: 旧い列名の読み替え〈設備マスタの 巻出し方向 → 巻取方向〉・版の無い行は 1）
+/// 行の形をそろえる（前の版と同じ: 旧い列名の読み替え〈設備マスタの 巻出し方向 → 巻取方向〉・版の無い行は 1）
 pub fn normalize_like_specs(name: &str, rows: &mut [Value]) {
     let renamed: &[(&str, &str)] = if name == "equipment_master" { &[("巻出し方向", "巻取方向")] } else { &[] };
     let spec = crate::master_rows::Spec { name: "", fields: &[], unique: None, renamed };

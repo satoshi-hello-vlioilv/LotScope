@@ -11,7 +11,7 @@
 //! update\applied.json     入れ替えた直後の印（中身が起動できたら消す。起動できなければ控えへ戻す）
 //! update\FAILED.json      起動できなかった版（もう取り込まない）
 //! update\source.json      更新の置き場（裏の確かめが中身に尋ねた物を控える。起動の最初に、中身を起こす前に確かめるため・版 3.38.0）
-//! want.json               配る版（Python の利用状況が「最新版」に使う・presence.WANT_FILE）
+//! want.json               配る版（利用状況が「最新版」に使う・presence.rs の WANT_FILE）
 //! ```
 //!
 //! 起動の最初（版 3.38.0。利用者の要望「起動していないときに配られても、ショートカットから 1 回開けば新しい版になるように」）:
@@ -100,7 +100,7 @@ pub fn program_version(program: &Path) -> Option<String> {
 
 /// 「中身がある」の印（版 3.118.0。答えはこの 1 か所: 取り込み・入れ替え・戻す・配る・入っているか・program を探す）。
 /// program/sidecar.py か、窓が読む program/app/version.py ＋ program/app/brand.json のどちらかがあれば中身がある。
-/// program/sidecar.py を残す理由（版 3.119.0。段 ⑤ で中身〈Python〉を消し、1 行の印にした）: 版 3.117.x までの窓は、配る ZIP を受ける・置く・写す・
+/// program/sidecar.py を残す理由（版 3.119.0。段 ⑤ で中身の係を消し、1 行の印にした）: 版 3.117.x までの窓は、配る ZIP を受ける・置く・写す・
 /// 据え付けるときに program/sidecar.py が「ファイルである」ことだけを見る（3.117.3 の validate_dist・dist_root・staged・distribute の extract_exe。
 /// 中身は読まない）。印が無いと前の版の窓はこの版を取り込めない。3.118.0 以上の窓は印が無くても取り込めるので、印は 3.117.x 以前の PC が
 /// 0 台になった後の版で消せる（確かめは desktop/bundle/test_bundle.py の OldWindowAccepts と verify.py prev）
@@ -344,7 +344,7 @@ fn exe_sum(dir: &Path, exe: &str) -> Option<String> {
     sha256_file(&dir.join(exe)).ok()
 }
 
-/// 起動の最初（Python を起こす前）: 取り込み済みの版があれば app と入れ替える。起動できなかった版・同じ版は入れ替えない。
+/// 起動の最初: 取り込み済みの版があれば app と入れ替える。起動できなかった版・同じ版は入れ替えない。
 pub fn apply_staged(p: &Paths, exe: &str) -> Result<Option<Applied>, String> {
     let Some(rec) = staged(p) else { return Ok(None) };
     let to = rec["version"].as_str().unwrap_or("").to_string();
@@ -365,7 +365,7 @@ pub fn apply_staged(p: &Paths, exe: &str) -> Result<Option<Applied>, String> {
 /// 入れ替えた版が起動できなかった: 控え（直前の版）へ戻し、その版に印を付ける（理由 why）。→ 戻した版（戻せなければ None）。
 /// 版 3.111.0 から決めるのは窓の準備と画面の合図（src/boot.rs）。控えを「中身がある」と見る印は is_dist（版 3.118.0。sidecar.py か app の版と名乗り）。
 /// 印を付けて入れ替えた直後の印（applied.json）を消すのは、入れ替えが済んでから（版 3.111.0 の Windows の CI で見つけた）: app を掴む物
-/// （中身の Python は作業フォルダが app\program）が居て名前を替えられないと、前は印だけ付けて applied.json を消し、壊れた版のまま二度と
+/// （作業フォルダが app の中にあるプロセスなど）が居て名前を替えられないと、前は印だけ付けて applied.json を消し、壊れた版のまま二度と
 /// 確かめ直さなかった。入れ替えられなければ何も変えず、次の起動でやり直す。控えが無い（戻せない）ときだけ印を付けて印を消す（繰り返さない）
 pub fn revert(p: &Paths, why: &str) -> Option<Applied> {
     let rec = read_json(&p.applied())?;
@@ -387,9 +387,9 @@ pub fn revert(p: &Paths, why: &str) -> Option<Applied> {
     Some(Applied { from: to, to: from, exe_changed: true })
 }
 
-/// 画面を開いた後（中身の Python が動いている間）に戻す（版 3.111.0 の Windows の CI で見つけた）: 先に app を掴む物を止めてから入れ替える。
-/// Windows は、作業フォルダが中にあるプロセス（中身の Python は app\program で動く）や開いたファイルがあると、フォルダの名前を替えられない
-/// （Linux は替えられるので、手元の通しでは見えなかった）。stop_users は止め終えるまで待つ（Supervisor::stop は本物の Python が終わるまで待つ）。
+/// 画面を開いた後に戻す（版 3.111.0 の Windows の CI で見つけた）: 先に app を掴む物（LotDsp の見えない Edge など）を止めてから入れ替える。
+/// Windows は、作業フォルダが中にあるプロセスや開いたファイルがあると、フォルダの名前を替えられない
+/// （Linux は替えられるので、手元の通しでは見えなかった）。stop_users は止め終えるまで待つ。
 /// 止めた後も握りが残るとき（ウイルス対策の検査など）に備え、limit の間やり直す（revert は入れ替えが済むまで何も変えないので、やり直してよい）
 pub fn revert_running(p: &Paths, why: &str, stop_users: &dyn Fn(), limit: Duration) -> Option<Applied> {
     stop_users();
@@ -817,7 +817,7 @@ mod tests {
 
     #[test]
     fn staging_refuses_a_version_the_window_cannot_open() {
-        // 版 3.111.0: 窓の準備（画面の型・型が指す部品・同梱の既定）も入れ替える前に当てる。Python だけ壊れた版は取り込む（戻さない決め）
+        // 版 3.111.0: 窓の準備（画面の型・型が指す部品・同梱の既定）も入れ替える前に当てる。窓の準備の外だけ壊れた版は取り込む（戻さない決め）
         let d = tmp("window");
         let p = Paths::new(&d.join("local"));
         dist(&p.app(), "3.9.0", "x"); // いまの窓（同じ exe）
@@ -870,7 +870,7 @@ mod tests {
 
     #[test]
     fn a_running_revert_stops_the_users_of_app_first_and_changes_nothing_until_it_can_swap() {
-        // 版 3.111.0 の Windows の CI で見つけた: 画面を開いた後に戻すとき、app を掴む物（中身の Python。作業フォルダが app\program）が
+        // 版 3.111.0 の Windows の CI で見つけた: 画面を開いた後に戻すとき、app を掴む物（作業フォルダが app の中にあるプロセスなど）が
         // 居ると Windows は app の名前を替えられない。前は印（FAILED）だけ付けて applied.json を消し、壊れた版のまま開いていた。
         // Linux はフォルダを掴んでいても名前を替えられるので、掴みは「入れ替え先に空でないフォルダがある」で差し替える
         let d = tmp("revert-running");

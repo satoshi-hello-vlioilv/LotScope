@@ -1,5 +1,5 @@
-//! 作業実績を「作業」でまとめ、日ごと・日＋直ごとに数える（作業実績の画面の「作業でまとめる」。版 3.60.0 で Python から移した）。
-//! 答えは Python の 前の版の work_summary・前の版の shifts と同じ（desktop/tests/lotlist_parity.rs が突き合わせる）。
+//! 作業実績を「作業」でまとめ、日ごと・日＋直ごとに数える（作業実績の画面の「作業でまとめる」。版 3.60.0）。
+//! 答えは前の版と同じ（desktop/tests/lotlist_parity.rs が焼いた表と突き合わせる）。
 //!
 //! - 1 作業: 作業開始（既定の列 BOX実績_作業開始_日付）が同じ行（幅・丈で分割したロット）。作業開始が空の行はまとめない
 //! - 日・直: その設備の勤務体系（マスタ shift_patterns。設備を書いた体系 → 全設備共通）の区分に作業開始の時刻を当てる。
@@ -57,7 +57,7 @@ impl Own {
             ValueRef::Blob(b) => Own::Blob(b.to_vec()),
         }
     }
-    /// 一覧の答えの行の値（JSON）から（Python の dict_rows の値と同じ種類）
+    /// 一覧の答えの行の値（JSON）から（前の版と同じ種類）
     pub fn of_json(v: Option<&Value>) -> Own {
         match v {
             None | Some(Value::Null) => Own::None,
@@ -79,7 +79,7 @@ fn py_of(v: ValueRef<'_>) -> Py<'_> {
     }
 }
 
-/// 数に読める値 → f64（"1,234.5"・" 54"・数）。読めなければ None（合計に入れない。Python の work_summary.num と同じ）
+/// 数に読める値 → f64（"1,234.5"・" 54"・数）。読めなければ None（合計に入れない。前の版と同じ）
 pub fn num(v: &Py) -> Option<f64> {
     let f = match v {
         Py::None => return None,
@@ -97,12 +97,12 @@ pub fn num(v: &Py) -> Option<f64> {
     f.is_finite().then_some(f)
 }
 
-/// 比べるための形（NFKC・前後の空白を除く・大文字。Python の identity.normalize_part と同じ）
+/// 比べるための形（NFKC・前後の空白を除く・大文字。前の版と同じ）
 pub fn normalize_part(s: &str) -> String {
     crate::access::py_key(s) // 窓の 1 か所（Python 3.13 と同じ答え。Unicode の版の違いも扱う）
 }
 
-// ------------------------------------------------------------------ 勤務体系（Python の 前の版の shifts）
+// ------------------------------------------------------------------ 勤務体系
 /// 'H:MM'・'HH:MM' → 0 時からの分（^([01]?\d|2[0-3]):([0-5]\d)$。読めなければ None）
 pub fn hm(v: &str) -> Option<u32> {
     let cs: Vec<char> = strip(v).chars().collect();
@@ -184,14 +184,14 @@ pub fn py_str(v: &Value) -> String {
                 pyfmt::float_repr(n.as_f64().unwrap_or(0.0))
             }
         }
-        // 並び・表は Python の repr の字（['x']・{'a': 1}。版 3.107.0: 隔てた行の名前の重なりも Python の _key(str(v)) と同じに比べる。前は JSON の字）
+        // 並び・表は Python の repr の字（['x']・{'a': 1}。版 3.107.0: 隔てた行の名前の重なりも前の版と同じに比べる。前は JSON の字）
         x => crate::held::repr(x),
     }
 }
 
 /// 値を窓が Python の str() と同じ字にできるか（py_str の範囲。版 3.106.0 から本文の欄の型は本文の門〈body_rules.TYPES〉が断るので、
 /// 部品の任せる確かめには使わない。pyfloat_cases の試験が py_str の範囲として見る。版 3.105.0。前は preset_rows と formats_write に同じ写しがあり、
-/// 字・i64 の整数・真偽・null だけを答え、小数と u64 の整数も Python に任せていた）: 並び・表は Python では repr の字（['x']）なので任せる。
+/// 字・i64 の整数・真偽・null だけを答え、小数と u64 の整数も答えなかった）: 並び・表は repr の字（['x']）なので偽。
 /// 小数は float_repr（pyfloat_cases.json の 5,754 件と fields）、整数は桁のまま（py_str）。u64 を超える整数の字・-0・NaN は
 /// 呼ぶ側が先に本文の門（body::gate）と master_rows::unreadable で断るか任せる（ここへは来ない）
 pub fn str_plain(v: &Value) -> bool {
@@ -233,7 +233,7 @@ impl Segment {
 
 /// 行の区分（JSON の字）→ 区分の並び。壊れた区分は飛ばす（読むだけなので止めない）
 pub fn segments_of(row: &Value) -> Vec<Segment> {
-    // 字だけを読む（Python の json.loads は字でない値〈並び・数〉で TypeError → 区分なし。作った後の採点〈版 3.75.0〉で見つけた）
+    // 字だけを読む（前の版は字でない値〈並び・数〉で例外 → 区分なし。作った後の採点〈版 3.75.0〉で見つけた）
     let raw = row.get("区分").and_then(Value::as_str).filter(|s| !s.is_empty()).unwrap_or("[]").to_string();
     // 大きな整数も桁のまま読む（版 3.109.0 の作った後の採点の割れ 3。src/held.rs の印の字。名前の str() は桁の字。前は serde で 1e20 の小数にした）
     let parsed: Value = crate::held::text_value(&raw).unwrap_or(Value::Null);
@@ -261,7 +261,7 @@ pub fn order_of(row: &Value) -> i64 {
     row.get("表示順").filter(|v| truthy(v)).and_then(py_int_of).unwrap_or(0)
 }
 
-/// 表示順（Python の shifts._order: int(表示順 or 0)。読めなければ 0）を桁のまま（版 3.109.0。i64 に入らない表示順も Python と同じに並べる）
+/// 表示順（int(表示順 or 0)。読めなければ 0）を桁のまま（版 3.109.0。i64 に入らない表示順も前の版と同じに並べる）
 pub fn order_int(row: &Value) -> pyfmt::PyInt {
     row.get("表示順").filter(|v| truthy(v)).and_then(crate::row_check::as_int).unwrap_or(pyfmt::PyInt::Small(0))
 }
@@ -361,7 +361,7 @@ impl Clock {
     }
 }
 
-// ------------------------------------------------------------------ 作業でまとめる（Python の 前の版の work_summary）
+// ------------------------------------------------------------------ 作業でまとめる
 /// 作業開始の列: 選んだ列（あれば）→ 既定の名前 → 「作業開始」を含み日付・日時の列。無ければ ""
 pub fn start_column(cs: &[String], preferred: &str) -> String {
     if !preferred.is_empty() && cs.iter().any(|c| c == preferred) {
@@ -443,7 +443,7 @@ pub struct Grouping {
 }
 
 impl Grouping {
-    /// 問い合わせの引数（start・basis・order・day・shift・total・fill）と、その設備の勤務体系から（Python の routes/worklog.work_grouping）
+    /// 問い合わせの引数（start・basis・order・day・shift・total・fill）と、その設備の勤務体系から
     pub fn from_query(qs: &[(String, String)], pattern: Option<&Pattern>) -> Option<Grouping> {
         let arg = |k: &str| qs.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
         if arg("work") != Some("1") {
@@ -613,7 +613,7 @@ struct Bucket {
     sum: f64,
 }
 
-/// (作業開始, 時刻, 合計する数) の並び → 日・直ごとの作業の数（Python の work_summary.summarize と同じ答え）
+/// (作業開始, 時刻, 合計する数) の並び → 日・直ごとの作業の数（前の版と同じ答え）
 pub fn summarize(pairs: &[[Own; 3]], clock: &Clock, basis: &str, order: &str, fill: bool) -> Value {
     // 作業ごと（同じ鍵は 1 作業。鍵の無い行は 1 行で 1 作業）。並びは初めて出た順
     let mut index: HashMap<String, usize> = HashMap::new();

@@ -17,6 +17,10 @@
 - python_stale  … 同じく、今は誤りの記述の数（「Python が答える」「Python に尋ねる」「Python へ回す」「Python に回す」「Python に任せる」
                   「Python に任せ、」「Python が描く」「Python が描ける」の言い切りの形。「答えない」「尋ねない」「回した」「任せた」のような打ち消し・
                   過去の形と、「Python に回すと、…」の仮の形は歴史の記述なので数えない。句は版 3.143.0 の作った後の採点の割れ 5 で広げた）
+- python_comment … 同じく、注の行（空白を除いた頭が // の行。/// と //! も）のうち `Python` の字（大小を分ける）を含む行の数。
+                  窓だけになった後も残る「前は Python が…」の歴史の語りの重さ（版 3.147.0。採点「リファクタリング計画の見直し」の first_fixes 5）。
+                  コードの行（外向きの形の名: presence の python 欄・PythonNow など）は数えない。外の書式の名（pyfmt の「Python の repr と同じ字」
+                  のように、前の版〈3.117.x〉が読み書きする字の形を言う所）は残してよいので 0 にはしない
 - long_fn_rs    … Rust の本体の 150 行以上の関数（中括弧の対応で数える。字と注は外す）
 - long_fn_js    … 画面の JS（program/app/static/js。vendor は外す）の 150 行以上の関数。構文で数える（js-fn-metrics.mjs。node が要る）:
                   無名の呼び返し・メソッド・入れ子も 1 本ずつ数え、ファイルを包む関数（すぐ呼ぶ・.call で呼ぶ・window に置く）は外す。
@@ -54,6 +58,7 @@ GUARD_DIRECT = re.compile(r"access::guard\(")
 GATE_FORGET = re.compile(r"self\.gate\.forget\(\)")
 ROUTE_MATCH = re.compile(r"match \(\s*(?:\w+\.)*(?:method|path)\s*,\s*(?:\w+\.)*(?:method|path)\s*\)")
 PYTHON_STALE = re.compile(r"Python (?:が答える|に尋ねる|へ回す|に回す(?!と)|に任せる|に任せ、|が描く|が描ける)")
+PYTHON_COMMENT = re.compile(r"^[ \t]*//.*Python", re.M)
 CSS_BOUND_TOKEN = re.compile(r"var\(--(?:h-[\w-]+|origin|found-[\w-]+)\)")
 CSS_TEXT_ON_SHAPE = re.compile(r"(?:^|[;{])\s*(?:fill|stroke)\s*:[^;{}]*var\(--(?:on-[\w-]+|[\w-]*ink)\)")
 CSS_NAMED = ("white", "black", "red", "green", "blue", "gray", "grey", "silver", "orange", "yellow", "purple", "navy", "teal", "maroon")
@@ -216,6 +221,7 @@ def measure():
         put("gate_forget", p, len(GATE_FORGET.findall(body)))
         put("route_match", p, len(ROUTE_MATCH.findall(body)))
         put("python_stale", p, len(PYTHON_STALE.findall(body)))
+        put("python_comment", p, len(PYTHON_COMMENT.findall(body)))
         put("long_fn_rs", p, long_functions(body, RS_FN))
     for p in js:
         t = read(p)
@@ -260,7 +266,8 @@ def compare(now, base):
     return out
 
 
-HINT = {"long_fn_js_stale": "例外の表 JS_LONG_EXCEPT から外す。もう 150 行に届かないか、名が替わった",
+HINT = {"python_comment": "歴史の語り（前は Python が…）は今の記述へ。前の版〈3.117.x〉と同じ形にする理由は「前の版と同じ」と書く",
+        "long_fn_js_stale": "例外の表 JS_LONG_EXCEPT から外す。もう 150 行に届かないか、名が替わった",
         "long_fn_js_grown": "例外の関数が JS_LONG_EXCEPT の上限の行を超えた。伸ばさず部品へ出す（上限は上げない）"}
 
 

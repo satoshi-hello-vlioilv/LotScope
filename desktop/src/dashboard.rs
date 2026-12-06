@@ -1,10 +1,10 @@
-//! ダッシュボードのパネルの数（版 3.62.0。Python の 前の版の dashboard の /api/dashboard/query と 前の版の dashboard の確かめと同じ答え）。
+//! ダッシュボードのパネルの数（版 3.62.0。/api/dashboard/query。答えと確かめは前の版と同じ）。
 //!
 //! 1 枚のパネル（本文 {panel}。送った順の木で読む）を確かめ（保存の道と同じ layout_clean::clean_panel。版 3.83.0）、段取り（どのファイルを読むか: lists.rs）をして、集計（pivot.rs の query_many）で数え、
 //! 形に合わせて組み立てる: 設備の分け方（重ねる series・並べる facet・合算 sum）・別のデータを合わせる（link）・合わせた表（board）。
 //! スケジュール（CM3）は版 3.96.0 から窓が係（lists.rs の src_plan_eq → schedule.rs）。窓の束の設定が無い形・係を降りた設定は None（答えない。製品では 503）。
 //! 材料（データ元・作業実績の登録・勤務体系・設備の名前・設備グループ・試験の「いま」）は、一覧の設定の答え（lists）で受け取る。
-//! 答えが同じことは desktop/tests/dash_parity.rs が Python の答え（焼いた表 desktop/tests/baked（前の版の答え合わせ役 dash））と突き合わせて確かめる。
+//! 答えが同じことは desktop/tests/dash_parity.rs が焼いた表（desktop/tests/baked）と突き合わせて確かめる。
 
 use crate::formula::{self, Calc, Tables};
 use crate::jsontree::Tree;
@@ -24,14 +24,14 @@ use std::time::Duration;
 
 const MAX_EQUIPS: usize = 200;
 const MAX_FACETS: usize = 24;
-/// ダッシュボードが作業実績の最初の写しを待つ長さ（版 3.92.0。前は 30 秒: 遅い設備が混ざると最初の数まで 12 秒かかった。
-/// Python の 前の版の dashboard の DASH_FIRST_WAIT_SEC と同じ）。写し終えていない設備は「写しています」で、画面が引き直す
+/// ダッシュボードが作業実績の最初の写しを待つ長さ（版 3.92.0。前は 30 秒: 遅い設備が混ざると最初の数まで 12 秒かかった）。
+/// 写し終えていない設備は「写しています」で、画面が引き直す
 const FIRST_WAIT: Duration = Duration::from_secs(2);
 const CACHE_MAX: usize = 96;
 const OPS_VISUALS: &[&str] = &["gantt", "abc"];
 const BOX_VISUALS: &[&str] = &["box", "violin", "xbar"];
 
-// ------------------------------------------------------------------ Python の字の扱い
+// ------------------------------------------------------------------ 字の扱い（前の版と同じ読み方）
 fn s_or(v: Option<&Value>) -> String {
     match v {
         Some(x) if json_truthy(x) => json_str(x),
@@ -68,8 +68,8 @@ pub(crate) fn is_screen_source(s: &str) -> bool {
             .is_some_and(|k| (1..=16).contains(&k.len()) && k.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()))
 }
 
-/// 画面から来たパネル → 数える形。確かめは保存の道と同じ 1 か所（layout_clean::clean_panel。Python も 前の版の dashboard の
-/// clean_panel を問い合わせと保存の両方で使う。版 3.83.0 で 1 つにした）。Err(None) は窓が Python と同じに読めない形（答えない（製品では 503））
+/// 画面から来たパネル → 数える形。確かめは保存の道と同じ 1 か所（layout_clean::clean_panel。問い合わせと保存の両方で使う。
+/// 版 3.83.0 で 1 つにした）。Err(None) は窓が前の版と同じに読めない形（答えない（製品では 503））
 fn clean_panel(p: &Tree) -> Result<Map<String, Value>, Option<String>> {
     match layout_clean::clean_panel(p, 0, layout_clean::ROWS_MAX) {
         Ok(mut m) => {
@@ -82,7 +82,7 @@ fn clean_panel(p: &Tree) -> Result<Map<String, Value>, Option<String>> {
 }
 
 /// 確かめた計算列（calc）を、送られた字（送った順）に替える（版 3.83.0 の作った後の採点で直した）。確かめの答えは serde の値で鍵が字の順に
-/// 並び直るが、Python は送った順の dict のまま使う: 同じ表示名を 2 つの列に付けたときの後勝ち（names）・設備の式と共通の式を合わせた
+/// 並び直るが、答えは送った順で決まる（前の版と同じ）: 同じ表示名を 2 つの列に付けたときの後勝ち（names）・設備の式と共通の式を合わせた
 /// 先頭 40 個（calc_for）が順に効く。formula::clean_calc は送った順のまま同じ確かめ（数と長さの上限・空白）をするので、字を渡す。
 /// 置き場はパネル・合わせるデータ（link.sides）・合わせた表のまとまり（groups）。確かめは並びを落とさないので、番目は送った物と同じ
 fn keep_calc_order(m: &mut Map<String, Value>, raw: &Tree) {
@@ -123,7 +123,7 @@ const ABC_A: f64 = 70.0;
 const ABC_B: f64 = 90.0;
 const ABC_LIMS_MAX: usize = 50;
 
-/// Python の _float（読めない・NaN・無限は None）
+/// 数に読む（読めない・NaN・無限は None）
 fn float_of(v: &Value) -> Option<f64> {
     let f = match v {
         Value::Bool(b) => *b as i64 as f64,
@@ -134,7 +134,7 @@ fn float_of(v: &Value) -> Option<f64> {
     f.is_finite().then_some(f)
 }
 
-/// ABC の線（Python の abc_lims）
+/// ABC の線
 fn abc_lims(v: &Map<String, Value>) -> Vec<f64> {
     let raw: Vec<Value> = match v.get("lims") {
         Some(Value::Array(a)) => a.clone(),
@@ -163,7 +163,7 @@ impl Dash<'_> {
     fn groups(&self) -> &[Value] {
         arr(self.conf.v["dash"].get("equipGroups"))
     }
-    /// まとめ方 set のグループ（Python の equip_groups.groups_for）
+    /// まとめ方 set のグループ
     fn groups_for(&self, set: &str) -> Vec<Value> {
         let key = normalize_part(set);
         self.groups()
@@ -179,7 +179,7 @@ impl Dash<'_> {
             })
             .collect()
     }
-    /// まとめ方の並び（Python の equip_groups.sets）→ [(名前, [グループ])]
+    /// まとめ方の並び → [(名前, [グループ])]
     fn sets(&self) -> Vec<(String, Vec<&Value>)> {
         let mut out: Vec<(String, Vec<&Value>)> = vec![];
         for g in self.groups() {
@@ -196,7 +196,7 @@ impl Dash<'_> {
     }
 }
 
-/// グループに入る設備（Python の equip_groups.members_in）
+/// グループに入る設備
 pub(crate) fn members_in(g: &Value, names: &[String]) -> Vec<String> {
     let test = pivot::compile_rules(g.get("rules"));
     let ex: Vec<String> = arr(g.get("except")).iter().map(|x| normalize_part(&json_str(x))).collect();
@@ -212,7 +212,7 @@ pub(crate) fn members_in(g: &Value, names: &[String]) -> Vec<String> {
 }
 
 // ------------------------------------------------------------------ 数える
-/// 答えの控え（Python の DASH_CACHE と同じ: 同じ組み・同じ写し・同じ「今日」なら前の答え。古い物から捨てる）
+/// 答えの控え（同じ組み・同じ写し・同じ「今日」なら前の答え。古い物から捨てる）
 #[derive(Default)]
 pub struct Cache {
     at: HashMap<String, Value>,
@@ -250,7 +250,7 @@ pub struct Ctx<'a> {
     pub drill: Option<pivot::Drill>,
 }
 
-/// 段取りの失敗（Python の _fail）→ {error, kind, status}
+/// 段取りの失敗 → {error, kind, status}
 fn fail_of((status, v): &(u16, Value)) -> Value {
     let e = v.get("error").and_then(Value::as_str).filter(|e| !e.is_empty()).unwrap_or("読めませんでした。");
     let k = v.get("kind").and_then(Value::as_str).filter(|k| !k.is_empty()).unwrap_or("error");
@@ -304,15 +304,15 @@ impl Ctx<'_> {
         }
     }
 
-    /// パネルのデータ → 数えるファイルの並び（Python の panel_parts）
+    /// パネルのデータ → 数えるファイルの並び
     fn panel_parts(&self, source: &str, equip: &str, basis: &str, equips: &[String]) -> Planned {
         self.panel_parts_wait(source, equip, basis, equips, FIRST_WAIT).map_err(|(v, _)| v)
     }
 
     /// 組む所の読み（版 3.99.0。src/builder.rs）: パネルのデータ → (数えるファイル, 読めなかった設備, データの名前)。
-    /// 作業実績の最初の写しを wait まで待つ（札・当てる列は Python の db_mirror.FIRST_WAIT_SEC と同じ 30 秒。パネルの数は 2 秒）。
+    /// 作業実績の最初の写しを wait まで待つ（札・当てる列は 30 秒〈前の版と同じ〉。パネルの数は 2 秒）。
     /// Ok(None) は 答えない（製品では 503）形（スケジュールを窓が答えない）・Err は失敗の答え {error, kind, status}
-    /// Err は段取りの失敗の答えそのもの（状態・本文。Python の _Fail の resp）
+    /// Err は段取りの失敗の答えそのもの（状態・本文）
     #[allow(clippy::type_complexity)]
     pub(crate) fn parts_for(
         &self,
@@ -324,12 +324,12 @@ impl Ctx<'_> {
         Ok(self.panel_parts_wait(source, equip, "work", equips, wait).map_err(|(_, raw)| raw)?.map(|p| (p.parts, p.failed, p.name)))
     }
 
-    /// 設備グループのまとめ方の名前（Python の equip_groups.sets の name）
+    /// 設備グループのまとめ方の名前
     pub(crate) fn set_names(&self) -> Vec<String> {
         self.dash().sets().into_iter().map(|(n, _)| n).collect()
     }
 
-    /// パネルのデータの名前（Python の source_items: データ元の並び。作業実績・品質はそのキー・ほかは src:キー）
+    /// パネルのデータの名前（データ元の並び。作業実績・品質はそのキー・ほかは src:キー）
     pub(crate) fn source_keys(&self) -> Vec<(String, Value)> {
         arr(self.conf.v.get("sources"))
             .iter()
@@ -355,7 +355,7 @@ impl Ctx<'_> {
             let pick: Vec<String> = equips.iter().map(|x| normalize_part(x)).collect();
             let wl = conf.work();
             let mut all: Vec<&Value> = arr(wl.get("rows")).iter().collect();
-            // 並びは Python の int と同じく大きな数も桁で比べる（版 3.104.0 の作った後の採点: 前は i64 の端へ丸め、端を超える 2 行の順が変わった）
+            // 並びは大きな数も桁で比べる（版 3.104.0 の作った後の採点: 前は i64 の端へ丸め、端を超える 2 行の順が変わった）
             let num = |r: &Value| pyfmt::py_int(&strip(&s_or(r.get("並び")))).ok();
             let mut idx: Vec<usize> = (0..all.len()).collect();
             idx.sort_by_cached_key(|&i| (num(all[i]).is_none(), num(all[i]).unwrap_or(pyfmt::PyInt::Small(0)), i));
@@ -375,7 +375,7 @@ impl Ctx<'_> {
             }
             let work_def = def_of("work");
             let lot = work_def.as_ref().map(|d| s_or(d.get("lotSet")));
-            // 全部の設備の写しを一度に始めて、まとめて待つ（Python の start_mirrors）
+            // 全部の設備の写しを一度に始めて、まとめて待つ
             let mut keys = vec![];
             for r in &rows {
                 let key = s_or(r.get("キー"));
@@ -419,7 +419,7 @@ impl Ctx<'_> {
                             start: String::new(),
                         };
                         parts.push(self.part(&plan, WORK_TABLES, Some(work), Some(Equip::Name(name.clone())), &name, lot.clone()));
-                        // 前の写しで数えた設備（最初の写し直しが済んでいない）: 写しの様子に印（Python と同じ。画面は引き直す）
+                        // 前の写しで数えた設備（最初の写し直しが済んでいない）: 写しの様子に印（前の版と同じ。画面は引き直す）
                         let mut src = plan.source.clone();
                         if lists.work.peek(&s_or(r.get("キー"))).is_some_and(|m| !m.first_done()) {
                             src["refreshing"] = json!(true);
@@ -465,7 +465,7 @@ impl Ctx<'_> {
         }
         let key = source.strip_prefix("src:").unwrap_or("");
         let plan = match lists.src_plan(conf, q, key, true, true) {
-            Ok(None) => return Ok(None), // スケジュールを窓が答えない形（設定を組めない・係を降りた）は Python
+            Ok(None) => return Ok(None), // スケジュールを窓が答えない形（設定を組めない・係を降りた）は答えない（製品では 503）
             Ok(Some(p)) => p,
             Err(f) => return Err((fail_of(&f), f)),
         };
@@ -476,7 +476,7 @@ impl Ctx<'_> {
         Ok(Some(Parts { parts: vec![part], failed: vec![], name, mirrors: vec![plan.source], copying: vec![] }))
     }
 
-    /// パネルの設備のまとめ → 数える形（Python の resolve_egroup）
+    /// パネルの設備のまとめ → 数える形
     fn resolve_egroup(&self, p: &Map<String, Value>) -> Value {
         let Some(eg) = p.get("egroup").filter(|e| e.is_object()) else { return Value::Null };
         match eg["mode"].as_str().unwrap_or("") {
@@ -494,7 +494,7 @@ impl Ctx<'_> {
         }
     }
 
-    /// 設備グループの段のまとめ方 → グループ（Python の _group_sets）
+    /// 設備グループの段のまとめ方 → グループ
     fn group_sets(&self, p: &Map<String, Value>) -> Value {
         let b = &p["body"];
         let mut names: Vec<String> = vec![];
@@ -544,7 +544,7 @@ impl Ctx<'_> {
         self.now.format("%Y-%m-%d %H:%M:%S").to_string()
     }
 
-    /// 1 つの組みの数 → 答え（Python の _answer）。Ok(None) は答えない（製品では 503）
+    /// 1 つの組みの数 → 答え。Ok(None) は答えない（製品では 503）
     fn answer(&self, p: &Map<String, Value>) -> Option<Value> {
         let s = |k: &str| s_or(p.get(k));
         let equips = names(p.get("equips"), MAX_EQUIPS);
@@ -601,7 +601,7 @@ impl Ctx<'_> {
         Some(out)
     }
 
-    /// 数える（Python の _count）。数えられなければ {error, kind, status}
+    /// 数える。数えられなければ {error, kind, status}
     fn count(&self, p: &Map<String, Value>, parts: Vec<Part>, egroups: &Value, sets: &Value) -> Value {
         let b = &p["body"];
         let (rows, cols, measures) = (b["rows"].to_string(), b["cols"].to_string(), b["measures"].to_string());
@@ -644,7 +644,7 @@ impl Ctx<'_> {
         self.dash().source(key).is_some_and(|d| !s_or(d.get("equipColumn")).is_empty())
     }
 
-    /// 設備の分け方を当てて数える（Python の _split_answer）
+    /// 設備の分け方を当てて数える
     fn split_answer(&self, p: &Map<String, Value>) -> Option<Value> {
         let mut sp = if self.equip_ok(&s_or(p.get("source"))) { split_of(p) } else { String::new() };
         let b = p["body"].clone();
@@ -698,7 +698,7 @@ impl Ctx<'_> {
         Some(a)
     }
 
-    /// 別のデータを合わせる（Python の _link_answer）
+    /// 別のデータを合わせる
     fn link_answer(&self, p: &Map<String, Value>) -> Option<Value> {
         let link = &p["link"];
         let sides = arr(link.get("sides"));
@@ -886,7 +886,7 @@ impl Ctx<'_> {
         Some(out)
     }
 
-    /// 設備グループのまとめ方ごとに、names の設備がどのグループに入るか（Python の equip_tree）
+    /// 設備グループのまとめ方ごとに、names の設備がどのグループに入るか
     fn equip_tree(&self, names: &[String], set_name: &str) -> Vec<Value> {
         self.dash()
             .sets()
@@ -910,13 +910,13 @@ fn sub(a: N, b: N) -> N {
     }
 }
 
-/// 軸の鍵 → そろえる鍵（Python の _link_key）
+/// 軸の鍵 → そろえる鍵
 fn link_key(k: &str) -> String {
     let k = k.strip_prefix(['$', '#']).unwrap_or(k);
     normalize_part(k)
 }
 
-/// 値の名前（ロット数は作業実績なら実績本数。Python の aggregate_name）
+/// 値の名前（ロット数は作業実績なら実績本数）
 fn aggregate_name(m: &Value, source: &str) -> String {
     if m["agg"] == "lots" {
         return if source == "work" { "実績本数" } else { "ロット数" }.into();
@@ -924,7 +924,7 @@ fn aggregate_name(m: &Value, source: &str) -> String {
     m.as_object().map(aggregate::name).unwrap_or_default()
 }
 
-/// パネルの設備の分け方（Python の split_of）
+/// パネルの設備の分け方
 fn split_of(p: &Map<String, Value>) -> String {
     let b = &p["body"];
     if p.get("link").is_some()
@@ -947,7 +947,7 @@ fn split_of(p: &Map<String, Value>) -> String {
     }
 }
 
-/// 合わせるデータ i → ふつうのパネルと同じ形（Python の side_query）
+/// 合わせるデータ i → ふつうのパネルと同じ形
 fn side_query(link: &Value, i: usize, panel: &Map<String, Value>) -> Map<String, Value> {
     let x = &link["sides"][i];
     let mut out = Map::new();
@@ -984,7 +984,7 @@ fn skip_cache(parts: &[Part]) -> bool {
     }
 }
 
-/// 合わせた表の列のまとまり i → ふつうのパネルと同じ形（Python の board_query）
+/// 合わせた表の列のまとまり i → ふつうのパネルと同じ形
 fn board_query(board: &Map<String, Value>, i: usize) -> Map<String, Value> {
     let g = &board["groups"][i];
     let mut out = Map::new();
@@ -1010,7 +1010,7 @@ fn board_query(board: &Map<String, Value>, i: usize) -> Map<String, Value> {
     out
 }
 
-/// 名前の並び → 手で並べた順（Python の order_names）
+/// 名前の並び → 手で並べた順
 fn order_names(names: &[Value], eorder: &[String]) -> Vec<Value> {
     if eorder.is_empty() {
         return names.to_vec();
@@ -1024,7 +1024,7 @@ fn order_names(names: &[Value], eorder: &[String]) -> Vec<Value> {
     v.into_iter().map(|(_, n)| n.clone()).collect()
 }
 
-/// 設備の段の鍵の並びを、パネルの手で並べた順に（Python の with_eorder）
+/// 設備の段の鍵の並びを、パネルの手で並べた順に
 fn with_eorder(mut a: Value, p: &Map<String, Value>) -> Value {
     let eo = names(p.get("eorder"), MAX_EQUIPS);
     if eo.is_empty() || a.get("orders").is_none() {
@@ -1047,7 +1047,7 @@ fn with_eorder(mut a: Value, p: &Map<String, Value>) -> Value {
     a
 }
 
-/// 行の段の頭が設備の答え → 設備ごとの答え（Python の facets_of）
+/// 行の段の頭が設備の答え → 設備ごとの答え
 fn facets_of(a: &Value, measures: &[Value]) -> Vec<Value> {
     let nr = arr(a["dims"].get("rows")).len().saturating_sub(1);
     let orders = arr(a.get("orders"));
@@ -1126,9 +1126,9 @@ fn facets_of(a: &Value, measures: &[Value]) -> Vec<Value> {
     out
 }
 
-/// 本文の字 → 確かめに渡すパネル（Python の body = get_json(silent=True) or {}・body.get("panel") or {}）。中身は送った順の木で読む
-/// （色・系列の先頭 40 個を残す所が送った順に効く）。None は窓が Python と同じに読めない本文（NaN・大きな数・入れ子の深い字・
-/// 表でない真の本文〈Python は .get で落ちる〉）で、答えない（製品では 503）
+/// 本文の字 → 確かめに渡すパネル（本文が偽なら {}・panel が偽なら {}。前の版と同じ読み方）。中身は送った順の木で読む
+/// （色・系列の先頭 40 個を残す所が送った順に効く）。None は窓が前の版と同じに読めない本文（NaN・大きな数・入れ子の深い字・
+/// 表でない真の本文〈前の版は落ちた〉）で、答えない（製品では 503）
 fn panel_of(body: &[u8]) -> Option<Tree> {
     if crate::master_rows::unreadable(body) {
         return None;
@@ -1147,9 +1147,9 @@ fn panel_of(body: &[u8]) -> Option<Tree> {
     Some(t.get("panel").filter(|p| layout_clean::truthy(p)).cloned().unwrap_or(empty))
 }
 
-/// 1 枚のパネルの数（本文 {panel}。Python の dashboard_query）。None は答えない（製品では 503。スケジュールを窓が答えない形・読めない本文）
+/// 1 枚のパネルの数（本文 {panel}）。None は答えない（製品では 503。スケジュールを窓が答えない形・読めない本文）
 /// GET /api/dashboard/sources（前の版の dashboard の dashboard_sources・source_items）: パネルに使えるデータの並びと、作業実績の表示する設備・
-/// 期間の種類・設備グループのまとめ方。材料は一覧の設定の答え（lists）。役割（role）の無い答え（前の版の Python）なら None（答えない（製品では 503））
+/// 期間の種類・設備グループのまとめ方。材料は一覧の設定の答え（lists）。役割（role）の無い答え（前の版の形）なら None（答えない（製品では 503））
 pub fn sources_answer(conf: &Conf, periods: &Value) -> Option<Value> {
     let work_rows = arr(conf.v["work"].get("rows"));
     let shown: Vec<&Value> = crate::bundle::work_order(
@@ -1178,7 +1178,7 @@ pub fn sources_answer(conf: &Conf, periods: &Value) -> Option<Value> {
     Some(json!({"items": items, "periods": periods, "egroupSets": sets}))
 }
 
-/// 実際に出てくる設備（Python の routes/dashboard.equipment_seen。版 3.94.0 から設備の木と設備グループの一覧の 1 か所）→
+/// 実際に出てくる設備（版 3.94.0 から設備の木と設備グループの一覧の 1 か所）→
 /// [{name, from: [どこで見たか], n: 件数（データ元の行の数）}]。known は先に並べる設備とその出どころ（作業実績の設備〈表示しない設備も〉→
 /// 設備マスタ。出どころが空なら from に入れない）。続けて、データ元の設備の列の値から見分けた設備（ダッシュボードの「設備」と同じ見分け方・
 /// 数え方）。名前は前後の空白を除き、同じ名前（NFKC・大文字）は最初の書き方に 1 つ。窓が数えられない元（スケジュールを窓が答えない形）があれば None
@@ -1222,7 +1222,7 @@ pub fn equipment_seen(cx: &Ctx, known: &[(String, &str)]) -> Option<Vec<Value>> 
         let p = clean_panel(&Tree::from_value(&panel)).ok()?;
         let a = cx.answer(&p)?;
         if a.get("cells").is_none() {
-            continue; // 写している最中・読めない元は飛ばす（Python と同じ）
+            continue; // 写している最中・読めない元は飛ばす（前の版と同じ）
         }
         // {c["r"][0]: c["v"][0] for c in cells if len(c["r"]) == 1}（同じ鍵は後ろ）
         let cells = arr(a.get("cells"));
@@ -1641,7 +1641,7 @@ fn filter_text(f: &Value) -> String {
     }
 }
 
-/// 数えるファイルの印（控えの鍵: 場所・書いた時刻・大きさ。Python の _file_sig）
+/// 数えるファイルの印（控えの鍵: 場所・書いた時刻・大きさ）
 fn file_sigs(parts: &[Part]) -> Vec<Value> {
     parts
         .iter()
@@ -1658,7 +1658,7 @@ fn file_sigs(parts: &[Part]) -> Vec<Value> {
         .collect()
 }
 
-/// 数える設備のファイルを手で並べた順に（Python の order_parts）
+/// 数える設備のファイルを手で並べた順に
 fn order_parts(parts: Vec<Part>, eorder: &[String]) -> Vec<Part> {
     if eorder.is_empty() {
         return parts;
@@ -1682,7 +1682,7 @@ fn n_of(v: &Value) -> N {
     }
 }
 
-/// 1 回の ABC 分析の答え（Python の _abc_pass の答え）
+/// 1 回の ABC 分析の答え
 struct AbcPass {
     equips: Vec<Map<String, Value>>,
     all: Map<String, Value>,
@@ -1693,7 +1693,7 @@ struct AbcPass {
 }
 
 impl Ctx<'_> {
-    /// 稼働（gantt）・ABC 分析（abc）のパネル（Python の _ops_answer）
+    /// 稼働（gantt）・ABC 分析（abc）のパネル
     fn ops_answer(&self, p: &Map<String, Value>) -> Option<Value> {
         let s = |k: &str| s_or(p.get(k));
         let equips = names(p.get("equips"), MAX_EQUIPS);
@@ -1765,7 +1765,7 @@ impl Ctx<'_> {
         }
     }
 
-    /// 稼働のパネルを数える（Python の _ops_count）
+    /// 稼働のパネルを数える
     fn ops_count(&self, p: &Map<String, Value>, parts: Vec<Part>, period: &Value) -> Value {
         let o = p.get("ops").cloned().unwrap_or(json!({}));
         let filters = p.get("filters").cloned().unwrap_or(json!([])).to_string();
@@ -1844,7 +1844,7 @@ impl Ctx<'_> {
         out
     }
 
-    /// ABC 分析を 1 つの期間で数える（Python の _abc_pass）。数えられなければ Err(答え)
+    /// ABC 分析を 1 つの期間で数える。数えられなければ Err(答え)
     #[allow(clippy::too_many_arguments)]
     fn abc_pass(
         &self,
@@ -1919,7 +1919,7 @@ impl Ctx<'_> {
         Ok(AbcPass { equips, all, skipped, range: rng, start: start_col, end: end_col })
     }
 
-    /// ABC 分析と換算係数（基準の期間で換算も。Python の _abc_count）
+    /// ABC 分析と換算係数（基準の期間で換算も）
     fn abc_count(
         &self,
         p: &Map<String, Value>,
@@ -1977,7 +1977,7 @@ fn no_equips(skipped: &[Value]) -> Value {
     json!({"error": format!("数えられる設備がありません。{why}"), "kind": "invalid", "status": 400})
 }
 
-/// 稼働の答えの頭（Python の _ops_head）
+/// 稼働の答えの頭
 fn ops_head(
     p: &Map<String, Value>,
     period: Option<&Value>,
@@ -2059,7 +2059,7 @@ mod tests {
 
     #[test]
     fn query_body_is_read_like_python() {
-        // Python の get_json(silent=True) or {}・body.get("panel") or {}（版 3.83.0。本文は送った順の木で読む）
+        // 本文が偽なら {}・panel が偽なら {}（前の版と同じ読み方。版 3.83.0。本文は送った順の木で読む）
         assert_eq!(panel_of(b""), Some(Tree::Obj(vec![])));
         assert_eq!(panel_of(b"null"), Some(Tree::Obj(vec![])));
         assert_eq!(panel_of(b"[]"), Some(Tree::Obj(vec![])));

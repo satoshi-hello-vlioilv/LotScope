@@ -14,6 +14,11 @@
 // ⑥ 表示列の窓の変換表の帯（選ぶ ▾）: 表の名前・理由の字が切れない（版 3.125.0 から当てられない表は 1 行のまとめ）・列の一覧が 100px 以上残る
 // ⑦ 6 つの状態（課名・CONV_MANY・セルを直す所・選ぶ面・管理分類・表示列の窓の帯）で、ボタン・札・見出し・小見出し・判定表のセルの字が枠からはみ出さない・
 //    語の途中で段が替わらない・ボタンの字は 1 行・判定表に 40px 以上の空きがあればどのセルも 2 段にならない・左の一覧は 240px 以上
+// ⑧ 当てる列を取り込んでいるデータの列から選ぶ（1280×720 で 1 回。版 3.147.0 に、当てる列を選ぶ前の評価関数〈版 3.44.0〉を寄せた。順を替える・面が収まるは
+//    ①〜⑦ が見るので外した）: /api/data/columns がデータ元ごと（品質データ・作業実績・仕掛）の実際の列と値の見本を返す・面のデータ元ごとの段の列の数が
+//    サーバーと合う・値で探せる（A5052 → 製造材質）・品質データの「合金」と仕掛の「製造材質」を選ぶと札に 2 つ（それぞれ有るデータの印）・
+//    データに無い名前は手で足せて「!」・同じ名前の列にはほかのデータの印・Esc で閉じる・選んだ列は一覧で当たる（Conversions.matchColumn）・
+//    保存すると選んだ列が選んだ順で表に残る
 // 全部合えば終了コード 0。
 import { launch, sleep, parseView, CONV_MANY, convMany, masterTab } from "./ui-harness.mjs";
 
@@ -124,6 +129,51 @@ function auditPage() {
   return { out, multi, breaks, gap, two, list: list && vis(list) ? Math.round(list.getBoundingClientRect().width) : 999 };
 }
 const pickTable = (p, name) => p.evaluate((n) => [...document.querySelectorAll("[data-cv-pick]")].find((b) => b.querySelector("b")?.textContent === n)?.click(), name);
+
+/** ⑧ 当てる列を取り込んでいるデータの列から選ぶ（新しい表の下書きで。最後に保存して、選んだ列が表に残るかを見る。⑧ は最後に流すので、ほかの確かめの表は変わらない） */
+async function pickFromData(app) {
+  const p = await app.newPage("light", parseView("1280x720")), tag = "［1280x720］⑧ ";
+  const errors = [];
+  p.on("pageerror", (e) => errors.push(e.message));
+  p.on("dialog", (d) => d.accept());
+  const api = await p.evaluate(async () => (await (await fetch("/api/data/columns")).json()).sources);
+  const by = Object.fromEntries(api.map((s) => [s.key, s]));
+  check(`${tag}データ元ごとの列（品質データ・作業実績・仕掛）と値の見本`, ["lot", "work", "src:wip"].every((k) => by[k] && by[k].columns.length > 5)
+    && by.lot.columns.some((c) => c.column === "合金") && by["src:wip"].columns.some((c) => c.column === "製造材質" && c.samples.length), api.map((s) => [s.key, s.columns.length, s.error]));
+  await p.click("#masterBtn"); await p.waitForSelector("#masterOverlay:not(.hidden)");
+  await masterTab(p, "conv"); await p.waitForSelector("[data-cv-save]"); await sleep(500);
+  await p.click("[data-cv-new]"); await sleep(300);
+  await p.fill("#cvName", "試しの材質"); await p.press("#cvName", "Tab");
+  await p.click('[data-cv-cols="0"]'); await p.waitForSelector(".cv-cpi"); await sleep(300);
+  const secs = await p.$$eval(".cv-cpsrc", (xs) => xs.map((s) => ({ name: s.querySelector("h5").textContent, n: s.querySelectorAll(".cv-cpi").length })));
+  check(`${tag}データ元ごとの段に列が並ぶ（数がサーバーと合う）`, secs.length === api.length && secs.every((s, i) => s.n === api[i].columns.length), { secs, api: api.map((s) => s.columns.length) });
+  await p.fill("[data-cp-q]", "A5052"); await sleep(200);
+  const found = await p.$$eval(".cv-cpi b", (xs) => xs.map((b) => b.firstChild.textContent));
+  check(`${tag}値で探せる（A5052 → 製造材質）`, found.includes("製造材質") && !found.includes("ロット番号"), found);
+  await p.fill("[data-cp-q]", ""); await sleep(200);
+  const pick = async (sec, col) => p.evaluate(({ sec, col }) => { const s = [...document.querySelectorAll(".cv-cpsrc")][sec]; [...s.querySelectorAll(".cv-cpi")].find((l) => l.querySelector("b").firstChild.textContent === col).querySelector("input").click(); }, { sec, col });
+  const iLot = api.findIndex((s) => s.key === "lot"), iWip = api.findIndex((s) => s.key === "src:wip");
+  await pick(iLot, "合金"); await sleep(150); await pick(iWip, "製造材質"); await sleep(200);
+  const btn = await p.$$eval('[data-cv-cols="0"] .cv-alias', (xs) => xs.map((x) => ({ name: x.querySelector("b").textContent, tags: [...x.querySelectorAll(".cv-src")].map((i) => i.title) })));
+  check(`${tag}札に 2 つ（それぞれ有るデータの印。合金は仕掛に無い）`, btn.length === 2 && btn[0].name === "合金" && btn[0].tags.some((x) => x.startsWith(by.lot.name)) && !btn[0].tags.some((x) => x.startsWith(by["src:wip"].name))
+    && btn[1].name === "製造材質" && btn[1].tags[0].startsWith(by["src:wip"].name), btn);
+  await p.fill("[data-cp-own]", "計算した材質"); await p.click("[data-cp-add]"); await sleep(150);
+  const own = await p.$$eval('[data-cv-cols="0"] .cv-alias', (xs) => xs.map((x) => [x.querySelector("b").textContent, x.querySelector(".cv-src.is-none") ? "!" : ""]));
+  check(`${tag}データに無い名前を手で足すと「!」`, own.length === 3 && own[2][0] === "計算した材質" && own[2][1] === "!", own);
+  const also = await p.evaluate(() => [...document.querySelectorAll(".cv-cpsrc")].map((s) => [...s.querySelectorAll(".cv-cpi")].find((l) => l.querySelector("b").firstChild.textContent === "ロット番号")?.querySelectorAll(".cv-also .cv-src").length));
+  const has = also.filter((x) => x != null);   // ロット番号の無いデータ（試験用のマスタ。版 3.53.0）は数えない
+  check(`${tag}同じ名前の列には、ほかのデータの印（ロット番号は 3 つのデータに有る → ほか 2 つ）`, has.length === 3 && has.every((x) => x === 2), also);
+  await p.keyboard.press("Escape"); await sleep(150);
+  check(`${tag}Esc で閉じる`, !(await p.$(".cv-colpop")), "");
+  const match = await p.evaluate(({ lot, wip }) => { const cs = ["製造材質", "合金"]; return [Conversions.matchColumn(cs, lot), Conversions.matchColumn(cs, wip)]; },
+    { lot: by.lot.columns.map((c) => c.column), wip: by["src:wip"].columns.map((c) => c.column) });
+  check(`${tag}品質データでは「合金」、仕掛では「製造材質」に当たる`, match[0] === "合金" && match[1] === "製造材質", match);
+  await p.click("[data-cv-save]"); await sleep(800);
+  const saved = await p.evaluate(async () => (await (await fetch("/api/masters/conversions")).json()).items.find((x) => x.name === "試しの材質"));
+  check(`${tag}保存すると選んだ列が選んだ順で表に残る`, saved?.inputs[0].columns.join() === "合金,製造材質,計算した材質", saved && saved.inputs);
+  check(`${tag}頁の誤りが無い`, !errors.length, errors);
+  await p.context().close();
+}
 
 const app = await launch();
 try {
@@ -243,6 +293,7 @@ try {
     await convMany(q, false);
     await q.context().close();
   }
+  await pickFromData(app);
 } finally {
   await app.close();
 }

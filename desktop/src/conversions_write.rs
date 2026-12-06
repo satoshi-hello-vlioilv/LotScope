@@ -1,4 +1,4 @@
-//! 変換表の道（版 3.93.0）。Python の `前の版の conversions` のマスタ管理の 8 本を窓が受ける:
+//! 変換表の道（版 3.93.0）。変換表のマスタ管理の道（前の版の 8 本と、版 3.125.0 の履歴の道）を窓が受ける:
 //!
 //! ```text
 //! GET    /api/masters/conversions               … 一覧（表示順）・比べ方・当て方・標準の名前・標準を差し替えたか・書けるか・共有か・版
@@ -22,13 +22,13 @@
 //! 焼いた表 desktop/tests/baked（前の版の答え合わせ役 conversions））。本文は送った順の木（src/jsontree.rs）で読み、入力・判定・当て方の字は json.dumps の既定の
 //! 区切り（", "・": "）で書く（判定の when の鍵は送った順・同じ鍵は後ろの値を前の位置へ）。値の字は _text（0 → "0"・false → "False"・
 //! 小数は Python の repr）。範囲の端は float(str(v).replace(",", "")) と同じ読み方（pyfmt::py_float。「１,000」→ 1000・「-0」→ 0）。
-//! 出す値の式は formula::Formula::compile で読む（画面と Python の式と同じ部品）。表示順の無い行は最後（master_rows::next_order）。
+//! 出す値の式は formula::Formula::compile で読む（画面の式と同じ決まりの部品）。表示順の無い行は最後（master_rows::next_order）。
 //! 一覧の形は bundle::conv_views（画面の埋める物・式の conv と同じ読み方）。標準は conversion_defaults に行があればそれ、無ければ
-//! 同梱の app/master_defaults/conversions.json。取り込みで標準にもするときは、Python と同じく 2 回に分けて書く（変換表 → 標準）。
+//! 同梱の app/master_defaults/conversions.json。取り込みで標準にもするときは、前の版と同じく 2 回に分けて書く（変換表 → 標準）。
 //!
-//! 窓が答えない（製品では 503）形: 空・読めない本文（Python は get_json(force=True) で 400 の HTML）・表でない真の本文のうち Python が
-//! 道の外で落ちる物（直す・標準に戻す・消す・標準を決める。500）・値が並び・表（Python の repr）・inputs が表・apply が並び・op・mode・place が
-//! 並び・表（unhashable）・2^63 以上の整数の範囲の端と表示順・式の正規表現が読めない（言葉が Python と割れうる）・入れ子の深い式・
+//! 窓が答えない（製品では 503）形: 空・読めない本文（前の版は 400 の HTML）・表でない真の本文のうち前の版が
+//! 道の外で落ちた物（直す・標準に戻す・消す・標準を決める。500）・値が並び・表（Python の repr）・inputs が表・apply が並び・op・mode・place が
+//! 並び・表（unhashable）・2^63 以上の整数の範囲の端と表示順・式の正規表現が読めない（言葉が前の版と割れうる）・入れ子の深い式・
 //! 置き場の行を窓が同じに読めない（id・版・値の形・表示順の桁・JSON の字）・標準の行の名前が字でない・標準に戻す中身の列が無い・
 //! 置き場のファイルを窓が同じに読めない（master_rows::text_split）・i64 に入らない id・百分率符号の道。
 
@@ -90,7 +90,7 @@ pub enum Route {
     Restore(String),
 }
 
-/// 窓が受ける道か（<int:item_id> は \d+ と int()。Unicode の数字・先頭の 0 も。i64 に入らない id は Python）
+/// 窓が受ける道か（<int:item_id> は \d+ と int()。Unicode の数字・先頭の 0 も。i64 に入らない id は受けない）
 pub fn route_of(method: &str, path: &str) -> Option<Route> {
     let rest = path.strip_prefix("/api/masters/conversions")?;
     match (method, rest) {
@@ -141,7 +141,7 @@ pub(crate) fn of_master(e: MasterError) -> Answer {
     }
 }
 
-// ------------------------------------------------------------------ 値の字（Python の str()）
+// ------------------------------------------------------------------ 値の字（str() の字）
 fn is_none(t: Option<&Tree>) -> bool {
     matches!(t, None | Some(Tree::Null))
 }
@@ -150,7 +150,7 @@ fn t_truthy(t: Option<&Tree>) -> bool {
     t.is_some_and(|t| truthy(&t.to_value()))
 }
 
-/// str(v)（並び・表は Python の repr が要るので任せる。i64・u64 に入らない整数は版 3.108.0 から印の字〈Tree::Str〉で、py_str が桁の字にする）
+/// str(v)（並び・表は Python の repr が要るので答えない〈Bad::Delegate〉。i64・u64 に入らない整数は版 3.108.0 から印の字〈Tree::Str〉で、py_str が桁の字にする）
 fn scalar(t: &Tree) -> C<String> {
     match t {
         Tree::Arr(_) | Tree::Obj(_) => Err(Bad::Delegate),
@@ -173,7 +173,7 @@ fn j(v: Option<&Tree>, list: bool) -> C<Tree> {
     match v {
         Some(x @ (Tree::Arr(_) | Tree::Obj(_))) => Ok(x.clone()),
         Some(Tree::Str(s)) if !strip(s).is_empty() => {
-            // 整数の -0 は Python と同じ 0 と読む（版 3.107.0。読み手は master_rows::inner_text の 1 つ）
+            // 整数の -0 は前の版と同じく 0 と読む（版 3.107.0。読み手は master_rows::inner_text の 1 つ）
             if master_rows::text_split_py(s) {
                 return Err(Bad::Delegate);
             }
@@ -261,7 +261,7 @@ fn num_or_blank(v: Option<&Tree>) -> C<Option<Tree>> {
         _ => return bad(),
     };
     if f.fract() == 0.0 {
-        // int(f): 2^63 以上も Python の int と同じく桁のまま（版 3.108.0。i64・u64 に入らなければ src/held.rs の印の字で、書くときに桁に戻る）
+        // int(f): 2^63 以上も前の版と同じく桁のまま（版 3.108.0。i64・u64 に入らなければ src/held.rs の印の字で、書くときに桁に戻る）
         let n = pyfmt::py_int_of(pyfmt::IntArg::Num(&Number::from_f64(f).ok_or(Bad::Delegate)?)).map_err(|_| Bad::Delegate)?;
         return Ok(Some(Tree::from_value(&crate::held::int_value(&n))));
     }
@@ -318,17 +318,17 @@ fn clean_test(t: &Tree) -> C<Tree> {
     Ok(Tree::Obj(vec![("op".into(), s(op)), ("v".into(), Tree::Arr(vs.iter().map(|x| s(x)).collect()))]))
 }
 
-/// 式の入れ子の上限（版 3.106.0。Python の conversions.NEST_MAX と同じ）: 字と列の名前の外の「(」・単項の「-」・語の not の数の合計
-/// （formula::nest_count）。Python の再帰の上限と窓の段の数（formula.rs の MAX_DEPTH 200）は境が違うので、どちらも同じ数え方で先に断る。
-/// 90 は、かっこだけを重ねても両方が読める段（Python の道の中で約 120・窓は 99 まで）より手前。同梱の変換表の式はいちばん多くて 5
+/// 式の入れ子の上限（版 3.106.0。前の版と同じ値）: 字と列の名前の外の「(」・単項の「-」・語の not の数の合計
+/// （formula::nest_count）。前の版の再帰の上限と窓の段の数（formula.rs の MAX_DEPTH 200）は境が違うので、どちらも同じ数え方で先に断る。
+/// 90 は、かっこだけを重ねても両方が読める段（前の版の道の中で約 120・窓は 99 まで）より手前。同梱の変換表の式はいちばん多くて 5
 pub const NEST_MAX: usize = 90;
 
-/// 式の入れ子の数え方（Python の conversions.nest_count → formula.nest_count）
+/// 式の入れ子の数え方（formula::nest_count と同じ）
 pub fn nest_count(src: &str) -> usize {
     crate::formula::nest_count(src)
 }
 
-/// 式の読めない理由の言葉（Python の conversions._formula_error）: 正規表現の読めない理由は、re の言葉（位置など）を出さない
+/// 式の読めない理由の言葉（前の版と同じ）: 正規表現の読めない理由は、re の言葉（位置など）を出さない
 fn formula_error(m: &str) -> &str {
     const CUT: &str = "の正規表現として読めません";
     match m.find(CUT) {
@@ -337,7 +337,7 @@ fn formula_error(m: &str) -> &str {
     }
 }
 
-/// 入れ子の深さで断った言葉か（窓の段の数と Python の再帰の上限は境が違うので、この種類の失敗は 答えない（製品では 503））
+/// 入れ子の深さで断った言葉か（窓の段の数と前の版の再帰の上限は境が違うので、この種類の失敗は 答えない（製品では 503））
 fn depth_error(m: &str) -> bool {
     m.contains("深すぎ")
 }
@@ -349,8 +349,8 @@ fn check_out(o: Option<&Tree>, names: &[String], place: &str) -> C<String> {
         Some(x) => scalar(x)?.chars().take(OUT_MAX).collect(),
     };
     if let Some(src) = t.strip_prefix('=') {
-        // 後読みの式も版 3.113.0 から窓が答える（前は formula::regex_split で Python に任せた）。読めるかの正しい答えは事例の表
-        // formula_regex_cases.json の want（画面の JavaScript が読み、サーバーも計算できる）。Python は枝ごとの後読みに書き替えて読む
+        // 後読みの式も版 3.113.0 から窓が答える。読めるかの正しい答えは事例の表
+        // formula_regex_cases.json の want（画面の JavaScript が読み、サーバーも計算できる）
         if nest_count(src) > NEST_MAX {
             return conv(format!("{place}の式の入れ子が深すぎます（かっこ・負の符号・not は合わせて {NEST_MAX} までです）。"));
         }
@@ -378,7 +378,7 @@ fn check_out(o: Option<&Tree>, names: &[String], place: &str) -> C<String> {
 fn clean_rows(v: Option<&Tree>, names: &[String]) -> C<Vec<Tree>> {
     let items = match j(v, true)? {
         Tree::Arr(a) => a,
-        // 表のまま来た rows: Python は len と鍵（字）を数えるだけ（表でない行は飛ばす）
+        // 表のまま来た rows: len と鍵（字）を数えるだけ（表でない行は飛ばす。前の版と同じ）
         Tree::Obj(m) => {
             if m.len() > MAX_ROWS {
                 return conv(format!("判定の行は {MAX_ROWS} 行までです。"));
@@ -529,7 +529,7 @@ fn check(rows: &[Value], data: &Map<String, Value>, self_id: Option<&PyInt>) -> 
 }
 
 // ------------------------------------------------------------------ 読む
-/// 読む物（置き場から。書く前に、窓が Python と同じに読めるかを確かめた物）
+/// 読む物（置き場から。書く前に、窓が前の版と同じに読めるかを確かめた物）
 struct Read {
     /// 隔てた行を除いた行（版 3.107.0。一覧・書き出し・標準にする今の表）
     rows: Vec<Value>,
@@ -574,8 +574,8 @@ fn bundled(place: &Place) -> Option<Vec<Value>> {
     Some(rows)
 }
 
-/// 共有にまだ無いマスタに、Python が読むときと同じく最初の版を置く（MasterStore._maybe_refresh → _seed。置けなければ写しで続ける）。
-/// 置くのは、Python のその道がそのマスタを読む所だけ（作った後の採点: 前はどの道でも 2 つとも置き、書き出し・断る道で Python と割れた）
+/// 共有にまだ無いマスタに、前の版が読むときと同じく最初の版を置く（置けなければ写しで続ける）。
+/// 置くのは、前の版のその道がそのマスタを読む所だけ（作った後の採点: 前はどの道でも 2 つとも置き、書き出し・断る道で前の版と割れた）
 pub(crate) fn seed(store: &Store, place: &Place, name: &str) {
     if place.share_absent(name) {
         store.seed_absent(&[name]);
@@ -586,10 +586,10 @@ pub(crate) fn seed(store: &Store, place: &Place, name: &str) {
 /// （置く版の中身と同じ。置くのは道ごとに seed で）
 fn read(place: &Place) -> Option<Read> {
     // i64・u64 に入らない整数のファイルも版 3.108.0 から読む（src/held.rs が桁のまま持つ。前は Place::split_file で任せた）
-    // 種はまかずに読む（Python が読む歩でだけ道ごとの seed で置く。版 3.105.0 から Place::rows は読むときに置くので rows_peek）
+    // 種はまかずに読む（前の版が読む歩でだけ道ごとの seed で置く。版 3.105.0 から Place::rows は読むときに置くので rows_peek）
     let mut all = place.rows_peek(NAME).ok()?;
     let own_all = place.rows_peek(DEFAULTS).ok()?;
-    // 標準の読めない行も版 3.108.0 から隔てる（Python の _list と同じ row_check::FILTERED。前は Python に任せた）
+    // 標準の読めない行も版 3.108.0 から隔てる（前の版の一覧と同じ row_check::FILTERED）
     let (mut own, own_blocked): (Vec<Value>, Vec<(String, usize, String)>) = {
         let mut norm = own_all.clone();
         crate::row_check::normalize_like_specs(DEFAULTS, &mut norm);
@@ -612,17 +612,17 @@ fn read(place: &Place) -> Option<Read> {
     let iso = crate::row_check::check(NAME, &all, &FIELDS);
     let rows: Vec<Value> = crate::row_check::good(NAME, &all, &iso);
     // 行の値が並び・表（手で直した共有の行）・小数の大きな整数（1e19 など）も版 3.113.0 から窓が読む（中身の列の形が違う行は
-    // row_check::SHAPES で隔てた。名前・その他の並び・表は Python の str()〈repr。鍵は書かれた順〉・小数は float の repr・表示順は int()）。
+    // row_check::SHAPES で隔てた。名前・その他の並び・表は str() の字〈Python の repr。鍵は書かれた順〉・小数は float の repr・表示順は int()）。
     // 前は道を全部中身へ回した（採点の指摘 2・作った後の採点の割れ 6）。標準の行は id・版が読める物だけ（隔てた後）
     if !own.iter().all(|r| r.as_object().is_some_and(|o| master_rows::row_readable(DEFAULTS, o))) {
         return None;
     }
     master_rows::normalize_all(&mut own, &SPEC_D);
     crate::bundle::conv_views(&rows).ok()?;
-    // 標準は名前で引く・名前の集まりにするだけ（Python も並べない）。並べる道（書き出し・標準にする）は export_items が確かめて任せる
-    // （版 3.108.0 の作った後の採点の割れ 3: 前は標準の字の id の行で、並べない道まで全部 Python に任せた）
+    // 標準は名前で引く・名前の集まりにするだけ（前の版も並べない）。並べる道（書き出し・標準にする）は export_items が確かめて任せる
+    // （版 3.108.0 の作った後の採点の割れ 3: 前は標準の字の id の行で、並べない道まで全部答えなかった）
     let r = Read { rows, all, iso, unreadable: place.share_problem(NAME), own, own_blocked, bundled: bundled(place)? };
-    // 標準の名前の集まり（{r["名前"]}・sorted）: 名前の無い・字でない行は Python が落ちる
+    // 標準の名前の集まり（{r["名前"]}・sorted）: 名前の無い・字でない行は前の版が落ちる（窓は答えない）
     if !r.presets().iter().all(|p| p.get("名前").is_some_and(crate::held::is_text)) {
         return None;
     }
@@ -672,10 +672,10 @@ pub(crate) fn export_items(rows: &[Value]) -> Option<Vec<Value>> {
 }
 
 // ------------------------------------------------------------------ 本文
-/// 本文の読み方（get_json(force=True)〈silent でない〉 or {}）。空・読めない本文は Python（400 の HTML）。
-/// 表でない真の本文は、Python が道の外で落ちる道（other_500）では任せ、master_call の中で落ちる道（足す・取り込む）は同じ答え
+/// 本文の読み方（get_json(force=True)〈silent でない〉 or {}）。空・読めない本文は答えない（前の版は 400 の HTML）。
+/// 表でない真の本文は、前の版が道の外で落ちた道（other_500）では答えず、master_call の中で落ちる道（足す・取り込む）は同じ答え
 pub(crate) fn strict(body: &[u8], other_500: bool) -> Option<Result<Tree, Answer>> {
-    // i64・u64 に入らない整数は版 3.108.0 から桁のまま読む（src/held.rs の印の字。前は Python に任せた）
+    // i64・u64 に入らない整数は版 3.108.0 から桁のまま読む（src/held.rs の印の字）
     if body.iter().all(|b| b.is_ascii_whitespace()) || master_rows::unreadable_held(body) {
         return None;
     }
@@ -711,11 +711,12 @@ type Between = Arc<dyn Fn() + Send + Sync>;
 static BETWEEN: Mutex<Option<Between>> = Mutex::new(None);
 
 /// 試験: 取り込みで標準にもするとき、変換表を書いた後・標準を書く前に呼ぶ係を差し替える（None で外す）
+#[cfg(any(test, feature = "testing"))]
 pub fn set_between_writes(f: Option<Between>) {
     *BETWEEN.lock().unwrap_or_else(|e| e.into_inner()) = f;
 }
 
-/// 変換表の行・標準へ置く値（Python の master_repository._conv_cell。版 3.113.0 の作った後の採点の割れ 1）: 中身の列（入力・判定・当て方）の
+/// 変換表の行・標準へ置く値（前の版と同じ。版 3.113.0 の作った後の採点の割れ 1）: 中身の列（入力・判定・当て方）の
 /// 並び・表そのものは、画面が書くのと同じ JSON の字（json.dumps(ensure_ascii=False)。表の鍵は書かれた順: held::to_j）。ほかは _clean の字。
 /// 前は「標準にする」で並び・表のまま置き、「標準に戻す」で repr の字にして、戻した表が黙って空になった
 pub fn conv_cell(k: &str, v: Option<&Value>) -> Value {
@@ -821,7 +822,7 @@ pub fn handle(store: &Store, me: &Value, place: &Place, route: Route, query: &st
     // 書く直前の形を残す係（錠の中。src/conv_history.rs）
     let keep = |name: &'static str, why: String, scope: Value| -> master_store::BeforeWrite { keeper(place, &by, name, why, scope, None) };
     let name_of = |id: &PyInt| r.rows.iter().find(|x| master_rows::same_id(x, id)).map(|x| s_or(x.get("名前"))).unwrap_or_default();
-    // 書いた後の一覧（読み直せなければ、書いたことだけを知らせる。None を返すと Python がもう一度書く）
+    // 書いた後の一覧（読み直せなければ、書いたことだけを知らせる。書いた後は None〈答えない〉を返さない）
     let done = |status: u16, extra: Value| -> Option<Answer> {
         let Some(mut v) = read(place).and_then(|now| listing(store, me, place, &now)) else {
             return Some((
@@ -969,7 +970,7 @@ pub fn handle(store: &Store, me: &Value, place: &Place, route: Route, query: &st
                 if let Some(f) = hook {
                     f();
                 }
-                // 後ろ（標準）が書けなければ、前（変換表）は書けたまま断りを返す（Python と同じ 2 回の書き込み）
+                // 後ろ（標準）が書けなければ、前（変換表）は書けたまま断りを返す（前の版と同じ 2 回の書き込み）
                 if let Err(e) = defaults_set(store, &rows) {
                     return Some(of_master(e));
                 }
@@ -1347,7 +1348,7 @@ mod tests {
 
     #[test]
     fn rows_keep_the_sent_order_and_python_text() {
-        // Python: json.dumps(clean_rows(…), ensure_ascii=False)。when の鍵は送った順・同じ鍵は後ろの値を前の位置へ
+        // json.dumps(clean_rows(…), ensure_ascii=False) と同じ字。when の鍵は送った順・同じ鍵は後ろの値を前の位置へ
         let body = Tree::parse(
             r#"{"name": " 表 ", "inputs": [{"name": "b"}, {"name": "a", "type": "num", "columns": ["A列", "", 5, false]}],
                 "rows": [{"when": {"b": [{"op": "eq", "v": [0, false, "", 1.0, "x", "x"]}], "a": [{"op": "range", "min": "１,000", "max": "-0", "maxInc": false}],
@@ -1379,7 +1380,7 @@ mod tests {
         };
         assert_eq!(bad(r#"{"op": "range", "min": true}"#), "範囲の端は数で入れてください（True）。");
         assert_eq!(bad(r#"{"op": "range", "min": "nan"}"#), "範囲の端は数で入れてください（nan）。");
-        // 2^63 以上の整数も Python の int と同じく桁のまま（版 3.108.0。前は任せた）
+        // 2^63 以上の整数も前の版と同じく桁のまま（版 3.108.0。前は窓が答えなかった）
         assert_eq!(bad(r#"{"op": "range", "min": "1e19"}"#), r#"{"op": "range", "min": 10000000000000000000}"#);
         assert_eq!(bad(r#"{"op": "range", "min": "1e20"}"#), r#"{"op": "range", "min": 100000000000000000000}"#);
         assert_eq!(bad(r#"{"op": ["eq"]}"#), "任せる", "unhashable は Python");

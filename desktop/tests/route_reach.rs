@@ -1,5 +1,5 @@
 //! 窓が答えない道の型（版 3.112.0。採点の指摘 8。版 3.119.0〈段 ⑤〉から製品ではどれも窓の言葉の 503 window_unanswered）: Flask の全部の道の型
-//! （方法 × 道。前の版の Python の create_app の道の一覧。焼いた表 tests/baked/settings.bundle.json の routes）を、main.rs の native と同じ順
+//! （方法 × 道。前の版の道の一覧。焼いた表 tests/baked/settings.bundle.json の routes）を、main.rs の native と同じ順
 //! （画面・心拍・権限・データ元の並び・handle_body）で当てる。当てる場面は束の焼いた表の全部の場面と、配った設定の事例の表 appsettings_cases.json
 //! の全件（名前は「表: 事例の名前」）。窓が答えない型が許す並び（下の ALLOW: 理由・場面・型）に入っているか、項目が 1 度は当たるか、
 //! 当たりの数（場面 × 型）が TOTAL と同じか（増えても減っても落とす）を見る。事例の表の bundle が err の件（置き場が決まらない fail-closed）は

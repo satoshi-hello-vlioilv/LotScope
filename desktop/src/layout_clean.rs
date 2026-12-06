@@ -1,21 +1,21 @@
 //! ダッシュボードの中身の確かめ（版 3.81.0。前の版の dashboard の clean_layout 一式を写した部品）。
 //!
 //! 道（GET・POST・PUT・DELETE /api/dashboards・PUT /api/dashboards-hidden）は次の版でこの部品の上に載せる。この版では部品だけを作り、
-//! Python の答えを焼いた事例の表（program/tests/fixtures/layout_cases.json。前の版の道具 layout-cases が焼き、古い表は
-//! 前の版の試験 test_layout_cases が止める）と突き合わせる（cargo test --test layout_cases）。
+//! 前の版の答えを焼いた事例の表（program/tests/fixtures/layout_cases.json。版 3.119.0 から凍った答え）と突き合わせる
+//! （cargo test --test layout_cases）。
 //!
-//! 中身は送った順を保つ木（jsontree::Tree）で読む。Python は送った順の dict で確かめるので、先頭 40 個を残す色・系列・120 字で切った後に
+//! 中身は送った順を保つ木（jsontree::Tree）で読む。前の版は送った順で確かめたので、先頭 40 個を残す色・系列・120 字で切った後に
 //! 重なる名前（後ろが勝つ）・字にした表（str(dict)）の並びが、送った順でないと割れる。置く字は json.dumps(sort_keys=True)（join::py_dumps）。
 //!
-//! 窓が Python と同じに読めない形は Stop::Py（答えない（製品では 503））: 数として読む字（int()・float()）が ASCII の印字できる字と空白でない
+//! 前の版と同じに読めない形は Stop::Py（答えない（製品では 503））: 数として読む字（int()・float()）が ASCII の印字できる字と空白でない
 //! （全角の数・\x1c〜\x1f の空白・4,000 字を超える字）、字にする並び・表の中の字に ASCII と和文の印字できる字でない物がある、
-//! Python が道の外の例外で落ちる形（外した組み込みの中身・前の版の条件の中身が表でない真の値、keys が数・真）。
+//! 前の版が道の外の例外で落ちた形（外した組み込みの中身・前の版の条件の中身が表でない真の値、keys が数・真）。
 
 use crate::jsontree::Tree;
 use crate::pyfmt::{self, strip};
 use serde_json::{json, Map, Value};
 
-/// 確かめを止める理由（Layout は Python の LayoutError〈画面に出す理由〉・Py は窓が答えない（製品では 503））
+/// 確かめを止める理由（Layout は画面に出す理由・Py は窓が答えない（製品では 503））
 #[derive(Debug, Clone, PartialEq)]
 pub enum Stop {
     Layout(String),
@@ -146,7 +146,7 @@ const FMT_CHOICES: [(&str, &[&str]); 10] = [
         ],
     ),
     ("kpi", &["num", "bar", "gauge"]),
-    // 数字のパネルの置き方（版 3.92.0。Python の KPI_PAIRS・KPI_METAS）
+    // 数字のパネルの置き方（版 3.92.0）
     ("kpair", &["side", "stack"]),
     ("kmeta", &["top", "row"]),
 ];
@@ -157,7 +157,7 @@ const AGGS: [&str; 20] = [
 ];
 const SHOWS: [&str; 6] = ["pct_total", "pct_row", "pct_col", "cum", "diff", "rank"];
 
-// ---------------------------------------------------------------- Python の値の読み方（木の上で）
+// ---------------------------------------------------------------- 前の版と同じ値の読み方（木の上で）
 fn get<'a>(t: &'a Tree, k: &str) -> Option<&'a Tree> {
     t.get(k)
 }
@@ -169,20 +169,20 @@ fn arr(t: Option<&Tree>) -> &[Tree] {
     }
 }
 
-/// 持っている値（src/held.rs の印の字: 大きな整数・NaN）か。Python では数（isinstance(v, str) が偽）
+/// 持っている値（src/held.rs の印の字: 大きな整数・NaN）か。字ではなく数として扱う
 fn held_str(s: &str) -> bool {
     s.starts_with(crate::held::mark())
 }
 
 fn s_of(t: Option<&Tree>) -> Option<&str> {
     match t {
-        // 持っている大きな整数・NaN は字でない（版 3.109.0。Python の isinstance(v, str) が偽）
+        // 持っている大きな整数・NaN は字でない（版 3.109.0。数として扱う）
         Some(Tree::Str(s)) if !held_str(s) => Some(s),
         _ => None,
     }
 }
 
-/// 字が引数と同じか（Python の v in (…) は字のときだけ当たる）
+/// 字が引数と同じか（字のときだけ当たる）
 fn is_in(t: Option<&Tree>, choices: &[&str]) -> bool {
     s_of(t).is_some_and(|s| choices.contains(&s))
 }
@@ -192,7 +192,7 @@ pub fn truthy(t: &Tree) -> bool {
         Tree::Null => false,
         Tree::Bool(b) => *b,
         Tree::Num(n) => n.as_f64().is_some_and(|f| f != 0.0),
-        // 持っている大きな整数は 0 でない・NaN は真（Python の bool）。字の空でないと同じ真
+        // 持っている大きな整数は 0 でない・NaN は真（前の版と同じ真偽）。字の空でないと同じ真
         Tree::Str(s) => !s.is_empty(),
         Tree::Arr(a) => !a.is_empty(),
         Tree::Obj(m) => !m.is_empty(),
@@ -204,7 +204,7 @@ fn truthy_o(t: Option<&Tree>) -> bool {
 }
 
 fn num_str(n: &serde_json::Number) -> String {
-    // u64 に入り i64 に入らない整数も桁の字（版 3.109.0。前は小数の "1e+19"。Python の str(int) は桁）
+    // u64 に入り i64 に入らない整数も桁の字（版 3.109.0。前は小数の "1e+19"。前の版と同じ桁の字にした）
     match (n.as_i64(), n.as_u64()) {
         (Some(i), _) => i.to_string(),
         (None, Some(u)) => u.to_string(),
@@ -215,7 +215,7 @@ fn num_str(n: &serde_json::Number) -> String {
 /// Python の repr（並び・表の中の値）
 fn py_repr(t: &Tree) -> R<String> {
     Ok(match t {
-        // 版 3.104.0 から pyfmt::str_repr が Python の isprintable の表で逃がす（前は和文の範囲の外の字を Python に任せた）
+        // 版 3.104.0 から pyfmt::str_repr が isprintable の表で逃がす（前は和文の範囲の外の字は窓が答えなかった）
         // 持っている大きな整数・NaN は数の repr（版 3.109.0。桁の字・nan）
         Tree::Str(s) if held_str(s) => crate::held::repr(&serde_json::Value::String(s.clone())),
         Tree::Str(s) => pyfmt::str_repr(s),
@@ -240,7 +240,7 @@ fn py_str(t: &Tree) -> R<String> {
     })
 }
 
-/// Python の str(v or "")
+/// str(v or "")（偽の値は空の字）
 fn str_or(t: Option<&Tree>) -> R<String> {
     match t {
         Some(x) if truthy(x) => py_str(x),
@@ -257,12 +257,12 @@ fn stripped(t: Option<&Tree>, n: usize) -> R<String> {
     Ok(take(strip(&str_or(t)?), n))
 }
 
-/// 数として読む字を窓が Python と同じに読めるか（ASCII の印字できる字と ASCII の空白だけ・4,000 字まで）
+/// 数として読む字を窓が前の版と同じに読めるか（ASCII の印字できる字と ASCII の空白だけ・4,000 字まで）
 fn num_text_plain(s: &str) -> bool {
     s.len() <= 4000 && s.bytes().all(|b| (0x20..0x7f).contains(&b) || b"\t\n\r\x0b\x0c".contains(&b))
 }
 
-/// Python の int(v)（読めなければ None。版 3.104.0 から pyfmt::py_int_of の 1 つ。前は ASCII でない字を Python に任せていた）
+/// int(v) の書式で読む（読めなければ None。版 3.104.0 から pyfmt::py_int_of の 1 つ。前は ASCII でない字は窓が答えなかった）
 fn py_int_of(t: Option<&Tree>) -> R<Option<i128>> {
     Ok(t.and_then(|x| pyfmt::py_int_of(x.into()).ok()).map(|n| n.wide_saturating()))
 }
@@ -270,18 +270,18 @@ fn py_int_of(t: Option<&Tree>) -> R<Option<i128>> {
 /// _int(v, lo, hi, default)
 fn int_of(t: Option<&Tree>, lo: i64, hi: i64, d: i64) -> R<i64> {
     Ok(match py_int_of(t)? {
-        Some(n) => n.clamp(lo as i128, hi as i128) as i64, // Python は max(lo, min(hi, n))
+        Some(n) => n.clamp(lo as i128, hi as i128) as i64, // lo〜hi に収める（前の版と同じ）
         None => d,
     })
 }
 
-/// Python の float(v)（読めない・有限でなければ None。aggregate._num・dashboard._float）
+/// float(v) の書式で読む（読めない・有限でなければ None）
 fn float_of(t: Option<&Tree>) -> R<Option<f64>> {
     let f = match t {
         Some(Tree::Bool(b)) => Some(if *b { 1.0 } else { 0.0 }),
         Some(Tree::Num(n)) => n.as_f64(),
         // 持っている大きな整数は float(int)・NaN は有限でない（版 3.109.0）
-        // f64 に入らない大きさは Python の float() が OverflowError で落ちる（_float は受けない）ので任せる（版 3.109.0 の割れ 6）
+        // f64 に入らない大きさは前の版が落ちた形なので答えない（Stop::Py。版 3.109.0 の割れ 6）
         Some(Tree::Str(s)) if held_str(s) => match crate::held::big_digits_str(s).map(pyfmt::py_float_of_int) {
             Some(Ok(f)) => Some(f),
             Some(Err(_)) => return Err(Stop::Py),
@@ -302,13 +302,13 @@ fn is_color(s: &str) -> bool {
     s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-/// \d{4}-\d{2}-\d{2}（Python の \d は Unicode の 10 進の数字）
+/// \d{4}-\d{2}-\d{2}（\d は Unicode の 10 進の数字。前の版と同じ）
 fn is_day(t: &str) -> bool {
     let cs: Vec<char> = t.chars().collect();
     cs.len() == 10 && cs.iter().enumerate().all(|(i, c)| if i == 4 || i == 7 { *c == '-' } else { pyfmt::digit(*c).is_some() })
 }
 
-// ---------------------------------------------------------------- 部品（Python の同じ名前の関数）
+// ---------------------------------------------------------------- 部品（前の版の同じ名前の関数）
 /// pivot_presets._dims（並びの先頭 3 つ・column が空でない字の物）
 fn dims(t: Option<&Tree>) -> R<Vec<Value>> {
     let mut out = vec![];
@@ -561,7 +561,7 @@ fn measure_with(m: Option<&Tree>, names: &[String]) -> R<Option<Map<String, Valu
     Ok(Some(out.into_iter().filter(|(k, v)| !(k == "column" && v.as_str() == Some(""))).collect()))
 }
 
-/// 作った基準の数の並び（Python の capacity.clean_own）。並びでなければ None
+/// 作った基準の数の並び。並びでなければ None
 fn clean_own(t: Option<&Tree>) -> R<Option<Vec<Value>>> {
     let Some(Tree::Arr(xs)) = t else { return Ok(None) };
     let fixed = crate::capacity::names_of(&[]);
@@ -695,7 +695,7 @@ fn clean_fmt(t: Option<&Tree>) -> R<Option<Value>> {
         for (k, c) in m.iter().take(MAX_COLORS) {
             let c = py_str(c)?;
             if !strip(k).is_empty() && is_color(&c) {
-                cs.insert(take(k, 120), json!(c)); // 120 字で切った後に重なれば後ろが勝つ（Python の dict）
+                cs.insert(take(k, 120), json!(c)); // 120 字で切った後に重なれば後ろが勝つ（前の版と同じ）
             }
         }
         if !cs.is_empty() {
@@ -1197,7 +1197,7 @@ fn overlaps(a: &Map<String, Value>, b: &Map<String, Value>) -> bool {
 pub fn clean_layout(body: &Tree) -> R<(Value, String)> {
     let parsed;
     let body = match body {
-        // 持っている大きな整数・NaN は字でない（版 3.109.0。Python の isinstance(body, str) が偽）
+        // 持っている大きな整数・NaN は字でない（版 3.109.0。数として扱う）
         Tree::Str(s) if !held_str(s) => {
             if crate::master_rows::text_split_held(s) {
                 return Err(Stop::Py);
@@ -1227,7 +1227,7 @@ pub fn clean_layout(body: &Tree) -> R<(Value, String)> {
     let mut ids: Vec<String> = vec![];
     for (i, p) in raw.iter().enumerate() {
         let mut x = clean_panel(p, i, rows)?;
-        // 付け直す先の名前ももうあれば、次の数へ（Python と一緒に直した。前は同じ名前を作り続けて止まらなかった。版 3.81.0 の採点）
+        // 付け直す先の名前ももうあれば、次の数へ（前は同じ名前を作り続けて止まらなかった。版 3.81.0 の採点）
         let mut n = ids.len() + i + 2;
         while ids.iter().any(|id| Some(id.as_str()) == x["id"].as_str()) {
             x.insert("id".into(), json!(format!("p{n}")));
@@ -1269,11 +1269,11 @@ pub fn clean_layout(body: &Tree) -> R<(Value, String)> {
     Ok((out, text))
 }
 
-/// clean_hide_body: 外した組み込みの中身 → ({keys}, 置く字)。Python が道の外の例外で落ちる形は Stop::Py
+/// clean_hide_body: 外した組み込みの中身 → ({keys}, 置く字)。前の版が道の外の例外で落ちた形は Stop::Py
 pub fn clean_hide_body(body: &Tree) -> R<(Value, String)> {
     let parsed;
     let body = match body {
-        // 持っている大きな整数・NaN は字でない（版 3.109.0。Python の isinstance(body, str) が偽）
+        // 持っている大きな整数・NaN は字でない（版 3.109.0。数として扱う）
         Tree::Str(s) if !held_str(s) => {
             if crate::master_rows::text_split_held(s) {
                 return Err(Stop::Py);
@@ -1283,7 +1283,7 @@ pub fn clean_hide_body(body: &Tree) -> R<(Value, String)> {
         }
         b => b,
     };
-    // (body or {}).get("keys"): 表でない真の値は AttributeError（Python は落ちる）
+    // (body or {}).get("keys"): 表でない真の値は前の版が落ちた形（答えない）
     if truthy(body) && !matches!(body, Tree::Obj(_)) {
         return Err(Stop::Py);
     }
@@ -1308,8 +1308,8 @@ pub fn clean_hide_body(body: &Tree) -> R<(Value, String)> {
     Ok((out, text))
 }
 
-/// condition_of: 前の版の 1 枚の表の条件（マスタ dashboard_settings の行のうち キー が key の物）。Python が落ちる形は Stop::Py
-/// 前の版の条件のマスタの行の条件が表でない理由（版 3.107.0。隔てる。Python の dashboard.settings_problem と同じ）
+/// condition_of: 前の版の 1 枚の表の条件（マスタ dashboard_settings の行のうち キー が key の物）。前の版が落ちた形は Stop::Py
+/// 前の版の条件のマスタの行の条件が表でない理由（版 3.107.0。隔てる。前の版と同じ理由）
 pub fn settings_problem(row: &serde_json::Map<String, Value>) -> Option<String> {
     let t = row.get("条件")?.as_str().filter(|t| !t.is_empty())?;
     let d = Tree::parse(&crate::master_rows::inner_text(t))?;
@@ -1321,7 +1321,7 @@ pub fn condition_of(rows: &[Tree], key: &str) -> R<Value> {
     for r in rows {
         let k = match r {
             Tree::Obj(_) => str_or(get(r, "キー"))?,
-            _ => return Err(Stop::Py), // r.get が無い（Python は落ちる）
+            _ => return Err(Stop::Py), // 行が表でない（前の版が落ちた形。答えない）
         };
         if k == key {
             row = Some(r);
@@ -1342,7 +1342,7 @@ pub fn condition_of(rows: &[Tree], key: &str) -> R<Value> {
         _ => Tree::Obj(vec![]),
     };
     if !matches!(d, Tree::Obj(_)) {
-        return Err(Stop::Py); // d.get が無い（Python は落ちる）
+        return Err(Stop::Py); // 条件が表でない（前の版が落ちた形。答えない）
     }
     Ok(json!({"filters": filters(get(&d, "filters"))?, "search": stripped(get(&d, "search"), 200)?}))
 }

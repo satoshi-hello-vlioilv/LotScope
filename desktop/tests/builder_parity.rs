@@ -1,11 +1,10 @@
-//! 組む所の読み 7 本（src/builder.rs）が Python の道（前の版の dashboard の dashboard_fields・data_columns、前の版の sources の
-//! sources_columns・sources_check・sources_join_preview・sources_conn_check）と同じ答えか（版 3.99.0）。
-//! 前の版の答え合わせ役 builder を起こしたままにし、場面ごとに同じ中身のフォルダの py に Python の道で当てた答えを受け取る。
-//! ここでは rs に同じ並びを本物の窓の道（Lot::handle_body → builder_route。材料は窓の束の材料・門番）で当て、1 歩ごとの答え
+//! 組む所の読み 7 本（src/builder.rs）が焼いた表（desktop/tests/baked/builder.json。前の版の dashboard_fields・data_columns・
+//! sources_columns・sources_check・sources_join_preview・sources_conn_check の答え）と同じ答えか（版 3.99.0）。
+//! 焼いた表の場面ごとに、宣言から中身のフォルダを作る。
+//! そこに同じ並びを本物の窓の道（Lot::handle_body → builder_route。材料は窓の束の材料・門番）で当て、1 歩ごとの答え
 //! （状態・本文。確かめるの ms・更新時刻の小数・SQLite の英語の字だけ伏せる）を突き合わせる。窓が答えない（製品では 503）歩（delegates）は、
-//! 窓が答えないことを見る。Python に頼らない独立の答え（tools/builder-truth.py。"truth"）とも窓の答えを比べる（Python と窓が同じ誤りを
-//! 持っていても見つかる）。決め（前の版の builder と src/builder.rs の定数）も突き合わせる。
-//! 最後に、窓と Python が同じ作業場所で同時に「試す」（作業実績 14 台の try-work-<キー>）を組んでも、答えが同じで、答えのファイルが壊れないかを見る。
+//! 窓が答えないことを見る。独立の答え（tools/builder-truth.py の答え。焼いた表の "truth"）とも窓の答えを比べる（焼いた答えと窓が同じ誤りを
+//! 持っていても見つかる）。決め（焼いた表の決めと src/builder.rs の定数）も突き合わせる。
 
 mod common;
 
@@ -14,7 +13,7 @@ use da_core::lot::Lot;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
-/// 伏せる: 確かめるの ms・SQLite の誤りの字（Python の sqlite3 と rusqlite で英語の字が違いうる。疑い 4: 答えは変えない）・更新時刻の小数・
+/// 伏せる: 確かめるの ms・SQLite の誤りの字（焼いた PC の sqlite3 と rusqlite で英語の字が違いうる。疑い 4: 答えは変えない）・更新時刻の小数・
 /// 写しの係が元を見に行った時刻（checkedAt。見に行った瞬間で違う）
 fn norm(v: &Value) -> Value {
     match v {
@@ -39,17 +38,6 @@ fn lot_of(e: &Value) -> Lot {
     lot
 }
 
-fn call(lot: &Lot, st: &Value) -> Option<(u16, Value)> {
-    let ask = || -> Result<Value, String> { Err("Python は居ない".into()) };
-    lot.handle_body_with(
-        st["method"].as_str().unwrap(),
-        st["path"].as_str().unwrap(),
-        st["query"].as_str().unwrap_or(""),
-        st["body"].as_str().unwrap_or("").as_bytes(),
-        &ask,
-    )
-}
-
 /// 窓の答えの札 → {列: (kinds, many, numeric, blankOnly)}・元の列の並び
 fn fields_of(v: &Value) -> (Vec<String>, std::collections::HashMap<String, Value>) {
     let mut order = vec![];
@@ -68,16 +56,16 @@ fn fields_of(v: &Value) -> (Vec<String>, std::collections::HashMap<String, Value
 }
 
 #[test]
-fn builder_reads_match_python_and_the_truth() {
+fn builder_reads_match_the_baked_answers_and_the_truth() {
     let base = common::work("builder");
     let mut bk = common::bake::Bake::open("builder", &base);
     // 作り物の CM3 とプロキシ（http・https・中継・断る・認証。版 3.117.1 の作った後の直し・割れ 2）は app を import しない台本
-    // （program/tests/fakes_serve.py builder）。Python 無しの形では窓の試験がその台本を起こしたままにする。URL は名前つきの @URL(名前)
+    // （program/tests/fakes_serve.py builder）。窓の試験がその台本を起こしたままにする。URL は名前つきの @URL(名前)
     bk.fakes = Some(("fakes_serve.py", vec!["builder".to_string()]));
     let (live, o) = bk.live_table();
     common::trust_test_ca();
     let mut bad = vec![];
-    // 決め（主のセッションの決め 1〜7）が Python と窓で同じ値
+    // 決め（主のセッションの決め 1〜7）が焼いた表と窓で同じ値
     if o["decisions"] != da_core::builder::decisions() {
         bad.push(format!("決め: Python {} / 窓 {}", o["decisions"], da_core::builder::decisions()));
     }
@@ -94,7 +82,7 @@ fn builder_reads_match_python_and_the_truth() {
         let swap = |t: &str| common::swap_path_json(t, sc["rs"].as_str().unwrap(), sc["py"].as_str().unwrap());
         for (i, st) in sc["steps"].as_array().unwrap().iter().enumerate() {
             steps += 1;
-            let Some((status, got)) = call(&lot, st) else {
+            let Some((status, got)) = common::step(&lot, st) else {
                 bad.push(format!("{name} [{i}] 窓が答えない: {} {}?{} {}", st["method"], st["path"], st["query"], st["body"]));
                 continue;
             };
@@ -131,17 +119,9 @@ fn builder_reads_match_python_and_the_truth() {
                 ));
             }
         }
-        for st in sc["delegates"].as_array().unwrap() {
-            delegated += 1;
-            if let Some((status, got)) = call(&lot, st) {
-                bad.push(format!(
-                    "{name}: 窓が答えた（答えない（製品では 503）はず） {} {}?{} {}: 窓 {status} {got}",
-                    st["method"], st["path"], st["query"], st["body"]
-                ));
-            }
-        }
+        delegated += common::delegates(name, &sc["delegates"], &mut bad, |st| common::step(&lot, st));
     }
-    // Python に頼らない独立の答え（tools/builder-truth.py）と窓の答え
+    // 独立の答え（tools/builder-truth.py。焼いた表の truth）と窓の答え
     let t = &o["truth"];
     let ans = |head: &str| first.iter().find(|(k, _)| k.starts_with(head)).map(|(_, v)| v.clone()).unwrap_or(Value::Null);
     for (head, key) in [
@@ -189,7 +169,7 @@ fn builder_reads_match_python_and_the_truth() {
     unsafe { std::env::remove_var("TRANSFER_APP_CONFIG") };
     drop(live);
     bk.finish();
-    // 版 3.105.0: 任せた歩の下限は置かない（任せる歩は 0 へ減らしていく数で、減らすたびに落ちる。任せるはずの歩を窓が答えないことは歩ごとの確かめが、上限は予算〈common::check_budget〉が見る）
+    // 版 3.105.0: 任せた歩の下限は置かない（任せる歩は 0 へ減らしていく数で、減らすたびに落ちる。任せるはずの歩を窓が答えないことは歩ごとの確かめが見る）
     assert!(steps >= 60, "歩が少ない: {steps}・{delegated}");
     assert!(bad.is_empty(), "{} 件の食い違い:\n{}", bad.len(), bad.join("\n"));
 }

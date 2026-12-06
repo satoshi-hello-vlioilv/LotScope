@@ -1,6 +1,6 @@
-//! 異常ロット一覧: Rust（src/lotlist.rs）の答えが Python（前の版の lot_list）と同じか。
-//! 試験用の品質データと問い合わせの組は program/tests/lotlist_fixture.py（Python の試験と同じ物）。
-//! 版 3.116.0 から窓の答えを焼いた表（tests/baked/lotlist.json。詰めた形。場面の品質データは台本 lotlist_fixture.py が作り、表は指紋だけ）にも持ち、Python 無しでは表とだけ比べる。
+//! 異常ロット一覧: Rust（src/lotlist.rs）の答えが前の版と同じか。
+//! 試験用の品質データと問い合わせの組は program/tests/lotlist_fixture.py。
+//! 版 3.116.0 から窓の答えを焼いた表（tests/baked/lotlist.json。詰めた形。場面の品質データは台本 lotlist_fixture.py が作り、表は指紋だけ）に持ち、表と比べる。
 
 mod common;
 
@@ -26,7 +26,7 @@ fn args(case: &Value) -> Args {
 }
 
 #[test]
-fn rust_answers_like_python() {
+fn rust_answers_match_the_baked_answers() {
     let work = common::work("lotlist");
     let mut bk = common::bake::Bake::open("lotlist", &work);
     // 場面の品質データは標準の部品だけの台本（lotlist_fixture.py）が作り、表は指紋だけを持つ
@@ -35,13 +35,13 @@ fn rust_answers_like_python() {
     let db = std::path::PathBuf::from(o["db"].as_str().unwrap());
     let today = NaiveDate::parse_from_str(o["today"].as_str().unwrap(), "%Y-%m-%d").unwrap();
     let cases = o["cases"].as_array().unwrap();
-    // 計算列の式の conv が引く変換表（Python の oracle と同じ同梱のプリセット）
+    // 計算列の式の conv が引く変換表（焼いた時と同じ同梱のプリセット）
     let tables = Arc::new(Tables::from_json(&o["tables"]));
     assert!(cases.iter().filter(|c| c.get("calc").is_some()).count() >= 8, "計算列で並べ替える組が足りません");
     assert!(cases.len() >= 40, "問い合わせの組が足りません: {}", cases.len());
     let mut bad = vec![];
     for (i, case) in cases.iter().enumerate() {
-        // Python の oracle と同じ渡し方（設定の件数は 500・設定の表は無し）
+        // 焼いた時と同じ渡し方（設定の件数は 500・設定の表は無し）
         let s = |k: &str| case.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
         let answer = if case.get("combos").is_some() {
             // 計算列のスライサー（/api/lotlist/slicer の columns）

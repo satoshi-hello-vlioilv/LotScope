@@ -58,8 +58,16 @@ const JS = path.join(REPO, "program", "app", "static", "js");
 const FIXTURE = path.join(REPO, "program", "tests", "fixtures", "js_names.json");
 const BROWSER = path.join(REPO, "program", "tests", "fixtures", "browser_globals.json");
 
-// 試験が中身を差し替えて見る（{repo からの道: 字}。tests/test_js_names.py の変異が使う）
-const OVERRIDE = process.env.TPA_JS_NAMES_OVERRIDE ? JSON.parse(fs.readFileSync(process.env.TPA_JS_NAMES_OVERRIDE, "utf8")) : {};
+// 試験が中身を差し替えて見る（{repo からの道: 字}。tests/test_js_names.py の変異が使う。--serve では 1 回ごとに替える）
+let OVERRIDE = process.env.TPA_JS_NAMES_OVERRIDE ? JSON.parse(fs.readFileSync(process.env.TPA_JS_NAMES_OVERRIDE, "utf8")) : {};
+// 字ごとのスコープの読み取り（版 3.147.0）: 同じ字は同じ答え（読み取った物は読むだけ）。1 回の門では字ごとに 1 回なので変わらず、
+// --serve で何度も流すときに、差し替えていないファイルを読み直さない（試験の変異 約 50 回の時間の 6 割が読み取り）
+const scoped = new Map();
+const analyseOnce = (code, sourceType) => {
+  const k = `${sourceType}\0${code}`;
+  if (!scoped.has(k)) scoped.set(k, analyse(code, sourceType));
+  return scoped.get(k);
+};
 const read = (abs) => {
   const rel = path.relative(REPO, abs).split(path.sep).join("/");
   return Object.hasOwn(OVERRIDE, rel) ? OVERRIDE[rel] : fs.readFileSync(abs, "utf8");
@@ -139,7 +147,7 @@ function pageModel(page, errors = []) {
 
 /** 1 つのファイルの置く名・使う名（決まり 1〜4 の材料） */
 function facts(file, code, sourceType = "script") {
-  const a = analyse(code, sourceType);
+  const a = analyseOnce(code, sourceType);
   const place = [], use = [], tpaPlace = [], tpaUse = [], tpaShapes = {};
   for (const r of a.free) use.push({ name: r.name, line: r.line, start: r.start, late: r.late, typeof: !!r.typeof, write: !!r.write, how: "bare" });
   for (const c of a.chains) {
@@ -373,7 +381,7 @@ function checkModules(pages, browser, errors) {
   for (const [file, d] of Object.entries(MODULES)) {
     const code = read(path.join(JS, file));
     if (!isModule(code)) { errors.push(`${file} は ES モジュールでない（MODULES）`); continue; }
-    const a = analyse(code, "module");
+    const a = analyseOnce(code, "module");
     const leaks = a.free.filter((r) => r.write).map((r) => r.name);
     if (leaks.length) errors.push(`${file} が大域に書く: ${leaks.join("・")}`);
     // 中の名も決まり 1〜3 で見る（モジュールも頁の大域を読める）。大域へ置くのは落とす（モジュールは export で渡す）
@@ -561,6 +569,23 @@ export function scopeCases(file = path.join(REPO, "program", "tests", "fixtures"
   return bad;
 }
 
+/** 門を 1 回流す（mode: --check・--write・無し）→ { rc: 終了コード, out: 出力の行 } */
+function gateOnce(mode) {
+  const out = [];
+  const { table, errors } = run();
+  const fixture = fs.existsSync(FIXTURE) ? JSON.parse(fs.readFileSync(FIXTURE, "utf8")) : {};
+  if (mode === "--write") {
+    fs.writeFileSync(FIXTURE, JSON.stringify({ about: fixture.about || "", table }, null, 1) + "\n");
+    out.push(`書き直した: ${rel(FIXTURE)}`);
+  }
+  errors.forEach((e) => out.push(`✗ ${e}`));
+  const same = JSON.stringify(fixture.table) === JSON.stringify(table);
+  if (mode !== "--write" && !same) out.push(`✗ 表が ${rel(FIXTURE)} と違う（名を足した・消した・置き場を移したら --write で書き直し、差分を読む）`);
+  if (!mode) out.push(JSON.stringify(table, null, 1));
+  out.push(errors.length || (!same && mode !== "--write") ? `js-names: FAILED（${errors.length} 件${same ? "" : "・表が違う"}）` : "js-names: OK");
+  return { rc: mode === "--check" && (errors.length || !same) ? 1 : 0, out };
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const mode = process.argv[2] || "";
   if (mode === "--browser-globals") await browserGlobals();
@@ -570,18 +595,21 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.log(bad.length ? `js-scope の事例: FAILED（${bad.length} 件）` : "js-scope の事例: OK");
     if (bad.length) process.exitCode = 1;
   }
-  else {
-    const { table, errors } = run();
-    const fixture = fs.existsSync(FIXTURE) ? JSON.parse(fs.readFileSync(FIXTURE, "utf8")) : {};
-    if (mode === "--write") {
-      fs.writeFileSync(FIXTURE, JSON.stringify({ about: fixture.about || "", table }, null, 1) + "\n");
-      console.log(`書き直した: ${rel(FIXTURE)}`);
+  else if (mode === "--serve") {
+    // 試験の口（版 3.147.0。tests/test_js_names.py）: 1 行に 1 つの差し替え（{repo からの道: 字} の JSON）を読み、--check と同じ門を流して
+    // {"rc": 終了コード, "out": 出力} を 1 行で返す。node を起こし直さず、差し替えていないファイルの読み取りを使い回す
+    const rl = (await import("node:readline")).createInterface({ input: process.stdin });
+    for await (const line of rl) {
+      if (!line.trim()) continue;
+      OVERRIDE = JSON.parse(line);
+      let r;
+      try { r = gateOnce("--check"); } catch (e) { r = { rc: 1, out: [String(e && e.stack || e)] }; }   // 例外は node の止まり方と同じ 1
+      process.stdout.write(JSON.stringify({ rc: r.rc, out: r.out.join("\n") }) + "\n");
     }
-    errors.forEach((e) => console.log(`✗ ${e}`));
-    const same = JSON.stringify(fixture.table) === JSON.stringify(table);
-    if (mode !== "--write" && !same) console.log(`✗ 表が ${rel(FIXTURE)} と違う（名を足した・消した・置き場を移したら --write で書き直し、差分を読む）`);
-    if (!mode) console.log(JSON.stringify(table, null, 1));
-    console.log(errors.length || (!same && mode !== "--write") ? `js-names: FAILED（${errors.length} 件${same ? "" : "・表が違う"}）` : "js-names: OK");
-    if (mode === "--check" && (errors.length || !same)) process.exitCode = 1;
+  }
+  else {
+    const r = gateOnce(mode);
+    r.out.forEach((x) => console.log(x));
+    process.exitCode = r.rc;
   }
 }

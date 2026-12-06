@@ -1,14 +1,13 @@
-//! 配布の置き場を変える 3 本（src/release_place.rs の handle・plan・Mover）が Python の道（前の版の settings の
-//! POST /api/release/place/check・move・GET progress と 前の版の release_place）と同じ答えか（版 3.95.0）。
-//! 前の版の答え合わせ役 release_place が場面ごとに同じ中身のフォルダを 3 つ（py・rs・pd）作り、py に Python の道で問い合わせの並びを当てる。
-//! ここでは rs に同じ並びを窓の道（Lot::release_route と同じ順: 道 → move は門番 gate → plan → 写す係）で当て、
+//! 配布の置き場を変える 3 本（src/release_place.rs の handle・plan・Mover。POST /api/release/place/check・move・GET progress）が
+//! 前の版と同じ答えか（版 3.95.0）。焼いた表（desktop/tests/baked/release_place.json）の場面ごとにフォルダ（rs）を作り、
+//! 問い合わせの並びを窓の道（Lot::release_route と同じ順: 道 → move は門番 gate → plan → 写す係）で当て、
 //! 1 歩ごとの答え（状態・本文。断る言葉も 1 字まで）と、写し終えた後の進み具合（final）、終わった後のフォルダの中身
 //! （ファイルの中身・大きさ・更新時刻〈copy2 と同じく元の時刻〉・権限）を突き合わせる。写しかけの一時フォルダが残らないことも見る。
 //! 窓が答えない（製品では 503）歩（delegates）は、窓が答えないことを見る。
 //! 比べない所: 道の字の場面のフォルダ（@ROOT にそろえる）・時刻（started・finished・elapsed）・一時フォルダの名前の pid と秒・
-//! 権限を読めない理由（Python の例外の字。言葉の形は比べる）・Windows の OS の言葉（Python は errno と WinError で書き分ける）。
+//! 権限を読めない理由（前の版の例外の字。言葉の形は比べる）・Windows の OS の言葉（前の版は errno と WinError で書き分ける）。
 //! 権限の場面（読めないファイル・読めないフォルダ・書けない上のフォルダ・中を読めない置き場）は、root で流すと意味を持たない
-//! （root は権限を見ずに読み書きできるので、写せる答えどうしを比べる）。CI は root でない利用者で動くので、そこでは Python の
+//! （root は権限を見ずに読み書きできるので、写せる答えどうしを比べる）。CI は root でない利用者で動くので、そこでは焼いた表の
 //! PermissionError の答え（進み具合の error の字）と写しかけの片付けを必ず突き合わせる: oracle の "root" が偽なら、
 //! Permission denied の答えを 3 つ以上比べたことを確かめる（版 3.95.0 の CI で、手元の root では一度も比べていなかったと分かった）。
 
@@ -37,7 +36,7 @@ fn norm(v: &Value, root: &str) -> Value {
         Value::Object(o) => Value::Object(
             o.iter()
                 .filter(|(k, _)| !matches!(k.as_str(), "started" | "finished" | "elapsed"))
-                // 名乗りの「権限を読めない」理由は Python の例外の字（窓は窓の言葉）。あることと形を比べる
+                // 名乗りの「権限を読めない」理由は前の版の例外の字（窓は窓の言葉）。あることと形を比べる
                 .map(|(k, x)| (k.clone(), if k == "error" && o.contains_key("canRelease") { json!("<理由>") } else { norm(x, root) }))
                 .collect(),
         ),
@@ -48,11 +47,11 @@ fn norm(v: &Value, root: &str) -> Value {
 
 /// 道の字の @ROOT → 場面のフォルダ
 /// 写せなかった時の進み具合（done・files）は、フォルダの中を読む順で決まる（読めないファイル・名前付きパイプに当たるまでに写した量）。
-/// 読む順はファイル系の決めで、Python（os.scandir）と窓（read_dir）は同じフォルダなら同じ順だが、PC が違えば違う（ext4 は名前の
+/// 読む順はファイル系の決めで、前の版（os.scandir）と窓（read_dir）は同じフォルダなら同じ順だが、PC が違えば違う（ext4 は名前の
 /// ハッシュの順でファイル系ごとに種が違い、tmpfs は作った順の逆）。版 3.115.0 の PR #115 の CI の直し: 手元で焼いた表の done 20・40・0 が
 /// CI では 222・41・20 になって落ちた（TMPDIR を tmpfs〈/dev/shm〉にして再現。0・1・222 になる）。
-/// 焼いた表に記す・表と比べるときだけ、state が failed の進み具合の done・files を「<読む順で変わる>」にする。Python と比べるとき
-/// （同じファイル系の上）は数のまま比べる。失敗の言葉（どのファイルで止まったか）・total・totalFiles・state はどちらでも比べる
+/// 焼いた表に記す・表と比べるときは、state が failed の進み具合の done・files を「<読む順で変わる>」にする。
+/// 失敗の言葉（どのファイルで止まったか）・total・totalFiles・state は比べる
 fn order_free(v: &Value) -> Value {
     match v {
         Value::Object(o) => {
@@ -110,7 +109,7 @@ fn wait_done(m: &Mover) -> Value {
 }
 
 /// 窓の道で 1 歩答える。None は窓が答えない（答えない（製品では 503））。GET /api/update/settings は窓の me から who を組み、
-/// source は Python の答えの字を使う（効いている設定の重ね方は page_parity が突き合わせる）
+/// source は焼いた答えの字を使う（効いている設定の重ね方は page_parity が突き合わせる）
 fn answer(conf: &Value, st: &Value, root: &str, mover: &Mover, source: &str) -> Option<(u16, Value)> {
     let (method, path) = (st["method"].as_str().unwrap(), st["path"].as_str().unwrap());
     let route = route_of(method, path).expect("配布の置き場の道");
@@ -189,7 +188,7 @@ fn listing(root: &Path) -> Map<String, Value> {
 
 /// str(Path(上のフォルダ) / 名前) の事例の表（POSIX と Windows の決まりを 1 つの PC で）
 #[test]
-fn joined_paths_match_python() {
+fn joined_paths_match_the_baked_answers() {
     let base = common::work("release-tables");
     let mut bk = common::bake::Bake::open_part("release_place", "tables", &base);
     let oracle = bk.table_oracle();
@@ -211,7 +210,7 @@ fn joined_paths_match_python() {
         bk.note(&key, "join", &g);
     }
     // OSError の str（Linux の errno と文。Windows では表が空）。Windows の表だけの形（版 3.117.3）は表の宣言（posix の errno と文）を
-    // 読むが、Windows の OS の文は errno の番号でも別の文になるので流さない（Windows の Python と比べる形と同じく 0 歩。nt の表の skip）
+    // 読むが、Windows の OS の文は errno の番号でも別の文になるので流さない（0 歩。nt の表の skip）
     let oserrors = if cfg!(windows) { vec![] } else { oracle["oserrors"].as_array().unwrap().clone() };
     for (k, c) in oserrors.iter().enumerate() {
         let n = c["errno"].as_i64().unwrap() as i32;
@@ -261,7 +260,7 @@ fn release_place_matches_table() {
     let mut bk = common::bake::Bake::open("release_place", &base);
     let oracle = bk.table_oracle();
     let mut bad = vec![];
-    // 焼いた表と比べる流し方（Python 無し）では、表の答え（読む順で変わる数を伏せてある）と同じ形にして比べる。Python と比べるときは数のまま
+    // 焼いた表の答え（読む順で変わる数を伏せてある）と同じ形にして比べる
     let cmp = order_free;
     let (mut steps, mut delegated, mut copied, mut denied) = (0, 0, 0, 0);
     for sc in oracle["scenarios"].as_array().unwrap() {
@@ -310,16 +309,8 @@ fn release_place_matches_table() {
             }
             bk.note(&key, &common::bake::route_of(st), &order_free(&g));
         }
-        for st in sc["delegates"].as_array().unwrap() {
-            delegated += 1;
-            if let Some((status, got)) = answer(&sc["conf"], st, rs, &mover, "") {
-                bad.push(format!(
-                    "{name}: 窓が答えた（答えない（製品では 503）はず） {} {} {}: 窓 {status} {got}",
-                    st["method"], st["path"], st["body"]
-                ));
-            }
-        }
-        // 終わった後のフォルダ: 写した物の中身・時刻・権限まで Python と同じ。写しかけの一時フォルダが残らない
+        delegated += common::delegates(name, &sc["delegates"], &mut bad, |st| answer(&sc["conf"], st, rs, &mover, ""));
+        // 終わった後のフォルダ: 写した物の中身・時刻・権限まで焼いた表と同じ。写しかけの一時フォルダが残らない
         let got = listing(Path::new(rs));
         let fkey = format!("{name} ファイル");
         let w = bk.want(&fkey);
@@ -335,11 +326,9 @@ fn release_place_matches_table() {
             }
         }
     }
-    eprintln!(
-        "歩 {steps}・写し終えるまで見た歩 {copied}・Python に任せた歩 {delegated}・権限の答え（Permission denied）を比べた歩 {denied}"
-    );
+    eprintln!("歩 {steps}・写し終えるまで見た歩 {copied}・任せた歩 {delegated}・権限の答え（Permission denied）を比べた歩 {denied}");
     // 任せた歩には下限を置かない（版 3.104.0。段 ① から 0 へ減らしていく数で、Windows では 9 になり落ちた）。任せるはずの歩を窓が
-    // 答えないことは上の歩ごとに、任せる歩の上限は予算（common::check_budget）が見る
+    // 答えないことは上の歩ごとの確かめが見る
     assert!(steps >= 70 && copied >= 2, "歩が少ない: {steps}・{copied}");
     if cfg!(unix) && common::bake::variant() == "user" {
         assert!(denied >= 3, "root でないのに権限の答え（Permission denied）を比べた歩が少ない: {denied}");

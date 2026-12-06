@@ -25,8 +25,23 @@ def read(rel):
     return (REPO / rel).read_text(encoding="utf-8")
 
 
+_served = None
+
+
 def gate(override=None, mode="--check"):
-    """門を流す → (終了コード, 出力)。override は {repo からの道: 字}"""
+    """門を流す → (終了コード, 出力)。override は {repo からの道: 字}。--check は起こしたままの node（js-names.mjs --serve。版 3.147.0）に
+    1 行ずつ渡す（差し替えていないファイルを読み直さない。前は 1 回ごとに node を起こし、試験の時間の大半が読み直しだった）"""
+    global _served
+    if mode == "--check":
+        if _served is None or _served.poll() is not None:
+            _served = subprocess.Popen(["node", str(TOOL), "--serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8")
+        _served.stdin.write(json.dumps(override or {}, ensure_ascii=False) + "\n")
+        _served.stdin.flush()
+        line = _served.stdout.readline()
+        if not line:
+            raise AssertionError("js-names.mjs --serve が答えずに止まった")
+        r = json.loads(line)
+        return r["rc"], r["out"]
     env = dict(os.environ)
     with tempfile.TemporaryDirectory() as d:
         if override:
@@ -35,6 +50,12 @@ def gate(override=None, mode="--check"):
             env["TPA_JS_NAMES_OVERRIDE"] = str(f)
         r = subprocess.run(["node", str(TOOL), mode], capture_output=True, text=True, encoding="utf-8", timeout=300, env=env, check=False)
     return r.returncode, r.stdout + r.stderr
+
+
+def tearDownModule():
+    if _served is not None:
+        _served.stdin.close()
+        _served.wait(timeout=60)
 
 
 def swap(rel, old, new, count=1):
@@ -51,6 +72,12 @@ class JsNames(unittest.TestCase):
         rc, out = gate()
         self.assertEqual(rc, 0, out)
         self.assertIn("js-names: OK", out)
+
+    def test_the_served_gate_forgets_the_last_swap(self):
+        # 起こしたままの門（--serve。版 3.147.0）: 前の差し替えが次の回に残らない（同じ node で落ちる → 通る → 落ちる）
+        bad = swap(JS + "app.js", "hiddenScreen(name, { focus });", "hiddenScreen(name, opts);")
+        for override, rc in [(bad, 1), (None, 0), (bad, 1)]:
+            self.assertEqual(gate(override)[0], rc)
 
     def test_scope_cases(self):
         rc, out = gate(mode="--scope-cases")

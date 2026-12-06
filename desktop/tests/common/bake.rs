@@ -1,15 +1,15 @@
 //! 窓が自分の答えを焼く係（bless。版 3.115.0。Rust 化の段 ③ の 4 つ目・案 G の 1 版目）。
 //!
-//! 段 ④ で Python（program/app）を外すと、突き合わせの試験は答えの元（前の版の答え合わせ役）を失う。そこで窓の答えを
+//! 答え合わせ役（前の版の道）は無いので、突き合わせの試験は窓の答えを
 //! 焼いた表（desktop/tests/baked/<本>.json）に持ち、試験は毎回その表と比べる。
 //!
 //! 流し方（環境変数。版 3.119.0〈段 ⑤〉で答え合わせ役を消し、表だけの形がいつもの形になった）:
-//! - 何も付けない: Python（program/app）を呼ばない。場面のフォルダは表の宣言（scene）から作り、焼いた答えとだけ比べる
+//! - 何も付けない: 場面のフォルダは表の宣言（scene）から作り、焼いた答えとだけ比べる
 //! - TPA_BLESS=道の型,…: 範囲を宣言して焼き直す。範囲の外の答えが変わったら書かずに止める
 //! - TPA_BAKE_OUT=フォルダ: 表を desktop/tests/baked でなくそこへ書く
 //! - TPA_MEASURE=フォルダ（表と比べない PC＝Windows の札 measure の本）: 測るだけ。表と違う歩を落とさずに数えて <フォルダ>/<表>.json に書く
 //!   （形は table。試験そのものは表の答えと比べて落ちるので、CI の段は落ちても続ける）
-//! - 版 3.131.0（採点「整理の 3 回目」の C9）: Python と比べる形（Mode::Python）と Python と同じときだけ焼く形（Mode::Bless）を消した
+//! - 版 3.131.0（採点「整理の 3 回目」の C9）: 前の版の道と比べる形と、前の版と同じときだけ焼く形を消した
 //!   （版 3.119.0 から焼く係そのものの試験だけが使っていた。焼き直しは範囲を宣言する形〈BlessScope〉、比べるのは表だけの形〈Baked〉）
 //!
 //! そろえる決まり（tests/baked/settle.json）は「鍵の名前の表＋字の形」で、揺れなくても常に当てる。焼いた表と比べるときは、窓の答えも
@@ -201,7 +201,7 @@ impl Ctx {
 
     /// 家を決めて作る（試験: リポジトリが家の下にある PC〈CI〉と同じ形を作る）
     pub fn with_home(base: &Path, home: Option<&str>) -> Ctx {
-        // 作業フォルダは書いたままの字と、長い名前に直した字（Windows の一時フォルダは 8.3 の短い名前 RUNNER~1 で来る。Python は長い名前で書く）の
+        // 作業フォルダは書いたままの字と、長い名前に直した字（Windows の一時フォルダは 8.3 の短い名前 RUNNER~1 で来る。焼いた答えは長い名前で書いた）の
         // 両方を @WORK に。subs[0] は戻すときの字（作業フォルダ）、subs[1] はリポジトリの根
         let repo = repo_root();
         let mut subs =
@@ -545,9 +545,9 @@ fn offset_re() -> &'static regex::Regex {
     R.get_or_init(|| regex::Regex::new(r"@T\(([^|)]*)\|(-?\d+)\)").unwrap())
 }
 
-/// 答え合わせ役が窓に渡す設定の答え（/api/lotlist/settings）の変換表の版の印（conversions.rev）を決めた字にする（版 3.117.2。表の問い合わせ用）。
+/// 設定の答え（/api/lotlist/settings）の変換表の版の印（conversions.rev）を決めた字にする（版 3.117.2。表の問い合わせ用）。
 /// 版の印は同梱の変換表のファイルの更新時刻（取り出した時刻）から作るので、取り出した PC ごとに違う。窓はこの印を変換表の控えの鍵にだけ使う
-/// （同じ印なら同じ表）。Python と比べる形は本物の印のまま渡し、表には決めた字を持つ
+/// （同じ印なら同じ表）。表には決めた字を持つ
 pub fn fixed_conv_rev(v: &mut Value) {
     match v {
         Value::Object(o) => {
@@ -569,9 +569,9 @@ pub fn without_offsets(v: &Value) -> Value {
 }
 
 /// 錠の「あと約 n 秒」（言葉の「あと約n秒」と鍵 remaining の数）で許す差。錠の残りは「期限 − 今」の秒を切って 1 を足した数（窓の
-/// master_store::wait・Python の MasterLocked）で、期限は秒まで・今は小数なので、錠を置いた時刻の秒の端数と、置いてから断られるまでの
+/// master_store::wait・前の版の MasterLocked）で、期限は秒まで・今は小数なので、錠を置いた時刻の秒の端数と、置いてから断られるまでの
 /// わずかな時間で、同じ錠が 20 にも 19 にもなる（版 3.115.0 の PR #115 の CI の直し: masters の「丸ごと扱う間の中の書き込み」が
-/// 手元で焼いた 20 に対し CI で 19 になって落ちた。Python と比べる試験は前から ±1 を許している〈masters_parity の same_remaining〉。
+/// 手元で焼いた 20 に対し CI で 19 になって落ちた。masters_parity は前から ±1 を許している〈same_remaining〉。
 /// 焼いた表との比べだけが 1 字まで比べていた）。2 より大きい差・持ち主の名前・ほかの数は許さない
 const WAIT_TOL: i64 = 1;
 
@@ -1045,13 +1045,13 @@ pub fn made_print(p: &Path) -> String {
     format!("{:x}", sha2::Sha256::digest(&text))[..16].to_string()
 }
 
-/// 場面のフォルダを宣言に写す（files・dirs・links と中身 blobs〈同じ中身は 1 つ〉）。exclude の名前の段（Python だけの写し py・pd）は除く
+/// 場面のフォルダを宣言に写す（files・dirs・links と中身 blobs〈同じ中身は 1 つ〉）。exclude の名前の段（前の版の道だけの写し py・pd）は除く
 pub fn snapshot(base: &Path, ctx: &Ctx, exclude: &[&str]) -> Value {
     snapshot_with(base, ctx, exclude, &[])
 }
 
 /// snapshot と同じだが、made（場面の台本が作るファイルの相対の道）は中身でなく指紋（made_print）で持つ（版 3.116.0。大きな SQLite を
-/// 表に入れない。Python 無しの形では台本が作り直し、指紋が表と同じかを見る）
+/// 表に入れない。台本が作り直し、指紋が表と同じかを見る）
 pub fn snapshot_with(base: &Path, ctx: &Ctx, exclude: &[&str], made: &[String]) -> Value {
     use sha2::Digest;
     let (mut files, mut dirs, mut links, mut blobs) = (Map::new(), Map::new(), Map::new(), Map::new());
@@ -1130,7 +1130,7 @@ pub fn snapshot_with(base: &Path, ctx: &Ctx, exclude: &[&str], made: &[String]) 
     json!({"files": files, "dirs": dirs, "links": links, "blobs": blobs})
 }
 
-/// ファイルID（Python の work_log.file_id と同じ形。窓の same_fid で比べる）。窓の lists::file_id をそのまま呼ぶ（版 3.117.2 の作った後の
+/// ファイルID（前の版と同じ形。窓の same_fid で比べる）。窓の lists::file_id をそのまま呼ぶ（版 3.117.2 の作った後の
 /// 採点の割れ 2: 前は試験に unix の「装置:inode」の写しだけを持ち、Windows では空を返して、表だけの形で名前を変えた HOT を同じファイルID で
 /// たどる歩が落ちる形だった。Windows は窓と同じ「巻の番号:ファイル番号:作った時刻 ns」。bake_selftest の
 /// the_scene_file_id_is_the_window_file_id）
@@ -1275,8 +1275,8 @@ pub fn materialize_os(decl: &Value, base: &Path, ctx: &Ctx, os: &str) -> Vec<Str
         }
         #[cfg(windows)]
         {
-            // Windows の記号リンク（版 3.117.3）: GitHub の runner は管理者なので作れる（Windows の Python の os.symlink も作る。3.117.1 の測りで、
-            // Python と比べる形の fs は 18 件・表だけの形は 17 件だった）。区切りは「\」に（相対のリンクの「/」は Windows がたどらない）。
+            // Windows の記号リンク（版 3.117.3）: GitHub の runner は管理者なので作れる（焼いた場面にも記号リンクがある）。
+            // 区切りは「\」に（相対のリンクの「/」は Windows がたどらない）。
             // 指す先がフォルダなら symlink_dir（作った後にフォルダ）、ほかは symlink_file（壊れたリンクも）
             let target = target.replace('/', "\\");
             let link = base.join(rel);
@@ -1335,8 +1335,8 @@ fn open_dir_for_times(p: &Path) -> std::io::Result<std::fs::File> {
 
 /// SQLite のファイルの中身を、作った SQLite の版によらない形（頭の決め・表の定義・行）にする（宣言を比べるとき）。
 /// SQLite のファイルの頭には、最後に書いた SQLite の版の番号（96〜99 バイト目）と、その版が数えた変更の数（24〜27・92〜95）が入る。
-/// 答え合わせ役（Python）が作る場面の SQLite は、Python に付く SQLite の版でバイトが変わる（版 3.115.0 の PR #115 の CI の直し: 手元の
-/// Python は SQLite 3.53.1、CI の Python は別の版で、builder・mirror・seed_reads の 3 本が「場面のフォルダが表の宣言と違う」で落ちた。
+/// 場面を作る側（場面の台本の標準の Python など）の SQLite の版でバイトが変わる（版 3.115.0 の PR #115 の CI の直し: 手元と CI で
+/// SQLite の版が違い〈手元は 3.53.1〉、builder・mirror・seed_reads の 3 本が「場面のフォルダが表の宣言と違う」で落ちた。
 /// /usr/bin/python3〈SQLite 3.45.1〉を TPA_PYTHON にして再現）。表の定義・行・頭の決め（ページの大きさ・書式の版・字の符号）は比べる。
 /// SQLite として開けない物（頭だけ SQLite の壊れたファイル）は None で、バイトのまま比べる
 pub fn sqlite_logical(bytes: &[u8]) -> Option<Value> {
@@ -1424,7 +1424,7 @@ pub fn decl_cmp(v: &Value) -> Value {
         }
     }
     let w = json!({"files": files, "dirs": dirs, "links": v["links"]});
-    // Python が場面を作るときに引く乱数（instance_id の uuid4 の 32 字）は比べない
+    // 場面を作るときに引く乱数（instance_id の uuid4 の 32 字）は比べない
     let hex = super::re(r"\b[0-9a-f]{32}\b");
     map_strings(&w, &|s| hex.replace_all(&re.replace_all(s, "@NOW(~"), "@HEX32").into_owned())
 }
@@ -1452,12 +1452,11 @@ pub struct Bake {
     pub keys: Vec<String>,
     /// 表を詰めた形（pack_table）で書くか（版 3.116.0 の大きい本から。版 3.132.0 から全部の本の既定。試験の変異が開いた形を選べる）
     pub pack: bool,
-    /// 場面の台本（標準の部品だけの Python。program/tests からの相対の道と引数。版 3.116.0）。Python 無しの形では、表の宣言から場面を
-    /// 作る前にこれを流す。台本が作るファイルは、答え合わせ役の答えの "sceneMade"（場面の相対の道の並び）で知る
+    /// 場面の台本（標準の部品だけの Python。program/tests からの相対の道と引数。版 3.116.0）。表の宣言から場面を
+    /// 作る前にこれを流す。台本が作るファイルは、焼いた表の "sceneMade"（場面の相対の道の並び）で知る
     pub script: Option<(&'static str, Vec<String>)>,
-    /// 起こしたままの相手の台本（app を import しない標準の Python。program/tests からの相対の道と引数。版 3.117.0）。Python 無しの形では、
-    /// 答え合わせ役の代わりにこれを起こしたままにする（live）。最初の 1 行の {"urls": {名前: URL}} を名前つきの URL として覚える。
-    /// Python と比べる形では、答え合わせ役が同じ台本の関数で同じ作り物を起こし、答えの "urls" で名乗る
+    /// 起こしたままの相手の台本（app を import しない標準の Python。program/tests からの相対の道と引数。版 3.117.0）。
+    /// これを起こしたままにする（live）。最初の 1 行の {"urls": {名前: URL}} を名前つきの URL として覚える。
     pub fakes: Option<(&'static str, Vec<String>)>,
     /// 測るだけ（版 3.116.0。環境変数 TPA_MEASURE=フォルダ）: 焼いた表と比べない PC（Windows。表は posix の答え）で、窓の答えが表と違う歩を
     /// 試験を落とさずに数え、終わりに <フォルダ>/<表>.json へ書く（.github/workflows/desktop.yml の Windows の仕事が成果物に置き、
@@ -1488,7 +1487,7 @@ pub struct Bake {
 }
 
 /// 独立の答え（tools/*-truth.py。app を import しない標準の Python の台本）を流す Python（名の決めは common/python.rs）。
-/// 標準の Python は独立の答え・作り物・場面の台本にだけ要る（段 ④ の後も残す）。起こせなければ分かる言葉で落とす
+/// 標準の Python は独立の答え・作り物・場面の台本にだけ要る（作り手の道具に残る）。起こせなければ分かる言葉で落とす
 pub fn stdlib_python() -> String {
     let py = super::python::name();
     let ok = std::process::Command::new(&py).arg("-c").arg("import sys; sys.exit(0)").output().is_ok_and(|o| o.status.success());
@@ -1517,7 +1516,7 @@ impl Bake {
             // SAFETY: 焼く係を開くのは試験の最初（窓・答え合わせ役を起こす前）。同じ試験の実行ファイルのほかの試験も同じ値にするだけ
             unsafe { std::env::set_var("TZ", "UTC") };
         }
-        // 版 3.119.0（段 ⑤）: 答え合わせ役（Python の道）を消したので、いつも表だけの形。
+        // 版 3.119.0（段 ⑤）: 答え合わせ役を消したので、いつも表だけの形。
         // TPA_BLESS=道の型,… なら範囲を宣言して焼き直す（範囲の外が変わったら書かない）
         let bless = std::env::var("TPA_BLESS").unwrap_or_default();
         let mode = if matches!(bless.as_str(), "" | "0") { Mode::Baked } else { Mode::BlessScope };
@@ -1646,7 +1645,7 @@ impl Bake {
     fn rebuild_inner(&mut self) -> Value {
         let t = self.table.clone().unwrap();
         if let Some((script, args)) = &self.script {
-            // 場面の台本（app を import しない標準の Python。独立の答えと同じく段 ④ の後も残す）
+            // 場面の台本（app を import しない標準の Python。独立の答えと同じく作り手の道具に残る）
             let py = stdlib_python();
             let out = super::clean_command(&mut std::process::Command::new(&py))
                 .arg("-I")

@@ -1,4 +1,4 @@
-//! 権限のマスタを書く道（版 3.68.0。順 5 の 2 段目 b）。Python の `前の版の access` の 4 本を窓が受ける:
+//! 権限のマスタを書く道（版 3.68.0。順 5 の 2 段目 b）。次の 4 本を窓が受ける:
 //!
 //! ```text
 //! POST   /api/masters/access          … 権限の行を足す（201・足した行）
@@ -7,22 +7,22 @@
 //! PUT    /api/masters/tabaccess       … タブの権限を置く（{ok, revision}。本文 base_rev は開いたときのマスタの版）
 //! ```
 //!
-//! 決まりは Python と同じ（評価関数: tests/access_write_parity.rs ← 焼いた表 desktop/tests/baked（前の版の答え合わせ役 access_write）。同じ問い合わせの並びを
-//! Python の道と窓に当て、答え・断る言葉・できたファイルを突き合わせる）:
+//! 決まりは前の版と同じ（評価関数: tests/access_write_parity.rs。同じ問い合わせの並びを窓に当て、答え・断る言葉・できたファイルを
+//! 焼いた表 desktop/tests/baked（前の版の答え）と突き合わせる）:
 //! - 本文の読み方（routes/access._perm_payload）・権限の門（_perm_gate: 区分の上限・区分を変えてよいか）・消してよいか（delete_check）
 //! - 行の書き方（repositories/master_repository の _create・_update・_delete・tab_access_put: 版の無い行は 1・ログインID と PC名 の組は 1 行・行の版）
 //! - 書く係は src/master_store.rs（錠・取り直し・置き換えの直前の確かめ）
 //!
 //! 門番（書いてよい段か・切断）は呼ぶ側（Lot）が先に通す。
 //!
-//! Python と違う所（どれも画面が送る形〈application/json・数の base_rev・字の項目〉では起きない。作った後の採点で確かめた）:
-//! - 本文の Content-Type を見ない（Python は application/json でなければ {} と読む。画面はいつも application/json）
+//! 前の版と違う所（どれも画面が送る形〈application/json・数の base_rev・字の項目〉では起きない。作った後の採点で確かめた）:
+//! - 本文の Content-Type を見ない（前の版は application/json でなければ {} と読む。画面はいつも application/json）
 //! - 窓が読めない本文（NaN・Infinity・1e400・片割れの代用字など）は、窓は答えない（製品では 503）（master_rows::unreadable。{} と読んで空の行を作らない）
-//! - 足す道の本文が並び・字・数のとき・rules の値が数のとき、Python は例外で 500、窓は 400（error）。言葉は型によらず同じ
-//!   （直す・消す道の本文が表でないときは、Python と同じく 500 で書かない）
+//! - 足す道の本文が並び・字・数のとき・rules の値が数のとき、前の版は 500、窓は 400（error）。言葉は型によらず同じ
+//!   （直す・消す道の本文が表でないときは、前の版と同じく 500 で書かない）
 //! - 版の番号に窓の表に無い系統の数字（数学の太字の数字・クメールなど）があれば、窓は答えない（製品では 503）
-//! - u64 を超える整数の項目は小数の字になる（Python は桁のまま）。行の rev が null の壊れた表は 1 と読む（Python は 400）
-//! - Python の出さないタブの覚え（_TAB_CACHE・2 秒）は窓が書いても捨てない（窓が me を載せる間は使われない）
+//! - u64 を超える整数の項目は小数の字になる（前の版は桁のまま）。行の rev が null の壊れた表は 1 と読む（前の版は 400）
+//! - 前の版の、外に出さないタブの覚え（2 秒）は窓が書いても捨てない（窓が me を載せる間は使われない）
 
 use crate::access::{
     flags, has_admin_row, normalize_master_edit, normalize_part, normalize_role, role_can, tab_exceptions, text, MASTER_EDIT_LEVELS,
@@ -47,8 +47,8 @@ pub fn route_of(method: &str, path: &str) -> Option<Route> {
         ("PUT", "/api/masters/tabaccess") => Some(Route::Tabs),
         (m @ ("PUT" | "DELETE"), p) => {
             let id = p.strip_prefix("/api/masters/access/")?;
-            // Python の <int:item_id>（数字だけ）
-            // Python の <int:…>（\d+: 全角・アラビア文字などの数字も）。i64 に入らない id は 答えない（製品では 503）（版 3.104.0）
+            // 道の id は数字だけ
+            // （\d+: 全角・アラビア文字などの数字も）。i64 に入らない id は 答えない（製品では 503）（版 3.104.0）
             let id = crate::pyfmt::path_int(id)?;
             Some(if m == "PUT" { Route::Update(id) } else { Route::Delete(id) })
         }
@@ -252,7 +252,7 @@ fn clean_tab_rules(raw: Option<&Ordered>) -> Result<Vec<(String, Vec<&'static st
         if !crate::access::is_tab_key(&t) {
             return Err(format!("知らないタブです: {t}"));
         }
-        // Python の [str(x) for x in (roles or [])]: 並びは要素、表は鍵、字は 1 字ずつ
+        // 前の版と同じ読み方: 並びは要素、表は鍵、字は 1 字ずつ
         let items: Vec<String> = match roles {
             v if !crate::worksum::truthy(v) => vec![],
             Value::Array(a) => a.iter().map(py_str).collect(),
@@ -310,7 +310,7 @@ fn tab_access_put(store: &Store, rules: &[(String, Vec<&'static str>)]) -> Resul
     })
 }
 
-/// 鍵の並びを保って読む表（タブの権限の本文。新しく足すタブの id は本文の順に振る: Python の dict と同じ）
+/// 鍵の並びを保って読む表（タブの権限の本文。新しく足すタブの id は本文の順に振る: 前の版と同じ）
 #[derive(Debug, Default)]
 pub struct Ordered(pub Vec<(String, Value)>);
 
@@ -337,7 +337,7 @@ impl<'de> serde::Deserialize<'de> for Ordered {
     }
 }
 
-/// 本文の rules を、鍵の並びを保って読む（rules が表でなければ None。上の段に rules が 2 つあれば後の方: Python の json.loads と同じ）
+/// 本文の rules を、鍵の並びを保って読む（rules が表でなければ None。上の段に rules が 2 つあれば後の方: 前の版と同じ）
 fn ordered_rules(body: &[u8]) -> Option<Ordered> {
     struct Top(Option<Ordered>);
     impl<'de> serde::Deserialize<'de> for Top {
@@ -376,10 +376,10 @@ fn ordered_rules(body: &[u8]) -> Option<Ordered> {
 }
 
 /// 窓では読めない本文か（空でない本文を serde_json が読めない: NaN・Infinity・1e400・片割れの代用字など）。そのときは窓は答えず
-/// 答えない（製品では 503）（Python は読める物は読み、読めない物は {} と読む。窓が {} と読むと、だれにでも当たる行を作ってしまう）
-/// GET /api/masters/tabaccess（版 3.101.0。Python の tabaccess_get）: 区分ごとの決まり・タブの並び（決まった画面 → データ元の並び）・
+/// 答えない（製品では 503）（前の版は読める物は読み、読めない物は {} と読む。窓が {} と読むと、だれにでも当たる行を作ってしまう）
+/// GET /api/masters/tabaccess（版 3.101.0）: 区分ごとの決まり・タブの並び（決まった画面 → データ元の並び）・
 /// 人ごとの例外の数（効く行だけ）・書けるか・版・共有か。tabs はタブの権限の行、sources はいま効いているデータ元の並び（GET /api/sources と同じ）。
-/// 行の形が違う（Python が落ちる）なら None
+/// 行の形が違う（前の版も答えられない）なら None
 pub fn tabs_answer(store: &Store, me: &Value, tabs: &[Value], sources: &[Map<String, Value>]) -> Option<Answer> {
     let rules: Map<String, Value> = crate::access::tab_rules(tabs).ok()?.into_iter().map(|(t, roles)| (t, json!(roles))).collect();
     let mut list: Vec<Value> =
@@ -420,7 +420,7 @@ pub fn handle(store: &Store, me: &Value, route: Route, query: &str, body: &[u8],
     // request.get_json(silent=True) or {}: 読めない・空・偽の値は {}
     let parsed: Value = serde_json::from_slice(body).ok().filter(crate::worksum::truthy).unwrap_or(json!({}));
     if matches!(route, Route::Update(_) | Route::Delete(_)) {
-        // routes/common.base_rev は master_call の外で本文を読む: 表でない本文（並び・字・数）は Python では 500（行は書かない）
+        // 版（base_rev）は書く係の外で本文から読む: 表でない本文（並び・字・数）は 500（行は書かない。前の版と同じ答え）
         if !parsed.is_object() {
             return Some(err(500, "error", "本文の形が違います"));
         }

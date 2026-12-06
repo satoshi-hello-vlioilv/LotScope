@@ -1,14 +1,14 @@
-//! 起動の初期値（版 3.110.0。Python の 前の版の master_seeds を写した。段 ② の 1 歩目）。
+//! 起動の初期値（版 3.110.0。段 ② の 1 歩目）。
 //!
 //! 配った版で決めたマスタの初期値を、共有のマスタへ一度だけ当て、当てたことを共有のマスタ app_seeds に記録する（2 回目からは当てない。
 //! あとで人が直した値を戻さない）。当てる中身も「まだ決まっていないときだけ」（記録が消えても人の決めた値を上書きしない）。
 //!
-//! 係は窓の 1 つ（shell::SERVES に seeds を名乗り、Python の boot.start は名乗られると当てない。engine の設定によらない）。
+//! 係は窓の 1 つ（shell::SERVES に seeds を名乗る。engine の設定によらない）。
 //! 窓は置き場が決まってから（束の材料 bundle::Builder::inputs が引っ越しの印をたどった後）裏の糸で 1 回だけ走らせる（main.rs・
 //! Lot::run_seeds）。書くのは種まきと同じ書く係（master_store::shared_store。同じ置き場・同じ名乗りで 1 つ。この窓の書き込みと
 //! serialized で 1 本）。手元のみの PC は Store::write_changed → write_local（data/ に行の配列）で当てる。
 //!
-//! 決まりは事例の表 program/tests/fixtures/seeds_cases.json に全部書いてある（人が仕様から書いた。Python も同じ表で確かめる）:
+//! 決まりは事例の表 program/tests/fixtures/seeds_cases.json に全部書いてある（人が仕様から書いた。desktop/tests/seeds_cases.rs が読む）:
 //!   - 当てる順は 検査計 → 最初の管理者 → 釜番日付。1 つ失敗したら（共有に届かない・錠が 5 回とも取れない・読めない値）後ろは当てずに
 //!     次の起動へ（記録しない）
 //!   - 検査計: 設備名を access::normalize_part（NFKC・前後の空白・大文字。数も字に）で比べ、同じ名前の行が 2 つなら後の行だけに当たる。
@@ -17,7 +17,7 @@
 //!   - 最初の管理者: ログインID を normalize_part で比べ、無ければ足す
 //!   - 釜番日付: 名前は normalize しない str(v or "") の完全一致。同梱の表に無ければ何もしない（記録はする）。同梱の表が読めなければ次の起動へ
 //!   - id は master_store::next_id、表示順は master_rows::next_order（字の "n"）
-//!   - 表でない行（Python の r.get が AttributeError）がそのマスタにあれば、その初期値と後ろを当てずに次の起動へ（人が直すまで当てない）。
+//!   - 表でない行（前の版は例外で止まる）がそのマスタにあれば、その初期値と後ろを当てずに次の起動へ（人が直すまで当てない）。
 //!     3.107.0 で一覧が隔てる行（id が字・版が読めない・NaN など）も表なので、ほかの行と同じに比べる（版が読めない行に当たれば上の rev の決まり）
 //!   - 錠の中で読み直した行で決め、当てる中身が無ければ書かない（版を上げない）。app_seeds も同じ seed（str() で比べる）がもうあれば足さない
 //!     （前は 2 つの PC が app_seeds を読んだ直後に当てると、記録が seed ごとに 2 行・中身の版が空の書き込みで上がった）
@@ -44,10 +44,10 @@ pub const METERS: [&str; 5] = ["LS3", "LS4", "DL2", "TLV", "NS1"];
 pub const FIRST_DEVELOPER: &str = "satoshi-harada";
 pub const KAMA_TABLE: &str = "釜番日付";
 
-/// 当て方の結果（Err は Python が例外で止まる形: この初期値と後ろを当てずに次の起動へ）
+/// 当て方の結果（Err は前の版が例外で止まる形: この初期値と後ろを当てずに次の起動へ）
 pub type Step = Result<bool, String>;
 
-/// Python の r.get(k)（表でない行は AttributeError）
+/// 行の項目 k（表でない行は Err。前の版が例外で止まる所）
 fn get<'a>(r: &'a Value, k: &str) -> Result<Option<&'a Value>, String> {
     match r {
         Value::Object(o) => Ok(o.get(k)),
@@ -82,7 +82,7 @@ fn stamped(mut row: Map<String, Value>, stamp: &Value) -> Value {
     Value::Object(row)
 }
 
-/// 検査計のある設備（Python の _inspection_meter）
+/// 検査計のある設備
 pub fn inspection_meter(rows: &mut Vec<Value>, stamp: &Value) -> Step {
     // have = {normalize_part(r.get("設備名")): r for r in rows}（同じ名前は後の行）
     let mut have: Vec<(String, usize)> = vec![];
@@ -139,7 +139,7 @@ pub fn inspection_meter(rows: &mut Vec<Value>, stamp: &Value) -> Step {
     Ok(changed)
 }
 
-/// 最初の管理者（Python の _first_developer）
+/// 最初の管理者
 pub fn first_developer(rows: &mut Vec<Value>, stamp: &Value) -> Step {
     let want = normalize_part(Some(&json!(FIRST_DEVELOPER)));
     for r in rows.iter() {
@@ -164,7 +164,7 @@ pub fn first_developer(rows: &mut Vec<Value>, stamp: &Value) -> Step {
     Ok(true)
 }
 
-/// 変換表「釜番日付」（Python の _kama_date_table）。bundled は同梱の master_defaults/conversions.json の中身（読めなければ Err）
+/// 変換表「釜番日付」。bundled は同梱の master_defaults/conversions.json の中身（読めなければ Err）
 pub fn kama_date_table(rows: &mut Vec<Value>, stamp: &Value, bundled: Result<Value, String>) -> Step {
     for r in rows.iter() {
         if text_or_empty(get(r, "名前")?) == KAMA_TABLE {
@@ -256,7 +256,7 @@ fn write_retry(store: &Store, name: &str, wait: &dyn Fn(Duration), f: &dyn Fn(&m
     Ok(())
 }
 
-/// まだ当てていない初期値を当てる（Python の master_seeds.run）。共有に届かない・錠が取れない・読めない値のときは投げずに次の起動へ回す。
+/// まだ当てていない初期値を当てる。共有に届かない・錠が取れない・読めない値のときは投げずに次の起動へ回す。
 /// wait は錠を待つ間（試験は待たずに数える）
 pub fn run(store: &Store, wait: &dyn Fn(Duration)) -> Outcome {
     run_with(store, wait, &|| {})

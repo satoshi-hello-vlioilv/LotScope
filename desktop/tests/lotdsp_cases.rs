@@ -1,6 +1,6 @@
-//! LotDsp の窓の部品を、Python に頼らない独立の答えで確かめる（版 3.98.0）。
-//! - 9 本が共にする決まり（program/tests/fixtures/lotdsp_rules_cases.json。仕様から人が書いた答え。Python と画面も同じ表を読む）
-//! - 画面の表の読み方（program/tests/fixtures/lotdsp_html_cases.json。焼いた Python 3.13.18 の答えと、Chromium の DOM の答え。
+//! LotDsp の窓の部品を、独立の答え（事例の表）で確かめる（版 3.98.0）。
+//! - 9 本が共にする決まり（program/tests/fixtures/lotdsp_rules_cases.json。仕様から人が書いた答え。画面も同じ表を読む）
+//! - 画面の表の読み方（program/tests/fixtures/lotdsp_html_cases.json。前の版の読み〈Python 3.13.18 の html.parser〉を焼いた答えと、Chromium の DOM の答え。
 //!   DOM と違う事例は理由が書いてある物だけ）
 
 use da_core::lotdsp::rules;

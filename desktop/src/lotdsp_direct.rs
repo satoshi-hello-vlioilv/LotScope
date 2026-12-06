@@ -1,7 +1,7 @@
-//! このアプリで LotDsp の進度情報を読む（見えない Edge・LotDsp の窓）。版 3.98.0 で Python の 前の版の lotdsp_direct を写した
-//! （窓がただ 1 つの係: 見えない Edge・錠・中止・LotDsp の窓のプロファイルはプロセスに 1 つしか持てないので、Python は答えない）。
+//! このアプリで LotDsp の進度情報を読む（見えない Edge・LotDsp の窓）。版 3.98.0 から
+//! 窓がただ 1 つの係（見えない Edge・錠・中止・LotDsp の窓のプロファイルはプロセスに 1 つしか持てない）。
 //!
-//! 写した決まりと、版 3.98.0 で Python と一緒に直した所:
+//! 決まりと、版 3.98.0 で直した所:
 //! - ログインはしない（ログインの欄が見えたら何も押さずに kind login。LotDsp の窓では利用者がログインするのを待つ）
 //! - 見えない Edge は一時プロファイル（tpa-lotdsp-*）で動かし、閉じたら消す。窓（lotdsp-window）はプロファイルを残す
 //! - 同時に 1 つ（錠）・途中の段（status）・中止（cancel）。中止はどの待ちの間も 0.1 秒ごとに見る（前は届くかの確かめ・
@@ -12,8 +12,8 @@
 //! - Windows: 起こした Edge は窓のジョブ（Job Object・閉じると中のプロセスを止める）に入れる（窓が落ちても見えない Edge を残さない。
 //!   panic=abort では Drop が走らない）・黒い窓を出さない（CREATE_NO_WINDOW）・起動のときに前の一時プロファイルの残りを消す
 //!
-//! 作り物の DevTools（program/tests/lotdsp_cdp_fake.py）と差し替えた時計で、Python の係と同じ答え・段・送った命令かを
-//! desktop/tests/lotdsp_parity.rs で突き合わせる。
+//! 作り物の DevTools（program/tests/lotdsp_cdp_fake.py）と差し替えた時計で、前の版と同じ答え・段・送った命令かを
+//! desktop/tests/lotdsp_parity.rs で焼いた表（desktop/tests/baked）と突き合わせる。
 
 use crate::lotdsp::rules;
 use serde_json::{json, Value};
@@ -24,7 +24,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
-/// ページの中で動かす手順（Python と同じファイルを焼く）
+/// ページの中で動かす手順（前の版と同じファイルを焼き込む）
 pub const SCRIPT: &str = include_str!("../../program/app/services/lotdsp_direct.js");
 pub const STAGES: [&str; 6] = ["reach", "open", "load", "login", "search", "read"];
 
@@ -98,7 +98,7 @@ impl Cfg {
             Some(Value::Array(a)) => a.iter().map(crate::lotdsp::py_str_value).collect(),
             Some(Value::String(s)) => s.chars().map(String::from).collect(),
             Some(Value::Object(o)) => o.keys().cloned().collect(),
-            // 数・真偽は足す引数なし（版 3.113.0。Python の lotdsp_direct._extra_args と同じ。前は設定の誤りにした）
+            // 数・真偽は足す引数なし（版 3.113.0。前の版と同じ。前は設定の誤りにした）
             Some(_) => vec![],
         };
         let profile = unquote_path(d.get("window_profile"));
@@ -746,7 +746,7 @@ impl Launch for RealLaunch {
             use std::os::windows::process::CommandExt;
             cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: 黒い窓を出さない
         }
-        // 字は Python と同じ（作った後の採点の割れ 3。OS の理由は出さない）
+        // 字は前の版と同じ（作った後の採点の割れ 3。OS の理由は出さない）
         let child = cmd.spawn().map_err(|_| DirectError {
             kind: "browser".into(),
             msg: "ブラウザを起こせません（実行できるファイルか確かめてください）".into(),
@@ -871,6 +871,7 @@ impl Direct {
     }
 
     /// 一時プロファイルを作る所を替える（試験: ほかの試験の一時プロファイルと混ざらないように）
+    #[cfg(any(test, feature = "testing"))]
     pub fn set_temp(&self, dir: &Path) {
         *self.temp.lock().unwrap() = dir.to_path_buf();
     }

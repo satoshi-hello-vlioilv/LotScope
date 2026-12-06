@@ -1,8 +1,7 @@
 //! 計算列の式（版 3.59.0）。画面の式（program/app/static/js/list-formula.js）と同じ書き方・同じ答えを、Rust で計算する。
 //!
-//! Python の式（前の版の formula）を移した物。答えの基準は画面（JavaScript）で、3 つの実装は同じ事例表
-//! （program/tests/fixtures/formula_cases.json。画面の答えを焼き付けた物）と突き合わせる（tests/formula_cases.rs・Python の
-//! 前の版の試験 test_formula_parity）。決まり（JavaScript の動きに合わせる）:
+//! 答えの基準は画面（JavaScript）で、窓は画面と同じ事例表
+//! （program/tests/fixtures/formula_cases.json。画面の答えを焼き付けた物）と突き合わせる（tests/formula_cases.rs）。決まり（JavaScript の動きに合わせる）:
 //! - 字は UTF-16 の単位の並びで持つ（JavaScript と同じ。切り出しで生まれる片割れのサロゲートもそのまま持つ）。長さ・位置・大小は単位で数える
 //! - 数は倍精度の実数。字にするときは JavaScript の String(数) と同じ書き方（js_num_text）
 //! - 空白（trim・字の区切り）は JavaScript の空白（全角の空白 U+3000 なども）
@@ -10,7 +9,7 @@
 //!   \s は JavaScript の空白、. は改行以外、(?<名前>…)・\k<名前>・後方参照・先読み）。空に合ったら 1 字進める（JavaScript と同じ）
 //! - 壊れた式は読むとき（compile）に断り、行ごとの失敗（正規表現が読めない・答えが長すぎる等）はその行だけ空（Null）にする
 //!
-//! 合わない所（分かっていて残す。Python と同じ）: round の桁に小数を書いたとき（round(x, 2.5)）の最後の桁・U+10000 以上の字（絵文字など）を
+//! 合わない所（分かっていて残す。前の版と同じ）: round の桁に小数を書いたとき（round(x, 2.5)）の最後の桁・U+10000 以上の字（絵文字など）を
 //! 正規表現で扱うとき（JavaScript は 2 つの単位、Rust は 1 字と数える）・正規表現に片割れのサロゲートを渡したとき（U+FFFD に置き換える）。
 //! 正規表現の仕組み（fancy-regex）が JavaScript と違うので残る所（利用者が書くのはまれ。画面の答えは事例表の作り方の説明の通り node で確かめた）:
 //! - 繰り返しの中の組は、JavaScript では回るたびに空に戻る（^(?:(a)|b)+\1$ で「ab」に当たる）。Rust は前の回の値を持ち続ける
@@ -34,9 +33,9 @@ const REPT_MAX: usize = 10_000;
 const DOT_REPEAT_MAX: usize = 2;
 /// 入れ子の深さの上限（かっこを何百重にもした式・変換表が自分を引く式で止まらない）
 const MAX_DEPTH: u32 = 200;
-/// 計算列の数の上限（Python の MAX_CALC と同じ）
+/// 計算列の数の上限（前の版と同じ値）
 pub const MAX_CALC: usize = 40;
-/// 設備ごとの式を持てる設備の数（Python の MAX_CALC_EQUIPS）
+/// 設備ごとの式を持てる設備の数（前の版と同じ値）
 pub const MAX_CALC_EQUIPS: usize = 200;
 
 /// JavaScript の空白（WhiteSpace と LineTerminator。trim・\s・parseFloat の頭の空白）
@@ -434,7 +433,7 @@ pub fn regex_risk(src: &[u16]) -> Option<String> {
 
 /// ③ 後読み（版 3.113.0 の作った後の採点の割れ 4）: サーバーが計算できる形だけ。後読みの中身（中身全部を包むだけの (?: ) は外す）を | で分けた
 /// 枝ごとに長さが決まること（* + ? {n,m} {n,} と \1 などの引き直しが無い・かっこの中の | は同じ長さ）。枝どうしの長さは違ってよい。
-/// 画面の list-formula.js の lookbehindRisk・Python の formula.lookbehind_risk と同じ決まり（事例は formula_regex_cases.json）
+/// 画面の list-formula.js の lookbehindRisk と同じ決まり（事例は formula_regex_cases.json）
 pub const LB_MSG: &str = "後読み（(?<=…)・(?<!…)）の中は長さの決まる形だけ使えます（* + ? {n,m} と \\1 などの引き直しは使えません）";
 
 static LB_QUANT: std::sync::LazyLock<regex::Regex> =
@@ -1132,7 +1131,7 @@ enum Tok {
     Name(String),
 }
 
-/// 式の入れ子の数え方（版 3.106.0。Python の formula.nest_count と同じ。変換表の式の上限 conversions_write::NEST_MAX）: 式の字を lex で分け、
+/// 式の入れ子の数え方（版 3.106.0。前の版と同じ。変換表の式の上限 conversions_write::NEST_MAX）: 式の字を lex で分け、
 /// 字と列の名前の中は数えずに、「(」・単項の「-」（式の頭・演算子・「(」・「,」・not／and／or の後ろ）・語の not を数える。読めない式は 0
 pub fn nest_count(src: &str) -> usize {
     let s: Vec<u16> = src.encode_utf16().collect();
@@ -1944,7 +1943,7 @@ fn bound(v: Option<&Value>) -> Option<f64> {
 }
 
 impl Tables {
-    /// マスタの変換表（{名前: {inputs, rows, other}}。Python の conversions.tables と同じ形）
+    /// マスタの変換表（{名前: {inputs, rows, other}}。前の版と同じ形）
     pub fn from_json(v: &Value) -> Tables {
         let mut out = HashMap::new();
         for (name, tb) in v.as_object().into_iter().flatten() {
@@ -2203,17 +2202,17 @@ pub fn check(src: &str) -> Result<Vec<String>, FormulaError> {
 
 // ================================================================ 計算列（一覧の表示列の設定と同じ引き方）
 
-/// 画面が送る計算列 {formulas: {列名: 式}, names: {元の列名: 表示名}} → 字だけ・数と長さを限った形（Python の clean_calc）。
-/// 式・表示名は送られた順のまま持つ（式の数の上限で切る所・同じ表示名を 2 つの列に付けたときの後勝ちが、Python と同じになる）
+/// 画面が送る計算列 {formulas: {列名: 式}, names: {元の列名: 表示名}} → 字だけ・数と長さを限った形。
+/// 式・表示名は送られた順のまま持つ（式の数の上限で切る所・同じ表示名を 2 つの列に付けたときの後勝ちが、前の版と同じになる）
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Calc {
     pub formulas: Vec<(String, String)>,
     pub names: Vec<(String, String)>,
-    /// 設備ごとの式（版 3.74.0。Python の equips）: 設備名 → その設備の式・表示名。数えるファイルごとに for_part で上に重ねる
+    /// 設備ごとの式（版 3.74.0）: 設備名 → その設備の式・表示名。数えるファイルごとに for_part で上に重ねる
     pub equips: Vec<(String, Calc)>,
 }
 
-/// 鍵の並びに (鍵, 値) を入れる: 同じ鍵があれば値だけ替え、場所は先の物のまま（Python の dict と同じ）
+/// 鍵の並びに (鍵, 値) を入れる: 同じ鍵があれば値だけ替え、場所は先の物のまま（前の版と同じ）
 fn put<T>(xs: &mut Vec<(String, T)>, k: String, v: T) {
     match xs.iter_mut().find(|(n, _)| *n == k) {
         Some(x) => x.1 = v,
@@ -2222,7 +2221,7 @@ fn put<T>(xs: &mut Vec<(String, T)>, k: String, v: T) {
 }
 
 impl Calc {
-    /// 設備 name のファイルで使う形（Python の calc_for）: その設備の式・表示名を上に重ねる。式の並びはその設備の物 → 共通の物。
+    /// 設備 name のファイルで使う形: その設備の式・表示名を上に重ねる。式の並びはその設備の物 → 共通の物。
     /// 式が 1 つも無ければ None
     pub fn for_part(&self, name: &str) -> Option<Calc> {
         let (mut formulas, mut names) = (self.formulas.clone(), self.names.clone());
@@ -2308,7 +2307,7 @@ pub fn clean_calc(text: &str) -> Option<Calc> {
     };
     let formulas: Vec<(String, String)> =
         strs(get("formulas"), MAX_CALC, MAX_LEN).into_iter().filter(|(_, x)| !crate::pyfmt::strip(x).is_empty()).collect();
-    // 設備ごとの式（Python の clean_calc の equips）: 同じ設備名は後ろの値・先の場所（json.loads の dict）。200 台まで
+    // 設備ごとの式: 同じ設備名は後ろの値・先の場所（json.loads の dict）。200 台まで
     let mut seen: Vec<(String, &Item)> = vec![];
     if let Some(Item::Map(m)) = get("equips") {
         for (k, x) in m {
@@ -2425,10 +2424,10 @@ fn key_of(v: rusqlite::types::ValueRef<'_>) -> Key {
     }
 }
 
-/// 覚える値の組の数の上限（Python の register と同じ）
+/// 覚える値の組の数の上限（前の版と同じ値）
 const MEMO_MAX: usize = 200_000;
 
-/// 計算列を接続に SQLite の関数として登録する → 計算列の名前 → SQL の式（Python の formula.register と同じ）。
+/// 計算列を接続に SQLite の関数として登録する → 計算列の名前 → SQL の式。
 /// 読めない計算列は入れない（並べ替えから外れる）。qi は列名を括る関数
 pub fn register(
     c: &rusqlite::Connection,
@@ -2480,7 +2479,7 @@ pub fn sql_value(v: &V) -> rusqlite::types::Value {
     }
 }
 
-/// SQLite の値 → 式の値（Python の sqlite3 と同じ: バイナリは UTF-8 として読む）
+/// SQLite の値 → 式の値（前の版と同じ: バイナリは UTF-8 として読む）
 pub fn from_sql(v: rusqlite::types::ValueRef<'_>) -> V {
     use rusqlite::types::ValueRef as Q;
     match v {

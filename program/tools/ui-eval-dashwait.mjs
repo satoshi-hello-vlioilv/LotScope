@@ -1,5 +1,6 @@
-// 評価関数（開発用。版 3.97.0。利用者の要望 2026-11-11: 「くるくるとバーの両方出るのがうっとうしい。どちらかでよくて、何をしているか・どのデータか・
-// どの計算か・どのくらい待つか が分かると、待つ長さと処理が適切かの判断の材料になる」。2026-11-dashwait の 3 回目の採点で決めた I2）。
+// 評価関数（開発用。版 3.97.0。2026-11-dashwait の 3 回目の採点で決めた I2）: ダッシュボードの待ちの印を 1 つにし、何をどのくらい待つかを見せる。
+// 利用者の要望 2026-11-11: 「くるくるとバーの両方出るのがうっとうしい。どちらかでよくて、何をしているか・どのデータか・
+// どの計算か・どのくらい待つか が分かると、待つ長さと処理が適切かの判断の材料になる」。
 //   node program/tools/ui-eval-dashwait.mjs [1728x1152,1536x864,1280x720]
 // 開発用サーバーを TPA_UI_SLOW_FILE で遅くし、本物の段の道（GET /api/dashboard/progress）で待ちを起こして、刻みごとに確かめる:
 // 相手は窓の開発用サーバー（examples/ui_serve.rs。版 3.118.3 から。遅くする口は lib の desktop/src/slow.rs〈feature testing〉で、ui_serve が TPA_UI_SLOW_FILE を
@@ -13,7 +14,8 @@
 // 3. 段の言葉: 作業実績を読む・合わせた表を組む・稼働のガントを組む（どのデータ・どの計算）。前回が無い初回は経過の秒、前回があれば「あと約 n 秒」「まもなく」と
 //    説明に「前回 n.n 秒」、前回より長くかかれば「前回 n.n 秒より長くかかっています」と内側に茶色の輪・道具の行に「前回より長い n 枚」
 // 4. ちらつかない: 待っている間、字の要素を作り直さない（同じ要素のまま中身だけ替える）
-// 5. 狭くても切れない: 3 つの大きさで、字が添え書きの段・パネルからはみ出さず、最後まで n/m を残す。並んだ同じ形のパネル（前日・今月）は同じ言い方
+// 5. 狭くても切れない: 3 つの大きさで、字が添え書きの段・パネルからはみ出さず、最後まで n/m を残す。並んだ同じ形のパネル（前日・今月）は同じ言い方。
+//    題は切れない・待ちの字は薄くした中身に入らない（字のコントラスト）・待つ間にグリッドが下へずれない（版 3.147.0 に ui-eval-dashunit.mjs の 4 から移した）
 // 6. 道具の行は「n / m 枚 済み・待っている k 枚」の字で、切れない
 // 7. 写している間（答えを写し中の形にする）: パネルは「写し待ち」と「写した 5/11 台」（合わせた表も 5/11。前は仕掛の写しまで足して 6/12）・
 //    道具の行に写しているデータの札が 1 つ（同じ円・同じ 5/11）。答えに copy の無い前の版の答えでも 5/11
@@ -65,10 +67,11 @@ function sample() {
       pie: !!(dot && dot.classList.contains("is-pie")), ring: !!(dot && dot.classList.contains("is-ring")), over: !!(dot && dot.classList.contains("is-over")),
       f: pct(dot), cf: pct(c && c.querySelector(".db-dot")), title: (dot && dot.title) || "", node: node ? node.__dw : 0, out,
       spin: !!p.querySelector(".db-spin"), line: getComputedStyle(p, "::before").content, own: !!p.querySelector(".db-dot.is-own"),
-      h3: h3 ? Math.round(h3.getBoundingClientRect().left * 2) / 2 : null };
+      h3: h3 ? Math.round(h3.getBoundingClientRect().left * 2) / 2 : null, cut: h3 ? h3.scrollWidth > h3.clientWidth + 1 : false,
+      op: (() => { let o = 1; for (let x = st; x; x = x.parentElement) o *= +getComputedStyle(x).opacity; return o; })() };
   });
   const b = document.querySelector("#dashBar .db-wbar");
-  return { panels, bar: b && !b.hidden ? b.textContent : "", barFit: !b || b.scrollWidth <= b.clientWidth + 1, barOld: !!document.querySelector("#dashBar .db-wpg, #dashBar .db-witem"),
+  return { panels, gridTop: document.querySelector("#dashGrid").getBoundingClientRect().top, bar: b && !b.hidden ? b.textContent : "", barFit: !b || b.scrollWidth <= b.clientWidth + 1, barOld: !!document.querySelector("#dashBar .db-wpg, #dashBar .db-witem"),
     chips: [...document.querySelectorAll("#dashBar .db-wcopy")].map((x) => ({ text: x.textContent, f: pct(x.querySelector(".db-dot")) })) };
 }
 /** 字の n/m（「7/11 台」「1/2 済み」「写した 5/11 台」）→ 割合（無ければ null） */
@@ -139,6 +142,9 @@ function checkTicks(v, label, ticks, steady) {
   check(`${v} ${label}: 字の要素を刻みごとに作り直さない（ちらつかない）`, Object.values(per).every((x) => x.size <= 2), Object.fromEntries(Object.entries(per).map(([k, x]) => [k, x.size])));
   const qbad = waits.filter((p) => /写し待ち|写した/.test(p.text) && /前回.*長|あと約|まもなく/.test(p.text));
   check(`${v} ${label}: 写しを待つ間は前回と比べない（前回より長い・あと約・まもなく を出さない）`, qbad.length === 0, qbad.slice(0, 3).map((p) => [p.id, p.text]));
+  // 待ちの字は薄くした中身に入らない（字のコントラストを保つ）・題は切れない（版 3.147.0 に ui-eval-dashunit.mjs の 4 から移した）
+  const dim = waits.filter((p) => p.text && p.op !== 1), cut = waits.filter((p) => p.cut);
+  check(`${v} ${label}: 待ちの字は薄くした中身に入らない・題は切れない`, dim.length === 0 && cut.length === 0, [dim.slice(0, 3).map((p) => [p.id, p.op]), cut.slice(0, 3).map((p) => p.id)]);
   const outs = waits.filter((p) => p.out);
   check(`${v} ${label}: 字が添え書きの段・パネルからはみ出さない`, outs.length === 0, outs.slice(0, 3).map((p) => [p.id, p.text]));
   const lost = waits.filter((p) => p.f > 0 && p.text && !/\d+\/\d+/.test(p.text));
@@ -164,6 +170,8 @@ function checkTicks(v, label, ticks, steady) {
     // 点のあるパネルは、点（9px）と同じ場所に円（16px）を置くので題が動かない。点の無い合わせた表は、待っている間だけ円を足す（題が円の分だけ右へ）
     const shift = waits.filter((p) => { const s0 = steady.panels.find((x) => x.id === p.id); return !p.own && s0 && s0.h3 != null && p.h3 != null && Math.abs(s0.h3 - p.h3) > 0.5; });
     check(`${v} ${label}: 円にしても題の字の位置は待つ前と同じ（点のあるパネル）`, shift.length === 0, shift.slice(0, 3).map((p) => [p.id, p.h3]));
+    const moved = ticks.filter((s) => Math.abs(s.gridTop - steady.gridTop) >= 1);
+    check(`${v} ${label}: 待つ間にグリッドが下へずれない`, moved.length === 0, [steady.gridTop, moved.slice(0, 3).map((s) => s.gridTop)]);
   }
   const end = ticks[ticks.length - 1];
   check(`${v} ${label}: 済めば待ちの字が消え、円は元の点に戻る`, !end.bar && end.panels.every((p) => !p.wait && !p.pie && !p.own && !p.text), end.panels.filter((p) => p.wait || p.pie || p.text));

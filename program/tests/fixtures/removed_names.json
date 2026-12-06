@@ -643,6 +643,7 @@
    "test_pyfloat_cases",
    "test_pynum_cases",
    "test_sixth_table",
+   "ui-eval-convcols",
    "wide_int_text",
    "work_log_registration_matches_python"
   ],
@@ -679,6 +680,7 @@
    "program/tools/shot-dashunit.mjs",
    "program/tools/shot-unify.mjs",
    "program/tools/ui-diff-allow/2026-11-stage4c.json",
+   "program/tools/ui-eval-convcols.mjs",
    "program/tools/ui-proposals/2026-11-calcpivot.json",
    "program/tools/ui-proposals/2026-11-calcpivot.mjs",
    "program/tools/ui-proposals/2026-11-colpreset.json",

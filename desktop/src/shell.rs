@@ -1,6 +1,6 @@
 //! 窓が答える問い合わせの振り分け（版 3.118.2。製品の窓〈src/main.rs の native・src/router.rs〉と開発用サーバー〈examples/ui_serve.rs〉が
 //! 同じ 1 か所を通る）。窓そのもの（Tauri）に頼る所（/__desktop/*・終了・自己診断の受け口・更新の係）は main.rs に残し、ここは Lot が答える道と
-//! 静的ファイル・窓が答えなかった道の断り・Lot の組み立てだけ（中身〈Python〉の係は版 3.119.0〈段 ⑤〉で消した）。
+//! 静的ファイル・窓が答えなかった道の断り・Lot の組み立てだけ（中身の係は版 3.119.0〈段 ⑤〉で消した）。
 //!
 //! 順は製品の振り分け（Router::handle）と同じ: answer（窓の係）→ /static/（static_file）→ 門番（Lot::access_check）→ 窓が答えなかった道
 //! （window_unanswered）。
@@ -35,7 +35,7 @@ pub struct Req<'a> {
     pub body: &'a [u8],
 }
 
-/// 振り分けが要る、窓の外の様子（製品は desktop.log、開発用サーバーは標準エラー）。中身（Python）の様子は版 3.119.0（段 ⑤）からいつも absent
+/// 振り分けが要る、窓の外の様子（製品は desktop.log、開発用サーバーは標準エラー）。中身の様子は版 3.119.0（段 ⑤）からいつも absent
 /// （心拍・/api/health・/__desktop/info の python は前の版の配布の画面と CI が読むので値を残す: presence::PythonNow::absent）
 pub struct Ctx<'a> {
     /// 中身のフォルダ（program。版と更新履歴を読む）
@@ -56,7 +56,7 @@ pub fn json_reply(v: &serde_json::Value) -> Reply {
     Reply {
         status: 200,
         headers: vec![("Content-Type".into(), "application/json".into())],
-        // 大きな整数は桁のまま（src/held.rs の持っている値。版 3.108.0。Python の jsonify と同じ）
+        // 大きな整数は桁のまま（src/held.rs の持っている値。版 3.108.0。前の版と同じ）
         body: crate::held::reply_bytes(v),
     }
 }
@@ -69,7 +69,7 @@ pub fn html_escape(s: &str) -> String {
 pub fn answer(lot: &Lot, req: &Req, ctx: &Ctx) -> Option<Reply> {
     match (req.method, req.path) {
         // 窓の絵（版 3.118.1。版 3.118.2 の作った後の採点の割れ C5 で main.rs の window_reads からここへ）: WebView2・Chromium が頁ごとに
-        // 自分で尋ねる。版 3.117.3 の Python と同じ 404 の画面で答える（窓が答えなかった数に入れない）。開発用サーバーも同じ答え
+        // 自分で尋ねる。版 3.117.3 と同じ 404 の画面で答える（窓が答えなかった数に入れない）。開発用サーバーも同じ答え
         (method @ ("GET" | "HEAD"), "/favicon.ico") => {
             crate::small_reads::favicon(method, "/favicon.ico").map(|(headers, body)| Reply { status: 404, headers, body })
         }
@@ -100,7 +100,7 @@ pub fn answer(lot: &Lot, req: &Req, ctx: &Ctx) -> Option<Reply> {
             }
             r
         }
-        // LotDsp の調べる道具の画面（版 3.98.0）: 窓がただ 1 つの係（Python に任せない。型を描けなければ 500）
+        // LotDsp の調べる道具の画面（版 3.98.0）: 窓がただ 1 つの係（型を描けなければ 500）
         (method @ ("GET" | "HEAD"), "/lotdsp-link") => Some(match lot.lotdsp_page(method == "HEAD") {
             Some(h) => Reply { status: 200, headers: h.headers, body: h.body },
             None => Reply {
@@ -108,11 +108,11 @@ pub fn answer(lot: &Lot, req: &Req, ctx: &Ctx) -> Option<Reply> {
             },
         }),
         // 権限の読む 2 本（版 3.76.0。窓の me から答える。me を決められなければ答えない。製品では 503）
-        // 版 3.111.0: 中身（Python）が止まっていても窓の me で答える（出さないタブ・権限の札・マスタ管理の入口が Python に依らない）
+        // 版 3.111.0 から窓の me で答える（出さないタブ・権限の札・マスタ管理の入口が窓だけで決まる）
         (method @ "GET", path @ ("/api/access/me" | "/api/masters/access")) => {
             lot.access_read(method, path).map(|(status, v)| Reply { status, ..json_reply(&v) })
         }
-        // データ元の並び（版 3.87.0。src/sources_list.rs）: 見出しのタブを Python の準備を待たずに描く
+        // データ元の並び（版 3.87.0。src/sources_list.rs）: 見出しのタブを窓だけで描く
         ("GET", "/api/sources") => lot.sources_list().map(|(status, v)| Reply { status, ..json_reply(&v) }),
         (method, path) => lot.handle_body(method, path, req.query, req.body).map(|(status, v)| Reply { status, ..json_reply(&v) }),
     }
@@ -151,7 +151,7 @@ pub fn refuse(lot: &Lot, req: &Req) -> Reply {
 }
 
 /// 窓が答えなかった問い合わせの答え（版 3.118.0。段 ④ の中身へ回していた道の落ち先の 1 か所）。raw は画面が送った道・decoded は百分率符号を
-/// 戻した道。戻すと段が増える道（/api/sources/a%2Fb/columns: 戻したキーに / がある）は道なしの 404（前は Python が道なしの 404 で答えた）。
+/// 戻した道。戻すと段が増える道（/api/sources/a%2Fb/columns: 戻したキーに / がある）は道なしの 404（前の版と同じ）。
 /// ほかは 503 {error, kind: window_unanswered, route: 道の型, why}。回数を数える（形の名前 unanswered <道の型>）
 pub fn window_unanswered(method: &str, raw: &str, decoded: &str, query: &str) -> Reply {
     if raw.split('/').count() != decoded.split('/').count() {
@@ -205,7 +205,7 @@ pub fn static_file(root: &Path, rest: &str, query: &str) -> Reply {
     match std::fs::read(root.join(rel)) {
         Ok(body) => {
             // 指紋の付いた URL（?v=プログラムの指紋。画面の型の url_for が付ける・app_build.fingerprint）は、
-            // 中身が変われば指紋も変わるので長く使い回す。指紋の無い URL は毎回確かめる（Python の答えと同じ no-cache）
+            // 中身が変われば指紋も変わるので長く使い回す。指紋の無い URL は毎回確かめる（前の版と同じ no-cache）
             let cache = if query.split('&').any(|kv| kv.starts_with("v=")) { "public, max-age=31536000, immutable" } else { "no-cache" };
             Reply {
                 status: 200,
@@ -260,17 +260,17 @@ pub fn percent_decode(s: &str) -> String {
 
 /// Lot の組み立て（版 3.118.2 に main.rs から移した。製品と開発用サーバーが同じ順で当てる）: 写しは作業場所の db_cache・窓が任せた／断った
 /// 回数の記録は作業場所の logs・利用状況に書く版は中身（program）・設定の束は窓が組む（env）。起動の初期値（run_seeds）と見えない Edge の
-/// 片付けは製品の窓だけが当てる（開発用サーバーは Python の開発用サーバーと同じく当てない）。
+/// 片付けは製品の窓だけが当てる（開発用サーバーは前の開発用サーバーと同じく当てない）。
 /// 返す 2 つ目は、効かなくなった設定（desktop.lotlist_engine・schedule.fetch_engine の python。記録に 1 行ずつ書く）
 pub fn lot_for(env: Env, program: &Path) -> (Arc<Lot>, Vec<String>) {
     let local = env.local.clone();
-    // 品質異常（写しは作業場所の db_cache・Python と同じ台帳）
+    // 品質異常（写しは作業場所の db_cache・前の版と同じ台帳）
     let lot = Arc::new(Lot::new(local.join("db_cache")));
-    // 窓が Python に任せた・断った回数（形の名前と回数だけ。版 3.102.0。src/delegate.rs）
+    // 窓が答えなかった・断った回数（形の名前と回数だけ。版 3.102.0。src/delegate.rs）
     crate::delegate::set_dir(local.join("logs"));
     lot.set_program(program.to_path_buf()); // 利用状況に書く版（中身の版。更新で入れ替わる）
     let builder = Builder::new(env);
-    // Python へ戻す設定（desktop.lotlist_engine・schedule.fetch_engine の python）は段 ④（版 3.118.0）から効かない（利用者の決め: 黙って窓が係・記録に 1 行）
+    // 中身の係へ戻す設定（desktop.lotlist_engine・schedule.fetch_engine の python）は段 ④（版 3.118.0）から効かない（利用者の決め: 黙って窓が係・記録に 1 行）
     let retired = crate::bundle::retired_settings(&builder.read_settings().0);
     lot.set_bundle(builder);
     (lot, retired)

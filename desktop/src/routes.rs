@@ -112,13 +112,13 @@ const fn d(
     Decl { method, rule, layer, perm, body, fields, decode, since }
 }
 
-/// 版 3.120.0 から足した道の本文: 凍った本文の門の表（前の版の Python から焼いた）の後に足したので表に無く、係が自分で読む
+/// 版 3.120.0 から足した道の本文: 凍った本文の門の表（前の版から焼いた）の後に足したので表に無く、係が自分で読む
 /// （読めない本文は 400 で断るか、答えない＝製品では 503）
 const LATER: &str = "凍った本文の門の表の後に足した道。係が本文を自分で読み、読めない本文は断るか答えない（製品では 503）";
 /// 窓そのものの道: 本文の門は Lot の道だけに当たる（係が自分で読む）
 const NATIVE: &str = "窓そのものの道（本文の門は Lot の道だけ。係が自分で読む）";
 
-/// 前の Python の設定の束の道（窓は束を自分で組み〈bundle.rs〉、画面も窓の中もこの道を呼ばない）
+/// 前の版の中身の係の、設定の束の道（窓は束を自分で組み〈bundle.rs〉、画面も窓の中もこの道を呼ばない）
 const GONE_SETTINGS: &str =
     "前の Python の設定の束の道（GET /api/lotlist/settings。窓は束を自分で組み、だれも呼ばない。製品では 503 window_unanswered）";
 
@@ -312,7 +312,7 @@ pub fn rule_matches(rule: &str, path: &str) -> bool {
         match (r.next(), p.next()) {
             (None, None) => return true,
             (Some(a), Some(_)) if a.starts_with("<path:") => return true,
-            // <int:…> は数の字だけ（Python の path_int は全角の数字も読む）・ほかの <…> は空でない 1 段
+            // <int:…> は数の字だけ（道の id は全角の数字も読む: pyfmt::path_int）・ほかの <…> は空でない 1 段
             (Some(a), Some(b)) if a.starts_with("<int:") => {
                 if b.is_empty() || !b.chars().all(char::is_numeric) {
                     return false;

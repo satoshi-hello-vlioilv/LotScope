@@ -1,8 +1,8 @@
-//! アクセス権限（版 3.65.0）: 窓（src/access.rs）が Python の道（routes/common.me・routes/access._access_guard）と同じ me・同じ門番の答えを出すか。
-//! 前の版の答え合わせ役 access が組ごとに置き場（共有・壊れた共有と写し・写しだけ・手元だけ・BOM・読めない写し）・権限の行・タブの権限・
-//! 切断の指示・名乗りを置いて Python で答え、置き場のファイルを残したまま窓が同じ置き場から読んで答える。
-//! Python が me を決められない組は、窓も決めず（見出しを載せない）、門番は止めない（Python も止めない）。
-//! 版 3.76.0 から、読む 2 本（GET /api/access/me・/api/masters/access）の窓の答えも Python が自分で決めた答えと突き合わせる。
+//! アクセス権限（版 3.65.0）: 窓（src/access.rs）の me・門番の答えが、焼いた表（desktop/tests/baked/access.json）の答えと同じか。
+//! 組ごとに置き場（共有・壊れた共有と写し・写しだけ・手元だけ・BOM・読めない写し）・権限の行・タブの権限・
+//! 切断の指示・名乗りを置き、窓がその置き場から読んで答える（焼いた答えは前の版がその置き場で出した答え）。
+//! 焼いた答えが me を決められない組は、窓も決めず（見出しを載せない）、門番は止めない（前の版も止めない）。
+//! 版 3.76.0 から、読む 2 本（GET /api/access/me・/api/masters/access）の窓の答えも焼いた答えと突き合わせる。
 
 mod common;
 
@@ -12,7 +12,7 @@ use da_core::lot::Lot;
 use serde_json::{json, Value};
 
 #[test]
-fn same_me_and_guard_as_python() {
+fn same_me_and_guard_as_the_baked_answers() {
     let dir = common::work("access");
     let mut bk = common::bake::Bake::open("access", &dir);
     let o = bk.table_oracle();
@@ -39,8 +39,8 @@ fn same_me_and_guard_as_python() {
                 }
             }
         }
-        // 読む 2 本（版 3.76.0）: 窓が自分の me から答えた物が、Python が自分で決めた me の答えと同じ（決められない組はどちらも答えない）
-        // 版は窓が心拍と同じ元（program の version.py）から読む: Python の APP_VERSION と同じ字か
+        // 読む 2 本（版 3.76.0）: 窓が自分の me から答えた物が、焼いた me の答えと同じ（決められない組はどちらも答えない）
+        // 版は窓が心拍と同じ元（program の version.py）から読む: 焼いた答えの版と同じ字か
         let program = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../program");
         let version = da_core::update::program_version(&program).expect("program の版");
         for (path, route) in [("/api/access/me", access::ReadRoute::Me), ("/api/masters/access", access::ReadRoute::List)] {
@@ -130,7 +130,7 @@ fn lot_gate_forgets_after_writes() {
     // 切断の指示は PC（鍵）ごと: u1 の切断を覚えたまま boss に替えても、boss は切断されていない
     let at = chrono::Local::now().naive_local().format("%Y-%m-%dT%H:%M:%S").to_string();
     std::fs::write(pres.join("PC-1@u1.revoke.json"), json!({"by": "boss", "at": at}).to_string()).unwrap();
-    // （切断の指示は Python と同じく 5 秒覚えるので、新しい窓で確かめる）
+    // （切断の指示は前の版と同じく 5 秒覚えるので、新しい窓で確かめる）
     let lot = Lot::new(d.join("cache"));
     put("メンテナンス者");
     assert_eq!(lot.access_check_with("POST", "/api/masters/equipment", &settings).unwrap_err().1, "revoked");
@@ -152,9 +152,9 @@ fn lot_gate_forgets_after_writes() {
     std::fs::remove_dir_all(&d).ok();
 }
 
-/// 切断の時刻の書き方（Python の datetime.fromisoformat と同じに読む）・ファイルの形（BOM・壊れた字・JSON の NaN）・冷却の境
+/// 切断の時刻の書き方（前の版と同じ ISO の読み方: datetime.fromisoformat の形）・ファイルの形（BOM・壊れた字・JSON の NaN）・冷却の境。焼いた表と突き合わせる
 #[test]
-fn revocation_reads_like_python() {
+fn revocation_reads_like_the_baked_answers() {
     let dir = common::work("access-revoke");
     let mut bk = common::bake::Bake::open_part("access", "revoke", &dir);
     let o = bk.table_oracle();
@@ -200,8 +200,8 @@ fn revocation_is_laid_over_the_remembered_me() {
     std::fs::remove_dir_all(&d).ok();
 }
 
-/// 段取りの材料（lists）の出さないタブと勤務体系を直せるかは、窓の me から決める（版 3.65.1。Python が自分で作った値を上書き）。
-/// 窓が me を決められないとき・Python も決めていないときは答えない（答えない（製品では 503））。前の版の Python の値はそのまま
+/// 段取りの材料（lists）の出さないタブと勤務体系を直せるかは、窓の me から決める（版 3.65.1。材料に入っていた値を上書き）。
+/// 窓が me を決められず・材料も決めていないときは答えない（製品では 503）。前の版が書いた材料の値はそのまま
 #[test]
 fn lists_take_hidden_tabs_from_the_shell_me() {
     use da_core::lot::Settings;
@@ -221,7 +221,7 @@ fn lists_take_hidden_tabs_from_the_shell_me() {
                "place": {"shareDir": share, "shared": ["access_permissions", "tab_access"], "data": d.join("data"),
                          "defaults": d.join("defaults"), "cache": d.join("cache"), "presence": ""}})
     };
-    // Python が自分の me から作った値（窓の me と違う形にしておく）
+    // 前の版が自分の me から作った材料の値（窓の me と違う形にしておく）
     let python_lists = json!({"hidden": ["wip"], "sources": [], "work": {"canEditShifts": true, "rows": []}});
     let lot = Lot::new(d.join("cache"));
     let s = Settings::from_json(&json!({"lists": python_lists, "access": access("u1")}));
@@ -231,18 +231,18 @@ fn lists_take_hidden_tabs_from_the_shell_me() {
     assert_eq!(v["sources"], json!([]), "ほかの材料は Python の答えのまま");
     let boss = lot.lists_of(&Settings::from_json(&json!({"lists": python_lists, "access": access("boss")}))).unwrap();
     assert_eq!((boss["hidden"].clone(), boss["work"]["canEditShifts"].clone()), (json!([]), json!(true)), "開発者は全部のタブ・直せる");
-    // 材料が無く、Python が決めた値がある（窓が権限を受け持たない前の版の Python）: その値のまま
+    // 材料に権限の元が無く、決めた値がある（窓が権限を受け持たない前の版の形）: その値のまま
     assert_eq!(lot.lists_of(&Settings::from_json(&json!({"lists": python_lists}))), Some(python_lists.clone()));
-    // 材料が無く、Python も決めていない（権限を受け持つ窓と組んだ Python が置き場を読めなかった）: 窓は答えず 答えない（製品では 503）
+    // 材料に権限の元が無く、値も決めていない（置き場を読めなかった形）: 窓は答えない（製品では 503）
     let undecided = json!({"hidden": null, "sources": [], "work": {"canEditShifts": null, "rows": []}});
     assert_eq!(lot.lists_of(&Settings::from_json(&json!({"lists": undecided}))), None, "null を「出さないタブ無し」と読まない");
-    // 共有が壊れていて写しも壊れている（Python も me を決められない形。共有だけが壊れていれば写し・同梱で読む）
+    // 共有が壊れていて写しも壊れている（me を決められない形。共有だけが壊れていれば写し・同梱で読む）
     std::fs::write(share.join("access_permissions.json"), "{").unwrap();
     std::fs::create_dir_all(d.join("cache")).unwrap();
     std::fs::write(d.join("cache").join("access_permissions.json"), "[").unwrap();
     let broken = Lot::new(d.join("cache2"));
-    // 版 3.118.0 の作った後の採点の割れ 1: 窓が me を決められないときは、3.117.3 の Python（routes/lotlist の me の except・can_write の except）と
-    // 同じく出さないタブ無し・勤務体系は直せない、で続ける（前は None で Python に任せ、製品では 503 になった）
+    // 版 3.118.0 の作った後の採点の割れ 1: 窓が me を決められないときは、3.117.3 と同じく（me を読めないときの形）
+    // 出さないタブ無し・勤務体系は直せない、で続ける（前は None を返し、製品では 503 になった）
     assert_eq!(
         broken.lists_of(&Settings::from_json(&json!({"lists": undecided, "access": access("u1")}))),
         Some(json!({"hidden": [], "sources": [], "work": {"canEditShifts": false, "rows": []}})),

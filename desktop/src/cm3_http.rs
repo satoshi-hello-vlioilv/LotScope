@@ -1,13 +1,13 @@
-//! CM3 への問い合わせ（版 3.96.0。Python の cm3_schedule.fetch_raw〈urllib.request・ProxyHandler({})〉を std の TcpStream で写した）。
+//! CM3 への問い合わせ（版 3.96.0。前の版と同じ問い合わせ〈urllib.request・ProxyHandler({}) の形〉を std の TcpStream で組む）。
 //!
 //! 送る物は urllib と同じ: 要求の行と見出しの並び（Accept-Encoding: identity・Content-Length・Host・User-Agent・Accept・Content-Type・
 //! Origin・Referer・Connection: close）と本文（json.dumps(…, ensure_ascii=False) の UTF-8）。受ける物は http.client と同じ:
 //! HTTP/1.0 と 1.1・Content-Length・chunked・閉じるまで・100 Continue を飛ばす。30x は urllib の HTTPRedirectHandler と同じ
 //! （POST の 301・302・303 は本文なしの GET、307・308 は HTTP の誤り。同じ URL は 4 回・全部で 10 回まで）。timeout は 1 回の接続・
-//! 読み・書きごと（合計ではない）。誤りの字は Python の言葉（接続の timeout は「CM3に接続できません: timed out」、読みの timeout は
-//! 「CM3の応答がタイムアウトしました」、OS の誤りは Python の OSError の str の形〈Linux は [Errno n] 理由、Windows は [WinError n] 文〉）。
+//! 読み・書きごと（合計ではない）。誤りの字は前の版と同じ言葉（接続の timeout は「CM3に接続できません: timed out」、読みの timeout は
+//! 「CM3の応答がタイムアウトしました」、OS の誤りは OSError の str の形〈Linux は [Errno n] 理由、Windows は [WinError n] 文〉）。
 //!
-//! 窓が取れない設定（ftp など・URL に空白や ASCII でない字）と、Python が落ちる答え
+//! 窓が取れない設定（ftp など・URL に空白や ASCII でない字）と、前の版が落ちた答え
 //! （壊れた状態の行・途中で切れた本文・壊れた chunked）は Fail::Unreadable（cm3::windowed が窓の言葉の失敗にする）。
 //!
 //! 版 3.117.1（段 ③-6）: スケジュールは https（native-tls。Linux は OpenSSL・Windows は schannel と OS の証明書の置き場）とシステムのプロキシ
@@ -48,7 +48,7 @@ fn net(kind: Kind, detail: String, legacy: Fail) -> X {
     X::N { kind, detail, legacy }
 }
 
-/// urllib の User-Agent（Python-urllib/<版>。製品の Python と同じ版の字）
+/// urllib の User-Agent（前の版と同じ字: 前の版の中身〈Python 3.13〉の urllib が送った字）
 pub const USER_AGENT: &str = "Python-urllib/3.13";
 const MAXLINE: usize = 65536;
 
@@ -64,7 +64,7 @@ fn timeout_err() -> Fail {
     Fail::Cm3("予定の元の応答がタイムアウトしました".into())
 }
 
-/// Python の str(OSError)
+/// OS の誤りの字（前の版と同じ。str(OSError) の形）
 pub fn os_text(e: &std::io::Error) -> String {
     use std::io::ErrorKind::*;
     if matches!(e.kind(), TimedOut | WouldBlock) {
@@ -124,7 +124,7 @@ fn full_text(e: &std::io::Error) -> String {
     e.to_string()
 }
 
-/// getaddrinfo の誤り（Python の socket.gaierror の str）
+/// getaddrinfo の誤り（前の版と同じ字。socket.gaierror の str の形）
 fn gai_text(e: &std::io::Error) -> String {
     if cfg!(windows) {
         if let Some(n) = e.raw_os_error() {
@@ -133,7 +133,7 @@ fn gai_text(e: &std::io::Error) -> String {
     }
     let s = e.to_string();
     let msg = s.strip_prefix("failed to lookup address information: ").unwrap_or(&s);
-    // glibc の gai_strerror → EAI_* の番号（Python は [Errno 番号] 文）
+    // glibc の gai_strerror → EAI_* の番号（前の版の字は [Errno 番号] 文）
     let code = match msg {
         "Bad value for ai_flags" => Some(-1),
         "Name or service not known" => Some(-2),
@@ -277,7 +277,7 @@ impl Resp {
     }
 }
 
-/// Python の str.split(None, 2)（空白は Python の isspace。latin-1 で読んだ字）
+/// str.split(None, 2) の決まり（空白は str.isspace の範囲。latin-1 で読んだ字）
 fn split3(line: &str) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     let mut rest = line;
@@ -336,7 +336,7 @@ struct Conn<S: Read> {
 }
 
 impl<S: Read> Conn<S> {
-    /// 1 行（\n まで）。長すぎれば Python は LineTooLong で落ちる
+    /// 1 行（\n まで）。長すぎれば読めない答え（前の版が落ちた形）
     fn line(&mut self) -> H<Vec<u8>> {
         let mut buf = vec![];
         let n = (&mut self.r).take((MAXLINE + 1) as u64).read_until(b'\n', &mut buf).map_err(read_err)?;
@@ -487,7 +487,7 @@ fn tls_err(e: &native_tls::Error) -> X {
         src = s.source();
     }
     let text = e.to_string();
-    // 握手の途中で相手が閉じた（OpenSSL の「unexpected eof while reading」・schannel の「unexpected EOF during handshake」。Python は
+    // 握手の途中で相手が閉じた（OpenSSL の「unexpected eof while reading」・schannel の「unexpected EOF during handshake」。前の版は
     // ssl.SSLEOFError）: 直ならそのほか、プロキシ越しなら「その先で切れました」（印 TLS_EOF を once が見る）
     if text.to_lowercase().contains("unexpected eof") {
         return net(Kind::TlsOther, TLS_EOF.into(), connect_err(text));
@@ -516,7 +516,7 @@ fn tls_connector() -> H<&'static native_tls::TlsConnector> {
 /// つないで、要求を送れる流れにする（プロキシ越しの https は CONNECT で中継してから TLS）。
 /// プロキシへの TCP がつながる前の OS の誤り・名前を引けないは「プロキシに届きません」（ProxyUnreachable）、CONNECT の答えが読めない
 /// （状態の行・見出しの行が長い・見出しが 100 を超える）は「プロキシの答えを読めません」（ProxyBad）。つながった後の OS の誤りは
-/// [`once`] が「その先で切れました」（ProxyCut）にする（版 3.117.1 の作った後の直し・割れ 5・7。Python は cm3_schedule の _Hop）
+/// [`once`] が「その先で切れました」（ProxyCut）にする（版 3.117.1 の作った後の直し・割れ 5・7）
 fn open(t: &Target, route: &Route, timeout: Duration) -> H<Stream> {
     let tcp = match route {
         Route::Direct => connect(&t.host, t.port, timeout)?,
@@ -542,7 +542,7 @@ fn open(t: &Target, route: &Route, timeout: Duration) -> H<Stream> {
             Route::Proxy(hp) => hp.clone(),
             Route::Direct => String::new(),
         };
-        // 読めない答え（Python の _tunnel は http.client の HTTPException）は ProxyBad。中継の答えを読む前の timeout も、ほかの所と同じ時間切れ
+        // 読めない答えは ProxyBad。中継の答えを読む前の timeout も、ほかの所と同じ時間切れ
         let bad = |e: X| match e {
             X::F(Fail::Unreadable(why)) => net(Kind::ProxyBad, hp.clone(), Fail::Unreadable(why)),
             X::N { kind: Kind::Timeout, legacy, .. } => net(Kind::Timeout, String::new(), legacy),
@@ -566,7 +566,7 @@ fn open(t: &Target, route: &Route, timeout: Duration) -> H<Stream> {
     }
 }
 
-/// 1 回の問い合わせ（30x はたどらない）。read_body: 2xx・たどる 30x の本文を読むか（確かめるは読まない: Python の urlopen も読まない）。
+/// 1 回の問い合わせ（30x はたどらない）。read_body: 2xx・たどる 30x の本文を読むか（確かめるは読まない: 前の版も読まない）。
 /// プロキシ越しで、プロキシへの TCP がつながった後の OS の誤り（CONNECT の 200 の後・要求を送った後に切れた・答えずに閉じた）と、
 /// TLS の握手の途中で相手が閉じた形（CONNECT の 200 の後にすぐ閉じる）は ProxyCut
 fn once(
@@ -700,7 +700,7 @@ fn headers_for(t: &Target, post: Option<&[u8]>, base: &str) -> Vec<(String, Stri
 const INF_MSG: &str = "The HTTP server returned a redirect error that would lead to an infinite loop.\nThe last 30x error message was:\n";
 
 /// 30x の行き先（urllib の HTTPRedirectHandler.redirect_request と同じ: 版 3.118.0 の作った後の採点の割れ 2 から、相対の行き先・. と .. の段・
-/// 空白や ASCII でない字の行き先も窓が組む〈前は Python に任せた〉）。見出しは latin-1 で読んだ字（1 字 1 バイト）なので、quote(newurl,
+/// 空白や ASCII でない字の行き先も窓が組む〈前は窓が取らなかった〉）。見出しは latin-1 で読んだ字（1 字 1 バイト）なので、quote(newurl,
 /// encoding="iso-8859-1", safe=string.punctuation) は「印字できる ASCII でない字を %XX」と同じ。そのあと urljoin(いまの URL, newurl)。
 /// https: https の行き先もたどるか
 fn redirect_url(cur: &Target, loc: &str, https: bool) -> H<String> {
@@ -719,6 +719,7 @@ fn redirect_url(cur: &Target, loc: &str, https: bool) -> H<String> {
 }
 
 /// 30x の行き先を組む（いまの URL base と見出しの Location の字 loc。試験と事例の表 cm3_net_cases.json の joins）。組めなければ None
+#[cfg(any(test, feature = "testing"))]
 pub fn join_location(base: &str, loc: &str) -> Option<String> {
     redirect_url(&target_with(base, true).ok()?, loc, true).ok()
 }
@@ -772,7 +773,7 @@ fn url_unsplit(scheme: &str, netloc: Option<&str>, path: &str, query: Option<&st
     url
 }
 
-/// urllib.parse.urljoin(いまの URL, url)（Python 3.13: 種類が違えば url のまま・名前があれば url のまま〈. の段も畳まない〉・相対の道は
+/// urllib.parse.urljoin(いまの URL, url)（前の版と同じ: 種類が違えば url のまま・名前があれば url のまま〈. の段も畳まない〉・相対の道は
 /// いまの道の段に足して . と .. を畳む）
 fn url_join(cur: &Target, url: &str) -> String {
     let bscheme = cur.scheme();
@@ -844,7 +845,7 @@ pub struct Via {
     pub proxy: Option<String>,
 }
 
-/// 行き先ごとのつなぐ先（Python の ProxyHandler: 30x のたびに行き先の名前で決め直す）
+/// 行き先ごとのつなぐ先（30x のたびに行き先の名前で決め直す。前の版と同じ）
 fn route_of(t: &Target, n: &Net, proxies: &[(String, String)]) -> H<Route> {
     let Some(sys) = &n.proxy else { return Ok(Route::Direct) };
     let host = t.netloc.clone();
@@ -912,11 +913,11 @@ pub fn get_once(url: &str, timeout: Duration) -> R<Resp> {
     legacy(once(&t, &Route::Direct, "GET", &h, None, timeout, true))
 }
 
-/// 確かめるの言葉（Python の cm3_schedule.REACH_NOT_HTTP・REACH_UNKNOWN）
+/// 確かめるの言葉（前の版と同じ言葉）
 pub const REACH_NOT_HTTP: &str = "予定の元の URL は http:// か https:// で始めてください。";
 pub const REACH_UNKNOWN: &str = "予定の元に届きません（社外・VPN 未接続・場所の間違い）。";
 
-/// CM3 に届くか（参照先・データ元の「確かめる」。版 3.117.1 の作った後の直し・割れ 2。Python の cm3_schedule.reach と同じ）: スケジュールを
+/// CM3 に届くか（参照先・データ元の「確かめる」。版 3.117.1 の作った後の直し・割れ 2）: スケジュールを
 /// 取る道と同じ取り手（https・システムのプロキシ・届かない言葉）で GET を 1 回（30x はたどらない・本文は読まない）。HTTP の答えが返れば
 /// 届いている（プロキシの答え 407・502・503・504 は届いていない: lotdsp::rules::reached_status）。Err は届かない言葉。
 /// 前は LotDsp の get_once（プロキシを通さない http だけ）で、https の CM3 にいつも「届きません」と言った
@@ -956,7 +957,7 @@ type Heads<'a> = &'a dyn Fn(&Target, Option<&[u8]>) -> Vec<(String, String)>;
 /// https: https の URL も取るか。via: 最初の問い合わせの道を書く
 fn follow(url: &str, body: &[u8], timeout: Duration, heads: Heads, https: bool, n: &Net, via: &mut Option<Via>) -> H<Resp> {
     let mut t = target_with(url, https)?;
-    // getproxies は opener を作るときに 1 回（Python の build_opener）
+    // getproxies は opener を作るときに 1 回（前の版と同じ）
     let proxies = n.proxy.as_ref().map(System::proxies).unwrap_or_default();
     let mut method = "POST";
     let mut visited: Vec<(String, u32)> = vec![];

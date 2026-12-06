@@ -1,17 +1,17 @@
 //! 転写距離・ピッチ計算（版 3.72.0。順 6 の 1 段目。前の版の calculator・前の版の equipment_names を写した物）。
 //! POST /api/calculate と POST /api/equipment/inspection を窓が答える（Lot::calc_route）。
 //!
-//! Python と同じ答え（同じビットの数）にするための決まり:
-//! - 式の順は Python と同じに書く（浮動小数の足し算・掛け算は順で答えが変わる）。2 乗は `(x)**2` が C の pow を呼ぶので、
+//! 前の版と同じ答え（同じビットの数）にするための決まり:
+//! - 式の順は前の版と同じに書く（浮動小数の足し算・掛け算は順で答えが変わる）。2 乗は前の版の `(x)**2` と同じく C の pow なので、
 //!   畳まれない pow（`pow2`。定数の 2 を畳むと x*x になり、1 ulp 違うことがある）を使う
-//! - Python で int の 0 を返す所（厚さ 0 の工程の長さ・転写距離・ピッチなど）は整数の 0 のまま返す
-//! - Python が例外で答える形（工程の鍵が無い・設備名が字でない・found_equipment が整数に読めない・遡る途中の設備名が null など）は、
-//!   Python と同じ順で最初に出る例外の種類と言葉（error_message）で 400 を答える（版 3.116.0。前は Python に任せた）。値を読む順は
-//!   Python の行の順のまま書く
-//! - 答えに NaN・inf が出る形は、その値を null にして答える（Python の web.dumps の _finite と同じ。計算の途中は NaN のまま持つ）
+//! - 前の版が整数の 0 を返す所（厚さ 0 の工程の長さ・転写距離・ピッチなど）は整数の 0 のまま返す
+//! - 誤りで答える形（工程の鍵が無い・設備名が字でない・found_equipment が整数に読めない・遡る途中の設備名が null など）は、
+//!   前の版と同じ順で最初に出る例外の種類（type の欄。Python の例外の名）と言葉（error_message）で 400 を答える（版 3.116.0）。
+//!   値を読む順は前の版の行の順のまま書く
+//! - 答えに NaN・inf が出る形は、その値を null にして答える（前の版の答えと同じ。計算の途中は NaN のまま持つ）
 //! - i64・u64 に入らない整数（番号・発見設備）は桁のまま読む（held::body_value・pyfmt::PyInt）
 //!
-//! Python との違い: マスタは置き場の共有のファイルを直に読む（Python は写しを読み、取り直す間隔だけ古いことがある）。
+//! 前の版との違い: マスタは置き場の共有のファイルを直に読む（前の版は写しを読み、取り直す間隔だけ古いことがあった）。
 
 use crate::pyfmt::{self, PyInt};
 use crate::pyjson::J;
@@ -23,8 +23,8 @@ use unicode_normalization::UnicodeNormalization;
 
 type Row = Map<String, Value>;
 
-/// Python が例外で答える形（Py: 例外のクラスの名前と str(e)。道は error_message の言葉と type の欄で 400 を答える）か、
-/// 窓が答えない形（Hand: 起こらないはずの内の形だけ）。版 3.116.0: 前は例外の形をみな任せた
+/// 誤りで答える形（Py: 例外のクラスの名前〈Python の例外の名〉と str(e)。道は error_message の言葉と type の欄で 400 を答える）か、
+/// 窓が答えない形（Hand: 起こらないはずの内の形だけ）。版 3.116.0 から
 #[derive(Debug, Clone, PartialEq)]
 pub enum Stop {
     Py(&'static str, String),
@@ -33,7 +33,7 @@ pub enum Stop {
 
 type R<T> = Result<T, Stop>;
 
-/// Python の型の名前（例外の文に出る）
+/// 型の名前（例外の文に出る。Python の型の名）
 fn type_name(v: &Value) -> &'static str {
     match v {
         Value::Null => "NoneType",
@@ -75,7 +75,7 @@ fn item<'a>(p: &'a Row, k: &str) -> R<&'a Value> {
     p.get(k).ok_or_else(|| key_err(k))
 }
 
-/// Python の dict(p)（工程の 1 つ）: 表はそのまま・並びは 2 つ組の並び・空の字は空の表。ほかは Python と同じ例外。
+/// dict(p) と同じ読み方（工程の 1 つ）: 表はそのまま・並びは 2 つ組の並び・空の字は空の表。ほかは前の版と同じ例外。
 /// 鍵が字でない組（数・真偽・null の鍵）は、計算が引く鍵（字）に当たらないので外し、あったことを mixed に記す: 計算が最後まで進むと、
 /// 答えを書くとき（web.dumps の sort_keys）に字の鍵と比べられず TypeError になる（calculate の終わりで答える）
 fn py_dict(p: &Value, mixed: &mut bool) -> R<Row> {
@@ -137,8 +137,8 @@ fn py_processes(v: &Value, mixed: &mut bool) -> R<Vec<Row>> {
     }
 }
 
-/// 2 乗（C の pow。Python の `x ** 2` と同じビット。利用者の決め 2026-11-18: 掛け算に替えない）。有限の数の 2 乗があふれると
-/// Python は OverflowError（C の pow の ERANGE）
+/// 2 乗（C の pow。前の版の `x ** 2` と同じビット。利用者の決め 2026-11-18: 掛け算に替えない）。有限の数の 2 乗があふれると
+/// OverflowError（C の pow の ERANGE。前の版と同じ）
 fn pow2(x: f64) -> R<f64> {
     let y = x.powf(std::hint::black_box(2.0));
     if y.is_infinite() && x.is_finite() {
@@ -147,7 +147,7 @@ fn pow2(x: f64) -> R<f64> {
     Ok(y)
 }
 
-/// Python の float(v)（読めなければ None。calculator.num の default を呼ぶ側が決める）。num が受けるのは TypeError・ValueError だけで、
+/// float(v) と同じ読み方（読めなければ None。既定の値は呼ぶ側が決める）。num が受けるのは TypeError・ValueError だけで、
 /// f64 に入らない大きな整数（本文の 400 桁の数）の OverflowError はそのまま出る
 fn num(v: Option<&Value>) -> R<Option<f64>> {
     let Some(v) = v else { return Ok(None) };
@@ -170,13 +170,13 @@ fn n0(v: Option<&Value>) -> R<f64> {
     Ok(num(v)?.unwrap_or(0.0))
 }
 
-/// Python の max(x, 1)（x が 1 より大きくなければ 1。NaN は NaN のまま）
+/// max(x, 1)（x が 1 より大きくなければ 1。NaN は NaN のまま。前の版と同じ）
 fn at_least_1(v: Option<&Value>) -> R<f64> {
     let x = num(v)?.unwrap_or(1.0);
     Ok(if 1.0 > x { 1.0 } else { x })
 }
 
-/// `(v or "").strip()`。字でない真の値は Python では AttributeError
+/// `(v or "").strip()`。字でない真の値は AttributeError（前の版と同じ）
 fn sstrip(v: Option<&Value>) -> R<String> {
     match v {
         None => Ok(String::new()),
@@ -194,7 +194,7 @@ fn text(v: Option<&Value>) -> String {
     }
 }
 
-/// Python の int(v)（数は切り捨て・字は int(字)・真偽は 0/1・大きな数は桁のまま）。読めなければ Python と同じ例外
+/// int(v) と同じ読み方（数は切り捨て・字は int(字)・真偽は 0/1・大きな数は桁のまま）。読めなければ前の版と同じ例外
 fn py_int_value(v: &Value) -> R<PyInt> {
     pyfmt::py_int_of(v.into()).map_err(|e| {
         let ty = if e.starts_with("int() argument") {
@@ -208,13 +208,13 @@ fn py_int_value(v: &Value) -> R<PyInt> {
     })
 }
 
-/// Python の真偽（数の値）
+/// 値の真偽（数の値。前の版と同じ決まり）
 fn truthy_f(v: &Value) -> bool {
     truthy(v)
 }
 
 /// 答えの中の小数。数でない値（NaN・Infinity）は持っている値の印（src/held.rs）にして計算を続け、答えの字は null になる
-/// （Python の web.dumps の _finite と held::reply_bytes が同じ。版 3.116.0: 前は Python に任せた）
+/// （held::reply_bytes が書く。前の版の答えと同じ。版 3.116.0）
 fn fl(x: f64) -> Value {
     if x.is_finite() {
         json!(x)
@@ -270,7 +270,7 @@ fn is_wild(p: &str) -> bool {
     p.contains('*') || p.contains('?')
 }
 
-/// * は何文字でも・? は 1 文字（Python の re の . と同じく改行には当たらない。比べる名前に改行は無い）
+/// * は何文字でも・? は 1 文字（正規表現の . と同じく改行には当たらない。比べる名前に改行は無い）
 fn wild_match(p: &[char], s: &[char]) -> bool {
     let (mut pi, mut si, mut star, mut mark) = (0usize, 0usize, None::<usize>, 0usize);
     while si < s.len() {
@@ -305,7 +305,7 @@ pub(crate) fn equipment_check(rows: &[Value], data: &Row, self_id: Option<&crate
     let pats = parse_patterns(data.get(FIELD));
     let others: Vec<&Row> =
         rows.iter().filter_map(Value::as_object).filter(|r| !crate::master_rows::is_self(&Value::Object((*r).clone()), self_id)).collect();
-    // Python の f 文字列の {r.get('設備名')}（無ければ None）
+    // 言葉に出す設備名（無ければ None。前の版と同じ字）
     let shown = |r: &Row| r.get("設備名").map(py_str).unwrap_or_else(|| "None".into());
     for p in &pats {
         let pc: Vec<char> = p.chars().collect();
@@ -372,7 +372,7 @@ impl<'a> Resolver<'a> {
         self.how_norm(k).map(|x| x.0)
     }
 
-    /// (行の番号, どう当たったか, 当たった書き方)。Python の resolve の (行, how, pattern)
+    /// (行の番号, どう当たったか, 当たった書き方)
     fn how_norm(&self, k: &str) -> Option<(usize, &'static str, String)> {
         if k.is_empty() {
             return None;
@@ -396,7 +396,7 @@ impl<'a> Resolver<'a> {
         self.resolve_norm(&norm_str(name))
     }
 
-    /// 代表の設備名（当たらなければ元の名前のまま）。当たった行の設備名が字でなければ Python と同じ AttributeError
+    /// 代表の設備名（当たらなければ元の名前のまま）。当たった行の設備名が字でなければ AttributeError（前の版と同じ）
     fn canonical(&self, name: &str) -> R<String> {
         match self.resolve(name) {
             Some(i) => sstrip(self.rows[i].get("設備名")),
@@ -413,7 +413,7 @@ impl<'a> Resolver<'a> {
 }
 
 /// 計算が読むマスタ（設備マスタ・ロールマスタ。読むときの形をそろえた物）。読めないマスタ（壊れた字・空・rows が並びでない）は、
-/// 読めない理由の言葉のまま持ち、Python と同じく「計算がそのマスタを読む所」まで進んでから答える（版 3.116.0 の作った後の直し:
+/// 読めない理由の言葉のまま持ち、前の版と同じく「計算がそのマスタを読む所」まで進んでから答える（版 3.116.0 の作った後の直し:
 /// 前は窓が答えず任せた。計算は 400・type MasterUnreadable、検査計は 503・kind master_unreadable。ロールマスタだけ読めないときの
 /// 検査計は答える）
 pub struct Masters {
@@ -455,7 +455,7 @@ impl Masters {
         self.rolls.as_deref().map_err(|e| unreadable(e))
     }
 
-    /// 設備名 → {rewind, line_direction}（equipment_map。字でない値は Python と同じ AttributeError）
+    /// 設備名 → {rewind, line_direction}（equipment_map。字でない値は AttributeError。前の版と同じ）
     fn equipment_map(&self) -> R<HashMap<String, (String, String)>> {
         let mut out = HashMap::new();
         for r in self.equipment()? {
@@ -489,7 +489,7 @@ fn direction(v: Option<&Value>) -> R<String> {
     Ok(if v == "上" || v == "下" { v } else { String::new() })
 }
 
-/// 設定の calculation（Python の self.settings.get("calculation", {})）。表でなければ、最初に .get を呼ぶ所で AttributeError
+/// 設定の calculation（無ければ空の表）。表でなければ、最初に .get を呼ぶ所で AttributeError（前の版と同じ）
 struct Calc<'a> {
     cfg: &'a Value,
 }
@@ -556,7 +556,7 @@ impl Calc<'_> {
         }
     }
 
-    /// 前工程との重量差から、この工程で取った後オフの長さ（m）。減っていなければ None（_end_back_m。鍵を読む順も Python と同じ）
+    /// 前工程との重量差から、この工程で取った後オフの長さ（m）。減っていなければ None（_end_back_m。鍵を読む順も前の版と同じ）
     fn end_back_m(p: &Row, prev: Option<&Row>, density: f64) -> R<Option<f64>> {
         let Some(prev) = prev else { return Ok(None) };
         let t = n0(Some(item(p, "thickness")?))?;
@@ -573,7 +573,7 @@ impl Calc<'_> {
         }
         let split = at_least_1(p.get("design_split"))?;
         let vs = at_least_1(p.get("vertical_split"))?;
-        // 板幅・板厚・比重は各々 0 でなくても、掛けた数が 0 に潰れることがある（5e-324 × 1e-05 など）。Python の float の割り算は
+        // 板幅・板厚・比重は各々 0 でなくても、掛けた数が 0 に潰れることがある（5e-324 × 1e-05 など）。前の版の割り算は
         // ZeroDivisionError（版 3.116.0 の作った後の直し: 前は窓が inf → null で 200 を答えた）。ほかの割り算は、割る数そのものを
         // 0 でないと確かめてから割る（after_length は積で確かめる・厚さ・発見の厚さ・1 周）ので、ここだけ
         if w * t * density == 0.0 {
@@ -595,8 +595,8 @@ fn int0() -> Value {
 }
 
 /// ロットと入力 → 工程ごとの値・仮の発生設備ごとのたどり直し・最も確からしい発生設備（Calculator.calculate）。
-/// cfg は設定の calculation。Python が例外で答える形は、Python と同じ順で最初に出る例外（Stop::Py）。値を読む順・鍵を引く順は
-/// Python の行の順のまま書く（誤りが 2 つある本文で、どちらが先に出るかが同じになるように。版 3.116.0）
+/// cfg は設定の calculation。誤りで答える形は、前の版と同じ順で最初に出る例外（Stop::Py）。値を読む順・鍵を引く順は
+/// 前の版の行の順のまま書く（誤りが 2 つある本文で、どちらが先に出るかが同じになるように。版 3.116.0）
 pub fn calculate(cfg: &Value, m: &Masters, lot: &Value, inputs: &Value) -> R<Value> {
     let c = Calc { cfg };
     let mut mixed = false;
@@ -691,9 +691,9 @@ pub fn calculate(cfg: &Value, m: &Masters, lot: &Value, inputs: &Value) -> R<Val
         p.insert("inner_diameter_source".into(), json!(if input_d { "input" } else { "auto" }));
         p.insert("inner_diameter_mm".into(), fl(inner_d));
         let front = off_hint(&ps[i], "off_front_m", "off_front_thickness_mm", t, r)?;
-        // 後オフの合計は直した後の off_back_m で数える（Python も p["off_back_m"] を直してから数える）
+        // 後オフの合計は直した後の off_back_m で数える（前の版と同じ）
         let back = off_hint(&ps[i], "off_back_m", "off_back_thickness_mm", t, r)?;
-        // 焼鈍（AN）の工程は番号を読まない（Python の `1 if eq.startswith("AN") else (2 if int(p["no"]) == found_no else 0)`）
+        // 焼鈍（AN）の工程は番号を読まない（AN は 1・ほかは番号が発見の番号なら 2、違えば 0。前の版と同じ）
         let flag = if eq.starts_with("AN") {
             1
         } else if no_of(&ps[i])? == found_no {
@@ -815,7 +815,7 @@ pub fn calculate(cfg: &Value, m: &Masters, lot: &Value, inputs: &Value) -> R<Val
         p.insert("transfer_match".into(), matched);
     }
 
-    // 仮の発生設備ごとのたどり直し（_origins）。鍵は str(no)。同じ鍵は後の値・最初の位置（Python の dict）
+    // 仮の発生設備ごとのたどり直し（_origins）。鍵は str(no)。同じ鍵は後の値・最初の位置（前の版と同じ）
     let mut origins: Vec<(String, Value)> = vec![];
     for (k, &xi) in included.iter().enumerate() {
         let x = &ps[xi];
@@ -992,7 +992,7 @@ fn candidates(eq: &str, dia_in: f64, dia_out: f64, rolls: &[Row], tol: f64, res:
 // ---------------------------------------------------------------- 道
 
 /// POST /api/calculate・POST /api/equipment/inspection の本文 → 答え。本文の形（読めない・NaN・表でない）は本文の門（body::gate）が
-/// 先に断る。Python が例外で答える形は、同じ言葉（error_message）と type の欄で 400（版 3.116.0。前は Python に任せた）。
+/// 先に断る。誤りで答える形は、前の版と同じ言葉（error_message）と type の欄で 400（版 3.116.0）。
 /// i64・u64 に入らない整数は桁のまま読む（held::body_value）。None は窓が答えない形（門を通らずに来た読めない本文・Stop::Hand）
 pub fn handle(path: &str, body: &[u8], calculation: &Value, masters: &Masters) -> Option<(u16, Value)> {
     // request.get_json(silent=True) or {}: 空・偽の値は {}。真の値で表でない本文は門が断っている（ここへ来たら答えない）
@@ -1026,7 +1026,7 @@ pub fn handle(path: &str, body: &[u8], calculation: &Value, masters: &Masters) -
             let names: Vec<String> = names.into_iter().take(100).collect();
             match masters.inspection_of(&names) {
                 Ok(v) => Some((200, json!({"inspection": v}))),
-                // 設備マスタが読めない（Python の master_call の 503）
+                // 設備マスタが読めない（503。前の版と同じ）
                 Err(e) => Some((503, json!({"error": e, "kind": "master_unreadable"}))),
             }
         }
@@ -1034,7 +1034,7 @@ pub fn handle(path: &str, body: &[u8], calculation: &Value, masters: &Masters) -
     }
 }
 
-/// 計算の誤りの言葉（版 3.115.0。Python の services/calc_errors.message と同じ決まり。事例の表 tests/fixtures/calc_error_cases.json）。
+/// 計算の誤りの言葉（版 3.115.0。前の版と同じ決まり。事例の表 tests/fixtures/calc_error_cases.json）。
 /// 例外の種類の名前と str(e) → 言葉（知らない種類は str(e) のまま）。版 3.116.0 から窓の道（handle）が使う
 pub fn error_message(type_name: &str, text: &str) -> String {
     match type_name {
@@ -1079,7 +1079,7 @@ mod tests {
 
     #[test]
     fn pow_is_not_folded() {
-        // 利用者の決め（2026 年 11 月）: 2 乗は C の pow のまま（Python の (x)**2）。掛け算 x * x に替えてはいけない
+        // 利用者の決め（2026 年 11 月）: 2 乗は C の pow のまま（前の版の (x)**2 と同じ）。掛け算 x * x に替えてはいけない
         let x = 279.834_f64;
         assert_eq!(pow2(x).unwrap().to_bits(), x.powf(std::hint::black_box(2.0)).to_bits());
         assert!(pow2(1e200).is_err(), "有限の数の 2 乗があふれたら OverflowError");
@@ -1095,7 +1095,7 @@ mod tests {
 
     #[test]
     fn a_product_that_collapses_to_zero_is_a_division_by_zero() {
-        // 各々 0 でない板幅・板厚・比重の積が 0 に潰れる: Python は ZeroDivisionError（窓も同じ誤りで答える）
+        // 各々 0 でない板幅・板厚・比重の積が 0 に潰れる: ZeroDivisionError で答える（前の版と同じ誤り）
         let p: Row = json!({"thickness": 0.8, "width": 1e-5, "weight": 6000}).as_object().unwrap().clone();
         let prev: Row = json!({"thickness": 1.3, "width": 1200, "weight": 6214}).as_object().unwrap().clone();
         assert_eq!(Calc::end_back_m(&p, Some(&prev), 5e-324), Err(Stop::Py("ZeroDivisionError", "float division by zero".into())));

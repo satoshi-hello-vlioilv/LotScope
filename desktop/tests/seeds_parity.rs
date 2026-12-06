@@ -1,5 +1,5 @@
-//! 起動の初期値を窓が当てた後のファイルを、Python（前の版の答え合わせ役 seeds の master_seeds）が当てた後と突き合わせる（版 3.110.0）。
-//! 2 つのプロセスの場面（窓と窓・窓と今の版の Python・窓と前の版の Python）は、どちらも app_seeds を読んだ直後で待ち合わせ、同じ時に当てる
+//! 起動の初期値を窓が当てた後のファイルを、焼いた表（desktop/tests/baked/seeds.json。前の版が当てた後の形）と突き合わせる（版 3.110.0）。
+//! 2 つの係の場面（窓と窓。前の版のプロセスと組む場面は版 3.119.0 で外した）は、どちらも app_seeds を読んだ直後で待ち合わせ、同じ時に当てる
 //! （採点の係が再現した、前の版で記録が seed ごとに 2 行・中身の版が空の書き込みで上がった形）。
 mod common;
 
@@ -26,7 +26,7 @@ fn mask(v: &mut Value) {
 }
 
 #[test]
-fn the_window_leaves_the_same_files_as_python() {
+fn the_window_leaves_the_same_files_as_the_baked_answers() {
     let base = common::work("seeds-parity");
     // 場面の置き場は窓が事例の表の走らせる形（run）から作る（seeds_store）ので、宣言には持たない（答え合わせ役の作業フォルダ oracle は除く）
     let mut bk = common::bake::Bake::open("seeds", &base);
@@ -135,9 +135,9 @@ fn lot_at(work: &Path, share: &Path, cfg: &str) -> da_core::lot::Lot {
 }
 
 #[test]
-fn settings_the_window_cannot_bundle_still_get_the_same_seeds_as_python() {
+fn settings_the_window_cannot_bundle_still_get_the_same_seeds_as_the_baked_answers() {
     // 作った後の採点の割れ 2: 配った設定に NaN・Infinity・i64 を超える整数があっても、窓は置き場の材料だけで当て、終わった後の共有は
-    // Python が空の共有に当てた形（答えの元の最初の場面）と同じ
+    // 焼いた表の、空の共有に当てた形（最初の場面）と同じ
     let base = common::work("seeds-cfg");
     let mut bk = common::bake::Bake::open_part("seeds", "cfg", &base);
     let oracle = bk.table_oracle();

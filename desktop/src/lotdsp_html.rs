@@ -1,21 +1,21 @@
-//! LotDsp の画面（HTML）の表を読む（版 3.98.0）。Python の lotdsp_progress.inner_tables（html.parser の HTMLParser〈convert_charrefs〉に
-//! 表を集める係を載せた物）の写し。答えは事例の表 program/tests/fixtures/lotdsp_html_cases.json（焼いた Python の修正版〈3.13.18〉の答えと、
+//! LotDsp の画面（HTML）の表を読む（版 3.98.0）。読み方は前の版と同じ（Python の html.parser の HTMLParser〈convert_charrefs〉に
+//! 表を集める係を載せた形）。答えは事例の表 program/tests/fixtures/lotdsp_html_cases.json（前の版の Python〈3.13.18〉から焼いた答えと、
 //! 独立の答え〈Chromium の DOM〉）と desktop/tests/lotdsp_cases.rs で突き合わせる。
 //!
 //! 写した決まり（CPython 3.13.18 の Lib/html/parser.py の goahead・parse_starttag・parse_endtag・parse_comment・parse_html_declaration と、
 //! 1 回の feed のあとの close。1 回の feed と close は、終わりまで読む goahead(1) を 1 回流したのと同じ答え）:
-//! - 地の字は「<」までをまとめて html.unescape（cm3::unescape。10 進の参照が 4300 桁を超えると Python は落ちる＝同じ字で断る）
+//! - 地の字は「<」までをまとめて html.unescape（cm3::unescape。10 進の参照が 4300 桁を超えると断る＝前の版と同じ字）
 //! - script・style・xmp・iframe・noembed・noframes の中は生の字、textarea・title の中は字の参照だけ読み替える、plaintext の後は全部が字
 //! - 閉じない開きタグ（引用符が閉じない属性など）・閉じない注釈・閉じない宣言は、そこから後ろを読まない
 //! - 表を集める係: script・style の中は読まない・br は空白・入れ子の表は別の表・空白は Python の \s（29 字: pyfmt::is_space）で縮める・
-//!   終わりまで閉じなかった欄も読む（版 3.98.0 で Python も直した）・空の行と、入れ子を持つ表は出さない
+//!   終わりまで閉じなかった欄も読む（版 3.98.0 から）・空の行と、入れ子を持つ表は出さない
 
 use crate::pyfmt;
 
 /// 表の 3 段（表 → 行 → 欄の字）
 pub type Tables = Vec<Vec<Vec<String>>>;
 
-/// 読めない（Python が落ちる）形: 4300 桁を超える 10 進の文字参照。字は Python の ValueError と同じ
+/// 読めない（前の版も止まる）形: 4300 桁を超える 10 進の文字参照。字は前の版の ValueError と同じ
 pub fn unescape(s: &str) -> Result<String, String> {
     // 10 進の参照の桁（先頭の 0 も数える）
     let b = s.as_bytes();
@@ -442,7 +442,7 @@ impl Parser<'_> {
     }
 }
 
-/// inner_tables(html): 入れ子を持たない表だけを、空行を除いた行で。読めない（Python が落ちる）形は Err（ValueError の字）
+/// inner_tables(html): 入れ子を持たない表だけを、空行を除いた行で。読めない（前の版も止まる）形は Err（ValueError の字）
 pub fn inner_tables(html: &str) -> Result<Tables, String> {
     let chars: Vec<char> = html.chars().collect();
     let mut c = Collector::default();

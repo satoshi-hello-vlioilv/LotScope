@@ -36,7 +36,7 @@ try {
     const big = view.width === 1728;
     const p = await app.newPage("light", view);
     const errors = []; p.on("pageerror", (e) => errors.push(e.message));
-    await walk(p, async () => {}, ["master-place"]);
+    await walk(p, async () => {}, ["master-place"], "master-place");   // 前の状態の積み重ねが要らない（版 3.147.0。頭からたどると 367 秒 → 24 秒）
     await p.waitForSelector("#mpForm .pp-open"); await sleep(1200);
     if (!big) {
       await p.click("#mpForm .pp-open"); await idle(p);

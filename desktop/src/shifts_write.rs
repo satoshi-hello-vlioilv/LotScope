@@ -1,4 +1,4 @@
-//! 勤務体系のマスタの道（版 3.75.0。7 段目の手本）。Python の `前の版の shifts` の 4 本を窓が受ける:
+//! 勤務体系のマスタの道（版 3.75.0。7 段目の手本）。4 本を窓が受ける（前の版と同じ答え）:
 //!
 //! ```text
 //! GET    /api/masters/shifts        … 一覧（区分・適用設備つき）・テンプレート・選べる設備・この PC が書けるか
@@ -7,13 +7,13 @@
 //! DELETE /api/masters/shifts/<id>   … 消す（一覧。?rev= は開いたときの行の版）
 //! ```
 //!
-//! 決まりは Python と同じ（評価関数: tests/shifts_parity.rs ← 焼いた表 desktop/tests/baked（前の版の答え合わせ役 shifts））:
+//! 決まりは前の版と同じ（評価関数: tests/shifts_parity.rs ← 焼いた表 desktop/tests/baked（前の版の答え合わせ役 shifts））:
 //! - 本文の読み方（services/shifts.clean_row・clean_segments。名称・適用設備・区分〈JSON の字は json.dumps(separators=(',',':')) と同じ〉・表示順・備考）
 //! - 行の書き方は共通の型（src/master_rows.rs。SPECS["shift_patterns"]: 名称は 1 つずつ）。表示順の無い行は最後（row_order.next_order と同じ）
-//! - 数の読み方は pyfmt（tests/fixtures/pynum_cases.json で Python と突き合わせた 1 つの表）
+//! - 数の読み方は pyfmt（前の版の数の読み方を焼いた事例の表 tests/fixtures/pynum_cases.json と突き合わせる）
 //!
-//! 窓が答えない（製品では 503）形: 読めない本文・表でない本文（Python は Flask の 400〈本文の形〉か例外）・
-//! 項目が並び・表のとき（Python の str() の書き方〈[1, 2]〉が要る）・i64 に入らない数・版の番号に 10 進でない数の字があるとき。
+//! 窓が答えない（製品では 503）形: 読めない本文・表でない本文（前の版は Flask の 400〈本文の形〉か例外）・
+//! 項目が並び・表のとき（str() の書き方〈[1, 2]〉が要る）・i64 に入らない数・版の番号に 10 進でない数の字があるとき。
 
 use crate::access::{master_edit_can, master_scope};
 use crate::master_rows::{base_rev, no_check, Spec};
@@ -37,14 +37,14 @@ pub enum Route {
     Delete(PyInt),
 }
 
-/// 窓が受ける道か（Python の <int:item_id> は数字だけ）
+/// 窓が受ける道か（<int:item_id> は数字だけ）
 pub fn route_of(method: &str, path: &str) -> Option<Route> {
     match (method, path) {
         ("GET", "/api/masters/shifts") => Some(Route::List),
         ("POST", "/api/masters/shifts") => Some(Route::Create),
         (m @ ("PUT" | "DELETE"), p) => {
             let id = p.strip_prefix("/api/masters/shifts/")?;
-            // Python の <int:…>（\d+: 全角・アラビア文字などの数字も）。i64 に入らない id は 答えない（製品では 503）（版 3.104.0）
+            // <int:…> の道（\d+: 全角・アラビア文字などの数字も。前の版と同じ）。i64 に入らない id は 答えない（製品では 503）（版 3.104.0）
             let id = crate::pyfmt::path_int(id)?;
             Some(if m == "PUT" { Route::Update(id) } else { Route::Delete(id) })
         }
@@ -66,7 +66,7 @@ fn of_master(e: MasterError) -> Answer {
     }
 }
 
-/// Python の str(v or "")（偽の値は空）
+/// str(v or "")（偽の値は空）
 fn s_or(v: Option<&Value>) -> String {
     v.filter(|x| truthy(x)).map(py_str).unwrap_or_default()
 }
@@ -75,7 +75,7 @@ fn cut(s: &str, n: usize) -> String {
     s.chars().take(n).collect()
 }
 
-/// 値が並び・表（Python の str() が [1, 2] の形になる）か、i64 に入らない数（Python の int は桁のまま）か
+/// 値が並び・表（str() が [1, 2] の形になる）か、i64 に入らない数（前の版は桁のまま）か
 fn awkward(v: Option<&Value>) -> bool {
     match v {
         Some(Value::Array(_) | Value::Object(_)) => true,
@@ -89,7 +89,7 @@ fn digits_len(s: &str) -> usize {
     s.chars().filter(|c| pyfmt::digit(*c).is_some()).count()
 }
 
-/// 本文を窓が答えてよいか（読めない・表でない本文、Python の str() と書き方の違う値は 答えない（製品では 503））
+/// 本文を窓が答えてよいか（読めない・表でない本文、str() の書き方が窓と違う値は 答えない（製品では 503））
 pub fn unanswerable_body(body: &[u8]) -> bool {
     if body.iter().all(|b| b.is_ascii_whitespace()) {
         return true; // get_json(force=True) は空の本文を読めない（Flask の 400）
@@ -105,9 +105,9 @@ pub fn unanswerable_body(body: &[u8]) -> bool {
     if ["name", "note", "order", "base_rev"].iter().any(|k| awkward(o.get(*k))) {
         return true;
     }
-    // 適用設備: 表、並びの中の並び・表は Python の str() の書き方（{'a': 1}・[1, 2]）が要る（作った後の採点で見つけた）
-    // i64 に入らない整数も（Python の str() は桁のまま、窓は小数の書き方。2 回目の採点で見つけた）
-    // 1.9 のような小数は Python の str() も窓も同じ書き方なので、整数の値で i64 に入らない物だけ
+    // 適用設備: 表、並びの中の並び・表は str() の書き方（{'a': 1}・[1, 2]）が要る（作った後の採点で見つけた）
+    // i64 に入らない整数も（前の版の str() は桁のまま、窓は小数の書き方。2 回目の採点で見つけた）
+    // 1.9 のような小数は前の版の str() も窓も同じ書き方なので、整数の値で i64 に入らない物だけ
     let big = |x: &Value| {
         x.as_number()
             .is_some_and(|n| n.is_u64() && n.as_i64().is_none() || n.as_f64().is_some_and(|f| f.fract() == 0.0 && f.abs() >= 9.2e18))
@@ -118,7 +118,7 @@ pub fn unanswerable_body(body: &[u8]) -> bool {
         Some(x) if big(x) => return true,
         _ => {}
     }
-    // 区分: JSON の字で来たら中を読む（Python の json.loads は NaN・Infinity・1e400 を読む。窓が読めなければ 答えない（製品では 503））
+    // 区分: JSON の字で来たら中を読む（前の版は NaN・Infinity・1e400 も読んだ。窓が読めなければ 答えない（製品では 503））
     let parsed;
     let segs = match o.get("segments") {
         Some(Value::String(t)) if !t.is_empty() => match serde_json::from_str::<Value>(t) {
@@ -145,7 +145,7 @@ fn clean_segments(v: Option<&Value>) -> Result<String, String> {
     let parsed;
     let segs = match v {
         Some(Value::String(s)) => {
-            // Python の json.loads も読めない字（窓が読めず Python が読む NaN などは 前は Python に任せた。今は unanswerable_body で答えない）
+            // 前の版も読めない字（前の版だけが読む NaN などは unanswerable_body で答えない）
             parsed = serde_json::from_str(if s.is_empty() { "[]" } else { s }).map_err(|_| "勤務区分の形が読めません。".to_string())?;
             &parsed
         }
@@ -307,7 +307,7 @@ fn listing_of(store: &Store, me: &Value, read: &Read, rows: &[Value]) -> Value {
            "shared": store.is_shared(NAME), "revision": store.revision(NAME), "dayOffsetDefault": crate::worksum::DAYOFF_DEFAULT})
 }
 
-/// 窓が Python と同じに読める行か（版 3.75.0）。版 3.109.0 から i64 に入らない表示順も桁のまま並べる（worksum::order_int。前は任せた）。
+/// 窓が前の版と同じに読める行か（版 3.75.0）。版 3.109.0 から i64 に入らない表示順も桁のまま並べる（worksum::order_int。前は任せた）。
 /// 残るのは名称・備考の値の形（id・版・並びや表の名称・区分の NaN は版 3.107.0 から隔てる）
 fn readable(rows: &[Value]) -> bool {
     rows.iter().all(|r| ["名称", "備考"].iter().all(|k| r.get(*k).is_none_or(crate::master_rows::value_plain_or_container)))
@@ -323,7 +323,7 @@ pub fn handle(
     read: &Read,
     reread: &dyn Fn() -> Option<Read>,
 ) -> Option<Answer> {
-    // 表でない行（版 3.102.0 の作った後の採点の割れ 1）: 一覧は読める行で答えて badRows で言い、書く道は断る（Python と同じ。前は Python に任せた）。
+    // 表でない行（版 3.102.0 の作った後の採点の割れ 1）: 一覧は読める行で答えて badRows で言い、書く道は断る（前の版と同じ。前は答えなかった）。
     // 読めない行（id・版・名称の型・区分の NaN）は版 3.107.0 から隔てる（前は任せた）。i64 に入らない表示順はまだ任せる（H2）
     let bad = crate::master_rows::bad_rows(&read.shifts);
     let (all, iso) = isolate(&read.shifts);
@@ -335,7 +335,7 @@ pub fn handle(
         return Some((200, listing(store, me, read)));
     }
     // 直す・消す道は先に routes/common.base_rev が本文を silent で読む: 窓が読めない本文（NaN・1e400 など）は答えず（製品では 503）、
-    // 表でない本文（並び・字・数）は前の版の Python が body.get で落ちて 500 になり書かなかった（作った後の採点で見つけた。access_write と同じ）
+    // 表でない本文（並び・字・数）は前の版が body.get で落ちて 500 になり書かなかった（作った後の採点で見つけた。access_write と同じ）
     if matches!(route, Route::Update(_) | Route::Delete(_)) && !body.iter().all(|b| b.is_ascii_whitespace()) {
         match serde_json::from_slice::<Value>(body) {
             Err(_) => return None,
@@ -350,7 +350,7 @@ pub fn handle(
     let parsed: Value = serde_json::from_slice(body).ok().filter(truthy).unwrap_or(json!({}));
     let data = parsed.as_object().cloned().unwrap_or_default();
     let base = if matches!(route, Route::Update(_) | Route::Delete(_)) { base_rev(&parsed, query) } else { None };
-    // 書いた後は必ず窓が答える（None を返すと Python がもう一度書く）。読み直せなければ書いたことだけを知らせる
+    // 書いた後は必ず窓が答える（None は返さない）。読み直せなければ書いたことだけを知らせる
     let done = |status: u16, created: Option<Value>| -> Option<Answer> {
         let Some(now) = reread() else {
             return Some((

@@ -1,4 +1,4 @@
-//! ダッシュボードの道（版 3.82.0）。Python の 前の版の dashboard のダッシュボードの 5 本を窓が受ける:
+//! ダッシュボードの道（版 3.82.0）。次の 5 本を窓が受ける:
 //!
 //! ```text
 //! GET    /api/dashboards          … ダッシュボードの並び（自分の ID → 共通 → 共通デフォルト〈置いた物 → 組み込み〉）・いま開く標準・外した組み込み
@@ -8,15 +8,15 @@
 //! DELETE /api/dashboards/<id>     … 消す（?rev= は開いたときの行の版。無い行・ダッシュボードでない行は何もせず ok）
 //! ```
 //!
-//! 中身の確かめは版 3.81.0 の部品（src/layout_clean.rs）、行の決まりは src/preset_rows.rs。組み込みのダッシュボードは Python の BUILTIN_LAYOUTS を
-//! 焼いた表（src/dash_builtins.json。前の版の道具 dash-builtins が焼き、古い表は 前の版の試験 test_dash_builtins が止める）。
+//! 中身の確かめは版 3.81.0 の部品（src/layout_clean.rs）、行の決まりは src/preset_rows.rs。組み込みのダッシュボードは前の版の組み込みを
+//! 焼いた表（src/dash_builtins.json。版 3.119.0 から凍った答え）。
 //! 評価関数: tests/dashboards_parity.rs ← 焼いた表 desktop/tests/baked（前の版の答え合わせ役 dashboards）。
 //!
-//! Python と同じにするための決まり（版 3.82.0 の案の採点の指摘）:
-//! - 組み込みと同じ名前で自分の ID か共通デフォルトに置く行は、中身に replaces を入れる（with_builtin_replace）。Python はこのとき中身の確かめを
+//! 前の版と同じ答えにするための決まり（版 3.82.0 の案の採点の指摘）:
+//! - 組み込みと同じ名前で自分の ID か共通デフォルトに置く行は、中身に replaces を入れる（with_builtin_replace）。前の版はこのとき中身の確かめを
 //!   2〜3 回通し、通すたびに字が変わることがある（題の末尾の空白を 60 字で切った後に strip する等）・大きさも確かめ直すので、窓も同じ回数だけ通す
 //! - 中身は送った順のまま確かめる（本文を送った順の木 jsontree でも読む）
-//! - 一覧を読むとき、組み込みと同じ名前の行の中身が確かめに通らないと Python は 500（窓は答えない）
+//! - 一覧を読むとき、組み込みと同じ名前の行の中身が確かめに通らないと前の版は 500（窓は答えない）
 //! - 一覧は前の版の条件のマスタ dashboard_settings も読む（まだ無い・読めない・行が表でないときは窓は答えない）
 
 use crate::jsontree::Tree;
@@ -55,7 +55,7 @@ pub fn route_of(method: &str, path: &str) -> Option<Route> {
         ("POST", "") => Some(Route::Create),
         (m @ ("PUT" | "DELETE"), r) => {
             let id = r.strip_prefix('/')?;
-            // Python の <int:…>（\d+: 全角・アラビア文字などの数字も）。i64 に入らない id は 答えない（製品では 503）（版 3.104.0）
+            // 道の id（\d+: 全角・アラビア文字などの数字も）。i64 に入らない id は 答えない（製品では 503）（版 3.104.0）
             let id = crate::pyfmt::path_int(id)?;
             Some(if m == "PUT" { Route::Update(id) } else { Route::Delete(id) })
         }
@@ -67,7 +67,7 @@ fn layout_error(msg: impl Into<String>) -> Answer {
     (400, json!({"error": msg.into(), "kind": "error", "type": "LayoutError"}))
 }
 
-/// 組み込みのダッシュボード（鍵・名前・画面の形。Python から焼いた表）
+/// 組み込みのダッシュボード（鍵・名前・画面の形。前の版から焼いた表）
 fn builtins() -> &'static [Value] {
     static TABLE: OnceLock<Value> = OnceLock::new();
     TABLE.get_or_init(|| serde_json::from_str(include_str!("dash_builtins.json")).expect("組み込みのダッシュボードの表"))["layouts"]
@@ -141,7 +141,7 @@ fn builtin_skip(rows: &[Value], login: &str) -> Result<(Off, Vec<String>), Stop>
     let mut off: Off = vec![];
     for r in rows.iter().filter_map(Value::as_object).filter(|r| s(r, "元") == Some(HIDE_SOURCE) && pr::visible(r, login)) {
         let text = s(r, "中身").filter(|t| !t.is_empty()).unwrap_or("{}");
-        // 中身が表でない・keys が数の行は、外した鍵なしとして読む（Python の builtin_skip の except。版 3.107.0 の割れ 8）
+        // 中身が表でない・keys が数の行は、外した鍵なしとして読む（前の版と同じ。版 3.107.0 の割れ 8）
         if let Some(b) = Tree::parse(&crate::master_rows::inner_text(text)) {
             let bad_body = lc::truthy(&b) && !matches!(b, Tree::Obj(_));
             let bad_keys = b.get("keys").is_some_and(|k| lc::truthy(k) && !matches!(k, Tree::Arr(_) | Tree::Str(_) | Tree::Obj(_)));
@@ -188,19 +188,19 @@ fn with_legacy_conditions(body: &mut Value, conds: &Option<Value>) {
 /// 置き場から行を読んで答える（Lot::dashboards_route と試験 tests/dashboards_parity.rs の入口）。窓が答えない形は None
 pub fn answer(store: &Store, me: &Value, route: Route, query: &str, body: &[u8], place: &crate::access::Place) -> Option<Answer> {
     let name = DASHBOARDS.name;
-    // 一覧は、共有にまだ無ければ Python の読みと同じく最初の版を置いてから読む（ダッシュボードと前の版の条件。版 3.105.0。
+    // 一覧は、共有にまだ無ければ前の版の読みと同じく最初の版を置いてから読む（ダッシュボードと前の版の条件。版 3.105.0。
     // 置けなければ前どおり任せる）。i64・u64 に入らない整数のファイル・中身の字も版 3.109.0 から読む（src/held.rs。前は Place::split_file・
     // wide_content で任せ、同じファイルを読むセットだけが答えていた）
     if route == Route::List && !store.seed_absent(&[name, SETTINGS]) {
         return None;
     }
     // 置き場の読めない行は隔てる（版 3.107.0。前は任せた）。組ごとの中身の確かめ（組み込みと同じ名前の行・外した組み込み・前の版の条件）は
-    // まだ任せる（Python は LayoutError の 500・AttributeError で落ちる。row_check で隔てる形にしていない）
+    // まだ答えない（前の版は 500 か例外で止まる。row_check で隔てる形にしていない）
     let (all, iso) = pr::read_rows(&place.rows_all(name).ok()?, name)?;
     let rows = pr::good_rows(name, &all, &iso);
     let who = Who::of(me, name);
     if route == Route::List {
-        // 前の版の条件のマスタの読めない行（表でない・条件が表でない）は隔てて読む（版 3.107.0。前は Python が落ちた）
+        // 前の版の条件のマスタの読めない行（表でない・条件が表でない）は隔てて読む（版 3.107.0。前の版は例外で止まった）
         let mut settings = place.rows_all(SETTINGS).ok()?;
         crate::master_rows::normalize_all(
             &mut settings,
@@ -238,7 +238,7 @@ pub fn answer(store: &Store, me: &Value, route: Route, query: &str, body: &[u8],
             Err(e) => (e.status(), e.payload()),
         });
     }
-    // 足す・直す・外すの本文は get_json(force=True) or {}: 空の本文は BadRequest、表でない真の本文は Python の例外（窓は答えない）
+    // 足す・直す・外すの本文は get_json(force=True) or {}: 空の本文は BadRequest、表でない真の本文は前の版では例外（窓は答えない）
     if blank || (truthy(&parsed) && !parsed.is_object()) {
         return None;
     }
@@ -323,8 +323,8 @@ fn list(rows: &[Value], settings: &[Value], who: &Who) -> Option<Answer> {
     let std = pr::standard_for(&mine, SOURCE, &who.login);
     let mut items = vec![];
     for r in &mine {
-        // 組み込みと同じ名前の行は中身に replaces を入れてから見せる（確かめに通らなければ Python は 500。窓は答えない）
-        // 中身が確かめに通らなければ入れ替えずにそのまま出す（Python の with_builtin_replace_view。版 3.107.0 の割れ 8）
+        // 組み込みと同じ名前の行は中身に replaces を入れてから見せる（確かめに通らなければ前の版は 500。窓は答えない）
+        // 中身が確かめに通らなければ入れ替えずにそのまま出す（前の版と同じ。版 3.107.0 の割れ 8）
         let r2 = match with_builtin_replace((*r).clone(), None) {
             Ok(x) => x,
             Err(Stop::Layout(_)) => (*r).clone(),
@@ -386,7 +386,7 @@ fn hidden(store: &Store, who: &Who, d: &Map<String, Value>, tree: &Tree, rows: &
     }
     let g = pr::group_of(&want);
     let old = rows.iter().filter_map(Value::as_object).find(|r| pr::group_of(r) == g);
-    // keys は d.get("keys") or [] を {keys: …} にして確かめる（送った順の木で。数・真は Python が落ちる＝窓は答えない）
+    // keys は d.get("keys") or [] を {keys: …} にして確かめる（送った順の木で。数・真は前の版が例外で止まる＝窓は答えない）
     let raw = match tree.get("keys") {
         Some(k) if lc::truthy(k) => k.clone(),
         _ => Tree::Arr(vec![]),

@@ -1,5 +1,5 @@
 //! 置き場の読めない行を隔てる決まり（版 3.107.0。src/row_check.rs と src/held.rs）を、人が仕様から書いた事例の表
-//! program/tests/fixtures/row_cases.json と突き合わせる（Python は 前の版の試験 test_row_cases が同じ表を読む）。
+//! program/tests/fixtures/row_cases.json と突き合わせる。
 
 use da_core::row_check;
 use serde_json::{json, Value};
@@ -24,7 +24,7 @@ fn rows_are_isolated_like_the_table() {
                 bad.push(format!("{}: 目印は窓 {}（表 {want}）", c["name"], row_check::row_key(master, &raw)));
             }
         }
-        // 隔てない行の、名前の列・字だけの列の字でない値は str() で読む（Python の row_check.coerce と同じ）
+        // 隔てない行の、名前の列・字だけの列の字でない値は str() で読む（前の版と同じ）
         if let Some(want) = c.get("coerced").and_then(Value::as_object) {
             let got = row_check::coerce(master, &rows[0]);
             for (k, w) in want {
@@ -39,15 +39,15 @@ fn rows_are_isolated_like_the_table() {
 
 #[test]
 fn next_id_counts_isolated_rows() {
-    // 次の id は隔てた行の id も int() が読めれば数える（Python の master_store.next_id と同じ）
+    // 次の id は隔てた行の id も int() が読めれば数える（前の版と同じ）
     use da_core::master_store::next_id;
     assert_eq!(next_id(&[json!({"id": 1}), json!({"id": "4"}), json!({"id": "abc"}), json!({"id": ["x"]})]), json!(5));
     assert_eq!(next_id(&[json!({"id": 1e19})]), json!(10000000000000000001u64));
     assert_eq!(next_id(&[json!({"id": true}), json!({"id": null})]), json!(2));
 }
 
-/// 置き場の行・設定・控えの形（版 3.113.0。採点の指摘 1）: 人が仕様から書いた正しい答えと版 3.112.0 の Python の答え（py）を並べた
-/// program/tests/fixtures/rowshape_cases.json を、窓が正しい答えのとおりに答えるか（Python は 前の版の試験 test_row_cases の RowShape）
+/// 置き場の行・設定・控えの形（版 3.113.0。採点の指摘 1）: 人が仕様から書いた正しい答えと版 3.112.0 の前の版の答え（py）を並べた
+/// program/tests/fixtures/rowshape_cases.json を、窓が正しい答えのとおりに答えるか
 #[test]
 fn rowshape_like_the_table() {
     let text = include_str!("../../program/tests/fixtures/rowshape_cases.json");

@@ -1,6 +1,6 @@
 //! 配った設定の読み方（版 3.112.0。段 ③ の最初）: 仕様から人が書いた事例の表 program/tests/fixtures/appsettings_cases.json を、窓
-//! （src/bundle.rs の read_settings・inputs・build・Lot::update_settings・GET /api/config）が同じに答えるか。Python に頼らない
-//! （Python は 前の版の試験 test_appsettings_cases が同じ表を読む）。決め: 配った設定は Python の json.loads と同じく読み、段が表でない形は
+//! （src/bundle.rs の read_settings・inputs・build・Lot::update_settings・GET /api/config）が同じに答えるか。
+//! 決め: 配った設定は前の版と同じく読み（Python の json.loads の形）、段が表でない形は
 //! その段だけ組まず理由（stage）を付け、置き場・名乗り・権限・更新の置き場はどの段が壊れても組む。
 
 mod common;
@@ -123,7 +123,7 @@ fn check(c: &Value, root: &Path) -> Vec<String> {
         if !v["access"]["who"]["key"].is_string() || !v["access"]["place"].is_object() {
             bad.push(format!("{name}: 名乗りと置き場を組まない: {}", v["access"]));
         }
-        // 答えに NaN の印が残らない（Python の jsonify と同じく null）
+        // 答えに NaN の印が残らない（前の版の答えと同じく null）
         if da_core::held::has_nonfinite(v) {
             bad.push(format!("{name}: 答えに NaN・Infinity が残った"));
         }
@@ -184,9 +184,9 @@ fn settings_are_read_like_the_table() {
     assert!(bad.is_empty(), "{} か所違います:\n{}", bad.len(), bad.join("\n"));
 }
 
-/// 窓は束を Python に尋ねない（版 3.112.0。採点の指摘 8・コンパイルで保つ）: 窓の中身（main.rs・lot.rs の本体）に束を尋ねる口の名前が無い
+/// 窓は束を自分で組み、ほかに尋ねない（版 3.112.0。採点の指摘 8・コンパイルで保つ）: 窓の中身（main.rs・lot.rs の本体）に束を尋ねる口の名前が無い
 #[test]
-fn the_window_has_no_mouth_that_asks_python_for_the_bundle() {
+fn the_window_has_no_mouth_that_asks_for_the_bundle() {
     // Windows の CI の checkout は改行を CRLF にする（git の autocrlf）ので、LF にそろえてから探す（版 3.112.0）
     let src =
         |f: &str| std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src").join(f)).unwrap().replace("\r\n", "\n");

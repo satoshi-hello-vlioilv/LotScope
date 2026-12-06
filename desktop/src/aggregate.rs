@@ -1,4 +1,4 @@
-//! 集計の値の決め方（Python の 前の版の aggregate と同じ答え。集計 src/pivot.rs の値〈measures〉の 1 か所）。
+//! 集計の値の決め方（前の版と同じ答え。集計 src/pivot.rs の値〈measures〉の 1 か所）。
 //!
 //! 値の種類（agg）は、ためる物で分かれる（要る物だけをためる。1 つの値に 1 つの器 Acc）:
 //!     数え方   … count（行の数）・lots（ロット数: pivot がロットの鍵の集まりで数える）
@@ -9,7 +9,7 @@
 //! 表し方（show）: pct_total・pct_row・pct_col・cum・diff・rank（数え終えたセルの値から決める apply_show）。
 //! 計算（expr）: 数え終えたセルの値に四則演算を当てる（src/num_expr.rs）。表し方は計算した後の値から決める。
 //! 基準の数（版 3.103.0。src/capacity.rs）: agg "base"（その基準の数を値に）・per（計算の後に セルの値 ÷ セルの基準の数）・式の ［名前］。
-//! 数は Python と同じく整数（件数・ロット数・個数・種類の数・順位）と小数を分けて持つ（JSON の 1 と 1.0 も同じに書く）。
+//! 数は前の版と同じく整数（件数・ロット数・個数・種類の数・順位）と小数を分けて持つ（JSON の 1 と 1.0 も同じに書く）。
 
 use crate::num_expr;
 use serde_json::{json, Map, Value};
@@ -29,7 +29,7 @@ pub fn is_agg(a: &str) -> bool {
     [COUNTS, SIMPLE, SPREAD, ORDERED, KINDS, &["base"]].iter().any(|g| g.contains(&a))
 }
 
-/// 列の要らない値（Python の NOCOL）
+/// 列の要らない値
 fn nocol(a: &str) -> bool {
     COUNTS.contains(&a) || a == "base"
 }
@@ -69,7 +69,7 @@ fn show_label(s: &str) -> &'static str {
     }
 }
 
-/// 数（Python の int と float を分けて持つ）
+/// 数（整数と小数を分けて持つ。前の版と同じ）
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum N {
     I(i64),
@@ -77,7 +77,7 @@ pub enum N {
 }
 
 impl N {
-    /// round(数, n)（Python と同じく整数は整数のまま）
+    /// round(数, n)（前の版と同じく整数は整数のまま）
     pub fn round(self, n: usize) -> N {
         match self {
             N::F(f) => N::F(py_round(f, n)),
@@ -152,7 +152,7 @@ pub fn py_round(x: f64, n: usize) -> f64 {
     format!("{x:.n$}").parse().unwrap_or(x)
 }
 
-/// 足し算の誤差（1248967.0999999992）を丸める（Python の pivot の clean）
+/// 足し算の誤差（1248967.0999999992）を丸める（前の版と同じ丸め）
 pub fn clean_cell(v: Cell) -> Cell {
     match v {
         Some(N::F(f)) => Some(N::F(py_round(f, 6))),
@@ -161,7 +161,7 @@ pub fn clean_cell(v: Cell) -> Cell {
 }
 
 fn num_of(v: Option<&Value>) -> Option<f64> {
-    // Python の _num: float(v)（字は空白を除いた数の字・真偽は 1/0）。有限でなければ None
+    // 数の読み: float(v)（字は空白を除いた数の字・真偽は 1/0）。有限でなければ None
     let f = match v? {
         Value::Number(n) => n.as_f64(),
         Value::Bool(b) => Some(if *b { 1.0 } else { 0.0 }),
@@ -171,7 +171,7 @@ fn num_of(v: Option<&Value>) -> Option<f64> {
     f.is_finite().then_some(f)
 }
 
-/// 画面から来た値 → 確かめた値（Python の aggregate.clean と同じ。合わなければ理由の字）。has_column(列) → その列があるか
+/// 画面から来た値 → 確かめた値（前の版と同じ決まり。合わなければ理由の字）。has_column(列) → その列があるか
 pub fn clean(m: &Map<String, Value>, has_column: &dyn Fn(&str) -> bool) -> Result<Map<String, Value>, String> {
     clean_with(m, has_column, &crate::capacity::names_of(&[]))
 }
@@ -248,7 +248,7 @@ pub fn clean_with(m: &Map<String, Value>, has_column: &dyn Fn(&str) -> bool, nam
     if let Some(d) = num_of(m.get("dec")) {
         out.insert("dec".into(), json!(d.round_ties_even().clamp(0.0, DEC_MAX) as i64));
     }
-    // 値ごとの単位の字と、見出しに式を出さない印（版 3.92.0。Python の aggregate.clean と同じ）
+    // 値ごとの単位の字と、見出しに式を出さない印（版 3.92.0。前の版と同じ）
     if let Some(Value::String(u)) = m.get("utext") {
         out.insert("utext".into(), json!(crate::pyfmt::strip(u).chars().take(UTEXT_MAX).collect::<String>()));
     }
@@ -262,7 +262,7 @@ fn ms(m: &Map<String, Value>, k: &str) -> String {
     m.get(k).and_then(Value::as_str).unwrap_or("").to_string()
 }
 
-/// 計算の見せ方（÷1000 → 値÷1000・÷[稼働直] → 値÷[稼働直]。Python の expr_text）
+/// 計算の見せ方（÷1000 → 値÷1000・÷[稼働直] → 値÷[稼働直]）
 pub fn expr_text(expr: &str) -> String {
     let t = num_expr::show_text(expr);
     if t.is_empty() {
@@ -469,7 +469,7 @@ pub fn apply_expr(cells: &mut [OutCell], measures: &[Map<String, Value>]) {
     apply_expr_env(cells, measures, &[], &crate::capacity::names_of(&[]));
 }
 
-/// 計算と割る数（版 3.103.0。Python の apply_expr の env_of）。envs … セルごとの基準の数（cells と同じ並び。空なら基準の数なし）
+/// 計算と割る数（版 3.103.0）。envs … セルごとの基準の数（cells と同じ並び。空なら基準の数なし）
 pub fn apply_expr_env(cells: &mut [OutCell], measures: &[Map<String, Value>], envs: &[crate::capacity::Env], names: &[String]) {
     let fns: Vec<(usize, Option<num_expr::Expr>, String)> = measures
         .iter()
@@ -543,7 +543,7 @@ pub fn apply_show(cells: &mut [OutCell], measures: &[Map<String, Value>], nr: us
             }
             continue;
         }
-        // 累計・差・順位: 行の段の深さごと、同じ親・同じ列の中で、行の並びの順に（Python と同じく、組の並びは初めて出た順）
+        // 累計・差・順位: 行の段の深さごと、同じ親・同じ列の中で、行の並びの順に（前の版と同じく、組の並びは初めて出た順）
         type G = (usize, Vec<String>, Vec<String>);
         let mut at_group: HashMap<G, usize> = HashMap::new();
         let mut groups: Vec<(G, Vec<usize>)> = vec![];

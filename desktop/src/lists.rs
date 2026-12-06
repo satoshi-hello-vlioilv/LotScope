@@ -1,13 +1,12 @@
-//! 一覧の段取り（版 3.60.0。Python の 前の版の worklog の worklog_plan・前の版の sources の src_plan / raw_plan / with_joins・
-//! 前の版の lotlist の lotlist_plan を移した）。どのファイルを・どの表で・どの決まりで引くかを決め、品質・作業実績・データ元の
-//! 一覧とスライサーに窓（Rust）が答える。答え・失敗の言葉は Python と同じ（desktop/tests/lists_parity.rs・lot.rs の試験）。
+//! 一覧の段取り（版 3.60.0）。どのファイルを・どの表で・どの決まりで引くかを決め、品質・作業実績・データ元の
+//! 一覧とスライサーに窓（Rust）が答える。答え・失敗の言葉は前の版と同じ（焼いた表と突き合わせる desktop/tests/lists_parity.rs・lot.rs の試験）。
 //!
-//! - 材料（データ元の定義・作業実績の登録・勤務体系・出さないタブ）は Python の設定の答え（/api/lotlist/settings の lists）。
-//!   マスタは共有のマスタにあるので読むのは Python、決めるのは Rust
-//! - 作業実績のフォルダは窓が見る（10 秒覚える）。名前が変わったファイルは、同じファイルID の物をたどる（work_log.match と同じ決まり）
+//! - 材料（データ元の定義・作業実績の登録・勤務体系・出さないタブ）は設定の答え（/api/lotlist/settings の lists）。
+//!   共有のマスタから読んだ設定を材料に、窓が決める
+//! - 作業実績のフォルダは窓が見る（10 秒覚える）。名前が変わったファイルは、同じファイルID の物をたどる（前の版と同じ決まり）
 //! - 写しは窓の写しの係（mirror::Mirrors）。結合は src/join.rs
 //! - スケジュール（CM3。版 3.96.0 から窓が係）: 設備ごとに src/schedule.rs が CM3 から取って置いた世代に、データ元の結合を当てる。
-//!   設定（schedule の段）は一覧の設定の scheduleConf（窓の束から。Python に尋ねた設定には無い＝窓は答えない（製品では 503））
+//!   設定（schedule の段）は一覧の設定の scheduleConf（窓の束から。束に無ければ窓は答えない（製品では 503））
 
 use crate::join::{Join, JoinError, Joiner, Right};
 use crate::lotlist::{self, Opts, TABLE_CANDIDATES, WORK_TABLES};
@@ -19,10 +18,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-/// フォルダの中身を覚える長さ（タブを開くたびに共有を読み直さない。Python の work_log.LIST_TTL_SEC と同じ）
+/// フォルダの中身を覚える長さ（タブを開くたびに共有を読み直さない。前の版と同じ長さ）
 const LIST_TTL: Duration = Duration::from_secs(10);
 
-/// 品質の元ファイルが決まっていないとき（Python の lotlist_plan と同じ言葉）
+/// 品質の元ファイルが決まっていないとき（前の版と同じ言葉）
 pub const NO_SOURCE: &str = "品質の元ファイルが決まっていません。「マスタ管理」の「データ元」で品質の場所を入れてください。";
 
 /// 失敗の答え（状態, 本文）
@@ -39,12 +38,12 @@ fn error(status: u16, message: &str, kind: Option<&str>, extra: &[(&str, Value)]
     (status, v)
 }
 
-/// 予定の元の更新時刻（updateTs）を窓が読めない（版 3.118.0。前は Python に任せた。Python も時刻の変換で落ちる形）
+/// 予定の元の更新時刻（updateTs）を窓が読めない（版 3.118.0。前の版も時刻の変換で落ちる形）
 fn ts_unreadable(code: &str) -> Fail {
     error(502, &format!("{code} の予定の元の更新時刻（updateTs）を窓が読めません（範囲の外の数・数でない値）"), Some("cm3"), &[])
 }
 
-/// Python の真偽（JSON の値）
+/// JSON の値の真偽（null・false・0・空の字・空の並び・空の組は偽。前の版と同じ決まり）
 fn truthy(v: &Value) -> bool {
     match v {
         Value::Null => false,
@@ -64,20 +63,20 @@ fn text(v: &Value) -> String {
     }
 }
 
-/// フォルダ・ファイルの欄の字（前後の空白と " を除く。Python の fsio.unquote_path）
+/// フォルダ・ファイルの欄の字（前後の空白と " を除く）
 pub fn unquote_path(s: &str) -> String {
     crate::pyfmt::strip(s).trim_matches('"').to_string()
 }
 
-// ------------------------------------------------------------------ 作業実績のフォルダ（Python の work_log.scan・match・resolve）
+// ------------------------------------------------------------------ 作業実績のフォルダ（探す・名前が変わったファイルをたどる）
 #[derive(Debug, Clone)]
 pub struct Found {
     pub file: String,
     pub fid: String,
-    /// ファイル名の * の所（Python の work_log.equipment_of）
+    /// ファイル名の * の所（設備名）
     pub equipment: String,
     pub size: u64,
-    /// 更新時刻（Python の st_mtime と同じ「秒 + ナノ秒 × 1e-9」。版 3.91.0）
+    /// 更新時刻（前の版と同じ「秒 + ナノ秒 × 1e-9」。版 3.91.0）
     pub mtime: f64,
 }
 
@@ -91,7 +90,7 @@ pub fn split_pattern(pattern: &str) -> Result<(String, String), String> {
     Ok((h.into(), t.into()))
 }
 
-/// ファイル名が決まりに合えば * の所（設備名。前後の空白を除く。空なら合わない）。大文字・小文字は区別しない（Python の work_log.equipment_of）
+/// ファイル名が決まりに合えば * の所（設備名。前後の空白を除く。空なら合わない）。大文字・小文字は区別しない
 pub(crate) fn equipment_of(name: &str, head: &str, tail: &str) -> Option<String> {
     let (low, h, t) = (name.to_lowercase(), head.to_lowercase(), tail.to_lowercase());
     let n = name.chars().count();
@@ -103,13 +102,13 @@ pub(crate) fn equipment_of(name: &str, head: &str, tail: &str) -> Option<String>
     (!mid.is_empty()).then(|| mid.to_string())
 }
 
-/// 書き手の作業用のファイルか（隠し・.pending_・-journal・-wal・-shm・.incoming。Python の db_mirror.is_side_file）
+/// 書き手の作業用のファイルか（隠し・.pending_・-journal・-wal・-shm・.incoming）
 pub(crate) fn is_side_file(name: &str) -> bool {
     let low = name.to_lowercase();
     low.starts_with('.') || low.contains(".pending_") || [".incoming", "-journal", "-wal", "-shm"].iter().any(|x| low.ends_with(x))
 }
 
-/// ファイルそのものの見分け（装置の番号:ファイル番号[:作った時刻]。Python の work_log.file_id と同じ形）
+/// ファイルそのものの見分け（装置の番号:ファイル番号[:作った時刻]。前の版と同じ形）
 #[cfg(unix)]
 pub fn file_id(path: &Path) -> String {
     use std::os::unix::fs::MetadataExt;
@@ -137,10 +136,10 @@ pub fn file_id(path: &Path) -> String {
     }
     let ft = ((info.ftCreationTime.dwHighDateTime as u64) << 32) | info.ftCreationTime.dwLowDateTime as u64;
     if ft == 0 {
-        // 作った時刻を答えない置き場（Python も st_birthtime が 0 なら付けない）
+        // 作った時刻を答えない置き場（前の版も作った時刻が 0 なら付けない）
         return format!("{}:{ino}", info.dwVolumeSerialNumber);
     }
-    let birth = (ft as i128 - 116_444_736_000_000_000) * 100; // 1601 年からの 100ns → 1970 年からの ns（Python の st_birthtime_ns）
+    let birth = (ft as i128 - 116_444_736_000_000_000) * 100; // 1601 年からの 100ns → 1970 年からの ns
     format!("{}:{ino}:{birth}", info.dwVolumeSerialNumber)
 }
 
@@ -149,7 +148,7 @@ pub fn file_id(_: &Path) -> String {
     String::new()
 }
 
-/// ファイルID が同じファイルを指すか。Python の版で装置の番号の幅（Windows の 32/64 ビット）と作った時刻の有無が違っても、
+/// ファイルID が同じファイルを指すか。前の版と装置の番号の幅（Windows の 32/64 ビット）と作った時刻の有無が違っても、
 /// 装置の番号の下 32 ビット・ファイル番号が同じで、作った時刻が両方にあれば同じ、を同じファイルと見る
 pub fn same_fid(a: &str, b: &str) -> bool {
     if a.is_empty() || b.is_empty() {
@@ -158,7 +157,7 @@ pub fn same_fid(a: &str, b: &str) -> bool {
     if a == b {
         return true;
     }
-    // 数字だけ（ASCII・38 桁まで。Python の work_log.same_fid と同じ読み方。parse は「+」も読むので先に見る）
+    // 数字だけ（ASCII・38 桁まで。前の版と同じ読み方。parse は「+」も読むので先に見る）
     let p = |s: &str| {
         s.split(':')
             .map(|x| (!x.is_empty() && x.len() <= 38 && x.bytes().all(|b| b.is_ascii_digit())).then(|| x.parse::<u128>().ok()).flatten())
@@ -173,7 +172,7 @@ pub fn same_fid(a: &str, b: &str) -> bool {
 }
 
 /// フォルダの中で決まりに合うファイル（名前の順）。届かなければ理由
-/// Python の st_mtime（秒を床・ナノ秒を正にして「秒 + ナノ秒 × 1e-9」。1970 年より前は負の秒）
+/// Python の st_mtime の形（前の版と同じ。秒を床・ナノ秒を正にして「秒 + ナノ秒 × 1e-9」。1970 年より前は負の秒）
 pub(crate) fn py_mtime(t: std::time::SystemTime) -> f64 {
     match t.duration_since(std::time::UNIX_EPOCH) {
         Ok(d) => d.as_secs() as f64 + d.subsec_nanos() as f64 * 1e-9,
@@ -197,7 +196,7 @@ pub fn scan(folder: &str, pattern: &str) -> Result<Vec<Found>, String> {
     let (head, tail) = split_pattern(pattern)?;
     let rd = std::fs::read_dir(&folder).map_err(|e| {
         let why = e.to_string();
-        // OS の言葉（Python の strerror と同じ所まで: 「(os error n)」と末尾の「.」・空白を除く。英語の Windows は末尾に「.」が付く）
+        // OS の言葉（前の版と同じ所まで: 「(os error n)」と末尾の「.」・空白を除く。英語の Windows は末尾に「.」が付く）
         let why = why.split(" (os error").next().unwrap_or(&why).trim_end_matches(['.', ' ']).to_string();
         format!("作業実績のフォルダに届きません（{why}）: {folder}")
     })?;
@@ -211,7 +210,7 @@ pub fn scan(folder: &str, pattern: &str) -> Result<Vec<Found>, String> {
         if !e.file_type().map(|t| t.is_file()).unwrap_or(false) && !e.path().is_file() {
             continue;
         }
-        // 属性を読めないファイルは除く（Python の os.stat が落ちた行と同じ）
+        // 属性を読めないファイルは除く（前の版と同じ）
         let Ok(m) = std::fs::metadata(e.path()) else { continue };
         let mtime = m.modified().map(py_mtime).unwrap_or(0.0);
         out.push(Found { fid: file_id(&e.path()), file: name, equipment, size: m.len(), mtime });
@@ -239,7 +238,7 @@ pub struct Plan {
     pub page_size: i64,
     pub source: Value,
     pub equip: Option<Value>,
-    /// 表の候補を決める元（結合した表は元の元。Python の candKey）
+    /// 表の候補を決める元（結合した表は元の元）
     pub cand_key: String,
     pub lot_col: Option<String>,
     /// 結合の数（with_joins の stats。結合が無ければ Null）
@@ -272,7 +271,7 @@ impl Plan {
     }
 }
 
-/// 設定の答えの lists（Python の lotlist.lists_settings）
+/// 設定の答えの lists
 pub struct Conf<'a> {
     pub v: &'a Value,
 }
@@ -284,7 +283,7 @@ impl Conf<'_> {
     fn hidden(&self, tab: &str) -> bool {
         self.v["hidden"].as_array().is_some_and(|a| a.iter().any(|x| x == tab))
     }
-    /// 出さないタブなら断る答え（Python の common.tab_denied）
+    /// 出さないタブなら断る答え（前の版と同じ答え）
     pub fn denied(&self, tab: &str, name: &str) -> Option<Fail> {
         self.hidden(tab).then(|| {
             let n = if name.is_empty() { tab } else { name };
@@ -314,7 +313,7 @@ impl Conf<'_> {
 }
 
 /// 数の設定（写し直す間隔・古さの時間）。字は Python の float() と同じに読み（pyfmt::py_float。版 3.106.0。前は str::parse で、
-/// 「１２」・「1_000」を読めず既定にしていた）、読めなければ既定（Python の work_log.params・data_sources._num も既定で続ける）
+/// 「１２」・「1_000」を読めず既定にしていた）、読めなければ既定（前の版も既定で続ける）
 pub(crate) fn num(v: &Value, d: f64) -> f64 {
     // 持っている大きな整数（src/held.rs の印の字。版 3.109.0）は桁の数（呼ぶ側の as i64 が飽和の秒にする）
     if let Some(b) = crate::held::big_digits(v) {
@@ -368,10 +367,10 @@ impl Lists {
         v
     }
 
-    /// 受け身の Python からの「写して」（{prefix, key, remote, interval, stale}）
+    /// 写しの係への知らせの「写して」（{prefix, key, remote, interval, stale}。製品は呼ばない。lot の試験が使う）
     pub fn notice(&self, v: &Value) {
         if v["event"] == "schedule" {
-            // 受け身の Python からの「取って」（版 3.96.0）: 窓の係が裏で取り、状態のファイルを書く（知らせの糸を止めない）
+            // スケジュールの「取って」（版 3.96.0）: 窓の係が裏で取り、状態のファイルを書く（知らせの糸を止めない）
             let (me, v) = (self.sched.clone(), v.clone());
             std::thread::spawn(move || me.on_notice(&v));
             return;
@@ -390,7 +389,7 @@ impl Lists {
         }
     }
 
-    /// フォルダの覚えを捨てる（参照先の実績のフォルダ・決まりを書いたとき。Python の WORK_LISTING.forget と同じ）
+    /// フォルダの覚えを捨てる（参照先の実績のフォルダ・決まりを書いたとき）
     pub fn forget_listing(&self) {
         self.listing.lock().unwrap().clear();
     }
@@ -400,7 +399,7 @@ impl Lists {
         self.found_fresh(folder, pattern, false)
     }
 
-    /// フォルダで見つけたファイル（Python の work_log.Listing.get。fresh は覚えを使わずに探し、探した中身を覚える）。
+    /// フォルダで見つけたファイル（fresh は覚えを使わずに探し、探した中身を覚える）。
     /// 作業実績の一覧の段取りと、マスタ管理の作業実績の登録（版 3.91.0。src/worklog_write.rs）が同じ覚えを使う
     pub fn found_fresh(&self, folder: &str, pattern: &str, fresh: bool) -> Result<Vec<Found>, String> {
         let key = (unquote_path(folder), pattern.to_string());
@@ -420,7 +419,7 @@ impl Lists {
         r
     }
 
-    /// 品質の段取り（Python の lotlist_plan）
+    /// 品質の段取り
     pub fn lot_plan(&self, conf: &Conf, q: &Quality, joined: bool) -> Result<Plan, Fail> {
         if joined {
             if let Some(f) = conf.denied("lot", "品質") {
@@ -452,12 +451,12 @@ impl Lists {
         }
     }
 
-    /// 作業実績の設備の段取り（Python の worklog_plan）。need_copy=false は写しがまだ無くてもよい（再読込）
+    /// 作業実績の設備の段取り。need_copy=false は写しがまだ無くてもよい（再読込）
     pub fn work_plan(&self, conf: &Conf, q: &Quality, key: &str, need_copy: bool, joined: bool) -> Result<Plan, Fail> {
         self.work_plan_wait(conf, q, key, need_copy, joined, true)
     }
 
-    /// wait … 初めての写しを待つ（false は待たない。いくつもの設備の写しを一度に始めて、まとめて待つ所: dashboard.rs。Python の worklog_plan の wait）
+    /// wait … 初めての写しを待つ（false は待たない。いくつもの設備の写しを一度に始めて、まとめて待つ所: dashboard.rs）
     pub fn work_plan_wait(&self, conf: &Conf, q: &Quality, key: &str, need_copy: bool, joined: bool, wait: bool) -> Result<Plan, Fail> {
         if joined {
             if let Some(f) = conf.denied("work", "実績") {
@@ -542,7 +541,7 @@ impl Lists {
         }
     }
 
-    /// データ元（/api/src/<キー>）の段取り（Python の src_plan）。Ok(None) はスケジュールを窓が答えない形（答えない。製品では 503）
+    /// データ元（/api/src/<キー>）の段取り。Ok(None) はスケジュールを窓が答えない形（答えない。製品では 503）
     pub fn src_plan(&self, conf: &Conf, q: &Quality, key: &str, need_copy: bool, joined: bool) -> Result<Option<Plan>, Fail> {
         self.src_plan_eq(conf, q, key, need_copy, joined, "", false)
     }
@@ -582,7 +581,7 @@ impl Lists {
                     ));
                 }
                 let base = text(&s["base"]);
-                // スケジュールを元にした結合した表（版 3.96.0 から窓）: 元は最初の設備の予定（Python の raw_plan → schedule_plan）
+                // スケジュールを元にした結合した表（版 3.96.0 から窓）: 元は最初の設備の予定（raw_plan → schedule_plan）
                 let Some(mut plan) = self.raw_plan_opt(conf, q, &base)? else { return Ok(None) };
                 plan.page_size = num(&read["page_size"], 500.0) as i64;
                 plan.cand_key = base;
@@ -626,9 +625,9 @@ impl Lists {
         }
     }
 
-    /// 作業実績の表示する設備（表示の並び）ごとの、結合しない段取り（版 3.99.0。Python の routes/sources.work_plans）→
+    /// 作業実績の表示する設備（表示の並び）ごとの、結合しない段取り（版 3.99.0）→
     /// ([(登録の行, 段取り)], 読めなかった設備 [{name, error, kind}], 1 台も読めないときの失敗の答え〈写し中を先に〉)。
-    /// 写しを一度に始めて、最初の写しを wait まで待つ（Python の start_mirrors）。読めない設備は飛ばす
+    /// 写しを一度に始めて、最初の写しを wait まで待つ。読めない設備は飛ばす
     pub(crate) fn work_raw_plans(
         &self,
         conf: &Conf,
@@ -684,12 +683,12 @@ impl Lists {
         self.raw_plan(conf, q, key).map(Some)
     }
 
-    /// 結合しない元のままの段取り（結合の相手・結合した表の元。Python の raw_plan）
+    /// 結合しない元のままの段取り（結合の相手・結合した表の元）
     pub fn raw_plan(&self, conf: &Conf, q: &Quality, key: &str) -> Result<Plan, Fail> {
         match key {
             "lot" => self.lot_plan(conf, q, false),
-            // 作業実績（設備ごとのファイル）は結合の相手・結合した表の元にならない（data_sources.join_targets が 1 ファイルの元だけ）ので、
-            // ここへは来ない（Python の raw_plan の "work" は結合の欄の列の手がかり・「試す」のためで、窓は受け持たない。来ても下の src_plan が 404）
+            // 作業実績（設備ごとのファイル）は結合の相手・結合した表の元にならない（結合の相手は 1 ファイルの元だけ）ので、
+            // ここへは来ない（窓は受け持たない。来ても下の src_plan が 404）
             _ => {
                 if let Some(s) = conf.source(key).filter(|s| s["kind"] == "view") {
                     if truthy(&s["broken"]) {
@@ -720,12 +719,12 @@ impl Lists {
         }
     }
 
-    /// 段取りの読むファイルを、データ元 s の結合を当てた答えのファイルに替える（結合が無ければそのまま。Python の with_joins）
+    /// 段取りの読むファイルを、データ元 s の結合を当てた答えのファイルに替える（結合が無ければそのまま）
     fn with_joins(&self, conf: &Conf, q: &Quality, plan: Plan, s: &Value, scope: Option<&str>) -> Result<Plan, Fail> {
         self.with_joins_as(conf, q, plan, s, scope, None)
     }
 
-    /// with_joins に、決まりを替えて試す（「試す」の数。Python の with_joins の joins）口を足した物（版 3.99.0）
+    /// with_joins に、決まりを替えて試す（「試す」の数）口を足した物（版 3.99.0）
     pub(crate) fn with_joins_as(
         &self,
         conf: &Conf,
@@ -754,7 +753,7 @@ impl Lists {
         }
     }
 
-    /// 結合ごとの相手の (写し, 表, 名前)（Python の _rights）
+    /// 結合ごとの相手の (写し, 表, 名前)
     pub(crate) fn rights_of(&self, conf: &Conf, q: &Quality, joins: &[Join]) -> Result<Vec<Right>, Fail> {
         let mut rights = vec![];
         for j in joins {
@@ -777,9 +776,9 @@ impl Lists {
     }
 }
 
-// ------------------------------------------------------------------ スケジュール（版 3.96.0。Python の 前の版の schedule）
+// ------------------------------------------------------------------ スケジュール（版 3.96.0）
 impl Lists {
-    /// 問い合わせの設備（空なら最初の設備。Python の equip_of）
+    /// 問い合わせの設備（空なら最初の設備）
     fn sch_equip(cfg: &Cfg, equip: &str) -> Result<String, Fail> {
         let codes: Vec<&str> = cfg.equipments.iter().map(|e| e.code.as_str()).collect();
         if equip.is_empty() {
@@ -800,7 +799,7 @@ impl Lists {
         Ok(equip.into())
     }
 
-    /// スケジュールの段取り（Python の schedule_plan）。Ok(None) は窓が答えない形（答えない（製品では 503））
+    /// スケジュールの段取り。Ok(None) は窓が答えない形（答えない（製品では 503））
     fn sch_plan(&self, conf: &Conf, q: &Quality, s: &Value, equip: &str, force: bool, joined: bool) -> Result<Option<Plan>, Fail> {
         let cfg = match conf.sched_cfg() {
             Some(Ok(cfg)) => cfg,
@@ -856,7 +855,7 @@ impl Lists {
         self.with_joins(conf, q, plan, &rs, Some(&format!("sch_{}", schedule::safe(&code)))).map(Some)
     }
 
-    /// 結合の仕掛の鍵の列を、仕掛の写しの実際の列に合わせる（Python の _resolved。写せていなければそのまま）
+    /// 結合の仕掛の鍵の列を、仕掛の写しの実際の列に合わせる（写せていなければそのまま）
     fn sch_resolved(&self, conf: &Conf, q: &Quality, s: &Value) -> Value {
         let joins = s["joins"].as_array().cloned().unwrap_or_default();
         if !joins.iter().any(|j| j["with"] == "wip") {
@@ -891,7 +890,7 @@ impl Lists {
         out
     }
 
-    /// HOT コイル作業順（Python の hot_plan）
+    /// HOT コイル作業順
     fn hot_plan(&self, conf: &Conf, q: &Quality, s: &Value, cfg: Cfg, force: bool) -> Result<Option<Plan>, Fail> {
         let got = self.sched.ensure_many(&cfg, &cfg.hot.equipments, cfg.auto_refresh(), force);
         let rs = self.sch_resolved(conf, q, s);
@@ -964,7 +963,7 @@ impl Lists {
         }))
     }
 
-    /// 一覧の答えに添える数（設備の札・HOT の札。Python の schedule_extra）。窓が同じに組めなければ None
+    /// 一覧の答えに添える数（設備の札・HOT の札）。窓が同じに組めなければ None
     pub fn sch_extra(&self, plan: &Plan) -> Option<Value> {
         let sp = plan.sched.as_ref()?;
         if sp.equip == HOT_KEY {
@@ -988,7 +987,7 @@ impl Lists {
         Some(json!({"equip": sp.equip, "summary": sm, "viewUrl": schedule::view_url(&sp.cfg, &sp.equip), "joined": wip.is_some()}))
     }
 
-    /// データの時刻（GET /api/src/<スケジュール>/source。Python の schedule_source）: 古くなった設備は裏で取り直す（答えは待たない）。
+    /// データの時刻（GET /api/src/<スケジュール>/source）: 古くなった設備は裏で取り直す（答えは待たない）。
     /// 窓が答えない形（設定を組めない・係を降りた設備がある）は None
     pub fn sch_source(&self, conf: &Conf, equip: &str) -> Option<(u16, Value)> {
         // 版 3.118.0 の作った後の採点の割れ 5: 組めない形も理由つきで答える（前は中身へ回した）
@@ -1043,7 +1042,7 @@ impl Lists {
         Some((200, v))
     }
 
-    /// 今すぐ取り直す（POST /api/src/<スケジュール>/refresh。Python の src_refresh の cm3）
+    /// 今すぐ取り直す（POST /api/src/<スケジュール>/refresh）
     pub fn sch_refresh(&self, conf: &Conf, q: &Quality, key: &str, equip: &str) -> Option<(u16, Value)> {
         let s = conf.source(key)?.clone();
         match self.sch_plan(conf, q, &s, equip, true, false) {
@@ -1054,7 +1053,7 @@ impl Lists {
     }
 }
 
-/// 表の列（同じ名前は 1 つ。Python の lot_list.columns）
+/// 表の列（同じ名前は 1 つ）
 fn table_columns(path: &Path, table: &str) -> Result<Vec<String>, String> {
     let c = lotlist::connect_ro(path)?;
     let st = c.prepare(&format!("SELECT * FROM {} LIMIT 0", lotlist::qi(table))).map_err(|e| e.to_string())?;
@@ -1067,7 +1066,7 @@ fn table_columns(path: &Path, table: &str) -> Result<Vec<String>, String> {
     Ok(out)
 }
 
-/// 写しの中で実際に読む表の名前（設定の表 → 候補 → 最初の表。Python の sources.actual_table）
+/// 写しの中で実際に読む表の名前（設定の表 → 候補 → 最初の表）
 pub(crate) fn actual_table(path: &Path, preferred: &str, key: &str) -> Result<String, String> {
     let c = lotlist::connect_ro(path)?;
     let names = lotlist::tables(&c)?;
@@ -1079,7 +1078,7 @@ mod tests {
 
     #[test]
     fn same_fid_follows_the_shared_cases() {
-        // 版 3.91.0: Python の work_log.same_fid と同じ事例の表（program/tests/fixtures/fid_cases.json）
+        // 版 3.91.0: 前の版と同じ答えの事例の表（program/tests/fixtures/fid_cases.json）
         let p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../program/tests/fixtures/fid_cases.json");
         let v: serde_json::Value = serde_json::from_slice(&std::fs::read(p).unwrap()).unwrap();
         for c in v["cases"].as_array().unwrap() {

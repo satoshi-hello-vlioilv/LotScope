@@ -1,11 +1,11 @@
 //! 品質異常の 3 つの問い合わせに窓（Rust）が答える係: 一覧（GET /api/lotlist）・データの時刻（GET /api/lotlist/source）・
-//! 再読込（POST /api/lotlist/refresh）。答えの形は Python 版（前の版の lotlist）と同じ。
+//! 再読込（POST /api/lotlist/refresh）。答えの形は前の版（lotlist）と同じ。
 //!
-//! - 設定（元ファイル・写す間隔・古さのしきい・既定の表と件数・係）は窓が束に組む（src/bundle.rs。版 3.112.0 から Python に尋ねない）。
+//! - 設定（元ファイル・写す間隔・古さのしきい・既定の表と件数・係）は窓が束に組む（src/bundle.rs。版 3.112.0 から）。
 //!   10 秒覚え、参照先を保存したら（invalidate）すぐ組み直す
 //! - 設定の係（desktop.lotlist_engine）は段 ④（版 3.118.0）から見ない（いつも窓が係）。前の版の比べる口（問い合わせの engine=python）は
 //!   版 3.132.0 で外した（付いていても同じに答える）
-//! - 写しの係（mirror.rs）は 1 つだけ。Python は窓が lotlist を受け持つと名乗ると写さず、同じ台帳を読む
+//! - 写しの係（mirror.rs）は 1 つだけで、窓が持つ
 
 use crate::access::Gate;
 use crate::dashboard;
@@ -35,13 +35,13 @@ pub struct Settings {
     /// 計算列の式の conv が引く変換表（マスタ「変換表」）と、その版（版が変わったときだけ読み直す）
     pub conversions_rev: String,
     pub conversions: Value,
-    /// 一覧の段取りの材料（版 3.60.0。データ元・作業実績の登録・勤務体系・出さないタブ。Python の lotlist.lists_settings）
+    /// 一覧の段取りの材料（版 3.60.0。データ元・作業実績の登録・勤務体系・出さないタブ）
     pub lists: Value,
-    /// 権限の判定の材料（版 3.65.0。名乗りとマスタ・利用状況の置き場。Python の lotlist._access_place・src/access.rs）
+    /// 権限の判定の材料（版 3.65.0。名乗りとマスタ・利用状況の置き場。src/access.rs）
     pub access: Value,
-    /// 転写距離・ピッチ計算の設定（版 3.72.0。配った設定の calculation。src/calc.rs）。答えに無い（前の版の Python）ときは None
+    /// 転写距離・ピッチ計算の設定（版 3.72.0。配った設定の calculation。src/calc.rs）。答えに無い（前の版の束）ときは None
     pub calculation: Option<Value>,
-    /// 一覧の表示の設定の範囲（版 3.78.0。services/ui_defaults.PROFILE_KEYS。src/ui_defaults.rs）。答えに無い（前の版の Python）ときは None
+    /// 一覧の表示の設定の範囲（版 3.78.0。src/ui_defaults.rs）。答えに無い（前の版の束）ときは None
     pub ui_profile_keys: Option<Vec<String>>,
     /// 組めない節 → {why, file, seed?, window?}（版 3.102.0。bundle::SECTIONS。その節を使う道だけ 503 kind settings で断る）
     pub broken: Value,
@@ -70,7 +70,7 @@ impl Settings {
     }
 
     /// 道が使う節のうち組めない物があれば、その道の答え（503 kind settings。どのファイル・どの行を言う。版 3.102.0）。
-    /// 前は 1 つのマスタが読めないと束全部を Python に尋ね、Python も黙って engine を python にしていた
+    /// 前は 1 つのマスタが読めないと束全部を組まなかった
     pub fn refuse(&self, need: &[&str]) -> Option<(u16, Value)> {
         let b = self.broken.as_object()?;
         // 警告（表でない行を飛ばして組んだ節）は断らない（版 3.102.0 の作った後の採点の割れ 2）
@@ -179,7 +179,7 @@ fn uses_conv(query: &str, body: &[u8]) -> bool {
 
 /// 試験だけが束を差し込む口（版 3.112.0）。窓（main.rs）はこの口を持たない: 試験の組み立て（cfg(test)・Cargo.toml の dev-dependencies が
 /// 入れる feature "testing"）にだけある。束を組む係（set_bundle）の無い Lot にだけ効く（係があれば窓が組む）。
-/// 窓が束を Python に尋ねた口（前の AskSettings・main.rs の lot_settings・ask_update_settings）は版 3.112.0 で消した
+/// 窓が束をほかに尋ねた前の口（AskSettings・main.rs の lot_settings・ask_update_settings）は版 3.112.0 で消した
 #[cfg(any(test, feature = "testing"))]
 pub mod given {
     use serde_json::Value;
@@ -227,11 +227,11 @@ pub struct Lot {
     bundle: Mutex<Option<Arc<crate::bundle::Builder>>>,
     /// 画面（GET /）を描く係（版 3.85.0。src/page.rs）。型と指紋を覚える
     page: crate::page::Page,
-    /// 足すデータ元のキーを作る係（版 3.90.0。既定は sources_write::new_key。突き合わせの試験は Python と同じ並びに差し替える）
+    /// 足すデータ元のキーを作る係（版 3.90.0。既定は sources_write::new_key。突き合わせの試験は焼いた表と同じ並びに差し替える）
     new_key: Mutex<Option<NewKey>>,
     /// 画面（GET /）を描けなかった・既定の形に落とした最後の理由（記録: main.rs が desktop.log に書く）
     page_why: Mutex<String>,
-    /// いまの時刻（秒。版 3.91.0: 作業実績の登録の古さ〈mark_stale〉。突き合わせの試験は Python と同じ時刻に差し替える）
+    /// いまの時刻（秒。版 3.91.0: 作業実績の登録の古さ〈mark_stale〉。突き合わせの試験は焼いた表と同じ時刻に差し替える）
     clock: Mutex<Option<Clock>>,
     /// 配布の置き場を写す係（版 3.95.0。src/release_place.rs。このプロセスに 1 つ。写している印はこの PC の作業場所の release_move.json）
     release: crate::release_place::Mover,
@@ -250,13 +250,13 @@ thread_local! {
     static READING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// 権限の表を読めない（共有も写しも）ときの断り（版 3.118.0 の作った後の採点の割れ 1。Python の MasterUnreadable と同じ 503 と言葉）
+/// 権限の表を読めない（共有も写しも）ときの断り（版 3.118.0 の作った後の採点の割れ 1。前の版と同じ 503 と言葉）
 fn me_unreadable(e: &str) -> (u16, Value) {
     (503, json!({"error": e, "kind": "master_unreadable"}))
 }
 
-/// 権限の表を読めないときに読む道が続ける me（版 3.118.0 の作った後の採点の割れ 1）: 3.117.3 の Python の except の形と同じく、出さないタブ無し・
-/// 書けない（can_write は偽。routes/common.can_write・tab_denied）。区分は一般ユーザー・マスタ編集は「閲覧のみ」・読めない理由は unreadable
+/// 権限の表を読めないときに読む道が続ける me（版 3.118.0 の作った後の採点の割れ 1）: 3.117.3 と同じく、出さないタブ無し・
+/// 書けない（can_write は偽）。区分は一般ユーザー・マスタ編集は「閲覧のみ」・読めない理由は unreadable
 pub fn viewer_me(access: &Value, why: &str) -> Value {
     let who = access.get("who").and_then(Value::as_object).cloned().unwrap_or_default();
     let mut f = crate::access::flags(
@@ -351,12 +351,14 @@ impl Lot {
         }
     }
 
-    /// 足すデータ元のキーの作り方を差し替える（試験: Python の data_sources.new_key と同じ並び）
+    /// 足すデータ元のキーの作り方を差し替える（試験: 焼いた表と同じ並び）
+    #[cfg(any(test, feature = "testing"))]
     pub fn set_new_key(&self, f: NewKey) {
         *self.new_key.lock().unwrap() = Some(f);
     }
 
-    /// いまの時刻の係を差し替える（試験: Python の time.time と同じ時刻）
+    /// いまの時刻の係を差し替える（試験: 焼いた表と同じ時刻）
+    #[cfg(any(test, feature = "testing"))]
     pub fn set_clock(&self, f: Clock) {
         *self.clock.lock().unwrap() = Some(f);
     }
@@ -379,7 +381,7 @@ impl Lot {
         body: &[u8],
     ) -> Option<(u16, Value)> {
         use crate::worklog_write::{Route, NAME};
-        // 窓が束を組める形だけ（データ元の書く道と同じ）。束が Python から来た形（窓が置き場を同じに読めない）は 答えない（製品では 503）
+        // 窓が束を組める形だけ（データ元の書く道と同じ）。束の材料を組めない形は 答えない（製品では 503）
         let builder = self.bundle.lock().unwrap().clone()?;
         let inp = builder.inputs().ok()?;
         for name in [NAME, "path_settings"] {
@@ -420,7 +422,7 @@ impl Lot {
         Some((status, v))
     }
 
-    /// 変換表の 8 本（版 3.93.0。src/conversions_write.rs）を窓が受ける。材料は窓の束の材料（名乗り・置き場。Python が居なくても読める）、
+    /// 変換表の 8 本（版 3.93.0。src/conversions_write.rs）を窓が受ける。材料は窓の束の材料（名乗り・置き場）、
     /// 書く道は権限を読み直して門番に通し、窓の書く係で書く。書いたら一覧の設定（式の conv の表・画面の埋める物）を捨てる
     /// （外から書いたときの after_write と同じ。書けずに断った答えでも、取り込みは前の書き込みが残りうるので捨てる）。
     /// 組めない・窓が答えない形は None（答えない。製品では 503）
@@ -486,7 +488,7 @@ impl Lot {
         let seen = || -> Option<Vec<Value>> {
             let known = known()?;
             // 選べる設備はデータ元の設備の列をダッシュボードの数え方で数える: その節が組めなければ理由つきで断る（版 3.112.0 の作った後の
-            // 採点の割れ 1。数えるときだけ見る: 道の初めに束を組むと、Python が置かない歩で共有に最初の版を置いてしまう）
+            // 採点の割れ 1。数えるときだけ見る: 道の初めに束を組むと、前の版が置かない歩で共有に最初の版を置いてしまう）
             if let Some(r) = self.refused(&DASH_ALL) {
                 *refusal.borrow_mut() = Some(r);
                 return None;
@@ -512,15 +514,15 @@ impl Lot {
     }
 
     /// 起動の初期値（版 3.110.0。src/seeds.rs。係は窓の 1 つ: shell::SERVES に seeds）。束の材料で置き場を決め（引っ越しの印を
-    /// たどった後）、種まきと同じ書く係（master_store::shared_store）で当てる。Python に尋ねない（Python が居なくても当たる）。
+    /// たどった後）、種まきと同じ書く係（master_store::shared_store）で当てる。
     /// 束の材料を組めなければ当てずに次の起動へ（理由を返す）。wait は錠を待つ間（main.rs の裏の糸は 1 秒眠る。試験は数えるだけ）
     pub fn run_seeds(&self, wait: &dyn Fn(std::time::Duration)) -> Result<crate::seeds::Outcome, String> {
         let b = self.bundle.lock().unwrap().clone().ok_or_else(|| "束の材料がありません".to_string())?;
         // 置き場の材料だけを読む（版 3.110.0 の作った後の採点の割れ 2: 束を組めない配った設定〈NaN・Infinity・大きな整数〉でも当てる。
-        // 前は束の失敗で当てず、Python も seeds を名乗られて当てなかった）
+        // 前は束の失敗で当てなかった）
         let (who, place) = b.place_inputs().map_err(|e| format!("マスタの置き場を読めません（{}）", e.why))?;
         // 念のため（割れ 1）: 置き場に引っ越しの印が残り、引っ越し先のフォルダがあるのにまだ前の置き場なら当てない（次の起動へ）。
-        // 引っ越し先に届かない印は、窓も Python もたどらずに前の置き場を使い続けるので、そのまま当てる
+        // 引っ越し先に届かない印は、窓も前の版もたどらずに前の置き場を使い続けるので、そのまま当てる
         let share = place["shareDir"].as_str().unwrap_or("");
         let moved = std::fs::read(std::path::Path::new(share).join(crate::master_place::MOVED_FILENAME))
             .ok()
@@ -535,16 +537,17 @@ impl Lot {
         Ok(crate::seeds::run(&store, wait))
     }
 
-    /// 窓が組んだ束（組めなければ None）。試験と記録のため
+    /// 窓が組んだ束（組めなければ None）。試験だけの口
+    #[cfg(any(test, feature = "testing"))]
     pub fn own_bundle(&self) -> Option<Result<Value, &'static str>> {
         let b = self.bundle.lock().unwrap().clone()?;
         Some(b.build().map_err(|e| e.why))
     }
 
     /// 画面（GET /・HEAD /。版 3.85.0）を窓が描く。束を組む係が無い・画面の型を描けない形は None（答えない。製品では理由を画面の字で 500）。
-    /// 窓が読めない埋める物（画面の控え・初期設定・変換表）・組めない束の材料は、Python の except と同じ既定の形（空の控え・既定の見せ方・
+    /// 窓が読めない埋める物（画面の控え・初期設定・変換表）・組めない束の材料は、前の版と同じ既定の形（空の控え・既定の見せ方・
     /// 空の変換表）に落として描く（画面は開き、画面の JS が心拍を送れる。作った後の採点の指摘 7）。版 3.143.0: 前は中身の様子（ready・starting）
-    /// で「Python に描かせる」枝があったが、版 3.119.0 から窓は中身を起こさない（いつも absent）ので、製品が通る枝だけにした
+    /// で「中身に描かせる」枝があったが、版 3.119.0 から窓は中身を起こさない（いつも absent）ので、製品が通る枝だけにした
     pub fn page(&self, head: bool) -> Option<crate::page::Html> {
         let why = |w: String| {
             *self.page_why.lock().unwrap() = w;
@@ -557,7 +560,7 @@ impl Lot {
             .flatten()
             .filter_map(|x| x.as_str().map(String::from))
             .collect();
-        // 読めない物は Python の except と同じ既定の形に落とす（空の控え・既定の見せ方・空の変換表）
+        // 読めない物は前の版と同じ既定の形に落とす（空の控え・既定の見せ方・空の変換表）
         let fill = |s: Option<Value>, p: Option<Value>, c: Option<Value>| crate::page::Parts {
             ui_state: s.unwrap_or_else(|| json!({"rev": 0, "keys": {}})),
             ui_profile: p.unwrap_or_else(|| json!({"keys": profile, "defaults": {}, "updatedAt": "", "updatedBy": {}})),
@@ -573,7 +576,7 @@ impl Lot {
                 return self.page.index(&b.env().program, fill(ui_state, None, None), head);
             }
         };
-        // 初期設定・変換表が共有にまだ無ければ、Python の画面と同じく読むときに最初の版を置く（版 3.105.0。inp.check が Place::seed で置く）
+        // 初期設定・変換表が共有にまだ無ければ、前の版の画面と同じく読むときに最初の版を置く（版 3.105.0。inp.check が Place::seed で置く）
         let ui_profile = inp
             .check("ui_defaults")
             .ok()
@@ -643,7 +646,7 @@ impl Lot {
     }
 
     /// 権限のマスタを書く 4 本（版 3.68.0。src/access_write.rs）を窓が受ける。権限を読み直して門番に通し、窓の書く係で書く。
-    /// me（版 3.118.0 の作った後の採点の割れ 1）: 権限の表を読めないとき、読む道（GET・HEAD）は viewer_me で続け（3.117.3 の Python と同じ）、
+    /// me（版 3.118.0 の作った後の採点の割れ 1）: 権限の表を読めないとき、読む道（GET・HEAD）は viewer_me で続け（3.117.3 と同じ）、
     /// 書く道は理由つきの 503 で断る（読めない権限で書かない）
     fn me_read(&self, access: &Value) -> Result<Value, (u16, Value)> {
         match self.gate.me(access) {
@@ -653,7 +656,7 @@ impl Lot {
         }
     }
 
-    /// me（版 3.118.0 の作った後の採点の割れ 1）: 権限の表を読めないとき、読む道も理由つきの 503（3.117.3 の Python が MasterUnreadable で断った道:
+    /// me（版 3.118.0 の作った後の採点の割れ 1）: 権限の表を読めないとき、読む道も理由つきの 503（3.117.3 も断った道:
     /// /api/access/me・/api/masters/access・/api/ui-defaults・/api/masters/tabaccess・/api/presence）
     fn me_strict(&self, access: &Value) -> Result<Value, (u16, Value)> {
         self.gate.me(access).map_err(|e| me_unreadable(&e))
@@ -710,7 +713,7 @@ impl Lot {
 
     /// 権限の読む 2 本（版 3.76.0。GET /api/access/me・/api/masters/access）を窓の me から答える（main.rs）。
     /// 判定の材料（access）が無い・中身の版が分からない・me を決められないときは None（答えない。製品では 503）。
-    /// 版は心拍・利用状況と同じ元（program の version.py）。版 3.111.0 から中身（Python）が生きているかは見ない（Python が止まっても、
+    /// 版は心拍・利用状況と同じ元（program の version.py）。版 3.111.0 から中身が生きているかは見ない（中身が止まっても、
     /// 窓が決めた me で出さないタブ・権限の札・マスタ管理の入口を描く。前は止まると 503 になり、画面が出さないタブを出した）
     pub fn access_read(&self, method: &str, path: &str) -> Option<(u16, Value)> {
         let route = crate::access::read_route(method, path)?;
@@ -755,7 +758,7 @@ impl Lot {
         Some((status, v))
     }
 
-    /// 読めない行を何行目かで消す道（版 3.108.0。master_rows::rows_delete。Python の routes/masters.masters_row_delete と同じ答え・言葉）。
+    /// 読めない行を何行目かで消す道（版 3.108.0。master_rows::rows_delete。前の版と同じ答え・言葉）。
     /// 門番は道のマスタの名前で見る（access::guard）。判定の材料が無い・me を決められないときは None（答えない。製品では 503）
     fn rows_route(&self, method: &str, path: &str, name: &str, row: &str, query: &str) -> Option<(u16, Value)> {
         let s = self.settings().ok()?;
@@ -768,7 +771,7 @@ impl Lot {
         if answer.0 == 200 {
             self.invalidate(); // 一覧の設定（束の材料）を次の問い合わせで組み直す
             self.gate.forget();
-            // 参照先・実績の設備の行を消した: 品質の写しの当て直しと実績のフォルダの覚えを捨てる（Python の put_setting の後始末と同じ。
+            // 参照先・実績の設備の行を消した: 品質の写しの当て直しと実績のフォルダの覚えを捨てる（参照先を書いた後の後始末と同じ。
             // 版 3.108.0 の作った後の採点の割れ 5: 前は覚えを捨てず、消した直後の読みが古かった）
             if name == "path_settings" || name == "work_log_files" {
                 self.lists.forget_listing();
@@ -865,10 +868,10 @@ impl Lot {
     }
 
     /// データ元の並び（版 3.87.0。GET /api/sources: src/sources_list.rs）。窓の束を組めない・権限や置き場を決められない・
-    /// Python と同じに組めない形は None（答えない。製品では 503）。スケジュールのカードは窓の係の状態から（版 3.102.0: 前は設定を組めないとき中身の
-    /// Python に尋ね、Python が起きていなければ写しの様子が黙って消えた。いまは組めない理由を cardWhy に添える）
+    /// 前の版と同じに組めない形は None（答えない。製品では 503）。スケジュールのカードは窓の係の状態から（版 3.102.0: 前は設定を組めないとき中身に
+    /// 尋ね、中身が起きていなければ写しの様子が黙って消えた。いまは組めない理由を cardWhy に添える）
     /// 名乗り・置き場・設定は、この道が読む材料（Builder::inputs）から取る（束全体を組めない PC〈共有にまだ設備マスタなどの最初の版が
-    /// 無い〉でも答える。束を Python に尋ねた答えと、この道で読んだ並びの 2 つの時点を混ぜない）
+    /// 無い〉でも答える。束の答えと、この道で読んだ並びの 2 つの時点を混ぜない）
     pub fn sources_list(&self) -> Option<(u16, Value)> {
         let builder = self.bundle.lock().unwrap().clone()?;
         let inp = builder.inputs().ok()?;
@@ -880,7 +883,7 @@ impl Lot {
         let access = json!({"who": inp.who, "place": inp.place});
         let me = self.gate.me(&access).unwrap_or_else(|e| viewer_me(&access, &e)); // 読む道（main.rs が直に呼ぶ）
         let store = self.store_for(&access)?;
-        // スケジュールのカード（版 3.96.0）: 窓の係の状態のファイルから（受け身の Python の答えと同じ所を読む）。設定を組めなければ中身に尋ねる
+        // スケジュールのカード（版 3.96.0）: 窓の係の状態のファイルから（前の版と同じ所を読む）
         let cfg = crate::schedule::Cfg::from_section(inp.eff.get("schedule"));
         let own = || {
             Some(match &cfg {
@@ -898,9 +901,9 @@ impl Lot {
         crate::sources_list::answer(&inp, &me, &store, &live).map(|v| (200, v))
     }
 
-    /// 参照先の項目の 2 本（版 3.89.0。src/settings_write.rs）を窓が受ける。材料は窓の束の材料（Inputs。Python が居なくても読める）、
+    /// 参照先の項目の 2 本（版 3.89.0。src/settings_write.rs）を窓が受ける。材料は窓の束の材料（Inputs）、
     /// 書く道は権限を読み直して門番に通し、窓の書く係で書く。書いたら一覧の設定を捨て、品質の元・実績のフォルダを当て直す
-    /// （Python の put_setting と同じ。更新の置き場は main.rs が更新の係を起こす）。組めない・窓が答えない形は None（答えない。製品では 503）
+    /// （前の版と同じ。更新の置き場は main.rs が更新の係を起こす）。組めない・窓が答えない形は None（答えない。製品では 503）
     pub fn settings_route(&self, route: crate::settings_write::Route, query: &str, body: &[u8]) -> Option<(u16, Value)> {
         use crate::settings_write::{Route, NAME};
         let builder = self.bundle.lock().unwrap().clone()?;
@@ -920,8 +923,8 @@ impl Lot {
                 Some((200, crate::settings_write::get_answer(items, &store, share, &builder.config_file())))
             }
             Route::Put(key) => {
-                // 版 3.112.0（作った後の採点の割れ 1）: 段が表でない配った設定にも参照先の行は書く（Python の _set も重ねずに飛ばすので、前の版の
-                // 「書いた後に Python が重ねて落ちる」形は無い。効かないことは束の settingsBroken が言う）
+                // 版 3.112.0（作った後の採点の割れ 1）: 段が表でない配った設定にも参照先の行は書く（重ねるときにその段を飛ばすので、
+                // 書いた後に重ねて落ちる形は無い。効かないことは束の settingsBroken が言う）
                 inp.settings_items().ok()?;
                 let rows = crate::access::Place::from_json(&inp.place).rows(NAME).ok()?;
                 let (status, v) = crate::settings_write::put(&store, &key, query, body, &rows)?;
@@ -939,8 +942,8 @@ impl Lot {
     }
 
     /// 更新と配布の流れの 4 本（版 3.95.0。src/release_place.rs）: GET /api/update/settings・POST /api/release/place/check・move・
-    /// GET progress。材料は窓の束の材料（Python が居なくても読める）。
-    /// 束の材料を組めない形は、更新の置き場は理由つきの 503 で断り、move の門番は「権限を読めない」で断る（Python の Mover を動かさない）
+    /// GET progress。材料は窓の束の材料。
+    /// 束の材料を組めない形は、更新の置き場は理由つきの 503 で断り、move の門番は「権限を読めない」で断る（引っ越しを動かさない）
     pub fn release_route(&self, route: crate::release_place::Route, body: &[u8]) -> Option<(u16, Value)> {
         use crate::release_place::Route;
         if route == Route::Settings {
@@ -952,7 +955,7 @@ impl Lot {
             }));
         }
         let builder = self.bundle.lock().unwrap().clone();
-        // Python の今のフォルダ（中身のフォルダ）から相対の道を見る
+        // 中身のフォルダから相対の道を見る（前の版の今のフォルダ）
         let cwd = builder.as_ref().map(|b| b.env().program.clone()).unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
         let me = || -> Result<Value, String> {
             let b = builder.as_ref().ok_or("設定の束を組む係がありません")?;
@@ -1065,7 +1068,7 @@ impl Lot {
         self.page.lotdsp_link(&b.env().program, head)
     }
 
-    /// LotDsp の 9 本の答え（版 3.98.0。src/lotdsp.rs）。材料は窓の束の材料（配った設定・参照先・設備マスタ。Python が居なくても読める）
+    /// LotDsp の 9 本の答え（版 3.98.0。src/lotdsp.rs）。材料は窓の束の材料（配った設定・参照先・設備マスタ）
     pub fn lotdsp_route(&self, route: crate::lotdsp::Route, query: &str, body: &[u8]) -> (u16, Value) {
         let builder = self.bundle.lock().unwrap().clone();
         let inputs = || -> Result<crate::lotdsp::Inputs, String> {
@@ -1079,8 +1082,8 @@ impl Lot {
     }
 
     /// GET /api/update/settings の答え（版 3.95.0。更新の係・配布の画面と操作〈main.rs〉もここから読む）。束の材料を組めない・
-    /// 更新の置き場を Python と同じ字にできない形は None（答えない。製品では 503）
-    /// 版 3.112.0: Python に尋ねない（採点の指摘 1: 置き場は update.source の段だけで決まり、ほかの段が壊れても配った設定が NaN でも決まる）。
+    /// 更新の置き場を前の版と同じ字にできない形は None（答えない。製品では 503）
+    /// 版 3.112.0（採点の指摘 1）: 置き場は update.source の段だけで決まり、ほかの段が壊れても配った設定が NaN でも決まる。
     /// None は更新の置き場が決まらない形（配った設定が読めず参照先にも無い・update の段が表でない・マスタの置き場が決まらない）: 更新の係は
     /// 確かめずに控えた置き場を残し（窓の通しの 4d で見つけた: 空の字を答えると控えを空で上書きした）、配布の画面は理由つきで断る
     pub fn update_settings(&self) -> Option<Value> {
@@ -1216,7 +1219,7 @@ impl Lot {
         Some((status, v))
     }
 
-    /// 中身（Python）が答えた書き込みが、一覧の設定（段取りの材料）に効くマスタを変えたか（版 3.60.0。main.rs の after が見て invalidate する）。
+    /// 書き込みの道が、一覧の設定（段取りの材料）に効くマスタを変えたか（版 3.60.0。main.rs の after が見て invalidate する）。
     /// 参照先・データ元・作業実績の登録・勤務体系・権限・タブの権限・変換表・マスタの置き場。画面の状態の保存・生存の知らせのような
     /// 頻繁な書き込みでは尋ね直さない
     pub fn changes_settings(method: &str, path: &str, status: u16) -> bool {
@@ -1254,7 +1257,7 @@ impl Lot {
         *self.settings.lock().unwrap() = None;
     }
 
-    /// 設定の束（版 3.112.0: 窓が組む。Python に尋ねない）。組めない節は束の broken（理由つき。その節の道だけ 503 kind settings）、
+    /// 設定の束（版 3.112.0 から窓が組む）。組めない節は束の broken（理由つき。その節の道だけ 503 kind settings）、
     /// 配った設定の段の壊れは settingsBroken。束を組めないのは置き場が決まらない形（配った設定が読めず、この PC の覚えも無い）だけで、
     /// そのときは Err（道は答えず、出さないタブを出さない＝前と同じ fail-closed）。共有にまだ無いマスタを置けず写しも無い節（seed）が
     /// ある束は覚えない（次の問い合わせでまき直す。採点の指摘 5）
@@ -1288,16 +1291,16 @@ impl Lot {
     }
 
     /// 段取りの材料（lists）に、窓が決めた権限を重ねた物（版 3.65.1。順 5 の 1 段目 b）: 出さないタブ（hidden）と勤務体系を直せるか
-    /// （work.canEditShifts）は、門番と同じ窓の me から決める（判定の元を 1 つに。窓が権限を受け持つとき、Python はこの 2 つを決めず null で返す）。
-    /// None なら窓は答えない（製品では 503）: 判定の材料（access）があるのに窓が me を決められない（権限の表を読めない）・材料が無く Python も
-    /// 決めていない（hidden が null）。材料が無く Python が決めた値がある（窓が権限を受け持たない前の版の Python）ときは、その値のまま
+    /// （work.canEditShifts）は、門番と同じ窓の me から決める（判定の元を 1 つに。窓が権限を受け持つとき、束はこの 2 つを決めず null で返す）。
+    /// None なら窓は答えない（製品では 503）: 判定の材料（access）があるのに窓が me を決められない（権限の表を読めない）・材料が無く束も
+    /// 決めていない（hidden が null）。材料が無く束が決めた値がある（窓が権限を受け持たない前の版の束）ときは、その値のまま
     pub fn lists_of(&self, s: &Settings) -> Option<Value> {
         let mut v = s.lists.clone();
         if !s.access.is_object() {
             let python_decided = v.is_null() || v["hidden"].is_array();
             return python_decided.then_some(v);
         }
-        // 版 3.118.0 の作った後の採点の割れ 1: 権限の表を読めないときは、3.117.3 の Python（routes/common.tab_denied・can_write の except）と同じく
+        // 版 3.118.0 の作った後の採点の割れ 1: 権限の表を読めないときは、3.117.3 と同じく
         // 出さないタブ無し・勤務体系は直せない、で続ける（前は None で中身へ回し、製品では一覧・作業実績・データ元・ダッシュボードが 503 になった）
         let m = self.gate.me(&s.access).unwrap_or_else(|e| viewer_me(&s.access, &e));
         if let Some(o) = v.as_object_mut() {
@@ -1309,8 +1312,8 @@ impl Lot {
         Some(v)
     }
 
-    /// 中身（Python）へ回す前の権限の判定と門番（access::Gate::check）。材料（名乗り・置き場）は一覧の設定と一緒に 10 秒覚える。
-    /// 道（path）は百分率符号を戻した物を渡す（Python も戻してから道を合わせる）
+    /// 道に答える前の権限の判定と門番（access::Gate::check）。材料（名乗り・置き場）は一覧の設定と一緒に 10 秒覚える。
+    /// 道（path）は百分率符号を戻した物を渡す（前の版も戻してから道を合わせる）
     pub fn access_check(&self, method: &str, path: &str) -> Result<Option<String>, (u16, &'static str, String)> {
         let conf = self.settings().ok().map(|s| s.access).filter(Value::is_object);
         self.gate.check(method, path, conf.as_ref())
@@ -1354,13 +1357,14 @@ impl Lot {
         }
     }
 
-    /// 写しの係への知らせ（作業実績・データ元の「写して」・スケジュールの「取って」。版 3.60.0 に受け身の Python のために作った形）。
+    /// 写しの係への知らせ（作業実績・データ元の「写して」・スケジュールの「取って」。版 3.60.0 に受け身の中身のために作った形）。
     /// 版 3.119.0 の製品は呼ばない（中身の係を消した）。lot の試験が写しの係を直に起こすのに使う
     pub fn notice(&self, v: &Value) {
         self.lists.notice(v);
     }
 
-    /// ダッシュボードの答えの控えを空にする（測る道具 前の版の dash_bench が、数える時間を測るため）
+    /// ダッシュボードの答えの控えを空にする（試験だけの口: 控えを使わずに数え直す形を作る）
+    #[cfg(any(test, feature = "testing"))]
     pub fn forget_dashboard(&self) {
         *self.dash.lock().unwrap() = dashboard::Cache::default();
     }
@@ -1377,9 +1381,9 @@ impl Lot {
     }
 
     /// 心拍（POST /api/heartbeat。版 3.71.0）。先に me を決め、利用状況を書く。窓が生きていれば 200 で、答えの python に中身の様子
-    /// （いつも absent。前の版の画面が読む）を添える。me を決められなければ書かずに空の答え（Python と同じ）。設定を組めなければ 503
-    /// （窓は me を決められない）。判定の材料が無い（前の版の Python の束）ときは None（答えない。製品では 503。書かない）。
-    /// 版 3.143.0: 前は中身の様子を引数で受け、起きている（ready・starting）ときは Python に任せたが、版 3.119.0 から中身を起こさないので外した
+    /// （いつも absent。前の版の画面が読む）を添える。me を決められなければ書かずに空の答え（前の版と同じ）。設定を組めなければ 503
+    /// （窓は me を決められない）。判定の材料が無い（前の版の束）ときは None（答えない。製品では 503。書かない）。
+    /// 版 3.143.0: 前は中身の様子を引数で受け、起きている（ready・starting）ときは中身に任せたが、版 3.119.0 から中身を起こさないので外した
     pub fn heartbeat(&self) -> Option<(u16, Value)> {
         // 版 3.118.0: 窓の言葉（中身は起こさない。kind は振り分けの window_unanswered と同じ）
         let down = || {
@@ -1432,7 +1436,7 @@ impl Lot {
     }
 
     /// 転写距離・ピッチ計算と検査計の有無（版 3.72.0。src/calc.rs）。設定の calculation・置き場が無い形は
-    /// 答えない（製品では 503）。版 3.116.0 から本文の形（Python が例外で答える形・大きな整数）はどれも窓が答える
+    /// 答えない（製品では 503）。版 3.116.0 から本文の形（前の版が例外で答える形・大きな整数）はどれも窓が答える
     fn calc_route(&self, path: &str, body: &[u8]) -> Option<(u16, Value)> {
         let s = self.settings().ok()?;
         let calculation = s.calculation.as_ref()?;
@@ -1517,7 +1521,7 @@ impl Lot {
     /// ほかは handle と同じ
     pub fn handle_body(&self, method: &str, path: &str, query: &str, body: &[u8]) -> Option<(u16, Value)> {
         READING.with(|r| r.set(matches!(method, "GET" | "HEAD")));
-        // 書く道の本文の門（版 3.104.0。src/body.rs）: どの係よりも先（Python も前の係の列のいちばん前）。読めない本文は窓が断り、
+        // 書く道の本文の門（版 3.104.0。src/body.rs）: どの係よりも先。読めない本文は窓が断り、
         // 整数の -0 は 0 に書き直して部品へ渡す（版 3.132.0 から前の版の比べる口 ?engine=python は見ない: 付いていても同じに答える）
         let gated;
         let body: &[u8] = match crate::body::gate(method, path, body) {
@@ -1527,7 +1531,7 @@ impl Lot {
                 &gated
             }
         };
-        // LotDsp の 9 本（版 3.98.0）: 窓がただ 1 つの係。どの形も窓が答える（Python に任せない）
+        // LotDsp の 9 本（版 3.98.0）: 窓がただ 1 つの係。どの形も窓が答える
         if let Some(route) = crate::lotdsp::route_of(method, path) {
             return Some(self.lotdsp_route(route, query, body));
         }
@@ -1628,7 +1632,7 @@ impl Lot {
                 }
                 return self.with_dash(&DASH_ALL, dashboard::equip_tree_answer).map(|v| (200, v));
             }
-            // スケジュールの設備のタブと設定・データ元の一覧の行の様子（版 3.96.0。Python の schedule_meta・schedule_card）
+            // スケジュールの設備のタブと設定・データ元の一覧の行の様子（版 3.96.0）
             ("GET", "/api/schedule" | "/api/schedule/card") => {
                 let s = self.settings().ok()?;
                 // スケジュールの段が表でない（版 3.112.0 の作った後の採点の割れ 1）: 理由つきで断る（前は中身へ回した）
@@ -1646,7 +1650,7 @@ impl Lot {
             }
             _ => {}
         }
-        // 待っているパネルの段（版 3.97.0）: 窓の覚えから答える（Python に任せた問い合わせも「python」と経過で答える）
+        // 待っているパネルの段（版 3.97.0）: 窓の覚えから答える（知らない印は返さない）
         if (method, path) == ("GET", "/api/dashboard/progress") {
             return Some((200, self.progress.answer(query)));
         }
@@ -1681,10 +1685,10 @@ impl Lot {
         let route = Route::of(method, path)?;
         let s = match self.settings() {
             Ok(s) => s,
-            // 設定を尋ねられない（Python が止まっている等）→ 答えない（製品では 503）（同じ理由の答えが返る）
+            // 設定を組めない → 答えない（製品では 503）（同じ理由の答えが返る）
             Err(_) => return None,
         };
-        // 段取りの材料（lists）を答えない中身（前の版の Python）とは、品質だけを今までどおり受け持つ
+        // 段取りの材料（lists）の無い束（前の版の束）では、品質だけを今までどおり受け持つ
         if s.lists.is_null() && !matches!(route, Route::Lot(_)) {
             return None;
         }
@@ -1697,7 +1701,7 @@ impl Lot {
         let arg = |k: &str| qs.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone()).unwrap_or_default();
         let lists = &self.lists;
         // データの時刻・再読込は出さないタブを見ない（前の版から）: 権限を決める前に答える（窓が me を決められなくても窓の写しの係が答え、
-        // Python に回して同じ台帳に写しの係を 2 つ動かさない）
+        // 同じ台帳に写しの係を 2 つ動かさない）
         let raw = Conf { v: &s.lists };
         match &route {
             Route::Lot(Kind::Source) => return Some((200, m.source_info())),
@@ -1712,7 +1716,7 @@ impl Lot {
                 })
             }
             // スケジュール（版 3.96.0 から窓が係）: データの時刻は覚えから答えて古い設備を裏で取り直し、再読込は今すぐ取り直す
-            // （Python の src_source・src_refresh の cm3。出さないタブは見ない）
+            // （cm3。出さないタブは見ない）
             Route::Src(key, Kind::Source) if raw.source(key).is_some_and(|d| d["kind"] == "cm3") => {
                 return lists.sch_source(&raw, &arg("equip"));
             }
@@ -1769,7 +1773,7 @@ impl Lot {
         let opts = plan.opts();
         let args = Args::from_query(query);
         if what == Kind::Slicer {
-            // columns があれば計算列の値の組（式が使う列）、無ければ列の値（Python の slicer_answer と同じ振り分け）
+            // columns があれば計算列の値の組（式が使う列）、無ければ列の値（前の版と同じ振り分け）
             let cols = arg("columns");
             let answer = if cols.is_empty() {
                 lotlist::slicer(&path, &args, &arg("column"), &arg("key"), &opts, today)
@@ -1791,7 +1795,7 @@ impl Lot {
             (Route::Work(_), Some(p)) => Grouping::from_query(&qs, p.as_ref()),
             _ => None,
         };
-        // スケジュールの答えに添える数（設備の札・HOT の札。Python の schedule_extra）。組めなければ 答えない（製品では 503）
+        // スケジュールの答えに添える数（設備の札・HOT の札）。組めなければ 答えない（製品では 503）
         let extra = match plan.sched {
             Some(_) => Some(lists.sch_extra(&plan)?),
             None => None,
@@ -1822,7 +1826,7 @@ impl Lot {
 }
 
 impl Lot {
-    /// 集計表・グラフ（Python の lotlist_pivot・worklog_pivot・src_pivot と同じ答え・同じ失敗）。
+    /// 集計表・グラフ（前の版と同じ答え・同じ失敗）。
     /// 作業実績は、作業日・直・ロット数をその設備の勤務体系・作業開始の列（start）・日付の数え方（basis）で決める
     #[allow(clippy::too_many_arguments)]
     fn pivot(

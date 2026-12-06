@@ -1,6 +1,6 @@
 // 評価関数（開発用）: データ元を 1 つの仕組みに（版 3.58.0。利用者の要望 2026-10-28。決め方: 採点 2026-10-unify-2（記録は版 3.119.0 で片付けた） の C3・D1）。
 //   node program/tools/ui-eval-unify.mjs
-// ① マスタ管理のナビに参照先・作業実績が無く、データ元が 1 つ。見出しのタブは「品質」（版 3.128.0 から品質データの入ったグループの名前）「実績」（データ元の名前）
+// ① マスタ管理のナビのデータ元が 1 つ（参照先・作業実績が無いことは ui-eval-sources.mjs の ⑤）。見出しのタブは「品質」（版 3.128.0 から品質データの入ったグループの名前）「実績」（データ元の名前）
 // ② 品質の名前を欄で変えると見出しのタブも変わる・空にすると元の名前に戻る
 // ③ 接続の段: 品質の確かめる間隔を 120 にして保存 → サーバーの接続の設定（参照先の項目）に入る・段の要約に出る → 空にして既定へ
 // ④ 実績を開くと、接続（フォルダ・決まり・間隔・警告）・設備（作業実績の頁と同じ表）・ロット番号の列・結合の段が 1 つの欄に並ぶ
@@ -39,7 +39,8 @@ try {
   await openMaster(p);
   const nav = await p.$$eval("#masterTabs .tab", (bs) => bs.map((b) => b.dataset.tab));
   const labs = await p.$$eval("#masterTabs .mg-lab", (xs) => xs.map((x) => x.textContent));
-  check("① ナビに参照先・作業実績が無く、データ元は「データ」の見出しの下（「つなぎ先」の見出しは無い）", !nav.includes("paths") && !nav.includes("worklog") && nav.includes("sources") && labs.includes("データ") && !labs.includes("つなぎ先") && !labs.includes("データ元"), { nav, labs });
+  // ナビに参照先・作業実績が無いことは ui-eval-sources.mjs の ⑤ が見る（版 3.147.0 にこの本の同じ確かめを外した）
+  check("① データ元は「データ」の見出しの下（「つなぎ先」の見出しは無い）", nav.includes("sources") && labs.includes("データ") && !labs.includes("つなぎ先") && !labs.includes("データ元"), { nav, labs });
   check("① 見出しのタブは「品質」「実績」", (await tabName(p, "list")) === "品質" && (await tabName(p, "work")) === "実績", [await tabName(p, "list"), await tabName(p, "work")]);
   // ②
   await edit(p, "lot");

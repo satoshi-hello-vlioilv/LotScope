@@ -1,6 +1,6 @@
 //! プロセスを PID で見る・止める（WaveLog の desktop/src/proc.rs から写した）。
 //!
-//! 版 3.119.0 から使うのは、入口の exe が前の窓の終わりを PID で待つ所（main.rs の --wait-pid）だけ（中身〈Python〉の係を消した）。
+//! 版 3.119.0 から使うのは、入口の exe が前の窓の終わりを PID で待つ所（main.rs の --wait-pid）だけ（中身の係を消した）。
 //! 止める（kill）は試験だけが使う。
 
 use std::time::{Duration, Instant};

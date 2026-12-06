@@ -1,18 +1,18 @@
-//! 参照先の項目の道（版 3.89.0）。Python の `前の版の settings` の 2 本を窓が受ける:
+//! 参照先の項目の道（版 3.89.0）。次の 2 本を窓が受ける:
 //!
 //! ```text
 //! GET /api/settings        … 項目ごとの既定・マスタで変えた値・効いている値・行の版、共有か・共有の置き場・配った設定のファイル・マスタの版
 //! PUT /api/settings/<key>  … 値を置く（空なら行を消して既定へ戻す。本文 base_rev は開いたときの行の版〈行が無かったときは 0〉）
 //! ```
 //!
-//! 決まりは Python と同じ（評価関数: tests/settings_write_parity.rs ← 焼いた表 desktop/tests/baked（前の版の答え合わせ役 settings_write）、GET は tests/page_parity.rs）:
+//! 決まりは前の版と同じ（評価関数: tests/settings_write_parity.rs ← 焼いた表 desktop/tests/baked（前の版の答え合わせ役 settings_write）、GET は tests/page_parity.rs）:
 //! - 値の読み方は services/path_settings.parse（誤りの言葉も同じ字。項目の名前・範囲は焼いた表 bundle_tables.json の settingsItems）。
-//!   置く字は Python の str(value)（整数は桁、小数は float の repr〈36.0・1e+16〉）
+//!   置く字は前の版と同じ str(value)（整数は桁、小数は float の repr〈36.0・1e+16〉）
 //! - 行の書き方は master_repository.path_setting_put（「項目」が同じ最初の行を直す・無ければ足す・値が空なら消す）を master_rows::put_by_key で
 //!
 //! 窓が答えない（製品では 503）形（ブラウザの欄〈exe〉は版 3.98.0 から窓も lotdsp_direct::trusted_browser で確かめて答える）: 読めない本文（NaN・1e400・
-//! 読みの割れる数）・表でない本文（Python は body.get で落ちる）・値が並び・表（Python の str() の書き方が要る）・版の番号に 10 進でない数の字・
-//! 置き場の行の id・版・項目・値を窓が Python と同じに読めない・道に百分率符号（Python は戻してから項目を探す）・書く係の思いがけない失敗。
+//! 読みの割れる数）・表でない本文（前の版は例外で止まる）・値が並び・表（前の版の str() の書き方が要る）・版の番号に 10 進でない数の字・
+//! 置き場の行の id・版・項目・値を窓が前の版と同じに読めない・道に百分率符号（戻してから項目を探す）・書く係の思いがけない失敗。
 
 use crate::master_rows::{base_rev, put_by_key, Spec};
 use crate::master_store::{MasterError, Store};
@@ -30,8 +30,8 @@ pub enum Route {
     Put(String),
 }
 
-/// 窓が受ける道か（Python の <path:key> は空でない字）。百分率符号は Python と同じく戻してから項目を探す（body::unquote。版 3.106.0。
-/// 前は任せていた）。戻した字に「%」・改行が残る道と、/ で始まる項目は今どおり任せる
+/// 窓が受ける道か（<path:key> は空でない字）。百分率符号は前の版と同じく戻してから項目を探す（body::unquote。版 3.106.0。
+/// 前は答えなかった）。戻した字に「%」・改行が残る道と、/ で始まる項目は今も答えない
 pub fn route_of(method: &str, path: &str) -> Option<Route> {
     match (method, path) {
         ("GET", "/api/settings") => Some(Route::Get),
@@ -51,7 +51,7 @@ pub(crate) fn item_of(key: &str) -> Option<&'static Value> {
     crate::bundle::tables()["settingsItems"].as_array()?.iter().find(|it| it["key"] == key)
 }
 
-/// parse の誤り（Invalid は ValueError の言葉。Python は error(str(e), 400, "invalid")）か、窓が Python と同じに読めない値
+/// parse の誤り（Invalid は ValueError の言葉。400 の invalid）か、窓が前の版と同じに読めない値
 pub(crate) enum Bad {
     Invalid(String),
     Python,
@@ -93,7 +93,7 @@ pub(crate) fn parse_value(item: &Value, raw: Option<&Value>) -> Result<Option<Va
             if lo.as_f64().is_some_and(|l| n < l) || hi.as_f64().is_some_and(|h| n > h) {
                 return fail(format!("「{label}」は {}〜{} で入れてください。", edge(&lo), edge(&hi)));
             }
-            // int(n) は Python の int と同じく桁のまま（上限の無い項目でも。版 3.108.0）
+            // int(n) は前の版の int と同じく桁のまま（上限の無い項目でも。版 3.108.0）
             let int = || pyfmt::py_int_of(pyfmt::IntArg::Num(&serde_json::Number::from_f64(n)?)).ok().map(|i| crate::held::int_value(&i));
             Ok(Some(if kind == "int" { int().unwrap_or(Value::Null) } else { json!(n) }))
         }
@@ -115,7 +115,7 @@ pub(crate) fn parse_value(item: &Value, raw: Option<&Value>) -> Result<Option<Va
             let parts: Vec<String> = s.split(['\n', ';']).map(crate::lists::unquote_path).filter(|x| !x.is_empty()).collect();
             Ok(Some(json!(parts.join(";"))))
         }
-        // ブラウザの欄（版 3.98.0 から窓も確かめる: lotdsp_direct::trusted_browser〈Edge・Chrome の決まった形。Python と同じ〉）
+        // ブラウザの欄（版 3.98.0 から窓も確かめる: lotdsp_direct::trusted_browser〈Edge・Chrome の決まった形。前の版と同じ〉）
         "exe" => {
             let s = crate::lists::unquote_path(&s);
             let why = if s.is_empty() { String::new() } else { crate::lotdsp_direct::trusted_browser(&s) };
@@ -128,12 +128,12 @@ pub(crate) fn parse_value(item: &Value, raw: Option<&Value>) -> Result<Option<Va
     }
 }
 
-/// 置く字（Python の str(value)。整数は桁・小数は float の repr）
+/// 置く字（前の版と同じ str(value)。整数は桁・小数は float の repr）
 fn parse(item: &Value, raw: Option<&Value>) -> Result<Option<String>, Bad> {
     Ok(parse_value(item, raw)?.map(|v| py_str(&v)))
 }
 
-/// 置き場の行を窓が Python と同じに読み書きできるか（項目と値は字か数か真偽。id・版・並びの値の行は版 3.107.0 から隔てる〈row_check。
+/// 置き場の行を窓が前の版と同じに読み書きできるか（項目と値は字か数か真偽。id・版・並びの値の行は版 3.107.0 から隔てる〈row_check。
 /// 触れる項目の行なら put_by_key が断る〉。残るのは i64 に入らない整数だけ）
 fn readable(rows: &[Value]) -> bool {
     rows.iter()
@@ -146,7 +146,7 @@ pub fn get_answer(items: Vec<Value>, store: &Store, share_dir: &str, config_file
            "revision": store.revision(NAME)})
 }
 
-/// 書いた後の後始末を呼ぶ側に知らせる（Python の put_setting: lot_list.* は品質の写しを当て直す・work_log.* はフォルダの覚えを捨てる。
+/// 書いた後の後始末を呼ぶ側に知らせる（前の版と同じ: lot_list.* は品質の写しを当て直す・work_log.* はフォルダの覚えを捨てる。
 /// update.* は窓の更新の係がすぐ確かめる〈main.rs〉）
 pub fn after_of(key: &str) -> &'static str {
     ["lot_list.", "work_log.", "update."].into_iter().find(|p| key.starts_with(p)).unwrap_or("")
@@ -172,7 +172,7 @@ pub fn put(store: &Store, key: &str, query: &str, body: &[u8], rows: &[Value]) -
     match put_by_key(store, &SPEC, "項目", key, value.as_deref(), "値", base) {
         Ok(row) => Some((200, json!({"row": row}))),
         // 書く係の思いがけない失敗（読めない・書けない）も窓が答える（ほかの書く道と同じ形。共有を置き換えた後の写しの失敗を
-        // Python に回すと、Python がもう一度書いて「ほかの PC が先に直した」と答える。作った後の採点で見つけた）
+        // 答えずにいると、前の版はもう一度書いて「ほかの PC が先に直した」と答えた。作った後の採点で見つけた）
         Err(MasterError::Error(m)) => Some(crate::master_rows::error_answer(&m)),
         Err(e) => Some((e.status(), e.payload())),
     }
@@ -195,7 +195,7 @@ mod tests {
 
     #[test]
     fn parse_is_like_python() {
-        // 数: str(int)・float の repr・全角の数字・範囲・整数でない・数でない（言葉は Python と同じ字）
+        // 数: str(int)・float の repr・全角の数字・範囲・整数でない・数でない（言葉は前の版と同じ字）
         assert_eq!(p("lot_list.refresh_seconds", json!(60)).unwrap().as_deref(), Some("60"));
         assert_eq!(p("lot_list.refresh_seconds", json!("６０.0")).unwrap().as_deref(), Some("60"));
         assert_eq!(p("lot_list.stale_hours", json!(36)).unwrap().as_deref(), Some("36.0"));

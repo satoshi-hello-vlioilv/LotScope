@@ -1,17 +1,16 @@
 //! 試験と撮る道具だけの「遅くする口」（版 3.118.3。段 ④ の 4 つ目。採点「遅くする口を窓へ」（program/docs/SCORING_RECORDS.md の行） の案 A）。
 //!
 //! 待っている所（ダッシュボードの待ちの印・写している間の札）を本物の段の道（GET /api/dashboard/progress）で撮る・確かめるため、
-//! Python の開発用サーバー（前の Python の開発用サーバー の slow_down）と**同じ 4 つの差し込み口・同じ鍵**を置く:
+//! 前の開発用サーバー（版 3.119.0 で消した）と**同じ 4 つの差し込み口・同じ鍵**を置く:
 //!
 //! - `"open": 秒` … 集計の 1 ファイルを開く前（pivot.rs の open_part）に待つ
 //! - `"ops": 秒` … 稼働・ABC 分析の 1 設備を読む前（operation.rs の read_ops）に待つ
 //! - `"only": [設備名…]` … open・ops をその設備（Part の名前と完全一致）だけに効かせる。**窓では nocache と copy も only に絞る**
 //!   （copy は元のファイル名から頭の「実績_」と拡張子を外した名前と完全一致。実績_L-10 は only ["L-1"] に当たらない）。
-//!   Python（前の Python の開発用サーバー の slow_down）は nocache・copy で only を見ない。窓だけ絞る理由: lib の試験は 1 つのプロセスで並んで流れるので、
-//!   ほかの試験の数え方・写しを遅くしない。Python に合わせて直さないのは、前の Python の開発用サーバー が焼いた本の元で、⑤ で消すため。
-//!   **⑤ まで両方の相手で比べる道具は only と nocache・copy を一緒に使わない**（ui-eval-dashwait.mjs は only を使わない＝Python と同じ答え）
+//!   前の開発用サーバーは nocache・copy で only を見なかった。窓だけ絞る理由: lib の試験は 1 つのプロセスで並んで流れるので、
+//!   ほかの試験の数え方・写しを遅くしない（ui-eval-dashwait.mjs は only を使わない）
 //! - `"nocache": true` … ダッシュボードのパネル・稼働の答えの控え（dashboard.rs）を使わない（ファイルが替わった後の数え直しと同じ形）
-//! - `"copy": バイト/秒` … 共有から手元へ写す（mirror.rs の copy_shared）のを 16 KB ずつ書いて眠る。名前が「実績_」で始まる元だけ（Python と同じ）
+//! - `"copy": バイト/秒` … 共有から手元へ写す（mirror.rs の copy_shared）のを 16 KB ずつ書いて眠る。名前が「実績_」で始まる元だけ（前の開発用サーバーと同じ）
 //!
 //! **lib は環境変数もファイルも読まない**（first_fixes 2）。設定は開発用サーバー（examples/ui_serve.rs）が `set_source` で渡す関数だけで、
 //! 既定は無し（何もしない）。cargo test は製品の bin も feature testing つきで組み直し、窓の通し（verify.py）はその exe を使うので、
@@ -24,7 +23,7 @@ use std::time::Duration;
 
 /// 口を開いたときに出す印（配る exe に口が無いことを、実行ファイルの字で確かめる: strings で 0 件）
 pub const MARK: &str = "tpa-slow-hook";
-/// 遅くする写しの 1 回に書く量（Python の slow_down と同じ 16 KB）
+/// 遅くする写しの 1 回に書く量（前の開発用サーバーと同じ 16 KB）
 pub const COPY_STEP: usize = 16 * 1024;
 
 type Source = Arc<dyn Fn() -> Value + Send + Sync>;
@@ -136,13 +135,13 @@ pub fn no_cache(parts: &[&str]) -> bool {
     conf().is_some_and(|c| crate::lotlist::json_truthy(c.get("nocache").unwrap_or(&Value::Null)) && allowed(&c, parts))
 }
 
-/// 共有の元 remote を写す速さ（バイト/秒）。遅くしないなら None。名前が「実績_」で始まる元だけ（Python と同じ）、only があれば
+/// 共有の元 remote を写す速さ（バイト/秒）。遅くしないなら None。名前が「実績_」で始まる元だけ（前の開発用サーバーと同じ）、only があれば
 /// 「実績_」と拡張子を外した名前が only のどれかと同じ元だけ
 pub fn copy_rate(remote: &str) -> Option<f64> {
     let c = conf()?;
     let bps = secs(c.get("copy"));
     let file = std::path::Path::new(remote).file_name()?.to_string_lossy().into_owned();
-    let name = copy_name(&file)?; // 「実績_」で始まる元だけ（Python と同じ）
+    let name = copy_name(&file)?; // 「実績_」で始まる元だけ（前の開発用サーバーと同じ）
     if bps <= 0.0 {
         return None;
     }

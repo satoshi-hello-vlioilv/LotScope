@@ -1,21 +1,21 @@
-//! スケジュール（CM3 の設備ごとの作業予定。版 3.96.0。Python の 前の版の schedule を写した）。
+//! スケジュール（CM3 の設備ごとの作業予定。版 3.96.0）。
 //!
 //! 係はただ 1 つ（窓）。窓は shell::SERVES に schedule を名乗り、CM3 へ取りに行く・世代のファイルを置く・状態のファイルを書く。
-//! Python の Schedules は受け身（窓の状態のファイルと世代を読むだけ。取りに行く要るときは知らせ {"event": "schedule", …} で窓に頼んで待つ）。
+//! 前の版（3.117.x まで）の中身は受け身（窓の状態のファイルと世代を読むだけ。取りに行く要るときは知らせ {"event": "schedule", …} で窓に頼んで待つ）。
 //!
-//! 置き場（この PC の作業場所の db_cache/schedule。Python と同じ）:
+//! 置き場（この PC の作業場所の db_cache/schedule。前の版と同じ）:
 //!   <設備>.g<番号>.<書き手>.sqlite3 … 世代（表「予定」）。番号は置き場にある最大＋1（プロセスごとに 1 から数えない。
-//!                                    書き手〈rs＝窓・py＝Python〉を名前に入れ、相手の今の世代を消さない。窓は自分の世代を置いた後に、
-//!                                    係を降りていた間に Python が置いた古い世代も片付ける〈新しい世代と 1 つ前は残す〉）
+//!                                    書き手〈rs＝窓・py＝前の版の中身〉を名前に入れ、相手の今の世代を消さない。窓は自分の世代を置いた後に、
+//!                                    係を降りていた間に前の版の中身が置いた古い世代も片付ける〈新しい世代と 1 つ前は残す〉）
 //!   <設備>.state.json             … 状態（書き手・seq〈済むたびに 1 増える〉・path・sig・gen・時刻・error・整えた答え data・resigned）。
 //!                                    一時ファイルから置き換える
 //!
-//! 段 ④（版 3.118.0）から窓は係を降りない（中身〈Python〉は起こさないので任せる先が無い）: 窓が取れない・同じに整えられない答え
+//! 段 ④（版 3.118.0）から窓は係を降りない（任せる先が無い）: 窓が取れない・同じに整えられない答え
 //! （窓の持たない形・i64 に入らない整数・入れ子の深い JSON・置き場に書けない）は窓の言葉の失敗（cm3::windowed。前の答えがあればそれ）。
-//! 配った設定の fetch_engine は見ない（"python" が残っていても窓が取る）。状態の resigned はいつも null（版 3.117.x の受け身の Python は降りていないと読む）。
+//! 配った設定の fetch_engine は見ない（"python" が残っていても窓が取る）。状態の resigned はいつも null（版 3.117.x の受け身の中身は降りていないと読む）。
 //!
 //! 錠を待っていた問い合わせは、待っている間に済んだ取り直しの結果を失敗も含めて使う（同じ設備の問い合わせが重なっても、
-//! 届かない CM3 を 1 本ずつ timeout 秒待ち直さない。Python も同じ）。窓を起こし直したときは前の状態を読まない（今の答えのまま。
+//! 届かない CM3 を 1 本ずつ timeout 秒待ち直さない。前の版も同じ）。窓を起こし直したときは前の状態を読まない（今の答えのまま。
 //! 状態のファイルと自分の書いた世代は最初に使うときに片付ける）。
 
 use crate::cm3::{self, windowed, Cell, Fail, R};
@@ -53,7 +53,7 @@ pub struct Hot {
     pub kama_col: Value,
 }
 
-/// 既定に重ねた設定（Python の schedule.config の答え）
+/// 既定に重ねた設定（前の版と同じ重ね方）
 #[derive(Debug, Clone)]
 pub struct Cfg {
     pub m: Map<String, Value>,
@@ -90,7 +90,7 @@ fn hot_defaults() -> Map<String, Value> {
     .clone()
 }
 
-/// Python の str(値)。窓が同じ字にできなければ None
+/// str(値) の字（Python の str()）。窓が同じ字にできなければ None
 pub fn pstr(v: &Value) -> Option<String> {
     cm3::py_str(&Tree::from_value(v)).ok()
 }
@@ -120,7 +120,7 @@ fn words(v: &Value) -> Option<Vec<String>> {
 }
 
 impl Cfg {
-    /// 設定の schedule の段（effective_settings(app).get("schedule")）→ 設定。Python が落ちる形・窓が同じに読めない形は Err
+    /// 設定の schedule の段（effective_settings(app).get("schedule")）→ 設定。前の版が落ちる形・窓が同じに読めない形は Err
     pub fn from_section(section: Option<&Value>) -> Result<Cfg, &'static str> {
         let raw = match section {
             None => Map::new(),
@@ -175,7 +175,7 @@ impl Cfg {
         Ok(Cfg { m, equipments: eqs, inspect, hot })
     }
 
-    /// Python の受け身の知らせ（{"fetch": {…}, "equip", "termKbn", "inspect"}）から（取りに行くのに要る所だけ）
+    /// 受け身の中身の知らせ（{"fetch": {…}, "equip", "termKbn", "inspect"}。前の版の形。今は試験が使う）から（取りに行くのに要る所だけ）
     pub fn from_notice(v: &Value) -> Option<Cfg> {
         let mut m = defaults();
         for (k, x) in v["fetch"].as_object()? {
@@ -209,7 +209,7 @@ impl Cfg {
 
     /// 窓が取りに行ける設定か（取りに行く前に分かる物）。版 3.117.1 から https とシステムのプロキシも窓が取る（段 ③-6）。
     /// 配った設定の schedule.fetch_engine は段 ④（版 3.118.0。利用者の決め）から見ない（"python" が残っていても窓が取る。起動の記録に 1 行:
-    /// bundle::retired_settings）。窓が使えない URL は窓の言葉の失敗（前は Python に任せた）
+    /// bundle::retired_settings）。窓が使えない URL は窓の言葉の失敗
     pub fn fetch_plan(&self) -> R<(String, String, Duration)> {
         let base_v = &self.m["cm3_base_url"];
         let base = if truthy(base_v) { cm3::py_str(&Tree::from_value(base_v))? } else { String::new() };
@@ -306,7 +306,7 @@ pub fn safe(code: &str) -> String {
 }
 
 // ------------------------------------------------------------------ 覚え
-/// 設備の覚え（Python の _state の 1 つ。peek の形）
+/// 設備の覚え（設備ごとの状態の 1 つ。peek の形）
 #[derive(Debug, Clone, Default)]
 pub struct St {
     pub data: Option<Value>,
@@ -429,14 +429,14 @@ impl Schedules {
         }
     }
 
-    /// 状態のファイルから読んだ覚え（いま係の書き手〈窓か、降りたときの Python〉の物。画面の札・カード・データの時刻。
-    /// 受け身の Python の peek と同じ所を読む）
+    /// 状態のファイルから読んだ覚え（いま係の書き手〈窓か、降りたときの前の版の中身〉の物。画面の札・カード・データの時刻。
+    /// 前の版の受け身の中身の peek と同じ所を読む）
     pub fn shared(&self, code: &str) -> St {
         self.clean_once();
         st_of(&self.read_state(code))
     }
 
-    /// 状態の seq だけを 1 つ進める（中身はそのまま。知らせを待つ Python を起こす）
+    /// 状態の seq だけを 1 つ進める（中身はそのまま。知らせを待つ受け身の中身〈前の版〉を起こす）
     fn bump(&self, code: &str) {
         let mut v = self.read_state(code);
         if !v.is_object() {
@@ -509,7 +509,7 @@ impl Schedules {
 
     /// 設備 code の予定を、max_age 秒より古ければ取り直して表に置く → 覚え。
     /// 取れなければ前の答えがあればそれ（error に理由）、一度も取れていなければ Cm3。段 ④（版 3.118.0）から窓が取れない・整えられない形も
-    /// 窓の言葉の失敗（Cm3。前は係を降りて Python に任せた）: いつも Fail::Cm3 か答え
+    /// 窓の言葉の失敗（Cm3。前は係を降りた）: いつも Fail::Cm3 か答え
     pub fn ensure(&self, cfg: &Cfg, code: &str, max_age: f64, force: bool) -> R<St> {
         self.clean_once();
         let Some(e) = cfg.equip(code).cloned() else { return Err(Fail::Cm3(format!("未登録の設備です: {code}"))) };
@@ -538,7 +538,7 @@ impl Schedules {
             let rows = cm3::table_rows(&data).map_err(|f| windowed(f, cm3::Unread::Table))?;
             Ok((data, rows))
         });
-        // 置き場に書けない（作業場所の db_cache\schedule）: 前の答えがあればそれ・無ければ失敗（前は Python に任せた。Python の _store は OSError で落ちる）
+        // 置き場に書けない（作業場所の db_cache\schedule）: 前の答えがあればそれ・無ければ失敗（前の版は OSError で落ちた）
         let got = got.and_then(|(data, rows)| {
             self.store(code, data, rows, t).map_err(|e| Fail::Cm3(format!("取った予定をこの PC の作業場所に置けません（{e}）")))
         });
@@ -592,11 +592,11 @@ impl Schedules {
         let r = r.map_err(|f| windowed(f, cm3::Unread::Answer))?;
         let text = cm3::decode_body(&r.body, r.header("Content-Type")).map_err(|f| windowed(f, cm3::Unread::Text))?;
         let first = text.trim_start_matches([' ', '\t', '\n', '\r']).chars().next();
-        // JSON の NaN・Infinity は読めない答え（版 3.115.0。Python も json.loads の parse_constant で断る）
+        // JSON の NaN・Infinity は読めない答え（版 3.115.0。前の版も json.loads の parse_constant で断る）
         if json_constant(&text) {
             return Err(Fail::Cm3("予定の元の応答がJSONではありません".into()));
         }
-        // 大きな整数・深い入れ子（版 3.118.0。利用者の決め ask_user 5: 窓は理由つきで断る。前の答えがあればそれ。前は Python に任せた）
+        // 大きな整数・深い入れ子（版 3.118.0。利用者の決め ask_user 5: 窓は理由つきで断る。前の答えがあればそれ）
         if first.is_some_and(|c| "{[\"-0123456789tfnNI".contains(c)) && crate::master_rows::text_split(&text) {
             crate::delegate::note("unanswered schedule big");
             return Err(Fail::Cm3(BIG_OR_DEEP.into()));
@@ -635,9 +635,9 @@ impl Schedules {
     }
 
     /// 古い世代を消す（残す: 新しい世代と 1 つ前。読んでいて消せなければ次の機会に）。窓が自分の世代を置いた後に呼ぶ。
-    /// 係を降りていた間に Python が置いた世代（.py.）も消す（版 3.96.0 の作った後の採点の割れ 2: 受け身の Python は片付けないので、降りるたびに残った）。
-    /// Python が今読んでいるかもしれない物は残す: 戻った窓は Python の今の世代を覚えに取り込んでいる（adopt）ので、それが「1 つ前」になる
-    /// （版 3.57.1 の「unable to open database」を戻さない）。それより古い Python の世代は、Python だけの形でも Python の _sweep が消す物
+    /// 係を降りていた間に前の版の中身が置いた世代（.py.）も消す（版 3.96.0 の作った後の採点の割れ 2: 受け身の中身は片付けないので、降りるたびに残った）。
+    /// 中身が今読んでいるかもしれない物は残す: 戻った窓は中身の今の世代を覚えに取り込んでいる（adopt）ので、それが「1 つ前」になる
+    /// （版 3.57.1 の「unable to open database」を戻さない）。それより古い中身の世代は、中身だけの形でも中身が自分で消す物
     fn sweep(&self, code: &str, keep: &[Option<&PathBuf>]) {
         let head = format!("{}.g", safe(code));
         for e in std::fs::read_dir(&self.root).into_iter().flatten().flatten() {
@@ -709,13 +709,13 @@ impl Schedules {
         }
     }
 
-    /// 受け身の Python からの「取って」（{"event": "schedule", "equip", "termKbn", "inspect", "fetch", "maxAge", "force", "seq"}）。
-    /// 済んだら状態の seq が必ず 1 つ増える（新しくて取らなかったときも。Python は seq が変わるまで待つ）
+    /// 受け身の中身〈前の版〉からの「取って」（{"event": "schedule", "equip", "termKbn", "inspect", "fetch", "maxAge", "force", "seq"}。今は試験が使う）。
+    /// 済んだら状態の seq が必ず 1 つ増える（新しくて取らなかったときも。受け身の中身は seq が変わるまで待つ）
     pub fn on_notice(&self, v: &Value) {
         let Some(cfg) = Cfg::from_notice(v) else { return };
         let code = cfg.equipments[0].code.clone();
         let seq0 = v["seq"].as_u64().unwrap_or(0);
-        // 受けた印（<設備>.taken.json の seq）。受け身の Python は、窓が受けたと分かるまでは短く（TAKE_WAIT 秒）しか待たない
+        // 受けた印（<設備>.taken.json の seq）。受け身の中身は、窓が受けたと分かるまでは短く（TAKE_WAIT 秒）しか待たない
         // （窓が答えないときに timeout × 2 × 11 秒待たない。版 3.96.0 の Windows の CI で見つけた落とし穴）
         let _ = std::fs::create_dir_all(&self.root);
         let tmp = self.root.join(format!("{}.taken.{}.tmp", safe(&code), std::process::id()));
@@ -970,13 +970,13 @@ pub fn source_info(cfg: &Cfg, st: &St, code: &str) -> Value {
            "ageHours": null, "stale": false, "kind": "cm3"})
 }
 
-/// source_info が Python で落ちる形か（updateTs の int(ts)/1000 が OverflowError）
+/// source_info が前の版で落ちる形か（updateTs の int(ts)/1000 が OverflowError）
 pub fn source_info_falls(st: &St) -> bool {
     let ts = st.data.as_ref().and_then(|d| d.get("updateTs")).cloned().unwrap_or(Value::Null);
     cm3::ms_to_seconds(&Tree::from_value(&ts)).is_err()
 }
 
-/// lotNo の集まりの数（Python の set: 1 == 1.0 == True）
+/// lotNo の集まりの数（1 == 1.0 == True を同じ値と数える。前の版と同じ）
 fn distinct_count(vals: &[&Value]) -> usize {
     let mut seen: Vec<String> = vec![];
     for v in vals {
@@ -1022,7 +1022,7 @@ pub fn summary(st: &St, joined: Option<&Value>) -> Value {
     })
 }
 
-/// 結合した答えで、仕掛に当たらなかった製造の行のロットNo（並べた値）。字と数が混ざれば None（Python の sorted が落ちる）
+/// 結合した答えで、仕掛に当たらなかった製造の行のロットNo（並べた値）。字と数が混ざれば None（前の版の並べ替えが落ちる形）
 pub fn missing_lots(path: &Path, table: &str, brought: &[String]) -> Result<Option<Vec<Value>>, String> {
     if brought.is_empty() {
         return Ok(Some(vec![]));
@@ -1033,7 +1033,7 @@ pub fn missing_lots(path: &Path, table: &str, brought: &[String]) -> Result<Opti
     let mut st =
         c.prepare(&format!("SELECT {} FROM {} WHERE {} = ? AND {cond}", q("ロットNo"), q(table), q("区分"))).map_err(|e| e.to_string())?;
     let mut rows = st.query(["製造"]).map_err(|e| e.to_string())?;
-    // sorted({r[0] for r in rows if r[0]})（同じ値は最初の物。字と数が混ざれば Python の sorted が落ちる）
+    // sorted({r[0] for r in rows if r[0]})（同じ値は最初の物。字と数が混ざれば前の版の並べ替えが落ちる）
     let (mut texts, mut nums): (Vec<String>, Vec<(f64, Value)>) = (vec![], vec![]);
     while let Some(r) = rows.next().map_err(|e| e.to_string())? {
         match r.get_ref(0).map_err(|e| e.to_string())? {
@@ -1065,15 +1065,15 @@ pub fn missing_lots(path: &Path, table: &str, brought: &[String]) -> Result<Opti
     Ok(Some(if nums.is_empty() { texts.into_iter().map(Value::String).collect() } else { nums.into_iter().map(|x| x.1).collect() }))
 }
 
-/// timeout の範囲（Python の cm3_schedule.TIMEOUT_MIN・TIMEOUT_MAX と同じ決め。事例の表は program/tests/fixtures/cm3_timeout_cases.json）:
-/// 1 ミリ秒から 1 日まで。上限は、poll の無い Python（Windows）がミリ秒で INT_MAX（≒ 24.8 日）を超える timeout を OverflowError で断るので、
-/// どの OS の Python も受ける値に決めた（PR #115 の Windows の CI の直し。前の「1 年」は 1e7 秒で Python 500・窓 200 に割れた）。
+/// timeout の範囲（前の版と同じ決め。事例の表は program/tests/fixtures/cm3_timeout_cases.json）:
+/// 1 ミリ秒から 1 日まで。上限は、poll の無い Windows の前の版がミリ秒で INT_MAX（≒ 24.8 日）を超える timeout を OverflowError で断るので、
+/// どの OS の前の版も受ける値に決めた（PR #115 の Windows の CI の直し。前の「1 年」は 1e7 秒で前の版 500・窓 200 に割れた）。
 /// 下限は、それより小さい数が Duration で 0 に丸まり接続の誤りになるので決めた
 pub const TIMEOUT_MIN: f64 = 0.001;
 pub const TIMEOUT_MAX: f64 = 24.0 * 3600.0;
 pub const TIMEOUT_DEFAULT: f64 = 15.0;
 
-/// CM3 への 1 回の接続・読み・書きの秒（Python の cm3_schedule.timeout_of）: 偽の値〈null・0・空の字・空の並び〉と、数でない値〈「abc」・並び・表・
+/// CM3 への 1 回の接続・読み・書きの秒（前の版と同じ決め）: 偽の値〈null・0・空の字・空の並び〉と、数でない値〈「abc」・並び・表・
 /// 桁のまま持つ大きな整数・NaN〉は既定の 15 秒（num_setting.read と同じ）。0・負・nan・inf・1 ミリ秒未満・1 日を超える数も 15 秒
 pub fn timeout_secs(t: &Value) -> f64 {
     let secs = if !truthy(t) {
@@ -1093,7 +1093,7 @@ pub fn timeout_secs(t: &Value) -> f64 {
     }
 }
 
-/// JSON の字の外に NaN・Infinity・-Infinity があるか（Python の json.loads が parse_constant を呼ぶ字）
+/// JSON の字の外に NaN・Infinity・-Infinity があるか（json.loads が parse_constant を呼ぶ字）
 fn json_constant(text: &str) -> bool {
     let b = text.as_bytes();
     let (mut i, mut in_str) = (0, false);
@@ -1133,7 +1133,7 @@ mod tests {
     }
 
     /// timeout の決め（版 3.115.0 の PR #115 の Windows の CI の直し）: 人が書いた事例の表 program/tests/fixtures/cm3_timeout_cases.json
-    /// （Python は 前の版の試験 test_cm3_timeout）と同じ秒か。答えは必ず 1 ミリ秒〜1 日で、Duration が 0 にならない
+    /// と同じ秒か。答えは必ず 1 ミリ秒〜1 日で、Duration が 0 にならない
     #[test]
     fn timeout_like_the_table() {
         let table: Value = serde_json::from_str(include_str!("../../program/tests/fixtures/cm3_timeout_cases.json")).unwrap();
@@ -1141,11 +1141,11 @@ mod tests {
             (json!(TIMEOUT_MIN), json!(TIMEOUT_MAX), json!(TIMEOUT_DEFAULT)),
             (table["min"].clone(), json!(table["max"].as_f64()), json!(table["default"].as_f64()))
         );
-        // Windows の Python（poll なし）が断る境（ミリ秒で INT_MAX）の十分手前
+        // Windows の前の版（poll なし）が断る境（ミリ秒で INT_MAX）の十分手前
         assert!(TIMEOUT_MAX * 1000.0 * 20.0 < table["intMaxMs"].as_f64().unwrap());
         let mut bad = vec![];
         for c in table["cases"].as_array().unwrap() {
-            // 設定の字は Python の json.loads と同じく読む（NaN・Infinity・大きな整数は持っている値）
+            // 設定の字は json.loads と同じく読む（NaN・Infinity・大きな整数は持っている値）
             let v = crate::held::parse(c["j"].as_str().unwrap()).unwrap_or_else(|_| panic!("{} が読めない", c["name"]));
             let got = timeout_secs(&v);
             if Some(got) != c["want"].as_f64() {

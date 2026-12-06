@@ -1,8 +1,8 @@
-//! CM3 の答えを整える（版 3.96.0。Python の 前の版の cm3_schedule の _decode_body・fix_text・行の区分・_stop_text・normalize・
-//! table_rows を写した）。字の決まり（CP932・Shift_JIS・CP1252・HTML の文字参照・charset の名前）は Python から焼いた表
-//! （src/cm3_tables.json。前の版の Python から焼いた凍った答え。形の錨は下の the_frozen_tables_keep_the_known_shape）で読む。
+//! CM3 の答えを整える（版 3.96.0。答えの字の読み・見せる字・行の区分・止めの字・画面の形・表の行。決まりは前の版と同じ）。
+//! 字の決まり（CP932・Shift_JIS・CP1252・HTML の文字参照・charset の名前）は焼いた表
+//! （src/cm3_tables.json。Python の決まりから焼いた凍った答え。形の錨は下の the_frozen_tables_keep_the_known_shape）で読む。
 //!
-//! 答えは前の版の Python と同じ。Python が落ちた形（例外で 500）と、窓が同じに整えられない形（窓の持たない codec の charset・NaN の数・
+//! 答えは前の版と同じ。前の版が落ちた形（例外で 500）と、窓が同じに整えられない形（窓の持たない codec の charset・NaN の数・
 //! 読みの割れる JSON・印字できない字の repr など）は Fail::Unreadable（windowed が窓の言葉の失敗にする）。
 
 use crate::jsontree::Tree;
@@ -13,9 +13,9 @@ use std::sync::OnceLock;
 /// 取れない・整えられない理由
 #[derive(Debug, Clone, PartialEq)]
 pub enum Fail {
-    /// Python の Cm3Error（利用者に見せる言葉）
+    /// CM3 の誤り（利用者に見せる言葉）
     Cm3(String),
-    /// 窓が読めない形（前の版の Python が落ちた・窓の持たない決まり）。理由は利用者の言葉
+    /// 窓が読めない形（前の版が落ちた・窓の持たない決まり）。理由は利用者の言葉
     Unreadable(&'static str),
 }
 
@@ -143,7 +143,7 @@ fn tables() -> &'static Tables {
 
 // ------------------------------------------------------------------ 字の読み（bytes.decode）
 /// charset の名前 → Python の codec の名前（codecs.lookup(名前).name）。引けなければ None（LookupError）。
-/// Python と同じ順にそろえる: ASCII の大文字を小文字に → encodings.normalize_encoding（英数字と「.」のほかは区切りの「_」に、
+/// codecs.lookup と同じ順にそろえる: ASCII の大文字を小文字に → encodings.normalize_encoding（英数字と「.」のほかは区切りの「_」に、
 /// ASCII でない英数字は落とす）→ 別名の表 → モジュールの名前
 pub fn codec_of(name: &str) -> Option<&'static str> {
     let t = tables();
@@ -187,7 +187,7 @@ fn decode_mb(raw: &[u8], c: &Codec) -> Option<String> {
     Some(out)
 }
 
-/// codec で読む（Python の raw.decode(codec) の strict）。Some(None) は読めない（UnicodeDecodeError）・None は窓の持たない codec
+/// codec で読む（raw.decode(codec) の strict と同じ）。Some(None) は読めない（UnicodeDecodeError）・None は窓の持たない codec
 pub fn decode(raw: &[u8], codec: &str) -> Option<Option<String>> {
     let t = tables();
     Some(match codec {
@@ -222,14 +222,14 @@ pub fn charset_of(content_type: &str) -> Option<String> {
     None
 }
 
-/// 答えのバイト列 → 字（Python の _decode_body: charset の見出し → UTF-8 → CP932 → UTF-8 の置き換え）
+/// 答えのバイト列 → 字（charset の見出し → UTF-8 → CP932 → UTF-8 の置き換え。前の版と同じ順）
 pub fn decode_body(raw: &[u8], content_type: Option<&str>) -> R<String> {
     let mut names: Vec<String> = content_type.and_then(charset_of).into_iter().collect();
     names.push("utf-8".into());
     names.push("cp932".into());
     for n in &names {
         let Some(codec) = codec_of(n) else { continue }; // LookupError
-                                                         // 窓の持たない codec（EUC-JP など）は引けない名前と同じに飛ばす（版 3.115.0。Python の _decode_body の CODECS と同じ 6 つ）
+                                                         // 窓の持たない codec（EUC-JP など）は引けない名前と同じに飛ばす（版 3.115.0。前の版と同じ 6 つ）
         match decode(raw, codec) {
             None | Some(None) => continue,
             Some(Some(s)) => return Ok(s),
@@ -253,7 +253,7 @@ pub fn py_repr(v: &Tree) -> R<String> {
         Tree::Null => "None".into(),
         Tree::Bool(b) => (if *b { "True" } else { "False" }).into(),
         Tree::Num(n) => num_text(n),
-        // 版 3.104.0 から pyfmt::str_repr が Python の isprintable の表で逃がす（前は確かな範囲の外の字を Python に任せた）
+        // 版 3.104.0 から pyfmt::str_repr が Python の isprintable の表で逃がす
         Tree::Str(s) => crate::pyfmt::str_repr(s),
         Tree::Arr(a) => format!("[{}]", a.iter().map(py_repr).collect::<R<Vec<_>>>()?.join(", ")),
         Tree::Obj(m) => {
@@ -294,7 +294,7 @@ fn or_empty(v: Option<&Tree>) -> Tree {
 }
 
 // ------------------------------------------------------------------ HTML の文字参照（html.unescape）
-/// Python の html.unescape。Python が落ちる形（4300 桁を超える 10 進の参照）は Err
+/// html.unescape と同じ。前の版が落ちる形（4300 桁を超える 10 進の参照）は Err
 pub fn unescape(s: &str) -> R<String> {
     if !s.contains('&') {
         return Ok(s.to_string());
@@ -408,7 +408,7 @@ fn strip_tags(s: &str) -> String {
     out
 }
 
-/// 見せる字へ直す（Python の fix_text。字だけ。字でない値は呼ぶ側がそのまま使う）
+/// 見せる字へ直す（前の版と同じ。字だけ。字でない値は呼ぶ側がそのまま使う）
 pub fn fix_str(value: &str) -> R<String> {
     if value.is_empty() {
         return Ok(String::new());
@@ -450,7 +450,7 @@ const LOT_DATA_KEYS: [&str; 8] =
 const DIMENSION_KEYS: [&str; 5] = ["inItaAtsu", "outItaAtsu", "reienHaba", "seihinItaAtsu", "seihinItaHaba"];
 const NON_TEXT_KEYS: [&str; 5] = ["rowStyle", "teisiStyle", "ltNoRendered", "lotToiawaseUrl", "yotoMei"];
 
-/// Python の float(v)（読めなければ None）
+/// float(v) と同じ読み方（読めなければ None）
 fn to_float(v: Option<&Tree>) -> Option<f64> {
     match v? {
         Tree::Num(n) => n.as_f64(),
@@ -478,7 +478,7 @@ pub fn is_stop_row(m: &Tree) -> R<bool> {
     Ok(!(f >= 4 && numeric >= 1))
 }
 
-/// NFKC・大文字（Python の unicodedata.normalize("NFKC", s).upper()。前後の空白は残す）
+/// NFKC・大文字（unicodedata.normalize("NFKC", s).upper() と同じ。前後の空白は残す）
 pub fn nfkc_upper(s: &str) -> String {
     crate::access::py_nfkc_upper(s)
 }
@@ -576,12 +576,12 @@ pub fn py_int_digits(s: &str) -> Option<(bool, String)> {
     })
 }
 
-/// int(ts) / 1000 が float に入らない（Python は OverflowError）
+/// int(ts) / 1000 が float に入らない（前の版は OverflowError）
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Overflow;
 
 /// int(ts) / 1000（Python の int の真の割り算。正しく丸めた値）。
-/// Ok(None) は int() が TypeError・ValueError（読めない）、Err は OverflowError（Python は source_info で落ちる）
+/// Ok(None) は int() が TypeError・ValueError（読めない）、Err は OverflowError（前の版は source_info で落ちる）
 pub fn ms_to_seconds(ts: &Tree) -> Result<Option<f64>, Overflow> {
     let (neg, digits) = match ts {
         Tree::Null | Tree::Arr(_) | Tree::Obj(_) => return Ok(None),
@@ -617,9 +617,9 @@ pub fn ms_to_seconds(ts: &Tree) -> Result<Option<f64>, Overflow> {
     Ok(Some(if neg { -v } else { v }))
 }
 
-/// 更新時刻として読む秒の範囲（版 3.117.1。人の決め: 1970-01-01 から 3000-12-31 23:59:59 UTC まで。Python の cm3_schedule.TS_MIN・TS_MAX と同じ）。
-/// 前は Linux の gmtime の範囲で読み、Windows の CPython（UCRT の gmtime_s）が受けるかを決められない 1970 年より前・3000 年から後は
-/// Windows で窓が答えず Python に任せた（任せる歩の Windows だけの 2）。範囲を決めたので、どの OS でも範囲の外は「更新時刻なし」
+/// 更新時刻として読む秒の範囲（版 3.117.1。人の決め: 1970-01-01 から 3000-12-31 23:59:59 UTC まで。前の版と同じ）。
+/// 前は Linux の gmtime の範囲で読み、Windows の前の版（UCRT の gmtime_s）が受けるかを決められない 1970 年より前・3000 年から後は
+/// Windows で窓が答えなかった（任せる歩の Windows だけの 2）。範囲を決めたので、どの OS でも範囲の外は「更新時刻なし」
 pub const TS_RANGE: std::ops::Range<f64> = 0.0..32_535_216_000.0;
 
 /// datetime.fromtimestamp(t, tz=JST)（Linux の gmtime の範囲）。範囲の外（OverflowError・ValueError・OSError）は None。
@@ -717,7 +717,7 @@ fn make(year: i32, mo: u64, d: u64, h: u64, mi: u64) -> Option<Jst> {
 }
 
 // ------------------------------------------------------------------ 整える（normalize）
-/// lot_count の鍵（Python の dict の鍵の等しさ: 1 == 1.0 == True）
+/// lot_count の鍵（1 == 1.0 == True を同じ鍵とする。前の版と同じ）
 #[derive(Clone, Debug)]
 enum Key {
     S(String),
@@ -751,7 +751,7 @@ fn key_of(v: &Tree) -> R<Key> {
     })
 }
 
-/// CM3 の答え → 画面の形（Python の normalize）。答えは serde の値（鍵の順は問わない所）
+/// CM3 の答え → 画面の形（前の版と同じ）。答えは serde の値（鍵の順は問わない所）
 pub fn normalize(raw: &Tree, own: &str, keywords: &[String]) -> R<Value> {
     let Tree::Obj(_) = raw else { return Err(Fail::Cm3("予定の元の応答の形式が不正です".into())) };
     let status = raw.get("status").cloned().unwrap_or(Tree::Null);
@@ -972,7 +972,7 @@ pub fn kind_label(k: &str) -> &'static str {
     }
 }
 
-/// SQLite に置く値（Python の sqlite3 が置く形: 字・整数・小数・NULL。真偽は整数）
+/// SQLite に置く値（前の版と同じ形: 字・整数・小数・NULL。真偽は整数）
 #[derive(Debug, Clone, PartialEq)]
 pub enum Cell {
     Null,
@@ -1049,7 +1049,7 @@ pub fn table_rows(data: &Value) -> R<Vec<Vec<Cell>>> {
 mod tests {
     use super::*;
 
-    /// 人の決めの錨（版 3.131.0。採点「整理の 3 回目」の first_fixes 5: 表を Python から取り直す試験と焼く道具を消したので、その試験が見ていた数と違いをここで見る。cp932 と shift_jis の違いの読み分けは焼いた表の schedule_parity も止める）
+    /// 人の決めの錨（版 3.131.0。採点「整理の 3 回目」の first_fixes 5: 表を取り直す試験と焼く道具を消したので、その試験が見ていた数と違いをここで見る。cp932 と shift_jis の違いの読み分けは焼いた表の schedule_parity も止める）
     #[test]
     fn the_frozen_tables_keep_the_known_shape() {
         let t = tables();

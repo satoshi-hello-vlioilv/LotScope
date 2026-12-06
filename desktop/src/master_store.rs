@@ -1,4 +1,4 @@
-//! マスタの書く係（版 3.67.0。順 5 の 2 段目 a）。Python の `前の版の master_store` の MasterStore の書く所を写した物。
+//! マスタの書く係（版 3.67.0。順 5 の 2 段目 a）。前の版と同じ置き場・錠・ファイルの形で書く。
 //!
 //! ```text
 //! 書く … 錠を取る → 共有から取り直す（共有にまだ無ければ写し・同梱の data/ を最初の版として置く: seed）→ 行に当てる → 版を上げる
@@ -7,10 +7,10 @@
 //! ```
 //!
 //! 錠は置き場ごとに 1 つ（共有の master.lock.json か data/ の物）。持ち主は PC 名・ログイン ID・この PC のアプリの印（instance_id）と
-//! 係（py＝Python・rs＝窓）。窓と Python は同じ作業場所の instance_id を使い、係で見分ける（版 3.64.0 の決まり）。
+//! 係（py＝前の版の中身・rs＝窓）。前の版の中身と窓は同じ作業場所の instance_id を使い、係で見分ける（版 3.64.0 の決まり）。
 //!
-//! 答えは Python と同じ（評価関数: tests/masters_parity.rs ← 焼いた表 desktop/tests/baked（前の版の答え合わせ役 masters）。同じ手順を両方の書く係に当て、
-//! 答え・断る言葉・できたファイルを突き合わせる）。違う所: ファイルの中の鍵の並び（serde_json は名前の順。Python は書いた順）。
+//! 答えは前の版と同じ（評価関数: tests/masters_parity.rs ← 焼いた表 desktop/tests/baked（前の版の答え合わせ役 masters）。同じ手順を窓の書く係に当て、
+//! 答え・断る言葉・できたファイルを焼いた答えと突き合わせる）。違う所: ファイルの中の鍵の並び（serde_json は名前の順。前の版は書いた順）。
 //! 読む側はどちらも鍵で引くので、中身は同じ。
 
 use serde_json::{json, Map, Value};
@@ -25,11 +25,11 @@ pub const LOCK_FILENAME: &str = "master.lock.json";
 const LOCK_TRIES: usize = 5;
 const LOCK_MOVE_BUDGET: Duration = Duration::from_millis(500);
 pub const LOCK_TTL_DEFAULT: f64 = 20.0;
-/// 共有を見直す間（Python の REFRESH_DEFAULT。置き場の設定 master_share.refresh_seconds。窓へは一覧の設定の place.refreshSeconds で来る）
+/// 共有を見直す間（前の版と同じ既定。置き場の設定 master_share.refresh_seconds。窓へは一覧の設定の place.refreshSeconds で来る）
 pub const REFRESH_DEFAULT: f64 = 5.0;
 const SCHEMA: i64 = 1;
 const INSTANCE_FILENAME: &str = "instance_id";
-/// 共有フォルダがあればいつも共有するマスタ（Python の SHARED_ALWAYS と同じ）
+/// 共有フォルダがあればいつも共有するマスタ（前の版と同じ）
 pub const SHARED_ALWAYS: &[&str] = &[
     "path_settings",
     "access_permissions",
@@ -49,7 +49,7 @@ pub const SHARED_ALWAYS: &[&str] = &[
     "tab_access",
 ];
 
-// ------------------------------------------------------------------ 断る理由（画面へ返す。Python の MasterError と同じ形）
+// ------------------------------------------------------------------ 断る理由（画面へ返す。前の版と同じ形）
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum MasterError {
@@ -68,9 +68,9 @@ pub enum MasterError {
     Unavailable(String),
     /// 行の確かめで断る（master_repository.InvalidRow。400・invalid。版 3.77.0）
     Invalid(String),
-    /// そのほか（読めない・書けない）。Python では例外のまま 500
+    /// そのほか（読めない・書けない。前の版は 500）
     Error(String),
-    /// マスタのファイルが読めない（途中で切れた・壊れた JSON・形が違う。版 3.102.0。Python の MasterUnreadable と同じ 503・言葉）
+    /// マスタのファイルが読めない（途中で切れた・壊れた JSON・形が違う。版 3.102.0。前の版と同じ 503・言葉）
     Unreadable(String),
 }
 
@@ -115,7 +115,7 @@ impl MasterError {
             }
             MasterError::Conflict(None) => "この行は、ほかの PC で削除されました。".into(),
             MasterError::Conflict(Some(cur)) => {
-                // Python: current.get("updated_by") or {}（無い・空は「ほかの PC」）
+                // current.get("updated_by") or {} と同じ（無い・空は「ほかの PC」）
                 let by = cur.get("updated_by").filter(|v| v.is_object()).cloned().unwrap_or(json!({}));
                 let s = |v: &Value| v.as_str().unwrap_or("").to_string();
                 let w = [s(&by["pc"]), s(&by["login"])].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join("／");
@@ -133,7 +133,7 @@ impl MasterError {
         }
     }
 
-    /// 画面へ返す中身（Python の payload() と同じ鍵）
+    /// 画面へ返す中身（前の版と同じ鍵）
     pub fn payload(&self) -> Value {
         let mut out = json!({"error": self.message(), "kind": self.kind()});
         match self {
@@ -188,13 +188,13 @@ pub fn now_local() -> chrono::NaiveDateTime {
     chrono::Local::now().naive_local()
 }
 
-/// Python の datetime.isoformat(timespec="seconds")
+/// 秒までの ISO の字（datetime.isoformat(timespec="seconds") と同じ）
 pub fn iso(t: chrono::NaiveDateTime) -> String {
     t.format("%Y-%m-%dT%H:%M:%S").to_string()
 }
 
 /// 読む（BOM を外す）。Windows の std::fs は読んでいる間もほかが置き換えられる開き方（FILE_SHARE_DELETE）で開く
-/// 読めないファイルの理由の言葉（Python の master_store.unreadable_text と同じ。版 3.102.0）。where は「共有の」「この PC の写しの」「手元の」。
+/// 読めないファイルの理由の言葉（前の版と同じ。版 3.102.0）。where は「共有の」「この PC の写しの」「手元の」。
 /// 途中で切れた形（JSON の終わりで止まった）は大きさを、ほかは読めなくなった行を言う。e が None はマスタの形（rows の並び・版）が違う
 pub fn unreadable_text(where_: &str, path: &Path, raw: &[u8], e: Option<&serde_json::Error>) -> String {
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -222,11 +222,11 @@ pub enum ReadErr {
     Broken(Option<serde_json::Error>),
     /// マスタの形（rows の並び）でない
     Shape,
-    /// 版の番号（revision）を int() で読めない（Python も読めないファイルとして写しで続ける）
+    /// 版の番号（revision）を int() で読めない（読めないファイルとして写しで続ける。前の版も同じ）
     Rev(String),
 }
 
-/// 読めない理由の言葉（Python の master_store._read_master の MasterUnreadable と同じ）
+/// 読めない理由の言葉（前の版と同じ）
 pub fn read_reason(where_: &str, path: &Path, raw: &[u8], e: &ReadErr) -> String {
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     match e {
@@ -240,7 +240,7 @@ pub fn read_reason(where_: &str, path: &Path, raw: &[u8], e: &ReadErr) -> String
 /// 形（{rows} か行の配列）と版の番号も確かめる
 pub fn parse_master(raw: &[u8], _path: &Path) -> Result<Value, ReadErr> {
     let b = raw.strip_prefix(b"\xef\xbb\xbf").unwrap_or(raw);
-    // 字の外の整数の -0 は Python の json.loads と同じ 0 に読む（版 3.106.0。書き戻す字も Python と同じ 0。Place の読みも同じ部品）
+    // 字の外の整数の -0 は json.loads と同じ 0 に読む（版 3.106.0。書き戻す字も前の版と同じ 0。Place の読みも同じ部品）
     let fixed;
     let b = match std::str::from_utf8(b) {
         Ok(t) if crate::master_rows::has_int_minus_zero(b) => {
@@ -249,12 +249,12 @@ pub fn parse_master(raw: &[u8], _path: &Path) -> Result<Value, ReadErr> {
         }
         _ => b,
     };
-    // i64・u64 に入らない整数（版 3.108.0 から src/held.rs が桁のまま持つ。前は窓が書かずに断り、道は Python に任せた）・NaN・Infinity・
+    // i64・u64 に入らない整数（版 3.108.0 から src/held.rs が桁のまま持つ。前は窓が書かずに断った）・NaN・Infinity・
     // 深い入れ子は J で読む（serde は大きな整数を小数に丸める・NaN を読めない）
     let wide = has_wide_int(b);
     let v = match (wide, serde_json::from_slice::<Value>(b)) {
         (false, Ok(v)) => {
-            // 行の値の表の鍵の順を覚える（repr を Python と同じ字に。版 3.113.0 の割れ 2）
+            // 行の値の表の鍵の順を覚える（repr を前の版と同じ字に。版 3.113.0 の割れ 2）
             if let Ok(t) = std::str::from_utf8(b) {
                 crate::held::note_text_order(t, &v);
             }
@@ -338,21 +338,21 @@ fn is_live(token: Option<&Value>) -> bool {
     LIVE.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|s| s.contains(t))
 }
 
-/// 錠の印（無い・null は印なし。Python の lock.get("token") が None）
+/// 錠の印（無い・null は印なし）
 fn token_of(v: Option<&Value>) -> Option<Value> {
     v.filter(|x| !x.is_null()).cloned()
 }
 
-/// マスタ・錠はディスクへ書き切ってから置き換える（停電・切断でも書きかけを残さない。Python の write_json_atomic(durable=True)）
+/// マスタ・錠はディスクへ書き切ってから置き換える（停電・切断でも書きかけを残さない）
 pub fn write_json_atomic(path: &Path, data: &Value) -> std::io::Result<()> {
-    // 持っている値（NaN・Infinity。src/held.rs）があれば Python の json.dumps(indent=2) と同じ字で書き戻す
+    // 持っている値（NaN・Infinity。src/held.rs）があれば json.dumps(indent=2) と同じ字で書き戻す
     let mut body = crate::held::to_pretty(data)?;
     body.push(b'\n');
     write_bytes_atomic(path, &body)
 }
 
-/// この PC の写し（master_cache）を書く。窓と Python は同じ写しのファイルを置き換え合うので、Windows で相手が開いている間の置き換えの
-/// 断り（ERROR_ACCESS_DENIED・ERROR_SHARING_VIOLATION＝PermissionDenied）は 0.5 秒までやり直す（版 3.101.0。Python の _pull も同じ長さ）。
+/// この PC の写し（master_cache）を書く。ほかの係と同じ写しのファイルを置き換え合うので、Windows で相手が開いている間の置き換えの
+/// 断り（ERROR_ACCESS_DENIED・ERROR_SHARING_VIOLATION＝PermissionDenied）は 0.5 秒までやり直す（版 3.101.0。前の版と同じ長さ）。
 /// それでも書けなければ Err（呼ぶ側は取り直せなかった理由を覚え、status の error に出す: 黙って古い写しのまま答えない）
 pub fn write_mirror(path: &Path, data: &Value) -> std::io::Result<()> {
     let end = Instant::now() + MIRROR_RETRY;
@@ -369,7 +369,7 @@ pub fn write_mirror(path: &Path, data: &Value) -> std::io::Result<()> {
 /// 写しの置き換えをやり直す長さ
 pub const MIRROR_RETRY: Duration = Duration::from_millis(500);
 
-/// 字を書き切ってから置き換える（write_json_atomic の中身。Python の json.dumps の字〈鍵の順・字下げ〉を書くとき: 版 3.101.0）
+/// 字を書き切ってから置き換える（write_json_atomic の中身。json.dumps の字〈鍵の順・字下げ〉を書くとき: 版 3.101.0）
 pub fn write_bytes_atomic(path: &Path, body: &[u8]) -> std::io::Result<()> {
     let dir = path.parent().unwrap_or(Path::new("."));
     std::fs::create_dir_all(dir)?;
@@ -389,7 +389,7 @@ pub fn write_bytes_atomic(path: &Path, body: &[u8]) -> std::io::Result<()> {
 }
 
 /// 無ければ作って書く（あれば AlreadyExists）。作れた 1 つだけが持つ。
-/// 作れても書き切れない（共有の空きが尽きた・切断など）ときは、作った空・書きかけのファイルを残さずに返す（版 3.99.0。Python の _create_exclusive）。
+/// 作れても書き切れない（共有の空きが尽きた・切断など）ときは、作った空・書きかけのファイルを残さずに返す（版 3.99.0）。
 /// 前は 0 バイトの錠が残り、ほかの PC・次に開いた窓が、見てから錠の長さのあいだ「ほかの PC がマスタを保存中です」で断られた
 fn create_exclusive(path: &Path, body: &[u8]) -> std::io::Result<()> {
     create_exclusive_with(path, body, |f, b| f.write_all(b))
@@ -410,7 +410,7 @@ fn create_exclusive_with(
 }
 
 /// 書き切れなかった自分のファイルを消す。名前を変えてどけてから中身を見る（その間にほかが置いた物を消さない）:
-/// どけた物が自分の書きかけ（body の頭・空）なら消し、ほかの中身なら「無ければ作る」で元へ戻す（Python の _drop_unwritten）
+/// どけた物が自分の書きかけ（body の頭・空）なら消し、ほかの中身なら「無ければ作る」で元へ戻す
 fn drop_unwritten(path: &Path, body: &[u8]) {
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let aside = path.with_file_name(format!(".{name}.{}.gone", hex_id()));
@@ -424,7 +424,7 @@ fn drop_unwritten(path: &Path, body: &[u8]) {
     let _ = std::fs::remove_file(&aside);
 }
 
-/// fn() を、OSError のあいだ budget まで間を広げながらやり直す（無い〈NotFound〉はやり直さない。Python の fsio.retrying）
+/// fn() を、OSError のあいだ budget まで間を広げながらやり直す（無い〈NotFound〉はやり直さない）
 fn retrying<T>(mut f: impl FnMut() -> std::io::Result<T>, budget: Duration) -> std::io::Result<T> {
     let (mut delay, mut waited) = (Duration::from_millis(50), Duration::ZERO);
     loop {
@@ -443,7 +443,7 @@ fn retrying<T>(mut f: impl FnMut() -> std::io::Result<T>, budget: Duration) -> s
     }
 }
 
-/// この PC のアプリの印（作業場所の instance_id。Python と同じファイル。無ければ作る）
+/// この PC のアプリの印（作業場所の instance_id。前の版と同じファイル。無ければ作る）
 pub fn instance_id(root: &Path) -> String {
     let path = root.join(INSTANCE_FILENAME);
     if let Ok(s) = std::fs::read_to_string(&path) {
@@ -475,7 +475,7 @@ impl Doc {
         Doc { revision: 0, updated_at: json!(""), updated_by: json!({}), rows: vec![] }
     }
 
-    /// 共有・写しは {schema, revision, rows…}、同梱の data/ は行の配列（昔の形）。どちらも読む（Python の _as_doc）。parse_master が形と版を確かめた物
+    /// 共有・写しは {schema, revision, rows…}、同梱の data/ は行の配列（昔の形）。どちらも読む。parse_master が形と版を確かめた物
     fn from_value(v: Value) -> Doc {
         match v {
             Value::Array(rows) => Doc { rows, ..Doc::empty() },
@@ -499,7 +499,7 @@ impl Doc {
     }
 
     /// where は理由の言葉の置き場（「共有の」「この PC の写しの」「手元の」。Store::where_of）。壊れた JSON・形の違う中身・読めない版・
-    /// 対の無い代用字は Unreadable（版 3.107.0 から版と代用字も。Python の _read_master と同じ言葉）
+    /// 対の無い代用字は Unreadable（版 3.107.0 から版と代用字も。前の版と同じ言葉）
     pub fn read(path: &Path, where_: &str) -> R<Doc> {
         let raw = std::fs::read(path).map_err(io_err)?;
         match parse_master(&raw, path) {
@@ -522,18 +522,18 @@ enum Away {
     Error,
 }
 
-/// この糸の錠の置き場（Python の threading.local の _where）
+/// この糸の錠の置き場
 #[derive(Default, Clone)]
 struct Where {
     local: bool,
     dir: Option<PathBuf>,
     held: bool,
-    /// この糸が書く錠（write_lock）を持っているか（Python の RLock と同じく、持っている糸はもう一度取れる）
+    /// この糸が書く錠（write_lock）を持っているか（再入できる錠と同じく、持っている糸はもう一度取れる）
     writing: bool,
 }
 
 thread_local! {
-    /// Store ごと・糸ごとの錠の置き場（Python の _where は MasterStore ごとの threading.local。Store をまたいで 1 つにすると、
+    /// Store ごと・糸ごとの錠の置き場（Store をまたいで 1 つにすると、
     /// ある置き場の exclusive の中で別の置き場の Store が書いたとき、前の置き場の錠を見てしまう）
     static WHERE: RefCell<HashMap<u64, Where>> = RefCell::new(HashMap::new());
 }
@@ -585,22 +585,22 @@ pub struct Store {
     write_lock: Mutex<()>,
     lock_seen: Mutex<HashMap<String, Instant>>,
     share_sig: Mutex<HashMap<String, (u128, u64)>>,
-    /// 最後に共有から写しを取り直した時刻・最後に取り直せなかった理由（Python の _last_sync・_last_error と同じ意味。
+    /// 最後に共有から写しを取り直した時刻・最後に取り直せなかった理由（
     /// このプロセスの覚え。GET /api/masters/status の last_sync・error。版 3.101.0）
     last_sync: Mutex<String>,
-    /// 名前 → 最後に共有から取り直せなかった理由（取り直せた名前だけ消す。版 3.102.0: Python の _errors と同じ。前は 1 つの字で、
+    /// 名前 → 最後に共有から取り直せなかった理由（取り直せた名前だけ消す。版 3.102.0: 前の版と同じ。前は 1 つの字で、
     /// ほかのマスタを取り直せると消え、読めないマスタを言わなくなった）
     errors: Mutex<std::collections::BTreeMap<String, String>>,
     /// この Store が種をまいたマスタの名前（版 3.105.0。seeded）
     seeded: Mutex<Vec<String>>,
-    /// 種をまこうとして置けなかった名前 → 時刻（版 3.105.0。refresh の間はまき直さない: Python の _maybe_refresh の間引きと同じ）
+    /// 種をまこうとして置けなかった名前 → 時刻（版 3.105.0。refresh の間はまき直さない: 前の版と同じ間引き）
     seed_failed: Mutex<HashMap<String, Instant>>,
-    /// 共有を見直す間（秒。Python の refresh_sec。Store::new は 0＝間引かない、from_access は place.refreshSeconds）
+    /// 共有を見直す間（秒。Store::new は 0＝間引かない、from_access は place.refreshSeconds）
     refresh: f64,
 }
 
 /// 共有の置き場 → その置き場の窓の書く係（版 3.105.0。種をまく係も兼ねる）。窓の読みはみな access::Place を通り、Place は共有にまだ無い
-/// マスタを読む前に、ここで見つけた係に種をまかせる（Python の MasterStore.read → _maybe_refresh → _seed と同じく、読むときに置く）。
+/// マスタを読む前に、ここで見つけた係に種をまかせる（前の版と同じく、読むときに置く）。
 /// 係を作って覚えさせるのは、束の材料（名乗り・置き場）を読む bundle::Builder::inputs と Lot::store_for（どちらも shared_store）。
 /// 係が無い置き場（試験が直に作った Place など）では、前どおり置かずに写し・同梱の data/・最初の中身を読む
 static SEEDERS: LazyLock<Mutex<Vec<Seeder>>> = LazyLock::new(Default::default);
@@ -668,7 +668,7 @@ impl Store {
         }
     }
 
-    /// 読むファイルの置き場の言葉（理由の言葉。Python の _where_of と同じ順）
+    /// 読むファイルの置き場の言葉（理由の言葉。前の版と同じ順）
     fn where_of(&self, path: &Path) -> &'static str {
         let parent = path.parent();
         if parent == Some(self.cfg.cache.as_path()) {
@@ -814,7 +814,7 @@ impl Store {
 
     /// 錠の残り秒（相手の時計を信じない: 書かれた期限と、この PC で最初に見てからの経過の、長く待つ方。期限は錠の長さまで）
     fn remaining(&self, lock: &Map<String, Value>) -> f64 {
-        // 覚えの鍵は Python の `lock.get("token") or ""` と同じ: 空とみなす値（無い・null・""・0・false・空の表と配列）は ""、
+        // 覚えの鍵は `lock.get("token") or ""` と同じ: 空とみなす値（無い・null・""・0・false・空の表と配列）は ""、
         // ほかは値の形のまま（数の 5 と字の "5" は別の錠）
         let token = match lock.get("token") {
             None | Some(Value::Null) | Some(Value::Bool(false)) => String::new(),
@@ -923,7 +923,7 @@ impl Store {
     }
 
     /// 錠を名前を変えてどける（名前の変更は 1 つしか成功しない）。思っていた錠でなければ元へ戻す。
-    /// 印は値のまま比べる（Python の got == expected_token。印の無い錠・null の錠どうしは同じ、数の印は数で比べる）
+    /// 印は値のまま比べる（印の無い錠・null の錠どうしは同じ、数の印は数で比べる）
     fn take_away(&self, expected: Option<&Value>) -> Away {
         let p = self.lock_file();
         let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -935,7 +935,7 @@ impl Store {
         }
         let out = match std::fs::read(&aside) {
             Ok(raw) => {
-                // 書きかけ・壊れた錠・表でない錠は印なし（Python の ValueError・AttributeError → None）
+                // 書きかけ・壊れた錠・表でない錠は印なし
                 let got = serde_json::from_slice::<Value>(&raw).ok().filter(|v| v.is_object()).and_then(|v| token_of(v.get("token")));
                 let broken = expected.and_then(|e| e.as_str()).is_some_and(|s| s.starts_with("broken:"));
                 let same = got.as_ref() == expected || (got.is_none() && broken);
@@ -994,8 +994,8 @@ impl Store {
                 )));
             }
             match self.seed(name, have_lock) {
-                // 版 3.105.0: 種まきで錠に当たった（同じ時に読んだほかの係〈Python・別の PC〉が種をまいている・保存している）は理由に入れない。
-                // 写しで答え、次に読むときにまた置く（Python の _pull と同じ。前は当たった名前の理由が errors に入り、その回の状態の帯に
+                // 版 3.105.0: 種まきで錠に当たった（同じ時に読んだほかの係〈前の版・別の PC〉が種をまいている・保存している）は理由に入れない。
+                // 写しで答え、次に読むときにまた置く（前の版と同じ。前は当たった名前の理由が errors に入り、その回の状態の帯に
                 // 「共有マスタを取り込めませんでした（写しで続けます）: …保存中です」と出た）
                 Err(MasterError::Locked { .. }) => return Ok(false),
                 r => r?,
@@ -1041,12 +1041,12 @@ impl Store {
         if have {
             go("")
         } else {
-            // この窓の書き込みと 1 本にまとめる（保存中のほかの糸の錠に当たって断り、最初の版を Python に任せない）
+            // この窓の書き込みと 1 本にまとめる（保存中のほかの糸の錠に当たって断らない）
             self.serialized(|| self.with_lock(go))
         }
     }
 
-    /// マスタの版の番号（Python の MasterStore.revision: 共有するマスタは共有から取り直した写し、手元だけは data/〈行の配列なら 0〉→ 最初の中身）
+    /// マスタの版の番号（共有するマスタは共有から取り直した写し、手元だけは data/〈行の配列なら 0〉→ 最初の中身）
     pub fn revision(&self, name: &str) -> i64 {
         if self.is_shared(name) {
             self.refresh(name); // 読みは届かなくても写しで続ける
@@ -1076,7 +1076,7 @@ impl Store {
         }
     }
 
-    /// (最後に取り直した時刻, 取り直せていないマスタの理由〈名前の順・同じ言葉は 1 つ。Python の _last_error と同じ〉)
+    /// (最後に取り直した時刻, 取り直せていないマスタの理由〈名前の順・同じ言葉は 1 つ。前の版と同じ〉)
     pub fn sync_state(&self) -> (String, String) {
         let errors = self.errors.lock().unwrap_or_else(|e| e.into_inner());
         let mut msgs: Vec<&String> = vec![];
@@ -1145,17 +1145,17 @@ impl Store {
         self.share_reachable() && self.is_shared(name) && self.share_file(name).is_some_and(|p| stat_sig(&p).is_none())
     }
 
-    /// 種まき（版 3.105.0。前は Python だけの係で、要る間は窓が Python に任せた）: 共有に届くのにまだ無いマスタを、Python の読み
-    /// （MasterStore._maybe_refresh → _pull → _seed）と同じく取り直して最初の版を置く（手元の写し → 同梱の data/ → 最初の中身）。
-    /// 置くのは錠の中で共有を見直してから（seed）なので、窓と窓・窓と Python が同時にまいても 1 回だけ置かれる。置けない（錠・書けない）
-    /// ときは投げずに理由を覚える（refresh。Python の _errors と同じ）。→ 渡した名前がどれも共有にあるか（置けずに無いままなら false）
+    /// 種まき（版 3.105.0）: 共有に届くのにまだ無いマスタを、前の版の読みと
+    /// 同じく取り直して最初の版を置く（手元の写し → 同梱の data/ → 最初の中身）。
+    /// 置くのは錠の中で共有を見直してから（seed）なので、窓と窓・窓と前の版が同時にまいても 1 回だけ置かれる。置けない（錠・書けない）
+    /// ときは投げずに理由を覚える（refresh）。→ 渡した名前がどれも共有にあるか（置けずに無いままなら false）
     pub fn seed_absent(&self, names: &[&str]) -> bool {
         let mut all = true;
         for n in names {
             if !self.share_absent(n) {
                 continue;
             }
-            // 置けなかった名前は refresh の間まき直さない（共有に書けない PC が、読むたびに錠を試さない。Python の間引きと同じ）
+            // 置けなかった名前は refresh の間まき直さない（共有に書けない PC が、読むたびに錠を試さない。前の版と同じ間引き）
             let recent = self
                 .seed_failed
                 .lock()
@@ -1182,8 +1182,8 @@ impl Store {
         self.seeded.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
-    /// いま読むマスタ（Python の _read_doc。peek は共有を見ない _peek_doc）→ (中身, 読んだ元〈shared・bundled-fallback・local〉)。
-    /// 読めない中身（壊れた JSON・版が数でない）は Err（Python は 500）
+    /// いま読むマスタ（peek は共有を見ない）→ (中身, 読んだ元〈shared・bundled-fallback・local〉)。
+    /// 読めない中身（壊れた JSON・版が数でない）は Err（前の版は 500）
     pub fn read_doc(&self, name: &str, peek: bool) -> R<(Doc, &'static str)> {
         if self.is_shared(name) && !peek {
             self.refresh(name);
@@ -1212,7 +1212,7 @@ impl Store {
         }
     }
 
-    /// 錠の様子（Python の lock_status。共有でなければ None）
+    /// 錠の様子（共有でなければ None）
     pub fn lock_status(&self) -> Option<Value> {
         self.cfg.share_dir.as_ref()?;
         let cur = self.read_lock();
@@ -1224,7 +1224,7 @@ impl Store {
 
     // ---------------------------------------------------------- 書く
 
-    /// `mutate(rows, stamp)` が行の配列を直し、画面へ返す値を返す。競合は MasterError で返る（Python の MasterStore.write）
+    /// `mutate(rows, stamp)` が行の配列を直し、画面へ返す値を返す。競合は MasterError で返る
     pub fn write<T>(&self, name: &str, mutate: impl FnOnce(&mut Vec<Value>, &Value) -> R<T>) -> R<T> {
         self.write_changed(name, |rows, stamp| mutate(rows, stamp).map(|t| (t, true)))
     }
@@ -1251,7 +1251,7 @@ impl Store {
                 if let Some(b) = &before {
                     before_write(name, b, &doc.rows)?;
                 }
-                // 版が端（i64 の最大）なら足せない。Python は大きな整数で続けるが、窓は書かずに断る（黙って負へ回さない）
+                // 版が端（i64 の最大）なら足せない。前の版は大きな整数で続けるが、窓は書かずに断る（黙って負へ回さない）
                 doc.revision = doc.revision.checked_add(1).ok_or_else(|| io_err("マスタの版の番号が大きすぎて、窓では保存できません"))?;
                 doc.updated_at = stamp["updated_at"].clone();
                 doc.updated_by = stamp["updated_by"].clone();
@@ -1355,10 +1355,10 @@ fn before_write(name: &str, rows: &[Value], after: &[Value]) -> R<()> {
     }
 }
 
-/// 新しい行の id（いまの最大 + 1。Python の next_id: int(r.get("id") or 0) の読める行だけ。版 3.107.0 から隔てた行の字の "4"・小数の 1e19 も数え、
-/// 読めない id〈"abc"・並び〉は数えない〈前は Python が ValueError〉）。i64 に入らなければ u64 の数（1e19 の行の次は 10000000000000000001）
+/// 新しい行の id（いまの最大 + 1。int(r.get("id") or 0) の読める行だけ。版 3.107.0 から隔てた行の字の "4"・小数の 1e19 も数え、
+/// 読めない id〈"abc"・並び〉は数えない〈前は ValueError〉）。i64 に入らなければ u64 の数（1e19 の行の次は 10000000000000000001）
 pub fn next_id(rows: &[Value]) -> Value {
-    // max(int(id or 0)) + 1。Python の int と同じく桁のまま数える（版 3.108.0。前は i128 で数え、入らない数は小数に丸めた）
+    // max(int(id or 0)) + 1。int と同じく桁のまま数える（版 3.108.0。前は i128 で数え、入らない数は小数に丸めた）
     let top = rows
         .iter()
         .filter(|r| r.is_object())
@@ -1448,7 +1448,7 @@ mod tests {
 
     #[test]
     fn a_name_that_could_not_be_seeded_waits_for_the_refresh_interval() {
-        // 版 3.105.0（落とし穴 3）: 置けなかった名前は refresh の間まき直さない（共有に書けない PC が読むたびに錠を試さない。Python の間引きと同じ）
+        // 版 3.105.0（落とし穴 3）: 置けなかった名前は refresh の間まき直さない（共有に書けない PC が読むたびに錠を試さない。前の版と同じ間引き）
         let env = Env::new("seedthrottle");
         let st = env.store("rs").with_refresh(30.0);
         other_lock(&env, 60);
@@ -1485,7 +1485,7 @@ mod tests {
     fn a_live_lock_of_the_same_role_in_this_process_is_not_taken_over() {
         // 版 3.94.0 の CI: 起動の直後に画面が並べて問い合わせる道（変換表・設備グループ…）が、それぞれ共有にまだ無いマスタの最初の版を置く。
         // 同じ係（窓）のほかの糸・ほかの書く係が持つ生きた錠を「自分が残した錠」と見てどけると、持っていた方の保存は途中で断られる
-        // （Python の MASTER_WRITE_ABORT と同じ形）。生きている錠は待つ（断る）。自分が落ちて残した錠（持ち主がもう居ない）だけを引き継ぐ
+        // （前の版と同じ形）。生きている錠は待つ（断る）。自分が落ちて残した錠（持ち主がもう居ない）だけを引き継ぐ
         let env = Env::new("steal");
         let (a, b) = (env.store("rs"), env.store("rs"));
         assert_eq!(a.holder, b.holder, "同じ作業場所の同じ係");
@@ -1517,7 +1517,7 @@ mod tests {
 
     #[test]
     fn threads_of_one_store_wait_for_each_other_to_seed() {
-        // 同じ書く係のほかの糸が保存している間に最初の版を置く道は、保存が終わるのを待ってから置く（断って Python に任せない）
+        // 同じ書く係のほかの糸が保存している間に最初の版を置く道は、保存が終わるのを待ってから置く（断らない）
         let env = Env::new("wait");
         let a = env.store("rs");
         let (out, seeded) = std::thread::scope(|s| {
@@ -1539,7 +1539,7 @@ mod tests {
     fn releasing_does_not_leave_an_empty_lock_behind() {
         // 錠を外すとき、どけた錠が自分の物でなく、しかも中身がまだ無い（ほかの糸・ほかの PC が「無ければ作る」で作り、書く前）なら、
         // 元へ戻さない。戻した空の錠はだれの物でもなく（作った方はどけられた方へ書き、確かめで断る）、名乗りの無い「ほかの PC が
-        // 保存中（あと約20秒）」として錠の長さのあいだ残り、Python の最初の版を置くのが止まった（版 3.94.0 の CI の 16 秒）
+        // 保存中（あと約20秒）」として錠の長さのあいだ残り、前の版の中身が最初の版を置くのが止まった（版 3.94.0 の CI の 16 秒）
         let env = Env::new("empty");
         let a = env.store("rs");
         a.with_lock(|_| {

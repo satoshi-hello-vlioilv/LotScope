@@ -16,7 +16,7 @@
 //! 前回の時間は、組み（送られた本文。ファイルの印は入らない）ごとに、数えた時（控えに当たらなかった時）だけ覚える。
 //! 前回と比べる時間（countMs）と覚える時間は「数えている段」（read・count・gantt・abc）にいた時間だけを足した物。写しを待つ（copy）・
 //! 準備（plan）の間は入れない（作った後の採点: 待っているだけのパネルに「前回より長くかかっています」が出た）。窓が答えない形は段を済みにする
-//! （版 3.119.0 で前の版の Python の段 python・順番待ち queue を外した）。
+//! （版 3.119.0 で前の版の中身の係の段 python・順番待ち queue を外した）。
 use serde_json::{json, Map, Value};
 use std::cell::RefCell;
 use std::collections::hash_map::DefaultHasher;
@@ -310,7 +310,7 @@ mod tests {
         {
             let _g = p.begin("py-1", b"Z").unwrap();
             step("read", 2, 5);
-        } // 窓が答えない形も、問い合わせの糸が終われば済み（版 3.119.0。前は前の版の Python に任せて経過を数え続けた）
+        } // 窓が答えない形も、問い合わせの糸が終われば済み（版 3.119.0。前は中身の係に任せて経過を数え続けた）
         let v = get(&p, "py-1");
         assert_eq!(v["done"], true, "{v}");
         assert_eq!(p.answer("ask=nope,py-1")["asks"].as_object().unwrap().len(), 1);

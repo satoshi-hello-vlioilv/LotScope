@@ -6,6 +6,7 @@
 // ⑥ 一覧で設備ごとに作った同じ名前の計算列は、選んだ設備の式で数える（ほかの設備の違う式を使わない）
 // ⑦ 選んだ設備どうしで式が違っても、設備ごとにその設備の式で数える
 // ⑧ すべての設備（設備を選ばない）でも、設備ごとにその設備の式で数える
+// ⑨ ABC も同じ組む所の部品で作業開始の列を選べ、ABC の答えがその列で数える（版 3.147.0 に ui-eval-dash8 の ⑦ を寄せた）
 // 全部合えば終了コード 0。
 import { launch, sleep, parseView, waitDash } from "./ui-harness.mjs";
 
@@ -148,6 +149,18 @@ try {
   check("⑧ ほかの設備はその設備の式（作業開始の写し）で数える", otherA.length > 0 && otherA.every((e) => !(e.ops || []).length),
     otherA.map((e) => [e.name, (e.ops || []).length, e.why]));
   check("⑧ パネルに設備ごとの式が載る（HOT の式）", ap.calc && ap.calc.equips && ap.calc.equips.HOT && ap.calc.equips.HOT.formulas["作業終了時刻"] === `[${a0.endColumn}]`, ap.calc);
+  await p.click("[data-de-cancel]").catch(() => {}); await sleep(300);
+
+  // ⑨ ABC も同じ組む所の部品で選び、ABC の答え（startColumn）が替わる（版 3.147.0 に ui-eval-dash8 の ⑦ を寄せた）
+  const abc = { rows: 8, panels: [{ id: "abc", x: 0, y: 0, w: 12, h: 8, title: "", visual: "abc", source: "work", ops: { cls: "合金" }, body: { rows: [], cols: [], measures: [{ agg: "lots" }] } }] };
+  await p.evaluate((x) => Dashboard._setLayout(x), abc); await settle(p);
+  await p.click("[data-db-editmode]").catch(() => {}); await sleep(300);
+  await p.click(`${P("abc")} [data-db-edit]`); await p.waitForSelector("#deFields .pv-f"); await settle(p);
+  const ao = await opt("start");
+  check("⑨ ABC でも作業開始の候補に開始の列", ao.includes("開始"), ao);
+  await p.selectOption("[data-de-ostart]", "開始"); await settle(p);
+  const ab = await answer(p, "abc");
+  check("⑨ ABC で選んだ作業開始の列で数える", ab && ab.startColumn === "開始", ab && [ab.startColumn, ab.error]);
   await p.click("[data-de-cancel]").catch(() => {}); await sleep(300);
   check("頁の誤りが無い", errors.length === 0, errors);
 } finally {

@@ -1,8 +1,8 @@
 //! 一覧の道（版 3.60.0）: 窓（src/lot.rs・src/lists.rs）が品質・作業実績・データ元の一覧・スライサー・データの時刻・再読込に、
-//! Python の道（前の版の lotlist・前の版の worklog・前の版の sources）と同じ答え・同じ失敗を返すか。前の版の答え合わせ役 routes が開発用サーバーと
-//! 同じ試験データに結合・ロット番号の列・間隔・名前の変わったファイル・大文字小文字の違う登録名・設備ごとの表・表示しない設備・
-//! 見つからない設備を足し、同じ問い合わせを Python で答えた物と突き合わせる。段は 2 つ（開発者・実績と結合した表を出さない一般ユーザー）。
-//! 写しは窓が自分の置き場へ写す（Python の写しとは別）。いつのデータか（source）は、元の場所・間隔・古さのしきい・写したか・古いか・届かないか・理由を比べる（common::mirror_part）
+//! 前の版と同じ答え・同じ失敗を返すか。開発用サーバーと同じ試験データに結合・ロット番号の列・間隔・名前の変わったファイル・
+//! 大文字小文字の違う登録名・設備ごとの表・表示しない設備・見つからない設備を足し、同じ問い合わせの窓の答えを焼いた表（desktop/tests/baked/routes.json）の
+//! 答えと突き合わせる。段は 2 つ（開発者・実績と結合した表を出さない一般ユーザー）。
+//! 写しは窓が自分の置き場へ写す。いつのデータか（source）は、元の場所・間隔・古さのしきい・写したか・古いか・届かないか・理由を比べる（common::mirror_part）
 //! （時刻は比べない）。再読込の結果は、写したか・見送ったか・理由を比べる。かかった時間（timing・work.ms）は比べない。
 //! 版 3.117.2 から窓の答えを焼いた表（tests/baked/routes.json。詰めた形）にも持つ。場面は作業フォルダの下で、SQLite は標準の部品だけの台本
 //! （program/tests/ui_scene.py）が作り、表は指紋だけを持つ。名前つきの歩: 登録の後にファイルが無くなった SL3 は 404・missing、中身が SQLite でない
@@ -13,7 +13,7 @@ mod common;
 use da_core::lot::Lot;
 use serde_json::{json, Value};
 
-/// いつのデータか（source の答え）のうち、窓と Python で同じになるはずの所
+/// いつのデータか（source の答え）のうち、窓と焼いた表で同じになるはずの所
 fn source_part(v: &Value) -> Value {
     common::mirror_part(v)
 }
@@ -38,7 +38,7 @@ fn strip(v: &mut Value, path: &str) {
 }
 
 #[test]
-fn routes_answer_like_python() {
+fn routes_match_the_baked_answers() {
     let work = common::work("routes");
     let mut bk = common::bake::Bake::open("routes", &work);
     bk.script = Some(("ui_scene.py", vec![work.to_string_lossy().into_owned(), "routes".into()]));
@@ -88,7 +88,7 @@ fn routes_answer_like_python() {
             }
         }
     }
-    // 名前つきの歩（版 3.117.2 の採点 first_fixes 6）: 窓も比べる相手（Python か焼いた表）も、SL3 は 404・missing／BAD は 503・copying。
+    // 名前つきの歩（版 3.117.2 の採点 first_fixes 6）: 窓も比べる相手（焼いた表）も、SL3 は 404・missing／BAD は 503・copying。
     // 作った後の採点の割れ 1: 更新が止まった HOT（40 時間前・しきい 36 時間）の一覧は 200 で、写しの様子が stale=true・届く
     for n in ["SL3", "BAD", "HOT"] {
         for who in [n.to_string(), format!("{n}（比べる相手）")] {
@@ -105,11 +105,11 @@ fn routes_answer_like_python() {
     }
     assert!(total >= 40 && filled >= 16 && forbidden >= 5, "問い合わせの組が足りません: {total} 通り・中身 {filled}・権限 {forbidden}");
     let ask = || Ok(phases[0]["settings"].clone());
-    // スケジュールは、Python に尋ねた設定（窓の束の設定が無い形）では、版 3.118.0 の作った後の採点の割れ 5 から窓が理由つきの 503 で断る
-    // （前は Python へ回した。窓が答える形は tests/schedule_parity.rs）
+    // スケジュールは、段の設定（窓の束の設定が無い形）では、版 3.118.0 の作った後の採点の割れ 5 から窓が理由つきの 503 で断る
+    // （前は窓が答えなかった。窓が答える形は tests/schedule_parity.rs）
     let got = lot.handle_with("GET", o["python"].as_str().unwrap(), "", &ask);
     assert_eq!(got.as_ref().map(|r| (r.0, r.1["kind"].clone())), Some((503, json!("settings"))), "スケジュールの段が無い: {got:?}");
-    // 作業実績の写しは窓の置き場（db_cache/work_log）・結合の答えは db_cache/joins（Python と同じ名前の決まり）
+    // 作業実績の写しは窓の置き場（db_cache/work_log）・結合の答えは db_cache/joins（前の版と同じ名前の決まり）
     assert!(work.join("db_cache").join("work_log").join("_mirror.json").exists(), "作業実績の写しの台帳");
     assert!(std::fs::read_dir(work.join("db_cache").join("joins")).map(|d| d.count()).unwrap_or(0) >= 2, "結合の答えのファイル");
     bk.finish();

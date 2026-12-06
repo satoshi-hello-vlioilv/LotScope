@@ -1,4 +1,4 @@
-//! 集計表・グラフの組み方のプリセットの道（版 3.81.0）。Python の 前の版の presets の 5 本を窓が受ける:
+//! 集計表・グラフの組み方のプリセットの道（版 3.81.0）。5 本を窓が受ける（前の版と同じ答え）:
 //!
 //! ```text
 //! GET    /api/pivot-presets?source=   … 組み方の並び（自分の ID → 共通 → 共通デフォルト → 組み込み）・いま当てる標準・すぐに見るの並び
@@ -8,13 +8,13 @@
 //! DELETE /api/pivot-presets/<id>      … 消す（?rev= は開いたときの行の版。無い行は何もせず ok）
 //! ```
 //!
-//! 行の決まり（範囲・★標準・書ける人・名前の重なり）は src/preset_rows.rs、中身の決まりは services/pivot_presets.clean_body と同じ
-//! （評価関数: tests/presets_parity.rs ← 焼いた表 desktop/tests/baked（前の版の答え合わせ役 presets））。組み込みの組み方は Python の BUILTINS を焼いた表
-//! （src/pivot_builtins.json。前の版の道具 pivot-builtins が焼き、古い表は 前の版の試験 test_pivot_builtins が止める）。
+//! 行の決まり（範囲・★標準・書ける人・名前の重なり）は src/preset_rows.rs、中身の決まりは前の版と同じ
+//! （評価関数: tests/presets_parity.rs ← 焼いた表 desktop/tests/baked（前の版の答え合わせ役 presets））。組み込みの組み方は前の版の組み込みを焼いた表
+//! （src/pivot_builtins.json。版 3.119.0 から凍った答え）。
 //!
 //! 窓が答えない（製品では 503）形: 窓が読めない本文・空の本文・表でない真の本文、本文の name・note が小数・並び・表・大きな整数、
-//! 中身の str() する所（段の part・値の column・expr）が並び・表、chartAt の字が 18 字より長い（Python の int() は 4,300 桁で断り、
-//! i64 を超えても読む）、すぐに見るの id の字が ASCII でない（Python の isdigit は「²」なども数字と読む）、置き場の行の形が違う。
+//! 中身の str() する所（段の part・値の column・expr）が並び・表、chartAt の字が 18 字より長い（前の版の int() は 4,300 桁で断り、
+//! i64 を超えても読む）、すぐに見るの id の字が ASCII でない（前の版の isdigit は「²」なども数字と読む）、置き場の行の形が違う。
 
 use crate::master_rows::{self, base_rev, Spec};
 use crate::master_store::{next_id, MasterError, Store};
@@ -87,7 +87,7 @@ pub fn route_of(method: &str, path: &str) -> Option<Route> {
         ("POST", "") => Some(Route::Create),
         (m @ ("PUT" | "DELETE"), r) => {
             let id = r.strip_prefix('/')?;
-            // Python の <int:…>（\d+: 全角・アラビア文字などの数字も）。i64 に入らない id は 答えない（製品では 503）（版 3.104.0）
+            // <int:…> の道（\d+: 全角・アラビア文字などの数字も。前の版と同じ）。i64 に入らない id は 答えない（製品では 503）（版 3.104.0）
             let id = crate::pyfmt::path_int(id)?;
             Some(if m == "PUT" { Route::Update(id) } else { Route::Delete(id) })
         }
@@ -95,7 +95,7 @@ pub fn route_of(method: &str, path: &str) -> Option<Route> {
     }
 }
 
-/// 中身の決まりに合わない（PresetError。Python は 400 と例外の種類）
+/// 中身の決まりに合わない（PresetError。400 と例外の種類。前の版と同じ答え）
 fn preset_error(msg: impl Into<String>) -> Answer {
     (400, json!({"error": msg.into(), "kind": "error", "type": "PresetError"}))
 }
@@ -104,7 +104,7 @@ fn take(s: &str, n: usize) -> String {
     s.chars().take(n).collect()
 }
 
-/// Python の str(v or "")
+/// str(v or "")（偽の値は空の字）
 fn str_or(v: Option<&Value>) -> String {
     match v {
         Some(x) if truthy(x) => py_str(x),
@@ -121,7 +121,7 @@ fn container(v: Option<&Value>) -> bool {
     matches!(v, Some(Value::Array(_) | Value::Object(_)))
 }
 
-/// 置き場の行の中身の形が窓と同じに扱えない理由（版 3.107.0。隔てる。Python の pivot_presets.row_problem と同じ）:
+/// 置き場の行の中身の形が窓と同じに扱えない理由（版 3.107.0。隔てる。前の版と同じ理由）:
 /// 段（rows・cols の先頭 3 つ）の part・値（measures の先頭 4 つ）の column・expr が並び・表
 pub fn row_problem(row: &Map<String, Value>) -> Option<String> {
     let t = row.get("中身")?.as_str()?;
@@ -143,7 +143,7 @@ pub fn row_problem(row: &Map<String, Value>) -> Option<String> {
     bad.then(|| "中身の値（measures）の column・expr が並び・表です".to_string())
 }
 
-/// 中身（表）を窓が Python と同じに扱えるか（上の「任せる形」）
+/// 中身（表）を窓が前の版と同じに扱えるか（上の「任せる形」）
 fn body_obj_plain(b: &Value) -> bool {
     let Some(b) = b.as_object() else { return true };
     let dims_ok = |k: &str| {
@@ -203,7 +203,7 @@ fn dims(v: Option<&Value>) -> Vec<Value> {
     out
 }
 
-/// Python の round（偶数へ）→ int → 0〜DEC_MAX
+/// 偶数への丸め → 整数 → 0〜DEC_MAX（前の版と同じ）
 fn dec_of(v: &Value) -> i64 {
     // 持っている大きな整数（版 3.108.0）: 負なら 0、正なら DEC_MAX
     if let Some(d) = crate::held::big_digits(v) {
@@ -213,7 +213,7 @@ fn dec_of(v: &Value) -> i64 {
     f.round_ties_even().clamp(0.0, DEC_MAX) as i64
 }
 
-/// chartAt: max(0, int(str(v or 0).strip()))。読めなければ 0。版 3.108.0 から大きな数も Python の int と同じく桁のまま
+/// chartAt: max(0, int(str(v or 0).strip()))。読めなければ 0。版 3.108.0 から大きな数も桁のまま
 /// （前は字の長い物を任せ、u64 の整数は 0 にしていた）
 fn chart_at(v: Option<&Value>) -> Value {
     let n = match v {
@@ -287,15 +287,15 @@ fn view_body(row: &Map<String, Value>) -> Value {
     clean_body(Some(&json!(t))).map_or(json!({}), |(b, _)| b)
 }
 
-/// 組み込みの組み方（Python の builtin_views を焼いた表）
+/// 組み込みの組み方（前の版の組み込みを焼いた表）
 fn builtins(source: &str) -> Vec<Value> {
     static TABLE: OnceLock<Value> = OnceLock::new();
     let t = TABLE.get_or_init(|| serde_json::from_str(include_str!("pivot_builtins.json")).expect("組み込みの組み方の表"));
     t.get(source).and_then(Value::as_array).cloned().unwrap_or_default()
 }
 
-/// すぐに見るの id の字（str(k).strip()[:40] が isdigit か "b:鍵"）。isdigit は Python の表（pyfmt::is_digit。版 3.106.0 から
-/// 全角の数字・「²」も Python と同じに読む。前は ASCII でない字を Python に任せた）。
+/// すぐに見るの id の字（str(k).strip()[:40] が isdigit か "b:鍵"）。isdigit は str.isdigit の表（pyfmt::is_digit。版 3.106.0 から
+/// 全角の数字・「²」も前の版と同じに読む。前は ASCII でない字は窓が答えなかった）。
 /// 並び・表・小数・真偽・null の str() は数字にも b:鍵 にもならないので、どれでも同じに捨てる
 fn quick_key(k: &Value) -> Option<Option<String>> {
     let t = match k {
@@ -345,7 +345,7 @@ fn quick_for(rows: &[Value], source: &str, login: &str) -> Result<Option<Vec<Str
 /// default_quick: 共通デフォルトのうち開発者が置いた物（id の順）→ 組み込みの quick の物
 fn default_quick(items: &[Value]) -> Vec<String> {
     let mut placed: Vec<&Value> = items.iter().filter(|x| x["scope"] == "default" && x["builtin"] != true).collect();
-    // 真は 1・偽は 0（Python の int）。大きな id も桁で比べる（版 3.108.0）
+    // 真は 1・偽は 0（前の版と同じ）。大きな id も桁で比べる（版 3.108.0）
     placed.sort_by_key(|x| crate::row_check::as_int(&x["id"]).unwrap_or(PyInt::Small(0)));
     let mut out: Vec<String> = placed.iter().map(|x| py_str(&x["id"])).collect();
     out.extend(items.iter().filter(|x| x["builtin"] == true && x.get("quick").is_some_and(truthy)).map(|x| py_str(&x["id"])));
@@ -368,7 +368,7 @@ pub fn answer(store: &Store, me: &Value, route: Route, query: &str, body: &[u8],
         Route::Quick => &[QUICK_NAME],
         _ => &[NAME],
     };
-    // 一覧は、共有にまだ無ければ Python の読みと同じく最初の版を置いてから読む（組み方とすぐに見る。版 3.105.0。置けなければ前どおり任せる）
+    // 一覧は、共有にまだ無ければ前の版と同じく最初の版を置いてから読む（組み方とすぐに見る。版 3.105.0。置けなければ前どおり任せる）
     // i64・u64 に入らない整数の組み方のファイルも版 3.108.0 から、すぐに見るのファイルも版 3.109.0 から読む（src/held.rs が桁のまま持つ。
     // 前は Place::split_file で任せた）
     if route == Route::List && !store.seed_absent(names) {
@@ -399,8 +399,8 @@ pub fn answer(store: &Store, me: &Value, route: Route, query: &str, body: &[u8],
         items.extend(builtins(&src));
         let chosen = quick_for(&quick_rows, &src, &who.login).ok()?;
         let known: Vec<String> = items.iter().map(|x| py_str(&x["id"])).collect();
-        // 既定のすぐに見るは共通デフォルトの行を id で並べる（Python の sorted。小数・null・字の id の行は版 3.107.0 から隔てる。
-        // u64・大きな整数の id も版 3.108.0 から Python の int と同じく桁で比べる〈default_quick〉）
+        // 既定のすぐに見るは共通デフォルトの行を id で並べる（前の版と同じ並び。小数・null・字の id の行は版 3.107.0 から隔てる。
+        // u64・大きな整数の id も版 3.108.0 から桁で比べる〈default_quick〉）
         let dflt = default_quick(&items);
         let quick = match &chosen {
             Some(c) => c.iter().filter(|k| known.contains(k)).cloned().collect(),
@@ -425,7 +425,7 @@ pub fn answer(store: &Store, me: &Value, route: Route, query: &str, body: &[u8],
     let find = |id: &PyInt, delete: bool| pr::find_row(NAME, &all, &iso, id, delete);
     if let Route::Delete(id) = &route {
         if truthy(&parsed) && !parsed.is_object() {
-            return None; // 消す道は先に base_rev が本文を読む（表でない真の本文は Python では道の外の例外）
+            return None; // 消す道は先に base_rev が本文を読む（表でない真の本文は前の版が道の外で落ちた形）
         }
         let base = base_rev(&parsed, query);
         let found = match find(id, true) {
@@ -441,15 +441,15 @@ pub fn answer(store: &Store, me: &Value, route: Route, query: &str, body: &[u8],
             Err(e) => (e.status(), e.payload()),
         });
     }
-    // 足す・直す・すぐに見るの本文は get_json(force=True) or {}: 空の本文は BadRequest、表でない真の本文は Python の例外（窓は答えない）
+    // 足す・直す・すぐに見るの本文は get_json(force=True) or {}: 空の本文は BadRequest、表でない真の本文は前の版が落ちた形（窓は答えない）
     if blank || (truthy(&parsed) && !parsed.is_object()) {
         return None;
     }
     let empty = Map::new();
     let d = parsed.as_object().unwrap_or(&empty);
     if route == Route::Quick {
-        // すぐに見るの置き場の行も、窓が Python と同じに読めること（表でない行は Python が落ちて書かない）。
-        // 自分の行が中身まで同じ物を 2 つ持つ形は、quick_put が Python の rows.remove(r)（== で先の行を消す）を写す（版 3.106.0）
+        // すぐに見るの置き場の行も、窓が前の版と同じに読めること（表でない行は前の版が落ちて書かなかった）。
+        // 自分の行が中身まで同じ物を 2 つ持つ形は、quick_put が前の版の rows.remove(r)（== で先の行を消す）と同じ結果にする（版 3.106.0）
         // すぐに見るの置き場の表でない行は書かない（版 3.102.0。quick_set の _normalize_all）・読めない行は隔てて書き戻す（版 3.107.0）
         quick_read(&place.rows_all(QUICK_NAME).ok()?)?;
         return quick_put(store, &who, d);
@@ -520,7 +520,7 @@ fn quick_put(store: &Store, who: &Who, d: &Map<String, Value>) -> Option<Answer>
     let login = who.login.clone();
     let done = store.write(QUICK_NAME, |rows, stamp| {
         let iso = master_rows::prepare(rows, &QUICK_SPEC)?;
-        // Python の quick_set を写す: mine = 自分の行（id は Python の物の同一）。mine[1:]（既定に戻すときは mine[:1] も）を
+        // 前の版と同じ結果にする: mine = 自分の行（中身でなく並びの位置で見分ける）。mine[1:]（既定に戻すときは mine[:1] も）を
         // rows.remove(r) で消す。remove は == で「先に並ぶ同じ中身の行」を消すので、中身まで同じ行が 2 つあると mine[0] の方が消え、
         // その後で書き換える mine[0] は並びに残らない（書いた答えを返すが、ファイルには前の行が残る。版 3.106.0）
         let mut slots: Vec<(usize, Value)> = std::mem::take(rows).into_iter().enumerate().collect();
@@ -550,7 +550,7 @@ fn quick_put(store: &Store, who: &Who, d: &Map<String, Value>) -> Option<Answer>
                 rows.len() - 1
             }
         };
-        let rev = master_rows::py_int(&rows[i]["rev"]).unwrap_or(0) + 1; // Python の int(row.get("rev", 0)) + 1（"3"・2.0・真も読む）
+        let rev = master_rows::py_int(&rows[i]["rev"]).unwrap_or(0) + 1; // int(row.get("rev", 0)) + 1 の形（"3"・2.0・真も読む。前の版と同じ）
         let row = rows[i].as_object_mut().unwrap();
         row.insert("並び".into(), json!(crate::join::py_dumps(&json!(keys))));
         row.insert("rev".into(), json!(rev));
@@ -582,7 +582,7 @@ mod tests {
             (at(json!(" 3 ")), at(json!("-2")), at(json!("2.5")), at(json!(2.5)), at(json!(true)), at(json!("1_0"))),
             (json!(3), json!(0), json!(0), json!(0), json!(0), json!(10))
         );
-        // 大きな数も Python の int と同じく桁のまま（版 3.108.0。前は 18 字を超える字を任せ、u64 の整数は 0）
+        // 大きな数も桁のまま（版 3.108.0。前は 18 字を超える字を任せ、u64 の整数は 0）
         assert_eq!(at(json!("9".repeat(30))), json!(format!("{}{}", crate::held::mark(), "9".repeat(30))));
         assert_eq!(at(json!(10000000000000000000u64)), json!(10000000000000000000u64));
         assert_eq!(at(json!("9".repeat(4301))), json!(0), "4,300 桁を超える字は int() が読めない");

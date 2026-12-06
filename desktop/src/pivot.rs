@@ -1,4 +1,4 @@
-//! ピボット集計（Python の 前の版の pivot と同じ答え。版 3.61.0 で移した）。
+//! ピボット集計（前の版と同じ答え。版 3.61.0 から窓）。
 //!
 //! 一覧と同じ絞り込み（検索・条件・列で絞り込む・スライサー）に当たる全件を数える。答えの形・決め方は 前の版の pivot の説明と同じ:
 //! 行・列（dims）は最大 3 段（値のまま・日付のまとめ・数の区間・作業日・直・設備・設備グループ）、値（measures）は最大 6 つ
@@ -6,7 +6,7 @@
 //! いくつかのファイル（query_many。ダッシュボードの「作業実績 すべての設備」など）・設備で絞る（equips）・設備のまとめ（egroups）・
 //! 設備グループの段（sets）。
 //! 答えが同じことは desktop/tests/routes_parity.rs（一覧の集計の道）と pivot_parity.rs（いくつかのファイル・期間・設備のまとめ・
-//! 計算列・箱ひげ。← 焼いた表 desktop/tests/baked（前の版の答え合わせ役 pivot））が Python の答えと突き合わせて確かめる。
+//! 計算列・箱ひげ）が焼いた表（desktop/tests/baked）と突き合わせて確かめる。
 
 use crate::aggregate::{self, Acc, OutCell, N};
 use crate::capacity::{self, Cells, OwnBase};
@@ -46,7 +46,7 @@ const PERIOD_MAX_DAYS: i64 = 3660;
 const PRE_MARGIN: i64 = 2;
 const PRE_GLOB: &str = "[0-9][0-9][0-9][0-9][-/.][0-9][0-9][-/.][0-9][0-9]*";
 
-/// 期間の種類と名前（Python の PERIODS と同じ並び）
+/// 期間の種類と名前（前の版と同じ並び）
 pub const PERIODS: &[(&str, &str)] = &[
     ("today", "今日"),
     ("yesterday", "前日"),
@@ -63,7 +63,7 @@ pub const PERIODS: &[(&str, &str)] = &[
     ("years", "直近 n 年"),
 ];
 
-/// 数えられなかった理由（Invalid … 組み方の誤り＝400・Down … 読めない＝503。Python の PivotError とほかの例外）
+/// 数えられなかった理由（Invalid … 組み方の誤り＝400・Down … 読めない＝503）
 #[derive(Debug, Clone, PartialEq)]
 pub enum Fail {
     Invalid(String),
@@ -88,7 +88,7 @@ fn down(e: String) -> Fail {
     Fail::Down(e)
 }
 
-/// Python の str(v or "")（JSON の値）
+/// JSON の値の字（偽の値は ""。Python の str(v or "") の書式）
 fn py_s(v: Option<&Value>) -> String {
     match v {
         Some(x) if json_truthy(x) => json_str(x),
@@ -96,7 +96,7 @@ fn py_s(v: Option<&Value>) -> String {
     }
 }
 
-/// 数に読める JSON の値（Python の work_summary.num。真偽は読まない）
+/// 数に読める JSON の値（真偽は読まない）
 fn num_json(v: Option<&Value>) -> Option<f64> {
     match v {
         None | Some(Value::Bool(_)) => None,
@@ -104,7 +104,7 @@ fn num_json(v: Option<&Value>) -> Option<f64> {
     }
 }
 
-/// 数の鍵の字（Python の _num_text: 1.0 → "1"・0.1+0.2 → "0.3"）
+/// 数の鍵の字（1.0 → "1"・0.1+0.2 → "0.3"）
 fn num_text(f: f64) -> String {
     let r = aggregate::py_round(f, 10);
     if r == r.trunc() && r.is_finite() {
@@ -199,12 +199,12 @@ fn part_label(p: &str) -> &'static str {
     }
 }
 
-/// 段の見せる名前（列と区切りから。Python の _dim_name に {column, part} を渡したとき）
+/// 段の見せる名前（列と区切りから）
 pub fn dim_name_of(column: &str, part: &str) -> String {
     dim_name(&Dim::plain(column, part))
 }
 
-/// 段の見せる名前（Python の _dim_name）
+/// 段の見せる名前
 pub fn dim_name(d: &Dim) -> String {
     match d.column.as_str() {
         EQUIP_DIM => "設備".into(),
@@ -224,7 +224,7 @@ pub fn dim_name(d: &Dim) -> String {
     }
 }
 
-/// 行・列・値の JSON（字か並び）→ 物の並び（Python の _parse_list）
+/// 行・列・値の JSON（字か並び）→ 物の並び
 fn parse_list(text: &str, limit: usize, what: &str) -> R<Vec<Map<String, Value>>> {
     if text.is_empty() {
         return Ok(vec![]);
@@ -237,7 +237,7 @@ fn parse_list(text: &str, limit: usize, what: &str) -> R<Vec<Map<String, Value>>
     Ok(items.into_iter().filter_map(|x| if let Value::Object(o) = x { Some(o) } else { None }).take(limit).collect())
 }
 
-/// 条件の並び（読めなければ空。Python の _filter_items）
+/// 条件の並び（読めなければ空）
 fn filter_items(text: &str) -> Vec<Map<String, Value>> {
     match serde_json::from_str::<Value>(text) {
         Ok(Value::Array(items)) => items.into_iter().filter_map(|x| if let Value::Object(o) = x { Some(o) } else { None }).collect(),
@@ -293,7 +293,7 @@ fn clean_measures(text: &str, cs: &[String], names: &[String]) -> R<Vec<Map<Stri
     Ok(out)
 }
 
-/// ヒストグラムの区間の幅（Python の nice_width。整数に読めれば整数）
+/// ヒストグラムの区間の幅（整数に読めれば整数）
 fn nice_width(lo: f64, hi: f64, n: usize) -> N {
     let span = hi - lo;
     if span <= 0.0 {
@@ -319,7 +319,7 @@ fn nice_width(lo: f64, hi: f64, n: usize) -> N {
     }
 }
 
-/// 数の並び → 傾向の数（Python の describe）
+/// 数の並び → 傾向の数
 pub fn describe(values: &[f64]) -> Option<Value> {
     let d = Desc::of(values)?;
     Some(d.json())
@@ -354,7 +354,7 @@ impl Desc {
     }
 }
 
-/// 分布の形（バイオリン図。Python の density）
+/// 分布の形（バイオリン図）
 fn density(values: &[f64], d: &Desc) -> Value {
     if d.n < 2 || d.max <= d.min {
         return Value::Null;
@@ -375,7 +375,7 @@ fn density(values: &[f64], d: &Desc) -> Value {
     json!({"lo": lo, "hi": hi, "d": ys.iter().map(|y| aggregate::py_round(y / top, 4)).collect::<Vec<_>>()})
 }
 
-/// 箱ひげの数（Python の box_stats）
+/// 箱ひげの数
 fn box_stats(values: &[f64]) -> Option<Value> {
     let d = Desc::of(values)?;
     let iqr = d.q3 - d.q1;
@@ -396,7 +396,7 @@ fn box_stats(values: &[f64]) -> Option<Value> {
 }
 
 // ------------------------------------------------------------------ 設備
-/// 列の値 → 設備名（Python の data_sources.EquipmentMatcher）
+/// 列の値 → 設備名
 #[derive(Debug, Clone)]
 pub struct EquipMatcher {
     prefix: bool,
@@ -434,7 +434,7 @@ impl EquipMatcher {
     }
 }
 
-/// 設備の段の決め方（Python の Part.equip）
+/// 設備の段の決め方
 #[derive(Debug, Clone)]
 pub enum Equip {
     /// ファイルが 1 設備（作業実績）
@@ -462,7 +462,7 @@ pub(crate) enum Rule {
     Regex(fancy_regex::Regex),
 }
 
-/// 設備グループの決まり [{op, value}] → 比べる係（Python の compile_rules）
+/// 設備グループの決まり [{op, value}] → 比べる係
 pub(crate) fn compile_rules(rules: Option<&Value>) -> Vec<Rule> {
     let mut out = vec![];
     for r in rules.and_then(Value::as_array).into_iter().flatten() {
@@ -476,7 +476,7 @@ pub(crate) fn compile_rules(rules: Option<&Value>) -> Vec<Rule> {
                 continue;
             }
             if crate::equip_regex::check(&v).0 != crate::equip_regex::Verdict::Ok {
-                continue; // Python と意味の違う・読めない書き方は当てない（版 3.102.0。src/equip_regex.rs。Python の compile_rules と同じ）
+                continue; // Python の正規表現と意味の違う・読めない書き方は当てない（版 3.102.0。src/equip_regex.rs。前の版と同じ答え）
             }
             if let Ok(rx) = fancy_regex::Regex::new(&format!("(?i){v}")) {
                 out.push(Rule::Regex(rx));
@@ -494,7 +494,9 @@ pub(crate) fn compile_rules(rules: Option<&Value>) -> Vec<Rule> {
     out
 }
 
-/// 設備グループの決まり（[{op, value}]）が設備名に当たるか（名前は normalize_part して比べる。試験と自己診断の口。版 3.102.0）
+/// 設備グループの決まり（[{op, value}]）が設備名に当たるか（名前は normalize_part して比べる。版 3.102.0）。
+/// 試験だけの口（tests/equip_regex_cases.rs。版 3.147.0 から配る窓に入れない）
+#[cfg(any(test, feature = "testing"))]
 pub fn rules_match(rules: &Value, name: &str) -> bool {
     rules_hit(&compile_rules(Some(rules)), &normalize_part(name))
 }
@@ -509,7 +511,7 @@ pub(crate) fn rules_hit(rules: &[Rule], k: &str) -> bool {
     })
 }
 
-/// 設備のまとめ（Python の EquipGroups）
+/// 設備のまとめ
 pub struct EquipGroups {
     rest: String,
     other: String,
@@ -580,7 +582,7 @@ impl EquipGroups {
 }
 
 // ------------------------------------------------------------------ 段の鍵
-/// 並べる鍵の 1 つ（Python の tuple の要素: 数か字）
+/// 並べる鍵の 1 つ（数か字。数は字より前）
 #[derive(Debug, Clone, PartialEq)]
 enum Sk {
     N(f64),
@@ -612,7 +614,7 @@ fn s(x: impl Into<String>) -> Sk {
 
 type KeyOut = (String, Vec<Sk>, String);
 
-/// 値を覚える鍵（Python の dict の鍵: 1 と 1.0 は同じ）
+/// 値を覚える鍵（1 と 1.0 は同じ鍵）
 #[derive(Hash, PartialEq, Eq, Clone)]
 enum Mk {
     Null,
@@ -632,7 +634,7 @@ fn mk(v: &Own) -> Mk {
     }
 }
 
-/// 1 つの段の鍵の作り方（Python の _Keyer）。鍵は段ごとの通し番号（Ids）にして覚える
+/// 1 つの段の鍵の作り方。鍵は段ごとの通し番号（Ids）にして覚える
 struct Keyer<'a> {
     dim: &'a Dim,
     clock: Option<&'a Clock>,
@@ -808,7 +810,7 @@ fn is_day(d: &Dim) -> bool {
     (d.column == "@workday" && d.part.is_empty()) || (d.column != "@workday" && d.part == "date")
 }
 
-/// 月で絞れる段の番号（Python の day_dim）。無ければ None
+/// 月で絞れる段の番号。無ければ None
 fn day_dim(dims: &[Dim]) -> Option<usize> {
     if dims.first().is_some_and(is_day) {
         return Some(0);
@@ -820,7 +822,7 @@ fn day_dim(dims: &[Dim]) -> Option<usize> {
 }
 
 // ------------------------------------------------------------------ 期間
-/// 確かめた期間（Python の clean_period）
+/// 確かめた期間
 #[derive(Debug, Clone)]
 pub struct Period {
     pub column: String,
@@ -844,7 +846,7 @@ impl Period {
     }
 }
 
-/// Python の int(v or 7)（読めなければ 7）
+/// 整数に読む（偽の値・読めない値は既定 d。読み方は Python の int()）
 fn py_int_or(v: Option<&Value>, d: i64) -> i64 {
     match v {
         // 版 3.104.0 から pyfmt::py_int_of の 1 つ（i64 に入らない数は端へ。前と同じ）
@@ -870,7 +872,7 @@ pub fn clean_period(p: Option<&Value>) -> R<Option<Period>> {
     Ok(Some(Period { column: col, kind, n, from, to }))
 }
 
-/// 期間の種類 → (はじめ, おわり)（Python の period_range）
+/// 期間の種類 → (はじめ, おわり)
 pub fn period_range(p: &Period, today: &str) -> R<(String, String)> {
     if p.kind == "range" {
         let (f, t) = (p.from.clone().unwrap_or_default(), p.to.clone().unwrap_or_default());
@@ -944,7 +946,7 @@ pub(crate) fn commas_pub(n: i64) -> String {
     commas(n)
 }
 
-/// 期間の先絞り（Python の period_prefilter）
+/// 期間の先絞り
 fn period_prefilter(col: &str, span: Option<&(String, String)>) -> Option<(String, Vec<SqlValue>)> {
     let (lo, hi) = span?;
     let at = |x: &str, k: i64| NaiveDate::parse_from_str(x, "%Y-%m-%d").map(|d| ymd(d + Days::days(k))).unwrap_or_default();
@@ -967,7 +969,7 @@ pub struct Work {
     pub start: String,
 }
 
-/// 数える 1 つのファイル（Python の Part）
+/// 数える 1 つのファイル
 #[derive(Debug, Clone)]
 pub struct Part {
     pub path: PathBuf,
@@ -980,7 +982,7 @@ pub struct Part {
     pub lot_col: Option<String>,
 }
 
-/// 問い合わせ（Python の query_many の引数。rows・cols・measures・filters は JSON の字）
+/// 問い合わせ（query_many の引数。rows・cols・measures・filters は JSON の字）
 pub struct Ask<'a> {
     pub search: &'a str,
     pub filters: &'a str,
@@ -997,7 +999,7 @@ pub struct Ask<'a> {
     pub equips: &'a [String],
     pub egroups: Option<&'a Value>,
     pub sets: Option<&'a Value>,
-    /// 作った基準の数（版 3.103.0。Python の bases）
+    /// 作った基準の数（版 3.103.0）
     pub bases: Option<&'a Value>,
     /// 明細（版 3.126.0）: このセルの元の行も返す
     pub drill: Option<&'a Drill>,
@@ -1402,7 +1404,7 @@ fn open_part(
         Some(p) => (use_col(&p.column), -1),
         None => (-1, -1),
     };
-    // 基準の数（版 3.103.0。Python の _open_part と同じ順で確かめる）
+    // 基準の数（版 3.103.0。前の版と同じ順で確かめる）
     let (mut cpos, mut upos) = ((-1, -1), -1);
     if !fixed.is_empty() {
         if !start.is_empty() {
@@ -1691,12 +1693,12 @@ struct Acc3 {
     accs: Vec<Acc>,
 }
 
-/// 1 つのファイル（Python の query）
+/// 1 つのファイル
 pub fn query(part: Part, a: &Ask) -> R<Value> {
     query_many(vec![part], a)
 }
 
-/// いくつかのファイルを 1 つの集計にまとめる（Python の query_many と同じ答え）
+/// いくつかのファイルを 1 つの集計にまとめる（前の版と同じ答え）
 pub fn query_many(parts: Vec<Part>, a: &Ask) -> R<Value> {
     let t0 = Instant::now();
     let period = clean_period(a.period)?;
@@ -2095,7 +2097,7 @@ pub fn query_many(parts: Vec<Part>, a: &Ask) -> R<Value> {
         .collect();
     let order_keys: Vec<Vec<String>> =
         orders.iter().enumerate().map(|(i, o)| o.iter().map(|&k| ids[i].keys[k].0.clone()).collect()).collect();
-    // 割る数のある値の、計算の前の総計（Python の pre）
+    // 割る数のある値の、計算の前の総計
     let pre: Option<Vec<aggregate::Cell>> = if ms.iter().any(|m| m.get("per").and_then(Value::as_str).is_some_and(|s| !s.is_empty())) {
         out_cells.iter().find(|x| x.r.is_empty() && x.c.is_empty()).map(|x| x.v.clone())
     } else {
@@ -2233,7 +2235,7 @@ pub fn query_many(parts: Vec<Part>, a: &Ask) -> R<Value> {
     Ok(out)
 }
 
-/// 足す設備を先に並べる（Python の _base_units）: 作業実績はファイルごとに 1 つ。設備の段の鍵も決める
+/// 足す設備を先に並べる: 作業実績はファイルごとに 1 つ。設備の段の鍵も決める
 fn base_units(
     b: &mut Cells,
     states: &[State],
@@ -2274,7 +2276,7 @@ fn base_units(
         .collect();
 }
 
-/// 答えの基準の数の手がかり（Python の _bases_info）: 使った数・作った数・勤務体系の無い設備・途中の月
+/// 答えの基準の数の手がかり: 使った数・作った数・勤務体系の無い設備・途中の月
 fn bases_info(
     b: &Cells,
     own: &[OwnBase],
@@ -2348,13 +2350,13 @@ fn bases_info(
     info
 }
 
-// ------------------------------------------------------------------ カラムの札（版 3.99.0。Python の pivot.field_sets・merge_fields・fields）
-/// 札の種類を数える上限（1,000 を超えたら「1,000 種類以上」。Python の pivot.KINDS_MAX）
+// ------------------------------------------------------------------ カラムの札（版 3.99.0）
+/// 札の種類を数える上限（1,000 を超えたら「1,000 種類以上」。前の版と同じ）
 pub const KINDS_MAX: usize = 1001;
-/// 値の見本の数（Python の pivot.SAMPLES）
+/// 値の見本の数（前の版と同じ）
 pub const SAMPLES: usize = 3;
 
-/// 同じ値の見分け（SortKey の答え）。Python の set と同じく、整数と同じ大きさの小数は同じ値（1 と 1.0）
+/// 同じ値の見分け（SortKey の答え）。整数と同じ大きさの小数は同じ値（1 と 1.0。前の版と同じ見分け）
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum KeyV {
     I(i64),
@@ -2399,14 +2401,14 @@ pub struct FieldSet {
     pub deps: Vec<String>,
 }
 
-/// 1 つのファイルの札の材料（Python の field_sets）
+/// 1 つのファイルの札の材料
 #[derive(Debug, Clone)]
 pub struct FieldSets {
     pub table: String,
     pub fields: Vec<FieldSet>,
 }
 
-/// 1 つのファイルの札の材料（Python の field_sets）。合わせ方は merge_fields（作業実績のすべての設備も、1 つのファイルも同じ）
+/// 1 つのファイルの札の材料。合わせ方は merge_fields（作業実績のすべての設備も、1 つのファイルも同じ）
 pub fn field_sets(part: &Part, calc: Option<&Calc>, conv: &Arc<Tables>, sample: usize) -> R<FieldSets> {
     let c = connect_ro(&part.path).map_err(down)?;
     let names = lotlist::tables(&c).map_err(down)?;
@@ -2420,7 +2422,7 @@ pub fn field_sets(part: &Part, calc: Option<&Calc>, conv: &Arc<Tables>, sample: 
     let qt = qi(&t);
     let hint = |col: &str, sql: &str| -> R<(FieldSet, Vec<Own>)> {
         // 生の値の種類を SQLite の DISTINCT で先に出し、その値にだけ同じ見分け（sort_key）を当てる（作った後の採点で速さを直した: 前は全部の行に
-        // SortKey を通してから DISTINCT した。答えは同じ。Python も同じ）。値が KINDS_MAX に届いたら止める（1,000 を超えれば many）
+        // SortKey を通してから DISTINCT した。答えは同じ）。値が KINDS_MAX に届いたら止める（1,000 を超えれば many）
         let mut st = c.prepare(&format!("SELECT DISTINCT {sql} FROM {qt}")).map_err(|e| down(sql_err(e)))?;
         let mut rows = st.query([]).map_err(|e| down(sql_err(e)))?;
         let (mut keys, mut blank) = (HashSet::new(), false);
@@ -2480,7 +2482,7 @@ pub fn field_sets(part: &Part, calc: Option<&Calc>, conv: &Arc<Tables>, sample: 
     Ok(FieldSets { table: t, fields: out })
 }
 
-/// ファイルごとの札の材料 [(名前, 材料)] → 札の並び（Python の merge_fields。決まりは src/builder.rs の冒頭）
+/// ファイルごとの札の材料 [(名前, 材料)] → 札の並び（決まりは src/builder.rs の冒頭）
 pub fn merge_fields<T: std::borrow::Borrow<FieldSets>>(per: &[(String, T)]) -> Vec<Value> {
     // 値は写さずに借りて数える（合わせる手を軽く。作った後の採点で速さを直した）
     struct Acc<'a> {
@@ -2637,7 +2639,7 @@ pub fn fields_many(
     (table, fields, failed)
 }
 
-/// 集計の左のカラムの札に出す手がかり（1 つのファイル。Python の fields）
+/// 集計の左のカラムの札に出す手がかり（1 つのファイル）
 pub fn fields(part: &Part, calc: Option<&Calc>, conv: &Arc<Tables>, sample: usize) -> R<Value> {
     let (table, fields, failed) = fields_many(std::slice::from_ref(part), &|_| calc.cloned(), calc.is_none(), conv, sample);
     if let Some(f) = failed.first() {
@@ -2670,7 +2672,7 @@ fn fields_key(part: &Part, sample: usize) -> Option<String> {
     ))
 }
 
-/// 空欄でない値の見本（Python の samples_of。決まりは src/builder.rs の冒頭）: 空欄（SortKey が NULL）を除き、表の行の順に、
+/// 空欄でない値の見本（決まりは src/builder.rs の冒頭）: 空欄（SortKey が NULL）を除き、表の行の順に、
 /// 見せる字（生の値の Python の str）が同じ物を 1 つにして n 個まで
 pub fn samples_of(c: &rusqlite::Connection, t: &str, sql: &str, n: usize) -> Result<Vec<String>, String> {
     let mut st =
@@ -2692,7 +2694,7 @@ pub fn samples_of(c: &rusqlite::Connection, t: &str, sql: &str, n: usize) -> Res
 /// 列ごとの値の見本 [(列, 見本)]
 pub type Samples = Vec<(String, Vec<String>)>;
 
-/// 表の列の名前と値の見本 → (表, [(列, 見本)])（Python の column_names）
+/// 表の列の名前と値の見本 → (表, [(列, 見本)])
 pub fn column_names(part: &Part, n: usize) -> R<(String, Samples)> {
     let c = connect_ro(&part.path).map_err(down)?;
     let t = lotlist::pick_table(&lotlist::tables(&c).map_err(down)?, &part.preferred_table, part.candidates);

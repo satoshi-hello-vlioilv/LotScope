@@ -1,8 +1,8 @@
-//! 作業実績・データ元の一覧（版 3.60.0）: Rust（src/lotlist.rs・src/worksum.rs）の答えが Python（lot_list.query・work_summary）と同じか。
+//! 作業実績・データ元の一覧（版 3.60.0）: Rust（src/lotlist.rs・src/worksum.rs）の答えが前の版と同じか。
 //! 表の候補・設定の表・ロット番号の列の上書き・作業でまとめる（勤務体系・直・日の数）・日時の読み方を、
-//! 前の版の答え合わせ役 lists の答えと突き合わせる。
+//! 前の版の答え（焼いた表）と突き合わせる。
 //! 版 3.116.0 から窓の答えを焼いた表（tests/baked/lists.json。詰めた形）にも持つ。場面の SQLite は標準の部品だけの台本
-//! （program/tests/lists_scene.py）が作り、表は指紋だけを持つ（Python 無しの形では台本が作り直した物と指紋を比べる）。
+//! （program/tests/lists_scene.py）が作り、表は指紋だけを持つ（台本が作り直した物と指紋を比べる）。
 
 mod common;
 
@@ -25,11 +25,11 @@ fn py(v: &Value) -> Py<'_> {
 }
 
 #[test]
-fn work_and_source_lists_answer_like_python() {
+fn work_and_source_lists_match_the_baked_answers() {
     let work = common::work("lists");
     let mut bk = common::bake::Bake::open("lists", &work);
     bk.script = Some(("lists_scene.py", vec![work.to_string_lossy().into_owned()]));
-    // Python の答え（expected・結合の expected）は表の問い合わせに持たない（表は窓の答えを answers に持つ）
+    // 前の版の答え（expected・結合の expected）は表の問い合わせに持たない（表は窓の答えを answers に持つ）
     let o = bk.table_oracle();
     let today = NaiveDate::parse_from_str(o["today"].as_str().unwrap(), "%Y-%m-%d").unwrap();
     let shifts = o["shifts"].as_array().unwrap().clone();
@@ -99,11 +99,11 @@ fn work_and_source_lists_answer_like_python() {
             bad.push(format!("to_minutes({}) = {got}（Python は {}）", x[0], x[1]));
         }
     }
-    // 結合（data_join → src/join.rs）: 数・列・行の全部と、答えのファイルの名前（Python と同じ決まりの名前なら互いに使い回せる）
+    // 結合（data_join → src/join.rs）: 数・列・行の全部と、答えのファイルの名前（前の版と同じ決まりの名前なら互いに使い回せる）
     let joins = o["joins"].as_array().unwrap();
     assert!(joins.len() >= 8, "結合の事例が足りません");
     // 答えのファイルの名前（k番号_指紋.sqlite3）の指紋は基の場所（作業フォルダの道）から作るので、表には名前の頭と拡張子だけを持つ
-    // （Python とは名前の全部を比べる。同じ決まりの名前なら互いに使い回せる）
+    // （名前の全部は表では比べない）
     let name_re = common::re(r"^(k\d+)_[0-9a-f]+(\.sqlite3)$");
     let mut failed = 0;
     for (i, j) in joins.iter().enumerate() {

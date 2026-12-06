@@ -1,6 +1,5 @@
 //! CM3 のシステムのプロキシの読み方（src/sysproxy.rs）が、人が書いた事例の表 program/tests/fixtures/sysproxy_cases.json と同じか（版 3.117.1）。
-//! Python は 前の版の試験 test_sysproxy_cases が同じ表を urllib の関数に当てる。env・bypass・choose・pac の事例は posix と nt（Windows）の
-//! 2 つの答えを持ち、どの OS で流しても両方を確かめる（読み方は nt を選ぶ純粋な関数。版 3.117.1 の作った後の直し・割れ 1）。
+//! env・bypass・choose・pac の事例は posix と nt（Windows）の 2 つの答えを持ち、どの OS で流しても両方を確かめる（読み方は nt を選ぶ純粋な関数。版 3.117.1 の作った後の直し・割れ 1）。
 
 #[path = "common/python.rs"]
 mod python;
@@ -126,7 +125,7 @@ fn the_real_registry_reads_like_windows_python() {
     let mode = std::env::var("TPA_SYSPROXY_REAL").unwrap_or_default();
     assert!(cfg!(windows) && !mode.is_empty(), "Windows の CI の段（TPA_SYSPROXY_REAL）だけで流す");
     let hosts = ["nlmfangyweb1a:9085", "cm3.corp.example", "Cm3.CORP.Example:443", "10.1.2.3:80", "x.other.example", "corp.example"];
-    // PAC の一言の決めは前の版の Python（services/sysproxy.pac_of。版 3.119.0 で app と一緒に消した）と同じ形を、標準の部品だけ（winreg）で書いた台本で
+    // PAC の一言の決めは前の版と同じ形を、標準の部品だけ（winreg）で書いた台本で
     // 読む: 環境変数のプロキシが無く、ProxyEnable が 0 で AutoConfigURL があれば一言
     let script = format!(
         "import json, winreg, urllib.request as u\nhosts = {hosts:?}\nreg = {{}}\n\
@@ -157,7 +156,7 @@ fn the_real_registry_reads_like_windows_python() {
             bad.push(format!("proxy_bypass({h}): 期待 {} / 来た {g}", want["bypass"][h]));
         }
     }
-    // PAC の一言: Windows の Python の pac_note（winreg）と窓の pac_note が同じ。pac の形では一言が出る（ProxyEnable 0・AutoConfigURL あり）、
+    // PAC の一言: Windows の Python で流す台本の一言（winreg）と窓の pac_note が同じ。pac の形では一言が出る（ProxyEnable 0・AutoConfigURL あり）、
     // 1 の形では出ない（ProxyEnable 1）
     let note = da_core::sysproxy::pac_note(&sys);
     println!("PAC の一言 期待（Windows の Python）「{}」/ 来た（窓）「{note}」", want["pac"]);

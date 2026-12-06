@@ -5,7 +5,7 @@
 //! - 鍵は送った順。同じ鍵が 2 つあれば後ろの値を前の位置に入れる（Python の dict と同じ）
 //! - 整数は桁のまま（i64 に入らない整数は字で持つ）・小数は f64（1e400 は inf）・NaN・Infinity・-Infinity も読む
 //! - 字の片割れの代用字（\ud800 など）は U+FFFD にする（Rust の字は片割れを持てない。LotDsp の答えに出ない形）
-//! - 入れ子は MAX_DEPTH 段まで（Python は再帰の上限で落ちる。窓は読まない）
+//! - 入れ子は MAX_DEPTH 段まで（前の版は再帰の上限で止まる。窓は読まない）
 
 use serde_json::{json, Value};
 

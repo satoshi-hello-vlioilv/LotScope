@@ -7,7 +7,7 @@
 // ④ ガントの日の区切り: 日付の札と境の線が、答えの作業日の区切り（現場歴: 勤務体系の始まり）に引かれ、横の範囲が期間の作業日そのもの
 // ⑤ ABC の出す項目: 外した列が表に無い・パレート図を外すと図が無い・ABC を外すと札が無い
 // ⑥ 全設備の時間: リードタイムにすると「ロット数」「平均 LT」と下の段の印、数はサーバーへ同じ組みを問い合わせた答えと同じ
-// ⑦ 作業開始の列: 組む所で選ぶと、答えの作業開始の列が替わる
+// （⑦ 作業開始の列を選ぶ ABC の確かめは、版 3.147.0 に ui-eval-dashopscol.mjs の ⑨ へ寄せた）
 // どれも画面に収まる（組む所の稼働の欄が横に切れない）。全部合えば終了コード 0。
 import { launch, sleep, parseView, waitDash } from "./ui-harness.mjs";
 
@@ -100,7 +100,7 @@ try {
   check("④ 横の範囲が期間の作業日そのもの（どの設備も 2 日）", !bad.length, bad.map((e) => [e.name, e.view, e.days]));
   check("④ 現場歴の作業日は勤務体系の始まりから（0 時ではない）", !eq.days[0][0].endsWith("00:00:00"), eq.days[0]);
 
-  /* ⑤⑥⑦ 組む所（ABC） */
+  /* ⑤⑥ 組む所（ABC） */
   await p.click("[data-db-editmode]"); await sleep(300);
   await p.click(`${P("abc")} [data-db-edit]`); await p.waitForSelector("#deFields .pv-f"); await waitDash(p); await sleep(400);
   const fit = await p.evaluate(() => { const ed = document.querySelector("#dbEditor .de-main"), ops = document.querySelector("#dbEditor .de-ops"); return ed && ops ? { sw: ops.scrollWidth, cw: ops.clientWidth, right: ops.getBoundingClientRect().right, edr: ed.getBoundingClientRect().right } : null; });
@@ -123,10 +123,6 @@ try {
   check("⑥ リードタイム: 答えの span・見出し（ロット数・平均 LT）・下の段の印", a2.span === "lead" && heads2.includes("ロット数") && heads2.includes("平均 LT") && !!(await p.$(`${P("abc")} .oa-flt`)), { span: a2.span, heads2 });
   check("⑥ リードタイムの数がサーバーへ同じ組みを問い合わせた答えと同じ（1 行目の品種・ロット数・平均）", firstRow[0] === top.key && +firstRow[1].replace(/,/g, "") === top.lots && firstRow.some((x) => x === (server.all.items.some((y) => y.avg >= 600) ? `${(top.avg / 60).toFixed(1)}h` : `${top.avg.toFixed(1)} 分`)), { firstRow, top: [top.key, top.lots, top.avg] });
   check("⑥ 積み上げとリードタイムで全設備の本数が違う（1 本＝作業／1 本＝ロット）", server.all.lots !== (await ask(p, OPS.panels[1])).all.lots, null);
-  const opts = await p.$$eval("[data-de-ostart] option", (os) => os.map((o) => o.value));
-  check("⑦ 作業開始の列を選べる（候補に開始の列）", opts.includes("開始"), opts);
-  await p.selectOption("[data-de-ostart]", "開始"); await sleep(200); await waitDash(p); await sleep(600);
-  check("⑦ 選んだ作業開始の列で数える", (await answer(p, "abc")).startColumn === "開始", (await answer(p, "abc")).startColumn);
   await p.click("[data-de-cancel]"); await sleep(300);
 
   /* ③ ガントの行を手で並べる */

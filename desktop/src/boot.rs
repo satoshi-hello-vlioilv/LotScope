@@ -1,18 +1,18 @@
 //! 起動の決め（版 3.111.0。段 ② の S11・案 B「窓の準備に置き換える」と F の純粋な決め）。
 //!
-//! 入れ替えた直後の版（update\applied.json が残る起動）を確かめ・直し・片付け・戻すかを、Python の準備ではなく窓の準備で決める:
+//! 入れ替えた直後の版（update\applied.json が残る起動）を確かめ・直し・片付け・戻すかを、窓の準備で決める:
 //!
 //! - 窓の準備（window_ready）: 新しい program のうち**窓が読む物だけ**で版の壊れを見る。
 //!   (a) app/version.py の版を読める・(d) brand.json の app_id が窓と同じ・(b) 画面の型（templates/index.html）を窓が描け、
 //!   型が指す部品（static）と指紋がある・(c) 同梱の既定（app/master_defaults の各 JSON・config/appsettings.example.json）を束の決まりで読める。
 //!   作業場所・共有・配った設定（config/appsettings.json・TRANSFER_APP_CONFIG）・権限の表は**読まない**（読むと「環境」の失敗が混ざり、
-//!   共有が落ちた朝に全員の PC が前の版へ戻る）。Python も見ない（Python が無い・遅い・すぐ終わる版でも戻さない）。
+//!   共有が落ちた朝に全員の PC が前の版へ戻る）。中身の様子（Facts の python）も見ない（無い・遅い・すぐ終わる版でも戻さない）。
 //! - 画面の合図: 窓の準備だけで確かめ終えると、画面の JS が壊れた版（static の構文の誤り）を見ない。画面の JS が最初の心拍を送った
 //!   （頁が起きた）ことを確かめの印を消す条件にし、来なければ戻す。いつ「来ない」と決めるかは page_of（画面を開いて BEAT_LIMIT を過ぎ、
 //!   画面の JS が /api/config を尋ねもしない・答えを受けて AFTER_CONFIG たっても心拍が無い）。答えを待つ間は待つ（版 3.119.0 から窓が
 //!   答えない形は 503 ですぐ返るので、待つのは窓の答えが遅いときだけ）。自己診断が送る心拍（X-TPA-Selftest）は数えない（main.rs）。
 //! - 決め（decide）: 事実 → 行うこと の純粋な関数。どれが「戻す」でどれが「戻さない」かは、仕様から人が書いた事例の表
-//!   tests/fixtures/boot_cases.json（desktop/tests/boot_cases.rs が読む。Python には頼らない。独立の答えは表そのもの）。
+//!   tests/fixtures/boot_cases.json（desktop/tests/boot_cases.rs が読む。独立の答えは表そのもの）。
 //!
 //! 範囲外（3.111.0 では変えない）: exe が替わって開き直した新しい窓そのものが起動の途中で落ちる形（Rust の panic）は、
 //! 窓が決めに着く前に終わるので今も戻らない。validate_dist・revert・dist_root が「中身がある」の印に使う所は、版 3.118.0（段 ④）から
@@ -26,13 +26,13 @@ use std::time::Duration;
 pub const BEAT_LIMIT: Duration = Duration::from_secs(60);
 /// 画面の JS が /api/config の答えを受けてから、最初の心拍を送るまで待つ長さ（app.js の boot は答えの直後に心拍を始める）
 pub const AFTER_CONFIG: Duration = Duration::from_secs(15);
-/// 画面の JS が /api/config を尋ねて答えが無いまま待つ上限（前の版で窓が Python に回した問い合わせの上限と同じ長さ）
+/// 画面の JS が /api/config を尋ねて答えが無いまま待つ上限（前の版の問い合わせの上限と同じ長さ）
 pub const ASK_LIMIT: Duration = Duration::from_secs(600);
 
 /// 画面の様子を時刻から決める（純粋な関数。版 3.111.0 の作った後の採点の割れ 2）。open は画面を開いてから・asked は画面の JS が
 /// /api/config を最初に尋ねてから・answered は最後に答えてからの長さ。上限の時計は、画面の JS が答えを待っている間は進めない:
-/// 窓が束を組めない設定では /api/config が Python の準備（最大 125 秒）を待つので、その間に 60 秒を過ぎ、Python が Down に移った瞬間
-/// （答えは 503 で返り、心拍は数百 ms 後）に戻していた（4 回中 3 回）。答えてから AFTER_CONFIG のうちは待ち、尋ねもしない（app.js が
+/// 版 3.111.0 では、答えが遅い間（最大 125 秒）に 60 秒を過ぎ、答えが 503 で返った瞬間
+/// （心拍は数百 ms 後）に戻していた（4 回中 3 回）。答えてから AFTER_CONFIG のうちは待ち、尋ねもしない（app.js が
 /// 読み込みで落ちた）・答えの後に心拍が来ない（boot が答えの後で落ちた）ときだけ Late＝画面の JS の壊れ
 pub fn page_of(open: Duration, beat: bool, asked: Option<Duration>, answered: Option<Duration>) -> Page {
     if beat {
@@ -75,7 +75,7 @@ fn static_refs(source: &str) -> Vec<String> {
     re.captures_iter(source).map(|c| c[1].to_string()).collect()
 }
 
-/// 窓の準備: 新しい program のうち窓が読む物だけで版の壊れを見る → 版。作業場所・共有・配った設定・Python は見ない
+/// 窓の準備: 新しい program のうち窓が読む物だけで版の壊れを見る → 版。作業場所・共有・配った設定・中身の様子は見ない
 pub fn window_ready(program: &Path, app_id: &str) -> Result<String, Broken> {
     let app = program.join("app");
     // (a) 版
@@ -147,14 +147,14 @@ pub enum Page {
     Late,
 }
 
-/// 中身（Python）の様子。決めは Python を理由に戻さない（遅い・終わった・無いは環境か Python だけの壊れ）
+/// 中身の様子（前の版の中身の名残。版 3.119.0 から窓はいつも Missing を渡す）。決めはこれを理由に戻さない
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Python {
     Starting,
     Ready,
     /// 起こせなかった（すぐ終わった・120 秒で準備できない）
     Down,
-    /// PC に Python が見つからない
+    /// 中身が見つからない
     Missing,
 }
 
@@ -188,7 +188,7 @@ pub enum Act {
     Cleanup,
 }
 
-/// 事実 → 行うこと（純粋な関数。Python の様子で戻すことは無い）
+/// 事実 → 行うこと（純粋な関数。中身の様子で戻すことは無い）
 pub fn decide(f: &Facts) -> Vec<Act> {
     use Act::*;
     let fresh = f.installed && f.applied;
@@ -201,7 +201,7 @@ pub fn decide(f: &Facts) -> Vec<Act> {
         _ if !fresh => vec![],
         Page::Beat => vec![Confirm, Maintain, Cleanup],
         Page::Waiting => vec![AwaitBeat],
-        // 画面の JS が起きない（尋ねもしない・答えの後に心拍が来ない。page_of）。Python の様子は見ない（答えを待つ間は page_of が Waiting にする）
+        // 画面の JS が起きない（尋ねもしない・答えの後に心拍が来ない。page_of）。中身の様子は見ない（答えを待つ間は page_of が Waiting にする）
         Page::Late => vec![Revert],
     }
 }
@@ -252,7 +252,7 @@ impl Python {
 }
 
 /// 起動できなかった版の印（update\FAILED.json）が、その版の取り込みを止めるか。
-/// 3.110.0 までの窓が Python の失敗で付けた理由の無い印も止める: その版（3.110.0 まで）へ戻すと、その版の窓が前の決まり（Python の準備）で
+/// 3.110.0 までの窓が中身の失敗で付けた理由の無い印も止める: その版（3.110.0 まで）へ戻すと、その版の窓が前の決まり（中身の準備）で
 /// 確かめ直し、同じ失敗で戻す → 3.111.0 の窓がまた取り込む、を起動のたびに繰り返すため。3.111.0 からの窓は窓の準備と画面の合図でだけ
 /// 印を付け、理由（why）を添える
 pub fn failed_blocks(file: &Value, version: &str) -> bool {
@@ -279,7 +279,7 @@ mod tests {
 
     #[test]
     fn python_never_reverts() {
-        // どの画面の様子でも、Python の様子だけを替えて戻すことにはならない（Starting の待ちを除き、決めは同じ）
+        // どの画面の様子でも、中身の様子（python）だけを替えて戻すことにはならない（Starting の待ちを除き、決めは同じ）
         for page in [Page::NotOpened, Page::Waiting, Page::Beat, Page::Late] {
             for w in [true, false] {
                 let base = decide(&Facts { installed: true, applied: true, window_ok: w, page, python: Python::Ready });

@@ -1,4 +1,4 @@
-//! 現場のマスタ（設備・ロール）の道（版 3.77.0）。Python の `前の版の masters` の 8 本を窓が受ける:
+//! 現場のマスタ（設備・ロール）の道（版 3.77.0）。次の 8 本を窓が受ける:
 //!
 //! ```text
 //! GET    /api/masters/equipment        … 一覧（行の並び。旧い列名 巻出し方向 は 巻取方向 に読み替える・版の無い行は 1）
@@ -8,10 +8,10 @@
 //! （/api/masters/rolls も同じ 4 本。設備が必須・一意も確かめも無い）
 //! ```
 //!
-//! 決まりは Python と同じ（評価関数: tests/equip_rows_parity.rs ← 焼いた表 desktop/tests/baked（前の版の答え合わせ役 equip_rows））:
+//! 決まりは前の版と同じ（評価関数: tests/equip_rows_parity.rs ← 焼いた表 desktop/tests/baked（前の版の答え合わせ役 equip_rows））:
 //! - 行の書き方は共通の型（src/master_rows.rs。SPECS["equipment_master"]・["roll_master"]）。値は str(v).strip() の字で置く
 //! - 設備の確かめ（equipment_names.check_row の 3 つの言葉）は計算の読み替えと同じ部品（calc::equipment_check）
-//! - 本文も版も Content-Type によらず読む（Python も版 3.77.0 から同じ。routes/common.base_rev）
+//! - 本文も版も Content-Type によらず読む（前の版も版 3.77.0 から同じ）
 //!
 //! 窓が答えない（製品では 503）形: 窓が読めない・読みが割れる数のある本文（master_rows::unreadable_u64_ok。版 3.105.0 から u64 に入る整数は答える）・空の本文・足す道の表でない本文・
 //! 項目の値が並び・表のとき（Python の str() の書き方〈[1, 2]〉）・置き場の行の項目が並び・表のとき・版の番号に 10 進でない数の字があるとき。
@@ -87,7 +87,7 @@ impl Route {
     }
 }
 
-/// 窓が受ける道か（Python の <int:item_id> は数字だけ）
+/// 窓が受ける道か（id は数字だけ）
 pub fn route_of(method: &str, path: &str) -> Option<Route> {
     let (kind, rest) = match path.strip_prefix("/api/masters/equipment") {
         Some(r) => (Kind::Equipment, r),
@@ -98,7 +98,7 @@ pub fn route_of(method: &str, path: &str) -> Option<Route> {
         ("POST", "") => Some(Route::Create(kind)),
         (m @ ("PUT" | "DELETE"), r) => {
             let id = r.strip_prefix('/')?;
-            // Python の <int:…>（\d+: 全角・アラビア文字などの数字も）。版 3.108.0 から i64 に入らない id も桁のまま（PyInt）
+            // 道の id（\d+: 全角・アラビア文字などの数字も）。版 3.108.0 から i64 に入らない id も桁のまま（PyInt）
             let id = crate::pyfmt::path_int(id)?;
             Some(if m == "PUT" { Route::Update(kind, id) } else { Route::Delete(kind, id) })
         }
@@ -141,8 +141,8 @@ fn blank(v: Option<&Value>) -> bool {
 pub fn handle(store: &Store, route: Route, query: &str, body: &[u8], rows: &[Value]) -> Option<Answer> {
     let kind = route.kind();
     let spec = kind.spec();
-    // 表でない行（版 3.102.0 の作った後の採点の割れ 1）: 一覧は読める行だけで答え（Python と同じ。読めない行はマスタの置き場の状態の badRows が言う）、
-    // 書く道は断る（前は Python に任せた）
+    // 表でない行（版 3.102.0 の作った後の採点の割れ 1）: 一覧は読める行だけで答え（前の版と同じ。読めない行はマスタの置き場の状態の badRows が言う）、
+    // 書く道は断る（前は答えなかった）
     let bad = master_rows::bad_rows(rows);
     // 読めない行（id・版・項目の型・数でない値）は隔てる（版 3.107.0。前は任せた）。一覧は隔てた行を除いて答え（行の並びのまま。
     // 隔てた行はマスタの置き場の状態の skipped が言う）、書く道は隔てた行に触れる直す・消すだけを断る（master_rows::prepare）
@@ -163,8 +163,8 @@ pub fn handle(store: &Store, route: Route, query: &str, body: &[u8], rows: &[Val
         return None;
     }
     let parsed: Value = if blank_body { Value::Null } else { crate::held::body_value(body)? };
-    // 直す・消す道は先に routes/common.base_rev が本文を読む: 表でない本文（並び・字・数）は 500（行は書かない。Python も版 3.77.0 から同じ）。
-    // 答えの本文は窓では {error, kind}、Python では道の外の例外なので枠の 500 の頁（画面は表でない本文を送らないので画面には出ない）
+    // 直す・消す道は先に routes/common.base_rev が本文を読む: 表でない本文（並び・字・数）は 500（行は書かない。前の版も版 3.77.0 から同じ）。
+    // 答えの本文は窓では {error, kind}、前の版では道の外の例外なので枠の 500 の頁（画面は表でない本文を送らないので画面には出ない）
     if matches!(route, Route::Update(..) | Route::Delete(..)) && truthy(&parsed) && !parsed.is_object() {
         return Some((500, json!({"error": "本文の形が違います", "kind": "error"})));
     }
@@ -184,7 +184,7 @@ pub fn handle(store: &Store, route: Route, query: &str, body: &[u8], rows: &[Val
             Err(e) => of_master(e),
         });
     }
-    // 足す・直す道の本文は get_json(force=True): 空の本文は Flask の 400、表でない本文は Python の例外（窓は答えない）
+    // 足す・直す道の本文は get_json(force=True): 空の本文は Flask の 400、表でない本文は前の版では例外（窓は答えない）
     if blank_body || (truthy(&parsed) && !parsed.is_object()) {
         return None;
     }

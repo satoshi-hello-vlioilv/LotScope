@@ -1,14 +1,14 @@
 //! アクセス権限の判定と書き込みの門番（版 3.65.0。順 5 の 1 段目 a。前の版の access・前の版の access の _access_guard・
 //! 前の版の common の me を移したもの。同じ決まり・同じ言葉）。
 //!
-//! - 窓は中身（Python）へ回す問い合わせごとに、この PC・このログインの me（名乗り・権限の行・効く権限・できること・切断）を決め、
-//!   見出し X-TPA-Me に載せて渡す（router.rs の gate）。画面から来た同じ名前の見出しは必ず捨てる（画面が権限を名乗れない）
-//! - 名乗り（ログイン ID・PC 名）とマスタ・利用状況の置き場は Python が決め、一覧の設定（GET /api/lotlist/settings の access）で渡す。
+//! - 窓は問い合わせごとに、この PC・このログインの me（名乗り・権限の行・効く権限・できること・切断）を決めて門番に通す（窓が答えない道は
+//!   Lot::access_check、窓の受け口は Lot::me_for）。画面が名乗った見出し X-TPA-Me は効かない（画面が権限を名乗れない）
+//! - 名乗り（ログイン ID・PC 名）とマスタ・利用状況の置き場は窓の束（bundle.rs）が決め、一覧の設定（GET /api/lotlist/settings の access）で渡す。
 //!   窓は置き場から権限のマスタ（access_permissions・tab_access）と切断の指示を自分で読む
-//! - 読めないとき（マスタが壊れている・置き場に届かない）は me を載せない。Python が今までどおり自分で決め、門番も自分で見る
-//!   （止めない側へ倒す決まりは Python と同じ: 権限を読めないときは書き込みを止めない）
+//! - 読めないとき（マスタが壊れている・置き場に届かない）は me を決めない。窓が答えない道の門番（Gate::check）は断らない
+//!   （止めない側へ倒す決まりは前の版と同じ: 権限を読めないときは書き込みを止めない）
 //!
-//! 評価関数: tests/access_parity.rs（← 焼いた表 desktop/tests/baked（前の版の答え合わせ役 access）。行の組・名乗り・タブ・切断・道ごとに Python と同じ答え）。
+//! 評価関数: tests/access_parity.rs（← 焼いた表 desktop/tests/baked/access.json。行の組・名乗り・タブ・切断・道ごとに焼いた答えと同じ）。
 
 use crate::pyfmt;
 use crate::worksum::{py_str, truthy};
@@ -37,10 +37,10 @@ pub(crate) const TAB_SHOW: &str = "出す";
 pub(crate) const TAB_HIDE: &str = "出さない";
 /// タブの決まりを決められる区分（開発者はいつも全部）
 pub(crate) const TAB_ROLES: [&str; 3] = [ROLE_MAINTAINER, ROLE_USER, ROLE_OPERATOR];
-/// データ元ではない画面（データ元のタブはデータ元のキー。Python の access.TAB_FIXED）
+/// データ元ではない画面（データ元のタブはデータ元のキー。前の版と同じ 2 つ）
 pub(crate) const TAB_FIXED: [(&str, &str); 2] = [("dash", "ダッシュボード"), ("calc", "転写・ピッチ計算")];
 
-/// 切断の指示が効く長さ（presence.REVOKE_COOLDOWN_SEC）
+/// 切断の指示が効く長さ（前の版と同じ 300 秒）
 const REVOKE_COOLDOWN_SEC: f64 = 300.0;
 const REVOKE_SUFFIX: &str = ".revoke.json";
 /// 切断の指示を覚える長さ（routes/common.me と同じ 5 秒。読めなければ切断されていないものとして続ける）
@@ -63,10 +63,10 @@ const GUARDED: [(&str, &str); 11] = [
     ("/api/masters/tabaccess", "tab_access"),
 ];
 
-/// 見出しの名前（routes/common.ME_HEADER）
+/// 見出しの名前（前の版が me を渡した見出し。画面が名乗っても効かない）
 pub const ME_HEADER: &str = "X-TPA-Me";
 
-// ---------------------------------------------------------------- 字の比べ方（Python と同じ）
+// ---------------------------------------------------------------- 字の比べ方（前の版と同じ Python の決まり）
 
 /// Python の str(v or "")
 pub(crate) fn text(v: Option<&Value>) -> String {
@@ -102,17 +102,17 @@ fn unassigned_in_python(c: char) -> bool {
     is_key_split(c) && !ASSIGNED_SPLIT.contains(&(c as u32))
 }
 
-/// 名前に表の字があるか（試験と文書のため。比べ方は py_key が Python と同じに扱うので、道を任せる判定には使わない）
+/// 名前に表の字があるか（試験と文書のため。比べ方は py_key が前の版と同じに扱うので、道の判定には使わない）
 pub fn key_split(s: &str) -> bool {
     s.chars().any(is_key_split)
 }
 
-/// 比べるための形（Python の identity.normalize_part: NFKC・前後の空白を除く・大文字）を、Python 3.13 と同じ答えで（版 3.79.0）。
+/// 比べるための形（前の版と同じ: NFKC・前後の空白を除く・大文字）を、Python 3.13 と同じ答えで（版 3.79.0）。
 /// 窓の std と unicode-normalization は Python より新しい Unicode の表を持つので、そのまま NFKC・大文字にすると、Python で割り当てのない字
 /// （Unicode 16 から後の字）の合成・並べ替え・大文字が Python と割れる。表の字はそのまま残し、表の字で区切った間だけを NFKC にする
 /// （割り当てのない字は Python では結合の段 0 の分解も合成も無い字なので、間を越えて合成も並べ替えも起きない。窓だけが大文字の対を持つ
 /// 割り当て済みの字〈ASSIGNED_SPLIT〉は NFKC を通し、大文字にだけしない）。割り当て済みの字どうしの分解・合成は
-/// Unicode の正規化の安定の約束で版が上がっても変わらない。tests/name_key_cases.rs が全部の字と並びの例を Python と突き合わせる
+/// Unicode の正規化の安定の約束で版が上がっても変わらない。tests/name_key_cases.rs が全部の字と並びの例を焼いた表（Python 3.13 の答え）と突き合わせる
 pub fn py_key(s: &str) -> String {
     pyfmt::strip(&py_nfkc_upper(s)).to_string()
 }
@@ -305,7 +305,7 @@ pub(crate) fn tab_rules(rows: &[Value]) -> Result<Vec<(String, Vec<&'static str>
 }
 
 /// アクセス権限の行の「タブの例外」→ [(タブ, 出す|出さない)]（壊れた字は空。JSON の表でない字〈並び・数・字〉も空。版 3.100.0: 前は
-/// Python が落ちる形を Err にして任せた。Python も空に直した。事例は program/tests/fixtures/place_cases.json の tabExceptions）。
+/// Err を返した。前の版も空に直した。事例は program/tests/fixtures/place_cases.json の tabExceptions）。
 /// Result は呼ぶ側の形を変えないため（いまは Err を返さない）
 pub fn tab_exceptions(value: Option<&Value>) -> Result<Vec<(String, bool)>, String> {
     let parsed;
@@ -334,7 +334,7 @@ pub fn tab_exceptions(value: Option<&Value>) -> Result<Vec<(String, bool)>, Stri
     }
 }
 
-/// {タブ: 例外を持つ人の数}。効く行だけ（有効な行・開発者でない行。hidden_tabs と同じ決まり。Python の access.tab_exception_counts）
+/// {タブ: 例外を持つ人の数}。効く行だけ（有効な行・開発者でない行。hidden_tabs と同じ決まり）
 pub fn tab_exception_counts(rows: &[Map<String, Value>]) -> Map<String, Value> {
     let mut out = Map::new();
     for r in rows {
@@ -414,7 +414,7 @@ pub fn read_route(method: &str, path: &str) -> Option<ReadRoute> {
     }
 }
 
-/// 窓の me から答える（Python も窓が載せた同じ me で答えるので、作りから同じ答えになる）。version は中身（Python）の版
+/// 窓の me から答える。version はアプリの版（利用状況の app_version）
 pub fn read_answer(route: ReadRoute, me: &Value, version: &str) -> Value {
     let mut out = Map::new();
     match route {
@@ -439,7 +439,7 @@ pub fn read_answer(route: ReadRoute, me: &Value, version: &str) -> Value {
 
 // ---------------------------------------------------------------- 置き場から読む
 
-/// マスタ・利用状況の置き場（Python の lotlist._access_place）
+/// マスタ・利用状況の置き場（一覧の設定の access.place）
 #[derive(Debug, Clone, Default)]
 pub struct Place {
     pub share_dir: Option<PathBuf>,
@@ -464,8 +464,8 @@ impl Place {
     }
 
     /// マスタの行（MasterStore.read と同じ物: 共有するマスタは共有のファイル → 写し、無ければ同梱の data/ → 最初の中身）。
-    /// 共有のファイルを直に読む（Python の写しは Python が読むときに取り直すので、窓が読むときに古いことがある）
-    /// 共有のファイルが読めない理由（版 3.107.0。Python の MasterStore.share_problem と同じ。読みは写しで続けるので、一覧の帯で知らせる）
+    /// 共有のファイルを直に読む（この PC の写しは古いことがある）
+    /// 共有のファイルが読めない理由（版 3.107.0。前の版と同じ。読みは写しで続けるので、一覧の帯で知らせる）
     pub fn share_problem(&self, name: &str) -> Option<String> {
         let share = self.share_dir.as_ref().filter(|_| self.shared.iter().any(|n| n == name))?;
         let path = share.join(format!("{name}.json"));
@@ -479,8 +479,8 @@ impl Place {
         }
     }
 
-    /// 共有に置くマスタで、共有のフォルダはあるのにそのファイルがまだ無いか（版 3.79.0）。Python は読むだけで写しから共有に最初の版を
-    /// 作る（MasterStore._maybe_refresh）。版 3.105.0 から窓の読む道も Store::seed_absent で同じく置いてから読む（置けなければ 答えない（製品では 503））
+    /// 共有に置くマスタで、共有のフォルダはあるのにそのファイルがまだ無いか（版 3.79.0）。前の版は読むだけで写しから共有に最初の版を
+    /// 作った。版 3.105.0 から窓の読む道も Store::seed_absent で同じく置いてから読む（置けなければ 答えない（製品では 503））
     pub fn share_absent(&self, name: &str) -> bool {
         self.share_dir
             .as_ref()
@@ -488,7 +488,7 @@ impl Place {
     }
 
     /// 共有にまだ無いマスタなら、この置き場の種をまく係（master_store::remember_seeder。窓の Lot::store_for が覚えさせる）に
-    /// 最初の版を置かせる（版 3.105.0。窓の読みはみなここを通るので、Python の MasterStore.read と同じく読むときに置く）。
+    /// 最初の版を置かせる（版 3.105.0。窓の読みはみなここを通るので、前の版と同じく読むときに置く）。
     /// → 共有にあるか（共有しない・届かない名前は true。係が無い・置けなければ false）
     pub fn seed(&self, name: &str) -> bool {
         if !self.share_absent(name) {
@@ -498,7 +498,7 @@ impl Place {
         crate::master_store::seed_through(share, name).unwrap_or(false)
     }
 
-    /// マスタの行（Python の _list と同じく、一覧が隔てる行は除く: row_check::FILTERED。版 3.107.0 の割れ 2。束・ダッシュボードの問い合わせ・
+    /// マスタの行（前の版と同じく、一覧が隔てる行は除く: row_check::FILTERED。版 3.107.0 の割れ 2。束・ダッシュボードの問い合わせ・
     /// 式の変換表・直の当て方が隔てた行を使わない）。自分で行を隔てて skipped を言う道は rows_all
     pub fn rows(&self, name: &str) -> Result<Vec<Value>, String> {
         let rows = self.rows_all(name)?;
@@ -516,13 +516,13 @@ impl Place {
         self.doc(name).map(|(rows, _)| rows)
     }
 
-    /// 種をまかずに読む（版 3.105.0）。Python がその道で読まないマスタを、窓が確かめのために読む所（変換表・設備グループの道は、
-    /// Python が読む歩でだけ conversions_write::seed で置く）
+    /// 種をまかずに読む（版 3.105.0）。前の版がその道で読まないマスタを、窓が確かめのために読む所（変換表・設備グループの道は、
+    /// 前の版が読む歩でだけ conversions_write::seed で置く）
     pub fn rows_peek(&self, name: &str) -> Result<Vec<Value>, String> {
         self.read_doc(name).map(|(rows, _)| rows)
     }
 
-    /// 読めないマスタのファイルの理由の言葉（Python の MasterUnreadable と同じ。版 3.102.0）。読めれば None。
+    /// 読めないマスタのファイルの理由の言葉（前の版と同じ言葉。版 3.102.0）。読めれば None。
     /// 読む順は doc と同じ（共有が壊れていれば写しで続けるので、言うのは実際に読めなかった写し・同梱の data/・最初の中身）
     pub fn unreadable(&self, name: &str) -> Option<String> {
         let file = format!("{name}.json");
@@ -549,7 +549,7 @@ impl Place {
         None
     }
 
-    /// rows と同じだが、読めないマスタは Python の MasterUnreadable と同じ理由の言葉（unreadable）で答える（版 3.116.0。計算の道が、
+    /// rows と同じだが、読めないマスタは前の版と同じ理由の言葉（unreadable）で答える（版 3.116.0。計算の道が、
     /// 読めないマスタを読む所まで進んでからその言葉で答える）
     pub fn rows_told(&self, name: &str) -> Result<Vec<Value>, String> {
         match self.unreadable(name) {
@@ -583,7 +583,7 @@ impl Place {
             match read_cached(path) {
                 Ok(c) => match &c.doc {
                     Ok(doc) => return Ok(doc.clone()),
-                    // 共有のファイルが書きかけ・壊れている: 写しで続ける（Python の _maybe_refresh も写しで続ける）
+                    // 共有のファイルが書きかけ・壊れている: 写しで続ける（前の版も写しで続ける）
                     Err(_) if i == 0 && tries.len() > 3 => continue,
                     Err(e) => return Err(format!("{}: {e}", path.display())),
                 },
@@ -661,7 +661,7 @@ fn perm_rows(rows: Vec<Value>) -> Result<Vec<Map<String, Value>>, String> {
 }
 
 /// 時刻の字（Python 3.11 からの datetime.fromisoformat と同じ読み方。日付の後の 1 字はどの字でも区切り。時差の付いた時刻は
-/// この PC の時刻と引き算できないので Python と同じく読まない＝None）
+/// この PC の時刻と引き算できないので前の版と同じく読まない＝None）
 pub fn parse_at(s: &str) -> Option<NaiveDateTime> {
     let c: Vec<char> = s.chars().collect();
     let n = c.len();
@@ -803,7 +803,7 @@ pub(crate) fn py_json(text: &str) -> Option<Value> {
     while i < b.len() {
         let ch = b[i];
         if ch == '"' {
-            // 文字列の中: 対の無いサロゲート（\ud800 など。Python は読む）を U+FFFD に置き換える（ここで見るのは「出す」「出さない」と
+            // 文字列の中: 対の無いサロゲート（\ud800 など。Python の json.loads は読む）を U+FFFD に置き換える（ここで見るのは「出す」「出さない」と
             // タブのキーの形だけで、どちらにも当たらないのは同じ）
             out.push('"');
             i += 1;
@@ -838,7 +838,7 @@ pub(crate) fn py_json(text: &str) -> Option<Value> {
             }
             continue;
         }
-        // 値の置き場（先頭か [ , : の後）に始まり、区切り（空白 , ] } か終わり）で終わる語だけを置き換える（-NaN・1NaN・NaNNaN は Python も読めない）
+        // 値の置き場（先頭か [ , : の後）に始まり、区切り（空白 , ] } か終わり）で終わる語だけを置き換える（-NaN・1NaN・NaNNaN は json.loads も読めない）
         let at_value = matches!(out.trim_end().chars().last(), None | Some('[' | ',' | ':'));
         let ends = |j: usize| b.get(j).is_none_or(|c| c.is_whitespace() || matches!(c, ',' | ']' | '}'));
         let rest: String = b[i..b.len().min(i + 9)].iter().collect();
@@ -877,18 +877,18 @@ pub fn key_ok(key: &str) -> bool {
     (1..=120).contains(&n) && !key.chars().any(bad) && !key.starts_with('.') && !key.contains("..")
 }
 
-/// その PC に効いている切断の指示（無ければ None。冷却が切れたら効かない。presence.revocation）
+/// その PC に効いている切断の指示（無ければ None。冷却が切れたら効かない）
 pub fn revocation(presence: Option<&Path>, key: &str, now: NaiveDateTime) -> Option<Value> {
     let dir = presence?;
     if !key_ok(key) {
         return None;
     }
     let b = std::fs::read(dir.join(format!("{key}{REVOKE_SUFFIX}"))).ok()?;
-    // Python は utf-8 で読む（BOM 付きは json が読まず「切断なし」）
+    // utf-8 で読む（BOM 付きは前の版と同じく読まず「切断なし」）
     let d = py_json(std::str::from_utf8(&b).ok()?)?;
     let o = d.as_object().filter(|o| !o.is_empty())?;
     if o.get("_unreadable").is_some_and(truthy) {
-        return None; // Python の _read_json が「読めない」に使う印（data.get("_unreadable") を見て切断なしとする）
+        return None; // 前の版が「読めない」に使った印（_unreadable のある指示は切断なしとする）
     }
     let at = parse_at(&o.get("at").map(py_str).unwrap_or_else(|| "None".into()))?;
     let age = (now - at).num_microseconds()? as f64 / 1e6;
@@ -900,12 +900,12 @@ pub fn revocation(presence: Option<&Path>, key: &str, now: NaiveDateTime) -> Opt
                 "remainingSec": ((REVOKE_COOLDOWN_SEC - age).max(0.0)).trunc() as i64}))
 }
 
-/// me を決める（routes/common.me）。conf は一覧の設定の access {who, place}。revoked は切断の指示（呼ぶ側が覚える）
+/// me を決める。conf は一覧の設定の access {who, place}。revoked は切断の指示（呼ぶ側が覚える）
 pub fn me(conf: &Value, revoked: Option<Value>) -> Result<Value, String> {
     let who = conf.get("who").and_then(Value::as_object).ok_or("名乗りがありません")?;
     let place = Place::from_json(&conf["place"]);
     let (login, pc) = (who.get("login").and_then(Value::as_str).unwrap_or(""), who.get("pc").and_then(Value::as_str).unwrap_or(""));
-    // 読めない理由は Python の MasterUnreadable と同じ言葉（版 3.118.0 の作った後の採点の割れ 1: 読む道・書く道が理由つきの 503 で言う）
+    // 読めない理由は前の版と同じ言葉（版 3.118.0 の作った後の採点の割れ 1: 読む道・書く道が理由つきの 503 で言う）
     let rows = perm_rows(place.rows_told("access_permissions")?)?;
     let mut f = flags(&rows, login, pc);
     let row = (!f["matchedId"].is_null()).then(|| rows.iter().find(|r| r.get("id") == Some(&f["matchedId"]))).flatten();
@@ -921,7 +921,7 @@ pub fn me(conf: &Value, revoked: Option<Value>) -> Result<Value, String> {
     Ok(Value::Object(out))
 }
 
-/// この me でマスタ name を書けるか（routes/common.can_write: 切断されていない・その scope を書ける段。画面がボタンを出すかを決める）
+/// この me でマスタ name を書けるか（切断されていない・その scope を書ける段。画面がボタンを出すかを決める）
 pub fn can_write(me: &Value, name: &str) -> bool {
     !me.get("revoked").is_some_and(truthy) && master_edit_can(me["flags"]["masterEdit"].as_str().unwrap_or(""), "write", master_scope(name))
 }
@@ -947,7 +947,7 @@ pub fn admin_refusal(me: &Value, what: &str) -> Option<(u16, &'static str, Strin
 /// 門番が書く権限を見るマスタの名（門番が見ない道は None: 読む道・書かない確かめの道・接頭辞の外の道）。guard と、道の表の
 /// 突き合わせ（src/routes/tests.rs の the_guard_is_what_the_table_says）が使う
 pub fn guarded_master(method: &str, path: &str) -> Option<String> {
-    // 道は百分率符号を戻してから見る（版 3.143.1。Python は web.App.handle が unquote した道で門番を当てた。係の route_of も戻した道で
+    // 道は百分率符号を戻してから見る（版 3.143.1。前の版も戻した道で門番を当てた。係の route_of も戻した道で
     // 当てるので、符号のままの道で接頭辞を見ると /api/%73ources が門番を抜けて書けた）
     let path = &crate::body::unquote(path);
     // 確かめの道（書かない）は POST のときだけ除く（DELETE /api/sources/check は「check」というデータ元を消す道になる）
@@ -957,7 +957,7 @@ pub fn guarded_master(method: &str, path: &str) -> Option<String> {
     if matches!(method, "GET" | "HEAD" | "OPTIONS") || (method == "POST" && check) {
         return None;
     }
-    // 読めない行を何行目かで消す道（/api/masters/rows/<名前>/<n>。版 3.108.0）は道のマスタの名前で見る（Python の _row_master と同じ）
+    // 読めない行を何行目かで消す道（/api/masters/rows/<名前>/<n>。版 3.108.0）は道のマスタの名前で見る（前の版と同じ）
     let row_name = path.strip_prefix("/api/masters/rows/").map(|r| r.split('/').next().unwrap_or("")).filter(|n| !n.is_empty());
     match GUARDED.iter().find(|(p, _)| path.starts_with(p)) {
         Some((_, n)) => Some(n.to_string()),
@@ -1042,8 +1042,8 @@ impl Gate {
         *self.me.lock().unwrap() = None;
     }
 
-    /// 中身（Python）へ回す問い合わせの前: me を決めて門番に通す。Ok(Some(me の JSON)) は見出しに載せる・Ok(None) は載せない
-    /// （名乗り・権限を読めない。Python が自分で決める）・Err は断る (状態, 種類, 言葉)
+    /// 窓が答えない道を断る前（Lot::access_check）: me を決めて門番に通す。Ok(Some(me の JSON)) は通す・Ok(None) は me を決めない
+    /// （名乗り・権限を読めない。止めない側へ倒して通す）・Err は断る (状態, 種類, 言葉)
     pub fn check(&self, method: &str, path: &str, conf: Option<&Value>) -> Result<Option<String>, (u16, &'static str, String)> {
         let Some(m) = conf.filter(|c| c.is_object()).and_then(|c| self.me(c).ok()) else {
             return Ok(None);

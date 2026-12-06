@@ -1,18 +1,18 @@
-//! 問い合わせの本文の読み方と、書く道の本文の門（版 3.104.0。Rust 化の段 ① の A）。Python の 前の版の body_rules と同じ決まりを 1 か所に持つ。
+//! 問い合わせの本文の読み方と、書く道の本文の門（版 3.104.0。Rust 化の段 ① の A）。前の版と同じ決まりを 1 か所に持つ。
 //!
 //! 本文（バイト）を読む部品は 1 つ（read）で、違いは引数（Rules）で分ける:
-//! - GATE_READ … 書く道の門（空・null は通す。Python は前の get_json(silent=True) の道）
+//! - GATE_READ … 書く道の門（空・null は通す。前の get_json(silent=True) の道）
 //! - GATE_NEED … 書く道の門（本文が要る道。空は断る。前の get_json(force=True) の道）
 //! - LOTDSP    … LotDsp の 9 本（版 3.98.0 の read_body。NaN を通す・入れ子 64 段まで・対の無い代用字は U+FFFD）
 //!
-//! 見る順: 空 → UTF-8 → 入れ子の段（字の外の [ {）→ JSON（pyjson::loads。Python の json.loads と同じ・4,300 桁を超える整数は断る）→
+//! 見る順: 空 → UTF-8 → 入れ子の段（字の外の [ {）→ JSON（pyjson::loads。json.loads の決まり・4,300 桁を超える整数は断る）→
 //! NaN・Infinity・1e400 → 対の無い代用字 → 表でない本文。断る言葉は日本語の {error, kind: "body"}（400）。
 //!
-//! 門を当てる道は src/body_routes.json（Python の 前の版の body_rules の ROUTES を 前の版の道具 body-routes が Python の道の並びのまま焼いた表）。
-//! 門は Lot::handle_body のいちばん前（Python は前の係〈門番〉の列のいちばん前）。通った本文は、整数の -0 を 0 に書き直す
-//! （Python の json.loads は int の 0、serde_json は小数の -0.0 に読むので、前は窓が任せていた）。i64 に入らない整数は書き直さず、
+//! 門を当てる道は src/body_routes.json（前の版の道の表を、前の版の道の並びのまま焼いた表。版 3.119.0 から凍った答え）。
+//! 門は Lot::handle_body のいちばん前（前の版も門番の列のいちばん前）。通った本文は、整数の -0 を 0 に書き直す
+//! （前の版は整数の 0 に読み、serde_json は小数の -0.0 に読むので、前は窓が答えなかった）。i64 に入らない整数は書き直さず、
 //! 部品が今までどおり任せる（部品の値〈serde_json〉が桁を持てない）。
-//! 評価関数: cargo test --test body_cases（← program/tests/fixtures/body_cases.json。仕様から人が書いた事例の表を Python と同じに読む）・
+//! 評価関数: cargo test --test body_cases（← program/tests/fixtures/body_cases.json。仕様から人が書いた事例の表を前の版と同じに読む）・
 //! 本文の門を当てた道の *_parity。
 
 use crate::pyjson::{self, J};
@@ -28,7 +28,7 @@ pub const E_NONFINITE: &str = "本文に NaN・Infinity か、大きすぎて読
 pub const E_SURROGATE: &str = "本文の字に対の無い代用字（\\ud800 など）があります。";
 pub const E_SHAPE: &str = "本文の形が違います（表で送ってください）。";
 
-/// 読み方の引数（Python の body_rules.Rules と同じ名前）
+/// 読み方の引数
 #[derive(Debug, Clone, Copy)]
 pub struct Rules {
     /// 空白（JSON の空白 4 字）だけの本文も空と読む（偽なら 0 バイトだけが空）
@@ -45,7 +45,7 @@ pub struct Rules {
     pub falsy_passes: bool,
 }
 
-/// 門の入れ子の上限（serde_json が読むのをやめる 128 段の 1 段手前。版 3.103.0 までの窓が Python と同じに答えた段）
+/// 門の入れ子の上限（serde_json が読むのをやめる 128 段の 1 段手前。版 3.103.0 までの窓と同じ段。前の版と同じ答え）
 pub const GATE_DEPTH: usize = 127;
 pub const GATE_READ: Rules =
     Rules { blank_ws: true, blank_ok: true, max_depth: GATE_DEPTH, allow_nan: false, refuse_surrogates: true, falsy_passes: true };
@@ -88,7 +88,7 @@ fn nonfinite(v: &J) -> bool {
     }
 }
 
-/// 本文（バイト）→ 値（Python の body_rules.read_body）。空は J::Null（falsy_passes のとき。ほかは {}）。読めなければ断る言葉
+/// 本文（バイト）→ 値。空は J::Null（falsy_passes のとき。ほかは {}）。読めなければ断る言葉
 pub fn read(raw: &[u8], r: &Rules) -> Result<J, &'static str> {
     if raw.is_empty() || (r.blank_ws && raw.iter().all(|b| matches!(b, b' ' | b'\t' | b'\n' | b'\r'))) {
         if !r.blank_ok {
@@ -131,11 +131,11 @@ pub enum Gate<'a> {
 #[derive(Debug, Clone, PartialEq)]
 enum Tok {
     Lit(Vec<char>),
-    /// <int:…>（Python の \d+: Unicode の 10 進数字）
+    /// <int:…>（\d+: Unicode の 10 進数字。前の版と同じ）
     Int,
     /// <…>・<string:…>（[^/]+）
     Seg,
-    /// <path:…>（[^/].*?。1 字目は / 以外〈改行も当たる〉、2 字目から先は改行以外〈Python の re の . 〉）
+    /// <path:…>（[^/].*?。1 字目は / 以外〈改行も当たる〉、2 字目から先は改行以外〈正規表現の . 〉）
     Path,
 }
 
@@ -143,7 +143,7 @@ struct RouteRule {
     toks: Vec<Tok>,
     /// 方法 → need・read・skip
     modes: Vec<(String, String)>,
-    /// 方法 → 欄の型の並び（[欄の道, 型]。版 3.106.0。Python の body_rules.TYPES を焼いた物）
+    /// 方法 → 欄の型の並び（[欄の道, 型]。版 3.106.0。前の版の表を焼いた物）
     types: Vec<(String, Vec<(String, String)>)>,
 }
 
@@ -177,14 +177,14 @@ fn tokens(pattern: &str) -> Vec<Tok> {
     out
 }
 
-/// 道の形に全部が当たるか（Python の Rule.regex と同じ。変数の段は短い順に試す）
+/// 道の形に全部が当たるか（前の版と同じ当たり方。変数の段は短い順に試す）
 fn matches(toks: &[Tok], s: &[char]) -> bool {
     let Some((t, rest)) = toks.split_first() else { return s.is_empty() };
     match t {
         Tok::Lit(l) => s.starts_with(l) && matches(rest, &s[l.len()..]),
         Tok::Int => (1..=s.len()).take_while(|k| crate::pyfmt::digit(s[k - 1]).is_some()).any(|k| matches(rest, &s[k..])),
         Tok::Seg => (1..=s.len()).take_while(|k| s[k - 1] != '/').any(|k| matches(rest, &s[k..])),
-        // 版 3.104.0 の作った後の採点: 前は 2 字目から先の改行にも当てていた（Python は門を当てず門番が 403、窓は門が 400）
+        // 版 3.104.0 の作った後の採点: 前は 2 字目から先の改行にも当てていた（前の版は門を当てず門番が 403、窓は門が 400 と割れた）
         Tok::Path => {
             !s.is_empty() && s[0] != '/' && (1..=s.len()).take_while(|k| *k == 1 || s[k - 1] != '\n').any(|k| matches(rest, &s[k..]))
         }
@@ -227,13 +227,13 @@ fn table() -> &'static [RouteRule] {
     })
 }
 
-/// 百分率符号を戻した道（Python の web.App.handle の urllib.parse.unquote: UTF-8 として読めないバイトは U+FFFD）
+/// 百分率符号を戻した道（urllib.parse.unquote の決まり: UTF-8 として読めないバイトは U+FFFD。前の版と同じ）
 pub fn unquote(path: &str) -> String {
     let b = path.as_bytes();
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
     while i < b.len() {
-        // 「%」の後ろの 16 進の 2 字だけを戻す（Python の unquote。前は u8::from_str_radix が「+1」を 1 と読んだ）
+        // 「%」の後ろの 16 進の 2 字だけを戻す（unquote の決まり。前は u8::from_str_radix が「+1」を 1 と読んだ）
         if b[i] == b'%' && i + 2 < b.len() && b[i + 1].is_ascii_hexdigit() && b[i + 2].is_ascii_hexdigit() {
             let h = std::str::from_utf8(&b[i + 1..i + 3]).ok().and_then(|x| u8::from_str_radix(x, 16).ok());
             if let Some(x) = h {
@@ -248,13 +248,13 @@ pub fn unquote(path: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// この道に当たる表の行（表の並びで、形と方法が合う最初の道。Python の dispatch と同じ）
+/// この道に当たる表の行（表の並びで、形と方法が合う最初の道。前の版と同じ）
 fn rule_of(method: &str, path: &str) -> Option<&'static RouteRule> {
     let s: Vec<char> = unquote(path).chars().collect();
     table().iter().find(|r| r.modes.iter().any(|(k, _)| k == method) && matches(&r.toks, &s))
 }
 
-/// この道に当てる門（"need"・"read"。当てない道は None）。道の当たり方は Python の dispatch と同じ（表の並びで、形と方法が合う最初の道）
+/// この道に当てる門（"need"・"read"。当てない道は None）。道の当たり方は前の版と同じ（表の並びで、形と方法が合う最初の道）
 pub fn mode_of(method: &str, path: &str) -> Option<&'static str> {
     let r = rule_of(method, path)?;
     match r.modes.iter().find(|(k, _)| k == method)?.1.as_str() {
@@ -264,9 +264,9 @@ pub fn mode_of(method: &str, path: &str) -> Option<&'static str> {
     }
 }
 
-// ------------------------------------------------------------------ 欄の型と中身の欄（版 3.106.0。Python の body_rules.TYPES・check_types）
+// ------------------------------------------------------------------ 欄の型と中身の欄（版 3.106.0）
 
-/// 欄の型の違いの言葉（Python の type_message）
+/// 欄の型の違いの言葉（前の版と同じ言葉）
 pub fn type_message(path: &str, kind: &str) -> String {
     match kind {
         "s" => format!("本文の「{path}」は字で送ってください（並び・表は送れません）。"),
@@ -284,7 +284,7 @@ fn type_bad(v: &J, kind: &str) -> bool {
     }
 }
 
-/// 欄の道に当たる値（文書の順。Python の _values と同じ: 「a」は表の鍵・「a[]」は並びの各値・「*」は表の全部の値）
+/// 欄の道に当たる値（文書の順: 「a」は表の鍵・「a[]」は並びの各値・「*」は表の全部の値）
 fn values<'a>(root: &'a J, path: &str) -> Vec<&'a J> {
     let mut cur: Vec<&J> = vec![root];
     for seg in path.split('.') {
@@ -311,7 +311,7 @@ fn values<'a>(root: &'a J, path: &str) -> Vec<&'a J> {
     cur
 }
 
-/// 中身の欄の JSON の字 → 値（Python の read_inner。JSON として読めなければ Ok(None)＝道に任せる）。門と同じ決まりで断る
+/// 中身の欄の JSON の字 → 値（JSON として読めなければ Ok(None)＝道に任せる）。門と同じ決まりで断る
 pub fn read_inner(text: &str) -> Result<Option<J>, &'static str> {
     if !depth_ok(text, GATE_DEPTH) {
         return Err(E_DEPTH);
@@ -326,7 +326,7 @@ pub fn read_inner(text: &str) -> Result<Option<J>, &'static str> {
     Ok(Some(v))
 }
 
-/// 欄の型と中身の欄の門（Python の check_types）。通れば、中身の欄の字に整数の -0 があったか（窓は 0 に書き直して部品へ渡す）
+/// 欄の型と中身の欄の門。通れば、中身の欄の字に整数の -0 があったか（窓は 0 に書き直して部品へ渡す）
 fn check_types(spec: &[(String, String)], body: &mut J) -> Result<bool, String> {
     let J::Obj(_) = body else { return Ok(false) };
     let mut view = body.clone();
@@ -339,7 +339,7 @@ fn check_types(spec: &[(String, String)], body: &mut J) -> Result<bool, String> 
             let Some(J::Str(s)) = view.get(path).cloned() else { continue };
             if let Some(inner) = read_inner(&s).map_err(str::to_string)? {
                 if crate::master_rows::has_int_minus_zero(s.as_bytes()) {
-                    // 中身の字の中の整数の -0（Python の json.loads は int の 0）: 部品へ渡す字を 0 に書き直す（字の中・-0.0 は替えない）
+                    // 中身の字の中の整数の -0（前の版は整数の 0 に読む）: 部品へ渡す字を 0 に書き直す（字の中・-0.0 は替えない）
                     body.set(path, J::Str(crate::master_rows::inner_text(&s).into_owned()));
                     rewrote = true;
                 }
@@ -369,14 +369,14 @@ fn has_big(v: &J) -> bool {
     }
 }
 
-/// 書く道の門（Python の routes/common.body_gate）
+/// 書く道の門
 pub fn gate<'a>(method: &str, path: &str, body: &'a [u8]) -> Gate<'a> {
     let Some(mode) = mode_of(method, path) else { return Gate::Pass(Cow::Borrowed(body)) };
     let rules = if mode == "need" { GATE_NEED } else { GATE_READ };
     match read(body, &rules) {
         Err(msg) => Gate::Refuse(400, json!({"error": msg, "kind": "body"})),
         Ok(mut v) => {
-            // 欄の型と中身の欄（版 3.106.0）。窓は記録だけの形（Python の TPA_BODY_TYPES_LOG）を持たない（いつも断る）
+            // 欄の型と中身の欄（版 3.106.0）。窓は記録だけの形を持たない（いつも断る）
             let inner = match types_of(method, path).map(|spec| check_types(spec, &mut v)) {
                 Some(Err(msg)) => return Gate::Refuse(400, json!({"error": msg, "kind": "body"})),
                 Some(Ok(r)) => r,

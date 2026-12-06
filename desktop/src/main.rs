@@ -2,7 +2,7 @@
 //!
 //! 役割の分け方（得意な分野ごと）:
 //!   - Rust（この exe）: 窓・起動と終了・1つだけ起動・静的ファイル・画面と API（計算・LotDsp・マスタ・権限）・外のリンク
-//!   - 中身（Python）: 段 ④（版 3.118.0）から起こさず、段 ⑤（版 3.119.0）で中身の係と Python のファイルを消した。program/sidecar.py は
+//!   - 中身の係: 段 ④（版 3.118.0）から起こさず、段 ⑤（版 3.119.0）で係とそのファイルを消した。program/sidecar.py は
 //!     版 3.117.x までの窓が取り込みの確かめで見る 1 行の印だけ（da_core::update::is_dist の説明）
 //!   - 画面（WebView2）: program/app の HTML/JS/CSS。問い合わせは自前の仕組み（tpa）で Rust が受ける
 //!
@@ -223,7 +223,7 @@ fn native(app: AppHandle, info: serde_json::Value, lot: Arc<Lot>, upd: Arc<Updat
             }
             ("POST", "/__desktop/shortcut/decline") => Some(reply_of(install::decline(&upd.paths).map_err(|e| (500, e)))),
             // 配布の画面（da_core::distribute・updater.rs）。置き場とだれが置いてよいかは窓が読む（版 3.95.0。Lot::update_settings。
-            // 版 3.112.0 から Python に尋ねない）
+            // 版 3.112.0 から窓だけで決める）
             // cached=1: 覚えた答え（裏の確認・前に開いたときにたどった物）をすぐ返す。画面はそのあと cached なしで確かめ直す
             ("GET", "/__desktop/release") => {
                 let cached = da_core::lotlist::parse_query(req.query).iter().any(|(k, v)| k == "cached" && v == "1");
@@ -331,7 +331,7 @@ fn lot_answer(req: &router::Req, lot: &Lot, program: &std::path::Path, wake: &dy
 }
 
 /// 更新の置き場の設定（置き場・だれが・マスタの置き場）。版 3.95.0 から窓が読み（src/release_place.rs・Lot::update_settings）、
-/// 版 3.112.0 から Python に尋ねない（窓は束も更新の置き場も自分で決め、Python への口は無い。採点の指摘 1）
+/// 版 3.112.0 から窓は束も更新の置き場も自分で決める（外へ尋ねる口は無い。採点の指摘 1）
 fn update_settings(lot: &Lot) -> Result<serde_json::Value, String> {
     lot.update_settings().ok_or_else(|| "更新の置き場が決まりません（配った設定が読めない・update の段が表でない）".to_string())
 }
@@ -561,7 +561,7 @@ fn start(app: AppHandle, slot: Arc<OnceLock<AppRouter>>, splash: Arc<Splash>) {
         }
         log("BOOT 控えへ戻せないので、この版のまま開きます");
     }
-    // 中身（Python）は段 ④（版 3.118.0）から起こさず、段 ⑤（版 3.119.0）で中身の係を消した。様子はいつも absent（窓の決めは止まった stopped と同じ・
+    // 中身の係は段 ④（版 3.118.0）から起こさず、段 ⑤（版 3.119.0）で消した。様子はいつも absent（窓の決めは止まった stopped と同じ・
     // 利用状況の印には書かない）。記録の python= と info の python は前の版の読み手のために残す
     let py_text = "（版 3.119.0: 中身なし）".to_string();
     log(&format!("START program={} python={py_text}", program.display()));
@@ -580,13 +580,13 @@ fn start(app: AppHandle, slot: Arc<OnceLock<AppRouter>>, splash: Arc<Splash>) {
     let static_dir = da_core::page::static_dir(&program);
     // 品質異常・設定の束・回数の記録（版 3.118.2 から lib の src/shell.rs の lot_for。開発用サーバー examples/ui_serve.rs も同じ順で組む）
     let (lot, retired) = da_core::shell::lot_for(da_core::bundle::Env::production(&program, &locate::local_root()), &program);
-    // Python へ戻す設定（desktop.lotlist_engine・schedule.fetch_engine の python）は段 ④（版 3.118.0）から効かない（利用者の決め: 黙って窓が係・記録に 1 行）
+    // 中身の係へ戻す設定（desktop.lotlist_engine・schedule.fetch_engine の python）は段 ④（版 3.118.0）から効かない（利用者の決め: 黙って窓が係・記録に 1 行）
     for r in retired {
         log(&format!("SETTINGS 版 3.118.0 から効かない設定です（窓が係を続けます）: {r}"));
     }
     let _ = LOT.set(lot.clone()); // 窓を閉じるときの使い終わり（RunEvent::Exit）
                                   // 起動の初期値（版 3.110.0。src/seeds.rs）: 置き場が決まってから（束の材料が引っ越しの印をたどった後）、裏の糸で 1 回だけ当てる。
-                                  // 錠を 1 秒おきに 5 回まで待つのはこの糸だけ（画面の問い合わせの道では待たない）。Python に尋ねない
+                                  // 錠を 1 秒おきに 5 回まで待つのはこの糸だけ（画面の問い合わせの道では待たない）
     let seeds_lot = lot.clone();
     let _ = std::thread::Builder::new().name("seeds".into()).spawn(move || match seeds_lot.run_seeds(&std::thread::sleep) {
         Ok(o) => log(&format!("SEEDS applied={:?} stopped={:?} skipped={:?}", o.applied, o.stopped, o.skipped)),
@@ -626,7 +626,7 @@ fn await_beat(app: AppHandle, paths: Paths, opened: Instant) {
     loop {
         let answered = CONFIG_ANSWERED.lock().unwrap_or_else(|e| e.into_inner()).map(|t| t.elapsed());
         let page = page_of(opened.elapsed(), FIRST_BEAT.get().is_some(), CONFIG_ASKED.get().map(|t| t.elapsed()), answered);
-        // 中身（Python）の様子は決めの材料に残す（boot::decide。版 3.119.0 からいつも Missing＝戻す理由にならない）
+        // 中身の様子（python）は決めの材料に残す（boot::decide。版 3.119.0 からいつも Missing＝戻す理由にならない）
         let python = da_core::boot::Python::Missing;
         let acts = decide(&Facts { installed: true, applied: paths.applied().exists(), window_ok: true, page, python });
         if acts == [Act::AwaitBeat] {
@@ -1010,7 +1010,7 @@ fn main() {
                 });
                 let _ = rx.recv_timeout(LEAVE_WAIT);
             }
-            // 中身（Python）を起こそうとした回数（版 3.118.0 から 0。版 3.119.0 で中身の係を消した）。前の版の窓の通しと CI の自己診断が
+            // 中身の係を起こそうとした回数（版 3.118.0 から 0。版 3.119.0 で中身の係を消した）。前の版の窓の通しと CI の自己診断が
             // 記録の python_attempts= を読むので、0 を残す
             log("EXIT 窓を閉じた python_attempts=0");
         }

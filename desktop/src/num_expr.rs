@@ -1,10 +1,10 @@
-//! 値の計算（四則演算。Python の 前の版の num_expr・画面の num-format.js の expr と同じ読み方・同じ答え）。
+//! 値の計算（四則演算。前の版・画面の num-format.js の expr と同じ読み方・同じ答え）。
 //!
 //! 値は x（「値」「X」も同じ）。演算子から書けば前に値を置く（「÷1000」＝x÷1000・「×100」・「+5」・「-3」）。
 //! 使える物: 数・小数点・＋ − × ÷ ^（累乗）・かっこ・全角の字。集計の値ごとの計算（aggregate の expr）が使う。
-//! 答えが同じことは事例の表 program/tests/fixtures/num_expr_cases.json で確かめる（下の試験・Python の 前の版の試験 test_num_expr）。
+//! 答えが同じことは事例の表 program/tests/fixtures/num_expr_cases.json で確かめる（下の試験。画面は num-format-check.mjs）。
 //! 基準の数（版 3.103.0）: ［稼働直］のように角かっこで名前を書く（中の字は値 x に読み替えない）。compile_with に使える名前を渡す。
-//! 計算の失敗は Python と同じ所で「答え無し」: 0 で割る・0 の負の累乗・負の数の小数の累乗（Python は複素数になる）・有限の数の累乗のあふれ。
+//! 計算の失敗は前の版と同じ所で「答え無し」: 0 で割る・0 の負の累乗・負の数の小数の累乗（実数にならない）・有限の数の累乗のあふれ。
 
 #[derive(Debug, Clone)]
 enum Node {
@@ -39,8 +39,8 @@ fn zen(c: char) -> char {
     }
 }
 
-/// 書いた式 → 読む形（Python の normalize と同じ）
-/// 式の字を角かっこの外と中（基準の数の名前）に分ける（Python の _PIECES.split: 偶数番が外・奇数番が「[名前]」）
+/// 書いた式 → 読む形（前の版と同じ）
+/// 式の字を角かっこの外と中（基準の数の名前）に分ける（偶数番が外・奇数番が「[名前]」）
 fn pieces(s: &str) -> Vec<String> {
     let cs: Vec<char> = s.chars().collect();
     let (mut out, mut cur, mut i) = (vec![], String::new(), 0);
@@ -62,12 +62,12 @@ fn pieces(s: &str) -> Vec<String> {
     out
 }
 
-/// 読む形の式（normalize の答え）の ［名前］ の名前の並び（Python の capacity._vars_in）
+/// 読む形の式（normalize の答え）の ［名前］ の名前の並び
 pub fn var_names(s: &str) -> Vec<String> {
     pieces(s).into_iter().skip(1).step_by(2).map(|p| p[1..p.len() - 1].to_string()).collect()
 }
 
-/// 式の見せ方（読めるかは見ない。Python の show_text）
+/// 式の見せ方（読めるかは見ない）
 pub fn show_text(src: &str) -> String {
     let s = normalize(src);
     pieces(&s)
@@ -245,12 +245,12 @@ impl Parser {
     }
 }
 
-/// 式 → Ok(Some(読んだ式))・空なら Ok(None)・読めなければ Err(理由)（Python の compile_expr と同じ）
+/// 式 → Ok(Some(読んだ式))・空なら Ok(None)・読めなければ Err(理由)（前の版と同じ）
 pub fn compile(src: &str) -> Result<Option<Expr>, String> {
     compile_with(src, None, true)
 }
 
-/// names … 使える基準の数の名前（None なら角かっこは使えない字）・need_x=false は基準の数を作る式（Python の compile_expr と同じ）
+/// names … 使える基準の数の名前（None なら角かっこは使えない字）・need_x=false は基準の数を作る式（前の版と同じ）
 pub fn compile_with(src: &str, names: Option<&[String]>, need_x: bool) -> Result<Option<Expr>, String> {
     let s = normalize_with(src, need_x);
     if s.is_empty() {
@@ -319,7 +319,7 @@ fn eval(n: &Node, x: f64, env: &dyn Fn(&str) -> Option<f64>) -> Option<f64> {
                 '*' => a * b,
                 '/' => {
                     if b == 0.0 {
-                        return None; // Python: ZeroDivisionError
+                        return None; // 0 で割る（前の版と同じく答え無し）
                     }
                     a / b
                 }
@@ -383,13 +383,13 @@ mod tests {
         assert_eq!(compile("1/0").unwrap_err(), "値（x）を使っていません。例: ÷1000・x×100");
         assert_eq!(compile("x 2").unwrap_err(), "「2」の前に演算子がありません");
         assert_eq!(compile("x+a+a").unwrap_err(), "使えない字です: a");
-        // Python で例外になる所（0 で割る・あふれ）は、後で有限に戻っても答え無し
+        // 前の版で例外になる所（0 で割る・あふれ）は、後で有限に戻っても答え無し
         assert_eq!(compile("1/(x/0)").unwrap().unwrap().apply(3.0), None);
         assert_eq!(compile("(-8)^0.5").ok().flatten().and_then(|e| e.apply(1.0)), None);
         assert_eq!(compile("x^1000").unwrap().unwrap().apply(10.0), None);
     }
 
-    /// 基準の数（版 3.103.0）: Python・画面と同じ表（varCases・baseCases・texts）
+    /// 基準の数（版 3.103.0）: 前の版・画面と同じ表（varCases・baseCases・texts）
     #[test]
     fn variables_same_as_python_and_screen() {
         let t: Value = serde_json::from_str(include_str!("../../program/tests/fixtures/num_expr_cases.json")).unwrap();

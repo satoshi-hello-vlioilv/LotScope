@@ -1,6 +1,6 @@
-//! 設備の稼働（版 3.63.0。Python の 前の版の operation と同じ答え）: 作業実績の作業開始・作業終了から、設備ごとの稼働の区間（ガントチャート）・
-//! 勤務時間・稼働率と、品種ごとの ABC 分析・換算係数・全設備のリードタイム・基準の期間での換算を数える。決まりの説明は Python の 前の版の operation の冒頭。
-//! 数は Python と同じく整数と小数を分けて持つ（空の和は 0・round(整数) は整数）。和は Python 3.13 の sum と同じ足し方（aggregate::N::sum。小数だけの和は aggregate::py_sum）。
+//! 設備の稼働（版 3.63.0。前の版と同じ答え）: 作業実績の作業開始・作業終了から、設備ごとの稼働の区間（ガントチャート）・
+//! 勤務時間・稼働率と、品種ごとの ABC 分析・換算係数・全設備のリードタイム・基準の期間での換算を数える。
+//! 数は前の版と同じく整数と小数を分けて持つ（空の和は 0・round(整数) は整数）。和は前の版と同じ足し方（Python 3.13 の sum の足し方。aggregate::N::sum。小数だけの和は aggregate::py_sum）。
 //! 答えが同じことは desktop/tests/ops_parity.rs（← 焼いた表 desktop/tests/baked（前の版の答え合わせ役 ops））と dash_parity.rs の稼働の組で確かめる。
 
 use crate::aggregate::{py_round, py_sum, N};
@@ -51,7 +51,7 @@ fn mins(a: NaiveDateTime, b: NaiveDateTime) -> f64 {
     (b - a).num_seconds() as f64 / 60.0
 }
 
-/// 作業終了の列（Python の end_column）
+/// 作業終了の列
 pub fn end_column(cs: &[String], preferred: &str, start: &str) -> String {
     if !preferred.is_empty() && cs.iter().any(|c| c == preferred) {
         return preferred.into();
@@ -70,7 +70,7 @@ pub fn end_column(cs: &[String], preferred: &str, start: &str) -> String {
     cs.iter().find(|c| c.contains("作業終了") && (c.contains("日付") || c.contains("日時"))).cloned().unwrap_or_default()
 }
 
-/// 'YYYY-MM-DD HH:MM[:SS]' → 日時（時刻の無い日付・読めない字は None。Python の _dt）
+/// 'YYYY-MM-DD HH:MM[:SS]' → 日時（時刻の無い日付・読めない字は None）
 fn dt_of(stamp: &str) -> Option<NaiveDateTime> {
     if stamp.chars().count() < 16 {
         return None;
@@ -79,7 +79,7 @@ fn dt_of(stamp: &str) -> Option<NaiveDateTime> {
 }
 
 // ------------------------------------------------------------------ 勤務時間（直の時間帯）
-/// 作業日 first〜last の勤務時間 → [(始め, 終わり, 区分の名前, 作業日)]（Python の shift_windows）
+/// 作業日 first〜last の勤務時間 → [(始め, 終わり, 区分の名前, 作業日)]
 pub fn shift_windows(segments: &[Segment], first: &str, last: &str, basis: &str) -> Vec<(NaiveDateTime, NaiveDateTime, String, String)> {
     let clock = Clock::new(segments.to_vec());
     let (Some(lo), Some(hi)) = (date_of(first), date_of(last)) else { return vec![] };
@@ -109,7 +109,7 @@ pub fn shift_windows(segments: &[Segment], first: &str, last: &str, basis: &str)
     out
 }
 
-/// 作業日 first〜last の区切り → [(始め, 終わり, 作業日)]（Python の work_days）
+/// 作業日 first〜last の区切り → [(始め, 終わり, 作業日)]
 pub fn work_days(segments: &[Segment], first: &str, last: &str, basis: &str) -> Vec<(NaiveDateTime, NaiveDateTime, String)> {
     let clock = Clock::new(segments.to_vec());
     let (Some(lo), Some(hi)) = (date_of(first), date_of(last)) else { return vec![] };
@@ -141,7 +141,7 @@ pub fn work_days(segments: &[Segment], first: &str, last: &str, basis: &str) -> 
     out
 }
 
-/// 区間を重ねる（Python の merge）
+/// 区間を重ねる
 fn merge(mut spans: Vec<(NaiveDateTime, NaiveDateTime)>) -> Vec<(NaiveDateTime, NaiveDateTime)> {
     spans.sort();
     let mut out: Vec<(NaiveDateTime, NaiveDateTime)> = vec![];
@@ -169,7 +169,7 @@ fn overlap_minutes(spans: &[(NaiveDateTime, NaiveDateTime)], a: NaiveDateTime, b
     t
 }
 
-/// 作業と勤務時間 → 稼働率の答え（Python の utilization）
+/// 作業と勤務時間 → 稼働率の答え
 fn utilization(
     ops: &[Op],
     windows: &[(NaiveDateTime, NaiveDateTime, String, String)],
@@ -213,7 +213,7 @@ fn utilization(
 }
 
 // ------------------------------------------------------------------ 作業を読む
-/// 作業 1 本（Python の read_ops の ops の 1 つ）
+/// 作業 1 本（read_ops が読んだ作業の 1 つ）
 #[derive(Debug, Clone)]
 pub struct Op {
     pub key: String,
@@ -231,7 +231,7 @@ pub struct Op {
     pub steps: i64,
 }
 
-/// 1 設備を読んだ答え（Python の read_ops の答え）
+/// 1 設備を読んだ答え（read_ops の答え）
 pub struct Read {
     pub ops: Vec<Op>,
     pub start: String,
@@ -240,7 +240,7 @@ pub struct Read {
     pub lot: String,
 }
 
-/// 読む引数（Python の read_ops の引数）
+/// 読む引数（read_ops の引数）
 pub struct ReadArgs<'a> {
     pub search: &'a str,
     pub filters: &'a str,
@@ -257,7 +257,7 @@ pub struct ReadArgs<'a> {
     pub around: i64,
 }
 
-/// 日時を読む列の順（Python の stamp_columns）。only … 組む所で選んだ列（版 3.73.0）: その列だけで読み、名前の似たほかの列へ移らない
+/// 日時を読む列の順。only … 組む所で選んだ列（版 3.73.0）: その列だけで読み、名前の似たほかの列へ移らない
 fn stamp_columns(cs: &[String], first: &str, word: &str, only: bool) -> Vec<(String, String)> {
     let mut names: Vec<String> = vec![];
     for c in std::iter::once(first.to_string()).chain(
@@ -270,7 +270,7 @@ fn stamp_columns(cs: &[String], first: &str, word: &str, only: bool) -> Vec<(Str
     names.into_iter().map(|c| (c.clone(), worksum::time_column(cs, &c))).collect()
 }
 
-/// 日時の数（1899/12/30 からの日数）→ 日時の字（Python の _serial）
+/// 日時の数（1899/12/30 からの日数）→ 日時の字
 fn serial(v: &Py) -> Option<String> {
     let f = match *v {
         Py::Int(i) => i as f64,
@@ -299,7 +299,7 @@ fn blank(v: &Py) -> bool {
     }
 }
 
-/// 列の組の値 → (日時, 日付だけの字, 読めなかった訳)（Python の read_stamp）
+/// 列の組の値 → (日時, 日付だけの字, 読めなかった訳)
 fn read_stamp(vals: &[(Py, Py)]) -> (Option<NaiveDateTime>, String, &'static str) {
     let (mut day, mut why) = (String::new(), "blank");
     for (v, t) in vals {
@@ -348,7 +348,7 @@ fn py_float_of(v: &Own) -> Option<f64> {
     }
 }
 
-/// 1 設備のファイル → 作業の並び（Python の read_ops）
+/// 1 設備のファイル → 作業の並び
 pub fn read_ops(part: &Part, a: &ReadArgs) -> R<Read> {
     #[cfg(any(test, feature = "testing"))]
     crate::slow::wait("ops", &part.name); // 試験と撮る道具だけ（版 3.118.3。src/slow.rs の ops）
@@ -639,7 +639,7 @@ fn why_text(k: &str) -> String {
     }
 }
 
-/// 区間を出せない作業の理由ごとの数（Python の reasons。多い順）
+/// 区間を出せない作業の理由ごとの数（多い順）
 fn reasons<'a>(ops: impl IntoIterator<Item = &'a Op>) -> Value {
     let mut by: Vec<(String, i64)> = vec![];
     for o in ops {
@@ -674,7 +674,7 @@ fn text_of(v: Option<&Own>) -> String {
     }
 }
 
-/// 1 台の答え（Python の gantt）
+/// 1 台の答え
 pub fn gantt(
     name: &str,
     read: &Read,
@@ -742,7 +742,7 @@ fn nums_of(vals: &HashMap<String, Own>) -> HashMap<String, f64> {
 /// 1 本のロットが通った作業と、その作業でのロットの値
 type Passes<'a> = Vec<(&'a Op, &'a HashMap<String, Own>)>;
 
-/// 設備ごとの読んだ答え → ロットごとの作業 1 本の並び（Python の lead_ops）
+/// 設備ごとの読んだ答え → ロットごとの作業 1 本の並び
 pub fn lead_ops(reads: &[Read]) -> Vec<Op> {
     let mut by: Vec<(String, Passes)> = vec![];
     let mut at: HashMap<&str, usize> = HashMap::new();
@@ -806,7 +806,7 @@ pub fn lead_ops(reads: &[Read]) -> Vec<Op> {
 }
 
 // ------------------------------------------------------------------ ABC 分析と換算係数
-/// 品種の列（Python の cls_list）
+/// 品種の列
 pub fn cls_list(cls: Option<&Value>) -> Vec<String> {
     let xs: Vec<Value> = match cls {
         Some(Value::Array(a)) => a.clone(),
@@ -824,7 +824,7 @@ pub fn cls_list(cls: Option<&Value>) -> Vec<String> {
     out
 }
 
-/// 段の番号 → 名前 A, B, …, Z, AA …（Python の rank_name）
+/// 段の番号 → 名前 A, B, …, Z, AA …
 pub fn rank_name(i: usize) -> String {
     let (mut out, mut i) = (String::new(), i + 1);
     while i > 0 {
@@ -857,7 +857,7 @@ struct Item {
     qty: N,
 }
 
-/// 作業の並び → 品種ごとの ABC 分析と換算係数（Python の abc）
+/// 作業の並び → 品種ごとの ABC 分析と換算係数
 pub fn abc(ops: &[Op], cls: &[String], qty: &str, base: &str, limits: &[f64], each: bool) -> Map<String, Value> {
     let cols: Vec<String> = cls.to_vec();
     let mut items: Vec<Item> = vec![];
@@ -946,7 +946,7 @@ pub fn abc(ops: &[Op], cls: &[String], qty: &str, base: &str, limits: &[f64], ea
             _ => None,
         };
         let conv = factor.map(|f| py_round(x.lots as f64 * f, 4));
-        // Python の x["conv"] or 0: None と 0.0 は整数の 0（全部がそれなら計も整数）
+        // 換算が無い・0.0 は整数の 0（全部がそれなら計も整数）
         conv_sum.push(conv.filter(|c| *c != 0.0).map(N::F).unwrap_or(N::I(0)));
         out_items.push(json!({
             "key": x.key, "parts": x.parts, "lots": x.lots, "timed": x.timed, "minutes": py_round(x.minutes, 2),
@@ -974,7 +974,7 @@ pub fn abc(ops: &[Op], cls: &[String], qty: &str, base: &str, limits: &[f64], ea
     m
 }
 
-/// 基準の期間（地点 A）の換算係数を、いまの期間（地点 B）の答えに当てる（Python の apply_ref）
+/// 基準の期間（地点 A）の換算係数を、いまの期間（地点 B）の答えに当てる
 pub fn apply_ref(cur: &mut Map<String, Value>, rf: &Map<String, Value>, ref_range: Option<&(String, String)>) {
     let fac: HashMap<String, f64> = rf
         .get("items")
