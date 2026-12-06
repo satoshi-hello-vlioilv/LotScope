@@ -1,0 +1,304 @@
+{
+  "title": "画面の JS の作り（名の置き方・読み込みの順・長い関数）— 計画 2026-12-refactor の later の D",
+  "rule": "2026-11-06",
+  "request": "利用者の依頼 2026-12-06「続ける」（計画 2026-12-refactor の later の B〈道の表〉を版 3.144.0 で作った後）。later の D「JS の分割と公開名の登録」。上位の目的（利用者の好み）: 汎用的で論理的な作り・冗長を避けた共通化・長く使えるメンテナンス性。画面の見た目と働きは替えない（作り手の整理）",
+  "measured": {
+    "where": "取り出し 78759a5（版 3.144.0）。測った台本は作業用（scratchpad の jsd/measure.py・toplevel.py・undef.mjs・appnames.mjs・evaluse.mjs）。名の解析は eslint の no-undef・no-implicit-globals と acorn（この PC の /opt/node-tools。リポジトリにも CI にも無い）、ブラウザの名は本物の Chromium の window から 999 個を集めた",
+    "files": "画面の JS は program/app/static/js の 46 ファイル（vendor を除く）。index.html が順に読むのは 44（412〜454 行）。dashboard-drill.js は dashboard.js が遅れて読み（dashboard.js 1772 行あたり）、lotdsp-link.js は lotdsp_link.html が読む。大きいのは dashboard-editor.js 235 KB・lotlist.js 215 KB・lotlist-pivot-charts.js 173 KB・master.js 170 KB・dashboard.js 156 KB・app.js 128 KB",
+    "publish_styles": "ほかのファイルへ名を渡す形が 3 つある: ① `window.X =`（41 の名・47 か所。code-metrics の window_global 47）② `root.X =`（(function(root){…})(typeof window !== 'undefined' ? window : globalThis) の形。conversions.js の Conversions・lotdsp-url.js の LotDspUrl・LotDspReport・formula-builder.js の FormulaBuilder・xlsx-writer.js の XlsxWriter など。node の試験〈*-check.mjs〉が読める形）③ app.js の頭の宣言（クラシックのスクリプトの頭なので全部が共有の大域に入る）。加えて window.TPA の名前空間（shared.js。36 ファイルが使う）",
+    "globals": "eslint の no-implicit-globals（lexicalBindings 込み）で、大域に名を置くファイルは app.js（195）と explain3d.js（1）だけ。ほかの 44 ファイルは関数に包まれている（master*.js は window.MasterConv = (M) => {…} のような作り手の関数）。app.js の頭の名 194 のうち function・var の 113 は window の属性にもなる",
+    "cross_refs": "ファイルの外の名で、どこにも宣言の無い裸の名（no-undef。ブラウザの名を除く）は 18 種: TPA（36 ファイル）・WL・NumFormat・LotListColumns・ValueFilter・JsonExpand・Dashboard・DashOps・DashDrill・Hardcopy・DashEditor・LotListPivot・MasterJoin・Conversions・DashPanels・LotDspReport・showScreen（app.js の頭の関数。lotlist.js・json-expand.js が window.showScreen を確かめてから裸で呼ぶ）・opts（app.js 1026 行。下の bug）",
+    "bug": "app.js 1024 行の moveTo(name, { focus = true } = {}) の中の 1026 行が `hiddenScreen(name, opts)` で、opts はどこにも無い（showScreen の引数の名の写し間違い）。出さないタブ（FIXED_TAB_KEY が tabHidden）へ moveTo が来ると ReferenceError で画面の切り替えが途中で止まる。showScreen は 1016 行で先に hiddenScreen へ回すので通らないが、1197 行の `moved.forEach((gs) => { state.screen = null; …; moveTo(gs, { focus: false }); })`（品質データがグループから出たとき list へ移す）は通る。品質のタブを出さない人が、品質の入ったグループのタブを開いていて、データ元のグループが変わると当たる。今の評価関数 79 本とどの試験も、この名の割れを見ていない",
+    "tools_hooks": "評価関数（program/tools の *.mjs）が page.evaluate の中で app.js の頭の名を裸で使う: showScreen（ui-harness.mjs と 4 本）・pollUpdate（ui-harness.mjs・ui-eval-recommend.mjs）・importLotdspHtml（ui-harness.mjs）・SCREENS（ui-eval-qualitygroup.mjs）・state（ui-eval-marks・qualitygroup・qualitytab の 3 本。うち一部は局所の名の取り違えの数えすぎかもしれない）。app.js の頭の名は、評価関数にとっても暗黙の口になっている",
+    "order": "使う側が定める側より前に読まれる組は 17（unsaved.js → app.js の __tpaQuitting・dashboard-panels.js → DashOps・json-expand.js → Dashboard・dashboard.js → Hardcopy・lotlist-columns.js → LotListPivot・lotlist-formats.js → LotList など）。どれも関数の中の遅い使い方なので今は動くが、読み込み時に使う形へ書き換えると壊れる。順を見る門は無い（index.html の順は人が守っている）",
+    "long_fn": "150 行以上の関数 7 本（code-metrics の long_fn_js 7）: lotlist-rules.js 223 行の makeEditor 506 行・dashboard-editor.js 1885 行の bind 317 行・master-join.js 55 行の mount 184 行・explain3d.js 466 行の buildScene 172 行・lotlist-pivot-charts.js 316 行の trendChart 162 行・733 行の longChart 160 行・lotlist-columns.js 1087 行の bindPanel 152 行",
+    "safety_net": "JS の単体の試験は node で流す *-check.mjs 12 本（num-format・pivot-model・formula-builder など、root.X の形の純粋な部品だけ）。画面の流れは ui-eval の 79 本（全部で約 30 分。CI の ui-eval の仕事は〔CI〕の本だけ）と撮る状態 198 個。js-check.sh は構文だけを見る",
+    "baked": "焼いた本（desktop/tests/baked/books.json）の元に static/js の道は無い。JS の中身を替えても焼き直しは要らない。index.html を替えると settings の GET / の答えが替わり、--scope と Windows の nt の取り直し（CI 2 回）が要る"
+  },
+  "axes": {
+    "about": "案の方向。列は 範囲（名・順・関数・ファイル・置き方の形・浮かぶ面）・手段（門で止める／包む／割る／寄せる）・index.html を替えるか・危うさ",
+    "A": "名と順／静的な門（acorn を道具に置き、全ファイルの宣言・裸の名・読み込みの順を表と突き合わせる）／替えない／低",
+    "B": "名／app.js を関数で包み、ほかへ渡す名だけを明示する（194 → 数個）／替えない／中",
+    "C": "関数／150 行以上の 7 本を割る／替えない／中",
+    "D": "ファイル／大きいファイル（dashboard-editor.js・lotlist.js）を割り、遅れて読む／替えない（dashboard-drill の形）／中〜高",
+    "E": "置き方の形／window.X・root.X・TPA の 3 つを TPA.define の 1 つに寄せる（41 の名）／替えない／中〜高",
+    "F": "浮かぶ面／開く・閉じる（Esc・外の押下）の扱いを TPA.dismissable に寄せる／替えない／高（閉じ方を見る評価関数が無い）",
+    "G": "A＋B（門を先に作り、門が見つけた割れ〈opts〉を直し、門の下で app.js を包む。評価関数が使う app.js の口は TPA.app として明示）",
+    "balance": "範囲で 名（A・B・E・G）・順（A・G）・関数（C）・ファイル（D）・浮かぶ面（F）。手段で 門（A）・包む（B）・割る（C・D）・寄せる（E・F）・組み合わせ（G）。危うさで 低（A）・中（B・C・G）・中〜高（D・E）・高（F）"
+  },
+  "rounds": [
+    {
+      "name": "1 回目",
+      "images": "画面に出ない改良なので案ごとの画像なし。測った記録は measured",
+      "self_check": "案を作った者が採点に渡す前に確かめたこと: (1) コードは替えていない（このファイルを足しただけ）。(2) 大域に名を置くファイルが app.js と explain3d.js だけなのは、eslint の no-implicit-globals を 46 ファイルに当てて数えた（ほかは 0）。最初に正規表現で数えたときは master*.js の頭の名も大域に見えたが、ファイルの頭と尻を開いて window.MasterConv = (M) => {…} の関数の中だと確かめ、数え直した。(3) app.js 1026 行の opts は、行を開いて moveTo の引数に無いことと、1197 行の呼び出しから通ることを読んで確かめた。(4) 評価関数が使う app.js の名は、acorn で page.evaluate などに渡す関数の中の自由な名を数えた。state は局所の名と取り違えている数えすぎがあり得ると measured に書いた。(5) 焼いた本の元に static/js が無いことは books.json の sources を読んで確かめた（前の版の測り）。(6) acorn はこの PC の /opt/node-tools にあるだけで、リポジトリと CI には無い。A・G は道具の置き場（program/tools/vendor）に acorn を写す前提（MIT。acorn.mjs 233 KB と walk.mjs 15 KB）",
+      "proposals": {
+        "A 名と読み込み順の静的な門": {
+          "id": "A",
+          "summary": "program/tools/js-names.mjs を足す。acorn（program/tools/vendor に写す）で 46 ファイルを読み、ファイルごとに ① 置く名（window.X =・root.X =・頭の宣言）② 裸で使う名（スコープを解いた自由な名）③ 読み込み時に使うか関数の中か、を出す。index.html の script の並び（と dashboard.js が遅れて読む dashboard-drill.js）から順を取り、次を門にする: (a) 裸の名はブラウザの名（本物の Chromium から集めた表を fixtures に置く）か、どこかのファイルが置く名（どこにも無い名は割れ。opts を捕まえる）(b) 読み込み時に使う名は、前に読むファイルが置く (c) 同じ名を 2 つのファイルが置かない（決めた例外は表に理由つき）(d) 大域の名の数を code-metrics に足す（増やさない）。表は program/tests/fixtures/js_names.json（名ごとに 置くファイル・使うファイル）で、道具が作った字と同じかを試験が見る（catalog.py の索引と同じ形）",
+          "changes": [
+            "program/tools/js-names.mjs（新しい門）",
+            "program/tools/vendor/acorn.mjs・walk.mjs と LICENSE",
+            "program/tests/fixtures/js_names.json・browser_globals.json",
+            "check-all.sh の速い段・ci.yml に 1 段",
+            "目録 test_catalog.json",
+            "見つけた割れ（app.js の opts）の直し"
+          ],
+          "reduces": "行は減らない。名の書き違い・読み込みの順の取り違え・名の衝突を、30 分の ui-all を待たずに数秒で止める。既にある割れ 1 つ（opts）を直す",
+          "keeps": "画面の見た目と働き・index.html・焼いた表は同じ（opts の直しは、落ちていた道が落ちなくなるだけ）",
+          "risk": "低。門が落ちるだけ。acorn をリポジトリに置く（作り手の道具だけ。利用者の PC には配らない）",
+          "score": {
+            "order": 7,
+            "chunk": 5,
+            "hierarchy": 5,
+            "visual": 8,
+            "steps": 7,
+            "effortless": 7,
+            "intuitive": 6,
+            "form": 5,
+            "place": 6,
+            "layout": 8,
+            "tone": 6
+          },
+          "minus": [
+            {
+              "kind": "hidden_state",
+              "where": "案 A の summary の (a)〜(d) と measured.globals・cross_refs",
+              "note": "門が見るのは裸の名と window.X・root.X だけで、ファイルの間の行き来のいちばん多い TPA の名前空間の中（使う TPA.x は 52 種。TPA.x = で置くのは me・pathPick・pathTidy・unsaved の 4 つ、残りは shared.js:319 の window.TPA = {…}）と、評価関数の page.evaluate の中の名（program/tools の 8 ファイル）が門の外。門が通っても『名の割れが無い』とは言えない"
+            }
+          ],
+          "seen": "良い所: 割れを数秒で止める唯一の安い網で、振る舞いを替えない（危うさ低）。採点の係が eslint の no-undef を写しで当てると、裸の名の割れは opts（app.js:1026）の 1 つだけが本物で、門が実際に捕まえる。読み込みの順・同じ名を 2 つのファイルが置く事（__tpaQuitting は app.js と lotlist-profile.js、TPA_UI_PROFILE は index.html の中のスクリプトと lotlist-profile.js・lotlist.js、TPA.me は app.js と master.js）も表に出せる。悪い所・落とし穴: (1) acorn と acorn-walk だけではスコープを解けない（walk は木をたどるだけ）。『スコープを解いた自由な名』には eslint-scope（estraverse・esrecurse に依る）を写すか、巻き上げ・TDZ・分割代入・class・catch・名前付き関数式を自前で書いて試験する手が要り、changes に無い。(2) 取りこぼす種類: window[name] の動的な読み、字の中の名（ui-eval-qualitytab.mjs:94・112 のテンプレートの字の evaluate、innerHTML の字）、window.X の読みの書き違い（window.Dashbaord && … は黙って undefined。裸でないので no-undef に出ない）、TPA.x の書き違い、explain3d.js の export の名（app.js:1727 の import() で受ける m.mount）。(3) 頁の模型が要る: index.html の script は 43（412〜454 行）で、中のスクリプト 4 本（407〜411 行。EXPLAIN3D_URL・TPA_UI_STATE・TPA_UI_PROFILE・TPA_CONVERSIONS を置く。Jinja の {{ }} があるので、そのままでは acorn が読めない）、dashboard-drill.js は dashboard.js:1772 が遅れて読む、explain3d.js は ES モジュール（import() で読む。大域に置かない）、lotdsp-link.js は別の頁 lotdsp_link.html（shared.js と組）。(4) 『読み込み時に使うか関数の中か』は、ほぼ全部のファイルが頭の IIFE の中なので、IIFE の本体を読み込み時と見ないと順の割れを全部取りこぼし、逆に読み込み時に呼ぶ関数（init など）の中は関数の中に見えて取りこぼす。(5) 大域の名 195 は残る（門は増やさないだけ）",
+          "evaluator": "採点の係（別のエージェント）"
+        },
+        "B app.js を関数で包む": {
+          "id": "B",
+          "summary": "app.js の全体を (() => { … })() で包み、ほかのファイルと評価関数が使う名（showScreen・pollUpdate・importLotdspHtml・SCREENS・state）だけを window.TPA.app に明示して置く。lotlist.js・json-expand.js の window.showScreen と、評価関数の裸の名を TPA.app.* に替える",
+          "changes": [
+            "app.js（包む・出す名の明示）",
+            "lotlist.js・json-expand.js",
+            "ui-harness.mjs と評価関数 5〜7 本"
+          ],
+          "reduces": "大域の名 195 → 1（TPA.app の 1 つ）。ほかのファイルの頭の宣言とぶつかる危うさ（let・const の二重の宣言は読み込み時の SyntaxError で画面が全部止まる）を無くす",
+          "keeps": "画面の見た目と働き",
+          "risk": "中。評価関数が使う名を数え漏らすと、その本が落ちる（ui-all で分かる）。門（A）が無いと、包んだ後に裸の名で残った所を静的に見つけられない",
+          "score": {
+            "order": 6,
+            "chunk": 7,
+            "hierarchy": 8,
+            "visual": 4,
+            "steps": 5,
+            "effortless": 6,
+            "intuitive": 7,
+            "form": 8,
+            "place": 7,
+            "layout": 5,
+            "tone": 6
+          },
+          "minus": [
+            {
+              "kind": "hidden_state",
+              "where": "lotlist.js:1850・2598 の `window.showScreen && showScreen(…)`・json-expand.js:299 の `typeof showScreen === \"function\"`",
+              "note": "採点の係が Playwright の route で app.js を (() => { … })() に包んで本物の窓に出すと、一覧もタブも出て頁の割れは 0 のまま、window.showScreen は undefined になった。口を付け忘れた所は guard で黙って効かなくなる（明細の帯の「ダッシュボードへ戻る」〈data-ll-drback〉を押す評価関数は無い）。門（A）が無いと、この種類を見つける手が無い"
+            }
+          ],
+          "seen": "良い所: 大域の名 195（function・var 113＋let・const・class 82。eslint の no-implicit-globals と acorn の数え直しで同じ）を口 1 つにし、app.js をほかの 44 ファイルと同じ包んだ形にそろえる。ほかのファイルが裸で使う app.js の名は showScreen だけ（lotlist.js・json-expand.js）、window. で読むのも showScreen だけ（採点の係の数え直し）なので、画面の JS の側の手は小さい。評価関数が使う名は eslint-scope でスコープを解いて数えると showScreen 14（ui-harness と calcpivot・drill・qualitytab・viewpreset）・state 6（marks:128・qualitygroup:117・qualitytab:190）・pollUpdate 6・importLotdspHtml 1・SCREENS 1 で、案の 5 つの名で全部（作り手が心配した state の数えすぎは無く、3 本とも本物）。state・SCREENS は const なので今も window の属性ではないが、クラシックのスクリプトの大域の字の環境に居るので evaluate の中から裸で読めている。包むと 8 ファイル（ui-harness＋評価関数 7 本）が落ちる。悪い所: (1) 落ちる評価関数のうち CI の ui-eval で流れるのは drill だけで、残りは ui-all（約 30 分）を手で流さないと分からない。(2) 評価関数 11 本（capacity・colsort・dashunit・excel・formula・kpimeta・marks・narrow・slicer・sortview・virtual）は pageerror を数えないので、頁の中の ReferenceError では落ちない。(3) 門が無いので、包んだ後の裸の名の残りを静的に見つけられない（減点の所）。(4) 差分の得は『衝突の危うさを無くす』だが、今は衝突が 0 で、効き目は将来の守り",
+          "evaluator": "採点の係（別のエージェント）"
+        },
+        "C 長い関数 7 本を割る": {
+          "id": "C",
+          "summary": "150 行以上の 7 本（makeEditor 506・bind 317・mount 184・buildScene 172・trendChart 162・longChart 160・bindPanel 152）を、段ごとの関数に割る（作る・描く・結ぶ）。long_fn_js 7 → 0",
+          "changes": [
+            "lotlist-rules.js・dashboard-editor.js・master-join.js・explain3d.js・lotlist-pivot-charts.js・lotlist-columns.js"
+          ],
+          "reduces": "関数の長さ。読む範囲が狭まる",
+          "keeps": "画面の見た目と働き",
+          "risk": "中。閉包の中の変数を多く共有しているので、割ると引数が増えるか、閉包をまたぐ状態の持ち方を替える。これらの画面を見る評価関数（ルール・組む所・結合・3D・長期推移・表示列）が要る。単体の試験は無い",
+          "score": {
+            "order": 6,
+            "chunk": 7,
+            "hierarchy": 5,
+            "visual": 3,
+            "steps": 4,
+            "effortless": 5,
+            "intuitive": 6,
+            "form": 5,
+            "place": 5,
+            "layout": 4,
+            "tone": 6
+          },
+          "minus": [
+            {
+              "kind": "hidden_state",
+              "where": "案 C の reduces『long_fn_js 7 → 0』と program/tools/code-metrics.py:55 の JS_FN",
+              "note": "code-metrics の JS_FN は function 宣言と『const x = 矢印』の行だけを数え、無名の矢印の聞き手を数えない。acorn で数え直すと、包み（IIFE・window.MasterConv = (M) => {…} の作り手）を除いても dashboard-editor.js:1993 の el.addEventListener(\"change\", (e) => {…}) が 173 行。7 本を割って物差しが 0 になっても 150 行以上の関数は残り、0 が嘘になる"
+            }
+          ],
+          "seen": "良い所: 7 本の行数は acorn の数え直しで合う（makeEditor 506・bind 317・mount 184・buildScene 172・trendChart 162・longChart 160・bindPanel 152）。読む範囲が狭まる。悪い所: (1) 7 本はどれも閉包の中の状態を多く使い、割ると引数が増えるか状態の持ち方を替える。単体の試験は無く（node の *-check.mjs は root.X の純粋な部品だけ）、確かめは画面の評価関数だけ。(2) 名と順の割れ（opts のような実の割れ）には効かない。(3) 物差しが無名の聞き手を数えないので、終わりの判定が狂う（減点の所）。(4) 案 G が書くとおり、門と試験ができた後に 1 本ずつやる方が、このリポジトリの『割る前に試験』の順に合う",
+          "evaluator": "採点の係（別のエージェント）"
+        },
+        "D 大きいファイルを割り、遅れて読む": {
+          "id": "D",
+          "summary": "dashboard-editor.js（235 KB）と lotlist.js（215 KB）を、役目ごとに 2〜4 本に割る。index.html を替えないため、dashboard-drill.js と同じく、親のファイルが自分の道（document.currentScript.src）から子のファイルを遅れて読む",
+          "changes": [
+            "dashboard-editor*.js・lotlist*.js",
+            "親のファイルの読み込みの部品"
+          ],
+          "reduces": "1 ファイルの大きさ",
+          "keeps": "index.html（焼き直し無し）",
+          "risk": "中〜高。遅れて読むと、最初の描画で子がまだ無い時の待ち（約束）を全部の使う所に入れる。評価関数の待ち方（撮る時機）が替わる。窓の CSP・キャッシュの印（?v=）を子のファイルにも付ける",
+          "score": {
+            "order": 4,
+            "chunk": 7,
+            "hierarchy": 5,
+            "visual": 3,
+            "steps": 3,
+            "effortless": 4,
+            "intuitive": 3,
+            "form": 5,
+            "place": 6,
+            "layout": 3,
+            "tone": 5
+          },
+          "minus": [
+            {
+              "kind": "hidden_state",
+              "where": "案 D の summary（dashboard.js:1772〜1775 の遅れて読む形を dashboard-editor.js・lotlist.js に広げる）",
+              "note": "遅れて読むと、子のファイルがまだ無い間の状態が使う所から見えない（今の dashboard-drill は押してから使う 1 か所だけなので目立たない）。lotlist.js は一覧の最初の描画で使うので、全部の使う所に待ちが入り、評価関数の撮る時機も替わる"
+            }
+          ],
+          "seen": "良い所: index.html を替えないので焼き直しが要らない（books.json の元に static/js の道は無く、index.html だけが settings の元。採点の係が確かめた）。1 ファイルの大きさは減る。悪い所: (1) 読み込みの順が index.html の並びと親のファイルの中の 2 か所に分かれ、順が目で追えなくなる（今の 17〜14 組の順の取り違えを門なしで増やす）。(2) 同期で読んでいた物を非同期にする振る舞いの変化で、作り手の整理の範囲を越える。(3) CSP の nonce は外のファイルには要らないが、キャッシュの印 ?v= を子に付ける手が要る（dashboard.js:1772 は親の src を書き換えて引き継いでいる）。(4) 大きさを割るだけでは名・順・衝突の割れに効かない",
+          "evaluator": "採点の係（別のエージェント）"
+        },
+        "E 名の置き方を TPA.define の 1 つに寄せる": {
+          "id": "E",
+          "summary": "window.X =（41 の名）・root.X =・app.js の頭の宣言を、shared.js の TPA.define(名, 物) に寄せ、使う側は TPA.use(名) で受ける（無ければその場で落とし、名を言う）。node の試験が読む root.X の部品は、TPA が無いときは root に置く",
+          "changes": [
+            "46 ファイルのほぼ全部",
+            "評価関数の window.X の参照"
+          ],
+          "reduces": "置き方の形 3 → 1。読み込みの順の取り違えを、使う時に名を言って落とす",
+          "keeps": "画面の見た目と働き",
+          "risk": "中〜高。差分が大きい（46 ファイルと評価関数）。採点の前の回（2026-12-refactor）で『TPA は既に共有の名前空間。2 つ目の登録の仕組みを作らない』と指摘された所に近い。順の取り違えは実行時にしか分からない",
+          "score": {
+            "order": 6,
+            "chunk": 6,
+            "hierarchy": 7,
+            "visual": 4,
+            "steps": 3,
+            "effortless": 6,
+            "intuitive": 4,
+            "form": 9,
+            "place": 8,
+            "layout": 3,
+            "tone": 5
+          },
+          "minus": [
+            {
+              "kind": "more_steps",
+              "where": "案 E の summary『使う側は TPA.use(名) で受ける』（41 の名・47 か所の window.X = と、使う所の全部）",
+              "note": "今は Dashboard.x と書けば済む所に、使うたびに TPA.use の 1 手が入る（または頭で受ける行が増える）"
+            }
+          ],
+          "seen": "良い所: 置き方の形 3 つ（window.X 41 名 47 か所〈code-metrics の window_global 47 と合う〉・root.X・app.js の頭の宣言）を 1 つにそろえ、形と置き場の統一は 7 案でいちばん強い。使う時に名を言って落ちるので、順の取り違えの知らせは分かりやすくなる。悪い所: (1) 46 ファイルのほぼ全部と評価関数（window.X や裸の名を使う evaluate の関数。Dashboard は 148 か所）を替える大きな差分。(2) 順の取り違えは使う時（実行時）にしか分からず、静的な網は増えない。(3) node の試験が読む root.X の部品は TPA が無い時の別の道を残すので、形は実は 2 つ残る。(4) 前の採点（2026-12-refactor）の『TPA は既に共有の名前空間。2 つ目の登録の仕組みを作らない』に当たる。(5) opts のような裸の名の割れは捕まえない",
+          "evaluator": "採点の係（別のエージェント）"
+        },
+        "F 浮かぶ面の開く・閉じるを 1 つに寄せる": {
+          "id": "F",
+          "summary": "道具の行・組む所・メニューなどの浮かぶ面（それぞれが Esc と外の押下を自分で結ぶ）を、TPA.dismissable(面, {onClose}) と TPA.placeBelow に寄せる",
+          "changes": [
+            "浮かぶ面を持つ 15 前後のファイル",
+            "閉じ方を見る評価関数を新しく 1 本"
+          ],
+          "reduces": "閉じ方の写し",
+          "keeps": "見た目",
+          "risk": "高。閉じる順（入れ子の面・Esc が先に効く面）や、外の押下の扱いが少しずつ違い、寄せると振る舞いが替わる。閉じ方を見る評価関数が今は無い（作ってからでないと確かめられない）",
+          "score": {
+            "order": 5,
+            "chunk": 6,
+            "hierarchy": 5,
+            "visual": 3,
+            "steps": 4,
+            "effortless": 6,
+            "intuitive": 5,
+            "form": 8,
+            "place": 7,
+            "layout": 3,
+            "tone": 5
+          },
+          "minus": [
+            {
+              "kind": "hidden_state",
+              "where": "案 F の risk『閉じ方を見る評価関数が今は無い』",
+              "note": "閉じる順（入れ子の面・Esc が先に効く面）や外の押下の扱いが替わっても、今の評価関数では見えない。作り手の整理で振る舞いが替わる案なのに、替わった事を見せる網が先に無い"
+            }
+          ],
+          "seen": "案の前提の食い違い: TPA.dismissable(el, onClose, { keep, event }) と TPA.placeBelow(el, anchor, align) は既に shared.js:664・681 にあり、15 ファイル 28 か所が使っている（app.js:297 の名乗りの札など）。案は新しく作るように書くが、実は残りの手で書いた閉じ方（\"Escape\" を見る所が 13 ファイル。うち shared.js の 5 は共通の部品の中）を寄せる仕事で、署名も案の (面, {onClose}) と今の (el, onClose, {…}) で違う。良い所: 形と置き場は揃う。悪い所: (1) 範囲が名・順の割れと無関係で、この比較の題（名の置き方・読み込みの順・長い関数）から外れる。(2) 面ごとの閉じ方の違い（mousedown と click・keep・入れ子）は意図のある違いもあり、寄せると振る舞いが替わる。(3) 確かめる評価関数を先に作る手が要る",
+          "evaluator": "採点の係（別のエージェント）"
+        },
+        "G A＋B（門を先に、門の下で app.js を包む）": {
+          "id": "G",
+          "summary": "段 1: A の門（js-names.mjs・acorn を vendor に置く・名の表・順の門・大域の名の数を code-metrics に足す）を作り、門が見つけた割れ（app.js の opts）を直す。段 2: 門の下で app.js を包み、評価関数とほかのファイルが使う口を TPA.app に明示する（門が裸の名の残りを止める）。C の長い関数は、門ができた後の次の版で 1 本ずつ（このリポジトリの『割る前に試験』の順）",
+          "changes": [
+            "A の全部",
+            "B の全部"
+          ],
+          "reduces": "大域の名 195 → 数個。名の割れ・順の取り違え・衝突を静的に止める。既にある割れを 1 つ直す",
+          "keeps": "画面の見た目と働き・index.html・焼いた表",
+          "risk": "低〜中。段 1 は門だけ。段 2 は ui-all（約 30 分）で評価関数を全部流して確かめる",
+          "score": {
+            "order": 8,
+            "chunk": 7,
+            "hierarchy": 8,
+            "visual": 8,
+            "steps": 6,
+            "effortless": 8,
+            "intuitive": 7,
+            "form": 8,
+            "place": 7,
+            "layout": 7,
+            "tone": 6
+          },
+          "minus": [
+            {
+              "kind": "hidden_state",
+              "where": "案 G の段 1（A の門）の範囲と、段 2 の『評価関数とほかのファイルが使う口を TPA.app に明示する（門が裸の名の残りを止める）』",
+              "note": "門の範囲が program/app/static/js だけなら、段 2 で口を付け忘れた評価関数（program/tools の 8 ファイル）と、guard で黙る lotlist.js:1850・2598・json-expand.js:299 は門で止まらない。TPA の中の 52 種の名も門の外。門の範囲を評価関数の evaluate の関数と TPA の中に広げないと『門の下で包む』の守りが半分になる"
+            }
+          ],
+          "seen": "良い所: 門（静的な網）を先に作り、その下で大域の名 195 を口 1 つにする順が、割れを見つけてから直す流れとして正しい。門が実の割れ opts（app.js:1026。採点の係が本物の窓で moveTo('list') を出さないタブで呼び、ReferenceError: opts is not defined を再現）を捕まえる事を確かめられる。包む手は小さい（ほかのファイルが使う app.js の名は showScreen だけ、評価関数は 5 つの名・8 ファイル。採点の係がスコープを解いて数えた）。C を門の後に回すのも妥当。index.html と焼いた表は替わらない。悪い所・落とし穴: (1) 作り手の bug の筋書きは半分違う。opts の割れは本物だが、1197 行の moved からは届かない: 1196 行の `SCREENS[state.screen].source === \"lot\" && !lg` は、その前の 1167〜1180 行で SCREENS の grp:… を作り直した後に見るので、品質（lot）がグループに居なければ source は lot にならない（死んだ枝）。採点の係が作り手の場面（品質データをグループ「品質」に入れて開き、hiddenTabs に lot を入れて tpa:sources-changed）を本物の窓で流すと、moveTo は 'grp:品質' で呼ばれ 'list' は来ず、頁の割れは 0。届く道は 1019 行（保存していない変更の窓を出している間に権限が替わり、then で moveTo('list')）だけで、まれ。(2) A の落とし穴（スコープの部品・頁の模型・IIFE の中の読み込み時・取りこぼす種類）を全部引き継ぐ。(3) explain3d.js は ES モジュールで大域に名を置かない（作り手の『explain3d.js（1）』は数え誤り）。(4) 段 2 は CI の ui-eval では drill しか流れないので ui-all を手で流す。11 本の評価関数は頁の割れを数えない",
+          "evaluator": "採点の係（別のエージェント）"
+        }
+      }
+    }
+  ],
+  "evaluator": "採点の係（案を作った者と別のエージェント）。2026-12-06・取り出し 78759a5（版 3.144.0）の作業の木で、決まり 2026-11-06 の 1 回だけの採点。読んだ所: CLAUDE.md の『改良するときは…』の節、ui_score.py の冒頭、2026-12-routes.json の rounds[0].proposals・evaluator・evaluation、app.js:52（const state）・270〜300（tabHidden・FIXED_TAB_KEY・hiddenScreen）・990〜1040（SCREENS・showScreen・moveTo）・1056〜1080（groupable・lotGroup・currentOf）・1100〜1205（loadSources と moved）・1720〜1735（explain3d の import()）、index.html:400〜456（中のスクリプト 4 本と script 43 本）、lotdsp_link.html:70〜71、explain3d.js の頭（import・export）、dashboard.js:1769〜1775、lotlist.js:1848〜1851・2598、json-expand.js:297〜300、shared.js:319・664・681、ui-harness.mjs:1〜60・200〜256、ui-eval-qualitytab.mjs の頭と 175〜205、code-metrics.py の JS_FN と long_fn_js、code_metrics.json の基準、desktop/tests/baked/books.json。流した物（どれも scratchpad の写しと作業用の台本。リポジトリは替えていない）: 本物の Chromium（Playwright）の window の名 999 を集め、eslint 10.1.0 の no-undef・no-implicit-globals（lexicalBindings）を 46 ファイルの写しに当てた（explain3d.js はモジュールとして）、acorn 8.18.0 で app.js の頭の名と 150 行以上の関数を数え直し、eslint-scope で program/tools の *.mjs の page.evaluate・waitForFunction・$eval・$$eval に渡す関数の自由な名を解き、window.X = と root.X = と TPA.x の置き場・使う側が先に読まれる組を字で数えた。本物の窓（desktop/target/debug/examples/ui_serve と ui-harness の launch）で 3 つを流した: (1) 品質のタブを出さない形で moveTo('list') → ReferenceError: opts is not defined、(2) 作り手の場面（品質データの入ったグループ「品質」を開き、hiddenTabs に lot を入れて tpa:sources-changed）→ moveTo の引数は 'grp:品質' だけ・頁の割れ 0、(3) Playwright の route で app.js を (() => { … })() に包んで出す → 一覧とタブは出て頁の割れ 0、window.showScreen と裸の state は undefined、ダッシュボードのタブは動く",
+  "evaluation": {
+    "verified_counts": "合う: 画面の JS 46 ファイル（vendor を除く）・window.X = は 41 の名・47 か所（code-metrics の window_global 47）・大域に名を置くのは app.js の 195（eslint の no-implicit-globals と acorn の数え直しで同じ。function・var 113、let・const・class 82）・どこにも宣言の無い裸の名 18 種（no-undef。TPA・WL・NumFormat・LotListColumns・ValueFilter・JsonExpand・Dashboard・DashOps・DashDrill・Hardcopy・DashEditor・LotListPivot・MasterJoin・Conversions・DashPanels・LotDspReport・showScreen・opts。ほかに ClipboardItem は頭の無い Chromium の安全でない頁で欠けるブラウザの名）・app.js:1026 の opts は moveTo の引数に無く、出さないタブで moveTo を呼ぶと ReferenceError（本物の窓で再現）・評価関数の app.js の名（showScreen 14〈ui-harness と 4 本〉・pollUpdate 6・importLotdspHtml 1・SCREENS 1・state 6〈3 本〉）・150 行以上の 7 本の名と行数（code-metrics の long_fn_js 7 と同じ）・*-check.mjs ほか node の部品の試験 12 本・books.json の元に static/js が無く index.html だけが元・dashboard-drill.js は dashboard.js が遅れて読み、lotdsp-link.js は lotdsp_link.html が読む・acorn.mjs 233 KB と walk.mjs 15 KB",
+    "discrepancies": [
+      "bug の筋書き: opts の割れは本物だが『1197 行から通る』は違う。1196 行の `SCREENS[state.screen].source === \"lot\" && !lg` は、1167〜1180 行で SCREENS の grp:… を作り直した後に見るので、品質がグループに居ない（!lg）なら source が lot になる事は無く、moved に 'list' が入らない死んだ枝。作り手の場面を本物の窓で流すと moveTo は 'grp:品質' で呼ばれ、頁の割れは 0。届く道は 1019 行（保存していない変更の窓の間に権限が替わり、then で moveTo）だけで、まれ。割れは潜んだ物で、直す価値はあるが『データ元のグループが変わると当たる』は起きない",
+      "explain3d.js は大域に名を置かない: app.js:1727 の import(window.EXPLAIN3D_URL) で読む ES モジュール（頭に import・export）。モジュールとして読むと no-implicit-globals は 0。大域に名を置くのは app.js だけ",
+      "index.html が順に読むのは 44 でなく 43（412〜454 行の script src）。ほかに 407〜411 行の中のスクリプト 4 本（EXPLAIN3D_URL・TPA_UI_STATE・TPA_UI_PROFILE・TPA_CONVERSIONS を置く）。46 = 43 ＋ dashboard-drill.js（遅れて読む）＋ explain3d.js（import()）＋ lotdsp-link.js（別の頁）",
+      "app.js の頭の名は 194 でなく 195（function・var 113 は合う。let・const・class が 82）",
+      "評価関数の state の『数えすぎかもしれない』は当たらない: eslint-scope でスコープを解くと ui-eval-marks.mjs:128・ui-eval-qualitygroup.mjs:117・ui-eval-qualitytab.mjs:190 の 3 本 6 か所とも evaluate の関数の自由な名で、const state（window の属性ではない）を大域の字の環境から読んでいる。包むと 3 本とも落ちる",
+      "使う側が定める側より前に読まれる組は数え方しだい: 採点の係の字の照合（window.X・root.X の置き場と、使う名。dashboard-drill.js を dashboard.js の後に置く）では 14 組で、うち shared.js → TPA_UI_PROFILE の 2 組は index.html の中のスクリプトが先に置くので実の取り違えではない。17 は再現しなかった",
+      "TPA を裸で使うファイルは 36 でなく 37（shared.js 自身を含む）。TPA の中の名は 52 種が使われ、TPA.x = で置くのは me（app.js と master.js の 2 か所）・pathPick・pathTidy・unsaved の 4 つ。measured はこの名前空間の中の行き来を数えていない",
+      "置く名の重なりが measured に無い: __tpaQuitting（app.js と lotlist-profile.js）・TPA_UI_PROFILE（index.html の中と lotlist-profile.js・lotlist.js）・TPA.me（app.js と master.js）。A・G の門 (c)『同じ名を 2 つのファイルが置かない』は初めから落ちる",
+      "long_fn_js 7 は code-metrics の正規表現の数で、無名の矢印の聞き手を数えない。acorn で数えると dashboard-editor.js:1993 の change の聞き手 173 行が 8 本目（包みの IIFE と master*.js の作り手の関数を除いて）。C の『7 → 0』は物差しの上だけ",
+      "F の TPA.dismissable と TPA.placeBelow は既に shared.js:664・681 にあり、15 ファイル 28 か所が使う。F は新しい部品でなく残りを寄せる仕事",
+      "A・G の『acorn（acorn.mjs と walk.mjs）で自由な名を出す』は、acorn にスコープを解く部品が無いので足りない（eslint-scope などを写すか、自前で書いて試験する）"
+    ],
+    "ranking": "1 位 G 69.5・2 位 A 60.6・3 位 B 59.9・4 位 E 53.6・5 位 F 49.4・6 位 C 47.8・7 位 D 40.4。合格点 80 に届く案は無い。決まり 2026-11-06 により、1 位の G に下の first_fixes を入れた形で作る"
+  },
+  "first_fixes": [
+    "1. opts の割れを直す（振る舞いを替える直しなので門の作業と別の commit で）: app.js:1026 を hiddenScreen(name, { focus }) にする（moveTo の引数の名に合わせる）。bug の説明は『1019 行の保存していない変更の窓の間に権限が替わった時だけ届く』に直す。1196 行の `else if (… source === \"lot\" && !lg) moved.push(\"list\")` は作り直しの後に見るので届かない死んだ枝: 消すか、作り直しの前の source を覚えて見る形に直す（どちらにするかは 1195 行の意図を読んで決め、理由を書く）。試験: 評価関数に『出さないタブ（hiddenTabs に lot）で moveTo('list') を呼んでも頁の割れ 0・開ける画面へ移る』を足す（採点の係の試しと同じ形）。門の変異: opts に戻すと門が落ちる",
+    "2. スコープを解く部品を決める: acorn と acorn-walk だけでは自由な名が出ない。eslint-scope（BSD-2。estraverse・esrecurse に依る）を program/tools/vendor に LICENSE つきで写すか、自前で書くなら巻き上げ・TDZ・分割代入・class・catch・名前付き関数式・既定の引数（moveTo の { focus = true } = {} の形）を事例の表で試験する。今の eslint・acorn の版（10.1.0・8.18.0）を写す版として記録する",
+    "3. 頁の模型を 2 つ持つ: index.html（script 43 本の順＋407〜411 行の中のスクリプト 4 本。Jinja の {{ … }} を置き換えて読み、EXPLAIN3D_URL・TPA_UI_STATE・TPA_UI_PROFILE・TPA_CONVERSIONS を置く名にする）、dashboard-drill.js（dashboard.js の後に遅れて）、explain3d.js（ES モジュール。大域に置かず、export の名を口とする。app.js:1727 の import() の受け手 m.mount・show・focusTo・pause と突き合わせる）、lotdsp_link.html（shared.js＋lotdsp-link.js の別の頁。index.html の名と混ぜない）",
+    "4. 門の範囲を広げる: (a) TPA の名前空間の中（使う 52 種の TPA.x が、shared.js:319 の window.TPA = {…} の鍵か TPA.x = で置かれた名か）、(b) window.X の読み（裸でないので no-undef に出ず、書き違いは黙って undefined）を置く名と突き合わせる、(c) program/tools の *.mjs の page.evaluate・waitForFunction・$eval・$$eval・evaluateHandle に渡す関数の自由な名が、ブラウザの名か置かれた名か TPA.app の口かを見る（今 8 ファイル: ui-harness・calcpivot・drill・qualitytab・viewpreset・recommend・marks・qualitygroup）。字で渡す evaluate（ui-eval-qualitytab.mjs:94・112）は門で見えないので、字の evaluate では app の名を使わない決まりを道具の頭に書く",
+    "5. 置く名の重なりの例外を表に理由つきで書く: __tpaQuitting（app.js:423・1804 と lotlist-profile.js）・TPA_UI_PROFILE（index.html:410 と lotlist-profile.js・lotlist.js）・TPA.me（app.js と master.js）。例外の無い重なりが増えたら落ちる変異つき",
+    "6. 読み込み時の判定: 頭の IIFE の本体と、window.X = (M) => {…} を読み込み時に呼ぶ所は読み込み時と見る。読み込み時に呼ぶ関数（init など）の中は取りこぼす種類として道具の頭のコメントと目録に書く。順の割れの数は 17 でなく採点の係の数えで 14（うち 2 は中のスクリプトが先に置く偽物）なので、道具の数を正として表に残す",
+    "7. 包むとき黙る guard を外す: lotlist.js:1850・2598 の `window.showScreen && showScreen(…)` と json-expand.js:299 の `typeof showScreen === \"function\"` を TPA.app.showScreen の guard なしの呼び出しにする（包んだ後に口を付け忘れると頁の割れ 0 のまま効かなくなる事を採点の係が確かめた）。明細の帯の「ダッシュボードへ戻る」（data-ll-drback）を押して dash へ移る事を見る確かめを評価関数（ui-eval-drill.mjs。CI で流れる）に足す",
+    "8. TPA.app の口は 5 つ（showScreen・pollUpdate・importLotdspHtml・state・SCREENS）で足りる事を門で示す（採点の係の数えでは過不足なし）。state と SCREENS は const で中身を替える物なので、口には参照を渡し、置き換えない事を書く",
+    "9. 段 2 の確かめ: CI の ui-eval で流れるのは 8 ファイルのうち drill だけなので、ui-all（約 30 分）を手元で流してから push する。pageerror を数えない評価関数 11 本（capacity・colsort・dashunit・excel・formula・kpimeta・marks・narrow・slicer・sortview・virtual）があるので、包んだ版で一度だけでも全部の本の頁の割れを集めて 0 を確かめる",
+    "10. 物差し: code-metrics に大域の名の数を足すなら explain3d.js はモジュールとして読む（0）。long_fn_js の正規表現は無名の矢印の聞き手を数えないので、次の版の C の前に AST で数え直す（dashboard-editor.js:1993 の 173 行）",
+    "11. 取りこぼす種類（window[name]・字の中の名・innerHTML の字・ESM の export の書き違い・読み込み時に呼ぶ関数の中）を道具の頭のコメントと目録の guards に書き、目録・check-all の速い段・CI の program の仕事に門を入れる（node は CI の program の仕事にある事を確かめる）"
+  ]
+}

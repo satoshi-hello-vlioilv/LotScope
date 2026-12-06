@@ -1023,7 +1023,7 @@ function showScreen(name, opts = {}) {
 }
 function moveTo(name, { focus = true } = {}) {
   if (!SCREENS[name] || state.screen === name) return;
-  if (FIXED_TAB_KEY[name] && tabHidden(FIXED_TAB_KEY[name])) { hiddenScreen(name, opts); return; }   // 出さないタブ（Alt＋数字・頁の印でも）
+  if (FIXED_TAB_KEY[name] && tabHidden(FIXED_TAB_KEY[name])) { hiddenScreen(name, { focus }); return; }   // 出さないタブ（Alt＋数字・頁の印でも。版 3.145.0: 前は無い名 opts を渡し ReferenceError）
   const prev = state.screen;
   state.screen = name;
   const panel = SCREENS[name].panel;
@@ -1191,9 +1191,9 @@ async function loadSources() {
     : { tab: "#tabMst", panel: "#mstEmpty", key: mkey, show: paintMstEmpty };
   // 開いていたデータ元がグループから消えた・外れた: 残っているデータ元（無ければ案内）へ
   if (wasMst && before !== SCREENS.mst.source) moved.push("mst");
-  // 品質の画面を開いていて、品質がグループに入った（出た）: そのグループのタブ（決まったタブ）へ移す
+  // 品質の画面を開いていて、品質がグループに入った: そのグループのタブ（決まったタブ）へ移す。品質がグループから出たときは、上の groups の
+  // 作り直しで、そのグループの画面のまま残りの札へ移る（moved に入る。版 3.145.0 で、作り直しの後に見て届かなかった list へ移す枝を消した）
   if (state.screen === "list" && lg) moved.push(groupScreen(lg));
-  else if (state.screen && state.screen.startsWith("grp:") && SCREENS[state.screen] && SCREENS[state.screen].source === "lot" && !lg) moved.push("list");
   moved.forEach((gs) => { state.screen = null; window.LotList.deactivate(); moveTo(gs, { focus: false }); });
   // 選んだタブの印を今の画面に合わせ直す（版 3.128.0。品質データを別のグループへ移すと、そのグループの画面のタブが #tabList に替わるので、
   // 替わる前に選んだ古いタブの印のまま #tabList が選ばれていない形が残った）
