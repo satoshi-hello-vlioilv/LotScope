@@ -234,6 +234,7 @@ python program/tools/ui_score.py 採点.json                                    
 - `pivot-dnd-check.mjs`（版 3.50.0）: 行・列・値の札を引いて組み替える決まり。
 - `pivot-model-check.mjs`（版 3.92.0）: 集計の答え → 表の形。
 - `rule-formula-check.mjs`（版 3.123.0）: ルールで作る列の決まりを、事例の表で確かめる。
+- `rule-tree-check.mjs`（版 3.146.0）: ルール・この列の作り方の窓の条件の木の字が、かっこ・つなぎ・届かない行を正しく描くか。
 - `ui-all-tmp-check.mjs`（版 3.135.0）: ui-all.mjs の本ごとの一時の置き場を、作り物の子で確かめる。
 - `xlsx-check.mjs`（版 3.21.0）: Excelを組む部品が、正しい .xlsx を書くか。
 

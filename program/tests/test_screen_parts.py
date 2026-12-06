@@ -13,6 +13,8 @@
   前は app を import する試験が同じ所を見ていた）。片割れの代用字は表の {"utf16": [単位]} の形にそろえて比べる
 - ルールで作る列（static/js/lotlist-rules.js の formulaOf。版 3.123.0）: 事例の表 rule_formula_cases.json の式が画面の作る式と同じで、
   その式の答えと一覧のセルの道（ルールの判定）の答えが、人が書いた答えと同じ（rule-formula-check.mjs。窓は cargo test --test rule_formula_cases）
+- ルール・この列の作り方の窓の条件の木の字（lotlist-rules.js の LotListRules._tree。版 3.146.0）: かっこの入れ子の上限・または で始まるかっこ・
+  届かない行・元の値の無い列・式の条件・字の逃がしを、窓の状態を持たない部品に事例で当てる（rule-tree-check.mjs）
 - 長期推移・設備の実力のグラフ（lotlist-pivot-charts.js の longModel・ltOpts・capPick）と積み上げを一時的に合計に（dashboard-panels.js の flatAnswer。版 3.136.0）:
   過去の年は月平均・今年は月ごと・途中の月は今年の月平均に入れない・率は Σ÷Σ・年度の始まり（longterm-check.mjs）
 - ui-all.mjs の本ごとの一時の置き場（版 3.135.0）: 作り物の子で、通れば消える・落ちれば残して道を言う・TPA_KEEP_WORK=1 は残す（ui-all-tmp-check.mjs）
@@ -103,6 +105,9 @@ class ScreenParts(unittest.TestCase):
 
     def test_rule_columns_give_the_same_values(self):
         self.run_tool("rule-formula-check.mjs")
+
+    def test_rule_tree_html(self):
+        self.run_tool("rule-tree-check.mjs")
 
     def test_long_term_and_capacity_charts(self):
         self.run_tool("longterm-check.mjs")

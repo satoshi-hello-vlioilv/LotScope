@@ -52,6 +52,57 @@ window.MasterJoin = (() => {
     return out.join("");
   }
 
+  /** 列の選び肢（cur が一覧に無ければ「（ありません）」を付けて残す。empty: 先頭の空の選び肢の字） */
+  const opt = (list, cur, empty) => `${empty != null ? `<option value=""${cur ? "" : " selected"}>${esc(empty)}</option>` : ""}`
+    + (list || []).map((c) => `<option${c === cur ? " selected" : ""}>${esc(c)}</option>`).join("")
+    + (cur && list && !list.includes(cur) ? `<option selected>${esc(cur)}（ありません）</option>` : "");
+  /** 1 件の結合の欄（相手 → 鍵 → 方式の 4 枚 → 持ってくる列 → 当たった数の帯の置き場）。
+      v: {self, targets〈選べる相手〉, can, dis〈書けないときの disabled〉, L〈この元が持つ列〉, rc〈相手の列の手がかり〉, other〈相手の名〉, n〈方式ごとに残る行の数〉} */
+  function itemHtml(j, i, v) {
+    const { self, targets, can, dis, L, rc, other, n } = v, R = rc && rc.list;
+    const keys = new Set(j.on.map((p) => p[1]));
+    const head = `<div class="jn-top"><label class="jn-with"><span class="jn-lab">相手</span><select data-jn-with${dis}>`
+      + `<option value=""${j.with ? "" : " selected"}>選んでください…</option>${targets.map((d) => `<option value="${esc(d.key)}"${d.key === j.with ? " selected" : ""}>${esc(d.name)}</option>`).join("")}</select></label>`
+      + (rc && rc.error ? `<span class="jn-msg">${esc(rc.error)}</span>` : "")
+      + (can ? `<button type="button" class="jn-del" data-jn-del title="この結合を外す（保存すると効きます）">外す</button>` : "") + "</div>";
+    if (!j.with) return `<div class="jn-item" data-jn-i="${i}">${head}</div>`;
+    const keyRows = j.on.map(([a, b], k) => `<div class="jn-k" data-jn-key="${k}"><span class="jn-side l">${esc(self.name)}</span>`
+      + `<select data-jn-l${dis}>${opt(L, a, "列を選ぶ…")}</select><b class="jn-eq" aria-label="が同じ">＝</b><span class="jn-side r">${esc(other)}</span>`
+      + `<select data-jn-r${dis}>${opt(R, b, "列を選ぶ…")}</select>`
+      + (can && j.on.length > 1 ? `<button type="button" class="jn-x" data-jn-delkey title="この鍵を外す" aria-label="この鍵を外す">×</button>` : "<span></span>") + "</div>").join("");
+    const cards = HOWS.map(([k, name, tip]) => `<button type="button" role="radio" aria-checked="${k === j.how}" data-jn-how="${k}"${dis}>`
+      + `${venn(k, 54)}<span><b>${name}</b><small>${k === "left" ? `${esc(self.name)}の行は全部残す` : k === "right" ? `${esc(other)}の行は全部残す` : tip}</small>`
+      + `<em>${n && n[k] != null ? `${n[k].toLocaleString()} 行` : "　"}</em></span></button>`).join("");
+    const bring = (R || []).filter((c) => !keys.has(c));
+    const chips = bring.map((c) => `<label class="jn-c"><input type="checkbox" data-jn-col="${esc(c)}"${!j.cols.length || j.cols.includes(c) ? " checked" : ""}${dis}>${esc(c)}</label>`).join("");
+    return `<div class="jn-item" data-jn-i="${i}">${head}
+        <div class="jn-keys"><span class="jn-lab">鍵（全部が同じ値の行を合わせる）</span>${keyRows}
+          ${can ? '<button type="button" class="jn-addk" data-jn-addkey>＋ 鍵を足す</button>' : ""}</div>
+        <div class="jn-hows"><span class="jn-lab">方式（どの行を残すか）<small>実線の円＝${esc(self.name)}・点線の円＝${esc(other)}・塗った所が残る行</small></span>
+          <div class="jn-cards" role="radiogroup" aria-label="結合の方式">${cards}</div></div>
+        <div class="jn-cols"><span class="jn-lab">持ってくる列</span>${chips || '<span class="jn-msg">列を読んでいます…</span>'}</div>
+        <div class="jn-res" data-jn-res aria-live="polite"></div></div>`;
+  }
+  /** 数えなかった設備の知らせ（作業実績の「試す」は設備ごとに組み、組めない設備は飛ばして、ほかの設備で数える。版 3.99.0）。
+      skipped: 答えの {failed, counted, total} */
+  function skipHtml(skipped) {
+    const f = skipped.failed || [];
+    if (!f.length) return "";
+    const names = (xs) => xs.slice(0, 4).map((x) => x.name).join("・") + (xs.length > 4 ? ` ほか ${xs.length - 4}` : "");
+    const join = f.filter((x) => x.kind === "join"), other = f.filter((x) => x.kind !== "join");
+    const out = [`<span>（${skipped.counted.toLocaleString()} / ${skipped.total.toLocaleString()} 台の設備で数えました）</span>`];
+    if (join.length) out.push(`<span class="ng" title="${esc(join.map((x) => `${x.name}: ${x.error}`).join("\n"))}">${join.length} 台は鍵の列が無く数えていません（${esc(names(join))}）</span>`);
+    if (other.length) out.push(`<span class="ng" title="${esc(other.map((x) => `${x.name}: ${x.error}`).join("\n"))}">${other.length} 台は読めず数えていません（${esc(names(other))}）</span>`);
+    return out.join("");
+  }
+  /** 欄の中の位置（フォーカスを描き直した後に戻す。結合の番号・鍵の番号・札の名と値で選ぶ字） */
+  const focusPath = (el) => {
+    const it = el.closest("[data-jn-i]"), k = el.closest("[data-jn-key]");
+    const attr = ["data-jn-with", "data-jn-l", "data-jn-r", "data-jn-how", "data-jn-col", "data-jn-addkey", "data-jn-add"].find((a) => el.hasAttribute(a));
+    if (!attr) return null;
+    const v = el.getAttribute(attr);
+    return `${it ? `[data-jn-i="${it.dataset.jnI}"] ` : ""}${k ? `[data-jn-key="${k.dataset.jnKey}"] ` : ""}[${attr}${v ? `="${CSS.escape(v)}"` : ""}]`;
+  };
   function mount(box, { self, sources, can, request, onChange = () => {} }) {
     // 結合した表（版 3.54.0）: 「この元」は元（self.base）の表。足す前の結合した表は key が空で、元に当てて試す
     const targets = sources.filter((d) => d.kind === "file" && d.key !== self.key && d.key !== self.base);
@@ -116,52 +167,14 @@ window.MasterJoin = (() => {
       else note = `✕ ${(r.data && r.data.error) || "数えられませんでした"}`;
       paintResults();
     }
-    const opt = (list, cur, empty) => `${empty != null ? `<option value=""${cur ? "" : " selected"}>${esc(empty)}</option>` : ""}`
-      + (list || []).map((c) => `<option${c === cur ? " selected" : ""}>${esc(c)}</option>`).join("")
-      + (cur && list && !list.includes(cur) ? `<option selected>${esc(cur)}（ありません）</option>` : "");
-    function itemHtml(j, i) {
-      const L = leftCols(i), rc = j.with ? columns(j.with) : null, R = rc && rc.list, other = j.with ? nameOf(j.with) : "相手";
-      const keys = new Set(j.on.map((p) => p[1]));
-      const head = `<div class="jn-top"><label class="jn-with"><span class="jn-lab">相手</span><select data-jn-with${dis}>`
-        + `<option value=""${j.with ? "" : " selected"}>選んでください…</option>${targets.map((d) => `<option value="${esc(d.key)}"${d.key === j.with ? " selected" : ""}>${esc(d.name)}</option>`).join("")}</select></label>`
-        + (rc && rc.error ? `<span class="jn-msg">${esc(rc.error)}</span>` : "")
-        + (can ? `<button type="button" class="jn-del" data-jn-del title="この結合を外す（保存すると効きます）">外す</button>` : "") + "</div>";
-      if (!j.with) return `<div class="jn-item" data-jn-i="${i}">${head}</div>`;
-      const keyRows = j.on.map(([a, b], k) => `<div class="jn-k" data-jn-key="${k}"><span class="jn-side l">${esc(self.name)}</span>`
-        + `<select data-jn-l${dis}>${opt(L, a, "列を選ぶ…")}</select><b class="jn-eq" aria-label="が同じ">＝</b><span class="jn-side r">${esc(other)}</span>`
-        + `<select data-jn-r${dis}>${opt(R, b, "列を選ぶ…")}</select>`
-        + (can && j.on.length > 1 ? `<button type="button" class="jn-x" data-jn-delkey title="この鍵を外す" aria-label="この鍵を外す">×</button>` : "<span></span>") + "</div>").join("");
-      const n = counts(stats[i]);
-      const cards = HOWS.map(([k, name, tip]) => `<button type="button" role="radio" aria-checked="${k === j.how}" data-jn-how="${k}"${dis}>`
-        + `${venn(k, 54)}<span><b>${name}</b><small>${k === "left" ? `${esc(self.name)}の行は全部残す` : k === "right" ? `${esc(other)}の行は全部残す` : tip}</small>`
-        + `<em>${n && n[k] != null ? `${n[k].toLocaleString()} 行` : "　"}</em></span></button>`).join("");
-      const bring = (R || []).filter((c) => !keys.has(c));
-      const chips = bring.map((c) => `<label class="jn-c"><input type="checkbox" data-jn-col="${esc(c)}"${!j.cols.length || j.cols.includes(c) ? " checked" : ""}${dis}>${esc(c)}</label>`).join("");
-      return `<div class="jn-item" data-jn-i="${i}">${head}
-        <div class="jn-keys"><span class="jn-lab">鍵（全部が同じ値の行を合わせる）</span>${keyRows}
-          ${can ? '<button type="button" class="jn-addk" data-jn-addkey>＋ 鍵を足す</button>' : ""}</div>
-        <div class="jn-hows"><span class="jn-lab">方式（どの行を残すか）<small>実線の円＝${esc(self.name)}・点線の円＝${esc(other)}・塗った所が残る行</small></span>
-          <div class="jn-cards" role="radiogroup" aria-label="結合の方式">${cards}</div></div>
-        <div class="jn-cols"><span class="jn-lab">持ってくる列</span>${chips || '<span class="jn-msg">列を読んでいます…</span>'}</div>
-        <div class="jn-res" data-jn-res aria-live="polite"></div></div>`;
-    }
-    /** 数えなかった設備の知らせ（作業実績の「試す」は設備ごとに組み、組めない設備は飛ばして、ほかの設備で数える。版 3.99.0） */
-    function skipHtml() {
-      const f = skipped.failed || [];
-      if (!f.length) return "";
-      const names = (xs) => xs.slice(0, 4).map((x) => x.name).join("・") + (xs.length > 4 ? ` ほか ${xs.length - 4}` : "");
-      const join = f.filter((x) => x.kind === "join"), other = f.filter((x) => x.kind !== "join");
-      const out = [`<span>（${skipped.counted.toLocaleString()} / ${skipped.total.toLocaleString()} 台の設備で数えました）</span>`];
-      if (join.length) out.push(`<span class="ng" title="${esc(join.map((x) => `${x.name}: ${x.error}`).join("\n"))}">${join.length} 台は鍵の列が無く数えていません（${esc(names(join))}）</span>`);
-      if (other.length) out.push(`<span class="ng" title="${esc(other.map((x) => `${x.name}: ${x.error}`).join("\n"))}">${other.length} 台は読めず数えていません（${esc(names(other))}）</span>`);
-      return out.join("");
-    }
+    /** 1 件の結合の欄へ渡す、いまの見え方（この元の列を先に読む。相手の列の読みは columns が始める） */
+    const itemView = (j, i) => ({ self, targets, can, dis, L: leftCols(i), rc: j.with ? columns(j.with) : null, other: j.with ? nameOf(j.with) : "相手", n: counts(stats[i]) });
     function paintResults() {
       items.forEach((j, i) => {
         const el = box.querySelector(`[data-jn-i="${i}"] [data-jn-res]`); if (!el) return;
         const st = stats[i];
         el.className = `jn-res${st ? "" : note.startsWith("✕") ? " is-ng" : " is-wait"}`;
-        el.innerHTML = st ? resultHtml(st, j.how, self.name, nameOf(j.with)) + skipHtml()
+        el.innerHTML = st ? resultHtml(st, j.how, self.name, nameOf(j.with)) + skipHtml(skipped)
           : !complete(j) ? "鍵の列を両方とも選ぶと、当たる行の数を出します。"
             : note === "wait" ? "数えています…" : esc(note || "数えています…");
         const n = counts(st);
@@ -171,19 +184,12 @@ window.MasterJoin = (() => {
     function paint() {
       const focus = document.activeElement && box.contains(document.activeElement) ? focusPath(document.activeElement) : null;
       box.innerHTML = `<div class="jn-h"><b>結合</b><small>ほかのデータ元の列を、鍵が同じ行から持ってきます（上から順に重ねます）</small></div>`
-        + items.map(itemHtml).join("")
+        + items.map((j, i) => itemHtml(j, i, itemView(j, i))).join("")
         + (can ? `<button type="button" class="pz-btn jn-add" data-jn-add${targets.length ? "" : ' disabled title="合わせられるデータ元がありません（データ元を足すと選べます）"'}>＋ 結合を足す${items.length ? "（この答えに、さらに重ねる）" : ""}</button>` : "")
         + (!items.length && !can ? '<p class="jn-msg">結合はありません。</p>' : "");
       paintResults();
       if (focus) { const el = box.querySelector(focus); if (el) el.focus(); }
     }
-    const focusPath = (el) => {
-      const it = el.closest("[data-jn-i]"), k = el.closest("[data-jn-key]");
-      const attr = ["data-jn-with", "data-jn-l", "data-jn-r", "data-jn-how", "data-jn-col", "data-jn-addkey", "data-jn-add"].find((a) => el.hasAttribute(a));
-      if (!attr) return null;
-      const v = el.getAttribute(attr);
-      return `${it ? `[data-jn-i="${it.dataset.jnI}"] ` : ""}${k ? `[data-jn-key="${k.dataset.jnKey}"] ` : ""}[${attr}${v ? `="${CSS.escape(v)}"` : ""}]`;
-    };
     /** 相手を選んだ: 名前の同じ列を鍵に入れておく（無ければ空の 1 行） */
     function suggest(j, i) {
       const L = leftCols(i), R = columns(j.with).list;

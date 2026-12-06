@@ -6,9 +6,8 @@
   "gate_forget": 9,
   "guard_direct": 1,
   "js_color": 243,
-  "long_fn_js": 5,
   "long_fn_rs": 12,
-  "long_line_js": 793,
+  "long_line_js": 791,
   "me_direct": 11,
   "route_match": 17,
   "test_dup": 325,
@@ -72,12 +71,6 @@
    "program/app/static/js/master-join.js": 7,
    "program/app/static/js/num-format.js": 16
   },
-  "long_fn_js": {
-   "program/app/static/js/explain3d.js": 1,
-   "program/app/static/js/lotlist-columns.js": 1,
-   "program/app/static/js/lotlist-pivot-charts.js": 2,
-   "program/app/static/js/master-join.js": 1
-  },
   "long_fn_rs": {
    "desktop/src/bundle.rs": 1,
    "desktop/src/calc.rs": 1,
@@ -102,7 +95,7 @@
    "program/app/static/js/dashboard-slicer.js": 17,
    "program/app/static/js/dashboard-style.js": 4,
    "program/app/static/js/dashboard.js": 44,
-   "program/app/static/js/explain3d.js": 8,
+   "program/app/static/js/explain3d.js": 6,
    "program/app/static/js/formula-builder.js": 4,
    "program/app/static/js/hardcopy.js": 1,
    "program/app/static/js/json-expand.js": 17,

@@ -405,6 +405,20 @@
       "mutations": "試験（test_screen_parts.py の Delegate）が、行の入れ替え（deCancel と deApply）・has と val の取り違え・同じ条件の行を足す、の 3 つで落ちる",
       "pixels": "書き換えの前と後の 198 の状態を TPA_UI_MASK=1 で撮り ui-diff --tol 0: 200 枚のうち 177 枚が同じ。違う 23 枚は、撮った時刻の字（05:25 と 05:36。変換表の履歴・データ元の一覧・保存した書式）・ダッシュボードの明細の案内（setTimeout で出る時機）・入力欄のカーソル（1px）で、組む所の画素の差は 0（画像を切り出して見た）",
       "count": "long_fn_js 7 → 5（bind と change の聞き手が 150 行を下回った）"
+    },
+    "5": {
+      "what": {
+        "explain3d.js#buildScene": "172 行 → 工程を並べる buildScene と、1 工程の placeStation → stationStrip（板とオフ）・stationMarks（汚れ）・stationCoil（コイル）・stationLabels（札）、工程のつなぎ linkStations。全工程で共通の縮尺は k、1 工程の途中の値は f で渡す（描く順は前と同じ）",
+        "lotlist-pivot-charts.js#trendChart": "162 行 → trendLayout（置き場）・trendSeries（系列）・trendScale（縦の目盛り）・trendAxes・trendMarks（棒・面・線）・trendTicks（横の目盛りと月の境目）・trendLabels（数値ラベル）。部品は描きの物 t だけを受ける",
+        "lotlist-pivot-charts.js#longChart": "160 行 → ltSeries・ltLayout・ltBars・ltGroups・ltAvgLines・ltValueLabels（描きの物 lt）",
+        "master-join.js#mount": "184 行 → 結合の欄の字（itemHtml〈いまの見え方 v を受ける〉・skipHtml・opt・focusPath）を部品の外へ。mount は状態と受け手だけ",
+        "lotlist-columns.js#bindPanel": "152 行 → 段ごとの bindPanelKeys・bindPanelTools・bindColList・bindPanelSave",
+        "lotlist-rules.js#makeEditor": "例外のまま 506 → 432 行。条件の木の字（operandParts・joinHtml・addButtons・itemsHtml・groupHtml・condHtml・readOf・hitStat・textHint・rowHtml）を、いまの見え方 v を受ける部品として外へ出し、LotListRules._tree に出した"
+      },
+      "cases": "rule-tree-check.mjs（32 事例。かっこの入れ子の上限・先頭と 2 つ目の または のかっこ・届かない行・元の値の無い列・式の条件・範囲・字の逃がし）。部品を 8 か所壊すと、どれも落ちる（最初は先頭のかっこの または の印を見逃したので事例を足した）",
+      "pixels": "割る前と後の 198 の状態を TPA_UI_MASK=1 で撮り ui-diff --tol 0: 違いは頭の版の札（撮影の間に版の番号を書いた）・撮った時刻の字・setTimeout の案内の時機・カーソルだけ。頭を除くと calc3d・columns 系・master-sources-joined・dash の長期推移と設備の実力・集計表のグラフの状態は画素が同じ",
+      "count": "long_fn_js 5 → 0（例外 makeEditor 1 本）。long_line_js 793 → 791",
+      "node": "longterm-check・pivot-model-check・rule-formula-check・delegate-check・js-names・js-check はどれも OK"
     }
   }
 }

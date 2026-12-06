@@ -220,6 +220,90 @@
   const formulaOf = (rows, { column = "", computed = false } = {}) => toFormula(rows, { column, ...(computed ? { self: "''" } : {}) });
   const grow = (el) => { el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight + 2, 160)}px`; };
 
+  /* ---- 条件の木を字に組む部品（版 3.146.0。makeEditor の中から出した: 窓の状態を持たず、いまの見え方 v を引数で受ける）。
+     v = {fx〈この列の作り方の窓か〉, hasSelf〈「この列」〈元の値〉があるか〉, columns〈選べる列〉, labelOf〈列の表示名〉, selfColumn, draft〈行の下書き〉, hits〈行ごとに当たった数〉}。
+     条件の場所は path＝"行.位置.位置…"（data-path で持つ）。評価関数 program/tools/rule-tree-check.mjs が node で、かっこ・つなぎ・届かない行の字を確かめる ---- */
+  function calcWhy(expr) { if (!String(expr || "").trim()) return "式を入れてください"; const c = F().check(expr); return c.ok ? "" : c.error; }
+  const exprOk = (which) => (which === "left" ? "使える式です（真なら当てはまる）" : "使える式です");
+  /** 条件の左・右の欄（種類の選び肢と中身） → {kindSel, detail, kind} */
+  function operandParts(v, side, which, path) {
+    const kind = (side && side.kind) || (which === "left" ? (v.hasSelf ? "self" : "column") : "value");
+    const at = `data-path="${path}" data-side="${which}"`;
+    const kinds = which === "left" ? [...(v.hasSelf ? [["self", "この列"]] : []), ["column", "他の列"], ["calc", "式"]] : [["value", "固定値"], ["column", "他の列"], ["calc", "式"]];
+    const kindSel = `<select class="lr-kind" ${at}>${kinds.map(([k, t]) => `<option value="${k}"${kind === k ? " selected" : ""}>${t}</option>`).join("")}</select>`;
+    let detail;
+    if (kind === "column") detail = `<select class="lr-col" ${at}>${v.columns.map((c) => `<option value="${esc(c)}"${side && side.column === c ? " selected" : ""}>${esc(v.labelOf(c))}</option>`).join("")}</select>`;
+    else if (kind === "value") detail = `<input type="text" class="lr-val" ${at} value="${esc((side && side.value) || "")}" placeholder="値" autocomplete="off">`;
+    else if (kind === "calc") {
+      const why = calcWhy(side && side.expr);
+      detail = `<div class="lr-exprbox"><textarea class="lr-val lr-expr" ${at} rows="1" spellcheck="false" placeholder="${which === "left" ? "例: extract([この列],'[0-9]+') > 100 and [区分] <> 'X'" : "extract([この列],'[0-9]+')"}">${esc((side && side.expr) || "")}</textarea>`
+        + `<small class="lr-expr-why${why ? " is-ng" : ""}">${esc(why || exprOk(which))}</small></div>`;
+    } else detail = `<span class="lr-self">${esc(v.labelOf(v.selfColumn))}</span>`;
+    return { kindSel, detail, kind };
+  }
+  /** 前とのつなぎ。行の先頭は「もし」、かっこの中の先頭は空き（かっこの枠が始まりを示す） */
+  function joinHtml(item, path, i, top) {
+    if (i === 0) return top ? '<span class="lr-conj">もし</span>' : '<span class="lr-conj lr-conj-first" aria-hidden="true"></span>';
+    const or = item.join === "or";
+    return `<select class="lr-join${or ? " is-or" : ""}" data-path="${path}" aria-label="前とのつなぎ" title="かつ＝前と両方当てはまるとき／または＝ここから別のまとまり（どれかのまとまりが当てはまればよい）">`
+      + `<option value="and"${or ? "" : " selected"}>かつ</option><option value="or"${or ? " selected" : ""}>または</option></select>`;
+  }
+  /** 条件を足すボタン（かっこは PAREN_MAX 段まで） */
+  const addButtons = (path, depth) => `<button type="button" class="lr-cond-add" data-path="${path}" data-join="and" title="前と両方当てはまるときだけ、にします">＋ かつ</button>`
+    + `<button type="button" class="lr-cond-add is-or" data-path="${path}" data-join="or" title="別のまとまりを足します。どれかのまとまりが当てはまればよい">＋ または</button>`
+    + (depth < PAREN_MAX ? `<button type="button" class="lr-cond-add is-paren" data-path="${path}" data-join="and" title="かっこを足します。かっこの中を先に決めます（例: A かつ（B または C））">＋ かっこ</button>` : "");
+  function itemsHtml(v, items, base, top) {
+    return (items || []).map((it, i) => { const p = `${base}.${i}`; return isGroup(it) ? groupHtml(v, it, p, i, top) : condHtml(v, it, p, i, top); }).join("");
+  }
+  function groupHtml(v, g, path, i, top) {
+    const d = depthOf(path), or = i > 0 && g.join === "or";
+    return `<div class="lr-group depth-${d}${or ? " is-or" : ""}" data-path="${path}">
+        <div class="lr-group-head">${joinHtml(g, path, i, top)}<span class="lr-paren" aria-hidden="true">（</span><span class="lr-group-cap">かっこ</span>
+          <small class="lr-group-note">中を先に決めます</small><span class="lc-sp"></span>
+          <button type="button" class="lr-unwrap" data-path="${path}" title="かっこだけを外します（中の条件は残ります）">かっこを外す</button>
+          <button type="button" class="lr-cond-del" data-path="${path}" title="かっこを中の条件ごと消す" aria-label="かっこを中の条件ごと消す">×</button></div>
+        <div class="lr-group-body">${itemsHtml(v, g.items, path, false)}</div>
+        <div class="lr-group-foot">${addButtons(path, d + 1)}<span class="lc-sp"></span><span class="lr-paren" aria-hidden="true">）</span></div></div>`;
+  }
+  function condHtml(v, cond, path, i, top) {
+    const L = operandParts(v, cond.left, "left", path), isFx = cond.op === "formula" && L.kind === "calc";
+    const right = NO_RIGHT.has(cond.op) ? "" : (() => {
+      const R = operandParts(v, cond.right, "right", path), R2 = cond.op === "between" ? operandParts(v, cond.right2, "right2", path) : null;
+      return `${R.kindSel}${R.detail}${R2 ? `<span class="lr-conj">〜</span>${R2.kindSel}${R2.detail}` : ""}`;
+    })();
+    const or = i > 0 && cond.join === "or";
+    return `<div class="lr-cond${isFx ? " is-fx" : ""}${or ? " is-or" : ""}">${joinHtml(cond, path, i, top)}${L.kindSel}${L.detail}`
+      + (isFx ? "" : `<select class="lr-op" data-path="${path}">${OPS.filter(([k]) => k !== "formula" || L.kind === "calc").map(([k, t]) => `<option value="${k}"${cond.op === k ? " selected" : ""}>${t}</option>`).join("")}</select><span class="lr-right">${right}</span>`)
+      + (depthOf(path) < PAREN_MAX ? `<button type="button" class="lr-wrap" data-path="${path}" title="この条件をかっこでくくります（かっこの中に条件を足せます）" aria-label="かっこでくくる">（ ）</button>` : "")
+      + `<button type="button" class="lr-cond-del" data-path="${path}" title="この条件を消す" aria-label="この条件を消す">×</button></div>`;
+  }
+  /** 読み方（ことばで1行）。明示のかっこは（ ）、かつ が先に結ぶ所は［ ］で示す（同じ段に かつ と または が混ざるときだけ） */
+  const readOf = (v, items) => readItems(items, sideWith(v.labelOf, v.labelOf(v.selfColumn)));
+  /** 行 ri に届くか・試したデータで何件当たったか → {dead, note} */
+  function hitStat(v, ri) {
+    if (v.draft.slice(0, ri).some(isDefaultRow)) return { dead: true, note: "この上に「どれにも当てはまらないとき」があるため、ここへは決して来ません" };
+    const n = v.hits[ri];
+    if (n == null) return { dead: false, note: "" };
+    return n > 0 ? { dead: false, note: `試したデータのうち ${n}件がこの行になりました` } : { dead: false, note: "試したデータでは1件も当たりませんでした（データ側に無いだけかもしれません）" };
+  }
+  /** 出す値の欄の案内。読み替え・元の列の作り方は空欄＝元の値のまま、計算列は空欄＝空欄 */
+  const textHint = (v) => (v.hasSelf ? "元の値のまま（=で始めると式）" : "空欄（=で始めると式。例: =[重量] / [板幅]）");
+  /** 1 行（順位・条件・読み方・出す値・当たった数） */
+  function rowHtml(v, row, ri) {
+    const def = isDefaultRow(row), st = hitStat(v, ri), fx = v.fx;
+    return `<div class="lr-row${def ? " lr-row-default" : ""}${st.dead ? " lr-row-dead" : ""}" data-row="${ri}">
+        <div class="lr-row-rank"><span class="lr-rank-no">${ri + 1}</span>
+          <button type="button" class="lr-up" data-row="${ri}" title="1つ上へ"${ri === 0 ? " disabled" : ""}>▲</button>
+          <button type="button" class="lr-down" data-row="${ri}" title="1つ下へ"${ri === v.draft.length - 1 ? " disabled" : ""}>▼</button></div>
+        <div class="lr-row-main"><div class="lr-row-conds">${def ? '<div class="lr-cond lr-cond-any"><span class="lr-conj">どれにも当てはまらないとき</span></div>' : itemsHtml(v, row.conditions, String(ri), true)}</div>
+          ${def || !(row.conditions || []).length ? "" : `<div class="lr-read" data-row="${ri}" title="［ ］は「かつ」が先に結ぶ所、（ ）はかっこです"><b>読み方</b><span class="lr-read-text">${esc(readOf(v, row.conditions))}</span></div>`}
+          <div class="lr-row-then"><span class="lr-conj">${fx ? "→ 値" : "→ 表示"}</span>
+            <input type="text" class="lr-text" data-row="${ri}" value="${esc(row.text || "")}" placeholder="${esc(textHint(v))}" autocomplete="off" spellcheck="false" title="空欄なら${v.hasSelf ? "元の値のまま" : "空欄"}。=で始めると式で作ります（例: =extract([この列],'[0-9]+') で数字の部分だけを出す）">
+            ${fx ? "" : `<select class="lr-color" data-row="${ri}" aria-label="色">${COLORS.map(([k, t]) => `<option value="${k}"${(row.color || "") === k ? " selected" : ""}>${t}</option>`).join("")}</select>`}
+            ${def ? "<span></span>" : addButtons(String(ri), 0)}
+            <button type="button" class="lr-row-del" data-row="${ri}" title="この行を消す" aria-label="この行を消す">×</button></div>
+          ${st.note ? `<div class="lr-row-stat${st.dead ? " is-dead" : ""}">${esc(st.note)}</div>` : ""}</div></div>`;
+  }
   function makeEditor(cfg) {
     const fx = cfg.kind === "formula";
     let panel = null, win = null, draft = null, mode = "raw", selfColumn = "", src = null, onDone = null, hits = [];
@@ -322,84 +406,8 @@
       if (isDefaultRow(row) && draft.some(isDefaultRow)) { note("「どれにも当てはまらないとき」は1つだけです（2つ目は上のものに遮られて、決して使われません）"); return; }
       draft.push(row); render();
     }
-    function calcWhy(expr) { if (!String(expr || "").trim()) return "式を入れてください"; const c = F().check(expr); return c.ok ? "" : c.error; }
-    const exprOk = (which) => (which === "left" ? "使える式です（真なら当てはまる）" : "使える式です");
-    function operandParts(side, which, path) {
-      const kind = (side && side.kind) || (which === "left" ? (hasSelf() ? "self" : "column") : "value");
-      const at = `data-path="${path}" data-side="${which}"`;
-      const kinds = which === "left" ? [...(hasSelf() ? [["self", "この列"]] : []), ["column", "他の列"], ["calc", "式"]] : [["value", "固定値"], ["column", "他の列"], ["calc", "式"]];
-      const kindSel = `<select class="lr-kind" ${at}>${kinds.map(([v, t]) => `<option value="${v}"${kind === v ? " selected" : ""}>${t}</option>`).join("")}</select>`;
-      let detail;
-      if (kind === "column") detail = `<select class="lr-col" ${at}>${srcColumns().map((c) => `<option value="${esc(c)}"${side && side.column === c ? " selected" : ""}>${esc(labelOf(c))}</option>`).join("")}</select>`;
-      else if (kind === "value") detail = `<input type="text" class="lr-val" ${at} value="${esc((side && side.value) || "")}" placeholder="値" autocomplete="off">`;
-      else if (kind === "calc") {
-        const why = calcWhy(side && side.expr);
-        detail = `<div class="lr-exprbox"><textarea class="lr-val lr-expr" ${at} rows="1" spellcheck="false" placeholder="${which === "left" ? "例: extract([この列],'[0-9]+') > 100 and [区分] <> 'X'" : "extract([この列],'[0-9]+')"}">${esc((side && side.expr) || "")}</textarea>`
-          + `<small class="lr-expr-why${why ? " is-ng" : ""}">${esc(why || exprOk(which))}</small></div>`;
-      } else detail = `<span class="lr-self">${esc(labelOf(selfColumn))}</span>`;
-      return { kindSel, detail, kind };
-    }
-    /* ---- 条件とかっこ（場所は path＝"行.位置.位置…"。data-path で持つ） ----
-       前とのつなぎ。行の先頭は「もし」、かっこの中の先頭は空き（かっこの枠が始まりを示す） */
-    function joinHtml(item, path, i, top) {
-      if (i === 0) return top ? '<span class="lr-conj">もし</span>' : '<span class="lr-conj lr-conj-first" aria-hidden="true"></span>';
-      const or = item.join === "or";
-      return `<select class="lr-join${or ? " is-or" : ""}" data-path="${path}" aria-label="前とのつなぎ" title="かつ＝前と両方当てはまるとき／または＝ここから別のまとまり（どれかのまとまりが当てはまればよい）">`
-        + `<option value="and"${or ? "" : " selected"}>かつ</option><option value="or"${or ? " selected" : ""}>または</option></select>`;
-    }
-    const addButtons = (path, depth) => `<button type="button" class="lr-cond-add" data-path="${path}" data-join="and" title="前と両方当てはまるときだけ、にします">＋ かつ</button>`
-      + `<button type="button" class="lr-cond-add is-or" data-path="${path}" data-join="or" title="別のまとまりを足します。どれかのまとまりが当てはまればよい">＋ または</button>`
-      + (depth < PAREN_MAX ? `<button type="button" class="lr-cond-add is-paren" data-path="${path}" data-join="and" title="かっこを足します。かっこの中を先に決めます（例: A かつ（B または C））">＋ かっこ</button>` : "");
-    function itemsHtml(items, base, top) {
-      return (items || []).map((it, i) => { const p = `${base}.${i}`; return isGroup(it) ? groupHtml(it, p, i, top) : condHtml(it, p, i, top); }).join("");
-    }
-    function groupHtml(g, path, i, top) {
-      const d = depthOf(path), or = i > 0 && g.join === "or";
-      return `<div class="lr-group depth-${d}${or ? " is-or" : ""}" data-path="${path}">
-        <div class="lr-group-head">${joinHtml(g, path, i, top)}<span class="lr-paren" aria-hidden="true">（</span><span class="lr-group-cap">かっこ</span>
-          <small class="lr-group-note">中を先に決めます</small><span class="lc-sp"></span>
-          <button type="button" class="lr-unwrap" data-path="${path}" title="かっこだけを外します（中の条件は残ります）">かっこを外す</button>
-          <button type="button" class="lr-cond-del" data-path="${path}" title="かっこを中の条件ごと消す" aria-label="かっこを中の条件ごと消す">×</button></div>
-        <div class="lr-group-body">${itemsHtml(g.items, path, false)}</div>
-        <div class="lr-group-foot">${addButtons(path, d + 1)}<span class="lc-sp"></span><span class="lr-paren" aria-hidden="true">）</span></div></div>`;
-    }
-    function condHtml(cond, path, i, top) {
-      const L = operandParts(cond.left, "left", path), isFx = cond.op === "formula" && L.kind === "calc";
-      const right = NO_RIGHT.has(cond.op) ? "" : (() => {
-        const R = operandParts(cond.right, "right", path), R2 = cond.op === "between" ? operandParts(cond.right2, "right2", path) : null;
-        return `${R.kindSel}${R.detail}${R2 ? `<span class="lr-conj">〜</span>${R2.kindSel}${R2.detail}` : ""}`;
-      })();
-      const or = i > 0 && cond.join === "or";
-      return `<div class="lr-cond${isFx ? " is-fx" : ""}${or ? " is-or" : ""}">${joinHtml(cond, path, i, top)}${L.kindSel}${L.detail}`
-        + (isFx ? "" : `<select class="lr-op" data-path="${path}">${OPS.filter(([v]) => v !== "formula" || L.kind === "calc").map(([v, t]) => `<option value="${v}"${cond.op === v ? " selected" : ""}>${t}</option>`).join("")}</select><span class="lr-right">${right}</span>`)
-        + (depthOf(path) < PAREN_MAX ? `<button type="button" class="lr-wrap" data-path="${path}" title="この条件をかっこでくくります（かっこの中に条件を足せます）" aria-label="かっこでくくる">（ ）</button>` : "")
-        + `<button type="button" class="lr-cond-del" data-path="${path}" title="この条件を消す" aria-label="この条件を消す">×</button></div>`;
-    }
-    /* 読み方（ことばで1行）。明示のかっこは（ ）、かつ が先に結ぶ所は［ ］で示す（同じ段に かつ と または が混ざるときだけ） */
-    const readOf = (items) => readItems(items, sideWith(labelOf, labelOf(selfColumn)));
-    function hitStat(ri) {
-      if (draft.slice(0, ri).some(isDefaultRow)) return { dead: true, note: "この上に「どれにも当てはまらないとき」があるため、ここへは決して来ません" };
-      const n = hits[ri];
-      if (n == null) return { dead: false, note: "" };
-      return n > 0 ? { dead: false, note: `試したデータのうち ${n}件がこの行になりました` } : { dead: false, note: "試したデータでは1件も当たりませんでした（データ側に無いだけかもしれません）" };
-    }
-    /* 出す値の欄の案内。読み替え・元の列の作り方は空欄＝元の値のまま、計算列は空欄＝空欄 */
-    const textHint = () => (hasSelf() ? "元の値のまま（=で始めると式）" : "空欄（=で始めると式。例: =[重量] / [板幅]）");
-    function rowHtml(row, ri) {
-      const def = isDefaultRow(row), st = hitStat(ri);
-      return `<div class="lr-row${def ? " lr-row-default" : ""}${st.dead ? " lr-row-dead" : ""}" data-row="${ri}">
-        <div class="lr-row-rank"><span class="lr-rank-no">${ri + 1}</span>
-          <button type="button" class="lr-up" data-row="${ri}" title="1つ上へ"${ri === 0 ? " disabled" : ""}>▲</button>
-          <button type="button" class="lr-down" data-row="${ri}" title="1つ下へ"${ri === draft.length - 1 ? " disabled" : ""}>▼</button></div>
-        <div class="lr-row-main"><div class="lr-row-conds">${def ? '<div class="lr-cond lr-cond-any"><span class="lr-conj">どれにも当てはまらないとき</span></div>' : itemsHtml(row.conditions, String(ri), true)}</div>
-          ${def || !(row.conditions || []).length ? "" : `<div class="lr-read" data-row="${ri}" title="［ ］は「かつ」が先に結ぶ所、（ ）はかっこです"><b>読み方</b><span class="lr-read-text">${esc(readOf(row.conditions))}</span></div>`}
-          <div class="lr-row-then"><span class="lr-conj">${fx ? "→ 値" : "→ 表示"}</span>
-            <input type="text" class="lr-text" data-row="${ri}" value="${esc(row.text || "")}" placeholder="${esc(textHint())}" autocomplete="off" spellcheck="false" title="空欄なら${hasSelf() ? "元の値のまま" : "空欄"}。=で始めると式で作ります（例: =extract([この列],'[0-9]+') で数字の部分だけを出す）">
-            ${fx ? "" : `<select class="lr-color" data-row="${ri}" aria-label="色">${COLORS.map(([v, t]) => `<option value="${v}"${(row.color || "") === v ? " selected" : ""}>${t}</option>`).join("")}</select>`}
-            ${def ? "<span></span>" : addButtons(String(ri), 0)}
-            <button type="button" class="lr-row-del" data-row="${ri}" title="この行を消す" aria-label="この行を消す">×</button></div>
-          ${st.note ? `<div class="lr-row-stat${st.dead ? " is-dead" : ""}">${esc(st.note)}</div>` : ""}</div></div>`;
-    }
+    /** 条件の木を字に組む部品（makeEditor の外の rowHtml など）へ渡す、いまの見え方 */
+    const treeView = () => ({ fx, hasSelf: hasSelf(), columns: srcColumns(), labelOf, selfColumn, draft, hits });
     /* 実データの先頭 12 件を、一覧のセルと同じ道で評価して数える（保存しないと試せない、にしない）。
        読み替え: この下書きのまま見え方を出す。作り方: いまの式（組み立てた式か書いた式）の結果を出す */
     function recount() {
@@ -436,7 +444,8 @@
       const box = q(".lr-rows"); if (!box) return;
       clearTimeout(tryTimer);
       const picked = recount();
-      box.innerHTML = draft.map(rowHtml).join("") || '<p class="lc-empty">「＋ 行を追加」から作ります。</p>';
+      const v = treeView();
+      box.innerHTML = draft.map((row, ri) => rowHtml(v, row, ri)).join("") || '<p class="lc-empty">「＋ 行を追加」から作ります。</p>';
       bind(box); renderTry(picked); renderFx();
       q('[data-act="default"]').disabled = draft.some(isDefaultRow);
     }
@@ -521,10 +530,11 @@
     function move(ri, d) { const to = ri + d; if (to < 0 || to >= draft.length) return; const [r] = draft.splice(ri, 1); draft.splice(to, 0, r); render(); }
     function refreshCounts() {
       const picked = recount();
-      qa(".lr-rows .lr-read[data-row]").forEach((el) => { const r = draft[+el.dataset.row]; if (r) $(".lr-read-text", el).textContent = readOf(r.conditions || []); });
+      const v = treeView();
+      qa(".lr-rows .lr-read[data-row]").forEach((el) => { const r = draft[+el.dataset.row]; if (r) $(".lr-read-text", el).textContent = readOf(v, r.conditions || []); });
       draft.forEach((_, ri) => {
         const el = q(`.lr-rows .lr-row[data-row="${ri}"]`); if (!el) return;
-        const st = hitStat(ri); el.classList.toggle("lr-row-dead", !!st.dead);
+        const st = hitStat(v, ri); el.classList.toggle("lr-row-dead", !!st.dead);
         let nt = $(".lr-row-stat", el);
         if (!st.note) { nt?.remove(); return; }
         if (!nt) { nt = document.createElement("div"); nt.className = "lr-row-stat"; $(".lr-row-main", el).append(nt); }
@@ -739,5 +749,6 @@
 
   window.LotListRules = { names, selfMode, match, textOf, compile: calcOf, SELF_KEY, raw, putRaw, formulaOf, rowsOf: get, readRow,
     open: ruleEditor.open, openFormula: fxEditor.open, closeFormula: fxEditor.close, formulaOpen: fxEditor.isOpen,
-    _toFormula: toFormula };   // 評価用
+    _toFormula: toFormula,   // 評価用
+    _tree: { rowHtml, condHtml, groupHtml, operandParts, hitStat } };   // 評価用（rule-tree-check.mjs）
 })();

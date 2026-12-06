@@ -463,156 +463,180 @@ function stripBody(parent, len, th, W, cx, sy, opacity) {
   box(parent, len, th, W, COLOR.strip, opacity, cx, sy);
   outlineBox(parent, len, th, W, cx, sy, 0, COLOR.stripEdge);
 }
+/* 移りの場面の部品: 横の条数・1 つ上流の工程・コイルの外の半径（mm。内径と全長と板厚から） */
+const hsOf = (p) => Math.max(1, +p.horizontal_split || 1);
+const prevOf = (p) => data.res.processes.find((x) => x.no === p.no - 1) || null;
+const outerR = (p) => { const r = p.inner_diameter_mm / 2; return Math.sqrt(r * r + Math.max(0, p.after_length_m) * p.thickness * 1000 / Math.PI); };
+/* 移りの場面: 工程を上流（左）→ 下流（右）へ置き（placeStation）、工程から次の工程へつなぐ（linkStations） */
 function buildScene() {
   const v = beginScene("transfer");
   if (!v) return;
-  const origin = data.origin;
-  const stepOf = new Map(origin.steps.map((s) => [s.no, s]));    // 仮の発生設備から下流の再現（サーバの値）
   const flow = data.stations;                                    // 上流 → 下流（発生前の工程も並べる）
-
-  // 幅・径は全工程で共通の縮尺。長さは工程ごと（下の kl）
-  const hsOf = (p) => Math.max(1, +p.horizontal_split || 1);
-  const prevOf = (p) => data.res.processes.find((x) => x.no === p.no - 1) || null;
-  const outerR = (p) => { const r = p.inner_diameter_mm / 2; return Math.sqrt(r * r + Math.max(0, p.after_length_m) * p.thickness * 1000 / Math.PI); };
-  const maxR = Math.max(...flow.map(outerR));
-  const kr = LAYOUT.coilR / maxR;
-  // 長さ・厚さ・幅も全工程で共通の縮尺（工程どうしで比べられる）。短い・薄い・細い工程が消えないよう累乗で縮める
-  const { lenOf, thOf, widOf } = stripScale(flow);
-  const cz = -(LAYOUT.depth + LAYOUT.rowGap);      // コイルの列（奥）。板の列は z = 0（手前）
-
+  // k: 全工程で共通の縮尺（工程どうしで比べられる）。長さ・厚さ・幅は短い・薄い・細い工程が消えないよう累乗で縮める（工程の中の長さは工程ごと）
+  const k = {
+    stepOf: new Map(data.origin.steps.map((s) => [s.no, s])),   // 仮の発生設備から下流の再現（サーバの値）
+    kr: LAYOUT.coilR / Math.max(...flow.map(outerR)),          // 径
+    cz: -(LAYOUT.depth + LAYOUT.rowGap),                        // コイルの列（奥）。板の列は z = 0（手前）
+    ...stripScale(flow),                                        // lenOf・thOf・widOf
+  };
   let cursor = 0;
-  const placed = [];
-  flow.forEach((p) => {
-    const st = new THREE.Group(), detail = new THREE.Group();
-    v.group.add(st); st.add(detail);
-    const s = stepOf.get(p.no) || null;              // null = 仮の発生設備より上流（発生前）
-    const before = !s, prev = prevOf(p), hs = hsOf(p);
-    const isFound = p.equipment_flag === 2, isOrigin = p.no === origin.no;
-
-    // ---- 手前: 展開した板（頭 → 尾 を左 → 右）。オフは頭側に前オフ・尾側に後オフ。その外に前工程までのオフ（淡く）
-    const offH = p.total_off_front_m || 0, offT = p.total_off_back_m || 0;
-    const len = lenOf(p);
-    const kl = len / Math.max(p.after_length_m, 1);              // 工程の中の位置は実寸の比
-    const lenOff = (m) => (m > 0 ? Math.max(m * kl, LAYOUT.minMark) : 0);
-    const past = earlierOffs(p, data.res.processes);
-    const pastLen = (g) => Math.max(g.frac * len, LAYOUT.minMark);     // その工程の全長に対する割合
-    const pastH = past.head.reduce((a, g) => a + pastLen(g), 0), pastT = past.tail.reduce((a, g) => a + pastLen(g), 0);
-    const sx = cursor + pastH + lenOff(offH);
-    const W = widOf(p.width);
-    const th = thOf(p), sy = FLOOR + th / 2;
-    stripBody(st, len, th, W, sx + len / 2, sy, before ? 0.5 : 1);
-    const slitW = hs > 1 ? widOf(p.width * hs) : W;
-    if (hs > 1) box(st, len, th * 0.5, slitW, COLOR.strip, 0.35, sx + len / 2, sy - th * 0.3);
-    const half = Math.max(slitW, W) / 2;
-    // この工程のオフ（板と同じ厚さ・淡い色・点線）
-    if (offH > 0) offStrip(st, lenOff(offH), th, half * 2, sx - lenOff(offH) / 2, sy, 0, COLOR.lengthOff, COLOR.lengthOffEdge);
-    if (offT > 0) offStrip(st, lenOff(offT), th, half * 2, sx + len + lenOff(offT) / 2, sy, 0, COLOR.lengthOff, COLOR.lengthOffEdge);
-    const edgeMm = s ? s.edge_trim_mm : (prev ? Math.max(0, (prev.width - p.width * hs) / 2) : 0);
-    let zOut = half;                                                   // いちばん外の両エッジのオフの外側
-    if (edgeMm > 0) {
-      // 見かけのエッジのオフ＝（入ってきた幅の見かけ − 残った幅の見かけ）÷ 2（幅と同じ縮尺）
-      const e = Math.max((widOf(p.width * hs + 2 * edgeMm) - slitW) / 2, LAYOUT.minEdge), full = len + lenOff(offH) + lenOff(offT);
-      [-1, 1].forEach((k) => offStrip(st, full, th, e, sx - lenOff(offH) + full / 2, sy, k * (half + e / 2), COLOR.edgeOff, COLOR.edgeOffEdge));
-      zOut += e;
-    }
-    // 前工程までのオフ（さらに外側・さらに淡く）: 丈は頭側・尾側の先へ新しい工程から順に、幅はその工程の板の幅で
-    let xh = sx - lenOff(offH), xt = sx + len + lenOff(offT);
-    past.head.forEach((g) => { const l = pastLen(g); offStrip(st, l, th, widOf(g.k.width * Math.max(1, +g.k.horizontal_split || 1)), xh - l / 2, sy, 0, COLOR.lengthOff, COLOR.lengthOffEdge, true); xh -= l; });
-    past.tail.forEach((g) => { const l = pastLen(g); offStrip(st, l, th, widOf(g.k.width * Math.max(1, +g.k.horizontal_split || 1)), xt + l / 2, sy, 0, COLOR.lengthOff, COLOR.lengthOffEdge, true); xt += l; });
-    past.edge.forEach((g) => {
-      const e = Math.max((widOf(g.w + 2 * g.mm) - widOf(g.w)) / 2, LAYOUT.minEdge), full = xt - xh;
-      [-1, 1].forEach((k) => offStrip(st, full, th, e, xh + full / 2, sy, k * (zOut + e / 2), COLOR.edgeOff, COLOR.edgeOffEdge, true));
-      zOut += e;
-    });
-
-    // 汚れ 2 か所: 位置は「頭から」（A 側の端が頭か尾かは工程ごとに入れ替わる＝板の上で左右に移る）
-    let pairMid = null;
-    if (s) {
-      const clampX = (m) => sx + Math.min(Math.max(m, 0), p.after_length_m) * kl;
-      const x1 = clampX(s.marks[0].from_head_m);
-      const sign = Math.sign(s.marks[1].from_head_m - s.marks[0].from_head_m) || 1;
-      let gapX = Math.min(LAYOUT.pairBase * s.ratio_to_origin, len * 0.45);
-      let x2 = x1 + sign * gapX;
-      if (x2 < sx || x2 > sx + len) x2 = x1 - sign * gapX;       // 板の外に出るなら反対側へ（見かけだけ）
-      [x1, x2].forEach((x) => defectLine(st, x, sy + th * 0.9, half * 2 + 0.12));
-      const yb = FLOOR + 0.2;
-      dimension(st, Math.min(x1, x2), Math.max(x1, x2), yb, isOrigin ? COLOR.arrow : COLOR.defect);
-      pairMid = new THREE.Vector3((x1 + x2) / 2, yb, 0);
-      label(isOrigin ? `発生: 1 周 ${fmt(s.spacing_m, 3)} m` : isFound ? `ラップ長さ（予測）${fmt(s.spacing_m, 3)} m` : `間隔 ${fmt(s.spacing_m, 3)} m（×${fmt(s.ratio_to_origin, 2)}）`,
-        "red pair", new THREE.Vector3((x1 + x2) / 2, yb + 0.28, 0), st);
-      label(`A 側＝${s.a_end}・頭から ${fmt(s.marks[0].from_head_m, 1)} m`, "muted key", new THREE.Vector3(x1, FLOOR + 0.02, half + 0.55), detail);
-    } else {
-      label(`発生前`, "muted", new THREE.Vector3(sx + len / 2, FLOOR + 0.15, 0), st);
-    }
-
-    // ---- 奥: コイル（アイ・トゥ・ウォール）。頭が内側。汚れは肉厚の位置（内径からの厚み）に置く
-    const rIn = p.inner_diameter_mm / 2 * kr;
-    const rOut = Math.max(outerR(p) * kr, rIn + 0.04);
-    const D = W;                                         // コイルの奥行き＝板の幅（同じ縮尺）
-    const cx = sx + len / 2, cy = FLOOR + rOut;
-    const wind = windingOf(p);
-    const { zf, tail } = drawCoil(st, { cx, cy, cz, rIn, rOut, D, dim: before, wind, th });
-    const coilTop = tail ? Math.max(tail.topY, cy + rOut) : cy + rOut;     // 上巻きの浮いたテールと札を重ねない
-    if (s) {
-      const rAt = (mm) => Math.min(rIn + Math.max(mm, 0) * kr, rOut);
-      const r1 = rAt(s.marks[0].wall_mm);
-      const up = Math.PI / 2;
-      glowDot(st, new THREE.Vector3(cx, cy + r1, cz), isOrigin ? 0.06 : 0.05);    // 汚れのある肉厚の位置
-      if (isOrigin) {
-        // 仮の発生設備だけ: 汚れのある巻きと、そこから 1 周して 1 巻き外側へ写る矢印・写った先
-        const r2 = Math.max(rAt(s.marks[1].wall_mm), r1 + 0.05);
-        const ring = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(arcPoints(new THREE.Vector3(cx, cy, cz), r1, 0, Math.PI * 2, 96).slice(0, 96)),
-          new THREE.LineBasicMaterial({ color: COLOR.defect, transparent: true, opacity: 0.35 }));
-        st.add(ring);
-        glowDot(st, new THREE.Vector3(cx, cy + r2, cz), 0.045);
-        arrowAlong(st, arcPoints(new THREE.Vector3(cx, cy, cz), (r1 + r2) / 2, up - 0.1, -(Math.PI * 2 - 0.3), 80), COLOR.arrow, 0.018);
-        label(`肉厚 ${fmt(s.marks[0].wall_mm, 1)} mm で混入 → 1 周 ${fmt(s.spacing_m, 3)} m で写る`, "red end",   // コイルの左の外へ伸ばす
-          new THREE.Vector3(cx - rOut - 1.25, cy + rOut * 0.35, zf), st);
-      } else {
-        // 以降の設備: 圧延・巻き替えで「1 周」の関係は崩れる。汚れのある肉厚の位置に 1 点だけ
-        label(`汚れの肉厚 ${fmt(s.marks[0].wall_mm, 1)} mm`, "muted end", new THREE.Vector3(cx - rOut - 0.8, cy + rOut * 0.35, zf), detail);
-      }
-    }
-    arrowAlong(detail, [new THREE.Vector3(cx + rOut * 0.6, FLOOR + 0.04, zf), new THREE.Vector3(cx + rOut * 0.9, FLOOR + 0.12, (zf - half) / 2),
-      new THREE.Vector3(cx + rOut * 1.1, FLOOR + 0.05, -half - 0.05)], COLOR.spiral, 0.01);
-    label(`展開`, "muted", new THREE.Vector3(cx + rOut * 1.25, FLOOR + 0.1, (zf - half) / 2), detail);
-
-    // ---- 札
-    const role = isOrigin ? "（仮の発生）" : isFound ? "（発見）" : "";
-    const title = label(`${p.no} ${p.equipment}${role}`, "title" + (isOrigin ? " origin" : isFound ? " found" : before ? " before" : ""),
-      new THREE.Vector3(cx, coilTop + 0.28, cz), st);
-    label(`内径 ${fmt(p.inner_diameter_mm, 0)}／外径 ${fmt(outerR(p) * 2, 0)} mm・内側が頭`, `muted key ${(wind ? wind.side : 1) > 0 ? "end" : "start"}`,   // コイルの外側へ伸ばす（コイルに被せない）
-      new THREE.Vector3(cx - (wind ? wind.side : 1) * (rOut + 1.3), cy - rOut * 0.55, cz), detail);   // テールと反対の横（下流）
-    if (wind) {
-      // 札はテールの最後端（上流の側の中心の高さ）の外。先端には「尾」、その外に向きの説明
-      const tip = tail.tip;
-      label("尾", "muted tip", new THREE.Vector3(tip.x + wind.side * 0.14, tip.y + wind.tipUp * 0.12, cz + D / 2), st);
-      label(`テール: ${wind.top ? "上" : "下"}巻き・${wind.top ? "上" : "下"}から${wind.side > 0 ? "右" : "左"}（上流）へ・先は${wind.tipUp > 0 ? "上" : "下"}向き`, "muted",
-        new THREE.Vector3(tip.x + wind.side * 1.1, cy - rOut - 0.1, cz), detail);   // コイルの下の高さ（汚れの肉厚の札は中心より上）
-    } else {
-      label(`巻取方向の登録なし（テールは描きません）`, "muted", new THREE.Vector3(cx, FLOOR + 0.05, cz - D / 2 - 0.3), detail);
-    }
-    const zNear = zOut + 0.3;
-    label(`頭`, "muted", new THREE.Vector3(sx, FLOOR, zNear), detail);
-    label(`尾`, "muted", new THREE.Vector3(sx + len, FLOOR, zNear), detail);
-    label(`全長 ${fmt(p.after_length_m, 0)} m ・ 板厚 ${fmt(p.thickness, 3)} mm ・ 幅 ${fmt(p.width, p.width < 100 ? 2 : 1)} mm${hs > 1 ? ` × ${hs} 条` : ""}`, "",
-      new THREE.Vector3(sx + len * 0.33, FLOOR, zNear + 0.3), detail);
-    if (edgeMm > 0) label(`両エッジのオフ 各 ${fmt(edgeMm, 1)} mm`, "edge", new THREE.Vector3(sx + len * 0.78, FLOOR, zNear + 0.3), detail);
-    if (offH > 0) label(`前オフ ${fmt(offH, 1)} m`, "off", new THREE.Vector3(sx - lenOff(offH) / 2, FLOOR + 0.35, 0), detail);
-    if (offT > 0) label(`後オフ ${fmt(offT, 1)} m${p.off_back_source === "auto" ? "（エンドバック・自動）" : ""}`, "off",
-      new THREE.Vector3(sx + len + lenOff(offT) / 2, FLOOR + 0.35, 0), detail);
-    const pastLenText = (g) => `${g.k.no} ${g.k.equipment} ${g.what} ${fmt(g.m, 1)} m`;
-    if (past.head.length) label(pastOffText("頭側", past.head, pastLenText), "off past", new THREE.Vector3((xh + sx - lenOff(offH)) / 2, FLOOR + 0.8, 0), detail);
-    if (past.tail.length) label(pastOffText("尾側", past.tail, pastLenText), "off past", new THREE.Vector3((sx + len + lenOff(offT) + xt) / 2, FLOOR + 0.8, 0), detail);
-    if (past.edge.length) label(pastOffText("両エッジ", past.edge, (g) => `${g.k.no} ${g.k.equipment} 各 ${fmt(g.mm, 1)} mm`), "edge past",
-      new THREE.Vector3(sx + len * 0.78, FLOOR, zNear + 0.6), detail);
-
-    const xEnd = xt;
-    placed.push({ p, s, st, detail, title, x0: cursor, x1: xEnd, cx, cy, rOut, pairMid });
-    cursor = xEnd + LAYOUT.gap;
+  const placed = flow.map((p) => {
+    const a = placeStation(v, k, p, cursor);
+    cursor = a.x1 + LAYOUT.gap;
+    return a;
   });
-
-  // ---- 工程から次の工程へ: 巻き替え（頭⇄尾）と板厚・丈の倍率。汚れの広がりは破線
+  linkStations(v, placed, k.cz);
+  finishScene(v, placed, cursor, { gridZ: k.cz / 2, coilZ: k.cz, flat: false });
+}
+/* 1 つの工程: 手前の展開した板とオフ（stationStrip）→ 汚れ（stationMarks）→ 奥のコイル（stationCoil）→ 札（stationLabels）の順に描く。
+   f はこの工程の描きの途中の値（板の位置と大きさ）。戻り値はカメラが寄る先と、次の工程へつなぐ位置 */
+function placeStation(v, k, p, cursor) {
+  const st = new THREE.Group(), detail = new THREE.Group();
+  v.group.add(st); st.add(detail);
+  const s = k.stepOf.get(p.no) || null;              // null = 仮の発生設備より上流（発生前）
+  const f = { p, s, st, detail, before: !s, hs: hsOf(p), isFound: p.equipment_flag === 2, isOrigin: p.no === data.origin.no };
+  stationStrip(f, k, cursor);
+  const pairMid = stationMarks(f);
+  const coil = stationCoil(f, k);
+  const title = stationLabels(f, coil);
+  return { p, s, st, detail, title, x0: cursor, x1: f.xt, cx: coil.cx, cy: coil.cy, rOut: coil.rOut, pairMid };
+}
+/* 手前: 展開した板（頭 → 尾 を左 → 右）。オフは頭側に前オフ・尾側に後オフ。その外に前工程までのオフ（淡く）。
+   板の位置と大きさを f に足す（sx: 板の頭・xh / xt: いちばん外のオフの頭側／尾側の端・zOut: いちばん外の両エッジのオフの外側） */
+function stationStrip(f, k, cursor) {
+  const { p, s, st, hs } = f, { lenOf, thOf, widOf } = k;
+  const prev = prevOf(p);
+  const offH = p.total_off_front_m || 0, offT = p.total_off_back_m || 0;
+  const len = lenOf(p);
+  const kl = len / Math.max(p.after_length_m, 1);              // 工程の中の位置は実寸の比
+  const lenOff = (m) => (m > 0 ? Math.max(m * kl, LAYOUT.minMark) : 0);
+  const past = earlierOffs(p, data.res.processes);
+  const pastLen = (g) => Math.max(g.frac * len, LAYOUT.minMark);     // その工程の全長に対する割合
+  const pastH = past.head.reduce((a, g) => a + pastLen(g), 0);
+  const sx = cursor + pastH + lenOff(offH);
+  const W = widOf(p.width);
+  const th = thOf(p), sy = FLOOR + th / 2;
+  stripBody(st, len, th, W, sx + len / 2, sy, f.before ? 0.5 : 1);
+  const slitW = hs > 1 ? widOf(p.width * hs) : W;
+  if (hs > 1) box(st, len, th * 0.5, slitW, COLOR.strip, 0.35, sx + len / 2, sy - th * 0.3);
+  const half = Math.max(slitW, W) / 2;
+  // この工程のオフ（板と同じ厚さ・淡い色・点線）
+  if (offH > 0) offStrip(st, lenOff(offH), th, half * 2, sx - lenOff(offH) / 2, sy, 0, COLOR.lengthOff, COLOR.lengthOffEdge);
+  if (offT > 0) offStrip(st, lenOff(offT), th, half * 2, sx + len + lenOff(offT) / 2, sy, 0, COLOR.lengthOff, COLOR.lengthOffEdge);
+  const edgeMm = s ? s.edge_trim_mm : (prev ? Math.max(0, (prev.width - p.width * hs) / 2) : 0);
+  let zOut = half;
+  if (edgeMm > 0) {
+    // 見かけのエッジのオフ＝（入ってきた幅の見かけ − 残った幅の見かけ）÷ 2（幅と同じ縮尺）
+    const e = Math.max((widOf(p.width * hs + 2 * edgeMm) - slitW) / 2, LAYOUT.minEdge), full = len + lenOff(offH) + lenOff(offT);
+    [-1, 1].forEach((z) => offStrip(st, full, th, e, sx - lenOff(offH) + full / 2, sy, z * (half + e / 2), COLOR.edgeOff, COLOR.edgeOffEdge));
+    zOut += e;
+  }
+  // 前工程までのオフ（さらに外側・さらに淡く）: 丈は頭側・尾側の先へ新しい工程から順に、幅はその工程の板の幅で
+  let xh = sx - lenOff(offH), xt = sx + len + lenOff(offT);
+  const pastW = (g) => widOf(g.k.width * hsOf(g.k));
+  past.head.forEach((g) => { const l = pastLen(g); offStrip(st, l, th, pastW(g), xh - l / 2, sy, 0, COLOR.lengthOff, COLOR.lengthOffEdge, true); xh -= l; });
+  past.tail.forEach((g) => { const l = pastLen(g); offStrip(st, l, th, pastW(g), xt + l / 2, sy, 0, COLOR.lengthOff, COLOR.lengthOffEdge, true); xt += l; });
+  past.edge.forEach((g) => {
+    const e = Math.max((widOf(g.w + 2 * g.mm) - widOf(g.w)) / 2, LAYOUT.minEdge), full = xt - xh;
+    [-1, 1].forEach((z) => offStrip(st, full, th, e, xh + full / 2, sy, z * (zOut + e / 2), COLOR.edgeOff, COLOR.edgeOffEdge, true));
+    zOut += e;
+  });
+  Object.assign(f, { offH, offT, len, kl, lenOff, past, sx, W, th, sy, half, edgeMm, zOut, xh, xt });
+}
+/* 汚れ 2 か所: 位置は「頭から」（A 側の端が頭か尾かは工程ごとに入れ替わる＝板の上で左右に移る）。
+   戻り値は 2 か所の中ほど（汚れの広がりの破線がつなぐ。発生前は null） */
+function stationMarks(f) {
+  const { p, s, st, detail, sx, len, kl, sy, th, half, isOrigin, isFound } = f;
+  if (!s) {
+    label(`発生前`, "muted", new THREE.Vector3(sx + len / 2, FLOOR + 0.15, 0), st);
+    return null;
+  }
+  const clampX = (m) => sx + Math.min(Math.max(m, 0), p.after_length_m) * kl;
+  const x1 = clampX(s.marks[0].from_head_m);
+  const sign = Math.sign(s.marks[1].from_head_m - s.marks[0].from_head_m) || 1;
+  const gapX = Math.min(LAYOUT.pairBase * s.ratio_to_origin, len * 0.45);
+  let x2 = x1 + sign * gapX;
+  if (x2 < sx || x2 > sx + len) x2 = x1 - sign * gapX;       // 板の外に出るなら反対側へ（見かけだけ）
+  [x1, x2].forEach((x) => defectLine(st, x, sy + th * 0.9, half * 2 + 0.12));
+  const yb = FLOOR + 0.2;
+  dimension(st, Math.min(x1, x2), Math.max(x1, x2), yb, isOrigin ? COLOR.arrow : COLOR.defect);
+  const pairMid = new THREE.Vector3((x1 + x2) / 2, yb, 0);
+  label(isOrigin ? `発生: 1 周 ${fmt(s.spacing_m, 3)} m` : isFound ? `ラップ長さ（予測）${fmt(s.spacing_m, 3)} m` : `間隔 ${fmt(s.spacing_m, 3)} m（×${fmt(s.ratio_to_origin, 2)}）`,
+    "red pair", new THREE.Vector3((x1 + x2) / 2, yb + 0.28, 0), st);
+  label(`A 側＝${s.a_end}・頭から ${fmt(s.marks[0].from_head_m, 1)} m`, "muted key", new THREE.Vector3(x1, FLOOR + 0.02, half + 0.55), detail);
+  return pairMid;
+}
+/* 奥: コイル（アイ・トゥ・ウォール）。頭が内側。汚れは肉厚の位置（内径からの厚み）に置く。コイルの奥行き＝板の幅（同じ縮尺）。
+   戻り値はコイルの位置と大きさ（札が使う） */
+function stationCoil(f, k) {
+  const { p, s, st, detail, W: D, sx, len, th, half, isOrigin } = f, { kr, cz } = k;
+  const rIn = p.inner_diameter_mm / 2 * kr;
+  const rOut = Math.max(outerR(p) * kr, rIn + 0.04);
+  const cx = sx + len / 2, cy = FLOOR + rOut;
+  const wind = windingOf(p);
+  const { zf, tail } = drawCoil(st, { cx, cy, cz, rIn, rOut, D, dim: f.before, wind, th });
+  const coilTop = tail ? Math.max(tail.topY, cy + rOut) : cy + rOut;     // 上巻きの浮いたテールと札を重ねない
+  if (s) {
+    const rAt = (mm) => Math.min(rIn + Math.max(mm, 0) * kr, rOut);
+    const r1 = rAt(s.marks[0].wall_mm);
+    const up = Math.PI / 2;
+    glowDot(st, new THREE.Vector3(cx, cy + r1, cz), isOrigin ? 0.06 : 0.05);    // 汚れのある肉厚の位置
+    if (isOrigin) {
+      // 仮の発生設備だけ: 汚れのある巻きと、そこから 1 周して 1 巻き外側へ写る矢印・写った先
+      const r2 = Math.max(rAt(s.marks[1].wall_mm), r1 + 0.05);
+      const ring = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(arcPoints(new THREE.Vector3(cx, cy, cz), r1, 0, Math.PI * 2, 96).slice(0, 96)),
+        new THREE.LineBasicMaterial({ color: COLOR.defect, transparent: true, opacity: 0.35 }));
+      st.add(ring);
+      glowDot(st, new THREE.Vector3(cx, cy + r2, cz), 0.045);
+      arrowAlong(st, arcPoints(new THREE.Vector3(cx, cy, cz), (r1 + r2) / 2, up - 0.1, -(Math.PI * 2 - 0.3), 80), COLOR.arrow, 0.018);
+      label(`肉厚 ${fmt(s.marks[0].wall_mm, 1)} mm で混入 → 1 周 ${fmt(s.spacing_m, 3)} m で写る`, "red end",   // コイルの左の外へ伸ばす
+        new THREE.Vector3(cx - rOut - 1.25, cy + rOut * 0.35, zf), st);
+    } else {
+      // 以降の設備: 圧延・巻き替えで「1 周」の関係は崩れる。汚れのある肉厚の位置に 1 点だけ
+      label(`汚れの肉厚 ${fmt(s.marks[0].wall_mm, 1)} mm`, "muted end", new THREE.Vector3(cx - rOut - 0.8, cy + rOut * 0.35, zf), detail);
+    }
+  }
+  arrowAlong(detail, [new THREE.Vector3(cx + rOut * 0.6, FLOOR + 0.04, zf), new THREE.Vector3(cx + rOut * 0.9, FLOOR + 0.12, (zf - half) / 2),
+    new THREE.Vector3(cx + rOut * 1.1, FLOOR + 0.05, -half - 0.05)], COLOR.spiral, 0.01);
+  label(`展開`, "muted", new THREE.Vector3(cx + rOut * 1.25, FLOOR + 0.1, (zf - half) / 2), detail);
+  return { cx, cy, cz, rOut, D, wind, tail, coilTop };
+}
+/* 札: 工程の名・内径／外径・テール・頭と尾・全長と板厚と幅・オフ。戻り値は工程の名の札（見る工程で強める） */
+function stationLabels(f, c) {
+  const { p, st, detail, before, isOrigin, isFound, hs, sx, len, zOut, edgeMm, offH, offT, lenOff, past, xh, xt } = f;
+  const { cx, cy, cz, rOut, D, wind, tail, coilTop } = c;
+  const role = isOrigin ? "（仮の発生）" : isFound ? "（発見）" : "";
+  const title = label(`${p.no} ${p.equipment}${role}`, "title" + (isOrigin ? " origin" : isFound ? " found" : before ? " before" : ""),
+    new THREE.Vector3(cx, coilTop + 0.28, cz), st);
+  label(`内径 ${fmt(p.inner_diameter_mm, 0)}／外径 ${fmt(outerR(p) * 2, 0)} mm・内側が頭`, `muted key ${(wind ? wind.side : 1) > 0 ? "end" : "start"}`,   // コイルの外側へ伸ばす（コイルに被せない）
+    new THREE.Vector3(cx - (wind ? wind.side : 1) * (rOut + 1.3), cy - rOut * 0.55, cz), detail);   // テールと反対の横（下流）
+  if (wind) {
+    // 札はテールの最後端（上流の側の中心の高さ）の外。先端には「尾」、その外に向きの説明
+    const tip = tail.tip;
+    label("尾", "muted tip", new THREE.Vector3(tip.x + wind.side * 0.14, tip.y + wind.tipUp * 0.12, cz + D / 2), st);
+    label(`テール: ${wind.top ? "上" : "下"}巻き・${wind.top ? "上" : "下"}から${wind.side > 0 ? "右" : "左"}（上流）へ・先は${wind.tipUp > 0 ? "上" : "下"}向き`, "muted",
+      new THREE.Vector3(tip.x + wind.side * 1.1, cy - rOut - 0.1, cz), detail);   // コイルの下の高さ（汚れの肉厚の札は中心より上）
+  } else {
+    label(`巻取方向の登録なし（テールは描きません）`, "muted", new THREE.Vector3(cx, FLOOR + 0.05, cz - D / 2 - 0.3), detail);
+  }
+  const zNear = zOut + 0.3;
+  label(`頭`, "muted", new THREE.Vector3(sx, FLOOR, zNear), detail);
+  label(`尾`, "muted", new THREE.Vector3(sx + len, FLOOR, zNear), detail);
+  label(`全長 ${fmt(p.after_length_m, 0)} m ・ 板厚 ${fmt(p.thickness, 3)} mm ・ 幅 ${fmt(p.width, p.width < 100 ? 2 : 1)} mm${hs > 1 ? ` × ${hs} 条` : ""}`, "",
+    new THREE.Vector3(sx + len * 0.33, FLOOR, zNear + 0.3), detail);
+  if (edgeMm > 0) label(`両エッジのオフ 各 ${fmt(edgeMm, 1)} mm`, "edge", new THREE.Vector3(sx + len * 0.78, FLOOR, zNear + 0.3), detail);
+  if (offH > 0) label(`前オフ ${fmt(offH, 1)} m`, "off", new THREE.Vector3(sx - lenOff(offH) / 2, FLOOR + 0.35, 0), detail);
+  if (offT > 0) label(`後オフ ${fmt(offT, 1)} m${p.off_back_source === "auto" ? "（エンドバック・自動）" : ""}`, "off",
+    new THREE.Vector3(sx + len + lenOff(offT) / 2, FLOOR + 0.35, 0), detail);
+  const pastLenText = (g) => `${g.k.no} ${g.k.equipment} ${g.what} ${fmt(g.m, 1)} m`;
+  if (past.head.length) label(pastOffText("頭側", past.head, pastLenText), "off past", new THREE.Vector3((xh + sx - lenOff(offH)) / 2, FLOOR + 0.8, 0), detail);
+  if (past.tail.length) label(pastOffText("尾側", past.tail, pastLenText), "off past", new THREE.Vector3((sx + len + lenOff(offT) + xt) / 2, FLOOR + 0.8, 0), detail);
+  if (past.edge.length) label(pastOffText("両エッジ", past.edge, (g) => `${g.k.no} ${g.k.equipment} 各 ${fmt(g.mm, 1)} mm`), "edge past",
+    new THREE.Vector3(sx + len * 0.78, FLOOR, zNear + 0.6), detail);
+  return title;
+}
+/* 工程から次の工程へ: 巻き替え（頭⇄尾）と板厚・丈の倍率。汚れの広がりは破線 */
+function linkStations(v, placed, cz) {
   placed.forEach((a, i) => {
     const b = placed[i + 1];
     if (!b) return;
@@ -632,8 +656,6 @@ function buildScene() {
       v.group.add(dash);
     }
   });
-
-  finishScene(v, placed, cursor, { gridZ: cz / 2, coilZ: cz, flat: false });
 }
 
 /* コイル（アイ・トゥ・ウォール）: 透明な巻きを何層か重ね、中の汚れが透けて見えるように描く。

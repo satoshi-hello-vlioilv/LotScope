@@ -1084,9 +1084,17 @@
       toast: (m) => ctx.toast && ctx.toast(m),
     };
   }
+  /** 表示列の窓の受け手を段ごとに付ける: 頭とキー（bindPanelKeys）→ 絞る・全部・作る・幅（bindPanelTools）→ 列の一覧（bindColList）→ 戻す・保存・保存した設定（bindPanelSave） */
   function bindPanel() {
     $("#lcClose").onclick = () => tryClose();
     bindConv();
+    bindPanelKeys();
+    bindPanelTools();
+    bindColList($("#lcList"));
+    bindPanelSave();
+  }
+  /** 窓の頭の「…」（保存した設定の面）と、窓のキー（列の一覧の操作のキー・Esc は内側から 1 段ずつ） */
+  function bindPanelKeys() {
     const more = $("#lcMore"), pop = $("#lcPresets");
     const showMore = (on) => { pop.hidden = !on; more.setAttribute("aria-expanded", on); if (on) requestAnimationFrame(() => $("#lcPresetSel").focus()); };
     more.onclick = () => showMore(pop.hidden);
@@ -1109,6 +1117,9 @@
       e.preventDefault(); e.stopPropagation();
       if (!pop.hidden) { showMore(false); more.focus(); } else tryClose();   // Esc は内側から 1 段ずつ
     });
+  }
+  /** 一覧の上の道具: 名前で絞る・状態の札・全部の表示・計算列を作る・幅を内容に合わせる */
+  function bindPanelTools() {
     TPA.onText($("#lcFilter"), (el) => { nameQ = el.value; renderPanel(); });
     $("#lcChips").addEventListener("click", (e) => {
       const b = e.target.closest("[data-chip]"); if (b) { stateChip = stateChip === b.dataset.chip ? "" : b.dataset.chip; renderPanel(); }
@@ -1129,7 +1140,9 @@
       stage(t, { widths: W }); ctx.rerender(); renderPanel();
       $("#lcNote").textContent = `${n}列の幅を内容に合わせました（保存するまでは元に戻せます）`;
     };
-    const list = $("#lcList");
+  }
+  /** 列の一覧: 表示名の欄・消す・右クリックのメニュー・表示の切り替え・選ぶ（クリック・Ctrl・Shift）とドラッグで並べ替え */
+  function bindColList(list) {
     list.addEventListener("keydown", (e) => {
       const nm = e.target.closest(".lc-inl input"); if (!nm) return;
       if (e.key === "Enter") { e.preventDefault(); nm.blur(); }
@@ -1192,6 +1205,9 @@
       };
       document.addEventListener("mousemove", move); document.addEventListener("mouseup", up);
     });
+  }
+  /** 窓の足: 既定に戻す・保存と、保存した設定（選ぶ・登録・削除）・書き出し・読み込み */
+  function bindPanelSave() {
     $("#lcReset").onclick = () => {
       // 既定に戻す: 並び・表示・幅・表示名・書式・揃え・読み替えを戻す。作った計算列（式）は残す（WaveLog と同じ）
       stage(ctx.target, { order: [], hidden: [], widths: {}, locks: [], names: {}, formats: {}, aligns: {}, rules: {} });
