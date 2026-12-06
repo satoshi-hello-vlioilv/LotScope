@@ -17,6 +17,10 @@
   const part = async (name, fn) => {
     try { await fn(); } catch (e) { okw("例外: " + name, false, `${(e && e.message) || e}・${(e && e.stack) || ""}`); }
   };
+  // 画面の JS（app.js）の口（版 3.145.0 から app.js は関数に包まれ、口は TPA.app）。前の版の画面（窓が前の版へ戻した画面・
+  // 前の版の通し verify.py prev）は頭の名が大域にあるので、それを読む。前の版の名を裸で読むのはこの関数の中だけ（program/tools/js-names.mjs の SENT が見る）
+  const appApi = () => (window.TPA && window.TPA.app)
+    || (typeof state === "object" ? { state, FIXED_TAB_KEY: typeof FIXED_TAB_KEY === "object" ? FIXED_TAB_KEY : {}, legacy: typeof boot === "function" } : null);
   const get = async (url, opt) => { const r = await fetch(url, opt); return { r, by: r.headers.get("X-TPA-By"), text: await r.text() }; };
   const json = (method, body) => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const parse = (t) => { try { return JSON.parse(t); } catch (_) { return null; } };
@@ -75,9 +79,10 @@
   await part("起動", async () => {
     // 1) 起動が終わる（画面の JS が設定と自分の権限を読み終えた）
     // 画面の JS（app.js）が読み込みで落ちた版（boot が無い）は、窓が確かめの上限で前の版へ戻して開き直すまで待つ（その窓の結果を書かない）
-    const end = performance.now() + (typeof boot === "function" ? 60000 : 150000);
+    const loaded = () => { const a = appApi(); return !!a && (!("legacy" in a) || a.legacy); };   // 包んだ画面は口がある・前の版は boot がある
+    const end = performance.now() + (loaded() ? 60000 : 150000);
     // 権限を読めない（窓が名乗りを決められない）ときは、その形（「権限 ?」）に着けば起動が終わった（版 3.111.0）
-    const booted = () => typeof state === "object" && state.config && (state.me || state.meUnknown);
+    const booted = () => { const st = (appApi() || {}).state; return !!st && st.config && (st.me || st.meUnknown); };
     while (!booted() && performance.now() < end) await sleep(200);
     okw("起動が終わる（設定と権限を読み終える）", booted(), ((performance.now() - t0) / 1000).toFixed(1) + " 秒");
     const app = document.querySelector('meta[name="tpa-app"]');
@@ -304,7 +309,7 @@
     const rs = await get("/api/sources");
     const v = parse(rs.text) || {};
     const items = v.items || [];
-    const hid = (state.me || {}).hiddenTabs || [];
+    const hid = (appApi().state.me || {}).hiddenTabs || [];
     const want = items.filter((d) => d.listed && String(d.api || "").startsWith("/api/src/") && !d.group && !hid.includes(d.key)).map((d) => d.screen).sort();
     const tabs = [...document.querySelectorAll('.screen-tabs [data-screen^="src:"]')].map((b) => b.dataset.screen).sort();
     okw("データ元の並びは窓が答え、見出しのタブと同じ並び", rs.by === "shell" && rs.r.status === 200 && items.length > 0 && items.every((d) => typeof d.key === "string" && typeof d.name === "string")
@@ -687,8 +692,8 @@
        `[道どうし] ${ta.by} タブの権限 canEdit ${taj.canEdit} / 偽の見出し → ${tfj.canEdit}・${firstDiff({ canEdit: tfj.canEdit, tabs: tfj.tabs }, { canEdit: taj.canEdit, tabs: taj.tabs }) || "同じ"}`
          + (taj.canEdit ? "（偽の見出しが効けば false になる形で確かめた）" : "（この PC は書けないので、偽の見出しは見分けられない）"));
     // 11c) 出さないタブ・権限の札・マスタ管理の入口（版 3.111.0）: 窓の名乗りで決める
-    const me = state.me || {}, hid = me.hiddenTabs || [];
-    const denied = Object.entries(FIXED_TAB_KEY).filter(([, k]) => hid.includes(k))
+    const me = appApi().state.me || {}, hid = me.hiddenTabs || [];
+    const denied = Object.entries(appApi().FIXED_TAB_KEY).filter(([, k]) => hid.includes(k))
       .every(([screen]) => { const b = document.querySelector(`.screen-tabs [data-screen="${screen}"]`); return !b || b.hasAttribute("data-denied"); });
     const srcShown = [...document.querySelectorAll('.screen-tabs [data-screen^="src:"]')].filter((b) => hid.includes(b.dataset.screen.slice(4)));
     okw("出さないタブを出さない・権限の札とマスタ管理の入口は窓の名乗り（中身が止まっていても）",

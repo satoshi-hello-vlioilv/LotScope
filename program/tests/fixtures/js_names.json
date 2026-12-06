@@ -51,8 +51,10 @@
      "master-tabaccess.js",
      "master-conv.js",
      "master.js",
-     "dashboard-drill.js"
+     "dashboard-drill.js",
+     "desktop/src/selftest.js"
     ],
+    "late_forward": 11,
     "globals": {},
     "names": {
      "CardForm": [
@@ -197,6 +199,9 @@
      ],
      "XlsxWriter": [
       "xlsx-writer.js"
+     ],
+     "__tpaErrors": [
+      "desktop/src/main.rs"
      ],
      "__tpaQuitting": [
       "lotlist-profile.js",
@@ -389,6 +394,7 @@
      "shared.js",
      "lotdsp-link.js"
     ],
+    "late_forward": 0,
     "globals": {},
     "names": {
      "TPA": [
@@ -561,6 +567,7 @@
     "order": [
      "index.html#1"
     ],
+    "late_forward": 0,
     "globals": {},
     "names": {
      "splash": [
@@ -651,7 +658,8 @@
     "ui-eval-drill.mjs",
     "ui-eval-formats.mjs",
     "ui-eval-viewpreset.mjs",
-    "ui-eval-virtual.mjs"
+    "ui-eval-virtual.mjs",
+    "ui-harness.mjs"
    ],
    "LotListCard": [
     "ui-eval-allrows.mjs",
@@ -661,7 +669,8 @@
     "ui-eval-calcpivot.mjs",
     "ui-eval-dashopscol.mjs",
     "ui-eval-readcol.mjs",
-    "ui-eval-viewpreset.mjs"
+    "ui-eval-viewpreset.mjs",
+    "ui-harness.mjs"
    ],
    "LotListPivot": [
     "ui-eval-calcpivot.mjs",

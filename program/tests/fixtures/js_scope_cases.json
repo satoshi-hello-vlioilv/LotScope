@@ -330,6 +330,166 @@
    ]
   },
   {
+   "why": "既定の引数の式は、本体の var・let を見ない（引数の段と本体の段は別）",
+   "code": "function f7(a = v7, b = w7) { var v7; let w7; return a + b + v7 + w7; }",
+   "free": [
+    "v7",
+    "w7"
+   ]
+  },
+  {
+   "why": "本体の var が引数と同じ名なら同じ物（UMD の root の別名は消えない）",
+   "code": "(function (root) { var root; root.Q2 = 1; })(window);",
+   "free": [
+    "window"
+   ],
+   "chains": [
+    {
+     "base": "root",
+     "path": [
+      "Q2"
+     ],
+     "write": true,
+     "alias": "window",
+     "late": false
+    }
+   ]
+  },
+  {
+   "why": "読み込み時に走る所: class の static ブロックと static の欄・.call の IIFE・読み込み時の forEach の呼び返し。ふつうの欄・メソッド・関数の中の forEach は遅い",
+   "code": "class K1 { static { S1; } static f = S2; g = S3; m() { S4; } } (function () { S5; }).call(this); [1].forEach(() => S6); function z2() { [1].forEach(() => S7); }",
+   "free": [
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "S5",
+    "S6",
+    "S7"
+   ],
+   "late": {
+    "S1": false,
+    "S2": false,
+    "S3": true,
+    "S4": true,
+    "S5": false,
+    "S6": false,
+    "S7": true
+   }
+  },
+  {
+   "why": "window の別の読み方: globalThis・self・字の鍵 window[\"X\"]・分割代入 const { X } = window・\"X\" in window（無いときの枝）",
+   "code": "globalThis.G1; self.G2; window[\"G3\"]; const { G4, G5: g5 } = window; \"G7\" in window;",
+   "free": [
+    "globalThis",
+    "self",
+    "window"
+   ],
+   "chains": [
+    {
+     "base": "globalThis",
+     "path": [
+      "G1"
+     ],
+     "write": false,
+     "alias": "window",
+     "late": false
+    },
+    {
+     "base": "self",
+     "path": [
+      "G2"
+     ],
+     "write": false,
+     "alias": "window",
+     "late": false
+    },
+    {
+     "base": "window",
+     "path": [
+      "G3"
+     ],
+     "write": false,
+     "alias": null,
+     "late": false
+    },
+    {
+     "base": "window",
+     "path": [
+      "G4"
+     ],
+     "write": false,
+     "alias": null,
+     "late": false
+    },
+    {
+     "base": "window",
+     "path": [
+      "G5"
+     ],
+     "write": false,
+     "alias": null,
+     "late": false
+    },
+    {
+     "base": "window",
+     "path": [
+      "G7"
+     ],
+     "write": false,
+     "alias": null,
+     "late": false
+    }
+   ]
+  },
+  {
+   "why": "別名: const w = window は宣言より前の行の関数の中からも効く。const T = TPA・const { t2 } = TPA.app も鎖に出す",
+   "code": "function u() { w.G6; } const w = window; const T = TPA; T.t1; const { t2 } = TPA.app;",
+   "free": [
+    "TPA",
+    "window"
+   ],
+   "chains": [
+    {
+     "base": "w",
+     "path": [
+      "G6"
+     ],
+     "write": false,
+     "alias": "window",
+     "late": true
+    },
+    {
+     "base": "T",
+     "path": [
+      "t1"
+     ],
+     "write": false,
+     "alias": "TPA",
+     "late": false
+    },
+    {
+     "base": "TPA",
+     "path": [
+      "app"
+     ],
+     "write": false,
+     "alias": null,
+     "late": false
+    },
+    {
+     "base": "TPA",
+     "path": [
+      "app",
+      "t2"
+     ],
+     "write": false,
+     "alias": null,
+     "late": false
+    }
+   ]
+  },
+  {
    "why": "ES モジュール: import は宣言",
    "module": true,
    "code": "import { a1 } from \"x\"; export const b1 = a1 + c1;",

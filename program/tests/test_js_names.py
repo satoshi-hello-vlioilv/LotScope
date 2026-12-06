@@ -3,8 +3,10 @@
 確かめる（node が無い所では飛ばす）:
 - 今の画面の JS は門を通り、表（公開名の登録 tests/fixtures/js_names.json）が今の形と同じ
 - スコープを解く部品（js-scope.mjs）が、人が書いた事例の表 js_scope_cases.json と同じ答えを出す
-- 門の決まり 1〜8 に反する形を、画面の JS・頁・評価関数の字を差し替えて入れると、門が落ち、その決まりの言葉を言う
-  （版 3.144.0 まであった app.js の moveTo の無い名 opts も、ここで戻して落ちることを見る）"""
+- 門の決まり 1〜9 に反する形を、画面の JS・頁・評価関数の字を差し替えて入れると、門が落ち、その決まりの言葉を言う
+  （版 3.144.0 まであった app.js の moveTo の無い名 opts も、ここで戻して落ちることを見る）
+- 作った後の採点の割れ（C1〜C9: 窓が流し込む自己診断・TPA の中の順・window の別の読み方・頁の注と属性・名で渡す関数・モジュールの中の名・
+  読み込み時に走る呼び返し）の形も、入れると落ちる"""
 import json
 import os
 import shutil
@@ -136,6 +138,78 @@ class JsNames(unittest.TestCase):
 
     def test_module_exports_match_the_consumer(self):
         self.assert_fails(swap(JS + "explain3d.js", "export function pause(", "export function pauseAll("), "pause を使うが export に無い")
+
+    # 作った後の採点（2026-12-js.json の built。割れ C1〜C9）で、門が通してしまった形。どれも今は落ちる
+    def test_injected_selftest_uses_only_the_port_and_legacy_names_inside_it(self):
+        st = "desktop/src/selftest.js"
+        # C1: 包んだ後の app.js の名を裸で読む（自己診断が「起動が終わる」で落ちた形）
+        self.assert_fails(swap(st, "const hid = (appApi().state.me || {}).hiddenTabs", "const hid = (state.me || {}).hiddenTabs"), "selftest.js", "state を置く所が頁に無い")
+        # 口の書き違い（appApi() の属性は TPA.app の口と突き合わせる）
+        self.assert_fails(swap(st, "Object.entries(appApi().FIXED_TAB_KEY)", "Object.entries(appApi().FIXED_TAB_KEYS)"), "TPA.app.FIXED_TAB_KEYS は TPA.app に無い")
+        # 古い例外を残さない
+        self.assert_fails(swap(st, 'legacy: typeof boot === "function"', "legacy: true"), "INJECTED の legacy の boot を appApi の中で使っていない")
+        # 窓が流し込まなくなったのに模型に残す
+        self.assert_fails(swap("desktop/src/main.rs", "w.eval(SELFTEST_JS)", "w.eval(SELFTEST_JS_X)"), "INJECTED の desktop/src/selftest.js")
+
+    def test_rule4_inside_tpa(self):
+        # C3: TPA.app は app.js（後に読む）が最後に置く。読み込み時に受けると TypeError
+        for code in ("const zzGo = TPA.app.showScreen;", "const zzOpen = TPA.pathPick.open;"):
+            with self.subTest(code=code):
+                self.assert_fails(swap(JS + "lotlist.js", '"use strict";\n', '"use strict";\n' + code + "\n"), "lotlist.js", "を読み込み時に使うが")
+
+    def test_other_ways_to_read_the_window_and_tpa(self):
+        # C4: globalThis・self・字の鍵・分割代入・別名・in の書き違いも落ちる
+        old = "window.Hardcopy && Hardcopy[f](el, part)"
+        for new in ("globalThis.Hardcopz && Hardcopy[f](el, part)", "self.Hardcopz && Hardcopy[f](el, part)",
+                    'window["Hardcopz"] && Hardcopy[f](el, part)', '"Hardcopz" in window && Hardcopy[f](el, part)'):
+            with self.subTest(new=new):
+                self.assert_fails(swap(JS + "dashboard.js", old, new), "Hardcopz を置く所が頁に無い")
+        for code, word in (("(() => { const { Hardcopz } = window; return Hardcopz; })();", "Hardcopz を置く所が頁に無い"),
+                           ("function zzW() { return w.Hardcopz; } const w = window;", "Hardcopz を置く所が頁に無い"),
+                           ("const { escc } = TPA;", "TPA.escc は TPA に無い"), ("const T = TPA; T.escc;", "TPA.escc は TPA に無い")):
+            with self.subTest(code=code):
+                self.assert_fails({JS + "hardcopy.js": read(JS + "hardcopy.js") + "\n" + code + "\n"}, word)
+
+    def test_the_page_model_reads_comments_conditions_and_attributes(self):
+        # C5: 注に入れた script は読まない・{% if %} の中・defer・async・type="module"・読めない src は落とす
+        t = read(INDEX)
+        dnd = "<script src=\"{{ url_for('static', filename='js/pivot-dnd.js') }}\"></script>"
+        shared = "<script src=\"{{ url_for('static', filename='js/shared.js') }}\"></script>"
+        self.assertEqual((t.count(dnd), t.count(shared)), (1, 1))
+        for new, word in ((f"<!-- {dnd} -->", "pivot-dnd.js はどの頁にも入らない"), (f"{{% if false %}}{dnd}{{% endif %}}", "{% if %}・{% for %} の中の script"),
+                          (dnd.replace("<script ", "<script defer "), "defer・async"), (dnd.replace("<script ", "<script async "), "defer・async"),
+                          (dnd.replace("<script ", '<script type="module" '), 'type="module"'), ('<script src="/static/js/pivot-dnd.js"></script>', "src を url_for")):
+            with self.subTest(new=new):
+                self.assert_fails({INDEX: t.replace(dnd, new)}, word)
+        # 中身が JS でない script（type="text/template"）は読まない: そこで置く名が無くなる
+        ui = '<script nonce="{{ csp_nonce }}">window.TPA_UI_STATE'
+        self.assertEqual(t.count(ui), 1)
+        self.assert_fails({INDEX: t.replace(ui, '<script type="text/template" nonce="{{ csp_nonce }}">window.TPA_UI_STATE')}, "TPA_UI_STATE を置く所が頁に無い")
+
+    def test_rule7_a_sent_function_passed_by_name(self):
+        # C6: 名で渡す関数も、呼ぶ所から見える宣言を引いて見る
+        tool = "program/tools/ui-eval-recommend.mjs"
+        for code in ("const zzF = () => pollUpdate(); await page.evaluate(zzF);", "function zzG() { pollUpdate(); } await page.evaluate(zzG);"):
+            with self.subTest(code=code):
+                old = "await page.evaluate(() => TPA.app.pollUpdate()); await sleep(600);"
+                self.assertIn(old, read(tool))
+                self.assert_fails({tool: read(tool).replace(old, code + " await sleep(600);", 1)}, "ui-eval-recommend.mjs", "pollUpdate を使うが、頁に置く所が無い（決まり 7")
+
+    def test_names_inside_the_es_module_and_its_consumer(self):
+        # C7: モジュールの中の名（大域に置く・無い名・TPA の書き違い）と、受け手の分割代入
+        mod = JS + "explain3d.js"
+        for code, word in (("window.ZzLeak = 1;", "window.ZzLeak を置く（ES モジュールは"), ("export function zzR() { return NoSuchGlobalZZ; }", "NoSuchGlobalZZ を置く所が頁に無い（ES モジュール）"),
+                           ("export function zzT() { return TPA.escc; }", "TPA.escc は TPA に無い")):
+            with self.subTest(code=code):
+                self.assert_fails({mod: read(mod) + "\n" + code + "\n"}, word)
+        self.assert_fails(swap(JS + "app.js", "const m = await explainModule();", "const m = await explainModule(); const { shoe } = m; void shoe;"), "shoe を使うが export に無い")
+
+    def test_load_time_callbacks(self):
+        # C9: 読み込み時の forEach の呼び返し・static ブロック・static の欄・.call の IIFE の中は読み込み時（Dashboard は後に読む dashboard.js が置く）
+        for code in ("[1].forEach(() => Dashboard.focusPanelTitled);", "class ZzK { static { void Dashboard.focusPanelTitled; } }",
+                     "class ZzK2 { static f = Dashboard.focusPanelTitled; }", "(function () { void Dashboard.focusPanelTitled; }).call(this);"):
+            with self.subTest(code=code):
+                self.assert_fails(swap(JS + "lotlist.js", '"use strict";\n', '"use strict";\n' + code + "\n"), "Dashboard を読み込み時に使うが")
 
     def test_the_table_is_the_registry(self):
         # 新しい公開名を置いたら、表（js_names.json）を --write で書き直すまで落ちる
