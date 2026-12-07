@@ -3,7 +3,7 @@
 // 組む所で ① 作業開始・作業終了の候補に、日付・日時の列と組む所で作った計算列が並ぶ ② 選ぶと答えの列（startColumn・endColumn）と棒が替わる
 // ③ 計算列（組む所の「＋ 計算列」）を作業開始・作業終了に選んでも効く・式が問い合わせに載る ④「当てる」と保存のあと、開き直しても選んだ列のまま
 // ⑤ 計算列の名前を変える・消すと、作業開始・作業終了・色分け・棒の字・期間の列の名前も付いていく（消したら自動へ戻る）
-// ⑥ 一覧で設備ごとに作った同じ名前の計算列は、選んだ設備の式で数える（ほかの設備の違う式を使わない）
+// ⑥ 一覧で設備ごとに作った同じ名前の計算列は、選んだ設備の式で数える（ほかの設備の違う式を使わない。選ぶ設備はキーの順で先頭でない物）
 // ⑦ 選んだ設備どうしで式が違っても、設備ごとにその設備の式で数える
 // ⑧ すべての設備（設備を選ばない）でも、設備ごとにその設備の式で数える
 // ⑨ ABC も同じ組む所の部品で作業開始の列を選べ、ABC の答えがその列で数える（版 3.147.0 に ui-eval-dash8 の ⑦ を寄せた）
@@ -93,19 +93,27 @@ try {
   check("⑤ 計算列を消すと、作業終了の列は自動に戻り、元の列で数える", !(pn6.ops || {}).end && a6.endColumn === a0.endColumn && !a6.error, [pn6.ops, a6.endColumn, a6.error]);
   await p.click("[data-de-cancel]").catch(() => {}); await sleep(300);
 
-  // ⑥ 一覧の表示列で作った計算列（設備ごとの設定）。同じ名前の計算列がほかの設備で違う式でも、選んだ設備（HOT）の式で数える
+  // ⑥ 一覧の表示列で作った計算列（設備ごとの設定）。同じ名前の計算列がほかの設備で違う式でも、選んだ設備（T）の式で数える
   //   （利用者の知らせ 2026-11-05: HOT の「作業終了時刻」を選んでも、名前の順で先の設備の式〈作業開始と同じ時刻〉で数え、どの作業も「作業終了が作業開始より前」）
   const eqs = await p.evaluate(async () => ((await fetch("/api/dashboard/sources").then((r) => r.json())).items.find((x) => x.key === "work") || {}).equips || []);
   const key = (n) => (eqs.find((e) => e.name === n) || {}).key;
-  const others = eqs.map((e) => e.key).filter((k) => k !== key("HOT"));
-  // ほかの設備すべてに、同じ名前で違う式（作業開始の写し）を置く。キーは毎回変わるので、HOT より先の設備があるときに前の版の誤りが出る（12 台中 11 台がほかの設備）
-  check("⑥ 試験の前提: 設備のキーの順で HOT より先の設備がある", others.some((k) => k < key("HOT")), [others.sort()[0], key("HOT")]);
+  // 選ぶ設備 T: 前の版の誤り（キーの順で先の設備の式を使う）が出るよう、キーの順で先頭でなく、棒の出る設備（HOT がその形なら HOT）。
+  // キーは毎回変わる（窓の new_key）ので、前は HOT に決めていて、HOT のキーが先頭の回（約 12 回に 1 回）に前提と ⑧ が落ちた（版 3.147.0）
+  const firstKey = eqs.map((e) => e.key).sort()[0];
+  const opsOf = Object.fromEntries(((a0 && a0.equips) || []).map((e) => [e.name, (e.ops || []).length]));
+  const cand = eqs.filter((e) => e.key !== firstKey && opsOf[e.name] > 0).map((e) => e.name);
+  const T = cand.includes("HOT") ? "HOT" : cand[0];
+  const others = eqs.map((e) => e.key).filter((k) => k !== key(T));
+  // その設備に効く式: 設備ごとの欄（共通と違う物だけを持つ）に無ければ共通の式（dashboard-editor.js の calcOf）
+  const eff = (calc, eq, c) => (calc && calc.equips && calc.equips[eq] && calc.equips[eq].formulas[c]) || (calc && calc.formulas && calc.formulas[c]);
+  // ほかの設備すべてに、同じ名前で違う式（作業開始の写し）を置く
+  check("⑥ 試験の前提: 設備のキーの順で T より先の設備がある・T は棒が出る", !!T && others.some((k) => k < key(T)), [T, firstKey, opsOf]);
   await p.evaluate(([hot, oth, sc, ec]) => {
     const LC = window.LotListColumns;
     LC.replaceLayout(`worklog:${hot}:`, { formulas: { 作業終了時刻: `[${ec}]`, 作業開始時刻: `[${sc}]` }, names: { 作業終了時刻: "作業終了" } });
     oth.forEach((k) => LC.replaceLayout(`worklog:${k}:`, { formulas: { 作業終了時刻: `[${sc}]`, 作業開始時刻: `[${sc}]` }, names: { 作業終了時刻: "作業終了" } }));
-  }, [key("HOT"), others, a0.startColumn, a0.endColumn]);
-  const HOT = { rows: 8, panels: [{ ...OPS.panels[0], id: "hot", equips: ["HOT"] }] };
+  }, [key(T), others, a0.startColumn, a0.endColumn]);
+  const HOT = { rows: 8, panels: [{ ...OPS.panels[0], id: "hot", equips: [T] }] };
   await p.evaluate((x) => Dashboard._setLayout(x), HOT); await settle(p);
   const h0 = await answer(p, "hot");
   await p.click("[data-db-editmode]").catch(() => {}); await sleep(300);
@@ -115,40 +123,41 @@ try {
   await p.selectOption("[data-de-ostart]", "作業開始時刻").catch(() => {}); await settle(p);
   await p.selectOption("[data-de-oend]", "作業終了時刻").catch(() => {}); await settle(p);
   const h1 = await answer(p, "hot"), hp = await panel(p, "hot");
-  check("⑥ 問い合わせに載る式は、選んだ設備 HOT の式", hp.calc && hp.calc.formulas && hp.calc.formulas["作業終了時刻"] === `[${a0.endColumn}]`, hp.calc);
-  check("⑥ HOT の式で数える（棒の数が元の列のときと同じ・区間の分からない作業が無い）",
+  check("⑥ 問い合わせに載る式は、選んだ設備 T の式", eff(hp.calc, T, "作業終了時刻") === `[${a0.endColumn}]`, [T, hp.calc]);
+  check("⑥ T の式で数える（棒の数が元の列のときと同じ・区間の分からない作業が無い）",
     h1.endColumn === "作業終了時刻" && bars(h1) === bars(h0) && bars(h1) > 0, [h1.endColumn, bars(h1), bars(h0), h1.error, (h1.equips || []).map((e) => e.why)]);
   await p.click("[data-de-cancel]").catch(() => {}); await sleep(300);
 
-  // ⑦ 設備を 2 つ選び、同じ名前の計算列の式が設備で違う: 先に選んだ設備（HOT）の式で数え、組む所で知らせる
-  const two = { rows: 8, panels: [{ ...OPS.panels[0], id: "two", equips: ["HOT", eqs.find((e) => e.name !== "HOT").name], ops: { start: "作業開始時刻", end: "作業終了時刻" } }] };
+  // ⑦ 設備を 2 つ選び、同じ名前の計算列の式が設備で違う: 設備ごとにその設備の式で数え、組む所で知らせる
+  const two = { rows: 8, panels: [{ ...OPS.panels[0], id: "two", equips: [T, eqs.find((e) => e.name !== T).name], ops: { start: "作業開始時刻", end: "作業終了時刻" } }] };
   await p.evaluate((x) => Dashboard._setLayout(x), two); await settle(p);
   await p.click("[data-db-editmode]").catch(() => {}); await sleep(300);
   await p.click(`${P("two")} [data-db-edit]`); await p.waitForSelector("#deFields .pv-f"); await settle(p);
   await p.selectOption("[data-de-oend]", ""); await settle(p); await p.selectOption("[data-de-oend]", "作業終了時刻"); await settle(p);
   const tp = await panel(p, "two"), ta = await answer(p, "two");
   const two2 = two.panels[0].equips[1], tq = (n) => ((ta && ta.equips) || []).find((e) => e.name === n) || {};
-  check("⑦ 設備を 2 つ選ぶと、どちらもその設備の式（HOT＝作業終了の写し・もう 1 台＝作業開始の写し）",
-    tp.calc && tp.calc.formulas["作業終了時刻"] === `[${a0.endColumn}]` && tp.calc.equips && tp.calc.equips[two2] && tp.calc.equips[two2].formulas["作業終了時刻"] === `[${a0.startColumn}]`, tp.calc);
-  check("⑦ HOT は棒が出て、もう 1 台は区間なし（それぞれの式で数えた印）", (tq("HOT").ops || []).length === bars(h0) && !(tq(two2).ops || []).length,
-    [(tq("HOT").ops || []).length, (tq(two2).ops || []).length, tq(two2).why]);
+  check("⑦ 設備を 2 つ選ぶと、どちらもその設備の式（T＝作業終了の写し・もう 1 台＝作業開始の写し）",
+    eff(tp.calc, T, "作業終了時刻") === `[${a0.endColumn}]` && eff(tp.calc, two2, "作業終了時刻") === `[${a0.startColumn}]`, [T, two2, tp.calc]);
+  check("⑦ T は棒が出て、もう 1 台は区間なし（それぞれの式で数えた印）", (tq(T).ops || []).length === bars(h0) && !(tq(two2).ops || []).length,
+    [(tq(T).ops || []).length, (tq(two2).ops || []).length, tq(two2).why]);
   await p.click("[data-de-cancel]").catch(() => {}); await sleep(300);
 
   // ⑧ 「すべての設備」（設備を選ばない）: どの設備もその設備の一覧の式で数える（版 3.74.0。利用者の知らせ 2026-11-05 の 2 回目:
-  //   1 台ずつなら出るが、すべての設備にすると出ない）。HOT は元の作業終了の写し → 棒が出る。ほかの設備は作業開始の写し → 区間なし
+  //   1 台ずつなら出るが、すべての設備にすると出ない）。T は元の作業終了の写し → 棒が出る。ほかの設備は作業開始の写し → 区間なし
   const all = { rows: 8, panels: [{ ...OPS.panels[0], id: "all", ops: { start: "作業開始時刻", end: "作業終了時刻" } }] };
   await p.evaluate((x) => Dashboard._setLayout(x), all); await settle(p);
   await p.click("[data-db-editmode]").catch(() => {}); await sleep(300);
   await p.click(`${P("all")} [data-db-edit]`); await p.waitForSelector("#deFields .pv-f"); await settle(p);
   await p.selectOption("[data-de-oend]", ""); await settle(p); await p.selectOption("[data-de-oend]", "作業終了時刻"); await settle(p);
   const al = await answer(p, "all"), ap = await panel(p, "all");
-  const hotA = ((al && al.equips) || []).find((e) => e.name === "HOT") || {};
-  check("⑧ すべての設備でも、HOT は HOT の式で数える（棒の数が HOT だけのときと同じ）", (hotA.ops || []).length === bars(h0) && bars(h0) > 0,
+  const hotA = ((al && al.equips) || []).find((e) => e.name === T) || {};
+  check("⑧ すべての設備でも、T は T の式で数える（棒の数が T だけのときと同じ）", (hotA.ops || []).length === bars(h0) && bars(h0) > 0,
     [(hotA.ops || []).length, bars(h0), hotA.why, al && al.error]);
-  const otherA = ((al && al.equips) || []).filter((e) => e.name !== "HOT" && !e.error);
+  const otherA = ((al && al.equips) || []).filter((e) => e.name !== T && !e.error);
   check("⑧ ほかの設備はその設備の式（作業開始の写し）で数える", otherA.length > 0 && otherA.every((e) => !(e.ops || []).length),
     otherA.map((e) => [e.name, (e.ops || []).length, e.why]));
-  check("⑧ パネルに設備ごとの式が載る（HOT の式）", ap.calc && ap.calc.equips && ap.calc.equips.HOT && ap.calc.equips.HOT.formulas["作業終了時刻"] === `[${a0.endColumn}]`, ap.calc);
+  check("⑧ パネルに設備ごとの式が載る（T は作業終了の写し・ほかは作業開始の写し）", eff(ap.calc, T, "作業終了時刻") === `[${a0.endColumn}]`
+    && otherA.length > 0 && otherA.every((e) => eff(ap.calc, e.name, "作業終了時刻") === `[${a0.startColumn}]`), [T, ap.calc]);
   await p.click("[data-de-cancel]").catch(() => {}); await sleep(300);
 
   // ⑨ ABC も同じ組む所の部品で選び、ABC の答え（startColumn）が替わる（版 3.147.0 に ui-eval-dash8 の ⑦ を寄せた）

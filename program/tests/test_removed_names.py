@@ -26,7 +26,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 TABLE = ROOT / "program" / "tests" / "fixtures" / "removed_names.json"
 TABLES = json.loads(TABLE.read_text(encoding="utf-8"))
-S5, LATER = TABLES["stage5"], TABLES["later"]
+S5, LATER, FOREIGN = TABLES["stage5"], TABLES["later"], TABLES["foreign"]
 SELF = "program/tests/test_removed_names.py"
 CATALOG = "program/tests/fixtures/test_catalog.json"
 HISTORY = re.compile(r"<!-- history -->.*?<!-- /history -->", re.S)
@@ -61,6 +61,9 @@ def visible(path: str, text: str, section: dict, baked_books_too: bool = True) -
         return None
     if path.endswith(".md"):
         text = HISTORY.sub(lambda m: "\n" * m.group(0).count("\n"), text)
+    # ほかのリポジトリの同じ名のファイル（表の foreign。道つきの字だけ）は伏せる。字の長さは残す
+    for word in FOREIGN.get(path, {}):
+        text = text.replace(word, " " * len(word))
     return text
 
 
@@ -219,6 +222,18 @@ class Stage5(unittest.TestCase):
                 self.assertEqual(stage5_in("program/docs/x.md", f"<!-- history -->\n{n}\n<!-- /history -->\n"), [])
                 self.assertEqual(len(stage5_in("program/docs/x.md", f"<!-- history -->\na\n<!-- /history -->\n{n}\n")), 1)
                 self.assertEqual(stage5_in("program/tools/ui-proposals/x.json", n), [])
+
+    def test_foreign_names_hide_only_the_other_repository(self):
+        """表の foreign: ほかのリポジトリの同じ名のファイル（道つきの字）だけを、決めたファイルの中で伏せる（版 3.147.0。共有の写し方の約束は
+        3 つのリポジトリに同じ文で、WaveLog の行が今の backend/db_mirror.py を指す）。LotScope の消えた道・ほかのファイル・道の無い名は伏せない"""
+        doc = "program/docs/SHARED_READ.md"
+        self.assertIn("backend/db_mirror.py", FOREIGN[doc])
+        self.assertTrue(all(why.strip() for words in FOREIGN.values() for why in words.values()), "どの字にも理由を書く")
+        self.assertEqual(stage5_in(doc, "| WaveLog | — | `backend/db_mirror.py`・x |\n"), [])
+        for line in ["`program/app/services/db_mirror.py`", "前の db_mirror.py", "`backend/db_mirror.py` と `app/services/db_mirror.py`"]:
+            with self.subTest(line):
+                self.assertEqual(len(stage5_in(doc, line + "\n")), 1, "LotScope の消えた道は当たる")
+        self.assertEqual(len(stage5_in("program/docs/x.md", "`backend/db_mirror.py`\n")), 1, "決めたファイルの外では伏せない")
 
     def test_removed_files_are_gone(self):
         """消した物そのものが追跡されていない（印の program/sidecar.py は 1 行で残す）"""

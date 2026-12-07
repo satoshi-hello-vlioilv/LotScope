@@ -1,9 +1,5 @@
 # 共有の写し方の約束（第1版）
 
-> LotScope だけの前書き（版 3.147.0）: 下の本文（歴史の印の中）は 3 つのリポジトリで同じ文の**今も生きている約束**で、LotScope の今の読み手は窓の `desktop/src/mirror.rs`（共有の写し・R1〜R5。試験は `desktop/src/lot/tests.rs` の R2 など）。本文の LotScope の行が指す前の版の Python の読み手と試験は、版 3.119.0（段 ⑤）で消した。本文は 3 つを同時に変える決まりなので、LotScope だけでは直さない（直すかは利用者が決める。採点「リファクタリング計画の見直し」の ask_user）。印の中にあるのは、消した名を門が見ないため（本文が古いという意味ではない）。
-
-<!-- history -->
-
 DataRelay が共有の公開先へ出すファイルを、**WaveLog・LotScope・DataRelay のビュワー**が読むときの約束。
 同じ置き場で中を書き換える SQLite（WaveLog のほかの端末の測定データなど）を読むときも、読み手は同じ作法で読む。
 
@@ -48,9 +44,9 @@ WaveLog `docs/SHARED_READ.md`）。変えるときは3つを同時に変える�
 
 | アプリ | 書き手 | 読み手 |
 | --- | --- | --- |
-| DataRelay | `lib/navi_publish.py` の `publish()` | `lib/navi_localcopy.py` の `read_copy()`（ビュワー・出力の列の読み取り） |
-| LotScope | — | `program/app/services/db_mirror.py`・`desktop/src/mirror.rs`（同じ台帳） |
-| WaveLog | — | `backend/db_mirror.py`（読み取り専用のデータソース・ほかの端末の測定データ） |
+| DataRelay | `lib/navi_publish.py` の `publish()` | `lib/navi_localcopy.py` の `read_copy()`・`desktop/core/src/localcopy.rs` の `read_copy`（ビュワー・出力の列の読み取り） |
+| LotScope | — | `desktop/src/mirror.rs`（写しの台帳） |
+| WaveLog | — | `backend/db_mirror.py`・`desktop/core/src/mirror_copy.rs`（読み取り専用のデータソース・ほかの端末の測定データ） |
 
 ## 物差し（評価関数）
 
@@ -68,6 +64,5 @@ WaveLog `docs/SHARED_READ.md`）。変えるときは3つを同時に変える�
 | S8 | 置き換えを許す開き方で開く | R4 |
 | S9 | 同じ元を同時に2本開かない | R9 |
 
-各リポジトリの網が、自分の読み手についてこの場面を確かめる（LotScope `program/tests/test_mirror_writer.py`・
+各リポジトリの網が、自分の読み手についてこの場面を確かめる（LotScope `desktop/tests/mirror_writer.rs`・`desktop/src/mirror.rs` の試験・
 WaveLog `tests/test_dbmirror.py`・DataRelay `tests/test_shared_read.py`）。
-<!-- /history -->

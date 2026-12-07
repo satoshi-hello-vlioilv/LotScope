@@ -1,5 +1,5 @@
 {
- "about": "消した物の名の表（版 3.147.0 で段 ⑤ の表 fifth_removed と段 ⑥ の表 sixth_removed を 1 つにした。門は tests/test_removed_names.py）。stage5 は版 3.119.0（段 ⑤）で消したファイルの名（names。拡張子つきの basename。git diff --name-only --diff-filter=D base removed の名から、今も追跡している名と later の files の名を除いた物）と、消した口の字（words。区切りなしの部分一致）。later は版 3.130.0 から後に消した物: stems（拡張子の無い幹。採点の記録・設計書・作り物・窓の関数の名）・files（消したファイルの道。追跡していないことを見る）・csv（消した CSV の見本の名。許す所を決めて別に見る）。節ごとの see_catalog: 試験と道具の目録 test_catalog.json の中も探すか（stage5 は探す・later は目録の removed が消した物の記録なので探さない）。名・幹は前が字・数字・_・-・. でなく、後ろが字・数字・_・- でない所だけで当たる。消した物を足すときは later へ",
+ "about": "消した物の名の表（版 3.147.0 で段 ⑤ の表 fifth_removed と段 ⑥ の表 sixth_removed を 1 つにした。門は tests/test_removed_names.py）。stage5 は版 3.119.0（段 ⑤）で消したファイルの名（names。拡張子つきの basename。git diff --name-only --diff-filter=D base removed の名から、今も追跡している名と later の files の名を除いた物）と、消した口の字（words。区切りなしの部分一致）。later は版 3.130.0 から後に消した物: stems（拡張子の無い幹。採点の記録・設計書・作り物・窓の関数の名）・files（消したファイルの道。追跡していないことを見る）・csv（消した CSV の見本の名。許す所を決めて別に見る）。節ごとの see_catalog: 試験と道具の目録 test_catalog.json の中も探すか（stage5 は探す・later は目録の removed が消した物の記録なので探さない）。名・幹は前が字・数字・_・-・. でなく、後ろが字・数字・_・- でない所だけで当たる。消した物を足すときは later へ。foreign: ファイルごとに、ほかのリポジトリの同じ名のファイルを指す字（道つきの字と理由）。門はそのファイルのその字だけを伏せる（LotScope の消えた道は伏せない）",
  "stage5": {
   "history": "段 ⑤（版 3.119.0）で消したファイルの名の表（tests/test_fifth_table.py の門が名指す所 0 を見る）。作り方: git diff --name-only --diff-filter=D 4309e8d a1d669f の名（basename）から、今も追跡しているファイルと同じ名（__init__.py・brand.json・index.html など、前の版の凍らせた写しの中にあった同じ名の物）を除いた物。名は前後が字・数字・_・-・. でない所だけで当たる（fakes_schedule.py は schedule.py に当たらない）",
   "see_catalog": true,
@@ -730,5 +730,10 @@
    "equipment_master.csv",
    "roll_master.csv"
   ]
+ },
+ "foreign": {
+  "program/docs/SHARED_READ.md": {
+   "backend/db_mirror.py": "WaveLog の今の読み手（3 つのリポジトリに同じ文の約束の、WaveLog の行。LotScope で消した program/app/services/db_mirror.py とは別のファイル）"
+  }
  }
 }
