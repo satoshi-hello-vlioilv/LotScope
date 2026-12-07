@@ -111,6 +111,8 @@ step() {
     NOTE="ci-shape は流せませんでした（root でない PC。CI に似せた形の確かめはしていません。焼いた本は段 baked-books で素の形だけ流しました）"
   elif [ $rc -ne 0 ]; then
     FAIL=1
+    # 落ちた時の空き（版 3.147.0: ci-shape が記録に 1 字も書かずに 12 秒で落ち、空きの尽きとコードの割れを見分けられなかった）
+    fails="$fails 空き $(free_gb) GB"
   fi
   printf '%-14s 終了コード %-3s %4ss %s %s\n' "$name" "$rc" "$((SECONDS - t0))" "$ran" "$fails" | tee -a "$OUT/summary.txt"
 }

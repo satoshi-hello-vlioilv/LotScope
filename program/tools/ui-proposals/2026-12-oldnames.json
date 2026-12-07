@@ -411,6 +411,6 @@
    "test_baked_tables の test_a_table_is_remembered_once",
    "ui-eval-dashboard-more.mjs の X̄-R の字の数（作る中で足した。変異で落ちる）"
   ],
-  "verified": "（確かめの全部の結果を書く）"
+  "verified": "check-all --verify --ui（27 分 51 秒）: 型・構文・lint・cargo-test（lotdsp_parity を含む全部の本）・nt-shape・窓の通し（verify 192 秒・verify-local 21 秒。debug の情報を外した exe と ZIP のレベル 6 で。前に debug の exe のまま測った 780 秒）・ui（check・xss・narrow・dashwait。計 697 秒）が終了コード 0。落ちた 2 段: py-tests 1 件（足した試験の注が表に無い採点の題を名指していた。採点のファイルの道で指す形に直し、test_removed_names が通る）と ci-shape（記録に 1 字も書かずに 12 秒で終了コード 1）。ci-shape は単独で流して全部の形が通り（runner・nopy 38 本・nodns 6 本）、check-all と同じ順（cargo-test → nt-shape → ci-shape）を空きを 2 秒ごとに記録して流しても通った（空きは最も少ない所で 1.4 GB）。落ちた原因は分からない（空きの尽きが最も疑わしいが再現しない）。次に見分けられるよう、check-all は落ちた段の行にその時の空きを書く。窓の通しの nan-config の FAIL の行は verify.py の 1b の落ちてよい項目（意図した形）。直した後に check-all --fast を流し直した（結果は PR の説明）"
  }
 }
