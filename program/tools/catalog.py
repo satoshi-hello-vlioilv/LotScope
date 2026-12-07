@@ -164,6 +164,11 @@ def check(cat=None, files=None, claude_text=None, index_text=None):
     claude = read("CLAUDE.md") if claude_text is None else claude_text
     if INDEX_REL not in claude:
         bad.append(f"CLAUDE.md が索引の置き場 {INDEX_REL} を名指さない")
+    # 毎回読み込む CLAUDE.md の入口に、〔CI〕〔check-all〕の印の本の名を残す（版 3.147.0 の作った後の採点の割れ 3。INDEX.md を開かずに分かるように）
+    for p in sorted(marked(cat)):
+        stem = Path(p).stem
+        if not re.search(rf"(?<![\w-]){re.escape(stem)}(?![\w-])", claude):
+            bad.append(f"CLAUDE.md の索引の入口に〔CI〕〔check-all〕の印の本 {stem} の名が無い")
     if BEGIN in claude or END in claude:
         bad.append("CLAUDE.md に索引の写し（catalog-index の節）がある（索引は INDEX.md の 1 か所）")
     if (read(INDEX_REL) if index_text is None else index_text) != index_doc(cat):
@@ -214,12 +219,23 @@ def states():
     return json.loads(r.stdout.strip().splitlines()[-1])
 
 
+MARKS = (("CI", "ci:ui-eval"), ("check-all", "check-all:ui-"))
+
+
+def marks(p, cat):
+    """評価関数 p の印（〔CI〕〔check-all〕）。印は、その流れる所が今あると確かめられた物だけ（版 3.131.0 の作った後の採点の割れ 2）"""
+    return [m for m, r in MARKS if any(x.startswith(r) and not run_ok(p, x, cat) for x in cat["items"][p].get("runs", []))]
+
+
+def marked(cat):
+    """印のある評価関数"""
+    return [p for p in cat["items"] if re.fullmatch(r"program/tools/ui-eval-[\w-]+\.mjs", p) and marks(p, cat)]
+
+
 def index(cat=None):
     cat = cat or load()
     items = cat["items"]
-    # 印は、その流れる所が今あると確かめられた物だけ（版 3.131.0 の作った後の採点の割れ 2）
-    mark = lambda p: "".join(f"〔{m}〕" for m, r in (("CI", "ci:ui-eval"), ("check-all", "check-all:ui-"))  # noqa: E731
-                            if any(x.startswith(r) and not run_ok(p, x, cat) for x in items[p].get("runs", [])))
+    mark = lambda p: "".join(f"〔{m}〕" for m in marks(p, cat))  # noqa: E731
     evals = sorted(p for p in items if re.fullmatch(r"program/tools/ui-eval-[\w-]+\.mjs", p))
     parts = sorted(p for p in items if p.startswith("program/tools/") and p.endswith("-check.mjs") and p != "program/tools/ui-check.mjs" or p in (
         "program/tools/formula-parity.mjs", "program/tools/formula-regex-js.mjs"))

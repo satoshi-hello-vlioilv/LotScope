@@ -5,7 +5,8 @@
 // 2. 数字のパネルの 2 つの値（fmt.kpair=side）: 数が 2 つ・同じ大きさ・単位と仕切りの線の間が 8px 以上・パネルからはみ出さない。
 //    添え書きを上（kmeta=top）にすると、添え書きが数より上
 // 3. 組む所: 組んでいるパネルが確定後と同じ大きさ（空きに入らなければ同じ並びのまま縮める。札で言う）・④ 置き方の見本の札が 6 つ・左右に 2 つが選ばれている
-// （前の 4. 待っている間 は、版 3.147.0 に ui-eval-dashwait.mjs へ寄せた。そちらは本物の段の道で同じ所を刻みごとに見る）
+// 4. サーバーが段を知らない待ち（問い合わせを画面の外で 3 秒止める。dashboard.js の段の知らせの無い枝）: 添え書きは「数え直し・経過の秒」か
+//    「数えています・経過の秒」（版 3.147.0。待ちの円・道具の行・グリッドのずれ・済んだ後は ui-eval-dashwait.mjs が本物の段の道で見る）
 // 全部合えば終了コード 0
 import { launch, parseView, sleep, waitDash } from "./ui-harness.mjs";
 // 撮る組み（版 3.92.0 の撮るだけの道具から版 3.131.0 に移した。撮るだけの道具は消した）
@@ -84,6 +85,13 @@ try {
     await page.click("[data-de-cancel]").catch(() => {}); await sleep(400);
     await page.keyboard.press("Escape"); await sleep(300);
     await page.click("[data-db-leave]").catch(() => {}); await sleep(600);
+    // 4. サーバーが段を知らない待ち
+    await page.route("**/api/dashboard/query**", async (r) => { await sleep(3000); await r.continue().catch(() => {}); });
+    await page.click("[data-db-refresh]"); await sleep(1800);
+    const why = await page.$$eval("#dashGrid .db-p", (ps) => ps.map((p) => (p.querySelector(".db-wst") || {}).textContent || ""));
+    check(`${v} 4 段を知らない待ちの添え書きは「数え直し・経過の秒」（言い方は 1 つ）`, why.length > 0 && why.every((w) => /^(数え直し|数えています)・\d+\.\d 秒$/.test(w)), why);
+    await page.unroute("**/api/dashboard/query**");
+    await sleep(3500);
     await page.close();
   }
 } finally {

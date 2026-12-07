@@ -555,5 +555,58 @@
       "ui_score.py の旧い決まりの枝（rule の無い記録の判定。今は使う記録 0）を消してよいか（CLAUDE.md の決まりの文が名指すため）"
     ],
     "closed": "前の計画 2026-12-refactor の open_question（equip_route の書く前の forget）は扱い済み（lot.rs:791 が Rule::writes(method != \"GET\")。採点の係が確かめた）"
+  },
+  "built": {
+    "name": "作った後（版 3.147.0）",
+    "evaluator": "作った後の採点の係（作り手と別のエージェント。2026-12-07）。取り出し f14f8c1 の作業の木で差分を読み、Python の試験と node の道具を自分で流した（cargo・Chromium の道具は背景の check-all と重なるので流さず、コードを読んで確かめた）",
+    "seen": [
+      "取り出し f14f8c1（版 3.147.0）の作業の木で 9779774..HEAD の 6 commit（段 1〜7）を読んだ。リポジトリのファイルは替えていない（この節を書き足しただけ）。cargo・ui-all・check-all は背景の check-all と重なるので流していない",
+      "1 振る舞い: desktop/src のコメント以外の差分を全部読んだ（git diff 9779774..HEAD -- desktop/src から注の行を除く）。残るのは #[cfg(any(test, feature = \"testing\"))] の 30 か所（bundle.rs joins_value・cm3_http.rs join_location・cm3_net.rs Kind::of_name・conversions_write.rs set_between_writes・lot.rs set_new_key/set_clock/own_bundle/forget_dashboard/handle_body_with ほか・lotdsp_direct.rs set_temp・pivot.rs rules_match・presence.rs clock_from/epoch/ts/set_version・release_place.rs hold/run_sync）と試験の関数の名だけ。どれも src・examples の製品の道から grep で使い手 0（given::ask は lot.rs:1272 の既存の cfg の中、presence の BEATERS・beating は前から cfg）。「Python に任せた歩」の字は今 desktop/src に無く、tests の eprintln だけ",
+      "2 store_parity: 前の shifts・access_write・equip_rows・settings_write・ui_defaults_parity.rs（git show 9779774）と今を 1 行ずつ比べた。道の順（settings_write は道→門番→部品、ほかは門番→部品）・比べるファイルの頭（access_write は \"\" で全部）・seeder（settings_write だけ偽）・min_steps（50・99・45・85・39）は同じ。違いは (a) 思いがけない失敗の種類だけ比べる緩い枝を消して 1 字まで比べる（厳しくなる側）、(b) me を access::revocation で読む（前の 4 本は None。4 本の焼いた表に revoke の字 0 を grep で確かめた）、(c) norm が updatedAt も伏せる（4 本の表に updatedAt 0）。落とした比べは無い",
+      "2 lot_parity: 前の sources・conversions・equipgroups・worklog_write_parity.rs と比べた。check_files の 3 つの確かめ（焼いた答えのファイル・窓だけのファイル・残した錠と書きかけ。conversions の between の錠を除く形も placed で残る）・equipgroups の seen・first_seen・placed_same・cm3_cases の下限・worklog の fid_only と set_clock は同じ。答えの読み方は前の 3 本が serde の to_string、今は 4 本とも held::reply_bytes＋json_keep（前は worklog だけ）で、画面へ返す字にそろえた（NaN が null になる以外は同じ字）",
+      "2 common.rs の delegates: 前の各本の sc[\"delegates\"].as_array().unwrap() が unwrap_or_default に（欄が無い表でも黙って 0 歩。今は最小の歩の下限が別にあるので害は小さい）",
+      "3 評価関数: git show 9779774:program/tools/ui-eval-convcols.mjs と今の convmany ⑧（pickFromData）を比べた。① 列の答え・② 段の数と値で探す・③ 札 2 つと「!」・⑤ ほかのデータの印と Esc・④ matchColumn と保存は写った。↑ で順を替える・面が収まるは convmany ④⑤（:209〜236）にある。× で外す（data-cp-drop）は前の保存の確かめ（製造材質,合金）が暗に見ていたが、今はどの評価関数も data-cp-drop を押さない（grep で 0。押すのは master-conv.js:458 だけ）",
+      "3 dash8 ⑦ → dashopscol ⑨: 候補に開始の列・選ぶと answer の startColumn が開始、の 2 つが同じ形で写った。dashsave の稼働の欄の幅は dash8:106 がより強く見る。unify ① のナビの確かめは sources ⑤（:83〜84）が同じ要素を見る。drill の消した 2 行は答えを読まない死んだ行",
+      "3 dashunit 4 → dashwait: 題が切れない・薄くした中身に入らない・グリッドがずれない・円 1 つ・道具の行の字は dashwait の checkTicks（:136・:145〜147・:173〜174・:168）にある。ただし dashunit 4 は問い合わせを画面の外で止め、サーバーが段を知らない形（dashboard.js:563 の !g の枝の「数え直し・n.n 秒」）を正規表現で見ていた。dashwait は本物の段の道なのでこの枝を名指して見ない（:228 は p.text があれば通る）",
+      "4 速さ: node program/tools/js-names.mjs --check（1.8 秒・OK）の出力と、--serve に {} を 2 回渡した答え（rc 0・0）の out が 1 字まで同じ。analyseOnce の答え（free・chains・ast・top・exports）を書き換える所は js-names.mjs に無い（grep で push・sort・代入は新しい並びにだけ）。test_js_names の test_the_served_gate_forgets_the_last_swap が前の差し替えの残りを見る。TPA_PARTS_ONLY=scene3d node program/tools/parts-check.mjs → OK 389 場面・25.5 秒（凍らせた指紋と同じ。Float64Array.from は型付きの並びの各値を同じ ToNumber で 64 ビットにする）",
+      "4 Python の試験: python -m unittest tests.test_js_names tests.test_catalog tests.test_removed_names tests.test_ui_score → Ran 66・OK・51.8 秒。python -m unittest discover -s tests -t .（program）→ Ran 163・OK・終了コード 0・3 分 48 秒（背景の check-all と重なった時間）。python program/tools/code-metrics.py は全部基準どおり（python_comment 239・test_dup 40・long_fn_rs 12）。前の木で同じ数え方（^\\s*//.*Python・#[cfg(test)] より前）を流すと 1,604 → 242 で、作り手の 1,530 → 239 と同じ桁",
+      "5 CLAUDE.md: git diff 9779774..HEAD -- CLAUDE.md の差分は 7 か所（設計書の名指し 2・索引の置き場 3・門の文 1・見本の名 1）で、push の決まり・改良の決め方の文は 1 字も替わっていない。38,892 → 24,814 バイト。ただし first_fixes 9 の『短い入口に〔CI〕〔check-all〕の印の本の名だけ残す』は無い（:139〜140 は置き場と作り直しの命令だけ。印の本の名は :24 の dashwait・xss の 2 つだけ）",
+      "6 消した物の記録: 消した 19 ファイル（git diff --name-status の D）は全部 removed_names.json の later の stems か files にある。test_catalog.json の removed に test_fifth_table・test_sixth_table・ui-eval-convcols が why・covered_by・mutation つきで入った。test_removed_names.py は前の 2 本の確かめ（名の表が commit の差分と同じ・app の .py は version.py だけ・sidecar.py 1 行・8 つの道・WORDS）を全部持つ。ただし later.history の版 3.147.0 の文が『test_sixth_table.py の test_no_design_section_pointers が見る』と、消した試験を名指す（今は test_removed_names.py の Later）",
+      "7 計画: 段 1〜7 と first_fixes 1〜8・10〜12 はした（1 SHARED_READ.md の前書き・2 bless.py の頭の nt の手順と desktop.yml:6・3 plan.later と inventory に H の理由・4 forget_dashboard・5 python_comment・6 束 A/B・7 ask 8 本と delegates の輪と check_budget の名指し 0・8 pathpick の from と 3 本を戻した理由・10・11・12 版 3.147.0 と test_version OK）。違う形: 9 の入口の印の本の名。8 の test_screen_parts は『事例と変異の数を絞る』代わりに速くした（前後の時間は js_names だけ記録）"
+    ],
+    "splits": [
+      "割れ 1（中）: ui-eval-convcols を寄せた convmany ⑧ が × で外す（data-cp-drop）を押さず、前の保存の確かめ（製造材質,合金）が見ていた『外すと表から消える』をどの本も見なくなった。直し: ⑧ で 3 つ目を × で外してから保存し、保存の答えが『合金,製造材質』（↑ も入れるなら『製造材質,合金』）になることを見る",
+      "割れ 2（中）: dashunit 4 を dashwait へ寄せたとき、サーバーが段を知らない形（dashboard.js:563 の !g の枝。字は『数え直し・n.n 秒』『数えています・n.n 秒』・円は輪だけ）の確かめが消えた。dashunit の頭の『そちらは本物の段の道で同じ所を刻みごとに見る』は正しくない。直し: dashwait に、/api/dashboard/progress を画面の外で空にして（page.route）この枝の字を正規表現で見る 1 本を足すか、dashunit 4 のその 1 行を残す",
+      "割れ 3（小）: CLAUDE.md の索引の入口（:139〜140）に first_fixes 9 の〔CI〕〔check-all〕の印の本の名が無い（毎回読み込む所から評価関数の名が消え、INDEX.md を開かないと CI で流れる本が分からない）",
+      "割れ 4（小）: removed_names.json の later.history の版 3.147.0 の文が『test_sixth_table.py の test_no_design_section_pointers』『test_sixth_table.py の CSV の試験』と、消した試験を今の案内として名指す（今は test_removed_names.py の Later）。表そのものは門の外なので落ちない",
+      "割れ 5（小）: INDEX.md の convmany の 1 行（頭のコメントの 1 行目）が『当てる列が多い・名前が長いときに切れない』のままで、寄せた ⑧（データの列から選ぶ）が索引から探せない",
+      "割れ 6（小）: common.rs の delegates が欄の無い表を unwrap_or_default で 0 歩とする（前は unwrap で落ちた）。焼いた表の形が崩れても黙る"
+    ],
+    "result": {
+      "score": {
+        "order": 8,
+        "chunk": 8,
+        "hierarchy": 7,
+        "visual": 7,
+        "steps": 8,
+        "effortless": 7,
+        "intuitive": 8,
+        "form": 9,
+        "place": 8,
+        "layout": 8,
+        "tone": 8
+      },
+      "minus": [
+        {
+          "kind": "hidden_state",
+          "where": "program/tools/ui-eval-convmany.mjs の ⑧（pickFromData。:133〜176）: 前の ui-eval-convcols.mjs が保存の確かめで暗に見ていた × で外す（data-cp-drop）を押さない。grep で評価関数に data-cp-drop 0。外す道が壊れても黙る"
+        },
+        {
+          "kind": "hidden_state",
+          "where": "program/tools/ui-eval-dashunit.mjs の 4 を外し ui-eval-dashwait.mjs へ寄せた所: サーバーが段を知らない待ちの字（program/app/static/js/dashboard.js:563 の !g の枝『数え直し・n.n 秒』）を名指して見る本が無くなった（dashwait:228 は p.text があれば通る）"
+        }
+      ],
+      "seen": "振る舞いは保った（製品のコードの差分は注・試験だけの囲い・試験の関数の名だけで、囲った関数の製品の使い手は grep で 0）。store_parity と lot_parity への寄せは比べを落とさず、失敗の言葉まで比べる・画面へ返す字で読む形にそろって厳しくなった。js-names の --serve と字ごとの読み取りは 1 回の門と同じ字を返し（自分で流して確かめた）、parts-check の指紋も凍らせた表と同じ。消した物の記録と門は合う。割れは評価関数の寄せで 2 つの確かめが黙って消えた所（× で外す・段を知らない待ちの字）と、CLAUDE.md の入口に印の本の名が無い・名の表の歴史の文が消した試験を名指す・索引から ⑧ を探せない、の小さい 3 つと delegates の緩み"
+    }
   }
 }

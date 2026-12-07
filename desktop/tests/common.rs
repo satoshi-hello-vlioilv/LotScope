@@ -414,7 +414,8 @@ pub fn delegates(
     bad: &mut Vec<String>,
     mut answer: impl FnMut(&serde_json::Value) -> Option<(u16, serde_json::Value)>,
 ) -> usize {
-    let steps = steps.as_array().map(Vec::as_slice).unwrap_or_default();
+    // 欄の無い表は焼いた表の形の崩れなので止める（黙って 0 歩と数えない。版 3.147.0 の作った後の採点の割れ 6）
+    let steps = steps.as_array().expect("焼いた表の場面に delegates の欄が無い");
     for st in steps {
         if let Some((status, got)) = answer(st) {
             let got: String = got.to_string().chars().take(200).collect();

@@ -1,4 +1,4 @@
-// 評価関数（開発用）: 変換表の当てる列が多い・名前が長いときに切れない（版 3.124.0。利用者の依頼 2026-11-17 の 4「入力データの当てる列が複数の場合
+// 評価関数（開発用）: 変換表の当てる列が多い・名前が長いときに切れない・当てる列を取り込んでいるデータの列から選ぶ（版 3.124.0。利用者の依頼 2026-11-17 の 4「入力データの当てる列が複数の場合
 // 表示しきれていません」。決め方: 採点「変換表の見切れ」（program/docs/SCORING_RECORDS.md の行） の B）。
 //   node program/tools/ui-eval-convmany.mjs [1728x1152,1536x864,1280x720]
 // 撮るだけの変換表 CONV_MANY（ui-harness.mjs。入力 4 つ・当てる列 1・2・3・5・全角 10〜17 字の名前）と同梱の「課名」（入力 1 つに 4 列）・「管理分類」（入力 6 つ）で、
@@ -17,8 +17,8 @@
 // ⑧ 当てる列を取り込んでいるデータの列から選ぶ（1280×720 で 1 回。版 3.147.0 に、当てる列を選ぶ前の評価関数〈版 3.44.0〉を寄せた。順を替える・面が収まるは
 //    ①〜⑦ が見るので外した）: /api/data/columns がデータ元ごと（品質データ・作業実績・仕掛）の実際の列と値の見本を返す・面のデータ元ごとの段の列の数が
 //    サーバーと合う・値で探せる（A5052 → 製造材質）・品質データの「合金」と仕掛の「製造材質」を選ぶと札に 2 つ（それぞれ有るデータの印）・
-//    データに無い名前は手で足せて「!」・同じ名前の列にはほかのデータの印・Esc で閉じる・選んだ列は一覧で当たる（Conversions.matchColumn）・
-//    保存すると選んだ列が選んだ順で表に残る
+//    データに無い名前は手で足せて「!」・× で外すと札から消える・同じ名前の列にはほかのデータの印・Esc で閉じる・選んだ列は一覧で当たる（Conversions.matchColumn）・
+//    保存すると選んだ列が選んだ順で表に残る（× で外した列は無い）
 // 全部合えば終了コード 0。
 import { launch, sleep, parseView, CONV_MANY, convMany, masterTab } from "./ui-harness.mjs";
 
@@ -160,6 +160,9 @@ async function pickFromData(app) {
   await p.fill("[data-cp-own]", "計算した材質"); await p.click("[data-cp-add]"); await sleep(150);
   const own = await p.$$eval('[data-cv-cols="0"] .cv-alias', (xs) => xs.map((x) => [x.querySelector("b").textContent, x.querySelector(".cv-src.is-none") ? "!" : ""]));
   check(`${tag}データに無い名前を手で足すと「!」`, own.length === 3 && own[2][0] === "計算した材質" && own[2][1] === "!", own);
+  await p.click('[data-cp-drop="2"]'); await sleep(150);
+  const dropped = await p.$$eval('[data-cv-cols="0"] .cv-alias b', (xs) => xs.map((b) => b.textContent));
+  check(`${tag}× で外すと札から消える`, dropped.join() === "合金,製造材質", dropped);
   const also = await p.evaluate(() => [...document.querySelectorAll(".cv-cpsrc")].map((s) => [...s.querySelectorAll(".cv-cpi")].find((l) => l.querySelector("b").firstChild.textContent === "ロット番号")?.querySelectorAll(".cv-also .cv-src").length));
   const has = also.filter((x) => x != null);   // ロット番号の無いデータ（試験用のマスタ。版 3.53.0）は数えない
   check(`${tag}同じ名前の列には、ほかのデータの印（ロット番号は 3 つのデータに有る → ほか 2 つ）`, has.length === 3 && has.every((x) => x === 2), also);
@@ -170,7 +173,7 @@ async function pickFromData(app) {
   check(`${tag}品質データでは「合金」、仕掛では「製造材質」に当たる`, match[0] === "合金" && match[1] === "製造材質", match);
   await p.click("[data-cv-save]"); await sleep(800);
   const saved = await p.evaluate(async () => (await (await fetch("/api/masters/conversions")).json()).items.find((x) => x.name === "試しの材質"));
-  check(`${tag}保存すると選んだ列が選んだ順で表に残る`, saved?.inputs[0].columns.join() === "合金,製造材質,計算した材質", saved && saved.inputs);
+  check(`${tag}保存すると選んだ列が選んだ順で表に残り、× で外した列は無い`, saved?.inputs[0].columns.join() === "合金,製造材質", saved && saved.inputs);
   check(`${tag}頁の誤りが無い`, !errors.length, errors);
   await p.context().close();
 }

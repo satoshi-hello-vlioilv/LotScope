@@ -137,7 +137,9 @@ python program/tools/ui_score.py 採点.json                                    
   Rust の num_expr の試験）。どれも終了コード 0 で OK
 
 - 評価関数（本物の画面で流す ui-eval-*）・画面の部品の評価関数・撮る状態の索引は `program/tools/INDEX.md`（版 3.147.0 にここから移した。
-  `python program/tools/catalog.py --write-index` が作る。手で直さない）
+  `python program/tools/catalog.py --write-index` が作る。手で直さない）。〔CI〕の印の本（CI の ui-eval の仕事でも流れる）: ui-eval-allrows・ui-eval-dashboard・
+  ui-eval-dashwait・ui-eval-drill・ui-eval-sources・ui-eval-unsaved・ui-eval-virtual・ui-eval-wildcard・ui-eval-xss。〔check-all〕の印の本（check-all.sh --ui でも流れる）:
+  ui-eval-dashwait・ui-eval-narrow・ui-eval-xss（どちらも目録の runs から決まり、門〈catalog.py〉がここに名があるかを見る）
 
 - 窓の突き合わせの試験（Rust 化の段 ①〜④ で作った評価関数。版 3.119.0〈段 ⑤〉で答え合わせ役〈Python の道〉と凍らせた写しを消し、表だけの形にした）:
   `cargo test --test <本>_parity` ほか 35 本は、焼いた表 `desktop/tests/baked/<表>.json`（場面の宣言・問い合わせ・窓の答え・道の型。行き先と元は `books.json`）の

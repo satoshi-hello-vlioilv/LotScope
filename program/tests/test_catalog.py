@@ -87,6 +87,9 @@ class Catalog(unittest.TestCase):
         self.assertEqual(self.check(), [])
         self.assertTrue(any("を名指さない" in x for x in self.check(claude=self.claude.replace(catalog.INDEX_REL, "x"))))
         self.assertTrue(any("索引の写し" in x for x in self.check(claude=self.claude + "\n" + catalog.BEGIN + "\n")))
+        # 入口から〔CI〕の印の本の名を消すと落ちる（版 3.147.0 の作った後の採点の割れ 3）
+        self.assertIn("CLAUDE.md の索引の入口に〔CI〕〔check-all〕の印の本 ui-eval-wildcard の名が無い",
+                      self.check(claude=self.claude.replace("ui-eval-wildcard", "ui-eval-x")))
         idx = catalog.index(self.cat)
         self.assertIn("`ui-eval-xss.mjs`", idx)
         self.assertTrue([ln for ln in idx.splitlines() if ln.startswith("- `ui-eval-xss.mjs`") and "〔CI〕" in ln])

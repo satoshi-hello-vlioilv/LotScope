@@ -17,7 +17,7 @@
 - `ui-eval-convbackup.mjs`（版 3.125.0）: 変換表の履歴と戻す。
 - `ui-eval-convedit.mjs`（版 3.44.0）: マスタの変換表の入力のしやすさ。
 - `ui-eval-convio.mjs`（版 3.43.0）: マスタの変換表の版 3.43.0。
-- `ui-eval-convmany.mjs`（版 3.124.0）: 変換表の当てる列が多い・名前が長いときに切れない
+- `ui-eval-convmany.mjs`（版 3.124.0）: 変換表の当てる列が多い・名前が長いときに切れない・当てる列を取り込んでいるデータの列から選ぶ
 - `ui-eval-dash8.mjs`（版 3.48.0）: ダッシュボードの 7 つの改良を本物の画面で確かめる。
 - `ui-eval-dashboard-more.mjs`（版 3.39.0）: ダッシュボードの改良を本物の画面で確かめる。
 - `ui-eval-dashboard.mjs`（版 3.37.0）〔CI〕: ダッシュボード。
