@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-"""評価関数: 名を組んで作る class に、CSS の規則がある（版 3.147.0。採点「前の名前の削除と、ほかの整理・最適化のセット」
-（program/docs/SCORING_RECORDS.md の行）の作った後の割れ 2）。
+"""評価関数: 名を組んで作る class に、CSS の規則がある（版 3.147.0。program/tools/ui-proposals/2026-12-oldnames.json の
+作った後の割れ 2）。
 
 画面の JS は、関数の引数で受けた class に字を足して別の class を組む（例: 管理図の線の字 `class="pv-ax ${cls}-t"` を
 hline(…, "pv-lim", …) と呼ぶと pv-lim-t）。組んだ名は字のままでは JS に出ないので、「使い手の無い CSS」を探して消すと、
