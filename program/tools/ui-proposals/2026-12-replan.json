@@ -608,5 +608,22 @@
       ],
       "seen": "振る舞いは保った（製品のコードの差分は注・試験だけの囲い・試験の関数の名だけで、囲った関数の製品の使い手は grep で 0）。store_parity と lot_parity への寄せは比べを落とさず、失敗の言葉まで比べる・画面へ返す字で読む形にそろって厳しくなった。js-names の --serve と字ごとの読み取りは 1 回の門と同じ字を返し（自分で流して確かめた）、parts-check の指紋も凍らせた表と同じ。消した物の記録と門は合う。割れは評価関数の寄せで 2 つの確かめが黙って消えた所（× で外す・段を知らない待ちの字）と、CLAUDE.md の入口に印の本の名が無い・名の表の歴史の文が消した試験を名指す・索引から ⑧ を探せない、の小さい 3 つと delegates の緩み"
     }
+  },
+  "built_fixed": {
+    "rule": "2026-11-06（作った後の採点は 1 回だけ。見つかった割れはすべて直し、変異つきの試験に足して終わる。採点し直さない）",
+    "fixes": [
+      "割れ 1（× で外す確かめが消えた）: ui-eval-convmany.mjs の ⑧ で、手で足した 3 つ目を × で外して札が「合金,製造材質」になることと、保存した表の当てる列が「合金,製造材質」（外した列が無い）ことを見る。変異: master-conv.js の data-cp-drop の受け手を何もしない形にする → ⑧ の 2 件が NG・ui-all の本が終了コード 1 で落ちた",
+      "割れ 2（段を知らない待ちの字の確かめが消えた）: ui-eval-dashunit.mjs に 4 を戻した（問い合わせを画面の外で 3 秒止め、どのパネルも添え書きが「数え直し・n.n 秒」か「数えています・n.n 秒」）。頭のコメントの『同じ所を見る』の誤りも直した。変異: dashboard.js の段の知らせの無い枝の言葉を「準備」にする → 3 つの大きさの 3 件が NG・終了コード 1 で落ちた",
+      "割れ 3（CLAUDE.md の入口に〔CI〕〔check-all〕の印の本の名が無い）: 入口に印の本の名を書き、門（catalog.py の check）が目録の runs から決まる印の本の名が CLAUDE.md にあるかを見る。試験 test_catalog の test_the_index_is_made_from_the_same_source に、入口から ui-eval-wildcard の名を消すと落ちる変異を足した",
+      "割れ 4（removed_names.json の later.history が消した試験を今の置き場として名指す）: test_removed_names.py の Later の試験の名に直した",
+      "割れ 5（INDEX.md の convmany の 1 行から寄せた ⑧ を探せない）: 頭のコメントの 1 行目に「当てる列を取り込んでいるデータの列から選ぶ」を足し、索引を作り直した",
+      "割れ 6（delegates の欄の無い表を黙って 0 歩と数える）: common.rs の delegates を、欄が無ければ expect で止める形に戻した（前の 14 本の unwrap と同じ。今の焼いた表は全部この欄を持ち、速い段の cargo-test が通る）"
+    ],
+    "tests_added": [
+      "ui-eval-convmany.mjs ⑧ の × で外す・保存の 2 件",
+      "ui-eval-dashunit.mjs の 4（3 つの大きさ）",
+      "test_catalog の入口の名の変異"
+    ],
+    "verified": "ui-all --only ui-eval-convmany,ui-eval-dashunit: convmany 120 OK・dashunit 33 OK（終了コード 0）。変異 2 つで両方が終了コード 1。check-all --verify --ui は直す前の形で全段 0（nt-shape・ci-shape・verify・ui を含む）、直した後に --fast を流し直す"
   }
 }
