@@ -63,9 +63,6 @@ const GUARDED: [(&str, &str); 11] = [
     ("/api/masters/tabaccess", "tab_access"),
 ];
 
-/// 見出しの名前（前の版が me を渡した見出し。画面が名乗っても効かない）
-pub const ME_HEADER: &str = "X-TPA-Me";
-
 // ---------------------------------------------------------------- 字の比べ方（前の版と同じ Python の決まり）
 
 /// Python の str(v or "")

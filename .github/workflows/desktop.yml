@@ -117,18 +117,23 @@ jobs:
           $saved | ConvertTo-Json | Set-Content -Path "$env:RUNNER_TEMP\proxy-saved.json"
           Write-Host "前の設定: $($saved | ConvertTo-Json -Compress)"
           Get-ChildItem env: | Where-Object { $_.Name -like "*_proxy" } | ForEach-Object { Remove-Item "env:$($_.Name)" }
+          # 試験の実行ファイルを 1 回だけ組み、2 回とも直に流す（版 3.147.0。前は cargo test を 2 回呼び、そのたびに本体を組み直していた〈約 35 秒 × 2〉）
+          $exe = cargo test --locked --no-run --test sysproxy_cases --message-format=json | ForEach-Object { $_ | ConvertFrom-Json } |
+            Where-Object { $_.reason -eq "compiler-artifact" -and $_.executable -and $_.target.name -eq "sysproxy_cases" } | ForEach-Object { $_.executable } | Select-Object -Last 1
+          if ($LASTEXITCODE -ne 0 -or -not $exe) { throw "sysproxy_cases の試験を組めませんでした" }
+          Write-Host "試験の実行ファイル: $exe"
           try {
             Set-ItemProperty -Path $key -Name ProxyEnable -Value 1 -Type DWord
             Set-ItemProperty -Path $key -Name ProxyServer -Value "http=hp.corp.example:8080;https=sp.corp.example:8443"
             Set-ItemProperty -Path $key -Name ProxyOverride -Value "<local>; *.CORP.example ;10.*"
             Remove-ItemProperty -Path $key -Name AutoConfigURL -ErrorAction SilentlyContinue
             $env:TPA_SYSPROXY_REAL = "1"
-            cargo test --locked --test sysproxy_cases -- --ignored --nocapture
+            & $exe --ignored --nocapture
             if ($LASTEXITCODE -ne 0) { throw "窓のプロキシの読み手（getproxies・proxy_bypass・PAC の一言）が Windows の Python と違う（上の記録の 期待/来た を見る）" }
             Set-ItemProperty -Path $key -Name ProxyEnable -Value 0 -Type DWord
             Set-ItemProperty -Path $key -Name AutoConfigURL -Value "http://wpad.corp.example/proxy.pac"
             $env:TPA_SYSPROXY_REAL = "pac"
-            cargo test --locked --test sysproxy_cases -- --ignored --nocapture
+            & $exe --ignored --nocapture
             if ($LASTEXITCODE -ne 0) { throw "PAC の一言（ProxyEnable 0・AutoConfigURL あり）が Windows の Python の pac_note（winreg の読み）と違う（上の記録の 期待/来た を見る）" }
           } finally {
             foreach ($n in $names) {

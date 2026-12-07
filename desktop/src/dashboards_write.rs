@@ -49,18 +49,7 @@ pub fn route_of(method: &str, path: &str) -> Option<Route> {
     if path == "/api/dashboards-hidden" {
         return (method == "PUT").then_some(Route::Hidden);
     }
-    let rest = path.strip_prefix("/api/dashboards")?;
-    match (method, rest) {
-        ("GET", "") => Some(Route::List),
-        ("POST", "") => Some(Route::Create),
-        (m @ ("PUT" | "DELETE"), r) => {
-            let id = r.strip_prefix('/')?;
-            // 道の id（\d+: 全角・アラビア文字などの数字も）。i64 に入らない id は 答えない（製品では 503）（版 3.104.0）
-            let id = crate::pyfmt::path_int(id)?;
-            Some(if m == "PUT" { Route::Update(id) } else { Route::Delete(id) })
-        }
-        _ => None,
-    }
+    crate::routes::crud(method, path, "/api/dashboards").map(|c| c.to(Route::List, Route::Create, Route::Update, Route::Delete))
 }
 
 fn layout_error(msg: impl Into<String>) -> Answer {

@@ -178,35 +178,34 @@
     "check-all:cargo-test"
    ]
   },
-  "desktop/tests/common.rs": {
+  "desktop/tests/common/mod.rs": {
    "kind": "作り物",
    "runs": [
-    "cargo-test",
-    "ci:ci.yml:test（Rust・表だけの形）"
+    "used-by:desktop/tests/dash_parity.rs"
    ]
   },
   "desktop/tests/common/bake.rs": {
    "kind": "作り物",
    "runs": [
-    "used-by:desktop/tests/common.rs"
+    "used-by:desktop/tests/common/mod.rs"
    ]
   },
   "desktop/tests/common/lot_parity.rs": {
    "kind": "作り物",
    "runs": [
-    "used-by:desktop/tests/common.rs"
+    "used-by:desktop/tests/common/mod.rs"
    ]
   },
   "desktop/tests/common/python.rs": {
    "kind": "作り物",
    "runs": [
-    "used-by:desktop/tests/common.rs"
+    "used-by:desktop/tests/common/mod.rs"
    ]
   },
   "desktop/tests/common/store_parity.rs": {
    "kind": "作り物",
    "runs": [
-    "used-by:desktop/tests/common.rs"
+    "used-by:desktop/tests/common/mod.rs"
    ]
   },
   "desktop/tests/conv_backup_cases.rs": {
@@ -788,6 +787,14 @@
    ]
   },
   "program/tests/test_brand_names.py": {
+   "kind": "守る",
+   "runs": [
+    "py-tests",
+    "check-all:py-tests",
+    "ci:ci.yml:test（Python・道具と台本"
+   ]
+  },
+  "program/tests/test_css_composed.py": {
    "kind": "守る",
    "runs": [
     "py-tests",
@@ -1749,7 +1756,7 @@
   },
   "program/tools/ui-eval-convcols.mjs": {
    "test": true,
-   "why": "変換表の当てる列を取り込んでいるデータの列から選ぶ面を確かめていた（版 3.44.0）。版 3.147.0（採点「リファクタリング計画の見直し」の T3）で、ほかの本が見ていない確かめ（データ元ごとの列の答え・段の列の数・値で探す・データの印・手で足す「!」・ほかのデータの印・Esc・一覧で当たる・保存すると表に残る）を ui-eval-convmany.mjs の ⑧ に寄せて消した（順を替える・面が収まるは convmany の ④⑤ が見ていた）",
+   "why": "変換表の当てる列を取り込んでいるデータの列から選ぶ面を確かめていた（版 3.44.0）。版 3.147.0（採点「リファクタリング計画の見直し」（program/docs/SCORING_RECORDS.md の行）の T3）で、ほかの本が見ていない確かめ（データ元ごとの列の答え・段の列の数・値で探す・データの印・手で足す「!」・ほかのデータの印・Esc・一覧で当たる・保存すると表に残る）を ui-eval-convmany.mjs の ⑧ に寄せて消した（順を替える・面が収まるは convmany の ④⑤ が見ていた）",
    "covered_by": [
     "program/tools/ui-eval-convmany.mjs"
    ],
@@ -1770,7 +1777,7 @@
    "mutation": "版 3.134.0 に流した: mirror.rs の DbMirror::is_stopped をいつも false にする（止める印を見ない前の形）→ lib の lot::tests::removing_the_test_work_stops_the_mirrors が 3 回流して 3 回とも FAILED（消した作業場所に local/db_cache/lot_list.state.json と work_log/work_log_k1.state.json が作り直される）。戻すと 3 回とも ok"
   },
   "desktop/src/test_work.rs#dropping_the_work_removes_it": {
-   "why": "版 3.134.0 の作った後の採点の割れ 2: 試験の作業場所の片づけの係（TestWork。tests/common.rs の work()・main.rs の test_lot・lot.rs の試験が使う）は、手放すと作業場所を消す（前は Drop を外しても試験が落ちず、bundle・page・calc・masters が green のまま 7 個・約 21 MB 残した）",
+   "why": "版 3.134.0 の作った後の採点の割れ 2: 試験の作業場所の片づけの係（TestWork。tests/common/mod.rs の work()・main.rs の test_lot・lot.rs の試験が使う）は、手放すと作業場所を消す（前は Drop を外しても試験が落ちず、bundle・page・calc・masters が green のまま 7 個・約 21 MB 残した）",
    "mutation": "版 3.134.0 に流した: test_work.rs の impl Drop for TestWork を外す（M1）→ lib の test_work::tests::dropping_the_work_removes_it・a_failed_test_keeps_the_work_and_says_where・the_mirrors_under_the_work_are_stopped_before_it_is_removed の 3 本が FAILED（/tmp/da-testwork-* が残る）。戻すと ok"
   },
   "desktop/src/test_work.rs#the_mirrors_under_the_work_are_stopped_before_it_is_removed": {

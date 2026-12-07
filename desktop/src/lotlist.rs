@@ -937,12 +937,6 @@ pub(crate) fn rowid_name(c: &Connection, t: &str, raw_cs: &[String]) -> Option<&
     None
 }
 
-/// まとめた並びの SQL（前の版と同じ文）。最後の ? はページ。
-#[allow(clippy::too_many_arguments)]
-pub fn grouped_sql(t: &str, raw_cs: &[String], lot: &str, wh: &str, order: &[Sort], size: i64, rid: Option<&str>, exprs: &Exprs) -> String {
-    grouped_sql_by(t, raw_cs, &lot_key(lot), &[], lot, wh, order, size, rid, exprs)
-}
-
 /// まとめた並びの SQL（鍵の式 key と、並べ替えの前に置く式 lead を選べる形。作業実績の「作業でまとめる」）
 #[allow(clippy::too_many_arguments)]
 fn grouped_sql_by(

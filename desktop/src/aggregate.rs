@@ -464,11 +464,6 @@ pub struct OutCell {
     pub v: Vec<Cell>,
 }
 
-/// 計算（expr）を当てる。数でない値はそのまま
-pub fn apply_expr(cells: &mut [OutCell], measures: &[Map<String, Value>]) {
-    apply_expr_env(cells, measures, &[], &crate::capacity::names_of(&[]));
-}
-
 /// 計算と割る数（版 3.103.0）。envs … セルごとの基準の数（cells と同じ並び。空なら基準の数なし）
 pub fn apply_expr_env(cells: &mut [OutCell], measures: &[Map<String, Value>], envs: &[crate::capacity::Env], names: &[String]) {
     let fns: Vec<(usize, Option<num_expr::Expr>, String)> = measures

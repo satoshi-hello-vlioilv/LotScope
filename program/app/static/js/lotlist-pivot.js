@@ -327,7 +327,6 @@
       $few1: few[0] && few[0].column, $few2: few[1] && few[1].column, $lot: lot };
     return rolesMemo;
   }
-  const preferredNumeric = () => { const c = roles().$weight; return c ? fieldOf(c) : null; };
   /** 組み方の役を、この表の列に当てはめる → {body, name, missing（当てはまらなかった役の説明）} */
   function resolve(p) {
     const R = roles(), missing = [];

@@ -34,38 +34,6 @@ const MAX_BYTES: usize = 64 * 1024;
 const EXPR_MAX: usize = 60; // aggregate.EXPR_MAX
 const DEC_MAX: f64 = 6.0; // aggregate.DEC_MAX
 const WHAT: &str = "組み方";
-const CHARTS: [&str; 30] = [
-    "time",
-    "longterm",
-    "capacity",
-    "line",
-    "area",
-    "control",
-    "xbar",
-    "swimlane",
-    "column",
-    "bar",
-    "lollipop",
-    "pareto",
-    "stack",
-    "stack100",
-    "hstack",
-    "hstack100",
-    "stackarea",
-    "donut",
-    "treemap",
-    "sankey",
-    "hist",
-    "box",
-    "violin",
-    "heat",
-    "scatter",
-    "bubble",
-    "diag45",
-    "combo",
-    "waterfall",
-    "none",
-];
 const AGGS: [&str; 6] = ["count", "lots", "sum", "avg", "min", "max"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -81,18 +49,7 @@ pub fn route_of(method: &str, path: &str) -> Option<Route> {
     if path == "/api/pivot-quick" {
         return (method == "PUT").then_some(Route::Quick);
     }
-    let rest = path.strip_prefix("/api/pivot-presets")?;
-    match (method, rest) {
-        ("GET", "") => Some(Route::List),
-        ("POST", "") => Some(Route::Create),
-        (m @ ("PUT" | "DELETE"), r) => {
-            let id = r.strip_prefix('/')?;
-            // <int:…> の道（\d+: 全角・アラビア文字などの数字も。前の版と同じ）。i64 に入らない id は 答えない（製品では 503）（版 3.104.0）
-            let id = crate::pyfmt::path_int(id)?;
-            Some(if m == "PUT" { Route::Update(id) } else { Route::Delete(id) })
-        }
-        _ => None,
-    }
+    crate::routes::crud(method, path, "/api/pivot-presets").map(|c| c.to(Route::List, Route::Create, Route::Update, Route::Delete))
 }
 
 /// 中身の決まりに合わない（PresetError。400 と例外の種類。前の版と同じ答え）
@@ -260,7 +217,7 @@ pub fn clean_body(body: Option<&Value>) -> Result<(Value, String), String> {
         ms.push(Value::Object(x));
     }
     out.insert("measures".into(), json!(ms));
-    let chart = b.get("chart").and_then(Value::as_str).filter(|c| CHARTS.contains(c)).unwrap_or("time");
+    let chart = b.get("chart").and_then(Value::as_str).filter(|c| crate::layout_clean::CHARTS.contains(c)).unwrap_or("time");
     out.insert("chart".into(), json!(chart));
     for k in ["sub", "grand", "split", "labels"] {
         let v = match b.get(k) {

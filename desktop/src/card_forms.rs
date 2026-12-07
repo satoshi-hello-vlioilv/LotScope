@@ -41,27 +41,11 @@ const DENSITY: [&str; 3] = ["normal", "compact", "roomy"];
 const COLORS: [&str; 9] = ["", "ink", "muted", "blue", "teal", "green", "amber", "red", "purple"];
 const BGS: [&str; 9] = ["", "white", "pale", "blue", "teal", "green", "amber", "red", "gray"];
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Route {
-    List,
-    Create,
-    Update(PyInt),
-    Delete(PyInt),
-}
+/// 道の振り分け（表の 4 つの口。crate::routes::crud）
+pub use crate::routes::Crud as Route;
 
 pub fn route_of(method: &str, path: &str) -> Option<Route> {
-    let rest = path.strip_prefix("/api/card-forms")?;
-    match (method, rest) {
-        ("GET", "") => Some(Route::List),
-        ("POST", "") => Some(Route::Create),
-        (m @ ("PUT" | "DELETE"), r) => {
-            let id = r.strip_prefix('/')?;
-            // 道の id（\d+: 全角・アラビア文字などの数字も）。i64 に入らない id は 答えない（製品では 503）（版 3.104.0）
-            let id = crate::pyfmt::path_int(id)?;
-            Some(if m == "PUT" { Route::Update(id) } else { Route::Delete(id) })
-        }
-        _ => None,
-    }
+    crate::routes::crud(method, path, "/api/card-forms")
 }
 
 /// 表の鍵（card_forms._SOURCE: card:(lotlist|worklog|src:[a-z0-9]{1,16}):[^\x00-\x1f]{0,120}）

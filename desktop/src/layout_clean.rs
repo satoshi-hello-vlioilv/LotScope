@@ -75,7 +75,8 @@ const PERIODS: [&str; 12] = [
     "last_year",
     "years",
 ];
-const CHARTS: [&str; 30] = [
+/// 集計表のグラフの種類（パネルの visual と、保存した組み方の chart。pivot_presets も読む）
+pub(crate) const CHARTS: [&str; 30] = [
     "time",
     "longterm",
     "capacity",

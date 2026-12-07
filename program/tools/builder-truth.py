@@ -11,8 +11,6 @@
 - 数（numeric）… 値のあったファイルごとに、空欄でない値の先頭 300 個がみな数に読めるか（「,」を除く・前後の空白・有限）。値のあったファイルの全部が数なら数
 - 列の並び … 元の列を、ファイルの順に初めて出た順（計算列はその後ろ）
 - 値の見本 … 空欄でない値を表の行の順に、字（Python の str）が同じ物を 1 つにして 3 つまで（見せる字は生の値。空白も残す）
-- 結合の「試す」… 鍵の比べ方は JoinKey（同じ値の見分けの後、数は整数なら整数の字・字は NFKC・前後の空白を除き大文字）。全部の設備の行を足す。
-  鍵の列が無い設備は数えず（skipped）、数えた設備の数（counted）を言う
 - 確かめる … 一覧が読むのと同じ表（欄の表 → 役割の候補 → 候補を含む名前 → 最初の表）
 """
 import json
@@ -20,7 +18,6 @@ import math
 import sqlite3
 from contextlib import closing
 import sys
-import unicodedata
 
 KINDS_MAX = 1001
 NUM_CHARS = frozenset("0123456789.eE+-")
@@ -66,17 +63,6 @@ def as_number(v):
     except ValueError:
         return None
     return f if math.isfinite(f) else None
-
-
-def join_key(v):
-    k = same_key(v)
-    if k is None:
-        return None
-    if isinstance(k, float):
-        return str(int(k)) if k.is_integer() else repr(k)
-    if isinstance(k, int):
-        return str(k)
-    return unicodedata.normalize("NFKC", k).strip().upper() or None
 
 
 def q(name):
@@ -177,32 +163,6 @@ def lot_column(cols):
         if "ロット" in x or "ﾛｯﾄ" in x:
             return x
     return ""
-
-
-def join_try(left_files, right_file, on, left_candidates=WORK_TABLES, right_candidates=SRC_TABLES, left_table="", right_table=""):
-    """「試す」の数（左外部結合の 1 段目）: 全部の左のファイルを足した rows・hit・miss"""
-    _, rcols, rrows = read_table(right_file, right_table, right_candidates)
-    ri = [rcols.index(b) for _, b in on]
-    have = set()
-    for r in rrows:
-        k = tuple(join_key(r[i]) for i in ri)
-        if all(x is not None for x in k):
-            have.add(k)
-    rows = hit = counted = 0
-    skipped = []
-    for path in left_files:
-        _, cols, lrows = read_table(path, left_table, left_candidates)
-        if any(a not in cols for a, _ in on):        # この設備には鍵の列が無い: 数えない（ほかの設備で数える）
-            skipped.append(str(path))
-            continue
-        counted += 1
-        li = [cols.index(a) for a, _ in on]
-        for r in lrows:
-            rows += 1
-            k = tuple(join_key(r[i]) for i in li)
-            if all(x is not None for x in k) and k in have:
-                hit += 1
-    return {"rows": rows, "hit": hit, "miss": rows - hit, "counted": counted, "skipped": skipped}
 
 
 def check(path, table="", role="品質"):

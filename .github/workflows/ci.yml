@@ -170,13 +170,21 @@ jobs:
       - name: 窓を作る
         working-directory: desktop
         run: cargo build --locked
+      # 通しに使う窓の写し（版 3.147.0）: debug の情報（約 380 MB のうち約 310 MB）を外した写し。通しは 1 回に 8 回 ZIP を作るので、
+      # 前は exe の大きさで約 7 分を使っていた。cargo の出力はその場で替えない（rust-cache と組み直しの決めを替えない）
+      - name: 通しに使う窓の写し（debug の情報を外す）
+        run: |
+          exe=$(python desktop/bundle/bundle.py brand exe | sed 's/\.exe$//')
+          mkdir -p "$RUNNER_TEMP/exe"
+          strip --strip-debug -o "$RUNNER_TEMP/exe/$exe" "desktop/target/debug/$exe"
+          ls -la "desktop/target/debug/$exe" "$RUNNER_TEMP/exe/$exe"
       # 更新の通し（desktop/bundle/verify.py）: 共有から写る → 裏で取り込む → 次の起動で入れ替わる → 閉じている間に置いた版に 1 回の起動で入れ替わる → 壊れた版は控えへ戻す → 配る版を戻す
       - name: 更新の通し（本物の窓・WebKitGTK）
-        run: xvfb-run -a python desktop/bundle/verify.py update --exe desktop/target/debug/$(python desktop/bundle/bundle.py brand exe | sed 's/\.exe$//') --work "$RUNNER_TEMP/verify"
+        run: xvfb-run -a python desktop/bundle/verify.py update --exe "$RUNNER_TEMP/exe/$(python desktop/bundle/bundle.py brand exe | sed 's/\.exe$//')" --work "$RUNNER_TEMP/verify"
       # Python の無い PC（版 3.111.0）: 作業場所の窓だけを、TPA_PYTHON を無い道・PATH から Python を外して開く → 画面を開き、窓だけの自己診断の項目が通る。
       # 版 3.118.0 から更新の通し（update）も窓を Python の無い PATH で開き、窓の記録に中身を起こした印が 1 度も無いことを見る
       - name: Python の無い PC の通し（本物の窓・WebKitGTK）
-        run: xvfb-run -a python desktop/bundle/verify.py local --exe desktop/target/debug/$(python desktop/bundle/bundle.py brand exe | sed 's/\.exe$//') --work "$RUNNER_TEMP/verify-local"
+        run: xvfb-run -a python desktop/bundle/verify.py local --exe "$RUNNER_TEMP/exe/$(python desktop/bundle/bundle.py brand exe | sed 's/\.exe$//')" --work "$RUNNER_TEMP/verify-local"
 
   ui-eval:
     runs-on: ubuntu-latest

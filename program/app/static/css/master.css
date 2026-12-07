@@ -472,7 +472,6 @@ table.master-table.pz-table{table-layout:auto}   /* 列の幅は中身に合わ�
 
 /* ---------- データ元（版 3.36.0。master-sources.js。1 列のカード: ui-proposals/2026-10-sources*） ---------- */
 .sr-page{display:flex;flex-direction:column;gap:12px;max-width:1180px}
-.sr-cards{display:flex;flex-direction:column;gap:10px}
 .sr-card{border:1px solid var(--line);border-radius:10px;background:var(--surface);padding:10px 14px;display:grid;grid-template-columns:150px minmax(0,1fr) auto;gap:6px 14px;align-items:center}
 .sr-card[data-sr-open]{cursor:pointer}
 .sr-card[data-sr-open]:hover{border-color:#b9cde2;background:#fbfdff}
@@ -480,9 +479,6 @@ table.master-table.pz-table{table-layout:auto}   /* 列の幅は中身に合わ�
 .sr-name{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0}
 .sr-name b{font-size:15px}
 .sr-role{display:inline-block;padding:0 9px;border-radius:999px;font-size:12px;font-weight:700;background:#eef1f4;color:#44576a}
-.sr-where{min-width:0}
-.sr-path{font-family:Consolas,"BIZ UDGothic",monospace;font-size:12.5px;color:var(--ro-ink);word-break:break-all}
-.sr-path b{color:var(--ink);font-weight:700}
 .sr-facts{grid-column:2 / 3;display:flex;gap:16px;flex-wrap:wrap;align-items:center;font-size:12.5px;color:var(--ro-ink)}
 .sr-facts b{color:var(--ink)}
 .sr-state{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
@@ -530,8 +526,6 @@ table.master-table.pz-table{table-layout:auto}   /* 列の幅は中身に合わ�
 .sr-gren:hover{background:var(--info-soft)}
 .sr-gall{float:right;display:inline-flex;gap:2px}
 .sr-gren:disabled{color:var(--faint);cursor:default;background:none}
-.sr-fixed{font-size:12px;color:var(--ro-ink)}
-.sr-fixed::before{content:"";display:inline-block;width:7px;height:7px;margin-right:6px;border-radius:50%;background:var(--h-xfer);vertical-align:1px}
 .sr-empty td{height:34px;color:var(--muted);font-size:12.5px;padding-left:34px;border-bottom:1px dashed var(--line)}
 .sr-ask{display:inline-flex;align-items:center;gap:6px;margin-left:10px;font-weight:400}
 .sr-ask .ps-input{height:28px;width:200px}
@@ -608,7 +602,6 @@ table.master-table.pz-table{table-layout:auto}   /* 列の幅は中身に合わ�
 .cv-meta .ps-input{flex:0 0 auto;width:auto;height:30px}
 .cv-meta #cvCol{width:200px}.cv-meta #cvOther{width:160px}
 .cv-lab{font-size:12.5px;font-weight:800;color:var(--muted)}
-.cv-in .cv-cands{width:110px;color:var(--muted)}
 /* 入力は 1 行 1 つの縦の表（版 3.124.0。利用者の依頼 2026-11-17 の 4: 当てる列が 2 つ以上だと札が切れた。決め方: 採点「変換表の見切れ」（program/docs/SCORING_RECORDS.md の行） の B）。
    頭の段に見出し（入力の名前・比べ方・当てる列〈番号の順〉）と「＋ 入力」。名前・比べ方・札・× の縦の線をそろえ、札は中身の幅で、入らなければ札の中で折り返す */
 .cv-ins{display:flex;flex-direction:column;align-items:stretch;gap:3px}
@@ -890,7 +883,7 @@ table.master-table.pz-table{table-layout:auto}   /* 列の幅は中身に合わ�
 .sr-cgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 12px}
 .sr-cgrid .sr-w{grid-column:1 / -1}
 .sr-sb > .ps-hint{margin:0}
-.sr-wl .wl-wrap,.sr-wl table{max-width:100%}
+.sr-wl table{max-width:100%}
 /* そのほかの接続（データ元の行と同じ形） */
 .sr-oh td{background:var(--surface-3)}
 .sr-orow .sr-fname{font-family:Consolas,"BIZ UDGothic",monospace;font-size:12.5px}

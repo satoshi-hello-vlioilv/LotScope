@@ -342,10 +342,6 @@ pub fn isolated(name: &str, rows: &[Value], fields: &[&str], extra: Extra) -> Ve
 }
 
 /// 隔てた行の知らせ（答えの skipped）。rows を渡すと生の値の要約（summary）と、元の列が字なら source を添える
-pub fn skipped_of(iso: &[(usize, usize, String)]) -> Value {
-    Value::Array(iso.iter().map(|(_, n, why)| json!({"row": n, "why": why})).collect())
-}
-
 pub fn skipped_with(name: &str, rows: &[Value], iso: &[(usize, usize, String)]) -> Value {
     Value::Array(
         iso.iter()

@@ -271,12 +271,6 @@ def made_files(work):
 PYTHON_ONLY = ("cache", "local")
 
 
-def fid_names(work, file_id):
-    """場面のファイルのファイルID → 名前（答え合わせ役の答えの fids。焼いた表は登録のマスタの中のファイルID を @FID(場面の道) にする）。
-    file_id は app の work_log.file_id（os.stat の答え → 字）"""
-    return {file_id(os.stat(work / rel)): Path(rel).name for rel in made_files(work)}
-
-
 # ------------------------------------------------------------------ 稼働の評価関数の場面（ops）
 
 OPS_NOW = datetime(2026, 10, 3, 10, 0)                       # 前日（現場歴）は 10/2。交替勤務で 10/2 7:00〜10/3 7:00

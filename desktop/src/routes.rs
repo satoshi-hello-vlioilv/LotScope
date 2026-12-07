@@ -354,5 +354,41 @@ pub fn encoded(path: &str) -> String {
     }
 }
 
+/// 表の 4 つの口（一覧・足す・書き換え・消す）。係の route_of が使う（版 3.147.0 で、同じ形の 6 つの係〈formats_write・card_forms・dash_sets・
+/// pivot_presets・dashboards_write・view_presets〉の振り分けを 1 か所に。この表〈ROUTES〉は振り分けに使わない決めは今のまま）
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Crud {
+    List,
+    Create,
+    Update(crate::pyfmt::PyInt),
+    Delete(crate::pyfmt::PyInt),
+}
+
+impl Crud {
+    /// 4 つの口のほかに口を持つ係の型へ（例 c.to(Route::List, Route::Create, Route::Update, Route::Delete)）
+    pub fn to<R>(self, list: R, create: R, update: fn(crate::pyfmt::PyInt) -> R, delete: fn(crate::pyfmt::PyInt) -> R) -> R {
+        match self {
+            Crud::List => list,
+            Crud::Create => create,
+            Crud::Update(id) => update(id),
+            Crud::Delete(id) => delete(id),
+        }
+    }
+}
+
+/// `頭` の GET は一覧・POST は足す、`頭/<int:id>` の PUT は書き換え・DELETE は消す。ほかは None（係は答えない）。
+/// id は前の版の <int:…> と同じ \d+（全角・アラビア文字などの数字も。crate::pyfmt::path_int）
+pub fn crud(method: &str, path: &str, head: &str) -> Option<Crud> {
+    let rest = path.strip_prefix(head)?;
+    match (method, rest) {
+        ("GET", "") => Some(Crud::List),
+        ("POST", "") => Some(Crud::Create),
+        (m @ ("PUT" | "DELETE"), r) => {
+            let id = crate::pyfmt::path_int(r.strip_prefix('/')?)?;
+            Some(if m == "PUT" { Crud::Update(id) } else { Crud::Delete(id) })
+        }
+        _ => None,
+    }
+}
 #[cfg(test)]
 mod tests;

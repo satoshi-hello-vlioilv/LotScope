@@ -4,13 +4,9 @@
 use std::path::PathBuf;
 use std::process::Command;
 
-#[path = "common/bake.rs"]
 pub mod bake;
-#[path = "common/lot_parity.rs"]
 pub mod lot_parity;
-#[path = "common/python.rs"]
 pub mod python;
-#[path = "common/store_parity.rs"]
 pub mod store_parity;
 
 /// 正規表現は形ごとに 1 度だけ組んで覚える（版 3.115.0 の CI の時間の直し: debug の regex は組むのに 1 回 約 10 ms かかる。焼く係と試験の

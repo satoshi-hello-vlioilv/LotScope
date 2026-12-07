@@ -1,4 +1,4 @@
-// ui-variants.mjs の案の定義の見本（版 3.147.0。採点「リファクタリング計画の見直し」の段 3・D5）。
+// ui-variants.mjs の案の定義の見本（版 3.147.0。採点「リファクタリング計画の見直し」（program/docs/SCORING_RECORDS.md の行）の段 3・D5）。
 // 前は判定の済んだ比較の案の定義（版 3.111.0 の 458 行）を ui-all の通しの入力に借りていたが、その案は app.js を包む前の名を使い、
 // 今の画面では一部が動かなかった。ここは今の画面の部品だけを使い、ops の種類（insert・attr・clone・class・move・script）を 1 つずつ通す。
 // 新しい比較の案の定義はこれを写して program/tools/ui-proposals/ に置く（CLAUDE.md「改良するときは …」）。

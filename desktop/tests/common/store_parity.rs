@@ -4,7 +4,7 @@
 //! 前の版の int()・str() の字と同じにできない項目・置き場の行の形が違う・ASCII でない id の道）は、窓が答えないこと（製品では 503）を確かめる。
 //! 試験ごとに違うのは Spec（表・比べるファイル・歩の下限・種をまく係）と、道の部品（route_of で受けると決めてから
 //! answer。門番が要る道は部品の中で当てる）だけ。版 3.147.0 に、写しで持っていた 5 本（access_write・equip_rows・shifts・settings_write・
-//! ui_defaults）も寄せた（採点「リファクタリング計画の見直し」の T1）
+//! ui_defaults）も寄せた（採点「リファクタリング計画の見直し」（program/docs/SCORING_RECORDS.md の行）の T1）
 use lotscope_core::access;
 use lotscope_core::master_store::{Config, Store};
 use serde_json::{json, Map, Value};

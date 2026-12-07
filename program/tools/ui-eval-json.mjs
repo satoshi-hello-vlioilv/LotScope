@@ -208,7 +208,7 @@ try {
     check(`${v}: 組み込みの標準の数字のパネルの数が残る（${std.kpis.length} 枚）`, std.kpis.length >= 3 && std.kpis.every((k) => /\d/.test(k.t) && k.h > 10), std);
     const jx = await look(mine && mine.id);
     check(`${v}: 作った表のダッシュボードの棒の色が 1 色（窓の大きさによらない）`, String(jx.id) === String(mine && mine.id) && jx.fills.length === 1, jx);
-    // 組む所の見本（合計の棒のパネル）の見えの字（font-size × 祖先の transform の倍率）が 11px 以上（採点係の measure3.mjs と同じ測り方）
+    // 組む所の見本（合計の棒のパネル）の見えの字（font-size × 祖先の transform の倍率）が 11px 以上
     const sumId = await q.evaluate(() => (Dashboard._state().layout.panels.find((x) => x.title === "設備ごとの通過回数の合計") || {}).id);
     await q.click("[data-db-editmode]"); await sleep(500);
     const eb2 = await q.$(`#dashGrid .db-p[data-id="${sumId}"] [data-db-edit]`);

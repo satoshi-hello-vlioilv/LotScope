@@ -17,7 +17,7 @@
 
 環境変数の形（版 3.117.0。採点の K4）: どの形も、手元の PC にあって CI に無い（またはその逆の）環境変数を置いて流す。プロキシ
 （http_proxy・https_proxy・HTTP_PROXY・HTTPS_PROXY・ALL_PROXY は閉じた口・no_proxy は空）と TLS の信じる根の置き場（SSL_CERT_FILE は空の
-ファイル・SSL_CERT_DIR は空のフォルダ）。試験は頭でこれらを外す（desktop/tests/common.rs の clean_env）ので、置いても答えは変わらない。
+ファイル・SSL_CERT_DIR は空のフォルダ）。試験は頭でこれらを外す（desktop/tests/common/mod.rs の clean_env）ので、置いても答えは変わらない。
 外し忘れた道（プロキシを見に行く・根を読めない）があれば、ここで落ちる。言葉の設定は runner が LANG=ja_JP.UTF-8、ほかは LANG=C・LC_ALL=C。
 nopy は umask 077（場面のファイルを表の宣言から作るとき、権限を umask に頼らせない）で流す。
 

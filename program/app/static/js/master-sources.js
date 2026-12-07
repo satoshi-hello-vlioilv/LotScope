@@ -35,11 +35,6 @@ const sepOf = (p) => (String(p).includes("\\") ? "\\" : "/");
 const whereOf = (s) => (s.kind === "folder" ? s.place + sepOf(s.place) + (s.pattern || "") : s.place);
 const fileOf = (p) => String(p || "").split(/[\\/]/).pop();
 const dirOf = (p) => { const x = String(p || ""); const i = x.search(/[^\\/]+$/); return i > 0 ? x.slice(0, i - 1) : ""; };
-/* 場所の全部。ファイル名（最後の区切りの後ろ）を太字に（開いた欄） */
-const fullPath = (p) => {
-  const s = String(p || ""), i = s.search(/[^\\/]+$/);
-  return `<span class="sr-path">${i < 0 ? escapeHtml(s) || "（決まっていません）" : escapeHtml(s.slice(0, i)) + `<b>${escapeHtml(s.slice(i))}</b>`}</span>`;
-};
 const when = (sec) => { const d = new Date(sec * 1000), p = TPA.pad2; return `${d.getMonth() + 1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`; };
 const hm = (sec) => { const d = new Date(sec * 1000), p = TPA.pad2; return `${p(d.getHours())}:${p(d.getMinutes())}`; };
 /* 状態: 行の数（言葉で）と写した時刻（淡く。日付は題に）。点の色だけに頼らない */

@@ -27,7 +27,7 @@ test = true
 default = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]
 # 試験だけの口（版 3.112.0。src/lot.rs の given: 束を組む係の無い Lot に束を差し込む）。下の dev-dependencies が試験の組み立てにだけ入れる。
-# 窓（cargo build・tauri build）には入らないので、窓が束を Python に尋ねる口はコンパイルで無い。
+# 窓（cargo build・tauri build）には入らないので、製品の窓にこの口はコンパイルで無い。
 # 版 3.118.3 から遅くする口（src/slow.rs。開発用サーバー examples/ui_serve が TPA_UI_SLOW_FILE を読む関数を渡す）もこの下。
 # cargo test は製品の bin も testing つきで組むが、lib は環境変数を読まないので、その exe（窓の通し）では口が効かない
 testing = []
@@ -85,4 +85,13 @@ opt-level = 3
 [profile.dev.package.zlib-rs]
 opt-level = 3
 [profile.dev.package.crc32fast]
+opt-level = 3
+# 試験の重い本（SQLite を多く引く・JSON を多く読み書きする・正規表現を多く当てる）の部品も最適化して組む（版 3.147.0。手元 4 コアの測り:
+# search_index 35.5 → 28.9 秒・lotlist_parity 53.9 → 41.8 秒・dash_parity 63.4 → 58.6 秒。組み直しは 1 回だけ約 2 分）。
+# コードは同じなので答えと焼いた表は替わらない
+[profile.dev.package.libsqlite3-sys]
+opt-level = 3
+[profile.dev.package.serde_json]
+opt-level = 3
+[profile.dev.package.regex-automata]
 opt-level = 3

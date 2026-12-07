@@ -597,6 +597,7 @@
    "2026-12-polish130",
    "2026-12-polish131",
    "2026-12-refactor",
+   "2026-12-replan",
    "2026-12-routes",
    "2026-12-tmpwork134",
    "DESKTOP_MIGRATION_DESIGN",
@@ -723,6 +724,7 @@
    "program/tools/ui-proposals/2026-12-polish130.json",
    "program/tools/ui-proposals/2026-12-polish131.json",
    "program/tools/ui-proposals/2026-12-refactor.json",
+   "program/tools/ui-proposals/2026-12-replan.json",
    "program/tools/ui-proposals/2026-12-routes.json",
    "program/tools/ui-proposals/2026-12-tmpwork134.json"
   ],
@@ -793,6 +795,7 @@
     ],
     "why": "作業場所のはじめの名前までたどれることを見る試験"
    }
-  }
+  },
+  "kept": "前の名前の略『da-』（一時フォルダの頭。例 /tmp/da-work-*）は門の字に入れず残す（版 3.147.0・採点「前の名前の削除と、ほかの整理・最適化のセット」の first_fixes 8）。焼いた表のそろえる決まり（desktop/tests/baked/settle.json の /da-…-@PID）・fs.json の答え・test_work.rs の片づけ・bless.py --check の漏れの見張りが頼り、替えると焼き直しと Windows の nt の取り直しになる。替えるなら焼いた表の 2 回目と一緒に"
  }
 }

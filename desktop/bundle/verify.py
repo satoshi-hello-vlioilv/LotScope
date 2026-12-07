@@ -120,6 +120,11 @@ def tree_digest(root: Path) -> str:
     return h.hexdigest()
 
 
+# 置き場に置く版の ZIP の縮め方（版 3.147.0）。通しは 1 回に 7 回 ZIP を作り直す。縮め方 9 は 7.4 MB/s・6 は 24.1 MB/s で、縮み
+# （0.285 と 0.287）はほぼ同じ（採点「前の名前の削除と、ほかの整理・最適化のセット」の測り）。1 は縮みが 0.319 に落ちるので使わない。配る ZIP は 9 のまま
+PLACE_ZIP_LEVEL = 6
+
+
 def place(stage: Path, version: str, rel_root: Path, broken: str = "") -> None:
     """配る形 stage の版を書き換えて ZIP にし、置き場の <アプリ>/<版>/ に release.json と並べて置く。
     broken: "window"＝窓が描けない版（画面の型を消す）・"js"＝画面の JS（app.js）が読み込みで落ちる版
@@ -141,7 +146,7 @@ def place(stage: Path, version: str, rel_root: Path, broken: str = "") -> None:
         dest = rel_root / b["name"] / version
         dest.mkdir(parents=True, exist_ok=True)
         zip_name = f"{b['name']}-{version}-windows.zip"
-        bundle.zip_dir(top, b["name"], dest / zip_name)
+        bundle.zip_dir(top, b["name"], dest / zip_name, level=PLACE_ZIP_LEVEL)
         rel = bundle.release_json(b, version, zip_name, bundle.sha256_file(dest / zip_name))
         (dest / "release.json").write_text(json.dumps(rel, ensure_ascii=False, indent=1), encoding="utf-8")
     finally:
@@ -288,21 +293,6 @@ def desktop_log(local: Path) -> list[str]:
 
 def boot_log_has(local: Path, text: str) -> bool:
     return any(text in line for line in desktop_log(local))
-
-
-def boot_ms(local: Path, text: str):
-    """最後の起動（START の行のあと）で text の行が書かれたのは、起動してから何 ms か（行の秒の差。READY は spawn_ms）"""
-    lines = desktop_log(local)
-    start = max((i for i, line in enumerate(lines) if " START " in line), default=None)
-    if start is None:
-        return None
-    t0 = int(lines[start].split(" ", 1)[0])
-    for line in lines[start:]:
-        if text in line:
-            if "spawn_ms=" in line:
-                return int(line.split("spawn_ms=")[1].split()[0])
-            return (int(line.split(" ", 1)[0]) - t0) * 1000
-    return None
 
 
 def same(a, b) -> bool:
@@ -839,6 +829,9 @@ def prev_relaunch_failed(work: Path, local: Path, env: dict, old_v: str, v_new: 
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    # 行ごとに出す（版 3.147.0）: CI では出力が管なので、溜まった 8 KiB ずつまとめて出て、記録の時刻が本当の時刻と数分ずれていた
+    if hasattr(sys.stdout, "reconfigure"):   # 試験が出力を差し替えた形（StringIO）には無い
+        sys.stdout.reconfigure(line_buffering=True)
     if argv[:1] == ["--no-python-path"]:    # CI の自己診断の段が、窓を起こすときだけ使う PATH（版 3.118.0）
         print(no_python_path(os.environ.get("PATH", "")))
         return
