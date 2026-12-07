@@ -1,15 +1,15 @@
-//! 品質データの写し: Rust（src/mirror.rs）が Python（前の版の db_mirror）と同じ手順・同じ文言・同じ台帳か。
-//! 筋書きは 前の版の答え合わせ役 mirror の STEPS（Python が別の置き場で同じ筋書きを行い、一歩ずつの結果を出す）。
+//! 品質データの写し: Rust（src/mirror.rs）が前の版と同じ手順・同じ文言・同じ台帳か、焼いた表（tests/baked/mirror.json）と突き合わせる。
+//! 筋書きは焼いた表の steps（前の版が別の置き場で同じ筋書きを行った、一歩ずつの結果を持つ）。
 
 mod common;
 
-use da_core::mirror::DbMirror;
+use lotscope_core::mirror::DbMirror;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-/// 作業フォルダの場所を <D> に、時刻を「あるか」に（Python の normalize と同じ）。
+/// 作業フォルダの場所を <D> に、時刻を「あるか」に（焼いた表と同じそろえ方）。
 fn normalize(v: &Value, base: &str) -> Value {
     match v {
         Value::Object(o) => Value::Object(
@@ -29,7 +29,7 @@ fn normalize(v: &Value, base: &str) -> Value {
     }
 }
 
-/// 経った時間（ageHours）は、Python と Rust で走らせた時刻がずれるので 0.15 時間の幅で比べ、Rust の値を Python の値にそろえる。
+/// 経った時間（ageHours）は、焼いた時と Rust で走らせた時刻がずれるので 0.15 時間の幅で比べ、Rust の値を焼いた値にそろえる。
 fn align_age(want: &Value, got: &mut Value) {
     if let (Some(w), Some(g)) = (want.get("ageHours").and_then(Value::as_f64), got.get("ageHours").and_then(Value::as_f64)) {
         if (w - g).abs() <= 0.15 {
@@ -44,7 +44,7 @@ fn set_age(p: &Path, hours: f64) {
 }
 
 #[test]
-fn rust_mirrors_like_python() {
+fn rust_mirrors_match_the_baked_answers() {
     let work = common::work("mirror");
     let mut bk = common::bake::Bake::open("mirror", &work);
     let o = bk.table_oracle();
@@ -67,7 +67,7 @@ fn rust_mirrors_like_python() {
         let s = |k: &str| st[k].as_str().unwrap_or("").to_string();
         let r: Value = match s("do").as_str() {
             "new" => {
-                // 背景の糸は起こさない（写すのは筋書きの refresh だけ。Python 側も受け身で同じ）
+                // 背景の糸は起こさない（写すのは筋書きの refresh だけ。焼いた筋書きも受け身で同じ）
                 m = Some(DbMirror::new(
                     "lot_list",
                     &place(&s("remote")),
@@ -91,7 +91,7 @@ fn rust_mirrors_like_python() {
                 std::fs::remove_file(place(&s("file"))).unwrap();
                 Value::Null
             }
-            // DataRelay の公開の書きかけ（.<名前>.<番号>.incoming）。Python の筋書きと同じ名前
+            // DataRelay の公開の書きかけ（.<名前>.<番号>.incoming）。焼いた筋書きと同じ名前
             "mark" | "unmark" => {
                 let f = PathBuf::from(place(&s("file")));
                 let mark = f.with_file_name(format!(".{}.4242.incoming", f.file_name().unwrap().to_string_lossy()));
@@ -112,7 +112,7 @@ fn rust_mirrors_like_python() {
             "read_path" => m.as_ref().unwrap().read_path().map(|p| json!(p.display().to_string())).unwrap_or(Value::Null),
             "source_info" => m.as_ref().unwrap().source_info(),
             "reconfigure" => {
-                // 試験では背景の糸を起こさない形で切り替える（Python 側も受け身）
+                // 試験では背景の糸を起こさない形で切り替える（焼いた筋書きも受け身）
                 m.as_ref().unwrap().reconfigure_quiet(
                     &place(&s("remote")),
                     st["interval"].as_i64().unwrap(),
@@ -121,7 +121,7 @@ fn rust_mirrors_like_python() {
                 Value::Null
             }
             "files" => {
-                // 周回の様子（<キー>.state.json。版 3.60.0）は窓だけが置く（受け身の Python が読む）ので比べない
+                // 周回の様子（<キー>.state.json。版 3.60.0）は窓だけが置く（焼いた答えには無い）ので比べない
                 let mut v: Vec<String> = std::fs::read_dir(&cache)
                     .unwrap()
                     .flatten()

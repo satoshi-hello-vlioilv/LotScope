@@ -1,14 +1,14 @@
-//! ダッシュボードの中身の確かめ（src/layout_clean.rs）が、Python の clean_layout・clean_hide_body・condition_of と同じ答えか（版 3.81.0）。
-//! 答えは 前の版の道具 layout-cases が Python で焼いた事例の表（program/tests/fixtures/layout_cases.json）。入力は送った順のまま JSON の字で持ち、
+//! ダッシュボードの中身の確かめ（src/layout_clean.rs の clean_layout・clean_hide_body・condition_of）が前の版と同じ答えか（版 3.81.0）。
+//! 答えは 前の版の道具が焼いた事例の表（program/tests/fixtures/layout_cases.json。凍った答え）。入力は送った順のまま JSON の字で持ち、
 //! 窓は送った順を保つ木（jsontree）で読んで確かめる。中身（値）と置く字（json.dumps(sort_keys=True)）と、誤りの理由を突き合わせる。
-//! "py" の印の事例と、Python が道の外の例外で落ちる事例（crash）は、窓が答えない（製品では 503）（Stop::Py）こと
+//! "py" の印の事例と、前の版が道の外の例外で落ちる事例（crash）は、窓が答えない（製品では 503）（Stop::Py）こと
 
-use da_core::jsontree::Tree;
-use da_core::layout_clean::{clean_hide_body, clean_layout, condition_of, Stop};
+use lotscope_core::jsontree::Tree;
+use lotscope_core::layout_clean::{clean_hide_body, clean_layout, condition_of, Stop};
 use serde_json::Value;
 
 #[test]
-fn layout_checks_answer_like_python() {
+fn layout_checks_answer_like_the_cases() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../program/tests/fixtures/layout_cases.json");
     let table: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     let cases = table["cases"].as_array().unwrap();
@@ -23,7 +23,7 @@ fn layout_checks_answer_like_python() {
             _ => {
                 let Tree::Arr(rows) = &input else { panic!("行の並び") };
                 condition_of(rows, c["key"].as_str().unwrap()).map(|v| {
-                    let t = da_core::join::py_dumps(&v);
+                    let t = lotscope_core::join::py_dumps(&v);
                     (v, t)
                 })
             }
@@ -54,7 +54,7 @@ fn layout_checks_answer_like_python() {
             }
         }
     }
-    // 版 3.105.0: 任せた歩の下限は置かない（任せる歩は 0 へ減らしていく数で、減らすたびに落ちる。任せるはずの歩を窓が答えないことは歩ごとの確かめが、上限は予算〈common::check_budget〉が見る）
+    // 版 3.105.0: 任せた歩の下限は置かない（任せる歩は 0 へ減らしていく数で、減らすたびに落ちる。任せるはずの歩を窓が答えないことは歩ごとの確かめが見る）
     assert!(answered >= 65, "答えた {answered}・任せた {delegated}");
     assert!(bad.is_empty(), "{} 件の食い違い:\n{}", bad.len(), bad.join("\n"));
 }
@@ -84,7 +84,7 @@ fn longterm_format_is_kept_and_cleaned() {
 /// MAX_PANELS_SCROLL）。パネル 1 枚の高さは画面 1 枚の型と同じ上限（16 段）。flow が無い・知らない字なら今までどおり（16 段・24 枚）
 #[test]
 fn scroll_flow_grows_downward() {
-    use da_core::layout_clean::{MAX_PANELS_FIT, MAX_PANELS_SCROLL, ROWS_MAX, ROWS_SCROLL_MAX};
+    use lotscope_core::layout_clean::{MAX_PANELS_FIT, MAX_PANELS_SCROLL, ROWS_MAX, ROWS_SCROLL_MAX};
     let body = |flow: &str, n: usize, h: i64| {
         let ps: Vec<String> = (0..n)
             .map(|i| format!(r#"{{"id": "p{i}", "x": {}, "y": {}, "w": 4, "h": {h}, "title": "", "visual": "kpi", "source": "work", "body": {{"rows": [], "cols": [], "measures": [{{"agg": "lots"}}]}}}}"#, (i % 3) * 4, (i / 3) as i64 * h))

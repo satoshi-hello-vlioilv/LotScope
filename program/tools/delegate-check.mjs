@@ -1,5 +1,5 @@
 // 評価関数（開発用。版 3.146.0）: 委譲の表（shared.js の TPA.delegate）が、前の if の鎖と同じ受け手を選び、表に届かない行が無いか。
-// 採点「画面の JS の長い関数」program/tools/ui-proposals/2026-12-jsfn.json の案 B・first_fixes 2・3。評価関数（ui-all）は札の分かれの 2 割ほどしか
+// 採点「画面の JS の長い関数」（program/docs/SCORING_RECORDS.md の行）の案 B・first_fixes 2・3。評価関数（ui-all）は札の分かれの 2 割ほどしか
 // 通らないので、受け手を選ぶ所を画面なしで突き合わせる。node で流す（tests/test_screen_parts.py からも）。
 //
 // 1. 突き合わせ（表ごと）: 事例の表 tests/fixtures/delegate_cases.json の old（表にする前の if の鎖の条件の字。作るときに --extract で取った）から

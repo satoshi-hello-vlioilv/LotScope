@@ -1,10 +1,10 @@
 //! ショートカット（.lnk）を作る・読む（Windows の部品 IShellLinkW を直に呼ぶ）と、置き場（デスクトップ・スタート）を Windows に尋ねる。
-//! 何を作るか決めるのは da_core::install。
+//! 何を作るか決めるのは lotscope_core::install。
 //!
 //! 試験と開発のため、置き場は環境変数 TPA_LINK_DIRS（「;」区切り）で差し替えられる（そのときピン留めは見ない）。Windows 以外では
 //! .lnk の代わりに指す先・作業フォルダ・アイコンを書いた小さな JSON を置く（Linux の本物の窓で決まりを通しで確かめるため。配る物は Windows だけ）。
 
-use da_core::install::{Link, LinkIo};
+use lotscope_core::install::{Link, LinkIo};
 use std::path::{Path, PathBuf};
 
 pub struct OsLinks;
@@ -39,7 +39,7 @@ impl LinkIo for OsLinks {
 
 #[cfg(windows)]
 mod imp {
-    use da_core::install::Link;
+    use lotscope_core::install::Link;
     use std::path::{Path, PathBuf};
     use windows::core::{Interface, HSTRING, PWSTR};
     use windows::Win32::System::Com::{
@@ -118,7 +118,7 @@ mod imp {
 
 #[cfg(not(windows))]
 mod imp {
-    use da_core::install::Link;
+    use lotscope_core::install::Link;
     use serde_json::json;
     use std::path::{Path, PathBuf};
 

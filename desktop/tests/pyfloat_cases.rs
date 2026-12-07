@@ -1,14 +1,14 @@
 //! 窓の小数の書き手（pyfmt::float_repr・join::py_dumps）が Python 3.13 の repr・json.dumps と同じ字を書くか（版 3.80.0）。
-//! 表は program/tests/fixtures/pyfloat_cases.json（前の版の Python から焼いた凍った答え。版 3.131.0 で焼く道具と取り直しの試験を消し、端の錨は下の the_frozen_table_covers_the_known_edges）。
-//! 前の float_repr（Rust の {:e} のいちばん短い字のまま）は、丁度まん中の値で Python と逆に丸めた。前の py_dumps は小数を serde の字
+//! 表は program/tests/fixtures/pyfloat_cases.json（前の版から焼いた凍った答え。版 3.131.0 で焼く道具と取り直しの試験を消し、端の錨は下の the_frozen_table_covers_the_known_edges）。
+//! 前の float_repr（Rust の {:e} のいちばん短い字のまま）は、丁度まん中の値で repr と逆に丸めた。前の py_dumps は小数を serde の字
 //! （0.00001・1e16）で書いた。どちらも、ここで食い違いの数として見える。
 //! 版 3.105.0 から表の fields（欄の値の str()・str(v or "")）で、書く道の欄の値の字（worksum::py_str）と答えるかの決め
 //! （master_rows::unreadable_u64_ok・worksum::str_plain）も確かめる
 
-use da_core::join::py_dumps;
-use da_core::master_rows::unreadable_u64_ok;
-use da_core::pyfmt::float_repr;
-use da_core::worksum::{py_str, str_plain, truthy};
+use lotscope_core::join::py_dumps;
+use lotscope_core::master_rows::unreadable_u64_ok;
+use lotscope_core::pyfmt::float_repr;
+use lotscope_core::worksum::{py_str, str_plain, truthy};
 use serde_json::{json, Value};
 
 /// 前の float_repr（{:e} の字のまま。丁度まん中の値で上へ丸める）。直したことが表で見えるかを確かめるため
@@ -36,7 +36,7 @@ fn old_repr(f: f64) -> String {
 }
 
 #[test]
-fn floats_are_written_like_python() {
+fn floats_are_written_like_the_old_version() {
     let t: Value = serde_json::from_str(include_str!("../../program/tests/fixtures/pyfloat_cases.json")).unwrap();
     let cases = t["cases"].as_array().unwrap();
     assert!(cases.len() > 5000, "表が小さい: {}", cases.len());
@@ -78,7 +78,7 @@ fn serde_exact(s: &str) -> bool {
 /// worksum::py_str が、serde がそのまま持てる値で Python の str() と同じ字を書くか（前は as_i64 だけを見て、i64 に入らない u64 の整数を
 /// 小数の字 9.223372036854776e+18 にした）
 #[test]
-fn field_values_are_written_like_python() {
+fn field_values_are_written_like_the_old_version() {
     let mut bad = vec![];
     for (s, want, want_or) in fields() {
         if !serde_exact(&s) {
@@ -115,7 +115,7 @@ fn field_values_are_answered_only_when_exact() {
     assert!(bad.is_empty(), "{} 件の食い違い:\n{}", bad.len(), bad.join("\n"));
 }
 
-/// 人の決めの錨（版 3.131.0。採点「整理の 3 回目」の first_fixes 5: 表を Python から取り直す試験と焼く道具を
+/// 人の決めの錨（版 3.131.0。採点「整理の 3 回目」の first_fixes 5: 表を取り直す試験と焼く道具を
 /// 消したので、表に知っている端の行があることをここで見る。表は凍った答え）
 #[test]
 fn the_frozen_table_covers_the_known_edges() {

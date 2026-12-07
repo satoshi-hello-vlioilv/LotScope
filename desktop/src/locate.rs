@@ -1,5 +1,5 @@
 //! 置き場所を探す: アプリの中身（program フォルダ）・この PC の作業場所。
-//! 作業場所の決まりは前の版の Python（版 3.119.0 で消した 前の版の app_env の local_root）と同じ（前の版の PC と記録・写し・設定を共にする）。
+//! 作業場所の決まりは前の版と同じ（前の版の PC と記録・写し・設定を共にする）。
 
 use crate::brand::brand;
 use std::env;
@@ -10,13 +10,13 @@ pub const PROGRAM_ARG: &str = "--program";
 /// 最後に使った program フォルダの控え（`local_root()/desktop/program.txt`）。
 const REMEMBERED: &str = "program.txt";
 
-/// program フォルダ（中身がある所: da_core::update::is_dist。版 3.118.0 から sidecar.py か app の版と名乗り）。答えはここの1箇所。
+/// program フォルダ（中身がある所: lotscope_core::update::is_dist。版 3.118.0 から sidecar.py か app の版と名乗り）。答えはここの1箇所。
 /// 探す順: 引数 `--program` → 環境変数 TPA_PROGRAM_DIR（開発・試験）→ この exe の置き場所から上へたどって
-/// 中身がある所（da_core::update::is_dist。配る形は exe と program が並ぶ・作る途中は3つ上）→ 最後に使った場所の控え。
+/// 中身がある所（lotscope_core::update::is_dist。配る形は exe と program が並ぶ・作る途中は3つ上）→ 最後に使った場所の控え。
 pub fn program_dir() -> Result<PathBuf, String> {
     let given = arg_value(PROGRAM_ARG).or_else(|| env::var_os("TPA_PROGRAM_DIR").map(PathBuf::from));
     let found = match given {
-        Some(p) if da_core::update::is_dist(&p) => p,
+        Some(p) if lotscope_core::update::is_dist(&p) => p,
         Some(p) => return Err(format!("指定された program フォルダに中身（app\\version.py・brand.json）がありません: {}", p.display())),
         None => {
             let exe = env::current_exe().map_err(|e| e.to_string())?;
@@ -48,7 +48,7 @@ fn arg_value(name: &str) -> Option<PathBuf> {
 fn remembered() -> Option<PathBuf> {
     let text = std::fs::read_to_string(local_root().join("desktop").join(REMEMBERED)).ok()?;
     let p = PathBuf::from(text.trim());
-    da_core::update::is_dist(&p).then_some(p)
+    lotscope_core::update::is_dist(&p).then_some(p)
 }
 
 /// program フォルダを控える（同じなら書かない）。
@@ -63,27 +63,27 @@ pub fn remember(p: &Path) {
 }
 
 pub fn find_program_from(start: &Path) -> Option<PathBuf> {
-    start.ancestors().skip(1).take(6).map(|d| d.join("program")).find(|p| da_core::update::is_dist(p))
+    start.ancestors().skip(1).take(6).map(|d| d.join("program")).find(|p| lotscope_core::update::is_dist(p))
 }
 
-/// この PC の作業場所（`app_env.local_root` と同じ決まり: TRANSFER_LOCAL_ROOT → (LOCALAPPDATA → TEMP → ホーム)\<data_dir>。
-/// 前の名前の場所（legacy_data_dir）から移し終えるまでは前の場所: da_core::home::choose）。
+/// この PC の作業場所（`app_env.local_root` と同じ決まり: LOTSCOPE_LOCAL_ROOT → (LOCALAPPDATA → TEMP → ホーム)\<data_dir>。
+/// 前の名前の場所（legacy_data_dir）から移し終えるまでは前の場所: lotscope_core::home::choose）。
 pub fn local_root() -> PathBuf {
     local_root_from(|k| env::var_os(k).filter(|v| !v.is_empty()), home())
 }
 
 fn local_root_from(var: impl Fn(&str) -> Option<std::ffi::OsString>, home: PathBuf) -> PathBuf {
-    if let Some(p) = var("TRANSFER_LOCAL_ROOT") {
+    if let Some(p) = var("LOTSCOPE_LOCAL_ROOT") {
         return PathBuf::from(p);
     }
     let (new, legacy) = roots_from(&var, home);
-    da_core::home::choose(&new, &legacy)
+    lotscope_core::home::choose(&new, &legacy)
 }
 
-/// 作業場所の候補（いまの名前の場所, 前の名前の場所）。TRANSFER_LOCAL_ROOT を指定したとき（試験・開発）は None（移さない）。
+/// 作業場所の候補（いまの名前の場所, 前の名前の場所）。LOTSCOPE_LOCAL_ROOT を指定したとき（試験・開発）は None（移さない）。
 pub fn home_roots() -> Option<(PathBuf, Vec<PathBuf>)> {
     let var = |k: &str| env::var_os(k).filter(|v| !v.is_empty());
-    if var("TRANSFER_LOCAL_ROOT").is_some() {
+    if var("LOTSCOPE_LOCAL_ROOT").is_some() {
         return None;
     }
     Some(roots_from(&var, home()))
@@ -128,7 +128,7 @@ mod tests {
         };
         let d = &brand().data_dir;
         assert_eq!(
-            local_root_from(vars(&[("TRANSFER_LOCAL_ROOT", "/x"), ("LOCALAPPDATA", "/l")]), home.clone()),
+            local_root_from(vars(&[("LOTSCOPE_LOCAL_ROOT", "/x"), ("LOCALAPPDATA", "/l")]), home.clone()),
             PathBuf::from("/x"),
             "指定が先"
         );

@@ -1,16 +1,16 @@
 //! 利用状況（だれが・どの PC で・どの版を使っているか）と画面の設定の控え（版 3.71.0。順 5 の 3 段目。前の版の presence・
 //! 前の版の ui_state を写した物）。窓（デスクトップ版）が受け持つときは、心拍・利用状況の道・使用の履歴・画面の控えの書き手は窓の 1 つだけ
-//! （shell::SERVES の presence・ui_state。Python は心拍で書かない）。置き場とファイルの形は Python と同じ:
+//! （shell::SERVES の presence・ui_state）。置き場とファイルの形は前の版と同じ（前の版の PC と同じ置き場を読み書きする）:
 //!     <key>.json          … いま使っている（心拍で at を更新。TTL を過ぎたら使っていない）
 //!     <key>.revoke.json   … 管理する人が書いた切断の指示（REVOKE_COOLDOWN のあいだ効く。読むのは access::revocation）
 //!     history/<key>.json  … 使った記録の要約（初めて・最後・回数・使った時間・版の移り変わり）
 //!     sessions/<key>/<年-月>.json … 使用の履歴（起動ごとに 始め・終わり・使った時間・版・権限区分）
 //!     settings.json       … 履歴を残す日数（管理する人が書く）
 //! 1 つのファイルを書くのはその PC だけ。読めないファイルは「無い」ではなく「読めない」（消さない）。
-//! 時刻はどれも `Clock` から取る（試験 tests/presence_parity.rs が Python と同じ時計を当てる）。
-//! Python との違い（害の無い物）: 閉じたときに使い終わりを書く（Python は呼んでいなかった）・利用状況の画面の readable はいつも true
-//! （Python は値の型が混ざった記録で例外になると false）・鍵は字だけで確かめる（区切りと「..」は断るので置き場の外へは出ない。Python は
-//! resolve も見る）・書いたファイルの鍵の並びは字の順（Python は足した順。読む側は並びを問わない）。
+//! 時刻はどれも `Clock` から取る（試験 tests/presence_parity.rs が焼いた表と同じ時計を当てる）。
+//! 前の版との違い（害の無い物）: 閉じたときに使い終わりを書く（前の版は書かなかった）・利用状況の画面の readable はいつも true
+//! （前の版は値の型が混ざった記録で例外になると false）・鍵は字だけで確かめる（区切りと「..」は断るので置き場の外へは出ない。前の版は
+//! resolve も見る）・書いたファイルの鍵の並びは字の順（前の版は足した順。読む側は並びを問わない）。
 
 use crate::access::{self, key_ok, revocation, Place};
 use crate::pyfmt;
@@ -23,7 +23,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 pub const TTL_SEC: f64 = 75.0;
-/// マスタの置き場の下の、利用状況のフォルダの名前（Python の presence.SUBDIR）
+/// マスタの置き場の下の、利用状況のフォルダの名前（前の版と同じ名。前の版の PC と同じフォルダを読み書きする）
 pub const SUBDIR: &str = "presence_tpa";
 const WRITE_INTERVAL_SEC: f64 = 20.0;
 const HISTORY_WRITE_SEC: f64 = 60.0;
@@ -42,7 +42,7 @@ const WANT_FILE: &str = "want.json";
 /// 置き換えを拒まれた（Windows で読み手が開いている）ときに待つ長さ（presence._write_json の retry_budget）
 const RETRY_BUDGET: f64 = 1.0;
 
-/// いまの時刻: (この PC の時刻〈記録に書く〉, 1970 年からの秒〈UTC。間隔を測る。Python の time.time()〉)。
+/// いまの時刻: (この PC の時刻〈記録に書く〉, 1970 年からの秒〈UTC。間隔を測る〉)。
 /// 間隔をこの PC の時刻で測ると、時計が戻った（夏時間の終わり）ときに書かない間ができる（作った後の採点）。試験は差し替える
 pub type Clock = Arc<dyn Fn() -> (NaiveDateTime, f64) + Send + Sync>;
 
@@ -54,6 +54,7 @@ pub fn system_clock() -> Clock {
 }
 
 /// 試験の時計（決めた時刻から、間隔を測る秒も作る）
+#[cfg(any(test, feature = "testing"))]
 pub fn clock_from(f: impl Fn() -> NaiveDateTime + Send + Sync + 'static) -> Clock {
     Arc::new(move || {
         let t = f();
@@ -61,11 +62,13 @@ pub fn clock_from(f: impl Fn() -> NaiveDateTime + Send + Sync + 'static) -> Cloc
     })
 }
 
+#[cfg(any(test, feature = "testing"))]
 fn epoch() -> NaiveDateTime {
     NaiveDate::from_ymd_opt(1970, 1, 1).unwrap().and_hms_opt(0, 0, 0).unwrap()
 }
 
-/// time.time() の代わり（間隔だけを見るので、時差は問わない）
+/// time.time() の代わり（間隔だけを見るので、時差は問わない。試験の時計だけが使う）
+#[cfg(any(test, feature = "testing"))]
 fn ts(t: NaiveDateTime) -> f64 {
     (t - epoch()).num_microseconds().unwrap_or(0) as f64 / 1e6
 }
@@ -107,7 +110,7 @@ fn live(d: Doc) -> Option<Map<String, Value>> {
     }
 }
 
-/// Python の str(v or "")
+/// 値の字（偽の値は空の字。字の形は py_str で、前の版と同じ字）
 fn text(v: Option<&Value>) -> String {
     match v {
         Some(x) if truthy(x) => py_str(x),
@@ -134,10 +137,10 @@ fn tmp_name(path: &Path) -> PathBuf {
     path.with_file_name(format!(".{name}.{id}.tmp"))
 }
 
-/// Python の json.dump(data, ensure_ascii=False, indent=indent) と改行 1 つ（字下げは presence 1・ui_state 0）
+/// 前の版と同じ字（書式は Python の json.dump(data, ensure_ascii=False, indent=indent)）と改行 1 つ（字下げは presence 1・ui_state 0）
 pub fn dumps_indent(data: &Value, indent: &[u8]) -> Vec<u8> {
     use serde::Serialize;
-    // 持っている値（大きな整数）・対の無い代用字は Python の json.dump と同じ字（版 3.113.0。画面の控えの版・字）
+    // 持っている値（大きな整数）・対の無い代用字も前の版と同じ字（版 3.113.0。画面の控えの版・字）
     if crate::held::has_held(data) || crate::held::has_lone(data) {
         let mut out = crate::held::to_text(data, Some(indent.len())).into_bytes();
         out.push(b'\n');
@@ -194,16 +197,16 @@ fn age_sec(m: &Map<String, Value>, now: NaiveDateTime) -> Option<f64> {
     access::parse_at(&at).map(|t| secs(now, t))
 }
 
-/// "2026-09" → その次の月の初め（presence._month_after）。Ok(None) は読めない名前（int() の ValueError: Python は None）と、
-/// datetime にできない年（1〜9999 の外・i64 に入らない数。版 3.115.0 から Python も ValueError・OverflowError を読めない名前にする。
-/// 前は Python が例外で心拍の掃除の糸を終え、prune_all が 500 で、窓は答えずに任せた。版 3.104.0 の作った後の採点: 大きな年を i64 の端へ丸めない）
+/// "2026-09" → その次の月の初め。Ok(None) は読めない名前（年・月が整数でない・区切りが 1 つでない）と、
+/// 暦にできない年（1〜9999 の外・i64 に入らない数。どちらも読めない名前として扱う。前の版と同じ。版 3.115.0）。
+/// 版 3.104.0 の作った後の採点: 大きな年を i64 の端へ丸めない
 fn month_after(month: &str) -> Result<Option<NaiveDateTime>, ()> {
     let parts: Vec<&str> = month.split('-').collect();
     if parts.len() != 2 {
         return Ok(None);
     }
     let (Ok(y), Ok(m)) = (pyfmt::py_int(parts[0]), pyfmt::py_int(parts[1])) else { return Ok(None) };
-    // m % 12 + 1 は Python の剰余（大きな数も 12 で割った余り）
+    // 月は 12 で割った余り＋1（余りは 0〜11。大きな数も。前の版と同じ）
     let m12 = match &m {
         pyfmt::PyInt::Small(i) => i.rem_euclid(12),
         big => big_rem12(big),
@@ -213,12 +216,12 @@ fn month_after(month: &str) -> Result<Option<NaiveDateTime>, ()> {
     Ok(NaiveDate::from_ymd_opt(y, (m12 + 1) as u32, 1).and_then(|d| d.and_hms_opt(0, 0, 0)))
 }
 
-/// Python の m == 12
+/// 月が 12 か（大きな数は 12 でない）
 fn is_twelve(m: &pyfmt::PyInt) -> bool {
     *m == pyfmt::PyInt::Small(12)
 }
 
-/// Python の n % 12（大きな数。符号は割る数の 12 に合わせる）
+/// 大きな数を 12 で割った余り（符号は割る数の 12 に合わせる。0〜11）
 fn big_rem12(n: &pyfmt::PyInt) -> i64 {
     let t = n.text();
     let (neg, d) = match t.strip_prefix('-') {
@@ -287,7 +290,7 @@ struct Who {
     key: String,
 }
 
-/// その置き場をいま使っている PC（その置き場の利用状況の印から。Python の presence.online_in。版 3.101.0: マスタの置き場の画面の using）
+/// その置き場をいま使っている PC（その置き場の利用状況の印から。版 3.101.0: マスタの置き場の画面の using）
 /// → [{pc, login}]（pc・login の順）。置き場に届かなければ None
 pub fn online_in(master_dir: &Path, now: NaiveDateTime) -> Option<Vec<Value>> {
     let d = master_dir.join(SUBDIR);
@@ -330,7 +333,7 @@ impl PythonNow {
     }
 }
 
-/// いま使っている PC の印の python が「止まっている」か（配布の画面の「中身の起きない PC」。Python の presence._python_down と同じ）
+/// いま使っている PC の印の python が「止まっている」か（配布の画面の「中身の起きない PC」。前の版の PC が書く印を読む）
 pub fn python_down(v: Option<&Value>) -> bool {
     v.and_then(|p| p.get("state")).and_then(Value::as_str) == Some("stopped")
 }
@@ -384,6 +387,7 @@ impl Presence {
     }
 
     /// 書く版（試験は決めた版。窓は set_program）
+    #[cfg(any(test, feature = "testing"))]
     pub fn set_version(&self, v: &str) {
         *self.version.lock().unwrap() = v.to_string();
     }
@@ -430,7 +434,7 @@ impl Presence {
 
     // ---------------------------------------------------------------- 書く（この PC の分だけ）
 
-    /// 使った記録を足す（要約と使用の履歴。presence._record）。値の形が違うときは Python の例外と同じく途中でやめる
+    /// 使った記録を足す（要約と使用の履歴）。値の形が違うときは途中でやめる（前の版と同じ所で止める）
     #[allow(clippy::too_many_arguments)]
     fn record(&self, st: &mut State, key: &str, login: &str, pc: &str, now: NaiveDateTime, fin: bool, role: Option<&str>) -> Option<()> {
         if let Some(r) = role {
@@ -489,8 +493,8 @@ impl Presence {
         h.insert("versions".into(), Value::Object(vers.split_off(cut).into_iter().map(|(k, v)| (k, json!(v))).collect()));
         let t = self.secs_now();
         let write = fin || new_session || t - st.last_history >= HISTORY_WRITE_SEC;
-        // 使用の履歴の月の名前が datetime にできない（年が 1〜9999 の外・大きな数）と、Python は _log_session の中の _prune_own で
-        // 例外になり、利用状況の履歴を書かずに touch を終える（touch_async の糸が例外で終わる）。窓も同じ所で止める
+        // 使用の履歴の月の名前が暦にできない（年が 1〜9999 の外・大きな数）と、使用の履歴の掃除で止まり、
+        // 利用状況の履歴を書かずに touch を終える（前の版と同じ所で止める）
         self.log_session(st, key, login, pc, now, new_session, gap, write, &version)?;
         if write {
             self.write(&path, &Value::Object(h));
@@ -563,8 +567,8 @@ impl Presence {
         now - Days::days(self.history_days())
     }
 
-    /// この PC の履歴のうち、残す日数より古いものを消す（presence._prune_own）
-    /// None は Python の _prune_own が例外になる形（月の名前の年が datetime の範囲の外。消した物はそのまま、残りは見ない）
+    /// この PC の履歴のうち、残す日数より古いものを消す
+    /// None は月の名前の年が暦の範囲の外のとき（消した物はそのまま、残りは見ない。前の版と同じ所で止める）
     fn prune_own(&self, key: &str, now: NaiveDateTime) -> Option<()> {
         let Some(dir) = self.dir() else { return Some(()) };
         let cutoff = self.cutoff(access::parse_at(&iso(now)).unwrap_or(now));
@@ -711,7 +715,7 @@ impl Presence {
         self.touch_inner(login, pc, role, key, force).unwrap_or(false)
     }
 
-    /// None は Python で例外になる形（記録の値の形が違う）: 掃除も最新版の数え直しもしない（touch_async の糸が例外で終わるのと同じ）
+    /// None は記録の値の形が違うとき: 掃除も最新版の数え直しもしない（前の版と同じ所で止める）
     fn touch_inner(&self, login: &str, pc: &str, role: &str, key: &str, force: bool) -> Option<bool> {
         let Some(dir) = self.dir() else { return Some(false) };
         let (now, t) = (self.clock)();
@@ -1029,7 +1033,7 @@ impl Presence {
     // ---------------------------------------------------------------- 道（前の版の access の利用状況）
 
     /// 利用状況の 7 本を答える（心拍は Lot が答える）。me は窓が決めた me、shared はマスタの共有フォルダがあるか。
-    /// 本文が表でない（Python では 500）・serde_json が読めない本文は None（答えない（製品では 503）。Python の道は残してある）
+    /// 本文が表でない・serde_json が読めない本文は None（答えない。製品では 503）
     pub fn handle(&self, me: &Value, shared: bool, method: &str, path: &str, query: &str, body: &[u8]) -> Option<(u16, Value)> {
         let role = me["flags"]["role"].as_str().unwrap_or("").to_string();
         let caps = me["caps"].clone();
@@ -1206,8 +1210,8 @@ pub mod ui_state {
         local_root.join("ui_state.json")
     }
 
-    /// 控えの字を Python の json.loads と同じに読む（版 3.113.0。採点の指摘 3）: src/held.rs の J で、i64 に入らない版・字の大きな整数・
-    /// 入れ子 128 段以上・対の無い代用字も読む（前は serde で読めない 4 形を中身へ回した）。UTF-8 でない・BOM・JSON でないときは None
+    /// 控えの字を json.loads の決まりで読む（前の版と同じ。版 3.113.0。採点の指摘 3）: src/held.rs の J で、i64 に入らない版・字の大きな整数・
+    /// 入れ子 128 段以上・対の無い代用字も読む。UTF-8 でない・BOM・JSON でないときは None
     fn doc(local_root: &Path) -> Option<Map<String, Value>> {
         let b = std::fs::read(path(local_root)).ok()?;
         let t = std::str::from_utf8(&b).ok()?;
@@ -1220,12 +1224,12 @@ pub mod ui_state {
         }
     }
 
-    /// → {"rev", "keys"}。無い・壊れているときは空（ui_state.load）。版は Python の int() と同じく桁のまま（pyfmt::PyInt）
+    /// → {"rev", "keys"}。無い・壊れているときは空（ui_state.load）。版は桁のまま（大きな整数も丸めない。pyfmt::PyInt）
     fn read(local_root: &Path) -> (PyInt, Map<String, Value>) {
         let empty = (PyInt::Small(0), Map::new());
         let Some(d) = doc(local_root) else { return empty };
         let keys: Map<String, Value> = match d.get("keys") {
-            // 字の値だけ（持っている値〈大きな整数・NaN〉は Python では数）
+            // 字の値だけ（持っている値〈大きな整数・NaN〉は数なので入れない）
             Some(Value::Object(k)) => {
                 k.iter().filter(|(k, v)| k.starts_with(PREFIX) && crate::held::is_text(v)).map(|(k, v)| (k.clone(), v.clone())).collect()
             }
@@ -1233,7 +1237,7 @@ pub mod ui_state {
             _ => Map::new(),
         };
         let rev = match d.get("rev") {
-            // int(nan)・int(inf)・int("5.0") は読めない（空。Python も版 3.113.0 から OverflowError も空に読む）
+            // int(nan)・int(inf)・int("5.0") は読めない（空に読む。前の版と同じ。版 3.113.0）
             Some(x) if truthy(x) => match crate::row_check::as_int(x) {
                 Some(n) => n,
                 None => return empty,
@@ -1248,14 +1252,14 @@ pub mod ui_state {
         json!({"rev": crate::held::int_value(&rev), "keys": keys})
     }
 
-    /// load と同じ（版 3.113.0 から窓はどの控えも Python と同じに読む。前は読めない 4 形で None〈中身へ回す〉）
+    /// load と同じ（版 3.113.0 からどの控えも読むので、いつも Some）
     pub fn load_exact(local_root: &Path) -> Option<Value> {
         Some(load(local_root))
     }
 
     /// 変わった名前と消した名前を控えに重ねる（ui_state.merge。POST /api/ui-state）。読めない本文（片割れの代用字など）は None（答えない（製品では 503））。
-    /// 版 3.113.0（採点の指摘 3）: 版は桁のまま +1（Python の int と同じ字）、控えの対の無い代用字は \udXXX の字のまま書き戻す
-    /// （Python も同じに直した: 前は大きさを数える encode("utf-8") の UnicodeEncodeError で 400 になり、以後どの設定も控えに入らなかった）
+    /// 版 3.113.0（採点の指摘 3）: 版は桁のまま +1（大きな整数も丸めない。前の版と同じ字）、控えの対の無い代用字は \udXXX の字のまま書き戻す
+    /// （前は大きさを数える所で 400 になり、以後どの設定も控えに入らなかった）
     pub fn post(local_root: &Path, body: &[u8]) -> Option<(u16, Value)> {
         if crate::master_rows::unreadable(body) {
             return None;
@@ -1278,7 +1282,7 @@ pub mod ui_state {
         for k in removed.iter().filter_map(Value::as_str).filter(|k| k.starts_with(PREFIX)) {
             keys.remove(k);
         }
-        // 大きさは Python の json.dumps の区切り（", " と ": "）の字の UTF-8（対の無い代用字は書くときの \udXXX の 6 字）で数える
+        // 大きさは json.dumps の区切り（", " と ": "）の字の UTF-8（対の無い代用字は書くときの \udXXX の 6 字）で数える
         let keys = Value::Object(keys);
         let text = crate::join::py_dumps(&keys);
         let lone = if crate::held::has_lone(&keys) { text.chars().filter(|c| crate::held::lone_unit(*c).is_some()).count() } else { 0 };
@@ -1306,7 +1310,7 @@ mod tests {
         assert_eq!(month_after("2026-12"), Ok(NaiveDate::from_ymd_opt(2027, 1, 1).unwrap().and_hms_opt(0, 0, 0)));
         assert_eq!(month_after("2026-x"), Ok(None));
         assert_eq!(month_after("0-3"), Ok(None), "datetime(0, …) の ValueError は読めない名前（版 3.115.0）");
-        // 版 3.104.0 の作った後の採点: 大きな年は i64 の端で 1 を足してあふれていた（Python は datetime の OverflowError）
+        // 版 3.104.0 の作った後の採点: 大きな年は i64 の端で 1 を足してあふれていた（今は読めない名前）
         assert_eq!(month_after("99999999999999999999-12"), Ok(None));
         assert_eq!(month_after("9223372036854775807-12"), Ok(None));
         assert_eq!(month_after("9999-12"), Ok(None), "10000 年は datetime の外（読めない名前）");
@@ -1348,7 +1352,7 @@ mod tests {
         assert!(p.touch("u", "PC", "一般ユーザー", "PC@u", true));
         assert!(d.join("share/presence_tpa/history/PC@u.json").exists());
         assert!(!p.touch("u", "PC", "一般ユーザー", "../x", true), "鍵の正しくない名乗りは書かない");
-        // 版の番号が i64 の端: 版 3.113.0 から窓も Python の int と同じく桁のまま +1（前は Python に任せた）
+        // 版の番号が i64 の端: 版 3.113.0 から窓も桁のまま +1（大きな整数も丸めない）
         std::fs::create_dir_all(d.join("local")).unwrap();
         std::fs::write(ui_state::path(&d.join("local")), r#"{"rev": 9223372036854775807, "keys": {}}"#).unwrap();
         let (st, v) = ui_state::post(&d.join("local"), br#"{"changed": {"tpa.a": "1"}}"#).unwrap();

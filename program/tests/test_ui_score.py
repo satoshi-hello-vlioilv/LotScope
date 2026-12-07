@@ -26,21 +26,13 @@ def data(*rounds, rule="2026-10-17"):
     return {"title": "試し", "rule": rule, "evaluator": "別のエージェント", "rounds": list(rounds)}
 
 
-def old(*rounds):
-    """前の決まり（"rule" が無いファイル。1 回目 95・2 回目 90・3 回目から 80 点）"""
-    d = data(*rounds)
-    del d["rule"]
-    return d
-
-
 class UiScore(unittest.TestCase):
     def test_points(self):
         self.assertEqual(sum(ui.WEIGHT.values()), 100, "加点は 100 点満点")
         self.assertEqual(ui.GROUPS, ["わかりやすさ", "使いやすさ", "統一感", "美しさ"], "CLAUDE.md の 4 分類")
-        self.assertEqual((ui.PASS_BY_ROUND, ui.MIN_PROPOSALS, ui.MIN_NEW, ui.MAX_ROUNDS), ((80,), 5, 3, 3),
+        self.assertEqual((ui.PASS, ui.MIN_PROPOSALS, ui.MIN_NEW, ui.MAX_ROUNDS), (80, 5, 3, 3),
                          "CLAUDE.md の合格点（回によらず 80）・5 案以上・新しい案 3 案・3 回")
-        self.assertEqual([ui.pass_mark(i) for i in range(5)], [80] * 5, "どの回も 80 点")
-        self.assertEqual([ui.pass_mark(i, ui.RULES["2026-10"]) for i in range(5)], [95, 90, 80, 80, 80], "前の決まり: 3 回目から先は 80 点")
+        self.assertEqual({k: r["pass"] for k, r in ui.RULES.items()}, {"2026-10-17": 80, "2026-11-06": 80}, "どの決まりも 80 点（前の決まりは無い）")
         self.assertEqual(ui.total(entry(10)), 100)
         self.assertEqual(ui.total(entry(10, minus=("cut", "wrap"))), 92, "見切れ −5・折り返し −3")
         self.assertEqual(ui.total(entry(0, minus=("lost",))), 0, "0 点より下にはしない")
@@ -60,37 +52,31 @@ class UiScore(unittest.TestCase):
             ui.decide(data(round_("1 回目", entry(8), entry(7), entry(6), entry(5), entry(4)), round_("2 回目", entry(9), entry(8), entry(7), entry(6), entry(5), names="VWXYZ")))
 
     def test_self_check_before_scoring(self):
-        """いまの決まり: 採点に渡す前に、案を作った者が自分で画像を確かめたこと（self_check）が要る。前の決まりの記録には要らない"""
+        """どの決まりも: 採点に渡す前に、案を作った者が自分で画像を確かめたこと（self_check）が要る。決まり（rule）の無いファイルは判定しない
+        （版 3.147.0: 前の決まり〈"rule" の無い記録は 1 回目 95・2 回目 90 点・self_check なしで判定〉を消した。戻すと rule の無い所で落ちる）"""
         r = round_("1 回目", entry(9), entry(8), entry(7), entry(6), entry(5))
         del r["self_check"]
-        with self.assertRaisesRegex(ValueError, "self_check"):
-            ui.decide(data(r))
-        self.assertEqual(ui.decide(old(r))[0], "出し直す", "前の決まりは 95 点")
+        for rule in ui.RULES:
+            with self.assertRaisesRegex(ValueError, "self_check", msg=rule):
+                ui.decide(data(r, rule=rule))
         with self.assertRaisesRegex(ValueError, "決まりの名前"):
             ui.decide(data(r, rule="なし"))
+        bare = data(round_("1 回目", entry(9), entry(8), entry(7), entry(6), entry(5)))
+        del bare["rule"]
+        with self.assertRaisesRegex(ValueError, r"決まり（rule）が無い"):
+            ui.decide(bare)
+        with self.assertRaisesRegex(ValueError, "数の並びは前の決まりの形"):
+            ui.decide(data(round_("1 回目", *[[8] * 7] * 5)))
 
-    def test_old_rule_below_95_starts_over_with_new_proposals(self):
-        one = round_("1 回目", entry(9), entry(8), entry(7), entry(6), entry(5))
-        kind, who, _ = ui.decide(old(one))
-        self.assertEqual((kind, who), ("出し直す", "A"), "前の決まりでは 90 点では決めない")
+    def test_below_80_starts_over_with_new_proposals(self):
+        one = round_("1 回目", entry(7), entry(6), entry(6), entry(5), entry(4))
+        self.assertEqual(ui.decide(data(one))[:2], ("出し直す", "A"), "70 点では決めない")
         # やり直しは新しい案を 3 案以上。前の案を 3 案持ち越して新しい案が 2 案では足りない
-        two = round_("2 回目", entry(9), entry(8), entry(7), entry(10), entry(9), names="ABCXY")
+        two = round_("2 回目", entry(7), entry(6), entry(6), entry(8), entry(7), names="ABCXY")
         with self.assertRaisesRegex(ValueError, "新しい案を 3 案以上"):
-            ui.decide(old(one, two))
-        two = round_("2 回目", entry(9), entry(10), entry(9), entry(8), entry(7), names="AXYZW")
-        self.assertEqual(ui.decide(old(one, two))[:2], ("選ぶ", "X"))
-
-    def test_old_rule_pass_mark_eases_by_round(self):
-        """前の決まり: 合格点は回で下がる（1 回目 95 点・2 回目 90 点・3 回目 80 点）"""
-        one = round_("1 回目", entry(9), entry(8), entry(7), entry(6), entry(5))
-        two = round_("2 回目", entry(8), entry(9), entry(7), entry(6), entry(5), names="AVWXY")
-        self.assertEqual(ui.decide(old(one, two))[:2], ("選ぶ", "V"), "2 回目は 90 点で決める（1 回目なら決めない点）")
-        two = round_("2 回目", entry(8), entry(8, form=9), entry(7), entry(6), entry(5), names="AVWXY")
-        self.assertEqual(ui.decide(old(one, two))[0], "出し直す", "2 回目の 89 点では決めない")
-        three = round_("3 回目", entry(8), entry(7), entry(7), entry(6), entry(5), names="PQRST")
-        self.assertEqual(ui.decide(old(one, two, three))[:2], ("選ぶ", "P"), "3 回目は 80 点で決める")
-        with self.assertRaisesRegex(ValueError, "90 点に届いて決まっている"):
-            ui.decide(old(one, round_("2 回目", entry(9), entry(8), entry(7), entry(6), entry(5), names="AVWXY"), three))
+            ui.decide(data(one, two))
+        two = round_("2 回目", entry(7), entry(8), entry(7), entry(6), entry(5), names="AXYZW")
+        self.assertEqual(ui.decide(data(one, two))[:2], ("選ぶ", "X"), "2 回目も 80 点で決める")
 
     def test_third_round_decides_even_below_the_mark(self):
         r = [round_(f"{i + 1} 回目", entry(7), entry(6), entry(6), entry(5), entry(4), names=[f"{i}{c}" for c in "ABCDE"]) for i in range(3)]
@@ -209,8 +195,8 @@ class UiScore(unittest.TestCase):
         d["built_fixed"] = {"fixes": ["割れを直した"]}
         self.assertEqual(ui.decide(d)[0], "記録")
 
-    def test_old_records_still_read(self):
-        """旧い決まり（7 基準の数の並び）の記録も読める（判定はしない）。
+    def test_kept_records_are_read(self):
+        """残している採点の記録は、どれも今の決まりで判定まで通る。
         版 3.131.0: decide は当てた記録（applies）の先を読まないので、先のファイルが消えても（版 3.130.0 の整理）ここは通り、
         ui_score.py の report だけが FileNotFoundError で落ちていた。当てた記録は report の道（先の判定を引く）でも流す"""
         for path in (Path(__file__).resolve().parents[1] / "tools" / "ui-proposals").glob("*.json"):
@@ -225,7 +211,7 @@ class UiScore(unittest.TestCase):
         """当てた記録の先が畳んだ比較の表（docs/SCORING_RECORDS.md）にだけあるとき（版 3.131.0）: 表の行の判定・決めた案・点を引いて判定まで通る。
         表にも無ければ、何が無いかを言う ValueError（FileNotFoundError で落ちない）"""
         props = Path(__file__).resolve().parents[1] / "tools" / "ui-proposals"
-        # 先の名は畳んだ表の「選ぶ」の最初の行から引く（消した記録の名を名指さない: 段 ⑥ の門 test_sixth_table）
+        # 先の名は畳んだ表の「選ぶ」の最初の行から引く（消した記録の名を名指さない: 消した物の名の門 test_removed_names）
         gone = None
         for line in ui.RECORDS.read_text(encoding="utf-8").splitlines():
             cells = [c.strip() for c in line.strip().strip("|").split("|")] if line.startswith("|") else []

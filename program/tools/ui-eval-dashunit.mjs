@@ -5,8 +5,8 @@
 // 2. 数字のパネルの 2 つの値（fmt.kpair=side）: 数が 2 つ・同じ大きさ・単位と仕切りの線の間が 8px 以上・パネルからはみ出さない。
 //    添え書きを上（kmeta=top）にすると、添え書きが数より上
 // 3. 組む所: 組んでいるパネルが確定後と同じ大きさ（空きに入らなければ同じ並びのまま縮める。札で言う）・④ 置き方の見本の札が 6 つ・左右に 2 つが選ばれている
-// 4. 待っている間（問い合わせを 3 秒遅らせる。版 3.97.0 の形）: 題の頭の円 1 つ（回る印・上の縁の線なし）・添え書きの段に段と経過の秒（言い方は 1 つ）・
-//    題が切れない・道具の行は「n / m 枚 済み・待っている k 枚」の字（棒・札なし）・待つ間にグリッドが下へずれない・済めば円は点に戻る
+// 4. サーバーが段を知らない待ち（問い合わせを画面の外で 3 秒止める。dashboard.js の段の知らせの無い枝）: 添え書きは「数え直し・経過の秒」か
+//    「数えています・経過の秒」（版 3.147.0。待ちの円・道具の行・グリッドのずれ・済んだ後は ui-eval-dashwait.mjs が本物の段の道で見る）
 // 全部合えば終了コード 0
 import { launch, parseView, sleep, waitDash } from "./ui-harness.mjs";
 // 撮る組み（版 3.92.0 の撮るだけの道具から版 3.131.0 に移した。撮るだけの道具は消した）
@@ -85,34 +85,13 @@ try {
     await page.click("[data-de-cancel]").catch(() => {}); await sleep(400);
     await page.keyboard.press("Escape"); await sleep(300);
     await page.click("[data-db-leave]").catch(() => {}); await sleep(600);
-    // 4. 待っている間
-    const gridTop0 = await page.evaluate(() => document.querySelector("#dashGrid").getBoundingClientRect().top);
+    // 4. サーバーが段を知らない待ち
     await page.route("**/api/dashboard/query**", async (r) => { await sleep(3000); await r.continue().catch(() => {}); });
     await page.click("[data-db-refresh]"); await sleep(1800);
-    const wt = await page.evaluate(() => {
-      const ps = [...document.querySelectorAll("#dashGrid .db-p")];
-      return { gridTop: document.querySelector("#dashGrid").getBoundingClientRect().top,
-        panels: ps.map((p) => { const h = p.querySelector(".db-ph h3"), dot = p.querySelector(".db-ph .db-dot");
-          return { id: p.dataset.id, w: p.clientWidth, wait: p.classList.contains("is-wait"), why: (p.querySelector(".db-wst") || {}).textContent || "",
-            cut: h ? h.scrollWidth > h.clientWidth + 1 : false, pie: !!(dot && dot.classList.contains("is-pie")), title: !!(dot && dot.title),
-            spin: !!p.querySelector(".db-spin"), line: getComputedStyle(p, "::before").content,
-            op: (() => { let o = 1; for (let x = p.querySelector(".db-wst"); x; x = x.parentElement) o *= +getComputedStyle(x).opacity; return o; })() }; }),
-        bar: (() => { const b = document.querySelector("#dashBar .db-wbar"); return b && !b.hidden ? b.textContent : ""; })(),
-        barFit: (() => { const b = document.querySelector("#dashBar .db-wbar"); return !!b && b.scrollWidth <= b.clientWidth + 1; })(),
-        barPg: !!document.querySelector("#dashBar .db-wpg, #dashBar .db-witem") };
-    });
-    // 版 3.97.0: 待ちの印は題の頭の円 1 つ（回る印・上の縁の線・道具の行の棒をやめた）。この試験は問い合わせを画面の外で止めるので、
-    // サーバーは段を知らない（段の字と n/m は ui-eval-dashwait.mjs が本物の道で確かめる）: 「数え直し・経過の秒」と輪だけの円
-    check(`${v} 4 待っているパネルは題の頭の円 1 つ（回る印・上の縁の線なし）`, wt.panels.every((p) => p.wait && p.pie && p.title && !p.spin && (p.line === "none" || p.line === "normal")), wt.panels);
-    check(`${v} 4 どのパネルも添え書きの段に段と経過の秒（言い方は 1 つ）・題は切れない`, wt.panels.every((p) => /^(数え直し|数えています)・\d+\.\d 秒$/.test(p.why) && !p.cut), wt.panels);
-    check(`${v} 4 待ちの字は薄くした中身に入らない（字のコントラストを保つ）`, wt.panels.every((p) => p.op === 1), wt.panels.map((p) => p.op));
-    check(`${v} 4 道具の行は「n / m 枚 済み・待っている k 枚」の字だけ（棒・札なし）で切れない`, /\d \/ 4 枚 済み・待っている \d 枚/.test(wt.bar) && wt.barFit && !wt.barPg, wt);
-    check(`${v} 4 待つ間にグリッドが下へずれない`, Math.abs(wt.gridTop - gridTop0) < 1, [gridTop0, wt.gridTop]);
+    const why = await page.$$eval("#dashGrid .db-p", (ps) => ps.map((p) => (p.querySelector(".db-wst") || {}).textContent || ""));
+    check(`${v} 4 段を知らない待ちの添え書きは「数え直し・経過の秒」（言い方は 1 つ）`, why.length > 0 && why.every((w) => /^(数え直し|数えています)・\d+\.\d 秒$/.test(w)), why);
     await page.unroute("**/api/dashboard/query**");
     await sleep(3500);
-    const done = await page.evaluate(() => ({ wait: document.querySelectorAll("#dashGrid .db-p.is-wait").length, bar: (document.querySelector("#dashBar .db-wbar") || {}).hidden,
-      pie: document.querySelectorAll("#dashGrid .db-dot.is-pie").length, wst: document.querySelectorAll("#dashGrid .db-wst").length }));
-    check(`${v} 4 答えが届けば待ちの字が消え、円は元の点に戻る`, done.wait === 0 && done.bar === true && done.pie === 0 && done.wst === 0, done);
     await page.close();
   }
 } finally {

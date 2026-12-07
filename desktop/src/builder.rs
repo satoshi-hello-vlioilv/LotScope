@@ -1,5 +1,5 @@
-//! 組む所の読み 7 本（版 3.99.0。Python の 前の版の dashboard の dashboard_fields・data_columns と、前の版の sources の sources_columns・
-//! sources_check・sources_join_preview・sources_conn_check。決まりは 前の版の builder）を窓が答える。
+//! 組む所の読み 7 本（版 3.99.0。ダッシュボードの札・データの列と、データ元の列・場所の確かめ・結合の試す・接続の確かめ）を
+//! 窓が答える（前の版と同じ決まり・同じ答え）。
 //!
 //! - GET・POST /api/dashboard/fields … パネルを組む所の左のカラムの札（pivot.rs の field_sets・merge_fields・fields_many）
 //! - GET /api/data/columns … 変換表の当てる列（pivot.rs の column_names。見本は samples_of の 1 か所）
@@ -8,7 +8,7 @@
 //! - POST /api/sources/join/preview … 結合の「試す」（作業実績は表示する全部の設備で数えて足す）
 //! - POST /api/sources/<key>/conn/check … 接続の設定の 1 項目の「確かめる」
 //!
-//! 決め（主のセッションが決めた。Python の 前の版の builder と同じ名前・同じ値。desktop/tests/builder_parity.rs が突き合わせる）:
+//! 決め（主のセッションが決めた。前の版と同じ名前・同じ値。desktop/tests/builder_parity.rs が焼いた表 desktop/tests/baked/builder.json と突き合わせる）:
 //!   1 KINDS_UNION … すべての設備の札の種類は、値を合わせた本当の数（和集合）
 //!   2 EQUIP_LIMIT … 合わせる設備の上限（None は全部。前は 12 台）
 //!   3 種類はスライサー・集計と同じ見分け（SortKey: 空欄を 1 つ・0 と '0' を同じ。pivot::field_sets・merge_fields の 1 か所）
@@ -20,9 +20,9 @@
 //!   7 札を待つ間は、ダッシュボードの待ちの段（progress.rs。?ask=）に写した・読んだ設備 n/m で載せる
 //!   SQLite の英語の誤りの字は答えを変えない（日本語に読み替えるかは分からない）
 //!
-//! 窓が答えない（製品では 503）形（Python と同じ字にできない・Python も落ちる形）: 窓の束の設定や一覧の材料を組めない・
-//! 窓が同じに読めない本文（NaN・Infinity・大きな数など: master_rows::unreadable）・表でない本文（並び・数・字。Python は 500）・
-//! 字でない欄（source・equip・key・base・place など。Python は str() の字にするか落ちる）・字でない設備の並び・
+//! 窓が答えない（製品では 503）形（前の版と同じ字にできない・前の版も例外で止まる形）: 窓の束の設定や一覧の材料を組めない・
+//! 窓が同じに読めない本文（NaN・Infinity・大きな数など: master_rows::unreadable）・表でない本文（並び・数・字。前の版は 500）・
+//! 字でない欄（source・equip・key・base・place など。前の版は str() の字にするか例外で止まる）・字でない設備の並び・
 //! スケジュールを窓が答えない形（panel_parts の Ok(None)）・道の鍵に百分率符号・結合の決まりの窓の読めない形（sources_write の Delegate）・
 //! 参照先の項目の値の窓の読めない形（settings_write の Bad::Python）
 
@@ -42,12 +42,12 @@ pub const STALE_ROLES: &[&str] = &["品質", "仕掛", "実績"];
 pub const CM3_REACH: bool = true;
 /// 古さの警告を出すまでの時間（確かめるの言葉）
 pub const STALE_HOURS: f64 = 36.0;
-/// 札・当てる列・結合の欄が作業実績の最初の写しを待つ長さ（Python の db_mirror.FIRST_WAIT_SEC）
+/// 札・当てる列・結合の欄が作業実績の最初の写しを待つ長さ（前の版と同じ 30 秒）
 pub const FIRST_WAIT: Duration = Duration::from_secs(30);
 const LOT_MISSING: &str = "ロット番号の列が見つかりません（ロット番号・ﾛｯﾄ番号・ロット№・LTNO）。";
 const STALE_TEXT: &str = "最後の更新が古いファイルです。名前の違う別のファイルではないか確かめてください。";
 
-/// 決めの値（Python の builder.decisions と同じ形）
+/// 決めの値（前の版と同じ形）
 pub fn decisions() -> Value {
     json!({"kindsUnion": KINDS_UNION, "equipLimit": EQUIP_LIMIT, "joinAllEquips": JOIN_ALL_EQUIPS, "staleRoles": STALE_ROLES,
            "cm3Reach": CM3_REACH, "staleHours": STALE_HOURS as i64})
@@ -74,9 +74,9 @@ pub enum Route {
     JsonPreview,
 }
 
-/// 窓が受ける道か（Flask の <key> は / を含まない空でない字）。道の全体を百分率符号を 1 回戻してから当てる（Python の web.App.handle の
-/// unquote と同じ。版 3.115.0 の作った後の直し: 前は元のキーだけを戻し、/api/%73ources/… を Python に任せた）。戻したキーに「/」があれば
-/// 道の型に当たらない（Python は道なしの 404）ので任せる
+/// 窓が受ける道か（<key> は / を含まない空でない字）。道の全体を百分率符号を 1 回戻してから当てる（前の版と同じ。
+/// 版 3.115.0 の作った後の直し: 前は元のキーだけを戻し、/api/%73ources/… を窓が答えなかった）。戻したキーに「/」があれば
+/// 道の型に当たらない（前の版も道なしの 404）ので受けない
 pub fn route_of(method: &str, path: &str) -> Option<Route> {
     let full = crate::body::unquote(path);
     let key_ok = |k: &str| !k.is_empty() && !k.contains('/');
@@ -101,8 +101,8 @@ pub fn route_of(method: &str, path: &str) -> Option<Route> {
 
 type Answer = (u16, Value);
 
-// ------------------------------------------------------------------ 本文（Python の request.get_json(force=True, silent=True) or {}）
-/// 本文 → 送った順の木。窓が同じに読めない本文・表でない本文（Python は 500）は None。空・偽の値は {}
+// ------------------------------------------------------------------ 本文（前の版と同じ読み方）
+/// 本文 → 送った順の木。窓が同じに読めない本文・表でない本文（前の版は 500）は None。空・偽の値は {}
 pub fn body_of(body: &[u8]) -> Option<Tree> {
     // 大きな整数（i64・u64 を超える）は木が桁のまま持つ（held の印の字）ので読む（版 3.115.0 の作った後の直し。前は任せた）
     if !body.iter().all(|b| b.is_ascii_whitespace()) && serde_json::from_slice::<Value>(body).is_err() {
@@ -149,14 +149,14 @@ fn err(status: u16, msg: &str, kind: &str) -> Answer {
 }
 
 // ------------------------------------------------------------------ 札（GET・POST /api/dashboard/fields）
-/// 組む所の左のカラムの札（Python の dashboard_fields）。None は 答えない（製品では 503）
+/// 組む所の左のカラムの札。None は 答えない（製品では 503）
 pub fn fields(cx: &Ctx, post: bool, query: &str, body: &[u8]) -> Option<Answer> {
     let (source, equip, equips, calc) = if post {
         let t = body_of(body)?;
         let equips = match t.get("equips") {
             Some(Tree::Arr(a)) => {
                 let mut out = vec![];
-                // 字でない設備は str(値 or "")（版 3.115.0。Python の _dashboard_fields と同じ。並び・表は本文の門が断る）
+                // 字でない設備は str(値 or "")（版 3.115.0。前の版と同じ。並び・表は本文の門が断る）
                 for x in a {
                     out.push(text_or_num(Some(x))?);
                 }
@@ -211,7 +211,7 @@ pub fn fields(cx: &Ctx, post: bool, query: &str, body: &[u8]) -> Option<Answer> 
 }
 
 // ------------------------------------------------------------------ 当てる列（GET /api/data/columns）
-/// データ元ごとの列と値の見本（Python の data_columns）
+/// データ元ごとの列と値の見本
 pub fn data_columns(cx: &Ctx) -> Option<Answer> {
     let mut out = vec![];
     for (key, name) in cx.source_keys() {
@@ -278,7 +278,7 @@ fn candidates_of(key: &str) -> &'static [&'static str] {
 /// 1 つのファイルの (表, 列, 行の数, 値の見本)
 type Cols = (String, Vec<String>, i64, Map<String, Value>);
 
-/// 1 つのファイルの (表, 列, 行の数, 値の見本)（Python の _columns_of）
+/// 1 つのファイルの (表, 列, 行の数, 値の見本)
 fn columns_of(path: &std::path::Path, table: &str, key: &str) -> Result<Cols, String> {
     let c = connect_ro(path)?;
     let t = lotlist::pick_table(&lotlist::tables(&c)?, table, candidates_of(key));
@@ -291,7 +291,7 @@ fn columns_of(path: &std::path::Path, table: &str, key: &str) -> Result<Cols, St
     Ok((t, cols, n, sm))
 }
 
-/// 結合の欄の手がかり（Python の sources_columns）
+/// 結合の欄の手がかり
 pub fn src_columns(cx: &Ctx, key: &str) -> Option<Answer> {
     let Some(s) = cx.conf.source(key).cloned() else { return Some(err(404, "そのデータ元はありません。", "unknown")) };
     let (plans, mut failed): (Vec<(Option<Value>, crate::lists::Plan)>, Vec<Value>) = if key == "work" {
@@ -373,7 +373,7 @@ fn name_of(r: &Value) -> String {
 }
 
 // ------------------------------------------------------------------ 試す（POST /api/sources/join/preview）
-/// 設備ごとの結合の数 → 足した数（Python の builder.sum_stats）
+/// 設備ごとの結合の数 → 足した数
 pub fn sum_stats(per: &[Value]) -> Value {
     let first = per[0].as_array().cloned().unwrap_or_default();
     let mut out = vec![];
@@ -411,7 +411,7 @@ pub struct Left {
     pub table: String,
 }
 
-/// 作業実績の「試す」（決め 4。Python の builder.try_each）: 設備ごとに結合を組んで数え、足す。組めない設備（その設備にだけ鍵の列が無い など）は
+/// 作業実績の「試す」（決め 4）: 設備ごとに結合を組んで数え、足す。組めない設備（その設備にだけ鍵の列が無い など）は
 /// failed（設備名と理由・kind join）に入れて飛ばし、ほかの設備で数える（前は 1 台が組めないと全体が 400 になった。作った後の採点）。
 /// → (答え〈数えた設備が 1 台も無ければ None〉, 組めなかった設備, 最初の失敗の状態〈400 か 503〉)
 pub fn try_each(
@@ -450,7 +450,7 @@ pub fn try_each(
     (Some(out), failed, status)
 }
 
-/// 「試す」（Python の sources_join_preview）。None は 答えない（製品では 503）
+/// 「試す」。None は 答えない（製品では 503）
 pub fn join_preview(cx: &Ctx, items: &[Map<String, Value>], body: &[u8]) -> Option<Answer> {
     let t = body_of(body)?;
     let v = t.to_value();
@@ -610,7 +610,7 @@ pub(crate) fn strerror(e: &std::io::Error) -> String {
     t.split(" (os error").next().unwrap_or(&t).to_string()
 }
 
-/// 「確かめる」（.sqlite3 の場所。Python の builder.check_sqlite）
+/// 「確かめる」（.sqlite3 の場所）
 pub fn check_sqlite(value: &str, table: &str, role: &str, equip_column: &str) -> Value {
     let p = crate::lists::unquote_path(value);
     if p.is_empty() {
@@ -684,7 +684,7 @@ pub fn check_sqlite(value: &str, table: &str, role: &str, equip_column: &str) ->
     json!({"ok": ok_now, "message": message, "detail": {"tables": names, "table": t, "rows": n, "lotColumn": lot, "mtime": mtime}})
 }
 
-/// POST /api/sources/check（Python の sources_check）
+/// POST /api/sources/check
 pub fn check(body: &[u8]) -> Option<Answer> {
     let t = body_of(body)?;
     let g = |k: &str| text_or_num(t.get(k));
@@ -699,7 +699,7 @@ pub struct ConnInputs<'a> {
     pub proxy: bool,
 }
 
-/// 効いている設定の schedule.use_system_proxy（段が表でなければ偽。Python の builder.use_system_proxy と同じ）
+/// 効いている設定の schedule.use_system_proxy（段が表でなければ偽。前の版と同じ）
 pub fn use_system_proxy(eff: &Value) -> bool {
     eff.get("schedule").and_then(|s| s.as_object()).and_then(|s| s.get("use_system_proxy")).is_some_and(crate::lotlist::json_truthy)
 }
@@ -708,7 +708,7 @@ fn ok_msg(ok: bool, message: impl Into<String>) -> Answer {
     (200, json!({"ok": ok, "message": message.into()}))
 }
 
-/// POST /api/sources/<key>/conn/check（Python の sources_conn_check）。None は 答えない（製品では 503）
+/// POST /api/sources/<key>/conn/check。None は 答えない（製品では 503）
 pub fn conn_check(inp: &ConnInputs, key: &str, body: &[u8]) -> Option<Answer> {
     let t = body_of(body)?;
     let field = text_or_num(t.get("field"))?;
@@ -735,7 +735,7 @@ pub fn conn_check(inp: &ConnInputs, key: &str, body: &[u8]) -> Option<Answer> {
         json!({"key": f["item"], "label": f["label"], "kind": f["kind"], "min": f.get("min").cloned().unwrap_or(Value::Null),
                "max": f.get("max").cloned().unwrap_or(Value::Null)})
     };
-    // 決まった読み方の無い種類（ロット番号の列 lotcol など）は Python の parse と同じく前後の空白を除いた字
+    // 決まった読み方の無い種類（ロット番号の列 lotcol など）は前の版と同じく前後の空白を除いた字
     let plain =
         !["int", "number", "url", "text", "sqlite", "folder", "pattern", "release", "exe"].contains(&item["kind"].as_str().unwrap_or(""));
     let parsed = if plain {
@@ -781,7 +781,7 @@ pub struct Picks {
     pub proxy: bool,
 }
 
-/// 「確かめる」の入口（Python の path_settings.check_entry。参照先の POST /api/settings/check と、データ元の接続の設定の conn/check の 1 つ。
+/// 「確かめる」の入口（参照先の POST /api/settings/check と、データ元の接続の設定の conn/check の 1 つ。
 /// 版 3.101.0 で窓も 1 つにした）。value は読んで既定を重ねた後の値（None・"" は空）。値も既定も空なら、種類によらず「値を入れてください。」。
 /// empty_exe_finds: 参照先の exe（ブラウザ）は空で Edge を探す（conn/check は空を断る）
 pub fn check_entry(item: &Value, value: Option<&Value>, empty_exe_finds: bool, picks: &Picks) -> Value {
@@ -796,7 +796,7 @@ pub fn check_entry(item: &Value, value: Option<&Value>, empty_exe_finds: bool, p
     check_value(item, value.unwrap_or(&json!("")), picks)
 }
 
-/// 「確かめる」（Python の path_settings.check）: その値で本当に読めるか
+/// 「確かめる」: その値で本当に読めるか
 pub fn check_value(item: &Value, value: &Value, picks: &Picks) -> Value {
     let kind = item["kind"].as_str().unwrap_or("");
     let vtext = match value {
@@ -852,12 +852,12 @@ pub fn check_value(item: &Value, value: &Value, picks: &Picks) -> Value {
     }
 }
 
-/// POST /api/settings/check（Python の settings_check）。eff は参照先を重ねた設定（lot_list.table）・settings は配った設定（既定）・
+/// POST /api/settings/check。eff は参照先を重ねた設定（lot_list.table）・settings は配った設定（既定）・
 /// pattern はいま効いている作業実績のファイル名の決まり。None は 答えない（製品では 503）（窓が同じに読めない本文・値）
 pub fn settings_check(body: &[u8], settings: &Value, eff: &Value, pattern: &str) -> Option<Answer> {
     let t = body_of(body)?;
     let key = text_or_num(t.get("key"))?;
-    // Python の error(…, 400) は kind を付けない
+    // 前の版と同じく、この 400 は kind を付けない
     let Some(item) = crate::settings_write::item_of(&key) else { return Some((400, json!({"error": "知らない項目です。"}))) };
     let raw = t.get("value").map(|x| x.to_value());
     let value = match crate::settings_write::parse_value(item, raw.as_ref()) {
@@ -875,7 +875,7 @@ pub fn settings_check(body: &[u8], settings: &Value, eff: &Value, pattern: &str)
                 }
             }
             if cur.is_array() || cur.is_object() {
-                return None; // 既定が並び・表（Python は str() の字で確かめる）
+                return None; // 既定が並び・表（前の版は str() の字で確かめる）
             }
             cur.clone()
         }
@@ -894,7 +894,7 @@ pub fn settings_check(body: &[u8], settings: &Value, eff: &Value, pattern: &str)
     Some((200, check_entry(item, Some(&value), true, &picks)))
 }
 
-/// CM3 に届くか（決め 6。Python の builder.cm3_reach）。proxy: システムのプロキシを通すか（schedule.use_system_proxy）
+/// CM3 に届くか（決め 6）。proxy: システムのプロキシを通すか（schedule.use_system_proxy）
 fn cm3_reach(url: &str, proxy: bool) -> Answer {
     if !CM3_REACH {
         return ok_msg(true, "URL の形は正しいです（つながるかは「スケジュール」のタブで確かめてください）。");
@@ -906,7 +906,7 @@ fn cm3_reach(url: &str, proxy: bool) -> Answer {
     }
 }
 
-/// 作業実績のフォルダ: 届くか・決まりに合うファイル（設備）がいくつあるか（Python の _check_folder）
+/// 作業実績のフォルダ: 届くか・決まりに合うファイル（設備）がいくつあるか
 fn folder_check(value: &str, pattern: &str) -> Value {
     let t0 = Instant::now();
     let found = match crate::lists::scan(value, pattern) {
@@ -949,7 +949,7 @@ mod tests {
         ] {
             assert_eq!(route_of(m, p), None, "{m} {p}");
         }
-        // 百分率符号は 1 回戻す（Python の unquote。UTF-8 として読めないバイトは U+FFFD。版 3.115.0）
+        // 百分率符号は 1 回戻す（前の版と同じ。UTF-8 として読めないバイトは U+FFFD。版 3.115.0）
         assert_eq!(route_of("GET", "/api/sources/%E7/columns"), Some(Route::SrcColumns("\u{FFFD}".into())));
         assert_eq!(route_of("GET", "/api/sources/%E7%84%A1/columns"), Some(Route::SrcColumns("無".into())));
         assert_eq!(route_of("POST", "/api/sources/w%69p/conn/check"), Some(Route::ConnCheck("wip".into())));

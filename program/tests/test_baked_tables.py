@@ -20,6 +20,18 @@ BOOKS_3117 = {"3.117.0": ["equipgroups", "lotdsp"], "3.117.1": ["schedule"], "3.
 
 
 class BakedTables(unittest.TestCase):
+    @classmethod
+    def tearDownClass(cls):
+        bless.forget()  # 覚えた表を手放す（試験の最大メモリ 約 0.33 GB の大半）
+
+    def test_a_table_is_remembered_once(self):
+        """字から開いた表とファイルから開いた表は同じ 1 つの覚え（2 重に持たない）。forget で手放す"""
+        p = bless.BAKED / "calc.json"
+        a = bless.opened(p)[1]
+        self.assertIs(bless.unpacked_text(p.read_text(encoding="utf-8")), a)
+        bless.forget()
+        self.assertIsNot(bless.opened(p)[1], a)
+
     def test_tables_are_not_stale(self):
         self.assertEqual(bless.check(), [])
 

@@ -1,19 +1,19 @@
 //! ダッシュボードのパネルの数（版 3.62.0）: 窓（src/dashboard.rs。src/lot.rs の handle_body）が POST /api/dashboard/query に、
-//! Python の道（前の版の dashboard の dashboard_query）と同じ答え・同じ失敗を返すか。前の版の答え合わせ役 dashboard が開発用サーバーと
+//! 前の版と同じ答え・同じ失敗を返すか、焼いた表（tests/baked/dashboard.json）と突き合わせる。焼いた場面は、開発用サーバーと
 //! 同じ試験データに読めない設備・表示しない設備・設備の並び・設備の列の書きゆれ・30 を超える設備・設備グループ（正規表現・除く）・
 //! 全角の合金を足し、パネルの形ごと（数字・グラフ・合わせた表・別のデータ・設備の分け方・まとめ・設備グループの段・手で並べた順・
-//! 期間・計算列・箱ひげ・確かめの失敗）に Python で答えた物と突き合わせる。スケジュールは窓の束の設定が無いこの試験では Python へ回す（None。
-//! 窓が答える形は tests/schedule_parity.rs）。
+//! 期間・計算列・箱ひげ・確かめの失敗）に前の版が答えた物を持つ。スケジュールは窓の束の設定が無いこの試験では窓が理由つきの 503 で断る
+//! （窓が答える形は tests/schedule_parity.rs）。
 //! 写しは窓が自分の置き場へ写す。写しの様子（mirrors）は元の場所・間隔・古さのしきい・写したか・古いか・届かないか・理由を比べ（common::mirror_part）、かかった時間（timing）は比べない。
 //! 版 3.117.2 から窓の答えを焼いた表（tests/baked/dashboard.json。詰めた形）にも持つ。場面は作業フォルダの下で、SQLite は標準の部品だけの台本
 //! （program/tests/ui_scene.py）が作り、表は指紋だけを持つ。
 
 mod common;
 
-use da_core::lot::Lot;
+use lotscope_core::lot::Lot;
 use serde_json::{json, Value};
 
-/// 窓と Python で同じになるはずの所だけにする（写しの時刻・かかった時間を外す）
+/// 窓と焼いた答えで同じになるはずの所だけにする（写しの時刻・かかった時間を外す）
 fn strip(v: &mut Value) {
     match v {
         Value::Object(o) => {
@@ -38,7 +38,7 @@ fn strip(v: &mut Value) {
     }
 }
 
-/// Python へ送った本文の字そのもの（鍵は送った順。版 3.83.0。読み直した serde の値は鍵を字の順に並べ直すので使わない）
+/// 窓へ送る本文の字そのもの（焼いた時と同じ字。鍵は送った順。版 3.83.0。読み直した serde の値は鍵を字の順に並べ直すので使わない）
 fn sent(c: &Value) -> Vec<u8> {
     match c["raw"].as_str() {
         Some(t) => t.as_bytes().to_vec(),
@@ -60,7 +60,7 @@ fn hot_stale(v: &Value, out: &mut Vec<Value>) {
     }
 }
 
-/// 1 つの組を窓に尋ね、比べる相手（Python か焼いた表）と比べる → 比べる相手の答え（数える所に使う）。窓が答えなければ None
+/// 1 つの組を窓に尋ね、比べる相手（焼いた表）と比べる → 比べる相手の答え（数える所に使う）。窓が答えなければ None
 fn one(
     bk: &mut common::bake::Bake,
     lot: &Lot,
@@ -499,7 +499,7 @@ fn drill_cells(lot: &Lot, cases: &[(String, Value, Value)], ask: &dyn Fn() -> Re
 }
 
 #[test]
-fn dashboard_answers_like_python() {
+fn dashboard_answers_match_the_baked_answers() {
     let work = common::work("dash");
     let mut bk = common::bake::Bake::open("dashboard", &work);
     bk.script = Some(("ui_scene.py", vec![work.to_string_lossy().into_owned(), "dashboard".into()]));
@@ -567,8 +567,8 @@ fn dashboard_answers_like_python() {
         total >= 60 && cells >= 35 && fails >= 12 && facets >= 4 && boards >= 4 && links >= 4,
         "組が足りません: {total} 通り・答え {cells}・失敗 {fails}・並べる {facets}・合わせた表 {boards}・合わせる {links}"
     );
-    // スケジュールは、Python に尋ねた設定（窓の束を組めない形。この試験の設定: スケジュールの段 scheduleConf が無い）では、版 3.118.0（段 ④）の
-    // 作った後の採点の割れ 5 から窓が理由つきで断る（前は窓が答えず Python が答えた。窓の束の設定では窓が係: tests/schedule_parity.rs）
+    // スケジュールは、表の python の組の設定（窓の束を組めない形。この試験の設定: スケジュールの段 scheduleConf が無い）では、版 3.118.0（段 ④）の
+    // 作った後の採点の割れ 5 から窓が理由つきで断る（窓の束の設定では窓が係: tests/schedule_parity.rs）
     for c in o["python"].as_array().unwrap() {
         let body = serde_json::to_vec(&json!({"panel": c["panel"]})).unwrap();
         let got = lot.handle_body_with("POST", "/api/dashboard/query", "", &body, &ask);
@@ -578,7 +578,7 @@ fn dashboard_answers_like_python() {
     }
     let body = serde_json::to_vec(&json!({"panel": o["cases"][0]["panel"]})).unwrap();
     assert!(lot.handle_body_with("POST", "/api/dashboard/query", "", &body, &ask).is_some(), "ふつうは窓が答える");
-    // 材料（lists.dash）を答えない中身（前の版の Python）とは、ダッシュボードを 答えない（製品では 503）
+    // 材料（lists.dash）の無い設定の中身（前の版の形）では、ダッシュボードを 答えない（製品では 503）
     let mut old = settings.clone();
     old["lists"].as_object_mut().unwrap().remove("dash");
     lot.invalidate();

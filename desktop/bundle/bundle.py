@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""配る ZIP を組み立てる（窓の exe と、アプリ program）。設計は program/docs/DESKTOP_MIGRATION_DESIGN.md §12.1。
+"""配る ZIP を組み立てる（窓の exe と、アプリ program）。置き場での形（版のフォルダ・release.json・.sha256）は release.rs の頭のコメント。
 
     python bundle.py brand <項目>                    名前の定義（program/app/brand.json）の値を出す（CI が名前を書き写さない）
     python bundle.py build --exe <exe> --out <出力先> 配る ZIP と release.json・.sha256 を作る
@@ -111,10 +111,11 @@ def release_json(b: dict, version: str, zip_name: str, sha: str) -> dict:
     return {"schema": 1, "app_id": b["app_id"], "name": b["name"], "version": version, "zip": zip_name, "sha256": sha, "exe": b["exe"]}
 
 
-def zip_dir(root: Path, top: str, out: Path) -> int:
-    """root の中身を top/… として ZIP にする（並びは名前順）。→ ファイルの数"""
+def zip_dir(root: Path, top: str, out: Path, level: int = 9) -> int:
+    """root の中身を top/… として ZIP にする（並びは名前順）。→ ファイルの数。配る ZIP（build）は縮め方 9 のまま。
+    level を下げるのは窓の通し（verify.py の place）だけ（版 3.147.0）"""
     files = sorted(p for p in root.rglob("*") if p.is_file())
-    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=level) as z:
         for p in files:
             z.write(p, f"{top}/{p.relative_to(root).as_posix()}")
     return len(files)

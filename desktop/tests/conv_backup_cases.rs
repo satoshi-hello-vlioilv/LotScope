@@ -2,7 +2,7 @@
 //! 事例の表は program/tests/fixtures/conv_backup_cases.json（人が仕様から書いた: 表ごとの st・行の数・行ごとの add/del/chg と出す値）。
 //! 本物の画面と道の側は program/tools/ui-eval-convbackup.mjs が、サーバーの答えと画面とは別に数えた答えを比べる。
 
-use da_core::conv_history::diff_tables;
+use lotscope_core::conv_history::diff_tables;
 use serde_json::Value;
 
 const CASES: &str = include_str!("../../program/tests/fixtures/conv_backup_cases.json");
@@ -27,7 +27,7 @@ fn diff_matches_the_hand_written_cases() {
 /// 時点の置き場の決まり: 自動は同じ中身なら増えず・50 個まで・読めない名前と中身は読み飛ばす・手で取った物は消さない
 #[test]
 fn points_keep_generations_and_skip_broken_files() {
-    use da_core::conv_history::{ids, read_point, write_point, AUTO_KEEP};
+    use lotscope_core::conv_history::{ids, read_point, write_point, AUTO_KEEP};
     use serde_json::json;
     let d = std::env::temp_dir().join(format!("tpa-convhist-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
@@ -60,7 +60,7 @@ fn points_keep_generations_and_skip_broken_files() {
 /// 変えずに「この表を保存」を押すと「今と同じ」時点が並びの頭を占めていた（3.125.0 の作った後の採点の指摘）
 #[test]
 fn saving_without_changes_keeps_no_point() {
-    use da_core::conv_history::changes_content;
+    use lotscope_core::conv_history::changes_content;
     let t: Value = serde_json::from_str(CASES).expect("事例の表を読めません");
     let cases = t["keep"].as_array().expect("keep");
     assert!(cases.len() >= 6, "事例が少ない: {}", cases.len());

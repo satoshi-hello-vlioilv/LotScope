@@ -1,5 +1,5 @@
-//! 置き場と設定（版 3.100.0）の事例の表 program/tests/fixtures/place_cases.json を、窓が既に持つ同じ部品で読む（Python は
-//! 前の版の試験 test_place_cases が同じ表を読み、答えは tools/place-truth.py〈app を import しない独立の答え〉でも確かめ直す）。
+//! 置き場と設定（版 3.100.0）の事例の表 program/tests/fixtures/place_cases.json を、窓が既に持つ同じ部品で読む
+//! （答えは tools/place-truth.py〈app を import しない独立の答え〉でも確かめ直す）。
 //! 3.100.0 で窓が読むのは、フォルダの名前（release_place::check_name。配布の置き場とマスタの置き場の確かめ）とタブの例外の読み方
 //! （access::tab_exceptions）。版 3.101.0 で 8 本を窓へ移し、残りの節（sort・clean・sync・marks・moves・moveRaces・tabCounts・blank・hidden）も
 //! 窓の部品（folder_browse・master_place・builder::settings_check・access::tab_exception_counts）で読む。引っ越しの写す物・写す量・
@@ -9,8 +9,8 @@
 #[path = "common/python.rs"]
 mod python;
 
-use da_core::master_store::{Config, Store, SHARED_ALWAYS};
-use da_core::{access, builder, folder_browse, master_place, release_place};
+use lotscope_core::master_store::{Config, Store, SHARED_ALWAYS};
+use lotscope_core::{access, builder, folder_browse, master_place, release_place};
 use serde_json::{json, Map, Value};
 use std::path::PathBuf;
 
@@ -186,7 +186,7 @@ fn blank_values_match_the_table() {
     }
 }
 
-/// 書く係（Python の MoveBase.store と同じ形: 同梱の data/ を写した base・PC ごとの作業場所）
+/// 書く係（同梱の data/ を写した base・PC ごとの作業場所）
 fn store(base: &std::path::Path, pc: &str, share: Option<&std::path::Path>, ttl: f64) -> std::sync::Arc<Store> {
     let mut shared: Vec<String> = SHARED_ALWAYS.iter().map(|s| s.to_string()).collect();
     shared.extend(["roll_master".to_string(), "equipment_master".to_string()]);
@@ -226,7 +226,7 @@ fn tree_bytes(folder: &std::path::Path) -> Map<String, Value> {
                 walk(&p, root, out);
             } else {
                 let rel = p.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/");
-                out.insert(rel, json!(da_core::bundle::sha1_hex(&std::fs::read(&p).unwrap())));
+                out.insert(rel, json!(lotscope_core::bundle::sha1_hex(&std::fs::read(&p).unwrap())));
             }
         }
     }
@@ -274,7 +274,7 @@ fn moves_copy_what_the_share_holds() {
     }
 }
 
-/// 引っ越しが錠の長さを超える場面（Python の MoveRaces と同じ形）。ほかの PC の行は、その PC が印をたどった先に必ずある
+/// 引っ越しが錠の長さを超える場面（表の moveRaces）。ほかの PC の行は、その PC が印をたどった先に必ずある
 #[test]
 fn a_save_while_a_slow_move_holds_the_lock_is_not_lost() {
     for cs in cases()["moveRaces"].as_array().unwrap() {
@@ -306,7 +306,7 @@ fn a_save_while_a_slow_move_holds_the_lock_is_not_lost() {
                 let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
                 while std::time::Instant::now() < end {
                     let r = b.write(&master, |rows, _| {
-                        let rid = da_core::master_store::next_id(rows);
+                        let rid = lotscope_core::master_store::next_id(rows);
                         rows.push(json!({"id": rid, "ログインID": "race", "PC名": "", "権限区分": "一般ユーザー", "有効": "有", "rev": 1}));
                         Ok(rid)
                     });
@@ -412,7 +412,7 @@ fn a_failed_remember_rolls_back_and_the_retry_copies_the_share() {
     let b = store(&d, "pcB", Some(&share), 20.0);
     let rid = b
         .write("roll_master", |rows, _| {
-            let id = da_core::master_store::next_id(rows);
+            let id = lotscope_core::master_store::next_id(rows);
             rows.push(json!({"id": id, "設備": "TLV", "ロール名": "やり直しの前の保存", "rev": 1}));
             Ok(id)
         })
@@ -432,7 +432,7 @@ fn a_failed_remember_rolls_back_and_the_retry_copies_the_share() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// Windows の CI: 窓と Python は同じ写し（master_cache）を置き換え合う。相手が置き換えを許さずに開いている間の断りは 0.5 秒までやり直し
+/// Windows の CI: 窓とほかのプロセス（前の版など）は同じ写し（master_cache）を置き換え合う。相手が置き換えを許さずに開いている間の断りは 0.5 秒までやり直し
 /// （master_store::write_mirror）、それを超えたら取り直せなかった理由を覚える（黙って古い写しのまま答えない。版 3.101.0 の作った後の採点の観察 2）
 #[cfg(windows)]
 #[test]

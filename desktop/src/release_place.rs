@@ -2,18 +2,18 @@
 //!
 //! - GET /api/update/settings … 更新の置き場（参照先を重ねた update.source）・だれが（me の login・pc・区分・版を置けるか）・
 //!   この PC のマスタの置き場。窓の更新の係（updater.rs）・配布の画面と操作（main.rs の /__desktop/release*）もここから読む
-//!   （Python が居なくても更新を確かめ、配布の操作が 503 にならない）
-//! - POST /api/release/place/check … 新しい置き場（上のフォルダ＋名前）へ変えられるか（plan。門番なし: Python と同じ）
+//!   （窓だけで更新を確かめ、配布の操作が 503 にならない）
+//! - POST /api/release/place/check … 新しい置き場（上のフォルダ＋名前）へ変えられるか（plan。門番なし: 前の版と同じ）
 //! - POST /api/release/place/move … 門番（_release_place_gate と同じ順と言葉）→ plan → 写し始める（Mover）
-//! - GET /api/release/place/progress … 写す係の進み具合（Python の Mover.progress と同じ形）
+//! - GET /api/release/place/progress … 写す係の進み具合（前の版と同じ形）
 //!
 //! 「同じ所・中」は Python の Path.resolve(strict=False)＋os.path.normcase と同じ解き方で比べる。POSIX は posixpath.realpath（3.13）と同じく
 //! 道を 1 つずつたどって記号リンクを解く。Windows は ntpath.realpath と同じく字で整えた（abspath・normpath）後、在る所までを OS に解かせ
 //! （canonicalize。記号リンク・junction・subst・8.3・割り当てたドライブ。付く \\?\ と \\?\UNC\ は外す）、残り（まだ無い名前）を字でつなぐ。
 //! 解けない形（権限で読めない・輪など、無い・届かない以外の誤り）は答えない（製品では 503）（move は置けない側）。
 //! 上のフォルダと名前のつなぎ方・Path の字は posixpath.join・ntpath.join・PureWindowsPath（3.13）と同じ（根・ドライブだけ・UNC の形も）。
-//! 写す係は 1 つだけ（このプロセスに 1 つ）。窓が受けるので Python の Mover は動かさない（窓は shell::SERVES に release を名乗り、
-//! Python は move を断る）。写すのは shutil.copy2 と同じく中身・更新時刻・権限（Linux の std::fs::copy は更新時刻を写さない）。名前付きパイプは
+//! 写す係は 1 つだけ（このプロセスに 1 つ。窓は shell::SERVES に release を名乗る）。
+//! 写すのは shutil.copy2 と同じく中身・更新時刻・権限（Linux の std::fs::copy は更新時刻を写さない）。名前付きパイプは
 //! 開く前に「… is a named pipe」で断る（開くと止まる）。誤りの字は Python の OSError の str と同じ形（[Errno n] 文: '元' -> '先'）。
 //! 写している最中に窓を閉じた残り物（一時フォルダ）は、この PC の作業場所の印（release_move.json）を見て次に開いたとき・次に写すときに消す
 //! （共有に届かないときは印に残して次の機会に）。
@@ -142,7 +142,7 @@ fn unquote(x: &str) -> String {
 
 /// os.path.normcase（Windows は \ と小文字。POSIX はそのまま）。Windows の小文字は Python 3.13 の ntpath.normcase と同じ
 /// LCMapStringEx（不変のロケール・LCMAP_LOWERCASE）で作る（版 3.100.0。前の to_lowercase は「İ」を 2 字にするなど、長さの変わる対応で
-/// 「同じ所・中」の比べが Python と割れうった。Windows の CI で全部の BMP の字を Python と突き合わせる: tests の normcase_is_pythons）
+/// 「同じ所・中」の比べが前の版と割れうった。Windows の CI で全部の BMP の字を Python の ntpath.normcase と突き合わせる: tests の normcase_is_pythons）
 pub fn normcase(s: &str) -> String {
     if cfg!(windows) {
         win_lower(&s.replace('/', "\\"))
@@ -178,7 +178,7 @@ fn win_lower(s: &str) -> String {
     s.to_lowercase()
 }
 
-/// 道を字のまま Python の今のフォルダ（cwd）から見た道にする（Path(相対).is_dir() は Python の今のフォルダから見る）
+/// 道を字のまま今のフォルダ（cwd）から見た道にする（Path(相対).is_dir() と同じく今のフォルダから見る）
 pub(crate) fn at(cwd: &Path, p: &str) -> PathBuf {
     let q = Path::new(p);
     if q.is_absolute() {
@@ -190,7 +190,7 @@ pub(crate) fn at(cwd: &Path, p: &str) -> PathBuf {
 
 /// Path(x).resolve()（strict=False）の字。POSIX は posixpath.realpath（Python 3.13）と同じたどり方。Windows は ntpath.realpath と同じく
 /// 字で整えた（abspath・normpath）後、在る所までを OS に解かせ（記号リンク・junction・subst・8.3・割り当てたドライブ）、残りを字でつなぐ。
-/// None は窓が Python と同じに解けない形（権限で読めない・届かない以外の誤り）: 呼ぶ側は答えない（製品では 503）
+/// None は窓が前の版と同じに解けない形（権限で読めない・届かない以外の誤り）: 呼ぶ側は答えない（製品では 503）
 pub fn py_resolve(x: &str, cwd: &Path) -> Option<String> {
     let p = py_path(x);
     if cfg!(windows) {
@@ -405,7 +405,7 @@ pub fn check_name(name: &str) -> Result<String, String> {
 }
 
 /// Path.stat の誤りのうち、Python 3.13 の Path.exists・is_dir・is_file が「無い」とみなす物（pathlib._abc._ignore_error）。
-/// ほかの誤り（名前が長すぎる・権限が無い）は Python では例外になる
+/// ほかの誤り（名前が長すぎる・権限が無い）は「無い」とみなさない（前の版では例外）
 pub(crate) fn ignorable(e: &io::Error) -> bool {
     match e.raw_os_error() {
         // CPython が ENOENT に読み替える物（FILE_NOT_FOUND・PATH_NOT_FOUND・INVALID_DRIVE・NO_MORE_FILES・BAD_NETPATH・BAD_NET_NAME・
@@ -418,7 +418,7 @@ pub(crate) fn ignorable(e: &io::Error) -> bool {
     }
 }
 
-/// Path.stat（記号リンクは先をたどる）: Ok(Some) 有る・Ok(None) 無い・Err は Python が落ちる形
+/// Path.stat（記号リンクは先をたどる）: Ok(Some) 有る・Ok(None) 無い・Err は前の版が落ちる形
 pub(crate) fn py_stat(p: &Path) -> Result<Option<std::fs::Metadata>, ()> {
     match std::fs::metadata(p) {
         Ok(m) => Ok(Some(m)),
@@ -436,7 +436,7 @@ pub(crate) fn stat_e(p: &Path) -> io::Result<Option<std::fs::Metadata>> {
     }
 }
 
-/// Path.is_dir()（Err は Python が落ちる形）
+/// Path.is_dir()（Err は前の版が落ちる形）
 pub(crate) fn py_is_dir(p: &Path) -> Result<bool, ()> {
     py_stat(p).map(|m| m.is_some_and(|m| m.is_dir()))
 }
@@ -523,8 +523,8 @@ fn with(out: &Map<String, Value>, more: Value) -> Value {
     Value::Object(o)
 }
 
-/// plan: 新しい置き場（parent\name）へ変えられるか。cwd は Python の今のフォルダ（相対の道の見方。中身のフォルダ）。
-/// None は Python が落ちる形（Path.exists・is_dir・iterdir の「無い」でない誤り。窓は答えない（製品では 503））
+/// plan: 新しい置き場（parent\name）へ変えられるか。cwd は今のフォルダ（相対の道の見方。中身のフォルダ）。
+/// None は前の版が落ちる形（Path.exists・is_dir・iterdir の「無い」でない誤り。窓は答えない（製品では 503））
 pub fn plan(src: &str, parent: &str, name: &str, copy: bool, cwd: &Path) -> Option<Value> {
     let name = match check_name(name) {
         Ok(n) => n,
@@ -535,7 +535,7 @@ pub fn plan(src: &str, parent: &str, name: &str, copy: bool, cwd: &Path) -> Opti
         return Some(json!({"ok": false, "problem": "置く場所（上のフォルダ）を入れてください。"}));
     }
     let base = py_path(&up);
-    // Win32 の段の末尾の整え・装置の道・ドライブ相対・NUL・長すぎる名前は道の門（path_gate.rs。版 3.114.0）が先に決める（前は Python に任せた）
+    // Win32 の段の末尾の整え・装置の道・ドライブ相対・NUL・長すぎる名前は道の門（path_gate.rs。版 3.114.0）が先に決める
     match stat_e(&at(cwd, &base)) {
         Ok(m) if m.as_ref().is_some_and(|m| m.is_dir()) => {}
         Ok(_) => {
@@ -543,7 +543,7 @@ pub fn plan(src: &str, parent: &str, name: &str, copy: bool, cwd: &Path) -> Opti
                 json!({"ok": false, "problem": format!("上のフォルダに届きません: {up}（場所・BOX の同期・権限を確かめてください）")}),
             )
         }
-        // 上のフォルダを読めない（権限で途中の段に入れない）: 理由を答える（版 3.114.0。Python も同じ言葉。前は Python が 500・窓は任せた）
+        // 上のフォルダを読めない（権限で途中の段に入れない）: 理由を答える（版 3.114.0。前の版も同じ言葉）
         Err(e) => {
             return Some(json!({"ok": false, "problem": format!(
                 "上のフォルダを読めません: {up}（{}）。権限か、つながりを確かめてください。",
@@ -559,7 +559,7 @@ pub fn plan(src: &str, parent: &str, name: &str, copy: bool, cwd: &Path) -> Opti
     out.insert("parent".into(), json!(base));
     let s = unquote(src);
     let srcp = (!s.is_empty()).then(|| py_path(&s));
-    // いまの置き場を読めない（権限）は届かないと同じ（版 3.114.0。Python も同じ。前は Python が 500・窓は任せた）
+    // いまの置き場を読めない（権限）は届かないと同じ（版 3.114.0。前の版も同じ）
     let src_dir = match srcp.as_deref() {
         Some(p) => py_is_dir(&at(cwd, p)).unwrap_or(false),
         None => false,
@@ -583,7 +583,7 @@ pub fn plan(src: &str, parent: &str, name: &str, copy: bool, cwd: &Path) -> Opti
         }
     }
     let d = at(cwd, &dest);
-    // dest.exists()・is_dir()・iterdir() の誤りは Python の try が受けて「新しい場所を読めません」（unreadable）
+    // dest.exists()・is_dir()・iterdir() の誤りは前の版と同じく受けて「新しい場所を読めません」（unreadable）
     let unread = |e: &io::Error| Some(with(&out, json!({"ok": false, "problem": crate::master_place::unreadable(e)})));
     let st = match stat_e(&d) {
         Ok(st) => st,
@@ -594,7 +594,7 @@ pub fn plan(src: &str, parent: &str, name: &str, copy: bool, cwd: &Path) -> Opti
         return Some(with(&out, json!({"ok": false, "problem": "同じ名前のファイルがあります。別の名前にしてください。"})));
     }
     let dest_release = exists && has_release(&d, MARKER_DEPTH);
-    // not any(dest.iterdir())（読めないフォルダ〈権限〉は Python の try が受ける: 版 3.114.0 から窓も同じ言葉。前は任せた）
+    // not any(dest.iterdir())（読めないフォルダ〈権限〉も受ける: 版 3.114.0 から前の版と同じ言葉）
     let dest_empty = if exists {
         match std::fs::read_dir(&d) {
             Err(e) => return unread(&e),
@@ -645,7 +645,7 @@ fn now() -> f64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0)
 }
 
-/// Python の repr(str)（OSError の字の道）。版 3.104.0 の作った後の採点から pyfmt::str_repr の 1 つ（Python の isprintable の表）
+/// repr(str) の字（OSError の字の道。Python の repr）。版 3.104.0 の作った後の採点から pyfmt::str_repr の 1 つ（isprintable の表）
 pub fn py_repr(s: &str) -> String {
     crate::pyfmt::str_repr(s)
 }
@@ -713,7 +713,7 @@ fn py_mkdir(p: &Path) -> Result<(), String> {
 }
 
 /// shutil.copy2: 中身・更新時刻（と触れた時刻）・権限を写す。同じ手で時刻を付けてから権限を付ける（読むだけのファイルも時刻が付く）。
-/// 誤りの道は Python と同じ: 開けない元・先は 1 つ、写す途中は「元 -> 先」（sendfile の誤り。何も写せずに失敗したときは
+/// 誤りの道は前の版と同じ: 開けない元・先は 1 つ、写す途中は「元 -> 先」（sendfile の誤り。何も写せずに失敗したときは
 /// copyfileobj へ移って道の無い誤り。容量切れは必ず 2 つ）、時刻・権限は先
 fn copy2(s: &Path, d: &Path) -> Result<u64, String> {
     if std::fs::metadata(s).is_ok_and(|m| is_fifo(&m)) {
@@ -803,13 +803,15 @@ impl Mover {
         true
     }
 
-    /// 試験用: 写している最中の形にする（true）・何もしていない形へ戻す（false）。忙しい（409）の形を Python と突き合わせる
+    /// 試験用: 写している最中の形にする（true）・何もしていない形へ戻す（false）。忙しい（409）の形を焼いた表（desktop/tests/baked）と突き合わせる
+    #[cfg(any(test, feature = "testing"))]
     pub fn hold(&self, running: bool) {
         let v = if running { json!({"state": "running", "files": 0, "done": 0}) } else { json!({"state": "idle"}) };
         *self.inner.p.lock().unwrap() = v.as_object().cloned().unwrap_or_default();
     }
 
-    /// 試験用: その場で写す（start と同じ流れ。Python の run_sync と同じく数えの欄は files・done だけ）
+    /// 試験用: その場で写す（start と同じ流れ。前の版と同じく数えの欄は files・done だけ）
+    #[cfg(any(test, feature = "testing"))]
     pub fn run_sync(&self, src: &str, dest: &str) -> Value {
         *self.inner.p.lock().unwrap() = json!({"state": "running", "src": src, "dest": dest, "files": 0, "done": 0, "started": now()})
             .as_object()
@@ -971,8 +973,8 @@ pub struct Args {
     pub copy: bool,
 }
 
-/// 本文 → Args（get_json(force=True, silent=True) or {}）。窓が Python と同じ字にできない値（並び・表〈Python は repr の字〉・
-/// 読みの割れる数）・表でない真の本文（Python は .get で落ちる）は None（答えない（製品では 503））
+/// 本文 → Args（get_json(force=True, silent=True) or {}）。窓が前の版と同じ字にできない値（並び・表〈前の版は repr の字〉・
+/// 読みの割れる数）・表でない真の本文（前の版は .get で落ちる）は None（答えない（製品では 503））
 pub fn args_of(body: &[u8]) -> Option<Args> {
     // i64・u64 に入らない整数は版 3.108.0 から桁のまま読む（src/held.rs。str() は桁の字）
     let b = crate::master_rows::py_body_held(body)?;
@@ -1014,7 +1016,7 @@ pub fn gate(me: &Result<Value, String>) -> Option<(u16, Value)> {
     None
 }
 
-/// GET /api/update/settings の答え（source・who・masters）。me を決められないときは Python の except と同じ形（置き場は読む）
+/// GET /api/update/settings の答え（source・who・masters）。me を決められないときは前の版と同じ形（置き場は読む）
 pub fn settings_answer(source: &str, me: &Result<Value, String>, share_dir: &str) -> Value {
     let who = match me {
         Ok(m) => json!({"login": m["login"], "pc": m["pc"], "role": m["flags"]["role"],
@@ -1090,7 +1092,7 @@ mod tests {
 
     #[test]
     fn names() {
-        for ok in ["Defect-Analyzer", "配布 2026", "TPA.releases", "COM0", "LPT10", "CONSOLE"] {
+        for ok in ["Lot-Scope", "配布 2026", "TPA.releases", "COM0", "LPT10", "CONSOLE"] {
             assert_eq!(check_name(&format!("  {ok} ")).as_deref(), Ok(ok));
         }
         for bad in ["", "a/b", "a\\b", "a:b", "a*", "a?", "a\"", "a<", "a|", "end.", "CON", "com1.txt", "\u{1}"] {
@@ -1128,7 +1130,7 @@ mod tests {
 
     #[test]
     fn windows_paths_and_joins() {
-        // PureWindowsPath の字と ntpath.join（事例の全部は release_parity の joined_paths_match_python）
+        // PureWindowsPath の字と ntpath.join（事例の全部は release_parity の joined_paths_match_the_baked_answers）
         for (x, want) in
             [("C:", "C:"), ("c:/A//b/", "c:\\A\\b"), ("//srv/share", "\\\\srv\\share\\"), ("//tmp", "\\\\tmp"), ("a:b", ".\\a:b")]
         {

@@ -1,5 +1,5 @@
 {
- "about": "js-scope.mjs（画面の JS のスコープを解く部品）の事例の表（版 3.145.0。採点「画面の JS の作り」2026-12-js.json の first_fixes 2）。人が言語の決まりから書いた答え。free は typeof の後ろでない自由な名（重ねず並べる）、typeof は typeof の後ろだけの自由な名、late は名ごとの『関数の中で使うか』、chains は window の別名から始まる鎖。node program/tools/js-names.mjs --scope-cases が流す（tests/test_js_names.py）",
+ "about": "js-scope.mjs（画面の JS のスコープを解く部品）の事例の表（版 3.145.0。採点「画面の JS の作り」（program/docs/SCORING_RECORDS.md の行）の first_fixes 2）。人が言語の決まりから書いた答え。free は typeof の後ろでない自由な名（重ねず並べる）、typeof は typeof の後ろだけの自由な名、late は名ごとの『関数の中で使うか』、chains は window の別名から始まる鎖。node program/tools/js-names.mjs --scope-cases が流す（tests/test_js_names.py）",
  "cases": [
   {
    "why": "var と関数の宣言は巻き上がる",

@@ -1148,7 +1148,7 @@
   "tests/fixtures/lotdsp_html_cases.json": "a8785df10c9266a5",
   "tests/fixtures/lotdsp_progress_L7150C0.html": "a237cc8ed251665d",
   "tests/lotdsp_cdp_fake.py": "b95e99537646c9f6",
-  "tests/lotdsp_samples.py": "419eec6dde872230"
+  "tests/lotdsp_samples.py": "b8c26855e726125d"
  },
  "variant": "root"
 }

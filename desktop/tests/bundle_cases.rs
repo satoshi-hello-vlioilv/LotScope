@@ -1,9 +1,9 @@
 //! 設定の束の節（版 3.102.0）: 節が使うマスタ（src/bundle.rs の SECTIONS）と道が使う節（src/lot.rs の sections_for）が、
-//! 事例の表 program/tests/fixtures/bundle_cases.json と同じか（Python の routes/lotlist.SECTIONS は 前の版の試験 test_bundle_sections が同じ表と比べる）。
+//! 事例の表 program/tests/fixtures/bundle_cases.json と同じか。
 //! 組めない節を使う道だけを断る（ほかの道は答え続ける）決まりを 1 つの表にする。
 
-use da_core::bundle::{Builder, Env, SECTIONS};
-use da_core::lot::sections_for;
+use lotscope_core::bundle::{Builder, Env, SECTIONS};
+use lotscope_core::lot::sections_for;
 use serde_json::{json, Value};
 
 #[test]
@@ -17,7 +17,7 @@ fn sections_and_routes_are_like_the_table() {
     }
     // 版 3.112.0: パネルの問い合わせは本文の元ごと
     for b in t["bodies"].as_array().unwrap() {
-        let got = da_core::lot::sections_for_body(b["body"].to_string().as_bytes());
+        let got = lotscope_core::lot::sections_for_body(b["body"].to_string().as_bytes());
         assert_eq!(json!(got), b["need"], "{}", b["why"]);
     }
 }

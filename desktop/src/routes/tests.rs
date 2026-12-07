@@ -254,3 +254,45 @@ fn the_table_is_in_its_stated_order_and_gone_rows_say_why() {
         assert!(why.chars().count() >= 10, "答えない道は理由を書く: {} {}", d.method, d.rule);
     }
 }
+
+/// 表の 4 つの口の共通の振り分け（版 3.147.0 で 6 つの係の同じ形を 1 か所に）: 頭の GET・POST、頭/<int:id> の PUT・DELETE だけに答える。
+/// id は \d+（全角・アラビア文字などの数字も）で、i64 に入らない桁もそのまま。似た道（頭の続き・区切りの無い字・数でない id）には答えない
+#[test]
+fn crud_answers_only_the_four_table_routes() {
+    use crate::routes::{crud, Crud};
+    let id = |s: &str| crate::pyfmt::path_int(s).unwrap();
+    let h = "/api/dashboard-sets";
+    assert_eq!(crud("GET", h, h), Some(Crud::List));
+    assert_eq!(crud("POST", h, h), Some(Crud::Create));
+    assert_eq!(crud("PUT", "/api/dashboard-sets/12", h), Some(Crud::Update(id("12"))));
+    assert_eq!(crud("DELETE", "/api/dashboard-sets/１２", h), Some(Crud::Delete(id("12"))), "全角の数字");
+    assert_eq!(crud("PUT", "/api/dashboard-sets/٣", h), Some(Crud::Update(id("3"))), "アラビア文字の数字");
+    let big = "99999999999999999999999";
+    assert_eq!(crud("PUT", &format!("{h}/{big}"), h), Some(Crud::Update(id(big))), "i64 に入らない桁");
+    for (m, p) in [
+        ("GET", "/api/dashboard-sets/12"),
+        ("POST", "/api/dashboard-sets/12"),
+        ("DELETE", "/api/dashboard-sets"),
+        ("PUT", "/api/dashboard-sets/"),
+        ("PUT", "/api/dashboard-sets/1a"),
+        ("PUT", "/api/dashboard-sets/-1"),
+        ("PUT", "/api/dashboard-sets12"),
+        ("GET", "/api/dashboard-sets-hidden"),
+        ("GET", "/api/dashboard-set"),
+        ("PATCH", "/api/dashboard-sets/1"),
+    ] {
+        assert_eq!(crud(m, p, h), None, "{m} {p}");
+    }
+    // 4 つの口のほかの口を持つ係の型へ
+    #[derive(Debug, PartialEq)]
+    enum R {
+        L,
+        C,
+        U(crate::pyfmt::PyInt),
+        D(crate::pyfmt::PyInt),
+    }
+    assert_eq!(Crud::Update(id("5")).to(R::L, R::C, R::U, R::D), R::U(id("5")));
+    assert_eq!(Crud::Delete(id("5")).to(R::L, R::C, R::U, R::D), R::D(id("5")));
+    assert_eq!(Crud::List.to(R::L, R::C, R::U, R::D), R::L);
+    assert_eq!(Crud::Create.to(R::L, R::C, R::U, R::D), R::C);
+}

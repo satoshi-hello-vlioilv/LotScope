@@ -1,5 +1,5 @@
-//! マスタの行を書く共通の型（版 3.75.0）。Python の repositories/master_repository の汎用（SPECS と _create／_update／_delete・
-//! _check_rev・_check_unique）と同じ決まりを、窓の 1 か所に持つ。組ごとの決まり（_check_row・表示順）は呼ぶ側が渡す。
+//! マスタの行を書く共通の型（版 3.75.0）。前の版のマスタの汎用の決まり（足す・直す・消す・版の確かめ・一意の確かめ）と
+//! 同じ決まりを、窓の 1 か所に持つ。組ごとの決まり（行の確かめ・表示順）は呼ぶ側が渡す。
 //! 使う組: 権限（src/access_write.rs）・勤務体系（src/shifts_write.rs）・設備・ロール（src/equip_write.rs。版 3.77.0）。
 //! 版の番号の読み方（Python の int()）と、窓が答えない（製品では 503）本文の判定（unreadable）もここ。
 
@@ -17,7 +17,7 @@ pub(crate) enum Rev {
 }
 
 /// Python の int(v)（pyfmt::py_int_of。版 3.104.0 から窓の int() の写しは 1 つ）。読めなければ None（版を確かめない）。
-/// 前は「²」「½」のような数の字を Unknown にして Python に任せていた（Python の int() も ValueError で、base_rev は確かめない）
+/// 「²」「½」のような数の字も None（Python の int() も ValueError。前の版も base_rev を確かめない）
 pub(crate) fn py_rev(v: &Value) -> Option<Rev> {
     match crate::pyfmt::py_int_of(v.into()).ok()? {
         crate::pyfmt::PyInt::Small(i) => Some(Rev::Small(i)),
@@ -70,7 +70,7 @@ pub(crate) fn normalize_all(rows: &mut [Value], spec: &Spec) {
 /// 隔てた行（src/row_check.rs: (位置, 何行目, 理由)）
 pub(crate) type Iso = Vec<(usize, usize, String)>;
 
-/// 書く前の形そろえ（Python の _normalize_all。版 3.107.0）: 表でない行があれば書かない・形をそろえる・隔てた行を返す（権限の 2 つは隔てる形の行があれば書かない）
+/// 書く前の形そろえ（前の版と同じ。版 3.107.0）: 表でない行があれば書かない・形をそろえる・隔てた行を返す（権限の 2 つは隔てる形の行があれば書かない）
 pub(crate) fn prepare(rows: &mut [Value], spec: &Spec) -> Result<Iso, MasterError> {
     refuse_bad_rows(spec.name, &bad_rows(rows))?;
     normalize_all(rows, spec);
@@ -81,7 +81,7 @@ pub(crate) fn prepare(rows: &mut [Value], spec: &Spec) -> Result<Iso, MasterErro
 
 /// 本文の数の字のうち、Python の json.loads と窓の serde_json で読みが割れる物があるか（版 3.77.0。字の中は見ない）:
 /// 整数の -0（Python は int の 0、serde は小数の -0.0）・i64 に入らない整数（Python の int は桁のまま、serde は u64 か小数）。
-/// 事例の表 tests/fixtures/jsonnum_cases.json（Python 3.13 の json.loads と str()）で突き合わせる
+/// 事例の表 tests/fixtures/jsonnum_cases.json（Python 3.13 の json.loads と str() の答えを凍らせた物）と突き合わせる
 pub(crate) fn split_number(body: &[u8]) -> bool {
     split_number_in(body, false)
 }
@@ -153,14 +153,14 @@ fn int_minus_zero_at(b: &[u8]) -> Vec<usize> {
     out
 }
 
-/// 本文・字の JSON に、Python と同じ 0 に書き直す要のある整数の -0 があるか（Python の json.loads は int の 0、serde_json は小数の -0.0）
+/// 本文・字の JSON に、0 に書き直す要のある整数の -0 があるか（Python の json.loads は int の 0、serde_json は小数の -0.0）
 pub fn has_int_minus_zero(b: &[u8]) -> bool {
     !int_minus_zero_at(b).is_empty()
 }
 
 /// JSON の字を Python の json.loads と同じ値に読めるように、字の外の整数の -0 を 0 に書き直す（版 3.106.0。字の中・-0.0 は替えない）。
 /// 本文の中身の欄（body::gate）と置き場の行の中身の字・置き場のファイル（access::Place・master_store::read_json）は、この 1 つの読み手を通す。
-/// Python は -0 を 0 と書き戻すので、窓が書き戻す 0 も同じ字になる
+/// 前の版は -0 を 0 と書き戻したので、窓が書き戻す 0 も同じ字になる
 pub fn inner_text(t: &str) -> std::borrow::Cow<'_, str> {
     let at = int_minus_zero_at(t.as_bytes());
     if at.is_empty() {
@@ -237,7 +237,7 @@ pub fn text_split(t: &str) -> bool {
         || b.windows(2).any(|w| w[0].is_ascii_digit() && matches!(w[1], b'e' | b'E'))
 }
 
-/// 窓では Python と同じに読めない本文か（空でない本文を serde_json が読めない〈NaN・Infinity・1e400・片割れの代用字など〉か、
+/// 窓では Python の json.loads と同じに読めない本文か（空でない本文を serde_json が読めない〈NaN・Infinity・1e400・片割れの代用字など〉か、
 /// 読みが割れる数がある）。そのときは窓は答えない（製品では 503）。書く道の組（権限・勤務体系・設備・ロール）はみなこれを使う
 pub fn unreadable(body: &[u8]) -> bool {
     !body.iter().all(|b| b.is_ascii_whitespace()) && (serde_json::from_slice::<Value>(body).is_err() || split_number(body))
@@ -252,7 +252,7 @@ pub fn unreadable_u64_ok(body: &[u8]) -> bool {
 }
 
 /// 行の id が道の id と同じか（Python の `r.get("id") == item_id`: int と int・小数と int は値で比べ〈1e19 == 10**19〉、真偽は 0・1、
-/// 字は違う）。版 3.108.0 から道の id は Python の int と同じく桁のまま（PyInt。前は i64 で、入らない id の道は Python に任せた）
+/// 字は違う）。版 3.108.0 から道の id は Python の int と同じく桁のまま（PyInt。前は i64 で、入らない id の道は窓が答えなかった）
 pub(crate) fn same_id(r: &Value, id: &PyInt) -> bool {
     match &r["id"] {
         Value::Number(n) if n.is_f64() => {
@@ -275,11 +275,11 @@ pub(crate) fn is_self(r: &Value, self_id: Option<&PyInt>) -> bool {
     }
 }
 
-/// 置き場の行を窓が Python と同じに読めるか（版 3.77.0）: id は無い・null・真偽・i64 に入る数（next_id の int()。真偽は 1・0。字や大きな数は 答えない（製品では 503））、
-/// 版は無いか Python の int() が読める物（読めなければ Python は master_call の中の例外で 400、窓は答えない）
+/// 置き場の行を窓が前の版と同じに読めるか（版 3.77.0）: id は無い・null・真偽・i64 に入る数（next_id の int()。真偽は 1・0。字や大きな数は 答えない（製品では 503））、
+/// 版は無いか Python の int() が読める物（読めなければ前の版は 400、窓は答えない）
 pub(crate) fn row_readable(name: &str, r: &Map<String, Value>) -> bool {
     // 行を id で引かないマスタ（データ元・変換表の標準）は id の型を見ない（row_check::ID_FREE の 1 か所。版 3.108.0 の作った後の採点の割れ 3:
-    // 前は変換表の道がこの確かめで標準の字の id の行を見て、道を全部 Python に任せていた）
+    // 前は変換表の道がこの確かめで標準の字の id の行を見て、道を全部答えなかった）
     let id_ok = crate::row_check::ID_FREE.contains(&name)
         || match r.get("id") {
             None | Some(Value::Null | Value::Bool(_)) => true,
@@ -460,9 +460,9 @@ pub(crate) fn delete(store: &Store, spec: &Spec, id: &PyInt, base: Option<Rev>) 
     })
 }
 
-/// 表示順を書かずに足す行の表示順（row_order.next_order: いまの最大 + 10。版 3.93.0 から勤務体系と変換表の 1 つ）。
+/// 表示順を書かずに足す行の表示順（いまの最大 + 10。版 3.93.0 から勤務体系と変換表の 1 つ）。
 /// 各行の str(表示順 or 0).strip() を int() で読み、読めない行（小数の字・「²」・並び・4,300 桁を超える字）は数えない。
-/// 版 3.108.0 から Python の int と同じく桁のまま数える（PyInt。前は 38 桁を超える表示順の行があれば Python に任せた）
+/// 版 3.108.0 から Python の int と同じく桁のまま数える（PyInt。前は 38 桁を超える表示順の行があれば窓が答えなかった）
 pub fn next_order(rows: &[Value]) -> Option<String> {
     let mut best = PyInt::Small(0);
     for r in rows {
@@ -489,7 +489,7 @@ pub fn add_small(n: &PyInt, k: u32) -> PyInt {
 }
 
 /// 表示順の字（Python の `str(int(v))`。読めなければ ""）: 真偽・整数・小数（切り捨て）・字（前後の空白・数字の間の _・Unicode の数字）。
-/// 版 3.94.0 から変換表と設備グループの 1 つ。版 3.108.0 から大きな数も桁のまま（前は i64 に入らない数・38 桁を超える字で Python に任せた）
+/// 版 3.94.0 から変換表と設備グループの 1 つ。版 3.108.0 から大きな数も桁のまま（前は i64 に入らない数・38 桁を超える字で窓が答えなかった）
 pub(crate) fn py_int_text(v: Option<&Value>) -> Option<String> {
     // 版 3.104.0 から pyfmt::py_int_of の 1 つ。並び・表・null・読めない字は ""（前と同じ）
     Some(match v {
@@ -506,9 +506,9 @@ pub(crate) fn no_check(_: &[Value], _: &Map<String, Value>, _: Option<&PyInt>) -
     Ok(())
 }
 
-/// 鍵の列で行を置く（master_repository.path_setting_put。版 3.89.0）: 鍵の列の値が key と同じ最初の行を直し、無ければ足す。
+/// 鍵の列で行を置く（版 3.89.0）: 鍵の列の値が key と同じ最初の行を直し、無ければ足す。
 /// value が None なら行を消す（無ければ何もしない）。base は開いたときの行の版（行が無かったときは 0。違えば行の衝突）。
-/// 足す行は {id, 鍵, rev: 0} に値を書いてから版を 1 つ上げる（Python と同じ項目の順）。答えは書いた行（消したときは null）
+/// 足す行は {id, 鍵, rev: 0} に値を書いてから版を 1 つ上げる（前の版と同じ項目の順）。答えは書いた行（消したときは null）
 pub(crate) fn put_by_key(
     store: &Store,
     spec: &Spec,
@@ -521,7 +521,7 @@ pub(crate) fn put_by_key(
     store.write(spec.name, |rows, stamp| {
         let iso = prepare(rows, spec)?;
         let i = rows.iter().position(|r| r.get(key_col).and_then(Value::as_str) == Some(key));
-        // 隔てた行は直さない・消さない（版 3.107.0。前は版の読めない行で Python が英語の 400）
+        // 隔てた行は直さない・消さない（版 3.107.0。前は版の読めない行で英語の 400）
         if let Some((_, n, why)) = i.and_then(|i| iso.iter().find(|(j, _, _)| *j == i)) {
             return Err(crate::row_check::refuse_row(spec.name, *n, why));
         }
@@ -585,8 +585,8 @@ pub(crate) fn py_body_held(body: &[u8]) -> Option<Value> {
     py_body(body)
 }
 
-/// 書く道の本文（routes の request.get_json(force=True, silent=True) or {}）。版 3.90.0 から参照先の項目・データ元の書く道の 1 か所。
-/// 読めない本文は {}（Python と同じ）。Python だけが読む字・読みの割れる数・表でない真の本文（Python は 400 か 500）は None（答えない（製品では 503））
+/// 書く道の本文。版 3.90.0 から参照先の項目・データ元の書く道の 1 か所。
+/// 読めない本文は {}（前の版と同じ）。Python の json.loads だけが読む字・読みの割れる数・表でない真の本文（前の版は 400 か 500）は None（答えない（製品では 503））
 pub(crate) fn py_body(body: &[u8]) -> Option<Value> {
     let v = match serde_json::from_slice::<Value>(body) {
         _ if body.iter().all(|b| b.is_ascii_whitespace()) => Value::Null,
@@ -603,8 +603,8 @@ pub(crate) fn py_body(body: &[u8]) -> Option<Value> {
     Some(if v.is_object() { v } else { json!({}) })
 }
 
-/// 書く係の思いがけない失敗（ファイルの読み書き）の答え（master_call の exception_error: 400・kind error・type は例外の種類）。
-/// 言葉は OS の言葉なので Python と同じ字にはできない（状態・種類は同じ）
+/// 書く係の思いがけない失敗（ファイルの読み書き）の答え（前の版と同じ形: 400・kind error・type は例外の種類）。
+/// 言葉は OS の言葉なので前の版と同じ字にはできない（状態・種類は同じ）
 pub(crate) fn error_answer(m: &str) -> (u16, Value) {
     let kind = if m.contains("os error 13") || m.contains("os error 5)") {
         "PermissionError"
@@ -616,7 +616,7 @@ pub(crate) fn error_answer(m: &str) -> (u16, Value) {
     (400, json!({"error": m, "kind": "error", "type": kind}))
 }
 
-/// 何行目かで読めない行を消せるマスタ（版 3.108.0。Python の master_repository.ROW_DELETE と同じ）
+/// 何行目かで読めない行を消せるマスタ（版 3.108.0。前の版と同じ 10 個）
 pub const ROW_DELETE: [&str; 10] = [
     "equipment_master",
     "roll_master",
@@ -630,8 +630,8 @@ pub const ROW_DELETE: [&str; 10] = [
     "conversion_defaults",
 ];
 
-/// 読めない行（隔てた行・表でない行）を、何行目（1 から）と生の値の要約（skipped の summary と同じ字）で消す（版 3.108.0。Python の
-/// MasterRepository.delete_unreadable_row と同じ）。もう読めない行でない・要約が違えば消さずに NotFound。ほかの行はそのまま書き戻す
+/// 読めない行（隔てた行・表でない行）を、何行目（1 から）と生の値の要約（skipped の summary と同じ字）で消す（版 3.108.0。
+/// 前の版と同じ）。もう読めない行でない・要約が違えば消さずに NotFound。ほかの行はそのまま書き戻す
 pub(crate) fn delete_unreadable_row(store: &Store, name: &str, n: usize, summary: &str, key: &str) -> Result<Value, MasterError> {
     store.write(name, |rows, _stamp| {
         let why = (1..=rows.len()).contains(&n).then(|| {
@@ -652,7 +652,7 @@ pub(crate) fn delete_unreadable_row(store: &Store, name: &str, n: usize, summary
     })
 }
 
-/// 読めない行を何行目かで消す道（DELETE /api/masters/rows/<名前>/<n>）か → (百分率符号を戻した道, 名前, 行の字)。Python は戻した道で当てる
+/// 読めない行を何行目かで消す道（DELETE /api/masters/rows/<名前>/<n>）か → (百分率符号を戻した道, 名前, 行の字)。前の版も戻した道で当てた
 pub fn rows_route_of(method: &str, path: &str) -> Option<(String, String, String)> {
     if method != "DELETE" {
         return None;
@@ -667,8 +667,8 @@ pub fn rows_route_of(method: &str, path: &str) -> Option<(String, String, String
     Some((decoded, name, row))
 }
 
-/// 読めない行を何行目かで消す道の答え（門番は呼ぶ側が通した。Python の routes/masters.masters_row_delete と同じ）。
-/// 行の字が <int:row> に当たらない（\d+ と int()）なら None（Python も道に当たらない）
+/// 読めない行を何行目かで消す道の答え（門番は呼ぶ側が通した。前の版と同じ答え）。
+/// 行の字が <int:row> に当たらない（\d+ と int()）なら None（前の版も道に当たらない）
 pub fn rows_delete(store: &Store, name: &str, row: &str, query: &str) -> Option<(u16, Value)> {
     let big = crate::pyfmt::path_int(row)?;
     if !ROW_DELETE.contains(&name) {
@@ -680,7 +680,7 @@ pub fn rows_delete(store: &Store, name: &str, row: &str, query: &str) -> Option<
     let q = crate::lotlist::parse_query(query);
     let arg = |name: &str| q.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone()).unwrap_or_default();
     let (summary, key) = (arg("summary"), arg("key"));
-    // 行の位置が usize に入らない数は、どの行にも当たらない（Python の NotFound と同じ言葉。数は Python の int の字）
+    // 行の位置が usize に入らない数は、どの行にも当たらない（前の版と同じ言葉。数は Python の int の字）
     let n = big.small().and_then(|i| usize::try_from(i).ok()).unwrap_or(usize::MAX);
     Some(match delete_unreadable_row(store, name, n, &summary, &key) {
         Ok(v) => (200, v),
@@ -692,12 +692,12 @@ pub fn rows_delete(store: &Store, name: &str, row: &str, query: &str) -> Option<
     })
 }
 
-/// 表でない行の番号（1 から。版 3.102.0 の作った後の採点の割れ 1。Python の master_repository.bad_rows と同じ）
+/// 表でない行の番号（1 から。版 3.102.0 の作った後の採点の割れ 1。前の版と同じ）
 pub fn bad_rows(rows: &[Value]) -> Vec<usize> {
     rows.iter().enumerate().filter(|(_, r)| !r.is_object()).map(|(i, _)| i + 1).collect()
 }
 
-/// 表でない行のあるマスタは書かない（行もファイルも消さない）。Python の _normalize_all の MasterUnreadable と同じ言葉・503
+/// 表でない行のあるマスタは書かない（行もファイルも消さない）。前の版と同じ言葉・503
 pub fn refuse_bad_rows(name: &str, bad: &[usize]) -> Result<(), MasterError> {
     if bad.is_empty() {
         return Ok(());

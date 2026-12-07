@@ -1,14 +1,14 @@
-//! 数の読み方が Python と同じか（版 3.75.0）。program/tests/fixtures/pynum_cases.json（前の版の道具 pynum-cases が
-//! 同梱と同じ Python で焼いた表）を、窓の pyfmt（int()・float()・\d の数字）と worksum::hm（勤務体系の時刻）が同じに読むかを突き合わせる。
+//! 数の読み方が前の版（Python の int()・float()・\d の決まり）と同じか（版 3.75.0）。program/tests/fixtures/pynum_cases.json
+//! （前の版から焼いた凍った表）を、窓の pyfmt（int()・float()・\d の数字）と worksum::hm（勤務体系の時刻）が同じに読むかを突き合わせる。
 //! 版 3.104.0: i64 に入らない数は桁の字（pyfmt::PyInt::Big。前は端へ丸めた）・読めない字の誤りの文（ASCII の印字できる字だけの事例）・
 //! str.isspace の全部の字を前後に付けた事例（int()・float() は U+001C〜U+001F を空白に読まない）・4,300 桁の上限。
 //! 作った後の採点から: 誤りの文（int_err・float_err）を全部の事例で 1 字まで（印字できない字の repr の逃がし）。
 
-use da_core::{pyfmt, worksum};
+use lotscope_core::{pyfmt, worksum};
 use serde_json::Value;
 
 #[test]
-fn numbers_read_like_python() {
+fn numbers_read_like_the_old_version() {
     let t: Value = serde_json::from_str(include_str!("../../program/tests/fixtures/pynum_cases.json")).unwrap();
     // 数字の範囲が Python の \d と同じ（足りないと、その系統の数字を窓だけ読めない）
     let want: Vec<(u32, u32)> =
@@ -48,7 +48,7 @@ fn numbers_read_like_python() {
     assert!(bad.is_empty(), "{} 件の食い違い:\n{}", bad.len(), bad.join("\n"));
 }
 
-/// 人の決めの錨（版 3.131.0。採点「整理の 3 回目」の first_fixes 5: 表を Python と比べる試験を消したので、
+/// 人の決めの錨（版 3.131.0。採点「整理の 3 回目」の first_fixes 5: 表を取り直す試験を消したので、
 /// その試験が見ていた端をここで見る。表は凍った答え）
 #[test]
 fn the_frozen_table_covers_the_known_edges() {

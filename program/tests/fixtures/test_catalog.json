@@ -1,5 +1,5 @@
 {
- "about": "試験と道具の目録（版 3.131.0。採点「整理の 3 回目と確かめの合理化」program/tools/ui-proposals/2026-12-cleanup2.json の案 E・first_fixes 7）。items は追跡している試験・評価関数・道具・作り物・場面の台本ごとに kind（守る＝今の働きを守る・重なる・高い＝重いが守る・作り物＝試験の相手や場面・道具＝作り手が流す）と runs（流れる所: check-all:段・ci:ワークフロー:段の名・ci:ui-eval＝CI の ui-eval の仕事が流す評価関数・py-tests・bundle-tests・cargo-test・ui-all・used-by:使い手・manual:流し方を書いた文書）。説明は持たない（ファイルの頭のコメントが 1 か所）。removed は消した物（why・covered_by・試験なら mutation＝その割れを入れたとき落ちた本）。門は program/tools/catalog.py --check（tests/test_catalog.py）。CLAUDE.md の索引はここと頭のコメントと STATES から作る（--write-claude）。guards は items の単位にならない試験（道#関数。lib の単体の試験など）のうち、前の割れに戻すと必ず落ちると変異で確かめた物（why・mutation。版 3.133.0）",
+ "about": "試験と道具の目録（版 3.131.0。採点「整理の 3 回目と確かめの合理化」（program/docs/SCORING_RECORDS.md の行）の案 E・first_fixes 7）。items は追跡している試験・評価関数・道具・作り物・場面の台本ごとに kind（守る＝今の働きを守る・重なる・高い＝重いが守る・作り物＝試験の相手や場面・道具＝作り手が流す）と runs（流れる所: check-all:段・ci:ワークフロー:段の名・ci:ui-eval＝CI の ui-eval の仕事が流す評価関数・py-tests・bundle-tests・cargo-test・ui-all・used-by:使い手・manual:流し方を書いた文書）。説明は持たない（ファイルの頭のコメントが 1 か所）。removed は消した物（why・covered_by・試験なら mutation＝その割れを入れたとき落ちた本）。門は program/tools/catalog.py --check（tests/test_catalog.py）。索引 program/tools/INDEX.md はここと頭のコメントと STATES から作る（--write-index。版 3.147.0 に CLAUDE.md の節から移した）。guards は items の単位にならない試験（道#関数。lib の単体の試験など）のうち、前の割れに戻すと必ず落ちると変異で確かめた物（why・mutation。版 3.133.0）",
  "items": {
   "desktop/bundle/bundle.py": {
    "kind": "道具",
@@ -178,29 +178,34 @@
     "check-all:cargo-test"
    ]
   },
-  "desktop/tests/common.rs": {
+  "desktop/tests/common/mod.rs": {
    "kind": "作り物",
    "runs": [
-    "cargo-test",
-    "ci:ci.yml:test（Rust・表だけの形）"
+    "used-by:desktop/tests/dash_parity.rs"
    ]
   },
   "desktop/tests/common/bake.rs": {
    "kind": "作り物",
    "runs": [
-    "used-by:desktop/tests/common.rs"
+    "used-by:desktop/tests/common/mod.rs"
+   ]
+  },
+  "desktop/tests/common/lot_parity.rs": {
+   "kind": "作り物",
+   "runs": [
+    "used-by:desktop/tests/common/mod.rs"
    ]
   },
   "desktop/tests/common/python.rs": {
    "kind": "作り物",
    "runs": [
-    "used-by:desktop/tests/common.rs"
+    "used-by:desktop/tests/common/mod.rs"
    ]
   },
   "desktop/tests/common/store_parity.rs": {
    "kind": "作り物",
    "runs": [
-    "used-by:desktop/tests/common.rs"
+    "used-by:desktop/tests/common/mod.rs"
    ]
   },
   "desktop/tests/conv_backup_cases.rs": {
@@ -789,6 +794,14 @@
     "ci:ci.yml:test（Python・道具と台本"
    ]
   },
+  "program/tests/test_css_composed.py": {
+   "kind": "守る",
+   "runs": [
+    "py-tests",
+    "check-all:py-tests",
+    "ci:ci.yml:test（Python・道具と台本"
+   ]
+  },
   "program/tests/test_catalog.py": {
    "kind": "守る",
    "runs": [
@@ -806,14 +819,6 @@
    ]
   },
   "program/tests/test_fakes_serve.py": {
-   "kind": "守る",
-   "runs": [
-    "py-tests",
-    "check-all:py-tests",
-    "ci:ci.yml:test（Python・道具と台本"
-   ]
-  },
-  "program/tests/test_fifth_table.py": {
    "kind": "守る",
    "runs": [
     "py-tests",
@@ -853,7 +858,7 @@
     "ci:ci.yml:test（Python・道具と台本"
    ]
   },
-  "program/tests/test_sixth_table.py": {
+  "program/tests/test_removed_names.py": {
    "kind": "守る",
    "runs": [
     "py-tests",
@@ -1168,12 +1173,6 @@
    ]
   },
   "program/tools/ui-eval-convbackup.mjs": {
-   "kind": "守る",
-   "runs": [
-    "ui-all"
-   ]
-  },
-  "program/tools/ui-eval-convcols.mjs": {
    "kind": "守る",
    "runs": [
     "ui-all"
@@ -1618,6 +1617,13 @@
     "ui-all"
    ]
   },
+  "program/tools/ui-variants-sample.mjs": {
+   "kind": "道具",
+   "runs": [
+    "manual:CLAUDE.md",
+    "used-by:program/tools/ui-all.mjs"
+   ]
+  },
   "program/tools/ui_score.py": {
    "kind": "道具",
    "runs": [
@@ -1664,7 +1670,7 @@
    "why": "小数の字の事例表がいまの手元の Python の repr と同じかを見ていた（歴史）",
    "covered_by": [
     "desktop/tests/pyfloat_cases.rs#the_frozen_table_covers_the_known_edges",
-    "desktop/tests/pyfloat_cases.rs#floats_are_written_like_python"
+    "desktop/tests/pyfloat_cases.rs#floats_are_written_like_the_old_version"
    ],
    "mutation": "版 3.131.0 に流した: pyfloat_cases.json から 5e-324 の行を消す → pyfloat_cases の the_frozen_table_covers_the_known_edges が FAILED（前は表の行を消しても窓の試験は落ちなかった）"
   },
@@ -1731,6 +1737,30 @@
    "covered_by": [
     "program/tools/ui-eval-dashunit.mjs"
    ]
+  },
+  "program/tests/test_fifth_table.py": {
+   "test": true,
+   "why": "段 ⑤（版 3.119.0）で消したファイルの名と口の字を名指す所が 0 を見ていた。版 3.147.0 で段 ⑥ の門と 1 本にまとめた（名の表も 1 つ: removed_names.json の stage5）",
+   "covered_by": [
+    "program/tests/test_removed_names.py"
+   ],
+   "mutation": "版 3.147.0 に流した: desktop/src/lot.rs の末尾に、段 ⑤ で消した program/app の入口のファイルの名（stage5 の names の 1 つ）を名指す 1 行を足す → test_removed_names の Stage5.test_nothing_names_what_was_removed が FAILED（desktop/src/lot.rs:1954 のその名）"
+  },
+  "program/tests/test_sixth_table.py": {
+   "test": true,
+   "why": "版 3.130.0 から後に消した物の幹・道・CSV の名と、畳んだ採点の記録の表の題と commit を見ていた。版 3.147.0 で段 ⑤ の門と 1 本にまとめた（名の表も 1 つ: removed_names.json の later）",
+   "covered_by": [
+    "program/tests/test_removed_names.py"
+   ],
+   "mutation": "版 3.147.0 に流した: desktop/src/lot.rs の末尾に「// 決め方は 2026-12-js の案 G」を足す → test_removed_names の Later.test_nothing_names_what_was_removed が FAILED（desktop/src/lot.rs:1954: 2026-12-js）"
+  },
+  "program/tools/ui-eval-convcols.mjs": {
+   "test": true,
+   "why": "変換表の当てる列を取り込んでいるデータの列から選ぶ面を確かめていた（版 3.44.0）。版 3.147.0（採点「リファクタリング計画の見直し」（program/docs/SCORING_RECORDS.md の行）の T3）で、ほかの本が見ていない確かめ（データ元ごとの列の答え・段の列の数・値で探す・データの印・手で足す「!」・ほかのデータの印・Esc・一覧で当たる・保存すると表に残る）を ui-eval-convmany.mjs の ⑧ に寄せて消した（順を替える・面が収まるは convmany の ④⑤ が見ていた）",
+   "covered_by": [
+    "program/tools/ui-eval-convmany.mjs"
+   ],
+   "mutation": "版 3.147.0 に流した: program/app/static/js/conversions.js の matchColumn を候補の最初を返す形にする → ui-eval-convmany の ⑧「品質データでは「合金」、仕掛では「製造材質」に当たる」が NG（[\"製造材質\",\"製造材質\"]）で、ui-all の本が終了コード 1 で落ちた"
   }
  },
  "guards": {
@@ -1747,7 +1777,7 @@
    "mutation": "版 3.134.0 に流した: mirror.rs の DbMirror::is_stopped をいつも false にする（止める印を見ない前の形）→ lib の lot::tests::removing_the_test_work_stops_the_mirrors が 3 回流して 3 回とも FAILED（消した作業場所に local/db_cache/lot_list.state.json と work_log/work_log_k1.state.json が作り直される）。戻すと 3 回とも ok"
   },
   "desktop/src/test_work.rs#dropping_the_work_removes_it": {
-   "why": "版 3.134.0 の作った後の採点の割れ 2: 試験の作業場所の片づけの係（TestWork。tests/common.rs の work()・main.rs の test_lot・lot.rs の試験が使う）は、手放すと作業場所を消す（前は Drop を外しても試験が落ちず、bundle・page・calc・masters が green のまま 7 個・約 21 MB 残した）",
+   "why": "版 3.134.0 の作った後の採点の割れ 2: 試験の作業場所の片づけの係（TestWork。tests/common/mod.rs の work()・main.rs の test_lot・lot.rs の試験が使う）は、手放すと作業場所を消す（前は Drop を外しても試験が落ちず、bundle・page・calc・masters が green のまま 7 個・約 21 MB 残した）",
    "mutation": "版 3.134.0 に流した: test_work.rs の impl Drop for TestWork を外す（M1）→ lib の test_work::tests::dropping_the_work_removes_it・a_failed_test_keeps_the_work_and_says_where・the_mirrors_under_the_work_are_stopped_before_it_is_removed の 3 本が FAILED（/tmp/da-testwork-* が残る）。戻すと ok"
   },
   "desktop/src/test_work.rs#the_mirrors_under_the_work_are_stopped_before_it_is_removed": {

@@ -1,4 +1,4 @@
-//! データ元の書く道（版 3.90.0）。Python の `前の版の sources` の 7 本を窓が受ける:
+//! データ元の書く道（版 3.90.0）。7 本を窓が受ける（前の版と同じ答え）:
 //!
 //! ```text
 //! POST   /api/sources               … 足す（201。キーは "s" と 16 進 8 字）
@@ -10,16 +10,16 @@
 //! PUT    /api/sources/<key>/conn    … 接続の設定の 1 項目（参照先の項目〈settings_write〉か、このマスタの行）
 //! ```
 //!
-//! 決まりは Python と同じ（評価関数: tests/sources_write_parity.rs ← 焼いた表 desktop/tests/baked（前の版の答え合わせ役 sources_write））:
-//! - 行の整え方は services/data_sources.clean_row、結合は services/data_join.parse・clean（確かめる順も同じ。誤りの出る順が答えになる）。
+//! 決まりは前の版と同じ（評価関数: tests/sources_write_parity.rs ← 焼いた表 desktop/tests/baked（前の版の答え合わせ役 sources_write））:
+//! - 行の整え方（clean_row）・結合（parse・clean）も前の版と同じ（確かめる順も同じ。誤りの出る順が答えになる）。
 //!   列の順・役割・取り出し方・接続の欄の範囲と言葉・組み込みの元は焼いた表（bundle_tables.json の sources・sourcesList・join）
 //! - 書く係は master_repository の data_source_put・data_source_order・data_source_delete（キーは正規化しない一致・足すときだけ一意を確かめる・
-//!   order は決めた列だけ変え、同じなら行の版を上げない）。何も変えなくてもマスタの版は上がる（Python の store.write と同じ）
+//!   order は決めた列だけ変え、同じなら行の版を上げない）。何も変えなくてもマスタの版は上がる（前の版と同じ）
 //! - 今の並び（_all）は窓の束の材料（bundle::Inputs::sources_parts。GET /api/sources と同じ物）
 //!
-//! 窓が答えない（製品では 503）形: 読めない・読みの割れる本文（NaN・1e400・-0・i64 に入らない整数）・表でない真の本文（Python は 400 か 500）・
-//! 値が並び・表（Python の str() の repr が要る。結合の列だけは並びを読む）・keys が表（送った順の鍵）か数・結合の on・cols が数や真偽・cols が表・
-//! 道に百分率符号・置き場の行を窓が Python と同じに読めない・版の番号に 10 進でない数の字・書く係の思いがけない失敗。
+//! 窓が答えない（製品では 503）形: 読めない・読みの割れる本文（NaN・1e400・-0・i64 に入らない整数）・表でない真の本文（前の版は 400 か 500）・
+//! 値が並び・表（str() の repr の字が要る。結合の列だけは並びを読む）・keys が表（送った順の鍵）か数・結合の on・cols が数や真偽・cols が表・
+//! 道に百分率符号・置き場の行を窓が前の版と同じに読めない・版の番号に 10 進でない数の字・書く係の思いがけない失敗。
 
 use crate::bundle::tables;
 use crate::master_rows::{base_rev, check_rev, check_unique, py_int, stamped, Rev, Spec};
@@ -51,8 +51,8 @@ fn key_of(s: &str) -> Option<String> {
     (!s.is_empty() && !s.contains('/') && !s.contains('%')).then(|| s.to_string())
 }
 
-/// 窓が受ける道か（前の版の sources の 7 本だけ。確かめる道〈/check・/conn/check・/join/preview〉と /columns は Python）。
-/// 百分率符号は Python と同じく道を戻してから合わせる（body::unquote。版 3.106.0。前は任せていた）
+/// 窓が受ける道か（この 7 本だけ。確かめる道〈/check・/conn/check・/join/preview〉と /columns はほかの係）。
+/// 百分率符号は前の版と同じく道を戻してから合わせる（body::unquote。版 3.106.0。前は任せていた）
 pub fn route_of(method: &str, path: &str) -> Option<Route> {
     let path = crate::body::unquote(path);
     let rest = path.strip_prefix("/api/sources");
@@ -77,7 +77,7 @@ pub fn route_of(method: &str, path: &str) -> Option<Route> {
 
 type Answer = (u16, Value);
 
-/// 窓が Python と同じに答えられない形（答えない（製品では 503））
+/// 窓が前の版と同じに答えられない形（答えない（製品では 503））
 pub struct Delegate;
 pub(crate) type D<T> = Result<T, Delegate>;
 
@@ -89,7 +89,7 @@ fn strs(v: &Value) -> Vec<String> {
     v.as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect()
 }
 
-/// Python の _s（("" if v is None else str(v)).strip()）。並び・表は repr が要るので任せる
+/// ("" if v is None else str(v)).strip() の形。並び・表は repr が要るので任せる
 fn py_s(v: Option<&Value>) -> D<String> {
     match v {
         None | Some(Value::Null) => Ok(String::new()),
@@ -118,7 +118,7 @@ pub(crate) struct Join {
     cols: Vec<String>,
 }
 
-/// Python の for x in v（字は 1 字ずつ・並びはそのまま）。表は鍵の順が要るので任せる（on の鍵は字なので並びにならない＝空でよい: on_keys）
+/// for x in v の形（字は 1 字ずつ・並びはそのまま）。表は鍵の順が要るので任せる（on の鍵は字なので並びにならない＝空でよい: on_keys）
 fn iter_of(v: Option<&Value>, on_keys: bool) -> D<Vec<Value>> {
     match v {
         Some(x) if !truthy(x) => Ok(vec![]),
@@ -139,7 +139,7 @@ fn parse_joins(text: Option<&Value>) -> D<Vec<Join>> {
                 return Ok(vec![]);
             }
             if crate::master_rows::text_split_py(s) {
-                return Err(Delegate); // Python の json.loads だけが読む字（NaN・1e400）・読みの割れる数（整数の -0 は 0 と読む）
+                return Err(Delegate); // 前の版だけが読む字（NaN・1e400）・読みの割れる数（整数の -0 は 0 と読む）
             }
             match serde_json::from_str::<Value>(&crate::master_rows::inner_text(s)) {
                 Ok(v) => {
@@ -242,7 +242,7 @@ pub(crate) fn clean_joins(text: Option<&Value>, self_key: &str, known: &[(String
 }
 
 // ------------------------------------------------------------------ 行（services/data_sources.clean_row・row_of・join_targets）
-/// join_targets: 1 ファイルの元（kind file）→ (キー, 表示名)。同じキーは後ろの名前（Python の dict）
+/// join_targets: 1 ファイルの元（kind file）→ (キー, 表示名)。同じキーは後ろの名前（前の版と同じ）
 pub(crate) fn join_targets(items: &[Map<String, Value>]) -> Vec<(String, String)> {
     items
         .iter()
@@ -288,7 +288,7 @@ fn row_of(item: &Map<String, Value>) -> D<Map<String, Value>> {
     Ok(r)
 }
 
-/// " ".join(s.split())（Python の空白で分ける）
+/// " ".join(s.split())（空白は str.split の空白〈pyfmt::is_space〉）
 fn squash(s: &str) -> String {
     s.split(pyfmt::is_space).filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" ")
 }
@@ -413,7 +413,7 @@ fn same_key(r: &Value, key: &str) -> bool {
 fn data_source_put(store: &Store, key: &str, data: &Row, base: Option<Rev>) -> Result<Value, MasterError> {
     let fields = strs(t(&["sourcesList", "fields"]));
     store.write(NAME, |rows, stamp| {
-        // 表でない行は書かない・読めない行は隔てる（版 3.108.0。キーの当たる隔てた行は書かない。Python の data_source_put と同じ）
+        // 表でない行は書かない・読めない行は隔てる（版 3.108.0。キーの当たる隔てた行は書かない。前の版と同じ）
         let iso = crate::master_rows::prepare(rows, &SPEC)?;
         let mut pos = rows.iter().enumerate().position(|(i, r)| !crate::row_check::is_isolated(&iso, i) && same_key(r, key));
         if pos.is_none() {
@@ -468,7 +468,7 @@ fn cell(v: Option<&Value>) -> D<String> {
 /// data_source_order: 決めた列だけ置く（行が無ければこの行で足す・同じなら行の版を上げない）
 fn data_source_order(store: &Store, rows_in: &[(String, Map<String, Value>)], only: &[&str]) -> D<Result<(), MasterError>> {
     let fields = strs(t(&["sourcesList", "fields"]));
-    // 置く字を先に作る（並び・表の値は Python の repr が要る: 任せる）
+    // 置く字を先に作る（並び・表の値は repr の字が要る: 任せる）
     let mut prepared = vec![];
     for (key, data) in rows_in {
         let mut full = Map::new();
@@ -482,7 +482,7 @@ fn data_source_order(store: &Store, rows_in: &[(String, Map<String, Value>)], on
         prepared.push((key.clone(), full, part));
     }
     Ok(store.write(NAME, |have, stamp| {
-        // 隔てた行は並べない（版 3.108.0。キーが隔てた行だけに当たれば書かない。Python の data_source_order と同じ）
+        // 隔てた行は並べない（版 3.108.0。キーが隔てた行だけに当たれば書かない。前の版と同じ）
         let iso = crate::master_rows::prepare(have, &SPEC)?;
         let good = |have: &[Value], key: &str| {
             have.iter()
@@ -562,7 +562,7 @@ pub struct Ctx<'a> {
     pub ps_rows: &'a [Value],
     /// 足す元のキー（"s" と 16 進 8 字。試験は差し替える）
     pub new_key: &'a dyn Fn() -> Option<String>,
-    /// 参照先の項目をその値で重ねられるか（bundle::sections_ok。重ねられない形は Python が書いた後に落ちるので任せる）
+    /// 参照先の項目をその値で重ねられるか（bundle::sections_ok。重ねられない形は前の版が書いた後に落ちた形なので任せる）
     pub settings_ok: &'a dyn Fn(&str) -> bool,
 }
 
@@ -602,8 +602,8 @@ const GONE: &str = "そのデータ元はありません（ほかの PC が消�
 /// 窓が受ける 7 本を答える（門番は呼ぶ側が通した）。窓が答えない形は None
 pub fn handle(store: &Store, route: &Route, query: &str, body: &[u8], cx: &Ctx) -> Option<Done> {
     // 置き場の行の値が並び・表・結合が並び・読めない行（NaN の結合・字の版）も版 3.113.0 から窓が答える（採点の指摘 7。前は道を全部中身へ
-    // 回した）。読みは cx.items（窓が組んだ並び。並びは str()・結合は J で読む）、書きは行の写し（row_of）から Python と同じく書き直し、
-    // 読めない行に触れる書きは data_source_put・data_source_order の key_guard が理由つきで断る（Python の master_repository.key_guard）
+    // 回した）。読みは cx.items（窓が組んだ並び。並びは str()・結合は J で読む）、書きは行の写し（row_of）から前の版と同じく書き直し、
+    // 読めない行に触れる書きは data_source_put・data_source_order の key_guard が理由つきで断る（前の版と同じ）
     let fields = strs(t(&["sourcesList", "fields"]));
     let parsed = crate::master_rows::py_body(body)?;
     let data = parsed.as_object().cloned().unwrap_or_default();

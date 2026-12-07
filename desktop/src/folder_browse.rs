@@ -1,15 +1,15 @@
-//! フォルダ・ファイルの欄の補助（版 3.101.0。Python の 前の版の folder_browse と 前の版の settings の POST /api/fs/browse・
+//! フォルダ・ファイルの欄の補助（版 3.101.0。POST /api/fs/browse・
 //! GET /api/fs/places）を窓が答える。読むだけで、何も書かない。
 //!
 //! - POST /api/fs/browse … そのフォルダの中（フォルダ・その欄で選べるファイル・目的ごとの印）と区切り（パンくず）。
 //!   無いときは届いた所まで上がってその中を出す。1 回の答えは TIMEOUT（4 秒）まで（届かない共有で待たせ続けない）
 //! - GET /api/fs/places … よく使う場所（このアプリが使っている場所と、この PC の場所。届くかはまとめて PLACE_TIMEOUT〈2 秒〉まで）
 //!
-//! 門番は Python の _browse_gate と同じ（参照先〈管理のマスタ〉を書ける PC だけ）。利用者の決め（版 3.100.0）は Python と同じ定数:
+//! 門番は前の版と同じ（参照先〈管理のマスタ〉を書ける PC だけ）。利用者の決め（版 3.100.0）は前の版と同じ定数:
 //! NATURAL_SORT（エクスプローラーと同じ自然な並び）・WORKLOG_MARK（作業実績の印の頭）・HIDE_ATTRS（Windows の隠し・システムの属性は出さない）。
-//! 道の字は Python の字の上の整え（tidy: ntpath・posixpath の normpath。記号リンクは解かない）と、Path の anchor・parts（crumbs）と同じ。
+//! 道の字は前の版と同じ字の上の整え（tidy: Python の ntpath・posixpath の normpath。記号リンクは解かない）と、Path の anchor・parts（crumbs）と同じ。
 //! 欄の字は道の門（path_gate.rs。版 3.114.0）が先に決める（~ユーザー名・file: の URL の [ ]・ASCII でないサーバー名・装置の道・NUL・
-//! 長すぎる名前。前は答えず Python に任せた）。届くかを尋ねる糸は probe.rs の係の 1 つ（道の根ごとに 1 本）。突き合わせ: desktop/tests/fs_parity.rs ← 焼いた表 desktop/tests/baked（前の版の答え合わせ役 fs）、事例の表 place_cases.json の
+//! 長すぎる名前）。届くかを尋ねる糸は probe.rs の係の 1 つ（道の根ごとに 1 本）。突き合わせ: desktop/tests/fs_parity.rs ← 焼いた表 desktop/tests/baked（前の版の答え合わせ役 fs）、事例の表 place_cases.json の
 //! sort・clean・marks・hidden（desktop/tests/place_cases.rs）。
 
 use crate::release_place::{ignorable, join_for, normcase};
@@ -47,7 +47,7 @@ pub enum Part {
     Text(String),
 }
 
-/// 「参照…」の並び（Python の sort_key。数字〈0〜9〉の続きは数として・大文字小文字を見ず・同じ所では数字が先）
+/// 「参照…」の並び（数字〈0〜9〉の続きは数として・大文字小文字を見ず・同じ所では数字が先）
 pub fn sort_key(name: &str) -> (Vec<Part>, String, String) {
     let low = name.to_lowercase();
     if !NATURAL_SORT {
@@ -172,7 +172,7 @@ fn nt_normpath(s: &str) -> String {
     format!("{prefix}{}", comps.join("\\"))
 }
 
-/// Python の tidy（字の上で整えた道。win はその PC が Windows か）。装置の道（\\?\・\\.\）は道の門（path_gate.rs）が先に
+/// 字の上で整えた道（tidy。win はその PC が Windows か）。装置の道（\\?\・\\.\）は道の門（path_gate.rs）が先に
 /// 書き直すか断るので、ここへは来ない
 pub fn tidy_for(s: &str, win: bool) -> String {
     if s.is_empty() {
@@ -198,13 +198,13 @@ pub fn tidy_for(s: &str, win: bool) -> String {
     }
 }
 
-/// 欄の字 → 道（Python の clean）。版 3.114.0 から道の門（path_gate.rs の Browse。事例の表 ospath_cases.json）: Err は断る理由
+/// 欄の字 → 道。版 3.114.0 から道の門（path_gate.rs の Browse。事例の表 ospath_cases.json）: Err は断る理由
 pub fn clean(text: &str) -> Result<String, String> {
     let cwd = std::env::current_dir().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
     crate::path_gate::gate(crate::path_gate::Kind::Browse, text, &crate::path_gate::Env::here(&cwd))
 }
 
-/// 区切り（パンくず）→ [{name, path}]（Python の crumbs。共有は \\サーバー\共有 を 1 つ目）
+/// 区切り（パンくず）→ [{name, path}]（共有は \\サーバー\共有 を 1 つ目）
 pub fn crumbs_for(path: &str, win: bool) -> Vec<Value> {
     if path.is_empty() {
         return vec![];
@@ -268,7 +268,7 @@ fn parent(path: &str) -> String {
     }
 }
 
-/// ファイルの道 → それを入れたフォルダ（字の上で。Python の parent_of）。道の門が断る字は空
+/// ファイルの道 → それを入れたフォルダ（字の上で）。道の門が断る字は空
 pub fn parent_of(text: &str) -> String {
     clean(text).map(|c| parent(&c)).unwrap_or_default()
 }
@@ -463,7 +463,7 @@ fn answer(asked: &str, purpose: &str) -> Value {
            "others": 0, "mark": null, "problem": "", "kind": kind})
 }
 
-/// 道の門が断った欄の答え（asked は打った字を前後の空白と引用符を外した字・problem に理由。Python の folder_browse.refused と同じ）
+/// 道の門が断った欄の答え（asked は打った字を前後の空白と引用符を外した字・problem に理由。前の版と同じ）
 pub fn refused(text: &str, purpose: &str, why: &str) -> Value {
     let purpose = if purpose_of(purpose).is_some() { purpose } else { "folder" };
     let asked = crate::pyfmt::strip(&crate::lists::unquote_path(text)).trim_matches('\'').to_string();
@@ -472,7 +472,7 @@ pub fn refused(text: &str, purpose: &str, why: &str) -> Value {
     out
 }
 
-/// POST /api/fs/browse の答え（Python の browse）
+/// POST /api/fs/browse の答え
 pub fn browse(text: &str, purpose: &str, pattern: &str, timeout: f64) -> Value {
     match clean(text) {
         Ok(asked) => browse_asked(&asked, purpose, pattern, timeout),
@@ -532,7 +532,7 @@ pub fn browse_asked(asked: &str, purpose: &str, pattern: &str, timeout: f64) -> 
         return out;
     }
     let (h, p, pat) = (here.clone(), purpose.to_string(), pattern.to_string());
-    // Python は 2 回目も timeout 秒を待つ（_bounded を 2 度呼ぶ）
+    // 2 回目も timeout 秒を待つ（前の版と同じ）
     let listed = match probes
         .ask(&key, None, Duration::from_secs_f64(timeout), true, move || list(&h, &p, &pat).map_err(|e| crate::builder::strerror(&e)))
     {
@@ -593,7 +593,7 @@ fn user_dirs() -> Vec<(String, String)> {
     out
 }
 
-/// GET /api/fs/places の答え（Python の places）。app_paths: [(鍵, 名前, 道〈「;」で区切って複数も〉)]。道の門が断る字の場所は出さない。
+/// GET /api/fs/places の答え。app_paths: [(鍵, 名前, 道〈「;」で区切って複数も〉)]。道の門が断る字の場所は出さない。
 /// 届くかは probe の係（道の根ごとに 1 本・まとめて timeout 秒まで。終わらなかった物は reach null。覚えは 2 秒）
 pub fn places(app_paths: &[(String, String, String)], timeout: f64) -> Value {
     let reach: Reach = std::sync::Arc::new(|p: &str| match kind_e(p) {
@@ -687,7 +687,7 @@ pub fn gate(me: &Result<Value, String>) -> Option<(u16, Value)> {
     None
 }
 
-/// 本文の path・purpose・pattern（Python: b.get("path", "")・str(b.get("purpose") or "folder")・str(b.get("pattern") or "")）
+/// 本文の path・purpose・pattern（前の版と同じ読み: b.get("path", "")・str(b.get("purpose") or "folder")・str(b.get("pattern") or "")）
 fn browse_args(body: &[u8]) -> Option<(String, String, String)> {
     let b = crate::master_rows::py_body(body)?;
     let text = |k: &str| -> Option<String> {

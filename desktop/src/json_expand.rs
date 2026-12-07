@@ -150,7 +150,7 @@ impl<'a> P<'a> {
                 Some(_) => return Err(self.bad()),
             }
             let v = self.value()?;
-            // 同じ鍵は後ろの値を前の位置に（Python の dict と同じ）
+            // 同じ鍵は後ろの値を前の位置に（前の版と同じ）
             match out.iter_mut().find(|(n, _)| *n == k) {
                 Some(slot) => slot.1 = v,
                 None => out.push((k, v)),

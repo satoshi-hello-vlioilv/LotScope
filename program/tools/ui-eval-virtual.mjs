@@ -147,7 +147,7 @@ try {
   }, far);
   check("描いていない所の行をカードで出すと、その行まで送って印を付ける", card.found && card.carded && card.inView, card);
   await p.keyboard.press("Escape");
-  for (let k = 0; k < 4; k++) { const x = await p.$(".lk-card [data-card=close]"); if (!x) break; await x.click().catch(() => {}); await sleep(150); }
+  for (let k = 0; k < 4; k++) { const x = await p.$(".ll-cardwin:not([hidden]) [data-card=close]"); if (!x) break; await x.click().catch(() => {}); await sleep(150); }
 
   // 11. 隠して戻る: 集計表・グラフ → 一覧、転写計算のタブ → 一覧（隠している間に描いた・測った物で崩れない）
   await scrollTo(p, 0.6);

@@ -1,11 +1,11 @@
-//! 保存の行の部品（版 3.79.0）。Python の 前の版の pivot_presets の行の決まり（範囲・見せる行・書ける人・標準の決め方・画面の形・
-//! 画面から来た値の確かめ）と、routes/presets._gate（書いてよいかの言葉）、repositories/master_repository._preset_write（作る・直す。
+//! 保存の行の部品（版 3.79.0）。前の版と同じ行の決まり（範囲・見せる行・書ける人・標準の決め方・画面の形・
+//! 画面から来た値の確かめ）と、書いてよいかの言葉、作る・直す決まり（
 //! ★標準にしたら同じ組のほかの★を外す・同じ組の名前は 1 つ）を窓の 1 か所に持つ。
 //!
 //! 使う組: ダッシュボードのセット（src/dash_sets.rs。版 3.79.0）。組み方のプリセット・カードの設計・ダッシュボードも
 //! 同じ行の形（マスタ dashboards・pivot_presets の FIELDS）なので、移すときはこの部品に中身の確かめだけを足す。
 //!
-//! 窓が Python と同じに書けない値は呼ぶ側が先に 答えない（製品では 503）（rows_plain。本文の項目の型は版 3.106.0 から本文の門〈body_rules.TYPES〉が断る）: 本文の項目が並び・表（Python は str() の
+//! 窓が前の版と同じに書けない値は呼ぶ側が先に 答えない（製品では 503）（rows_plain。本文の項目の型は版 3.106.0 から本文の門〈body_rules.TYPES〉が断る）: 本文の項目が並び・表（前の版は str() の
 //! ['x'] の形か TypeError）・u64 に入らない整数（serde は小数に読む。master_rows::unreadable が先に任せる）。
 //! 小数（float_repr。版 3.80.0 から丁度まん中の値も Python の repr と同じ）と u64 の整数は、版 3.105.0 から窓が答える（worksum::str_plain）。
 
@@ -39,7 +39,7 @@ pub fn scope_of(row: &Map<String, Value>) -> &'static str {
     SCOPES.iter().find(|(_, v)| row.get("範囲").is_some_and(|x| x == v)).map(|(k, _)| *k).unwrap_or("me")
 }
 
-/// 名前・標準を 1 つに決める組（元・範囲・持ち主。Python の値をそのまま比べる: 無いと空の字は別）
+/// 名前・標準を 1 つに決める組（元・範囲・持ち主。値をそのまま比べる: 無いと空の字は別）
 pub(crate) fn group_of(row: &Map<String, Value>) -> (Option<Value>, Option<Value>, Option<Value>) {
     let owner =
         if row.get("範囲").is_some_and(|x| x == scope_value("me")) { row.get("ログインID").cloned() } else { Some(json!("")) };
@@ -117,7 +117,7 @@ pub fn standard_for<'a>(rows: &[&'a Map<String, Value>], source: &str, login: &s
     ["me", "all", "default"].iter().find_map(|k| mine.iter().copied().find(|r| s(r, "範囲") == Some(scope_value(k))))
 }
 
-/// 一覧の並び（SCOPE_ORDER の順 → 名前の字の順。Python の sorted と同じく安定）
+/// 一覧の並び（SCOPE_ORDER の順 → 名前の字の順。前の版と同じく安定）
 pub fn sort_views(items: &mut [Value]) {
     let order = |v: &Value| match v["scope"].as_str() {
         Some("me") => 0,
@@ -127,7 +127,7 @@ pub fn sort_views(items: &mut [Value]) {
     items.sort_by(|a, b| order(a).cmp(&order(b)).then_with(|| a["name"].as_str().unwrap_or("").cmp(b["name"].as_str().unwrap_or(""))));
 }
 
-/// 字の JSON を Python と窓で読みが割れるか（master_rows::text_split。ここでも同じ名前で使う）
+/// 字の JSON を前の版と窓で読みが割れるか（master_rows::text_split。ここでも同じ名前で使う）
 pub use crate::master_rows::text_split;
 
 /// 置き場の行を読む（版 3.107.0）: 形をそろえ（版の無い行は 1）、隔てた行を分ける。中身の字に i64 に入らない整数があれば None（答えない（製品では 503））。
@@ -168,7 +168,7 @@ pub fn find_row(
         .and_then(|(_, r)| crate::row_check::coerce(name, r).as_object().cloned()))
 }
 
-/// Python の str(v or "")（真でない値は空の字）
+/// str(v or "") の字（真でない値は空の字）
 fn str_or_empty(v: Option<&Value>) -> String {
     match v {
         Some(x) if truthy(x) => py_str(x),
@@ -297,7 +297,7 @@ pub(crate) fn write(
                 if j == i || s(o, "標準") != Some("1") || group_of(o) != g {
                     continue;
                 }
-                // 隔てた行の★だけを外す（ほかの値・版はそのまま書き戻す。版 3.107.0 の割れ 4。Python の _preset_write と同じ）
+                // 隔てた行の★だけを外す（ほかの値・版はそのまま書き戻す。版 3.107.0 の割れ 4。前の版と同じ）
                 if crate::row_check::is_isolated(&iso, j) {
                     o.insert("標準".into(), json!(""));
                     continue;

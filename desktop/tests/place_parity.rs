@@ -1,24 +1,22 @@
-//! マスタの置き場の 4 本（src/master_place.rs の handle・plan・move_to・status）が Python の道（前の版の masters の GET /api/masters/status・
-//! 前の版の settings の GET /api/masters/place・POST place/check・move と 前の版の master_place）と同じ答えか（版 3.101.0）。
-//! 前の版の答え合わせ役 place が場面ごとに同じ中身のフォルダを 3 つ（py・rs・pd）作り、py に Python の道で問い合わせの並びを当てる。
-//! ここでは rs に同じ並びを窓の道（Lot::place_route と同じ順: 道 → move は門番 → plan → 写して切り替える）で当て、
+//! マスタの置き場の 4 本（src/master_place.rs の handle・plan・move_to・status。GET /api/masters/status・GET /api/masters/place・
+//! POST place/check・move）が前の版と同じ答えか（版 3.101.0）。焼いた表（desktop/tests/baked/place.json）の場面ごとにフォルダ（rs）を作り、
+//! 問い合わせの並びを窓の道（Lot::place_route と同じ順: 道 → move は門番 → plan → 写して切り替える）で当て、
 //! 1 歩ごとの答え（状態・本文。断る言葉も 1 字まで）と、終わった後のフォルダの中身（引っ越し先のマスタ・利用状況の記録・前の置き場の印・
 //! この PC の覚え・写し）を突き合わせる。窓が答えない（製品では 503）歩（delegates）は、窓が答えないことを見る。
 //! 比べない所: 場面のフォルダの道（@ROOT にそろえる）・時刻（<時刻>）・一時フォルダの名前の印。
-//! 種まきの競い合い（版 3.105.0 から窓も種をまく）: 空の共有を、窓 2 つ（別の PC）と Python（別のプロセス）が合図で一斉に読み、
-//! どのマスタも置かれるのは 1 回だけ（錠の中で共有を見直す Store::seed・Python の _seed）・中身は置いた者の写しで壊れない・
-//! 錠も一時ファイルも残らない・まき終えた後の 3 つの答えは同じ。
+//! 種まきの競い合い（版 3.105.0。空の共有を、窓 2 つ〈別の PC〉と前の版〈別のプロセス〉が一斉に読む）は、版 3.119.0 で
+//! 答え合わせ役と一緒に外した（窓の Store::seed は錠の中で共有を見直す）。
 
 mod common;
 
-use da_core::access::Gate;
-use da_core::master_place::{handle, route_of, Local};
-use da_core::master_store::Store;
+use lotscope_core::access::Gate;
+use lotscope_core::master_place::{handle, route_of, Local};
+use lotscope_core::master_store::Store;
 use serde_json::{json, Map, Value};
 use std::path::Path;
 use std::sync::Arc;
 
-/// 場面の歩（置き場の状態は共有に 2 秒で尋ねる）と種まきの競い合い（窓 2 つと Python を一斉に起こす）を同じ時に流さない（版 3.115.0 の作った後の
+/// 場面の歩（置き場の状態は共有に 2 秒で尋ねる）と種まきの競い合い（窓 2 つと前の版を一斉に起こす。版 3.119.0 で外した）を同じ時に流さない（版 3.115.0 の作った後の
 /// 直し: check-all で競い合いと重なり、状態の歩が「2 秒で答えません」になった。決めの 2 秒〈probe〉は変えない）
 static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
@@ -37,7 +35,7 @@ fn norm(v: &Value, root: &str) -> Value {
     }
 }
 
-/// 錠の「あと何秒」（remaining と「あと約 n 秒」）。錠を最初に見てからの経過で数えるので、Python と窓で歩の間の時間が
+/// 錠の「あと何秒」（remaining と「あと約 n 秒」）。錠を最初に見てからの経過で数えるので、焼いた時と窓で歩の間の時間が
 /// 違えば 1 秒ほどずれる（Windows の CI で 20 / 19）。両方の秒を取り出して返し、答えからは伏せる
 fn lock_secs(v: &Value, out: &mut Vec<i64>) -> Value {
     let re = common::re(r"あと約(\d+)秒");
@@ -154,9 +152,9 @@ fn answer(conf: &Value, store: &Arc<Store>, st: &Value, root: &str) -> Option<(u
     let (login, pc) = (st["who"][0].as_str().unwrap(), st["who"][1].as_str().unwrap());
     c["who"]["login"] = json!(login);
     c["who"]["pc"] = json!(pc);
-    c["who"]["key"] = json!(da_core::bundle::terminal_key(login, pc));
+    c["who"]["key"] = json!(lotscope_core::bundle::terminal_key(login, pc));
     let pdir = Path::new(c["place"]["presence"].as_str().unwrap()).to_path_buf();
-    let revoke = pdir.join(format!("{}.revoke.json", da_core::bundle::terminal_key("c1", "PC-4")));
+    let revoke = pdir.join(format!("{}.revoke.json", lotscope_core::bundle::terminal_key("c1", "PC-4")));
     if st["revoke"] == true {
         std::fs::create_dir_all(&pdir).unwrap();
         let at = chrono::Local::now().format("%Y-%m-%dT%H:%M:%S").to_string();
@@ -208,7 +206,7 @@ fn master_place_matches_table() {
                 }
                 continue;
             }
-            // ほかの PC が引っ越しの印をたどる歩（版 3.114.0）は、前の版の Python の follow_moved を相手にした歩（版 3.119.0 で答え合わせ役と一緒に外した。
+            // ほかの PC が引っ越しの印をたどる歩（版 3.114.0）は、前の版の印をたどる係を相手にした歩（版 3.119.0 で答え合わせ役と一緒に外した。
             // 印の形は焼いた表の答えで守る）
             if st["follow"].as_str().is_some() {
                 continue;
@@ -268,15 +266,7 @@ fn master_place_matches_table() {
                 store = store_of(&conf);
             }
         }
-        for st in sc["delegates"].as_array().unwrap() {
-            delegated += 1;
-            if let Some((status, got)) = answer(&conf, &store, st, rs) {
-                bad.push(format!(
-                    "{name}: 窓が答えた（答えない（製品では 503）はず） {} {} {}: 窓 {status} {got}",
-                    st["method"], st["path"], st["body"]
-                ));
-            }
-        }
+        delegated += common::delegates(name, &sc["delegates"], &mut bad, |st| answer(&conf, &store, st, rs));
         let got = listing(Path::new(rs));
         let fkey = format!("{name} ファイル");
         let want = bk.want(&fkey);
@@ -293,8 +283,8 @@ fn master_place_matches_table() {
             }
         }
     }
-    eprintln!("歩 {steps}・写して切り替えた歩 {moved}・Python に任せた歩 {delegated}");
-    // 版 3.105.0: 任せた歩の下限は置かない（任せる歩は 0 へ減らしていく数で、減らすたびに落ちる。任せるはずの歩を窓が答えないことは歩ごとの確かめが、上限は予算〈common::check_budget〉が見る）
+    eprintln!("歩 {steps}・写して切り替えた歩 {moved}・任せた歩 {delegated}");
+    // 版 3.105.0: 任せた歩の下限は置かない（任せる歩は 0 へ減らしていく数で、減らすたびに落ちる。任せるはずの歩を窓が答えないことは歩ごとの確かめが見る）
     // 歩の下限は環境で違う（前の版の答え合わせ役 place の「空白だけ・ドライブだけ・共有の根」の 3 歩は POSIX だけ。Windows は 58。PR #105 の CI）
     // 版 3.114.0: 道の門の 7 歩と、引っ越しの印をたどる場面の 2 歩を足した
     // 版 3.114.0 の作った後の直し: 相対の道の 4 歩・名前が誤りの 3 歩と、空白だけの上のフォルダを Windows でも

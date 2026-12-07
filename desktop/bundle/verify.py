@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""配る形と更新の通しを、本物の窓で確かめる（評価関数・設計書「更新（B+）」）。Windows の CI と、手元の Linux（xvfb-run の下）で流す。
+"""配る形と更新の通しを、本物の窓で確かめる（評価関数。更新は「置き場の新しい版を app へ写して開き直す・失敗したら前の版へ戻す」の形）。Windows の CI と、手元の Linux（xvfb-run の下）で流す。
 
     python verify.py update --exe <作った exe> [--work <作業フォルダ>] [--keep]
     python verify.py local --exe <作った exe> [--work <作業フォルダ>] [--keep]   作業場所の窓だけ・Python の無い PC（版 3.111.0。版 3.112.0 から
@@ -7,7 +7,7 @@
                                                                               作業実績 3 台・開発者の名乗り・共有のマスタを書かない）
     python verify.py rename --old-exe <前の版の exe> --old-repo <前の版のリポジトリ> --exe <作った exe> [--work …] [--keep]
 
-利用者の PC を真似る: 作業場所（TRANSFER_LOCAL_ROOT）はまっさら、配る形は共有を真似たフォルダ、更新の置き場は BOX を真似たフォルダ。
+利用者の PC を真似る: 作業場所（LOTSCOPE_LOCAL_ROOT）はまっさら、配る形は共有を真似たフォルダ、更新の置き場は BOX を真似たフォルダ。
 窓は自己診断（TPA_SELFTEST）で起こし、結果のファイル（selftest.js が更新の係の状態と、動いている exe・program を添える）を読む。
 
   1. 共有の exe を開く → この PC の app へ写り、版ごとの写しの窓で開く。使っている間に置き場の次の版（+1）を取り込む（ready）。置き場を控える
@@ -95,6 +95,18 @@ def window_only_ok(r: dict, label: str) -> tuple[bool, str]:
     return good, f"python={r.get('python')} 項目 {len(res)}・飛ばした {r.get('skipped')}・無い {missing}・余分 {extra}・通らない {bad}"
 
 
+# 前の版の窓（3.117.x と、名前を変える前の版）は、配った設定と作業場所を前の名前の環境変数で読む。前の窓を起こす通し（rename・prev）は
+# 同じ値を前の名前でも渡す（いまの窓は LOTSCOPE_* だけを読む。前の名前は前の窓のためだけにここに残す）
+OLD_WINDOW_ENV = {"LOTSCOPE_CONFIG": "TRANSFER_APP_CONFIG", "LOTSCOPE_LOCAL_ROOT": "TRANSFER_LOCAL_ROOT"}
+
+
+def for_old_windows(env: dict) -> dict:
+    """env の LOTSCOPE_* を、前の版の窓が読む前の名前でも渡す（env に無い名は、前の名前でも渡さない）"""
+    out = {k: v for k, v in env.items() if k not in OLD_WINDOW_ENV.values()}
+    out.update({old: env[new] for new, old in OLD_WINDOW_ENV.items() if new in env})
+    return out
+
+
 def bump(v: str, n: int) -> str:
     a, b, c = (int(x) for x in v.split("."))
     return f"{a}.{b}.{c + n}"
@@ -106,6 +118,11 @@ def tree_digest(root: Path) -> str:
         h.update(p.relative_to(root).as_posix().encode())
         h.update(p.read_bytes())
     return h.hexdigest()
+
+
+# 置き場に置く版の ZIP の縮め方（版 3.147.0）。通しは 1 回に 7 回 ZIP を作り直す。縮め方 9 は 7.4 MB/s・6 は 24.1 MB/s で、縮み
+# （0.285 と 0.287）はほぼ同じ（採点「前の名前の削除と、ほかの整理・最適化のセット」の測り）。1 は縮みが 0.319 に落ちるので使わない。配る ZIP は 9 のまま
+PLACE_ZIP_LEVEL = 6
 
 
 def place(stage: Path, version: str, rel_root: Path, broken: str = "") -> None:
@@ -129,7 +146,7 @@ def place(stage: Path, version: str, rel_root: Path, broken: str = "") -> None:
         dest = rel_root / b["name"] / version
         dest.mkdir(parents=True, exist_ok=True)
         zip_name = f"{b['name']}-{version}-windows.zip"
-        bundle.zip_dir(top, b["name"], dest / zip_name)
+        bundle.zip_dir(top, b["name"], dest / zip_name, level=PLACE_ZIP_LEVEL)
         rel = bundle.release_json(b, version, zip_name, bundle.sha256_file(dest / zip_name))
         (dest / "release.json").write_text(json.dumps(rel, ensure_ascii=False, indent=1), encoding="utf-8")
     finally:
@@ -173,7 +190,7 @@ class Run:
     def tell_timeout(self, label: str) -> None:
         """結果が来なかった段: 作業場所の窓・Python の記録の終わりを出し（CI で何が止まったか分かるように）、その段の窓を止める
         （動いたまま次の段を開くと、同じ app を 2 つの窓が使い、次の段も続けて落ちる。版 3.99.0 の CI の 4・5 段目）"""
-        logs = Path(self.env.get("TRANSFER_LOCAL_ROOT", "")) / "logs"
+        logs = Path(self.env.get("LOTSCOPE_LOCAL_ROOT", "")) / "logs"
         for name in ("desktop.log", "app.log", "sidecar_stderr.log"):
             f = logs / name
             if f.is_file():
@@ -278,21 +295,6 @@ def boot_log_has(local: Path, text: str) -> bool:
     return any(text in line for line in desktop_log(local))
 
 
-def boot_ms(local: Path, text: str):
-    """最後の起動（START の行のあと）で text の行が書かれたのは、起動してから何 ms か（行の秒の差。READY は spawn_ms）"""
-    lines = desktop_log(local)
-    start = max((i for i, line in enumerate(lines) if " START " in line), default=None)
-    if start is None:
-        return None
-    t0 = int(lines[start].split(" ", 1)[0])
-    for line in lines[start:]:
-        if text in line:
-            if "spawn_ms=" in line:
-                return int(line.split("spawn_ms=")[1].split()[0])
-            return (int(line.split(" ", 1)[0]) - t0) * 1000
-    return None
-
-
 def same(a, b) -> bool:
     return os.path.normcase(os.path.realpath(str(a))) == os.path.normcase(os.path.realpath(str(b)))
 
@@ -371,7 +373,7 @@ def update(exe: Path, work: Path) -> bool:
     local = work / "local"
     links = [work / "links" / "Desktop", work / "links" / "Programs"]
     env = {k: v for k, v in os.environ.items() if k not in ("TPA_NO_HANDOFF", "TPA_PROGRAM_DIR", "TPA_SELFTEST")}
-    env.update({"TRANSFER_APP_CONFIG": str(conf), "TRANSFER_LOCAL_ROOT": str(local), "TPA_LINK_DIRS": os.pathsep.join(map(str, links))})
+    env.update({"LOTSCOPE_CONFIG": str(conf), "LOTSCOPE_LOCAL_ROOT": str(local), "TPA_LINK_DIRS": os.pathsep.join(map(str, links))})
     # 版 3.118.0: 1 段目は Python のある PATH のまま開き（PATH に Python があっても起こさない。採点の割れ 3）、2 段目から Python の無い PATH で開く
     run = Run(work, env)
     env = without_python(env, work)
@@ -396,7 +398,7 @@ def update(exe: Path, work: Path) -> bool:
     bad.setdefault("work_log", {})["stale_hours"] = float("nan")
     nan_conf.write_text(json.dumps(bad, ensure_ascii=False, allow_nan=True), encoding="utf-8")
     local_nan = work / "local-nan"
-    r = Run(work, {**env, "TRANSFER_APP_CONFIG": str(nan_conf), "TRANSFER_LOCAL_ROOT": str(local_nan),
+    r = Run(work, {**env, "LOTSCOPE_CONFIG": str(nan_conf), "LOTSCOPE_LOCAL_ROOT": str(local_nan),
                    "TPA_LINK_DIRS": os.pathsep.join(str(work / "links-nan" / n) for n in ("Desktop", "Programs"))}).open(share_exe, "nan-config")
     upd_nan = r.get("update") or {}
     ok &= check(upd_nan.get("state") == "ready" and upd_nan.get("ready") == v1,
@@ -523,7 +525,7 @@ def update(exe: Path, work: Path) -> bool:
     entry = rel_root / b["name"] / b["exe"]
     shutil.copy2(share_exe, entry)
     local2 = work / "local-new-pc"
-    run2 = Run(work, {**env, "TRANSFER_LOCAL_ROOT": str(local2), "TPA_LINK_DIRS": os.pathsep.join(str(work / "links2" / n) for n in ("Desktop", "Programs"))})
+    run2 = Run(work, {**env, "LOTSCOPE_LOCAL_ROOT": str(local2), "TPA_LINK_DIRS": os.pathsep.join(str(work / "links2" / n) for n in ("Desktop", "Programs"))})
     r = run2.open(entry, "entry")
     info = r.get("info") or {}
     ok &= check(r.get("ok") is True and info.get("version") == v1 and info.get("installed") is True,
@@ -562,7 +564,7 @@ def local(exe: Path, work: Path) -> bool:
     (masters / "tab_access.json").write_text(json.dumps({"schema": 1, "revision": 1, "rows": [
         {"id": 1, "タブ": "calc", "出さない区分": "一般ユーザー・メンテナンス者・設備作業者"}]}, ensure_ascii=False), encoding="utf-8")
     env = {k: v for k, v in os.environ.items() if k not in ("TPA_PROGRAM_DIR", "TPA_SELFTEST", "TPA_PYTHON")}
-    env.update({"TRANSFER_APP_CONFIG": str(conf), "TRANSFER_LOCAL_ROOT": str(work / "local"), "TPA_PROGRAM_DIR": str(REPO / "program"),
+    env.update({"LOTSCOPE_CONFIG": str(conf), "LOTSCOPE_LOCAL_ROOT": str(work / "local"), "TPA_PROGRAM_DIR": str(REPO / "program"),
                 "TPA_PYTHON": str(work / "どこにも無い" / "python3"), "PATH": str(empty), "TPA_NO_HANDOFF": "1",
                 "TPA_LINK_DIRS": str(work / "links")})
     r = Run(work, env).open(exe, "no-python")
@@ -580,7 +582,7 @@ def local(exe: Path, work: Path) -> bool:
     s["lot_list"]["page_size"] = float("nan")
     s.setdefault("presence", {})["heartbeat_interval_seconds"] = float("inf")
     conf.write_text(json.dumps(s, ensure_ascii=False, allow_nan=True), encoding="utf-8")
-    r = Run(work, {**env, "TRANSFER_LOCAL_ROOT": str(work / "local-nan")}).open(exe, "no-python-nan")
+    r = Run(work, {**env, "LOTSCOPE_LOCAL_ROOT": str(work / "local-nan")}).open(exe, "no-python-nan")
     good, why = window_only_ok(r, "no-python-nan")
     ok &= check(r.get("ok") is True and good, "local. 配った設定に NaN・Infinity があっても、窓だけの項目が全部通る（窓は束を Python に尋ねない）", why)
     ok &= admin_work(exe, work, env, conf)
@@ -626,7 +628,7 @@ def admin_work(exe: Path, work: Path, env: dict, conf: Path) -> bool:
     aconf = admin / "appsettings.json"
     aconf.write_text(json.dumps(s, ensure_ascii=False, indent=1), encoding="utf-8")
     before = masters_digest(share)
-    r = Run(work, {**env, "TRANSFER_APP_CONFIG": str(aconf), "TRANSFER_LOCAL_ROOT": str(work / "local-admin")}).open(exe, "admin-work")
+    r = Run(work, {**env, "LOTSCOPE_CONFIG": str(aconf), "LOTSCOPE_LOCAL_ROOT": str(work / "local-admin")}).open(exe, "admin-work")
     good, why = window_only_ok(r, "admin-work")
     ok = check(r.get("ok") is True and good, "local. 作業実績 3 台・開発者の名乗りでも、自己診断の項目が全部あって通る", why)
     res = {x["name"]: x for x in r.get("results", [])}
@@ -646,7 +648,7 @@ def rename(old_exe: Path, old_repo: Path, exe: Path, work: Path) -> bool:
     """名前を変えた版へ移る通し（版 3.19.0: Defect-Analyzer → LotScope・作業場所 TransferPitchAnalyzer → LotScope）。
     前の版の本物の窓（old_exe。old_repo の program と一緒に配る形にする）で始めた PC が、置き場のいまの版を取り込み、開き直すと:
     いまの名前の窓で開く・作業場所が新しい名前へ移り前の場所が消える・前の名前のショートカットがいまの名前で作り直される・以後はいまの名前の exe で開く。
-    作業場所の名前で決まるので、TRANSFER_LOCAL_ROOT ではなく LOCALAPPDATA を差し替える。"""
+    作業場所の名前で決まるので、LOTSCOPE_LOCAL_ROOT ではなく LOCALAPPDATA を差し替える。"""
     b = bundle.brand()
     if work.exists():
         shutil.rmtree(work)
@@ -675,8 +677,9 @@ def rename(old_exe: Path, old_repo: Path, exe: Path, work: Path) -> bool:
     olds = [lad / d for d in b.get("legacy_data_dir", [])]
     old_root, new_root = olds[-1], lad / b["data_dir"]
     links = [work / "links" / "Desktop", work / "links" / "Programs"]
-    env = {k: v for k, v in os.environ.items() if k not in ("TPA_NO_HANDOFF", "TPA_PROGRAM_DIR", "TPA_SELFTEST", "TRANSFER_LOCAL_ROOT")}
-    env.update({"TRANSFER_APP_CONFIG": str(conf), "LOCALAPPDATA": str(lad), "TPA_LINK_DIRS": os.pathsep.join(map(str, links))})
+    env = {k: v for k, v in os.environ.items() if k not in ("TPA_NO_HANDOFF", "TPA_PROGRAM_DIR", "TPA_SELFTEST", *OLD_WINDOW_ENV)}
+    env.update({"LOTSCOPE_CONFIG": str(conf), "LOCALAPPDATA": str(lad), "TPA_LINK_DIRS": os.pathsep.join(map(str, links))})
+    env = for_old_windows(env)
     run = Run(work, env)
     ok = True
 
@@ -754,8 +757,9 @@ def prev(old_zip: Path, exe: Path, work: Path) -> bool:
     local = work / "local"
     app = local / "app"
     env = {k: v for k, v in os.environ.items() if k not in ("TPA_NO_HANDOFF", "TPA_PROGRAM_DIR", "TPA_SELFTEST", "TPA_PYTHON")}
-    env.update({"TRANSFER_APP_CONFIG": str(conf), "TRANSFER_LOCAL_ROOT": str(local),
+    env.update({"LOTSCOPE_CONFIG": str(conf), "LOTSCOPE_LOCAL_ROOT": str(local),
                 "TPA_LINK_DIRS": os.pathsep.join(str(work / "links" / n) for n in ("Desktop", "Programs"))})
+    env = for_old_windows(env)
     with_py, no_py = Run(work, env), Run(work, without_python(env, work))
     ok = True
     # 1. 前の版の共有の exe（Python のある PATH）→ この PC の app へ写り、使っている間にいまの版を取り込む
@@ -809,7 +813,7 @@ def prev_relaunch_failed(work: Path, local: Path, env: dict, old_v: str, v_new: 
     (upd / "stage.json").unlink(missing_ok=True)
     (upd / "applied.json").write_text(json.dumps({"from": old_v, "to": v_new, "at": "verify"}), encoding="utf-8")
     before = len(desktop_log(c_local))
-    r = Run(work, {**env, "TRANSFER_LOCAL_ROOT": str(c_local)}).open(app / b["exe"], "old-relaunch-failed")
+    r = Run(work, for_old_windows({**env, "LOTSCOPE_LOCAL_ROOT": str(c_local)})).open(app / b["exe"], "old-relaunch-failed")
     lines = desktop_log(c_local)[before:]
     reverted = [x[:200] for x in lines if re.search(r"戻しました|に戻し", x)]
     failed = upd / "FAILED.json"
@@ -825,6 +829,9 @@ def prev_relaunch_failed(work: Path, local: Path, env: dict, old_v: str, v_new: 
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    # 行ごとに出す（版 3.147.0）: CI では出力が管なので、溜まった 8 KiB ずつまとめて出て、記録の時刻が本当の時刻と数分ずれていた
+    if hasattr(sys.stdout, "reconfigure"):   # 試験が出力を差し替えた形（StringIO）には無い
+        sys.stdout.reconfigure(line_buffering=True)
     if argv[:1] == ["--no-python-path"]:    # CI の自己診断の段が、窓を起こすときだけ使う PATH（版 3.118.0）
         print(no_python_path(os.environ.get("PATH", "")))
         return

@@ -1,12 +1,12 @@
-//! 名前の比べ方（access::py_key・normalize_part: NFKC・前後の空白を除く・大文字）が Python 3.13 の services/identity.normalize_part と
-//! 同じ答えか（版 3.79.0）。窓の std と unicode-normalization は Python より新しい Unicode の表を持つので、Python でまだ割り当てのない字と
-//! 窓だけが大文字の対を持つ字（access::KEY_SPLIT。program/tools/key-split-table.py が焼く）はそのまま残す。ここでは
-//! ①全部の字で答えが同じ ②表が「Python で割り当てのない字＋窓の素の NFKC・大文字が 1 字で割れる字」に過不足なく合う ③並びの例で答えが同じ、
+//! 名前の比べ方（access::py_key・normalize_part: NFKC・前後の空白を除く・大文字）が前の版（Python 3.13 の Unicode の表）と
+//! 同じ答えか、焼いた表（tests/baked/name_key.json）と突き合わせる（版 3.79.0）。窓の std と unicode-normalization はそれより新しい Unicode の表を持つので、
+//! 前の版でまだ割り当てのない字と窓だけが大文字の対を持つ字（access::KEY_SPLIT。program/tools/key-split-table.py が焼く）はそのまま残す。ここでは
+//! ①全部の字で答えが同じ ②表が「前の版で割り当てのない字＋窓の素の NFKC・大文字が 1 字で割れる字」に過不足なく合う ③並びの例で答えが同じ、
 //! を確かめる。Rust や crate の版を上げて割れる字が増えたら ①② が落ちて、表を焼き直す（ASSIGNED_SPLIT に足す）ことを知らせる
 
 mod common;
 
-use da_core::access::{is_key_split, normalize_part, py_key};
+use lotscope_core::access::{is_key_split, normalize_part, py_key};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use unicode_normalization::UnicodeNormalization;
@@ -18,7 +18,7 @@ fn raw_key(s: &str) -> String {
 }
 
 #[test]
-fn name_keys_match_python() {
+fn name_keys_match_the_baked_answers() {
     let base = common::work("name-key");
     let mut bk = common::bake::Bake::open("name_key", &base);
     let oracle = bk.table_oracle();

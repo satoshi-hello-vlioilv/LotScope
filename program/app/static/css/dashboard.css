@@ -77,7 +77,6 @@ body.db-dragging{cursor:grabbing;user-select:none}
 .dp-kpi.is-row{flex-direction:row;align-items:center;justify-content:flex-start;gap:14px}
 .dp-kpi.is-row .dp-kmeta{white-space:normal;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;min-width:0;flex:1 1 0;overflow:hidden}
 .dp-kpi.is-row .dp-num{flex:0 0 auto}
-.db-pm{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1000 auto}
 .db-pb{flex:1;min-height:0;min-width:0;position:relative;overflow:hidden;transition:opacity .12s}
 /* 引き直している間は中身を薄く（版 3.92.0 から: 添え書き〈待ちの理由の字が入る〉は薄くしない。字のコントラストを 4.5 以上に保つ） */
 .db-pb.is-busy > :not(.dp-kpi):not(.dp-kbar){opacity:.55}
@@ -101,7 +100,6 @@ body.db-dragging{cursor:grabbing;user-select:none}
 
 /* ---- 中身（dashboard-panels.js） ---- */
 .dp-wait,.dp-empty{color:var(--muted);font-size:13px;margin:0;padding:6px 0}
-.dp-ng{color:#a3322a;font-size:12.5px;margin:0}
 .dp-err{display:flex;flex-direction:column;align-items:flex-start;gap:6px;font-size:12.5px;color:#7a2d22;padding:4px 0}
 .dp-err span{color:var(--ro-ink);white-space:normal}
 .dp-kpi{height:100%;display:flex;flex-direction:column;justify-content:center;gap:4px;min-width:0}
@@ -171,11 +169,6 @@ body.db-dragging{cursor:grabbing;user-select:none}
 .db-radio.is-off{color:var(--faint);cursor:default}
 .db-poperr{margin:0;color:#a3322a;font-size:12.5px;min-height:1em}
 .db-crows{display:flex;flex-direction:column;gap:6px}
-.db-crow{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) auto;gap:6px}
-.db-crow select,.db-crow input{height:30px;box-sizing:border-box;border:1px solid var(--edit-line);background:var(--edit-field);border-radius:7px;padding:0 8px;font:inherit;font-size:13px;color:var(--ink);min-width:0}
-.db-crow select:focus,.db-crow input:focus{outline:none;border-color:var(--edit-focus);box-shadow:0 0 0 3px var(--focus-ring)}
-.db-crow .icon-btn{border:1px solid var(--line);color:var(--muted);background:var(--surface-3);width:30px;height:30px;border-radius:6px;cursor:pointer}
-.db-crow .icon-btn:hover{color:var(--ink)}
 
 /* ---- パネルを組む所（dashboard-editor.js）: 焦点（2026-10-grid の 1 回目で 1 位の D）。組む所は右に重ね、組むパネルは左に大きく、ほかは淡い幕の下。
    グリッドは縮めない（ほかのパネルの字が切れない） ---- */
@@ -833,9 +826,6 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .og-now{stroke:#c9564a;stroke-width:1.4;stroke-dasharray:4 3}
 .og-nowl{font-size:11px;fill:#a3322a;font-weight:700}
 .og-foot{display:flex;align-items:center;gap:6px 16px;flex-wrap:nowrap;overflow:hidden;font-size:12px;color:var(--muted);height:20px;white-space:nowrap;margin-top:auto}
-.og-all{color:var(--ink)}
-.og-all b{font-size:13px;font-variant-numeric:tabular-nums;margin:0 4px}
-.og-all small{color:var(--muted);font-size:11.5px}
 .og-key,.og-leg{display:inline-flex;gap:10px;align-items:center}
 .og-key span,.og-leg span{display:inline-flex;gap:4px;align-items:center}
 .og-key i,.og-leg i{width:12px;height:9px;border-radius:2px;display:inline-block}
@@ -1224,7 +1214,6 @@ body.de-sizing{user-select:none;cursor:col-resize}
 #dashGrid .dp-kpi.is-pair:has(.dd-src){background:none}
 #dashGrid .dp-kv:has(.dd-src){background:rgba(224,138,0,.16);border-radius:6px}
 /* 面 */
-.dd-lab{font-size:13px;color:#1f2d3a}
 .dd-sp{flex:1}
 .dd-temp{font-size:12px;color:#5d6b78;flex:none}
 .dd-in{flex:1;min-height:0;display:flex;flex-direction:column;gap:6px;padding:8px 12px 10px;overflow:hidden}

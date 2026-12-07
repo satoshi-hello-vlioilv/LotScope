@@ -1,12 +1,12 @@
 //! 小さい読む道（版 3.88.0。前の版の system の build・changelog）を窓が答える。
 //!
-//! - GET /api/build … `{"version": APP_VERSION}`（Python の jsonify と同じ字: 詰めた区切り・改行）
+//! - GET /api/build … `{"version": APP_VERSION}`（前の版と同じ jsonify の字: 詰めた区切り・改行）
 //! - GET /api/changelog … app/changelog.json（`python app_build.py --release` が app/version.py の CHANGELOG を、jsonify と 1 バイトも
 //!   違わない形で焼く）を字のまま返す。焼いた版が中身（program）の版と同じで、字が jsonify の形（LF の改行で終わる。Windows の
 //!   checkout で CRLF にされていない。.gitattributes の -text）のときだけ。無い・読めない・版が違う（前の版へ戻した形など）は 答えない（製品では 503）
-//! - GET /api/health は版 3.102.0 から窓が答え（main.rs）、Python の様子を python に添える（health。主のセッションの決め 5。
-//!   窓が ok と言っても Python が止まっていれば python が "stopped"）
-//! - HEAD は本文なしで Content-Length（Python と同じ）
+//! - GET /api/health は版 3.102.0 から窓が答え（main.rs）、中身の様子を python に添える（health。主のセッションの決め 5。
+//!   版 3.119.0 からいつも "absent"。前の版の配布の画面と CI が読むので欄を残す）
+//! - HEAD は本文なしで Content-Length（前の版と同じ）
 //!
 //! app/version.py（約 200 KB）と changelog.json は、ファイルの更新時刻と大きさで覚える。書いた直後（RACY 秒以内）の覚えは使わない
 //! （刻みの粗い置き場で、同じ大きさの書き直しを古いまま答えない。git の racy と同じ考え）。
@@ -110,12 +110,12 @@ pub fn reply(method: &str, path: &str, program: &Path) -> Option<Answer> {
     Some((headers, if method == "HEAD" { vec![] } else { body }))
 }
 
-/// Flask の既定の 404 の画面の字（werkzeug の NotFound。版 3.117.3 の Python が道に当たらない GET に答えた本文。
-/// 前の版の試験 test_favicon_answer が werkzeug の字と 1 バイトずつ比べる）
+/// Flask の既定の 404 の画面の字（werkzeug の NotFound。版 3.117.3 が道に当たらない GET に答えた本文と
+/// 1 バイトも違えない）
 pub const NOT_FOUND_HTML: &str = "<!doctype html>\n<html lang=en>\n<title>404 Not Found</title>\n<h1>Not Found</h1>\n\
 <p>The requested URL was not found on the server. If you entered the URL manually please check your spelling and try again.</p>\n";
 
-/// GET・HEAD /favicon.ico（版 3.118.1）: WebView2 は窓を開くたびに自分で尋ねる（画面は絵を置いていない）。版 3.117.3 の Python と
+/// GET・HEAD /favicon.ico（版 3.118.1）: WebView2 は窓を開くたびに自分で尋ねる（画面は絵を置いていない）。版 3.117.3 と
 /// 同じ状態（404）と中身（Flask の既定の 404 の画面）で答え、窓が答えなかった回数（unanswered）に数えない（PR 121 の Windows の CI で
 /// 「unanswered GET /favicon.ico: 1」が出た。現場の数の雑音になる）。状態は呼ぶ側（main.rs）が 404 にする
 pub fn favicon(method: &str, path: &str) -> Option<Answer> {
@@ -197,7 +197,7 @@ mod tests {
 
     #[test]
     fn the_window_reply_is_like_python() {
-        // 受け口: Python の準備によらず答える・HEAD は本文なしで Content-Length・/api/health は答えない
+        // 受け口: 中身の準備によらず答える・HEAD は本文なしで Content-Length・/api/health は答えない
         let p = program("reply", "3.88.0", Some(BODY));
         let (h, b) = reply("GET", "/api/changelog", &p).expect("窓が答える");
         assert_eq!(b, BODY.as_bytes());

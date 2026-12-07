@@ -14,7 +14,7 @@ self_check_built）。本どうしは別のプロセスで、作業フォルダ�
   流れないまま通ったことにしないよう、続けて素の形で流す（版 3.131.0 の作った後の採点の割れ 1）
 - --only: その本だけ（試す時）
 - 記録: 本ごとの出力を順に出し、終わりに本ごとの秒・test result の行と、落ちた本の名前。どれか 1 本でも落ちれば終了コード 1
-- doc の試験は 0 本（da_core に doc の例は無い）。cargo test はそれも流すが、ここでは流さない
+- doc の試験は 0 本（lotscope_core に doc の例は無い）。cargo test はそれも流すが、ここでは流さない
 """
 import argparse
 import json

@@ -1882,7 +1882,7 @@
       allHead: (show) => { (t ? t.body.measures : []).forEach((m) => { if (!m.expr) return; if (show) delete m.hideExpr; else m.hideExpr = true; }); changed(false); },
     });
   }
-  /* ---- 編集の面の札の受け手（版 3.146.0。採点 2026-12-jsfn の案 B。前は bind の中の click 58・change 85 の if の鎖〈bind が 317 行〉）
+  /* ---- 編集の面の札の受け手（版 3.146.0。採点「画面の JS の長い関数」（program/docs/SCORING_RECORDS.md の行）の案 B。前は bind の中の click 58・change 85 の if の鎖〈bind が 317 行〉）
      表の上から順に、押された・替わった要素に最初に当たった行の受け手を呼ぶ（前の鎖と同じ並び。program/tools/delegate-check.mjs が、
      前の鎖と札ごと・2 つの札の組ごとに同じ受け手を選ぶかと、前の行に食われて届かない行が無いかを見る）。
      条件は TPA.delegate の has（札がある）・val（札が空でない）・is（選び方に当たる）・when（関数が真）・any（どれかに当たる） ---- */

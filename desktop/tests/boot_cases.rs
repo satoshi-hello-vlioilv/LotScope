@@ -1,8 +1,8 @@
 //! 起動の決め（版 3.111.0。src/boot.rs）を、人が仕様から書いた事例の表 program/tests/fixtures/boot_cases.json と突き合わせる。
 //! 事例ごとに本物の program の写し（窓が読む物と、窓が読んではいけない物〈sidecar.py・配った設定〉）を作って変え、窓の準備（window_ready）を
-//! 当て、決め（decide）が表の行うことと同じかを見る。Python には頼らない（独立の答えは表そのもの）
+//! 当て、決め（decide）が表の行うことと同じかを見る。独立の答えは表そのもの
 
-use da_core::boot::{self, Act, Facts, Page, Python};
+use lotscope_core::boot::{self, Act, Facts, Page, Python};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::time::Duration;

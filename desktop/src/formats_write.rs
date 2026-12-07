@@ -1,4 +1,4 @@
-//! 共有の書式の道（版 3.80.0）。Python の 前の版の formats の 4 本を窓が受ける:
+//! 共有の書式の道（版 3.80.0）。次の 4 本を窓が受ける:
 //!
 //! ```text
 //! GET    /api/masters/formats        … 書式の一覧（?source= でその一覧の分だけ・名前の順）・この PC が書けるか・共有か・版
@@ -12,7 +12,7 @@
 //! （送った順を保つ木 src/jsontree.rs）。名前は元ごとに 1 つ（名前の比べ方は access::py_key）。
 //!
 //! 窓が答えない（製品では 503）形: 窓が読めない本文（master_rows::unreadable_u64_ok。u64 を超える整数など）・空の本文・表でない真の本文・
-//! 本文の name・table・origin・note が並び・表（Python の str() の repr の字。小数と u64 の整数は版 3.105.0 から窓が答える）・中身を字で送り、その字を窓が Python と同じに読めない（text_split）・置き場の行の形が違う
+//! 本文の name・table・origin・note が並び・表（Python の str() の repr の字。小数と u64 の整数は版 3.105.0 から窓が答える）・中身を字で送り、その字を窓が前の版と同じに読めない（text_split）・置き場の行の形が違う
 //! （中身の部品の形・字でない項目）・道の id が ASCII の数字でない。
 
 use crate::jsontree::Tree;
@@ -41,27 +41,11 @@ const PARTS: [(&str, bool, &str); 10] = [
     ("adhoc", false, "列で絞り込む"),
 ];
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Route {
-    List,
-    Create,
-    Update(PyInt),
-    Delete(PyInt),
-}
+/// 道の振り分け（表の 4 つの口。crate::routes::crud）
+pub use crate::routes::Crud as Route;
 
 pub fn route_of(method: &str, path: &str) -> Option<Route> {
-    let rest = path.strip_prefix("/api/masters/formats")?;
-    match (method, rest) {
-        ("GET", "") => Some(Route::List),
-        ("POST", "") => Some(Route::Create),
-        (m @ ("PUT" | "DELETE"), r) => {
-            let id = r.strip_prefix('/')?;
-            // Python の <int:…>（\d+: 全角・アラビア文字などの数字も）。i64 に入らない id は 答えない（製品では 503）（版 3.104.0）
-            let id = crate::pyfmt::path_int(id)?;
-            Some(if m == "PUT" { Route::Update(id) } else { Route::Delete(id) })
-        }
-        _ => None,
-    }
+    crate::routes::crud(method, path, "/api/masters/formats")
 }
 
 type Answer = (u16, Value);
@@ -78,7 +62,7 @@ fn part_ok(v: &Value, list: bool) -> bool {
     }
 }
 
-/// 中身（表）にある部品の名前（display_formats.parts_of。Python の真偽で見る）
+/// 中身（表）にある部品の名前（前の版と同じ真偽で見る）
 fn parts_of(body: &Map<String, Value>) -> Vec<String> {
     let mut out = vec![];
     for (k, list, label) in PARTS {
@@ -123,7 +107,7 @@ fn view(row: &Map<String, Value>) -> Value {
            "parts": parts_of(&body), "body": body})
 }
 
-/// 置き場の行の中身の部品の形が違う理由（版 3.107.0。隔てる。Python の display_formats.row_problem と同じ）: 真の部品が決めた形
+/// 置き場の行の中身の部品の形が違う理由（版 3.107.0。隔てる。前の版と同じ）: 真の部品が決めた形
 /// （並びか表）でない・スライサーの cards が並びでない・列で絞り込むの値が並び・表
 pub fn row_problem(row: &Map<String, Value>) -> Option<String> {
     let t = row.get("中身").and_then(Value::as_str).filter(|t| !t.is_empty()).unwrap_or("{}");
@@ -228,7 +212,7 @@ fn check(rows: &[Value], data: &Map<String, Value>, self_id: Option<&PyInt>) -> 
 
 /// 置き場から行を読んで答える（Lot::formats_route と試験 tests/formats_parity.rs の入口。門番は呼ぶ側）。窓が答えない形は None
 pub fn answer(store: &Store, me: &Value, route: Route, query: &str, body: &[u8], place: &crate::access::Place) -> Option<Answer> {
-    // 一覧は、共有にまだ無ければ Python の読みと同じく最初の版を置いてから読む（版 3.105.0。置けなければ前どおり任せる）
+    // 一覧は、共有にまだ無ければ前の版の読みと同じく最初の版を置いてから読む（版 3.105.0。置けなければ前どおり任せる）
     // i64・u64 に入らない整数のファイルも版 3.108.0 から読む（src/held.rs が桁のまま持ち、書き戻す。前は Place::split_file で任せた）
     if route == Route::List && !store.seed_absent(&[NAME]) {
         return None;
@@ -265,7 +249,7 @@ pub fn answer(store: &Store, me: &Value, route: Route, query: &str, body: &[u8],
     let (parsed, tree): (Value, Tree) =
         if blank { (Value::Null, Tree::Null) } else { (crate::held::body_value(body)?, Tree::parse_bytes(body)?) };
     if truthy(&parsed) && !parsed.is_object() {
-        return None; // 表でない真の本文は Python の例外（窓は答えない）
+        return None; // 表でない真の本文は前の版では例外（窓は答えない）
     }
     if let Route::Delete(id) = &route {
         let base = base_rev(&parsed, query);

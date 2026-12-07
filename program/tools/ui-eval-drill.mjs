@@ -122,12 +122,9 @@ async function reanalysis(p) {
   await p.click('#dashDrill .dd2-node[aria-level="2"] .dd2-kt');
   await p.waitForFunction(() => window.DashDrill._state().sel && !window.DashDrill._state().tabs[0].loading, null, { timeout: 8000 }).catch(() => {}); await sleep(300);
   s = await drillNow(p);
-  const vis = await p.evaluate(() => { const tv = document.querySelector("#dashDrill [data-dd-view=rows]"); if (tv) tv.click(); });
-  void vis; await sleep(200);
   check(`③ 2 段目の節「${top.k} › ${kid.k}」を選ぶと、明細の行がその ${kid.n} 行`, JSON.stringify(s.sel) === JSON.stringify([top.k, kid.k]) && s.cur.rowsTotal === kid.n && s.cur.total === top.n + (s.cur.total - top.n), { sel: s.sel, rows: s.cur.rowsTotal, kid });
   await p.keyboard.press("Escape"); await sleep(300); s = await drillNow(p);
   check("③ Esc で選んだ節を外す（窓は開いたまま）", s.open && !s.sel && s.depth === 0, { sel: s.sel, depth: s.depth });
-  await p.evaluate(() => document.querySelector("#dashDrill [data-dd-view=tree]")?.click());
   // 段を 4 つにして、「この中で分析 ›」を 4 回続ける
   for (const c of want.slice(2)) { await p.click(`#dashDrill .dd2-f[data-dnd-col="${c}"] .dd2-fadd`); await waitIdle(p); }
   s = await drillNow(p);
@@ -382,7 +379,7 @@ try {
     check(`⑤ 一覧で開く: 仕掛の一覧の件数 ${listed.count}＝明細 ${T.hold}・帯「明細（一時の絞り）」`, listed.count === T.hold && /一時の絞り/.test(listed.band), listed);
     const bandOk = await p.evaluate(() => { const b = document.querySelector("#llDrillBand"); const r = b.getBoundingClientRect(); return [...b.children].every((x) => { const q = x.getBoundingClientRect(); return q.right <= r.right + 1 && q.left >= r.left - 1; }) && r.right <= innerWidth; });
     check("⑧ 一覧の帯が画面に収まる", bandOk, bandOk);
-    // 版 3.145.0（採点「画面の JS の作り」2026-12-js の first_fixes 7）: 帯の「ダッシュボードへ戻る」は app.js の口 TPA.app.showScreen で移る。
+    // 版 3.145.0（採点「画面の JS の作り」（program/docs/SCORING_RECORDS.md の行）の first_fixes 7）: 帯の「ダッシュボードへ戻る」は app.js の口 TPA.app.showScreen で移る。
     // 前は window.showScreen を確かめてから呼んだので、app.js を包んで口を付け忘れると、押しても黙って移らなかった
     const back = await p.evaluate(() => TPA.app.state.screen);
     await p.click("[data-ll-drback]"); await waitDash(p).catch(() => {}); await sleep(300);   // 移らないときは下の NG で言う

@@ -1,12 +1,12 @@
-//! 画面（GET /）を窓が描く（版 3.85.0。Python の 前の版の system の index と 前の版の web の小さな型を写した物）。
-//! Python が答えなくても、画面の HTML は窓が出す（最初の画面が尋ねる /api/config・/api/dashboard/sources も窓。lot.rs）。
+//! 画面（GET /）を窓が描く（版 3.85.0。前の版と同じ HTML）。
+//! 画面の HTML は窓が出す（最初の画面が尋ねる /api/config・/api/dashboard/sources も窓。lot.rs）。
 //!
-//! 決まりは Python と同じ（評価関数: tests/page_parity.rs ← 焼いた表 desktop/tests/baked（前の版の答え合わせ役 settings） の reads）:
+//! 決まりは前の版と同じ（評価関数: tests/page_parity.rs ← 焼いた表 desktop/tests/baked（前の版の答え合わせ役 settings） の reads）:
 //! - 型（app/templates/index.html）は {{ 式 }} だけ（式: 名前・名前.名前・url_for('static', filename='…')・字と数）と |tojson・|safe。
 //!   {% %}・{# #}・知らない式・知らないフィルタは描かずに 答えない（製品では 503）（None）。値は & < > " ' を逃がす。最後の改行 1 つは出さない
 //! - |tojson は web.dumps（鍵を並べる・日本語は \u・区切り ", " ": "）のあと < > & ' を \u003c などに替えた字
 //! - build は app_build.fingerprint（版＋app/ の下の .py .html .js .css .json の名前・大きさ・mtime_ns の sha1 の頭 12 字）。
-//!   窓は ?v= の付いたファイルを長く覚えるので、Python と 1 字も違えない。プログラムの置き場ごとに 1 度だけ数える（Python も起動のときに 1 度）
+//!   窓は ?v= の付いたファイルを長く覚えるので、app_build.fingerprint と 1 字も違えない。プログラムの置き場ごとに 1 度だけ数える
 //! - csp_nonce は暗号の乱数（secrets.token_urlsafe(16) と同じ 16 バイト・base64url・詰め字なし）。CSP の見出しは web.csp と同じ字
 
 use crate::bundle::Py;
@@ -110,7 +110,7 @@ fn is_ident(s: &str) -> bool {
     cs.next().is_some_and(|c| c == '_' || c.is_ascii_alphabetic()) && cs.all(|c| c == '_' || c.is_ascii_alphanumeric())
 }
 
-/// Python の字の値（'…' か "…"。逃がしの無い物だけ）
+/// 型の字の値（'…' か "…"。逃がしの無い物だけ）
 fn str_lit(s: &str) -> Option<String> {
     let q = s.chars().next()?;
     if (q != '\'' && q != '"') || s.len() < 2 || !s.ends_with(q) {
@@ -141,7 +141,7 @@ fn parse_expr(e: &str) -> Option<Expr> {
         return Some(Expr::Static(Box::new(parse_expr(v)?)));
     }
     let names: Vec<String> = e.split('.').map(|x| x.trim().to_string()).collect();
-    // url_for を呼ばずに名前だけ書くと Python は関数の repr を出す（窓は描かない）
+    // url_for を呼ばずに名前だけ書くと前の版は関数の repr を出す（窓は描かない）
     names.iter().all(|n| is_ident(n) && !["None", "True", "False", "url_for"].contains(&n.as_str())).then_some(Expr::Path(names))
 }
 
@@ -176,7 +176,7 @@ impl Template {
         Some(Template { parts })
     }
 
-    /// 描く。名前は ctx の値（無ければ空の字＝_Undefined）。窓が Python と同じ字にできない値（表を字にする など）は None
+    /// 描く。名前は ctx の値（無ければ空の字＝_Undefined）。窓が前の版と同じ字にできない値（表を字にする など）は None
     pub fn render(&self, ctx: &Map<String, Value>, build: &str) -> Option<String> {
         let mut out = String::new();
         for p in &self.parts {
@@ -185,7 +185,7 @@ impl Template {
                 Part::Tag(e, j, s) => {
                     let (v, safe) = eval(e, ctx, build)?;
                     match v {
-                        None if *j => return None, // _Undefined を JSON にできない（Python は落ちる）
+                        None if *j => return None, // _Undefined を JSON にできない（前の版は止まる）
                         None => {}
                         Some(v) if *j => out.push_str(&tojson(&v)),
                         Some(v) => {

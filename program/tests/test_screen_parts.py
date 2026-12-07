@@ -336,6 +336,7 @@ class Parts(unittest.TestCase):
                 self.assertEqual(src.count(old), 1, old)
                 (Path(d) / name).write_text(src.replace(old, new, 1), encoding="utf-8")
                 env["TPA_PARTS_JS"] = d
+                env["TPA_PARTS_FIRST"] = "1"   # 変異は落ちることだけを見る: 最初に違った組で止める（版 3.147.0）
             return subprocess.run(["node", str(TOOLS / "parts-check.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=600,
                                   env=env, check=False)
 

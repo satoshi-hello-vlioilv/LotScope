@@ -1,5 +1,5 @@
 //! 窓が答えない道の型（版 3.112.0。採点の指摘 8。版 3.119.0〈段 ⑤〉から製品ではどれも窓の言葉の 503 window_unanswered）: Flask の全部の道の型
-//! （方法 × 道。前の版の Python の create_app の道の一覧。焼いた表 tests/baked/settings.bundle.json の routes）を、main.rs の native と同じ順
+//! （方法 × 道。前の版の道の一覧。焼いた表 tests/baked/settings.bundle.json の routes）を、main.rs の native と同じ順
 //! （画面・心拍・権限・データ元の並び・handle_body）で当てる。当てる場面は束の焼いた表の全部の場面と、配った設定の事例の表 appsettings_cases.json
 //! の全件（名前は「表: 事例の名前」）。窓が答えない型が許す並び（下の ALLOW: 理由・場面・型）に入っているか、項目が 1 度は当たるか、
 //! 当たりの数（場面 × 型）が TOTAL と同じか（増えても減っても落とす）を見る。事例の表の bundle が err の件（置き場が決まらない fail-closed）は
@@ -7,8 +7,8 @@
 
 mod common;
 
-use da_core::bundle::{Builder, Env};
-use da_core::lot::Lot;
+use lotscope_core::bundle::{Builder, Env};
+use lotscope_core::lot::Lot;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -16,7 +16,7 @@ use std::sync::{mpsc, Arc};
 use std::time::Duration;
 
 /// 道の型 → 当てる見本の道（版 3.144.0 から道の表〈src/routes.rs〉の 1 か所。前はここに写しを持っていた）
-use da_core::routes::sample;
+use lotscope_core::routes::sample;
 
 fn query_for(path: &str) -> &'static str {
     if path.starts_with("/api/worklog") && !path.ends_with("files") {
@@ -107,10 +107,12 @@ fn only_the_listed_route_types_go_unanswered() {
     let table = common::json_keep(include_bytes!("../../program/tests/fixtures/appsettings_cases.json")).unwrap();
     // 許す並び（前の版の予算の routerForward）: 道の表（src/routes.rs）で窓が答えない（Layer::Gone）と書いた行と、その理由（版 3.144.0 から
     // 表の 1 か所。前はここに写しを持っていた）。どの場面でも答えない
-    let allow_v: Vec<Value> = da_core::routes::ROUTES
+    let allow_v: Vec<Value> = lotscope_core::routes::ROUTES
         .iter()
         .filter_map(|d| match d.layer {
-            da_core::routes::Layer::Gone(why) => Some(json!({"why": why, "scenes": ".", "routes": [format!("{} {}", d.method, d.rule)]})),
+            lotscope_core::routes::Layer::Gone(why) => {
+                Some(json!({"why": why, "scenes": ".", "routes": [format!("{} {}", d.method, d.rule)]}))
+            }
             _ => None,
         })
         .collect();

@@ -1,9 +1,8 @@
-//! 品質異常を品質データ（SQLite）から引く。Python 版（前の版の lot_list）と**同じ答え**を作る。
+//! 品質異常を品質データ（SQLite）から引く。前の版と**同じ答え**を作る。
 //!
-//! 絞り込み・並べ替え・ページ・まとめ（ロット番号）・日付の列・0 件の手がかりの決まりは Python 版の写し。SQL の文も同じ物を作り、
-//! SQL の中の CStr・Val・ToDate・Nz は Rust の関数（pyfmt）として SQLite に入れる（Python 版は行×列の回数だけ Python の関数を
-//! 呼ぶので、検索・0 件の手がかりが遅かった。DESKTOP_MIGRATION_DESIGN.md §7.1）。
-//! 答えが同じことは desktop/tests/lotlist_parity.rs が Python の答え（焼いた表 desktop/tests/baked（前の版の答え合わせ役 lotlist））と比べて確かめる。
+//! 絞り込み・並べ替え・ページ・まとめ（ロット番号）・日付の列・0 件の手がかりの決まりは前の版と同じ。SQL の文も同じ物を作り、
+//! SQL の中の CStr・Val・ToDate・Nz は Rust の関数（pyfmt）として SQLite に入れる。
+//! 答えが同じことは desktop/tests/lotlist_parity.rs が焼いた表（desktop/tests/baked）と比べて確かめる。
 
 use crate::formula::{self, Tables};
 use crate::pyfmt::{self, Py};
@@ -19,7 +18,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
 const MAX_FILTERS: usize = 20;
-/// 色付け（条件付き書式）の組の数・1 回に渡す値の数の上限（Python の MAX_MARKS・MARK_VARS と同じ）
+/// 色付け（条件付き書式）の組の数・1 回に渡す値の数の上限（前の版と同じ値）
 const MAX_MARKS: usize = 8;
 const MARK_VARS: usize = 30000;
 const MAX_SORTS: usize = 4;
@@ -27,10 +26,10 @@ const PAGE_SIZE_MAX: i64 = 5000;
 pub const PAGE_SIZE_DEFAULT: i64 = 500;
 const DATE_SAMPLE: usize = 60;
 const DATE_RATIO: f64 = 0.8;
-/// 表の候補（設定の表が無いとき。Python の lot_list.TABLE_CANDIDATES・work_log.TABLE_CANDIDATES・data_sources.TABLE_CANDIDATES）
+/// 表の候補（設定の表が無いとき。品質・作業実績・データ元。前の版と同じ並び）
 pub const TABLE_CANDIDATES: &[&str] = &["仕掛", "品質情報", "品質", "保留"];
 pub const WORK_TABLES: &[&str] = &["実績", "作業実績"];
-/// データ元の「ロット番号の列」を「なし」にした印（Python の lot_list.LOT_NONE）
+/// データ元の「ロット番号の列」を「なし」にした印（前の版と同じ字）
 pub const LOT_NONE: &str = "-";
 
 /// どの元を引くか（版 3.60.0。品質だけでなく作業実績・データ元も同じ部品で引く）
@@ -43,7 +42,7 @@ pub struct Opts {
     pub page_size: i64,
     /// データ元の「ロット番号の列」（None・"" は自動・"-" は無い・列名はその列）
     pub lot_col: Option<String>,
-    /// 品質データか（表が 1 つも無いときの言葉。Python は候補が品質の物かで言い分ける）
+    /// 品質データか（表が 1 つも無いときの言葉。候補が品質の物かで言い分ける）
     pub quality: bool,
 }
 
@@ -86,19 +85,19 @@ const ALLOWED_OPS: &[&str] = &[
     "within_years",
     // スライサー: 選んだ値のどれか（slice_key で比べる。空欄も選べる）
     "in",
-    // スライサーの計算列: 式が使う列（columns）の値の組のどれか（Python の tuple_in と同じ）
+    // スライサーの計算列: 式が使う列（columns）の値の組のどれか
     "tuple_in",
-    // タイムライン: 日付と読める値が、その間（両端を含む）にある行（Python の date_range と同じ）
+    // タイムライン: 日付と読める値が、その間（両端を含む）にある行
     "date_range",
     // 明細（版 3.126.0）: ダッシュボードの数の元の行（行の番号の並び）だけ。一覧で開く一時の絞りで、覚えに書かない
     "rowid_in",
 ];
 /// 明細の一時の絞りで渡せる行の番号の数
 const MAX_ROWIDS: usize = 50_000;
-/// スライサーで一度に選べる値の数・並べる値の数（Python の MAX_IN_VALUES・MAX_SLICER_VALUES と同じ）
+/// スライサーで一度に選べる値の数・並べる値の数（前の版と同じ値）
 const MAX_IN_VALUES: usize = 1000;
 const MAX_SLICER_VALUES: usize = 1000;
-/// 計算列のスライサー: 式が使う列の数の上限・値の組を並べる数（Python の MAX_TUPLE_COLUMNS・MAX_COMBOS と同じ）
+/// 計算列のスライサー: 式が使う列の数の上限・値の組を並べる数（前の版と同じ値）
 const MAX_TUPLE_COLUMNS: usize = 4;
 const MAX_COMBOS: usize = 5000;
 const ROWID_NAMES: &[&str] = &["rowid", "_rowid_", "oid"];
@@ -141,7 +140,7 @@ impl Args {
     }
 }
 
-/// 問い合わせ文字を読む（+ は空白・%xx は戻す。同じ名前は最初の物＝Python の request.args.get と同じ）。
+/// 問い合わせ文字を読む（+ は空白・%xx は戻す。同じ名前は最初の物。前の版と同じ）。
 pub fn parse_query(q: &str) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
     for part in q.split('&').filter(|p| !p.is_empty()) {
@@ -178,7 +177,7 @@ fn unquote(s: &str) -> String {
 }
 
 /// 識別子を [ ] で括る。
-/// 識別子を " " で括る（Python の sqlite_ro.qi と同じ。版 3.52.1: [ ] は中の ] を逃がせず、列名に ] がある表を開けなかった）
+/// 識別子を " " で括る（版 3.52.1: [ ] は中の ] を逃がせず、列名に ] がある表を開けなかった）
 pub fn qi(name: &str) -> String {
     format!("\"{}\"", name.replace('"', "\"\""))
 }
@@ -193,7 +192,7 @@ pub fn py_of(v: ValueRef<'_>) -> Py<'_> {
     }
 }
 
-/// 一覧の答えに入れる値（Python の _json_value と同じ。バイナリは大きさだけ）。
+/// 一覧の答えに入れる値（バイナリは大きさだけ。前の版と同じ）。
 fn json_of(v: ValueRef<'_>) -> Value {
     match v {
         ValueRef::Null => Value::Null,
@@ -204,7 +203,7 @@ fn json_of(v: ValueRef<'_>) -> Value {
     }
 }
 
-/// 読み取り専用で開き、Access 風の関数を入れる（Python の sqlite_ro.connect_ro と同じ）。
+/// 読み取り専用で開き、Access 風の関数を入れる。
 pub fn connect_ro(path: &Path) -> Result<Connection, String> {
     let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
     let c = Connection::open_with_flags(path, flags).map_err(|e| match path.try_exists() {
@@ -229,7 +228,7 @@ pub fn connect_ro(path: &Path) -> Result<Connection, String> {
     Ok(c)
 }
 
-/// 並べ替えの鍵（Python の sqlite_ro.sort_key と同じ）: 空欄（NULL・空白だけ）は NULL、数と数に読める字は数、
+/// 並べ替えの鍵（前の版と同じ）: 空欄（NULL・空白だけ）は NULL、数と数に読める字は数、
 /// ほかは前後の空白を除いた字。一覧の「並び・まとめ」で同じ値と見る物を、並べ替えでも隣へ寄せる。
 pub fn sort_key(v: &Py) -> SqlValue {
     match v {
@@ -316,7 +315,7 @@ pub fn lot_column(cs: &[String], over: Option<&str>) -> String {
     cs.iter().find(|c| c.contains("ロット") || c.contains("ﾛｯﾄ")).cloned().unwrap_or_default()
 }
 
-/// Python の真偽（JSON の値）。
+/// JSON の値の真偽（null・false・0・空の字・空の並び・空の組は偽。Python の真偽の決まり）。
 pub fn json_truthy(v: &Value) -> bool {
     match v {
         Value::Null => false,
@@ -328,7 +327,7 @@ pub fn json_truthy(v: &Value) -> bool {
     }
 }
 
-/// Python の str(JSON から読んだ値)。
+/// JSON から読んだ値の字（Python の str() の書式。字はそのまま・ほかは repr）。
 pub fn json_str(v: &Value) -> String {
     match v {
         Value::String(s) => s.clone(),
@@ -353,7 +352,7 @@ fn json_repr(v: &Value) -> String {
     }
 }
 
-/// it.get(key) or 既定 を str にして strip（Python の str(it.get(k) or d).strip()）。
+/// it.get(key) or 既定 を str にして strip（偽の値は既定。前の版と同じ読み方）。
 fn field(it: &Map<String, Value>, key: &str, default: &str) -> String {
     match it.get(key) {
         Some(v) if json_truthy(v) => pyfmt::strip(&json_str(v)).to_string(),
@@ -376,7 +375,7 @@ fn safe_filters(text: &str, cs: &[String]) -> Vec<Filter> {
     safe_filters_calc(text, cs, &[])
 }
 
-/// calc … 計算列の名前（条件に使える。式は build_filter_where の exprs で渡す。Python の safe_filters(text, cs, calc)）
+/// calc … 計算列の名前（条件に使える。式は build_filter_where の exprs で渡す）
 pub fn safe_filters_calc(text: &str, cs: &[String], calc: &[String]) -> Vec<Filter> {
     if text.is_empty() {
         return vec![];
@@ -385,7 +384,7 @@ pub fn safe_filters_calc(text: &str, cs: &[String], calc: &[String]) -> Vec<Filt
     filters_of(&items, cs, calc)
 }
 
-/// 条件の並び（JSON の配列）→ 使える条件だけ（Python の safe_filters に並びを渡したときと同じ）。
+/// 条件の並び（JSON の配列）→ 使える条件だけ（前の版と同じ）。
 fn filters_of(items: &[Value], cs: &[String], calc: &[String]) -> Vec<Filter> {
     let mut out = vec![];
     for it in items.iter().take(MAX_FILTERS) {
@@ -411,7 +410,7 @@ fn filters_of(items: &[Value], cs: &[String], calc: &[String]) -> Vec<Filter> {
 }
 
 /// 色付け（条件付き書式）の組の並び → [条件の並び または None]。組の中に、無い列・使えない比べ方の条件が 1 つでもあれば
-/// None（当てない。外して当てると、広く当たってしまう）。Python の safe_marks と同じ。
+/// None（当てない。外して当てると、広く当たってしまう）。前の版と同じ。
 fn safe_marks(text: &str, cs: &[String]) -> Vec<Option<Vec<Filter>>> {
     if text.is_empty() {
         return vec![];
@@ -442,7 +441,7 @@ fn sql_of_json(v: &Value) -> SqlValue {
 }
 
 /// 色付け: ページの行（{列: 値}）が、どの組に当たるか。→ 組ごとに当たった行の位置（0 から）の並び。
-/// 判定は絞り込みと同じ式（build_filter_where）を、その行の値だけを並べた表（VALUES）に当てる（Python の mark_rows と同じ）。
+/// 判定は絞り込みと同じ式（build_filter_where）を、その行の値だけを並べた表（VALUES）に当てる。
 fn mark_rows(c: &Connection, marks: &[Option<Vec<Filter>>], rows: &[Value], today: NaiveDate) -> Result<Vec<Vec<i64>>, String> {
     let mut out: Vec<Vec<i64>> = vec![vec![]; marks.len()];
     let mut live = vec![];
@@ -490,7 +489,7 @@ fn mark_rows(c: &Connection, marks: &[Option<Vec<Filter>>], rows: &[Value], toda
     Ok(out)
 }
 
-/// 色付け: 絞り込んだ全件のうち、組ごとに当たる行の数（当てない組は None。Python の mark_counts と同じ）。
+/// 色付け: 絞り込んだ全件のうち、組ごとに当たる行の数（当てない組は None）。
 fn mark_counts(
     c: &Connection,
     t: &str,
@@ -518,7 +517,7 @@ fn mark_counts(
     Ok(out)
 }
 
-/// 計算列のスライサーが渡す列の並び → 実在する列だけ（1〜4 列・重ならない）。合わなければ空（Python の tuple_columns と同じ）。
+/// 計算列のスライサーが渡す列の並び → 実在する列だけ（1〜4 列・重ならない）。合わなければ空。
 fn tuple_columns(v: Option<&Value>, cs: &[String]) -> Vec<String> {
     let Some(Value::Array(items)) = v else { return vec![] };
     if items.is_empty() || items.len() > MAX_TUPLE_COLUMNS {
@@ -533,7 +532,7 @@ fn tuple_columns(v: Option<&Value>, cs: &[String]) -> Vec<String> {
     }
 }
 
-/// tuple_in の値（[[値, …], …] の JSON）→ 組の並び（長さ n の組だけ・数か字か null だけ。Python の tuple_values と同じ）。
+/// tuple_in の値（[[値, …], …] の JSON）→ 組の並び（長さ n の組だけ・数か字か null だけ）。
 fn tuple_values(value: &str, n: usize) -> Vec<Vec<SqlValue>> {
     let Ok(Value::Array(items)) = serde_json::from_str::<Value>(value) else { return vec![] };
     let one = |x: &Value| -> Option<SqlValue> {
@@ -554,7 +553,7 @@ fn tuple_values(value: &str, n: usize) -> Vec<Vec<SqlValue>> {
         .collect()
 }
 
-/// スライサーで値をまとめる形: 日付だけ・年月・年。ほかは ""（Python の slice_key_kind と同じ）。
+/// スライサーで値をまとめる形: 日付だけ・年月・年。ほかは ""。
 fn slice_key_kind(v: &str) -> String {
     let k = sort_key_kind(v);
     if ["date", "month", "year"].contains(&k.as_str()) {
@@ -564,7 +563,7 @@ fn slice_key_kind(v: &str) -> String {
     }
 }
 
-/// 空欄の決まり（Python の lot_list.BLANK_CHARS・trimmed。版 3.51.1）: 前後の空白（半角・全角・タブ・改行）を除いて空なら空欄。
+/// 空欄の決まり（版 3.51.1。前の版と同じ）: 前後の空白（半角・全角・タブ・改行）を除いて空なら空欄。
 /// 集計の段・スライサーの値・条件（値を選ぶ・空欄・空欄以外・＝・≠）で同じ決まり（版 3.61.0 まで窓の一覧だけ空白を除かずに比べていた）
 const BLANK_CHARS: &str = "' ' || char(9, 10, 13, 12288)";
 
@@ -573,7 +572,7 @@ pub fn trimmed(q: &str) -> String {
     format!("TRIM(CStr({q}), {BLANK_CHARS})")
 }
 
-/// スライサーの値（見えている値）の式（Python の slice_key と同じ）。前後の空白を除き、空は NULL。expr … 列の代わりの式（計算列）
+/// スライサーの値（見えている値）の式。前後の空白を除き、空は NULL。expr … 列の代わりの式（計算列）
 fn slice_key(col: &str, key: &str, expr: Option<&String>) -> String {
     let q = expr.cloned().unwrap_or_else(|| qi(col));
     let plain = format!("NULLIF({}, '')", trimmed(&q));
@@ -586,7 +585,7 @@ fn slice_key(col: &str, key: &str, expr: Option<&String>) -> String {
     format!("COALESCE({head}, {plain})")
 }
 
-/// in の値（JSON 配列の文字）→ 字の並び。読めなければ空（Python の in_values と同じ）。
+/// in の値（JSON 配列の文字）→ 字の並び。読めなければ空。
 fn in_values(value: &str) -> Vec<String> {
     match serde_json::from_str::<Value>(value) {
         Ok(Value::Array(items)) => items.iter().filter_map(|x| x.as_str().map(str::to_string)).take(MAX_IN_VALUES).collect(),
@@ -594,7 +593,7 @@ fn in_values(value: &str) -> Vec<String> {
     }
 }
 
-/// date_range の値（"YYYY-MM-DD..YYYY-MM-DD"。片側は空でもよい）→ (始め, 終わり)。読めない側は None（Python の date_range と同じ）。
+/// date_range の値（"YYYY-MM-DD..YYYY-MM-DD"。片側は空でもよい）→ (始め, 終わり)。読めない側は None。
 fn date_range(value: &str) -> (Option<String>, Option<String>) {
     let one = |x: &str| -> Option<String> {
         let x = x.trim();
@@ -617,7 +616,7 @@ fn relative_unit(op: &str) -> Option<&'static str> {
     }
 }
 
-/// 「今日から N 単位前」の日付（Python の cutoff_date と同じ。N は 0 以上の整数、読めなければ 0）。
+/// 「今日から N 単位前」の日付（N は 0 以上の整数、読めなければ 0）。
 pub fn cutoff_date(op: &str, value: &str, today: NaiveDate) -> Result<String, String> {
     let n: i64 = match pyfmt::py_float(value) {
         Err(_) => 0,
@@ -652,7 +651,7 @@ pub fn cutoff_date(op: &str, value: &str, today: NaiveDate) -> Result<String, St
 const LIKE_ESCAPE: &str = "ESCAPE '\\'";
 
 /// 値 → (LIKE の型, * ? を使ったか)。Excel と同じ * ?（全角の ＊ ？ も）。~ の後ろの * ? ~ はその字そのもの。
-/// mode: contains・starts・ends・exact（Python の lot_list.like_pattern と同じ）
+/// mode: contains・starts・ends・exact（前の版と同じ型）
 pub fn like_pattern(value: &str, mode: &str) -> (String, bool) {
     let chars: Vec<char> = value.chars().collect();
     let (mut out, mut wild, mut i) = (String::new(), false, 0);
@@ -688,7 +687,7 @@ pub fn like_pattern(value: &str, mode: &str) -> (String, bool) {
     (p, wild)
 }
 
-/// * ? を使っていない値の、~ を外した字（「A~*B」→「A*B」。Python の lot_list.unescape_wild と同じ）
+/// * ? を使っていない値の、~ を外した字（「A~*B」→「A*B」）
 fn unescape_wild(value: &str) -> String {
     let chars: Vec<char> = value.chars().collect();
     let (mut out, mut i) = (String::new(), 0);
@@ -721,7 +720,7 @@ fn build_filter_where(filters: &[Filter], today: NaiveDate, exprs: &Exprs) -> Re
                 });
             }
             "contains" | "not_contains" | "starts" | "not_starts" | "ends" | "not_ends" => {
-                // 字を比べる（* ? を使える）。否定は空欄も当たる（Python の LIKE_OPS と同じ）
+                // 字を比べる（* ? を使える）。否定は空欄も当たる（前の版と同じ）
                 let mode = if op.ends_with("contains") {
                     "contains"
                 } else if op.ends_with("starts") {
@@ -737,7 +736,7 @@ fn build_filter_where(filters: &[Filter], today: NaiveDate, exprs: &Exprs) -> Re
                 params.push(text(like_pattern(value, mode).0));
             }
             "eq" | "neq" => {
-                // 前後の空白は除いて比べる（集計の段と同じ値。空なら空欄と同じ）。* ? があれば全体を型で（Python と同じ）
+                // 前後の空白は除いて比べる（集計の段と同じ値。空なら空欄と同じ）。* ? があれば全体を型で（前の版と同じ）
                 let (pat, wild) = like_pattern(value, "exact");
                 let not = if op == "neq" { "NOT " } else { "" };
                 if wild {
@@ -812,7 +811,7 @@ fn build_filter_where(filters: &[Filter], today: NaiveDate, exprs: &Exprs) -> Re
     Ok((parts, params))
 }
 
-/// 全列の検索の式（Python の lot_list の検索と同じ当たり方）: 表の全列のどれかに語を含む行。検索の索引を使えれば索引で引く（版 3.66.0。
+/// 全列の検索の式（前の版と同じ当たり方）: 表の全列のどれかに語を含む行。検索の索引を使えれば索引で引く（版 3.66.0。
 /// src/search_index.rs。答えは同じ・速さだけ違う）、使えなければ全列に CStr LIKE
 pub fn search_part(c: &Connection, table: &str, cs: &[String], q: &str) -> (String, Vec<SqlValue>) {
     let (pat, wild) = like_pattern(q, "contains");
@@ -825,7 +824,7 @@ pub fn search_part(c: &Connection, table: &str, cs: &[String], q: &str) -> (Stri
     )
 }
 
-/// 一覧・スライサー・集計に共通の絞り込み（検索＋条件）→ (WHERE の式の並び, 値の並び)（Python の lot_list.search_filter_where と同じ）。
+/// 一覧・スライサー・集計に共通の絞り込み（検索＋条件）→ (WHERE の式の並び, 値の並び)。
 /// exprs … 計算列の名前 → SQL の式（条件に使える。検索は表の列だけ＝一覧と同じ）
 /// c・table … 検索の索引を引く接続と表（src/search_index.rs）
 #[allow(clippy::too_many_arguments)]
@@ -852,7 +851,7 @@ pub fn search_filter_where(
     Ok((parts, params))
 }
 
-/// 並べ替え1つ（列・向き・鍵の形）。鍵の形は画面が列の書式から決める（Python の lot_list.sort_key_kind と同じ）。
+/// 並べ替え1つ（列・向き・鍵の形）。鍵の形は画面が列の書式から決める。
 pub type Sort = (String, &'static str, String);
 
 /// 鍵の形: date・month・year・round:N（N は 0〜10）。分からなければ ""（そのままの値）。
@@ -889,7 +888,7 @@ fn safe_sorts(text: &str, cs: &[String]) -> Vec<Sort> {
     out
 }
 
-/// 並べ替えに使う式（Python の lot_list.order_key と同じ）。ふだんは SortKey（ロット番号の列は大小を同じに）。
+/// 並べ替えに使う式（前の版と同じ並び）。ふだんは SortKey（ロット番号の列は大小を同じに）。
 /// 日付だけ・年月・年で見せる列は ToDate の頭（読めない値はその後ろで SortKey）、小数 N 桁で見せる列は丸めた数。
 fn order_key(col: &str, lot: &str, key: &str, expr: Option<&String>) -> Vec<String> {
     let q = expr.cloned().unwrap_or_else(|| qi(col));
@@ -911,7 +910,7 @@ fn order_key(col: &str, lot: &str, key: &str, expr: Option<&String>) -> Vec<Stri
 /// 計算列の名前 → SQL の式（formula::register）
 pub type Exprs = HashMap<String, String>;
 
-/// [(列, 向き, 鍵の形)] → ORDER BY の後ろ（Python の lot_list.order_sql と同じ）。exprs … 計算列の名前 → SQL の式
+/// [(列, 向き, 鍵の形)] → ORDER BY の後ろ。exprs … 計算列の名前 → SQL の式
 fn order_sql(order: &[Sort], lot: &str, exprs: &Exprs) -> String {
     order
         .iter()
@@ -936,12 +935,6 @@ pub(crate) fn rowid_name(c: &Connection, t: &str, raw_cs: &[String]) -> Option<&
         return c.prepare(&format!("SELECT {name} FROM {} LIMIT 0", qi(t))).ok().map(|_| *name);
     }
     None
-}
-
-/// まとめた並びの SQL（Python の grouped_sql と同じ文）。最後の ? はページ。
-#[allow(clippy::too_many_arguments)]
-pub fn grouped_sql(t: &str, raw_cs: &[String], lot: &str, wh: &str, order: &[Sort], size: i64, rid: Option<&str>, exprs: &Exprs) -> String {
-    grouped_sql_by(t, raw_cs, &lot_key(lot), &[], lot, wh, order, size, rid, exprs)
 }
 
 /// まとめた並びの SQL（鍵の式 key と、並べ替えの前に置く式 lead を選べる形。作業実績の「作業でまとめる」）
@@ -1039,7 +1032,7 @@ pub fn date_columns(c: &Connection, t: &str, cs: &[String]) -> Result<Vec<String
 
 type DateKey = (String, u128, String, Vec<String>);
 
-/// 写しは世代ごとに別のファイルなので、(ファイル, 更新時刻, 表, 列) が同じなら前の答えを使う（Python と同じ）。
+/// 写しは世代ごとに別のファイルなので、(ファイル, 更新時刻, 表, 列) が同じなら前の答えを使う（前の版と同じ）。
 fn date_columns_cached(path: &Path, c: &Connection, t: &str, cs: &[String]) -> Result<Vec<String>, String> {
     static CACHE: OnceLock<Mutex<HashMap<DateKey, Vec<String>>>> = OnceLock::new();
     let mtime = std::fs::metadata(path).and_then(|m| m.modified()).ok().and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok());
@@ -1087,8 +1080,8 @@ fn date_hints(c: &Connection, t: &str, filters: &[Filter], today: NaiveDate) -> 
     Ok(out)
 }
 
-/// 一覧の1ページ（Python の lot_list.query と同じ答え）。default_page_size は設定の件数（引数に page_size が無いとき）。
-/// スライサーに並べる値（重複なし）と、ほかの絞り込みのもとでの件数（Python の lot_list.slicer と同じ）。
+/// 一覧の1ページ（前の版と同じ答え）。default_page_size は設定の件数（引数に page_size が無いとき）。
+/// スライサーに並べる値（重複なし）と、ほかの絞り込みのもとでの件数（前の版と同じ答え）。
 /// 失敗は (状態, 理由)。列が無いときは 400。
 pub fn slicer(path: &Path, a: &Args, column: &str, key: &str, o: &Opts, today: NaiveDate) -> Result<Value, (u16, String)> {
     let t0 = Instant::now();
@@ -1143,7 +1136,7 @@ pub fn slicer(path: &Path, a: &Args, column: &str, key: &str, o: &Opts, today: N
 }
 
 /// 計算列のスライサー: 式が使う列（columns の JSON）の値の組（重複なし・元の型のまま）と、ほかの絞り込みのもとでの件数
-/// （Python の lot_list.slicer_combos と同じ）。画面が組ごとに式を計算してスライサーの値にする。失敗は (状態, 理由)。
+/// （前の版と同じ答え）。画面が組ごとに式を計算してスライサーの値にする。失敗は (状態, 理由)。
 pub fn slicer_combos(path: &Path, a: &Args, columns: &str, o: &Opts, today: NaiveDate) -> Result<Value, (u16, String)> {
     let t0 = Instant::now();
     let down = |e: String| (503, e);
@@ -1200,7 +1193,7 @@ pub fn slicer_combos(path: &Path, a: &Args, columns: &str, o: &Opts, today: Naiv
     )
 }
 
-/// 1 ページ分（Python の lot_list.query と同じ答え）。o … どの元を引くか（表・候補・件数・ロット番号の列）。
+/// 1 ページ分（前の版と同じ答え）。o … どの元を引くか（表・候補・件数・ロット番号の列）。
 /// conv … 計算列の式の conv が引く変換表。grouping … 作業でまとめる係（作業実績の work=1。src/worksum.rs）
 pub fn query(
     path: &Path,
@@ -1212,8 +1205,8 @@ pub fn query(
 ) -> Result<Value, String> {
     let default_page_size = o.page_size;
     let t0 = Instant::now();
-    // page は Python の max(1, int(page))。i64 に入らない頁（Big）は Python では桁のまま持ち、問い合わせで落ちる（下の start・p.push）。
-    // 版 3.104.0 の作った後の採点: 前は i64 の端へ丸めて 200 の空の頁を答えた（Python は 503）
+    // page は max(1, 整数に読んだ page)（読み方は Python の int()）。i64 に入らない頁（Big）は桁のまま持ち、問い合わせで落とす（下の start・p.push。
+    // 前の版と同じ 503）。版 3.104.0 の作った後の採点: 前は i64 の端へ丸めて 200 の空の頁を答えた
     let page: Option<i64> = match a.page.as_deref() {
         None | Some("") => Some(1),
         Some(p) => match pyfmt::py_int(p)? {
@@ -1275,7 +1268,7 @@ pub fn query(
     let order = if order_parts.is_empty() { String::new() } else { format!(" ORDER BY {}", order_sql(&order_parts, &lot, &exprs)) };
     let qt = qi(&t);
     let total = count(&c, &format!("SELECT COUNT(*) FROM {qt}{wh}"), &params)?;
-    // start = (page - 1) * size。i64 を超えると Python の SQL の OFFSET の字が小数に読まれて「datatype mismatch」（503）
+    // start = (page - 1) * size。i64 を超えると「datatype mismatch」（503。前の版と同じ答え。前の版は OFFSET の字が小数に読まれた）
     let start = page.and_then(|p| (p - 1).checked_mul(size));
     let mut out = Map::new();
     let (rows, first, last) = if plan.is_some() || (a.group && !lot.is_empty()) {
@@ -1285,7 +1278,7 @@ pub fn query(
         };
         let sql = grouped_sql_by(&t, &raw_cs, &key, &lead, &lot, &wh, &order_parts, size, rowid_name(&c, &t, &raw_cs), &exprs);
         let mut p = params.clone();
-        // 頁は SQL の引数（Python の sqlite3 は i64 に入らない int を OverflowError で断る）
+        // 頁は SQL の引数（i64 に入らない頁は断る。断る言葉は前の版と同じ）
         p.push(SqlValue::Integer(page.ok_or("Python int too large to convert to SQLite INTEGER")?));
         let (rows, extra) = read_rows(&c, &sql, &p, raw_cs.len())?;
         let groups: Vec<Value> = extra.iter().map(|x| json!([x[0], x[1]])).collect();
@@ -1311,7 +1304,7 @@ pub fn query(
         .map(|r| {
             let mut m = Map::new();
             for (col, v) in raw_cs.iter().zip(r) {
-                m.insert(col.clone(), v); // 同じ名前の列は後ろの値（Python の dict と同じ）
+                m.insert(col.clone(), v); // 同じ名前の列は後ろの値（前の版と同じ）
             }
             Value::Object(m)
         })
@@ -1358,7 +1351,7 @@ mod tests {
 
     #[test]
     fn like_pattern_like_python() {
-        // 事例の表は Python の試験（前の版の試験 test_lot_list_wildcard）と同じ物
+        // 事例の表は前の版の試験と同じ物（program/tests/fixtures/like_cases.json）
         let cases: Value = serde_json::from_str(include_str!("../../program/tests/fixtures/like_cases.json")).unwrap();
         for x in cases["patterns"].as_array().unwrap() {
             let got = like_pattern(x["value"].as_str().unwrap(), x["mode"].as_str().unwrap());

@@ -1,10 +1,10 @@
-//! マスタの書く係（src/master_store.rs）が Python の MasterStore と同じ答えか（版 3.67.0。順 5 の 2 段目 a）。
-//! 前の版の答え合わせ役 masters の手順（SCENARIOS）を Python に当てた答えと、同じ手順を Rust の書く係に当てた答えを、
+//! マスタの書く係（src/master_store.rs）が前の版と同じ答えか（版 3.67.0。順 5 の 2 段目 a）。
+//! 焼いた表（tests/baked/masters.json）の場面の手順を Rust の書く係に当てた答えを、焼いた前の版の答えと、
 //! 1 歩ずつ（答え・断る言葉・状態の番号）と、終わった後のファイル（共有・写し・data/・錠・書きかけの残り）で突き合わせる。
 
 mod common;
 
-use da_core::master_store::{next_id, Config, MasterError, Store, LOCK_FILENAME};
+use lotscope_core::master_store::{next_id, Config, MasterError, Store, LOCK_FILENAME};
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 
@@ -223,7 +223,7 @@ fn files(work: &Path) -> Value {
     Value::Object(out)
 }
 
-/// 「あと約 N 秒」は秒の切り捨てで ±1 ずれることがある（期限の書き方が秒まで）。ずれが 1 なら Python の数にそろえる
+/// 「あと約 N 秒」は秒の切り捨てで ±1 ずれることがある（期限の書き方が秒まで）。ずれが 1 なら焼いた表の数にそろえる
 fn same_remaining(py: &Value, rs: &mut Value) {
     if let (Some(a), Some(b)) = (py["err"]["remaining"].as_i64(), rs["err"]["remaining"].as_i64()) {
         if (a - b).abs() <= 1 && a != b {
@@ -240,7 +240,7 @@ fn same_remaining(py: &Value, rs: &mut Value) {
 }
 
 #[test]
-fn master_writes_match_python() {
+fn master_writes_match_the_baked_answers() {
     let base = common::work("masters-parity");
     // 場面の置き場は窓が場面の宣言（scenario）から作る（setup）ので、焼いた表の宣言には持たない
     let mut bk = common::bake::Bake::open("masters", &base);
@@ -297,7 +297,7 @@ fn append(st: &Store, name: &str) -> Result<i64, MasterError> {
 }
 
 /// 版が端（i64 の最大）なら書かずに理由を付けて断り、ファイルを変えず、錠を残さない（大きな整数・NaN・Infinity は版 3.107.0・3.108.0 から
-/// 持ったまま書き戻す）。版の字（真偽・"1_0"）は Python の int() と同じに読む
+/// 持ったまま書き戻す）。版の字（真偽・"1_0"）は前の版（Python の int()）と同じに読む
 #[test]
 fn numbers_the_window_cannot_keep_are_refused() {
     let work = common::work("masters-numbers");
@@ -350,7 +350,7 @@ fn numbers_the_window_cannot_keep_are_refused() {
 /// 錠の「あと約 n 秒」は、錠を置いた時刻の秒の端数で決まる（版 3.115.0 の PR #115 の CI の直しの再現）。期限は秒まで書き
 /// （master_store::iso）、残りは「期限 − 今」を切って 1 を足す（wait）。錠の長さ 20 秒なら、秒の頭の方で置いた錠は 20、秒の終わりぎわ
 /// （端数＋置いてから断られるまでの時間が 1 秒を超える所）で置いた錠は 19 になる。手元で焼いた表の 20 が CI で 19 になったのはこの形で、
-/// 焼いた表との比べは差 1 までを同じとみなす（bake::diff_tol の WAIT_TOL。Python と比べる所は前から same_remaining）。
+/// 焼いた表との比べは差 1 までを同じとみなす（bake::diff_tol の WAIT_TOL。歩の答えは前から same_remaining でそろえる）。
 /// ここでは、秒の頭の方では必ず 20・秒の終わりぎわでも 19 か 20 のどちらかで、ほかの数にならないことを見る
 /// （TPA_PHASE_TRIES=回数・TPA_PHASE_FRAC=端数 で終わりぎわの回数と端数を変えると、19 の出る割合が見える）
 #[test]
@@ -383,7 +383,7 @@ fn the_seconds_left_on_a_lock_depend_on_the_fraction_of_the_second() {
     assert_eq!(n19 + n20, tries, "19 か 20 のどちらか: {late:?}");
 }
 
-/// 2 つの置き場の Store を同じ糸で使っても、錠の置き場が混ざらない（Python の _where は MasterStore ごと）。
+/// 2 つの置き場の Store を同じ糸で使っても、錠の置き場が混ざらない（錠の置き場は Store ごと。前の版と同じ）。
 /// panic しても錠の置き場と錠は元へ戻る
 #[test]
 fn stores_keep_their_own_lock_place() {
@@ -414,14 +414,14 @@ fn stores_keep_their_own_lock_place() {
     }
 }
 
-/// 窓の SHARED_ALWAYS（共有フォルダがあればいつも共有するマスタ）が Python と同じ
+/// 窓の SHARED_ALWAYS（共有フォルダがあればいつも共有するマスタ）が前の版と同じ（焼いた表 masters.shared）
 #[test]
 fn shared_always_matches_table() {
     let base = common::work("masters-shared");
     let mut bk = common::bake::Bake::open_part("masters", "shared", &base);
     let oracle = bk.table_oracle();
     let py: Vec<String> = oracle[0]["config"]["shared"].as_array().unwrap().iter().map(|x| x.as_str().unwrap().to_string()).collect();
-    let mut rs: Vec<String> = da_core::master_store::SHARED_ALWAYS.iter().map(|s| s.to_string()).collect();
+    let mut rs: Vec<String> = lotscope_core::master_store::SHARED_ALWAYS.iter().map(|s| s.to_string()).collect();
     rs.extend(["equipment_master".to_string(), "roll_master".to_string()]);
     rs.sort();
     rs.dedup();

@@ -1,4 +1,4 @@
-//! 設備グループの道（版 3.94.0）。Python の `前の版の equipgroups` のマスタ管理の 4 本を窓が受ける:
+//! 設備グループの道（版 3.94.0）。マスタ管理の 4 本を窓が受ける（前の版と同じ答え）:
 //!
 //! ```text
 //! GET    /api/masters/equipgroups          … 一覧（表示順・まとめ方ごとの組・選べる設備〈実際に出てくる設備と、どこで見たか・件数〉・
@@ -11,12 +11,12 @@
 //! 決まりは 前の版の equip_groups と master_repository の equip_group_* と同じ（評価関数: tests/equipgroups_write_parity.rs ←
 //! 焼いた表 desktop/tests/baked（前の版の答え合わせ役 equipgroups））。行の書き方は共通の型（src/master_rows.rs）、一覧の形は束と同じ bundle::group_views、
 //! 当てはまる設備は dashboard::members_in、選べる設備は dashboard::equipment_seen（設備の木〈/api/dashboard/equip-tree〉と同じ 1 か所。
-//! データ元の設備はダッシュボードの数え方で数える）。字は Python の `str(v or "")`（0・false は空）、比べ方は normalize_part
+//! データ元の設備はダッシュボードの数え方で数える）。字は `str(v or "")` の形（0・false は空。前の版と同じ）、比べ方は normalize_part
 //! （NFKC・前後の空白を除く・大文字）。ルールの字は json.dumps の既定の区切り（", "・": "）で書く。
 //!
-//! 窓が答えない（製品では 503）形: 空・読めない本文（Python は get_json(force=True) で 400 の HTML）・表でない真の本文のうち Python が
-//! 道の外で落ちる物（直す・消す。500）・値が並び・表（Python の repr）・i64 に入らない数・正規表現のルール（re の言葉と重さの決まりは
-//! Python。置き場の行にあっても任せる）・op が並び・表（unhashable）・表示順が i64 に入らない・置き場の行を窓が同じに読めない
+//! 窓が答えない（製品では 503）形: 空・読めない本文（前の版は get_json(force=True) で 400 の HTML）・表でない真の本文のうち前の版が
+//! 道の外で落ちた物（直す・消す。500）・値が並び・表（repr の字）・i64 に入らない数・正規表現のルール（re の言葉と重さの決まりは
+//! 前の版のまま。置き場の行にあっても任せる）・op が並び・表（unhashable）・表示順が i64 に入らない・置き場の行を窓が同じに読めない
 //! （id・版・値の形・ルールの JSON の字・まとめ方が字でない）・置き場のファイルを窓が同じに読めない・選べる設備を窓が数えられない
 //! （スケジュールの元・束を組めない）・i64 に入らない id・百分率符号の道。
 
@@ -45,7 +45,7 @@ pub enum Route {
     Delete(PyInt),
 }
 
-/// 窓が受ける道か（<int:item_id> は \d+ と int()。Unicode の数字・先頭の 0 も。i64 に入らない id は Python）
+/// 窓が受ける道か（<int:item_id> は \d+ と int()。Unicode の数字・先頭の 0 も。i64 に入らない id は答えない）
 pub fn route_of(method: &str, path: &str) -> Option<Route> {
     let rest = path.strip_prefix("/api/masters/equipgroups")?;
     match (method, rest) {
@@ -77,8 +77,8 @@ fn group_error(m: String) -> Answer {
     (400, json!({"error": m, "kind": "error", "type": "GroupError"}))
 }
 
-// ------------------------------------------------------------------ 値の字（Python の str()）
-/// str(v or "")（偽の値は空。並び・表・i64 に入らない整数は Python の書き方が要るので任せる）
+// ------------------------------------------------------------------ 値の字（str() の形。前の版と同じ字）
+/// str(v or "")（偽の値は空。並び・表・i64 に入らない整数は repr の字が要るので任せる〈答えない〉）
 fn s_or(v: Option<&Value>) -> C<String> {
     match v {
         Some(x) if truthy(x) => {
@@ -95,7 +95,7 @@ fn cut(s: &str, n: usize) -> String {
     s.chars().take(n).collect()
 }
 
-/// shifts.equipment_list（並びの中の 5・true・1.0 は「5」「True」「1.0」）。並び・表・大きな整数の字は Python の repr なので任せる
+/// shifts.equipment_list（並びの中の 5・true・1.0 は「5」「True」「1.0」）。並び・表・大きな整数の字は repr の形なので任せる（答えない）
 fn eq_list(v: Option<&Value>) -> C<Vec<String>> {
     let plain = |x: &Value| !truthy(x) || master_rows::value_plain(x);
     let ok = match v {
@@ -119,7 +119,7 @@ fn rule_ops() -> Vec<String> {
         .collect()
 }
 
-/// clean_rules: [:12] で切ってから、表でない・知らない op・空の値を外し、重ねを除く。正規表現は Python（re の言葉と重さの決まり）
+/// clean_rules: [:12] で切ってから、表でない・知らない op・空の値を外し、重ねを除く。正規表現は書き方・読めるか・重さを確かめる
 fn clean_rules(v: Option<&Value>) -> C<Vec<Rule>> {
     let Some(Value::Array(items)) = v else { return Ok(vec![]) };
     let ops = rule_ops();
@@ -127,7 +127,7 @@ fn clean_rules(v: Option<&Value>) -> C<Vec<Rule>> {
     for r in items.iter().take(MAX_RULES) {
         let Some(o) = r.as_object() else { continue };
         let op = match o.get("op") {
-            Some(Value::Array(_) | Value::Object(_)) => return Err(Bad::Delegate), // unhashable type（Python の TypeError）
+            Some(Value::Array(_) | Value::Object(_)) => return Err(Bad::Delegate), // unhashable type（前の版は TypeError）
             Some(Value::String(op)) if ops.contains(op) => op.clone(),
             _ => continue,
         };
@@ -136,8 +136,8 @@ fn clean_rules(v: Option<&Value>) -> C<Vec<Rule>> {
             continue;
         }
         if op == "regex" {
-            // 書き方（src/equip_regex.rs）→ 読めるか → 重さ（版 3.102.0。前は正規表現を全部 Python に任せた）。Python の re が読めて
-            // 窓が読めない形は Python の言葉で断るので任せる
+            // 書き方（src/equip_regex.rs）→ 読めるか → 重さ（版 3.102.0。前は正規表現を全部任せた）。前の版の re が読めて
+            // 窓が読めない形は前の版の言葉で断るので任せる（答えない）
             let why = crate::equip_regex::why_of(&val);
             if !why.is_empty() {
                 return group(format!("正規表現「{val}」は{why}。"));
@@ -158,7 +158,7 @@ fn clean_rules(v: Option<&Value>) -> C<Vec<Rule>> {
 }
 
 /// 置き場の行のルール（equip_groups.rules_of。束の読み方と同じ bundle::group_rules）→ (ルール, 除く設備)。読めない字は任せる。
-/// 当てていない決まり（読めない・重い・窓で写せない正規表現）も、直すときに黙って消さないよう後ろに残す（版 3.102.0。Python の kept と同じ）
+/// 当てていない決まり（読めない・重い・窓で写せない正規表現）も、直すときに黙って消さないよう後ろに残す（版 3.102.0。前の版と同じ）
 fn rules_of(row: &Map<String, Value>) -> C<(Vec<Rule>, Vec<String>)> {
     let (rules, ex, unapplied) = crate::bundle::group_rules(row).map_err(|_| Bad::Delegate)?;
     let rules = rules
@@ -178,7 +178,7 @@ fn order_text(v: Option<&Value>) -> C<String> {
 }
 
 /// clean_row: 画面から来た値（name・set・equipment・rules・except・order・note）→ マスタの行。partial は直すとき（来た物だけ）。
-/// 設備・ルール・除く設備は 1 組で置き、直すときに一部だけが来たら残りは今の行（old）の値で組む（版 3.94.0 で Python を直した形）
+/// 設備・ルール・除く設備は 1 組で置き、直すときに一部だけが来たら残りは今の行（old）の値で組む（版 3.94.0 で直した形）
 fn clean_row(data: &Map<String, Value>, partial: bool, old: Option<&Map<String, Value>>) -> C<Map<String, Value>> {
     let came = |k: &str| !partial || data.contains_key(k);
     let mut out = Map::new();
@@ -253,17 +253,17 @@ fn check_unique(rows: &[Value], data: &Map<String, Value>, self_id: Option<&PyIn
 }
 
 // ------------------------------------------------------------------ 読む
-/// 置き場の行（窓が Python と同じに読める物だけ）: id・版・値の形（rows_plain）・一覧の形（bundle::group_views。正規表現のルール・
-/// 読めない JSON の字・i64 に入らない表示順は任せる）・まとめ方は字（Python は字でないまとめ方を値のまま組に分ける）
+/// 置き場の行（窓が前の版と同じに読める物だけ）: id・版・値の形（rows_plain）・一覧の形（bundle::group_views。正規表現のルール・
+/// 読めない JSON の字・i64 に入らない表示順は任せる）・まとめ方は字（前の版は字でないまとめ方を値のまま組に分けた）
 fn read(place: &Place) -> Option<Read> {
     // i64・u64 に入らない整数のファイルも版 3.108.0 から読む（src/held.rs が桁のまま持つ。前は Place::split_file で任せた）
-    // 種はまかずに読む（Python が読む歩でだけ道ごとの seed で置く。版 3.105.0 から Place::rows は読むときに置くので rows_peek）
+    // 種はまかずに読む（種は一覧の歩でだけ道ごとの seed で置く。版 3.105.0 から Place::rows は読むときに置くので rows_peek）
     let mut rows = place.rows_peek(NAME).ok()?;
     master_rows::normalize_all(&mut rows, &SPEC);
     // 読めない行（id・版・名称の型・ルールの NaN・数のまとめ方）は版 3.107.0 から隔てる（前は任せた）。i64 に入らない数の値は版 3.108.0 から桁のまま
     let iso = crate::row_check::check(NAME, &rows, &FIELDS);
     let good: Vec<Value> = crate::row_check::good(NAME, &rows, &iso);
-    // 設備の並び（並びの中の並びも）は Python の equipment_list と同じに str()（repr）で読む（版 3.109.0 の作った後の採点の割れ 5。前は任せた）
+    // 設備の並び（並びの中の並びも）は前の版と同じに str()（repr）で読む（版 3.109.0 の作った後の採点の割れ 5。前は任せた）
     let plain = |k: &str, v: &Value| if k == "設備" { master_rows::value_plain_or_container(v) } else { master_rows::value_plain(v) };
     if !good.iter().all(|r| r.as_object().is_some_and(|o| FIELDS.iter().all(|k| o.get(*k).is_none_or(|v| plain(k, v))))) {
         return None;
@@ -280,7 +280,7 @@ struct Read {
     unreadable: Option<String>,
 }
 
-/// まとめ方が字でない行の理由（版 3.107.0。隔てる。Python の equip_groups.row_problem と同じ。前は Python が値のまま組に分けていた）
+/// まとめ方が字でない行の理由（版 3.107.0。隔てる。前の版と同じ理由。前は値のまま組に分けていた）
 pub fn row_problem(row: &Map<String, Value>) -> Option<String> {
     // isinstance(v, str) の写し: 持っている大きな整数は字の形でも int（held::is_text。版 3.108.0 の作った後の採点の割れ 2）
     let v = row.get("まとめ方").filter(|v| truthy(v) && !crate::held::is_text(v))?;
@@ -332,7 +332,7 @@ pub fn handle(
     body: &[u8],
     seen: &dyn Fn() -> Option<Vec<Value>>,
 ) -> Option<Answer> {
-    // 書いた後の一覧（読み直せなければ、書いたことだけを知らせる。None を返すと Python がもう一度書く）。選べる設備は書く前に数えた物
+    // 書いた後の一覧（読み直せなければ、書いたことだけを知らせる〈503・saved〉。None は返さない）。選べる設備は書く前に数えた物
     // （書くのは設備グループだけで、選べる設備は変わらない）。断ると見込んで数えなかった歩が書けた（ほかの PC と行き違った）ときだけ、ここで数える
     let done = |status: u16, extra: Value, counted: Option<Vec<Value>>| -> Option<Answer> {
         let Some(mut v) = read(place).and_then(|rows| listing(store, me, &rows, counted.or_else(seen)?)) else {
@@ -356,9 +356,9 @@ pub fn handle(
         let named = row.contains_key("名称") || row.contains_key("まとめ方");
         move |rows: &[Value], d: &Map<String, Value>, self_id: Option<&PyInt>| if named { check_unique(rows, d, self_id) } else { Ok(()) }
     };
-    // 選べる設備を数える（Some(Some)）。書く係が断ると読んだ行から分かる歩（無い行・版の食い違い・名前の重なり）は、Python も一覧を組まずに
+    // 選べる設備を数える（Some(Some)）。書く係が断ると読んだ行から分かる歩（無い行・版の食い違い・名前の重なり）は、前の版も一覧を組まずに
     // 断る（選べる設備を数えない）ので、数えずに書く係へ渡す（Some(None)。版 3.94.0: スケジュールの元があって数えられない PC でも、無い行を
-    // 直す・消すは Python と同じ 404 を窓が答える）。書けると見込む歩で数えられなければ None（書かずに答えない（製品では 503））
+    // 直す・消すは前の版と同じ 404 を窓が答える）。書けると見込む歩で数えられなければ None（書かずに答えない（製品では 503））
     let count = |refused: bool| -> Option<Option<Vec<Value>>> {
         if refused {
             Some(None)
@@ -368,7 +368,7 @@ pub fn handle(
     };
     match route {
         Route::List => {
-            seed(store, place, NAME); // 共有にまだ無ければ、Python が読むときと同じく最初の版を置く
+            seed(store, place, NAME); // 共有にまだ無ければ、前の版と同じく最初の版を置く
             let rows = read(place)?;
             let seen = seen()?;
             Some((200, listing(store, me, &rows, seen)?))
@@ -504,18 +504,18 @@ mod tests {
             row(r#"{"name": "x", "rules": [], "equipment": []}"#, false, None),
             "グループに入れる設備を 1 つ以上選ぶか、設備の名前の決まり（ルール）を 1 つ以上入れてください。"
         );
-        // 正規表現（版 3.102.0 から窓が書く。Python と同じ意味の書き方だけ。違う書き方・重い形は理由を添えて断る）
+        // 正規表現（版 3.102.0 から窓が書く。前の版と同じ意味になる書き方だけ。違う書き方・重い形は理由を添えて断る）
         assert!(row(r#"{"name": "x", "rules": [{"op": "regex", "value": "^A"}]}"#, false, None).contains(r#"\"regex\", \"value\": \"^A\""#));
         assert!(row(r#"{"name": "x", "rules": [{"op": "regex", "value": "\\p{Han}"}]}"#, false, None).contains("窓で写せない書き方"));
         assert!(row(r#"{"name": "x", "rules": [{"op": "regex", "value": "(a+)+"}]}"#, false, None).contains("とても重く"));
         assert_eq!(row(r#"{"name": "x", "rules": [{"op": ["prefix"], "value": "A"}]}"#, false, None), "任せる", "unhashable は Python");
         assert_eq!(row(r#"{"name": ["x"], "equipment": "A"}"#, false, None), "任せる");
         assert_eq!(row(r#"{"name": "x", "equipment": [["A"]]}"#, false, None), "任せる");
-        // 大きな表示順も Python の str(int()) と同じく桁のまま（版 3.108.0。前は任せた）
+        // 大きな表示順も桁のまま（版 3.108.0。前は任せた）
         assert!(row(r#"{"name": "x", "equipment": "A", "order": 1e20}"#, false, None).contains(r#""表示順":"100000000000000000000""#));
         assert!(row(r#"{"name": "x", "equipment": "A", "order": "1000000000000000000000"}"#, false, None)
             .contains(r#""表示順":"1000000000000000000000""#));
-        // 一部だけの直し: 残りは今の行の値（版 3.94.0 で Python を直した形）
+        // 一部だけの直し: 残りは今の行の値（版 3.94.0 で直した形）
         let old = json!({"設備": "CR1, CR2", "ルール": r#"{"rules": [{"op": "prefix", "value": "L-"}], "except": ["L-9"]}"#});
         assert_eq!(
             row(r#"{"rules": [{"op": "suffix", "value": "-1"}]}"#, true, Some(old.clone())),

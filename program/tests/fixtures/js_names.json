@@ -603,7 +603,7 @@
   },
   "tools": {
    "Conversions": [
-    "ui-eval-convcols.mjs",
+    "ui-eval-convmany.mjs",
     "ui-harness.mjs"
    ],
    "DashDrill": [

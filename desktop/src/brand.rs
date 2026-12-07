@@ -41,7 +41,7 @@ mod tests {
         assert_eq!(format!("{}.exe", conf["mainBinaryName"].as_str().unwrap()), b.exe, "exe の名前");
         assert!(!b.data_dir.is_empty() && !b.subtitle.is_empty());
         assert!(!b.legacy_names.contains(&b.name) && !b.legacy_data_dir.contains(&b.data_dir), "名前の歴史に、いまの名前は入れない");
-        // 版 3.119.0 の作った後の直し 2（前の Python の試験 test_brand の守りを移した）: desktop/Cargo.toml の [[bin]] name は exe の頭と同じ
+        // 版 3.119.0 の作った後の直し 2（前の版の試験の守りを移した）: desktop/Cargo.toml の [[bin]] name は exe の頭と同じ
         // （前の版の窓は入れ替えた後 brand.json の exe の名前で開き直すので、食い違うと開き直せない）
         let cargo = include_str!("../Cargo.toml");
         let bins: Vec<&str> = cargo

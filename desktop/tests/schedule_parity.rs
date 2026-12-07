@@ -1,17 +1,15 @@
-//! スケジュール（CM3。src/schedule.rs・cm3.rs・cm3_http.rs）が Python の道（前の版の schedule・前の版の schedule・前の版の cm3_schedule）と
-//! 同じ答えか（版 3.96.0）。前の版の答え合わせ役 schedule serve が作り物の CM3（tests/schedule_fixture.Cm3Server）を起こし、場面ごとに
-//! Python の道（窓の無い形＝Python が係）の答え・置いた世代と状態のファイル・CM3 が受けた要求を書く。ここでは同じ作り物の CM3 に
+//! スケジュール（CM3。src/schedule.rs・cm3.rs・cm3_http.rs）が前の版と同じ答えか（版 3.96.0）。焼いた表（desktop/tests/baked/schedule.json）が
+//! 場面ごとの答え・置いた世代と状態のファイル・CM3 が受けた要求を持つ。ここでは作り物の CM3（作り物の相手の台本 fakes_serve の schedule）に
 //! 本物の窓の道（Lot::handle_body。設定は窓の束の材料）で同じ並びを当て、1 歩ごとの答え（状態・本文。断る言葉も 1 字まで）・
 //! 世代の表（列・行・値の型）と状態のファイル（seq・error・整えた答え。時刻と指紋は伏せる）・CM3 への要求（要求の行・見出しの並びと値・本文）を
 //! 突き合わせる。窓が答えない（製品では 503）歩（delegate）は、窓が答えず、状態に「係を降りた」と書いたことを見る。
-//! 続けて、錠を待つ問い合わせが先に済んだ結果を使う形（黙る CM3 に 4 本同時）と、2 つのプロセス（窓と受け身の Python が rrprrp・prrrpp の
-//! 順に取り直す）で、相手の今の世代が消えない・Python が世代を置かない・CM3 への問い合わせが 1 回ずつであることを見る。
-//! 字の読み（CP932・Shift_JIS・CP1252 の 1・2 バイトの全部・UTF-8 の置き換え・charset の名前）は codecs で Python と比べる。
+//! 続けて、錠を待つ問い合わせが先に済んだ結果を使う形（黙る CM3 に 4 本同時）と、窓が係を降りない 2 つの形（no_resign）を見る。
+//! 前の版のプロセスと交互に取り直す形と、字の読みを前の版と比べる形は、版 3.119.0 で答え合わせ役と一緒に外した。
 
 mod common;
 
-use da_core::bundle::{Builder, Env};
-use da_core::lot::Lot;
+use lotscope_core::bundle::{Builder, Env};
+use lotscope_core::lot::Lot;
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -28,7 +26,7 @@ fn norm(v: &Value, rs: &str, py: &str) -> Value {
         Value::Object(o) => Value::Object(
             o.iter()
                 .map(|(k, x)| {
-                    // 取った係（版 3.117.1。窓は rs・Python は py。同じ場面の答えは係のほかは同じ）
+                    // 取った係（版 3.117.1。窓は rs・焼いた表は py。同じ場面の答えは係のほかは同じ）
                     let x = if TIMES.contains(&k.as_str()) && !x.is_null() {
                         json!("<t>")
                     } else if k == "engine" && (x == "rs" || x == "py") {
@@ -99,24 +97,10 @@ fn state_view(v: &Value) -> Value {
 fn lot_for(e: &Value) -> Lot {
     let p = |k: &str| PathBuf::from(e[k].as_str().unwrap());
     // SAFETY: この試験の糸だけが環境を変える（配った設定の置き場）
-    unsafe { std::env::set_var("TRANSFER_APP_CONFIG", e["config"].as_str().unwrap()) };
+    unsafe { std::env::set_var("LOTSCOPE_CONFIG", e["config"].as_str().unwrap()) };
     let lot = Lot::new(p("local").join("db_cache"));
     lot.set_bundle(Builder::new(Env { base: p("base"), program: p("program"), local: p("local"), config: p("config"), now: None }));
     lot
-}
-
-fn no_python() -> Result<Value, String> {
-    Err("Python は居ない".into())
-}
-
-fn call(lot: &Lot, st: &Value) -> Option<(u16, Value)> {
-    lot.handle_body_with(
-        st["method"].as_str().unwrap(),
-        st["path"].as_str().unwrap(),
-        st["query"].as_str().unwrap_or(""),
-        st["body"].as_str().unwrap_or("").as_bytes(),
-        &no_python,
-    )
 }
 
 /// 要求の設備（本文の setsubiName。GET の 30x の後は道の eq=）
@@ -139,13 +123,13 @@ fn schedule_matches_table() {
     // 版 3.117.1: 窓の答えを焼いた表（tests/baked/schedule.json）に持つ。表だけの形では、場面を表の宣言から作り、
     // 作り物（CM3・https・プロキシ）は app を import しない台本（program/tests/fakes_serve.py schedule）を起こしたままにして、焼いた答えと比べる
     let mut bk = common::bake::Bake::open("schedule", &base);
-    // Python 無しの形の作り物の仕掛の SQLite（届く場面の予定の元。台本が lotlist_fixture で作る。答え合わせ役は場面の LOTNOW.sqlite3 を使う）
+    // 作り物の仕掛の SQLite（届く場面の予定の元。台本が lotlist_fixture で作る）
     let fake_wip = base.join("fakes").join("wip.sqlite3");
     bk.fakes = Some(("fakes_serve.py", vec!["schedule".to_string(), fake_wip.to_string_lossy().into_owned()]));
     let (live, oracle) = bk.live_table();
     let mut live = live.expect("作り物の CM3 を起こしたままにする相手");
     common::trust_test_ca();
-    // 走る係ごとの中継のプロキシ（答えと状態の via.proxy の名前:番号）は Python の側の物にそろえる
+    // 走る係ごとの中継のプロキシ（答えと状態の via.proxy の名前:番号）は焼いた表の側（py）の物にそろえる
     let urls_now: Value = bk.ctx.urls.iter().map(|(n, u)| (n.clone(), json!(u))).collect::<Map<String, Value>>().into();
     let hp_now = |k: &str| urls_now[k].as_str().unwrap_or("").trim_start_matches("http://").to_string();
     let (relay_rs, relay_py) = (hp_now("relay_rs"), hp_now("relay_py"));
@@ -165,7 +149,7 @@ fn schedule_matches_table() {
         let _env = common::ProxyEnv::set(&sc["proxyEnv"]);
         let mut has_delegate = false;
         for (i, st) in sc["steps"].as_array().unwrap().iter().enumerate() {
-            let got = call(&lot, st);
+            let got = common::step(&lot, st);
             if st["delegate"] == true {
                 has_delegate = true;
                 delegated += 1;
@@ -203,7 +187,7 @@ fn schedule_matches_table() {
             }
         }
         if has_delegate {
-            // 窓は係を降りた（状態の resigned に書いた）。Python が取りに行く
+            // 窓は係を降りた（状態の resigned に書いた）
             let any = files(Path::new(rs)).iter().any(|(k, v)| k.ends_with(".state.json") && v["resigned"].is_object());
             if !any {
                 bad.push(format!("{name}: 任せた設備の状態に「係を降りた」が無い"));
@@ -288,7 +272,7 @@ fn schedule_matches_table() {
         }
     }
     eprintln!("答えた歩 {steps}・任せた歩 {delegated}・比べたファイル {file_cmp}・比べた要求 {req_cmp}・答えた一覧 {ok_lists}");
-    // 版 3.105.0: 任せた歩の下限は置かない（任せる歩は 0 へ減らしていく数で、減らすたびに落ちる。任せるはずの歩を窓が答えないことは歩ごとの確かめが、上限は予算〈common::check_budget〉が見る）
+    // 版 3.105.0: 任せた歩の下限は置かない（任せる歩は 0 へ減らしていく数で、減らすたびに落ちる。任せるはずの歩を窓が答えないことは歩ごとの確かめが見る）
     assert!(steps >= 80 && file_cmp >= 40 && req_cmp >= 40 && ok_lists >= 20, "歩が少ない");
 
     // 錠を待つ問い合わせは、先に済んだ結果を使う（黙る CM3〈timeout 1 秒〉に同じ設備を 4 本同時。前は 1・2・3・4 秒と積み重なった）
@@ -299,9 +283,7 @@ fn schedule_matches_table() {
     let hs: Vec<_> = (0..4)
         .map(|_| {
             let lot = lot.clone();
-            std::thread::spawn(move || {
-                lot.handle_body_with("GET", "/api/src/sch", "equip=L-2", b"", &no_python).map(|(s, v)| (s, v["error"].clone()))
-            })
+            std::thread::spawn(move || lot.handle_body("GET", "/api/src/sch", "equip=L-2", b"").map(|(s, v)| (s, v["error"].clone())))
         })
         .collect();
     let answers: Vec<_> = hs.into_iter().map(|h| h.join().unwrap()).collect();
@@ -309,17 +291,17 @@ fn schedule_matches_table() {
     let n = live.ask("count rs silent").as_i64().unwrap() - before;
     let want = Some((
         502u16,
-        json!(format!("L-2 の予定を予定の元から取れません: 予定の元の応答がタイムアウトしました{}", da_core::cm3_net::HINT)),
+        json!(format!("L-2 の予定を予定の元から取れません: 予定の元の応答がタイムアウトしました{}", lotscope_core::cm3_net::HINT)),
     ));
     if answers.iter().any(|a| *a != want) || n != 1 || took > 2.2 {
         bad.push(format!("同時に 4 本: 答え {answers:?}・CM3 への要求 {n} 本・{took:.2} 秒（1 本・2.2 秒未満のはず）"));
     }
 
-    // 段 ④（版 3.118.0）: 降りない（前の「降りる → Python が取る → 窓が戻る」。Python を使わないので、Python 無しの形でも流す）
+    // 段 ④（版 3.118.0）: 降りない（前は「降りる → 前の版が取る → 窓が戻る」だった）
     let change = scenarios.iter().find(|s| s["scene"] == "change").unwrap();
     no_resign(&base, change, &mut live, &mut bad);
     drop(live);
-    unsafe { std::env::remove_var("TRANSFER_APP_CONFIG") };
+    unsafe { std::env::remove_var("LOTSCOPE_CONFIG") };
     bk.finish();
     assert!(bad.is_empty(), "{} 件の食い違い:\n{}", bad.len(), bad.join("\n"));
 }
@@ -347,8 +329,8 @@ fn set_schedule(env: &Value, text: &str, more: &Value) {
 }
 
 /// 段 ④（版 3.118.0）: 窓は係を降りない 2 つの形（2 回目だけ i64 に入らない整数の答え・戻り道の設定〈fetch_engine が python〉）。
-/// 前（版 3.117.x）は降りて受け身の Python が取り、窓が戻った。いまは i64 に入らない整数は理由つきで断り（前の答えを残し、データの札に理由）、
-/// fetch_engine の python は見ずに窓が取る。状態の resigned はいつも null・書き手は rs・Python の世代（.py.）は置かれない
+/// 前（版 3.117.x）は降りて前の版の受け身の係が取り、窓が戻った。いまは i64 に入らない整数は理由つきで断り（前の答えを残し、データの札に理由）、
+/// fetch_engine の python は見ずに窓が取る。状態の resigned はいつも null・書き手は rs・前の版の世代（.py.）は置かれない
 fn no_resign(base: &Path, change: &Value, live: &mut common::Live, bad: &mut Vec<String>) {
     let code = "L-1";
     let mut steps = 0;
@@ -359,9 +341,10 @@ fn no_resign(base: &Path, change: &Value, live: &mut common::Live, bad: &mut Vec
         let tag = |i: usize| format!("降りない（{how}）[{i}]");
         let count = |live: &mut common::Live| live.ask(&format!("count {runner} {scene}")).as_i64().unwrap();
         let state = || -> Value {
-            serde_json::from_slice(&std::fs::read(sroot.join(format!("{}.state.json", da_core::schedule::safe(code)))).unwrap()).unwrap()
+            serde_json::from_slice(&std::fs::read(sroot.join(format!("{}.state.json", lotscope_core::schedule::safe(code)))).unwrap())
+                .unwrap()
         };
-        let get = |path: &str, method: &str| lot.handle_body_with(method, path, "equip=L-1", b"", &no_python);
+        let get = |path: &str, method: &str| lot.handle_body(method, path, "equip=L-1", b"");
         // 0: 窓が係（1 回目の答え）
         let list0 = get("/api/src/sch", "GET");
         let first = get("/api/src/sch/source", "GET");
@@ -390,7 +373,7 @@ fn no_resign(base: &Path, change: &Value, live: &mut common::Live, bad: &mut Vec
         }
         let src = get("/api/src/sch/source", "GET");
         let err = src.as_ref().map(|x| x.1["reason"].as_str().unwrap_or("").to_string()).unwrap_or_default();
-        let want_err = if how == "big" { da_core::schedule::BIG_OR_DEEP } else { "" };
+        let want_err = if how == "big" { lotscope_core::schedule::BIG_OR_DEEP } else { "" };
         if src.as_ref().map(|x| x.0) != Some(200) || !err.contains(want_err) || (how == "big") == err.is_empty() {
             bad.push(format!("{} データの札の理由: {err:?}（{want_err:?} のはず）", tag(2)));
         }

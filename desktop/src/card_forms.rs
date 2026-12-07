@@ -1,4 +1,4 @@
-//! カードの設計の道（版 3.80.0）。Python の 前の版の dashboard のカードの 4 本を窓が受ける:
+//! カードの設計の道（版 3.80.0）。次の 4 本を窓が受ける:
 //!
 //! ```text
 //! GET    /api/card-forms?source=card:…   … その表のカードの設計の並び（自分の ID → 共通 → 共通デフォルト）・いま当てる標準・書けるか・方眼の範囲と色の鍵
@@ -10,10 +10,10 @@
 //! 行の決まり（範囲・★標準・書ける人・名前の重なり）は src/preset_rows.rs、中身の決まりは services/card_forms.clean_body と同じ
 //! （評価関数: tests/cards_parity.rs ← 焼いた表 desktop/tests/baked（前の版の答え合わせ役 cards））。置き場はマスタ dashboards の行のうち元が「card:」で始まる行。
 //!
-//! 窓が答えない（製品では 503）形（card_plain）: 項目の名前・列・式・字・日付の列・タブの名前が並び・表（Python は repr の字で置く）・
-//! 項目のタブが並び・表（Python は TypeError）・中身の字を窓が Python と同じに読めない（text_split）。
+//! 窓が答えない（製品では 503）形（card_plain）: 項目の名前・列・式・字・日付の列・タブの名前が並び・表（前の版は repr の字で置く）・
+//! 項目のタブが並び・表（前の版は例外）・中身の字を窓が前の版と同じに読めない（text_split）。
 //! ほかはセットと同じ（rows_plain・Place::split_file・share_absent。本文の欄の型は版 3.106.0 から本文の門が断る）。方眼の数の字（全角の数字・ASCII でない空白・
-//! 4,300 桁を超える字）と道の全角の id は、版 3.104.0 から窓が Python の int() と同じに読む（pyfmt::py_int_of・path_int）。
+//! 4,300 桁を超える字）と道の全角の id は、版 3.104.0 から窓が前の版と同じ int() の決まりで読む（pyfmt::py_int_of・path_int）。
 
 use crate::master_rows::{self, base_rev};
 use crate::master_store::Store;
@@ -41,27 +41,11 @@ const DENSITY: [&str; 3] = ["normal", "compact", "roomy"];
 const COLORS: [&str; 9] = ["", "ink", "muted", "blue", "teal", "green", "amber", "red", "purple"];
 const BGS: [&str; 9] = ["", "white", "pale", "blue", "teal", "green", "amber", "red", "gray"];
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Route {
-    List,
-    Create,
-    Update(PyInt),
-    Delete(PyInt),
-}
+/// 道の振り分け（表の 4 つの口。crate::routes::crud）
+pub use crate::routes::Crud as Route;
 
 pub fn route_of(method: &str, path: &str) -> Option<Route> {
-    let rest = path.strip_prefix("/api/card-forms")?;
-    match (method, rest) {
-        ("GET", "") => Some(Route::List),
-        ("POST", "") => Some(Route::Create),
-        (m @ ("PUT" | "DELETE"), r) => {
-            let id = r.strip_prefix('/')?;
-            // Python の <int:…>（\d+: 全角・アラビア文字などの数字も）。i64 に入らない id は 答えない（製品では 503）（版 3.104.0）
-            let id = crate::pyfmt::path_int(id)?;
-            Some(if m == "PUT" { Route::Update(id) } else { Route::Delete(id) })
-        }
-        _ => None,
-    }
+    crate::routes::crud(method, path, "/api/card-forms")
 }
 
 /// 表の鍵（card_forms._SOURCE: card:(lotlist|worklog|src:[a-z0-9]{1,16}):[^\x00-\x1f]{0,120}）
@@ -86,8 +70,8 @@ fn card_error(msg: impl Into<String>) -> Answer {
     (400, json!({"error": msg.into(), "kind": "error", "type": "CardFormError"}))
 }
 
-/// Python の int(v) を範囲に収める（card_forms._int: int() の TypeError・ValueError は既定の値。版 3.104.0 から pyfmt::py_int_of の 1 つ。
-/// 前は ASCII の字だけを読み、全角の数字・ASCII でない空白・4,000 字を超える字は Python に任せていた）
+/// int(v) を範囲に収める（int() で読めない値は既定の値。版 3.104.0 から pyfmt::py_int_of の 1 つ。
+/// 前は ASCII の字だけを読み、全角の数字・ASCII でない空白・4,000 字を超える字は答えなかった）
 fn int_of(v: Option<&Value>, lo: i64, hi: i64, default: i64) -> i64 {
     match v.map(|x| crate::pyfmt::py_int_of(x.into())) {
         Some(Ok(n)) => n.saturating().clamp(lo, hi),
@@ -99,7 +83,7 @@ fn pick<'a>(v: Option<&Value>, allowed: &[&'a str], default: &'a str) -> &'a str
     v.and_then(Value::as_str).and_then(|s| allowed.iter().find(|a| **a == s).copied()).unwrap_or(default)
 }
 
-/// Python の str(v or "")（並び・表は card_plain が先に任せる）
+/// str(v or "") の字（並び・表は card_plain が先に「答えない」にする）
 fn str_or(v: Option<&Value>) -> String {
     match v {
         Some(x) if truthy(x) => py_str(x),
@@ -115,12 +99,12 @@ fn id_ok(t: &str) -> bool {
     (1..=24).contains(&t.len()) && t.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
-/// 方眼の数の字を窓が Python の int() と同じに読めるか（ASCII の数字・符号・下線・ASCII の空白だけ・4,000 字まで）
+/// 方眼の数の字を窓が前の版の int() と同じに読めるか（ASCII の数字・符号・下線・ASCII の空白だけ・4,000 字まで）
 fn scalar(v: Option<&Value>) -> bool {
     !matches!(v, Some(Value::Array(_) | Value::Object(_)))
 }
 
-/// 置き場のカードの行の中身の形が窓と同じに扱えない理由（版 3.107.0。隔てる。Python の card_forms.row_problem と同じ）
+/// 置き場のカードの行の中身の形が窓と同じに扱えない理由（版 3.107.0。隔てる。前の版と同じ）
 pub fn row_problem(row: &Map<String, Value>) -> Option<String> {
     let t = row.get("中身")?.as_str()?;
     let t = if t.is_empty() { "{}" } else { t };
@@ -306,7 +290,7 @@ fn is_card(r: &Map<String, Value>) -> bool {
 
 /// 置き場から行を読んで答える（Lot::cards_route と試験 tests/cards_parity.rs の入口）。窓が答えない形は None
 pub fn answer(store: &Store, me: &Value, route: Route, query: &str, body: &[u8], place: &crate::access::Place) -> Option<Answer> {
-    // 一覧は、共有にまだ無ければ Python の読みと同じく最初の版を置いてから読む（版 3.105.0。置けなければ前どおり任せる）。
+    // 一覧は、共有にまだ無ければ前の版の読みと同じく最初の版を置いてから読む（版 3.105.0。置けなければ前どおり任せる）。
     // i64・u64 に入らない整数のファイル・中身の字も版 3.109.0 から読む（src/held.rs。前は Place::split_file・wide_content で任せ、
     // 同じファイルを読むセットだけが答えていた）
     if route == Route::List && !store.seed_absent(&[DASHBOARDS.name]) {

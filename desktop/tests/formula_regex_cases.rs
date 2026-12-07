@@ -1,8 +1,8 @@
 //! 式の正規表現が読めるか（版 3.106.0。作った後の採点の割れ 4。版 3.113.0 から正しい答え want と比べる）: program/tests/fixtures/formula_regex_cases.json
-//! （前の版の道具 formula-regex-cases が Python の formula.js_regex と画面の JavaScript から焼いた形）を、窓の formula::js_regex が want と同じに
+//! （前の版の道具が、前の版のサーバーの読み〈Python の re〉と画面の JavaScript から焼いた凍った形）を、窓の formula::js_regex が want と同じに
 //! 「読める・読めない」と答えるか。want は「画面の JavaScript が読み、サーバーも計算できる」（js かつ ok）。変換表の道（conversions_write）は
-//! 式の正規表現の読めない理由を Python の re の言葉なしで答え、版 3.113.0 から後読みの式も Python に任せない（前の formula::regex_split）
-use da_core::formula::js_regex;
+//! 式の正規表現の読めない理由を窓の言葉で答え、版 3.113.0 から後読みの式も窓が答える（前の formula::regex_split）
+use lotscope_core::formula::js_regex;
 use serde_json::Value;
 
 #[test]
@@ -32,7 +32,7 @@ fn regexes_read_like_the_table() {
     assert!(lb_no.len() >= 10, "断る後読みの形が表にある: {}", lb_no.len());
     for c in lb_no {
         let src: Vec<u16> = c["pattern"].as_str().unwrap().encode_utf16().collect();
-        assert_eq!(da_core::formula::regex_risk(&src).as_deref(), c["jsWhy"].as_str(), "{}", c["pattern"]);
+        assert_eq!(lotscope_core::formula::regex_risk(&src).as_deref(), c["jsWhy"].as_str(), "{}", c["pattern"]);
     }
     let split =
         cases.iter().filter(|c| c["pattern"].as_str().is_some_and(|p| p.contains("(?<=") && p.contains('|')) && c["want"] == true).count();

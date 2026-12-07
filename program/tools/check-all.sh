@@ -111,6 +111,8 @@ step() {
     NOTE="ci-shape は流せませんでした（root でない PC。CI に似せた形の確かめはしていません。焼いた本は段 baked-books で素の形だけ流しました）"
   elif [ $rc -ne 0 ]; then
     FAIL=1
+    # 落ちた時の空き（版 3.147.0: ci-shape が記録に 1 字も書かずに 12 秒で落ち、空きの尽きとコードの割れを見分けられなかった）
+    fails="$fails 空き $(free_gb) GB"
   fi
   printf '%-14s 終了コード %-3s %4ss %s %s\n' "$name" "$rc" "$((SECONDS - t0))" "$ran" "$fails" | tee -a "$OUT/summary.txt"
 }
@@ -174,6 +176,10 @@ if [ $VERIFY -eq 1 ]; then
   rm -rf "$W"
   # cargo の作業フォルダを替えている（CARGO_TARGET_DIR。worktree で主の作業フォルダを共にする）ときは、そこに組んだ exe（版 3.98.0）
   EXE="${CARGO_TARGET_DIR:-desktop/target}/debug/LotScope"
+  # 通しに使う窓の写し（版 3.147.0。CI の desktop-verify と同じ）: debug の情報を外す（通しは 1 回に 8 回 ZIP を作る）。strip が無ければそのまま
+  if command -v strip >/dev/null 2>&1 && mkdir -p "$OUT/verify-exe" && strip --strip-debug -o "$OUT/verify-exe/LotScope" "$EXE"; then
+    EXE="$OUT/verify-exe/LotScope"
+  fi
   if command -v xvfb-run >/dev/null 2>&1 && [ "$(uname)" != "MINGW64_NT" ]; then
     step verify xvfb-run -a python desktop/bundle/verify.py update --exe "$EXE" --work "$W"
     # Python の無い PC（版 3.111.0。作業場所の窓だけ・窓だけの自己診断の項目）
@@ -183,7 +189,7 @@ if [ $VERIFY -eq 1 ]; then
     step verify python desktop/bundle/verify.py update --exe "$EXE" --work "$W"
   fi
   grep -E "^FAIL|^  \[" "$OUT"/*-verify*.log | head -10 | tee -a "$OUT/summary.txt"
-  rm -rf "$W"
+  rm -rf "$W" "$OUT/verify-exe"
 fi
 fi  # ONLY_UI
 # 6) 撮る・採点する道具を窓の開発用サーバーで（--ui。版 3.118.3）

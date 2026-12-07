@@ -316,7 +316,7 @@
     if (!skipOrigin) return;
     skipOrigin.focused = e.target.closest && e.target.closest(".tpa-skip[data-skip]") ? e.target : null;
   });
-  /* 委譲の表（版 3.146.0。採点 2026-12-jsfn の案 B）: 押された・替わった要素から、表の上から順に最初に当たった行の受け手を呼ぶ
+  /* 委譲の表（版 3.146.0。採点「画面の JS の長い関数」（program/docs/SCORING_RECORDS.md の行）の案 B）: 押された・替わった要素から、表の上から順に最初に当たった行の受け手を呼ぶ
      （長い if の鎖の代わり。受け手は行ごとの短い関数）。条件は字のデータで書く（program/tools/delegate-check.mjs が画面なしで読み、
      前の鎖と同じ受け手を選ぶか・届かない行が無いかを見る。そのため、この部品は外の名を使わない）:
        has(札) … data-* の札がある（dataset[札] != null。hasAttribute と同じ）・val(札) … 札が空でない・is(選び方) … matches に当たる・

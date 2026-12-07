@@ -6,6 +6,7 @@
 // ③ 面の置き場の見出し（自分だけ・全員（共有）・全員の既定）と、だれが直せるかの添え書き・★の効いている物の印。面が画面に収まる
 // ④ ABC: 占有時間 ＝ 本数 × 平均・負荷比の計 100%・換算本数の計 ＝ 占有時間の計 ÷ 基準。表の数がサーバーへ同じ組みを問い合わせた答えと同じ
 // ⑤ 地点 A の係数（係数の期間）: 組む所で「日付で決める」を選ぶと、表の見出しが「係数（A）」「換算本数（A）」になり、数がサーバーと同じ
+//    （組む所の稼働の欄が横に切れないことは ui-eval-dash8.mjs が幅と右の端まで見る。版 3.147.0 にこの本の弱い同じ確かめを外した）
 // 全部合えば終了コード 0。
 import { launch, sleep, parseView, waitDash } from "./ui-harness.mjs";
 
@@ -103,8 +104,6 @@ try {
   check("⑤ 係数の期間を日付で決めると、組みに refPeriod（9/20〜9/26）", pn.ops.refPeriod && pn.ops.refPeriod.from === "2026-09-20" && pn.ops.refPeriod.to === "2026-09-26", pn.ops);
   check("⑤ 見出しが「係数（A）」「換算本数（A）」", h5.includes("係数（A）") && h5.includes("換算本数（A）"), h5);
   check("⑤ A の係数で換算した数がサーバーと同じ（範囲・換算本数の計）", a5.all.ref && JSON.stringify(a5.all.ref) === JSON.stringify(s5.all.ref) && a5.all.ref.range[0] === "2026-09-20", { a: a5.all.ref, s: s5.all.ref });
-  const fit = await p.evaluate(() => { const ops = document.querySelector("#dbEditor .de-ops"); return ops ? ops.scrollWidth <= ops.clientWidth + 1 : false; });
-  check("⑤ 組む所の稼働の欄が横に切れない", fit, null);
   check("頁のエラーが無い", !errors.length, errors);
 } finally {
   await app.close();

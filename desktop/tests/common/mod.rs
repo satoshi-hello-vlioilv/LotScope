@@ -1,14 +1,12 @@
-//! 突き合わせの試験の共通（版 3.119.0 から答え合わせ役〈Python の道〉は無い。焼いた表と、標準の Python だけの台本・独立の答えを使う）。
+//! 突き合わせの試験の共通（焼いた表と、標準の Python だけの台本・独立の答えを使う）。
 #![allow(dead_code)]
 
 use std::path::PathBuf;
 use std::process::Command;
 
-#[path = "common/bake.rs"]
 pub mod bake;
-#[path = "common/python.rs"]
+pub mod lot_parity;
 pub mod python;
-#[path = "common/store_parity.rs"]
 pub mod store_parity;
 
 /// 正規表現は形ごとに 1 度だけ組んで覚える（版 3.115.0 の CI の時間の直し: debug の regex は組むのに 1 回 約 10 ms かかる。焼く係と試験の
@@ -141,7 +139,7 @@ pub fn clean_command(c: &mut Command) -> &mut Command {
     c
 }
 
-/// https の作り物の CA を信頼する（program/tests/fixtures/tls/ca.pem。答え合わせ役の Python も同じ SSL_CERT_FILE を置く。
+/// https の作り物の CA を信頼する（program/tests/fixtures/tls/ca.pem。
 /// Windows の窓は schannel で証明書ストアだけを見る: CI の段が LocalMachine\Root に入れる）
 pub fn trust_test_ca() {
     let ca = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("program").join("tests").join("fixtures").join("tls").join("ca.pem");
@@ -175,11 +173,11 @@ impl Drop for ProxyEnv {
 
 /// 試験の作業場所（/tmp/da-<名>-<pid>）。手放すときに消す（版 3.134.0。前は呼ぶ側の最後の 1 行の remove_dir_all だけで、
 /// 片づけの無い本〈bundle・page〉は green でも 6〜7 MB ずつ、落ちた本は丸ごと〈route_reach で 33 MB〉残した）。
-/// 片づけの係は lib の da_core::test_work::TestWork（lib・exe の試験と同じ 1 つの決まり）:
+/// 片づけの係は lib の lotscope_core::test_work::TestWork（lib・exe の試験と同じ 1 つの決まり）:
 /// - 消す前に、この下に書く写しの係・心拍の裏の糸を止めて終わるのを待つ（止めないと周回の様子の書き込みが作り直す）
 /// - 試験が落ちた回と TPA_KEEP_WORK=1 のときは消さず、場所を標準エラーへ直に言う（cargo test の取り込みを通らないので通った回も見える）
 /// - 名前は pid のまま（焼いた表は @WORK に畳む・cargo-par で本を並べてもぶつからない）。呼ぶ側は &work・work.join(..) のまま（Deref）
-pub use da_core::test_work::TestWork as Work;
+pub use lotscope_core::test_work::TestWork as Work;
 
 pub fn work(name: &str) -> Work {
     clean_env();
@@ -231,7 +229,7 @@ pub struct Live {
 
 impl Live {
     /// app を import しない台本（起こしたままの相手 tests/fakes_serve.py）を、標準の Python で起こしたままにする（python -I。
-    /// 標準の Python は独立の答えと同じく段 ④ の後も残す）
+    /// 標準の Python は独立の答えと同じく作り手の道具に残る）
     pub fn start_stdlib(script: &str, args: &[&str]) -> (Live, serde_json::Value) {
         use std::io::BufRead;
         let py = bake::stdlib_python();
@@ -289,34 +287,34 @@ impl Drop for Live {
 
 /// 書く道の本文の門（版 3.104.0。src/body.rs）。本物の道（Lot::handle_body）と同じく、部品より先に当てる。Err は窓が断る答え
 pub fn gate(method: &str, path: &str, body: &[u8]) -> Result<Vec<u8>, (u16, serde_json::Value)> {
-    match da_core::body::gate(method, path, body) {
-        da_core::body::Gate::Pass(b) => Ok(b.into_owned()),
-        da_core::body::Gate::Refuse(status, v) => Err((status, v)),
+    match lotscope_core::body::gate(method, path, body) {
+        lotscope_core::body::Gate::Pass(b) => Ok(b.into_owned()),
+        lotscope_core::body::Gate::Refuse(status, v) => Err((status, v)),
     }
 }
 
-/// 置き場のファイルの中身（版 3.107.0）: serde で読めなければ Python の json.loads と同じ J で読む（NaN・Infinity は src/held.rs の印の字。
-/// 前は "<読めない>" で、NaN を持ったまま書き戻したファイルを Python と突き合わせられなかった）
+/// 置き場のファイルの中身（版 3.107.0）: serde で読めなければ前の版と同じ読み方（Python の json.loads の形）の J で読む（NaN・Infinity は src/held.rs の印の字。
+/// 前は "<読めない>" で、NaN を持ったまま書き戻したファイルを焼いた答えと突き合わせられなかった）
 pub fn file_value(b: &[u8]) -> serde_json::Value {
     let b = b.strip_prefix(b"\xef\xbb\xbf").unwrap_or(b);
     json_keep(b).unwrap_or_else(|| {
-        std::str::from_utf8(b).ok().and_then(|t| da_core::held::parse(t).ok()).unwrap_or_else(|| serde_json::json!("<読めない>"))
+        std::str::from_utf8(b).ok().and_then(|t| lotscope_core::held::parse(t).ok()).unwrap_or_else(|| serde_json::json!("<読めない>"))
     })
 }
 
-/// JSON の字（Python の答え・置き場のファイル）を読む。i64・u64 に入らない整数があれば、窓と同じく src/held.rs の印の字で桁のまま持つ
+/// JSON の字（焼いた答え・置き場のファイル）を読む。i64・u64 に入らない整数があれば、窓と同じく src/held.rs の印の字で桁のまま持つ
 /// （版 3.108.0。前は serde が小数に丸め、桁の違う 2 つの大きな数を同じと見ていた）
 pub fn json_keep(b: &[u8]) -> Option<serde_json::Value> {
-    if da_core::master_store::has_wide_int(b) {
-        return da_core::held::parse(std::str::from_utf8(b).ok()?.trim_end()).ok();
+    if lotscope_core::master_store::has_wide_int(b) {
+        return lotscope_core::held::parse(std::str::from_utf8(b).ok()?.trim_end()).ok();
     }
     // 対の無い代用字の \udXXX（画面の控えの字。版 3.113.0）は serde が読めないので J で読む（窓と同じ持ち方）
-    serde_json::from_slice(b).ok().or_else(|| da_core::held::parse(std::str::from_utf8(b).ok()?.trim_end()).ok())
+    serde_json::from_slice(b).ok().or_else(|| lotscope_core::held::parse(std::str::from_utf8(b).ok()?.trim_end()).ok())
 }
 
 /// 起動の初期値の試験の置き場（版 3.110.0。seeds_cases・seeds_parity）: root に base/data・local（作業場所）を作り、共有 share の書く係を作る
-pub fn seeds_store_at(root: &std::path::Path, share: Option<PathBuf>, who: &str) -> da_core::master_store::Store {
-    use da_core::master_store::{Config, Store, SHARED_ALWAYS};
+pub fn seeds_store_at(root: &std::path::Path, share: Option<PathBuf>, who: &str) -> lotscope_core::master_store::Store {
+    use lotscope_core::master_store::{Config, Store, SHARED_ALWAYS};
     let (base, local) = (root.join("base"), root.join("local"));
     for d in [base.join("data"), local.join("master_cache")] {
         std::fs::create_dir_all(d).unwrap();
@@ -339,7 +337,7 @@ pub fn seeds_store_at(root: &std::path::Path, share: Option<PathBuf>, who: &str)
 }
 
 /// 事例の表の走らせる形（{place: share・local・unreachable, masters}）の置き場を root に作る
-pub fn seeds_store(root: &std::path::Path, run: &serde_json::Value, who: &str) -> da_core::master_store::Store {
+pub fn seeds_store(root: &std::path::Path, run: &serde_json::Value, who: &str) -> lotscope_core::master_store::Store {
     let share = match run["place"].as_str().unwrap() {
         "share" => {
             let s = root.join("share");
@@ -349,7 +347,7 @@ pub fn seeds_store(root: &std::path::Path, run: &serde_json::Value, who: &str) -
             }
             if run["lock"].is_object() {
                 // ほかの PC の生きた錠（版 3.110.0 の作った後の採点の割れ 3）
-                std::fs::write(s.join(da_core::master_store::LOCK_FILENAME), run["lock"].to_string()).unwrap();
+                std::fs::write(s.join(lotscope_core::master_store::LOCK_FILENAME), run["lock"].to_string()).unwrap();
             }
             Some(s)
         }
@@ -381,7 +379,7 @@ pub fn seeds_files(root: &std::path::Path, run: &serde_json::Value) -> serde_jso
     out
 }
 
-/// 写しの様子（一覧の source・ダッシュボードの mirrors の 1 つ）のうち、窓と Python と焼いた表で同じになるはずの所（routes・dash・ops の試験）:
+/// 写しの様子（一覧の source・ダッシュボードの mirrors の 1 つ）のうち、窓と焼いた表で同じになるはずの所（routes・dash・ops の試験）:
 /// 元の場所・間隔・古さのしきい・写したか・古いか（stale）・届かないか（unreachable）・理由。時刻（at・checkedAt・copiedAt）と古さの時間の数
 /// （ageHours）は流すまでの秒で動くので比べない（古いかは stale の真偽で比べる）。版 3.117.2 の作った後の採点の割れ 1: 前は stale・unreachable・
 /// reason も落とし、更新が止まった HOT の「古い」を窓のしきいを読み違えても表が素通りした
@@ -392,7 +390,7 @@ pub fn mirror_part(v: &serde_json::Value) -> serde_json::Value {
 
 /// 写しの様子の reason のうち「この問い合わせで写し直したか」だけで変わる言葉（版 3.117.3 の 1 回目の Windows の CI の直し）。
 /// 写しが元と同じ所に着いたことは同じで、写し直したか（「写しを更新しました」）・確かめて同じだったか（「元ファイルは変わっていません」）は、
-/// Python と窓のどちらが先に確かめたか・更新時刻の刻み（NTFS）で入れ替わる（PR #120 の Windows で ops_parity の「勤務体系が無い」3 歩が
+/// 焼いたとき（前の版の道）と窓とで、先に確かめた方・更新時刻の刻み（NTFS）で入れ替わる（PR #120 の Windows で ops_parity の「勤務体系が無い」3 歩が
 /// 「元ファイルは変わっていません / 写しを更新しました」で落ちた。Linux の ext4 と PR #119 の Windows では揃っていた）。この 2 つだけを
 /// 「@写しは元と同じ」にし、届かない・見送った・写せない理由はそのまま比べる（stale・unreachable も）
 pub const MIRROR_SAME: [&str; 2] = ["写しを更新しました", "元ファイルは変わっていません"];
@@ -402,4 +400,36 @@ pub fn mirror_reason(r: &serde_json::Value) -> serde_json::Value {
         Some(s) if MIRROR_SAME.contains(&s) => serde_json::json!("@写しは元と同じ"),
         _ => r.clone(),
     }
+}
+
+/// 焼いた表の delegates（前の版が中身へ回し、窓は答えないはずの歩。版 3.147.0 の今は builder の 1 歩だけで、ほかの表は空）を当て、
+/// 窓が答えた歩を食い違いに足す。数えた歩の数を返す（表の delegates の欄は焼いた表の形なので残し、当てる輪をここ 1 か所にした）
+pub fn delegates(
+    name: &str,
+    steps: &serde_json::Value,
+    bad: &mut Vec<String>,
+    mut answer: impl FnMut(&serde_json::Value) -> Option<(u16, serde_json::Value)>,
+) -> usize {
+    // 欄の無い表は焼いた表の形の崩れなので止める（黙って 0 歩と数えない。版 3.147.0 の作った後の採点の割れ 6）
+    let steps = steps.as_array().expect("焼いた表の場面に delegates の欄が無い");
+    for st in steps {
+        if let Some((status, got)) = answer(st) {
+            let got: String = got.to_string().chars().take(200).collect();
+            bad.push(format!(
+                "{name}: 窓が答えた（答えない（製品では 503）はず） {} {}?{} {}: 窓 {status} {got}",
+                st["method"], st["path"], st["query"], st["body"]
+            ));
+        }
+    }
+    steps.len()
+}
+
+/// 焼いた表の 1 歩（method・path・query・body）を窓の Lot に当てる（束を組む係を持つ Lot。版 3.147.0 から答えを差し込む ask は渡さない）
+pub fn step(lot: &lotscope_core::lot::Lot, st: &serde_json::Value) -> Option<(u16, serde_json::Value)> {
+    lot.handle_body(
+        st["method"].as_str().unwrap(),
+        st["path"].as_str().unwrap(),
+        st["query"].as_str().unwrap_or(""),
+        st["body"].as_str().unwrap_or("").as_bytes(),
+    )
 }

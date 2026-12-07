@@ -171,8 +171,8 @@ def bad_rows():
 
 
 def config_path():
-    """配った設定（app_env.config_path と同じ順: TRANSFER_APP_CONFIG → config/appsettings.json → 見本）"""
-    path = Path(os.getenv("TRANSFER_APP_CONFIG", PROGRAM / "config" / "appsettings.json"))
+    """配った設定（app_env.config_path と同じ順: LOTSCOPE_CONFIG → config/appsettings.json → 見本）"""
+    path = Path(os.getenv("LOTSCOPE_CONFIG", PROGRAM / "config" / "appsettings.json"))
     return path if path.exists() else PROGRAM / "config" / "appsettings.example.json"
 
 

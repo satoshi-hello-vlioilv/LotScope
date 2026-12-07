@@ -503,7 +503,7 @@
     hintSeen: () => { try { return !!TPA.local.get(HINT_KEY, 0); } catch (_) { return true; } },
     markHint: () => { try { TPA.local.set(HINT_KEY, 1); } catch (_) { /* 覚えられなくてよい */ } },
     _paint: () => paint(),
-    /** 評価関数（ui-eval-drill.mjs・ui-eval-drillmore.mjs）の見る口 */
+    /** 評価関数（ui-eval-drill.mjs）の見る口 */
     _state: () => {
       const s = D.s; if (!s) return { open: false, tabs: [], cur: -1 };
       const a = s.ans || {}, rv = s.rv.ans || {}, cur = { title: s.title, cell: s.ans ? cellName(s) : "", total: a.total, all: a.all, lots: a.lots, check: a.check, unsupported: a.unsupported, loaded: s.rv.rows.length, rowsTotal: rv.total, err: s.err || s.rv.err, loading: s.loading || s.rv.loading };

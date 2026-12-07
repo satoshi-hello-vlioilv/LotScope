@@ -1,12 +1,12 @@
-//! 配布（設計書 §14）: 画面から版を置く・配る版を選ぶ・配る入口を置く、と、配る入口から新しい PC へ。
-//! 置いてよいのはだれか（開発者・メンテナンス者）を決めるのは Python（前の版の access）。ここは置き場の形だけを扱う。
+//! 配布: 画面から版を置く・配る版を選ぶ・配る入口を置く、と、配る入口から新しい PC へ。
+//! 置いてよいのはだれか（開発者・メンテナンス者）は窓の権限の門（src/access.rs の release:publish）が決める。ここは置き場の形だけを扱う。
 //!
 //! 置き場（release.rs と同じ形）:
 //! ```text
 //! <更新の置き場>\<アプリのフォルダ>\
 //!   distribute.json          { schema:1, app_id, version, entry, setAt, setBy, setPc, previous, masters? }
 //!                            masters: { dir, setAt, setBy, setPc }（版 3.34.0）= 全員が使うマスタの置き場。各 PC の取り込みが want.json に写し、
-//!                            Python（MasterStore.follow_pin）がその置き場へ移る。配る版を決めるとき（決めた人の PC の置き場）と、
+//!                            窓（src/bundle.rs の pin_target）がその置き場へ移る。配る版を決めるとき（決めた人の PC の置き場）と、
 //!                            マスタの置き場を変えたとき（set_masters）に書く
 //!                            recommended: { note, setAt, setBy, setPc }（版 3.35.0）= 推奨アップデートの札。各 PC は、配る版に札が付いていて
 //!                            まだその版でなければ、開き直しを促す知らせを出す（画面 app.js）。配る版を選び直すと外れる（版ごとの決め）

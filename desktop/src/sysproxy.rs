@@ -1,8 +1,8 @@
-//! CM3 へのシステムのプロキシ（版 3.117.1。段 ③-6。Python の 前の版の sysproxy〈urllib の getproxies・proxy_bypass〉と同じ読み方）。
+//! CM3 へのシステムのプロキシ（版 3.117.1。段 ③-6。前の版と同じ読み方〈Python の urllib の getproxies・proxy_bypass〉）。
 //!
 //! 利用者の決め（2026-11-17）: プロキシは環境変数と Windows の設定（HKCU の Internet Settings の ProxyEnable・ProxyServer・ProxyOverride）から読む。
 //! 認証は無い（利用者:合言葉 は送らない）。PAC と自動検出は読まない（ProxyEnable が 0 で AutoConfigURL があれば、届かない言葉に一言足す）。
-//! 決めは人が書いた事例の表 program/tests/fixtures/sysproxy_cases.json（cargo test --test sysproxy_cases・Python は 前の版の試験 test_sysproxy_cases）。
+//! 決めは人が書いた事例の表 program/tests/fixtures/sysproxy_cases.json（cargo test --test sysproxy_cases）。
 //! 読み方の決めは純粋な関数（環境変数の並びとレジストリの値を受ける）で、OS から読むのは [`System::read`] だけ。Windows の決め（環境変数の名前は大文字・
 //! ProxyOverride は大文字小文字を区別しない）は `nt` で選ぶので、Linux の試験も Windows の決めを流せる。
 
@@ -39,7 +39,7 @@ pub struct Reg {
     pub autoconfig: Option<RegVal>,
 }
 
-/// 読んだプロキシの設定（1 回の問い合わせ〈30x をたどる間〉に 1 回読む。Python は opener を作るときに getproxies を 1 回、
+/// 読んだプロキシの設定（1 回の問い合わせ〈30x をたどる間〉に 1 回読む。前の版は opener を作るときに getproxies を 1 回、
 /// 行き先ごとに proxy_bypass で環境変数とレジストリを読み直す）
 #[derive(Debug, Clone, Default)]
 pub struct System {
@@ -60,7 +60,7 @@ pub enum Choice {
 }
 
 /// 環境変数の名前（Windows の Python の os.environ は名前を大文字にした dict: 大文字にして同じ名前になれば、前の場所のまま後ろの値が勝つ。
-/// 版 3.117.1 の作った後の直し・割れ 1: 前は同じ名前を 2 つ残し、「HTTP_PROXY と空の http_proxy」で Windows の Python と割れた）
+/// 版 3.117.1 の作った後の直し・割れ 1: 前は同じ名前を 2 つ残し、「HTTP_PROXY と空の http_proxy」で Windows の前の版と割れた）
 fn names(env: &[(String, String)], nt: bool) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = vec![];
     for (k, v) in env {
@@ -347,7 +347,7 @@ fn unreadable(url_type: &str) -> String {
     format!("予定の元に接続できません: {url_type} のプロキシの設定を読めません")
 }
 
-/// 1 回の問い合わせのプロキシ（Python の sysproxy.choose。urllib の ProxyHandler.proxy_open と同じ選び方に、利用者の決めを足した物）。
+/// 1 回の問い合わせのプロキシ（前の版と同じ。urllib の ProxyHandler.proxy_open と同じ選び方に、利用者の決めを足した物）。
 /// Err は使えないプロキシの言葉。url_type は 'http'・'https'、host は URL の名前:番号（百分率符号を戻した字）
 pub fn choose(url_type: &str, host: &str, proxies: &[(String, String)], bypass: &dyn Fn(&str) -> bool) -> Result<Choice, String> {
     let Some(value) = proxies.iter().filter(|(k, _)| k.to_lowercase() == url_type).map(|x| x.1.clone()).next_back() else {
@@ -371,7 +371,7 @@ pub fn choose(url_type: &str, host: &str, proxies: &[(String, String)], bypass: 
     Ok(Choice::Proxy(hostport))
 }
 
-/// 届かない言葉の後ろに足す一言（Python の sysproxy.pac_note）: Windows で環境変数のプロキシが無く、ProxyEnable が 0 で AutoConfigURL がある
+/// 届かない言葉の後ろに足す一言: Windows で環境変数のプロキシが無く、ProxyEnable が 0 で AutoConfigURL がある
 pub fn pac_note(sys: &System) -> &'static str {
     if !sys.nt || !env_proxies(&sys.env, sys.nt).is_empty() {
         return "";

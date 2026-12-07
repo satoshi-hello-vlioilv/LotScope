@@ -1,4 +1,4 @@
-//! 画面（WebView）からの問い合わせの振り分け。どれも窓（Rust）が答える（版 3.119.0。段 ⑤ で中身〈Python〉へ回す枝を消した）:
+//! 画面（WebView）からの問い合わせの振り分け。どれも窓（Rust）が答える（版 3.119.0。段 ⑤ で中身の係へ回す枝を消した）:
 //!   - 窓そのものの操作と Lot が答える道 … main.rs が native として渡す（終了・窓の情報・自己診断・画面・API）
 //!   - /static/…                          … ディスク（program/app/static）から直接返す（JS・CSS・three.js）
 //!   - それ以外                            … 門番（src/access.rs）を通し、窓の言葉で断る（503 window_unanswered。戻したキーに / がある道は 404）。
@@ -7,7 +7,7 @@
 //! 画面の JS は fetch("/api/...") のまま（同じ置き場への問い合わせ）で、ポートも CORS も要らない。
 
 // 答えの形・静的ファイル・窓が答えなかった道の断りは lib の 1 か所（版 3.118.2。開発用サーバー examples/ui_serve.rs も同じ物を通る）
-pub use da_core::shell::{error_reply, percent_decode, static_file, window_unanswered, Reply, Req};
+pub use lotscope_core::shell::{error_reply, percent_decode, static_file, window_unanswered, Reply, Req};
 use std::path::PathBuf;
 use tauri::http::{Request, Response};
 
@@ -137,7 +137,7 @@ mod tests {
                 "門番が断る（百分率符号で書いても）: {p}"
             );
         }
-        let n = da_core::delegate::counts();
+        let n = lotscope_core::delegate::counts();
         assert!(n["unanswered GET /api/lotlist/settings"].as_u64().unwrap_or(0) >= 1, "回数を数える: {n}");
         assert!(n["unanswered_404 GET /api/sources/{s}/columns"].as_u64().unwrap_or(0) >= 1, "{n}");
     }

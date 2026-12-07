@@ -1,9 +1,9 @@
-//! データ元の結合（版 3.60.0 で Python の 前の版の data_join から移した。決まり・答えのファイル・数は同じ）。
+//! データ元の結合（版 3.60.0。決まり・答えのファイル・数は前の版と同じ）。
 //!
 //! あるデータ元の表に、ほかのデータ元の列を、自由に組んだ鍵（1 つ以上の「この列 = 相手の列」）で合わせる。
 //! 写し（手元のファイル）どうしを合わせた答えを、この PC の作業場所の db_cache/joins に 1 つのファイルとして組み、
 //! 一覧・スライサーは今までと同じ仕組みでそのファイルを読む。元の写しのどれかが変わった（大きさ・時刻）・決まりが変わったときだけ組み直す。
-//! 答えのファイルの名前・覚え（.json）は Python と同じ形なので、どちらが組んだ物も互いに使い回す（集計表・ダッシュボードは Python が読む）。
+//! 答えのファイルの名前・覚え（.json）は前の版と同じ形なので、前の版が組んだ物もそのまま使い回す。
 
 use crate::lotlist::{qi, sort_key, sql_err};
 use crate::pyfmt::{self, Py};
@@ -23,7 +23,7 @@ pub const SAMPLE: usize = 5;
 /// 相手の行がこれより多いときは「相手の当たった数」を数えない（重い）
 const RIGHT_HIT_LIMIT: i64 = 200_000;
 
-/// 結合の決まり 1 つ（Python の parse の形: {with, how, on: [[この列, 相手の列]], cols}）
+/// 結合の決まり 1 つ（形: {with, how, on: [[この列, 相手の列]], cols}）
 #[derive(Debug, Clone)]
 pub struct Join {
     pub with: String,
@@ -33,7 +33,7 @@ pub struct Join {
 }
 
 impl Join {
-    /// 決まりの並び（JSON）→ Join の並び。形の合わない物は飛ばす（Python の parse で整えた後の形を受ける）
+    /// 決まりの並び（JSON）→ Join の並び。形の合わない物は飛ばす（整えた後の形を受ける）
     pub fn list(v: &Value) -> Vec<Join> {
         v.as_array()
             .into_iter()
@@ -168,7 +168,7 @@ fn json_of(v: ValueRef<'_>) -> Value {
     }
 }
 
-/// 一時表 acc に相手の表 rt を 1 つ合わせる（Python の _step と同じ SQL）。→ (新しい一時表, 列)。stats に数を足す
+/// 一時表 acc に相手の表 rt を 1 つ合わせる（前の版と同じ SQL）。→ (新しい一時表, 列)。stats に数を足す
 #[allow(clippy::too_many_arguments)]
 fn step(
     c: &Connection,
@@ -220,7 +220,7 @@ fn step(
     let kind = if j.how == "inner" || j.how == "right" { "JOIN" } else { "LEFT JOIN" };
     let mut body = format!("SELECT {sel} FROM {acc} AS a {kind} {rk} AS r ON {cond}");
     // この元の鍵（比べ方の値）の一時表と索引。相手だけの行（右外部・完全外部）と、相手の行のうち当たった数（rightHit）を索引で見る
-    // （版 3.96.0: rightHit は相手の行ごとにこの元を JoinKey つきで全部なめる入れ子だった。Python の _step と同じ直し。答えは同じ）
+    // （版 3.96.0: rightHit は相手の行ごとにこの元を JoinKey つきで全部なめる入れ子だった。前の版と同じ直し。答えは同じ）
     let ak = format!("_tpa_a{n}");
     let distinct = j.on.iter().zip(&ks).map(|((a, _), k)| format!("JoinKey({}) AS {k}", qi(a))).collect::<Vec<_>>().join(", ");
     c.execute_batch(&format!("CREATE TEMP TABLE {ak} AS SELECT DISTINCT {distinct} FROM {acc}")).map_err(other)?;
@@ -410,7 +410,7 @@ fn stamp(path: &Path) -> Value {
     }
 }
 
-/// 結合した答えのファイルの係（db_cache/joins。Python の data_join.Joiner と同じ名前・同じ覚え）
+/// 結合した答えのファイルの係（db_cache/joins。前の版と同じ名前・同じ覚え）
 pub struct Joiner {
     root: PathBuf,
     locks: Mutex<HashMap<String, Arc<Mutex<()>>>>,

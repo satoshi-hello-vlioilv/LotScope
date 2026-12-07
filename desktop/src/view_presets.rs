@@ -50,17 +50,10 @@ pub enum Route {
 }
 
 pub fn route_of(method: &str, path: &str) -> Option<Route> {
-    let rest = path.strip_prefix("/api/views")?;
-    match (method, rest) {
-        ("GET", "") => Some(Route::List),
-        ("POST", "") => Some(Route::Create),
-        ("POST", "/plan") => Some(Route::Plan),
-        (m @ ("PUT" | "DELETE"), r) => {
-            let id = crate::pyfmt::path_int(r.strip_prefix('/')?)?;
-            Some(if m == "PUT" { Route::Update(id) } else { Route::Delete(id) })
-        }
-        _ => None,
+    if (method, path) == ("POST", "/api/views/plan") {
+        return Some(Route::Plan);
     }
+    crate::routes::crud(method, path, "/api/views").map(|c| c.to(Route::List, Route::Create, Route::Update, Route::Delete))
 }
 
 fn bad(msg: impl Into<String>) -> Answer {

@@ -1,4 +1,4 @@
-//! 道の表（版 3.144.0。採点「道の表」〈program/tools/ui-proposals/2026-12-routes.json〉の 1 位 G）: 窓が答える道（方法 × 道の型）を
+//! 道の表（版 3.144.0。採点「道の表」（program/docs/SCORING_RECORDS.md の行）の 1 位 G）: 窓が答える道（方法 × 道の型）を
 //! 1 行ずつ並べ、道ごとの決め（どの層が答えるか・書く道の権限の種類・本文の門・道の欄の門・百分率符号を戻して当てるか・足した版）を
 //! 1 か所で言う。振り分けは今のまま（main.rs の native → shell::answer → Lot::handle_body の係の route_of）で、この表は振り分けに使わない。
 //! 表と実の食い違いは試験が止める: 静的な突き合わせ（下の tests: 門番 access::guard・本文の門 body::mode_of・道の門 path_gate::fields_of・
@@ -112,13 +112,13 @@ const fn d(
     Decl { method, rule, layer, perm, body, fields, decode, since }
 }
 
-/// 版 3.120.0 から足した道の本文: 凍った本文の門の表（前の版の Python から焼いた）の後に足したので表に無く、係が自分で読む
+/// 版 3.120.0 から足した道の本文: 凍った本文の門の表（前の版から焼いた）の後に足したので表に無く、係が自分で読む
 /// （読めない本文は 400 で断るか、答えない＝製品では 503）
 const LATER: &str = "凍った本文の門の表の後に足した道。係が本文を自分で読み、読めない本文は断るか答えない（製品では 503）";
 /// 窓そのものの道: 本文の門は Lot の道だけに当たる（係が自分で読む）
 const NATIVE: &str = "窓そのものの道（本文の門は Lot の道だけ。係が自分で読む）";
 
-/// 前の Python の設定の束の道（窓は束を自分で組み〈bundle.rs〉、画面も窓の中もこの道を呼ばない）
+/// 前の版の中身の係の、設定の束の道（窓は束を自分で組み〈bundle.rs〉、画面も窓の中もこの道を呼ばない）
 const GONE_SETTINGS: &str =
     "前の Python の設定の束の道（GET /api/lotlist/settings。窓は束を自分で組み、だれも呼ばない。製品では 503 window_unanswered）";
 
@@ -312,7 +312,7 @@ pub fn rule_matches(rule: &str, path: &str) -> bool {
         match (r.next(), p.next()) {
             (None, None) => return true,
             (Some(a), Some(_)) if a.starts_with("<path:") => return true,
-            // <int:…> は数の字だけ（Python の path_int は全角の数字も読む）・ほかの <…> は空でない 1 段
+            // <int:…> は数の字だけ（道の id は全角の数字も読む: pyfmt::path_int）・ほかの <…> は空でない 1 段
             (Some(a), Some(b)) if a.starts_with("<int:") => {
                 if b.is_empty() || !b.chars().all(char::is_numeric) {
                     return false;
@@ -354,5 +354,41 @@ pub fn encoded(path: &str) -> String {
     }
 }
 
+/// 表の 4 つの口（一覧・足す・書き換え・消す）。係の route_of が使う（版 3.147.0 で、同じ形の 6 つの係〈formats_write・card_forms・dash_sets・
+/// pivot_presets・dashboards_write・view_presets〉の振り分けを 1 か所に。この表〈ROUTES〉は振り分けに使わない決めは今のまま）
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Crud {
+    List,
+    Create,
+    Update(crate::pyfmt::PyInt),
+    Delete(crate::pyfmt::PyInt),
+}
+
+impl Crud {
+    /// 4 つの口のほかに口を持つ係の型へ（例 c.to(Route::List, Route::Create, Route::Update, Route::Delete)）
+    pub fn to<R>(self, list: R, create: R, update: fn(crate::pyfmt::PyInt) -> R, delete: fn(crate::pyfmt::PyInt) -> R) -> R {
+        match self {
+            Crud::List => list,
+            Crud::Create => create,
+            Crud::Update(id) => update(id),
+            Crud::Delete(id) => delete(id),
+        }
+    }
+}
+
+/// `頭` の GET は一覧・POST は足す、`頭/<int:id>` の PUT は書き換え・DELETE は消す。ほかは None（係は答えない）。
+/// id は前の版の <int:…> と同じ \d+（全角・アラビア文字などの数字も。crate::pyfmt::path_int）
+pub fn crud(method: &str, path: &str, head: &str) -> Option<Crud> {
+    let rest = path.strip_prefix(head)?;
+    match (method, rest) {
+        ("GET", "") => Some(Crud::List),
+        ("POST", "") => Some(Crud::Create),
+        (m @ ("PUT" | "DELETE"), r) => {
+            let id = crate::pyfmt::path_int(r.strip_prefix('/')?)?;
+            Some(if m == "PUT" { Crud::Update(id) } else { Crud::Delete(id) })
+        }
+        _ => None,
+    }
+}
 #[cfg(test)]
 mod tests;

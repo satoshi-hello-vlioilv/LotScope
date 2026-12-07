@@ -1,12 +1,12 @@
-//! Python と同じに値を文字にする・読む（品質データの一覧を Python と同じ答えにするため）。
+//! Python の書式で値を文字にする・読む（品質データの一覧を前の版と同じ答えにするため）。
 //!
-//! 一覧の問い合わせは SQL の中で Access 風の CStr・Val・ToDate を呼ぶ。Python 版（前の版の sqlite_ro）は
-//! それぞれ Python の str()・正規表現（\d・\s は Unicode）・float() で書いてあるので、ここも同じ決まりで書く:
+//! 一覧の問い合わせは SQL の中で Access 風の CStr・Val・ToDate を呼ぶ。前の版は
+//! それぞれ Python の str()・正規表現（\d・\s は Unicode）・float() の決まりで答えたので、ここも同じ決まりで書く:
 //!   - 小数は Python の repr（2.73→"2.73"・1e16→"1e+16"・1.0→"1.0"・1e-05→"1e-05"・-0.0→"-0.0"）
 //!   - バイナリは Python の bytes の repr（b'\x00\x01'）
 //!   - 数字は Unicode の 10 進数字（全角の「１２」も 12）、空白は Python の isspace（U+001C〜001F・全角の空白も）
 //!
-//! 突き合わせは desktop/tests/lotlist_parity.rs（Python の答えと 42 通りで比べる）。
+//! 突き合わせは desktop/tests/lotlist_parity.rs（焼いた表 desktop/tests/baked/lotlist.json の答えと比べる）。
 
 /// Python の str.isspace()（正規表現の \s と同じ）に当たる文字の範囲（Python 3.11.15 の unicodedata から作った）。
 const SPACES: &[(u32, u32)] = &[
@@ -163,7 +163,7 @@ impl Py<'_> {
 /// Python の repr(float)（いちばん短く元へ戻る数字で、小数点の位置が -4〜16 の外なら指数で書く）。
 /// いちばん短く戻る数字と指数（例 1234.5 → ("12345", 3)）。Rust の {:e} は、いちばん短い字の候補が 2 つあり本当の値が丁度その
 /// まん中のとき（1059438285926254.25 など。1e11〜1e16 の大きさで 2 進の短い小数を持つ値）上へ丸めるが、Python の repr（dtoa の mode 0）は
-/// 偶数へ寄せる。そのときだけ 1 つ下（偶数）の字にする（版 3.80.0。事例の表 tests/fixtures/pyfloat_cases.json で Python 3.13 と突き合わせる）
+/// 偶数へ寄せる。そのときだけ 1 つ下（偶数）の字にする（版 3.80.0。Python 3.13 の答えを凍らせた事例の表 tests/fixtures/pyfloat_cases.json と突き合わせる）
 fn shortest_digits(f: f64) -> (String, i32) {
     let e = format!("{:e}", f.abs());
     let (mant, exp) = e.split_once('e').unwrap();
@@ -241,7 +241,7 @@ pub fn bytes_repr(b: &[u8]) -> String {
     out
 }
 
-/// Python の str.isdigit()（1 字。表は Python から焼いた src/isdigit_table.rs。版 3.106.0: すぐに見るの id の字。
+/// Python の str.isdigit()（1 字。表は焼いて凍らせた src/isdigit_table.rs。版 3.106.0: すぐに見るの id の字。
 /// 全角の数字・「²」・丸数字も真。int() が読む数字〈digit〉とは違う）
 pub fn is_digit(c: char) -> bool {
     let n = c as u32;
@@ -258,7 +258,7 @@ pub fn is_digit(c: char) -> bool {
         .is_ok()
 }
 
-/// Python の str.isprintable()（1 字。表は Python から焼いた src/printable_table.rs。版 3.104.0）
+/// Python の str.isprintable()（1 字。表は焼いて凍らせた src/printable_table.rs。版 3.104.0）
 pub fn is_printable(c: char) -> bool {
     let n = c as u32;
     crate::printable_table::NOT_PRINTABLE
@@ -275,7 +275,7 @@ pub fn is_printable(c: char) -> bool {
 }
 
 /// Python の repr(str)（引用符の選び方・\\ \n \r \t・印字できない字は \xhh・\uhhhh・\Uhhhhhhhh。版 3.104.0 の作った後の採点: 前は印字できない字を
-/// そのまま書き、int()・float() の誤りの文が Python と割れた）。layout_clean・cm3 の repr もこれ 1 つ
+/// そのまま書き、int()・float() の誤りの文が前の版と割れた）。layout_clean・cm3 の repr もこれ 1 つ
 pub fn str_repr(s: &str) -> String {
     let quote = if s.contains('\'') && !s.contains('"') { '"' } else { '\'' };
     let mut out = String::from(quote);
@@ -471,7 +471,7 @@ impl PartialOrd for PyInt {
 /// int() の桁の上限（Python の sys.get_int_max_str_digits() の既定）
 pub const INT_MAX_DIGITS: usize = 4300;
 
-/// Python の int(文字)（10 進）。読めなければ Python と同じ文の誤り（版 3.104.0: 前後の空白は int() の空白・4,300 桁の上限・i64 に入らない数は Big）
+/// Python の int(文字)（10 進）。読めなければ Python の int() の誤りと同じ文（版 3.104.0: 前後の空白は int() の空白・4,300 桁の上限・i64 に入らない数は Big）
 pub fn py_int(s: &str) -> Result<PyInt, String> {
     // 誤りの文の字は repr の先頭 200 字まで（CPython の %.200R）
     let bad = || format!("invalid literal for int() with base 10: {}", str_repr(s).chars().take(200).collect::<String>());
@@ -560,7 +560,7 @@ impl<'a> From<&'a serde_json::Value> for IntArg<'a> {
 }
 
 /// Python の int(x)（x は JSON の値: 真偽は 0・1、整数はそのまま、小数は 0 の向きへ切る、字は int(字)）。版 3.104.0 から窓の int() の
-/// 写しはみなこれを呼ぶ（前は 14 の写しが読める字の範囲をそれぞれに持っていた）。誤りは Python と同じ文（ValueError・TypeError）
+/// 写しはみなこれを呼ぶ（前は 14 の写しが読める字の範囲をそれぞれに持っていた）。誤りは Python の ValueError・TypeError と同じ文
 pub fn py_int_of(x: IntArg) -> Result<PyInt, String> {
     match x {
         IntArg::Bool(b) => Ok(PyInt::Small(b as i64)),
@@ -589,8 +589,8 @@ pub fn py_int_of(x: IntArg) -> Result<PyInt, String> {
     }
 }
 
-/// 道の id（Python の <int:…> は \d+〈Unicode の 10 進数字〉に当たった字の int()）。版 3.108.0 から i64 に入らない id も桁のまま
-/// （前は None で、その道を Python に任せた）。4,300 桁を超える字は int() が読めないので None
+/// 道の id（前の版の <int:…> と同じく \d+〈Unicode の 10 進数字〉に当たった字の int()）。版 3.108.0 から i64 に入らない id も桁のまま
+/// （前は None だった）。4,300 桁を超える字は int() が読めないので None
 pub fn path_int(s: &str) -> Option<PyInt> {
     if s.is_empty() || !s.chars().all(|c| digit(c).is_some()) {
         return None;
@@ -599,7 +599,7 @@ pub fn path_int(s: &str) -> Option<PyInt> {
 }
 
 /// Python の float(int)（版 3.109.0 の作った後の採点の割れ 6）: 桁の字（符号つき）→ いちばん近い小数（丸めは偶数へ。Rust の parse も同じ）。
-/// f64 に入らない大きさ（約 1.8e308 以上）は Python と同じく OverflowError の文で断る（前は inf にした）
+/// f64 に入らない大きさ（約 1.8e308 以上）は Python の OverflowError と同じ文で断る（前は inf にした）
 pub fn py_float_of_int(digits: &str) -> Result<f64, String> {
     match digits.parse::<f64>() {
         Ok(f) if f.is_finite() => Ok(f),
@@ -607,7 +607,7 @@ pub fn py_float_of_int(digits: &str) -> Result<f64, String> {
     }
 }
 
-/// Python の float(文字)。読めなければ Python と同じ文の誤り。
+/// Python の float(文字)。読めなければ Python の float() の誤りと同じ文。
 pub fn py_float(s: &str) -> Result<f64, String> {
     let bad = || format!("could not convert string to float: {}", str_repr(s));
     let t = int_strip(s);
@@ -767,7 +767,7 @@ fn iso(y: u32, m: u32, d: u32) -> Option<String> {
     ((1..=9999).contains(&y) && (1..=12).contains(&m) && d >= 1 && d <= days[(m - 1) as usize]).then(|| format!("{y:04}-{m:02}-{d:02}"))
 }
 
-/// SQL の ToDate(値): 日付と読めれば "YYYY-MM-DD"、読めなければ None。読み方は Python の to_date と同じ順に試し、
+/// SQL の ToDate(値): 日付と読めれば "YYYY-MM-DD"、読めなければ None。読み方は前の版と同じ順に試し、
 /// 最初に形が合った読み方で決める（形が合って日付として無い日なら None）。
 pub fn to_date(v: &Py) -> Option<String> {
     if *v == Py::None {
@@ -803,7 +803,7 @@ fn run_of_digits(cs: &[char], at: usize, max: usize) -> usize {
     cs.iter().skip(at).take(max).take_while(|c| digit(**c).is_some()).count()
 }
 
-/// Python の sqlite_ro.to_minutes: 値の終わりの時刻（8:15・08:15:30・1899/12/30 8:15:00 の時刻の所・8:15 PM）→ (時, 分, 秒)。
+/// 値の終わりの時刻（8:15・08:15:30・1899/12/30 8:15:00 の時刻の所・8:15 PM）→ (時, 分, 秒)。
 /// 正規表現 (?:^|[ T])(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?\s*(?:[AaPp]\.?[Mm]\.?)?\s*$ を左から探すのと同じ（最初に当たった所で決める）
 pub fn to_minutes(v: &Py) -> Option<(u32, u32, u32)> {
     if *v == Py::None {
@@ -870,9 +870,9 @@ fn stamp_of(d: &str, hms: (u32, u32, u32)) -> String {
     format!("{d} {:02}:{:02}:{:02}", hms.0, hms.1, hms.2)
 }
 
-/// Python の sqlite_ro.to_datetime（作業実績の作業開始・終了の読み方）: 日時と読めれば 'YYYY-MM-DD HH:MM:SS'（時刻が無ければ
+/// 作業実績の作業開始・終了の読み方: 日時と読めれば 'YYYY-MM-DD HH:MM:SS'（時刻が無ければ
 /// 'YYYY-MM-DD'）、日付と読めなければ None。time_value は時刻が別の列にあるとき（値に時刻が無いときだけ使う。None は Py::None）。
-/// 年月日時分秒の 14 桁と、午前・午後（AM・PM）の書き方も読む。形が合った字の数字は、Python と同じく合った字のまま入る所がある
+/// 年月日時分秒の 14 桁と、午前・午後（AM・PM）の書き方も読む。形が合った字の数字は、前の版と同じく合った字のまま入る所がある
 pub fn to_datetime(v: &Py, time_value: &Py) -> Option<String> {
     let out = to_datetime_raw(v, time_value)?;
     let texty = matches!(v, Py::Text(_)) || matches!(time_value, Py::Text(_));
@@ -914,7 +914,7 @@ fn to_datetime_raw(v: &Py, time_value: &Py) -> Option<String> {
 
 type Hm = (u32, String);
 
-/// よくある形の近道（Python の _FAST_DT の fullmatch）: 年4桁・区切り・月・区切り・日・([ T]時:分(:秒)?(.小数)?)?
+/// よくある形の近道（字の全体が形に合うときだけ）: 年4桁・区切り・月・区切り・日・([ T]時:分(:秒)?(.小数)?)?
 /// → Some((日付 or 無い日の None, Some(((時, 時の字), (分, 分の字), 秒)) か時刻なし None))。形が合わなければ None
 #[allow(clippy::type_complexity)]
 fn fast_datetime(cs: &[char]) -> Option<(Option<String>, Option<(Hm, Hm, u32)>)> {
@@ -967,7 +967,7 @@ fn fast_datetime(cs: &[char]) -> Option<(Option<String>, Option<(Hm, Hm, u32)>)>
     (i == cs.len()).then_some((day, Some((h, mi, sec))))
 }
 
-/// 'YYYY-MM-DD HH:MM:SS' の時を、元の字の午前・午後（AM・PM）で 24 時の形に直す（Python の _meridiem と同じ）
+/// 'YYYY-MM-DD HH:MM:SS' の時を、元の字の午前・午後（AM・PM）で 24 時の形に直す（前の版と同じ）
 fn meridiem(stamp: &str, v: &Py, time_value: &Py) -> String {
     let pm = [v, time_value].into_iter().find_map(|t| match t {
         Py::Text(s) => meridiem_of(s),
@@ -1005,7 +1005,7 @@ fn meridiem_of(s: &str) -> Option<bool> {
 mod tests {
     use super::*;
 
-    /// 人の決めの錨（版 3.131.0。採点「整理の 3 回目」の first_fixes 5: 表を Python から取り直す試験と
+    /// 人の決めの錨（版 3.131.0。採点「整理の 3 回目」の first_fixes 5: 表を取り直す試験と
     /// 焼く道具を消したので、その試験が見ていた知っている字をここで見る。表を縮めると落ちる）
     #[test]
     fn known_characters_of_the_frozen_tables() {

@@ -1,5 +1,5 @@
 // 評価関数（開発用。版 3.146.0）: ルール・この列の作り方の窓の条件の木の字（lotlist-rules.js の rowHtml ほか）が、かっこ・つなぎ・届かない行を正しく描くか。
-// 採点「画面の JS の長い関数」program/tools/ui-proposals/2026-12-jsfn.json の makeEditor（理由つきの例外）。条件の木を描く所だけを、
+// 採点「画面の JS の長い関数」（program/docs/SCORING_RECORDS.md の行）の makeEditor（理由つきの例外）。条件の木を描く所だけを、
 // 窓の状態を持たない部品（いまの見え方 v を引数で受ける）として LotListRules._tree へ出した。評価関数（ui-all）の撮る状態が通らない所
 // （かっこの入れ子の上限・または で始まる かっこ・届かない行・元の値の無い列）を、ここで事例として先に固める。node で流す（tests/test_screen_parts.py からも）。
 // 版 3.146.0 の作った後の採点の割れ 4: 部品の事例だけでは、makeEditor が部品へ渡す見え方（treeView）を見なかった。

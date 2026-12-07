@@ -1,7 +1,6 @@
 //! CM3 に届かないときの言葉（src/cm3_net.rs）が、人が書いた事例の表 program/tests/fixtures/cm3_net_cases.json と同じか（版 3.117.1）。
-//! Python は 前の版の試験 test_cm3_net_cases が同じ表を 前の版の cm3_net に当てる。
 
-use da_core::cm3_net::{self, Kind};
+use lotscope_core::cm3_net::{self, Kind};
 use serde_json::Value;
 
 fn cases() -> Value {
@@ -22,7 +21,7 @@ fn words_like_the_table() {
     let t = cases();
     let mut bad = vec![];
     assert_eq!(cm3_net::HINT, t["hint"]);
-    assert_eq!(da_core::sysproxy::PAC_NOTE, t["pac"]);
+    assert_eq!(lotscope_core::sysproxy::PAC_NOTE, t["pac"]);
     for c in t["messages"].as_array().unwrap() {
         let got = cm3_net::message(kind(&c["kind"]), c["detail"].as_str().unwrap(), c["note"].as_str().unwrap());
         if got != c["want"] {
@@ -82,7 +81,7 @@ fn words_like_the_table() {
 /// 頭（cm3::Unread の種類）をつけた言葉が表と同じ。理由にも言葉にも作り手向けの名前（Python・urllib・http.client・sqlite3 など）が無い
 #[test]
 fn unread_words_like_the_table() {
-    use da_core::cm3::{windowed, Fail, Unread};
+    use lotscope_core::cm3::{windowed, Fail, Unread};
     let t = cases();
     let rows = t["unread"].as_array().expect("unread の節");
     let src = |f: &str| std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join(f)).unwrap();
@@ -125,7 +124,7 @@ fn unread_words_like_the_table() {
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
-    let n = da_core::delegate::counts();
+    let n = lotscope_core::delegate::counts();
     assert!(n.as_object().unwrap().keys().any(|k| k.starts_with("unanswered schedule ")), "断った回数を数える: {n}");
 }
 
@@ -137,17 +136,17 @@ fn joins_like_urllib() {
     let mut bad = vec![];
     for c in t["joins"].as_array().expect("joins の節") {
         let (base, loc, want) = (c["base"].as_str().unwrap(), c["loc"].as_str().unwrap(), c["want"].as_str().unwrap());
-        let got = da_core::cm3_http::join_location(base, loc);
+        let got = lotscope_core::cm3_http::join_location(base, loc);
         if got.as_deref() != Some(want) {
             bad.push(format!("{base} + {loc:?}: Python {want} / 窓 {got:?}"));
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
-    let t6 = da_core::cm3_http::target_with("http://[::1]:9085/a?b=1", true).expect("[IPv6] の名前");
+    let t6 = lotscope_core::cm3_http::target_with("http://[::1]:9085/a?b=1", true).expect("[IPv6] の名前");
     assert_eq!((t6.host.as_str(), t6.port, t6.netloc.as_str(), t6.selector.as_str()), ("::1", 9085, "[::1]:9085", "/a?b=1"));
-    let t6 = da_core::cm3_http::target_with("http://[fe80::1]/", true).unwrap();
+    let t6 = lotscope_core::cm3_http::target_with("http://[fe80::1]/", true).unwrap();
     assert_eq!((t6.host.as_str(), t6.port), ("fe80::1", 80));
     for bad in ["http://[::1/", "http://[zz]/", "http://[::1]x/", "http://[::1]:99999/"] {
-        assert!(da_core::cm3_http::target_with(bad, true).is_err(), "{bad}");
+        assert!(lotscope_core::cm3_http::target_with(bad, true).is_err(), "{bad}");
     }
 }

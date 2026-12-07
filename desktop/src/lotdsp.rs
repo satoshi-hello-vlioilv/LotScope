@@ -1,12 +1,11 @@
-//! LotDsp（ロット問い合わせ）の 9 本の道（版 3.98.0。窓がただ 1 つの係: shell::SERVES に lotdsp。Python は答えない）。
+//! LotDsp（ロット問い合わせ）の 9 本の道（版 3.98.0。窓がただ 1 つの係: shell::SERVES に lotdsp）。
 //!
-//! 写した Python（program/app）: 前の版の lots の 9 本・前の版の lotdsp_progress（画面の表 → ロットと工程）・前の版の lotdsp_api
-//! （API を引く・項目名を学ぶ・調べる）・前の版の lotdsp_link（調べる道具の紐づけ）・前の版の lotdsp_rules（9 本が共にする決まり）。
+//! 受け持つ物: 9 本の道・画面の表 → ロットと工程・API を引く・項目名を学ぶ・調べる・調べる道具の紐づけ・9 本が共にする決まり（rules）。
 //! 画面の表の読み方は src/lotdsp_html.rs、見えない Edge と LotDsp の窓は src/lotdsp_direct.rs。
 //!
-//! 窓は Python に任せない: 本文の端（字でない html・数や null のロット番号・NaN・並び・表でない本文）も、Python と同じ答えか
-//! 同じ字で断る（rules::read_body）。答えは Python の道（Python を答えの見本にした突き合わせ: desktop/tests/lotdsp_parity.rs ←
-//! 焼いた表 desktop/tests/baked（前の版の答え合わせ役 lotdsp））と、Python に頼らない独立の答え（DOM で読んだ表・仕様から書いた事例の表・作り物の DevTools と
+//! どの形も窓が答える: 本文の端（字でない html・数や null のロット番号・NaN・並び・表でない本文）も、前の版と同じ答えか
+//! 同じ字で断る（rules::read_body）。答えは焼いた表（前の版の答え: desktop/tests/lotdsp_parity.rs ←
+//! desktop/tests/baked）と、前の版に頼らない独立の答え（DOM で読んだ表・仕様から書いた事例の表・作り物の DevTools と
 //! 差し替えた時計: desktop/tests/lotdsp_cases.rs）の両方で確かめる。
 //!
 //! 学びの覚え（作業場所の lotdsp_api_map.json）の書き手は窓の 1 つ（KeyMap の Mutex）。状態の道・/api/config（bundle.rs が同じファイルを
@@ -26,7 +25,7 @@ pub mod rules {
     use super::J;
     use unicode_normalization::UnicodeNormalization;
 
-    /// 前後から除く空白（Python の strip と JS の trim のどちらでも空白の字）
+    /// 前後から除く空白（str.strip と JS の trim のどちらでも空白の字）
     pub const SITE_SPACES: &[char] = &[
         '\t', '\n', '\x0b', '\x0c', '\r', ' ', '\u{a0}', '\u{1680}', '\u{2000}', '\u{2001}', '\u{2002}', '\u{2003}', '\u{2004}',
         '\u{2005}', '\u{2006}', '\u{2007}', '\u{2008}', '\u{2009}', '\u{200a}', '\u{2028}', '\u{2029}', '\u{202f}', '\u{205f}', '\u{3000}',
@@ -202,7 +201,7 @@ pub mod rules {
         !PROXY_ANSWERS.contains(&code)
     }
 
-    /// 道の全体の秒（小数 1 桁。Python の round(x, 1)）
+    /// 道の全体の秒（小数 1 桁。前の版と同じ）
     pub fn seconds_of(t0: f64, t1: f64) -> f64 {
         format!("{:.1}", (t1 - t0).max(0.0)).parse().unwrap_or(0.0)
     }
@@ -236,7 +235,7 @@ pub mod rules {
     pub const MAX_DEPTH: usize = 64;
 
     /// 本文（バイト）→ 表。書く道の門と 1 つの部品（版 3.104.0。src/body.rs の read。引数 LOTDSP: NaN を通す・64 段まで・
-    /// 対の無い代用字は U+FFFD・空は 0 バイトだけ。Python も services/body_rules.read_body の LOTDSP）
+    /// 対の無い代用字は U+FFFD・空は 0 バイトだけ。前の版と同じ）
     pub fn read_body(raw: &[u8]) -> Result<J, String> {
         crate::body::read(raw, &crate::body::Rules { max_depth: MAX_DEPTH, ..crate::body::LOTDSP }).map_err(str::to_string)
     }
@@ -259,7 +258,7 @@ pub mod rules {
     }
 }
 
-// ================================================================== Python の値の扱い（設定の Value）
+// ================================================================== 前の版と同じ値の扱い（設定の Value）
 /// bool(v)
 pub fn truthy(v: Option<&Value>) -> bool {
     crate::bundle::py_truthy(v.unwrap_or(&Value::Null))
@@ -279,9 +278,9 @@ pub fn py_text(v: Option<&Value>) -> String {
     }
 }
 
-/// LotDsp の設定の秒（版 3.113.0。採点の指摘 4）: 数の設定の読み方（Python の services/num_setting.read と同じ: null・空の字・float() で
-/// 読めない字・並び・表は既定）で読み、float() の値にする。前は読めない字で設定の誤り（Python は /api/config も 500）にしていた。
-/// 事例は tests/fixtures/rowshape_cases.json の seconds（Python は lotdsp_rules.setting_seconds）
+/// LotDsp の設定の秒（版 3.113.0。採点の指摘 4）: 数の設定の読み方（前の版と同じ: null・空の字・float() で
+/// 読めない字・並び・表は既定）で読み、float() の値にする。前は読めない字で設定の誤り（/api/config も 500）にしていた。
+/// 事例は tests/fixtures/rowshape_cases.json の seconds
 pub fn py_float_of(v: Option<&Value>, def: f64) -> f64 {
     match v {
         None | Some(Value::Null) => def,
@@ -312,7 +311,7 @@ pub fn section(v: &Value, k: &str) -> Map<String, Value> {
     }
 }
 
-/// format(f, ".{prec}g")（Python の g: 指数が -4 未満か prec 以上なら指数、末尾の 0 は除く）
+/// format(f, ".{prec}g")（g の書式: 指数が -4 未満か prec 以上なら指数、末尾の 0 は除く）
 pub fn py_g(f: f64, prec: usize) -> String {
     if f.is_nan() {
         return "nan".into();
@@ -407,7 +406,7 @@ fn dateish(s: &str) -> bool {
     !s.is_empty() && s.chars().all(|c| is_d(c) || pyfmt::is_space(c) || matches!(c, '/' | ':' | '.' | ',' | '-'))
 }
 
-/// float(字)（Python の float。読めなければ None）
+/// float(字)（読めなければ None。前の版と同じ読み方）
 fn pyfloat(s: &str) -> Option<f64> {
     pyfmt::py_float(s).ok()
 }
@@ -519,7 +518,7 @@ fn classify(rows: &[Vec<String>]) -> Option<&'static str> {
     None
 }
 
-/// 読めない（Python の例外）: 型の名前と字
+/// 読めない（前の版の例外の形）: 型の名前と字
 #[derive(Debug, Clone, PartialEq)]
 pub struct PyErr {
     pub ty: &'static str,
@@ -651,7 +650,7 @@ fn int_or(v: &str, def: i64) -> i64 {
 }
 
 /// 実績の数の欄（板厚・板幅・重量・オフ）→ 値。空は 0、読めない字は空（null）にして知らせる。先頭の数だけを読んで後ろに数字を
-/// 捨てたときも知らせる（版 3.98.0。作った後の採点の割れ 1。Python の lotdsp_progress._num_cell と同じ字）
+/// 捨てたときも知らせる（版 3.98.0。作った後の採点の割れ 1。前の版と同じ字）
 fn num_cell(v: &str, no: i64, label: &str, warnings: &mut Vec<J>) -> J {
     let (n, how, lead) = rules::read_number_str(v);
     match how {
@@ -1361,7 +1360,7 @@ pub fn system_now_iso() -> NowIso {
 fn seen_of(c: &J) -> i64 {
     match c.get("seen") {
         Some(J::Int(i)) => *i,
-        // i64 に入らない整数は大小だけ（版 3.113.0。Python の _seen は int のまま比べる）
+        // i64 に入らない整数は大小だけ（版 3.113.0。前の版は整数のまま比べる）
         Some(J::Big(d)) => {
             if d.starts_with('-') {
                 i64::MIN
@@ -1375,7 +1374,7 @@ fn seen_of(c: &J) -> i64 {
     }
 }
 
-/// 学んだ対応（KeyMap）。中身は Python と同じ形の J
+/// 学んだ対応（KeyMap）。中身は前の版と同じ形の J
 pub struct KeyMap {
     pub path: PathBuf,
     pub data: J,
@@ -1763,7 +1762,7 @@ fn api_rows(km: &KeyMap, name: &str, entity: &J, cols: &[&str]) -> Vec<Row> {
     let mut out = vec![];
     for (i, x) in items.iter().enumerate() {
         if !x.is_obj() {
-            continue; // 版 3.98.0: 表でない要素は読まない（前の Python は落ちた）
+            continue; // 版 3.98.0: 表でない要素は読まない（前の版は落ちた）
         }
         let no = match &boxk {
             Some(k) => match int_float_str(x.get(k).or(Some(&J::Null))).and_then(rules::box_of) {
@@ -1978,7 +1977,7 @@ fn distinctive_api(v: &J) -> bool {
             if txt.contains('.') && !txt.contains('e') {
                 txt = txt.trim_end_matches('0').trim_end_matches('.').to_string();
             } else if txt.contains('.') {
-                // 「1.5e+10」の形（Python は字の末尾の 0 だけを取る: 指数の後ろは数字なので変わらない）
+                // 「1.5e+10」の形（前の版は字の末尾の 0 だけを取る: 指数の後ろは数字なので変わらない）
                 txt = txt.trim_end_matches('0').trim_end_matches('.').to_string();
             }
             digits_of(&txt).chars().count() >= 3 && f != 0.0
@@ -2450,7 +2449,7 @@ pub struct Inputs {
 pub struct Lotdsp {
     pub direct: Arc<crate::lotdsp_direct::Direct>,
     maps: Mutex<Option<Arc<Mutex<KeyMap>>>>,
-    /// 学ぶのを待つ（試験。Python の LOTDSP_API_SYNC）
+    /// 学ぶのを待つ（試験）
     pub sync_learn: std::sync::atomic::AtomicBool,
     pub now_iso: Mutex<NowIso>,
     pub local_root: PathBuf,
@@ -2566,7 +2565,7 @@ impl Lotdsp {
         Ok((lot, report))
     }
 
-    /// 9 本の答え（どの形も窓が答える。Python に任せない）。材料を組めないときは inp が Err（理由の字）
+    /// 9 本の答え（どの形も窓が答える）。材料を組めないときは inp が Err（理由の字）
     pub fn handle(
         self: &Arc<Self>,
         route: Route,

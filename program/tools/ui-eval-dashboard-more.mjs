@@ -119,13 +119,16 @@ try {
   const drawn = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll("#dashGrid .db-p")].map((el) => [el.dataset.id, {
     empty: !!el.querySelector(".pv-cempty, .dp-err, .dp-empty"), text: (el.querySelector(".pv-cempty, .dp-err") || {}).textContent || "",
     paths: el.querySelectorAll(".db-pb svg path").length, circles: el.querySelectorAll(".db-pb svg circle").length, rects: el.querySelectorAll(".db-pb svg rect").length,
-    cl: el.querySelectorAll(".pv-cl").length, lim: el.querySelectorAll(".pv-lim").length, axn: [...el.querySelectorAll(".pv-axn")].map((x) => x.textContent),
+    cl: el.querySelectorAll(".pv-cl").length, lim: el.querySelectorAll(".pv-lim").length, clt: el.querySelectorAll("text.pv-cl-t").length, limt: el.querySelectorAll("text.pv-lim-t").length, axn: [...el.querySelectorAll(".pv-axn")].map((x) => x.textContent),
     ticks: [...el.querySelectorAll(".db-pb svg text.pv-ax")].map((x) => x.textContent), inside: el.querySelectorAll(".pv-in").length, ref: el.querySelectorAll(".pv-ref").length,
     fills: [...el.querySelectorAll(".db-pb svg rect")].map((x) => x.getAttribute("fill")), legend: !!el.querySelector(".dp-legend"),
     cls: el.className, gauge: !!el.querySelector(".dp-gauge"), kbar: !!el.querySelector(".dp-kbar .dp-track"), stackbar: el.querySelectorAll(".db-stack i").length, sig: el.querySelectorAll(".db-sig").length,
     th: [...el.querySelectorAll("tbody th")].map((x) => x.textContent) }])));
+  // X̄-R の管理図の線の字（UCL・CL・LCL。class は pv-ax と pv-cl-t・pv-lim-t を組んで付ける〈lotlist-pivot-charts.js の hl〉）は線と同じ数。
+  // 45 度線の図の字（45°・±3σ）は描く幅が 200px 未満だと描かない作り（seg の iw >= 200）で、ここのカードは狭いので見ない。
+  // 字の class を外すと色と太字が黙って消える（版 3.147.0: 使い手 0 の CSS を消したとき、組んだ名なので残した 2 つ）
   const ok3 = {
-    area: !drawn.area.empty && drawn.area.paths >= 2, sarea: !drawn.sarea.empty && drawn.sarea.paths >= 2, xbar: !drawn.xbar.empty && drawn.xbar.axn.includes("R") && drawn.xbar.cl >= 2,
+    area: !drawn.area.empty && drawn.area.paths >= 2, sarea: !drawn.sarea.empty && drawn.sarea.paths >= 2, xbar: !drawn.xbar.empty && drawn.xbar.axn.includes("R") && drawn.xbar.cl >= 2 && drawn.xbar.clt === drawn.xbar.cl && drawn.xbar.limt === drawn.xbar.lim,
     lolli: !drawn.lolli.empty && drawn.lolli.circles >= 4, tree: !drawn.tree.empty && drawn.tree.rects >= 4, violin: !drawn.violin.empty && drawn.violin.paths >= 3,
     diag: !drawn.diag.empty && drawn.diag.cl >= 1 && drawn.diag.lim >= 2 && drawn.diag.circles >= 4, bubble: !drawn.bubble.empty && drawn.bubble.circles >= 4,
   };

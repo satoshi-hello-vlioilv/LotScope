@@ -113,10 +113,6 @@ def tree_size(folder: Path):
     return n, size
 
 
-def same_json(a: bytes, b: bytes) -> bool:
-    return json.loads(a.decode("utf-8-sig")) == json.loads(b.decode("utf-8-sig"))
-
-
 # ---------------------------------------------------------------- 印
 def equipment_count(folder: Path, pattern: str):
     """作業実績のフォルダの印の数（決まりが読めなければ None）"""

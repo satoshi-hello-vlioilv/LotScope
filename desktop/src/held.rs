@@ -1,17 +1,17 @@
 //! 置き場のファイルの行の読み書きだけを pyjson::J にする小さな部品（版 3.107.0。Rust 化の段 ① の 4 歩目・案 E4 と J の小さな形）。
 //!
 //! serde の Value は NaN・Infinity（1e400 も）を持てず、入れ子 128 段で読むのをやめる。前は、置き場のファイルにそういう字が 1 つあるだけで
-//! そのマスタの道を全部 Python に任せていた。ここでは置き場のファイルを Python の json.loads と同じ J で読み、serde の Value に移す:
+//! そのマスタの道に窓は答えられなかった。ここでは置き場のファイルを J（Python の json.loads と同じ読み）で読み、serde の Value に移す:
 //! - 移せない値（NaN・Infinity・-Infinity・u64 に入らない整数）は、その値を J の字にして頭に MARK を付けた字で持つ（読まない値。
-//!   知らない鍵・ほかの元の行の値）。書くときに J へ戻し、Python の json.dumps(indent=2) と同じ字で書き戻す（隔てない・Python を変えない）
+//!   知らない鍵・ほかの元の行の値）。書くときに J へ戻し、前の版と同じ字（Python の json.dumps(indent=2)）で書き戻す（隔てない・前の版の PC が読む字を変えない）
 //! - 読む欄（中身・名前など）にそういう値があるかは、行の確かめ（src/row_check.rs）が is_held で見て、その行を隔てる
 //! - 対の無い代用字（\ud800 など）は pyjson::LONE_BASE からの字で持ち（行の確かめが is_lone で見て、その行を隔てる）、書くときに
-//!   \udXXX の字へ戻す（Python は書くときに backslashreplace で同じ字にする。版 3.107.0 の採点の割れ 9b: 前はファイルごと読めないにした）
+//!   \udXXX の字へ戻す（前の版も書くときに backslashreplace で同じ字にする。版 3.107.0 の採点の割れ 9b: 前はファイルごと読めないにした）
 //!
 //! 版 3.108.0（H2。大きな整数を桁のまま持つ）: u64 に入らない整数も同じ印の字（MARK ＋桁の字）で持つ。置き場のファイルも書く道の本文も
 //! この形で読み（int_value・body_value）、Python の int と同じに比べ・並べ（pyfmt::PyInt。IntArg が印の字を読む）、書き戻す（to_pretty・
 //! 答えの字 reply_bytes・送った順の木 jsontree::Tree・join::py_dumps が桁のまま書く）。str() は桁の字（worksum::py_str）。
-//! 前は u64 に入らない整数のファイルを Store が断り、本文の大きな整数も道ごと Python に任せた。
+//! 前は u64 に入らない整数のファイルを Store が断り、本文の大きな整数も道ごと答えなかった。
 
 use crate::pyjson::{self, J};
 use serde_json::Value;
@@ -36,11 +36,11 @@ pub fn mark() -> &'static str {
 /// 読めない理由
 #[derive(Debug, PartialEq)]
 pub enum Bad {
-    /// JSON として読めない（Python の json.loads も ValueError）
+    /// JSON として読めない（前の版も読めない）
     Broken(String),
 }
 
-/// ファイルの字（BOM を外した物）→ 値。整数の -0 は J が int の 0 と読む（Python と同じ）。対の無い代用字は LONE_BASE からの字
+/// ファイルの字（BOM を外した物）→ 値。整数の -0 は J が int の 0 と読む（前の版と同じ）。対の無い代用字は LONE_BASE からの字
 pub fn parse(text: &str) -> Result<Value, Bad> {
     let j = pyjson::loads_keep_lone(text).map_err(Bad::Broken)?;
     note_order(&j);
@@ -48,8 +48,8 @@ pub fn parse(text: &str) -> Result<Value, Bad> {
 }
 
 // ------------------------------------------------------------------ 表の鍵の順（版 3.113.0 の作った後の採点の割れ 2）
-// serde の Value の表は鍵を並べ替えて持つ（Cargo.toml に preserve_order が無い。入れると答えの字が広く変わる）。Python の str()（repr）・
-// json.dumps は書かれた順なので、置き場の行の値が鍵 2 つ以上の表のとき、窓の repr が Python と違う字になった。読んだファイルの表のうち
+// serde の Value の表は鍵を並べ替えて持つ（Cargo.toml に preserve_order が無い。入れると答えの字が広く変わる）。前の版の字（Python の str()〈repr〉・
+// json.dumps）は書かれた順なので、置き場の行の値が鍵 2 つ以上の表のとき、窓の repr が前の版と違う字になった。読んだファイルの表のうち
 // 鍵が並べ替えた順でない物を、中身（鍵を並べた字）→ 書かれた鍵の順で覚え、to_j（repr・to_text・to_pretty・reply_bytes の元）がその順で組む。
 static ORDER: std::sync::Mutex<Option<std::collections::HashMap<String, Vec<String>>>> = std::sync::Mutex::new(None);
 const ORDER_MAX: usize = 4096;
@@ -252,7 +252,7 @@ pub fn big_digits_str(s: &str) -> Option<&str> {
     (!d.is_empty() && d.bytes().all(|b| b.is_ascii_digit())).then_some(s)
 }
 
-/// 値が JSON の字（持っている値でない字）か。持っている大きな整数・NaN は Python では数（isinstance(v, str) が偽）
+/// 値が JSON の字（持っている値でない字）か。持っている大きな整数・NaN は前の版では数（isinstance(v, str) が偽）
 pub fn is_text(v: &Value) -> bool {
     v.is_string() && !is_held(v)
 }
@@ -270,7 +270,7 @@ pub fn body_value(body: &[u8]) -> Option<Value> {
 
 /// 置き場の中身の字（"{…}"。ダッシュボード・カード・セット・書式・すぐに見るの中身・前の版の条件）→ 値（版 3.109.0。Python の
 /// json.loads と同じく i64・u64 に入らない整数も読み、印の字で持つ。整数の -0 は 0。前は serde で読み、大きな整数を小数に丸めるので
-/// row_check::wide_content でその道を Python に任せた）。NaN・Infinity・読めない字は None（行の確かめが先に隔てる）
+/// row_check::wide_content でその道に答えなかった）。NaN・Infinity・読めない字は None（行の確かめが先に隔てる）
 pub fn text_value(t: &str) -> Option<Value> {
     body_value(crate::master_rows::inner_text(t).as_bytes())
 }
@@ -297,7 +297,7 @@ pub fn reply_bytes(v: &Value) -> Vec<u8> {
 mod tests {
     use super::*;
 
-    /// 中身の字の境の数（版 3.109.0・H3）: program/tests/fixtures/bigint_cases.json の content（Python の清め方の答え）と、窓の清め方
+    /// 中身の字の境の数（版 3.109.0・H3）: program/tests/fixtures/bigint_cases.json の content（前の版の清め方の答え）と、窓の清め方
     /// （カードの設計・ダッシュボード・セット・共有の書式・すぐに見る・前の版の条件）が同じ字・同じ値か。窓は中身を text_value で読み、
     /// 印の字（大きな整数）は str() で桁の字・書き戻しで桁の数
     #[test]

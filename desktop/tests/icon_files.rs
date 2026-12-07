@@ -1,4 +1,4 @@
-//! 焼いたアイコンの絵（版 3.119.0。段 ⑤: 前は build.rs が組むたびに Python で描いた）が、Windows の読める .ico と 256px の PNG か。
+//! 焼いたアイコンの絵（版 3.119.0 から凍った絵。組むたびには描かない）が、Windows の読める .ico と 256px の PNG か。
 //! .ico は大きさごとの PNG（16〜256px・32bit）を持ち、起動画面の絵（splash/icon.png）は窓の絵（icons/icon.png）と同じ 256px の PNG。
 
 use std::path::PathBuf;

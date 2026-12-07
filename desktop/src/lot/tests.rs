@@ -3,7 +3,7 @@
 use super::*;
 use crate::test_work::TestWork;
 
-/// 本文の門が断った答えか（版 3.104.0。前は窓が答えずに Python に任せた本文）
+/// 本文の門が断った答えか（版 3.104.0。前は窓が答えずに中身へ回した本文）
 fn body_refused(r: Option<(u16, Value)>) -> bool {
     matches!(r, Some((400, ref v)) if v["kind"] == "body")
 }
@@ -133,11 +133,11 @@ fn calc_sorts_with_the_conversion_tables_of_the_settings() {
 
 #[test]
 fn hidden_tabs_unknown_sources_and_window_copies() {
-    // 版 3.60.0: 出さないタブは 403・知らない元は 404・スケジュールは Python・前の版の中身（lists が無い）とは品質だけ
+    // 版 3.60.0: 出さないタブは 403・知らない元は 404・スケジュールは束に段が無ければ理由つきの 503・前の版の中身（lists が無い）とは品質だけ
     let dir = TestWork::new(std::env::temp_dir().join(format!("da-lot5-{}", std::process::id())));
     let src = fixture(&dir);
     let lot = Lot::new(dir.join("cache"));
-    // 読めない表（無い表を引く view。集計の中で読めない＝503 と元の様子。Python の src_pivot のほかの例外と同じ）
+    // 読めない表（無い表を引く view。集計の中で読めない＝503 と元の様子。前の版の集計のほかの例外と同じ）
     let empty = dir.join("broken.sqlite3");
     rusqlite::Connection::open(&empty)
         .unwrap()
@@ -206,7 +206,7 @@ fn hidden_tabs_unknown_sources_and_window_copies() {
     assert!(v["source"].is_object(), "読めないときは元の様子も返す: {v}");
     let (st, v) = lot.handle_with("GET", "/api/worklog", "equip=x", &ask).unwrap();
     assert_eq!((st, v["kind"].as_str()), (404, Some("unknown")));
-    // 受け身の Python からの「写して」: 窓が作業実績の写しを始める
+    // 「写して」の知らせ（前の版の受け身の中身の形）: 窓が作業実績の写しを始める
     lot.notice(&json!({"id": 0, "event": "mirror", "prefix": "work_log", "key": "k1", "remote": src.display().to_string(), "interval": 60, "stale": 36}));
     let m = lot.lists.work.peek("k1").expect("知らせで写しの係ができる");
     assert!(m.read_path().is_some(), "最初の周回で写す");
@@ -261,7 +261,7 @@ fn work_logs_follow_renames_and_fall_back_to_the_last_copy() {
 #[test]
 fn the_window_answers_ui_defaults() {
     // 版 3.78.0: 一覧の表示の初期設定の 2 本は窓が受ける（本物の道: Lot::handle_body → ui_defaults_route）。範囲の名前は一覧の設定の答え
-    // （uiProfileKeys）から。答えに無い（前の版の Python）・判定の材料が無い・窓が読めない本文は 答えない（製品では 503）
+    // （uiProfileKeys）から。答えに無い（前の版の束）・判定の材料が無い・窓が読めない本文は 答えない（製品では 503）
     let dir = TestWork::new(std::env::temp_dir().join(format!("da-lot-uidef-{}", std::process::id())));
     let (share, local) = (dir.join("share"), dir.join("local"));
     for d in [&share, &local, &dir.join("data")] {
@@ -304,7 +304,7 @@ fn the_window_answers_ui_defaults() {
 #[test]
 fn the_window_answers_dashboard_sets() {
     // 版 3.79.0: ダッシュボードのセットの 4 本は窓が受ける（本物の道: Lot::handle_body → dash_sets_route）。判定の材料が無い・
-    // 窓が Python と同じに書けない本文（小数の名前・NaN）・置き場の行の形が違う・ASCII でない id の道は 答えない（製品では 503）
+    // 窓が前の版と同じに書けない本文（小数の名前・NaN）・置き場の行の形が違う・ASCII でない id の道は 答えない（製品では 503）
     let dir = TestWork::new(std::env::temp_dir().join(format!("da-lot-sets-{}", std::process::id())));
     let (share, local) = (dir.join("share"), dir.join("local"));
     for d in [&share, &local, &dir.join("data")] {
@@ -341,7 +341,7 @@ fn the_window_answers_dashboard_sets() {
     assert_eq!(lot.handle_body_with("PUT", "/api/dashboard-sets/1", "", br#"{"name": "x"}"#, &ask).unwrap().0, 400, "セットでない行");
     assert_eq!(lot.handle_body_with("DELETE", "/api/dashboard-sets/2", "rev=1", b"", &ask).unwrap(), (200, json!({"ok": true})));
     // 答えない（製品では 503）: 判定の材料が無い。版 3.105.0 から名前の小数は窓が str() の字で答える。版 3.106.0 から名前が並びの本文は
-    // 本文の門が欄の型で断る（Python も同じ言葉）
+    // 本文の門が欄の型で断る（前の版と同じ言葉）
     let none = || Ok(json!({"source": "", "lists": {"hidden": []}}));
     assert!(Lot::new(dir.join("c2")).handle_body_with("GET", "/api/dashboard-sets", "", b"", &none).is_none());
     assert!(body_refused(lot.handle_body_with(
@@ -366,7 +366,7 @@ fn the_window_answers_dashboard_sets() {
 #[test]
 fn the_window_answers_formats_and_card_forms() {
     // 版 3.80.0: 共有の書式とカードの設計の 4 本ずつは窓が受ける（本物の道: Lot::handle_body → formats_route・cards_route）。
-    // 書式は門番を通し、中身は送った順のまま置く。窓が Python と同じに書けない本文・数の字・ASCII でない id の道は 答えない（製品では 503）
+    // 書式は門番を通し、中身は送った順のまま置く。窓が前の版と同じに書けない本文・数の字・ASCII でない id の道は 答えない（製品では 503）
     let dir = TestWork::new(std::env::temp_dir().join(format!("da-lot-fmtcard-{}", std::process::id())));
     let (share, local) = (dir.join("share"), dir.join("local"));
     for d in [&share, &local, &dir.join("data")] {
@@ -392,7 +392,7 @@ fn the_window_answers_formats_and_card_forms() {
     assert_eq!(d["rows"][0]["中身"], json!(r#"{"sorts":[{"col":"b"}],"adhoc":{"z":1,"a":2}}"#), "置く字は送った順の json.dumps");
     let (st, v) = lot.handle_body_with("GET", "/api/masters/formats", "source=lot", b"", &ask).unwrap();
     assert_eq!((st, v["items"].as_array().map(Vec::len)), (200, Some(1)), "{v}");
-    // 版 3.104.0: NaN の本文は本文の門が断る（前は Python に任せた）・全角の id の道も窓が答える（Python の <int:…> と同じ）
+    // 版 3.104.0: NaN の本文は本文の門が断る（前は中身へ回した）・全角の id の道も窓が答える（前の版の <int:…> の道と同じ）
     let (st, v) = lot.handle_body_with("POST", "/api/masters/formats", "", br#"{"name": "a", "source": "lot", "x": NaN}"#, &ask).unwrap();
     assert_eq!((st, v), (400, json!({"error": crate::body::E_NONFINITE, "kind": "body"})));
     assert!(lot.handle_body_with("PUT", "/api/masters/formats/１", "", b"{}", &ask).is_some());
@@ -415,7 +415,7 @@ fn the_window_answers_formats_and_card_forms() {
 #[test]
 fn the_window_answers_pivot_presets() {
     // 版 3.81.0: 組み方のプリセットの 5 本は窓が受ける（本物の道: Lot::handle_body → presets_route）。組み込みの組み方は焼いた表から。
-    // 窓が Python と同じに読めない形（ASCII でないすぐに見るの id・NaN の本文・ASCII でない id の道）は 答えない（製品では 503）
+    // 窓が前の版と同じに読めない形（ASCII でないすぐに見るの id・NaN の本文・ASCII でない id の道）は 答えない（製品では 503）
     let dir = TestWork::new(std::env::temp_dir().join(format!("da-lot-presets-{}", std::process::id())));
     let (share, local) = (dir.join("share"), dir.join("local"));
     for d in [&share, &local, &dir.join("data")] {
@@ -443,7 +443,7 @@ fn the_window_answers_pivot_presets() {
     let (_, v) = lot.handle_body_with("GET", "/api/pivot-presets", "source=lot", b"", &ask).unwrap();
     assert_eq!((v["quick"].clone(), v["standardId"].clone()), (json!(["1", "b:hist"]), json!(1)), "{v}");
     let q = "{\"source\": \"lot\", \"keys\": [\"\u{b2}\"]}";
-    // 版 3.106.0: 「²」は Python の isdigit が真（窓も焼いた表 isdigit_table で同じに読む）
+    // 版 3.106.0: 「²」は数字（前の版と同じ。Python の isdigit が真。窓は焼いた表 isdigit_table で同じに読む）
     let (st, v) = lot.handle_body_with("PUT", "/api/pivot-quick", "", q.as_bytes(), &ask).unwrap();
     assert_eq!((st, v["quick"].clone()), (200, json!(["\u{b2}"])), "{v}");
     assert!(body_refused(lot.handle_body_with("POST", "/api/pivot-presets", "", br#"{"name": "a", "x": NaN}"#, &ask)));
@@ -452,8 +452,8 @@ fn the_window_answers_pivot_presets() {
 }
 
 #[test]
-fn the_window_applies_the_seeds_without_python() {
-    // 版 3.110.0: 起動の初期値は窓が当てる（係は窓の 1 つ。Python に尋ねない＝ Python が居なくても当たる）。置き場は束の材料が
+fn the_window_applies_the_seeds_itself() {
+    // 版 3.110.0: 起動の初期値は窓が当てる（係は窓の 1 つ。中身に尋ねない）。置き場は束の材料が
     // 引っ越しの印をたどった後の置き場。2 回目は記録があるので何も書かない
     let work = TestWork::new(std::env::temp_dir().join(format!("da-lot-seeds-{}", std::process::id())));
     let (old, new) = (work.join("old"), work.join("new"));
@@ -529,8 +529,8 @@ fn the_seeds_never_land_in_the_old_place_while_another_thread_follows_the_move()
 
 #[test]
 fn the_seeds_are_applied_even_when_the_distributed_settings_cannot_be_bundled() {
-    // 版 3.110.0 の作った後の採点の割れ 2: 配った設定に NaN・Infinity・i64 を超える整数があると、束は組めない（Python に尋ねる）が、
-    // 初期値は置き場の材料（寛い読み）だけで当てる。前は窓も Python（seeds を名乗られた）も当てなかった
+    // 版 3.110.0 の作った後の採点の割れ 2: 配った設定に NaN・Infinity・i64 を超える整数があると、束は組めない（前は中身に尋ねた）が、
+    // 初期値は置き場の材料（寛い読み）だけで当てる。前は窓も中身（seeds を名乗られた）も当てなかった
     let base = TestWork::new(std::env::temp_dir().join(format!("da-lot-seeds-cfg-{}", std::process::id())));
     for (i, extra) in ["NaN", "Infinity", "100000000000000000000"].iter().enumerate() {
         let work = base.join(format!("c{i}"));
@@ -545,7 +545,7 @@ fn the_seeds_are_applied_even_when_the_distributed_settings_cannot_be_bundled() 
 
 #[test]
 fn the_window_builds_the_settings_bundle_itself() {
-    // 版 3.84.0: 束は窓が組む（Python が答えなくても窓の道が答える）。組めない形だけ Python に尋ねる
+    // 版 3.84.0: 束は窓が組む（中身が答えなくても窓の道が答える）
     let work = TestWork::new(std::env::temp_dir().join(format!("da-lot-bundle-{}", std::process::id())));
     std::fs::create_dir_all(work.join("local")).unwrap();
     std::fs::create_dir_all(work.join("base")).unwrap();
@@ -559,7 +559,7 @@ fn the_window_builds_the_settings_bundle_itself() {
     let s = lot.settings_with(&down).expect("Python が答えなくても束がある");
     assert_eq!((s.source.as_str(), s.refresh_seconds), ("/q.sqlite3", 30));
     assert!(s.access["who"]["key"].is_string() && s.lists["sources"].as_array().is_some_and(|a| a.len() >= 4), "{:?}", s.lists);
-    // 版 3.112.0: 配った設定が窓の serde の読めない JSON（NaN）でも窓が組む（Python に尋ねる口は無い）。NaN は答えでは null（Python と同じ）
+    // 版 3.112.0: 配った設定が窓の serde の読めない JSON（NaN）でも窓が組む（ほかに尋ねる口は無い）。NaN は答えでは null（前の版と同じ）
     std::fs::write(&cfg, r#"{"lot_list": {"source": "/q.sqlite3", "page_size": NaN, "refresh_seconds": Infinity}}"#).unwrap();
     lot.invalidate();
     let s = lot.settings().expect("NaN の配った設定でも束がある");
@@ -577,7 +577,7 @@ fn the_window_builds_the_settings_bundle_itself() {
 fn a_broken_section_refuses_only_its_routes() {
     // 版 3.102.0: 束を節ごとに組む。勤務体系が読めない（途中で切れた）と、勤務体系を使う道（作業実績・ダッシュボード）だけが
     // 503 kind settings でどのファイルかを言い、品質の一覧・データ元の並びは答え続ける。表でない行だけなら飛ばして答える。
-    // Python には尋ねない（前は束全部を尋ねた）
+    // ほかに尋ねない（前は束全部を中身に尋ねた）
     let work = TestWork::new(std::env::temp_dir().join(format!("da-lot-broken-{}", std::process::id())));
     let data = work.join("base").join("data");
     for d in [work.join("local"), data.clone()] {
@@ -621,8 +621,8 @@ fn a_broken_section_refuses_only_its_routes() {
 }
 
 #[test]
-fn the_window_draws_the_page_without_python() {
-    // 版 3.85.0: 画面と最初の画面の読む道は、中身（Python）が答えなくても窓が答える（本物の道: Lot::page・handle_body）
+fn the_window_draws_the_page_itself() {
+    // 版 3.85.0: 画面と最初の画面の読む道は窓が答える（本物の道: Lot::page・handle_body）
     let work = TestWork::new(std::env::temp_dir().join(format!("da-lot-page-{}", std::process::id())));
     let share = work.join("share");
     for d in [work.join("local"), work.join("base"), share.clone()] {
@@ -667,7 +667,7 @@ fn the_window_draws_the_page_without_python() {
         std::fs::write(share.join(format!("{n}.json")), &doc).unwrap();
     }
     assert!(String::from_utf8(lot.page(false).unwrap().body).unwrap().contains(r#""revision": 4"#));
-    // /api/config・ダッシュボードのデータの並びも Python 無しで（束に使うマスタが共有にある形。無ければ Python が最初の版を作るので任せる）
+    // /api/config・ダッシュボードのデータの並びも窓が答える（束に使うマスタが共有にある形）
     // 版 3.112.0: 共有にまだ参照先が無くても窓が答える（読むときに最初の版を置く。置けなければ写し・同梱の中身で読む）
     assert_eq!(lot.handle_body_with("GET", "/api/config", "", b"", &down).map(|r| r.0), Some(200), "共有にまだ参照先が無い");
     for n in ["path_settings", "data_sources", "work_log_files", "equipment_master", "equipment_groups", "shift_patterns"] {
@@ -699,7 +699,7 @@ fn the_window_draws_the_page_without_python() {
 
 #[test]
 fn the_window_answers_the_work_log_registration() {
-    // 版 3.91.0: 作業実績の登録の 6 本は Python が起きていなくても窓が答える（本物の道: Lot::handle_body → worklog_route）。
+    // 版 3.91.0: 作業実績の登録の 6 本は窓が答える（本物の道: Lot::handle_body → worklog_route）。
     // 探し直して足した行・並べ替えは一覧の設定（束の work.rows）に効く（invalidate）。答えの古さは差し替えた時刻で測る。
     // 門番（書けない人は 403）・読めない本文は 答えない（製品では 503）
     let work = TestWork::new(std::env::temp_dir().join(format!("da-lot-worklog-{}", std::process::id())));
@@ -763,9 +763,9 @@ fn the_window_answers_the_work_log_registration() {
 
 #[test]
 fn a_3_113_pc_keeps_the_rows_a_3_112_pc_reads_in_the_same_share() {
-    // 版 3.113.0（採点の指摘 11。2 台の PC）: 3.112.0 の PC（Python が読む・窓は中身へ回す）と 3.113.0 の PC（窓が答える）が同じ共有で動く。
+    // 版 3.113.0（採点の指摘 11。2 台の PC）: 3.112.0 の PC（中身が読む・窓は中身へ回す）と 3.113.0 の PC（窓が答える）が同じ共有で動く。
     // 3.113.0 は入力が表の行を隔て、入力が並びそのものの行は読む。どちらの行も書き戻すときに値を変えない（3.112.0 の PC が前と同じに読む）。
-    // 3.113.0 が通した枝の長さの違う後読みの式は、普通の字として置く（3.112.0 の Python は読めずに直すと断るが、ファイルは壊さない）
+    // 3.113.0 が通した枝の長さの違う後読みの式は、普通の字として置く（3.112.0 の PC は読めずに直すと断るが、ファイルは壊さない）
     let work = TestWork::new(std::env::temp_dir().join(format!("da-lot-twopc-{}", std::process::id())));
     let share = work.join("share");
     for d in [work.join("local"), work.join("base"), share.clone()] {
@@ -819,7 +819,7 @@ fn a_3_113_pc_keeps_the_rows_a_3_112_pc_reads_in_the_same_share() {
 
 #[test]
 fn the_window_answers_conversions() {
-    // 版 3.93.0: 変換表の 8 本は Python が起きていなくても窓が答える（本物の道: Lot::handle_body → conversions_route）。
+    // 版 3.93.0: 変換表の 8 本は窓が答える（本物の道: Lot::handle_body → conversions_route）。
     // 足した表・取り込んだ表は一覧の設定（式の conv が引く表）に効く（invalidate）。共有にまだ無い標準は最初の版を置いてから読む。
     // 門番（書けない人は 403）・空の本文は 答えない（製品では 503）
     let work = TestWork::new(std::env::temp_dir().join(format!("da-lot-conv-{}", std::process::id())));
@@ -905,7 +905,7 @@ fn the_window_answers_conversions() {
 
 #[test]
 fn the_window_answers_equipment_groups() {
-    // 版 3.94.0: 設備グループの 4 本は Python が起きていなくても窓が答える（本物の道: Lot::handle_body → equipgroups_route）。
+    // 版 3.94.0: 設備グループの 4 本は窓が答える（本物の道: Lot::handle_body → equipgroups_route）。
     // 選べる設備は設備の木と同じ数え方（作業実績 → 設備マスタ。出どころつき）。足したグループはダッシュボードの設備グループ（一覧の設定・
     // 設備の木）に効く（invalidate）。一部だけの直しは残りを今の行から。正規表現・門番・空の本文は 答えない（製品では 503）
     let work = TestWork::new(std::env::temp_dir().join(format!("da-lot-egroups-{}", std::process::id())));
@@ -949,7 +949,7 @@ fn the_window_answers_equipment_groups() {
     assert_eq!(groups(&lot)[0]["name"], json!("L ライン"), "足したグループはダッシュボードの設備グループに効く");
     let (_, tree) = lot.handle_body_with("GET", "/api/dashboard/equip-tree", "", b"", &down).unwrap();
     assert_eq!(tree["sets"][0]["groups"][0]["members"], json!(["L-1"]), "{tree}");
-    // ルールだけの直しで設備は消えない（版 3.94.0 で Python も直した）
+    // ルールだけの直しで設備は消えない（版 3.94.0 で前の版も直した）
     let (st, v) = lot.handle_body_with("PUT", &format!("{e}/1"), "", br#"{"rules": [{"op": "suffix", "value": "1"}]}"#, &down).unwrap();
     assert_eq!(
         (st, v["items"][0]["equipment"].clone(), v["items"][0]["matched"].clone()),
@@ -959,7 +959,7 @@ fn the_window_answers_equipment_groups() {
         .handle_body_with("POST", e, "", json!({"name": "L ライン", "set": "ﾗｲﾝ別", "equipment": "A"}).to_string().as_bytes(), &down)
         .unwrap();
     assert_eq!((st, v["error"].as_str().unwrap_or("")), (409, "まとめ方「ﾗｲﾝ別」には、グループ「L ライン」がもうあります。"));
-    // 正規表現（版 3.102.0 から窓が答える。Python の re と同じ意味の書き方だけ: src/equip_regex.rs）
+    // 正規表現（版 3.102.0 から窓が答える。前の版と同じ意味の書き方〈Python の re の決まり〉だけ: src/equip_regex.rs）
     let regex = json!({"name": "R", "rules": [{"op": "regex", "value": "^C"}]}).to_string();
     assert_eq!(lot.handle_body_with("POST", e, "", regex.as_bytes(), &down).map(|(st, _)| st), Some(201), "正規表現は窓が書く");
     let z = json!({"name": "Z", "rules": [{"op": "regex", "value": "^C\\Z"}]}).to_string();
@@ -969,8 +969,8 @@ fn the_window_answers_equipment_groups() {
     assert!(body_refused(lot.handle_body_with("POST", e, "", b"", &down)), "空の本文は門が断る");
     assert!(body_refused(lot.handle_body_with("PUT", &format!("{e}/1"), "", b"[1]", &down)), "表でない真の本文は門が断る");
     // 配る設定の形（CI の自己診断・製品）: CM3 の場所と設備があると、組み込みのスケジュールの元が設備の列を持つ。選べる設備は CM3 に
-    // 届くかで決まる（版 3.94.0 は一覧と書ける歩を Python に任せた）。版 3.96.0 から窓がスケジュールの係なので、一覧も書ける歩も窓が答える
-    // （届かない CM3 はスケジュールを数えない。Python と同じ）
+    // 届くかで決まる（版 3.94.0 は一覧と書ける歩を中身へ回した）。版 3.96.0 から窓がスケジュールの係なので、一覧も書ける歩も窓が答える
+    // （届かない CM3 はスケジュールを数えない。前の版と同じ）
     std::fs::write(
         &cfg,
         json!({"master_share": {"dir": share}, "schedule": {"cm3_base_url": "http://127.0.0.1:1", "equipments": "L-1"}}).to_string(),
@@ -1009,7 +1009,7 @@ fn the_window_answers_equipment_groups() {
 
 #[test]
 fn the_window_answers_path_settings() {
-    // 版 3.89.0: 参照先の項目の 2 本（GET /api/settings・PUT /api/settings/<key>）は Python が起きていなくても窓が答える
+    // 版 3.89.0: 参照先の項目の 2 本（GET /api/settings・PUT /api/settings/<key>）は窓が答える
     // （本物の道: Lot::handle_body → settings_route。材料は窓の束の材料）。書いたら一覧の設定を捨てて組み直し、次の束・GET に効く。
     // 門番（書けない人は 403）・知らない項目・誤りの言葉・行の版・ブラウザの欄（答えない（製品では 503））
     let work = TestWork::new(std::env::temp_dir().join(format!("da-lot-pathset-{}", std::process::id())));
@@ -1086,8 +1086,8 @@ fn the_window_answers_path_settings() {
         let got = lot.handle_body_with(m, p, "", b.as_bytes(), &down);
         assert!(got.is_none() || matches!(&got, Some((403, v)) if v["kind"] == "forbidden"), "{m} {p}: {got:?}");
     }
-    // 値を重ねる配った設定の段が表でない形（版 3.112.0: Python の _set も重ねずに飛ばすので落ちない）は、書く道も窓が書く
-    // （前は Python に任せた。効かないことは束の settingsBroken が言う）
+    // 値を重ねる配った設定の段が表でない形（版 3.112.0: 前の版も重ねずに飛ばすので落ちない）は、書く道も窓が書く
+    // （前は中身へ回した。効かないことは束の settingsBroken が言う）
     std::fs::write(share.join("access_permissions.json"), perm.to_string()).unwrap();
     std::fs::write(&cfg, json!({"master_share": {"dir": share}, "update": null}).to_string()).unwrap();
     lot.invalidate();
@@ -1096,7 +1096,7 @@ fn the_window_answers_path_settings() {
     assert!(lot.handle_body_with("GET", "/api/settings", "", b"", &down).is_some(), "まだ重ねる行が無ければ落ちない");
     let ps = json!({"schema": 1, "revision": 5, "rows": [{"id": 1, "項目": "update.source", "値": "C:/x", "rev": 1}]});
     std::fs::write(share.join("path_settings.json"), ps.to_string()).unwrap();
-    // 版 3.112.0: Python の _set も段が表でない項目を飛ばす（落ちない）。読む道は窓が答え、項目は値を言う
+    // 版 3.112.0: 前の版も段が表でない項目を飛ばす（落ちない）。読む道は窓が答え、項目は値を言う
     let (st, v) = lot.handle_body_with("GET", "/api/settings", "", b"", &down).expect("重ねる行があっても窓が答える");
     let up = v["items"].as_array().unwrap().iter().find(|i| i["key"] == "update.source").cloned().unwrap();
     assert_eq!((st, up["value"].clone()), (200, json!("C:/x")), "{up}");
@@ -1106,8 +1106,8 @@ fn the_window_answers_path_settings() {
 fn big_integers_in_the_masters_do_not_stop_the_routes() {
     // 版 3.109.0（H3）: 共有のマスタ（参照先・データ元・実績の設備・設備マスタ・勤務体系）に i64・u64 に入らない整数が 1 つ入っても、
     // 窓は束を組み（前は節を broken〈window〉にして一覧・作業実績・ダッシュボード・勤務体系の道を 503 で断った）、LotDsp も答える
-    // （前は lotdsp_inputs の split_file で 503「参照先」「設備マスタ」）。Python には尋ねない。束の材料と答えに印の字（src/held.rs の
-    // mark()）が字として漏れない（大きな整数の設備名は Python の str() の桁の字）
+    // （前は lotdsp_inputs の split_file で 503「参照先」「設備マスタ」）。ほかに尋ねない。束の材料と答えに印の字（src/held.rs の
+    // mark()）が字として漏れない（大きな整数の設備名は前の版と同じ str() の桁の字）
     let work = TestWork::new(std::env::temp_dir().join(format!("da-lot-bigint-{}", std::process::id())));
     let share = work.join("share");
     for d in [work.join("local"), work.join("base"), share.clone()] {
@@ -1168,8 +1168,8 @@ fn big_integers_in_the_masters_do_not_stop_the_routes() {
             _ => vec![],
         }
     }
-    // 印の字で持つのは、行をそのまま渡す所（勤務体系の行）の知らない鍵 n の大きな整数だけ（Python も数のまま渡す）。設備名・データ元・
-    // 実績の設備の名前など、束が字にする所は Python の str() の桁の字
+    // 印の字で持つのは、行をそのまま渡す所（勤務体系の行）の知らない鍵 n の大きな整数だけ（前の版も数のまま渡す）。設備名・データ元・
+    // 実績の設備の名前など、束が字にする所は前の版と同じ str() の桁の字
     let held: Vec<String> = held_at(&s.lists, "lists").into_iter().filter(|p| !p.ends_with(".n")).collect();
     assert_eq!(held, Vec::<String>::new(), "束の材料の字に印の字が残らない");
     let no_settings = |what: &str, got: Option<(u16, Value)>| {
@@ -1196,9 +1196,9 @@ fn big_integers_in_the_masters_do_not_stop_the_routes() {
 }
 
 #[test]
-fn the_window_builds_what_it_used_to_ask_python_for() {
-    // 版 3.112.0（段 ③ の最初）: 前の版で窓が束を Python に尋ねた 2 つの節（bundle_window: 結合の字の中の NaN・式が引く変換表の大きな整数）も
-    // 窓が組む（Python に尋ねる口は無い）。Python も落ちる形（間隔が inf）は理由つきで断り（window にしない）、理由はファイルと何行目か
+fn the_window_builds_what_it_used_to_hand_over() {
+    // 版 3.112.0（段 ③ の最初）: 前の版で窓が束を中身に尋ねた 2 つの節（bundle_window: 結合の字の中の NaN・式が引く変換表の大きな整数）も
+    // 窓が組む（ほかに尋ねる口は無い）。前の版も組めない形（間隔が inf）は理由つきで断り（window にしない）、理由はファイルと何行目か
     let work = TestWork::new(std::env::temp_dir().join(format!("da-lot-window-{}", std::process::id())));
     let data = work.join("base").join("data");
     for d in [work.join("local"), data.clone()] {
@@ -1207,7 +1207,7 @@ fn the_window_builds_what_it_used_to_ask_python_for() {
     let program = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("program");
     let cfg = work.join("config.json");
     std::fs::write(&cfg, json!({"lot_list": {"source": "/無い/q.sqlite3"}, "master_share": {}}).to_string()).unwrap();
-    // 結合の字の中の NaN（窓の serde が読めない字。Python は読む）: 窓も J で読んで組む（NaN の鍵は結合に使わない）
+    // 結合の字の中の NaN（窓の serde が読めない字。前の版は読む）: 窓も J で読んで組む（NaN の鍵は結合に使わない）
     std::fs::write(
         data.join("data_sources.json"),
         r#"[{"id": 1, "キー": "s1", "表示名": "x", "場所": "/x", "結合": "[{\"with\": \"lot\", \"on\": [[\"a\", \"b\"]], \"n\": NaN}]"}]"#,
@@ -1242,7 +1242,7 @@ fn the_window_builds_what_it_used_to_ask_python_for() {
         ("大".to_string(), "小".to_string(), "小".to_string()),
         "画面の JavaScript と同じ: 判定の数は 1e20 の double の字「100000000000000000000」で、字の値と比べる"
     );
-    // Python も落ちる形（間隔が inf）は window にせず（Python に尋ねても同じ）、ファイルと行を言って断る
+    // 前の版も組めない形（間隔が inf）は window にせず、ファイルと行を言って断る
     std::fs::write(data.join("conversions.json"), r#"[]"#).unwrap();
     std::fs::write(data.join("data_sources.json"), r#"[{"id": 1, "キー": "s1", "表示名": "x", "場所": "/x", "確かめる間隔": "inf"}]"#)
         .unwrap();
@@ -1259,10 +1259,10 @@ fn the_window_builds_what_it_used_to_ask_python_for() {
 }
 
 #[test]
-fn the_ui_state_forms_python_reads_are_read_and_written_by_the_window() {
+fn the_ui_state_forms_the_old_version_reads_are_read_and_written_by_the_window() {
     // 版 3.113.0（採点の指摘 3。前は画面の任せ〈中身が起きていれば中身が描く〉と、読めない控えを書き戻さない形を残した）: 控えの 4 形
-    // （i64 に入らない版・字の大きな整数の版・対の無い代用字・入れ子 130 段）を窓が Python の json.loads と同じに読み、画面を描き、
-    // 書き込みは版を桁のまま +1・対の無い代用字を \udXXX の字のまま・ほかの名前を残して重ねる（Python の ui_state.merge も同じに直した）
+    // （i64 に入らない版・字の大きな整数の版・対の無い代用字・入れ子 130 段）を窓が前の版と同じに読み（Python の json.loads の形）、画面を描き、
+    // 書き込みは版を桁のまま +1・対の無い代用字を \udXXX の字のまま・ほかの名前を残して重ねる（前の版の重ね方も同じに直した）
     let work = TestWork::new(std::env::temp_dir().join(format!("da-lot-uistate-{}", std::process::id())));
     let local = work.join("local");
     std::fs::create_dir_all(work.join("base").join("data")).unwrap();
@@ -1310,7 +1310,7 @@ fn the_ui_state_forms_python_reads_are_read_and_written_by_the_window() {
 
 #[test]
 fn a_seed_that_meets_another_pcs_lock_uses_the_copy_and_is_not_remembered() {
-    // 版 3.112.0（採点の指摘 5。前は束を Python に尋ねた〈印 bundle_seed〉）: 共有にまだ無いマスタの最初の版を、ほかの PC が置いている途中
+    // 版 3.112.0（採点の指摘 5。前は束を中身に尋ねた〈印 bundle_seed〉）: 共有にまだ無いマスタの最初の版を、ほかの PC が置いている途中
     // （生きた錠）なら、この PC の写し（master_cache）があれば写しで組む。写しも無い（入れたばかりの PC）節だけ組まず（seed・理由「共有の錠」）、
     // その束は覚えない（次の問い合わせでまき直す。錠が外れたら置いて組む）
     let work = TestWork::new(std::env::temp_dir().join(format!("da-lot-seedlock-{}", std::process::id())));
@@ -1417,8 +1417,8 @@ fn the_window_answers_lotdsp_from_the_bundle() {
     let (st, v) = lot.handle_body_with("GET", "/api/lots/lotdsp-api/survey", "lot=L1", b"", &down).unwrap();
     assert_eq!((st, v["kind"].clone()), (502, json!("unreachable")), "{v}");
     assert!(v["error"].as_str().unwrap().contains("参照先/service/lotdsp"), "参照先で直した URL が効く: {v}");
-    // 設備マスタ・参照先が読めない → 503 settings（理由の字つき）。共有のファイルが壊れているときは写しで続ける（Python の _maybe_refresh と同じ）ので、
-    // 共有を使わない置き場（同梱の data/）で壊す。行が表でない形も（Python は TypeError）
+    // 設備マスタ・参照先が読めない → 503 settings（理由の字つき）。共有のファイルが壊れているときは写しで続ける（前の版と同じ）ので、
+    // 共有を使わない置き場（同梱の data/）で壊す。行が表でない形も（前の版も断った）
     let data = work.join("base").join("data");
     std::fs::create_dir_all(&data).unwrap();
     for n in ["equipment_master", "path_settings"] {
@@ -1427,7 +1427,7 @@ fn the_window_answers_lotdsp_from_the_bundle() {
     let cfg3 = work.join("config.json");
     std::fs::write(&cfg3, json!({"lotdsp_import": {"url": "http://127.0.0.1:9/配った/", "api": {"enabled": false}}}).to_string()).unwrap();
     for (name, bad, why) in [
-        // 表でない行だけのマスタは、版 3.102.0 から Python と同じく行を飛ばして読む（マスタの画面が badRows で知らせる）ので断らない
+        // 表でない行だけのマスタは、版 3.102.0 から前の版と同じく行を飛ばして読む（マスタの画面が badRows で知らせる）ので断らない
         ("equipment_master.json", "{bad", "設備マスタ"),
         ("path_settings.json", "{bad", "参照先"),
     ] {
@@ -1463,7 +1463,7 @@ fn the_window_answers_lotdsp_from_the_bundle() {
 
 #[test]
 fn the_window_answers_the_place_and_settings_reads() {
-    // 版 3.101.0: 置き場と設定の 8 本は Python が起きていなくても窓が答える（本物の道: Lot::handle_body → place_route・fs_route・
+    // 版 3.101.0: 置き場と設定の 8 本は窓が答える（本物の道: Lot::handle_body → place_route・fs_route・
     // settings_check_route・tabaccess_route。材料は窓の束の材料）。写して切り替えたら、次の答えは新しい置き場（この PC の覚えから束を組み直す）
     let work = TestWork::new(std::env::temp_dir().join(format!("da-lot-place-{}", std::process::id())));
     let share = work.join("share");
@@ -1526,9 +1526,9 @@ fn the_window_answers_the_place_and_settings_reads() {
 
 #[test]
 fn the_window_answers_update_and_release_place() {
-    // 版 3.95.0: 更新の置き場（GET /api/update/settings）と配布の置き場の 3 本は Python が起きていなくても窓が答える
+    // 版 3.95.0: 更新の置き場（GET /api/update/settings）と配布の置き場の 3 本は窓が答える
     // （本物の道: Lot::handle_body → release_route。材料は窓の束の材料）。更新の係・配布の画面（main.rs）が読む update_settings も同じ答え。
-    // 参照先を窓が書くと次の答えに効く・写す（裏の糸・進み具合・更新時刻）・忙しい・門番・Python が落ちる段
+    // 参照先を窓が書くと次の答えに効く・写す（裏の糸・進み具合・更新時刻）・忙しい・門番・前の版も読めない段
     let work = TestWork::new(std::env::temp_dir().join(format!("da-lot-release-{}", std::process::id())));
     let share = work.join("share");
     for d in [work.join("local"), work.join("base"), share.clone(), work.join("new")] {
@@ -1600,7 +1600,7 @@ fn the_window_answers_update_and_release_place() {
     assert!(!work.join("local").join("release_move.json").exists(), "写し終えたら写している印を消す");
     let (_, v) = lot.handle_body_with("POST", "/api/release/place/move", "", body.as_bytes(), &down).unwrap();
     assert_eq!((v["mode"].clone(), v["started"].clone()), (json!("switch"), json!(false)), "写した後は既に置き場: {v}");
-    // 版 3.106.0: 名前が並びの本文は本文の門が欄の型で断る（Python も同じ言葉）
+    // 版 3.106.0: 名前が並びの本文は本文の門が欄の型で断る（前の版と同じ言葉）
     assert!(body_refused(lot.handle_body_with("POST", "/api/release/place/check", "", br#"{"name": ["a"], "parent": "x"}"#, &down)));
     // 門番: 版を置けない人は move を断る（確かめるは門番なし）。だれが（who）も canRelease が偽
     std::fs::write(share.join("access_permissions.json"), perm("一般ユーザー")).unwrap();
@@ -1616,7 +1616,7 @@ fn the_window_answers_update_and_release_place() {
     std::thread::sleep(Duration::from_millis(2100)); // me の覚え（2 秒）が切れるのを待つ
     assert_eq!(lot.update_settings().unwrap()["who"]["canRelease"], false);
     // 版 3.112.0: update の段が null は「置かない」の空・字（表でない）は置き場が決まらない（None: 更新の係は控えた置き場を残す。
-    // 事例の表 appsettings_cases.json）・並びの置き場は Python の str()（repr）の字。どれも Python に尋ねない
+    // 事例の表 appsettings_cases.json）・並びの置き場は前の版と同じ str()（repr）の字。どれもほかに尋ねない
     for (up, want) in [(json!("x"), None), (Value::Null, Some("")), (json!({"source": ["a"]}), Some("['a']"))] {
         std::fs::write(&cfg, json!({"master_share": {"dir": share}, "update": up}).to_string()).unwrap();
         std::fs::write(share.join("path_settings.json"), &doc).unwrap();
@@ -1628,7 +1628,7 @@ fn the_window_answers_update_and_release_place() {
 
 #[test]
 fn the_window_writes_data_sources_and_rebuilds() {
-    // 版 3.90.0: データ元の書く道は Python が起きていなくても窓が答え（本物の道: Lot::handle_body → sources_write_route）、
+    // 版 3.90.0: データ元の書く道は窓が答え（本物の道: Lot::handle_body → sources_write_route）、
     // 書いた直後の並び（GET /api/sources）と一覧の設定（束）は新しい行で組み直す。門番
     let work = TestWork::new(std::env::temp_dir().join(format!("da-lot-srcw-{}", std::process::id())));
     let share = work.join("share");
@@ -1669,8 +1669,8 @@ fn the_window_writes_data_sources_and_rebuilds() {
     assert_eq!(st, 201, "{v}");
     let key = v["row"]["キー"].as_str().unwrap().to_string();
     assert!(key.len() == 9 && key.starts_with('s'), "{key}");
-    // 版 3.108.0: データ元に読めない行（版が字）があると、Python は読みでは使い触れる書きだけを断る（隔てて見出しのタブを消さない）。
-    // 版 3.113.0 から窓も同じに答える（前は道を Python に任せた）: 足すは通し、その行に触れる書きは理由つきで断る
+    // 版 3.108.0: データ元に読めない行（版が字）があると、前の版は読みでは使い触れる書きだけを断る（隔てて見出しのタブを消さない）。
+    // 版 3.113.0 から窓も同じに答える（前は道を中身へ回した）: 足すは通し、その行に触れる書きは理由つきで断る
     let ds = share.join("data_sources.json");
     let before = std::fs::read_to_string(&ds).unwrap();
     let mut d: Value = serde_json::from_str(&before).unwrap();
@@ -1696,8 +1696,8 @@ fn the_window_writes_data_sources_and_rebuilds() {
 
 #[test]
 fn the_window_answers_the_sources_list() {
-    // 版 3.87.0: データ元の並び（GET /api/sources）は Python が起きていなくても窓が待たずに答える（見出しのタブを先に描く）。
-    // スケジュールのカードは Python の覚えなので、中身が起きていれば尋ね、起きていなければ起こした直後と同じ形。
+    // 版 3.87.0: データ元の並び（GET /api/sources）は窓が待たずに答える（見出しのタブを先に描く）。
+    // スケジュールのカードは窓の係の状態から（下の版 3.96.0・3.102.0 の確かめ）。
     // まだ開いていない元も写しの様子を台帳から読み、窓が写した元は行の数も言う
     let work = TestWork::new(std::env::temp_dir().join(format!("da-lot-srclist-{}", std::process::id())));
     let share = work.join("share");
@@ -1746,7 +1746,7 @@ fn the_window_answers_the_sources_list() {
         (json!(true), json!("届きません"), json!(1.5)),
         "受け身の係は周回の様子のファイルを読む"
     );
-    // 品質の写しを Python が受け持つ設定（desktop.lotlist_engine = python）は、段 ④（版 3.118.0）から効かない: 窓が答える（利用者の決め）
+    // 品質の写しを中身が受け持つ設定（desktop.lotlist_engine = python）は、段 ④（版 3.118.0）から効かない: 窓が答える（利用者の決め）
     let conf =
         |engine: &str| json!({"master_share": {"dir": share}, "sources": {"wip": {"source": wip}}, "desktop": {"lotlist_engine": engine}});
     std::fs::write(work.join("config.json"), conf("python").to_string()).unwrap();
@@ -1762,7 +1762,7 @@ fn the_window_answers_the_sources_list() {
     assert!(t1.elapsed() < Duration::from_secs(2), "周回の途中でも待たない: {:?}", t1.elapsed());
     assert!(v["roles"].is_array() && v["newConn"].as_array().is_some_and(|a| a.len() == 5) && v["revision"] == json!(4), "{v}");
     // スケジュールのカードは窓の係の状態から（版 3.96.0）。版 3.102.0 から中身に尋ねる口も無い（main.rs の schedule_card を外した）:
-    // スケジュールの設定を組めない形でも Python に尋ねず、組めない理由を添える（前は Python が起きていなければ写しの様子が黙って消えた）
+    // スケジュールの設定を組めない形でも中身に尋ねず、組めない理由を添える（前は中身が起きていなければ写しの様子が黙って消えた）
     let bad_sched = json!({"master_share": {"dir": share}, "sources": {"wip": {"source": wip}}, "schedule": {"auto_refresh_sec": "x"}});
     std::fs::write(work.join("config.json"), bad_sched.to_string()).unwrap();
     let (_, v) = lot.sources_list().unwrap();
@@ -1789,7 +1789,7 @@ fn the_window_answers_the_sources_list() {
 #[test]
 fn the_window_answers_dashboards() {
     // 版 3.82.0: ダッシュボードの 5 本は窓が受ける（本物の道: Lot::handle_body → dashboards_route）。組み込みは焼いた表から、
-    // 組み込みと同じ名前は中身に replaces。窓が Python と同じに読めない形・まだ無い前の版の条件のマスタは 答えない（製品では 503）
+    // 組み込みと同じ名前は中身に replaces。窓が前の版と同じに読めない形・まだ無い前の版の条件のマスタは 答えない（製品では 503）
     let dir = TestWork::new(std::env::temp_dir().join(format!("da-lot-dashboards-{}", std::process::id())));
     let (share, local) = (dir.join("share"), dir.join("local"));
     for d in [&share, &local, &dir.join("data")] {
@@ -1806,7 +1806,7 @@ fn the_window_answers_dashboards() {
                                 "presence": "", "lockTtl": 20.0}});
     let ask = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": conf.clone()}));
     let lot = Lot::new(dir.join("cache"));
-    // 前の版の条件のマスタがまだ無い: 版 3.105.0 から窓も Python と同じく読むときに最初の版を置いて答える（前は Python に任せた）
+    // 前の版の条件のマスタがまだ無い: 版 3.105.0 から窓も前の版と同じく読むときに最初の版を置いて答える（前は中身へ回した）
     let (st, v) = lot.handle_body_with("GET", "/api/dashboards", "", b"", &ask).expect("窓が受ける");
     let seeded: Value = serde_json::from_slice(&std::fs::read(share.join("dashboard_settings.json")).expect("最初の版を置く")).unwrap();
     assert_eq!((seeded["revision"].clone(), seeded["rows"].clone()), (json!(1), json!([])), "{seeded}");
@@ -1833,7 +1833,7 @@ fn the_window_answers_dashboards() {
 #[test]
 fn the_window_writes_equipment_and_rolls() {
     // 版 3.77.0: 設備・ロールの 8 本は窓が受ける（本物の道: Lot::handle_body → equip_route）。読むのは門番なし、書くのは門番を通し、
-    // 書いたら一覧の設定を捨てる。窓が Python と同じに読めない本文・行（整数の -0・並びの値・並びの項目の行）は 答えない（製品では 503）
+    // 書いたら一覧の設定を捨てる。窓が前の版と同じに読めない本文・行（整数の -0・並びの値・並びの項目の行）は 答えない（製品では 503）
     let dir = TestWork::new(std::env::temp_dir().join(format!("da-lot-equip-{}", std::process::id())));
     let (share, local) = (dir.join("share"), dir.join("local"));
     for d in [&share, &local, &dir.join("data")] {
@@ -1898,7 +1898,7 @@ fn the_window_writes_equipment_and_rolls() {
     let ask_none = || Ok(json!({"source": "", "lists": {"hidden": []}}));
     assert!(Lot::new(dir.join("c3")).handle_body_with("GET", "/api/masters/equipment", "", b"", &ask_none).is_none());
     assert!(lot.handle_body_with("GET", "/api/masters/%65quipment", "", b"", &ask_boss).is_none());
-    // ⑥ 置き場の行の名前の列が並びなら、版 3.107.0 から窓も Python の str() の字で一覧に出し（隔てない。作った後の採点の割れ 1）、消せる
+    // ⑥ 置き場の行の名前の列が並びなら、版 3.107.0 から窓も前の版と同じ str() の字で一覧に出し（隔てない。作った後の採点の割れ 1）、消せる
     std::fs::write(share.join("roll_master.json"), doc(json!([{"id": 9, "設備": ["L-1"]}]))).unwrap();
     let (st, v) = lot.handle_body_with("GET", "/api/masters/rolls", "", b"", &ask_boss).expect("窓が答える");
     assert_eq!((st, v), (200, json!([{"id": 9, "rev": 1, "設備": "['L-1']"}])));
@@ -1928,7 +1928,7 @@ fn the_window_writes_equipment_and_rolls() {
 #[test]
 fn the_window_answers_shift_masters() {
     // 版 3.75.0: 勤務体系の 4 本は窓が受ける（本物の道: Lot::handle_body → shifts_route）。読むのは門番なし、書くのは門番を通し、
-    // 書いたら一覧の設定を捨てる。窓が Python と同じに読めない形（字の id・大きすぎる表示順・NaN の区分・表の適用設備）は 答えない（製品では 503）
+    // 書いたら一覧の設定を捨てる。窓が前の版と同じに読めない形（字の id・大きすぎる表示順・NaN の区分・表の適用設備）は 答えない（製品では 503）
     let dir = TestWork::new(std::env::temp_dir().join(format!("da-lot-shifts-{}", std::process::id())));
     let (share, local) = (dir.join("share"), dir.join("local"));
     for d in [&share, &local, &dir.join("data")] {
@@ -1952,7 +1952,7 @@ fn the_window_answers_shift_masters() {
     let ask_boss = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": boss.clone()}));
     let ask_v1 = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": v1.clone()}));
     let lot = Lot::new(dir.join("cache"));
-    // ① 読む: 区分が字でない行は区分なし（Python の json.loads と同じ）・選べる設備は作業実績の登録から
+    // ① 読む: 区分が字でない行は区分なし（前の版と同じ）・選べる設備は作業実績の登録から
     let (st, v) = lot.handle_body_with("GET", "/api/masters/shifts", "", b"", &ask_boss).expect("窓が受ける");
     assert_eq!(
         (st, v["items"][0]["segments"].clone(), v["equipments"].clone(), v["canEdit"].clone()),
@@ -1975,7 +1975,7 @@ fn the_window_answers_shift_masters() {
     assert_eq!((st, v["canEdit"].clone()), (200, json!(false)));
     let (st, _) = lot_v1.handle_body_with("DELETE", "/api/masters/shifts/2", "", b"", &ask_v1).unwrap();
     assert_eq!(st, 403);
-    // ④ 窓が Python と同じに読めない形は 答えない（製品では 503）（表の適用設備は版 3.106.0 から本文の門が欄の型で断る）
+    // ④ 窓が前の版と同じに読めない形は 答えない（製品では 503）（表の適用設備は版 3.106.0 から本文の門が欄の型で断る）
     assert!(
         body_refused(lot.handle_body_with("POST", "/api/masters/shifts", "", br#"{"name": "a", "equipment": {"a": 1}}"#, &ask_boss)),
         "表の適用設備"
@@ -1984,20 +1984,20 @@ fn the_window_answers_shift_masters() {
         body_refused(lot.handle_body_with("PUT", "/api/masters/shifts/2", "", br#"{"base_rev": NaN}"#, &ask_boss)),
         "NaN の本文は門が断る"
     );
-    // 2 回目の採点で見つけた形: 区分の字の中の NaN（Python は 400 で断る）・適用設備の大きな整数（Python は桁のまま置く）
+    // 2 回目の採点で見つけた形: 区分の字の中の NaN（前の版は 400 で断る）・適用設備の大きな整数（前の版は桁のまま置く）
     let nan = br#"{"name": "s1", "segments": "[{\"name\":\"b\",\"start\":\"23:00\",\"end\":\"7:00\",\"dayOffset\":NaN}]"}"#;
     assert!(lot.handle_body_with("POST", "/api/masters/shifts", "", nan, &ask_boss).is_none(), "区分の字の NaN");
     let shift = |eq: &str| format!(r#"{{"name": "大", "equipment": {eq}, "segments": [{{"name": "a", "start": "7:00", "end": "8:00"}}]}}"#);
     for eq in [r#"[12345678901234567890]"#, r#"["CR1", 9223372036854775808]"#] {
         assert!(lot.handle_body_with("POST", "/api/masters/shifts", "", shift(eq).as_bytes(), &ask_boss).is_none(), "{eq}");
     }
-    // 版 3.106.0: 適用設備（並びの欄）に数は本文の門が欄の型で断る（Python も同じ言葉）
+    // 版 3.106.0: 適用設備（並びの欄）に数は本文の門が欄の型で断る（前の版と同じ言葉）
     assert!(body_refused(lot.handle_body_with("POST", "/api/masters/shifts", "", shift("99999999999999999999").as_bytes(), &ask_boss)));
     assert!(
         body_refused(lot.handle_body_with("DELETE", "/api/masters/shifts/2", "rev=1", b"[1]", &ask_boss)),
         "表でない本文は門が断る（前は 500）"
     );
-    // 大きすぎる表示順も版 3.109.0 から窓が桁のまま答える（int(表示順)。前は Python に任せた）。字の id・NaN の区分の行は版 3.107.0 から
+    // 大きすぎる表示順も版 3.109.0 から窓が桁のまま答える（int(表示順)。前は中身へ回した）。字の id・NaN の区分の行は版 3.107.0 から
     // 窓も隔てて答える（skipped で知らせる）
     for (bad, order) in [
         (json!({"id": 9, "名称": "大", "表示順": "99999999999999999999"}), "99999999999999999999"),
@@ -2018,7 +2018,7 @@ fn the_window_answers_shift_masters() {
     ] {
         std::fs::write(share.join("shift_patterns.json"), doc(json!([bad.clone()]))).unwrap();
         let (st, v) = lot.handle_body_with("GET", "/api/masters/shifts", "", b"", &ask_boss).expect("窓が隔てて答える");
-        // 行の目印（版 3.108.0。何行目かで消す道の確かめ。row_cases が Python と同じ字を見る）
+        // 行の目印（版 3.108.0。何行目かで消す道の確かめ。row_cases が事例の表で前の版と同じ字を見る）
         let key = crate::row_check::row_key("shift_patterns", &crate::held::parse(&bad.to_string()).unwrap());
         let mut want = json!({"row": 1, "why": why, "summary": summary, "key": key});
         if let Some(id) = bad["id"].as_i64() {
@@ -2031,7 +2031,7 @@ fn the_window_answers_shift_masters() {
 
 #[test]
 fn the_window_writes_access_masters() {
-    // 版 3.68.0（順 5 の 2 段目 b）: 権限のマスタを書く 4 本は窓が受ける（Python へ回さない）。門番を通し、窓の書く係で共有と写しを書き、
+    // 版 3.68.0（順 5 の 2 段目 b）: 権限のマスタを書く 4 本は窓が受ける（中身へ回さない）。門番を通し、窓の書く係で共有と写しを書き、
     // 書いたら権限の覚えを捨てる。判定の材料が無いときと、百分率符号で書いた道は 答えない（製品では 503）
     let dir = TestWork::new(std::env::temp_dir().join(format!("da-lot-awrite-{}", std::process::id())));
     let (share, local) = (dir.join("share"), dir.join("local"));
@@ -2069,27 +2069,27 @@ fn the_window_writes_access_masters() {
     // ③ 消す・行の版
     let (st, _) = lot.handle_body_with("DELETE", "/api/masters/access/3", "rev=1", b"", &ask_boss).unwrap();
     assert_eq!(st, 200);
-    // ④ 門番: 部分的編集可は管理のマスタを書けない（Python へ回さずに窓が断る）
+    // ④ 門番: 部分的編集可は管理のマスタを書けない（中身へ回さずに窓が断る）
     let u1 = conf("u1");
     let ask_u1 = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": u1.clone()}));
     let lot_u1 = Lot::new(dir.join("cache-u1"));
     let (st, v) = lot_u1.handle_body_with("PUT", "/api/masters/access/2", "", b"{}", &ask_u1).unwrap();
     assert_eq!((st, v["kind"].as_str()), (403, Some("forbidden")), "{v}");
-    // ⑤ 判定の材料が無い（前の版の Python）・百分率符号で書いた道・知らない道は 答えない（製品では 503）
+    // ⑤ 判定の材料が無い（前の版の束）・百分率符号で書いた道・知らない道は 答えない（製品では 503）
     let ask_none = || Ok(json!({"source": "", "lists": {"hidden": []}}));
     assert!(Lot::new(dir.join("c3")).handle_body_with("POST", "/api/masters/access", "", b"{}", &ask_none).is_none());
     assert!(lot.handle_body_with("POST", "/api/masters/%61ccess", "", b"{}", &ask_boss).is_none());
     assert!(lot.handle_body_with("PUT", "/api/masters/access/x", "", b"{}", &ask_boss).is_none());
     // 読む 2 本（版 3.76.0。main.rs が Lot::access_read へ渡す）: 中身の版（心拍と同じ program の version.py）が分かり、
-    // 中身（Python）が答えるときだけ窓の me から答える。handle_body は受けない（Python へ回す）
+    // 中身が答えるときだけ窓の me から答える。handle_body は受けない（中身へ回す）
     assert!(lot.handle_body_with("GET", "/api/masters/access", "", b"", &ask_boss).is_none(), "handle_body は受けない");
     // 覚える長さは時計に頼らない（遅い CI で 2 秒を越えても「覚えている間」を確かめられる）
     let mut lot_v = Lot::new(dir.join("cache-v"));
     lot_v.gate = crate::access::Gate::with_ttl(std::time::Duration::from_secs(3600), std::time::Duration::from_secs(3600));
     assert!(lot_v.access_read_with("GET", "/api/access/me", &ask_boss).is_none(), "中身の版が分からなければ Python");
     lot_v.presence.set_version("3.76.0");
-    // 版 3.111.0: 中身（Python）が止まっていても、窓が me を決められれば窓が答える（出さないタブを出さない）。access_read は
-    // Python の様子を受け取らない（main.rs）
+    // 版 3.111.0: 中身が止まっていても、窓が me を決められれば窓が答える（出さないタブを出さない）。access_read は
+    // 中身の様子を受け取らない（main.rs）
     let (st, v) = lot_v.access_read_with("GET", "/api/masters/access", &ask_boss).expect("窓が答える");
     assert_eq!((st, v["items"].as_array().map(Vec::len), v["matchedId"].clone()), (200, Some(2), json!(1)), "{v}");
     assert_eq!(v["masterEditByRole"]["設備作業者"], json!(["非表示"]), "{v}");
@@ -2104,7 +2104,7 @@ fn the_window_writes_access_masters() {
     assert_eq!(lot_v.handle_body_with("POST", "/api/masters/access", "", &body, &ask_boss).unwrap().0, 201);
     let n_rows = |l: &Lot| l.access_read_with("GET", "/api/masters/access", &ask_boss).unwrap().1["items"].as_array().map(Vec::len);
     let after_window = n_rows(&lot_v).unwrap();
-    // Python が書いた（窓は書いていない）: 覚えている 2 秒のあいだは前の行、after_write の後は読み直す
+    // 窓の外で書かれた（この窓は書いていない）: 覚えている 2 秒のあいだは前の行、after_write の後は読み直す
     let doc: Value = serde_json::from_slice(&std::fs::read(share.join("access_permissions.json")).unwrap()).unwrap();
     let mut doc2 = doc.clone();
     doc2["rows"].as_array_mut().unwrap().push(json!({"id": 99, "ログインID": "py", "PC名": "", "権限区分": "一般ユーザー", "rev": 1}));
@@ -2116,11 +2116,11 @@ fn the_window_writes_access_masters() {
     lot_v.after_write("DELETE", "/api/masters/access/99", 200);
     assert!(lot_v.access_read_with("POST", "/api/access/me", &ask_boss).is_none(), "読む道は GET だけ");
     assert!(lot_v.access_read_with("GET", "/api/access/me/", &ask_boss).is_none(), "ほかの字の道は Python");
-    // 名乗りを読めない（me を決められない）・判定の材料が無いときは Python
+    // 名乗りを読めない（me を決められない）・判定の材料が無いとき
     let ask_bad = || Ok(json!({"source": "", "lists": {"hidden": []}, "access": {"place": boss["place"]}}));
     let lot_b = Lot::new(dir.join("cache-b"));
     lot_b.presence.set_version("3.76.0");
-    // 版 3.118.0 の作った後の採点の割れ 1: me を決められない読む道は理由つきの 503（Python も MasterUnreadable で断った）
+    // 版 3.118.0 の作った後の採点の割れ 1: me を決められない読む道は理由つきの 503（前の版も MasterUnreadable で断った）
     assert_eq!(lot_b.access_read_with("GET", "/api/access/me", &ask_bad).map(|r| r.0), Some(503));
     assert!(Lot::new(dir.join("cache-c")).access_read_with("GET", "/api/access/me", &ask_none).is_none());
     assert!(
@@ -2139,7 +2139,7 @@ fn the_window_writes_access_masters() {
         body_refused(lot.handle_body_with("DELETE", "/api/masters/access/1", "rev=1", b"[1]", &ask_boss)),
         "表でない本文は門が断る（前は 500）"
     );
-    // 版 3.107.0: タブの権限の行の版が読めない（字）なら、窓もタブの権限を書く道を断る（503。前は Python に任せた）
+    // 版 3.107.0: タブの権限の行の版が読めない（字）なら、窓もタブの権限を書く道を断る（503。前は中身へ回した）
     let tabs_before = std::fs::read(share.join("tab_access.json")).ok();
     std::fs::write(share.join("tab_access.json"), json!({"rows": [{"id": 1, "タブ": "work", "出さない区分": "", "rev": "x"}]}).to_string())
         .unwrap();
@@ -2150,7 +2150,7 @@ fn the_window_writes_access_masters() {
         Some(b) => std::fs::write(share.join("tab_access.json"), b).unwrap(),
         None => std::fs::remove_file(share.join("tab_access.json")).unwrap(),
     }
-    // 数学の太字の 5（𝟓）は Python の int() も 5 と読む: 版 3.75.0 から窓も同じ表で読んで答える（前は窓の表に無く Python へ回した）
+    // 数学の太字の 5（𝟓）は前の版の int() も 5 と読む: 版 3.75.0 から窓も同じ表で読んで答える（前は窓の表に無く中身へ回した）
     assert!(
         lot.handle_body_with("DELETE", "/api/masters/access/1", "rev=%F0%9D%9F%93", b"", &ask_boss).is_some(),
         "Python と同じく版の番号 5 と読んで窓が答える"
@@ -2164,7 +2164,7 @@ fn the_window_writes_access_masters() {
 #[test]
 fn the_real_paths_use_the_shell_me_for_tabs_and_shifts() {
     // 版 3.65.1（順 5 の 1 段目 b）: 窓が答える本物の道（一覧 handle・ダッシュボード handle_body）が、出さないタブと勤務体系を直せるかを
-    // Python の答えた値でなく窓の me から決める（lists_of を通る）。Python の値はわざと逆にしておく
+    // 材料に入っていた値でなく窓の me から決める（lists_of を通る）。材料の値はわざと逆にしておく
     let dir = TestWork::new(std::env::temp_dir().join(format!("da-lot-access-{}", std::process::id())));
     let (folder, share, pres) = (dir.join("実績"), dir.join("share"), dir.join("presence"));
     for d in [&folder, &share, &pres] {
@@ -2188,14 +2188,14 @@ fn the_real_paths_use_the_shell_me_for_tabs_and_shifts() {
     let work = |lot: &Lot| lot.handle_with("GET", "/api/worklog", "equip=a&work=1", &ask).unwrap();
     let shifts = |v: &Value| v["work"]["canEditShifts"].clone();
     let renew = |lot: &Lot| lot.after_write("PUT", "/api/masters/access/1", 200); // 権限を書いた後と同じく覚えを捨てる
-                                                                                  // ① 設備作業者: 区分の決まりで実績を出さない（Python の hidden は空なのに、窓が断る）。ダッシュボードの実績のパネルも
+                                                                                  // ① 設備作業者: 区分の決まりで実績を出さない（材料の hidden は空なのに、窓が断る）。ダッシュボードの実績のパネルも
     perms(json!([admin, {"id": 1, "ログインID": "u1", "PC名": "", "権限区分": "設備作業者"}]));
     let (st, v) = work(&lot);
     assert_eq!((st, v["kind"].as_str()), (403, Some("forbidden")), "一覧は窓の me の出さないタブで断る: {v}");
     let body = serde_json::to_vec(&json!({"panel": {"id": "p", "visual": "kpi", "source": "work", "equips": ["a"]}})).unwrap();
     let (st, v) = lot.handle_body_with("POST", "/api/dashboard/query", "", &body, &ask).unwrap();
     assert_eq!(st, 403, "ダッシュボードのパネルも窓の me の出さないタブで断る: {v}");
-    // ② メンテナンス者（現場のマスタを書ける）: 実績を出し、勤務体系を直せる（Python の値は false）
+    // ② メンテナンス者（現場のマスタを書ける）: 実績を出し、勤務体系を直せる（材料の値は false）
     perms(json!([admin, {"id": 1, "ログインID": "u1", "PC名": "", "権限区分": "メンテナンス者"}]));
     renew(&lot);
     let (st, v) = work(&lot);
@@ -2225,8 +2225,8 @@ fn the_real_paths_use_the_shell_me_for_tabs_and_shifts() {
         l
     };
     assert_eq!(shifts(&work(&lot2).1), json!(false), "切断されている間は直せない");
-    // ⑦ 窓が me を決められない（権限の表も写しも読めない）: 版 3.118.0 の作った後の採点の割れ 1 から、3.117.3 の Python と同じく窓が答え続ける
-    //   （出さないタブ無し・勤務体系は直せない。前は None で中身へ回し、製品では 503 になった）。書く道と、Python も断った読む道は理由つきの 503
+    // ⑦ 窓が me を決められない（権限の表も写しも読めない）: 版 3.118.0 の作った後の採点の割れ 1 から、3.117.3 と同じく窓が答え続ける
+    //   （出さないタブ無し・勤務体系は直せない。前は None で中身へ回し、製品では 503 になった）。書く道と、前の版も断った読む道は理由つきの 503
     std::fs::write(share.join("access_permissions.json"), "{").unwrap();
     std::fs::create_dir_all(dir.join("mcache")).unwrap();
     std::fs::write(dir.join("mcache").join("access_permissions.json"), "[").unwrap();
@@ -2248,7 +2248,7 @@ fn the_real_paths_use_the_shell_me_for_tabs_and_shifts() {
         let (st, v) = lot3.access_read_with("GET", path, &ask).expect("権限の読む道は窓が断る");
         assert_eq!((st, v["kind"].as_str()), (503, Some("master_unreadable")), "{path}: {v}");
     }
-    // データの時刻・再読込は出さないタブを見ないので、窓が答え続ける（Python に回すと同じ台帳に写しの係が 2 つ動く）
+    // データの時刻・再読込は出さないタブを見ないので、窓が答え続ける（中身に回すと同じ台帳に写しの係が 2 つ動く）
     assert_eq!(lot3.handle_with("GET", "/api/lotlist/source", "", &ask).map(|r| r.0), Some(200), "品質のデータの時刻は窓");
     assert_eq!(lot3.handle_with("POST", "/api/lotlist/refresh", "", &ask).map(|r| r.0), Some(200), "品質の再読込は窓");
     assert!(lot3.handle_with("GET", "/api/worklog/source", "equip=a", &ask).is_some(), "作業実績のデータの時刻は窓");
@@ -2292,7 +2292,7 @@ fn the_window_answers_dashboard_progress() {
     // 印の無い問い合わせ・知らない印は記録しない／答えない
     lot.handle_body_with("POST", "/api/dashboard/query", "", &body, &ask).unwrap();
     assert_eq!(progress("ask=zz,p-1").1["asks"].as_object().unwrap().len(), 1);
-    // 窓が答えない形は答えず、段は済みにする（版 3.119.0。前は Python に任せて経過を数え続けた）
+    // 窓が答えない形は答えず、段は済みにする（版 3.119.0。前は中身へ回して経過を数え続けた）
     let old = || Ok(json!({"source": "", "lists": {"hidden": []}}));
     let lot2 = Lot::new(dir.join("cache2")); // ダッシュボードの材料（lists.dash）の無い設定
     assert!(lot2.handle_body_with("POST", "/api/dashboard/query", "ask=p-6", &body, &old).is_none());
@@ -2336,10 +2336,10 @@ fn the_window_answers_the_builder_reads() {
     assert_eq!((p["asks"]["f-1"]["stage"].as_str(), p["asks"]["f-1"]["of"].as_u64()), (Some("read"), Some(14)), "{p}");
     // 2 回目は合わせた答えを覚えている（同じ答え）
     assert_eq!(lot.handle_body_with("GET", "/api/dashboard/fields", "source=work", b"", &ask).unwrap().1, v);
-    // 版 3.115.0 から本文の門が断る（前は Python に任せた）
+    // 版 3.115.0 から本文の門が断る（前は中身へ回した）
     assert_eq!(lot.handle_body_with("POST", "/api/dashboard/fields", "", b"[1]", &ask).unwrap().0, 400, "表でない本文");
     assert_eq!(lot.handle_body_with("POST", "/api/sources/check", "", br#"{"place": ["x"]}"#, &ask).unwrap().0, 400, "字でない場所");
-    // 確かめるは材料の要らない道（Python が居なくても答える）
+    // 確かめるは材料の要らない道（束が無くても答える）
     let (st, c) = lot.handle_body_with("POST", "/api/sources/check", "", br#"{"place": ""}"#, &ask).unwrap();
     assert_eq!((st, c["ok"].as_bool()), (200, Some(false)));
 }
@@ -2494,7 +2494,7 @@ fn only_master_writes_ask_the_settings_again() {
 }
 
 #[test]
-fn no_source_is_a_reasoned_400_and_a_dead_python_is_left_to_python() {
+fn no_source_is_a_reasoned_400_and_unreadable_settings_are_left_unanswered() {
     let dir = TestWork::new(std::env::temp_dir().join(format!("da-lot2-{}", std::process::id())));
     let lot = Lot::new(dir.join("cache"));
     let ask = || Ok(json!({"source": ""}));
@@ -2557,7 +2557,7 @@ fn the_window_answers_the_heartbeat_and_presence() {
     assert!(body_refused(lot.handle_body_with("POST", "/api/ui-state", "", br#"{"x": "\ud800"}"#, &ask)), "対の無い代用字は門が断る");
     lot.leave();
     assert!(!mine.exists(), "使い終わり: いま使っているの印を消す");
-    // 判定の材料（access）が無い前の版の Python の束: 心拍も利用状況も答えない（製品では 503）
+    // 判定の材料（access）が無い前の版の束: 心拍も利用状況も答えない（製品では 503）
     let old = || Ok(json!({"source": "", "lists": {"hidden": []}}));
     let lot2 = Lot::new(dir.join("c2").join("db_cache"));
     assert!(lot2.heartbeat_with(&old).is_none());
@@ -2603,7 +2603,7 @@ fn the_first_heartbeat_answer_does_not_depend_on_the_count_it_starts() {
 }
 
 #[test]
-fn the_window_without_python_is_not_counted_as_a_stopped_pc() {
+fn the_absent_window_is_not_counted_as_a_stopped_pc() {
     // 段 ④（版 3.118.0。採点の first_fixes 3 (b)(c)・8）: 中身を起こさない窓（absent）の心拍は 200 で python {state: absent}。利用状況のいま
     // 使っている印には python の鍵を書かない（版 3.117.x の配布の画面・画面は「書かない＝起きている」と読む）ので、配布の画面の
     // 「中身の起きない PC」（pythonDown）に数えない。窓が答えられなかった回数は印の unanswered（形の名前と回数。1 度も無ければ書かない）
@@ -2644,8 +2644,8 @@ fn the_window_without_python_is_not_counted_as_a_stopped_pc() {
 
 #[test]
 fn the_window_answers_the_schedule() {
-    // 版 3.96.0: スケジュール（CM3）は窓がただ 1 つの係（本物の道: Lot::handle_body → lists.src_plan_eq → schedule.rs）。Python が
-    // 起きていなくても一覧・設備のタブ・カード・データの時刻・再読込を答え、世代と状態のファイルを置く。受け身の Python の知らせ
+    // 版 3.96.0: スケジュール（CM3）は窓がただ 1 つの係（本物の道: Lot::handle_body → lists.src_plan_eq → schedule.rs）。
+    // 一覧・設備のタブ・カード・データの時刻・再読込を答え、世代と状態のファイルを置く。受け身の中身の知らせ
     // （event: schedule）でも取り、状態の seq を進める。版 3.118.0 から fetch_engine の python も窓が取る（係を降りない）
     use std::io::{Read, Write};
     let work = TestWork::new(std::env::temp_dir().join(format!("da-lot-schedule-{}", std::process::id())));
@@ -2717,7 +2717,7 @@ fn the_window_answers_the_schedule() {
     let (st, _) = lot.handle_body_with("POST", "/api/src/sch/refresh", "equip=L-1", b"", &down).unwrap();
     assert_eq!((st, hits.load(std::sync::atomic::Ordering::SeqCst)), (200, 2), "再読込は今すぐ取り直す");
     assert_eq!(state(&state_file)["path"], s1["path"], "中身が同じなら置き直さない");
-    // 受け身の Python の知らせ: 窓が取って状態の seq を進める
+    // 受け身の中身の知らせ: 窓が取って状態の seq を進める
     let seq = state(&state_file)["seq"].as_u64().unwrap();
     lot.notice(&json!({"event": "schedule", "equip": "L-1", "termKbn": "4", "inspect": ["点検板"], "maxAge": 0, "force": true, "seq": seq,
                        "fetch": {"cm3_base_url": format!("http://127.0.0.1:{port}"), "init_path": "/x", "client_ip": "1.2.3.4", "timeout_sec": 2, "use_system_proxy": false}}));
@@ -2726,7 +2726,7 @@ fn the_window_answers_the_schedule() {
         std::thread::sleep(Duration::from_millis(20));
     }
     assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 3);
-    // 版 3.117.1: https も窓が取る（届かない口なら窓が 502 で答える。Python に任せない）
+    // 版 3.117.1: https も窓が取る（届かない口なら窓が 502 で答える。中身へ回さない）
     std::fs::write(&cfg, conf("https://127.0.0.1:1")).unwrap();
     lot.invalidate();
     let (st, v) = lot.handle_body_with("POST", "/api/src/sch/refresh", "equip=L-1", b"", &down).expect("https は窓が答える");
@@ -2753,7 +2753,7 @@ fn the_window_answers_the_schedule() {
 #[test]
 fn the_window_answers_the_calculation() {
     // 版 3.72.0（順 6 の 1 段目）: POST /api/calculate と POST /api/equipment/inspection は窓が答える（マスタは置き場から読む）。
-    // 設定に calculation が無い（前の版の Python）・読めない本文は 答えない（製品では 503）
+    // 設定に calculation が無い（前の版の束）・読めない本文は 答えない（製品では 503）
     let dir = TestWork::new(std::env::temp_dir().join(format!("da-lot-calc-{}", std::process::id())));
     let data = dir.join("data");
     std::fs::create_dir_all(&data).unwrap();
@@ -2782,7 +2782,7 @@ fn the_window_answers_the_calculation() {
     let (st, v) = lot.handle_body_with("POST", "/api/calculate", "", br#"{"inputs": {}}"#, &ask).unwrap();
     assert_eq!((st, v["error"].as_str()), (400, Some("計算するロット（lot）がありません。")));
     assert!(body_refused(lot.handle_body_with("POST", "/api/calculate", "", b"{\"lot\": NaN}", &ask)), "読めない本文は門が断る");
-    // 版 3.116.0: Python が例外で答える形（欄が無い・数でない・大きな整数・names が数）も窓が答える（前は Python に任せた）
+    // 版 3.116.0: 前の版が例外で答える形（欄が無い・数でない・大きな整数・names が数）も窓が答える（前は中身へ回した）
     let ans = |path: &str, b: &str| lot.handle_body_with("POST", path, "", b.as_bytes(), &ask).expect("窓が答える");
     let (st, v) = ans("/api/calculate", r#"{"lot": {"processes": []}}"#);
     assert_eq!((st, v["error"].as_str(), v["type"].as_str()), (400, Some("計算の入力に「inputs」がありません。"), Some("KeyError")));
@@ -2922,7 +2922,7 @@ fn routes_scene(tag: &str, role: &str, edit: &str) -> (TestWork, Lot, PathBuf) {
     let perm = json!({"schema": 1, "revision": 1, "rows": [{"id": 1, "ログインID": crate::bundle::login_id(), "PC名": "", "権限区分": role, "マスタ編集": edit, "rev": 1}]});
     std::fs::write(share.join("access_permissions.json"), perm.to_string()).unwrap();
     let doc = json!({"schema": 1, "revision": 4, "rows": []}).to_string();
-    // 書く道が触るマスタは全部、先に置く（読むときに無ければ種をまく〈master_store の seed。Python と同じ読みの副作用〉ので、
+    // 書く道が触るマスタは全部、先に置く（読むときに無ければ種をまく〈master_store の seed。前の版と同じ読みの副作用〉ので、
     // 置いておかないと「書いたか」と「種をまいたか」を見分けられない）
     for n in [
         "path_settings",
@@ -2972,7 +2972,7 @@ fn routes_other_pc(lot: &Lot, share: &std::path::Path) -> String {
     "other-pc@someone".into()
 }
 
-/// Lot の層の道を 1 本当てる（中身〈Python〉は起きていない）
+/// Lot の層の道を 1 本当てる（中身は起きていない）
 fn routes_ask(lot: &Lot, m: &str, p: &str) -> Option<(u16, Value)> {
     let down = || -> Result<Value, String> { Err("中身（Python）が答えません".into()) };
     lot.handle_body_with(m, p, "", b"{}", &down)

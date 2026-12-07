@@ -28,6 +28,26 @@
                                             （と今の nt の表）で取った物だけを取り込む（指紋で見る）。本の表のどれもが終わりまで流れた記録を取り込めた本は、
                                             books.json の windows の札を table にする（次の Windows の CI から表と比べて落とす）
 
+Windows の焼いた表（nt）の取り直し（版 3.147.0 に、消した移行の設計書から移した）:
+
+焼いた表（desktop/tests/baked/<表>.json）は Linux（posix）の窓の答え。Windows で答えが違う歩だけを desktop/tests/baked/nt/<表>.json に持つ:
+answers（posix と違う歩の Windows の答え）・posix（上書きした posix の答えの指紋。今の posix の答えと違えば --check が古いと言う）・
+skip（Windows では流さない歩）・unmade（Windows で作れない場面の物）。読む所は desktop/tests/common/bake.rs の table_answer の 1 か所、
+書く所は --take-nt の 1 か所。本ごとの札（books.json の windows）: table は Windows の表だけの形でも比べて落とす本・measure は測るだけの本。
+取り直しは CI を 2 回に分ける:
+  1. その版の PR の Windows の CI（1 回目）: 札が table の本は表と比べて落とす。measure の本は表だけの形で流して測り、記録（TPA_MEASURE の
+     <表>.json）に違う歩の Windows の答え got・答えない歩・作れない場面の物 unmade・比べた表と nt の表の指紋 tableSha・ntSha を書く。仕事の終わりの段
+     （--emit）が記録を zlib・base64 にして 2,000 字ずつの行「measure-z| 表|形 i/n …」で仕事の記録に出す（成果物の置き場に届かなくても取り込める）。
+  2. その仕事（windows-test）の記録を取り、--take-nt 記録（--from-log で記録の行から）を流す: 今の表・今の nt の表で取った・終わりまで流れた・
+     場面を作れた記録だけを nt の表に取り込み（posix と同じ答えは上書きしない・流さない歩の上書きは外す）、本の表のどれもが取り込めた本の札を
+     table にする。最後に --check を流す。
+  3. 取り込んだ物をコミットして push（2 回目）: その本も Windows で比べて落とす。
+- 取り込めない記録（終わりまで流れなかった・場面を作れなかった・別の表で取った）は理由を出して札は measure のまま（直して 1 から）。
+- nt の表に Windows の runner の字（利用者のフォルダ・8.3 の RUNNER~1・一時フォルダ・作業フォルダ da-）が残れば --check が落とす（WIN_MARKS・pc_marks）。
+- posix の表を焼き直して上書きした歩の posix の答えが変わると、--check が指紋で古いと言う（Windows の記録を取り直す）。上書きしていない歩だけが
+  変わったときは言わない。その歩の Windows の答えが posix と違えば、札が table の本なら Windows の CI が落として知らせる（札を measure に戻して取り直す）。
+- 手元の Linux で Windows の形を先に見るのは check-all.sh の段 nt-shape（TPA_BAKE_OS=nt。札が table の本を nt の表と Windows の読み方で）。
+
 焼いた表は desktop/tests/baked/<本>.json。焼くのは窓の試験（desktop/tests/common/bake.rs）で、この道具はそれを流して確かめるだけ。
 独立の答え（tools/*-truth.py）と人が書いた事例の表（tests/fixtures/*_cases.json）は書き換えない（第 2 の線）。
 """
@@ -105,10 +125,38 @@ def leaves(v):
         yield v
 
 
+_TABLES = {}
+
+
+def _unpacked(raw):
+    """表の字（UTF-8 のバイト）→ 開いた表。中身の指紋で 1 つの覚えに持つ（同じ表を字からとファイルからの 2 重に持たない）。
+    版 3.147.0: 焼いた表の試験は同じ表を何度も開いていた（焼いた PC の印の確かめが名前ごとに 4 回・数の試験が試験ごと）。覚えると
+    試験の組が 約 34 秒 → 約 22 秒。2 重に持っていた前の形は試験の最大メモリが 約 0.85 GB、1 つにして 約 0.33 GB。試験の組の終わりに forget() で手放す"""
+    key = hashlib.blake2b(raw, digest_size=16).digest()
+    if key not in _TABLES:
+        _TABLES[key] = unpack_table(json.loads(raw))
+    return _TABLES[key]
+
+
+def forget():
+    """覚えた表を手放す（試験の組の終わり〈tearDownClass〉に呼ぶ）"""
+    _TABLES.clear()
+
+
+def unpacked_text(text):
+    """表の字 → 開いた表（覚えは _unpacked）。読むだけに使う（書き換えない）"""
+    return _unpacked(text.encode("utf-8"))
+
+
+def opened(path):
+    """表のファイル →（バイトの数, 開いた表）（覚えは _unpacked）。読むだけに使う（書き換えない）"""
+    raw = Path(path).read_bytes()
+    return len(raw), _unpacked(raw)
+
+
 def stats_of(path):
     """表 1 つの数: 大きさ（UTF-8 のバイト）・歩・答えの葉・印のある葉・印ごとの数"""
-    raw = path.read_bytes()
-    t = unpack_table(json.loads(raw))
+    size, t = opened(path)
     n = stamped = 0
     by = {}
     for x in leaves(t.get("answers", {})):
@@ -118,7 +166,7 @@ def stats_of(path):
             stamped += bool(hit)
             for s in hit:
                 by[s] = by.get(s, 0) + x.count(s)
-    return {"bytes": len(raw), "steps": len(t.get("answers", {})), "leaves": n, "stamped": stamped, "stamps": by}
+    return {"bytes": size, "steps": len(t.get("answers", {})), "leaves": n, "stamped": stamped, "stamps": by}
 
 
 def sources_of(book):
@@ -213,7 +261,7 @@ def spoken(text, book=None):
     """場面が決めた名前の言葉: 表の問い合わせ（oracle）と場面（scene）の字と、本の元（答え合わせ役など）の字。そこに出る名前は、
     答え合わせ役が場面に決めた名前（焼いた PC の指紋ではない）"""
     try:
-        t = unpack_table(json.loads(text))
+        t = unpacked_text(text)
         asked = json.dumps([t.get("oracle"), t.get("scene")], ensure_ascii=False) if isinstance(t, dict) else ""
     except (ValueError, KeyError, TypeError, AttributeError):
         asked = ""
@@ -296,7 +344,7 @@ def check(baked=None, only=None):
             if w in text:
                 bad.append(f"{name}: PC の名前を引く係の様子で変わる言葉（{w}）が表にある（場面が本物の名前を引いている。引かない形にして焼き直す）")
         try:
-            t = unpack_table(json.loads(text))
+            t = unpacked_text(text)
         except KeyError as e:
             bad.append(f"{name}: {e.args[0]}")
             continue
@@ -365,7 +413,7 @@ def notices(baked=None):
     """知らせ（落とさない）: 表ごとの知らせ（表の名前: …）。印のある葉が答えの葉の STAMP_SHARE を超える本（そろえすぎで守りが薄い表）など"""
     out = []
     for name, book in tables(baked).items():
-        t = unpack_table(json.loads(((baked or BAKED) / f"{name}.json").read_text(encoding="utf-8")))
+        t = opened((baked or BAKED) / f"{name}.json")[1]
         far = [rel for rel, e in t.get("scene", {}).get("files", {}).items()
                if (m := NOW_RE.fullmatch(str(e.get("mtime", "")))) and abs(int(m[1])) > NOW_OFFSET_MS]
         if far and not BOOKS.get(book, {}).get("sceneTimesWhy"):

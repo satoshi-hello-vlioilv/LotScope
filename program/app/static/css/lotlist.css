@@ -250,8 +250,6 @@ table.ll-grid{border-collapse:separate;border-spacing:0;font-size:13.5px}
 .ll-grid thead th.is-level::before{background:#8fe0d6}
 .ll-grid thead th.is-level::after{content:attr(data-lv);position:absolute;right:calc(var(--ll-cell-padx,10px) - 4px);bottom:4px;font-size:9.5px;font-weight:800;line-height:1;color:#a9eee5;pointer-events:none}
 .ll-grid thead th.is-calc .th-in > span{font-style:italic}
-.ll-sort{font-style:normal;margin-left:4px;color:#ffe3a6;font-size:11px}
-.col-filter-badge{font-style:normal;margin-left:4px;font-size:10px;color:#d8fff8}
 .ll-grid tbody tr.is-odd td{background:#fafcfd}      /* 縞は行の番号で（lotlist.js の rowHtml。描く範囲が動いてもずれない） */
 .ll-grid tbody tr:hover td{background:#eef6f8}
 .ll-grid tbody tr.is-current td{background:var(--amber-pale)}

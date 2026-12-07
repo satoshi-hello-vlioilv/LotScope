@@ -23,6 +23,34 @@ class Bundle(unittest.TestCase):
             with self.assertRaises(SystemExit, msg=bad):
                 bundle.release_json(b, "3.9.0", bad, "a" * 64)
 
+    def test_zip_levels(self):
+        """配る ZIP（build）は縮め方 9 のまま。下げるのは窓の通しの置き場の版（verify.place）だけ（版 3.147.0）。
+        変異: build が level を渡す・zip_dir の既定を替える・place が level を渡さないと落ちる"""
+        import inspect
+        import verify
+        seen = []
+        real = zipfile.ZipFile
+
+        def spy(*a, **k):
+            seen.append(k.get("compresslevel"))
+            return real(*a, **k)
+
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d) / "r"
+            root.mkdir()
+            (root / "a.txt").write_text("x" * 1000, encoding="utf-8")
+            zipfile.ZipFile = spy
+            try:
+                bundle.zip_dir(root, "T", Path(d) / "a.zip")
+            finally:
+                zipfile.ZipFile = real
+        self.assertEqual(seen, [9], "zip_dir の既定は 9")
+        calls = [n for n in ast.walk(ast.parse(inspect.getsource(bundle.build))) if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "zip_dir"]
+        self.assertEqual([[k.arg for k in c.keywords] for c in calls], [[]], "build は level を渡さない（既定の 9）")
+        self.assertEqual(len(calls[0].args), 3)
+        self.assertEqual(verify.PLACE_ZIP_LEVEL, 6)
+        self.assertIn("level=PLACE_ZIP_LEVEL", inspect.getsource(verify.place))
+
     def test_legacy_exe_names(self):
         """名前の歴史: 前の名前の exe は、いまの exe と別の 1 つの名前。使えない名前は断る。"""
         b = bundle.brand()

@@ -1,8 +1,8 @@
-//! 本文の読み方が事例の表と同じか（版 3.104.0）。program/tests/fixtures/body_cases.json（仕様から人が書いた答え。Python は
-//! 前の版の試験 test_body_cases で同じ表を読む）を、窓の src/body.rs の read が門の引数ごと（read・need・lotdsp）に同じに読むかを突き合わせる。
+//! 本文の読み方が事例の表と同じか（版 3.104.0）。program/tests/fixtures/body_cases.json（仕様から人が書いた答え）を、
+//! 窓の src/body.rs の read が門の引数ごと（read・need・lotdsp）に同じに読むかを突き合わせる。
 //! 読んだ値は json.dumps(ensure_ascii=False) の字（pyjson::J::dumps）で比べる。
 
-use da_core::body::{mode_of, read, unquote, GATE_NEED, GATE_READ, LOTDSP};
+use lotscope_core::body::{mode_of, read, unquote, GATE_NEED, GATE_READ, LOTDSP};
 use serde_json::{json, Value};
 
 #[test]
@@ -34,7 +34,7 @@ fn bodies_read_like_the_table() {
     assert!(bad.is_empty(), "{} 件の食い違い:\n{}", bad.len(), bad.join("\n"));
 }
 
-/// 道ごとの門と、百分率符号を戻した道（版 3.104.0 の作った後の採点: <path:…> の 2 字目から先の改行・「%+1」）。Python は 前の版の試験 test_body_cases
+/// 道ごとの門と、百分率符号を戻した道（版 3.104.0 の作った後の採点: <path:…> の 2 字目から先の改行・「%+1」）
 #[test]
 fn routes_and_unquote_like_the_table() {
     let t: Value = serde_json::from_str(include_str!("../../program/tests/fixtures/body_cases.json")).unwrap();
@@ -57,11 +57,11 @@ fn routes_and_unquote_like_the_table() {
 }
 
 /// 本文の欄の型と中身の欄の門（版 3.106.0。D2・A2）: program/tests/fixtures/body_type_cases.json（仕様から人が書いた答え）を窓の門
-/// （body::gate。表は Python の body_rules.TYPES を焼いた src/body_routes.json）が同じに答えるか。Python は 前の版の試験 test_body_types。
+/// （body::gate。表は前の版の欄の型の決まりを焼いた凍った src/body_routes.json）が同じに答えるか。
 /// passed は窓が部品へ渡す本文の欄（中身の字の整数の -0 を 0 に書き直した字）
 #[test]
 fn types_like_the_table() {
-    use da_core::body::{gate, Gate};
+    use lotscope_core::body::{gate, Gate};
     let t: Value = serde_json::from_str(include_str!("../../program/tests/fixtures/body_type_cases.json")).unwrap();
     let cases = t["cases"].as_array().unwrap();
     assert!(cases.len() > 60, "事例が少ない");
@@ -92,7 +92,7 @@ fn types_like_the_table() {
 /// 置き場の字・中身の字の整数の -0 を 0 に書き直す読み手（master_rows::inner_text。版 3.106.0）: 字の中・-0.0・-0e5・-01 は替えない
 #[test]
 fn minus_zero_reader() {
-    use da_core::master_rows::{has_int_minus_zero, inner_text};
+    use lotscope_core::master_rows::{has_int_minus_zero, inner_text};
     for (src, want) in [
         (r#"{"a": -0}"#, r#"{"a": 0}"#),
         (r#"[-0,-0 , -0]"#, r#"[0,0 , 0]"#),

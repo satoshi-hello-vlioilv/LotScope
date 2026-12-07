@@ -1,5 +1,5 @@
 // 評価関数（開発用。版 3.146.0）: 割った部品（集計表のグラフ・3D の移りの場面・結合の欄）が、割る前（6e2f13e）と同じ物を出すか。
-// 採点「画面の JS の長い関数」program/tools/ui-proposals/2026-12-jsfn.json の作った後の採点の割れ 6（first_fixes 5 の node の事例が条件の木だけで、
+// 採点「画面の JS の長い関数」（program/docs/SCORING_RECORDS.md の行）の作った後の採点の割れ 6（first_fixes 5 の node の事例が条件の木だけで、
 // trendChart・longChart・buildScene・itemHtml の事例が無かった）。作った入力で部品を動かし、出た物の指紋を、割る前の部品で凍らせた
 // 事例の表 program/tests/fixtures/parts_cases.json と比べる。node で流す（tests/test_screen_parts.py からも。Chromium は要らない）。
 //
@@ -13,6 +13,7 @@
 //   node program/tools/parts-check.mjs           終了コード 0 で最後の行が「OK（parts の確かめ・…）」
 //   node program/tools/parts-check.mjs --write   事例の表を今の部品で書き直す（割る前の部品で凍らせた。直すのは、わざと出す物を替えたときだけ）
 // TPA_PARTS_JS: 画面の JS のフォルダの代わり（試験の変異が、部品を壊した写しで流す・割る前の部品で凍らせる）
+// TPA_PARTS_FIRST=1: 最初に違った組で止める（版 3.147.0。試験の変異は「落ちること」だけを見るので、全部の場面を流さない）。終了コード 1 と、どの部品の何組目かを言う
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -31,6 +32,15 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ESC[c])
 const seeded = (s0) => { let s = s0; return () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; }; };
 /** 指紋の並びを n 個ずつの指紋にまとめる（どの組が違うかを言えるように） */
 const chunks = (xs, n) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => fp(xs.slice(i * n, (i + 1) * n).join("\n")));
+const FIRST = process.env.TPA_PARTS_FIRST === "1" && !process.argv.includes("--write");
+const WANT = fs.existsSync(CASES) ? JSON.parse(fs.readFileSync(CASES, "utf8")) : {};
+class Differs extends Error {}
+/** TPA_PARTS_FIRST のとき、組（n 個）がそろうたびに凍らせた指紋と比べ、違えば止める */
+const watch = (name, fps, n, frozen) => {
+  if (!FIRST || fps.length % n) return;
+  const i = fps.length / n - 1;
+  if (fp(fps.slice(i * n).join("\n")) !== ((frozen || {}).fp || [])[i]) throw new Differs(`${name}: ${i + 1} 組目の指紋が違う（最初に違った組で止めた）`);
+};
 
 /* ---- グラフ（trendChart・longChart） ---- */
 function loadCharts() {
@@ -112,6 +122,7 @@ function charts(n = 300) {
       } catch (e) { s = `ERR ${e.message}`; }
       const k = out[kind] ||= { runs: 0, svg: 0, errs: 0, fps: [] };
       k.runs++; if (s.includes("<svg")) k.svg++; if (s.startsWith("ERR")) k.errs++; k.fps.push(fp(s));
+      watch(`グラフ ${kind}`, k.fps, 50, (WANT.charts || {})[kind]);
     }
   }
   return Object.fromEntries(Object.entries(out).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, { runs: v.runs, svg: v.svg, errs: v.errs, fp: chunks(v.fps, 50) }]));
@@ -158,7 +169,8 @@ async function scene3d() {
   try { E = (await import(pathToFileURL(file).href)).__parts; } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
   const { Group } = await import(vendor);
   const R = (x) => (typeof x === "number" ? Math.round(x * 1e9) / 1e9 : x);
-  const h = (arr) => fp(Buffer.from(new Float64Array(Array.from(arr, Number)).buffer));
+  // 形の点の指紋: 型付きの配列を 64 ビットの小数の並びにして取る（版 3.147.0: 前の Array.from(arr, Number) と同じ値・同じ指紋で、3D の段の時間の 4 割を食っていた）
+  const h = (arr) => fp(Buffer.from(Float64Array.from(arr).buffer));
   const ser = (o) => {
     const g = o.geometry, m = o.material, el = o.element;
     return { t: o.type, p: o.position.toArray().map(R), q: o.quaternion.toArray().map(R), s: o.scale.toArray().map(R),
@@ -191,6 +203,7 @@ async function scene3d() {
         s = JSON.stringify([t, [...v.stations.keys()], v.coilZ, v.flat]);
       } catch (e) { s = `ERR ${e.message}`; errs++; if (process.env.TPA_PARTS_DEBUG) console.error(name, key, e.stack.split("\n").slice(0, 3).join(" / ")); }
       fps.push(fp(s));
+      watch("3D", fps, 25, WANT.scene3d);
     }
   }
   delete globalThis.__E3D;
@@ -260,6 +273,7 @@ async function join(n = 300) {
     await flush();
     lines += r.log.length;
     fps.push(fp(JSON.stringify(r.log)));
+    watch("結合の欄", fps, 50, WANT.join);
   }
   return { scenes: n, lines, fp: chunks(fps, 50) };
 }
@@ -271,7 +285,14 @@ const RUN = { charts, scene3d, join };
 const now = {};
 for (const k of ONLY) {
   if (!RUN[k]) { console.error(`TPA_PARTS_ONLY の名が違う: ${k}`); process.exit(2); }
-  now[k] = await RUN[k]();
+  try {
+    now[k] = await RUN[k]();
+  } catch (e) {
+    if (!(e instanceof Differs)) throw e;
+    console.error(e.message);
+    console.log("parts の確かめ: 1 件ちがう（最初に違った組で止めた）");
+    process.exit(1);
+  }
 }
 if (process.argv.includes("--write")) {
   if (ONLY.length !== 3) { console.error("--write は全部の部品で（TPA_PARTS_ONLY を外す）"); process.exit(2); }

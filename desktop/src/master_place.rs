@@ -1,29 +1,29 @@
-//! マスタの置き場（版 3.101.0。Python の 前の版の master_place と routes の GET /api/masters/status・GET /api/masters/place・
-//! POST /api/masters/place/check・move）を窓が答える。
+//! マスタの置き場（版 3.101.0。GET /api/masters/status・GET /api/masters/place・
+//! POST /api/masters/place/check・move）を窓が答える（前の版と同じ答え）。
 //!
-//! - GET /api/masters/status … 置き場（手元／共有）・共有へ届くか・錠・各マスタの版（MasterStore.status＋同期フォルダの注意）。
+//! - GET /api/masters/status … 置き場（手元／共有）・共有へ届くか・錠・各マスタの版（マスタの状態＋同期フォルダの注意）。
 //!   共有を見るのは SHARE_PROBE_SEC（2 秒）まで。終わらなければ写しで答え、reachable は null（確かめ中。保存の手は止めない）。
 //!   false は「届かない」と分かったときだけ（版 3.100.0 の決まり）。同じ置き場へ尋ねる糸は 1 本まで
 //! - GET /api/masters/place … いまの置き場・この PC の覚え・置き場ごとの使っている PC（using。まとめて 2 秒まで）・変えてよいか
-//! - POST /api/masters/place/check … 新しい置き場（上のフォルダ＋名前）へ変えられるか（plan。門番なし: Python と同じ）
+//! - POST /api/masters/place/check … 新しい置き場（上のフォルダ＋名前）へ変えられるか（plan。門番なし: 前の版と同じ）
 //! - POST /api/masters/place/move … 門番（配布の置き場と同じ release_place::gate）→ plan → 写して切り替える
 //!
-//! 写す係（引っ越し）は窓の 1 つ（shell::SERVES に place を名乗り、Python は move を 409 で断る。配布の置き場と同じ型）。
+//! 写す係（引っ越し）は窓の 1 つ（shell::SERVES に place を名乗る。配布の置き場と同じ型）。
 //! 引っ越しは、利用状況の記録（もともと錠の外で書かれる物）を錠の外で先に写し、マスタだけを錠の中で写す。錠は延ばさない
 //! 錠の長さの半分を過ぎたら・読んだマスタが変わったら、切り替えずに止める。錠を延ばさない理由（版 3.100.0 の作った後の採点の割れ 2）:
-//! ほかの PC（前の版の Python・窓）は錠の残りを「錠に書いた期限（持ち主の時計。lock_ttl までに抑える）」と「その錠の印を自分が最初に見てからの経過
+//! ほかの PC（前の版・今の版）は錠の残りを「錠に書いた期限（持ち主の時計。lock_ttl までに抑える）」と「その錠の印を自分が最初に見てからの経過
 //! （自分の時計）」の長い方で測る（master_store.rs）。同じ印のまま期限を書き直して延ばしても、読む PC の時計が持ち主より lock_ttl 以上進んでいれば期限は
 //! 効かず、最初に見てから lock_ttl で切れたと見て保存する（時計を信じない作りなので延びない PC が残る）。印を替えて延ばすと、切れたと見てどけている途中の
 //! PC と錠の置き換えが重なり、2 つの PC が持つ順番を作りうる。だからデータが消えない側（延ばさずに止め、前の置き場のまま）で決めた。
 //!
 //! 主のセッションの決め（版 3.101.0）:
-//!   - 種まき（共有にまだ無いマスタの最初の版を置く）は Python に任せたまま（窓の status は種まきの要る形を Python に任せた）。
-//!     版 3.105.0 から窓も種をまく（status は Python と同じく取り直す中で置く。Store::seed_absent・Rust 化の段 ① の F）
-//!   - status の last_sync・error は Python と同じ意味（このプロセスが最後に共有から写しを取り直した時刻・最後に取り直せなかった理由）
+//!   - 種まき（共有にまだ無いマスタの最初の版を置く）は版 3.105.0 から窓もする（status は前の版と同じく取り直す中で置く。
+//!     Store::seed_absent）
+//!   - status の last_sync・error は前の版と同じ意味（このプロセスが最後に共有から写しを取り直した時刻・最後に取り直せなかった理由）
 //!   - 同期フォルダの名前の表は今の表のまま（足さない）
 //!
 //! 置き場を変える部品（名前の確かめ・道のつなぎ方・同じ所と中・読めない理由）は配布の置き場（release_place.rs）と 1 つ。
-//! 突き合わせ: desktop/tests/place_parity.rs ← 焼いた表 desktop/tests/baked（前の版の答え合わせ役 place）（答え・断る言葉・できたファイル）、
+//! 突き合わせ: desktop/tests/place_parity.rs ← 焼いた表 desktop/tests/baked/place.json（答え・断る言葉・できたファイル）、
 //! desktop/tests/place_cases.rs ← tests/fixtures/place_cases.json（独立の答え tools/place-truth.py と同じ表）。
 
 use crate::master_store::{iso, now_local, write_bytes_atomic, MasterError, Store, LOCK_FILENAME};
@@ -50,9 +50,9 @@ pub const MOVED_FILENAME: &str = "_MOVED.json";
 pub const OVERRIDE_FILENAME: &str = "master_share.json";
 pub const PIN_FILENAME: &str = "want.json";
 pub const HISTORY_KEEP: usize = 10;
-/// マスタの置き場か（どれかがあれば。Python の MASTER_MARKERS）
+/// マスタの置き場か（どれかがあれば。前の版と同じ 3 つ）
 pub const MARKERS: [&str; 3] = ["equipment_master.json", "roll_master.json", "path_settings.json"];
-/// GET /api/masters/status が答えるマスタ（Python の MasterStore.status の names）
+/// GET /api/masters/status が答えるマスタ（前の版と同じ 16 個）
 pub const STATUS_NAMES: [&str; 16] = [
     "equipment_master",
     "roll_master",
@@ -86,7 +86,7 @@ const SYNC_FOLDERS: [(&str, &str); 9] = [
 
 // ------------------------------------------------------------------ 小さな部品
 
-/// 同期フォルダの呼び名（Python の sync_folder。共有〈\\サーバー\…・//〉は見ない）
+/// 同期フォルダの呼び名（共有〈\\サーバー\…・//〉は見ない）
 pub fn sync_folder(path: &str) -> &'static str {
     if path.starts_with("\\\\") || path.starts_with("//") {
         return "";
@@ -113,7 +113,7 @@ pub fn sync_caution(path: &str) -> String {
     }
 }
 
-/// ドライブだけ（C:）はその根（C:\）（Python の drive_root）
+/// ドライブだけ（C:）はその根（C:\）
 pub fn drive_root(text: &str) -> String {
     let cs: Vec<char> = text.chars().collect();
     if cs.len() == 2 && cs[1] == ':' && cs[0].is_ascii_alphabetic() {
@@ -151,7 +151,7 @@ pub fn py_g(f: f64) -> String {
     }
 }
 
-/// Path.is_file()（Python 3.13: 「無い」でない誤りは例外）
+/// ファイルか（「無い」でない誤りは Err。前の版の Path.is_file() と同じ）
 fn is_file_e(p: &Path) -> io::Result<bool> {
     match std::fs::metadata(p) {
         Ok(m) => Ok(m.is_file()),
@@ -184,7 +184,7 @@ fn strerror(e: &io::Error) -> String {
     crate::builder::strerror(e)
 }
 
-/// 新しい場所の中を読めないとき（権限など）の理由（Python の release_place.unreadable）
+/// 新しい場所の中を読めないとき（権限など）の理由（前の版と同じ言葉）
 pub fn unreadable(e: &io::Error) -> String {
     format!("新しい場所を読めません（{}）。権限か、つながりを確かめてください。", strerror(e))
 }
@@ -211,7 +211,7 @@ fn read_json_j(p: &Path) -> Option<J> {
     crate::pyjson::loads(std::str::from_utf8(b).ok()?).ok()
 }
 
-/// _as_doc（送った順のまま）。読めない形・版の番号が整数でない（Python の int() の字）は None（答えない（製品では 503））
+/// マスタの中身の形にする（送った順のまま）。読めない形・版の番号が整数でない（Python の int() の字）は None（答えない（製品では 503））
 fn as_doc(raw: J) -> Option<J> {
     let (rev, at, by, rows) = match raw {
         J::Arr(rows) => (0, J::Str(String::new()), J::obj(), J::Arr(rows)),
@@ -302,7 +302,7 @@ fn walk_files(top: &Path, rel: &str, out: &mut Vec<(String, PathBuf)>) {
     }
 }
 
-/// 前の置き場から写す物（Python の _share_files）→ [(相対の道, ファイル)]（名前の順）
+/// 前の置き場から写す物 → [(相対の道, ファイル)]（名前の順）
 pub fn share_files(share: &Path) -> Result<Vec<(String, PathBuf)>, Fail> {
     let mut out = vec![];
     let os = |e: io::Error, p: &Path| Fail::Os(e, Some(p.to_path_buf()));
@@ -330,7 +330,7 @@ pub fn share_files(share: &Path) -> Result<Vec<(String, PathBuf)>, Fail> {
     Ok(out)
 }
 
-/// この PC が読んでいるマスタ（共有するもの全部。Python の _docs）→ [(名前, 書く字)]
+/// この PC が読んでいるマスタ（共有するもの全部）→ [(名前, 書く字)]
 fn docs(store: &Store) -> Result<Vec<(String, Vec<u8>)>, Fail> {
     let mut out = vec![];
     for name in store.shared_names() {
@@ -356,7 +356,7 @@ fn docs(store: &Store) -> Result<Vec<(String, Vec<u8>)>, Fail> {
     Ok(out)
 }
 
-/// 写す物（Python の _sources）→ (どこから〈share|mirror|local〉, 写す物)。共有に届けば共有のファイルそのもの（錠を持って読むので、
+/// 写す物 → (どこから〈share|mirror|local〉, 写す物)。共有に届けば共有のファイルそのもの（錠を持って読むので、
 /// ほかの PC の直前の保存も入る）。届かなければこの PC の写し、手元のみなら data/
 pub fn sources(store: &Store) -> Result<(&'static str, Vec<Item>), Fail> {
     if let Some(cur) = store.share_dir().filter(|_| store.share_reachable()) {
@@ -396,7 +396,7 @@ fn can_write(folder: &Path, name: &str) -> String {
 // ------------------------------------------------------------------ 確かめる（plan）
 
 /// 道を解けない（Windows の canonicalize が権限・輪で失敗した）。門の後ろでは起きない形（試験では debug_assert で落とす）。
-/// 製品では理由を答え、Python に任せない（版 3.114.0）
+/// 製品では理由を答える（版 3.114.0）
 pub const UNRESOLVED: &str = "置き場の道を解けません（途中のフォルダの権限か、記号リンクの輪を確かめてください）。";
 
 fn fail(problem: impl Into<String>) -> Value {
@@ -407,13 +407,13 @@ fn fail_at(dest: &str, problem: impl Into<String>) -> Value {
     json!({"ok": false, "dest": dest, "problem": problem.into()})
 }
 
-/// \\サーバー だけか（Python の re.fullmatch(r"\\\\[^\\/]+", par)）
+/// \\サーバー だけか（\\\\ の後に、区切り〈\\ /〉の無い名が続くだけ）
 fn server_only(par: &str) -> bool {
     par.strip_prefix("\\\\").is_some_and(|r| !r.is_empty() && !r.contains(['\\', '/']))
 }
 
 /// plan: 新しい置き場（parent\name）へ変えられるか → {ok, mode: copy|switch, dest, files, bytes, names, caution, note} / {ok: false, problem}。
-/// cwd は Python の今のフォルダ（相対の道の見方）。None は窓が Python と同じに答えられない形（答えない（製品では 503））
+/// cwd は相対の道を見る今のフォルダ。None は窓が前の版と同じに答えられない形（答えない（製品では 503））
 pub fn plan(store: &Store, parent: &str, name: &str, cwd: &Path) -> Option<Value> {
     let nm = match check_name(name) {
         Ok(n) => n,
@@ -430,11 +430,11 @@ pub fn plan(store: &Store, parent: &str, name: &str, cwd: &Path) -> Option<Value
     if !Path::new(&p).is_absolute() && !par.starts_with("\\\\") {
         return Some(fail("置く場所は、ドライブ（C:\\…）か共有（\\\\サーバー\\…）から書いてください。"));
     }
-    // Win32 の段の末尾の整え・装置の道・ドライブ相対は道の門（path_gate.rs。版 3.114.0）が先に決める（前は Python に任せた）
+    // Win32 の段の末尾の整え・装置の道・ドライブ相対は道の門（path_gate.rs。版 3.114.0）が先に決める（前は窓が答えなかった）
     match is_dir_e(&at(cwd, &p)) {
         Ok(true) => {}
         Ok(false) => return Some(fail(format!("置く場所に届きません: {par}（フォルダがあるか・つながっているかを確かめてください）"))),
-        // 置く場所を読めない（権限で途中の段に入れない）: 理由を答える（版 3.114.0。Python も同じ言葉。前は Python が 500・窓は任せた）
+        // 置く場所を読めない（権限で途中の段に入れない）: 理由を答える（版 3.114.0。前の版も同じ言葉。その前は 500）
         Err(e) => return Some(fail(format!("置く場所を読めません: {par}（{}）。権限か、つながりを確かめてください。", strerror(&e)))),
     }
     let dest = join_for(&p, &nm, cfg!(windows));
@@ -566,7 +566,7 @@ fn sigs(items: &[&Item]) -> Vec<(String, Option<(u128, u64)>)> {
     items.iter().filter_map(|i| i.path.as_ref().map(|p| (i.rel.clone(), crate::master_store::stat_sig(p)))).collect()
 }
 
-/// 置き場を変えた覚え（Python の retarget(persist=True, chosen=True)。この PC の作業場所の master_share.json）
+/// 置き場を変えた覚え（選んで変えた印 chosenAt つき。この PC の作業場所の master_share.json。前の版と同じ形）
 fn remember(store: &Store, old: Option<&str>, new: &str) -> io::Result<()> {
     let now = iso(now_local());
     let who = J::from_value(&store.who());
@@ -594,7 +594,7 @@ fn remember(store: &Store, old: Option<&str>, new: &str) -> io::Result<()> {
     write_bytes_atomic(&path, body.as_bytes())
 }
 
-/// この PC の覚え（作業場所の master_share.json）を書けるか（Python の master_place._remember_problem）→ 書けなければ理由の字
+/// この PC の覚え（作業場所の master_share.json）を書けるか → 書けなければ理由の字
 pub fn remember_problem(root: &Path) -> String {
     let path = root.join(OVERRIDE_FILENAME);
     if path.is_dir() {
@@ -791,7 +791,7 @@ impl Local {
         }
     }
 
-    /// 配る版の覚えにある、全員が使うマスタの置き場（Python の pinned）
+    /// 配る版の覚えにある、全員が使うマスタの置き場
     pub fn pin(&self) -> Value {
         let Ok(b) = std::fs::read(self.root.join(PIN_FILENAME)) else { return Value::Null };
         let b = b.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&b);
@@ -804,7 +804,7 @@ impl Local {
         }
     }
 
-    /// この PC が前に使っていた置き場（新しい順。Python の history）
+    /// この PC が前に使っていた置き場（新しい順）
     pub fn history(&self) -> Vec<Value> {
         match self.override_doc().and_then(|o| o.get("history").cloned()) {
             Some(Value::Array(a)) => a.into_iter().filter(Value::is_object).collect(),
@@ -817,7 +817,7 @@ impl Local {
 #[doc(hidden)]
 pub static TEST_SLOW: Mutex<Option<(PathBuf, u64)>> = Mutex::new(None);
 
-/// MasterStore.status（peek は共有を見ない）。種まき（共有にまだ無いマスタ）は取り直す中で置く（版 3.105.0）。読めないマスタは理由を添えて並べる
+/// 置き場の状態（peek は共有を見ない）。種まき（共有にまだ無いマスタ）は取り直す中で置く（版 3.105.0）。読めないマスタは理由を添えて並べる
 fn status_of(store: &Store, local: &Local, peek: bool) -> Option<Value> {
     let shared = store.share_dir().is_some();
     let mut out = json!({"mode": if shared { "shared" } else { "local" },
@@ -830,8 +830,8 @@ fn status_of(store: &Store, local: &Local, peek: bool) -> Option<Value> {
             let _ = dir;
             std::thread::sleep(Duration::from_millis(ms)); // 試験だけ: 遅い共有の形（その置き場だけ）
         }
-        // 種まき（共有にまだ無いマスタに最初の版を置く）は、Python の status と同じく取り直す中で行う（版 3.105.0 から窓も。
-        // 前は「種まきは Python の係」で、要る間は窓が答えずに任せた。置くのは錠の中で共有を見直してからなので 1 回だけ）
+        // 種まき（共有にまだ無いマスタに最初の版を置く）は、前の版と同じく取り直す中で行う（版 3.105.0 から窓も。
+        // 置くのは錠の中で共有を見直してからなので 1 回だけ）
         for n in STATUS_NAMES.iter().filter(|n| store.is_shared(n)) {
             store.refresh(n);
         }
@@ -845,19 +845,19 @@ fn status_of(store: &Store, local: &Local, peek: bool) -> Option<Value> {
         out["error"] = json!(error);
     }
     for n in STATUS_NAMES {
-        // source（版 3.102.0）: cache は共有が読めず前の写しで答えている（理由は error。Python の status と同じ）。読めないマスタは理由を添えて並べる
+        // source（版 3.102.0）: cache は共有が読めず前の写しで答えている（理由は error。前の版と同じ）。読めないマスタは理由を添えて並べる
         let cached = |src: &'static str| if src == "shared" && store.unsynced(n) { "cache" } else { src };
         match store.read_doc(n, true) {
             Ok((doc, src)) => {
                 out["masters"][n] = json!({"revision": doc.revision, "rows": doc.rows.len(), "updated_at": doc.updated_at,
                                            "updated_by": doc.updated_by, "source": cached(src)});
-                // 表でない行の番号（版 3.102.0 の作った後の採点の割れ 1: マスタの画面が知らせる。Python の status と同じ）
+                // 表でない行の番号（版 3.102.0 の作った後の採点の割れ 1: マスタの画面が知らせる。前の版と同じ）
                 let bad = crate::master_rows::bad_rows(&doc.rows);
                 if !bad.is_empty() {
                     out["masters"][n]["badRows"] = json!(bad);
                 }
-                // 隔てた行（版 3.107.0。表でない行も・理由つき。マスタの画面の帯が言う。Python の status と同じ）
-                // 一覧と同じく形をそろえてから見る（旧い列名の読み替え。Python の status と同じ）
+                // 隔てた行（版 3.107.0。表でない行も・理由つき。マスタの画面の帯が言う。前の版と同じ）
+                // 一覧と同じく形をそろえてから見る（旧い列名の読み替え。前の版と同じ）
                 let mut rows = doc.rows.clone();
                 crate::row_check::normalize_like_specs(n, &mut rows);
                 let iso = crate::row_check::check(n, &rows, crate::row_check::fields_of(n));
@@ -875,7 +875,7 @@ fn status_of(store: &Store, local: &Local, peek: bool) -> Option<Value> {
     Some(out)
 }
 
-/// GET /api/masters/status の答え（Python の master_place.status）。共有を見るのは SHARE_PROBE_SEC まで（終わらなければ reachable null）。
+/// GET /api/masters/status の答え。共有を見るのは SHARE_PROBE_SEC まで（終わらなければ reachable null）。
 /// 尋ねる糸は probe.rs の係の 1 つ（置き場ごとに 1 本。前の糸が終わっていなければ待たずに写しで答える。呼ぶたびに確かめ、覚えは使わない）
 pub fn status(store: &Arc<Store>, local: &Local) -> Option<Value> {
     let Some(dir) = store.share_dir().map(|d| d.to_string_lossy().into_owned()) else {
@@ -934,7 +934,7 @@ pub fn using(dirs: &[String], now: chrono::NaiveDateTime) -> Vec<Value> {
         .collect()
 }
 
-/// GET /api/masters/place の答え（Python の master_place_get）
+/// GET /api/masters/place の答え
 pub fn place_answer(store: &Arc<Store>, local: &Local, me: &Result<Value, String>, now: chrono::NaiveDateTime) -> Option<Value> {
     let s = status(store, local)?;
     let denied = crate::release_place::gate(me);
@@ -970,7 +970,7 @@ pub fn route_of(method: &str, path: &str) -> Option<Route> {
     }
 }
 
-/// 本文の parent・name（Python の _master_place_args: b.get("parent", "")・b.get("name", "")。どちらも str(x or "") で読まれる）。
+/// 本文の parent・name（無ければ ""。どちらも前の版と同じく Python の str(x or "") の字で読む）。
 /// 窓が同じ字にできない値（並び・表）・表でない真の本文は None
 fn args_of(body: &[u8]) -> Option<(String, String)> {
     let a = crate::release_place::args_of(body)?;

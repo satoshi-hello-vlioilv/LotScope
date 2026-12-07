@@ -1,16 +1,16 @@
-//! 一覧の表示の初期設定の道（版 3.78.0）。Python の `前の版の system` の 2 本を窓が受ける:
+//! 一覧の表示の初期設定の道（版 3.78.0）。次の 2 本を窓が受ける:
 //!
 //! ```text
 //! GET /api/ui-defaults   … 表示の設定の範囲（keys）・初期設定（defaults）・置いた時刻と人・この PC が置けるか（canPublish＝開発者か）
 //! PUT /api/ui-defaults   … 今の表示を初期設定にする（開発者だけ・切断中は置けない・{keys: {名前: 字}}。keys が空なら外す）
 //! ```
 //!
-//! 決まりは Python と同じ（評価関数: tests/ui_defaults_parity.rs ← 焼いた表 desktop/tests/baked（前の版の答え合わせ役 ui_defaults））:
-//! - 範囲の名前（PROFILE_KEYS）は 前の版の ui_defaults の 1 か所。一覧の設定の答え（uiProfileKeys）で Python から受け取る
+//! 決まりは前の版と同じ（評価関数: tests/ui_defaults_parity.rs ← 焼いた表 desktop/tests/baked（前の版の答え合わせ役 ui_defaults））:
+//! - 範囲の名前は焼いた表 bundle_tables.json の uiProfileKeys（前の版と同じ）。一覧の設定の答え（uiProfileKeys）で受け取る
 //! - 置くのは範囲の名前で値が字の物だけ・json.dumps の UTF-8 で 2 MB まで・行は名前の字の順（ui_defaults.replace）
-//! - 本文は Content-Type によらず読み、表でなければ 400・keys が表でなければ 400（Python も版 3.78.0 から同じ）
+//! - 本文は Content-Type によらず読み、表でなければ 400・keys が表でなければ 400（前の版も版 3.78.0 から同じ）
 //!
-//! 窓が答えない（製品では 503）形: 範囲の名前を受け取っていない（前の版の Python）・窓が読めない本文（NaN・片割れの代用字など。
+//! 窓が答えない（製品では 503）形: 範囲の名前を受け取っていない（前の版の束）・窓が読めない本文（NaN・片割れの代用字など。
 //! master_rows::unreadable）・置き場の行の形が違う（行が表でない・名前や値が字でない）。
 
 use crate::master_store::Store;
@@ -46,7 +46,7 @@ fn error(status: u16, msg: impl Into<String>, kind: Option<&str>) -> Answer {
     (status, Value::Object(o))
 }
 
-/// 範囲の名前で値が字の物だけ（ui_defaults.clean）。大きすぎれば Err（言葉は Python と同じ）
+/// 範囲の名前で値が字の物だけ（ui_defaults.clean）。大きすぎれば Err（言葉は前の版と同じ）
 fn clean(keys: &Map<String, Value>, profile: &[String]) -> Result<Map<String, Value>, String> {
     let out: Map<String, Value> =
         keys.iter().filter(|(k, v)| v.is_string() && profile.iter().any(|p| p == *k)).map(|(k, v)| (k.clone(), v.clone())).collect();
@@ -57,9 +57,9 @@ fn clean(keys: &Map<String, Value>, profile: &[String]) -> Result<Map<String, Va
     Ok(out)
 }
 
-/// 置き場の行を窓が Python と同じに読めるか（行が表・名前と値が字か無い）
+/// 置き場の行を窓が前の版と同じに読めるか（行が表・名前と値が字か無い）
 fn readable(rows: &[Value]) -> bool {
-    // 名前・値が字でない行（数・並び）も、版 3.107.0 から窓が Python と同じに読む（名前は str()〈並びは repr。worksum::py_str〉・字でない値は落とす）。
+    // 名前・値が字でない行（数・並び）も、版 3.107.0 から窓が前の版と同じに読む（名前は str()〈並びは repr。worksum::py_str〉・字でない値は落とす）。
     // 残るのは窓が str() を同じ字にできない値（i64 に入らない整数・持っている NaN）だけ
     rows.iter().all(|r| {
         r.as_object().is_some_and(|o| {
@@ -70,7 +70,7 @@ fn readable(rows: &[Value]) -> bool {
     })
 }
 
-/// 画面に埋める形（system.ui_profile）。窓が Python と同じに読めない行なら None（版 3.85.0。page.rs）
+/// 画面に埋める形（system.ui_profile）。窓が前の版と同じに読めない行なら None（版 3.85.0。page.rs）
 pub fn profile_of(rows: &[Value], profile: &[String]) -> Option<Value> {
     readable(rows).then(|| profile_view(rows, profile))
 }
@@ -114,7 +114,7 @@ pub fn handle(store: &Store, me: &Value, route: Route, body: &[u8], rows: &[Valu
         return Some(error(403, "この PC は一時的に切断されています。初期設定を置けません。", Some("revoked")));
     }
     if crate::master_rows::unreadable(body) {
-        return None; // 窓が読めない本文（Python が読むか 400 にするかは 答えない（製品では 503））
+        return None; // 窓が読めない本文は答えない（製品では 503）
     }
     let parsed: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
     let Some(obj) = parsed.as_object() else {
@@ -149,7 +149,7 @@ pub fn handle(store: &Store, me: &Value, route: Route, body: &[u8], rows: &[Valu
             (200, v)
         }
         Ok(_) => error(500, "初期設定を書けませんでした。", Some("error")),
-        // 保存中の錠・共有に届かないなどはマスタの決まりの形（Python も版 3.78.0 から master_call と同じ形で答える）
+        // 保存中の錠・共有に届かないなどはマスタの決まりの形（前の版も版 3.78.0 から同じ形で答える）
         Err(e) => (e.status(), e.payload()),
     })
 }

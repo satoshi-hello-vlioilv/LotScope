@@ -1,5 +1,5 @@
 //! 窓が焼く係（tests/common/bake.rs。版 3.115.0）そのものの試験: 変異で落ちること（窓の答えを 1 字変える・範囲の外を変える・
-//! そろえる決まりを外す・Python と違うのに焼く）と、場面の宣言の写しと作り直しが同じ形に戻ること。
+//! そろえる決まりを外す）と、場面の宣言の写しと作り直しが同じ形に戻ること。
 //! 本の焼いた表（tests/baked/*.json）は使わず、ここで作った小さな表で見る。
 
 mod common;
@@ -128,7 +128,7 @@ fn the_user_variant_is_chosen_by_the_field_not_by_who_runs_the_test() {
     assert_eq!(w["variants"]["user"]["b"]["json"], 5, "root の焼き直しは variants.user を変えない");
 }
 
-/// 場面の SQLite のファイルは、作った SQLite の版によらない形で比べる（版 3.115.0 の PR #115 の CI の直し: 答え合わせ役の Python に付く
+/// 場面の SQLite のファイルは、作った SQLite の版によらない形で比べる（版 3.115.0 の PR #115 の CI の直し: 場面を作る側の
 /// SQLite の版が手元〈3.53.1〉と CI で違い、頭の版の番号のバイトだけで「場面のフォルダが表の宣言と違う」になった）。
 /// 版の番号と変更の数が違うだけなら同じ・行の値・表の定義・ページの大きさが違えば違う・SQLite として開けない物はバイトのまま
 #[test]
@@ -298,7 +298,7 @@ fn the_terminal_key_in_the_question_is_kept_without_the_user_and_comes_back() {
     // 作った字そのものなら @USERKEY@ で持ち、作り直す時に今の利用者で作り直す（前は root で焼いた「PC-ORACLE@root」が root でない利用者で古いと読まれた）。
     // 場面が決めた利用者の鍵（PC-1@boss）・pc の違う鍵はそのまま
     let Some(u) = common::bake::os_user() else { return };
-    let mine = da_core::bundle::terminal_key(u, "PC-ORACLE");
+    let mine = lotscope_core::bundle::terminal_key(u, "PC-ORACLE");
     let v = json!({"who": {"key": mine, "login": u, "pc": "PC-ORACLE"}, "other": {"key": "PC-1@boss", "pc": "PC-1"},
                    "elsewhere": {"key": mine, "pc": "PC-2"}});
     let kept = common::bake::named_users(&v, "");
@@ -694,7 +694,7 @@ fn the_build_stamp_and_the_terminal_key_are_settled_narrowly() {
     );
     // 名乗りの表の鍵（端末@利用者。使えない字があれば _ にして sha1 の 6 字）
     let Some(u) = common::bake::os_user() else { return };
-    let key = da_core::bundle::terminal_key;
+    let key = lotscope_core::bundle::terminal_key;
     let who = |pc: &str, k: String| json!({"who": {"key": k, "pc": pc}});
     for pc in ["PC-1", "PC 1:北"] {
         assert_eq!(settle(&who(pc, key(u, pc)), &ctx, &[]), who(pc, key("@USER", pc)), "{pc}: 利用者を @USER にして作り直す");
@@ -782,9 +782,10 @@ fn packing_does_not_depend_on_key_orders_the_window_has_read() {
     // 対の無い代用字のある行（鍵が並べた順でない）を窓と同じ形で読む（held::parse は鍵の順を ORDER に覚える＝窓が共有のファイルを読んだ形）
     // 名前は参照にならない長さ（PACK_MIN 以下）・行は参照になる長さ（PACK_MIN より長い）
     let name = format!("n{}", "x".repeat(90));
-    let row = da_core::held::parse(&format!(r#"{{"zname": "{name}", "id": "r1", "body": "\ud800"}}"#)).expect("対の無い代用字の行を読む");
-    assert!(da_core::held::has_lone(&row), "行に対の無い代用字がある");
-    assert!(da_core::held::to_text(&row, None).starts_with(r#"{"zname""#), "窓の答えの字は書かれた順（覚えた順）");
+    let row =
+        lotscope_core::held::parse(&format!(r#"{{"zname": "{name}", "id": "r1", "body": "\ud800"}}"#)).expect("対の無い代用字の行を読む");
+    assert!(lotscope_core::held::has_lone(&row), "行に対の無い代用字がある");
+    assert!(lotscope_core::held::to_text(&row, None).starts_with(r#"{"zname""#), "窓の答えの字は書かれた順（覚えた順）");
     // 2 つの歩に出る（2 回出る部分は parts に置く）
     let t = table(
         json!({"a": {"status": 200, "json": {"rows": [row.clone()]}}, "b": {"status": 201, "json": {"rows": [row]}}}),
@@ -860,7 +861,7 @@ fn the_host_name_is_settled_only_in_the_pc_field() {
     let base = common::work("bake-host");
     let ctx = Ctx::new(&base);
     let (Some(host), Some(u)) = (common::bake::host_name(), common::bake::os_user()) else { return };
-    let key = da_core::bundle::terminal_key;
+    let key = lotscope_core::bundle::terminal_key;
     let who = |pc: &str| json!({"who": {"key": key(u, pc), "pc": pc, "source": "ホスト名"}});
     assert_eq!(settle(&who(host), &ctx, &[]), json!({"who": {"key": key("@USER", "@HOST"), "pc": "@HOST", "source": "ホスト名"}}));
     // ほかの名前（窓がホスト名を読み違えた形: 先頭だけ・FQDN）はそのまま
@@ -886,11 +887,11 @@ fn the_scene_file_id_is_the_window_file_id() {
     std::fs::write(&a, b"x").unwrap();
     let fid = common::bake::fid_of(&a);
     assert!(!fid.is_empty(), "ファイルID が空（この OS の形が無い）");
-    assert_eq!(fid, da_core::lists::file_id(&a), "窓のファイルID と同じ字");
+    assert_eq!(fid, lotscope_core::lists::file_id(&a), "窓のファイルID と同じ字");
     let b = base.join("実績_HOT_2026.sqlite3");
     std::fs::rename(&a, &b).unwrap();
     assert_eq!(common::bake::fid_of(&b), fid, "名前を変えても同じファイルID");
-    assert!(da_core::lists::same_fid(&fid, &da_core::lists::file_id(&b)));
+    assert!(lotscope_core::lists::same_fid(&fid, &lotscope_core::lists::file_id(&b)));
     // 別のファイルは違う ID（握ったままの a の後に作る）
     let c = base.join("実績_BAD.sqlite3");
     std::fs::write(&c, b"y").unwrap();

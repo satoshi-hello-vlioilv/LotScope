@@ -1,18 +1,18 @@
-//! LotDsp の 9 本（src/lotdsp.rs・lotdsp_direct.rs）が Python の道（前の版の lots）と同じ答えか（版 3.98.0）。
-//! 前の版の答え合わせ役 lotdsp が作り物の LotDsp の API・サイトを起こしたまま、場面ごとの Python の答え（状態・本文・1 歩ごとの
-//! 学びの覚え）と、作り物のブラウザ（tests/lotdsp_cdp_fake.py）で見えない Edge の係を通した答え・送った DevTools の命令の並びを出す。
+//! LotDsp の 9 本（src/lotdsp.rs・lotdsp_direct.rs）が前の版と同じ答えか、焼いた表と突き合わせる（版 3.98.0）。
+//! 焼いた表は、作り物の LotDsp の API・サイトを起こしたまま得た場面ごとの前の版の答え（状態・本文・1 歩ごとの
+//! 学びの覚え）と、作り物のブラウザ（tests/lotdsp_cdp_fake.py）で見えない Edge の係を通した答え・送った DevTools の命令の並びを持つ。
 //! ここでは同じ設定・同じ設備マスタ・同じ作り物で窓の係に同じ本文を当て、答え・覚え・命令の並びが同じか（時刻と秒は伏せる）を見る。
-//! 窓は 9 本のどの形も自分で答える（Python に任せない）ことも確かめる。
+//! 窓は 9 本のどの形も自分で答える（任せない）ことも確かめる。
 //!
 //! 版 3.117.0: 窓の答えを焼いた表（tests/baked/lotdsp.json）に持つ。表だけの形では、作り物の LotDsp の API と
 //! サイトを app を import しない台本（program/tests/fakes_serve.py lotdsp）で起こしたままにして、焼いた答えと比べる。作り物の URL
 //! （流すたびに変わるポート）は、表では名前つきの印 @URL(lotdsp)。作り物のブラウザを起こす包み（sh の台本）と、実行できないブラウザの
-//! 見本は、窓の試験の側（作業フォルダの rs/）に作る（答え合わせ役の側 py/ は Python だけの写しで、表の場面に持たない）。
+//! 見本は、窓の試験の側（作業フォルダの rs/）に作る（焼いた側の py/ は表の場面に持たない）。
 
 mod common;
 
-use da_core::lotdsp::{route_of, Inputs, Lotdsp};
-use da_core::lotdsp_direct::{Cfg, Direct};
+use lotscope_core::lotdsp::{route_of, Inputs, Lotdsp};
+use lotscope_core::lotdsp_direct::{Cfg, Direct};
 use serde_json::{json, Value};
 use std::path::Path;
 use std::sync::Arc;
@@ -30,7 +30,7 @@ fn mask(v: &Value) -> Value {
 }
 
 /// 作り物のブラウザ（program/tests/lotdsp_cdp_fake.py）を Edge として起こす包み（sh の台本）を dir/browser/chromium に作る → その道。
-/// 答え合わせ役（前の版の答え合わせ役 lotdsp の wrapper）と同じ形。Python は TPA_PYTHON（無ければ python3）
+/// 焼いた時の包みと同じ形。Python は TPA_PYTHON（無ければ python3）
 fn wrapper(dir: &Path) -> String {
     let d = dir.join("browser");
     std::fs::create_dir_all(&d).unwrap();
@@ -62,7 +62,7 @@ fn lotdsp(local: &Path) -> Arc<Lotdsp> {
 fn lotdsp_matches_table() {
     let base = common::work("lotdsp");
     let mut bk = common::bake::Bake::open("lotdsp", &base);
-    // Python 無しの形では、作り物の LotDsp（API とサイト）を起こしたままの相手の台本で起こす
+    // 作り物の LotDsp（API とサイト）は、起こしたままの相手の台本で起こす
     bk.fakes = Some(("fakes_serve.py", vec!["lotdsp".to_string()]));
     let (live, oracle) = bk.live_table();
     let mut live = live.expect("作り物の LotDsp を起こしたままにする相手");
@@ -121,8 +121,8 @@ fn lotdsp_matches_table() {
         }
     }
     // ---------------------------------------------------------------- 見えない Edge（作り物のブラウザ）
-    // 作り物のブラウザの包みと、実行できないブラウザの見本は窓の試験の側（rs/）に作る。答え合わせ役の場面の設定（li）の道（py/）は rs/ に読み替え、
-    // 窓の答えの中の道は py/ に戻してから比べる（Python の答えと同じ字・表も同じ字）
+    // 作り物のブラウザの包みと、実行できないブラウザの見本は窓の試験の側（rs/）に作る。焼いた場面の設定（li）の道（py/）は rs/ に読み替え、
+    // 窓の答えの中の道は py/ に戻してから比べる（焼いた答えと同じ字）
     let browser = wrapper(&base.join("rs"));
     let noexec = base.join("rs").join("noexec").join("chromium");
     std::fs::create_dir_all(noexec.parent().unwrap()).unwrap();
@@ -138,7 +138,7 @@ fn lotdsp_matches_table() {
     for (i, sc) in oracle["direct"].as_array().unwrap().iter().enumerate() {
         let name = sc["name"].as_str().unwrap();
         if sc["watch"] == true {
-            // Windows の表だけの形（版 3.117.3）: 表の宣言の場面は Linux の形（sh の包み）で、Windows の Python と比べる形と同じく
+            // Windows の表だけの形（版 3.117.3）: 表の宣言の場面は Linux の形（sh の包み）で、Windows では
             // 作り物のブラウザを起こせない（信じるブラウザの名前は msedge.exe・chrome.exe だけ）ので見張りの場面は流さない（nt の表の skip）
             if cfg!(windows) {
                 println!("見えない Edge / {name}: 飛ばす（Windows の表だけの形）");
@@ -234,7 +234,7 @@ fn lotdsp_matches_table() {
     assert!(bad.is_empty(), "{} 件の食い違い:\n{}", bad.len(), bad.join("\n"));
 }
 
-/// 差し替えた時計（本物の時計＋進めた秒）で、見張りが Browser.close を出す時期が Python と同じか（作った後の採点の足りない突き合わせ）
+/// 差し替えた時計（本物の時計＋進めた秒）で、見張りが Browser.close を出す時期が前の版と同じか（焼いた表と比べる。作った後の採点の足りない突き合わせ）
 fn watch_scenario(sc: &Value, browser: &str, site: &str, d: &Path) -> Result<Value, String> {
     use std::sync::{Condvar, Mutex};
     let _ = std::fs::remove_dir_all(d);
@@ -249,9 +249,9 @@ fn watch_scenario(sc: &Value, browser: &str, site: &str, d: &Path) -> Result<Val
     let off = Arc::new((Mutex::new(0.0f64), Condvar::new()));
     let real = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64();
     let o1 = off.clone();
-    let clock: da_core::lotdsp_direct::Clock = Arc::new(move || real() + *o1.0.lock().unwrap());
+    let clock: lotscope_core::lotdsp_direct::Clock = Arc::new(move || real() + *o1.0.lock().unwrap());
     let o2 = off.clone();
-    let sleep: da_core::lotdsp_direct::Sleep = Arc::new(move |s| {
+    let sleep: lotscope_core::lotdsp_direct::Sleep = Arc::new(move |s| {
         let end = real() + *o2.0.lock().unwrap() + s;
         let mut g = o2.0.lock().unwrap();
         while real() + *g < end {
@@ -259,7 +259,7 @@ fn watch_scenario(sc: &Value, browser: &str, site: &str, d: &Path) -> Result<Val
             g = o2.1.wait_timeout(g, std::time::Duration::from_secs_f64(left)).unwrap().0;
         }
     });
-    let direct = Direct::new(Box::new(da_core::lotdsp_direct::RealLaunch), clock, sleep);
+    let direct = Direct::new(Box::new(lotscope_core::lotdsp_direct::RealLaunch), clock, sleep);
     let tmp = d.join("tmp");
     std::fs::create_dir_all(&tmp).unwrap();
     direct.set_temp(&tmp);
@@ -292,7 +292,7 @@ fn temp_profiles(dir: &Path) -> Vec<std::path::PathBuf> {
         .unwrap_or_default()
 }
 
-/// 窓は 9 本のどの形も自分で答える（Python に任せない）: 道の表・HEAD・いろいろな本文で答えが Some
+/// 窓は 9 本のどの形も自分で答える（任せない）: 道の表・HEAD・いろいろな本文で答えが Some
 #[test]
 fn every_route_is_answered_by_the_window() {
     let base = common::work("lotdsp-routes");
@@ -306,7 +306,7 @@ fn every_route_is_answered_by_the_window() {
     };
     let none = || Err::<Inputs, String>("材料を組めない".into());
     let bodies: [&[u8]; 7] = [b"", b"{}", b"[1]", b"{bad", b"{\"html\": NaN, \"lot_no\": [1]}", b"\xff", b"null"];
-    for (m, p, _) in da_core::lotdsp::ROUTES {
+    for (m, p, _) in lotscope_core::lotdsp::ROUTES {
         assert!(route_of(m, p).is_some(), "{m} {p}");
         if p == "/lotdsp-link" {
             continue; // 画面は main.rs が描く（描けなければ 500）
@@ -324,7 +324,7 @@ fn every_route_is_answered_by_the_window() {
 }
 
 /// 本物の Chromium（ある PC だけ）で、見本の LotDsp（program/tests/fixtures/lotdsp_site_fake.html）を見えない Edge の係で読み、取り込める
-/// （使い回し・該当なし・ログインの画面は押さずに引き返す・一時プロファイルを消す）。Python の RealBrowser と同じ形
+/// （使い回し・該当なし・ログインの画面は押さずに引き返す・一時プロファイルを消す）。前の版と同じ形
 #[test]
 fn a_real_browser_reads_the_fake_site() {
     let chrome = [
@@ -376,16 +376,16 @@ fn a_real_browser_reads_the_fake_site() {
     let d = Direct::real();
     let tmp = base.join("tmp");
     std::fs::create_dir_all(&tmp).unwrap();
-    d.set_temp(&tmp); // ほかの試験（作り物のブラウザの場面・Python の係）の一時プロファイルと混ざらない
+    d.set_temp(&tmp); // ほかの試験（作り物のブラウザの場面）の一時プロファイルと混ざらない
     let master: Vec<Value> = serde_json::from_slice(&std::fs::read(common::program().join("data/equipment_master.json")).unwrap()).unwrap();
-    let master = da_core::lotdsp::Master::new(&master);
+    let master = lotscope_core::lotdsp::Master::new(&master);
     let html = d.fetch("L7150C0", &Cfg::from(&li(""), &base).unwrap(), false).expect("読める");
     let t = std::time::Instant::now();
     let again = d.fetch("L7150C0", &Cfg::from(&li(""), &base).unwrap(), false).expect("使い回して読める");
     assert!(t.elapsed() < std::time::Duration::from_secs(8));
     assert_eq!(d.status()["reused"], true);
     for h in [&html, &again] {
-        let (lot, report, ..) = da_core::lotdsp::read_html(h, &master, &Value::Null, "L7150C0").expect("取り込める");
+        let (lot, report, ..) = lotscope_core::lotdsp::read_html(h, &master, &Value::Null, "L7150C0").expect("取り込める");
         assert_eq!(lot["lot_no"], "L7150C0");
         assert_eq!(report["actual_rows"], 10, "実績の行が描き終わるまで待ってから読む");
     }

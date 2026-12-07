@@ -1,8 +1,8 @@
-//! 設備グループの「に当たる（正規表現）」の書き方の確かめ（版 3.102.0。Python の 前の版の equip_regex と同じ決まり・同じ言葉）。
+//! 設備グループの「に当たる（正規表現）」の書き方の確かめ（版 3.102.0。前の版と同じ決まり・同じ言葉）。
 //!
-//! 設備グループの決まりは Python（re）と窓（fancy-regex）の両方で当てる。2 つの読み方が同じ意味になる書き方だけを当て（"ok"）、
+//! 設備グループの決まりは、前の版の PC（Python の re）と窓（fancy-regex）の両方が当てる。2 つの読み方が同じ意味になる書き方だけを当て（"ok"）、
 //! 窓で写せない書き方（"unsupported"）・読めない書き方（"invalid"）は、保存のときに理由を添えて断り、読むときはその決まりだけ当てない。
-//! 事例の表 tests/fixtures/equip_regex_cases.json（前の版の道具 equip-regex-cases が Python の re と仕様から作る）を
+//! 事例の表 tests/fixtures/equip_regex_cases.json（前の版の道具が Python の re と仕様から作った表）を
 //! desktop/tests/equip_regex_cases.rs が読み、判定・言葉・当たりを確かめる。
 
 /// 判定
@@ -32,7 +32,7 @@ const FLAGS: &str = "imsx";
 /// (?x) で飛ばす空白（Python の verbose。窓の x も同じ）
 const VERBOSE_WS: &str = " \t\n\r\u{b}\u{c}";
 
-/// (?x) で Python は字そのもの、窓（Unicode の空白）は飛ばす字（Python の WIDE_WS と同じ）
+/// (?x) で Python は字そのもの、窓（Unicode の空白）は飛ばす字
 fn wide_ws(c: char) -> bool {
     matches!(c, '\u{1c}'..='\u{1f}' | '\u{85}' | '\u{a0}' | '\u{1680}' | '\u{2000}'..='\u{200a}' | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}')
 }
@@ -58,7 +58,7 @@ pub fn check(src: &str) -> (Verdict, String) {
     }
 }
 
-/// 保存・当てるときの理由（当てられる書き方なら ""。Python の why_of と同じ言葉）
+/// 保存・当てるときの理由（当てられる書き方なら ""。前の版と同じ言葉）
 pub fn why_of(src: &str) -> String {
     match check(src) {
         (Verdict::Ok, _) => String::new(),
@@ -70,7 +70,7 @@ pub fn why_of(src: &str) -> String {
 type Stop = (Verdict, String);
 type P<T> = Result<T, Stop>;
 
-/// 塊の繰り返しやすさ（Python の repeatable: True・False・"look"）
+/// 塊の繰り返しやすさ（できる・できない・先読み〈look〉）
 #[derive(Clone, Copy, PartialEq)]
 enum Rep {
     Yes,

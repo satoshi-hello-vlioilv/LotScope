@@ -46,15 +46,16 @@ class CodeMetrics(unittest.TestCase):
         self.assertEqual(cm.compare(self.now, self.base), [], "code-metrics.py の出力を見て、増えた所は直し、減った所は --write で締める")
 
     def test_a_new_per_route_prelude_is_caught(self):
-        # 変異: 受け口を 1 つ、共通の手順（Lot::me_for）を使わずに足す（書く前の読み直し・me の読み出し・門番を手で書く）。
+        # 変異: 受け口を 1 つ、共通の手順（Lot::me_for）を使わずに足す（書く前の読み直し・me の読み出し・門番を手で書く。注に歴史の語りも）。
         # me の読み出しは or_answer! で包んだ形でも数える（版 3.143.0 の作った後の採点の割れ 4: 前は `let me = match` の字だけを数えた）
         lot = (cm.REPO / LOT).read_text(encoding="utf-8")
         extra = ("\nfn added_route(&self) -> Option<(u16, Value)> {\n    self.gate.forget();\n    let me = or_answer!(self.me_read(&s.access));\n"
                  "    if let Some(x) = crate::access::guard(m, p, &me) { return None; }\n    None\n}\n")
+        extra += "/// 前は Python が答えた\n"
         at = lot.index("#[cfg(test)]")
         now = self.measure_with(LOT, lot[:at] + extra + lot[at:])
         bad = cm.compare(now, self.base)
-        for kind in ("me_direct", "guard_direct", "gate_forget"):
+        for kind in ("me_direct", "guard_direct", "gate_forget", "python_comment"):
             self.assertTrue(any(x.startswith(f"増えた: {kind} {LOT}") for x in bad), (kind, bad))
 
     def test_the_tests_of_a_file_are_not_counted(self):
@@ -68,7 +69,7 @@ class CodeMetrics(unittest.TestCase):
         now = self.measure_with(APP_CSS, css.replace(line, line.replace("#fff", "var(--x)", 1), 1))
         self.assertTrue(any(x.startswith("減った: css_color " + APP_CSS) for x in cm.compare(now, self.base)))
 
-    # ---- 画面の JS（版 3.146.0。採点 2026-12-jsfn の案 E・first_fixes 6）----
+    # ---- 画面の JS（版 3.146.0。採点「画面の JS の長い関数」（program/docs/SCORING_RECORDS.md の行）の案 E・first_fixes 6）----
 
     def test_js_fn_cases(self):
         # 人が書いた事例の表（行をまたぐテンプレートの字・無名の聞き手・包む関数の 3 つの形・.call・入れ子・メソッド・ES モジュール）
@@ -159,6 +160,10 @@ class CodeMetrics(unittest.TestCase):
                                         "置き場は Python に任せ、門番は断る。画面は Python が描く。Python が描けるかもしれない。窓が Python に回す。"
                                         "前は Python に任せた。Python に任せない。Python に回すと、Python がもう一度書く。Python に回して動かさない")
         self.assertEqual(stale, ["Python が答える", "Python へ回す", "Python に任せ、", "Python が描く", "Python が描ける", "Python に回す"])
+        # 注の行で Python を名指す所（コードの行・小文字の python・行の後ろの注でない所は数えない）
+        text = ("/// 前は Python が答えた\n    //! Python の repr と同じ字\nlet python = 1; // 窓\nfn a() { PythonNow::absent() }\n"
+                "// python の小文字\nlet x = 1; // Python の後ろの注\n")
+        self.assertEqual(len(cm.PYTHON_COMMENT.findall(text)), 2)
         # 意味の決まった札の使い所（値が同じだけで借りると、その札を替えたときに関係の無い所まで替わる）
         self.assertEqual(cm.css_bound(".db-armed{color:var(--origin)} .a{background:var(--h-input)} .b{color:var(--found-ink)}"), 3)
         self.assertEqual(cm.css_bound(".cfv-c-blue{color:var(--info-ink)} .cfv-b-red{border-color:#f00}"), 1, "利用者の配色はデータ")

@@ -1,8 +1,8 @@
-//! 窓の更新の係（裏の糸と画面への答え）。取り込み・入れ替えの中身は da_core::update、置き場の探し方は da_core::release。
+//! 窓の更新の係（裏の糸と画面への答え）。取り込み・入れ替えの中身は lotscope_core::update、置き場の探し方は lotscope_core::release。
 //!
 //! - 確かめる: 中身が起動した直後・30 分ごと・画面の「確かめる」（参照先で更新の置き場を保存したとき）
-//! - 置き場（参照先 update.source）は GET /api/update/settings の答え。版 3.95.0 から窓が読む（da_core::release_place・Lot::update_settings。
-//!   共有のマスタの参照先を窓の束の材料から重ねる。Python が起きていなくても確かめる。窓が同じ字にできない形だけ中身〈Python〉に尋ねる）
+//! - 置き場（参照先 update.source）は GET /api/update/settings の答え。版 3.95.0 から窓が読む（lotscope_core::release_place・Lot::update_settings。
+//!   共有のマスタの参照先を窓の束の材料から重ねる。版 3.112.0 から窓だけで決める）
 //! - 配る版が決まっていればその版（前の版へ戻すときも）、決まっていなければいちばん新しい版を、使っている間に取り込む（決め方は update::pick）
 //! - 置き場を控える（update::remember_source）。次の起動の最初に、中身を起こす前にも確かめる（起動していない間に配った版を 1 回の起動で入れる）
 //! - 画面: GET /__desktop/update（状態）・POST /__desktop/update/check・POST /__desktop/update/apply（開き直す）・
@@ -11,9 +11,9 @@
 //!   すぐ返し（cachedAt つき）、画面は裏で cached なしを尋ねて確かめ直す。BOX の置き場をたどるのは遅く、タブを開くたびに待たせていた
 
 use crate::brand::brand;
-use da_core::distribute::{self, Who};
-use da_core::release;
-use da_core::update::{self, Paths};
+use lotscope_core::distribute::{self, Who};
+use lotscope_core::release;
+use lotscope_core::update::{self, Paths};
 use serde_json::{json, Map, Value};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
@@ -152,7 +152,7 @@ impl Updater {
             s.insert("adjusted".into(), json!(adjusted));
             s.insert("distributed".into(), scan.distribute.as_ref().map(|d| d.raw.clone()).unwrap_or(Value::Null));
         }
-        // 配る版（Python の利用状況が「最新版」に使う）。決まっていなければ消す
+        // 配る版（利用状況〈presence.rs〉が「最新版」に使う）。決まっていなければ消す
         match &scan.distribute {
             Some(d) => {
                 let _ = update::write_json(&self.paths.want(), &d.raw);
@@ -386,8 +386,8 @@ mod tests {
         ] {
             update::remember_source(&paths, "D:\\控えた置き場");
             std::fs::write(&cfg, text).unwrap();
-            let lot = da_core::lot::Lot::new(local.join("db_cache"));
-            lot.set_bundle(da_core::bundle::Builder::new(da_core::bundle::Env {
+            let lot = lotscope_core::lot::Lot::new(local.join("db_cache"));
+            lot.set_bundle(lotscope_core::bundle::Builder::new(lotscope_core::bundle::Env {
                 base: d.join("base"),
                 program: program.clone(),
                 local: local.clone(),

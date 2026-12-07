@@ -1,0 +1,416 @@
+{
+ "title": "前の名前の削除と、ほかの整理・最適化のセット — 案出し 1 回目",
+ "rule": "2026-11-06",
+ "request": "利用者の依頼 2026-12-07「前の名前は消してほしいです。それ以外の最適化も含めてセットで修正をお願いします。リファクタリングで不要なファイル整理やデータやコードの最適化できるところはほかにありませんか？」。上位の目的: 版 3.147.0（まだ出していない）に、前の名前の削除と、棚卸しで見つかった不要な物・重なり・待ちの縮めを 1 つのセットで入れ、アプリとリポジトリを軽く・速く・読みやすくする。各 PC の働きと答えは替えない",
+ "user_decisions": {
+  "2026-12-07 前の名前": "文と作り手の名前まで消す（クレート・ライブラリ・環境変数も）。目印の app_id local.transferpitchanalyzer.desktop は替えない。TPA・tpa.* の名は替えない。3.19.0 より前から移す働き（Defect-Analyzer.exe・TransferPitchAnalyzer の作業場所・前のショートカット）は残す。過去の記録（更新履歴・決めの記録）は残す",
+  "2026-11-25": "版をあまり分けない（1 版を基本）",
+  "2026-11-06": "画面に関係のない改良は採点を 1 回ずつ",
+  "2026-12-02": "不要なものはテストも含めて削除・試験の効率化と合理化。3.117.x の受け口は残す。push 前の確かめは速い段と重い段"
+ },
+ "done_before_scoring": "どの案にも共通（利用者が決めた範囲）: 前の名前の削除は作り手が先に作った（版 3.147.0・コミット前）。クレート defect-analyzer-desktop → lotscope-desktop・ライブラリ da_core → lotscope_core（82 ファイル）・環境変数 TRANSFER_APP_CONFIG/TRANSFER_LOCAL_ROOT → LOTSCOPE_CONFIG/LOTSCOPE_LOCAL_ROOT（verify.py の前の窓を起こす通しだけ OLD_WINDOW_ENV で前の名前も渡す）・撮る道具の見本・起動画面の副題・README の例の道・release_place.rs と place_cases.json の見本の名・SHARED_READ.md（3 つのリポジトリ）・DataRelay の lib のコメント・WaveLog の backend のコメント。門 test_removed_names.py に節 renamed（許す所は理由つきで 6 ファイル。変異つき）。採点の係はこの差分も割れが無いか見る（git diff）",
+ "measured": {
+  "ci_45fbb44": "push の待ち 22.5 分。仕事: windows-test 1350 秒・desktop-verify 1222・windows-exe 1137・desktop 822・ui-eval 647・program 213（CI の調べの係。gh api の jobs の時刻）",
+  "desktop_verify": "Linux の update 996 秒・Windows 235 秒。差の半分は debug の exe（382 MB・ZIP 157 MB）を verify.py が 8 回 ZIP に縮め直す（compresslevel 9・8 MB/s）。strip --strip-debug で 74.5 MB（レベル 9 で 8.4 秒・6 で 2.3 秒）。手元の通し: debug の exe 780 秒 → 外した exe 314 秒。残り半分は debug の窓が開くたび最低 33 秒（推測: 最適化なし＋WebKitGTK のソフト描画）。出力が無い時間は Python の溜め（8 KiB）で、待ちではない",
+  "windows_test": "本を 1 本ずつ順に流す（cargo test・bless.py の cargo()）。lib 256 秒・builder_cases 153・bake_selftest 58・search_index 35。TLS の段が本体を 2 回組み直す（35 秒 × 2。推測: tauri_build の環境の変化）",
+  "windows_exe": "prev 507 秒（old-share 153・old-relaunch-failed 160・back 151）。3.117.3 の selftest.js が起動の終わりを 150 秒待つ（今の app.js に boot が無い）",
+  "local_fast": "cargo の速い段: 組む 101 秒＋流す 150 秒（73 本を 4 本ずつ。上位 8 本で 62%）。rusqlite は bundled で C の SQLite が試験では opt-level 0（Cargo.toml:76-88 は sha2・zip などだけ最適化）。Python の試験 186 秒のうち Parts 90.4 秒（変異の試験 43.4 秒）・BakedTables 40.0 秒（試験ごとに 27 MB の表を読み直す）",
+  "local_heavy": "ci-shape 898 秒（runner 400・nopy 403・nodns 約 90）。本を 1 本ずつ順に流す（ci-shape.py:75・:252）"
+ },
+ "inventory": {
+  "dead": "Rust の使い手 0 の pub 4（row_check.rs:345 skipped_of・lotlist.rs:942 grouped_sql・aggregate.rs:468 apply_expr・access.rs:67 ME_HEADER）／JS の呼び手 0 の関数 2（master-sources.js:39 fullPath・lotlist-pivot.js:330 preferredNumeric）／CSS の使い手 0 のクラス 18（規則 約 31。sr-cards・sr-fixed・sr-where・wl-wrap・cv-cands・db-crow・db-pm・dd-lab・dp-ng・og-all・col-filter-badge・ll-sort・ll-calcmark・ll-lvmark・vm-radios・vm-sorts・pv-cl-t・pv-lim-t。字を組んで作る名 42 は除いた）／Python の呼び手 0 の関数 8（lotdsp_samples.py の to_moment・with_cells・scene_htmls・style_lots・ui_scene.py fid_names・builder-truth.py join_try・place-truth.py same_json・verify.py boot_ms。lotdsp_samples.py・ui_scene.py は books.json の元なので bless.py --re-source が要る）",
+  "stale": "dashboard-drill.js:506 が無い ui-eval-drillmore.mjs を名指し・ui-eval-json.mjs:211 が無い measure3.mjs を名指し・Cargo.toml:30 の「窓が束を Python に尋ねる口」の語り",
+  "records": "program/tools/ui-proposals/2026-12-replan.json（92 KB）は判定・built・built_fixed が済み、SCORING_RECORDS.md の表に行が無い（畳める）",
+  "dup": "CRUD の route_of が同じ形で 5 か所（formats_write・card_forms・dash_sets・pivot_presets・dashboards_write。計 76 行。books.json の sources に無い）・グラフの種類の表 CHARTS が 2 か所（layout_clean.rs:78・pivot_presets.rs:37）・tests/common.rs が 0 本の試験の本 common として組まれる（42 本が mod common）",
+  "data": "焼いた表の長い HTML の重複（settings.pages −479 KB・access −119・calc −118・lotdsp −48。行の元＋差分で計 約 −765 KB。bake.rs・bless.py の詰め方を替え全部の表の書き直し・nt の取り直しの見込み）／three-bundle.min.js 765 KB（使う名 32 個。名指しの入口で 450〜550 KB の見込み・推測）／layout_cases.json 317 KB（同じ見本の繰り返し。約 −250 KB・推測。凍った答えの表の読み方を替える）",
+  "verified_by_author": "作り手が現物で確かめた: 死んだ pub 4・JS 関数 2 は git grep -w で定義の 1 件だけ。CSS 18 は .css の外で 0 件（db-crow の 1 件は db-crows、ll-sort の 1 件は ll-sortbar で別の名）。古い注 3 か所はある。route_of 5 か所（formats_write・dash_sets を読んだ）は同じ形。ほかの数は係の数のまま（測り直していない）"
+ },
+ "axes": {
+  "about": "案の方向。列は 手段（消す・寄せる・速くする・詰める）・効く所（リポジトリの重さ・CI の待ち・手元の確かめ・配る物）・nt の取り直しが要るか・版の数",
+  "A": "消す: 死んだコードと古い注と済んだ記録だけ／リポジトリが軽く読みやすくなる／nt なし／1 版",
+  "B": "寄せる: 重なったコード（route_of・CHARTS・tests/common）だけ／作りが読みやすくなる／nt なし／1 版",
+  "C": "速くする（CI）: push の待ちを縮める／CI の待ち／nt なし／1 版",
+  "D": "速くする（手元）: 確かめの時間を縮める／手元の確かめ／nt なし／1 版",
+  "E": "詰める: データ（焼いた表・事例の表・three）／リポジトリと配る物の重さ／nt あり／1 版",
+  "F": "A ＋ B ＋ C の低い危うさの物 ＋ D の低い危うさの物（E と危うさが中の物は次へ回して計画に書く）／1 版／nt なし",
+  "G": "全部（A〜E）／1 版／nt あり",
+  "balance": "手段で 消す（A）・寄せる（B）・速くする（C・D）・詰める（E）、範囲で 狭い（A〜E）と組（F・G）。偏りは無い"
+ },
+ "rounds": [
+  {
+   "name": "1 回目",
+   "images": "画面に出ない改良（数は measured・inventory。採点の係が自分で流して測る）",
+   "self_check": "案を作った者が採点に渡す前に確かめたこと: (1) 前の名前の削除（どの案にも共通）は cargo build・cargo fmt --check・clippy -D warnings が通り、速い段 check-all を背景で流している（結果は採点のファイルに書き足す）。WaveLog の --pure 4279/4279・--changed 630/630 が通った（ブラウザの道は WAVELOG_CHROMIUM で今の chromium-1243 を渡した）。(2) 係の言い分のうち、死んだコード・古い注・route_of の重なりを git grep と読みで確かめた（inventory.verified_by_author）。(3) CSS の死んだクラスは似た長い名（db-crows・ll-sortbar）を別に数えた。(4) 測っていない推測（opt-level の効き目・three の縮み・CI の縮む秒）は推測と書いた。(5) 利用者の決め（app_id と TPA を替えない・移す働きと 3.117.x の受け口を残す・1 版）に反する物はどの案にも入れていない",
+   "proposals": {
+    "A 消す": {
+     "id": "A",
+     "summary": "死んだ pub 4・JS 関数 2・CSS 18 クラス（規則 約 31）・Python 関数 8（--re-source）・古い注 3・2026-12-replan.json を SCORING_RECORDS.md の 1 行へ畳む",
+     "reduces": "−92 KB（記録）・コード 約 −150 行",
+     "risk": "低。CSS は字を組んで作る名の見落とし（画素の比べ ui-all で見る）・--re-source で答えが替わらないこと",
+     "score": {
+      "order": 7,
+      "chunk": 7,
+      "hierarchy": 8,
+      "visual": 6,
+      "steps": 8,
+      "effortless": 5,
+      "intuitive": 7,
+      "form": 7,
+      "place": 8,
+      "layout": 5,
+      "tone": 6
+     },
+     "minus": [
+      {
+       "kind": "hidden_state",
+       "where": "lotlist-pivot-charts.js:542〜543・1288〜1289 が管理図・X̄-R の線の字を `pv-ax ${cls}-t`（cls＝\"pv-lim\"・\"pv-cl\"）で組むので、inventory の『使い手 0』の pv-cl-t・pv-lim-t は使われている。消すと UCL・CL・LCL の字の色と太字（lotlist-pivot.css:153〜154）が黙って消え、ui-eval-dashboard-more.mjs:122 は .pv-cl・.pv-lim の数しか見ず、ui-eval-pivot-charts.mjs も字の色を見ないので試験で見えない"
+      }
+     ],
+     "seen": "良い所: 狙いが 1 つ（使い手の無い物と古い注を消す）で 1 版・nt なし。採点の係が git grep -w で数え直して合う: 死んだ pub 4（row_check.rs:345 skipped_of・lotlist.rs:942 grouped_sql・aggregate.rs:468 apply_expr・access.rs:67 ME_HEADER）・JS 2（master-sources.js:39 fullPath・lotlist-pivot.js:330 preferredNumeric）・Python 8（lotdsp_samples.py の 4・ui_scene.py fid_names・builder-truth.py join_try・place-truth.py same_json・verify.py boot_ms）はどれも定義の 1 件だけ。名で呼ぶ仕組み（getattr・globals・sys.argv の振り分け）が無いことも読んだ。lotdsp_samples.py・ui_scene.py は books.json の sources にある（--re-source が要る、は当たり）。古い注 3 は当たり（ui-eval-drillmore.mjs・measure3.mjs は追跡に無い・Cargo.toml:30）。2026-12-replan.json は 92,135 バイトで built・built_fixed が済み、SCORING_RECORDS.md に行が無い。悪い所: (1) CSS の 18 のうち pv-cl-t・pv-lim-t は使われている（減点の所）。ほかの 16 は .css の外で 0 件、字を組む形（`${…}-x`・\"x-\" +・+ \"x\"）も 0 件で死んでいる。(2) 2026-12-replan.json を畳むと、その plan.later（R2 長い関数・T5 a・T6 焼いた表の 2 回目・更新履歴の 2 つの形 0.92 MB）が消える。写す手と、題『リファクタリング計画の見直し』を名指す 7 ファイル（common/lot_parity.rs・common/store_parity.rs・test_removed_names.py・code-metrics.py・test_catalog.json・removed_names.json・ui-variants-sample.mjs）の扱いが書かれていない。(3) 効き目は −92 KB と約 −150 行で小さく、依頼の『データの最適化』に当たらない"
+    },
+    "B 寄せる": {
+     "id": "B",
+     "summary": "CRUD の route_of 5 か所を共通の係 1 つ（道の頭を渡す）に・CHARTS を 1 か所に・tests/common.rs を tests/common/mod.rs へ（目録の名も）",
+     "reduces": "約 −90 行・試験の本 −1",
+     "risk": "低。path_int の決め（全角の数字・i64 の外）は route_reach と *_parity が見る",
+     "score": {
+      "order": 6,
+      "chunk": 7,
+      "hierarchy": 8,
+      "visual": 5,
+      "steps": 8,
+      "effortless": 6,
+      "intuitive": 6,
+      "form": 9,
+      "place": 7,
+      "layout": 5,
+      "tone": 6
+     },
+     "minus": [],
+     "seen": "良い所: 決まりを 1 か所にする（統一感）。CHARTS は 30 個が並びまで同じ（layout_clean.rs:78・pivot_presets.rs:37。採点の係が字で比べた）。route_of の 5 か所（formats_write:52・card_forms:52・dash_sets:35・pivot_presets:80・dashboards_write:48）は同じ形。tests/common.rs は tests/*.rs なので cargo が 0 本の試験の本 common を組む（mod common は 42 本）。desktop/src・desktop/tests は books.json の sources（Python の台本だけ）に無いので焼き直しも nt も要らない。悪い所: (1) PUT|DELETE の枝を持つ route_of は 10 か所（ほかに access_write・equip_write・shifts_write・view_presets・worklog_write。道の全体で当てる・Kind つき・id_of・/plan と少しずつ違う）。Route の型が係ごとに違い、pivot_presets（Quick）・dashboards_write（Hidden）は前の分かれを持つので、共通の係にしても各係に写しの数行が残る。−90 行は多めで、採点の係の見立ては約 −30〜45 行。(2) tests/common.rs を移すと test_catalog.json の desktop/tests/common.rs の行・ci-shape.py:20 の注・bless.py --nonbook-args（tests/*.rs を glob し、今は --test common を渡している）が変わる（Windows の CI の段 1 の本の集まりも替わる）。(3) 効き目は読みやすさだけで、速さ・重さはほぼ変わらない"
+    },
+    "C 速くする（CI）": {
+     "id": "C",
+     "summary": "(1) desktop-verify で exe の debug の情報を外す（写した exe に strip --strip-debug か CARGO_PROFILE_DEV_DEBUG=0）(2) verify.py の place() の ZIP だけ縮め方を下げる（配る ZIP は 9 のまま）(3) verify.py の出力を溜めない（python -u か line_buffering）(4) windows-test の本を cargo-par.py の形で並べて流す（bless.py の cargo() も）(5) windows-exe の update と prev を並べる (6) prev 1c は「戻しました」が出たら待たない (7) TLS の段の組み直しをやめる",
+     "reduces": "push の待ち 22.5 分 → 約 13〜15 分（推測）",
+     "risk": "(1)〜(3) 低。(4) 中（Windows の並べ流しの割れ・nt の焼いた本の並べ）。(5) 中（WebView2 の作業フォルダ）。(6) 中（前の版の受け口の確かめが弱まらないか）",
+     "score": {
+      "order": 6,
+      "chunk": 5,
+      "hierarchy": 7,
+      "visual": 7,
+      "steps": 5,
+      "effortless": 3,
+      "intuitive": 6,
+      "form": 6,
+      "place": 6,
+      "layout": 6,
+      "tone": 6
+     },
+     "minus": [
+      {
+       "kind": "more_steps",
+       "where": "C(5) update と prev を同じ Windows の機械で並べる: tauri-plugin-single-instance（Cargo.toml:43・main.rs:946。目印 app_id で 1 つだけ起動）が 2 つ目の窓を 1 つ目へ渡して終わらせ、WebView2 の保存先も同じ（data_directory を決めていないので %LOCALAPPDATA%\\<identifier>）。そのままでは流れず、仕事を 2 つに分けて exe を成果物で渡す形に作り直す往復（CI）が要る"
+      },
+      {
+       "kind": "hidden_state",
+       "where": "C(6)『「戻しました」が出たら待たない』: prev 1c は「戻しました」が**無い**ことを見る（verify.py:827〜829）ので、通る回は今どおり 3.117.3 の selftest.js:42 の 150 秒を待ち、縮まない。縮めようと待ちを早く切ると、心拍を待ってから戻す遅い戻し（AwaitBeat の後の Revert）を見落とし、3.117.x の受け口の確かめ（利用者の決め 2026-12-02 で残す物）が試験で見えなくなる"
+      }
+     ],
+     "seen": "良い所: push の待ちに正面から当たる。CI の数は採点の係が gh api で取り直して合う（run 47774543946・47774543918: windows-test 1,350・desktop-verify 1,222・windows-exe 1,137・desktop 822・ui-eval 647・program 213 秒。段: windows-test の test 641・table 578・TLS 71、windows-exe の exe を作る 318・update 235・prev 507、desktop-verify の update 996）。debug の exe 384.6 MB のうち .debug の節が 308.6 MB（残り 76.0 MB。readelf）。zlib の速さ（採点の係が exe の 24 MB で測った。背景で check-all が流れる中）: 符号の所 レベル 9 7.4 MB/s・6 24.1 MB/s・1 78.2 MB/s、縮み 0.285・0.287・0.319 → (1)(2) の根拠は確か。verify.py の出力は溜まる（ci.yml:175・179 に -u が無い）。悪い所: (1) C(5) は 1 つだけ起動の窓で流れない（減点）。(2) C(6) は通る回を縮めない（減点）。正しく縮めるなら 3.117.3 の窓の記録『BOOT 入れ替えた版を確かめた（画面の最初の心拍）』（v3.117.3 の main.rs:832。確かめた後は戻さない）を見て止める形。(3) C(7) の組み直しの原因は推測のまま（build.rs の rerun-if-env-changed は TPA_BUILD_COMMIT だけ）。(4) C(4) の cargo-par.py は Windows でも動く書き方（shell なし・exe の道は cargo の JSON）だが、bless.py --nonbook-args（bake_selftest を外し examples を入れない）と cargo-par --no-baked（bake_selftest と example:ui_serve を入れる）の本の集まりが違う。(5) 7 つの手の危うさがまちまちで塊が分かれていない"
+    },
+    "D 速くする（手元）": {
+     "id": "D",
+     "summary": "(1) libsqlite3-sys・serde_json・regex-automata を試験でも opt-level 3（測ってから決める）(2) parts-check.mjs に最初に違った組で止める口（変異の試験だけ使う）(3) BakedTables の表の読みを試験の間で覚える (4) ci-shape・nt-shape の本を同じ形の中で並べて流す",
+     "reduces": "Python の試験 −55〜65 秒・cargo の重い本と窓の通しが縮む（推測）・重い段 −600 秒（推測）",
+     "risk": "(1)〜(3) 低。(4) 中（形が取り出しの状態を替えるので、並べるのは同じ形の中だけ）",
+     "score": {
+      "order": 6,
+      "chunk": 6,
+      "hierarchy": 7,
+      "visual": 5,
+      "steps": 7,
+      "effortless": 6,
+      "intuitive": 7,
+      "form": 6,
+      "place": 6,
+      "layout": 6,
+      "tone": 6
+     },
+     "minus": [],
+     "seen": "良い所: 利用者の決め 2026-12-02『試験の効率化と合理化』と push 前の速い段に当たる。BakedTables は採点の係の測りで 38 秒（22 件 OK・背景で check-all が流れる中）、bless.check() は全部で 3.4 秒・calc だけで 0.7 秒、試験のファイルに check( が 16 回 → 表の読みを覚えると縮むのは確か。(1) を『測ってから決める』としたのは良い。悪い所: (1) opt-level 3 の効き目と Parts の 90.4 秒は採点の係が測っていない（重い組み直しになるので流さない決まり）。libsqlite3-sys に足すと C の SQLite を組み直し、debug の窓と全部の試験の控え（CI の rust-cache）が1 回作り直しになる。(2) 表の読みを覚えるなら、元を変えて古いと言わせる試験（test_a_changed_source_makes_the_table_stale）・写した表（tmp）・BOOKS と上限の書き換えを覚えで隠さない鍵（道・大きさ・更新時刻）が要る。(3) D(4): ci-shape は本を unshare・runuser・umask・--test-threads=1 で1 本ずつ流す（ci-shape.py:244〜252）。並べる前に形の守りがぶつからないかを読む要がある。(4) 効き目は作り手の時間だけ"
+    },
+    "E 詰める": {
+     "id": "E",
+     "summary": "焼いた表の長い HTML を行の元＋差分で詰める（−765 KB）・layout_cases.json を元＋差分に（−250 KB）・three-bundle を使う名だけに（配る物 −200〜300 KB。推測）",
+     "reduces": "リポジトリ 約 −1 MB・配る物 −200〜300 KB（推測）",
+     "risk": "中。焼いた表の形が替わり nt の取り直し（Windows の CI 2 回）が要る見込み・凍った答えの読み方を替える・three の名指しの漏れは 3D の画面でしか出ない",
+     "score": {
+      "order": 5,
+      "chunk": 6,
+      "hierarchy": 7,
+      "visual": 4,
+      "steps": 4,
+      "effortless": 4,
+      "intuitive": 6,
+      "form": 6,
+      "place": 6,
+      "layout": 5,
+      "tone": 5
+     },
+     "minus": [
+      {
+       "kind": "more_steps",
+       "where": "焼いた表の長い HTML を元＋差分に詰めると表の形が替わり、bless.py --scope の焼き直しと Windows の nt の取り直し（CLAUDE.md の手順: CI 2 回・--take-nt）。1 回目"
+      },
+      {
+       "kind": "more_steps",
+       "where": "同じく nt の取り直しの 2 回目（取り込んだ物を commit して push し、札が table の本を Windows で比べる）"
+      }
+     ],
+     "seen": "良い所: 依頼の『データの最適化』に正面から当たる。layout_cases.json は 317,371 バイトが zlib で 11,828 バイトになり、繰り返しは確か。悪い所: (1) 効き目の数は作業の木のバイトで、git も配る ZIP も zlib で詰めて持つ: 焼いた表 44 ファイル 26,684,622 → 3,433,833 バイト（採点の係の zlib 6）・settings.pages 1,047,360 → 198,211・calc 4,695,444 → 500,603・three-bundle 764,567 → 194,614。配る ZIP は compresslevel 9 なので three を 40% 削っても ZIP の縮みは約 −80 KB（案の −200〜300 KB は詰める前の数）。リポジトリ（.git）の縮みは案の −1 MB よりずっと小さく、焼き直すたびに新しい塊が履歴に足される。(2) nt の取り直し（減点）。(3) three の名指しの漏れは 3D の画面でしか出ない（explain3d.js・selftest.js・parts-check.mjs が読む）。(4) 凍った答え（layout_cases）の読み方を替えるので、人の決めの錨を替えないことの確かめが要る"
+    },
+    "F 低い危うさの組": {
+     "id": "F",
+     "summary": "A 全部 ＋ B 全部 ＋ C の (1)(2)(3)(7) ＋ D の (1)(2)(3)。C(4)(5)(6)・D(4)・E は、根拠と順と危うさを計画の表（この採点のファイルの plan）に書いて次へ回す",
+     "reduces": "A ＋ B の重さと行・desktop-verify −350〜450 秒（推測。push の待ちは windows-test 1350 秒が決めるので約 −0〜2 分）・Python の試験 −55〜65 秒",
+     "risk": "低。答えと焼いた表に触らない（nt なし）",
+     "score": {
+      "order": 7,
+      "chunk": 7,
+      "hierarchy": 6,
+      "visual": 6,
+      "steps": 8,
+      "effortless": 5,
+      "intuitive": 8,
+      "form": 8,
+      "place": 8,
+      "layout": 7,
+      "tone": 7
+     },
+     "minus": [
+      {
+       "kind": "hidden_state",
+       "where": "F は A を全部含むので: lotlist-pivot-charts.js:542〜543・1288〜1289 が管理図・X̄-R の線の字を `pv-ax ${cls}-t`（cls＝\"pv-lim\"・\"pv-cl\"）で組むので、inventory の『使い手 0』の pv-cl-t・pv-lim-t は使われている。消すと UCL・CL・LCL の字の色と太字（lotlist-pivot.css:153〜154）が黙って消え、ui-eval-dashboard-more.mjs:122 は .pv-cl・.pv-lim の数しか見ず、ui-eval-pivot-charts.mjs も字の色を見ないので試験で見えない"
+      }
+     ],
+     "seen": "良い所: 利用者の決めの全部に沿う（1 版・3.117.x の受け口に触らない〈C(6) を外した〉・app_id と TPA を替えない・不要なものは試験も含めて消す）。答えと焼いた表に触らない物（nt の要らない物）だけを 1 版に入れ、nt・Windows の並べ流し・前の窓の待ちを根拠つきで次に回す切り方は、前の採点の 1 位（2026-12-replan の E）と同じ型で、割れの切り分けがしやすい。push の待ちが windows-test（1,350 秒）で決まりほぼ縮まないことを案が自分で書いており、数が明るい。A・B・C(1)(2)(3)・D(3) の根拠は採点の係の数え直し・測りで合う。悪い所: (1) A の pv-cl-t・pv-lim-t の割れをそのまま持つ（減点）。(2) 2026-12-replan.json を畳むとき plan.later を写す手が無い。(3) 依頼の『データ』は全部次へ回る。(4) C(7) の原因は推測。(5) 前の名前の略『da-』（一時フォルダの頭。35 ファイル 94 行: verify.py の da-variant・da-verify*、test_bundle.py、desktop/src の試験の da-lot-* など）が残る。焼いた表のそろえる決まり（settle.json:23〜35 の /da-…-@PID）と fs.json の答え（posix 12 か所・nt 2 か所）と test_work.rs の片づけと bless.py --check の漏れの見張りが頼っているので F（nt なし）では替えられないが、どの案も書いておらず、利用者の決め『作り手の名前まで消す』に対して伝える要がある"
+    },
+    "G 全部": {
+     "id": "G",
+     "summary": "A〜E を全部 1 版で",
+     "reduces": "最大（push の待ち 約 13 分・リポジトリ −1 MB・配る物 −200 KB）",
+     "risk": "中〜高。nt の取り直しと Windows の並べ流しと前の窓の確かめの弱まりが 1 版に重なり、割れの切り分けが難しい",
+     "score": {
+      "order": 4,
+      "chunk": 3,
+      "hierarchy": 3,
+      "visual": 6,
+      "steps": 3,
+      "effortless": 3,
+      "intuitive": 5,
+      "form": 7,
+      "place": 7,
+      "layout": 4,
+      "tone": 5
+     },
+     "minus": [
+      {
+       "kind": "hidden_state",
+       "where": "G は A を含むので: lotlist-pivot-charts.js:542〜543・1288〜1289 が管理図・X̄-R の線の字を `pv-ax ${cls}-t`（cls＝\"pv-lim\"・\"pv-cl\"）で組むので、inventory の『使い手 0』の pv-cl-t・pv-lim-t は使われている。消すと UCL・CL・LCL の字の色と太字（lotlist-pivot.css:153〜154）が黙って消え、ui-eval-dashboard-more.mjs:122 は .pv-cl・.pv-lim の数しか見ず、ui-eval-pivot-charts.mjs も字の色を見ないので試験で見えない"
+      },
+      {
+       "kind": "hidden_state",
+       "where": "G は C を含むので: C(6)『「戻しました」が出たら待たない』: prev 1c は「戻しました」が**無い**ことを見る（verify.py:827〜829）ので、通る回は今どおり 3.117.3 の selftest.js:42 の 150 秒を待ち、縮まない。縮めようと待ちを早く切ると、心拍を待ってから戻す遅い戻し（AwaitBeat の後の Revert）を見落とし、3.117.x の受け口の確かめ（利用者の決め 2026-12-02 で残す物）が試験で見えなくなる"
+      },
+      {
+       "kind": "more_steps",
+       "where": "G は E を含むので: 焼いた表の長い HTML を元＋差分に詰めると表の形が替わり、bless.py --scope の焼き直しと Windows の nt の取り直し（CLAUDE.md の手順: CI 2 回・--take-nt）。1 回目"
+      },
+      {
+       "kind": "more_steps",
+       "where": "G は E を含むので: 同じく nt の取り直しの 2 回目（取り込んだ物を commit して push し、札が table の本を Windows で比べる）"
+      },
+      {
+       "kind": "more_steps",
+       "where": "G は C を含むので: C(5) update と prev を同じ Windows の機械で並べる: tauri-plugin-single-instance（Cargo.toml:43・main.rs:946。目印 app_id で 1 つだけ起動）が 2 つ目の窓を 1 つ目へ渡して終わらせ、WebView2 の保存先も同じ（data_directory を決めていないので %LOCALAPPDATA%\\<identifier>）。そのままでは流れず、仕事を 2 つに分けて exe を成果物で渡す形に作り直す往復（CI）が要る"
+      }
+     ],
+     "seen": "良い所: 効き目の合計は最大で、依頼の全部（不要な物・データ・コード・CI）に答える。悪い所: C(5) は 1 つだけ起動の窓で流れない・C(6) は通る回を縮めない（縮めると 3.117.x の受け口の確かめが弱まる）・E の nt の取り直し（CI 2 回）・A の pv-cl-t・pv-lim-t の割れを全部 1 版に持ち、割れたときにどれのせいか切り分けられない。版 3.147.0 にはすでに前の名前の削除（99 ファイル）と前の計画の作った後の直しが入っており、そこに焼いた表の作り直しを重ねる。案も危うさを『中〜高』と書く"
+    }
+   }
+  }
+ ],
+ "recommendation_by_author": {
+  "proposal": "F に C(4) を足した形",
+  "why": "push の待ちを決めるのは windows-test（1350 秒）なので、C(1)〜(3) だけでは待ちがほぼ縮まない。C(4) は手元で cargo-par.py が同じ本を並べて流している実績があり、Windows でも Python の同じ道具で動くはず（推測。Windows の CI で確かめる）。E は nt の取り直しが要り、版 3.147.0 の差分がもう大きいので次へ回す",
+  "note": "これは案を作った者の見立て。決めるのは別の係の採点"
+ },
+ "for_evaluator": [
+  "inventory の数（死んだコード・CSS のクラス・重なり）を自分で git grep と読みで数え直す。特に CSS は字を組んで作る名（`${…}`・+ でつなぐ）に当たらないか",
+  "measured の推測（opt-level 3 の効き目・ZIP の縮め方・cargo-par を Windows で使えるか）を、安く測れる物は測る（例: zlib のレベルごとの速さ・cargo-par.py が Windows の道で書かれているか〈os.name・道の区切り・shell〉を読む）。重い組み直しは空きが足りなければ読みで判断し、そう書く",
+  "前の名前の削除（git diff。コミット前）に割れが無いか: 前の窓を起こす通し（verify.py の rename・prev・prev_relaunch_failed）が前の名前の環境変数を渡すか・今の窓が LOTSCOPE_* だけを読むか・門 renamed の許す所が狭いか・ほかに前の名前が残っていないか",
+  "利用者の決め（1 版・app_id と TPA を替えない・移す働きと 3.117.x の受け口を残す）に反する案が無いか",
+  "採点は 11 項目を 0〜10 で、作りの改良として読み替える（前の採点 2026-12-replan の係と同じ読み方）。減点は見つけた所ごとに where を書く。採点し終えたら first_fixes（1 位の案に入れて作る指摘）を書く"
+ ],
+ "evaluator": "採点の係（案を作った者と別のエージェント）・自分でコマンドを流し、読んで採点した（2026-12-07。決まり 2026-11-06 の 1 回だけの採点。作り手の勧め〈recommendation_by_author〉は付け終えてから見て比べた）。始めはコミット前の差分（99 ファイル）を読み、途中で作り手が同じ中身を 156e077『前の名前を文と作り手の名前から消す（版 3.147.0）』にしたので git show 156e077 で読み直した。リポジトリのファイルは替えていない（この採点のファイルに書き足しただけ。一時の物は scratchpad/scorer-oldnames/）。流した物: 前の名前の字（門の 10 語）と揺れ（大小を問わない quality/defect/transfer pitch・TRANSFER_・転写距離・ピッチ解析・da- の略）の git grep・差分のうち名の置換と rustfmt の折り返し以外の行の抜き出し（0 行）・Cargo.toml の [lib]・[[bin]] の名と exe の道の名指し・verify.py の OLD_WINDOW_ENV と for_old_windows の 4 か所（rename:690〜692・prev:770〜772・1c:826）・前の環境変数が利用者向けの文書に無いこと（HEAD でも 0）・3 つのリポジトリの SHARED_READ.md の md5（3 つ同じ）・試験 test_removed_names・test_brand_names・test_slow_hook_check（25 件 OK）・test_version（8 件 OK）・test_catalog（9 件 OK・14 秒）・test_baked_tables（22 件 OK・38 秒）・bless.check() の 1 回の時間（全部 3.4 秒・calc 0.7 秒）・inventory の死んだ物の git grep -w（pub 4・JS 2・Python 8）と CSS 18 の .css の外の数と字を組む形（`${…}-x`・\"x-\" +・+ \"x\"）の grep・route_of の形を 10 か所読み比べ・CHARTS 30 個の字の比べ・mod common の数（42）・readelf で debug の exe の .debug の節（384.6 MB のうち 308.6 MB）・zlib のレベルごとの速さ（exe の 24 MB を 2 か所）・焼いた表・layout_cases・three の zlib の大きさ・gh api で 45fbb44 の 2 つの run の仕事と段の秒・リポジトリが公開（windows-latest は 4 vCPU）・v3.117.3 の main.rs と selftest.js の BOOT の記録と 150 秒の待ち。読んだ物: ui_score.py・前の採点 2026-12-replan.json・verify.py の place・Run・prev・prev_relaunch_failed・cargo-par.py・ci-shape.py の流し方・bless.py の nonbook_args・desktop.yml の windows-test と TLS の段・build.rs・settle.json・test_work.rs・small_reads.rs と app_build.py の更新履歴の焼き方。流していない物: cargo test・cargo clippy（Windows 向けも）・check-all・ui-all・verify.py（決まりどおり。背景で check-all が流れ、いまの空きは 4.8 GB）。作り手の速い段の記録（scratchpad/chk-rename/summary.txt: すべて通りました）は読んだだけ。物差しの読み替えは前の採点（2026-12-replan）と同じ: 順序＝手順の並び（門が先か）・チャンク＝版と塊の切り方・階層化＝狙いが 1 つか・視覚化＝効き目と根拠が確かめた数で見えるか・ステップ数＝手間と往復（版・CI・nt）・考えさせない＝落とし穴の少なさ・直感的＝依頼と利用者の決めと今までの型に沿うか・形と色＝決まりが 1 か所か・言葉と置き場＝名指しが宙に浮かないか・整列＝範囲の釣り合い・調子＝理由と証しの明るさ。減点は 状態が見えない＝割れが試験で見えなくなる・手が増える＝往復（nt の CI・作り直しの CI）が増える",
+ "evaluation": {
+  "ranking": [
+   "1 位 F 低い危うさの組 67.4（合格点 80 に 12.6 届かない。決まり 2026-11-06 で 1 位に first_fixes を入れて作る）",
+   "2 位 B 寄せる 66.7",
+   "3 位 A 消す 64.3",
+   "4 位 D 速くする（手元） 62.0",
+   "5 位 C 速くする（CI） 51.8",
+   "6 位 E 詰める 48.6",
+   "7 位 G 全部 33.9"
+  ],
+  "shortfall_why": "点が伸びない主な理由: 狙いが 1 つでない組（F）か、狙いが 1 つでも効き目が小さい（A・B）。A の CSS の数え違い（pv-cl-t・pv-lim-t）を組がそのまま持つ。push の待ちに効く手（C(4)〜(6)）は割れ・誤りを持つか Windows の CI で確かめる往復が要り、F では次に回る",
+  "verified_counts": [
+   "合う: 死んだ pub 4・JS 2・Python 8 は git grep -w で定義の 1 件だけ（名で呼ぶ仕組みも無い）",
+   "違う: CSS の死んだクラスは 18 でなく 16。pv-cl-t・pv-lim-t は lotlist-pivot-charts.js:542〜543・1288〜1289 の `${cls}-t` で使う",
+   "合う: 古い注 3（dashboard-drill.js:506・ui-eval-json.mjs:211・Cargo.toml:30）",
+   "合う: route_of の 5 か所は同じ形。ただし PUT|DELETE の枝を持つ係は 10 か所で、Route の型が係ごとに違う（−90 行は多め）",
+   "合う: CHARTS 30 個が 2 か所で並びまで同じ。tests/common.rs は 0 本の本 common になる（mod common 42 本）",
+   "合う: CI の秒（gh api）: windows-test 1,350・desktop-verify 1,222・windows-exe 1,137・desktop 822・ui-eval 647・program 213。push の待ちは desktop の run の 22.5 分",
+   "合う: debug の exe 384.6 MB のうち .debug 308.6 MB（残り 76.0 MB）。zlib レベル 9 は符号の所で 7.4 MB/s、6 で 24.1 MB/s（縮みは 0.285 → 0.287）",
+   "合う: BakedTables 38 秒（22 件）。bless.check() 1 回 3.4 秒",
+   "違う（数の意味）: E の −765 KB・−250 KB・−200〜300 KB は作業の木と詰める前のバイト。zlib では焼いた表 26.7 MB → 3.4 MB、three 765 KB → 195 KB（ZIP の縮みは約 −80 KB）"
+  ],
+  "rename_diff_review": [
+   "割れは見つからなかった: 156e077 の差分は名の置換・rustfmt の折り返し・例の名（release_place.rs と place_cases.json の Defect-Analyzer → Lot-Scope。字の形〈ハイフン〉は同じ）だけ",
+   "exe の名は [[bin]] name = \"LotScope\" で決まり、クレート名を替えても desktop/target/debug/LotScope・release の exe・配る ZIP は同じ。CI・verify・bundle が名指すのは exe の名だけ",
+   "今の窓は LOTSCOPE_CONFIG・LOTSCOPE_LOCAL_ROOT だけを読む（bundle.rs・locate.rs）。前の名前は利用者向けの文書に HEAD でも無い（作り手の試験の口だけ）",
+   "前の窓の通しは前の名前も渡す: rename（:690〜692。os.environ の前の名前は for_old_windows が外してから入れ直す）・prev（:770〜772）・1c（:826）。update・local は今の窓だけなので LOTSCOPE_* だけで足りる",
+   "門 renamed の許す所は 6 ファイル・どれも理由つき・字ごと（大小を分ける部分一致）。歴史の節・version.py・changelog.json・ui-proposals を除く。小文字の app_id は words に無いので当たらない。変異の試験あり",
+   "3 つのリポジトリの SHARED_READ.md は md5 が同じ（DataRelay 側はコミット前）。WaveLog の static/js/list/quality-analysis.js は WaveLog の画面『品質データ分析』の名で、前のアプリ名ではない。QualityAnalysisFoldV1 は保存の鍵で替えてはいけない",
+   "残り: 前の名前の略『da-』（一時フォルダの頭 35 ファイル 94 行）は門の字に無い。焼いた表のそろえる決まり（settle.json:23〜35）と fs.json の答え（posix 12・nt 2）が頼るので、替えるなら焼き直しと nt の取り直しになる（first_fixes 8）",
+   "Windows だけのコード（lnk.rs の #[cfg(windows)] mod imp）も置換が入った。da_core の残りは 0 だが、CLAUDE.md の決まりどおり cargo clippy --target x86_64-pc-windows-msvc を流す（target は入っている）"
+  ],
+  "missed_by_all": [
+   "更新履歴の 2 つの形: changelog.json 606,001 バイト（日本語が \\u。UTF-8 なら 316,832）。前の計画 2026-12-replan の plan.later (4)。ただし small_reads.rs は jsonify と 1 バイトも違わない形のときだけ答え、3.117.x の窓が新しい program で開く形（1c）も同じ決めなので、形を替えると前の窓が更新履歴を出せない。3.117.x の受け口を残す決めとの兼ね合いを計画に書く",
+   "前の名前の略『da-』の残り（上の rename_diff_review）"
+  ],
+  "compare_with_author": "作り手の勧めは『F に C(4) を足した形』。採点の 1 位も F で、向きは同じ。C(4) を足すのは first_fixes 10 の条件つき（Windows の段 1 だけ・本の集まりをそろえる）なら賛成。足しても push の待ちは windows-exe（1,137 秒）が次に決めるので、縮むのは最大で約 3.5 分（22.5 → 約 19 分）。作り手の数の多くは合うが、CSS の数・C(5) の危うさ・C(6) の向き・E の効き目の数の意味は違う（author_corrections）"
+ },
+ "first_fixes": [
+  "1. CSS は 16 クラスだけ消す: pv-cl-t・pv-lim-t は lotlist-pivot-charts.js:542〜543・1288〜1289 の `pv-ax ${cls}-t` で使うので残す。消す前に、組む形（`${…}-x`・\"x-\" +・+ \"x\"）の grep を 16 の名ごとに流した記録を書く。lotlist-columns.css:17 のように束ねた選び（.ll-lvmark,.ll-sort,.col-filter-badge,.ll-calcmark,.ll-gn,…）は、残す名（.ll-gn・.ll-bn・.ll-gk・.ll-bnone）を落とさない。守り: ui-eval-dashboard-more.mjs の xbar の所（:122）に、線の字（.pv-cl-t・.pv-lim-t）の数が線と同じことを足す（変異: CSS の .pv-lim-t を消すのでなく、JS の `${cls}-t` を外すと落ちる）",
+  "2. 2026-12-replan.json を畳む前に、その plan.later（(1) desktop-verify の空白・(2) R2 長い関数 12 本・(3) T5 a と T6 焼いた表の 2 回目・(4) 更新履歴の 2 つの形・入れない物と理由）をこの採点のファイルの plan.later へ写す（T6 は案 E と重なるので 1 つにまとめる）。SCORING_RECORDS.md に 1 行（作った後 72.4・版 3.147.0・記録の commit はこのファイルを持つ commit）を足し、題『リファクタリング計画の見直し』を名指す 7 ファイルは『採点「題」（program/docs/SCORING_RECORDS.md の行）』の形にそろえ、removed_names.json の later.stems に 2026-12-replan を足す（門 test_removed_names の Later が行と commit を見る）",
+  "3. Python の死んだ関数のうち lotdsp_samples.py・ui_scene.py は books.json の sources なので、消した後に python program/tools/bless.py --re-source <その元を持つ本…> で元の指紋だけ書き直し、表だけの形の試験（cargo test --test <本>_parity）と bless.py --check で答えが同じことを確かめる。nt の表は posix の答えの指紋を持つが答えは替わらないので取り直さない（--check で確かめる）",
+  "4. B の route_of は、Route の型が係ごとに違うことを前提に、共通の係（例: routes.rs に crud(method, path, prefix) -> Option<Crud>）を作り、同じ形の 5 か所（formats_write・card_forms・dash_sets・pivot_presets・dashboards_write）と /plan を前に分ける view_presets を寄せる。access_write・shifts_write・worklog_write・equip_write は形が違うので寄せない（理由を注に）。各係の route_of の単体の試験（全角の数字・i64 の外・似た道）は残し、route_reach と *_parity を網にする。減る行は実際に数えて記録に書く（見立て 約 −30〜45 行）。CHARTS は 1 か所の pub(crate) const にして片方が読む",
+  "5. tests/common.rs → tests/common/mod.rs は、test_catalog.json の desktop/tests/common.rs の行・ci-shape.py:20 の注を一緒に直し、bless.py --nonbook-args が --test common を渡さなくなることを Windows の CI の段 1（desktop.yml:75〜79）で確かめる（catalog.py --check・test_catalog・速い段）",
+  "6. C(1) は cargo の出力をその場で替えず、写しを作って外す（strip --strip-debug -o \"$RUNNER_TEMP/…\"。CARGO_PROFILE_DEV_DEBUG=0 は全部の組み直しと控えの分かれになるので使わない）。no-slow-hook の確かめは今の exe のまま。check-all --verify も同じ写しを使う。C(2) は bundle.zip_dir に縮め方の引数を足し、配る ZIP（bundle.py build）は 9 のまま・place() だけ 6（測り: 符号の所 7.4 → 24.1 MB/s・縮み 0.285 → 0.287。1 は縮みが 0.319 に落ちるので使わない）。配る ZIP が 9 のままであることを test_bundle に足す。C(3) は ci.yml:175・179 と desktop.yml:270・277 を python -u に。C(7) は原因を推し量らず、TLS の段で sysproxy_cases の試験の実行ファイルを（cargo test --no-run --message-format=json で場所を聞き）直に 2 回流す形にして組み直しを無くす。どれも前後の秒を CI の記録から書く",
+  "7. D(1) は手元で cargo test --no-run の組む秒と重い本（search_index・lotlist_parity・dash_parity）の秒を前後で測り、縮むときだけ入れる（C の SQLite の組み直しは1 回・CI の rust-cache も 1 回作り直し）。D(3) の覚えは（道・大きさ・更新時刻）を鍵にし、test_a_changed_source_makes_the_table_stale と写した表・BOOKS と上限の書き換えの試験が今どおり落ちる・通ることを確かめる（測り: 今 38 秒・22 件）。D(2) の止める口は変異の試験だけが使い、変異が全部落ちることを記録に書く",
+  "8. 前の名前の略『da-』（一時フォルダの頭。35 ファイル 94 行）は、この版（nt なし）では替えない。settle.json:23〜35 の /da-…-@PID・fs.json の答え（posix 12・nt 2）・test_work.rs の /tmp/da-* の片づけ・bless.py --check の漏れの見張りが頼っており、替えると --scope の焼き直しと nt の取り直しになる。removed_names.json の renamed に『da- は残す・理由・替えるなら E と一緒に』を書き（門が見る字ではない）、利用者の決め『作り手の名前まで消す』に対して残した理由を利用者に伝える",
+  "9. 次へ回す計画（plan.later）の誤りを直して書く: C(5) は 1 つだけ起動（tauri-plugin-single-instance）と WebView2 の保存先が同じなので同じ機械で並べられない。並べるなら仕事を 2 つに分け release の exe を成果物で渡す。C(6) は『入れ替えた版を確かめた（画面の最初の心拍）』（3.117.3 の main.rs:832）が記録に出たら止め、出ずに『戻しました』が出たら NG・どちらも無ければ今の上限まで待つ形にする（1c の確かめ〈戻さない・FAILED.json に印が無い・app/program が新しい版〉は替えない）。E の効き目は zlib で詰めた数でも書く（焼いた表 26.7 → 3.4 MB・three の ZIP の縮み 約 −80 KB）。更新履歴の 2 つの形は 3.117.x の窓が jsonify の形を読む決めとの兼ね合いを書く",
+  "10. 作り手の勧めどおり C(4) を足すなら、Windows の段 1（焼いた本でない試験。641 秒）だけを cargo-par.py で並べ、段 2（bless.py の table。578 秒）は 1 本ずつのまま。本の集まりを bless.py --nonbook-args とそろえる（今の cargo-par --no-baked は bake_selftest と example:ui_serve を入れる）。そろったことを試験で見る（cargo-par に --nonbook の形を足し、bless.nonbook_args と同じ本の名を返す）。Windows の CI 1 回で段ごとの秒を記録に書き、push の待ちの見込み（次は windows-exe 1,137 秒が決める・最大で約 −3.5 分）も書く",
+  "11. 確かめ: commit ごとに check-all --fast、版の最後の push の前に --verify --ui（C(1)(2) は窓の通しの秒を前後で書く）。156e077 は Windows だけのコード（lnk.rs の #[cfg(windows)] mod imp）にも置換が入ったので cargo clippy --target x86_64-pc-windows-msvc --all-targets -- -D warnings を通す。いまの空きは 4.8 GB でcheck-all の下限 8 GB を下回るので、重い段の前に cargo の作業フォルダの古い物を片づける"
+ ],
+ "author_corrections": [
+  "CSS の死んだクラスは 18 でなく 16: pv-cl-t・pv-lim-t は lotlist-pivot-charts.js の `${cls}-t` で使う（字を組む名の除き漏れ）",
+  "route_of: 同じ形は 5 か所で合うが、同じ枝を持つ係は 10 か所あり、Route の型が係ごとに違うので減る行は −90 より少ない見込み（約 −30〜45）",
+  "C(5) の危うさは『中』でなく、同じ機械では流れない（1 つだけ起動・WebView2 の保存先）",
+  "C(6) は向きが逆: 1c は「戻しました」が無いことを見るので、出たら待たない形は通る回を縮めない",
+  "C(4): cargo-par --no-baked と bless.py --nonbook-args の本の集まりが違う（bake_selftest・example:ui_serve）",
+  "E の効き目（−765 KB・−250 KB・配る物 −200〜300 KB）は詰める前のバイト。git と ZIP は zlib で持つので、three の ZIP の縮みは約 −80 KB",
+  "棚卸しの漏れ: 前の名前の略『da-』（35 ファイル 94 行。焼いた表のそろえる決まりが頼る）・更新履歴の 2 つの形（0.92 MB。前の計画の later (4)）・畳む記録の plan.later の写し"
+ ],
+ "plan": {
+  "decided": "F に first_fixes 1〜9・11 を入れた形（67.4 点。合格点 80 に 12.6 点届かない。決まり 2026-11-06 で 1 位に指摘を入れて作る）。作り手の勧めの C(4)（Windows の段 1 を並べる）は入れず later へ（足しても次は windows-exe 1,137 秒が待ちを決め、最大で約 −3.5 分。Windows の CI の往復が要る）",
+  "shortfall_why": "採点の係: F は狙いが 1 つではない（消す・寄せる・速くする）。A・B は狙いが 1 つでも効き目が小さい。push の待ちに効く手（C(4)〜(6)）は割れや誤りを持つか Windows の CI の往復が要り、F では次の版に回る。A の CSS の数え違い（18 → 16）",
+  "version": "1 版（3.147.0。まだ出していない）。各 commit で check-all --fast、版の最後の push の前に --verify --ui",
+  "later": [
+   "(1) push の待ちを決める windows-test（1,350 秒）: 段 1（焼いた本でない試験 641 秒）だけを cargo-par.py で並べる。段 2（bless.py の table 578 秒）は 1 本ずつのまま。本の集まりを bless.py --nonbook-args とそろえる（今の cargo-par --no-baked は bake_selftest と example:ui_serve を入れる）。そろったことを試験で見る。Windows の CI 1 回で段ごとの秒を書く。縮めても次は windows-exe（1,137 秒）が待ちを決める（最大で約 −3.5 分）",
+   "(2) windows-exe の update と prev は同じ機械で並べられない（1 つだけ起動〈tauri-plugin-single-instance〉が 2 つ目の窓を終わらせ、WebView2 の保存先 %LOCALAPPDATA%\\<identifier> も同じ）。並べるなら仕事を 2 つに分け、release の exe を成果物で渡す",
+   "(3) prev 1c の待ち（150 秒）: 3.117.3 の窓が記録に書く『入れ替えた版を確かめた（画面の最初の心拍）』（v3.117.3 main.rs:832）が出たら止め、出ずに『戻しました』が出たら NG、どちらも無ければ今の上限まで待つ（1c の確かめ〈戻さない・FAILED.json に印が無い・app/program が新しい版〉は替えない）。『戻しました』が出たら止める形は向きが逆（1c は『戻しました』が無いことを見る）",
+   "(4) Rust の長い関数 12 本（query_many 535 行から。焼いた表が網。nt は要らない。前の計画 2026-12-replan の later (2)）",
+   "(5) 焼いた表の 2 回目（前の計画の T5 (a)・T6 と案 E を 1 つに）: 長い HTML の字を行の元＋差分で詰める（詰める前のバイトで −765 KB だが、git と配る ZIP は zlib で持つので 26.7 MB → 3.4 MB〈zlib〉の中の縮みはずっと小さい）・layout_cases.json（317 KB → zlib 12 KB）・route_reach を作りで縮める・routes.json の page_size。どれも焼き直しと nt の取り直し（Windows の CI 2 回）",
+   "(6) three-bundle を使う名だけに（配る ZIP の縮みは約 −80 KB の見込み。3D の画面でしか漏れが出ない）",
+   "(7) 更新履歴の 2 つの形（version.py 326 KB と changelog.json 606 KB。changelog.json は日本語を \\u で書く）。3.117.x の窓が jsonify と同じ形でないと読まない決めとの兼ね合いを先に確かめる",
+   "(8) 前の名前の略『da-』（一時フォルダの頭。35 ファイル 94 行）: 焼いた表のそろえる決まり（settle.json の /da-…-@PID）と fs.json の答え（posix 12・nt 2）・test_work.rs の片づけ・bless.py --check の漏れの見張りが頼る。替えるなら (5) と一緒に（--scope の焼き直しと nt の取り直し）",
+   "(9) ci-shape・nt-shape の本を同じ形の中で並べて流す（重い段 −600 秒の見込み。形が取り出しの状態を替えるので、並べるのは同じ形の中だけ）",
+   "(10) 前の計画 2026-12-replan の later (1)（desktop-verify の更新の通しの badconf の場面で 282 秒の空白。run 47641498773）は、この版で閉じる: 空白は待ちではなく、出力が Python の溜め（8 KiB）に残って見えなかった間で、その間は debug の exe（382 MB）を ZIP にレベル 9 で縮め直していた（measured.desktop_verify）。C(1)（debug の情報を外した写し）・C(2)（通しの ZIP はレベル 6）で縮め、C(3)（行ごとに出す）で見えるようにした。縮んだ秒は、この版の CI の desktop-verify の記録で見る",
+   "入れない（前の計画から）: route_reach の網を細くする・型の無い JSON（範囲が広い）・crate 分け（循環をほどくまで）・色（画面の改良として別に採点）"
+  ]
+ },
+ "built": {
+  "name": "作った後（F に first_fixes 1〜9・11 を入れた形。commit 156e077 とその上のコミット前の差分）",
+  "images": "画面に出ない改良（commit 156e077 と、その上のコミット前の差分〈git diff HEAD・56 ファイル〉を読み、bless.py --check・軽い Python の試験・node --check・ruff 0.15.20・catalog.py --check・code-metrics.py を流し、焼いた表の試験と部品の変異の試験の秒とメモリを前の形と比べて測って確かめた）",
+  "evaluator": "採点の係（案を作った者と別のエージェント。作った後の 1 回だけの採点・決まり 2026-11-06。2026-12-07）。読んだ物: git show 156e077（名の置換。前の採点の rename_diff_review で読んだ物の残りを git grep で見直した）・git diff HEAD の全部（routes.rs の crud と Crud・6 つの係の route_of・CHARTS・tests/common/mod.rs・CSS 4 ファイル・JS 3 ファイル・lotdsp_samples.py・ui_scene.py・builder-truth.py・place-truth.py・verify.py・bundle.py・test_bundle.py・ci.yml・desktop.yml・check-all.sh・Cargo.toml・bless.py・parts-check.mjs・test_screen_parts.py・ui-eval-dashboard-more.mjs・目録・removed_names.json・SCORING_RECORDS.md・version.py）と、作り手の測りの記録（scratchpad の opt-before/after-*.log・dm1・dm2・ca-fast/summary.txt）。流した物: python program/tools/bless.py --check（焼いた表は古くない 35 本・41 ファイル）・program で python -m unittest tests.test_removed_names tests.test_version tests.test_catalog（33 件 OK）・desktop/bundle の test_zip_levels（OK）・tests.test_baked_tables を今の bless.py と HEAD の bless.py で 1 回ずつ（26.4 秒・最大メモリ 851 MB／39.6 秒・118 MB）・tests.test_screen_parts.Parts.test_mutants_are_found（8.2 秒 OK。作り手の測りの前は 43.4 秒）・node --check（変えた .mjs 6 本と JS 3 本）・ruff 0.15.20 check program（通る）・catalog.py --check（今の形）・bless.py --nonbook-args（common が外れた）・code-metrics.py（減った 4 か所で基準と違う）・消した名（死んだ関数・定数 20・CSS のクラス 17）と前の名前の git grep。流していない物（決まりどおり）: cargo build・test・clippy（Windows 向けも）・check-all・ui-all・verify.py・CI。背景の速い段（scratchpad/ca-fast）は fmt-clippy まで終了コード 0、py-tests が終了コード 1（test_code_metrics の 4 件）、cargo-test は採点の間まだ流れていた",
+  "result": {
+   "score": {
+    "order": 7,
+    "chunk": 7,
+    "hierarchy": 6,
+    "visual": 7,
+    "steps": 8,
+    "effortless": 6,
+    "intuitive": 8,
+    "form": 8,
+    "place": 7,
+    "layout": 7,
+    "tone": 8
+   },
+   "minus": [
+    {
+     "kind": "more_steps",
+     "where": "program/tests/fixtures/code_metrics.json: CSS を消して数が減った 4 か所（css_bound master.css 72→71・css_color dashboard.css 487→485・lotlist-columns.css 106→103・lotlist.css 113→111）の基準を code-metrics.py --write で締めていない。速い段の py-tests が終了コード 1（tests.test_code_metrics の 4 件 FAILED。scratchpad/ca-fast/07-py-tests.log）で push できず、直して速い段を流し直す 1 往復が増える"
+    },
+    {
+     "kind": "hidden_state",
+     "where": "program/app/static/css/lotlist-pivot.css:153〜154 の .pv-lim-t・.pv-cl-t（first_fixes 1 の割れの元）: 足した確かめ（ui-eval-dashboard-more.mjs:122・131 の clt・limt）は JS の `${cls}-t` が外れたときだけ落ち、それは parts-check の指紋（parts_cases.json の control・xbar。push ごとの速い段）が既に見ている。CSS の規則を『使い手 0』と見てまた消す形（元の割れそのもの）は今もどの試験にも見えず、足した本は ui-all（手で流す）にしか無い"
+    }
+   ],
+   "seen": "良い所: first_fixes 1〜9・11 は入っている。(1) 死んだ物: pub 3 と定数 ME_HEADER・JS 2・Python は 10（lotdsp_samples.py の 4 に、それらだけが呼んでいた html_with_offs と FIXTURE・OFFS・STYLES などの定数も）・ui_scene.py fid_names・builder-truth.py join_try と join_key・place-truth.py same_json・verify.py boot_ms。CSS は 16 クラスと、fullPath だけが使っていた sr-path の 17。どれも git grep -w で残り 0。束ねた選び（lotlist-columns.css:17）は .ll-gn・.ll-bn・.ll-gk・.ll-bnone を残した。pv-cl-t・pv-lim-t は残した。古い注 3 は直した。(2) 寄せ: routes.rs の crud・Crud・to で 6 つの係（形の同じ 3 つは pub use Crud as Route、口の多い 3 つは to で写す）。view_presets の /plan を前に分けても答えは前と同じ（PUT・GET の /plan は前も今も None）。係の側は −79 行・routes.rs +36 行（試験 +42 行。似た道 10・全角・アラビア文字・i64 の外を見る）で見立ての −30〜45 に合う。CHARTS は layout_clean の pub(crate) 1 つ。tests/common/mod.rs は #[path] 4 行が消えただけで、bless.py --nonbook-args から common が外れ、tests/common.rs の名指しは 0。(3) 焼いた表: 元の指紋だけ 5 本（routes・pivot・ops・dashboard・lotdsp）を書き直し、bless.py --check が通る。(4) 速さ: 部品の変異の試験は TPA_PARTS_FIRST で 43.4 → 8.2 秒（採点の係が流した）で、3 つの変異がどれも落ちる。焼いた表の試験は 39.6 → 26.4 秒（同じ機械で前の bless.py と比べた）。opt-level の注の数（search_index 35.5 → 28.9 秒など）は作り手の記録の『組む約 6 秒＋試験の秒』と合う（1 回ずつの測り）。ZIP の縮め方は配る build が 9 のままで、test_zip_levels が build・既定・place の 3 つの変異を見る。verify.py の行ごとの出力は main で 1 か所にしたので ci.yml・desktop.yml のどの呼び方にも効く。check-all --verify も CI と同じ外した写しを使う。(5) 記録: 2026-12-replan.json を畳み、SCORING_RECORDS.md の行・removed_names の later・題の名指し 7 か所（『（program/docs/SCORING_RECORDS.md の行）』の形）がそろう。da- を残す理由は removed_names.json の renamed.kept。悪い所: (1) code_metrics.json の基準を締めておらず速い段が落ちる（減点）。(2) 管理図の線の字の CSS は今も試験に見えない（減点）。(3) 焼いた表の覚えに上限が無く、試験の process の最大メモリが 118 → 851 MB（7 倍）。注にも記録にも書いていない。(4) 版の記録（version.py:41〜43）の数と言葉: CSS は 17 クラス、Python の関数は 10、『窓の関数 4 つ』の 1 つは定数、『変換表の書式』は共有の書式（/api/masters/formats は一覧の表示ルールの書式。変換表は conversions_write）。(5) lotlist-columns.css:16 の注が、消した札（段の番号・並べ替え・式）を名指したまま。(6) replan の plan.later (1)（desktop-verify の badconf の 282 秒の空白）は oldnames の plan.later に行が無い（measured では出力の溜めと分かり C(3) で直した形だが、SCORING_RECORDS.md の行は『写した』と言う）。確かめていない: CI の秒（strip・TLS の段を 1 回だけ組む・行ごとの出力の効き目）・Windows の PowerShell の新しい段（cargo の JSON を ConvertFrom-Json で読む所・$LASTEXITCODE）・Windows だけのコードの clippy（作り手の作業用クレートの記録は見ていない）・表だけの形の cargo test と速い段の cargo-test の結果（採点の間まだ流れていた）"
+  },
+  "cracks": [
+   {
+    "what": "コードの数の門の基準を締めていない: CSS を消して数が減った 4 か所で tests.test_code_metrics の 4 件が FAILED（速い段の py-tests が終了コード 1）。このままでは push できない",
+    "where": "program/tests/fixtures/code_metrics.json（css_bound master.css 72→71・css_color dashboard.css 487→485・lotlist-columns.css 106→103・lotlist.css 113→111。scratchpad/ca-fast/07-py-tests.log）",
+    "fix": "python program/tools/code-metrics.py --write で基準を下げて同じ commit に入れ、速い段を流し直す。採点の間（14:08）に作り手が code_metrics.json を書き直し、code-metrics.py の違いは 0 になった（速い段の流し直しの結果は採点の係は見ていない。built_fixed に書く）"
+   },
+   {
+    "what": "管理図の線の字の CSS（.pv-lim-t・.pv-cl-t）を『使い手 0』と見て消す形が、今もどの試験にも見えない。足した確かめは JS の `${cls}-t` を外す変異だけを捕まえ、それは parts-check の指紋（control・xbar。push ごと）が既に見ている。足した本 ui-eval-dashboard-more は ui-all だけで流れる",
+    "where": "program/tools/ui-eval-dashboard-more.mjs:122・131／program/app/static/css/lotlist-pivot.css:153〜154",
+    "fix": "速い段で流れる試験（例 tests/test_screen_parts.py）に、lotlist-pivot-charts.js で `${cls}-t` と組む名（cls の候補 pv-lim・pv-cl）の規則が lotlist-pivot.css にあることを足す（変異: CSS の .pv-cl-t を消すと落ちる）。ui-eval-dashboard-more も text.pv-cl-t の計算した font-weight（700）を見る"
+   },
+   {
+    "what": "焼いた表の覚え（unpacked_text の lru_cache maxsize=128 と _OPENED）に実の上限が無く（表は 44 ファイル）、試験の process の最大メモリが 118 MB → 851 MB（tests.test_baked_tables。採点の係が前の bless.py と比べて測った）。秒は 39.6 → 26.4 秒。注にも記録にもメモリの事が無い",
+    "where": "program/tools/bless.py:129〜148",
+    "fix": "覚えを試験の組の間だけにする（試験の tearDownClass で unpacked_text.cache_clear() と _OPENED.clear()）か上限を小さくし、測った秒とメモリを注と版の記録に書く。Windows の CI の program の段のメモリも 1 回見る"
+   },
+   {
+    "what": "版の記録（利用者に出す更新履歴）の数と言葉の誤り: CSS は 16 でなく 17 クラス（fullPath と一緒に sr-path も消した）・作り手の道具と台本の関数は 9 でなく 10（lotdsp_samples.py の html_with_offs も消した）・『窓の関数 4 つ』の 1 つは定数 ME_HEADER・『変換表の書式』は共有の書式（/api/masters/formats は一覧の表示ルールの書式で、変換表は conversions_write）",
+    "where": "program/app/version.py:41〜43（changelog.json も同じ字）",
+    "fix": "『窓の関数 3 つと定数 1 つ』『CSS 17 個』『関数 10 個』『共有の書式』に直し、cd program && python app_build.py --release で RELEASE と changelog.json を書き直す"
+   },
+   {
+    "what": "注と働きの食い違い: 折り返さない札の注が、消した札（段の番号〈ll-lvmark〉・並べ替え〈ll-sort〉・式〈ll-calcmark〉）を名指したまま。残る選びは件数（ll-gn・ll-bn）・列の名（ll-gk）・（空欄）（ll-bnone）",
+    "where": "program/app/static/css/lotlist-columns.css:16",
+    "fix": "注を『札（まとまりの列の名・件数・（空欄））は中で折り返さない』に直す"
+   },
+   {
+    "what": "畳んだ記録の plan.later (1)（desktop-verify の badconf の場面の 282 秒の空白。原因は未確かめ）が、この採点のファイルの plan.later に行として無い。SCORING_RECORDS.md の行は『残りの計画 later は … plan.later へ写した』と言う",
+    "where": "program/tools/ui-proposals/2026-12-oldnames.json の plan.later／program/docs/SCORING_RECORDS.md:46",
+    "fix": "plan.later に『(0) 前の計画の (1) badconf の 282 秒の空白は出力の溜め（8 KiB）と分かり、C(3)〈verify.py の行ごとの出力〉で直した。CI の記録で時刻のずれが消えたかを見る』の 1 行を足す"
+   }
+  ]
+ },
+ "built_fixed": {
+  "rule": "2026-11-06（作った後の採点は 1 回だけ。見つかった割れはすべて直し、変異つきの試験に足して終わる。採点し直さない）",
+  "fixes": [
+   "割れ 1（コードの数の門の基準を締めていない）: code-metrics.py --write で基準を締めた（css_bound master.css 72→71・css_color dashboard.css 487→485・lotlist-columns.css 106→103・lotlist.css 113→111）。tests.test_code_metrics が通る",
+   "割れ 2（組んで作る class の CSS を消しても試験で見えない）: 新しい試験 program/tests/test_css_composed.py（速い段の py-tests と CI の Python の試験で流れる）。名を決め打ちにせず、JS の `const 名 = (引数…) => …${引数}-字…` の関数と、それを字の引数で呼ぶ所から組んだ名を集め（今は pv-lim-t・pv-cl-t。lotlist-pivot-charts.js の hline・hl・seg）、どれも CSS に規則があることを見る。変異: lotlist-pivot.css から .pv-lim-t の規則を消す → 落ちる（『lotlist-pivot-charts.js の seg』と名指す）。ui-eval-dashboard-more.mjs の字の数の確かめ（JS の `${cls}-t` を外すと落ちる）は残す。45 度線の図は描く幅 200px 未満で字を描かない作り（seg の iw >= 200）なので、字の数は X̄-R の図だけで見る（作り手が最初に 45 度線の図でも求めて落ちたのを直した）",
+   "割れ 3（bless.py の覚えに上限が無く、試験の最大メモリが 7 倍）: 字で引く覚え（lru_cache）とファイルで引く覚え（_OPENED）が同じ表を 2 重に持っていた。中身の指紋（blake2b）で引く 1 つの覚え _TABLES にまとめ、試験の組の終わり（test_baked_tables の tearDownClass）に bless.forget() で手放す。測り（同じ機械）: 試験の組 28.6 秒 → 22.5 秒・最大メモリ 852 MB → 329 MB。注に書いた。試験 test_a_table_is_remembered_once（字から開いた表とファイルから開いた表が同じ 1 つ・forget で手放す）。変異: opened が覚えを通らない形 → 落ちる",
+   "割れ 4（版の記録の数と言葉）: CSS の class 17 個（sr-path も）・作り手の道具と台本の関数 10 個（html_with_offs も）・窓は関数 3 つと定数 1 つ（ME_HEADER）・『変換表の書式』→『共有の書式』（/api/masters/formats）。差分から数え直して確かめた。焼いた表の覚えのメモリの数も足した。app_build.py --release --amend で RELEASE と changelog.json を書き直した",
+   "割れ 5（注が消した札を名指したまま）: lotlist-columns.css の 2 つの注を今の形に（見出しの中は列名だけ・表の中の札は件数・まとめた列の名前・（空欄））。見ていて、見出しの中に i が無くなり当たる要素の無い規則 .ll-grid thead th > .th-in > i も見つけたので消した（見出しを組むのは lotlist.js:1705 の 1 か所で、列名の span だけ）",
+   "割れ 6（前の計画の later (1) の行が無い）: plan.later に (10) を足した。作り手は最初『空白の原因は確かめていない』と書いたが、measured.desktop_verify に作り手自身が『出力が無い時間は Python の溜め（8 KiB）で、待ちではない』と測った記録があり、誤りだったので直した（空白の間は debug の exe を ZIP にレベル 9 で縮め直していた。C(1)(2) で縮め、C(3) で見えるようにした）",
+   "速い段の cargo-test で lotdsp_parity の a_real_browser_reads_the_fake_site が 1 回落ちた（本物の Chromium の最初の応答が 40 秒で来ない）。単独で 14 秒で通り、CPU に 16 本の空回りの負荷をかけても 16 秒で通った。CPU の負荷だけでは説明できず、原因は分からない。そのとき同じ機械で採点の係が Chromium を使う部品の変異の試験と、851 MB の焼いた表の試験を流していた。この確かめの全部（--verify --ui）をほかに何も流さずに流して、落ちないことを見る（verified）"
+  ],
+  "tests_added": [
+   "program/tests/test_css_composed.py の 3 つ（集め方が働く・組んだ名に規則がある・規則を消すと出る）",
+   "test_baked_tables の test_a_table_is_remembered_once",
+   "ui-eval-dashboard-more.mjs の X̄-R の字の数（作る中で足した。変異で落ちる）"
+  ],
+  "verified": "check-all --verify --ui（27 分 51 秒）: 型・構文・lint・cargo-test（lotdsp_parity を含む全部の本）・nt-shape・窓の通し（verify 192 秒・verify-local 21 秒。debug の情報を外した exe と ZIP のレベル 6 で。前に debug の exe のまま測った 780 秒）・ui（check・xss・narrow・dashwait。計 697 秒）が終了コード 0。落ちた 2 段: py-tests 1 件（足した試験の注が表に無い採点の題を名指していた。採点のファイルの道で指す形に直し、test_removed_names が通る）と ci-shape（記録に 1 字も書かずに 12 秒で終了コード 1）。ci-shape は単独で流して全部の形が通り（runner・nopy 38 本・nodns 6 本）、check-all と同じ順（cargo-test → nt-shape → ci-shape）を空きを 2 秒ごとに記録して流しても通った（空きは最も少ない所で 1.4 GB）。落ちた原因は分からない（空きの尽きが最も疑わしいが再現しない）。次に見分けられるよう、check-all は落ちた段の行にその時の空きを書く。窓の通しの nan-config の FAIL の行は verify.py の 1b の落ちてよい項目（意図した形）。直した後に check-all --fast を流し直した（結果は PR の説明）"
+ }
+}

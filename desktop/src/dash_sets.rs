@@ -1,4 +1,4 @@
-//! ダッシュボードのセットの道（版 3.79.0）。Python の 前の版の dashboard のセットの 4 本を窓が受ける:
+//! ダッシュボードのセットの道（版 3.79.0）。次の 4 本を窓が受ける:
 //!
 //! ```text
 //! GET    /api/dashboard-sets        … セットの並び（自分の ID → 共通 → 共通デフォルト）・いま開く標準（standardId）・書けるか・最大の数
@@ -24,35 +24,19 @@ pub const SOURCE: &str = "dashset";
 pub const MAX_ITEMS: usize = 12;
 const WHAT: &str = "ダッシュボードのセット";
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Route {
-    List,
-    Create,
-    Update(PyInt),
-    Delete(PyInt),
-}
+/// 道の振り分け（表の 4 つの口。crate::routes::crud）
+pub use crate::routes::Crud as Route;
 
 pub fn route_of(method: &str, path: &str) -> Option<Route> {
-    let rest = path.strip_prefix("/api/dashboard-sets")?;
-    match (method, rest) {
-        ("GET", "") => Some(Route::List),
-        ("POST", "") => Some(Route::Create),
-        (m @ ("PUT" | "DELETE"), r) => {
-            let id = r.strip_prefix('/')?;
-            // Python の <int:…>（\d+: 全角・アラビア文字などの数字も）。i64 に入らない id は 答えない（製品では 503）（版 3.104.0）
-            let id = crate::pyfmt::path_int(id)?;
-            Some(if m == "PUT" { Route::Update(id) } else { Route::Delete(id) })
-        }
-        _ => None,
-    }
+    crate::routes::crud(method, path, "/api/dashboard-sets")
 }
 
-/// 中身の決まりに合わない（LayoutError。Python は 400 と例外の種類）
+/// 中身の決まりに合わない（LayoutError。400 と例外の種類。前の版と同じ）
 fn layout_error(msg: impl Into<String>) -> Answer {
     (400, json!({"error": msg.into(), "kind": "error", "type": "LayoutError"}))
 }
 
-/// セットに入れるダッシュボード（_SET_ITEM: \d{1,9}〈Python の \d は Unicode の 10 進の数字〉か b:鍵）
+/// セットに入れるダッシュボード（_SET_ITEM: \d{1,9}〈\d は Unicode の 10 進の数字。Python の正規表現の決まり〉か b:鍵）
 fn item_ok(t: &str) -> bool {
     let n = t.chars().count();
     if let Some(k) = t.strip_prefix("b:") {
@@ -63,13 +47,13 @@ fn item_ok(t: &str) -> bool {
 }
 
 /// セットの中身 → (中身, 置く字)（clean_set_body。字で来たら JSON として読む。読めない字・1 つも無い・多すぎるは誤り）。
-/// 字の中身を窓が Python と同じに読めないとき（NaN・-0 など）は Ok(None)＝答えない（製品では 503）
+/// 字の中身を窓が前の版と同じに読めないとき（NaN・-0 など）は Ok(None)＝答えない（製品では 503）
 pub(crate) fn clean_body(body: Option<&Value>) -> Result<Option<(Value, String)>, String> {
     let parsed;
     let body = match body {
         Some(Value::String(t)) => {
             if crate::master_rows::text_split_held(t) {
-                return Ok(None); // Python だけが読む字（NaN など）・読みが割れる数（整数の -0 は 0 と読む。版 3.106.0）
+                return Ok(None); // 前の版だけが読む字（NaN など）・読みが割れる数（整数の -0 は 0 と読む。版 3.106.0）
             }
             parsed = crate::held::text_value(t).ok_or_else(|| "セットの中身の形が違います。".to_string())?;
             Some(&parsed)
@@ -116,7 +100,7 @@ fn sets<'a>(rows: &'a [Value], login: &str) -> Vec<&'a Map<String, Value>> {
 /// 置き場から行を読んで答える（Lot::dash_sets_route と試験 tests/sets_parity.rs の入口）。置き場を読めないときは None（答えない（製品では 503））。
 /// i64・u64 に入らない整数のファイルも版 3.108.0 から読む（src/held.rs が桁のまま持ち、書き戻す。前は Place::split_file で任せた）
 pub fn answer(store: &Store, me: &Value, route: Route, query: &str, body: &[u8], place: &crate::access::Place) -> Option<Answer> {
-    // 一覧は、共有にまだ無ければ Python の読みと同じく最初の版を置いてから読む（版 3.105.0。置けなければ前どおり任せる）
+    // 一覧は、共有にまだ無ければ前の版の読みと同じく最初の版を置いてから読む（版 3.105.0。置けなければ前どおり任せる）
     if route == Route::List && !store.seed_absent(&[DASHBOARDS.name]) {
         return None;
     }
@@ -157,7 +141,7 @@ pub fn handle(
     // routes/common の repo.find: id の合う最初の行（元は見ない。隔てた行なら書かない）。その行がセットでなければ「無い」
     let find = |id: &PyInt, delete: bool| pr::find_row(DASHBOARDS.name, &all, &iso, id, delete);
     if let Route::Delete(id) = &route {
-        // 消す道は先に base_rev が本文を読む（表でない真の本文は Python では道の外の例外。窓は答えない）
+        // 消す道は先に base_rev が本文を読む（表でない真の本文は前の版では道の外の例外。窓は答えない）
         if crate::worksum::truthy(&parsed) && !parsed.is_object() {
             return None;
         }
@@ -177,7 +161,7 @@ pub fn handle(
             Err(e) => (e.status(), e.payload()),
         });
     }
-    // 足す・直す道の本文は get_json(force=True) or {}: 空の本文は BadRequest、表でない真の本文は Python の例外（窓は答えない）
+    // 足す・直す道の本文は get_json(force=True) or {}: 空の本文は BadRequest、表でない真の本文は前の版では例外（窓は答えない）
     if blank || (crate::worksum::truthy(&parsed) && !parsed.is_object()) {
         return None;
     }

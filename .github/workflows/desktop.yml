@@ -3,7 +3,7 @@
 # - windows-exe: 本番の作り方（--release）で exe を作り、本物の WebView2 で自己診断し、更新の通し（verify.py）を流して、
 #   通った exe・配る ZIP（release.json・.sha256 つき）・自己診断の結果を Artifacts（desktop-windows）に置く
 # main に入ったとき（と手で全部を動かしたとき）は、両方が通った後に、確かめ終えた配る ZIP を GitHub の Releases にも版の札（v<版>）で載せる（release）。
-# 割った訳: 1 つの仕事は約 80 分（cargo test 約 40 分〈route_reach だけで約 19 分〉・release の組み立て 6 分・自己診断 3 分・更新の通し 約 28 分）で、
+# 割った訳: 1 つの仕事は約 80 分（cargo test 約 40 分〈route_reach だけで約 19 分。今は Windows で route_reach を流さない: 下の --skip-test〉・release の組み立て 6 分・自己診断 3 分・更新の通し 約 28 分）で、
 # 上限 90 分に余りが約 10 分しか無かった（PR #116）。試験（debug）と exe（release）は別の組み立てなので、割っても組み直しは増えない
 # （取り出しと道具の支度が 2 回になるだけ）。見込みは windows-test 約 55 分（cargo test 約 44 分＋表だけの形の測り 約 10 分）・windows-exe 約 39 分。
 name: desktop
@@ -117,18 +117,23 @@ jobs:
           $saved | ConvertTo-Json | Set-Content -Path "$env:RUNNER_TEMP\proxy-saved.json"
           Write-Host "前の設定: $($saved | ConvertTo-Json -Compress)"
           Get-ChildItem env: | Where-Object { $_.Name -like "*_proxy" } | ForEach-Object { Remove-Item "env:$($_.Name)" }
+          # 試験の実行ファイルを 1 回だけ組み、2 回とも直に流す（版 3.147.0。前は cargo test を 2 回呼び、そのたびに本体を組み直していた〈約 35 秒 × 2〉）
+          $exe = cargo test --locked --no-run --test sysproxy_cases --message-format=json | ForEach-Object { $_ | ConvertFrom-Json } |
+            Where-Object { $_.reason -eq "compiler-artifact" -and $_.executable -and $_.target.name -eq "sysproxy_cases" } | ForEach-Object { $_.executable } | Select-Object -Last 1
+          if ($LASTEXITCODE -ne 0 -or -not $exe) { throw "sysproxy_cases の試験を組めませんでした" }
+          Write-Host "試験の実行ファイル: $exe"
           try {
             Set-ItemProperty -Path $key -Name ProxyEnable -Value 1 -Type DWord
             Set-ItemProperty -Path $key -Name ProxyServer -Value "http=hp.corp.example:8080;https=sp.corp.example:8443"
             Set-ItemProperty -Path $key -Name ProxyOverride -Value "<local>; *.CORP.example ;10.*"
             Remove-ItemProperty -Path $key -Name AutoConfigURL -ErrorAction SilentlyContinue
             $env:TPA_SYSPROXY_REAL = "1"
-            cargo test --locked --test sysproxy_cases -- --ignored --nocapture
+            & $exe --ignored --nocapture
             if ($LASTEXITCODE -ne 0) { throw "窓のプロキシの読み手（getproxies・proxy_bypass・PAC の一言）が Windows の Python と違う（上の記録の 期待/来た を見る）" }
             Set-ItemProperty -Path $key -Name ProxyEnable -Value 0 -Type DWord
             Set-ItemProperty -Path $key -Name AutoConfigURL -Value "http://wpad.corp.example/proxy.pac"
             $env:TPA_SYSPROXY_REAL = "pac"
-            cargo test --locked --test sysproxy_cases -- --ignored --nocapture
+            & $exe --ignored --nocapture
             if ($LASTEXITCODE -ne 0) { throw "PAC の一言（ProxyEnable 0・AutoConfigURL あり）が Windows の Python の pac_note（winreg の読み）と違う（上の記録の 期待/来た を見る）" }
           } finally {
             foreach ($n in $names) {
@@ -209,7 +214,7 @@ jobs:
       - name: exe の名前
         run: '"EXE=" + (Get-Content program/app/brand.json -Raw -Encoding utf8 | ConvertFrom-Json).exe | Out-File -Append -Encoding utf8 $env:GITHUB_ENV'
       # 版 3.118.3（作った後の採点の割れ 2）: 配る exe に遅くする口（desktop/src/slow.rs。feature testing の下だけ）が入っていない。
-      # exe の中に口の印の字が無いことと、組んだ記録の da_core・LotScope の features に testing が無いことを見る（あれば落とす）
+      # exe の中に口の印の字が無いことと、組んだ記録の lotscope_core・LotScope の features に testing が無いことを見る（あれば落とす）
       - name: 配る exe に遅くする口が無い
         run: |
           python program\tools\slow-hook-check.py --exe "desktop\target\release\$env:EXE" --build-json "$env:RUNNER_TEMP\build.json"
@@ -219,8 +224,8 @@ jobs:
         run: |
           python program\tests\lotlist_fixture.py "$env:RUNNER_TEMP\q.sqlite3" 3000
           python program\tests\selftest_config.py "$env:RUNNER_TEMP\q.sqlite3" "$env:RUNNER_TEMP\appsettings.json"
-          $env:TRANSFER_APP_CONFIG = "$env:RUNNER_TEMP\appsettings.json"
-          $env:TRANSFER_LOCAL_ROOT = "$env:RUNNER_TEMP\root"
+          $env:LOTSCOPE_CONFIG = "$env:RUNNER_TEMP\appsettings.json"
+          $env:LOTSCOPE_LOCAL_ROOT = "$env:RUNNER_TEMP\root"
           $env:TPA_SELFTEST = "$env:RUNNER_TEMP\selftest.json"
           # 版 3.118.0（段 ④。採点の first_fixes 9）: 窓を起こすときだけ PATH から Python を外し、TPA_PYTHON を無い道にする（道具の Python は残す）
           $keepPath = $env:PATH
@@ -237,15 +242,15 @@ jobs:
           Wait-Process -Name ([IO.Path]::GetFileNameWithoutExtension($env:EXE)) -Timeout 30 -ErrorAction SilentlyContinue
           $env:PATH = $keepPath
           Remove-Item env:TPA_PYTHON
-          Get-ChildItem "$env:TRANSFER_LOCAL_ROOT\logs" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "--- $($_.Name)"; Get-Content $_.FullName -Tail 25 -Encoding utf8 }
+          Get-ChildItem "$env:LOTSCOPE_LOCAL_ROOT\logs" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "--- $($_.Name)"; Get-Content $_.FullName -Tail 25 -Encoding utf8 }
           # 起動の時間（版 3.86.0）: 画面を開いた時刻（OPEN ms）。版 3.118.0 から中身の準備（READY）は無い
-          Get-ChildItem "$env:TRANSFER_LOCAL_ROOT\logs\desktop.log" -ErrorAction SilentlyContinue | Select-String -Pattern "START program|OPEN |READY |BACKEND " | ForEach-Object { Write-Host "TIMING $($_.Line)" }
+          Get-ChildItem "$env:LOTSCOPE_LOCAL_ROOT\logs\desktop.log" -ErrorAction SilentlyContinue | Select-String -Pattern "START program|OPEN |READY |BACKEND " | ForEach-Object { Write-Host "TIMING $($_.Line)" }
           # Python が 1 度も起きていない（版 3.118.0。採点の割れ 3）: 窓を閉じた記録の python_attempts が 0・sidecar_stderr.log が無い・
           # 走っている間に新しい Python のプロセスが無い
-          $ex = @(Get-ChildItem "$env:TRANSFER_LOCAL_ROOT\logs\desktop.log" -ErrorAction SilentlyContinue | Select-String -Pattern "python_attempts=")
+          $ex = @(Get-ChildItem "$env:LOTSCOPE_LOCAL_ROOT\logs\desktop.log" -ErrorAction SilentlyContinue | Select-String -Pattern "python_attempts=")
           $bad = @($ex | Where-Object { $_.Line -notmatch "python_attempts=0" })
           if (-not $ex) { Write-Host "窓を閉じた記録（python_attempts）がありません"; exit 4 }
-          if ($bad -or (Test-Path "$env:TRANSFER_LOCAL_ROOT\logs\sidecar_stderr.log") -or $started) {
+          if ($bad -or (Test-Path "$env:LOTSCOPE_LOCAL_ROOT\logs\sidecar_stderr.log") -or $started) {
             Write-Host "Python を起こそうとしました（段 ④ の窓は起こさない）: $($bad.Line) $($started -join ' / ')"; exit 4
           }
           if (-not (Test-Path $env:TPA_SELFTEST)) { Write-Host "結果のファイルがありません"; exit 2 }

@@ -1,7 +1,7 @@
 """試験と道具の目録（tests/fixtures/test_catalog.json）の門（版 3.131.0。採点「整理の 3 回目と確かめの合理化」の案 E・first_fixes 7）。
 
 門そのものは program/tools/catalog.py の check（目録に全部のファイルがある・どれにも今ある流れる所がある・消した試験に covered_by と変異の記録が
-ある・CLAUDE.md の索引が目録と頭のコメントと STATES から作った字と同じ）。ここでは今の形が通ることと、門が割れを見つけること（変異）を見る。
+ある・索引 program/tools/INDEX.md が目録と頭のコメントと STATES から作った字と同じ・CLAUDE.md は写しを持たない）。ここでは今の形が通ることと、門が割れを見つけること（変異）を見る。
 app を import しない（標準の部品だけ）
 """
 import copy
@@ -22,8 +22,8 @@ class Catalog(unittest.TestCase):
         cls.files = catalog.tracked()
         cls.claude = (catalog.REPO / "CLAUDE.md").read_text(encoding="utf-8")
 
-    def check(self, cat=None, files=None, claude=None):
-        return catalog.check(cat or self.cat, self.files if files is None else files, self.claude if claude is None else claude)
+    def check(self, cat=None, files=None, claude=None, index=None):
+        return catalog.check(cat or self.cat, self.files if files is None else files, self.claude if claude is None else claude, index)
 
     def test_the_catalog_is_current(self):
         self.assertEqual(self.check(), [])
@@ -77,11 +77,19 @@ class Catalog(unittest.TestCase):
         self.assertIn("guards の desktop/src/lot/tests.rs#無い試験: 試験の関数がファイルに無い", bad)
         self.assertIn(f"guards の {g}: why と変異の記録（どの割れでどの本が落ちたか）が無い", bad)
 
-    def test_the_claude_index_is_made_from_the_same_source(self):
-        """CLAUDE.md の索引の節は目録・頭のコメント・STATES から作った字と同じ。1 字でも手で直すと落ちる"""
-        a = self.claude.index(catalog.BEGIN)
-        changed = self.claude[: a + len(catalog.BEGIN)] + "\n手で足した行" + self.claude[a + len(catalog.BEGIN):]
-        self.assertTrue(any("索引の節が" in x for x in self.check(claude=changed)))
+    def test_the_index_is_made_from_the_same_source(self):
+        """索引 program/tools/INDEX.md は目録・頭のコメント・STATES から作った字と同じ。1 字でも手で直すと落ちる。
+        CLAUDE.md は索引の置き場を名指し、写しを持たない（版 3.147.0 に CLAUDE.md の節から移した）"""
+        text = (catalog.REPO / catalog.INDEX_REL).read_text(encoding="utf-8")
+        a = text.index(catalog.BEGIN)
+        changed = text[: a + len(catalog.BEGIN)] + "\n手で足した行" + text[a + len(catalog.BEGIN):]
+        self.assertTrue(any("が目録・頭のコメント・STATES から作った字と違う" in x for x in self.check(index=changed)))
+        self.assertEqual(self.check(), [])
+        self.assertTrue(any("を名指さない" in x for x in self.check(claude=self.claude.replace(catalog.INDEX_REL, "x"))))
+        self.assertTrue(any("索引の写し" in x for x in self.check(claude=self.claude + "\n" + catalog.BEGIN + "\n")))
+        # 入口から〔CI〕の印の本の名を消すと落ちる（版 3.147.0 の作った後の採点の割れ 3）
+        self.assertIn("CLAUDE.md の索引の入口に〔CI〕〔check-all〕の印の本 ui-eval-wildcard の名が無い",
+                      self.check(claude=self.claude.replace("ui-eval-wildcard", "ui-eval-x")))
         idx = catalog.index(self.cat)
         self.assertIn("`ui-eval-xss.mjs`", idx)
         self.assertTrue([ln for ln in idx.splitlines() if ln.startswith("- `ui-eval-xss.mjs`") and "〔CI〕" in ln])

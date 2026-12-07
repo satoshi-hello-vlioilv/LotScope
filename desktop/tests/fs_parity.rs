@@ -1,14 +1,14 @@
-//! 「参照…」の 2 本（src/folder_browse.rs の handle・browse・places）が Python の道（前の版の settings の POST /api/fs/browse・
-//! GET /api/fs/places と 前の版の folder_browse）と同じ答えか（版 3.101.0）。前の版の答え合わせ役 fs が 1 つのフォルダの木
-//! （自然な並びの名前・隠し・記号リンク・目的ごとの印・400 を超える数・読めないフォルダ）に Python の道で問い合わせの並びを当て、
+//! 「参照…」の 2 本（src/folder_browse.rs の handle・browse・places。POST /api/fs/browse・GET /api/fs/places）が前の版と
+//! 同じ答えか、焼いた表（tests/baked/fs.json）と突き合わせる（版 3.101.0）。焼いた表は 1 つのフォルダの木
+//! （自然な並びの名前・隠し・記号リンク・目的ごとの印・400 を超える数・読めないフォルダ）に当てた問い合わせの並びと前の版の答えを持ち、
 //! ここでは同じフォルダに同じ並びを窓の道で当て、答え（状態・本文。断る言葉も 1 字まで）を突き合わせる。窓が答えない（製品では 503）歩
 //! （delegates）は、窓が答えないことを見る。字の整え（tidy: ntpath・posixpath の normpath）と区切り（crumbs: Path の anchor・parts）は、
-//! POSIX と Windows の両方の決まりを 1 つの PC で事例の表（前の版の答え合わせ役 fs --tables）と突き合わせる。
+//! POSIX と Windows の両方の決まりを 1 つの PC で事例の表（焼いた表 tests/baked/fs.tables.json）と突き合わせる。
 
 mod common;
 
-use da_core::access::Gate;
-use da_core::folder_browse::{crumbs_for, handle, route_of, tidy_for};
+use lotscope_core::access::Gate;
+use lotscope_core::folder_browse::{crumbs_for, handle, route_of, tidy_for};
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -22,7 +22,7 @@ fn unlock(dir: &Path) {
 }
 
 #[test]
-fn tidy_and_crumbs_match_python() {
+fn tidy_and_crumbs_match_the_baked_answers() {
     let base = common::work("fs-tables");
     let mut bk = common::bake::Bake::open_part("fs", "tables", &base);
     let t = bk.table_oracle();
@@ -69,9 +69,9 @@ fn folder_browse_matches_table() {
         let (login, pc) = (st["who"][0].as_str().unwrap(), st["who"][1].as_str().unwrap());
         c["who"]["login"] = json!(login);
         c["who"]["pc"] = json!(pc);
-        c["who"]["key"] = json!(da_core::bundle::terminal_key(login, pc));
+        c["who"]["key"] = json!(lotscope_core::bundle::terminal_key(login, pc));
         let pdir = Path::new(c["place"]["presence"].as_str().unwrap()).to_path_buf();
-        let revoke = pdir.join(format!("{}.revoke.json", da_core::bundle::terminal_key("c1", "PC-4")));
+        let revoke = pdir.join(format!("{}.revoke.json", lotscope_core::bundle::terminal_key("c1", "PC-4")));
         if st["revoke"] == true {
             std::fs::create_dir_all(&pdir).unwrap();
             let at = chrono::Local::now().format("%Y-%m-%dT%H:%M:%S").to_string();
@@ -81,9 +81,8 @@ fn folder_browse_matches_table() {
         let paths = || Some(app_paths.clone());
         let body = st["body"].as_str().unwrap_or("");
         // Windows の表だけの形（版 3.117.3）: 宣言の「file://@ROOT」は posix の根（/ で始まる）の書き方。Windows の根（C:/…）では
-        // 「file://C:/…」がサーバー名 C: になる（Windows の Python と比べる形も同じ答えで、場面の作り方の割れ）ので、Windows の file の URL の
-        // 書き方（file:///C:/…・file://localhost/C:/…）にする。Python と比べる形は書き直さない（版 3.117.3 の 1 回目の Windows の CI の直し:
-        // Python と比べる形でも書き直し、答え合わせ役の Python と窓に違う字を渡して [24][25][26] が食い違った）
+        // 「file://C:/…」がサーバー名 C: になる（前の版も同じ答えで、場面の作り方の割れ）ので、Windows の file の URL の
+        // 書き方（file:///C:/…・file://localhost/C:/…）にする（版 3.117.3 の 1 回目の Windows の CI の直し）
         let body = if cfg!(windows) {
             common::re(r"(?i)(file://(?:localhost)?)@ROOT").replace_all(body, "${1}/@ROOT").into_owned()
         } else {
@@ -103,7 +102,7 @@ fn folder_browse_matches_table() {
     let mut bad = vec![];
     let (mut steps, mut delegated) = (0, 0);
     for (i, st) in oracle["steps"].as_array().unwrap().iter().enumerate() {
-        // その場の OS で決まる歩（/ の中身・~nobody の家）は焼かない（事例の表 ospath_cases が見る）。Python と比べるときだけ見る
+        // その場の OS で決まる歩（/ の中身・~nobody の家）は焼かない（事例の表 ospath_cases が見る）
         // Windows（版 3.117.3 の 1 回目の CI の取り込みで見つけた）: 「~名前」は Windows では C:\Users\名前 になり、届いた所として
         // その PC の C:\Users の中（runner の利用者のフォルダ）を答える。Linux の ~nobody と同じく流す PC で決まる歩なので表と比べない
         let body_text = st["body"].as_str().unwrap_or("");
@@ -129,7 +128,7 @@ fn folder_browse_matches_table() {
         }
         let (mut want, mut got) = (bk.s(&w.1), bk.s(&got));
         if os_bound {
-            // その場の OS の「/」の中身は、Python と窓が答える間に /tmp などの更新時刻が分の境をまたぐと揺れる（作った後の採点で見つかった前からの形）。
+            // その場の OS の「/」の中身は、焼いた時と窓が答える時の間に /tmp などの更新時刻が分の境をまたぐと揺れる（作った後の採点で見つかった前からの形）。
             // 更新時刻は比べない（名前・種類・道は比べる）
             for v in [&mut want, &mut got] {
                 for e in v["entries"].as_array_mut().into_iter().flatten() {
@@ -150,14 +149,9 @@ fn folder_browse_matches_table() {
             ));
         }
     }
-    for st in oracle["delegates"].as_array().unwrap() {
-        delegated += 1;
-        if let Some((status, got)) = answer(st) {
-            bad.push(format!("窓が答えた（答えない（製品では 503）はず） {} {}: 窓 {status} {got}", st["path"], st["body"]));
-        }
-    }
-    eprintln!("歩 {steps}・Python に任せた歩 {delegated}");
-    // 版 3.105.0: 任せた歩の下限は置かない（任せる歩は 0 へ減らしていく数で、減らすたびに落ちる。任せるはずの歩を窓が答えないことは歩ごとの確かめが、上限は予算〈common::check_budget〉が見る）
+    delegated += common::delegates("", &oracle["delegates"], &mut bad, &answer);
+    eprintln!("歩 {steps}・任せた歩 {delegated}");
+    // 版 3.105.0: 任せた歩の下限は置かない（任せる歩は 0 へ減らしていく数で、減らすたびに落ちる。任せるはずの歩を窓が答えないことは歩ごとの確かめが見る）
     assert!(steps >= 30, "歩が少ない: {steps}・{delegated}");
     bk.finish();
     unlock(&base.join("fs"));

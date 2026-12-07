@@ -1,14 +1,14 @@
-//! 共有上の品質データ（SQLite）を手元へ写してから読む係。Python 版（前の版の db_mirror）と**同じ手順・同じ台帳・同じ文言**。
+//! 共有上の品質データ（SQLite）を手元へ写してから読む係。前の版と**同じ手順・同じ台帳・同じ文言**（前の版が写した写しも読める）。
 //!
 //! - 写し方: 書き手（DataRelay）と干渉しない作法。書き手の作業中の印（.incoming・-journal・-wal）があれば写さない →
 //!   SQLite として開かず、置き換えを許す開き方でファイルを丸ごと一気に写す → 写す前後の (大きさ, 更新時刻) が同じで、
-//!   作業中の印も出ていないか → quick_check。どれかで見送れば少し空けてやり直す（Python の 前の版の db_mirror の冒頭に理由）
+//!   作業中の印も出ていないか → quick_check。どれかで見送れば少し空けてやり直す（前の版と同じ手順）
 //! - 「再読込」は今すぐ確かめるだけ（元が変わっていなければ写さない）。約束は program/docs/SHARED_READ.md
 //! - 世代名: 毎回 `<キー>.g<世代>.sqlite3` で作り、台帳 `_mirror.json` が今の世代を指す（開いているファイルを上書きしない）
 //! - いつ: 背景の糸が一定間隔で元の (パス, 大きさ, 更新時刻 ns) を見て、変わっていれば写す。一覧の問い合わせの中では共有を見ない
-//! - 台帳は Python と同じ形なので、どちらが写した写しも互いに読める（desktop/tests/mirror_parity.rs が突き合わせる）
+//! - 台帳は前の版と同じ形なので、どちらが写した写しも互いに読める（desktop/tests/mirror_parity.rs が焼いた表と突き合わせる）
 //! - 版 3.60.0: 作業実績の設備ごと・データ元ごとの写しも窓が受け持つ（Mirrors。キー → 係。同じ元のキーは 1 つの係を分け合う）。
-//!   周回の様子は `<キー>.state.json` に置く（受け身の Python が「写しています」の理由と、最初の周回が済んだかを読む）
+//!   周回の様子は `<キー>.state.json` に置く（受け身の係〈load_state〉が「写しています」の理由と、最初の周回が済んだかを読む）
 
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{json, Map, Value};
@@ -24,26 +24,26 @@ const FIRST_WAIT: Duration = Duration::from_secs(30);
 const STAT_RETRY_SEC: [f64; 3] = [0.3, 0.7, 1.5];
 const RETRY_AFTER_UNREACHABLE_SEC: i64 = 10;
 const RETRY_AFTER_BUSY_SEC: i64 = 5;
-/// 写しがまだ1つも無いあいだ（入れた直後）は、何度しくじっても間隔を待たずに写し直す（Python の RETRY_UNTIL_FIRST_COPY_SEC と同じ）
+/// 写しがまだ1つも無いあいだ（入れた直後）は、何度しくじっても間隔を待たずに写し直す（前の版と同じ値）
 const RETRY_UNTIL_FIRST_COPY_SEC: i64 = 10;
 const COPY_CHUNK: usize = 4 * 1024 * 1024;
 const REPLACE_BUDGET: f64 = 2.0;
 /// 同じ台帳に、いくつもの係（作業実績の設備ごと・データ元ごと）が書くので、読んで直して書くあいだは 1 本にする（ほかの係の行を消さない）
 static LEDGER_LOCK: Mutex<()> = Mutex::new(());
-/// 最初の写しを待つ間に、写し終えた設備を数え直す間（版 3.99.0。Python の work_log.WAIT_TICK と同じ）
+/// 最初の写しを待つ間に、写し終えた設備を数え直す間（版 3.99.0。前の版と同じ値）
 pub const WAIT_TICK: Duration = Duration::from_millis(250);
 
 fn now() -> f64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0)
 }
 
-/// OS の誤りの文（Python の _os_error_text と同じ形: "Errno 2 No such file or directory"・Windows は "WinError 2 …"・末尾の句点なし）。
+/// OS の誤りの文（前の版と同じ形: "Errno 2 No such file or directory"・Windows は "WinError 2 …"・末尾の句点なし）。
 pub fn os_error_text(e: &std::io::Error) -> String {
     let text = e.to_string();
     match e.raw_os_error() {
         Some(n) => {
             let msg = text.strip_suffix(&format!(" (os error {n})")).unwrap_or(&text).trim();
-            // Windows の文は末尾に句点が付く。Python（CPython）は末尾の空白と「.」を落とすので合わせる
+            // Windows の文は末尾に句点が付く。前の版の文は末尾の空白と「.」を落としていたので合わせる
             let msg = if cfg!(windows) { msg.trim_end_matches(|c: char| c == '.' || c.is_whitespace()) } else { msg };
             format!("{} {n} {msg}", if cfg!(windows) { "WinError" } else { "Errno" })
         }
@@ -51,7 +51,7 @@ pub fn os_error_text(e: &std::io::Error) -> String {
     }
 }
 
-/// fn を、失敗のあいだ budget 秒まで間を広げながらやり直す（無い＝NotFound はやり直さない。Python の fsio.retrying と同じ）。
+/// fn を、失敗のあいだ budget 秒まで間を広げながらやり直す（無い＝NotFound はやり直さない。前の版と同じ）。
 fn retrying<T>(budget: f64, mut f: impl FnMut() -> std::io::Result<T>) -> std::io::Result<T> {
     let (mut delay, mut waited) = (0.05, 0.0);
     loop {
@@ -71,7 +71,7 @@ fn retrying<T>(budget: f64, mut f: impl FnMut() -> std::io::Result<T>) -> std::i
 }
 
 /// 書き手が作業中の印（元ファイルと同じフォルダ）。DataRelay の公開の書きかけ（.<名前>.<番号>.incoming）と、
-/// SQLite の中を書き換える書き手の -journal・-wal。Python の writer_marks と同じ（小文字で比べ、名前の順）。
+/// SQLite の中を書き換える書き手の -journal・-wal。前の版と同じ（小文字で比べ、名前の順）。
 pub fn writer_marks(remote: &str) -> Vec<String> {
     let p = Path::new(remote);
     let Some(name) = p.file_name().map(|n| n.to_string_lossy().to_lowercase()) else { return vec![] };
@@ -90,7 +90,7 @@ pub fn writer_marks(remote: &str) -> Vec<String> {
 }
 
 /// 元を読むために開く。Windows では、開いているあいだも書き手が置き換え（os.replace）できる開き方
-/// （FILE_SHARE_DELETE。std の既定でも付くが、ここで明かす）。Python の open_shared_read と同じ。
+/// （FILE_SHARE_DELETE。std の既定でも付くが、ここで明かす）。
 pub fn open_shared(remote: &str) -> std::io::Result<std::fs::File> {
     let mut o = std::fs::OpenOptions::new();
     o.read(true);
@@ -124,7 +124,7 @@ pub fn copy_shared(remote: &str, tmp: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// JSON を置き換えで書く（途中で止まっても前の台帳か新しい台帳のどちらか）。Python の write_json_atomic（indent=1）と同じ形。
+/// JSON を置き換えで書く（途中で止まっても前の台帳か新しい台帳のどちらか）。前の版と同じ形（indent=1）。
 fn write_json_atomic(path: &Path, data: &Value) -> std::io::Result<()> {
     use serde::Serialize;
     if let Some(d) = path.parent() {
@@ -223,19 +223,19 @@ impl DbMirror {
         changed
     }
 
-    /// 切り替えるだけ（背景の糸は起こさない。突き合わせの試験と、受け身の Python 版と同じ振る舞い）。
+    /// 切り替えるだけ（背景の糸は起こさない。束〈Mirrors〉の切り替えと突き合わせの試験が使う）。
     pub fn reconfigure_quiet(&self, remote: &str, interval_sec: i64, stale_hours: f64) -> bool {
         let mut changed = false;
         {
             let mut c = self.conf.lock().unwrap();
             // 同じファイルを指す書き方の違い（. ・重なった区切り・Windows の大文字小文字と / \\）では切り替えない（版 3.60.0。
-            // 受け身の Python の「写して」と窓の段取りで元の字の書き方が違っても、写し直さない）
+            // 呼ぶ所ごとに元の字の書き方が違っても、写し直さない）
             if same_place(remote) != same_place(&c.remote) {
                 c.remote = remote.into();
                 *self.state.lock().unwrap() = Map::new();
                 changed = true;
             }
-            let iv = interval_sec.max(MIN_INTERVAL_SEC); // Python も切り替えでは 0 を既定にしない（max(10, int(n))）
+            let iv = interval_sec.max(MIN_INTERVAL_SEC); // 切り替えでは 0 を既定にしない（10 秒より短くしない。前の版と同じ）
             if iv != c.interval {
                 c.interval = iv;
                 changed = true;
@@ -287,7 +287,7 @@ impl DbMirror {
             .collect()
     }
 
-    /// db_mirror._next_generation: いちばん大きい世代 ＋ 1（Python の int と同じく桁のまま。版 3.104.0 の作った後の採点: 前は i64 の端へ丸めて
+    /// db_mirror._next_generation: いちばん大きい世代 ＋ 1（桁のまま。大きな整数も丸めない。版 3.104.0 の作った後の採点: 前は i64 の端へ丸めて
     /// 1 を足し、`.g99999999999999999999.sqlite3` のような名前であふれた）
     fn next_generation(&self) -> crate::pyfmt::PyInt {
         let prefix = format!("{}.g", self.key);
@@ -365,7 +365,7 @@ impl DbMirror {
     }
 
     /// 1回ぶん写し直す。結果（画面の診断用）を返す。
-    /// 1回ぶん確かめ、元が変わっていれば写し直す（Python の refresh と同じ。「再読込」も同じ道）。
+    /// 1回ぶん確かめ、元が変わっていれば写し直す（「再読込」も同じ道）。
     pub fn refresh(&self) -> Value {
         let _one = self.refresh_lock.lock().unwrap_or_else(|e| e.into_inner());
         if self.is_stopped() {
@@ -375,7 +375,7 @@ impl DbMirror {
         Value::Object(self.refresh_inner())
     }
 
-    /// 写し終えた後も、元が写す前と同じで、書き手の作業中の印も無いか（約束の R5。Python の _settled と同じ文）。
+    /// 写し終えた後も、元が写す前と同じで、書き手の作業中の印も無いか（約束の R5。前の版と同じ文）。
     /// ダメなら見送る理由、良ければ None。
     fn settled(&self, remote: &str, sig: &Value) -> Option<String> {
         if self.remote_stat(remote, false).ok().as_ref() != Some(sig) {
@@ -480,7 +480,7 @@ impl DbMirror {
             // 止めた係は書かない（版 3.134.0。試験が消した作業場所を、周回の終わりの書き込みの create_dir_all が作り直していた）
             return res;
         }
-        // 受け身の Python が読む周回の様子（理由・届かない・最後に確かめた時刻）。書けなくても写しは続ける
+        // 受け身の係（load_state）が読む周回の様子（理由・届かない・最後に確かめた時刻）。書けなくても写しは続ける
         let _ = write_json_atomic(&self.cache_dir.join(format!("{}.state.json", self.key)), &Value::Object(res.clone()));
         res
     }
@@ -501,7 +501,7 @@ impl DbMirror {
         Some(CopyProgress { done: done.min(total.max(done)), total: total.max(done), secs: at.elapsed().as_secs_f64() })
     }
 
-    /// 最初の周回（写し）が済んだか（糸が動いていなければ済んだと見る。Python の wait_first(0) と同じ）
+    /// 最初の周回（写し）が済んだか（糸が動いていなければ済んだと見る）
     pub fn first_done(&self) -> bool {
         !*self.started.lock().unwrap() || self.wake.0.lock().unwrap().first_done
     }
@@ -516,7 +516,7 @@ impl DbMirror {
     }
 
     /// 写さない係（受け身）: 窓のほかの係が置いた周回の様子（`<キー>.state.json`）を読む。元が今と違う物は読まない
-    /// （受け身の Python の _status と同じ）。もう様子を持っていれば何もしない
+    /// （前の版と同じ読み方）。もう様子を持っていれば何もしない
     pub fn load_state(&self) {
         let mut st = self.state.lock().unwrap();
         if !st.is_empty() {
@@ -563,7 +563,7 @@ impl DbMirror {
             && local.is_some_and(|p| p.exists())
     }
 
-    /// 写しがまだ無いときに画面へ出す文（なぜ無いか＋写し終えたら出ること）。Python の not_ready_text と同じ。
+    /// 写しがまだ無いときに画面へ出す文（なぜ無いか＋写し終えたら出ること）。前の版と同じ文。
     pub fn not_ready_text(&self) -> String {
         let why = self.state.lock().unwrap().get("reason").and_then(Value::as_str).unwrap_or("").to_string();
         let why = if why.is_empty() { why } else { format!("（{why}）") };
@@ -731,7 +731,7 @@ pub fn running_under(dir: &Path) -> bool {
     all.iter().filter_map(std::sync::Weak::upgrade).any(|m| m.running() && crate::test_work::under(&m.cache_dir, dir))
 }
 
-/// 元のファイルが同じかを比べる形（Python の work_log.same_place と同じ考え: 前後の空白と " を除き、. と .. と重なった区切りを畳む。
+/// 元のファイルが同じかを比べる形（前の版と同じ考え: 前後の空白と " を除き、. と .. と重なった区切りを畳む。
 /// Windows では大文字小文字と / \\ の違いも同じと見る）。空なら ""
 pub fn same_place(remote: &str) -> String {
     let s = remote.trim().trim_matches('"');
@@ -771,7 +771,7 @@ fn same_signature(had: &Value, now: &Value) -> bool {
     had["size"] == now["size"] && had["mtime_ns"] == now["mtime_ns"] && src(had) == src(now)
 }
 
-/// 写しの係の束（キー → 係。作業実績の設備ごと・データ元ごと。Python の work_log.Mirrors と同じ決まり）。
+/// 写しの係の束（キー → 係。作業実績の設備ごと・データ元ごと。前の版と同じ決まり）。
 /// 元が同じファイル（same_place）のキーどうしは 1 つの係を分け合う（同じファイルを 2 回写さない・2 つの写しが別の時刻の中身にならない）。
 /// 間隔と古さのしきいは、係を作ったキー（持ち主）の設定に従う
 pub struct Mirrors {
@@ -849,7 +849,7 @@ impl Mirrors {
 
     /// キーの写しの係。まだ無ければ、同じファイルを指す別のキーの係（get と同じく分け合う）、それも無ければ写さずに台帳と
     /// 周回の様子（`<キー>.state.json`）を読むだけの係（束に入れない・背景の周回を始めない。版 3.87.0: データ元の並びの答えは、
-    /// 窓がまだ開いていない元も写しの様子を言う。受け身の Python の _status と同じ読み方）
+    /// 窓がまだ開いていない元も写しの様子を言う。load_state と同じ読み方）
     pub fn peek_or_passive(&self, key: &str, remote: &str, interval_sec: i64, stale_hours: f64) -> Arc<DbMirror> {
         let place = same_place(remote);
         let shared = {
@@ -868,7 +868,7 @@ impl Mirrors {
     }
 
     /// wait_first に、待つ間 WAIT_TICK ごとに tick を呼ぶ口を足した物（版 3.99.0。写し終えた設備の数を待ちの段に記録する。
-    /// 前は待つ前と後の 2 回だけで、組む所の札が最大 30 秒「写した 0/m 台」のまま進まなかった。Python の work_log.Mirrors.wait_first と同じ）
+    /// 前は待つ前と後の 2 回だけで、組む所の札が最大 30 秒「写した 0/m 台」のまま進まなかった）
     pub fn wait_first_tick(&self, keys: &[String], timeout: Duration, tick: &dyn Fn()) {
         let end = Instant::now() + timeout;
         loop {
@@ -908,12 +908,12 @@ fn truthy(v: &Value) -> bool {
     }
 }
 
-/// Python の round(x, 1)（偶数への丸めの違いは 0.05 刻みの境目だけ。比べる側は 0.15 の幅を持つ）。
+/// 小数 1 桁に丸める（前の版の round(x, 1) とは偶数への丸めの違いが 0.05 刻みの境目だけ。比べる側は 0.15 の幅を持つ）。
 fn round1(x: f64) -> f64 {
     (x * 10.0).round() / 10.0
 }
 
-/// 写せなかったときの文（Python の shutil.copyfile の誤り "[Errno 2] No such file or directory: 'パス'" と同じ形）。
+/// 写せなかったときの文（前の版と同じ形: "[Errno 2] No such file or directory: 'パス'"）。
 fn copy_error_text(e: &std::io::Error, path: &str) -> String {
     let t = os_error_text(e);
     match t.split_once(' ').and_then(|(kind, rest)| rest.split_once(' ').map(|(n, msg)| (kind, n, msg))) {
@@ -930,7 +930,7 @@ fn cleanup(tmp: &Path) {
 mod tests {
     use super::*;
 
-    /// 同じ元のキーどうしは 1 つの係を分け合う・元を替えたら抜ける・置いて行った係は写さない（Python の work_log.Mirrors と同じ決まり）
+    /// 同じ元のキーどうしは 1 つの係を分け合う・元を替えたら抜ける・置いて行った係は写さない（前の版と同じ決まり）
     #[test]
     fn mirrors_share_one_copy_per_file() {
         let dir = std::env::temp_dir().join(format!("qa-mirrors-{}", std::process::id()));
@@ -1009,7 +1009,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// 写し終えた後の確かめ（約束の R5）: 元が同じでも、書き手の印が出ていれば見送る。Python の _settled と同じ文。
+    /// 写し終えた後の確かめ（約束の R5）: 元が同じでも、書き手の印が出ていれば見送る。前の版と同じ文。
     #[test]
     fn settled_refuses_when_the_writer_started() {
         let dir = std::env::temp_dir().join(format!("qa-settled-{}", std::process::id()));
@@ -1028,7 +1028,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// 写しがまだ無いあいだ（入れた直後）は、届かないが続いても間隔を待たずに写し直す。写せた後は間隔どおり（Python と同じ）
+    /// 写しがまだ無いあいだ（入れた直後）は、届かないが続いても間隔を待たずに写し直す。写せた後は間隔どおり（前の版と同じ）
     #[test]
     fn retries_soon_until_the_first_copy() {
         let dir = std::env::temp_dir().join(format!("qa-first-copy-{}", std::process::id()));

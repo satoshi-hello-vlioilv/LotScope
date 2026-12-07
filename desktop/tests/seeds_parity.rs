@@ -1,9 +1,9 @@
-//! 起動の初期値を窓が当てた後のファイルを、Python（前の版の答え合わせ役 seeds の master_seeds）が当てた後と突き合わせる（版 3.110.0）。
-//! 2 つのプロセスの場面（窓と窓・窓と今の版の Python・窓と前の版の Python）は、どちらも app_seeds を読んだ直後で待ち合わせ、同じ時に当てる
+//! 起動の初期値を窓が当てた後のファイルを、焼いた表（desktop/tests/baked/seeds.json。前の版が当てた後の形）と突き合わせる（版 3.110.0）。
+//! 2 つの係の場面（窓と窓。前の版のプロセスと組む場面は版 3.119.0 で外した）は、どちらも app_seeds を読んだ直後で待ち合わせ、同じ時に当てる
 //! （採点の係が再現した、前の版で記録が seed ごとに 2 行・中身の版が空の書き込みで上がった形）。
 mod common;
 
-use da_core::seeds;
+use lotscope_core::seeds;
 use serde_json::{json, Value};
 use std::path::Path;
 use std::time::Duration;
@@ -26,7 +26,7 @@ fn mask(v: &mut Value) {
 }
 
 #[test]
-fn the_window_leaves_the_same_files_as_python() {
+fn the_window_leaves_the_same_files_as_the_baked_answers() {
     let base = common::work("seeds-parity");
     // 場面の置き場は窓が事例の表の走らせる形（run）から作る（seeds_store）ので、宣言には持たない（答え合わせ役の作業フォルダ oracle は除く）
     let mut bk = common::bake::Bake::open("seeds", &base);
@@ -71,7 +71,7 @@ fn contents_once(share: &Path, tag: &str) {
     }
     assert_eq!(rows(share, "access_permissions").iter().filter(|r| r["ログインID"] == seeds::FIRST_DEVELOPER).count(), 1, "{tag}");
     assert_eq!(rows(share, "conversions").iter().filter(|r| r["名前"] == seeds::KAMA_TABLE).count(), 1, "{tag}");
-    assert!(!share.join(da_core::master_store::LOCK_FILENAME).exists(), "{tag}: 錠が残った");
+    assert!(!share.join(lotscope_core::master_store::LOCK_FILENAME).exists(), "{tag}: 錠が残った");
 }
 
 /// 新しい版どうし: 記録は seed ごとに 1 行・中身の版は空の書き込みで上がらない
@@ -122,22 +122,23 @@ fn two_windows_reading_the_record_together_apply_once() {
 }
 
 /// 配った設定 cfg の Lot（作業場所 work・共有 share。版 3.110.0 の作った後の直し）
-fn lot_at(work: &Path, share: &Path, cfg: &str) -> da_core::lot::Lot {
+fn lot_at(work: &Path, share: &Path, cfg: &str) -> lotscope_core::lot::Lot {
     for d in [work.join("local"), work.join("base").join("data"), share.to_path_buf()] {
         std::fs::create_dir_all(d).unwrap();
     }
     let c = work.join("config.json");
     std::fs::write(&c, cfg.replace("@SHARE", &json!(share.to_string_lossy()).to_string())).unwrap();
-    let env = da_core::bundle::Env { base: work.join("base"), program: common::program(), local: work.join("local"), config: c, now: None };
-    let lot = da_core::lot::Lot::new(work.join("local").join("db_cache"));
-    lot.set_bundle(da_core::bundle::Builder::new(env));
+    let env =
+        lotscope_core::bundle::Env { base: work.join("base"), program: common::program(), local: work.join("local"), config: c, now: None };
+    let lot = lotscope_core::lot::Lot::new(work.join("local").join("db_cache"));
+    lot.set_bundle(lotscope_core::bundle::Builder::new(env));
     lot
 }
 
 #[test]
-fn settings_the_window_cannot_bundle_still_get_the_same_seeds_as_python() {
+fn settings_the_window_cannot_bundle_still_get_the_same_seeds_as_the_baked_answers() {
     // 作った後の採点の割れ 2: 配った設定に NaN・Infinity・i64 を超える整数があっても、窓は置き場の材料だけで当て、終わった後の共有は
-    // Python が空の共有に当てた形（答えの元の最初の場面）と同じ
+    // 焼いた表の、空の共有に当てた形（最初の場面）と同じ
     let base = common::work("seeds-cfg");
     let mut bk = common::bake::Bake::open_part("seeds", "cfg", &base);
     let oracle = bk.table_oracle();

@@ -28,13 +28,12 @@
     1 つの比較で版を分けて作ったときは、版ごとの作った後を "built_3105" のような節に書き（形は "built" と同じ）、直した事はその節の
     "fixed"（か "built_3105_fixed"）に書く（形は "built_fixed" と同じ）。判定は節を全部並べ、いちばん新しい節（ファイルの後ろの節）で決める（版 3.105.0）。
     判定は「利用者が受け入れた」（届いていれば、ほかと同じく「当てた」）。足りない点と理由は note と採点の記録に残す。
-    案の値が 7 つの数の並び（list）のファイルは、旧い決まり（7 基準・80 点・7 案）の記録として読む（判定はしない）。
 
 点の付け方: 100 点満点の加点（4 分類・11 項目を 0〜10 で付け、重みを掛けて足す）から、減点（見つけた数だけ引く）を引く。
 決め方: 1 回の案は 5 案以上。1 位が合格点以上なら 1 位に決める（同じ点なら、重い分類の点が高い方）。
   合格点は回によらず 80 点（利用者が決めた。2026-10-17。"rule": "2026-10-17"）。案を作った者は、採点に渡す前に自分で画像を見て確かめ、
   確かめたことを回の "self_check" に書く（無ければ判定しない）。
-  "rule" が無いファイルは前の決まり（1 回目 95 点・2 回目 90 点・3 回目から 80 点。self_check は無くてよい）の記録として、その決まりで判定する。
+  "rule" はどのファイルにも要る（無ければ判定しない。前の決まり〈"rule" の無い記録・7 基準の数の並び〉の記録は版 3.147.0 までに畳んで残っていない）。
   合格点に届かなければ決めず、案出しからやり直す（前の回で効いた所は持ち越してよいが、新しい案を 3 案以上入れる）。
   3 回やり直しても届かなければ、いちばん高い案に決め、足りない点とその理由を利用者に伝える。
 """
@@ -75,22 +74,18 @@ DEDUCTIONS = {
     "color_only": ("色だけで区別している", 2),
 }
 
-# 決めてよい点の下限（回ごと。最後の値が以降も続く）と、採点に渡す前の自分の確かめが要るか。決まりの名前ごと
+# 決めてよい点の下限（回によらず同じ）。決まりの名前ごと。どの決まりも、採点に渡す前に案を作った者が自分で画像を見て確かめる（self_check）
 RULES = {
-    "2026-10": {"pass": (95, 90, 80), "self_check": False},  # 前の決まり（"rule" が無いファイル）
-    "2026-10-17": {"pass": (80,), "self_check": True},  # いまの決まり: 回によらず 80 点・渡す前に自分で画像を見る
+    "2026-10-17": {"pass": 80},  # 画面の改良: 回によらず 80 点・渡す前に自分で画像を見る
     # 画面に関係のない改良（Rust 化・作り・速さなど。利用者が決めた 2026-11-06）: 案の採点は 1 回だけ（届かなくても 1 位に指摘を直して入れて作る）・
     # 作った後の採点も 1 回だけ（見つかった割れを直し、その形を突き合わせの試験に足す。"built_fixed" に直した事と試験を書く）
-    "2026-11-06": {"pass": (80,), "self_check": True, "max_rounds": 1, "built_once": True},
+    "2026-11-06": {"pass": 80, "max_rounds": 1, "built_once": True},
 }
 CURRENT_RULE = "2026-10-17"
-PASS_BY_ROUND = RULES[CURRENT_RULE]["pass"]
-PASS = PASS_BY_ROUND[0]
+PASS = RULES[CURRENT_RULE]["pass"]
 MIN_PROPOSALS = 5  # 1 回に出す案の数の下限
 MIN_NEW = 3  # やり直しの回に入れる新しい案の数の下限
 MAX_ROUNDS = 3  # 届かなくても、この回で決める（足りない点を利用者に伝える）
-
-LEGACY_WEIGHTS = [20, 15, 15, 15, 15, 10, 10]  # 旧い決まりの 7 基準（記録を読むだけ）
 
 
 def plus(entry):
@@ -116,15 +111,11 @@ def minus(entry):
 
 def total(entry):
     """加点 − 減点（0〜100 点）"""
-    if isinstance(entry, list):  # 旧い決まりの記録
-        return round(sum(w * s / 10 for w, s in zip(LEGACY_WEIGHTS, entry)), 1)
     return round(max(0.0, plus(entry) - minus(entry)), 1)
 
 
 def group_points(entry):
     """分類ごとの加点（重い分類の順）。同じ点のときの並べ替えに使う"""
-    if isinstance(entry, list):
-        return list(entry)
     return [sum(WEIGHT[k] * entry["score"][k] / 10 for g, k, _, _ in CRITERIA if g == group) for group in GROUPS]
 
 
@@ -134,28 +125,27 @@ def rank(proposals):
 
 
 def rule_of(data):
-    """ファイルの決まり（"rule" が無ければ前の決まり）"""
-    name = data.get("rule", "2026-10")
+    """ファイルの決まり（"rule" は必ず要る）"""
+    name = data.get("rule")
+    if name is None:
+        raise ValueError(f"決まり（rule）が無い（{'・'.join(RULES)} のどれかを書く）")
     if name not in RULES:
         raise ValueError(f"決まりの名前が無い: {name}（{'・'.join(RULES)} のどれか）")
     return RULES[name]
 
 
-def pass_mark(i, rule=None):
-    """i 回目（0 から）の合格点"""
-    marks = (rule or RULES[CURRENT_RULE])["pass"]
-    return marks[min(i, len(marks) - 1)]
-
-
-def check_round(i, rnd, before, rule=None):
+def check_round(i, rnd, before):
     """回の組み方が決まりどおりか（違えば理由の文）。before: 前の回までに出た案の名前"""
     proposals = rnd["proposals"]
     if len(proposals) < MIN_PROPOSALS:
         return f"案は {MIN_PROPOSALS} 案以上（いま {len(proposals)} 案）"
+    odd = [name for name, e in proposals.items() if not isinstance(e, dict)]
+    if odd:
+        return f"案は score・minus・seen の形で書く（数の並びは前の決まりの形で、もう読まない）: {'・'.join(odd)}"
     blind = [name for name, e in proposals.items() if not e.get("seen")]
     if blind:
         return f"画像で見えたこと（seen）が無い案: {'・'.join(blind)}"
-    if (rule or RULES[CURRENT_RULE])["self_check"] and not str(rnd.get("self_check", "")).strip():
+    if not str(rnd.get("self_check", "")).strip():
         return "採点に渡す前に、案を作った者が自分で画像を見て確かめたこと（self_check）が無い"
     new = [name for name in proposals if name not in before]
     if i > 0 and len(new) < MIN_NEW:
@@ -165,7 +155,7 @@ def check_round(i, rnd, before, rule=None):
 
 def applied_kind(data, t):
     """当てた記録の判定: 作った後が合格点以上なら「当てた」。届かなくても、利用者がその形で決めた記録（accepted_by_user）があれば「利用者が受け入れた」"""
-    if t >= rule_of(data)["pass"][-1]:
+    if t >= rule_of(data)["pass"]:
         return "当てた"
     # 画面に関係のない改良（決まり 2026-11-06）は作った後の採点も 1 回だけ: 割れを直して "built_fixed" に書いたら、採点し直さない記録（版 3.108.0）
     if rule_of(data).get("built_once") and latest_built_fixed(data):
@@ -206,7 +196,7 @@ def latest_built(data):
 
 
 def decide(data):
-    """回を順に判定する。返り値: ("選ぶ" | "届かずに選ぶ" | "出し直す" | "記録", 名前, 順位)"""
+    """回を順に判定する。返り値: ("選ぶ" | "届かずに選ぶ" | "出し直す" | 当てた記録の判定〈applied_kind〉 | "利用者が選んだ", 名前, 順位)"""
     if data.get("applies"):           # ほかの比較で決めた形を当てた記録: 作った後が合格点以上か
         built = latest_built(data)
         t = total(built["result"]) if built.get("result") else 0
@@ -222,23 +212,21 @@ def decide(data):
         rows = [(total(built["result"]), built.get("name", ""), built["result"])] if built.get("result") else []
         return "利用者が選んだ", chosen["proposal"], rows
     rounds = data["rounds"]
-    if any(isinstance(e, list) for rnd in rounds for e in rnd["proposals"].values()):
-        rows = rank(rounds[-1]["proposals"])
-        return "記録", rows[0][1], rows
     if not data.get("evaluator"):
         raise ValueError("採点した者（evaluator）が無い。採点は、案を作った者ではない別のエージェントが、自分で撮った画像を見て付ける")
     rule, before = rule_of(data), set()
+    mark = rule["pass"]
     most = rule.get("max_rounds", MAX_ROUNDS)
     if len(rounds) > most:
         raise ValueError(f"回は {most} 回まで（{most} 回目で必ず決める。いま {len(rounds)} 回）")
     for i, rnd in enumerate(rounds):
-        problem = check_round(i, rnd, before, rule)
+        problem = check_round(i, rnd, before)
         if problem:
             raise ValueError(f"{rnd['name']}: {problem}")
         rows = rank(rnd["proposals"])
-        if rows[0][0] >= pass_mark(i, rule):
+        if rows[0][0] >= mark:
             if i < len(rounds) - 1:
-                raise ValueError(f"{rnd['name']} で {pass_mark(i, rule)} 点に届いて決まっているのに、後の回がある")
+                raise ValueError(f"{rnd['name']} で {mark} 点に届いて決まっているのに、後の回がある")
             return "選ぶ", rows[0][1], rows
         if i == most - 1:
             return "届かずに選ぶ", rows[0][1], rows
@@ -248,8 +236,6 @@ def decide(data):
 
 def describe(entry):
     """1 案の点の内訳（分類ごとの加点と減点）"""
-    if isinstance(entry, list):
-        return str(entry)
     parts = [f"{g} {p:.1f}" for g, p in zip(GROUPS, group_points(entry))]
     cuts = [f"{DEDUCTIONS[m['kind']][0].split('（')[0]} −{DEDUCTIONS[m['kind']][1]}（{m['where']}）" for m in entry.get("minus", [])]
     return "・".join(parts) + (f"／減点: {'、'.join(cuts)}" if cuts else "")
@@ -267,7 +253,7 @@ def report(data, path=None, records=None):
             print(f"== {rnd['name']}（{len(rnd['proposals'])} 案。採点しない）")
             for name in rnd["proposals"]:
                 print(f"  {'★' if name == who else ' '} {name}")
-        mark = rule_of(data)["pass"][-1]
+        mark = rule_of(data)["pass"]
         if rows:
             t, name, e = rows[0]
             print(f"採点: {data['evaluator']}")
@@ -276,19 +262,11 @@ def report(data, path=None, records=None):
         else:
             print(f"→ 作った後を別のエージェントが採点する（合格点 {mark} 点）")
         return kind, who
-    if kind == "記録":
-        print("（旧い決まり〈7 基準・80 点・7 案〉の記録。いまの決まりでは判定しない）")
-        for t, name, _ in rows:
-            print(f"  {name:16s} {t:5.1f}")
-        print(f"→ 記録の 1 位: {who}")
-        return kind, who
     print(f"採点: {data['evaluator']}")
     rule = rule_of(data)
-    marks = rule["pass"]
-    when = f"回によらず {marks[0]}" if len(marks) == 1 else f"{'・'.join(f'{i + 1} 回目 {p}' for i, p in enumerate(marks))} 点（以降も {marks[-1]}）"
+    mark = rule["pass"]
     most = rule.get("max_rounds", MAX_ROUNDS)
-    print(f"決めてよい点 {when} 点・1 回 {MIN_PROPOSALS} 案以上・{most} 回まで" + ("・渡す前に自分で画像を確かめる" if rule["self_check"] else "（前の決まり）"))
-    mark = pass_mark(len(data["rounds"]) - 1, rule)
+    print(f"決めてよい点 回によらず {mark} 点・1 回 {MIN_PROPOSALS} 案以上・{most} 回まで・渡す前に自分で画像を確かめる")
     for rnd in data["rounds"]:
         print(f"== {rnd['name']}（{len(rnd['proposals'])} 案）" + (f"  画像: {rnd['images']}" if rnd.get("images") else ""))
         if rnd.get("self_check"):
@@ -307,7 +285,7 @@ def report(data, path=None, records=None):
             print(f"→ {most} 回で合格点 {mark} 点に届かなかった。いちばん高い {who}（{rows[0][0]:.1f} 点）に決め、"
                   f"足りない {mark - rows[0][0]:.1f} 点とその理由（減点・低い項目）を利用者に伝える")
     else:
-        print(f"→ まだ選ばない（1 位 {rows[0][0]:.1f} 点 < この回の合格点 {mark} 点。次の回は {pass_mark(len(data['rounds']), rule)} 点）。低い項目と減点を見直し、案出しからやり直す"
+        print(f"→ まだ選ばない（1 位 {rows[0][0]:.1f} 点 < 合格点 {mark} 点）。低い項目と減点を見直し、案出しからやり直す"
               f"（{MIN_PROPOSALS} 案以上・新しい案 {MIN_NEW} 案以上）。採点はまた別のエージェントが、撮り直した画像で付ける")
     stages = built_stages(data)
     for i, (key, built, fixed) in enumerate(stages):
@@ -377,7 +355,7 @@ def report_applied(data, path=None, records=None):
     if kind not in ("選ぶ", "届かずに選ぶ"):
         raise ValueError(f"{data['applies']} はまだ決まっていない（{kind}）")
     print(f"採点: {data['evaluator']}\n当てた形: {data['applies']} で決めた {who}（{point:.1f} 点。{where}）")
-    mark = rule_of(data)["pass"][-1]
+    mark = rule_of(data)["pass"]
     for name, e in data.get("baseline", {}).items():
         print(f"  （{name}）\n      {total(e):5.1f} 点  {describe(e)}\n      見えたこと: {e.get('seen', '')}")
     built = latest_built(data)
