@@ -1,6 +1,6 @@
 //! JSON の列の展開（版 3.120.0）: 人が仕様から書いた事例の表 program/tests/fixtures/json_expand_cases.json と、窓の desktop/src/json_expand.rs の
 //! 読み（空・壊れた JSON〈理由〉・違う形・形）・見分け（勧める形・形ごとの行の数）・展開（足す列・行・数・合わない行の例）・列の名前を突き合わせる
-use da_core::json_expand::{detect, expand, final_names, read, shape_of, suggest_names, Cell, Out, Read, Shape, Spec, SHAPES};
+use lotscope_core::json_expand::{detect, expand, final_names, read, shape_of, suggest_names, Cell, Out, Read, Shape, Spec, SHAPES};
 use serde_json::Value;
 
 fn table() -> Value {

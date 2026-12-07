@@ -177,11 +177,11 @@ impl Drop for ProxyEnv {
 
 /// 試験の作業場所（/tmp/da-<名>-<pid>）。手放すときに消す（版 3.134.0。前は呼ぶ側の最後の 1 行の remove_dir_all だけで、
 /// 片づけの無い本〈bundle・page〉は green でも 6〜7 MB ずつ、落ちた本は丸ごと〈route_reach で 33 MB〉残した）。
-/// 片づけの係は lib の da_core::test_work::TestWork（lib・exe の試験と同じ 1 つの決まり）:
+/// 片づけの係は lib の lotscope_core::test_work::TestWork（lib・exe の試験と同じ 1 つの決まり）:
 /// - 消す前に、この下に書く写しの係・心拍の裏の糸を止めて終わるのを待つ（止めないと周回の様子の書き込みが作り直す）
 /// - 試験が落ちた回と TPA_KEEP_WORK=1 のときは消さず、場所を標準エラーへ直に言う（cargo test の取り込みを通らないので通った回も見える）
 /// - 名前は pid のまま（焼いた表は @WORK に畳む・cargo-par で本を並べてもぶつからない）。呼ぶ側は &work・work.join(..) のまま（Deref）
-pub use da_core::test_work::TestWork as Work;
+pub use lotscope_core::test_work::TestWork as Work;
 
 pub fn work(name: &str) -> Work {
     clean_env();
@@ -291,9 +291,9 @@ impl Drop for Live {
 
 /// 書く道の本文の門（版 3.104.0。src/body.rs）。本物の道（Lot::handle_body）と同じく、部品より先に当てる。Err は窓が断る答え
 pub fn gate(method: &str, path: &str, body: &[u8]) -> Result<Vec<u8>, (u16, serde_json::Value)> {
-    match da_core::body::gate(method, path, body) {
-        da_core::body::Gate::Pass(b) => Ok(b.into_owned()),
-        da_core::body::Gate::Refuse(status, v) => Err((status, v)),
+    match lotscope_core::body::gate(method, path, body) {
+        lotscope_core::body::Gate::Pass(b) => Ok(b.into_owned()),
+        lotscope_core::body::Gate::Refuse(status, v) => Err((status, v)),
     }
 }
 
@@ -302,23 +302,23 @@ pub fn gate(method: &str, path: &str, body: &[u8]) -> Result<Vec<u8>, (u16, serd
 pub fn file_value(b: &[u8]) -> serde_json::Value {
     let b = b.strip_prefix(b"\xef\xbb\xbf").unwrap_or(b);
     json_keep(b).unwrap_or_else(|| {
-        std::str::from_utf8(b).ok().and_then(|t| da_core::held::parse(t).ok()).unwrap_or_else(|| serde_json::json!("<読めない>"))
+        std::str::from_utf8(b).ok().and_then(|t| lotscope_core::held::parse(t).ok()).unwrap_or_else(|| serde_json::json!("<読めない>"))
     })
 }
 
 /// JSON の字（焼いた答え・置き場のファイル）を読む。i64・u64 に入らない整数があれば、窓と同じく src/held.rs の印の字で桁のまま持つ
 /// （版 3.108.0。前は serde が小数に丸め、桁の違う 2 つの大きな数を同じと見ていた）
 pub fn json_keep(b: &[u8]) -> Option<serde_json::Value> {
-    if da_core::master_store::has_wide_int(b) {
-        return da_core::held::parse(std::str::from_utf8(b).ok()?.trim_end()).ok();
+    if lotscope_core::master_store::has_wide_int(b) {
+        return lotscope_core::held::parse(std::str::from_utf8(b).ok()?.trim_end()).ok();
     }
     // 対の無い代用字の \udXXX（画面の控えの字。版 3.113.0）は serde が読めないので J で読む（窓と同じ持ち方）
-    serde_json::from_slice(b).ok().or_else(|| da_core::held::parse(std::str::from_utf8(b).ok()?.trim_end()).ok())
+    serde_json::from_slice(b).ok().or_else(|| lotscope_core::held::parse(std::str::from_utf8(b).ok()?.trim_end()).ok())
 }
 
 /// 起動の初期値の試験の置き場（版 3.110.0。seeds_cases・seeds_parity）: root に base/data・local（作業場所）を作り、共有 share の書く係を作る
-pub fn seeds_store_at(root: &std::path::Path, share: Option<PathBuf>, who: &str) -> da_core::master_store::Store {
-    use da_core::master_store::{Config, Store, SHARED_ALWAYS};
+pub fn seeds_store_at(root: &std::path::Path, share: Option<PathBuf>, who: &str) -> lotscope_core::master_store::Store {
+    use lotscope_core::master_store::{Config, Store, SHARED_ALWAYS};
     let (base, local) = (root.join("base"), root.join("local"));
     for d in [base.join("data"), local.join("master_cache")] {
         std::fs::create_dir_all(d).unwrap();
@@ -341,7 +341,7 @@ pub fn seeds_store_at(root: &std::path::Path, share: Option<PathBuf>, who: &str)
 }
 
 /// 事例の表の走らせる形（{place: share・local・unreachable, masters}）の置き場を root に作る
-pub fn seeds_store(root: &std::path::Path, run: &serde_json::Value, who: &str) -> da_core::master_store::Store {
+pub fn seeds_store(root: &std::path::Path, run: &serde_json::Value, who: &str) -> lotscope_core::master_store::Store {
     let share = match run["place"].as_str().unwrap() {
         "share" => {
             let s = root.join("share");
@@ -351,7 +351,7 @@ pub fn seeds_store(root: &std::path::Path, run: &serde_json::Value, who: &str) -
             }
             if run["lock"].is_object() {
                 // ほかの PC の生きた錠（版 3.110.0 の作った後の採点の割れ 3）
-                std::fs::write(s.join(da_core::master_store::LOCK_FILENAME), run["lock"].to_string()).unwrap();
+                std::fs::write(s.join(lotscope_core::master_store::LOCK_FILENAME), run["lock"].to_string()).unwrap();
             }
             Some(s)
         }
@@ -429,7 +429,7 @@ pub fn delegates(
 }
 
 /// 焼いた表の 1 歩（method・path・query・body）を窓の Lot に当てる（束を組む係を持つ Lot。版 3.147.0 から答えを差し込む ask は渡さない）
-pub fn step(lot: &da_core::lot::Lot, st: &serde_json::Value) -> Option<(u16, serde_json::Value)> {
+pub fn step(lot: &lotscope_core::lot::Lot, st: &serde_json::Value) -> Option<(u16, serde_json::Value)> {
     lot.handle_body(
         st["method"].as_str().unwrap(),
         st["path"].as_str().unwrap(),

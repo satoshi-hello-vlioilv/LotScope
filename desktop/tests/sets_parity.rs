@@ -7,7 +7,7 @@
 mod common;
 
 use common::store_parity::{run, Spec};
-use da_core::dash_sets::{answer, route_of};
+use lotscope_core::dash_sets::{answer, route_of};
 
 #[test]
 fn dashboard_sets_match_the_baked_answers() {

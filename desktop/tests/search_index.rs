@@ -5,7 +5,7 @@
 
 mod common;
 
-use da_core::lotlist;
+use lotscope_core::lotlist;
 use rusqlite::types::Value as SqlValue;
 use rusqlite::Connection;
 use std::path::Path;
@@ -64,7 +64,7 @@ fn check(db: &Path, t: &str, terms: &[String], expect_index: bool, bad: &mut Vec
 #[test]
 fn search_index_finds_the_same_rows() {
     let dir = common::work("search-index");
-    da_core::search_index::set_dir(dir.join("search_index"));
+    lotscope_core::search_index::set_dir(dir.join("search_index"));
     let db = dir.join("q.sqlite3");
     let out = std::process::Command::new(common::python::name())
         .arg(common::program().join("tests").join("lotlist_fixture.py"))
@@ -284,8 +284,8 @@ fn search_index_finds_the_same_rows() {
 /// カラムの札を覚える（版 3.66.0。pivot::fields）: 2 回目は覚えた答え（数え直さない）・データが書き換われば数え直す・計算列のある札は覚えない
 #[test]
 fn fields_are_remembered_per_data_file() {
-    use da_core::formula::{Calc, Tables};
-    use da_core::pivot::{self, Part};
+    use lotscope_core::formula::{Calc, Tables};
+    use lotscope_core::pivot::{self, Part};
     use std::sync::Arc;
     let dir = common::work("fields-memo");
     let db = dir.join("f.sqlite3");

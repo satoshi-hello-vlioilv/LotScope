@@ -2,8 +2,8 @@
 //! conversions_write・equipgroups_write・sources_write・worklog_write の 4 本が写していた手順（場面ごとに環境を置いて Lot を起こす・
 //! 答えの中の場面のフォルダを焼いた表の側の名前にそろえる・終わった後のファイルを焼いた答えと比べて、窓が残した錠と書きかけを探す）を 1 か所に。
 //! 歩ごとの比べ方（ファイルID・大きな整数・数える材料）は試験ごとに違うので、各試験に残す
-use da_core::bundle::{Builder, Env};
-use da_core::lot::Lot;
+use lotscope_core::bundle::{Builder, Env};
+use lotscope_core::lot::Lot;
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -41,7 +41,7 @@ pub fn lot_of(sc: &Value) -> Lot {
     let e = &sc["env"];
     let p = |k: &str| PathBuf::from(e[k].as_str().unwrap());
     // SAFETY: この試験の糸だけが環境を変える
-    unsafe { std::env::set_var("TRANSFER_APP_CONFIG", e["config"].as_str().unwrap()) };
+    unsafe { std::env::set_var("LOTSCOPE_CONFIG", e["config"].as_str().unwrap()) };
     let lot = Lot::new(p("local").join("db_cache"));
     lot.set_bundle(Builder::new(Env { base: p("base"), program: p("program"), local: p("local"), config: p("config"), now: None }));
     lot
@@ -56,7 +56,7 @@ pub fn numbered_keys(lot: &Lot) {
 /// 試験の終わり: 配った設定の置き場の環境変数を外す
 pub fn done() {
     // SAFETY: この試験の糸だけが環境を変える
-    unsafe { std::env::remove_var("TRANSFER_APP_CONFIG") };
+    unsafe { std::env::remove_var("LOTSCOPE_CONFIG") };
 }
 
 /// 答えの字の中の場面のフォルダ（rs。どの書き方も）を焼いた表の側（py）の名前にそろえる（JSON の字の中の形どうしで置き換える）
@@ -133,7 +133,7 @@ pub fn walk(
             bad.push(format!("{name} [{i}] 窓が答えない: {} {} {}", st["method"], st["path"], st["body"]));
             continue;
         };
-        let text = String::from_utf8(da_core::held::reply_bytes(&got)).unwrap();
+        let text = String::from_utf8(lotscope_core::held::reply_bytes(&got)).unwrap();
         let got = super::json_keep(swap(sc, &text).as_bytes()).unwrap();
         let key = format!("{name} #{i}");
         let w = bk.want_step(&key);

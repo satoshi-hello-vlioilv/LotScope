@@ -50,9 +50,9 @@ class SlowHookCheck(unittest.TestCase):
 
     def test_testing_in_the_features_fails(self):
         clean = self.exe(b"abc")
-        ok = self.build({"da_core": ["custom-protocol", "default"], "LotScope": ["custom-protocol", "default"]})
+        ok = self.build({"lotscope_core": ["custom-protocol", "default"], "LotScope": ["custom-protocol", "default"]})
         self.assertEqual(shc.main(["--exe", clean, "--build-json", ok]), 0)
-        bad = self.build({"da_core": ["custom-protocol", "default", "testing"], "LotScope": ["custom-protocol", "default"]})
+        bad = self.build({"lotscope_core": ["custom-protocol", "default", "testing"], "LotScope": ["custom-protocol", "default"]})
         self.assertEqual(shc.main(["--exe", clean, "--build-json", bad]), 1)
         # 組んだ記録に見張る target が無い（--message-format=json でない出力）も落とす
         self.assertEqual(shc.main(["--exe", clean, "--build-json", self.build({})]), 1)

@@ -2,7 +2,7 @@
 //! 満たすか。焼いた表（tests/baked/calc.json。窓が自分の答えを焼いた物）とは別の、
 //! bless が書き換えない第 2 の線。Python を呼ばない。
 
-use da_core::calc::{calculate, Masters};
+use lotscope_core::calc::{calculate, Masters};
 use serde_json::{json, Map, Value};
 
 fn rows(file: &str) -> Vec<Value> {
@@ -137,7 +137,7 @@ fn the_window_satisfies_the_human_table() {
             let r =
                 calculate(&cfg, &masters, &lot_of(&c["lot"]), &inputs_of(c)).unwrap_or_else(|e| panic!("{name}: 窓が計算できない {e:?}"));
             // 画面へ返す字（NaN は null・大きな整数は桁のまま）にしてから比べる
-            (name, serde_json::from_slice(&da_core::held::reply_bytes(&r)).unwrap())
+            (name, serde_json::from_slice(&lotscope_core::held::reply_bytes(&r)).unwrap())
         })
         .collect();
     let of = |name: &str| &results.iter().find(|(n, _)| n == name).unwrap_or_else(|| panic!("事例 {name} が無い")).1;

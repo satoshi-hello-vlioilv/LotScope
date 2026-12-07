@@ -2,7 +2,7 @@
 mod common;
 
 use common::store_parity::{run, Spec};
-use da_core::ui_defaults::{handle, route_of, NAME};
+use lotscope_core::ui_defaults::{handle, route_of, NAME};
 
 #[test]
 fn ui_defaults_match_the_baked_answers() {

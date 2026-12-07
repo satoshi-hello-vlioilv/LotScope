@@ -6,7 +6,7 @@
 mod common;
 
 use common::store_parity::{run, Spec};
-use da_core::card_forms::{answer, route_of};
+use lotscope_core::card_forms::{answer, route_of};
 
 #[test]
 fn cards_match_the_baked_answers() {

@@ -5,10 +5,10 @@
 //! 版 3.105.0 から表の fields（欄の値の str()・str(v or "")）で、書く道の欄の値の字（worksum::py_str）と答えるかの決め
 //! （master_rows::unreadable_u64_ok・worksum::str_plain）も確かめる
 
-use da_core::join::py_dumps;
-use da_core::master_rows::unreadable_u64_ok;
-use da_core::pyfmt::float_repr;
-use da_core::worksum::{py_str, str_plain, truthy};
+use lotscope_core::join::py_dumps;
+use lotscope_core::master_rows::unreadable_u64_ok;
+use lotscope_core::pyfmt::float_repr;
+use lotscope_core::worksum::{py_str, str_plain, truthy};
 use serde_json::{json, Value};
 
 /// 前の float_repr（{:e} の字のまま。丁度まん中の値で上へ丸める）。直したことが表で見えるかを確かめるため

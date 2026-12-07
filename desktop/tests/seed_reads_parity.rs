@@ -13,8 +13,8 @@
 
 mod common;
 
-use da_core::bundle::{Builder, Env, EVERY_READ, SECTIONS};
-use da_core::lot::Lot;
+use lotscope_core::bundle::{Builder, Env, EVERY_READ, SECTIONS};
+use lotscope_core::lot::Lot;
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 
@@ -52,7 +52,7 @@ fn reads_seed_the_same_masters_as_the_baked_answers() {
         let e = &sc["env"];
         let p = |k: &str| PathBuf::from(e[k].as_str().unwrap());
         // SAFETY: この試験の糸だけが環境を変える（配った設定の置き場）
-        unsafe { std::env::set_var("TRANSFER_APP_CONFIG", e["config"].as_str().unwrap()) };
+        unsafe { std::env::set_var("LOTSCOPE_CONFIG", e["config"].as_str().unwrap()) };
         let lot = Lot::new(p("local").join("db_cache"));
         lot.set_bundle(Builder::new(Env { base: p("base"), program: p("program"), local: p("local"), config: p("config"), now: None }));
         let (path, query) = (sc["path"].as_str().unwrap(), sc["query"].as_str().unwrap());
@@ -92,7 +92,7 @@ fn reads_seed_the_same_masters_as_the_baked_answers() {
             }
         }
     }
-    unsafe { std::env::remove_var("TRANSFER_APP_CONFIG") };
+    unsafe { std::env::remove_var("LOTSCOPE_CONFIG") };
     eprintln!("窓が答えた道 {answered}・任せた道 {delegated}・Python が置いたファイル {seeded}");
     assert!(answered >= 20 && seeded >= 80, "場面が足りない: 答えた {answered}・置いた {seeded}");
     bk.finish();

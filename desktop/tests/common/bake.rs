@@ -94,7 +94,7 @@ pub fn nt_dir() -> PathBuf {
 /// アプリの版（心拍と同じ元の program/app/version.py）
 pub fn app_version() -> &'static str {
     static V: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    V.get_or_init(|| da_core::update::program_version(&super::program()).unwrap_or_else(|| "?".into()))
+    V.get_or_init(|| lotscope_core::update::program_version(&super::program()).unwrap_or_else(|| "?".into()))
 }
 
 /// 画面の指紋（meta の tpa-build・静的ファイルの ?v=。app_build.fingerprint と同じ「版-指紋 12 桁」）。program/app のファイルの大きさと
@@ -102,7 +102,7 @@ pub fn app_version() -> &'static str {
 /// （版 3.116.0。画面の字〈GET /〉を焼くため。ほかの「版-16 進」の字はそのまま比べる）
 pub fn build_stamp() -> &'static str {
     static B: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    B.get_or_init(|| da_core::page::fingerprint(&super::program()))
+    B.get_or_init(|| lotscope_core::page::fingerprint(&super::program()))
 }
 
 /// この PC の名前（ホスト名）。窓の名乗りの係（bundle::pc_name）を通さず、OS から直に読む（Linux は /proc/sys/kernel/hostname・
@@ -451,7 +451,7 @@ pub fn settle_with(v: &Value, ctx: &Ctx, extra_keys: &[String], drop: Option<&st
     let today = chrono::Local::now().date_naive();
     let s = |t: &str| -> String {
         // 大きな整数の印（起動ごとの乱数つき）は @HELD: に。書いた人の言葉の「PC／名前 が」の名前は @USER に
-        let mut t = ctx.sub_slash(t).replace(da_core::held::mark(), "@HELD:");
+        let mut t = ctx.sub_slash(t).replace(lotscope_core::held::mark(), "@HELD:");
         if stamp && t.contains(build_stamp()) {
             t = t.replace(build_stamp(), "@BUILD");
             // 画面の字（指紋のある字）の中のアプリの版（見出しの札「VER3.116.0」）も @VERSION に（版を上げるたびに表が古くならないように。
@@ -515,8 +515,8 @@ pub fn settle_with(v: &Value, ctx: &Ctx, extra_keys: &[String], drop: Option<&st
                     out.insert("pc".into(), json!("@HOST"));
                 }
                 if let (true, Some(k), Some(pc), Some(u)) = (cx.who_key, o.get("key").and_then(Value::as_str), pc, os_user()) {
-                    if k == da_core::bundle::terminal_key(u, pc) {
-                        out.insert("key".into(), json!(da_core::bundle::terminal_key("@USER", if is_host { "@HOST" } else { pc })));
+                    if k == lotscope_core::bundle::terminal_key(u, pc) {
+                        out.insert("key".into(), json!(lotscope_core::bundle::terminal_key("@USER", if is_host { "@HOST" } else { pc })));
                     }
                 }
                 Value::Object(out)
@@ -631,7 +631,7 @@ const MARKS: [&str; 3] = ["@same", "@rep", "@lit"];
 
 /// 指紋を取る字（中身の字。大きな整数・NaN は桁のまま）
 fn canon(v: &Value) -> String {
-    if da_core::held::has_held(v) || da_core::held::has_nonfinite(v) || da_core::held::has_lone(v) {
+    if lotscope_core::held::has_held(v) || lotscope_core::held::has_nonfinite(v) || lotscope_core::held::has_lone(v) {
         held_text(v)
     } else {
         serde_json::to_string(v).unwrap()
@@ -643,17 +643,17 @@ fn canon(v: &Value) -> String {
 /// 表を組むので、焼き直しのたびに指紋と字が「その回に窓が何を読んだか」で替わった（sets の 対の無い代用字の歩の parts の指紋）。
 /// ここは窓の答えの字ではなく表の字なので、覚えた順を使わない
 pub fn held_text(v: &Value) -> String {
-    use da_core::pyjson::J;
+    use lotscope_core::pyjson::J;
     fn sorted(v: &Value) -> J {
         match v {
-            Value::String(_) => da_core::held::held(v).unwrap_or_else(|| J::from_value(v)),
+            Value::String(_) => lotscope_core::held::held(v).unwrap_or_else(|| J::from_value(v)),
             Value::Array(a) => J::Arr(a.iter().map(sorted).collect()),
             // serde の表は鍵を並べた順に持つ（preserve_order 無し）
             Value::Object(m) => J::Obj(m.iter().map(|(k, x)| (k.clone(), sorted(x))).collect()),
             _ => J::from_value(v),
         }
     }
-    da_core::held::lone_escaped(&sorted(v).dumps(None))
+    lotscope_core::held::lone_escaped(&sorted(v).dumps(None))
 }
 
 fn print_of(text: &str) -> String {
@@ -948,7 +948,7 @@ pub fn named_users(v: &Value, key: &str) -> Value {
         Value::Object(o) => {
             let mut out: Map<String, Value> = o.iter().map(|(k, x)| (k.clone(), named_users(x, k))).collect();
             if let (Some(k), Some(pc), Some(u)) = (o.get("key").and_then(Value::as_str), o.get("pc").and_then(Value::as_str), os_user()) {
-                if k == da_core::bundle::terminal_key(u, pc) {
+                if k == lotscope_core::bundle::terminal_key(u, pc) {
                     out.insert("key".into(), json!("@USERKEY@"));
                 }
             }
@@ -967,7 +967,7 @@ pub fn unnamed_users(v: &Value) -> Value {
             let mut out: Map<String, Value> = o.iter().map(|(k, x)| (k.clone(), unnamed_users(x))).collect();
             if o.get("key").and_then(Value::as_str) == Some("@USERKEY@") {
                 let pc = o.get("pc").and_then(Value::as_str).unwrap_or("");
-                out.insert("key".into(), json!(da_core::bundle::terminal_key(os_user().unwrap_or(""), pc)));
+                out.insert("key".into(), json!(lotscope_core::bundle::terminal_key(os_user().unwrap_or(""), pc)));
             }
             Value::Object(out)
         }
@@ -1135,7 +1135,7 @@ pub fn snapshot_with(base: &Path, ctx: &Ctx, exclude: &[&str], made: &[String]) 
 /// たどる歩が落ちる形だった。Windows は窓と同じ「巻の番号:ファイル番号:作った時刻 ns」。bake_selftest の
 /// the_scene_file_id_is_the_window_file_id）
 pub fn fid_of(p: &Path) -> String {
-    da_core::lists::file_id(p)
+    lotscope_core::lists::file_id(p)
 }
 
 /// @FID(場面の道) を今のファイルID に
@@ -1996,7 +1996,9 @@ pub fn lines(v: &Value, depth: usize) -> String {
                 format!("[\n{}\n{}]", items.join(",\n"), pad(depth))
             }
             // 大きな整数（held の印の字）は桁のまま書く（読み戻すと common::json_keep が同じ印にする）
-            _ if da_core::held::has_held(v) || da_core::held::has_nonfinite(v) || da_core::held::has_lone(v) => held_text(v),
+            _ if lotscope_core::held::has_held(v) || lotscope_core::held::has_nonfinite(v) || lotscope_core::held::has_lone(v) => {
+                held_text(v)
+            }
             _ => serde_json::to_string(v).unwrap(),
         }
     }

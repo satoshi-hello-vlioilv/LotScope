@@ -59,7 +59,7 @@ const INSTALL = {
 const BOX = "C:\\Users\\user\\Box\\LotScope";
 const RELEASE = {
   reachable: true, found: BOX, adjusted: false, folder: BOX, appFolder: BOX, problems: [],
-  distributed: { schema: 1, app_id: "defect-analyzer", version: "3.12.0", entry: "LotScope.exe", setAt: "2026-10-06T16:40:00", setBy: "user", setPc: "PC-01", previous: "3.11.0",
+  distributed: { schema: 1, app_id: "local.transferpitchanalyzer.desktop", version: "3.12.0", entry: "LotScope.exe", setAt: "2026-10-06T16:40:00", setBy: "user", setPc: "PC-01", previous: "3.11.0",
     // 全員が使うマスタの置き場（版 3.34.0。配る版を決めた人の置き場）
     masters: { dir: "\\\\nlmsrvngy03\\工場内共有\\検査データ\\Masters", setAt: "2026-10-15T14:30:00", setBy: "user", setPc: "PC-01" } },
   versions: ["3.13.0", "3.12.0", "3.11.0"].map((v, i) => ({ version: v, placedAt: `2026-10-0${8 - i * 2}T12:30:00`, placedPc: "PC-01", placedBy: "user", source: "desktop-windows", zip: `LotScope-${v}-windows.zip`, bytes: 6816621, dir: `${BOX}\\${v}` })),
@@ -276,7 +276,7 @@ export async function launch() {
       const page = await context.newPage();
       page.on("pageerror", (e) => console.warn(`[${theme}] page error: ${e.message}`));
       await page.goto(pathToFileURL(SPLASH).href);
-      await page.evaluate(() => window.splash.brand("LotScope", "転写距離・ピッチ解析"));
+      await page.evaluate(() => window.splash.brand("LotScope", "仕掛・作業実績・品質の見える化"));
       return page;
     },
     async close() {
@@ -1626,7 +1626,7 @@ export const SPLASH_STATES = [
   ["splash-fail", async (p) => {
     await p.reload();
     await p.evaluate(() => {
-      splash.brand("LotScope", "転写距離・ピッチ解析");
+      splash.brand("LotScope", "仕掛・作業実績・品質の見える化");
       splash.version?.("3.16.0");
     });
     await sleep(1500);   // 探して見つからないまでの間（経過の秒が 0 にならないように）

@@ -10,7 +10,7 @@
 
 mod common;
 
-use da_core::bundle::{Builder, Env};
+use lotscope_core::bundle::{Builder, Env};
 use serde_json::Value;
 use std::path::PathBuf;
 

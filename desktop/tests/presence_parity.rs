@@ -5,8 +5,8 @@
 mod common;
 
 use chrono::NaiveDateTime;
-use da_core::access::{self, revocation, Place};
-use da_core::presence::{ui_state, Presence};
+use lotscope_core::access::{self, revocation, Place};
+use lotscope_core::presence::{ui_state, Presence};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -69,7 +69,7 @@ fn presence_matches_table() {
         let local = rs_root.join("local");
         let now: Arc<Mutex<NaiveDateTime>> = Arc::new(Mutex::new(NaiveDateTime::default()));
         let clock = now.clone();
-        let pres = Presence::new(local.clone(), da_core::presence::clock_from(move || *clock.lock().unwrap()));
+        let pres = Presence::new(local.clone(), lotscope_core::presence::clock_from(move || *clock.lock().unwrap()));
         pres.set_version(version);
         let place = Place::from_json(&sc["conf"]["place"]);
         pres.configure(place.presence.clone());
@@ -163,8 +163,8 @@ fn presence_matches_table() {
             steps += 1;
             // 画面へ返す字（held::reply_bytes）に、持っている対の無い代用字の私用面の字を出さない（Flask の jsonify と同じ \udXXX の字。
             // 版 3.113.0 の作った後の採点の割れ 7 (b): 値で比べると見えない）
-            let text = String::from_utf8(da_core::held::reply_bytes(&got)).unwrap();
-            if text.chars().any(|c| da_core::held::lone_unit(c).is_some()) {
+            let text = String::from_utf8(lotscope_core::held::reply_bytes(&got)).unwrap();
+            if text.chars().any(|c| lotscope_core::held::lone_unit(c).is_some()) {
                 bad.push(format!(
                     "{name} [{i}] 答えの字に私用面の字（対の無い代用字を \\udXXX で書いていない）: {}",
                     text.chars().take(200).collect::<String>()

@@ -9,7 +9,7 @@
 mod common;
 
 use common::lot_parity as lp;
-use da_core::lists::same_fid;
+use lotscope_core::lists::same_fid;
 use serde_json::{json, Map, Value};
 use std::path::Path;
 use std::sync::Arc;

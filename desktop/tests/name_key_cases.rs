@@ -6,7 +6,7 @@
 
 mod common;
 
-use da_core::access::{is_key_split, normalize_part, py_key};
+use lotscope_core::access::{is_key_split, normalize_part, py_key};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use unicode_normalization::UnicodeNormalization;

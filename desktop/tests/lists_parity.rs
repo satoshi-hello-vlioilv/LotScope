@@ -7,11 +7,11 @@
 mod common;
 
 use chrono::NaiveDate;
-use da_core::formula::Tables;
-use da_core::join::{build, Join, JoinError, Joiner, Right};
-use da_core::lotlist::{query, slicer, slicer_combos, Args, Opts, TABLE_CANDIDATES, WORK_TABLES};
-use da_core::pyfmt::{to_datetime, to_minutes, Py};
-use da_core::worksum::{pattern_for, Grouping};
+use lotscope_core::formula::Tables;
+use lotscope_core::join::{build, Join, JoinError, Joiner, Right};
+use lotscope_core::lotlist::{query, slicer, slicer_combos, Args, Opts, TABLE_CANDIDATES, WORK_TABLES};
+use lotscope_core::pyfmt::{to_datetime, to_minutes, Py};
+use lotscope_core::worksum::{pattern_for, Grouping};
 use serde_json::{json, Value};
 use std::sync::Arc;
 

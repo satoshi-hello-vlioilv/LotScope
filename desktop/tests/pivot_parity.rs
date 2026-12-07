@@ -8,11 +8,11 @@
 mod common;
 
 use chrono::NaiveDateTime;
-use da_core::formula::{clean_calc, Tables};
-use da_core::lotlist::{TABLE_CANDIDATES, WORK_TABLES};
-use da_core::num_expr;
-use da_core::pivot::{self, Ask, Equip, EquipMatcher, Fail, Part, Work};
-use da_core::worksum::{segments_of, Clock};
+use lotscope_core::formula::{clean_calc, Tables};
+use lotscope_core::lotlist::{TABLE_CANDIDATES, WORK_TABLES};
+use lotscope_core::num_expr;
+use lotscope_core::pivot::{self, Ask, Equip, EquipMatcher, Fail, Part, Work};
+use lotscope_core::worksum::{segments_of, Clock};
 use serde_json::{json, Value};
 use std::sync::Arc;
 

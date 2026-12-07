@@ -2,7 +2,7 @@
 //! 事例ごとに本物の program の写し（窓が読む物と、窓が読んではいけない物〈sidecar.py・配った設定〉）を作って変え、窓の準備（window_ready）を
 //! 当て、決め（decide）が表の行うことと同じかを見る。独立の答えは表そのもの
 
-use da_core::boot::{self, Act, Facts, Page, Python};
+use lotscope_core::boot::{self, Act, Facts, Page, Python};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::time::Duration;

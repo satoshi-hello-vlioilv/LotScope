@@ -6,7 +6,7 @@
 //! want と同じかを見る（画面の側は node program/tools/rule-formula-check.mjs が同じ表で、画面の式とセルの道の答えを見る）。
 //! 読めないルール（壊れた正規表現・知らない比べ方・読めない式の条件・読めない出す値の式）と空のルールも、式は読めて空欄か既定の値になる。
 
-use da_core::formula::{check, text_of, Formula, Tables, V};
+use lotscope_core::formula::{check, text_of, Formula, Tables, V};
 use serde_json::Value;
 
 const CASES: &str = include_str!("../../program/tests/fixtures/rule_formula_cases.json");

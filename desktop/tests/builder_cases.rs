@@ -4,10 +4,10 @@
 //! 事例: 札（合わせた本当の種類・空欄を 1 つ・0 と '0'・全部空欄・1,001 の境・1 台だけ空・13 台目からの列・計算列の並び）・
 //! 値の見本（空欄を除き生の値）・確かめる（欄の表・" の場所・PC の時計より先の更新時刻・役割ごとの古さの警告）
 
-use da_core::builder;
-use da_core::formula::{clean_calc, Tables};
-use da_core::lotlist::WORK_TABLES;
-use da_core::pivot::{self, Part};
+use lotscope_core::builder;
+use lotscope_core::formula::{clean_calc, Tables};
+use lotscope_core::lotlist::WORK_TABLES;
+use lotscope_core::pivot::{self, Part};
 use rusqlite::types::Value as Sql;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -198,9 +198,9 @@ fn builder_cases_match_the_spec() {
         }
         let r = d.join(format!("r{i}.sqlite3"));
         make(&r, &c["right"]);
-        let items = da_core::join::Join::list(&json!([{"with": "r", "how": "left", "on": c["on"], "cols": []}]));
-        let rights = vec![da_core::join::Right { path: r, table: "仕掛".into(), name: "相手".into() }];
-        let joiner = da_core::join::Joiner::new(d.join("joins"));
+        let items = lotscope_core::join::Join::list(&json!([{"with": "r", "how": "left", "on": c["on"], "cols": []}]));
+        let rights = vec![lotscope_core::join::Right { path: r, table: "仕掛".into(), name: "相手".into() }];
+        let joiner = lotscope_core::join::Joiner::new(d.join("joins"));
         let (ans, failed, status) = builder::try_each(&joiner, &lefts, &items, &rights, "実績");
         let w = &c["want"];
         let names: Vec<Value> = failed.iter().map(|f| f["name"].clone()).collect();

@@ -3,7 +3,7 @@
     python program/tools/slow-hook-check.py --exe 窓の実行ファイル [--build-json cargo の --message-format=json の出力]
 
 - exe の中に口の印の字（slow.rs の MARK「tpa-slow-hook」）があれば落とす（終了コード 1）
-- --build-json があれば、組んだ記録の da_core・LotScope の features に testing があれば落とす（features の default に testing を足した形など）
+- --build-json があれば、組んだ記録の lotscope_core・LotScope の features に testing があれば落とす（features の default に testing を足した形など）
 - --expect-mark は逆に、印が有ることを確かめる（開発用サーバー examples/ui_serve。この道具が印を見つけられることの確かめ）
 
 check-all.sh の段 no-slow-hook（debug の窓）と Windows の CI（desktop.yml の windows-exe。release の窓）が流す。標準の部品だけ。
@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 MARK = b"tpa-slow-hook"
-WATCH = ("da_core", "LotScope")
+WATCH = ("lotscope_core", "LotScope")
 
 
 def marks_in(exe: Path) -> int:

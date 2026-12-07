@@ -3,7 +3,7 @@
 
 mod common;
 
-use da_core::mirror::DbMirror;
+use lotscope_core::mirror::DbMirror;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

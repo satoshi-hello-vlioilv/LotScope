@@ -10,7 +10,7 @@
 
 mod common;
 
-use da_core::lot::Lot;
+use lotscope_core::lot::Lot;
 use serde_json::{json, Value};
 
 /// 窓と焼いた答えで同じになるはずの所だけにする（写しの時刻・かかった時間を外す）

@@ -2,8 +2,8 @@
 mod common;
 
 use common::store_parity::{run, Spec};
-use da_core::access;
-use da_core::shifts_write::{handle, route_of, Read, NAME};
+use lotscope_core::access;
+use lotscope_core::shifts_write::{handle, route_of, Read, NAME};
 use serde_json::json;
 
 #[test]

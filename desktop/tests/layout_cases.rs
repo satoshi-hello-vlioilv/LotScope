@@ -3,8 +3,8 @@
 //! 窓は送った順を保つ木（jsontree）で読んで確かめる。中身（値）と置く字（json.dumps(sort_keys=True)）と、誤りの理由を突き合わせる。
 //! "py" の印の事例と、前の版が道の外の例外で落ちる事例（crash）は、窓が答えない（製品では 503）（Stop::Py）こと
 
-use da_core::jsontree::Tree;
-use da_core::layout_clean::{clean_hide_body, clean_layout, condition_of, Stop};
+use lotscope_core::jsontree::Tree;
+use lotscope_core::layout_clean::{clean_hide_body, clean_layout, condition_of, Stop};
 use serde_json::Value;
 
 #[test]
@@ -23,7 +23,7 @@ fn layout_checks_answer_like_the_cases() {
             _ => {
                 let Tree::Arr(rows) = &input else { panic!("行の並び") };
                 condition_of(rows, c["key"].as_str().unwrap()).map(|v| {
-                    let t = da_core::join::py_dumps(&v);
+                    let t = lotscope_core::join::py_dumps(&v);
                     (v, t)
                 })
             }
@@ -84,7 +84,7 @@ fn longterm_format_is_kept_and_cleaned() {
 /// MAX_PANELS_SCROLL）。パネル 1 枚の高さは画面 1 枚の型と同じ上限（16 段）。flow が無い・知らない字なら今までどおり（16 段・24 枚）
 #[test]
 fn scroll_flow_grows_downward() {
-    use da_core::layout_clean::{MAX_PANELS_FIT, MAX_PANELS_SCROLL, ROWS_MAX, ROWS_SCROLL_MAX};
+    use lotscope_core::layout_clean::{MAX_PANELS_FIT, MAX_PANELS_SCROLL, ROWS_MAX, ROWS_SCROLL_MAX};
     let body = |flow: &str, n: usize, h: i64| {
         let ps: Vec<String> = (0..n)
             .map(|i| format!(r#"{{"id": "p{i}", "x": {}, "y": {}, "w": 4, "h": {h}, "title": "", "visual": "kpi", "source": "work", "body": {{"rows": [], "cols": [], "measures": [{{"agg": "lots"}}]}}}}"#, (i % 3) * 4, (i / 3) as i64 * h))

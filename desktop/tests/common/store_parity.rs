@@ -5,8 +5,8 @@
 //! 試験ごとに違うのは Spec（表・比べるファイル・歩の下限・種をまく係）と、道の部品（route_of で受けると決めてから
 //! answer。門番が要る道は部品の中で当てる）だけ。版 3.147.0 に、写しで持っていた 5 本（access_write・equip_rows・shifts・settings_write・
 //! ui_defaults）も寄せた（採点「リファクタリング計画の見直し」の T1）
-use da_core::access;
-use da_core::master_store::{Config, Store};
+use lotscope_core::access;
+use lotscope_core::master_store::{Config, Store};
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 
@@ -119,7 +119,7 @@ pub fn run(spec: &Spec, route: Route) {
         let name = sc["name"].as_str().unwrap();
         let store = std::sync::Arc::new(store_of(&sc["conf"], &sc["storeWho"]));
         if spec.seeder {
-            da_core::master_store::remember_seeder(&store);
+            lotscope_core::master_store::remember_seeder(&store);
         }
         for (i, st) in sc["steps"].as_array().unwrap().iter().enumerate() {
             steps += 1;

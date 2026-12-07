@@ -7,8 +7,8 @@
 
 mod common;
 
-use da_core::bundle::{Builder, Env};
-use da_core::lot::Lot;
+use lotscope_core::bundle::{Builder, Env};
+use lotscope_core::lot::Lot;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -16,7 +16,7 @@ use std::sync::{mpsc, Arc};
 use std::time::Duration;
 
 /// 道の型 → 当てる見本の道（版 3.144.0 から道の表〈src/routes.rs〉の 1 か所。前はここに写しを持っていた）
-use da_core::routes::sample;
+use lotscope_core::routes::sample;
 
 fn query_for(path: &str) -> &'static str {
     if path.starts_with("/api/worklog") && !path.ends_with("files") {
@@ -107,10 +107,12 @@ fn only_the_listed_route_types_go_unanswered() {
     let table = common::json_keep(include_bytes!("../../program/tests/fixtures/appsettings_cases.json")).unwrap();
     // 許す並び（前の版の予算の routerForward）: 道の表（src/routes.rs）で窓が答えない（Layer::Gone）と書いた行と、その理由（版 3.144.0 から
     // 表の 1 か所。前はここに写しを持っていた）。どの場面でも答えない
-    let allow_v: Vec<Value> = da_core::routes::ROUTES
+    let allow_v: Vec<Value> = lotscope_core::routes::ROUTES
         .iter()
         .filter_map(|d| match d.layer {
-            da_core::routes::Layer::Gone(why) => Some(json!({"why": why, "scenes": ".", "routes": [format!("{} {}", d.method, d.rule)]})),
+            lotscope_core::routes::Layer::Gone(why) => {
+                Some(json!({"why": why, "scenes": ".", "routes": [format!("{} {}", d.method, d.rule)]}))
+            }
             _ => None,
         })
         .collect();

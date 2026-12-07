@@ -6,7 +6,7 @@
 mod common;
 
 use common::store_parity::{run, Spec};
-use da_core::pivot_presets::{answer, route_of};
+use lotscope_core::pivot_presets::{answer, route_of};
 
 #[test]
 fn presets_match_the_baked_answers() {

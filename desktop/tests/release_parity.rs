@@ -13,8 +13,8 @@
 
 mod common;
 
-use da_core::access::Gate;
-use da_core::release_place::{handle, join_for, py_oserror, py_path_for, route_of, settings_answer, Mover, Route};
+use lotscope_core::access::Gate;
+use lotscope_core::release_place::{handle, join_for, py_oserror, py_path_for, route_of, settings_answer, Mover, Route};
 use serde_json::{json, Map, Value};
 use std::path::Path;
 
@@ -117,7 +117,7 @@ fn answer(conf: &Value, st: &Value, root: &str, mover: &Mover, source: &str) -> 
     let (login, pc) = (st["who"][0].as_str().unwrap(), st["who"][1].as_str().unwrap());
     c["who"]["login"] = json!(login);
     c["who"]["pc"] = json!(pc);
-    c["who"]["key"] = json!(da_core::bundle::terminal_key(login, pc));
+    c["who"]["key"] = json!(lotscope_core::bundle::terminal_key(login, pc));
     let me = || Gate::default().me(&c);
     if route == Route::Settings {
         return Some((200, settings_answer(source, &me(), c["place"]["shareDir"].as_str().unwrap_or(""))));
@@ -173,7 +173,7 @@ fn listing(root: &Path) -> Map<String, Value> {
             } else {
                 let mt = lm.modified().unwrap().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
                 // 権限の無いファイル（root でない利用者。CI）は中身を比べず印にする（oracle の listing と同じ）
-                let sha = std::fs::read(&p).map(|d| da_core::bundle::sha1_hex(&d)).unwrap_or_else(|_| "<読めない>".into());
+                let sha = std::fs::read(&p).map(|d| lotscope_core::bundle::sha1_hex(&d)).unwrap_or_else(|_| "<読めない>".into());
                 let mut f = json!({"type": "file", "size": lm.len(), "mtimeNs": mt.to_string(), "sha1": sha});
                 if let Some(m) = mode_of(&lm) {
                     f["mode"] = json!(m);
@@ -194,7 +194,7 @@ fn joined_paths_match_the_baked_answers() {
     let oracle = bk.table_oracle();
     let mut bad = vec![];
     for (n, c) in oracle["joins"].as_array().unwrap().iter().enumerate() {
-        let up = da_core::pyfmt::strip(c["parent"].as_str().unwrap()).trim_matches('"').to_string();
+        let up = lotscope_core::pyfmt::strip(c["parent"].as_str().unwrap()).trim_matches('"').to_string();
         let name = c["name"].as_str().unwrap();
         let key = format!("join #{n:02}");
         let w = bk.want(&key);

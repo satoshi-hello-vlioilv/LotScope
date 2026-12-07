@@ -8,8 +8,8 @@
 mod common;
 
 use common::store_parity::{run, Spec};
-use da_core::access;
-use da_core::formats_write::{answer, route_of};
+use lotscope_core::access;
+use lotscope_core::formats_write::{answer, route_of};
 use serde_json::json;
 
 #[test]

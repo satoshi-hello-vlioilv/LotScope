@@ -5,8 +5,8 @@
 
 mod common;
 
-use da_core::bundle::{Builder, Env};
-use da_core::lot::Lot;
+use lotscope_core::bundle::{Builder, Env};
+use lotscope_core::lot::Lot;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
@@ -59,8 +59,10 @@ fn at<'a>(v: &'a Value, path: &str) -> &'a Value {
 /// 表の値（@share・@big:）と窓の値が同じか
 fn same(want: &Value, got: &Value, share: &str) -> bool {
     match want {
-        Value::String(w) if w == "@share" => da_core::bundle::py_path(got.as_str().unwrap_or("")) == da_core::bundle::py_path(share),
-        Value::String(w) if w.starts_with("@big:") => da_core::worksum::py_str(got) == w["@big:".len()..],
+        Value::String(w) if w == "@share" => {
+            lotscope_core::bundle::py_path(got.as_str().unwrap_or("")) == lotscope_core::bundle::py_path(share)
+        }
+        Value::String(w) if w.starts_with("@big:") => lotscope_core::worksum::py_str(got) == w["@big:".len()..],
         Value::Number(_) => got.as_f64() == want.as_f64() && got.is_i64() == want.is_i64(),
         _ => common::diff(want, got, "").is_none(),
     }
@@ -124,7 +126,7 @@ fn check(c: &Value, root: &Path) -> Vec<String> {
             bad.push(format!("{name}: 名乗りと置き場を組まない: {}", v["access"]));
         }
         // 答えに NaN の印が残らない（前の版の答えと同じく null）
-        if da_core::held::has_nonfinite(v) {
+        if lotscope_core::held::has_nonfinite(v) {
             bad.push(format!("{name}: 答えに NaN・Infinity が残った"));
         }
         for (k, w) in want["values"].as_object().into_iter().flatten() {

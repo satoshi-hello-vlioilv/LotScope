@@ -5,8 +5,8 @@
 mod common;
 
 use chrono::NaiveDate;
-use da_core::formula::Tables;
-use da_core::lotlist::{query, slicer, slicer_combos, Args, Opts};
+use lotscope_core::formula::Tables;
+use lotscope_core::lotlist::{query, slicer, slicer_combos, Args, Opts};
 use serde_json::Value;
 use std::sync::Arc;
 

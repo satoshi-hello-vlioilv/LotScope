@@ -4,7 +4,7 @@
 //! 表を読むだけで突き合わせる（版 3.119.0 から表は凍った答え。作り直す道具は消した）。
 //! 答え（数・字・空）と、その字（String(値)）と、読めない式の理由が全部合えば通る（壊れた正規表現の理由の後半は仕組みの言葉なので前半だけ）。
 
-use da_core::formula::{check, js_num_text, text_of, Formula, Tables, V};
+use lotscope_core::formula::{check, js_num_text, text_of, Formula, Tables, V};
 use serde_json::Value;
 
 const CASES: &str = include_str!("../../program/tests/fixtures/formula_cases.json");

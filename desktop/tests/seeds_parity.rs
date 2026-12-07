@@ -3,7 +3,7 @@
 //! （採点の係が再現した、前の版で記録が seed ごとに 2 行・中身の版が空の書き込みで上がった形）。
 mod common;
 
-use da_core::seeds;
+use lotscope_core::seeds;
 use serde_json::{json, Value};
 use std::path::Path;
 use std::time::Duration;
@@ -71,7 +71,7 @@ fn contents_once(share: &Path, tag: &str) {
     }
     assert_eq!(rows(share, "access_permissions").iter().filter(|r| r["ログインID"] == seeds::FIRST_DEVELOPER).count(), 1, "{tag}");
     assert_eq!(rows(share, "conversions").iter().filter(|r| r["名前"] == seeds::KAMA_TABLE).count(), 1, "{tag}");
-    assert!(!share.join(da_core::master_store::LOCK_FILENAME).exists(), "{tag}: 錠が残った");
+    assert!(!share.join(lotscope_core::master_store::LOCK_FILENAME).exists(), "{tag}: 錠が残った");
 }
 
 /// 新しい版どうし: 記録は seed ごとに 1 行・中身の版は空の書き込みで上がらない
@@ -122,15 +122,16 @@ fn two_windows_reading_the_record_together_apply_once() {
 }
 
 /// 配った設定 cfg の Lot（作業場所 work・共有 share。版 3.110.0 の作った後の直し）
-fn lot_at(work: &Path, share: &Path, cfg: &str) -> da_core::lot::Lot {
+fn lot_at(work: &Path, share: &Path, cfg: &str) -> lotscope_core::lot::Lot {
     for d in [work.join("local"), work.join("base").join("data"), share.to_path_buf()] {
         std::fs::create_dir_all(d).unwrap();
     }
     let c = work.join("config.json");
     std::fs::write(&c, cfg.replace("@SHARE", &json!(share.to_string_lossy()).to_string())).unwrap();
-    let env = da_core::bundle::Env { base: work.join("base"), program: common::program(), local: work.join("local"), config: c, now: None };
-    let lot = da_core::lot::Lot::new(work.join("local").join("db_cache"));
-    lot.set_bundle(da_core::bundle::Builder::new(env));
+    let env =
+        lotscope_core::bundle::Env { base: work.join("base"), program: common::program(), local: work.join("local"), config: c, now: None };
+    let lot = lotscope_core::lot::Lot::new(work.join("local").join("db_cache"));
+    lot.set_bundle(lotscope_core::bundle::Builder::new(env));
     lot
 }
 

@@ -1,7 +1,7 @@
 //! 版 3.114.0 の作った後の採点の再現（採点者の scratchpad/g3114/zz_probe_repro.rs）を、直した形で落ちる試験にした:
 //! 止まる共有の 1 行の後ろの行も答える（places・using は wait_all でまとめて待つ）・止まる共有が上限を塞いでもローカルの「参照…」は待たされない。
 
-use da_core::probe::Probes;
+use lotscope_core::probe::Probes;
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 

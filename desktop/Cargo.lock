@@ -665,29 +665,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "defect-analyzer-desktop"
-version = "3.147.0"
-dependencies = [
- "chrono",
- "defect-analyzer-desktop",
- "fancy-regex",
- "getrandom 0.3.4",
- "native-tls",
- "regex",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2",
- "tauri",
- "tauri-build",
- "tauri-plugin-opener",
- "tauri-plugin-single-instance",
- "unicode-normalization",
- "windows",
- "zip",
-]
-
-[[package]]
 name = "defmt"
 version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2081,6 +2058,29 @@ name = "log"
 version = "0.4.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f9f8bd3e56ce4dfc153cf470fffbfa98c7620958b312ca5c3a4b8d5181fd13c6"
+
+[[package]]
+name = "lotscope-desktop"
+version = "3.147.0"
+dependencies = [
+ "chrono",
+ "fancy-regex",
+ "getrandom 0.3.4",
+ "lotscope-desktop",
+ "native-tls",
+ "regex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-opener",
+ "tauri-plugin-single-instance",
+ "unicode-normalization",
+ "windows",
+ "zip",
+]
 
 [[package]]
 name = "markup5ever"

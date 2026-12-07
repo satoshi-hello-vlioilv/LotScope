@@ -28,10 +28,10 @@ fn conversion_tables_match_the_baked_answers() {
             let (file, lock) = (rs.join("share").join("master.lock.json"), lock.to_string());
             Arc::new(move || std::fs::write(&file, &lock).unwrap()) as Arc<dyn Fn() + Send + Sync>
         });
-        da_core::conversions_write::set_between_writes(hook);
+        lotscope_core::conversions_write::set_between_writes(hook);
         let (s, d) = lp::walk(&mut bk, sc, &lot, &mut bad, &Value::clone, &lp::norm, |_, _| {});
         (steps, delegated) = (steps + s, delegated + d);
-        da_core::conversions_write::set_between_writes(None);
+        lotscope_core::conversions_write::set_between_writes(None);
         let fr = lp::files(&rs, &["conversions.json", "conversion_defaults.json"], lp::norm);
         // 書き込みの間に置く錠（between。焼いた側にも同じ錠が残る）は窓が残した物ではない
         let between = sc["between"].is_string();

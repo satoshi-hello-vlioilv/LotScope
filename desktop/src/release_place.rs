@@ -1092,7 +1092,7 @@ mod tests {
 
     #[test]
     fn names() {
-        for ok in ["Defect-Analyzer", "配布 2026", "TPA.releases", "COM0", "LPT10", "CONSOLE"] {
+        for ok in ["Lot-Scope", "配布 2026", "TPA.releases", "COM0", "LPT10", "CONSOLE"] {
             assert_eq!(check_name(&format!("  {ok} ")).as_deref(), Ok(ok));
         }
         for bad in ["", "a/b", "a\\b", "a:b", "a*", "a?", "a\"", "a<", "a|", "end.", "CON", "com1.txt", "\u{1}"] {

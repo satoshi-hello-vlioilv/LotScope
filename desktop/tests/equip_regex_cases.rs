@@ -2,8 +2,8 @@
 //! 事例の表 program/tests/fixtures/equip_regex_cases.json（前の版の道具が仕様と前の版の読み〈Python の re〉から作った凍った答え）と
 //! 同じか。表を読むだけなので Windows の CI でも流れる。
 
-use da_core::equip_regex::{check, why_of, Verdict};
-use da_core::pivot::rules_match;
+use lotscope_core::equip_regex::{check, why_of, Verdict};
+use lotscope_core::pivot::rules_match;
 use serde_json::{json, Value};
 
 #[test]

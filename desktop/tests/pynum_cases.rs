@@ -4,7 +4,7 @@
 //! str.isspace の全部の字を前後に付けた事例（int()・float() は U+001C〜U+001F を空白に読まない）・4,300 桁の上限。
 //! 作った後の採点から: 誤りの文（int_err・float_err）を全部の事例で 1 字まで（印字できない字の repr の逃がし）。
 
-use da_core::{pyfmt, worksum};
+use lotscope_core::{pyfmt, worksum};
 use serde_json::Value;
 
 #[test]

@@ -2,7 +2,7 @@
 //! OS の決まりから書いた答え（want）と、版 3.113.0 の前の版の答え（py）を並べる。種類（browse・dir・name）× OS（posix・nt）。POSIX と Windows の両方の決まりを 1 つの PC で突き合わせ、
 //! GetFullPathNameW で整える事例（win32）は Windows でだけ流す（Windows の CI）。
 
-use da_core::path_gate::{apply, gate, Env, Kind, Passwd};
+use lotscope_core::path_gate::{apply, gate, Env, Kind, Passwd};
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -45,17 +45,17 @@ fn messages_are_the_gates() {
     let t = table();
     let m = &t["messages"];
     for (k, v) in [
-        ("E_CTRL", da_core::path_gate::E_CTRL),
-        ("E_DEVICE", da_core::path_gate::E_DEVICE),
-        ("E_DEVICE_TRIM", da_core::path_gate::E_DEVICE_TRIM),
-        ("E_DRIVE_REL", da_core::path_gate::E_DRIVE_REL),
-        ("E_LONG_POSIX", da_core::path_gate::E_LONG_POSIX),
-        ("E_LONG_NT", da_core::path_gate::E_LONG_NT),
-        ("E_PATH_POSIX", da_core::path_gate::E_PATH_POSIX),
-        ("E_URL_BRACKET", da_core::path_gate::E_URL_BRACKET),
-        ("E_URL_HOST", da_core::path_gate::E_URL_HOST),
-        ("E_FULL", da_core::path_gate::E_FULL),
-        ("E_REL_TRIM", da_core::path_gate::E_REL_TRIM),
+        ("E_CTRL", lotscope_core::path_gate::E_CTRL),
+        ("E_DEVICE", lotscope_core::path_gate::E_DEVICE),
+        ("E_DEVICE_TRIM", lotscope_core::path_gate::E_DEVICE_TRIM),
+        ("E_DRIVE_REL", lotscope_core::path_gate::E_DRIVE_REL),
+        ("E_LONG_POSIX", lotscope_core::path_gate::E_LONG_POSIX),
+        ("E_LONG_NT", lotscope_core::path_gate::E_LONG_NT),
+        ("E_PATH_POSIX", lotscope_core::path_gate::E_PATH_POSIX),
+        ("E_URL_BRACKET", lotscope_core::path_gate::E_URL_BRACKET),
+        ("E_URL_HOST", lotscope_core::path_gate::E_URL_HOST),
+        ("E_FULL", lotscope_core::path_gate::E_FULL),
+        ("E_REL_TRIM", lotscope_core::path_gate::E_REL_TRIM),
     ] {
         assert_eq!(m[k].as_str(), Some(v), "{k}");
     }
@@ -120,12 +120,14 @@ fn apply_answers_like_the_routes() {
 /// want が os の事例（Microsoft の文書が決めていない形）の正しい答え: Windows の GetFullPathNameW そのもの（門の前段〈前後の空白と引用符・
 /// 装置の道〉と「参照…」の整え〈tidy〉だけを足す）。Windows でだけ呼ぶ
 fn os_answer(kind: Kind, text: &str) -> String {
-    let pre = da_core::path_gate::device(da_core::pyfmt::strip(&da_core::lists::unquote_path(text)).trim_matches('\''), true).unwrap();
-    let full = |p: &str| da_core::path_gate::full_path_name(p).expect("GetFullPathNameW");
+    let pre =
+        lotscope_core::path_gate::device(lotscope_core::pyfmt::strip(&lotscope_core::lists::unquote_path(text)).trim_matches('\''), true)
+            .unwrap();
+    let full = |p: &str| lotscope_core::path_gate::full_path_name(p).expect("GetFullPathNameW");
     match kind {
         Kind::Browse => {
-            let t = da_core::folder_browse::tidy_for(&pre, true);
-            da_core::folder_browse::tidy_for(&full(&t), true)
+            let t = lotscope_core::folder_browse::tidy_for(&pre, true);
+            lotscope_core::folder_browse::tidy_for(&full(&t), true)
         }
         _ => full(&pre),
     }

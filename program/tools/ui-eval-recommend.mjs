@@ -24,7 +24,7 @@ const update = (over = {}) => ({ state: "ready", ready: "3.13.0", direction: "up
   distributed: { version: "3.13.0", previous: "3.12.0", setAt: "2026-10-15T09:05:00", setBy: "user", recommended }, ...over });
 const release = (rec) => ({
   reachable: true, found: BOX, adjusted: false, folder: BOX, appFolder: BOX, problems: [],
-  distributed: { schema: 1, app_id: "defect-analyzer", version: "3.13.0", entry: "LotScope.exe", setAt: "2026-10-15T09:05:00", setBy: "user", previous: "3.12.0", ...(rec ? { recommended: rec } : {}) },
+  distributed: { schema: 1, app_id: "local.transferpitchanalyzer.desktop", version: "3.13.0", entry: "LotScope.exe", setAt: "2026-10-15T09:05:00", setBy: "user", previous: "3.12.0", ...(rec ? { recommended: rec } : {}) },
   versions: ["3.13.0", "3.12.0"].map((v) => ({ version: v, placedAt: "2026-10-08T12:30:00", placedPc: "PC-01", placedBy: "user", source: "desktop-windows", bytes: 6816621 })),
   entry: { exists: true, path: `${BOX}\\LotScope.exe` }, me: { canRelease: true, role: "開発者", current: "3.12.0" },
 });

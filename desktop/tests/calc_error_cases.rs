@@ -8,7 +8,7 @@ fn calc_errors_like_the_table() {
     let t: Value = serde_json::from_str(include_str!("../../program/tests/fixtures/calc_error_cases.json")).unwrap();
     let mut bad = vec![];
     for c in t["cases"].as_array().unwrap() {
-        let got = da_core::calc::error_message(c["type"].as_str().unwrap(), c["str"].as_str().unwrap());
+        let got = lotscope_core::calc::error_message(c["type"].as_str().unwrap(), c["str"].as_str().unwrap());
         if got != c["want"].as_str().unwrap() {
             bad.push(format!("{}: 表 {} / 窓 {got}", c["why"], c["want"]));
         }

@@ -2,9 +2,9 @@
 mod common;
 
 use common::store_parity::{run, Spec};
-use da_core::access;
-use da_core::equip_write::{handle, route_of};
-use da_core::master_rows::{rows_delete, rows_route_of};
+use lotscope_core::access;
+use lotscope_core::equip_write::{handle, route_of};
+use lotscope_core::master_rows::{rows_delete, rows_route_of};
 use serde_json::json;
 
 #[test]

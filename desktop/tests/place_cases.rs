@@ -9,8 +9,8 @@
 #[path = "common/python.rs"]
 mod python;
 
-use da_core::master_store::{Config, Store, SHARED_ALWAYS};
-use da_core::{access, builder, folder_browse, master_place, release_place};
+use lotscope_core::master_store::{Config, Store, SHARED_ALWAYS};
+use lotscope_core::{access, builder, folder_browse, master_place, release_place};
 use serde_json::{json, Map, Value};
 use std::path::PathBuf;
 
@@ -226,7 +226,7 @@ fn tree_bytes(folder: &std::path::Path) -> Map<String, Value> {
                 walk(&p, root, out);
             } else {
                 let rel = p.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/");
-                out.insert(rel, json!(da_core::bundle::sha1_hex(&std::fs::read(&p).unwrap())));
+                out.insert(rel, json!(lotscope_core::bundle::sha1_hex(&std::fs::read(&p).unwrap())));
             }
         }
     }
@@ -306,7 +306,7 @@ fn a_save_while_a_slow_move_holds_the_lock_is_not_lost() {
                 let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
                 while std::time::Instant::now() < end {
                     let r = b.write(&master, |rows, _| {
-                        let rid = da_core::master_store::next_id(rows);
+                        let rid = lotscope_core::master_store::next_id(rows);
                         rows.push(json!({"id": rid, "ログインID": "race", "PC名": "", "権限区分": "一般ユーザー", "有効": "有", "rev": 1}));
                         Ok(rid)
                     });
@@ -412,7 +412,7 @@ fn a_failed_remember_rolls_back_and_the_retry_copies_the_share() {
     let b = store(&d, "pcB", Some(&share), 20.0);
     let rid = b
         .write("roll_master", |rows, _| {
-            let id = da_core::master_store::next_id(rows);
+            let id = lotscope_core::master_store::next_id(rows);
             rows.push(json!({"id": id, "設備": "TLV", "ロール名": "やり直しの前の保存", "rev": 1}));
             Ok(id)
         })

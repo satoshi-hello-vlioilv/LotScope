@@ -1,7 +1,7 @@
 //! 起動の初期値の事例の表（program/tests/fixtures/seeds_cases.json。人が仕様から書いた答え）を窓の src/seeds.rs で確かめる（版 3.110.0）。
 mod common;
 
-use da_core::seeds;
+use lotscope_core::seeds;
 use serde_json::{json, Value};
 use std::time::Duration;
 

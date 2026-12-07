@@ -1,7 +1,7 @@
 //! 一覧の見方（版 3.129.0）: 人が仕様から書いた事例の表 program/tests/fixtures/view_preset_cases.json と、窓の desktop/src/view_presets.rs の
 //! 当てる前の差・当てた後の表示列（plan）・中身の確かめ（clean_body）・前の版の共有の書式と初期設定からの移し方（from_format・format_parts・list）を突き合わせる
-use da_core::preset_rows::Who;
-use da_core::view_presets::{clean_body, format_parts, from_format, list, plan};
+use lotscope_core::preset_rows::Who;
+use lotscope_core::view_presets::{clean_body, format_parts, from_format, list, plan};
 use serde_json::{json, Map, Value};
 
 fn table() -> Value {

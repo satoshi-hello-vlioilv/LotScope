@@ -6,8 +6,8 @@
 //!
 //! 書く道の組（権限・勤務体系・設備・ロール）はみな同じ判定を使う。
 
-use da_core::master_rows::unreadable;
-use da_core::worksum::py_str;
+use lotscope_core::master_rows::unreadable;
+use lotscope_core::worksum::py_str;
 use serde_json::Value;
 
 #[test]

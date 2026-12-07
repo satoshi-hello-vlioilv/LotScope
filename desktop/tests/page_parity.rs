@@ -5,8 +5,8 @@
 
 mod common;
 
-use da_core::bundle::{Builder, Env};
-use da_core::lot::Lot;
+use lotscope_core::bundle::{Builder, Env};
+use lotscope_core::lot::Lot;
 use serde_json::Value;
 use std::path::PathBuf;
 
@@ -60,9 +60,9 @@ fn page_and_first_reads_match_the_baked_answers() {
     let (mut same, mut delegated, mut refused) = (std::collections::BTreeMap::<&str, usize>::new(), 0, 0);
     for sc in o["scenarios"].as_array().unwrap() {
         let name = sc["name"].as_str().unwrap();
-        // 配った設定のファイル（GET /api/settings の config_file）: 焼いた場面と同じく TRANSFER_APP_CONFIG で指す（版 3.89.0）
+        // 配った設定のファイル（GET /api/settings の config_file）: 焼いた場面と同じく LOTSCOPE_CONFIG で指す（版 3.89.0）
         let mut vars = sc["vars"].as_object().unwrap().clone();
-        vars.insert("TRANSFER_APP_CONFIG".into(), sc["env"]["config"].clone());
+        vars.insert("LOTSCOPE_CONFIG".into(), sc["env"]["config"].clone());
         let saved: Vec<(String, Option<String>)> = vars.keys().map(|k| (k.clone(), std::env::var(k).ok())).collect();
         for (k, v) in &vars {
             // SAFETY: この試験の糸だけが環境を変える（ほかの試験はこの名前を読まない）

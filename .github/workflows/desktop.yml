@@ -209,7 +209,7 @@ jobs:
       - name: exe の名前
         run: '"EXE=" + (Get-Content program/app/brand.json -Raw -Encoding utf8 | ConvertFrom-Json).exe | Out-File -Append -Encoding utf8 $env:GITHUB_ENV'
       # 版 3.118.3（作った後の採点の割れ 2）: 配る exe に遅くする口（desktop/src/slow.rs。feature testing の下だけ）が入っていない。
-      # exe の中に口の印の字が無いことと、組んだ記録の da_core・LotScope の features に testing が無いことを見る（あれば落とす）
+      # exe の中に口の印の字が無いことと、組んだ記録の lotscope_core・LotScope の features に testing が無いことを見る（あれば落とす）
       - name: 配る exe に遅くする口が無い
         run: |
           python program\tools\slow-hook-check.py --exe "desktop\target\release\$env:EXE" --build-json "$env:RUNNER_TEMP\build.json"
@@ -219,8 +219,8 @@ jobs:
         run: |
           python program\tests\lotlist_fixture.py "$env:RUNNER_TEMP\q.sqlite3" 3000
           python program\tests\selftest_config.py "$env:RUNNER_TEMP\q.sqlite3" "$env:RUNNER_TEMP\appsettings.json"
-          $env:TRANSFER_APP_CONFIG = "$env:RUNNER_TEMP\appsettings.json"
-          $env:TRANSFER_LOCAL_ROOT = "$env:RUNNER_TEMP\root"
+          $env:LOTSCOPE_CONFIG = "$env:RUNNER_TEMP\appsettings.json"
+          $env:LOTSCOPE_LOCAL_ROOT = "$env:RUNNER_TEMP\root"
           $env:TPA_SELFTEST = "$env:RUNNER_TEMP\selftest.json"
           # 版 3.118.0（段 ④。採点の first_fixes 9）: 窓を起こすときだけ PATH から Python を外し、TPA_PYTHON を無い道にする（道具の Python は残す）
           $keepPath = $env:PATH
@@ -237,15 +237,15 @@ jobs:
           Wait-Process -Name ([IO.Path]::GetFileNameWithoutExtension($env:EXE)) -Timeout 30 -ErrorAction SilentlyContinue
           $env:PATH = $keepPath
           Remove-Item env:TPA_PYTHON
-          Get-ChildItem "$env:TRANSFER_LOCAL_ROOT\logs" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "--- $($_.Name)"; Get-Content $_.FullName -Tail 25 -Encoding utf8 }
+          Get-ChildItem "$env:LOTSCOPE_LOCAL_ROOT\logs" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "--- $($_.Name)"; Get-Content $_.FullName -Tail 25 -Encoding utf8 }
           # 起動の時間（版 3.86.0）: 画面を開いた時刻（OPEN ms）。版 3.118.0 から中身の準備（READY）は無い
-          Get-ChildItem "$env:TRANSFER_LOCAL_ROOT\logs\desktop.log" -ErrorAction SilentlyContinue | Select-String -Pattern "START program|OPEN |READY |BACKEND " | ForEach-Object { Write-Host "TIMING $($_.Line)" }
+          Get-ChildItem "$env:LOTSCOPE_LOCAL_ROOT\logs\desktop.log" -ErrorAction SilentlyContinue | Select-String -Pattern "START program|OPEN |READY |BACKEND " | ForEach-Object { Write-Host "TIMING $($_.Line)" }
           # Python が 1 度も起きていない（版 3.118.0。採点の割れ 3）: 窓を閉じた記録の python_attempts が 0・sidecar_stderr.log が無い・
           # 走っている間に新しい Python のプロセスが無い
-          $ex = @(Get-ChildItem "$env:TRANSFER_LOCAL_ROOT\logs\desktop.log" -ErrorAction SilentlyContinue | Select-String -Pattern "python_attempts=")
+          $ex = @(Get-ChildItem "$env:LOTSCOPE_LOCAL_ROOT\logs\desktop.log" -ErrorAction SilentlyContinue | Select-String -Pattern "python_attempts=")
           $bad = @($ex | Where-Object { $_.Line -notmatch "python_attempts=0" })
           if (-not $ex) { Write-Host "窓を閉じた記録（python_attempts）がありません"; exit 4 }
-          if ($bad -or (Test-Path "$env:TRANSFER_LOCAL_ROOT\logs\sidecar_stderr.log") -or $started) {
+          if ($bad -or (Test-Path "$env:LOTSCOPE_LOCAL_ROOT\logs\sidecar_stderr.log") -or $started) {
             Write-Host "Python を起こそうとしました（段 ④ の窓は起こさない）: $($bad.Line) $($started -join ' / ')"; exit 4
           }
           if (-not (Test-Path $env:TPA_SELFTEST)) { Write-Host "結果のファイルがありません"; exit 2 }

@@ -4,7 +4,7 @@
 #[path = "common/python.rs"]
 mod python;
 
-use da_core::sysproxy::{self, Choice, Reg, RegVal, System};
+use lotscope_core::sysproxy::{self, Choice, Reg, RegVal, System};
 use serde_json::{json, Value};
 
 fn cases() -> Value {
@@ -135,7 +135,7 @@ fn the_real_registry_reads_like_windows_python() {
          env = u.getproxies_environment()\n\
          pac = '' if (env or reg is None) else ({note:?} if (not (reg.get('ProxyEnable') or 0) and str(reg.get('AutoConfigURL') or '').strip()) else '')\n\
          print(json.dumps({{'proxies': [[k, v] for k, v in u.getproxies().items()], 'bypass': {{h: bool(u.proxy_bypass(h)) for h in hosts}}, 'pac': pac}}))",
-        note = da_core::sysproxy::PAC_NOTE
+        note = lotscope_core::sysproxy::PAC_NOTE
     );
     let py = python::name();
     let out = std::process::Command::new(&py).arg("-c").arg(&script).output().expect("Windows の Python を起こせません");
@@ -158,12 +158,12 @@ fn the_real_registry_reads_like_windows_python() {
     }
     // PAC の一言: Windows の Python で流す台本の一言（winreg）と窓の pac_note が同じ。pac の形では一言が出る（ProxyEnable 0・AutoConfigURL あり）、
     // 1 の形では出ない（ProxyEnable 1）
-    let note = da_core::sysproxy::pac_note(&sys);
+    let note = lotscope_core::sysproxy::pac_note(&sys);
     println!("PAC の一言 期待（Windows の Python）「{}」/ 来た（窓）「{note}」", want["pac"]);
     if json!(note) != want["pac"] {
         bad.push(format!("PAC の一言: 期待（Windows の Python）「{}」/ 来た（窓）「{note}」", want["pac"]));
     }
-    let expect_note = if mode == "pac" { da_core::sysproxy::PAC_NOTE } else { "" };
+    let expect_note = if mode == "pac" { lotscope_core::sysproxy::PAC_NOTE } else { "" };
     if want["pac"] != json!(expect_note) {
         bad.push(format!("PAC の一言が段の書いた設定と違う（Windows の Python「{}」/ 段の設定なら「{expect_note}」）", want["pac"]));
     }

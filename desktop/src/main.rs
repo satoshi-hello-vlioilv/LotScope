@@ -3,7 +3,7 @@
 //! 役割の分け方（得意な分野ごと）:
 //!   - Rust（この exe）: 窓・起動と終了・1つだけ起動・静的ファイル・画面と API（計算・LotDsp・マスタ・権限）・外のリンク
 //!   - 中身の係: 段 ④（版 3.118.0）から起こさず、段 ⑤（版 3.119.0）で係とそのファイルを消した。program/sidecar.py は
-//!     版 3.117.x までの窓が取り込みの確かめで見る 1 行の印だけ（da_core::update::is_dist の説明）
+//!     版 3.117.x までの窓が取り込みの確かめで見る 1 行の印だけ（lotscope_core::update::is_dist の説明）
 //!   - 画面（WebView2）: program/app の HTML/JS/CSS。問い合わせは自前の仕組み（tpa）で Rust が受ける
 //!
 //! ポートを開かないので、プロキシ・ポートの取り合い・古いサーバーの残り・ハートビートによる推し量りが無い。
@@ -18,10 +18,10 @@ mod router;
 mod updater;
 
 use brand::brand;
-use da_core::install;
-use da_core::lot::Lot;
-use da_core::shell::{json_reply, Reply};
-use da_core::update::{self, Paths};
+use lotscope_core::install;
+use lotscope_core::lot::Lot;
+use lotscope_core::shell::{json_reply, Reply};
+use lotscope_core::update::{self, Paths};
 use router::{error_reply, Guard, Native, Router};
 use serde_json::json;
 use std::io::Write;
@@ -177,9 +177,9 @@ fn window_reads(req: &router::Req, info: &serde_json::Value) -> Option<Reply> {
         ("GET", "/__desktop/info") => {
             let mut v = info.clone();
             v["backend"] = serde_json::Value::Null;
-            v["python_state"] = json!(da_core::presence::PythonNow::absent().state);
+            v["python_state"] = json!(lotscope_core::presence::PythonNow::absent().state);
             // 窓が答えなかった問い合わせの形と回数（版 3.118.1。読むだけの自己診断の口: selftest.js の「窓が答えない道が無い」が読む）
-            v["unanswered"] = da_core::delegate::unanswered_map();
+            v["unanswered"] = lotscope_core::delegate::unanswered_map();
             Some(json_reply(&v))
         }
         _ => None,
@@ -214,7 +214,7 @@ fn native(app: AppHandle, info: serde_json::Value, lot: Arc<Lot>, upd: Arc<Updat
                 let v: serde_json::Value = serde_json::from_slice(req.body).unwrap_or_default();
                 Some(json_reply(&Updater::probe(v["value"].as_str().unwrap_or(""))))
             }
-            // ショートカット（da_core::install・lnk.rs）
+            // ショートカット（lotscope_core::install・lnk.rs）
             ("GET", "/__desktop/install") => {
                 Some(json_reply(&install::status(&upd.paths, &lnk::places(), &lnk::OsLinks, &names(), upd.installed)))
             }
@@ -222,11 +222,11 @@ fn native(app: AppHandle, info: serde_json::Value, lot: Arc<Lot>, upd: Arc<Updat
                 Some(reply_of(install::make(&upd.paths, &lnk::places(), &lnk::OsLinks, &names()).map_err(|e| (400, e))))
             }
             ("POST", "/__desktop/shortcut/decline") => Some(reply_of(install::decline(&upd.paths).map_err(|e| (500, e)))),
-            // 配布の画面（da_core::distribute・updater.rs）。置き場とだれが置いてよいかは窓が読む（版 3.95.0。Lot::update_settings。
+            // 配布の画面（lotscope_core::distribute・updater.rs）。置き場とだれが置いてよいかは窓が読む（版 3.95.0。Lot::update_settings。
             // 版 3.112.0 から窓だけで決める）
             // cached=1: 覚えた答え（裏の確認・前に開いたときにたどった物）をすぐ返す。画面はそのあと cached なしで確かめ直す
             ("GET", "/__desktop/release") => {
-                let cached = da_core::lotlist::parse_query(req.query).iter().any(|(k, v)| k == "cached" && v == "1");
+                let cached = lotscope_core::lotlist::parse_query(req.query).iter().any(|(k, v)| k == "cached" && v == "1");
                 Some(match update_settings(&lot) {
                     Ok(s) => json_reply(&upd.release_view(&s, cached)),
                     Err(e) => Reply { status: 503, ..json_reply(&json!({"error": e})) },
@@ -234,8 +234,11 @@ fn native(app: AppHandle, info: serde_json::Value, lot: Arc<Lot>, upd: Arc<Updat
             }
             ("GET", "/__desktop/release/progress") => Some(json_reply(&upd.place_progress())),
             ("POST", "/__desktop/release/place") => {
-                let name =
-                    da_core::lotlist::parse_query(req.query).into_iter().find(|(k, _)| k == "name").map(|(_, v)| v).unwrap_or_default();
+                let name = lotscope_core::lotlist::parse_query(req.query)
+                    .into_iter()
+                    .find(|(k, _)| k == "name")
+                    .map(|(_, v)| v)
+                    .unwrap_or_default();
                 Some(reply_of(update_settings(&lot).map_err(|e| (503, e)).and_then(|s| upd.place(&s, &name, req.body)).map(|r| {
                     upd.wake();
                     json!({"version": r["version"], "bytes": r["bytes"]})
@@ -321,8 +324,8 @@ fn native(app: AppHandle, info: serde_json::Value, lot: Arc<Lot>, upd: Arc<Updat
 /// 開発用サーバーの振り分け shell::dev_route と突き合わせる）: 窓の絵・版と更新履歴・生きているか・心拍・画面・LotDsp の調べる道具・
 /// 権限の読む 2 本・データ元の並び・窓の書く道と読む道。wake は更新の係を起こす（参照先の更新の置き場を書いた後）
 fn lot_answer(req: &router::Req, lot: &Lot, program: &std::path::Path, wake: &dyn Fn()) -> Option<Reply> {
-    let ctx = da_core::shell::Ctx { program, log: &log };
-    let r = da_core::shell::answer(lot, req, &ctx)?;
+    let ctx = lotscope_core::shell::Ctx { program, log: &log };
+    let r = lotscope_core::shell::answer(lot, req, &ctx)?;
     // 参照先の更新の置き場を窓が書いた（版 3.89.0）: すぐ確かめる
     if req.method == "PUT" && r.status == 200 && req.path.starts_with("/api/settings/update.") {
         wake();
@@ -536,21 +539,21 @@ fn start(app: AppHandle, slot: Arc<OnceLock<AppRouter>>, splash: Arc<Splash>) {
     // 窓の準備（版 3.111.0。src/boot.rs）: 入れ替えた直後の版を、窓が読む物だけで確かめる（数 ms）。
     // 入れ替えた直後の印が残っている（前の起動が確かめる前に閉じた）起動も同じ。通らなければ画面を開く前に控えへ戻して開き直す
     let applied = installed && paths.applied().exists();
-    let window = da_core::boot::window_ready(&program, &brand().app_id);
+    let window = lotscope_core::boot::window_ready(&program, &brand().app_id);
     if let Err(b) = &window {
         log(&format!("BOOT 窓の準備が通りません: {b}"));
     }
-    let plan = da_core::boot::decide(&da_core::boot::Facts {
+    let plan = lotscope_core::boot::decide(&lotscope_core::boot::Facts {
         installed,
         applied,
         window_ok: window.is_ok(),
-        page: da_core::boot::Page::NotOpened,
-        python: da_core::boot::Python::Missing,
+        page: lotscope_core::boot::Page::NotOpened,
+        python: lotscope_core::boot::Python::Missing,
     });
     if applied || window.is_err() {
         log(&format!("BOOT installed={installed} applied={applied} → {}", plan.iter().map(|a| a.name()).collect::<Vec<_>>().join(",")));
     }
-    if plan.contains(&da_core::boot::Act::Revert) {
+    if plan.contains(&lotscope_core::boot::Act::Revert) {
         let why = window.as_ref().err().map(|b| b.detail.clone()).unwrap_or_default();
         if let Some(back) = update::revert(&paths, &why) {
             log(&format!("UPDATE 版 {} は窓が開けないので {} に戻しました: {why}", back.from, back.to));
@@ -570,16 +573,16 @@ fn start(app: AppHandle, slot: Arc<OnceLock<AppRouter>>, splash: Arc<Splash>) {
     let t0 = Instant::now();
 
     let info = json!({
-        "shell": "tauri", "app_id": brand().app_id, "shell_version": env!("CARGO_PKG_VERSION"), "commit": env!("TPA_BUILD_COMMIT"), "protocol": da_core::shell::PROTOCOL,
-        "serves": da_core::shell::SERVES, "program": program, "python": py_text, "local_root": locate::local_root(),
+        "shell": "tauri", "app_id": brand().app_id, "shell_version": env!("CARGO_PKG_VERSION"), "commit": env!("TPA_BUILD_COMMIT"), "protocol": lotscope_core::shell::PROTOCOL,
+        "serves": lotscope_core::shell::SERVES, "program": program, "python": py_text, "local_root": locate::local_root(),
         "exe": std::env::current_exe().unwrap_or_default(), "backend": null, "url": app_url("/").as_str(),
         "installed": installed, "app": paths.app(), "program_version": program_version,
         "window_ready": window.as_ref().err().map(|b| b.to_string()),
     });
     let upd = Updater::new(paths.clone(), installed, version.clone(), notes);
-    let static_dir = da_core::page::static_dir(&program);
+    let static_dir = lotscope_core::page::static_dir(&program);
     // 品質異常・設定の束・回数の記録（版 3.118.2 から lib の src/shell.rs の lot_for。開発用サーバー examples/ui_serve.rs も同じ順で組む）
-    let (lot, retired) = da_core::shell::lot_for(da_core::bundle::Env::production(&program, &locate::local_root()), &program);
+    let (lot, retired) = lotscope_core::shell::lot_for(lotscope_core::bundle::Env::production(&program, &locate::local_root()), &program);
     // 中身の係へ戻す設定（desktop.lotlist_engine・schedule.fetch_engine の python）は段 ④（版 3.118.0）から効かない（利用者の決め: 黙って窓が係・記録に 1 行）
     for r in retired {
         log(&format!("SETTINGS 版 3.118.0 から効かない設定です（窓が係を続けます）: {r}"));
@@ -592,7 +595,7 @@ fn start(app: AppHandle, slot: Arc<OnceLock<AppRouter>>, splash: Arc<Splash>) {
         Ok(o) => log(&format!("SEEDS applied={:?} stopped={:?} skipped={:?}", o.applied, o.stopped, o.skipped)),
         Err(e) => log(&format!("SEEDS 当てずに次の起動へ: {e}")),
     });
-    std::thread::spawn(da_core::lotdsp_direct::sweep_profiles); // 前に落ちた窓が残した見えない Edge の一時プロファイルを消す（版 3.98.0）
+    std::thread::spawn(lotscope_core::lotdsp_direct::sweep_profiles); // 前に落ちた窓が残した見えない Edge の一時プロファイルを消す（版 3.98.0）
     let _ = slot.set(Router { static_dir, native: native(app.clone(), info, lot.clone(), upd.clone()), guard: guard(lot.clone()) });
     // 更新の係: 使っている間に置き場を確かめ、新しい版を取り込んでおく（入れ替えは次の起動の最初。起動の最初にも確かめる: launch_update）
     // 置き場は窓が読む（版 3.95.0。版 3.112.0 から中身に尋ねない）
@@ -609,7 +612,7 @@ fn start(app: AppHandle, slot: Arc<OnceLock<AppRouter>>, splash: Arc<Splash>) {
         let _ = w.navigate(app_url("/"));
     }
     // 入れ替えた直後: 画面の最初の心拍を待って確かめる。そうでなければ手入れはすぐ（版 3.111.0）
-    if plan.contains(&da_core::boot::Act::AwaitBeat) {
+    if plan.contains(&lotscope_core::boot::Act::AwaitBeat) {
         let a = app.clone();
         let opened = Instant::now();
         let _ = std::thread::Builder::new().name("boot-beat".into()).spawn(move || await_beat(a, paths, opened));
@@ -622,12 +625,12 @@ fn start(app: AppHandle, slot: Arc<OnceLock<AppRouter>>, splash: Arc<Splash>) {
 /// ショートカットを直し・写しを片付ける。来ないと決めたら（boot::page_of: 画面の JS が /api/config を尋ねもしない・答えの後に心拍が来ない）
 /// 控えへ戻して開き直す。答えを待つ間は待つ
 fn await_beat(app: AppHandle, paths: Paths, opened: Instant) {
-    use da_core::boot::{decide, page_of, Act, Facts};
+    use lotscope_core::boot::{decide, page_of, Act, Facts};
     loop {
         let answered = CONFIG_ANSWERED.lock().unwrap_or_else(|e| e.into_inner()).map(|t| t.elapsed());
         let page = page_of(opened.elapsed(), FIRST_BEAT.get().is_some(), CONFIG_ASKED.get().map(|t| t.elapsed()), answered);
         // 中身の様子（python）は決めの材料に残す（boot::decide。版 3.119.0 からいつも Missing＝戻す理由にならない）
-        let python = da_core::boot::Python::Missing;
+        let python = lotscope_core::boot::Python::Missing;
         let acts = decide(&Facts { installed: true, applied: paths.applied().exists(), window_ok: true, page, python });
         if acts == [Act::AwaitBeat] {
             std::thread::sleep(Duration::from_millis(250));
@@ -673,8 +676,8 @@ fn await_beat(app: AppHandle, paths: Paths, opened: Instant) {
 }
 
 /// 決めた手入れ（確かめの印を消す・ショートカット・写しの片付け）を行う
-fn settle(paths: &Paths, acts: &[da_core::boot::Act]) {
-    use da_core::boot::Act;
+fn settle(paths: &Paths, acts: &[lotscope_core::boot::Act]) {
+    use lotscope_core::boot::Act;
     if acts.contains(&Act::Confirm) {
         update::confirm(paths);
         log("BOOT 入れ替えた版を確かめた（画面の最初の心拍）");
@@ -729,7 +732,7 @@ fn same_dir(a: &std::path::Path, b: &std::path::Path) -> bool {
 }
 
 /// 引数 `--name <数>`。
-/// 作業場所の名前を変えた版（3.19.0。brand.json の legacy_data_dir）: 前の名前の場所から中身を移す（da_core::home）。
+/// 作業場所の名前を変えた版（3.19.0。brand.json の legacy_data_dir）: 前の名前の場所から中身を移す（lotscope_core::home）。
 /// 前の場所から動いている exe は自分のいる場所を動かせないので、新しい場所へ自分を写し、写した物（--moved-from）に移してもらう。
 /// 移す係は移し終えたら（移せなければ前の場所のまま --no-move で）この PC のアプリを開いて終わる。→ 自分は終わるか
 fn settle_home(me: &std::path::Path) -> bool {
@@ -759,7 +762,7 @@ fn settle_home(me: &std::path::Path) -> bool {
                 }
                 continue;
             }
-            match da_core::home::move_home(old, &new, Duration::from_secs(20)) {
+            match lotscope_core::home::move_home(old, &new, Duration::from_secs(20)) {
                 Ok(kept) => {
                     log(&format!("HOME {} の中身を {} へ移しました", old.display(), new.display()));
                     for k in kept {
@@ -852,7 +855,7 @@ fn run_job(app: &AppHandle, splash: &Splash, job: &Job) -> bool {
         Job::Entry(folder) => {
             splash.step(app, "program", "now", &format!("配る版を確かめています（{}）…", folder.display()));
             let (a, s) = (app.clone(), splash);
-            da_core::distribute::install_from_entry(&paths, folder, &b.app_id, &|t| s.step(&a, "program", "now", t)).map(|v| {
+            lotscope_core::distribute::install_from_entry(&paths, folder, &b.app_id, &|t| s.step(&a, "program", "now", t)).map(|v| {
                 log(&format!("INSTALL 配る入口（{}）から版 {v} をこの PC へ据えました", folder.display()));
                 format!("配る版 {v} をこの PC へ写しました")
             })
@@ -901,7 +904,7 @@ fn hand_off() -> bool {
     let paths = Paths::new(&locate::local_root());
     // 配る入口（置き場のアプリのフォルダの exe）: 配る版を取り込むのは窓の中で（起動画面に段を出す）
     if !dev_mode() {
-        if let Some(folder) = da_core::distribute::entry_folder(&me, &b.app_id) {
+        if let Some(folder) = lotscope_core::distribute::entry_folder(&me, &b.app_id) {
             let _ = job().set(Job::Entry(folder));
             return false;
         }
@@ -1056,21 +1059,26 @@ mod tests {
         (a.status().as_u16(), a.headers()["x-tpa-by"].to_str().unwrap().to_string(), a.body().clone())
     }
 
-    /// 試験の作業場所に組んだ Lot（製品と同じ shell::lot_for）と中身のフォルダ。作業場所は片づけの係（da_core::test_work::TestWork。
+    /// 試験の作業場所に組んだ Lot（製品と同じ shell::lot_for）と中身のフォルダ。作業場所は片づけの係（lotscope_core::test_work::TestWork。
     /// 版 3.133.0 の Work から替えた: lib・突き合わせの試験と同じ 1 つの決まり）が、心拍の裏の糸と写しの係が書き終えるのを待ってから
     /// 消す（前は試験の最後で消したので、裏の糸が書いている最中に消した回に /tmp/da-main-* が残った）。落ちた回と TPA_KEEP_WORK=1 は
     /// 残して場所を言う
-    fn test_lot(tag: &str) -> (da_core::test_work::TestWork, std::path::PathBuf, Arc<Lot>) {
-        let work = da_core::test_work::TestWork::new(std::env::temp_dir().join(format!("da-main-{tag}-{}", std::process::id())));
+    fn test_lot(tag: &str) -> (lotscope_core::test_work::TestWork, std::path::PathBuf, Arc<Lot>) {
+        let work = lotscope_core::test_work::TestWork::new(std::env::temp_dir().join(format!("da-main-{tag}-{}", std::process::id())));
         for d in [work.join("local"), work.join("base").join("data")] {
             std::fs::create_dir_all(d).unwrap();
         }
         let program = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("program");
         let cfg = work.join("config.json");
         std::fs::write(&cfg, json!({"master_share": {"dir": ""}}).to_string()).unwrap();
-        let env =
-            da_core::bundle::Env { base: work.join("base"), program: program.clone(), local: work.join("local"), config: cfg, now: None };
-        let (lot, _) = da_core::shell::lot_for(env, &program);
+        let env = lotscope_core::bundle::Env {
+            base: work.join("base"),
+            program: program.clone(),
+            local: work.join("local"),
+            config: cfg,
+            now: None,
+        };
+        let (lot, _) = lotscope_core::shell::lot_for(env, &program);
         (work, program, lot)
     }
 
@@ -1079,7 +1087,7 @@ mod tests {
         let info = json!({"app_id": "test", "program_version": "0.0.0"});
         let l2 = lot.clone();
         Router {
-            static_dir: da_core::page::static_dir(&program),
+            static_dir: lotscope_core::page::static_dir(&program),
             native: Box::new(move |req| window_reads(req, &info).or_else(|| lot_answer(req, &l2, &program, &|| ()))),
             guard: guard(lot),
         }
@@ -1103,7 +1111,7 @@ mod tests {
         let (work, program, lot) = test_lot("favicon");
         let r = product_router(lot, program);
         let (st, by, body) = ask(&r, "GET", "/favicon.ico");
-        let (_, page) = da_core::small_reads::favicon("GET", "/favicon.ico").unwrap();
+        let (_, page) = lotscope_core::small_reads::favicon("GET", "/favicon.ico").unwrap();
         assert_eq!((st, by.as_str(), &body), (404, "shell", &page), "窓の絵は Flask の 404 の画面");
         let (st, _, body) = ask(&r, "HEAD", "/favicon.ico");
         assert_eq!((st, body.len()), (404, 0), "HEAD は本文なし");
@@ -1131,10 +1139,10 @@ mod tests {
         let (work, program, plot) = test_lot("dev-product");
         let (dwork, _, lot) = test_lot("dev-shell");
         let r = product_router(plot, program.clone());
-        let static_dir = da_core::page::static_dir(&program);
+        let static_dir = lotscope_core::page::static_dir(&program);
         let lines = Mutex::new(vec![]);
         let logl = |l: &str| lines.lock().unwrap().push(l.to_string());
-        let ctx = da_core::shell::Ctx { program: &program, log: &logl };
+        let ctx = lotscope_core::shell::Ctx { program: &program, log: &logl };
         let (pw, dw) = (work.to_string_lossy().into_owned(), dwork.to_string_lossy().into_owned());
         let nonce = |b: &[u8]| {
             let t = String::from_utf8_lossy(b).replace(&pw, "@WORK").replace(&dw, "@WORK");
@@ -1192,7 +1200,7 @@ mod tests {
         for (method, pq, body) in cases {
             let (path, query) = pq.split_once('?').unwrap_or((pq, ""));
             let (st, heads, got) = ask_with(&r, method, pq, body);
-            let d = da_core::shell::dev_route(&lot, &da_core::shell::Req { method, path, query, body }, &ctx, &static_dir);
+            let d = lotscope_core::shell::dev_route(&lot, &lotscope_core::shell::Req { method, path, query, body }, &ctx, &static_dir);
             let mut dh: Vec<(String, String)> = d.headers.iter().map(|(k, v)| (k.to_ascii_lowercase(), v.clone())).collect();
             dh.push(("x-tpa-by".into(), "shell".into()));
             dh.sort();
@@ -1221,7 +1229,8 @@ mod tests {
                     );
                     std::thread::sleep(std::time::Duration::from_millis(20));
                     pb = ask_with(&r, method, pq, body).2;
-                    db = da_core::shell::dev_route(&lot, &da_core::shell::Req { method, path, query, body }, &ctx, &static_dir).body;
+                    db = lotscope_core::shell::dev_route(&lot, &lotscope_core::shell::Req { method, path, query, body }, &ctx, &static_dir)
+                        .body;
                 }
                 let (pn, dn) = (nonce(&pb), nonce(&db));
                 assert_eq!(pn, settle_at(&pn, &dn), "{method} {pq}: 数え終えた後の本文");
@@ -1229,16 +1238,16 @@ mod tests {
         }
         // 移していない部品の答え（移す前の main.rs と同じ部品）
         let (st, _, body) = ask_with(&r, "GET", "/favicon.ico", b"");
-        assert_eq!((st, body), (404, da_core::small_reads::favicon("GET", "/favicon.ico").unwrap().1));
+        assert_eq!((st, body), (404, lotscope_core::small_reads::favicon("GET", "/favicon.ico").unwrap().1));
         let (st, _, body) = ask_with(&r, "GET", "/api/build", b"");
-        assert_eq!((st, body), (200, da_core::small_reads::reply("GET", "/api/build", &program).unwrap().1));
+        assert_eq!((st, body), (200, lotscope_core::small_reads::reply("GET", "/api/build", &program).unwrap().1));
         let (_, _, body) = ask_with(&r, "GET", "/api/health", b"");
-        assert_eq!(serde_json::from_slice::<serde_json::Value>(&body).unwrap(), da_core::small_reads::health("absent"));
+        assert_eq!(serde_json::from_slice::<serde_json::Value>(&body).unwrap(), lotscope_core::small_reads::health("absent"));
         let (st, _, body) = ask_with(&r, "GET", "/api/no-such-route", b"");
-        let w = da_core::shell::window_unanswered("GET", "/api/no-such-route", "/api/no-such-route", "");
+        let w = lotscope_core::shell::window_unanswered("GET", "/api/no-such-route", "/api/no-such-route", "");
         assert_eq!((st, body), (503, w.body));
         // 窓の絵は窓が答えなかった数に入れない（開発用サーバーも）
-        assert!(!da_core::delegate::unanswered_map().as_object().unwrap().keys().any(|k| k.contains("favicon")));
+        assert!(!lotscope_core::delegate::unanswered_map().as_object().unwrap().keys().any(|k| k.contains("favicon")));
         // 作業場所は片づけの係（TestWork）が、裏の糸が書き終えるのを待ってから消す
     }
 }

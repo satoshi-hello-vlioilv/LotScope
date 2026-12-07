@@ -2,7 +2,7 @@
 //! 窓の src/body.rs の read が門の引数ごと（read・need・lotdsp）に同じに読むかを突き合わせる。
 //! 読んだ値は json.dumps(ensure_ascii=False) の字（pyjson::J::dumps）で比べる。
 
-use da_core::body::{mode_of, read, unquote, GATE_NEED, GATE_READ, LOTDSP};
+use lotscope_core::body::{mode_of, read, unquote, GATE_NEED, GATE_READ, LOTDSP};
 use serde_json::{json, Value};
 
 #[test]
@@ -61,7 +61,7 @@ fn routes_and_unquote_like_the_table() {
 /// passed は窓が部品へ渡す本文の欄（中身の字の整数の -0 を 0 に書き直した字）
 #[test]
 fn types_like_the_table() {
-    use da_core::body::{gate, Gate};
+    use lotscope_core::body::{gate, Gate};
     let t: Value = serde_json::from_str(include_str!("../../program/tests/fixtures/body_type_cases.json")).unwrap();
     let cases = t["cases"].as_array().unwrap();
     assert!(cases.len() > 60, "事例が少ない");
@@ -92,7 +92,7 @@ fn types_like_the_table() {
 /// 置き場の字・中身の字の整数の -0 を 0 に書き直す読み手（master_rows::inner_text。版 3.106.0）: 字の中・-0.0・-0e5・-01 は替えない
 #[test]
 fn minus_zero_reader() {
-    use da_core::master_rows::{has_int_minus_zero, inner_text};
+    use lotscope_core::master_rows::{has_int_minus_zero, inner_text};
     for (src, want) in [
         (r#"{"a": -0}"#, r#"{"a": 0}"#),
         (r#"[-0,-0 , -0]"#, r#"[0,0 , 0]"#),

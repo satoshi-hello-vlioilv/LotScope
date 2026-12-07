@@ -2,8 +2,8 @@
 //! 事例の表 program/tests/fixtures/bundle_cases.json と同じか。
 //! 組めない節を使う道だけを断る（ほかの道は答え続ける）決まりを 1 つの表にする。
 
-use da_core::bundle::{Builder, Env, SECTIONS};
-use da_core::lot::sections_for;
+use lotscope_core::bundle::{Builder, Env, SECTIONS};
+use lotscope_core::lot::sections_for;
 use serde_json::{json, Value};
 
 #[test]
@@ -17,7 +17,7 @@ fn sections_and_routes_are_like_the_table() {
     }
     // 版 3.112.0: パネルの問い合わせは本文の元ごと
     for b in t["bodies"].as_array().unwrap() {
-        let got = da_core::lot::sections_for_body(b["body"].to_string().as_bytes());
+        let got = lotscope_core::lot::sections_for_body(b["body"].to_string().as_bytes());
         assert_eq!(json!(got), b["need"], "{}", b["why"]);
     }
 }

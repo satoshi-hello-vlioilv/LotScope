@@ -5,7 +5,7 @@
 //! - 窓の準備（window_ready）: 新しい program のうち**窓が読む物だけ**で版の壊れを見る。
 //!   (a) app/version.py の版を読める・(d) brand.json の app_id が窓と同じ・(b) 画面の型（templates/index.html）を窓が描け、
 //!   型が指す部品（static）と指紋がある・(c) 同梱の既定（app/master_defaults の各 JSON・config/appsettings.example.json）を束の決まりで読める。
-//!   作業場所・共有・配った設定（config/appsettings.json・TRANSFER_APP_CONFIG）・権限の表は**読まない**（読むと「環境」の失敗が混ざり、
+//!   作業場所・共有・配った設定（config/appsettings.json・LOTSCOPE_CONFIG）・権限の表は**読まない**（読むと「環境」の失敗が混ざり、
 //!   共有が落ちた朝に全員の PC が前の版へ戻る）。中身の様子（Facts の python）も見ない（無い・遅い・すぐ終わる版でも戻さない）。
 //! - 画面の合図: 窓の準備だけで確かめ終えると、画面の JS が壊れた版（static の構文の誤り）を見ない。画面の JS が最初の心拍を送った
 //!   （頁が起きた）ことを確かめの印を消す条件にし、来なければ戻す。いつ「来ない」と決めるかは page_of（画面を開いて BEAT_LIMIT を過ぎ、

@@ -6,7 +6,7 @@
 mod common;
 
 use common::store_parity::{run, Spec};
-use da_core::dashboards_write::{answer, route_of};
+use lotscope_core::dashboards_write::{answer, route_of};
 
 #[test]
 fn dashboards_match_the_baked_answers() {

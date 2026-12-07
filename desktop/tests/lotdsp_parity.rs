@@ -11,8 +11,8 @@
 
 mod common;
 
-use da_core::lotdsp::{route_of, Inputs, Lotdsp};
-use da_core::lotdsp_direct::{Cfg, Direct};
+use lotscope_core::lotdsp::{route_of, Inputs, Lotdsp};
+use lotscope_core::lotdsp_direct::{Cfg, Direct};
 use serde_json::{json, Value};
 use std::path::Path;
 use std::sync::Arc;
@@ -249,9 +249,9 @@ fn watch_scenario(sc: &Value, browser: &str, site: &str, d: &Path) -> Result<Val
     let off = Arc::new((Mutex::new(0.0f64), Condvar::new()));
     let real = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64();
     let o1 = off.clone();
-    let clock: da_core::lotdsp_direct::Clock = Arc::new(move || real() + *o1.0.lock().unwrap());
+    let clock: lotscope_core::lotdsp_direct::Clock = Arc::new(move || real() + *o1.0.lock().unwrap());
     let o2 = off.clone();
-    let sleep: da_core::lotdsp_direct::Sleep = Arc::new(move |s| {
+    let sleep: lotscope_core::lotdsp_direct::Sleep = Arc::new(move |s| {
         let end = real() + *o2.0.lock().unwrap() + s;
         let mut g = o2.0.lock().unwrap();
         while real() + *g < end {
@@ -259,7 +259,7 @@ fn watch_scenario(sc: &Value, browser: &str, site: &str, d: &Path) -> Result<Val
             g = o2.1.wait_timeout(g, std::time::Duration::from_secs_f64(left)).unwrap().0;
         }
     });
-    let direct = Direct::new(Box::new(da_core::lotdsp_direct::RealLaunch), clock, sleep);
+    let direct = Direct::new(Box::new(lotscope_core::lotdsp_direct::RealLaunch), clock, sleep);
     let tmp = d.join("tmp");
     std::fs::create_dir_all(&tmp).unwrap();
     direct.set_temp(&tmp);
@@ -306,7 +306,7 @@ fn every_route_is_answered_by_the_window() {
     };
     let none = || Err::<Inputs, String>("材料を組めない".into());
     let bodies: [&[u8]; 7] = [b"", b"{}", b"[1]", b"{bad", b"{\"html\": NaN, \"lot_no\": [1]}", b"\xff", b"null"];
-    for (m, p, _) in da_core::lotdsp::ROUTES {
+    for (m, p, _) in lotscope_core::lotdsp::ROUTES {
         assert!(route_of(m, p).is_some(), "{m} {p}");
         if p == "/lotdsp-link" {
             continue; // 画面は main.rs が描く（描けなければ 500）
@@ -378,14 +378,14 @@ fn a_real_browser_reads_the_fake_site() {
     std::fs::create_dir_all(&tmp).unwrap();
     d.set_temp(&tmp); // ほかの試験（作り物のブラウザの場面）の一時プロファイルと混ざらない
     let master: Vec<Value> = serde_json::from_slice(&std::fs::read(common::program().join("data/equipment_master.json")).unwrap()).unwrap();
-    let master = da_core::lotdsp::Master::new(&master);
+    let master = lotscope_core::lotdsp::Master::new(&master);
     let html = d.fetch("L7150C0", &Cfg::from(&li(""), &base).unwrap(), false).expect("読める");
     let t = std::time::Instant::now();
     let again = d.fetch("L7150C0", &Cfg::from(&li(""), &base).unwrap(), false).expect("使い回して読める");
     assert!(t.elapsed() < std::time::Duration::from_secs(8));
     assert_eq!(d.status()["reused"], true);
     for h in [&html, &again] {
-        let (lot, report, ..) = da_core::lotdsp::read_html(h, &master, &Value::Null, "L7150C0").expect("取り込める");
+        let (lot, report, ..) = lotscope_core::lotdsp::read_html(h, &master, &Value::Null, "L7150C0").expect("取り込める");
         assert_eq!(lot["lot_no"], "L7150C0");
         assert_eq!(report["actual_rows"], 10, "実績の行が描き終わるまで待ってから読む");
     }

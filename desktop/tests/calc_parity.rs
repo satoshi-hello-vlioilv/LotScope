@@ -10,8 +10,8 @@
 
 mod common;
 
-use da_core::access::Place;
-use da_core::calc::{handle, Masters};
+use lotscope_core::access::Place;
+use lotscope_core::calc::{handle, Masters};
 use serde_json::{json, Value};
 
 #[test]
@@ -43,7 +43,7 @@ fn calc_matches_table() {
             };
             answered += 1;
             // 画面へ返す字（held::reply_bytes: 大きな整数は桁のまま・NaN と Infinity は null）で比べる
-            let got = common::json_keep(&da_core::held::reply_bytes(&got)).expect("窓の答えの字");
+            let got = common::json_keep(&lotscope_core::held::reply_bytes(&got)).expect("窓の答えの字");
             let (want_status, want) = bk.want_step(&case);
             bk.note(&case, &format!("POST {path}"), &json!({"status": status, "json": got}));
             // 前の版の例外の答え（type の欄つき）は、どれも事例の表の種類で、日本語の言葉（版 3.115.0。前は「'thickness'」などの例外の字）

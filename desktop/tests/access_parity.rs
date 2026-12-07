@@ -7,8 +7,8 @@
 mod common;
 
 use chrono::NaiveDateTime;
-use da_core::access::{self, Gate, Place};
-use da_core::lot::Lot;
+use lotscope_core::access::{self, Gate, Place};
+use lotscope_core::lot::Lot;
 use serde_json::{json, Value};
 
 #[test]
@@ -42,7 +42,7 @@ fn same_me_and_guard_as_the_baked_answers() {
         // 読む 2 本（版 3.76.0）: 窓が自分の me から答えた物が、焼いた me の答えと同じ（決められない組はどちらも答えない）
         // 版は窓が心拍と同じ元（program の version.py）から読む: 焼いた答えの版と同じ字か
         let program = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../program");
-        let version = da_core::update::program_version(&program).expect("program の版");
+        let version = lotscope_core::update::program_version(&program).expect("program の版");
         for (path, route) in [("/api/access/me", access::ReadRoute::Me), ("/api/masters/access", access::ReadRoute::List)] {
             assert_eq!(access::read_route("GET", path), Some(route));
             let want = &bk.s(&w["reads"][path]);
@@ -204,7 +204,7 @@ fn revocation_is_laid_over_the_remembered_me() {
 /// 窓が me を決められず・材料も決めていないときは答えない（製品では 503）。前の版が書いた材料の値はそのまま
 #[test]
 fn lists_take_hidden_tabs_from_the_shell_me() {
-    use da_core::lot::Settings;
+    use lotscope_core::lot::Settings;
     let d = common::work("access-lists");
     let share = d.join("share");
     std::fs::create_dir_all(&share).unwrap();

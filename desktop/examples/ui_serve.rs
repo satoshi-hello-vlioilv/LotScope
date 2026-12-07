@@ -13,15 +13,15 @@
 //!   （Lot::leave）の後に 200 で答え、待ち受けは続ける（撮る道具が「終了」を押しても次の頁を開ける）
 //! - ポート 0 なら OS が選ぶ。待ち受けを始めたら「LISTEN http://127.0.0.1:ポート」の 1 行を出す
 //! - --stdin: 標準入力が閉じたら終わる（起こした台本が落ちても残らない）
-//! - 遅くする口（版 3.118.3。`da_core::slow`）: 環境の TPA_UI_SLOW_FILE が指す JSON（open・ops・only・nocache・copy。Python の開発用サーバーの
+//! - 遅くする口（版 3.118.3。`lotscope_core::slow`）: 環境の TPA_UI_SLOW_FILE が指す JSON（open・ops・only・nocache・copy。Python の開発用サーバーの
 //!   slow_down と同じ鍵）を、問い合わせのたびに読む関数を lib に渡す。lib は環境変数もファイルも読まない（配る exe・窓の通しの exe では口が効かない）。
 //!   ファイルが無い・読めなければ待たない
 //! - この PC の中（127.0.0.1）からだけ答える。書き込みは Origin があれば同じ置き場だけ（Python の開発用サーバー web.foreign_request と同じ）
 //! - 1 つのつながりに 1 本の糸・keep-alive なし・本文は 8 MB まで。本文は Content-Length で受け、Transfer-Encoding（chunked など）は
 //!   411 で断る（黙って空の本文にしない。版 3.118.2 の作った後の採点の割れ C13）
 
-use da_core::bundle::Env;
-use da_core::shell::{self, Ctx, Reply, Req};
+use lotscope_core::bundle::Env;
+use lotscope_core::shell::{self, Ctx, Reply, Req};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -50,7 +50,7 @@ fn main() {
         now: std::env::var("TPA_DASHBOARD_NOW").ok().filter(|v| !v.is_empty()),
     };
     if let Some(file) = std::env::var_os("TPA_UI_SLOW_FILE").filter(|f| !f.is_empty()).map(PathBuf::from) {
-        da_core::slow::set_source(Box::new(move || {
+        lotscope_core::slow::set_source(Box::new(move || {
             std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(serde_json::Value::Null)
         }));
     }
@@ -73,7 +73,7 @@ fn main() {
             std::process::exit(0);
         });
     }
-    let static_dir = Arc::new(da_core::page::static_dir(&program));
+    let static_dir = Arc::new(lotscope_core::page::static_dir(&program));
     let program = Arc::new(program);
     for stream in listener.incoming().flatten() {
         let (lot, static_dir, program) = (lot.clone(), static_dir.clone(), program.clone());
@@ -136,7 +136,7 @@ fn foreign(head: &Head, port: u16) -> Option<&'static str> {
     None
 }
 
-fn serve(stream: TcpStream, port: u16, lot: &da_core::lot::Lot, static_dir: &Path, program: &Path) -> std::io::Result<()> {
+fn serve(stream: TcpStream, port: u16, lot: &lotscope_core::lot::Lot, static_dir: &Path, program: &Path) -> std::io::Result<()> {
     let mut r = BufReader::new(&stream);
     let Some(head) = read_head(&mut r) else { return Ok(()) };
     let reply = answer_head(&head, port, &mut r, |req| route(lot, req, static_dir, program))?;
@@ -169,7 +169,7 @@ fn answer_head(head: &Head, port: u16, r: &mut impl Read, route: impl Fn(&Req) -
 }
 
 /// 製品の振り分けと同じ順（lib の shell::dev_route。窓そのもの〈Tauri〉だけが答える道は作り物）
-fn route(lot: &da_core::lot::Lot, req: &Req, static_dir: &Path, program: &Path) -> Reply {
+fn route(lot: &lotscope_core::lot::Lot, req: &Req, static_dir: &Path, program: &Path) -> Reply {
     let log = |line: &str| eprintln!("{line}");
     let ctx = Ctx { program, log: &log };
     shell::dev_route(lot, req, &ctx, static_dir)

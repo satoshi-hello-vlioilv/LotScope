@@ -10,7 +10,7 @@
 
 mod common;
 
-use da_core::lot::Lot;
+use lotscope_core::lot::Lot;
 use serde_json::{json, Value};
 
 fn strip(v: &mut Value) {

@@ -8,8 +8,8 @@
 
 mod common;
 
-use da_core::bundle::{Builder, Env};
-use da_core::lot::Lot;
+use lotscope_core::bundle::{Builder, Env};
+use lotscope_core::lot::Lot;
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -97,7 +97,7 @@ fn state_view(v: &Value) -> Value {
 fn lot_for(e: &Value) -> Lot {
     let p = |k: &str| PathBuf::from(e[k].as_str().unwrap());
     // SAFETY: この試験の糸だけが環境を変える（配った設定の置き場）
-    unsafe { std::env::set_var("TRANSFER_APP_CONFIG", e["config"].as_str().unwrap()) };
+    unsafe { std::env::set_var("LOTSCOPE_CONFIG", e["config"].as_str().unwrap()) };
     let lot = Lot::new(p("local").join("db_cache"));
     lot.set_bundle(Builder::new(Env { base: p("base"), program: p("program"), local: p("local"), config: p("config"), now: None }));
     lot
@@ -291,7 +291,7 @@ fn schedule_matches_table() {
     let n = live.ask("count rs silent").as_i64().unwrap() - before;
     let want = Some((
         502u16,
-        json!(format!("L-2 の予定を予定の元から取れません: 予定の元の応答がタイムアウトしました{}", da_core::cm3_net::HINT)),
+        json!(format!("L-2 の予定を予定の元から取れません: 予定の元の応答がタイムアウトしました{}", lotscope_core::cm3_net::HINT)),
     ));
     if answers.iter().any(|a| *a != want) || n != 1 || took > 2.2 {
         bad.push(format!("同時に 4 本: 答え {answers:?}・CM3 への要求 {n} 本・{took:.2} 秒（1 本・2.2 秒未満のはず）"));
@@ -301,7 +301,7 @@ fn schedule_matches_table() {
     let change = scenarios.iter().find(|s| s["scene"] == "change").unwrap();
     no_resign(&base, change, &mut live, &mut bad);
     drop(live);
-    unsafe { std::env::remove_var("TRANSFER_APP_CONFIG") };
+    unsafe { std::env::remove_var("LOTSCOPE_CONFIG") };
     bk.finish();
     assert!(bad.is_empty(), "{} 件の食い違い:\n{}", bad.len(), bad.join("\n"));
 }
@@ -341,7 +341,8 @@ fn no_resign(base: &Path, change: &Value, live: &mut common::Live, bad: &mut Vec
         let tag = |i: usize| format!("降りない（{how}）[{i}]");
         let count = |live: &mut common::Live| live.ask(&format!("count {runner} {scene}")).as_i64().unwrap();
         let state = || -> Value {
-            serde_json::from_slice(&std::fs::read(sroot.join(format!("{}.state.json", da_core::schedule::safe(code)))).unwrap()).unwrap()
+            serde_json::from_slice(&std::fs::read(sroot.join(format!("{}.state.json", lotscope_core::schedule::safe(code)))).unwrap())
+                .unwrap()
         };
         let get = |path: &str, method: &str| lot.handle_body(method, path, "equip=L-1", b"");
         // 0: 窓が係（1 回目の答え）
@@ -372,7 +373,7 @@ fn no_resign(base: &Path, change: &Value, live: &mut common::Live, bad: &mut Vec
         }
         let src = get("/api/src/sch/source", "GET");
         let err = src.as_ref().map(|x| x.1["reason"].as_str().unwrap_or("").to_string()).unwrap_or_default();
-        let want_err = if how == "big" { da_core::schedule::BIG_OR_DEEP } else { "" };
+        let want_err = if how == "big" { lotscope_core::schedule::BIG_OR_DEEP } else { "" };
         if src.as_ref().map(|x| x.0) != Some(200) || !err.contains(want_err) || (how == "big") == err.is_empty() {
             bad.push(format!("{} データの札の理由: {err:?}（{want_err:?} のはず）", tag(2)));
         }

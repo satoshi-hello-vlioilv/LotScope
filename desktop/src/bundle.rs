@@ -559,7 +559,7 @@ pub struct Env {
     pub base: PathBuf,
     pub program: PathBuf,
     pub local: PathBuf,
-    /// 配った設定のファイル（TRANSFER_APP_CONFIG があればそれ・無ければ config/appsettings.json・それも無ければ見本）
+    /// 配った設定のファイル（LOTSCOPE_CONFIG があればそれ・無ければ config/appsettings.json・それも無ければ見本）
     pub config: PathBuf,
     /// 試験の「いま」（TPA_DASHBOARD_NOW。製品では無い）
     pub now: Option<String>,
@@ -569,9 +569,8 @@ impl Env {
     /// 製品の形（窓が中身〈program〉と作業場所から決める。app_env.config_path と同じ順）
     pub fn production(program: &Path, local: &Path) -> Env {
         // 相対の道は中身のフォルダから（前の版は中身のフォルダで動いた）
-        let config = std::env::var_os("TRANSFER_APP_CONFIG")
-            .map(|v| program.join(v))
-            .unwrap_or_else(|| program.join("config").join("appsettings.json"));
+        let config =
+            std::env::var_os("LOTSCOPE_CONFIG").map(|v| program.join(v)).unwrap_or_else(|| program.join("config").join("appsettings.json"));
         let config = if config.exists() { config } else { program.join("config").join("appsettings.example.json") };
         // create_app の base は Path(__file__).resolve() の親（道を解いた形）
         let program = resolved(program);
@@ -2125,12 +2124,12 @@ impl Builder {
         r
     }
 
-    /// 配った設定のファイル（app_env.config_path を問い合わせのたびに: TRANSFER_APP_CONFIG か config/appsettings.json。無ければ見本。
+    /// 配った設定のファイル（app_env.config_path を問い合わせのたびに: LOTSCOPE_CONFIG か config/appsettings.json。無ければ見本。
     /// 基の置き場は create_app の BASE_DIR〈中身を解いた道〉）。GET /api/settings の config_file（版 3.89.0）
     pub fn config_file(&self) -> String {
         let base = resolved(&self.env.program);
         // str(Path(字)) は字のまま（相対の道も）。有るかは中身のフォルダから見る（前の版の今のフォルダ）
-        let (text, at) = match std::env::var_os("TRANSFER_APP_CONFIG") {
+        let (text, at) = match std::env::var_os("LOTSCOPE_CONFIG") {
             Some(v) => (PathBuf::from(&v), base.join(&v)),
             None => {
                 let p = base.join("config").join("appsettings.json");

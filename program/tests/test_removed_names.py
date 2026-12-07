@@ -1,10 +1,12 @@
 """消した物の名の門（版 3.147.0 で段 ⑤〈版 3.119.0〉と段 ⑥〈版 3.130.0〉の 2 本を 1 本にした。採点「リファクタリング計画の見直し」の段 3・
-first_fixes 10）: 消した物を今の案内として名指す所が 0。名の表は tests/fixtures/removed_names.json の 1 つ（節 stage5 と later）。
+first_fixes 10）: 消した物を今の案内として名指す所が 0。名の表は tests/fixtures/removed_names.json の 1 つ（節 stage5・later・renamed）。
 
 - stage5 … 段 ⑤ で消したファイルの名（names。拡張子つき）と消した口の字（words。区切りなしの部分一致）。表は消した 2 つの commit の差分と同じ。
   program/app の .py は版の 1 つだけ・印の program/sidecar.py は 1 行・消した 8 つの道が無い、も見る。
 - later … 版 3.130.0 から後に消した物の幹（stems。拡張子の無い形「2026-11-stage5 の A」も数える）・道（files。追跡していない）・
   CSV の見本の名（csv。許す所を決めて別に見る）。畳んだ採点の記録の表（docs/SCORING_RECORDS.md）の題と commit・設計書を節で指す形も見る。
+- renamed … 前の名前（版 3.147.0。アプリ名・リポジトリ名・作り手の名）。大文字・小文字を分けた部分一致。許すのは allow に理由と一緒に書いた
+  ファイルのその字だけ（前の名前から移す働き・前の窓を起こす通し・名前の歴史の説明）。
 名・幹は前が字・数字・_・-・. でなく、後ろが字・数字・_・- でない所だけで当たる（fakes_schedule.py は schedule.py に当たらず、
 2026-11-stage4d-probe は 2026-11-stage4d に当たらない）。
 例外は歴史の節だけ:
@@ -26,7 +28,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 TABLE = ROOT / "program" / "tests" / "fixtures" / "removed_names.json"
 TABLES = json.loads(TABLE.read_text(encoding="utf-8"))
-S5, LATER, FOREIGN = TABLES["stage5"], TABLES["later"], TABLES["foreign"]
+S5, LATER, FOREIGN, RENAMED = TABLES["stage5"], TABLES["later"], TABLES["foreign"], TABLES["renamed"]
 SELF = "program/tests/test_removed_names.py"
 CATALOG = "program/tests/fixtures/test_catalog.json"
 HISTORY = re.compile(r"<!-- history -->.*?<!-- /history -->", re.S)
@@ -94,6 +96,15 @@ def csv_in(path: str, text: str) -> list[str]:
     if text is None:
         return []
     return [f"{path}:{i}: {m.group(1)}" for i, line in enumerate(text.splitlines(), 1) for m in CSV_RE.finditer(line)]
+
+
+def renamed_in(path: str, text: str) -> list[str]:
+    """前の名前を名指す所（許す所〈allow のファイルのその字〉と歴史の節・記録の外）"""
+    text = visible(path, text, RENAMED)
+    if text is None:
+        return []
+    allowed = RENAMED["allow"].get(path, {}).get("words", [])
+    return [f"{path}:{i}: {w}" for i, line in enumerate(text.splitlines(), 1) for w in RENAMED["words"] if w in line and w not in allowed]
 
 
 DESIGN_POINTER = re.compile(r"設計書\s*(?:§|「|『)")
@@ -334,6 +345,35 @@ class Later(unittest.TestCase):
         self.assertEqual(len(commit_problems([["t", "a.json", "1234567"]], lambda s: True, lambda s, p: False)[0]), 1)
         if missing:
             self.skipTest(f"取り出しに無い commit が {missing}（浅い取り出し）。形だけ見た")
+
+
+@unittest.skipUnless(has_git(), "git の作業フォルダでない")
+class Renamed(unittest.TestCase):
+    """前の名前（版 3.147.0。利用者の決め 2026-12-07: 文と作り手の名前まで消す。変えない目印の app_id と TPA の名は残す）"""
+
+    def test_nothing_names_the_old_names(self):
+        hits = grep_hits(RENAMED["words"], renamed_in)
+        self.assertEqual(hits, [], "前の名前を名指す所があります（許す所の外）:\n" + "\n".join(hits[:40]))
+
+    def test_allow_has_reasons_and_is_used(self):
+        """許す所はどれも理由があり、表の字だけを許し、今もその字を含む（使われなくなった許しを残さない）"""
+        for path, entry in RENAMED["allow"].items():
+            with self.subTest(path):
+                self.assertTrue(entry["why"].strip())
+                self.assertTrue(entry["words"] and set(entry["words"]) <= set(RENAMED["words"]))
+                text = (ROOT / path).read_text(encoding="utf-8")
+                self.assertEqual([w for w in entry["words"] if w not in text], [], "許した字がもう無い（許しを外す）")
+
+    def test_an_old_name_put_back_is_found(self):
+        """変異: 前の名前を 1 つ戻すと落ちる。許したファイルでも許していない字は落ちる。歴史の節・記録・小文字の app_id は落ちない"""
+        for w in RENAMED["words"]:
+            with self.subTest(w):
+                self.assertEqual(len(renamed_in("desktop/src/x.rs", f"// 前の {w} の形\n")), 1)
+                self.assertEqual(renamed_in("program/docs/x.md", f"<!-- history -->\n{w}\n<!-- /history -->\n"), [])
+                self.assertEqual(renamed_in("program/tools/ui-proposals/x.json", w), [])
+        self.assertEqual(len(renamed_in("desktop/src/home.rs", "//! Defect-Analyzer から移す\n")), 1, "許した字の外")
+        self.assertEqual(renamed_in("desktop/src/home.rs", "//! TransferPitchAnalyzer から移す\n"), [])
+        self.assertEqual(renamed_in("desktop/src/x.rs", 'const ID: &str = "local.transferpitchanalyzer.desktop";\n'), [], "変えない目印")
 
 
 if __name__ == "__main__":

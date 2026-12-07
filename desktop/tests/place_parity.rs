@@ -9,9 +9,9 @@
 
 mod common;
 
-use da_core::access::Gate;
-use da_core::master_place::{handle, route_of, Local};
-use da_core::master_store::Store;
+use lotscope_core::access::Gate;
+use lotscope_core::master_place::{handle, route_of, Local};
+use lotscope_core::master_store::Store;
 use serde_json::{json, Map, Value};
 use std::path::Path;
 use std::sync::Arc;
@@ -152,9 +152,9 @@ fn answer(conf: &Value, store: &Arc<Store>, st: &Value, root: &str) -> Option<(u
     let (login, pc) = (st["who"][0].as_str().unwrap(), st["who"][1].as_str().unwrap());
     c["who"]["login"] = json!(login);
     c["who"]["pc"] = json!(pc);
-    c["who"]["key"] = json!(da_core::bundle::terminal_key(login, pc));
+    c["who"]["key"] = json!(lotscope_core::bundle::terminal_key(login, pc));
     let pdir = Path::new(c["place"]["presence"].as_str().unwrap()).to_path_buf();
-    let revoke = pdir.join(format!("{}.revoke.json", da_core::bundle::terminal_key("c1", "PC-4")));
+    let revoke = pdir.join(format!("{}.revoke.json", lotscope_core::bundle::terminal_key("c1", "PC-4")));
     if st["revoke"] == true {
         std::fs::create_dir_all(&pdir).unwrap();
         let at = chrono::Local::now().format("%Y-%m-%dT%H:%M:%S").to_string();

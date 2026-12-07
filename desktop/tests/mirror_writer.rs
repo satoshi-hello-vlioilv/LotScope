@@ -5,7 +5,7 @@
 
 mod common;
 
-use da_core::mirror::{open_shared, writer_marks, DbMirror};
+use lotscope_core::mirror::{open_shared, writer_marks, DbMirror};
 use rusqlite::Connection;
 use std::path::{Path, PathBuf};
 use std::time::Duration;

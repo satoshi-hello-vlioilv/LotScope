@@ -4,7 +4,7 @@
 
 mod common;
 
-use da_core::master_store::{next_id, Config, MasterError, Store, LOCK_FILENAME};
+use lotscope_core::master_store::{next_id, Config, MasterError, Store, LOCK_FILENAME};
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 
@@ -421,7 +421,7 @@ fn shared_always_matches_table() {
     let mut bk = common::bake::Bake::open_part("masters", "shared", &base);
     let oracle = bk.table_oracle();
     let py: Vec<String> = oracle[0]["config"]["shared"].as_array().unwrap().iter().map(|x| x.as_str().unwrap().to_string()).collect();
-    let mut rs: Vec<String> = da_core::master_store::SHARED_ALWAYS.iter().map(|s| s.to_string()).collect();
+    let mut rs: Vec<String> = lotscope_core::master_store::SHARED_ALWAYS.iter().map(|s| s.to_string()).collect();
     rs.extend(["equipment_master".to_string(), "roll_master".to_string()]);
     rs.sort();
     rs.dedup();

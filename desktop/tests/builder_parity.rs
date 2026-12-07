@@ -8,8 +8,8 @@
 
 mod common;
 
-use da_core::bundle::{Builder, Env};
-use da_core::lot::Lot;
+use lotscope_core::bundle::{Builder, Env};
+use lotscope_core::lot::Lot;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
@@ -66,15 +66,15 @@ fn builder_reads_match_the_baked_answers_and_the_truth() {
     common::trust_test_ca();
     let mut bad = vec![];
     // 決め（主のセッションの決め 1〜7）が焼いた表と窓で同じ値
-    if o["decisions"] != da_core::builder::decisions() {
-        bad.push(format!("決め: Python {} / 窓 {}", o["decisions"], da_core::builder::decisions()));
+    if o["decisions"] != lotscope_core::builder::decisions() {
+        bad.push(format!("決め: Python {} / 窓 {}", o["decisions"], lotscope_core::builder::decisions()));
     }
     let (mut steps, mut delegated) = (0, 0);
     let mut first: Vec<(String, Value)> = vec![];
     for sc in o["scenarios"].as_array().unwrap() {
         let name = sc["name"].as_str().unwrap();
         // SAFETY: この試験の糸だけが環境を変える
-        unsafe { std::env::set_var("TRANSFER_APP_CONFIG", sc["env"]["config"].as_str().unwrap()) };
+        unsafe { std::env::set_var("LOTSCOPE_CONFIG", sc["env"]["config"].as_str().unwrap()) };
         let lot = lot_of(&sc["env"]);
         // 場面の環境変数（プロキシ。配った設定の schedule.use_system_proxy が真の場面だけが読む）
         let _env = common::ProxyEnv::set(&sc["proxyEnv"]);
@@ -166,7 +166,7 @@ fn builder_reads_match_the_baked_answers_and_the_truth() {
     if ans("GET /api/sources/m1/columns")["samples"] != t["m1Samples"] {
         bad.push(format!("独立の答え マスタの見本: {} / 窓 {}", t["m1Samples"], ans("GET /api/sources/m1/columns")["samples"]));
     }
-    unsafe { std::env::remove_var("TRANSFER_APP_CONFIG") };
+    unsafe { std::env::remove_var("LOTSCOPE_CONFIG") };
     drop(live);
     bk.finish();
     // 版 3.105.0: 任せた歩の下限は置かない（任せる歩は 0 へ減らしていく数で、減らすたびに落ちる。任せるはずの歩を窓が答えないことは歩ごとの確かめが見る）
