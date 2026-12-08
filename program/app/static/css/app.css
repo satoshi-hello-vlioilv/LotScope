@@ -35,6 +35,7 @@
   --accent:#e6a52e;
   --danger:#c0392b; --danger-bg:#fdeeec; --danger-line:#e6bcb6;
   --warn-ink:#8a5a00;                 /* 注意の文字（アンバーの濃い色） */
+  --disabled-ink:var(--muted);        /* 押せない物の字（版 3.149.0）。薄くせず（opacity で字を抜かない）枠・塗りを抜いて静かに見せる。白・淡い面の上で 4.5 以上 */
   --origin:#8a2a1c;                   /* 仮の発生設備（発見設備の赤より深い赤） */
   --focus-ring:rgba(230,165,46,.22);  /* 入力欄のフォーカスの輪（アンバー） */
   --pop-line:#b9ccd4; --pop-shadow:rgba(12,34,48,.22);    /* 浮かぶメニュー・候補の枠と影 */
@@ -81,7 +82,7 @@ header{height:var(--header-h);padding:0 18px;
 /* 題は縮めない（版の札・知らせの札が題の字に重ならない。版 3.36.0）。1 段目＝名前と版の札・2 段目＝副題（版 3.38.0。2026-10-subtitle の S3c） */
 .brand{flex:none;display:flex;flex-direction:column;justify-content:center;gap:1px}
 .brand .brand-r1{display:flex;align-items:center;gap:8px}
-.brand .eyebrow{display:flex;align-items:center;gap:6px;font-size:10px;letter-spacing:.06em;white-space:nowrap}
+.brand .eyebrow{display:flex;align-items:center;gap:6px;font-size:11px;letter-spacing:.06em;white-space:nowrap}
 /* 淡くするのは版の札だけ（知らせの札〈更新あり・推奨〉は淡くしない: 紺の上で読めるように・版 3.35.0） */
 .brand .eyebrow .ver-badge{opacity:.7}
 .brand h1{font-size:var(--fs-xl);margin:0;font-weight:700;letter-spacing:.02em;white-space:nowrap}
@@ -505,7 +506,7 @@ td.edit select.auto{appearance:none;-webkit-appearance:none;padding-right:24px}
 
 /* ---------- 版・自分の権限・切断（WaveLog から移した管理） ---------- */
 .ver-badge{margin-left:0;border:1px solid rgba(255,255,255,.35);background:var(--on-dark-fill);color:#dfe9f2;border-radius:4px;
-  font:700 10px/1 "Segoe UI",sans-serif;letter-spacing:.06em;padding:2px 6px;cursor:pointer;vertical-align:1px}
+  font:700 11px/1 "Segoe UI",sans-serif;letter-spacing:.06em;padding:2px 6px;cursor:pointer;vertical-align:1px}
 .ver-badge:hover{background:var(--on-dark-hover)}
 .ver-new{margin-left:4px;border:0;background:var(--accent);color:var(--accent-ink);border-radius:4px;font:700 10px/1 "Segoe UI","Yu Gothic UI",sans-serif;
   padding:3px 6px;cursor:pointer;vertical-align:1px}
@@ -665,8 +666,8 @@ body.tpa-sorting,body.tpa-sorting *{cursor:grabbing!important;user-select:none}
 .tpa-menu button.is-on .tm-ico{color:var(--h-xfer);font-weight:800}
 .tpa-menu kbd{flex:none;font:12px/1 Consolas,"BIZ UDGothic",monospace;color:var(--muted);background:none;border:0;padding:0}
 .tpa-menu button:hover:not(:disabled),.tpa-menu button:focus-visible{background:var(--ll-pale);outline:none}
-.tpa-menu button:disabled{color:#97a3ad;cursor:not-allowed}
-.tpa-menu button:disabled .tm-ico{color:#b4bec6}
+.tpa-menu button:disabled{color:var(--disabled-ink);cursor:not-allowed}
+.tpa-menu button:disabled .tm-ico{color:var(--disabled-ink);opacity:.8}
 .tpa-menu button.is-danger{color:#b42318}.tpa-menu button.is-danger .tm-ico{color:#b42318}
 .tpa-menu button.is-danger:hover:not(:disabled),.tpa-menu button.is-danger:focus-visible{background:#fdecea}
 
