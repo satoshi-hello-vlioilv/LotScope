@@ -26,7 +26,7 @@ const STATE_CSS = ".v-state{display:inline-flex;align-items:center;gap:6px;font-
 
 
 // 変更のある状態（未保存）でも撮る: V_DIRTY=1 で、段の選びを替えてから撮る
-const DIRTY = process.env.V_DIRTY === "1" ? [["script", "const t = [...document.querySelectorAll('#dashBar button')].find((b) => /縦に並べる/.test(b.textContent)); if (t) t.click();"]] : [];
+const DIRTY = process.env.V_DIRTY === "1" ? [["script", "const d = document.querySelector('#dashGrid [data-db-dup]'); if (d) d.click();"]] : [];
 const D2CSS = `${BASE}${STATE_CSS}#dashBar{flex-wrap:wrap;row-gap:6px}#dashBar::after{content:"";order:50;flex-basis:100%;height:0}.is-edit #dashBar > *{order:10}#dashBar [data-db-add],#dashBar .db-flow,#dashBar label.pv-ck,#dashBar [data-ds-cfg],#dashBar [data-db-undo],#dashBar .ds-mini{order:60!important}#dashBar .db-msg{order:20}#dashBar .db-sp{order:30;flex:1}#dashBar .btn-ghost,#dashBar [data-db-save],#dashBar [data-db-saveas],#dashBar .v-state{order:40}`;
 // 保存の主従: 保存＝主（塗り。変更が無いときは押せない灰色）・名前を付けて保存＝従（枠なしの字）
 const SAVE_CSS = `#dashBar [data-db-save]{min-width:64px;font-weight:800}#dashBar [data-db-saveas]{background:transparent;border-color:transparent;box-shadow:none;color:var(--h-input);font-weight:600;text-decoration:underline;text-underline-offset:3px;text-decoration-color:transparent}#dashBar [data-db-saveas]:hover{background:var(--surface-3);text-decoration-color:currentColor}`;
