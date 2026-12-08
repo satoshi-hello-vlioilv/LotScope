@@ -201,8 +201,8 @@
     const work = baseOf(p).source === "work";
     const periodCols = [...(work ? [["@workday", "作業日"]] : []), ...dates.map((f) => [f.column, f.column])];
     const pr = q.period || {}, groups = byColumn(q.filters);
-    el.querySelector(".df-top").innerHTML = `<div class="db-pophead"><b>このパネルを絞る</b><small>この PC の見え方だけです。組んだ条件に足して効きます（共通のダッシュボードは変わりません）</small></div>`
-      + (st.err ? `<p class="db-poperr">${esc(st.err)}</p>` : "");
+    // 状態・条件の札は見出しの下へ（段を開かなくても、いま何が効いているかが分かる。版 3.150.0）。組み立ては下の had の後
+    const topEl = el.querySelector(".df-top");
     const secEl = (k) => el.querySelector(`[data-sec="${k}"]`);
     // 設備
     secEl("eq").hidden = !st.hasEquip;
@@ -219,11 +219,15 @@
     const had = groups.map(([col, fs]) => `<span class="df-chip${col === st.col ? " on" : ""}"><button type="button" class="df-chipb" data-df-fcol="${esc(col)}" title="この列の絞り込みを直す">`
       + `<b>${esc(col)}</b>${esc(colText(col, fs).slice(col.length + 1))}</button><button type="button" data-df-fdel="${esc(col)}" aria-label="「${esc(col)}」の絞り込みを外す" title="外す">×</button></span>`).join("");
     const pick = `<div class="df-row">${sel("data-df-col", [["", "列を選ぶ…"], ...cols.map((f) => [f.column, `${f.column}${f.calc ? "（式）" : ""}${q.filters.some((x) => x.column === f.column) ? "  ●" : ""}`])], st.col, "値・条件で絞る列")}</div>`;
-    el.querySelector(".df-valtop").innerHTML = (had ? `<div class="df-chips">${had}</div>` : "") + (st.fields ? pick : '<p class="df-none">カラムを読んでいます…</p>');
+    el.querySelector(".df-valtop").innerHTML = st.fields ? pick : '<p class="df-none">カラムを読んでいます…</p>';
+    const nOn = (q.equips.length > 0) + (perOk && !!pr.kind) + (groups.length > 0);
+    topEl.innerHTML = `<div class="db-pophead"><b>このパネルを絞る</b><span class="df-st${nOn ? " on" : ""}"><i aria-hidden="true"></i>${nOn ? `${nOn} 項目が効いています` : "絞っていません"}</span>`
+      + `<small>この PC だけの絞り込みです。変えるとすぐ効きます</small></div>`
+      + (had ? `<div class="df-chips">${had}</div>` : "") + (st.err ? `<p class="db-poperr">${esc(st.err)}</p>` : "");
     ["eq", "per", "val"].forEach((k) => { secEl(k).classList.toggle("is-open", st.sec === k); secEl(k).querySelector(".df-sech").setAttribute("aria-expanded", String(st.sec === k)); });
     el.querySelector(".df-bottom").innerHTML = `<div class="db-popacts"><button type="button" class="pv-btn" data-df-clear${isEmpty(q) ? " disabled" : ""}>すべて外す</button><span class="db-sp"></span>`
       + (st.canMove ? `<button type="button" class="pv-btn" data-df-move${isEmpty(q) ? " disabled" : ""} title="この絞り込みを、組む所の条件（保存すると全員に効く）へ移します">パネルの条件にする</button>` : "")
-      + `<button type="button" class="btn-primary" data-df-close>閉じる</button></div>`;
+      + `<button type="button" class="pv-btn" data-df-close>完了</button></div>`;
   }
   const VF = () => window.ValueFilter;
   /** 段を開く（1 つだけ）。設備の段を初めて開くとき、設備の値で絞る部品を作る */

@@ -792,6 +792,10 @@ body.de-sizing{user-select:none;cursor:col-resize}
 /* 右クリックのメニューを開いているパネル（版 3.44.0）: 枠を強めて、どのパネルの操作かを見せる */
 .db-p.is-menu{box-shadow:0 0 0 2px var(--h-xfer),0 6px 18px rgba(12,34,48,.12)}
 .df-top{display:flex;flex-direction:column;gap:8px}
+.df-st{display:flex;align-items:center;gap:6px;margin:3px 0 2px;font-size:12.5px;color:var(--muted)}
+.df-st i{width:8px;height:8px;border-radius:50%;background:var(--faint)}
+.df-st.on{color:var(--amber-ink);font-weight:700}
+.df-st.on i{background:var(--accent)}
 .de-fpick{align-self:flex-start;width:min(100%,320px)}
 /* 計算と単位（版 3.45.0。書式の表示形式の上） */
 #dbEditor .de-fcalc,#dbEditor .de-unit{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:6px;min-width:0}
