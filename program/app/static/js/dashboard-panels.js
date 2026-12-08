@@ -180,7 +180,7 @@
     const num = box.querySelector(".dp-num"), limit = box.clientHeight || H;
     // 横に並べる形は、数そのものが収まるかだけを見る（添え書きは 2 行で切る。添え書きが長いと数が 14px まで縮んだ: 版 3.41.0）
     const over = row ? () => box.scrollHeight > limit + 1 || num.getBoundingClientRect().height > limit + 1 || num.offsetWidth > W * 0.62 || spill(box) : () => box.scrollHeight > limit + 1 || box.scrollWidth > box.clientWidth + 1 || spill(box);
-    for (let f = size; f > 12 && over(); f -= 2) num.style.fontSize = `${f - 2}px`;
+    for (let f = size; f > 12 && over(); f -= 1) num.style.fontSize = `${f - 1}px`;   // 1px ずつ（版 3.149.0。2px だと開始の大きさの偶奇で、低いカードの「特大」が「中」より 1px 小さく止まった）
     squeeze(box, over);
   }
   /** 選んだ置き方のまま数を縮めても入らない: まず添え書きを 11px にする。それでも入らない（1280 の 1 段のパネルは中身の高さが 20px ほどで、
