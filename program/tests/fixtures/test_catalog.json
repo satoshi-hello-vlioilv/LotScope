@@ -1227,6 +1227,18 @@
     "ui-all"
    ]
   },
+  "program/tools/ui-eval-dashcondcalc.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-dashstackline.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
   "program/tools/ui-eval-dasheq.mjs": {
    "kind": "守る",
    "runs": [

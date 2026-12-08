@@ -4,7 +4,7 @@
 
 <!-- catalog-index（python program/tools/catalog.py --write-index が目録・道具の頭のコメント・STATES から作る。手で直さない） -->
 
-評価関数（本物の画面で流す ui-eval-* 78 本。ui-all.mjs が全部を流す。〔CI〕は CI の ui-eval の仕事・〔check-all〕は check-all.sh --ui でも流れる。説明は各ファイルの頭のコメントの 1 行目、確かめの全部はファイルの頭のコメント）:
+評価関数（本物の画面で流す ui-eval-* 80 本。ui-all.mjs が全部を流す。〔CI〕は CI の ui-eval の仕事・〔check-all〕は check-all.sh --ui でも流れる。説明は各ファイルの頭のコメントの 1 行目、確かめの全部はファイルの頭のコメント）:
 
 - `ui-eval-abcrank.mjs`（版 3.51.0）: ABC 分析を A・B・C の 3 つに限らず、A からアルファベットを付ける。
 - `ui-eval-allrows.mjs`（版 3.56.0）〔CI〕: 一覧とカードで、絞り込み・並べ替えに当たる全部の行を、ページで止まらずに見られる。
@@ -23,6 +23,7 @@
 - `ui-eval-dashboard.mjs`（版 3.37.0）〔CI〕: ダッシュボード。
 - `ui-eval-dashbuild.mjs`（版 3.69.0）: ダッシュボードのパネルの「組む」ボタンの意味と挙動。
 - `ui-eval-dashcalc.mjs`（版 3.45.0）: ダッシュボードの数の計算と単位。
+- `ui-eval-dashcondcalc.mjs`（版 3.148.0）: ダッシュボードの条件に、計算列を選べる。
 - `ui-eval-dasheq.mjs`（版 3.69.0）: ダッシュボードの組む所の「設備」で、その元のすべての設備を選べるか。
 - `ui-eval-dashflow.mjs`（版 3.140.0）: ダッシュボードの縦に並べる型。
 - `ui-eval-dashfmt.mjs`（版 3.43.0）: ダッシュボードの版 3.43.0。
@@ -33,6 +34,7 @@
 - `ui-eval-dashsave.mjs`（版 3.49.0）: ダッシュボードの保存先と ABC 分析の負荷の見積もりを本物の画面で確かめる。
 - `ui-eval-dashscroll.mjs`（版 3.74.0）: ダッシュボードの組む所で、設備を選ぶ面を下へ送ってチェックしても、送り位置が戻らない。
 - `ui-eval-dashslice.mjs`（版 3.41.0）: ダッシュボードの版 3.41.0。
+- `ui-eval-dashstackline.mjs`（版 3.148.0）: ダッシュボードで、積み上げ棒に折れ線を重ねる。
 - `ui-eval-dashstyle.mjs`（版 3.69.0）: ダッシュボードの色の組・スタイル・見せ方。
 - `ui-eval-dashunit.mjs`（版 3.92.0）: 本物の画面で、ダッシュボードの次を 3 つの大きさで確かめる。
 - `ui-eval-dashwait.mjs`（版 3.97.0）〔CI〕〔check-all〕: ダッシュボードの待ちの印を 1 つにし、何をどのくらい待つかを見せる。
