@@ -936,7 +936,9 @@
     const canDel = it && (it.builtin ? canSaveIt(it) : it.canEdit);
     const swapped = it && it.replaces && it.canEdit;
     // 面は 2 列（左＝セット・右＝ダッシュボード。2026-10-sets の 2 回目で決めた G: 1 列では 1280 で面の下が画面の外へ切れた）
-    return `<div class="db-pcol">${setsHtml()}</div><div class="db-pcol"><div class="db-pophead"><b>ダッシュボード</b><small>${STAR_RULE}</small></div>${list}`
+    // いまの位置を 1 行に（どちらの列の青い行を見なくても、「どのセットの・どのダッシュボードか」が分かる。版 3.150.0）
+    const now = `<div class="db-now"><span>いま開いている</span><b>${esc(curSet() ? curSet().name : "（セットを使わない）")}</b><i>›</i><b>${esc(it ? it.name : "")}</b></div>`;
+    return `${now}<div class="db-pcol">${setsHtml()}</div><div class="db-pcol"><div class="db-pophead"><b>② ダッシュボード（1 枚）</b><small title="${esc(STAR_RULE)}">★＝最初に開く物（先にある★が勝ちます）</small></div>${list}`
       + `<div class="db-popacts">${canStd ? `<button type="button" class="pv-btn" data-db-std title="アプリを開いたときに「${esc(it.name)}」を出します（${esc(SCOPE_NAME[it.scope])}の★）">★ 最初に開く物にする</button>` : ""}`
       + `<button type="button" class="pv-btn" data-db-new title="パネルの無いダッシュボードを、編集で作り始めます">＋ 空から作る</button>`
       + (swapped ? `<button type="button" class="pv-btn" data-db-unswap title="入れ替えた物を消して、組み込みの「${esc(it.name)}」に戻します">組み込みに戻す</button>` : "")
@@ -944,7 +946,8 @@
       + hiddenHtml() + "</div>";
   }
   /** 置き場の見出し（名前と、だれに見えて・だれが直せるか） */
-  const groupHead = (k) => TPA.scope.head(k);
+  /** 面の置き場の見出し: 名前と「直せる」だけ（見える・直せるの全文は乗せると。同じ言葉・同じ形。版 3.150.0） */
+  const groupHead = (k) => { const sc = TPA.scope.SCOPES[k]; return `<span class="tpa-sch" title="${esc(TPA.scope.who(k))}"><b>${TPA.scope.icon(k)}${sc.name}</b><small><i>直せる</i>${sc.edit}</small></span>`; };
   /** ★: いま効いている物（最初に開く）は塗り、★を付けたが先の置き場の★に負けている物は白抜き（なぜ開かないかが見える） */
   const starHtml = (x) => (String(x.id) === String(S.standardId) ? '<i class="db-std" title="アプリを開いたときに最初に出す物">★ 最初に開く</i>'
     : x.standard ? `<i class="db-std is-off" title="★を付けていますが、${esc(SCOPE_NAME[(byId(S.standardId) || {}).scope] || "先の置き場")}の★が先に効いています">☆</i>` : "");
@@ -986,7 +989,7 @@
       + (String(st.id) !== String(S.setStd) && st.canEdit ? '<button type="button" class="pv-btn" data-db-setstd title="アプリを開いたときに、このセットを出します">★ 最初に開くセットにする</button>' : "")
       + (st.canEdit ? `<button type="button" class="pv-btn is-danger${S.confirm === "setdel" ? " is-armed" : ""}" data-db-setdel>${S.confirm === "setdel" ? "もう一度押すと消えます" : "このセットを消す"}</button>` : "")
       + "</div>" : "";
-    return `<div class="db-pophead"><b>セット</b><small>いくつかのダッシュボードの束。道具の行のタブで切り替えます（★の決まりはダッシュボードと同じ）</small></div>`
+    return `<div class="db-pophead"><b>① セット（束）</b><small>束にして、道具の行のタブで切り替えます</small></div>`
       + `<div class="db-lg">${none}</div>${list}${acts}`
       + `<div class="db-popacts"><button type="button" class="pv-btn" data-db-setsave title="${st ? "いまのセットのタブの並びを、名前を付けて別のセットとして置きます" : "いまのダッシュボードから、新しいセットを作ります"}">＋ セットとして保存…</button></div>`;
   }

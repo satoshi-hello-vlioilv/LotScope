@@ -1006,6 +1006,12 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .db-pickpop:has(> .db-pcol){width:min(780px,calc(100vw - 24px));display:grid;grid-template-columns:1fr 1fr;column-gap:18px;align-content:start}
 .db-pcol{display:flex;flex-direction:column;gap:8px;min-width:0}
 .db-pcol + .db-pcol{border-left:1px solid var(--line-soft);padding-left:16px}
+/* 面の最上段: いま開いている「セット › ダッシュボード」（版 3.150.0）。置き場の見出しは名前と「直せる」だけ。赤い「消す」は枠なしの下線の字（押したときだけ赤い塗り）。左の列の操作は薄い枠で囲む */
+.db-now{grid-column:1/-1;display:flex;align-items:center;gap:8px;margin:-2px 0 10px;padding:6px 10px;border-radius:8px;background:var(--input-soft);font-size:12.5px;color:var(--muted)}
+.db-now b{color:var(--ink);font-size:14px}.db-now i{font-style:normal;color:var(--faint)}
+.db-pickpop .pv-btn.is-danger:not(.is-armed){border-color:transparent;background:transparent;box-shadow:none;font-size:13px;text-decoration:underline;margin-left:auto}
+.db-pickpop .db-setacts{background:var(--surface-2);border:1px solid var(--line-soft);border-radius:8px;padding:6px 8px}
+.db-pickpop .db-setacts .db-setfor{flex-basis:100%;max-width:none;font-weight:700;color:var(--ink);font-size:12.5px}
 .db-setli{flex-wrap:wrap;height:auto;min-height:32px;padding:4px 8px;row-gap:1px}
 .db-setin{flex:1 1 100%;font-size:11.5px;color:var(--muted);font-weight:400;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
