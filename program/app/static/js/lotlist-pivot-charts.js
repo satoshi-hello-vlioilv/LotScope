@@ -12,7 +12,7 @@
   const { esc } = TPA;
   // 系列の色。ダッシュボードのパネルは draw の ctx.colors で替える（データの種類の色。描く間だけ差し替える: draw）
   let COLORS = ["#b5822a", "#2f7d78", "#4a62b0", "#c9564a", "#7658ae", "#5c8a2a", "#1f6aa8", "#8a5f18", "#5a6f77", "#d35d8e", "#0d8191", "#a5372c"];
-  const ALERT = "#c9564a", WARN = "#b5822a", MUTED = "#6b7680";
+  const ALERT = "#c9564a", WARN = "#b5822a", MUTED = "#6b7680", INK = "#33404d";
   const ADDITIVE = new Set(["count", "lots", "sum", "n"]);
   const SEP = "\u001f";
   const ALL = { type: "all", path: [] };        // 列の段の頭が空＝その行の全体（サーバーは段の頭の組をすべて数えるので、いつもある）
@@ -172,6 +172,8 @@
     return catColors([...names].sort(), list);
   }
   let CATF = null;
+  /** 積み上げ棒に重ねる折れ線の色（棒の色と混ざらない濃い色。2 つ目以降の値の順） */
+  const LINE_INK = [INK, ALERT, MUTED];
   const cof = (name, fallback) => { const c = (F.colors && F.colors[name]) || fallback; if (USED && !USED.has(name)) USED.set(name, c); return c; };
   /** 縦軸の上の端（書式の ymax か、きりの良い最大）と下の端（ymin か 0） */
   const topOf = (v) => (F.ymax != null ? F.ymax : niceMax(v));
@@ -246,7 +248,9 @@
     const ticks = []; for (let t = a; t <= b + step / 2; t += step) ticks.push(Math.round(t / step) * step);
     return { lo: a, hi: b, ticks };
   }
-  const legendHtml = (items) => `<span class="pv-legend">${items.map(([name, color, kind]) => `<span><i class="${kind === "line" ? "is-line" : ""}" style="--c:${color}"></i>${esc(name)}</span>`).join("")}</span>`;
+  const legendItem = ([name, color, kind]) => (kind === "cap" ? `<b class="pv-legcap">${esc(name)}</b>`
+    : `<span><i class="${kind === "line" ? "is-line" : ""}" style="--c:${color}"></i>${esc(name)}</span>`);
+  const legendHtml = (items) => `<span class="pv-legend">${items.map(legendItem).join("")}</span>`;
   /** 左（か右）の目盛りと横の補助線（0〜max を 4 等分） */
   function axisY(x0, y0, h, max, right, W, color = MUTED, fmtv = nf, lo = 0) {
     // 目盛りの字が重ならない数だけ（低いグラフ＝ダッシュボードの小さなパネルは 3 つか 2 つ）。lo … 縦軸の下の端（書式の ymin。既定 0）
@@ -310,7 +314,8 @@
 
   /* ================= 推移を見る ================= */
   /** 時系列・折れ線・面・積み上げ面（mode: time・line・area・stackarea）: 1 つ目の値＝棒（足し上げる値。折れ線・面の形では線と面）、
-      2 つ目以降＝折れ線（右の目盛り）。列の段があれば 1 つ目の値を列ごとに（時系列の足し上げる値は積み上げの棒・積み上げ面は積んだ面＝高さがその日の合計）。
+      2 つ目以降＝折れ線（右の目盛り）。列の段があれば 1 つ目の値を列ごとに（時系列・組み合わせの足し上げる値は積み上げの棒・積み上げ面は積んだ面＝高さがその日の合計）、
+      2 つ目以降の値は列を合わせた全体の折れ線（右の目盛り。版 3.148.0: 前は列の段があると 2 つ目以降の値を捨てていた）。
       月で区切ったとき（日の段の上に年月の段）は、日を横に並べ、月の境目に線と月の名前。数値ラベルは 1 つ目の系列の上（入り切る本数だけ）。
       棒の中のラベル（書式 inside）は、積み上げの段ごとに入る高さなら。
       描く順: 置き場（trendLayout）→ 系列（trendSeries）→ 縦の目盛り（trendScale・trendAxes）→ 棒・面・線（trendMarks）
@@ -326,10 +331,19 @@
     let g = trendAxes(t) + trendMarks(t) + trendTicks(t);
     const labels = trendLabels(t);
     g += labels.g;
-    const legend = legendHtml(series.map((q) => [q.name + (series.some((r) => r.axis === "right") ? (q.axis === "left" ? "（左）" : "（右）") : ""), q.color, q.kind === "line" ? "line" : "bar"]))
+    const legend = trendLegend(t)
       + `<small class="pv-cnote">${n} 刻み・${esc(ctx.dimName(d.dims.rows[L]))}${m.nr > L + 1 ? "（上の段の小計で描きます）" : ""}`
       + `${labels.thin > 1 ? `・数値は ${labels.thin} 本おき${s.month ? "" : "（月を選ぶと全部出ます）"}` : ""}</small>`;
     return { svg: svgOf(t.W, t.H, g, { time: "時系列のグラフ", line: "折れ線グラフ", area: "面グラフ", stackarea: "積み上げ面グラフ", combo: "組み合わせのグラフ" }[mode] || "グラフ"), legend };
+  }
+  /** 推移の凡例。積み上げ棒＋折れ線（版 3.148.0）は、左の目盛りの積み上げ棒の組を「1 つ目の値の名前（左）」の見出しの後ろに並べ、
+      右の目盛りの線は「名前（右）」（採点: 品種ごとに「（左）」が付くと、棒の組と線の組の区切りが無く、どちらの軸かを読み取る手間が要った） */
+  function trendLegend(t) {
+    const { ctx, d, series } = t, two = series.some((q) => q.axis === "right");
+    const side = (q) => (q.axis === "left" ? "（左）" : "（右）"), mark = (q) => (q.kind === "line" ? "line" : "bar");
+    if (!(series.some((q) => q.extra) && series.some((q) => q.stackd))) return legendHtml(series.map((q) => [q.name + (two ? side(q) : ""), q.color, mark(q)]));
+    return legendHtml([[`${ctx.measName(d.measures[0])}（左）`, "", "cap"], ...series.filter((q) => q.stackd).map((q) => [q.name, q.color, "bar"]),
+      ...series.filter((q) => !q.stackd).map((q) => [q.name + side(q), q.color, mark(q)])]);
   }
   /** 推移の置き場: 余白（pl・pr・pt・pb）・描く所の幅と高さ（iw・ih）・横の位置 x(i)・棒の幅 bw・項目の軸の置き方 cat */
   function trendLayout(ctx, L, ax) {
@@ -338,7 +352,7 @@
     const tickOf = (k) => (ax.cat ? lab(k) : tickText(k, ax.part));
     // 右の目盛り（2 つ目の値）を描くときは、目盛りの字の分だけ右を空ける（詰めた形の 40px では字が棒に重なった: 2026-10-dashlink の採点）
     const oneAxis = (j) => ctx.oneAxis && d.measures[j].role !== "rate";
-    const hasRight = !m.nc && d.measures.some((_, j) => j > 0 && !oneAxis(j));
+    const hasRight = d.measures.some((_, j) => j > 0 && !oneAxis(j));      // 列の段があっても、2 つ目以降の値は右の目盛りの線（trendSeries）
     const pl = pad(ctx, 60, 44), pr = hasRight ? Math.max(56, pad(ctx, 60, 40)) : pad(ctx, 60, 40), pt = months ? 30 : LBL.top ? 22 : 12, iw = W - pl - pr;
     const cat = ax.cat ? catAxis(ax.ticks.map(tickOf), iw, H, ctx) : null;      // 項目の軸は字の幅で置き方を決める（版 3.47.0）
     const pb = pad(ctx, 40, 26) + (cat ? cat.extra : tiltPad(ax.ticks.map(tickOf))), ih = H - pt - pb;
@@ -350,15 +364,33 @@
     const { ctx, m, d, ax, L, n, oneAxis } = t;
     const series = [], colsData = dataCols(m);
     const additive0 = ADDITIVE.has(d.measures[0].agg) && !d.measures[0].show;
-    const stack = m.nc > 0 && additive0 && (mode === "time" || mode === "stackarea");
+    // 積み上げ棒＋折れ線（版 3.148.0。利用者の要望 2026-12-08: 品種別の重量の積み上げと、件数の折れ線）: 列の段があり値が 2 つ以上なら、
+    // 1 つ目の値を列ごとに積み（時系列・組み合わせ）、2 つ目以降の値は列を合わせた（その行の全体の）折れ線を右の目盛りに重ねる
+    const extra = m.nc > 0 && d.measures.length > 1;
+    const stack = m.nc > 0 && additive0 && (mode === "time" || mode === "stackarea" || (mode === "combo" && extra));
     const kind0 = mode === "time" ? (stack ? "stack" : "bar") : mode === "stackarea" && stack ? "sarea" : mode === "area" || mode === "stackarea" ? "area" : "line";
-    if (m.nc) colsData.forEach((c, k) => { const nm = m.colName(c); series.push({ name: nm, j: 0, c, axis: "left", kind: stack ? (mode === "time" ? "stack" : "sarea") : kind0 === "bar" ? "line" : kind0, color: cof(nm, CATF ? CATF(nm) : COLORS[(k + 1) % COLORS.length]) }); });
+    if (m.nc) {
+      const colKind = stack ? (mode === "stackarea" ? "sarea" : "stack") : kind0 === "bar" ? "line" : kind0;
+      colsData.forEach((c, k) => {
+        const nm = m.colName(c);
+        series.push({ name: nm, j: 0, c, axis: "left", kind: colKind, stackd: stack, color: cof(nm, CATF ? CATF(nm) : COLORS[(k + 1) % COLORS.length]) });
+      });
+      if (extra) d.measures.forEach((mm, j) => {
+        if (!j) return;
+        const nm = ctx.measName(mm);
+        series.push({ name: nm, j, c: ALL, axis: oneAxis(j) ? "left" : "right", kind: "line", extra: true, color: cof(nm, LINE_INK[(j - 1) % LINE_INK.length]) });
+      });
+    }
     // ctx.oneAxis（別のデータを合わせた答え。目標と実績は同じ単位）: 達成率（%）のほかは左の同じ目盛り
     else d.measures.forEach((mm, j) => { const nm = ctx.measName(mm); series.push({ name: nm, j, c: ALL, axis: j === 0 || oneAxis(j) ? "left" : "right", kind: j === 0 ? (kind0 === "bar" && !ADDITIVE.has(mm.agg) ? "line" : kind0 === "sarea" ? "area" : kind0) : "line", color: cof(nm, COLORS[j % COLORS.length]) }); });
     // 組み合わせ（版 3.46.0。利用者の要望 2026-10-21 の 3: グラフ同士を汎用に組み合わせる）: 1 つ目の系列は棒・ほかは折れ線（既定）。
     // どの形でも、書式の「系列」で系列ごとに形（棒・線・面）と軸（左・右）を決められる（値・列の段・設備ごとの系列・別のデータ〈目標と実績〉のどれでも）
     const combo = mode === "combo";
-    series.forEach((q, i) => { const f = serFmt(q.name); if (f.kind) q.kind = f.kind; else if (combo) q.kind = i === 0 ? "bar" : "line"; if (f.axis) q.axis = f.axis; else if (combo && !oneAxis(q.j)) q.axis = "auto"; });
+    series.forEach((q, i) => {
+      const f = serFmt(q.name), auto = combo && !q.stackd && !q.extra;      // 積んだ系列と全体の線は、形・目盛りを自動で決めない
+      if (f.kind) q.kind = f.kind; else if (auto) q.kind = i === 0 ? "bar" : "line";
+      if (f.axis) q.axis = f.axis; else if (auto && !oneAxis(q.j)) q.axis = "auto";
+    });
     // 横に並べる段（日付など）ごとの値。その下にも段があれば、その段の小計（段の頭の組の数）を使う
     const at = (r) => ax.at(r.path[L]);
     const pick = (ser) => {
@@ -392,7 +424,8 @@
   function trendAxes(t) {
     const { series, pl, pt, ih, W, maxL, loL, maxR } = t;
     let g = axisY(pl, pt, ih, maxL, false, W, series.some((q) => q.axis === "left" && q.kind === "bar") ? COLORS[0] : MUTED, nf, loL);
-    if (series.some((q) => q.axis === "right")) g += axisY(pl, pt, ih, maxR, true, W, COLORS[1]);
+    const rq = series.find((q) => q.axis === "right");
+    if (rq) g += axisY(pl, pt, ih, maxR, true, W, rq.extra ? rq.color : COLORS[1]);
     return g;
   }
   /** 推移の棒・面・線: 積み上げの棒 → 積み上げ面 → 棒（2 つ以上は横に並べる）→ 面 → 線と点 */
@@ -433,8 +466,12 @@
     series.filter((q) => q.kind === "line" || q.kind === "area").forEach((q) => {
       let path = "", pen = false;
       q.v.forEach((v, i) => { if (v == null) { pen = false; return; } path += `${pen ? "L" : "M"}${x(i).toFixed(1)},${y(v, q).toFixed(1)}`; pen = true; });
-      g += `<path d="${path}" fill="none" stroke="${q.color}" stroke-width="2.2"${serFmt(q.name).dash ? ' stroke-dasharray="6 4"' : ""}/>`;
-      if (n <= 120) q.v.forEach((v, i) => { if (v != null) g += `<circle cx="${x(i)}" cy="${y(v, q)}" r="${q.kind === "area" ? 2.2 : 2.8}" fill="#fff" stroke="${q.color}" stroke-width="1.8"${L === 0 ? drA([ax.ticks[i]], q.c.path, q.j) : ""}><title>${esc(lab(ax.ticks[i]))}: ${esc(q.name)} ${esc(fmt(v))}</title></circle>`; });
+      // 積み上げ棒に重ねる全体の線（extra）は、白い縁取りを敷いて棒の色から離し、少し細くして主（棒）と従（線）の差を付ける
+      if (q.extra && stacked.length) g += `<path d="${path}" fill="none" class="pv-halo"/>`;
+      const over = q.extra && stacked.length > 0, sw = over ? 1.8 : 2.2, dash = serFmt(q.name).dash ? ' stroke-dasharray="6 4"' : "";
+      g += `<path d="${path}" fill="none" stroke="${q.color}" stroke-width="${sw}"${over ? ' stroke-linejoin="round"' : ""}${dash}/>`;
+      const r = q.kind === "area" ? 2.2 : over ? 3.4 : 2.8;
+      if (n <= 120) q.v.forEach((v, i) => { if (v != null) g += `<circle cx="${x(i)}" cy="${y(v, q)}" r="${r}" fill="#fff" stroke="${q.color}" stroke-width="1.8"${L === 0 ? drA([ax.ticks[i]], q.c.path, q.j) : ""}><title>${esc(lab(ax.ticks[i]))}: ${esc(q.name)} ${esc(fmt(v))}</title></circle>`; });
     });
     return g;
   }
@@ -1254,7 +1291,7 @@
         const left = ds.map((v, t) => `L${(cx - ds[k - t] * half).toFixed(1)},${y(at(k - t)).toFixed(1)}`).join("");
         g += `<path d="${right}${left}Z" fill="${c}" fill-opacity=".28" stroke="${c}" stroke-width="1.4"><title>${esc(tip)}</title></path>`;
       } else g += `<line x1="${cx}" x2="${cx}" y1="${y(b.min)}" y2="${y(b.max)}" stroke="${c}" stroke-width="2"><title>${esc(tip)}</title></line>`;
-      g += `<rect x="${cx - 3}" y="${y(b.q3)}" width="6" height="${Math.max(1, y(b.q1) - y(b.q3))}" fill="#33404d" rx="1.5"/><circle cx="${cx}" cy="${y(b.median)}" r="3.2" fill="#fff" stroke="#33404d" stroke-width="1.4"><title>${esc(tip)}</title></circle>`;
+      g += `<rect x="${cx - 3}" y="${y(b.q3)}" width="6" height="${Math.max(1, y(b.q1) - y(b.q3))}" fill="${INK}" rx="1.5"/><circle cx="${cx}" cy="${y(b.median)}" r="3.2" fill="#fff" stroke="${INK}" stroke-width="1.4"><title>${esc(tip)}</title></circle>`;
       if ((LBL.top || LBL.inside) && gw - half * 2 >= lf(b.median).length * 6.6 + 8) g += `<text x="${cx + half + 3}" y="${y(b.median) + 4}" class="pv-vl">${esc(lf(b.median))}</text>`;
       if (i % cat.every === 0) g += cat.text(i, cx, H - pb + 16);
     });
@@ -1470,7 +1507,7 @@
      fit(f): いまの組み方に向くか（"" なら向く・字は向く組み方の説明）。f = {rows, cols, meas, numMeas, addMeas, additive, time, bin}（lotlist-pivot.js の fitInfo） */
   const GROUPS = [["trend", "推移を見る"], ["compare", "比べる・順位"], ["part", "内訳を見る"], ["dist", "ばらつきを見る"], ["rel", "関係を見る"], ["table", "表"]];
   const DEFS = [
-    { k: "time", n: "時系列", g: "trend", tip: "日付・年月・作業日の段を、時の流れのまま（間の日も空けて）描きます。1 つ目の値は棒、2 つ目からは折れ線",
+    { k: "time", n: "時系列", g: "trend", tip: "日付・年月・作業日の段を、時の流れのまま（間の日も空けて）描きます。1 つ目の値は棒、2 つ目からは折れ線。列の段（品種など）があれば、1 つ目の値を列ごとの積み上げ棒にし、2 つ目からの値は全体の折れ線（右の目盛り）で重ねます",
       icon: "M3 17h14M5 15v-4M8 15V8M11 15v-3M14 15V6M4 9l4-3 3 4 5-6", fit: (f) => (f.time ? "" : "行の 1 段目が日付・作業日のとき"), draw: (c) => (isTime(c.d) ? trendChart(c, "time") : barChart(c, "column", true)) },
     { k: "longterm", n: "長期推移", g: "trend", one: true, tip: "過去の年（年度）は月平均の 1 本・今年（今年度）は月ごとの棒で、長い推移を 1 つの図に積み上げます。平均線（今年・過去の月平均）つき",
       icon: "M3 17h14M4 15v-5M7 15v-5M9.5 3v14M12 15V8M14.5 15v-6M17 15V7M3 9h14", fit: (f) => (f.time && f.month && f.additive ? "" : "行の 1 段目が日付・作業日（年月か年月日）で、値が件数・ロット数・合計のとき"), draw: (c) => longChart(c, "sum") },
@@ -1486,8 +1523,8 @@
       icon: "M3 3h14M3 9h14M4 7l3-2 3 3 3-3 3 2M3 12h14M3 17h14M4 15l3-1 3 1 3-2 3 1", fit: (f) => (f.rows && f.numMeas ? "" : "行が日・ロットなどの順の段で、値に数のカラム（平均など）があるとき"), draw: xbarChart },
     { k: "swimlane", n: "スイムレーン", g: "trend", one: true, tip: "行の 1 段目（設備など）ごとのレーンに、時の段（日付・作業日）に沿って値の札を並べます（いつ・どこで・どれだけ）",
       icon: "M2 3h16M2 8h16M2 13h16M2 18h16M4 5h3v2H4zM9 10h4v2H9zM6 15h3v2H6zM14 5h3v2h-3z", fit: (f) => ((f.rows >= 2 || (f.rows && f.cols)) ? "" : "行の 1 段目にレーン（設備など）、行の 2 段目か列に日付・作業日の段があるとき"), draw: swimlaneChart },
-    { k: "combo", n: "組み合わせ", g: "compare", tip: "値（系列）ごとに 棒・線・面 と 左・右の目盛り を組み合わせて 1 つのグラフに重ねます（本数の棒と平均の線、目標の線と実績の棒など。書式の「系列」で系列ごとに決められます）",
-      icon: "M3 17h14M5 15v-5M9 15V8M13 15v-6M3 9l4-3 4 2 6-4", fit: (f) => (f.rows && (f.meas > 1 || f.cols) ? "" : "値が 2 つ以上（か列の段がある）とき"), draw: (c) => trendChart(c, "combo") },
+    { k: "combo", n: "組み合わせ", g: "compare", tip: "値（系列）ごとに 棒・線・面 と 左・右の目盛り を組み合わせて 1 つのグラフに重ねます（本数の棒と平均の線、目標の線と実績の棒など。書式の「系列」で系列ごとに決められます）。列の段（品種など）と値 2 つ以上なら、1 つ目の値を列ごとの積み上げ棒、2 つ目からの値を全体の折れ線に（品種別の重量の積み上げと件数の線など）",
+      icon: "M3 17h14M5 15v-5M9 15V8M13 15v-6M3 9l4-3 4 2 6-4", fit: (f) => (f.rows && (f.meas > 1 || f.cols) ? "" : "値が 2 つ以上（か列の段がある）とき。積み上げ棒＋折れ線は、列に段（品種など）を置き、値を 2 つ以上に"), draw: (c) => trendChart(c, "combo") },
     { k: "column", n: "縦棒", g: "compare", one: true, tip: "行の段ごとに縦の棒で比べます", icon: "M3 17h14M5 15V9M9 15V5M13 15v-4M16 15V8",
       fit: (f) => (f.rows && !f.time && !f.bin ? "" : "行が種類の段（設備・不良名など）のとき"), draw: (c) => barChart(c, "column", false) },
     { k: "bar", n: "横棒", g: "compare", one: true, tip: "行の段ごとに横の棒で比べます（名前が長いとき）", icon: "M3 3v14M3 5h10M3 9h14M3 13h6",

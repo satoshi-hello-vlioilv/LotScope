@@ -232,12 +232,15 @@
   /** パネルで作った計算列 → {名前: 式} */
   const ownOf = (c) => Object.fromEntries(((c && c.own) || []).filter((n) => c.formulas && c.formulas[n]).map((n) => [n, c.formulas[n]]));
   /** 組む物が使う計算列の式（＋その式が [名前] で読む式の列を 1 段。サーバーは画面の baseRow と同じ引き方で計算する）→ 無ければ null */
-  function calcOf(x) {
+  function calcOf(x, soon = []) {
     // 稼働を見る形（ガント・ABC）の列（色分け・棒の字・作業終了・品種・量の数の列）も入れる（版 3.47.0。利用者の要望 2026-10-21 の 2 回目の 2:
     // 前は入れておらず、計算列〈追加した列〉で色分けしても式がサーバーへ届かず、色が付かなかった）
     const o = x.ops || {}, opsCols = [o.color, o.label, o.start, o.end, o.qty, ...[].concat(o.cls || [])].filter(Boolean);
     const b = x.body || {}, used = new Set([...(b.rows || []), ...(b.cols || [])].map((d) => d.column)
       .concat((b.measures || []).map((m) => m.column || ""), (x.filters || []).map((f) => f.column), [x.period ? x.period.column : ""], opsCols));
+    // これから使う列（soon）の式も持つ（版 3.148.0。利用者の知らせ 2026-12-08: 条件に計算列を選ぶと、値の候補を尋ねる時点では
+    // まだ使っていない列で式がサーバーへ届かず「列がありません」になり、条件を組めなかった）
+    soon.forEach((c) => used.add(c));
     // パネルで作った計算列は、使っていなくても持つ（カラムの札に残す）
     (ctx.own || []).forEach((n) => { if (ctx.formulas[n]) used.add(n); });
     const own = ctx.own || [];
@@ -1182,7 +1185,11 @@
     const host = t;
     ValueFilter.open({
       anchor, column: col, label: col, date, picked: cur.picked, conds: cur.conds, had: t.filters.some((x) => x.column === col),
-      load: async () => ({ values: (await Q.valuesOf({ ...host, equips: eqHost().equips, filters: host.filters.filter((x) => x.column !== col) }, col, { date })).map((x) => ({ value: x.value, label: x.label, count: x.n })) }),
+      load: async () => {
+        // この列の式も添えて尋ねる（まだ使っていない計算列でも、サーバーが列を知るように）
+        const ask = { ...host, calc: calcOf(host, [col]) || undefined, equips: eqHost().equips, filters: host.filters.filter((x) => x.column !== col) };
+        return { values: (await Q.valuesOf(ask, col, { date })).map((x) => ({ value: x.value, label: x.label, count: x.n })) };
+      },
       onApply: (r) => {
         if (host !== t) return;           // 面を開いている間に、組む物（まとまり）を替えた
         const at = t.filters.findIndex((x) => x.column === col), keep = t.filters.filter((x) => x.column !== col), add = ValueFilter.toFilters(col, r, date ? "date" : "");
