@@ -481,7 +481,9 @@
       const m = models[gi], r = m.rows.get(k), col = groupColor(g), grp = gi ? " db-grp" : "";
       if (m.err) return `<td class="db-ng${grp}" colspan="${span(gi)}">${gi === 0 || k === order[0] ? esc(m.err.error) : ""}</td>`;
       // 読めなかった設備（版 3.149.0）: 1 行（絵＋短い理由）。全文は title と、見出しの注意の面。前は 3 行に折り返して行の高さを崩した
-      if (m.failed.has(k)) { const why = String(m.failed.get(k)); return `<td class="db-ng${grp}" colspan="${span(gi)}" title="${esc(why)}"><span class="db-ngt"><svg class="db-wi" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 14.8 13.6H1.2z"/><path d="M8 6.2v3.6"/><circle cx="8" cy="11.6" r=".6"/></svg><span>${esc(why)}</span></span></td>`; }
+      if (m.failed.has(k)) { const why = String(m.failed.get(k)); return `<td class="db-ng${grp}" colspan="${span(gi)}" title="${esc(why)}"><span class="db-ngt">`
+        + `<svg class="db-wi" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 14.8 13.6H1.2z"/><path d="M8 6.2v3.6"/><circle cx="8" cy="11.6" r=".6"/></svg>`
+        + `<span>${esc(why)}</span></span></td>`; }
       if (!r && m.parts && !m.parts.has(k)) return `<td class="db-na${grp}" colspan="${span(gi)}">${esc((d.groups[gi] || {}).sourceName || "")}の${rowDim === "@equip" ? "設備" : "行"}にありません</td>`;
       const maxOf = (vals) => Math.max(1, ...vals.filter((v) => typeof v === "number"));
       const totals = [...m.rows.values()].map((x) => x.total);

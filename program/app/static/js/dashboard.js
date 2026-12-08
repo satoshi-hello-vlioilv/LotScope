@@ -502,8 +502,15 @@
   const WARN_FIX = [[/^読めない設備/, "「マスタ管理」の「データ元」の「実績」で、結ぶファイルを選び直してください。"],
     [/^効かない条件/, "このデータに無い列の条件です。「組む」の条件から外すか、列を選び直してください。"],
     [/^写しています/, "写し終えると数に入ります。画面は自動で引き直します。"]];
-  const warnHtml = (notes) => `<div class="db-wh">${WARN_ICON}<b>このパネルの注意</b><small>${notes.length} 件</small></div>`
-    + notes.map((n) => `<div class="db-wi-row"><span>${esc(n)}</span>${(WARN_FIX.find((f) => f[0].test(n)) || [])[1] ? `<small>${esc(WARN_FIX.find((f) => f[0].test(n))[1])}</small>` : ""}</div>`).join("");
+  const warnFix = (n) => (WARN_FIX.find((f) => f[0].test(n)) || [])[1];
+  const warnRow = (n) => `<div class="db-wi-row"><span>${esc(n)}</span>${warnFix(n) ? `<small>${esc(warnFix(n))}</small>` : ""}</div>`;
+  const warnHtml = (notes) => `<div class="db-wh">${WARN_ICON}<b>このパネルの注意</b><small>${notes.length} 件</small></div>` + notes.map(warnRow).join("");
+  /** 注意の札（ボタン）1 つ。押すと注意の面（data-notes に知らせの全部を持つ） */
+  const warnBadge = (warn, width) => `<button type="button" class="db-warnb" data-db-warn data-notes="${esc(JSON.stringify(warn))}" aria-haspopup="dialog"`
+    + ` title="${esc(warn.join("\n"))}" aria-label="注意 ${warn.length} 件: ${esc(warn.join("。"))}">${WARN_ICON}${warnLabel(warn, width)}</button>`;
+  /** パネルの見出しの小さなボタン 1 つ（共通の形）。絵だけのときは言葉を aria-label に残す（乗せると title で読める） */
+  const pbtn = (attr, cls, title, inner, label = "") => `<button type="button" class="db-pbtn${cls ? " " + cls : ""}" ${attr} title="${title}"${label ? ` aria-label="${label}"` : ""}>${inner}</button>`;
+  const IC_FILTER = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12l-4.5 5.2V13l-3 1.2V8.2z"/></svg>';
   /** 注意の札の字: 知らせの頭（「読めない設備」など。「:」の前）＋ 1 件ならその中身（設備名）・複数なら「ほか n」。狭いときは件数だけ */
   function warnLabel(notes, width) {
     if (width < NARROW) return `<b>${notes.length}</b>`;
@@ -517,21 +524,24 @@
     const warn = a && a.d ? P.notes(a.d).concat(a.err ? [`いまの数は前の物です（${a.err}）`] : []) : [];
     // 注意の札（版 3.149.0。採点 2026-12-dash-view-warn の Q1）: 押すと内容と直し方の面が開く（前は乗せるまで読めない title だけだった）。
     // 字は「⚠ 読めない設備: SL3」（1 件のとき）・「⚠ 読めない設備 ほか 2」（2 件以上）。狭いパネル（NARROW 未満）は絵＋件数だけ（題を省略させない）
-    const badge = warn.length ? `<button type="button" class="db-warnb" data-db-warn data-notes="${esc(JSON.stringify(warn))}" aria-haspopup="dialog" title="${esc(warn.join("\n"))}" aria-label="注意 ${warn.length} 件: ${esc(warn.join("。"))}">${WARN_ICON}${warnLabel(warn, width)}</button>` : "";
+    const badge = warn.length ? warnBadge(warn, width) : "";
     const dot = p.visual === "board" ? "" : `<i class="db-dot" style="--c:${P.colorOf(p.source)}" aria-hidden="true"></i>`;
     // 組んでいるパネルは「組んでいます」（押せない・押した形）。押すと組む所を開き直してパネルが大きくなる、という意味と挙動のずれを無くす（版 3.69.0）
+    const armed = S.confirm === "del:" + p.id;
     const tools = S.editing === p.id
       ? `<button type="button" class="db-pbtn is-on" data-db-editing disabled aria-pressed="true" title="このパネルを組んでいます（右の組む所で直し、「当てる」か「やめる」で閉じます）">組んでいます</button>`
       : S.edit && (width < NARROW || fold)
       ? `<button type="button" class="db-pbtn db-more" data-db-more aria-haspopup="true" title="このパネルの操作（組む・複製・消す）" aria-label="このパネルの操作">⋯</button>`
       : S.edit
-      ? `<button type="button" class="db-pbtn is-ic" data-db-edit title="このパネルを組む（Enter）" aria-label="組む">${IC_EDIT}</button><button type="button" class="db-pbtn is-ic" data-db-dup title="同じパネルを空いた所に足す" aria-label="複製">${IC_COPY}</button>`
-        + `<button type="button" class="db-pbtn is-ic is-danger${S.confirm === "del:" + p.id ? " is-armed" : ""}" data-db-del title="このパネルを消す（Delete。もう一度押すと消えます）" aria-label="消す">${IC_TRASH}${S.confirm === "del:" + p.id ? "<b>消す？</b>" : ""}</button>`
+      ? pbtn("data-db-edit", "is-ic", "このパネルを組む（Enter）", IC_EDIT, "組む")
+        + pbtn("data-db-dup", "is-ic", "同じパネルを空いた所に足す", IC_COPY, "複製")
+        + pbtn("data-db-del", `is-ic is-danger${armed ? " is-armed" : ""}`, "このパネルを消す（Delete。もう一度押すと消えます）", IC_TRASH + (armed ? "<b>消す？</b>" : ""), "消す")
       : `<button type="button" class="db-pbtn db-quiet" data-db-edit title="このパネルを組み直す（編集に入ります）">組む</button>`;
     // 絞る（見ているとき・編集のときとも。この PC の見え方）。効いていれば数を出す（状態が見える）
     const qn = Q.chips(quickOf(p.id)).length;
-    const filt = (width < NARROW || fold) && S.edit ? "" : `<button type="button" class="db-pbtn db-filt${S.edit ? " is-ic" : ""}${qn ? " is-on" : ""}" data-db-filter aria-haspopup="dialog" aria-label="絞る" title="このパネルだけを、設備・期間・値で絞ります（この PC の見え方）">`
-      + `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12l-4.5 5.2V13l-3 1.2V8.2z"/></svg>${S.edit ? (qn ? `<b>${qn}</b>` : "") : qn ? `絞り込み ${qn}` : "絞る"}</button>`;
+    const filtWord = S.edit ? (qn ? `<b>${qn}</b>` : "") : qn ? `絞り込み ${qn}` : "絞る";
+    const filt = (width < NARROW || fold) && S.edit ? "" : pbtn("data-db-filter aria-haspopup=\"dialog\"", `db-filt${S.edit ? " is-ic" : ""}${qn ? " is-on" : ""}`,
+      "このパネルだけを、設備・期間・値で絞ります（この PC の見え方）", IC_FILTER + filtWord, "絞る");
     return `${dot}<h3 title="${esc(titleOf(p))}">${titleHtml(p)}</h3><span class="db-sp"></span>`
       + badge + flatCtl(p, a) + filt + tools;
   }
@@ -1638,7 +1648,11 @@
     if (b.dataset.dbSpv != null) { const v = b.dataset.dbSpv, cur = pickOf(id); setPick(id, cur.includes(v) ? cur.filter((x) => x !== v) : cur.concat([v])); return; }
     if (b.hasAttribute("data-db-spclear")) { setPick(id, []); say("スライサーの選びを外しました"); return; }
     if (b.dataset.dbQdrop) { setQuick(id, Q.drop(quickOf(id), b.dataset.dbQdrop)); refresh(false); paintPanel(id); return; }
-    if (b.hasAttribute("data-db-warn")) { if (S.pop === "warn") closePop(); else { let n = []; try { n = JSON.parse(b.dataset.notes || "[]"); } catch { n = []; } openPop("warn", b, warnHtml(n), "db-warnpop"); } return; }
+    if (b.hasAttribute("data-db-warn")) {
+      if (S.pop === "warn") closePop();
+      else { let n = []; try { n = JSON.parse(b.dataset.notes || "[]"); } catch { n = []; } openPop("warn", b, warnHtml(n), "db-warnpop"); }
+      return;
+    }
     if (b.hasAttribute("data-db-more")) { if (S.pop === "more") closePop(); else { const el = openPop("more", b, moreHtml(id), "db-morepop"); el.dataset.panel = id; } return; }
     if (b.hasAttribute("data-db-edit")) { openEditor(id); return; }
     if (b.hasAttribute("data-db-dup")) { duplicate(id); return; }

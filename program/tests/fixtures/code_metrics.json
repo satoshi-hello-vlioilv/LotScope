@@ -2,7 +2,7 @@
  "about": "作りの評価関数 program/tools/code-metrics.py の基準（ファイルごと・数え方ごと）。増えたら落とし、減ったら同じ commit で --write で下げる。門は tests/test_code_metrics.py",
  "totals": {
   "css_bound": 612,
-  "css_color": 1448,
+  "css_color": 1444,
   "gate_forget": 9,
   "guard_direct": 1,
   "js_color": 242,
@@ -11,7 +11,7 @@
   "long_fn_js_grown": 0,
   "long_fn_js_stale": 0,
   "long_fn_rs": 12,
-  "long_line_js": 789,
+  "long_line_js": 788,
   "me_direct": 11,
   "python_comment": 239,
   "route_match": 17,
@@ -38,8 +38,8 @@
    "program/app/static/css/value-filter.css": 1
   },
   "css_color": {
-   "program/app/static/css/app.css": 126,
-   "program/app/static/css/dashboard.css": 485,
+   "program/app/static/css/app.css": 124,
+   "program/app/static/css/dashboard.css": 483,
    "program/app/static/css/formula-builder.css": 1,
    "program/app/static/css/json-expand.css": 78,
    "program/app/static/css/lotdsp-link.css": 4,
@@ -103,7 +103,7 @@
    "program/app/static/js/dashboard-panels.js": 31,
    "program/app/static/js/dashboard-slicer.js": 17,
    "program/app/static/js/dashboard-style.js": 4,
-   "program/app/static/js/dashboard.js": 44,
+   "program/app/static/js/dashboard.js": 43,
    "program/app/static/js/explain3d.js": 6,
    "program/app/static/js/formula-builder.js": 4,
    "program/app/static/js/hardcopy.js": 1,

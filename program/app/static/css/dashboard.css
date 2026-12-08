@@ -17,21 +17,20 @@
 .db-pbtn.is-ic{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:28px;padding:0 6px}
 .db-pbtn.is-ic b{font-size:12px}
 .db-pbtn.is-danger.is-ic:not(:hover):not(.is-armed){color:var(--muted)}   /* 赤は押したとき（もう一度押すと消える）だけ。ふだんは静かな灰色 */
-.db-pbtn.is-danger.is-ic:hover{background:#fbe7e3;border-color:#c0392b;color:#8a2a1c}
 /* 「当てる → 保存」の流れの印。変更があるとき、② を強める（次にすることを先に見せる） */
-.db-fl{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--h-meta);white-space:nowrap}
+.db-fl{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);white-space:nowrap}
 .db-fl b{display:inline-flex;align-items:center;gap:5px;font-weight:600}
-.db-fl i{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:var(--surface-5);color:var(--h-meta);font-size:11px;font-weight:700;font-style:normal;line-height:1}
+.db-fl i{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:var(--surface-5);color:var(--muted);font-size:11px;font-weight:700;font-style:normal;line-height:1}
 .db-fl.is-dirty b:last-child{color:var(--amber-ink);font-weight:800}
 .db-fl.is-dirty b:last-child i{background:var(--accent);color:var(--accent-ink)}
 /* 保存の状態（変更なし／未保存）。保存は主（変更があるとき塗り・無いとき薄い枠）、名前を付けて保存は従（枠なしの字） */
-.db-state{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--h-meta)}
+.db-state{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted)}
 .db-state i{width:8px;height:8px;border-radius:50%;background:var(--ok)}
 .db-state.is-dirty{color:var(--amber-ink);font-weight:700}
 .db-state.is-dirty i{background:var(--accent)}
 .db-tools .db-save{min-width:64px;font-weight:800}
 .db-tools .db-save:disabled{border:1px solid var(--line)}
-.db-tools .db-saveas{background:transparent;border-color:transparent;box-shadow:none;color:var(--h-input);font-weight:600;text-decoration:underline;text-underline-offset:3px;text-decoration-color:transparent}
+.db-tools .db-saveas{background:transparent;border-color:transparent;box-shadow:none;color:var(--muted);font-weight:600;text-decoration:underline;text-underline-offset:3px;text-decoration-color:transparent}
 .db-tools .db-saveas:hover{background:var(--surface-3);text-decoration-color:currentColor}
 .db-pick{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 10px 0 9px;border:1px solid var(--line);border-radius:9px;background:var(--surface);
   font:inherit;color:var(--ink);cursor:pointer;max-width:420px;box-shadow:var(--shadow-sm)}
@@ -112,7 +111,7 @@ body.db-dragging{cursor:grabbing;user-select:none}
 .db-pbtn:hover{border-color:var(--h-input);color:var(--h-input)}
 .db-pbtn.is-on[data-db-editing]{background:var(--h-input);border-color:var(--h-input);color:var(--on-fill);cursor:default}
 .db-pbtn.is-danger{color:#a3322a}
-.db-pbtn.is-armed{background:#fbe7e3;border-color:#c0392b;color:#8a2a1c}
+.db-pbtn.is-armed,.db-pbtn.is-danger.is-ic:hover{background:#fbe7e3;border-color:#c0392b;color:#8a2a1c}
 /* 見ているときの「組む」（版 3.121.0。前は指を載せたパネルにしか見えず、どのパネルも組めると分からなかった）: どのパネルにも、枠の無い控えめな形で出す */
 .db-quiet{border-color:transparent;background:transparent}
 .db-p:hover .db-quiet,.db-p:focus-within .db-quiet{border-color:var(--line);background:var(--surface)}
