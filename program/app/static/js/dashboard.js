@@ -498,11 +498,20 @@
     [/^写しています/, "写し終えると数に入ります。画面は自動で引き直します。"]];
   const warnHtml = (notes) => `<div class="db-wh">${WARN_ICON}<b>このパネルの注意</b><small>${notes.length} 件</small></div>`
     + notes.map((n) => `<div class="db-wi-row"><span>${esc(n)}</span>${(WARN_FIX.find((f) => f[0].test(n)) || [])[1] ? `<small>${esc(WARN_FIX.find((f) => f[0].test(n))[1])}</small>` : ""}</div>`).join("");
+  /** 注意の札の字: 知らせの頭（「読めない設備」など。「:」の前）＋ 1 件ならその中身（設備名）・複数なら「ほか n」。狭いときは件数だけ */
+  function warnLabel(notes, width) {
+    if (width < NARROW) return `<b>${notes.length}</b>`;
+    const m = /^([^:：]+)[:：]\s*(.*)$/.exec(notes[0]);
+    const head = m ? m[1] : notes[0], detail = m ? m[2] : "";
+    return `<span>${esc(head)}${notes.length === 1 && detail && width >= WARN_FULL ? `: ${esc(detail)}` : ""}</span>${notes.length > 1 ? `<em>ほか ${notes.length - 1}</em>` : ""}`;
+  }
+  const WARN_FULL = 560;   // 札に設備名まで出すパネルの幅（これより狭いと題と札が競って両方切れるので、頭だけにする。全文は押して見る）
   const NARROW = 360;      // これより狭いパネルの見出しは、操作を「⋯」1 つに畳む（ボタンが見出しからはみ出さない）
   function headHtml(p, a, width, fold = false) {
     const warn = a && a.d ? P.notes(a.d).concat(a.err ? [`いまの数は前の物です（${a.err}）`] : []) : [];
-    // 注意の札（版 3.149.0）: 押すと内容と直し方の面が開く（前は乗せるまで読めない title だけだった）。印は絵（三角）＋件数
-    const badge = warn.length ? `<button type="button" class="db-warnb" data-db-warn data-notes="${esc(JSON.stringify(warn))}" aria-haspopup="dialog" title="注意 ${warn.length} 件（押すと内容を見られます）" aria-label="注意 ${warn.length} 件: ${esc(warn.join("。"))}">${WARN_ICON}<b>${warn.length}</b></button>` : "";
+    // 注意の札（版 3.149.0。採点 2026-12-dash-view-warn の Q1）: 押すと内容と直し方の面が開く（前は乗せるまで読めない title だけだった）。
+    // 字は「⚠ 読めない設備: SL3」（1 件のとき）・「⚠ 読めない設備 ほか 2」（2 件以上）。狭いパネル（NARROW 未満）は絵＋件数だけ（題を省略させない）
+    const badge = warn.length ? `<button type="button" class="db-warnb" data-db-warn data-notes="${esc(JSON.stringify(warn))}" aria-haspopup="dialog" title="${esc(warn.join("\n"))}" aria-label="注意 ${warn.length} 件: ${esc(warn.join("。"))}">${WARN_ICON}${warnLabel(warn, width)}</button>` : "";
     const dot = p.visual === "board" ? "" : `<i class="db-dot" style="--c:${P.colorOf(p.source)}" aria-hidden="true"></i>`;
     // 組んでいるパネルは「組んでいます」（押せない・押した形）。押すと組む所を開き直してパネルが大きくなる、という意味と挙動のずれを無くす（版 3.69.0）
     const tools = S.editing === p.id

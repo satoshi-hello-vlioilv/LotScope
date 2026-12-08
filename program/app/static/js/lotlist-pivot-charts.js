@@ -628,9 +628,10 @@
       g += `<line x1="${pl}" x2="${W - pr}" y1="${pt + ih}" y2="${pt + ih}" class="pv-axis"/>` + refLines((v) => pt + ih * (1 - frac(v)), pl, W - pr, pt, pt + ih);
     } else {
       // 名前の字の幅（いちばん長い名前を測る。幅の 4 割まで）だけ左を空ける（版 3.47.0。前は字の数 × 12.5px・詰めない形は 160px 決め打ちで、長い名前が左へはみ出した）
+      // 棒の太さ（版 3.149.0）: 行が高いとき（項目が少なく 1 行が 56px を超える）は 18px 止まりにせず、行の高さの 3 割強（30px まで）。前は 100px の行に 18px の細い棒で、白が目立った
       const longest = Math.max(0, ...names.map((t) => textW(t)));
       const pl = Math.round(Math.max(ctx.compact ? 44 : 80, Math.min(W * 0.4, longest + 16))), pr = pad(ctx, 70, 52), pt = pad(ctx, 8, 4);
-      const rh = (H - pad(ctx, 30, 8)) / Math.max(data.length, 1), bh = Math.max(3, Math.min(18, rh * 0.75 / series.length)), iw = W - pl - pr;
+      const rh = (H - pad(ctx, 30, 8)) / Math.max(data.length, 1), bh = Math.max(3, Math.min(Math.max(18, Math.min(30, rh * 0.32)), rh * 0.75 / series.length)), iw = W - pl - pr;
       data.forEach((r, i) => {
         g += `<text x="${pl - 8}" y="${pt + rh * (i + 0.5) + 4}" text-anchor="end" class="pv-ax">${esc(fitW(names[i], pl - 10))}</text>`;
         series.forEach((q, k) => {

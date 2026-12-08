@@ -220,8 +220,20 @@ body.de-sizing{user-select:none;cursor:col-resize}
 
 /* ---- 2026-10-grid の 2 回目: 色＝データの種類の点・知らせの札・狭いパネルの「⋯」・1 枚の表を列に分ける ---- */
 .db-dot{width:9px;height:9px;border-radius:50%;background:var(--c);flex:0 0 auto}
-.db-warnb{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:999px;background:var(--amber-soft);border:1px solid var(--amber-line);color:var(--amber-ink);
-  font-size:11.5px;font-weight:800;flex:0 0 auto;cursor:help}
+/* 注意の札（版 3.149.0。採点 2026-12-dash-view-warn の Q1）: 枠なしの淡い琥珀の丸薬・絵（三角）＋ことば＋件数。押すと注意の面（.db-warnpop）。
+   見出しの右端（絞る・組むの左）にそろえ、長いときは字を省略（全文は title と面）。ほかの画面の知らせの札（app.css の .tpa-skip・マスタ）は元の形のまま */
+#dashGrid .db-warnb{display:inline-flex;align-items:center;gap:5px;height:22px;min-width:0;max-width:min(26em,60%);padding:0 9px 0 7px;border-radius:999px;background:var(--amber-soft);border:0;color:var(--amber-ink);
+  font:inherit;font-size:12px;font-weight:700;flex:0 1 auto;cursor:pointer;overflow:hidden}
+#dashGrid .db-warnb:hover{background:var(--amber-pale)}
+#dashGrid .db-warnb:focus-visible{outline:2px solid var(--amber-ink);outline-offset:1px}
+#dashGrid .db-warnb > span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#dashGrid .db-warnb > em,#dashGrid .db-warnb > b{font-style:normal;font-weight:700;opacity:.85;flex:none}
+/* 注意の面: 1 件ずつ（知らせ＋直し方 1 行） */
+.db-warnpop{width:360px;gap:6px}
+.db-wh{display:flex;align-items:center;gap:6px;color:var(--amber-ink);font-size:13px}
+.db-wh small{margin-left:auto;color:var(--muted);font-size:12px}
+.db-wi-row{display:flex;flex-direction:column;gap:2px;padding:6px 8px;border-radius:8px;background:var(--amber-soft);color:var(--ink);font-size:13px}
+.db-wi-row small{color:var(--muted);font-size:12px;line-height:1.45}
 .db-more{width:30px;padding:0;font-size:15px;line-height:1}
 .db-morepop{width:200px;padding:6px}
 .db-li.is-danger b{color:#a3322a}
@@ -229,7 +241,10 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .dp-flow{display:grid;grid-template-columns:repeat(var(--k,1),minmax(0,1fr));gap:0 10px;overflow:hidden;align-items:start}
 .dp-flow .dp-tbl + .dp-tbl{border-left:2px solid var(--line);padding-left:10px}
 /* 目立たせる（最初に見る数。2026-10-grid の 3 回目で決めた L・作るときに地を一段濃く・藍の枠） */
-.db-p.is-emph{background:#e6eef7;border:1.5px solid #9db5d2}
+/* 強調の枠（版 3.149.0。採点 2026-12-dash-view-warn の強調）: 白地＋上の細い帯を枠の中で切り抜く。前は「選択中」と同じ淡い青の塗りで、押せる・選んだ物と誤読された。
+   帯は墨色（選択中の青と分ける）・数は藍のまま（強調を弱めない） */
+.db-p.is-emph{background:var(--surface);border:1px solid var(--line-soft);overflow:hidden}
+.db-p.is-emph::before{content:"";position:absolute;left:0;right:0;top:0;height:4px;background:#33414e;z-index:1;pointer-events:none}
 .db-p.is-emph .dp-num{color:#24446a}
 .de-fields .pv-f.is-off{opacity:.62}
 .pv-f b .sx-calc{display:inline}
