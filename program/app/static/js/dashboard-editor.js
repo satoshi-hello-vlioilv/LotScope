@@ -941,13 +941,13 @@
     placePop(el);
   }
   /** 置き場: 札の下（入らなければ、組む所の左〈カラムの欄の上〉に札の高さで）。当てるボタン・題の欄・値の札を覆わない（採点の指摘 8） */
-  /** 面の置き場（作った後の採点 3 回目で 1 つの決まりに作り直した）: 割る数の面も足す面も、組む所の右の欄（上のタブの下の端から組む所の下の端まで）に
+  /** 面の置き場（作った後の採点 3 回目で 1 つの決まりに作り直した）: 割る数の面も足す面も、組む所の右の欄（送る欄の上の端〈上のタブの下〉から組む所の下の端まで）に
       幅と高さいっぱいに重ねる「引き出し」。組む所も右の欄も送らない（閉じれば欄は開く前のまま）。組むパネル・当てる・やめる・題の欄・カラムの欄は覆わない。
       題が押した値を言うので、選ぶ間は右の欄の中身（値の札など）が隠れてよい */
   function placePop(el) {
-    const ed = $("#dbEditor"), main = ed && ed.querySelector(".de-main"), tabs = ed && ed.querySelector(".de-ptabs");
+    const ed = $("#dbEditor"), main = ed && ed.querySelector(".de-main");
     if (!main) return;
-    const mr = main.getBoundingClientRect(), er = ed.getBoundingClientRect(), top = tabs ? tabs.getBoundingClientRect().bottom : mr.top;
+    const mr = main.getBoundingClientRect(), er = ed.getBoundingClientRect(), top = mr.top;
     const bottom = Math.min(mr.bottom, er.bottom, innerHeight);
     Object.assign(el.style, { left: `${mr.left}px`, top: `${top}px`, width: `${main.clientWidth}px`, height: `${Math.max(120, bottom - top)}px`, maxHeight: "none" });
     el.dataset.side = "drawer";
@@ -1338,10 +1338,8 @@
     const names = [["data", "データと数え方"], ["design", "デザイン"], ["fmt", "書式"]];
     $("#dePtabs").innerHTML = names.filter(([k]) => has[k]).map(([k, n]) => `<button type="button" role="tab" class="de-ptab${pane === k ? " on" : ""}" aria-selected="${pane === k}" data-de-pane="${k}">${n}${dot[k] ? '<i class="de-pdot" title="既定から変えています" aria-label="既定から変えています"></i>' : ""}</button>`).join("");
     $("#dePtabs").hidden = Object.values(has).filter(Boolean).length < 2;
-    // 見出し（① ② ③）を上のタブの下に固定するための高さ（タブは固定。見出しがタブと重ならない）
-    const tabsH = $("#dePtabs").hidden ? 0 : $("#dePtabs").offsetHeight;   // 描く前（0）は既定の高さのまま（上の行で取れていなければ変えない）
-    $(".de-main").classList.toggle("no-ptabs", $("#dePtabs").hidden);   // 上のタブが無いとき（別のデータと合わせる）は固定しない（上の余白に抜けた内容が覗く）
-    if (tabsH) $(".de-main").style.setProperty("--de-tabs-h", tabsH + "px");
+    // 左のカラムは文を組む物（データと数え方のタブだけ）。デザイン・書式では畳む（CSS: is-pane-wide）。タブは全幅の 1 段で、畳んでも位置は動かない
+    $("#dbEditor").classList.toggle("is-pane-wide", pane !== "data");
     document.querySelectorAll("#dbEditor .de-pane").forEach((x) => { x.hidden = x.dataset.pane !== pane; });
   }
   function setPane(k) { if (pane === k) return; pane = k; paintPanes(); const m = $("#dbEditor .de-main"); if (m) m.scrollTop = 0; }
@@ -1793,11 +1791,11 @@
       el.innerHTML = '<i class="de-wgrip" role="separator" aria-orientation="vertical" tabindex="0" aria-label="組む所の幅" title="引いて組む所の幅を変える（← → でも。ダブルクリックで元の幅）"></i>'
         + `<div class="de-head" data-drag><b>パネルを組む</b><input id="deTitle" class="de-title" autocomplete="off" aria-label="題" maxlength="60">`
         + `<span class="db-sp"></span><button type="button" class="btn-ghost" data-de-cancel>やめる</button><button type="button" class="btn-primary" data-de-apply>当てる</button></div>`
-        + `<div id="deTabs"></div><div class="de-body"><aside class="pv-fields de-fields" data-dnd-trash><div class="pv-cap"><b>カラム</b><button type="button" class="de-fitbtn" data-de-fitcols title="いちばん長いカラム名が 1 行で入る幅に、カラムの欄を広げます（境を引いても変えられます）">⇔ 名前に合わせる</button><small title="札を押すか、右の文へ引くと入ります（文の札は引いて並べ替え・行と列の入れ替え。ここへ戻すと外れます）">札を押すか、右の文へ引きます</small></div>`
+        + `<div id="deTabs"></div><div class="de-ptabs" id="dePtabs" role="tablist" aria-label="組む所の中身"></div><div class="de-body"><aside class="pv-fields de-fields" data-dnd-trash><div class="pv-cap"><b>カラム</b><button type="button" class="de-fitbtn" data-de-fitcols title="いちばん長いカラム名が 1 行で入る幅に、カラムの欄を広げます（境を引いても変えられます）">⇔ 名前に合わせる</button><small title="札を押すか、右の文へ引くと入ります（文の札は引いて並べ替え・行と列の入れ替え。ここへ戻すと外れます）">札を押すか、右の文へ引きます</small></div>`
         + `<div class="de-fsearch"><input id="deSearch" type="search" placeholder="カラムを検索" autocomplete="off" aria-label="カラムを検索"></div><div class="pv-list" id="deFields"></div></aside>`
         + '<i class="de-split" role="separator" aria-orientation="vertical" tabindex="0" aria-label="カラムの欄の幅" title="引いてカラムの欄の幅を変える（← → でも。ダブルクリックで元の幅）"></i>'
         // 上のタブ（2026-11-dashstyle の 1 回目で決めた D。利用者の要望 2026-11-04 の 2・5）: データと数え方（① データ ② 数え方・連動 ③ 形）｜デザイン（テーマ・見せ方・スタイル・色の組）｜書式（数値・軸・単位・系列）
-        + `<div class="de-main"><div class="de-ptabs" id="dePtabs" role="tablist" aria-label="組む所の中身"></div>`
+        + `<div class="de-main">`
         + `<div class="de-pane" data-pane="data"><div class="de-step"><i>1</i>データ<small>何を数えるか</small></div><div id="deData"></div>`
         + `<div class="de-step"><i>2</i>数え方<small>行・列・値・期間・条件</small></div><div id="deSent"></div><div id="deCond"></div><div id="deSort"></div><div id="deSlice"></div>`
         + `<div class="de-step"><i>3</i>形<small>どう描くか</small></div><div id="deVis"></div><div id="deBoard"></div>`

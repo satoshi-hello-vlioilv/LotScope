@@ -471,9 +471,10 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .de-pal span{display:inline-flex;border-radius:3px;overflow:hidden}
 .de-pal span i{width:8px;height:16px}
 .de-pal.on{border-color:var(--h-input);background:var(--input-soft);color:var(--h-input)}
-/* 組む所の上のタブ（版 3.70.0。2026-11-dashstyle の D）: データと数え方｜デザイン｜書式。開いているタブだけを出す */
-.de-ptabs{display:flex;gap:2px;border-bottom:2px solid var(--line-soft,#e3e8ee);position:sticky;top:0;z-index:2;background:var(--surface);flex:0 0 auto}
-.de-ptab{position:relative;height:36px;padding:0 16px;border:0;border-bottom:3px solid transparent;margin-bottom:-2px;background:none;font:inherit;font-size:13.5px;font-weight:800;color:var(--h-meta);cursor:pointer}
+/* 組む所の上のタブ（版 3.70.0。2026-11-dashstyle の D）: データと数え方｜デザイン｜書式。開いているタブだけを出す。
+   版 3.151.0（2026-12-dash-cols の 2 回目 E2）: 窓の全幅の 1 段（頭の行と本体の間）に出す。左のカラムの有無でタブの位置が動かない */
+.de-ptabs{display:flex;gap:4px;padding:0 12px;border-bottom:1px solid var(--line-soft,#e3e8ee);background:var(--surface-1,var(--surface));flex:0 0 auto}
+.de-ptab{position:relative;height:36px;padding:0 16px;border:0;border-bottom:3px solid transparent;margin-bottom:-1px;background:none;font:inherit;font-size:13.5px;font-weight:800;color:var(--h-meta);cursor:pointer}
 .de-ptab:hover{color:var(--h-input)}
 .de-ptab.on{color:var(--h-input);border-bottom-color:var(--h-input)}
 .de-pdot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#c27a1e;margin-left:6px;vertical-align:2px}
@@ -548,10 +549,8 @@ body.de-sizing{user-select:none;cursor:col-resize}
    文は意図した 2 行（［行］ごとに、［列］別の ／ ［値］を出す）・期間の 2 つ目の選びは値の列から始まる 2 段目 */
 .de-step{display:flex;align-items:baseline;gap:8px;margin-top:4px;padding:6px 2px 4px;border-bottom:2px solid var(--line);font-size:15px;font-weight:800;color:var(--ink)}
 .de-step:first-child{margin-top:0}
-/* 見出しの固定（2026-12-dash-build-b の R4。下へ送っても、いまの段が上のタブの下に残る。タブの実測の高さは --de-tabs-h） */
-.de-pane .de-step{position:sticky;top:var(--de-tabs-h,36px);z-index:2;background:var(--surface);margin-top:0;padding-top:8px}
-.de-main.no-ptabs .de-pane .de-step{position:static;margin-top:4px;padding-top:6px}
-.de-main.no-ptabs .de-pane .de-step:first-child{margin-top:0}
+/* 見出しの固定（2026-12-dash-build-b の R4）: 下へ送っても、いまの段が組む所の上の端に残る（上のタブは送る欄の外なので、見出しと重ならない） */
+.de-pane .de-step{position:sticky;top:0;z-index:2;background:var(--surface);margin-top:0;padding-top:8px}
 /* ① データの主従: 数える物・データは濃い太字（主）、設備・並び・出し方は青灰の面の従。面は負の余白で幅を保つ（字下げで幅を食わない） */
 #deData > .de-row > .de-l{font-weight:800;color:var(--ink)}
 .de-sub{--de-sub-bg:#eaf1f5;--de-sub-ink:#4f5d69;margin:2px 0 0 -6px;padding:6px 6px 6px 6px;border-radius:8px;background:var(--de-sub-bg);box-shadow:inset 3px 0 0 var(--line)}
@@ -1459,3 +1458,13 @@ body.dd2-on{overflow:hidden}
 .lt-nb{display:inline-block;white-space:nowrap}
 .lt-popts{margin-top:6px;padding-top:4px;border-top:1px dashed #d3dbe3}
 .lt-popts .de-row{margin:6px 0 0}
+/* デザイン・書式のタブ（版 3.151.0。2026-12-dash-cols の 2 回目 E2 → 81.4 点）: 左のカラム（検索欄・札）は文を組むための物で、この 2 つのタブでは使えない。
+   畳んで設定を全幅にし、広くなった分を余白・字に回す。上のタブは全幅の 1 段なので、タブを替えても位置が動かない。データと数え方へ戻れば左のカラムが出る */
+#dbEditor.is-pane-wide .de-body{grid-template-columns:minmax(0,1fr)}
+#dbEditor.is-pane-wide .de-fields,#dbEditor.is-pane-wide .de-split{display:none}
+#dbEditor.is-pane-wide .de-stys{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
+#dbEditor.is-pane-wide .de-pane .de-palg:not(.is-mono) .de-pals{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+#dbEditor.is-pane-wide .de-sec{padding:12px 16px 14px}
+#dbEditor.is-pane-wide .de-pane{gap:14px}
+#dbEditor.is-pane-wide .de-sec h4{font-size:14px;margin-bottom:10px}
+#dbEditor.is-pane-wide .de-pane .de-seg button,#dbEditor.is-pane-wide .de-pane .de-seg label{font-size:13.5px}
