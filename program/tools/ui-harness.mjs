@@ -625,7 +625,11 @@ export const STATES = [
   ["worklog", async (p) => { await closeAll(p); await p.click("#tabWork"); await p.waitForSelector("#llBody tr[data-i]"); await sleep(700); }, "[data-next], #llEquipBar [aria-selected=false]"],
   // 作業実績を作業でまとめる（日＋直ごと。右に日×直のロット数）と、表の数を押してその日・直に絞ったところ
   ["worklog-work", async (p) => { await p.click('#llWorkSwitch [data-wk-mode="dayshift"]'); await p.waitForSelector("#llWork .wk-pv"); await sleep(600); }, "[data-next], #llWork [data-wk-shift]"],
-  ["worklog-pick", async (p) => { await p.click("#llWork tbody tr:nth-child(4) [data-wk-shift]"); await sleep(900); }, "[data-next], #llWorkSwitch [data-wk-unpick]"],
+  ["worklog-pick", async (p) => {
+    // 最新の行は今日（直近に実績が無い日は 0 件の行で、押せない）。作業のある最初の行から数えて 4 行目を押す（前は表の 4 行目）
+    const first = await p.$$eval("#llWork tbody tr", (rs) => rs.findIndex((r) => r.querySelector("[data-wk-shift]")));
+    await p.click(`#llWork tbody tr:nth-child(${first + 4}) [data-wk-shift]`); await sleep(900);
+  }, "[data-next], #llWorkSwitch [data-wk-unpick]"],
   // 集計表・グラフ（ピボット集計）: すぐに見る「作業日ごとのロット数・重量」（時系列）と、重量のヒストグラム
   ["worklog-pivot", async (p) => { await p.click("#llWorkSwitch [data-wk-unpick]").catch(() => {}); await p.click('#llViewSwitch [data-pv-view="pivot"]'); await p.waitForSelector("#llPivot .pv-quick", { state: "attached" });
     await quick(p); await p.waitForSelector("#llPivot .pv-table"); await sleep(700); }, "[data-next], #llPivot [data-pv-pick]"],
