@@ -1339,8 +1339,9 @@
     $("#dePtabs").innerHTML = names.filter(([k]) => has[k]).map(([k, n]) => `<button type="button" role="tab" class="de-ptab${pane === k ? " on" : ""}" aria-selected="${pane === k}" data-de-pane="${k}">${n}${dot[k] ? '<i class="de-pdot" title="既定から変えています" aria-label="既定から変えています"></i>' : ""}</button>`).join("");
     $("#dePtabs").hidden = Object.values(has).filter(Boolean).length < 2;
     // 見出し（① ② ③）を上のタブの下に固定するための高さ（タブは固定。見出しがタブと重ならない）
-    const tabsH = $("#dePtabs").hidden ? 0 : $("#dePtabs").offsetHeight;   // 描く前（0）は既定の高さのまま
-    if ($("#dePtabs").hidden || tabsH) $(".de-main").style.setProperty("--de-tabs-h", tabsH + "px");
+    const tabsH = $("#dePtabs").hidden ? 0 : $("#dePtabs").offsetHeight;   // 描く前（0）は既定の高さのまま（上の行で取れていなければ変えない）
+    $(".de-main").classList.toggle("no-ptabs", $("#dePtabs").hidden);   // 上のタブが無いとき（別のデータと合わせる）は固定しない（上の余白に抜けた内容が覗く）
+    if (tabsH) $(".de-main").style.setProperty("--de-tabs-h", tabsH + "px");
     document.querySelectorAll("#dbEditor .de-pane").forEach((x) => { x.hidden = x.dataset.pane !== pane; });
   }
   function setPane(k) { if (pane === k) return; pane = k; paintPanes(); const m = $("#dbEditor .de-main"); if (m) m.scrollTop = 0; }
