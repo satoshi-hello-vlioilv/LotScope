@@ -1045,9 +1045,9 @@
       if (m.expr) m.expr = String(m.expr).replace(/[[［]\s*([^[\]［］]*?)\s*[\]］]/g, (s, n) => (n === ren.from ? `[${ren.to}]` : s));
     });
   }
-  // 見本（② の頭。押すと行・値・割る数・並べ方が入る。あとはふつうに直せる）。畳める（採点の指摘 6: 1536・1280 で ② の見出しを送らない）
+  // 見本（② の頭。押すと行・値・割る数・並べ方が入る。あとはふつうに直せる）。畳める（採点の指摘 6: 1536・1280 で ② の見出しを送らない）。はじめは畳む（版 3.150.0。2026-12 の B4 の採点: 4 枚の札の高さ約 140px が ② の頭を押し下げていた。入口は枠つきの「見本を開く」）
   const EX_KEY = "tpa.dash.capExamples";
-  let exOpen = (() => { try { return localStorage.getItem(EX_KEY) !== "0"; } catch (_) { return true; } })();
+  let exOpen = (() => { try { return localStorage.getItem(EX_KEY) === "1"; } catch (_) { return false; } })();
   function exWeight() { const fs = (fields && fields.fields) || []; return (fs.find((f) => f.column === "重量" && f.numeric) || fs.find((f) => f.numeric && /重量|重さ|kg/i.test(f.column)) || fs.find((f) => f.numeric) || {}).column || ""; }
   function examples() {
     const w = exWeight(), per = (pr, base) => ({ agg: "sum", column: w, expr: "÷1000", per: pr, utext: `t/${base}`, hideExpr: true, dec: 1 });
@@ -1070,7 +1070,7 @@
     if (!baseOk() || !p || p.visual === "slicer" || ltKind()) return "";
     const xs = examples();
     return `<div class="cp-ex" role="group" aria-label="見本から組む" data-open="${exOpen}"><div class="cp-exh"><b>見本から組む</b><small>設備の実力（直あたり・日あたり・稼働率）。押すと行・値・割る数・並べ方が入ります（あとで自由に直せます）</small>`
-      + `<button type="button" class="de-link" data-de-extoggle aria-expanded="${exOpen}">${exOpen ? "畳む ▴" : "開く ▾"}</button></div>`
+      + `<button type="button" class="de-link" data-de-extoggle aria-expanded="${exOpen}">${exOpen ? "畳む ▴" : "見本を開く ▾"}</button></div>`
       + (exOpen ? `<div class="cp-exl">${xs.map((x) => { const on = sameEx(x); return `<button type="button" class="cp-exb${on ? " on" : ""}" data-de-ex="${x.k}" aria-pressed="${on}" title="${esc(x.d)}"><b>${on ? "✓ " : ""}${esc(x.n)}</b><small>${esc(x.d)}</small></button>`; }).join("")}</div>` : "")
       + "</div>";
   }
@@ -1787,7 +1787,7 @@
       el.innerHTML = '<i class="de-wgrip" role="separator" aria-orientation="vertical" tabindex="0" aria-label="組む所の幅" title="引いて組む所の幅を変える（← → でも。ダブルクリックで元の幅）"></i>'
         + `<div class="de-head" data-drag><b>パネルを組む</b><input id="deTitle" class="de-title" autocomplete="off" aria-label="題" maxlength="60">`
         + `<span class="db-sp"></span><button type="button" class="btn-ghost" data-de-cancel>やめる</button><button type="button" class="btn-primary" data-de-apply>当てる</button></div>`
-        + `<div id="deTabs"></div><div class="de-body"><aside class="pv-fields de-fields" data-dnd-trash><div class="pv-cap"><b>カラム</b><button type="button" class="de-fitbtn" data-de-fitcols title="いちばん長いカラム名が 1 行で入る幅に、カラムの欄を広げます（境を引いても変えられます）">⇔ 名前に合わせる</button><small>札を押すか、右の文へ引くと入ります（文の札は引いて並べ替え・行と列の入れ替え。ここへ戻すと外れます）</small></div>`
+        + `<div id="deTabs"></div><div class="de-body"><aside class="pv-fields de-fields" data-dnd-trash><div class="pv-cap"><b>カラム</b><button type="button" class="de-fitbtn" data-de-fitcols title="いちばん長いカラム名が 1 行で入る幅に、カラムの欄を広げます（境を引いても変えられます）">⇔ 名前に合わせる</button><small title="札を押すか、右の文へ引くと入ります（文の札は引いて並べ替え・行と列の入れ替え。ここへ戻すと外れます）">札を押すか、右の文へ引きます</small></div>`
         + `<div class="de-fsearch"><input id="deSearch" type="search" placeholder="カラムを検索" autocomplete="off" aria-label="カラムを検索"></div><div class="pv-list" id="deFields"></div></aside>`
         + '<i class="de-split" role="separator" aria-orientation="vertical" tabindex="0" aria-label="カラムの欄の幅" title="引いてカラムの欄の幅を変える（← → でも。ダブルクリックで元の幅）"></i>'
         // 上のタブ（2026-11-dashstyle の 1 回目で決めた D。利用者の要望 2026-11-04 の 2・5）: データと数え方（① データ ② 数え方・連動 ③ 形）｜デザイン（テーマ・見せ方・スタイル・色の組）｜書式（数値・軸・単位・系列）

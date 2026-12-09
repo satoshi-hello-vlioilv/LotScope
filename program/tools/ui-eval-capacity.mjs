@@ -225,6 +225,8 @@ try {
     // 面の外（組む所の題の欄）を押すと閉じる
     await page.mouse.click(...(await page.evaluate(() => { const r = document.querySelector("#deTitle").getBoundingClientRect(); return [r.left + 20, r.top + r.height / 2]; }))); await sleep(200);
     check(!(await page.$("#dePerPop")), `${tag}: 面の外を押しても閉じない`);
+    // 見本は、はじめ畳んである（版 3.150.0）。ここから先は開いて確かめる
+    if (!(await page.$("#deSent .cp-exl"))) { await page.click("#deSent [data-de-extoggle]"); await sleep(250); }
     const fit = await page.evaluate(() => {
       const main = document.querySelector("#dbEditor .de-main"), st = [...document.querySelectorAll("#dbEditor .de-step")][1], tabs = document.querySelector("#dePtabs");
       main.scrollTop = Math.max(0, st.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop - tabs.getBoundingClientRect().height - 4);

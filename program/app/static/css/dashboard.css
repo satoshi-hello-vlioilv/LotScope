@@ -546,8 +546,8 @@ body.de-sizing{user-select:none;cursor:col-resize}
 /* ---- 組む所の置き方（2026-10-dashmore の 3 回目で決めた S3。3 回の案の比べで 87.3 点） ----
    流れの順に 4 段（番号の見出し）・形は「選んだ形＋すべての形…」と「向く形」の 2 段（全部の札は開いたときだけ）・
    文は意図した 2 行（［行］ごとに、［列］別の ／ ［値］を出す）・期間の 2 つ目の選びは値の列から始まる 2 段目 */
-.de-step{display:flex;align-items:baseline;gap:8px;margin-top:4px;padding-top:8px;border-top:1px solid var(--line-soft);font-size:13px;font-weight:800;color:var(--ink)}
-.de-step:first-child{border-top:0;margin-top:0;padding-top:0}
+.de-step{display:flex;align-items:baseline;gap:8px;margin-top:4px;padding:6px 2px 4px;border-bottom:2px solid var(--line);font-size:15px;font-weight:800;color:var(--ink)}
+.de-step:first-child{margin-top:0}
 .de-step small{font-weight:600;color:var(--muted);font-size:12px}
 .de-step i{font-style:normal;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:var(--h-input);color:var(--on-fill);font-size:12px;flex:0 0 auto}
 #dbEditor.is-board .de-step{display:none}
@@ -1177,6 +1177,12 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .cp-exh b{font-size:12.5px;font-weight:800;color:var(--ink);white-space:nowrap}
 .cp-exh small{flex:1 1 220px;min-width:0;font-size:12px;color:#56616b}
 .cp-exh .de-link{margin-left:auto;font-size:12px;white-space:nowrap}
+/* 見本の入口は、畳んだときだけ枠つきの小さなボタン（青い下線の字では見つけにくかった。2026-12 の B4 の採点）。開いているときは前のまま（説明の行が増えないように） */
+#dbEditor .cp-ex[data-open="false"] .cp-exh .de-link{border:1px solid var(--line);border-radius:6px;padding:3px 10px;margin-block:-4px;background:var(--surface);color:var(--ink);text-decoration:none;font-weight:700}
+#dbEditor .cp-ex[data-open="false"] .cp-exh .de-link:hover{background:var(--surface-3)}
+/* カラムの「行 列 値」は、使っていない札を枠なしの字に（使っている札だけが浮かぶ。乗せる・選ぶと枠が戻る） */
+.de-fields .pv-f .pv-r:not(.on){background:transparent;border-color:transparent;box-shadow:none}
+.de-fields .pv-f:hover .pv-r:not(.on),.de-fields .pv-f:focus-within .pv-r:not(.on){background:var(--surface);border-color:var(--line)}
 .cp-ex[data-open="false"] .cp-exh small{display:none}
 .cp-exl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:6px}
 @container (max-width: 560px){.cp-exl{grid-template-columns:repeat(2,minmax(0,1fr))}}

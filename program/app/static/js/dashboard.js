@@ -947,7 +947,10 @@
   }
   /** 置き場の見出し（名前と、だれに見えて・だれが直せるか） */
   /** 面の置き場の見出し: 名前と「直せる」だけ（見える・直せるの全文は乗せると。同じ言葉・同じ形。版 3.150.0） */
-  const groupHead = (k) => { const sc = TPA.scope.SCOPES[k]; return `<span class="tpa-sch" title="${esc(TPA.scope.who(k))}"><b>${TPA.scope.icon(k)}${sc.name}</b><small><i>直せる</i>${sc.edit}</small></span>`; };
+  const groupHead = (k) => {
+    const sc = TPA.scope.SCOPES[k];
+    return `<span class="tpa-sch" title="${esc(TPA.scope.who(k))}"><b>${TPA.scope.icon(k)}${sc.name}</b><small><i>直せる</i>${sc.edit}</small></span>`;
+  };
   /** ★: いま効いている物（最初に開く）は塗り、★を付けたが先の置き場の★に負けている物は白抜き（なぜ開かないかが見える） */
   const starHtml = (x) => (String(x.id) === String(S.standardId) ? '<i class="db-std" title="アプリを開いたときに最初に出す物">★ 最初に開く</i>'
     : x.standard ? `<i class="db-std is-off" title="★を付けていますが、${esc(SCOPE_NAME[(byId(S.standardId) || {}).scope] || "先の置き場")}の★が先に効いています">☆</i>` : "");
