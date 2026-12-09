@@ -4,14 +4,14 @@
 //   設定の面（右）は狭く、長い（色の組・表示形式などが縦に伸びる）。「探させない・推測させない」に反する（いま使う物と使わない物が同じ強さ）。
 // 6 方向（畳む・細いレール・淡く＋理由・目次に替える・畳む＋広くなった分を読みやすさに）:
 //   node program/tools/ui-variants.mjs 出力 program/tools/ui-proposals/2026-12-dash-cols.mjs --states dash-panel-design,dash-panel-fmt --from dash --view 1728x1152
-const live = (fn) => `const apply = () => { ${fn} }; apply(); new MutationObserver(apply).observe(document.body, { childList: true, subtree: true });`;
+export const live = (fn) => `const apply = () => { ${fn} }; apply(); new MutationObserver(apply).observe(document.body, { childList: true, subtree: true });`;
 // デザイン・書式のタブが開いているときだけ（データと数え方のタブでは今のまま）
-const T = `#dbEditor:has(.de-pane[data-pane="design"]:not([hidden]),.de-pane[data-pane="fmt"]:not([hidden]))`;
+export const T = `#dbEditor:has(.de-pane[data-pane="design"]:not([hidden]),.de-pane[data-pane="fmt"]:not([hidden]))`;
 
 // D1 左のカラムを畳む（設定が窓の全幅）。データと数え方のタブへ戻れば出る
 // 幅が広がると、スタイルの 7 つ目が 1 つだけ全幅に伸び、色の組（カラフル）の名前が 2 行に折れた（自作の画像で見えた崩れ）。列の数を決めて直す
 const WIDE_FIX = `${T} .de-stys{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}${T} .de-palg:not(.is-mono) .de-pals{grid-template-columns:repeat(4,minmax(0,1fr))}`;
-const HIDE_CSS = `${T} .de-body{grid-template-columns:minmax(0,1fr)}${T} .de-fields,${T} .de-split{display:none}${WIDE_FIX}`;
+export const HIDE_CSS = `${T} .de-body{grid-template-columns:minmax(0,1fr)}${T} .de-fields,${T} .de-split{display:none}${WIDE_FIX}`;
 // D2 細いレール（幅 44px）に畳む。縦書きの「カラム（データと数え方で使う）」だけ
 const RAIL_CSS = `${T} .de-body{grid-template-columns:44px minmax(0,1fr)}${T} .de-split{display:none}
 ${T} .de-fields > *{display:none}${T} .de-fields{display:flex;align-items:flex-start;justify-content:center;padding:10px 0;border:1px dashed var(--line);border-radius:10px;background:var(--surface-3,#f3f6f9)}
@@ -30,15 +30,15 @@ ${T} .v-toc{display:flex;flex-direction:column;gap:4px}${T} .v-toc b{font-size:1
 ${T} .v-toc button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;border:1px solid var(--line-soft);border-radius:8px;background:var(--surface);padding:6px 10px;font:inherit;text-align:left;cursor:pointer;color:var(--ink)}
 ${T} .v-toc button span{font-size:13px;font-weight:800}${T} .v-toc button small{font-size:12px;color:var(--muted);font-weight:600}${T} .v-toc button:hover{background:var(--input-soft);border-color:var(--line)}`;
 // D5 D1（畳む）＋広くなった分を読みやすさに（面の余白・字・押す所を一段大きく）
-const ROOMY_CSS = `${T} .de-sec{padding:12px 16px 14px}${T} .de-pane{gap:14px}${T} .de-sec h4{font-size:14px;margin-bottom:10px}
+export const ROOMY_CSS = `${T} .de-sec{padding:12px 16px 14px}${T} .de-pane{gap:14px}${T} .de-sec h4{font-size:14px;margin-bottom:10px}
 ${T} .de-pane .de-seg button,${T} .de-pane .de-seg label{font-size:13.5px}`;
 // D6 畳む＋目次を上に細い札の列（見出しへ送る）
-const NAV_OP = `{ const pane = [...document.querySelectorAll('.de-pane[data-pane=design],.de-pane[data-pane=fmt]')].find((p) => !p.hidden);
+export const NAV_OP = `{ const pane = [...document.querySelectorAll('.de-pane[data-pane=design],.de-pane[data-pane=fmt]')].find((p) => !p.hidden);
   if (pane) { const secs = [...pane.querySelectorAll('.de-sec')]; const sig = pane.dataset.pane + ':' + secs.length; let nav = pane.querySelector('.v-nav2');
     if (!nav || nav.dataset.sig !== sig) { nav?.remove(); nav = document.createElement('nav'); nav.className = 'v-nav2'; nav.dataset.sig = sig;
       nav.innerHTML = secs.map((s, i) => '<button type="button" data-i="' + i + '">' + (s.querySelector('h4')?.childNodes[0]?.textContent || '').trim() + '</button>').join('');
       pane.prepend(nav); nav.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; [...pane.querySelectorAll('.de-sec')][+b.dataset.i]?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }); } } }`;
-const NAV_CSS = `.v-nav2{display:flex;gap:6px;flex-wrap:wrap}.v-nav2 button{border:1px solid var(--line);border-radius:999px;background:var(--surface);padding:3px 12px;font:inherit;font-size:13px;font-weight:700;color:var(--ink);cursor:pointer}.v-nav2 button:hover{background:var(--input-soft)}`;
+export const NAV_CSS = `.v-nav2{display:flex;gap:6px;flex-wrap:wrap}.v-nav2 button{border:1px solid var(--line);border-radius:999px;background:var(--surface);padding:3px 12px;font:inherit;font-size:13px;font-weight:700;color:var(--ink);cursor:pointer}.v-nav2 button:hover{background:var(--input-soft)}`;
 
 export const PROPOSALS = [
   { key: "now", name: "今", css: "", ops: [] },
