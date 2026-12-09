@@ -1338,6 +1338,9 @@
     const names = [["data", "データと数え方"], ["design", "デザイン"], ["fmt", "書式"]];
     $("#dePtabs").innerHTML = names.filter(([k]) => has[k]).map(([k, n]) => `<button type="button" role="tab" class="de-ptab${pane === k ? " on" : ""}" aria-selected="${pane === k}" data-de-pane="${k}">${n}${dot[k] ? '<i class="de-pdot" title="既定から変えています" aria-label="既定から変えています"></i>' : ""}</button>`).join("");
     $("#dePtabs").hidden = Object.values(has).filter(Boolean).length < 2;
+    // 見出し（① ② ③）を上のタブの下に固定するための高さ（タブは固定。見出しがタブと重ならない）
+    const tabsH = $("#dePtabs").hidden ? 0 : $("#dePtabs").offsetHeight;   // 描く前（0）は既定の高さのまま
+    if ($("#dePtabs").hidden || tabsH) $(".de-main").style.setProperty("--de-tabs-h", tabsH + "px");
     document.querySelectorAll("#dbEditor .de-pane").forEach((x) => { x.hidden = x.dataset.pane !== pane; });
   }
   function setPane(k) { if (pane === k) return; pane = k; paintPanes(); const m = $("#dbEditor .de-main"); if (m) m.scrollTop = 0; }
@@ -1646,8 +1649,10 @@
     const side = g ? `<div class="de-row"><span class="de-l">役割</span>${segs(`role-${gi}`, ROLES, g.role || "", "役割")}<label class="pv-ck de-gt">名前<input data-de-stitle value="${esc(g.title || "")}" placeholder="${esc((srcOf(g.source) || {}).name || "")}" maxlength="40" aria-label="このデータの名前"></label></div>`
       + `<div class="de-row"><span class="de-l">作り方</span>${segs(`build-${gi}`, BUILDS, g.build || "as", "作り方")}<small class="de-hint">${g.build === "cum" ? "軸の並びに足していく（累計）" : "軸の値ごとの数のまま"}</small></div>` : "";
     return (!parts() && p.visual !== "board" ? linkPick() : "") + side + `<div class="de-row"><label class="de-l">データ</label><select data-de-src aria-label="データ">${sources.map((x) => `<option value="${esc(x.key)}"${x.key === t.source ? " selected" : ""}${x.place ? "" : " disabled"}>${esc(x.name)}${x.place ? "" : "（場所が未設定）"}</option>`).join("")}</select>${basis}</div>`
-      + equipHtml() + egroupHtml();
+      + subHtml(equipHtml() + egroupHtml());
   }
+  /** ① データの従の段（設備・並び・出し方）。数える物・データ（主）と分け、1 つの面にまとめる（2026-12-dash-build-b の R4。面は空なら出さない） */
+  const subHtml = (rows) => (rows ? `<div class="de-sub">${rows}</div>` : "");
   /** 合わせた表の札（表全体・まとまり ①②…・＋） */
   function tabsHtml() {
     if (!parts()) return "";

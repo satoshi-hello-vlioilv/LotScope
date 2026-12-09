@@ -548,6 +548,12 @@ body.de-sizing{user-select:none;cursor:col-resize}
    文は意図した 2 行（［行］ごとに、［列］別の ／ ［値］を出す）・期間の 2 つ目の選びは値の列から始まる 2 段目 */
 .de-step{display:flex;align-items:baseline;gap:8px;margin-top:4px;padding:6px 2px 4px;border-bottom:2px solid var(--line);font-size:15px;font-weight:800;color:var(--ink)}
 .de-step:first-child{margin-top:0}
+/* 見出しの固定（2026-12-dash-build-b の R4。下へ送っても、いまの段が上のタブの下に残る。タブの実測の高さは --de-tabs-h） */
+.de-pane .de-step{position:sticky;top:var(--de-tabs-h,36px);z-index:2;background:var(--surface);margin-top:0;padding-top:8px}
+/* ① データの主従: 数える物・データは濃い太字（主）、設備・並び・出し方は青灰の面の従。面は負の余白で幅を保つ（字下げで幅を食わない） */
+#deData > .de-row > .de-l{font-weight:800;color:var(--ink)}
+.de-sub{--de-sub-bg:#eaf1f5;--de-sub-ink:#4f5d69;margin:2px 0 0 -6px;padding:6px 6px 6px 6px;border-radius:8px;background:var(--de-sub-bg);box-shadow:inset 3px 0 0 var(--line)}
+.de-sub .de-l{font-weight:600;color:var(--de-sub-ink)}
 .de-step small{font-weight:600;color:var(--muted);font-size:12px}
 .de-step i{font-style:normal;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:var(--h-input);color:var(--on-fill);font-size:12px;flex:0 0 auto}
 #dbEditor.is-board .de-step{display:none}
