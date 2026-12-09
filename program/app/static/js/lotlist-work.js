@@ -8,7 +8,7 @@
    - 日付は現場歴（日を跨ぐ直の跨いだ後を前の日に数える。WaveLog と同じ）と太陽暦を選べる（跨ぐ直があるときだけ選び口を出す）
    - 合計する列（版 3.23.0）: ロット数と並べて、数の列（例: BOX実績_良品重量）の日・直ごとの合計を出す（その日にどれだけの重量を作業できたか）。
      合計は行ごとの値を足す（分割したロットも 1 行ずつ）。数え方はサーバー（work_summary.summarize）
-   - 0 件の日（版 3.31.0。7 案＋2 回目で選んだ Z1: ui-proposals/2026-10-zeroday*）: 作業の無い日も、最初の日から最後の日まで行を出す（既定）。
+   - 0 件の日（版 3.31.0。7 案＋2 回目で選んだ Z1: ui-proposals/2026-10-zeroday*）: 作業の無い日も、最初の日から最後の日まで（最後の作業より今日が新しければ今日まで）行を出す（既定）。
      表の上の「☑ 0 件の日も出す」で切り替える。0 件の日は淡い行で、計に 0 と書く（押しても絞らない）。合計の行の日数は暦の日数。
      埋めるのはサーバー（work_summary.summarize の fill）。ここは受け取った行を描くだけ
    - 覚えは範囲（設備と表）ごとにこの PC: まとめ方・日付の数え方・並び・作業開始の列・合計する列・0 件の日を出すか。押した日・直はその場だけ
@@ -35,13 +35,19 @@
   const pick = () => picks[host.scope()] || null;
   const on = () => !!host && host.isWork() && conf().mode !== "none";
 
+  /** 今日（この PC の暦の日）'YYYY-MM-DD'。toISOString は UTC なので日がずれる（日本では午前 9 時前に前日）から、部品で組む */
+  const todayStr = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+
   /** 一覧の問い合わせに足す引数（まとめないときは無し） */
   function params() {
     if (!on()) return {};
     const c = conf(), p = pick(), q = { work: "1", basis: c.basis, order: c.order };
     if (c.start) q.start = c.start;
     if (c.total) q.total = c.total;
-    if (c.zero) q.fill = "1";
+    if (c.zero) { q.fill = "1"; q.until = todayStr(); } // 直近に実績が無い日も、最後の実績から今日まで 0 件で出す
     if (p) { q.day = p.day || "-"; if (p.shift != null) q.shift = String(p.shift); }
     return q;
   }
@@ -125,10 +131,10 @@
   /** 表の上の切り替え: 0 件の日も出す（既定）。出しているときは何日を足したかも */
   function zeroPick() {
     const c = conf(), n = work.empty || 0;
-    const tip = c.zero ? "作業の無い日も、最初の日から最後の日まで行を出しています。外すと作業のあった日だけにします" : "作業の無い日（0 件の日）も行を出します";
+    const tip = c.zero ? "作業の無い日も、最初の日から今日まで行を出しています。外すと作業のあった日だけにします" : "作業の無い日（0 件の日）も行を出します";
     return `<label class="wk-zero" title="${tip}"><input type="checkbox" data-wk-zero${c.zero ? " checked" : ""}>0 件の日も出す`
       + (c.zero && n ? `<small>${n} 日</small>` : "") + "</label>"
-      + (c.zero && work.fillSkipped ? `<div class="wk-note">最初の日から最後の日までが ${work.fillSkipped} 日あり、長すぎるため 0 件の日は埋めていません（作業開始の日付を確かめてください）。</div>` : "");
+      + (c.zero && work.fillSkipped ? `<div class="wk-note">表の期間が ${work.fillSkipped} 日あり、長すぎるため 0 件の日は埋めていません（作業開始の日付を確かめてください）。</div>` : "");
   }
   /** 帯の上の案内（直が決まっていない・時刻が無い・作業開始が読めない） */
   function notesHtml() {

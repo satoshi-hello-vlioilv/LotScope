@@ -19,7 +19,7 @@
 .vf-conds.is-open{border-color:var(--line)}
 .vf-ctog{display:flex;align-items:center;gap:6px;width:100%;min-height:30px;padding:0 10px;border:0;background:transparent;color:var(--ink);font-weight:700;text-align:left}
 .vf-ctog i{font-style:normal;color:var(--muted);width:10px}
-.vf-ctog small{margin-left:auto;color:var(--muted);font-weight:400}
+.vf-ctog small{margin-left:auto;color:var(--muted);font-weight:400;font-size:11px}
 .vf-cbody{display:flex;flex-direction:column;gap:6px;padding:0 10px 10px}
 .vf-crow{display:grid;grid-template-columns:auto 1fr auto;gap:6px;align-items:center}
 .vf-crow:not(:has(.vf-and)){grid-template-columns:minmax(0,44%) 1fr auto}

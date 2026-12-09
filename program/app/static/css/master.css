@@ -59,7 +59,7 @@
   font-weight:700;cursor:pointer;font-size:14px;font-family:inherit}
 .btn-primary{background:var(--accent);color:var(--accent-ink)}
 .btn-primary:hover:not(:disabled){background:#d69720}
-.btn-primary:disabled{background:var(--surface-4);color:var(--faint);cursor:default}   /* 押せないときは色を抜く（押せそうに見せない） */
+.btn-primary:disabled{background:var(--surface-4);color:var(--disabled-ink);cursor:default}   /* 押せないときは色を抜く（押せそうに見せない） */
 .btn-danger{background:var(--danger);color:var(--on-fill)}
 .btn-danger:hover{background:#a52f21}
 

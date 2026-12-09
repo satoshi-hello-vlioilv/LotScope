@@ -490,24 +490,58 @@
     const cond = (p.filters || []).length ? `条件 ${p.filters.length}` : "";
     return [src + (equip ? `・${equip}` : p.source === "work" ? "・全設備" : "") + split, per, cond].filter(Boolean).join("　");
   }
+  /** 注意の印（三角の中に「!」。線の太さと形は「絞る」の絵と同じ 16px・線 1.5）。見出しの札と、注意の面・表のセルで同じ絵 */
+  /** 編集の絵（版 3.149.0。採点 2026-12-dash-edit-bar の J3）: パネルの「組む・複製・消す・絞る」と「元に戻す」。言葉は title と aria-label に残す（乗せると読める） */
+  const ICO = (d) => `<svg class="db-ic" viewBox="0 0 16 16" aria-hidden="true">${d}</svg>`;
+  const IC_EDIT = ICO('<path d="M3 13l.7-3.2L11.2 2.3l2.5 2.5-7.5 7.5z"/><path d="M9.8 3.7l2.5 2.5"/>');
+  const IC_COPY = ICO('<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M3 10.5V4.5A1.5 1.5 0 014.5 3h6"/>');
+  const IC_TRASH = ICO('<path d="M3 4.5h10M6.2 4.5V3h3.6v1.5M4.4 4.5l.6 8.5h6l.6-8.5M7 7v4M9 7v4"/>');
+  const IC_UNDO = ICO('<path d="M5.5 6.5H10a3 3 0 010 6H6.5"/><path d="M7.5 4.5l-2 2 2 2"/>');
+  const WARN_ICON = '<svg class="db-wi" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 14.8 13.6H1.2z"/><path d="M8 6.2v3.6"/><circle cx="8" cy="11.6" r=".6"/></svg>';
+  /** 注意の面（版 3.149.0）: そのパネルの知らせを 1 件ずつ。直し方は知らせの種類から 1 行で添える（探させない） */
+  const WARN_FIX = [[/^読めない設備/, "「マスタ管理」の「データ元」の「実績」で、結ぶファイルを選び直してください。"],
+    [/^効かない条件/, "このデータに無い列の条件です。「組む」の条件から外すか、列を選び直してください。"],
+    [/^写しています/, "写し終えると数に入ります。画面は自動で引き直します。"]];
+  const warnFix = (n) => (WARN_FIX.find((f) => f[0].test(n)) || [])[1];
+  const warnRow = (n) => `<div class="db-wi-row"><span>${esc(n)}</span>${warnFix(n) ? `<small>${esc(warnFix(n))}</small>` : ""}</div>`;
+  const warnHtml = (notes) => `<div class="db-wh">${WARN_ICON}<b>このパネルの注意</b><small>${notes.length} 件</small></div>` + notes.map(warnRow).join("");
+  /** 注意の札（ボタン）1 つ。押すと注意の面（data-notes に知らせの全部を持つ） */
+  const warnBadge = (warn, width) => `<button type="button" class="db-warnb" data-db-warn data-notes="${esc(JSON.stringify(warn))}" aria-haspopup="dialog"`
+    + ` title="${esc(warn.join("\n"))}" aria-label="注意 ${warn.length} 件: ${esc(warn.join("。"))}">${WARN_ICON}${warnLabel(warn, width)}</button>`;
+  /** パネルの見出しの小さなボタン 1 つ（共通の形）。絵だけのときは言葉を aria-label に残す（乗せると title で読める） */
+  const pbtn = (attr, cls, title, inner, label = "") => `<button type="button" class="db-pbtn${cls ? " " + cls : ""}" ${attr} title="${title}"${label ? ` aria-label="${label}"` : ""}>${inner}</button>`;
+  const IC_FILTER = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12l-4.5 5.2V13l-3 1.2V8.2z"/></svg>';
+  /** 注意の札の字: 知らせの頭（「読めない設備」など。「:」の前）＋ 1 件ならその中身（設備名）・複数なら「ほか n」。狭いときは件数だけ */
+  function warnLabel(notes, width) {
+    if (width < NARROW) return `<b>${notes.length}</b>`;
+    const m = /^([^:：]+)[:：]\s*(.*)$/.exec(notes[0]);
+    const head = m ? m[1] : notes[0], detail = m ? m[2] : "";
+    return `<span>${esc(head)}${notes.length === 1 && detail && width >= WARN_FULL ? `: ${esc(detail)}` : ""}</span>${notes.length > 1 ? `<em>ほか ${notes.length - 1}</em>` : ""}`;
+  }
+  const WARN_FULL = 560;   // 札に設備名まで出すパネルの幅（これより狭いと題と札が競って両方切れるので、頭だけにする。全文は押して見る）
   const NARROW = 360;      // これより狭いパネルの見出しは、操作を「⋯」1 つに畳む（ボタンが見出しからはみ出さない）
   function headHtml(p, a, width, fold = false) {
     const warn = a && a.d ? P.notes(a.d).concat(a.err ? [`いまの数は前の物です（${a.err}）`] : []) : [];
-    const badge = warn.length ? `<span class="db-warnb" title="${esc(warn.join("\n"))}" aria-label="${esc(warn.join("。"))}">⚠ ${warn.length}</span>` : "";
+    // 注意の札（版 3.149.0。採点 2026-12-dash-view-warn の Q1）: 押すと内容と直し方の面が開く（前は乗せるまで読めない title だけだった）。
+    // 字は「⚠ 読めない設備: SL3」（1 件のとき）・「⚠ 読めない設備 ほか 2」（2 件以上）。狭いパネル（NARROW 未満）は絵＋件数だけ（題を省略させない）
+    const badge = warn.length ? warnBadge(warn, width) : "";
     const dot = p.visual === "board" ? "" : `<i class="db-dot" style="--c:${P.colorOf(p.source)}" aria-hidden="true"></i>`;
     // 組んでいるパネルは「組んでいます」（押せない・押した形）。押すと組む所を開き直してパネルが大きくなる、という意味と挙動のずれを無くす（版 3.69.0）
+    const armed = S.confirm === "del:" + p.id;
     const tools = S.editing === p.id
       ? `<button type="button" class="db-pbtn is-on" data-db-editing disabled aria-pressed="true" title="このパネルを組んでいます（右の組む所で直し、「当てる」か「やめる」で閉じます）">組んでいます</button>`
       : S.edit && (width < NARROW || fold)
       ? `<button type="button" class="db-pbtn db-more" data-db-more aria-haspopup="true" title="このパネルの操作（組む・複製・消す）" aria-label="このパネルの操作">⋯</button>`
       : S.edit
-      ? `<button type="button" class="db-pbtn" data-db-edit title="このパネルを組む（Enter）">組む</button><button type="button" class="db-pbtn" data-db-dup title="同じパネルを空いた所に足す">複製</button>`
-        + `<button type="button" class="db-pbtn is-danger${S.confirm === "del:" + p.id ? " is-armed" : ""}" data-db-del title="このパネルを消す（Delete。もう一度押すと消えます）">${S.confirm === "del:" + p.id ? "消す？" : "消す"}</button>`
+      ? pbtn("data-db-edit", "is-ic", "このパネルを組む（Enter）", IC_EDIT, "組む")
+        + pbtn("data-db-dup", "is-ic", "同じパネルを空いた所に足す", IC_COPY, "複製")
+        + pbtn("data-db-del", `is-ic is-danger${armed ? " is-armed" : ""}`, "このパネルを消す（Delete。もう一度押すと消えます）", IC_TRASH + (armed ? "<b>消す？</b>" : ""), "消す")
       : `<button type="button" class="db-pbtn db-quiet" data-db-edit title="このパネルを組み直す（編集に入ります）">組む</button>`;
     // 絞る（見ているとき・編集のときとも。この PC の見え方）。効いていれば数を出す（状態が見える）
     const qn = Q.chips(quickOf(p.id)).length;
-    const filt = (width < NARROW || fold) && S.edit ? "" : `<button type="button" class="db-pbtn db-filt${qn ? " is-on" : ""}" data-db-filter aria-haspopup="dialog" title="このパネルだけを、設備・期間・値で絞ります（この PC の見え方）">`
-      + `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12l-4.5 5.2V13l-3 1.2V8.2z"/></svg>${qn ? `絞り込み ${qn}` : "絞る"}</button>`;
+    const filtWord = S.edit ? (qn ? `<b>${qn}</b>` : "") : qn ? `絞り込み ${qn}` : "絞る";
+    const filt = (width < NARROW || fold) && S.edit ? "" : pbtn("data-db-filter aria-haspopup=\"dialog\"", `db-filt${S.edit ? " is-ic" : ""}${qn ? " is-on" : ""}`,
+      "このパネルだけを、設備・期間・値で絞ります（この PC の見え方）", IC_FILTER + filtWord, "絞る");
     return `${dot}<h3 title="${esc(titleOf(p))}">${titleHtml(p)}</h3><span class="db-sp"></span>`
       + badge + flatCtl(p, a) + filt + tools;
   }
@@ -791,7 +825,7 @@
   const eqWord = (list) => { const g = D.groupsOf(S.tree || {}, (sliceState() || {}).set).find((x) => !x.none && D.same(x.members, list)); return g ? g.name : `${list.slice(0, 3).join("・")}${list.length > 3 ? ` ほか ${list.length - 3}` : ""}`; };
   function errHtml(a) {
     if (a.kind === "copying") return '<div class="db-wcenter" hidden></div>';     // 写し待ち: 円と字は paintWait（版 3.97.0）
-    return `<div class="dp-err"><b>数えられませんでした</b><span>${esc(a.err)}</span><button type="button" class="pv-btn" data-db-edit>パネルを組み直す</button></div>`;
+    return `<div class="dp-err"><b>数えられませんでした</b><span title="${esc(a.err)}">${esc(a.err)}</span><button type="button" class="pv-btn" data-db-edit>パネルを組み直す</button></div>`;
   }
 
   /* ---------------- 道具の行 ---------------- */
@@ -812,6 +846,7 @@
       + `${icon}<b>${esc(it ? it.name : "ダッシュボード")}</b>${it ? `<small>${esc(SCOPE_NAME[it.scope] || "")}${it.builtin ? "・組み込み" : it.replaces ? "・組み込みと入れ替え" : ""}</small>` : ""}${std ? '<i class="db-std" title="標準（最初に開く物）">★</i>' : ""}<i aria-hidden="true">▾</i></button>`;
     const msg = `<span class="db-msg" aria-live="polite">${esc(S.msg)}</span>`;
     if (!S.edit) {
+      bar.classList.remove("is-2row");
       bar.innerHTML = pick + (S.skip || "") + msg + `<span class="db-wbar" hidden></span><span class="db-sp"></span>${barCfg().off && S.layout ? D.cfgBtn(sliceInfo(), true) : ""}<small class="db-when" title="出ているあいだは 1 分ごとに引き直します">${when ? `${when} の数` : ""}</small>`
         + `<button type="button" class="pv-btn" data-db-refresh title="いま引き直す">↻ 引き直す</button>`
         // ダッシュボードが 1 つも無いときは「編集」を出さない（何を編集するのか分からない。空の画面の知らせから作る・戻す）
@@ -828,14 +863,19 @@
       : `<button type="button" class="btn-ghost" data-db-leave>${dirty() ? "やめる" : "編集を終える"}</button>`;
     paintSlicer();
     const sl = sliceState(), sw = sl ? [sl.period && sl.period.kind ? sliceWord(sl.period) : "", (sl.equips || []).length ? eqWord(sl.equips) : ""].filter(Boolean).join("・") : "";
-    bar.innerHTML = pick + (S.skip || "") + `<span class="db-editing">編集中</span>`
-      + (sw ? `<button type="button" class="ds-mini" data-ds-clear title="スライサー（${esc(sw)}）が効いています。押すと外します">スライサー ${esc(sw)} ×</button>` : "")
-      + `<button type="button" class="pv-btn" data-db-add title="空いた所にパネルを足して、組む所を開きます">＋ パネル</button>${rows}`
+    // 道具の行は 2 段（版 3.149.0。採点 2026-12-dash-edit-bar の J3）: 1 段目＝どの物を・編集中・ヒント・編集を終える／2 段目＝足す・並べ方・元に戻す → 「当てる→保存」の流れ → 保存の群（状態・保存・名前を付けて保存）。
+    // 目と手が動く順に 1 本（左から右、上から下）。1280 幅でも保存の群が切れない
+    const dty = dirty();
+    bar.classList.add("is-2row");
+    bar.innerHTML = `<div class="db-r1">` + pick + (S.skip || "") + `<span class="db-editing">編集中</span>` + msg + `<span class="db-sp"></span>${leave}</div>`
+      + `<div class="db-r2"><button type="button" class="pv-btn" data-db-add title="空いた所にパネルを足して、組む所を開きます">＋ パネル</button>${rows}`
       + `<button type="button" class="pv-btn" data-ds-cfg aria-haspopup="dialog" title="帯のスライサーを出す・出さない／出す物（このダッシュボードの設定。保存すると全員）／列の値で絞るパネルを足す">スライサー${barCfg().off ? " OFF" : ""} ▾</button>`
-      + `<button type="button" class="pv-btn" data-db-undo${S.history.length ? "" : " disabled"} title="元に戻す（Ctrl+Z）">元に戻す</button>`
-      + msg + `<span class="db-sp"></span>${leave}`
-      + (canSave ? `<button type="button" class="btn-primary" data-db-save${dirty() ? "" : " disabled"}${it.builtin ? ` title="${esc(swapWord(it))}"` : ""}>保存</button>` : "")
-      + `<button type="button" class="${canSave ? "pv-btn" : "btn-primary"}" data-db-saveas aria-haspopup="true" title="名前を付けて、別のダッシュボードとして保存します">名前を付けて保存…</button>`;
+      + (sw ? `<button type="button" class="ds-mini" data-ds-clear title="スライサー（${esc(sw)}）が効いています。押すと外します">スライサー ${esc(sw)} ×</button>` : "")
+      + `<button type="button" class="pv-btn db-undo" data-db-undo${S.history.length ? "" : " disabled"} title="元に戻す（Ctrl+Z）">${IC_UNDO}元に戻す</button>`
+      + `<span class="db-fl${dty ? " is-dirty" : ""}" title="パネルを組んだら「当てる」で画面に反映し、「保存」で残します"><b><i>1</i>パネルを組んで「当てる」</b><span aria-hidden="true">→</span><b><i>2</i>保存</b></span>`
+      + `<span class="db-sp"></span><span class="db-state${dty ? " is-dirty" : ""}" role="status"><i aria-hidden="true"></i>${dty ? "未保存の変更" : "変更なし"}</span>`
+      + (canSave ? `<button type="button" class="btn-primary db-save" data-db-save${dty ? "" : " disabled"}${it.builtin ? ` title="${esc(swapWord(it))}"` : ""}>保存</button>` : "")
+      + `<button type="button" class="${canSave ? "pv-btn db-saveas" : "btn-primary"}" data-db-saveas aria-haspopup="true" title="名前を付けて、別のダッシュボードとして保存します">名前を付けて保存…</button></div>`;
   }
   /** スライサーの帯（道具の行の下の細い帯。2026-10-dashslice の 3 回目で決めた C2）。編集のときは出さない（道具の行の「スライサー … ×」で分かる）。
       帯にも入り切らない狭い窓だけ、詰めた形（選ぶ欄） */
@@ -896,7 +936,9 @@
     const canDel = it && (it.builtin ? canSaveIt(it) : it.canEdit);
     const swapped = it && it.replaces && it.canEdit;
     // 面は 2 列（左＝セット・右＝ダッシュボード。2026-10-sets の 2 回目で決めた G: 1 列では 1280 で面の下が画面の外へ切れた）
-    return `<div class="db-pcol">${setsHtml()}</div><div class="db-pcol"><div class="db-pophead"><b>ダッシュボード</b><small>${STAR_RULE}</small></div>${list}`
+    // いまの位置を 1 行に（どちらの列の青い行を見なくても、「どのセットの・どのダッシュボードか」が分かる。版 3.150.0）
+    const now = `<div class="db-now"><span>いま開いている</span><b>${esc(curSet() ? curSet().name : "（セットを使わない）")}</b><i>›</i><b>${esc(it ? it.name : "")}</b></div>`;
+    return `${now}<div class="db-pcol">${setsHtml()}</div><div class="db-pcol"><div class="db-pophead"><b>② ダッシュボード（1 枚）</b><small title="${esc(STAR_RULE)}">★＝最初に開く物（先にある★が勝ちます）</small></div>${list}`
       + `<div class="db-popacts">${canStd ? `<button type="button" class="pv-btn" data-db-std title="アプリを開いたときに「${esc(it.name)}」を出します（${esc(SCOPE_NAME[it.scope])}の★）">★ 最初に開く物にする</button>` : ""}`
       + `<button type="button" class="pv-btn" data-db-new title="パネルの無いダッシュボードを、編集で作り始めます">＋ 空から作る</button>`
       + (swapped ? `<button type="button" class="pv-btn" data-db-unswap title="入れ替えた物を消して、組み込みの「${esc(it.name)}」に戻します">組み込みに戻す</button>` : "")
@@ -904,7 +946,11 @@
       + hiddenHtml() + "</div>";
   }
   /** 置き場の見出し（名前と、だれに見えて・だれが直せるか） */
-  const groupHead = (k) => TPA.scope.head(k);
+  /** 面の置き場の見出し: 名前と「直せる」だけ（見える・直せるの全文は乗せると。同じ言葉・同じ形。版 3.150.0） */
+  const groupHead = (k) => {
+    const sc = TPA.scope.SCOPES[k];
+    return `<span class="tpa-sch" title="${esc(TPA.scope.who(k))}"><b>${TPA.scope.icon(k)}${sc.name}</b><small><i>直せる</i>${sc.edit}</small></span>`;
+  };
   /** ★: いま効いている物（最初に開く）は塗り、★を付けたが先の置き場の★に負けている物は白抜き（なぜ開かないかが見える） */
   const starHtml = (x) => (String(x.id) === String(S.standardId) ? '<i class="db-std" title="アプリを開いたときに最初に出す物">★ 最初に開く</i>'
     : x.standard ? `<i class="db-std is-off" title="★を付けていますが、${esc(SCOPE_NAME[(byId(S.standardId) || {}).scope] || "先の置き場")}の★が先に効いています">☆</i>` : "");
@@ -946,7 +992,7 @@
       + (String(st.id) !== String(S.setStd) && st.canEdit ? '<button type="button" class="pv-btn" data-db-setstd title="アプリを開いたときに、このセットを出します">★ 最初に開くセットにする</button>' : "")
       + (st.canEdit ? `<button type="button" class="pv-btn is-danger${S.confirm === "setdel" ? " is-armed" : ""}" data-db-setdel>${S.confirm === "setdel" ? "もう一度押すと消えます" : "このセットを消す"}</button>` : "")
       + "</div>" : "";
-    return `<div class="db-pophead"><b>セット</b><small>いくつかのダッシュボードの束。道具の行のタブで切り替えます（★の決まりはダッシュボードと同じ）</small></div>`
+    return `<div class="db-pophead"><b>① セット（束）</b><small>束にして、道具の行のタブで切り替えます</small></div>`
       + `<div class="db-lg">${none}</div>${list}${acts}`
       + `<div class="db-popacts"><button type="button" class="pv-btn" data-db-setsave title="${st ? "いまのセットのタブの並びを、名前を付けて別のセットとして置きます" : "いまのダッシュボードから、新しいセットを作ります"}">＋ セットとして保存…</button></div>`;
   }
@@ -1608,6 +1654,11 @@
     if (b.dataset.dbSpv != null) { const v = b.dataset.dbSpv, cur = pickOf(id); setPick(id, cur.includes(v) ? cur.filter((x) => x !== v) : cur.concat([v])); return; }
     if (b.hasAttribute("data-db-spclear")) { setPick(id, []); say("スライサーの選びを外しました"); return; }
     if (b.dataset.dbQdrop) { setQuick(id, Q.drop(quickOf(id), b.dataset.dbQdrop)); refresh(false); paintPanel(id); return; }
+    if (b.hasAttribute("data-db-warn")) {
+      if (S.pop === "warn") closePop();
+      else { let n = []; try { n = JSON.parse(b.dataset.notes || "[]"); } catch { n = []; } openPop("warn", b, warnHtml(n), "db-warnpop"); }
+      return;
+    }
     if (b.hasAttribute("data-db-more")) { if (S.pop === "more") closePop(); else { const el = openPop("more", b, moreHtml(id), "db-morepop"); el.dataset.panel = id; } return; }
     if (b.hasAttribute("data-db-edit")) { openEditor(id); return; }
     if (b.hasAttribute("data-db-dup")) { duplicate(id); return; }

@@ -180,7 +180,7 @@
     const num = box.querySelector(".dp-num"), limit = box.clientHeight || H;
     // 横に並べる形は、数そのものが収まるかだけを見る（添え書きは 2 行で切る。添え書きが長いと数が 14px まで縮んだ: 版 3.41.0）
     const over = row ? () => box.scrollHeight > limit + 1 || num.getBoundingClientRect().height > limit + 1 || num.offsetWidth > W * 0.62 || spill(box) : () => box.scrollHeight > limit + 1 || box.scrollWidth > box.clientWidth + 1 || spill(box);
-    for (let f = size; f > 12 && over(); f -= 2) num.style.fontSize = `${f - 2}px`;
+    for (let f = size; f > 12 && over(); f -= 1) num.style.fontSize = `${f - 1}px`;   // 1px ずつ（版 3.149.0。2px だと開始の大きさの偶奇で、低いカードの「特大」が「中」より 1px 小さく止まった）
     squeeze(box, over);
   }
   /** 選んだ置き方のまま数を縮めても入らない: まず添え書きを 11px にする。それでも入らない（1280 の 1 段のパネルは中身の高さが 20px ほどで、
@@ -480,7 +480,10 @@
     const groupCells = (g, gi, k) => {
       const m = models[gi], r = m.rows.get(k), col = groupColor(g), grp = gi ? " db-grp" : "";
       if (m.err) return `<td class="db-ng${grp}" colspan="${span(gi)}">${gi === 0 || k === order[0] ? esc(m.err.error) : ""}</td>`;
-      if (m.failed.has(k)) return `<td class="db-ng${grp}" colspan="${span(gi)}">${esc(m.failed.get(k))}</td>`;
+      // 読めなかった設備（版 3.149.0）: 1 行（絵＋短い理由）。全文は title と、見出しの注意の面。前は 3 行に折り返して行の高さを崩した
+      if (m.failed.has(k)) { const why = String(m.failed.get(k)); return `<td class="db-ng${grp}" colspan="${span(gi)}" title="${esc(why)}"><span class="db-ngt">`
+        + `<svg class="db-wi" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 14.8 13.6H1.2z"/><path d="M8 6.2v3.6"/><circle cx="8" cy="11.6" r=".6"/></svg>`
+        + `<span>${esc(why)}</span></span></td>`; }
       if (!r && m.parts && !m.parts.has(k)) return `<td class="db-na${grp}" colspan="${span(gi)}">${esc((d.groups[gi] || {}).sourceName || "")}の${rowDim === "@equip" ? "設備" : "行"}にありません</td>`;
       const maxOf = (vals) => Math.max(1, ...vals.filter((v) => typeof v === "number"));
       const totals = [...m.rows.values()].map((x) => x.total);

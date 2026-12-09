@@ -7,6 +7,31 @@
 
 /* ---- 道具の行（1 段） ---- */
 .db-tools{display:flex;align-items:center;gap:8px;min-height:34px;flex:0 0 auto;white-space:nowrap}
+/* 編集のときは道具の行が 2 段（版 3.149.0。採点 2026-12-dash-edit-bar の J3）: 1 段目＝名前・編集中・ヒント・編集を終える／2 段目＝足す・並べ方・元に戻す → 流れの印 → 保存の群 */
+.db-tools.is-2row{flex-direction:column;align-items:stretch;gap:6px}
+.db-r1,.db-r2{display:flex;align-items:center;gap:8px;min-width:0;white-space:nowrap}
+.db-r2 .db-sp{min-width:8px}
+.db-undo{display:inline-flex;align-items:center;gap:5px}
+.db-undo:disabled{color:var(--disabled-ink)}
+.db-ic{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:0 0 auto}
+.db-pbtn.is-ic{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:28px;padding:0 6px}
+.db-pbtn.is-ic b{font-size:12px}
+.db-pbtn.is-danger.is-ic:not(:hover):not(.is-armed){color:var(--muted)}   /* 赤は押したとき（もう一度押すと消える）だけ。ふだんは静かな灰色 */
+/* 「当てる → 保存」の流れの印。変更があるとき、② を強める（次にすることを先に見せる） */
+.db-fl{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);white-space:nowrap}
+.db-fl b{display:inline-flex;align-items:center;gap:5px;font-weight:600}
+.db-fl i{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:var(--surface-5);color:var(--muted);font-size:11px;font-weight:700;font-style:normal;line-height:1}
+.db-fl.is-dirty b:last-child{color:var(--amber-ink);font-weight:800}
+.db-fl.is-dirty b:last-child i{background:var(--accent);color:var(--accent-ink)}
+/* 保存の状態（変更なし／未保存）。保存は主（変更があるとき塗り・無いとき薄い枠）、名前を付けて保存は従（枠なしの字） */
+.db-state{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted)}
+.db-state i{width:8px;height:8px;border-radius:50%;background:var(--ok)}
+.db-state.is-dirty{color:var(--amber-ink);font-weight:700}
+.db-state.is-dirty i{background:var(--accent)}
+.db-tools .db-save{min-width:64px;font-weight:800}
+.db-tools .db-save:disabled{border:1px solid var(--line)}
+.db-tools .db-saveas{background:transparent;border-color:transparent;box-shadow:none;color:var(--muted);font-weight:600;text-decoration:underline;text-underline-offset:3px;text-decoration-color:transparent}
+.db-tools .db-saveas:hover{background:var(--surface-3);text-decoration-color:currentColor}
 .db-pick{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 10px 0 9px;border:1px solid var(--line);border-radius:9px;background:var(--surface);
   font:inherit;color:var(--ink);cursor:pointer;max-width:420px;box-shadow:var(--shadow-sm)}
 .db-pick svg{width:16px;height:16px;fill:none;stroke:var(--h-input);stroke-width:1.5;flex:0 0 auto}
@@ -14,7 +39,7 @@
 .db-pick small{font-size:12px;color:var(--muted);font-weight:700}
 .db-pick > i:last-child{font-style:normal;color:var(--muted);font-size:11px}
 .db-pick:hover,.db-pick[aria-expanded="true"]{border-color:var(--h-input)}
-.db-std{font-style:normal;color:#b5822a;font-size:13px}
+.db-std{font-style:normal;color:var(--warn-ink);font-size:13px}
 .db-when{color:var(--muted);font-size:12.5px}
 .db-msg{color:var(--h-meta);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}
 .db-editing{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:999px;background:var(--amber-soft);border:1px solid var(--amber-line);color:var(--amber-ink);font-size:12.5px;font-weight:800}
@@ -86,7 +111,7 @@ body.db-dragging{cursor:grabbing;user-select:none}
 .db-pbtn:hover{border-color:var(--h-input);color:var(--h-input)}
 .db-pbtn.is-on[data-db-editing]{background:var(--h-input);border-color:var(--h-input);color:var(--on-fill);cursor:default}
 .db-pbtn.is-danger{color:#a3322a}
-.db-pbtn.is-armed{background:#fbe7e3;border-color:#c0392b;color:#8a2a1c}
+.db-pbtn.is-armed,.db-pbtn.is-danger.is-ic:hover{background:#fbe7e3;border-color:#c0392b;color:#8a2a1c}
 /* 見ているときの「組む」（版 3.121.0。前は指を載せたパネルにしか見えず、どのパネルも組めると分からなかった）: どのパネルにも、枠の無い控えめな形で出す */
 .db-quiet{border-color:transparent;background:transparent}
 .db-p:hover .db-quiet,.db-p:focus-within .db-quiet{border-color:var(--line);background:var(--surface)}
@@ -100,8 +125,11 @@ body.db-dragging{cursor:grabbing;user-select:none}
 
 /* ---- 中身（dashboard-panels.js） ---- */
 .dp-wait,.dp-empty{color:var(--muted);font-size:13px;margin:0;padding:6px 0}
-.dp-err{display:flex;flex-direction:column;align-items:flex-start;gap:6px;font-size:12.5px;color:#7a2d22;padding:4px 0}
-.dp-err span{color:var(--ro-ink);white-space:normal}
+/* 数えられなかった所（版 3.149.0）: 題と「組み直す」を 1 段に並べ、理由は 2 行まで（背の低いカードでも下が切れない。前は縦に 3 段で、下のボタンが枠に切れた） */
+.dp-err{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:12.5px;color:#7a2d22;padding:4px 0;min-height:0}
+.dp-err b{flex:1 1 auto}
+.dp-err span{flex:1 0 100%;order:3;color:var(--ro-ink);white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.dp-err .pv-btn{height:24px;flex:0 0 auto;order:2}
 .dp-kpi{height:100%;display:flex;flex-direction:column;justify-content:center;gap:4px;min-width:0}
 .dp-num{font-variant-numeric:tabular-nums;line-height:1.05;color:var(--ink);letter-spacing:-.01em;white-space:nowrap}
 .dp-num small{font-size:max(12px,.32em);color:var(--muted);margin-left:.18em;font-weight:700;letter-spacing:0}
@@ -135,7 +163,11 @@ body.db-dragging{cursor:grabbing;user-select:none}
 .db-table thead th{font-size:.92em;color:var(--muted)}
 .db-table thead small{display:block;font-weight:700;color:var(--ink);font-size:1em}
 .db-table .num{text-align:right;font-variant-numeric:tabular-nums}
-.db-table td.db-ng{white-space:normal;font-size:12px}
+.db-table td.db-ng{font-size:12px;color:#7a2d22;max-width:0}   /* 1 行・全文は title（max-width:0 は colspan のセルで省略記号を効かせる定番） */
+.db-ngt{display:flex;align-items:center;gap:6px;min-width:0}
+.db-ngt > span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.db-wi{width:14px;height:14px;flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}
+.db-wi circle{fill:currentColor;stroke:none}
 .db-table th[scope=row]{font-weight:700;width:110px}
 .db-table .db-grp{border-left:2px solid var(--line)}
 .db-table .db-lots{min-width:200px}
@@ -213,8 +245,20 @@ body.de-sizing{user-select:none;cursor:col-resize}
 
 /* ---- 2026-10-grid の 2 回目: 色＝データの種類の点・知らせの札・狭いパネルの「⋯」・1 枚の表を列に分ける ---- */
 .db-dot{width:9px;height:9px;border-radius:50%;background:var(--c);flex:0 0 auto}
-.db-warnb{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:999px;background:var(--amber-soft);border:1px solid var(--amber-line);color:var(--amber-ink);
-  font-size:11.5px;font-weight:800;flex:0 0 auto;cursor:help}
+/* 注意の札（版 3.149.0。採点 2026-12-dash-view-warn の Q1）: 枠なしの淡い琥珀の丸薬・絵（三角）＋ことば＋件数。押すと注意の面（.db-warnpop）。
+   見出しの右端（絞る・組むの左）にそろえ、長いときは字を省略（全文は title と面）。ほかの画面の知らせの札（app.css の .tpa-skip・マスタ）は元の形のまま */
+#dashGrid .db-warnb{display:inline-flex;align-items:center;gap:5px;height:22px;min-width:0;max-width:min(26em,60%);padding:0 9px 0 7px;border-radius:999px;background:var(--amber-soft);border:0;color:var(--amber-ink);
+  font:inherit;font-size:12px;font-weight:700;flex:0 1 auto;cursor:pointer;overflow:hidden}
+#dashGrid .db-warnb:hover{background:var(--amber-pale)}
+#dashGrid .db-warnb:focus-visible{outline:2px solid var(--amber-ink);outline-offset:1px}
+#dashGrid .db-warnb > span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#dashGrid .db-warnb > em,#dashGrid .db-warnb > b{font-style:normal;font-weight:700;opacity:.85;flex:none}
+/* 注意の面: 1 件ずつ（知らせ＋直し方 1 行） */
+.db-warnpop{width:360px;gap:6px}
+.db-wh{display:flex;align-items:center;gap:6px;color:var(--amber-ink);font-size:13px}
+.db-wh small{margin-left:auto;color:var(--muted);font-size:12px}
+.db-wi-row{display:flex;flex-direction:column;gap:2px;padding:6px 8px;border-radius:8px;background:var(--amber-soft);color:var(--ink);font-size:13px}
+.db-wi-row small{color:var(--muted);font-size:12px;line-height:1.45}
 .db-more{width:30px;padding:0;font-size:15px;line-height:1}
 .db-morepop{width:200px;padding:6px}
 .db-li.is-danger b{color:#a3322a}
@@ -222,7 +266,10 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .dp-flow{display:grid;grid-template-columns:repeat(var(--k,1),minmax(0,1fr));gap:0 10px;overflow:hidden;align-items:start}
 .dp-flow .dp-tbl + .dp-tbl{border-left:2px solid var(--line);padding-left:10px}
 /* 目立たせる（最初に見る数。2026-10-grid の 3 回目で決めた L・作るときに地を一段濃く・藍の枠） */
-.db-p.is-emph{background:#e6eef7;border:1.5px solid #9db5d2}
+/* 強調の枠（版 3.149.0。採点 2026-12-dash-view-warn の強調）: 白地＋上の細い帯を枠の中で切り抜く。前は「選択中」と同じ淡い青の塗りで、押せる・選んだ物と誤読された。
+   帯は墨色（選択中の青と分ける）・数は藍のまま（強調を弱めない） */
+.db-p.is-emph{background:var(--surface);border:1px solid var(--line-soft);overflow:hidden}
+.db-p.is-emph::before{content:"";position:absolute;left:0;right:0;top:0;height:4px;background:#33414e;z-index:1;pointer-events:none}
 .db-p.is-emph .dp-num{color:#24446a}
 .de-fields .pv-f.is-off{opacity:.62}
 .pv-f b .sx-calc{display:inline}
@@ -499,8 +546,8 @@ body.de-sizing{user-select:none;cursor:col-resize}
 /* ---- 組む所の置き方（2026-10-dashmore の 3 回目で決めた S3。3 回の案の比べで 87.3 点） ----
    流れの順に 4 段（番号の見出し）・形は「選んだ形＋すべての形…」と「向く形」の 2 段（全部の札は開いたときだけ）・
    文は意図した 2 行（［行］ごとに、［列］別の ／ ［値］を出す）・期間の 2 つ目の選びは値の列から始まる 2 段目 */
-.de-step{display:flex;align-items:baseline;gap:8px;margin-top:4px;padding-top:8px;border-top:1px solid var(--line-soft);font-size:13px;font-weight:800;color:var(--ink)}
-.de-step:first-child{border-top:0;margin-top:0;padding-top:0}
+.de-step{display:flex;align-items:baseline;gap:8px;margin-top:4px;padding:6px 2px 4px;border-bottom:2px solid var(--line);font-size:15px;font-weight:800;color:var(--ink)}
+.de-step:first-child{margin-top:0}
 .de-step small{font-weight:600;color:var(--muted);font-size:12px}
 .de-step i{font-style:normal;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:var(--h-input);color:var(--on-fill);font-size:12px;flex:0 0 auto}
 #dbEditor.is-board .de-step{display:none}
@@ -588,13 +635,13 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .ds-chip{height:26px;padding:0 9px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font:inherit;font-size:12.5px;font-weight:700;color:var(--h-meta);cursor:pointer;white-space:nowrap}
 .ds-chip:hover{border-color:var(--h-input);color:var(--h-input)}
 .ds-chip.on{background:var(--h-input);border-color:var(--h-input);color:var(--on-fill)}
-.ds-chip.ds-pick i{font-style:normal;font-size:10px;margin-left:4px}
+.ds-chip.ds-pick i{font-style:normal;font-size:11px;margin-left:4px}
 .ds-month{display:inline-flex;align-items:center;height:26px;border:1px solid var(--line);border-radius:999px;background:var(--surface);flex:0 0 auto;overflow:hidden}
 .ds-month b{font-size:12.5px;min-width:3.2em;text-align:center;color:var(--h-meta)}
 .ds-month.on{border-color:var(--h-input)}.ds-month.on b{color:var(--h-input)}
-.ds-step{width:24px;height:24px;border:0;background:transparent;color:var(--h-meta);cursor:pointer;font-size:10px}
+.ds-step{width:24px;height:24px;border:0;background:transparent;color:var(--h-meta);cursor:pointer;font-size:11px}
 .ds-step:hover:not(:disabled){color:var(--h-input);background:var(--input-soft)}
-.ds-step:disabled{opacity:.35;cursor:default}
+.ds-step:disabled{color:var(--disabled-ink);cursor:default}
 .ds-sep{width:1px;height:18px;background:var(--line);margin:0 4px;flex:0 0 auto}
 .ds-hits{font-size:12px;color:var(--h-input);font-weight:700;margin-left:4px;flex:0 0 auto}
 .ds-clear,.ds-mini{height:24px;padding:0 8px;border:1px solid #c7d5e6;border-radius:999px;background:var(--surface);font:inherit;font-size:12px;font-weight:700;color:var(--h-input);cursor:pointer;flex:0 0 auto;white-space:nowrap}
@@ -745,6 +792,10 @@ body.de-sizing{user-select:none;cursor:col-resize}
 /* 右クリックのメニューを開いているパネル（版 3.44.0）: 枠を強めて、どのパネルの操作かを見せる */
 .db-p.is-menu{box-shadow:0 0 0 2px var(--h-xfer),0 6px 18px rgba(12,34,48,.12)}
 .df-top{display:flex;flex-direction:column;gap:8px}
+.df-st{display:flex;align-items:center;gap:6px;margin:3px 0 2px;font-size:12.5px;color:var(--muted)}
+.df-st i{width:8px;height:8px;border-radius:50%;background:var(--faint)}
+.df-st.on{color:var(--amber-ink);font-weight:700}
+.df-st.on i{background:var(--accent)}
 .de-fpick{align-self:flex-start;width:min(100%,320px)}
 /* 計算と単位（版 3.45.0。書式の表示形式の上） */
 #dbEditor .de-fcalc,#dbEditor .de-unit{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:6px;min-width:0}
@@ -955,6 +1006,12 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .db-pickpop:has(> .db-pcol){width:min(780px,calc(100vw - 24px));display:grid;grid-template-columns:1fr 1fr;column-gap:18px;align-content:start}
 .db-pcol{display:flex;flex-direction:column;gap:8px;min-width:0}
 .db-pcol + .db-pcol{border-left:1px solid var(--line-soft);padding-left:16px}
+/* 面の最上段: いま開いている「セット › ダッシュボード」（版 3.150.0）。置き場の見出しは名前と「直せる」だけ。赤い「消す」は枠なしの下線の字（押したときだけ赤い塗り）。左の列の操作は薄い枠で囲む */
+.db-now{grid-column:1/-1;display:flex;align-items:center;gap:8px;margin:-2px 0 10px;padding:6px 10px;border-radius:8px;background:var(--input-soft);font-size:12.5px;color:var(--muted)}
+.db-now b{color:var(--ink);font-size:14px}.db-now i{font-style:normal;color:var(--faint)}
+.db-pickpop .pv-btn.is-danger:not(.is-armed){border-color:transparent;background:transparent;box-shadow:none;font-size:13px;text-decoration:underline;margin-left:auto}
+.db-pickpop .db-setacts{background:var(--surface-2);border:1px solid var(--line-soft);border-radius:8px;padding:6px 8px}
+.db-pickpop .db-setacts .db-setfor{flex-basis:100%;max-width:none;font-weight:700;color:var(--ink);font-size:12.5px}
 .db-setli{flex-wrap:wrap;height:auto;min-height:32px;padding:4px 8px;row-gap:1px}
 .db-setin{flex:1 1 100%;font-size:11.5px;color:var(--muted);font-weight:400;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
@@ -973,7 +1030,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .db-radio small i{font-style:normal;font-weight:700;color:var(--h-meta);margin-right:4px}
 .db-std{white-space:nowrap}
 .db-li .db-std{font-size:12px;font-weight:700}
-.db-std.is-off{color:#8a7a5c}
+.db-std.is-off{color:var(--disabled-ink)}
 .db-savepop{width:540px}
 .db-savepop .db-field:has(.db-radio){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .db-savepop .db-field:has(.db-radio) > span{grid-column:1/-1}
@@ -994,7 +1051,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
    色は帯の札と同じ藍（--h-input）1 色にそろえる（2 回目の採点: 面の中でスイッチの緑とチェックの青が混じった） ---- */
 .ds-chip.ds-date{flex:0 0 auto}
 .ds-cfg{margin-left:auto;flex:0 0 auto;height:26px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);font:inherit;font-size:12.5px;font-weight:700;color:var(--h-input);cursor:pointer;white-space:nowrap}
-.ds-cfg i{font-style:normal;font-size:10px;margin-left:4px}
+.ds-cfg i{font-style:normal;font-size:11px;margin-left:4px}
 .ds-cfg:hover,.ds-cfg[aria-expanded="true"]{border-color:var(--h-input);background:var(--input-soft,#eef3f9)}
 .ds-cfg.is-off{color:var(--h-meta);border-style:dashed;margin:0 8px 0 0}
 .ds-l.is-none{font-weight:600;color:var(--muted)}
@@ -1120,6 +1177,12 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .cp-exh b{font-size:12.5px;font-weight:800;color:var(--ink);white-space:nowrap}
 .cp-exh small{flex:1 1 220px;min-width:0;font-size:12px;color:#56616b}
 .cp-exh .de-link{margin-left:auto;font-size:12px;white-space:nowrap}
+/* 見本の入口は、畳んだときだけ枠つきの小さなボタン（青い下線の字では見つけにくかった。2026-12 の B4 の採点）。開いているときは前のまま（説明の行が増えないように） */
+#dbEditor .cp-ex[data-open="false"] .cp-exh .de-link{border:1px solid var(--line);border-radius:6px;padding:3px 10px;margin-block:-4px;background:var(--surface);color:var(--ink);text-decoration:none;font-weight:700}
+#dbEditor .cp-ex[data-open="false"] .cp-exh .de-link:hover{background:var(--surface-3)}
+/* カラムの「行 列 値」は、使っていない札を枠なしの字に（使っている札だけが浮かぶ。乗せる・選ぶと枠が戻る） */
+.de-fields .pv-f .pv-r:not(.on){background:transparent;border-color:transparent;box-shadow:none}
+.de-fields .pv-f:hover .pv-r:not(.on),.de-fields .pv-f:focus-within .pv-r:not(.on){background:var(--surface);border-color:var(--line)}
 .cp-ex[data-open="false"] .cp-exh small{display:none}
 .cp-exl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:6px}
 @container (max-width: 560px){.cp-exl{grid-template-columns:repeat(2,minmax(0,1fr))}}

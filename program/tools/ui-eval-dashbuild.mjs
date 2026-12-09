@@ -31,7 +31,7 @@ try {
   check("組んでいる最中に Enter を押しても、変わらない", JSON.stringify(r1) === JSON.stringify(r3), { r1, r3 });
   // 閉じると「組む」に戻る
   await p.evaluate(() => { const b = document.querySelector("[data-de-cancel]") || [...document.querySelectorAll("#dashEditor button")].find((x) => /やめる|閉じる/.test(x.textContent)); b && b.click(); }); await sleep(800);
-  const back = await p.$eval(`${P(id)} [data-db-edit]`, (b) => ({ text: b.textContent.trim(), disabled: b.disabled }));
+  const back = await p.$eval(`${P(id)} [data-db-edit]`, (b) => ({ text: (b.getAttribute("aria-label") || b.textContent).trim(), disabled: b.disabled }));   // 編集中のボタンは絵（版 3.149.0）。名前は aria-label
   check("組む所を閉じると「組む」に戻り、押せる", back.text === "組む" && !back.disabled, back);
   check("頁の誤りが無い", errors.length === 0, errors);
 } finally {

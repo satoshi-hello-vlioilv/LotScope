@@ -438,6 +438,8 @@ pub struct Grouping {
     pub pattern: Option<Value>,
     pub total: String,
     pub fill: bool,
+    /// 0 件の日を埋める終わりの日（'YYYY-MM-DD'。画面が今日の日付を渡す。無ければ最後の作業の日まで）
+    pub until: String,
     pub column: String,
     pub time_col: String,
 }
@@ -466,6 +468,7 @@ impl Grouping {
             pattern: pattern.map(Pattern::brief),
             total: arg("total").unwrap_or("").into(),
             fill: arg("fill") == Some("1"),
+            until: arg("until").filter(|u| NaiveDate::parse_from_str(u, "%Y-%m-%d").is_ok()).unwrap_or("").into(),
             column: String::new(),
             time_col: String::new(),
         })
@@ -540,7 +543,7 @@ impl Grouping {
         if self.column.is_empty() {
             info.insert("rows".into(), json!([]));
             info.insert("buckets".into(), json!([]));
-            info.insert("total".into(), summarize(&[], &self.clock, &self.basis, &self.order, false)["total"].clone());
+            info.insert("total".into(), summarize(&[], &self.clock, &self.basis, &self.order, false, "")["total"].clone());
             return Ok(Value::Object(info));
         }
         let tc = &self.time_col;
@@ -564,7 +567,7 @@ impl Grouping {
         while let Some(r) = q.next().map_err(sql_err)? {
             pairs.push([0, 1, 2].map(|i| r.get_ref(i).map(Own::of_ref).unwrap_or(Own::None)));
         }
-        if let Value::Object(s) = summarize(&pairs, &self.clock, &self.basis, &self.order, self.fill) {
+        if let Value::Object(s) = summarize(&pairs, &self.clock, &self.basis, &self.order, self.fill, &self.until) {
             info.extend(s);
         }
         info.insert("ms".into(), json!(t0.elapsed().as_millis() as u64));
@@ -580,16 +583,20 @@ fn shift_rank(idx: Option<i64>) -> i64 {
     }
 }
 
-/// 作業のあった日の最初から最後までのうち、作業の無い日。→ (日の並び, 埋めなかった日数)
-pub fn empty_days(days: &[String]) -> (Vec<String>, i64) {
+/// 作業のあった日の最初から最後まで（until が最後より後なら until まで）のうち、作業の無い日。→ (日の並び, 埋めなかった日数)
+/// until は画面が渡す今日の日付。最後の作業より新しい日（直近に実績が無い日）も 0 件の日として出すため
+pub fn empty_days(days: &[String], until: &str) -> (Vec<String>, i64) {
     let mut have: Vec<&String> = days.iter().filter(|d| !d.is_empty()).collect();
     have.sort();
     have.dedup();
-    if have.len() < 2 {
+    if have.is_empty() {
         return (vec![], 0);
     }
     let parse = |s: &str| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok();
-    let (Some(first), Some(last)) = (parse(have[0]), parse(have[have.len() - 1])) else { return (vec![], 0) };
+    let (Some(first), Some(mut last)) = (parse(have[0]), parse(have[have.len() - 1])) else { return (vec![], 0) };
+    if let Some(u) = parse(until).filter(|u| *u > last) {
+        last = u;
+    }
     let span = (last - first).num_days() + 1;
     if span > MAX_FILL_DAYS {
         return (vec![], span);
@@ -614,7 +621,7 @@ struct Bucket {
 }
 
 /// (作業開始, 時刻, 合計する数) の並び → 日・直ごとの作業の数（前の版と同じ答え）
-pub fn summarize(pairs: &[[Own; 3]], clock: &Clock, basis: &str, order: &str, fill: bool) -> Value {
+pub fn summarize(pairs: &[[Own; 3]], clock: &Clock, basis: &str, order: &str, fill: bool, until: &str) -> Value {
     // 作業ごと（同じ鍵は 1 作業。鍵の無い行は 1 行で 1 作業）。並びは初めて出た順
     let mut index: HashMap<String, usize> = HashMap::new();
     let mut works: Vec<(usize, i64, f64)> = vec![]; // (最初の行, 行の数, 合計)
@@ -656,7 +663,7 @@ pub fn summarize(pairs: &[[Own; 3]], clock: &Clock, basis: &str, order: &str, fi
         no_stamp += if stamp.is_empty() { n } else { 0 };
     }
     let days: Vec<String> = buckets.iter().map(|b| b.day.clone()).collect();
-    let (empty, skipped) = if fill { empty_days(&days) } else { (vec![], 0) };
+    let (empty, skipped) = if fill { empty_days(&days, until) } else { (vec![], 0) };
     for d in &empty {
         buckets.push(Bucket { day: d.clone(), shift: None, ..Bucket::default() });
     }
@@ -733,10 +740,41 @@ mod tests {
         let c = Clock::new(vec![]);
         let p = |a: &str, x: f64| [Own::Text(a.into()), Own::None, Own::Float(x)];
         let pairs = vec![p("2026/10/01 8:00", 1.0), p("2026/10/01 8:00", 2.5), p("2026/10/03 9:00", 1.0), p("", 4.0)];
-        let v = summarize(&pairs, &c, "work", "desc", true);
+        let v = summarize(&pairs, &c, "work", "desc", true, "");
         assert_eq!(v["total"], json!({"works": 3, "rows": 4, "split": 1, "noTime": 0, "noStamp": 1, "sum": 8.5}));
         let days: Vec<&str> = v["buckets"].as_array().unwrap().iter().map(|b| b["day"].as_str().unwrap()).collect();
         assert_eq!(days, ["2026-10-03", "2026-10-02", "2026-10-01", ""], "新しい順・0 件の日・日付なしは最後");
         assert_eq!(v["empty"], 1);
+    }
+
+    /// 直近に実績が無いとき、最後の実績の日から今日までの日も 0 件の日として出す（until。画面が今日を渡す）
+    #[test]
+    fn fills_days_after_the_last_work_up_to_until() {
+        let c = Clock::new(vec![]);
+        let p = |a: &str| [Own::Text(a.into()), Own::None, Own::Float(1.0)];
+        let days = |v: &Value| v["buckets"].as_array().unwrap().iter().map(|b| b["day"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+        let pairs = vec![p("2026/10/01 8:00"), p("2026/10/03 9:00")];
+        let v = summarize(&pairs, &c, "work", "desc", true, "2026-10-06");
+        assert_eq!(days(&v), ["2026-10-06", "2026-10-05", "2026-10-04", "2026-10-03", "2026-10-02", "2026-10-01"], "新しい順で今日まで");
+        assert_eq!(v["empty"], 4);
+        let v = summarize(&pairs, &c, "work", "asc", true, "2026-10-05");
+        assert_eq!(days(&v), ["2026-10-01", "2026-10-02", "2026-10-03", "2026-10-04", "2026-10-05"], "古い順でも今日まで");
+        // until が最後の作業より前・同じ・読めない・fill 無しのときは今までどおり
+        for (fill, until) in [(true, "2026-09-01"), (true, "2026-10-03"), (true, "bad"), (true, ""), (false, "2026-10-09")] {
+            let v = summarize(&pairs, &c, "work", "desc", fill, until);
+            assert_eq!(
+                days(&v),
+                if fill { vec!["2026-10-03", "2026-10-02", "2026-10-01"] } else { vec!["2026-10-03", "2026-10-01"] },
+                "{fill} {until}"
+            );
+        }
+        // 作業が 1 日だけでも、今日までは埋める。作業が 1 つも無ければ何も出さない
+        let v = summarize(&[p("2026/10/01 8:00")], &c, "work", "desc", true, "2026-10-03");
+        assert_eq!(days(&v), ["2026-10-03", "2026-10-02", "2026-10-01"]);
+        assert_eq!(days(&summarize(&[], &c, "work", "desc", true, "2026-10-03")), Vec::<String>::new());
+        // 長すぎる間は埋めず、日数を知らせる（until が遠い未来でも画面が固まらない）
+        let v = summarize(&pairs, &c, "work", "desc", true, "2099-01-01");
+        assert_eq!(days(&v), ["2026-10-03", "2026-10-01"]);
+        assert!(v["fillSkipped"].as_i64().unwrap() > MAX_FILL_DAYS);
     }
 }
