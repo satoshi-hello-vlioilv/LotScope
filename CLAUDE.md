@@ -164,7 +164,7 @@ python program/tools/ui_score.py 採点.json                                    
   採点の記録。名を 1 つ戻すと落ちる変異つき）。消した物を足すときは later へ。
   消した試験・道具は目録 `tests/fixtures/test_catalog.json` の removed にも、理由・守っていた事を今守る試験（covered_by）・変異の記録と一緒に書く（`tests/test_catalog.py`）。
   前の版の窓の受け入れ: `desktop/bundle/test_bundle.py` の OldWindowAccepts（3.117.3 の窓の決めを写した確かめ。`program/sidecar.py` は 1 行の印）と
-  `verify.py prev` の 1〜3・1c（入れ替えた後に開き直せなかった前の窓。Windows の CI が Releases の v3.117.x で流す）
+  `verify.py prev` の 1〜3・1c（入れ替えた後に開き直せなかった前の窓。Windows の CI が v3.117.3 のタグのソースから組んだ窓で流す。Releases の札には頼らない）
 - 検索の索引とカラムの札を覚える評価関数（版 3.66.0）: `cargo test --test search_index`（語ごとに索引と今の形〈全列に CStr LIKE〉で当たる行を突き合わせる・
   * ? とつなぎの字・ビュー・WITHOUT ROWID は今の形・書き換えた後に作り直す〈時刻を戻した書き換えも〉・壊れた索引は作り直す・1 つの接続で 2 つの表・札は覚える／書き換えで数え直す／計算列は覚えない）
 - 採点のファイルの形は `ui_score.py` の冒頭。案ごとに「画像で見えたこと」（`"seen"`）と、だれが撮って採点したか（`"evaluator"`）を必ず書く

@@ -30,7 +30,7 @@
 
     python verify.py --no-python-path                                  いまの PATH から Python の入ったフォルダを外した字（CI の自己診断）
     python verify.py prev --old-zip <前の版の配る ZIP> --exe <作った exe> [--work …] [--keep]
-      前の版（GitHub の Releases の v3.117.x。Python を起こす）の本物の窓で始めた PC が、いまの版を取り込み・入れ替え・開き直し
+      前の版（v3.117.3 のソースから CI が組む窓。Python を起こす）の本物の窓で始めた PC が、いまの版を取り込み・入れ替え・開き直し
       （Python の無い PATH で開く）、配る版を前の版に戻すと前の版で開く（前の版は Python を起こすので、戻す段は Python のある PATH）。
       Windows の CI（desktop.yml の windows-exe）で流す。前の版の Linux の exe は Releases に無いので、手元の Linux は 4 の前の版の窓の形
       （stage_by_old_window）で代える
@@ -721,7 +721,7 @@ def rename(old_exe: Path, old_repo: Path, exe: Path, work: Path) -> bool:
 
 
 def prev(old_zip: Path, exe: Path, work: Path) -> bool:
-    """前の版と新しい版の境の通し（版 3.118.0。採点の first_fixes 10・14）。前の版（GitHub の Releases の v3.117.x の配る ZIP。Python を起こす）の
+    """前の版と新しい版の境の通し（版 3.118.0。採点の first_fixes 10・14）。前の版（v3.117.3 のソースから CI が組んだ配る ZIP。Python を起こす）の
     本物の窓で始めた PC が、置き場のいまの版（段 ④: Python を起こさない。段 ⑤〈版 3.119.0〉から program/sidecar.py は 1 行の印）を取り込み・
     入れ替え・開き直す。1c は入れ替えた後に開き直せなかった前の窓が新しい program で開く形（戻さない）。そのあと配る版を前の版に戻すと、
     1 回開くだけで前の版で開く（前の版は Python を起こすので、戻した段は Python のある PATH。3.117.x から直に上がった PC は戻すときに Python が要る）"""
@@ -846,7 +846,7 @@ def main(argv=None):
     s.add_argument("--work", type=Path, default=Path(tempfile.gettempdir()) / "da-verify-local")
     s.add_argument("--keep", action="store_true")
     s = sub.add_parser("prev")
-    s.add_argument("--old-zip", required=True, type=Path, help="前の版の配る ZIP（GitHub の Releases の v3.117.x）")
+    s.add_argument("--old-zip", required=True, type=Path, help="前の版の配る ZIP（v3.117.3 のソースから組んだ物。CI が作る）")
     s.add_argument("--exe", required=True, type=Path)
     s.add_argument("--work", type=Path, default=Path(tempfile.gettempdir()) / "da-verify-prev")
     s.add_argument("--keep", action="store_true")
