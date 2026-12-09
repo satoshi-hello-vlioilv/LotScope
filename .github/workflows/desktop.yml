@@ -273,20 +273,31 @@ jobs:
       # 更新の通し（desktop/bundle/verify.py）: 共有から写る → 裏で取り込む → 次の起動で入れ替わる → 閉じている間に置いた版に 1 回の起動で入れ替わる → 壊れた版は控えへ戻す → 配る版を戻す
       - name: 更新の通し（本物の WebView2）
         run: python desktop\bundle\verify.py update --exe "desktop\target\release\$env:EXE" --work "$env:RUNNER_TEMP\verify"
-      # 前の版と新しい版の境（版 3.118.0。採点の first_fixes 10・14）: GitHub の Releases のいちばん新しい札（v3.117.x。Python を起こす前の版）の
-      # 配る ZIP を取り、その本物の窓で始めた PC が、いまの版を取り込み・入れ替え・開き直す（Python の無い PATH）、配る版を前の版へ戻すと前の版で開く
-      - name: 前の版の窓から取り込む・前の版へ戻す（本物の WebView2）
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+      # 前の版と新しい版の境（版 3.118.0。採点の first_fixes 10・14）: 前の版（v3.117.3。Python を起こす前の最後の版）の配る ZIP を作り、
+      # その本物の窓で始めた PC が、いまの版を取り込み・入れ替え・開き直す（Python の無い PATH）、配る版を前の版へ戻すと前の版で開く。
+      # 版 3.151.0: 前は GitHub の Releases の v3.117.x の札から ZIP を取っていたが、Releases の札を消すと届かなくなる（消した後の CI が
+      # 「Releases に v3.117.x がありません」で止まった）。タグは消えないので、そのタグのソースから窓と ZIP を組む（同じ Rust 1.97.0・同じ bundle.py）
+      - name: 前の版（v3.117.3）のソースを取る
+        uses: actions/checkout@v4
+        with:
+          ref: v3.117.3
+          path: prev-src
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: prev-src/desktop
+          shared-key: prev-v3117
+      - name: 前の版（v3.117.3）の窓と配る ZIP を組む
+        working-directory: prev-src/desktop
         run: |
-          # 版 3.136.0: 前は新しい方から 20 件だけを見ていて、v3.135.0 の札で v3.117.3 が 21 番目に下がり見つからなくなった。札が増えても届くように全部（1000 件まで）を見る
-          $tag = gh release list --limit 1000 --json tagName --jq '[.[] | .tagName | select(startswith("v3.117."))][0]'
-          if (-not $tag) { Write-Host "::error::Releases に v3.117.x がありません"; exit 1 }
+          cargo build --release --locked
+          $exe = (Get-Content ..\program\app\brand.json -Raw -Encoding utf8 | ConvertFrom-Json).exe
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\prev-zip" | Out-Null
-          gh release download $tag --pattern "*-windows.zip" --dir "$env:RUNNER_TEMP\prev-zip"
-          $zip = (Get-ChildItem "$env:RUNNER_TEMP\prev-zip\*-windows.zip" | Select-Object -First 1).FullName
-          Write-Host "前の版: $tag $zip"
+          python bundle\bundle.py build --exe "target\release\$exe" --out "$env:RUNNER_TEMP\prev-zip"
+      - name: 前の版の窓から取り込む・前の版へ戻す（本物の WebView2）
+        run: |
+          $zip = (Get-ChildItem "$env:RUNNER_TEMP\prev-zip\*-windows.zip" -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+          if (-not $zip) { Write-Host "::error::前の版（v3.117.3）の配る ZIP を組めませんでした"; exit 1 }
+          Write-Host "前の版: v3.117.3 $zip"
           python desktop\bundle\verify.py prev --old-zip "$zip" --exe "desktop\target\release\$env:EXE" --work "$env:RUNNER_TEMP\verify-prev"
       - name: 配る ZIP を作る
         run: python desktop\bundle\bundle.py build --exe "desktop\target\release\$env:EXE" --out "$env:RUNNER_TEMP\release"
