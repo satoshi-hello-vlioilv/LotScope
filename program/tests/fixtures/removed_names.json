@@ -753,14 +753,6 @@
    "転写距離・ピッチ解析"
   ],
   "allow": {
-   "README.md": {
-    "words": [
-     "Defect-Analyzer",
-     "TransferPitchAnalyzer",
-     "転写距離・ピッチ解析"
-    ],
-    "why": "版 3.19.0 の名前を変えた移り方の説明（前の名前の exe・作業場所・ショートカットを利用者が読み解くため）と brand.json の名前の歴史の表"
-   },
    "desktop/bundle/verify.py": {
     "words": [
      "Defect-Analyzer",
