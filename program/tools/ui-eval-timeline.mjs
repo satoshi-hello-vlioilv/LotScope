@@ -10,7 +10,7 @@
 // ⑤ 手で並べる: Alt＋↓ で 1 つ下へ・⋮⋮ を引いて先頭へ。読み直しても残る。共有の書式・保存した見方に運ぶ形（setupOf）に並び・期間が入る
 // ⑥ 幅 200px: 値の名前が「…」で切れず（はみ出しも無い）、見出しの名前が潰れない（名前の幅 ≥ 字の長さと 5 字分の小さい方）・ボタンが面の外に出ない。
 //   既定の幅 280px では、短い名前の見出しはボタンと 1 行に収まる（版 3.30.0 と同じ高さ）
-// ⑦ 作業実績の日＋直・日ごと: 0 件の日も行がある（日が 1 日ずつ続く）・0 件の行は計 0・押せない。☑ を外すと作業のあった日だけ。
+// ⑦ 作業実績の日＋直・日ごと: 0 件の日も行がある（日が 1 日ずつ続く。最新の行は今日＝直近に実績が無くても今日まで届く）・0 件の行は計 0・押せない。☑ を外すと作業のあった日だけ。
 //   読み直して開くと、覚えたまとめ方で右の表が出る（版 3.30.0 までは、表の名前を知る前に尋ねて、まとめないままだった）・☑ も覚える
 // 全部合えば終了コード 0。
 import fs from "node:fs";
@@ -166,6 +166,9 @@ try {
     let tb = await table();
     const empty = tb.days.filter((d) => d.empty), dated = tb.days.filter((d) => d.d);
     check(`⑦ ${mode}: 既定で 0 件の日も行がある（日が 1 日ずつ続く・0 件 ${empty.length} 日）`, tb.zero === true && empty.length > 0 && gapless(dated) && tb.total === `${tb.days.filter((d) => d.d).length}日`, { zero: tb.zero, empty: empty.length, total: tb.total, rows: tb.days.length });
+    // 試験の作業実績は 2026 年 10 月まで。直近に実績が無いので、最後の実績の日から今日（この PC の暦の日）まで 0 件の日が続く（最新が今日の行）
+    const now = new Date(), today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    check(`⑦ ${mode}: 最新の行は今日（${today}）で、最後の実績から今日まで 0 件の日が抜けずに続く`, dated[0]?.d === today && dated[0].empty && gapless(dated), { first: dated[0], today, n: dated.length });
     check(`⑦ ${mode}: 0 件の行は計 0・押せない`, empty.every((d) => d.tot === "0" && !d.btn), empty.slice(0, 3));
     if (mode === "dayshift") await shot(w, "worklog-zero");
     await w.click("#llWork [data-wk-zero]"); await sleep(900);
