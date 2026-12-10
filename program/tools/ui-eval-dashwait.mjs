@@ -178,6 +178,21 @@ function checkTicks(v, label, ticks, steady) {
   return waits;
 }
 
+/** 札とパネルの「写した n/m」のずれた刻み。分母 m は同じ刻みで厳しく同じ・数 n は前後 1 刻みの札のどれかと同じなら許す */
+function copyMismatches(withChip) {
+  const nm = (s) => { const m = /(\d+)\/(\d+) 台/.exec(s.chips[0].text); return m ? [m[1], m[2]] : null; };
+  const bad = [];
+  withChip.forEach((s, i) => {
+    const here = nm(s);
+    const near = [i - 1, i, i + 1].map((k) => withChip[k]).filter(Boolean).map(nm).filter(Boolean);
+    for (const p of s.panels.filter((x) => /写した/.test(x.text))) {
+      const q = /写した (\d+)\/(\d+)/.exec(p.text);
+      if (!here || !q || q[2] !== here[1] || !near.some((c) => c[0] === q[1])) bad.push({ 刻み: i, 札: s.chips[0].text, パネル: p.text });
+    }
+  });
+  return bad;
+}
+
 const VIEWS = (process.argv[2] || "1728x1152,1536x864,1280x720").split(",");
 const app = await launch();
 try {
@@ -200,9 +215,11 @@ try {
       check(`${v} 本物の写し: 速さが分かれば札に「あと約 n 秒」か「まもなく」`, chips.some((c) => /あと約 \d+ 秒|まもなく/.test(c.text)), chips.map((c) => c.text).slice(-4));
       check(`${v} 本物の写し: 速さが分かるまでは経過の秒（推さない）`, chips.every((c) => /あと約|まもなく|\d+\.\d 秒/.test(c.text)), chips.map((c) => c.text).slice(0, 3));
       check(`${v} 本物の写し: 札の説明に MB と MB/秒`, chips.some((c) => / MB・[\d.]+ MB\/秒/.test(c.title)), chips.map((c) => c.title).slice(-1));
-      const same = ct.filter((s) => s.chips.length).every((s) => { const m = /(\d+)\/(\d+) 台/.exec(s.chips[0].text);
-        return s.panels.filter((p) => /写した/.test(p.text)).every((p) => p.text.includes(`${m[1]}/${m[2]}`)); });
-      check(`${v} 本物の写し: 札の n/m とパネルの「写した n/m」が同じ`, same, ct.filter((s) => s.chips.length).slice(-2));
+      // 札（写している設備の最後のパネルの答えの数）とパネル（自分の答えの時点の数）は別の描き直しで、写している間は 1 刻みだけずれる瞬間がある
+      // （CI で 213 刻み中 1 刻みが落ちた。手元は 5 回とも通った）。分母 m は常に同じ・数 n は前後 1 刻みの札のどれかと同じ、を求める。ずれた刻みは中身ごと出す
+      const withChip = ct.filter((s) => s.chips.length);
+      const bad = copyMismatches(withChip);
+      check(`${v} 本物の写し: 札の n/m とパネルの「写した n/m」が同じ（前後 1 刻みのずれまで）`, bad.length === 0, bad.slice(0, 3));
       const pq = ct.flatMap((s) => s.panels).filter((p) => /写し|写した/.test(p.text) && /前回.*長|あと約|まもなく/.test(p.text));
       check(`${v} 本物の写し: パネルの写し待ちは前回と比べず、あとどのくらいは札だけ`, pq.length === 0, pq.slice(0, 3));
       // 1 台も写し終えていない間は数が出ていない。「いまの数は写した 0/11 台の分」と言わない（版 3.97.0 の主のセッションの確かめで見つけた食い違い）
