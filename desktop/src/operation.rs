@@ -432,16 +432,6 @@ pub fn read_ops(part: &Part, a: &ReadArgs) -> R<Read> {
         span = Some(sp);
     }
     let wh = if where_parts.is_empty() { String::new() } else { format!(" WHERE {}", where_parts.join(" AND ")) };
-    let n: i64 = c
-        .query_row(&format!("SELECT COUNT(*) FROM {}{wh}", qi(&t)), rusqlite::params_from_iter(params.iter()), |r| r.get(0))
-        .map_err(|e| down(sql_err(e)))?;
-    if n > MAX_ROWS {
-        return invalid(format!(
-            "当たる行が多すぎます（{} 行。{} 行まで）。期間・条件で絞ってください。",
-            pivot::commas_pub(n),
-            pivot::commas_pub(MAX_ROWS)
-        ));
-    }
     let pc = match &period {
         Some(p) if p.column != "@workday" && p.column != start => p.column.clone(),
         _ => String::new(),
@@ -456,14 +446,10 @@ pub fn read_ops(part: &Part, a: &ReadArgs) -> R<Read> {
         sel.push(pc.clone());
     }
     let sql_of = |x: &String| if x.is_empty() { "NULL".to_string() } else { exprs_get(&exprs, x).unwrap_or_else(|| qi(x)) };
-    let sql = format!("SELECT {} FROM {}{wh}", sel.iter().map(sql_of).collect::<Vec<_>>().join(", "), qi(&t));
-    let mut stmt = c.prepare(&sql).map_err(|e| down(sql_err(e)))?;
-    let width = sel.len();
-    let rows: Vec<Vec<Own>> = stmt
-        .query_map(rusqlite::params_from_iter(params.iter()), |r| (0..width).map(|i| r.get_ref(i).map(Own::of_ref)).collect())
-        .map_err(|e| down(sql_err(e)))?
-        .collect::<Result<_, _>>()
-        .map_err(|e| down(sql_err(e)))?;
+    let sel_sql = sel.iter().map(sql_of).collect::<Vec<_>>().join(", ");
+    let rows: Vec<Vec<Own>> = pivot::read_rows_capped(&c, &t, &sel_sql, &wh, &params, MAX_ROWS, |n| {
+        format!("当たる行が多すぎます（{} 行。{} 行まで）。期間・条件で絞ってください。", pivot::commas_pub(n), pivot::commas_pub(MAX_ROWS))
+    })?;
     let (ns, ne) = (s_cols.len() * 2, e_cols.len() * 2);
     let pairs = |row: &[Own], at: usize, k: usize| -> Vec<(Own, Own)> {
         (0..k).map(|i| (row[at + 2 * i].clone(), row[at + 2 * i + 1].clone())).collect()

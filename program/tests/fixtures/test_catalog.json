@@ -1648,6 +1648,14 @@
    "runs": [
     "used-by:program/tests/test_screen_parts.py"
    ]
+  },
+  "desktop/tests/read_capped.rs": {
+   "kind": "高い",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:cargo-test"
+   ]
   }
  },
  "removed": {

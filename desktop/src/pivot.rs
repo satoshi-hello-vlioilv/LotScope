@@ -926,6 +926,55 @@ pub fn period_range(p: &Period, today: &str) -> R<(String, String)> {
     })
 }
 
+/// 当たる行を読む（集計の open_part と稼働の operation.rs が同じ流れ。版 3.151.1）。`sel` は SELECT の列の並び（空なら列は読まず行数だけ）、
+/// `wh` は " WHERE …"（無ければ空）、`cap` は読んでよい行の上限、`too_many(当たる行の数)` は上限を超えたときの誤りの文。
+/// 前は「WHERE 付きの COUNT(*) で数えてから、同じ WHERE で SELECT」と同じ行を 2 回走査していた（先絞りの述語の評価が重く、1 ファイル 6 万行で
+/// それぞれ約 20 ms）。表全体の行の数（述語なしの COUNT は約 2 ms）が上限以下なら、当たる行も上限以下と決まるので、WHERE 付きの COUNT は省く。
+/// 表全体が上限を超えるとき・列を読まないとき（行数だけが答え）は、今までと同じく WHERE 付きの COUNT で確かめてから読む（誤りの文・数は同じ）
+pub fn read_rows_capped(
+    c: &rusqlite::Connection,
+    table: &str,
+    sel: &str,
+    wh: &str,
+    params: &[SqlValue],
+    cap: i64,
+    too_many: impl Fn(i64) -> String,
+) -> R<Vec<Vec<Own>>> {
+    let count_only = sel.is_empty();
+    let whole = |c: &rusqlite::Connection| -> R<i64> {
+        c.query_row(&format!("SELECT COUNT(*) FROM {}", qi(table)), [], |r| r.get(0)).map_err(|e| down(sql_err(e)))
+    };
+    if count_only || whole(c)? > cap {
+        let total: i64 = c
+            .query_row(&format!("SELECT COUNT(*) FROM {}{wh}", qi(table)), rusqlite::params_from_iter(params.iter()), |r| r.get(0))
+            .map_err(|e| down(sql_err(e)))?;
+        if total > cap {
+            return invalid(too_many(total));
+        }
+        if count_only {
+            return Ok(vec![vec![]; total as usize]);
+        }
+    }
+    let read = || -> Result<Vec<Vec<Own>>, rusqlite::Error> {
+        let mut st = c.prepare(&format!("SELECT {sel} FROM {}{wh}", qi(table)))?;
+        let n = st.column_count();
+        let mut rows = st.query(rusqlite::params_from_iter(params.iter()))?;
+        let mut out = vec![];
+        while let Some(r) = rows.next()? {
+            out.push((0..n).map(|i| r.get_ref(i).map(Own::of_ref).unwrap_or(Own::None)).collect());
+        }
+        Ok(out)
+    };
+    read().map_err(|e| {
+        // 読めなかった（条件の式の誤り・無い関数など）: 前の形は先の COUNT で落ちて、その文を返していた。誤りの文を変えないよう、同じ COUNT を引き直して、
+        // それが落ちればその文を返す（誤りの道は冷たいので引き直しても構わない）。COUNT が通るなら読む側の誤りをそのまま返す
+        let counted = c.query_row(&format!("SELECT COUNT(*) FROM {}{wh}", qi(table)), rusqlite::params_from_iter(params.iter()), |r| {
+            r.get::<_, i64>(0)
+        });
+        down(sql_err(counted.err().unwrap_or(e)))
+    })
+}
+
 /// 期間の先絞り（稼働の operation.rs も使う）
 pub(crate) fn period_prefilter_pub(col: &str, span: Option<&(String, String)>) -> Option<(String, Vec<SqlValue>)> {
     period_prefilter(col, span)
@@ -1449,34 +1498,14 @@ fn open_part(
             rid = use_col(DRILL_ROWID);
         }
     }
-    let total: i64 = c
-        .query_row(&format!("SELECT COUNT(*) FROM {}{wh}", qi(&t)), rusqlite::params_from_iter(params.iter()), |r| r.get(0))
-        .map_err(|e| down(sql_err(e)))?;
-    if total > MAX_ROWS {
-        return invalid(format!(
-            "当たる行が多すぎます（{} 行。{} 行まで）。条件で絞ってから集計してください。",
-            commas(total),
-            commas(MAX_ROWS)
-        ));
-    }
-    let data = if need.is_empty() {
-        vec![vec![]; total as usize]
-    } else {
-        let sel = need
-            .iter()
-            .map(
-                |x| if x == DRILL_ROWID { rid_name.unwrap_or("rowid").to_string() } else { exprs.get(x).cloned().unwrap_or_else(|| qi(x)) },
-            )
-            .collect::<Vec<_>>()
-            .join(", ");
-        let mut st = c.prepare(&format!("SELECT {sel} FROM {}{wh}", qi(&t))).map_err(|e| down(sql_err(e)))?;
-        let mut rows = st.query(rusqlite::params_from_iter(params.iter())).map_err(|e| down(sql_err(e)))?;
-        let mut out = vec![];
-        while let Some(r) = rows.next().map_err(|e| down(sql_err(e)))? {
-            out.push((0..need.len()).map(|i| r.get_ref(i).map(Own::of_ref).unwrap_or(Own::None)).collect());
-        }
-        out
-    };
+    let sel = need
+        .iter()
+        .map(|x| if x == DRILL_ROWID { rid_name.unwrap_or("rowid").to_string() } else { exprs.get(x).cloned().unwrap_or_else(|| qi(x)) })
+        .collect::<Vec<_>>()
+        .join(", ");
+    let data = read_rows_capped(&c, &t, &sel, &wh, &params, MAX_ROWS, |total| {
+        format!("当たる行が多すぎます（{} 行。{} 行まで）。条件で絞ってから集計してください。", commas(total), commas(MAX_ROWS))
+    })?;
     Ok(State {
         name: part.name.clone(),
         table: t,
