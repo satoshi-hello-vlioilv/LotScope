@@ -5523,10 +5523,10 @@
  },
  "sources": {
   "data/roll_master.json": "1fd2eae98b4d5712",
-  "tests/lotlist_fixture.py": "4061d4970a286395",
+  "tests/lotlist_fixture.py": "db9f9c77842d4dab",
   "tests/scene_files.py": "f8e007c61ffd9495",
   "tests/schedule_fixture.py": "d5703c248324aa2f",
-  "tests/ui_scene.py": "db38cc0e74f7a2a3"
+  "tests/ui_scene.py": "2e120e20d1ae7b91"
  },
  "variant": "root"
 }

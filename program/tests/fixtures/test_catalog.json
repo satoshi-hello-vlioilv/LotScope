@@ -233,7 +233,9 @@
     "ci:ci.yml:test（Rust・表だけの形）",
     "check-all:nt-shape",
     "check-all:ci-shape",
-    "ci:desktop.yml:焼いた本を表だけの形"
+    "ci:desktop.yml:焼いた本を表だけの形",
+    "check-all:colcache-force",
+    "ci:ci.yml:test（Rust・列の写しを使う形）"
    ]
   },
   "desktop/tests/dashboards_parity.rs": {
@@ -243,7 +245,9 @@
     "ci:ci.yml:test（Rust・表だけの形）",
     "check-all:nt-shape",
     "check-all:ci-shape",
-    "ci:desktop.yml:焼いた本を表だけの形"
+    "ci:desktop.yml:焼いた本を表だけの形",
+    "check-all:colcache-force",
+    "ci:ci.yml:test（Rust・列の写しを使う形）"
    ]
   },
   "desktop/tests/equip_regex_cases.rs": {
@@ -433,7 +437,9 @@
     "ci:ci.yml:test（Rust・表だけの形）",
     "check-all:nt-shape",
     "check-all:ci-shape",
-    "ci:desktop.yml:焼いた本を表だけの形"
+    "ci:desktop.yml:焼いた本を表だけの形",
+    "check-all:colcache-force",
+    "ci:ci.yml:test（Rust・列の写しを使う形）"
    ]
   },
   "desktop/tests/ospath_cases.rs": {
@@ -461,7 +467,9 @@
     "ci:ci.yml:test（Rust・表だけの形）",
     "check-all:nt-shape",
     "check-all:ci-shape",
-    "ci:desktop.yml:焼いた本を表だけの形"
+    "ci:desktop.yml:焼いた本を表だけの形",
+    "check-all:colcache-force",
+    "ci:ci.yml:test（Rust・列の写しを使う形）"
    ]
   },
   "desktop/tests/place_cases.rs": {
@@ -1655,6 +1663,20 @@
     "cargo-test",
     "ci:ci.yml:test（Rust・表だけの形）",
     "check-all:cargo-test"
+   ]
+  },
+  "desktop/tests/colcache.rs": {
+   "kind": "高い",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:cargo-test"
+   ]
+  },
+  "program/tools/dash-bench.mjs": {
+   "kind": "道具",
+   "runs": [
+    "manual:program/tools/dash-bench.mjs"
    ]
   }
  },

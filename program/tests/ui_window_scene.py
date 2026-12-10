@@ -247,7 +247,8 @@ def register(w, masters):
 
 def serve(work, exe):
     work = Path(work)
-    made = ui_scene.make(work)
+    # 測りの場面（program/tools/dash-bench.mjs）: 設備 1 台あたりの作業実績の行と、散らす日数を環境変数で替える（既定は撮影の形）
+    made = ui_scene.make(work, work_rows=int(os.environ.get("TPA_UI_WORK_ROWS", "400")), work_days=int(os.environ.get("TPA_UI_WORK_DAYS", "120")))
     if os.environ.get("TPA_UI_JSON"):          # JSON の列の展開の案を撮る形（版 3.120.0）
         add_json_columns(made["quality"])
         add_json_columns(made["wip"])          # 仕掛にも（ダッシュボードの組む所の撮る形〈仕掛区分のパネル〉が仕掛のデータを組むため）

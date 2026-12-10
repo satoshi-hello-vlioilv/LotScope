@@ -3,7 +3,7 @@
 //! 表の大きさ・上限・条件・列の並びを総当たりで比べる: 上限ちょうど・上限の 1 つ上・条件で上限以下に落ちる表・条件が何にも当たらない表・
 //! 列を読まない（行数だけの）問い・SQL の誤り（無い関数・無い列）。上限を超えたときの文に、当たる行の数が入ることも見る。
 
-use lotscope_core::pivot::{read_rows_capped, Fail};
+use lotscope_core::pivot::{read_rows_capped, Fail, Select};
 use lotscope_core::worksum::Own;
 use rusqlite::types::Value as SqlValue;
 use rusqlite::Connection;
@@ -35,7 +35,7 @@ fn legacy(c: &Connection, sel: &str, wh: &str, params: &[SqlValue], cap: i64) ->
 }
 
 fn shared(c: &Connection, sel: &str, wh: &str, params: &[SqlValue], cap: i64) -> Result<Rows, Fail> {
-    read_rows_capped(c, "t", sel, wh, params, cap, |total| format!("多すぎます（{total} 行。{cap} 行まで）"))
+    read_rows_capped(c, &Select { table: "t", sel, wh, params }, cap, |total| format!("多すぎます（{total} 行。{cap} 行まで）"), None)
 }
 
 fn table(n: i64) -> Connection {

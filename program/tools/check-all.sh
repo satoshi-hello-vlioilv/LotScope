@@ -142,6 +142,9 @@ if [ $FAST -eq 1 ]; then
 else
   step cargo-test python program/tools/cargo-par.py --no-baked
 fi
+# 列の写し（desktop/src/colcache.rs。版 3.152.0）を全部の表で使う形（TPA_COLCACHE_MIN=0）で、集計・ダッシュボード・稼働の焼いた本を流す。焼いた答えは写しなしの答えなので、
+# 写しの道と SQL の道が同じ答えを返すことの突き合わせになる（普通の形は、作業実績の行が少ない場面では写しを使わない〈既定 5,000 行未満は SQL の道〉）
+step colcache-force bash -c "cd desktop && TPA_COLCACHE_MIN=0 cargo test --locked --no-fail-fast --test pivot_parity --test dash_parity --test dashboards_parity --test ops_parity"
 if [ $FAST -eq 0 ]; then
 # 4a) Linux の上の Windows の形（版 3.117.3。TPA_BAKE_OS=nt）: 札が table の本（books.json の windows）を、Windows の CI と同じ読み方
 #     （nt の表・札・Windows で作れない物の数え方）で表だけの形で流す。Windows の CI の 1 回目で初めて落ちる形（作れない物の数え違いなど）を先に見つける。

@@ -60,9 +60,9 @@ def key_makers():
 
 # ------------------------------------------------------------------ 開発用サーバーの場面（routes・pivot・dashboard）
 
-def make(work, quality=1500, work_rows=400, wip=1200):
+def make(work, quality=1500, work_rows=400, wip=1200, work_days=120):
     """開発用サーバーの試験データ（作業実績の登録の前の形）→ {名前: 場所}。quality・work_rows・wip は品質データの行・設備 1 台の作業実績の行・
-    仕掛のロットの数（既定は撮影の形）"""
+    仕掛のロットの数（既定は撮影の形）。work_days は作業実績を散らす日数（既定 120 日。測りは 1095＝3 年）"""
     work = Path(work)
     work.mkdir(parents=True, exist_ok=True)
     share = work / "share.sqlite3"
@@ -71,7 +71,7 @@ def make(work, quality=1500, work_rows=400, wip=1200):
     folder = work / FOLDER
     folder.mkdir()
     for eq in WORK_EQUIPMENT + ("SL3",):
-        lotlist_fixture.make_work(str(folder / f"実績_{eq}.sqlite3"), eq, n=work_rows)
+        lotlist_fixture.make_work(str(folder / f"実績_{eq}.sqlite3"), eq, n=work_rows, days=work_days)
     # 焼鈍炉（ANF。版 3.47.0）: 1 回の作業が 20〜50 時間・作業終了の時刻は年月日時分秒の列（14 桁）だけ・書き忘れ 2 回・いま炉の中
     lotlist_fixture.make_work_box(str(folder / "実績_ANF.sqlite3"), "ANF")
     # 手元のみのマスタは base/data に書く。同梱のマスタを作業フォルダへ写して渡す（取り出しの更新時刻と権限は写さない）

@@ -4530,7 +4530,7 @@
  "sources": {
   "tests/fakes_schedule.py": "521c29571fcb2f9c",
   "tests/fakes_serve.py": "929e37c93367e40c",
-  "tests/lotlist_fixture.py": "4061d4970a286395",
+  "tests/lotlist_fixture.py": "db9f9c77842d4dab",
   "tests/schedule_fixture.py": "d5703c248324aa2f"
  },
  "variant": "root"
