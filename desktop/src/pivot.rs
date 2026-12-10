@@ -80,6 +80,11 @@ impl Fail {
 
 type R<T> = Result<T, Fail>;
 
+/// 当たる行が上限（MAX_ROWS）を超えたときの誤りの文（試験 read_capped が文字を固定する）
+pub fn too_many_text(total: i64) -> String {
+    format!("当たる行が多すぎます（{} 行。{} 行まで）。条件で絞ってから集計してください。", commas(total), commas(MAX_ROWS))
+}
+
 fn invalid<T>(s: impl Into<String>) -> R<T> {
     Err(Fail::Invalid(s.into()))
 }
@@ -961,7 +966,7 @@ pub fn read_rows_capped(
         let mut rows = st.query(rusqlite::params_from_iter(params.iter()))?;
         let mut out = vec![];
         while let Some(r) = rows.next()? {
-            out.push((0..n).map(|i| r.get_ref(i).map(Own::of_ref).unwrap_or(Own::None)).collect());
+            out.push((0..n).map(|i| r.get_ref(i).map(Own::of_ref)).collect::<Result<Vec<_>, _>>()?);
         }
         Ok(out)
     };
@@ -1503,9 +1508,7 @@ fn open_part(
         .map(|x| if x == DRILL_ROWID { rid_name.unwrap_or("rowid").to_string() } else { exprs.get(x).cloned().unwrap_or_else(|| qi(x)) })
         .collect::<Vec<_>>()
         .join(", ");
-    let data = read_rows_capped(&c, &t, &sel, &wh, &params, MAX_ROWS, |total| {
-        format!("当たる行が多すぎます（{} 行。{} 行まで）。条件で絞ってから集計してください。", commas(total), commas(MAX_ROWS))
-    })?;
+    let data = read_rows_capped(&c, &t, &sel, &wh, &params, MAX_ROWS, too_many_text)?;
     Ok(State {
         name: part.name.clone(),
         table: t,

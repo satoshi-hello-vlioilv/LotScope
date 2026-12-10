@@ -5,7 +5,7 @@
 
 use crate::aggregate::{py_round, py_sum, N};
 use crate::formula::{Calc, Tables};
-use crate::lotlist::{self, qi, sql_err, Exprs};
+use crate::lotlist::{self, qi, Exprs};
 use crate::pivot::{self, Fail, Part};
 use crate::pyfmt::{self, Py};
 use crate::worksum::{self, hm, Clock, Own, Segment};
@@ -26,6 +26,11 @@ const END_CANDIDATES: &[&str] = &["BOX実績_作業終了_日付"];
 const SERIAL_RANGE: (f64, f64) = (20000.0, 80000.0);
 
 type R<T> = Result<T, Fail>;
+
+/// 当たる行が上限（MAX_ROWS）を超えたときの誤りの文（試験 read_capped が、集計の文と並べて文字を固定する）
+pub fn too_many_text(n: i64) -> String {
+    format!("当たる行が多すぎます（{} 行。{} 行まで）。期間・条件で絞ってください。", pivot::commas_pub(n), pivot::commas_pub(MAX_ROWS))
+}
 
 fn invalid<T>(m: impl Into<String>) -> R<T> {
     Err(Fail::Invalid(m.into()))
@@ -447,9 +452,7 @@ pub fn read_ops(part: &Part, a: &ReadArgs) -> R<Read> {
     }
     let sql_of = |x: &String| if x.is_empty() { "NULL".to_string() } else { exprs_get(&exprs, x).unwrap_or_else(|| qi(x)) };
     let sel_sql = sel.iter().map(sql_of).collect::<Vec<_>>().join(", ");
-    let rows: Vec<Vec<Own>> = pivot::read_rows_capped(&c, &t, &sel_sql, &wh, &params, MAX_ROWS, |n| {
-        format!("当たる行が多すぎます（{} 行。{} 行まで）。期間・条件で絞ってください。", pivot::commas_pub(n), pivot::commas_pub(MAX_ROWS))
-    })?;
+    let rows: Vec<Vec<Own>> = pivot::read_rows_capped(&c, &t, &sel_sql, &wh, &params, MAX_ROWS, too_many_text)?;
     let (ns, ne) = (s_cols.len() * 2, e_cols.len() * 2);
     let pairs = |row: &[Own], at: usize, k: usize| -> Vec<(Own, Own)> {
         (0..k).map(|i| (row[at + 2 * i].clone(), row[at + 2 * i + 1].clone())).collect()

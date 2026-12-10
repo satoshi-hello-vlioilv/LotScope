@@ -127,3 +127,16 @@ fn small_table_scans_once() {
     shared(&c, "a, b", wh, &[], 50).unwrap();
     assert_eq!(calls.swap(0, Ordering::SeqCst), 200);
 }
+
+/// 本物の上限の文（集計 100 万行・稼働 40 万行）を固定する。上限の数や言い回しを直すと、画面に出る文が変わるので、ここで気づく
+#[test]
+fn real_messages_are_pinned() {
+    assert_eq!(
+        lotscope_core::pivot::too_many_text(1_000_001),
+        "当たる行が多すぎます（1,000,001 行。1,000,000 行まで）。条件で絞ってから集計してください。"
+    );
+    assert_eq!(
+        lotscope_core::operation::too_many_text(400_001),
+        "当たる行が多すぎます（400,001 行。400,000 行まで）。期間・条件で絞ってください。"
+    );
+}
