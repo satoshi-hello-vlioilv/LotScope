@@ -459,7 +459,7 @@ pub fn read_ops(part: &Part, a: &ReadArgs) -> R<Read> {
     let sel_sql = sel.iter().map(sql_of).collect::<Vec<_>>().join(", ");
     // 列の写し（colcache.rs）: 検索・フィルタ・計算列が無く、選ぶ列がどれも元の列（空の名は NULL の置き場）のとき
     let cols: Vec<Option<String>> = sel.iter().map(|x| (!x.is_empty()).then(|| x.clone())).collect();
-    let usable = plain && !sel.iter().any(|x| !x.is_empty() && exprs_get(&exprs, x).is_some());
+    let usable = crate::colcache::usable(plain, &cols, |x| exprs_get(&exprs, x).is_some());
     let ask = usable.then(|| crate::colcache::Ask {
         path: &part.path,
         table: &t,

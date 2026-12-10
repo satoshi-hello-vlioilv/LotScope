@@ -946,7 +946,8 @@ pub struct Select<'a> {
 /// それぞれ約 20 ms）。表全体の行の数（述語なしの COUNT は約 2 ms）が上限以下なら、当たる行も上限以下と決まるので、WHERE 付きの COUNT は省く。
 /// 表全体が上限を超えるとき・列を読まないとき（行数だけが答え）は、今までと同じく WHERE 付きの COUNT で確かめてから読む（誤りの文・数は同じ）。
 /// 版 3.152.0: `mem`（列の写しの頼み。検索・フィルタ・計算列・明細を使わない問いだけが渡す）があり、写しを使える大きさの表なら、ファイルを読まずに
-/// 窓のメモリの写し（colcache.rs）から作る（同じ行・同じ順。使えなければ以下の SQL の道）
+/// 窓のメモリの写し（colcache.rs）から作る（同じ行。順は rowid の順で、索引つきの表では今の SQL の道が索引の順に返すことがあり、並びが違う場合がある。
+/// 集計の値は並びによらない。使えなければ以下の SQL の道）
 pub fn read_rows_capped(
     c: &rusqlite::Connection,
     q: &Select,
@@ -1544,7 +1545,7 @@ fn open_part(
     // 列の写し（colcache.rs）を使える問い: 検索・フィルタ・計算列・明細が無い（使う列がどれも元の列）。先絞りの範囲は SQL の先絞りと同じ（period_bounds）
     let period_ask = (!pcol.is_empty() && raw_cs.contains(&pcol)).then(|| period_bounds(span)).flatten();
     let cols: Vec<Option<String>> = need.iter().map(|x| Some(x.clone())).collect();
-    let usable = plain && a.drill.is_none() && !need.is_empty() && !need.iter().any(|x| x == DRILL_ROWID || exprs.contains_key(x));
+    let usable = crate::colcache::usable(plain && a.drill.is_none(), &cols, |x| x == DRILL_ROWID || exprs.contains_key(x));
     let ask = usable.then(|| crate::colcache::Ask {
         path: &part.path,
         table: &t,

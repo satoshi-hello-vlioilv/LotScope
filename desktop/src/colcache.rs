@@ -16,7 +16,14 @@
 //! - **期間の先絞り**: SQL の先絞り（pivot.rs の `period_prefilter`）と同じ行の集合を Rust で求める（`Col::keep`）。先絞りは近道で、正確な期間の判定はあとの集計がする。
 //!   評価関数: tests/colcache.rs が、SQLite の述語と同じ答えになることを値ごとに突き合わせる
 //!
+//! - **表の大きさの上限**: 頼まれた列だけで上限を超える表（行の数 × 列の数 × 16 バイトの見積もり、読んだあとは実際の大きさ）は写さず、今の道で答える
+//!   （1 つの問いで上限を超える常駐を作らない）
+//! - **列の名**: SQLite の列の名は大文字・小文字を区別しないので、写しの鍵は小文字にそろえる（同じ列が 2 つの鍵で入って倍のメモリになるのを防ぐ）
+//! - **限り**: 署名（更新時刻・大きさ・見出しの回数・-wal）が同じで中身だけ違うファイル（更新時刻を保ったまま同じ大きさで置き換えた複写）は見分けられない。
+//!   写しの係は世代のファイルを新しい名で置くので、その道では起きない
+//!
 //! 設定（環境変数。試験・測りのため）: `TPA_COLCACHE_MIN` 写しを使う最小の行の数（0 で全部写す。メモリの道を試験で通す）、`TPA_COLCACHE_MB` 上限（MB）、
+//! `TPA_COLCACHE_IDLE_S` 使われなくなってから手放すまでの秒（既定 300。0 なら使うたびに手放す＝使い回しだけ）、
 //! `TPA_COLCACHE_OFF=1` 使わない（今の道だけ）、`TPA_COLCACHE_LOG=1` 列を読むたびに標準エラーへ 1 行
 
 use crate::worksum::Own;
@@ -32,8 +39,8 @@ use std::time::{Duration, Instant};
 const MIN_ROWS: usize = 5_000;
 /// 常駐の上限
 const BUDGET_MB: usize = 256;
-/// 使われなくなってから手放すまで
-const IDLE: Duration = Duration::from_secs(300);
+/// 使われなくなってから手放すまで（秒）
+const IDLE_S: usize = 300;
 /// 手放しを見る間隔
 const SWEEP_EVERY: Duration = Duration::from_secs(60);
 
@@ -176,6 +183,22 @@ fn budget() -> usize {
     env_usize("TPA_COLCACHE_MB").unwrap_or(BUDGET_MB) * 1024 * 1024
 }
 
+/// 使われなくなってから手放すまで（0 なら、裏の糸の見回りのたびに全部手放す）
+pub fn idle() -> Duration {
+    Duration::from_secs(env_usize("TPA_COLCACHE_IDLE_S").unwrap_or(IDLE_S) as u64)
+}
+
+/// 読んだ直後・署名を見直す前に呼ぶ口（試験が「読んでいる間の書き換え」を起こす。本番では何も入れない）
+type Hook = Arc<dyn Fn() + Send + Sync>;
+static AFTER_LOAD: LazyLock<Mutex<Option<Hook>>> = LazyLock::new(Default::default);
+
+#[doc(hidden)]
+pub fn set_after_load_hook(h: Option<Hook>) {
+    if let Ok(mut g) = AFTER_LOAD.lock() {
+        *g = h;
+    }
+}
+
 fn off() -> bool {
     std::env::var("TPA_COLCACHE_OFF").map(|v| v == "1").unwrap_or(false)
 }
@@ -238,18 +261,33 @@ pub struct Ask<'a> {
     pub period: Option<(&'a str, &'a str, &'a str)>,
 }
 
+/// 写しを使える問いか（集計と稼働が同じ条件を使う）: 検索・フィルタ・明細が無い（`plain`）・選ぶ列が 1 つはある・どの列も元の列（`special` は計算列・行の番号の列）
+pub fn usable(plain: bool, cols: &[Option<String>], special: impl Fn(&str) -> bool) -> bool {
+    plain && cols.iter().any(Option::is_some) && !cols.iter().flatten().any(|x| special(x))
+}
+
+/// 列の鍵（SQLite の列の名は ASCII の大文字・小文字を区別しない）
+fn key_of(x: &str) -> String {
+    x.to_ascii_lowercase()
+}
+
 /// 当たる行を写しから作る。None は今の SQL の道へ戻す（呼ぶ側が読む）。`whole` は表全体の行の数
 pub fn rows(c: &Connection, ask: &Ask, whole: i64) -> Option<Vec<Vec<Own>>> {
     if off() || whole < 0 || (whole as usize) < min_rows() || !crate::search_index::has_rowid(c, ask.table) {
         return None;
     }
-    let mut want: Vec<String> = vec![];
+    // 頼む列（鍵〈小文字〉と、SELECT に使う名の組。重複は 1 つ）
+    let mut want: Vec<(String, String)> = vec![];
     for x in ask.cols.iter().flatten().map(String::as_str).chain(ask.period.map(|p| p.0)) {
-        if !want.iter().any(|w| w == x) {
-            want.push(x.to_string());
+        if !want.iter().any(|w| w.0 == key_of(x)) {
+            want.push((key_of(x), x.to_string()));
         }
     }
     if want.is_empty() {
+        return None;
+    }
+    // 頼まれた列だけで上限を超える表は写さない（行の数 × 列の数 × セル 1 つの大きさ。字の置き場は読んだあとに実際の大きさで見る）
+    if (whole as usize).saturating_mul(want.len()).saturating_mul(std::mem::size_of::<Cell>()) > budget() {
         return None;
     }
     start_sweeper();
@@ -261,17 +299,22 @@ pub fn rows(c: &Connection, ask: &Ask, whole: i64) -> Option<Vec<Vec<Own>>> {
             drop_entry(&mut e);
             e.sig = sig.clone();
         }
-        let missing: Vec<String> = want.iter().filter(|x| !e.cols.contains_key(*x)).cloned().collect();
+        let missing: Vec<&(String, String)> = want.iter().filter(|x| !e.cols.contains_key(&x.0)).collect();
         if !missing.is_empty() {
             forget_gone();
             let t0 = Instant::now();
-            let got = load(c, ask.table, &missing)?;
+            let names: Vec<String> = missing.iter().map(|m| m.1.clone()).collect();
+            let got = load(c, ask.table, &names)?;
+            let hook = AFTER_LOAD.lock().ok().and_then(|g| g.clone());
+            if let Some(h) = hook {
+                h();
+            }
             LOADS.fetch_add(1, Ordering::SeqCst);
             if std::env::var_os("TPA_COLCACHE_LOG").is_some() {
                 eprintln!(
                     "colcache: 読んだ {} の列 {:?}（{} 行。{:?}。常駐 {} MB）",
                     ask.path.display(),
-                    missing,
+                    names,
                     whole,
                     t0.elapsed(),
                     resident_bytes() >> 20
@@ -281,14 +324,19 @@ pub fn rows(c: &Connection, ask: &Ask, whole: i64) -> Option<Vec<Vec<Own>>> {
             if signature(ask.path) != sig || got.iter().any(|g| g.len() as i64 != whole) {
                 return None;
             }
+            // 読んだ大きさ（字の置き場を含む）と、すでにある列の大きさの合計が上限を超えるなら入れない（上限を超える常駐を作らない）
+            let held_now: usize = want.iter().filter_map(|x| e.cols.get(&x.0)).map(|s| s.col.bytes()).sum();
+            if held_now + got.iter().map(Col::bytes).sum::<usize>() > budget() {
+                return None;
+            }
             let now = Instant::now();
-            for (n, col) in missing.iter().zip(got) {
+            for (m, col) in missing.iter().zip(got) {
                 TOTAL.fetch_add(col.bytes(), Ordering::SeqCst);
-                e.cols.insert(n.clone(), Slot { col: Arc::new(col), last: now });
+                e.cols.insert(m.0.clone(), Slot { col: Arc::new(col), last: now });
             }
         }
         // 写しの行の数が表全体の行の数と合わない（署名が同じでも合わない異常）は、捨てて今の道へ戻る
-        if want.iter().any(|x| e.cols[x].col.len() as i64 != whole) {
+        if want.iter().any(|x| e.cols[&x.0].col.len() as i64 != whole) {
             drop_entry(&mut e);
             return None;
         }
@@ -296,14 +344,15 @@ pub fn rows(c: &Connection, ask: &Ask, whole: i64) -> Option<Vec<Vec<Own>>> {
         e.last = Some(now);
         want.iter()
             .map(|x| {
-                let s = e.cols.get_mut(x).expect("読んだ列");
+                let s = e.cols.get_mut(&x.0).expect("読んだ列");
                 s.last = now;
-                (x.clone(), s.col.clone())
+                (x.0.clone(), s.col.clone())
             })
             .collect()
     };
-    evict(&want, ask);
-    let by_name = |x: &str| held.iter().find(|(n, _)| n == x).map(|(_, c)| c.clone()).expect("頼んだ列");
+    let keys: Vec<String> = want.iter().map(|x| x.0.clone()).collect();
+    evict(&keys, ask);
+    let by_name = |x: &str| held.iter().find(|(n, _)| *n == key_of(x)).map(|(_, c)| c.clone()).expect("頼んだ列");
     let n = held.first().map(|(_, c)| c.len())?;
     let picks: Vec<Option<Arc<Col>>> = ask.cols.iter().map(|x| x.as_deref().map(by_name)).collect();
     let keep: Vec<usize> = match ask.period {
@@ -382,7 +431,7 @@ fn start_sweeper() {
     SWEEPER.call_once(|| {
         let _ = std::thread::Builder::new().name("colcache-sweep".into()).spawn(|| loop {
             std::thread::sleep(SWEEP_EVERY);
-            sweep(IDLE);
+            sweep(idle());
         });
     });
 }

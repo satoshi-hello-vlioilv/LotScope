@@ -8,6 +8,9 @@
 //! 4. 同時に来た問いは 1 回だけ読む（単一飛行）
 //! 5. 上限（MB）を超えたら古い列から捨てる・使われなくなれば全部手放す
 //! 6. 使えない問い（rowid の無い表・ビュー・小さい表）は今の道へ戻る（None）
+//! 7. 作った後の採点（版 3.152.0）で見つかった穴: 行の数が変わらない書き換え・-wal だけの変化・読んでいる最中の書き換え・同じファイルの 2 表・
+//!    ファイルの消えた入れ物の片付け（sweep に頼らない）・表の大きさの上限（セルの見積もりと字の置き場）・列の名の大文字小文字・上限を超える行の誤りの文・
+//!    使える問いの条件（usable）
 
 use lotscope_core::colcache::{self, Ask, Col};
 use lotscope_core::pivot::{read_rows_capped, Select};
@@ -382,17 +385,13 @@ fn memory_is_capped_and_released() {
     make_work(&p, 40_000);
     let c = ro(&p);
     // 1 MB の上限: 列を順に使うと、古い列から捨てて上限に収まる
-    std::env::set_var("TPA_COLCACHE_MB", "1");
+    std::env::set_var("TPA_COLCACHE_MB", "2");
     for col in ["ロット", "開始", "作業日", "備考", "重量"] {
         let ask = Ask { path: &p, table: "実績", cols: &[Some(col.to_string())], period: None };
         let rows = colcache::rows(&c, &ask, 40_000).expect("上限があっても、いま頼まれた列は読める");
         assert_eq!(rows.len(), 40_000);
     }
-    assert!(
-        colcache::resident_bytes() <= 2 * 1024 * 1024,
-        "上限 1 MB のとき、いま頼まれた 1 列（約 1 MB）に収まる: {}",
-        colcache::resident_bytes()
-    );
+    assert!(colcache::resident_bytes() <= 2 * 1024 * 1024, "上限 2 MB のとき、常駐は上限に収まる: {}", colcache::resident_bytes());
     std::env::remove_var("TPA_COLCACHE_MB");
     // 使われなくなったら全部手放す
     colcache::sweep(Duration::from_secs(3600));
@@ -400,4 +399,245 @@ fn memory_is_capped_and_released() {
     colcache::sweep(Duration::ZERO);
     assert_eq!(colcache::resident_bytes(), 0);
     let _ = std::fs::remove_file(&p);
+}
+
+// ---------------------------------------------------------------- 7. 作った後の採点で見つかった穴
+
+fn lots(rows: &[Vec<Own>]) -> Vec<String> {
+    rows.iter().map(|r| format!("{:?}", r[0])).collect()
+}
+
+#[test]
+fn update_that_keeps_the_row_count_gives_the_new_content() {
+    let _g = serial();
+    std::env::set_var("TPA_COLCACHE_MIN", "0");
+    colcache::sweep(Duration::ZERO);
+    let p = temp_db("upd");
+    make_work(&p, 500);
+    let cols = [Some("ロット")];
+    let (a, m) = both(&p, &cols, None);
+    assert_eq!(Some(a.clone()), m);
+    let w = Connection::open(&p).unwrap();
+    // 行の数も列の長さも変えない（古い写しを「長さの違い」では見つけられない書き換え）
+    w.execute("UPDATE 実績 SET ロット = 'SAME-COUNT' WHERE rowid IN (1, 2, 3)", []).unwrap();
+    drop(w);
+    let (b, m) = both(&p, &cols, None);
+    assert_eq!(b.len(), a.len());
+    assert_eq!(b[0], vec![Own::Text("SAME-COUNT".into())]);
+    assert_eq!(Some(b), m, "行の数が同じ書き換えのあとも、写しの道は新しい中身（署名で捨てる）");
+    let _ = std::fs::remove_file(&p);
+}
+
+#[test]
+fn change_only_in_the_wal_is_seen() {
+    let _g = serial();
+    std::env::set_var("TPA_COLCACHE_MIN", "0");
+    colcache::sweep(Duration::ZERO);
+    let p = temp_db("wal");
+    let w = Connection::open(&p).unwrap();
+    w.execute_batch("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0;").unwrap();
+    w.execute_batch("CREATE TABLE 実績 (ロット, 開始, 作業日, 重量, 備考, 塊);").unwrap();
+    {
+        let tx = w.unchecked_transaction().unwrap();
+        for i in 0..600 {
+            tx.execute("INSERT INTO 実績 (ロット) VALUES (?1)", [format!("L{i}")]).unwrap();
+        }
+        tx.commit().unwrap();
+    }
+    w.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);").unwrap(); // 本体に書き出す
+    let cols = [Some("ロット")];
+    let (a, m) = both(&p, &cols, None);
+    assert_eq!(Some(a.clone()), m);
+    // 以後の書き換えは -wal にだけ入る（本体の更新時刻・大きさは同じ）。読む側の接続は本体＋ -wal を見る
+    w.execute("UPDATE 実績 SET ロット = 'IN-WAL' WHERE rowid = 5", []).unwrap();
+    let wal = std::fs::metadata(format!("{}-wal", p.display())).map(|m| m.len()).unwrap_or(0);
+    assert!(wal > 0, "書き換えが -wal に入っている");
+    let (b, m) = both(&p, &cols, None);
+    assert_eq!(b[4], vec![Own::Text("IN-WAL".into())], "SQL の道は -wal の中身も見る");
+    assert_eq!(Some(b), m, "-wal だけが変わったときも、写しの道は新しい中身");
+    drop(w);
+    let _ = std::fs::remove_file(&p);
+}
+
+#[test]
+fn rewrite_during_the_read_is_not_cached() {
+    let _g = serial();
+    std::env::set_var("TPA_COLCACHE_MIN", "0");
+    colcache::sweep(Duration::ZERO);
+    let p = temp_db("midread");
+    make_work(&p, 800);
+    let c = ro(&p);
+    let cols = [Some("ロット".to_string())];
+    let ask = Ask { path: &p, table: "実績", cols: &cols, period: None };
+    let hook_path = p.clone();
+    colcache::set_after_load_hook(Some(std::sync::Arc::new(move || {
+        let w = Connection::open(&hook_path).unwrap();
+        w.execute("UPDATE 実績 SET ロット = 'DURING' WHERE rowid = 1", []).unwrap();
+    })));
+    let first = colcache::rows(&c, &ask, 800);
+    colcache::set_after_load_hook(None);
+    assert!(first.is_none(), "読んでいる最中に署名が変わったら、写しは入れず今の道へ戻る");
+    assert_eq!(colcache::resident_bytes(), 0, "入れていない");
+    let c2 = ro(&p);
+    let again = colcache::rows(&c2, &ask, 800).expect("次の問いは読み直して写す");
+    assert_eq!(again[0], vec![Own::Text("DURING".into())]);
+    let _ = std::fs::remove_file(&p);
+}
+
+#[test]
+fn two_tables_in_one_file_keep_their_own_columns() {
+    let _g = serial();
+    std::env::set_var("TPA_COLCACHE_MIN", "0");
+    colcache::sweep(Duration::ZERO);
+    let p = temp_db("twotab");
+    make_work(&p, 300);
+    let w = Connection::open(&p).unwrap();
+    w.execute_batch("CREATE TABLE 別表 (ロット, 開始);").unwrap();
+    for i in 0..300 {
+        w.execute("INSERT INTO 別表 VALUES (?1, ?2)", rusqlite::params![format!("B{i}"), "2026-06-01"]).unwrap();
+    }
+    drop(w);
+    let c = ro(&p);
+    let cols = [Some("ロット".to_string())];
+    let a = colcache::rows(&c, &Ask { path: &p, table: "実績", cols: &cols, period: None }, 300).unwrap();
+    let b = colcache::rows(&c, &Ask { path: &p, table: "別表", cols: &cols, period: None }, 300).unwrap();
+    assert_eq!(a[0], vec![Own::Text("L00000".into())]);
+    assert_eq!(b[0], vec![Own::Text("B0".into())]);
+    let w = Connection::open(&p).unwrap();
+    w.execute("UPDATE 別表 SET ロット = 'B-NEW' WHERE rowid = 1", []).unwrap();
+    drop(w);
+    let c = ro(&p);
+    let a2 = colcache::rows(&c, &Ask { path: &p, table: "実績", cols: &cols, period: None }, 300).unwrap();
+    let b2 = colcache::rows(&c, &Ask { path: &p, table: "別表", cols: &cols, period: None }, 300).unwrap();
+    assert_eq!(lots(&a2), lots(&a), "同じファイルの別の表の書き換えのあとも、中身は正しい（ファイル単位の署名で読み直す）");
+    assert_eq!(b2[0], vec![Own::Text("B-NEW".into())]);
+    let _ = std::fs::remove_file(&p);
+}
+
+#[test]
+fn a_miss_forgets_the_entries_of_removed_files_without_sweep() {
+    let _g = serial();
+    std::env::set_var("TPA_COLCACHE_MIN", "0");
+    colcache::sweep(Duration::ZERO);
+    let p = temp_db("fg1");
+    let q = temp_db("fg2");
+    make_work(&p, 3000);
+    make_work(&q, 3000);
+    let cols = [Some("開始".to_string())];
+    let ask_q = Ask { path: &q, table: "実績", cols: &cols, period: None };
+    let ask_p = Ask { path: &p, table: "実績", cols: &cols, period: None };
+    colcache::rows(&ro(&q), &ask_q, 3000).unwrap();
+    let only_q = colcache::resident_bytes();
+    colcache::sweep(Duration::ZERO);
+    colcache::rows(&ro(&p), &ask_p, 3000).unwrap();
+    assert!(colcache::resident_bytes() > 0);
+    std::fs::remove_file(&p).unwrap();
+    colcache::rows(&ro(&q), &ask_q, 3000).unwrap(); // q の列は新しく読む（掃除のあと）→ 読みの前の掃除で p の入れ物が捨てられる
+    assert_eq!(colcache::resident_bytes(), only_q, "ファイルの消えた p の入れ物は、次の読みの前に捨てられる（sweep を呼ばなくても）");
+    colcache::sweep(Duration::ZERO);
+    let _ = std::fs::remove_file(&q);
+}
+
+#[test]
+fn a_table_over_the_budget_is_not_cached() {
+    let _g = serial();
+    std::env::set_var("TPA_COLCACHE_MIN", "0");
+    colcache::sweep(Duration::ZERO);
+    std::env::set_var("TPA_COLCACHE_MB", "1");
+    // (a) セルだけで上限を超える見積もり: 70,000 行 × 1 列 × 16 バイト = 1.1 MB > 1 MB → 読まずに戻る
+    let p = temp_db("over1");
+    {
+        let c = Connection::open(&p).unwrap();
+        c.execute_batch("CREATE TABLE 実績 (ロット);").unwrap();
+        let tx = c.unchecked_transaction().unwrap();
+        for _ in 0..70_000 {
+            tx.execute("INSERT INTO 実績 VALUES (1)", []).unwrap();
+        }
+        tx.commit().unwrap();
+    }
+    let loads = colcache::loads();
+    let cols = [Some("ロット".to_string())];
+    let ask = Ask { path: &p, table: "実績", cols: &cols, period: None };
+    assert!(colcache::rows(&ro(&p), &ask, 70_000).is_none());
+    assert_eq!(colcache::loads(), loads, "見積もりで断るので、読みもしない");
+    // (b) セルは収まるが、字の置き場を足すと上限を超える: 5,000 行 × 1,000 字 = 5 MB
+    let q = temp_db("over2");
+    {
+        let c = Connection::open(&q).unwrap();
+        c.execute_batch("CREATE TABLE 実績 (備考);").unwrap();
+        let tx = c.unchecked_transaction().unwrap();
+        let big = "あ".repeat(400);
+        for _ in 0..5_000 {
+            tx.execute("INSERT INTO 実績 VALUES (?1)", [&big]).unwrap();
+        }
+        tx.commit().unwrap();
+    }
+    let cols = [Some("備考".to_string())];
+    let ask = Ask { path: &q, table: "実績", cols: &cols, period: None };
+    assert!(colcache::rows(&ro(&q), &ask, 5_000).is_none(), "読んだあとの実際の大きさが上限を超えれば、入れずに戻る");
+    assert_eq!(colcache::resident_bytes(), 0);
+    std::env::remove_var("TPA_COLCACHE_MB");
+    let _ = std::fs::remove_file(&p);
+    let _ = std::fs::remove_file(&q);
+}
+
+#[test]
+fn column_names_are_matched_without_case() {
+    let _g = serial();
+    std::env::set_var("TPA_COLCACHE_MIN", "0");
+    colcache::sweep(Duration::ZERO);
+    let p = temp_db("case");
+    {
+        let c = Connection::open(&p).unwrap();
+        c.execute_batch("CREATE TABLE T (Lot, Start);").unwrap();
+        let tx = c.unchecked_transaction().unwrap();
+        for i in 0..400 {
+            tx.execute("INSERT INTO T VALUES (?1, '2026-06-01')", [i]).unwrap();
+        }
+        tx.commit().unwrap();
+    }
+    let c = ro(&p);
+    let loads = colcache::loads();
+    let a = colcache::rows(&c, &Ask { path: &p, table: "T", cols: &[Some("Lot".into())], period: None }, 400).unwrap();
+    let resident = colcache::resident_bytes();
+    let b = colcache::rows(&c, &Ask { path: &p, table: "T", cols: &[Some("LOT".into())], period: None }, 400).unwrap();
+    assert_eq!(a, b);
+    assert_eq!(colcache::loads() - loads, 1, "綴りの大文字・小文字が違っても同じ列（読みは 1 回）");
+    assert_eq!(colcache::resident_bytes(), resident, "同じ列が 2 つの鍵で入って倍にならない");
+    colcache::sweep(Duration::ZERO);
+    let _ = std::fs::remove_file(&p);
+}
+
+#[test]
+fn rows_over_the_cap_give_the_same_error_on_both_paths() {
+    let _g = serial();
+    std::env::set_var("TPA_COLCACHE_MIN", "0");
+    colcache::sweep(Duration::ZERO);
+    let p = temp_db("cap-err");
+    make_work(&p, 400);
+    let c = ro(&p);
+    let cols = [Some("開始".to_string())];
+    let q = Select { table: "実績", sel: "\"開始\"", wh: "", params: &[] };
+    let ask = Ask { path: &p, table: "実績", cols: &cols, period: None };
+    let too = |n: i64| format!("多すぎ {n}");
+    let sql = read_rows_capped(&c, &q, 100, too, None).err().map(|e| format!("{e:?}"));
+    let mem = read_rows_capped(&c, &q, 100, too, Some(&ask)).err().map(|e| format!("{e:?}"));
+    assert!(sql.is_some(), "400 行は上限 100 を超える");
+    assert_eq!(sql, mem, "写しの道も同じ誤り（同じ件数の文）");
+    // 上限に収まる絞り込みなら、どちらも読める
+    let ok_sql = read_rows_capped(&c, &q, 1000, too, None).unwrap();
+    let ok_mem = read_rows_capped(&c, &q, 1000, too, Some(&ask)).unwrap();
+    assert_eq!(ok_sql, ok_mem);
+    colcache::sweep(Duration::ZERO);
+    let _ = std::fs::remove_file(&p);
+}
+
+#[test]
+fn usable_questions_share_one_condition() {
+    let c = |x: &[Option<&str>]| x.iter().map(|y| y.map(String::from)).collect::<Vec<_>>();
+    let none_special = |_: &str| false;
+    assert!(colcache::usable(true, &c(&[Some("a"), None]), none_special), "元の列だけ（NULL の置き場はあってよい）");
+    assert!(!colcache::usable(false, &c(&[Some("a")]), none_special), "検索・フィルタ・明細がある");
+    assert!(!colcache::usable(true, &c(&[None]), none_special), "選ぶ列が無い");
+    assert!(!colcache::usable(true, &c(&[Some("a"), Some("calc")]), |x| x == "calc"), "計算列を使う");
 }
