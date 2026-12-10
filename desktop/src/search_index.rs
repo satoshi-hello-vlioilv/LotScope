@@ -44,7 +44,7 @@ fn qi(s: &str) -> String {
 }
 
 /// 索引を使える表か（本物の表で、rowid を持つ）
-fn has_rowid(c: &Connection, table: &str) -> bool {
+pub(crate) fn has_rowid(c: &Connection, table: &str) -> bool {
     c.query_row("SELECT type, COALESCE(sql, '') FROM sqlite_master WHERE name = ?1", [table], |r| {
         Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
     })
@@ -53,7 +53,7 @@ fn has_rowid(c: &Connection, table: &str) -> bool {
 }
 
 /// ファイルの時刻（ns）と大きさ。無ければ空
-fn stamp(p: &Path) -> String {
+pub(crate) fn stamp(p: &Path) -> String {
     std::fs::metadata(p)
         .ok()
         .and_then(|m| Some(format!("{}:{}", m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_nanos(), m.len())))
@@ -61,7 +61,7 @@ fn stamp(p: &Path) -> String {
 }
 
 /// SQLite の見出しの書き換えの回数（file change counter。24〜27 バイト目）
-fn change_counter(p: &Path) -> Option<u32> {
+pub(crate) fn change_counter(p: &Path) -> Option<u32> {
     let mut b = [0u8; 28];
     std::fs::File::open(p).ok()?.read_exact(&mut b).ok()?;
     Some(u32::from_be_bytes([b[24], b[25], b[26], b[27]]))

@@ -101,6 +101,13 @@ jobs:
       - name: test（Rust・表だけの形）
         working-directory: desktop
         run: cargo test --locked --no-fail-fast
+      # 版 3.152.0: 列の写し（desktop/src/colcache.rs）を全部の表で使う形。焼いた答えは写しなしの答えなので、写しの道と SQL の道の突き合わせになる
+      # （普通の形は、作業実績の行が少ない場面では写しを使わない〈既定 5,000 行未満は SQL の道〉）。CLAUDE.md の「push 前の確かめ」・check-all.sh の colcache-force も同じ
+      - name: test（Rust・列の写しを使う形）
+        working-directory: desktop
+        env:
+          TPA_COLCACHE_MIN: "0"
+        run: cargo test --locked --no-fail-fast --test pivot_parity --test dash_parity --test dashboards_parity --test ops_parity
       # 自己診断（desktop/src/selftest.js。版 3.118.1 から項目は全部窓だけの確かめ: 答えの形・道どうしの数・場面の値・決めた答え。中身〈Python〉とは比べない）。
       # 一覧の数を道どうしで見るため、試験用の品質データ（3000 行）を参照先にした設定で起こす
       - name: 自己診断（本物の窓・WebKitGTK）

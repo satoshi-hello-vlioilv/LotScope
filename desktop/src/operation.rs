@@ -408,6 +408,9 @@ pub fn read_ops(part: &Part, a: &ReadArgs) -> R<Read> {
         ));
     }
     let (mut where_parts, mut params) = lotlist::search_filter_where(&c, &t, &raw, a.search, a.filters, a.today, &exprs).map_err(down)?;
+    let plain = where_parts.is_empty(); // 検索・フィルタが無い（あとから足す期間の先絞りだけ）。列の写しを使える条件の 1 つ（版 3.152.0）
+    let mut bounds: Option<(String, String)> = None;
+    let mut bounds_col = String::new();
     let mut span: Option<(String, String)> = None;
     let period = match a.period {
         Some(p) => pivot::clean_period(Some(p))?,
@@ -429,6 +432,8 @@ pub fn read_ops(part: &Part, a: &ReadArgs) -> R<Read> {
                 sp.0.clone()
             };
             let hi = if a.around > 0 { ymd(date_of(&sp.1).unwrap_or(a.today) + Duration::days(a.around)) } else { sp.1.clone() };
+            bounds = pivot::period_bounds_pub(Some(&(lo.clone(), hi.clone())));
+            bounds_col = pcol.clone();
             if let Some((w, wp)) = pivot::period_prefilter_pub(&pcol, Some(&(lo, hi))) {
                 where_parts.push(w);
                 params.extend(wp);
@@ -452,7 +457,17 @@ pub fn read_ops(part: &Part, a: &ReadArgs) -> R<Read> {
     }
     let sql_of = |x: &String| if x.is_empty() { "NULL".to_string() } else { exprs_get(&exprs, x).unwrap_or_else(|| qi(x)) };
     let sel_sql = sel.iter().map(sql_of).collect::<Vec<_>>().join(", ");
-    let rows: Vec<Vec<Own>> = pivot::read_rows_capped(&c, &t, &sel_sql, &wh, &params, MAX_ROWS, too_many_text)?;
+    // 列の写し（colcache.rs）: 検索・フィルタ・計算列が無く、選ぶ列がどれも元の列（空の名は NULL の置き場）のとき
+    let cols: Vec<Option<String>> = sel.iter().map(|x| (!x.is_empty()).then(|| x.clone())).collect();
+    let usable = plain && !sel.iter().any(|x| !x.is_empty() && exprs_get(&exprs, x).is_some());
+    let ask = usable.then(|| crate::colcache::Ask {
+        path: &part.path,
+        table: &t,
+        cols: &cols,
+        period: bounds.as_ref().map(|(lo, hi)| (bounds_col.as_str(), lo.as_str(), hi.as_str())),
+    });
+    let q = pivot::Select { table: &t, sel: &sel_sql, wh: &wh, params: &params };
+    let rows: Vec<Vec<Own>> = pivot::read_rows_capped(&c, &q, MAX_ROWS, too_many_text, ask.as_ref())?;
     let (ns, ne) = (s_cols.len() * 2, e_cols.len() * 2);
     let pairs = |row: &[Own], at: usize, k: usize| -> Vec<(Own, Own)> {
         (0..k).map(|i| (row[at + 2 * i].clone(), row[at + 2 * i + 1].clone())).collect()

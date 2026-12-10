@@ -931,25 +931,46 @@ pub fn period_range(p: &Period, today: &str) -> R<(String, String)> {
     })
 }
 
+/// 読む問い（`read_rows_capped` の引数）: 表・SELECT の列の並び（空なら行数だけ）・" WHERE …"（無ければ空）・条件の値
+#[derive(Clone, Copy)]
+pub struct Select<'a> {
+    pub table: &'a str,
+    pub sel: &'a str,
+    pub wh: &'a str,
+    pub params: &'a [SqlValue],
+}
+
 /// 当たる行を読む（集計の open_part と稼働の operation.rs が同じ流れ。版 3.151.1）。`sel` は SELECT の列の並び（空なら列は読まず行数だけ）、
 /// `wh` は " WHERE …"（無ければ空）、`cap` は読んでよい行の上限、`too_many(当たる行の数)` は上限を超えたときの誤りの文。
 /// 前は「WHERE 付きの COUNT(*) で数えてから、同じ WHERE で SELECT」と同じ行を 2 回走査していた（先絞りの述語の評価が重く、1 ファイル 6 万行で
 /// それぞれ約 20 ms）。表全体の行の数（述語なしの COUNT は約 2 ms）が上限以下なら、当たる行も上限以下と決まるので、WHERE 付きの COUNT は省く。
-/// 表全体が上限を超えるとき・列を読まないとき（行数だけが答え）は、今までと同じく WHERE 付きの COUNT で確かめてから読む（誤りの文・数は同じ）
+/// 表全体が上限を超えるとき・列を読まないとき（行数だけが答え）は、今までと同じく WHERE 付きの COUNT で確かめてから読む（誤りの文・数は同じ）。
+/// 版 3.152.0: `mem`（列の写しの頼み。検索・フィルタ・計算列・明細を使わない問いだけが渡す）があり、写しを使える大きさの表なら、ファイルを読まずに
+/// 窓のメモリの写し（colcache.rs）から作る（同じ行・同じ順。使えなければ以下の SQL の道）
 pub fn read_rows_capped(
     c: &rusqlite::Connection,
-    table: &str,
-    sel: &str,
-    wh: &str,
-    params: &[SqlValue],
+    q: &Select,
     cap: i64,
     too_many: impl Fn(i64) -> String,
+    mem: Option<&crate::colcache::Ask>,
 ) -> R<Vec<Vec<Own>>> {
+    let Select { table, sel, wh, params } = *q;
     let count_only = sel.is_empty();
-    let whole = |c: &rusqlite::Connection| -> R<i64> {
-        c.query_row(&format!("SELECT COUNT(*) FROM {}", qi(table)), [], |r| r.get(0)).map_err(|e| down(sql_err(e)))
+    let whole_n: Option<i64> = if count_only {
+        None
+    } else {
+        Some(c.query_row(&format!("SELECT COUNT(*) FROM {}", qi(table)), [], |r| r.get(0)).map_err(|e| down(sql_err(e)))?)
     };
-    if count_only || whole(c)? > cap {
+    if let (Some(ask), Some(whole)) = (mem, whole_n) {
+        if let Some(rows) = crate::colcache::rows(c, ask, whole) {
+            // 写しは先絞りまで済んだ行（SQL の道の WHERE 付きの COUNT と同じ数）
+            if rows.len() as i64 > cap {
+                return invalid(too_many(rows.len() as i64));
+            }
+            return Ok(rows);
+        }
+    }
+    if whole_n.is_none_or(|w| w > cap) {
         let total: i64 = c
             .query_row(&format!("SELECT COUNT(*) FROM {}{wh}", qi(table)), rusqlite::params_from_iter(params.iter()), |r| r.get(0))
             .map_err(|e| down(sql_err(e)))?;
@@ -980,6 +1001,11 @@ pub fn read_rows_capped(
     })
 }
 
+/// 期間の先絞りの範囲（稼働の operation.rs も使う）
+pub(crate) fn period_bounds_pub(span: Option<&(String, String)>) -> Option<(String, String)> {
+    period_bounds(span)
+}
+
 /// 期間の先絞り（稼働の operation.rs も使う）
 pub(crate) fn period_prefilter_pub(col: &str, span: Option<&(String, String)>) -> Option<(String, Vec<SqlValue>)> {
     period_prefilter(col, span)
@@ -1000,17 +1026,23 @@ pub(crate) fn commas_pub(n: i64) -> String {
     commas(n)
 }
 
-/// 期間の先絞り
-fn period_prefilter(col: &str, span: Option<&(String, String)>) -> Option<(String, Vec<SqlValue>)> {
+/// 期間の先絞りの範囲（前後 PRE_MARGIN 日の余白つき。SQL の先絞りとメモリの写しの絞り〈colcache.rs〉が同じ範囲を使う）
+pub(crate) fn period_bounds(span: Option<&(String, String)>) -> Option<(String, String)> {
     let (lo, hi) = span?;
     let at = |x: &str, k: i64| NaiveDate::parse_from_str(x, "%Y-%m-%d").map(|d| ymd(d + Days::days(k))).unwrap_or_default();
+    Some((at(lo, -PRE_MARGIN), at(hi, PRE_MARGIN)))
+}
+
+/// 期間の先絞り
+fn period_prefilter(col: &str, span: Option<&(String, String)>) -> Option<(String, Vec<SqlValue>)> {
+    let (lo, hi) = period_bounds(span)?;
     let t = format!("CAST({} AS TEXT)", qi(col));
     Some((
         format!(
             "({q} IS NULL OR NOT ({t} GLOB '{PRE_GLOB}') OR (substr({t}, 1, 4) || '-' || substr({t}, 6, 2) || '-' || substr({t}, 9, 2)) BETWEEN ? AND ?)",
             q = qi(col)
         ),
-        vec![SqlValue::Text(at(lo, -PRE_MARGIN)), SqlValue::Text(at(hi, PRE_MARGIN))],
+        vec![SqlValue::Text(lo), SqlValue::Text(hi)],
     ))
 }
 
@@ -1404,6 +1436,7 @@ fn open_part(
         .collect();
     let (mut where_parts, mut params) =
         lotlist::search_filter_where(&c, &t, &raw_cs, a.search, a.filters, a.today, &exprs).map_err(down)?;
+    let plain = where_parts.is_empty(); // 検索・フィルタが無い（あとから足す期間の先絞りだけ）。列の写しを使える条件の 1 つ（版 3.152.0）
     let pcol = period.map(|p| if p.column == "@workday" { start.clone() } else { p.column.clone() }).unwrap_or_default();
     if !pcol.is_empty() && raw_cs.contains(&pcol) {
         if let Some((w, wp)) = period_prefilter(&pcol, span) {
@@ -1508,7 +1541,17 @@ fn open_part(
         .map(|x| if x == DRILL_ROWID { rid_name.unwrap_or("rowid").to_string() } else { exprs.get(x).cloned().unwrap_or_else(|| qi(x)) })
         .collect::<Vec<_>>()
         .join(", ");
-    let data = read_rows_capped(&c, &t, &sel, &wh, &params, MAX_ROWS, too_many_text)?;
+    // 列の写し（colcache.rs）を使える問い: 検索・フィルタ・計算列・明細が無い（使う列がどれも元の列）。先絞りの範囲は SQL の先絞りと同じ（period_bounds）
+    let period_ask = (!pcol.is_empty() && raw_cs.contains(&pcol)).then(|| period_bounds(span)).flatten();
+    let cols: Vec<Option<String>> = need.iter().map(|x| Some(x.clone())).collect();
+    let usable = plain && a.drill.is_none() && !need.is_empty() && !need.iter().any(|x| x == DRILL_ROWID || exprs.contains_key(x));
+    let ask = usable.then(|| crate::colcache::Ask {
+        path: &part.path,
+        table: &t,
+        cols: &cols,
+        period: period_ask.as_ref().map(|(lo, hi)| (pcol.as_str(), lo.as_str(), hi.as_str())),
+    });
+    let data = read_rows_capped(&c, &Select { table: &t, sel: &sel, wh: &wh, params: &params }, MAX_ROWS, too_many_text, ask.as_ref())?;
     Ok(State {
         name: part.name.clone(),
         table: t,

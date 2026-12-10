@@ -32,10 +32,11 @@ WORK_COLUMNS = ["ロット番号", "BOX実績_作業開始_日付", "作業日",
                 "合金", "調質", "備考", "BOX実績_作業終了_日付"]
 
 
-def make_work(path, equipment, n=400, seed=11):
+def make_work(path, equipment, n=400, seed=11, days=120):
     """作業実績の試験用データ（設備ごとの実績 SQLite。表「実績」）。本物の列は分からないので、画面を確かめるための作り物。
     BOX実績_作業開始_日付 は作業開始の日時（Access の日時の書き方: 2026/10/01 8:15:00）。4 回に 1 回ほどの作業は幅・丈で分割して、
-    同じ作業開始の行が 2〜4 行（別のロット番号）になる（作業実績の「作業でまとめる」で 1 作業と数える）。"""
+    同じ作業開始の行が 2〜4 行（別のロット番号）になる（作業実績の「作業でまとめる」で 1 作業と数える）。
+    days は作業開始を散らす日数（既定 120 日。撮影・焼いた表の形）。測りでは、1 台 6 万行を 3 年（days=1095。1 日 約 55 行）に散らす"""
     r = random.Random(f"{seed}-{equipment}")
     c = sqlite3.connect(path)
     c.execute("DROP TABLE IF EXISTS 実績")
@@ -46,7 +47,7 @@ def make_work(path, equipment, n=400, seed=11):
         t = datetime(d.year, d.month, d.day) + timedelta(minutes=start + round(12 + weight / 70 * (1 + 1 / th)))
         return f"{t:%Y/%m/%d} {t.hour}:{t.minute:02d}:00"
     while len(rows) < n:
-        d = TODAY - timedelta(days=r.randint(0, 120))
+        d = TODAY - timedelta(days=r.randint(0, days))
         start = r.randint(0, 24 * 60 - 1)
         t0, t1 = f"{start // 60:02d}:{start % 60:02d}", f"{(start + 40) // 60 % 24:02d}:{(start + 40) % 60:02d}"
         stamp = f"{d:%Y/%m/%d} {start // 60}:{start % 60:02d}:00"
