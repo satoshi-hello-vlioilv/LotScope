@@ -33,6 +33,14 @@ const REPT_MAX: usize = 10_000;
 const DOT_REPEAT_MAX: usize = 2;
 /// 入れ子の深さの上限（かっこを何百重にもした式・変換表が自分を引く式で止まらない）
 const MAX_DEPTH: u32 = 200;
+/// conv が conv を引く入れ子の深さの上限。表を順に引く使い方は 3〜4 段なので、8 段あれば足りる。
+/// 自分や互いを引き続ける式（共有の変換表を書ける人が置ける）が、窓の積みを使い切って終わらせるのを止める（版 3.152.1）
+const MAX_CONV_NEST: u32 = 8;
+/// 1 回の計算（1 行・1 つの式）で conv を引ける回数の上限。自分を 2 回ずつ引く式は 2 の累乗回に増えて終わらない（版 3.152.1）
+const MAX_CONV_CALLS: u32 = 10_000;
+/// 評価の入れ子の深さの上限（conv の入れ子を含む合計）。「+」を 400 個つなぐ式までは今までどおり。
+/// 2 MiB の積みでも収まる深さにしてある（式を書ける全員が、窓を落とせないように）
+const MAX_EVAL_DEPTH: u32 = 400;
 /// 計算列の数の上限（前の版と同じ値）
 pub const MAX_CALC: usize = 40;
 /// 設備ごとの式を持てる設備の数（前の版と同じ値）
@@ -1454,6 +1462,12 @@ fn arity(name: &str) -> Option<(usize, usize)> {
 pub struct Env<'a> {
     pub tables: &'a Tables,
     depth: Cell<u32>,
+    /// いま引いている conv の入れ子の深さ
+    conv_nest: Cell<u32>,
+    /// この計算で、まだ引ける conv の回数
+    conv_left: Cell<u32>,
+    /// いまの評価の入れ子の深さ
+    eval_depth: Cell<u32>,
 }
 
 fn num_or0(v: &V) -> f64 {
@@ -1902,7 +1916,7 @@ struct ConvTable {
 }
 
 /// 変換表の並び（名前 → 表）。式の conv('表の名前', 値…) が引く
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Tables(HashMap<String, Arc<ConvTable>>);
 
 fn json_text(v: &Value) -> Vec<u16> {
@@ -2049,6 +2063,19 @@ fn conv_give(o: &Out, vals: &HashMap<&str, V>, env: &Env) -> R<V> {
 }
 
 fn f_conv(a: &[V], env: &Env) -> R<V> {
+    // 入れ子が深すぎる・回数が多すぎる引きは、行ごとの失敗と同じ「空」にする（画面は呼び出しが深すぎて空になる）
+    let (nest, left) = (env.conv_nest.get(), env.conv_left.get());
+    if nest >= MAX_CONV_NEST || left == 0 {
+        return Ok(V::Null);
+    }
+    env.conv_left.set(left - 1);
+    env.conv_nest.set(nest + 1);
+    let v = conv_lookup(a, env);
+    env.conv_nest.set(nest);
+    v
+}
+
+fn conv_lookup(a: &[V], env: &Env) -> R<V> {
     let Some(tb) = env.tables.get(&lossy(&text_of(&a[0]))).cloned() else { return Ok(V::Null) };
     let vals: HashMap<&str, V> =
         tb.inputs.iter().enumerate().map(|(i, (n, _))| (n.as_str(), a.get(i + 1).cloned().unwrap_or(V::Null))).collect();
@@ -2090,7 +2117,20 @@ fn cmp_op(op: &str, a: &V, b: &V) -> bool {
     }
 }
 
+/// 評価の入れ子の深さを数える（conv の入れ子も合わせて）。式は 2000 字まで書け、「+1」を 990 回ほどつなぐと 990 段になり、
+/// 変換表が別の表を引くと段が重なる。上限を超えたら、その行は「空」（窓の積みを使い切って終わらせない。版 3.152.1）
 fn eval(n: &Node, row: &dyn Fn(&str) -> V, env: &Env) -> R<V> {
+    let d = env.eval_depth.get();
+    if d >= MAX_EVAL_DEPTH {
+        return Err(FormulaError::new("式の入れ子が深すぎます"));
+    }
+    env.eval_depth.set(d + 1);
+    let v = eval_node(n, row, env);
+    env.eval_depth.set(d);
+    v
+}
+
+fn eval_node(n: &Node, row: &dyn Fn(&str) -> V, env: &Env) -> R<V> {
     Ok(match n {
         Node::Num(v) => V::Num(*v),
         Node::Str(v) => V::Str(v.clone()),
@@ -2178,7 +2218,10 @@ impl Formula {
     }
     /// 1 行ぶんの答え（lookup は 列名 → 値。無ければ Null）。行ごとの失敗はその行だけ Null
     pub fn run(&self, lookup: &dyn Fn(&str) -> V, tables: &Tables) -> V {
-        self.run_in(lookup, &Env { tables, depth: Cell::new(0) })
+        self.run_in(
+            lookup,
+            &Env { tables, depth: Cell::new(0), conv_nest: Cell::new(0), conv_left: Cell::new(MAX_CONV_CALLS), eval_depth: Cell::new(0) },
+        )
     }
     fn run_in(&self, lookup: &dyn Fn(&str) -> V, env: &Env) -> V {
         let d = env.depth.get();

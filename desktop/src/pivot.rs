@@ -794,20 +794,49 @@ impl<'a> Keyer<'a> {
             return (num_text(st), vec![n(0), n(st)], format!("{}〜{}", num_text(st), num_text(st + w.f())));
         }
         let Some(stamp) = pyfmt::to_datetime(&v.py(), &Py::None) else { return (String::new(), vec![n(1), s("")], BLANK.into()) };
-        let d = NaiveDate::parse_from_str(&stamp[..10], "%Y-%m-%d").ok();
-        match part {
-            "year" => (stamp[..4].into(), vec![n(0), s(&stamp[..4])], format!("{}年", &stamp[..4])),
-            "ym" => (stamp[..7].into(), vec![n(0), s(&stamp[..7])], format!("{}/{}", &stamp[..4], &stamp[5..7])),
-            "date" => (stamp[..10].into(), vec![n(0), s(&stamp[..10])], day_label(&stamp[..10])),
-            "month" => (stamp[5..7].into(), vec![n(0), s(&stamp[5..7])], format!("{}月", stamp[5..7].parse::<u32>().unwrap_or(0))),
-            "weekday" => {
-                let w = d.map(|d| d.weekday().num_days_from_monday()).unwrap_or(0);
-                (w.to_string(), vec![n(0), n(w)], WD[w as usize].into())
-            }
-            "hour" if stamp.len() < 13 => (String::new(), vec![n(1), s("")], "時刻なし".into()),
-            "hour" => (stamp[11..13].into(), vec![n(0), s(&stamp[11..13])], format!("{}時", stamp[11..13].parse::<u32>().unwrap_or(0))),
-            _ => (String::new(), vec![n(1), s("")], BLANK.into()),
+        stamp_key(part, &stamp)
+    }
+}
+
+/// 時刻の文字（`2024-01-01 12:34:56` の形）→ 軸の（印・並び・表の字）。
+/// 切り出しは字の単位（Python の切り出しと同じ）。時刻の桁に全角の数字が入る値（`20240101１２３４５６` など。
+/// isdigit は全角も数字と読む）でも、バイトの境目で割って窓が終わらない（版 3.152.1）
+fn stamp_key(part: &str, stamp: &str) -> KeyOut {
+    let cs: Vec<char> = stamp.chars().collect();
+    let cut = |a: usize, b: usize| -> String { cs.get(a..b).map(|x| x.iter().collect()).unwrap_or_default() };
+    let d = NaiveDate::parse_from_str(&cut(0, 10), "%Y-%m-%d").ok();
+    match part {
+        "year" => (cut(0, 4), vec![n(0), s(cut(0, 4))], format!("{}年", cut(0, 4))),
+        "ym" => (cut(0, 7), vec![n(0), s(cut(0, 7))], format!("{}/{}", cut(0, 4), cut(5, 7))),
+        "date" => (cut(0, 10), vec![n(0), s(cut(0, 10))], day_label(&cut(0, 10))),
+        "month" => (cut(5, 7), vec![n(0), s(cut(5, 7))], format!("{}月", cut(5, 7).parse::<u32>().unwrap_or(0))),
+        "weekday" => {
+            let w = d.map(|d| d.weekday().num_days_from_monday()).unwrap_or(0);
+            (w.to_string(), vec![n(0), n(w)], WD[w as usize].into())
         }
+        "hour" if cs.len() < 13 => (String::new(), vec![n(1), s("")], "時刻なし".into()),
+        "hour" => (cut(11, 13), vec![n(0), s(cut(11, 13))], format!("{}時", cut(11, 13).parse::<u32>().unwrap_or(0))),
+        _ => (String::new(), vec![n(1), s("")], BLANK.into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn full_width_digits_in_the_time_do_not_split_a_character() {
+        // 14 桁の値の時刻の桁が全角でも、to_datetime は `2024-01-01 １２:３４:５６` を返す。時の切り出しでバイトの境目を割らない
+        let stamp = pyfmt::to_datetime(&Py::Text("20240101１２３４５６"), &Py::None).expect("読めるはず");
+        assert!(!stamp.is_ascii(), "全角の桁が残る形のはず: {stamp}");
+        let (key, _, label) = stamp_key("hour", &stamp);
+        assert_eq!(key, "１２");
+        assert_eq!(label, "0時", "全角の数字は読めず 0 時（これまでの答え）");
+        // 半角の値は、これまでどおり
+        let (key, _, label) = stamp_key("hour", "2024-01-01 07:30:00");
+        assert_eq!((key.as_str(), label.as_str()), ("07", "7時"));
+        assert_eq!(stamp_key("hour", "2024-01-01").2, "時刻なし");
+        assert_eq!(stamp_key("date", "2024-01-01 07:30:00").0, "2024-01-01");
     }
 }
 

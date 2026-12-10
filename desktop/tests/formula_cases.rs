@@ -81,3 +81,75 @@ fn rust_gives_the_same_answer_as_the_screen() {
         bad.iter().take(10).cloned().collect::<Vec<_>>().join("\n")
     );
 }
+
+// ---- 変換表が自分を引き続ける式（版 3.152.1。セキュリティ確認で見つかった。共有の変換表を書ける人が、開いた窓を落とす・止められた）----
+
+fn tables_of(j: Value) -> Tables {
+    Tables::from_json(&j)
+}
+
+/// 別のスレッド（試験の既定と同じ 2 MiB の積み）で式を 1 回流し、制限時間までに戻るかを見る
+fn run_within(expr: &str, tables: Tables, x: f64, secs: u64) -> Option<V> {
+    let src = expr.to_string();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::Builder::new()
+        .stack_size(2 << 20)
+        .spawn(move || {
+            let f = Formula::compile(&src).expect("式が読めません");
+            let v = f.run(&|c: &str| if c == "x" { V::Num(x) } else { V::Null }, &tables);
+            let _ = tx.send(v);
+        })
+        .expect("スレッドを作れません");
+    rx.recv_timeout(std::time::Duration::from_secs(secs)).ok()
+}
+
+#[test]
+fn a_table_that_calls_itself_in_a_line_does_not_crash_the_window() {
+    // 自分を 1 回ずつ引く（+1 を足しながら深くなる）。以前は 2 MiB の積みを使い切って窓が終わった
+    let other = format!("=conv('A',[x]){}", "+1".repeat(300));
+    let t = tables_of(serde_json::json!({"A": {"inputs": [{"name": "x", "type": "num"}], "rows": [], "other": other}}));
+    assert!(run_within("conv('A',[x])", t, 1.0, 20).is_some(), "戻ってきません");
+}
+
+#[test]
+fn a_table_that_calls_itself_twice_ends_quickly() {
+    // 自分を 2 回ずつ引く。以前は 2 の 200 乗回の呼び出しで終わらなかった
+    let t = tables_of(
+        serde_json::json!({"A": {"inputs": [{"name": "x", "type": "num"}], "rows": [], "other": "=conv('A',[x])+conv('A',[x])"}}),
+    );
+    assert!(run_within("conv('A',[x])", t, 1.0, 20).is_some(), "20 秒で戻りません");
+}
+
+#[test]
+fn two_tables_that_call_each_other_end_quickly() {
+    let t = tables_of(serde_json::json!({
+        "A": {"inputs": [{"name": "x", "type": "num"}], "rows": [], "other": "=conv('B',[x])+conv('B',[x])"},
+        "B": {"inputs": [{"name": "x", "type": "num"}], "rows": [], "other": "=conv('A',[x])+conv('A',[x])"}
+    }));
+    assert!(run_within("conv('A',[x])", t, 1.0, 20).is_some(), "20 秒で戻りません");
+}
+
+#[test]
+fn ordinary_nesting_of_tables_keeps_its_answer() {
+    // 別の表を順に引く（A→B→C）と、数を 1 ずつ減らして自分を引く（5 回）は、これまでどおりの答え
+    let t = tables_of(serde_json::json!({
+        "A": {"inputs": [{"name": "x", "type": "num"}], "rows": [], "other": "=conv('B',[x])+1"},
+        "B": {"inputs": [{"name": "x", "type": "num"}], "rows": [], "other": "=conv('C',[x])+10"},
+        "C": {"inputs": [{"name": "x", "type": "num"}], "rows": [], "other": "=[x]*100"},
+        "N": {"inputs": [{"name": "x", "type": "num"}],
+              "rows": [{"when": {"x": [{"op": "eq", "v": ["0"]}]}, "out": "=0"}],
+              "other": "=conv('N',[x]-1)+1"}
+    }));
+    assert!(matches!(run_within("conv('A',[x])", t.clone(), 2.0, 20), Some(V::Num(n)) if n == 211.0));
+    assert!(matches!(run_within("conv('N',[x])", t, 5.0, 20), Some(V::Num(n)) if n == 5.0));
+}
+
+#[test]
+fn a_very_long_chain_of_terms_gives_empty_instead_of_crashing() {
+    // 式は 2000 字まで書ける。「+1」を 990 回ほどつなぐと 990 段になり、2 MiB の積みでは足りなかった
+    let e = format!("[x]{}", "+1".repeat(990));
+    assert!(matches!(run_within(&e, Tables::default(), 1.0, 20), Some(V::Null)), "深すぎる式は空になるはず");
+    // 400 段までは今までどおり計算できる
+    let e = format!("[x]{}", "+1".repeat(150));
+    assert!(matches!(run_within(&e, Tables::default(), 1.0, 20), Some(V::Num(n)) if n == 151.0));
+}
