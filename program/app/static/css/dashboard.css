@@ -907,22 +907,16 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .lg-n{font-size:11px;font-weight:800;fill:var(--surface);pointer-events:none}
 .lg-lot{cursor:pointer;transition:opacity .12s}
 .lg-svg:has(.lg-lot:hover) .lg-lot:not(:hover),.lg-svg.has-pick .lg-lot:not(.is-pick):not(:hover){opacity:.18}
-.lg-svg:has(.lg-lot:hover) .lg-n,.lg-svg.has-pick .lg-n{opacity:.25}
 .lg-lot:hover .lg-str,.lg-lot.is-pick .lg-str{stroke-width:2.4;stroke-opacity:1}
 .lg-svg.is-dense .lg-lot:not(:hover):not(.is-pick) .lg-bead{fill-opacity:.6}
-.lg-wrap.is-faint .lg-lot:not(:hover):not(.is-pick) .lg-str{stroke:var(--lg-gray);stroke-opacity:.3}
-.lg-wrap.is-tint .lg-lot:not(:hover):not(.is-pick) .lg-str{stroke-opacity:.3}
-.lg-wrap.is-nostr .lg-lot:not(:hover):not(.is-pick) .lg-str{display:none}
-.lg-wrap.is-faint .lg-k-str,.lg-wrap.is-tint .lg-k-str{opacity:.45}
+.lg-lot:not(:hover):not(.is-pick) .lg-str{stroke:var(--lg-gray);stroke-opacity:.3}
 .lg-n.is-out{color:var(--ink);fill:currentColor;font-weight:700}
-.lg-dur{font-size:11px;font-weight:700;color:var(--ink);fill:currentColor;paint-order:stroke;stroke:var(--surface);stroke-width:3px;pointer-events:none}
-.lg-dur.is-wait{font-weight:400;color:var(--muted)}
 .lg-pick{display:inline-flex;align-items:center;gap:6px;height:20px;padding:0 4px 0 8px;border-radius:999px;border:1px solid var(--lc);color:var(--ink);font-variant-numeric:tabular-nums}
 .lg-pick i{width:10px;height:10px;border-radius:2px;background:var(--lc)}
 .lg-pick button{border:0;background:none;color:var(--muted);font:inherit;font-size:13px;cursor:pointer;padding:0 4px}
 .lg-hint,.lg-dense{color:var(--muted)}
 .lg-k-bead{background:var(--lg-gray)}
-.lg-k-str{background:linear-gradient(var(--lg-gray),var(--lg-gray)) center/100% 1.5px no-repeat;border:0}
+.lg-k-str{background:linear-gradient(var(--lg-gray),var(--lg-gray)) center/100% 1.5px no-repeat;border:0;opacity:.5}
 .lg-k-open{width:9px!important;height:9px!important;transform:rotate(45deg);border:2px solid var(--lg-gray);background:var(--surface)!important;box-sizing:border-box}
 
 .oa-wrap{display:flex;flex-direction:column;height:100%;min-height:0;gap:4px}

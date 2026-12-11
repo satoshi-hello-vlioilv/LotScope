@@ -34,7 +34,9 @@
   const OPS_VIS = [{ k: "gantt", n: "稼働（ガント）", tip: "選んだ設備の作業を 1 枚のガントチャートに並べ、設備ごとの稼働率（勤務時間に対する稼働の割合）を出します", icon: "M3 5h7M6 9h9M3 13h5M10 13h6M3 17h14" },
     { k: "abc", n: "ABC 分析", tip: "設備ごとに、品種を量の大きい順に並べて A・B・C に分け、作業時間から換算係数を出します", icon: "M3 17h14M4 15V4M8 15V8M12 15v-4M16 15v-2M4 5c3-1 8 0 12 6" },
     // ロットの流れ（版 3.153.0。利用者の要望 2026-12-11）: キーの列（ロット番号・鋳造番号 など）の組で 1 ロットを見分け、通った工程を時刻の順に並べる
-    { k: "lotgantt", n: "ロットの流れ", tip: "キーの列（ロット番号・鋳造番号 など。組み合わせも）で 1 ロットを見分け、ロットごとに、いつ・どの工程（設備）を・どの順に・どのくらいの時間で通ったかを棒で並べます。工程の間の待ちとリードタイムも出します", icon: "M3 5h4M9 5h3M5 10h5M12 10h3M7 15h3M13 15h4M7 5v5M12 10v5" }];
+    { k: "lotgantt", n: "ロットの流れ",
+      tip: "キーの列（ロット番号・鋳造番号 など。組み合わせも）で 1 ロットを見分け、縦は工程・横は時刻で、ロットが各工程で作業した時間を棒に、待ちを糸にしてつなぎます",
+      icon: "M3 5h4M9 5h3M5 10h5M12 10h3M7 15h3M13 15h4M7 5v5M12 10v5" }];
   const OPS_KINDS = ["gantt", "abc", "lotgantt"];
   const isOps = (x) => !!x && OPS_KINDS.includes(x.visual);
   // ABC 分析の表示項目（版 3.48.0。サーバーの dashboard.ABC_ITEMS と同じ鍵）。チェックを外すと出さない（ops.hide）
@@ -701,9 +703,12 @@
       const ql = q.trim().toLowerCase();
       const list = fields.fields.filter((f) => !f.error && (lot ? keyable(f) : pickable(f)) && (!ql || f.column.toLowerCase().includes(ql)));
       return `<div class="fx-head is-none">${C.fx.MARK}<button type="button" class="fx-add" data-de-calcnew title="式から列を作り、このパネルで使います（色・品種・作業開始に使えます。一覧の列にはなりません）">＋ このパネルだけの列</button></div>`
-        + `<p class="de-ophint">${gantt ? "［色］を押すと、その列の値ごとに棒の色を分けます（計算列も使えます）" : lot ? "［キー］を押した列の値で 1 ロットを見分けます。2 つ以上押すと、その組み合わせ（鋳造番号 × ロット番号 など。押した順）で見分けます。押さなければロット番号の列" : "［品種］を押すと、その列の値ごとに ABC に分けます。2 つ以上押すと、その組み合わせ（合金 × 調質 など）で分けます"}</p>`
+        + `<p class="de-ophint">${gantt ? "［色］を押すと、その列の値ごとに棒の色を分けます（計算列も使えます）"
+          : lot ? "［キー］を押した列の値で 1 ロットを見分けます。2 つ以上押すと、その組み合わせ（鋳造番号 × ロット番号 など。押した順）で見分けます。押さなければロット番号の列"
+            : "［品種］を押すと、その列の値ごとに ABC に分けます。2 つ以上押すと、その組み合わせ（合金 × 調質 など）で分けます"}</p>`
         + list.map((f) => `<div class="pv-f${on(f.column) ? " is-used" : ""}${f.calc ? " is-calc" : ""}"><span><b>${esc(f.column)}${calcMark(f)}</b><small>${f.many ? "1,000 種類以上" : (f.blankOnly ? "空欄だけ" : `${f.numeric ? "数 · " : ""}${f.kinds} 種類`)}</small></span><i></i><i></i>`
-          + `<button type="button" class="pv-r r-rows${on(f.column) ? " on" : ""}" ${lot ? "data-de-okeyp" : "data-de-opick"}="${esc(f.column)}" aria-pressed="${on(f.column)}">${word}</button></div>`).join("")
+          + `<button type="button" class="pv-r r-rows${on(f.column) ? " on" : ""}" ${lot ? "data-de-okeyp" : "data-de-opick"}="${esc(f.column)}"`
+          + ` aria-pressed="${on(f.column)}">${word}</button></div>`).join("")
         // このパネルで作った計算列のうち、色・品種に選べない物（日付・時刻の列など。作業開始・作業終了に使う）も、直せるように並べる（版 3.73.0）
         + fields.fields.filter((f) => f.calc && !f.error && !(lot ? keyable(f) : pickable(f)) && ((t.calc && t.calc.own) || []).includes(f.column) && (!ql || f.column.toLowerCase().includes(ql)))
           .map((f) => `<div class="pv-f is-calc" title="${esc(ctx.formulas[f.column] || "")}"><span><b>${esc(f.column)}${calcMark(f)}</b><small>${f.date ? "日付 · " : ""}作業開始・作業終了などに使えます</small></span><i></i><i></i><i></i></div>`).join("");
@@ -816,24 +821,46 @@
   }
   /** ロットの流れの数え方（版 3.153.0）: キー（何で 1 ロットを見分けるか）→ 作業の区間 → 出すロット → 並び → 横の軸 → 色・棒の字。
       キーは品種と同じ札の並び（押した順・← で前へ・× で外す・選ぶ欄で足す）。選ばなければロット番号の列（答えの keys で何を使ったか出す） */
+  const LOT_PICK = [["", "期間に動いた", "期間に作業が 1 つでもあったロット"],
+    ["first", "期間に始まった", "最初の工程の作業開始が期間にあるロット（投入した順に流れを追う）"],
+    ["last", "期間に終わった", "最後の工程の作業開始が期間にあるロット（仕上がった物の流れを振り返る）"]];
+  const LOT_ORDER = [["", "始まった順", "最初の作業開始の早い順に出す"],
+    ["lead", "LT の長い順", "リードタイム（最初の作業開始〜最後の作業終了）の長いロットから出す。遅れたロットを先に"],
+    ["key", "キーの順", "キーの値の順（数の所は数として）に出す"]];
+  const LOT_AXIS = [["", "時刻", "日時で並べる（いつ通ったか）"], ["elapsed", "経過時間", "ロットごとに最初の作業開始を 0 にそろえる（リードタイムと工程の時間を比べる）"]];
+  const LOT_HINT = "縦は工程（上から流れの順）、横は時刻。棒は工程でそのロットを作業した時間、糸は次の工程までの待ち。"
+    + "棒を押すと、同じロットの棒が他の工程でも浮かびます。ロットの作業は期間の前後 62 日まで読み、期間の外の工程も棒にします（流れを途中で切りません）。"
+    + "リードタイム ＝ 最初の作業開始〜最後の作業終了、待ち ＝ リードタイム − 工程の時間。";
+  /** 組む所の 1 行（名・中身・後ろの一言） */
+  const deRow = (label, body, { tip = "", hint = "" } = {}) => `<div class="de-row"><label class="de-l"${tip ? ` title="${tip}"` : ""}>${label}</label>${body}`
+    + `${hint ? `<small class="de-hint">${hint}</small>` : ""}</div>`;
   function lotOpsHtml(o, fs, few, endSel, opt, a) {
     const keys = keysOf(p), rest = fs.filter((f) => keyable(f) && !keys.includes(f.column)).map((f) => f.column);
-    const chips = keys.map((c, i) => `<span class="pv-chip r de-clsc"><b>${esc(c)}</b>${i ? `<button type="button" data-de-keyl="${i}" aria-label="「${esc(c)}」を前へ" title="前へ（組み合わせの順。最初の列でロットをまとめて見せます）">←</button>` : ""}`
+    const chips = keys.map((c, i) => `<span class="pv-chip r de-clsc"><b>${esc(c)}</b>`
+      + `${i ? `<button type="button" data-de-keyl="${i}" aria-label="「${esc(c)}」を前へ" title="前へ（組み合わせの順。最初の列でロットをまとめて見せます）">←</button>` : ""}`
       + `<button type="button" data-de-keyx="${i}" aria-label="「${esc(c)}」を外す">×</button></span>${i < keys.length - 1 ? '<span class="de-clsx">×</span>' : ""}`).join("");
-    const auto = !keys.length ? `<span class="pv-chip r de-clsc is-auto" title="キーを選ばないときは、設備ごとのロット番号の列で見分けます"><b>${esc((a && (a.keys || [])[0]) || "ロット番号")}</b><small>自動</small></span>` : "";
-    const add = keys.length < MAX_KEYS && rest.length ? `<select data-de-okey aria-label="${keys.length ? "組み合わせるキーの列を足す" : "キーの列"}"><option value="">${keys.length ? "＋ 組み合わせる列" : "＋ キーの列を選ぶ"}</option>${rest.map((c) => opt(c, c, "")).join("")}</select>` : "";
+    const auto = keys.length ? "" : '<span class="pv-chip r de-clsc is-auto" title="キーを選ばないときは、設備ごとのロット番号の列で見分けます">'
+      + `<b>${esc((a && (a.keys || [])[0]) || "ロット番号")}</b><small>自動</small></span>`;
+    const add = keys.length < MAX_KEYS && rest.length
+      ? `<select data-de-okey aria-label="${keys.length ? "組み合わせるキーの列を足す" : "キーの列"}">`
+        + `<option value="">${keys.length ? "＋ 組み合わせる列" : "＋ キーの列を選ぶ"}</option>${rest.map((c) => opt(c, c, "")).join("")}</select>`
+      : "";
+    const many = keys.length > 1;
+    const colors = (many ? opt("", `${keys[0]}ごと（最初のキー）`, o.color) + opt("@lot", "ロットごと", o.color) : opt("", "ロットごと", o.color))
+      + opt("@step", "工程ごと", o.color) + few.filter((c) => !keys.includes(c)).map((c) => opt(c, c, o.color)).join("");
+    const labels = opt("", keys.length ? `${keys[keys.length - 1]}（キーの最後の列）` : "ロット番号", o.label)
+      + fs.filter((f) => !f.numeric && !keys.includes(f.column)).map((f) => opt(f.column, f.column, o.label)).join("");
+    const lead = "ロットの最初の棒の左に出す字";
     return `<div class="de-ops">`
       + `<div class="de-row de-clsrow"><label class="de-l">キー</label><span class="de-clss">${auto}${chips}${add}</span>`
-      + `<small class="de-hint">${keys.length > 1 ? `${keys.length} つの列の値の組で 1 ロット（最初の列でまとめて見せます）` : "1 ロットを見分ける列（2 つ以上選ぶと組み合わせ。計算列も使えます）"}</small></div>`
+      + `<small class="de-hint">${many ? `${keys.length} つの列の値の組で 1 ロット（最初の列でまとめて見せます）` : "1 ロットを見分ける列（2 つ以上選ぶと組み合わせ。計算列も使えます）"}</small></div>`
       + endSel
-      + `<div class="de-row"><label class="de-l" title="どのロットを出すか">対象</label>${segs("opick", [["", "期間に動いた", "期間に作業が 1 つでもあったロット"], ["first", "期間に始まった", "最初の工程の作業開始が期間にあるロット（投入した順に流れを追う）"], ["last", "期間に終わった", "最後の工程の作業開始が期間にあるロット（仕上がった物の流れを振り返る）"]], o.pick || "", "どのロットを出すか")}</div>`
-      + `<div class="de-row"><label class="de-l" title="ロットが多くて全部を出せないとき、どのロットから出すか">出す順</label>${segs("oorder", [["", "始まった順", "最初の作業開始の早い順に出す"], ["lead", "LT の長い順", "リードタイム（最初の作業開始〜最後の作業終了）の長いロットから出す。遅れたロットを先に"], ["key", "キーの順", "キーの値の順（数の所は数として）に出す"]], o.order || "", "ロットを出す順")}<small class="de-hint">多くて出し切れないとき</small></div>`
-      + `<div class="de-row"><label class="de-l">横の軸</label>${segs("oaxis", [["", "時刻", "日時で並べる（いつ通ったか）"], ["elapsed", "経過時間", "ロットごとに最初の作業開始を 0 にそろえる（リードタイムと工程の時間を比べる）"]], o.axis || "", "横の軸")}</div>`
-      + `<div class="de-row"><label class="de-l">色分け</label><select data-de-ocolor aria-label="ロットの色分け">${opt("", "ロットごと", o.color)}${keys.length > 1 ? opt("@key", `${keys[0]}ごと（最初のキー）`, o.color) : ""}${opt("@step", "工程ごと（糸は墨）", o.color)}${few.filter((c) => !keys.includes(c)).map((c) => opt(c, c, o.color)).join("")}</select>`
-      + `</div><div class="de-row"><label class="de-l" title="ロットの最初の棒の左に出す字">見出し</label><select data-de-olabel aria-label="ロットの最初の棒の左に出す字">${opt("", keys.length ? `${keys[keys.length - 1]}（キーの最後の列）` : "ロット番号", o.label)}${fs.filter((f) => !f.numeric && !keys.includes(f.column)).map((f) => opt(f.column, f.column, o.label)).join("")}</select></div>`
-      + `<p class="de-ophint">縦は工程（上から流れの順）、横は時刻。棒は工程でそのロットを作業した時間、糸は次の工程までの待ち。`
-      + `棒を押すと、同じロットの棒が他の工程でも浮かびます。ロットの作業は期間の前後 62 日まで読み、期間の外の工程も棒にします（流れを途中で切りません）。`
-      + `リードタイム ＝ 最初の作業開始〜最後の作業終了、待ち ＝ リードタイム − 工程の時間。</p></div>`;
+      + deRow("対象", segs("opick", LOT_PICK, o.pick || "", "どのロットを出すか"), { tip: "どのロットを出すか" })
+      + deRow("出す順", segs("oorder", LOT_ORDER, o.order || "", "ロットを出す順"), { tip: "ロットが多くて全部を出せないとき、どのロットから出すか", hint: "多くて出し切れないとき" })
+      + deRow("横の軸", segs("oaxis", LOT_AXIS, o.axis || "", "横の軸"))
+      + deRow("色分け", `<select data-de-ocolor aria-label="ロットの色分け">${colors}</select>`)
+      + deRow("見出し", `<select data-de-olabel aria-label="${lead}">${labels}</select>`, { tip: lead })
+      + `<p class="de-ophint">${LOT_HINT}</p></div>`;
   }
   /** ABC の段（版 3.51.0。利用者の要望 2026-10-22: A・B・C の 3 つに限らない。2026-10-abcrank の 1 回目で決めた A）:
       分け方［線で分ける｜品種ごと］と段の数。線で分けるときは、線ごとの札（段の名前 ≦ 数 % ×）と「＋ 線」、最後に「残りが 段」。
@@ -1622,7 +1649,8 @@
       + `<button type="button" class="icon-btn" data-de-eomove="${i}" data-d="-1" aria-label="「${esc(n)}」を上へ（1 つ前）"${i ? "" : " disabled"}>↑</button><button type="button" class="icon-btn" data-de-eomove="${i}" data-d="1" aria-label="「${esc(n)}」を下へ（1 つ後ろ）"${i < keys.length - 1 ? "" : " disabled"}>↓</button></li>`).join("")}</ol>`
       : '<small class="de-hint">設備を数えています…</small>'}</div>` : "";
     return `<div class="de-row"><span class="de-l">並び</span>${segs("eord", [["", "決まった順", "作業実績の設備の並び（マスタ管理で決めた順）・データ元は名前の順"], ["hand", "手で並べる", "設備の順を ⋮⋮ を引くか ↑↓ で決めます（表・グラフ・系列・ガントの行・ABC の設備）"]], hand ? "hand" : "", "設備の並び")}`
-      + `<small class="de-hint">${isOps(p) ? (p.visual === "gantt" ? "ガントの行の順" : p.visual === "lotgantt" ? "工程の段の順（決まった順は流れの順）" : "設備の札の順") : hand ? "値の大きい順にしていれば、そちらが先です" : "設備の段・系列の順"}</small></div>${chips}`;
+      + `<small class="de-hint">${isOps(p) ? { gantt: "ガントの行の順", lotgantt: "工程の段の順（決まった順は流れの順）" }[p.visual] || "設備の札の順"
+        : hand ? "値の大きい順にしていれば、そちらが先です" : "設備の段・系列の順"}</small></div>${chips}`;
   }
   // 設備の出し方（版 3.40.0。利用者の要望 1: まとめないのに勝手に合算された）。絵つきの札で、出し方の違いを見て選ぶ
   // 言葉は形と合わせる（「重ねる」は積み上げの棒に見えて食い違った: 2026-10-dashlink の 2 回目の採点）

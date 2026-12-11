@@ -1,14 +1,16 @@
 // 評価関数（開発用。版 3.153.0。利用者の要望 2026-12-11）: ダッシュボードの「ロットの流れ」（lotgantt）。キーの列の組（鋳造番号 × ロット番号）で
-// 1 ロットを見分け、縦は工程（設備のレーン）・横は時刻で、ロットを工程ごとの作業の玉と待ちの糸でつないだ数珠に描く。
+// 1 ロットを見分け、縦は工程（設備のレーン）・横は時刻で、ロットを工程ごとの作業の棒と待ちの糸でつないだ数珠に描く。
 //   node program/tools/ui-eval-lotflow.mjs [1728x1152,1536x864,1280x720]
 // 場面は工程を流れるロットを足した形（この本が TPA_UI_FLOW=1 を付けて開発用サーバーを起こす。tests/ui_window_scene.py の add_work_flow）。
 // 1. 見分け: 答えのロットのキーは「鋳造番号／ロット番号」の組で、同じロット番号（R1 など）が鋳造ごとに別のロットになる。描いたロットの数珠の数 ＝ 答えの
 //    ロットの数（出し切れないときは「ほか n ロット」と足して答えの数）
-// 2. 縦は工程: レーンの名前が答えの流れの順（route）で、最初の工程が上・最後の工程が下。どのロットも、玉は通った工程のレーンの中に入る
-// 3. 数珠: ロットごとに、玉の数 ＝ 工程の数（終了の記録の無い工程は ◇）・糸の数 ＝ 作業終了が分かる前の工程から次の工程への数
-// 4. 収まる: 3 つの大きさで、どちらのパネル（時刻の軸・経過時間の軸）も図がパネルの中に収まり、玉・糸・レーンの名前がはみ出さない
-// 5. 選ぶ: ロットの棒を押すと選んだままになり、同じロットの棒がどの工程でも濃いまま（ほかは薄くなる）・下の段にそのロットのキーの組・リードタイム。× で外れる
-// 6. 色分け: 組む所の色分けで「工程ごと」にすると玉はレーンの色、「鋳造番号ごと」にすると同じ鋳造のロットは同じ色・違う鋳造は違う色
+// 2. 縦は工程: レーンの名前が答えの流れの順（route）で、最初の工程が上・最後の工程が下。どのロットも、棒は通った工程のレーンの中に入る
+// 3. 数珠: ロットごとに、棒の数 ＝ 工程の数（終了の記録の無い工程は ◇）・糸の数 ＝ 作業終了が分かる前の工程から次の工程への数
+// 4. 収まる: 3 つの大きさで、どちらのパネル（時刻の軸・経過時間の軸）も図がパネルの中に収まり、棒・糸・レーンの名前がはみ出さない
+// 5. 選ぶ: ロットの棒を押すと選んだままになり、同じロットの棒がどの工程でも濃いまま（ほかは薄くなる。まとめた数 ×n も薄くしない）・下の段にそのロットの
+//    キーの組・リードタイム。ほかのロットの流れのパネル（経過時間の軸）でも同じロットが浮く。× で外れる
+// 6. 色分け: 既定（キーが 2 つ以上）は最初のキー（鋳造番号）ごとで、同じ鋳造のロットは同じ色・違う鋳造は違う色。「工程ごと」にすると棒はレーンの色、
+//    「ロットごと」にすると出す順で隣のロットは違う色
 // 7. 組む所: キーの札（鋳造番号・ロット番号）・対象・出す順・横の軸・色分け・見出しの行が 1 段に収まる（折り返さない）
 // 8. 頁の誤りが無い
 // 全部合えば終了コード 0
@@ -26,7 +28,7 @@ const P = (id) => `#dashGrid .db-p[data-id="${id}"]`;
 const answer = (p, id) => p.evaluate((k) => Dashboard._state().answers[k], id);
 const settle = async (p) => { await sleep(300); await waitDash(p); await sleep(600); };
 
-/** パネルの描いた形: レーン（名前・上下）・ロットごとの玉・糸・はみ出し */
+/** パネルの描いた形: レーン（名前・上下）・ロットごとの棒・糸・はみ出し */
 const drawn = (p, id) => p.$eval(P(id), (panel) => {
   const svg = panel.querySelector(".lg-svg");
   if (!svg) return null;
@@ -80,14 +82,15 @@ try {
         const known = l.steps.reduce((acc, s, k) => acc + (k > 0 && l.steps.slice(0, k).some((x) => x[1] || x[5] === "r") ? 1 : 0), 0);
         if (g.beads.length !== l.steps.length || g.strings !== known) countNg.push([g.key, g.beads.length, l.steps.length, g.strings, known]);
       });
-      check(`${tag} ${id} 2. 玉は通った工程のレーンの中`, !laneNg.length, laneNg.slice(0, 5));
-      check(`${tag} ${id} 3. 玉の数 ＝ 工程の数・糸の数 ＝ つなげる工程の数`, !countNg.length, countNg.slice(0, 5));
+      check(`${tag} ${id} 2. 棒は通った工程のレーンの中`, !laneNg.length, laneNg.slice(0, 5));
+      check(`${tag} ${id} 3. 棒の数 ＝ 工程の数・糸の数 ＝ つなげる工程の数`, !countNg.length, countNg.slice(0, 5));
       // 4. 収まる
       const beadOut = d.lots.flatMap((g) => g.beads.filter((b) => b.out).map(() => g.key));
-      check(`${tag} ${id} 4. 図・玉・レーンの名前がパネルの中`, !d.svgOut && !d.nameOut && !beadOut.length, [d.svgOut, d.nameOut, beadOut.slice(0, 3)]);
+      check(`${tag} ${id} 4. 図・棒・レーンの名前がパネルの中`, !d.svgOut && !d.nameOut && !beadOut.length, [d.svgOut, d.nameOut, beadOut.slice(0, 3)]);
     }
     // 5. 選ぶ
-    const first = await p.$eval(`${P("lot")} .lg-lot`, (g) => g.dataset.lgLot);
+    // 1 回の作業にまとめた棒（×n）を持つロットを押す（押したロットの ×n が薄くならないかも見る）
+    const first = await p.$eval(P("lot"), (x) => (x.querySelector(".lg-lot:has(.lg-n)") || x.querySelector(".lg-lot")).dataset.lgLot);
     await p.click(`${P("lot")} .lg-lot[data-lg-lot="${first}"] .lg-bead`); await sleep(400);
     const picked = await p.$eval(P("lot"), (x) => ({ has: !!x.querySelector(".lg-svg.has-pick"), pick: x.querySelector(".lg-lot.is-pick")?.dataset.lgLot, foot: x.querySelector(".lg-pick")?.textContent || "" }));
     const fl = a.lots.find((l) => l.key === first);
@@ -101,9 +104,13 @@ try {
     const lanesOf = new Set((fl ? fl.steps : []).map((s) => s[2])).size;
     check(`${tag} 5. 押したロットの棒は、通った工程（${lanesOf}）のどれでも濃く、ほかのロットは薄い`,
       lit.mine === (fl ? fl.steps.length : -1) && lanesOf > 1 && lit.mineOp > 0.9 && lit.otherOp < 0.5, [lit, lanesOf]);
+    const nOp = await p.$eval(P("lot"), (x) => [...x.querySelectorAll(".lg-lot.is-pick .lg-n")].map((t) => +getComputedStyle(t).opacity));
+    check(`${tag} 5. 押したロットのまとめた数（×n）は薄くしない`, nOp.length > 0 && Math.min(...nOp) > 0.99, nOp);
+    const other = await p.$eval(P("lotel"), (x) => ({ has: !!x.querySelector(".lg-svg.has-pick"), pick: x.querySelector(".lg-lot.is-pick")?.dataset.lgLot || "" }));
+    check(`${tag} 5. 押したロットは、ほかのロットの流れのパネル（経過時間の軸）でも浮く`, other.has && other.pick === first, [other, first]);
     check(`${tag} 5. 押したロットが選んだままになり、下の段にキーの組と LT`, picked.has && picked.pick === first && fl && fl.parts.every((x) => picked.foot.includes(x)) && /LT/.test(picked.foot), [picked, first]);
     await p.click(`${P("lot")} [data-lg-unpick]`); await sleep(400);
-    check(`${tag} 5. × で選んだロットが外れる`, await p.$eval(P("lot"), (x) => !x.querySelector(".lg-svg.has-pick") && !x.querySelector(".lg-pick")), "");
+    check(`${tag} 5. × で選んだロットが外れる（どのパネルでも）`, await p.$$eval(`${P("lot")}, ${P("lotel")}`, (xs) => xs.every((x) => !x.querySelector(".lg-svg.has-pick") && !x.querySelector(".lg-pick"))), "");
     // 6・7. 組む所
     await p.click("[data-db-editmode]"); await sleep(300);
     await p.click(`${P("lot")} [data-db-edit]`); await p.waitForSelector("#deFields .pv-f"); await settle(p);
@@ -121,13 +128,20 @@ try {
     let stepNg = 0;
     const ans2 = await answer(p, "lot");
     st.forEach((g) => { const l = ans2.lots.find((x) => x.key === g.key); l.steps.forEach((s, k) => { const c = g.beads[k].fill || g.beads[k].stroke, n = ans2.equips[s[2]].name; if (lanesColor.has(n) && lanesColor.get(n) !== c) stepNg++; lanesColor.set(n, c); }); });
-    check(`${tag} 6. 工程ごと: 同じレーンの玉は同じ色・レーンごとに違う色`, !stepNg && new Set(lanesColor.values()).size === lanesColor.size, [stepNg, [...lanesColor]]);
-    await p.selectOption("[data-de-ocolor]", "@key"); await settle(p);
+    check(`${tag} 6. 工程ごと: 同じレーンの棒は同じ色・レーンごとに違う色`, !stepNg && new Set(lanesColor.values()).size === lanesColor.size, [stepNg, [...lanesColor]]);
+    await p.selectOption("[data-de-ocolor]", ""); await settle(p);
     const gr = await colorOf(), castColor = new Map();
     let castNg = 0;
     gr.forEach((g) => { const cast = g.key.split("／")[0], c = g.beads.find((b) => b.fill)?.fill; if (!c) return; if (castColor.has(cast) && castColor.get(cast) !== c) castNg++; castColor.set(cast, c); });
     const casts = [...castColor.keys()], neighbours = casts.slice(1).filter((c, i) => castColor.get(c) === castColor.get(casts[i])).length;
-    check(`${tag} 6. 鋳造番号ごと: 同じ鋳造は同じ色・隣の鋳造は違う色`, !castNg && casts.length > 1 && !neighbours, [castNg, neighbours, casts.length]);
+    check(`${tag} 6. 既定（キーが 2 つ）は鋳造番号ごと: 同じ鋳造は同じ色・隣の鋳造は違う色`, !castNg && casts.length > 1 && !neighbours, [castNg, neighbours, casts.length]);
+    await p.selectOption("[data-de-ocolor]", "@lot"); await settle(p);
+    // 色は 8 色を回して使うので、鋳造ごとと色の数では比べられない。同じ鋳造のロットに違う色があることと、出す順で隣のロットが違う色であることを見る
+    const byLot = (await colorOf()).map((g) => [g.key.split("／")[0], g.beads.find((b) => b.fill)?.fill]).filter((x) => x[1]);
+    const lotNg = byLot.slice(1).filter((x, i) => x[1] === byLot[i][1]).length, castKinds = new Map();
+    byLot.forEach(([cast, c]) => castKinds.set(cast, (castKinds.get(cast) || new Set()).add(c)));
+    const split = [...castKinds.values()].filter((v) => v.size > 1).length;
+    check(`${tag} 6. ロットごと: 同じ鋳造のロットも色が分かれ、出す順で隣のロットは違う色`, split > 0 && !lotNg, [split, lotNg]);
     await p.click("[data-de-cancel]"); await sleep(300);
     await p.close();
   }

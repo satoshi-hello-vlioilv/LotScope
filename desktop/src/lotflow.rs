@@ -69,7 +69,7 @@ pub struct Opts<'a> {
     pub order: Order,
     /// 見出しの列（空なら画面がキーの最後の列の値を出す）
     pub label: &'a str,
-    /// 色分けの列（空なら画面の既定の色分け。@key・@step の描き方だけの選びは dashboard.rs が空にして渡す）
+    /// 色分けの列（空なら画面の既定の色分け。@lot・@step の描き方だけの選びは dashboard.rs が空にして渡す）
     pub color: &'a str,
     pub max: usize,
 }

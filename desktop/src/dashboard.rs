@@ -1865,7 +1865,7 @@ impl Ctx<'_> {
         let keys = names(o.get("keys"), crate::lotflow::MAX_KEYS);
         let (label, mut color) = (s_or(o.get("label")), s_or(o.get("color")));
         if color.starts_with('@') {
-            color.clear(); // @key（最初のキーごと）・@step（工程ごと）は描き方だけの選び。列は読まない
+            color.clear(); // @lot（ロットごと）・@step（工程ごと）は描き方だけの選び。列は読まない
         }
         let eorder = names(p.get("eorder"), MAX_EQUIPS);
         let opts = crate::lotflow::Opts {
