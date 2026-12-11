@@ -1066,18 +1066,28 @@ export const STATES = [
   }, "[data-next], [data-de-apply]"],
   // 版 3.153.0: ロットの流れのパネル（LOT_LAYOUT。場面 TPA_UI_FLOW=1）と、上のパネルを組む所で開いた所（キーの札・出すロット・並び・横の軸）
   ["dash-lotflow", async (p) => { await leaveDashEdit(p); await p.evaluate((l) => Dashboard._setLayout(l), LOT_LAYOUT); await sleep(500); await waitDash(p); await sleep(600); }, "[data-next], [data-db-editmode]"],
-  // 押したロット（上のパネルの、工程を最も多く通ったロットのうち真ん中の 1 本の最初の棒を押す。同じロットの棒が他の工程でも浮かぶ所）
+  // 押したロット（上のパネルの、工程を最も多く通ったロットのうち真ん中の 1 本の最初の棒を押す。同じロットの棒が他の工程でも浮かぶ所）。
+  // ロットの無い場面（TPA_UI_FLOW を付けずに状態をたどる CI の確かめなど）では押さず、そのまま撮る（json の状態と同じ）
   ["dash-lotflow-pick", async (p) => {
-    await p.evaluate(() => {
+    const got = await p.evaluate(() => {
       const lots = [...document.querySelectorAll('#dashGrid .db-p[data-id="lot"] .lg-lot')], n = (g) => g.querySelectorAll(".lg-bead").length;
       const most = Math.max(...lots.map(n)), full = lots.filter((g) => n(g) === most), g = full[full.length >> 1];
-      g.querySelector(".lg-bead").setAttribute("data-shot-pick", "");
+      const b = g && g.querySelector(".lg-bead");
+      if (b) b.setAttribute("data-shot-pick", "");
+      return !!b;
     });
+    if (!got) return;
     await p.click("[data-shot-pick]"); await sleep(600);
   }, "[data-next], [data-db-editmode]"],
   // まとめた棒（1 回の焼鈍炉に入った何ロット）を押した所: その作業の全ロットが浮き、下の段に 1 本ずつの札・下の工程表は押したロット（版 3.153.0。レビューの指摘）
+  // （まとめた棒の無い場面では押さず、そのまま撮る）
   ["dash-lotflow-batch", async (p) => {
-    await p.evaluate(() => document.querySelector('#dashGrid .db-p[data-id="lot"] .lg-bead[data-lg-at]').setAttribute("data-shot-pick", ""));
+    const got = await p.evaluate(() => {
+      const b = document.querySelector('#dashGrid .db-p[data-id="lot"] .lg-bead[data-lg-at]');
+      if (b) { document.querySelectorAll("[data-shot-pick]").forEach((x) => x.removeAttribute("data-shot-pick")); b.setAttribute("data-shot-pick", ""); }
+      return !!b;
+    });
+    if (!got) return;
     await p.click("[data-shot-pick]", { force: true }); await sleep(600);
   }, "[data-next], [data-db-editmode]"],
   ["dash-lotflow-edit", async (p) => {
