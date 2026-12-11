@@ -1,0 +1,11 @@
+[package]
+name = "lotflow-ref"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "比べる相手: 今の画面（PR #162 の dashboard-ops.js の lotgantt）を、窓と同じ WebView（wry/tao。desktop と同じ版）で描いて測る"
+
+[dependencies]
+wry = "=0.57.0"
+tao = "=0.37.1"
