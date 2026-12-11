@@ -202,6 +202,7 @@ def add_work_flow(folder, now=None):
                 rows[eq].append((s, e if e <= now else None, {"鋳造番号": cast, "ロット番号": f"R{k + 1}", "合金": alloy, "調質": temper,
                                                                "入側板厚": th, "重量": round(r.uniform(2000, 9000), 1)}))
                 at[k] = e if e <= now else None
+    flow_mess(rows, first)
     for eq, f in files.items():
         db = sqlite3.connect(f)
         cols = [c[1] for c in db.execute("PRAGMA table_info(実績)")]
@@ -226,6 +227,26 @@ def add_work_flow(folder, now=None):
         db.executemany("INSERT INTO 実績 VALUES (" + ",".join("?" * len(cols)) + ")", add)
         db.commit()
         db.close()
+
+
+# 現場のデータの揺れ（版 3.153.0。レビューの指摘: 試験のデータがきれいすぎて、識別の割れが落ちなかった）: 書き分け（全角・小文字）・1 年で一周する
+# ロット番号（同じキーの 40 日前の別のロット）。キーの空いた作業は、もとの作業実績の行（鋳造番号が空）がそのまま
+FLOW_SPELL = {("CR1", "K26-118", "R2"): ("Ｋ２６－１１８", "ｒ２"), ("HOT", "K26-119", "R1"): ("K26-119", "r1")}
+FLOW_LOOP = ("K26-120", "R1", 40)
+
+
+def flow_mess(rows, first):
+    """流れのロットの行に、書き分けの行と、同じキーの前の回（FLOW_LOOP の日数だけ前の HOT・CR1）を足す"""
+    for (eq, cast, lot), (c2, l2) in FLOW_SPELL.items():
+        for _, _, v in rows.get(eq, []):
+            if (v["鋳造番号"], v["ロット番号"]) == (cast, lot):
+                v.update({"鋳造番号": c2, "ロット番号": l2})
+    cast, lot, days = FLOW_LOOP
+    t = first - timedelta(days=days)
+    for eq, h in (("HOT", 1.0), ("CR1", 0.8)):
+        if eq in rows:
+            rows[eq].append((t, t + timedelta(hours=h), {"鋳造番号": cast, "ロット番号": lot, "合金": "A1100", "調質": "O", "入側板厚": 0.5, "重量": 5000.0}))
+            t += timedelta(hours=h + 3)
 
 
 # 登録で書くマスタ（Python の開発用サーバーが共有の置き場へ先に置いた物）

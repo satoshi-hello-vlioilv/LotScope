@@ -132,11 +132,11 @@ const OPS_LAYOUT = { rows: 8, panels: [
   // 直近 4 日（版 3.47.0）: 焼鈍炉 ANF の作業終了の書き忘れ（区間なし）・いま炉の中（作業中）と、ほかの設備の前から続く作業が入る
   { id: "gantt", x: 0, y: 0, w: 12, h: 5, title: "", visual: "gantt", source: "work", period: { column: "@workday", kind: "days", n: 4 }, ops: { color: "作業区分" }, body: { rows: [], cols: [], measures: [{ agg: "lots" }] } },
   { id: "abc", x: 0, y: 5, w: 12, h: 3, title: "", visual: "abc", source: "work", ops: { cls: ["合金", "調質"] }, body: { rows: [], cols: [], measures: [{ agg: "lots" }] } }] };
-// 版 3.153.0: ロットの流れ（鋳造番号 × ロット番号で 1 ロット・直近 3 日に動いたロット）。上は時刻の軸・始まった順、下は経過時間の軸・LT の長い順。
+// 版 3.153.0: ロットの流れ（鋳造番号 × ロット番号で 1 ロット・直近 3 日に動いたロット）。上は時刻の軸・始まった順のガント、下は選んだロットの工程表（ops.view = steps）。
 // 場面は工程を流れるロットを足した形（TPA_UI_FLOW=1。tests/ui_window_scene.py の add_work_flow）。付けずに撮ると、どの設備にも鋳造番号の列が無いので「読めない」
 const LOT_LAYOUT = { rows: 8, panels: [
   { id: "lot", x: 0, y: 0, w: 12, h: 5, title: "", visual: "lotgantt", source: "work", period: { column: "@workday", kind: "days", n: 3 }, ops: { keys: ["鋳造番号", "ロット番号"] }, body: { rows: [], cols: [], measures: [{ agg: "lots" }] } },
-  { id: "lotel", x: 0, y: 5, w: 12, h: 3, title: "", visual: "lotgantt", source: "work", period: { column: "@workday", kind: "days", n: 3 }, ops: { keys: ["鋳造番号", "ロット番号"], axis: "elapsed", order: "lead" }, body: { rows: [], cols: [], measures: [{ agg: "lots" }] } }] };
+  { id: "steps", x: 0, y: 5, w: 12, h: 3, title: "", visual: "lotgantt", source: "work", period: { column: "@workday", kind: "days", n: 3 }, ops: { keys: ["鋳造番号", "ロット番号"], view: "steps" }, body: { rows: [], cols: [], measures: [{ agg: "lots" }] } }] };
 // 積み上げ横棒（版 3.48.0）: 設備ごとの直の内訳（直近 7 日）と、作業区分ごとの直の割合（100%）。設備は手で並べた順（CR2・CR1 を先に）
 const HSTACK_LAYOUT = { rows: 8, panels: [
   { id: "hs", x: 0, y: 0, w: 7, h: 8, title: "", visual: "hstack", source: "work", period: { column: "@workday", kind: "days", n: 7 }, eorder: ["CR2", "CR1"],
@@ -1074,6 +1074,11 @@ export const STATES = [
       g.querySelector(".lg-bead").setAttribute("data-shot-pick", "");
     });
     await p.click("[data-shot-pick]"); await sleep(600);
+  }, "[data-next], [data-db-editmode]"],
+  // まとめた棒（1 回の焼鈍炉に入った何ロット）を押した所: その作業の全ロットが浮き、下の段に 1 本ずつの札・下の工程表は押したロット（版 3.153.0。レビューの指摘）
+  ["dash-lotflow-batch", async (p) => {
+    await p.evaluate(() => document.querySelector('#dashGrid .db-p[data-id="lot"] .lg-bead[data-lg-at]').setAttribute("data-shot-pick", ""));
+    await p.click("[data-shot-pick]", { force: true }); await sleep(600);
   }, "[data-next], [data-db-editmode]"],
   ["dash-lotflow-edit", async (p) => {
     await dashEdit(p);

@@ -21,6 +21,23 @@ const MAX_ROWS: i64 = 400_000;
 pub const QTYS: &[&str] = &["lots", "time"];
 pub const LEAD_AROUND_DAYS: i64 = 62;
 pub const KEY_SEP: &str = "／";
+/// ロットの流れのキーの値をつなぐ字（版 3.153.0。値に出ない制御文字 US。KEY_SEP「／」でつなぐと、値の中の「／」で別のロットが同じ字になる）
+pub const LOT_SEP: &str = "\u{1f}";
+
+/// ロットの流れのキーの 1 つの値をそろえる（版 3.153.0）: NFKC・大文字・前後の空白を外す（全角と半角・大文字と小文字の書き分けを同じロットに）、
+/// 整数の値の小数点以下の 0 を外す（数の列の 107.0 と字の列の 107 を同じロットに）
+pub fn lot_part(s: &str) -> String {
+    let k = crate::access::py_key(s);
+    match k.split_once('.') {
+        Some((i, f)) if !f.is_empty() && f.bytes().all(|b| b == b'0') && is_int(i) => i.to_string(),
+        _ => k,
+    }
+}
+
+fn is_int(s: &str) -> bool {
+    let d = s.strip_prefix('-').unwrap_or(s);
+    !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit())
+}
 const MAX_CLS: usize = 4;
 const END_CANDIDATES: &[&str] = &["BOX実績_作業終了_日付"];
 const SERIAL_RANGE: (f64, f64) = (20000.0, 80000.0);
@@ -260,7 +277,7 @@ pub struct ReadArgs<'a> {
     pub reach: bool,
     pub lots: bool,
     /// ロットを見分けるキーの列（版 3.153.0。ロットの流れのガント）。空なら設備ごとのロット番号の列 1 つ（前と同じ）。
-    /// 2 つ以上なら、その値を KEY_SEP でつないだ字を 1 本のロットにする（鋳造番号 × ロット番号 など）。どれかが空の行はロットにしない
+    /// 値を lot_part でそろえ、LOT_SEP でつないだ字を 1 本のロットにする（鋳造番号 × ロット番号 など）。どれかが空の行はロットにしない
     pub keys: Vec<String>,
     pub around: i64,
 }
@@ -575,16 +592,17 @@ pub fn read_ops(part: &Part, a: &ReadArgs) -> R<Read> {
             o.why = why.into();
         }
         if !key_cols.is_empty() {
+            // 選んだキーの列（ロットの流れ）は値をそろえて LOT_SEP でつなぐ。ロット番号の列 1 つ（前の形）はそのまま
             let part_of = |k: &String| {
                 let lv = &row[ns + ne + want.iter().position(|x| x == k).unwrap_or(0)];
-                if lv.py().truthy() {
-                    pyfmt::strip(&lv.py().py_str()).to_string()
-                } else {
-                    String::new()
+                match (lv.py().truthy(), a.keys.is_empty()) {
+                    (false, _) => String::new(),
+                    (true, true) => pyfmt::strip(&lv.py().py_str()).to_string(),
+                    (true, false) => lot_part(&lv.py().py_str()),
                 }
             };
             let parts: Vec<String> = key_cols.iter().map(part_of).collect();
-            let ln = if parts.iter().any(String::is_empty) { String::new() } else { parts.join(KEY_SEP) };
+            let ln = if parts.iter().any(String::is_empty) { String::new() } else { parts.join(LOT_SEP) };
             if !ln.is_empty() && !o.lots.iter().any(|(x, _)| *x == ln) {
                 let vals = want.iter().enumerate().map(|(j, col)| (col.clone(), row[ns + ne + j].clone())).collect();
                 o.lots.push((ln, vals));

@@ -1021,7 +1021,7 @@ fn clean_ops(t: Option<&Tree>) -> R<Value> {
     if s_of(get(v, "span")) == Some("lead") {
         out.insert("span".into(), json!("lead"));
     }
-    // ロットの流れ（版 3.153.0）: ロットを見分けるキーの列（4 つまで。並びのまま）・どのロットを出すか・並び・横の軸。既定なら書かない
+    // ロットの流れ（版 3.153.0）: ロットを見分けるキーの列（4 つまで。並びのまま）・どのロットを出すか・並び・横の軸・見せ方。既定なら書かない
     let keys_raw: Vec<String> = match get(v, "keys") {
         Some(Tree::Arr(a)) => a.iter().map(|x| stripped(Some(x), 200)).collect::<R<_>>()?,
         _ => vec![],
@@ -1036,7 +1036,10 @@ fn clean_ops(t: Option<&Tree>) -> R<Value> {
     if !keys.is_empty() {
         out.insert("keys".into(), json!(keys));
     }
-    for (k, allowed) in [("pick", &["first", "last"][..]), ("order", &["lead", "key"][..]), ("axis", &["elapsed"][..])] {
+    // 見せ方（版 3.153.0）: steps ＝ 選んだロットの工程表（既定はガントの図）
+    for (k, allowed) in
+        [("pick", &["first", "last"][..]), ("order", &["lead", "key"][..]), ("axis", &["elapsed"][..]), ("view", &["steps"][..])]
+    {
         if let Some(x) = s_of(get(v, k)).filter(|x| allowed.contains(x)) {
             out.insert(k.into(), json!(x));
         }

@@ -322,7 +322,10 @@
     }
     if (x.visual === "gantt") return `${x.period && x.period.kind ? `${perName(x.period)}の` : ""}設備の稼働と稼働率`;
     if (x.visual === "abc") { const c = [].concat((x.ops || {}).cls || []); return `${c.length ? `${c.join(" × ")}の` : "品種の"}ABC 分析と換算係数`; }
-    if (x.visual === "lotgantt") { const k = keysOf(x); return `${x.period && x.period.kind ? `${perName(x.period)}の` : ""}${k.length ? k.join(" × ") : "ロット"}ごとの流れ`; }
+    if (x.visual === "lotgantt") {
+      const k = keysOf(x), per = x.period && x.period.kind ? `${perName(x.period)}の` : "";
+      return (x.ops || {}).view === "steps" ? `選んだロットの工程表（${per}${k.length ? k.join(" × ") : "ロット"}）` : `${per}${k.length ? k.join(" × ") : "ロット"}ごとの流れ`;
+    }
     if (x.visual === "slicer") return `${((x.body || {}).rows || []).length ? dimLabel(x.body.rows[0]) : "列の値"}で絞る`;
     if (x.visual === "board") return (x.groups || []).length ? `${dimLabel(x.rows || { column: "@equip" })}ごとの${x.groups.map((g) => g.title || P.groupTitle(g, null)).join("と")}` : "合わせた表";
     const b = x.body || {}, ms = (b.measures || []).map(P.headName).join("・") || "ロット数";
@@ -828,6 +831,8 @@
     ["lead", "LT の長い順", "リードタイム（最初の作業開始〜最後の作業終了）の長いロットから出す。遅れたロットを先に"],
     ["key", "キーの順", "キーの値の順（数の所は数として）に出す"]];
   const LOT_AXIS = [["", "時刻", "日時で並べる（いつ通ったか）"], ["elapsed", "経過時間", "ロットごとに最初の作業開始を 0 にそろえる（リードタイムと工程の時間を比べる）"]];
+  const LOT_VIEW = [["", "ガント", "縦は工程・横は時刻の図。ロットを工程ごとの棒と待ちの糸でつなぐ"],
+    ["steps", "選んだロットの工程表", "同じ画面のガントで押したロットの工程を、開始・終了・作業・待ちの表で（待ちが工程の平均より長い所に ▲）"]];
   const LOT_HINT = "縦は工程（上から流れの順）、横は時刻。棒は工程でそのロットを作業した時間、糸は次の工程までの待ち。"
     + "棒を押すと、同じロットの棒が他の工程でも浮かびます。ロットの作業は期間の前後 62 日まで読み、期間の外の工程も棒にします（流れを途中で切りません）。"
     + "リードタイム ＝ 最初の作業開始〜最後の作業終了、待ち ＝ リードタイム − 工程の時間。";
@@ -850,16 +855,20 @@
       + opt("@step", "工程ごと", o.color) + few.filter((c) => !keys.includes(c)).map((c) => opt(c, c, o.color)).join("");
     const labels = opt("", keys.length ? `${keys[keys.length - 1]}（キーの最後の列）` : "ロット番号", o.label)
       + fs.filter((f) => !f.numeric && !keys.includes(f.column)).map((f) => opt(f.column, f.column, o.label)).join("");
-    const lead = "ロットの最初の棒の左に出す字";
+    const lead = "ロットの最初の棒の左に出す字", steps = o.view === "steps";
+    // キーが 1 つ（選ばない・1 列）だと、1 年で一周するロット番号の別のロットを取り違えることがある（窓は 30 日より離れた同じキーを分けて知らせる）
+    const keyHint = many ? `<small class="de-hint">${keys.length} つの列の値の組で 1 ロット（最初の列でまとめて見せます）</small>`
+      : '<small class="de-hint is-warn" title="1 年で一周するロット番号は、年をまたぐと別のロットが同じ番号になります">1 つの列だけでは、一周したロット番号を取り違えることがあります。鋳造番号などを組み合わせると確かです</small>';
     return `<div class="de-ops">`
-      + `<div class="de-row de-clsrow"><label class="de-l">キー</label><span class="de-clss">${auto}${chips}${add}</span>`
-      + `<small class="de-hint">${many ? `${keys.length} つの列の値の組で 1 ロット（最初の列でまとめて見せます）` : "1 ロットを見分ける列（2 つ以上選ぶと組み合わせ。計算列も使えます）"}</small></div>`
+      + deRow("表し方", segs("oview", LOT_VIEW, steps ? "steps" : "", "表し方（ガントの図か、選んだロットの工程表か）"), { tip: "ガントの図か、選んだロットの工程表か" })
+      + `<div class="de-row de-clsrow"><label class="de-l">キー</label><span class="de-clss">${auto}${chips}${add}</span>${keyHint}</div>`
       + endSel
       + deRow("対象", segs("opick", LOT_PICK, o.pick || "", "どのロットを出すか"), { tip: "どのロットを出すか" })
-      + deRow("出す順", segs("oorder", LOT_ORDER, o.order || "", "ロットを出す順"), { tip: "ロットが多くて全部を出せないとき、どのロットから出すか", hint: "多くて出し切れないとき" })
-      + deRow("横の軸", segs("oaxis", LOT_AXIS, o.axis || "", "横の軸"))
-      + deRow("色分け", `<select data-de-ocolor aria-label="ロットの色分け">${colors}</select>`)
-      + deRow("見出し", `<select data-de-olabel aria-label="${lead}">${labels}</select>`, { tip: lead })
+      // 工程表は 1 本のロットの表なので、図の描き方（出す順・横の軸・色分け・見出し）は出さない
+      + (steps ? "" : deRow("出す順", segs("oorder", LOT_ORDER, o.order || "", "ロットを出す順"), { tip: "ロットが多くて全部を出せないとき、どのロットから出すか", hint: "多くて出し切れないとき" })
+        + deRow("横の軸", segs("oaxis", LOT_AXIS, o.axis || "", "横の軸"))
+        + deRow("色分け", `<select data-de-ocolor aria-label="ロットの色分け">${colors}</select>`)
+        + deRow("見出し", `<select data-de-olabel aria-label="${lead}">${labels}</select>`, { tip: lead }))
       + `<p class="de-ophint">${LOT_HINT}</p></div>`;
   }
   /** ABC の段（版 3.51.0。利用者の要望 2026-10-22: A・B・C の 3 つに限らない。2026-10-abcrank の 1 回目で決めた A）:
@@ -2125,6 +2134,7 @@
     [D.is("[data-de-opick]"), (x) => setOps("pick", x.value)],
     [D.is("[data-de-oorder]"), (x) => setOps("order", x.value)],
     [D.is("[data-de-oaxis]"), (x) => setOps("axis", x.value)],
+    [D.is("[data-de-oview]"), (x) => setOps("view", x.value)],
     [D.is("[data-de-oqty]"), (x) => setOps("qty", x.value)],
     [D.is("[data-de-oqcol]"), (x) => { if (x.value) setOps("qty", x.value); }],
     [D.is("[data-de-obase]"), (x) => setOps("base", x.value === "avg" ? "" : x.value)],

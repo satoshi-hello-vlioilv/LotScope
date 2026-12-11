@@ -14,6 +14,14 @@
 //    「ロットごと」にすると出す順で隣のロットは違う色
 // 7. 組む所: キーの札（鋳造番号・ロット番号）・対象・出す順・横の軸・色分け・見出しの行が 1 段に収まる（折り返さない）
 // 8. 頁の誤りが無い
+// 9. 見分けの土台（レビューの指摘 2026-12-11。場面は現場の揺れを入れた形: 書き分け・1 年で一周するロット番号・キーの空いた作業）:
+//    書き分け（全角・小文字）は同じロットにそろう（そろえたキーが重ならない・書き分けた工程も同じロットに入る）。キーの空いた作業の数を答えと札で知らせる。
+//    同じキーの 40 日前の別の回は分け（リードタイムが延びない）、札とロットに知らせる
+// 10. まとめた棒（1 回の作業に何ロット）を押すと、その作業の全ロットを選び、下の段の札で 1 本に絞れる
+// 11. 探す: 下の段の欄にキーの値（小文字・空白区切りでも）を打って Enter でそのロットを選ぶ。描き切れないロットも選ぶと描く。鋳造番号だけなら、その鋳造の全ロット
+// 12. Esc で選んだロットを外す
+// 13. 選んだロットの工程表（下のパネル。ops.view = steps）: 選ぶ前は一言・選ぶと工程（ガントのレーンの順）・開始・終了・作業・待ちの表。待ちが工程の平均より長い
+//     行だけ ▲。1 回の作業の行は ×n で、押すとガントでその作業の全ロットが浮く。表はパネルの中
 // 全部合えば終了コード 0
 import { launch, sleep, waitDash } from "./ui-harness.mjs";
 
@@ -25,7 +33,14 @@ const KEYS = ["鋳造番号", "ロット番号"];
 const LAYOUT = { rows: 8, panels: [
   { id: "lot", x: 0, y: 0, w: 12, h: 5, title: "", visual: "lotgantt", source: "work", period: { column: "@workday", kind: "days", n: 3 }, ops: { keys: KEYS }, body: { rows: [], cols: [], measures: [{ agg: "lots" }] } },
   { id: "lotel", x: 0, y: 5, w: 12, h: 3, title: "", visual: "lotgantt", source: "work", period: { column: "@workday", kind: "days", n: 3 }, ops: { keys: KEYS, axis: "elapsed", order: "lead" }, body: { rows: [], cols: [], measures: [{ agg: "lots" }] } }] };
+const LAYOUT2 = { rows: 8, panels: [LAYOUT.panels[0],
+  { id: "steps", x: 0, y: 5, w: 12, h: 3, title: "", visual: "lotgantt", source: "work", period: { column: "@workday", kind: "days", n: 3 }, ops: { keys: KEYS, view: "steps" }, body: { rows: [], cols: [], measures: [{ agg: "lots" }] } }] };
 const P = (id) => `#dashGrid .db-p[data-id="${id}"]`;
+/** キーの値をそろえる（窓の lot_part と別に書いた答え: NFKC・大文字・前後の空白・整数の「.0」） */
+const norm = (x) => { const k = String(x).normalize("NFKC").toUpperCase().trim(), m = k.match(/^(-?\d+)\.0+$/); return m ? m[1] : k; };
+const lotBy = (a, cast, lot) => a.lots.find((l) => (l.parts || [])[0] === cast && (l.parts || [])[1] === lot);
+const picks = (p, id) => p.$$eval(`${P(id)} .lg-lot.is-pick`, (gs) => gs.map((g) => g.dataset.lgLot));
+const find = async (p, q) => { await p.fill(`${P("lot")} .lg-find`, q); await p.press(`${P("lot")} .lg-find`, "Enter"); await sleep(500); };
 const answer = (p, id) => p.evaluate((k) => Dashboard._state().answers[k], id);
 const settle = async (p) => { await sleep(300); await waitDash(p); await sleep(600); };
 
@@ -123,6 +138,40 @@ try {
     const lane = await p.$(`${P("lot")} .lg-lane`), lb = await lane.boundingBox();
     await p.mouse.click(lb.x + lb.width - 20, lb.y + 2); await sleep(400);
     check(`${tag} 5. 図の空いた所を押しても選んだロットが外れる`, await p.$$eval(`${P("lot")}, ${P("lotel")}`, (xs) => xs.every((x) => !x.querySelector(".lg-svg.has-pick"))), "");
+    // 9. 見分けの土台
+    const nk = new Set(a.lots.map((l) => l.parts.map(norm).join("\u0000")));
+    check(`${tag} 9. 書き分け（全角・小文字・前後の空白）はそろえて同じロット（そろえたキーが重ならない）`, nk.size === a.lots.length, [nk.size, a.lots.length]);
+    const sp = lotBy(a, "K26-118", "R2"), lw = lotBy(a, "K26-119", "R1"), eqn = (l) => (l ? l.steps.map((s) => a.equips[s[2]].name) : []);
+    check(`${tag} 9. 全角で書いた工程（CR1）・小文字で書いた工程（HOT）も同じロットに入る`, eqn(sp).includes("CR1") && eqn(sp).includes("HOT") && eqn(lw).includes("HOT") && eqn(lw).includes("CR1"), [eqn(sp), eqn(lw)]);
+    const badges = await p.$eval(P("lot"), (x) => ({ nokey: x.querySelector("[data-lg-nokey]")?.dataset.lgNokey, split: x.querySelector("[data-lg-split]")?.dataset.lgSplit }));
+    check(`${tag} 9. キーの空いた作業の数を答えと札で知らせる`, a.noKey > 0 && +badges.nokey === a.noKey, [a.noKey, badges]);
+    const lp = lotBy(a, "K26-120", "R1");
+    check(`${tag} 9. 同じキーの 40 日前の別の回は分ける（リードタイムが延びない）・札とロットで知らせる`,
+      lp && lp.split && (Date.parse(lp.end || lp.start) - Date.parse(lp.start)) < 10 * 86400000 && a.split >= 1 && +badges.split === a.split && a.splitDays === 30, [lp && [lp.split, lp.start, lp.end], a.split, badges]);
+    // 10. まとめた棒
+    const at = await p.$eval(P("lot"), (x) => x.querySelector(".lg-bead[data-lg-at]")?.dataset.lgAt);
+    const mates = a.lots.filter((l) => l.steps.some((s) => `${s[2]}|${s[0]}|${s[1] || ""}|${s[5]}` === at)).map((l) => l.key);
+    if (at) await p.click(`${P("lot")} .lg-bead[data-lg-at="${at}"] >> nth=-1`, { force: true });
+    await sleep(500);
+    const got10 = await picks(p, "lot"), mem = await p.$$eval(`${P("lot")} [data-lg-one]`, (xs) => xs.map((x) => x.dataset.lgOne));
+    check(`${tag} 10. まとめた棒を押すと、その作業の全ロット（${mates.length}）を選ぶ・下の段に 1 本ずつの札`,
+      at && mates.length > 1 && got10.length === mates.length && mates.every((k) => got10.includes(k)) && mem.length === mates.length, [at, mates, got10, mem]);
+    if (mem.length > 1) await p.click(`${P("lot")} [data-lg-one="${mem[1]}"]`);
+    await sleep(400);
+    const got10b = await picks(p, "lot");
+    check(`${tag} 10. 札を押すと、その 1 本に絞る`, got10b.length === 1 && got10b[0] === mem[1], [got10b, mem[1]]);
+    // 11. 探す
+    await find(p, "k26-118　r2");
+    const got11 = await picks(p, "lot");
+    check(`${tag} 11. キーで探す（小文字・全角の空白で区切っても）と、そのロットを選ぶ`, sp && got11.length === 1 && got11[0] === sp.key, [got11, sp && sp.key]);
+    const many = Object.entries(Object.groupBy(a.lots, (l) => l.parts[0])).sort((x, y) => y[1].length - x[1].length)[0];
+    await find(p, many[0]);
+    const castLots = many[1].map((l) => l.key), got11c = await picks(p, "lot");
+    check(`${tag} 11. 鋳造番号だけで探すと、その鋳造の全ロットを選ぶ`, castLots.length > 1 && got11c.length === castLots.length && castLots.every((k) => got11c.includes(k)), [castLots, got11c]);
+    // 12. Esc
+    await p.click(`${P("lot")} .lg-lot[data-lg-lot="${first}"] .lg-bead`); await sleep(300);
+    await p.keyboard.press("Escape"); await sleep(400);
+    check(`${tag} 12. Esc で選んだロットを外す`, !(await picks(p, "lot")).length && !(await picks(p, "lotel")).length, await picks(p, "lot"));
     // 6・7. 組む所
     await p.click("[data-db-editmode]"); await sleep(300);
     await p.click(`${P("lot")} [data-db-edit]`); await p.waitForSelector("#deFields .pv-f"); await settle(p);
@@ -135,6 +184,7 @@ try {
     const wrapped = rows.filter((r) => r.label !== "キー" && (r.lines > 0 || r.labelH > 24));
     check(`${tag} 7. 組む所の行（対象・出す順・横の軸・色分け・見出し）が 1 段に収まる`, rows.length >= 6 && !wrapped.length, rows);
     const colorOf = async () => (await drawn(p, "lot")).lots;
+    const castOf = (k) => (a.lots.find((l) => l.key === k) || { parts: [k] }).parts[0];
     await p.selectOption("[data-de-ocolor]", "@step"); await settle(p);
     const st = await colorOf(), lanesColor = new Map();
     let stepNg = 0;
@@ -144,17 +194,59 @@ try {
     await p.selectOption("[data-de-ocolor]", ""); await settle(p);
     const gr = await colorOf(), castColor = new Map();
     let castNg = 0;
-    gr.forEach((g) => { const cast = g.key.split("／")[0], c = g.beads.find((b) => b.fill)?.fill; if (!c) return; if (castColor.has(cast) && castColor.get(cast) !== c) castNg++; castColor.set(cast, c); });
+    gr.forEach((g) => { const cast = castOf(g.key), c = g.beads.find((b) => b.fill)?.fill; if (!c) return; if (castColor.has(cast) && castColor.get(cast) !== c) castNg++; castColor.set(cast, c); });
     const casts = [...castColor.keys()], neighbours = casts.slice(1).filter((c, i) => castColor.get(c) === castColor.get(casts[i])).length;
     check(`${tag} 6. 既定（キーが 2 つ）は鋳造番号ごと: 同じ鋳造は同じ色・隣の鋳造は違う色`, !castNg && casts.length > 1 && !neighbours, [castNg, neighbours, casts.length]);
     await p.selectOption("[data-de-ocolor]", "@lot"); await settle(p);
     // 色は 8 色を回して使うので、鋳造ごとと色の数では比べられない。同じ鋳造のロットに違う色があることと、出す順で隣のロットが違う色であることを見る
-    const byLot = (await colorOf()).map((g) => [g.key.split("／")[0], g.beads.find((b) => b.fill)?.fill]).filter((x) => x[1]);
+    const byLot = (await colorOf()).map((g) => [castOf(g.key), g.beads.find((b) => b.fill)?.fill]).filter((x) => x[1]);
     const lotNg = byLot.slice(1).filter((x, i) => x[1] === byLot[i][1]).length, castKinds = new Map();
     byLot.forEach(([cast, c]) => castKinds.set(cast, (castKinds.get(cast) || new Set()).add(c)));
     const split = [...castKinds.values()].filter((v) => v.size > 1).length;
     check(`${tag} 6. ロットごと: 同じ鋳造のロットも色が分かれ、出す順で隣のロットは違う色`, split > 0 && !lotNg, [split, lotNg]);
     await p.click("[data-de-cancel]"); await sleep(300);
+    // 11. 描き切れないロット: 狭いパネル（4 列・2 段。幅で描くロットの数が答えより少ない）で、描いていないロットを探す
+    await p.evaluate((l) => Dashboard._setLayout(l), { rows: 8, panels: [{ ...LAYOUT.panels[0], w: 4, h: 2 }] }); await settle(p);
+    const shownKeys = new Set((await drawn(p, "lot")).lots.map((g) => g.key)), hidden = [...a.lots].reverse().find((l) => !shownKeys.has(l.key));
+    if (hidden) await find(p, hidden.parts.join(" "));
+    const got11b = hidden ? await picks(p, "lot") : [], d11 = await drawn(p, "lot");
+    check(`${tag} 11. 描き切れないロットも、探すと描いて選ぶ（狭いパネルで ${shownKeys.size}／${a.lots.length} ロット）`,
+      hidden && got11b.length === 1 && got11b[0] === hidden.key && !d11.svgOut, [shownKeys.size, a.lots.length, got11b, hidden && hidden.key]);
+    await p.keyboard.press("Escape"); await sleep(300);
+    // 13. 選んだロットの工程表
+    await p.evaluate((l) => Dashboard._setLayout(l), LAYOUT2); await settle(p);
+    const tabText = () => p.$eval(P("steps"), (x) => (x.querySelector(".lg-tab-wrap")?.textContent || "").trim()), empty = await tabText();
+    check(`${tag} 13. 選ぶ前は「上のガントでロットを押すと、ここに工程表が出ます」`, empty === "上のガントでロットを押すと、ここに工程表が出ます", empty);
+    const a2 = await answer(p, "lot"), batchOf = (s) => a2.lots.filter((l) => l.steps.some((t) => t[2] === s[2] && t[0] === s[0] && (t[1] || "") === (s[1] || "") && t[5] === s[5])).length;
+    // 工程の多い・まとめた作業のあるロットを、探す欄で選ぶ
+    const tl = a2.lots.filter((l) => l.steps.some((s) => batchOf(s) > 1)).sort((x, y) => y.steps.length - x.steps.length)[0];
+    await find(p, tl.parts.join(" "));
+    const lanes = (await drawn(p, "lot")).names;
+    const tab = await p.$eval(P("steps"), (x) => {
+      const pb = x.getBoundingClientRect(), t = x.querySelector(".lg-tab"), tb = t ? t.getBoundingClientRect() : null;
+      return { head: [...x.querySelectorAll("thead th")].map((h) => h.textContent), rows: [...x.querySelectorAll("tbody tr")].map((r) => ({ eq: r.dataset.lgEq, long: r.classList.contains("is-long"),
+        up: r.textContent.includes("▲"), n: r.querySelector("[data-lg-batch]")?.textContent || "" })), inside: !!tb && tb.bottom <= pb.bottom + 1 && tb.right <= pb.right + 1,
+        scroll: t ? t.scrollHeight > t.clientHeight + 1 : false, name: x.querySelector(".lg-tab-head b")?.textContent || "" };
+    });
+    check(`${tag} 13. 表の列は 工程・開始・終了・作業・待ち`, JSON.stringify(tab.head) === JSON.stringify(["工程", "開始", "終了", "作業", "待ち"]), tab.head);
+    const want = tl.steps.map((s) => a2.equips[s[2]].name).sort((x, y) => lanes.indexOf(x) - lanes.indexOf(y));
+    check(`${tag} 13. 行は選んだロットの工程で、ガントのレーンと同じ順`, JSON.stringify(tab.rows.map((r) => r.eq)) === JSON.stringify(want) && tab.name.includes(tl.parts[0]), [tab.rows.map((r) => r.eq), want, tab.name]);
+    // 待ち: 作業開始の順に、それまでの最も遅い作業終了から（答えの工程ごとの平均の待ちと比べる）
+    let reach = null; const longEq = new Set();
+    [...tl.steps].sort((x, y) => Date.parse(x[0]) - Date.parse(y[0])).forEach((s) => {
+      const w = reach == null ? null : Math.max(0, (Date.parse(s[0]) - reach) / 60000), avg = a2.equips[s[2]].wait;
+      if (w != null && avg != null && w > avg + 0.5) longEq.add(a2.equips[s[2]].name);
+      if (s[1]) reach = Math.max(reach ?? -Infinity, Date.parse(s[1]));
+    });
+    check(`${tag} 13. 待ちが工程の平均より長い行だけ ▲ と注意の色（色だけにしない）`, tab.rows.every((r) => r.long === longEq.has(r.eq) && r.up === longEq.has(r.eq)), [tab.rows, [...longEq]]);
+    const bs = tl.steps.filter((s) => batchOf(s) > 1), brow = tab.rows.find((r) => r.n);
+    check(`${tag} 13. 1 回の作業に何ロット入った行は ×n`, bs.length > 0 && tab.rows.filter((r) => r.n).length === bs.length && brow && brow.n === `×${batchOf(bs[0])}`, [tab.rows, bs.length]);
+    check(`${tag} 13. 表がパネルの中（入らなければ表の中で送る）`, tab.inside, tab);
+    await p.click(`${P("steps")} [data-lg-batch]`); await sleep(500);
+    const got13 = await picks(p, "lot"), still = await p.$eval(P("steps"), (x) => x.querySelector(".lg-tab-head b")?.textContent || "");
+    check(`${tag} 13. ×n を押すと、ガントでその作業の全ロットが浮く（表は同じロットのまま）`, got13.length === batchOf(bs[0]) && got13.includes(tl.key) && still === tab.name, [got13.length, batchOf(bs[0]), still]);
+    await p.keyboard.press("Escape"); await sleep(400);
+    check(`${tag} 13. 外すと表も一言に戻る`, (await tabText()) === empty, await tabText());
     await p.close();
   }
   check("8. 頁の誤りが無い", !errors.length, errors.slice(0, 5));

@@ -13,7 +13,7 @@
 //! 答えは desktop/tests/lotflow_cases.rs が、人が仕様から書いた事例の表（program/tests/fixtures/lotflow_cases.json）と突き合わせる。
 
 use crate::aggregate::py_round;
-use crate::operation::{self, why_text, Op, Read, ReadArgs, KEY_SEP};
+use crate::operation::{self, why_text, Op, Read, ReadArgs, LOT_SEP};
 use crate::pivot::Part;
 use crate::pyfmt;
 use crate::worksum::Own;
@@ -26,6 +26,8 @@ use std::collections::HashMap;
 pub const MAX_LOTS: usize = 500;
 /// キーの列の数の上限
 pub const MAX_KEYS: usize = 4;
+/// 同じキーの作業がこの日数より離れたら、別のロットとして分ける（1 年で一周するロット番号が、読んだ期間に 2 回出た疑い。知らせる）
+pub const SPLIT_DAYS: i64 = 30;
 
 /// どのロットを出すか
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -162,6 +164,8 @@ fn union_minutes(mut spans: Vec<(NaiveDateTime, NaiveDateTime)>) -> f64 {
 struct Lot<'a> {
     key: String,
     parts: Vec<String>,
+    /// 同じキーの作業が SPLIT_DAYS より離れていたので分けたロット（取り違えの疑い）
+    split: bool,
     steps: Vec<Step<'a>>,
     start: NaiveDateTime,
     end: Option<NaiveDateTime>,
@@ -254,6 +258,8 @@ pub fn count<'a>(
 /// ロットを集めた結果（並べる前）と、描けなかった数
 struct Gathered<'a> {
     lots: Vec<Lot<'a>>,
+    /// 期間の作業のうち、キーの列のどれかが空でロットにできなかった作業の数
+    no_key: i64,
     no_start: i64,
     no_end: i64,
     why: Vec<(String, i64)>,
@@ -263,8 +269,12 @@ struct Gathered<'a> {
 fn gather<'a>(reads: &'a [Read], n_keys: usize, o: &Opts, now: NaiveDateTime) -> Gathered<'a> {
     let mut by: Vec<(String, Vec<Step>)> = vec![];
     let mut at: HashMap<&str, usize> = HashMap::new();
+    let mut no_key = 0;
     for (eq, r) in reads.iter().enumerate() {
         for op in &r.ops {
+            if op.lots.is_empty() && !op.carry && !op.after {
+                no_key += 1;
+            }
             for (ln, vals) in &op.lots {
                 let i = *at.entry(ln.as_str()).or_insert_with(|| {
                     by.push((ln.clone(), vec![]));
@@ -274,9 +284,8 @@ fn gather<'a>(reads: &'a [Read], n_keys: usize, o: &Opts, now: NaiveDateTime) ->
             }
         }
     }
-    let mut g = Gathered { lots: vec![], no_start: 0, no_end: 0, why: vec![] };
-    for (key, mut steps) in by {
-        steps.sort_by_key(|s| (s.op.start.is_none(), s.op.start, s.eq));
+    let mut g = Gathered { lots: vec![], no_key, no_start: 0, no_end: 0, why: vec![] };
+    for (key, split, steps) in by.into_iter().flat_map(|(k, st)| split_far(k, st)) {
         let timed: Vec<&Step> = steps.iter().filter(|s| s.op.start.is_some()).collect();
         let (Some(first), Some(last)) = (timed.first(), timed.last()) else {
             // 作業開始の読める工程が無いロットは描けない（期間に作業があれば、その数を出す）
@@ -316,10 +325,42 @@ fn gather<'a>(reads: &'a [Read], n_keys: usize, o: &Opts, now: NaiveDateTime) ->
                 }
             }
         }
-        let parts: Vec<String> = if n_keys > 1 { key.split(KEY_SEP).map(String::from).collect() } else { vec![key.clone()] };
-        g.lots.push(Lot { key, parts, steps, start, end, lead, busy, state });
+        let base = key.split(SPLIT_MARK).next().unwrap_or_default();
+        let parts: Vec<String> = if n_keys > 1 { base.split(LOT_SEP).map(String::from).collect() } else { vec![base.to_string()] };
+        g.lots.push(Lot { key, parts, split, steps, start, end, lead, busy, state });
     }
     g
+}
+
+/// 分けたロットのキーの後ろに付ける字（RS）と、その回の最初の作業開始の日
+const SPLIT_MARK: char = '\u{1e}';
+
+/// 1 つのキーの工程を作業開始の順に並べ、前の工程の終わり（無ければ作業開始）から SPLIT_DAYS より離れた所で分ける。
+/// 分けたら、どの回もキーの後ろに SPLIT_MARK と回の最初の日を付けて別のロットにする（作業開始の読めない工程は最後の回に）
+fn split_far(key: String, mut steps: Vec<Step>) -> Vec<(String, bool, Vec<Step>)> {
+    steps.sort_by_key(|s| (s.op.start.is_none(), s.op.start, s.eq));
+    let mut runs: Vec<Vec<Step>> = vec![];
+    let mut reach: Option<NaiveDateTime> = None;
+    for s in steps {
+        match (s.op.start, reach, runs.last_mut()) {
+            (Some(a), Some(r), Some(_)) if (a - r).num_days() > SPLIT_DAYS => runs.push(vec![]),
+            (_, _, None) => runs.push(vec![]),
+            _ => {}
+        }
+        if let Some(a) = s.op.start {
+            reach = Some(reach.map_or(a, |r| r.max(a)).max(s.op.end.unwrap_or(a)));
+        }
+        runs.last_mut().unwrap().push(s);
+    }
+    if runs.len() < 2 {
+        return runs.into_iter().map(|st| (key.clone(), false, st)).collect();
+    }
+    runs.into_iter()
+        .map(|st| {
+            let day = st.first().and_then(|s| s.op.start).map(|t| t.format("%Y-%m-%d").to_string()).unwrap_or_default();
+            (format!("{key}{SPLIT_MARK}{day}"), true, st)
+        })
+        .collect()
 }
 
 /// 工程の順: ロットの中で通った順番（同じ設備を 2 回通れば最初の回）の平均。同じなら設備の並び
@@ -436,13 +477,13 @@ fn lot_json(l: &Lot, o: &Opts) -> Value {
     json!({"key": l.key, "parts": l.parts, "start": iso(l.start), "end": l.end.map(iso), "state": l.state,
            "lead": l.lead.map(|x| py_round(x, 2)), "busy": py_round(l.busy, 2),
            "wait": l.lead.map(|x| py_round((x - l.busy).max(0.0), 2)),
-           "steps": steps, "untimed": l.steps.iter().filter(|s| s.op.start.is_none()).count()})
+           "steps": steps, "untimed": l.steps.iter().filter(|s| s.op.start.is_none()).count(), "split": l.split})
 }
 
 /// 設備ごとに読んだ作業 → ロットの流れの答え。names は reads と同じ並びの設備の名前、keys は画面に出すキーの列の名前
 pub fn flow(reads: &[Read], names: &[String], keys: &[String], o: &Opts, now: NaiveDateTime) -> Map<String, Value> {
     let n_keys = keys.len().max(1);
-    let Gathered { mut lots, no_start, no_end, mut why } = gather(reads, n_keys, o, now);
+    let Gathered { mut lots, no_key, no_start, no_end, mut why } = gather(reads, n_keys, o, now);
     let count = lots.len();
     let route = route_of(&lots, reads.len());
     let equips = equips_of(&lots, names);
@@ -464,6 +505,9 @@ pub fn flow(reads: &[Read], names: &[String], keys: &[String], o: &Opts, now: Na
     m.insert("busyShare".into(), if lead_done > 0.0 { json!(py_round(busy_done / lead_done, 4)) } else { Value::Null });
     m.insert("running".into(), json!(lots.iter().filter(|l| l.state == "run").count()));
     m.insert("noStart".into(), json!(no_start));
+    m.insert("noKey".into(), json!(no_key));
+    m.insert("split".into(), json!(lots.iter().filter(|l| l.split).count()));
+    m.insert("splitDays".into(), json!(SPLIT_DAYS));
     m.insert("noEnd".into(), json!(no_end));
     why.sort_by_key(|x| -x.1);
     m.insert("why".into(), Value::Object(why.into_iter().map(|(k, n)| (k, json!(n))).collect()));
@@ -473,6 +517,24 @@ pub fn flow(reads: &[Read], names: &[String], keys: &[String], o: &Opts, now: Na
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lot_part_merges_spellings_of_one_value() {
+        use crate::operation::lot_part;
+        for (raw, want) in [
+            ("Ｋ２６－１０７", "K26-107"),
+            (" r2 ", "R2"),
+            ("107.0", "107"),
+            ("-3.00", "-3"),
+            ("1.05", "1.05"),
+            (".0", ".0"),
+            ("1.0a", "1.0A"),
+            ("12.", "12."),
+            ("１０７．０", "107"),
+        ] {
+            assert_eq!(lot_part(raw), want, "{raw}");
+        }
+    }
 
     #[test]
     fn natural_order_reads_digits_as_numbers() {
