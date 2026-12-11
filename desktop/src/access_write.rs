@@ -25,8 +25,8 @@
 //! - 前の版の、外に出さないタブの覚え（2 秒）は窓が書いても捨てない（窓が me を載せる間は使われない）
 
 use crate::access::{
-    flags, has_admin_row, normalize_master_edit, normalize_part, normalize_role, role_can, tab_exceptions, text, MASTER_EDIT_LEVELS,
-    ROLE_USER, TAB_HIDE, TAB_ROLES, TAB_SHOW,
+    flags, has_admin_row, normalize_master_edit, normalize_part, normalize_role, role_can, role_rank, tab_exceptions, text,
+    MASTER_EDIT_LEVELS, ROLE_USER, TAB_HIDE, TAB_ROLES, TAB_SHOW,
 };
 use crate::master_rows::{base_rev, clean, py_int, same_id, stamped, Spec};
 use crate::master_store::{next_id, MasterError, Store};
@@ -152,10 +152,19 @@ fn role_change_check(
     row_pc: &str,
 ) -> Result<(), String> {
     let (old, new) = (normalize_role(Some(&json!(old_role))), normalize_role(Some(&json!(new_role))));
+    let me = flags(rows, actor_login, actor_pc);
     if old == new {
+        // 区分を変えない保存でも、自分より上位の区分の行は書き換えさせない。ログインID・PC名・有効を書き換えると、
+        // その行（開発者など）が自分に当たる行になり、権限を乗っ取れる（版 3.152.1。セキュリティ確認で見つかった）。
+        // 同格・下位の行は、これまでどおり直せる（管理する人がまだ居ないうちも、最初の 1 人が表を作れるようそのまま）
+        let actor = me.get("role").and_then(|v| v.as_str()).unwrap_or(ROLE_USER);
+        if has_admin_row(rows) && role_rank(old) > role_rank(actor) {
+            return Err(format!(
+                "この PC の権限区分（{actor}）では、{old}の登録を書き換えられません。より上位の区分を持つ人に依頼してください。"
+            ));
+        }
         return Ok(());
     }
-    let me = flags(rows, actor_login, actor_pc);
     let matched = me.get("matchedId").filter(|v| !v.is_null());
     let mine = match row_id {
         Some(id) => matched.is_some_and(|m| py_str(id) == py_str(m)),
@@ -495,5 +504,58 @@ fn answer(store: &Store, me: &Value, rows: &[Map<String, Value>], route: Route, 
                 Err(e) => of_master(e),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(id: i64, login: &str, pc: &str, role: &str) -> Map<String, Value> {
+        let v = json!({"id": id, "ログインID": login, "PC名": pc, "権限区分": role, "マスタ編集": "編集可", "有効": "有"});
+        v.as_object().unwrap().clone()
+    }
+
+    /// 開発者 1 人・メンテナンス者 1 人・一般 2 人（うち 1 人は「編集可」）の表
+    fn table() -> Vec<Map<String, Value>> {
+        vec![
+            row(1, "dev", "pc-dev", "開発者"),
+            row(2, "mnt", "pc-mnt", "メンテナンス者"),
+            row(3, "usr", "pc-usr", "一般ユーザー"),
+            row(4, "usr2", "pc-usr2", "一般ユーザー"),
+        ]
+    }
+
+    /// 区分を変えずに、行 `id`（いまの区分 role）を `actor` が書き換えられるか
+    fn edit(actor: (&str, &str), id: i64, role: &str, rows: &[Map<String, Value>]) -> Result<(), String> {
+        role_change_check(rows, actor.0, actor.1, role, role, Some(&json!(id)), "someone", "somepc")
+    }
+
+    #[test]
+    fn a_lower_role_cannot_rewrite_a_higher_row_even_without_changing_its_role() {
+        let rows = table();
+        // 一般の人が、開発者の行のログインID・PC名を自分のものに書き換えて乗っ取る（以前は通った）
+        assert!(edit(("usr", "pc-usr"), 1, "開発者", &rows).is_err());
+        // メンテナンス者も、上位（開発者）の行は書き換えられない
+        assert!(edit(("mnt", "pc-mnt"), 1, "開発者", &rows).is_err());
+        // 一般の人が、メンテナンス者の行も書き換えられない
+        assert!(edit(("usr", "pc-usr"), 2, "メンテナンス者", &rows).is_err());
+    }
+
+    #[test]
+    fn the_same_or_a_lower_row_can_still_be_edited() {
+        let rows = table();
+        assert!(edit(("dev", "pc-dev"), 1, "開発者", &rows).is_ok(), "開発者は自分の行を直せる");
+        assert!(edit(("dev", "pc-dev"), 2, "メンテナンス者", &rows).is_ok(), "開発者は下位の行を直せる");
+        assert!(edit(("mnt", "pc-mnt"), 2, "メンテナンス者", &rows).is_ok(), "同格・自分の行は直せる");
+        assert!(edit(("mnt", "pc-mnt"), 3, "一般ユーザー", &rows).is_ok(), "下位の行は直せる");
+        assert!(edit(("usr", "pc-usr"), 4, "一般ユーザー", &rows).is_ok(), "一般の行どうしは、これまでどおり直せる");
+    }
+
+    #[test]
+    fn nothing_is_held_back_while_nobody_is_an_admin_yet() {
+        // 管理する人がまだ居ない表（最初の 1 人が表を作る）は、これまでどおり
+        let rows = vec![row(1, "a", "pa", "一般ユーザー")];
+        assert!(edit(("x", "px"), 1, "一般ユーザー", &rows).is_ok());
     }
 }

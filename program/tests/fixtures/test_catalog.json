@@ -1806,6 +1806,14 @@
   }
  },
  "guards": {
+  "desktop/src/pivot.rs#full_width_digits_in_the_time_do_not_split_a_character": {
+   "why": "版 3.152.1（セキュリティ確認）: 時刻の軸（時）の切り出しがバイトの位置（stamp[11..13]）で、時の桁が全角の値（20240101１２３４５６。to_datetime は全角を数字と読んで `2024-01-01 １２:３４:５６` を返す）で字の途中を割って panic し、release（panic = abort）では窓全体が終わった。字の単位で切る stamp_key に直した",
+   "mutation": "版 3.152.1 に流した: pivot.rs の stamp_key の hour の切り出しを stamp[11..13] のバイトの切り出しに戻す → lib の pivot::tests::full_width_digits_in_the_time_do_not_split_a_character が FAILED（panicked: end byte index 13 is not a char boundary; inside '１'）"
+  },
+  "desktop/src/access_write.rs#a_lower_role_cannot_rewrite_a_higher_row_even_without_changing_its_role": {
+   "why": "版 3.152.1（セキュリティ確認）: 権限の表の保存は、権限区分を変えない保存だと role_change_check が何も見ずに通した。一般の人（マスタ編集「編集可」）が開発者の行のログインID・PC名を自分のものに書き換えると、その行が自分に当たって開発者になれた（有効=無で管理者を締め出すことも）。自分より上位の区分の行は書き換えさせない（同格・下位・管理する人が居ない表は今までどおり）",
+   "mutation": "版 3.152.1 に流した: access_write.rs の role_change_check の「区分が同じなら上位の行を断る」の条件に false && を足して無効にする → lib の access_write::tests::a_lower_role_cannot_rewrite_a_higher_row_even_without_changing_its_role が FAILED。あわせて baked/access_write.json の「メンテナンス者: 上位を与えない・上位の行を直さない・消さない」#4（メンテナンス者が開発者の行を直す）は、前は 200 で通っていた答えを 403 に焼き直した（場面の名の意図どおり）"
+  },
   "desktop/src/lot/tests.rs#the_first_heartbeat_answer_does_not_depend_on_the_count_it_starts": {
    "why": "版 3.133.0: 心拍の答えの version が、同じ心拍が立てた裏の糸の数えとの競争で null か値かに揺れた（bin:LotScope の the_dev_server_route_answers_like_the_product_router が 8 本の CPU 負荷・4 コアで約 35% 落ちた）。答えを作ってから裏の糸を立てる順を守る（試験だけの口 set_inline_beat で裏の糸をその場で流し、決まった形で見る）",
    "mutation": "版 3.133.0 に流した: lot.rs の Lot::heartbeat を前の順（beat_async → answer_with_python）に戻す → lib の lot::tests::the_first_heartbeat_answer_does_not_depend_on_the_count_it_starts が 3 回流して 3 回とも FAILED（最初の心拍の version に latestVersion の値が入る）"

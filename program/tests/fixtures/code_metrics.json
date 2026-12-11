@@ -10,10 +10,10 @@
   "long_fn_js": 0,
   "long_fn_js_grown": 0,
   "long_fn_js_stale": 0,
-  "long_fn_rs": 12,
+  "long_fn_rs": 11,
   "long_line_js": 788,
   "me_direct": 11,
-  "python_comment": 239,
+  "python_comment": 238,
   "route_match": 17,
   "test_dup": 40,
   "window_global": 47
@@ -90,7 +90,6 @@
    "desktop/src/json_expand.rs": 1,
    "desktop/src/lot.rs": 1,
    "desktop/src/operation.rs": 1,
-   "desktop/src/pivot.rs": 1,
    "desktop/src/worklog_write.rs": 1
   },
   "long_line_js": {
@@ -168,7 +167,7 @@
    "desktop/src/operation.rs": 1,
    "desktop/src/page.rs": 1,
    "desktop/src/path_gate.rs": 6,
-   "desktop/src/pivot.rs": 4,
+   "desktop/src/pivot.rs": 3,
    "desktop/src/presence.rs": 3,
    "desktop/src/preset_rows.rs": 1,
    "desktop/src/printable_table.rs": 2,

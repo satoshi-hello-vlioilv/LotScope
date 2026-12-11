@@ -51,6 +51,8 @@ fn net(kind: Kind, detail: String, legacy: Fail) -> X {
 /// urllib の User-Agent（前の版と同じ字: 前の版の中身〈Python 3.13〉の urllib が送った字）
 pub const USER_AGENT: &str = "Python-urllib/3.13";
 const MAXLINE: usize = 65536;
+/// 答えの本文の上限（256 MiB）。CM3・LotDsp の答えは JSON で、これを超える物は無い。申告だけで確保して終わらせない（版 3.152.1）
+const MAX_BODY: usize = 256 << 20;
 
 fn py<T, E: From<Fail>>(why: &'static str) -> Result<T, E> {
     Err(Fail::Unreadable(why).into())
@@ -346,13 +348,19 @@ impl<S: Read> Conn<S> {
         Ok(buf)
     }
 
+    /// ちょうど n バイトを読む。n は相手の申告なので、先に n 分を確保しない（大きすぎる申告で窓が確保に失敗して終わった。版 3.152.1）:
+    /// 上限を超える申告は読めない答え、上限の内は届いた分だけ育てて読む
     fn exact(&mut self, n: usize) -> H<Vec<u8>> {
-        let mut buf = vec![0u8; n];
-        let mut got = 0;
-        while got < n {
-            match self.r.read(&mut buf[got..]) {
+        if n > MAX_BODY {
+            return py("答えの本文が大きすぎます");
+        }
+        let mut buf: Vec<u8> = Vec::with_capacity(n.min(1 << 20));
+        let mut chunk = [0u8; 16 * 1024];
+        while buf.len() < n {
+            let want = (n - buf.len()).min(chunk.len());
+            match self.r.read(&mut chunk[..want]) {
                 Ok(0) => return py("答えの本文が途中で切れました"),
-                Ok(k) => got += k,
+                Ok(k) => buf.extend_from_slice(&chunk[..k]),
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
                 Err(e) => return Err(read_err(e)),
             }
@@ -666,6 +674,9 @@ fn once_raw(
                 }
                 break;
             }
+            if resp.body.len().saturating_add(n) > MAX_BODY {
+                return py("答えの本文が大きすぎます");
+            }
             resp.body.extend(c.exact(n)?);
             c.exact(2)?;
         }
@@ -673,7 +684,10 @@ fn once_raw(
         resp.body = c.exact(n as usize)?;
     } else {
         let mut all = vec![];
-        c.r.read_to_end(&mut all).map_err(read_err)?;
+        c.r.by_ref().take(MAX_BODY as u64 + 1).read_to_end(&mut all).map_err(read_err)?;
+        if all.len() > MAX_BODY {
+            return py("答えの本文が大きすぎます");
+        }
         resp.body = all;
     }
     Ok(resp)

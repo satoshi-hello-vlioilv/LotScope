@@ -150,3 +150,56 @@ fn joins_like_urllib() {
         assert!(lotscope_core::cm3_http::target_with(bad, true).is_err(), "{bad}");
     }
 }
+
+// ---- 答えの大きさの申告を、そのまま信じて確保しない（版 3.152.1。セキュリティ確認で見つかった）----
+// 参照先の URL を書ける人（共有マスタ）が、悪意ある相手に向けると、Content-Length や chunked の大きさの申告だけで
+// 窓が確保に失敗して終わった。申告が大きすぎるときは「読めない答え」の失敗にする（届いた分だけ読む）
+
+/// 1 回だけ受けて、`head` を返してから `tail` を送る小さな相手（http://127.0.0.1:ポート/）
+fn one_shot_server(head: &'static str, tail: &'static [u8]) -> String {
+    use std::io::{Read, Write};
+    let srv = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/", srv.local_addr().unwrap());
+    std::thread::spawn(move || {
+        if let Ok((mut c, _)) = srv.accept() {
+            let mut buf = [0u8; 4096];
+            let mut got = Vec::new();
+            while !got.windows(4).any(|w| w == b"\r\n\r\n") {
+                match c.read(&mut buf) {
+                    Ok(0) | Err(_) => break,
+                    Ok(k) => got.extend_from_slice(&buf[..k]),
+                }
+            }
+            let _ = c.write_all(head.as_bytes());
+            let _ = c.write_all(tail);
+        }
+    });
+    url
+}
+
+fn post_to(url: &str) -> Result<lotscope_core::cm3_http::Resp, lotscope_core::cm3::Fail> {
+    lotscope_core::cm3_http::post_plain(url, b"{}", std::time::Duration::from_secs(5))
+}
+
+#[test]
+fn a_huge_content_length_is_refused_not_allocated() {
+    let url = one_shot_server("HTTP/1.1 200 OK\r\nContent-Length: 99999999999999\r\nConnection: close\r\n\r\n", b"short");
+    assert!(post_to(&url).is_err(), "大きすぎる申告は失敗になるはず");
+}
+
+#[test]
+fn a_huge_chunk_size_is_refused_not_allocated() {
+    let url = one_shot_server("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\nFFFFFFFFFFFF\r\nabc", b"");
+    assert!(post_to(&url).is_err(), "大きすぎる chunk は失敗になるはず");
+}
+
+#[test]
+fn an_ordinary_answer_is_read_in_full() {
+    let url = one_shot_server("HTTP/1.1 200 OK\r\nContent-Length: 11\r\nConnection: close\r\n\r\n", b"hello world");
+    assert_eq!(post_to(&url).expect("読めるはず").body, b"hello world");
+    let url = one_shot_server(
+        "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n",
+        b"5\r\nhello\r\n6\r\n world\r\n0\r\n\r\n",
+    );
+    assert_eq!(post_to(&url).expect("読めるはず").body, b"hello world");
+}
