@@ -231,6 +231,7 @@
       const t = Math.min(18, Math.floor((avail - ns.length * lp) / ns.reduce((a, n) => a + n, 0)));
       if (t >= (lp > 2 ? 8 : MIN) && total(ns, t, lp) <= avail) { th = t; LP = lp; }
     }
+    while (th < 18 && total(ns, th + 1, LP) <= avail) th++;   // 12px に満たないレーンの余りの分も段を高くする
     const laneY = new Map(); let y = AX;
     lanes.forEach((i) => { const h = Math.max(LMIN, nOf.get(i) * th + LP); laneY.set(i, [y, h]); y += h; });
     const bottom = y, bh = Math.max(4, th - 3), tight = Math.min(...[...laneY.values()].map((v) => v[1])) < 16;
@@ -318,7 +319,7 @@
       });
       // 字: 最初の棒の左（入るとき）。キーの最後の列（ロット番号など）か、見出しの列
       const word = labelOf(l), [fa, , fy] = pos[0], ww = textW(word, 11, 700) + 6;
-      if (word && th >= 9 && fa - LW > ww && unitOf.get(`${li}:0`).room > ww) out.push(`<text class="lg-lab" x="${fa - 3}" y="${fy + 3.8}" text-anchor="end" fill="${c}">${esc(word)}</text>`);
+      if (word && th >= 9 && fa - LW > ww && unitOf.get(`${li}:0`).room > ww) out.push(`<text class="lg-lab" x="${fa - 3}" y="${fy + 3.8}" text-anchor="end" fill="${stepMode ? "currentColor" : c}">${esc(word)}</text>`);
       out.push("</g>");
       g.push(out.join(""));
     });
