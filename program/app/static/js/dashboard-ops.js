@@ -197,7 +197,8 @@
     });
     if (elapsed) x0 = 0;
     const span0 = Math.max(3600000, x1 - x0); x1 += span0 * 0.02; if (!elapsed) x0 -= span0 * 0.02;
-    const heads = V.heads && keys.length > 1 && !elapsed, AX = 32 + (heads ? 14 : 0), FOOT = 26;   // heads: 最初のキーの値（鋳造番号）の帯
+    const heads = V.heads && keys.length > 1 && !elapsed, AX = 32 + (heads ? 14 : 0), FOOT = 26;
+    const TY = 26;   // 目盛りの字の基線。heads（最初のキーの値＝鋳造番号の帯）はその下・図の上端 AX の上
     const LW = Math.max(56, Math.min(W * 0.16, Math.max(...lanes.map((i) => textW(eqName(i), 12.5, 700))) + 24));
     const RW = W >= 620 ? 128 : 0;
     const TW = Math.max(80, W - LW - RW - 10), span = x1 - x0, X = (t) => LW + ((t - x0) / span) * TW, XR = LW + TW;
@@ -217,33 +218,37 @@
       if (t < 0 || !ts.length) { t = ts.length; ts.push(-Infinity); }
       u.room = u.a - ts[t]; ts[t] = Math.max(ts[t], u.b); u.track = t;
     });
-    // 高さ: 段 1 つを 5px 以上にできないときは、段の多いレーンから段の数を抑え、抑えた段は折り返して重ねる（パネルの外へ出さない。下の段に知らせる）
-    const avail = (fit || H) - AX - FOOT, LP = 10, MIN = 5;
-    const budget = Math.max(lanes.length, Math.floor((avail - lanes.length * LP) / MIN)), need = lanes.map((i) => Math.max(1, tracks.get(i).length));
+    // 高さ: 段（th）5〜18px・レーンの上下の間（LP）2〜10px・レーンは 12px 以上（工程名の字が入る）で、パネルに入る形を大きい方から探す。
+    // 段 5px・間 2px でも入らないときは、段の多いレーンから段の数を抑え、抑えた段は折り返して重ねる（パネルの外へ出さない。下の段に知らせる）
+    const avail = (fit || H) - AX - FOOT, MIN = 5, LMIN = 12, need = lanes.map((i) => Math.max(1, tracks.get(i).length));
+    const total = (ns, t, lp) => ns.reduce((a, n) => a + Math.max(LMIN, n * t + lp), 0);
     let cap = Math.max(...need);
-    while (cap > 1 && need.reduce((a, n) => a + Math.min(n, cap), 0) > budget) cap--;
-    const nOf = new Map(lanes.map((i, n) => [i, Math.min(need[n], cap)])), dense = cap < Math.max(...need);
+    while (cap > 1 && total(need.map((n) => Math.min(n, cap)), MIN, 2) > avail) cap--;
+    const ns = need.map((n) => Math.min(n, cap)), nOf = new Map(lanes.map((i, k) => [i, ns[k]])), dense = cap < Math.max(...need);
     if (dense) units.forEach((u) => { const n = nOf.get(u.eq); if (u.track >= n) { u.track %= n; u.room = 0; } });
-    const nTr = [...nOf.values()].reduce((a, n) => a + n, 0);
-    const th = Math.max(MIN, Math.min(18, Math.floor((avail - lanes.length * LP) / nTr)));
+    let th = MIN, LP = 2;
+    for (let lp = 10; lp >= 2 && th === MIN && LP === 2; lp -= 2) {
+      const t = Math.min(18, Math.floor((avail - ns.length * lp) / ns.reduce((a, n) => a + n, 0)));
+      if (t >= (lp > 2 ? 8 : MIN) && total(ns, t, lp) <= avail) { th = t; LP = lp; }
+    }
     const laneY = new Map(); let y = AX;
-    lanes.forEach((i) => { const h = nOf.get(i) * th + LP; laneY.set(i, [y, h]); y += h; });
-    const bottom = y, bh = Math.max(4, th - 3);
-    const yOf = (u) => laneY.get(u.eq)[0] + LP / 2 + u.track * th + th / 2;
+    lanes.forEach((i) => { const h = Math.max(LMIN, nOf.get(i) * th + LP); laneY.set(i, [y, h]); y += h; });
+    const bottom = y, bh = Math.max(4, th - 3), tight = Math.min(...[...laneY.values()].map((v) => v[1])) < 16;
+    const yOf = (u) => { const [ly, lh] = laneY.get(u.eq); return ly + (lh - nOf.get(u.eq) * th) / 2 + u.track * th + th / 2; };
     const g = [];
     // レーンの地・名前・右の平均
     lanes.forEach((i, n) => {
       const [ly, lh] = laneY.get(i), e = eqs[i] || {}, nm = eqName(i), cy = ly + lh / 2;
       g.push(`<rect class="lg-lane${n % 2 ? " is-alt" : ""}" x="0" y="${ly}" width="${W}" height="${lh}"/>`
         + `<rect x="6" y="${cy - 6}" width="5" height="12" rx="1.5" fill="${stepColor.get(i)}"/>`
-        + `<text class="og-name" x="16" y="${cy + 4}">${esc(fitW(nm, LW - 22, 12.5, 700))}<title>${esc(`${nm}（流れの ${n + 1} 番目の工程）`)}</title></text>`);
+        + `<text class="og-name${tight ? " is-tight" : ""}" x="16" y="${cy + 4}">${esc(fitW(nm, LW - 22, tight ? 11 : 12.5, 700))}<title>${esc(`${nm}（流れの ${n + 1} 番目の工程）`)}</title></text>`);
       const tip = `${nm}: 1 工程の平均の作業 ${ltText(e.avg)}${n ? `・その前の平均の待ち ${ltText(e.wait)}` : ""}（${e.lots || 0} ロット）`;
       if (RW) g.push(`<text class="lg-avg" x="${XR + 12}" y="${cy + 4}">${ltText(e.avg)}<tspan class="lg-avgw" dx="8">${n ? `待ち ${ltText(e.wait)}` : ""}</tspan><title>${esc(tip)}</title></text>`);
     });
-    if (RW) g.push(`<text class="og-head" x="${XR + 12}" y="${AX - 6}">平均の作業<tspan class="og-headsub" dx="6">待ち</tspan>`
+    if (RW) g.push(`<text class="og-head" x="${XR + 12}" y="${TY}">平均の作業<tspan class="og-headsub" dx="6">待ち</tspan>`
       + "<title>工程ごとの平均: 1 工程の作業の時間と、その工程の前の待ち（前の工程の作業終了〜作業開始）</title></text>");
     // 目盛り（図の右端 XR を越えない）
-    const pxH = TW / (span / 3600000), TY = AX - 6 - (heads ? 14 : 0), inside = (x, w) => x - w / 2 >= LW - 8 && x + w / 2 <= XR;
+    const pxH = TW / (span / 3600000), inside = (x, w) => x - w / 2 >= LW - 8 && x + w / 2 <= XR;
     if (elapsed) {
       const st = [1, 2, 3, 6, 12, 24, 48, 72, 168].find((h) => pxH * h >= 44) || 336;
       for (let h = 0; h * 3600000 <= x1; h += st) {

@@ -898,6 +898,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .lg-grid{stroke:var(--lg-grid);stroke-width:1}
 .lg-avg{font-size:12px;font-weight:700;color:var(--ink);fill:currentColor;font-variant-numeric:tabular-nums}
 .lg-avgw{font-weight:400;color:var(--muted)}
+.lg-svg .og-name.is-tight{font-size:11px}
 .lg-head{font-size:11px;font-weight:800;color:var(--ink);fill:currentColor}
 .lg-str{fill:none;stroke-width:1.4;stroke-opacity:.75}
 .lg-bead{stroke:var(--surface);stroke-width:.6}
