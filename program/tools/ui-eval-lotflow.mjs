@@ -113,6 +113,9 @@ try {
     check(`${tag} 5. 押したロットのまとめた数（×n）は薄くしない`, nOp.length > 0 && Math.min(...nOp) > 0.99, nOp);
     const other = await p.$eval(P("lotel"), (x) => ({ has: !!x.querySelector(".lg-svg.has-pick"), pick: x.querySelector(".lg-lot.is-pick")?.dataset.lgLot || "" }));
     check(`${tag} 5. 押したロットは、ほかのロットの流れのパネル（経過時間の軸）でも浮く`, other.has && other.pick === first, [other, first]);
+    // 同じロットは、並びの違うパネル（始まった順・LT の長い順）でも同じ色
+    const fills = await p.$$eval(`${P("lot")} .lg-lot.is-pick .lg-bead, ${P("lotel")} .lg-lot.is-pick .lg-bead`, (xs) => [...new Set(xs.map((x) => x.getAttribute("fill")))]);
+    check(`${tag} 5. 押したロットの色は、どちらのパネルでも同じ`, fills.length === 1, fills);
     check(`${tag} 5. 押したロットが選んだままになり、下の段にキーの組と LT`, picked.has && picked.pick === first && fl && fl.parts.every((x) => picked.foot.includes(x)) && /LT/.test(picked.foot), [picked, first]);
     await p.click(`${P("lot")} [data-lg-unpick]`); await sleep(400);
     check(`${tag} 5. × で選んだロットが外れる（どのパネルでも）`, await p.$$eval(`${P("lot")}, ${P("lotel")}`, (xs) => xs.every((x) => !x.querySelector(".lg-svg.has-pick") && !x.querySelector(".lg-pick"))), "");

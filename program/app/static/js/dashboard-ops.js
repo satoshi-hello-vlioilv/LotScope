@@ -188,7 +188,9 @@
     const byCol = mode === "col", stepMode = mode === "step", byKey = mode === "group" && keys.length > 1;
     const head = (l) => (l.parts || [l.key])[0];
     const groupOf = (l) => (byCol ? (l.steps.find((s) => s[4]) || [])[4] || "" : byKey ? head(l) : l.key);
-    const groups = [...new Set(lots.map(groupOf))], gColor = new Map(groups.map((g, i) => [g, CATS[i % CATS.length]]));
+    // 色は値の順（数の所は数として）で決める。パネルの並び（始まった順・LT の長い順）で替えると、同じロットがパネルごとに違う色になる
+    const groups = [...new Set((d.lots || []).map(groupOf))].sort((a, b) => String(a).localeCompare(String(b), "ja", { numeric: true }));
+    const gColor = new Map(groups.map((g, i) => [g, CATS[i % CATS.length]]));
     let x0 = Infinity, x1 = -Infinity;
     lots.forEach((l) => {
       const b = elapsed ? ms(l.start) : 0;
