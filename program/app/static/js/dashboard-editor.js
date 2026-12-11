@@ -836,6 +836,9 @@
   const LOT_HINT = "縦は工程（上から流れの順）、横は時刻。棒は工程でそのロットを作業した時間、糸は次の工程までの待ち。"
     + "棒を押すと、同じロットの棒が他の工程でも浮かびます。ロットの作業は期間の前後 62 日まで読み、期間の外の工程も棒にします（流れを途中で切りません）。"
     + "リードタイム ＝ 最初の作業開始〜最後の作業終了、待ち ＝ リードタイム − 工程の時間。";
+  const LOT_STEPS_HINT = "同じ画面のロットの流れのガントで押した（下の段の「キーで探す」で選んだ）ロットの工程を、ガントと同じ工程の順に 1 行ずつ出します。"
+    + "待ち ＝ それまでの工程の最も遅い作業終了〜その工程の作業開始。工程の平均の待ちより長い所に ▲。×n はその作業に入ったロットの数で、押すとガントで全部が浮きます。"
+    + "対象・キー・期間・条件は、ガントのパネルとそろえてください（そろわないと、選んだロットがこの表に入らないことがあります）。";
   /** 組む所の 1 行（名・中身・後ろの一言） */
   const deRow = (label, body, { tip = "", hint = "" } = {}) => `<div class="de-row"><label class="de-l"${tip ? ` title="${tip}"` : ""}>${label}</label>${body}`
     + `${hint ? `<small class="de-hint">${hint}</small>` : ""}</div>`;
@@ -860,7 +863,6 @@
     const keyHint = many ? `<small class="de-hint">${keys.length} つの列の値の組で 1 ロット（最初の列でまとめて見せます）</small>`
       : '<small class="de-hint is-warn" title="1 年で一周するロット番号は、年をまたぐと別のロットが同じ番号になります">1 つの列だけでは、一周したロット番号を取り違えることがあります。鋳造番号などを組み合わせると確かです</small>';
     return `<div class="de-ops">`
-      + deRow("表し方", segs("oview", LOT_VIEW, steps ? "steps" : "", "表し方（ガントの図か、選んだロットの工程表か）"), { tip: "ガントの図か、選んだロットの工程表か" })
       + `<div class="de-row de-clsrow"><label class="de-l">キー</label><span class="de-clss">${auto}${chips}${add}</span>${keyHint}</div>`
       + endSel
       + deRow("対象", segs("opick", LOT_PICK, o.pick || "", "どのロットを出すか"), { tip: "どのロットを出すか" })
@@ -869,7 +871,7 @@
         + deRow("横の軸", segs("oaxis", LOT_AXIS, o.axis || "", "横の軸"))
         + deRow("色分け", `<select data-de-ocolor aria-label="ロットの色分け">${colors}</select>`)
         + deRow("見出し", `<select data-de-olabel aria-label="${lead}">${labels}</select>`, { tip: lead }))
-      + `<p class="de-ophint">${LOT_HINT}</p></div>`;
+      + `<p class="de-ophint">${steps ? LOT_STEPS_HINT : LOT_HINT}</p></div>`;
   }
   /** ABC の段（版 3.51.0。利用者の要望 2026-10-22: A・B・C の 3 つに限らない。2026-10-abcrank の 1 回目で決めた A）:
       分け方［線で分ける｜品種ごと］と段の数。線で分けるときは、線ごとの札（段の名前 ≦ 数 % ×）と「＋ 線」、最後に「残りが 段」。
@@ -1234,7 +1236,9 @@
         : all.filter((x) => !isOn(x) && x.k !== "board" && x.k !== "slicer" && !isOps(x) && (x.fit ? !x.fit(f) : x.k === "none" ? f.rows : !f.rows)).slice(0, 4);
       const row = `<div class="de-vfit"><span class="de-l">形</span>${cur ? btn(cur) : ""}${fit.length ? `<span class="de-vfn">向く形</span>${fit.map(btn).join("")}` : ""}`
         + `<button type="button" class="pv-btn de-vall" data-de-formmore aria-expanded="${formOpen}">${formOpen ? "閉じる" : `すべての形（${all.length}）…`}</button></div>`;
-      return row + grid;
+      // ロットの流れは、形のすぐ下で表し方（ガントの図・選んだロットの工程表）を選ぶ
+      const lotView = p.visual === "lotgantt" ? deRow("表し方", segs("oview", LOT_VIEW, (p.ops || {}).view === "steps" ? "steps" : "", "表し方"), { tip: "ガントの図か、選んだロットの工程表か" }) : "";
+      return row + lotView + grid;
     }
     const me = EXTRA.find((x) => x.k === "board");
     return `<div class="de-row de-form"><span class="de-l">形</span><span class="pv-cbtn on de-formcard" title="${esc(me.tip)}">${ico(me)}<span>${esc(me.n)}</span></span>`

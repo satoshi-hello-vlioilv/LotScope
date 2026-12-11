@@ -892,7 +892,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .og-k-run{background:repeating-linear-gradient(45deg,#2f7d78 0 3px,#8bbab6 3px 5px)}
 
 /* ---- ロットの流れ（版 3.153.0。dashboard-ops.js の lotgantt）: 縦は工程のレーン・ロットは工程の棒（作業）を糸（待ち）でつないだ数珠 ---- */
-.lg-wrap{--lg-alt:#f4f6f7;--lg-grid:#e3e7e9;--lg-gray:#5a6f77}
+.lg-wrap{--lg-alt:#f4f6f7;--lg-grid:#e3e7e9;--lg-gray:#5a6f77;--lg-hatch:rgba(255,255,255,.55);--lg-clear:rgba(255,255,255,0)}
 .lg-lane{fill:var(--surface)}
 .lg-lane.is-alt{fill:var(--lg-alt)}
 .lg-mark{fill:var(--lg-gray)}
@@ -912,6 +912,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .lg-svg.is-dense .lg-lot:not(:hover):not(.is-pick) .lg-bead{fill-opacity:.6}
 .lg-lot:not(:hover):not(.is-pick) .lg-str{stroke:var(--lg-gray);stroke-opacity:.3}
 .lg-n.is-out{color:var(--ink);fill:currentColor;font-weight:700}
+.lg-n.is-halo{paint-order:stroke;stroke:var(--surface);stroke-width:3px}
 .lg-pick{display:inline-flex;align-items:center;gap:6px;height:20px;padding:0 4px 0 8px;border-radius:999px;border:1px solid var(--lc);color:var(--ink);font-variant-numeric:tabular-nums}
 .lg-pick i{width:10px;height:10px;border-radius:2px;background:var(--lc)}
 .lg-pick [data-lg-unpick]{border:0;background:none;color:var(--muted);font:inherit;font-size:13px;cursor:pointer;padding:0 4px}
@@ -925,18 +926,32 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .lg-mem.is-on{border-color:var(--ink);box-shadow:inset 0 -2px 0 var(--ink)}
 .lg-warn,.lg-up{color:var(--warn-ink);font-style:normal;font-weight:700}
 .og-nbadge.is-plain{background:var(--plain-soft);border-color:var(--line);color:var(--plain-ink)}
-.lg-tab-wrap{display:flex;flex-direction:column;height:100%;min-height:0;gap:6px}
-.lg-tab-head{display:flex;align-items:center;gap:6px 16px;font-size:12px;white-space:nowrap;overflow:hidden;flex:0 0 auto}
+.lg-tab-wrap{display:flex;flex-direction:column;height:100%;min-height:0}
 .lg-tab{flex:1 1 auto;min-height:0;overflow:auto}
-.lg-table{width:auto;font-size:13px;font-variant-numeric:tabular-nums}
-.lg-table th,.lg-table td{padding:3px 14px 3px 10px}
-.lg-table thead th{position:sticky;top:0;background:var(--surface)}
+.lg-table{border-collapse:separate;border-spacing:0;font-size:13px;font-variant-numeric:tabular-nums}
+.lg-table th,.lg-table td{padding:2px 14px 2px 10px;line-height:15px}
+.lg-table thead th{position:sticky;top:0;z-index:1;background:var(--surface);vertical-align:bottom}
 .lg-table tbody th{font-weight:700;color:var(--ink)}
-.lg-table tr.is-long td:last-child{color:var(--warn-ink);font-weight:700;background:var(--amber-soft)}
+.lg-table tr.is-long .lg-twait{color:var(--warn-ink);font-weight:700;background:var(--amber-soft)}
 .lg-table .lg-up{margin-right:4px}
 .lg-tab-na{color:var(--muted)}
-.lg-batch{margin-left:6px;height:18px;padding:0 6px;border:1px solid var(--lg-gray);border-radius:999px;background:var(--surface);color:var(--ink);font:inherit;font-size:11.5px;font-weight:800;cursor:pointer}
-.lg-tab-empty{margin:auto;color:var(--muted);font-size:13px}
+.lg-tbh{width:100%;font-weight:400}
+.lg-tname{display:inline-flex;align-items:center;gap:6px;color:var(--ink);margin-right:14px}
+.lg-tname i{width:10px;height:10px;border-radius:2px}
+.lg-tname b{font-weight:800}
+.lg-tkey{display:inline-flex;align-items:center;gap:4px;color:var(--muted)}
+.lg-tkey .lg-up{margin:0 0 0 10px}
+.lg-tkey i{display:inline-block;width:14px;height:8px;border-radius:2px;margin-left:6px}
+.lg-tbar{width:100%;min-width:120px;white-space:nowrap;font-size:0}
+.lg-tw,.lg-tk{display:inline-block;height:9px;vertical-align:middle;min-width:1px}
+.lg-tw{background:var(--lg-grid);border-radius:2px 0 0 2px}
+.lg-tw.is-long{background:var(--amber-line)}
+.lg-tk{border-radius:0 2px 2px 0}
+.lg-tk.is-run{background-image:repeating-linear-gradient(135deg,var(--lg-clear) 0 3px,var(--lg-hatch) 3px 5px)}
+.lg-batch{margin-left:6px;height:16px;padding:0 6px;border:0;border-radius:3px;color:var(--on-fill);font:inherit;font-size:11.5px;font-weight:800;cursor:pointer;vertical-align:1px}
+.lg-tab-empty{margin:auto;color:var(--muted);font-size:13px;text-align:center;line-height:1.7}
+.lg-tab-empty small{display:block;font-size:12px}
+.lg-miss{color:var(--danger);font-weight:700}
 .lg-shown{margin-left:auto;color:var(--ink);font-weight:700;white-space:nowrap}
 .lg-k-bead{background:var(--lg-gray)}
 .lg-k-str{background:linear-gradient(var(--lg-gray),var(--lg-gray)) center/100% 1.5px no-repeat;border:0;opacity:.5}

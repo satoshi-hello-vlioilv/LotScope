@@ -106,6 +106,11 @@ try {
       const beadOut = d.lots.flatMap((g) => g.beads.filter((b) => b.out).map(() => g.key));
       check(`${tag} ${id} 4. 棒を重ねて描かない（入らないロットは出す順の前から減らし、描いた数を下に書く）`,
         !d.dense, [d.dense, d.shown, d.lots.length]);
+      if (id === "lot") {
+        // 字（×n の幅 約 16px）が入る幅（24px 以上）の棒だけを見る。それより短い棒は、字を置くと隣の棒に重なるので、触れた説明（同じ作業に n ロット）に任せる
+        const nNg = await p.$$eval(`${P(id)} .lg-lot`, (gs) => gs.filter((g) => [...g.querySelectorAll(".lg-bead[data-lg-at]")].filter((b) => +b.getAttribute("width") >= 24).length > g.querySelectorAll(".lg-n").length).map((g) => g.dataset.lgLot));
+        check(`${tag} ${id} 4. まとめた棒（字が入る幅）には、どの大きさでも ×n を出す`, !nNg.length, nNg.slice(0, 5));
+      }
       check(`${tag} ${id} 4. 図・棒・レーンの名前がパネルの中`, !d.svgOut && !d.nameOut && !beadOut.length, [d.svgOut, d.nameOut, beadOut.slice(0, 3)]);
     }
     // 5. 選ぶ
@@ -146,6 +151,8 @@ try {
     const badges = await p.$eval(P("lot"), (x) => ({ nokey: x.querySelector("[data-lg-nokey]")?.dataset.lgNokey, split: x.querySelector("[data-lg-split]")?.dataset.lgSplit }));
     check(`${tag} 9. キーの空いた作業の数を答えと札で知らせる`, a.noKey > 0 && +badges.nokey === a.noKey, [a.noKey, badges]);
     const lp = lotBy(a, "K26-120", "R1");
+    const marks = await p.$eval(`${P("lot")} [data-lg-split]`, (x) => x.textContent).catch(() => "");
+    check(`${tag} 9. 同じキーの別ロットの札は ⚠（▲ は「待ちが平均より長い」だけに使う）`, marks.startsWith("⚠") && !marks.includes("▲"), marks);
     check(`${tag} 9. 同じキーの 40 日前の別の回は分ける（リードタイムが延びない）・札とロットで知らせる`,
       lp && lp.split && (Date.parse(lp.end || lp.start) - Date.parse(lp.start)) < 10 * 86400000 && a.split >= 1 && +badges.split === a.split && a.splitDays === 30, [lp && [lp.split, lp.start, lp.end], a.split, badges]);
     // 10. まとめた棒
@@ -168,6 +175,9 @@ try {
     await find(p, many[0]);
     const castLots = many[1].map((l) => l.key), got11c = await picks(p, "lot");
     check(`${tag} 11. 鋳造番号だけで探すと、その鋳造の全ロットを選ぶ`, castLots.length > 1 && got11c.length === castLots.length && castLots.every((k) => got11c.includes(k)), [castLots, got11c]);
+    await find(p, "zzz-無いロット");
+    const miss = await p.$eval(`${P("lot")} .og-foot`, (x) => x.querySelector(".lg-miss")?.textContent || "");
+    check(`${tag} 11. 当たらないときは、色だけでなく字で「当たるロットはありません」`, miss.includes("zzz-無いロット") && miss.includes("当たるロットはありません"), miss);
     // 12. Esc
     await p.click(`${P("lot")} .lg-lot[data-lg-lot="${first}"] .lg-bead`); await sleep(300);
     await p.keyboard.press("Escape"); await sleep(400);
@@ -216,7 +226,7 @@ try {
     // 13. 選んだロットの工程表
     await p.evaluate((l) => Dashboard._setLayout(l), LAYOUT2); await settle(p);
     const tabText = () => p.$eval(P("steps"), (x) => (x.querySelector(".lg-tab-wrap")?.textContent || "").trim()), empty = await tabText();
-    check(`${tag} 13. 選ぶ前は「上のガントでロットを押すと、ここに工程表が出ます」`, empty === "上のガントでロットを押すと、ここに工程表が出ます", empty);
+    check(`${tag} 13. 選ぶ前は「上のガントでロットを押すと、ここに工程表が出ます」（と、ほかの選び方の一言）`, empty.startsWith("上のガントでロットを押すと、ここに工程表が出ます") && empty.includes("キーで探す"), empty);
     const a2 = await answer(p, "lot"), batchOf = (s) => a2.lots.filter((l) => l.steps.some((t) => t[2] === s[2] && t[0] === s[0] && (t[1] || "") === (s[1] || "") && t[5] === s[5])).length;
     // 工程の多い・まとめた作業のあるロットを、探す欄で選ぶ
     const tl = a2.lots.filter((l) => l.steps.some((s) => batchOf(s) > 1)).sort((x, y) => y.steps.length - x.steps.length)[0];
@@ -226,9 +236,9 @@ try {
       const pb = x.getBoundingClientRect(), t = x.querySelector(".lg-tab"), tb = t ? t.getBoundingClientRect() : null;
       return { head: [...x.querySelectorAll("thead th")].map((h) => h.textContent), rows: [...x.querySelectorAll("tbody tr")].map((r) => ({ eq: r.dataset.lgEq, long: r.classList.contains("is-long"),
         up: r.textContent.includes("▲"), n: r.querySelector("[data-lg-batch]")?.textContent || "" })), inside: !!tb && tb.bottom <= pb.bottom + 1 && tb.right <= pb.right + 1,
-        scroll: t ? t.scrollHeight > t.clientHeight + 1 : false, name: x.querySelector(".lg-tab-head b")?.textContent || "" };
+        scroll: t ? t.scrollHeight > t.clientHeight + 1 : false, name: x.querySelector(".lg-tname b")?.textContent || "" };
     });
-    check(`${tag} 13. 表の列は 工程・開始・終了・作業・待ち`, JSON.stringify(tab.head) === JSON.stringify(["工程", "開始", "終了", "作業", "待ち"]), tab.head);
+    check(`${tag} 13. 表の列は 工程・開始・終了・作業・待ち・時間の内訳（見出しにロットの名と LT）`, JSON.stringify(tab.head.slice(0, 5)) === JSON.stringify(["工程", "開始", "終了", "作業", "待ち"]) && tab.head[5].includes(tl.parts.join(" ")) && /LT/.test(tab.head[5]), tab.head);
     const want = tl.steps.map((s) => a2.equips[s[2]].name).sort((x, y) => lanes.indexOf(x) - lanes.indexOf(y));
     check(`${tag} 13. 行は選んだロットの工程で、ガントのレーンと同じ順`, JSON.stringify(tab.rows.map((r) => r.eq)) === JSON.stringify(want) && tab.name.includes(tl.parts[0]), [tab.rows.map((r) => r.eq), want, tab.name]);
     // 待ち: 作業開始の順に、それまでの最も遅い作業終了から（答えの工程ごとの平均の待ちと比べる）
@@ -241,9 +251,12 @@ try {
     check(`${tag} 13. 待ちが工程の平均より長い行だけ ▲ と注意の色（色だけにしない）`, tab.rows.every((r) => r.long === longEq.has(r.eq) && r.up === longEq.has(r.eq)), [tab.rows, [...longEq]]);
     const bs = tl.steps.filter((s) => batchOf(s) > 1), brow = tab.rows.find((r) => r.n);
     check(`${tag} 13. 1 回の作業に何ロット入った行は ×n`, bs.length > 0 && tab.rows.filter((r) => r.n).length === bs.length && brow && brow.n === `×${batchOf(bs[0])}`, [tab.rows, bs.length]);
-    check(`${tag} 13. 表がパネルの中（入らなければ表の中で送る）`, tab.inside, tab);
+    check(`${tag} 13. 表がパネルの中で、${tab.rows.length} 行を送らずに見せる（表の中のスクロールが無い）`, tab.inside && !tab.scroll, tab);
+    const bars = await p.$$eval(`${P("steps")} tbody tr`, (rs) => rs.map((r) => [r.querySelector(".lg-tw")?.getBoundingClientRect().width || 0, r.querySelector(".lg-tk")?.getBoundingClientRect().width || 0]));
+    const ratioNg = tab.rows.filter((r, i) => { const s = tl.steps.find((x) => a2.equips[x[2]].name === r.eq); return s && s[1] && bars[i][1] < 1; });
+    check(`${tag} 13. 行ごとに待ちと作業の長さの帯（時間の内訳）がある`, bars.length === tab.rows.length && !ratioNg.length && bars.some((b) => b[0] > 4), [bars, ratioNg]);
     await p.click(`${P("steps")} [data-lg-batch]`); await sleep(500);
-    const got13 = await picks(p, "lot"), still = await p.$eval(P("steps"), (x) => x.querySelector(".lg-tab-head b")?.textContent || "");
+    const got13 = await picks(p, "lot"), still = await p.$eval(P("steps"), (x) => x.querySelector(".lg-tname b")?.textContent || "");
     check(`${tag} 13. ×n を押すと、ガントでその作業の全ロットが浮く（表は同じロットのまま）`, got13.length === batchOf(bs[0]) && got13.includes(tl.key) && still === tab.name, [got13.length, batchOf(bs[0]), still]);
     await p.keyboard.press("Escape"); await sleep(400);
     check(`${tag} 13. 外すと表も一言に戻る`, (await tabText()) === empty, await tabText());
