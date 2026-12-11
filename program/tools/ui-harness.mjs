@@ -132,6 +132,11 @@ const OPS_LAYOUT = { rows: 8, panels: [
   // 直近 4 日（版 3.47.0）: 焼鈍炉 ANF の作業終了の書き忘れ（区間なし）・いま炉の中（作業中）と、ほかの設備の前から続く作業が入る
   { id: "gantt", x: 0, y: 0, w: 12, h: 5, title: "", visual: "gantt", source: "work", period: { column: "@workday", kind: "days", n: 4 }, ops: { color: "作業区分" }, body: { rows: [], cols: [], measures: [{ agg: "lots" }] } },
   { id: "abc", x: 0, y: 5, w: 12, h: 3, title: "", visual: "abc", source: "work", ops: { cls: ["合金", "調質"] }, body: { rows: [], cols: [], measures: [{ agg: "lots" }] } }] };
+// 版 3.153.0: ロットの流れ（鋳造番号 × ロット番号で 1 ロット・直近 3 日に動いたロット）。上は時刻の軸・始まった順、下は経過時間の軸・LT の長い順。
+// 場面は工程を流れるロットを足した形（TPA_UI_FLOW=1。tests/ui_window_scene.py の add_work_flow）。付けずに撮ると、どの設備にも鋳造番号の列が無いので「読めない」
+const LOT_LAYOUT = { rows: 8, panels: [
+  { id: "lot", x: 0, y: 0, w: 12, h: 5, title: "", visual: "lotgantt", source: "work", period: { column: "@workday", kind: "days", n: 3 }, ops: { keys: ["鋳造番号", "ロット番号"] }, body: { rows: [], cols: [], measures: [{ agg: "lots" }] } },
+  { id: "lotel", x: 0, y: 5, w: 12, h: 3, title: "", visual: "lotgantt", source: "work", period: { column: "@workday", kind: "days", n: 3 }, ops: { keys: ["鋳造番号", "ロット番号"], axis: "elapsed", order: "lead" }, body: { rows: [], cols: [], measures: [{ agg: "lots" }] } }] };
 // 積み上げ横棒（版 3.48.0）: 設備ごとの直の内訳（直近 7 日）と、作業区分ごとの直の割合（100%）。設備は手で並べた順（CR2・CR1 を先に）
 const HSTACK_LAYOUT = { rows: 8, panels: [
   { id: "hs", x: 0, y: 0, w: 7, h: 8, title: "", visual: "hstack", source: "work", period: { column: "@workday", kind: "days", n: 7 }, eorder: ["CR2", "CR1"],
@@ -1058,6 +1063,12 @@ export const STATES = [
     await p.click('#dashGrid .db-p[data-id="gantt"] [data-db-edit]'); await p.waitForSelector("#deFields .pv-f"); await waitDash(p); await sleep(400);
     await p.click('.de-seg:has([data-de-eord][value="hand"])'); await p.waitForSelector("[data-de-eomove]"); await sleep(300);
     await p.click('[data-de-eomove="4"][data-d="-1"]'); await waitDash(p); await sleep(900);
+  }, "[data-next], [data-de-apply]"],
+  // 版 3.153.0: ロットの流れのパネル（LOT_LAYOUT。場面 TPA_UI_FLOW=1）と、上のパネルを組む所で開いた所（キーの札・出すロット・並び・横の軸）
+  ["dash-lotflow", async (p) => { await leaveDashEdit(p); await p.evaluate((l) => Dashboard._setLayout(l), LOT_LAYOUT); await sleep(500); await waitDash(p); await sleep(600); }, "[data-next], [data-db-editmode]"],
+  ["dash-lotflow-edit", async (p) => {
+    await dashEdit(p);
+    await p.click('#dashGrid .db-p[data-id="lot"] [data-db-edit]'); await p.waitForSelector("#deFields .pv-f"); await waitDash(p); await sleep(600);
   }, "[data-next], [data-de-apply]"],
   // 版 3.46.0: 組み合わせのグラフと、組む所の書式の「系列」（系列ごとの形・目盛り）
   ["dash-combo", async (p) => {

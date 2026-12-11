@@ -108,8 +108,8 @@ pub(crate) const CHARTS: [&str; 30] = [
     "waterfall",
     "none",
 ];
-const EXTRA_VISUALS: [&str; 5] = ["kpi", "board", "gantt", "abc", "slicer"];
-const OPS_VISUALS: [&str; 2] = ["gantt", "abc"];
+const EXTRA_VISUALS: [&str; 6] = ["kpi", "board", "gantt", "abc", "lotgantt", "slicer"];
+const OPS_VISUALS: [&str; 3] = ["gantt", "abc", "lotgantt"];
 const SLICER_PARTS: [&str; 3] = ["period", "date", "equip"];
 const SORTS: [&str; 3] = ["", "desc", "asc"];
 const FRAMES: [&str; 9] = ["card", "emph", "accent", "plain", "tint", "top", "float", "wash", "night"];
@@ -1021,6 +1021,26 @@ fn clean_ops(t: Option<&Tree>) -> R<Value> {
     if s_of(get(v, "span")) == Some("lead") {
         out.insert("span".into(), json!("lead"));
     }
+    // ロットの流れ（版 3.153.0）: ロットを見分けるキーの列（4 つまで。並びのまま）・どのロットを出すか・並び・横の軸。既定なら書かない
+    let keys_raw: Vec<String> = match get(v, "keys") {
+        Some(Tree::Arr(a)) => a.iter().map(|x| stripped(Some(x), 200)).collect::<R<_>>()?,
+        _ => vec![],
+    };
+    let mut keys: Vec<String> = vec![];
+    for k in keys_raw {
+        if !k.is_empty() && !keys.contains(&k) {
+            keys.push(k);
+        }
+    }
+    keys.truncate(4);
+    if !keys.is_empty() {
+        out.insert("keys".into(), json!(keys));
+    }
+    for (k, allowed) in [("pick", &["first", "last"][..]), ("order", &["lead", "key"][..]), ("axis", &["elapsed"][..])] {
+        if let Some(x) = s_of(get(v, k)).filter(|x| allowed.contains(x)) {
+            out.insert(k.into(), json!(x));
+        }
+    }
     if let Some(Tree::Obj(m)) = get(v, "refPeriod") {
         let mut m = m.clone();
         match m.iter_mut().find(|(k, _)| k == "column") {
@@ -1167,7 +1187,9 @@ pub fn clean_panel(p: &Tree, i: usize, rows: i64) -> R<Map<String, Value>> {
     }
     if OPS_VISUALS.contains(&visual.as_str()) {
         if out["source"] != "work" {
-            return err(format!("{what}の稼働・ABC 分析は、作業実績（作業開始と作業終了がある）で使えます。"));
+            // ロットの流れ（版 3.153.0）は自分の名前で言う（前からの形の文は前の版と同じ字のまま: 焼いた答え）
+            let name = if visual == "lotgantt" { "ロットの流れ" } else { "稼働・ABC 分析" };
+            return err(format!("{what}の{name}は、作業実績（作業開始と作業終了がある）で使えます。"));
         }
         out.insert("ops".into(), clean_ops(get(p, "ops"))?);
         out["body"]["rows"] = json!([]);

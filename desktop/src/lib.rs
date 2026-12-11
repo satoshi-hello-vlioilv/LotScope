@@ -41,6 +41,7 @@ pub mod lot;
 pub mod lotdsp;
 pub mod lotdsp_direct;
 pub mod lotdsp_html;
+pub mod lotflow;
 pub mod lotlist;
 pub mod master_place;
 pub mod master_rows;

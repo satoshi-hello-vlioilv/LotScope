@@ -259,6 +259,9 @@ pub struct ReadArgs<'a> {
     pub cols: Vec<String>,
     pub reach: bool,
     pub lots: bool,
+    /// ロットを見分けるキーの列（版 3.153.0。ロットの流れのガント）。空なら設備ごとのロット番号の列 1 つ（前と同じ）。
+    /// 2 つ以上なら、その値を KEY_SEP でつないだ字を 1 本のロットにする（鋳造番号 × ロット番号 など）。どれかが空の行はロットにしない
+    pub keys: Vec<String>,
     pub around: i64,
 }
 
@@ -394,8 +397,22 @@ pub fn read_ops(part: &Part, a: &ReadArgs) -> R<Read> {
     }
     let (s_cols, e_cols) = (stamp_columns(&cs, &start, "作業開始", picked_s), stamp_columns(&cs, &stop, "作業終了", picked_e));
     let lot = lotlist::lot_column(&cs, part.lot_col.as_deref());
+    if a.lots {
+        let lost: Vec<&str> = a.keys.iter().filter(|k| !cs.contains(k)).map(String::as_str).collect();
+        if !lost.is_empty() {
+            return invalid(format!("キーの列「{}」がありません（この設備の作業実績に無い列です）。", lost.join("」「")));
+        }
+    }
+    // ロットを見分ける列: 選んだキーの列（組み合わせ）か、無ければロット番号の列 1 つ（前と同じ）
+    let key_cols: Vec<String> = if !a.lots {
+        vec![]
+    } else if a.keys.is_empty() {
+        [lot.clone()].into_iter().filter(|x| !x.is_empty()).collect()
+    } else {
+        a.keys.clone()
+    };
     let mut want: Vec<String> = vec![];
-    for x in a.cols.iter().chain(std::iter::once(&lot)) {
+    for x in a.cols.iter().chain(std::iter::once(&lot)).chain(key_cols.iter()) {
         if !x.is_empty() && cs.contains(x) && !want.contains(x) {
             want.push(x.clone());
         }
@@ -557,9 +574,17 @@ pub fn read_ops(part: &Part, a: &ReadArgs) -> R<Read> {
         } else if e.is_none() && o.end.is_none() && why_rank(why) > why_rank(&o.why) {
             o.why = why.into();
         }
-        if a.lots && !lot.is_empty() {
-            let lv = &row[ns + ne + want.iter().position(|x| *x == lot).unwrap_or(0)];
-            let ln = if lv.py().truthy() { pyfmt::strip(&lv.py().py_str()).to_string() } else { String::new() };
+        if !key_cols.is_empty() {
+            let part_of = |k: &String| {
+                let lv = &row[ns + ne + want.iter().position(|x| x == k).unwrap_or(0)];
+                if lv.py().truthy() {
+                    pyfmt::strip(&lv.py().py_str()).to_string()
+                } else {
+                    String::new()
+                }
+            };
+            let parts: Vec<String> = key_cols.iter().map(part_of).collect();
+            let ln = if parts.iter().any(String::is_empty) { String::new() } else { parts.join(KEY_SEP) };
             if !ln.is_empty() && !o.lots.iter().any(|(x, _)| *x == ln) {
                 let vals = want.iter().enumerate().map(|(j, col)| (col.clone(), row[ns + ne + j].clone())).collect();
                 o.lots.push((ln, vals));
@@ -630,7 +655,7 @@ pub fn minutes(o: &Op) -> Option<f64> {
     }
 }
 
-fn why_text(k: &str) -> String {
+pub fn why_text(k: &str) -> String {
     match k {
         "blank" => "作業終了が空".into(),
         "notime" => "作業終了に時刻が無い".into(),

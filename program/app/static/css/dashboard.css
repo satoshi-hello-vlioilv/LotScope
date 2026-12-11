@@ -891,6 +891,27 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .og-k-off{background:repeating-linear-gradient(45deg,#f3f4f5 0 3px,#dde1e4 3px 5px);border:1px solid #dde1e4}
 .og-k-run{background:repeating-linear-gradient(45deg,#2f7d78 0 3px,#8bbab6 3px 5px)}
 
+/* ---- ロットの流れ（版 3.153.0。dashboard-ops.js の lotgantt）: 縦は工程のレーン・ロットは玉（作業）を糸（待ち）でつないだ数珠 ---- */
+.lg-lane{fill:#ffffff}
+.lg-lane.is-alt{fill:#f4f6f7}
+.lg-grid{stroke:#e3e7e9;stroke-width:1}
+.lg-avg{font-size:12px;font-weight:700;fill:var(--ink);font-variant-numeric:tabular-nums}
+.lg-avgw{font-weight:400;fill:var(--muted)}
+.lg-str{fill:none;stroke-width:1.4;stroke-opacity:.75}
+.lg-bead{stroke:#ffffff;stroke-width:.6}
+.lg-open{fill:#ffffff;stroke-width:2}
+.lg-lab{font-size:11px;font-weight:700;paint-order:stroke;stroke:#ffffff;stroke-width:3px}
+.lg-lot{cursor:pointer;transition:opacity .12s}
+.lg-svg:has(.lg-lot:hover) .lg-lot:not(:hover),.lg-svg.has-pick .lg-lot:not(.is-pick):not(:hover){opacity:.18}
+.lg-lot:hover .lg-str,.lg-lot.is-pick .lg-str{stroke-width:2.4;stroke-opacity:1}
+.lg-pick{display:inline-flex;align-items:center;gap:6px;height:20px;padding:0 4px 0 8px;border-radius:999px;border:1px solid var(--lc);color:var(--ink);font-variant-numeric:tabular-nums}
+.lg-pick i{width:10px;height:10px;border-radius:2px;background:var(--lc)}
+.lg-pick button{border:0;background:none;color:var(--muted);font:inherit;font-size:13px;cursor:pointer;padding:0 4px}
+.lg-hint{color:var(--muted)}
+.lg-k-bead{background:#5b6770}
+.lg-k-str{background:linear-gradient(#5b6770,#5b6770) center/100% 1.5px no-repeat;border:0}
+.lg-k-open{width:9px!important;height:9px!important;transform:rotate(45deg);border:2px solid #5a6f77;background:#fff!important;box-sizing:border-box}
+
 .oa-wrap{display:flex;flex-direction:column;height:100%;min-height:0;gap:4px}
 .oa-tabs{display:flex;gap:4px;flex-wrap:nowrap;overflow:hidden;flex:0 0 auto}
 .oa-tab{border:1px solid var(--line);background:#fff;border-radius:999px;padding:1px 10px;font-size:12px;line-height:22px;color:var(--ink);cursor:pointer;white-space:nowrap}

@@ -1678,6 +1678,20 @@
    "runs": [
     "manual:program/tools/dash-bench.mjs"
    ]
+  },
+  "desktop/tests/lotflow_cases.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:cargo-test"
+   ]
+  },
+  "program/tools/ui-eval-lotflow.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
   }
  },
  "removed": {
