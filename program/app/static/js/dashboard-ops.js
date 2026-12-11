@@ -168,6 +168,8 @@
      キーが 2 つ以上なら、最初のキー（鋳造番号など）でロットの色を分け、時刻の目盛りの下に最初のキーの帯（その値の最初の作業開始の位置）を出す。
      描く順: lgScene（色・横の尺度）→ lgLayout（棒の単位・段・高さ）→ lgAxis・lgLanes・lgHeads・lgLot → lgFoot */
   const ltText = (m) => (m == null ? "–" : m >= 6000 ? `${Math.round(m / 60)}h` : `${(m / 60).toFixed(1)}h`);
+  const LG_FEW = 3;                  // 重ねずに描くとき、これより少なくしか入らなければ重ねる（1〜2 本では流れの比べにならない）
+  const LG_ORDER = { "": "始まった順", lead: "LT の長い順", key: "キーの順" };
   let lotPick = "";                  // 選んだロットのキー（どのロットの流れのパネルでも同じロットを浮かせる。この画面のあいだだけ）
   const LG_TH = [5, 18], LG_LP = [2, 10], LG_LANE = 12;   // 段の高さ・レーンの上下の間・レーンの最小（工程名の字が入る）
 
@@ -244,13 +246,23 @@
     return { lots, units, unitOf, dense, th, bh: Math.max(4, th - 3), laneY, bottom: y, yOf, tight: Math.min(...[...laneY.values()].map((v) => v[1])) < 16 };
   }
 
+  /** 段に入り切らないときは、重ねて描かず、出す順の前から入る数のロットだけ描く（何本を描いたかは下に書く）。
+      LG_FEW 本も入らないときだけ、段の数を抑えて重ねる（lgLayout の dense） */
+  function lgFit(S, avail) {
+    const L = lgLayout(S, S.lots, avail);
+    if (!L.dense) return L;
+    let lo = 0, hi = S.lots.length - 1;
+    while (lo < hi) { const m = Math.ceil((lo + hi) / 2); if (lgLayout(S, S.lots.slice(0, m), avail).dense) hi = m - 1; else lo = m; }
+    return lo >= LG_FEW ? lgLayout(S, S.lots.slice(0, lo), avail) : L;
+  }
+
   /** レーンの地・工程名・右の平均 */
   function lgLanes(S, L) {
     const g = [];
     S.lanes.forEach((i, n) => {
       const [ly, lh] = L.laneY.get(i), e = S.eqs[i] || {}, nm = S.eqName(i), cy = ly + lh / 2;
       g.push(`<rect class="lg-lane${n % 2 ? " is-alt" : ""}" x="0" y="${ly}" width="${S.W}" height="${lh}"/>`
-        + `<rect x="6" y="${cy - 6}" width="5" height="12" rx="1.5" fill="${S.stepColor.get(i)}"/>`
+        + `<rect class="lg-mark" x="6" y="${cy - 6}" width="5" height="12" rx="1.5"${S.stepMode ? ` style="fill:${S.stepColor.get(i)}"` : ""}/>`
         + `<text class="og-name${L.tight ? " is-tight" : ""}" x="16" y="${cy + 4}">${esc(fitW(nm, S.LW - 22, L.tight ? 11 : 12.5, 700))}`
         + `<title>${esc(`${nm}（流れの ${n + 1} 番目の工程）`)}</title></text>`);
       const tip = `${nm}: 1 工程の平均の作業 ${ltText(e.avg)}${n ? `・その前の平均の待ち ${ltText(e.wait)}` : ""}（${e.lots || 0} ロット）`;
@@ -375,9 +387,12 @@
       + `${L.dense ? '<span class="lg-dense" title="段が入り切らないので、同じ段に重ねています（パネルを高くすると分かれます）">重ねて表示</span>' : ""}</span></div>`;
   }
 
+  /** 押したロットは、ほかのロットの流れのパネル（経過時間の軸など）でも浮かせる */
+  const repaintLots = () => document.querySelectorAll(".lg-wrap").forEach((w) => w.dispatchEvent(new CustomEvent("dash:repaint", { bubbles: true })));
+
   function lotgantt(box, p, d, W, H, fit) {
     if (!(d.lots || []).length) { box.innerHTML = `<p class="dp-empty">当たるロットがありません（期間・条件・キーの列を確かめてください）</p>`; return ""; }
-    const S = lgScene(p, d, W), L = lgLayout(S, S.lots, (fit || H) - S.AX - S.FOOT);
+    const S = lgScene(p, d, W), L = lgFit(S, (fit || H) - S.AX - S.FOOT);
     // ロット（選んだロットは最後に描く＝上に重ねる）
     const pickIdx = L.lots.findIndex((l) => l.key === lotPick), pl = pickIdx >= 0 ? L.lots[pickIdx] : null;
     const seq = L.lots.map((l, li) => li).filter((li) => li !== pickIdx).concat(pl ? [pickIdx] : []);
@@ -392,14 +407,14 @@
       box.dataset.lgBound = "1";
       box.addEventListener("click", (ev) => {
         const un = ev.target.closest("[data-lg-unpick]"), g1 = ev.target.closest("[data-lg-lot]");
-        if (!un && !g1) return;
+        // 図の空いた所を押しても、選んだロットを外す
+        if (!un && !g1) { if (lotPick && ev.target.closest(".lg-svg")) { lotPick = ""; repaintLots(); } return; }
         lotPick = un || lotPick === g1.dataset.lgLot ? "" : g1.dataset.lgLot;
-        // 押したロットは、ほかのロットの流れのパネル（経過時間の軸など）でも浮かせる
-        document.querySelectorAll(".lg-wrap").forEach((w) => w.dispatchEvent(new CustomEvent("dash:repaint", { bubbles: true })));
+        repaintLots();
       });
     }
     const more = (d.count || d.lots.length) - L.lots.length;
-    return more > 0 ? `ほか ${more} ロット（期間・条件で絞るか、パネルを広げると出ます）` : "";
+    return more > 0 ? `${LG_ORDER[(p.ops || {}).order || ""] || "出す順"}の前から ${L.lots.length} ロットを描いています（ほか ${more} ロット。パネルを高く・広げるか、期間・条件で絞ると出ます）` : "";
   }
 
   /* ---------------- ABC 分析と換算係数 ---------------- */

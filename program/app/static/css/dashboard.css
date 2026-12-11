@@ -895,6 +895,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .lg-wrap{--lg-alt:#f4f6f7;--lg-grid:#e3e7e9;--lg-gray:#5a6f77}
 .lg-lane{fill:var(--surface)}
 .lg-lane.is-alt{fill:var(--lg-alt)}
+.lg-mark{fill:var(--lg-gray)}
 .lg-grid{stroke:var(--lg-grid);stroke-width:1}
 .lg-avg{font-size:12px;font-weight:700;color:var(--ink);fill:currentColor;font-variant-numeric:tabular-nums}
 .lg-avgw{font-weight:400;color:var(--muted)}

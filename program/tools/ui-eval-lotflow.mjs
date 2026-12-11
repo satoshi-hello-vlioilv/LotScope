@@ -6,9 +6,10 @@
 //    ロットの数（出し切れないときは「ほか n ロット」と足して答えの数）
 // 2. 縦は工程: レーンの名前が答えの流れの順（route）で、最初の工程が上・最後の工程が下。どのロットも、棒は通った工程のレーンの中に入る
 // 3. 数珠: ロットごとに、棒の数 ＝ 工程の数（終了の記録の無い工程は ◇）・糸の数 ＝ 作業終了が分かる前の工程から次の工程への数
-// 4. 収まる: 3 つの大きさで、どちらのパネル（時刻の軸・経過時間の軸）も図がパネルの中に収まり、棒・糸・レーンの名前がはみ出さない
+// 4. 収まる: 3 つの大きさで、どちらのパネル（時刻の軸・経過時間の軸）も図がパネルの中に収まり、棒・糸・レーンの名前がはみ出さない。棒は重ねて描かない
+//    （段に入り切らないときは出す順の前から入る数だけ描き、描いた数とほかの数を下に書く）
 // 5. 選ぶ: ロットの棒を押すと選んだままになり、同じロットの棒がどの工程でも濃いまま（ほかは薄くなる。まとめた数 ×n も薄くしない）・下の段にそのロットの
-//    キーの組・リードタイム。ほかのロットの流れのパネル（経過時間の軸）でも同じロットが浮く。× で外れる
+//    キーの組・リードタイム。ほかのロットの流れのパネル（経過時間の軸）でも同じロットが浮く。× でも、図の空いた所を押しても外れる
 // 6. 色分け: 既定（キーが 2 つ以上）は最初のキー（鋳造番号）ごとで、同じ鋳造のロットは同じ色・違う鋳造は違う色。「工程ごと」にすると棒はレーンの色、
 //    「ロットごと」にすると出す順で隣のロットは違う色
 // 7. 組む所: キーの札（鋳造番号・ロット番号）・対象・出す順・横の軸・色分け・見出しの行が 1 段に収まる（折り返さない）
@@ -41,7 +42,8 @@ const drawn = (p, id) => p.$eval(P(id), (panel) => {
     beads: [...g.querySelectorAll(".lg-bead, .lg-open")].map((x) => { const b = x.getBoundingClientRect(); return { cy: b.top + b.height / 2, fill: x.getAttribute("fill"), stroke: x.getAttribute("stroke"), out: out(b) }; }),
     strings: g.querySelectorAll(".lg-str").length }));
   const nameOut = [...svg.querySelectorAll(".og-name")].some((t) => out(t.getBoundingClientRect()));
-  return { lanes, names, lots, svgOut: sb.bottom > pb.bottom + 1 || sb.right > pb.right + 1, nameOut, more: panel.textContent.match(/ほか (\d+) ロット/)?.[1] || "" };
+  return { lanes, names, lots, svgOut: sb.bottom > pb.bottom + 1 || sb.right > pb.right + 1, nameOut, more: panel.textContent.match(/ほか (\d+) ロット/)?.[1] || "",
+    dense: svg.classList.contains("is-dense"), drew: panel.textContent.match(/前から (\d+) ロットを描いています/)?.[1] || "" };
 });
 
 const app = await launch();
@@ -86,6 +88,8 @@ try {
       check(`${tag} ${id} 3. 棒の数 ＝ 工程の数・糸の数 ＝ つなげる工程の数`, !countNg.length, countNg.slice(0, 5));
       // 4. 収まる
       const beadOut = d.lots.flatMap((g) => g.beads.filter((b) => b.out).map(() => g.key));
+      check(`${tag} ${id} 4. 棒を重ねて描かない（入らないロットは出す順の前から減らし、描いた数を下に書く）`,
+        !d.dense && (!d.more || +d.drew === d.lots.length), [d.dense, d.drew, d.more, d.lots.length]);
       check(`${tag} ${id} 4. 図・棒・レーンの名前がパネルの中`, !d.svgOut && !d.nameOut && !beadOut.length, [d.svgOut, d.nameOut, beadOut.slice(0, 3)]);
     }
     // 5. 選ぶ
@@ -111,6 +115,10 @@ try {
     check(`${tag} 5. 押したロットが選んだままになり、下の段にキーの組と LT`, picked.has && picked.pick === first && fl && fl.parts.every((x) => picked.foot.includes(x)) && /LT/.test(picked.foot), [picked, first]);
     await p.click(`${P("lot")} [data-lg-unpick]`); await sleep(400);
     check(`${tag} 5. × で選んだロットが外れる（どのパネルでも）`, await p.$$eval(`${P("lot")}, ${P("lotel")}`, (xs) => xs.every((x) => !x.querySelector(".lg-svg.has-pick") && !x.querySelector(".lg-pick"))), "");
+    await p.click(`${P("lot")} .lg-lot[data-lg-lot="${first}"] .lg-bead`); await sleep(400);
+    const lane = await p.$(`${P("lot")} .lg-lane`), lb = await lane.boundingBox();
+    await p.mouse.click(lb.x + lb.width - 20, lb.y + 2); await sleep(400);
+    check(`${tag} 5. 図の空いた所を押しても選んだロットが外れる`, await p.$$eval(`${P("lot")}, ${P("lotel")}`, (xs) => xs.every((x) => !x.querySelector(".lg-svg.has-pick"))), "");
     // 6・7. 組む所
     await p.click("[data-db-editmode]"); await sleep(300);
     await p.click(`${P("lot")} [data-db-edit]`); await p.waitForSelector("#deFields .pv-f"); await settle(p);
