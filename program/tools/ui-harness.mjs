@@ -1066,6 +1066,15 @@ export const STATES = [
   }, "[data-next], [data-de-apply]"],
   // 版 3.153.0: ロットの流れのパネル（LOT_LAYOUT。場面 TPA_UI_FLOW=1）と、上のパネルを組む所で開いた所（キーの札・出すロット・並び・横の軸）
   ["dash-lotflow", async (p) => { await leaveDashEdit(p); await p.evaluate((l) => Dashboard._setLayout(l), LOT_LAYOUT); await sleep(500); await waitDash(p); await sleep(600); }, "[data-next], [data-db-editmode]"],
+  // 押したロット（上のパネルの、工程を最も多く通ったロットのうち真ん中の 1 本の最初の棒を押す。同じロットの棒が他の工程でも浮かぶ所）
+  ["dash-lotflow-pick", async (p) => {
+    await p.evaluate(() => {
+      const lots = [...document.querySelectorAll('#dashGrid .db-p[data-id="lot"] .lg-lot')], n = (g) => g.querySelectorAll(".lg-bead").length;
+      const most = Math.max(...lots.map(n)), full = lots.filter((g) => n(g) === most), g = full[full.length >> 1];
+      g.querySelector(".lg-bead").setAttribute("data-shot-pick", "");
+    });
+    await p.click("[data-shot-pick]"); await sleep(600);
+  }, "[data-next], [data-db-editmode]"],
   ["dash-lotflow-edit", async (p) => {
     await dashEdit(p);
     await p.click('#dashGrid .db-p[data-id="lot"] [data-db-edit]'); await p.waitForSelector("#deFields .pv-f"); await waitDash(p); await sleep(600);

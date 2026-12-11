@@ -830,8 +830,10 @@
       + `<div class="de-row"><label class="de-l" title="ロットが多くて全部を出せないとき、どのロットから出すか">出す順</label>${segs("oorder", [["", "始まった順", "最初の作業開始の早い順に出す"], ["lead", "LT の長い順", "リードタイム（最初の作業開始〜最後の作業終了）の長いロットから出す。遅れたロットを先に"], ["key", "キーの順", "キーの値の順（数の所は数として）に出す"]], o.order || "", "ロットを出す順")}<small class="de-hint">多くて出し切れないとき</small></div>`
       + `<div class="de-row"><label class="de-l">横の軸</label>${segs("oaxis", [["", "時刻", "日時で並べる（いつ通ったか）"], ["elapsed", "経過時間", "ロットごとに最初の作業開始を 0 にそろえる（リードタイムと工程の時間を比べる）"]], o.axis || "", "横の軸")}</div>`
       + `<div class="de-row"><label class="de-l">色分け</label><select data-de-ocolor aria-label="ロットの色分け">${opt("", "ロットごと", o.color)}${keys.length > 1 ? opt("@key", `${keys[0]}ごと（最初のキー）`, o.color) : ""}${opt("@step", "工程ごと（糸は墨）", o.color)}${few.filter((c) => !keys.includes(c)).map((c) => opt(c, c, o.color)).join("")}</select>`
-      + `</div><div class="de-row"><label class="de-l" title="ロットの最初の玉の左に出す字">見出し</label><select data-de-olabel aria-label="ロットの最初の玉の左に出す字">${opt("", keys.length ? `${keys[keys.length - 1]}（キーの最後の列）` : "ロット番号", o.label)}${fs.filter((f) => !f.numeric && !keys.includes(f.column)).map((f) => opt(f.column, f.column, o.label)).join("")}</select></div>`
-      + `<p class="de-ophint">縦は工程（上から流れの順）、横は時刻。1 本のロットは、工程ごとの作業の玉を待ちの糸でつないだ数珠です。ロットの作業は期間の前後 62 日まで読み、期間の外の工程も玉にします（流れを途中で切りません）。リードタイム ＝ 最初の作業開始〜最後の作業終了、待ち ＝ リードタイム − 工程の時間。</p></div>`;
+      + `</div><div class="de-row"><label class="de-l" title="ロットの最初の棒の左に出す字">見出し</label><select data-de-olabel aria-label="ロットの最初の棒の左に出す字">${opt("", keys.length ? `${keys[keys.length - 1]}（キーの最後の列）` : "ロット番号", o.label)}${fs.filter((f) => !f.numeric && !keys.includes(f.column)).map((f) => opt(f.column, f.column, o.label)).join("")}</select></div>`
+      + `<p class="de-ophint">縦は工程（上から流れの順）、横は時刻。棒は工程でそのロットを作業した時間、糸は次の工程までの待ち。`
+      + `棒を押すと、同じロットの棒が他の工程でも浮かびます。ロットの作業は期間の前後 62 日まで読み、期間の外の工程も棒にします（流れを途中で切りません）。`
+      + `リードタイム ＝ 最初の作業開始〜最後の作業終了、待ち ＝ リードタイム − 工程の時間。</p></div>`;
   }
   /** ABC の段（版 3.51.0。利用者の要望 2026-10-22: A・B・C の 3 つに限らない。2026-10-abcrank の 1 回目で決めた A）:
       分け方［線で分ける｜品種ごと］と段の数。線で分けるときは、線ごとの札（段の名前 ≦ 数 % ×）と「＋ 線」、最後に「残りが 段」。

@@ -910,8 +910,13 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .lg-svg:has(.lg-lot:hover) .lg-n,.lg-svg.has-pick .lg-n{opacity:.25}
 .lg-lot:hover .lg-str,.lg-lot.is-pick .lg-str{stroke-width:2.4;stroke-opacity:1}
 .lg-svg.is-dense .lg-lot:not(:hover):not(.is-pick) .lg-bead{fill-opacity:.6}
-.lg-svg.is-faint .lg-lot:not(:hover):not(.is-pick) .lg-str{stroke:var(--lg-gray);stroke-opacity:.3}
-.lg-svg.is-nostr .lg-lot:not(:hover):not(.is-pick) .lg-str{display:none}
+.lg-wrap.is-faint .lg-lot:not(:hover):not(.is-pick) .lg-str{stroke:var(--lg-gray);stroke-opacity:.3}
+.lg-wrap.is-tint .lg-lot:not(:hover):not(.is-pick) .lg-str{stroke-opacity:.3}
+.lg-wrap.is-nostr .lg-lot:not(:hover):not(.is-pick) .lg-str{display:none}
+.lg-wrap.is-faint .lg-k-str,.lg-wrap.is-tint .lg-k-str{opacity:.45}
+.lg-n.is-out{color:var(--ink);fill:currentColor;font-weight:700}
+.lg-dur{font-size:11px;font-weight:700;color:var(--ink);fill:currentColor;paint-order:stroke;stroke:var(--surface);stroke-width:3px;pointer-events:none}
+.lg-dur.is-wait{font-weight:400;color:var(--muted)}
 .lg-pick{display:inline-flex;align-items:center;gap:6px;height:20px;padding:0 4px 0 8px;border-radius:999px;border:1px solid var(--lc);color:var(--ink);font-variant-numeric:tabular-nums}
 .lg-pick i{width:10px;height:10px;border-radius:2px;background:var(--lc)}
 .lg-pick button{border:0;background:none;color:var(--muted);font:inherit;font-size:13px;cursor:pointer;padding:0 4px}
