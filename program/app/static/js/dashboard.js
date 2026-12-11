@@ -807,8 +807,9 @@
     }
     foot.hidden = !note; foot.textContent = note || ""; foot.title = note || "";
     if (note && body.clientHeight < size.h - 2) {          // 下の知らせの分だけ低くなった: もう一度、新しい高さで描く
-      if (a && a.d && p.visual === "board") P.board(body, p, a.d, body.clientHeight);
-      else if (a && a.d) P.render(body, viewOf(p), a.d, { w: body.clientWidth, h: body.clientHeight }, p.visual === "kpi" ? meta : "");
+      const again = a && a.d && p.visual === "board" ? P.board(body, p, a.d, body.clientHeight)
+        : a && a.d ? P.render(body, viewOf(p), a.d, { w: body.clientWidth, h: body.clientHeight }, p.visual === "kpi" ? meta : "") : "";
+      if (again) { foot.textContent = again; foot.title = again; }   // 知らせは描き直した図に合わせる（出したロットの数など。版 3.153.0）
     }
     // 合計（全体）で見ている間は、添え書きの行の右に知らせ（高い図も低い図も同じ置き場。図の高さを変えない。
     //   採点「長期推移・設備の実力の残りの指摘」〈program/docs/SCORING_RECORDS.md の行〉2 回目で決めた J。前は高い図は図の左上・低い図は凡例の行の頭で、置き場が違った）

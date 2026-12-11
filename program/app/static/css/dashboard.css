@@ -916,6 +916,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .lg-pick i{width:10px;height:10px;border-radius:2px;background:var(--lc)}
 .lg-pick button{border:0;background:none;color:var(--muted);font:inherit;font-size:13px;cursor:pointer;padding:0 4px}
 .lg-hint,.lg-dense{color:var(--muted)}
+.lg-shown{margin-left:auto;color:var(--ink);font-weight:700;white-space:nowrap}
 .lg-k-bead{background:var(--lg-gray)}
 .lg-k-str{background:linear-gradient(var(--lg-gray),var(--lg-gray)) center/100% 1.5px no-repeat;border:0;opacity:.5}
 .lg-k-open{width:9px!important;height:9px!important;transform:rotate(45deg);border:2px solid var(--lg-gray);background:var(--surface)!important;box-sizing:border-box}

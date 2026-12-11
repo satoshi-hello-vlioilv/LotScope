@@ -168,7 +168,6 @@
      キーが 2 つ以上なら、最初のキー（鋳造番号など）でロットの色を分け、時刻の目盛りの下に最初のキーの帯（その値の最初の作業開始の位置）を出す。
      描く順: lgScene（色・横の尺度）→ lgLayout（棒の単位・段・高さ）→ lgAxis・lgLanes・lgHeads・lgLot → lgFoot */
   const ltText = (m) => (m == null ? "–" : m >= 6000 ? `${Math.round(m / 60)}h` : `${(m / 60).toFixed(1)}h`);
-  const LG_FEW = 3;                  // 重ねずに描くとき、これより少なくしか入らなければ重ねる（1〜2 本では流れの比べにならない）
   const LG_ORDER = { "": "始まった順", lead: "LT の長い順", key: "キーの順" };
   let lotPick = "";                  // 選んだロットのキー（どのロットの流れのパネルでも同じロットを浮かせる。この画面のあいだだけ）
   const LG_TH = [5, 18], LG_LP = [2, 10], LG_LANE = 12;   // 段の高さ・レーンの上下の間・レーンの最小（工程名の字が入る）
@@ -246,14 +245,18 @@
     return { lots, units, unitOf, dense, th, bh: Math.max(4, th - 3), laneY, bottom: y, yOf, tight: Math.min(...[...laneY.values()].map((v) => v[1])) < 16 };
   }
 
-  /** 段に入り切らないときは、重ねて描かず、出す順の前から入る数のロットだけ描く（何本を描いたかは下に書く）。
-      LG_FEW 本も入らないときだけ、段の数を抑えて重ねる（lgLayout の dense） */
+  /** 段に入り切らないときは、重ねて描かず、出す順の前から入る数のロットだけ描く（何本を描いたかは下に書く）。押したロットが入らない
+      ときは最後の 1 本と替えて描く（ほかのパネルで押したロットも浮かせる）。1 本も入らないときだけ、段の数を抑えて重ねる（lgLayout の dense） */
   function lgFit(S, avail) {
     const L = lgLayout(S, S.lots, avail);
     if (!L.dense) return L;
+    const pick = S.lots.find((l) => l.key === lotPick), take = (m) => {
+      const head = S.lots.slice(0, m);
+      return !pick || head.includes(pick) ? head : head.slice(0, m - 1).concat(pick);
+    };
     let lo = 0, hi = S.lots.length - 1;
-    while (lo < hi) { const m = Math.ceil((lo + hi) / 2); if (lgLayout(S, S.lots.slice(0, m), avail).dense) hi = m - 1; else lo = m; }
-    return lo >= LG_FEW ? lgLayout(S, S.lots.slice(0, lo), avail) : L;
+    while (lo < hi) { const m = Math.ceil((lo + hi) / 2); if (lgLayout(S, take(m), avail).dense) hi = m - 1; else lo = m; }
+    return lo ? lgLayout(S, take(lo), avail) : L;
   }
 
   /** レーンの地・工程名・右の平均 */
@@ -371,6 +374,14 @@
     return out.join("");
   }
 
+  /** 描いたロットの数（全部を描けないとき。出す順の前から描いた数／答えのロットの数） */
+  function lgShown(S, L) {
+    const all = S.d.count || S.d.lots.length, n = L.lots.length, order = LG_ORDER[S.o.order || ""] || "出す順";
+    if (n >= all) return "";
+    const tip = `パネルに入り切らないので、${order}の前から ${n} ロットだけ描いています（ほか ${all - n} ロット）。パネルを高く・広げるか、期間・条件で絞ると出ます`;
+    return `<span class="lg-shown" title="${tip}" data-lg-shown="${n}/${all}">${order}に ${n}／${all} ロット</span>`;
+  }
+
   /** 下の段: 選んだロット（か使い方の一言）・列の色の凡例・印の凡例 */
   function lgFoot(S, L, pl) {
     const pickText = pl && (pl.state === "open" ? "LT –（終了なし）"
@@ -384,7 +395,8 @@
       + '<span><i class="lg-k-str"></i>待ち（次の工程まで）</span>'
       + `${anyRun ? '<span title="作業終了がまだ無い工程（いままで）"><i class="og-k-run"></i>作業中</span>' : ""}`
       + `${anyOpen ? '<span title="作業終了の記録が無い工程（区間が分からないので、作業開始に印だけ）"><i class="lg-k-open"></i>終了の記録なし</span>' : ""}`
-      + `${L.dense ? '<span class="lg-dense" title="段が入り切らないので、同じ段に重ねています（パネルを高くすると分かれます）">重ねて表示</span>' : ""}</span></div>`;
+      + `${L.dense ? '<span class="lg-dense" title="段が入り切らないので、同じ段に重ねています（パネルを高くすると分かれます）">重ねて表示</span>' : ""}</span>`
+      + `${lgShown(S, L)}</div>`;
   }
 
   /** 押したロットは、ほかのロットの流れのパネル（経過時間の軸など）でも浮かせる */
@@ -413,8 +425,7 @@
         repaintLots();
       });
     }
-    const more = (d.count || d.lots.length) - L.lots.length;
-    return more > 0 ? `${LG_ORDER[(p.ops || {}).order || ""] || "出す順"}の前から ${L.lots.length} ロットを描いています（ほか ${more} ロット。パネルを高く・広げるか、期間・条件で絞ると出ます）` : "";
+    return "";
   }
 
   /* ---------------- ABC 分析と換算係数 ---------------- */

@@ -3,7 +3,7 @@
 //   node program/tools/ui-eval-lotflow.mjs [1728x1152,1536x864,1280x720]
 // 場面は工程を流れるロットを足した形（この本が TPA_UI_FLOW=1 を付けて開発用サーバーを起こす。tests/ui_window_scene.py の add_work_flow）。
 // 1. 見分け: 答えのロットのキーは「鋳造番号／ロット番号」の組で、同じロット番号（R1 など）が鋳造ごとに別のロットになる。描いたロットの数珠の数 ＝ 答えの
-//    ロットの数（出し切れないときは「ほか n ロット」と足して答えの数）
+//    ロットの数（描き切れないときは、下の段の「出す順に n／全部 ロット」の n が描いた数・全部が答えの数）
 // 2. 縦は工程: レーンの名前が答えの流れの順（route）で、最初の工程が上・最後の工程が下。どのロットも、棒は通った工程のレーンの中に入る
 // 3. 数珠: ロットごとに、棒の数 ＝ 工程の数（終了の記録の無い工程は ◇）・糸の数 ＝ 作業終了が分かる前の工程から次の工程への数
 // 4. 収まる: 3 つの大きさで、どちらのパネル（時刻の軸・経過時間の軸）も図がパネルの中に収まり、棒・糸・レーンの名前がはみ出さない。棒は重ねて描かない
@@ -42,8 +42,8 @@ const drawn = (p, id) => p.$eval(P(id), (panel) => {
     beads: [...g.querySelectorAll(".lg-bead, .lg-open")].map((x) => { const b = x.getBoundingClientRect(); return { cy: b.top + b.height / 2, fill: x.getAttribute("fill"), stroke: x.getAttribute("stroke"), out: out(b) }; }),
     strings: g.querySelectorAll(".lg-str").length }));
   const nameOut = [...svg.querySelectorAll(".og-name")].some((t) => out(t.getBoundingClientRect()));
-  return { lanes, names, lots, svgOut: sb.bottom > pb.bottom + 1 || sb.right > pb.right + 1, nameOut, more: panel.textContent.match(/ほか (\d+) ロット/)?.[1] || "",
-    dense: svg.classList.contains("is-dense"), drew: panel.textContent.match(/前から (\d+) ロットを描いています/)?.[1] || "" };
+  return { lanes, names, lots, svgOut: sb.bottom > pb.bottom + 1 || sb.right > pb.right + 1, nameOut,
+    dense: svg.classList.contains("is-dense"), shown: (panel.querySelector("[data-lg-shown]")?.dataset.lgShown || "").split("/").map(Number) };
 });
 
 const app = await launch();
@@ -66,8 +66,9 @@ try {
     for (const id of ["lot", "lotel"]) {
       const ans = await answer(p, id), d = await drawn(p, id);
       if (!d) { check(`${tag} ${id}: 数珠の図がある`, false, null); continue; }
-      const shown = d.lots.length + (+d.more || 0);
-      check(`${tag} ${id} 1. 描いた数珠の数（＋ほか n）＝ 答えのロットの数`, shown === (ans.count || ans.lots.length) && d.lots.length > 0, [d.lots.length, d.more, ans.count]);
+      const all = ans.count || ans.lots.length, [sn, sa] = d.shown;
+      check(`${tag} ${id} 1. 描いた数珠の数 ＝ 答えのロットの数（描き切れないときは下の段の「n／全部 ロット」の n と全部が合う）`,
+        d.lots.length > 0 && (d.shown.length === 1 ? d.lots.length === all : sn === d.lots.length && sa === all && sn < all), [d.lots.length, d.shown, all]);
       // 2. 縦は工程
       const route = (ans.route || []).map((i) => ans.equips[i].name).filter((n) => d.names.includes(n));
       check(`${tag} ${id} 2. レーンは流れの順（上から ${route.join("→")}）`, JSON.stringify(d.names) === JSON.stringify(route) && d.names[0] === "HOT" && d.names[d.names.length - 1] === "SL1", [d.names, route]);
@@ -89,7 +90,7 @@ try {
       // 4. 収まる
       const beadOut = d.lots.flatMap((g) => g.beads.filter((b) => b.out).map(() => g.key));
       check(`${tag} ${id} 4. 棒を重ねて描かない（入らないロットは出す順の前から減らし、描いた数を下に書く）`,
-        !d.dense && (!d.more || +d.drew === d.lots.length), [d.dense, d.drew, d.more, d.lots.length]);
+        !d.dense, [d.dense, d.shown, d.lots.length]);
       check(`${tag} ${id} 4. 図・棒・レーンの名前がパネルの中`, !d.svgOut && !d.nameOut && !beadOut.length, [d.svgOut, d.nameOut, beadOut.slice(0, 3)]);
     }
     // 5. 選ぶ
