@@ -7,7 +7,7 @@
 // 2. 縦は工程: レーンの名前が答えの流れの順（route）で、最初の工程が上・最後の工程が下。どのロットも、玉は通った工程のレーンの中に入る
 // 3. 数珠: ロットごとに、玉の数 ＝ 工程の数（終了の記録の無い工程は ◇）・糸の数 ＝ 作業終了が分かる前の工程から次の工程への数
 // 4. 収まる: 3 つの大きさで、どちらのパネル（時刻の軸・経過時間の軸）も図がパネルの中に収まり、玉・糸・レーンの名前がはみ出さない
-// 5. 選ぶ: ロットを押すと選んだままになり（ほかが薄くなる）、下の段にそのロットのキーの組・リードタイム。× で外れる
+// 5. 選ぶ: ロットの棒を押すと選んだままになり、同じロットの棒がどの工程でも濃いまま（ほかは薄くなる）・下の段にそのロットのキーの組・リードタイム。× で外れる
 // 6. 色分け: 組む所の色分けで「工程ごと」にすると玉はレーンの色、「鋳造番号ごと」にすると同じ鋳造のロットは同じ色・違う鋳造は違う色
 // 7. 組む所: キーの札（鋳造番号・ロット番号）・対象・出す順・横の軸・色分け・見出しの行が 1 段に収まる（折り返さない）
 // 8. 頁の誤りが無い
@@ -91,6 +91,16 @@ try {
     await p.click(`${P("lot")} .lg-lot[data-lg-lot="${first}"] .lg-bead`); await sleep(400);
     const picked = await p.$eval(P("lot"), (x) => ({ has: !!x.querySelector(".lg-svg.has-pick"), pick: x.querySelector(".lg-lot.is-pick")?.dataset.lgLot, foot: x.querySelector(".lg-pick")?.textContent || "" }));
     const fl = a.lots.find((l) => l.key === first);
+    // 押した棒と同じロットの棒は、どの工程でも濃いまま（ほかのロットは薄い）。通った工程の数だけある
+    const lit = await p.$eval(P("lot"), (x, k) => {
+      const op = (el) => +getComputedStyle(el.closest(".lg-lot")).opacity;
+      const mine = [...x.querySelectorAll(".lg-lot")].filter((g) => g.dataset.lgLot === k).flatMap((g) => [...g.querySelectorAll(".lg-bead, .lg-open")]);
+      const other = [...x.querySelectorAll(".lg-lot")].filter((g) => g.dataset.lgLot !== k).flatMap((g) => [...g.querySelectorAll(".lg-bead")]);
+      return { mine: mine.length, mineOp: Math.min(...mine.map(op)), otherOp: Math.max(...other.map(op)) };
+    }, first);
+    const lanesOf = new Set((fl ? fl.steps : []).map((s) => s[2])).size;
+    check(`${tag} 5. 押したロットの棒は、通った工程（${lanesOf}）のどれでも濃く、ほかのロットは薄い`,
+      lit.mine === (fl ? fl.steps.length : -1) && lanesOf > 1 && lit.mineOp > 0.9 && lit.otherOp < 0.5, [lit, lanesOf]);
     check(`${tag} 5. 押したロットが選んだままになり、下の段にキーの組と LT`, picked.has && picked.pick === first && fl && fl.parts.every((x) => picked.foot.includes(x)) && /LT/.test(picked.foot), [picked, first]);
     await p.click(`${P("lot")} [data-lg-unpick]`); await sleep(400);
     check(`${tag} 5. × で選んだロットが外れる`, await p.$eval(P("lot"), (x) => !x.querySelector(".lg-svg.has-pick") && !x.querySelector(".lg-pick")), "");
