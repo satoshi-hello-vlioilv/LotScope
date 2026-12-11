@@ -831,7 +831,7 @@
     ["lead", "LT の長い順", "リードタイム（最初の作業開始〜最後の作業終了）の長いロットから出す。遅れたロットを先に"],
     ["key", "キーの順", "キーの値の順（数の所は数として）に出す"]];
   const LOT_AXIS = [["", "時刻", "日時で並べる（いつ通ったか）"], ["elapsed", "経過時間", "ロットごとに最初の作業開始を 0 にそろえる（リードタイムと工程の時間を比べる）"]];
-  const LOT_VIEW = [["", "ガント", "縦は工程・横は時刻の図。ロットを工程ごとの棒と待ちの糸でつなぐ"],
+  const LOT_VIEW = [["", "流れの図", "縦は工程・横は時刻の図。ロットを工程ごとの棒と待ちの糸でつなぐ"],
     ["steps", "選んだロットの工程表", "同じ画面のガントで押したロットの工程を、開始・終了・作業・待ちの表で（待ちが工程の平均より長い所に ▲）"]];
   const LOT_HINT = "縦は工程（上から流れの順）、横は時刻。棒は工程でそのロットを作業した時間、糸は次の工程までの待ち。"
     + "棒を押すと、同じロットの棒が他の工程でも浮かびます。ロットの作業は期間の前後 62 日まで読み、期間の外の工程も棒にします（流れを途中で切りません）。"
@@ -1236,8 +1236,8 @@
         : all.filter((x) => !isOn(x) && x.k !== "board" && x.k !== "slicer" && !isOps(x) && (x.fit ? !x.fit(f) : x.k === "none" ? f.rows : !f.rows)).slice(0, 4);
       const row = `<div class="de-vfit"><span class="de-l">形</span>${cur ? btn(cur) : ""}${fit.length ? `<span class="de-vfn">向く形</span>${fit.map(btn).join("")}` : ""}`
         + `<button type="button" class="pv-btn de-vall" data-de-formmore aria-expanded="${formOpen}">${formOpen ? "閉じる" : `すべての形（${all.length}）…`}</button></div>`;
-      // ロットの流れは、形のすぐ下で表し方（ガントの図・選んだロットの工程表）を選ぶ
-      const lotView = p.visual === "lotgantt" ? deRow("表し方", segs("oview", LOT_VIEW, (p.ops || {}).view === "steps" ? "steps" : "", "表し方"), { tip: "ガントの図か、選んだロットの工程表か" }) : "";
+      // ロットの流れは、形のすぐ下で表し方（流れの図・選んだロットの工程表）を選ぶ（「稼働（ガント）」の形と言葉が並ばないよう、図は「流れの図」）
+      const lotView = p.visual === "lotgantt" ? deRow("表し方", segs("oview", LOT_VIEW, (p.ops || {}).view === "steps" ? "steps" : "", "表し方"), { tip: "ロットの流れの図か、図で選んだロットの工程表か" }) : "";
       return row + lotView + grid;
     }
     const me = EXTRA.find((x) => x.k === "board");
@@ -1853,13 +1853,24 @@
     };
     const sig = (x) => `${x.tagName}.${x.id || x.className}`;
     const kept = [...root.querySelectorAll("*")].filter((n) => n.scrollTop || n.scrollLeft).map((n) => [sig(n), key(n), n.scrollTop, n.scrollLeft]);
+    // いま押した物（手元の欄）: 描き直しで上の行が増え・減っても、押した物が同じ高さに見えるよう、送り位置を寄せる
+    // （例: ロットの流れの表し方を替えると上の ② の行が増え、押したばかりの行が組む所の下へ押し出されていた）
+    const a = document.activeElement, pin = a && a !== root && root.contains(a) ? pinOf(a) : "", y0 = pin ? a.getBoundingClientRect().top : 0;
     const out = fn();
     kept.forEach(([s0, k, top, left]) => {
       // 道を数えるのは、送っていた欄と同じ名前の物だけ（描き直すたびに全部の要素を数えない）
       const n = [...root.querySelectorAll(s0.slice(0, s0.indexOf(".")))].find((x) => sig(x) === s0 && key(x) === k);
       if (n && (n.scrollTop !== top || n.scrollLeft !== left)) { n.scrollTop = top; n.scrollLeft = left; }
     });
+    const b = pin && root.querySelector(pin), box = b && b.closest(".de-main");
+    if (box) { const dy = b.getBoundingClientRect().top - y0; if (Math.abs(dy) > 1) box.scrollTop += dy; }
     return out;
+  }
+  /** 描き直しの後で同じ物を探す印: 選びの欄は name と value、ほかは最初の data-de-* の名と値（無ければ探さない） */
+  function pinOf(n) {
+    if (n.name && n.matches("input[type=radio], input[type=checkbox]")) return `input[name="${CSS.escape(n.name)}"][value="${CSS.escape(n.value)}"]`;
+    const at = [...n.attributes].find((x) => x.name.startsWith("data-de-"));
+    return at ? `[${at.name}${at.value ? `="${CSS.escape(at.value)}"` : ""}]` : "";
   }
   function paint(repaintFields = true) { return keepScroll($("#dbEditor"), () => paintNow(repaintFields)); }
   function paintNow(repaintFields = true) {

@@ -476,6 +476,9 @@
       const t = ev.target, d = box._lg, at = t.closest("[data-lg-at], [data-lg-batch]"), one = t.closest("[data-lg-one]"), g1 = t.closest("[data-lg-lot]");
       if (t.closest("[data-lg-unpick]")) return setPick([]);
       if (one) return setPick([one.dataset.lgOne]);
+      // 工程表の頭の札: 選んだロットの組はそのまま、表に出す 1 本だけを替える
+      const fo = t.closest("[data-lg-focus]");
+      if (fo) return setPick(lotPick.keys, fo.dataset.lgFocus, lotPick.why);
       // まとめた棒（1 回の作業）: その作業に入った全ロット。工程表の ×n は、表のロットのまま
       if (at) {
         const keys = batchOf(d, at.dataset.lgAt || at.dataset.lgBatch), same = keys.length === lotPick.keys.length && keys.every(isPicked);
@@ -505,7 +508,9 @@
 
   /** 選んだロットの工程表（ops.view = "steps"）: 工程（ガントのレーンの順）・開始・終了・作業・待ちと、待ちと作業の長さの帯（時間の内訳）。
       待ちが工程の平均の待ちより長い所は ▲ と注意の色。1 回の作業に何ロットも入った行は ×n（ガントの棒と同じ形。押すと、その作業の全ロットを
-      ガントで浮かせる）。ロットの名乗りと LT は帯の列の見出しに置く（ガントの下の段の札と同じ物を 2 度出さない・表の高さを行に回す） */
+      ガントで浮かせる）。表の頭の 1 行に、どのロットの表か（色・キー・LT。表の主なので大きく）・何本も選んだときはその札（押すと表の 1 本を替える。
+      選んだ組はそのまま）・帯の凡例。行の上下の余白は、パネルの空きに合わせて広げる（狭い大きさでは詰め、広い大きさで表の下が空かない） */
+  const LG_THEAD = '<thead><tr><th>工程</th><th>開始</th><th>終了</th><th class="num">作業</th><th class="num">待ち</th><th class="lg-tbh">時間の内訳</th></tr></thead>';
   function lotSteps(box, p, d, W) {
     const S = lgScene(p, d, W), l = (d.lots || []).find((x) => x.key === lotPick.focus);
     if (!l) {
@@ -513,7 +518,8 @@
       const name = lotPick.focus.split("\u001e")[0].split("\u001f").join(" ");
       const say = lotPick.focus ? `選んだロット ${esc(name)} は、このパネルの期間・条件に入っていません`
         : "上のガントでロットを押すと、ここに工程表が出ます<small>ガントの下の「キーで探す」でも選べます。工程ごとの開始・終了・作業・待ちを、待ちの長い所に ▲ を付けて出します</small>";
-      box.innerHTML = `<div class="lg-wrap lg-tab-wrap"><p class="lg-tab-empty">${say}</p></div>`;
+      // 選ぶ前も表の見出しを出す（どんな表が出るかを先に見せる。一言は見出しの下の空いた所の真ん中）
+      box.innerHTML = `<div class="lg-wrap lg-tab-wrap"><div class="lg-tab is-empty"><table class="db-table lg-table">${LG_THEAD}</table><p class="lg-tab-empty">${say}</p></div></div>`;
       return "";
     }
     const rank = new Map(S.order.map((e, i) => [e, i])), t = (x) => (x ? ms(x) : null), when = (x) => `${dayText(x)} ${hm(x)}`, c = S.lotColor(l);
@@ -540,11 +546,19 @@
         + `<td>${when(t(s[0]))}</td><td>${s[1] ? when(t(s[1])) : s[5] === "r" ? "いま（作業中）" : "–"}</td><td class="num">${work}</td>`
         + `<td class="num lg-twait"${wtip}>${w == null ? "" : `${long ? '<b class="lg-up" aria-label="平均より長い">▲</b>' : ""}${ltText(w)}`}</td>${bar}</tr>`;
     }).join("");
-    const who = `<span class="lg-tname" title="${esc(lotWho(S.keys, l))}"><i style="background:${c}"></i><b>${esc(lotName(l))}</b>${lotLt(l)}</span>`
+    const who = `<span class="lg-tname" title="${esc(lotWho(S.keys, l))}"><i style="background:${c}"></i><b>${esc(lotName(l))}</b><small>${lotLt(l)}</small></span>`
       + `${l.split ? `<em class="lg-warn" title="${esc(splitTip(d))}">⚠同じキーの別の回あり</em>` : ""}`;
-    const key = `<span class="lg-tkey"><i class="lg-tw"></i>待ち<i class="lg-tk" style="background:${c}"></i>作業<b class="lg-up">▲</b>待ちが工程の平均より長い</span>`;
-    box.innerHTML = `<div class="lg-wrap lg-tab-wrap"><div class="lg-tab"><table class="db-table lg-table"><thead><tr><th>工程</th><th>開始</th><th>終了</th>`
-      + `<th class="num">作業</th><th class="num">待ち</th><th class="lg-tbh">${who}${key}</th></tr></thead><tbody>${body}</tbody></table></div></div>`;
+    // 何本も選んだ（まとめた棒・探した）ときは、表がそのうちのどれかを札で示し、押すと替える
+    const lots = d.lots || [], mem = (x) => `<button type="button" class="lg-mem${x.key === l.key ? " is-on" : ""}" data-lg-focus="${esc(x.key)}"`
+      + ` title="${esc(`${lotWho(S.keys, x)}（押すとこのロットの工程表）`)}">${esc(S.labelOf(x) || lotName(x))}</button>`;
+    const set = lotPick.keys.length < 2 ? ""
+      : `<span class="lg-tset"><small>${setWord()}のうち</small>${lotPick.keys.map((k) => lots.find((x) => x.key === k)).filter(Boolean).map(mem).join("")}</span>`;
+    const key = `<span class="lg-tkey"><i class="lg-tw"></i>待ち<i class="lg-tw is-long"></i>長い待ち<b class="lg-up">▲</b>（工程の平均より長い）<i class="lg-tk" style="background:${c}"></i>作業</span>`;
+    box.innerHTML = `<div class="lg-wrap lg-tab-wrap"><div class="lg-thead">${who}${set}${key}</div>`
+      + `<div class="lg-tab"><table class="db-table lg-table">${LG_THEAD}<tbody>${body}</tbody></table></div></div>`;
+    // 行の上下の余白: 表の下の空きを行に配る（1〜6px）
+    const tab = box.querySelector(".lg-tab"), tb = tab.firstChild, spare = tab.clientHeight - tb.offsetHeight, per = Math.floor(spare / (rows.length + 1) / 2);
+    if (per > 0) tb.style.setProperty("--lg-pad", `${Math.min(6, 1 + per)}px`);
     return "";
   }
 
