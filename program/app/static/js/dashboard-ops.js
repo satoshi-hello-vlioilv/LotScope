@@ -174,7 +174,12 @@
   // 何本も）、focus … 下の段と工程表に出す 1 本、why … 何本も選んだわけ（batch ＝ 同じ作業・find ＝ 探した）
   let lotPick = { keys: [], focus: "", why: "" }, lotFind = "", lotMiss = "";
   const isPicked = (k) => lotPick.keys.includes(k);
-  const setPick = (keys, focus = keys[0] || "", why = "") => { lotPick = { keys, focus: keys.length ? focus : "", why }; lotMiss = ""; repaintLots(); };
+  // 探す欄の字は、探して選んだ間だけ残す（外す・ほかの選び方で選ぶと空ける。欄の字と選んだロットを食い違わせない）
+  const setPick = (keys, focus = keys[0] || "", why = "") => {
+    lotPick = { keys, focus: keys.length ? focus : "", why }; lotMiss = "";
+    if (why !== "find") lotFind = "";
+    repaintLots();
+  };
   /** キーの値をそろえる（窓の operation::lot_part と同じ: NFKC・大文字・前後の空白・整数の「.0」） */
   const lotNorm = (x) => { const k = String(x).normalize("NFKC").toUpperCase().trim(), m = k.match(/^(-?\d+)\.0+$/); return m ? m[1] : k; };
   /** 探す: 空白で分けた語のどれもがキーの値のどれかと同じロット（無ければ、どれもがキーの値のどれかに含まれるロット）。鋳造番号だけなら、その鋳造の全ロット */
@@ -494,7 +499,7 @@
       ev.preventDefault();
       lotFind = f.value;
       const keys = findLots(box._lg, f.value);
-      if (keys.length) return setPick(keys, keys[0], keys.length > 1 ? "find" : "");
+      if (keys.length) return setPick(keys, keys[0], "find");
       lotMiss = f.value;
       repaintLots();
     });
@@ -510,7 +515,9 @@
       待ちが工程の平均の待ちより長い所は ▲ と注意の色。1 回の作業に何ロットも入った行は ×n（ガントの棒と同じ形。押すと、その作業の全ロットを
       ガントで浮かせる）。表の頭の 1 行に、どのロットの表か（色・キー・LT。表の主なので大きく）・何本も選んだときはその札（押すと表の 1 本を替える。
       選んだ組はそのまま）・帯の凡例。行の上下の余白は、パネルの空きに合わせて広げる（狭い大きさでは詰め、広い大きさで表の下が空かない） */
-  const LG_THEAD = '<thead><tr><th>工程</th><th>開始</th><th>終了</th><th class="num">作業</th><th class="num">待ち</th><th class="lg-tbh">時間の内訳</th></tr></thead>';
+  const LG_THEAD = '<thead><tr><th>工程</th><th>開始</th><th>終了</th><th class="num">作業</th><th class="num">待ち</th>'
+    + '<th class="lg-tbh" title="行ごとの待ちと作業の長さ。このロットでいちばん長い行（待ち＋作業）を全幅にした割合">時間の内訳<small>（このロットで最も長い行＝全幅）</small></th></tr></thead>';
+  const FIRST_WAIT = '<span class="lg-tab-na" title="最初の工程（前の工程が無い）">–</span>';
   function lotSteps(box, p, d, W) {
     const S = lgScene(p, d, W), l = (d.lots || []).find((x) => x.key === lotPick.focus);
     if (!l) {
@@ -544,21 +551,23 @@
       return `<tr${long ? ' class="is-long"' : ""} data-lg-eq="${esc(nm)}"><th scope="row">${esc(nm)}`
         + `${n > 1 ? `<button type="button" class="lg-batch" style="background:${c}" data-lg-batch="${esc(batchKey(s))}" title="同じ作業（1 回の炉など）に入った ${n} ロット。押すとガントで全部を浮かせる">×${n}</button>` : ""}</th>`
         + `<td>${when(t(s[0]))}</td><td>${s[1] ? when(t(s[1])) : s[5] === "r" ? "いま（作業中）" : "–"}</td><td class="num">${work}</td>`
-        + `<td class="num lg-twait"${wtip}>${w == null ? "" : `${long ? '<b class="lg-up" aria-label="平均より長い">▲</b>' : ""}${ltText(w)}`}</td>${bar}</tr>`;
+        + `<td class="num lg-twait"${wtip}>${w == null ? FIRST_WAIT : `${long ? '<b class="lg-up" aria-label="平均より長い">▲</b>' : ""}${ltText(w)}`}</td>${bar}</tr>`;
     }).join("");
     const who = `<span class="lg-tname" title="${esc(lotWho(S.keys, l))}"><i style="background:${c}"></i><b>${esc(lotName(l))}</b><small>${lotLt(l)}</small></span>`
       + `${l.split ? `<em class="lg-warn" title="${esc(splitTip(d))}">⚠同じキーの別の回あり</em>` : ""}`;
     // 何本も選んだ（まとめた棒・探した）ときは、表がそのうちのどれかを札で示し、押すと替える
-    const lots = d.lots || [], mem = (x) => `<button type="button" class="lg-mem${x.key === l.key ? " is-on" : ""}" data-lg-focus="${esc(x.key)}"`
-      + ` title="${esc(`${lotWho(S.keys, x)}（押すとこのロットの工程表）`)}">${esc(S.labelOf(x) || lotName(x))}</button>`;
+    // 下の段の札（押すと選びを 1 本に絞る）と働きが違うので、形も替える（表のロットを選ぶタブ。選んだ組は替えない）
+    const lots = d.lots || [], mem = (x) => `<button type="button" role="tab" aria-selected="${x.key === l.key}" class="lg-ttab${x.key === l.key ? " is-on" : ""}"`
+      + ` data-lg-focus="${esc(x.key)}" title="${esc(`${lotWho(S.keys, x)}（押すとこのロットの工程表。選んだ ${lotPick.keys.length} ロットはそのまま）`)}">${esc(S.labelOf(x) || lotName(x))}</button>`;
     const set = lotPick.keys.length < 2 ? ""
-      : `<span class="lg-tset"><small>${setWord()}のうち</small>${lotPick.keys.map((k) => lots.find((x) => x.key === k)).filter(Boolean).map(mem).join("")}</span>`;
+      : `<span class="lg-tset" role="tablist" aria-label="表に出すロット"><small>表に出すロット（${setWord()}）</small>`
+        + `${lotPick.keys.map((k) => lots.find((x) => x.key === k)).filter(Boolean).map(mem).join("")}</span>`;
     const key = `<span class="lg-tkey"><i class="lg-tw"></i>待ち<i class="lg-tw is-long"></i>長い待ち<b class="lg-up">▲</b>（工程の平均より長い）<i class="lg-tk" style="background:${c}"></i>作業</span>`;
     box.innerHTML = `<div class="lg-wrap lg-tab-wrap"><div class="lg-thead">${who}${set}${key}</div>`
       + `<div class="lg-tab"><table class="db-table lg-table">${LG_THEAD}<tbody>${body}</tbody></table></div></div>`;
-    // 行の上下の余白: 表の下の空きを行に配る（1〜6px）
+    // 行の上下の余白: 表の下の空きを行に配る（1〜9px）
     const tab = box.querySelector(".lg-tab"), tb = tab.firstChild, spare = tab.clientHeight - tb.offsetHeight, per = Math.floor(spare / (rows.length + 1) / 2);
-    if (per > 0) tb.style.setProperty("--lg-pad", `${Math.min(6, 1 + per)}px`);
+    if (per > 0) tb.style.setProperty("--lg-pad", `${Math.min(9, 1 + per)}px`);
     return "";
   }
 
