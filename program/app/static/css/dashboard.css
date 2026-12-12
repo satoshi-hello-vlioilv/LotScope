@@ -250,6 +250,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 #dashGrid .db-warnb{display:inline-flex;align-items:center;gap:5px;height:22px;min-width:0;max-width:min(26em,60%);padding:0 9px 0 7px;border-radius:999px;background:var(--amber-soft);border:0;color:var(--amber-ink);
   font:inherit;font-size:12px;font-weight:700;flex:0 1 auto;cursor:pointer;overflow:hidden}
 #dashGrid .db-warnb:hover{background:var(--amber-pale)}
+#dashGrid .db-warnb.is-count{flex:none}   /* 絵と件数に畳んだ札は縮めない（題が縮む。採点 2026-12-lotux の 3 回目: 「⚠ 1」の 1 が「絞る」の下で切れた） */
 #dashGrid .db-warnb:focus-visible{outline:2px solid var(--amber-ink);outline-offset:1px}
 #dashGrid .db-warnb > span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #dashGrid .db-warnb > em,#dashGrid .db-warnb > b{font-style:normal;font-weight:700;opacity:.85;flex:none}
@@ -876,6 +877,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .og-nbadge{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 10px;margin-left:4px;border-radius:999px;background:#fdf0dc;border:1px solid #d9a55a;color:#7a4310;font-size:12px;font-weight:700;white-space:nowrap;flex:0 0 auto}
 .og-nbadge small{font-size:12px;font-weight:400;color:#7a4310}
 .og-nbadge.is-short small{display:none}
+.og-nbadge.is-short .og-sx{display:none}   /* ロットの流れの小札: 題が切れるときは「⚠ 1」「空 48」に（全文は札の説明に） */
 .og-name.is-err{fill:#8a4b0f}
 .og-rate{font-size:12.5px;font-weight:700;fill:var(--ink);font-variant-numeric:tabular-nums}
 .og-rtrack{fill:#e6e9eb}
@@ -890,6 +892,133 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .og-k-on{background:#edf4f3;border:1px solid #c9d6d4}
 .og-k-off{background:repeating-linear-gradient(45deg,#f3f4f5 0 3px,#dde1e4 3px 5px);border:1px solid #dde1e4}
 .og-k-run{background:repeating-linear-gradient(45deg,#2f7d78 0 3px,#8bbab6 3px 5px)}
+
+/* ---- ロットの流れ（版 3.153.0。dashboard-ops.js の lotgantt）: 縦は工程のレーン・ロットは工程の棒（作業）を糸（待ち）でつないだ数珠 ---- */
+.lg-wrap{--lg-alt:#f4f6f7;--lg-grid:#e3e7e9;--lg-gray:#5a6f77;--lg-hatch:rgba(255,255,255,.55);--lg-clear:rgba(255,255,255,0)}
+.lg-lane{fill:var(--surface)}
+.lg-lane.is-alt{fill:var(--lg-alt)}
+.lg-mark{fill:var(--lg-gray)}
+.lg-grid{stroke:var(--lg-grid);stroke-width:1}
+.lg-avg{font-size:12px;font-weight:700;color:var(--ink);fill:currentColor;font-variant-numeric:tabular-nums}
+.lg-avgw{font-weight:400;color:var(--muted)}
+.lg-svg .og-name.is-tight{font-size:11px}
+.lg-head{font-size:11px;font-weight:800;color:var(--ink);fill:currentColor}
+.lg-str{fill:none;stroke-width:1.4;stroke-opacity:.75}
+.lg-bead{stroke:var(--surface);stroke-width:.6}
+.lg-open{fill:var(--surface);stroke-width:2}
+.lg-lab{color:var(--ink);font-size:11px;font-weight:700;paint-order:stroke;stroke:var(--surface);stroke-width:3px}
+.lg-n{font-size:11px;font-weight:800;fill:var(--surface);pointer-events:none}
+/* 触れたロット（is-hot）は親で 1 つの pointerover が付ける（版 3.154.0。前は :has(.lg-lot:hover) で、触れるたびに図全体の決まりを見直していた） */
+.lg-lot{cursor:pointer;transition:opacity .12s;outline:none}
+.lg-svg.has-hot .lg-lot:not(.is-hot):not(.is-pick),.lg-svg.has-pick .lg-lot:not(.is-pick):not(.is-hot){opacity:.18}
+.lg-lot.is-hot .lg-str,.lg-lot.is-pick .lg-str{stroke-width:2.4;stroke-opacity:1}
+.lg-svg.is-dense .lg-lot:not(.is-hot):not(.is-pick) .lg-bead{fill-opacity:.6}
+.lg-lot:not(.is-hot):not(.is-pick) .lg-str{stroke:var(--lg-gray);stroke-opacity:.3}
+.lg-lot:focus-visible .lg-bead,.lg-lot:focus-visible .lg-open{stroke:currentColor;stroke-width:2}   /* 図の字の色（--ink）の輪 */
+.lg-plot{fill:transparent;cursor:zoom-in}
+.lg-plot.is-zoomed{fill:var(--lg-alt)}
+.lg-band{fill:var(--focus-ring);stroke:var(--edit-focus);stroke-width:1;pointer-events:none}
+.lg-tip{position:fixed;left:0;top:0;z-index:60;max-width:360px;padding:6px 9px;border:1px solid var(--pop-line);border-radius:6px;background:var(--surface);color:var(--ink);
+  box-shadow:0 4px 14px var(--pop-shadow);font-size:12px;line-height:1.5;pointer-events:none;display:flex;flex-direction:column;font-variant-numeric:tabular-nums}
+.lg-tip[hidden]{display:none}
+.lg-tip b{font-size:12.5px}
+.lg-picked{display:contents}
+.lg-svg .og-tick,.lg-svg .og-dayl,.lg-svg .og-nowl,.lg-svg .og-now{pointer-events:none}
+.lg-bandn{font-size:11px;font-weight:600;fill:var(--muted)}   /* 工程のレーンの設備ごとの帯の名（版 3.154.0） */
+.lg-bandl{stroke:var(--line);stroke-width:1;stroke-dasharray:3 3}
+.lg-bandk{stroke:var(--muted);stroke-width:1.5;stroke-linecap:round;opacity:.55}
+.lg-ov{fill:var(--lg-grid)}
+.lg-zhint{font-size:11px;font-weight:600;fill:var(--muted);pointer-events:none}   /* 目盛りをなぞると拡大できる手がかり */
+.lg-ovw{fill:var(--lg-gray)}
+.lg-zoom{position:absolute;top:0;z-index:2;display:inline-flex;align-items:center;gap:8px;height:18px;padding:0 6px;border:1px solid var(--amber-line);border-radius:4px;background:var(--amber-pale);
+  color:var(--ink);font:inherit;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
+.lg-zoom b{color:var(--amber-ink);font-weight:800}   /* 白地に橙の字はコントラスト 2.15（採点 2026-12-lotux の 2 回目）→ 注意の帯の濃い字（10 以上） */
+.lg-wrap{position:relative}
+.lg-rest{position:absolute;right:6px;bottom:28px;z-index:5;width:min(340px,90%);max-height:min(280px,80%);display:flex;flex-direction:column;border:1px solid var(--pop-line);border-radius:6px;
+  background:var(--surface);box-shadow:0 6px 18px var(--pop-shadow)}
+.lg-rest-h{margin:0;padding:6px 10px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--line)}
+.lg-rest-l{overflow:auto;padding:4px}
+.lg-rest-l button{display:flex;align-items:center;gap:8px;width:100%;height:24px;padding:0 6px;border:0;border-radius:4px;background:none;color:var(--ink);font:inherit;font-size:12.5px;cursor:pointer;text-align:left}
+.lg-rest-l button:hover,.lg-rest-l button:focus-visible{background:var(--surface-4);outline:none}
+.lg-rest-l i{width:10px;height:10px;border-radius:2px;background:var(--lc);flex:none}
+.lg-rest-l small{margin-left:auto;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.lg-n.is-out{color:var(--ink);fill:currentColor;font-weight:700}
+.lg-n.is-halo{paint-order:stroke;stroke:var(--surface);stroke-width:3px}
+.lg-pick{display:inline-flex;align-items:center;gap:6px;height:20px;padding:0 4px 0 8px;border-radius:999px;border:1px solid var(--lc);color:var(--ink);font-variant-numeric:tabular-nums}
+.lg-pick i{width:10px;height:10px;border-radius:2px;background:var(--lc)}
+/* 下の段が狭いときは、札の LT の字から縮める（「始まった順に n／全部 ロット ▾」を押し出さない。採点 2026-12-lotux の作った後: 一覧から選ぶと一覧の口が隠れた） */
+.og-foot .lg-pick{flex:0 1 auto;min-width:0;overflow:hidden}
+.lg-pick > i,.lg-pick > b,.lg-pick > [data-lg-unpick],.lg-pick > em{flex:none}
+.lg-plt{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.lg-pick [data-lg-unpick]{border:0;background:none;color:var(--muted);font:inherit;font-size:13px;cursor:pointer;padding:0 4px}
+.lg-hint,.lg-dense{color:var(--muted)}
+.lg-find{flex:0 0 auto;width:118px;height:20px;box-sizing:border-box;padding:0 6px;border:1px solid var(--line);border-radius:4px;font:inherit;color:var(--ink);background:var(--surface)}
+.lg-find:focus{outline:none;border-color:var(--edit-focus);box-shadow:0 0 0 3px var(--focus-ring)}
+.lg-find.is-miss{border-color:var(--danger);background:var(--danger-bg)}
+.lg-pick.is-set{--lc:var(--lg-gray);gap:4px}
+.lg-pick.is-short .lg-sx{display:none}
+.lg-mem{height:16px;padding:0 6px;border:1px solid var(--pop-line);border-radius:3px;background:var(--surface-4);color:var(--ink);font:inherit;font-size:11.5px;font-weight:700;cursor:pointer}
+.lg-mem:hover{border-color:var(--lg-gray)}
+.lg-mem.is-on{border-color:var(--ink);box-shadow:inset 0 -2px 0 var(--ink)}
+.lg-warn,.lg-up{color:var(--warn-ink);font-style:normal;font-weight:700}
+.og-nbadge.is-plain{background:var(--plain-soft);border-color:var(--line);color:var(--plain-ink)}
+.lg-tab-wrap{display:flex;flex-direction:column;height:100%;min-height:0}
+.lg-tab{flex:1 1 auto;min-height:0;overflow:auto}
+.lg-tab.is-empty{display:flex;flex-direction:column}
+.lg-tab.is-empty thead th{color:var(--muted)}
+.lg-tab.is-empty .lg-table{table-layout:fixed}
+.lg-tab.is-empty .lg-tbh{width:auto}
+.lg-table{width:100%}
+/* 選ぶ前（見出しだけ）の列の幅（固定の割り付けなので内の余白を含む）は、選んだ後のふつうの幅にそろえる（工程は ×n の札まで・日時は「10/1(木) 16:26」・待ちは「▲ 10.5h」が入る幅） */
+.lg-tab.is-empty th:first-child{width:7.2em}
+.lg-tab.is-empty th:nth-child(2),.lg-tab.is-empty th:nth-child(3){width:9.9em}
+.lg-tab.is-empty th:nth-child(4){width:5em}
+.lg-tab.is-empty th:nth-child(5){width:5.9em}
+.lg-table{border-collapse:separate;border-spacing:0;font-size:13px;font-variant-numeric:tabular-nums}
+.lg-table th,.lg-table td{padding:var(--lg-pad,1px) 14px var(--lg-pad,1px) 10px;line-height:15px}
+.lg-table thead th{position:sticky;top:0;z-index:1;background:var(--surface);vertical-align:bottom}
+.lg-table tbody th{font-weight:700;color:var(--ink)}
+.lg-table tr.is-long .lg-twait{color:var(--warn-ink);font-weight:700;background:var(--amber-soft)}
+.lg-table .lg-up{margin-right:4px}
+.lg-tab-na{color:var(--muted)}
+.lg-tbh{width:100%}
+.lg-thead{flex:0 0 auto;display:flex;align-items:center;gap:6px 14px;height:20px;padding:0 10px 1px;line-height:18px;white-space:nowrap;overflow:hidden}
+.lg-tname{display:inline-flex;align-items:baseline;gap:8px;color:var(--ink)}
+.lg-tname i{align-self:center;width:12px;height:12px;border-radius:3px}
+.lg-tname b{font-size:16px;font-weight:800}
+.lg-tname small{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.lg-tset{display:inline-flex;align-items:center;gap:4px}
+.lg-tset small{font-size:12px;color:var(--muted);margin-right:2px}
+.lg-ttab,.lg-tgo{height:18px;padding:0 6px;border:0;border-bottom:2px solid transparent;background:none;color:var(--muted);font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.lg-ttab:hover,.lg-tgo:hover{color:var(--ink);border-bottom-color:var(--line)}
+.lg-ttab.is-on{color:var(--ink);border-bottom-color:var(--ink);font-weight:800}
+.lg-tstep{display:inline-flex;align-items:center;gap:2px}
+.lg-tstep[hidden]{display:none}
+.lg-pick .lg-more{flex:none;font-size:12px;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums}
+.lg-table thead .lg-tbh small{display:inline;margin-left:6px;font-weight:400;color:var(--muted);font-size:1em}
+/* 狭いパネル（半分の幅など）: 帯の列の見出しの添え書きを隠し（全文は見出しの説明に）、列の間を詰める（採点 2026-12-lotux の作った後: 表がパネルの右で切れた） */
+@container (max-width: 820px){ .lg-table thead .lg-tbh small{display:none} .lg-table th,.lg-table td{padding-right:8px;padding-left:6px} .lg-tbar{min-width:72px} }
+.lg-tkey{display:inline-flex;align-items:center;gap:4px;margin-left:auto;font-size:12px;color:var(--muted)}
+.lg-tkey .lg-up{margin:0 0 0 2px}
+.lg-tkey .lg-tks{font-size:inherit}
+.lg-tkey i{display:inline-block;width:14px;height:8px;border-radius:2px;margin-left:6px}
+.lg-tbar{width:100%;min-width:120px;white-space:nowrap;font-size:0}
+.lg-tw,.lg-tk{display:inline-block;height:9px;vertical-align:middle;min-width:1px}
+.lg-tw{background:var(--lg-grid);border-radius:2px 0 0 2px}
+.lg-tw.is-long{background:var(--amber-line)}
+.lg-tk{border-radius:0 2px 2px 0}
+.lg-tk.is-run{background-image:repeating-linear-gradient(135deg,var(--lg-clear) 0 3px,var(--lg-hatch) 3px 5px)}
+.lg-batch{margin-left:6px;height:15px;padding:0 6px;border:1px solid var(--surface);border-radius:3px;box-shadow:0 0 0 1px var(--lg-gray);color:var(--on-fill);font:inherit;font-size:11.5px;line-height:13px;font-weight:800;cursor:pointer;vertical-align:middle;margin-block:-2px}
+.lg-batch:hover{box-shadow:0 0 0 2px var(--ink)}
+.lg-tab-empty{margin:auto;color:var(--muted);font-size:13px;text-align:center;line-height:1.7}
+.lg-tab-empty small{display:block;font-size:12px}
+.lg-miss{color:var(--danger);font-weight:700}
+.lg-shown{flex:none;margin-left:auto;height:20px;padding:0 6px;border:1px solid var(--line);border-radius:4px;background:var(--surface);color:var(--ink);font:inherit;font-weight:700;white-space:nowrap;cursor:pointer}
+.lg-shown:hover{border-color:var(--lg-gray)}
+.lg-shown span{margin-left:4px;color:var(--muted);font-size:10px}
+.lg-k-bead{background:var(--lg-gray)}
+.lg-k-str{background:linear-gradient(var(--lg-gray),var(--lg-gray)) center/100% 1.5px no-repeat;border:0;opacity:.5}
+.lg-k-open{width:9px!important;height:9px!important;transform:rotate(45deg);border:2px solid var(--lg-gray);background:var(--surface)!important;box-sizing:border-box}
 
 .oa-wrap{display:flex;flex-direction:column;height:100%;min-height:0;gap:4px}
 .oa-tabs{display:flex;gap:4px;flex-wrap:nowrap;overflow:hidden;flex:0 0 auto}

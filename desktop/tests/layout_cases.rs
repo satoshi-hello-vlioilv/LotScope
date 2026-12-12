@@ -80,6 +80,31 @@ fn longterm_format_is_kept_and_cleaned() {
     assert!(got.get("lt").is_none(), "1 月始まりの年度は年と同じ・知らない平均線は捨てる: {got}");
 }
 
+/// ロットの流れ（版 3.153.0）: キーの列・対象・並び・横の軸・見せ方（steps ＝ 選んだロットの工程表）を残し、知らない値と既定は書かない
+#[test]
+fn lot_flow_ops_are_kept_and_cleaned() {
+    let ops_of = |ops: &str| {
+        let s = format!(
+            r#"{{"rows": 8, "panels": [{{"id": "a", "x": 0, "y": 0, "w": 12, "h": 4, "title": "", "visual": "lotgantt", "source": "work", "body": {{"rows": [], "cols": [], "measures": [{{"agg": "lots"}}]}}, "ops": {ops}}}]}}"#
+        );
+        let (v, _) = clean_layout(&Tree::parse(&s).unwrap()).unwrap_or_else(|_| panic!("{ops}"));
+        v["panels"][0].get("ops").cloned().unwrap_or(Value::Null)
+    };
+    let got =
+        ops_of(r#"{"keys": ["鋳造番号", "ロット番号", "鋳造番号"], "pick": "first", "order": "lead", "axis": "elapsed", "view": "steps"}"#);
+    for (k, want) in [
+        ("keys", serde_json::json!(["鋳造番号", "ロット番号"])),
+        ("pick", "first".into()),
+        ("order", "lead".into()),
+        ("axis", "elapsed".into()),
+        ("view", "steps".into()),
+    ] {
+        assert_eq!(got[k], want, "{k}: {got}");
+    }
+    let got = ops_of(r#"{"keys": ["鋳造番号"], "view": "table", "axis": "x"}"#);
+    assert!(got.get("view").is_none() && got.get("axis").is_none(), "知らない見せ方・軸は書かない: {got}");
+}
+
 /// 縦に並べる型（版 3.140.0。layout.flow = "scroll"）: 段は 16 を超えて下へ伸び、パネルは 24 枚を超えて置ける（上限は ROWS_SCROLL_MAX・
 /// MAX_PANELS_SCROLL）。パネル 1 枚の高さは画面 1 枚の型と同じ上限（16 段）。flow が無い・知らない字なら今までどおり（16 段・24 枚）
 #[test]

@@ -782,11 +782,20 @@
     if (own && h3) h3.insertAdjacentHTML("afterend", own);
     if (sw && h3) h3.insertAdjacentHTML("afterend", badgeHtml);
     // 題が切れるなら、印を絵だけに畳む（中身は印の説明に。3 回目の採点: 1280 の数字のパネルで「9月 の実績…」と切れた）・形の札は内訳を隠す
+    // 畳む順（版 3.154.0。採点 2026-12-lotux: 半分の幅のロットの流れで題が「直…」・注意の札が絵だけに潰れた）: 形の札の内訳 → 注意の小札（全部）の
+    // 説明の字 → スライサーの札を絵に → 知らせだけの小札（is-plain）を隠す → 注意の札を絵と件数に（狭いパネルと同じ形）。どれも中身は札の説明（title）に残る。題か注意の札の字が切れる間だけ進める
     const tb = el.querySelector(".db-ph h3"), sb = el.querySelector(".db-ph .db-sbadge"), ob = el.querySelector(".db-ph .og-badge");
-    if (tb && ob && tb.scrollWidth > tb.clientWidth + 1) ob.classList.add("is-short");
-    const nb = el.querySelector(".db-ph .og-nbadge");                // 区間なしの札も、題が切れるなら設備の名前を隠す（説明に残る）
-    if (tb && nb && tb.scrollWidth > tb.clientWidth + 1) nb.classList.add("is-short");
-    if (tb && sb && tb.scrollWidth > tb.clientWidth + 1) sb.classList.add("is-icon");
+    const nbs = [...el.querySelectorAll(".db-ph .og-nbadge")], wl = el.querySelector(".db-ph .db-warnb > span");
+    const cut = (x) => x && x.scrollWidth > x.clientWidth + 1;
+    const folds = [() => ob && ob.classList.add("is-short"), () => nbs.forEach((b) => b.classList.add("is-short")),
+      () => sb && sb.classList.add("is-icon"), () => nbs.forEach((b) => b.classList.contains("is-plain") && (b.hidden = true)),
+      () => {
+        if (!wl) return;
+        const w = wl.parentNode;
+        w.classList.add("is-count");
+        wl.replaceWith(Object.assign(document.createElement("b"), { textContent: JSON.parse(w.dataset.notes || "[]").length }));
+      }];
+    for (const f of folds) { if (!tb || !(cut(tb) || cut(wl))) break; f(); }
     // 編集で題が切れるなら、操作を「⋯」1 つに畳む（2026-10-dashslice の 2 回目の採点: 1280 の数字のパネルで題が「前日の実績…」と切れた）
     const t3 = el.querySelector(".db-ph h3");
     if (S.edit && t3 && t3.scrollWidth > t3.clientWidth + 1 && !ph.querySelector("[data-db-more]")) {
@@ -807,8 +816,9 @@
     }
     foot.hidden = !note; foot.textContent = note || ""; foot.title = note || "";
     if (note && body.clientHeight < size.h - 2) {          // 下の知らせの分だけ低くなった: もう一度、新しい高さで描く
-      if (a && a.d && p.visual === "board") P.board(body, p, a.d, body.clientHeight);
-      else if (a && a.d) P.render(body, viewOf(p), a.d, { w: body.clientWidth, h: body.clientHeight }, p.visual === "kpi" ? meta : "");
+      const again = a && a.d && p.visual === "board" ? P.board(body, p, a.d, body.clientHeight)
+        : a && a.d ? P.render(body, viewOf(p), a.d, { w: body.clientWidth, h: body.clientHeight }, p.visual === "kpi" ? meta : "") : "";
+      if (again) { foot.textContent = again; foot.title = again; }   // 知らせは描き直した図に合わせる（出したロットの数など。版 3.153.0）
     }
     // 合計（全体）で見ている間は、添え書きの行の右に知らせ（高い図も低い図も同じ置き場。図の高さを変えない。
     //   採点「長期推移・設備の実力の残りの指摘」〈program/docs/SCORING_RECORDS.md の行〉2 回目で決めた J。前は高い図は図の左上・低い図は凡例の行の頭で、置き場が違った）

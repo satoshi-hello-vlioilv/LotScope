@@ -13,7 +13,7 @@
    仕掛・マスタの置き場を差し替える。TPA_UI_WORK_STALE は作業実績の古さの時間・TPA_UI_SHARE=shared/down は共有のマスタの置き場）
 4. 権限の表に撮る人（この PC の名乗り getpass.getuser）を「開発者・編集可」で 1 行足す（Python の開発用サーバーは判定を差し替えた: as_role）
 5. 窓の開発用サーバーを起こし（TPA_DASHBOARD_NOW は試験データの翌日の 10 時）、登録を書く道で当てる
-6. TPA_UI_BAD_ROWS の読めない行（TPA_UI_JSON=1 は 1 の後に品質データと仕掛へ JSON の列 5 つを、TPA_UI_HISTORY=1 は作業実績へ過去の写しを足す）・TPA_UI_SHARE=down の名前替え・ui_scene.finish（前の Python の開発用サーバー と同じ順と中身）
+6. TPA_UI_BAD_ROWS の読めない行（TPA_UI_JSON=1 は 1 の後に品質データと仕掛へ JSON の列 5 つを、TPA_UI_HISTORY=1 は作業実績へ過去の写しを、TPA_UI_FLOW=1 は工程を流れるロットを足す）・TPA_UI_SHARE=down の名前替え・ui_scene.finish（前の Python の開発用サーバー と同じ順と中身）
 7. 「LISTEN http://127.0.0.1:ポート」の 1 行を出し、標準入力が閉じるまで起こしておく（閉じたら窓と CM3 を止め、作業フォルダを消す）
 
 起動の初期値（検査計・最初の管理者・釜番日付）は当てない（Python の開発用サーバーと同じ）。キーは窓の乱数のまま（道具は画面と API から読む）。
@@ -59,6 +59,9 @@ GROUPS = [
     {"name": "CR ライン", "set": "ライン別", "equipment": ["CR1", "CR2"]},
     {"name": "L ライン", "set": "ライン別", "equipment": [], "rules": [{"op": "prefix", "value": "L-"}], "note": "名前が L- で始まる設備"},
 ]
+# ロットの流れの工程の軸（版 3.154.0。TPA_UI_FLOW=1 のときだけ）: 設備グループの組「工程別」で、焼鈍炉 ANF と連続焼鈍 CAL を 1 つの工程「焼鈍」に
+# （どちらかを通る流れ: FLOW_ROUTES）。組に入らない設備は、ロットの流れでは自分の名前の工程
+FLOW_GROUPS = [{"name": "焼鈍", "set": "工程別", "equipment": ["ANF", "CAL"]}]
 
 
 # JSON の列（版 3.120.0 の改良「JSON の列の展開」の案を撮るため。TPA_UI_JSON=1 のときだけ足す。ほかの評価関数の場面は変えない）
@@ -152,6 +155,103 @@ def add_work_history(folder):
         db.close()
 
 
+# ロットの流れ（版 3.153.0。ダッシュボードの「ロットの流れ（ガント）」を撮る形）。TPA_UI_FLOW=1 のときだけ、どの設備の作業実績にも列「鋳造番号」を足し、
+# 鋳造ごとに 2〜4 本のロット（ロット番号 R1〜R4。鋳造が違えば同じロット番号が何度も出る: ロット番号だけでは見分けられず、鋳造番号 × ロット番号で
+# 1 本になる）が、工程の順（熱延 HOT → 冷延 CR1 → 焼鈍 ANF〈同じ鋳造のロットを 1 回の炉で〉か連続焼鈍 CAL → …）に流れる行を足す。
+# 工程の間は待ち（数時間）。「いま」より後に始まる工程は書かない（まだ来ていない）。いま動いている工程は、その設備でいちばん新しい作業だけ作業終了を空にし
+# （作業中）、ほかは書かない。もとの行の鋳造番号は空（鋳造番号 × ロット番号のロットにならない）。時刻の秒は 30（もとの行は 00。作業開始が同じ行は
+# 1 作業にまとまるので、もとの作業と混ざらない）。乱数は決まった種（撮るたびに同じ）
+FLOW_CASTS = 26
+FLOW_ROUTES = (("HOT", "CR1", "ANF", "CR2", "TLV", "SL1"), ("HOT", "CR1", "CAL", "SL1"), ("HOT", "CR1", "ANF", "CR2", "SL1"))
+FLOW_HOURS = {"HOT": (0.8, 1.4), "CR1": (0.6, 1.2), "ANF": (20, 30), "CR2": (0.5, 1.0), "TLV": (0.3, 0.6), "CAL": (1.0, 1.8), "SL1": (0.4, 0.9)}
+FLOW_WAIT = (1.5, 9.0)
+
+
+def add_work_flow(folder, now=None):
+    """作業実績のファイル（実績_<設備>.sqlite3）に列「鋳造番号」と、工程を流れるロットの行を足す（TPA_UI_FLOW=1）"""
+    import random as _random
+    import sqlite3
+    now = now or datetime.strptime(NOW, "%Y-%m-%d %H:%M:%S")
+    r = _random.Random("lot-flow")
+    files = {f.stem.removeprefix("実績_"): f for f in Path(folder).glob("実績_*.sqlite3")}
+    rows = {eq: [] for eq in files}          # 設備 → [(作業開始, 作業終了 or None, 値)]
+    first = now - timedelta(days=5, hours=12)
+    for i in range(FLOW_CASTS):
+        cast, route = f"K26-{101 + i:03d}", FLOW_ROUTES[r.choice([0, 0, 1, 2])]
+        alloy, temper, th = r.choice(["A1100", "A5052", "A3004"]), r.choice(["O", "H14", "H24"]), r.choice([0.3, 0.5, 1.0])
+        n, t0 = r.randint(2, 4), first + timedelta(hours=i * 4.6 + r.uniform(0, 1.5))
+        at = [t0 + timedelta(hours=k * 1.5) for k in range(n)]           # ロットごとの、次の工程に入れる時刻
+        for eq in route:
+            going = [k for k in range(n) if at[k] is not None]            # まだ流れているロット（前の工程が終わった）
+            if not going:
+                break
+            spans = {}
+            if eq == "ANF":                                                 # 焼鈍炉は同じ鋳造のロットを 1 回の炉で（作業開始・作業終了が同じ）
+                s = max(at[k] for k in going) + timedelta(hours=r.uniform(1, 4))
+                e = s + timedelta(hours=r.uniform(*FLOW_HOURS[eq]))
+                spans = {k: (s, e) for k in going}
+            else:
+                prev = None
+                for k in going:
+                    s = at[k] + timedelta(hours=r.uniform(*FLOW_WAIT) if eq != "HOT" else 0)
+                    if prev:
+                        s = max(s, prev + timedelta(minutes=10))            # 1 台の設備は 1 本ずつ
+                    spans[k] = (s, s + timedelta(hours=r.uniform(*FLOW_HOURS[eq])))
+                    prev = spans[k][1]
+            for k, (s, e) in spans.items():
+                if s > now:
+                    at[k] = None
+                    continue
+                rows[eq].append((s, e if e <= now else None, {"鋳造番号": cast, "ロット番号": f"R{k + 1}", "合金": alloy, "調質": temper,
+                                                               "入側板厚": th, "重量": round(r.uniform(2000, 9000), 1)}))
+                at[k] = e if e <= now else None
+    flow_mess(rows, first)
+    for eq, f in files.items():
+        db = sqlite3.connect(f)
+        cols = [c[1] for c in db.execute("PRAGMA table_info(実績)")]
+        db.execute("ALTER TABLE 実績 ADD COLUMN [鋳造番号]")
+        cols.append("鋳造番号")
+        mine = rows.get(eq, [])
+        newest = max((s for s, _, _ in mine), default=None)
+        add = []
+        for s, e, v in mine:
+            if e is None and s != newest:
+                continue                                                    # いま動いているのは、その設備のいちばん新しい作業だけ
+            x = {c: None for c in cols}
+            x.update(v)
+            x.update({"BOX実績_作業開始_日付": f"{s:%Y/%m/%d} {s.hour}:{s.minute:02d}:30", "作業日": f"{s:%Y/%m/%d}", "開始": f"{s:%H:%M}",
+                      "終了": f"{e:%H:%M}" if e else "", "作業区分": "通常", "作業者": "作業者A", "出側板厚": v["入側板厚"], "板幅": 1200, "速度": 300, "備考": ""})
+            if "BOX実績_作業開始_年月日時分秒" in cols:                      # 焼鈍炉の形: 作業終了_日付は日付だけ・時刻は 14 桁の列
+                x.update({"BOX実績_作業終了_日付": f"{e:%Y/%m/%d}" if e else "", "BOX実績_作業開始_年月日時分秒": f"{s:%Y%m%d%H%M}30",
+                          "BOX実績_作業終了_年月日時分秒": f"{e:%Y%m%d%H%M}30" if e else ""})
+            else:
+                x["BOX実績_作業終了_日付"] = f"{e:%Y/%m/%d} {e.hour}:{e.minute:02d}:30" if e else ""
+            add.append([x[c] for c in cols])
+        db.executemany("INSERT INTO 実績 VALUES (" + ",".join("?" * len(cols)) + ")", add)
+        db.commit()
+        db.close()
+
+
+# 現場のデータの揺れ（版 3.153.0。レビューの指摘: 試験のデータがきれいすぎて、識別の割れが落ちなかった）: 書き分け（全角・小文字）・1 年で一周する
+# ロット番号（同じキーの 40 日前の別のロット）。キーの空いた作業は、もとの作業実績の行（鋳造番号が空）がそのまま
+FLOW_SPELL = {("CR1", "K26-118", "R2"): ("Ｋ２６－１１８", "ｒ２"), ("HOT", "K26-119", "R1"): ("K26-119", "r1")}
+FLOW_LOOP = ("K26-120", "R1", 40)
+
+
+def flow_mess(rows, first):
+    """流れのロットの行に、書き分けの行と、同じキーの前の回（FLOW_LOOP の日数だけ前の HOT・CR1）を足す"""
+    for (eq, cast, lot), (c2, l2) in FLOW_SPELL.items():
+        for _, _, v in rows.get(eq, []):
+            if (v["鋳造番号"], v["ロット番号"]) == (cast, lot):
+                v.update({"鋳造番号": c2, "ロット番号": l2})
+    cast, lot, days = FLOW_LOOP
+    t = first - timedelta(days=days)
+    for eq, h in (("HOT", 1.0), ("CR1", 0.8)):
+        if eq in rows:
+            rows[eq].append((t, t + timedelta(hours=h), {"鋳造番号": cast, "ロット番号": lot, "合金": "A1100", "調質": "O", "入側板厚": 0.5, "重量": 5000.0}))
+            t += timedelta(hours=h + 3)
+
+
 # 登録で書くマスタ（Python の開発用サーバーが共有の置き場へ先に置いた物）
 REGISTERED = {"work_log_files", "display_formats", "shift_patterns", "equipment_groups", "data_sources"}
 
@@ -239,7 +339,7 @@ def register(w, masters):
     templates = w.call("GET", "/api/masters/shifts")["templates"]
     w.call("POST", "/api/masters/shifts", {"name": "交替勤務(1,2,3直)", "segments": templates[1]["segments"], "note": "工場の基本"})
     w.call("POST", "/api/masters/shifts", {"name": "CR2 の 4,5直", "equipment": ["CR2"], "segments": templates[2]["segments"]})
-    for g in GROUPS:
+    for g in GROUPS + (FLOW_GROUPS if os.environ.get("TPA_UI_FLOW") else []):
         w.call("POST", "/api/masters/equipgroups", g)
     for i, (name, path) in enumerate(masters.items(), 1):
         w.call("POST", "/api/sources", {"表示名": name, "場所": str(path), "役割": "マスタ", "並び": str(i)})
@@ -254,6 +354,8 @@ def serve(work, exe):
         add_json_columns(made["wip"])          # 仕掛にも（ダッシュボードの組む所の撮る形〈仕掛区分のパネル〉が仕掛のデータを組むため）
     if os.environ.get("TPA_UI_HISTORY"):       # 過去の作業実績（版 3.137.0。長期推移・設備の実力を撮る形）
         add_work_history(made["folder"])
+    if os.environ.get("TPA_UI_FLOW"):          # 工程を流れるロット（版 3.153.0。ロットの流れのガントを撮る形）
+        add_work_flow(made["folder"])
     cm3 = fakes_serve.start("uicm3", str(made["wip"]))
     share_mode = os.environ.get("TPA_UI_SHARE", "")
     master_share = work / "マスタ共有"

@@ -28,7 +28,7 @@ const MAX_FACETS: usize = 24;
 /// 写し終えていない設備は「写しています」で、画面が引き直す
 const FIRST_WAIT: Duration = Duration::from_secs(2);
 const CACHE_MAX: usize = 96;
-const OPS_VISUALS: &[&str] = &["gantt", "abc"];
+const OPS_VISUALS: &[&str] = &["gantt", "abc", "lotgantt"];
 const BOX_VISUALS: &[&str] = &["box", "violin", "xbar"];
 
 // ------------------------------------------------------------------ 字の扱い（前の版と同じ読み方）
@@ -1397,6 +1397,9 @@ pub fn drill(cx: &Ctx, body: &[u8]) -> Option<(u16, Value)> {
     let no = |why: &str| Some((200, json!({"unsupported": why})));
     let vis = s_or(p.get("visual"));
     if OPS_VISUALS.contains(&vis.as_str()) {
+        if vis == "lotgantt" {
+            return no("ロットの流れは、作業をロットごとに並べ直した図なので、ここからは明細を出せません。同じデータの一覧をキーの列で絞って確かめてください");
+        }
         return no(
             "稼働のガント・ABC 分析の数は、作業をまとめ直した数なので、ここからは明細を出せません。同じデータの一覧で確かめてください",
         );
@@ -1702,7 +1705,8 @@ impl Ctx<'_> {
             Ok(Some(x)) => x,
             Err(f) => return Some(f),
         };
-        let gantt = p["visual"] == "gantt";
+        // 時刻の横の軸を持つ形（設備の稼働・ロットの流れ）は期間が要る（無ければ前日）。いま動いている作業の棒は「いま」まで伸びるので、時の替わりで数え直す
+        let gantt = p["visual"] == "gantt" || p["visual"] == "lotgantt";
         let period = match p.get("period").filter(|x| !x.is_null()) {
             Some(x) => x.clone(),
             None if gantt => gantt_period(),
@@ -1761,6 +1765,7 @@ impl Ctx<'_> {
             cols: vec![],
             reach: false,
             lots: false,
+            keys: vec![],
             around: 0,
         }
     }
@@ -1773,6 +1778,9 @@ impl Ctx<'_> {
         let per = Some(period).filter(|x| !x.is_null());
         if p["visual"] == "abc" {
             return self.abc_count(p, parts, &o, per, &filters, calc.as_ref());
+        }
+        if p["visual"] == "lotgantt" {
+            return self.lot_count(p, parts, &o, per, &filters, calc.as_ref());
         }
         let shifts = self.conf.shifts();
         let (label, color) = (s_or(o.get("label")), s_or(o.get("color")));
@@ -1841,6 +1849,58 @@ impl Ctx<'_> {
         out["total"] = json!({"shiftMin": sm.round(2).json(), "busyMin": bm.round(2).json(),
                               "rate": if sm.f() != 0.0 { json!(aggregate::py_round(bm.f() / sm.f(), 4)) } else { Value::Null },
                               "noPattern": no_pattern, "noEnd": no_end});
+        out
+    }
+
+    /// ロットの流れ（版 3.153.0）: 設備ごとに作業を読み（キーの列の組でロットを見分ける）、ロットごとに工程を並べる（lotflow.rs の count）
+    fn lot_count(
+        &self,
+        p: &Map<String, Value>,
+        parts: Vec<Part>,
+        o: &Value,
+        period: Option<&Value>,
+        filters: &str,
+        calc: Option<&Calc>,
+    ) -> Value {
+        let keys = names(o.get("keys"), crate::lotflow::MAX_KEYS);
+        let (label, mut color) = (s_or(o.get("label")), s_or(o.get("color")));
+        if color.starts_with('@') {
+            color.clear(); // @lot（ロットごと）・@step（工程ごと）は描き方だけの選び。列は読まない
+        }
+        let eorder = names(p.get("eorder"), MAX_EQUIPS);
+        let opts = crate::lotflow::Opts {
+            pick: crate::lotflow::Pick::of(&s_or(o.get("pick"))),
+            order: crate::lotflow::Order::of(&s_or(o.get("order"))),
+            label: &label,
+            color: &color,
+            max: crate::lotflow::MAX_LOTS,
+        };
+        let args = || self.read_args(p, o, period, filters, calc);
+        let c = match crate::lotflow::count(order_parts(parts, &eorder), args, &keys, &opts, self.now) {
+            Ok(c) => c,
+            Err(crate::lotflow::Stop::NoEquips(skipped)) => return no_equips(&skipped),
+            Err(crate::lotflow::Stop::Answer(v)) => return v,
+        };
+        let mut equips = c.flow.get("flowEquips").and_then(Value::as_array).cloned().unwrap_or_default();
+        // 縦の軸を設備グループの組（工程別など。版 3.154.0）にしたとき: 設備ごとに、その組で入るグループ（工程）の名前を添える（proc。2 つ入るなら先のグループ）。
+        // 画面は同じ工程の設備を 1 つのレーンにまとめる。グループに入らない設備は添えない（自分のレーン）
+        if s_or(o.get("lane")) == "egroup" {
+            let set = normalize_part(&s_or(o.get("laneSet")));
+            let names: Vec<String> = equips.iter().map(|e| s_or(e.get("name"))).collect();
+            for g in (Dash { conf: self.conf }).groups().iter().filter(|g| normalize_part(&s_or(g.get("set"))) == set) {
+                for m in members_in(g, &names) {
+                    for e in equips.iter_mut().filter(|e| s_or(e.get("name")) == m && e.get("proc").is_none()) {
+                        e["proc"] = g["name"].clone();
+                    }
+                }
+            }
+        }
+        let mut out = ops_head(p, period, &c.range, &c.start, &c.end, equips, &c.skipped);
+        for (k, v) in c.flow {
+            if k != "flowEquips" {
+                out[k] = v;
+            }
+        }
         out
     }
 

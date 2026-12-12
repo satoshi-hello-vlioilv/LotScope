@@ -653,6 +653,8 @@
     "ui-eval-json.mjs",
     "ui-eval-kpimeta.mjs",
     "ui-eval-longterm.mjs",
+    "ui-eval-lotflow-ux.mjs",
+    "ui-eval-lotflow.mjs",
     "ui-eval-pivotdnd.mjs",
     "ui-eval-unsaved.mjs",
     "ui-eval-waterfall.mjs",

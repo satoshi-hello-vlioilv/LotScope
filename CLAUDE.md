@@ -154,7 +154,7 @@ python program/tools/ui_score.py 採点.json                                    
   古くなる: 答えが変わらない直しは `--re-source`、答えが変わる直しは `--scope`（settings の画面は `GET /`）で焼き直し、Windows の nt の表を CI 2 回（`--take-nt`）で取り直す
 - 窓の試験のうち人の事例の表と組で見る物（どれも `cargo test --test <名前>`）: body_cases・pynum_cases・pyfloat_cases・jsonnum_cases・bigint_cases・row_cases・
   name_key_cases・layout_cases・seeds_cases・boot_cases・appsettings_cases・sysproxy_cases・cm3_net_cases・ospath_cases・place_cases・builder_cases・bundle_cases・
-  calc_cases・calc_error_cases・json_expand_cases（版 3.120.0）・rule_formula_cases（版 3.123.0）・conv_backup_cases（版 3.125.0）・view_preset_cases（版 3.129.0）・formula_cases・formula_regex_cases・equip_regex_cases・nest_cases・lotdsp_cases・probe_rows・icon_files（焼いたアイコンの絵。版 3.119.0）。
+  calc_cases・calc_error_cases・json_expand_cases（版 3.120.0）・rule_formula_cases（版 3.123.0）・conv_backup_cases（版 3.125.0）・view_preset_cases（版 3.129.0）・lotflow_cases（版 3.153.0）・formula_cases・formula_regex_cases・equip_regex_cases・nest_cases・lotdsp_cases・probe_rows・icon_files（焼いたアイコンの絵。版 3.119.0）。
   Python・Chromium から焼いた事例の表（pyfloat・pynum・jsonnum・cm3_tables・isdigit・printable・lotdsp_html の dom）は版 3.131.0 から凍った答え
   （取り直しの試験と焼く道具を消した。人の決めの錨は窓の試験〈pyfmt・cm3 の lib の試験と pyfloat_cases・pynum_cases・jsonnum_cases の端の行〉が見る）。
   残す焼く道具は `tools/key-split-table.py` だけ（Rust を上げて name_key_cases が落ちたときに表を足す）。app から焼いた表（`desktop/src/*_builtins.json`・`bundle_tables.json`・

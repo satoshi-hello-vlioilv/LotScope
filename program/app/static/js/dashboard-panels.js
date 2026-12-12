@@ -663,7 +663,7 @@
     d = partialMark(calcd(p, d));
     const W = Math.max(60, Math.floor(size.w)), H = Math.max(40, Math.floor(size.h));
     look(box, p.fmt);
-    if (p.visual === "gantt" || p.visual === "abc") return d.kind === p.visual ? window.DashOps[p.visual](box, p, d, W, H) : "";   // 稼働・ABC 分析（版 3.46.0。dashboard-ops.js）
+    if (["gantt", "abc", "lotgantt"].includes(p.visual)) return d.kind === p.visual ? window.DashOps[p.visual](box, p, d, W, H) : "";   // 稼働・ABC 分析（版 3.46.0）・ロットの流れ（版 3.153.0。dashboard-ops.js）
     if (d.facets) return facets(box, p, d, W, H);
     if (p.visual === "slicer") return slicer(box, p, d, W, H);
     if (p.visual === "kpi") { kpi(box, p, d, W, H, sub); return ""; }
