@@ -17,6 +17,8 @@
 // 8. 工程の軸: 組む所で縦の軸を「設備」と設備グループの組（工程別）で替えられる。工程別では ANF と CAL が 1 つのレーン「焼鈍」に入り、
 //    そのレーンの中を設備ごとの帯に分けて帯に設備名を出す（どの棒も自分の設備の帯にある。棒が細くても設備が分かる。採点 2026-12-lotux の K）
 // 9. 頁の誤りが無い
+// 10. 狭い所の字（作った後の採点 2026-12-lotux）: 拡大した図の ×n の字は互いに重ならず図の右の端を越えない（まとめた棒はロットごとに同じ所に描くので、
+//     同じ所の字は 1 つと数える）。狭いパネルでロットを選んだ後、下の段の札の名と × が切れず、描いた数の口がパネルの中。右の工程表の頭の行が入る（3 つの大きさとも）
 // 全部合えば終了コード 0
 import { launch, sleep, waitDash } from "./ui-harness.mjs";
 
@@ -151,6 +153,35 @@ try {
     // 2. 横の位置
     const xc = await xCheck(p, "lot");
     check(`${tag} 2. どの棒も左右の端が時刻から計算した位置と 1px 以内（${xc.n} 本）`, xc.n > 20 && !xc.ng.length, xc.ng.slice(0, 6));
+    // 10. 狭い所の字（作った後の採点 2026-12-lotux）: 拡大した図の ×n の字は互いに重ならず図の右の端を越えない。
+    //     狭いパネルでロットを選んだ後、下の段の札の名と × は切れず（凡例から先に外す）、描いた数の口はパネルの中。右の工程表の頭の行は入る
+    {
+      const pl = await p.$eval(`${P("lot")} .lg-svg`, (svg) => { const r = svg.querySelector(".lg-plot"), b = svg.getBoundingClientRect(); return { x: b.left + +r.getAttribute("x"), w: +r.getAttribute("width"), y: b.top + 20 }; });
+      await p.mouse.move(pl.x + pl.w * 0.3, pl.y); await p.mouse.down(); await p.mouse.move(pl.x + pl.w * 0.45, pl.y, { steps: 4 }); await p.mouse.move(pl.x + pl.w * 0.6, pl.y, { steps: 4 }); await p.mouse.up(); await sleep(500);
+      const nb = await p.$eval(`${P("lot")} .lg-svg`, (svg) => {
+        const r = svg.querySelector(".lg-plot"), XR = svg.getBoundingClientRect().left + +r.getAttribute("x") + +r.getAttribute("width");
+        const seen = new Set(), ns = [...svg.querySelectorAll(".lg-n")].map((e) => e.getBoundingClientRect()).filter((b) => { const k = `${b.left.toFixed(1)}|${b.top.toFixed(1)}`; return !seen.has(k) && seen.add(k); });
+        const ov = []; ns.forEach((a, i) => ns.slice(i + 1).forEach((b) => { const w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top); if (w > 0.5 && h > 2.5) ov.push([Math.round(a.left), Math.round(a.top), Math.round(b.top), +h.toFixed(1)]); }));
+        return { n: ns.length, ov, out: ns.filter((b) => b.right > XR + 0.5).length, zoomed: !!document.querySelector("[data-lg-unzoom]") };
+      });
+      check(`${tag} 10. 拡大した図の ×n の字（${nb.n} 個）は互いに重ならず（字の箱の上下 2px まで）、図の右の端を越えない`, nb.zoomed && nb.n > 0 && !nb.ov.length && !nb.out, nb);
+      if (nb.zoomed) { await p.click(`${P("lot")} [data-lg-unzoom]`); await sleep(400); }   // 拡大はパネルごとに残るので、元の範囲に戻してから次へ
+      const w = view.width >= 1600 ? 4 : 6;
+      await p.evaluate((l) => Dashboard._setLayout(l), { rows: 8, panels: [{ ...PANEL, w, h: 5 }, { ...PANEL, id: "lotst", x: w, w: 12 - w, h: 5, ops: { keys: KEYS, view: "steps" } }] }); await settle(p);
+      const last = (await p.$$(`${P("lot")} .lg-lot .lg-bead`)).pop();   // キーに区切りの字があるので、選び方の字でなく要素で押す
+      await last.click(); await sleep(600);
+      const ft = await p.evaluate((ids) => {
+        const box = document.querySelector(ids[0]), pr = box.getBoundingClientRect(), pill = box.querySelector(".og-foot .lg-pick"), sh = box.querySelector("[data-lg-shown]");
+        const inside = (e, o) => { if (!e) return false; const r = e.getBoundingClientRect(), q = o.getBoundingClientRect(); return r.width > 0 && r.left >= q.left - 0.5 && r.right <= q.right + 0.5; };
+        const th = document.querySelector(`${ids[1]} .lg-thead`), sp = document.querySelector(ids[1]).getBoundingClientRect();
+        return { pill: !!pill, name: inside(pill && pill.querySelector("b"), pill), x: inside(pill && pill.querySelector("[data-lg-unpick]"), pill),
+          shown: !sh || sh.getBoundingClientRect().right <= pr.right + 0.5, head: !!th && th.scrollWidth <= th.clientWidth + 1 && th.getBoundingClientRect().right <= sp.right + 0.5,
+          name2: !!th && inside(th.querySelector(".lg-tname"), th) };
+      }, [P("lot"), P("lotst")]);
+      check(`${tag} 10. 狭いパネルで選んだ後、下の段の札の名と × が切れず、描いた数の口がパネルの中。右の工程表の頭の行が入る`, Object.values(ft).every(Boolean), ft);
+      await p.keyboard.press("Escape"); await sleep(200);
+      await p.evaluate((l) => Dashboard._setLayout(l), LAYOUT); await settle(p);
+    }
     if (vi === 0) {
       // 3. 色（隣の鋳造の色の差）
       const castFill = await p.$$eval(`${P("lot")} .lg-lot`, (gs) => gs.map((g) => [g.dataset.lgLot.split("\u001f")[0], g.querySelector(".lg-bead")?.getAttribute("fill") || ""]));

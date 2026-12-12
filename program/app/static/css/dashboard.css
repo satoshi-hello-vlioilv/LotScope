@@ -946,6 +946,10 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .lg-n.is-halo{paint-order:stroke;stroke:var(--surface);stroke-width:3px}
 .lg-pick{display:inline-flex;align-items:center;gap:6px;height:20px;padding:0 4px 0 8px;border-radius:999px;border:1px solid var(--lc);color:var(--ink);font-variant-numeric:tabular-nums}
 .lg-pick i{width:10px;height:10px;border-radius:2px;background:var(--lc)}
+/* 下の段が狭いときは、札の LT の字から縮める（「始まった順に n／全部 ロット ▾」を押し出さない。採点 2026-12-lotux の作った後: 一覧から選ぶと一覧の口が隠れた） */
+.og-foot .lg-pick{flex:0 1 auto;min-width:0;overflow:hidden}
+.lg-pick > i,.lg-pick > b,.lg-pick > [data-lg-unpick],.lg-pick > em{flex:none}
+.lg-plt{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .lg-pick [data-lg-unpick]{border:0;background:none;color:var(--muted);font:inherit;font-size:13px;cursor:pointer;padding:0 4px}
 .lg-hint,.lg-dense{color:var(--muted)}
 .lg-find{flex:0 0 auto;width:118px;height:20px;box-sizing:border-box;padding:0 6px;border:1px solid var(--line);border-radius:4px;font:inherit;color:var(--ink);background:var(--surface)}
@@ -988,8 +992,11 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .lg-ttab:hover{color:var(--ink);border-bottom-color:var(--line)}
 .lg-ttab.is-on{color:var(--ink);border-bottom-color:var(--ink);font-weight:800}
 .lg-table thead .lg-tbh small{display:inline;margin-left:6px;font-weight:400;color:var(--muted);font-size:1em}
+/* 狭いパネル（半分の幅など）: 帯の列の見出しの添え書きを隠し（全文は見出しの説明に）、列の間を詰める（採点 2026-12-lotux の作った後: 表がパネルの右で切れた） */
+@container (max-width: 820px){ .lg-table thead .lg-tbh small{display:none} .lg-table th,.lg-table td{padding-right:8px;padding-left:6px} .lg-tbar{min-width:72px} }
 .lg-tkey{display:inline-flex;align-items:center;gap:4px;margin-left:auto;font-size:12px;color:var(--muted)}
 .lg-tkey .lg-up{margin:0 0 0 2px}
+.lg-tkey .lg-tks{font-size:inherit}
 .lg-tkey i{display:inline-block;width:14px;height:8px;border-radius:2px;margin-left:6px}
 .lg-tbar{width:100%;min-width:120px;white-space:nowrap;font-size:0}
 .lg-tw,.lg-tk{display:inline-block;height:9px;vertical-align:middle;min-width:1px}
@@ -1002,7 +1009,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .lg-tab-empty{margin:auto;color:var(--muted);font-size:13px;text-align:center;line-height:1.7}
 .lg-tab-empty small{display:block;font-size:12px}
 .lg-miss{color:var(--danger);font-weight:700}
-.lg-shown{margin-left:auto;height:20px;padding:0 6px;border:1px solid var(--line);border-radius:4px;background:var(--surface);color:var(--ink);font:inherit;font-weight:700;white-space:nowrap;cursor:pointer}
+.lg-shown{flex:none;margin-left:auto;height:20px;padding:0 6px;border:1px solid var(--line);border-radius:4px;background:var(--surface);color:var(--ink);font:inherit;font-weight:700;white-space:nowrap;cursor:pointer}
 .lg-shown:hover{border-color:var(--lg-gray)}
 .lg-shown span{margin-left:4px;color:var(--muted);font-size:10px}
 .lg-k-bead{background:var(--lg-gray)}
