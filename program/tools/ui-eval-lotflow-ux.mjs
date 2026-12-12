@@ -180,6 +180,23 @@ try {
       }, [P("lot"), P("lotst")]);
       check(`${tag} 10. 狭いパネルで選んだ後、下の段の札の名と × が切れず、描いた数の口がパネルの中。右の工程表の頭の行が入る`, Object.values(ft).every(Boolean), ft);
       await p.keyboard.press("Escape"); await sleep(200);
+      // まとめた棒（×n）を押して何本も選んだとき: 下の段の札の × と、工程表の頭の表に出している 1 本の札が切れない
+      const bat = (await p.$$(`${P("lot")} .lg-bead[data-lg-at]`)).pop();   // まとめた棒はロットごとに同じ所に描くので、上に描いた（後の）1 本を押す
+      if (bat) { await bat.click(); await sleep(600); }
+      const fb = await p.evaluate((ids) => {
+        const box = document.querySelector(ids[0]), pill = box.querySelector(".og-foot .lg-pick.is-set"), th = document.querySelector(`${ids[1]} .lg-thead`), sp = document.querySelector(ids[1]).getBoundingClientRect();
+        const inside = (e, o) => { if (!e) return false; const r = e.getBoundingClientRect(), q = o.getBoundingClientRect(); return r.width > 0 && r.left >= q.left - 0.5 && r.right <= q.right + 0.5; };
+        return { set: !!pill, x: !!pill && inside(pill.querySelector("[data-lg-unpick]"), pill) && pill.scrollWidth <= pill.clientWidth + 1,
+          on: !!th && inside(th.querySelector(".lg-ttab.is-on"), th), head: !!th && th.scrollWidth <= th.clientWidth + 1 && th.getBoundingClientRect().right <= sp.right + 0.5 };
+      }, [P("lot"), P("lotst")]);
+      check(`${tag} 10. まとめた棒を押して何本も選んだ後、下の段の札の × と、工程表の頭の表に出しているロットの札が切れない`, !!bat && Object.values(fb).every(Boolean), fb);
+      await p.keyboard.press("Escape"); await sleep(200);
+      // 描いていないロットの一覧の字（LT も）は 11px 以上
+      const sh = await p.$(`${P("lot")} [data-lg-shown]`);
+      if (sh) { await sh.click(); await sleep(400); }
+      const small = await p.$$eval(".lg-rest *", (xs) => xs.filter((x) => [...x.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())).map((x) => [x.textContent.trim().slice(0, 12), parseFloat(getComputedStyle(x).fontSize)]).filter((x) => x[1] < 11));
+      check(`${tag} 10. 描いていないロットの一覧の字は 11px 以上`, !!sh && !small.length, small.slice(0, 4));
+      await p.keyboard.press("Escape"); await sleep(200);
       await p.evaluate((l) => Dashboard._setLayout(l), LAYOUT); await settle(p);
     }
     if (vi === 0) {
