@@ -87,3 +87,70 @@ export const PROPOSALS = [
     ops: [],
   },
 ];
+
+/* ---- 2 回目（1 回目の 1 位 F 78.2 点に、採点の指摘を入れる: 送る口を 1 つの組に・矢印の字を口の中心に・下の段の高さを 24px にそろえる・
+        × も 24px・頭と下の段の札の形をそろえる・全幅の右の空きに札をもう 1 本） ---- */
+/** F の下の段（札 20px・選んだ札は白地と下線）を、探す欄・描いた数の口・× まで 24px の段にそろえる */
+const ROW24 = `.lg-wrap .og-foot{height:24px}
+.lg-find,.lg-shown{height:24px}
+.lg-pick.is-set{height:24px;padding:0 0 0 10px;gap:6px}
+.lg-mem{height:20px;font-size:12px;padding:0 7px}
+.lg-mem.is-on{background:var(--surface);box-shadow:inset 0 -2px 0 var(--ink)}
+.lg-pick .lg-more{font-size:12.5px;color:var(--ink)}
+.lg-pick.is-set [data-lg-unpick]{width:24px;height:22px;padding:0;border-radius:0 999px 999px 0;font-size:14px}
+.lg-pick.is-set [data-lg-unpick]:hover{background:var(--surface-4);color:var(--ink)}`;
+/** 送る口を 1 つの組（‹ | i／n | ›）に。組の高さ 26px（中の口は 24×24）・枠は白地との差を強め、矢印の字を口の中心に */
+const GROUP = `.lg-thead{height:30px}
+.lg-tstep{height:26px;gap:0;border:1px solid var(--pop-line);border-radius:6px;background:var(--surface);overflow:hidden}
+.lg-tgo{display:inline-grid;place-items:center;width:24px;height:24px;padding:0 0 2px;border:0;border-radius:0;font-size:18px;line-height:1;color:var(--ink);background:none}
+.lg-tgo:hover{background:var(--surface-4);border:0}
+.lg-tstep small{align-self:stretch;display:inline-flex;align-items:center;padding:0 7px;border-left:1px solid var(--line);border-right:1px solid var(--line);font-size:13px;font-weight:700;color:var(--ink)}`;
+
+PROPOSALS.push(
+  {
+    key: "G",
+    name: "G 段と組（F の札に、送る口を ‹ i／n › の 1 つの組にし、下の段は探す欄から × まで 24px にそろえる）",
+    css: `${ROW24}\n${GROUP}`,
+    ops: [],
+  },
+  {
+    key: "H",
+    name: "H 同じ札に（G に加え、工程表の頭のロットのタブも下の段と同じ箱の札にする。今の 1 本は白地と下線）",
+    css: `${ROW24}\n${GROUP}
+.lg-tset{gap:6px}
+.lg-ttab{height:22px;padding:0 7px;border:1px solid var(--pop-line);border-radius:3px;background:var(--surface-4);color:var(--ink);font-size:12px}
+.lg-ttab:hover{border-color:var(--lg-gray);border-bottom-color:var(--lg-gray)}
+.lg-ttab.is-on{background:var(--surface);border-color:var(--ink);box-shadow:inset 0 -2px 0 var(--ink)}`,
+    ops: [],
+  },
+  {
+    key: "I",
+    name: "I 詰めて多く（G の札の左右の余白と間を詰め、全幅で札を 1〜2 本多く出す）",
+    css: `${ROW24}\n${GROUP}
+.lg-pick.is-set{gap:4px}
+.lg-mem{padding:0 5px}`,
+    ops: [],
+  },
+  {
+    key: "J",
+    name: "J 同じ札で詰める（H の箱の札を、下の段も頭も左右を詰めて多く出す）",
+    css: `${ROW24}\n${GROUP}
+.lg-pick.is-set{gap:4px}
+.lg-mem{padding:0 5px}
+.lg-tset{gap:4px}
+.lg-ttab{height:22px;padding:0 5px;border:1px solid var(--pop-line);border-radius:3px;background:var(--surface-4);color:var(--ink);font-size:12px}
+.lg-ttab:hover{border-color:var(--lg-gray);border-bottom-color:var(--lg-gray)}
+.lg-ttab.is-on{background:var(--surface);border-color:var(--ink);box-shadow:inset 0 -2px 0 var(--ink)}`,
+    ops: [],
+  },
+  {
+    key: "K",
+    name: "K 離した口（G の段に、送る口は枠つきの 24px の口 2 つ・間に i／n。組の枠は付けない）",
+    css: `${ROW24}
+.lg-thead{height:28px}
+.lg-tgo{display:inline-grid;place-items:center;width:24px;height:24px;padding:0 0 2px;border:1px solid var(--pop-line);border-radius:6px;font-size:18px;line-height:1;color:var(--ink);background:var(--surface)}
+.lg-tgo:hover{border-color:var(--lg-gray);background:var(--surface-4)}
+.lg-tstep{gap:6px}.lg-tstep small{font-size:13px;font-weight:700;color:var(--ink)}`,
+    ops: [],
+  },
+);
