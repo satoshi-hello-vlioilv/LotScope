@@ -1,0 +1,122 @@
+//! 道具（撮影 shoot・見せる値の書き出し vm_dump）が共有する場面（版 3.156.0。段 G1）。
+//!
+//! 場面は今の画面の撮影（program/tools/ui-harness.mjs）と同じ物: 場面の台本 program/tests/ui_window_scene.py が作業フォルダに
+//! 品質データ 1500 行・作業実績 12 台・仕掛 1200 ロット・マスタを作り、窓の開発用サーバー（examples/ui_serve）に登録を書かせる。
+//! 道具は同じ作業フォルダを自分の中身（lotscope_core の Lot）で開き、問い合わせを関数で呼ぶ（製品の GPUI の窓と同じ形）。
+//! 場面の「今」は台本の NOW（ダッシュボードの「前日」が試験データの日に合う。Web の撮影の TPA_DASHBOARD_NOW と同じ）。
+
+use gpui::HeadlessAppContext;
+use lotscope_core::bundle::Env;
+use lotscope_core::shell::{self, Ctx, Reply, Req};
+use std::io::{BufRead, BufReader};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+/// 道具の答える係: 中身（Lot）の振り分け（開発用サーバーと同じ dev_route）。窓だけが答える /__desktop/* は 404。
+struct SceneBackend {
+    lot: Arc<lotscope_core::lot::Lot>,
+    program: PathBuf,
+    static_dir: PathBuf,
+}
+
+impl ls_ui::Backend for SceneBackend {
+    fn call(&self, method: &str, path: &str, query: &str, body: &[u8]) -> Reply {
+        let log = |_: &str| {};
+        let ctx = Ctx { program: &self.program, log: &log };
+        shell::dev_route(&self.lot, &Req { method, path, query, body }, &ctx, &self.static_dir)
+    }
+}
+
+/// 起こした場面。落とすと台本の標準入力が閉じ、台本は窓の開発用サーバーを止めて作業フォルダを消す。
+pub struct Scene {
+    child: Child,
+    pub backend: Arc<dyn ls_ui::Backend>,
+}
+
+impl Scene {
+    /// 場面の台本を起こし、作業フォルダができて登録が済む（LISTEN の行）まで待ち、同じ作業フォルダを中身で開く。
+    pub fn start() -> Self {
+        let desktop = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+        let program = std::fs::canonicalize(desktop.join("..").join("program")).expect("program が見つかりません");
+        let ui_serve = std::env::var_os("LS_UI_SERVE")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| desktop.join("target").join("debug").join("examples").join("ui_serve"));
+        assert!(ui_serve.exists(), "窓の開発用サーバーがありません（cd desktop && cargo build --example ui_serve）: {}", ui_serve.display());
+        let work = std::env::temp_dir().join(format!("ls-scene-{}", std::process::id()));
+        let now = scene_now(&program);
+        let child = spawn(&program, &work, &ui_serve);
+        let env = Env {
+            base: work.join("base"),
+            program: program.clone(),
+            local: work.join("local"),
+            config: work.join("appsettings.json"),
+            now: Some(now).filter(|v| !v.is_empty()),
+        };
+        let (lot, _) = shell::lot_for(env, &program);
+        let static_dir = lotscope_core::page::static_dir(&program);
+        Self { child, backend: Arc::new(SceneBackend { lot, program, static_dir }) }
+    }
+}
+
+impl Drop for Scene {
+    fn drop(&mut self) {
+        drop(self.child.stdin.take());
+        let _ = self.child.wait();
+    }
+}
+
+fn scene_now(program: &Path) -> String {
+    let out = Command::new("python")
+        .current_dir(program)
+        .args(["-c", "import sys; sys.path.insert(0, 'tests'); import ui_window_scene as s; print(s.NOW)"])
+        .output()
+        .expect("python を起こせません");
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
+/// 台本を起こし、LISTEN の行まで待つ（出さずに終われば止めて落とす）。標準入力を握っておき、道具が終わると台本も終わる。
+fn spawn(program: &Path, work: &Path, ui_serve: &Path) -> Child {
+    let mut child = Command::new("python")
+        .current_dir(program)
+        .args(["-u", "tests/ui_window_scene.py", "serve"])
+        .arg(work)
+        .arg(ui_serve)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("場面の台本を起こせません");
+    let out = child.stdout.take().unwrap();
+    let ready = BufReader::new(out).lines().map_while(Result::ok).any(|line| line.starts_with("LISTEN "));
+    if !ready {
+        let _ = child.kill();
+        let _ = child.wait();
+        panic!("場面の台本が LISTEN を出さずに終わりました");
+    }
+    child
+}
+
+/// 描き直しと裏の仕事を、cond が満たされるか limit まで回す。
+pub fn pump(cx: &mut HeadlessAppContext, limit: Duration, cond: &dyn Fn(&mut HeadlessAppContext) -> bool) -> bool {
+    let end = Instant::now() + limit;
+    loop {
+        cx.run_until_parked();
+        if cond(cx) {
+            return true;
+        }
+        if Instant::now() > end {
+            return false;
+        }
+        cx.advance_clock(Duration::from_millis(50));
+        std::thread::sleep(Duration::from_millis(15));
+    }
+}
+
+/// 問い合わせが全部答えるまで待つ（上限 30 秒）。→ 失敗の言葉（時間切れも）。空なら良い
+pub fn settle(cx: &mut HeadlessAppContext) -> Vec<String> {
+    if !pump(cx, Duration::from_secs(30), &|cx| cx.update(|cx| ls_ui::api::api(cx).settled())) {
+        return vec!["30 秒たっても読み込みが済みません".into()];
+    }
+    cx.update(|cx| ls_ui::api::api(cx).errors())
+}
