@@ -922,6 +922,17 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .lg-tip[hidden]{display:none}
 .lg-tip b{font-size:12.5px}
 .lg-picked{display:contents}
+.lg-svg .og-tick,.lg-svg .og-dayl,.lg-svg .og-nowl,.lg-svg .og-now{pointer-events:none}
+.lg-n.is-dark,.lg-eq.is-dark{fill:var(--ink)}
+.lg-eq.is-out{fill:var(--ink);font-weight:700;paint-order:stroke;stroke:var(--surface);stroke-width:3px}
+.lg-lsub{font-size:11px;fill:var(--muted)}
+.lg-hspan{opacity:.85}
+.lg-ov{fill:var(--lg-grid)}
+.lg-ovw{fill:var(--lg-gray)}
+.lg-zoom{position:absolute;top:0;z-index:2;display:inline-flex;align-items:center;gap:8px;height:18px;padding:0 6px;border:1px solid var(--edit-focus);border-radius:4px;background:var(--surface);
+  color:var(--ink);font:inherit;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
+.lg-zoom b{color:var(--edit-focus);font-weight:800}
+.lg-zoom.is-foot{position:static;height:20px}
 .lg-wrap{position:relative}
 .lg-rest{position:absolute;right:6px;bottom:28px;z-index:5;width:min(340px,90%);max-height:min(280px,80%);display:flex;flex-direction:column;border:1px solid var(--pop-line);border-radius:6px;
   background:var(--surface);box-shadow:0 6px 18px var(--pop-shadow)}

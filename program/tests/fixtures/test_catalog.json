@@ -1692,6 +1692,12 @@
    "runs": [
     "ui-all"
    ]
+  },
+  "program/tools/ui-eval-lotflow-ux.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
   }
  },
  "removed": {

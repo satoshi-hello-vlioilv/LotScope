@@ -1090,6 +1090,31 @@ export const STATES = [
     if (!got) return;
     await p.click("[data-shot-pick]", { force: true }); await sleep(600);
   }, "[data-next], [data-db-editmode]"],
+  // 拡大した所（版 3.154.0。レビューの指摘 7）: 選びを外し、上のパネルの目盛りの帯を 30%〜60% なぞる（ロットの無い場面では、なぞる所が無いのでそのまま撮る）
+  ["dash-lotflow-zoom", async (p) => {
+    await p.keyboard.press("Escape"); await sleep(300);
+    const at = await p.evaluate(() => {
+      const svg = document.querySelector('#dashGrid .db-p[data-id="lot"] .lg-svg'), r = svg && svg.querySelector(".lg-plot");
+      if (!r) return null;
+      const b = svg.getBoundingClientRect(), x = +r.getAttribute("x"), w = +r.getAttribute("width");
+      return { a: b.left + x + w * 0.3, b: b.left + x + w * 0.6, y: b.top + 18 };
+    });
+    if (!at) return;
+    await p.mouse.move(at.a, at.y); await p.mouse.down(); await p.mouse.move(at.b, at.y, { steps: 6 }); await p.mouse.up(); await sleep(700);
+    await p.mouse.move(4, 4); await sleep(200);     // 指を図の外へ（目盛りの説明の札を撮らない）
+  }, "[data-next], [data-db-editmode]"],
+  // 描いていないロットの一覧（版 3.154.0。レビューの指摘 7）: 上のパネルを半分の幅にし（入り切らないロットが出る）、「n／全部 ロット」を押して開いた所
+  ["dash-lotflow-rest", async (p) => {
+    await p.evaluate((l) => Dashboard._setLayout(l), { rows: 8, panels: [{ ...LOT_LAYOUT.panels[0], w: 6 }, { ...LOT_LAYOUT.panels[1], x: 6, y: 0, w: 6, h: 5 }] });
+    await sleep(500); await waitDash(p); await sleep(600);
+    if (await p.$("[data-lg-unzoom]")) { await p.click("[data-lg-unzoom]"); await sleep(400); }     // 前の状態の拡大を戻す
+    if (await p.$('#dashGrid .db-p[data-id="lot"] [data-lg-shown]')) { await p.click('#dashGrid .db-p[data-id="lot"] [data-lg-shown]'); await sleep(500); }
+  }, "[data-next], [data-db-editmode]"],
+  // 縦の軸を設備グループの組「工程別」にした所（版 3.154.0。レビューの指摘 11。場面の焼鈍 ＝ ANF・CAL）。次の組む所はこのパネルを開く（縦の軸の選び）
+  ["dash-lotflow-proc", async (p) => {
+    await p.evaluate((l) => Dashboard._setLayout(l), { rows: 8, panels: [{ ...LOT_LAYOUT.panels[0], ops: { ...LOT_LAYOUT.panels[0].ops, lane: "egroup", laneSet: "工程別" } }, LOT_LAYOUT.panels[1]] });
+    await sleep(500); await waitDash(p); await sleep(600);
+  }, "[data-next], [data-db-editmode]"],
   ["dash-lotflow-edit", async (p) => {
     await dashEdit(p);
     await p.click('#dashGrid .db-p[data-id="lot"] [data-db-edit]'); await p.waitForSelector("#deFields .pv-f"); await waitDash(p); await sleep(600);
