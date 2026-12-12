@@ -273,5 +273,25 @@
    "9（情報）製品の exe に serde_json が 2 つ（Tauri の本物と中身の写し）入る。画面の側（ui の serde_json は preserve_order あり）と中身の Value は別の型なので、ui と中身の間は今の api.rs のとおり字（バイト）で渡すしかない。G1 で大きな答え（品質 1500 行・仕掛 1200 ロット）の字にして読み直す時間を測り、view model の関数は画面の側の Value を受ける形に決めて GPUI_PLAN.md に書く。",
    "10（情報）前の版の窓の段（desktop.yml 286〜294 行）の rust-cache の鍵は既定の 1.100.1 の rustc から作られ、組むのは 1.97.0。初回は控えが効かず冷えて組む（数分）が、答えには効かない。"
   ]
+ },
+ "built_fixed": {
+  "rule": "2026-11-06（作った後の採点は 1 回だけ。見つかった割れはすべて直し、変異つきの試験に足して終わる。採点し直さない）",
+  "fixes": [
+   "割れ 1（CI の置き方）: 画面の GPUI の段を desktop の仕事から外し、別の仕事 gpui（上限 45 分・rust-cache の鍵 gpui・GPUI の apt の部品もこの仕事だけ）にした。GPUI の段が落ちても中身の試験・自己診断・窓の通しは流れる。CI の時間は PR の最初の回で測り、GPUI_PLAN.md に書く。",
+   "割れ 2（撮影が読み込みの完了を見ない）: 問い合わせの口 Api に、裏の糸で流した数と答えた数・失敗の言葉を持たせた（settled・errors。画面ごとの作りによらず 1 か所）。shoot.rs は全部が答えるまで待ち（上限 30 秒）、時間切れ・失敗の答えがあれば終了コード 1。変異を流した: 撮影の係が /api/sources に 500 を返す → 「問い合わせが失敗しました: GET /api/sources: 変異」で終了コード 1（戻すと 0・3 枚）。root.rs の注も直した。",
+   "割れ 3（写しを見張る門が無い）: program/tools/vendor-serde-json.py（--take 版で控えから写し直し Cargo.toml を作り、ファイルの指紋を SOURCE.json に書く・--check・--check --registry で手元の控えの同じ版と中身と Cargo.toml を比べる）と門 tests/test_vendor_serde_json.py。門は、写しが取った時のまま・包みの名が lotscope-serde-json・版が Cargo.lock の serde_json（GPUI の側）と desktop/Cargo.toml の =版とそろう、を見る。変異（試験の中で写しを複製して流す）: src/map.rs に 1 字足す・Cargo.lock の GPUI の側の serde_json を 9.9.9 に・写しの包みの名を serde_json に戻す → それぞれ落ちる。今の写しは --take 1.0.157 で取り直し、--check --registry が OK。",
+   "割れ 4（目録）: guards に desktop/ui/src/api.rs#the_core_keeps_sorted_keys_under_gpui（変異: 中身を crates.io の serde_json に戻す → FAILED）と desktop/ui/src/theme.rs#colors_match_the_web_css（変異: ACCENT を 0xe6a52f に → FAILED）を足した。items に desktop/ui/examples/shoot.rs（ci:ci.yml の撮影の段）・vendor-serde-json.py・test_vendor_serde_json.py・win-clippy.sh。catalog.py の ITEM_GLOBS が desktop/ui/examples/*.rs も見る。INDEX.md を作り直した。",
+   "割れ 5（debug と測り直し）: 作業区の頭に [profile.dev.package.\"*\"] debug = \"line-tables-only\"（依存の箱だけ。自分のコードは全部の debug の情報）。測り: 撮影の道具の debug の exe 943 MB → 432 MB、ui の箱と撮影の道具の初回の組み立て 216 秒・target 4.3 GB（手元 4 コア）。測っている間に、版 3.147.0 の試験の速さの設定 [profile.dev.package.serde_json] opt-level = 3 が、写しの包みの名に替えたため中身に効かなくなっていたのを見つけ、[profile.dev.package.lotscope-serde-json] を足した。速い段の時間は直した後の回で測って CLAUDE.md に書く。",
+   "割れ 6（Tauri の側の部品の版）: GPUI_PLAN.md に、上がった部品と proc-macro-crate 2.0.2→2.0.0 の下がり、icu は GPUI の icu_locale_fallback 2.4 が求めて留められないこと、Windows の CI（windows-test・windows-exe・nt の表・前の版の窓）が通ってから main に入れることを書いた。",
+   "割れ 7（ui の箱の版）: program/tests/test_version.py の Desktop.test_same_version が desktop/ui/Cargo.toml の version もアプリの版と比べる。変異: ui の版を 3.154.9 に → FAILED（戻すと OK）。",
+   "割れ 8（文書の誤り）: shoot.rs の頭の preserve_order の注を写しで閉じた今の形に、root.rs の注を settled を待つ形に直した。CLAUDE.md の GPUI の apt の部品に libxkbcommon-dev・libwayland-dev を足し、rust-toolchain.toml を書いた。Windows 向け clippy の作り物を道具 program/tools/win-clippy.sh にした（流して 0）。",
+   "割れ 9（情報: serde_json が 2 つ・字で渡す）: GPUI_PLAN.md に書き、G1 で大きな答えの読み直しの時間を測る段取りにした。",
+   "割れ 10（情報: 前の版の窓の段の控え）: 答えに効かないので直さない（初回だけ冷えて組む）。"
+  ],
+  "tests_added": [
+   "program/tests/test_vendor_serde_json.py（変異 3 つを試験の中で流す）",
+   "program/tests/test_version.py の ui の版",
+   "shoot.rs の待ちと失敗の終了コード（CI の gpui の仕事）"
+  ]
  }
 }

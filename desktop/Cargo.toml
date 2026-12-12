@@ -79,6 +79,12 @@ members = [".", "ui"]
 default-members = ["."]
 exclude = ["vendor"]
 
+# 依存の箱の debug の情報は行の表だけにする（版 3.155.0。作った後の採点の割れ 5）。GPUI を入れた撮影の道具の debug の exe が 943 MB → 432 MB
+# （手元 4 コアの測り。初回の組み立て 216 秒・target 4.3 GB）。中身・窓・ui の箱の自分のコードは今までどおり全部の debug の情報を持ち、
+# 依存の箱も panic の backtrace にファイルと行が出る（変数を見る debugger の情報だけが無くなる）。答えは替わらない
+[profile.dev.package."*"]
+debug = "line-tables-only"
+
 [profile.release]
 opt-level = 3
 lto = true
@@ -103,6 +109,9 @@ opt-level = 3
 # search_index 35.5 → 28.9 秒・lotlist_parity 53.9 → 41.8 秒・dash_parity 63.4 → 58.6 秒。組み直しは 1 回だけ約 2 分）。
 # コードは同じなので答えと焼いた表は替わらない
 [profile.dev.package.libsqlite3-sys]
+opt-level = 3
+# 中身の serde_json は写し（vendor/serde_json）の包みの名で効かせる（版 3.155.0。serde_json の名は画面の GPUI の側の本物）
+[profile.dev.package.lotscope-serde-json]
 opt-level = 3
 [profile.dev.package.serde_json]
 opt-level = 3
