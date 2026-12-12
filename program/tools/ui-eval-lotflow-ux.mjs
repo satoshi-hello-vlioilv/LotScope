@@ -15,7 +15,7 @@
 // 7. 拡大: 時刻の軸の上をなぞると、なぞった範囲が図の幅いっぱいになる（棒の位置は 2 と同じく 1px 以内）。ホイールで指の所を中心に拡大。
 //    ダブルクリックで元の範囲。「ほか n ロット」を押すと描いていないロットの一覧が出て、押すとそのロットを選ぶ
 // 8. 工程の軸: 組む所で縦の軸を「設備」と設備グループの組（工程別）で替えられる。工程別では ANF と CAL が 1 つのレーン「焼鈍」に入り、
-//    そのレーンの棒の中（入る幅の棒）に設備名を小さく出す
+//    そのレーンの中を設備ごとの帯に分けて帯に設備名を出す（どの棒も自分の設備の帯にある。棒が細くても設備が分かる。採点 2026-12-lotux の K）
 // 9. 頁の誤りが無い
 // 全部合えば終了コード 0
 import { launch, sleep, waitDash } from "./ui-harness.mjs";
@@ -237,17 +237,21 @@ try {
       // 8. 工程の軸（設備グループの組「工程別」）
       await p.evaluate((l) => Dashboard._setLayout(l), { rows: 8, panels: [{ ...PANEL, ops: { keys: KEYS, lane: "egroup", laneSet: "工程別" } }] }); await settle(p);
       const pg = await p.$eval(P("lot"), (x) => {
-        // 「焼鈍」のレーンの棒: 幅 60px 以上（設備名と ×n が入る）の棒に、中の左に設備名があるか
-        const lane = [...x.querySelectorAll(".og-name")].find((t) => t.firstChild.textContent === "焼鈍"), names = [...x.querySelectorAll(".og-name")].map((t) => t.firstChild.textContent);
-        const r = lane && x.querySelectorAll(".lg-lane")[names.indexOf("焼鈍")].getBoundingClientRect();
-        const wide = r ? [...x.querySelectorAll(".lg-bead")].filter((b) => { const c = b.getBoundingClientRect(); return c.top >= r.top && c.bottom <= r.bottom && c.width >= 60; }) : [];
-        const miss = wide.filter((b) => { const t = b.parentNode.querySelector(`.lg-eq[x="${+b.getAttribute("x") + 4}"]`); return !t; }).length;
-        return { names, eq: [...x.querySelectorAll(".lg-eq")].map((t) => t.textContent), wide: wide.length, miss };
+        // 「焼鈍」のレーンの中の設備ごとの帯: 帯の名（.lg-bandn）と、レーンの棒がどの帯にあるか（いちばん近い帯の名 ＝ その棒の作業の設備か）
+        const names = [...x.querySelectorAll(".og-name")].map((t) => t.firstChild.textContent), at = names.indexOf("焼鈍");
+        const r = at >= 0 && x.querySelectorAll(".lg-lane")[at].getBoundingClientRect();
+        const bands = [...x.querySelectorAll(".lg-bandn")].map((t) => { const c = t.getBoundingClientRect(); return [t.textContent, (c.top + c.bottom) / 2]; });
+        const d = Dashboard._state().answers.lot.d, eqOf = (b) => { const l = d.lots.find((v) => v.key === b.closest(".lg-lot").dataset.lgLot); return d.equips[l.steps[+b.dataset.lgK][2]].name; };
+        const beads = r ? [...x.querySelectorAll(".lg-bead")].filter((b) => { const c = b.getBoundingClientRect(); return c.top >= r.top - 1 && c.bottom <= r.bottom + 1; }) : [];
+        const wrong = beads.filter((b) => { const c = b.getBoundingClientRect(), y = (c.top + c.bottom) / 2; return [...bands].sort((u, v) => Math.abs(u[1] - y) - Math.abs(v[1] - y))[0]?.[0] !== eqOf(b); });
+        const inLane = r && bands.every(([, y]) => y >= r.top && y <= r.bottom);
+        return { names, bands: bands.map((b) => b[0]), beads: beads.length, wrong: wrong.length, inLane };
       });
       const a8 = await answer(p, "lot");
       const viaAnf = a8.lots.filter((l) => l.steps.some((s) => a8.equips[s[2]].name === "ANF")).length, viaCal = a8.lots.filter((l) => l.steps.some((s) => a8.equips[s[2]].name === "CAL")).length;
       check(`${tag} 8. 工程別では ANF と CAL が 1 つのレーン「焼鈍」（ほかの設備は自分のレーン）`, pg.names.includes("焼鈍") && !pg.names.includes("ANF") && !pg.names.includes("CAL") && pg.names.includes("HOT") && viaAnf > 0 && viaCal > 0, [pg.names, viaAnf, viaCal]);
-      check(`${tag} 8. 工程のレーンの棒の中に設備名を小さく出す（入る幅の棒 ${pg.wide} 本のどれにも）`, pg.wide > 0 && !pg.miss && pg.eq.includes("ANF"), pg);
+      check(`${tag} 8. 工程のレーンの中を設備ごとの帯に分け、帯に設備名（ANF・CAL）。レーンの棒 ${pg.beads} 本がどれも自分の設備の帯にある`,
+        pg.bands.join() === "ANF,CAL" && pg.inLane && pg.beads > 0 && !pg.wrong, pg);
       await p.click("[data-db-editmode]"); await sleep(300);
       await p.click(`${P("lot")} [data-db-edit]`); await p.waitForSelector("#deFields .pv-f"); await settle(p);
       const lane = await p.$$eval("#dbEditor [data-de-olane] option, #dbEditor input[data-de-olane]", (xs) => xs.map((x) => x.textContent || x.value));

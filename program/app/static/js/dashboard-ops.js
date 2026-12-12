@@ -207,13 +207,12 @@
   /** 1 回の作業（同じ設備・同じ作業開始と作業終了）の印と、その作業に入ったロット（答えの全ロットから） */
   const batchKey = (s) => `${s[2]}|${s[0]}|${s[1] || ""}|${s[5]}`;
   const batchOf = (d, at) => ((d && d.lots) || []).filter((l) => l.steps.some((s) => batchKey(s) === at)).map((l) => l.key);
-  const LG_TH = [5, 18], LG_LP = [2, 10], LG_LANE = 12;   // 段の高さ・レーンの上下の間・レーンの最小（工程名の字が入る）
+  const LG_TH = [5, 18], LG_LP = [2, 10], LG_LANE = 12, BAND_MIN = 13;   // 段の高さ・レーンの上下の間・レーンの最小（工程名の字が入る）
 
-  // 案を撮る間だけの口（採点 2026-12-lotux。決めたら外す）
-  const LGV = () => window.__lgVariant || {};
-  const PALS = { cats: CATS, two: ["#1d5f8f", "#9a5a0f"], three: ["#2a6ea8", "#9a5a0f", "#253041"], wine: ["#2a6ea8", "#9a5a0f", "#5c2a3a"], four: ["#1d5f8f", "#9a5a0f", "#5b4d9a", "#3f6e3c"], tone: ["#1f5a66", "#5f8f96"] };
-  /** 白い字が読めない（4.5 未満）地の色なら、字を墨にする印 */
-  const darkText = (c) => (/^#[0-9a-f]{6}$/i.test(c) && 1.05 / (lum(c) + 0.05) < 4.5 ? " is-dark" : "");
+  // 最初のキー（鋳造など）ごとの色は、隣の値を分けるだけの 2 色の互い違い（版 3.154.0。レビューの指摘 9。採点 2026-12-lotux の K）。前の 8 色の繰り返しは
+  // 遠い鋳造が同じ色になり、色で鋳造を見分けられるように見えて取り違えた。値の見分けは軸の下の鋳造の字と、選んだときの札の字で。
+  // 青と茶は P 型・D 型（Machado 2009 の重さ 1.0）でも CIEDE2000 で 43 以上離れ、白い字（×n）が 5.4 以上で読める
+  const ALT2 = ["#1d5f8f", "#9a5a0f"];
   // 拡大した横の範囲（パネルの id → [始め, 終わり]。時刻の軸は時刻・経過時間の軸は経過のミリ秒。この画面のあいだだけ。版 3.154.0。レビューの指摘 7）
   // 組み（選び・期間・条件）を替えたら元の範囲に戻す（印 zsig が合うときだけ使う）
   const lgZoom = new Map(), zsig = (p) => JSON.stringify([p.ops || {}, p.period || null, p.filters || null, p.source || ""]);
@@ -251,7 +250,7 @@
     const groupOf = (l) => (byCol ? (l.steps.find((s) => s[4]) || [])[4] || "" : byKey ? head(l) : l.key);
     // 色は値の順（数の所は数として）で決める。パネルの並び（始まった順・LT の長い順）で替えると、同じロットがパネルごとに違う色になる
     const groups = [...new Set((d.lots || []).map(groupOf))].sort((a, b) => String(a).localeCompare(String(b), "ja", { numeric: true }));
-    const pal = PALS[LGV().pal] || CATS, gColor = new Map(groups.map((g, i) => [g, pal[i % pal.length]]));
+    const pal = byKey ? ALT2 : CATS, gColor = new Map(groups.map((g, i) => [g, pal[i % pal.length]]));
     let x0 = Infinity, x1 = -Infinity;
     lots.forEach((l) => {
       const b = elapsed ? ms(l.start) : 0;
@@ -261,20 +260,17 @@
     const span0 = Math.max(3600000, x1 - x0); x1 += span0 * 0.02; if (!elapsed) x0 -= span0 * 0.02;
     const full = [x0, x1], z0 = lgZoom.get(p.id), z = z0 && z0[2] === elapsed && z0[3] === zsig(p) ? z0 : null;
     if (z) [x0, x1] = z;
-    const heads = keys.length > 1 && !elapsed, OV = z && !/foot/.test(LGV().zoom || "") ? 8 : 0, AX = 32 + OV + (heads ? 26 : 0);
-    // 左の幅: レーンの名前（案 label2 では、工程のレーンの下の設備名も）が入る幅
-    const bands = /bands/.test(LGV().proc || "");
-    const sub = (i) => (members(i).length < 2 ? 0 : bands ? textW(laneName(i), 12.5, 700) + 10 + Math.max(...members(i).map((e) => textW(eqName(e), 11, 600)))
-      : /label2/.test(LGV().proc || "") ? textW(members(i).map(eqName).join("・"), 11) : 0);
+    const heads = keys.length > 1 && !elapsed, OV = z ? 8 : 0, AX = 32 + OV + (heads ? 26 : 0);
+    // 左の幅: レーンの名前（工程のレーンは、その右に設備ごとの帯の設備名も）が入る幅
+    const sub = (i) => (members(i).length < 2 ? 0 : textW(laneName(i), 12.5, 700) + 10 + Math.max(...members(i).map((e) => textW(eqName(e), 11, 600))));
     const LW = Math.max(56, Math.min(W * 0.16, Math.max(...lanes.map((i) => Math.max(textW(laneName(i), 12.5, 700), sub(i)))) + 24)), RW = W >= 620 ? 128 : 0;
     const TW = Math.max(80, W - LW - RW - 10), XR = LW + TW, X = (t) => LW + ((t - x0) / (x1 - x0)) * TW;
     const lotColor = (l) => gColor.get(groupOf(l)) || WORK;
     return { p, d, W, o, eqs, keys, lots, elapsed, now, endOf, eqName, order, lanes, laneOf, laneName, laneStat, stepColor, byCol, stepMode, byKey, head, groups, gColor,
       x0, x1, full, zoomed: !!z, heads, OV, AX, TY: 26 + OV, FOOT: 26, LW, RW, TW, XR, X, lotColor, multi, members,
       laneSub: (lane) => (multi.has(lane) ? [`設備: ${members(lane).map(eqName).join("・")}`] : []),
-      // 案 bands: 工程のレーンの中を設備ごとの帯に分ける（組の鍵は「レーン:設備」）。ほかの形はレーンが 1 つの組
-      bandOf: (i) => (bands && multi.has(laneOf(i)) ? `${laneOf(i)}:${i}` : laneOf(i)),
-      beadInner: (s) => (!bands && multi.has(laneOf(s[2])) ? eqName(s[2]) : ""),
+      // 工程のレーン（設備が 2 つ以上）は、中を設備ごとの帯に分ける（組の鍵は「レーン:設備」。採点 2026-12-lotux の K。棒が細くても、どの帯かで設備が分かる）
+      bandOf: (i) => (multi.has(laneOf(i)) ? `${laneOf(i)}:${i}` : laneOf(i)),
       beadColor: (l, s) => (stepMode ? stepColor.get(laneOf(s[2])) || WORK : lotColor(l)),
       labelOf: (l) => (o.label ? (l.steps[0] || [])[3] || "" : (l.parts || [l.key]).slice(-1)[0]) };
   }
@@ -313,13 +309,12 @@
     const total = (ns, t, lp) => ns.reduce((a, n) => a + Math.max(LG_LANE, n * t + lp), 0);
     let cap = Math.max(...need);
     while (cap > 1 && total(need.map((n) => Math.min(n, cap)), LG_TH[0], LG_LP[0]) > avail) cap--;
-    const dense = cap < Math.max(...need), capOf = new Map(), offOf = new Map();
-    S.lanes.forEach((i, n) => {
-      const ks = bandsOf.get(i);
-      let off = 0;
-      ks.forEach((k) => { const c = need[n] <= cap ? nb(k) : Math.max(1, Math.floor((nb(k) * cap) / need[n])); capOf.set(k, c); offOf.set(k, off); off += c; });
-    });
+    const dense = cap < Math.max(...need), capOf = new Map();
+    S.lanes.forEach((i, n) => bandsOf.get(i).forEach((k) => capOf.set(k, need[n] <= cap ? nb(k) : Math.max(1, Math.floor((nb(k) * cap) / need[n])))));
     const nOf = new Map(S.lanes.map((i) => [i, bandsOf.get(i).reduce((a, k) => a + capOf.get(k), 0)])), ns = S.lanes.map((i) => nOf.get(i));
+    // 設備ごとの帯は、1 段でも帯の名（11px）が点線に詰まらない高さ（BAND_MIN）にする。その分を先に除いて段の高さを決める
+    const split = S.lanes.filter((i) => bandsOf.get(i).length > 1), avail0 = avail;
+    avail -= split.reduce((a, i) => a + bandsOf.get(i).length * 6, 0);
     if (dense) units.forEach((u) => { const c = capOf.get(u.bk) || 1; if (u.track >= c) { u.track %= c; u.room = 0; u.next = u.b; } });
     let th = LG_TH[0], LP = LG_LP[0];
     for (let lp = LG_LP[1]; lp >= LG_LP[0] && th === LG_TH[0] && LP === LG_LP[0]; lp -= 2) {
@@ -327,12 +322,18 @@
       if (t >= (lp > LG_LP[0] ? 8 : LG_TH[0]) && total(ns, t, lp) <= avail) { th = t; LP = lp; }
     }
     while (th < LG_TH[1] && total(ns, th + 1, LP) <= avail) th++;   // 12px に満たないレーンの余りの分も段を高くする
+    avail = avail0;
+    const bandH = (i, k) => (bandsOf.get(i).length > 1 ? Math.max(BAND_MIN, capOf.get(k) * th) : capOf.get(k) * th);
+    const inner = (i) => bandsOf.get(i).reduce((a, k) => a + bandH(i, k), 0), bandTop = new Map();
     const laneY = new Map(); let y = S.AX;
-    S.lanes.forEach((i) => { const h = Math.max(LG_LANE, nOf.get(i) * th + LP); laneY.set(i, [y, h]); y += h; });
-    const top = (i) => { const [ly, lh] = laneY.get(i); return ly + (lh - nOf.get(i) * th) / 2; };
-    const yOf = (u) => top(u.eq) + ((offOf.get(u.bk) || 0) + u.track) * th + th / 2;
+    S.lanes.forEach((i) => {
+      const h = Math.max(LG_LANE, inner(i) + LP); laneY.set(i, [y, h]);
+      let by = y + (h - inner(i)) / 2; bandsOf.get(i).forEach((k) => { bandTop.set(k, by); by += bandH(i, k); });
+      y += h;
+    });
+    const yOf = (u) => { const k = u.bk, i = u.eq; return bandTop.get(k) + (bandH(i, k) - capOf.get(k) * th) / 2 + u.track * th + th / 2; };
     // 組の帯（設備ごとに分けた工程のレーンだけ）: [設備の番号, 上の y, 高さ]
-    const bands = new Map(S.lanes.filter((i) => bandsOf.get(i).length > 1).map((i) => [i, bandsOf.get(i).map((k) => [+String(k).split(":")[1], top(i) + offOf.get(k) * th, capOf.get(k) * th])]));
+    const bands = new Map(split.map((i) => [i, bandsOf.get(i).map((k) => [+String(k).split(":")[1], bandTop.get(k), bandH(i, k)])]));
     return { lots, units, unitOf, dense, th, bh: Math.max(4, th - 3), laneY, bands, bottom: y, yOf, tight: Math.min(...[...laneY.values()].map((v) => v[1])) < 16,
       index: new Map(lots.map((l, i) => [l.key, i])) };
   }
@@ -356,14 +357,12 @@
       const [ly, lh] = L.laneY.get(i), e = S.laneStat(i), nm = S.laneName(i), cy = ly + lh / 2;
       g.push(`<rect class="lg-lane${n % 2 ? " is-alt" : ""}" x="0" y="${ly}" width="${S.W}" height="${lh}"/>`
         + `<rect class="lg-mark" x="6" y="${cy - 6}" width="5" height="12" rx="1.5"${S.stepMode ? ` style="fill:${S.stepColor.get(i)}"` : ""}/>`
-        + (/label2/.test(LGV().proc || "") && S.multi.has(i) && lh >= 28
-          ? `<text class="og-name" x="16" y="${cy - 1}" data-lg-tip="lane" data-lg-n="${n}">${esc(fitW(nm, S.LW - 22, 12.5, 700))}</text>`
-            + `<text class="lg-lsub" x="16" y="${cy + 12}">${esc(fitW(S.members(i).map(S.eqName).join("・"), S.LW - 22, 11))}</text>`
-          : `<text class="og-name${L.tight ? " is-tight" : ""}" x="16" y="${cy + 4}" data-lg-tip="lane" data-lg-n="${n}">${esc(fitW(nm, S.LW - 22, L.tight ? 11 : 12.5, 700))}</text>`));
-      // 案 bands: 工程のレーンの中の設備ごとの帯。左の欄の右寄せに設備名（帯の真ん中）、帯の間に細い線
+        + `<text class="og-name${L.tight ? " is-tight" : ""}" x="16" y="${cy + 4}" data-lg-tip="lane" data-lg-n="${n}">${esc(fitW(nm, S.LW - 22, L.tight ? 11 : 12.5, 700))}</text>`);
+      // 工程のレーンの中の設備ごとの帯: 左の欄の右寄せに設備名（帯の真ん中）と帯の高さの細い縦の線（工程名と設備名を 1 つの名前に読ませない）、帯の間に点線
       (L.bands.get(i) || []).forEach(([e, by, bh], k) => {
         if (k) g.push(`<line class="lg-bandl" x1="${S.LW - 4}" x2="${S.XR}" y1="${by}" y2="${by}"/>`);
-        if (bh >= 9) g.push(`<text class="lg-bandn" x="${S.LW - 6}" y="${by + bh / 2 + 4}" text-anchor="end">${esc(S.eqName(e))}</text>`);
+        g.push(`<line class="lg-bandk" x1="${S.LW - 3}" x2="${S.LW - 3}" y1="${by + 1.5}" y2="${by + bh - 1.5}"/>`);
+        g.push(`<text class="lg-bandn" x="${S.LW - 7}" y="${by + bh / 2 + 4}" text-anchor="end">${esc(S.eqName(e))}</text>`);
       });
       if (S.RW) {
         g.push(`<text class="lg-avg" x="${S.XR + 12}" y="${cy + 4}" data-lg-tip="avg" data-lg-n="${n}">${ltText(e.avg)}<tspan class="lg-avgw" dx="8">${n ? `待ち ${ltText(e.wait)}` : ""}</tspan></text>`);
@@ -380,8 +379,12 @@
     const g = [`<rect class="lg-plot${S.zoomed ? " is-zoomed" : ""}" x="${LW}" y="0" width="${S.TW}" height="${AX - 2}" data-lg-tip="plot"/>`];
     // 案 overview: 図の上の端に、元の範囲の帯と、いま見ている範囲の窓
     // 拡大中の札（左上の HTML の札）の右の端。札の下に隠れる日付の札と、上の端の窓はその右から
-    const chipEnd = S.zoomed && !/foot/.test(LGV().zoom || "") ? LW + 2 + textW(`拡大中 ${zoomText(S)}⟲ 元の範囲`, 12, 700) + 30 : -Infinity;
-    if (S.OV && /overview/.test(LGV().zoom || "")) {
+    const chipEnd = S.zoomed ? LW + 2 + textW(`拡大中 ${zoomText(S)}⟲ 元の範囲`, 12, 700) + 30 : -Infinity;
+    // 拡大できる手がかり（拡大していない間、目盛りの段の左の空き〈レーンの名前の欄の上〉に。採点 2026-12-lotux の 3 回目: 図の中に手がかりが無い）
+    const zh = ["↔ なぞって拡大", "↔ 拡大"].find((w) => textW(w, 11, 600) <= LW - 12);
+    if (!S.zoomed && zh) g.push(`<text class="lg-zhint" x="8" y="${TY}">${zh}</text>`);
+    // 拡大中は、上の端（札の右）に元の範囲の帯と、いま見ている窓（全体のどこを見ているか）
+    if (S.OV) {
       const ox = Math.max(LW, chipEnd + 6), ow = XR - ox, f0 = S.full[0], f1 = S.full[1], wx = (t) => ox + ((t - f0) / (f1 - f0)) * ow;
       g.push(`<rect class="lg-ov" x="${ox}" y="${S.OV - 7}" width="${ow}" height="5" rx="2.5"/><rect class="lg-ovw" x="${wx(x0)}" y="${S.OV - 7}" width="${Math.max(4, wx(x1) - wx(x0))}" height="5" rx="2.5"/>`);
     }
@@ -430,13 +433,6 @@
       if (!first.has(k) || x < first.get(k)) first.set(k, x);
       last.set(k, Math.max(last.get(k) ?? -Infinity, x));
     });
-    // 案 span: 鋳造ごとの帯（その鋳造のロットが流れに入った間: 最初のロットの作業開始〜最後のロットの作業開始。6px より短ければ 6px）を、字の下（レーンのすぐ上）に敷く
-    if (LGV().band === "span") {
-      [...first].forEach(([k, x]) => {
-        const a = Math.max(S.LW, x), b = Math.min(S.XR, Math.max(x + 6, last.get(k)));
-        if (b > a) g.push(`<rect class="lg-hspan" x="${a}" y="${S.AX - 3}" width="${b - a}" height="2.5" rx="1.2" style="fill:${S.byKey ? S.gColor.get(k) : "var(--lg-gray)"}"/>`);
-      });
-    }
     // 拡大して範囲の外から続く鋳造は左の端に、右の端で入らない字は右の端にそろえて全部の字で（前は後ろの区切り「-120」だけが残り、切れた字に見えた）
     const before = [...first].filter((f) => f[1] < S.LW).sort((u, v) => v[1] - u[1])[0];   // 範囲の左から続く鋳造（いちばん後に入った 1 つ）
     [...first].sort((u, v) => u[1] - v[1]).forEach(([k, x0]) => {
@@ -548,13 +544,9 @@
       const at = u.n > 1 ? ` data-lg-at="${esc(batchKey(s))}"` : "";
       out.push(`<rect class="lg-bead" x="${a}" y="${cy - bh / 2}" width="${b - a}" height="${bh}" rx="${Math.min(3, bh / 2)}" fill="${bc}"${at} data-lg-tip="bead" data-lg-k="${k}"/>`);
       if (run) out.push(`<rect class="og-run" x="${a}" y="${cy - bh / 2}" width="${b - a}" height="${bh}" rx="2"/>`);
-      // 工程のレーン（設備が 2 つ以上）の棒は、中に設備名を小さく（左に。まとめた数 ×n を中に出すときは、その分を空けて入る時だけ）
-      const nw = textW(`×${u.n}`, 11, 700), inner = S.beadInner(s);
-      const dk = darkText(bc);
-      if (inner && bh >= 12 && b - a > textW(inner, 11, 600) + 8 + (u.n > 1 ? nw + 8 : 0)) out.push(`<text class="lg-eq${dk}" x="${a + 4}" y="${cy + 3.8}">${esc(inner)}</text>`);
-      else if (inner && /outer/.test(LGV().proc || "") && L.th >= 9 && Math.min(u.next, S.XR) - b > textW(inner, 11, 600) + 6 && u.n < 2) out.push(`<text class="lg-eq is-out" x="${b + 3}" y="${cy + 3.8}">${esc(inner)}</text>`);
+      const nw = textW(`×${u.n}`, 11, 700);
       // まとめた棒のロットの数: 棒の中に入らなければ棒の右の外（次の棒との間）に
-      if (u.n > 1 && bh >= 9 && b - a > nw + 8) out.push(`<text class="lg-n${dk}" x="${b - 4}" y="${cy + 3.8}" text-anchor="end">×${u.n}</text>`);
+      if (u.n > 1 && bh >= 9 && b - a > nw + 8) out.push(`<text class="lg-n" x="${b - 4}" y="${cy + 3.8}" text-anchor="end">×${u.n}</text>`);
       else if (u.n > 1 && L.th >= 7 && Math.min(u.next, S.XR) - b > nw + 6) out.push(`<text class="lg-n is-out" x="${b + 3}" y="${cy + 3.8}">×${u.n}</text>`);
       // 細い棒で右も空いていなければ、棒の右の端に縁取りの字で重ねる（何ロット入った作業かを狭い大きさでも落とさない）
       // （拡大して右の端で切った棒は、段が詰まっていれば出さない: 右の端に ×n が縦に積み重なる。数は説明の札に）
@@ -624,7 +616,6 @@
       + `${anyRun ? '<span title="作業終了がまだ無い工程（いままで）"><i class="og-k-run"></i>作業中</span>' : ""}`
       + `${anyOpen ? '<span title="作業終了の記録が無い工程（区間が分からないので、作業開始に印だけ）"><i class="lg-k-open"></i>終了の記録なし</span>' : ""}`
       + `${L.dense ? '<span class="lg-dense" title="段が入り切らないので、同じ段に重ねています（パネルを高くすると分かれます）">重ねて表示</span>' : ""}</span>`
-      + `${S.zoomed && LGV().zoom === "foot" ? `<button type="button" class="lg-zoom is-foot" data-lg-unzoom title="元の範囲に戻す（ダブルクリックでも）">拡大中 ${esc(zoomText(S))}<b>⟲ 元の範囲</b></button>` : ""}`
       + `${lgShown(S, L)}</div>`;
   }
 
@@ -649,7 +640,7 @@
     box.innerHTML = `<div class="og-wrap lg-wrap"><svg class="og-svg lg-svg${has ? " has-pick" : ""}${L.dense ? " is-dense" : ""}" viewBox="0 0 ${W} ${L.bottom + 2}"`
       + ` width="${W}" height="${L.bottom + 2}" role="group" aria-label="ロットの流れ（縦は工程・横は時刻。ロットごとに工程の作業の棒を待ちの糸でつないだ図。↑↓ で前後のロット）">`
       + `<defs>${RUN_PAT}<clipPath id="${clip}"><rect x="${S.LW}" y="0" width="${S.TW}" height="${L.bottom + 2}"/></clipPath></defs>${g.join("")}</svg>`
-      + `${S.zoomed && LGV().zoom !== "foot" ? `<button type="button" class="lg-zoom" style="left:${S.LW + 2}px" data-lg-unzoom title="元の範囲に戻す（ダブルクリックでも）">拡大中 ${esc(zoomText(S))}<b>⟲ 元の範囲</b></button>` : ""}`
+      + `${S.zoomed ? `<button type="button" class="lg-zoom" style="left:${S.LW + 2}px" data-lg-unzoom title="元の範囲に戻す（ダブルクリックでも）">拡大中 ${esc(zoomText(S))}<b>⟲ 元の範囲</b></button>` : ""}`
       + `${lgFoot(S, L)}</div>`;
     // 下の段がパネルの下へ出た・パネルの下が空いたら、その分だけ図の高さを替えて描き直す（1 回だけ）
     const over = lgOver(box);

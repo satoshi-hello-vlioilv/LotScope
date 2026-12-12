@@ -789,7 +789,7 @@
     const cut = (x) => x && x.scrollWidth > x.clientWidth + 1;
     const folds = [() => ob && ob.classList.add("is-short"), () => nbs.forEach((b) => b.classList.add("is-short")),
       () => sb && sb.classList.add("is-icon"), () => nbs.forEach((b) => b.classList.contains("is-plain") && (b.hidden = true)),
-      () => wl && wl.replaceWith(Object.assign(document.createElement("b"), { textContent: JSON.parse(wl.parentNode.dataset.notes || "[]").length }))];
+      () => { if (!wl) return; const w = wl.parentNode; w.classList.add("is-count"); wl.replaceWith(Object.assign(document.createElement("b"), { textContent: JSON.parse(w.dataset.notes || "[]").length })); }];
     for (const f of folds) { if (!tb || !(cut(tb) || cut(wl))) break; f(); }
     // 編集で題が切れるなら、操作を「⋯」1 つに畳む（2026-10-dashslice の 2 回目の採点: 1280 の数字のパネルで題が「前日の実績…」と切れた）
     const t3 = el.querySelector(".db-ph h3");

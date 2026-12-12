@@ -250,6 +250,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 #dashGrid .db-warnb{display:inline-flex;align-items:center;gap:5px;height:22px;min-width:0;max-width:min(26em,60%);padding:0 9px 0 7px;border-radius:999px;background:var(--amber-soft);border:0;color:var(--amber-ink);
   font:inherit;font-size:12px;font-weight:700;flex:0 1 auto;cursor:pointer;overflow:hidden}
 #dashGrid .db-warnb:hover{background:var(--amber-pale)}
+#dashGrid .db-warnb.is-count{flex:none}   /* 絵と件数に畳んだ札は縮めない（題が縮む。採点 2026-12-lotux の 3 回目: 「⚠ 1」の 1 が「絞る」の下で切れた） */
 #dashGrid .db-warnb:focus-visible{outline:2px solid var(--amber-ink);outline-offset:1px}
 #dashGrid .db-warnb > span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #dashGrid .db-warnb > em,#dashGrid .db-warnb > b{font-style:normal;font-weight:700;opacity:.85;flex:none}
@@ -914,7 +915,6 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .lg-svg.is-dense .lg-lot:not(.is-hot):not(.is-pick) .lg-bead{fill-opacity:.6}
 .lg-lot:not(.is-hot):not(.is-pick) .lg-str{stroke:var(--lg-gray);stroke-opacity:.3}
 .lg-lot:focus-visible .lg-bead,.lg-lot:focus-visible .lg-open{stroke:var(--ink);stroke-width:2}
-.lg-eq{font-size:11px;font-weight:600;fill:var(--on-fill);pointer-events:none}
 .lg-plot{fill:transparent;cursor:zoom-in}
 .lg-plot.is-zoomed{fill:var(--lg-alt)}
 .lg-band{fill:var(--focus-ring);stroke:var(--edit-focus);stroke-width:1;pointer-events:none}
@@ -924,18 +924,15 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .lg-tip b{font-size:12.5px}
 .lg-picked{display:contents}
 .lg-svg .og-tick,.lg-svg .og-dayl,.lg-svg .og-nowl,.lg-svg .og-now{pointer-events:none}
-.lg-n.is-dark,.lg-eq.is-dark{fill:var(--ink)}
-.lg-eq.is-out{fill:var(--ink);font-weight:700;paint-order:stroke;stroke:var(--surface);stroke-width:3px}
-.lg-bandn{font-size:11px;font-weight:600;fill:var(--muted,#5b6572)}   /* 工程のレーンの設備ごとの帯の名（案 bands） */
+.lg-bandn{font-size:11px;font-weight:600;fill:var(--muted)}   /* 工程のレーンの設備ごとの帯の名（版 3.154.0） */
 .lg-bandl{stroke:var(--line);stroke-width:1;stroke-dasharray:3 3}
-.lg-lsub{font-size:11px;fill:var(--muted)}
-.lg-hspan{opacity:.85}
+.lg-bandk{stroke:var(--muted);stroke-width:1.5;stroke-linecap:round;opacity:.55}
 .lg-ov{fill:var(--lg-grid)}
+.lg-zhint{font-size:11px;font-weight:600;fill:var(--muted);pointer-events:none}   /* 目盛りをなぞると拡大できる手がかり */
 .lg-ovw{fill:var(--lg-gray)}
 .lg-zoom{position:absolute;top:0;z-index:2;display:inline-flex;align-items:center;gap:8px;height:18px;padding:0 6px;border:1px solid var(--amber-line);border-radius:4px;background:var(--amber-pale);
   color:var(--ink);font:inherit;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
 .lg-zoom b{color:var(--amber-ink);font-weight:800}   /* 白地に橙の字はコントラスト 2.15（採点 2026-12-lotux の 2 回目）→ 注意の帯の濃い字（10 以上） */
-.lg-zoom.is-foot{position:static;height:20px}
 .lg-wrap{position:relative}
 .lg-rest{position:absolute;right:6px;bottom:28px;z-index:5;width:min(340px,90%);max-height:min(280px,80%);display:flex;flex-direction:column;border:1px solid var(--pop-line);border-radius:6px;
   background:var(--surface);box-shadow:0 6px 18px var(--pop-shadow)}
