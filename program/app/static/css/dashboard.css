@@ -945,7 +945,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .lg-n.is-out{color:var(--ink);fill:currentColor;font-weight:700}
 .lg-n.is-halo{paint-order:stroke;stroke:var(--surface);stroke-width:3px}
 /* 下の段は探す欄・札・描いた数の口・× まで 24px の段にそろえる（採点 2026-12-lotfold の G。版 3.154.1） */
-.lg-wrap .og-foot{height:24px}
+.lg-wrap .og-foot{height:24px;column-gap:12px}
 .lg-pick{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 0 0 10px;border-radius:999px;border:1px solid var(--lc);color:var(--ink);font-variant-numeric:tabular-nums}
 .lg-pick i{width:10px;height:10px;border-radius:2px;background:var(--lc)}
 /* 下の段が狭いときは、札の LT の字から縮める（「始まった順に n／全部 ロット ▾」を押し出さない。採点 2026-12-lotux の作った後: 一覧から選ぶと一覧の口が隠れた） */
@@ -957,7 +957,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .lg-hint,.lg-dense{color:var(--muted)}
 .lg-find{flex:0 0 auto;width:118px;height:24px;box-sizing:border-box;padding:0 6px;border:1px solid var(--line);border-radius:4px;font:inherit;color:var(--ink);background:var(--surface)}
 .lg-find:focus{outline:none;border-color:var(--edit-focus);box-shadow:0 0 0 3px var(--focus-ring)}
-.lg-find.is-short{width:88px}
+.lg-find.is-short{width:80px}
 .lg-find.is-miss{border-color:var(--danger);background:var(--danger-bg)}
 .lg-pick.is-set{--lc:var(--lg-gray)}
 .is-short .lg-sx{display:none}
