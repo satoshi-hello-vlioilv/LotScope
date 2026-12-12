@@ -7,4 +7,5 @@ pub mod dash;
 pub mod fmt;
 pub mod grid;
 pub mod panel;
+pub mod screen;
 pub mod tabs;

@@ -5,7 +5,7 @@
 use serde_json::Value;
 
 /// タブの絵（今の画面と同じ種類。is-tight・狭い窓では出さない）。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Icon {
     Dash,
     List,
@@ -20,7 +20,7 @@ pub enum Icon {
     Grp,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Tab {
     /// 画面の鍵（dash・list・calc・work・src:…・grp:…・mst）
     pub screen: String,
@@ -31,7 +31,8 @@ pub struct Tab {
 }
 
 /// 決まったタブと、権限で出す・出さないを決める鍵（FIXED_TAB_KEY）。
-const FIXED: [(&str, &str, Icon); 4] = [("dash", "dash", Icon::Dash), ("list", "lot", Icon::List), ("calc", "calc", Icon::Calc), ("work", "work", Icon::Work)];
+const FIXED: [(&str, &str, Icon); 4] =
+    [("dash", "dash", Icon::Dash), ("list", "lot", Icon::List), ("calc", "calc", Icon::Calc), ("work", "work", Icon::Work)];
 const MST: &str = "マスタ";
 
 fn s<'a>(v: &'a Value, k: &str) -> &'a str {
@@ -54,7 +55,8 @@ pub fn build(items: &[Value], me: Option<&Value>, memo: &Value) -> Vec<Tab> {
     let group_screen = |g: &str| if g == MST { "mst".to_string() } else { format!("grp:{g}") };
     let by_key = |k: &str| items.iter().find(|d| s(d, "key") == k);
     // 品質の入ったまとまり（#tabList が兼ねる）
-    let lg = items.iter().find(|d| s(d, "screen") == "list" && !s(d, "group").is_empty() && groupable(d)).map(|d| s(d, "group")).unwrap_or("");
+    let lg =
+        items.iter().find(|d| s(d, "screen") == "list" && !s(d, "group").is_empty() && groupable(d)).map(|d| s(d, "group")).unwrap_or("");
     let mut tabs: Vec<(Tab, bool)> = FIXED
         .iter()
         .map(|&(screen, key, icon)| {
@@ -137,7 +139,7 @@ pub fn route(config: Option<&Value>, win_first: bool) -> (String, bool) {
 }
 
 /// 自分の札の区分（roleKey）: 枠の色を決める。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Role {
     Dev,
     Maint,

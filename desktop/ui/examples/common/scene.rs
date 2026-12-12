@@ -43,7 +43,11 @@ impl Scene {
         let ui_serve = std::env::var_os("LS_UI_SERVE")
             .map(PathBuf::from)
             .unwrap_or_else(|| desktop.join("target").join("debug").join("examples").join("ui_serve"));
-        assert!(ui_serve.exists(), "窓の開発用サーバーがありません（cd desktop && cargo build --example ui_serve）: {}", ui_serve.display());
+        assert!(
+            ui_serve.exists(),
+            "窓の開発用サーバーがありません（cd desktop && cargo build --example ui_serve）: {}",
+            ui_serve.display()
+        );
         let work = std::env::temp_dir().join(format!("ls-scene-{}", std::process::id()));
         let now = scene_now(&program);
         let child = spawn(&program, &work, &ui_serve);

@@ -62,7 +62,7 @@ python -m unittest discover -s desktop/bundle -t desktop/bundle
   版が上がると決まりが増え、手元で通った物が CI で落ちるため）。上げるときは手元と CI を一緒に上げる。
 - `program` の中身を変えたら、版を上げて `cd program && python app_build.py --release` で `RELEASE` を書き直す（`tests/test_version.py` が止める）。
 - 窓（`desktop/`。Tauri）を Linux で作るには WebKitGTK などが要る（`libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libxdo-dev libssl-dev`）。
-  画面の GPUI の箱（`desktop/ui`）には、さらに `libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb-xkb-dev libvulkan-dev mesa-vulkan-drivers libasound2-dev libfontconfig1-dev libfreetype-dev pkg-config fonts-ipafont` が要る。
+  画面の GPUI の箱（`desktop/ui`）には、さらに `libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb-xkb-dev libvulkan-dev mesa-vulkan-drivers libasound2-dev libfontconfig1-dev libfreetype-dev pkg-config fonts-ipafont fonts-noto-cjk` が要る。
 - Windows だけのコード（`#[cfg(windows)]`）は Linux の確かめではコンパイルされない。変えたときは `rustup target add x86_64-pc-windows-msvc` のうえで
   `cargo clippy --target x86_64-pc-windows-msvc --all-targets -- -D warnings` も通す。Linux には MSVC の `lib.exe` が無く libsqlite3-sys の組み立てが止まるので、
   `bash program/tools/win-clippy.sh` で流す（出力の印〈`/Fo`・`/OUT:`〉の所に空のファイルを置くだけの作り物の cl・lib を `CC_`・`AR_` に渡す。clippy は型と lint だけでつながない。版 3.155.0）。窓全体が Linux から Windows 向けに組めないときは、その部分だけを

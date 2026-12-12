@@ -4,7 +4,9 @@
 //! 作り:
 //!   - api: 問い合わせ（中身 lotscope_core の振り分けを、関数で直接呼ぶ）
 //!   - theme: 色と文字（今の CSS の変数と同じ値。同じ物は同じ色）
-//!   - root: 画面の根（段 G0 は土台の確かめだけ。段 G1 で見出し帯・タブ・ダッシュボード）
+//!   - model: 見せる値（答え → 描く物。画面の作りを知らない純粋な関数。Web の DOM の字と突き合わせる）
+//!   - view・widgets: 画面（見せる値を描くだけ）と共通の部品
+//!   - root: 画面の根（見出し帯と、選んだ画面。段 G1 はダッシュボード）
 //!
 //! 撮影の道具（examples/shoot.rs）と、後の段の窓（exe）は、問い合わせの係を渡して（`install`）、`root_view` で画面を作る。
 
@@ -15,6 +17,9 @@ pub mod api;
 pub mod model;
 pub mod root;
 pub mod theme;
+pub mod variant;
+pub mod view;
+pub mod widgets;
 
 pub use api::{api, Api, Backend, Res};
 

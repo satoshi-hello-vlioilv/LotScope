@@ -100,12 +100,14 @@ pub const RADIUS: f32 = 10.0;
 pub const HEADER_H: f32 = 52.0;
 pub const GAP: f32 = 12.0;
 
-/// 画面の字体（Windows は今の画面と同じ Yu Gothic UI。ほかの OS は入っている日本語の字体。撮影は IPA フォント）。
+/// 画面の字体（Windows は今の画面と同じ Yu Gothic UI。ほかの OS は LS_UI_FONT、無ければ Noto Sans CJK JP〈fonts-noto-cjk〉）。
+/// 太字の書体がある字体を選ぶ: GPUI（cosmic-text）は Chromium と違い太字を合成しないので、IPA フォント（普通の太さしか無い）では
+/// 見出し・数の太字が細く出る（段 G1 の撮影で見つけた）。Windows の Yu Gothic UI には太字がある。
 pub fn ui_font() -> SharedString {
     if cfg!(windows) {
         "Yu Gothic UI".into()
     } else {
-        std::env::var("LS_UI_FONT").unwrap_or_else(|_| "IPAPGothic".into()).into()
+        std::env::var("LS_UI_FONT").unwrap_or_else(|_| "Noto Sans CJK JP".into()).into()
     }
 }
 
@@ -224,6 +226,14 @@ mod tests {
         }
         let cat = dash::CAT.iter().map(|v| format!("\"{}\"", hex(*v))).collect::<Vec<_>>().join(", ");
         assert!(charts.contains(&format!("const CAT = [{cat}]")), "lotlist-pivot-charts.js の CAT");
-        assert!(panels.contains(&format!("lot: \"{}\", work: \"{}\", src: \"{}\"", hex(dash::SRC_LOT), hex(dash::SRC_WORK), hex(dash::SRC_OTHER))), "dashboard-panels.js の SOURCE_COLOR");
+        assert!(
+            panels.contains(&format!(
+                "lot: \"{}\", work: \"{}\", src: \"{}\"",
+                hex(dash::SRC_LOT),
+                hex(dash::SRC_WORK),
+                hex(dash::SRC_OTHER)
+            )),
+            "dashboard-panels.js の SOURCE_COLOR"
+        );
     }
 }

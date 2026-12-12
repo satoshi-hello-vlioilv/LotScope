@@ -7,9 +7,21 @@
 /// 値の字（fmt）: 整数は 3 桁ごとに「,」。整数でない値は、小数を |v| ≥ 1000 なら 1 桁・ほかは 3 桁まで（後ろの 0 は付けない）。
 pub fn num(v: f64) -> String {
     if !v.is_finite() {
-        return if v.is_nan() { "NaN".into() } else if v > 0. { "∞".into() } else { "-∞".into() };
+        return if v.is_nan() {
+            "NaN".into()
+        } else if v > 0. {
+            "∞".into()
+        } else {
+            "-∞".into()
+        };
     }
-    let digits = if v.fract() == 0. { 0 } else if v.abs() >= 1000. { 1 } else { 3 };
+    let digits = if v.fract() == 0. {
+        0
+    } else if v.abs() >= 1000. {
+        1
+    } else {
+        3
+    };
     let (neg, int, frac) = round_dec(v, digits, Digits::Shortest);
     let mut s = String::new();
     if neg {
@@ -78,7 +90,7 @@ fn group(int: &str) -> String {
     let n = int.len();
     let mut out = String::with_capacity(n + n / 3);
     for (i, ch) in int.chars().enumerate() {
-        if i > 0 && (n - i) % 3 == 0 {
+        if i > 0 && (n - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(ch);

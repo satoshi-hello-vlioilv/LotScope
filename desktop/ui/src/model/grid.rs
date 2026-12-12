@@ -13,7 +13,7 @@ pub const PAD_BOTTOM: f32 = 12.;
 pub const TOOLS_H: f32 = 34.;
 pub const SLICER_H: f32 = 32.;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
 pub struct Rect {
     pub x: f32,
     pub y: f32,
@@ -22,7 +22,7 @@ pub struct Rect {
 }
 
 /// 道具の段・絞りの段の上の端と、グリッドの箱（窓の座標。見出し帯の下から）。
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
 pub struct Areas {
     pub tools_y: f32,
     pub slicer_y: Option<f32>,

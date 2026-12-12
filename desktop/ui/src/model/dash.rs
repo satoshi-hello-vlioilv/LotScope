@@ -15,7 +15,7 @@ fn arr(v: &Value) -> &[Value] {
 }
 
 /// ボードを選ぶ札（.db-pick）: 名前・置き場の添え字・既定の★。
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Picker {
     pub name: String,
     pub scope: String,
@@ -36,7 +36,11 @@ pub fn scope_name(scope: &str) -> &'static str {
 pub fn current<'a>(list: &'a Value, remembered: &str) -> Option<&'a Value> {
     let items = arr(&list["items"]);
     // 組み込みを入れ替えた物は、組み込みの id（replaces）でも見つかる
-    let by = |id: &str| (!id.is_empty()).then(|| items.iter().find(|it| id_of(it) == id).or_else(|| items.iter().find(|it| id_text(&it["replaces"]) == id))).flatten();
+    let by = |id: &str| {
+        (!id.is_empty())
+            .then(|| items.iter().find(|it| id_of(it) == id).or_else(|| items.iter().find(|it| id_text(&it["replaces"]) == id)))
+            .flatten()
+    };
     by(remembered).or_else(|| by(&id_text(&list["standardId"]))).or_else(|| items.last())
 }
 
@@ -75,14 +79,14 @@ pub fn when(hour: u32, minute: u32) -> String {
 }
 
 /// 絞りの段の札 1 つ。
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Chip {
     pub label: String,
     pub on: bool,
 }
 
 /// 絞りの段（.ds-bar）の中身。
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Slicer {
     pub periods: Vec<Chip>,
     /// 月を送る組の真ん中の字・選んだ形・▶ が押せるか
@@ -96,7 +100,8 @@ pub struct Slicer {
     pub hits: Option<String>,
 }
 
-const PERIODS: [(&str, &str); 6] = [("", "組んだまま"), ("today", "今日"), ("yesterday", "前日"), ("days", "直近 7 日"), ("this_month", "今月"), ("last_month", "先月")];
+const PERIODS: [(&str, &str); 6] =
+    [("", "組んだまま"), ("today", "今日"), ("yesterday", "前日"), ("days", "直近 7 日"), ("this_month", "今月"), ("last_month", "先月")];
 
 /// 今月から何か月前か（今月 0・先月 1・n か月前 n。月でなければ None）。
 fn back_of(per: &Value) -> Option<i64> {
@@ -215,7 +220,11 @@ pub fn period_text(panel: &Value, d: &Value) -> String {
         return String::new();
     }
     let basis = if s(pr, "column") == "@workday" {
-        if s(panel, "basis") == "cal" { "（太陽暦）".to_string() } else { "（現場歴）".to_string() }
+        if s(panel, "basis") == "cal" {
+            "（太陽暦）".to_string()
+        } else {
+            "（現場歴）".to_string()
+        }
     } else {
         format!("（{}）", s(pr, "column"))
     };
@@ -238,7 +247,9 @@ pub fn meta_text(panel: &Value, d: Option<&Value>, sources: &[Value]) -> String 
     }
     let equip = if !s(panel, "equip").is_empty() {
         let work = sources.iter().find(|x| s(x, "key") == "work");
-        work.and_then(|w| arr(&w["equips"]).iter().find(|e| s(e, "key") == s(panel, "equip"))).map(|e| s(e, "name").to_string()).unwrap_or_default()
+        work.and_then(|w| arr(&w["equips"]).iter().find(|e| s(e, "key") == s(panel, "equip")))
+            .map(|e| s(e, "name").to_string())
+            .unwrap_or_default()
     } else {
         let eqs: Vec<&str> = arr(&panel["equips"]).iter().filter_map(Value::as_str).collect();
         if eqs.is_empty() {
@@ -252,12 +263,17 @@ pub fn meta_text(panel: &Value, d: Option<&Value>, sources: &[Value]) -> String 
     let split = d
         .map(|d| s(d, "esplit"))
         .filter(|e| !e.is_empty() && arr(&panel["equips"]).len() != 1)
-        .map(|e| format!("（{}）", match e {
-            "series" => "設備ごとの系列",
-            "facet" => "設備ごとに並べる",
-            "sum" => "合算",
-            _ => "",
-        }))
+        .map(|e| {
+            format!(
+                "（{}）",
+                match e {
+                    "series" => "設備ごとの系列",
+                    "facet" => "設備ごとに並べる",
+                    "sum" => "合算",
+                    _ => "",
+                }
+            )
+        })
         .unwrap_or_default();
     let head = format!(
         "{src_name}{}{split}",
@@ -279,7 +295,8 @@ pub fn meta_text(panel: &Value, d: Option<&Value>, sources: &[Value]) -> String 
 pub fn notes(d: &Value) -> Vec<String> {
     let mut out = Vec::new();
     let all: Vec<&Value> = arr(&d["failed"]).iter().chain(arr(&d["skipped"])).collect();
-    let names = |copying: bool| all.iter().filter(|x| (s(x, "kind") == "copying") == copying).map(|x| s(x, "name")).collect::<Vec<_>>().join("・");
+    let names =
+        |copying: bool| all.iter().filter(|x| (s(x, "kind") == "copying") == copying).map(|x| s(x, "name")).collect::<Vec<_>>().join("・");
     let (wait, bad) = (names(true), names(false));
     if !wait.is_empty() {
         out.push(format!("写しています（写し終えると数に入ります）: {wait}"));
@@ -308,7 +325,7 @@ pub fn notes(d: &Value) -> Vec<String> {
 }
 
 /// 注意の札の字（warnLabel）。width はパネルの中の幅（外の幅 − 枠 2）。→ (頭の字〈狭ければ空〉, 「ほか n」〈無ければ空〉, 件数)
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Warn {
     pub head: String,
     pub more: String,
@@ -381,7 +398,12 @@ mod tests {
         assert_eq!((sl.month.as_str(), sl.month_on, sl.month_next), ("2025年11月", true, true));
         assert!(sl.equips[2].on && !sl.equips[0].on && !sl.equip_pick.on);
         assert_eq!(sl.hits.as_deref(), Some("4 / 6 枚に効いています"));
-        let sl = slicer(&json!({"period": {"kind": "range", "from": "2026-10-05", "to": "2026-10-20"}, "equips": ["ANF"]}), &tree(), "2026-10-03", (1, 6));
+        let sl = slicer(
+            &json!({"period": {"kind": "range", "from": "2026-10-05", "to": "2026-10-20"}, "equips": ["ANF"]}),
+            &tree(),
+            "2026-10-03",
+            (1, 6),
+        );
         assert_eq!((sl.date.label.as_str(), sl.date.on, sl.equip_pick.label.as_str()), ("日付 10/5〜10/20", true, "設備 1"));
         assert!(sl.periods.iter().all(|c| !c.on));
         let sl = slicer(&json!({"period": {"kind": "days", "n": 14}}), &tree(), "2026-10-03", (1, 6));
@@ -390,7 +412,10 @@ mod tests {
 
     #[test]
     fn period_and_meta() {
-        let srcs = vec![json!({"key": "work", "name": "実績", "equips": [{"key": "k1", "name": "ANF"}]}), json!({"key": "src:wip", "name": "仕掛"})];
+        let srcs = vec![
+            json!({"key": "work", "name": "実績", "equips": [{"key": "k1", "name": "ANF"}]}),
+            json!({"key": "src:wip", "name": "仕掛"}),
+        ];
         let d = json!({"period": {"column": "@workday", "kind": "days", "n": 14, "name": "直近 n 日", "ranges": [{"from": "2026-09-20", "to": "2026-10-03"}]}});
         let p = json!({"source": "work", "visual": "time"});
         assert_eq!(meta_text(&p, Some(&d), &srcs), "実績・全設備　直近 14 日 9/20〜10/3（現場歴）");

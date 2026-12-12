@@ -19,7 +19,7 @@ fn first_num(v: Option<&[Value]>) -> Option<f64> {
 }
 
 /// 1 つのセル。
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub enum Cell {
     /// 列の段の無い棒のまとまり: 棒の長さ（0〜1）と数（0 なら「–」）
     Bar { frac: f32, text: String },
@@ -36,7 +36,7 @@ pub enum Cell {
 }
 
 /// 1 つのまとまりの、ある行の中身。
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub enum Part {
     Cells(Vec<Cell>),
     /// まとまりの答えのエラー（最初の行だけ字）
@@ -47,14 +47,14 @@ pub enum Part {
     NotIn(String),
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Row {
     pub name: String,
     pub parts: Vec<Part>,
 }
 
 /// まとまりの見出し（題・計・列の札・まとまりの色）。
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Head {
     pub title: String,
     /// 「計 1,200 ロット」
@@ -67,7 +67,7 @@ pub struct Head {
     pub color: u32,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Board {
     /// 行の段の名前（「設備」）
     pub row_name: String,
@@ -79,9 +79,12 @@ pub struct Board {
     pub meta: String,
 }
 
+/// まとまりの 1 行（札・鍵・列ごとの値・計）。
+type MRow = (String, String, Vec<Option<f64>>, Option<f64>);
+
 struct Model {
     cols: Vec<(Vec<String>, String)>,
-    rows: Vec<(String, String, Vec<Option<f64>>, Option<f64>)>, // (札, 鍵, 列ごとの値, 計)
+    rows: Vec<MRow>,
     total: Option<f64>,
     failed: Vec<(String, String)>,
     parts: Option<Vec<String>>,
@@ -91,7 +94,7 @@ struct Model {
 }
 
 impl Model {
-    fn row(&self, label: &str) -> Option<&(String, String, Vec<Option<f64>>, Option<f64>)> {
+    fn row(&self, label: &str) -> Option<&MRow> {
         self.rows.iter().find(|r| r.0 == label)
     }
     fn failed(&self, k: &str) -> Option<&str> {
@@ -105,7 +108,16 @@ fn label(a: &Value, i: usize, k: &str) -> String {
 
 /// 1 つのまとまりの答え → 列・行・計・読めない設備（groupModel）。
 fn model(a: Option<&Value>, row_dim: &str) -> Model {
-    let mut out = Model { cols: Vec::new(), rows: Vec::new(), total: None, failed: Vec::new(), parts: None, none: 0., err: None, shifts_of: Vec::new() };
+    let mut out = Model {
+        cols: Vec::new(),
+        rows: Vec::new(),
+        total: None,
+        failed: Vec::new(),
+        parts: None,
+        none: 0.,
+        err: None,
+        shifts_of: Vec::new(),
+    };
     let Some(a) = a else { return out };
     if let Some(e) = a["error"].as_str() {
         out.err = Some(e.to_string());
@@ -125,13 +137,19 @@ fn model(a: Option<&Value>, row_dim: &str) -> Model {
             }
         }
         let rank = |p: &Vec<String>| -> Vec<usize> {
-            p.iter().enumerate().map(|(i, k)| arr(&orders[1 + i]).iter().position(|o| o.as_str() == Some(k)).unwrap_or(usize::MAX)).collect()
+            p.iter()
+                .enumerate()
+                .map(|(i, k)| arr(&orders[1 + i]).iter().position(|o| o.as_str() == Some(k)).unwrap_or(usize::MAX))
+                .collect()
         };
         paths.sort_by_key(rank);
-        out.cols = paths.into_iter().map(|p| {
-            let l = p.iter().enumerate().map(|(i, k)| label(a, 1 + i, k)).collect::<Vec<_>>().join("・");
-            (p, l)
-        }).collect();
+        out.cols = paths
+            .into_iter()
+            .map(|p| {
+                let l = p.iter().enumerate().map(|(i, k)| label(a, 1 + i, k)).collect::<Vec<_>>().join("・");
+                (p, l)
+            })
+            .collect();
         // 直の段: 勤務体系の直は、数が無くても列に並べる（勤務体系の順。直の外・時刻なしは後ろ）
         let shifts: Vec<&str> = arr(&a["shifts"]).iter().filter_map(Value::as_str).collect();
         if nc == 1 && s(&col_dims[0], "column") == "@shift" && !shifts.is_empty() {
@@ -195,11 +213,18 @@ fn group_title(g: &Value, a: Option<&Value>) -> String {
     let pr = a.map(|a| &a["period"]).filter(|p| p.is_object());
     if let Some(pr) = pr {
         if let Some(r) = arr(&pr["ranges"]).first() {
-            let per = dash::period_text(&Value::Null, &serde_json::json!({"period": {"kind": pr["kind"], "n": pr["n"], "name": pr["name"], "ranges": [r], "column": ""}}));
+            let per = dash::period_text(
+                &Value::Null,
+                &serde_json::json!({"period": {"kind": pr["kind"], "n": pr["n"], "name": pr["name"], "ranges": [r], "column": ""}}),
+            );
             // period_text の頭（名前と日の幅）だけ使い、暦の札はまとまりの basis で付け直す
             let head = per.trim_end_matches("（）").to_string();
             let basis = if s(pr, "column") == "@workday" {
-                if s(g, "basis") == "cal" { "（太陽暦）" } else { "（現場歴）" }
+                if s(g, "basis") == "cal" {
+                    "（太陽暦）"
+                } else {
+                    "（現場歴）"
+                }
             } else {
                 ""
             };
@@ -256,7 +281,8 @@ pub fn board(p: &Value, d: &Value) -> Board {
     }
     let order = order(p, keys, &models, arr(&d["equipOrder"]));
     let total_of = |m: &Model, k: &str| m.row(k).and_then(|r| r.3).unwrap_or(0.);
-    let zero_of = |gi: usize, k: &str| total_of(&models[gi], k) == 0. && models.iter().enumerate().any(|(j, m)| j != gi && total_of(m, k) > 0.);
+    let zero_of =
+        |gi: usize, k: &str| total_of(&models[gi], k) == 0. && models.iter().enumerate().any(|(j, m)| j != gi && total_of(m, k) > 0.);
     let flagged: Vec<Vec<String>> = gs
         .iter()
         .enumerate()
@@ -280,7 +306,11 @@ pub fn board(p: &Value, d: &Value) -> Board {
             let u = unit_of(g);
             Head {
                 title: group_title(g, answers.get(gi)),
-                total: format!("計 {}{}", m.total.map(fmt::num).unwrap_or_else(|| "–".into()), if u.is_empty() { String::new() } else { format!(" {u}") }),
+                total: format!(
+                    "計 {}{}",
+                    m.total.map(fmt::num).unwrap_or_else(|| "–".into()),
+                    if u.is_empty() { String::new() } else { format!(" {u}") }
+                ),
                 cols: m.cols.iter().map(|c| c.1.clone()).collect(),
                 sum: !m.cols.is_empty() && g["total"].as_bool() == Some(true),
                 bar: m.cols.is_empty() && matches!(s(g, "look"), "bar" | "stack"),
@@ -293,7 +323,11 @@ pub fn board(p: &Value, d: &Value) -> Board {
         .enumerate()
         .map(|(ri, k)| Row {
             name: k.clone(),
-            parts: gs.iter().enumerate().map(|(gi, g)| part(g, gi, k, ri == 0, &models[gi], answers.get(gi), row_dim, &flagged[gi])).collect(),
+            parts: gs
+                .iter()
+                .enumerate()
+                .map(|(gi, g)| part(g, gi, k, ri == 0, &models[gi], answers.get(gi), row_dim, &flagged[gi]))
+                .collect(),
         })
         .collect();
     let flags = gs
@@ -312,7 +346,11 @@ pub fn board(p: &Value, d: &Value) -> Board {
         .map(|(gi, m)| {
             let a = answers.get(gi).unwrap_or(&Value::Null);
             let at = a["mirrors"][0]["at"].as_f64().filter(|t| *t > 0.).map(|t| format!(" 元 {}", fmt::ago(t))).unwrap_or_default();
-            let none = if m.none != 0. { format!("・{} {}", if row_dim == "@equip" { "設備なし" } else { "空欄" }, fmt::num(m.none)) } else { String::new() };
+            let none = if m.none != 0. {
+                format!("・{} {}", if row_dim == "@equip" { "設備なし" } else { "空欄" }, fmt::num(m.none))
+            } else {
+                String::new()
+            };
             let nf = arr(&gs[gi]["filters"]).len();
             format!("{}{at}{none}{}", s(a, "sourceName"), if nf > 0 { format!("・条件 {nf}") } else { String::new() })
         })
@@ -388,7 +426,7 @@ fn heat_alpha(n: f64, mx: f64) -> f32 {
 }
 
 /// 表の詰め方: 列に分ける数 k・字の大きさ・行の上下の余白・横の余白・描く行の数。
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
 pub struct Fit {
     pub k: usize,
     pub fs: f32,
@@ -453,6 +491,163 @@ pub fn fit(w: f32, avail: f32, n: usize, tall: bool, two: bool) -> Fit {
     Fit { k: 1, fs: 11., pv: 2., ph: 6., per, hidden: n - per }
 }
 
+/// 表の列の幅（今の画面の fitWidth と表の自動の組み方: 普段 → 狭い形 is-narrow → もっと狭い形 is-narrower）。
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct Widths {
+    /// 0 普段・1 狭い形・2 もっと狭い形（それでも入らなければ 2 のまま右が切れる）
+    pub stage: u8,
+    /// 字の大きさ（もっと狭い形は 11.5）と横の余白
+    pub fs: f32,
+    pub ph: f32,
+    /// 棒の欄の棒と数の間・濃淡の札の最小の幅（em）と横の余白・0 本の印の左の間と横の余白
+    pub bar_gap: f32,
+    pub heat_em: f32,
+    pub heat_pad: f32,
+    pub flag_ml: f32,
+    pub flag_pad: f32,
+    /// 行の名前の列
+    pub name: f32,
+    /// まとまりごとの列の幅（列の段の無いまとまりは 1 つ。計の欄があれば最後）
+    pub groups: Vec<Vec<f32>>,
+}
+
+/// 段ごとの決まり（dashboard.css の .db-table と .dp-flow.is-narrow・is-narrower）: 横の余白・名前の列・棒の欄・直の欄・計の欄の最小。
+struct Stage {
+    ph: f32,
+    name: f32,
+    bar: f32,
+    shift: f32,
+    sum: f32,
+    bar_gap: f32,
+    heat_em: f32,
+    heat_pad: f32,
+    flag_ml: f32,
+    flag_pad: f32,
+}
+
+/// 表 1 本の列の幅を決める（w はその表の幅。measure は字の幅〈字・大きさ・太字〉）。
+/// 普段の形は幅の決まった列（名前 110・直 68・計 90）を残し、余りを棒の欄へ。狭い形は中身の幅で、余りを列の幅の比で配る。
+pub fn widths(b: &Board, rows: &[&Row], f: &Fit, w: f32, measure: super::screen::Measure) -> Widths {
+    let stages = [
+        Stage {
+            ph: f.ph,
+            name: 110.,
+            bar: 200.,
+            shift: 68.,
+            sum: 90.,
+            bar_gap: 10.,
+            heat_em: 2.2,
+            heat_pad: 6.,
+            flag_ml: 6.,
+            flag_pad: 6.,
+        },
+        Stage { ph: 5., name: 0., bar: 96., shift: 0., sum: 0., bar_gap: 6., heat_em: 1.6, heat_pad: 4., flag_ml: 6., flag_pad: 6. },
+        Stage { ph: 3., name: 0., bar: 64., shift: 0., sum: 0., bar_gap: 6., heat_em: 1.6, heat_pad: 4., flag_ml: 3., flag_pad: 4. },
+    ];
+    let mut last = None;
+    for (si, st) in stages.iter().enumerate() {
+        let fs = if si == 2 { 11.5 } else { f.fs };
+        let hf = fs * 0.92;
+        let pad = 2. * st.ph;
+        let name = rows.iter().map(|r| measure(&r.name, fs, true)).fold(measure(&b.row_name, hf, false), f32::max) + pad;
+        let name = name.max(st.name);
+        let mut groups: Vec<Vec<f32>> = Vec::new();
+        for (gi, g) in b.heads.iter().enumerate() {
+            let title = measure(&g.title, hf, false).max(measure(&g.total, hf, true)) + pad;
+            let cells = || {
+                rows.iter().filter_map(move |r| match r.parts.get(gi) {
+                    Some(Part::Cells(c)) => Some(c),
+                    _ => None,
+                })
+            };
+            let cell_w = |c: &Cell| match c {
+                Cell::Bar { .. } => st.bar_gap + 3.6 * fs,
+                Cell::Heat { text, .. } => (measure(text, fs, false) + 2. * st.heat_pad).max(st.heat_em * fs),
+                Cell::Zero => measure("0", fs, false),
+                Cell::Na => measure("–", fs, false),
+                Cell::Plain { text } => measure(text, fs, false),
+                Cell::Sum { text, flag } => {
+                    measure(text, fs, true) + flag.as_ref().map_or(0., |fl| st.flag_ml + measure(fl, 11.5, true) + 2. * st.flag_pad)
+                }
+            };
+            let n = if g.cols.is_empty() { 1 } else { g.cols.len() + usize::from(g.sum) };
+            let mut ws: Vec<f32> = (0..n)
+                .map(|ci| {
+                    let content = cells().filter_map(|c| c.get(ci)).map(cell_w).fold(0., f32::max) + pad;
+                    if g.cols.is_empty() {
+                        let min = if g.bar { st.bar } else { 0. };
+                        content.max(title).max(min)
+                    } else if ci < g.cols.len() {
+                        content.max(measure(&g.cols[ci], hf, false) + pad).max(st.shift)
+                    } else {
+                        content.max(measure("計", hf, false) + pad).max(st.sum)
+                    }
+                })
+                .collect();
+            // 列の段のあるまとまりの題（列をまたぐ 1 つのセル）が入らなければ、足りない分を列に等しく配る
+            let short = title - ws.iter().sum::<f32>();
+            if !g.cols.is_empty() && short > 0. {
+                ws.iter_mut().for_each(|x| *x += short / n as f32);
+            }
+            groups.push(ws);
+        }
+        let borders = 2. * b.heads.len().saturating_sub(1) as f32;
+        let total = name + borders + groups.iter().flatten().sum::<f32>();
+        let mut out = Widths {
+            stage: si as u8,
+            fs,
+            ph: st.ph,
+            bar_gap: st.bar_gap,
+            heat_em: st.heat_em,
+            heat_pad: st.heat_pad,
+            flag_ml: st.flag_ml,
+            flag_pad: st.flag_pad,
+            name,
+            groups,
+        };
+        if total <= w + 1. || si == 2 {
+            let extra = w - total;
+            if extra > 0. {
+                spread(&mut out, b, extra, si == 0);
+            }
+            return out;
+        }
+        last = Some(out);
+    }
+    last.expect("段は 3 つ")
+}
+
+/// 描く行を列に分けた表ごとの行（f.per 行ずつ・k 本まで）。
+pub fn chunks<'a>(b: &'a Board, f: &Fit) -> Vec<Vec<&'a Row>> {
+    let rows: Vec<&Row> = b.rows.iter().take(f.per * f.k).collect();
+    rows.chunks(f.per.max(1)).map(<[&Row]>::to_vec).collect()
+}
+
+/// 列に分けた表ごとの列の幅（.dp-flow の格子: 表の間 10・2 本目からは左の線 2 と余白 10 が表の幅の内）。
+pub fn table_widths(b: &Board, f: &Fit, w: f32, measure: super::screen::Measure) -> Vec<Widths> {
+    let k = f.k.max(1) as f32;
+    let each = (w - (k - 1.) * 10.) / k;
+    chunks(b, f).iter().enumerate().map(|(i, rows)| widths(b, rows, f, if i > 0 { each - 12. } else { each }, measure)).collect()
+}
+
+/// 余りの幅を配る: 普段の形は棒の欄（無ければ幅の決まっていない欄）へ、狭い形は全部の列へ幅の比で。
+fn spread(out: &mut Widths, b: &Board, extra: f32, fixed: bool) {
+    let free: Vec<(usize, usize)> =
+        b.heads.iter().enumerate().filter(|(_, g)| g.cols.is_empty() && (g.bar || !fixed)).map(|(gi, _)| (gi, 0)).collect();
+    if fixed && !free.is_empty() {
+        let each = extra / free.len() as f32;
+        free.iter().for_each(|&(gi, ci)| out.groups[gi][ci] += each);
+        return;
+    }
+    let sum = out.name + out.groups.iter().flatten().sum::<f32>();
+    if sum <= 0. {
+        return;
+    }
+    let k = 1. + extra / sum;
+    out.name *= k;
+    out.groups.iter_mut().flatten().for_each(|x| *x *= k);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -481,7 +676,11 @@ mod tests {
     fn scene_board_matches_the_web() {
         let (p, d) = scene();
         let b = board(&p, &d);
-        assert_eq!(b.rows.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), ["L-1", "CR2", "CAL", "SL3"], "仕掛の計の大きい順・読めない設備は後ろ（0）");
+        assert_eq!(
+            b.rows.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(),
+            ["L-1", "CR2", "CAL", "SL3"],
+            "仕掛の計の大きい順・読めない設備は後ろ（0）"
+        );
         assert_eq!(b.heads[0].total, "計 60 ロット");
         assert_eq!(b.heads[1].title, "前日 10/2 の実績本数（現場歴）");
         assert_eq!(b.heads[1].cols, ["1直", "2直", "3直", "4直", "5直", "直の外"]);
@@ -523,5 +722,47 @@ mod tests {
         let f = fit(600., 120., 13, true, true);
         assert!(f.hidden > 0 && f.per + f.hidden == 13, "{f:?}");
         assert!((table_h(15., 14., 0, true, true) - (67.64 + 48.32)).abs() < 0.01);
+    }
+
+    /// 表の列の幅: 広ければ普段の形（決まった幅・余りは棒の欄）、狭ければ狭い形 → もっと狭い形（今の画面の fitWidth の順）。
+    #[test]
+    fn widths_narrow_in_the_web_order() {
+        let head = |bar: bool, cols: &[&str]| Head {
+            title: "前日の実績".into(),
+            total: "計 21 本".into(),
+            cols: cols.iter().map(|c| c.to_string()).collect(),
+            sum: !bar,
+            bar,
+            color: 0,
+        };
+        let row = Row {
+            name: "L-1".into(),
+            parts: vec![
+                Part::Cells(vec![Cell::Bar { frac: 1., text: "231".into() }]),
+                Part::Cells(vec![Cell::Heat { text: "3".into(), alpha: 0.4 }, Cell::Zero, Cell::Sum { text: "4".into(), flag: None }]),
+            ],
+        };
+        let b = Board {
+            row_name: "設備".into(),
+            heads: vec![head(true, &[]), head(false, &["1直", "2直"])],
+            rows: vec![row],
+            flags: vec![],
+            meta: String::new(),
+        };
+        let rows: Vec<&Row> = b.rows.iter().collect();
+        let f = Fit { k: 1, fs: 15., pv: 5., ph: 8., per: 1, hidden: 0 };
+        let m = super::super::screen::estimate;
+        let sum = |w: &Widths| w.name + w.groups.iter().flatten().sum::<f32>() + 2.;
+        // 広い: 普段の形。名前 110・直 68・計 90 のまま、余りは棒の欄
+        let wide = widths(&b, &rows, &f, 900., &m);
+        assert_eq!((wide.stage, wide.name, wide.groups[1].clone()), (0, 110., vec![68., 68., 90.]));
+        assert!((sum(&wide) - 900.).abs() < 0.01, "{wide:?}");
+        // 普段の形の最小（110 + 200 + 68×2 + 90 + 線 2 = 538）に足りない: 狭い形（中身の幅・棒は 96 以上）で、表の幅に収める
+        let narrow = widths(&b, &rows, &f, 500., &m);
+        assert_eq!((narrow.stage, narrow.ph), (1, 5.));
+        assert!((sum(&narrow) - 500.).abs() < 0.01, "{narrow:?}");
+        // もっと狭い: 字は 11.5・余白 3。入らなくても 2 のまま
+        let tiny = widths(&b, &rows, &f, 200., &m);
+        assert_eq!((tiny.stage, tiny.fs, tiny.ph), (2, 11.5, 3.));
     }
 }

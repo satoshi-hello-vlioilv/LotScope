@@ -101,7 +101,7 @@ pub fn nice_max(v: f64) -> f64 {
 
 // ---- 数字（kpi） ----
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Kpi {
     pub text: String,
     pub unit: String,
@@ -145,7 +145,7 @@ pub fn kpi(panel: &Value, d: &Value, meta: String, w: f32, h: f32) -> Kpi {
 
 // ---- 横棒（bar） ----
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct BarRow {
     pub name: String,
     pub v: f64,
@@ -153,7 +153,7 @@ pub struct BarRow {
     pub color: u32,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Bars {
     pub rows: Vec<BarRow>,
     /// 目盛りの最大（棒の長さの元）
@@ -245,7 +245,7 @@ pub fn bars(panel: &Value, d: &Value, h: f32) -> Bars {
 }
 
 /// 横棒の置き場（詰めた形）。longest は名前の字の幅の最大（11px）。
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
 pub struct BarLayout {
     /// 名前の欄の幅（棒の左の端）・右の空き・上の空き
     pub pl: f32,
@@ -261,13 +261,13 @@ pub fn bar_layout(w: f32, h: f32, n: usize, longest: f32) -> BarLayout {
     let pl = (longest + 16.).min(w * 0.4).max(44.).round();
     let (pr, pt) = (52., 4.);
     let rh = (h - 8.) / n.max(1) as f32;
-    let bh = (rh * 0.32).min(30.).max(18.).min(rh * 0.75).max(3.);
+    let bh = (rh * 0.32).clamp(18., 30.).min(rh * 0.75).max(3.);
     BarLayout { pl, pr, pt, rh, bh, iw: w - pl - pr }
 }
 
 // ---- 時の縦棒（time） ----
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Day {
     /// 横の札（M/D。間引いた日は空）
     pub tick: String,
@@ -276,7 +276,7 @@ pub struct Day {
     pub label: String,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Trend {
     pub days: Vec<Day>,
     pub max: f64,
@@ -287,7 +287,7 @@ pub struct Trend {
     pub empty: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
 pub struct TrendLayout {
     pub pl: f32,
     pub pr: f32,
@@ -345,7 +345,7 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32) -> Trend {
     let date_axis = is_time_dim(x0) && keys.first().is_some_and(|k| k.len() == 10 && k.as_bytes()[4] == b'-');
     let axis = if date_axis { day_axis(&keys) } else { keys.clone() };
     let n = axis.len();
-    let bw = (iw / n.max(1) as f32 * 0.7).min(40.).max(2.);
+    let bw = (iw / n.max(1) as f32 * 0.7).clamp(2., 40.);
     let layout = TrendLayout { pl, pr, pt, pb, iw, ih, bw };
     if n == 0 {
         return Trend { days: Vec::new(), max: 1., ticks: Vec::new(), color, layout, empty: true };
@@ -371,7 +371,15 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32) -> Trend {
         .zip(&vals)
         .enumerate()
         .map(|(i, (k, v))| {
-            let tick = if i % every == 0 { if date_axis { fmt::md(k) } else { label(d, 0, k) } } else { String::new() };
+            let tick = if i % every == 0 {
+                if date_axis {
+                    fmt::md(k)
+                } else {
+                    label(d, 0, k)
+                }
+            } else {
+                String::new()
+            };
             let mut lab = String::new();
             if strong && *v != 0. && i % thin == 0 {
                 let t = fmt::short(*v);
@@ -413,7 +421,13 @@ mod tests {
         let got: Vec<(&str, &str, u32)> = b.rows.iter().map(|r| (r.name.as_str(), r.text.as_str(), r.color)).collect();
         assert_eq!(
             got,
-            [("生産", "654", 0x7658ae), ("保留", "216", 0x8a5f18), ("再処理", "111", 0x5c8a2a), ("検査待ち", "111", 0x8e4f76), ("出荷待ち", "108", 0x5a6f77)]
+            [
+                ("生産", "654", 0x7658ae),
+                ("保留", "216", 0x8a5f18),
+                ("再処理", "111", 0x5c8a2a),
+                ("検査待ち", "111", 0x8e4f76),
+                ("出荷待ち", "108", 0x5a6f77)
+            ]
         );
         assert_eq!((b.max, b.strong, b.note.as_str()), (800., true, ""));
         // 入りきらない（H 80 → 3 行）: 大きい順の頭から・下の知らせ
