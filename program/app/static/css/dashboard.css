@@ -957,7 +957,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .lg-hint,.lg-dense{color:var(--muted)}
 .lg-find{flex:0 0 auto;width:118px;height:24px;box-sizing:border-box;padding:0 6px;border:1px solid var(--line);border-radius:4px;font:inherit;color:var(--ink);background:var(--surface)}
 .lg-find:focus{outline:none;border-color:var(--edit-focus);box-shadow:0 0 0 3px var(--focus-ring)}
-.lg-find.is-short{width:80px}
+.lg-find.is-short{width:auto;min-width:80px;max-width:118px;padding:0 4px;field-sizing:content}
 .lg-find.is-miss{border-color:var(--danger);background:var(--danger-bg)}
 .lg-pick.is-set{--lc:var(--lg-gray)}
 .is-short .lg-sx{display:none}

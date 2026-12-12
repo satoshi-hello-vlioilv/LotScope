@@ -22,7 +22,8 @@
 //     探して何十本も当たったとき（狭いパネルと全幅のパネル。版 3.154.1）: a. 札の中身（× も）が札の枠の内（縁と内の余白の内側）に収まる・
 //     b. 出す札は今の 1 本を含む続いた並びで、入るだけ出す（両隣の 1 本を出すと溢れる）。隠した札は印（＋n の数 ＝ 隠した本数・‹ i／n ›）・
 //     c. 工程表の頭の送る口 ‹ › は 24×24px 以上・コントラスト 4.5 以上・d. 描いた数の口の添え字（〜順に）は、札を 1 本まで間引き、探す欄を詰めても
-//     入らないときだけ畳む・e. 下の段の ＋n を押すと隠した札のロットの一覧がパネルの中に開き、押すとその 1 本に絞る
+//     入らないときだけ畳む・e. 下の段の ＋n を押すと隠した札のロットの一覧がパネルの中に開き、押すとその 1 本に絞る・
+//     f. 段の入力欄（探す欄）に打った字が欄の内に収まる（詰めた欄で字の終わりが切れた）
 // 全部合えば終了コード 0
 import { launch, sleep, waitDash } from "./ui-harness.mjs";
 
@@ -147,7 +148,8 @@ const pickMs = (p, id, key) => p.$eval(P(id), (panel, k) => new Promise((done) =
    a. 札の中身（× も）が札の枠の内（縁と内の余白の内側）に収まる（狭いパネルで × が枠に詰まった）
    b. 出す札は今の 1 本（is-on）を含む続いた並びで、隠した札があれば印（＋n の数 ＝ 隠した本数・‹ i／n ›）を出す。
       並びの両隣の隠した札を 1 本出すと段が溢れる（＝入るだけ出している。全幅で 1 本と ＋23 に畳んで空きを残した）
-   c. 送る口 ‹ › は 24×24px 以上で、字と地のコントラスト 4.5 以上（小さく薄かった） */
+   c. 送る口 ‹ › は 24×24px 以上で、字と地のコントラスト 4.5 以上（小さく薄かった）
+   f. 段の入力欄（探す欄）に打った字が欄の内に収まる（詰めた欄で字の終わりが切れた） */
 async function foldCheck(p, label) {
   const r = await p.evaluate((ids) => {
     const vis = (e) => !!e && !e.closest("[hidden]") && e.getBoundingClientRect().width > 0;
@@ -194,6 +196,9 @@ async function foldCheck(p, label) {
           sh.classList.add("is-short"); mems.forEach((x, i) => { x.hidden = was[i]; });
         }
       }
+      // f. 段の入力欄（探す欄）に打った字が欄の内に収まる（詰めた欄で字の終わりが切れた。作った後の採点 2026-12-lotfold の 3 回目）
+      o.typed = [...g.row.querySelectorAll("input")].filter(vis).map((x) => ({ v: x.value, sw: x.scrollWidth, cw: x.clientWidth }));
+      o.typedOk = o.typed.every((x) => x.sw <= x.cw);
       out[g.name] = o;
     }
     return out;
@@ -201,6 +206,7 @@ async function foldCheck(p, label) {
   for (const [name, o] of Object.entries(r)) {
     check(`${label} 10a. ${name}の札の中身（× も）が札の枠の内に収まる`, o.box && o.fit, o);
     check(`${label} 10b. ${name}の札は今の 1 本を含む続いた並びで入るだけ出し（${o.n}）、隠した札は印（数 ＝ 隠した本数）で見せる`, o.box && o.on && o.run && o.mark && o.full, o);
+    if (o.typed && o.typed.length) check(`${label} 10f. ${name}の入力欄に打った字（${o.typed.map((x) => x.v).join("・")}）が欄の内に収まる`, o.typedOk, o.typed);
     if ("word" in o) check(`${label} 10d. ${name}の描いた数の口の添え字（〜順に）は、札を 1 本まで間引き探す欄を詰めても入らないときだけ畳む（${o.n}）`, o.word, o);
     if (o.go || name === "工程表の頭") check(`${label} 10c. ${name}の送る口 ‹ › は 24×24px 以上・コントラスト 4.5 以上`, !o.go || o.goOk, o.go);
   }
