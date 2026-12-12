@@ -1124,10 +1124,15 @@ export const STATES = [
   ["dash-lotflow-rest-find", async (p) => { await p.keyboard.press("Escape"); await sleep(200); await lotFind(p, "K26-12"); }, "[data-next], [data-db-editmode]"],
   // 同じ選びを全幅のパネル（LOT_LAYOUT）で（札を入るだけ出す。空きを残して ＋n に畳まない）
   ["dash-lotflow-find", async (p) => { await p.evaluate((l) => Dashboard._setLayout(l), LOT_LAYOUT); await sleep(500); await waitDash(p); await sleep(600); await p.mouse.move(4, 4); await sleep(200); }, "[data-next], [data-db-editmode]"],
+  // 下の段の ＋n（畳んだ札）を押して、畳んだロットの一覧を開いた所（版 3.154.1。押すとその 1 本に絞る。＋n が無い場面ではそのまま撮る）
+  ["dash-lotflow-find-more", async (p) => {
+    const m = await p.$('#dashGrid .db-p[data-id="lot"] .og-foot .lg-more:not([hidden])');
+    if (m) { await m.click(); await sleep(400); }
+  }, "[data-next], [data-db-editmode]"],
   // 縦の軸を設備グループの組「工程別」にした所（版 3.154.0。レビューの指摘 11。場面の焼鈍 ＝ ANF・CAL）。次の組む所はこのパネルを開く（縦の軸の選び）
   ["dash-lotflow-proc", async (p) => {
     await p.mouse.move(4, 4);     // 前の状態で押した所に指を残さない（描き直した図のロットが触れた形で浮く）
-    await p.keyboard.press("Escape"); await sleep(200);     // 前の状態で探して選んだロットを外す
+    for (const _ of [0, 1]) { await p.keyboard.press("Escape"); await sleep(200); }     // 前の状態で開いた一覧を閉じ、探して選んだロットを外す
     await p.evaluate((l) => Dashboard._setLayout(l), { rows: 8, panels: [{ ...LOT_LAYOUT.panels[0], ops: { ...LOT_LAYOUT.panels[0].ops, lane: "egroup", laneSet: "工程別" } }, LOT_LAYOUT.panels[1]] });
     await sleep(500); await waitDash(p); await sleep(600);
   }, "[data-next], [data-db-editmode]"],
