@@ -191,6 +191,21 @@ try {
       }, [P("lot"), P("lotst")]);
       check(`${tag} 10. まとめた棒を押して何本も選んだ後、下の段の札の × と、工程表の頭の表に出しているロットの札が切れない`, !!bat && Object.values(fb).every(Boolean), fb);
       await p.keyboard.press("Escape"); await sleep(200);
+      // 探して何十本も当たったとき: 畳んだ札は印（下の段は ＋n、工程表の頭は ‹ i/n ›）で見せ、頭の › で組を保ったまま表のロットを替えられる
+      await p.fill(`${P("lot")} .lg-find`, "K26-12"); await p.press(`${P("lot")} .lg-find`, "Enter"); await sleep(600);
+      const many = () => p.evaluate((ids) => {
+        const box = document.querySelector(ids[0]), th = document.querySelector(`${ids[1]} .lg-thead`), vis = (e) => !!e && !e.closest("[hidden]") && e.getBoundingClientRect().width > 0;
+        const mems = [...box.querySelectorAll(".og-foot .lg-mem")], tabs = th ? [...th.querySelectorAll(".lg-tset > .lg-ttab")] : [];
+        return { n: Dashboard._state ? (document.querySelector(`${ids[0]} .og-foot .lg-pick b`)?.textContent || "") : "", folded: mems.some((x) => !vis(x)), more: vis(box.querySelector(".og-foot .lg-more")),
+          tfolded: tabs.some((x) => !vis(x)), step: vis(th && th.querySelector(".lg-tstep")), lot: th?.querySelector(".lg-tname b")?.textContent || "" };
+      }, [P("lot"), P("lotst")]);
+      const m1 = await many();
+      const nxt = await p.$(`${P("lotst")} .lg-tstep .lg-tgo:last-child`);
+      if (nxt && m1.step) { await nxt.click(); await sleep(500); }
+      const m2 = await many();
+      check(`${tag} 10. 探して何本も当たったとき、畳んだ札は印で見せ（下の段 ＋n・頭 ‹ i/n ›）、頭の › で組を保ったまま表のロットが替わる`,
+        (!m1.folded || m1.more) && (!m1.tfolded || (m1.step && m2.lot !== m1.lot && m2.n === m1.n)) && (m1.folded || m1.tfolded), [m1, m2]);
+      await p.keyboard.press("Escape"); await sleep(200); await p.keyboard.press("Escape"); await sleep(200);
       // 描いていないロットの一覧の字（LT も）は 11px 以上
       const sh = await p.$(`${P("lot")} [data-lg-shown]`);
       if (sh) { await sh.click(); await sleep(400); }

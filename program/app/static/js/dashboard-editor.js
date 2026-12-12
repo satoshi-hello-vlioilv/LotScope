@@ -878,7 +878,8 @@
       組を選ぶと、同じグループ（工程）の設備を 1 つのレーンにまとめ、棒の中に設備名を出す。組が無ければ、作る所を一言で示す */
   function lotLaneRow(o) {
     const sets = (host.egroupSets ? host.egroupSets() : []).map((x) => x.name).filter(Boolean), cur = o.lane === "egroup" ? o.laneSet || "" : "";
-    const opts = `<option value="">設備ごと</option>${sets.concat(cur && !sets.includes(cur) ? [cur] : []).map((n) => `<option value="${esc(n)}"${n === cur ? " selected" : ""}>設備グループ「${esc(n)}」ごと</option>`).join("")}`;
+    const opt = (n) => `<option value="${esc(n)}"${n === cur ? " selected" : ""}>設備グループ「${esc(n)}」ごと</option>`;
+    const opts = `<option value="">設備ごと</option>${sets.concat(cur && !sets.includes(cur) ? [cur] : []).map(opt).join("")}`;
     const tip = "縦のレーン: 設備ごとか、設備グループの組（工程別など）のグループごと。グループにまとめると、同じ工程の設備を 1 つのレーンにし、棒の中に設備名を出します";
     return deRow("縦の軸", `<select data-de-olane aria-label="縦の軸（レーン）">${opts}</select>`, { tip, hint: sets.length ? "" : "設備グループはマスタ管理で作れます" });
   }
