@@ -1105,7 +1105,7 @@ export const STATES = [
   }, "[data-next], [data-db-editmode]"],
   // 描いていないロットの一覧（版 3.154.0。レビューの指摘 7）: 上のパネルを半分の幅にし（入り切らないロットが出る）、「n／全部 ロット」を押して開いた所
   ["dash-lotflow-rest", async (p) => {
-    await p.evaluate((l) => Dashboard._setLayout(l), { rows: 8, panels: [{ ...LOT_LAYOUT.panels[0], w: 6 }, { ...LOT_LAYOUT.panels[1], x: 6, y: 0, w: 6, h: 5 }] });
+    await p.evaluate((l) => Dashboard._setLayout(l), { rows: 8, panels: [{ ...LOT_LAYOUT.panels[0], w: 5, h: 3 }, { ...LOT_LAYOUT.panels[1], x: 5, y: 0, w: 7, h: 5 }] });
     await sleep(500); await waitDash(p); await sleep(600);
     if (await p.$("[data-lg-unzoom]")) { await p.click("[data-lg-unzoom]"); await sleep(400); }     // 前の状態の拡大を戻す
     if (await p.$('#dashGrid .db-p[data-id="lot"] [data-lg-shown]')) { await p.click('#dashGrid .db-p[data-id="lot"] [data-lg-shown]'); await sleep(500); }

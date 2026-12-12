@@ -211,7 +211,7 @@
 
   // 案を撮る間だけの口（採点 2026-12-lotux。決めたら外す）
   const LGV = () => window.__lgVariant || {};
-  const PALS = { cats: CATS, two: ["#1d5f8f", "#9a5a0f"], four: ["#1d5f8f", "#9a5a0f", "#5b4d9a", "#3f6e3c"], tone: ["#1f5a66", "#5f8f96"] };
+  const PALS = { cats: CATS, two: ["#1d5f8f", "#9a5a0f"], three: ["#2a6ea8", "#9a5a0f", "#253041"], four: ["#1d5f8f", "#9a5a0f", "#5b4d9a", "#3f6e3c"], tone: ["#1f5a66", "#5f8f96"] };
   /** 白い字が読めない（4.5 未満）地の色なら、字を墨にする印 */
   const darkText = (c) => (/^#[0-9a-f]{6}$/i.test(c) && 1.05 / (lum(c) + 0.05) < 4.5 ? " is-dark" : "");
   // 拡大した横の範囲（パネルの id → [始め, 終わり]。時刻の軸は時刻・経過時間の軸は経過のミリ秒。この画面のあいだだけ。版 3.154.0。レビューの指摘 7）
@@ -261,7 +261,7 @@
     const span0 = Math.max(3600000, x1 - x0); x1 += span0 * 0.02; if (!elapsed) x0 -= span0 * 0.02;
     const full = [x0, x1], z0 = lgZoom.get(p.id), z = z0 && z0[2] === elapsed && z0[3] === zsig(p) ? z0 : null;
     if (z) [x0, x1] = z;
-    const heads = keys.length > 1 && !elapsed, OV = LGV().zoom === "overview" ? 8 : 0, AX = 32 + OV + (heads ? 26 : 0);
+    const heads = keys.length > 1 && !elapsed, OV = /overview/.test(LGV().zoom || "") && z ? 8 : 0, AX = 32 + OV + (heads ? 26 : 0);
     // 左の幅: レーンの名前（案 label2 では、工程のレーンの下の設備名も）が入る幅
     const sub = (i) => (/label2/.test(LGV().proc || "") && members(i).length > 1 ? textW(members(i).map(eqName).join("・"), 11) : 0);
     const LW = Math.max(56, Math.min(W * 0.16, Math.max(...lanes.map((i) => Math.max(textW(laneName(i), 12.5, 700), sub(i)))) + 24)), RW = W >= 620 ? 128 : 0;
@@ -405,9 +405,13 @@
         if (b > a) g.push(`<rect class="lg-hspan" x="${a}" y="${S.AX - 3}" width="${b - a}" height="2.5" rx="1.2" style="fill:${S.byKey ? S.gColor.get(k) : "var(--lg-gray)"}"/>`);
       });
     }
-    [...first].sort((u, v) => u[1] - v[1]).forEach(([k, x]) => {
+    // 拡大して範囲の外から続く鋳造は左の端に、右の端で入らない字は右の端にそろえて全部の字で（前は後ろの区切り「-120」だけが残り、切れた字に見えた）
+    const before = [...first].filter((f) => f[1] < S.LW).sort((u, v) => v[1] - u[1])[0];   // 範囲の左から続く鋳造（いちばん後に入った 1 つ）
+    [...first].sort((u, v) => u[1] - v[1]).forEach(([k, x0]) => {
+      if (x0 > S.XR || (x0 < S.LW && k !== before?.[0])) return;
       for (const word of [k, short(k)]) {
-        const w = textW(word, 11, 700), row = [0, 1].find((r) => x >= right[r] + 6 && x + w <= S.XR);
+        const w = textW(word, 11, 700), x = Math.min(Math.max(x0, S.LW), S.XR - w);
+        const row = x >= x0 - 48 || x0 < S.LW ? [0, 1].find((r) => x >= right[r] + 6) : null;
         if (row == null) continue;
         const fill = S.byKey ? ` style="fill:${S.gColor.get(k)}"` : "";
         g.push(`<text class="lg-head" x="${x}" y="${S.AX - 16 + row * 12}"${fill} data-lg-tip="head" data-lg-head="${esc(k)}">${esc(word)}</text>`);
@@ -452,7 +456,7 @@
     },
     avghead: () => ["工程ごとの平均", "1 工程の作業の時間と、その工程の前の待ち（前の工程の作業終了〜作業開始）"],
     plot: (S) => [S.zoomed ? `拡大中: ${zoomText(S)}` : "時刻の目盛り", "なぞると、その範囲に拡大します", "ホイールで拡大・縮小、ダブルクリックで元の範囲"],
-    head: (S, L, l, el) => [`${S.keys[0]} ${el.dataset.lgHead}`, "この値のロットの最初の作業開始の位置"],
+    head: (S, L, l, el) => [`${S.keys[0]} ${el.dataset.lgHead}`, "字の位置は、この値の最初のロットの作業開始", "触れている間、この値のロットを全部浮かせます"],
   };
   /** 拡大した範囲の字（時刻の軸は日時・経過時間の軸は時間） */
   const zoomText = (S) => {
@@ -521,7 +525,8 @@
       if (u.n > 1 && bh >= 9 && b - a > nw + 8) out.push(`<text class="lg-n${dk}" x="${b - 4}" y="${cy + 3.8}" text-anchor="end">×${u.n}</text>`);
       else if (u.n > 1 && L.th >= 7 && Math.min(u.next, S.XR) - b > nw + 6) out.push(`<text class="lg-n is-out" x="${b + 3}" y="${cy + 3.8}">×${u.n}</text>`);
       // 細い棒で右も空いていなければ、棒の右の端に縁取りの字で重ねる（何ロット入った作業かを狭い大きさでも落とさない）
-      else if (u.n > 1 && b - a > nw + 4) out.push(`<text class="lg-n is-out is-halo" x="${b - 2}" y="${cy + 3.8}" text-anchor="end">×${u.n}</text>`);
+      // （拡大して右の端で切った棒は、段が詰まっていれば出さない: 右の端に ×n が縦に積み重なる。数は説明の札に）
+      else if (u.n > 1 && b - a > nw + 4 && (b0 <= S.XR || L.th >= 11)) out.push(`<text class="lg-n is-out is-halo" x="${b - 2}" y="${cy + 3.8}" text-anchor="end">×${u.n}</text>`);
     });
     // 字: 最初の棒の左（前の棒との間に入るとき）。キーの最後の列（ロット番号など）か、見出しの列
     const word = S.labelOf(l), [fa, , fy] = pos[0], ww = textW(word, 11, 700) + 6;
@@ -587,7 +592,7 @@
       + `${anyRun ? '<span title="作業終了がまだ無い工程（いままで）"><i class="og-k-run"></i>作業中</span>' : ""}`
       + `${anyOpen ? '<span title="作業終了の記録が無い工程（区間が分からないので、作業開始に印だけ）"><i class="lg-k-open"></i>終了の記録なし</span>' : ""}`
       + `${L.dense ? '<span class="lg-dense" title="段が入り切らないので、同じ段に重ねています（パネルを高くすると分かれます）">重ねて表示</span>' : ""}</span>`
-      + `${S.zoomed && LGV().zoom === "foot" ? `<button type="button" class="lg-zoom is-foot" data-lg-unzoom title="元の範囲に戻す（ダブルクリックでも）">拡大中 ${esc(zoomText(S))}<b>⟲</b></button>` : ""}`
+      + `${S.zoomed && LGV().zoom === "foot" ? `<button type="button" class="lg-zoom is-foot" data-lg-unzoom title="元の範囲に戻す（ダブルクリックでも）">拡大中 ${esc(zoomText(S))}<b>⟲ 元の範囲</b></button>` : ""}`
       + `${lgShown(S, L)}</div>`;
   }
 
@@ -660,13 +665,22 @@
     gs.forEach((g) => g.setAttribute("tabindex", g.dataset.lgLot === want ? "0" : "-1"));
   }
   /** 触れたロット（親で受ける 1 つの仕組み。版 3.154.0。レビューの指摘 8: 前は CSS の :has(.lg-lot:hover) で、触れるたびに図全体の形を見直していた） */
-  function lgHot(box, g) {
-    const svg = box.querySelector(".lg-svg");
-    if (!svg || svg._hot === g) return;
-    if (svg._hot) svg._hot.classList.remove("is-hot");
-    svg._hot = g || null;
-    if (g) g.classList.add("is-hot");
-    svg.classList.toggle("has-hot", !!g);
+  function lgHot(box, gs) {
+    const svg = box.querySelector(".lg-svg"), list = gs ? [].concat(gs) : [], sig = list.map((g) => g.dataset.lgLot).join("\n");
+    if (!svg || (svg._hotSig || "") === sig) return;
+    (svg._hot || []).forEach((g) => g.classList.remove("is-hot"));
+    svg._hot = list; svg._hotSig = sig;
+    list.forEach((g) => g.classList.add("is-hot"));
+    svg.classList.toggle("has-hot", list.length > 0);
+  }
+  /** 触れた所で浮かせるロット: ロットの印ならその 1 本、鋳造の字（最初のキーの値）ならその値の全ロット（どの棒がその鋳造かを色に頼らず見せる） */
+  function lgHotOf(box, el) {
+    const g = el.closest(".lg-lot");
+    if (g) return g;
+    const hd = el.closest("[data-lg-head]"), S = box._lgS, L = box._lgL;
+    if (!hd || !S || !L) return null;
+    const keys = new Set(L.lots.filter((l) => String(S.head(l)) === hd.dataset.lgHead).map((l) => l.key));
+    return [...box.querySelectorAll(".lg-lot")].filter((x) => keys.has(x.dataset.lgLot));
   }
   /** なぞる・ホイールで決めた横の範囲（パネルの今の尺の px で a〜b）にする。範囲は 30 分より狭くしない・元の範囲より広げない */
   function lgZoomTo(box, a, b) {
@@ -727,13 +741,20 @@
       if (to) { to.focus(); const r = to.querySelector(".lg-bead, .lg-open")?.getBoundingClientRect(); const tip = tipOf(box, to); if (r && tip) tipShow(tip, r.right, r.top); }
     });
     // 触れる: 触れたロットを浮かせ、説明の札を出す（説明は 1 つ。中身と置き場を替える）
-    box.addEventListener("pointerover", (ev) => {
-      if (drag) return;
-      lgHot(box, ev.target.closest(".lg-lot"));
-      const tip = tipOf(box, ev.target);
+    // 押した後は、指が動くまで説明を出さない（押して描き直した図の、指の下に来た目盛りの説明が図を覆わない。採点 2026-12-lotux）
+    let still = null;
+    const moved = (ev) => !still || Math.hypot(ev.clientX - still[0], ev.clientY - still[1]) >= 4;
+    const hover = (ev) => {
+      lgHot(box, lgHotOf(box, ev.target));
+      const tip = moved(ev) && tipOf(box, ev.target);
       if (tip) tipShow(tip, ev.clientX, ev.clientY); else tipHide();
+    };
+    box.addEventListener("pointerdown", (ev) => { still = [ev.clientX, ev.clientY]; tipHide(); }, true);
+    box.addEventListener("pointerover", (ev) => { if (!drag) hover(ev); });
+    box.addEventListener("pointermove", (ev) => {
+      if (drag) return;
+      if (still && moved(ev)) { still = null; hover(ev); } else tipMove(ev.clientX, ev.clientY);
     });
-    box.addEventListener("pointermove", (ev) => { if (!drag) tipMove(ev.clientX, ev.clientY); });
     box.addEventListener("pointerleave", () => { lgHot(box, null); tipHide(); });
     box.addEventListener("focusout", () => tipHide());
     // 拡大: 目盛りの帯（図の上の端〜レーンの上）をなぞる・ホイール・ダブルクリックで戻す
@@ -1032,10 +1053,10 @@
     const share = d.busyShare == null ? "" : `・工程 ${Math.round(d.busyShare * 100)}%`;
     return `<span class="og-badge" title="${esc(tip)}">ロット<b>${(d.count || 0).toLocaleString("ja-JP")}</b><small>平均 LT ${ltText(d.avgLead)}${share}</small></span>`
       + nBadge(d.noEnd, {}, `作業終了の記録が無い工程のあるロット ${d.noEnd} 本（${Object.entries(d.why || {}).map(([k, n]) => `${k} ${n}`).join("・")}）。`
-        + "その工程は棒にできず、リードタイムも出せないことがあります", `終了の記録なし ${d.noEnd} ロット`)
-      + nBadge(d.split, { data: "lg-split" }, `${splitTip(d)}。該当 ${d.split} ロット`, `⚠同じキーの別ロット ${d.split}`)
+        + "その工程は棒にできず、リードタイムも出せないことがあります", `<span><span class="og-sx">終了の記録なし </span>${d.noEnd}<span class="og-sx"> ロット</span></span>`)
+      + nBadge(d.split, { data: "lg-split" }, `${splitTip(d)}。該当 ${d.split} ロット`, `<span>⚠<span class="og-sx">同じキーの別ロット</span> ${d.split}</span>`)
       + nBadge(d.noKey, { cls: "is-plain", data: "lg-nokey" }, `キーの列（${(d.keys || []).join("・")}）のどれかが空の作業 ${num(d.noKey)} 件は、ロットを見分けられないので数えず、描いていません`,
-        `キーが空 ${num(d.noKey)} 作業`);
+        `<span><span class="og-sx">キーが</span>空 ${num(d.noKey)}<span class="og-sx"> 作業</span></span>`);
   }
 
   window.DashOps = { gantt, abc, lotgantt, badge, RANK, rankStyle, rankName };
