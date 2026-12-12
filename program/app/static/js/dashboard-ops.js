@@ -590,18 +590,33 @@
     return `<button type="button" class="lg-shown" title="${tip}" aria-haspopup="true" aria-expanded="false" data-lg-shown="${n}/${all}">`
       + `<span class="lg-sx">${order}に </span>${n}／${all} ロット<span class="lg-dd" aria-hidden="true">▾</span></button>`;
   }
-  /** 描いていないロットの一覧（「n／全部 ロット」を押すと下の段の上に出す。押すとそのロットを選んで描く） */
-  function lgRest(box, btn) {
-    const old = box.querySelector(".lg-rest");
-    if (old) { old.remove(); btn.setAttribute("aria-expanded", "false"); return; }
-    const S = box._lgS, L = box._lgL, d = S.d, rest = (d.lots || []).filter((l) => !L.index.has(l.key));
+  /** ロットの一覧の窓（押すとそのロットを選ぶ）を、開いた口（btn）の上に出す。同じ口でもう一度押すと閉じ、別の口なら替える。
+      描いていないロット（「n／全部 ロット」）と、下の段で畳んだ札（＋n。版 3.154.1）の 2 つが使う */
+  function lgList(box, btn, name, head, lots) {
+    const old = box.querySelector(".lg-rest"), S = box._lgS, wrap = box.querySelector(".lg-wrap");
+    old?.remove();
+    box.querySelectorAll('[aria-haspopup][aria-expanded="true"]').forEach((x) => x.setAttribute("aria-expanded", "false"));
+    if ((old && old._by === btn) || !S || !wrap) return;
     const el = document.createElement("div");
-    el.className = "lg-rest"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "描いていないロット");
-    el.innerHTML = `<p class="lg-rest-h">描いていないロット ${rest.length}（押すと選んで描く）</p><div class="lg-rest-l">${rest.map((l) => `<button type="button" data-lg-one="${esc(l.key)}"`
+    el.className = "lg-rest"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", name); el._by = btn;
+    el.innerHTML = `<p class="lg-rest-h">${esc(head)}</p><div class="lg-rest-l">${lots.map((l) => `<button type="button" data-lg-one="${esc(l.key)}"`
       + ` style="--lc:${S.lotColor(l)}"><i></i><b>${esc(lotName(l))}</b><small>${esc(l.state === "open" ? "LT –" : `LT ${ltText(l.lead)}`)}</small></button>`).join("")}</div>`;
-    box.querySelector(".lg-wrap").append(el);
+    wrap.append(el);
+    // 開いた口の左に合わせ、パネルの内に収める（右の端の口は右に寄る）
+    const w = wrap.getBoundingClientRect(), b = btn.getBoundingClientRect();
+    el.style.left = `${Math.max(6, Math.min(b.left - w.left, w.width - el.offsetWidth - 6))}px`;
     btn.setAttribute("aria-expanded", "true");
     el.querySelector("button")?.focus();
+  }
+  /** 描いていないロットの一覧（「n／全部 ロット」を押す。押すとそのロットを選んで描く） */
+  function lgRest(box, btn) {
+    const L = box._lgL, rest = ((box._lgS || {}).d?.lots || []).filter((l) => L && !L.index.has(l.key));
+    lgList(box, btn, "描いていないロット", `描いていないロット ${rest.length}（押すと選んで描く）`, rest);
+  }
+  /** 下の段で畳んだ札のロットの一覧（＋n を押す。押すとその 1 本に絞る。札と同じ働き） */
+  function lgHid(box, btn) {
+    const lots = box._lg?.lots || [], keys = [...btn.closest(".lg-pick").querySelectorAll(".lg-mem[hidden]")].map((x) => x.dataset.lgOne);
+    lgList(box, btn, "ほかのロット", `ほかの ${keys.length} ロット（押すとこの 1 本に絞る）`, keys.map((k) => lots.find((l) => l.key === k)).filter(Boolean));
   }
 
   const UNPICK = '<button type="button" data-lg-unpick aria-label="選んだロットを外す（Esc）" title="選んだロットを外す（Esc）">×</button>';
@@ -623,7 +638,8 @@
     const set = lotPick.keys.map((k) => lots.find((l) => l.key === k)).filter(Boolean), names = setNames(S, set);
     const mem = set.map((l) => `<button type="button" class="lg-mem${l.key === lotPick.focus ? " is-on" : ""}"`
       + ` data-lg-one="${esc(l.key)}" title="${esc(`${lotWho(S.keys, l)}（押すとこの 1 本に絞る）`)}">${esc(names.get(l.key))}</button>`);
-    const more = '<span class="lg-more" data-lg-n hidden></span>';     // 畳んだ本数（thinOut が書く）
+    // 畳んだ札の口（＋n。thinOut が本数を書く。押すと畳んだロットの一覧）
+    const more = '<button type="button" class="lg-more" data-lg-hid aria-haspopup="true" aria-expanded="false" hidden><span data-lg-n></span><span class="lg-dd" aria-hidden="true">▾</span></button>';
     return `<span class="lg-pick is-set" title="${esc(setWord())}"><b>${setWordHtml()}</b>${mem.join("")}${more}${UNPICK}</span>`;
   }
 
@@ -734,8 +750,9 @@
       const n = xs.length - (b - a + 1);
       row.classList.toggle("is-folded", n > 0);     // 畳んだ段（送る口の組を出すときだけ段を高くする: .lg-thead.is-folded）
       row.querySelectorAll(".lg-more").forEach((m) => {
+        const c = m.querySelector("[data-lg-n]");
         m.hidden = !n;
-        if (m.hasAttribute("data-lg-n")) { m.textContent = `＋${n}`; m.title = `ほか ${n} ロット（工程表の頭の ‹ › で送れる）`; }
+        if (c) { c.textContent = `＋${n}`; m.title = `ほか ${n} ロット（押すと一覧）`; }
       });
     };
     xs.forEach((x, i) => { x.hidden = i !== on; });
@@ -748,14 +765,15 @@
       else shut[k] = k ? b === xs.length - 1 : a === 0;
     }
   };
-  /** 下の段が横に入らないときは、使い方の一言 → 印の凡例 → 列の色の凡例 → 札の添え字 → 何本もの札（入るだけ）→ 描いた数の口の添え字の順に畳む
-      （探す欄・選んだロット・描いた数は残す）。描いた数の口の添え字（「始まった順に」）は、どの順の前から描いたかなので、札を 1 本まで間引いても
-      入らないときだけ畳み、空いた幅に札を入れ直す（作った後の採点 2026-12-lotfold: 札より先に畳んでいた）。選んだロットの札は縮めると LT から
-      切れる（.lg-plt）ので、札の LT が切れている間も凡例から外す（作った後の採点: 1280 で札が色の四角だけになった） */
+  /** 下の段が横に入らないときは、使い方の一言 → 印の凡例 → 列の色の凡例 → 札の添え字 → 何本もの札（入るだけ）→ 探す欄を詰める →
+      描いた数の口の添え字の順に畳む（探す欄・選んだロット・描いた数は残す）。描いた数の口の添え字（「始まった順に」）は、どの順の前から描いたか
+      なので、札を 1 本まで間引き、探す欄を詰めても入らないときだけ畳む。詰めた・畳んだ後は、空いた幅に札を入れ直す（作った後の採点 2026-12-lotfold:
+      札より先に畳んでいた）。選んだロットの札は縮めると LT から切れる（.lg-plt）ので、札の LT が切れている間も凡例から外す
+      （作った後の採点: 1280 で札が色の四角だけになった） */
   const lgFootFit = (box) => {
-    const mems = thinOut(".lg-pick .lg-mem");
+    const mems = thinOut(".lg-pick .lg-mem"), refill = (f) => (row, bad) => { f(row); mems(row, bad); };
     foldRow(box.querySelector(".og-foot"), ".lg-pick, .lg-plt", [...[".lg-hint", ".og-key", ".og-leg"].map(hideAll),
-      shorten(".lg-pick"), mems, (row, bad) => { shorten(".lg-shown")(row); mems(row, bad); }]);
+      shorten(".lg-pick"), mems, refill(shorten(".lg-find")), refill(shorten(".lg-shown"))]);
   };
   /** 下の段の下の端と、パネルの箱の下の端の差（px。正ならはみ出し） */
   const lgOver = (box) => { const ft = box.querySelector(".og-foot"); return ft ? ft.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom : 0; };
@@ -805,6 +823,7 @@
       if (dragged) { dragged = false; return; }        // なぞって拡大した後の click は選びにしない
       const t = ev.target, d = box._lg, at = t.closest("[data-lg-at], [data-lg-batch]"), one = t.closest("[data-lg-one]"), g1 = t.closest("[data-lg-lot]");
       if (t.closest("[data-lg-shown]")) return lgRest(box, t.closest("[data-lg-shown]"));
+      if (t.closest("[data-lg-hid]")) return lgHid(box, t.closest("[data-lg-hid]"));
       if (t.closest("[data-lg-unzoom]")) { lgZoom.delete(box._lgS.p.id); return box.querySelector(".lg-wrap").dispatchEvent(new CustomEvent("dash:repaint", { bubbles: true })); }
       if (t.closest("[data-lg-unpick]")) return setPick([]);
       if (one) return setPick([one.dataset.lgOne]);

@@ -21,7 +21,8 @@
 //     同じ所の字は 1 つと数える）。狭いパネルでロットを選んだ後、下の段の札の名と × が切れず、描いた数の口がパネルの中。右の工程表の頭の行が入る（3 つの大きさとも）
 //     探して何十本も当たったとき（狭いパネルと全幅のパネル。版 3.154.1）: a. 札の中身（× も）が札の枠の内（縁と内の余白の内側）に収まる・
 //     b. 出す札は今の 1 本を含む続いた並びで、入るだけ出す（両隣の 1 本を出すと溢れる）。隠した札は印（＋n の数 ＝ 隠した本数・‹ i／n ›）・
-//     c. 工程表の頭の送る口 ‹ › は 24×24px 以上・コントラスト 4.5 以上・d. 描いた数の口の添え字（〜順に）は、札を 1 本まで間引いても入らないときだけ畳む
+//     c. 工程表の頭の送る口 ‹ › は 24×24px 以上・コントラスト 4.5 以上・d. 描いた数の口の添え字（〜順に）は、札を 1 本まで間引き、探す欄を詰めても
+//     入らないときだけ畳む・e. 下の段の ＋n を押すと隠した札のロットの一覧がパネルの中に開き、押すとその 1 本に絞る
 // 全部合えば終了コード 0
 import { launch, sleep, waitDash } from "./ui-harness.mjs";
 
@@ -186,10 +187,10 @@ async function foldCheck(p, label) {
       const sh = g.row.querySelector(".lg-shown");
       if (g.mem === ".lg-mem" && sh) {
         if (!sh.classList.contains("is-short")) o.word = true;
-        else {     // 畳んだ添え字を戻し、札を今の 1 本だけにしても溢れるか
-          const was = mems.map((x) => x.hidden);
+        else {     // 畳んだ添え字を戻し、札を今の 1 本だけにしても溢れるか（探す欄を先に詰めてある）
+          const was = mems.map((x) => x.hidden), find = g.row.querySelector(".lg-find");
           mems.forEach((x, i) => { x.hidden = i !== on; }); sh.classList.remove("is-short");
-          o.word = bad();
+          o.word = bad() && !!find && find.classList.contains("is-short");
           sh.classList.add("is-short"); mems.forEach((x, i) => { x.hidden = was[i]; });
         }
       }
@@ -200,8 +201,31 @@ async function foldCheck(p, label) {
   for (const [name, o] of Object.entries(r)) {
     check(`${label} 10a. ${name}の札の中身（× も）が札の枠の内に収まる`, o.box && o.fit, o);
     check(`${label} 10b. ${name}の札は今の 1 本を含む続いた並びで入るだけ出し（${o.n}）、隠した札は印（数 ＝ 隠した本数）で見せる`, o.box && o.on && o.run && o.mark && o.full, o);
-    if ("word" in o) check(`${label} 10d. ${name}の描いた数の口の添え字（〜順に）は、札を 1 本まで間引いても入らないときだけ畳む（${o.n}）`, o.word, o);
+    if ("word" in o) check(`${label} 10d. ${name}の描いた数の口の添え字（〜順に）は、札を 1 本まで間引き探す欄を詰めても入らないときだけ畳む（${o.n}）`, o.word, o);
     if (o.go || name === "工程表の頭") check(`${label} 10c. ${name}の送る口 ‹ › は 24×24px 以上・コントラスト 4.5 以上`, !o.go || o.goOk, o.go);
+  }
+}
+
+/** e. 下の段の ＋n は押せる口で、押すと隠した札のロットの一覧が開く（一覧の札 ＝ 隠した札。押すとその 1 本に絞る）。
+    前は押せない印で、残りのロットへは工程表の頭の › を何度も押すしかなかった（作った後の採点 2026-12-lotfold の 2 回目） */
+async function moreList(p, label) {
+  const more = await p.$(`${P("lot")} .og-foot .lg-more:not([hidden])`);
+  if (!more) return;
+  const hid = await p.$$eval(`${P("lot")} .og-foot .lg-mem[hidden]`, (xs) => xs.map((x) => x.dataset.lgOne));
+  await more.click(); await sleep(300);
+  const got = await p.evaluate((id) => {
+    const r = document.querySelector(`${id} .lg-rest`), box = document.querySelector(id).getBoundingClientRect();
+    if (!r) return null;
+    const q = r.getBoundingClientRect();
+    return { keys: [...r.querySelectorAll("[data-lg-one]")].map((x) => x.dataset.lgOne), inside: q.left >= box.left - 0.5 && q.right <= box.right + 0.5 && q.top >= box.top - 0.5 };
+  }, P("lot"));
+  check(`${label} 10e. 下の段の ＋n を押すと、隠した札のロットの一覧（${hid.length} 本）がパネルの中に開く`,
+    !!got && got.inside && JSON.stringify(got.keys) === JSON.stringify(hid), got && { n: got.keys.length, inside: got.inside });
+  if (got && got.keys.length) {
+    const want = got.keys[got.keys.length - 1];
+    await (await p.$$(`${P("lot")} .lg-rest [data-lg-one]`)).pop().click(); await sleep(500);
+    const now = await p.evaluate((id) => [...document.querySelectorAll(`${id} .lg-lot.is-pick`)].map((g) => g.dataset.lgLot), P("lot"));
+    check(`${label} 10e. 一覧のロットを押すと、その 1 本に絞る`, now.length === 1 && now[0] === want, now.length);
   }
 }
 
@@ -273,6 +297,7 @@ try {
       check(`${tag} 10. 探して何本も当たったとき、畳んだ札は印で見せ（下の段 ＋n・頭 ‹ i/n ›）、頭の › で組を保ったまま表のロットが替わる`,
         (!m1.folded || m1.more) && (!m1.tfolded || (m1.step && m2.lot !== m1.lot && m2.n === m1.n)) && (m1.folded || m1.tfolded), [m1, m2]);
       await foldCheck(p, `${tag} 狭いパネル`);
+      await moreList(p, `${tag} 狭いパネル`);
       await p.keyboard.press("Escape"); await sleep(200); await p.keyboard.press("Escape"); await sleep(200);
       // 描いていないロットの一覧の字（LT も）は 11px 以上
       const sh = await p.$(`${P("lot")} [data-lg-shown]`);
@@ -284,6 +309,7 @@ try {
       await p.evaluate((l) => Dashboard._setLayout(l), { rows: 8, panels: [{ ...PANEL, w: 12, h: 5 }, { ...PANEL, id: "lotst", y: 5, w: 12, h: 3, ops: { keys: KEYS, view: "steps" } }] }); await settle(p);
       await p.fill(`${P("lot")} .lg-find`, "K26-12"); await p.press(`${P("lot")} .lg-find`, "Enter"); await sleep(600);
       await foldCheck(p, `${tag} 全幅のパネル`);
+      await moreList(p, `${tag} 全幅のパネル`);
       await p.keyboard.press("Escape"); await sleep(200);
       await p.evaluate((l) => Dashboard._setLayout(l), LAYOUT); await settle(p);
     }

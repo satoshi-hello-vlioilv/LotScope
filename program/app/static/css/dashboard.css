@@ -957,6 +957,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .lg-hint,.lg-dense{color:var(--muted)}
 .lg-find{flex:0 0 auto;width:118px;height:24px;box-sizing:border-box;padding:0 6px;border:1px solid var(--line);border-radius:4px;font:inherit;color:var(--ink);background:var(--surface)}
 .lg-find:focus{outline:none;border-color:var(--edit-focus);box-shadow:0 0 0 3px var(--focus-ring)}
+.lg-find.is-short{width:88px}
 .lg-find.is-miss{border-color:var(--danger);background:var(--danger-bg)}
 .lg-pick.is-set{--lc:var(--lg-gray)}
 .is-short .lg-sx{display:none}
@@ -1003,8 +1004,10 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .lg-tgo:hover{background:var(--surface-4)}
 .lg-tstep small{align-self:stretch;display:inline-flex;align-items:center;padding:0 7px;border-left:1px solid var(--line);border-right:1px solid var(--line);font-size:13px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
 .lg-tstep[hidden]{display:none}
-/* ＋n は押せない印（押せる札と同じ太さ・濃さにしない。採点 2026-12-lotfold の作った後） */
-.lg-pick .lg-more{flex:none;padding-top:1px;font-size:12.5px;font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums}
+/* ＋n は畳んだ札の一覧を開く口（札〈押すと 1 本に絞る〉と形を分け、描いた数の口 ▾ と同じ「一覧を開く」形に。採点 2026-12-lotfold の作った後） */
+.lg-pick .lg-more{flex:none;display:inline-flex;align-items:center;height:20px;padding:0 6px;border:1px solid var(--line);border-radius:4px;background:var(--surface);font:inherit;font-size:12.5px;font-weight:700;color:var(--ink);cursor:pointer;font-variant-numeric:tabular-nums}
+.lg-pick .lg-more[hidden]{display:none}
+.lg-pick .lg-more:hover{border-color:var(--lg-gray)}
 .lg-table thead .lg-tbh small{display:inline;margin-left:6px;font-weight:400;color:var(--muted);font-size:1em}
 /* 狭いパネル（半分の幅など）: 帯の列の見出しの添え書きを隠し（全文は見出しの説明に）、列の間を詰める（採点 2026-12-lotux の作った後: 表がパネルの右で切れた） */
 @container (max-width: 820px){ .lg-table thead .lg-tbh small{display:none} .lg-table th,.lg-table td{padding-right:8px;padding-left:6px} .lg-tbar{min-width:72px} }
@@ -1025,7 +1028,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .lg-miss{color:var(--danger);font-weight:700}
 .lg-shown{flex:none;margin-left:auto;height:24px;padding:0 6px;border:1px solid var(--line);border-radius:4px;background:var(--surface);color:var(--ink);font:inherit;font-weight:700;white-space:nowrap;cursor:pointer}
 .lg-shown:hover{border-color:var(--lg-gray)}
-.lg-shown .lg-dd{margin-left:4px;color:var(--muted);font-size:10px}
+.lg-dd{margin-left:4px;color:var(--muted);font-size:10px}
 .lg-k-bead{background:var(--lg-gray)}
 .lg-k-str{background:linear-gradient(var(--lg-gray),var(--lg-gray)) center/100% 1.5px no-repeat;border:0;opacity:.5}
 .lg-k-open{width:9px!important;height:9px!important;transform:rotate(45deg);border:2px solid var(--lg-gray);background:var(--surface)!important;box-sizing:border-box}
