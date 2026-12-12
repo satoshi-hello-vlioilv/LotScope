@@ -745,11 +745,15 @@
       else shut[k] = k ? b === xs.length - 1 : a === 0;
     }
   };
-  /** 下の段が横に入らないときは、使い方の一言 → 印の凡例 → 列の色の凡例 → 札と描いた数の口の添え字 → 何本もの札（入るだけ）の順に畳む
-      （探す欄・選んだロット・描いた数は残す）。選んだロットの札は縮めると LT から切れる（.lg-plt）ので、札の LT が切れている間も凡例から外す
-      （作った後の採点: 1280 で札が色の四角だけになった） */
-  const lgFootFit = (box) => foldRow(box.querySelector(".og-foot"), ".lg-pick, .lg-plt", [...[".lg-hint", ".og-key", ".og-leg"].map(hideAll),
-    shorten(".lg-pick, .lg-shown"), thinOut(".lg-pick .lg-mem")]);
+  /** 下の段が横に入らないときは、使い方の一言 → 印の凡例 → 列の色の凡例 → 札の添え字 → 何本もの札（入るだけ）→ 描いた数の口の添え字の順に畳む
+      （探す欄・選んだロット・描いた数は残す）。描いた数の口の添え字（「始まった順に」）は、どの順の前から描いたかなので、札を 1 本まで間引いても
+      入らないときだけ畳み、空いた幅に札を入れ直す（作った後の採点 2026-12-lotfold: 札より先に畳んでいた）。選んだロットの札は縮めると LT から
+      切れる（.lg-plt）ので、札の LT が切れている間も凡例から外す（作った後の採点: 1280 で札が色の四角だけになった） */
+  const lgFootFit = (box) => {
+    const mems = thinOut(".lg-pick .lg-mem");
+    foldRow(box.querySelector(".og-foot"), ".lg-pick, .lg-plt", [...[".lg-hint", ".og-key", ".og-leg"].map(hideAll),
+      shorten(".lg-pick"), mems, (row, bad) => { shorten(".lg-shown")(row); mems(row, bad); }]);
+  };
   /** 下の段の下の端と、パネルの箱の下の端の差（px。正ならはみ出し） */
   const lgOver = (box) => { const ft = box.querySelector(".og-foot"); return ft ? ft.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom : 0; };
   /** Tab で入るロットは 1 本だけ（選んだ 1 本か、描いた最初のロット）。↑↓ で前後へ移る（lgBind） */

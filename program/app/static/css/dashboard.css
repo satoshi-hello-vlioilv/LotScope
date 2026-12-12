@@ -952,7 +952,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .og-foot .lg-pick{flex:0 1 auto;min-width:0;overflow:hidden}
 .lg-pick > i,.lg-pick > b,.lg-pick > [data-lg-unpick],.lg-pick > em{flex:none}
 .lg-plt{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.lg-pick [data-lg-unpick]{width:24px;height:22px;padding:0;border:0;border-radius:0 999px 999px 0;background:none;color:var(--muted);font:inherit;font-size:16px;line-height:1;cursor:pointer}
+.lg-pick [data-lg-unpick]{width:24px;height:22px;padding:0 0 4px;box-sizing:border-box;border:0;border-radius:0 999px 999px 0;background:none;color:var(--ink);font:inherit;font-size:16px;line-height:1;cursor:pointer}
 .lg-pick [data-lg-unpick]:hover{background:var(--surface-4);color:var(--ink)}
 .lg-hint,.lg-dense{color:var(--muted)}
 .lg-find{flex:0 0 auto;width:118px;height:24px;box-sizing:border-box;padding:0 6px;border:1px solid var(--line);border-radius:4px;font:inherit;color:var(--ink);background:var(--surface)}
@@ -997,12 +997,13 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .lg-ttab:hover{color:var(--ink);border-bottom-color:var(--line)}
 .lg-ttab.is-on{color:var(--ink);border-bottom-color:var(--ink);font-weight:800}
 /* 前後のロットへ送る口: ‹ i／n › を 1 つの枠の組に（口は 24×24・字は濃い色。採点 2026-12-lotfold の G） */
-.lg-tstep{display:inline-flex;align-items:center;height:26px;border:1px solid var(--pop-line);border-radius:6px;background:var(--surface);overflow:hidden}
+.lg-tstep{display:inline-flex;align-items:center;height:26px;border:1px solid var(--lg-gray);border-radius:6px;background:var(--surface);overflow:hidden}
 .lg-tgo{display:inline-grid;place-items:center;width:24px;height:24px;padding:1px 0 0;box-sizing:border-box;border:0;background:none;color:var(--ink);font:inherit;font-size:18px;font-weight:700;line-height:1;cursor:pointer}
 .lg-tgo:hover{background:var(--surface-4)}
 .lg-tstep small{align-self:stretch;display:inline-flex;align-items:center;padding:0 7px;border-left:1px solid var(--line);border-right:1px solid var(--line);font-size:13px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
 .lg-tstep[hidden]{display:none}
-.lg-pick .lg-more{flex:none;font-size:12.5px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+/* ＋n は押せない印（押せる札と同じ太さ・濃さにしない。採点 2026-12-lotfold の作った後） */
+.lg-pick .lg-more{flex:none;padding-top:1px;font-size:12.5px;font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums}
 .lg-table thead .lg-tbh small{display:inline;margin-left:6px;font-weight:400;color:var(--muted);font-size:1em}
 /* 狭いパネル（半分の幅など）: 帯の列の見出しの添え書きを隠し（全文は見出しの説明に）、列の間を詰める（採点 2026-12-lotux の作った後: 表がパネルの右で切れた） */
 @container (max-width: 820px){ .lg-table thead .lg-tbh small{display:none} .lg-table th,.lg-table td{padding-right:8px;padding-left:6px} .lg-tbar{min-width:72px} }

@@ -21,7 +21,7 @@
 //     同じ所の字は 1 つと数える）。狭いパネルでロットを選んだ後、下の段の札の名と × が切れず、描いた数の口がパネルの中。右の工程表の頭の行が入る（3 つの大きさとも）
 //     探して何十本も当たったとき（狭いパネルと全幅のパネル。版 3.154.1）: a. 札の中身（× も）が札の枠の内（縁と内の余白の内側）に収まる・
 //     b. 出す札は今の 1 本を含む続いた並びで、入るだけ出す（両隣の 1 本を出すと溢れる）。隠した札は印（＋n の数 ＝ 隠した本数・‹ i／n ›）・
-//     c. 工程表の頭の送る口 ‹ › は 24×24px 以上・コントラスト 4.5 以上
+//     c. 工程表の頭の送る口 ‹ › は 24×24px 以上・コントラスト 4.5 以上・d. 描いた数の口の添え字（〜順に）は、札を 1 本まで間引いても入らないときだけ畳む
 // 全部合えば終了コード 0
 import { launch, sleep, waitDash } from "./ui-harness.mjs";
 
@@ -182,6 +182,17 @@ async function foldCheck(p, label) {
         o.goOk = o.go.length === 2 && o.go.every((x) => x.w >= 24 && x.h >= 24 && x.c >= 4.5);
       }
       o.n = `${idx.length}／${mems.length}`;
+      // d. 描いた数の口の添え字（「始まった順に」など）は、札を 1 本まで間引いても入らないときだけ畳む（先に畳むと、どの順の前から描いたかが消える）
+      const sh = g.row.querySelector(".lg-shown");
+      if (g.mem === ".lg-mem" && sh) {
+        if (!sh.classList.contains("is-short")) o.word = true;
+        else {     // 畳んだ添え字を戻し、札を今の 1 本だけにしても溢れるか
+          const was = mems.map((x) => x.hidden);
+          mems.forEach((x, i) => { x.hidden = i !== on; }); sh.classList.remove("is-short");
+          o.word = bad();
+          sh.classList.add("is-short"); mems.forEach((x, i) => { x.hidden = was[i]; });
+        }
+      }
       out[g.name] = o;
     }
     return out;
@@ -189,6 +200,7 @@ async function foldCheck(p, label) {
   for (const [name, o] of Object.entries(r)) {
     check(`${label} 10a. ${name}の札の中身（× も）が札の枠の内に収まる`, o.box && o.fit, o);
     check(`${label} 10b. ${name}の札は今の 1 本を含む続いた並びで入るだけ出し（${o.n}）、隠した札は印（数 ＝ 隠した本数）で見せる`, o.box && o.on && o.run && o.mark && o.full, o);
+    if ("word" in o) check(`${label} 10d. ${name}の描いた数の口の添え字（〜順に）は、札を 1 本まで間引いても入らないときだけ畳む（${o.n}）`, o.word, o);
     if (o.go || name === "工程表の頭") check(`${label} 10c. ${name}の送る口 ‹ › は 24×24px 以上・コントラスト 4.5 以上`, !o.go || o.goOk, o.go);
   }
 }
