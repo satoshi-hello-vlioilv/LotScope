@@ -8,7 +8,7 @@ use super::panel;
 use crate::api::{api, q, Res};
 use crate::model::screen::{self, DashIn};
 use crate::theme::{fs, pal, u, HEADER_H};
-use crate::widgets::{btn, chip, hex, icon, line, shadow_sm, text_w, Icon};
+use crate::widgets::{btn, chip, hex, icon, icon_btn, line, shadow_sm, text_w, Icon};
 use gpui::prelude::*;
 use gpui::{div, AnyElement, Context, FontWeight, SharedString, Task, Window};
 use serde_json::{json, Value};
@@ -194,10 +194,9 @@ impl Render for Dashboard {
         }
         tools = tools
             .child(
-                btn("↻ 引き直す", 28., 7., fs::SM)
+                icon_btn(Icon::Refresh, hex(0x000000), "引き直す", 28., 7., fs::SM)
                     .id("db-refresh")
                     .px(u(10.))
-                    .text_color(hex(0x000000))
                     .on_click(cx.listener(|me, _, _, cx| me.refresh(cx))),
             )
             .child(

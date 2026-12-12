@@ -1,6 +1,6 @@
 //! 画面の根（段 G1）: 見出し帯（名前・版・タブ・状態の札）と、選んだ画面（段 G1 はダッシュボード）。
 //!
-//! 見出し帯は /api/build・/api/config・/api/sources・/api/access/me・/api/ui-state を読んでから組む（権限〈me〉を読む前にデータ元だけで
+//! 見出し帯は /api/build・/api/config・/api/sources・/api/access/me・/api/ui-state（と窓の /__desktop/install）を読んでから組む（権限〈me〉を読む前にデータ元だけで
 //! 組むと、ひとときマスタのタブだけが出る形になる。今の画面の読み込みの途中の形と同じ物を出さない）。
 
 use crate::api::{api, Res};
@@ -28,6 +28,7 @@ impl Frame {
             a.get(cx, "/api/sources", String::new()),
             a.get(cx, "/api/access/me", String::new()),
             a.get(cx, "/api/ui-state", String::new()),
+            a.get(cx, "/__desktop/install", String::new()),
         ];
         cx.spawn(async move |this, cx| {
             let mut got: Vec<Res<Value>> = Vec::new();
@@ -42,6 +43,7 @@ impl Frame {
                     sources: it.next().flatten(),
                     me: it.next().flatten(),
                     ui_state: it.next().flatten(),
+                    install: it.next().flatten(),
                 };
                 cx.notify();
             });

@@ -1,0 +1,18 @@
+{
+ "_note": "撮影の場面の作り物の窓の答え（GET /__desktop/install）。Web の撮影（program/tools/ui-harness.mjs）と GPUI の道具（desktop/ui/examples/common/scene.rs）が同じ物を読む。この PC のアプリはある・スタートにだけショートカットがある（デスクトップが欠けている → 見出し帯の「アプリ」に点）",
+ "installed": true,
+ "runningFromApp": true,
+ "name": "LotScope",
+ "appDir": "C:\\Users\\user\\AppData\\Local\\LotScope\\app",
+ "shortcut": {
+  "links": [
+   "C:\\Users\\user\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\LotScope.lnk"
+  ],
+  "places": [
+   "C:\\Users\\user\\Desktop",
+   "C:\\Users\\user\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs"
+  ],
+  "ask": false,
+  "declined": false
+ }
+}

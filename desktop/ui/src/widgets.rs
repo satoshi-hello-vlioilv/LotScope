@@ -80,6 +80,9 @@ pub enum Icon {
     Mst,
     /// まとまり（フォルダ）
     Grp,
+    /// 引き直す（右回りの矢印。今の画面は字の「↻」で、字体ごとに形が違う〈Noto Sans CJK JP では小さく潰れた〉ので、どの PC でも
+    /// 同じ形の線の絵にする）
+    Refresh,
 }
 
 impl From<crate::model::tabs::Icon> for Icon {
@@ -141,12 +144,20 @@ fn strokes(kind: Icon) -> Vec<Stroke> {
             Arc(8., 8., 5., 2., 0., PI),
         ],
         Icon::Grp => vec![Shut(&[(1.5, 4.5), (1.5, 13.), (14.5, 13.), (14.5, 5.5), (7.5, 5.5), (6., 4.)]), Open(&[(1.5, 7.), (14.5, 7.)])],
+        // 右から下・左・上を回って右上へ（円の 7/8）、その先に矢じり（右上の角）
+        Icon::Refresh => {
+            vec![Arc(8., 8.5, 5.5, 5.5, 0., 1.75 * PI), Open(&[(11.9, 4.6), (13.5, 6.)]), Open(&[(13.5, 2.5), (13.5, 6.), (10., 6.)])]
+        }
     }
 }
 
 /// 線の絵（size px 角・線の色・線の太さ〈16 の升で。注意・絞るは 1.5、タブの印は CSS の stroke-width 1.9〉）。
 pub fn icon(kind: Icon, size: f32, color: Hsla) -> impl IntoElement {
-    let width = if matches!(kind, Icon::Warn | Icon::Filter | Icon::Board) { 1.5 } else { 1.9 };
+    let width = match kind {
+        Icon::Warn | Icon::Filter | Icon::Board => 1.5,
+        Icon::Refresh => 2.,
+        _ => 1.9,
+    };
     canvas(
         |_, _, _| {},
         move |b, _, window, _| {
@@ -255,8 +266,17 @@ pub fn chip(label: impl Into<SharedString>, on: bool) -> Div {
     d.child(label.into())
 }
 
-/// 白い地のボタン（道具の段の「↻ 引き直す」・パネルの「絞る」）。h は高さ、r は角の丸み。
+/// 白い地のボタン（道具の段の「スライサー」・パネルの「絞る」）。h は高さ、r は角の丸み。
 pub fn btn(label: impl Into<SharedString>, h: f32, r: f32, size: f32) -> Div {
+    btn_box(h, r, size).child(label.into())
+}
+
+/// 絵の付いた白い地のボタン（道具の段の「引き直す」）。絵は字と同じ大きさ・同じ色。
+pub fn icon_btn(kind: Icon, color: Hsla, label: impl Into<SharedString>, h: f32, r: f32, size: f32) -> Div {
+    btn_box(h, r, size).text_color(color).child(icon(kind, size + 1., color)).child(label.into())
+}
+
+fn btn_box(h: f32, r: f32, size: f32) -> Div {
     div()
         .flex()
         .flex_none()
@@ -271,7 +291,6 @@ pub fn btn(label: impl Into<SharedString>, h: f32, r: f32, size: f32) -> Div {
         .font_weight(FontWeight::BOLD)
         .whitespace_nowrap()
         .hover(|s| s.border_color(hex(pal::H_INPUT)).text_color(hex(pal::H_INPUT)))
-        .child(label.into())
 }
 
 /// 部品を AnyElement に（並べる物の型をそろえる）。

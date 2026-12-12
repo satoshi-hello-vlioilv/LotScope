@@ -17,7 +17,8 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-/// 道具の答える係: 中身（Lot）の振り分け（開発用サーバーと同じ dev_route）。窓だけが答える /__desktop/* は 404。
+/// 道具の答える係: 中身（Lot）の振り分け（開発用サーバーと同じ dev_route）。窓だけが答える /__desktop/* は、Web の撮影
+/// （ui-harness.mjs）と同じ作り物: この PC の様子（/__desktop/install）は共有の表 tests/fixtures/scene_install.json、ほかは 404。
 struct SceneBackend {
     lot: Arc<lotscope_core::lot::Lot>,
     program: PathBuf,
@@ -26,6 +27,11 @@ struct SceneBackend {
 
 impl ls_ui::Backend for SceneBackend {
     fn call(&self, method: &str, path: &str, query: &str, body: &[u8]) -> Reply {
+        if method == "GET" && path == "/__desktop/install" {
+            let body = std::fs::read(self.program.join("tests").join("fixtures").join("scene_install.json"))
+                .expect("scene_install.json が読めません");
+            return Reply { status: 200, headers: vec![("Content-Type".into(), "application/json".into())], body };
+        }
         let log = |_: &str| {};
         let ctx = Ctx { program: &self.program, log: &log };
         shell::dev_route(&self.lot, &Req { method, path, query, body }, &ctx, &self.static_dir)

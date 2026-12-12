@@ -23,6 +23,8 @@ pub struct HeadIn {
     pub sources: Option<Value>,
     pub me: Option<Value>,
     pub ui_state: Option<Value>,
+    /// この PC のアプリとショートカットの様子（窓の GET /__desktop/install。窓の外は None）
+    pub install: Option<Value>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -39,6 +41,8 @@ pub struct Head {
     pub role: tabs::Role,
     /// マスタ管理を出すか（権限の答えの canOpenMaster。読む前は出す）
     pub master: bool,
+    /// 「アプリ」の点（ショートカットが欠けている。「今後たずねない」にした人には出さない。今の画面の app.js の paintAppDot）
+    pub app_dot: bool,
 }
 
 pub fn head(i: &HeadIn) -> Head {
@@ -62,7 +66,21 @@ pub fn head(i: &HeadIn) -> Head {
         role: tabs::role(&role_name),
         role_name,
         master: me.is_none_or(|m| m["canOpenMaster"].as_bool() != Some(false)),
+        app_dot: i.install.as_ref().is_some_and(|v| shortcut_missing(v) && v["shortcut"]["declined"].as_bool() != Some(true)),
     }
+}
+
+/// ショートカットが欠けているか（アプリが入っていて、作る場所〈places〉のどれかに正しいショートカット〈links〉が無い）。
+/// 今の画面の app.js の shortcutMissing・shortcutPlaces と同じ: 斜線をそろえ、大文字小文字を見ず、場所の中にあるかで見る。
+pub fn shortcut_missing(install: &Value) -> bool {
+    let norm = |v: &Value| v.as_str().unwrap_or("").replace('/', "\\").to_lowercase();
+    let list = |k: &str| install["shortcut"][k].as_array().cloned().unwrap_or_default();
+    let links: Vec<String> = list("links").iter().map(norm).collect();
+    install["installed"].as_bool() == Some(true)
+        && list("places").iter().any(|pl| {
+            let dir = format!("{}\\", norm(pl).trim_end_matches('\\'));
+            !links.iter().any(|l| l.starts_with(&dir))
+        })
 }
 
 /// ダッシュボードの入力（問い合わせの答え）。
@@ -241,6 +259,7 @@ mod tests {
             ),
             me: Some(json!({"hiddenTabs": [], "role": "開発者", "canOpenMaster": false})),
             ui_state: Some(json!({"keys": {}})),
+            install: None,
         };
         let h = head(&i);
         assert_eq!((h.version.as_str(), h.subtitle.as_str(), h.route.as_str()), ("3.156.0", "副題", "LotDsp（直接）"));
@@ -249,6 +268,26 @@ mod tests {
             h.tabs.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(),
             ["ダッシュボード", "品質", "転写・ピッチ計算", "実績", "マスタ"]
         );
+    }
+
+    #[test]
+    fn app_dot_when_a_shortcut_is_missing() {
+        // 今の画面の app.js（shortcutPlaces・paintAppDot）と同じ: 斜線と大文字小文字をそろえ、場所の中にあるかで見る
+        let desk = "C:\\Users\\u\\Desktop";
+        let start = "C:\\Users\\u\\Start Menu\\Programs\\";
+        let with = |links: Value, declined: bool, installed: bool| {
+            let install = json!({"installed": installed, "shortcut": {"places": [desk, start], "links": links, "declined": declined}});
+            head(&HeadIn { install: Some(install), ..Default::default() }).app_dot
+        };
+        assert!(with(json!(["c:/users/u/start menu/programs/LotScope.lnk"]), false, true), "デスクトップが欠けている");
+        assert!(!with(json!(["C:/Users/u/Desktop/LotScope.lnk", "c:\\users\\u\\start menu\\programs\\x.lnk"]), false, true));
+        assert!(
+            with(json!(["C:\\Users\\u\\DesktopX\\a.lnk", "C:\\Users\\u\\Start Menu\\Programs\\a.lnk"]), false, true),
+            "名の前だけ同じ場所は別"
+        );
+        assert!(!with(json!([]), true, true), "今後たずねない人には出さない");
+        assert!(!with(json!([]), false, false), "アプリが入っていなければ出さない");
+        assert!(!head(&HeadIn::default()).app_dot, "窓の外（答えが無い）は出さない");
     }
 
     #[test]

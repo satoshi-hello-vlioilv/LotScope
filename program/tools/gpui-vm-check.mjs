@@ -40,7 +40,7 @@ const norm = (t) => String(t ?? "").replace(/[\s　]+/g, " ").trim().replace(CLO
 /** GPUI の見せる値 → 字の形 */
 function textOf(vm) {
   const h = vm.head, d = vm.dash;
-  const head = { name: h.name, subtitle: h.subtitle, version: h.version, tabs: h.tabs.map((t) => t.name), route: h.route, role: h.role_name, master: h.master };
+  const head = { name: h.name, subtitle: h.subtitle, version: h.version, tabs: h.tabs.map((t) => t.name), route: h.route, role: h.role_name, master: h.master, appDot: h.app_dot };
   const chips = (cs) => cs.map((c) => `${c.label}${c.on ? "*" : ""}`);
   const sl = d.slicer;
   const slicer = sl && { periods: chips(sl.periods), month: sl.month, date: sl.date.label, equips: chips(sl.equips), pick: sl.equip_pick.label, hits: sl.hits || "" };
@@ -76,7 +76,7 @@ function webText() {
   const tabs = $$(".screen-tabs .screen-tab").filter((b) => shown(b) && !b.classList.contains("tab-more")).map((b) => tx($(".tab-name", b)));
   const mb = $("#modeBadge");
   const head = { name: tx($(".brand h1")), subtitle: tx($(".brand-sub")), version: tx($("#verBadge")).replace(/^VER/, ""), tabs,
-    route: tx(mb).replace(tx($(".mb-key", mb)), ""), role: tx($("#meChip")), master: shown($("#masterBtn")) };
+    route: tx(mb).replace(tx($(".mb-key", mb)), ""), role: tx($("#meChip")), master: shown($("#masterBtn")), appDot: shown($("#appDot")) };
   const pick = $("#dashBar .db-pick");
   const bar = { picker: [tx($("b", pick)), tx($("small", pick)), !!$(".db-std", pick)], when: tx($("#dashBar .db-when")) };
   const groups = $$("#dashSlicer .ds-chips");

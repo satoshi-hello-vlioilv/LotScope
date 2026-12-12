@@ -258,7 +258,24 @@ pub fn render(h: &Head, selected: &str, win_w: f32, window: &Window) -> AnyEleme
     if h.master {
         right = right.child(ghost("マスタ管理"));
     }
-    right = right.child(ghost("アプリ ▾")).child(quit);
+    let mut app = ghost("アプリ ▾").relative();
+    if h.app_dot {
+        // 今の画面の .app-dot: 9px の黄の丸（上と右から 4px）に、外へ 2px の暗い縁（box-shadow 0 0 0 2px rgba(0,0,0,.25)）
+        app = app.child(
+            div()
+                .absolute()
+                .top(u(2.))
+                .right(u(2.))
+                .size(u(13.))
+                .rounded(u(999.))
+                .bg(gpui::hsla(0., 0., 0., 0.25))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(div().size(u(9.)).rounded(u(999.)).bg(hex(pal::ACCENT))),
+        );
+    }
+    right = right.child(app).child(quit);
 
     div()
         .flex()

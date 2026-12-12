@@ -17,7 +17,8 @@
     ],
     "route": "LotDsp（直接）",
     "role": "開発者",
-    "master": true
+    "master": true,
+    "appDot": true
    },
    "bar": {
     "picker": [
@@ -317,7 +318,8 @@
     ],
     "route": "LotDsp（直接）",
     "role": "開発者",
-    "master": true
+    "master": true,
+    "appDot": true
    },
    "bar": {
     "picker": [
@@ -617,7 +619,8 @@
     ],
     "route": "LotDsp（直接）",
     "role": "開発者",
-    "master": true
+    "master": true,
+    "appDot": true
    },
    "bar": {
     "picker": [
