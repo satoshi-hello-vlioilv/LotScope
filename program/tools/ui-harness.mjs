@@ -1105,13 +1105,16 @@ export const STATES = [
   }, "[data-next], [data-db-editmode]"],
   // 描いていないロットの一覧（版 3.154.0。レビューの指摘 7）: 上のパネルを半分の幅にし（入り切らないロットが出る）、「n／全部 ロット」を押して開いた所
   ["dash-lotflow-rest", async (p) => {
-    await p.evaluate((l) => Dashboard._setLayout(l), { rows: 8, panels: [{ ...LOT_LAYOUT.panels[0], w: 5, h: 3 }, { ...LOT_LAYOUT.panels[1], x: 5, y: 0, w: 7, h: 5 }] });
+    // 幅は大きな画面ほど狭く（どの大きさでも入り切らないロットが出る幅。1728 は 4/12・それより小さい画面は 6/12）
+    const w = await p.evaluate(() => (innerWidth >= 1600 ? 4 : 6));
+    await p.evaluate((l) => Dashboard._setLayout(l), { rows: 8, panels: [{ ...LOT_LAYOUT.panels[0], w }, { ...LOT_LAYOUT.panels[1], x: w, y: 0, w: 12 - w, h: 5 }] });
     await sleep(500); await waitDash(p); await sleep(600);
     if (await p.$("[data-lg-unzoom]")) { await p.click("[data-lg-unzoom]"); await sleep(400); }     // 前の状態の拡大を戻す
     if (await p.$('#dashGrid .db-p[data-id="lot"] [data-lg-shown]')) { await p.click('#dashGrid .db-p[data-id="lot"] [data-lg-shown]'); await sleep(500); }
   }, "[data-next], [data-db-editmode]"],
   // 縦の軸を設備グループの組「工程別」にした所（版 3.154.0。レビューの指摘 11。場面の焼鈍 ＝ ANF・CAL）。次の組む所はこのパネルを開く（縦の軸の選び）
   ["dash-lotflow-proc", async (p) => {
+    await p.mouse.move(4, 4);     // 前の状態で押した所に指を残さない（描き直した図のロットが触れた形で浮く）
     await p.evaluate((l) => Dashboard._setLayout(l), { rows: 8, panels: [{ ...LOT_LAYOUT.panels[0], ops: { ...LOT_LAYOUT.panels[0].ops, lane: "egroup", laneSet: "工程別" } }, LOT_LAYOUT.panels[1]] });
     await sleep(500); await waitDash(p); await sleep(600);
   }, "[data-next], [data-db-editmode]"],
