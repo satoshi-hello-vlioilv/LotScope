@@ -49,17 +49,22 @@ jobs:
   # desktop の仕事の上限 120 分を食わない。控えの鍵も分ける（GPUI の約 540 の部品で desktop の控えを押し出さない）。
   gpui:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # 見込み（版 3.156.0）: 部品 約 3 分・GPUI と ui_serve の組み立て 約 10〜15 分（rust-cache が効けば短い）・Chromium 約 2 分・撮影と突き合わせ 約 3 分
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13.18"
-      # 中身（Tauri の部品も組む ui_serve）と GPUI の部品: X のキー配列・Wayland・Vulkan（lavapipe で窓を出さずに描く）・字の仕組み・IPA フォント
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      # 中身（Tauri の部品も組む ui_serve）と GPUI の部品: X のキー配列・Wayland・Vulkan（lavapipe で描く）・字の仕組み・日本語の字体
+      # （Noto CJK は太字の書体がある。GPUI は太字を合成しない。IPA は今の画面の撮影〈Chromium〉）・画面の無い X（自己診断の本物の窓）
       - name: 窓と GPUI を作る部品
         run: |
           for i in 1 2 3; do
-            sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb-xkb-dev libvulkan-dev mesa-vulkan-drivers libasound2-dev libfontconfig1-dev libfreetype-dev pkg-config fonts-ipafont fonts-noto-cjk && break
+            sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb-xkb-dev libvulkan-dev mesa-vulkan-drivers libasound2-dev libfontconfig1-dev libfreetype-dev pkg-config fonts-ipafont fonts-noto-cjk xvfb && break
             [ "$i" = 3 ] && exit 1
             sleep 15
           done
@@ -83,6 +88,22 @@ jobs:
         run: |
           cargo build --locked --example ui_serve
           cargo run --locked -q -p lotscope-ui --example shoot -- "$RUNNER_TEMP/gpui-shots"
+      # 自己診断（examples/diag。本物の窓を画面の無い X に出し、起動の速さ・字体・拡大率を測る。Windows は desktop.yml の gpui-dev）
+      - name: 画面の GPUI の自己診断（本物の窓・画面の無い X）
+        working-directory: desktop
+        run: |
+          cargo build --locked -q -p lotscope-ui --example diag
+          xvfb-run -a -s "-screen 0 1920x1200x24" ./target/debug/examples/diag "$RUNNER_TEMP/gpui-shots/diag-linux.json"
+      # 突き合わせの評価関数（版 3.156.0。段 G1）: GPUI の見せる値と今の Web の画面の DOM の字を 3 つの大きさで比べ、焼いた答え
+      # （program/tests/fixtures/gpui_vm_dash.json）とも比べる。道具は Playwright を npm の全体の置き場から読む（ui-eval と同じ版）
+      - name: Playwright と Chromium
+        run: |
+          npm install -g playwright@1.63.0
+          npx -y playwright@1.63.0 install --with-deps chromium
+      - name: 画面の GPUI の見せる値を Web の画面と突き合わせる（gpui-vm-check）
+        run: |
+          (cd desktop && cargo build --locked -q -p lotscope-ui --example vm_dump)
+          node program/tools/gpui-vm-check.mjs
       - name: 画面の GPUI の撮影を成果物に
         if: always()
         uses: actions/upload-artifact@v4

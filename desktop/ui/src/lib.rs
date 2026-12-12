@@ -33,8 +33,16 @@ pub fn install(cx: &mut App, backend: Arc<dyn Backend>) {
     cx.set_global(Api::new(backend));
 }
 
+pub use root::Frame;
+
 /// 画面の根を作る（部品集の Root の中に画面）。
 pub fn root_view(window: &mut Window, cx: &mut App) -> Entity<gpui_component::Root> {
+    frame_view(window, cx).1
+}
+
+/// 画面の根と、その中の画面（見せる値の書き出し〈examples/vm_dump〉が、読み込みが済んだ画面の見せる値を取り出す）。
+pub fn frame_view(window: &mut Window, cx: &mut App) -> (Entity<Frame>, Entity<gpui_component::Root>) {
     let v = cx.new(|cx| root::Frame::new(window, cx));
-    cx.new(|cx| gpui_component::Root::new(v, window, cx))
+    let root = cx.new(|cx| gpui_component::Root::new(v.clone(), window, cx));
+    (v, root)
 }

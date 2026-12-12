@@ -1,9 +1,12 @@
-//! 道具（撮影 shoot・見せる値の書き出し vm_dump）が共有する場面（版 3.156.0。段 G1）。
+//! 道具（撮影 shoot・見せる値の書き出し vm_dump・自己診断 diag）が共有する場面（版 3.156.0。段 G1）。
 //!
 //! 場面は今の画面の撮影（program/tools/ui-harness.mjs）と同じ物: 場面の台本 program/tests/ui_window_scene.py が作業フォルダに
 //! 品質データ 1500 行・作業実績 12 台・仕掛 1200 ロット・マスタを作り、窓の開発用サーバー（examples/ui_serve）に登録を書かせる。
 //! 道具は同じ作業フォルダを自分の中身（lotscope_core の Lot）で開き、問い合わせを関数で呼ぶ（製品の GPUI の窓と同じ形）。
 //! 場面の「今」は台本の NOW（ダッシュボードの「前日」が試験データの日に合う。Web の撮影の TPA_DASHBOARD_NOW と同じ）。
+
+// 道具ごとに使う関数が違う（自己診断は本物の窓で待つので pump・settle を使わない）
+#![allow(dead_code)]
 
 use gpui::HeadlessAppContext;
 use lotscope_core::bundle::Env;
@@ -40,9 +43,9 @@ impl Scene {
     pub fn start() -> Self {
         let desktop = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
         let program = std::fs::canonicalize(desktop.join("..").join("program")).expect("program が見つかりません");
-        let ui_serve = std::env::var_os("LS_UI_SERVE")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| desktop.join("target").join("debug").join("examples").join("ui_serve"));
+        let ui_serve = std::env::var_os("LS_UI_SERVE").map(PathBuf::from).unwrap_or_else(|| {
+            desktop.join("target").join("debug").join("examples").join(format!("ui_serve{}", std::env::consts::EXE_SUFFIX))
+        });
         assert!(
             ui_serve.exists(),
             "窓の開発用サーバーがありません（cd desktop && cargo build --example ui_serve）: {}",
