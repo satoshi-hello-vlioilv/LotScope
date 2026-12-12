@@ -16,14 +16,21 @@
   採点の指摘（出す所で並べ直す・回す所を直す）では書くファイルと配列の順まで追い切れないので、**中身は serde_json の写しを別の名で使う**
   （`desktop/vendor/serde_json`。crates.io の 1.0.157 をそのまま写し、包みの名だけ `lotscope-serde-json`。lib の名は `serde_json` のまま）。
   名が違うので GPUI の preserve_order は写しに届かず、中身の Map は今までどおり鍵の字の順。`ls_ui` の試験 `the_core_keeps_sorted_keys_under_gpui`
-  が `lotscope_core::shell::json_keys_sorted()` で見張る（中身を crates.io の serde_json に戻すと落ちる変異を確かめた）。serde_json を上げるときは写しを取り直す。
+  が `lotscope_core::shell::json_keys_sorted()` で見張る（中身を crates.io の serde_json に戻すと落ちる変異を確かめた）。
+  写しは `program/tools/vendor-serde-json.py --take 版` で取り直す（Cargo.toml を作り、ファイルの指紋を `SOURCE.json` に書く）。門
+  `tests/test_vendor_serde_json.py`（`--check`）が、写しが取った時のまま・包みの名が替えてある・版が Cargo.lock の serde_json（GPUI の側）と
+  そろう、を見る（GPUI の側だけが上がって脆弱性の直しが中身に届かない、を止める）。`--check --registry` は手元の cargo の控えの同じ版と中身を比べる。
 - **作業区。** `desktop/Cargo.toml` を作業区の頭にし（members = 中身と `ui`）、Cargo.lock は 1 つ。default-members は中身だけで、今の `cargo build・test・clippy`
   （製品の Tauri の exe）に GPUI と preserve_order を混ぜない。`ui` は `-p lotscope-ui` で別に流す。
 - **Tauri は窓（bin）だけ。** `lotscope-desktop` の feature `window`（既定で入る）が Tauri を入れる。中身だけを使う `ui` は `default-features = false`。
 - **Rust 1.100.1。** GPUI 0.3 系は 1.97 で組めない。手元と CI を一緒に上げた（前の版 v3.117.3 の窓を組む段だけは、その版を作った 1.97.0 のまま）。
   上げて変わった所: 名前の比べ方の表（`key_split_table.rs`。1.100 の std の新しい表が足した 5 字）、clippy の新しい決まり 3 件（bundle.rs・
   bake_selftest.rs・sysproxy.rs〈Windows だけ〉）。GPUI が新しい版を求めるので、Cargo.lock の Tauri の側の部品（icu_*・tinystr・yoke・zerovec・
-  toml など）も上がった（中身はどれも使わない。`--precise` で前の版に留められない）。`desktop/rust-toolchain.toml` が版を留める。
+  toml 0.8.2→0.8.23・toml_datetime など。proc-macro-crate は 2.0.2→2.0.0 に下がった）も動いた（中身はどれも使わない。icu は GPUI の
+  icu_locale_fallback 2.4 が求め、`--precise` で前の版に留められない）。製品の exe の部品が変わるので、Windows の CI（windows-test・windows-exe・
+  nt の表・前の版の窓）が通ってから main に入れる。`desktop/rust-toolchain.toml` が版を留める。
+- **画面と中身の間は字で渡す。** 製品の exe には serde_json が 2 つ入る（中身の写しと、画面の側の本物）。2 つの Value は型が違うので、
+  画面は中身の答えの字（バイト）を読み直す。G1 で大きな答え（一覧の全部の行・ダッシュボード）の読み直しの時間を測り、重ければ道を考える。
 - **組み立ての時間（手元 4 コア）。** `ui` の箱と撮影の道具の初回の組み立て 約 3 分、撮影（3 つの大きさ）約 14 秒。
 
 ## 段

@@ -226,5 +226,52 @@
   "12. 画面の覚えの引き継ぎ: localStorage を使う 6 本（shared.js・app.js・dashboard-editor.js・lotlist.js・lotlist-columns.js・lotlist-rules.js）と /api/ui-state（tpa. の鍵）を棚卸しし、GPUI は同じ /api/ui-state の置き場を読み書きする。WebView2 の localStorage にだけ残る物があれば、DefectTrace の webstore.rs と同じく初回に 1 回だけ写す。G8 の入れ替えで設定が消えない試験を足す。",
   "13. 進み具合を見えるようにする: タブ×段（移した・突き合わせ済み・Web を凍らせた）の表を program/tools/INDEX.md か docs に置き、catalog.py が作る。段ごとに版を上げ RELEASE を書き直し、作った後の採点（画面は rule 2026-10-17 で前後の画像、作りは 2026-11-06）を 1 回ずつ。",
   "14. 入れ替え（G8）: 1 つだけ起動・更新・配布・ショートカット・起動画面（splash）・自己診断を GPUI の exe に移すとき、手引きの『1 つだけ起動で更新の通しが 5 回中 3 回落ちた』の直し（終わる前に印を手放し、渡された窓は最大 15 秒待つ）を最初から入れる。verify.py の update・local・distribute・prev（v3.117.3 の窓 → GPUI の窓）を本物の窓で通し、古い版が配る形を見分ける目印（index.html など）は消さない。Web の評価関数 82 本・撮る状態・selftest.js を消した名の門と目録の removed に移すとき、covered_by に 7 の焼いた表と GPUI の場面を書き、変異の記録を残す。"
- ]
+ ],
+ "built": {
+  "name": "作った後（段 G0・版 3.155.0。commit 2cf76ea・6a44ba9・a66744b・a4e9764）",
+  "images": "/tmp/claude-0/s/301149500491/scratchpad/g0shot（frame-1728x1152.png・1536x864・1280x720。改名前の同じ中身で撮った物。見出しの版の字は VER3.154.1）",
+  "evaluator": "作っていない別のエージェント（Claude。作った後の採点だけを頼まれた）。git diff 956cb26..HEAD の全部（Cargo.toml・build.rs・rust-toolchain.toml・ui/・vendor/・ci.yml・desktop.yml・CLAUDE.md・GPUI_PLAN.md・check-all.sh・key-split-table.py）を読み、写し vendor/serde_json を ~/.cargo/registry の serde_json-1.0.157 と diff し、Cargo.lock の版の変化を前の lock と python で比べ、撮影の画像 2 枚（1728・1280）を開いて見た。重い段が同じ target を使っているので cargo の組み立て・試験は流していない（作り手の記録〈速い段 0・Windows 向け clippy 0〉を前提にした）",
+  "result": {
+   "score": {
+    "order": 8,
+    "chunk": 7,
+    "hierarchy": 8,
+    "visual": 6,
+    "steps": 7,
+    "effortless": 8,
+    "intuitive": 7,
+    "form": 6,
+    "place": 7,
+    "layout": 6,
+    "tone": 7
+   },
+   "minus": [
+    {
+     "kind": "cut",
+     "where": ".github/workflows/ci.yml 101〜121 行: GPUI の書式・lint・試験・撮影の段を desktop の仕事の clippy の直後、中身の cargo test（128 行）より前に置いた。lavapipe・字・GPUI の組み立てのような新しく環境に頼る段が落ちると、中身の試験・自己診断・窓の通しが流れず落ちた所が見えない。冷えた回の GPUI の組み立て（first_fixes 5 の見込み +15〜20 分）を上限 120 分の同じ仕事に足したが測っていない（rust-cache の控えも GPUI の分だけ大きくなる）"
+    },
+    {
+     "kind": "hidden_state",
+     "where": "desktop/ui/examples/shoot.rs 128 行: pump(…, 800ms, &|_| false) で決めた時間だけ回して撮り、画面の根の読み込み（root.rs の Load）が Ready か見ない。root.rs 11 行の『撮影の道具は Ready か Failed になるまで待つ』と違う。CI（ci.yml 115〜117 行）はファイルがあるかだけを見るので、『読み込んでいます…』『読めません』の画面でも緑になる"
+    },
+    {
+     "kind": "cut",
+     "where": "desktop/vendor/serde_json（crates.io の 1.0.157 と src・build.rs・LICENSE は同じと diff で確かめた）: 写しが本物と同じか・本物の serde_json（Cargo.lock 7492 行の 1.0.157）と版がそろうかを見る門が無い。cargo update で本物だけが上がると脆弱性の直しが中身に届かず、RustSec の照合も lotscope-serde-json の名には当たらない。上げ方は vendor/serde_json/Cargo.toml の頭のコメントだけ（二重持ちで食い違う危険）"
+    }
+   ],
+   "seen": "画像（frame-1728x1152・1280x720）: 見出し帯（紺の斜めの濃淡・LotScope・版の字）と、データ元 6 件（品質データ list・実績 work・仕掛 src:wip・製造条件マスタ・設備マスタ・スケジュール）が IPAPGothic で切れ・重なり無く描けている。G0 は土台の確かめなので画面の採点はしない（版の字が VER3.154.1 なのは改名前に撮ったため）。first_fixes の 1〜5 の判断: (1) 満たす。1.97.0 → 1.100.1 を ci.yml 3 か所・desktop.yml 2 か所・CLAUDE.md・rust-toolchain.toml で一緒に上げ、desktop.yml 290〜294 行の前の版の窓は rustup で 1.97.0 を入れて cargo +1.97.0（注あり）。key-split-table.py の ASSIGNED_SPLIT に 5 字（ɷ・ɼ・ꭋ・ꭌ・𐞤）を足し key_split_table.rs を焼き直し（709 → 713 の範囲）。clippy の直し（bundle.rs・bake_selftest.rs・sysproxy.rs の as_chunks・lotdsp_parity.rs）も同じ段。ただし Windows の CI（nt の表・windows-exe・前の版の窓）はまだ流れていない。(2) 別の形で満たす。(a) の出す所で並べ直す形をやめ、中身の serde_json を名前を替えた写しにした。preserve_order ありで 14 本が落ちる（書くファイル・配列の順まで変わる）という測りが理由で、cargo の feature は包みの名ごとに合わせるので GPUI の preserve_order は構造的に届かない（Cargo.lock でも lotscope-serde-json と serde_json は別の包み。中身の通常の依存に本物の serde_json を使う箱は無いことも lock で確かめた）。(a) より強い閉じ方で、(b) の preserve_order ありの形を流す段は意味が無くなった。見張りは ui の the_core_keeps_sorted_keys_under_gpui（中身の Map が字の順・json_reply の字・画面の側は送った順）。(3) 満たす。tauri・plugin・tauri-build を optional にし feature window（default の custom-protocol から入る）・bin に required-features・build.rs の tauri_build::build() を cfg で外した。包みを割らないので books.json・cargo-par.py・check-all.sh の -p の名は変わらない。--no-default-features で組む所は CI・道具に無いことを grep で確かめた。(4) ほぼ満たす。[workspace] members = [\".\", \"ui\"]・default-members = [\".\"]・exclude vendor・Cargo.lock 1 つ。resolver 2 は選んだ包みだけで feature を合わせるので、今の cargo build・test・clippy（check-all・CI・windows-exe の cargo build --release）と cargo-par.py・ci-shape.py・bless.py の cargo test --no-run は GPUI を混ぜない。前の版の取り出し先 prev-src/desktop の上には作業区が無い（desktop.yml 285 行）。ただし『今の依存の版を動かさない』は守れず、Tauri の側の icu_*（2.3 → 2.4）・tinystr・yoke・zerovec・toml 0.8.2 → 0.8.23・toml_datetime・proc-macro-crate 2.0.2 → 2.0.0（下がった）が動いた。icu は GPUI の icu_locale_fallback 2.4.0 が icu_locale_core・icu_provider に 2.4.0 を求めるので避けられないことを registry の Cargo.toml で確かめた。[profile.dev.package.\"*\"] debug=false は入れていない（下の findings 5）。(5) 一部。GPUI_PLAN.md に ui の初回の組み立て 約 3 分・撮影 約 14 秒を書いたが、速い段の時間（CLAUDE.md の『約 5 分』）・check-all の空きの下限 8 GB・CI の時間は測り直していない（いま desktop/target は 40 GB・空き 15 GB。重い段が流れている最中なので内訳は測れなかった）。first_fixes 14 は G8 の物で G0 には無い。全体: 製品の exe の答え・利用者の手は変わらない作りで、段の切り方（G0 を画面なしに分ける）と preserve_order の閉じ方は良い。足りないのは、新しい段の CI の置き方、撮影の合否、写しの門、目録への記録、時間と置き場の測り直し。"
+  },
+  "findings": [
+   "1（中・CI）ci.yml 101〜121 行: GPUI の段が中身の cargo test（128 行）・自己診断・窓の通しより前にあり、GPUI の段が落ちると中身の確かめが流れない。上限 120 分の desktop の仕事に冷えた GPUI の組み立てを足したが測っていない。直し方: GPUI の段を別の仕事 gpui（ubuntu・上限 45 分・rust-cache の key を分ける・同じ apt の部品）に移して desktop の仕事と並べて流す（desktop の仕事の apt から GPUI の部品も外せる）。別の仕事にしないなら、中身の試験と窓の通しの後ろに置く。CI の 1 回目で冷えた回・温まった回の時間を測って GPUI_PLAN.md と ci.yml の上限の注に書く。",
+   "2（中・撮影の合否）desktop/ui/examples/shoot.rs 128 行が決めた 800ms だけ回して撮り、読み込みの様子を見ない（root.rs 11 行の注と違う）。CI は画像があるかだけを見る。直し方: root_view が Frame の Entity も返す（か Frame の Load を global に置く）形にし、Load が Waiting でなくなるまで（上限 30 秒）pump し、Failed・時間切れは名前と言葉を出して終了コード 1。撮った後に見出し帯の画素（HEAD_FROM の色）が出ているかも 1 点見ると、白い画面で通らない。",
+   "3（中・写しの保守）desktop/vendor/serde_json に門が無い。直し方: program/tests に写しの試験を足す — (a) vendor/serde_json/Cargo.toml の version と Cargo.lock の crates.io の serde_json の version が同じ（本物だけ上がったら落ちる。脆弱性の直しは本物を上げると気づく形になる）、(b) src・build.rs・LICENSE-* の SHA-256 の一覧を写しの横（例 vendor/serde_json/SOURCE.json に元の版・crates.io の checksum〈Cargo.lock の serde_json の checksum と同じ値〉・ファイルごとの指紋）に置き、今のファイルと同じかを見る（手で直すと落ちる）、(c) 上げ方を道具（例 program/tools/vendor-serde-json.py: ~/.cargo/registry か crates.io の .crate から src・build.rs・LICENSE を写し、頭と name だけ直し、SOURCE.json を書く）にして GPUI_PLAN.md と CLAUDE.md に 1 行。変異（src の 1 字を直す・lock の版だけ上げる）で落ちることを目録に書く。ライセンスの LICENSE-MIT・LICENSE-APACHE は写してあり問題ない。",
+   "4（中〜軽・目録）見張りの試験 desktop/ui/src/api.rs#the_core_keeps_sorted_keys_under_gpui（GPUI_PLAN.md に『crates.io の serde_json に戻すと落ちる変異を確かめた』とある）と theme.rs#colors_match_the_web_css が program/tests/fixtures/test_catalog.json の guards に無く、撮影の道具 desktop/ui/examples/shoot.rs・check-all の段 gpui-ui・CI の GPUI の段も目録の runs に無い（INDEX.md にも出ない）。CLAUDE.md の『ファイルの単位にならない試験は guards に why・mutation と一緒に書く』に合わない。直し方: guards に 2 本を why・mutation つきで足し、shoot.rs を道具として目録に入れ（流れる所: CI の desktop〈か新しい gpui〉の仕事）、catalog.py --write-index で INDEX.md を作り直す。catalog.py が desktop/ui を見ていないなら、見る所に足す。",
+   "5（軽・置き場と時間）first_fixes 4 の [profile.dev.package.\"*\"] debug=false を入れていない。判断: 作業区の頭に \"*\" で入れると Tauri の側の依存のデバッグ情報も消え、今の窓の debug の組み立ての指紋が変わって一度全部を組み直し、依存の backtrace の行も消えるので、GPUI が製品の exe に入らない G0 では入れないのは妥当（ci.yml 215 行は窓を strip --strip-debug してから使う）。ただし ui の試験・shoot の実行ファイルは GPUI の約 500 の箱のデバッグ情報を持ち、check-all の空きの下限 8 GB と片付けの対象に効く。直し方: GPUI の重い箱だけに名前で当てる（[profile.dev.package.gpui-pre]・gpui-component・wgpu・naga などに debug = false。今の窓の箱には効かない）か、debug = \"line-tables-only\" を試し、ui の target の増え方・リンクの時間を測って GPUI_PLAN.md に入れなかった訳と数を書く。あわせて CLAUDE.md の速い段の時間（約 5 分）と check-all.sh の空きの下限 8 GB を測り直す（first_fixes 5 の残り）。",
+   "6（軽・依存の版）Cargo.lock で Tauri の側の icu_*・tinystr・yoke・zerovec・toml（0.8.2 → 0.8.23）・toml_datetime・proc-macro-crate（2.0.2 → 2.0.0 と下がった）が動いた（first_fixes 4 の『版を動かさない』と違うが、icu は GPUI の icu_locale_fallback 2.4.0 の要求で避けられない）。製品の exe（Tauri の url・idna など）の部品が変わるので、Windows の CI（windows-test の nt の表・windows-exe の自己診断・前の版の窓〈rustup install 1.97.0〉の取り込みと戻し）が通るまで main に入れない。GPUI_PLAN.md の『中身はどれも使わない』に、toml と proc-macro-crate も動いたこと・製品の exe の部品は変わることを書き足す。",
+   "7（軽・版の門）desktop/ui/Cargo.toml の version = \"3.155.0\" を program/tests/test_version.py（65〜71 行。desktop/Cargo.toml と tauri.conf.json だけ）が見ない。次の版で食い違う。直し方: 試験に desktop/ui/Cargo.toml を足すか、[workspace.package] version を置いて両方を version.workspace = true にする（後者なら test_version の読み方も直す）。",
+   "8（軽・文書の正しさ）(a) shoot.rs 7 行『serde_json の preserve_order が入った組み立てで中身が答える＝その割れも、ここで撮る画面に出る』は写しで閉じた今は違う。(b) root.rs 11 行は shoot が Ready を待つと書くが待たない（2 で直す）。(c) CLAUDE.md の ui の apt の部品に、CI（ci.yml 64 行）が入れる libwayland-dev・libxkbcommon-dev が無い（gpui_platform は feature wayland で組む）。(d) CLAUDE.md の Windows 向け clippy の作り物（CC_・AR_x86_64_pc_windows_msvc に渡す、/Fo・/OUT: に空のファイルを置く物）がリポジトリに無く、手で作り直す必要がある。program/tools に置いて CLAUDE.md から名指す。(e) CLAUDE.md に desktop/rust-toolchain.toml が版を留めることを 1 行。",
+   "9（情報）製品の exe に serde_json が 2 つ（Tauri の本物と中身の写し）入る。画面の側（ui の serde_json は preserve_order あり）と中身の Value は別の型なので、ui と中身の間は今の api.rs のとおり字（バイト）で渡すしかない。G1 で大きな答え（品質 1500 行・仕掛 1200 ロット）の字にして読み直す時間を測り、view model の関数は画面の側の Value を受ける形に決めて GPUI_PLAN.md に書く。",
+   "10（情報）前の版の窓の段（desktop.yml 286〜294 行）の rust-cache の鍵は既定の 1.100.1 の rustc から作られ、組むのは 1.97.0。初回は控えが効かず冷えて組む（数分）が、答えには効かない。"
+  ]
+ }
 }

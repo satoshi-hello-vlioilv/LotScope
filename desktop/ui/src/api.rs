@@ -5,7 +5,8 @@
 
 use gpui::{App, Global, Task};
 use serde_json::Value;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 pub use lotscope_core::shell::Reply;
 
@@ -19,7 +20,19 @@ pub type Res<T> = Result<T, String>;
 
 /// 問い合わせの口（画面のどこからでも `api(cx)` で取る）。
 #[derive(Clone)]
-pub struct Api(pub Arc<dyn Backend>);
+pub struct Api {
+    backend: Arc<dyn Backend>,
+    count: Arc<Count>,
+}
+
+/// 裏の糸で流した問い合わせの数と、失敗の言葉。撮影の道具が「読み込みが済んだか・失敗が無いか」を、画面ごとの作りに
+/// よらず 1 か所で見る（決めた時間だけ待って撮ると、読み込み中や「読めません」の画面でも撮れてしまう）。
+#[derive(Default)]
+struct Count {
+    started: AtomicUsize,
+    done: AtomicUsize,
+    errors: Mutex<Vec<String>>,
+}
 
 impl Global for Api {}
 
@@ -54,22 +67,49 @@ pub fn json_of(r: Reply) -> Res<Value> {
 }
 
 impl Api {
+    pub fn new(backend: Arc<dyn Backend>) -> Self {
+        Self { backend, count: Arc::default() }
+    }
+
+    /// 流した問い合わせが 1 つ以上あり、全部が答えた（撮影の道具が待つ）。
+    pub fn settled(&self) -> bool {
+        let started = self.count.started.load(Ordering::SeqCst);
+        started > 0 && self.count.done.load(Ordering::SeqCst) == started
+    }
+
+    /// 裏の糸の問い合わせの失敗の言葉（道・言葉）。
+    pub fn errors(&self) -> Vec<String> {
+        self.count.errors.lock().map(|e| e.clone()).unwrap_or_default()
+    }
+
+    /// 裏の糸で流し、数と失敗を控える（get・send の共通）。
+    fn spawn(&self, cx: &App, method: String, path: String, query: String, body: Option<Value>) -> Task<Res<Value>> {
+        let me = self.clone();
+        me.count.started.fetch_add(1, Ordering::SeqCst);
+        cx.background_executor().spawn(async move {
+            let r = me.call_json(&method, &path, &query, body.as_ref());
+            if let (Err(e), Ok(mut errs)) = (&r, me.count.errors.lock()) {
+                errs.push(format!("{method} {path}: {e}"));
+            }
+            me.count.done.fetch_add(1, Ordering::SeqCst);
+            r
+        })
+    }
+
     /// 今の糸で答えを待つ（小さな問い合わせ・試験だけ。画面からは get・send を使う）。
     pub fn call_json(&self, method: &str, path: &str, query: &str, body: Option<&Value>) -> Res<Value> {
         let body = body.map(|b| serde_json::to_vec(b).unwrap_or_default()).unwrap_or_default();
-        json_of(self.0.call(method, path, query, &body))
+        json_of(self.backend.call(method, path, query, &body))
     }
 
     /// GET（裏の糸で）。
     pub fn get(&self, cx: &App, path: &str, query: String) -> Task<Res<Value>> {
-        let (me, path) = (self.clone(), path.to_string());
-        cx.background_executor().spawn(async move { me.call_json("GET", &path, &query, None) })
+        self.spawn(cx, "GET".into(), path.into(), query, None)
     }
 
     /// POST・PUT・DELETE など、本文の JSON を添えて（裏の糸で）。
     pub fn send(&self, cx: &App, method: &str, path: &str, body: Value) -> Task<Res<Value>> {
-        let (me, method, path) = (self.clone(), method.to_string(), path.to_string());
-        cx.background_executor().spawn(async move { me.call_json(&method, &path, "", Some(&body)) })
+        self.spawn(cx, method.into(), path.into(), String::new(), Some(body))
     }
 }
 

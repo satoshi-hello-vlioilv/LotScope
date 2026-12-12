@@ -7,7 +7,7 @@ use gpui::prelude::*;
 use gpui::{div, linear_color_stop, linear_gradient, rgb, Context, SharedString, Window};
 use serde_json::Value;
 
-/// 読み込みの様子（撮影の道具は Ready か Failed になるまで待つ）。
+/// 読み込みの様子（撮影の道具は、問い合わせが全部答えるまで待ち〈api の settled〉、失敗の答えがあれば落とす）。
 #[derive(Clone, Debug, PartialEq)]
 pub enum Load {
     Waiting,

@@ -5,7 +5,8 @@
 //! 場面は今の画面の撮影（program/tools/ui-harness.mjs）と同じ物: 場面の台本 program/tests/ui_window_scene.py が作業フォルダに
 //! 品質データ 1500 行・作業実績 12 台・仕掛 1200 ロット・マスタを作り、窓の開発用サーバー（examples/ui_serve）に登録を書かせる。
 //! この道具は同じ作業フォルダを自分の中身（lotscope_core の Lot）で開き、問い合わせを関数で呼ぶ（製品の GPUI の窓と同じ形。
-//! serde_json の preserve_order が入った組み立てで中身が答える＝その割れも、ここで撮る画面に出る）。
+//! GPUI が入れる serde_json の preserve_order は、中身が別の名の写し〈desktop/vendor/serde_json〉を使うので届かない。
+//! 読み込みが済むまで〈問い合わせが全部答えるまで。上限 30 秒〉待って撮り、時間切れ・失敗の答えがあれば終了コード 1）。
 //! 大きさは利用者の PC と同じ（2160×1440・125% → 論理 1728×1152 を 1.25 倍で描く）。撮った画像は `<場面>-<幅>x<高さ>.png`。
 
 use gpui::{px, size, HeadlessAppContext};
@@ -119,8 +120,18 @@ fn main() {
             })
             .expect("窓を作れません");
         cx.simulate_window_scale_factor_change(win.into(), 1.25);
-        pump(&mut cx, Duration::from_millis(800), &|_| false);
+        // 問い合わせが全部答えるまで待つ（上限 30 秒）。時間切れ・失敗の答えは撮っても見比べにならないので、落とす
         let name = "frame";
+        if !pump(&mut cx, Duration::from_secs(30), &|cx| cx.update(|cx| ls_ui::api::api(cx).settled())) {
+            eprintln!("{name}-{w}: 30 秒たっても読み込みが済みません");
+            failed += 1;
+            continue;
+        }
+        let errors = cx.update(|cx| ls_ui::api::api(cx).errors());
+        if !errors.is_empty() {
+            eprintln!("{name}-{w}: 問い合わせが失敗しました: {}", errors.join(" / "));
+            failed += 1;
+        }
         match cx.capture_screenshot(win.into()) {
             Ok(img) => {
                 let f = out.join(format!("{name}-{}x{}.png", w as u32, h as u32));

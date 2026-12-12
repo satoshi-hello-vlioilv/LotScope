@@ -1698,6 +1698,34 @@
    "runs": [
     "ui-all"
    ]
+  },
+  "program/tools/vendor-serde-json.py": {
+   "kind": "道具",
+   "runs": [
+    "used-by:program/tests/test_vendor_serde_json.py",
+    "manual:program/docs/GPUI_PLAN.md"
+   ]
+  },
+  "program/tests/test_vendor_serde_json.py": {
+   "kind": "守る",
+   "runs": [
+    "py-tests",
+    "check-all:py-tests",
+    "ci:ci.yml:test（Python・道具と台本"
+   ]
+  },
+  "desktop/ui/examples/shoot.rs": {
+   "kind": "道具",
+   "runs": [
+    "ci:ci.yml:画面の GPUI の撮影（窓を出さずに描く）",
+    "manual:program/docs/GPUI_PLAN.md"
+   ]
+  },
+  "program/tools/win-clippy.sh": {
+   "kind": "道具",
+   "runs": [
+    "manual:CLAUDE.md"
+   ]
   }
  },
  "removed": {
@@ -1933,6 +1961,14 @@
   "desktop/src/lot/tests.rs#routes_table_no_undeclared_route": {
    "why": "版 3.144.0 の道の表（作った後の採点の割れ 1）: 表に無い道に窓が答えない（道の決め忘れを止める）。src の \"/api/…\" の字・同じファイルの頭 ＋ \"/…\" の字・表の見本と見本/x を 4 つの方法で開発者の場面の handle_body に当て、答えた道が表の Lot の行に当たる（先の層が答える道〈SHADOWED〉は許す）",
    "mutation": "版 3.144.0 に流した: view_presets.rs の route_of に (\"POST\", \"/copy\") => Some(Route::Create) を足す → lib の lot::tests::routes_table_no_undeclared_route が FAILED。表の POST /api/masters/access の行を消す → 同じ本と routes::tests::the_flask_route_list_is_in_the_table が FAILED"
+  },
+  "desktop/ui/src/api.rs#the_core_keeps_sorted_keys_under_gpui": {
+   "why": "版 3.155.0（段 G0）: GPUI（gpui-pre 0.3.16）が serde_json の preserve_order を必ず入れ、同じ組み立ての中身の Map が鍵を送った順で持つと、答えの字・書くファイルが変わる（全部の試験を preserve_order ありで流すと 14 本が落ちた）。中身は別の名の写し desktop/vendor/serde_json を使い、届かないようにした",
+   "mutation": "版 3.155.0 に流した: desktop/Cargo.toml の serde_json を crates.io の serde_json（写しでない）に戻す → lotscope-ui の api::tests::the_core_keeps_sorted_keys_under_gpui が FAILED（中身の serde_json に preserve_order が届いた）"
+  },
+  "desktop/ui/src/theme.rs#colors_match_the_web_css": {
+   "why": "版 3.155.0（段 G0）: 画面の GPUI の色（theme.rs の pal）は今の画面の app.css の :root と同じ値（並べている間に 2 つの画面の色がずれない。G8 までは CSS が元）",
+   "mutation": "版 3.155.0 に流した: theme.rs の ACCENT を 0xe6a52e から 0xe6a52f に変える → lotscope-ui の theme::tests::colors_match_the_web_css が FAILED"
   }
  }
 }

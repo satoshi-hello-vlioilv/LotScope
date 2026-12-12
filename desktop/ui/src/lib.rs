@@ -24,7 +24,7 @@ use std::sync::Arc;
 pub fn install(cx: &mut App, backend: Arc<dyn Backend>) {
     gpui_component::init(cx);
     theme::apply(cx);
-    cx.set_global(Api(backend));
+    cx.set_global(Api::new(backend));
 }
 
 /// 画面の根を作る（部品集の Root の中に画面）。

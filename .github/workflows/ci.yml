@@ -44,6 +44,53 @@ jobs:
       - name: test（Python・配る ZIP の組み立て）
         run: python -m unittest discover -s desktop/bundle -t desktop/bundle
 
+  # 画面の GPUI の箱（desktop/ui。版 3.155.0。段取りは program/docs/GPUI_PLAN.md）。作業区の default-members の外なので -p で流す。
+  # 中身の確かめ（desktop の仕事）と別の仕事にする: GPUI の段が落ちても中身の試験・窓の通しは流れ、冷えた GPUI の組み立て（初回 約 15 分）が
+  # desktop の仕事の上限 120 分を食わない。控えの鍵も分ける（GPUI の約 540 の部品で desktop の控えを押し出さない）。
+  gpui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13.18"
+      # 中身（Tauri の部品も組む ui_serve）と GPUI の部品: X のキー配列・Wayland・Vulkan（lavapipe で窓を出さずに描く）・字の仕組み・IPA フォント
+      - name: 窓と GPUI を作る部品
+        run: |
+          for i in 1 2 3; do
+            sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb-xkb-dev libvulkan-dev mesa-vulkan-drivers libasound2-dev libfontconfig1-dev libfreetype-dev pkg-config fonts-ipafont && break
+            [ "$i" = 3 ] && exit 1
+            sleep 15
+          done
+      - uses: dtolnay/rust-toolchain@1.100.1
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop
+          key: gpui
+      # 試験: 中身の表の鍵が GPUI と同じ組み立てでも字の順（vendor/serde_json）・色が今の CSS と同じ
+      - name: 画面の GPUI の箱（書式・lint・試験）
+        working-directory: desktop
+        run: |
+          cargo fmt --check -p lotscope-ui
+          cargo clippy --locked -p lotscope-ui --all-targets -- -D warnings
+          cargo test --locked -p lotscope-ui
+      # 撮影の道具は読み込みが済むまで待ち（上限 30 秒）、時間切れ・失敗の答えがあれば終了コード 1。画像は成果物に残す
+      - name: 画面の GPUI の撮影（窓を出さずに描く）
+        working-directory: desktop
+        run: |
+          cargo build --locked --example ui_serve
+          cargo run --locked -q -p lotscope-ui --example shoot -- "$RUNNER_TEMP/gpui-shots"
+      - name: 画面の GPUI の撮影を成果物に
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gpui-shots
+          path: ${{ runner.temp }}/gpui-shots
+          if-no-files-found: ignore
+
   desktop:
     runs-on: ubuntu-latest
     # 版 3.111.0 で 60 → 90 分: 窓の通しに 4b〜4e と Python の無い PC の通しを足し、更新の通しが約 44 分（場面ごとに debug の窓の自己診断が 2〜4 分）になって、
@@ -61,7 +108,7 @@ jobs:
         run: |
           # ミラーを取れずに落ちることがあるので、取り込みを 3 回まで試す（試験の前の実行環境の不具合で赤くしない）
           for i in 1 2 3; do
-            sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev xvfb libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb-xkb-dev libvulkan-dev mesa-vulkan-drivers libasound2-dev libfontconfig1-dev libfreetype-dev pkg-config fonts-ipafont && break
+            sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev xvfb && break
             [ "$i" = 3 ] && exit 1
             sleep 15
           done
@@ -98,27 +145,6 @@ jobs:
       - name: lint（Rust・clippy）
         working-directory: desktop
         run: cargo clippy --locked --all-targets -- -D warnings
-      # 画面の GPUI の箱（desktop/ui。版 3.155.0。作業区の default-members の外なので別に流す。部品は上の apt の後ろの組: X のキー配列・Vulkan〈lavapipe〉・字の仕組み・IPA フォント）。
-      # 試験は中身の表の鍵が GPUI と同じ組み立てでも字の順（vendor/serde_json）・色が今の CSS と同じ。撮影の道具は窓を出さずに 3 つの大きさを撮り、画像を成果物に残す
-      - name: 画面の GPUI の箱（書式・lint・試験）
-        working-directory: desktop
-        run: |
-          cargo fmt --check -p lotscope-ui
-          cargo clippy --locked -p lotscope-ui --all-targets -- -D warnings
-          cargo test --locked -p lotscope-ui
-      - name: 画面の GPUI の撮影（窓を出さずに描く）
-        working-directory: desktop
-        run: |
-          cargo build --locked --example ui_serve
-          cargo run --locked -q -p lotscope-ui --example shoot -- "$RUNNER_TEMP/gpui-shots"
-          ls "$RUNNER_TEMP/gpui-shots"/frame-1728x1152.png "$RUNNER_TEMP/gpui-shots"/frame-1536x864.png "$RUNNER_TEMP/gpui-shots"/frame-1280x720.png
-      - name: 画面の GPUI の撮影を成果物に
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: gpui-shots
-          path: ${{ runner.temp }}/gpui-shots
-          if-no-files-found: ignore
       # --no-fail-fast: 落ちた本で止めず、全部の本を流す（落ちた所を 1 回の CI で全部見る。落ちた本があれば終了コードは 0 でない。
       # 版 3.115.0 の PR #115 は、最初に落ちた本で止まるので落ちる所が 1 回に 1 つずつしか分からず、4 往復になった）
       # 版 3.119.0（段 ⑤）: 表だけの形（焼いた本は表の宣言から場面を作り焼いた答えと比べる）だけ。Python と比べる形は
