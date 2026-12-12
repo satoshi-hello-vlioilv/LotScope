@@ -1,0 +1,297 @@
+{
+ "title": "画面を GPUI（Rust）へ移す進め方",
+ "rule": "2026-11-06",
+ "evaluator": "案を作っていない別のエージェント（Claude。採点だけを頼まれた）が、案の文書 gpui-proposals.md を読み、事実を自分で数え・読み直して採点した（画面に関係のない改良なので、画像の採点でなく作りの事実で付けた。重い組み立て〈cargo build・15 分・3.2 GB〉は再現していない）。確かめたこと: (1) 画面の規模: program/app/static/js 46 本 29,230 行（案は 45 本）・css 5,815 行・templates/index.html 456 行（ほかに lotdsp_link.html 73 行）・vendor/three 760 KB・explain3d.js 1,057 行（THREE. の参照 92）・ui-harness.mjs の STATES 208（案は 202。ほかに SPLASH_STATES 2）・ui-eval-*.mjs 82 本（〔CI〕9 本は CLAUDE.md の記載と一致）・desktop/src/selftest.js 758 行・main.rs 1,253 行。(2) 中身を関数で呼べる: desktop/src/shell.rs の dev_route（/__desktop/* は 404・answer・/static/・refuse の順）と lot_for（Env から Lot を組む）は lib の pub fn で、examples/ui_serve.rs も同じ 2 つを使う。lib（lotscope_core）は tauri を使っていない（tauri:: は bin の router.rs だけ。brand.rs は tauri.conf.json を include_str で読むだけ）が、同じパッケージの通常の依存に tauri があるので、lib だけを使っても Tauri が組まれる。(3) 試作: desktop/ui（Cargo.toml・src/lib.rs 31 行・examples/shoot.rs 29 行。作業区に入っていない単独の箱で Cargo.lock が別）。ui/Cargo.lock は tauri 2.13.0（今の箱は 2.12.1）。撮った画像 proto.png を開いて見た: 見出しの字と /api/sources の生の JSON 300 字が IPAPGothic で 2160×1440 に描けている（タブや表はまだ無い。題の「ダッシュボード」は字だけ）。画像の JSON の鍵の並びが \"…\",\"settings\":{…},\"builtin\":true,\"id\":null,\"rev\":null,\"note\":… と字の順でない。焼いた表 tests/baked/dashboard.json の同じ答えは \"api\",\"builtin\",\"equipColumn\",… と字の順。原因を辿ると gpui-pre 0.3.16 の Cargo.toml（495〜500 行）が serde_json の preserve_order を必ず有効にし、ui/Cargo.lock の serde_json は indexmap に依る（今の Cargo.lock の serde_json には無い）。desktop/src/held.rs 51 行・jsontree.rs 1 行に「preserve_order を入れると答えの字が広く変わる」とある＝GPUI と同じ組み立てに入った lotscope_core は、もう答えの字が変わっている。(4) 手本: DefectTrace の desktop/Cargo.toml は [workspace] members = [\".\", \"xtask\", \"ui\"]（Cargo.lock 1 つ）・中身 dt_core は tauri を持たない別のパッケージ・ui/src は 32,338 行・api.rs の Backend は LotScope の試作と同じ形・examples/shoot.rs は作り物の窓の答え（fake.json）と場面ごとに新しい窓。PR #19 の差分は 171 ファイル・10 万行の追加。手引き GPUI_PORTING_GUIDE.md（Rust 1.100.1・debug=false・Xvfb と lavapipe・1 つだけ起動の落とし穴・縮み方・localStorage の引き継ぎ・Windows の実機は未確認）。(5) CI: ci.yml（69・181・231 行）と desktop.yml（49・202 行）が dtolnay/rust-toolchain@1.97.0。desktop.yml 47〜48 行に「stable のままだと Rust 1.100.0 で std の Unicode の大文字の表が新しくなり、Python 3.13 と比べる name_key_cases が落ちた。上げるときは key-split-table.py で表を焼き直す」とある（案は clippy の 2 件しか挙げていない）。desktop.yml 279 行の前の版の窓（v3.117.3 のタグのソース）も 1.97.0 で組んでいる。ci.yml の ui-eval の仕事は WebKitGTK・Playwright・ui_serve を組んで 9 本と全状態のたどりを流す（見込み 17〜20 分・上限 45 分）。check-all.sh は空き 8 GB 未満で始めず、desktop/target は今 6.9 GB。11 項目の読み替え: わかりやすさ＝進め方の筋・段の切れ目・何を先にするかの主従・進み具合が見えるか、使いやすさ＝利用者の手が増えない・途中で壊れない／2 つの見た目を見せない・慣れた形のまま使える（と作り手の手の少なさ）、統一感＝既存の作り（lotscope_core・焼いた表・評価関数と目録の決まり）との揃い、美しさ＝作りの簡潔さ・長期の保守。減点の読み替え: lost＝機能や確かめが消える・届かない期間、cut＝試験・CI が割れる／二重持ちで食い違う危険、more_steps＝利用者の手が増える、hidden_state＝進み具合・どちらが本物か見えない。どの案も GPUI を入れる以上、(a) preserve_order で答えの字が変わる割れと (b) Rust 1.100 の Unicode の表で name_key_cases が落ちる割れを抱え、どの案の文書もこの 2 つを挙げていないので、6 案すべてに同じく cut を 2 つ引いた（順位には効かない）。",
+ "rounds": [
+  {
+   "name": "1 回目",
+   "images": "/tmp/claude-0/s/301149500491/scratchpad/proto.png（試作の撮影）と /tmp/claude-0/s/301149500491/scratchpad/gpui-proposals.md",
+   "self_check": "案を作った者（このセッション）が、採点に渡す前に試作の撮影 proto.png を開いて見た: GPUI が窓を出さずに 2160×1440 で描き、日本語の字（IPAPGothic）が崩れず、lotscope_core の /api/sources を関数で呼んだ答えが出ていた。今の箱を Rust 1.100.1 の clippy（-D warnings・全部の本）で流し、2 件（bundle.rs の needless_late_init・bake_selftest.rs の useless_format）を直して 0 件になるのを確かめた（cargo +1.100.1 fmt --check も通った）。採点の後、採点者の割れ 1（gpui-pre 0.3.16 の Cargo.toml 495〜500 行が serde_json の preserve_order を入れる）と 2（desktop.yml 47〜48 行の注: 1.100 で name_key_cases が落ちる）を自分で確かめ、どちらも本当だった。",
+   "proposals": {
+    "A 一括で移す": {
+     "score": {
+      "order": 6,
+      "chunk": 3,
+      "hierarchy": 5,
+      "visual": 2,
+      "steps": 7,
+      "effortless": 4,
+      "intuitive": 6,
+      "form": 6,
+      "place": 6,
+      "layout": 5,
+      "tone": 5
+     },
+     "minus": [
+      {
+       "kind": "cut",
+       "where": "共通の割れ: gpui-pre 0.3.16 の Cargo.toml 495〜500 行が serde_json の preserve_order を必ず有効にし、同じ組み立ての lotscope_core の答えの鍵の並びが変わる（proto.png の /api/sources は builtin が settings の後。焼いた表 tests/baked/dashboard.json は字の順）。案に記載が無い"
+      },
+      {
+       "kind": "cut",
+       "where": "共通の割れ: Rust 1.100 で std の大文字の表が新しくなり name_key_cases が落ちる（.github/workflows/desktop.yml 47〜48 行の注）。案は clippy の 2 件だけを挙げ、key-split-table.py の焼き直しに触れていない"
+      },
+      {
+       "kind": "lost",
+       "where": "入れ替えの 1 つの PR で Web の評価関数 82 本・撮る状態 208・selftest.js 758 行が一度に消え、代わりの確かめを同じ PR の中で揃えきれない（DefectTrace の PR #19 は 171 ファイル・10 万行の追加で、見る人が中身を確かめられる大きさでない）"
+      },
+      {
+       "kind": "cut",
+       "where": "長い枝の間も main で画面の改良が続く（直近の commit 5b6220f は作った後 4 回目の採点）。その直しを枝にも入れる二重持ちで食い違う"
+      },
+      {
+       "kind": "hidden_state",
+       "where": "枝が終わるまで main にも利用者にも何も出ず、どこまで移したかが見えない"
+      }
+     ],
+     "seen": "良い所: 二重の画面を持つ期間が無く、手本（DefectTrace の PR #19）と同じ道で、手引きの落とし穴をそのまま使える。終わった後の作りは最も簡潔。悪い所: 移す量は JS 29,230 行＋CSS 5,815 行＋HTML 529 行（DefectTrace の画面の Rust は 32,338 行）で、LotScope は 7 タブ・マスタ管理・3D・印刷・ピボットのドラッグを持ち DefectTrace より重い。1 つの PR では、焼いた表・目録・消した名の門という今の『確かめを 1 つずつ置き換える』決まり（covered_by・変異の記録）を守りきれない。preserve_order の割れは、Web と並べて比べる期間が無いので、入れ替えた後に初めて利用者の画面で見つかる危険が最も高い。進み具合が見えず、途中で利用者が触れない。"
+    },
+    "B 並べて育てる": {
+     "score": {
+      "order": 8,
+      "chunk": 9,
+      "hierarchy": 7,
+      "visual": 8,
+      "steps": 7,
+      "effortless": 8,
+      "intuitive": 8,
+      "form": 7,
+      "place": 7,
+      "layout": 6,
+      "tone": 7
+     },
+     "minus": [
+      {
+       "kind": "cut",
+       "where": "共通の割れ: preserve_order（gpui-pre の Cargo.toml 495〜500 行・proto.png の鍵の並び・held.rs 51 行の注）。B では特に、ui を作業区に入れて Tauri の製品 exe と同じ cargo build で組むと、今の製品の答えまで変わる"
+      },
+      {
+       "kind": "cut",
+       "where": "共通の割れ: Rust 1.100 の大文字の表で name_key_cases が落ちる（desktop.yml 47〜48 行）。案は G1 の前に Rust を上げる段を置いていない"
+      },
+      {
+       "kind": "cut",
+       "where": "並べている間の Web 側の画面の改良の扱いを『決めが要る』とだけ書き、凍らせるか両方に入れるかを決めていない。決めないと Web と GPUI の画面が食い違い、突き合わせの評価関数が毎回割れる"
+      }
+     ],
+     "seen": "良い所: 段ごとの小さな PR で、製品（Tauri の窓）は最後まで壊れず、利用者は慣れた画面のまま。Web の画面と GPUI の画面を同じ場面（品質 1500 行・実績 12 台・仕掛 1200 ロット）で突き合わせる評価関数は、並べている間だけ使える最も強い確かめで、preserve_order のような中身の割れもここで見つかる。段の順（土台→ダッシュボード→品質→集計→実績・仕掛・スケジュール→転写・ピッチ（3D）→マスタ→窓のこと）は使われる順・重さの順で筋が通る。最後に消した名の門と目録の removed に移す形は今の決まりと揃う。shell::dev_route・lot_for を関数で呼べることは試作で確かめ済み。悪い所・足りない所: (1) Rust 1.100.1 への引き上げ・作業区・Cargo.lock の扱いが段に無い（試作は単独の箱で tauri が 2.13.0 にずれた）。(2) lotscope_core が tauri を通常の依存に持つので、ui から依ると Tauri も組まれる（lib は tauri を使っていないので外せる）。(3) 突き合わせが『DOM の字』と『部品が持つ値』を直接比べる形で、数の書式・空白・並べ替えの正規化と、Web を消した後に確かめを残す形（焼いた表に移す）が書かれていない。画面の JS がしている計算（num-format・pivot-calc・list-formula・value-filter）を GPUI のためにどこへ移すかも書かれていない。(4) 3D（three.js）・印刷（window.print）・Excel の書き出し・ドラッグ・IME など、GPUI に同じ物が無い機能の代わりが段に無い（lost の危険）。(5) 画面の改良の道具（ui-variants.mjs は CSS と DOM の組み替え）が GPUI で効かなくなり、CLAUDE.md の改良の流れ 1〜7 が G8 の後に回らない。(6) 並べる期間が長く（8 段）、二重持ちの期間の手の多さは避けられない。G1 の中身（土台＋ダッシュボードの表示）は妥当だが、グラフの部品が要る。"
+    },
+    "C 製品を早く GPUI に替え、移していないタブは今の窓で開く": {
+     "score": {
+      "order": 5,
+      "chunk": 6,
+      "hierarchy": 5,
+      "visual": 6,
+      "steps": 5,
+      "effortless": 3,
+      "intuitive": 3,
+      "form": 2,
+      "place": 3,
+      "layout": 2,
+      "tone": 3
+     },
+     "minus": [
+      {
+       "kind": "cut",
+       "where": "共通の割れ: preserve_order（gpui-pre の Cargo.toml 495〜500 行・proto.png）。C では GPUI の窓と子の Tauri の窓が別々の lotscope_core を持ち、同じ問い合わせに鍵の並びの違う答えを返す"
+      },
+      {
+       "kind": "cut",
+       "where": "共通の割れ: Rust 1.100 の大文字の表で name_key_cases が落ちる（desktop.yml 47〜48 行）"
+      },
+      {
+       "kind": "cut",
+       "where": "更新・配布・1 つだけ起動・自己診断（main.rs 1,253 行・selftest.js 758 行）を 2 通り持ち、2 つの窓が同じ作業場所（local・db_cache・ui-state）を同時に書く。DefectTrace の手引きの『1 つだけ起動で更新の通しが 5 回中 3 回落ちた』がそのまま 2 倍になる"
+      },
+      {
+       "kind": "more_steps",
+       "where": "移していないタブを開くたびに別の窓が開き、利用者が窓を行き来する手が増える"
+      },
+      {
+       "kind": "hidden_state",
+       "where": "どちらの窓が本物の画面か・どのタブがどちらで描かれているかが利用者に見えない"
+      }
+     ],
+     "seen": "良い所: 利用者が早く GPUI の速さを使える。悪い所: 1 つのアプリに 2 つの見た目・2 つの窓で統一感が最も崩れ、利用者に考えさせる。WebView2 も要るままで、配る ZIP は Tauri と GPUI の両方を持ち大きくなる。2 つのプロセスが同じ設定と写しを書く危険（ui-state の上書き・db_cache の取り合い）があり、案にその手当てが無い。作り手の手も最も多い（窓のことを 2 通り）。"
+    },
+    "D 中身を先に厚くしてから画面を移す": {
+     "score": {
+      "order": 7,
+      "chunk": 7,
+      "hierarchy": 6,
+      "visual": 4,
+      "steps": 6,
+      "effortless": 8,
+      "intuitive": 7,
+      "form": 9,
+      "place": 8,
+      "layout": 8,
+      "tone": 6
+     },
+     "minus": [
+      {
+       "kind": "cut",
+       "where": "共通の割れ: preserve_order（gpui-pre の Cargo.toml 495〜500 行・proto.png）。案に記載が無い"
+      },
+      {
+       "kind": "cut",
+       "where": "共通の割れ: Rust 1.100 の大文字の表で name_key_cases が落ちる（desktop.yml 47〜48 行）"
+      },
+      {
+       "kind": "hidden_state",
+       "where": "頼み（GPUI 化）が利用者に見えるまでが長く、画面の Rust 化の進み具合が見えない（最初の段は Web の画面の作り替え）"
+      }
+     ],
+     "seen": "良い所: 答えが 1 か所になる方向は今の作り（num_expr.rs と num-format.js を num_expr_cases.json で突き合わせている二重持ち）を減らし、統一感と長期の保守で最も良い。GPUI の画面がどのみち Rust で計算を持つ必要があるので、この作業は無駄にならない。悪い所: 後で消す Web の画面を一度作り替える手間（list-formula.js・pivot-calc.js・value-filter.js は画面の即時の反応のために JS で計算しており、Rust の口に寄せると問い合わせの往復が増えて今の画面が遅くなる恐れがある）。頼みが進んで見えない。単独の案としてより、B の各段で『そのタブの JS の計算を Rust に移し、人の事例の表で JS と突き合わせる』として取り込むのが良い。"
+    },
+    "E 部品の見本帳を先に作る": {
+     "score": {
+      "order": 6,
+      "chunk": 6,
+      "hierarchy": 5,
+      "visual": 4,
+      "steps": 5,
+      "effortless": 7,
+      "intuitive": 6,
+      "form": 9,
+      "place": 7,
+      "layout": 6,
+      "tone": 8
+     },
+     "minus": [
+      {
+       "kind": "cut",
+       "where": "共通の割れ: preserve_order（gpui-pre の Cargo.toml 495〜500 行・proto.png）。案に記載が無い"
+      },
+      {
+       "kind": "cut",
+       "where": "共通の割れ: Rust 1.100 の大文字の表で name_key_cases が落ちる（desktop.yml 47〜48 行）"
+      },
+      {
+       "kind": "hidden_state",
+       "where": "見本帳の間は画面が 1 つも動かず、利用者にも作り手にも、どれだけ移ったかが見えない"
+      }
+     ],
+     "seen": "良い所: 手引きの『縮み方がばらばら』『CSS の配置を 1 対 1 で写すと崩れが繰り返さない』に直接効き、形と色の統一感は高い。悪い所: Web と GPUI の部品を並べて撮り大きさ・色・余白の差を測る評価関数は、字の描き手（Chromium と cosmic-text）が違うので画素の差が雑音になり、合格の線を決めにくい。使わない部品まで作りがちで、本物の中身（ダッシュボードのデータ）を流さないので preserve_order のような割れも見つからない。単独の案としてより、B の G1 の土台（色と字・共通部品・枠）に『その段で使う部品だけを見本の場面で撮る』として取り込むのが良い。"
+    },
+    "F 利用者の PC での確かめを先に（小さな GPUI の版を先に配る）": {
+     "score": {
+      "order": 7,
+      "chunk": 7,
+      "hierarchy": 7,
+      "visual": 7,
+      "steps": 4,
+      "effortless": 5,
+      "intuitive": 6,
+      "form": 5,
+      "place": 5,
+      "layout": 5,
+      "tone": 6
+     },
+     "minus": [
+      {
+       "kind": "cut",
+       "where": "共通の割れ: preserve_order（gpui-pre の Cargo.toml 495〜500 行・proto.png）。配った試しの版のダッシュボードが、今の窓と鍵の並びの違う答えで描かれる"
+      },
+      {
+       "kind": "cut",
+       "where": "共通の割れ: Rust 1.100 の大文字の表で name_key_cases が落ちる（desktop.yml 47〜48 行）"
+      },
+      {
+       "kind": "cut",
+       "where": "配る ZIP・自己診断・更新の通し（verify.py update・local・distribute・prev）が 2 本になり、片方だけ通る食い違いの危険（案自身が『2 本になる』と書く）"
+      },
+      {
+       "kind": "more_steps",
+       "where": "利用者が試しの版を起動して確かめ、結果を返す手が増える"
+      }
+     ],
+     "seen": "良い所: 手引きの『確かめられなかった点（Windows の実機・IME・125%・起動の速さ）』を最初に潰せる狙いは正しく、B の弱い所（利用者の PC での確かめが最後）を補う。悪い所: 配る物を増やすのは、更新・配布の流れ（install.rs・update.rs・distribute.rs）を変えることになり、CLAUDE.md の決まりで verify.py の通しを本物の窓で確かめる重い段が増える。利用者の手も増える。Windows の描画・字・起動の速さは CI（desktop.yml の Windows の仕事）で窓を出す自己診断を流せば配らずに大半を確かめられ、利用者に頼むのは IME と見た目の 1 回だけで足りる。単独の案としてより、B に『G1 から Windows の CI で GPUI の開発用 exe を組んで自己診断・入れ替えの前に利用者の PC で 1 回』として取り込むのが良い。"
+    }
+   }
+  }
+ ],
+ "first_fixes": [
+  "1. 画面を移す前に、画面の無い段 G0 を 1 つの PR に分ける。Rust 1.97.0 → 1.100.1 を手元・ci.yml（69・181・231 行）・desktop.yml（49・202 行）・CLAUDE.md の版の記述で一緒に上げる（desktop.yml 279 行の前の版の窓〈v3.117.3 のタグのソース〉は前の窓の再現なので 1.97.0 のまま残し、理由を注に書く）。1.100 では std の大文字の表が新しくなり name_key_cases が落ちる（desktop.yml 47〜48 行の注）ので、name_key_cases が言う字を program/tools/key-split-table.py の ASSIGNED_SPLIT に足して desktop/src/key_split_table.rs を焼き直す。全部の本（焼いた本も・cargo test --no-fail-fast）・bless.py --check・Windows 向けの clippy（--target x86_64-pc-windows-msvc）・Windows の CI の nt の表を通し、答えが変わらないことを確かめてから GPUI を入れる。今の作業ツリーの clippy の直し（bundle.rs・bake_selftest.rs）もこの段に入れる。",
+  "2. preserve_order の割れを G0 で閉じる。gpui-pre 0.3.16 の Cargo.toml（495〜500 行）が serde_json の preserve_order を必ず有効にし、同じ組み立ての lotscope_core の serde_json::Map が鍵を送った順で持つ（desktop/src/held.rs 51 行・jsontree.rs 1 行の注のとおり答えの字が広く変わる）。試作の proto.png の /api/sources でもう起きている（settings の後に builtin。焼いた表 tests/baked/dashboard.json は字の順）。(a) 答えを字にする所（held::reply_bytes・shell::json_reply）で鍵を並べて書く形にし、Map を回して列や行の並びを決めている所を並べた順に直して、core の答えが preserve_order のあり・なしで同じになるようにする。(b) 焼いた本・人の事例の表の本を preserve_order ありの形（cargo test --features serde_json/preserve_order）でも流す段を check-all.sh と CI に足し、変異（並べて書くのを外すと落ちる）を目録に書く。(c) これが済むまで GPUI の exe を利用者に渡さない。",
+  "3. lotscope_core を tauri から外す。lib は tauri を使っていない（tauri:: は bin の router.rs だけ、brand.rs は tauri.conf.json を include_str で読むだけ）のに、同じパッケージの通常の依存に tauri・tauri-plugin-* があるため、ui から依ると Tauri も組まれ、単独の lock で tauri が 2.12.1 → 2.13.0 にずれた。パッケージを中身（lotscope-core。lib・試験・examples/ui_serve）と今の窓（lotscope-desktop。bin・tauri）に割るか、tauri を bin だけが使う optional の feature にする。焼いた表の books.json・cargo-par.py・check-all.sh の -p の名前もそろえる。",
+  "4. 作業区: desktop/Cargo.toml に [workspace] members = [\".\", \"ui\"] を置き、Cargo.lock は desktop/Cargo.lock の 1 つにする（ui/Cargo.lock を消す。cargo update はせず --locked を保ち、今の依存の版を動かさない）。default-members は今の箱だけにして、今の cargo build・test・clippy（check-all・CI・windows-exe の release の組み立て）が GPUI を混ぜず、Tauri の製品 exe の serde_json に preserve_order が入らないようにする（2 が済むまでは特に）。ui は -p lotscope-ui の段として別に流す。[profile.dev.package.\"*\"] debug=false は作業区の頭に置く（作業区の中の箱の profile は効かない）。",
+  "5. 時間の見積もりと置き場（根拠: 試作の初回の組み立て 15 分 16 秒・3.2 GB〈4 コア〉、今の desktop/target 6.9 GB、check-all の空きの下限 8 GB、速い段 約 5 分、ui-eval の仕事 17〜20 分）: Rust を上げた最初の 1 回は全部の組み直しで速い段が +10〜20 分。ui を速い段に足すと、初回 +15 分・+3 GB、以後は core を変えたときの ui の組み直しと shoot・試験の実行ファイルのリンクと clippy で 1 回 +2〜4 分（速い段 約 5 分 → 約 7〜9 分）の見込み、preserve_order ありの形を足すと core の試験の組み立てがもう 1 組要り焼いた本の段（約 3 分）が倍。CI は Linux の desktop の仕事に GPUI の部品（libxkbcommon・vulkan・fontconfig など）を足し rust-cache が効いて +5〜8 分、冷えた回 +15〜20 分。ui の段は Linux の 1 つの仕事に集め、ui-eval の仕事（上限 45 分）とは分ける。check-all の空きの下限と片付けの対象（ui の試験の実行ファイル）を測り直して書き直す。数は G0 と G1 で実際に測り、CLAUDE.md の時間の記載を直す。",
+  "6. 並べている間の Web 側: 段 Gn で移し始めたタブの Web の画面（JS・CSS）は、その段の PR から凍らせる（CLAUDE.md の画面の改良の流れ 1〜7 を Web では回さない）。不具合の直しだけは Web と GPUI の両方に入れ、その形を突き合わせの評価関数の事例に足す。凍らせたファイルの指紋を門（tests/test_removed_names.py と同じ作りの frozen の節）で見て、変えたら落とす（不具合の直しは例外の札と理由を書く）。まだ移していないタブの改良は続けてよいが、その段の始まりで凍る。決めを CLAUDE.md に書く。",
+  "7. 突き合わせの評価関数の作り: GPUI の画面を『答えの JSON → 画面に出す値（view model: 字・並び・色の札・状態）を作る純粋な関数』と『描く所』に分け、view model を窓を出さずに試験で取り出す。Web 側は ui-harness の同じ状態（ui_serve・同じ場面・TPA_DASHBOARD_NOW）で DOM の字を取り出し、空白・数の書式・並びを正規化してから比べる（画素では比べない）。比べ終えた view model の答えを焼いた表に残し、G8 で Web を消しても確かめが残るようにする（目録の removed の covered_by に焼いた表と撮影の場面を書く）。画面の JS がしている計算（num-format.js・pivot-calc.js・list-formula.js・value-filter.js・並べ替え・スライサー）は、そのタブの段で Rust に移すとき、num_expr_cases.json と同じ形の人の事例の表を JS と Rust の両方で流す（D の良い所）。撮る状態 208 を GPUI の場面に写した表（状態ごとに移した場面か無くす理由）を目録に持ち、門で漏れを見る。",
+  "8. 最初の段（G1）: ダッシュボードの表示から始めるのは妥当（起動直後の画面で最も見られ、利用者の価値と Windows での描画の確かめを早く取れる）。ただし先に枠（見出し帯・タブ・/api/sources と /api/access/me による出さないタブ・ui-state の読み書き）を入れ、ダッシュボードは『場面にあるパネルの種類だけ・組む所なし・ドリルなし』に絞る。グラフの共通部品（lotlist-pivot-charts.js 1,777 行の描き方の一部）と、その段で使う部品だけの見本の場面（E の良い所）を G1 に入れる。撮影は shoot.rs で 1728・1536・1280 の 3 つの大きさ、前後を比較のページで見せる。",
+  "9. GPUI に同じ物が無い機能を G0 の文書で洗い出し、段ごとに代わりを決めてから移す（決めずに消すと lost）: 3D（explain3d.js 1,057 行・three.js 760 KB → 2D に投影して描くか wgpu を直接）・印刷（hardcopy.js の window.print → Windows の印刷か PDF・画像の書き出し）・Excel の書き出し（xlsx-writer.js → Rust）・ピボットのドラッグ（pivot-dnd.js）・仮想スクロール（virtual-rows.js → uniform_list）・日本語の IME（gpui-component の入力欄）・LotDsp の調べる道具の頁（lotdsp_link.html）。",
+  "10. 画面の改良の道具を GPUI に移す: ui-variants.mjs は CSS と DOM の組み替えで案を再現するので GPUI では効かない。G1 で shoot.rs に場面と案（variant: 部品の引数や帯の並びを替える関数）を受ける口を作り、ui_score.py と CLAUDE.md の改良の流れ 1〜7 が GPUI の撮影で回るようにする。そうしないと G8 の後に改良の決まりそのものが動かなくなる。",
+  "11. Windows の確かめを配らずに早める（F の良い所）: G1 から desktop.yml の Windows の仕事で GPUI の開発用 exe（配らない）を組み、窓を出す自己診断（selftest.js 758 行の GPUI 版を段ごとに育てる）を流して字・125%・起動の速さを測る。利用者の PC での確かめ（IME・見た目）は G8 の入れ替えの前に 1 回だけにし、利用者が望めば開発用 exe を渡す（配る ZIP には入れない）。",
+  "12. 画面の覚えの引き継ぎ: localStorage を使う 6 本（shared.js・app.js・dashboard-editor.js・lotlist.js・lotlist-columns.js・lotlist-rules.js）と /api/ui-state（tpa. の鍵）を棚卸しし、GPUI は同じ /api/ui-state の置き場を読み書きする。WebView2 の localStorage にだけ残る物があれば、DefectTrace の webstore.rs と同じく初回に 1 回だけ写す。G8 の入れ替えで設定が消えない試験を足す。",
+  "13. 進み具合を見えるようにする: タブ×段（移した・突き合わせ済み・Web を凍らせた）の表を program/tools/INDEX.md か docs に置き、catalog.py が作る。段ごとに版を上げ RELEASE を書き直し、作った後の採点（画面は rule 2026-10-17 で前後の画像、作りは 2026-11-06）を 1 回ずつ。",
+  "14. 入れ替え（G8）: 1 つだけ起動・更新・配布・ショートカット・起動画面（splash）・自己診断を GPUI の exe に移すとき、手引きの『1 つだけ起動で更新の通しが 5 回中 3 回落ちた』の直し（終わる前に印を手放し、渡された窓は最大 15 秒待つ）を最初から入れる。verify.py の update・local・distribute・prev（v3.117.3 の窓 → GPUI の窓）を本物の窓で通し、古い版が配る形を見分ける目印（index.html など）は消さない。Web の評価関数 82 本・撮る状態・selftest.js を消した名の門と目録の removed に移すとき、covered_by に 7 の焼いた表と GPUI の場面を書き、変異の記録を残す。"
+ ],
+ "built": {
+  "name": "作った後（段 G0・版 3.155.0。commit 2cf76ea・6a44ba9・a66744b・a4e9764）",
+  "images": "/tmp/claude-0/s/301149500491/scratchpad/g0shot（frame-1728x1152.png・1536x864・1280x720。改名前の同じ中身で撮った物。見出しの版の字は VER3.154.1）",
+  "evaluator": "作っていない別のエージェント（Claude。作った後の採点だけを頼まれた）。git diff 956cb26..HEAD の全部（Cargo.toml・build.rs・rust-toolchain.toml・ui/・vendor/・ci.yml・desktop.yml・CLAUDE.md・GPUI_PLAN.md・check-all.sh・key-split-table.py）を読み、写し vendor/serde_json を ~/.cargo/registry の serde_json-1.0.157 と diff し、Cargo.lock の版の変化を前の lock と python で比べ、撮影の画像 2 枚（1728・1280）を開いて見た。重い段が同じ target を使っているので cargo の組み立て・試験は流していない（作り手の記録〈速い段 0・Windows 向け clippy 0〉を前提にした）",
+  "result": {
+   "score": {
+    "order": 8,
+    "chunk": 7,
+    "hierarchy": 8,
+    "visual": 6,
+    "steps": 7,
+    "effortless": 8,
+    "intuitive": 7,
+    "form": 6,
+    "place": 7,
+    "layout": 6,
+    "tone": 7
+   },
+   "minus": [
+    {
+     "kind": "cut",
+     "where": ".github/workflows/ci.yml 101〜121 行: GPUI の書式・lint・試験・撮影の段を desktop の仕事の clippy の直後、中身の cargo test（128 行）より前に置いた。lavapipe・字・GPUI の組み立てのような新しく環境に頼る段が落ちると、中身の試験・自己診断・窓の通しが流れず落ちた所が見えない。冷えた回の GPUI の組み立て（first_fixes 5 の見込み +15〜20 分）を上限 120 分の同じ仕事に足したが測っていない（rust-cache の控えも GPUI の分だけ大きくなる）"
+    },
+    {
+     "kind": "hidden_state",
+     "where": "desktop/ui/examples/shoot.rs 128 行: pump(…, 800ms, &|_| false) で決めた時間だけ回して撮り、画面の根の読み込み（root.rs の Load）が Ready か見ない。root.rs 11 行の『撮影の道具は Ready か Failed になるまで待つ』と違う。CI（ci.yml 115〜117 行）はファイルがあるかだけを見るので、『読み込んでいます…』『読めません』の画面でも緑になる"
+    },
+    {
+     "kind": "cut",
+     "where": "desktop/vendor/serde_json（crates.io の 1.0.157 と src・build.rs・LICENSE は同じと diff で確かめた）: 写しが本物と同じか・本物の serde_json（Cargo.lock 7492 行の 1.0.157）と版がそろうかを見る門が無い。cargo update で本物だけが上がると脆弱性の直しが中身に届かず、RustSec の照合も lotscope-serde-json の名には当たらない。上げ方は vendor/serde_json/Cargo.toml の頭のコメントだけ（二重持ちで食い違う危険）"
+    }
+   ],
+   "seen": "画像（frame-1728x1152・1280x720）: 見出し帯（紺の斜めの濃淡・LotScope・版の字）と、データ元 6 件（品質データ list・実績 work・仕掛 src:wip・製造条件マスタ・設備マスタ・スケジュール）が IPAPGothic で切れ・重なり無く描けている。G0 は土台の確かめなので画面の採点はしない（版の字が VER3.154.1 なのは改名前に撮ったため）。first_fixes の 1〜5 の判断: (1) 満たす。1.97.0 → 1.100.1 を ci.yml 3 か所・desktop.yml 2 か所・CLAUDE.md・rust-toolchain.toml で一緒に上げ、desktop.yml 290〜294 行の前の版の窓は rustup で 1.97.0 を入れて cargo +1.97.0（注あり）。key-split-table.py の ASSIGNED_SPLIT に 5 字（ɷ・ɼ・ꭋ・ꭌ・𐞤）を足し key_split_table.rs を焼き直し（709 → 713 の範囲）。clippy の直し（bundle.rs・bake_selftest.rs・sysproxy.rs の as_chunks・lotdsp_parity.rs）も同じ段。ただし Windows の CI（nt の表・windows-exe・前の版の窓）はまだ流れていない。(2) 別の形で満たす。(a) の出す所で並べ直す形をやめ、中身の serde_json を名前を替えた写しにした。preserve_order ありで 14 本が落ちる（書くファイル・配列の順まで変わる）という測りが理由で、cargo の feature は包みの名ごとに合わせるので GPUI の preserve_order は構造的に届かない（Cargo.lock でも lotscope-serde-json と serde_json は別の包み。中身の通常の依存に本物の serde_json を使う箱は無いことも lock で確かめた）。(a) より強い閉じ方で、(b) の preserve_order ありの形を流す段は意味が無くなった。見張りは ui の the_core_keeps_sorted_keys_under_gpui（中身の Map が字の順・json_reply の字・画面の側は送った順）。(3) 満たす。tauri・plugin・tauri-build を optional にし feature window（default の custom-protocol から入る）・bin に required-features・build.rs の tauri_build::build() を cfg で外した。包みを割らないので books.json・cargo-par.py・check-all.sh の -p の名は変わらない。--no-default-features で組む所は CI・道具に無いことを grep で確かめた。(4) ほぼ満たす。[workspace] members = [\".\", \"ui\"]・default-members = [\".\"]・exclude vendor・Cargo.lock 1 つ。resolver 2 は選んだ包みだけで feature を合わせるので、今の cargo build・test・clippy（check-all・CI・windows-exe の cargo build --release）と cargo-par.py・ci-shape.py・bless.py の cargo test --no-run は GPUI を混ぜない。前の版の取り出し先 prev-src/desktop の上には作業区が無い（desktop.yml 285 行）。ただし『今の依存の版を動かさない』は守れず、Tauri の側の icu_*（2.3 → 2.4）・tinystr・yoke・zerovec・toml 0.8.2 → 0.8.23・toml_datetime・proc-macro-crate 2.0.2 → 2.0.0（下がった）が動いた。icu は GPUI の icu_locale_fallback 2.4.0 が icu_locale_core・icu_provider に 2.4.0 を求めるので避けられないことを registry の Cargo.toml で確かめた。[profile.dev.package.\"*\"] debug=false は入れていない（下の findings 5）。(5) 一部。GPUI_PLAN.md に ui の初回の組み立て 約 3 分・撮影 約 14 秒を書いたが、速い段の時間（CLAUDE.md の『約 5 分』）・check-all の空きの下限 8 GB・CI の時間は測り直していない（いま desktop/target は 40 GB・空き 15 GB。重い段が流れている最中なので内訳は測れなかった）。first_fixes 14 は G8 の物で G0 には無い。全体: 製品の exe の答え・利用者の手は変わらない作りで、段の切り方（G0 を画面なしに分ける）と preserve_order の閉じ方は良い。足りないのは、新しい段の CI の置き方、撮影の合否、写しの門、目録への記録、時間と置き場の測り直し。"
+  },
+  "findings": [
+   "1（中・CI）ci.yml 101〜121 行: GPUI の段が中身の cargo test（128 行）・自己診断・窓の通しより前にあり、GPUI の段が落ちると中身の確かめが流れない。上限 120 分の desktop の仕事に冷えた GPUI の組み立てを足したが測っていない。直し方: GPUI の段を別の仕事 gpui（ubuntu・上限 45 分・rust-cache の key を分ける・同じ apt の部品）に移して desktop の仕事と並べて流す（desktop の仕事の apt から GPUI の部品も外せる）。別の仕事にしないなら、中身の試験と窓の通しの後ろに置く。CI の 1 回目で冷えた回・温まった回の時間を測って GPUI_PLAN.md と ci.yml の上限の注に書く。",
+   "2（中・撮影の合否）desktop/ui/examples/shoot.rs 128 行が決めた 800ms だけ回して撮り、読み込みの様子を見ない（root.rs 11 行の注と違う）。CI は画像があるかだけを見る。直し方: root_view が Frame の Entity も返す（か Frame の Load を global に置く）形にし、Load が Waiting でなくなるまで（上限 30 秒）pump し、Failed・時間切れは名前と言葉を出して終了コード 1。撮った後に見出し帯の画素（HEAD_FROM の色）が出ているかも 1 点見ると、白い画面で通らない。",
+   "3（中・写しの保守）desktop/vendor/serde_json に門が無い。直し方: program/tests に写しの試験を足す — (a) vendor/serde_json/Cargo.toml の version と Cargo.lock の crates.io の serde_json の version が同じ（本物だけ上がったら落ちる。脆弱性の直しは本物を上げると気づく形になる）、(b) src・build.rs・LICENSE-* の SHA-256 の一覧を写しの横（例 vendor/serde_json/SOURCE.json に元の版・crates.io の checksum〈Cargo.lock の serde_json の checksum と同じ値〉・ファイルごとの指紋）に置き、今のファイルと同じかを見る（手で直すと落ちる）、(c) 上げ方を道具（例 program/tools/vendor-serde-json.py: ~/.cargo/registry か crates.io の .crate から src・build.rs・LICENSE を写し、頭と name だけ直し、SOURCE.json を書く）にして GPUI_PLAN.md と CLAUDE.md に 1 行。変異（src の 1 字を直す・lock の版だけ上げる）で落ちることを目録に書く。ライセンスの LICENSE-MIT・LICENSE-APACHE は写してあり問題ない。",
+   "4（中〜軽・目録）見張りの試験 desktop/ui/src/api.rs#the_core_keeps_sorted_keys_under_gpui（GPUI_PLAN.md に『crates.io の serde_json に戻すと落ちる変異を確かめた』とある）と theme.rs#colors_match_the_web_css が program/tests/fixtures/test_catalog.json の guards に無く、撮影の道具 desktop/ui/examples/shoot.rs・check-all の段 gpui-ui・CI の GPUI の段も目録の runs に無い（INDEX.md にも出ない）。CLAUDE.md の『ファイルの単位にならない試験は guards に why・mutation と一緒に書く』に合わない。直し方: guards に 2 本を why・mutation つきで足し、shoot.rs を道具として目録に入れ（流れる所: CI の desktop〈か新しい gpui〉の仕事）、catalog.py --write-index で INDEX.md を作り直す。catalog.py が desktop/ui を見ていないなら、見る所に足す。",
+   "5（軽・置き場と時間）first_fixes 4 の [profile.dev.package.\"*\"] debug=false を入れていない。判断: 作業区の頭に \"*\" で入れると Tauri の側の依存のデバッグ情報も消え、今の窓の debug の組み立ての指紋が変わって一度全部を組み直し、依存の backtrace の行も消えるので、GPUI が製品の exe に入らない G0 では入れないのは妥当（ci.yml 215 行は窓を strip --strip-debug してから使う）。ただし ui の試験・shoot の実行ファイルは GPUI の約 500 の箱のデバッグ情報を持ち、check-all の空きの下限 8 GB と片付けの対象に効く。直し方: GPUI の重い箱だけに名前で当てる（[profile.dev.package.gpui-pre]・gpui-component・wgpu・naga などに debug = false。今の窓の箱には効かない）か、debug = \"line-tables-only\" を試し、ui の target の増え方・リンクの時間を測って GPUI_PLAN.md に入れなかった訳と数を書く。あわせて CLAUDE.md の速い段の時間（約 5 分）と check-all.sh の空きの下限 8 GB を測り直す（first_fixes 5 の残り）。",
+   "6（軽・依存の版）Cargo.lock で Tauri の側の icu_*・tinystr・yoke・zerovec・toml（0.8.2 → 0.8.23）・toml_datetime・proc-macro-crate（2.0.2 → 2.0.0 と下がった）が動いた（first_fixes 4 の『版を動かさない』と違うが、icu は GPUI の icu_locale_fallback 2.4.0 の要求で避けられない）。製品の exe（Tauri の url・idna など）の部品が変わるので、Windows の CI（windows-test の nt の表・windows-exe の自己診断・前の版の窓〈rustup install 1.97.0〉の取り込みと戻し）が通るまで main に入れない。GPUI_PLAN.md の『中身はどれも使わない』に、toml と proc-macro-crate も動いたこと・製品の exe の部品は変わることを書き足す。",
+   "7（軽・版の門）desktop/ui/Cargo.toml の version = \"3.155.0\" を program/tests/test_version.py（65〜71 行。desktop/Cargo.toml と tauri.conf.json だけ）が見ない。次の版で食い違う。直し方: 試験に desktop/ui/Cargo.toml を足すか、[workspace.package] version を置いて両方を version.workspace = true にする（後者なら test_version の読み方も直す）。",
+   "8（軽・文書の正しさ）(a) shoot.rs 7 行『serde_json の preserve_order が入った組み立てで中身が答える＝その割れも、ここで撮る画面に出る』は写しで閉じた今は違う。(b) root.rs 11 行は shoot が Ready を待つと書くが待たない（2 で直す）。(c) CLAUDE.md の ui の apt の部品に、CI（ci.yml 64 行）が入れる libwayland-dev・libxkbcommon-dev が無い（gpui_platform は feature wayland で組む）。(d) CLAUDE.md の Windows 向け clippy の作り物（CC_・AR_x86_64_pc_windows_msvc に渡す、/Fo・/OUT: に空のファイルを置く物）がリポジトリに無く、手で作り直す必要がある。program/tools に置いて CLAUDE.md から名指す。(e) CLAUDE.md に desktop/rust-toolchain.toml が版を留めることを 1 行。",
+   "9（情報）製品の exe に serde_json が 2 つ（Tauri の本物と中身の写し）入る。画面の側（ui の serde_json は preserve_order あり）と中身の Value は別の型なので、ui と中身の間は今の api.rs のとおり字（バイト）で渡すしかない。G1 で大きな答え（品質 1500 行・仕掛 1200 ロット）の字にして読み直す時間を測り、view model の関数は画面の側の Value を受ける形に決めて GPUI_PLAN.md に書く。",
+   "10（情報）前の版の窓の段（desktop.yml 286〜294 行）の rust-cache の鍵は既定の 1.100.1 の rustc から作られ、組むのは 1.97.0。初回は控えが効かず冷えて組む（数分）が、答えには効かない。"
+  ]
+ },
+ "built_fixed": {
+  "rule": "2026-11-06（作った後の採点は 1 回だけ。見つかった割れはすべて直し、変異つきの試験に足して終わる。採点し直さない）",
+  "fixes": [
+   "割れ 1（CI の置き方）: 画面の GPUI の段を desktop の仕事から外し、別の仕事 gpui（上限 45 分・rust-cache の鍵 gpui・GPUI の apt の部品もこの仕事だけ）にした。GPUI の段が落ちても中身の試験・自己診断・窓の通しは流れる。CI の時間は PR の最初の回で測り、GPUI_PLAN.md に書く。",
+   "割れ 2（撮影が読み込みの完了を見ない）: 問い合わせの口 Api に、裏の糸で流した数と答えた数・失敗の言葉を持たせた（settled・errors。画面ごとの作りによらず 1 か所）。shoot.rs は全部が答えるまで待ち（上限 30 秒）、時間切れ・失敗の答えがあれば終了コード 1。変異を流した: 撮影の係が /api/sources に 500 を返す → 「問い合わせが失敗しました: GET /api/sources: 変異」で終了コード 1（戻すと 0・3 枚）。root.rs の注も直した。",
+   "割れ 3（写しを見張る門が無い）: program/tools/vendor-serde-json.py（--take 版で控えから写し直し Cargo.toml を作り、ファイルの指紋を SOURCE.json に書く・--check・--check --registry で手元の控えの同じ版と中身と Cargo.toml を比べる）と門 tests/test_vendor_serde_json.py。門は、写しが取った時のまま・包みの名が lotscope-serde-json・版が Cargo.lock の serde_json（GPUI の側）と desktop/Cargo.toml の =版とそろう、を見る。変異（試験の中で写しを複製して流す）: src/map.rs に 1 字足す・Cargo.lock の GPUI の側の serde_json を 9.9.9 に・写しの包みの名を serde_json に戻す → それぞれ落ちる。今の写しは --take 1.0.157 で取り直し、--check --registry が OK。",
+   "割れ 4（目録）: guards に desktop/ui/src/api.rs#the_core_keeps_sorted_keys_under_gpui（変異: 中身を crates.io の serde_json に戻す → FAILED）と desktop/ui/src/theme.rs#colors_match_the_web_css（変異: ACCENT を 0xe6a52f に → FAILED）を足した。items に desktop/ui/examples/shoot.rs（ci:ci.yml の撮影の段）・vendor-serde-json.py・test_vendor_serde_json.py・win-clippy.sh。catalog.py の ITEM_GLOBS が desktop/ui/examples/*.rs も見る。INDEX.md を作り直した。",
+   "割れ 5（debug と測り直し）: 作業区の頭に [profile.dev.package.\"*\"] debug = \"line-tables-only\"（依存の箱だけ。自分のコードは全部の debug の情報）。測り: 撮影の道具の debug の exe 943 MB → 432 MB、ui の箱と撮影の道具の初回の組み立て 216 秒・target 4.3 GB（手元 4 コア）。測っている間に、版 3.147.0 の試験の速さの設定 [profile.dev.package.serde_json] opt-level = 3 が、写しの包みの名に替えたため中身に効かなくなっていたのを見つけ、[profile.dev.package.lotscope-serde-json] を足した。速い段の時間は直した後の回で測って CLAUDE.md に書く。",
+   "割れ 6（Tauri の側の部品の版）: GPUI_PLAN.md に、上がった部品と proc-macro-crate 2.0.2→2.0.0 の下がり、icu は GPUI の icu_locale_fallback 2.4 が求めて留められないこと、Windows の CI（windows-test・windows-exe・nt の表・前の版の窓）が通ってから main に入れることを書いた。",
+   "割れ 7（ui の箱の版）: program/tests/test_version.py の Desktop.test_same_version が desktop/ui/Cargo.toml の version もアプリの版と比べる。変異: ui の版を 3.154.9 に → FAILED（戻すと OK）。",
+   "割れ 8（文書の誤り）: shoot.rs の頭の preserve_order の注を写しで閉じた今の形に、root.rs の注を settled を待つ形に直した。CLAUDE.md の GPUI の apt の部品に libxkbcommon-dev・libwayland-dev を足し、rust-toolchain.toml を書いた。Windows 向け clippy の作り物を道具 program/tools/win-clippy.sh にした（流して 0）。",
+   "割れ 9（情報: serde_json が 2 つ・字で渡す）: GPUI_PLAN.md に書き、G1 で大きな答えの読み直しの時間を測る段取りにした。",
+   "割れ 10（情報: 前の版の窓の段の控え）: 答えに効かないので直さない（初回だけ冷えて組む）。"
+  ],
+  "tests_added": [
+   "program/tests/test_vendor_serde_json.py（変異 3 つを試験の中で流す）",
+   "program/tests/test_version.py の ui の版",
+   "shoot.rs の待ちと失敗の終了コード（CI の gpui の仕事）"
+  ]
+ }
+}

@@ -12,8 +12,9 @@ ASSIGNED_SPLIT は desktop/tests/name_key_cases.rs が全部の字を Python と
 import sys
 import unicodedata
 
-# Unicode 15.1 で割り当て済みで、窓の表だけが大文字の対を持つ字（Unicode 16 で足された対: ƛ→Ƛ・ɤ→Ɤ・ꟓ・ꟕ・𐞑）
-ASSIGNED_SPLIT = [0x019B, 0x0264, 0xA7D3, 0xA7D5, 0x10791]
+# Unicode 15.1 で割り当て済みで、窓の表だけが大文字の対を持つ字（Unicode 16 で足された対: ƛ→Ƛ・ɤ→Ɤ・ꟓ・ꟕ・𐞑。
+# 版 3.155.0 で Rust 1.100 の std の新しい表が足した対: ɷ・ɼ・ꭋ・ꭌ・𐞤。desktop/tests/name_key_cases.rs が見つけた）
+ASSIGNED_SPLIT = [0x019B, 0x0264, 0x0277, 0x027C, 0xA7D3, 0xA7D5, 0xAB4B, 0xAB4C, 0x10791, 0x107A4]
 
 
 def ranges():

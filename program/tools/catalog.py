@@ -34,7 +34,8 @@ INDEX_REL = "program/tools/INDEX.md"
 BEGIN = "<!-- catalog-index（python program/tools/catalog.py --write-index が目録・道具の頭のコメント・STATES から作る。手で直さない） -->"
 END = "<!-- /catalog-index -->"
 ITEM_GLOBS = ("program/tests/*.py", "program/tools/*.py", "program/tools/*.mjs", "program/tools/*.sh", "desktop/tests/*.rs",
-              "desktop/tests/common/*.rs", "desktop/bundle/*.py", "desktop/examples/*.rs")
+              "desktop/tests/common/*.rs", "desktop/bundle/*.py", "desktop/examples/*.rs",
+              "desktop/ui/examples/*.rs")   # 画面の GPUI の箱の道具（撮影。版 3.155.0）
 KINDS = ("守る", "重なる", "高い", "作り物", "道具")
 CHECK_ALL = PROGRAM / "tools" / "check-all.sh"
 

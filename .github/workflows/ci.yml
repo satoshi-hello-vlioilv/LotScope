@@ -44,6 +44,53 @@ jobs:
       - name: test（Python・配る ZIP の組み立て）
         run: python -m unittest discover -s desktop/bundle -t desktop/bundle
 
+  # 画面の GPUI の箱（desktop/ui。版 3.155.0。段取りは program/docs/GPUI_PLAN.md）。作業区の default-members の外なので -p で流す。
+  # 中身の確かめ（desktop の仕事）と別の仕事にする: GPUI の段が落ちても中身の試験・窓の通しは流れ、冷えた GPUI の組み立て（初回 約 15 分）が
+  # desktop の仕事の上限 120 分を食わない。控えの鍵も分ける（GPUI の約 540 の部品で desktop の控えを押し出さない）。
+  gpui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13.18"
+      # 中身（Tauri の部品も組む ui_serve）と GPUI の部品: X のキー配列・Wayland・Vulkan（lavapipe で窓を出さずに描く）・字の仕組み・IPA フォント
+      - name: 窓と GPUI を作る部品
+        run: |
+          for i in 1 2 3; do
+            sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb-xkb-dev libvulkan-dev mesa-vulkan-drivers libasound2-dev libfontconfig1-dev libfreetype-dev pkg-config fonts-ipafont && break
+            [ "$i" = 3 ] && exit 1
+            sleep 15
+          done
+      - uses: dtolnay/rust-toolchain@1.100.1
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop
+          key: gpui
+      # 試験: 中身の表の鍵が GPUI と同じ組み立てでも字の順（vendor/serde_json）・色が今の CSS と同じ
+      - name: 画面の GPUI の箱（書式・lint・試験）
+        working-directory: desktop
+        run: |
+          cargo fmt --check -p lotscope-ui
+          cargo clippy --locked -p lotscope-ui --all-targets -- -D warnings
+          cargo test --locked -p lotscope-ui
+      # 撮影の道具は読み込みが済むまで待ち（上限 30 秒）、時間切れ・失敗の答えがあれば終了コード 1。画像は成果物に残す
+      - name: 画面の GPUI の撮影（窓を出さずに描く）
+        working-directory: desktop
+        run: |
+          cargo build --locked --example ui_serve
+          cargo run --locked -q -p lotscope-ui --example shoot -- "$RUNNER_TEMP/gpui-shots"
+      - name: 画面の GPUI の撮影を成果物に
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gpui-shots
+          path: ${{ runner.temp }}/gpui-shots
+          if-no-files-found: ignore
+
   desktop:
     runs-on: ubuntu-latest
     # 版 3.111.0 で 60 → 90 分: 窓の通しに 4b〜4e と Python の無い PC の通しを足し、更新の通しが約 44 分（場面ごとに debug の窓の自己診断が 2〜4 分）になって、
@@ -66,7 +113,7 @@ jobs:
             sleep 15
           done
       # 手元と同じ版（clippy は版が上がると決まりが増え、手元で通った物が落ちる）。上げるときは手元と一緒に上げる
-      - uses: dtolnay/rust-toolchain@1.97.0
+      - uses: dtolnay/rust-toolchain@1.100.1
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
@@ -178,7 +225,7 @@ jobs:
             [ "$i" = 3 ] && exit 1
             sleep 15
           done
-      - uses: dtolnay/rust-toolchain@1.97.0
+      - uses: dtolnay/rust-toolchain@1.100.1
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: desktop
@@ -228,7 +275,7 @@ jobs:
         run: |
           npm install -g playwright@1.63.0
           npx -y playwright@1.63.0 install --with-deps chromium
-      - uses: dtolnay/rust-toolchain@1.97.0
+      - uses: dtolnay/rust-toolchain@1.100.1
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: desktop

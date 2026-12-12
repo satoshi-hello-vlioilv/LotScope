@@ -68,7 +68,10 @@ class Desktop(unittest.TestCase):
         root = Path(app_build.BASE).parent / "desktop"   # 版 3.131.0 から試験は配らない（配った形の飛ばしは要らない）
         cargo = re.search(r'^version\s*=\s*"([^"]+)"', (root / "Cargo.toml").read_text(encoding="utf-8"), re.M).group(1)
         conf = json.loads((root / "tauri.conf.json").read_text(encoding="utf-8"))["version"]
-        self.assertEqual((cargo, conf), (APP_VERSION, APP_VERSION), "desktop/Cargo.toml と tauri.conf.json の version をアプリの版に合わせてください")
+        # 画面の GPUI の箱（desktop/ui。版 3.155.0）も同じ版（G8 で製品の exe になる）
+        ui = re.search(r'^version\s*=\s*"([^"]+)"', (root / "ui" / "Cargo.toml").read_text(encoding="utf-8"), re.M).group(1)
+        self.assertEqual((cargo, conf, ui), (APP_VERSION,) * 3,
+                         "desktop/Cargo.toml・tauri.conf.json・ui/Cargo.toml の version をアプリの版に合わせてください")
 
 
 class ChangelogJson(unittest.TestCase):

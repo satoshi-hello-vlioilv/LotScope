@@ -685,7 +685,7 @@ fn the_build_stamp_and_the_terminal_key_are_settled_narrowly() {
     );
     assert_eq!(
         settle(&badge(stamp, "0.0.1"), &ctx, &[])["html"],
-        json!(format!("<meta content=\"@BUILD\"><button>VER0.0.1</button> 10.0.1 0.0.1.1"))
+        json!("<meta content=\"@BUILD\"><button>VER0.0.1</button> 10.0.1 0.0.1.1")
     );
     assert_eq!(
         settle(&json!({"text": format!("VER{ver} の画面")}), &ctx, &[]),

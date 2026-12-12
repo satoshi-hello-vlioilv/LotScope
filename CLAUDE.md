@@ -42,9 +42,11 @@ ruff check program
 (cd program && python -m unittest discover -s tests -t .)   # app を import しない試験（版 3.119.0 で program/app の .py を消した）
 python -m unittest discover -s desktop/bundle -t desktop/bundle
 (cd desktop && cargo test --locked --no-fail-fast)   # 表だけの形。落ちた本で止めず全部の本を流す（落ちた所を 1 回で全部見る。CI・check-all.sh も同じ）
+# 4. 画面の GPUI の箱（desktop/ui。版 3.155.0。作業区の default-members の外なので -p で別に流す。段取りは program/docs/GPUI_PLAN.md）
+(cd desktop && cargo fmt --check -p lotscope-ui && cargo clippy --locked -p lotscope-ui --all-targets -- -D warnings && cargo test --locked -p lotscope-ui)
 ```
 
-- 上の 8 つは `bash program/tools/check-all.sh 記録のフォルダ --fast` で 1 回に流せる（速い段。版 3.131.0。窓の試験の本は `program/tools/cargo-par.py` が
+- 上の 9 つは `bash program/tools/check-all.sh 記録のフォルダ --fast` で 1 回に流せる（速い段。版 3.131.0。窓の試験の本は `program/tools/cargo-par.py` が
   本を並べて流す〈cargo test と同じ本・同じ表だけの形。4 コアで流す 480 秒 → 約 130 秒〉）。`--fast` を外すと重い段も流す: 焼いた本を Windows の形
   〈nt-shape〉と CI に似せた逆の向きの 2 つの形〈ci-shape の runner・nopy〉で流し〈この形では cargo-test の段は焼いた本を外す。同じ本を 1 回の確かめで
   4〜5 回流さない〉、`--verify` は窓の通し〈verify.py update・local〉、`--ui` は窓の開発用サーバー〈examples/ui_serve〉を組んで ui-check の list・dash
@@ -56,12 +58,14 @@ python -m unittest discover -s desktop/bundle -t desktop/bundle
   `tools/*-truth.py`・作り物の相手・焼く道具。cargo test の表だけの形も、独立の答えと作り物に標準の Python を呼ぶ）。利用者の PC には要らない
 - 型検査の道具（TypeScript・mypy）は入れていないので、JavaScript・Python は構文の確かめで代えている。入れたら差し替える。Rust はコンパイラが型を確かめる。
 - JavaScript の lint の設定は無い（2 は Python と Rust）。JavaScript のテスト（`npm test`）も、このリポジトリにはまだ無い。
-- CI（`.github/workflows/ci.yml`）も同じ物を流す。ruff と Rust（clippy）は手元と同じ版に留めてある（ruff 0.15.20・Rust 1.97.0。
+- CI（`.github/workflows/ci.yml`）も同じ物を流す。ruff と Rust（clippy）は手元と同じ版に留めてある（ruff 0.15.20・Rust 1.100.1〈版 3.155.0 に画面の GPUI のため 1.97.0 から上げた。`desktop/rust-toolchain.toml` が手元の版を留める〉。
   版が上がると決まりが増え、手元で通った物が CI で落ちるため）。上げるときは手元と CI を一緒に上げる。
 - `program` の中身を変えたら、版を上げて `cd program && python app_build.py --release` で `RELEASE` を書き直す（`tests/test_version.py` が止める）。
 - 窓（`desktop/`。Tauri）を Linux で作るには WebKitGTK などが要る（`libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libxdo-dev libssl-dev`）。
+  画面の GPUI の箱（`desktop/ui`）には、さらに `libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb-xkb-dev libvulkan-dev mesa-vulkan-drivers libasound2-dev libfontconfig1-dev libfreetype-dev pkg-config fonts-ipafont` が要る。
 - Windows だけのコード（`#[cfg(windows)]`）は Linux の確かめではコンパイルされない。変えたときは `rustup target add x86_64-pc-windows-msvc` のうえで
-  `cargo clippy --target x86_64-pc-windows-msvc --all-targets -- -D warnings` も通す。窓全体が Linux から Windows 向けに組めないときは、その部分だけを
+  `cargo clippy --target x86_64-pc-windows-msvc --all-targets -- -D warnings` も通す。Linux には MSVC の `lib.exe` が無く libsqlite3-sys の組み立てが止まるので、
+  `bash program/tools/win-clippy.sh` で流す（出力の印〈`/Fo`・`/OUT:`〉の所に空のファイルを置くだけの作り物の cl・lib を `CC_`・`AR_` に渡す。clippy は型と lint だけでつながない。版 3.155.0）。窓全体が Linux から Windows 向けに組めないときは、その部分だけを
   `windows` クレートに頼る小さな作業用クレートへ写し、`cargo check --target x86_64-pc-windows-msvc` で型を確かめる。
 - 起動・更新・配布の流れ（`desktop/src/install.rs`・`update.rs`・`distribute.rs`・`main.rs`）を変えたら、`desktop/bundle/verify.py` の通し
   （local・update・distribute）を本物の窓で確かめる（Windows は CI。手元の Linux では Windows だけの部分を差し替えて流す）。

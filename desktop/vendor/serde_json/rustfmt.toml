@@ -1,0 +1,2 @@
+# 写した箱（crates.io の serde_json 1.0.157）。手で直さないので、書式も当てない
+disable_all_formatting = true

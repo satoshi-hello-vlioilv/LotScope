@@ -1,0 +1,5 @@
+# 手元と CI の Rust の版（版 3.155.0。画面の GPUI〈gpui-pre 0.3 系〉が 1.97 では組めないので 1.100.1 へ上げた）。
+# CI（.github/workflows/ci.yml・desktop.yml の dtolnay/rust-toolchain）も同じ版。上げるときは一緒に上げ、clippy と name_key_cases を流す
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]

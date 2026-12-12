@@ -1181,12 +1181,11 @@ fn sources_all(settings: &Value, rows: &[Value], full: bool) -> R<Vec<Map<String
                 d.insert("storage".into(), json!(if b["settings"].is_object() { "settings" } else { "master" }));
                 d.insert("pattern".into(), json!(""));
             }
-            let dflt: Map<String, Value>;
-            if b["kind"] == "cm3" {
+            let dflt: Map<String, Value> = if b["kind"] == "cm3" {
                 let place = s(b["settings"]["place"].as_str().and_then(|k| dotted(settings, k)))?;
                 d.insert("place".into(), json!(place));
                 d.insert("table".into(), json!(""));
-                dflt = json!({"equip_column": b["equipColumn"], "equip_mode": b["equipMode"]}).as_object().cloned().unwrap();
+                json!({"equip_column": b["equipColumn"], "equip_mode": b["equipMode"]}).as_object().cloned().unwrap()
             } else if b["settings"].is_object() {
                 let keys = &b["settings"];
                 let get = |k: &str| keys[k].as_str().and_then(|k| dotted(settings, k));
@@ -1195,7 +1194,7 @@ fn sources_all(settings: &Value, rows: &[Value], full: bool) -> R<Vec<Map<String
                 if full && keys.get("pattern").is_some_and(|p| truthy(Some(p))) {
                     d.insert("pattern".into(), json!(s(get("pattern"))?));
                 }
-                dflt = json!({"equip_column": b["equipColumn"], "equip_mode": b["equipMode"]}).as_object().cloned().unwrap();
+                json!({"equip_column": b["equipColumn"], "equip_mode": b["equipMode"]}).as_object().cloned().unwrap()
             } else {
                 let mut m = t(&["sources", "wipDefault"]).as_object().cloned().unwrap_or_default();
                 let src = dict_or_empty(settings.get("sources"))?;
@@ -1221,8 +1220,8 @@ fn sources_all(settings: &Value, rows: &[Value], full: bool) -> R<Vec<Map<String
                 if full {
                     d.insert("placeDefault".into(), json!(unquote(&s(m.get("source"))?)));
                 }
-                dflt = m;
-            }
+                m
+            };
             let has_row = !row.is_empty();
             let ec = if has_row { s(row.get("設備の列"))? } else { s(dflt.get("equip_column"))? };
             d.insert("equipColumn".into(), json!(ec));
