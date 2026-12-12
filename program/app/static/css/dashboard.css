@@ -985,8 +985,9 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .lg-table .lg-up{margin-right:4px}
 .lg-tab-na{color:var(--muted)}
 .lg-tbh{width:100%}
-/* 頭の高さは中身に合わせる（送る口 ‹ i／n › の組〈26px〉を出すときだけ高くなる。1 本だけのときに表の行を減らさない） */
-.lg-thead{flex:0 0 auto;display:flex;align-items:center;gap:6px 14px;min-height:20px;padding:0 10px 1px;line-height:18px;white-space:nowrap;overflow:hidden}
+.lg-thead{flex:0 0 auto;display:flex;align-items:center;gap:6px 14px;height:20px;padding:0 10px 1px;line-height:18px;white-space:nowrap;overflow:hidden}
+/* 札を畳んで送る口 ‹ i／n › の組（26px）を出すときだけ頭を高くする（1 本・入り切る組のときに表の行を減らさない。ui-eval-lotflow の 13） */
+.lg-thead.is-folded{height:28px}
 .lg-tname{display:inline-flex;align-items:baseline;gap:8px;color:var(--ink)}
 .lg-tname i{align-self:center;width:12px;height:12px;border-radius:3px}
 .lg-tname b{font-size:16px;font-weight:800}

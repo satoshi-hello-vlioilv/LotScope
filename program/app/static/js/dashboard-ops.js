@@ -730,11 +730,14 @@
     const xs = [...row.querySelectorAll(sel)], on = Math.max(0, xs.findIndex((x) => x.classList.contains("is-on")));
     if (!xs.length) return;
     let a = on, b = on;
-    const mark = () => row.querySelectorAll(".lg-more").forEach((m) => {
+    const mark = () => {
       const n = xs.length - (b - a + 1);
-      m.hidden = !n;
-      if (m.hasAttribute("data-lg-n")) { m.textContent = `＋${n}`; m.title = `ほか ${n} ロット（工程表の頭の ‹ › で送れる）`; }
-    });
+      row.classList.toggle("is-folded", n > 0);     // 畳んだ段（送る口の組を出すときだけ段を高くする: .lg-thead.is-folded）
+      row.querySelectorAll(".lg-more").forEach((m) => {
+        m.hidden = !n;
+        if (m.hasAttribute("data-lg-n")) { m.textContent = `＋${n}`; m.title = `ほか ${n} ロット（工程表の頭の ‹ › で送れる）`; }
+      });
+    };
     xs.forEach((x, i) => { x.hidden = i !== on; });
     mark();
     const shut = [a === 0, b === xs.length - 1];     // [前, 後ろ] これ以上足せない
