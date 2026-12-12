@@ -19,7 +19,6 @@ lotscope_core = { package = "lotscope-desktop", path = "..", default-features = 
 gpui = { package = "gpui-pre", version = "=0.3.16" }
 gpui-kit-assets = { version = "=0.13.0", default-features = false, features = ["gpui-pre"] }
 gpui-component = "=0.13.0"
-gpui_platform = { package = "gpui-pre-platform", version = "=0.3.16", default-features = false, features = ["font-kit", "wayland", "x11"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 
 [dev-dependencies]

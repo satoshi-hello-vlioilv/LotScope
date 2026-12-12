@@ -1,6 +1,6 @@
 [package]
 name = "lotscope-desktop"
-version = "3.154.1"
+version = "3.155.0"
 description = "LotScope（仕掛・作業実績・品質の見える化）デスクトップ版の窓"
 edition = "2021"
 rust-version = "1.90"
@@ -47,7 +47,9 @@ tauri = { version = "2.12", features = [], optional = true }
 tauri-plugin-single-instance = { version = "2.5", optional = true }
 tauri-plugin-opener = { version = "2.7", optional = true }
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["float_roundtrip"] }
+# JSON は serde_json の写し（vendor/serde_json。版 3.155.0）を serde_json の名で取る。画面の GPUI が入れる preserve_order（表の鍵を送った順で持つ）が
+# 中身に届かないように、名前を替えた別の箱にしてある（中身は鍵を字の順で持つことに頼る。src/held.rs・jsontree.rs の注）
+serde_json = { package = "lotscope-serde-json", path = "vendor/serde_json", version = "=1.0.157", features = ["float_roundtrip"] }
 # 品質データ（SQLite）を引く（src/lotlist.rs）。SQLite は exe に入れる（どの PC でも同じ版・窓関数が使える）
 rusqlite = { version = "0.37", features = ["bundled", "functions", "backup"] }
 # 更新: 配る ZIP を展開する・指紋（SHA-256）を確かめる（src/update.rs）
@@ -69,6 +71,13 @@ native-tls = "0.2"
 # 本物の Python を PID で見る・止める（src/proc.rs）・ショートカットを作る（src/lnk.rs）。版は Tauri が使っているものに合わせる（同じ crate を2つ持たない）
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Globalization", "Win32_System_Threading", "Win32_System_Com", "Win32_UI_Shell", "Win32_Storage_FileSystem", "Win32_System_WindowsProgramming", "Win32_System_SystemInformation", "Win32_System_Diagnostics_Debug", "Win32_System_JobObjects", "Win32_Security", "Win32_System_Registry"] }
+
+# 作業区（版 3.155.0）: 中身と今の窓（この箱）と、画面の GPUI（ui/）。Cargo.lock は 1 つ。default-members は中身だけにして、今の cargo build・test・clippy
+# （製品の Tauri の窓・check-all・CI）に GPUI を混ぜない。ui は -p lotscope-ui で別に流す。vendor/ は写した箱（作業区の外。clippy・fmt を当てない）
+[workspace]
+members = [".", "ui"]
+default-members = ["."]
+exclude = ["vendor"]
 
 [profile.release]
 opt-level = 3

@@ -1,8 +1,10 @@
-// 焼いた表（program/tools/key-split-table.py。Python 3.13.16・Unicode 15.1.0）。手で直さない
-// 名前の比べ方が Python と窓で割れうる字の範囲（709 の範囲）。src/access.rs の key_split が使う
+// 焼いた表（program/tools/key-split-table.py。Python 3.13.18・Unicode 15.1.0）。手で直さない
+// 名前の比べ方が Python と窓で割れうる字の範囲（713 の範囲）。src/access.rs の key_split が使う
 pub const KEY_SPLIT: &[(u32, u32)] = &[
     (0x019B, 0x019B),
     (0x0264, 0x0264),
+    (0x0277, 0x0277),
+    (0x027C, 0x027C),
     (0x0378, 0x0379),
     (0x0380, 0x0383),
     (0x038B, 0x038B),
@@ -306,6 +308,7 @@ pub const KEY_SPLIT: &[(u32, u32)] = &[
     (0xAB17, 0xAB1F),
     (0xAB27, 0xAB27),
     (0xAB2F, 0xAB2F),
+    (0xAB4B, 0xAB4C),
     (0xAB6C, 0xAB6F),
     (0xABEE, 0xABEF),
     (0xABFA, 0xABFF),
@@ -381,6 +384,7 @@ pub const KEY_SPLIT: &[(u32, u32)] = &[
     (0x10768, 0x1077F),
     (0x10786, 0x10786),
     (0x10791, 0x10791),
+    (0x107A4, 0x107A4),
     (0x107B1, 0x107B1),
     (0x107BB, 0x107FF),
     (0x10806, 0x10807),
@@ -712,4 +716,4 @@ pub const KEY_SPLIT: &[(u32, u32)] = &[
     (0x10FFFE, 0x10FFFF),
 ];
 // 上の表のうち、Python で割り当て済みで窓だけが大文字の対を持つ字（NFKC は通し、大文字にだけしない）
-pub const ASSIGNED_SPLIT: &[u32] = &[0x019B, 0x0264, 0xA7D3, 0xA7D5, 0x10791];
+pub const ASSIGNED_SPLIT: &[u32] = &[0x019B, 0x0264, 0x0277, 0x027C, 0xA7D3, 0xA7D5, 0xAB4B, 0xAB4C, 0x10791, 0x107A4];

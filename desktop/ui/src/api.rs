@@ -90,6 +90,20 @@ mod tests {
         assert_eq!(back, vec![("name".into(), "仕掛 A&B=1".into()), ("p".into(), r"C:\共有\a b".into())]);
     }
 
+    /// 中身の表は GPUI と同じ組み立ての中でも鍵を字の順で持つ（答え・書くファイルの字が今の窓と同じ）。GPUI は preserve_order を入れるので、
+    /// 画面の側の serde_json は送った順になる（ここが落ちたら GPUI が入れなくなった印。写し vendor/serde_json を外してよいか見直す）。
+    #[test]
+    fn the_core_keeps_sorted_keys_under_gpui() {
+        assert!(
+            lotscope_core::shell::json_keys_sorted(),
+            "中身の serde_json に preserve_order が届いた（desktop/Cargo.toml の serde_json の写しを見る）"
+        );
+        let mut m = serde_json::Map::new();
+        m.insert("b".into(), serde_json::json!(1));
+        m.insert("a".into(), serde_json::json!(2));
+        assert_eq!(m.keys().next().map(String::as_str), Some("b"), "画面の側は GPUI の preserve_order で送った順");
+    }
+
     #[test]
     fn errors_carry_the_core_words() {
         let r = lotscope_core::shell::error_reply(503, "x", "読めません");

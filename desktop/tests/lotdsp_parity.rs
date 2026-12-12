@@ -341,6 +341,8 @@ fn a_real_browser_reads_the_fake_site() {
         return;
     };
     if !cfg!(unix) {
+        // 係の名を chrome の名で置き換える所（下の symlink）が unix だけ。Windows の組み立てで chrome を使わない警告にしない
+        let _ = chrome;
         return;
     }
     let site = std::fs::read(common::program().join("tests/fixtures/lotdsp_site_fake.html")).unwrap();

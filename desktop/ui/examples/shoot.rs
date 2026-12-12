@@ -56,13 +56,13 @@ fn start_scene(program: &Path, work: &Path, ui_serve: &Path) -> (std::process::C
         .spawn()
         .expect("場面の台本を起こせません");
     let out = child.stdout.take().unwrap();
-    for line in BufReader::new(out).lines() {
-        let line = line.unwrap_or_default();
-        if line.starts_with("LISTEN ") {
-            return (child, now);
-        }
+    let ready = BufReader::new(out).lines().map_while(Result::ok).any(|line| line.starts_with("LISTEN "));
+    if !ready {
+        let _ = child.kill();
+        let _ = child.wait();
+        panic!("場面の台本が LISTEN を出さずに終わりました");
     }
-    panic!("場面の台本が LISTEN を出さずに終わりました");
+    (child, now)
 }
 
 /// 描き直しと裏の仕事を、cond が満たされるか limit まで回す。

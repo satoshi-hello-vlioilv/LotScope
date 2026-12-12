@@ -61,6 +61,16 @@ pub fn json_reply(v: &serde_json::Value) -> Reply {
     }
 }
 
+/// 中身の JSON の表（serde_json::Map）が鍵を字の順で持つか（版 3.155.0）。中身の答え・書くファイルの字はこの順に頼る（src/held.rs・jsontree.rs）。
+/// 画面の GPUI（desktop/ui）は serde_json の preserve_order（送った順）を入れるので、中身は名前を替えた写し（vendor/serde_json）を使う。
+/// GPUI と同じ組み立ての中でもこれが true であることを ui の試験（desktop/ui/src/api.rs）が確かめる。
+pub fn json_keys_sorted() -> bool {
+    let mut m = serde_json::Map::new();
+    m.insert("b".into(), json!(1));
+    m.insert("a".into(), json!(2));
+    m.keys().next().map(String::as_str) == Some("a") && json_reply(&serde_json::Value::Object(m)).body == br#"{"a":2,"b":1}"#
+}
+
 pub fn html_escape(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;")
 }

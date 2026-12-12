@@ -36,7 +36,12 @@ impl Frame {
                             .as_array()
                             .map(|a| {
                                 a.iter()
-                                    .map(|i| (i["name"].as_str().unwrap_or("").to_string().into(), i["screen"].as_str().unwrap_or("").to_string().into()))
+                                    .map(|i| {
+                                        (
+                                            i["name"].as_str().unwrap_or("").to_string().into(),
+                                            i["screen"].as_str().unwrap_or("").to_string().into(),
+                                        )
+                                    })
                                     .collect()
                             })
                             .unwrap_or_default();
@@ -76,14 +81,11 @@ impl Render for Frame {
                     .child(div().text_color(rgb(pal::MUTED)).text_size(u(fs::SM)).child(screen.clone()))
             })),
         };
-        div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .bg(rgb(pal::BG))
-            .font_family(crate::theme::ui_font())
-            .text_size(u(fs::MD))
-            .child(head)
-            .child(div().p(u(18.)).child(div().mb(u(8.)).text_color(rgb(pal::MUTED)).child("画面を GPUI へ移す段 G0（土台の確かめ）: データ元")).child(body))
+        div().size_full().flex().flex_col().bg(rgb(pal::BG)).font_family(crate::theme::ui_font()).text_size(u(fs::MD)).child(head).child(
+            div()
+                .p(u(18.))
+                .child(div().mb(u(8.)).text_color(rgb(pal::MUTED)).child("画面を GPUI へ移す段 G0（土台の確かめ）: データ元"))
+                .child(body),
+        )
     }
 }

@@ -9,13 +9,22 @@
 - **並べて育てる。** 画面の箱 `desktop/ui`（GPUI）を main で段ごとに育てる。製品の exe は、全部のタブがそろうまで今の窓（Tauri・WebView）のまま。
   最後の段（G8）で exe を GPUI に差し替え、Web の画面・Tauri・Web の評価関数を消す。
 - **中身は 1 つ。** 画面は今の `/api/…` を HTTP でなく関数で呼ぶ（`ls_ui::api`。`lotscope_core::shell::dev_route` と同じ振り分け）。答えの JSON の形は変えない。
-- **答えの字は組み立てによらない（段 G0）。** GPUI（gpui-pre 0.3.16 の Cargo.toml）は serde_json の `preserve_order` を必ず入れる。同じ組み立ての
-  lotscope_core の `serde_json::Map` は鍵を送った順で持つようになり、答えの字・Map を回して決める並びが変わりうる。中身の答えが preserve_order の
-  あり・なしで同じであることを、全部の試験を両方の形で流して確かめる（check-all.sh の速い段・CI）。これが通るまで GPUI の exe を利用者に渡さない。
+- **答えの字は組み立てによらない（段 G0）。** GPUI（gpui-pre 0.3.16 と gpui-pre-http-client の Cargo.toml）は serde_json の `preserve_order` を必ず入れる。
+  cargo は 1 つの組み立ての中で feature を合わせるので、そのままでは lotscope_core の `serde_json::Map` も鍵を送った順で持つようになる。
+  評価関数（全部の試験を preserve_order あり・なしで流す: `cargo test --features serde_json/preserve_order`）で、あり の形は 14 本が落ちた
+  （presence の書くファイルの鍵の順・焼いた本の詰め方・場面の指紋・place の写す順・view_preset の calcAdd の順。どれも答えの字か書くファイルが変わる）。
+  採点の指摘（出す所で並べ直す・回す所を直す）では書くファイルと配列の順まで追い切れないので、**中身は serde_json の写しを別の名で使う**
+  （`desktop/vendor/serde_json`。crates.io の 1.0.157 をそのまま写し、包みの名だけ `lotscope-serde-json`。lib の名は `serde_json` のまま）。
+  名が違うので GPUI の preserve_order は写しに届かず、中身の Map は今までどおり鍵の字の順。`ls_ui` の試験 `the_core_keeps_sorted_keys_under_gpui`
+  が `lotscope_core::shell::json_keys_sorted()` で見張る（中身を crates.io の serde_json に戻すと落ちる変異を確かめた）。serde_json を上げるときは写しを取り直す。
 - **作業区。** `desktop/Cargo.toml` を作業区の頭にし（members = 中身と `ui`）、Cargo.lock は 1 つ。default-members は中身だけで、今の `cargo build・test・clippy`
   （製品の Tauri の exe）に GPUI と preserve_order を混ぜない。`ui` は `-p lotscope-ui` で別に流す。
 - **Tauri は窓（bin）だけ。** `lotscope-desktop` の feature `window`（既定で入る）が Tauri を入れる。中身だけを使う `ui` は `default-features = false`。
 - **Rust 1.100.1。** GPUI 0.3 系は 1.97 で組めない。手元と CI を一緒に上げた（前の版 v3.117.3 の窓を組む段だけは、その版を作った 1.97.0 のまま）。
+  上げて変わった所: 名前の比べ方の表（`key_split_table.rs`。1.100 の std の新しい表が足した 5 字）、clippy の新しい決まり 3 件（bundle.rs・
+  bake_selftest.rs・sysproxy.rs〈Windows だけ〉）。GPUI が新しい版を求めるので、Cargo.lock の Tauri の側の部品（icu_*・tinystr・yoke・zerovec・
+  toml など）も上がった（中身はどれも使わない。`--precise` で前の版に留められない）。`desktop/rust-toolchain.toml` が版を留める。
+- **組み立ての時間（手元 4 コア）。** `ui` の箱と撮影の道具の初回の組み立て 約 3 分、撮影（3 つの大きさ）約 14 秒。
 
 ## 段
 

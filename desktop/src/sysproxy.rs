@@ -455,7 +455,7 @@ fn read_reg() -> Option<Reg> {
                 Some(RegVal::Int(u64::from_le_bytes(b) as i64))
             }
             t if t == REG_SZ || t == REG_EXPAND_SZ => {
-                let w: Vec<u16> = data.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+                let w: Vec<u16> = data.as_chunks::<2>().0.iter().map(|&c| u16::from_le_bytes(c)).collect();
                 let end = w.iter().position(|&c| c == 0).unwrap_or(w.len());
                 Some(RegVal::Str(String::from_utf16_lossy(&w[..end])))
             }

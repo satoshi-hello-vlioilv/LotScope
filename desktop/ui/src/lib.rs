@@ -4,7 +4,7 @@
 //! 作り:
 //!   - api: 問い合わせ（中身 lotscope_core の振り分けを、関数で直接呼ぶ）
 //!   - theme: 色と文字（今の CSS の変数と同じ値。同じ物は同じ色）
-//!   - frame: 画面の根（段 G0 は土台の確かめだけ。段 G1 で見出し帯・タブ・ダッシュボード）
+//!   - root: 画面の根（段 G0 は土台の確かめだけ。段 G1 で見出し帯・タブ・ダッシュボード）
 //!
 //! 撮影の道具（examples/shoot.rs）と、後の段の窓（exe）は、問い合わせの係を渡して（`install`）、`root_view` で画面を作る。
 
@@ -12,7 +12,7 @@
 pub use gpui_kit_assets::Assets;
 
 pub mod api;
-pub mod frame;
+pub mod root;
 pub mod theme;
 
 pub use api::{api, Api, Backend, Res};
@@ -29,6 +29,6 @@ pub fn install(cx: &mut App, backend: Arc<dyn Backend>) {
 
 /// 画面の根を作る（部品集の Root の中に画面）。
 pub fn root_view(window: &mut Window, cx: &mut App) -> Entity<gpui_component::Root> {
-    let v = cx.new(|cx| frame::Frame::new(window, cx));
+    let v = cx.new(|cx| root::Frame::new(window, cx));
     cx.new(|cx| gpui_component::Root::new(v, window, cx))
 }

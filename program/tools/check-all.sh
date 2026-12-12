@@ -132,6 +132,9 @@ RUFF="${RUFF:-ruff}"
 echo "ruff: $RUFF（$($RUFF --version 2>/dev/null)）" | tee -a "$OUT/summary.txt"
 step ruff "$RUFF" check program
 step fmt-clippy bash -c "cd desktop && cargo fmt --check && cargo clippy --all-targets -- -D warnings"
+# 画面の GPUI の箱（desktop/ui。版 3.155.0。作業区の default-members の外なので別に流す）: 書式・lint・試験（中身の表の鍵が GPUI と同じ組み立てでも字の順・
+# 色が今の CSS と同じ）。窓を出さない（撮影の道具 examples/shoot.rs は組むだけ。撮るのは手で: program/docs/GPUI_PLAN.md）
+step gpui-ui bash -c "cd desktop && cargo fmt --check -p lotscope-ui && cargo clippy --locked -p lotscope-ui --all-targets -- -D warnings && cargo test --locked -p lotscope-ui"
 # 4) 試験
 step py-tests bash -c "cd program && python -m unittest discover -s tests -t ."
 step bundle-tests python -m unittest discover -s desktop/bundle -t desktop/bundle
