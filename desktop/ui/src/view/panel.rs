@@ -5,7 +5,7 @@ use super::table;
 use crate::model::panel::{BarLayout, Bars, Kpi, Trend};
 use crate::model::screen::{Body, Panel};
 use crate::theme::{dash as dc, fs, pal, u};
-use crate::widgets::{alpha, hex, icon, line, rect, shadow_sm, text_at, text_h, text_w, Align, Icon};
+use crate::widgets::{alpha, hex, icon, line, rect, shadow_sm, text_at, text_w, Align, Icon};
 use gpui::prelude::*;
 use gpui::{div, AnyElement, Div, FontWeight, Window};
 
@@ -155,7 +155,10 @@ fn kpi(k: &Kpi, w: f32, h: f32, window: &Window) -> Div {
     };
     let mut z = k.size;
     let (limit_w, limit_h) = if k.row { (w * 0.62, h + 1.) } else { (w - 8., h - if k.meta.is_empty() { 0. } else { 22. } + 1.) };
-    while z > 12. && (width(z) > limit_w || text_h(window, z, true) > limit_h) {
+    // 高さは今の画面と同じく行の高さで見る（.dp-num の line-height: 横に並べる形 1・縦 1.05）。字体の上下の幅〈ascent + descent〉で見ると、
+    // Noto Sans CJK JP は 1.45em あり、1280 の 1 段のパネル〈中身の高さ 18.75px〉で数が Web より 4px 小さくなった
+    let line_h = if k.row { 1. } else { 1.05 };
+    while z > 12. && (width(z) > limit_w || z * line_h > limit_h) {
         z -= 1.;
     }
     let num = div()
@@ -165,7 +168,7 @@ fn kpi(k: &Kpi, w: f32, h: f32, window: &Window) -> Div {
         .child(
             div()
                 .text_size(u(z))
-                .line_height(u(z))
+                .line_height(u(z * line_h))
                 .font_weight(FontWeight::BOLD)
                 .text_color(hex(if k.emph { dc::EMPH_NUM } else { pal::INK }))
                 .child(k.text.clone()),

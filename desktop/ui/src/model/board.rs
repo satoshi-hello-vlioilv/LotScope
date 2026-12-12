@@ -549,11 +549,11 @@ pub fn widths(b: &Board, rows: &[&Row], f: &Fit, w: f32, measure: super::screen:
         let fs = if si == 2 { 11.5 } else { f.fs };
         let hf = fs * 0.92;
         let pad = 2. * st.ph;
-        let name = rows.iter().map(|r| measure(&r.name, fs, true)).fold(measure(&b.row_name, hf, false), f32::max) + pad;
+        let name = rows.iter().map(|r| measure(&r.name, fs, true)).fold(measure(&b.row_name, hf, true), f32::max) + pad;
         let name = name.max(st.name);
         let mut groups: Vec<Vec<f32>> = Vec::new();
         for (gi, g) in b.heads.iter().enumerate() {
-            let title = measure(&g.title, hf, false).max(measure(&g.total, hf, true)) + pad;
+            let title = measure(&g.title, hf, true).max(measure(&g.total, hf, true)) + pad;
             let cells = || {
                 rows.iter().filter_map(move |r| match r.parts.get(gi) {
                     Some(Part::Cells(c)) => Some(c),
@@ -578,9 +578,9 @@ pub fn widths(b: &Board, rows: &[&Row], f: &Fit, w: f32, measure: super::screen:
                         let min = if g.bar { st.bar } else { 0. };
                         content.max(title).max(min)
                     } else if ci < g.cols.len() {
-                        content.max(measure(&g.cols[ci], hf, false) + pad).max(st.shift)
+                        content.max(measure(&g.cols[ci], hf, true) + pad).max(st.shift)
                     } else {
-                        content.max(measure("計", hf, false) + pad).max(st.sum)
+                        content.max(measure("計", hf, true) + pad).max(st.sum)
                     }
                 })
                 .collect();

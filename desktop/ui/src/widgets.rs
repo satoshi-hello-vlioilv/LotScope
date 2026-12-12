@@ -35,17 +35,6 @@ pub fn text_w(window: &Window, t: &str, size: f32, bold: bool) -> f32 {
     window.text_system().shape_line(SharedString::from(t.to_string()), px(size), &[run], None).width.as_f32()
 }
 
-/// 字の上下の幅（ascent + descent。行の高さ 1 の数字が箱に入るかを見る）。
-pub fn text_h(window: &Window, size: f32, bold: bool) -> f32 {
-    let mut f = gpui::font(ui_font());
-    if bold {
-        f.weight = FontWeight::BOLD;
-    }
-    let ts = window.text_system();
-    let id = ts.resolve_font(&f);
-    (ts.ascent(id, px(size)) + ts.descent(id, px(size))).as_f32()
-}
-
 /// 小さな影（CSS の --shadow-sm: 0 1px 3px rgba(20,40,55,.06)）。
 pub fn shadow_sm() -> Vec<BoxShadow> {
     vec![BoxShadow {

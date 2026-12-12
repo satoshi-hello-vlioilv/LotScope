@@ -66,7 +66,8 @@ fn table(b: &Board, rows: &[&Row], f: &Fit, w: &Widths) -> Div {
     let h1 = hl * 2. + 2. * f.pv + 1.;
     let h2 = if tall { hl + 2. * f.pv + 1. } else { 0. };
     let full = h1 + h2;
-    let head_text = |d: Div| d.text_size(u(hf)).line_height(u(hl)).text_color(hex(pal::MUTED));
+    // 見出しは今の画面の th（ブラウザの既定で太字。.db-table thead th は色と大きさだけを替える）
+    let head_text = |d: Div| d.text_size(u(hf)).line_height(u(hl)).font_weight(FontWeight::BOLD).text_color(hex(pal::MUTED));
     let mut head = div().flex().flex_none();
     head = head.child(head_text(cell(w, w.name).h(u(full))).child(b.row_name.clone()));
     for (gi, (g, cols)) in b.heads.iter().zip(&w.groups).enumerate() {

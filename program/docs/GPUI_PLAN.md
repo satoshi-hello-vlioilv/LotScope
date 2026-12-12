@@ -64,6 +64,9 @@
 - **アプリの点。** 見出し帯の「アプリ」の右上の黄の点（今の画面の `app.js` の `paintAppDot`: この PC のショートカットが欠けている知らせ）は、
   窓の `GET /__desktop/install` の答えから見せる値 `app_dot` を作る（`model::screen::shortcut_missing` は `shortcutPlaces` と同じ決め）。撮影の場面の作り物の答えは、
   Web の撮影（`ui-harness.mjs`）と GPUI の道具（`examples/common/scene.rs`）が同じ表 `program/tests/fixtures/scene_install.json` を読む。
+- **数字と表の見出し（採点し直しで見つかった違い）。** 数字の数が入るかは、今の画面と同じく行の高さ（横に並べる形 1・縦 1.05）で見る
+  （字体の上下の幅で見ると、Noto Sans CJK JP は 1.45em あり、1280 の 1 段のパネルで数が Web より 4px 小さかった）。合わせた表の見出しは太字
+  （今の画面の th はブラウザの既定で太字）。列の幅の見積もりも太字で測る。
 - **引き直すの印。** 今の画面は字の「↻」で、字体ごとに形が違う（Noto Sans CJK JP では小さく潰れて「υ」に見えた）。GPUI は線の絵（`widgets::Icon::Refresh`）にした。
 - **残る違い（G3 で表をまとめて移すときに直す）。** 合わせた表の狭い形（1280）で、余った幅の配り方が Chromium の表の自動の幅と少し違う
   （GPUI は列の幅に比べて配るので、直の外・計の列が Web より広く、設備の名と棒の列が狭い。崩れ・切れは無い）。
