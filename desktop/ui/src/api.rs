@@ -1,0 +1,98 @@
+//! 問い合わせ（中身 lotscope_core の振り分け `shell::dev_route` と同じ道）。
+//!
+//! 今の画面（WebView）が `fetch("/api/…")` で尋ねている物を、HTTP ではなく関数で直接呼ぶ。答えの形は今までと同じ JSON
+//! （焼いた表の試験がそのまま効く）。画面からは裏の糸（background executor）で呼び、画面の糸を止めない。
+
+use gpui::{App, Global, Task};
+use serde_json::Value;
+use std::sync::Arc;
+
+pub use lotscope_core::shell::Reply;
+
+/// 答える係。撮影の道具は「中身（Lot）＋作り物の窓」、後の段の窓は「中身＋窓のこと」を渡す。
+pub trait Backend: Send + Sync + 'static {
+    fn call(&self, method: &str, path: &str, query: &str, body: &[u8]) -> Reply;
+}
+
+/// 問い合わせの答え（失敗は利用者に見せる言葉）。
+pub type Res<T> = Result<T, String>;
+
+/// 問い合わせの口（画面のどこからでも `api(cx)` で取る）。
+#[derive(Clone)]
+pub struct Api(pub Arc<dyn Backend>);
+
+impl Global for Api {}
+
+/// 画面のどこからでも問い合わせの口を取る。
+pub fn api(cx: &App) -> Api {
+    cx.global::<Api>().clone()
+}
+
+/// 問い合わせの字（`a=1&b=2`）を作る。値は URL の決まりで包む（中身の読み方 percent_decode がほどく）。
+pub fn q(pairs: &[(&str, &str)]) -> String {
+    pairs.iter().map(|(k, v)| format!("{}={}", enc(k), enc(v))).collect::<Vec<_>>().join("&")
+}
+
+fn enc(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(b as char),
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
+/// 答えを JSON にする（失敗の答え {"error": …} はその言葉を返す）。
+pub fn json_of(r: Reply) -> Res<Value> {
+    let v: Value = serde_json::from_slice(&r.body).unwrap_or(Value::Null);
+    if r.status >= 400 {
+        return Err(v["error"].as_str().map(str::to_string).unwrap_or_else(|| format!("{} の答え", r.status)));
+    }
+    Ok(v)
+}
+
+impl Api {
+    /// 今の糸で答えを待つ（小さな問い合わせ・試験だけ。画面からは get・send を使う）。
+    pub fn call_json(&self, method: &str, path: &str, query: &str, body: Option<&Value>) -> Res<Value> {
+        let body = body.map(|b| serde_json::to_vec(b).unwrap_or_default()).unwrap_or_default();
+        json_of(self.0.call(method, path, query, &body))
+    }
+
+    /// GET（裏の糸で）。
+    pub fn get(&self, cx: &App, path: &str, query: String) -> Task<Res<Value>> {
+        let (me, path) = (self.clone(), path.to_string());
+        cx.background_executor().spawn(async move { me.call_json("GET", &path, &query, None) })
+    }
+
+    /// POST・PUT・DELETE など、本文の JSON を添えて（裏の糸で）。
+    pub fn send(&self, cx: &App, method: &str, path: &str, body: Value) -> Task<Res<Value>> {
+        let (me, method, path) = (self.clone(), method.to_string(), path.to_string());
+        cx.background_executor().spawn(async move { me.call_json(&method, &path, "", Some(&body)) })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn query_round_trips_through_the_core_decoder() {
+        let s = q(&[("name", "仕掛 A&B=1"), ("p", r"C:\共有\a b")]);
+        let back: Vec<(String, String)> = s
+            .split('&')
+            .map(|kv| {
+                let (k, v) = kv.split_once('=').unwrap();
+                (lotscope_core::shell::percent_decode(k), lotscope_core::shell::percent_decode(v))
+            })
+            .collect();
+        assert_eq!(back, vec![("name".into(), "仕掛 A&B=1".into()), ("p".into(), r"C:\共有\a b".into())]);
+    }
+
+    #[test]
+    fn errors_carry_the_core_words() {
+        let r = lotscope_core::shell::error_reply(503, "x", "読めません");
+        assert_eq!(json_of(r), Err("読めません".to_string()));
+    }
+}

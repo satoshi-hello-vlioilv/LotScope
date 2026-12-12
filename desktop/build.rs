@@ -9,5 +9,7 @@ fn main() {
     println!("cargo:rerun-if-changed=../program/app/brand.json");
     println!("cargo:rerun-if-changed=icons/icon.ico");
     println!("cargo:rerun-if-changed=icons/icon.png");
+    // Tauri の準備は今の窓（feature window）を組むときだけ（中身だけを使う箱〈ui/〉は Tauri を組まない。版 3.155.0）
+    #[cfg(feature = "window")]
     tauri_build::build()
 }

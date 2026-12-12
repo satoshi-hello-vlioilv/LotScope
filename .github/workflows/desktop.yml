@@ -44,9 +44,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"          # Windows の機械には 3.13.18 がまだ無い（3.13.17 まで）。焼いた html.parser の表はこの job で流さず、LotDsp は窓が読むので修正版を決めない
-      # 手元・ci.yml と同じ版（版 3.104.0。stable のままだと Rust 1.100.0 で std の Unicode の大文字の表が新しくなり、
-      # Python 3.13 と比べる name_key_cases が落ちた）。上げるときは手元・ci.yml と一緒に上げ、key-split-table.py で表を焼き直す
-      - uses: dtolnay/rust-toolchain@1.97.0
+      # 手元・ci.yml と同じ版（版 3.104.0 に 1.97.0 で固定。版 3.155.0 で画面の GPUI のために 1.100.1 へ上げ、std の Unicode の大文字の表が
+      # 新しくなって割れる字を key-split-table.py の表に足して焼き直した）。上げるときは手元・ci.yml と一緒に上げ、name_key_cases を流して表を焼き直す
+      - uses: dtolnay/rust-toolchain@1.100.1
       # 組んだ物の控え。鍵には仕事の名前が自動で入る（rust-cache の既定）ので、windows-test は debug・windows-exe は release を別々に持つ
       # （割る前の仕事 windows の控えは鍵が違うので使われない。割った後の最初の 1 回は両方とも空から組む）
       - uses: Swatinem/rust-cache@v2
@@ -197,9 +197,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"          # Windows の機械には 3.13.18 がまだ無い（3.13.17 まで）。焼いた html.parser の表はこの job で流さず、LotDsp は窓が読むので修正版を決めない
-      # 手元・ci.yml と同じ版（版 3.104.0。stable のままだと Rust 1.100.0 で std の Unicode の大文字の表が新しくなり、
-      # Python 3.13 と比べる name_key_cases が落ちた）。上げるときは手元・ci.yml と一緒に上げ、key-split-table.py で表を焼き直す
-      - uses: dtolnay/rust-toolchain@1.97.0
+      # 手元・ci.yml と同じ版（版 3.104.0 に 1.97.0 で固定。版 3.155.0 で画面の GPUI のために 1.100.1 へ上げ、std の Unicode の大文字の表が
+      # 新しくなって割れる字を key-split-table.py の表に足して焼き直した）。上げるときは手元・ci.yml と一緒に上げ、name_key_cases を流して表を焼き直す
+      - uses: dtolnay/rust-toolchain@1.100.1
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: desktop
@@ -276,7 +276,8 @@ jobs:
       # 前の版と新しい版の境（版 3.118.0。採点の first_fixes 10・14）: 前の版（v3.117.3。Python を起こす前の最後の版）の配る ZIP を作り、
       # その本物の窓で始めた PC が、いまの版を取り込み・入れ替え・開き直す（Python の無い PATH）、配る版を前の版へ戻すと前の版で開く。
       # 版 3.151.0: 前は GitHub の Releases の v3.117.x の札から ZIP を取っていたが、Releases の札を消すと届かなくなる（消した後の CI が
-      # 「Releases に v3.117.x がありません」で止まった）。タグは消えないので、そのタグのソースから窓と ZIP を組む（同じ Rust 1.97.0・同じ bundle.py）
+      # 「Releases に v3.117.x がありません」で止まった）。タグは消えないので、そのタグのソースから窓と ZIP を組む（同じ bundle.py）。
+      # Rust はその版を作った 1.97.0 のまま（版 3.155.0 で今の窓は 1.100.1 に上げたが、前の版の窓は前の窓の再現なので版を動かさない）
       - name: 前の版（v3.117.3）のソースを取る
         uses: actions/checkout@v4
         with:
@@ -289,7 +290,8 @@ jobs:
       - name: 前の版（v3.117.3）の窓と配る ZIP を組む
         working-directory: prev-src/desktop
         run: |
-          cargo build --release --locked
+          rustup toolchain install 1.97.0 --profile minimal
+          cargo +1.97.0 build --release --locked
           $exe = (Get-Content ..\program\app\brand.json -Raw -Encoding utf8 | ConvertFrom-Json).exe
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\prev-zip" | Out-Null
           python bundle\bundle.py build --exe "target\release\$exe" --out "$env:RUNNER_TEMP\prev-zip"

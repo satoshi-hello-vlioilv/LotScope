@@ -15,6 +15,8 @@ path = "src/lib.rs"
 [[bin]]
 name = "LotScope"
 path = "src/main.rs"
+# 窓（Tauri）は bin だけが使う（版 3.155.0）。中身（lib）だけを使う箱（画面の GPUI〈ui/〉）は default-features = false で Tauri を組まない
+required-features = ["window"]
 
 # 窓の開発用サーバー（版 3.118.2。撮る・採点する道具の相手）。cargo test でその試験〈本文の読み方〉も流す（作った後の採点の割れ C13）
 [[example]]
@@ -25,7 +27,9 @@ test = true
 [features]
 # 起動画面を exe に埋め込む本番の形。外すと Tauri の開発の形になる
 default = ["custom-protocol"]
-custom-protocol = ["tauri/custom-protocol"]
+custom-protocol = ["window", "tauri/custom-protocol"]
+# 今の窓（Tauri・WebView）。lib は使わない（tauri:: は bin の router.rs・main.rs だけ）。版 3.155.0 から任意にし、中身だけを使う箱が Tauri を組まない
+window = ["dep:tauri", "dep:tauri-plugin-single-instance", "dep:tauri-plugin-opener", "dep:tauri-build"]
 # 試験だけの口（版 3.112.0。src/lot.rs の given: 束を組む係の無い Lot に束を差し込む）。下の dev-dependencies が試験の組み立てにだけ入れる。
 # 窓（cargo build・tauri build）には入らないので、製品の窓にこの口はコンパイルで無い。
 # 版 3.118.3 から遅くする口（src/slow.rs。開発用サーバー examples/ui_serve が TPA_UI_SLOW_FILE を読む関数を渡す）もこの下。
@@ -36,12 +40,12 @@ testing = []
 lotscope-desktop = { path = ".", default-features = false, features = ["testing"] }
 
 [build-dependencies]
-tauri-build = { version = "2.7", features = [] }
+tauri-build = { version = "2.7", features = [], optional = true }
 
 [dependencies]
-tauri = { version = "2.12", features = [] }
-tauri-plugin-single-instance = "2.5"
-tauri-plugin-opener = "2.7"
+tauri = { version = "2.12", features = [], optional = true }
+tauri-plugin-single-instance = { version = "2.5", optional = true }
+tauri-plugin-opener = { version = "2.7", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 # 品質データ（SQLite）を引く（src/lotlist.rs）。SQLite は exe に入れる（どの PC でも同じ版・窓関数が使える）

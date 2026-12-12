@@ -1,0 +1,69 @@
+# 画面を GPUI（Rust）へ移す進め方（段 G0〜G8）
+
+利用者の頼み（2026-12-12）: 「GPUI でフロントエンドも Rust にして Rust 1 本化を進めてください」。
+進め方は 6 案を別のエージェントが採点して決めた（`program/tools/ui-proposals/2026-12-gpui-plan.json`。rule 2026-11-06。
+1 位 B「並べて育てる」59.3 点に、採点の指摘 first_fixes 1〜14 を入れた形）。GPUI の環境とトラブル事例は `GPUI_PORTING_GUIDE.md`。
+
+## 決め
+
+- **並べて育てる。** 画面の箱 `desktop/ui`（GPUI）を main で段ごとに育てる。製品の exe は、全部のタブがそろうまで今の窓（Tauri・WebView）のまま。
+  最後の段（G8）で exe を GPUI に差し替え、Web の画面・Tauri・Web の評価関数を消す。
+- **中身は 1 つ。** 画面は今の `/api/…` を HTTP でなく関数で呼ぶ（`ls_ui::api`。`lotscope_core::shell::dev_route` と同じ振り分け）。答えの JSON の形は変えない。
+- **答えの字は組み立てによらない（段 G0）。** GPUI（gpui-pre 0.3.16 の Cargo.toml）は serde_json の `preserve_order` を必ず入れる。同じ組み立ての
+  lotscope_core の `serde_json::Map` は鍵を送った順で持つようになり、答えの字・Map を回して決める並びが変わりうる。中身の答えが preserve_order の
+  あり・なしで同じであることを、全部の試験を両方の形で流して確かめる（check-all.sh の速い段・CI）。これが通るまで GPUI の exe を利用者に渡さない。
+- **作業区。** `desktop/Cargo.toml` を作業区の頭にし（members = 中身と `ui`）、Cargo.lock は 1 つ。default-members は中身だけで、今の `cargo build・test・clippy`
+  （製品の Tauri の exe）に GPUI と preserve_order を混ぜない。`ui` は `-p lotscope-ui` で別に流す。
+- **Tauri は窓（bin）だけ。** `lotscope-desktop` の feature `window`（既定で入る）が Tauri を入れる。中身だけを使う `ui` は `default-features = false`。
+- **Rust 1.100.1。** GPUI 0.3 系は 1.97 で組めない。手元と CI を一緒に上げた（前の版 v3.117.3 の窓を組む段だけは、その版を作った 1.97.0 のまま）。
+
+## 段
+
+| 段 | 中身 | 様子 |
+|---|---|---|
+| G0 | 土台（画面なし）: Rust 1.100.1・名前の比べ方の表・preserve_order の割れを閉じる・Tauri を中身から外す・作業区・`ui` の骨組み（問い合わせの口・色と字・撮影の道具）・この文書 | 版 3.155.0 |
+| G1 | 枠（見出し帯・タブ・出さないタブ〈/api/sources・/api/access/me〉・覚え〈/api/ui-state〉）・ダッシュボードの表示（場面にあるパネルの種類だけ。組む所・明細なし）・グラフの共通部品・撮影の場面と案の口 | まだ |
+| G2 | ダッシュボードの組む所・明細（ドリル）・スライサー | まだ |
+| G3 | 品質の一覧・カード（仮想スクロール・列・絞り込み・色付け・Excel に出力） | まだ |
+| G4 | 集計表・グラフ（ピボットのドラッグ） | まだ |
+| G5 | 実績・仕掛・スケジュール | まだ |
+| G6 | 転写・ピッチ計算（3D の計算の考え方） | まだ |
+| G7 | マスタとマスタ管理 | まだ |
+| G8 | 窓のこと（起動画面・1 つだけ起動・更新・配布・ショートカット・自己診断）と入れ替え。Web の画面・Tauri・Web の評価関数を消す | まだ |
+
+## 並べている間の決まり
+
+- **移し始めたタブの Web の画面は凍らせる。** 段 Gn で移し始めたタブの JS・CSS は、その段の PR から画面の改良（CLAUDE.md の流れ 1〜7）を Web では回さない。
+  不具合の直しだけは Web と GPUI の両方に入れ、その形を突き合わせの評価関数の事例に足す。まだ移していないタブの改良は続けてよい。
+- **突き合わせの評価関数。** GPUI の画面を「答えの JSON → 画面に出す値（view model: 字・並び・色の札・状態）を作る関数」と「描く所」に分け、
+  view model を窓を出さずに試験で取り出す。Web は ui-harness の同じ状態（同じ場面・TPA_DASHBOARD_NOW）で DOM の字を取り出し、空白・数の書式・並びを
+  正規化して比べる（画素では比べない）。比べ終えた view model の答えは焼いた表に残し、G8 で Web を消しても確かめが残るようにする。
+- **画面の JS の計算**（num-format.js・pivot-calc.js・list-formula.js・value-filter.js・並べ替え・スライサー）は、そのタブの段で Rust に移すとき、
+  `num_expr_cases.json` と同じ形の人の事例の表を JS と Rust の両方で流す。
+- **改良の道具。** `ui-variants.mjs` は CSS と DOM の組み替えで案を再現するので GPUI では効かない。G1 で撮影の道具（`desktop/ui/examples/shoot.rs`）に
+  場面と案（部品の引数・帯の並びを替える関数）を受ける口を作り、`ui_score.py` と CLAUDE.md の流れ 1〜7 が GPUI の撮影で回るようにする。
+- **Windows の確かめ。** G1 から Windows の CI で GPUI の開発用 exe（配らない）を組み、窓を出す自己診断を流して字・125%・起動の速さを測る。
+  利用者の PC での確かめ（IME・見た目）は G8 の入れ替えの前に 1 回。
+
+## GPUI に同じ物が無い機能（段ごとに代わりを決めてから移す。決めずに消さない）
+
+| 機能 | 今 | 代わりの候補 | 段 |
+|---|---|---|---|
+| 3D の計算の考え方 | explain3d.js（1,057 行）・three.js | 2D に投影して描く／wgpu を直接 | G6 |
+| 印刷 | hardcopy.js の window.print | Windows の印刷か、PDF・画像の書き出し | G3〜G6 |
+| Excel の書き出し | xlsx-writer.js | Rust で書く（中身に移す） | G3 |
+| ピボットのドラッグ | pivot-dnd.js | GPUI のドラッグ（on_drag・on_drop） | G4 |
+| 仮想スクロール | virtual-rows.js | uniform_list | G3 |
+| 日本語の入力 | 入力欄（IME） | gpui-component の入力欄 | G1〜 |
+| LotDsp の調べる道具の頁 | lotdsp_link.html（/lotdsp-link） | 既定のブラウザで開く／GPUI の画面 | G7 |
+
+## 画面の覚えの引き継ぎ
+
+今の画面は `tpa.` で始まる覚え（localStorage。`shared.js`・`app.js`・`dashboard-editor.js`・`lotlist*.js` など約 40 の鍵）を、変わるたびに
+`/api/ui-state` の控えへ重ねている。GPUI の画面は同じ `/api/ui-state` の控えを読み書きする（WebView2 の作業場所は読まない）。
+送り切る前に閉じた覚えだけは控えに無いので、G8 の入れ替えの版で今の窓が最後に送り切る形を確かめ、設定が消えない試験を足す。
+
+## 進み具合の見方
+
+この文書の「段」の表を段ごとに直す。段ごとに版を上げて `RELEASE` を書き直し、作った後の採点（画面は rule 2026-10-17 で前後の画像、
+作りは 2026-11-06）を 1 回ずつ。
