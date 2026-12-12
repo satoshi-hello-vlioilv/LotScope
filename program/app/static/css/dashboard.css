@@ -906,11 +906,31 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .lg-open{fill:var(--surface);stroke-width:2}
 .lg-lab{color:var(--ink);font-size:11px;font-weight:700;paint-order:stroke;stroke:var(--surface);stroke-width:3px}
 .lg-n{font-size:11px;font-weight:800;fill:var(--surface);pointer-events:none}
-.lg-lot{cursor:pointer;transition:opacity .12s}
-.lg-svg:has(.lg-lot:hover) .lg-lot:not(:hover):not(.is-pick),.lg-svg.has-pick .lg-lot:not(.is-pick):not(:hover){opacity:.18}
-.lg-lot:hover .lg-str,.lg-lot.is-pick .lg-str{stroke-width:2.4;stroke-opacity:1}
-.lg-svg.is-dense .lg-lot:not(:hover):not(.is-pick) .lg-bead{fill-opacity:.6}
-.lg-lot:not(:hover):not(.is-pick) .lg-str{stroke:var(--lg-gray);stroke-opacity:.3}
+/* 触れたロット（is-hot）は親で 1 つの pointerover が付ける（版 3.154.0。前は :has(.lg-lot:hover) で、触れるたびに図全体の決まりを見直していた） */
+.lg-lot{cursor:pointer;transition:opacity .12s;outline:none}
+.lg-svg.has-hot .lg-lot:not(.is-hot):not(.is-pick),.lg-svg.has-pick .lg-lot:not(.is-pick):not(.is-hot){opacity:.18}
+.lg-lot.is-hot .lg-str,.lg-lot.is-pick .lg-str{stroke-width:2.4;stroke-opacity:1}
+.lg-svg.is-dense .lg-lot:not(.is-hot):not(.is-pick) .lg-bead{fill-opacity:.6}
+.lg-lot:not(.is-hot):not(.is-pick) .lg-str{stroke:var(--lg-gray);stroke-opacity:.3}
+.lg-lot:focus-visible .lg-bead,.lg-lot:focus-visible .lg-open{stroke:var(--ink);stroke-width:2}
+.lg-eq{font-size:11px;font-weight:600;fill:var(--on-fill);pointer-events:none}
+.lg-plot{fill:transparent;cursor:zoom-in}
+.lg-plot.is-zoomed{fill:var(--lg-alt)}
+.lg-band{fill:var(--focus-ring);stroke:var(--edit-focus);stroke-width:1;pointer-events:none}
+.lg-tip{position:fixed;left:0;top:0;z-index:60;max-width:360px;padding:6px 9px;border:1px solid var(--pop-line);border-radius:6px;background:var(--surface);color:var(--ink);
+  box-shadow:0 4px 14px var(--pop-shadow);font-size:12px;line-height:1.5;pointer-events:none;display:flex;flex-direction:column;font-variant-numeric:tabular-nums}
+.lg-tip[hidden]{display:none}
+.lg-tip b{font-size:12.5px}
+.lg-picked{display:contents}
+.lg-wrap{position:relative}
+.lg-rest{position:absolute;right:6px;bottom:28px;z-index:5;width:min(340px,90%);max-height:min(280px,80%);display:flex;flex-direction:column;border:1px solid var(--pop-line);border-radius:6px;
+  background:var(--surface);box-shadow:0 6px 18px var(--pop-shadow)}
+.lg-rest-h{margin:0;padding:6px 10px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--line)}
+.lg-rest-l{overflow:auto;padding:4px}
+.lg-rest-l button{display:flex;align-items:center;gap:8px;width:100%;height:24px;padding:0 6px;border:0;border-radius:4px;background:none;color:var(--ink);font:inherit;font-size:12.5px;cursor:pointer;text-align:left}
+.lg-rest-l button:hover,.lg-rest-l button:focus-visible{background:var(--surface-4);outline:none}
+.lg-rest-l i{width:10px;height:10px;border-radius:2px;background:var(--lc);flex:none}
+.lg-rest-l small{margin-left:auto;color:var(--muted);font-variant-numeric:tabular-nums}
 .lg-n.is-out{color:var(--ink);fill:currentColor;font-weight:700}
 .lg-n.is-halo{paint-order:stroke;stroke:var(--surface);stroke-width:3px}
 .lg-pick{display:inline-flex;align-items:center;gap:6px;height:20px;padding:0 4px 0 8px;border-radius:999px;border:1px solid var(--lc);color:var(--ink);font-variant-numeric:tabular-nums}
@@ -971,7 +991,9 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .lg-tab-empty{margin:auto;color:var(--muted);font-size:13px;text-align:center;line-height:1.7}
 .lg-tab-empty small{display:block;font-size:12px}
 .lg-miss{color:var(--danger);font-weight:700}
-.lg-shown{margin-left:auto;color:var(--ink);font-weight:700;white-space:nowrap}
+.lg-shown{margin-left:auto;height:20px;padding:0 6px;border:1px solid var(--line);border-radius:4px;background:var(--surface);color:var(--ink);font:inherit;font-weight:700;white-space:nowrap;cursor:pointer}
+.lg-shown:hover{border-color:var(--lg-gray)}
+.lg-shown span{margin-left:4px;color:var(--muted);font-size:10px}
 .lg-k-bead{background:var(--lg-gray)}
 .lg-k-str{background:linear-gradient(var(--lg-gray),var(--lg-gray)) center/100% 1.5px no-repeat;border:0;opacity:.5}
 .lg-k-open{width:9px!important;height:9px!important;transform:rotate(45deg);border:2px solid var(--lg-gray);background:var(--surface)!important;box-sizing:border-box}

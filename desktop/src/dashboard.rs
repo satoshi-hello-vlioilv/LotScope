@@ -1881,7 +1881,20 @@ impl Ctx<'_> {
             Err(crate::lotflow::Stop::NoEquips(skipped)) => return no_equips(&skipped),
             Err(crate::lotflow::Stop::Answer(v)) => return v,
         };
-        let equips = c.flow.get("flowEquips").and_then(Value::as_array).cloned().unwrap_or_default();
+        let mut equips = c.flow.get("flowEquips").and_then(Value::as_array).cloned().unwrap_or_default();
+        // 縦の軸を設備グループの組（工程別など。版 3.154.0）にしたとき: 設備ごとに、その組で入るグループ（工程）の名前を添える（proc。2 つ入るなら先のグループ）。
+        // 画面は同じ工程の設備を 1 つのレーンにまとめる。グループに入らない設備は添えない（自分のレーン）
+        if s_or(o.get("lane")) == "egroup" {
+            let set = normalize_part(&s_or(o.get("laneSet")));
+            let names: Vec<String> = equips.iter().map(|e| s_or(e.get("name"))).collect();
+            for g in (Dash { conf: self.conf }).groups().iter().filter(|g| normalize_part(&s_or(g.get("set"))) == set) {
+                for m in members_in(g, &names) {
+                    for e in equips.iter_mut().filter(|e| s_or(e.get("name")) == m && e.get("proc").is_none()) {
+                        e["proc"] = g["name"].clone();
+                    }
+                }
+            }
+        }
         let mut out = ops_head(p, period, &c.range, &c.start, &c.end, equips, &c.skipped);
         for (k, v) in c.flow {
             if k != "flowEquips" {

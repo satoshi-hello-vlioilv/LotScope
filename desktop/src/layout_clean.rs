@@ -1044,6 +1044,14 @@ fn clean_ops(t: Option<&Tree>) -> R<Value> {
             out.insert(k.into(), json!(x));
         }
     }
+    // 縦の軸（版 3.154.0。ロットの流れ）: egroup ＝ 設備グループの組（laneSet。工程別など）の同じグループの設備を 1 つのレーンに。既定（設備ごと）なら書かない
+    if s_of(get(v, "lane")) == Some("egroup") {
+        let set = stripped(get(v, "laneSet"), 200)?;
+        if !set.is_empty() {
+            out.insert("lane".into(), json!("egroup"));
+            out.insert("laneSet".into(), json!(set));
+        }
+    }
     if let Some(Tree::Obj(m)) = get(v, "refPeriod") {
         let mut m = m.clone();
         match m.iter_mut().find(|(k, _)| k == "column") {

@@ -170,15 +170,29 @@
      描く順: lgScene（色・横の尺度）→ lgLayout（棒の単位・段・高さ）→ lgAxis・lgLanes・lgHeads・lgLot → lgFoot */
   const ltText = (m) => (m == null ? "–" : m >= 6000 ? `${Math.round(m / 60)}h` : `${(m / 60).toFixed(1)}h`);
   const LG_ORDER = { "": "始まった順", lead: "LT の長い順", key: "キーの順" };
-  // 選んだロット（どのロットの流れのパネルでも同じロットを浮かせる。この画面のあいだだけ）。keys … 浮かせるロット（まとめた棒を押す・探すと
-  // 何本も）、focus … 下の段と工程表に出す 1 本、why … 何本も選んだわけ（batch ＝ 同じ作業・find ＝ 探した）
-  let lotPick = { keys: [], focus: "", why: "" }, lotFind = "", lotMiss = "";
+  // 選んだロット（どのロットの流れのパネルでも同じロットを浮かせる）。keys … 浮かせるロット（まとめた棒を押す・探すと
+  // 何本も）、focus … 下の段と工程表に出す 1 本、why … 何本も選んだわけ（batch ＝ 同じ作業・find ＝ 探した）。
+  // 頁の印（#…&lot=…）に残し、頁を読み直しても・期間を替えても選んだままにする（版 3.154.0。レビューの指摘 13。保存した組みは替えない）
+  const PICK_MARK = "lot", PICK_MAX = 100;
+  function readPick() {
+    try {
+      const m = new RegExp(`(?:^|[#&])${PICK_MARK}=([^&]*)`).exec(location.hash || ""), [keys, focus, why] = m ? JSON.parse(decodeURIComponent(m[1])) : [];
+      return Array.isArray(keys) && keys.length ? { keys: keys.map(String), focus: String(focus || keys[0]), why: String(why || "") } : null;
+    } catch { return null; }
+  }
+  function writePick() {
+    const rest = (location.hash || "").replace(/^#/, "").split("&").filter((x) => x && !x.startsWith(`${PICK_MARK}=`)), ks = lotPick.keys;
+    if (ks.length) rest.push(`${PICK_MARK}=${encodeURIComponent(JSON.stringify([ks.length > PICK_MAX ? [lotPick.focus] : ks, lotPick.focus, lotPick.why]))}`);
+    try { history.replaceState(history.state, "", `${location.pathname}${location.search}${rest.length ? `#${rest.join("&")}` : ""}`); } catch { /* 印を書けない頁（file: など）は覚えない */ }
+  }
+  let lotPick = readPick() || { keys: [], focus: "", why: "" }, lotFind = "", lotMiss = "";
   const isPicked = (k) => lotPick.keys.includes(k);
   // 探す欄の字は、探して選んだ間だけ残す（外す・ほかの選び方で選ぶと空ける。欄の字と選んだロットを食い違わせない）
   const setPick = (keys, focus = keys[0] || "", why = "") => {
     lotPick = { keys, focus: keys.length ? focus : "", why }; lotMiss = "";
     if (why !== "find") lotFind = "";
-    repaintLots();
+    writePick();
+    syncLots();
   };
   /** キーの値をそろえる（窓の operation::lot_part と同じ: NFKC・大文字・前後の空白・整数の「.0」） */
   const lotNorm = (x) => { const k = String(x).normalize("NFKC").toUpperCase().trim(), m = k.match(/^(-?\d+)\.0+$/); return m ? m[1] : k; };
@@ -195,7 +209,9 @@
   const batchOf = (d, at) => ((d && d.lots) || []).filter((l) => l.steps.some((s) => batchKey(s) === at)).map((l) => l.key);
   const LG_TH = [5, 18], LG_LP = [2, 10], LG_LANE = 12;   // 段の高さ・レーンの上下の間・レーンの最小（工程名の字が入る）
 
-  /** 色・出すロット・横の尺度など、描く物の元 */
+  // 拡大した横の範囲（パネルの id → [始め, 終わり]。時刻の軸は時刻・経過時間の軸は経過のミリ秒。この画面のあいだだけ。版 3.154.0。レビューの指摘 7）
+  const lgZoom = new Map();
+  /** 色・出すロット・横の尺度・レーン（工程）など、描く物の元 */
   function lgScene(p, d, W) {
     const eqs = d.equips || [], o = p.ops || {}, keys = d.keys && d.keys.length ? d.keys : ["ロット"];
     // 描くロットの上限（幅しだい）。選んだロットは上限の外でも描く（探したロット・ほかのパネルで押したロット）
@@ -204,10 +220,24 @@
     const elapsed = o.axis === "elapsed", now = ms(d.now || "");
     const endOf = (s) => (s[1] ? ms(s[1]) : s[5] === "r" ? now : null);
     const eqName = (i) => (eqs[i] || {}).name || "";
-    // レーン: 出すロットが通った工程。設備を手で並べたパネル（eorder）はその順（サーバーが並べた equips の順）、決まった順は流れの順（route）
-    const used = new Set(lots.flatMap((l) => l.steps.map((s) => s[2]))), route = d.route || [];
-    const order = (p.eorder || []).length ? eqs.map((_, i) => i) : route.concat(eqs.map((_, i) => i).filter((i) => !route.includes(i)));
-    const lanes = order.filter((i) => used.has(i)), stepColor = new Map(lanes.map((e, i) => [e, CATS[(i + 7) % CATS.length]]));
+    // 設備の並び: 設備を手で並べたパネル（eorder）はその順（サーバーが並べた equips の順）、決まった順は流れの順（route）
+    const route = d.route || [], order = (p.eorder || []).length ? eqs.map((_, i) => i) : route.concat(eqs.map((_, i) => i).filter((i) => !route.includes(i)));
+    // レーン: 既定は設備ごと。縦の軸を設備グループの組（工程別など。版 3.154.0。レビューの指摘 11）にしたときは、同じグループ（工程）の設備を 1 つのレーンに
+    // （レーンの印は、流れの順で最初の設備の番号。グループに入らない設備は自分のレーン）
+    const procOf = (i) => (o.lane === "egroup" ? (eqs[i] || {}).proc || "" : "");
+    const head0 = new Map(); order.forEach((i) => { const g = procOf(i); if (g && !head0.has(g)) head0.set(g, i); });
+    const laneOf = (i) => (procOf(i) ? head0.get(procOf(i)) : i);
+    const members = (lane) => order.filter((i) => laneOf(i) === lane);
+    const used = new Set(lots.flatMap((l) => l.steps.map((s) => laneOf(s[2]))));
+    const lanes = [...new Set(order.map(laneOf))].filter((i) => used.has(i)), stepColor = new Map(lanes.map((e, i) => [e, CATS[(i + 7) % CATS.length]]));
+    const laneName = (lane) => procOf(lane) || eqName(lane);
+    // 工程のレーンの平均: 設備ごとの平均をロットの数で重み付けして合わせる
+    const laneStat = (lane) => {
+      const es = members(lane).map((i) => eqs[i] || {}), n = es.reduce((a, e) => a + (e.lots || 0), 0);
+      const w = (k) => (es.some((e) => e[k] != null) && n ? es.reduce((a, e) => a + (e[k] || 0) * (e.lots || 0), 0) / n : es.length === 1 ? es[0][k] : null);
+      return { avg: w("avg"), wait: w("wait"), lots: n };
+    };
+    const multi = new Set(lanes.filter((lane) => members(lane).length > 1));
     // ロットの色: 既定はキーが 2 つ以上なら最初のキーごと（鋳造など）・1 つならロットごと。ほかにロットごと・工程ごと（棒は工程の色）・列の値ごと
     const mode = o.color === "@step" ? "step" : o.color === "@lot" ? "lot" : o.color ? "col" : "group";
     const byCol = mode === "col", stepMode = mode === "step", byKey = mode === "group" && keys.length > 1;
@@ -223,13 +253,17 @@
     });
     if (elapsed) x0 = 0;
     const span0 = Math.max(3600000, x1 - x0); x1 += span0 * 0.02; if (!elapsed) x0 -= span0 * 0.02;
+    const full = [x0, x1], z = lgZoom.get(p.id);
+    if (z && z[2] === elapsed) [x0, x1] = z;
     const heads = keys.length > 1 && !elapsed, AX = 32 + (heads ? 26 : 0);
-    const LW = Math.max(56, Math.min(W * 0.16, Math.max(...lanes.map((i) => textW(eqName(i), 12.5, 700))) + 24)), RW = W >= 620 ? 128 : 0;
+    const LW = Math.max(56, Math.min(W * 0.16, Math.max(...lanes.map((i) => textW(laneName(i), 12.5, 700))) + 24)), RW = W >= 620 ? 128 : 0;
     const TW = Math.max(80, W - LW - RW - 10), XR = LW + TW, X = (t) => LW + ((t - x0) / (x1 - x0)) * TW;
     const lotColor = (l) => gColor.get(groupOf(l)) || WORK;
-    return { p, d, W, o, eqs, keys, lots, elapsed, now, endOf, eqName, order, lanes, stepColor, byCol, stepMode, byKey, head, groups, gColor,
-      x0, x1, heads, AX, TY: 26, FOOT: 26, LW, RW, TW, XR, X, lotColor,
-      beadColor: (l, s) => (stepMode ? stepColor.get(s[2]) || WORK : lotColor(l)),
+    return { p, d, W, o, eqs, keys, lots, elapsed, now, endOf, eqName, order, lanes, laneOf, laneName, laneStat, stepColor, byCol, stepMode, byKey, head, groups, gColor,
+      x0, x1, full, zoomed: !!z && z[2] === elapsed, heads, AX, TY: 26, FOOT: 26, LW, RW, TW, XR, X, lotColor,
+      laneSub: (lane) => (multi.has(lane) ? [`設備: ${members(lane).map(eqName).join("・")}`] : []),
+      beadInner: (s) => (multi.has(laneOf(s[2])) ? eqName(s[2]) : ""),
+      beadColor: (l, s) => (stepMode ? stepColor.get(laneOf(s[2])) || WORK : lotColor(l)),
       labelOf: (l) => (o.label ? (l.steps[0] || [])[3] || "" : (l.parts || [l.key]).slice(-1)[0]) };
   }
 
@@ -242,11 +276,12 @@
     lots.forEach((l, li) => l.steps.forEach((s, k) => {
       const base = S.elapsed ? ms(l.start) : 0, a = S.X(ms(s[0]) - base), e = S.endOf(s), b = e == null ? a + 7 : S.X(e - base);
       const uk = !S.elapsed ? `${s[2]}|${s[0]}|${s[1] || ""}|${s[5]}` : `${li}:${k}`;
-      if (!units.has(uk)) units.set(uk, { eq: s[2], a, b: Math.max(a + 3, b), n: 0, track: 0, room: Infinity, next: S.XR });
+      if (!units.has(uk)) units.set(uk, { eq: S.laneOf(s[2]), a, b: Math.max(a + 3, b), n: 0, track: 0, room: Infinity, next: S.XR, out: b < S.LW || a > S.XR });
       units.get(uk).n++; unitOf.set(`${li}:${k}`, units.get(uk));
     }));
     const last = new Map();
-    [...units.values()].sort((u, v) => u.a - v.a).forEach((u) => {
+    // 段に入れるのは、横の範囲（拡大した範囲）に見える棒だけ（見えない棒で段を増やさない）
+    [...units.values()].filter((u) => !u.out).sort((u, v) => u.a - v.a).forEach((u) => {
       const ts = tracks.get(u.eq);
       let t = ts.findIndex((end) => u.a >= end + 3);
       if (t < 0 || !ts.length) { t = ts.length; ts.push(-Infinity); }
@@ -269,7 +304,8 @@
     const laneY = new Map(); let y = S.AX;
     S.lanes.forEach((i) => { const h = Math.max(LG_LANE, nOf.get(i) * th + LP); laneY.set(i, [y, h]); y += h; });
     const yOf = (u) => { const [ly, lh] = laneY.get(u.eq); return ly + (lh - nOf.get(u.eq) * th) / 2 + u.track * th + th / 2; };
-    return { lots, units, unitOf, dense, th, bh: Math.max(4, th - 3), laneY, bottom: y, yOf, tight: Math.min(...[...laneY.values()].map((v) => v[1])) < 16 };
+    return { lots, units, unitOf, dense, th, bh: Math.max(4, th - 3), laneY, bottom: y, yOf, tight: Math.min(...[...laneY.values()].map((v) => v[1])) < 16,
+      index: new Map(lots.map((l, i) => [l.key, i])) };
   }
 
   /** 段に入り切らないときは、重ねて描かず、出す順の前から入る数のロットだけ描く（何本を描いたかは下に書く）。選んだロットは入らなくても
@@ -288,28 +324,26 @@
   function lgLanes(S, L) {
     const g = [];
     S.lanes.forEach((i, n) => {
-      const [ly, lh] = L.laneY.get(i), e = S.eqs[i] || {}, nm = S.eqName(i), cy = ly + lh / 2;
+      const [ly, lh] = L.laneY.get(i), e = S.laneStat(i), nm = S.laneName(i), cy = ly + lh / 2;
       g.push(`<rect class="lg-lane${n % 2 ? " is-alt" : ""}" x="0" y="${ly}" width="${S.W}" height="${lh}"/>`
         + `<rect class="lg-mark" x="6" y="${cy - 6}" width="5" height="12" rx="1.5"${S.stepMode ? ` style="fill:${S.stepColor.get(i)}"` : ""}/>`
-        + `<text class="og-name${L.tight ? " is-tight" : ""}" x="16" y="${cy + 4}">${esc(fitW(nm, S.LW - 22, L.tight ? 11 : 12.5, 700))}`
-        + `<title>${esc(`${nm}（流れの ${n + 1} 番目の工程）`)}</title></text>`);
-      const tip = `${nm}: 1 工程の平均の作業 ${ltText(e.avg)}${n ? `・その前の平均の待ち ${ltText(e.wait)}` : ""}（${e.lots || 0} ロット）`;
+        + `<text class="og-name${L.tight ? " is-tight" : ""}" x="16" y="${cy + 4}" data-lg-tip="lane" data-lg-n="${n}">${esc(fitW(nm, S.LW - 22, L.tight ? 11 : 12.5, 700))}</text>`);
       if (S.RW) {
-        g.push(`<text class="lg-avg" x="${S.XR + 12}" y="${cy + 4}">${ltText(e.avg)}<tspan class="lg-avgw" dx="8">${n ? `待ち ${ltText(e.wait)}` : ""}</tspan>`
-          + `<title>${esc(tip)}</title></text>`);
+        g.push(`<text class="lg-avg" x="${S.XR + 12}" y="${cy + 4}" data-lg-tip="avg" data-lg-n="${n}">${ltText(e.avg)}<tspan class="lg-avgw" dx="8">${n ? `待ち ${ltText(e.wait)}` : ""}</tspan></text>`);
       }
     });
-    if (S.RW) g.push(`<text class="og-head" x="${S.XR + 12}" y="${S.TY}">平均の作業<tspan class="og-headsub" dx="6">待ち</tspan>`
-      + "<title>工程ごとの平均: 1 工程の作業の時間と、その工程の前の待ち（前の工程の作業終了〜作業開始）</title></text>");
+    if (S.RW) g.push(`<text class="og-head" x="${S.XR + 12}" y="${S.TY}" data-lg-tip="avghead">平均の作業<tspan class="og-headsub" dx="6">待ち</tspan></text>`);
     return g;
   }
 
   /** 目盛り（図の右端 XR を越えない）・日の線・いまの線 */
   function lgAxis(S, L) {
-    const g = [], { X, x0, x1, AX, TY, LW, XR } = S, pxH = S.TW / ((x1 - x0) / 3600000), inside = (x, w) => x - w / 2 >= LW - 8 && x + w / 2 <= XR;
+    const { X, x0, x1, AX, TY, LW, XR } = S, pxH = S.TW / ((x1 - x0) / 3600000), inside = (x, w) => x - w / 2 >= LW - 8 && x + w / 2 <= XR;
+    // 目盛りの帯の地（なぞると拡大・ホイールで拡大・ダブルクリックで戻す。字より下に敷き、字の上でもなぞれるよう、押した所は座標で見る: lgBind）
+    const g = [`<rect class="lg-plot${S.zoomed ? " is-zoomed" : ""}" x="${LW}" y="0" width="${S.TW}" height="${AX - 2}"/>`];
     if (S.elapsed) {
       const st = [1, 2, 3, 6, 12, 24, 48, 72, 168].find((h) => pxH * h >= 44) || 336;
-      for (let h = 0; h * 3600000 <= x1; h += st) {
+      for (let h = Math.ceil(x0 / 3600000 / st) * st; h * 3600000 <= x1; h += st) {
         const x = X(h * 3600000), lb = h ? `${h}h` : "0";
         g.push(`<line class="lg-grid" x1="${x}" x2="${x}" y1="${AX}" y2="${L.bottom}"/>`);
         if (inside(x, textW(lb, 12))) g.push(`<text class="og-tick" x="${x}" y="${TY}" text-anchor="middle">${lb}</text>`);
@@ -347,7 +381,7 @@
         const w = textW(word, 11, 700), row = [0, 1].find((r) => x >= right[r] + 6 && x + w <= S.XR);
         if (row == null) continue;
         const fill = S.byKey ? ` style="fill:${S.gColor.get(k)}"` : "";
-        g.push(`<text class="lg-head" x="${x}" y="${S.AX - 16 + row * 12}"${fill}>${esc(word)}<title>${esc(`${S.keys[0]} ${k}`)}</title></text>`);
+        g.push(`<text class="lg-head" x="${x}" y="${S.AX - 16 + row * 12}"${fill} data-lg-tip="head" data-lg-head="${esc(k)}">${esc(word)}</text>`);
         right[row] = x + w;
         break;
       }
@@ -362,40 +396,90 @@
   const splitTip = (d) => `同じキーの作業が ${d.splitDays} 日より離れていたので、別のロットとして分けています（1 年で一周するロット番号なら、年などの列をキーに足すと確かになります）`;
   const lotName = (l) => (l.parts || [l.key]).join(" ");
 
-  /** 1 本のロット（糸 → 棒 → まとめた数 → 字） */
+  /* 説明（触れたとき・キーボードで入ったときの HTML の 1 つの札。版 3.154.0。レビューの指摘 12: 前は棒・糸・ロットごとに SVG の <title> を持ち、
+     描くたびに数百の説明の字を作っていた）。印の data-lg-tip の種類ごとに、触れた時に答えから組み立てる */
+  const lotLead = (l) => (l.state === "open" ? "リードタイム: 最後の工程の作業終了が分からない"
+    : `リードタイム ${ltText(l.lead)}${l.state === "run" ? "（作業中。いままで）" : ""}（工程 ${ltText(l.busy)}・待ち ${ltText(l.wait)}）`);
+  const stepUntil = (S, s) => {
+    const e = S.endOf(s), t0 = ms(s[0]);
+    return e == null ? `（${s[6] || "作業終了の記録なし"}）` : s[5] === "r" ? "いま（作業中）"
+      : `${new Date(t0).getDate() !== new Date(e).getDate() ? `${dayText(e)} ` : ""}${hm(e)}（${ltText((e - t0) / 60000)}）`;
+  };
+  const LG_TIPS = {
+    lot: (S, L, l) => [lotWho(S.keys, l), lotLead(l), ...(l.split ? [splitTip(S.d)] : []), l.steps.map((s) => S.eqName(s[2])).join(" → ")],
+    bead: (S, L, l, el) => {
+      const k = +el.dataset.lgK, s = l.steps[k], u = L.unitOf.get(`${L.index.get(l.key)}:${k}`), t0 = ms(s[0]);
+      return [`${lotWho(S.keys, l)}・${S.eqName(s[2])}${s[3] ? `（${s[3]}）` : ""}`, `${dayText(t0)} ${hm(t0)}〜${stepUntil(S, s)}`,
+        ...(u && u.n > 1 ? [`同じ作業に ${u.n} ロット（押すと全部を選ぶ）`] : []), lotLead(l)];
+    },
+    str: (S, L, l, el) => {
+      const a = l.steps[+el.dataset.lgP], b = l.steps[+el.dataset.lgK], wait = Math.max(0, (ms(b[0]) - S.endOf(a)) / 60000);
+      return [lotWho(S.keys, l), `${S.eqName(a[2])} → ${S.eqName(b[2])} の待ち ${ltText(wait)}`];
+    },
+    lane: (S, L, l, el) => { const n = +el.dataset.lgN; return [S.laneName(S.lanes[n]), `流れの ${n + 1} 番目の工程`, ...S.laneSub(S.lanes[n])]; },
+    avg: (S, L, l, el) => {
+      const n = +el.dataset.lgN, e = S.laneStat(S.lanes[n]);
+      return [S.laneName(S.lanes[n]), `1 工程の平均の作業 ${ltText(e.avg)}${n ? `・その前の平均の待ち ${ltText(e.wait)}` : ""}（${e.lots || 0} ロット）`];
+    },
+    avghead: () => ["工程ごとの平均", "1 工程の作業の時間と、その工程の前の待ち（前の工程の作業終了〜作業開始）"],
+    head: (S, L, l, el) => [`${S.keys[0]} ${el.dataset.lgHead}`, "この値のロットの最初の作業開始の位置"],
+  };
+  let tipEl = null;
+  /** 説明の札を出す（x・y は指か、キーボードで入った棒の位置。画面の端では内側へ寄せる）。lines の 1 行目は太字 */
+  function tipShow(lines, x, y) {
+    if (!tipEl) { tipEl = document.createElement("div"); tipEl.className = "lg-tip"; tipEl.setAttribute("role", "tooltip"); document.body.append(tipEl); }
+    tipEl.replaceChildren(...lines.map((t, i) => Object.assign(document.createElement(i ? "span" : "b"), { textContent: t })));
+    tipEl.hidden = false;
+    tipMove(x, y);
+  }
+  function tipMove(x, y) {
+    if (!tipEl || tipEl.hidden) return;
+    const w = tipEl.offsetWidth, h = tipEl.offsetHeight, gap = 14;
+    const left = x + gap + w > innerWidth - 4 ? Math.max(4, x - gap - w) : x + gap, top = y + gap + h > innerHeight - 4 ? Math.max(4, y - gap - h) : y + gap;
+    tipEl.style.transform = `translate(${Math.round(left)}px,${Math.round(top)}px)`;
+  }
+  const tipHide = () => { if (tipEl) tipEl.hidden = true; };
+  /** 触れた・入った印の説明（答えから組み立てる。説明の無い所は null） */
+  function tipOf(box, el) {
+    const S = box._lgS, L = box._lgL, mark = el && el.closest("[data-lg-tip], .lg-lot");
+    if (!S || !mark) return null;
+    const g = mark.closest(".lg-lot"), l = g ? L.lots[L.index.get(g.dataset.lgLot)] : null;
+    const kind = mark.dataset.lgTip || "lot", f = LG_TIPS[kind];
+    return f && (l || !g) ? f(S, L, l, mark) : null;
+  }
+
+  /** 1 本のロット（糸 → 棒 → まとめた数 → 字）。ロットは押せる物（role=button。名前はキーの組と LT。Tab で入るのは 1 本だけ: rove） */
   function lgLot(S, L, li, picked) {
-    const l = L.lots[li], c = S.lotColor(l), parts = l.parts || [l.key], { endOf, eqName } = S;
-    const who = lotWho(S.keys, l);
-    const lt = l.state === "open" ? "リードタイム: 最後の工程の作業終了が分からない"
-      : `リードタイム ${ltText(l.lead)}${l.state === "run" ? "（作業中。いままで）" : ""}（工程 ${ltText(l.busy)}・待ち ${ltText(l.wait)}）`;
-    const title = `${who}\n${lt}${l.split ? `\n${splitTip(S.d)}` : ""}\n${l.steps.map((s) => eqName(s[2])).join(" → ")}`;
-    const out = [`<g class="lg-lot${picked ? " is-pick" : ""}" data-lg-lot="${esc(l.key)}"><title>${esc(title)}</title>`];
+    const l = L.lots[li], c = S.lotColor(l), { endOf } = S;
+    const out = [`<g class="lg-lot${picked ? " is-pick" : ""}" data-lg-lot="${esc(l.key)}" role="button" tabindex="-1" aria-pressed="${picked}"`
+      + ` aria-label="${esc(`${lotWho(S.keys, l)}・${lotLt(l)}`)}">`];
     const us = l.steps.map((s, k) => L.unitOf.get(`${li}:${k}`)), pos = us.map((u) => [u.a, u.b, L.yOf(u)]);
     let prev = -1;
     l.steps.forEach((s, k) => {
       if (prev >= 0 && endOf(l.steps[prev]) != null) {
-        const [, pb, py] = pos[prev], [a, , cy] = pos[k], wait = Math.max(0, (ms(s[0]) - endOf(l.steps[prev])) / 60000), ax = Math.max(pb, a);
-        const dpath = `M${pb} ${py}L${ax} ${cy}`;
-        const tip = `${who}: ${eqName(l.steps[prev][2])} → ${eqName(s[2])} の待ち ${ltText(wait)}`;
-        out.push(`<path class="lg-str" d="${dpath}" stroke="${S.stepMode ? CATS[5] : c}"><title>${esc(tip)}</title></path>`);
+        const [, pb, py] = pos[prev], [a, , cy] = pos[k], ax = Math.max(pb, a);
+        if (!(pb <= S.LW && ax <= S.LW) && !(pb >= S.XR && ax >= S.XR)) {
+          out.push(`<path class="lg-str" d="M${pb} ${py}L${ax} ${cy}" stroke="${S.stepMode ? CATS[5] : c}" data-lg-tip="str" data-lg-p="${prev}" data-lg-k="${k}"/>`);
+        }
       }
       if (endOf(s) != null || prev < 0) prev = k;
     });
     l.steps.forEach((s, k) => {
-      const [a, b, cy] = pos[k], e = endOf(s), t0 = ms(s[0]), run = s[5] === "r", bc = S.beadColor(l, s), u = us[k], bh = L.bh;
-      const until = e == null ? `（${s[6] || "作業終了の記録なし"}）` : run ? "いま（作業中）"
-        : `${new Date(t0).getDate() !== new Date(e).getDate() ? `${dayText(e)} ` : ""}${hm(e)}（${ltText((e - t0) / 60000)}）`;
-      const tip = `${who}・${eqName(s[2])}${s[3] ? `（${s[3]}）` : ""}${u.n > 1 ? `・同じ作業に ${u.n} ロット（押すと全部を選ぶ）` : ""}\n${dayText(t0)} ${hm(t0)}〜${until}`;
+      const [a0, b0, cy] = pos[k], e = endOf(s), run = s[5] === "r", bc = S.beadColor(l, s), u = us[k], bh = L.bh;
+      if (b0 < S.LW || a0 > S.XR) return;      // 拡大した範囲の外の工程は描かない
+      const a = Math.max(S.LW, a0), b = Math.min(S.XR, b0);
       if (e == null) {
         const r = bh / 2 + 1;
-        out.push(`<path class="lg-open" d="M${a} ${cy - r}L${a + r} ${cy}L${a} ${cy + r}L${a - r} ${cy}Z" stroke="${bc}"><title>${esc(tip)}</title></path>`);
+        out.push(`<path class="lg-open" d="M${a} ${cy - r}L${a + r} ${cy}L${a} ${cy + r}L${a - r} ${cy}Z" stroke="${bc}" data-lg-tip="bead" data-lg-k="${k}"/>`);
         return;
       }
       const at = u.n > 1 ? ` data-lg-at="${esc(batchKey(s))}"` : "";
-      out.push(`<rect class="lg-bead" x="${a}" y="${cy - bh / 2}" width="${b - a}" height="${bh}" rx="${Math.min(3, bh / 2)}" fill="${bc}"${at}><title>${esc(tip)}</title></rect>`);
+      out.push(`<rect class="lg-bead" x="${a}" y="${cy - bh / 2}" width="${b - a}" height="${bh}" rx="${Math.min(3, bh / 2)}" fill="${bc}"${at} data-lg-tip="bead" data-lg-k="${k}"/>`);
       if (run) out.push(`<rect class="og-run" x="${a}" y="${cy - bh / 2}" width="${b - a}" height="${bh}" rx="2"/>`);
+      // 工程のレーン（設備が 2 つ以上）の棒は、中に設備名を小さく（左に。まとめた数 ×n を中に出すときは、その分を空けて入る時だけ）
+      const nw = textW(`×${u.n}`, 11, 700), inner = S.beadInner(s);
+      if (inner && bh >= 12 && b - a > textW(inner, 11, 600) + 8 + (u.n > 1 ? nw + 8 : 0)) out.push(`<text class="lg-eq" x="${a + 4}" y="${cy + 3.8}">${esc(inner)}</text>`);
       // まとめた棒のロットの数: 棒の中に入らなければ棒の右の外（次の棒との間）に
-      const nw = textW(`×${u.n}`, 11, 700);
       if (u.n > 1 && bh >= 9 && b - a > nw + 8) out.push(`<text class="lg-n" x="${b - 4}" y="${cy + 3.8}" text-anchor="end">×${u.n}</text>`);
       else if (u.n > 1 && L.th >= 7 && u.next - b > nw + 6) out.push(`<text class="lg-n is-out" x="${b + 3}" y="${cy + 3.8}">×${u.n}</text>`);
       // 細い棒で右も空いていなければ、棒の右の端に縁取りの字で重ねる（何ロット入った作業かを狭い大きさでも落とさない）
@@ -403,7 +487,7 @@
     });
     // 字: 最初の棒の左（前の棒との間に入るとき）。キーの最後の列（ロット番号など）か、見出しの列
     const word = S.labelOf(l), [fa, , fy] = pos[0], ww = textW(word, 11, 700) + 6;
-    if (word && L.th >= 9 && fa - S.LW > ww && us[0].room > ww + 4) {
+    if (word && L.th >= 9 && fa - S.LW > ww && fa <= S.XR && us[0].room > ww + 4) {
       out.push(`<text class="lg-lab" x="${fa - 3}" y="${fy + 3.8}" text-anchor="end" fill="${S.stepMode ? "currentColor" : c}">${esc(word)}</text>`);
     }
     out.push("</g>");
@@ -414,8 +498,21 @@
   function lgShown(S, L) {
     const all = S.d.count || S.d.lots.length, n = L.lots.length, order = LG_ORDER[S.o.order || ""] || "出す順";
     if (n >= all) return "";
-    const tip = `パネルに入り切らないので、${order}の前から ${n} ロットだけ描いています（ほか ${all - n} ロット）。パネルを高く・広げるか、期間・条件で絞ると出ます`;
-    return `<span class="lg-shown" title="${tip}" data-lg-shown="${n}/${all}">${order}に ${n}／${all} ロット</span>`;
+    const tip = `パネルに入り切らないので、${order}の前から ${n} ロットだけ描いています（ほか ${all - n} ロット）。押すと描いていないロットの一覧（押すと選んで描く）`;
+    return `<button type="button" class="lg-shown" title="${tip}" aria-haspopup="true" aria-expanded="false" data-lg-shown="${n}/${all}">${order}に ${n}／${all} ロット<span aria-hidden="true">▾</span></button>`;
+  }
+  /** 描いていないロットの一覧（「n／全部 ロット」を押すと下の段の上に出す。押すとそのロットを選んで描く） */
+  function lgRest(box, btn) {
+    const old = box.querySelector(".lg-rest");
+    if (old) { old.remove(); btn.setAttribute("aria-expanded", "false"); return; }
+    const S = box._lgS, L = box._lgL, d = S.d, rest = (d.lots || []).filter((l) => !L.index.has(l.key));
+    const el = document.createElement("div");
+    el.className = "lg-rest"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "描いていないロット");
+    el.innerHTML = `<p class="lg-rest-h">描いていないロット ${rest.length}（押すと選んで描く）</p><div class="lg-rest-l">${rest.map((l) => `<button type="button" data-lg-one="${esc(l.key)}"`
+      + ` style="--lc:${S.lotColor(l)}"><i></i><b>${esc(lotName(l))}</b><small>${esc(l.state === "open" ? "LT –" : `LT ${ltText(l.lead)}`)}</small></button>`).join("")}</div>`;
+    box.querySelector(".lg-wrap").append(el);
+    btn.setAttribute("aria-expanded", "true");
+    el.querySelector("button")?.focus();
   }
 
   const UNPICK = '<button type="button" data-lg-unpick aria-label="選んだロットを外す（Esc）" title="選んだロットを外す（Esc）">×</button>';
@@ -437,10 +534,14 @@
     + ` title="キーの値を打って Enter で選ぶ（鋳造番号だけなら、その鋳造の全ロット。全角・半角や大文字・小文字は問わない）">`
     + `<datalist id="lgk-${esc(S.p.id)}">${(S.d.lots || []).map((l) => `<option value="${esc(lotName(l))}">`).join("")}</datalist>`;
 
+  /** 下の段の選んだロットの所（当たらなかった一言・選んだロットの札か使い方の一言）。選びを替えたとき、ここだけ書き直す（syncLots） */
+  function lgPickArea(S) {
+    const miss = lotMiss ? `<span class="lg-miss" role="status">「${esc(lotMiss)}」に当たるロットはありません（この期間・条件のロットから探します）</span>` : "";
+    return miss + (lotPick.keys.length ? lgPicked(S) : miss ? "" : '<span class="lg-hint">ロットを押すと選び、ほかの工程の同じロットも浮きます</span>');
+  }
   /** 下の段: 探す欄・選んだロット（か使い方の一言）・列の色の凡例・印の凡例 */
   function lgFoot(S, L) {
-    const miss = lotMiss ? `<span class="lg-miss" role="status">「${esc(lotMiss)}」に当たるロットはありません（この期間・条件のロットから探します）</span>` : "";
-    const pickHtml = miss + (lotPick.keys.length ? lgPicked(S) : miss ? "" : '<span class="lg-hint">ロットを押すと選び、ほかの工程の同じロットも浮きます</span>');
+    const pickHtml = `<span class="lg-picked">${lgPickArea(S)}</span>`;
     const legend = S.byCol ? `<span class="og-leg">${S.groups.slice(0, 8).map((x) => `<span><i style="background:${S.gColor.get(x)}"></i>${esc(x || "（空欄）")}</span>`).join("")}</span>` : "";
     const anyRun = L.lots.some((l) => l.state === "run"), anyOpen = L.lots.some((l) => l.steps.some((s) => !s[1] && s[5] !== "r"));
     return `<div class="og-foot">${lgFind(S)}${pickHtml}${legend}<span class="og-key"><span><i class="lg-k-bead"></i>工程の作業</span>`
@@ -451,34 +552,93 @@
       + `${lgShown(S, L)}</div>`;
   }
 
-  /** 押したロットは、ほかのロットの流れのパネル（経過時間の軸など）でも浮かせる */
-  const repaintLots = () => document.querySelectorAll(".lg-wrap").forEach((w) => w.dispatchEvent(new CustomEvent("dash:repaint", { bubbles: true })));
+  /** 選びを、どのロットの流れのパネル（経過時間の軸・工程表など）にも映す。図は作り直さず印（class）を替える（版 3.154.0。レビューの指摘 8:
+      前は選ぶたびに全部のパネルを描き直していた）。印だけでは映せないパネル（選んだロットが描いてない・工程表・下の段の高さが変わった）だけ描き直す */
+  const syncLots = () => document.querySelectorAll(".lg-wrap").forEach((w) => {
+    const box = w.parentElement;
+    if (!(box && box._lgSync && box._lgSync())) w.dispatchEvent(new CustomEvent("dash:repaint", { bubbles: true }));
+  });
 
   function lotgantt(box, p, d, W, H, fit) {
-    box._lg = d;
+    box._lg = d; box._lgSync = null; box._lgS = null;
     lgBind(box);
+    tipHide();
     if (!(d.lots || []).length) { box.innerHTML = `<p class="dp-empty">当たるロットがありません（期間・条件・キーの列を確かめてください）</p>`; return ""; }
     if ((p.ops || {}).view === "steps") return lotSteps(box, p, d, W);
     const S = lgScene(p, d, W), L = lgFit(S, (fit || H) - S.AX - S.FOOT);
-    // ロット（選んだロットは後に描く＝上に重ねる）
+    // ロット（選んだロットは後に描く＝上に重ねる）。ロットは描く範囲（拡大した範囲）で切る
     const seq = L.lots.map((l, li) => li).sort((i, j) => isPicked(L.lots[i].key) - isPicked(L.lots[j].key));
-    const has = L.lots.some((l) => isPicked(l.key));
-    const g = [...lgLanes(S, L), ...lgAxis(S, L), ...lgHeads(S, L), ...seq.map((li) => lgLot(S, L, li, isPicked(L.lots[li].key)))];
+    const has = L.lots.some((l) => isPicked(l.key)), clip = `lgc-${String(p.id).replace(/[^\w-]/g, "_")}`;
+    const g = [...lgLanes(S, L), ...lgAxis(S, L), ...lgHeads(S, L), `<g class="lg-lots" clip-path="url(#${clip})">`, ...seq.map((li) => lgLot(S, L, li, isPicked(L.lots[li].key))), "</g>"];
     box.innerHTML = `<div class="og-wrap lg-wrap"><svg class="og-svg lg-svg${has ? " has-pick" : ""}${L.dense ? " is-dense" : ""}" viewBox="0 0 ${W} ${L.bottom + 2}"`
-      + ` width="${W}" height="${L.bottom + 2}" role="img" aria-label="ロットの流れ（縦は工程・横は時刻。ロットごとに工程の作業の棒を待ちの糸でつないだ図）">`
-      + `<defs>${RUN_PAT}</defs>${g.join("")}</svg>${lgFoot(S, L)}</div>`;
+      + ` width="${W}" height="${L.bottom + 2}" role="group" aria-label="ロットの流れ（縦は工程・横は時刻。ロットごとに工程の作業の棒を待ちの糸でつないだ図。↑↓ で前後のロット）">`
+      + `<defs>${RUN_PAT}<clipPath id="${clip}"><rect x="${S.LW}" y="0" width="${S.TW}" height="${L.bottom + 2}"/></clipPath></defs>${g.join("")}</svg>${lgFoot(S, L)}</div>`;
     // 下の段がパネルの下へ出た・パネルの下が空いたら、その分だけ図の高さを替えて描き直す（1 回だけ）
-    const ft = box.querySelector(".og-foot"), over = ft ? ft.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom : 0;
+    const over = lgOver(box);
     if (Math.abs(over) > 1 && !fit) return lotgantt(box, p, d, W, H, H - Math.ceil(over));
+    box._lgS = S; box._lgL = L;
+    lgRove(box);
+    // 選びを替えたとき（syncLots）: 印を替え、下の段の選んだロットの所だけ書き直す。選んだロットが描いてない・下の段の高さが変わったときは描き直す
+    box._lgSync = () => {
+      const svg = box.querySelector(".lg-svg");
+      if (!svg || lotPick.keys.some((k) => !L.index.has(k) && (d.lots || []).some((l) => l.key === k))) return false;
+      let any = false;
+      const had = document.activeElement;
+      svg.querySelectorAll(".lg-lot").forEach((x) => {
+        const on = isPicked(x.dataset.lgLot);
+        if (x.classList.contains("is-pick") !== on) { x.classList.toggle("is-pick", on); x.setAttribute("aria-pressed", on); }
+        if (on) { any = true; x.parentNode.append(x); }       // 選んだロットは上に重ねる
+      });
+      svg.classList.toggle("has-pick", any);
+      if (had && had !== document.activeElement && had.isConnected) had.focus({ preventScroll: true });   // 上に重ねる時に外れた入り所を戻す
+      const area = box.querySelector(".lg-picked"), find = box.querySelector(".lg-find");
+      if (area) area.innerHTML = lgPickArea(S);
+      if (find) { find.classList.toggle("is-miss", !!lotMiss); if (find.value !== lotFind) find.value = lotFind; }
+      box.querySelector(".lg-rest")?.remove();
+      lgRove(box);
+      return Math.abs(lgOver(box) - over) <= 1;
+    };
     return "";
   }
+  /** 下の段の下の端と、パネルの箱の下の端の差（px。正ならはみ出し） */
+  const lgOver = (box) => { const ft = box.querySelector(".og-foot"); return ft ? ft.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom : 0; };
+  /** Tab で入るロットは 1 本だけ（選んだ 1 本か、描いた最初のロット）。↑↓ で前後へ移る（lgBind） */
+  function lgRove(box) {
+    const L = box._lgL, gs = box.querySelectorAll(".lg-lot");
+    if (!L) return;
+    const want = L.index.has(lotPick.focus) ? lotPick.focus : (L.lots[0] || {}).key;
+    gs.forEach((g) => g.setAttribute("tabindex", g.dataset.lgLot === want ? "0" : "-1"));
+  }
+  /** 触れたロット（親で受ける 1 つの仕組み。版 3.154.0。レビューの指摘 8: 前は CSS の :has(.lg-lot:hover) で、触れるたびに図全体の形を見直していた） */
+  function lgHot(box, g) {
+    const svg = box.querySelector(".lg-svg");
+    if (!svg || svg._hot === g) return;
+    if (svg._hot) svg._hot.classList.remove("is-hot");
+    svg._hot = g || null;
+    if (g) g.classList.add("is-hot");
+    svg.classList.toggle("has-hot", !!g);
+  }
+  /** なぞる・ホイールで決めた横の範囲（パネルの今の尺の px で a〜b）にする。範囲は 30 分より狭くしない・元の範囲より広げない */
+  function lgZoomTo(box, a, b) {
+    const S = box._lgS;
+    if (!S) return;
+    const t = (x) => S.x0 + ((x - S.LW) / S.TW) * (S.x1 - S.x0);
+    let lo = t(Math.min(a, b)), hi = t(Math.max(a, b));
+    if (hi - lo < 1800000) { const m = (lo + hi) / 2; lo = m - 900000; hi = m + 900000; }
+    lo = Math.max(S.full[0], lo); hi = Math.min(S.full[1], hi);
+    if (hi - lo >= S.full[1] - S.full[0] - 1) lgZoom.delete(S.p.id); else lgZoom.set(S.p.id, [lo, hi, S.elapsed]);
+    box.querySelector(".lg-wrap").dispatchEvent(new CustomEvent("dash:repaint", { bubbles: true }));
+  }
 
-  /** 押す・探す（パネルの箱に 1 回だけ付ける。答えは描くたびに box._lg） */
+  /** 押す・探す・触れる・キーボード・拡大（パネルの箱に 1 回だけ付ける。答えは描くたびに box._lg） */
   function lgBind(box) {
     if (box.dataset.lgBound) return;
     box.dataset.lgBound = "1";
+    let drag = null, dragged = false;
     box.addEventListener("click", (ev) => {
+      if (dragged) { dragged = false; return; }        // なぞって拡大した後の click は選びにしない
       const t = ev.target, d = box._lg, at = t.closest("[data-lg-at], [data-lg-batch]"), one = t.closest("[data-lg-one]"), g1 = t.closest("[data-lg-lot]");
+      if (t.closest("[data-lg-shown]")) return lgRest(box, t.closest("[data-lg-shown]"));
       if (t.closest("[data-lg-unpick]")) return setPick([]);
       if (one) return setPick([one.dataset.lgOne]);
       // 工程表の頭の札: 選んだロットの組はそのまま、表に出す 1 本だけを替える
@@ -490,23 +650,89 @@
         return setPick(same && !at.dataset.lgBatch ? [] : keys, at.dataset.lgBatch ? lotPick.focus : g1.dataset.lgLot, "batch");
       }
       if (g1) { const k = g1.dataset.lgLot; return setPick(lotPick.keys.length === 1 && isPicked(k) ? [] : [k]); }
-      // 図の空いた所を押しても、選んだロットを外す
-      if (lotPick.keys.length && t.closest(".lg-svg")) setPick([]);
+      // 図の空いた所（目盛りの帯を除く）を押しても、選んだロットを外す。一覧の外を押すと一覧を閉じる
+      if (!t.closest(".lg-rest")) box.querySelector(".lg-rest")?.remove();
+      if (lotPick.keys.length && t.closest(".lg-svg") && !t.closest(".lg-plot")) setPick([]);
     });
     box.addEventListener("keydown", (ev) => {
-      const f = ev.target.closest(".lg-find");
-      if (!f || ev.key !== "Enter") return;
+      const f = ev.target.closest(".lg-find"), g = ev.target.closest(".lg-lot");
+      if (f && ev.key === "Enter") {
+        ev.preventDefault();
+        lotFind = f.value;
+        const keys = findLots(box._lg, f.value);
+        if (keys.length) return setPick(keys, keys[0], "find");
+        lotMiss = f.value;
+        return syncLots();
+      }
+      if (!g || !box._lgL) return;
+      if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); return g.dispatchEvent(new MouseEvent("click", { bubbles: true })); }
+      if (ev.key !== "ArrowDown" && ev.key !== "ArrowUp") return;
+      // ↑↓: 描いた順の前・次のロットを選び、そこへ移る
       ev.preventDefault();
-      lotFind = f.value;
-      const keys = findLots(box._lg, f.value);
-      if (keys.length) return setPick(keys, keys[0], "find");
-      lotMiss = f.value;
-      repaintLots();
+      const ks = box._lgL.lots.map((l) => l.key), i = ks.indexOf(g.dataset.lgLot), k = ks[Math.max(0, Math.min(ks.length - 1, i + (ev.key === "ArrowDown" ? 1 : -1)))];
+      if (!k) return;
+      setPick([k]);
+      const to = box.querySelector(`.lg-lot[data-lg-lot="${CSS.escape(k)}"]`);
+      if (to) { to.focus(); const r = to.querySelector(".lg-bead, .lg-open")?.getBoundingClientRect(); const tip = tipOf(box, to); if (r && tip) tipShow(tip, r.right, r.top); }
+    });
+    // 触れる: 触れたロットを浮かせ、説明の札を出す（説明は 1 つ。中身と置き場を替える）
+    box.addEventListener("pointerover", (ev) => {
+      if (drag) return;
+      lgHot(box, ev.target.closest(".lg-lot"));
+      const tip = tipOf(box, ev.target);
+      if (tip) tipShow(tip, ev.clientX, ev.clientY); else tipHide();
+    });
+    box.addEventListener("pointermove", (ev) => { if (!drag) tipMove(ev.clientX, ev.clientY); });
+    box.addEventListener("pointerleave", () => { lgHot(box, null); tipHide(); });
+    box.addEventListener("focusout", () => tipHide());
+    // 拡大: 目盛りの帯（図の上の端〜レーンの上）をなぞる・ホイール・ダブルクリックで戻す
+    const plotAt = (ev) => {
+      const S = box._lgS, svg = box.querySelector(".lg-svg");
+      if (!S || !svg) return null;
+      // 座標で見る（なぞる間は指を箱が捕まえるので、押した物〈target〉では図の中か分からない）
+      const r = svg.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top, inPlot = x >= S.LW && x <= S.XR && y >= 0 && y <= r.height;
+      return { x, y, onAxis: inPlot && y < S.AX, inPlot, r };
+    };
+    box.addEventListener("pointerdown", (ev) => {
+      const at = plotAt(ev);
+      if (!at || !at.onAxis || ev.button !== 0) return;
+      ev.preventDefault();
+      tipHide();
+      const svg = box.querySelector(".lg-svg"), band = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      band.setAttribute("class", "lg-band"); band.setAttribute("y", "0"); band.setAttribute("height", svg.getAttribute("height"));
+      svg.append(band);
+      drag = { x0: at.x, x: at.x, band, id: ev.pointerId };
+      box.setPointerCapture?.(ev.pointerId);
+      const paint = () => { band.setAttribute("x", Math.min(drag.x0, drag.x)); band.setAttribute("width", Math.abs(drag.x - drag.x0)); };
+      paint();
+      const move = (e) => { const S = box._lgS, x = e.clientX - at.r.left; drag.x = Math.max(S.LW, Math.min(S.XR, x)); paint(); };
+      const up = () => {
+        box.removeEventListener("pointermove", move); box.removeEventListener("pointerup", up); box.removeEventListener("pointercancel", up);
+        const { x0, x } = drag; band.remove(); drag = null;
+        if (Math.abs(x - x0) >= 6) { dragged = true; setTimeout(() => { dragged = false; }, 0); lgZoomTo(box, x0, x); }
+      };
+      box.addEventListener("pointermove", move); box.addEventListener("pointerup", up); box.addEventListener("pointercancel", up);
+    });
+    box.addEventListener("wheel", (ev) => {
+      const at = plotAt(ev);
+      if (!at || !at.inPlot || !ev.deltaY) return;
+      ev.preventDefault();
+      const S = box._lgS, f = ev.deltaY < 0 ? 0.6 : 1 / 0.6;       // 指の所を中心に、1 目盛りで 0.6 倍（戻すと 1/0.6 倍）
+      lgZoomTo(box, at.x - (at.x - S.LW) * f, at.x + (S.XR - at.x) * f);
+    }, { passive: false });
+    box.addEventListener("dblclick", (ev) => {
+      const at = plotAt(ev);
+      if (!at || !at.onAxis || !box._lgS) return;
+      lgZoom.delete(box._lgS.p.id);
+      box.querySelector(".lg-wrap").dispatchEvent(new CustomEvent("dash:repaint", { bubbles: true }));
     });
   }
-  // Esc で選んだロットを外す（ほかの入力欄で打っているときは、その欄に任せる。窓・メニューの Esc は先に受けて止める）
+  // Esc: 開いた一覧を閉じる → 選んだロットを外す（ほかの入力欄で打っているときは、その欄に任せる。窓・メニューの Esc は先に受けて止める）
   document.addEventListener("keydown", (ev) => {
-    if (ev.key !== "Escape" || ev.defaultPrevented || !lotPick.keys.length) return;
+    if (ev.key !== "Escape" || ev.defaultPrevented) return;
+    const rest = document.querySelector(".lg-rest");
+    if (rest) { rest.remove(); return; }
+    if (!lotPick.keys.length) return;
     const t = ev.target.closest ? ev.target : document.body;
     if (!t.closest("input, textarea, select, [contenteditable]") || t.closest(".lg-find")) setPick([]);
   });

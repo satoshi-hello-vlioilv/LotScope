@@ -59,6 +59,9 @@ GROUPS = [
     {"name": "CR ライン", "set": "ライン別", "equipment": ["CR1", "CR2"]},
     {"name": "L ライン", "set": "ライン別", "equipment": [], "rules": [{"op": "prefix", "value": "L-"}], "note": "名前が L- で始まる設備"},
 ]
+# ロットの流れの工程の軸（版 3.154.0。TPA_UI_FLOW=1 のときだけ）: 設備グループの組「工程別」で、焼鈍炉 ANF と連続焼鈍 CAL を 1 つの工程「焼鈍」に
+# （どちらかを通る流れ: FLOW_ROUTES）。組に入らない設備は、ロットの流れでは自分の名前の工程
+FLOW_GROUPS = [{"name": "焼鈍", "set": "工程別", "equipment": ["ANF", "CAL"]}]
 
 
 # JSON の列（版 3.120.0 の改良「JSON の列の展開」の案を撮るため。TPA_UI_JSON=1 のときだけ足す。ほかの評価関数の場面は変えない）
@@ -336,7 +339,7 @@ def register(w, masters):
     templates = w.call("GET", "/api/masters/shifts")["templates"]
     w.call("POST", "/api/masters/shifts", {"name": "交替勤務(1,2,3直)", "segments": templates[1]["segments"], "note": "工場の基本"})
     w.call("POST", "/api/masters/shifts", {"name": "CR2 の 4,5直", "equipment": ["CR2"], "segments": templates[2]["segments"]})
-    for g in GROUPS:
+    for g in GROUPS + (FLOW_GROUPS if os.environ.get("TPA_UI_FLOW") else []):
         w.call("POST", "/api/masters/equipgroups", g)
     for i, (name, path) in enumerate(masters.items(), 1):
         w.call("POST", "/api/sources", {"表示名": name, "場所": str(path), "役割": "マスタ", "並び": str(i)})

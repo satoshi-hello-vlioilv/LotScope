@@ -869,9 +869,18 @@
       // 工程表は 1 本のロットの表なので、図の描き方（出す順・横の軸・色分け・見出し）は出さない
       + (steps ? "" : deRow("出す順", segs("oorder", LOT_ORDER, o.order || "", "ロットを出す順"), { tip: "ロットが多くて全部を出せないとき、どのロットから出すか", hint: "多くて出し切れないとき" })
         + deRow("横の軸", segs("oaxis", LOT_AXIS, o.axis || "", "横の軸"))
+        + lotLaneRow(o)
         + deRow("色分け", `<select data-de-ocolor aria-label="ロットの色分け">${colors}</select>`)
         + deRow("見出し", `<select data-de-olabel aria-label="${lead}">${labels}</select>`, { tip: lead }))
       + `<p class="de-ophint">${steps ? LOT_STEPS_HINT : LOT_HINT}</p></div>`;
+  }
+  /** ロットの流れの縦の軸（版 3.154.0。レビューの指摘 11）: 設備ごと（既定）か、設備グループの組（マスタ管理の「設備グループ」。工程別など）。
+      組を選ぶと、同じグループ（工程）の設備を 1 つのレーンにまとめ、棒の中に設備名を出す。組が無ければ、作る所を一言で示す */
+  function lotLaneRow(o) {
+    const sets = (host.egroupSets ? host.egroupSets() : []).map((x) => x.name).filter(Boolean), cur = o.lane === "egroup" ? o.laneSet || "" : "";
+    const opts = `<option value="">設備ごと</option>${sets.concat(cur && !sets.includes(cur) ? [cur] : []).map((n) => `<option value="${esc(n)}"${n === cur ? " selected" : ""}>設備グループ「${esc(n)}」ごと</option>`).join("")}`;
+    const tip = "縦のレーン: 設備ごとか、設備グループの組（工程別など）のグループごと。グループにまとめると、同じ工程の設備を 1 つのレーンにし、棒の中に設備名を出します";
+    return deRow("縦の軸", `<select data-de-olane aria-label="縦の軸（レーン）">${opts}</select>`, { tip, hint: sets.length ? "" : "設備グループはマスタ管理で作れます" });
   }
   /** ABC の段（版 3.51.0。利用者の要望 2026-10-22: A・B・C の 3 つに限らない。2026-10-abcrank の 1 回目で決めた A）:
       分け方［線で分ける｜品種ごと］と段の数。線で分けるときは、線ごとの札（段の名前 ≦ 数 % ×）と「＋ 線」、最後に「残りが 段」。
@@ -2143,6 +2152,7 @@
     }],
     [D.is("[data-de-ocolor]"), (x) => setOps("color", x.value)],
     [D.is("[data-de-olabel]"), (x) => setOps("label", x.value)],
+    [D.is("[data-de-olane]"), (x) => { const o = { ...(p.ops || {}) }; if (x.value) { o.lane = "egroup"; o.laneSet = x.value; } else { delete o.lane; delete o.laneSet; } p.ops = o; changed(false); }],
     [D.is("[data-de-ocls]"), (x) => { if (x.value) setCls(clsOf(p).concat([x.value])); }],
     // ロットの流れ（版 3.153.0）: キーの列を足す・出すロット・並び・横の軸
     [D.is("[data-de-okey]"), (x) => { if (x.value) setKeys(keysOf(p).concat([x.value]), true); }],
