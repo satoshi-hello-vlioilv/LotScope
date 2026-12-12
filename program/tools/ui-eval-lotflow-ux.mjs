@@ -237,13 +237,14 @@ try {
       // 8. 工程の軸（設備グループの組「工程別」）
       await p.evaluate((l) => Dashboard._setLayout(l), { rows: 8, panels: [{ ...PANEL, ops: { keys: KEYS, lane: "egroup", laneSet: "工程別" } }] }); await settle(p);
       const pg = await p.$eval(P("lot"), (x) => {
-        // 「焼鈍」のレーンの中の設備ごとの帯: 帯の名（.lg-bandn）と、レーンの棒がどの帯にあるか（いちばん近い帯の名 ＝ その棒の作業の設備か）
+        // 「焼鈍」のレーンの中の設備ごとの帯: 帯の名（.lg-bandn）と帯の縦の線（.lg-bandk。帯の上〜下）。レーンの棒の真ん中が、その棒の作業の設備の帯の中にあるか
         const names = [...x.querySelectorAll(".og-name")].map((t) => t.firstChild.textContent), at = names.indexOf("焼鈍");
         const r = at >= 0 && x.querySelectorAll(".lg-lane")[at].getBoundingClientRect();
-        const bands = [...x.querySelectorAll(".lg-bandn")].map((t) => { const c = t.getBoundingClientRect(); return [t.textContent, (c.top + c.bottom) / 2]; });
-        const d = Dashboard._state().answers.lot.d, eqOf = (b) => { const l = d.lots.find((v) => v.key === b.closest(".lg-lot").dataset.lgLot); return d.equips[l.steps[+b.dataset.lgK][2]].name; };
+        const ks = [...x.querySelectorAll(".lg-bandk")].map((k) => k.getBoundingClientRect());
+        const bands = [...x.querySelectorAll(".lg-bandn")].map((t, i) => { const c = t.getBoundingClientRect(); return [t.textContent, (c.top + c.bottom) / 2, ks[i] ? ks[i].top - 2 : NaN, ks[i] ? ks[i].bottom + 2 : NaN]; });
+        const d = Dashboard._state().answers.lot, eqOf = (b) => { const l = d.lots.find((v) => v.key === b.closest(".lg-lot").dataset.lgLot); return d.equips[l.steps[+b.dataset.lgK][2]].name; };
         const beads = r ? [...x.querySelectorAll(".lg-bead")].filter((b) => { const c = b.getBoundingClientRect(); return c.top >= r.top - 1 && c.bottom <= r.bottom + 1; }) : [];
-        const wrong = beads.filter((b) => { const c = b.getBoundingClientRect(), y = (c.top + c.bottom) / 2; return [...bands].sort((u, v) => Math.abs(u[1] - y) - Math.abs(v[1] - y))[0]?.[0] !== eqOf(b); });
+        const wrong = beads.filter((b) => { const c = b.getBoundingClientRect(), y = (c.top + c.bottom) / 2, band = bands.find((v) => v[0] === eqOf(b)); return !band || !(y >= band[2] && y <= band[3]); });
         const inLane = r && bands.every(([, y]) => y >= r.top && y <= r.bottom);
         return { names, bands: bands.map((b) => b[0]), beads: beads.length, wrong: wrong.length, inLane };
       });
