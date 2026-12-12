@@ -12,6 +12,7 @@
 pub use gpui_kit_assets::Assets;
 
 pub mod api;
+pub mod model;
 pub mod root;
 pub mod theme;
 

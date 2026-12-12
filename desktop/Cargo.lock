@@ -4716,6 +4716,7 @@ dependencies = [
 name = "lotscope-ui"
 version = "3.155.0"
 dependencies = [
+ "chrono",
  "gpui-component",
  "gpui-kit-assets",
  "gpui-pre",

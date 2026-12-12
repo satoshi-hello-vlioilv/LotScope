@@ -20,6 +20,8 @@ gpui = { package = "gpui-pre", version = "=0.3.16" }
 gpui-kit-assets = { version = "=0.13.0", default-features = false, features = ["gpui-pre"] }
 gpui-component = "=0.13.0"
 serde_json = { version = "1", features = ["float_roundtrip"] }
+# この PC の地域の時刻（写しの時刻・引き直した時刻の字）
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 
 [dev-dependencies]
 # 撮影の道具（examples/shoot.rs）: 窓を出さずに描いて PNG にする（wgpu の描き手・試しの仕組み）
