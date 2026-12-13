@@ -28,13 +28,14 @@ pub(super) fn press(d: Div, id: SharedString, a: PopAct, cx: &mut Cx) -> gpui::S
 }
 
 /// 面の中身（幅は今の画面の .db-slicepop 420・.db-calpop 300・.db-cfgpop 340）。
-pub fn render(p: &Pop, win_w: f32, f: &Fields, cx: &mut Cx) -> Div {
+pub fn render(p: &Pop, win_w: f32, win_h: f32, f: &Fields, cx: &mut Cx) -> Div {
     match p {
         Pop::Board(b) => super::boards::render(b, win_w, cx),
         Pop::PickWait => pop_box(420.).child(div().text_color(hex(pal::MUTED)).child("設備を数えています…")),
         Pop::Pick(k) => pick(k, cx),
         Pop::Date(c) => date(c, f, cx),
         Pop::SetSave(v) => set_save(v, f, cx),
+        Pop::Filter(v) => super::dfilter::render(v, f, win_h, cx),
         Pop::Cfg(c) => cfg(c, cx),
     }
 }

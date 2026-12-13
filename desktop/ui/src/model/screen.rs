@@ -103,6 +103,8 @@ pub struct DashIn {
     pub menu: Option<menu::Menu>,
     /// 「セットとして保存…」の打った物
     pub save: boards::SaveIn,
+    /// パネルを絞る面の状態（開いているパネル・絞り込み・段・値で絞る部品）
+    pub filter: Option<super::dfilter::DfIn>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -149,6 +151,11 @@ pub struct Panel {
     pub body: Body,
     /// 下の知らせ
     pub foot: String,
+    /// この PC の絞り込みの札（鍵・字。見出しの下に出し、× で 1 つずつ外す）と、札の段の高さ（.db-pq: 2 段まで・下の余白 4）
+    pub quick: Vec<(String, String)>,
+    pub quick_h: f32,
+    /// 見出しの「絞る」の字（効いていれば「絞り込み n」）
+    pub filt: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -160,6 +167,8 @@ pub enum Body {
     Trend(panel::Trend),
     /// 表・詰め方・列に分けた表ごとの列の幅
     Board(board::Board, board::Fit, Vec<board::Widths>),
+    /// 設備ごとに並べる（esplit の facets。今は数字の形だけ）
+    Facets(panel::Facets),
     /// 段 G1 でまだ移していない形（形の名前）
     Later(String),
 }
@@ -208,6 +217,10 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
         pop::Kind::Pick => pop::pick(slice, tree).map(pop::Pop::Pick).unwrap_or(pop::Pop::PickWait),
         pop::Kind::Date => pop::Pop::Date(pop::cal_pop(&i.cal, &slice["period"], &today)),
         pop::Kind::SetSave => pop::Pop::SetSave(boards::set_save(list, sets, set.as_deref(), cur, &i.save)),
+        pop::Kind::Filter => match (&i.filter, i.filter.as_ref().and_then(|f| panels_in.iter().find(|p| s(p, "id") == f.panel))) {
+            (Some(f), Some(p)) => pop::Pop::Filter(Box::new(super::dfilter::pop(f, p))),
+            _ => pop::Pop::PickWait,
+        },
         pop::Kind::Cfg => pop::Pop::Cfg(pop::cfg_pop(&cfg, false, panels_in.iter().filter(|p| s(p, "visual") == "slicer").count())),
     });
     let areas = grid::areas(win_w, win_h, header_h, slicer.is_some());
@@ -307,6 +320,8 @@ struct HeadParts<'a> {
     marked: bool,
     badge: &'a str,
     warn: Option<&'a dash::Warn>,
+    /// 「絞る」の字（効いていれば「絞り込み n」）
+    filt: &'a str,
 }
 
 /// 見出しの畳み（paintPanel の folds の順）。
@@ -326,7 +341,7 @@ fn pbtn_w(t: &str, icon: bool, measure: Measure) -> f32 {
 fn head_fit(h: &HeadParts, measure: Measure) -> HeadFit {
     let inner = h.w - 2. * grid::PANEL_BORDER - 24.;
     let mut fit = HeadFit { badge_icon: !h.badge.is_empty() && inner <= dash::NARROW, warn_count: false };
-    let tools = [pbtn_w("絞る", true, measure), pbtn_w("組む", false, measure)];
+    let tools = [pbtn_w(h.filt, true, measure), pbtn_w("組む", false, measure)];
     loop {
         let mut items: Vec<f32> = Vec::new();
         if h.dot {
@@ -380,8 +395,18 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
     let word = hit.0.then(|| dash::slice_word(&cx.slice["period"], cx.today));
     let (title, title_mark) = dash::slice_title(s(p, "title"), word.as_deref());
     let mut warn = d.and_then(|d| dash::warn(&dash::notes(d), rect.w - 2. * grid::PANEL_BORDER));
+    let quick = super::dfilter::chips(&a.quick[s(p, "id")]);
+    let filt = if quick.is_empty() { "絞る".to_string() } else { format!("絞り込み {}", quick.len()) };
     let fit = head_fit(
-        &HeadParts { w: rect.w, dot: visual != "board", title: &title, marked: title_mark.is_some(), badge: &badge, warn: warn.as_ref() },
+        &HeadParts {
+            w: rect.w,
+            dot: visual != "board",
+            title: &title,
+            marked: title_mark.is_some(),
+            badge: &badge,
+            warn: warn.as_ref(),
+            filt: &filt,
+        },
         measure,
     );
     if fit.warn_count {
@@ -391,10 +416,22 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
     }
     let sub = if matches!(visual, "kpi" | "board") { String::new() } else { meta.clone() };
     let (body_w, body_h) = grid::body(&rect, !sub.is_empty());
+    let quick_h = quick_rows_h(&quick, body_w, measure);
+    let body_h = (body_h - quick_h).max(0.);
     let mut foot = String::new();
     let body = match (ans, d) {
         (None, _) => Body::Wait,
         (Some(Err(e)), _) => Body::Error(e.clone()),
+        (_, Some(d)) if d["facets"].is_array() => {
+            // 設備ごとに並べる（今の画面の facets）。数字の形だけ移した（グラフ・表は縦軸をそろえる形と一緒に後の段で）
+            if visual != "kpi" {
+                Body::Later("設備ごとに並べる".into())
+            } else {
+                let f = panel::facets(p, d, body_w, body_h);
+                foot = f.more.clone();
+                Body::Facets(f)
+            }
+        }
         (_, Some(d)) => match visual {
             "kpi" => Body::Kpi(panel::kpi(p, d, meta, body_w, body_h)),
             "bar" => {
@@ -434,7 +471,30 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
         body_h,
         body,
         foot,
+        quick,
+        quick_h,
+        filt,
     }
+}
+
+/// 絞り込みの札の段の高さ（.db-pq: 左の余白 17・札は高さ 22・間 4 と 6・2 段〈46〉まで・下の余白 4。札は .db-qchip: 左の余白 9・字 12 太字・
+/// × 20・右の余白 2・枠 1・幅 260 まで）。札が無ければ 0。
+fn quick_rows_h(chips: &[(String, String)], w: f32, measure: Measure) -> f32 {
+    if chips.is_empty() {
+        return 0.;
+    }
+    let room = (w - 17.).max(1.);
+    let (mut rows, mut x) = (1, 0.);
+    for (_, t) in chips {
+        let cw = (9. + measure(t, 12., true) + 2. + 20. + 2. + 2.).min(260.);
+        if x > 0. && x + 6. + cw > room {
+            rows += 1;
+            x = cw;
+        } else {
+            x += if x > 0. { 6. } else { 0. } + cw;
+        }
+    }
+    (rows as f32 * 22. + (rows - 1) as f32 * 4.).min(46.) + 4.
 }
 
 #[cfg(test)]
@@ -512,13 +572,21 @@ mod tests {
     #[test]
     fn head_folds_in_order() {
         let w = dash::Warn { head: "読めない設備".into(), more: String::new(), count: 1, all: vec![] };
-        let h = |pw: f32, title: &'static str| HeadParts { w: pw, dot: true, title, marked: true, badge: "前日→9月", warn: Some(&w) };
+        let h = |pw: f32, title: &'static str| HeadParts {
+            w: pw,
+            dot: true,
+            title,
+            marked: true,
+            badge: "前日→9月",
+            warn: Some(&w),
+            filt: "絞る",
+        };
         let fit = |pw, t| head_fit(&h(pw, t), &estimate);
         assert_eq!(fit(700., "9月の実績本数"), HeadFit { badge_icon: false, warn_count: false });
         assert_eq!(fit(470., "9月の実績本数"), HeadFit { badge_icon: true, warn_count: false });
         assert_eq!(fit(411., "9月の実績本数"), HeadFit { badge_icon: true, warn_count: true });
         // 狭いパネル（中身 360 以下）は、はじめから印を絵だけに
-        let narrow = HeadParts { w: 380., dot: true, title: "仕掛", marked: false, badge: "CR ライン", warn: None };
+        let narrow = HeadParts { w: 380., dot: true, title: "仕掛", marked: false, badge: "CR ライン", warn: None, filt: "絞る" };
         assert!(head_fit(&narrow, &estimate).badge_icon);
     }
 }

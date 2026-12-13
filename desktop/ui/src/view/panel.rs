@@ -2,12 +2,12 @@
 //! （数字・横棒・時の縦棒・合わせた表）。置き場と値は見せる値（model::screen::Panel）で決まっていて、ここは描くだけ。
 
 use super::table;
-use crate::model::panel::{BarLayout, Bars, Kpi, Trend};
+use crate::model::panel::{BarLayout, Bars, Facets, Kpi, Trend};
 use crate::model::screen::{Body, Panel};
 use crate::theme::{dash as dc, fs, pal, u};
 use crate::widgets::{alpha, hex, icon, line, rect, shadow_sm, text_at, text_w, Align, Icon};
 use gpui::prelude::*;
-use gpui::{div, Div, FontWeight, Window};
+use gpui::{div, AnyElement, Div, FontWeight, Window};
 
 /// スライサーが効いている印（.db-sbadge: 題の横の破線の札）。畳むか（絵だけ）は見せる値が決める（model::screen の head_fit）。
 fn slice_badge(p: &Panel) -> Div {
@@ -34,9 +34,19 @@ fn slice_badge(p: &Panel) -> Div {
     }
 }
 
+/// パネルの中の押せる物（見出しの「絞る」・絞り込みの札の ×）。押した時の動きは呼ぶ側（view::dash）が付ける。
+#[derive(Clone, Debug, PartialEq)]
+pub enum Hit {
+    Filter,
+    QDrop(String),
+}
+
+/// 押せる物に動きを付ける口（要素・押した物・名前〈probe〉→ 描く物）。撮影の道具などで動きが要らないときは、そのまま返す。
+pub type Hook<'a> = &'a mut dyn FnMut(Div, Hit, &str) -> AnyElement;
+
 /// パネルを描く（x・y は窓の座標）。
 /// radius は面の角の丸み（案の口 panel.radius。既定は CSS の --radius 10）。
-pub fn render(p: &Panel, radius: f32, window: &Window) -> Div {
+pub fn render(p: &Panel, radius: f32, window: &Window, hook: Hook) -> Div {
     let r = p.rect;
     let mut head = div().flex().flex_none().items_center().gap(u(8.)).min_h(u(26.)).h(u(26.)).overflow_hidden();
     if let Some(c) = p.dot {
@@ -88,7 +98,7 @@ pub fn render(p: &Panel, radius: f32, window: &Window) -> Div {
         }
         head = head.child(b);
     }
-    let pbtn = |label: &'static str, quiet: bool| {
+    let pbtn = |label: &str, quiet: bool, on: bool| {
         let d = div()
             .flex()
             .flex_none()
@@ -102,8 +112,16 @@ pub fn render(p: &Panel, radius: f32, window: &Window) -> Div {
             .font_weight(FontWeight::BOLD)
             .text_color(hex(pal::H_META))
             .whitespace_nowrap();
+        let label = label.to_string();
         if quiet {
             d.border_color(gpui::transparent_black()).hover(|s| s.border_color(hex(pal::LINE)).bg(hex(pal::SURFACE))).child(label)
+        } else if on {
+            // 効いている（.db-filt.is-on: 淡い藍の地・藍の枠と字）
+            d.border_color(hex(pal::H_INPUT))
+                .bg(hex(pal::INPUT_SOFT))
+                .text_color(hex(pal::H_INPUT))
+                .child(icon(Icon::Filter, 13., hex(pal::H_INPUT)))
+                .child(label)
         } else {
             d.border_color(hex(pal::LINE))
                 .bg(hex(pal::SURFACE))
@@ -113,7 +131,9 @@ pub fn render(p: &Panel, radius: f32, window: &Window) -> Div {
                 .child(label)
         }
     };
-    head = head.child(pbtn("絞る", false)).child(pbtn("組む", true));
+    let fid = crate::probe::id("db-filter", Some(&p.id));
+    let filt = hook(pbtn(&p.filt, false, !p.quick.is_empty()), Hit::Filter, &fid);
+    head = head.child(crate::probe::Row::new(div().flex_none()).child(filt, Some(fid)).done()).child(pbtn("組む", true, false));
 
     let mut card = div()
         .absolute()
@@ -158,12 +178,50 @@ pub fn render(p: &Panel, radius: f32, window: &Window) -> Div {
                 .text_color(hex(pal::MUTED)),
         );
     }
+    // この PC の絞り込みの札（.db-pq: 見出しの下・左 17・2 段まで。× で 1 つずつ外す）
+    if !p.quick.is_empty() {
+        let mut row = crate::probe::Row::new(
+            div().flex().flex_none().flex_wrap().gap_x(u(6.)).gap_y(u(4.)).ml(u(17.)).mb(u(4.)).max_h(u(46.)).overflow_hidden(),
+        );
+        for (k, t) in &p.quick {
+            let id = crate::probe::id("db-qdrop", Some(&format!("{}:{k}", p.id)));
+            let x = div()
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(u(20.))
+                .rounded(u(999.))
+                .hover(|s| s.bg(alpha(pal::H_INPUT, 0.14)))
+                .child("×");
+            let chip = div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(u(2.))
+                .h(u(22.))
+                .max_w(u(260.))
+                .pl(u(9.))
+                .pr(u(2.))
+                .rounded(u(999.))
+                .border_1()
+                .border_color(hex(0xc7d5e6))
+                .bg(hex(pal::INPUT_SOFT))
+                .text_size(u(12.))
+                .font_weight(FontWeight::BOLD)
+                .text_color(hex(pal::H_INPUT))
+                .child(line(t.clone()))
+                .child(crate::probe::Row::new(div().flex_none()).child(hook(x, Hit::QDrop(k.clone()), &id), Some(id)).done());
+            row = row.child(chip, None);
+        }
+        card = card.child(row.done());
+    }
     let body = div().relative().flex_1().min_h_0().overflow_hidden();
     let body = match &p.body {
         Body::Wait => body.child(note("数えています…")),
         Body::Error(e) => body.child(note(&format!("読めませんでした: {e}")).text_color(hex(pal::DANGER))),
         Body::Later(v) => body.child(note(&format!("この形（{v}）は後の段で移します"))),
         Body::Kpi(k) => body.child(kpi(k, p.body_w, p.body_h, window)),
+        Body::Facets(f) => body.child(facets(f, window)),
         Body::Bars(b, l) => body.child(bars(b, l)),
         Body::Trend(t) => body.child(trend(t, p.body_w, p.body_h)),
         Body::Board(b, f, ws) => body.child(table::render(b, f, ws)),
@@ -177,6 +235,48 @@ pub fn render(p: &Panel, radius: f32, window: &Window) -> Div {
 
 fn note(t: &str) -> Div {
     div().p(u(8.)).text_size(u(fs::SM)).text_color(hex(pal::MUTED)).child(t.to_string())
+}
+
+/// 設備ごとに並べる（.dp-facets: 格子・間 8。.dp-facet: 枠・角丸 8・淡い地・余白 2 6 4。題は色の印 9×9 と名前 12.5px 太字）。
+fn facets(f: &Facets, window: &Window) -> Div {
+    if f.items.is_empty() {
+        return note("当たる設備がありません（設備・条件・期間を見直してください）");
+    }
+    // 数を収める箱: 大きさの見積もり（model の iw・ih: 枠の内・題の下 22）の後、今の画面は描いた箱（枠 1・余白 6 と 2・4・題 18 を除く）に
+    // 収まるまで縮める。kpi は幅から 8 を引いて見るので、その分を足して渡す
+    let (fit_w, fit_h) = (f.cw - 2. - 12. + 8., f.ch - 2. - 6. - 18.);
+    let mut g = div().flex().flex_wrap().gap(u(8.)).size_full();
+    for x in &f.items {
+        let head = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(u(6.))
+            .h(u(18.))
+            .text_size(u(12.5))
+            .font_weight(FontWeight::BOLD)
+            .text_color(hex(pal::INK))
+            .child(div().flex_none().size(u(9.)).rounded(u(2.)).bg(hex(x.color)))
+            .child(line(x.name.clone()));
+        g = g.child(
+            div()
+                .flex()
+                .flex_col()
+                .w(u(f.cw))
+                .h(u(f.ch))
+                .px(u(6.))
+                .pt(u(2.))
+                .pb(u(4.))
+                .rounded(u(8.))
+                .border_1()
+                .border_color(hex(pal::LINE_SOFT))
+                .bg(hex(pal::SURFACE_1))
+                .overflow_hidden()
+                .child(head)
+                .child(div().flex_1().min_h_0().overflow_hidden().child(kpi(&x.kpi, fit_w, fit_h, window))),
+        );
+    }
+    g
 }
 
 /// 数字: 数（入るまで 1px ずつ縮める）・単位・添え書き（数の横に 2 行まで）。

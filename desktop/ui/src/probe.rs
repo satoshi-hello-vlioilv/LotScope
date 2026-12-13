@@ -6,26 +6,30 @@
 //! 製品の窓も控えを持つ（`install` が入れる）: 面（スライサーの面など）を、押した札の下に出すために置き場を読む。
 //!
 //! 包む要素を足さず（並びが変わらない）、並べた子の置き場を `on_children_prepainted` で受け取る。
+//! 置き場と一緒に、その時に見えている範囲（送る箱〈overflow〉の切り抜き）も控える。送る箱の中で見えていない物は、
+//! 道具が箱をホイールで送って見せてから押す（人と同じ手。見えない所へ押下を送ると、面の外を押したことになる）。
 
 use gpui::{App, Bounds, Div, Global, Pixels, SharedString};
 use std::collections::HashMap;
 
-/// 名前 → 置き場（いちばん新しく描いた所）。
+/// 名前 → 置き場（いちばん新しく描いた所）と、名前 → 描いた時に見えていた範囲（切り抜き）。
 #[derive(Default)]
-pub struct Probes(pub HashMap<String, Bounds<Pixels>>);
+pub struct Probes(pub HashMap<String, Bounds<Pixels>>, pub HashMap<String, Bounds<Pixels>>);
 
 impl Global for Probes {}
 
 /// 並べた子に名前を付ける（ids は子と同じ並び。名前の無い子は None）。
 pub fn row(d: Div, ids: Vec<Option<SharedString>>) -> Div {
-    d.on_children_prepainted(move |bounds, _, cx: &mut App| {
+    d.on_children_prepainted(move |bounds, window, cx: &mut App| {
         if !cx.has_global::<Probes>() {
             return;
         }
+        let clip = window.content_mask().bounds;
         let p = cx.global_mut::<Probes>();
         for (id, b) in ids.iter().zip(bounds) {
             if let Some(id) = id {
                 p.0.insert(id.to_string(), b);
+                p.1.insert(id.to_string(), clip);
             }
         }
     })

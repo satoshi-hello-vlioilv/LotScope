@@ -5,6 +5,7 @@
 pub mod board;
 pub mod boards;
 pub mod dash;
+pub mod dfilter;
 pub mod fmt;
 pub mod grid;
 pub mod menu;
@@ -13,3 +14,4 @@ pub mod pop;
 pub mod screen;
 pub mod slice;
 pub mod tabs;
+pub mod vfilter;

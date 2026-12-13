@@ -143,6 +143,84 @@ pub fn kpi(panel: &Value, d: &Value, meta: String, w: f32, h: f32) -> Kpi {
     Kpi { text, unit, meta, emph: dash::is_emph(panel), row, size }
 }
 
+// ---- 設備ごとに並べる（esplit の facets。今の画面の dashboard-panels.js の facets） ----
+
+/// 系列の色の並び（データの種類の色から。今の画面の C.COLORS）。
+pub const COLORS: [u32; 12] =
+    [0xb5822a, 0x2f7d78, 0x4a62b0, 0xc9564a, 0x7658ae, 0x5c8a2a, 0x1f6aa8, 0x8a5f18, 0x5a6f77, 0xd35d8e, 0x0d8191, 0xa5372c];
+
+/// 並べた小さな数字 1 つ（設備の名前・色の印・中身）。
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct Facet {
+    pub name: String,
+    pub color: u32,
+    pub kpi: Kpi,
+}
+
+/// 並べる格子（列の数・1 つの幅と高さ・その中身の幅と高さ）と、入らない設備の知らせ。
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct Facets {
+    pub cols: usize,
+    pub cw: f32,
+    pub ch: f32,
+    pub iw: f32,
+    pub ih: f32,
+    pub items: Vec<Facet>,
+    pub more: String,
+}
+
+/// 格子の形（今の画面の facets: 列の数は、小さな図がパネルの縦横の比に合う数〈数字は横長 2.2・ほかは 1.4〉。最小の大きさ
+/// 〈数字 120×64・ほか 200×120〉に入らなければ、入るだけ並べる）→ (列の数・並べる数・1 つの幅・高さ)。
+pub fn facet_grid(n: usize, w: f32, h: f32, kpi_like: bool) -> (usize, usize, f32, f32) {
+    let (min_w, min_h) = if kpi_like { (120., 64.) } else { (200., 120.) };
+    let ratio: f32 = if kpi_like { 2.2 } else { 1.4 };
+    let fit = n.min(((w / (min_w + 8.)).floor().max(1.) * (h / (min_h + 8.)).floor().max(1.)) as usize);
+    let mut best: Option<(usize, f32, f32, f32)> = None;
+    for cols in 1..=n {
+        let rows = n.div_ceil(cols);
+        let cw = (w - (cols - 1) as f32 * 8.) / cols as f32;
+        let ch = (h - (rows - 1) as f32 * 8.) / rows as f32;
+        let score = if cw >= min_w && ch >= min_h { 1e6 } else { 0. } - ((cw / ch) / ratio).ln().abs();
+        if best.is_none_or(|b| score > b.3) {
+            best = Some((cols, cw, ch, score));
+        }
+    }
+    let Some((bc, bw, bh, _)) = best else { return (1, 0, w, h) };
+    let all = bw >= min_w && bh >= min_h;
+    let shown = if all { n } else { fit };
+    let cols = if all { bc } else { ((w / (min_w + 8.)).floor() as usize).max(1) };
+    let rows = shown.div_ceil(cols).max(1);
+    (cols, shown, (w - (cols - 1) as f32 * 8.) / cols as f32, (h - (rows - 1) as f32 * 8.) / rows as f32)
+}
+
+/// 設備ごとの答え（d.facets: [{name, answer}]）を並べる（数字の形。色は名前ごとの書式の色か、系列の色の 2 つ目から順に）。
+pub fn facets(panel: &Value, d: &Value, w: f32, h: f32) -> Facets {
+    let fs = arr(&d["facets"]);
+    let (w, h) = (w.floor().max(60.), h.floor().max(40.));
+    let (cols, shown, cw, ch) = facet_grid(fs.len(), w, h, true);
+    let src = dash::source_color(s(panel, "source"));
+    let pal: Vec<u32> = std::iter::once(src).chain(COLORS.iter().copied().filter(|c| *c != src)).collect();
+    // 1 つの中身は枠の内（幅 −2）・題の段の下（高さ −22）。今の画面の render と同じく px に切り捨て・最小 60×40
+    let (iw, ih) = ((cw - 2.).floor().max(60.), (ch - 22.).floor().max(40.));
+    let own = |name: &str| panel["fmt"]["colors"][name].as_str().and_then(|c| u32::from_str_radix(c.trim_start_matches('#'), 16).ok());
+    let items = fs
+        .iter()
+        .take(shown)
+        .enumerate()
+        .map(|(i, f)| {
+            let name = s(f, "name").to_string();
+            let color = own(&name).unwrap_or(pal[(i + 1) % pal.len()]);
+            Facet { kpi: kpi(panel, &f["answer"], String::new(), iw, ih), name, color }
+        })
+        .collect();
+    let more = if fs.len() > shown {
+        format!("ほか {} 設備（パネルを大きくすると出ます）", fs.len() - shown)
+    } else {
+        String::new()
+    };
+    Facets { cols, cw, ch, iw, ih, items, more }
+}
+
 // ---- 横棒（bar） ----
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
@@ -401,6 +479,37 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32) -> Trend {
 
 #[cfg(test)]
 mod tests {
+    /// 設備ごとに並べる格子（答えは今の画面の facets を node で流した値）。
+    #[test]
+    fn facet_grid_matches_web() {
+        // (設備の数・幅・高さ・数字か) → (列の数・並べる数・1 つの幅・高さ)
+        type Case = ((usize, f32, f32, bool), (usize, usize, f32, f32));
+        let cases: [Case; 5] = [
+            ((2, 535., 72., true), (2, 2, 263.5, 72.)),
+            ((5, 535., 72., true), (4, 4, 127.75, 72.)),
+            ((12, 400., 300., true), (3, 12, 128., 69.)),
+            ((3, 900., 400., false), (2, 3, 446., 196.)),
+            ((7, 300., 60., true), (2, 2, 146., 60.)),
+        ];
+        for ((n, w, h, k), want) in cases {
+            assert_eq!(facet_grid(n, w, h, k), want, "{n} {w}x{h}");
+        }
+    }
+
+    /// 並べる数字: 色は書式の名前ごとの色か、系列の色の 2 つ目から。入らない設備は「ほか n 設備」。
+    #[test]
+    fn facets_colors_and_more() {
+        let one = |v: i64| serde_json::json!({"cells": [{"r": [], "c": [], "v": [v]}], "measures": [{"agg": "count"}]});
+        let d = serde_json::json!({"facets": [{"name": "CR1", "answer": one(5)}, {"name": "L-1", "answer": one(9)}, {"name": "X", "answer": one(1)}]});
+        let p = serde_json::json!({"visual": "kpi", "source": "work", "fmt": {"colors": {"L-1": "#123456"}}});
+        let f = facets(&p, &d, 535., 72.);
+        let got: Vec<(&str, &str, u32)> = f.items.iter().map(|x| (x.name.as_str(), x.kpi.text.as_str(), x.color)).collect();
+        assert_eq!(got, vec![("CR1", "5", 0xb5822a), ("L-1", "9", 0x123456), ("X", "1", 0xc9564a)]);
+        assert!(f.more.is_empty());
+        let small = facets(&p, &d, 130., 60.);
+        assert_eq!((small.items.len(), small.more.as_str()), (1, "ほか 2 設備（パネルを大きくすると出ます）"));
+    }
+
     use super::*;
     use serde_json::json;
 

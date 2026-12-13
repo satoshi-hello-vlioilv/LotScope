@@ -2,6 +2,7 @@
 
 pub mod boards;
 pub mod dash;
+pub mod dfilter;
 pub mod header;
 pub mod menu;
 pub mod panel;

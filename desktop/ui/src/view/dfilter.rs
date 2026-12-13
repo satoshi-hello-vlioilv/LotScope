@@ -1,0 +1,474 @@
+//! パネルを絞る面（今の画面の .df-pop: 460・見出し〈状態の点と字〉・絞っている列の札・設備／期間／値・条件の畳める段・すべて外す／完了）と、
+//! その中に埋め込む「値で絞る」部品（.vf-embed: 検索・（すべて選択）と値のチェックの並び〈件数の帯〉・条件で絞る・この列の絞り込みを外す）。
+//! 描く物は見せる値（model::dfilter::DfPop・model::vfilter::VfView）で決まっていて、ここは描いて押した物を返すだけ。
+//! 押せる物の名前（probe）は今の画面の data-* の印と同じ字（df-sec=eq・vf-v=CR1 など）。選ぶ欄は名前の欄を押すと下に選びが開き、
+//! 選びは「opt:欄の名前|値」。
+
+use super::dash::{Dashboard, Fields, PopAct};
+use super::pop::press;
+use crate::model::dfilter::{DfPop, Opts, Sec};
+use crate::model::vfilter::{Bit, Check, VfView};
+use crate::probe::{self, Row};
+use crate::theme::{pal, u};
+use crate::widgets::{
+    checkbox_in, ghost_btn, hex, line, link_btn, plain_field, pop_box, select_box, select_group, select_list, select_opt,
+};
+use gpui::prelude::*;
+use gpui::{div, Context, Div, FontWeight, SharedString};
+
+type Cx<'a> = Context<'a, Dashboard>;
+
+/// 値で絞る部品の中で押した物（eq: 設備の段の部品か）。
+#[derive(Clone, Debug, PartialEq)]
+pub enum VfAct {
+    /// （すべて選択）・値 1 つ・「いまの選びに足す」
+    All(bool),
+    V(String, bool),
+    AddMode(bool),
+    /// 条件で絞るを開く・閉じる／足す／外す
+    CTog,
+    CAdd,
+    CDel(usize),
+    /// この列の絞り込みを外す
+    Clear,
+}
+
+/// 面の中で押した物（今の画面の onClick・onChange の data-df-*）。
+#[derive(Clone, Debug, PartialEq)]
+pub enum DfAct {
+    /// 段を開く・畳む（data-df-sec）
+    Sec(String),
+    /// 完了・すべて外す
+    Close,
+    Clear,
+    /// 絞っている列の札を押す（その列を直す）・× で外す
+    FCol(String),
+    FDel(String),
+    /// 選ぶ欄を開く・閉じる（欄の名前）と、選びを押す（欄の名前・値）
+    Sel(String),
+    Pick(String, String),
+    Vf(bool, VfAct),
+}
+
+fn act(d: Div, name: &str, a: DfAct, cx: &mut Cx) -> gpui::Stateful<Div> {
+    press(d, SharedString::from(name.to_string()), PopAct::Df(a), cx)
+}
+
+/// 選ぶ欄と、開いているときの選びの並び（groups: 段の見出しの字〈無ければ段なし〉）。
+fn select(name: &str, opts: &[(String, String, String)], cur: &str, open: bool, cx: &mut Cx) -> Div {
+    let label = opts.iter().find(|o| o.0 == cur).map(|o| o.1.clone()).unwrap_or_default();
+    let mut col = Row::new(div().flex().flex_col().gap(u(4.)).min_w_0());
+    col = col.child(act(select_box(label, open), name, DfAct::Sel(name.to_string()), cx), Some(probe::id(name, None)));
+    if open {
+        col = col.child(opt_list(name, opts, cur, cx), None);
+    }
+    col.done()
+}
+
+/// 選びの並び（段の見出し・選び。押す名前は「opt:欄の名前|値」）。
+fn opt_list(name: &str, opts: &[(String, String, String)], cur: &str, cx: &mut Cx) -> gpui::Stateful<Div> {
+    let mut list = Row::new(div().flex().flex_col());
+    let mut group = "";
+    for (k, n, g) in opts {
+        if !g.is_empty() && g != group {
+            list = list.child(select_group(g.clone()), None);
+            group = g;
+        }
+        let id = format!("opt:{name}|{k}");
+        list = list.child(act(select_opt(n.clone(), k == cur), &id, DfAct::Pick(name.to_string(), k.clone()), cx), Some(id.into()));
+    }
+    select_list().id(SharedString::from(format!("{name}-list"))).max_h(u(260.)).overflow_y_scroll().child(list.done())
+}
+
+fn plain(o: &Opts) -> Vec<(String, String, String)> {
+    o.iter().map(|(k, n)| (k.clone(), n.clone(), String::new())).collect()
+}
+
+/// 段の見出し（.df-sech: ▾/▸・名前・右に要約〈効いていれば藍緑の太字〉）。
+fn sec_head(k: &str, s: &Sec, cx: &mut Cx) -> gpui::Stateful<Div> {
+    let d = div()
+        .flex()
+        .items_center()
+        .gap(u(8.))
+        .min_h(u(36.))
+        .px(u(4.))
+        .rounded(u(6.))
+        .hover(|x| x.bg(hex(pal::SURFACE_2)))
+        .child(div().flex_none().w(u(10.)).text_color(hex(pal::MUTED)).child(if s.open { "▾" } else { "▸" }))
+        .child(div().flex_none().text_size(u(13.5)).font_weight(FontWeight::BOLD).child(s.name.clone()))
+        .child(
+            line(s.sum.clone())
+                .flex_1()
+                .text_right()
+                .text_size(u(12.5))
+                .text_color(hex(if s.on { pal::LL_TEAL_DARK } else { pal::MUTED }))
+                .when(s.on, |x| x.font_weight(FontWeight::BOLD)),
+        );
+    act(d, &probe::id("df-sec", Some(k)), DfAct::Sec(k.to_string()), cx)
+}
+
+/// 埋め込みの箱（.df-eqvf・.df-vf: 余白 10・枠・左 3px の藍緑・角丸 8・淡い地。GPUI は辺ごとの枠の色を持たないので、左の帯を 1 本足す）。
+fn embed_box(inner: impl IntoElement) -> Div {
+    div()
+        .flex()
+        .rounded(u(8.))
+        .border_1()
+        .border_color(hex(pal::LINE))
+        .bg(hex(pal::SURFACE_1))
+        .overflow_hidden()
+        .child(div().flex_none().w(u(2.)).bg(hex(pal::H_XFER)))
+        .child(div().flex_1().min_w_0().p(u(10.)).child(inner))
+}
+
+/// 面（win_h は窓の高さ: 面の高さを窓に収め、中を送る）。
+pub fn render(v: &DfPop, f: &Fields, win_h: f32, cx: &mut Cx) -> Div {
+    // 見出し（.db-pophead: 題・状態〈点と字。効いていれば琥珀〉・説明）
+    let status = div()
+        .flex()
+        .items_center()
+        .gap(u(6.))
+        .text_size(u(12.5))
+        .text_color(hex(if v.on { pal::AMBER_INK } else { pal::MUTED }))
+        .when(v.on, |x| x.font_weight(FontWeight::BOLD))
+        .child(div().size(u(8.)).rounded(u(999.)).bg(hex(if v.on { pal::ACCENT } else { pal::FAINT })))
+        .child(v.status.clone());
+    let mut top = div().flex().flex_col().gap(u(8.)).flex_none().child(
+        div()
+            .flex()
+            .flex_col()
+            .gap(u(2.))
+            .child(div().text_size(u(14.)).font_weight(FontWeight::BOLD).child("このパネルを絞る"))
+            .child(status)
+            .child(div().text_size(u(12.)).text_color(hex(pal::MUTED)).child("この PC だけの絞り込みです。変えるとすぐ効きます")),
+    );
+    if !v.chips.is_empty() {
+        let mut chips = Row::new(div().flex().flex_wrap().gap(u(6.)));
+        for c in &v.chips {
+            let body = div()
+                .flex()
+                .items_center()
+                .gap(u(6.))
+                .min_w_0()
+                .max_w(u(340.))
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .child(
+                    div()
+                        .flex_none()
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(hex(if c.on { pal::LL_TEAL_DARK } else { pal::H_INPUT }))
+                        .child(c.col.clone()),
+                )
+                .child(line(c.rest.clone()));
+            let x = div().flex().items_center().justify_center().size(u(20.)).rounded(u(999.)).hover(|s| s.bg(hex(0xd5e2ef))).child("×");
+            let fcol = probe::id("df-fcol", Some(&c.col));
+            let fdel = probe::id("df-fdel", Some(&c.col));
+            let chip = Row::new(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(u(6.))
+                    .max_w_full()
+                    .pl(u(9.))
+                    .pr(u(2.))
+                    .py(u(2.))
+                    .rounded(u(999.))
+                    .border_1()
+                    .border_color(hex(if c.on { pal::H_XFER } else { 0xc7d5e6 }))
+                    .bg(hex(if c.on { pal::LL_PALE } else { pal::INPUT_SOFT }))
+                    .text_size(u(12.5)),
+            )
+            .child(act(body, &fcol, DfAct::FCol(c.col.clone()), cx), Some(fcol.clone()))
+            .child(act(x, &fdel, DfAct::FDel(c.col.clone()), cx), Some(fdel.clone()))
+            .done();
+            chips = chips.child(chip, None);
+        }
+        top = top.child(chips.done());
+    }
+    if !v.err.is_empty() {
+        top = top.child(div().text_size(u(12.5)).text_color(hex(0xa3322a)).child(v.err.clone()));
+    }
+    // 段（設備・期間・値と条件。開くのは 1 つ）
+    let sec = || div().flex().flex_col().border_t_1().border_color(hex(pal::LINE_SOFT));
+    let body = || div().flex().flex_col().gap(u(8.)).px(u(2.)).pt(u(2.)).pb(u(10.));
+    let mut mid = div().id("df-mid").flex().flex_col().flex_1().min_h_0().overflow_y_scroll();
+    let items_h = (win_h - 580.).clamp(100., 260.);
+    if let Some(s) = &v.eq {
+        let mut x = Row::new(sec()).child(sec_head("eq", s, cx), Some(probe::id("df-sec", Some("eq"))));
+        if s.open {
+            let inner = match &v.vf_eq {
+                Some(vf) => vf_render(vf, true, v.sel.as_deref(), f, items_h, cx),
+                None => div().text_size(u(12.5)).text_color(hex(pal::MUTED)).child("設備を数えています…"),
+            };
+            x = x.child(body().child(embed_box(inner)), None);
+        }
+        mid = mid.child(x.done());
+    }
+    if let Some((s, b)) = &v.per {
+        let mut x = Row::new(sec()).child(sec_head("per", s, cx), Some(probe::id("df-sec", Some("per"))));
+        if s.open {
+            let open = |k: &str| v.sel.as_deref() == Some(k);
+            let mut r = Row::new(div().flex().flex_wrap().items_start().gap(u(6.)));
+            r = r.child(div().w(u(220.)).child(select("df-pkind", &plain(&b.kinds), &b.kind, open("df-pkind"), cx)), None);
+            if let Some((_, unit)) = &b.n {
+                r = r.child(
+                    div().flex().items_center().gap(u(4.)).h(u(30.)).child(plain_field(&f.pn, 30., 13.).w(u(72.))).child(unit.clone()),
+                    Some(probe::id("df-pn", None)),
+                );
+            }
+            if let Some(cols) = &b.cols {
+                r = r.child(div().w(u(150.)).child(select("df-pcol", &plain(cols), &b.col, open("df-pcol"), cx)), None);
+            }
+            x = x.child(body().child(r.done()), None);
+        }
+        mid = mid.child(x.done());
+    }
+    {
+        let s = &v.val;
+        let mut x = Row::new(sec()).child(sec_head("val", s, cx), Some(probe::id("df-sec", Some("val"))));
+        if s.open {
+            let mut b = body();
+            b = match &v.cols {
+                Some(cols) => b.child(select("df-col", &plain(cols), &v.col, v.sel.as_deref() == Some("df-col"), cx)),
+                None => b.child(div().text_size(u(12.5)).text_color(hex(pal::MUTED)).child("カラムを読んでいます…")),
+            };
+            if let Some(vf) = &v.vf {
+                b = b.child(embed_box(vf_render(vf, false, v.sel.as_deref(), f, items_h, cx)));
+            }
+            x = x.child(b, None);
+        }
+        mid = mid.child(x.done());
+    }
+    // 下のボタン（すべて外す・完了。面が窓より高く中を送るときも見えたまま）
+    let clear = if v.clear { ghost_btn("すべて外す") } else { ghost_btn("すべて外す").opacity(0.5) };
+    let mut acts = Row::new(div().flex().flex_none().items_center().gap(u(6.)).pt(u(8.)).border_t_1().border_color(hex(pal::LINE_SOFT)));
+    acts = if v.clear {
+        acts.child(act(clear, "df-clear", DfAct::Clear, cx), Some(probe::id("df-clear", None)))
+    } else {
+        acts.child(clear, Some(probe::id("df-clear", None)))
+    };
+    acts = acts.child(div().flex_1(), None).child(act(ghost_btn("完了"), "df-close", DfAct::Close, cx), Some(probe::id("df-close", None)));
+    pop_box(460.).max_h(u(win_h - 16.)).child(top).child(mid).child(acts.done())
+}
+
+/// 値で絞る部品のチェック（.vf-embed input[type=checkbox]: 15・藍緑）。
+fn vf_check(on: bool, mixed: bool) -> Div {
+    checkbox_in(on, mixed, false, pal::H_XFER, 15.)
+}
+
+/// 読み方の 1 行（字・太字・型の印）。
+fn bits(bs: &[Bit]) -> Div {
+    let mut d = div().flex().flex_wrap().items_center();
+    for b in bs {
+        d = d.child(match b {
+            Bit::Text(t) => div().child(t.clone()),
+            Bit::Bold(t) => div().font_weight(FontWeight::BOLD).text_color(hex(pal::LL_TEAL_DARK)).child(t.clone()),
+            Bit::Code(t) => {
+                div().px(u(4.)).rounded(u(3.)).bg(hex(0xdcecea)).font_weight(FontWeight::BOLD).text_color(hex(pal::INK)).child(t.clone())
+            }
+        });
+    }
+    d
+}
+
+/// 値で絞る部品（埋め込み）。eq: 設備の段の部品（押した物を DfAct::Vf(true, …) で返す）。
+fn vf_render(v: &VfView, eq: bool, sel: Option<&str>, f: &Fields, items_h: f32, cx: &mut Cx) -> Div {
+    let a = |x: VfAct| DfAct::Vf(eq, x);
+    let mut out = div().flex().flex_col().gap(u(8.)).min_w_0();
+    // 検索（検索しているあいだは「いまの選びに足す」）
+    let mut search = Row::new(div().flex().flex_col().gap(u(4.)));
+    search = search.child(plain_field(&f.search, 30., 13.), Some(probe::id("vf-search", None)));
+    if let Some(add) = v.add {
+        let d = div()
+            .flex()
+            .items_center()
+            .gap(u(6.))
+            .text_size(u(12.))
+            .text_color(hex(pal::MUTED))
+            .child(vf_check(add, false))
+            .child("いまの選びに足す");
+        search = search.child(act(d, "vf-addmode", a(VfAct::AddMode(!add)), cx), Some(probe::id("vf-addmode", None)));
+    }
+    out = out.child(search.done());
+    // 値の並び（.vf-list: 枠・角丸 8。（すべて選択）の段と、値の行〈チェック・字・件数の帯と数〉）
+    let mut list = div().flex().flex_col().rounded(u(8.)).border_1().border_color(hex(pal::LINE)).overflow_hidden().text_size(u(13.));
+    if !v.err.is_empty() {
+        list = list.child(div().p(u(10.)).text_color(hex(pal::DANGER)).child(v.err.clone()));
+    } else if v.wait {
+        list = list.child(div().p(u(10.)).text_color(hex(pal::MUTED)).child("値を数えています…"));
+    } else {
+        let head = div()
+            .flex()
+            .items_center()
+            .gap(u(8.))
+            .px(u(10.))
+            .py(u(6.))
+            .border_b_1()
+            .border_color(hex(pal::LINE_SOFT))
+            .bg(hex(pal::SURFACE_2))
+            .font_weight(FontWeight::BOLD)
+            .child(vf_check(v.all == Check::On, v.all == Check::Mixed))
+            .child(v.all_label.clone());
+        let all_on = v.all != Check::On;
+        list = list.child(Row::new(div()).child(act(head, "vf-all", a(VfAct::All(all_on)), cx), Some(probe::id("vf-all", None))).done());
+        let mut items = Row::new(div().flex().flex_col());
+        if v.rows.is_empty() {
+            items = items.child(div().p(u(10.)).text_color(hex(pal::MUTED)).child("当たる値がありません"), None);
+        }
+        for r in &v.rows {
+            let ink = if r.zero { pal::FAINT } else { pal::INK };
+            let mut row = div()
+                .flex()
+                .items_center()
+                .gap(u(8.))
+                .min_h(u(28.))
+                .px(u(10.))
+                .text_color(hex(ink))
+                .hover(|s| s.bg(hex(pal::LL_PALE)))
+                .child(vf_check(r.on, false))
+                .child(line(r.label.clone()).flex_1().when(r.blank, |x| x.italic().text_color(hex(pal::MUTED))));
+            if let Some(n) = &r.count {
+                let bar = r.bar.unwrap_or(0.);
+                let fill = if r.on { 0x9fd3cb } else { 0xcfe7e3 };
+                row = row.child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .gap(u(6.))
+                        .w(u(104.))
+                        .text_size(u(12.))
+                        .text_color(hex(if r.zero { pal::FAINT } else { pal::MUTED }))
+                        .child(div().flex_1().child(if r.zero {
+                            div()
+                        } else {
+                            div().h(u(7.)).min_w(u(2.)).w(gpui::relative(bar)).rounded(u(2.)).bg(hex(fill))
+                        }))
+                        .child(div().w(u(44.)).flex_none().text_right().font_weight(FontWeight::SEMIBOLD).child(n.clone())),
+                );
+            }
+            let id = probe::id("vf-v", Some(&r.value));
+            items = items.child(act(row, &id, a(VfAct::V(r.value.clone(), !r.on)), cx), Some(id));
+        }
+        list = list.child(
+            div().id(if eq { "vf-items-eq" } else { "vf-items" }).py(u(2.)).max_h(u(items_h)).overflow_y_scroll().child(items.done()),
+        );
+    }
+    out = out.child(list);
+    // 条件で絞る（.vf-conds）
+    if let Some(c) = &v.conds {
+        let tog = div()
+            .flex()
+            .items_center()
+            .gap(u(6.))
+            .min_h(u(30.))
+            .px(u(10.))
+            .font_weight(FontWeight::BOLD)
+            .child(div().w(u(10.)).text_color(hex(pal::MUTED)).font_weight(FontWeight::NORMAL).child(if c.open { "▾" } else { "▸" }))
+            .child("条件で絞る")
+            .child(div().ml_auto().text_size(u(11.)).text_color(hex(pal::MUTED)).font_weight(FontWeight::NORMAL).child(c.small.clone()));
+        let mut bx = Row::new(
+            div()
+                .flex()
+                .flex_col()
+                .rounded(u(8.))
+                .border_1()
+                .border_color(hex(if c.open { pal::LINE } else { pal::LINE_SOFT }))
+                .bg(hex(pal::SURFACE_1)),
+        );
+        bx = bx.child(act(tog, "vf-ctog", a(VfAct::CTog), cx), Some(probe::id("vf-ctog", None)));
+        if c.open {
+            let mut body = Row::new(div().flex().flex_col().gap(u(6.)).px(u(10.)).pb(u(10.)));
+            let ops: Vec<(String, String, String)> = c.ops.clone();
+            for (i, r) in c.rows.iter().enumerate() {
+                let opn = probe::id("vf-op", Some(&i.to_string()));
+                let mut line_r = Row::new(div().flex().items_start().gap(u(6.)));
+                if i > 0 {
+                    line_r = line_r.child(
+                        div()
+                            .h(u(30.))
+                            .flex()
+                            .items_center()
+                            .text_size(u(11.5))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(hex(pal::MUTED))
+                            .child("かつ"),
+                        None,
+                    );
+                }
+                line_r = line_r.child(
+                    div().w(u(150.)).child(act(
+                        select_box(r.op_label.clone(), sel == Some(opn.as_ref())),
+                        &opn,
+                        DfAct::Sel(opn.to_string()),
+                        cx,
+                    )),
+                    Some(opn.clone()),
+                );
+                let fld = f.cv.get(i).map(|st| plain_field(st, 30., 13.)).unwrap_or_else(div);
+                line_r = line_r.child(fld.flex_1().when(r.off, |x| x.opacity(0.5)), Some(probe::id("vf-val", Some(&i.to_string()))));
+                let x = div()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .size(u(26.))
+                    .rounded(u(6.))
+                    .text_color(hex(pal::MUTED))
+                    .hover(|s| s.bg(hex(pal::DANGER_BG)).text_color(hex(pal::DANGER)))
+                    .child("×");
+                let del = probe::id("vf-cdel", Some(&i.to_string()));
+                line_r = line_r.child(act(x, &del, a(VfAct::CDel(i)), cx), Some(del));
+                body = body.child(line_r.done(), None);
+                // 選ぶ欄が開いていれば、行の下に選びを出す
+                if sel == Some(opn.as_ref()) {
+                    body = body.child(opt_list(&opn, &ops, &r.op, cx), None);
+                }
+                if let Some(rd) = &r.read {
+                    let mut l = div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap(u(8.))
+                        .px(u(8.))
+                        .py(u(4.))
+                        .rounded(u(6.))
+                        .bg(hex(pal::LL_PALE))
+                        .text_color(hex(pal::RO_INK))
+                        .text_size(u(12.))
+                        .child(bits(rd));
+                    if let Some(h) = &r.hits {
+                        l = l.child(div().text_color(hex(pal::MUTED)).child(h.clone()));
+                    }
+                    body = body.child(l, None);
+                }
+            }
+            if let Some(add) = &c.add {
+                let b = div()
+                    .flex()
+                    .items_center()
+                    .h(u(26.))
+                    .px(u(10.))
+                    .rounded(u(6.))
+                    .border_1()
+                    .border_dashed()
+                    .border_color(hex(pal::LINE))
+                    .text_color(hex(pal::LL_TEAL_DARK))
+                    .hover(|s| s.border_color(hex(pal::H_XFER)).bg(hex(pal::LL_PALE)))
+                    .child(add.clone());
+                body = body.child(act(b.self_start(), "vf-cadd", a(VfAct::CAdd), cx), Some(probe::id("vf-cadd", None)));
+            }
+            bx = bx.child(body.done(), None);
+        }
+        out = out.child(bx.done());
+    }
+    // 状態（n 種類・n を選んでいます）と、この列の絞り込みを外す
+    let mut st = Row::new(div().flex().items_center().gap(u(10.)).text_size(u(12.)));
+    st = st.child(div().text_color(hex(pal::MUTED)).child(v.state.clone()), None);
+    if v.clear {
+        st = st.child(
+            act(link_btn("この列の絞り込みを外す").text_size(u(12.)).text_color(hex(pal::LL_TEAL_DARK)), "vf-clear", a(VfAct::Clear), cx),
+            Some(probe::id("vf-clear", None)),
+        );
+    }
+    out.child(st.done())
+}

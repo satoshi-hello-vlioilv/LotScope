@@ -347,10 +347,15 @@ pub fn pop_acts() -> Div {
 
 /// チェック（13 の四角。選ぶと藍の地に白い ✓・途中は白い ―。off は選べない形〈灰色。ブラウザーの disabled と同じ〉）。
 pub fn checkbox(on: bool, mixed: bool, off: bool) -> Div {
-    let d = div().flex().flex_none().items_center().justify_center().size(u(13.)).rounded(u(3.)).border_1();
-    let fill = if off { 0xababab } else { pal::H_INPUT };
+    checkbox_in(on, mixed, off, pal::H_INPUT, 13.)
+}
+
+/// 色と大きさを決めたチェック（今の画面の accent-color と width。値で絞る部品は藍緑の 15）。
+pub fn checkbox_in(on: bool, mixed: bool, off: bool, color: u32, size: f32) -> Div {
+    let d = div().flex().flex_none().items_center().justify_center().size(u(size)).rounded(u(3.)).border_1();
+    let fill = if off { 0xababab } else { color };
     if on || mixed {
-        d.bg(hex(fill)).border_color(hex(fill)).child(icon(if mixed { Icon::Dash } else { Icon::Check }, 11., hex(pal::ON_FILL)))
+        d.bg(hex(fill)).border_color(hex(fill)).child(icon(if mixed { Icon::Dash } else { Icon::Check }, size - 2., hex(pal::ON_FILL)))
     } else {
         d.bg(hex(if off { 0xf5f5f5 } else { pal::SURFACE })).border_color(hex(if off { 0xc4c4c4 } else { 0x767676 }))
     }
@@ -358,6 +363,11 @@ pub fn checkbox(on: bool, mixed: bool, off: bool) -> Div {
 
 /// 打つ欄（.db-field input・.ds-calin input: 枠 --edit-line・地 --edit-field・角 7）。中は gpui-component の入力欄
 /// （日本語の IME・選び・コピー・貼り付け）で、その見た目は使わず、枠と地はここで描く（打つ欄はどこでも同じ形）。
+/// 選ぶ面の中の打つ欄（.vf-embed input・.df-num: 枠 --line・白・角 6。書き換える所の琥珀の欄と分ける）。
+pub fn plain_field(state: &Entity<InputState>, h: f32, size: f32) -> Div {
+    text_field(state, h, size).border_color(hex(pal::LINE)).bg(hex(pal::SURFACE)).rounded(u(6.))
+}
+
 pub fn text_field(state: &Entity<InputState>, h: f32, size: f32) -> Div {
     div()
         .flex()
@@ -433,4 +443,46 @@ pub fn ghost_btn(label: impl Into<SharedString>) -> Div {
 
 pub fn link_btn(label: impl Into<SharedString>) -> Div {
     div().flex_none().text_size(u(12.5)).text_color(hex(pal::H_INPUT)).underline().child(label.into())
+}
+
+/// 選ぶ欄（.df-sel: 高さ 30・枠・白・角丸 7・字 13・右に ▾）。開いているとき（open）は枠を藍緑にし、選びの並びは呼ぶ側が欄のすぐ下に出す
+/// （今の画面の select の一覧の代わり。面の中で伸びる形にして、面の外へはみ出さない）。
+pub fn select_box(label: impl Into<SharedString>, open: bool) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(u(6.))
+        .h(u(30.))
+        .px(u(8.))
+        .min_w_0()
+        .rounded(u(7.))
+        .border_1()
+        .border_color(hex(if open { pal::H_XFER } else { pal::LINE }))
+        .bg(hex(pal::SURFACE))
+        .text_size(u(13.))
+        .text_color(hex(pal::INK))
+        .hover(|s| s.border_color(hex(0xb6c6d2)))
+        .child(line(label.into()).flex_1())
+        .child(div().flex_none().text_size(u(10.)).text_color(hex(pal::MUTED)).child(if open { "▴" } else { "▾" }))
+}
+
+/// 選びの並びの箱（枠・角丸 7・影・中を送る）。
+pub fn select_list() -> Div {
+    div().flex().flex_col().py(u(4.)).rounded(u(7.)).border_1().border_color(hex(pal::LINE)).bg(hex(pal::SURFACE)).shadow(shadow_sm())
+}
+
+/// 選びの 1 行（いま選んでいる物は藍緑の地と ✓）。
+pub fn select_opt(label: impl Into<SharedString>, on: bool) -> Div {
+    let d = div().flex().items_center().gap(u(6.)).min_h(u(26.)).px(u(10.)).text_size(u(13.)).hover(|s| s.bg(hex(pal::LL_PALE)));
+    let d = if on {
+        d.bg(hex(pal::LL_PALE)).text_color(hex(pal::LL_TEAL_DARK)).font_weight(FontWeight::BOLD)
+    } else {
+        d.text_color(hex(pal::INK))
+    };
+    d.child(div().flex_none().w(u(12.)).child(if on { "✓" } else { "" })).child(line(label.into()).flex_1())
+}
+
+/// 選びの段の見出し（optgroup）。
+pub fn select_group(label: impl Into<SharedString>) -> Div {
+    div().px(u(10.)).pt(u(6.)).pb(u(2.)).text_size(u(11.5)).font_weight(FontWeight::BOLD).text_color(hex(pal::MUTED)).child(label.into())
 }

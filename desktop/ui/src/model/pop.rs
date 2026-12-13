@@ -31,6 +31,8 @@ pub enum Kind {
     Cfg,
     /// 「セットとして保存…」（名前・置き場・★）
     SetSave,
+    /// パネルを絞る（設備・期間・値と条件。開いているパネルは DashIn.filter）
+    Filter,
 }
 
 /// 帯の出す物（今の画面の PART_KEYS）と、面の言葉（名前・中身）。
@@ -360,6 +362,7 @@ pub enum Pop {
     Date(CalPop),
     Cfg(CfgPop),
     SetSave(super::boards::SetSave),
+    Filter(Box<super::dfilter::DfPop>),
 }
 
 /// 日付で決めた期間の短い字（帯の札と同じ）。

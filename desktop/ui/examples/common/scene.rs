@@ -154,13 +154,52 @@ fn draw(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle) {
     .expect("描けません");
 }
 
+/// 押せる物を見せて、真ん中の置き場を返す。送る箱（overflow）の中で切れていれば、箱の真ん中でホイールを回して
+/// 押せる物を箱の中へ送る（人と同じ手。上限 20 回）。描かれていない・送っても見えない物は失敗。
+fn shown(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, id: &str) -> Result<gpui::Point<gpui::Pixels>, String> {
+    use gpui::{px, InputEvent, Modifiers, ScrollDelta, ScrollEvent};
+    for _ in 0..20 {
+        let (b, clip) = cx
+            .update(|cx| {
+                let p = cx.global::<ls_ui::probe::Probes>();
+                Some((*p.0.get(id)?, *p.1.get(id)?))
+            })
+            .ok_or_else(|| format!("押す所「{id}」が描かれていません"))?;
+        let c = b.center();
+        // 真ん中が切り抜きの内で、上下の端も 2px より多く入っていれば押せる
+        let inside = clip.contains(&c) && b.top() >= clip.top() - px(2.) && b.bottom() <= clip.bottom() + px(2.);
+        if inside {
+            return Ok(c);
+        }
+        let dy = clip.center().y - c.y;
+        cx.update_window(win, |_, window, cx| {
+            let ev = ScrollEvent {
+                position: clip.center(),
+                delta: ScrollDelta::Pixels(gpui::point(px(0.), dy)),
+                modifiers: Modifiers::default(),
+                ..Default::default()
+            };
+            window.dispatch_event(ev.to_platform_input(), cx);
+        })
+        .map_err(|e| format!("送れません: {e}"))?;
+        cx.run_until_parked();
+        draw(cx, win);
+    }
+    Err(format!("押す所「{id}」を送っても見えません"))
+}
+
 /// 名前（今の画面の data-* の印と同じ字）の押せる物の真ん中へ、本物の押下（左ボタンの下げ・上げ）を送り、読み込みが済むまで待つ。
 /// → 失敗の言葉（描かれていない・読み込みの失敗）。押す前に描くので、いま出ていない物（前の描画の残り）は押さない。
 /// 「right:名前」は右ボタン（右クリックのメニュー）、「key:escape」はキーを 1 つ押す（開いている面・メニューを閉じる）、
-/// 「type:名前=字」は打つ欄を押して中身を全部選び、消してから 1 字ずつ打つ（今の画面の fill と同じく中身を入れ替える。字が空なら消すだけ）
+/// 「type:名前=字」は打つ欄を押して中身を全部選び、消してから 1 字ずつ打つ（今の画面の fill と同じく中身を入れ替える。字が空なら消すだけ。
+/// 名前と字は最後の「=」で分ける: type:vf-val=0=ab）、「pick:名前|値」は選ぶ欄を押して開き、選び（opt:名前|値）を押す（今の画面の selectOption）
 pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str) -> Result<(), String> {
     use gpui::{InputEvent, KeyDownEvent, Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent};
-    if let Some((id, text)) = step.strip_prefix("type:").and_then(|t| t.split_once('=')) {
+    if let Some((id, value)) = step.strip_prefix("pick:").and_then(|t| t.split_once('|')) {
+        click(cx, win, id)?;
+        return click(cx, win, &format!("opt:{id}|{value}"));
+    }
+    if let Some((id, text)) = step.strip_prefix("type:").and_then(|t| t.rsplit_once('=')) {
         click(cx, win, id)?;
         let key = |key: &str, ch: Option<String>, control: bool| Keystroke {
             modifiers: Modifiers { control, ..Modifiers::default() },
@@ -191,10 +230,7 @@ pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str
             Some(id) => (MouseButton::Right, id),
             None => (MouseButton::Left, step),
         };
-        let at = cx
-            .update(|cx| cx.global::<ls_ui::probe::Probes>().0.get(id).copied())
-            .ok_or_else(|| format!("押す所「{id}」が描かれていません"))?
-            .center();
+        let at = shown(cx, win, id)?;
         cx.update_window(win, |_, window, cx| {
             let down = MouseDownEvent { button, position: at, modifiers: Modifiers::default(), click_count: 1, first_mouse: false };
             window.dispatch_event(down.to_platform_input(), cx);

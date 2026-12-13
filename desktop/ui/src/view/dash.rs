@@ -6,7 +6,9 @@
 //! 段 G2 で絞りの段の札（期間・月送り・設備グループ・すべて・× 外す）を移した（覚えは tpa.dash.v1。memo が控えへ送る）。
 //! まだ移していない物（組む所・明細・面）を押すと、道具の段の知らせにそう言う（何も起きない形にしない）。
 
-use super::{panel, pop as vpop};
+use super::{dfilter as vdf, panel, pop as vpop};
+
+mod filter;
 use crate::api::{api, q, Res};
 use crate::model::dash::equip_groups;
 use crate::model::pop::{self as mpop, Kind};
@@ -48,6 +50,8 @@ pub struct Dashboard {
     grid: Option<(grid::Rect, u32)>,
     /// 面の中の打つ欄（暦の「から・まで」・セットの名前）
     fields: Fields,
+    /// パネルを絞る面の変更を効かせるのを待つ仕事（続けて変えたら最後の 1 回だけ効かせる。dash/filter.rs の df_emit）
+    df_wait: Option<Task<()>>,
 }
 
 /// 面の中の打つ欄（共通の部品 widgets::text_field で描く。値は InputState が持ち、打つたびに on_field が受ける）。
@@ -55,6 +59,10 @@ pub struct Fields {
     pub from: Entity<InputState>,
     pub to: Entity<InputState>,
     pub name: Entity<InputState>,
+    /// パネルを絞る面: 値を検索・条件の値（2 つまで）・期間の数
+    pub search: Entity<InputState>,
+    pub cv: [Entity<InputState>; 2],
+    pub pn: Entity<InputState>,
     _subs: Vec<Subscription>,
 }
 
@@ -64,6 +72,9 @@ enum Field {
     From,
     To,
     Name,
+    Search,
+    Cv(usize),
+    Pn,
 }
 
 /// 面の中で押した物（今の画面の onPopClick・onPopChange の data-ds-*）。
@@ -86,6 +97,8 @@ pub enum PopAct {
     Part(String, bool),
     /// 列の値で絞るパネルを足す（data-ds-addpanel。組む所は段 G2c）
     AddPanel,
+    /// パネルを絞る面の中で押した物
+    Df(vdf::DfAct),
     /// セットとして保存の面: 置き場（data-db-setscope）・★（#dbSetStd）・保存（data-db-dosetsave）
     SaveScope(String),
     SaveStd(bool),
@@ -148,6 +161,7 @@ impl Dashboard {
             pop_at: None,
             focus: cx.focus_handle(),
             grid: None,
+            df_wait: None,
         }
     }
 
@@ -158,8 +172,12 @@ impl Dashboard {
             // セットの名前は 40 字まで（今の画面の maxlength="40"）
             let st = cx.new(|cx| match f {
                 Field::Name => InputState::new(window, cx).validate(|t, _| t.chars().count() <= 40),
-                // 空のときの案内（今の画面の type=date の「年/月/日」）
-                _ => InputState::new(window, cx).placeholder("年/月/日"),
+                // 空のときの案内（今の画面の type=date の「年/月/日」・値を検索の placeholder）
+                Field::From | Field::To => InputState::new(window, cx).placeholder("年/月/日"),
+                Field::Search => InputState::new(window, cx).placeholder("値を検索（* ? も）"),
+                // 期間の数は数字だけ（今の画面の type=number）
+                Field::Pn => InputState::new(window, cx).validate(|t, _| t.chars().all(|c| c.is_ascii_digit())),
+                Field::Cv(_) => InputState::new(window, cx),
             });
             subs.push(cx.subscribe_in(&st, window, move |me, _, ev: &InputEvent, window, cx| match ev {
                 InputEvent::Change => me.on_field(f, false, window, cx),
@@ -171,13 +189,17 @@ impl Dashboard {
         let from = make(Field::From, window, cx);
         let to = make(Field::To, window, cx);
         let name = make(Field::Name, window, cx);
-        Fields { from, to, name, _subs: subs }
+        let search = make(Field::Search, window, cx);
+        let cv = [make(Field::Cv(0), window, cx), make(Field::Cv(1), window, cx)];
+        let pn = make(Field::Pn, window, cx);
+        Fields { from, to, name, search, cv, pn, _subs: subs }
     }
 
     /// 打つ欄が変わった（enter は Enter を押した）。暦は 2026-10-01 か 2026/10/01 の形で、打っている間は月と日が 2 桁そろった時に、
     /// Enter では 1 桁でも効かせる（今の画面の type=date の onchange: から は覚えるだけ・まで は から とそろえば期間にする）。
     fn on_field(&mut self, f: Field, enter: bool, window: &mut Window, cx: &mut Context<Self>) {
         match f {
+            Field::Search | Field::Cv(_) | Field::Pn => self.df_field(f, window, cx),
             Field::Name => {
                 self.input.save.name = self.fields.name.read(cx).value().to_string();
                 if enter {
@@ -211,9 +233,10 @@ impl Dashboard {
         Self::set_field(&to, &c.to.replace('-', "/"), window, cx);
     }
 
-    /// 打つ欄の今の字（から・まで・セットの名前。突き合わせが読む）。
-    pub fn typed(&self, cx: &gpui::App) -> [String; 3] {
-        [&self.fields.from, &self.fields.to, &self.fields.name].map(|f| f.read(cx).value().to_string())
+    /// 打つ欄の今の字（から・まで・セットの名前・値を検索・条件の値 2 つ・期間の数。突き合わせが読む）。
+    pub fn typed(&self, cx: &gpui::App) -> [String; 7] {
+        let f = &self.fields;
+        [&f.from, &f.to, &f.name, &f.search, &f.cv[0], &f.cv[1], &f.pn].map(|f| f.read(cx).value().to_string())
     }
 
     /// 打つ欄に値を入れる（打った知らせは出さない）。
@@ -358,6 +381,7 @@ impl Dashboard {
                 cx.notify();
             }
             PopAct::SaveSet => self.save_set(cx),
+            PopAct::Df(a) => self.df_act(a, window, cx),
             PopAct::AddPanel => {
                 self.close_pop(cx);
                 self.say("列の値で絞るパネルを足す所（組む所）は、後の段（G2c）で移します", cx);
@@ -366,6 +390,8 @@ impl Dashboard {
     }
 
     fn close_pop(&mut self, cx: &mut Context<Self>) {
+        // 閉じる前の最後の変更も効かせる（今の画面の close: 待っている emit をすぐ流す）
+        self.df_flush_now(cx);
         self.input.pop = None;
         self.pop_at = None;
         self.input.confirm.clear();
@@ -826,7 +852,7 @@ impl Dashboard {
                 mine.remove(&id);
                 self.remember(slice::put(&memo, "quick", &did, Some(Value::Object(mine))), cx);
             }
-            M::Filter(_) => self.say("パネルを絞る面は、次の段（G2a-4）で移します", cx),
+            M::Filter(id) => self.open_filter(&id, _window, cx),
             M::CopyTable(id) => self.copy_table(&id, cx),
             M::Flat(_) => self.say("積み上げを一時的に合計にする所は、明細と一緒に後の段（G2b）で移します", cx),
             M::CopyImage(_) | M::SaveImage(_) | M::ShotScreen => self.say("画像に写す所は、後の段で移します", cx),
@@ -1244,7 +1270,17 @@ impl Render for Dashboard {
             let mut p = p.clone();
             p.rect.y -= HEADER_H;
             let id = p.id.clone();
-            let mut el = panel::render(&p, radius, window).on_mouse_down(
+            let mut hook = |d: gpui::Div, hit: panel::Hit, name: &str| -> AnyElement {
+                let pid = p.id.clone();
+                d.id(SharedString::from(name.to_string()))
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |me, _: &gpui::ClickEvent, w, cx| match &hit {
+                        panel::Hit::Filter => me.open_filter(&pid, w, cx),
+                        panel::Hit::QDrop(k) => me.qdrop(&pid, k, cx),
+                    }))
+                    .into_any_element()
+            };
+            let mut el = panel::render(&p, radius, window, &mut hook).on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |me, e: &gpui::MouseDownEvent, w, cx| {
                     cx.stop_propagation();
@@ -1343,7 +1379,7 @@ impl Render for Dashboard {
         if let Some(p) = &vm.pop {
             let at = self.pop_at.unwrap_or(Bounds { origin: point(px(ww / 2. - 150.), px(HEADER_H + 60.)), size: Default::default() });
             // 面の札の上の押下は、札の側（開く／閉じる）に任せる（今の画面の dismissable の keep）
-            let body = vpop::render(p, ww, &self.fields, cx)
+            let body = vpop::render(p, ww, wh, &self.fields, cx)
                 .id("db-pop")
                 .occlude()
                 .track_focus(&self.focus)
@@ -1353,7 +1389,12 @@ impl Render for Dashboard {
                     }
                 }))
                 .on_mouse_down_out(cx.listener(move |me, e: &gpui::MouseDownEvent, w, cx| {
-                    if !at.contains(&e.position) {
+                    // パネルを絞る面は、ほかのパネルの「絞る」の押下でも閉じない（その札が閉じる。今の画面の keep の [data-db-filter]）
+                    let on_filter = me.input.pop == Some(Kind::Filter)
+                        && cx
+                            .try_global::<crate::probe::Probes>()
+                            .is_some_and(|p| p.0.iter().any(|(k, b)| k.starts_with("db-filter=") && b.contains(&e.position)));
+                    if !at.contains(&e.position) && !on_filter {
                         me.pop_act(PopAct::Close, w, cx);
                     }
                 }));
