@@ -112,6 +112,8 @@ pub struct Kpi {
     pub row: bool,
     /// 字の大きさの見積もり（描く側が、入るまで 1px ずつ縮める）
     pub size: f32,
+    /// 明細を開ける（数がある。今の画面の DR(0)）
+    pub dr: bool,
 }
 
 pub fn kpi(panel: &Value, d: &Value, meta: String, w: f32, h: f32) -> Kpi {
@@ -140,7 +142,7 @@ pub fn kpi(panel: &Value, d: &Value, meta: String, w: f32, h: f32) -> Kpi {
     };
     let by_len = wide / (js_len(&text) as f32 * 0.62 + js_len(&unit) as f32 * 0.36 + 0.2).max(2.);
     let size = (88f32 * z).min(room * rate * z).min(by_len).max(14.).round();
-    Kpi { text, unit, meta, emph: dash::is_emph(panel), row, size }
+    Kpi { text, unit, meta, emph: dash::is_emph(panel), row, size, dr: main.is_some() }
 }
 
 // ---- 設備ごとに並べる（esplit の facets。今の画面の dashboard-panels.js の facets） ----
@@ -229,6 +231,9 @@ pub struct BarRow {
     pub v: f64,
     pub text: String,
     pub color: u32,
+    /// 行の鍵の並び（明細の印 {r: key, c: [], m: 0}）と、棒の題（「保留: 216」。右クリックの明細の名前）
+    pub key: Vec<String>,
+    pub title: String,
 }
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
@@ -304,7 +309,8 @@ pub fn bars(panel: &Value, d: &Value, h: f32) -> Bars {
         .map(|(k, v)| {
             let name = name_of(k);
             let color = colors.iter().find(|(n, _)| *n == name).map(|c| c.1).unwrap_or(base);
-            BarRow { name, v: *v, text: fmt::short(*v), color }
+            let title = format!("{name}: {}", fmt::num(*v));
+            BarRow { name, v: *v, text: fmt::short(*v), color, key: k.split('\u{1f}').map(str::to_string).collect(), title }
         })
         .collect();
     let max = nice_max(rows.iter().map(|r| r.v).fold(0., f64::max));
@@ -352,6 +358,9 @@ pub struct Day {
     pub v: f64,
     /// 棒の上の値の札（間引いた・0 の日は空）
     pub label: String,
+    /// 日の鍵（明細の印 {r: [key], c: [], m: 0}）と、棒の題（「2026/09/21(月): ロット数 25」）
+    pub key: String,
+    pub title: String,
 }
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
@@ -381,6 +390,21 @@ impl TrendLayout {
     /// i 本目の棒の真ん中
     pub fn x(&self, i: usize, n: usize) -> f32 {
         self.pl + self.iw * (i as f32 + 0.5) / n.max(1) as f32
+    }
+}
+
+/// 日の札（今の画面の lab: 段の札があればそれ・日付は「2026/09/21(月)」）。
+fn day_label(d: &Value, k: &str, date: bool) -> String {
+    use chrono::{Datelike, NaiveDate};
+    if let Some(l) = d["labels"][0][k].as_str() {
+        return l.to_string();
+    }
+    match NaiveDate::parse_from_str(k, "%Y-%m-%d") {
+        Ok(t) if date => {
+            let w = ["日", "月", "火", "水", "木", "金", "土"][t.weekday().num_days_from_sunday() as usize];
+            format!("{}({w})", t.format("%Y/%m/%d"))
+        }
+        _ => k.to_string(),
     }
 }
 
@@ -471,7 +495,8 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32) -> Trend {
                     lab = t;
                 }
             }
-            Day { tick, v: *v, label: lab }
+            let title = format!("{}: {} {}", day_label(d, k, date_axis), s(&d["measures"][0], "name"), fmt::num(*v));
+            Day { tick, v: *v, label: lab, key: k.clone(), title }
         })
         .collect();
     Trend { days, max, ticks, color, layout, empty: false }

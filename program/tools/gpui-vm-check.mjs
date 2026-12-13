@@ -36,6 +36,9 @@ const EXE = process.env.TPA_VM_DUMP || path.join(DESKTOP, "target", "debug", "ex
 const BAKED = path.join(PROGRAM, "tests", "fixtures", "gpui_vm_dash.json");
 const ACTS_FILE = path.join(PROGRAM, "tests", "fixtures", "gpui_dash_acts.json");
 const ACTS = JSON.parse(fs.readFileSync(ACTS_FILE, "utf8"));
+// Web だけ別の手順で押す筋書きは、理由（why）が要る（今の画面の不具合を黙って避けない）
+const noWhy = ACTS.acts.filter((a) => a.web && !a.why).map((a) => a.name);
+if (noWhy.length) { console.log(`NG  web の手順に理由（why）がありません: ${noWhy.join("・")}`); process.exit(1); }
 const arg = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : null; };
 const ONLY = arg("--only"), WEB_SHOTS = arg("--web-shots") && path.resolve(arg("--web-shots"));
 // 筋書きの番号（1 から。--only で絞っても元の番号）
@@ -57,6 +60,16 @@ const webSel = (name) => {
   // パネルの「絞る」と絞り込みの札の ×（GPUI は db-filter=<パネル>・db-qdrop=<パネル>:<鍵>）
   if (name.startsWith("db-filter=")) return `#dashGrid .db-p[data-id=${JSON.stringify(name.slice(10))}] [data-db-filter]`;
   if (name.startsWith("db-qdrop=")) { const [pid, ...k] = name.slice(9).split(":"); return `#dashGrid .db-p[data-id=${JSON.stringify(pid)}] [data-db-qdrop=${JSON.stringify(k.join(":"))}]`; }
+  // 数の印（段 G2b。GPUI は dr=<パネル>|<印の字>）
+  if (name.startsWith("dr=")) { const at = name.indexOf("|"); return `#dashGrid .db-p[data-id=${JSON.stringify(name.slice(3, at))}] [data-dr=${JSON.stringify(name.slice(at + 1))}]`; }
+  // 明細の窓（段 G2b）: 列の ＋ と勧めの札（どちらも data-dd-add）・列の行（ダブルクリック）・節の ▸ と「この中で分析」（節の印の中）。ほかは data-dd-* の印
+  const dd = /^dd-(add|sb|f|tog|go)=(.*)$/.exec(name);
+  if (dd) {
+    const v = JSON.stringify(dd[2]);
+    return { add: `#dashDrill .dd2-fadd[data-dd-add=${v}]`, sb: `#dashDrill .dd2-sb[data-dd-add=${v}]`, f: `#dashDrill .dd2-f[data-dnd-col=${v}]`,
+      tog: `#dashDrill [data-dd-node=${v}] [data-dd-tog]`, go: `#dashDrill [data-dd-node=${v}] [data-dd-go]` }[dd[1]];
+  }
+  if (name.startsWith("dd-")) return `#dashDrill ${stepSel(name)}`;
   return null;
 };
 const stepSel = (s) => { const i = s.indexOf("="); return i < 0 ? `[data-${s}]` : `[data-${s.slice(0, i)}=${JSON.stringify(s.slice(i + 1))}]`; };
@@ -65,7 +78,9 @@ const stepSel = (s) => { const i = s.indexOf("="); return i < 0 ? `[data-${s}]` 
     パネルが 0 枚になるので、ここでは「引き直した時刻〈hh:mm の数。refresh が組みを描いて問い合わせを始めた後に書く〉か、1 つも無いときの知らせ〈.db-none。このときは引き直さない〉が出て、
     待っているパネルが無い」を待つ） */
 const settled = (page) => page.waitForFunction(() => (!!document.querySelector("#dashBar .db-when")?.textContent.trim() || !!document.querySelector("#dashGrid .db-none"))
-  && [...document.querySelectorAll("#dashGrid .db-p")].every((p) => !p.dataset.wait), null, { timeout: 30000 });
+  && [...document.querySelectorAll("#dashGrid .db-p")].every((p) => !p.dataset.wait)
+  // 明細の窓（段 G2b）: 元の行を読んでいる間（.dd-msg・.dd-wait の「読んでいます」）は待つ
+  && ![...document.querySelectorAll("#dashDrill .dd-msg, #dashDrill .dd-wait")].some((x) => /読んでいます/.test(x.textContent)), null, { timeout: 30000 });
 
 /** パネルを絞る面が開いていれば、変更が効くまで待つ（今の画面は値で絞る部品が 120ms〈打つ字は 350ms〉、面がさらに 200ms 待ってから
     パネルを引き直す。GPUI は面の字をその場で描き直し、引き直しは 300ms 後。どちらも効き終えた形で比べる） */
@@ -164,8 +179,52 @@ function textOf(vm) {
   const tabs = sb ? sb.tabs.map((t) => `${t.name}${t.on ? "*" : ""}${t.out ? "~" : ""}`) : [];
   // ダッシュボードが 1 つも無いときのグリッドの真ん中の知らせ（見出し|次にすること）と、「編集」を出すか
   const none = d.none ? `${d.none[0]}|${d.none[1]}` : "";
-  return { head, bar: { picker, tabs, when: d.when, off: d.slicer_off ? "スライサー OFF" : "", edit: !d.none }, none, slicer, pop, menu,
-    panels: d.panels.map((p) => ({ title: p.title, badge: p.badge, sub: p.sub, warn: warn(p.warn), foot: p.foot, filt: p.filt, quick: p.quick.map((x) => x[1]), body: body(p.body) })) };
+  // 数の印（段 G2b。今の画面の data-dr の字）: 数字（設備ごとに並べた数字も 1 つずつ）・横棒の棒・推移の日の棒・表のまとまりの計とセル（並べた字）
+  const drs = (b) => {
+    if (typeof b === "string") return [];
+    const [kind, v] = Object.entries(b)[0];
+    const k = (r) => JSON.stringify({ r, c: [], m: 0 });
+    if (kind === "Kpi") return v.dr ? [k([])] : [];
+    if (kind === "Facets") return v.items.flatMap((x) => (x.kpi.dr ? [k([])] : []));
+    if (kind === "Bars") return v[0].empty ? [] : v[0].rows.map((r) => k(r.key));
+    if (kind === "Trend") return v.empty ? [] : v.days.filter((x) => x.key).map((x) => k([x.key]));
+    if (kind === "Board") return [...v[0].heads.map((h) => h.dr).filter(Boolean), ...v[0].rows.flatMap((r) => r.dr.flat().filter(Boolean))];
+    return [];
+  };
+  return { head, bar: { picker, tabs, when: d.when, off: d.slicer_off ? "スライサー OFF" : "", edit: !d.none }, none, slicer, pop, menu, drill: drillOf(d.drill, d.drill_rows),
+    panels: d.panels.map((p) => ({ title: p.title, badge: p.badge, sub: p.sub, warn: warn(p.warn), foot: p.foot, filt: p.filt, quick: p.quick.map((x) => x[1]), body: body(p.body), drs: drs(p.body).sort() })) };
+}
+
+/** 明細の窓（段 G2b）の見せる値 → 字の形（webDrill と同じ形）。行の表の端の札（列の幅で決まる）・読んでいる印は比べない */
+function drillOf(v, rows) {
+  if (!v) return null;
+  const st = v.setup;
+  const tree = (() => {
+    const t = v.tree;
+    if (t === "Wait") return "wait";
+    const [k, x] = Object.entries(t)[0];
+    if (k === "Err") return `err:${x}`;
+    if (k === "No") return `no:${x}`;
+    if (k === "Empty") return `${x.total} 行|${x.lots || ""}`;
+    return { head: [x.head, x.thv, x.thn ? "行" : null, x.lots_head].filter((y) => y != null).join("|"),
+      nodes: x.nodes.map((n) => `${n.lv}:${n.has ? (n.open ? "▾" : "▸") : ""}${n.text}|${n.v}|${[n.n, n.lots].filter((y) => y != null).join("|")}${n.sel ? "*" : ""}${n.other ? "~" : ""}`),
+      foot: `計 ${x.foot}|${x.foot_right}` };
+  })();
+  const rv = (() => {
+    const r = v.rows;
+    if (r === "Wait") return "wait";
+    const [k, x] = Object.entries(r)[0];
+    if (k === "Err") return `err:${x}`;
+    if (k === "No") return `no:${x.title}|${x.msg}`;
+    return { title: x.title, big: `${x.big}行`, check: x.check ? `${x.check.text}${x.check.bad ? "!" : ""}` : "", unsel: x.unsel, notes: x.notes,
+      conds: x.conds.map((c) => `${c.what}|${c.value}|${["cell", "path"].includes(c.from) ? c.from : ""}`),
+      cols: x.cols.map((c) => `${c.used ? "•" : ""}${c.name}${c.sort === true ? " ▼" : c.sort === false ? " ▲" : ""}`), rows: rows.map((r) => r.join("|")),
+      sum: `計 ${x.sum}|${x.sum_right}`, list: x.list_ok };
+  })();
+  return { src: v.src, crumbs: v.crumbs.map((c) => `${c.small}|${c.value}|${c.n}${c.on ? "*" : ""}`),
+    fields: v.fields.map((f) => `${f.name}|${f.info}${f.on ? "*" : ""}`), fcount: `${v.fields.length} 列`, hidden: v.hidden ? `値の無い ${v.hidden} 列は出していません` : "",
+    chips: st.chips.map((c, i) => `${i + 1}${c.name}${c.part != null ? `|${c.part}` : ""}`), sug: st.sug.length ? `${st.sug_head}:${st.sug.map((x) => `＋ ${x[1]}`).join(",")}` : "",
+    agg: st.agg, aggOff: st.agg_off, vcol: st.vcol || "", all: st.all, tree, rows: rv };
 }
 
 /** 頁の中: Web の DOM → 字の形（textOf と同じ形） */
@@ -262,9 +321,36 @@ function webText() {
   const panels = $$("#dashGrid .db-p").map((p) => {
     const sub = $(".db-psub", p), foot = $(".db-pf", p);
     return { title: tx($(".db-ph h3", p)), badge: tx($(".db-ph .db-sbadge", p)), sub: shown(sub) ? tx(sub) : "", warn: tx($(".db-ph .db-warnb", p)), foot: shown(foot) ? tx(foot) : "",
-      filt: tx($(".db-ph [data-db-filter]", p)), quick: $$(".db-pq .db-qchip", p).map(own), body: body(p) };
+      filt: tx($(".db-ph [data-db-filter]", p)), quick: $$(".db-pq .db-qchip", p).map(own), body: body(p), drs: $$("[data-dr]", p).map((x) => x.dataset.dr).sort() };
   });
-  return { head, bar, none, slicer, pop, menu, panels };
+  // 明細の窓（段 G2b）
+  const dd = $("#dashDrill");
+  const drill = dd && $(".dd2-box", dd) ? (() => {
+    const msgOf = (box) => { const m = $(".dd-msg", box); return m ? (m.classList.contains("is-err") ? `err:${tx(m)}` : m.classList.contains("is-no") ? `no:${tx(m)}` : "wait") : null; };
+    const te = $(".dd2-tree", dd);
+    const tree = msgOf(te) ?? ($(".dd2-empty", te) ? `${tx($(".dd2-empty b", te))}|${tx($(".dd2-empty span", te))}` : (() => {
+      const tf = $(".dd2-tf", te), sp = $("span", tf);
+      return { head: $$(".dd2-th > span", te).map(tx).filter((t) => t !== "").join("|"),
+        nodes: $$(".dd2-node", te).map((n) => `${+n.getAttribute("aria-level") - 1}:${tx($(".dd2-car", n))}${tx($(".dd2-kt", n))}|${tx($(".dd2-nv", n))}|${$$(".dd2-nn", n).map(tx).join("|")}${n.classList.contains("is-sel") ? "*" : ""}${n.classList.contains("is-other") ? "~" : ""}`),
+        foot: `${tx(tf).slice(0, tx(tf).length - tx(sp).length)}|${tx(sp)}` };
+    })());
+    const ri = $(".dd2-rows .dd-in", dd);
+    const rows = $(".dd-msg.is-no", ri) ? `no:${tx($(".dd-ttl h2", ri))}|${tx($(".dd-msg", ri))}` : msgOf(ri) ?? (() => {
+      const sum = $(".dd-sum", ri), ss = $("span", sum), big = $(".dd-big", ri), ok = $(".dd-ok", ri);
+      return { title: tx($(".dd-ttl h2", ri)), big: tx(big), check: ok ? `${tx(ok)}${ok.classList.contains("is-bad") ? "!" : ""}` : "", unsel: !!$("[data-dd-unsel]", ri), notes: $$(".dd-note", ri).map(tx),
+        conds: $$(".dd-c", ri).map((c) => `${tx($("i", c))}|${tx(c).slice(tx($("i", c)).length)}|${c.classList.contains("is-cell") ? "cell" : c.classList.contains("is-path") ? "path" : ""}`),
+        cols: $$(".dd-t thead th", ri).slice(1).map((th) => `${th.classList.contains("is-used") ? "•" : ""}${tx(th)}`),
+        rows: $$(".dd-t tbody tr:not(.dd-pad)", ri).slice(0, 20).map((tr) => $$("td", tr).slice(1).map(tx).join("|")),
+        sum: `${tx(sum).slice(0, tx(sum).length - tx(ss).length)}|${tx(ss)}`, list: !$("[data-dd-list]", ri).disabled };
+    })();
+    const fs = $$(".dd2-f", dd), agg = $("[data-dd-agg]", dd), sug = $(".dd2-sug", dd);
+    return { src: tx($(".dd-srcname", dd)), crumbs: $$(".dd2-cr", dd).map((c) => `${tx($("small", c))}|${tx($("b", c))}|${tx($("i", c))}${c.classList.contains("is-on") ? "*" : ""}`),
+      fields: fs.map((f) => `${tx($("b", f))}|${tx($(".dd2-k", f))}${f.classList.contains("is-on") ? "*" : ""}`), fcount: tx($(".dd2-fh small", dd)), hidden: tx($(".dd2-fn", dd)),
+      chips: $$('.dd2-slot[data-role="rows"] .pv-chip', dd).map((c) => `${tx($(".dd2-lv", c))}${tx($("b", c))}${$("select", c) ? `|${$("select", c).selectedOptions[0].textContent}` : ""}`),
+      sug: sug ? `${tx($("small", sug))}:${$$(".dd2-sb", sug).map(tx).join(",")}` : "",
+      agg: agg.selectedOptions[0].textContent, aggOff: $$("option:disabled", agg).map((o) => o.value), vcol: $("[data-dd-vcol]", dd)?.value || "", all: !!$("[data-dd-openall]", dd), tree, rows };
+  })() : null;
+  return { head, bar, none, slicer, pop, menu, drill, panels };
 }
 
 /** 字の形を正規化（空白・時刻）。Web の「…」で切った字は、GPUI の字の頭と合えば同じに */
@@ -312,7 +398,8 @@ try {
     for (const a of ACTS.acts) {
       const page = await h.newPage("light", parseView(s), { screen: "dash", ready: settled });
       let missing = "";
-      for (const st of a.steps) {
+      // web: 今の画面の不具合で同じ手では意図の着地点へ行けない筋書きは、Web だけ別の手順で押す（筋書きの why）
+      for (const st of a.web || a.steps) {
         // key:名前 はキーを 1 つ（Esc）。right:panel=<id> はパネルの題を右クリック。menu=<字> は右クリックのメニューの項目
         // pick:名前|値 は選ぶ欄の値を選ぶ（GPUI は欄を押して開き、選び opt:名前|値 を押す）
         if (st.startsWith("pick:")) {
@@ -341,7 +428,10 @@ try {
           await settled(page);
           continue;
         }
-        const right = st.startsWith("right:"), name = right ? st.slice(6) : st;
+        // dbl:名前 はダブルクリック（段 G2b。数の印・明細の列の行・節）
+        // hover:名前 は指を置くだけ（押さない。ホバーの形を撮って見る筋書き）
+        const right = st.startsWith("right:"), dbl = st.startsWith("dbl:"), hov = st.startsWith("hover:");
+        const name = right ? st.slice(6) : dbl ? st.slice(4) : hov ? st.slice(6) : st;
         let el;
         if (webSel(name)) el = page.locator(webSel(name)).first();
         else if (name.startsWith("panel=")) el = page.locator(`#dashGrid .db-p[data-id=${JSON.stringify(name.slice(6))}] .db-ph h3`).first();
@@ -354,7 +444,7 @@ try {
           el = (await inPop.count()) ? inPop : page.locator(`#dashScreen ${stepSel(name)}`).locator("visible=true").first();
         }
         if (!(await el.count())) { missing = st; break; }
-        await el.click(right ? { button: "right" } : {});
+        if (hov) await el.hover(); else if (dbl) await el.dblclick(); else await el.click(right ? { button: "right" } : {});
         await sleep(150);
         await emitted(page);
         await settled(page);
@@ -364,7 +454,7 @@ try {
       const web = deep(await page.evaluate(webText));
       const g = gpuiActs[s][a.name];
       const ds = missing ? [{ at: "", web: `押す所「${missing}」がありません` }] : g ? diff(web, g) : [{ at: "", gpui: "vm_dump が書いていません" }];
-      check(`${s}: 押す操作「${a.name}」（${a.steps.join(" → ")}）の後の字が Web の画面と同じ`, ds.length === 0, ds.slice(0, 12));
+      check(`${s}: 押す操作「${a.name}」（${a.steps.join(" → ")}${a.web ? `／Web は ${a.web.join(" → ")}` : ""}）の後の字が Web の画面と同じ`, ds.length === 0, ds.slice(0, 12));
       await page.context().close();
     }
   }

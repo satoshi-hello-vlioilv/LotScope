@@ -1,13 +1,18 @@
 //! 合わせた表（dashboard.css の .db-table・.db-boardhead）。字の大きさ・行の余白（model::board::Fit）と、
 //! 列の幅・狭い形（model::board::Widths。普段は設備 110・直 68・計 90・棒の欄は残り全部）は見せる値で決まっていて、ここは描くだけ。
 
+use super::panel::Nums;
 use crate::model::board::{chunks, Board, Cell, Fit, Part, Row, Widths};
+use crate::probe::Row as Probe;
 use crate::theme::{dash as dc, pal, u};
 use crate::widgets::{alpha, hex, icon, line, Icon};
 use gpui::prelude::*;
 use gpui::{div, AnyElement, Div, FontWeight};
 
-pub fn render(b: &Board, f: &Fit, ws: &[Widths]) -> AnyElement {
+/// 押せる数のホバーの色（今の画面の #e0a030）。
+const DR_HOVER: u32 = 0xe0a030;
+
+pub fn render(b: &Board, f: &Fit, ws: &[Widths], nums: &mut Nums) -> AnyElement {
     let mut top = div().flex().flex_none().items_center().gap(u(10.)).min_h(u(22.)).mb(u(4.)).overflow_hidden().whitespace_nowrap();
     for (head, names) in &b.flags {
         top = top.child(
@@ -26,7 +31,7 @@ pub fn render(b: &Board, f: &Fit, ws: &[Widths]) -> AnyElement {
     top = top.child(div().flex_1()).child(line(b.meta.clone()).text_size(u(12.)).text_color(hex(pal::MUTED)));
     let mut flow = div().flex().gap(u(10.)).overflow_hidden();
     for (i, (chunk, w)) in chunks(b, f).iter().zip(ws).enumerate() {
-        let t = table(b, chunk, f, w).overflow_hidden();
+        let t = table(b, chunk, f, w, nums).overflow_hidden();
         let t = if i > 0 { t.border_l(u(2.)).border_color(hex(pal::LINE)).pl(u(10.)) } else { t };
         flow = flow.child(t.flex_1().min_w_0());
     }
@@ -56,7 +61,7 @@ fn group_edge(d: Div, gi: usize) -> Div {
     }
 }
 
-fn table(b: &Board, rows: &[&Row], f: &Fit, w: &Widths) -> Div {
+fn table(b: &Board, rows: &[&Row], f: &Fit, w: &Widths, nums: &mut Nums) -> Div {
     let fs = w.fs;
     let hf = fs * 0.92;
     let hl = hf * 1.4;
@@ -71,12 +76,19 @@ fn table(b: &Board, rows: &[&Row], f: &Fit, w: &Widths) -> Div {
     let mut head = div().flex().flex_none();
     head = head.child(head_text(cell(w, w.name).h(u(full))).child(b.row_name.clone()));
     for (gi, (g, cols)) in b.heads.iter().zip(&w.groups).enumerate() {
-        let title = div()
-            .flex()
-            .flex_col()
-            .min_w_0()
-            .child(line(g.title.clone()))
-            .child(line(g.total.clone()).font_weight(FontWeight::BOLD).text_color(hex(pal::INK)));
+        let total = line(g.total.clone()).font_weight(FontWeight::BOLD).text_color(hex(pal::INK));
+        // 計の数（押すと、そのまとまりの全部の明細）
+        let title = match &g.dr {
+            Some(k) => {
+                let total = total
+                    .flex_none()
+                    .cursor_pointer()
+                    .hover(|s| s.text_color(hex(pal::WARN_INK)).underline().text_decoration_color(hex(DR_HOVER)));
+                let (el, id) = nums.wrap(total, k.clone(), g.total.clone(), b.row_name.clone());
+                Probe::new(div().flex().flex_col().min_w_0().items_start()).child(line(g.title.clone()), None).child(el, Some(id)).done()
+            }
+            None => div().flex().flex_col().min_w_0().child(line(g.title.clone())).child(total),
+        };
         let span: f32 = cols.iter().sum();
         let mut grp = group_edge(div().flex().flex_col().flex_none(), gi);
         if g.cols.is_empty() {
@@ -97,6 +109,7 @@ fn table(b: &Board, rows: &[&Row], f: &Fit, w: &Widths) -> Div {
         let mut row = div().flex().flex_none().h(u(rh));
         row = row.child(cell(w, w.name).h_full().font_weight(FontWeight::BOLD).child(r.name.clone()));
         for (gi, ((g, part), cols)) in b.heads.iter().zip(&r.parts).zip(&w.groups).enumerate() {
+            let keys = r.dr.get(gi).map(Vec::as_slice).unwrap_or(&[]);
             let span: f32 = cols.iter().sum();
             let note = |d: Div| group_edge(d, gi).h_full().text_size(u(12.)).text_color(hex(dc::ZERO_INK));
             row = row.child(match part {
@@ -106,11 +119,27 @@ fn table(b: &Board, rows: &[&Row], f: &Fit, w: &Widths) -> Div {
                 }
                 Part::NotIn(t) => group_edge(cell(w, span), gi).h_full().text_color(hex(dc::NOTE_INK)).child(line(t.clone())),
                 Part::Cells(cells) => {
-                    let mut grp = group_edge(div().flex().flex_none().h_full(), gi);
-                    for (c, cw) in cells.iter().zip(cols) {
-                        grp = grp.child(value(c, g.color, w, *cw));
+                    let mut grp = Probe::new(group_edge(div().flex().flex_none().h_full(), gi));
+                    for (ci, (c, cw)) in cells.iter().zip(cols).enumerate() {
+                        let v = value(c, g.color, w, *cw);
+                        grp = match keys.get(ci).cloned().flatten() {
+                            Some(k) => {
+                                // 押せるセル（指の形・ホバーで橙の内の縁と淡い橙の地。今の画面の td[data-dr]:hover）
+                                let edge = gpui::BoxShadow {
+                                    color: hex(DR_HOVER),
+                                    offset: gpui::point(gpui::px(0.), gpui::px(0.)),
+                                    blur_radius: gpui::px(0.),
+                                    spread_radius: gpui::px(1.5),
+                                    inset: true,
+                                };
+                                let v = v.cursor_pointer().hover(move |s| s.bg(hex(0xfff7e6)).shadow(vec![edge.clone()]));
+                                let (el, id) = nums.wrap(v, k, c.text(), r.name.clone());
+                                grp.child(el, Some(id))
+                            }
+                            None => grp.child(v, None),
+                        };
                     }
-                    grp
+                    grp.done()
                 }
             });
         }

@@ -6,6 +6,7 @@ pub mod board;
 pub mod boards;
 pub mod dash;
 pub mod dfilter;
+pub mod drill;
 pub mod fmt;
 pub mod grid;
 pub mod menu;

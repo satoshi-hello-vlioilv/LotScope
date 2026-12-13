@@ -74,8 +74,16 @@ free_gb() { df -Pk "$ROOT" | awk 'NR==2 {print int($4 / 1024 / 1024)}'; }
 # cargo の作業フォルダを替えている（CARGO_TARGET_DIR。worktree で主の作業フォルダを共にする）ときは、そこを片付ける（版 3.116.0。前は
 # worktree の中の無いフォルダを見て、何も片付けなかった）
 T="${CARGO_TARGET_DIR:-$ROOT/desktop/target}/debug"
+# 試験の実行ファイルを消す（引数は find の条件。例: -mmin +120）。置き場は 2 つ: 前の形の deps/ と、Rust 1.100 の cargo の形
+# build/<箱>/<印>/out/<名>-<16 桁の印>（版 3.158.0。前は deps/ だけを見ていて、新しい形の古い試験の実行ファイルが 39 GB たまり、
+# 確かめの途中で空きが尽きた）。組み立ての台本（build_script_build）・例の実行ファイル（shoot など）・rlib は名の形が違うので残る
+sweep_tests() {
+  find "$T/deps" -maxdepth 1 -type f -perm -u+x ! -name "*.*" "$@" -delete 2>/dev/null
+  find "$T/build" -mindepth 4 -maxdepth 4 -type f -perm -u+x -regextype posix-extended \
+    -regex '.*/out/[^/.]+-[0-9a-f]{16}' "$@" -delete 2>/dev/null
+}
 if [ -d "$T" ]; then
-  find "$T/deps" -maxdepth 1 -type f -perm -u+x ! -name "*.*" -mmin +120 -delete 2>/dev/null
+  sweep_tests -mmin +120
   rm -rf "$T/incremental" "$T/examples"
 fi
 echo "空き: $(free_gb) GB（必要 ${KEEP} GB）" | tee "$OUT/summary.txt"
@@ -165,9 +173,9 @@ fi  # FAST
 # 5) 窓の通し（起動・更新・配布の流れを変えたとき）
 if [ $VERIFY -eq 1 ]; then
   # 窓の通しは版を何度も写して 7〜10 GB 使う。cargo の試験が済んだので、試験の実行ファイルと incremental を消して空きを作る
-  # （版 3.116.0。前は手で消していた。窓の通しが使う exe〈debug/LotScope〉は deps の外なので残る）
+  # （版 3.116.0。前は手で消していた。窓の通しが使う exe〈debug/LotScope〉は試験の実行ファイルの置き場の外なので残る）
   if [ -d "$T" ]; then
-    find "$T/deps" -maxdepth 1 -type f -perm -u+x ! -name "*.*" -delete 2>/dev/null
+    sweep_tests
     rm -rf "$T/incremental"
   fi
   echo "空き（窓の通しの前）: $(free_gb) GB" | tee -a "$OUT/summary.txt"

@@ -9,6 +9,8 @@ use serde_json::Value;
 /// 押したら何をするか（パネルの id 付き）。
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub enum Act {
+    /// 右クリックした数の明細を開く（パネルの id）
+    Drill(String),
     Flat(String),
     Refresh(String),
     Filter(String),
@@ -146,10 +148,16 @@ impl Room<'_> {
     }
 }
 
-/// パネルの右クリック（見ているとき。明細〈数の上〉は段 G2b）。table: 表の値をコピーできるか（表のパネル）。
-pub fn panel_menu(p: &Value, answer: &Value, quick: usize, flat_on: bool, table: bool, room: bool) -> Vec<Row> {
+/// パネルの右クリック（見ているとき）。dr: 数の上で押した（押した数の名前〈model::drill::menu_name〉。空なら名前を添えない）・
+/// table: 表の値をコピーできるか（表のパネル）。
+pub fn panel_menu(p: &Value, answer: &Value, dr: Option<&str>, quick: usize, flat_on: bool, table: bool, room: bool) -> Vec<Row> {
     let id = p["id"].as_str().unwrap_or("").to_string();
     let mut rows = vec![Row::Group("見る".into())];
+    if let Some(name) = dr {
+        let label =
+            if name.is_empty() { "この数の明細を見る".to_string() } else { format!("この数の明細を見る（{name}）") };
+        rows.push(Row::Item(item("☰", label, Act::Drill(id.clone())).why("この数の元の行を、一時的に見ます（押す・ダブルクリックでも）")));
+    }
     if stackable(p, answer) {
         rows.push(Row::Item(
             item("Σ", if flat_on { "積み上げに戻す" } else { "積み上げを一時的に合計にする" }, Act::Flat(id.clone()))
@@ -226,7 +234,7 @@ mod tests {
         let sc = Room { panels: &ps[..1], rows: 2, scroll: true, scroll_rows: 1200, max_h: 16 };
         assert_eq!(sc.free_spot(4, 2), Some((0, 2, 4, 2)));
 
-        let m = panel_menu(&json!({"id": "a", "visual": "kpi"}), &json!({}), 2, false, false, false);
+        let m = panel_menu(&json!({"id": "a", "visual": "kpi"}), &json!({}), None, 2, false, false, false);
         let labels: Vec<String> = m
             .iter()
             .map(|r| match r {
@@ -238,6 +246,8 @@ mod tests {
         assert_eq!(labels[..4], ["[見る]", "このパネルを引き直す", "絞り込みを直す（2）…", "絞り込みを外す"]);
         assert!(labels.contains(&"表の値をコピー（×）".to_string()) && labels.contains(&"複製（×）".to_string()));
         assert_eq!(quick_count(&json!({"equips": ["A"], "filters": [{"column": "a"}, {"column": "a"}, {"column": "b"}]})), 3);
+        let m = panel_menu(&json!({"id": "a", "visual": "kpi"}), &json!({}), Some("L-1 231"), 0, false, false, false);
+        assert!(matches!(&m[1], Row::Item(i) if i.label == "この数の明細を見る（L-1 231）" && i.act == Act::Drill("a".into())));
         assert!(stackable(&json!({"visual": "stack"}), &json!({"dims": {"cols": ["x"]}})));
     }
 }
