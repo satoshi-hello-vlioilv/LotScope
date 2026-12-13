@@ -1,0 +1,11 @@
+//! 見せる値（画面の作り〈GPUI〉を知らない純粋な関数）。問い合わせの答えから、描く物（字・値・色・置き場）を決める。
+//! 画面（view）はここで決めた物を描くだけ。撮影の道具の見せる値の書き出し（examples/vm_dump.rs）も同じ関数を通り、
+//! 今の画面（Web）の DOM の字と突き合わせる（program/tools/gpui-vm-check.mjs）。
+
+pub mod board;
+pub mod dash;
+pub mod fmt;
+pub mod grid;
+pub mod panel;
+pub mod screen;
+pub mod tabs;

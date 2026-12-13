@@ -48,13 +48,8 @@ export function served() {
   return { all: crypto.createHash("sha256").update(JSON.stringify(files)).digest("hex").slice(0, 12), version, files };
 }
 
-const DESK = "C:\\Users\\user\\Desktop";
-const START = "C:\\Users\\user\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs";
-/** 窓の答えの作り物（この PC のアプリはある・スタートにだけショートカットがある） */
-const INSTALL = {
-  installed: true, runningFromApp: true, name: "LotScope", appDir: "C:\\Users\\user\\AppData\\Local\\LotScope\\app",
-  shortcut: { links: [`${START}\\LotScope.lnk`], places: [DESK, START], ask: false, declined: false },
-};
+/** 窓の答えの作り物（この PC のアプリはある・スタートにだけショートカットがある）。GPUI の道具（desktop/ui/examples/common/scene.rs）と同じ表を読む */
+const INSTALL = JSON.parse(fs.readFileSync(path.join(PROGRAM, "tests", "fixtures", "scene_install.json"), "utf8"));
 /** 配布の置き場の作り物（版が 3 つ置いてあり、3.12.0 を配っている） */
 const BOX = "C:\\Users\\user\\Box\\LotScope";
 const RELEASE = {

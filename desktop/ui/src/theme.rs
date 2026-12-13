@@ -46,6 +46,44 @@ pub mod pal {
     // 見出し帯（紺の斜めの濃淡。CSS は linear-gradient(110deg, HEAD_FROM, HEAD_TO)）
     pub const HEAD_FROM: u32 = 0x1c3550;
     pub const HEAD_TO: u32 = 0x2b5f79;
+    pub const INPUT_SOFT: u32 = 0xe3ecf5;
+    pub const AMBER_PALE: u32 = 0xfff3d6;
+}
+
+/// 見出し帯の上の色（app.css の header の決まり。紺の帯の上なので白の濃淡で段を付ける）。
+pub mod head {
+    /// 札の字（データ元・待機中）・版の札の字
+    pub const INK: u32 = 0xdfe9f2;
+    /// 接続できている印
+    pub const CONN_OK: u32 = 0x9ff0c8;
+    /// タブの下にある面（選んだタブは頁の地と同じ色で、下の面とつながる）
+    pub const TAB_SEL: u32 = super::pal::BG;
+    /// 自分の札の枠（区分の色）: 開発者・メンテナンス者・設備作業者
+    pub const ROLE_DEV: u32 = 0xb9a4ff;
+    pub const ROLE_MAINT: u32 = 0x8fd3c9;
+    pub const ROLE_OP: u32 = 0xffd58a;
+}
+
+/// ダッシュボードの色（dashboard.css・lotlist-pivot.css・dashboard-panels.js の決まり）。
+pub mod dash {
+    /// データの種類の色（題の点・系列の 1 色目）: 品質データ・作業実績・ほかのデータ元
+    pub const SRC_LOT: u32 = 0xb5822a;
+    pub const SRC_WORK: u32 = super::pal::H_XFER;
+    pub const SRC_OTHER: u32 = super::pal::H_INPUT;
+    /// 強調の枠（上の帯）と、その中の数の色
+    pub const EMPH_BAR: u32 = 0x33414e;
+    pub const EMPH_NUM: u32 = 0x24446a;
+    /// 0 本の印（前日 0 本）の地と字・「設備にありません」などの淡い字
+    pub const ZERO_BG: u32 = 0xfbe7e3;
+    pub const ZERO_INK: u32 = 0x7a2d22;
+    pub const NOTE_INK: u32 = 0x5f6e7c;
+    /// グラフ: 軸の字・補助線・底の線・値の札の字
+    pub const AXIS: u32 = 0x5d6b78;
+    pub const GRID_LINE: u32 = 0xe6ebf0;
+    pub const BASE_LINE: u32 = 0x9aa7b2;
+    pub const VALUE_INK: u32 = 0x2b3a47;
+    /// 種類の色（名前ごとに決まる色。lotlist-pivot-charts.js の CAT。データの種類の色と警告の赤は使わない）
+    pub const CAT: [u32; 6] = [0x7658ae, 0x5c8a2a, 0x8a5f18, 0x5a6f77, 0x7a7a1f, 0x8e4f76];
 }
 
 /// 字の大きさ（px。CSS の --fs-*）。
@@ -62,12 +100,14 @@ pub const RADIUS: f32 = 10.0;
 pub const HEADER_H: f32 = 52.0;
 pub const GAP: f32 = 12.0;
 
-/// 画面の字体（Windows は今の画面と同じ Yu Gothic UI。ほかの OS は入っている日本語の字体。撮影は IPA フォント）。
+/// 画面の字体（Windows は今の画面と同じ Yu Gothic UI。ほかの OS は LS_UI_FONT、無ければ Noto Sans CJK JP〈fonts-noto-cjk〉）。
+/// 太字の書体がある字体を選ぶ: GPUI（cosmic-text）は Chromium と違い太字を合成しないので、IPA フォント（普通の太さしか無い）では
+/// 見出し・数の太字が細く出る（段 G1 の撮影で見つけた）。Windows の Yu Gothic UI には太字がある。
 pub fn ui_font() -> SharedString {
     if cfg!(windows) {
         "Yu Gothic UI".into()
     } else {
-        std::env::var("LS_UI_FONT").unwrap_or_else(|_| "IPAPGothic".into()).into()
+        std::env::var("LS_UI_FONT").unwrap_or_else(|_| "Noto Sans CJK JP".into()).into()
     }
 }
 
@@ -154,6 +194,8 @@ mod tests {
             ("info-ink", pal::INFO_INK),
             ("plain-soft", pal::PLAIN_SOFT),
             ("plain-ink", pal::PLAIN_INK),
+            ("input-soft", pal::INPUT_SOFT),
+            ("amber-pale", pal::AMBER_PALE),
         ];
         for (name, v) in pairs {
             assert_eq!(var(name), v, "--{name}");
@@ -162,5 +204,36 @@ mod tests {
         for (name, v) in [("fs-xs", fs::XS), ("fs-sm", fs::SM), ("fs-md", fs::MD), ("fs-lg", fs::LG), ("fs-xl", fs::XL)] {
             assert!(css.contains(&format!("--{name}:{v}px")), "--{name}");
         }
+    }
+
+    /// 見出し帯・ダッシュボードの色が、今の画面の CSS・JS の字と同じ（変数に無い色は、その字が書いてあるかで見る）。
+    #[test]
+    fn literal_colors_match_the_web() {
+        let app = include_str!("../../../program/app/static/css/app.css");
+        let dash_css = include_str!("../../../program/app/static/css/dashboard.css");
+        let pivot = include_str!("../../../program/app/static/css/lotlist-pivot.css");
+        let charts = include_str!("../../../program/app/static/js/lotlist-pivot-charts.js");
+        let panels = include_str!("../../../program/app/static/js/dashboard-panels.js");
+        let hex = |v: u32| format!("#{v:06x}");
+        for v in [head::INK, head::CONN_OK, head::ROLE_DEV, head::ROLE_MAINT, head::ROLE_OP] {
+            assert!(app.contains(&hex(v)), "app.css に {}", hex(v));
+        }
+        for v in [dash::EMPH_BAR, dash::EMPH_NUM, dash::ZERO_BG, dash::ZERO_INK, dash::NOTE_INK] {
+            assert!(dash_css.contains(&hex(v)), "dashboard.css に {}", hex(v));
+        }
+        for v in [dash::AXIS, dash::GRID_LINE, dash::BASE_LINE, dash::VALUE_INK] {
+            assert!(pivot.contains(&hex(v)), "lotlist-pivot.css に {}", hex(v));
+        }
+        let cat = dash::CAT.iter().map(|v| format!("\"{}\"", hex(*v))).collect::<Vec<_>>().join(", ");
+        assert!(charts.contains(&format!("const CAT = [{cat}]")), "lotlist-pivot-charts.js の CAT");
+        assert!(
+            panels.contains(&format!(
+                "lot: \"{}\", work: \"{}\", src: \"{}\"",
+                hex(dash::SRC_LOT),
+                hex(dash::SRC_WORK),
+                hex(dash::SRC_OTHER)
+            )),
+            "dashboard-panels.js の SOURCE_COLOR"
+        );
     }
 }

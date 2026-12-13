@@ -19,7 +19,7 @@
    - **毎回の push の前は速い段**（`bash program/tools/check-all.sh 記録のフォルダ --fast`。型・構文・lint・Python の試験・配る ZIP の試験・
      窓の試験の全部の本〈焼いた本も〉）。
    - **版を出す前（PR を出す前・PR に版の最後の push をする前）は重い段も**（`bash program/tools/check-all.sh 記録のフォルダ --verify --ui`。
-     速い段に、Windows の形〈nt-shape〉・CI に似せた形〈ci-shape〉・窓の通し〈verify〉・撮る道具と評価関数の 3 本〈ui: ui-check の list・dash と ui-eval-xss・narrow・dashwait〉を足した物）。
+     速い段に、Windows の形〈nt-shape〉・CI に似せた形〈ci-shape〉・窓の通し〈verify〉・撮る道具と評価関数〈ui: ui-check の list・dash と ui-eval-xss・narrow・dashwait と、画面の GPUI の突き合わせ gpui-vm-check〉を足した物）。
    - CI は今までどおり全部を流す（push のたびに）。重い段のうち、Windows の形は Windows の CI が本物で、CI に似せた形は CI の Linux が、窓の通しは
      CI の desktop-verify・windows-exe が流す。評価関数は CI の ui-eval の仕事が〔CI〕の印の本〈ui-eval-dashwait・xss も〉と全部の撮る状態をたどる確かめを流す
      （ui-eval-narrow〈約 9 分〉と ui-check の撮影は重い段〈--ui〉だけ。全部の評価関数は ui-all.mjs で手で流す）。
@@ -50,7 +50,7 @@ python -m unittest discover -s desktop/bundle -t desktop/bundle
   本を並べて流す〈cargo test と同じ本・同じ表だけの形。4 コアで流す 480 秒 → 約 130 秒〉）。`--fast` を外すと重い段も流す: 焼いた本を Windows の形
   〈nt-shape〉と CI に似せた逆の向きの 2 つの形〈ci-shape の runner・nopy〉で流し〈この形では cargo-test の段は焼いた本を外す。同じ本を 1 回の確かめで
   4〜5 回流さない〉、`--verify` は窓の通し〈verify.py update・local〉、`--ui` は窓の開発用サーバー〈examples/ui_serve〉を組んで ui-check の list・dash
-  〈--states〉・ui-eval-xss・ui-eval-narrow・ui-eval-dashwait を流す。始める前に cargo の作業フォルダの古い試験の実行ファイル・incremental を消し、
+  〈--states〉・ui-eval-xss・ui-eval-narrow・ui-eval-dashwait と、画面の GPUI の見せる値と Web の画面の字の突き合わせ〈gpui-vm-check。版 3.156.0〉を流す。始める前に cargo の作業フォルダの古い試験の実行ファイル・incremental を消し、
   空きが 8 GB 未満なら始めない〈空きが尽きると窓の通しの取り込みの段が落ち、コードの割れと見分けにくい〉。段ごとの記録と、終了コード・
   Ran/OK/FAILED・test result のまとめ〈summary.txt〉を残す。時間（手元 4 コア・版 3.131.0 の測り）: 速い段 約 5 分（依存を組んである形。窓の試験の本 約 3 分）・`--verify --ui` の全部 約 42 分（前の版は 約 57 分）。
   背景で流すときは制限時間を 120 分にする（既定の 10 分で切られると結果が残らない）
@@ -62,7 +62,7 @@ python -m unittest discover -s desktop/bundle -t desktop/bundle
   版が上がると決まりが増え、手元で通った物が CI で落ちるため）。上げるときは手元と CI を一緒に上げる。
 - `program` の中身を変えたら、版を上げて `cd program && python app_build.py --release` で `RELEASE` を書き直す（`tests/test_version.py` が止める）。
 - 窓（`desktop/`。Tauri）を Linux で作るには WebKitGTK などが要る（`libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libxdo-dev libssl-dev`）。
-  画面の GPUI の箱（`desktop/ui`）には、さらに `libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb-xkb-dev libvulkan-dev mesa-vulkan-drivers libasound2-dev libfontconfig1-dev libfreetype-dev pkg-config fonts-ipafont` が要る。
+  画面の GPUI の箱（`desktop/ui`）には、さらに `libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb-xkb-dev libvulkan-dev mesa-vulkan-drivers libasound2-dev libfontconfig1-dev libfreetype-dev pkg-config fonts-ipafont fonts-noto-cjk` が要る。
 - Windows だけのコード（`#[cfg(windows)]`）は Linux の確かめではコンパイルされない。変えたときは `rustup target add x86_64-pc-windows-msvc` のうえで
   `cargo clippy --target x86_64-pc-windows-msvc --all-targets -- -D warnings` も通す。Linux には MSVC の `lib.exe` が無く libsqlite3-sys の組み立てが止まるので、
   `bash program/tools/win-clippy.sh` で流す（出力の印〈`/Fo`・`/OUT:`〉の所に空のファイルを置くだけの作り物の cl・lib を `CC_`・`AR_` に渡す。clippy は型と lint だけでつながない。版 3.155.0）。窓全体が Linux から Windows 向けに組めないときは、その部分だけを

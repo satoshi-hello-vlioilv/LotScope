@@ -1,6 +1,6 @@
 [package]
 name = "lotscope-ui"
-version = "3.155.0"
+version = "3.156.0"
 description = "LotScope の画面（GPUI）。今の WebView の画面（program/app/static）を段ごとに移す（段 G0 から。進め方は program/docs/GPUI_PLAN.md）"
 edition = "2021"
 rust-version = "1.100"
@@ -20,6 +20,10 @@ gpui = { package = "gpui-pre", version = "=0.3.16" }
 gpui-kit-assets = { version = "=0.13.0", default-features = false, features = ["gpui-pre"] }
 gpui-component = "=0.13.0"
 serde_json = { version = "1", features = ["float_roundtrip"] }
+# 見せる値を JSON に書き出す（撮影の道具の見せる値の書き出し examples/vm_dump.rs が Web の DOM の字と突き合わせる）
+serde = { version = "1", features = ["derive"] }
+# この PC の地域の時刻（写しの時刻・引き直した時刻の字）
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 
 [dev-dependencies]
 # 撮影の道具（examples/shoot.rs）: 窓を出さずに描いて PNG にする（wgpu の描き手・試しの仕組み）

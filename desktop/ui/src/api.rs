@@ -36,6 +36,15 @@ struct Count {
 
 impl Global for Api {}
 
+/// 待っている印（`Api::hold`）。落とすと済んだに数える。
+pub struct Hold(Arc<Count>);
+
+impl Drop for Hold {
+    fn drop(&mut self) {
+        self.0.done.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
 /// 画面のどこからでも問い合わせの口を取る。
 pub fn api(cx: &App) -> Api {
     cx.global::<Api>().clone()
@@ -107,9 +116,15 @@ impl Api {
         self.spawn(cx, "GET".into(), path.into(), query, None)
     }
 
-    /// POST・PUT・DELETE など、本文の JSON を添えて（裏の糸で）。
-    pub fn send(&self, cx: &App, method: &str, path: &str, body: Value) -> Task<Res<Value>> {
-        self.spawn(cx, method.into(), path.into(), String::new(), Some(body))
+    /// POST・PUT・DELETE など、本文の JSON を添えて（裏の糸で）。query は問い合わせの字（`q` で作る。無ければ空）。
+    pub fn send(&self, cx: &App, method: &str, path: &str, query: String, body: Value) -> Task<Res<Value>> {
+        self.spawn(cx, method.into(), path.into(), query, Some(body))
+    }
+
+    /// 後で流す問い合わせを待っている印（写している間の引き直しなど）。落とすまで「読み込み中」に数える（撮影の道具が途中の画面を撮らない）。
+    pub fn hold(&self) -> Hold {
+        self.count.started.fetch_add(1, Ordering::SeqCst);
+        Hold(self.count.clone())
     }
 }
 
@@ -142,6 +157,23 @@ mod tests {
         m.insert("b".into(), serde_json::json!(1));
         m.insert("a".into(), serde_json::json!(2));
         assert_eq!(m.keys().next().map(String::as_str), Some("b"), "画面の側は GPUI の preserve_order で送った順");
+    }
+
+    struct Nobody;
+    impl Backend for Nobody {
+        fn call(&self, _: &str, _: &str, _: &str, _: &[u8]) -> Reply {
+            lotscope_core::shell::error_reply(404, "x", "無い")
+        }
+    }
+
+    /// 待っている印がある間は、済んだに数えない（写している間の引き直しの前に撮らない）。
+    #[test]
+    fn holds_count_as_loading() {
+        let a = Api::new(Arc::new(Nobody));
+        let h = a.hold();
+        assert!(!a.settled());
+        drop(h);
+        assert!(a.settled());
     }
 
     #[test]

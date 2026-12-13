@@ -1726,6 +1726,35 @@
    "runs": [
     "manual:CLAUDE.md"
    ]
+  },
+  "desktop/ui/examples/vm_dump.rs": {
+   "kind": "道具",
+   "runs": [
+    "used-by:program/tools/gpui-vm-check.mjs"
+   ]
+  },
+  "desktop/ui/examples/diag.rs": {
+   "kind": "守る",
+   "runs": [
+    "ci:ci.yml:画面の GPUI の自己診断（本物の窓・画面の無い X）",
+    "ci:desktop.yml:GPUI の自己診断（本物の窓・DirectX）",
+    "manual:program/docs/GPUI_PLAN.md"
+   ]
+  },
+  "program/tools/gpui-vm-check.mjs": {
+   "kind": "守る",
+   "runs": [
+    "check-all:gpui-vm",
+    "ci:ci.yml:画面の GPUI の見せる値を Web の画面と突き合わせる（gpui-vm-check）"
+   ]
+  },
+  "program/tests/test_gpui_frozen.py": {
+   "kind": "守る",
+   "runs": [
+    "py-tests",
+    "check-all:py-tests",
+    "ci:ci.yml:test（Python・道具と台本"
+   ]
   }
  },
  "removed": {

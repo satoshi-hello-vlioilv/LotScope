@@ -36,7 +36,9 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 
 - **作るための部品:** `libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb-xkb-dev libvulkan-dev mesa-vulkan-drivers libasound2-dev libfontconfig1-dev libfreetype-dev pkg-config xvfb`
 - **画面の無い所で窓を出す:** Xvfb の上で、Vulkan の描き手 lavapipe（`mesa-vulkan-drivers`）を使って描ける。起動は `xvfb-run -a <exe>`。
-- **日本語の字:** 撮影には IPA フォント（`fonts-ipafont`）を使う。DefectTrace は環境変数 `DT_UI_FONT` で字を替えられるようにした。
+- **日本語の字:** GPUI の撮影には、太字の書体がある Noto Sans CJK JP（`fonts-noto-cjk`）を使う（LotScope の既定。環境変数 `LS_UI_FONT` で替えられる）。
+  GPUI（cosmic-text）は Chromium と違って太字を合成しない。そのため普通の太さしか無い IPA フォント（`fonts-ipafont`。今の画面の撮影〈Chromium〉が使う）では、太字が細く出る
+  （LotScope の段 G1 で見つけた）。DefectTrace は環境変数 `DT_UI_FONT` で字を替えられるようにした。
 
 ### Windows
 

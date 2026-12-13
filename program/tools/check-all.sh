@@ -17,7 +17,7 @@
 # - --verify は窓の通し（desktop/bundle/verify.py の update と local〈Python の無い PC。版 3.111.0〉。起動・更新・配布の流れを変えたとき）も流し、終わったら作業フォルダを消す。
 # - --ui（版 3.118.3。任意の段）は撮る・採点する道具を窓の開発用サーバー（examples/ui_serve）を相手に流す: ui_serve を組み
 #   （cargo test は test = true の example を組んでも、そのままの examples/ui_serve を作らない。始めに examples も消す）、
-#   ui-check の list・dash（--states）・ui-eval-xss・ui-eval-narrow・ui-eval-dashwait。段の計の秒をまとめに出す（上限の目安 15 分）。
+#   ui-check の list・dash（--states）・ui-eval-xss・ui-eval-narrow・ui-eval-dashwait・gpui-vm-check（版 3.156.0）。段の計の秒をまとめに出す（上限の目安 15 分）。
 #   --ui-only はほかの段を流さず --ui の段だけ（道具を直したとき。--verify とは一緒に付けられない）。
 # - ci-shape を流せない PC（root でない。終了コード 3）では、全部の形の cargo-test の段が焼いた本を外しているので、続けて段 baked-books
 #   （cargo-par.py --only-baked）で焼いた本を素の形で流し、まとめに「CI に似せた形の確かめはしていない」を出す（版 3.131.0 の作った後の採点の割れ 1:
@@ -216,6 +216,8 @@ if [ $UI -eq 1 ]; then
     step ui-xss env TPA_UI_SERVER=window node program/tools/ui-eval-xss.mjs
     step ui-narrow env TPA_UI_SERVER=window node program/tools/ui-eval-narrow.mjs
     step ui-dashwait env TPA_UI_SERVER=window node program/tools/ui-eval-dashwait.mjs
+    # 画面の GPUI の見せる値と Web の画面の DOM の字の突き合わせ（版 3.156.0。段 G1。見せる値の書き出し examples/vm_dump を組む）
+    step gpui-vm bash -c "cd desktop && cargo build --locked -q -p lotscope-ui --example vm_dump && cd .. && node program/tools/gpui-vm-check.mjs"
     grep -hE "^NG" "$OUT"/*-ui-*.log | head -5 | tee -a "$OUT/summary.txt"
   fi
   echo "ui の段の計: $((SECONDS - U0)) 秒（目安 900 秒）" | tee -a "$OUT/summary.txt"

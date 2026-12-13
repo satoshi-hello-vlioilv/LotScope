@@ -1,0 +1,486 @@
+//! パネルの中身（数字 kpi・横棒 bar・時の縦棒 time）。今の画面の dashboard-panels.js・lotlist-pivot-charts.js と同じ決まりで、
+//! 答え（POST /api/dashboard/query）とパネルの組み・中身の大きさ（W・H）から、描く物（字・値・色・置き場）を決める。
+//! 字の幅だけは描く側が測る（measure。体の字体で 11px の幅。撮影の道具の見せる値の書き出しは見積もりの幅を渡す）。
+
+use super::{dash, fmt};
+use crate::theme::dash as col;
+use serde_json::Value;
+
+fn s<'a>(v: &'a Value, k: &str) -> &'a str {
+    v[k].as_str().unwrap_or("")
+}
+
+fn arr(v: &Value) -> &[Value] {
+    v.as_array().map(Vec::as_slice).unwrap_or(&[])
+}
+
+/// セル（r・c の鍵の並びが同じ物）の値の並び。
+pub fn cell<'a>(d: &'a Value, r: &[&str], c: &[&str]) -> Option<&'a [Value]> {
+    let same = |x: &Value, want: &[&str]| {
+        let a = arr(x);
+        a.len() == want.len() && a.iter().zip(want).all(|(k, w)| k.as_str() == Some(*w))
+    };
+    arr(&d["cells"]).iter().find(|x| same(&x["r"], r) && same(&x["c"], c)).map(|x| arr(&x["v"]))
+}
+
+fn num_of(v: Option<&Value>) -> Option<f64> {
+    v.and_then(Value::as_f64)
+}
+
+/// 段の札（labels[i][k]。無ければ鍵のまま）。
+fn label(d: &Value, i: usize, k: &str) -> String {
+    d["labels"][i][k].as_str().map(str::to_string).unwrap_or_else(|| k.to_string())
+}
+
+/// 時の段か（作業日・年月日・年月・年・時）。
+fn is_time_dim(x: &Value) -> bool {
+    s(x, "column") == "@workday" || matches!(s(x, "part"), "date" | "ym" | "year" | "hour")
+}
+
+/// 自動の単位（autoUnit）: 値の単位・書式の単位 → ロット数は 実績なら「本」・ほかは「ロット」・件数は「件」。
+pub fn unit(panel: &Value, m: &Value) -> String {
+    if let Some(u) = m["utext"].as_str() {
+        return u.into();
+    }
+    if let Some(u) = panel["fmt"]["utext"].as_str() {
+        return u.into();
+    }
+    if !s(&panel["fmt"], "num").is_empty() {
+        return String::new(); // 書式コードに字があれば任せる（G1 の場面には無い。書式コードの読み方は後の段）
+    }
+    match s(m, "agg") {
+        "lots" if s(panel, "source") == "work" => "本".into(),
+        "lots" => "ロット".into(),
+        "count" => "件".into(),
+        _ => String::new(),
+    }
+}
+
+/// 種類の色（catColors）: 名前の並び（字の順に並べた物）→ 名前ごとの色。名前の字から決まる色で、同じ図に同じ色は出さない。
+pub fn cat_colors(names: &[String]) -> Vec<(String, u32)> {
+    let list = col::CAT;
+    let b = list.len() as u32;
+    let hash = |t: &str| t.chars().fold(0u32, |h, ch| h.wrapping_mul(31).wrapping_add(ch as u32));
+    let mut used = [false; 6];
+    names
+        .iter()
+        .map(|n| {
+            let mut i = (hash(n) % b) as usize;
+            let mut k = 0;
+            while k < b && used[i] {
+                i = (i + 1) % b as usize;
+                k += 1;
+            }
+            if used[i] {
+                i = used.iter().position(|u| !u).unwrap_or((hash(n) % b) as usize);
+            }
+            used[i] = true;
+            (n.clone(), list[i])
+        })
+        .collect()
+}
+
+/// JS の字の並べ方（UTF-16 の符号単位の順。Array.prototype.sort の既定）。
+fn js_sort(v: &mut [String]) {
+    v.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
+}
+
+/// UTF-16 の字数（JS の length）。
+pub fn js_len(t: &str) -> usize {
+    t.encode_utf16().count()
+}
+
+/// 0 から始まる目盛りの最大（niceMax）: 1・2・4・6・8・10 × 10^k で v 以上の最初の物。
+pub fn nice_max(v: f64) -> f64 {
+    if v <= 0. || !v.is_finite() {
+        return 1.;
+    }
+    let e = 10f64.powf(v.log10().floor());
+    [1., 2., 4., 6., 8., 10.].iter().map(|k| k * e).find(|x| *x >= v).unwrap_or(10. * e)
+}
+
+// ---- 数字（kpi） ----
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct Kpi {
+    pub text: String,
+    pub unit: String,
+    /// 添え書き（数の横）
+    pub meta: String,
+    pub emph: bool,
+    /// 添え書きを数の横に並べる形（kmeta row）
+    pub row: bool,
+    /// 字の大きさの見積もり（描く側が、入るまで 1px ずつ縮める）
+    pub size: f32,
+}
+
+pub fn kpi(panel: &Value, d: &Value, meta: String, w: f32, h: f32) -> Kpi {
+    let main = num_of(cell(d, &[], &[]).and_then(|v| v.first()));
+    let m0 = &d["measures"][0];
+    let text = main.map(fmt::num).unwrap_or_else(|| "–".into());
+    let unit = unit(panel, m0);
+    let fm = &panel["fmt"];
+    let row = s(fm, "kmeta") == "row";
+    let room = if row { h } else { h - if meta.is_empty() { 0. } else { 22. } };
+    let wide = if row { w * 0.55 } else { w - 8. };
+    let z = match s(fm, "nsize") {
+        "s" => 0.75,
+        "l" => 1.25,
+        "xl" => 1.5,
+        _ => 1.,
+    };
+    let rate = if row {
+        0.92
+    } else if room < 100. {
+        0.9
+    } else if arr(&d["measures"]).len() > 1 {
+        0.42
+    } else {
+        0.56
+    };
+    let by_len = wide / (js_len(&text) as f32 * 0.62 + js_len(&unit) as f32 * 0.36 + 0.2).max(2.);
+    let size = (88f32 * z).min(room * rate * z).min(by_len).max(14.).round();
+    Kpi { text, unit, meta, emph: dash::is_emph(panel), row, size }
+}
+
+// ---- 横棒（bar） ----
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct BarRow {
+    pub name: String,
+    pub v: f64,
+    pub text: String,
+    pub color: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct Bars {
+    pub rows: Vec<BarRow>,
+    /// 目盛りの最大（棒の長さの元）
+    pub max: f64,
+    /// 値の札を太字の札（pv-vl）にするか（数値ラベルが上）
+    pub strong: bool,
+    /// 下の知らせ（入りきらないとき「大きい順に 24 / 30 を描いています」）
+    pub note: String,
+    /// 当たる行が無い
+    pub empty: bool,
+}
+
+/// 入る行の数（fitCount の横の形: 1 行 17px）。
+pub fn bar_fit(h: f32) -> usize {
+    (((h - 28.) / 17.).floor() as i64).max(2) as usize
+}
+
+/// 数値ラベルを付けるか（書式の labels が無ければ組みの body.labels。既定は付ける）。
+fn labels_on(panel: &Value) -> bool {
+    match panel["fmt"]["labels"].as_str() {
+        Some(l) => l != "none",
+        None => panel["body"]["labels"].as_bool() != Some(false),
+    }
+}
+
+pub fn bars(panel: &Value, d: &Value, h: f32) -> Bars {
+    let rows_dim = arr(&d["dims"]["rows"]);
+    let nr = rows_dim.len();
+    let nc = arr(&d["dims"]["cols"]).len();
+    let order: Vec<&str> = arr(&d["orders"][0]).iter().filter_map(Value::as_str).collect();
+    // 葉（行の段の数がそろったセル。列は全体）を、答えの並び（orders[0]）の順に
+    let mut leaves: Vec<(String, f64)> = arr(&d["cells"])
+        .iter()
+        .filter(|x| nr > 0 && arr(&x["r"]).len() == nr && arr(&x["c"]).is_empty())
+        .map(|x| {
+            let k = arr(&x["r"]).iter().filter_map(Value::as_str).collect::<Vec<_>>();
+            (k.join("\u{1f}"), num_of(arr(&x["v"]).first()).unwrap_or(0.))
+        })
+        .collect();
+    let rank = |k: &str| order.iter().position(|o| *o == k).unwrap_or(usize::MAX);
+    leaves.sort_by_key(|(k, _)| rank(k));
+    if leaves.is_empty() {
+        return Bars { rows: Vec::new(), max: 1., strong: false, note: String::new(), empty: true };
+    }
+    let name_of = |k: &str| k.split('\u{1f}').enumerate().map(|(i, p)| label(d, i, p)).collect::<Vec<_>>().join(" / ");
+    let total = leaves.len();
+    match s(panel, "sort") {
+        "desc" => leaves.sort_by(|a, b| b.1.total_cmp(&a.1)),
+        "asc" => leaves.sort_by(|a, b| a.1.total_cmp(&b.1)),
+        _ => {}
+    }
+    let top = panel["top"].as_u64().filter(|t| *t > 0).map(|t| t as usize).unwrap_or(usize::MAX);
+    let limit = top.min(bar_fit(h)).max(1);
+    let rest = total.saturating_sub(limit);
+    let newest = rest > 0 && s(panel, "sort").is_empty() && top == usize::MAX && rows_dim.first().is_some_and(is_time_dim);
+    let shown: Vec<(String, f64)> = if newest { leaves[total - limit..].to_vec() } else { leaves.iter().take(limit).cloned().collect() };
+    // 名前ごとの色: 行の段が 1 つ・列の段なし・作業日など @ の列でなく時の段でもなく・全部の行が 8 つまで
+    let r0 = rows_dim.first();
+    let few = nr == 1 && nc == 0 && r0.is_some_and(|r| !s(r, "column").starts_with('@') && !is_time_dim(r)) && total <= 8;
+    let colors = if few {
+        let mut names: Vec<String> = leaves.iter().map(|(k, _)| name_of(k)).collect();
+        js_sort(&mut names);
+        cat_colors(&names)
+    } else {
+        Vec::new()
+    };
+    let base = dash::source_color(s(panel, "source"));
+    let rows: Vec<BarRow> = shown
+        .iter()
+        .map(|(k, v)| {
+            let name = name_of(k);
+            let color = colors.iter().find(|(n, _)| *n == name).map(|c| c.1).unwrap_or(base);
+            BarRow { name, v: *v, text: fmt::short(*v), color }
+        })
+        .collect();
+    let max = nice_max(rows.iter().map(|r| r.v).fold(0., f64::max));
+    let note = if rest > 0 {
+        let how = match s(panel, "sort") {
+            "desc" => "大きい順に",
+            "asc" => "小さい順に",
+            _ if newest => "新しい方の ",
+            _ => "",
+        };
+        format!("{how}{} / {total} を描いています", total - rest)
+    } else {
+        String::new()
+    };
+    Bars { rows, max, strong: labels_on(panel), note, empty: false }
+}
+
+/// 横棒の置き場（詰めた形）。longest は名前の字の幅の最大（11px）。
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
+pub struct BarLayout {
+    /// 名前の欄の幅（棒の左の端）・右の空き・上の空き
+    pub pl: f32,
+    pub pr: f32,
+    pub pt: f32,
+    /// 1 行の高さ・棒の太さ・棒の欄の幅
+    pub rh: f32,
+    pub bh: f32,
+    pub iw: f32,
+}
+
+pub fn bar_layout(w: f32, h: f32, n: usize, longest: f32) -> BarLayout {
+    let pl = (longest + 16.).min(w * 0.4).max(44.).round();
+    let (pr, pt) = (52., 4.);
+    let rh = (h - 8.) / n.max(1) as f32;
+    let bh = (rh * 0.32).clamp(18., 30.).min(rh * 0.75).max(3.);
+    BarLayout { pl, pr, pt, rh, bh, iw: w - pl - pr }
+}
+
+// ---- 時の縦棒（time） ----
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct Day {
+    /// 横の札（M/D。間引いた日は空）
+    pub tick: String,
+    pub v: f64,
+    /// 棒の上の値の札（間引いた・0 の日は空）
+    pub label: String,
+}
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct Trend {
+    pub days: Vec<Day>,
+    pub max: f64,
+    /// 縦の目盛り（割合 0〜1 と字）
+    pub ticks: Vec<(f32, String)>,
+    pub color: u32,
+    pub layout: TrendLayout,
+    pub empty: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
+pub struct TrendLayout {
+    pub pl: f32,
+    pub pr: f32,
+    pub pt: f32,
+    pub pb: f32,
+    pub iw: f32,
+    pub ih: f32,
+    /// 棒の幅
+    pub bw: f32,
+}
+
+impl TrendLayout {
+    /// i 本目の棒の真ん中
+    pub fn x(&self, i: usize, n: usize) -> f32 {
+        self.pl + self.iw * (i as f32 + 0.5) / n.max(1) as f32
+    }
+}
+
+/// 日の並び: データのある最初の日から最後の日まで 1 日ずつ（2000 日まで）。
+fn day_axis(keys: &[String]) -> Vec<String> {
+    use chrono::NaiveDate;
+    let (Some(a), Some(b)) = (keys.first(), keys.last()) else { return Vec::new() };
+    let p = |t: &str| NaiveDate::parse_from_str(t, "%Y-%m-%d").ok();
+    match (p(a), p(b)) {
+        (Some(mut t), Some(end)) => {
+            let mut out = Vec::new();
+            while t <= end && out.len() < 2000 {
+                out.push(t.format("%Y-%m-%d").to_string());
+                match t.succ_opt() {
+                    Some(next) => t = next,
+                    None => break,
+                }
+            }
+            out
+        }
+        _ => keys.to_vec(),
+    }
+}
+
+pub fn trend(panel: &Value, d: &Value, w: f32, h: f32) -> Trend {
+    let x0 = &d["dims"]["rows"][0];
+    let mut keys: Vec<String> = arr(&d["cells"])
+        .iter()
+        .filter(|c| arr(&c["r"]).len() == 1 && arr(&c["c"]).is_empty())
+        .filter_map(|c| c["r"][0].as_str().filter(|k| !k.is_empty()).map(str::to_string))
+        .collect();
+    keys.sort();
+    keys.dedup();
+    let strong = labels_on(panel);
+    let pt = if strong { 22. } else { 12. };
+    let (pl, pr, pb) = (44., 40., 26.);
+    let iw = w - pl - pr;
+    let ih = h - pt - pb;
+    let color = dash::source_color(s(panel, "source"));
+    let date_axis = is_time_dim(x0) && keys.first().is_some_and(|k| k.len() == 10 && k.as_bytes()[4] == b'-');
+    let axis = if date_axis { day_axis(&keys) } else { keys.clone() };
+    let n = axis.len();
+    let bw = (iw / n.max(1) as f32 * 0.7).clamp(2., 40.);
+    let layout = TrendLayout { pl, pr, pt, pb, iw, ih, bw };
+    if n == 0 {
+        return Trend { days: Vec::new(), max: 1., ticks: Vec::new(), color, layout, empty: true };
+    }
+    let vals: Vec<f64> = axis.iter().map(|k| num_of(cell(d, &[k.as_str()], &[]).and_then(|v| v.first())).unwrap_or(0.)).collect();
+    let max = nice_max(vals.iter().cloned().fold(0., f64::max));
+    let fr: &[f32] = if ih >= 110. {
+        &[0., 0.25, 0.5, 0.75, 1.]
+    } else if ih >= 54. {
+        &[0., 0.5, 1.]
+    } else {
+        &[0., 1.]
+    };
+    let ticks = fr.iter().map(|f| (*f, fmt::short(max * *f as f64))).collect();
+    let every = n.div_ceil(((iw / 70.).floor() as usize).max(4)).max(1);
+    let slot = iw / n as f32;
+    let widest = vals.iter().filter(|v| **v != 0.).map(|v| js_len(&fmt::short(*v)) as f32 * 6.2 + 4.).fold(0., f32::max);
+    let thin = ((widest / slot).ceil() as usize).max(1);
+    // 値の札: 間引いた日・0 の日は出さず、描く所を出る・置いた札と重なる札も出さない（labelAt）
+    let mut placed: Vec<(f32, f32, f32, f32)> = Vec::new();
+    let days = axis
+        .iter()
+        .zip(&vals)
+        .enumerate()
+        .map(|(i, (k, v))| {
+            let tick = if i % every == 0 {
+                if date_axis {
+                    fmt::md(k)
+                } else {
+                    label(d, 0, k)
+                }
+            } else {
+                String::new()
+            };
+            let mut lab = String::new();
+            if strong && *v != 0. && i % thin == 0 {
+                let t = fmt::short(*v);
+                let cx = layout.x(i, n);
+                let by = pt + ih * (1. - (*v / max) as f32) - 5.;
+                let lw = js_len(&t) as f32 * 6.4 + 4.;
+                let b = (cx - lw / 2., cx + lw / 2., by - 11., by + 2.);
+                let hit = placed.iter().any(|o| b.0 < o.1 && o.0 < b.1 && b.2 < o.3 && o.2 < b.3);
+                if b.0 >= 0. && b.1 <= w && !hit {
+                    placed.push(b);
+                    lab = t;
+                }
+            }
+            Day { tick, v: *v, label: lab }
+        })
+        .collect();
+    Trend { days, max, ticks, color, layout, empty: false }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// 場面の仕掛区分の答え（q-wipClass）と同じ形。
+    fn wip_class() -> Value {
+        json!({"cells": [{"c": [], "r": [], "v": [1200]}, {"c": [], "r": ["$生産"], "v": [654]}, {"c": [], "r": ["$保留"], "v": [216]},
+            {"c": [], "r": ["$出荷待ち"], "v": [108]}, {"c": [], "r": ["$再処理"], "v": [111]}, {"c": [], "r": ["$検査待ち"], "v": [111]}],
+            "dims": {"cols": [], "rows": [{"column": "仕掛区分", "part": ""}]},
+            "labels": [{"$保留": "保留", "$再処理": "再処理", "$出荷待ち": "出荷待ち", "$検査待ち": "検査待ち", "$生産": "生産"}],
+            "measures": [{"agg": "lots"}], "orders": [["$保留", "$再処理", "$出荷待ち", "$検査待ち", "$生産"]]})
+    }
+
+    /// 並び（大きい順・同じ値は答えの並び）と名前ごとの色は、今の画面（node で確かめた catColors）と同じ。
+    #[test]
+    fn bars_match_the_web() {
+        let p = json!({"sort": "desc", "source": "src:wip", "body": {"labels": true}});
+        let b = bars(&p, &wip_class(), 436.);
+        let got: Vec<(&str, &str, u32)> = b.rows.iter().map(|r| (r.name.as_str(), r.text.as_str(), r.color)).collect();
+        assert_eq!(
+            got,
+            [
+                ("生産", "654", 0x7658ae),
+                ("保留", "216", 0x8a5f18),
+                ("再処理", "111", 0x5c8a2a),
+                ("検査待ち", "111", 0x8e4f76),
+                ("出荷待ち", "108", 0x5a6f77)
+            ]
+        );
+        assert_eq!((b.max, b.strong, b.note.as_str()), (800., true, ""));
+        // 入りきらない（H 80 → 3 行）: 大きい順の頭から・下の知らせ
+        let b = bars(&p, &wip_class(), 80.);
+        assert_eq!((b.rows.len(), b.note.as_str()), (3, "大きい順に3 / 5 を描いています"));
+        let l = bar_layout(678., 436., 5, 44.);
+        assert_eq!((l.pl, l.iw), (60., 566.));
+        assert!((l.rh - 85.6).abs() < 1e-3 && (l.bh - 27.392).abs() < 1e-3);
+    }
+
+    #[test]
+    fn colors_and_scales() {
+        assert_eq!(nice_max(654.), 800.);
+        assert_eq!(nice_max(32.), 40.);
+        assert_eq!(nice_max(0.), 1.);
+        assert_eq!(nice_max(100.), 100.);
+        // 同じ番号に当たる名前は次の色へ（同じ図に同じ色は出さない）
+        let c = cat_colors(&["a".into(), "g".into()]);
+        assert_ne!(c[0].1, c[1].1);
+        assert_eq!(bar_fit(436.), 24);
+        assert_eq!(bar_fit(20.), 2);
+    }
+
+    #[test]
+    fn kpi_text_unit_and_size() {
+        let d = json!({"cells": [{"c": [], "r": [], "v": [1200]}], "measures": [{"agg": "lots"}]});
+        let p = json!({"source": "src:wip", "fmt": {"kmeta": "row"}, "frame": "emph"});
+        let k = kpi(&p, &d, "仕掛".into(), 535., 73.);
+        assert_eq!((k.text.as_str(), k.unit.as_str(), k.emph, k.row, k.size), ("1,200", "ロット", true, true, 67.));
+        let p = json!({"source": "work", "fmt": {"kmeta": "row"}});
+        let k = kpi(&p, &json!({"cells": [], "measures": [{"agg": "lots"}]}), String::new(), 535., 73.);
+        assert_eq!((k.text.as_str(), k.unit.as_str()), ("–", "本"));
+        assert_eq!(unit(&json!({"fmt": {"utext": "台"}}), &json!({"agg": "lots"})), "台");
+        assert_eq!(unit(&json!({}), &json!({"agg": "count"})), "件");
+    }
+
+    #[test]
+    fn trend_days_ticks_and_labels() {
+        let cells: Vec<Value> = (20..=30)
+            .map(|d| json!({"c": [], "r": [format!("2026-09-{d}")], "v": [if d == 25 { 0 } else { d }]}))
+            .chain([json!({"c": [], "r": ["2026-10-02"], "v": [32]}), json!({"c": [], "r": [], "v": [300]})])
+            .collect();
+        let d = json!({"cells": cells, "dims": {"rows": [{"column": "@workday", "part": ""}], "cols": []}, "measures": [{"agg": "lots"}]});
+        let t = trend(&json!({"source": "work"}), &d, 678., 309.);
+        assert_eq!(t.days.len(), 13, "9/20〜10/2 を 1 日ずつ（欠けた 10/1 も軸に残す）");
+        assert_eq!(t.days[11].v, 0.);
+        assert_eq!(t.max, 40.);
+        assert_eq!(t.ticks.iter().map(|t| t.1.as_str()).collect::<Vec<_>>(), ["0", "10", "20", "30", "40"]);
+        let ticks: Vec<&str> = t.days.iter().map(|d| d.tick.as_str()).filter(|t| !t.is_empty()).collect();
+        assert_eq!(ticks, ["9/20", "9/22", "9/24", "9/26", "9/28", "9/30", "10/2"]);
+        assert_eq!(t.days[5].label, "", "0 の日は札を出さない");
+        assert_eq!(t.days[0].label, "20");
+        assert_eq!((t.layout.pt, t.layout.ih), (22., 261.));
+        assert!((t.layout.bw - 31.98).abs() < 0.01);
+    }
+}

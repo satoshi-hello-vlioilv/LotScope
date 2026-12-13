@@ -1,5 +1,6 @@
-# デスクトップ版（desktop/・Tauri）を Windows で確かめる。仕事は 2 つ（版 3.117.0 で 1 つの仕事 windows を割った。並んで流れる）:
+# デスクトップ版（desktop/・Tauri）を Windows で確かめる。仕事は 3 つ（版 3.117.0 で 1 つの仕事 windows を割った。並んで流れる）:
 # - windows-test: Rust の試験（cargo test。debug）と、焼いた表との違いの測り（測るだけ。Windows の Python の試験は版 3.119.0 で消した）
+# - gpui-dev（版 3.156.0）: 画面の GPUI の開発用 exe（配らない）を組み、本物の窓で自己診断（起動の速さ・字体・拡大率）する
 # - windows-exe: 本番の作り方（--release）で exe を作り、本物の WebView2 で自己診断し、更新の通し（verify.py）を流して、
 #   通った exe・配る ZIP（release.json・.sha256 つき）・自己診断の結果を Artifacts（desktop-windows）に置く
 # main に入ったとき（と手で全部を動かしたとき）は、両方が通った後に、確かめ終えた配る ZIP を GitHub の Releases にも版の札（v<版>）で載せる（release）。
@@ -321,6 +322,54 @@ jobs:
   # 確かめ終えた配る ZIP を GitHub の Releases に載せる（main だけ。PR では動かない）。説明はその版の更新履歴から作る（bundle.py notes）。
   # 2 つの仕事（windows-test・windows-exe）が両方通った後にだけ流れる（手で windows-test だけを選んだときは、windows-exe が流れないので流れない）。
   # 書き込みの権限はこの job にだけ渡す。同じ版の札が既にあれば上書きしない（版を上げずに入った変更。配った ZIP と指紋を変えない）。
+  # 画面の GPUI の開発用 exe（配らない。版 3.156.0〈段 G1〉から。program/docs/GPUI_PLAN.md の「Windows の確かめ」）: 本番の作り方（--release）で
+  # 自己診断（desktop/ui/examples/diag.rs）を組み、本物の窓（DirectX）を出して、起動の速さ・字体（Yu Gothic UI。太字と普通の字の幅）・拡大率を測る。
+  # 場面は撮影と同じ物（場面の台本 program/tests/ui_window_scene.py と窓の開発用サーバー examples/ui_serve〈debug〉）。結果は成果物 gpui-windows に置く。
+  # 見込み: GPUI の release の初回の組み立て 約 15〜20 分（rust-cache が効けば短い）・ui_serve 約 5 分・診断 1 分
+  gpui-dev:
+    if: github.event_name != 'workflow_dispatch' || inputs.only != 'windows-test'
+    runs-on: windows-latest
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: dtolnay/rust-toolchain@1.100.1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop
+      - name: 窓の開発用サーバーと GPUI の自己診断を組む
+        working-directory: desktop
+        run: |
+          cargo build --locked --example ui_serve
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          cargo build --locked --release -p lotscope-ui --example diag
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: GPUI の自己診断（本物の窓・DirectX）
+        working-directory: desktop
+        run: |
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\gpui" | Out-Null
+          .\target\release\examples\diag.exe "$env:RUNNER_TEMP\gpui\diag-windows.json"
+          $code = $LASTEXITCODE
+          if (Test-Path "$env:RUNNER_TEMP\gpui\diag-windows.json") {
+            $r = Get-Content "$env:RUNNER_TEMP\gpui\diag-windows.json" -Raw -Encoding utf8 | ConvertFrom-Json
+            Write-Host ("GPUI_DIAG ok={0} first_frame={1}ms settled={2}ms font={3} installed={4} regular_w={5} bold_w={6} scale={7}" -f $r.ok, $r.ms.first_frame, $r.ms.settled, $r.font.family, $r.font.installed, $r.font.regular_w, $r.font.bold_w, $r.scale_factor)
+          }
+          exit $code
+      - name: GPUI の自己診断を成果物に
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gpui-windows
+          path: ${{ runner.temp }}/gpui
+          if-no-files-found: ignore
+
   release:
     needs: [windows-test, windows-exe]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
