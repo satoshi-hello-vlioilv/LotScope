@@ -50,6 +50,9 @@ pub mod pal {
     pub const AMBER_PALE: u32 = 0xfff3d6;
     /// 浮かぶ面・メニューの枠（--pop-line）
     pub const POP_LINE: u32 = 0xb9ccd4;
+    /// 押せない物の字（--disabled-ink）と、メニューの乗せた行の地（--ll-pale）
+    pub const DISABLED: u32 = MUTED;
+    pub const LL_PALE: u32 = 0xe5f3f1;
     /// 打つ欄の枠と地（--edit-line・--edit-field）
     pub const EDIT_LINE: u32 = 0xecd29a;
     pub const EDIT_FIELD: u32 = 0xfffdf8;

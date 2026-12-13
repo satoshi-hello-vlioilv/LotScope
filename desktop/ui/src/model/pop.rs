@@ -24,6 +24,8 @@ fn strings(v: &Value) -> Vec<String> {
 /// 開いている面。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum Kind {
+    /// ダッシュボードを選ぶ面（道具の段の札）
+    Board,
     Pick,
     Date,
     Cfg,
@@ -315,6 +317,7 @@ pub fn cfg_pop(cfg: &Value, edit: bool, slicers: usize) -> CfgPop {
 /// 面の見せる値。
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub enum Pop {
+    Board(super::boards::BoardPop),
     /// 設備の札がまだ無い（数えています）
     PickWait,
     Pick(Pick),

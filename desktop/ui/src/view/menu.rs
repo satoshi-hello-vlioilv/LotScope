@@ -1,0 +1,103 @@
+//! 右クリックのメニュー（今の画面の .tpa-menu）。中身は見せる値（model::menu::Menu）で、押した項目は Dashboard::menu_act に渡す。
+//! 押せる項目には `menu=<字>` の名前を付ける（probe。評価関数が押す）。
+
+use super::dash::Dashboard;
+use crate::model::menu::{Menu, Row as MRow};
+use crate::probe::{self, Row};
+use crate::theme::{pal, u};
+use crate::widgets::{alpha, hex, line};
+use gpui::prelude::*;
+use gpui::{div, point, px, BoxShadow, Context, Div, FontWeight};
+
+pub fn render(m: &Menu, cx: &mut Context<Dashboard>) -> Div {
+    let mut d = Row::new(
+        div()
+            .flex()
+            .flex_col()
+            .min_w(u(230.))
+            .max_w(u(340.))
+            .p(u(5.))
+            .bg(hex(pal::SURFACE))
+            .border_1()
+            .border_color(hex(pal::POP_LINE))
+            .rounded(u(10.))
+            .shadow(vec![BoxShadow {
+                color: alpha(0x0c2230, 0.22),
+                offset: point(px(0.), px(18.)),
+                blur_radius: px(44.),
+                spread_radius: px(0.),
+                inset: false,
+            }])
+            .text_size(u(13.))
+            .text_color(hex(pal::INK)),
+    );
+    let has_head = !m.head.is_empty();
+    if has_head {
+        d = d.child(line(m.head.clone()).mx(u(8.)).mt(u(4.)).mb(u(5.)).font_weight(FontWeight::EXTRA_BOLD), None);
+    }
+    for (i, r) in m.rows.iter().enumerate() {
+        match r {
+            MRow::Group(g) => {
+                // 見出しのすぐ下のまとまりには線を引かない（.tm-head + .tm-group）
+                let first = i == 0 && has_head;
+                let mut x =
+                    div().mx(u(8.)).mt(u(6.)).mb(u(2.)).text_size(u(12.)).font_weight(FontWeight::EXTRA_BOLD).text_color(hex(pal::MUTED));
+                if !first {
+                    x = x.pt(u(6.)).border_t_1().border_color(hex(pal::LINE_SOFT));
+                }
+                d = d.child(x.child(g.clone()), None);
+            }
+            MRow::Sep => d = d.child(div().mx(u(6.)).my(u(5.)).h(px(1.)).bg(hex(pal::LINE_SOFT)), None),
+            MRow::Item(it) => {
+                let ink = if it.disabled {
+                    pal::DISABLED
+                } else if it.danger {
+                    0xb42318
+                } else {
+                    pal::INK
+                };
+                let ico = if it.disabled {
+                    pal::DISABLED
+                } else if it.danger {
+                    0xb42318
+                } else {
+                    pal::MUTED
+                };
+                let mut text = div().flex().flex_col().flex_1().min_w_0().child(line(it.label.clone()));
+                if it.disabled && !it.why.is_empty() {
+                    text = text.child(div().text_size(u(11.5)).line_height(u(11.5 * 1.35)).text_color(hex(0x6b7782)).child(it.why.clone()));
+                }
+                let mut b = div()
+                    .flex()
+                    .items_center()
+                    .gap(u(8.))
+                    .w_full()
+                    .min_h(u(30.))
+                    .pl(u(6.))
+                    .pr(u(10.))
+                    .py(u(4.))
+                    .rounded(u(6.))
+                    .text_color(hex(ink))
+                    .child(div().flex_none().w(u(18.)).text_center().text_size(u(13.)).text_color(hex(ico)).child(it.icon.clone()))
+                    .child(text);
+                if !it.key.is_empty() {
+                    b = b.child(div().flex_none().text_size(u(12.)).text_color(hex(pal::MUTED)).child(it.key.clone()));
+                }
+                let id = probe::id("menu", Some(&it.label));
+                if it.disabled {
+                    d = d.child(b, None);
+                } else {
+                    let hover = if it.danger { 0xfdecea } else { pal::LL_PALE };
+                    let a = it.act.clone();
+                    let b = b
+                        .id(id.clone())
+                        .cursor_pointer()
+                        .hover(move |s| s.bg(hex(hover)))
+                        .on_click(cx.listener(move |me: &mut Dashboard, _: &gpui::ClickEvent, w, cx| me.menu_act(a.clone(), w, cx)));
+                    d = d.child(b, Some(id));
+                }
+            }
+        }
+    }
+    d.done()
+}

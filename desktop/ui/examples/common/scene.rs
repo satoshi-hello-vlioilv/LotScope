@@ -155,22 +155,34 @@ fn draw(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle) {
 }
 
 /// 名前（今の画面の data-* の印と同じ字）の押せる物の真ん中へ、本物の押下（左ボタンの下げ・上げ）を送り、読み込みが済むまで待つ。
-/// → 失敗の言葉（描かれていない・読み込みの失敗）。押す前に描くので、いま出ていない物（前の描画の残り）は押さない
-pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, id: &str) -> Result<(), String> {
-    use gpui::{InputEvent, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent};
+/// → 失敗の言葉（描かれていない・読み込みの失敗）。押す前に描くので、いま出ていない物（前の描画の残り）は押さない。
+/// 「right:名前」は右ボタン（右クリックのメニュー）、「key:escape」はキーを 1 つ押す（開いている面・メニューを閉じる）
+pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str) -> Result<(), String> {
+    use gpui::{InputEvent, KeyDownEvent, Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent};
     draw(cx, win);
-    let at = cx
-        .update(|cx| cx.global::<ls_ui::probe::Probes>().0.get(id).copied())
-        .ok_or_else(|| format!("押す所「{id}」が描かれていません"))?
-        .center();
-    cx.update_window(win, |_, window, cx| {
-        let down =
-            MouseDownEvent { button: MouseButton::Left, position: at, modifiers: Modifiers::default(), click_count: 1, first_mouse: false };
-        window.dispatch_event(down.to_platform_input(), cx);
-        let up = MouseUpEvent { button: MouseButton::Left, position: at, modifiers: Modifiers::default(), click_count: 1 };
-        window.dispatch_event(up.to_platform_input(), cx);
-    })
-    .map_err(|e| format!("押せません: {e}"))?;
+    if let Some(key) = step.strip_prefix("key:") {
+        let ks = Keystroke { modifiers: Modifiers::default(), key: key.to_string(), key_char: None };
+        cx.update_window(win, |_, window, cx| {
+            window.dispatch_event(KeyDownEvent { keystroke: ks, is_held: false, prefer_character_input: false }.to_platform_input(), cx);
+        })
+        .map_err(|e| format!("押せません: {e}"))?;
+    } else {
+        let (button, id) = match step.strip_prefix("right:") {
+            Some(id) => (MouseButton::Right, id),
+            None => (MouseButton::Left, step),
+        };
+        let at = cx
+            .update(|cx| cx.global::<ls_ui::probe::Probes>().0.get(id).copied())
+            .ok_or_else(|| format!("押す所「{id}」が描かれていません"))?
+            .center();
+        cx.update_window(win, |_, window, cx| {
+            let down = MouseDownEvent { button, position: at, modifiers: Modifiers::default(), click_count: 1, first_mouse: false };
+            window.dispatch_event(down.to_platform_input(), cx);
+            let up = MouseUpEvent { button, position: at, modifiers: Modifiers::default(), click_count: 1 };
+            window.dispatch_event(up.to_platform_input(), cx);
+        })
+        .map_err(|e| format!("押せません: {e}"))?;
+    }
     let errors = settle(cx);
     if errors.is_empty() {
         Ok(())

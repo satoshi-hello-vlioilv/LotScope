@@ -75,6 +75,10 @@ pub enum Icon {
     /// チェックの印（✓）と、途中の印（―。グループの一部を選んだ）
     Check,
     Dash,
+    /// 置き場の印（shared.js の TPA.scope の icon: 自分だけ〈人〉・全員（共有）〈2 人〉・全員の既定〈鍵〉）
+    Me,
+    All,
+    Lock,
 }
 
 impl From<crate::model::tabs::Icon> for Icon {
@@ -137,6 +141,14 @@ fn strokes(kind: Icon) -> Vec<Stroke> {
         ],
         Icon::Check => vec![Open(&[(3.5, 8.5), (6.5, 11.5), (12.5, 4.5)])],
         Icon::Dash => vec![Open(&[(4., 8.), (12., 8.)])],
+        Icon::Me => vec![Arc(8., 4., 3., 3., 0., TAU), Arc(8., 15., 6., 5., PI, TAU)],
+        Icon::All => vec![
+            Arc(5., 4.5, 2.5, 2.5, 0., TAU),
+            Arc(11., 4.5, 2.5, 2.5, 0., TAU),
+            Arc(5., 14., 4.5, 4., PI, TAU),
+            Arc(11., 14., 4.5, 4., PI, TAU),
+        ],
+        Icon::Lock => vec![Rect(3., 7., 10., 8.), Open(&[(5., 7.), (5., 5.)]), Arc(8., 5., 3., 3., PI, TAU), Open(&[(11., 5.), (11., 7.)])],
         Icon::Grp => vec![Shut(&[(1.5, 4.5), (1.5, 13.), (14.5, 13.), (14.5, 5.5), (7.5, 5.5), (6., 4.)]), Open(&[(1.5, 7.), (14.5, 7.)])],
         // 右から下・左・上を回って右上へ（円の 7/8）、その先に矢じり（右上の角）
         Icon::Refresh => {
@@ -151,6 +163,7 @@ pub fn icon(kind: Icon, size: f32, color: Hsla) -> impl IntoElement {
         Icon::Warn | Icon::Filter | Icon::Board => 1.5,
         Icon::Refresh => 2.,
         Icon::Check | Icon::Dash => 2.4,
+        Icon::Me | Icon::All | Icon::Lock => 1.4,
         _ => 1.9,
     };
     canvas(

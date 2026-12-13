@@ -17,15 +17,16 @@ fn boxed(c: Div) -> Div {
 }
 
 /// 押した物を操作につなぐ（名前の付いた押せる物）。
-fn press(d: Div, id: SharedString, a: PopAct, cx: &mut Cx) -> gpui::Stateful<Div> {
+pub(super) fn press(d: Div, id: SharedString, a: PopAct, cx: &mut Cx) -> gpui::Stateful<Div> {
     d.id(id)
         .cursor_pointer()
         .on_click(cx.listener(move |me: &mut Dashboard, _: &gpui::ClickEvent, w: &mut Window, cx| me.pop_act(a.clone(), w, cx)))
 }
 
 /// 面の中身（幅は今の画面の .db-slicepop 420・.db-calpop 300・.db-cfgpop 340）。
-pub fn render(p: &Pop, cx: &mut Cx) -> Div {
+pub fn render(p: &Pop, win_w: f32, cx: &mut Cx) -> Div {
     match p {
+        Pop::Board(b) => super::boards::render(b, win_w, cx),
         Pop::PickWait => pop_box(420.).child(div().text_color(hex(pal::MUTED)).child("設備を数えています…")),
         Pop::Pick(k) => pick(k, cx),
         Pop::Date(c) => date(c, cx),

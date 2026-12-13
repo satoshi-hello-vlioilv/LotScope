@@ -252,7 +252,8 @@ export async function launch() {
     /** 品質異常が出た頁（まとめていない・拡大していない・覚えた設定の無い、まっさらな状態）。
         最初の画面はダッシュボード（版 3.37.0）なので、頁の印 #screen=list で一覧から始める（読み直しても一覧のまま）。
         screen: "dash" ならダッシュボードから（パネルが描き終わるまで待つ） */
-    async newPage(theme, view = VIEW, { screen = "list" } = {}) {
+    /** ready: 読み込みが済むのを待つ係（既定はダッシュボードならパネルが出るまで〈waitDash〉・一覧なら行が出るまで。パネルが 0 枚になる筋書きは別の係を渡す） */
+    async newPage(theme, view = VIEW, { screen = "list", ready = null } = {}) {
       const context = await browser.newContext({ viewport: view, deviceScaleFactor: 1.25, colorScheme: theme, locale: "ja-JP", bypassCSP: !!process.env.TPA_UI_BYPASS_CSP });
       await context.route("**/__desktop/**", (route) => {
         const p = new URL(route.request().url()).pathname;
@@ -272,7 +273,8 @@ export async function launch() {
         covOf.set(page, cov);
       }
       await page.goto(`${base}/#screen=${screen}`);
-      if (screen === "dash") await waitDash(page);
+      if (ready) await ready(page);
+      else if (screen === "dash") await waitDash(page);
       else await page.waitForSelector("#llBody tr[data-i]", { timeout: 30000 });
       await sleep(500);
       return page;

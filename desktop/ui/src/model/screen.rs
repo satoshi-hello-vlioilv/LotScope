@@ -2,7 +2,7 @@
 //! 画面（view）と、撮影の道具の見せる値の書き出し（examples/vm_dump.rs）が同じ関数を通る（Web の DOM の字と突き合わせる物と、
 //! 描く物が同じになる）。
 
-use super::{board, dash, grid, panel, pop, slice, tabs};
+use super::{board, boards, dash, grid, menu, panel, pop, slice, tabs};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -97,11 +97,18 @@ pub struct DashIn {
     /// 開いている面と、暦の状態（見ている月・押した始めの日）
     pub pop: Option<pop::Kind>,
     pub cal: pop::Cal,
+    /// セット（/api/dashboard-sets の答え）・面の確かめの段（もう一度押すと消える: remove・setdel）・開いている右クリックのメニュー
+    pub sets: Option<Value>,
+    pub confirm: String,
+    pub menu: Option<menu::Menu>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Dash {
     pub picker: dash::Picker,
+    /// セットを使っているとき: セットの札とタブ（このときボードの札〈picker〉は出さない）
+    pub set_bar: Option<boards::SetBar>,
+    pub menu: Option<menu::Menu>,
     pub when: String,
     pub slicer: Option<dash::Slicer>,
     /// 開いている面の中身
@@ -113,6 +120,8 @@ pub struct Dash {
     pub loaded: bool,
     /// 帯を出していない（道具の段に「スライサー OFF ▾」を出す）
     pub slicer_off: bool,
+    /// ダッシュボードが 1 つも無い（組み込みも外した）: グリッドの真ん中の知らせ（見出し・次にすること）。このとき「編集」は出さない
+    pub none: Option<(String, String)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -188,9 +197,12 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
     let tree = i.tree.as_ref().unwrap_or(&null);
     let groups = dash::equip_groups(tree, s(slice, "set"));
     let hit = ask(i, |a| a.hit_count());
-    let slicer =
-        (loaded && !off && cur.is_some()).then(|| dash::slicer(slice, tree, &today, (hit, panels_in.len()), &pop::bar_parts(&cfg)));
+    // ダッシュボードが 1 つも無い（組み込みも外した）ときも、空の組み（8 段・パネル 0 枚）で帯を出す（今の画面の open の空の枝）
+    let slicer = (loaded && !off).then(|| dash::slicer(slice, tree, &today, (hit, panels_in.len()), &pop::bar_parts(&cfg)));
+    let sets = i.sets.as_ref().unwrap_or(&null);
+    let set = boards::set_id(&memo, sets);
     let pop = i.pop.map(|k| match k {
+        pop::Kind::Board => pop::Pop::Board(boards::board_pop(list, sets, set.as_deref(), cur, &i.confirm)),
         pop::Kind::Pick => pop::pick(slice, tree).map(pop::Pop::Pick).unwrap_or(pop::Pop::PickWait),
         pop::Kind::Date => pop::Pop::Date(pop::cal_pop(&i.cal, &slice["period"], &today)),
         pop::Kind::Cfg => pop::Pop::Cfg(pop::cfg_pop(&cfg, false, panels_in.iter().filter(|p| s(p, "visual") == "slicer").count())),
@@ -200,6 +212,8 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
     let panels = ask(i, |a| panels_in.iter().map(|p| panel_vm(p, a, i.answers.get(s(p, "id")), &cx)).collect());
     Dash {
         picker: dash::picker(list, cur),
+        set_bar: boards::set_bar(list, sets, set.as_deref(), cur),
+        menu: i.menu.clone(),
         when: i.at.map(|(h, m)| dash::when(h, m)).unwrap_or_default(),
         slicer,
         pop,
@@ -207,7 +221,15 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
         panels,
         id,
         loaded,
-        slicer_off: loaded && off && cur.is_some(),
+        slicer_off: loaded && off,
+        none: (loaded && cur.is_none()).then(|| {
+            let next = if list["hidden"].as_array().is_some_and(|h| !h.is_empty()) {
+                "「外した組み込み」を戻してください"
+            } else {
+                "ほかのダッシュボードを開いてください"
+            };
+            ("ダッシュボードがありません".to_string(), format!("左上の ▾ から「＋ 空から作る」か、{next}"))
+        }),
     }
 }
 

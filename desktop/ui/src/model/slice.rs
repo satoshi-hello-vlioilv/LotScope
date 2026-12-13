@@ -293,7 +293,7 @@ fn has_period_kind(per: &Value) -> bool {
 }
 
 /// 覚えのダッシュボードの項を書き替える（setSlice・setQuick・setPick の共通: 空なら項を消し、何も無ければ key ごと空の物にする）。
-fn put(memo: &Value, key: &str, id: &str, v: Option<Value>) -> Value {
+pub fn put(memo: &Value, key: &str, id: &str, v: Option<Value>) -> Value {
     let mut m = if memo.is_object() { memo.clone() } else { json!({}) };
     let mut all: Map<String, Value> = m[key].as_object().cloned().unwrap_or_default();
     match v {

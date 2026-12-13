@@ -51,6 +51,19 @@ pub fn place(grid: &Rect, rows: u32, x: u32, y: u32, w: u32, h: u32) -> Rect {
     Rect { x: grid.x + x as f32 * (cw + GAP), y: grid.y + y as f32 * (rh + GAP), w: span(w, cw), h: span(h, rh) }
 }
 
+/// 押した所の升（列・段。升の外・間なら近い升。今の画面の cellAt）。
+pub fn cell_at(grid: &Rect, rows: u32, x: f32, y: f32) -> Option<(u32, u32)> {
+    let rows = rows.max(1);
+    if x < grid.x || y < grid.y || x > grid.x + grid.w || y > grid.y + grid.h {
+        return None;
+    }
+    let cw = (grid.w - GAP * (COLS - 1) as f32) / COLS as f32;
+    let rh = (grid.h - GAP * (rows - 1) as f32) / rows as f32;
+    let c = (((x - grid.x) / (cw + GAP)) as u32).min(COLS - 1);
+    let r = (((y - grid.y) / (rh + GAP)) as u32).min(rows - 1);
+    Some((c, r))
+}
+
 /// パネルの箱の決まり（.db-p）: 枠 1・余白 上下 8・左右 12。題の段の高さ 26、題の下の添え書きの段 16.8（上 −2・下 2 の間を含めて 16.8）。
 pub const PANEL_BORDER: f32 = 1.;
 pub const PANEL_PAD_Y: f32 = 8.;

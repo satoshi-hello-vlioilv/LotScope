@@ -1,7 +1,9 @@
 //! 画面（GPUI の部品）。見せる値（model）を描くだけで、値を決めない。
 
+pub mod boards;
 pub mod dash;
 pub mod header;
+pub mod menu;
 pub mod panel;
 pub mod pop;
 pub mod table;

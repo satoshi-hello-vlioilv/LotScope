@@ -22,7 +22,7 @@ import path from "node:path";
 import os from "node:os";
 import { execFileSync } from "node:child_process";
 
-const { launch, parseView, sleep, sweepStale, ownedWork, removeWork, waitDash, PROGRAM } = await import("./ui-harness.mjs");
+const { launch, parseView, sleep, sweepStale, ownedWork, removeWork, PROGRAM } = await import("./ui-harness.mjs");
 
 const argv = process.argv.slice(2);
 const BLESS = argv.includes("--bless");
@@ -36,6 +36,12 @@ const ACTS_FILE = path.join(PROGRAM, "tests", "fixtures", "gpui_dash_acts.json")
 const ACTS = JSON.parse(fs.readFileSync(ACTS_FILE, "utf8"));
 /** 手順の字（「名=値」・「名」）→ 今の画面の印の選び方 */
 const stepSel = (s) => { const i = s.indexOf("="); return i < 0 ? `[data-${s}]` : `[data-${s.slice(0, i)}=${JSON.stringify(s.slice(i + 1))}]`; };
+
+/** 押した後に読み込みが済むまで待つ（ui-harness の waitDash は、パネルが 1 枚以上あるのを待つ。ダッシュボードを一覧から全部外すと
+    パネルが 0 枚になるので、ここでは「引き直した時刻〈hh:mm の数。refresh が組みを描いて問い合わせを始めた後に書く〉か、1 つも無いときの知らせ〈.db-none。このときは引き直さない〉が出て、
+    待っているパネルが無い」を待つ） */
+const settled = (page) => page.waitForFunction(() => (!!document.querySelector("#dashBar .db-when")?.textContent.trim() || !!document.querySelector("#dashGrid .db-none"))
+  && [...document.querySelectorAll("#dashGrid .db-p")].every((p) => !p.dataset.wait), null, { timeout: 30000 });
 
 let n = 0, bad = 0;
 const check = (name, ok, got) => { n++; if (!ok) { bad++; console.log(`NG  ${name}\n    ${JSON.stringify(got).slice(0, 1200)}`); } else console.log(`OK  ${name}`); };
@@ -83,9 +89,29 @@ function textOf(vm) {
     if (k === "Pick") return { kind: k, sets: v.sets.map((n) => `${n}${n === v.set ? "*" : ""}`),
       groups: v.groups.map((g) => ({ name: g.name, count: g.name ? g.count : "", mark: g.name ? (g.mixed ? "~" : g.all ? "*" : "") : "", members: g.members.map(([m, on]) => `${m}${on ? "*" : ""}`) })) };
     if (k === "Date") return { kind: k, title: v.title, first: v.first, days: v.days.map((x) => `${x.n}${x.end ? "E" : x.inside ? "I" : ""}${x.today ? "T" : ""}`), say: v.say, from: v.from, to: v.to, clear: v.range };
+    // ダッシュボードを選ぶ面（段 G2a-3）: 行の印 * いまの物・ボタンの印 - 押せない・! もう一度押すと消える
+    if (k === "Board") {
+      const line = (r) => `${r.name}${r.star}${r.swap ? "組み込みと入れ替え" : ""}${r.inset ? "タブ" : ""}${r.small}${r.inner}${r.on ? "*" : ""}`;
+      const grp = (g) => ({ head: g.scope ? `${g.name}直せる${g.edit}` : "", rows: g.rows.map(line) });
+      const btn = (b) => `${b.label}${b.on ? "" : "-"}${b.armed ? "!" : ""}`;
+      return { kind: k, now: `いま開いている${v.now_set}›${v.now_name}`, sets: v.sets.map(grp), setFor: v.set_for, setActs: v.set_acts.map(btn),
+        title: v.title, boards: v.boards.map(grp), acts: v.acts.map(btn), hidden: v.hidden.map((x) => `${x.name}${x.from}戻す${x.ok ? "" : "-"}`) };
+    }
     return { kind: k, note: v.note, on: v.on, state: v.state, parts: v.parts.map(([, name, , on]) => `${name}${on ? "*" : ""}${v.on ? "" : "-"}`), slicers: v.slicers_text };
   })();
-  return { head, bar: { picker: [d.picker.name, d.picker.scope, d.picker.star], when: d.when, off: d.slicer_off ? "スライサー OFF" : "" }, slicer, pop,
+  // 右クリックのメニュー（段 G2a-3）: [まとまり]・---（線）・「絵 名前（押せない理由） キー」と印（- 押せない・! 赤）
+  const menu = d.menu && { head: d.menu.head, rows: d.menu.rows.map((r) => {
+    if (r === "Sep") return "---";
+    const [k, v] = Object.entries(r)[0];
+    if (k === "Group") return `[${v}]`;
+    return `${v.icon} ${v.label}${v.disabled && v.why ? `（${v.why}）` : ""}${v.key ? ` ${v.key}` : ""}${v.disabled ? " -" : ""}${v.danger ? " !" : ""}`;
+  }) };
+  const sb = d.set_bar;
+  const picker = sb ? [sb.name, sb.scope, sb.star] : [d.picker.name, d.picker.scope, d.picker.star];
+  const tabs = sb ? sb.tabs.map((t) => `${t.name}${t.on ? "*" : ""}${t.out ? "~" : ""}`) : [];
+  // ダッシュボードが 1 つも無いときのグリッドの真ん中の知らせ（見出し|次にすること）と、「編集」を出すか
+  const none = d.none ? `${d.none[0]}|${d.none[1]}` : "";
+  return { head, bar: { picker, tabs, when: d.when, off: d.slicer_off ? "スライサー OFF" : "", edit: !d.none }, none, slicer, pop, menu,
     panels: d.panels.map((p) => ({ title: p.title, badge: p.badge, sub: p.sub, warn: warn(p.warn), foot: p.foot, body: body(p.body) })) };
 }
 
@@ -101,7 +127,9 @@ function webText() {
   const pick = $("#dashBar .db-pick");
   const own = (el) => (el ? [...el.childNodes].filter((x) => x.nodeType === 3).map((x) => x.textContent).join("") : "");
   const offb = $("#dashBar [data-ds-cfg]");
-  const bar = { picker: [tx($("b", pick)), tx($("small", pick)), !!$(".db-std", pick)], when: tx($("#dashBar .db-when")), off: own(offb) };
+  const setTabs = $$("#dashBar .db-tab").map((t) => `${tx(t)}${t.classList.contains("on") ? "*" : ""}${t.classList.contains("is-out") ? "~" : ""}`);
+  const bar = { picker: [tx($("b", pick)), tx($("small", pick)), !!$(".db-std", pick)], tabs: setTabs, when: tx($("#dashBar .db-when")), off: own(offb), edit: !!$("#dashBar [data-db-editmode]") };
+  const ne = $("#dashGrid .db-none"), none = ne ? `${tx($("b", ne))}|${tx($("span", ne))}` : "";
   const chips = (g) => (g ? $$(".ds-chip:not(.ds-pick)", g).map((c) => `${c.textContent}${c.classList.contains("on") ? "*" : ""}`) : []);
   const grp = (sel) => $$("#dashSlicer .ds-chips").find((g) => g.querySelector(sel));
   const slicer = shown($("#dashSlicer")) && $("#dashSlicer .ds-bar") ? { periods: chips(grp("[data-ds-period]")), month: tx($("#dashSlicer .ds-month b")), date: tx($("#dashSlicer .ds-date")), equips: chips(grp("[data-ds-all]")),
@@ -119,7 +147,22 @@ function webText() {
   } else if (pe && pe.classList.contains("db-cfgpop")) {
     pop = { kind: "Cfg", note: tx($(".db-pophead small", pe)), on: $("[data-ds-on]", pe).checked, state: tx($(".ds-swrow small", pe)),
       parts: $$(".ds-part", pe).map((l) => `${tx($("b", l))}${$("input", l).checked ? "*" : ""}${l.classList.contains("is-dim") ? "-" : ""}`), slicers: tx($$(".ds-ph", pe)[1]?.querySelector("small")) };
+  } else if (pe && pe.classList.contains("db-pickpop")) {
+    const cols = $$(".db-pcol", pe);
+    const grp = (lg) => ({ head: tx($(".tpa-sch", lg)), rows: $$(".db-li", lg).map((b) => `${tx(b)}${b.classList.contains("on") ? "*" : ""}`) });
+    const lgs = (c) => $$(":scope > .db-lg:not(.db-hid)", c).map(grp);
+    const btn = (b) => `${tx(b)}${b.disabled ? "-" : ""}${b.classList.contains("is-armed") ? "!" : ""}`;
+    pop = { kind: "Board", now: tx($(".db-now", pe)), sets: lgs(cols[0]), setFor: tx($(".db-setfor", cols[0])), setActs: $$(".db-setacts button", cols[0]).map(btn),
+      title: tx($(".db-pophead b", cols[1])), boards: lgs(cols[1]), acts: $$(":scope > .db-popacts button", cols[1]).map(btn),
+      hidden: $$(".db-hidli", cols[1]).map((h) => `${tx(h)}${$("button", h).disabled ? "-" : ""}`) };
   }
+  const me = $(".tpa-menu");
+  const menu = me && { head: tx($(".tm-head", me)), rows: [...me.children].filter((x) => !x.classList.contains("tm-head")).map((x) => {
+    if (x.tagName === "HR") return "---";
+    if (x.classList.contains("tm-group")) return `[${tx(x)}]`;
+    const sp = $("span", x), why = $(".tm-why", sp), label = [...sp.childNodes].filter((c) => c !== why).map((c) => c.textContent).join("");
+    return `${tx($(".tm-ico", x))} ${label}${x.disabled && why ? `（${tx(why)}）` : ""}${$("kbd", x) ? ` ${tx($("kbd", x))}` : ""}${x.disabled ? " -" : ""}${x.classList.contains("is-danger") ? " !" : ""}`;
+  }) };
   const body = (p) => {
     const kpi = $(".dp-kpi", p);
     if (kpi) { const num = $(".dp-num", kpi); return { kind: "Kpi", num: [...num.childNodes].filter((x) => x.nodeType === 3).map((x) => x.textContent).join(""), unit: tx($("small", num)), meta: tx($(".dp-kmeta", kpi)) }; }
@@ -143,7 +186,7 @@ function webText() {
     const sub = $(".db-psub", p), foot = $(".db-pf", p);
     return { title: tx($(".db-ph h3", p)), badge: tx($(".db-ph .db-sbadge", p)), sub: shown(sub) ? tx(sub) : "", warn: tx($(".db-ph .db-warnb", p)), foot: shown(foot) ? tx(foot) : "", body: body(p) };
   });
-  return { head, bar, slicer, pop, panels };
+  return { head, bar, none, slicer, pop, menu, panels };
 }
 
 /** 字の形を正規化（空白・時刻）。Web の「…」で切った字は、GPUI の字の頭と合えば同じに */
@@ -186,16 +229,26 @@ try {
   }
   for (const s of ACTS.sizes) {
     for (const a of ACTS.acts) {
-      const page = await h.newPage("light", parseView(s), { screen: "dash" });
+      const page = await h.newPage("light", parseView(s), { screen: "dash", ready: settled });
       let missing = "";
       for (const st of a.steps) {
-        // 開いている面の中を先に探す（面は body の終わりに足す。帯と面に同じ印〈ds-all・ds-done〉がある。GPUI も後に描く面の置き場が勝つ）
-        const inPop = page.locator(`.db-pop ${stepSel(st)}`).locator("visible=true").first();
-        const el = (await inPop.count()) ? inPop : page.locator(`#dashScreen ${stepSel(st)}`).locator("visible=true").first();
+        // key:名前 はキーを 1 つ（Esc）。right:panel=<id> はパネルの題を右クリック。menu=<字> は右クリックのメニューの項目
+        if (st.startsWith("key:")) { await page.keyboard.press(st.slice(4).replace(/^./, (c) => c.toUpperCase())); await sleep(150); continue; }
+        const right = st.startsWith("right:"), name = right ? st.slice(6) : st;
+        let el;
+        if (name.startsWith("panel=")) el = page.locator(`#dashGrid .db-p[data-id=${JSON.stringify(name.slice(6))}] .db-ph h3`).first();
+        else if (name.startsWith("menu=")) {
+          const label = name.slice(5);
+          el = page.locator(".tpa-menu button[data-i]").filter({ has: page.locator("span", { hasText: label }) }).first();
+        } else {
+          // 開いている面の中を先に探す（面は body の終わりに足す。帯と面に同じ印〈ds-all・ds-done〉がある。GPUI も後に描く面の置き場が勝つ）
+          const inPop = page.locator(`.db-pop ${stepSel(name)}`).locator("visible=true").first();
+          el = (await inPop.count()) ? inPop : page.locator(`#dashScreen ${stepSel(name)}`).locator("visible=true").first();
+        }
         if (!(await el.count())) { missing = st; break; }
-        await el.click();
+        await el.click(right ? { button: "right" } : {});
         await sleep(150);
-        await waitDash(page);
+        await settled(page);
       }
       await sleep(300);
       const web = deep(await page.evaluate(webText));

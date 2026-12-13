@@ -1,0 +1,243 @@
+//! 右クリックのメニュー（今の画面の shared.js の TPA.menu と、dashboard.js の panelMenu・gridMenu）の見せる値。
+//!
+//! 項目は「見る・写す・組む」のまとまり（パネル）・「パネル・画面」のまとまり（パネルの外の升）。押せない項目は灰色で、
+//! 押せない理由を下に小さく出す（乗せなくても見える）。押したら何をするかは `Act`（view::dash がつなぐ）。
+
+use serde::Serialize;
+use serde_json::Value;
+
+/// 押したら何をするか（パネルの id 付き）。
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub enum Act {
+    Flat(String),
+    Refresh(String),
+    Filter(String),
+    QuickClear(String),
+    CopyImage(String),
+    SaveImage(String),
+    CopyTable(String),
+    Edit(String),
+    Title(String),
+    Dup(String),
+    CopyPanel(String),
+    Remove(String),
+    AddPanel,
+    Paste,
+    Undo,
+    RefreshAll,
+    ShotScreen,
+    EnterEdit,
+}
+
+/// 項目 1 つ。
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Item {
+    pub icon: String,
+    pub label: String,
+    /// 右に添えるキー（Enter・Delete）
+    pub key: String,
+    pub disabled: bool,
+    /// 押せない理由・説明（押せない項目は下に出す）
+    pub why: String,
+    pub danger: bool,
+    pub act: Act,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub enum Row {
+    Group(String),
+    Sep,
+    Item(Item),
+}
+
+/// メニュー（いちばん上の太字・項目・押した所〈窓の座標〉）。
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Menu {
+    pub head: String,
+    /// どのパネルのメニューか（その枠を色で見せる。パネルの外なら空）
+    pub panel: String,
+    pub rows: Vec<Row>,
+    pub x: f32,
+    pub y: f32,
+}
+
+fn item(icon: &str, label: impl Into<String>, act: Act) -> Item {
+    Item { icon: icon.into(), label: label.into(), key: String::new(), disabled: false, why: String::new(), danger: false, act }
+}
+
+impl Item {
+    fn why(mut self, t: &str) -> Self {
+        self.why = t.into();
+        self
+    }
+    fn off(mut self, off: bool) -> Self {
+        self.disabled = off;
+        self
+    }
+    fn key(mut self, k: &str) -> Self {
+        self.key = k.into();
+        self
+    }
+}
+
+fn arr(v: &Value) -> &[Value] {
+    v.as_array().map(Vec::as_slice).unwrap_or(&[])
+}
+
+fn n(v: &Value, k: &str) -> i64 {
+    v[k].as_i64().unwrap_or(0)
+}
+
+/// この PC の絞り込みの札の数（dashboard-filter.js の chips の数: 設備・期間・列ごと）。
+pub fn quick_count(q: &Value) -> usize {
+    let mut cols: Vec<&str> = Vec::new();
+    for f in arr(&q["filters"]) {
+        let c = f["column"].as_str().unwrap_or("");
+        if !cols.contains(&c) {
+            cols.push(c);
+        }
+    }
+    usize::from(!arr(&q["equips"]).is_empty()) + usize::from(q["period"]["kind"].as_str().is_some_and(|k| !k.is_empty())) + cols.len()
+}
+
+/// 積み上げを一時的に合計にできるか（dashboard-panels.js の stackable: 積み上げの形で、列に段がある答え）。
+pub fn stackable(p: &Value, d: &Value) -> bool {
+    const STACKS: [&str; 8] = ["time", "stack", "stack100", "hstack", "hstack100", "stackarea", "longterm", "capacity"];
+    !d.is_null() && STACKS.contains(&p["visual"].as_str().unwrap_or("")) && p["link"].is_null() && !arr(&d["dims"]["cols"]).is_empty()
+}
+
+/// 升の決まり（dashboard.js の fits・freeSpot）: 12 列・段の数（縦に並べる型は上限 scroll_rows）・1 枚の高さの上限 max_h。
+pub struct Room<'a> {
+    pub panels: &'a [Value],
+    pub rows: i64,
+    pub scroll: bool,
+    pub scroll_rows: i64,
+    pub max_h: i64,
+}
+
+const COLS: i64 = 12;
+
+impl Room<'_> {
+    fn bottom(&self) -> i64 {
+        self.panels.iter().map(|p| n(p, "y") + n(p, "h")).max().unwrap_or(0).max(0)
+    }
+
+    fn fits(&self, x: i64, y: i64, w: i64, h: i64) -> bool {
+        let room = if self.scroll { self.scroll_rows } else { self.rows };
+        if x < 0 || y < 0 || w < 1 || h < 1 || x + w > COLS || y + h > room || h > self.max_h {
+            return false;
+        }
+        !self.panels.iter().any(|p| x < n(p, "x") + n(p, "w") && n(p, "x") < x + w && y < n(p, "y") + n(p, "h") && n(p, "y") < y + h)
+    }
+
+    /// 空いた所（大きい方から: w×h → 小さくしていく）。無ければ None。
+    pub fn free_spot(&self, w: i64, h: i64) -> Option<(i64, i64, i64, i64)> {
+        for (ww, hh) in [(w, h), (3, 2), (2, 2), (3, 1), (2, 1), (1, 1)] {
+            let last = if self.scroll { self.bottom() } else { self.rows - hh };
+            for y in 0..=last {
+                for x in 0..=(COLS - ww) {
+                    if self.fits(x, y, ww, hh) {
+                        return Some((x, y, ww, hh));
+                    }
+                }
+            }
+        }
+        None
+    }
+}
+
+/// パネルの右クリック（見ているとき。明細〈数の上〉は段 G2b）。table: 表の値をコピーできるか（表のパネル）。
+pub fn panel_menu(p: &Value, answer: &Value, quick: usize, flat_on: bool, table: bool, room: bool) -> Vec<Row> {
+    let id = p["id"].as_str().unwrap_or("").to_string();
+    let mut rows = vec![Row::Group("見る".into())];
+    if stackable(p, answer) {
+        rows.push(Row::Item(
+            item("Σ", if flat_on { "積み上げに戻す" } else { "積み上げを一時的に合計にする" }, Act::Flat(id.clone()))
+                .why("棒 1 本の合計で見ます（押すと合計の明細）。保存はされません"),
+        ));
+    }
+    rows.push(Row::Item(item("↻", "このパネルを引き直す", Act::Refresh(id.clone()))));
+    rows.push(Row::Item(item(
+        "⧩",
+        if quick > 0 { format!("絞り込みを直す（{quick}）…") } else { "このパネルを絞る…".into() },
+        Act::Filter(id.clone()),
+    )));
+    if quick > 0 {
+        rows.push(Row::Item(item("×", "絞り込みを外す", Act::QuickClear(id.clone()))));
+    }
+    rows.push(Row::Group("写す".into()));
+    rows.push(Row::Item(item("🖼", "パネルの画像をコピー", Act::CopyImage(id.clone())).why("Excel・メール・チャットに貼り付けられます")));
+    rows.push(Row::Item(item("⤓", "パネルの画像を保存", Act::SaveImage(id.clone()))));
+    rows.push(Row::Item(item("▦", "表の値をコピー", Act::CopyTable(id.clone())).off(!table).why(if table {
+        "タブ区切りで、Excel にそのまま貼り付けられます"
+    } else {
+        "表のパネルだけ（ほかは画像で）"
+    })));
+    rows.push(Row::Group("組む".into()));
+    rows.push(Row::Item(item("✎", "組む…", Act::Edit(id.clone())).key("Enter")));
+    rows.push(Row::Item(item("Ａ", "題を変える…", Act::Title(id.clone()))));
+    rows.push(Row::Item(item("⧉", "複製", Act::Dup(id.clone())).off(!room).why(if room {
+        "同じパネルを、空いた所に足します"
+    } else {
+        "空きがありません（段を増やす）"
+    })));
+    rows.push(Row::Item(
+        item("⎘", "パネルをコピー", Act::CopyPanel(id.clone())).why("ほかのダッシュボードにも貼り付けられます（右クリック →「貼り付け」）"),
+    ));
+    rows.push(Row::Sep);
+    let mut del = item("🗑", "このパネルを消す", Act::Remove(id)).key("Delete").why("元に戻す（Ctrl+Z）で戻せます");
+    del.danger = true;
+    rows.push(Row::Item(del));
+    rows
+}
+
+/// パネルの外の升の右クリック（見ているとき）。free: 押した升が空いている・room: どこかに 1×1 の空きがある。
+pub fn grid_menu(free: bool, room: bool) -> Vec<Row> {
+    vec![
+        Row::Group("パネル".into()),
+        Row::Item(item("＋", if free { "ここにパネルを足す" } else { "パネルを足す" }, Act::AddPanel).off(!room).why(if room {
+            ""
+        } else {
+            "空きがありません（段を増やす）"
+        })),
+        Row::Item(item("📋", "貼り付け", Act::Paste).off(true).why("パネルの右クリックで写せます")),
+        Row::Item(item("↶", "元に戻す", Act::Undo).key("Ctrl+Z").off(true)),
+        Row::Group("画面".into()),
+        Row::Item(item("↻", "すべて引き直す", Act::RefreshAll)),
+        Row::Item(item("🖼", "画面の画像をコピー", Act::ShotScreen)),
+        Row::Item(item("✎", "編集に入る", Act::EnterEdit)),
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn room_and_items() {
+        let ps = [json!({"x": 0, "y": 0, "w": 12, "h": 2}), json!({"x": 0, "y": 2, "w": 6, "h": 2})];
+        let r = Room { panels: &ps, rows: 4, scroll: false, scroll_rows: 1200, max_h: 16 };
+        assert_eq!(r.free_spot(6, 2), Some((6, 2, 6, 2)));
+        assert_eq!(r.free_spot(12, 2), Some((6, 2, 3, 2)));
+        let full = Room { panels: &ps[..1], rows: 2, scroll: false, scroll_rows: 1200, max_h: 16 };
+        assert_eq!(full.free_spot(4, 2), None);
+        // 縦に並べる型は下の端のすぐ下まで探す（必ず見つかる）
+        let sc = Room { panels: &ps[..1], rows: 2, scroll: true, scroll_rows: 1200, max_h: 16 };
+        assert_eq!(sc.free_spot(4, 2), Some((0, 2, 4, 2)));
+
+        let m = panel_menu(&json!({"id": "a", "visual": "kpi"}), &json!({}), 2, false, false, false);
+        let labels: Vec<String> = m
+            .iter()
+            .map(|r| match r {
+                Row::Group(g) => format!("[{g}]"),
+                Row::Sep => "--".into(),
+                Row::Item(i) => format!("{}{}", i.label, if i.disabled { "（×）" } else { "" }),
+            })
+            .collect();
+        assert_eq!(labels[..4], ["[見る]", "このパネルを引き直す", "絞り込みを直す（2）…", "絞り込みを外す"]);
+        assert!(labels.contains(&"表の値をコピー（×）".to_string()) && labels.contains(&"複製（×）".to_string()));
+        assert_eq!(quick_count(&json!({"equips": ["A"], "filters": [{"column": "a"}, {"column": "a"}, {"column": "b"}]})), 3);
+        assert!(stackable(&json!({"visual": "stack"}), &json!({"dims": {"cols": ["x"]}})));
+    }
+}

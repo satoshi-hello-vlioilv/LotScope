@@ -23,6 +23,20 @@
   {"name": "スライサー ▾ で出す物を全部外す", "steps": ["ds-cfg", "ds-part=date", "ds-part=period", "ds-part=equip"]},
   {"name": "スライサー OFF にして戻す", "steps": ["ds-cfg", "ds-on", "ds-done", "ds-cfg", "ds-on"]},
   {"name": "スライサー OFF のまま面を開く", "steps": ["ds-period=today", "ds-cfg", "ds-on"]},
-  {"name": "面の外（帯の札）を押して閉じる", "steps": ["ds-pick", "ds-eq=CR1", "ds-period=today"]}
+  {"name": "面の外（帯の札）を押して閉じる", "steps": ["ds-pick", "ds-eq=CR1", "ds-period=today"]},
+  {"name": "スライサーの面を Esc で閉じる", "steps": ["ds-pick", "key:escape"]},
+  {"name": "ダッシュボードを選ぶ面を開く", "steps": ["db-pick"]},
+  {"name": "選ぶ面で いまの物を消す を 1 回（確かめの段）", "steps": ["db-pick", "db-remove"]},
+  {"name": "選ぶ面を同じ札で閉じる", "steps": ["db-pick", "db-remove", "db-pick"]},
+  {"name": "選ぶ面で いまの物を開く", "steps": ["db-pick", "db-open=b:standard"]},
+  {"name": "数字のパネルの右クリック", "steps": ["right:panel=workTotal"]},
+  {"name": "表のパネルの右クリック", "steps": ["right:panel=board"]},
+  {"name": "推移のパネルの右クリック", "steps": ["right:panel=workDays"]},
+  {"name": "メニューで このパネルを引き直す", "steps": ["right:panel=wipClass", "menu=このパネルを引き直す"]},
+  {"name": "メニューを Esc で閉じる", "steps": ["right:panel=wipClass", "key:escape"]},
+  {"name": "メニューから別のパネルの右クリック", "steps": ["right:panel=wipClass", "right:panel=workMonth"]},
+  {"name": "右クリックのメニューの後に選ぶ面", "steps": ["right:panel=wipClass", "db-pick"]},
+  {"name": "組み込みを一覧から外す（書き込み。次の筋書きで戻す）", "steps": ["db-pick", "db-remove", "db-remove", "db-pick"]},
+  {"name": "外した組み込みを戻す", "steps": ["db-pick", "db-unhide=b:standard"]}
  ]
 }

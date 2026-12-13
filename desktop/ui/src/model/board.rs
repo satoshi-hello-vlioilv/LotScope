@@ -79,6 +79,42 @@ pub struct Board {
     pub meta: String,
 }
 
+impl Cell {
+    /// セルの字（表の値をコピーするとき。今の画面の innerText）。
+    pub fn text(&self) -> String {
+        match self {
+            Cell::Bar { text, .. } | Cell::Heat { text, .. } | Cell::Plain { text } => text.clone(),
+            Cell::Zero => "0".into(),
+            Cell::Na => "–".into(),
+            Cell::Sum { text, flag } => flag.as_ref().map_or(text.clone(), |f| format!("{text} {f}")),
+        }
+    }
+}
+
+/// 表の値をタブ区切りに（今の画面の tableTsv: 見出しの 2 段〈行の段の名前・まとまりの題と計 → 列の札〉と、行ごとの名前とセルの字。行の区切りは CRLF）。
+pub fn tsv(b: &Board) -> String {
+    let mut lines = Vec::new();
+    let mut h1 = vec![b.row_name.clone()];
+    h1.extend(b.heads.iter().map(|h| format!("{} {}", h.title, h.total).trim().to_string()));
+    lines.push(h1.join("\t"));
+    let h2: Vec<String> =
+        b.heads.iter().filter(|h| !h.cols.is_empty()).flat_map(|h| h.cols.iter().cloned().chain(h.sum.then(|| "計".to_string()))).collect();
+    if !h2.is_empty() {
+        lines.push(h2.join("\t"));
+    }
+    for r in &b.rows {
+        let mut c = vec![r.name.clone()];
+        for p in &r.parts {
+            match p {
+                Part::Cells(cells) => c.extend(cells.iter().map(Cell::text)),
+                Part::Error(t) | Part::Failed(t) | Part::NotIn(t) => c.push(t.clone()),
+            }
+        }
+        lines.push(c.join("\t"));
+    }
+    lines.join("\r\n")
+}
+
 /// まとまりの 1 行（札・鍵・列ごとの値・計）。
 type MRow = (String, String, Vec<Option<f64>>, Option<f64>);
 
@@ -699,6 +735,14 @@ mod tests {
         assert_eq!(b.rows[3].parts[0], Part::Cells(vec![Cell::Bar { frac: 0., text: "–".into() }]));
         assert_eq!(b.flags, [("前日 0 本".to_string(), "CAL".to_string())]);
         assert_eq!(b.meta, "仕掛・設備なし 4　実績");
+        // 表の値のコピー: 見出しの 2 段（行の段の名前・まとまりの題と計 → 列の札と計）と行（CRLF・タブ区切り）
+        let t = tsv(&b);
+        let lines: Vec<&str> = t.split("\r\n").collect();
+        assert_eq!(lines.len(), 2 + 4);
+        assert!(lines[0].starts_with("設備\t仕掛"), "{}", lines[0]);
+        assert_eq!(lines[1], "1直\t2直\t3直\t4直\t5直\t直の外\t計");
+        assert_eq!(lines[2], "L-1\t30\t3\t0\t0\t–\t–\t1\t4");
+        assert_eq!(lines[5], "SL3\t–\t見つかりません");
     }
 
     #[test]

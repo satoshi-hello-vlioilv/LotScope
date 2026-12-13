@@ -7,7 +7,7 @@ use crate::model::screen::{Body, Panel};
 use crate::theme::{dash as dc, fs, pal, u};
 use crate::widgets::{alpha, hex, icon, line, rect, shadow_sm, text_at, text_w, Align, Icon};
 use gpui::prelude::*;
-use gpui::{div, AnyElement, Div, FontWeight, Window};
+use gpui::{div, Div, FontWeight, Window};
 
 /// スライサーが効いている印（.db-sbadge: 題の横の破線の札）。畳むか（絵だけ）は見せる値が決める（model::screen の head_fit）。
 fn slice_badge(p: &Panel) -> Div {
@@ -36,7 +36,7 @@ fn slice_badge(p: &Panel) -> Div {
 
 /// パネルを描く（x・y は窓の座標）。
 /// radius は面の角の丸み（案の口 panel.radius。既定は CSS の --radius 10）。
-pub fn render(p: &Panel, radius: f32, window: &Window) -> AnyElement {
+pub fn render(p: &Panel, radius: f32, window: &Window) -> Div {
     let r = p.rect;
     let mut head = div().flex().flex_none().items_center().gap(u(8.)).min_h(u(26.)).h(u(26.)).overflow_hidden();
     if let Some(c) = p.dot {
@@ -172,7 +172,7 @@ pub fn render(p: &Panel, radius: f32, window: &Window) -> AnyElement {
     if !p.foot.is_empty() {
         card = card.child(line(p.foot.clone()).flex_none().text_size(u(fs::XS)).text_color(hex(pal::H_META)));
     }
-    card.into_any_element()
+    card
 }
 
 fn note(t: &str) -> Div {
