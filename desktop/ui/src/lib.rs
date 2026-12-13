@@ -14,7 +14,9 @@
 pub use gpui_kit_assets::Assets;
 
 pub mod api;
+pub mod memo;
 pub mod model;
+pub mod probe;
 pub mod root;
 pub mod theme;
 pub mod variant;
@@ -31,6 +33,8 @@ pub fn install(cx: &mut App, backend: Arc<dyn Backend>) {
     gpui_component::init(cx);
     theme::apply(cx);
     cx.set_global(Api::new(backend));
+    // 押せる物の置き場の控え（面を札の下に出すため。評価関数も同じ控えを読む）
+    cx.set_global(probe::Probes::default());
 }
 
 pub use root::Frame;

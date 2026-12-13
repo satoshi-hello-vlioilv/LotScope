@@ -3,9 +3,15 @@
 //! 今の画面（Web）の DOM の字と突き合わせる（program/tools/gpui-vm-check.mjs）。
 
 pub mod board;
+pub mod boards;
 pub mod dash;
+pub mod dfilter;
 pub mod fmt;
 pub mod grid;
+pub mod menu;
 pub mod panel;
+pub mod pop;
 pub mod screen;
+pub mod slice;
 pub mod tabs;
+pub mod vfilter;

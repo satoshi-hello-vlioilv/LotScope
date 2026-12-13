@@ -48,6 +48,17 @@ pub mod pal {
     pub const HEAD_TO: u32 = 0x2b5f79;
     pub const INPUT_SOFT: u32 = 0xe3ecf5;
     pub const AMBER_PALE: u32 = 0xfff3d6;
+    /// 浮かぶ面・メニューの枠（--pop-line）
+    pub const POP_LINE: u32 = 0xb9ccd4;
+    /// 押せない物の字（--disabled-ink）と、メニューの乗せた行の地（--ll-pale）
+    pub const DISABLED: u32 = MUTED;
+    pub const LL_PALE: u32 = 0xe5f3f1;
+    /// 藍緑の濃い字（--ll-teal-dark）と、読み方の字（--ro-ink）
+    pub const LL_TEAL_DARK: u32 = 0x1f5f5b;
+    pub const RO_INK: u32 = 0x2c3a46;
+    /// 打つ欄の枠と地（--edit-line・--edit-field）
+    pub const EDIT_LINE: u32 = 0xecd29a;
+    pub const EDIT_FIELD: u32 = 0xfffdf8;
 }
 
 /// 見出し帯の上の色（app.css の header の決まり。紺の帯の上なので白の濃淡で段を付ける）。

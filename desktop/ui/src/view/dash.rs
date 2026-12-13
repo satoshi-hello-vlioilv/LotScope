@@ -2,15 +2,28 @@
 //!
 //! 読むもの: /api/dashboards・/api/dashboard/equip-tree・/api/dashboard/sources・/api/ui-state（覚え tpa.dash.v1）と、パネルごとの
 //! POST /api/dashboard/query。写している間は 1.5 秒ごと（8 回目から 6 秒）に引き直し、出ているあいだは 1 分ごとに引き直す。
-//! 段 G1 は見る形だけ（組む所・明細・絞りの段の操作は後の段）。押せる物を押すと、道具の段の知らせにそう言う（何も起きない形にしない）。
+//! 問い合わせに渡すパネルは、組んだパネルに帯のスライサー・この PC の絞り込み・パネルのスライサーの選びを重ねた物（model::slice::Ask）。
+//! 段 G2 で絞りの段の札（期間・月送り・設備グループ・すべて・× 外す）を移した（覚えは tpa.dash.v1。memo が控えへ送る）。
+//! まだ移していない物（組む所・明細・面）を押すと、道具の段の知らせにそう言う（何も起きない形にしない）。
 
-use super::panel;
+use super::{dfilter as vdf, panel, pop as vpop};
+
+mod filter;
 use crate::api::{api, q, Res};
+use crate::model::dash::equip_groups;
+use crate::model::pop::{self as mpop, Kind};
 use crate::model::screen::{self, DashIn};
+use crate::model::slice::{self, Act};
+use crate::model::{boards, grid, menu};
+use crate::probe::{self, Row};
 use crate::theme::{fs, pal, u, HEADER_H};
 use crate::widgets::{btn, chip, hex, icon, icon_btn, line, shadow_sm, text_w, Icon};
 use gpui::prelude::*;
-use gpui::{div, AnyElement, Context, FontWeight, SharedString, Task, Window};
+use gpui::{
+    anchored, deferred, div, point, px, Anchor, AnyElement, Bounds, Context, Entity, FocusHandle, FontWeight, MouseButton, Pixels,
+    SharedString, Subscription, Task, Window,
+};
+use gpui_component::input::{InputEvent, InputState};
 use serde_json::{json, Value};
 use std::time::Duration;
 
@@ -22,11 +35,89 @@ pub struct Dashboard {
     input: DashIn,
     /// パネルの id → 引き直した回数（写している間）
     tries: std::collections::HashMap<String, u32>,
+    /// パネルの id → いちばん新しく問い合わせた組み（数えるときのパネルの字。組みが変わったパネルだけ引き直す・古い答えを捨てる）
+    keys: std::collections::HashMap<String, String>,
     /// 道具の段の知らせ（6 秒で消える）
     msg: Option<SharedString>,
     msg_task: Option<Task<()>>,
     seq: u64,
     _poll: Option<Task<()>>,
+    /// 開いている面の札の置き場（開いたときの所に出す〈今の画面の placeBelow〉・その札を押しても外の押下で閉じない）
+    pop_at: Option<Bounds<Pixels>>,
+    /// 面の Esc を受ける所
+    focus: FocusHandle,
+    /// いま描いているグリッドの箱と段の数（右クリックした升を出す）
+    grid: Option<(grid::Rect, u32)>,
+    /// 面の中の打つ欄（暦の「から・まで」・セットの名前）
+    fields: Fields,
+    /// パネルを絞る面の変更を効かせるのを待つ仕事（続けて変えたら最後の 1 回だけ効かせる。dash/filter.rs の df_emit）
+    df_wait: Option<Task<()>>,
+}
+
+/// 面の中の打つ欄（共通の部品 widgets::text_field で描く。値は InputState が持ち、打つたびに on_field が受ける）。
+pub struct Fields {
+    pub from: Entity<InputState>,
+    pub to: Entity<InputState>,
+    pub name: Entity<InputState>,
+    /// パネルを絞る面: 値を検索・条件の値（2 つまで）・期間の数
+    pub search: Entity<InputState>,
+    pub cv: [Entity<InputState>; 2],
+    pub pn: Entity<InputState>,
+    /// いま入っている欄（描く前に dash の render が決める。欄の印〈widgets::focus_ring〉に使う）
+    pub focused: Option<gpui::EntityId>,
+    _subs: Vec<Subscription>,
+}
+
+impl Fields {
+    fn all(&self) -> [&Entity<InputState>; 7] {
+        [&self.from, &self.to, &self.name, &self.search, &self.cv[0], &self.cv[1], &self.pn]
+    }
+
+    /// この欄に入っているか（打つ欄の印を描くか）。
+    pub fn ring(&self, st: &Entity<InputState>) -> bool {
+        self.focused == Some(st.entity_id())
+    }
+}
+
+/// どの打つ欄か（on_field へ渡す）。
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Field {
+    From,
+    To,
+    Name,
+    Search,
+    Cv(usize),
+    Pn,
+}
+
+/// 面の中で押した物（今の画面の onPopClick・onPopChange の data-ds-*）。
+#[derive(Clone, Debug, PartialEq)]
+pub enum PopAct {
+    /// 閉じる（data-ds-done・外の押下・Esc）
+    Close,
+    /// 設備のチェック（1 台 data-ds-eq か、設備グループの見出し data-ds-gck の設備をまとめて）を入れる／外す
+    Eq(Vec<String>, bool),
+    /// すべての設備に戻す（data-ds-all）
+    All,
+    /// まとめ方を替える（data-ds-set）
+    Set(String),
+    /// 暦の日（data-ds-day）・月送り（data-ds-calm）・日付を外す（data-ds-dateclear）
+    Day(String),
+    Month(i64),
+    DateClear,
+    /// 帯を出す（data-ds-on）・出す物（data-ds-part）
+    On(bool),
+    Part(String, bool),
+    /// 列の値で絞るパネルを足す（data-ds-addpanel。組む所は段 G2c）
+    AddPanel,
+    /// パネルを絞る面の中で押した物
+    Df(vdf::DfAct),
+    /// セットとして保存の面: 置き場（data-db-setscope）・★（#dbSetStd）・保存（data-db-dosetsave）
+    SaveScope(String),
+    SaveStd(bool),
+    SaveSet,
+    /// ダッシュボードを選ぶ面の押せる物（名前は今の画面の data-* の印: db-open=<id>・db-set=<id>・db-std・db-remove など）
+    Key(String),
 }
 
 fn copying(d: &Value) -> bool {
@@ -39,13 +130,14 @@ fn copying(d: &Value) -> bool {
 }
 
 impl Dashboard {
-    pub fn new(_window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let a = api(cx);
         let tasks = [
             a.get(cx, "/api/dashboards", String::new()),
             a.get(cx, "/api/dashboard/equip-tree", String::new()),
             a.get(cx, "/api/dashboard/sources", String::new()),
             a.get(cx, "/api/ui-state", String::new()),
+            a.get(cx, "/api/dashboard-sets", String::new()),
         ];
         cx.spawn(async move |this, cx| {
             let mut got: Vec<Res<Value>> = Vec::new();
@@ -58,17 +150,113 @@ impl Dashboard {
                 me.input.tree = it.next().and_then(Result::ok);
                 me.input.sources = it.next().and_then(Result::ok);
                 me.input.ui_state = it.next().and_then(Result::ok);
-                me.refresh(cx);
+                me.input.sets = it.next().and_then(Result::ok);
+                me.refresh(true, cx);
             });
         })
         .detach();
         let poll = cx.spawn(async move |this, cx| loop {
             cx.background_executor().timer(POLL).await;
-            if this.update(cx, |me, cx| me.refresh(cx)).is_err() {
+            if this.update(cx, |me, cx| me.refresh(true, cx)).is_err() {
                 break;
             }
         });
-        Self { input: DashIn::default(), tries: Default::default(), msg: None, msg_task: None, seq: 0, _poll: Some(poll) }
+        let fields = Self::fields(window, cx);
+        Self {
+            fields,
+            input: DashIn::default(),
+            tries: Default::default(),
+            keys: Default::default(),
+            msg: None,
+            msg_task: None,
+            seq: 0,
+            _poll: Some(poll),
+            pop_at: None,
+            focus: cx.focus_handle(),
+            grid: None,
+            df_wait: None,
+        }
+    }
+
+    /// 打つ欄を作り、打つたび（Change）と Enter（PressEnter）を on_field へつなぐ。
+    fn fields(window: &mut Window, cx: &mut Context<Self>) -> Fields {
+        let mut subs = Vec::new();
+        let mut make = |f: Field, window: &mut Window, cx: &mut Context<Self>| {
+            // セットの名前は 40 字まで（今の画面の maxlength="40"）
+            let st = cx.new(|cx| match f {
+                Field::Name => InputState::new(window, cx).validate(|t, _| t.chars().count() <= 40),
+                // 空のときの案内（今の画面の type=date の「年/月/日」・値を検索の placeholder）
+                Field::From | Field::To => InputState::new(window, cx).placeholder("年/月/日"),
+                Field::Search => InputState::new(window, cx).placeholder("値を検索（* ? も）"),
+                // 期間の数は数字だけ（今の画面の type=number）
+                Field::Pn => InputState::new(window, cx).validate(|t, _| t.chars().all(|c| c.is_ascii_digit())),
+                Field::Cv(_) => InputState::new(window, cx),
+            });
+            subs.push(cx.subscribe_in(&st, window, move |me, _, ev: &InputEvent, window, cx| match ev {
+                InputEvent::Change => me.on_field(f, false, window, cx),
+                InputEvent::PressEnter { .. } => me.on_field(f, true, window, cx),
+                // 入った・出たで欄の印を描き直す
+                InputEvent::Focus | InputEvent::Blur => cx.notify(),
+            }));
+            st
+        };
+        let from = make(Field::From, window, cx);
+        let to = make(Field::To, window, cx);
+        let name = make(Field::Name, window, cx);
+        let search = make(Field::Search, window, cx);
+        let cv = [make(Field::Cv(0), window, cx), make(Field::Cv(1), window, cx)];
+        let pn = make(Field::Pn, window, cx);
+        Fields { from, to, name, search, cv, pn, focused: None, _subs: subs }
+    }
+
+    /// 打つ欄が変わった（enter は Enter を押した）。暦は 2026-10-01 か 2026/10/01 の形で、打っている間は月と日が 2 桁そろった時に、
+    /// Enter では 1 桁でも効かせる（今の画面の type=date の onchange: から は覚えるだけ・まで は から とそろえば期間にする）。
+    fn on_field(&mut self, f: Field, enter: bool, window: &mut Window, cx: &mut Context<Self>) {
+        match f {
+            Field::Search | Field::Cv(_) | Field::Pn => self.df_field(f, window, cx),
+            Field::Name => {
+                self.input.save.name = self.fields.name.read(cx).value().to_string();
+                if enter {
+                    self.pop_act(PopAct::SaveSet, window, cx);
+                }
+            }
+            Field::From | Field::To if self.input.pop == Some(Kind::Date) => {
+                let (a, b) = (self.fields.from.read(cx).value().to_string(), self.fields.to.read(cx).value().to_string());
+                let (cal, per) = mpop::cal_typed(&self.input.cal, &a, &b, f == Field::To, !enter);
+                self.input.cal = cal;
+                if let Some(per) = per {
+                    let (_, _, _, sl) = self.here();
+                    let mut x = if sl.is_object() { sl } else { json!({}) };
+                    x["period"] = per.clone();
+                    self.close_pop(cx);
+                    self.put_slice(x, cx);
+                    self.say(&mpop::range_say(&per), cx);
+                }
+                cx.notify();
+            }
+            _ => {}
+        }
+    }
+
+    /// 暦の打つ欄を暦の値にそろえる（今の画面は暦を描き直すたびに type=date の value を書き直す: 開いた時・日を押した時・月送り）。
+    fn sync_cal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (_, _, _, sl) = self.here();
+        let c = mpop::cal_pop(&self.input.cal, &sl["period"], &screen::today(&self.input));
+        let (from, to) = (self.fields.from.clone(), self.fields.to.clone());
+        Self::set_field(&from, &c.from.replace('-', "/"), window, cx);
+        Self::set_field(&to, &c.to.replace('-', "/"), window, cx);
+    }
+
+    /// 打つ欄の今の字（から・まで・セットの名前・値を検索・条件の値 2 つ・期間の数。突き合わせが読む）。
+    pub fn typed(&self, cx: &gpui::App) -> [String; 7] {
+        let f = &self.fields;
+        f.all().map(|f| f.read(cx).value().to_string())
+    }
+
+    /// 打つ欄に値を入れる（打った知らせは出さない）。
+    fn set_field(st: &Entity<InputState>, v: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let v = v.to_string();
+        st.update(cx, |s, cx| s.set_value(v, window, cx));
     }
 
     /// いま開いているダッシュボードのパネルの組み。
@@ -76,15 +264,633 @@ impl Dashboard {
         screen::current(&self.input).0.and_then(|it| it["body"]["panels"].as_array().cloned()).unwrap_or_default()
     }
 
-    /// 全部を引き直す。
-    pub fn refresh(&mut self, cx: &mut Context<Self>) {
+    /// 数えるときのパネル（組んだパネル＋スライサー＋この PC の絞り込み＋パネルのスライサーの選び）。
+    fn asked(&self, p: &Value) -> Value {
+        screen::ask(&self.input, |a| a.asked(p))
+    }
+
+    /// 全部を引き直す（force でなければ、組みが変わったパネルだけ）。
+    pub fn refresh(&mut self, force: bool, cx: &mut Context<Self>) {
         use chrono::Timelike;
         let now = chrono::Local::now();
         self.input.at = Some((now.hour(), now.minute()));
         for p in self.panels() {
-            self.query(p, cx);
+            let key = self.asked(&p).to_string();
+            let id = p["id"].as_str().unwrap_or("");
+            if force || self.keys.get(id) != Some(&key) || !self.input.answers.contains_key(id) {
+                self.query(p, cx);
+            }
         }
         cx.notify();
+    }
+
+    /// 開いているダッシュボードの id・覚え（tpa.dash.v1）・組み（body）・帯のスライサーの選び。
+    fn here(&self) -> (String, Value, Value, Value) {
+        let (cur, memo) = screen::current(&self.input);
+        let id = cur.map(crate::model::dash::id_of).unwrap_or_default();
+        let body = cur.map(|c| c["body"].clone()).unwrap_or(Value::Null);
+        let sl = slice::of(&memo, "slice", &id).clone();
+        (id, memo, body, sl)
+    }
+
+    /// 覚えを書き替えて、組みが変わったパネルだけ引き直す（今の画面の remember と refresh(false)）。
+    fn remember(&mut self, memo: Value, cx: &mut Context<Self>) {
+        let ui = self.input.ui_state.get_or_insert_with(|| json!({"keys": {}, "rev": 0}));
+        crate::memo::set(cx, ui, "tpa.dash.v1", &memo);
+        self.refresh(false, cx);
+    }
+
+    /// 帯のスライサーの選びを替える（今の画面の setSlice。開いている「設備…」の面は、見せる値から描き直る）。
+    fn put_slice(&mut self, v: Value, cx: &mut Context<Self>) {
+        let (id, memo, _, _) = self.here();
+        self.remember(slice::set_slice(&memo, &id, &v), cx);
+    }
+
+    /// 絞りの段の札を押した。
+    fn slice_act(&mut self, a: Act, cx: &mut Context<Self>) {
+        let (_, _, _, sl) = self.here();
+        let groups = equip_groups(self.input.tree.as_ref().unwrap_or(&Value::Null), sl["set"].as_str().unwrap_or(""));
+        self.put_slice(slice::act(&sl, &a, &groups), cx);
+        if a == Act::Clear {
+            self.say("スライサーを外しました", cx);
+        }
+    }
+
+    /// 札で面を開く・閉じる（同じ面が開いていれば閉じる。anchor は札の名前〈probe〉。面はその札の下に出す）。
+    fn toggle_pop(&mut self, k: Kind, anchor: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.input.pop == Some(k) {
+            self.pop_act(PopAct::Close, window, cx);
+            return;
+        }
+        self.pop_at = cx.try_global::<crate::probe::Probes>().and_then(|p| p.0.get(anchor).copied());
+        self.input.pop = Some(k);
+        self.input.menu = None;
+        self.input.confirm.clear();
+        if k == Kind::Date {
+            // 打つ欄は今の画面の type=date の見え方（2026/10/01）にする
+            let (_, _, _, sl) = self.here();
+            let today = screen::today(&self.input);
+            self.input.cal = mpop::cal_open(&sl["period"], &today);
+            self.sync_cal(window, cx);
+        }
+        if k == Kind::SetSave {
+            let (list, sets) = (self.list(), self.sets());
+            let (_, memo) = screen::current(&self.input);
+            self.input.save = boards::save_open(&list, &sets, boards::set_id(&memo, &sets).as_deref());
+            Self::set_field(&self.fields.name.clone(), &self.input.save.name.clone(), window, cx);
+            // 今の画面と同じく、開いたら名前の欄に入り、字を全部選んだ形にする（そのまま打てば名前が替わる）
+            self.fields.name.update(cx, |s, cx| {
+                s.focus(window, cx);
+                s.select_all(window, cx);
+            });
+        } else {
+            window.focus(&self.focus, cx);
+        }
+        cx.notify();
+    }
+
+    /// 面の中で押した物。
+    pub fn pop_act(&mut self, a: PopAct, window: &mut Window, cx: &mut Context<Self>) {
+        let (id, memo, body, sl) = self.here();
+        let tree = self.input.tree.clone().unwrap_or(Value::Null);
+        let with = |k: &str, v: Value| {
+            let mut x = if sl.is_object() { sl.clone() } else { json!({}) };
+            x[k] = v;
+            x
+        };
+        let bar = |patch: Value| mpop::set_bar_cfg(&memo, &id, &body, &patch);
+        match a {
+            PopAct::Close => self.close_pop(cx),
+            PopAct::Eq(names, on) => self.put_slice(mpop::toggle_equips(&sl, &tree, &names, on), cx),
+            PopAct::All => self.put_slice(with("equips", json!([])), cx),
+            PopAct::Set(name) => self.put_slice(with("set", json!(name)), cx),
+            PopAct::Day(d) => {
+                let (cal, per) = mpop::cal_day(&self.input.cal, &d);
+                self.input.cal = cal;
+                if let Some(per) = per {
+                    self.close_pop(cx);
+                    self.put_slice(with("period", per.clone()), cx);
+                    self.say(&mpop::range_say(&per), cx);
+                } else {
+                    self.sync_cal(window, cx);
+                }
+                cx.notify();
+            }
+            PopAct::Month(n) => {
+                self.input.cal = mpop::cal_move(&self.input.cal, n);
+                self.sync_cal(window, cx);
+                cx.notify();
+            }
+            PopAct::DateClear => {
+                self.close_pop(cx);
+                self.put_slice(with("period", Value::Null), cx);
+                self.say("日付を外しました", cx);
+            }
+            PopAct::On(on) => self.remember(bar(json!({ "off": !on })), cx),
+            PopAct::Part(k, on) => {
+                let cur = mpop::bar_parts(&mpop::bar_cfg(&memo, &id, &body, false));
+                self.remember(bar(json!({ "parts": mpop::toggle_part(&cur, &k, on) })), cx);
+            }
+            PopAct::Key(k) => self.board_key(&k, window, cx),
+            PopAct::SaveScope(k) => {
+                self.input.save.scope = k;
+                cx.notify();
+            }
+            PopAct::SaveStd(on) => {
+                self.input.save.std = on;
+                cx.notify();
+            }
+            PopAct::SaveSet => self.save_set(cx),
+            PopAct::Df(a) => self.df_act(a, window, cx),
+            PopAct::AddPanel => {
+                self.close_pop(cx);
+                self.say("列の値で絞るパネルを足す所（組む所）は、後の段（G2c）で移します", cx);
+            }
+        }
+    }
+
+    fn close_pop(&mut self, cx: &mut Context<Self>) {
+        // 閉じる前の最後の変更も効かせる（今の画面の close: 待っている emit をすぐ流す）
+        self.df_flush_now(cx);
+        self.input.pop = None;
+        self.pop_at = None;
+        self.input.confirm.clear();
+        cx.notify();
+    }
+
+    fn list(&self) -> Value {
+        self.input.list.clone().unwrap_or(Value::Null)
+    }
+
+    fn sets(&self) -> Value {
+        self.input.sets.clone().unwrap_or(Value::Null)
+    }
+
+    /// 覚えの 1 つの鍵を替える（今の画面の remember({k: v})）。
+    fn memo_put(&mut self, k: &str, v: Value, cx: &mut Context<Self>) {
+        let (_, memo, _, _) = self.here();
+        let mut m = if memo.is_object() { memo } else { json!({}) };
+        m[k] = v;
+        let ui = self.input.ui_state.get_or_insert_with(|| json!({"keys": {}, "rev": 0}));
+        crate::memo::set(cx, ui, "tpa.dash.v1", &m);
+    }
+
+    /// ダッシュボードを開く（今の画面の open: 見つからなければ★の物・一覧の最後。覚え〈id〉に書き、全部を引き直す）。
+    fn open(&mut self, id: &str, cx: &mut Context<Self>) {
+        let list = self.list();
+        let std = boards::id_text(&list["standardId"]);
+        let it =
+            boards::by_id(&list, id).or_else(|| boards::by_id(&list, &std)).or_else(|| list["items"].as_array().and_then(|a| a.last()));
+        if let Some(it) = it {
+            self.memo_put("id", it["id"].clone(), cx);
+        }
+        self.tries.clear();
+        self.refresh(true, cx);
+    }
+
+    /// セットを替える（今の画面の useSet: "" はセットを使わない。いまの物がセットの外なら、セットの 1 枚目を開く）。
+    fn use_set(&mut self, id: &str, cx: &mut Context<Self>) {
+        self.memo_put("set", json!(id), cx);
+        let (list, sets) = (self.list(), self.sets());
+        let (cur, memo) = screen::current(&self.input);
+        let set = boards::set_id(&memo, &sets);
+        let ds = boards::set_dash(&list, boards::cur_set(&sets, set.as_deref()));
+        let cid = cur.map(crate::model::dash::id_of).unwrap_or_default();
+        match ds.first() {
+            Some(first) if !ds.iter().any(|x| crate::model::dash::id_of(x) == cid) => {
+                let first = crate::model::dash::id_of(first);
+                self.open(&first, cx);
+            }
+            _ => cx.notify(),
+        }
+    }
+
+    /// 書き込み（答えが来たら then）。
+    fn write(
+        &mut self,
+        method: &str,
+        path: String,
+        query: String,
+        body: Value,
+        then: impl FnOnce(&mut Self, Res<Value>, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        let t = api(cx).send(cx, method, &path, query, body);
+        cx.spawn(async move |this, cx| {
+            let r = t.await;
+            let _ = this.update(cx, |me, cx| then(me, r, cx));
+        })
+        .detach();
+    }
+
+    /// 一覧とセットを読み直す（今の画面の loadList・loadSets）。
+    fn reload(&mut self, then: impl FnOnce(&mut Self, &mut Context<Self>) + 'static, cx: &mut Context<Self>) {
+        let a = api(cx);
+        let (l, s) = (a.get(cx, "/api/dashboards", String::new()), a.get(cx, "/api/dashboard-sets", String::new()));
+        cx.spawn(async move |this, cx| {
+            let (l, s) = (l.await, s.await);
+            let _ = this.update(cx, |me, cx| {
+                if let Ok(l) = l {
+                    me.input.list = Some(l);
+                }
+                if let Ok(s) = s {
+                    me.input.sets = Some(s);
+                }
+                then(me, cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// 「セットとして保存…」の保存（今の画面の data-db-dosetsave: 名前が空なら知らせて止める・保存したらそのセットに替えて閉じる）。
+    fn save_set(&mut self, cx: &mut Context<Self>) {
+        let name = self.input.save.name.trim().to_string();
+        if name.is_empty() {
+            self.input.save.err = "名前を入れてください".into();
+            cx.notify();
+            return;
+        }
+        let (list, sets) = (self.list(), self.sets());
+        let (cur, memo) = screen::current(&self.input);
+        let v = boards::set_save(&list, &sets, boards::set_id(&memo, &sets).as_deref(), cur, &self.input.save);
+        let scope = if self.input.save.scope.is_empty() { "me".to_string() } else { self.input.save.scope.clone() };
+        self.input.save.err = "保存しています…".into();
+        cx.notify();
+        let body = json!({"name": name, "scope": scope, "standard": self.input.save.std, "body": {"items": v.items}});
+        self.write(
+            "POST",
+            "/api/dashboard-sets".into(),
+            String::new(),
+            body,
+            move |me, r, cx| match r {
+                Ok(d) => {
+                    let id = crate::model::dash::id_of(&d);
+                    me.reload(
+                        move |me, cx| {
+                            me.use_set(&id, cx);
+                            me.say(&format!("セット「{name}」を保存しました"), cx);
+                            if me.input.pop == Some(Kind::SetSave) {
+                                me.close_pop(cx);
+                            }
+                        },
+                        cx,
+                    );
+                }
+                Err(e) => {
+                    me.input.save.err = "✕ 保存できませんでした（道具の行の知らせ）".into();
+                    me.fail("✕ ", e, cx);
+                }
+            },
+            cx,
+        );
+    }
+
+    /// 失敗の知らせ（✕ と言葉。セット・ダッシュボードの書き込み）。
+    fn fail(&mut self, head: &str, e: String, cx: &mut Context<Self>) {
+        self.say(&format!("{head}{e}"), cx);
+    }
+
+    /// ダッシュボードを選ぶ面の押せる物（今の画面の onPopClick の data-db-*）。
+    fn board_key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let (name, val) = key.split_once('=').unwrap_or((key, ""));
+        let (list, sets) = (self.list(), self.sets());
+        let (cur, memo) = screen::current(&self.input);
+        let it = cur.cloned().unwrap_or(Value::Null);
+        let st = boards::cur_set(&sets, boards::set_id(&memo, &sets).as_deref()).cloned();
+        let s = |v: &Value, k: &str| v[k].as_str().unwrap_or("").to_string();
+        let iid = crate::model::dash::id_of(&it);
+        let can_default = list["canEditDefault"].as_bool() == Some(true);
+        match name {
+            "db-open" => {
+                self.close_pop(cx);
+                self.open(val, cx);
+            }
+            "db-set" => {
+                self.close_pop(cx);
+                self.use_set(val, cx);
+            }
+            "db-std" => self.write(
+                "PUT",
+                format!("/api/dashboards/{iid}"),
+                String::new(),
+                json!({"standard": true}),
+                |me, r, cx| match r {
+                    Ok(_) => me.reload(
+                        |me, cx| {
+                            me.close_pop(cx);
+                            me.say("標準にしました", cx);
+                        },
+                        cx,
+                    ),
+                    Err(e) => me.fail("✕ ", e, cx),
+                },
+                cx,
+            ),
+            "db-new" => {
+                self.close_pop(cx);
+                self.say("空から作る所（編集）は、後の段（G2c）で移します", cx);
+            }
+            "db-setsave" => {
+                self.input.pop = None;
+                self.toggle_pop(Kind::SetSave, "db-pick", window, cx);
+            }
+            "db-remove" if self.input.confirm != "remove" => {
+                self.input.confirm = "remove".into();
+                cx.notify();
+            }
+            "db-remove" => {
+                self.close_pop(cx);
+                let builtin = it["builtin"].as_bool() == Some(true);
+                // 組み込み・組み込みを入れ替えた物は、組み込みも一覧から外す（コードの物は消せないので外す。戻せる）
+                let key =
+                    if builtin { boards::builtin_key(&iid).to_string() } else { boards::builtin_key(&s(&it, "replaces")).to_string() };
+                let name = s(&it, "name");
+                let hide = move |me: &mut Self, cx: &mut Context<Self>| {
+                    let done = move |me: &mut Self, cx: &mut Context<Self>, word: String| {
+                        me.reload(
+                            move |me, cx| {
+                                let std = boards::id_text(&me.list()["standardId"]);
+                                me.open(&std, cx);
+                                me.say(&word, cx);
+                            },
+                            cx,
+                        )
+                    };
+                    if key.is_empty() {
+                        done(me, cx, format!("「{name}」を消しました"));
+                        return;
+                    }
+                    let scope = if can_default { "default" } else { "me" };
+                    let mut keys = boards::hidden_keys(&me.list(), scope);
+                    if !keys.contains(&key) {
+                        keys.push(key);
+                    }
+                    me.write(
+                        "PUT",
+                        "/api/dashboards-hidden".into(),
+                        String::new(),
+                        json!({"scope": scope, "keys": keys}),
+                        move |me, r, cx| match r {
+                            Ok(_) => done(me, cx, format!("「{name}」を一覧から外しました（▾ の「外した組み込み」から戻せます）")),
+                            Err(e) => me.fail("✕ ", e, cx),
+                        },
+                        cx,
+                    );
+                };
+                if builtin {
+                    hide(self, cx);
+                } else {
+                    let rev = it["rev"].to_string();
+                    self.write(
+                        "DELETE",
+                        format!("/api/dashboards/{iid}"),
+                        q(&[("rev", &rev)]),
+                        Value::Null,
+                        move |me, r, cx| match r {
+                            Ok(_) => hide(me, cx),
+                            Err(e) => me.fail("消せませんでした: ", e, cx),
+                        },
+                        cx,
+                    );
+                }
+            }
+            "db-unswap" => {
+                self.close_pop(cx);
+                let (back, name, rev) = (s(&it, "replaces"), s(&it, "name"), it["rev"].to_string());
+                self.write(
+                    "DELETE",
+                    format!("/api/dashboards/{iid}"),
+                    q(&[("rev", &rev)]),
+                    Value::Null,
+                    move |me, r, cx| match r {
+                        Ok(_) => me.reload(
+                            move |me, cx| {
+                                me.open(&back, cx);
+                                me.say(&format!("組み込みの「{name}」に戻しました"), cx);
+                            },
+                            cx,
+                        ),
+                        Err(e) => me.fail("戻せませんでした: ", e, cx),
+                    },
+                    cx,
+                );
+            }
+            "db-unhide" => {
+                let id = val.to_string();
+                let scope = list["hidden"]
+                    .as_array()
+                    .and_then(|h| h.iter().find(|x| x["id"].as_str() == Some(val)))
+                    .map(|x| s(x, "scope"))
+                    .unwrap_or_else(|| "me".into());
+                let keys: Vec<String> = boards::hidden_keys(&list, &scope).into_iter().filter(|k| k != boards::builtin_key(val)).collect();
+                self.write(
+                    "PUT",
+                    "/api/dashboards-hidden".into(),
+                    String::new(),
+                    json!({"scope": scope, "keys": keys}),
+                    move |me, r, cx| match r {
+                        Ok(_) => me.reload(
+                            move |me, cx| {
+                                me.close_pop(cx);
+                                me.open(&id, cx);
+                                me.say("組み込みを一覧に戻しました", cx);
+                            },
+                            cx,
+                        ),
+                        Err(e) => me.fail("✕ ", e, cx),
+                    },
+                    cx,
+                );
+            }
+            _ => {
+                if let Some(st) = st {
+                    self.set_key(name, val, &st, &it, cx);
+                }
+            }
+        }
+    }
+
+    /// いまのセットの操作（入れる・外す・左右へ・★・消す。今の画面の editSet・writeSet）。
+    fn set_key(&mut self, name: &str, val: &str, st: &Value, it: &Value, cx: &mut Context<Self>) {
+        let s = |v: &Value, k: &str| v[k].as_str().unwrap_or("").to_string();
+        let (sid, sname, rev) = (crate::model::dash::id_of(st), s(st, "name"), st["rev"].clone());
+        let items: Vec<String> = st["body"]["items"].as_array().map(|a| a.iter().map(boards::id_text).collect()).unwrap_or_default();
+        let ikey = boards::item_key(st, it);
+        let iname = s(it, "name");
+        let (next, done) = match name {
+            "db-setin" => {
+                let mut x = items.clone();
+                x.push(crate::model::dash::id_of(it));
+                (x, format!("「{iname}」をセット「{sname}」に入れました"))
+            }
+            "db-setout" => {
+                (items.iter().filter(|k| **k != ikey).cloned().collect(), format!("「{iname}」をセット「{sname}」から外しました"))
+            }
+            "db-setmove" => {
+                let mut x = items.clone();
+                let d: i64 = val.parse().unwrap_or(0);
+                let Some(i) = x.iter().position(|k| *k == ikey) else { return };
+                let j = i as i64 + d;
+                if j < 0 || j >= x.len() as i64 {
+                    return;
+                }
+                let k = x.remove(i);
+                x.insert(j as usize, k);
+                (x, String::new())
+            }
+            "db-setstd" => {
+                self.write(
+                    "PUT",
+                    format!("/api/dashboard-sets/{sid}"),
+                    String::new(),
+                    json!({"standard": true, "base_rev": rev}),
+                    move |me, r, cx| match r {
+                        Ok(_) => me.reload(move |me, cx| me.say(&format!("セット「{sname}」を標準にしました"), cx), cx),
+                        Err(e) => me.fail("✕ ", e, cx),
+                    },
+                    cx,
+                );
+                return;
+            }
+            "db-setdel" if self.input.confirm != "setdel" => {
+                self.input.confirm = "setdel".into();
+                cx.notify();
+                return;
+            }
+            "db-setdel" => {
+                self.close_pop(cx);
+                self.write(
+                    "DELETE",
+                    format!("/api/dashboard-sets/{sid}"),
+                    q(&[("rev", &rev.to_string())]),
+                    Value::Null,
+                    move |me, r, cx| match r {
+                        Ok(_) => me.reload(
+                            move |me, cx| {
+                                let (_, memo) = screen::current(&me.input);
+                                let now = boards::set_id(&memo, &me.sets()).unwrap_or_default();
+                                me.use_set(&now, cx);
+                                me.say(&format!("セット「{sname}」を消しました"), cx);
+                            },
+                            cx,
+                        ),
+                        Err(e) => me.fail("消せませんでした: ", e, cx),
+                    },
+                    cx,
+                );
+                return;
+            }
+            _ => return,
+        };
+        if st["canEdit"].as_bool() != Some(true) {
+            self.say(
+                &format!(
+                    "「{sname}」は書き換えられません（{}）。「セットとして保存…」で自分のセットにしてください",
+                    crate::model::dash::scope_name(&s(st, "scope"))
+                ),
+                cx,
+            );
+            return;
+        }
+        if next.is_empty() {
+            self.say("セットには 1 つ以上のダッシュボードが要ります（セットを消すときは「このセットを消す」）", cx);
+            return;
+        }
+        self.write(
+            "PUT",
+            format!("/api/dashboard-sets/{sid}"),
+            String::new(),
+            json!({"body": {"items": next}, "base_rev": rev}),
+            move |me, r, cx| match r {
+                Ok(_) => me.reload(
+                    move |me, cx| {
+                        if !done.is_empty() {
+                            me.say(&done, cx);
+                        }
+                    },
+                    cx,
+                ),
+                Err(e) => me.fail("✕ ", e, cx),
+            },
+            cx,
+        );
+    }
+
+    /// 右クリックのメニューを開く（panel: パネルの id。空ならパネルの外の升）。x・y は窓の座標。
+    fn open_menu(&mut self, panel: &str, x: f32, y: f32, window: &mut Window, cx: &mut Context<Self>) {
+        let (cur, memo) = screen::current(&self.input);
+        let Some(cur) = cur else { return };
+        let list = self.list();
+        let body = &cur["body"];
+        let did = crate::model::dash::id_of(cur);
+        let panels: Vec<Value> = body["panels"].as_array().cloned().unwrap_or_default();
+        let room = menu::Room {
+            panels: &panels,
+            rows: body["rows"].as_i64().unwrap_or(8),
+            scroll: body["flow"].as_str() == Some("scroll"),
+            scroll_rows: list["scrollRows"].as_i64().unwrap_or(1200),
+            max_h: list["rowsRange"][1].as_i64().unwrap_or(16),
+        };
+        let (head, rows) = if let Some(p) = panels.iter().find(|p| p["id"].as_str() == Some(panel)) {
+            let ans = self.input.answers.get(panel).and_then(|a| a.as_ref().ok()).cloned().unwrap_or(Value::Null);
+            let quick = menu::quick_count(&memo["quick"][did.as_str()][panel]);
+            let table = p["visual"].as_str() == Some("board") && !ans.is_null();
+            let fits = room.free_spot(p["w"].as_i64().unwrap_or(4), p["h"].as_i64().unwrap_or(2)).is_some();
+            (p["title"].as_str().unwrap_or("").to_string(), menu::panel_menu(p, &ans, quick, false, table, fits))
+        } else {
+            let free = self.grid.and_then(|g| grid::cell_at(&g.0, g.1, x, y)).is_some_and(|(c, r)| {
+                !panels.iter().any(|p| {
+                    let n = |k: &str| p[k].as_i64().unwrap_or(0);
+                    (c as i64) >= n("x") && (c as i64) < n("x") + n("w") && (r as i64) >= n("y") && (r as i64) < n("y") + n("h")
+                })
+            });
+            (cur["name"].as_str().unwrap_or("ダッシュボード").to_string(), menu::grid_menu(free, room.free_spot(1, 1).is_some()))
+        };
+        self.input.pop = None;
+        self.pop_at = None;
+        self.input.menu = Some(menu::Menu { head, panel: panel.to_string(), rows, x, y });
+        // Esc で閉じる（メニューが受ける）
+        window.focus(&self.focus, cx);
+        cx.notify();
+    }
+
+    /// メニューの項目を押した（今の画面の panelMenu・gridMenu の run）。
+    pub fn menu_act(&mut self, a: menu::Act, _window: &mut Window, cx: &mut Context<Self>) {
+        use menu::Act as M;
+        self.input.menu = None;
+        match a {
+            M::Refresh(id) => {
+                if let Some(p) = self.panels().into_iter().find(|p| p["id"].as_str() == Some(id.as_str())) {
+                    self.query(p, cx);
+                }
+            }
+            M::RefreshAll => self.refresh(true, cx),
+            M::QuickClear(id) => {
+                let (did, memo, _, _) = self.here();
+                let mut mine = memo["quick"][did.as_str()].as_object().cloned().unwrap_or_default();
+                mine.remove(&id);
+                self.remember(slice::put(&memo, "quick", &did, Some(Value::Object(mine))), cx);
+            }
+            M::Filter(id) => self.open_filter(&id, _window, cx),
+            M::CopyTable(id) => self.copy_table(&id, cx),
+            M::Flat(_) => self.say("積み上げを一時的に合計にする所は、明細と一緒に後の段（G2b）で移します", cx),
+            M::CopyImage(_) | M::SaveImage(_) | M::ShotScreen => self.say("画像に写す所は、後の段で移します", cx),
+            M::Edit(_) | M::Title(_) | M::Dup(_) | M::CopyPanel(_) | M::Remove(_) | M::AddPanel | M::Paste | M::Undo | M::EnterEdit => {
+                self.say("組む所（編集）は、後の段（G2c）で移します", cx)
+            }
+        }
+        cx.notify();
+    }
+
+    /// 表の値をタブ区切りでクリップボードへ（今の画面の tableTsv: 見出しの段・列の札・行ごとの名前とセルの字）。
+    fn copy_table(&mut self, id: &str, cx: &mut Context<Self>) {
+        let vm = screen::dash(&self.input, 1728., 1152., HEADER_H, &|t: &str, z: f32, _: bool| t.chars().count() as f32 * z);
+        let Some(p) = vm.panels.iter().find(|p| p.id == id) else { return };
+        let screen::Body::Board(b, _, _) = &p.body else { return };
+        let tsv = crate::model::board::tsv(b);
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string(tsv));
+        self.say("表の値をコピーしました（Excel に貼り付けられます）", cx);
     }
 
     fn query(&mut self, p: Value, cx: &mut Context<Self>) {
@@ -92,10 +898,17 @@ impl Dashboard {
         self.seq += 1;
         let tag: String = id.chars().map(|c| if c.is_ascii_alphanumeric() || "._-".contains(c) { c } else { '_' }).take(60).collect();
         let tag = format!("{}-{}", if tag.is_empty() { "p".into() } else { tag }, self.seq);
-        let task = api(cx).send(cx, "POST", "/api/dashboard/query", q(&[("ask", &tag)]), json!({ "panel": p }));
+        let panel = self.asked(&p);
+        let key = panel.to_string();
+        self.keys.insert(id.clone(), key.clone());
+        let task = api(cx).send(cx, "POST", "/api/dashboard/query", q(&[("ask", &tag)]), json!({ "panel": panel }));
         cx.spawn(async move |this, cx| {
             let r = task.await;
             let _ = this.update(cx, |me, cx| {
+                // 引いている間に組みが変わった（新しい方が引き直す）
+                if me.keys.get(&id) != Some(&key) {
+                    return;
+                }
                 let again = matches!(&r, Ok(d) if copying(d));
                 me.input.answers.insert(id.clone(), r);
                 cx.notify();
@@ -108,7 +921,9 @@ impl Dashboard {
                         cx.background_executor().timer(wait).await;
                         let _ = this.update(cx, |me, cx| {
                             if let Some(p) = me.panels().into_iter().find(|x| x["id"].as_str() == Some(id.as_str())) {
-                                me.query(p, cx);
+                                if me.keys.get(&id) == Some(&me.asked(&p).to_string()) {
+                                    me.query(p, cx);
+                                }
                             }
                         });
                         drop(hold);
@@ -141,8 +956,20 @@ impl Dashboard {
     }
 }
 
+/// 「スライサー ▾」の札: 面を開いている間は、藍の枠と薄い藍の地（今の画面の aria-expanded）。
+fn cfg_open(b: gpui::Div, open: bool) -> gpui::Div {
+    if open {
+        b.border_color(hex(pal::H_INPUT)).bg(hex(pal::INPUT_SOFT))
+    } else {
+        b
+    }
+}
+
 impl Render for Dashboard {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let focused =
+            self.fields.all().into_iter().find(|s| gpui::Focusable::focus_handle(s.read(cx), cx).is_focused(window)).map(|s| s.entity_id());
+        self.fields.focused = focused;
         let size = window.viewport_size();
         let (ww, wh) = (size.width.as_f32(), size.height.as_f32());
         let measure = |t: &str, z: f32, b: bool| text_w(window, t, z, b);
@@ -150,44 +977,139 @@ impl Render for Dashboard {
         let later =
             |what: &'static str| move |me: &mut Self, _: &gpui::ClickEvent, _: &mut Window, cx: &mut Context<Self>| me.say(what, cx);
 
-        // 道具の段
-        let pk = &vm.picker;
-        let mut pick = div()
-            .id("db-pick")
-            .flex()
-            .flex_shrink(1.)
-            .min_w_0()
-            .max_w(u(420.))
-            .items_center()
-            .gap(u(7.))
-            .h(u(34.))
-            .pl(u(9.))
-            .pr(u(10.))
-            .rounded(u(9.))
-            .border_1()
-            .border_color(hex(pal::LINE))
-            .bg(hex(pal::SURFACE))
-            .shadow(shadow_sm())
-            .hover(|s| s.border_color(hex(pal::H_INPUT)))
-            .on_click(cx.listener(later("ダッシュボードを選ぶ所は、後の段（G3）で移します")))
-            .child(icon(Icon::Board, 16., hex(pal::H_INPUT)))
-            .child(line(pk.name.clone()).text_size(u(fs::LG)).font_weight(FontWeight::BOLD).text_color(hex(pal::INK)));
-        if !pk.scope.is_empty() {
-            pick = pick.child(
-                div().flex_none().text_size(u(12.)).font_weight(FontWeight::BOLD).text_color(hex(pal::MUTED)).child(pk.scope.clone()),
-            );
-        }
-        if pk.star {
-            pick = pick.child(div().flex_none().text_size(u(13.)).text_color(hex(pal::WARN_INK)).child("★"));
-        }
-        pick = pick.child(div().flex_none().text_size(u(11.)).text_color(hex(pal::MUTED)).child("▾"));
+        // 道具の段: ダッシュボードを選ぶ札（セットを使っているときは、セットの札とタブを 1 つの枠に）
+        let open_board = self.input.pop == Some(Kind::Board);
+        let pick_btn = |name: &str, scope: &str, star: bool, set: bool| {
+            let mut b = div()
+                .id("db-pick")
+                .flex()
+                .flex_shrink(1.)
+                .min_w_0()
+                .max_w(u(420.))
+                .items_center()
+                .gap(u(7.))
+                .h(u(34.))
+                .pl(u(9.))
+                .pr(u(10.))
+                .rounded(u(9.))
+                .border_1()
+                .border_color(hex(if open_board {
+                    pal::H_INPUT
+                } else if set {
+                    0xf6f8fb
+                } else {
+                    pal::LINE
+                }))
+                .bg(hex(if set { 0xf6f8fb } else { pal::SURFACE }))
+                .hover(|s| s.border_color(hex(pal::H_INPUT)))
+                .child(icon(Icon::Board, 16., hex(pal::H_INPUT)))
+                .child(line(name.to_string()).text_size(u(fs::LG)).font_weight(FontWeight::BOLD).text_color(hex(pal::INK)));
+            if !set {
+                b = b.shadow(shadow_sm());
+            }
+            if !scope.is_empty() {
+                b = b.child(
+                    div().flex_none().text_size(u(12.)).font_weight(FontWeight::BOLD).text_color(hex(pal::MUTED)).child(scope.to_string()),
+                );
+            }
+            if star {
+                b = b.child(div().flex_none().text_size(u(13.)).text_color(hex(pal::WARN_INK)).child("★"));
+            }
+            b.child(div().flex_none().text_size(u(11.)).text_color(hex(pal::MUTED)).child("▾"))
+        };
+        let toggle_board = cx.listener(|me: &mut Self, _: &gpui::ClickEvent, w: &mut Window, cx: &mut Context<Self>| {
+            me.toggle_pop(Kind::Board, "db-pick", w, cx)
+        });
+        let pick: AnyElement = match &vm.set_bar {
+            None => {
+                let pk = &vm.picker;
+                Row::new(div().flex().flex_shrink(1.).min_w_0())
+                    .child(pick_btn(&pk.name, &pk.scope, pk.star, false).on_click(toggle_board), Some(probe::id("db-pick", None)))
+                    .done()
+                    .into_any_element()
+            }
+            Some(sb) => {
+                let mut tabs =
+                    Row::new(div().flex().items_end().gap(u(2.)).min_w_0().flex_shrink(1.).overflow_hidden().h(u(36.)).ml(u(2.)));
+                for t in &sb.tabs {
+                    let mut tab = div()
+                        .id(SharedString::from(format!("db-tab-{}", t.id)))
+                        .relative()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .h(u(30.))
+                        .max_w(u(200.))
+                        .px(u(14.))
+                        .rounded_t(u(8.))
+                        .border_1()
+                        .border_b_0()
+                        .border_color(gpui::transparent_black())
+                        .text_size(u(13.5))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(hex(pal::MUTED))
+                        .overflow_hidden()
+                        .child(line(t.name.clone()));
+                    if t.on {
+                        tab = tab
+                            .text_color(hex(if t.out { pal::MUTED } else { pal::INK }))
+                            .bg(hex(pal::SURFACE))
+                            .border_color(hex(pal::LINE))
+                            // 選んでいるタブの上の藍の線（inset 0 3px 0 var(--h-input)）
+                            .child(div().absolute().top_0().left_0().right_0().h(u(3.)).rounded_t(u(8.)).bg(hex(pal::H_INPUT)));
+                    }
+                    if t.out {
+                        tab = tab.border_dashed().border_color(hex(pal::LINE));
+                    }
+                    let pid = (!t.out).then(|| probe::id("db-tab", Some(&t.id)));
+                    if !t.out {
+                        let id = t.id.clone();
+                        tab = tab.hover(|s| s.text_color(hex(pal::INK)).bg(hex(pal::SURFACE_3))).on_click(cx.listener(
+                            move |me, _, _, cx| {
+                                me.close_pop(cx);
+                                me.open(&id, cx)
+                            },
+                        ));
+                    }
+                    tabs = tabs.child(tab, pid);
+                }
+                Row::new(
+                    div()
+                        .flex()
+                        .items_end()
+                        .gap(u(4.))
+                        .min_w_0()
+                        .flex_shrink(1.)
+                        .pr(u(8.))
+                        .rounded(u(9.))
+                        .border_1()
+                        .border_color(hex(0xc9d3de))
+                        .bg(hex(0xf6f8fb)),
+                )
+                .child(
+                    div().self_center().child(pick_btn(&sb.name, &sb.scope, sb.star, true).on_click(toggle_board)),
+                    Some(probe::id("db-pick", None)),
+                )
+                .child(tabs.done(), None)
+                .done()
+                .into_any_element()
+            }
+        };
         let mut tools = div().flex().items_center().gap(u(8.)).h(u(34.)).flex_none().child(pick);
         if let Some(m) = &self.msg {
             tools = tools.child(line(m.clone()).text_size(u(fs::SM)).text_color(hex(pal::H_META)));
         }
         tools = tools.child(div().flex_1());
-        if vm.slicer.is_none() && vm.loaded {
-            tools = tools.child(btn("スライサー OFF ▾", 26., 8., fs::SM).px(u(10.)).border_dashed().text_color(hex(pal::H_META)));
+        if vm.slicer_off {
+            let off = cfg_open(btn("スライサー OFF", 26., 8., fs::SM), self.input.pop == Some(Kind::Cfg))
+                .id("ds-cfg")
+                .px(u(10.))
+                .mr(u(8.))
+                .border_dashed()
+                .text_color(hex(pal::H_META))
+                .on_click(cx.listener(|me, _, w, cx| me.toggle_pop(Kind::Cfg, "ds-cfg", w, cx)))
+                .child(div().ml(u(4.)).text_size(u(11.)).child("▾"));
+            tools = tools.child(Row::new(div().flex_none()).child(off, Some(probe::id("ds-cfg", None))).done());
         }
         if !vm.when.is_empty() {
             tools = tools.child(div().flex_none().text_size(u(fs::SM)).text_color(hex(pal::MUTED)).child(vm.when.clone()));
@@ -197,61 +1119,60 @@ impl Render for Dashboard {
                 icon_btn(Icon::Refresh, hex(0x000000), "引き直す", 28., 7., fs::SM)
                     .id("db-refresh")
                     .px(u(10.))
-                    .on_click(cx.listener(|me, _, _, cx| me.refresh(cx))),
+                    .on_click(cx.listener(|me, _, _, cx| me.refresh(true, cx))),
             )
-            .child(
-                div()
-                    .id("db-edit")
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .h(u(30.))
-                    .px(u(14.))
-                    .rounded(u(7.))
-                    .bg(hex(pal::ACCENT))
-                    .text_color(hex(pal::ACCENT_INK))
-                    .text_size(u(fs::MD))
-                    .font_weight(FontWeight::BOLD)
-                    .hover(|s| s.bg(hex(0xd69720)))
-                    .on_click(cx.listener(later("組む所（編集）は、後の段（G3）で移します")))
-                    .child("編集"),
-            );
+            .when(vm.none.is_none(), |t| {
+                t.child(
+                    div()
+                        .id("db-edit")
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .h(u(30.))
+                        .px(u(14.))
+                        .rounded(u(7.))
+                        .bg(hex(pal::ACCENT))
+                        .text_color(hex(pal::ACCENT_INK))
+                        .text_size(u(fs::MD))
+                        .font_weight(FontWeight::BOLD)
+                        .hover(|s| s.bg(hex(0xd69720)))
+                        .on_click(cx.listener(later("組む所（編集）は、後の段（G3）で移します")))
+                        .child("編集"),
+                )
+            });
 
         let mut root = div().size_full().relative().bg(hex(pal::BG));
         root = root.child(div().absolute().left(u(12.)).right(u(12.)).top(u(vm.areas.tools_y - HEADER_H)).child(tools));
         if let (Some(sl), Some(y)) = (&vm.slicer, vm.areas.slicer_y) {
-            let mut bar = div()
-                .id("ds-bar")
-                .flex()
-                .items_center()
-                .gap(u(6.))
-                .h(u(32.))
-                .px(u(2.))
-                .pb(u(2.))
-                .border_b_1()
-                .border_color(hex(pal::LINE_SOFT))
-                .on_click(cx.listener(later("絞りの段の操作は、後の段（G2）で移します")));
+            let press = |a: Act| {
+                cx.listener(move |me: &mut Self, _: &gpui::ClickEvent, _: &mut Window, cx: &mut Context<Self>| me.slice_act(a.clone(), cx))
+            };
             let label = |t: &'static str| {
                 div().flex_none().text_size(u(12.)).font_weight(FontWeight::EXTRA_BOLD).text_color(hex(pal::H_META)).child(t)
             };
-            bar = bar.child(label("期間"));
-            let mut periods = div().flex().gap(u(3.));
-            for c in &sl.periods {
-                periods = periods.child(chip(c.label.clone(), c.on));
+            let mut periods = Row::new(div().flex().gap(u(3.)));
+            for (c, (key, _)) in sl.periods.iter().zip(crate::model::dash::PERIODS) {
+                let pid = probe::id("ds-period", Some(key));
+                periods = periods.child(chip(c.label.clone(), c.on).id(pid.clone()).on_click(press(Act::Period(key.into()))), Some(pid));
             }
-            bar = bar.child(periods);
-            let step = |t: &'static str, ok: bool| {
-                div()
+            let step = |t: &'static str, ok: bool, d: i64| {
+                let s = div()
+                    .id(probe::id("ds-back", Some(&d.to_string())))
                     .flex()
                     .items_center()
                     .justify_center()
                     .size(u(24.))
                     .text_size(u(11.))
-                    .text_color(hex(if ok { pal::H_META } else { pal::MUTED }))
-                    .child(t)
+                    .text_color(hex(if ok { pal::H_META } else { pal::MUTED }));
+                // 押せない ▶（今月・月で見ていない）は何もしない（今の画面の disabled）
+                if ok {
+                    s.on_click(press(Act::Back(d))).child(t)
+                } else {
+                    s.child(t)
+                }
             };
             let mline = if sl.month_on { pal::H_INPUT } else { pal::LINE };
-            bar = bar.child(
+            let month = Row::new(
                 div()
                     .flex()
                     .flex_none()
@@ -260,58 +1181,254 @@ impl Render for Dashboard {
                     .rounded(u(999.))
                     .border_1()
                     .border_color(hex(mline))
-                    .bg(hex(pal::SURFACE))
-                    .child(step("◀", true))
-                    .child(
-                        div()
-                            .min_w(u(12.5 * 3.2))
-                            .text_center()
-                            .text_size(u(fs::SM))
-                            .text_color(hex(if sl.month_on { pal::H_INPUT } else { pal::H_META }))
-                            .child(sl.month.clone()),
-                    )
-                    .child(step("▶", sl.month_next)),
-            );
-            bar = bar.child(chip(sl.date.label.clone(), sl.date.on));
-            bar = bar.child(div().flex_none().w(u(1.)).h(u(18.)).mx(u(4.)).bg(hex(pal::LINE)));
-            bar = bar.child(label("設備"));
-            let mut eq = div().flex().gap(u(3.));
-            for c in &sl.equips {
-                eq = eq.child(chip(c.label.clone(), c.on));
+                    .bg(hex(pal::SURFACE)),
+            )
+            .child(step("◀", true, 1), Some(probe::id("ds-back", Some("1"))))
+            .child(
+                div()
+                    .min_w(u(12.5 * 3.2))
+                    .text_center()
+                    .text_size(u(fs::SM))
+                    .text_color(hex(if sl.month_on { pal::H_INPUT } else { pal::H_META }))
+                    .child(sl.month.clone()),
+                None,
+            )
+            .child(step("▶", sl.month_next, -1), sl.month_next.then(|| probe::id("ds-back", Some("-1"))));
+            let tree = self.input.tree.clone().unwrap_or(Value::Null);
+            let set = screen::current(&self.input).1["slice"][vm.id.as_str()]["set"].as_str().unwrap_or("").to_string();
+            let groups = equip_groups(&tree, &set);
+            let mut eq = Row::new(div().flex().gap(u(3.)));
+            for (i, c) in sl.equips.iter().enumerate() {
+                // 1 つ目は「すべて」、ほかは設備グループ（model::dash::slicer と同じ並び）
+                let (pid, a) = match i.checked_sub(1).and_then(|g| groups.get(g)) {
+                    None => (probe::id("ds-all", None), Act::All),
+                    Some((name, _)) => (probe::id("ds-group", Some(name)), Act::Group(name.clone())),
+                };
+                eq = eq.child(chip(c.label.clone(), c.on).id(pid.clone()).on_click(press(a)), Some(pid));
             }
-            eq = eq.child(chip(sl.equip_pick.label.clone(), sl.equip_pick.on).child(div().ml(u(4.)).text_size(u(11.)).child("▾")));
-            bar = bar.child(eq);
-            if let Some(h) = &sl.hits {
+            eq = eq.child(
+                chip(sl.equip_pick.label.clone(), sl.equip_pick.on)
+                    .id("ds-pick")
+                    .on_click(cx.listener(|me, _, w, cx| me.toggle_pop(Kind::Pick, "ds-pick", w, cx)))
+                    .child(div().ml(u(4.)).text_size(u(11.)).child("▾")),
+                Some(probe::id("ds-pick", None)),
+            );
+            // 出す物（スライサー ▾ で選ぶ）だけを並べる: 期間（期間の札と月送り・日付）と設備の 2 つの塊。間に細い仕切り
+            let mut bar = Row::new(
+                div().flex().items_center().gap(u(6.)).h(u(32.)).px(u(2.)).pb(u(2.)).border_b_1().border_color(hex(pal::LINE_SOFT)),
+            );
+            let time = sl.has("period") || sl.has("date");
+            if time {
+                bar = bar.child(label("期間"), None);
+            }
+            if sl.has("period") {
+                bar = bar.child(periods.done(), None).child(month.done(), None);
+            }
+            if sl.has("date") {
+                bar = bar.child(
+                    chip(sl.date.label.clone(), sl.date.on)
+                        .id("ds-date")
+                        .on_click(cx.listener(|me, _, w, cx| me.toggle_pop(Kind::Date, "ds-date", w, cx))),
+                    Some(probe::id("ds-date", None)),
+                );
+            }
+            if time && sl.has("equip") {
+                bar = bar.child(div().flex_none().w(u(1.)).h(u(18.)).mx(u(4.)).bg(hex(pal::LINE)), None);
+            }
+            if sl.has("equip") {
+                bar = bar.child(label("設備"), None).child(eq.done(), None);
+            }
+            if !sl.none.is_empty() {
                 bar = bar.child(
                     div()
-                        .ml(u(4.))
                         .flex_none()
                         .text_size(u(12.))
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(hex(pal::H_INPUT))
-                        .child(h.clone()),
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(hex(pal::MUTED))
+                        .child(sl.none.clone()),
+                    None,
                 );
-                bar =
-                    bar.child(chip("× 外す", false).px(u(8.)).border_color(hex(0xc7d5e6)).text_color(hex(pal::H_INPUT)).text_size(u(12.)));
             }
-            bar = bar.child(div().flex_1()).child(
-                btn("スライサー", 26., 8., fs::SM)
-                    .px(u(10.))
-                    .text_color(hex(pal::H_INPUT))
-                    .child(div().ml(u(4.)).text_size(u(11.)).child("▾")),
-            );
+            if let Some(h) = &sl.hits {
+                bar = bar
+                    .child(
+                        div()
+                            .ml(u(4.))
+                            .flex_none()
+                            .text_size(u(12.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(hex(pal::H_INPUT))
+                            .child(h.clone()),
+                        None,
+                    )
+                    .child(
+                        chip("× 外す", false)
+                            .id("ds-clear")
+                            .px(u(8.))
+                            .border_color(hex(0xc7d5e6))
+                            .text_color(hex(pal::H_INPUT))
+                            .text_size(u(12.))
+                            .on_click(press(Act::Clear)),
+                        Some(probe::id("ds-clear", None)),
+                    );
+            }
+            let bar = bar
+                .child(div().flex_1(), None)
+                .child(
+                    cfg_open(btn("スライサー", 26., 8., fs::SM), self.input.pop == Some(Kind::Cfg))
+                        .id("ds-cfg")
+                        .px(u(10.))
+                        .text_color(hex(pal::H_INPUT))
+                        .on_click(cx.listener(|me, _, w, cx| me.toggle_pop(Kind::Cfg, "ds-cfg", w, cx)))
+                        .child(div().ml(u(4.)).text_size(u(11.)).child("▾")),
+                    Some(probe::id("ds-cfg", None)),
+                )
+                .done();
             root = root.child(div().absolute().left(u(12.)).right(u(12.)).top(u(y - HEADER_H)).child(bar));
         }
         let radius = crate::variant::num(cx, "panel.radius", crate::theme::RADIUS);
-        let panels: Vec<AnyElement> = vm
-            .panels
-            .iter()
-            .map(|p| {
-                let mut p = p.clone();
-                p.rect.y -= HEADER_H;
-                panel::render(&p, radius, window)
-            })
-            .collect();
-        root.children(panels)
+        let menu_on = vm.menu.as_ref().map(|m| m.panel.as_str()).unwrap_or("");
+        let mut prow = Row::new(div().absolute().top_0().left_0().size_full());
+        for p in &vm.panels {
+            let mut p = p.clone();
+            p.rect.y -= HEADER_H;
+            let id = p.id.clone();
+            let mut hook = |d: gpui::Div, hit: panel::Hit, name: &str| -> AnyElement {
+                let pid = p.id.clone();
+                d.id(SharedString::from(name.to_string()))
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |me, _: &gpui::ClickEvent, w, cx| match &hit {
+                        panel::Hit::Filter => me.open_filter(&pid, w, cx),
+                        panel::Hit::QDrop(k) => me.qdrop(&pid, k, cx),
+                    }))
+                    .into_any_element()
+            };
+            let mut el = panel::render(&p, radius, window, &mut hook).on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |me, e: &gpui::MouseDownEvent, w, cx| {
+                    cx.stop_propagation();
+                    me.open_menu(&id, e.position.x.as_f32(), e.position.y.as_f32(), w, cx);
+                }),
+            );
+            if p.id == menu_on {
+                // メニューを開いているパネル（今の画面の .db-p.is-menu: 枠を藍緑の 2px に）
+                el = el.shadow(vec![gpui::BoxShadow {
+                    color: hex(pal::H_XFER),
+                    offset: point(px(0.), px(0.)),
+                    blur_radius: px(0.),
+                    spread_radius: px(2.),
+                    inset: false,
+                }]);
+            }
+            prow = prow.child(el, Some(probe::id("panel", Some(&p.id))));
+        }
+        let rows = screen::current(&self.input).0.and_then(|c| c["body"]["rows"].as_u64()).unwrap_or(8).clamp(1, 1200) as u32;
+        // 押した所（e.position）は窓の座標なので、グリッドの箱も窓の座標のまま（見出し帯を含む）
+        self.grid = Some((vm.areas.grid, rows));
+        let mut root = root
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|me, e: &gpui::MouseDownEvent, w, cx| me.open_menu("", e.position.x.as_f32(), e.position.y.as_f32(), w, cx)),
+            )
+            .child(prow.done());
+        if let Some((head, next)) = &vm.none {
+            // ダッシュボードが 1 つも無い: 何をすればよいかをグリッドの真ん中に（今の画面の .db-none）
+            let g = vm.areas.grid;
+            let pick = div()
+                .id("db-none-pick")
+                .flex()
+                .items_center()
+                .h(u(32.))
+                .px(u(14.))
+                .rounded(u(7.))
+                .bg(hex(pal::ACCENT))
+                .text_color(hex(pal::ACCENT_INK))
+                .text_size(u(fs::MD))
+                .font_weight(FontWeight::BOLD)
+                .hover(|s| s.bg(hex(0xd69720)))
+                .on_click(cx.listener(|me, _, w, cx| me.toggle_pop(Kind::Board, "db-none-pick", w, cx)))
+                .child("ダッシュボードを選ぶ ▾");
+            let notice = Row::new(
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap(u(8.))
+                    .py(u(24.))
+                    .px(u(32.))
+                    .bg(hex(pal::SURFACE))
+                    .border_1()
+                    .border_dashed()
+                    .border_color(hex(0xb8c3cc))
+                    .rounded(u(12.))
+                    .text_color(hex(pal::MUTED)),
+            )
+            .child(div().text_size(u(16.)).font_weight(FontWeight::BOLD).text_color(hex(pal::INK)).child(head.clone()), None)
+            .child(div().child(next.clone()), None)
+            .child(pick, Some(probe::id("db-none-pick", None)))
+            .done();
+            root = root.child(
+                div()
+                    .absolute()
+                    .left(u(g.x))
+                    .top(u(g.y - HEADER_H))
+                    .w(u(g.w))
+                    .h(u(g.h))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(notice),
+            );
+        }
+        if let Some(m) = &vm.menu {
+            let body = super::menu::render(m, cx)
+                .id("db-menu")
+                .occlude()
+                .track_focus(&self.focus)
+                .on_key_down(cx.listener(|me, e: &gpui::KeyDownEvent, _, cx| {
+                    if e.keystroke.key == "escape" {
+                        me.input.menu = None;
+                        cx.notify();
+                    }
+                }))
+                .on_mouse_down_out(cx.listener(|me, _: &gpui::MouseDownEvent, _, cx| {
+                    me.input.menu = None;
+                    cx.notify();
+                }));
+            root = root.child(
+                deferred(anchored().position(point(px(m.x), px(m.y))).snap_to_window_with_margin(px(8.)).child(body)).with_priority(2),
+            );
+        }
+        if let Some(p) = &vm.pop {
+            let at = self.pop_at.unwrap_or(Bounds { origin: point(px(ww / 2. - 150.), px(HEADER_H + 60.)), size: Default::default() });
+            // 面の札の上の押下は、札の側（開く／閉じる）に任せる（今の画面の dismissable の keep）
+            let body = vpop::render(p, ww, wh, &self.fields, cx)
+                .id("db-pop")
+                .occlude()
+                .track_focus(&self.focus)
+                .on_key_down(cx.listener(|me, e: &gpui::KeyDownEvent, w, cx| {
+                    if e.keystroke.key == "escape" {
+                        me.pop_act(PopAct::Close, w, cx);
+                    }
+                }))
+                .on_mouse_down_out(cx.listener(move |me, e: &gpui::MouseDownEvent, w, cx| {
+                    // パネルを絞る面は、ほかのパネルの「絞る」の押下でも閉じない（その札が閉じる。今の画面の keep の [data-db-filter]）
+                    let on_filter = me.input.pop == Some(Kind::Filter)
+                        && cx
+                            .try_global::<crate::probe::Probes>()
+                            .is_some_and(|p| p.0.iter().any(|(k, b)| k.starts_with("db-filter=") && b.contains(&e.position)));
+                    if !at.contains(&e.position) && !on_filter {
+                        me.pop_act(PopAct::Close, w, cx);
+                    }
+                }));
+            // 面は札の下 6px（入らなければ上）・窓の端から 8px は空ける（今の画面の placeBelow）
+            root = root.child(
+                deferred(
+                    anchored().attach(at, Anchor::BottomLeft).offset(point(px(0.), px(6.))).snap_to_window_with_margin(px(8.)).child(body),
+                )
+                .with_priority(1),
+            );
+        }
+        root
     }
 }

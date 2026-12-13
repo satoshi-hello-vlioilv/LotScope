@@ -1,0 +1,68 @@
+//! 押せる物の置き場の控え（評価関数のため。program/tools/gpui-vm-check.mjs の押す操作の突き合わせ）。
+//!
+//! 道具（examples/vm_dump.rs の --acts）は、控え `Probes` を入れてから画面を描かせ、名前（今の画面の data-* の印と同じ字。
+//! 例 `ds-period=today`）の置き場の真ん中へ本物の押下（MouseDown・MouseUp）を送る。押した札が正しい操作につながっているかまで確かめる
+//! （見せる値の関数を直に呼ぶと、描いた札とつなぎの割れを見逃す）。
+//! 製品の窓も控えを持つ（`install` が入れる）: 面（スライサーの面など）を、押した札の下に出すために置き場を読む。
+//!
+//! 包む要素を足さず（並びが変わらない）、並べた子の置き場を `on_children_prepainted` で受け取る。
+//! 置き場と一緒に、その時に見えている範囲（送る箱〈overflow〉の切り抜き）も控える。送る箱の中で見えていない物は、
+//! 道具が箱をホイールで送って見せてから押す（人と同じ手。見えない所へ押下を送ると、面の外を押したことになる）。
+
+use gpui::{App, Bounds, Div, Global, Pixels, SharedString};
+use std::collections::HashMap;
+
+/// 名前 → 置き場（いちばん新しく描いた所）と、名前 → 描いた時に見えていた範囲（切り抜き）。
+#[derive(Default)]
+pub struct Probes(pub HashMap<String, Bounds<Pixels>>, pub HashMap<String, Bounds<Pixels>>);
+
+impl Global for Probes {}
+
+/// 並べた子に名前を付ける（ids は子と同じ並び。名前の無い子は None）。
+pub fn row(d: Div, ids: Vec<Option<SharedString>>) -> Div {
+    d.on_children_prepainted(move |bounds, window, cx: &mut App| {
+        if !cx.has_global::<Probes>() {
+            return;
+        }
+        let clip = window.content_mask().bounds;
+        let p = cx.global_mut::<Probes>();
+        for (id, b) in ids.iter().zip(bounds) {
+            if let Some(id) = id {
+                p.0.insert(id.to_string(), b);
+                p.1.insert(id.to_string(), clip);
+            }
+        }
+    })
+}
+
+/// 名前の字（`名=値`・値が無ければ `名`）。
+pub fn id(name: &str, value: Option<&str>) -> SharedString {
+    match value {
+        Some(v) => format!("{name}={v}").into(),
+        None => name.to_string().into(),
+    }
+}
+
+/// 子を足しながら名前を並べる係（子と名前の並びがずれない）。
+pub struct Row {
+    d: Div,
+    ids: Vec<Option<SharedString>>,
+}
+
+impl Row {
+    pub fn new(d: Div) -> Self {
+        Self { d, ids: Vec::new() }
+    }
+
+    /// 子を足す（名前の無い子は None）。
+    pub fn child(mut self, e: impl gpui::IntoElement, id: Option<SharedString>) -> Self {
+        use gpui::ParentElement;
+        self.d = self.d.child(e);
+        self.ids.push(id);
+        self
+    }
+
+    pub fn done(self) -> Div {
+        row(self.d, self.ids)
+    }
+}

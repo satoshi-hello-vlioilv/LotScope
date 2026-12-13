@@ -4678,7 +4678,7 @@ dependencies = [
 
 [[package]]
 name = "lotscope-desktop"
-version = "3.156.0"
+version = "3.157.0"
 dependencies = [
  "chrono",
  "fancy-regex",
@@ -4714,7 +4714,7 @@ dependencies = [
 
 [[package]]
 name = "lotscope-ui"
-version = "3.156.0"
+version = "3.157.0"
 dependencies = [
  "chrono",
  "gpui-component",
