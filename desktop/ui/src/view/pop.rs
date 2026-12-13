@@ -157,17 +157,17 @@ fn date(c: &CalPop, f: &Fields, cx: &mut Cx) -> Div {
         .child(div().my(u(6.)).min_h(u(12. * 2.6)).text_size(u(12.)).text_color(hex(pal::H_META)).child(c.say.clone()))
         .child(
             Row::new(div().flex().items_center().gap(u(6.)).text_size(u(12.)).text_color(hex(pal::H_META)))
-                .child(date_box("から", &f.from), Some(probe::id("ds-from", None)))
+                .child(date_box("から", &f.from, f.ring(&f.from)), Some(probe::id("ds-from", None)))
                 .child(div().pt(u(14.)).child("〜"), None)
-                .child(date_box("まで", &f.to), Some(probe::id("ds-to", None)))
+                .child(date_box("まで", &f.to, f.ring(&f.to)), Some(probe::id("ds-to", None)))
                 .done(),
         )
         .child(acts)
 }
 
 /// 暦の打つ欄（.ds-calin input: 122×26・字 12.5）。2026-10-01 か 2026/10/01 の形で打つ（月と日が 2 桁そろうと効く。Enter では 1 桁も）。
-fn date_box(label: &'static str, st: &Entity<InputState>) -> Div {
-    div().flex().flex_col().gap(u(2.)).child(label).child(text_field(st, 26., 12.5).w(u(122.)).px(u(4.)))
+fn date_box(label: &'static str, st: &Entity<InputState>, focused: bool) -> Div {
+    div().flex().flex_col().gap(u(2.)).child(label).child(text_field(st, 26., 12.5, focused).w(u(122.)).px(u(4.)))
 }
 
 /// 「セットとして保存…」（.db-savepop 540: 名前・置き場の 3 つの札・★・保存。今の画面の setSaveHtml）。
@@ -241,7 +241,7 @@ fn set_save(v: &SetSave, f: &Fields, cx: &mut Cx) -> Div {
         .child(
             Row::new(div().flex().flex_col().gap(u(4.)))
                 .child(field("名前"), None)
-                .child(text_field(&f.name, 30., 13.5), Some(probe::id("db-setname", None)))
+                .child(text_field(&f.name, 30., 13.5, f.ring(&f.name)), Some(probe::id("db-setname", None)))
                 .done(),
         )
         .child(div().flex().flex_col().gap(u(4.)).child(field("置き場")).child(scopes.done()))

@@ -44,6 +44,38 @@ pub enum Hit {
 /// 押せる物に動きを付ける口（要素・押した物・名前〈probe〉→ 描く物）。撮影の道具などで動きが要らないときは、そのまま返す。
 pub type Hook<'a> = &'a mut dyn FnMut(Div, Hit, &str) -> AnyElement;
 
+/// パネルの題。スライサーで替えた期間の言葉は、今の画面の .db-tsw と同じ札（淡い藍の地・角の丸み 4・左右の余白 3・外の余白 1・
+/// 下の線 1.5 の #9db5d2）にする。題の幅の見積もり（screen.rs の HeadParts の marked の 8）は、この札の余白と外の余白の和。
+/// 入らないときは札の後の字から「…」で切る（札の前の字と札は切らない。題はふつう札の前の字が短い）。
+fn title(p: &Panel) -> Div {
+    let text =
+        || div().whitespace_nowrap().text_size(u(fs::MD)).line_height(u(19.6)).font_weight(FontWeight::BOLD).text_color(hex(pal::INK));
+    let row = div().flex().items_center().flex_shrink(1.).min_w(u(fs::MD * 3.)).overflow_hidden();
+    let Some(r) = p.title_mark.clone().filter(|r| r.end <= p.title.len()) else {
+        return row.child(text().min_w_0().overflow_hidden().text_ellipsis().child(p.title.clone()));
+    };
+    let (head, word, tail) = (&p.title[..r.start], &p.title[r.clone()], &p.title[r.end..]);
+    let chip = text()
+        .flex_none()
+        .mx(u(1.))
+        .px(u(3.))
+        .rounded(u(4.))
+        .bg(hex(pal::INPUT_SOFT))
+        .border_b(u(1.5))
+        .border_color(hex(0x9db5d2))
+        .text_color(hex(pal::H_INPUT))
+        .child(word.to_string());
+    let mut row = row;
+    if !head.is_empty() {
+        row = row.child(text().flex_none().child(head.to_string()));
+    }
+    row = row.child(chip);
+    if !tail.is_empty() {
+        row = row.child(text().flex_shrink(1.).min_w_0().overflow_hidden().text_ellipsis().child(tail.to_string()));
+    }
+    row
+}
+
 /// パネルを描く（x・y は窓の座標）。
 /// radius は面の角の丸み（案の口 panel.radius。既定は CSS の --radius 10）。
 pub fn render(p: &Panel, radius: f32, window: &Window, hook: Hook) -> Div {
@@ -52,23 +84,7 @@ pub fn render(p: &Panel, radius: f32, window: &Window, hook: Hook) -> Div {
     if let Some(c) = p.dot {
         head = head.child(div().flex_none().size(u(9.)).rounded(u(999.)).bg(hex(c)));
     }
-    // スライサーで替えた題の期間の言葉は淡い藍の地（.db-tsw）
-    let title = gpui::StyledText::new(p.title.clone()).with_highlights(p.title_mark.clone().map(|r| {
-        (r, gpui::HighlightStyle { background_color: Some(hex(pal::INPUT_SOFT)), color: Some(hex(pal::H_INPUT)), ..Default::default() })
-    }));
-    head = head.child(
-        div()
-            .flex_shrink(1.)
-            .min_w(u(fs::MD * 3.))
-            .overflow_hidden()
-            .whitespace_nowrap()
-            .text_ellipsis()
-            .text_size(u(fs::MD))
-            .line_height(u(19.6))
-            .font_weight(FontWeight::BOLD)
-            .text_color(hex(pal::INK))
-            .child(title),
-    );
+    head = head.child(title(p));
     if !p.badge.is_empty() {
         head = head.child(slice_badge(p));
     }

@@ -78,6 +78,8 @@ fn main() {
                 })
                 .expect("窓を作れません");
             cx.simulate_window_scale_factor_change(win.into(), 1.25);
+            // 本物の窓は前にあって選ばれている（打つ欄の選んだ字・字の印は、選ばれた窓でだけ描く）。撮る窓も選ばれた形にする
+            cx.update_window(win.into(), |_, window, _| window.activate_window()).expect("窓を選べません");
             let tag = format!("{state}-{}x{}", w as u32, h as u32);
             let mut errors = scene::settle(&mut cx);
             for s in &steps {

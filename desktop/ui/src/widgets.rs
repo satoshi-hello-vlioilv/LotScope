@@ -80,6 +80,23 @@ pub enum Icon {
     Me,
     All,
     Lock,
+    /// 右クリックのメニューの印のうち、字体で形・色が替わる物（今の画面は字の 🖼 ⤓ 🗑 📋。GPUI は色の絵文字の字体
+    /// 〈Noto Color Emoji〉で描き、⤓ は字が無く点になる）を、ほかの印と同じ灰の線の絵にする: 画像（額）・保存（下矢印と台）・消す（ごみ箱）・貼り付け（板）
+    Image,
+    Save,
+    Trash,
+    Clip,
+}
+
+/// メニューの印の字を線の絵に替える（字体で形が替わる字だけ。ほかの字〈↻ ⧩ ✎ など〉はそのまま字で描く）。
+pub fn glyph_icon(glyph: &str) -> Option<Icon> {
+    Some(match glyph {
+        "🖼" => Icon::Image,
+        "⤓" => Icon::Save,
+        "🗑" => Icon::Trash,
+        "📋" => Icon::Clip,
+        _ => return None,
+    })
 }
 
 impl From<crate::model::tabs::Icon> for Icon {
@@ -150,6 +167,18 @@ fn strokes(kind: Icon) -> Vec<Stroke> {
             Arc(11., 14., 4.5, 4., PI, TAU),
         ],
         Icon::Lock => vec![Rect(3., 7., 10., 8.), Open(&[(5., 7.), (5., 5.)]), Arc(8., 5., 3., 3., PI, TAU), Open(&[(11., 5.), (11., 7.)])],
+        Icon::Image => {
+            vec![Rect(2., 3., 12., 10.), Open(&[(2., 12.), (6., 8.), (9., 11.), (11., 9.), (14., 12.)]), Arc(10.5, 6., 1.2, 1.2, 0., TAU)]
+        }
+        Icon::Save => vec![Open(&[(8., 2.), (8., 10.)]), Open(&[(4.5, 6.5), (8., 10.), (11.5, 6.5)]), Open(&[(3., 13.5), (13., 13.5)])],
+        Icon::Trash => vec![
+            Open(&[(2.5, 4.), (13.5, 4.)]),
+            Open(&[(6., 4.), (6., 2.5), (10., 2.5), (10., 4.)]),
+            Shut(&[(4., 4.), (5., 14.), (11., 14.), (12., 4.)]),
+            Open(&[(7., 6.5), (7., 11.5)]),
+            Open(&[(9., 6.5), (9., 11.5)]),
+        ],
+        Icon::Clip => vec![Rect(3., 3., 10., 11.), Rect(6., 1.5, 4., 3.), Open(&[(5.5, 8.), (10.5, 8.)]), Open(&[(5.5, 10.5), (9., 10.5)])],
         Icon::Grp => vec![Shut(&[(1.5, 4.5), (1.5, 13.), (14.5, 13.), (14.5, 5.5), (7.5, 5.5), (6., 4.)]), Open(&[(1.5, 7.), (14.5, 7.)])],
         // 右から下・左・上を回って右上へ（円の 7/8）、その先に矢じり（右上の角）
         Icon::Refresh => {
@@ -165,6 +194,7 @@ pub fn icon(kind: Icon, size: f32, color: Hsla) -> impl IntoElement {
         Icon::Refresh => 2.,
         Icon::Check | Icon::Dash => 2.4,
         Icon::Me | Icon::All | Icon::Lock => 1.4,
+        Icon::Image | Icon::Save | Icon::Trash | Icon::Clip => 1.5,
         _ => 1.9,
     };
     canvas(
@@ -364,12 +394,13 @@ pub fn checkbox_in(on: bool, mixed: bool, off: bool, color: u32, size: f32) -> D
 /// 打つ欄（.db-field input・.ds-calin input: 枠 --edit-line・地 --edit-field・角 7）。中は gpui-component の入力欄
 /// （日本語の IME・選び・コピー・貼り付け）で、その見た目は使わず、枠と地はここで描く（打つ欄はどこでも同じ形）。
 /// 選ぶ面の中の打つ欄（.vf-embed input・.df-num: 枠 --line・白・角 6。書き換える所の琥珀の欄と分ける）。
-pub fn plain_field(state: &Entity<InputState>, h: f32, size: f32) -> Div {
-    text_field(state, h, size).border_color(hex(pal::LINE)).bg(hex(pal::SURFACE)).rounded(u(6.))
+pub fn plain_field(state: &Entity<InputState>, h: f32, size: f32, focused: bool) -> Div {
+    let d = text_field(state, h, size, false).bg(hex(pal::SURFACE)).rounded(u(6.));
+    focus_ring(d.border_color(hex(pal::LINE)), focused)
 }
 
-pub fn text_field(state: &Entity<InputState>, h: f32, size: f32) -> Div {
-    div()
+pub fn text_field(state: &Entity<InputState>, h: f32, size: f32, focused: bool) -> Div {
+    let d = div()
         .flex()
         .items_center()
         .h(u(h))
@@ -380,7 +411,24 @@ pub fn text_field(state: &Entity<InputState>, h: f32, size: f32) -> Div {
         .bg(hex(pal::EDIT_FIELD))
         .text_size(u(size))
         .text_color(hex(pal::INK))
-        .child(Input::new(state).appearance(false).w_full())
+        .child(Input::new(state).appearance(false).w_full());
+    focus_ring(d, focused)
+}
+
+/// 打っている欄の印（今の画面の Chromium の既定の focus の輪: 濃い 2px の輪）。枠の 1px と外へ 1px 広げた影で 2px にする
+/// （枠を太くすると中の字が 1px 動くので、外の影で足す）。focused はどの欄に入っているか（dash.rs の Fields::ring）。
+fn focus_ring(d: Div, focused: bool) -> Div {
+    if !focused {
+        return d;
+    }
+    let c = hex(0x101010);
+    d.border_color(c).shadow(vec![BoxShadow {
+        color: c,
+        offset: point(px(0.), px(0.)),
+        blur_radius: px(0.),
+        spread_radius: u(1.),
+        inset: false,
+    }])
 }
 
 /// 丸の選び（ラジオ。13 の丸・選んでいると藍の丸に白い点。off は押せない灰色）。

@@ -212,7 +212,13 @@ pub fn render(v: &DfPop, f: &Fields, win_h: f32, cx: &mut Cx) -> Div {
             r = r.child(div().w(u(220.)).child(select("df-pkind", &plain(&b.kinds), &b.kind, open("df-pkind"), cx)), None);
             if let Some((_, unit)) = &b.n {
                 r = r.child(
-                    div().flex().items_center().gap(u(4.)).h(u(30.)).child(plain_field(&f.pn, 30., 13.).w(u(72.))).child(unit.clone()),
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(u(4.))
+                        .h(u(30.))
+                        .child(plain_field(&f.pn, 30., 13., f.ring(&f.pn)).w(u(72.)))
+                        .child(unit.clone()),
                     Some(probe::id("df-pn", None)),
                 );
             }
@@ -277,7 +283,7 @@ fn vf_render(v: &VfView, eq: bool, sel: Option<&str>, f: &Fields, items_h: f32, 
     let mut out = div().flex().flex_col().gap(u(8.)).min_w_0();
     // 検索（検索しているあいだは「いまの選びに足す」）
     let mut search = Row::new(div().flex().flex_col().gap(u(4.)));
-    search = search.child(plain_field(&f.search, 30., 13.), Some(probe::id("vf-search", None)));
+    search = search.child(plain_field(&f.search, 30., 13., f.ring(&f.search)), Some(probe::id("vf-search", None)));
     if let Some(add) = v.add {
         let d = div()
             .flex()
@@ -405,7 +411,7 @@ fn vf_render(v: &VfView, eq: bool, sel: Option<&str>, f: &Fields, items_h: f32, 
                     )),
                     Some(opn.clone()),
                 );
-                let fld = f.cv.get(i).map(|st| plain_field(st, 30., 13.)).unwrap_or_else(div);
+                let fld = f.cv.get(i).map(|st| plain_field(st, 30., 13., f.ring(st))).unwrap_or_else(div);
                 line_r = line_r.child(fld.flex_1().when(r.off, |x| x.opacity(0.5)), Some(probe::id("vf-val", Some(&i.to_string()))));
                 let x = div()
                     .flex()

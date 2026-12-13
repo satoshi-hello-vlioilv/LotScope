@@ -63,7 +63,20 @@ pub struct Fields {
     pub search: Entity<InputState>,
     pub cv: [Entity<InputState>; 2],
     pub pn: Entity<InputState>,
+    /// いま入っている欄（描く前に dash の render が決める。欄の印〈widgets::focus_ring〉に使う）
+    pub focused: Option<gpui::EntityId>,
     _subs: Vec<Subscription>,
+}
+
+impl Fields {
+    fn all(&self) -> [&Entity<InputState>; 7] {
+        [&self.from, &self.to, &self.name, &self.search, &self.cv[0], &self.cv[1], &self.pn]
+    }
+
+    /// この欄に入っているか（打つ欄の印を描くか）。
+    pub fn ring(&self, st: &Entity<InputState>) -> bool {
+        self.focused == Some(st.entity_id())
+    }
 }
 
 /// どの打つ欄か（on_field へ渡す）。
@@ -182,7 +195,8 @@ impl Dashboard {
             subs.push(cx.subscribe_in(&st, window, move |me, _, ev: &InputEvent, window, cx| match ev {
                 InputEvent::Change => me.on_field(f, false, window, cx),
                 InputEvent::PressEnter { .. } => me.on_field(f, true, window, cx),
-                _ => {}
+                // 入った・出たで欄の印を描き直す
+                InputEvent::Focus | InputEvent::Blur => cx.notify(),
             }));
             st
         };
@@ -192,7 +206,7 @@ impl Dashboard {
         let search = make(Field::Search, window, cx);
         let cv = [make(Field::Cv(0), window, cx), make(Field::Cv(1), window, cx)];
         let pn = make(Field::Pn, window, cx);
-        Fields { from, to, name, search, cv, pn, _subs: subs }
+        Fields { from, to, name, search, cv, pn, focused: None, _subs: subs }
     }
 
     /// 打つ欄が変わった（enter は Enter を押した）。暦は 2026-10-01 か 2026/10/01 の形で、打っている間は月と日が 2 桁そろった時に、
@@ -236,7 +250,7 @@ impl Dashboard {
     /// 打つ欄の今の字（から・まで・セットの名前・値を検索・条件の値 2 つ・期間の数。突き合わせが読む）。
     pub fn typed(&self, cx: &gpui::App) -> [String; 7] {
         let f = &self.fields;
-        [&f.from, &f.to, &f.name, &f.search, &f.cv[0], &f.cv[1], &f.pn].map(|f| f.read(cx).value().to_string())
+        f.all().map(|f| f.read(cx).value().to_string())
     }
 
     /// 打つ欄に値を入れる（打った知らせは出さない）。
@@ -324,8 +338,14 @@ impl Dashboard {
             let (_, memo) = screen::current(&self.input);
             self.input.save = boards::save_open(&list, &sets, boards::set_id(&memo, &sets).as_deref());
             Self::set_field(&self.fields.name.clone(), &self.input.save.name.clone(), window, cx);
+            // 今の画面と同じく、開いたら名前の欄に入り、字を全部選んだ形にする（そのまま打てば名前が替わる）
+            self.fields.name.update(cx, |s, cx| {
+                s.focus(window, cx);
+                s.select_all(window, cx);
+            });
+        } else {
+            window.focus(&self.focus, cx);
         }
-        window.focus(&self.focus, cx);
         cx.notify();
     }
 
@@ -947,6 +967,9 @@ fn cfg_open(b: gpui::Div, open: bool) -> gpui::Div {
 
 impl Render for Dashboard {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let focused =
+            self.fields.all().into_iter().find(|s| gpui::Focusable::focus_handle(s.read(cx), cx).is_focused(window)).map(|s| s.entity_id());
+        self.fields.focused = focused;
         let size = window.viewport_size();
         let (ww, wh) = (size.width.as_f32(), size.height.as_f32());
         let measure = |t: &str, z: f32, b: bool| text_w(window, t, z, b);

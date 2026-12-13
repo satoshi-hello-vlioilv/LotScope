@@ -5,7 +5,7 @@ use super::dash::Dashboard;
 use crate::model::menu::{Menu, Row as MRow};
 use crate::probe::{self, Row};
 use crate::theme::{pal, u};
-use crate::widgets::{alpha, hex, line};
+use crate::widgets::{alpha, glyph_icon, hex, icon, line};
 use gpui::prelude::*;
 use gpui::{div, point, px, BoxShadow, Context, Div, FontWeight};
 
@@ -78,7 +78,10 @@ pub fn render(m: &Menu, cx: &mut Context<Dashboard>) -> Div {
                     .py(u(4.))
                     .rounded(u(6.))
                     .text_color(hex(ink))
-                    .child(div().flex_none().w(u(18.)).text_center().text_size(u(13.)).text_color(hex(ico)).child(it.icon.clone()))
+                    .child(match glyph_icon(&it.icon) {
+                        Some(k) => div().flex_none().w(u(18.)).flex().justify_center().child(icon(k, 14., hex(ico))),
+                        None => div().flex_none().w(u(18.)).text_center().text_size(u(13.)).text_color(hex(ico)).child(it.icon.clone()),
+                    })
                     .child(text);
                 if !it.key.is_empty() {
                     b = b.child(div().flex_none().text_size(u(12.)).text_color(hex(pal::MUTED)).child(it.key.clone()));
