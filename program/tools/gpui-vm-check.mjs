@@ -9,17 +9,20 @@
 // 1. 見出し帯: 名前・副題・版・タブの名前と並び（出さないタブは出さない）・データ元の札・自分の札・マスタ管理の有無
 // 2. 道具の段: ボードの名前・範囲・★、時刻（「hh:mm の数」。数字は伏せる）
 // 3. 絞りの段: 期間の札と選んだ札・月・日付・設備の札と選んだ札・設備…
-// 4. パネルごと（並び順）: 題・添え書き・注意の札の字・下の知らせ、中身の字（数字の札: 数・単位・添え書き／横棒・時の縦棒: グラフの字の並び／
-//    合わせた表: 0 本の印・まとまりの題と計・列の札・行ごとの名前とセルの字）。元の時刻は伏せる
+// 4. パネルごと（並び順）: 題（スライサーで替えた期間の言葉も）・スライサーが効いている札・添え書き・注意の札の字・下の知らせ、中身の字（数字の札: 数・単位・添え書き／横棒・時の縦棒: グラフの字の並び／
+//    合わせた表: 0 本の印・まとまりの題と計・列の札・行ごとの名前とセルの字／当たる行が無い知らせ）。元の時刻は伏せる
 // 5. 焼いた答え: 比べて合った GPUI の字の形を program/tests/fixtures/gpui_vm_dash.json に残し（--bless で書く）、いつもそれとも比べる
 //    （G8 で Web の画面を消しても、この表が答えとして残る）
+// 6. 押す操作（段 G2）: 筋書きの表 program/tests/fixtures/gpui_dash_acts.json の筋書きごとに、Web は頁を開いて（覚えは空）手順の印
+//    [data-名="値"] を順に押し、GPUI は vm_dump --acts が同じ名前の押せる物の置き場へ本物の押下を送る。押した後の字の形を 1〜4 と同じく比べる
+//    （押した札が正しい操作につながっているか・覚えの書き方・引き直しの組みまで。焼いた答えにも acts として残す）
 // 全部合えば終了コード 0。合わない所は、大きさ・場所・Web の字・GPUI の字を出す
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { execFileSync } from "node:child_process";
 
-const { launch, parseView, sleep, sweepStale, ownedWork, removeWork, PROGRAM } = await import("./ui-harness.mjs");
+const { launch, parseView, sleep, sweepStale, ownedWork, removeWork, waitDash, PROGRAM } = await import("./ui-harness.mjs");
 
 const argv = process.argv.slice(2);
 const BLESS = argv.includes("--bless");
@@ -29,6 +32,10 @@ const SIZES = (argv.find((a) => /^\d+x\d+/.test(a)) || "1728x1152,1536x864,1280x
 const DESKTOP = path.resolve(PROGRAM, "..", "desktop");
 const EXE = process.env.TPA_VM_DUMP || path.join(DESKTOP, "target", "debug", "examples", os.platform() === "win32" ? "vm_dump.exe" : "vm_dump");
 const BAKED = path.join(PROGRAM, "tests", "fixtures", "gpui_vm_dash.json");
+const ACTS_FILE = path.join(PROGRAM, "tests", "fixtures", "gpui_dash_acts.json");
+const ACTS = JSON.parse(fs.readFileSync(ACTS_FILE, "utf8"));
+/** 手順の字（「名=値」・「名」）→ 今の画面の印の選び方 */
+const stepSel = (s) => { const i = s.indexOf("="); return i < 0 ? `[data-${s}]` : `[data-${s.slice(0, i)}=${JSON.stringify(s.slice(i + 1))}]`; };
 
 let n = 0, bad = 0;
 const check = (name, ok, got) => { n++; if (!ok) { bad++; console.log(`NG  ${name}\n    ${JSON.stringify(got).slice(0, 1200)}`); } else console.log(`OK  ${name}`); };
@@ -48,8 +55,10 @@ function textOf(vm) {
     if (typeof b === "string") return { kind: b };
     const [kind, v] = Object.entries(b)[0];
     if (kind === "Kpi") return { kind, num: v.text, unit: v.unit, meta: v.meta };
-    if (kind === "Bars") { const [bars] = v; return { kind, texts: bars.empty ? [] : bars.rows.flatMap((r) => [r.name, r.text]) }; }
-    if (kind === "Trend") return { kind, texts: v.empty ? [] : [...v.ticks.map((t) => t[1]), ...v.days.map((x) => x.tick).filter(Boolean), ...v.days.map((x) => x.label).filter(Boolean)] };
+    if (kind === "Bars" && v[0].empty) return { kind: "Empty" };
+    if (kind === "Trend" && v.empty) return { kind: "Empty" };
+    if (kind === "Bars") { const [bars] = v; return { kind, texts: bars.rows.flatMap((r) => [r.name, r.text]) }; }
+    if (kind === "Trend") return { kind, texts: [...v.ticks.map((t) => t[1]), ...v.days.map((x) => x.tick).filter(Boolean), ...v.days.map((x) => x.label).filter(Boolean)] };
     if (kind === "Board") {
       const [b, f] = v;
       const cell = (c) => {
@@ -63,9 +72,9 @@ function textOf(vm) {
     }
     return { kind, value: v };
   };
-  const warn = (w) => (w ? (w.head ? `${w.head}${w.more}` : String(w.count)) : "");
+  const warn = (w) => (w ? `${w.head || w.count}${w.more}` : "");
   return { head, bar: { picker: [d.picker.name, d.picker.scope, d.picker.star], when: d.when }, slicer,
-    panels: d.panels.map((p) => ({ title: p.title, sub: p.sub, warn: warn(p.warn), foot: p.foot, body: body(p.body) })) };
+    panels: d.panels.map((p) => ({ title: p.title, badge: p.badge, sub: p.sub, warn: warn(p.warn), foot: p.foot, body: body(p.body) })) };
 }
 
 /** 頁の中: Web の DOM → 字の形（textOf と同じ形） */
@@ -95,6 +104,7 @@ function webText() {
       const rows = tb.flatMap((t) => $$("tbody tr", t).filter((tr) => !tr.classList.contains("db-gtr")).map((tr) => [tx($("th", tr)), ...$$("td", tr).map((td) => tx(td.classList.contains("db-lots") ? $("b", td) : td))]));
       return { kind: "Board", flags: $$(".db-warn", bh).map(tx), meta: tx($(".db-meta", bh)), heads: head1, cols, rows };
     }
+    if ($(".dp-empty", p)) return { kind: "Empty" };
     const svg = $(".dp-chart svg", p);
     if (svg) {
       const texts = $$("text", svg).map(tx);
@@ -104,7 +114,7 @@ function webText() {
   };
   const panels = $$("#dashGrid .db-p").map((p) => {
     const sub = $(".db-psub", p), foot = $(".db-pf", p);
-    return { title: tx($(".db-ph h3", p)), sub: shown(sub) ? tx(sub) : "", warn: tx($(".db-ph .db-warnb", p)), foot: shown(foot) ? tx(foot) : "", body: body(p) };
+    return { title: tx($(".db-ph h3", p)), badge: tx($(".db-ph .db-sbadge", p)), sub: shown(sub) ? tx(sub) : "", warn: tx($(".db-ph .db-warnb", p)), foot: shown(foot) ? tx(foot) : "", body: body(p) };
   });
   return { head, bar, slicer, panels };
 }
@@ -130,10 +140,11 @@ process.once("exit", () => removeWork(WORK));
 const VM = GIVEN || path.join(WORK, "vm.json");
 if (!GIVEN) {
   if (!fs.existsSync(EXE)) { console.log(`NG  vm_dump がありません（cd desktop && cargo build -p lotscope-ui --example vm_dump）: ${EXE}`); process.exit(1); }
-  execFileSync(EXE, [VM, "--sizes", SIZES.join(",")], { stdio: ["ignore", "inherit", "inherit"] });
+  execFileSync(EXE, [VM, "--sizes", SIZES.join(","), "--acts", ACTS_FILE], { stdio: ["ignore", "inherit", "inherit"] });
 }
 const dump = JSON.parse(fs.readFileSync(VM, "utf8"));
 const gpui = Object.fromEntries(SIZES.map((s) => [s, deep(textOf(dump.sizes[s]))]));
+const gpuiActs = Object.fromEntries(ACTS.sizes.map((s) => [s, Object.fromEntries(ACTS.acts.map((a) => [a.name, dump.acts?.[s]?.[a.name] ? deep(textOf(dump.acts[s][a.name])) : null]))]));
 
 // Web の DOM と比べる
 const h = await launch();
@@ -146,6 +157,25 @@ try {
     check(`${s}: 見出し帯・道具の段・絞りの段・パネル ${web.panels.length} 枚の字が Web の画面と同じ`, ds.length === 0 && web.panels.length > 0, ds.slice(0, 12));
     await page.context().close();
   }
+  for (const s of ACTS.sizes) {
+    for (const a of ACTS.acts) {
+      const page = await h.newPage("light", parseView(s), { screen: "dash" });
+      let missing = "";
+      for (const st of a.steps) {
+        const el = page.locator(`#dashScreen ${stepSel(st)}`).locator("visible=true").first();
+        if (!(await el.count())) { missing = st; break; }
+        await el.click();
+        await sleep(150);
+        await waitDash(page);
+      }
+      await sleep(300);
+      const web = deep(await page.evaluate(webText));
+      const g = gpuiActs[s][a.name];
+      const ds = missing ? [{ at: "", web: `押す所「${missing}」がありません` }] : g ? diff(web, g) : [{ at: "", gpui: "vm_dump が書いていません" }];
+      check(`${s}: 押す操作「${a.name}」（${a.steps.join(" → ")}）の後の字が Web の画面と同じ`, ds.length === 0, ds.slice(0, 12));
+      await page.context().close();
+    }
+  }
 } finally {
   await h.close();
 }
@@ -153,15 +183,21 @@ try {
 // 焼いた答えと比べる（--bless は、Web と合ったときだけ書く）。版の番号は版を上げるたびに替わるので伏せる
 const baked0 = (g) => ({ ...g, head: { ...g.head, version: "*" } });
 for (const s of SIZES) gpui[s] = baked0(gpui[s]);
+for (const s of ACTS.sizes) for (const a of ACTS.acts) if (gpuiActs[s][a.name]) gpuiActs[s][a.name] = baked0(gpuiActs[s][a.name]);
 if (BLESS) {
   if (bad) { console.log("NG  Web と合わないので焼きません"); process.exit(1); }
-  fs.writeFileSync(BAKED, JSON.stringify({ "//": "gpui-vm-check.mjs --bless が書く（GPUI の見せる値の字の形。Web の画面と合った物）。手で直さない", sizes: gpui }, null, 1) + "\n");
+  fs.writeFileSync(BAKED, JSON.stringify({ "//": "gpui-vm-check.mjs --bless が書く（GPUI の見せる値の字の形。Web の画面と合った物）。手で直さない", sizes: gpui, acts: gpuiActs }, null, 1) + "\n");
   console.log(`焼きました: ${path.relative(path.resolve(PROGRAM, ".."), BAKED)}`);
 } else {
-  const baked = fs.existsSync(BAKED) ? JSON.parse(fs.readFileSync(BAKED, "utf8")).sizes : {};
+  const doc = fs.existsSync(BAKED) ? JSON.parse(fs.readFileSync(BAKED, "utf8")) : {};
+  const baked = doc.sizes || {}, bakedActs = doc.acts || {};
   for (const s of SIZES) {
     const ds = baked[s] ? diff(baked[s], gpui[s]) : [{ at: "", web: "焼いた答えがありません（--bless）" }];
     check(`${s}: 焼いた答え（tests/fixtures/gpui_vm_dash.json）と同じ`, ds.length === 0, ds.slice(0, 12));
+  }
+  for (const s of ACTS.sizes) {
+    const ds = ACTS.acts.flatMap((a) => { const b = bakedActs[s]?.[a.name]; return b ? diff(b, gpuiActs[s][a.name]).map((x) => ({ ...x, at: `${a.name}${x.at}` })) : [{ at: a.name, web: "焼いた答えがありません（--bless）" }]; });
+    check(`${s}: 押す操作 ${ACTS.acts.length} 本の焼いた答えと同じ`, ds.length === 0, ds.slice(0, 12));
   }
 }
 console.log(`${n - bad} / ${n} OK`);

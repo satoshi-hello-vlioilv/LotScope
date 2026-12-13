@@ -2,7 +2,7 @@
 //! 画面（view）と、撮影の道具の見せる値の書き出し（examples/vm_dump.rs）が同じ関数を通る（Web の DOM の字と突き合わせる物と、
 //! 描く物が同じになる）。
 
-use super::{board, dash, grid, panel, tabs};
+use super::{board, dash, grid, panel, slice, tabs};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -113,6 +113,12 @@ pub struct Panel {
     pub id: String,
     pub rect: grid::Rect,
     pub title: String,
+    /// 題の中で、スライサーの期間に置き換えた所（バイトの範囲。淡い藍の地で見せる）
+    pub title_mark: Option<std::ops::Range<usize>>,
+    /// スライサーが効いている印の字（題の横の札。効いていなければ空）
+    pub badge: String,
+    /// 印を絵だけに畳む（題が切れる・狭いパネル。中身は札の説明に）
+    pub badge_icon: bool,
     /// 題の左の点の色（合わせた表は無い）
     pub dot: Option<u32>,
     /// 題の下の添え書き（数字・合わせた表は出さない）
@@ -164,14 +170,16 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
         .find_map(|a| a.as_ref().ok().and_then(|d| d["now"].as_str().map(|t| t.get(0..10).unwrap_or("").to_string())))
         .unwrap_or_default();
     let slice = &memo["slice"][id.as_str()];
-    let bar_mine = &memo["bar"][id.as_str()];
-    let off = bar_mine["off"].as_bool().or_else(|| body["slicer"]["off"].as_bool()).unwrap_or(false);
+    let off = slicer_off(&memo, &id, body);
     let loaded = i.list.is_some();
-    let slicer =
-        (loaded && !off && cur.is_some()).then(|| dash::slicer(slice, i.tree.as_ref().unwrap_or(&null), &today, (0, panels_in.len())));
-    let areas = grid::areas(win_w, win_h, header_h, slicer.is_some());
     let srcs: Vec<Value> = i.sources.as_ref().and_then(|s| s["items"].as_array().cloned()).unwrap_or_default();
-    let panels = panels_in.iter().map(|p| panel_vm(p, i.answers.get(s(p, "id")), &areas.grid, rows, &srcs, measure)).collect();
+    let tree = i.tree.as_ref().unwrap_or(&null);
+    let groups = dash::equip_groups(tree, s(slice, "set"));
+    let hit = ask(i, |a| a.hit_count());
+    let slicer = (loaded && !off && cur.is_some()).then(|| dash::slicer(slice, tree, &today, (hit, panels_in.len())));
+    let areas = grid::areas(win_w, win_h, header_h, slicer.is_some());
+    let cx = PanelCx { grid: &areas.grid, rows, srcs: &srcs, groups: &groups, slice, today: &today, measure };
+    let panels = ask(i, |a| panels_in.iter().map(|p| panel_vm(p, a, i.answers.get(s(p, "id")), &cx)).collect());
     Dash {
         picker: dash::picker(list, cur),
         when: i.at.map(|(h, m)| dash::when(h, m)).unwrap_or_default(),
@@ -183,6 +191,30 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
     }
 }
 
+/// 帯のスライサーを出さないか（この PC の見え方 bar の off → ダッシュボードの設定 slicer.off）。
+fn slicer_off(memo: &Value, id: &str, body: &Value) -> bool {
+    memo["bar"][id]["off"].as_bool().or_else(|| body["slicer"]["off"].as_bool()).unwrap_or(false)
+}
+
+/// 数えるときのパネルを作る係（model::slice::Ask）を、開いているダッシュボードと覚えから組んで f に渡す。
+pub fn ask<R>(i: &DashIn, f: impl FnOnce(&slice::Ask) -> R) -> R {
+    let null = Value::Null;
+    let (cur, memo) = current(i);
+    let id = cur.map(dash::id_of).unwrap_or_default();
+    let body = cur.map(|c| &c["body"]).unwrap_or(&null);
+    let panels: &[Value] = body["panels"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+    let srcs: &[Value] = i.sources.as_ref().and_then(|s| s["items"].as_array()).map(Vec::as_slice).unwrap_or(&[]);
+    let can_equip = |src: &str| srcs.iter().any(|x| x["key"].as_str() == Some(src) && slice::truthy(&x["equip"]));
+    f(&slice::Ask {
+        panels,
+        slice: &memo["slice"][id.as_str()],
+        picks: &memo["pick"][id.as_str()],
+        quick: &memo["quick"][id.as_str()],
+        off: slicer_off(&memo, &id, body),
+        can_equip: &can_equip,
+    })
+}
+
 fn s<'a>(v: &'a Value, k: &str) -> &'a str {
     v[k].as_str().unwrap_or("")
 }
@@ -191,14 +223,134 @@ fn u(v: &Value, k: &str, def: u32) -> u32 {
     v[k].as_u64().map(|n| n as u32).unwrap_or(def)
 }
 
-fn panel_vm(p: &Value, ans: Option<&Result<Value, String>>, g: &grid::Rect, rows: u32, srcs: &[Value], measure: Measure) -> Panel {
-    let rect = grid::place(g, rows, u(p, "x", 0), u(p, "y", 0), u(p, "w", 1).max(1), u(p, "h", 1).max(1));
+/// パネルの見せる値に共通の物（升・データ元・設備グループ・スライサーの選び・答えの「いま」・字の幅）。
+struct PanelCx<'a> {
+    grid: &'a grid::Rect,
+    rows: u32,
+    srcs: &'a [Value],
+    groups: &'a [(String, Vec<String>)],
+    slice: &'a Value,
+    today: &'a str,
+    measure: Measure<'a>,
+}
+
+/// スライサーが効いている印の字（パネルの題の横の札）: 「前日→今日・CR ライン・合金 A1100」。
+fn slice_badge(p: &Value, hit: (bool, bool), picks: &[(String, Vec<String>)], cx: &PanelCx) -> String {
+    let mut out: Vec<String> = Vec::new();
+    if hit.0 {
+        let own = slice::own_period(p).map(|o| dash::slice_word(o, cx.today)).filter(|w| !w.is_empty());
+        out.push(format!("{}{}", own.map(|w| format!("{w}→")).unwrap_or_default(), dash::slice_word(&cx.slice["period"], cx.today)));
+    }
+    if hit.1 {
+        let eqs: Vec<String> = cx.slice["equips"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
+        out.push(dash::eq_word(&eqs, cx.groups));
+    }
+    for (col, vals) in picks {
+        let more = if vals.len() > 2 { format!(" ほか {}", vals.len() - 2) } else { String::new() };
+        out.push(format!(
+            "{} {}{more}",
+            if col == "@equip" { "設備" } else { col },
+            vals.iter().take(2).cloned().collect::<Vec<_>>().join("・")
+        ));
+    }
+    out.retain(|x| !x.is_empty());
+    out.join("・")
+}
+
+/// パネルの見出しの段の中身（幅を見積もる物）。
+struct HeadParts<'a> {
+    /// パネルの幅（枠を含む）
+    w: f32,
+    dot: bool,
+    title: &'a str,
+    /// 題の期間の言葉をスライサーの期間に置き換えた
+    marked: bool,
+    badge: &'a str,
+    warn: Option<&'a dash::Warn>,
+}
+
+/// 見出しの畳み（paintPanel の folds の順）。
+#[derive(Debug, PartialEq)]
+struct HeadFit {
+    badge_icon: bool,
+    warn_count: bool,
+}
+
+/// 見出しの段の字を太字 12px の小さなボタン（.db-pbtn: 左右の余白 9・枠 1）の幅。
+fn pbtn_w(t: &str, icon: bool, measure: Measure) -> f32 {
+    measure(t, 12., true) + 18. + 2. + if icon { 13. + 4. } else { 0. }
+}
+
+/// 見出しの段（.db-ph: 点・題・スライサーの印・空き・注意の札・絞る・組む。間 8）で、題か注意の字が切れる間、
+/// スライサーの印を絵だけに → 注意の札を絵と件数に、の順に畳む（今の画面の paintPanel と同じ順）。中身の幅は枠と左右の余白 12 を除く。
+fn head_fit(h: &HeadParts, measure: Measure) -> HeadFit {
+    let inner = h.w - 2. * grid::PANEL_BORDER - 24.;
+    let mut fit = HeadFit { badge_icon: !h.badge.is_empty() && inner <= dash::NARROW, warn_count: false };
+    let tools = [pbtn_w("絞る", true, measure), pbtn_w("組む", false, measure)];
+    loop {
+        let mut items: Vec<f32> = Vec::new();
+        if h.dot {
+            items.push(9.);
+        }
+        // 置き換えた期間の言葉（.db-tsw）は左右の余白 3・外の余白 1
+        items.push((measure(h.title, 14., true) + if h.marked { 8. } else { 0. }).max(14. * 3.));
+        if !h.badge.is_empty() {
+            // .db-sbadge: 左右の余白 7・絵 11・間 3・枠 1（絵だけは余白 5・絵 12）
+            items.push(if fit.badge_icon { 5. + 12. + 5. + 2. } else { 7. + 11. + 3. + measure(h.badge, 11.5, true) + 7. + 2. });
+        }
+        items.push(0.);
+        let mut warn_cut = false;
+        if let Some(w) = h.warn {
+            // .db-warnb: 左の余白 7・絵 14・間 5・字・右の余白 9。上限は min(26em, 60%)。件数の形は縮めない
+            let more = if w.more.is_empty() { 0. } else { 5. + measure(&w.more, 12., true) };
+            let natural = if w.head.is_empty() || fit.warn_count {
+                7. + 14. + 5. + measure(&w.count.to_string(), 12., true) + more + 9.
+            } else {
+                7. + 14. + 5. + measure(&w.head, 12., true) + more + 9.
+            };
+            let cap = (12_f32 * 26.).min(0.6 * inner);
+            warn_cut = !(w.head.is_empty() || fit.warn_count) && natural > cap;
+            items.push(natural.min(if fit.warn_count { f32::MAX } else { cap }));
+        }
+        items.extend(tools);
+        let total: f32 = items.iter().sum::<f32>() + 8. * (items.len() - 1) as f32;
+        let cut = total > inner + 0.5 || warn_cut;
+        if !cut {
+            return fit;
+        }
+        if !h.badge.is_empty() && !fit.badge_icon {
+            fit.badge_icon = true;
+        } else if h.warn.is_some_and(|w| !w.head.is_empty()) && !fit.warn_count {
+            fit.warn_count = true;
+        } else {
+            return fit;
+        }
+    }
+}
+
+fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: &PanelCx) -> Panel {
+    let (srcs, measure) = (cx.srcs, cx.measure);
+    let rect = grid::place(cx.grid, cx.rows, u(p, "x", 0), u(p, "y", 0), u(p, "w", 1).max(1), u(p, "h", 1).max(1));
     let visual = s(p, "visual");
     let d = ans.and_then(|a| a.as_ref().ok());
-    let meta = dash::meta_text(p, d, srcs);
+    let asked = a.asked(p);
+    let meta = dash::meta_text(&asked, d, srcs, cx.groups);
+    let hit = a.hit(p);
+    let badge = slice_badge(p, hit, &a.picks_on(p), cx);
+    let word = hit.0.then(|| dash::slice_word(&cx.slice["period"], cx.today));
+    let (title, title_mark) = dash::slice_title(s(p, "title"), word.as_deref());
+    let mut warn = d.and_then(|d| dash::warn(&dash::notes(d), rect.w - 2. * grid::PANEL_BORDER));
+    let fit = head_fit(
+        &HeadParts { w: rect.w, dot: visual != "board", title: &title, marked: title_mark.is_some(), badge: &badge, warn: warn.as_ref() },
+        measure,
+    );
+    if fit.warn_count {
+        if let Some(w) = warn.as_mut() {
+            w.head.clear();
+        }
+    }
     let sub = if matches!(visual, "kpi" | "board") { String::new() } else { meta.clone() };
     let (body_w, body_h) = grid::body(&rect, !sub.is_empty());
-    let warn = d.and_then(|d| dash::warn(&dash::notes(d), rect.w - 2. * grid::PANEL_BORDER));
     let mut foot = String::new();
     let body = match (ans, d) {
         (None, _) => Body::Wait,
@@ -230,7 +382,10 @@ fn panel_vm(p: &Value, ans: Option<&Result<Value, String>>, g: &grid::Rect, rows
     Panel {
         id: s(p, "id").to_string(),
         rect,
-        title: s(p, "title").to_string(),
+        title,
+        title_mark,
+        badge,
+        badge_icon: fit.badge_icon,
         dot: (visual != "board").then(|| dash::source_color(s(p, "source"))),
         sub,
         warn,
@@ -311,5 +466,19 @@ mod tests {
         assert_eq!(d.panels[2].body, Body::Error("読めません".into()));
         assert_eq!(d.panels[1].sub, "work・全設備", "データ元の名前が無ければ鍵のまま（metaOf と同じ）");
         assert_eq!(d.panels[0].sub, "", "数字は添え書きを数の横に出す");
+    }
+
+    /// 見出しの畳み: 入れば畳まない → 切れるならスライサーの印を絵だけ → まだ切れるなら注意の札を件数に（今の画面の順）。
+    #[test]
+    fn head_folds_in_order() {
+        let w = dash::Warn { head: "読めない設備".into(), more: String::new(), count: 1, all: vec![] };
+        let h = |pw: f32, title: &'static str| HeadParts { w: pw, dot: true, title, marked: true, badge: "前日→9月", warn: Some(&w) };
+        let fit = |pw, t| head_fit(&h(pw, t), &estimate);
+        assert_eq!(fit(700., "9月の実績本数"), HeadFit { badge_icon: false, warn_count: false });
+        assert_eq!(fit(470., "9月の実績本数"), HeadFit { badge_icon: true, warn_count: false });
+        assert_eq!(fit(411., "9月の実績本数"), HeadFit { badge_icon: true, warn_count: true });
+        // 狭いパネル（中身 360 以下）は、はじめから印を絵だけに
+        let narrow = HeadParts { w: 380., dot: true, title: "仕掛", marked: false, badge: "CR ライン", warn: None };
+        assert!(head_fit(&narrow, &estimate).badge_icon);
     }
 }

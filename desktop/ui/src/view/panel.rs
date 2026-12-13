@@ -9,6 +9,31 @@ use crate::widgets::{alpha, hex, icon, line, rect, shadow_sm, text_at, text_w, A
 use gpui::prelude::*;
 use gpui::{div, AnyElement, Div, FontWeight, Window};
 
+/// スライサーが効いている印（.db-sbadge: 題の横の破線の札）。畳むか（絵だけ）は見せる値が決める（model::screen の head_fit）。
+fn slice_badge(p: &Panel) -> Div {
+    let d = div()
+        .flex()
+        .flex_shrink(1.)
+        .min_w_0()
+        .items_center()
+        .h(u(20.))
+        .rounded(u(999.))
+        .border_1()
+        .border_dashed()
+        .border_color(hex(0x9db5d2))
+        .bg(hex(pal::INPUT_SOFT))
+        .text_color(hex(pal::H_INPUT))
+        .text_size(u(11.5))
+        .font_weight(FontWeight::BOLD)
+        .whitespace_nowrap()
+        .overflow_hidden();
+    if p.badge_icon {
+        d.px(u(5.)).child(icon(Icon::Filter, 12., hex(pal::H_INPUT)))
+    } else {
+        d.gap(u(3.)).px(u(7.)).child(icon(Icon::Filter, 11., hex(pal::H_INPUT))).child(line(p.badge.clone()))
+    }
+}
+
 /// パネルを描く（x・y は窓の座標）。
 /// radius は面の角の丸み（案の口 panel.radius。既定は CSS の --radius 10）。
 pub fn render(p: &Panel, radius: f32, window: &Window) -> AnyElement {
@@ -17,6 +42,10 @@ pub fn render(p: &Panel, radius: f32, window: &Window) -> AnyElement {
     if let Some(c) = p.dot {
         head = head.child(div().flex_none().size(u(9.)).rounded(u(999.)).bg(hex(c)));
     }
+    // スライサーで替えた題の期間の言葉は淡い藍の地（.db-tsw）
+    let title = gpui::StyledText::new(p.title.clone()).with_highlights(p.title_mark.clone().map(|r| {
+        (r, gpui::HighlightStyle { background_color: Some(hex(pal::INPUT_SOFT)), color: Some(hex(pal::H_INPUT)), ..Default::default() })
+    }));
     head = head.child(
         div()
             .flex_shrink(1.)
@@ -28,8 +57,11 @@ pub fn render(p: &Panel, radius: f32, window: &Window) -> AnyElement {
             .line_height(u(19.6))
             .font_weight(FontWeight::BOLD)
             .text_color(hex(pal::INK))
-            .child(p.title.clone()),
+            .child(title),
     );
+    if !p.badge.is_empty() {
+        head = head.child(slice_badge(p));
+    }
     head = head.child(div().flex_1());
     if let Some(w) = &p.warn {
         let mut b = div()
@@ -49,7 +81,8 @@ pub fn render(p: &Panel, radius: f32, window: &Window) -> AnyElement {
             .font_weight(FontWeight::BOLD)
             .hover(|s| s.bg(hex(pal::AMBER_PALE)))
             .child(icon(Icon::Warn, 14., hex(pal::AMBER_INK)));
-        b = if w.head.is_empty() { b.child(w.count.to_string()) } else { b.child(line(w.head.clone())) };
+        // 絵と件数に畳んだ札は縮めない（.db-warnb.is-count）
+        b = if w.head.is_empty() { b.flex_none().child(w.count.to_string()) } else { b.child(line(w.head.clone())) };
         if !w.more.is_empty() {
             b = b.child(div().flex_none().font_weight(FontWeight::NORMAL).child(w.more.clone()));
         }

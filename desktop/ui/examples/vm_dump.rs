@@ -2,10 +2,15 @@
 //! Web の画面との突き合わせ（program/tools/gpui-vm-check.mjs）が読む。あわせて、画面が中身の答えの字を読み直す時間を測る。
 //!
 //!     cd desktop && cargo build --example ui_serve && cargo run -p lotscope-ui --example vm_dump -- <出力.json> [--sizes 1728x1152,1536x864,1280x720]
+//!         [--acts program/tests/fixtures/gpui_dash_acts.json]
 //!
 //! 場面は撮影（examples/shoot.rs）と同じ物（examples/common/scene.rs）。字の幅は見積もり（model::screen::estimate）で測る
 //! （字体によらず同じ値になる。突き合わせは字と並びを比べ、幅は比べない）。
-//! 出力: {"sizes": {"<幅>x<高さ>": {"head": …, "dash": …}}, "parse": [{"what", "bytes", "ms"}]}。読み込みの失敗・時間切れは終了コード 1。
+//! 出力: {"sizes": {"<幅>x<高さ>": {"head": …, "dash": …}}, "acts": {"<幅>x<高さ>": {"<筋書き>": {"head": …, "dash": …}}},
+//! "parse": [{"what", "bytes", "ms"}]}。読み込みの失敗・時間切れ・押す所が描かれていないのは終了コード 1。
+//!
+//! --acts（段 G2）: 筋書きの表の大きさ・筋書きごとに、覚えを空にして画面を起こし、手順の名前の押せる物の真ん中へ本物の押下を送り
+//! （examples/common/scene.rs の click）、読み込みが済んだ見せる値を書く。Web の画面で同じ印を押した字と比べる（gpui-vm-check.mjs）。
 //!
 //! 読み直しの時間（program/docs/GPUI_PLAN.md の「画面と中身の間は字で渡す」）: 中身の答えの字（バイト）を serde_json::Value に読み直す
 //! 時間を、大きな答え（一覧の全部の行・ダッシュボードの問い合わせ）で 20 回測り、中央の値を書く。
@@ -64,6 +69,38 @@ fn parse_times(b: &dyn ls_ui::Backend) -> Vec<Value> {
     out
 }
 
+/// 覚えを空にして画面を起こし、読み込みが済んでから手順の名前を順に押し、見せる値を返す。
+fn dump(sc: &scene::Scene, w: f32, h: f32, steps: &[String]) -> Result<Value, String> {
+    scene::reset_ui_state(sc.backend.as_ref());
+    let font = ls_ui::theme::ui_font();
+    let ts = Arc::new(gpui_wgpu::CosmicTextSystem::new(&font));
+    let mut cx = HeadlessAppContext::with_platform(ts, Arc::new(ls_ui::Assets), gpui_platform::current_headless_renderer);
+    let b = sc.backend.clone();
+    let frame = std::rc::Rc::new(std::cell::RefCell::new(None));
+    let slot = frame.clone();
+    let win = cx
+        .open_window(size(px(w), px(h)), move |window, cx| {
+            ls_ui::install(cx, b);
+            let (f, root) = ls_ui::frame_view(window, cx);
+            *slot.borrow_mut() = Some(f);
+            root
+        })
+        .map_err(|e| format!("窓を作れません: {e}"))?;
+    let errors = scene::settle(&mut cx);
+    if !errors.is_empty() {
+        return Err(errors.join(" / "));
+    }
+    for s in steps {
+        scene::click(&mut cx, win.into(), s).map_err(|e| format!("{s}: {e}"))?;
+    }
+    let f = frame.borrow().clone().ok_or("画面がありません")?;
+    Ok(cx.update(|cx| {
+        let me = f.read(cx);
+        let dash = me.dash.read(cx).view_model(w, h, &estimate);
+        json!({"head": me.head(), "dash": dash})
+    }))
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let out = PathBuf::from(args.get(1).cloned().unwrap_or_else(|| "vm.json".into()));
@@ -71,40 +108,47 @@ fn main() {
     let sizes: Vec<(f32, f32)> =
         arg("--sizes").unwrap_or_else(|| "1728x1152,1536x864,1280x720".into()).split(',').filter_map(parse_size).collect();
     let sc = scene::Scene::start();
-    let font = ls_ui::theme::ui_font();
     let mut by_size = serde_json::Map::new();
     let mut failed = 0;
     for &(w, h) in &sizes {
         let tag = format!("{}x{}", w as u32, h as u32);
-        let ts = Arc::new(gpui_wgpu::CosmicTextSystem::new(&font));
-        let mut cx = HeadlessAppContext::with_platform(ts, Arc::new(ls_ui::Assets), gpui_platform::current_headless_renderer);
-        let b = sc.backend.clone();
-        let frame = std::rc::Rc::new(std::cell::RefCell::new(None));
-        let slot = frame.clone();
-        cx.open_window(size(px(w), px(h)), move |window, cx| {
-            ls_ui::install(cx, b);
-            let (f, root) = ls_ui::frame_view(window, cx);
-            *slot.borrow_mut() = Some(f);
-            root
-        })
-        .expect("窓を作れません");
-        let errors = scene::settle(&mut cx);
-        if !errors.is_empty() {
-            eprintln!("{tag}: {}", errors.join(" / "));
-            failed += 1;
-            continue;
+        match dump(&sc, w, h, &[]) {
+            Ok(vm) => {
+                by_size.insert(tag, vm);
+            }
+            Err(e) => {
+                eprintln!("{tag}: {e}");
+                failed += 1;
+            }
         }
-        let f = frame.borrow().clone().expect("画面がありません");
-        let vm = cx.update(|cx| {
-            let me = f.read(cx);
-            let dash = me.dash.read(cx).view_model(w, h, &estimate);
-            json!({"head": me.head(), "dash": dash})
-        });
-        by_size.insert(tag, vm);
+    }
+    let mut acts = serde_json::Map::new();
+    if let Some(file) = arg("--acts") {
+        let doc: Value =
+            serde_json::from_slice(&std::fs::read(&file).expect("筋書きの表が読めません")).expect("筋書きの表が JSON ではありません");
+        for size in doc["sizes"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+            let Some((w, h)) = parse_size(size) else { continue };
+            let mut by_act = serde_json::Map::new();
+            for a in doc["acts"].as_array().into_iter().flatten() {
+                let name = a["name"].as_str().unwrap_or("").to_string();
+                let steps: Vec<String> =
+                    a["steps"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
+                match dump(&sc, w, h, &steps) {
+                    Ok(vm) => {
+                        by_act.insert(name, vm);
+                    }
+                    Err(e) => {
+                        eprintln!("{size}「{name}」: {e}");
+                        failed += 1;
+                    }
+                }
+            }
+            acts.insert(size.to_string(), Value::Object(by_act));
+        }
     }
     let parse = parse_times(sc.backend.as_ref());
     drop(sc);
-    let doc = json!({"sizes": by_size, "parse": parse});
+    let doc = json!({"sizes": by_size, "acts": acts, "parse": parse});
     std::fs::write(&out, serde_json::to_string_pretty(&doc).unwrap()).expect("書けません");
     println!("{}", out.display());
     for p in &parse {

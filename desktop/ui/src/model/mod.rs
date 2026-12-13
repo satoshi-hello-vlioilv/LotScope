@@ -8,4 +8,5 @@ pub mod fmt;
 pub mod grid;
 pub mod panel;
 pub mod screen;
+pub mod slice;
 pub mod tabs;

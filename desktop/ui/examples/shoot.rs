@@ -7,6 +7,8 @@
 //! 答え、写している間の引き直しも済むまで。上限 30 秒）待って撮り、時間切れ・失敗の答えがあれば終了コード 1。
 //! 大きさは利用者の PC と同じ（2160×1440・125% → 論理 1728×1152 を 1.25 倍で描く）。撮った画像は `<状態>-<幅>x<高さ>.png`。
 //! --variant は案の口（ls_ui::variant。案の値の JSON を画面に渡す。改良の案を GPUI の現物で撮る。program/docs/GPUI_PLAN.md）。
+//! 状態 `act<n>`（段 G2）は、押す操作の筋書きの表 program/tests/fixtures/gpui_dash_acts.json の n 番目（1 から）の手順を押してから撮る
+//! （本物の押下。examples/common/scene.rs の click）。どの状態も、撮る前に覚え（/api/ui-state）を空にする（前の状態の選びを持ち越さない）。
 
 #[path = "common/scene.rs"]
 mod scene;
@@ -20,8 +22,26 @@ fn parse_size(s: &str) -> Option<(f32, f32)> {
     Some((w.parse().ok()?, h.parse().ok()?))
 }
 
-/// 撮る状態（段 G1 はダッシュボード〈最初の画面〉だけ）。
+/// 撮る状態（ダッシュボード〈最初の画面〉と、押す操作の筋書き act<n>）。
 const STATES: [&str; 1] = ["dash"];
+
+/// 押す操作の筋書き（gpui_dash_acts.json の acts）。
+fn acts() -> Vec<serde_json::Value> {
+    let f = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../program/tests/fixtures/gpui_dash_acts.json");
+    let doc: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(f).expect("筋書きの表が読めません")).expect("筋書きの表が JSON ではありません");
+    doc["acts"].as_array().cloned().unwrap_or_default()
+}
+
+/// 状態の手順（dash は無し・act<n> は筋書きの手順。知らない状態は None）。
+fn steps_of(state: &str, acts: &[serde_json::Value]) -> Option<Vec<String>> {
+    if STATES.contains(&state) {
+        return Some(Vec::new());
+    }
+    let n: usize = state.strip_prefix("act")?.parse().ok()?;
+    let a = acts.get(n.checked_sub(1)?)?;
+    Some(a["steps"].as_array()?.iter().filter_map(|s| s.as_str().map(str::to_string)).collect())
+}
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -30,8 +50,9 @@ fn main() {
     let sizes: Vec<(f32, f32)> =
         arg("--sizes").unwrap_or_else(|| "1728x1152,1536x864,1280x720".into()).split(',').filter_map(parse_size).collect();
     let states: Vec<String> = arg("--states").unwrap_or_else(|| STATES.join(",")).split(',').map(str::to_string).collect();
-    if let Some(bad) = states.iter().find(|s| !STATES.contains(&s.as_str())) {
-        eprintln!("知らない状態です: {bad}（撮れる状態: {}）", STATES.join("・"));
+    let acts = acts();
+    if let Some(bad) = states.iter().find(|s| steps_of(s, &acts).is_none()) {
+        eprintln!("知らない状態です: {bad}（撮れる状態: {}・act1〜act{}）", STATES.join("・"), acts.len());
         std::process::exit(2);
     }
     let variant =
@@ -41,7 +62,9 @@ fn main() {
     let font = ls_ui::theme::ui_font();
     let mut failed = 0;
     for state in &states {
+        let steps = steps_of(state, &acts).unwrap_or_default();
         for &(w, h) in &sizes {
+            scene::reset_ui_state(sc.backend.as_ref());
             let ts = Arc::new(gpui_wgpu::CosmicTextSystem::new(&font));
             let mut cx = HeadlessAppContext::with_platform(ts, Arc::new(ls_ui::Assets), gpui_platform::current_headless_renderer);
             let (b, v) = (sc.backend.clone(), variant.clone());
@@ -56,7 +79,14 @@ fn main() {
                 .expect("窓を作れません");
             cx.simulate_window_scale_factor_change(win.into(), 1.25);
             let tag = format!("{state}-{}x{}", w as u32, h as u32);
-            let errors = scene::settle(&mut cx);
+            let mut errors = scene::settle(&mut cx);
+            for s in &steps {
+                if errors.is_empty() {
+                    if let Err(e) = scene::click(&mut cx, win.into(), s) {
+                        errors.push(format!("{s}: {e}"));
+                    }
+                }
+            }
             if !errors.is_empty() {
                 eprintln!("{tag}: {}", errors.join(" / "));
                 failed += 1;

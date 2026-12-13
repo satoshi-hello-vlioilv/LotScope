@@ -2,11 +2,16 @@
 //!
 //! 読むもの: /api/dashboards・/api/dashboard/equip-tree・/api/dashboard/sources・/api/ui-state（覚え tpa.dash.v1）と、パネルごとの
 //! POST /api/dashboard/query。写している間は 1.5 秒ごと（8 回目から 6 秒）に引き直し、出ているあいだは 1 分ごとに引き直す。
-//! 段 G1 は見る形だけ（組む所・明細・絞りの段の操作は後の段）。押せる物を押すと、道具の段の知らせにそう言う（何も起きない形にしない）。
+//! 問い合わせに渡すパネルは、組んだパネルに帯のスライサー・この PC の絞り込み・パネルのスライサーの選びを重ねた物（model::slice::Ask）。
+//! 段 G2 で絞りの段の札（期間・月送り・設備グループ・すべて・× 外す）を移した（覚えは tpa.dash.v1。memo が控えへ送る）。
+//! まだ移していない物（組む所・明細・面）を押すと、道具の段の知らせにそう言う（何も起きない形にしない）。
 
 use super::panel;
 use crate::api::{api, q, Res};
+use crate::model::dash::equip_groups;
 use crate::model::screen::{self, DashIn};
+use crate::model::slice::{self, Act};
+use crate::probe::{self, Row};
 use crate::theme::{fs, pal, u, HEADER_H};
 use crate::widgets::{btn, chip, hex, icon, icon_btn, line, shadow_sm, text_w, Icon};
 use gpui::prelude::*;
@@ -22,6 +27,8 @@ pub struct Dashboard {
     input: DashIn,
     /// パネルの id → 引き直した回数（写している間）
     tries: std::collections::HashMap<String, u32>,
+    /// パネルの id → いちばん新しく問い合わせた組み（数えるときのパネルの字。組みが変わったパネルだけ引き直す・古い答えを捨てる）
+    keys: std::collections::HashMap<String, String>,
     /// 道具の段の知らせ（6 秒で消える）
     msg: Option<SharedString>,
     msg_task: Option<Task<()>>,
@@ -58,17 +65,25 @@ impl Dashboard {
                 me.input.tree = it.next().and_then(Result::ok);
                 me.input.sources = it.next().and_then(Result::ok);
                 me.input.ui_state = it.next().and_then(Result::ok);
-                me.refresh(cx);
+                me.refresh(true, cx);
             });
         })
         .detach();
         let poll = cx.spawn(async move |this, cx| loop {
             cx.background_executor().timer(POLL).await;
-            if this.update(cx, |me, cx| me.refresh(cx)).is_err() {
+            if this.update(cx, |me, cx| me.refresh(true, cx)).is_err() {
                 break;
             }
         });
-        Self { input: DashIn::default(), tries: Default::default(), msg: None, msg_task: None, seq: 0, _poll: Some(poll) }
+        Self {
+            input: DashIn::default(),
+            tries: Default::default(),
+            keys: Default::default(),
+            msg: None,
+            msg_task: None,
+            seq: 0,
+            _poll: Some(poll),
+        }
     }
 
     /// いま開いているダッシュボードのパネルの組み。
@@ -76,15 +91,41 @@ impl Dashboard {
         screen::current(&self.input).0.and_then(|it| it["body"]["panels"].as_array().cloned()).unwrap_or_default()
     }
 
-    /// 全部を引き直す。
-    pub fn refresh(&mut self, cx: &mut Context<Self>) {
+    /// 数えるときのパネル（組んだパネル＋スライサー＋この PC の絞り込み＋パネルのスライサーの選び）。
+    fn asked(&self, p: &Value) -> Value {
+        screen::ask(&self.input, |a| a.asked(p))
+    }
+
+    /// 全部を引き直す（force でなければ、組みが変わったパネルだけ）。
+    pub fn refresh(&mut self, force: bool, cx: &mut Context<Self>) {
         use chrono::Timelike;
         let now = chrono::Local::now();
         self.input.at = Some((now.hour(), now.minute()));
         for p in self.panels() {
-            self.query(p, cx);
+            let key = self.asked(&p).to_string();
+            let id = p["id"].as_str().unwrap_or("");
+            if force || self.keys.get(id) != Some(&key) || !self.input.answers.contains_key(id) {
+                self.query(p, cx);
+            }
         }
         cx.notify();
+    }
+
+    /// 絞りの段の札を押した（今の画面の setSlice: 覚えを書き替え、組みが変わったパネルだけ引き直す）。
+    fn slice_act(&mut self, a: Act, cx: &mut Context<Self>) {
+        let (id, memo) = {
+            let (cur, memo) = screen::current(&self.input);
+            (cur.map(crate::model::dash::id_of).unwrap_or_default(), memo)
+        };
+        let sl = slice::of(&memo, "slice", &id).clone();
+        let groups = equip_groups(self.input.tree.as_ref().unwrap_or(&Value::Null), sl["set"].as_str().unwrap_or(""));
+        let next = slice::set_slice(&memo, &id, &slice::act(&sl, &a, &groups));
+        let ui = self.input.ui_state.get_or_insert_with(|| json!({"keys": {}, "rev": 0}));
+        crate::memo::set(cx, ui, "tpa.dash.v1", &next);
+        if a == Act::Clear {
+            self.say("スライサーを外しました", cx);
+        }
+        self.refresh(false, cx);
     }
 
     fn query(&mut self, p: Value, cx: &mut Context<Self>) {
@@ -92,10 +133,17 @@ impl Dashboard {
         self.seq += 1;
         let tag: String = id.chars().map(|c| if c.is_ascii_alphanumeric() || "._-".contains(c) { c } else { '_' }).take(60).collect();
         let tag = format!("{}-{}", if tag.is_empty() { "p".into() } else { tag }, self.seq);
-        let task = api(cx).send(cx, "POST", "/api/dashboard/query", q(&[("ask", &tag)]), json!({ "panel": p }));
+        let panel = self.asked(&p);
+        let key = panel.to_string();
+        self.keys.insert(id.clone(), key.clone());
+        let task = api(cx).send(cx, "POST", "/api/dashboard/query", q(&[("ask", &tag)]), json!({ "panel": panel }));
         cx.spawn(async move |this, cx| {
             let r = task.await;
             let _ = this.update(cx, |me, cx| {
+                // 引いている間に組みが変わった（新しい方が引き直す）
+                if me.keys.get(&id) != Some(&key) {
+                    return;
+                }
                 let again = matches!(&r, Ok(d) if copying(d));
                 me.input.answers.insert(id.clone(), r);
                 cx.notify();
@@ -108,7 +156,9 @@ impl Dashboard {
                         cx.background_executor().timer(wait).await;
                         let _ = this.update(cx, |me, cx| {
                             if let Some(p) = me.panels().into_iter().find(|x| x["id"].as_str() == Some(id.as_str())) {
-                                me.query(p, cx);
+                                if me.keys.get(&id) == Some(&me.asked(&p).to_string()) {
+                                    me.query(p, cx);
+                                }
                             }
                         });
                         drop(hold);
@@ -197,7 +247,7 @@ impl Render for Dashboard {
                 icon_btn(Icon::Refresh, hex(0x000000), "引き直す", 28., 7., fs::SM)
                     .id("db-refresh")
                     .px(u(10.))
-                    .on_click(cx.listener(|me, _, _, cx| me.refresh(cx))),
+                    .on_click(cx.listener(|me, _, _, cx| me.refresh(true, cx))),
             )
             .child(
                 div()
@@ -220,38 +270,35 @@ impl Render for Dashboard {
         let mut root = div().size_full().relative().bg(hex(pal::BG));
         root = root.child(div().absolute().left(u(12.)).right(u(12.)).top(u(vm.areas.tools_y - HEADER_H)).child(tools));
         if let (Some(sl), Some(y)) = (&vm.slicer, vm.areas.slicer_y) {
-            let mut bar = div()
-                .id("ds-bar")
-                .flex()
-                .items_center()
-                .gap(u(6.))
-                .h(u(32.))
-                .px(u(2.))
-                .pb(u(2.))
-                .border_b_1()
-                .border_color(hex(pal::LINE_SOFT))
-                .on_click(cx.listener(later("絞りの段の操作は、後の段（G2）で移します")));
+            let press = |a: Act| {
+                cx.listener(move |me: &mut Self, _: &gpui::ClickEvent, _: &mut Window, cx: &mut Context<Self>| me.slice_act(a.clone(), cx))
+            };
             let label = |t: &'static str| {
                 div().flex_none().text_size(u(12.)).font_weight(FontWeight::EXTRA_BOLD).text_color(hex(pal::H_META)).child(t)
             };
-            bar = bar.child(label("期間"));
-            let mut periods = div().flex().gap(u(3.));
-            for c in &sl.periods {
-                periods = periods.child(chip(c.label.clone(), c.on));
+            let mut periods = Row::new(div().flex().gap(u(3.)));
+            for (c, (key, _)) in sl.periods.iter().zip(crate::model::dash::PERIODS) {
+                let pid = probe::id("ds-period", Some(key));
+                periods = periods.child(chip(c.label.clone(), c.on).id(pid.clone()).on_click(press(Act::Period(key.into()))), Some(pid));
             }
-            bar = bar.child(periods);
-            let step = |t: &'static str, ok: bool| {
-                div()
+            let step = |t: &'static str, ok: bool, d: i64| {
+                let s = div()
+                    .id(probe::id("ds-back", Some(&d.to_string())))
                     .flex()
                     .items_center()
                     .justify_center()
                     .size(u(24.))
                     .text_size(u(11.))
-                    .text_color(hex(if ok { pal::H_META } else { pal::MUTED }))
-                    .child(t)
+                    .text_color(hex(if ok { pal::H_META } else { pal::MUTED }));
+                // 押せない ▶（今月・月で見ていない）は何もしない（今の画面の disabled）
+                if ok {
+                    s.on_click(press(Act::Back(d))).child(t)
+                } else {
+                    s.child(t)
+                }
             };
             let mline = if sl.month_on { pal::H_INPUT } else { pal::LINE };
-            bar = bar.child(
+            let month = Row::new(
                 div()
                     .flex()
                     .flex_none()
@@ -260,46 +307,86 @@ impl Render for Dashboard {
                     .rounded(u(999.))
                     .border_1()
                     .border_color(hex(mline))
-                    .bg(hex(pal::SURFACE))
-                    .child(step("◀", true))
+                    .bg(hex(pal::SURFACE)),
+            )
+            .child(step("◀", true, 1), Some(probe::id("ds-back", Some("1"))))
+            .child(
+                div()
+                    .min_w(u(12.5 * 3.2))
+                    .text_center()
+                    .text_size(u(fs::SM))
+                    .text_color(hex(if sl.month_on { pal::H_INPUT } else { pal::H_META }))
+                    .child(sl.month.clone()),
+                None,
+            )
+            .child(step("▶", sl.month_next, -1), sl.month_next.then(|| probe::id("ds-back", Some("-1"))));
+            let tree = self.input.tree.clone().unwrap_or(Value::Null);
+            let set = screen::current(&self.input).1["slice"][vm.id.as_str()]["set"].as_str().unwrap_or("").to_string();
+            let groups = equip_groups(&tree, &set);
+            let mut eq = Row::new(div().flex().gap(u(3.)));
+            for (i, c) in sl.equips.iter().enumerate() {
+                // 1 つ目は「すべて」、ほかは設備グループ（model::dash::slicer と同じ並び）
+                let (pid, a) = match i.checked_sub(1).and_then(|g| groups.get(g)) {
+                    None => (probe::id("ds-all", None), Act::All),
+                    Some((name, _)) => (probe::id("ds-group", Some(name)), Act::Group(name.clone())),
+                };
+                eq = eq.child(chip(c.label.clone(), c.on).id(pid.clone()).on_click(press(a)), Some(pid));
+            }
+            eq = eq.child(
+                chip(sl.equip_pick.label.clone(), sl.equip_pick.on)
+                    .id("ds-pick")
+                    .on_click(cx.listener(later("設備を 1 台ずつ選ぶ面は、次の段（G2a-2）で移します")))
+                    .child(div().ml(u(4.)).text_size(u(11.)).child("▾")),
+                Some(probe::id("ds-pick", None)),
+            );
+            let mut bar = Row::new(
+                div().flex().items_center().gap(u(6.)).h(u(32.)).px(u(2.)).pb(u(2.)).border_b_1().border_color(hex(pal::LINE_SOFT)),
+            )
+            .child(label("期間"), None)
+            .child(periods.done(), None)
+            .child(month.done(), None)
+            .child(
+                chip(sl.date.label.clone(), sl.date.on).id("ds-date").on_click(cx.listener(later("日付の暦は、次の段（G2a-2）で移します"))),
+                Some(probe::id("ds-date", None)),
+            )
+            .child(div().flex_none().w(u(1.)).h(u(18.)).mx(u(4.)).bg(hex(pal::LINE)), None)
+            .child(label("設備"), None)
+            .child(eq.done(), None);
+            if let Some(h) = &sl.hits {
+                bar = bar
                     .child(
                         div()
-                            .min_w(u(12.5 * 3.2))
-                            .text_center()
-                            .text_size(u(fs::SM))
-                            .text_color(hex(if sl.month_on { pal::H_INPUT } else { pal::H_META }))
-                            .child(sl.month.clone()),
+                            .ml(u(4.))
+                            .flex_none()
+                            .text_size(u(12.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(hex(pal::H_INPUT))
+                            .child(h.clone()),
+                        None,
                     )
-                    .child(step("▶", sl.month_next)),
-            );
-            bar = bar.child(chip(sl.date.label.clone(), sl.date.on));
-            bar = bar.child(div().flex_none().w(u(1.)).h(u(18.)).mx(u(4.)).bg(hex(pal::LINE)));
-            bar = bar.child(label("設備"));
-            let mut eq = div().flex().gap(u(3.));
-            for c in &sl.equips {
-                eq = eq.child(chip(c.label.clone(), c.on));
+                    .child(
+                        chip("× 外す", false)
+                            .id("ds-clear")
+                            .px(u(8.))
+                            .border_color(hex(0xc7d5e6))
+                            .text_color(hex(pal::H_INPUT))
+                            .text_size(u(12.))
+                            .on_click(press(Act::Clear)),
+                        Some(probe::id("ds-clear", None)),
+                    );
             }
-            eq = eq.child(chip(sl.equip_pick.label.clone(), sl.equip_pick.on).child(div().ml(u(4.)).text_size(u(11.)).child("▾")));
-            bar = bar.child(eq);
-            if let Some(h) = &sl.hits {
-                bar = bar.child(
-                    div()
-                        .ml(u(4.))
-                        .flex_none()
-                        .text_size(u(12.))
-                        .font_weight(FontWeight::BOLD)
+            let bar = bar
+                .child(div().flex_1(), None)
+                .child(
+                    btn("スライサー", 26., 8., fs::SM)
+                        .id("ds-cfg")
+                        .px(u(10.))
                         .text_color(hex(pal::H_INPUT))
-                        .child(h.clone()),
-                );
-                bar =
-                    bar.child(chip("× 外す", false).px(u(8.)).border_color(hex(0xc7d5e6)).text_color(hex(pal::H_INPUT)).text_size(u(12.)));
-            }
-            bar = bar.child(div().flex_1()).child(
-                btn("スライサー", 26., 8., fs::SM)
-                    .px(u(10.))
-                    .text_color(hex(pal::H_INPUT))
-                    .child(div().ml(u(4.)).text_size(u(11.)).child("▾")),
-            );
+                        .on_click(cx.listener(later("スライサー ▾ の面は、次の段（G2a-2）で移します")))
+                        .child(div().ml(u(4.)).text_size(u(11.)).child("▾")),
+                    Some(probe::id("ds-cfg", None)),
+                )
+                .done();
             root = root.child(div().absolute().left(u(12.)).right(u(12.)).top(u(y - HEADER_H)).child(bar));
         }
         let radius = crate::variant::num(cx, "panel.radius", crate::theme::RADIUS);

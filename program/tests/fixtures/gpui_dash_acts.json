@@ -1,0 +1,13 @@
+{
+ "//": "押す操作の筋書き（program/tools/gpui-vm-check.mjs と desktop/ui/examples/vm_dump.rs の --acts が読む）。手順の字は今の画面の data-* の印（「名=値」・値の無い印は「名」）で、Web は [data-名=\"値\"] を、GPUI は同じ名前の押せる物（ls_ui::probe）を押す。筋書きごとに覚え（/api/ui-state）を空にしてから始める。sizes は比べる大きさ（帯が入り切らない窓では今の画面が詰めた形〈選ぶ欄〉になる。今の場面では 1280 でも入り切る）",
+ "sizes": ["1728x1152", "1536x864", "1280x720"],
+ "acts": [
+  {"name": "期間 今日", "steps": ["ds-period=today"]},
+  {"name": "期間 前日→直近 7 日", "steps": ["ds-period=yesterday", "ds-period=days"]},
+  {"name": "前の月を 2 回・次の月を 1 回", "steps": ["ds-back=1", "ds-back=1", "ds-back=-1"]},
+  {"name": "設備グループ CR ライン", "steps": ["ds-group=CR ライン"]},
+  {"name": "同じ設備グループを 2 回で外れる・L ライン→すべて", "steps": ["ds-group=CR ライン", "ds-group=CR ライン", "ds-group=L ライン", "ds-all"]},
+  {"name": "期間と設備を選んで × 外す", "steps": ["ds-period=this_month", "ds-group=L ライン", "ds-clear"]},
+  {"name": "組んだままに戻す", "steps": ["ds-period=last_month", "ds-period="]}
+ ]
+}

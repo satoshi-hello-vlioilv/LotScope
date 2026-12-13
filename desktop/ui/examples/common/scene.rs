@@ -133,3 +133,48 @@ pub fn settle(cx: &mut HeadlessAppContext) -> Vec<String> {
     }
     cx.update(|cx| ls_ui::api::api(cx).errors())
 }
+
+/// 覚えの控え（/api/ui-state）を空にする（今の撮影 ui-harness.mjs が頁を開くたびに消すのと同じ。筋書きごとに前の選びを持ち越さない）。
+pub fn reset_ui_state(b: &dyn ls_ui::Backend) {
+    let r = b.call("GET", "/api/ui-state", "", b"");
+    let v: serde_json::Value = serde_json::from_slice(&r.body).unwrap_or_default();
+    let removed: Vec<&String> = v["keys"].as_object().map(|m| m.keys().collect()).unwrap_or_default();
+    let body = serde_json::to_vec(&serde_json::json!({"changed": {}, "removed": removed})).unwrap();
+    let r = b.call("POST", "/api/ui-state", "", &body);
+    assert!(r.status < 400, "覚えの控えを消せません: {}", String::from_utf8_lossy(&r.body));
+}
+
+/// 描き直させ、押せる物の置き場の控え（ls_ui::probe::Probes）をいちばん新しい描画の物にする。
+fn draw(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle) {
+    cx.update(|cx| cx.set_global(ls_ui::probe::Probes::default()));
+    cx.update_window(win, |_, window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+    })
+    .expect("描けません");
+}
+
+/// 名前（今の画面の data-* の印と同じ字）の押せる物の真ん中へ、本物の押下（左ボタンの下げ・上げ）を送り、読み込みが済むまで待つ。
+/// → 失敗の言葉（描かれていない・読み込みの失敗）。押す前に描くので、いま出ていない物（前の描画の残り）は押さない
+pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, id: &str) -> Result<(), String> {
+    use gpui::{InputEvent, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent};
+    draw(cx, win);
+    let at = cx
+        .update(|cx| cx.global::<ls_ui::probe::Probes>().0.get(id).copied())
+        .ok_or_else(|| format!("押す所「{id}」が描かれていません"))?
+        .center();
+    cx.update_window(win, |_, window, cx| {
+        let down =
+            MouseDownEvent { button: MouseButton::Left, position: at, modifiers: Modifiers::default(), click_count: 1, first_mouse: false };
+        window.dispatch_event(down.to_platform_input(), cx);
+        let up = MouseUpEvent { button: MouseButton::Left, position: at, modifiers: Modifiers::default(), click_count: 1 };
+        window.dispatch_event(up.to_platform_input(), cx);
+    })
+    .map_err(|e| format!("押せません: {e}"))?;
+    let errors = settle(cx);
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join(" / "))
+    }
+}

@@ -100,18 +100,9 @@ pub struct Slicer {
     pub hits: Option<String>,
 }
 
-const PERIODS: [(&str, &str); 6] =
+/// 期間の札（鍵〈今の画面の data-ds-period〉・字）。
+pub const PERIODS: [(&str, &str); 6] =
     [("", "組んだまま"), ("today", "今日"), ("yesterday", "前日"), ("days", "直近 7 日"), ("this_month", "今月"), ("last_month", "先月")];
-
-/// 今月から何か月前か（今月 0・先月 1・n か月前 n。月でなければ None）。
-fn back_of(per: &Value) -> Option<i64> {
-    match s(per, "kind") {
-        "this_month" => Some(0),
-        "last_month" => Some(1),
-        "month" => Some(per["n"].as_i64().filter(|n| *n != 0).unwrap_or(1)),
-        _ => None,
-    }
-}
 
 /// n か月前の月の名前（today は 'YYYY-MM-DD'。年が違えば「YYYY年M月」）。
 pub fn month_name(k: i64, today: &str) -> String {
@@ -162,7 +153,7 @@ fn same(a: &[String], b: &[String]) -> bool {
 pub fn slicer(slice: &Value, tree: &Value, today: &str, hits: (usize, usize)) -> Slicer {
     let per = &slice["period"];
     let eq: Vec<String> = arr(&slice["equips"]).iter().filter_map(Value::as_str).map(str::to_string).collect();
-    let k = back_of(per);
+    let k = super::slice::back_of(per);
     let kind = s(per, "kind");
     let periods = PERIODS
         .iter()
@@ -234,8 +225,72 @@ pub fn period_text(panel: &Value, d: &Value) -> String {
     format!("{}{}{span}{basis}{}", name, if name.is_empty() { "" } else { " " }, if ranges.len() > 1 { "・設備で日が違います" } else { "" })
 }
 
+/// 設備の並びの短い字（eqWord）: 設備グループとちょうど同じならグループの名前（スライサーの札と同じ言葉）、ほかは 3 つまで。
+pub fn eq_word(list: &[String], groups: &[(String, Vec<String>)]) -> String {
+    if let Some((name, _)) = groups.iter().find(|(_, m)| same(m, list)) {
+        return name.clone();
+    }
+    let head = list.iter().take(3).map(String::as_str).collect::<Vec<_>>().join("・");
+    if list.len() > 3 {
+        format!("{head} ほか {}", list.len() - 3)
+    } else {
+        head
+    }
+}
+
+/// スライサーの期間の短い言葉（sliceWord）: 日付は「10/5〜10/20」、数 n の種類は「直近 7 日」、月は月の名前、今日・前日。
+pub fn slice_word(per: &Value, today: &str) -> String {
+    let kind = s(per, "kind");
+    if kind == "range" {
+        return fmt::span(s(per, "from"), s(per, "to"));
+    }
+    if let Some(w) = period_word(per).filter(|_| matches!(kind, "days" | "days_before" | "months" | "years")) {
+        return w;
+    }
+    match kind {
+        "month" | "this_month" | "last_month" => super::slice::back_of(per).map(|k| month_name(k, today)).unwrap_or_default(),
+        "today" => "今日".into(),
+        "yesterday" => "前日".into(),
+        _ => String::new(),
+    }
+}
+
+/// 題の中の期間の言葉（前日・昨日・今日・本日・今月・先月・直近 n 日）のいちばん左の所（バイトの範囲）。
+pub fn period_in_title(t: &str) -> Option<std::ops::Range<usize>> {
+    const WORDS: [&str; 6] = ["前日", "昨日", "今日", "本日", "今月", "先月"];
+    for (i, _) in t.char_indices() {
+        let rest = &t[i..];
+        if let Some(w) = WORDS.iter().find(|w| rest.starts_with(**w)) {
+            return Some(i..i + w.len());
+        }
+        if let Some(r) = rest.strip_prefix("直近") {
+            // 直近\s*\d+\s*日（\s は全角の空白も）
+            let r1 = r.trim_start();
+            let digits = r1.len() - r1.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+            if digits > 0 {
+                let r2 = r1[digits..].trim_start();
+                if r2.starts_with('日') {
+                    return Some(i..t.len() - r2.len() + '日'.len_utf8());
+                }
+            }
+        }
+    }
+    None
+}
+
+/// スライサーで期間を替えたパネルの題（titleHtml の字）: 題の期間の言葉をスライサーの期間の言葉に置き換える → (題, 替えた所)。
+pub fn slice_title(title: &str, word: Option<&str>) -> (String, Option<std::ops::Range<usize>>) {
+    match (word, period_in_title(title)) {
+        (Some(w), Some(r)) => {
+            let out = format!("{}{w}{}", &title[..r.start], &title[r.end..]);
+            (out, Some(r.start..r.start + w.len()))
+        }
+        _ => (title.to_string(), None),
+    }
+}
+
 /// パネルの添え書き（metaOf。合わせた表は空）: 「実績・全設備　前日 10/2（現場歴）」。sources は /api/dashboard/sources の items。
-pub fn meta_text(panel: &Value, d: Option<&Value>, sources: &[Value]) -> String {
+pub fn meta_text(panel: &Value, d: Option<&Value>, sources: &[Value], groups: &[(String, Vec<String>)]) -> String {
     if s(panel, "visual") == "board" {
         return String::new();
     }
@@ -251,13 +306,11 @@ pub fn meta_text(panel: &Value, d: Option<&Value>, sources: &[Value]) -> String 
             .map(|e| s(e, "name").to_string())
             .unwrap_or_default()
     } else {
-        let eqs: Vec<&str> = arr(&panel["equips"]).iter().filter_map(Value::as_str).collect();
+        let eqs: Vec<String> = arr(&panel["equips"]).iter().filter_map(Value::as_str).map(str::to_string).collect();
         if eqs.is_empty() {
             String::new()
-        } else if eqs.len() <= 3 {
-            eqs.join("・")
         } else {
-            format!("{} ほか {}", eqs[..3].join("・"), eqs.len() - 3)
+            eq_word(&eqs, groups)
         }
     };
     let split = d
@@ -418,15 +471,15 @@ mod tests {
         ];
         let d = json!({"period": {"column": "@workday", "kind": "days", "n": 14, "name": "直近 n 日", "ranges": [{"from": "2026-09-20", "to": "2026-10-03"}]}});
         let p = json!({"source": "work", "visual": "time"});
-        assert_eq!(meta_text(&p, Some(&d), &srcs), "実績・全設備　直近 14 日 9/20〜10/3（現場歴）");
+        assert_eq!(meta_text(&p, Some(&d), &srcs, &[]), "実績・全設備　直近 14 日 9/20〜10/3（現場歴）");
         let d1 = json!({"period": {"column": "@workday", "kind": "yesterday", "name": "前日", "ranges": [{"from": "2026-10-02", "to": "2026-10-02"}, {}]}});
         assert_eq!(period_text(&json!({"basis": "cal"}), &d1), "前日 10/2（太陽暦）・設備で日が違います");
-        assert_eq!(meta_text(&json!({"source": "src:wip", "visual": "bar"}), Some(&json!({})), &srcs), "仕掛");
+        assert_eq!(meta_text(&json!({"source": "src:wip", "visual": "bar"}), Some(&json!({})), &srcs, &[]), "仕掛");
         let p = json!({"source": "work", "equip": "k1", "filters": [{}, {}], "visual": "bar"});
-        assert_eq!(meta_text(&p, Some(&json!({})), &srcs), "実績・ANF　条件 2");
+        assert_eq!(meta_text(&p, Some(&json!({})), &srcs, &[]), "実績・ANF　条件 2");
         let p = json!({"source": "work", "equips": ["A", "B", "C", "D"], "visual": "bar"});
-        assert_eq!(meta_text(&p, Some(&json!({"esplit": "sum"})), &srcs), "実績・A・B・C ほか 1（合算）");
-        assert_eq!(meta_text(&json!({"visual": "board"}), None, &srcs), "");
+        assert_eq!(meta_text(&p, Some(&json!({"esplit": "sum"})), &srcs, &[]), "実績・A・B・C ほか 1（合算）");
+        assert_eq!(meta_text(&json!({"visual": "board"}), None, &srcs, &[]), "");
         let r = json!({"period": {"column": "日付", "kind": "range", "name": "x", "ranges": [{"from": "2026-10-01", "to": "2026-10-03"}]}});
         assert_eq!(period_text(&json!({}), &r), "10/1〜10/3（日付）");
     }
@@ -452,5 +505,23 @@ mod tests {
         assert_eq!((source_color("lot"), source_color("work"), source_color("src:wip")), (col::SRC_LOT, col::SRC_WORK, col::SRC_OTHER));
         assert_eq!(month_name(0, "2026-01-15"), "1月");
         assert_eq!(month_name(1, "2026-01-15"), "2025年12月");
+    }
+
+    #[test]
+    fn slice_words_and_titles() {
+        let today = "2026-10-03";
+        assert_eq!(slice_word(&json!({"kind": "today"}), today), "今日");
+        assert_eq!(slice_word(&json!({"kind": "days", "n": 7}), today), "直近 7 日");
+        assert_eq!(slice_word(&json!({"kind": "last_month"}), today), "9月");
+        assert_eq!(slice_word(&json!({"kind": "month", "n": 10}), today), "2025年12月");
+        assert_eq!(slice_word(&json!({"kind": "range", "from": "2026-10-01", "to": "2026-10-02"}), today), "10/1〜10/2");
+        assert_eq!(slice_title("前日の実績本数", Some("今日")), ("今日の実績本数".into(), Some(0..6)));
+        assert_eq!(slice_title("直近 14 日の実績本数", Some("9月")).0, "9月の実績本数");
+        assert_eq!(slice_title("直近　3日の数", Some("今日")).0, "今日の数");
+        assert_eq!(slice_title("仕掛ロット数", Some("今日")), ("仕掛ロット数".into(), None));
+        assert_eq!(slice_title("前日の実績", None).1, None);
+        let gs = vec![("CR ライン".to_string(), vec!["CR1".to_string(), "CR2".to_string()])];
+        assert_eq!(eq_word(&["CR2".into(), "CR1".into()], &gs), "CR ライン");
+        assert_eq!(eq_word(&["A".into(), "B".into(), "C".into(), "D".into()], &gs), "A・B・C ほか 1");
     }
 }
