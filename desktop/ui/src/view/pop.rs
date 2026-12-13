@@ -1,13 +1,17 @@
 //! スライサーの面（設備…・日付の暦・スライサー ▾）。中身は見せる値（model::pop）で決まっていて、ここは描いて、押した物を
 //! ダッシュボードの操作（PopAct）につなぐだけ。押せる物には今の画面の data-* の印と同じ名前を付ける（probe。評価関数が押す）。
 
-use super::dash::{Dashboard, PopAct};
+use super::dash::{Dashboard, Fields, PopAct};
+use crate::model::boards::SetSave;
 use crate::model::pop::{CalPop, CfgPop, Pick, Pop};
 use crate::probe::{self, Row};
 use crate::theme::{pal, u};
-use crate::widgets::{checkbox, ghost_btn, hex, line, link_btn, pop_acts, pop_box, pop_head, primary_btn, switch};
+use crate::widgets::{
+    checkbox, ghost_btn, hex, icon, line, link_btn, pop_acts, pop_box, pop_head, primary_btn, radio, switch, text_field, Icon,
+};
 use gpui::prelude::*;
-use gpui::{div, Context, Div, FontWeight, SharedString, Window};
+use gpui::{div, Context, Div, Entity, FontWeight, SharedString, Window};
+use gpui_component::input::InputState;
 
 type Cx<'a> = Context<'a, Dashboard>;
 
@@ -24,12 +28,13 @@ pub(super) fn press(d: Div, id: SharedString, a: PopAct, cx: &mut Cx) -> gpui::S
 }
 
 /// 面の中身（幅は今の画面の .db-slicepop 420・.db-calpop 300・.db-cfgpop 340）。
-pub fn render(p: &Pop, win_w: f32, cx: &mut Cx) -> Div {
+pub fn render(p: &Pop, win_w: f32, f: &Fields, cx: &mut Cx) -> Div {
     match p {
         Pop::Board(b) => super::boards::render(b, win_w, cx),
         Pop::PickWait => pop_box(420.).child(div().text_color(hex(pal::MUTED)).child("設備を数えています…")),
         Pop::Pick(k) => pick(k, cx),
-        Pop::Date(c) => date(c, cx),
+        Pop::Date(c) => date(c, f, cx),
+        Pop::SetSave(v) => set_save(v, f, cx),
         Pop::Cfg(c) => cfg(c, cx),
     }
 }
@@ -85,7 +90,7 @@ fn pick(k: &Pick, cx: &mut Cx) -> Div {
         .child(acts)
 }
 
-fn date(c: &CalPop, cx: &mut Cx) -> Div {
+fn date(c: &CalPop, f: &Fields, cx: &mut Cx) -> Div {
     // 300 の面の中身 276 を 7 列に（間 2）
     let col = (300. - 24. - 2. - 6. * 2.) / 7.;
     let step = |t: &'static str, n: i64, cx: &mut Cx| {
@@ -150,37 +155,101 @@ fn date(c: &CalPop, cx: &mut Cx) -> Div {
         .child(grid.done())
         .child(div().my(u(6.)).min_h(u(12. * 2.6)).text_size(u(12.)).text_color(hex(pal::H_META)).child(c.say.clone()))
         .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(u(6.))
-                .text_size(u(12.))
-                .text_color(hex(pal::H_META))
-                .child(date_box("から", &c.from, "ds-from", cx))
-                .child(div().pt(u(14.)).child("〜"))
-                .child(date_box("まで", &c.to, "ds-to", cx)),
+            Row::new(div().flex().items_center().gap(u(6.)).text_size(u(12.)).text_color(hex(pal::H_META)))
+                .child(date_box("から", &f.from), Some(probe::id("ds-from", None)))
+                .child(div().pt(u(14.)).child("〜"), None)
+                .child(date_box("まで", &f.to), Some(probe::id("ds-to", None)))
+                .done(),
         )
         .child(acts)
 }
 
-/// 暦の打つ欄（.ds-calin input: 122×26・枠 --edit-line・地 --edit-field・字 12.5。日付は 2026/10/01 の形・空なら「年/月/日」）。
-/// 打つ所は値で絞る面（段 G2a-4）の入力欄の部品と一緒に移す。それまでは押すと、道具の段でそう知らせる。
-fn date_box(label: &'static str, v: &str, id: &'static str, cx: &mut Cx) -> Div {
-    let shown = if v.len() >= 10 { v.replace('-', "/") } else { "年/月/日".into() };
-    let field = div()
-        .flex()
-        .items_center()
-        .w(u(122.))
-        .h(u(26.))
-        .px(u(4.))
-        .border_1()
-        .border_color(hex(pal::EDIT_LINE))
-        .rounded(u(6.))
-        .bg(hex(pal::EDIT_FIELD))
-        .text_size(u(12.5))
-        .text_color(hex(if v.is_empty() { pal::MUTED } else { pal::INK }))
-        .child(shown);
-    div().flex().flex_col().gap(u(2.)).child(label).child(press(field, id.into(), PopAct::Typed, cx))
+/// 暦の打つ欄（.ds-calin input: 122×26・字 12.5）。2026-10-01 か 2026/10/01 の形で打つ（月と日が 2 桁そろうと効く。Enter では 1 桁も）。
+fn date_box(label: &'static str, st: &Entity<InputState>) -> Div {
+    div().flex().flex_col().gap(u(2.)).child(label).child(text_field(st, 26., 12.5).w(u(122.)).px(u(4.)))
+}
+
+/// 「セットとして保存…」（.db-savepop 540: 名前・置き場の 3 つの札・★・保存。今の画面の setSaveHtml）。
+fn set_save(v: &SetSave, f: &Fields, cx: &mut Cx) -> Div {
+    let field = |label: &'static str| div().text_size(u(12.5)).font_weight(FontWeight::BOLD).text_color(hex(pal::H_META)).child(label);
+    let mut scopes = Row::new(div().flex().gap(u(8.)));
+    for o in &v.scopes {
+        let icon_kind = match o.key.as_str() {
+            "me" => Icon::Me,
+            "all" => Icon::All,
+            _ => Icon::Lock,
+        };
+        let ink = if o.ok { pal::INK } else { pal::FAINT };
+        let small = |k: &'static str, t: &str| {
+            div()
+                .flex()
+                .gap(u(4.))
+                .text_size(u(12.))
+                .child(div().font_weight(FontWeight::BOLD).text_color(hex(pal::H_META)).child(k))
+                .child(div().text_color(hex(if o.ok { pal::MUTED } else { pal::FAINT })).child(t.to_string()))
+        };
+        let mut card = div()
+            .flex()
+            .flex_col()
+            .gap(u(6.))
+            .flex_1()
+            .min_w_0()
+            .p(u(10.))
+            .rounded(u(8.))
+            .border_1()
+            .border_color(hex(if o.on { pal::H_XFER } else { pal::LINE }))
+            .bg(hex(if o.on { pal::LL_PALE } else { pal::SURFACE }))
+            .text_color(hex(ink))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(u(6.))
+                    .child(radio(o.on, !o.ok))
+                    .child(icon(icon_kind, 15., hex(ink)))
+                    .child(div().text_size(u(13.5)).font_weight(FontWeight::BOLD).child(o.name.clone())),
+            )
+            .child(div().flex().flex_col().gap(u(1.)).child(small("見える", &o.see)).child(small("直せる", &o.edit)));
+        let id = probe::id("db-setscope", Some(&o.key));
+        if o.ok {
+            card = card.hover(|s| s.border_color(hex(pal::H_INPUT)));
+            scopes = scopes.child(press(card, id.clone(), PopAct::SaveScope(o.key.clone()), cx), Some(id));
+        } else {
+            scopes = scopes.child(card, None);
+        }
+    }
+    let std = press(
+        div()
+            .flex()
+            .items_center()
+            .gap(u(6.))
+            .text_size(u(13.))
+            .text_color(hex(pal::INK))
+            .child(checkbox(v.std, false, false))
+            .child("★ 最初に開くセットにする"),
+        probe::id("db-setstdck", None),
+        PopAct::SaveStd(!v.std),
+        cx,
+    );
+    let acts = Row::new(pop_acts().pt(u(10.)).border_t_1().border_color(hex(pal::LINE_SOFT)))
+        .child(div().flex_1(), None)
+        .child(press(primary_btn("保存"), probe::id("db-dosetsave", None), PopAct::SaveSet, cx), Some(probe::id("db-dosetsave", None)))
+        .done();
+    let mut b = pop_box(540.)
+        .child(pop_head(v.title.clone(), v.note.clone()))
+        .child(
+            Row::new(div().flex().flex_col().gap(u(4.)))
+                .child(field("名前"), None)
+                .child(text_field(&f.name, 30., 13.5), Some(probe::id("db-setname", None)))
+                .done(),
+        )
+        .child(div().flex().flex_col().gap(u(4.)).child(field("置き場")).child(scopes.done()))
+        .child(Row::new(div().flex()).child(std, Some(probe::id("db-setstdck", None))).done())
+        .child(acts);
+    if !v.err.is_empty() {
+        b = b.child(div().text_size(u(12.5)).text_color(hex(0xa3322a)).child(v.err.clone()));
+    }
+    b
 }
 
 fn cfg(c: &CfgPop, cx: &mut Cx) -> Div {

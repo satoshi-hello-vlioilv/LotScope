@@ -21,6 +21,15 @@ pub fn scope_edit(scope: &str) -> &'static str {
     }
 }
 
+/// 置き場の「見える」人（TPA.scope.SCOPES の see）。
+pub fn scope_see(scope: &str) -> &'static str {
+    match scope {
+        "me" => "この ID にだけ",
+        "all" | "default" => "全員",
+        _ => "",
+    }
+}
+
 fn s<'a>(v: &'a Value, k: &str) -> &'a str {
     v[k].as_str().unwrap_or("")
 }
@@ -391,6 +400,101 @@ pub fn hidden_keys(list: &Value, scope: &str) -> Vec<String> {
     arr(&list["hidden"]).iter().filter(|x| s(x, "scope") == scope).map(|x| builtin_key(s(x, "id")).to_string()).collect()
 }
 
+/// 置き場の選び 1 つ（名前・見える・直せる。書けない置き場は押せず、理由を添える）。
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ScopeOpt {
+    pub key: String,
+    pub name: String,
+    pub see: String,
+    pub edit: String,
+    pub ok: bool,
+    pub why: String,
+    pub on: bool,
+}
+
+/// 置き場の選び（今の画面の scopeField: 自分だけ・全員（共有）・全員の既定〈書ける人だけに出す〉）。
+pub fn scope_opts(list: &Value, cur: &str) -> Vec<ScopeOpt> {
+    let can_default = list["canEditDefault"].as_bool() == Some(true);
+    ORDER
+        .iter()
+        .filter(|k| **k != "default" || can_default)
+        .map(|k| {
+            let (ok, why) = match *k {
+                "me" => (!s(list, "login").is_empty(), "ログイン ID が分かりません"),
+                "all" => (list["canEditCommon"].as_bool() == Some(true), "全員（共有）に置けるのは、マスタを書ける権限の人だけです"),
+                _ => (can_default, ""),
+            };
+            ScopeOpt {
+                key: k.to_string(),
+                name: scope_name(k).into(),
+                see: scope_see(k).into(),
+                edit: scope_edit(k).into(),
+                ok,
+                why: if ok { String::new() } else { why.into() },
+                on: *k == cur,
+            }
+        })
+        .collect()
+}
+
+/// 「セットとして保存…」の打った物（名前・置き場・★・知らせ）。開くときに最初の値（save_open）で始める。
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct SaveIn {
+    pub name: String,
+    pub scope: String,
+    pub std: bool,
+    pub err: String,
+}
+
+/// 開いたときの値: 名前は「いまのセットの名前 のコピー」か「わたしのセット」・置き場は全員の既定（書ける人）か自分だけ・★は入れる。
+pub fn save_open(list: &Value, sets: &Value, set: Option<&str>) -> SaveIn {
+    let st = cur_set(sets, set);
+    SaveIn {
+        name: st.map(|st| format!("{} のコピー", s(st, "name"))).unwrap_or_else(|| "わたしのセット".into()),
+        scope: if list["canEditDefault"].as_bool() == Some(true) { "default" } else { "me" }.into(),
+        std: true,
+        err: String::new(),
+    }
+}
+
+/// 「セットとして保存…」の面（今の画面の setSaveHtml）。
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SetSave {
+    pub title: String,
+    /// 何を並べるか（「標準 をタブに並べたセットを置きます」）
+    pub note: String,
+    pub name: String,
+    pub scopes: Vec<ScopeOpt>,
+    pub std: bool,
+    /// 並べるダッシュボードの id（いまのセットのタブ・無ければいまの物）
+    pub items: Vec<String>,
+    pub err: String,
+}
+
+pub fn set_save(list: &Value, sets: &Value, set: Option<&str>, cur: Option<&Value>, v: &SaveIn) -> SetSave {
+    let items: Vec<String> = match cur_set(sets, set) {
+        Some(st) => arr(&st["body"]["items"]).iter().map(id_text).collect(),
+        None => cur.map(|it| vec![id_of(it)]).unwrap_or_default(),
+    };
+    // 名前は id がそのまま当たる物だけ（今の画面の S.list.find。入れ替えた物〈replaces〉は見ない）
+    let names: Vec<&str> = items
+        .iter()
+        .filter_map(|k| arr(&list["items"]).iter().find(|x| id_of(x) == *k))
+        .map(|x| s(x, "name"))
+        .filter(|n| !n.is_empty())
+        .collect();
+    let names = if names.is_empty() { "（ダッシュボードがありません）".to_string() } else { names.join("・") };
+    SetSave {
+        title: "セットとして保存".into(),
+        note: format!("{names} をタブに並べたセットを置きます"),
+        name: v.name.clone(),
+        scopes: scope_opts(list, &v.scope),
+        std: v.std,
+        items,
+        err: v.err.clone(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -445,5 +549,28 @@ mod tests {
             [("db-setmove=-1", false), ("db-setmove=1", true)]
         );
         assert_eq!(hidden_keys(&l, "me"), ["old"]);
+    }
+
+    #[test]
+    fn set_save_starts_and_lists_scopes() {
+        let (l, st) = (list(), sets());
+        let v = save_open(&l, &st, Some("3"));
+        assert_eq!((v.name.as_str(), v.scope.as_str(), v.std), ("朝 のコピー", "default", true));
+        assert_eq!(save_open(&l, &st, None).name, "わたしのセット");
+        // 全員の既定を書けない人は、自分だけで始まり、全員の既定の札は出さない
+        let mut nl = l.clone();
+        nl["canEditDefault"] = json!(false);
+        assert_eq!(save_open(&nl, &st, None).scope, "me");
+        assert_eq!(
+            scope_opts(&nl, "me").iter().map(|o| (o.key.as_str(), o.ok, o.on)).collect::<Vec<_>>(),
+            [("me", true, true), ("all", false, false)]
+        );
+        // 並べる物はいまのセットのタブ（名前は id がそのまま当たる物だけ）・セットが無ければいまの物
+        let ss = set_save(&l, &st, Some("3"), None, &v);
+        assert_eq!(ss.items, ["7", "b:line"]);
+        assert_eq!(ss.note, "わたしの をタブに並べたセットを置きます");
+        let one = set_save(&l, &st, None, l["items"].get(0), &v);
+        assert_eq!((one.items.clone(), one.note.as_str()), (vec!["b:standard".to_string()], "標準 をタブに並べたセットを置きます"));
+        assert_eq!(set_save(&l, &st, None, None, &v).note, "（ダッシュボードがありません） をタブに並べたセットを置きます");
     }
 }

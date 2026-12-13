@@ -18,9 +18,10 @@ use crate::theme::{fs, pal, u, HEADER_H};
 use crate::widgets::{btn, chip, hex, icon, icon_btn, line, shadow_sm, text_w, Icon};
 use gpui::prelude::*;
 use gpui::{
-    anchored, deferred, div, point, px, Anchor, AnyElement, Bounds, Context, FocusHandle, FontWeight, MouseButton, Pixels, SharedString,
-    Task, Window,
+    anchored, deferred, div, point, px, Anchor, AnyElement, Bounds, Context, Entity, FocusHandle, FontWeight, MouseButton, Pixels,
+    SharedString, Subscription, Task, Window,
 };
+use gpui_component::input::{InputEvent, InputState};
 use serde_json::{json, Value};
 use std::time::Duration;
 
@@ -45,6 +46,24 @@ pub struct Dashboard {
     focus: FocusHandle,
     /// いま描いているグリッドの箱と段の数（右クリックした升を出す）
     grid: Option<(grid::Rect, u32)>,
+    /// 面の中の打つ欄（暦の「から・まで」・セットの名前）
+    fields: Fields,
+}
+
+/// 面の中の打つ欄（共通の部品 widgets::text_field で描く。値は InputState が持ち、打つたびに on_field が受ける）。
+pub struct Fields {
+    pub from: Entity<InputState>,
+    pub to: Entity<InputState>,
+    pub name: Entity<InputState>,
+    _subs: Vec<Subscription>,
+}
+
+/// どの打つ欄か（on_field へ渡す）。
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Field {
+    From,
+    To,
+    Name,
 }
 
 /// 面の中で押した物（今の画面の onPopClick・onPopChange の data-ds-*）。
@@ -67,8 +86,10 @@ pub enum PopAct {
     Part(String, bool),
     /// 列の値で絞るパネルを足す（data-ds-addpanel。組む所は段 G2c）
     AddPanel,
-    /// 暦の打つ欄（data-ds-from・data-ds-to。打つ所は段 G2a-4）
-    Typed,
+    /// セットとして保存の面: 置き場（data-db-setscope）・★（#dbSetStd）・保存（data-db-dosetsave）
+    SaveScope(String),
+    SaveStd(bool),
+    SaveSet,
     /// ダッシュボードを選ぶ面の押せる物（名前は今の画面の data-* の印: db-open=<id>・db-set=<id>・db-std・db-remove など）
     Key(String),
 }
@@ -83,7 +104,7 @@ fn copying(d: &Value) -> bool {
 }
 
 impl Dashboard {
-    pub fn new(_window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let a = api(cx);
         let tasks = [
             a.get(cx, "/api/dashboards", String::new()),
@@ -114,7 +135,9 @@ impl Dashboard {
                 break;
             }
         });
+        let fields = Self::fields(window, cx);
         Self {
+            fields,
             input: DashIn::default(),
             tries: Default::default(),
             keys: Default::default(),
@@ -126,6 +149,77 @@ impl Dashboard {
             focus: cx.focus_handle(),
             grid: None,
         }
+    }
+
+    /// 打つ欄を作り、打つたび（Change）と Enter（PressEnter）を on_field へつなぐ。
+    fn fields(window: &mut Window, cx: &mut Context<Self>) -> Fields {
+        let mut subs = Vec::new();
+        let mut make = |f: Field, window: &mut Window, cx: &mut Context<Self>| {
+            // セットの名前は 40 字まで（今の画面の maxlength="40"）
+            let st = cx.new(|cx| match f {
+                Field::Name => InputState::new(window, cx).validate(|t, _| t.chars().count() <= 40),
+                // 空のときの案内（今の画面の type=date の「年/月/日」）
+                _ => InputState::new(window, cx).placeholder("年/月/日"),
+            });
+            subs.push(cx.subscribe_in(&st, window, move |me, _, ev: &InputEvent, window, cx| match ev {
+                InputEvent::Change => me.on_field(f, false, window, cx),
+                InputEvent::PressEnter { .. } => me.on_field(f, true, window, cx),
+                _ => {}
+            }));
+            st
+        };
+        let from = make(Field::From, window, cx);
+        let to = make(Field::To, window, cx);
+        let name = make(Field::Name, window, cx);
+        Fields { from, to, name, _subs: subs }
+    }
+
+    /// 打つ欄が変わった（enter は Enter を押した）。暦は 2026-10-01 か 2026/10/01 の形で、打っている間は月と日が 2 桁そろった時に、
+    /// Enter では 1 桁でも効かせる（今の画面の type=date の onchange: から は覚えるだけ・まで は から とそろえば期間にする）。
+    fn on_field(&mut self, f: Field, enter: bool, window: &mut Window, cx: &mut Context<Self>) {
+        match f {
+            Field::Name => {
+                self.input.save.name = self.fields.name.read(cx).value().to_string();
+                if enter {
+                    self.pop_act(PopAct::SaveSet, window, cx);
+                }
+            }
+            Field::From | Field::To if self.input.pop == Some(Kind::Date) => {
+                let (a, b) = (self.fields.from.read(cx).value().to_string(), self.fields.to.read(cx).value().to_string());
+                let (cal, per) = mpop::cal_typed(&self.input.cal, &a, &b, f == Field::To, !enter);
+                self.input.cal = cal;
+                if let Some(per) = per {
+                    let (_, _, _, sl) = self.here();
+                    let mut x = if sl.is_object() { sl } else { json!({}) };
+                    x["period"] = per.clone();
+                    self.close_pop(cx);
+                    self.put_slice(x, cx);
+                    self.say(&mpop::range_say(&per), cx);
+                }
+                cx.notify();
+            }
+            _ => {}
+        }
+    }
+
+    /// 暦の打つ欄を暦の値にそろえる（今の画面は暦を描き直すたびに type=date の value を書き直す: 開いた時・日を押した時・月送り）。
+    fn sync_cal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (_, _, _, sl) = self.here();
+        let c = mpop::cal_pop(&self.input.cal, &sl["period"], &screen::today(&self.input));
+        let (from, to) = (self.fields.from.clone(), self.fields.to.clone());
+        Self::set_field(&from, &c.from.replace('-', "/"), window, cx);
+        Self::set_field(&to, &c.to.replace('-', "/"), window, cx);
+    }
+
+    /// 打つ欄の今の字（から・まで・セットの名前。突き合わせが読む）。
+    pub fn typed(&self, cx: &gpui::App) -> [String; 3] {
+        [&self.fields.from, &self.fields.to, &self.fields.name].map(|f| f.read(cx).value().to_string())
+    }
+
+    /// 打つ欄に値を入れる（打った知らせは出さない）。
+    fn set_field(st: &Entity<InputState>, v: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let v = v.to_string();
+        st.update(cx, |s, cx| s.set_value(v, window, cx));
     }
 
     /// いま開いているダッシュボードのパネルの組み。
@@ -196,16 +290,24 @@ impl Dashboard {
         self.input.menu = None;
         self.input.confirm.clear();
         if k == Kind::Date {
+            // 打つ欄は今の画面の type=date の見え方（2026/10/01）にする
             let (_, _, _, sl) = self.here();
             let today = screen::today(&self.input);
             self.input.cal = mpop::cal_open(&sl["period"], &today);
+            self.sync_cal(window, cx);
+        }
+        if k == Kind::SetSave {
+            let (list, sets) = (self.list(), self.sets());
+            let (_, memo) = screen::current(&self.input);
+            self.input.save = boards::save_open(&list, &sets, boards::set_id(&memo, &sets).as_deref());
+            Self::set_field(&self.fields.name.clone(), &self.input.save.name.clone(), window, cx);
         }
         window.focus(&self.focus, cx);
         cx.notify();
     }
 
     /// 面の中で押した物。
-    pub fn pop_act(&mut self, a: PopAct, _window: &mut Window, cx: &mut Context<Self>) {
+    pub fn pop_act(&mut self, a: PopAct, window: &mut Window, cx: &mut Context<Self>) {
         let (id, memo, body, sl) = self.here();
         let tree = self.input.tree.clone().unwrap_or(Value::Null);
         let with = |k: &str, v: Value| {
@@ -226,11 +328,14 @@ impl Dashboard {
                     self.close_pop(cx);
                     self.put_slice(with("period", per.clone()), cx);
                     self.say(&mpop::range_say(&per), cx);
+                } else {
+                    self.sync_cal(window, cx);
                 }
                 cx.notify();
             }
             PopAct::Month(n) => {
                 self.input.cal = mpop::cal_move(&self.input.cal, n);
+                self.sync_cal(window, cx);
                 cx.notify();
             }
             PopAct::DateClear => {
@@ -243,8 +348,16 @@ impl Dashboard {
                 let cur = mpop::bar_parts(&mpop::bar_cfg(&memo, &id, &body, false));
                 self.remember(bar(json!({ "parts": mpop::toggle_part(&cur, &k, on) })), cx);
             }
-            PopAct::Key(k) => self.board_key(&k, cx),
-            PopAct::Typed => self.say("日付を打つ所は、次の段（G2a-4）で移します（暦の日を押して選べます）", cx),
+            PopAct::Key(k) => self.board_key(&k, window, cx),
+            PopAct::SaveScope(k) => {
+                self.input.save.scope = k;
+                cx.notify();
+            }
+            PopAct::SaveStd(on) => {
+                self.input.save.std = on;
+                cx.notify();
+            }
+            PopAct::SaveSet => self.save_set(cx),
             PopAct::AddPanel => {
                 self.close_pop(cx);
                 self.say("列の値で絞るパネルを足す所（組む所）は、後の段（G2c）で移します", cx);
@@ -344,13 +457,56 @@ impl Dashboard {
         .detach();
     }
 
+    /// 「セットとして保存…」の保存（今の画面の data-db-dosetsave: 名前が空なら知らせて止める・保存したらそのセットに替えて閉じる）。
+    fn save_set(&mut self, cx: &mut Context<Self>) {
+        let name = self.input.save.name.trim().to_string();
+        if name.is_empty() {
+            self.input.save.err = "名前を入れてください".into();
+            cx.notify();
+            return;
+        }
+        let (list, sets) = (self.list(), self.sets());
+        let (cur, memo) = screen::current(&self.input);
+        let v = boards::set_save(&list, &sets, boards::set_id(&memo, &sets).as_deref(), cur, &self.input.save);
+        let scope = if self.input.save.scope.is_empty() { "me".to_string() } else { self.input.save.scope.clone() };
+        self.input.save.err = "保存しています…".into();
+        cx.notify();
+        let body = json!({"name": name, "scope": scope, "standard": self.input.save.std, "body": {"items": v.items}});
+        self.write(
+            "POST",
+            "/api/dashboard-sets".into(),
+            String::new(),
+            body,
+            move |me, r, cx| match r {
+                Ok(d) => {
+                    let id = crate::model::dash::id_of(&d);
+                    me.reload(
+                        move |me, cx| {
+                            me.use_set(&id, cx);
+                            me.say(&format!("セット「{name}」を保存しました"), cx);
+                            if me.input.pop == Some(Kind::SetSave) {
+                                me.close_pop(cx);
+                            }
+                        },
+                        cx,
+                    );
+                }
+                Err(e) => {
+                    me.input.save.err = "✕ 保存できませんでした（道具の行の知らせ）".into();
+                    me.fail("✕ ", e, cx);
+                }
+            },
+            cx,
+        );
+    }
+
     /// 失敗の知らせ（✕ と言葉。セット・ダッシュボードの書き込み）。
     fn fail(&mut self, head: &str, e: String, cx: &mut Context<Self>) {
         self.say(&format!("{head}{e}"), cx);
     }
 
     /// ダッシュボードを選ぶ面の押せる物（今の画面の onPopClick の data-db-*）。
-    fn board_key(&mut self, key: &str, cx: &mut Context<Self>) {
+    fn board_key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) {
         let (name, val) = key.split_once('=').unwrap_or((key, ""));
         let (list, sets) = (self.list(), self.sets());
         let (cur, memo) = screen::current(&self.input);
@@ -390,8 +546,8 @@ impl Dashboard {
                 self.say("空から作る所（編集）は、後の段（G2c）で移します", cx);
             }
             "db-setsave" => {
-                self.close_pop(cx);
-                self.say("セットとして保存する所（名前を打つ欄）は、次の段（G2a-4）で移します", cx);
+                self.input.pop = None;
+                self.toggle_pop(Kind::SetSave, "db-pick", window, cx);
             }
             "db-remove" if self.input.confirm != "remove" => {
                 self.input.confirm = "remove".into();
@@ -1187,7 +1343,7 @@ impl Render for Dashboard {
         if let Some(p) = &vm.pop {
             let at = self.pop_at.unwrap_or(Bounds { origin: point(px(ww / 2. - 150.), px(HEADER_H + 60.)), size: Default::default() });
             // 面の札の上の押下は、札の側（開く／閉じる）に任せる（今の画面の dismissable の keep）
-            let body = vpop::render(p, ww, cx)
+            let body = vpop::render(p, ww, &self.fields, cx)
                 .id("db-pop")
                 .occlude()
                 .track_focus(&self.focus)

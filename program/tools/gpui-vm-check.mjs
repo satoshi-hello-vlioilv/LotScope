@@ -35,6 +35,13 @@ const BAKED = path.join(PROGRAM, "tests", "fixtures", "gpui_vm_dash.json");
 const ACTS_FILE = path.join(PROGRAM, "tests", "fixtures", "gpui_dash_acts.json");
 const ACTS = JSON.parse(fs.readFileSync(ACTS_FILE, "utf8"));
 /** 手順の字（「名=値」・「名」）→ 今の画面の印の選び方 */
+/** 打つ欄・押せる物のうち data-* の印の無い物（GPUI の名前 → 今の画面の要素。無ければ null で、data-* の印で探す） */
+const webSel = (name) => {
+  const fixed = { "db-setname": ".db-pop #dbSetName", "db-setstdck": ".db-pop #dbSetStd" }[name];
+  if (fixed) return fixed;
+  if (name.startsWith("db-setscope=")) return `.db-pop .db-radio:has(input[name="dbSetScope"][value=${JSON.stringify(name.slice(12))}])`;
+  return null;
+};
 const stepSel = (s) => { const i = s.indexOf("="); return i < 0 ? `[data-${s}]` : `[data-${s.slice(0, i)}=${JSON.stringify(s.slice(i + 1))}]`; };
 
 /** 押した後に読み込みが済むまで待つ（ui-harness の waitDash は、パネルが 1 枚以上あるのを待つ。ダッシュボードを一覧から全部外すと
@@ -52,7 +59,7 @@ const norm = (t) => String(t ?? "").replace(/[\s　]+/g, " ").trim().replace(CLO
 
 /** GPUI の見せる値 → 字の形 */
 function textOf(vm) {
-  const h = vm.head, d = vm.dash;
+  const h = vm.head, d = vm.dash, typed = vm.typed || ["", "", ""];
   const head = { name: h.name, subtitle: h.subtitle, version: h.version, tabs: h.tabs.map((t) => t.name), route: h.route, role: h.role_name, master: h.master, appDot: h.app_dot };
   const chips = (cs) => cs.map((c) => `${c.label}${c.on ? "*" : ""}`);
   const sl = d.slicer, has = (k) => sl.parts.includes(k);
@@ -88,7 +95,11 @@ function textOf(vm) {
     const [k, v] = Object.entries(p)[0];
     if (k === "Pick") return { kind: k, sets: v.sets.map((n) => `${n}${n === v.set ? "*" : ""}`),
       groups: v.groups.map((g) => ({ name: g.name, count: g.name ? g.count : "", mark: g.name ? (g.mixed ? "~" : g.all ? "*" : "") : "", members: g.members.map(([m, on]) => `${m}${on ? "*" : ""}`) })) };
-    if (k === "Date") return { kind: k, title: v.title, first: v.first, days: v.days.map((x) => `${x.n}${x.end ? "E" : x.inside ? "I" : ""}${x.today ? "T" : ""}`), say: v.say, from: v.from, to: v.to, clear: v.range };
+    // 打つ欄は欄の中の字そのもの（vm_dump の typed。今の画面の type=date の value は 2026-10-01 の形、GPUI の欄は 2026/10/01 と見せる）
+    const day = (t) => t.replaceAll("/", "-");
+    if (k === "Date") return { kind: k, title: v.title, first: v.first, days: v.days.map((x) => `${x.n}${x.end ? "E" : x.inside ? "I" : ""}${x.today ? "T" : ""}`), say: v.say, from: day(typed[0]), to: day(typed[1]), clear: v.range };
+    // セットとして保存（段 G2a-4）: 置き場の札の印 * 選んだ・- 押せない
+    if (k === "SetSave") return { kind: k, title: v.title, note: v.note, name: typed[2], scopes: v.scopes.map((o) => `${o.name}見える${o.see}直せる${o.edit}${o.on ? "*" : ""}${o.ok ? "" : "-"}`), std: v.std, err: v.err };
     // ダッシュボードを選ぶ面（段 G2a-3）: 行の印 * いまの物・ボタンの印 - 押せない・! もう一度押すと消える
     if (k === "Board") {
       const line = (r) => `${r.name}${r.star}${r.swap ? "組み込みと入れ替え" : ""}${r.inset ? "タブ" : ""}${r.small}${r.inner}${r.on ? "*" : ""}`;
@@ -144,6 +155,9 @@ function webText() {
     pop = { kind: "Date", title: tx($(".ds-calh b", pe)), first: $$(".ds-cal > span", pe).length,
       days: $$(".ds-day", pe).map((b) => `${b.textContent}${b.classList.contains("is-end") ? "E" : b.classList.contains("is-in") ? "I" : ""}${b.classList.contains("is-today") ? "T" : ""}`),
       say: tx($(".ds-calsay", pe)), from: $("[data-ds-from]", pe).value, to: $("[data-ds-to]", pe).value, clear: !!$("[data-ds-dateclear]", pe) };
+  } else if (pe && $("#dbSetName", pe)) {
+    pop = { kind: "SetSave", title: tx($(".db-pophead b", pe)), note: tx($(".db-pophead small", pe)), name: $("#dbSetName", pe).value,
+      scopes: $$(".db-radio", pe).map((l) => `${tx(l)}${$("input", l).checked ? "*" : ""}${$("input", l).disabled ? "-" : ""}`), std: $("#dbSetStd", pe).checked, err: tx($(".db-poperr", pe)) };
   } else if (pe && pe.classList.contains("db-cfgpop")) {
     pop = { kind: "Cfg", note: tx($(".db-pophead small", pe)), on: $("[data-ds-on]", pe).checked, state: tx($(".ds-swrow small", pe)),
       parts: $$(".ds-part", pe).map((l) => `${tx($("b", l))}${$("input", l).checked ? "*" : ""}${l.classList.contains("is-dim") ? "-" : ""}`), slicers: tx($$(".ds-ph", pe)[1]?.querySelector("small")) };
@@ -234,9 +248,21 @@ try {
       for (const st of a.steps) {
         // key:名前 はキーを 1 つ（Esc）。right:panel=<id> はパネルの題を右クリック。menu=<字> は右クリックのメニューの項目
         if (st.startsWith("key:")) { await page.keyboard.press(st.slice(4).replace(/^./, (c) => c.toUpperCase())); await sleep(150); continue; }
+        // type:名前=字 は打つ欄の中身を字に入れ替える（GPUI は欄を押し、全部を選んで消し、1 字ずつ打つ）。名前は今の画面の印（ds-from・ds-to）か、
+        // 印の無い欄の要素（TYPE_SEL）
+        if (st.startsWith("type:")) {
+          const at = st.indexOf("="), name = st.slice(5, at), text = st.slice(at + 1);
+          const el = page.locator(webSel(name) || `.db-pop ${stepSel(name)}`).first();
+          if (!(await el.count())) { missing = st; break; }
+          await el.fill(text);
+          await sleep(150);
+          await settled(page);
+          continue;
+        }
         const right = st.startsWith("right:"), name = right ? st.slice(6) : st;
         let el;
-        if (name.startsWith("panel=")) el = page.locator(`#dashGrid .db-p[data-id=${JSON.stringify(name.slice(6))}] .db-ph h3`).first();
+        if (webSel(name)) el = page.locator(webSel(name)).first();
+        else if (name.startsWith("panel=")) el = page.locator(`#dashGrid .db-p[data-id=${JSON.stringify(name.slice(6))}] .db-ph h3`).first();
         else if (name.startsWith("menu=")) {
           const label = name.slice(5);
           el = page.locator(".tpa-menu button[data-i]").filter({ has: page.locator("span", { hasText: label }) }).first();

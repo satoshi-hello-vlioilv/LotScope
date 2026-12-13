@@ -29,6 +29,8 @@ pub enum Kind {
     Pick,
     Date,
     Cfg,
+    /// 「セットとして保存…」（名前・置き場・★）
+    SetSave,
 }
 
 /// 帯の出す物（今の画面の PART_KEYS）と、面の言葉（名前・中身）。
@@ -272,6 +274,40 @@ pub fn cal_pop(c: &Cal, per: &Value, today: &str) -> CalPop {
 }
 
 /// 日を押した: 始めの日が無ければ覚え（None を返す）、あれば並べ替えて日付の期間を返す（setRange）。
+/// 打った日付の字 → 'YYYY-MM-DD'（区切りは - か /）。strict なら月と日が 2 桁そろったときだけ（打っている途中の「2026/10/1」で
+/// 「まで」が効いて面が閉じないように。Enter では 1 桁も受ける）。暦に無い日（2 月 30 日）は None。
+pub fn parse_day(t: &str, strict: bool) -> Option<String> {
+    let t = t.trim();
+    let parts: Vec<&str> = t.split(['-', '/']).collect();
+    let [y, m, d] = parts.as_slice() else { return None };
+    let digits = |x: &str, lo: usize, hi: usize| x.len() >= lo && x.len() <= hi && x.bytes().all(|b| b.is_ascii_digit());
+    let lo = if strict { 2 } else { 1 };
+    if !digits(y, 4, 4) || !digits(m, lo, 2) || !digits(d, lo, 2) {
+        return None;
+    }
+    let (y, m, d): (i32, u32, u32) = (y.parse().ok()?, m.parse().ok()?, d.parse().ok()?);
+    chrono::NaiveDate::from_ymd_opt(y, m, d).map(|x| x.format("%Y-%m-%d").to_string())
+}
+
+/// 暦の打つ欄（今の画面の onPopChange の data-ds-from・data-ds-to）: 「から」は始めの日として覚えるだけ、「まで」を打つと
+/// 「から」の日と合わせて当たる（→ 日付の範囲）。打った字が日付でなければ何もしない。
+pub fn cal_typed(c: &Cal, from: &str, to: &str, which_to: bool, strict: bool) -> (Cal, Option<Value>) {
+    let (a, b) = (parse_day(from, strict), parse_day(to, strict));
+    if !which_to {
+        return match a {
+            Some(a) => (Cal { month: c.month.clone(), from: a }, None),
+            None => (c.clone(), None),
+        };
+    }
+    match (a, b) {
+        (Some(a), Some(b)) => {
+            let (from, to) = if a <= b { (a, b) } else { (b, a) };
+            (Cal { month: c.month.clone(), from: String::new() }, Some(json!({"kind": "range", "from": from, "to": to})))
+        }
+        _ => (c.clone(), None),
+    }
+}
+
 pub fn cal_day(c: &Cal, day: &str) -> (Cal, Option<Value>) {
     if c.from.is_empty() {
         return (Cal { month: c.month.clone(), from: day.to_string() }, None);
@@ -323,6 +359,7 @@ pub enum Pop {
     Pick(Pick),
     Date(CalPop),
     Cfg(CfgPop),
+    SetSave(super::boards::SetSave),
 }
 
 /// 日付で決めた期間の短い字（帯の札と同じ）。
@@ -347,6 +384,26 @@ mod tests {
     fn tree() -> Value {
         json!({"names": ["CR1", "CR2", "L-1", "L-2", "ANF"], "sets": [{"name": "ライン別", "groups": [
             {"name": "CR ライン", "members": ["CR1", "CR2"]}, {"name": "L ライン", "members": ["L-1", "L-2"]}]}]})
+    }
+
+    #[test]
+    fn typed_days() {
+        assert_eq!(parse_day("2026-10-01", true).as_deref(), Some("2026-10-01"));
+        assert_eq!(parse_day(" 2026/9/5 ", false).as_deref(), Some("2026-09-05"));
+        // 打っている途中・暦に無い日・字が違う
+        assert_eq!(parse_day("2026/10/1", true), None);
+        assert_eq!(parse_day("2026-02-30", true), None);
+        assert_eq!(parse_day("26-10-01", true), None);
+        assert_eq!(parse_day("2026-10-01-1", true), None);
+        let c = Cal { month: "2026-10".into(), from: String::new() };
+        // 「から」だけ: 覚えるだけ・「まで」: 逆の順でも小さい方から
+        let (c1, r) = cal_typed(&c, "2026-10-05", "", false, true);
+        assert_eq!((c1.from.as_str(), r), ("2026-10-05", None));
+        let (c2, r) = cal_typed(&c1, "2026-10-05", "2026-09-28", true, true);
+        assert_eq!(c2.from, "");
+        assert_eq!(r, Some(json!({"kind": "range", "from": "2026-09-28", "to": "2026-10-05"})));
+        // 「から」が日付でなければ「まで」は効かない
+        assert_eq!(cal_typed(&c, "2026-10", "2026-10-03", true, true).1, None);
     }
 
     #[test]

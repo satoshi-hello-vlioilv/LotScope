@@ -101,6 +101,8 @@ pub struct DashIn {
     pub sets: Option<Value>,
     pub confirm: String,
     pub menu: Option<menu::Menu>,
+    /// 「セットとして保存…」の打った物
+    pub save: boards::SaveIn,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -205,6 +207,7 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
         pop::Kind::Board => pop::Pop::Board(boards::board_pop(list, sets, set.as_deref(), cur, &i.confirm)),
         pop::Kind::Pick => pop::pick(slice, tree).map(pop::Pop::Pick).unwrap_or(pop::Pop::PickWait),
         pop::Kind::Date => pop::Pop::Date(pop::cal_pop(&i.cal, &slice["period"], &today)),
+        pop::Kind::SetSave => pop::Pop::SetSave(boards::set_save(list, sets, set.as_deref(), cur, &i.save)),
         pop::Kind::Cfg => pop::Pop::Cfg(pop::cfg_pop(&cfg, false, panels_in.iter().filter(|p| s(p, "visual") == "slicer").count())),
     });
     let areas = grid::areas(win_w, win_h, header_h, slicer.is_some());

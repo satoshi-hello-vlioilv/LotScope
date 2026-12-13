@@ -3,7 +3,8 @@
 
 use crate::theme::{fs, pal, u, ui_font};
 use gpui::prelude::*;
-use gpui::{canvas, div, point, px, rgb, AnyElement, BoxShadow, Div, FontWeight, Hsla, PathBuilder, SharedString, Window};
+use gpui::{canvas, div, point, px, rgb, AnyElement, BoxShadow, Div, Entity, FontWeight, Hsla, PathBuilder, SharedString, Window};
+use gpui_component::input::{Input, InputState};
 
 /// 色（0xRRGGBB）。
 pub fn hex(v: u32) -> Hsla {
@@ -350,6 +351,34 @@ pub fn checkbox(on: bool, mixed: bool, off: bool) -> Div {
     let fill = if off { 0xababab } else { pal::H_INPUT };
     if on || mixed {
         d.bg(hex(fill)).border_color(hex(fill)).child(icon(if mixed { Icon::Dash } else { Icon::Check }, 11., hex(pal::ON_FILL)))
+    } else {
+        d.bg(hex(if off { 0xf5f5f5 } else { pal::SURFACE })).border_color(hex(if off { 0xc4c4c4 } else { 0x767676 }))
+    }
+}
+
+/// 打つ欄（.db-field input・.ds-calin input: 枠 --edit-line・地 --edit-field・角 7）。中は gpui-component の入力欄
+/// （日本語の IME・選び・コピー・貼り付け）で、その見た目は使わず、枠と地はここで描く（打つ欄はどこでも同じ形）。
+pub fn text_field(state: &Entity<InputState>, h: f32, size: f32) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .h(u(h))
+        .px(u(8.))
+        .border_1()
+        .border_color(hex(pal::EDIT_LINE))
+        .rounded(u(7.))
+        .bg(hex(pal::EDIT_FIELD))
+        .text_size(u(size))
+        .text_color(hex(pal::INK))
+        .child(Input::new(state).appearance(false).w_full())
+}
+
+/// 丸の選び（ラジオ。13 の丸・選んでいると藍の丸に白い点。off は押せない灰色）。
+pub fn radio(on: bool, off: bool) -> Div {
+    let d = div().flex().flex_none().items_center().justify_center().size(u(13.)).rounded(u(999.)).border_1();
+    if on {
+        let fill = if off { 0xababab } else { pal::H_INPUT };
+        d.bg(hex(fill)).border_color(hex(fill)).child(div().size(u(5.)).rounded(u(999.)).bg(hex(pal::ON_FILL)))
     } else {
         d.bg(hex(if off { 0xf5f5f5 } else { pal::SURFACE })).border_color(hex(if off { 0xc4c4c4 } else { 0x767676 }))
     }

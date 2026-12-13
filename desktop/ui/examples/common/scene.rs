@@ -156,9 +156,29 @@ fn draw(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle) {
 
 /// 名前（今の画面の data-* の印と同じ字）の押せる物の真ん中へ、本物の押下（左ボタンの下げ・上げ）を送り、読み込みが済むまで待つ。
 /// → 失敗の言葉（描かれていない・読み込みの失敗）。押す前に描くので、いま出ていない物（前の描画の残り）は押さない。
-/// 「right:名前」は右ボタン（右クリックのメニュー）、「key:escape」はキーを 1 つ押す（開いている面・メニューを閉じる）
+/// 「right:名前」は右ボタン（右クリックのメニュー）、「key:escape」はキーを 1 つ押す（開いている面・メニューを閉じる）、
+/// 「type:名前=字」は打つ欄を押して中身を全部選び、消してから 1 字ずつ打つ（今の画面の fill と同じく中身を入れ替える。字が空なら消すだけ）
 pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str) -> Result<(), String> {
     use gpui::{InputEvent, KeyDownEvent, Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent};
+    if let Some((id, text)) = step.strip_prefix("type:").and_then(|t| t.split_once('=')) {
+        click(cx, win, id)?;
+        let key = |key: &str, ch: Option<String>, control: bool| Keystroke {
+            modifiers: Modifiers { control, ..Modifiers::default() },
+            key: key.to_string(),
+            key_char: ch,
+        };
+        let mut keys = vec![key("a", None, true), key("backspace", None, false)];
+        keys.extend(text.chars().map(|c| key(&c.to_string(), Some(c.to_string()), false)));
+        for ks in keys {
+            cx.update_window(win, |_, window, cx| {
+                window.dispatch_keystroke(ks, cx);
+            })
+            .map_err(|e| format!("打てません: {e}"))?;
+            draw(cx, win);
+        }
+        let errors = settle(cx);
+        return if errors.is_empty() { Ok(()) } else { Err(errors.join(" / ")) };
+    }
     draw(cx, win);
     if let Some(key) = step.strip_prefix("key:") {
         let ks = Keystroke { modifiers: Modifiers::default(), key: key.to_string(), key_char: None };

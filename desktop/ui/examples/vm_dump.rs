@@ -96,8 +96,8 @@ fn dump(sc: &scene::Scene, w: f32, h: f32, steps: &[String]) -> Result<Value, St
     let f = frame.borrow().clone().ok_or("画面がありません")?;
     Ok(cx.update(|cx| {
         let me = f.read(cx);
-        let dash = me.dash.read(cx).view_model(w, h, &estimate);
-        json!({"head": me.head(), "dash": dash})
+        let d = me.dash.read(cx);
+        json!({"head": me.head(), "dash": d.view_model(w, h, &estimate), "typed": d.typed(cx)})
     }))
 }
 

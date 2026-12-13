@@ -36,6 +36,13 @@
   {"name": "メニューを Esc で閉じる", "steps": ["right:panel=wipClass", "key:escape"]},
   {"name": "メニューから別のパネルの右クリック", "steps": ["right:panel=wipClass", "right:panel=workMonth"]},
   {"name": "右クリックのメニューの後に選ぶ面", "steps": ["right:panel=wipClass", "db-pick"]},
+  {"name": "暦の から と まで を打つ", "steps": ["ds-date", "type:ds-from=2026-09-20", "type:ds-to=2026-09-25"]},
+  {"name": "暦の から を打って日を押す", "steps": ["ds-date", "type:ds-from=2026-10-05", "ds-day=2026-10-02"]},
+  {"name": "セットとして保存を開く", "steps": ["db-pick", "db-setsave"]},
+  {"name": "セットとして保存で置き場と★を替える", "steps": ["db-pick", "db-setsave", "db-setscope=me", "db-setstdck"]},
+  {"name": "セットとして保存で名前を空にして保存", "steps": ["db-pick", "db-setsave", "type:db-setname=", "db-dosetsave"]},
+  {"name": "セットとして保存（書き込み。次の筋書きで消す）", "steps": ["db-pick", "db-setsave", "type:db-setname=夜のセット", "db-dosetsave"]},
+  {"name": "作ったセットを消す", "steps": ["db-pick", "db-setdel", "db-setdel"]},
   {"name": "組み込みを一覧から外す（書き込み。次の筋書きで戻す）", "steps": ["db-pick", "db-remove", "db-remove", "db-pick"]},
   {"name": "外した組み込みを戻す", "steps": ["db-pick", "db-unhide=b:standard"]}
  ]
