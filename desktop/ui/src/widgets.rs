@@ -1,7 +1,7 @@
 //! 画面の共通の部品（色の作り・字の幅・影・小さな絵・札・字を置く所）。見出し帯・ダッシュボード・パネルが同じ物を使う
 //! （同じ物は同じ形・同じ色）。
 
-use crate::theme::{pal, u, ui_font};
+use crate::theme::{fs, pal, u, ui_font};
 use gpui::prelude::*;
 use gpui::{canvas, div, point, px, rgb, AnyElement, BoxShadow, Div, FontWeight, Hsla, PathBuilder, SharedString, Window};
 
@@ -72,6 +72,9 @@ pub enum Icon {
     /// 引き直す（右回りの矢印。今の画面は字の「↻」で、字体ごとに形が違う〈Noto Sans CJK JP では小さく潰れた〉ので、どの PC でも
     /// 同じ形の線の絵にする）
     Refresh,
+    /// チェックの印（✓）と、途中の印（―。グループの一部を選んだ）
+    Check,
+    Dash,
 }
 
 impl From<crate::model::tabs::Icon> for Icon {
@@ -132,6 +135,8 @@ fn strokes(kind: Icon) -> Vec<Stroke> {
             Arc(8., 12., 5., 2., 0., PI),
             Arc(8., 8., 5., 2., 0., PI),
         ],
+        Icon::Check => vec![Open(&[(3.5, 8.5), (6.5, 11.5), (12.5, 4.5)])],
+        Icon::Dash => vec![Open(&[(4., 8.), (12., 8.)])],
         Icon::Grp => vec![Shut(&[(1.5, 4.5), (1.5, 13.), (14.5, 13.), (14.5, 5.5), (7.5, 5.5), (6., 4.)]), Open(&[(1.5, 7.), (14.5, 7.)])],
         // 右から下・左・上を回って右上へ（円の 7/8）、その先に矢じり（右上の角）
         Icon::Refresh => {
@@ -145,6 +150,7 @@ pub fn icon(kind: Icon, size: f32, color: Hsla) -> impl IntoElement {
     let width = match kind {
         Icon::Warn | Icon::Filter | Icon::Board => 1.5,
         Icon::Refresh => 2.,
+        Icon::Check | Icon::Dash => 2.4,
         _ => 1.9,
     };
     canvas(
@@ -285,4 +291,104 @@ fn btn_box(h: f32, r: f32, size: f32) -> Div {
 /// 部品を AnyElement に（並べる物の型をそろえる）。
 pub fn any(e: impl IntoElement) -> AnyElement {
     e.into_any_element()
+}
+
+/// 浮かぶ面の枠（.db-pop: 白い面・枠 --pop-line・角丸 10・影 0 10px 28px・余白 10 12・中は縦に間 8・字 13）。w は面の幅。
+pub fn pop_box(w: f32) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap(u(8.))
+        .w(u(w))
+        .px(u(12.))
+        .py(u(10.))
+        .bg(hex(pal::SURFACE))
+        .border_1()
+        .border_color(hex(pal::POP_LINE))
+        .rounded(u(10.))
+        .shadow(vec![BoxShadow {
+            color: alpha(0x0c2230, 0.22),
+            offset: point(px(0.), px(10.)),
+            blur_radius: px(28.),
+            spread_radius: px(0.),
+            inset: false,
+        }])
+        .text_size(u(13.))
+        .text_color(hex(pal::INK))
+}
+
+/// 面の見出し（.db-pophead: 太字 14 と、薄い 12 の説明）。
+pub fn pop_head(title: impl Into<SharedString>, note: impl Into<SharedString>) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .child(div().text_size(u(14.)).font_weight(FontWeight::BOLD).child(title.into()))
+        .child(div().text_size(u(12.)).line_height(u(12. * 1.45)).text_color(hex(pal::MUTED)).child(note.into()))
+}
+
+/// 面の下のボタンの段（.db-popacts: 上の細い線・間 6）。
+pub fn pop_acts() -> Div {
+    div().flex().flex_wrap().items_center().gap(u(6.)).pt(u(8.)).border_t_1().border_color(hex(pal::LINE_SOFT))
+}
+
+/// チェック（13 の四角。選ぶと藍の地に白い ✓・途中は白い ―。off は選べない形〈灰色。ブラウザーの disabled と同じ〉）。
+pub fn checkbox(on: bool, mixed: bool, off: bool) -> Div {
+    let d = div().flex().flex_none().items_center().justify_center().size(u(13.)).rounded(u(3.)).border_1();
+    let fill = if off { 0xababab } else { pal::H_INPUT };
+    if on || mixed {
+        d.bg(hex(fill)).border_color(hex(fill)).child(icon(if mixed { Icon::Dash } else { Icon::Check }, 11., hex(pal::ON_FILL)))
+    } else {
+        d.bg(hex(if off { 0xf5f5f5 } else { pal::SURFACE })).border_color(hex(if off { 0xc4c4c4 } else { 0x767676 }))
+    }
+}
+
+/// 切り替えの札（.ds-switch: 36×20 の丸薬。入れると藍で丸が右）。
+pub fn switch(on: bool) -> Div {
+    div()
+        .relative()
+        .flex_none()
+        .w(u(36.))
+        .h(u(20.))
+        .rounded(u(999.))
+        .bg(hex(if on { pal::H_INPUT } else { 0xa9b4bd }))
+        .child(div().absolute().top(u(2.)).left(u(if on { 18. } else { 2. })).size(u(16.)).rounded(u(999.)).bg(hex(0xffffff)))
+}
+
+/// 主のボタン（.btn-primary: 橙の地）と、控えめなボタン（.btn-ghost: 白い地・枠）・字だけの押せる言葉（.df-link: 藍の下線）。
+pub fn primary_btn(label: impl Into<SharedString>) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .h(u(30.))
+        .px(u(14.))
+        .rounded(u(8.))
+        .bg(hex(pal::ACCENT))
+        .text_color(hex(pal::ACCENT_INK))
+        .text_size(u(fs::SM))
+        .font_weight(FontWeight::BOLD)
+        .hover(|s| s.bg(hex(0xd69720)))
+        .child(label.into())
+}
+
+pub fn ghost_btn(label: impl Into<SharedString>) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .h(u(30.))
+        .px(u(13.))
+        .rounded(u(8.))
+        .border_1()
+        .border_color(hex(pal::LINE))
+        .bg(hex(pal::SURFACE))
+        .text_color(hex(pal::H_META))
+        .text_size(u(fs::SM))
+        .font_weight(FontWeight::BOLD)
+        .hover(|s| s.bg(hex(pal::SURFACE_4)).border_color(hex(0xc7d2da)))
+        .child(label.into())
+}
+
+pub fn link_btn(label: impl Into<SharedString>) -> Div {
+    div().flex_none().text_size(u(12.5)).text_color(hex(pal::H_INPUT)).underline().child(label.into())
 }

@@ -3,4 +3,5 @@
 pub mod dash;
 pub mod header;
 pub mod panel;
+pub mod pop;
 pub mod table;

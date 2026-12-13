@@ -6,16 +6,19 @@
 //! 段 G2 で絞りの段の札（期間・月送り・設備グループ・すべて・× 外す）を移した（覚えは tpa.dash.v1。memo が控えへ送る）。
 //! まだ移していない物（組む所・明細・面）を押すと、道具の段の知らせにそう言う（何も起きない形にしない）。
 
-use super::panel;
+use super::{panel, pop as vpop};
 use crate::api::{api, q, Res};
 use crate::model::dash::equip_groups;
+use crate::model::pop::{self as mpop, Kind};
 use crate::model::screen::{self, DashIn};
 use crate::model::slice::{self, Act};
 use crate::probe::{self, Row};
 use crate::theme::{fs, pal, u, HEADER_H};
 use crate::widgets::{btn, chip, hex, icon, icon_btn, line, shadow_sm, text_w, Icon};
 use gpui::prelude::*;
-use gpui::{div, AnyElement, Context, FontWeight, SharedString, Task, Window};
+use gpui::{
+    anchored, deferred, div, point, px, Anchor, AnyElement, Bounds, Context, FocusHandle, FontWeight, Pixels, SharedString, Task, Window,
+};
 use serde_json::{json, Value};
 use std::time::Duration;
 
@@ -34,6 +37,34 @@ pub struct Dashboard {
     msg_task: Option<Task<()>>,
     seq: u64,
     _poll: Option<Task<()>>,
+    /// 開いている面の札の置き場（開いたときの所に出す〈今の画面の placeBelow〉・その札を押しても外の押下で閉じない）
+    pop_at: Option<Bounds<Pixels>>,
+    /// 面の Esc を受ける所
+    focus: FocusHandle,
+}
+
+/// 面の中で押した物（今の画面の onPopClick・onPopChange の data-ds-*）。
+#[derive(Clone, Debug, PartialEq)]
+pub enum PopAct {
+    /// 閉じる（data-ds-done・外の押下・Esc）
+    Close,
+    /// 設備のチェック（1 台 data-ds-eq か、設備グループの見出し data-ds-gck の設備をまとめて）を入れる／外す
+    Eq(Vec<String>, bool),
+    /// すべての設備に戻す（data-ds-all）
+    All,
+    /// まとめ方を替える（data-ds-set）
+    Set(String),
+    /// 暦の日（data-ds-day）・月送り（data-ds-calm）・日付を外す（data-ds-dateclear）
+    Day(String),
+    Month(i64),
+    DateClear,
+    /// 帯を出す（data-ds-on）・出す物（data-ds-part）
+    On(bool),
+    Part(String, bool),
+    /// 列の値で絞るパネルを足す（data-ds-addpanel。組む所は段 G2c）
+    AddPanel,
+    /// 暦の打つ欄（data-ds-from・data-ds-to。打つ所は段 G2a-4）
+    Typed,
 }
 
 fn copying(d: &Value) -> bool {
@@ -83,6 +114,8 @@ impl Dashboard {
             msg_task: None,
             seq: 0,
             _poll: Some(poll),
+            pop_at: None,
+            focus: cx.focus_handle(),
         }
     }
 
@@ -111,21 +144,106 @@ impl Dashboard {
         cx.notify();
     }
 
-    /// 絞りの段の札を押した（今の画面の setSlice: 覚えを書き替え、組みが変わったパネルだけ引き直す）。
-    fn slice_act(&mut self, a: Act, cx: &mut Context<Self>) {
-        let (id, memo) = {
-            let (cur, memo) = screen::current(&self.input);
-            (cur.map(crate::model::dash::id_of).unwrap_or_default(), memo)
-        };
+    /// 開いているダッシュボードの id・覚え（tpa.dash.v1）・組み（body）・帯のスライサーの選び。
+    fn here(&self) -> (String, Value, Value, Value) {
+        let (cur, memo) = screen::current(&self.input);
+        let id = cur.map(crate::model::dash::id_of).unwrap_or_default();
+        let body = cur.map(|c| c["body"].clone()).unwrap_or(Value::Null);
         let sl = slice::of(&memo, "slice", &id).clone();
-        let groups = equip_groups(self.input.tree.as_ref().unwrap_or(&Value::Null), sl["set"].as_str().unwrap_or(""));
-        let next = slice::set_slice(&memo, &id, &slice::act(&sl, &a, &groups));
+        (id, memo, body, sl)
+    }
+
+    /// 覚えを書き替えて、組みが変わったパネルだけ引き直す（今の画面の remember と refresh(false)）。
+    fn remember(&mut self, memo: Value, cx: &mut Context<Self>) {
         let ui = self.input.ui_state.get_or_insert_with(|| json!({"keys": {}, "rev": 0}));
-        crate::memo::set(cx, ui, "tpa.dash.v1", &next);
+        crate::memo::set(cx, ui, "tpa.dash.v1", &memo);
+        self.refresh(false, cx);
+    }
+
+    /// 帯のスライサーの選びを替える（今の画面の setSlice。開いている「設備…」の面は、見せる値から描き直る）。
+    fn put_slice(&mut self, v: Value, cx: &mut Context<Self>) {
+        let (id, memo, _, _) = self.here();
+        self.remember(slice::set_slice(&memo, &id, &v), cx);
+    }
+
+    /// 絞りの段の札を押した。
+    fn slice_act(&mut self, a: Act, cx: &mut Context<Self>) {
+        let (_, _, _, sl) = self.here();
+        let groups = equip_groups(self.input.tree.as_ref().unwrap_or(&Value::Null), sl["set"].as_str().unwrap_or(""));
+        self.put_slice(slice::act(&sl, &a, &groups), cx);
         if a == Act::Clear {
             self.say("スライサーを外しました", cx);
         }
-        self.refresh(false, cx);
+    }
+
+    /// 札で面を開く・閉じる（同じ面が開いていれば閉じる。anchor は札の名前〈probe〉。面はその札の下に出す）。
+    fn toggle_pop(&mut self, k: Kind, anchor: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.input.pop == Some(k) {
+            self.pop_act(PopAct::Close, window, cx);
+            return;
+        }
+        self.pop_at = cx.try_global::<crate::probe::Probes>().and_then(|p| p.0.get(anchor).copied());
+        self.input.pop = Some(k);
+        if k == Kind::Date {
+            let (_, _, _, sl) = self.here();
+            let today = screen::today(&self.input);
+            self.input.cal = mpop::cal_open(&sl["period"], &today);
+        }
+        window.focus(&self.focus, cx);
+        cx.notify();
+    }
+
+    /// 面の中で押した物。
+    pub fn pop_act(&mut self, a: PopAct, _window: &mut Window, cx: &mut Context<Self>) {
+        let (id, memo, body, sl) = self.here();
+        let tree = self.input.tree.clone().unwrap_or(Value::Null);
+        let with = |k: &str, v: Value| {
+            let mut x = if sl.is_object() { sl.clone() } else { json!({}) };
+            x[k] = v;
+            x
+        };
+        let bar = |patch: Value| mpop::set_bar_cfg(&memo, &id, &body, &patch);
+        match a {
+            PopAct::Close => self.close_pop(cx),
+            PopAct::Eq(names, on) => self.put_slice(mpop::toggle_equips(&sl, &tree, &names, on), cx),
+            PopAct::All => self.put_slice(with("equips", json!([])), cx),
+            PopAct::Set(name) => self.put_slice(with("set", json!(name)), cx),
+            PopAct::Day(d) => {
+                let (cal, per) = mpop::cal_day(&self.input.cal, &d);
+                self.input.cal = cal;
+                if let Some(per) = per {
+                    self.close_pop(cx);
+                    self.put_slice(with("period", per.clone()), cx);
+                    self.say(&mpop::range_say(&per), cx);
+                }
+                cx.notify();
+            }
+            PopAct::Month(n) => {
+                self.input.cal = mpop::cal_move(&self.input.cal, n);
+                cx.notify();
+            }
+            PopAct::DateClear => {
+                self.close_pop(cx);
+                self.put_slice(with("period", Value::Null), cx);
+                self.say("日付を外しました", cx);
+            }
+            PopAct::On(on) => self.remember(bar(json!({ "off": !on })), cx),
+            PopAct::Part(k, on) => {
+                let cur = mpop::bar_parts(&mpop::bar_cfg(&memo, &id, &body, false));
+                self.remember(bar(json!({ "parts": mpop::toggle_part(&cur, &k, on) })), cx);
+            }
+            PopAct::Typed => self.say("日付を打つ所は、次の段（G2a-4）で移します（暦の日を押して選べます）", cx),
+            PopAct::AddPanel => {
+                self.close_pop(cx);
+                self.say("列の値で絞るパネルを足す所（組む所）は、後の段（G2c）で移します", cx);
+            }
+        }
+    }
+
+    fn close_pop(&mut self, cx: &mut Context<Self>) {
+        self.input.pop = None;
+        self.pop_at = None;
+        cx.notify();
     }
 
     fn query(&mut self, p: Value, cx: &mut Context<Self>) {
@@ -191,6 +309,15 @@ impl Dashboard {
     }
 }
 
+/// 「スライサー ▾」の札: 面を開いている間は、藍の枠と薄い藍の地（今の画面の aria-expanded）。
+fn cfg_open(b: gpui::Div, open: bool) -> gpui::Div {
+    if open {
+        b.border_color(hex(pal::H_INPUT)).bg(hex(pal::INPUT_SOFT))
+    } else {
+        b
+    }
+}
+
 impl Render for Dashboard {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let size = window.viewport_size();
@@ -236,8 +363,16 @@ impl Render for Dashboard {
             tools = tools.child(line(m.clone()).text_size(u(fs::SM)).text_color(hex(pal::H_META)));
         }
         tools = tools.child(div().flex_1());
-        if vm.slicer.is_none() && vm.loaded {
-            tools = tools.child(btn("スライサー OFF ▾", 26., 8., fs::SM).px(u(10.)).border_dashed().text_color(hex(pal::H_META)));
+        if vm.slicer_off {
+            let off = cfg_open(btn("スライサー OFF", 26., 8., fs::SM), self.input.pop == Some(Kind::Cfg))
+                .id("ds-cfg")
+                .px(u(10.))
+                .mr(u(8.))
+                .border_dashed()
+                .text_color(hex(pal::H_META))
+                .on_click(cx.listener(|me, _, w, cx| me.toggle_pop(Kind::Cfg, "ds-cfg", w, cx)))
+                .child(div().ml(u(4.)).text_size(u(11.)).child("▾"));
+            tools = tools.child(Row::new(div().flex_none()).child(off, Some(probe::id("ds-cfg", None))).done());
         }
         if !vm.when.is_empty() {
             tools = tools.child(div().flex_none().text_size(u(fs::SM)).text_color(hex(pal::MUTED)).child(vm.when.clone()));
@@ -335,23 +470,46 @@ impl Render for Dashboard {
             eq = eq.child(
                 chip(sl.equip_pick.label.clone(), sl.equip_pick.on)
                     .id("ds-pick")
-                    .on_click(cx.listener(later("設備を 1 台ずつ選ぶ面は、次の段（G2a-2）で移します")))
+                    .on_click(cx.listener(|me, _, w, cx| me.toggle_pop(Kind::Pick, "ds-pick", w, cx)))
                     .child(div().ml(u(4.)).text_size(u(11.)).child("▾")),
                 Some(probe::id("ds-pick", None)),
             );
+            // 出す物（スライサー ▾ で選ぶ）だけを並べる: 期間（期間の札と月送り・日付）と設備の 2 つの塊。間に細い仕切り
             let mut bar = Row::new(
                 div().flex().items_center().gap(u(6.)).h(u(32.)).px(u(2.)).pb(u(2.)).border_b_1().border_color(hex(pal::LINE_SOFT)),
-            )
-            .child(label("期間"), None)
-            .child(periods.done(), None)
-            .child(month.done(), None)
-            .child(
-                chip(sl.date.label.clone(), sl.date.on).id("ds-date").on_click(cx.listener(later("日付の暦は、次の段（G2a-2）で移します"))),
-                Some(probe::id("ds-date", None)),
-            )
-            .child(div().flex_none().w(u(1.)).h(u(18.)).mx(u(4.)).bg(hex(pal::LINE)), None)
-            .child(label("設備"), None)
-            .child(eq.done(), None);
+            );
+            let time = sl.has("period") || sl.has("date");
+            if time {
+                bar = bar.child(label("期間"), None);
+            }
+            if sl.has("period") {
+                bar = bar.child(periods.done(), None).child(month.done(), None);
+            }
+            if sl.has("date") {
+                bar = bar.child(
+                    chip(sl.date.label.clone(), sl.date.on)
+                        .id("ds-date")
+                        .on_click(cx.listener(|me, _, w, cx| me.toggle_pop(Kind::Date, "ds-date", w, cx))),
+                    Some(probe::id("ds-date", None)),
+                );
+            }
+            if time && sl.has("equip") {
+                bar = bar.child(div().flex_none().w(u(1.)).h(u(18.)).mx(u(4.)).bg(hex(pal::LINE)), None);
+            }
+            if sl.has("equip") {
+                bar = bar.child(label("設備"), None).child(eq.done(), None);
+            }
+            if !sl.none.is_empty() {
+                bar = bar.child(
+                    div()
+                        .flex_none()
+                        .text_size(u(12.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(hex(pal::MUTED))
+                        .child(sl.none.clone()),
+                    None,
+                );
+            }
             if let Some(h) = &sl.hits {
                 bar = bar
                     .child(
@@ -378,11 +536,11 @@ impl Render for Dashboard {
             let bar = bar
                 .child(div().flex_1(), None)
                 .child(
-                    btn("スライサー", 26., 8., fs::SM)
+                    cfg_open(btn("スライサー", 26., 8., fs::SM), self.input.pop == Some(Kind::Cfg))
                         .id("ds-cfg")
                         .px(u(10.))
                         .text_color(hex(pal::H_INPUT))
-                        .on_click(cx.listener(later("スライサー ▾ の面は、次の段（G2a-2）で移します")))
+                        .on_click(cx.listener(|me, _, w, cx| me.toggle_pop(Kind::Cfg, "ds-cfg", w, cx)))
                         .child(div().ml(u(4.)).text_size(u(11.)).child("▾")),
                     Some(probe::id("ds-cfg", None)),
                 )
@@ -399,6 +557,32 @@ impl Render for Dashboard {
                 panel::render(&p, radius, window)
             })
             .collect();
-        root.children(panels)
+        let mut root = root.children(panels);
+        if let Some(p) = &vm.pop {
+            let at = self.pop_at.unwrap_or(Bounds { origin: point(px(ww / 2. - 150.), px(HEADER_H + 60.)), size: Default::default() });
+            // 面の札の上の押下は、札の側（開く／閉じる）に任せる（今の画面の dismissable の keep）
+            let body = vpop::render(p, cx)
+                .id("db-pop")
+                .occlude()
+                .track_focus(&self.focus)
+                .on_key_down(cx.listener(|me, e: &gpui::KeyDownEvent, w, cx| {
+                    if e.keystroke.key == "escape" {
+                        me.pop_act(PopAct::Close, w, cx);
+                    }
+                }))
+                .on_mouse_down_out(cx.listener(move |me, e: &gpui::MouseDownEvent, w, cx| {
+                    if !at.contains(&e.position) {
+                        me.pop_act(PopAct::Close, w, cx);
+                    }
+                }));
+            // 面は札の下 6px（入らなければ上）・窓の端から 8px は空ける（今の画面の placeBelow）
+            root = root.child(
+                deferred(
+                    anchored().attach(at, Anchor::BottomLeft).offset(point(px(0.), px(6.))).snap_to_window_with_margin(px(8.)).child(body),
+                )
+                .with_priority(1),
+            );
+        }
+        root
     }
 }

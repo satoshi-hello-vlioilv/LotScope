@@ -1,5 +1,5 @@
 {
- "//": "押す操作の筋書き（program/tools/gpui-vm-check.mjs と desktop/ui/examples/vm_dump.rs の --acts が読む）。手順の字は今の画面の data-* の印（「名=値」・値の無い印は「名」）で、Web は [data-名=\"値\"] を、GPUI は同じ名前の押せる物（ls_ui::probe）を押す。筋書きごとに覚え（/api/ui-state）を空にしてから始める。sizes は比べる大きさ（帯が入り切らない窓では今の画面が詰めた形〈選ぶ欄〉になる。今の場面では 1280 でも入り切る）",
+ "//": "押す操作の筋書き（program/tools/gpui-vm-check.mjs と desktop/ui/examples/vm_dump.rs の --acts が読む）。手順の字は今の画面の data-* の印（「名=値」・値の無い印は「名」）で、Web は [data-名=\"値\"] を、GPUI は同じ名前の押せる物（ls_ui::probe）を押す。筋書きごとに覚え（/api/ui-state）を空にしてから始める。sizes は比べる大きさ（帯が入り切らない窓では今の画面が詰めた形〈選ぶ欄〉になる。今の場面では 1280 でも入り切る）。開いている面の中の印は、帯の印より先に押す（面の「すべての設備に戻す」・「閉じる」）",
  "sizes": ["1728x1152", "1536x864", "1280x720"],
  "acts": [
   {"name": "期間 今日", "steps": ["ds-period=today"]},
@@ -8,6 +8,21 @@
   {"name": "設備グループ CR ライン", "steps": ["ds-group=CR ライン"]},
   {"name": "同じ設備グループを 2 回で外れる・L ライン→すべて", "steps": ["ds-group=CR ライン", "ds-group=CR ライン", "ds-group=L ライン", "ds-all"]},
   {"name": "期間と設備を選んで × 外す", "steps": ["ds-period=this_month", "ds-group=L ライン", "ds-clear"]},
-  {"name": "組んだままに戻す", "steps": ["ds-period=last_month", "ds-period="]}
+  {"name": "組んだままに戻す", "steps": ["ds-period=last_month", "ds-period="]},
+  {"name": "設備… を開く", "steps": ["ds-pick"]},
+  {"name": "設備… で 1 台とグループの見出し", "steps": ["ds-pick", "ds-eq=CR1", "ds-gck=L ライン"]},
+  {"name": "設備… で選んで閉じる・同じ札でまた閉じる", "steps": ["ds-pick", "ds-eq=CR2", "ds-done", "ds-pick", "ds-gck=CR ライン", "ds-pick"]},
+  {"name": "設備… の すべての設備に戻す", "steps": ["ds-group=CR ライン", "ds-pick", "ds-all"]},
+  {"name": "日付の暦を開く", "steps": ["ds-date"]},
+  {"name": "暦で 2 日を選ぶ", "steps": ["ds-date", "ds-day=2026-10-02", "ds-day=2026-10-01"]},
+  {"name": "暦の前の月で始めの日だけ", "steps": ["ds-date", "ds-calm=-1", "ds-day=2026-09-28"]},
+  {"name": "暦の日付を開き直して外す", "steps": ["ds-date", "ds-day=2026-10-01", "ds-day=2026-10-01", "ds-date", "ds-dateclear"]},
+  {"name": "面を替える（設備… から日付へ）", "steps": ["ds-pick", "ds-date"]},
+  {"name": "スライサー ▾ を開く", "steps": ["ds-cfg"]},
+  {"name": "スライサー ▾ で出す物を外す", "steps": ["ds-cfg", "ds-part=date", "ds-part=period"]},
+  {"name": "スライサー ▾ で出す物を全部外す", "steps": ["ds-cfg", "ds-part=date", "ds-part=period", "ds-part=equip"]},
+  {"name": "スライサー OFF にして戻す", "steps": ["ds-cfg", "ds-on", "ds-done", "ds-cfg", "ds-on"]},
+  {"name": "スライサー OFF のまま面を開く", "steps": ["ds-period=today", "ds-cfg", "ds-on"]},
+  {"name": "面の外（帯の札）を押して閉じる", "steps": ["ds-pick", "ds-eq=CR1", "ds-period=today"]}
  ]
 }

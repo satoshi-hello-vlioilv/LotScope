@@ -98,6 +98,16 @@ pub struct Slicer {
     pub equip_pick: Chip,
     /// 「n / m 枚に効いています」（効いていなければ None）
     pub hits: Option<String>,
+    /// 帯に出す物（period・date・equip。「スライサー ▾」で選ぶ）
+    pub parts: Vec<String>,
+    /// 出す物が 1 つも無いときの言葉（ほかは空）
+    pub none: String,
+}
+
+impl Slicer {
+    pub fn has(&self, part: &str) -> bool {
+        self.parts.iter().any(|p| p == part)
+    }
 }
 
 /// 期間の札（鍵〈今の画面の data-ds-period〉・字）。
@@ -150,7 +160,8 @@ fn same(a: &[String], b: &[String]) -> bool {
 
 /// 絞りの段の中身。slice は覚えのこのダッシュボードの選び（{period, equips, set}。無ければ Null）、today は答えの「いま」の日、
 /// hits は (効くパネルの数, パネルの数)。
-pub fn slicer(slice: &Value, tree: &Value, today: &str, hits: (usize, usize)) -> Slicer {
+/// parts は帯に出す物（period・date・equip）。
+pub fn slicer(slice: &Value, tree: &Value, today: &str, hits: (usize, usize), parts: &[String]) -> Slicer {
     let per = &slice["period"];
     let eq: Vec<String> = arr(&slice["equips"]).iter().filter_map(Value::as_str).map(str::to_string).collect();
     let k = super::slice::back_of(per);
@@ -180,6 +191,8 @@ pub fn slicer(slice: &Value, tree: &Value, today: &str, hits: (usize, usize)) ->
         equips,
         equip_pick: Chip { label: if custom { format!("設備 {}", eq.len()) } else { "設備…".into() }, on: custom },
         hits: active.then(|| format!("{} / {} 枚に効いています", hits.0, hits.1)),
+        parts: parts.to_vec(),
+        none: if parts.is_empty() { "出す物がありません（スライサー ▾ で選びます）".into() } else { String::new() },
     }
 }
 
@@ -442,12 +455,13 @@ mod tests {
 
     #[test]
     fn slicer_default_and_choices() {
-        let sl = slicer(&Value::Null, &tree(), "2026-10-03", (0, 6));
+        let sl = slicer(&Value::Null, &tree(), "2026-10-03", (0, 6), &[]);
         let on: Vec<&str> = sl.periods.iter().filter(|c| c.on).map(|c| c.label.as_str()).collect();
         assert_eq!(on, ["組んだまま"]);
         assert_eq!(sl.equips.iter().map(|c| c.label.as_str()).collect::<Vec<_>>(), ["すべて", "CR ライン", "L ライン"]);
         assert!(sl.equips[0].on && sl.hits.is_none() && sl.month == "月" && !sl.month_next && sl.date.label == "日付…");
-        let sl = slicer(&json!({"period": {"kind": "month", "n": 11}, "equips": ["L-3", "L-1", "L-2"]}), &tree(), "2026-10-03", (4, 6));
+        let sl =
+            slicer(&json!({"period": {"kind": "month", "n": 11}, "equips": ["L-3", "L-1", "L-2"]}), &tree(), "2026-10-03", (4, 6), &[]);
         assert_eq!((sl.month.as_str(), sl.month_on, sl.month_next), ("2025年11月", true, true));
         assert!(sl.equips[2].on && !sl.equips[0].on && !sl.equip_pick.on);
         assert_eq!(sl.hits.as_deref(), Some("4 / 6 枚に効いています"));
@@ -456,10 +470,11 @@ mod tests {
             &tree(),
             "2026-10-03",
             (1, 6),
+            &[],
         );
         assert_eq!((sl.date.label.as_str(), sl.date.on, sl.equip_pick.label.as_str()), ("日付 10/5〜10/20", true, "設備 1"));
         assert!(sl.periods.iter().all(|c| !c.on));
-        let sl = slicer(&json!({"period": {"kind": "days", "n": 14}}), &tree(), "2026-10-03", (1, 6));
+        let sl = slicer(&json!({"period": {"kind": "days", "n": 14}}), &tree(), "2026-10-03", (1, 6), &[]);
         assert!(sl.periods.iter().all(|c| !c.on), "直近 7 日の札は n 7 だけ");
     }
 

@@ -48,6 +48,11 @@ pub mod pal {
     pub const HEAD_TO: u32 = 0x2b5f79;
     pub const INPUT_SOFT: u32 = 0xe3ecf5;
     pub const AMBER_PALE: u32 = 0xfff3d6;
+    /// 浮かぶ面・メニューの枠（--pop-line）
+    pub const POP_LINE: u32 = 0xb9ccd4;
+    /// 打つ欄の枠と地（--edit-line・--edit-field）
+    pub const EDIT_LINE: u32 = 0xecd29a;
+    pub const EDIT_FIELD: u32 = 0xfffdf8;
 }
 
 /// 見出し帯の上の色（app.css の header の決まり。紺の帯の上なので白の濃淡で段を付ける）。

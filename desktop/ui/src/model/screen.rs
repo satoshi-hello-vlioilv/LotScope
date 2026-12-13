@@ -2,7 +2,7 @@
 //! 画面（view）と、撮影の道具の見せる値の書き出し（examples/vm_dump.rs）が同じ関数を通る（Web の DOM の字と突き合わせる物と、
 //! 描く物が同じになる）。
 
-use super::{board, dash, grid, panel, slice, tabs};
+use super::{board, dash, grid, panel, pop, slice, tabs};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -94,6 +94,9 @@ pub struct DashIn {
     pub answers: HashMap<String, Result<Value, String>>,
     /// 引き直した時刻（この PC の時計の時・分。まだなら None）
     pub at: Option<(u32, u32)>,
+    /// 開いている面と、暦の状態（見ている月・押した始めの日）
+    pub pop: Option<pop::Kind>,
+    pub cal: pop::Cal,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -101,11 +104,15 @@ pub struct Dash {
     pub picker: dash::Picker,
     pub when: String,
     pub slicer: Option<dash::Slicer>,
+    /// 開いている面の中身
+    pub pop: Option<pop::Pop>,
     pub areas: grid::Areas,
     pub panels: Vec<Panel>,
     /// 開いているダッシュボードの id（覚えに書く）
     pub id: String,
     pub loaded: bool,
+    /// 帯を出していない（道具の段に「スライサー OFF ▾」を出す）
+    pub slicer_off: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -156,6 +163,14 @@ pub fn current(i: &DashIn) -> (Option<&Value>, Value) {
     (i.list.as_ref().and_then(|l| dash::current(l, &remembered)), memo)
 }
 
+/// 今日（'YYYY-MM-DD'。答えの now から。控えの時計に合わせる〈この PC の時計でなく〉）。
+pub fn today(i: &DashIn) -> String {
+    i.answers
+        .values()
+        .find_map(|a| a.as_ref().ok().and_then(|d| d["now"].as_str().map(|t| t.get(0..10).unwrap_or("").to_string())))
+        .unwrap_or_default()
+}
+
 pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure) -> Dash {
     let null = Value::Null;
     let list = i.list.as_ref().unwrap_or(&null);
@@ -164,19 +179,22 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
     let body = cur.map(|c| &c["body"]).unwrap_or(&null);
     let panels_in: &[Value] = body["panels"].as_array().map(Vec::as_slice).unwrap_or(&[]);
     let rows = body["rows"].as_u64().unwrap_or(8).clamp(1, 1200) as u32;
-    let today = i
-        .answers
-        .values()
-        .find_map(|a| a.as_ref().ok().and_then(|d| d["now"].as_str().map(|t| t.get(0..10).unwrap_or("").to_string())))
-        .unwrap_or_default();
+    let today = today(i);
     let slice = &memo["slice"][id.as_str()];
-    let off = slicer_off(&memo, &id, body);
+    let cfg = pop::bar_cfg(&memo, &id, body, false);
+    let off = pop::bar_off(&cfg);
     let loaded = i.list.is_some();
     let srcs: Vec<Value> = i.sources.as_ref().and_then(|s| s["items"].as_array().cloned()).unwrap_or_default();
     let tree = i.tree.as_ref().unwrap_or(&null);
     let groups = dash::equip_groups(tree, s(slice, "set"));
     let hit = ask(i, |a| a.hit_count());
-    let slicer = (loaded && !off && cur.is_some()).then(|| dash::slicer(slice, tree, &today, (hit, panels_in.len())));
+    let slicer =
+        (loaded && !off && cur.is_some()).then(|| dash::slicer(slice, tree, &today, (hit, panels_in.len()), &pop::bar_parts(&cfg)));
+    let pop = i.pop.map(|k| match k {
+        pop::Kind::Pick => pop::pick(slice, tree).map(pop::Pop::Pick).unwrap_or(pop::Pop::PickWait),
+        pop::Kind::Date => pop::Pop::Date(pop::cal_pop(&i.cal, &slice["period"], &today)),
+        pop::Kind::Cfg => pop::Pop::Cfg(pop::cfg_pop(&cfg, false, panels_in.iter().filter(|p| s(p, "visual") == "slicer").count())),
+    });
     let areas = grid::areas(win_w, win_h, header_h, slicer.is_some());
     let cx = PanelCx { grid: &areas.grid, rows, srcs: &srcs, groups: &groups, slice, today: &today, measure };
     let panels = ask(i, |a| panels_in.iter().map(|p| panel_vm(p, a, i.answers.get(s(p, "id")), &cx)).collect());
@@ -184,16 +202,13 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
         picker: dash::picker(list, cur),
         when: i.at.map(|(h, m)| dash::when(h, m)).unwrap_or_default(),
         slicer,
+        pop,
         areas,
         panels,
         id,
         loaded,
+        slicer_off: loaded && off && cur.is_some(),
     }
-}
-
-/// 帯のスライサーを出さないか（この PC の見え方 bar の off → ダッシュボードの設定 slicer.off）。
-fn slicer_off(memo: &Value, id: &str, body: &Value) -> bool {
-    memo["bar"][id]["off"].as_bool().or_else(|| body["slicer"]["off"].as_bool()).unwrap_or(false)
 }
 
 /// 数えるときのパネルを作る係（model::slice::Ask）を、開いているダッシュボードと覚えから組んで f に渡す。
@@ -210,7 +225,7 @@ pub fn ask<R>(i: &DashIn, f: impl FnOnce(&slice::Ask) -> R) -> R {
         slice: &memo["slice"][id.as_str()],
         picks: &memo["pick"][id.as_str()],
         quick: &memo["quick"][id.as_str()],
-        off: slicer_off(&memo, &id, body),
+        off: pop::bar_off(&pop::bar_cfg(&memo, &id, body, false)),
         can_equip: &can_equip,
     })
 }
