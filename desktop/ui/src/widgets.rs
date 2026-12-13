@@ -411,7 +411,8 @@ pub fn text_field(state: &Entity<InputState>, h: f32, size: f32, focused: bool) 
         .bg(hex(pal::EDIT_FIELD))
         .text_size(u(size))
         .text_color(hex(pal::INK))
-        .child(Input::new(state).appearance(false).w_full());
+        // Input は自分の左右の余白（10px）と字の大きさ（text_sm）を持つので、外の枠の余白と字の大きさだけにする（今の画面の input の padding と font-size）
+        .child(Input::new(state).appearance(false).w_full().px_0().text_size(u(size)));
     focus_ring(d, focused)
 }
 

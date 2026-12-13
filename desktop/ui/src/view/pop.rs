@@ -241,7 +241,11 @@ fn set_save(v: &SetSave, f: &Fields, cx: &mut Cx) -> Div {
         .child(
             Row::new(div().flex().flex_col().gap(u(4.)))
                 .child(field("名前"), None)
-                .child(text_field(&f.name, 30., 13.5, f.ring(&f.name)), Some(probe::id("db-setname", None)))
+                .child(
+                    // 今の画面の .db-field input は font:inherit で見出しの太字を引き継ぐ
+                    text_field(&f.name, 30., 13.5, f.ring(&f.name)).font_weight(FontWeight::BOLD),
+                    Some(probe::id("db-setname", None)),
+                )
                 .done(),
         )
         .child(div().flex().flex_col().gap(u(4.)).child(field("置き場")).child(scopes.done()))
