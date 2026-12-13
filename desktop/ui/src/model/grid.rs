@@ -78,9 +78,39 @@ pub fn body(panel: &Rect, sub: bool) -> (f32, f32) {
     (w.max(0.), h.max(0.))
 }
 
+/// CSS の格子の fr の配り方（minmax(最小, n fr) の列の並び。free は fr の列に配る幅〈決まった幅の列と間を引いた残り〉）。
+/// 1 fr の幅は 残り ÷ fr の計。最小が自分の分より大きい列は最小に留め、その列を除いた残りで 1 fr を求め直す（CSS Grid の
+/// 「fr の大きさを求める」と同じ。前は列ごとに max(最小, 分) を別々に取り、最小に留めた列の分だけ計が残りを超えて、右の列が切れていた）。
+/// 最小の計が残りを超えるときは、どれも最小（はみ出す。今の画面も同じ）。
+pub fn fr_tracks(free: f32, tracks: &[(f32, f32)]) -> Vec<f32> {
+    let mut fixed = vec![false; tracks.len()];
+    loop {
+        let rest = free - tracks.iter().zip(&fixed).filter(|(_, f)| **f).map(|(t, _)| t.0).sum::<f32>();
+        let frs: f32 = tracks.iter().zip(&fixed).filter(|(_, f)| !**f).map(|(t, _)| t.1).sum();
+        let unit = if frs > 0. { (rest / frs).max(0.) } else { 0. };
+        let over: Vec<usize> = (0..tracks.len()).filter(|&i| !fixed[i] && tracks[i].0 > unit * tracks[i].1).collect();
+        if over.is_empty() {
+            return tracks.iter().zip(&fixed).map(|(t, f)| if *f { t.0 } else { unit * t.1 }).collect();
+        }
+        over.into_iter().for_each(|i| fixed[i] = true);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// fr の配り方: 余れば fr の比、最小に留めた列の分は残りの列から引く、最小の計が足りなければどれも最小。
+    #[test]
+    fn fr_tracks_like_css_grid() {
+        let near = |a: Vec<f32>, b: &[f32]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 0.01);
+        assert!(near(fr_tracks(170., &[(96., 1.), (28., 0.7)]), &[100., 70.]));
+        // 1 fr = 126/1.7 = 74.1 < 96: 名前は 96、棒は残りの 30（前の形は 52 にして計が 22 はみ出した）
+        assert!(near(fr_tracks(126., &[(96., 1.), (28., 0.7)]), &[96., 30.]));
+        assert!(near(fr_tracks(100., &[(96., 1.), (28., 0.7)]), &[96., 28.]));
+        assert!(near(fr_tracks(1424., &[(468., 0.78), (0., 1.45)]), &[498.08, 925.92]));
+        assert!(near(fr_tracks(1000., &[(468., 0.78), (0., 1.45)]), &[468., 532.]));
+    }
 
     fn near(a: f32, b: f32) -> bool {
         (a - b).abs() < 0.11

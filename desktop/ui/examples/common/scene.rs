@@ -134,6 +134,15 @@ pub fn settle(cx: &mut HeadlessAppContext) -> Vec<String> {
     cx.update(|cx| ls_ui::api::api(cx).errors())
 }
 
+/// 人が画面を見るまでの間（1 秒）、時計を進める。読み込みの後に遅れて出す物（初めての知らせ〈0.6 秒後〉）を撮る絵に出す
+/// （今の画面の撮影も、読み込みの後に 0.3 秒と手ごとに 0.15 秒待つので、押す前に知らせが出ている）。
+pub fn look(cx: &mut HeadlessAppContext) {
+    for _ in 0..20 {
+        cx.advance_clock(Duration::from_millis(50));
+        cx.run_until_parked();
+    }
+}
+
 /// 覚えの控え（/api/ui-state）を空にする（今の撮影 ui-harness.mjs が頁を開くたびに消すのと同じ。筋書きごとに前の選びを持ち越さない）。
 pub fn reset_ui_state(b: &dyn ls_ui::Backend) {
     let r = b.call("GET", "/api/ui-state", "", b"");
@@ -152,6 +161,13 @@ fn draw(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle) {
         window.draw(cx).clear(cx);
     })
     .expect("描けません");
+}
+
+/// 撮る前に 2 回描く（前の描画で測った高さを使う所〈明細の行の表〉は、本物の窓では次の描画で直る。撮る絵もその後の形にする）。
+pub fn redraw(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle) {
+    draw(cx, win);
+    cx.run_until_parked();
+    draw(cx, win);
 }
 
 /// 押せる物を見せて、真ん中の置き場を返す。送る箱（overflow）の中で切れていれば、箱の真ん中でホイールを回して
@@ -192,7 +208,8 @@ fn shown(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, id: &str) -> R
 /// → 失敗の言葉（描かれていない・読み込みの失敗）。押す前に描くので、いま出ていない物（前の描画の残り）は押さない。
 /// 「right:名前」は右ボタン（右クリックのメニュー）、「key:escape」はキーを 1 つ押す（開いている面・メニューを閉じる）、
 /// 「type:名前=字」は打つ欄を押して中身を全部選び、消してから 1 字ずつ打つ（今の画面の fill と同じく中身を入れ替える。字が空なら消すだけ。
-/// 名前と字は最後の「=」で分ける: type:vf-val=0=ab）、「pick:名前|値」は選ぶ欄を押して開き、選び（opt:名前|値）を押す（今の画面の selectOption）
+/// 名前と字は最後の「=」で分ける: type:vf-val=0=ab）、「pick:名前|値」は選ぶ欄を押して開き、選び（opt:名前|値）を押す（今の画面の selectOption）、
+/// 「dbl:名前」は同じ所を 2 回続けて押す（2 回目は押した回数 2。今の画面の dblclick）、「hover:名前」は指を置くだけ（押さない。今の画面の hover）
 pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str) -> Result<(), String> {
     use gpui::{InputEvent, KeyDownEvent, Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent};
     if let Some((id, value)) = step.strip_prefix("pick:").and_then(|t| t.split_once('|')) {
@@ -226,18 +243,29 @@ pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str
         })
         .map_err(|e| format!("押せません: {e}"))?;
     } else {
-        let (button, id) = match step.strip_prefix("right:") {
-            Some(id) => (MouseButton::Right, id),
-            None => (MouseButton::Left, step),
+        let (button, id, times) = match (step.strip_prefix("right:"), step.strip_prefix("dbl:"), step.strip_prefix("hover:")) {
+            (Some(id), _, _) => (MouseButton::Right, id, 1),
+            (_, Some(id), _) => (MouseButton::Left, id, 2),
+            (_, _, Some(id)) => (MouseButton::Left, id, 0),
+            _ => (MouseButton::Left, step, 1),
         };
         let at = shown(cx, win, id)?;
+        // 押す前に指を動かす（人と同じ手。今の画面の Playwright の click も動かしてから押すので、押した所のホバーの形も同じになる）
         cx.update_window(win, |_, window, cx| {
-            let down = MouseDownEvent { button, position: at, modifiers: Modifiers::default(), click_count: 1, first_mouse: false };
-            window.dispatch_event(down.to_platform_input(), cx);
-            let up = MouseUpEvent { button, position: at, modifiers: Modifiers::default(), click_count: 1 };
-            window.dispatch_event(up.to_platform_input(), cx);
+            let mv = gpui::MouseMoveEvent { position: at, pressed_button: None, modifiers: Modifiers::default() };
+            window.dispatch_event(mv.to_platform_input(), cx);
         })
-        .map_err(|e| format!("押せません: {e}"))?;
+        .map_err(|e| format!("動かせません: {e}"))?;
+        for click_count in 1..=times {
+            cx.update_window(win, |_, window, cx| {
+                let down = MouseDownEvent { button, position: at, modifiers: Modifiers::default(), click_count, first_mouse: false };
+                window.dispatch_event(down.to_platform_input(), cx);
+                let up = MouseUpEvent { button, position: at, modifiers: Modifiers::default(), click_count };
+                window.dispatch_event(up.to_platform_input(), cx);
+            })
+            .map_err(|e| format!("押せません: {e}"))?;
+            cx.run_until_parked();
+        }
     }
     let errors = settle(cx);
     if errors.is_empty() {

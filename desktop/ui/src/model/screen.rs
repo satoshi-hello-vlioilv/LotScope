@@ -105,6 +105,8 @@ pub struct DashIn {
     pub save: boards::SaveIn,
     /// パネルを絞る面の状態（開いているパネル・絞り込み・段・値で絞る部品）
     pub filter: Option<super::dfilter::DfIn>,
+    /// 開いている明細の窓の状態（一時の表示。覚えない）
+    pub drill: Option<super::drill::State>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -126,6 +128,9 @@ pub struct Dash {
     pub slicer_off: bool,
     /// ダッシュボードが 1 つも無い（組み込みも外した）: グリッドの真ん中の知らせ（見出し・次にすること）。このとき「編集」は出さない
     pub none: Option<(String, String)>,
+    /// 開いている明細の窓の見せる値と、行の表の初めの 20 行の字（突き合わせが読む）
+    pub drill: Option<super::drill::View>,
+    pub drill_rows: Vec<Vec<String>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -246,6 +251,8 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
             };
             ("ダッシュボードがありません".to_string(), format!("左上の ▾ から「＋ 空から作る」か、{next}"))
         }),
+        drill: i.drill.as_ref().map(super::drill::view),
+        drill_rows: i.drill.as_ref().map(|d| super::drill::first_rows(&d.rv, 20)).unwrap_or_default(),
     }
 }
 

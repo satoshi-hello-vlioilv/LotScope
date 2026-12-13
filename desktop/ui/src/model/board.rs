@@ -3,7 +3,7 @@
 //! 行の段（既定は設備）を共通にして、列のまとまり（それぞれほかのパネルと同じ組み方で数えた答え）を横に並べる。
 //! 場面の「設備ごとの仕掛と前日の実績」は、仕掛ロット数（棒）＋前日の直ごとの実績本数（濃淡・計・0 本の印）。
 
-use super::{dash, fmt, panel::cell};
+use super::{dash, drill, fmt, panel::cell};
 use serde_json::Value;
 
 fn s<'a>(v: &'a Value, k: &str) -> &'a str {
@@ -51,6 +51,8 @@ pub enum Part {
 pub struct Row {
     pub name: String,
     pub parts: Vec<Part>,
+    /// まとまりごと・セルごとの明細の印（今の画面の data-dr {g, r: [行の鍵], c: 列の鍵, m: 0}。数の無いセルは None）
+    pub dr: Vec<Vec<Option<String>>>,
 }
 
 /// まとまりの見出し（題・計・列の札・まとまりの色）。
@@ -65,6 +67,8 @@ pub struct Head {
     /// 列の段の無い棒のまとまり（見出しは 2 段ぶん・欄は伸びる）
     pub bar: bool,
     pub color: u32,
+    /// 計の明細の印（{g, r: [], c: [], m: 0}。計が無い・0 なら None）
+    pub dr: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
@@ -351,19 +355,24 @@ pub fn board(p: &Value, d: &Value) -> Board {
                 sum: !m.cols.is_empty() && g["total"].as_bool() == Some(true),
                 bar: m.cols.is_empty() && matches!(s(g, "look"), "bar" | "stack"),
                 color: if s(g, "color").is_empty() { dash::source_color(s(g, "source")) } else { parse_hex(s(g, "color")).unwrap_or(0) },
+                dr: m.total.filter(|t| *t != 0.).map(|_| drill::key(Some(gi), &[], &[], 0)),
             }
         })
         .collect();
     let rows = order
         .iter()
         .enumerate()
-        .map(|(ri, k)| Row {
-            name: k.clone(),
-            parts: gs
+        .map(|(ri, k)| {
+            let (parts, dr) = gs
                 .iter()
                 .enumerate()
-                .map(|(gi, g)| part(g, gi, k, ri == 0, &models[gi], answers.get(gi), row_dim, &flagged[gi]))
-                .collect(),
+                .map(|(gi, g)| {
+                    let p = part(g, gi, k, ri == 0, &models[gi], answers.get(gi), row_dim, &flagged[gi]);
+                    let keys = keys_of(&p, gi, k, &models[gi]);
+                    (p, keys)
+                })
+                .unzip();
+            Row { name: k.clone(), parts, dr }
         })
         .collect();
     let flags = gs
@@ -394,6 +403,35 @@ pub fn board(p: &Value, d: &Value) -> Board {
         .collect::<Vec<_>>()
         .join("　");
     Board { row_name: if row_dim == "@equip" { "設備".into() } else { row_dim.to_string() }, heads, rows, flags, meta }
+}
+
+/// セルごとの明細の印（今の画面の bd: 数のあるセルだけ。直の段の数の無い直〈鍵が \u{0} で始まる〉と勤務体系に無い直は付けない）。
+fn keys_of(p: &Part, gi: usize, label: &str, m: &Model) -> Vec<Option<String>> {
+    let Part::Cells(cells) = p else { return vec![None] };
+    let Some(r) = m.row(label) else { return vec![None; cells.len()] };
+    let rk = [Value::String(r.1.clone())];
+    let has = |c: &Cell| match c {
+        Cell::Zero | Cell::Na => false,
+        Cell::Bar { text, .. } => text != "–",
+        Cell::Heat { .. } => true,
+        Cell::Plain { text } | Cell::Sum { text, .. } => text != "0",
+    };
+    cells
+        .iter()
+        .enumerate()
+        .map(|(ci, c)| {
+            if !has(c) {
+                return None;
+            }
+            match (m.cols.get(ci), c) {
+                (Some((path, _)), Cell::Heat { .. } | Cell::Plain { .. }) if !path.first().is_some_and(|x| x.starts_with('\u{0}')) => {
+                    Some(drill::key(Some(gi), &rk, &drill::strs(path), 0))
+                }
+                (Some(_), Cell::Heat { .. } | Cell::Plain { .. }) => None,
+                _ => Some(drill::key(Some(gi), &rk, &[], 0)),
+            }
+        })
+        .collect()
 }
 
 fn parse_hex(t: &str) -> Option<u32> {
@@ -778,9 +816,11 @@ mod tests {
             sum: !bar,
             bar,
             color: 0,
+            dr: None,
         };
         let row = Row {
             name: "L-1".into(),
+            dr: vec![],
             parts: vec![
                 Part::Cells(vec![Cell::Bar { frac: 1., text: "231".into() }]),
                 Part::Cells(vec![Cell::Heat { text: "3".into(), alpha: 0.4 }, Cell::Zero, Cell::Sum { text: "4".into(), flag: None }]),

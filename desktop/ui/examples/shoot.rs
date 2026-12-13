@@ -82,6 +82,7 @@ fn main() {
             cx.update_window(win.into(), |_, window, _| window.activate_window()).expect("窓を選べません");
             let tag = format!("{state}-{}x{}", w as u32, h as u32);
             let mut errors = scene::settle(&mut cx);
+            scene::look(&mut cx);
             for s in &steps {
                 if errors.is_empty() {
                     if let Err(e) = scene::click(&mut cx, win.into(), s) {
@@ -94,6 +95,7 @@ fn main() {
                 failed += 1;
                 continue;
             }
+            scene::redraw(&mut cx, win.into());
             match cx.capture_screenshot(win.into()) {
                 Ok(img) => {
                     let f = out.join(format!("{tag}.png"));

@@ -8,6 +8,7 @@
 
 use super::{dfilter as vdf, panel, pop as vpop};
 
+mod drill;
 mod filter;
 use crate::api::{api, q, Res};
 use crate::model::dash::equip_groups;
@@ -18,6 +19,7 @@ use crate::model::{boards, grid, menu};
 use crate::probe::{self, Row};
 use crate::theme::{fs, pal, u, HEADER_H};
 use crate::widgets::{btn, chip, hex, icon, icon_btn, line, shadow_sm, text_w, Icon};
+pub use drill::DdAct;
 use gpui::prelude::*;
 use gpui::{
     anchored, deferred, div, point, px, Anchor, AnyElement, Bounds, Context, Entity, FocusHandle, FontWeight, MouseButton, Pixels,
@@ -25,6 +27,8 @@ use gpui::{
 };
 use gpui_component::input::{InputEvent, InputState};
 use serde_json::{json, Value};
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 use std::time::Duration;
 
 /// 写している間の引き直しの間（dashboard.js の RETRY_MS）と、出ているあいだの引き直しの間（POLL_MS）。
@@ -52,6 +56,18 @@ pub struct Dashboard {
     fields: Fields,
     /// パネルを絞る面の変更を効かせるのを待つ仕事（続けて変えたら最後の 1 回だけ効かせる。dash/filter.rs の df_emit）
     df_wait: Option<Task<()>>,
+    /// 明細の窓（dash/drill.rs）: 開いている選ぶ欄の名前・行の表の高さ（前の描画で測った）・Esc を受ける所・横の送り棒を引いている
+    /// ・行の表の置き場（描いた時の物。端の札の送り先・ホイール・送り棒）・初めての知らせを待っている・
+    /// 右クリックで押した数（メニューの「この数の明細を見る」）
+    dd_pick: Option<String>,
+    dd_area: Rc<Cell<f32>>,
+    dd_focus: FocusHandle,
+    dd_drag: bool,
+    /// 明細の窓で 1 回目に押した物の名前（ダブルクリックは 2 回とも同じ物を押したときだけ。窓を開いた押下の続きを拾わない）
+    dd_click1: Option<SharedString>,
+    dd_geo: Rc<RefCell<super::drill::Geo>>,
+    hint_queued: bool,
+    menu_dr: Option<(String, panel::Dr)>,
 }
 
 /// 面の中の打つ欄（共通の部品 widgets::text_field で描く。値は InputState が持ち、打つたびに on_field が受ける）。
@@ -63,14 +79,16 @@ pub struct Fields {
     pub search: Entity<InputState>,
     pub cv: [Entity<InputState>; 2],
     pub pn: Entity<InputState>,
+    /// 明細の窓: 列を探す
+    pub fq: Entity<InputState>,
     /// いま入っている欄（描く前に dash の render が決める。欄の印〈widgets::focus_ring〉に使う）
     pub focused: Option<gpui::EntityId>,
     _subs: Vec<Subscription>,
 }
 
 impl Fields {
-    fn all(&self) -> [&Entity<InputState>; 7] {
-        [&self.from, &self.to, &self.name, &self.search, &self.cv[0], &self.cv[1], &self.pn]
+    fn all(&self) -> [&Entity<InputState>; 8] {
+        [&self.from, &self.to, &self.name, &self.search, &self.cv[0], &self.cv[1], &self.pn, &self.fq]
     }
 
     /// この欄に入っているか（打つ欄の印を描くか）。
@@ -88,6 +106,7 @@ enum Field {
     Search,
     Cv(usize),
     Pn,
+    Fq,
 }
 
 /// 面の中で押した物（今の画面の onPopClick・onPopChange の data-ds-*）。
@@ -152,6 +171,7 @@ impl Dashboard {
                 me.input.ui_state = it.next().and_then(Result::ok);
                 me.input.sets = it.next().and_then(Result::ok);
                 me.refresh(true, cx);
+                me.hint_later(cx);
             });
         })
         .detach();
@@ -175,6 +195,14 @@ impl Dashboard {
             focus: cx.focus_handle(),
             grid: None,
             df_wait: None,
+            dd_pick: None,
+            dd_area: Rc::new(Cell::new(0.)),
+            dd_focus: cx.focus_handle(),
+            dd_drag: false,
+            dd_click1: None,
+            dd_geo: Default::default(),
+            hint_queued: false,
+            menu_dr: None,
         }
     }
 
@@ -191,6 +219,7 @@ impl Dashboard {
                 // 期間の数は数字だけ（今の画面の type=number）
                 Field::Pn => InputState::new(window, cx).validate(|t, _| t.chars().all(|c| c.is_ascii_digit())),
                 Field::Cv(_) => InputState::new(window, cx),
+                Field::Fq => InputState::new(window, cx).placeholder("列を探す"),
             });
             subs.push(cx.subscribe_in(&st, window, move |me, _, ev: &InputEvent, window, cx| match ev {
                 InputEvent::Change => me.on_field(f, false, window, cx),
@@ -206,7 +235,8 @@ impl Dashboard {
         let search = make(Field::Search, window, cx);
         let cv = [make(Field::Cv(0), window, cx), make(Field::Cv(1), window, cx)];
         let pn = make(Field::Pn, window, cx);
-        Fields { from, to, name, search, cv, pn, focused: None, _subs: subs }
+        let fq = make(Field::Fq, window, cx);
+        Fields { from, to, name, search, cv, pn, fq, focused: None, _subs: subs }
     }
 
     /// 打つ欄が変わった（enter は Enter を押した）。暦は 2026-10-01 か 2026/10/01 の形で、打っている間は月と日が 2 桁そろった時に、
@@ -214,6 +244,7 @@ impl Dashboard {
     fn on_field(&mut self, f: Field, enter: bool, window: &mut Window, cx: &mut Context<Self>) {
         match f {
             Field::Search | Field::Cv(_) | Field::Pn => self.df_field(f, window, cx),
+            Field::Fq => self.dd_fq(cx),
             Field::Name => {
                 self.input.save.name = self.fields.name.read(cx).value().to_string();
                 if enter {
@@ -247,8 +278,8 @@ impl Dashboard {
         Self::set_field(&to, &c.to.replace('-', "/"), window, cx);
     }
 
-    /// 打つ欄の今の字（から・まで・セットの名前・値を検索・条件の値 2 つ・期間の数。突き合わせが読む）。
-    pub fn typed(&self, cx: &gpui::App) -> [String; 7] {
+    /// 打つ欄の今の字（から・まで・セットの名前・値を検索・条件の値 2 つ・期間の数・列を探す。突き合わせが読む）。
+    pub fn typed(&self, cx: &gpui::App) -> [String; 8] {
         let f = &self.fields;
         f.all().map(|f| f.read(cx).value().to_string())
     }
@@ -437,6 +468,7 @@ impl Dashboard {
 
     /// ダッシュボードを開く（今の画面の open: 見つからなければ★の物・一覧の最後。覚え〈id〉に書き、全部を引き直す）。
     fn open(&mut self, id: &str, cx: &mut Context<Self>) {
+        self.input.drill = None;
         let list = self.list();
         let std = boards::id_text(&list["standardId"]);
         let it =
@@ -818,7 +850,8 @@ impl Dashboard {
     }
 
     /// 右クリックのメニューを開く（panel: パネルの id。空ならパネルの外の升）。x・y は窓の座標。
-    fn open_menu(&mut self, panel: &str, x: f32, y: f32, window: &mut Window, cx: &mut Context<Self>) {
+    /// dr: 数の上で押した（メニューの頭に「この数の明細を見る」を出す）。
+    fn open_menu(&mut self, panel: &str, x: f32, y: f32, dr: Option<panel::Dr>, window: &mut Window, cx: &mut Context<Self>) {
         let (cur, memo) = screen::current(&self.input);
         let Some(cur) = cur else { return };
         let list = self.list();
@@ -837,7 +870,8 @@ impl Dashboard {
             let quick = menu::quick_count(&memo["quick"][did.as_str()][panel]);
             let table = p["visual"].as_str() == Some("board") && !ans.is_null();
             let fits = room.free_spot(p["w"].as_i64().unwrap_or(4), p["h"].as_i64().unwrap_or(2)).is_some();
-            (p["title"].as_str().unwrap_or("").to_string(), menu::panel_menu(p, &ans, quick, false, table, fits))
+            let name = dr.as_ref().map(|d| crate::model::drill::menu_name(&d.row, &d.text));
+            (p["title"].as_str().unwrap_or("").to_string(), menu::panel_menu(p, &ans, name.as_deref(), quick, false, table, fits))
         } else {
             let free = self.grid.and_then(|g| grid::cell_at(&g.0, g.1, x, y)).is_some_and(|(c, r)| {
                 !panels.iter().any(|p| {
@@ -849,6 +883,7 @@ impl Dashboard {
         };
         self.input.pop = None;
         self.pop_at = None;
+        self.menu_dr = dr.map(|d| (panel.to_string(), d));
         self.input.menu = Some(menu::Menu { head, panel: panel.to_string(), rows, x, y });
         // Esc で閉じる（メニューが受ける）
         window.focus(&self.focus, cx);
@@ -860,6 +895,11 @@ impl Dashboard {
         use menu::Act as M;
         self.input.menu = None;
         match a {
+            M::Drill(_) => {
+                if let Some((p, dr)) = self.menu_dr.take() {
+                    self.open_drill(&p, &dr, _window, cx);
+                }
+            }
             M::Refresh(id) => {
                 if let Some(p) = self.panels().into_iter().find(|p| p["id"].as_str() == Some(id.as_str())) {
                     self.query(p, cx);
@@ -874,7 +914,7 @@ impl Dashboard {
             }
             M::Filter(id) => self.open_filter(&id, _window, cx),
             M::CopyTable(id) => self.copy_table(&id, cx),
-            M::Flat(_) => self.say("積み上げを一時的に合計にする所は、明細と一緒に後の段（G2b）で移します", cx),
+            M::Flat(_) => self.say("積み上げを一時的に合計にする所は、積み上げのグラフと一緒に後の段（G4）で移します", cx),
             M::CopyImage(_) | M::SaveImage(_) | M::ShotScreen => self.say("画像に写す所は、後の段で移します", cx),
             M::Edit(_) | M::Title(_) | M::Dup(_) | M::CopyPanel(_) | M::Remove(_) | M::AddPanel | M::Paste | M::Undo | M::EnterEdit => {
                 self.say("組む所（編集）は、後の段（G2c）で移します", cx)
@@ -944,6 +984,8 @@ impl Dashboard {
             cx.background_executor().timer(Duration::from_secs(6)).await;
             let _ = this.update(cx, |me, cx| {
                 me.msg = None;
+                // 後に回した「数を押すと明細を見られる」の知らせ
+                me.hint_now(cx);
                 cx.notify();
             });
         }));
@@ -1288,26 +1330,38 @@ impl Render for Dashboard {
         }
         let radius = crate::variant::num(cx, "panel.radius", crate::theme::RADIUS);
         let menu_on = vm.menu.as_ref().map(|m| m.panel.as_str()).unwrap_or("");
-        let mut prow = Row::new(div().absolute().top_0().left_0().size_full());
+        let mut prow = div().absolute().top_0().left_0().size_full();
         for p in &vm.panels {
             let mut p = p.clone();
             p.rect.y -= HEADER_H;
             let id = p.id.clone();
             let mut hook = |d: gpui::Div, hit: panel::Hit, name: &str| -> AnyElement {
                 let pid = p.id.clone();
-                d.id(SharedString::from(name.to_string()))
-                    .cursor_pointer()
-                    .on_click(cx.listener(move |me, _: &gpui::ClickEvent, w, cx| match &hit {
-                        panel::Hit::Filter => me.open_filter(&pid, w, cx),
-                        panel::Hit::QDrop(k) => me.qdrop(&pid, k, cx),
-                    }))
-                    .into_any_element()
+                let mut el = d.id(SharedString::from(name.to_string())).cursor_pointer();
+                if let panel::Hit::Dr(dr) = &hit {
+                    // 数の上の右クリックは、メニューの頭に「この数の明細を見る」（今の画面の panelMenu の dr）
+                    let (pid, dr) = (pid.clone(), dr.clone());
+                    el = el.on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(move |me, e: &gpui::MouseDownEvent, w, cx| {
+                            cx.stop_propagation();
+                            me.open_menu(&pid, e.position.x.as_f32(), e.position.y.as_f32(), Some(dr.clone()), w, cx);
+                        }),
+                    );
+                }
+                el.on_click(cx.listener(move |me, _: &gpui::ClickEvent, w, cx| match &hit {
+                    panel::Hit::Filter => me.open_filter(&pid, w, cx),
+                    panel::Hit::QDrop(k) => me.qdrop(&pid, k, cx),
+                    // 押す・ダブルクリック（2 回目は同じ数なので何もしない）で明細を開く
+                    panel::Hit::Dr(dr) => me.open_drill(&pid, dr, w, cx),
+                }))
+                .into_any_element()
             };
             let mut el = panel::render(&p, radius, window, &mut hook).on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |me, e: &gpui::MouseDownEvent, w, cx| {
                     cx.stop_propagation();
-                    me.open_menu(&id, e.position.x.as_f32(), e.position.y.as_f32(), w, cx);
+                    me.open_menu(&id, e.position.x.as_f32(), e.position.y.as_f32(), None, w, cx);
                 }),
             );
             if p.id == menu_on {
@@ -1320,7 +1374,7 @@ impl Render for Dashboard {
                     inset: false,
                 }]);
             }
-            prow = prow.child(el, Some(probe::id("panel", Some(&p.id))));
+            prow = prow.child(el);
         }
         let rows = screen::current(&self.input).0.and_then(|c| c["body"]["rows"].as_u64()).unwrap_or(8).clamp(1, 1200) as u32;
         // 押した所（e.position）は窓の座標なので、グリッドの箱も窓の座標のまま（見出し帯を含む）
@@ -1328,9 +1382,11 @@ impl Render for Dashboard {
         let mut root = root
             .on_mouse_down(
                 MouseButton::Right,
-                cx.listener(|me, e: &gpui::MouseDownEvent, w, cx| me.open_menu("", e.position.x.as_f32(), e.position.y.as_f32(), w, cx)),
+                cx.listener(|me, e: &gpui::MouseDownEvent, w, cx| {
+                    me.open_menu("", e.position.x.as_f32(), e.position.y.as_f32(), None, w, cx)
+                }),
             )
-            .child(prow.done());
+            .child(prow);
         if let Some((head, next)) = &vm.none {
             // ダッシュボードが 1 つも無い: 何をすればよいかをグリッドの真ん中に（今の画面の .db-none）
             let g = vm.areas.grid;
@@ -1428,6 +1484,38 @@ impl Render for Dashboard {
                 )
                 .with_priority(1),
             );
+        }
+        if let (Some(dv), Some(st)) = (&vm.drill, &self.input.drill) {
+            // 明細の窓（窓の全体に重ねる。Esc は 1 つ前の段へ・送り棒を引いている間は窓のどこでも動きを受ける）
+            let c = super::drill::Ctx {
+                st,
+                pick: self.dd_pick.as_deref(),
+                // 「数を押すと明細を見られる」の案内は、明細を開いた後の窓では言い直さない（今の画面も道具の段だけに出す）
+                msg: self.msg.clone().filter(|m| m.as_ref() != crate::model::drill::HINT),
+                fields: &self.fields,
+                area: self.dd_area.clone(),
+                geo: self.dd_geo.clone(),
+                ww,
+                wh,
+            };
+            let body = super::drill::render(dv, &c, window, cx)
+                .track_focus(&self.dd_focus)
+                .on_key_down(cx.listener(|me, e: &gpui::KeyDownEvent, _, cx| {
+                    if e.keystroke.key == "escape" {
+                        me.dd_esc(cx);
+                    }
+                }))
+                .on_mouse_move(cx.listener(|me, e: &gpui::MouseMoveEvent, _, cx| {
+                    if me.dd_drag {
+                        if e.pressed_button == Some(MouseButton::Left) {
+                            me.dd_drag_at(e.position.x.as_f32(), false, cx);
+                        } else {
+                            me.dd_drag_end();
+                        }
+                    }
+                }))
+                .on_mouse_up(MouseButton::Left, cx.listener(|me, _: &gpui::MouseUpEvent, _, _| me.dd_drag_end()));
+            root = root.child(deferred(anchored().position(point(px(0.), px(0.))).child(body)).with_priority(3));
         }
         root
     }

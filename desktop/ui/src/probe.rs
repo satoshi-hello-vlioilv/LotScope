@@ -50,6 +50,7 @@ pub struct Row {
 }
 
 impl Row {
+    /// d は子の無い Div（名前は前の子から合わせる。子のある Div を渡すと、名前が前からある子にずれる。名前を付けた後〈done の後〉にも子を足さない）。
     pub fn new(d: Div) -> Self {
         Self { d, ids: Vec::new() }
     }

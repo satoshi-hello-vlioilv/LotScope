@@ -2,12 +2,14 @@
 //! （数字・横棒・時の縦棒・合わせた表）。置き場と値は見せる値（model::screen::Panel）で決まっていて、ここは描くだけ。
 
 use super::table;
+use crate::model::drill;
 use crate::model::panel::{BarLayout, Bars, Facets, Kpi, Trend};
 use crate::model::screen::{Body, Panel};
 use crate::theme::{dash as dc, fs, pal, u};
 use crate::widgets::{alpha, hex, icon, line, rect, shadow_sm, text_at, text_w, Align, Icon};
 use gpui::prelude::*;
 use gpui::{div, AnyElement, Div, FontWeight, Window};
+use serde_json::Value;
 
 /// スライサーが効いている印（.db-sbadge: 題の横の破線の札）。畳むか（絵だけ）は見せる値が決める（model::screen の head_fit）。
 fn slice_badge(p: &Panel) -> Div {
@@ -39,6 +41,36 @@ fn slice_badge(p: &Panel) -> Div {
 pub enum Hit {
     Filter,
     QDrop(String),
+    /// 数（明細を開く印）
+    Dr(Dr),
+}
+
+/// 押せる数（今の画面の data-dr）: 印の字・数の字（数字は単位まで・棒は題）・表の行の見出し（右クリックのメニューの名前）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct Dr {
+    pub key: String,
+    pub text: String,
+    pub row: String,
+}
+
+/// 数の印の押せる物の名前（dr=<パネル>|<印>）。
+pub fn dr_id(panel: &str, key: &str) -> String {
+    format!("dr={panel}|{key}")
+}
+
+/// 押せる数（指の形・ホバーの橙。今の画面の [data-dr]:hover）を、押す口に通す。
+pub struct Nums<'a, 'b> {
+    pub panel: &'a str,
+    pub hook: &'a mut Hook<'b>,
+}
+
+impl Nums<'_, '_> {
+    /// 押せる数を作る（名前と、描く物）。
+    pub fn wrap(&mut self, d: Div, key: String, text: String, row: String) -> (AnyElement, gpui::SharedString) {
+        let id = dr_id(self.panel, &key);
+        let el = (self.hook)(d, Hit::Dr(Dr { key, text, row }), &id);
+        (el, id.into())
+    }
 }
 
 /// 押せる物に動きを付ける口（要素・押した物・名前〈probe〉→ 描く物）。撮影の道具などで動きが要らないときは、そのまま返す。
@@ -78,17 +110,18 @@ fn title(p: &Panel) -> Div {
 
 /// パネルを描く（x・y は窓の座標）。
 /// radius は面の角の丸み（案の口 panel.radius。既定は CSS の --radius 10）。
-pub fn render(p: &Panel, radius: f32, window: &Window, hook: Hook) -> Div {
+pub fn render(p: &Panel, radius: f32, window: &Window, mut hook: Hook) -> Div {
     let r = p.rect;
-    let mut head = div().flex().flex_none().items_center().gap(u(8.)).min_h(u(26.)).h(u(26.)).overflow_hidden();
+    // 題に「panel=<id>」の名前（押す操作の筋書きの right:panel=<id> は今の画面と同じく題を右クリックする。題の外は数の印のことがある）
+    let mut head = crate::probe::Row::new(div().flex().flex_none().items_center().gap(u(8.)).min_h(u(26.)).h(u(26.)).overflow_hidden());
     if let Some(c) = p.dot {
-        head = head.child(div().flex_none().size(u(9.)).rounded(u(999.)).bg(hex(c)));
+        head = head.child(div().flex_none().size(u(9.)).rounded(u(999.)).bg(hex(c)), None);
     }
-    head = head.child(title(p));
+    head = head.child(title(p), Some(crate::probe::id("panel", Some(&p.id))));
     if !p.badge.is_empty() {
-        head = head.child(slice_badge(p));
+        head = head.child(slice_badge(p), None);
     }
-    head = head.child(div().flex_1());
+    head = head.child(div().flex_1(), None);
     if let Some(w) = &p.warn {
         let mut b = div()
             .flex()
@@ -112,7 +145,7 @@ pub fn render(p: &Panel, radius: f32, window: &Window, hook: Hook) -> Div {
         if !w.more.is_empty() {
             b = b.child(div().flex_none().font_weight(FontWeight::NORMAL).child(w.more.clone()));
         }
-        head = head.child(b);
+        head = head.child(b, None);
     }
     let pbtn = |label: &str, quiet: bool, on: bool| {
         let d = div()
@@ -149,7 +182,7 @@ pub fn render(p: &Panel, radius: f32, window: &Window, hook: Hook) -> Div {
     };
     let fid = crate::probe::id("db-filter", Some(&p.id));
     let filt = hook(pbtn(&p.filt, false, !p.quick.is_empty()), Hit::Filter, &fid);
-    head = head.child(crate::probe::Row::new(div().flex_none()).child(filt, Some(fid)).done()).child(pbtn("組む", true, false));
+    head = head.child(filt, Some(fid)).child(pbtn("組む", true, false), None);
 
     let mut card = div()
         .absolute()
@@ -180,7 +213,7 @@ pub fn render(p: &Panel, radius: f32, window: &Window, hook: Hook) -> Div {
                 .bg(hex(dc::EMPH_BAR)),
         );
     }
-    card = card.child(head);
+    card = card.child(head.done());
     if !p.sub.is_empty() {
         card = card.child(
             line(p.sub.clone())
@@ -232,15 +265,16 @@ pub fn render(p: &Panel, radius: f32, window: &Window, hook: Hook) -> Div {
         card = card.child(row.done());
     }
     let body = div().relative().flex_1().min_h_0().overflow_hidden();
+    let mut nums = Nums { panel: &p.id, hook: &mut hook };
     let body = match &p.body {
         Body::Wait => body.child(note("数えています…")),
         Body::Error(e) => body.child(note(&format!("読めませんでした: {e}")).text_color(hex(pal::DANGER))),
         Body::Later(v) => body.child(note(&format!("この形（{v}）は後の段で移します"))),
-        Body::Kpi(k) => body.child(kpi(k, p.body_w, p.body_h, window)),
-        Body::Facets(f) => body.child(facets(f, window)),
-        Body::Bars(b, l) => body.child(bars(b, l)),
-        Body::Trend(t) => body.child(trend(t, p.body_w, p.body_h)),
-        Body::Board(b, f, ws) => body.child(table::render(b, f, ws)),
+        Body::Kpi(k) => body.child(kpi(k, p.body_w, p.body_h, window, &mut nums)),
+        Body::Facets(f) => body.child(facets(f, window, &mut nums)),
+        Body::Bars(b, l) => body.child(bars(b, l, &mut nums)),
+        Body::Trend(t) => body.child(trend(t, p.body_w, p.body_h, &mut nums)),
+        Body::Board(b, f, ws) => body.child(table::render(b, f, ws, &mut nums)),
     };
     card = card.child(body);
     if !p.foot.is_empty() {
@@ -254,7 +288,7 @@ fn note(t: &str) -> Div {
 }
 
 /// 設備ごとに並べる（.dp-facets: 格子・間 8。.dp-facet: 枠・角丸 8・淡い地・余白 2 6 4。題は色の印 9×9 と名前 12.5px 太字）。
-fn facets(f: &Facets, window: &Window) -> Div {
+fn facets(f: &Facets, window: &Window, nums: &mut Nums) -> Div {
     if f.items.is_empty() {
         return note("当たる設備がありません（設備・条件・期間を見直してください）");
     }
@@ -289,14 +323,14 @@ fn facets(f: &Facets, window: &Window) -> Div {
                 .bg(hex(pal::SURFACE_1))
                 .overflow_hidden()
                 .child(head)
-                .child(div().flex_1().min_h_0().overflow_hidden().child(kpi(&x.kpi, fit_w, fit_h, window))),
+                .child(div().flex_1().min_h_0().overflow_hidden().child(kpi(&x.kpi, fit_w, fit_h, window, nums))),
         );
     }
     g
 }
 
 /// 数字: 数（入るまで 1px ずつ縮める）・単位・添え書き（数の横に 2 行まで）。
-fn kpi(k: &Kpi, w: f32, h: f32, window: &Window) -> Div {
+fn kpi(k: &Kpi, w: f32, h: f32, window: &Window, nums: &mut Nums) -> Div {
     let unit_size = |z: f32| (z * 0.32).max(12.);
     let width = |z: f32| {
         text_w(window, &k.text, z, true)
@@ -332,6 +366,13 @@ fn kpi(k: &Kpi, w: f32, h: f32, window: &Window) -> Div {
                     .child(k.unit.clone()),
             )
         });
+    let num: AnyElement = if k.dr {
+        let num = num.cursor_pointer().hover(|s| s.underline().text_decoration_2().text_decoration_color(hex(DR_HOVER)));
+        let (el, id) = nums.wrap(num, drill::key(None, &[], &[], 0), format!("{}{}", k.text, k.unit), String::new());
+        crate::probe::Row::new(div().flex_none()).child(el, Some(id)).done().into_any_element()
+    } else {
+        num.into_any_element()
+    };
     let meta =
         div().flex_1().min_w_0().text_size(u(12.)).line_height(u(16.2)).text_color(hex(pal::MUTED)).line_clamp(2).child(k.meta.clone());
     let box_ = div().size_full().flex();
@@ -343,40 +384,55 @@ fn kpi(k: &Kpi, w: f32, h: f32, window: &Window) -> Div {
 }
 
 /// 横棒: 名前（右寄せ・入らなければ「…」）・棒・値の札。
-fn bars(b: &Bars, l: &BarLayout) -> Div {
-    let mut g = div().size_full().relative();
+fn bars(b: &Bars, l: &BarLayout, nums: &mut Nums) -> Div {
+    let g = div().size_full().relative();
     if b.empty {
         return g.child(note("当たる行がありません（条件・期間を見直してください）"));
     }
+    let mut g = crate::probe::Row::new(g);
     for (i, r) in b.rows.iter().enumerate() {
         let mid = l.pt + l.rh * (i as f32 + 0.5);
-        g = g.child(text_at(r.name.clone(), l.pl - 8., mid + 4., 11., l.pl - 10., Align::End).text_color(hex(dc::AXIS)));
+        g = g.child(text_at(r.name.clone(), l.pl - 8., mid + 4., 11., l.pl - 10., Align::End).text_color(hex(dc::AXIS)), None);
         let bw = l.iw * (r.v / b.max) as f32;
         let by = l.pt + l.rh * i as f32 + (l.rh - l.bh) / 2.;
-        g = g.child(rect(l.pl, by, bw, l.bh, hex(r.color)));
+        let (el, id) = nums.wrap(
+            dr_rect(rect(l.pl, by, bw, l.bh, hex(r.color))),
+            drill::key(None, &drill::strs(&r.key), &[], 0),
+            r.title.clone(),
+            String::new(),
+        );
+        g = g.child(el, Some(id));
         let lab = text_at(r.text.clone(), l.pl + bw + 6., by + l.bh - 2., 11., l.pr + 40., Align::Start);
-        g = g.child(if b.strong {
-            lab.font_weight(FontWeight::BOLD).text_color(hex(dc::VALUE_INK))
-        } else {
-            lab.text_color(hex(dc::AXIS))
-        });
+        g = g.child(
+            if b.strong { lab.font_weight(FontWeight::BOLD).text_color(hex(dc::VALUE_INK)) } else { lab.text_color(hex(dc::AXIS)) },
+            None,
+        );
     }
-    g
+    g.done()
+}
+
+/// 押せる数のホバーの色（今の画面の #e0a030）。
+const DR_HOVER: u32 = 0xe0a030;
+
+/// グラフの押せる棒（指の形・ホバーで橙の縁 2px）。
+fn dr_rect(d: Div) -> Div {
+    d.cursor_pointer().hover(|s| s.border_2().border_color(hex(DR_HOVER)))
 }
 
 /// 時の縦棒: 縦の目盛りと補助線・棒（不透明度 .82）・底の線・横の札・値の札。
-fn trend(t: &Trend, w: f32, h: f32) -> Div {
-    let mut g = div().size_full().relative();
+fn trend(t: &Trend, w: f32, h: f32, nums: &mut Nums) -> Div {
+    let g = div().size_full().relative();
     if t.empty {
         return g.child(note("描く行がありません。"));
     }
+    let mut g = crate::probe::Row::new(g);
     let l = t.layout;
     let n = t.days.len();
     let base = l.pt + l.ih;
     for (f, label) in &t.ticks {
         let y = l.pt + l.ih * (1. - f);
-        g = g.child(rect(l.pl, y, w - 56. - l.pl, 1., hex(dc::GRID_LINE)));
-        g = g.child(text_at(label.clone(), l.pl - 6., y + 4., 11., l.pl - 8., Align::End).text_color(hex(dc::AXIS)));
+        g = g.child(rect(l.pl, y, w - 56. - l.pl, 1., hex(dc::GRID_LINE)), None);
+        g = g.child(text_at(label.clone(), l.pl - 6., y + 4., 11., l.pl - 8., Align::End).text_color(hex(dc::AXIS)), None);
     }
     let slot = l.iw / n.max(1) as f32;
     let every = t.days.iter().skip(1).position(|d| !d.tick.is_empty()).map(|i| i + 1).unwrap_or(n.max(1));
@@ -384,13 +440,16 @@ fn trend(t: &Trend, w: f32, h: f32) -> Div {
         let x = l.x(i, n);
         if d.v != 0. {
             let y = l.pt + l.ih * (1. - (d.v / t.max) as f32);
-            g = g.child(rect(x - l.bw / 2., y, l.bw, base - y, alpha(t.color, 0.82)));
+            let bar = dr_rect(rect(x - l.bw / 2., y, l.bw, base - y, alpha(t.color, 0.82)));
+            let (el, id) = nums.wrap(bar, drill::key(None, &[Value::String(d.key.clone())], &[], 0), d.title.clone(), String::new());
+            g = g.child(el, Some(id));
             if !d.label.is_empty() {
                 let lw = d.label.chars().count() as f32 * 6.4 + 4.;
                 g = g.child(
                     text_at(d.label.clone(), x, y - 5., 11., lw + 8., Align::Middle)
                         .font_weight(FontWeight::BOLD)
                         .text_color(hex(dc::VALUE_INK)),
+                    None,
                 );
             }
         }
@@ -398,8 +457,9 @@ fn trend(t: &Trend, w: f32, h: f32) -> Div {
             g = g.child(
                 text_at(d.tick.clone(), x, h - l.pb + 16., 11., (slot * every as f32 - 4.).max(8.), Align::Middle)
                     .text_color(hex(dc::AXIS)),
+                None,
             );
         }
     }
-    g.child(rect(l.pl, base, w - l.pr - l.pl, 1., hex(dc::BASE_LINE)))
+    g.child(rect(l.pl, base, w - l.pr - l.pl, 1., hex(dc::BASE_LINE)), None).done()
 }
