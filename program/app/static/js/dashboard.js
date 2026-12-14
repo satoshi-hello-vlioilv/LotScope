@@ -359,6 +359,8 @@
         watchNear(el);
       }
       place(el, p);
+      // ロットの流れの工程表のパネルの印（ロットの流れのパネルは、これがボードにあると図の下に工程表を出さない。dashboard-ops.js の lgDrawerLot）
+      el.classList.toggle("is-lotsteps", p.visual === "lotgantt" && (p.ops || {}).view === "steps");
     });
     paintCells();
     paintFlow();

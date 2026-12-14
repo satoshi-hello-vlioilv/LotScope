@@ -23,7 +23,7 @@
 // 13. 選んだロットの工程表（下のパネル。ops.view = steps）: 選ぶ前は一言・選ぶと工程（ガントのレーンの順）・開始・終了・作業・待ちの表。待ちが工程の平均より長い
 //     行だけ ▲。1 回の作業の行は ×n で、押すとガントでその作業の全ロットが浮く。表はパネルの中で、下が大きく空かない。表の頭にロットの名（大きく）と LT、
 //     何本も選んだときはその札（押すと表のロットを替える）。組む所で表し方を替えても、押した所が同じ高さで見える
-// （10 には、まとめた棒を押した直後に指が棒の上に残っても、選んだ全ロットが濃いことも入る）
+// （10 には、まとめた棒を押した直後に指が棒の上に残っても、選んだ全ロットが濃いことも入る。工程表の引き出しを出したままの選び替えで見る）
 // 全部合えば終了コード 0
 import { launch, sleep, waitDash } from "./ui-harness.mjs";
 
@@ -158,6 +158,11 @@ try {
     check(`${tag} 9. 同じキーの 40 日前の別の回は分ける（リードタイムが延びない）・札とロットで知らせる`,
       lp && lp.split && (Date.parse(lp.end || lp.start) - Date.parse(lp.start)) < 10 * 86400000 && a.split >= 1 && +badges.split === a.split && a.splitDays === 30, [lp && [lp.split, lp.start, lp.end], a.split, badges]);
     // 10. まとめた棒
+    // 先にほかのロットを 1 本選んでおく（初めに選ぶと図の下に工程表の引き出しが出て、図を組み直して棒が指の下から動く。版 3.160.0。
+    // 出したままの選び替えは図を組み直さないので、指は押した棒の上に残る）
+    await p.$eval(P("lot"), (x) => [...x.querySelectorAll(".lg-lot")].find((g) => !g.querySelector(".lg-bead[data-lg-at]"))?.querySelector(".lg-bead")
+      ?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    await sleep(500);
     const at = await p.$eval(P("lot"), (x) => x.querySelector(".lg-bead[data-lg-at]")?.dataset.lgAt);
     const mates = a.lots.filter((l) => l.steps.some((s) => `${s[2]}|${s[0]}|${s[1] || ""}|${s[5]}` === at)).map((l) => l.key);
     if (at) await p.click(`${P("lot")} .lg-bead[data-lg-at="${at}"] >> nth=-1`, { force: true });

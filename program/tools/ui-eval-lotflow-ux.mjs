@@ -4,7 +4,8 @@
 // 場面は工程を流れるロットを足した形（この本が TPA_UI_FLOW=1 を付けて開発用サーバーを起こす。tests/ui_window_scene.py の add_work_flow と、
 // 設備グループの組「工程別」〈焼鈍 ＝ ANF・CAL〉）。
 // 1. 速さ（答えの上限 500 ロット。答えのロットを写して 500 本にする）: 初めの描き 300ms 以内・ロットを選んでから 50ms 以内（3 回の中央値）。
-//    選ぶときは図を作り直さない（同じ図の要素のまま、印〈class〉だけを替える）
+//    選び替えるときは図を作り直さない（同じ図の要素のまま、印〈class〉と工程表の引き出しの中身だけを替える）。初めに選ぶときは図の下に工程表の
+//    引き出しが出て図の高さが替わるので組み直す（版 3.160.0。ui-eval-lotdetail.mjs。初めの描きと同じ 300ms 以内）
 // 2. 横の位置: どの棒も、左の端と右の端が作業開始・作業終了から計算した位置と 1px 以内（尺は時刻の目盛り 2 つの字と位置から出す。実装の数を使わない）
 // 3. 色: 既定の色分け（最初のキー〈鋳造番号〉ごと）で、隣の鋳造の色の差（CIEDE2000）が、ふつうの見え方・P 型・D 型（Machado 2009 の重さ 1.0）で 15 以上
 // 4. 触れ方（親で受ける 1 つの仕組み）: 触れたロットだけが濃く・ほかが薄い。:has() の触れ方の決まりを使わない。図に SVG の <title> を持たない。
@@ -432,12 +433,15 @@ try {
       const first = []; for (let i = 0; i < 3; i++) first.push(await paintMs(p, "lot"));
       await paintMs(p, "lotel");
       check(`${tag} 1. 500 ロットの初めの描きが 300ms 以内（${median(first).toFixed(0)}ms）`, median(first) <= 300, first.map((x) => +x.toFixed(0)));
-      const svg0 = await p.evaluate(() => { window.__lgSvg = document.querySelector('#dashGrid .db-p[data-id="lot"] .lg-svg'); return !!window.__lgSvg; });
+      // 初めに選ぶと、図の下に工程表の引き出しが出て図の高さが替わる（組み直す: 初めの描きと同じ 300ms 以内）。その後の選び替えは引き出しの高さが同じなので組み直さない
       const ks = await p.$$eval(`${P("lot")} .lg-lot`, (gs) => gs.map((g) => g.dataset.lgLot)), sel = [];
+      const open = await pickMs(p, "lot", ks[1]); await sleep(200);
+      check(`${tag} 1. 500 ロットで初めに選ぶ（工程表の引き出しを出して図を組み直す）のが 300ms 以内（${open.toFixed(0)}ms）`, open <= 300, open);
+      const svg0 = await p.evaluate(() => { window.__lgSvg = document.querySelector('#dashGrid .db-p[data-id="lot"] .lg-svg'); return !!window.__lgSvg; });
       for (const k of [ks[3], ks[9], ks[15]]) sel.push(await pickMs(p, "lot", k));
       check(`${tag} 1. 500 ロットで選んでから 50ms 以内（${median(sel).toFixed(0)}ms）`, median(sel) <= 50, sel.map((x) => +x.toFixed(0)));
       const same = await p.evaluate(() => window.__lgSvg && window.__lgSvg.isConnected);
-      check(`${tag} 1. 選ぶときは図を作り直さない（同じ図の要素のまま印だけ替える）`, svg0 && same, same);
+      check(`${tag} 1. 選び替えるときは図を作り直さない（同じ図の要素のまま印だけ替える）`, svg0 && same, same);
       await p.keyboard.press("Escape"); await sleep(200);
     }
     await p.close();
