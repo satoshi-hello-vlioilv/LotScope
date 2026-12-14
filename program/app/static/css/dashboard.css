@@ -1652,3 +1652,26 @@ body.dd2-on{overflow:hidden}
 .lg-wm{display:none;color:var(--warn-ink);fill:currentColor;stroke:var(--surface);stroke-width:1.5}
 .lg-svg.is-one .lg-lot.is-pick .lg-wm{display:inline}
 .lg-pd{font-weight:800}
+/* 稼働のガントの横の範囲（版 3.161.0。利用者の要望 2026-12-14 #25。採点 2026-12-ganttwin の E。dashboard-ops.js の win…）: 添え書きの行の右の札と、範囲を決める面 */
+.db-psub.has-ow{display:flex;align-items:center;gap:14px;overflow:visible;margin-top:0;margin-bottom:4px}
+.ow-meta{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.ow-pop{width:min(440px,calc(100vw - 16px));padding:12px 14px 12px;display:flex;flex-direction:column;gap:9px}
+.ow-head{display:flex;align-items:baseline;gap:10px}
+.ow-head b{font-size:14px;color:var(--ink)}
+.ow-head small,.ow-prev small{font-size:12px;color:var(--muted)}
+.ow-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-height:30px}
+.ow-l{flex:0 0 84px;font-size:12.5px;font-weight:700;color:var(--muted)}
+.ow-date,.ow-hour{height:28px;border:1px solid var(--line);border-radius:6px;font:inherit;font-size:13px;padding:0 6px;background:var(--surface);color:var(--ink)}
+.ow-steps{display:flex;gap:3px;flex-basis:100%;padding-left:92px;margin-top:-3px}
+.ow-steps .ds-chip{height:24px;padding:0 7px;font-size:12px}
+.ow-prev{display:flex;flex-direction:column;gap:4px;padding-top:2px}
+.ow-bar{position:relative;display:block;height:8px;border-radius:4px;background:var(--line-soft);border:1px solid var(--line)}
+.ow-bar i{position:absolute;top:-5px;bottom:-5px;width:2px;margin-left:-1px;background:var(--danger)}
+.ow-chips{display:flex;align-items:center;gap:6px;flex:0 0 auto;white-space:nowrap}
+.ow-chips .ds-chip{height:24px;padding:0 8px;font-size:12px}
+.ow-sep{width:1px;height:16px;background:var(--line);margin:0 4px}
+.ow-cl{font-size:12px;font-weight:700;color:var(--muted)}
+.ow-chips .ds-chip i{font-style:normal;font-weight:500;margin-left:5px}
+/* 面を開いている間の札（押した形の塗りとは分け、枠だけを濃くする） */
+.ds-chip[aria-expanded="true"]:not(.on){border-color:var(--info-ink);box-shadow:inset 0 0 0 1px var(--info-ink);color:var(--info-ink)}
+.ds-chip.on[aria-expanded="true"]{outline:2px solid var(--info-ink);outline-offset:1px}

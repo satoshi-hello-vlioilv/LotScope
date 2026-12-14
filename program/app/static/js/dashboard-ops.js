@@ -53,6 +53,15 @@
     + '<line x1="0" y1="0" x2="0" y2="7" stroke="#fff" stroke-opacity=".4" stroke-width="3"/></pattern>';
 
   /* ---------------- 稼働（ガントチャート） ---------------- */
+  // 区分の色: 一度決めた色は、この頁の間（元と列ごと）変えない。新しく出た区分には次の色。
+  // 出た順や、範囲に出た区分だけで並べて決めると、横の範囲を替えるたびに色が入れ替わる（版 3.161.0。採点 2026-12-ganttwin の作った後の指摘）
+  const catMemo = new Map();
+  function catColors(key, names) {
+    let m = catMemo.get(key);
+    if (!m) catMemo.set(key, (m = new Map()));
+    names.forEach((n) => { if (!m.has(n)) m.set(n, CATS[m.size % CATS.length]); });
+    return m;
+  }
   function gantt(box, p, d, W, H) {
     const eqs = d.equips || [];
     if (!eqs.length) { box.innerHTML = '<p class="dp-empty">当たる設備がありません</p>'; return ""; }
@@ -64,8 +73,11 @@
     if (!Number.isFinite(x0)) eqs.forEach((e) => { (e.windows || []).forEach((w) => { x0 = Math.min(x0, ms(w[0])); x1 = Math.max(x1, ms(w[1])); }); });
     if (!Number.isFinite(x0)) { x0 = lo; x1 = hi0; }
     const span = Math.max(3600000, x1 - x0);
-    const cats = [...new Set(eqs.flatMap((e) => (e.ops || []).map((o) => o[3]).filter(Boolean)))];
-    const colorOf = new Map(cats.map((c, i) => [c, CATS[i % CATS.length]]));
+    // 区分は多い順（同じ数は名の順）に、初めて出た区分の色を決める
+    const nCat = new Map();
+    eqs.forEach((e) => (e.ops || []).forEach((o) => { if (o[3]) nCat.set(o[3], (nCat.get(o[3]) || 0) + 1); }));
+    const colorOf = catColors(`${p.source || ""}|${(p.ops || {}).color || ""}`, [...nCat.keys()].sort((a, b) => nCat.get(b) - nCat.get(a) || (a < b ? -1 : a > b ? 1 : 0)));
+    const cats = [...colorOf.keys()].filter((c) => nCat.has(c)); // 凡例も色を決めた順（範囲を替えても凡例の場所が動かない）
     const legend = cats.length > 1 || (cats.length === 1 && (p.ops || {}).color);
     const AX = 38, FOOT = 20;
     const LW = Math.max(44, Math.min(Math.max(120, W * 0.2), Math.max(...eqs.map((e) => textW(e.name, 12.5, 700))) + 16));
@@ -83,7 +95,9 @@
     for (let t = first.getTime(); t <= x1; t += 3600000) {
       if (t < x0) continue;
       const h = new Date(t).getHours();
-      if (h % stepH === 0) g.push(`<text class="og-tick" x="${X(t)}" y="${AX - 4}" text-anchor="middle">${h}</text>`);
+      // 端の目盛りは図の内へ寄せる（範囲を時で決めると端に目盛りが来て、左の「時」・右の「稼働率」に付いた。版 3.161.0）
+      const tx = X(t), side = tx - LW < 10 ? -1 : LW + TW - tx < 10 ? 1 : 0;
+      if (h % stepH === 0) g.push(`<text class="og-tick" x="${tx - side}" y="${AX - 4}" text-anchor="${["start", "middle", "end"][side + 1]}">${h}</text>`);
     }
     // 日の区切り（版 3.48.0。利用者の要望 2026-10-21 の 3 回目の 4）: サーバーの作業日の区切り（現場歴なら 7:00〜翌 7:00・太陽暦なら 0 時〜）に
     // 境の線と日付の札を引く（前は現場歴でも暦の 0 時に引き、日付の札が作業日とずれた）。設備で区切りが違えば（勤務体系が違う）、その行だけ自分の区切り
@@ -147,9 +161,13 @@
       }
       g.push("</g>");
     });
-    // いま（期間が今日を含むとき）
-    const now = ms(d.now || "");
-    if (now > x0 && now < x1) g.push(`<line class="og-now" x1="${X(now)}" x2="${X(now)}" y1="${AX - 2}" y2="${AX + shown.length * rh}"/><text class="og-nowl" x="${X(now) + 3}" y="${AX - 16}">いま</text>`);
+    // いま（範囲がいまを含むとき。右の端・左の端に置いたいまも引く: 版 3.161.0）。字は図の外へ出ない向きに
+    const now = ms(d.now || ""), bottom = AX + shown.length * rh;
+    if (now >= x0 && now <= x1) {
+      const nx = X(now), end = nx + 34 > LW + TW + 6, lx = end ? nx - 3 : nx + 3, anchor = end ? ' text-anchor="end"' : "";
+      g.push(`<line class="og-now" x1="${nx}" x2="${nx}" y1="${AX - 2}" y2="${bottom}"/>`);
+      g.push(`<text class="og-nowl" x="${lx}" y="${AX - 16}"${anchor}>いま</text>`);
+    }
     const leg = legend ? `<span class="og-leg">${cats.slice(0, 8).map((c) => `<span><i style="background:${colorOf.get(c)}"></i>${esc(c)}</span>`).join("")}${cats.length > 8 ? `<span>ほか ${cats.length - 8}</span>` : ""}</span>` : "";
     box.innerHTML = `<div class="og-wrap"><svg class="og-svg" viewBox="0 0 ${W} ${AX + shown.length * rh + 2}" width="${W}" height="${AX + shown.length * rh + 2}" role="img" aria-label="設備の稼働のガントチャート">`
       + `<defs><pattern id="ogHatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#f3f4f5"/><line x1="0" y1="0" x2="0" y2="6" stroke="#dde1e4" stroke-width="2"/></pattern>`
@@ -157,8 +175,138 @@
       + g.join("") + "</svg>"
       + `<div class="og-foot"><span class="og-key"><span><i class="og-k-on"></i>勤務時間</span><span><i class="og-k-off"></i>勤務の外</span>${legend ? "" : `<span><i style="background:${WORK}"></i>作業</span>`}`
       + `${eqs.some((e) => (e.ops || []).some((o) => o[5] === "r")) ? '<span title="作業終了がまだ無い、いちばん新しい作業（いままでの区間）"><i class="og-k-run"></i>作業中</span>' : ""}</span>${leg}</div></div>`;
+    // 横の範囲の札と面が読む様子（決めた範囲・答えのいま・描いた範囲）。開いている面は合わせ直す
+    box.querySelector(".og-wrap").__ow = { w: winOf(p), now, s: [x0, x1] };
+    if (winPopEl && winPopEl.__repaint && box.closest(".db-p")) winPopEl.__repaint();
     const more = eqs.length - shown.length;
     return more > 0 ? `ほか ${more} 台（パネルを高くすると出ます）` : "";
+  }
+
+  /* ---------------- 稼働のガントの横の範囲（版 3.161.0。利用者の要望 2026-12-14 #25「期間を日付・時間の単位で決めたい・そこにいまがあれば線」。採点 2026-12-ganttwin の E） ----------------
+     w ＝ {mode: "now", h: 時間, at: いまの置き場 0〜1}（いまに付いて動く h 時間）・{mode: "fix", from, to}（日時で決めた範囲。時の単位）・null（期間の日）。
+     答えは窓（operation::view_window）が w で読んだ範囲（d.window）。覚えは dashboard.js（この PC の見え方。tpa.dash.v1 の gwin）。
+     操作はパネルの添え書きの行の右の札（範囲 期間の日・6〜72 時間｜いまを 中央・右から 1/4・右の端｜日時… と、日時の範囲を送る ◀ ▶）。
+     入らない幅では長さと置き場を 1 つの札（「24 時間・右から 1/4 ▾」。押すと面）に畳む。どの札も「範囲を替えた」の知らせ（dash:gwin）をパネルへ出すだけ */
+  const WIN_HS = [6, 12, 24, 48, 72];
+  const WIN_ATS = [[0.5, "中央"], [0.75, "右から 1/4"], [1, "右の端"]];
+  const HOUR = 3600000;
+  const ymdhm = (t) => { const x = new Date(t); return `${x.getFullYear()}-${pad2(x.getMonth() + 1)}-${pad2(x.getDate())} ${pad2(x.getHours())}:${pad2(x.getMinutes())}`; };
+  const mdhm = (t) => { const x = new Date(t); return `${x.getMonth() + 1}/${x.getDate()} ${hm(t)}`; };
+  const winOf = (p) => { const w = (p.ops || {}).win; return w && (w.mode === "now" || w.mode === "fix") ? w : null; };
+  /** 範囲を決めたか（題に期間の日を言わない。dashboard-editor.js の autoTitle） */
+  const winOn = (p) => !!winOf(p);
+  /** 答えの範囲 [はじめ, おわり]（ms）。範囲を決めていなければ期間の日の範囲（設備の見る範囲を合わせた物） */
+  function winSpan(d) {
+    if (d.window) return [ms(d.window[0]), ms(d.window[1])];
+    let a = Infinity, b = -Infinity;
+    (d.equips || []).forEach((e) => { if (e.view) { a = Math.min(a, ms(e.view[0])); b = Math.max(b, ms(e.view[1])); } });
+    return Number.isFinite(a) ? [a, b] : null;
+  }
+  /** 範囲の字（添え書き）: 「10/3 4:30〜10/4 4:30・24 時間（いまに付いて動く）」 */
+  function winText(p, d) {
+    const s = winSpan(d); if (!s) return "";
+    const same = new Date(s[0]).toDateString() === new Date(s[1] - 1).toDateString();
+    return `${mdhm(s[0])}〜${same ? hm(s[1]) : mdhm(s[1])}・${winH(s)} 時間${(winOf(p) || {}).mode === "now" ? "（いまに付いて動く）" : ""}`;
+  }
+  const winH = (s) => Math.max(1, Math.round((s[1] - s[0]) / HOUR));
+  const fixOf = (a, b) => ({ mode: "fix", from: ymdhm(a), to: ymdhm(Math.max(b, a + HOUR)) });
+  /** 範囲をずらす（長さの 1/4。時の単位にそろえる） */
+  const winShift = (s, dir) => { const k = Math.max(1, Math.round(winH(s) / 4)) * HOUR * dir, a = Math.round((s[0] + k) / HOUR) * HOUR; return fixOf(a, a + (s[1] - s[0])); };
+  /** いまを置く範囲（長さ・置き場のどちらかを替える。期間の日・日時の範囲からは 24 時間・右から 1/4 で始める） */
+  const nowWin = (w, patch) => ({ mode: "now", h: w && w.mode === "now" ? w.h : 24, at: w && w.mode === "now" ? w.at : 0.75, ...patch });
+  /** パネルへ「範囲を替えた」を知らせる（null ＝ 期間の日に戻す） */
+  const winEmit = (pEl, w) => { if (pEl && pEl.isConnected) pEl.dispatchEvent(new CustomEvent("dash:gwin", { bubbles: true, detail: { win: w } })); };
+  const chip = (attr, on, text, tip = "") => `<button type="button" class="ds-chip${on ? " on" : ""}" ${attr} aria-pressed="${on}"${tip ? ` title="${esc(tip)}"` : ""}>${text}</button>`;
+  const atName = (at) => (WIN_ATS.find((x) => x[0] === at) || [, `左から ${Math.round(at * 100)}%`])[1];
+
+  /** 範囲を決める面の中身（今の w・答えのいま・答えの範囲 s）。fix ＝ 日時で決める所だけ（「日時…」の札）・ほかは長さと置き場（畳んだ札） */
+  function winFormHtml(w, now, s, fix) {
+    const row = (word, inner) => `<div class="ow-row"><span class="ow-l">${word}</span>${inner}</div>`;
+    let body;
+    if (fix) {
+      const a = s ? s[0] : now - 24 * HOUR, b = s ? s[1] : now;
+      const hours = (t) => Array.from({ length: 24 }, (_, i) => `<option value="${i}"${i === new Date(t).getHours() ? " selected" : ""}>${i}:00</option>`).join("");
+      const steps = (k) => [[-24, "−1 日"], [-1, "−1 時"], [1, "＋1 時"], [24, "＋1 日"]].map(([d, n]) => chip(`data-ow-step="${k},${d}"`, false, n)).join("");
+      const one = (k, t, word) => row(word, `<input type="date" class="ow-date" data-ow-d="${k}" value="${ymdhm(t).slice(0, 10)}" aria-label="${word}の日">`
+        + `<select class="ow-hour" data-ow-hh="${k}" aria-label="${word}の時">${hours(t)}</select><span class="ow-steps">${steps(k)}</span>`);
+      body = one("from", a, "から") + one("to", b, "まで");
+    } else {
+      const h = w && w.mode === "now" ? w.h : null, at = w && w.mode === "now" ? w.at : null;
+      const chips = (word, items) => row(word, `<span class="ds-chips" role="group" aria-label="${word}">${items.join("")}</span>`);
+      body = chips("長さ", WIN_HS.map((x) => chip(`data-ow-seth="${x}"`, x === h, `${x} 時間`)))
+        + chips("いまの置き場", WIN_ATS.map(([v, n]) => chip(`data-ow-setat="${v}"`, v === at, n)));
+    }
+    // 見本の帯: 範囲の中のいまの位置（いまを置く・日時の範囲にいまが入るとき）
+    const nowAt = w && w.mode === "now" ? w.at : s && now >= s[0] && now <= s[1] ? (now - s[0]) / (s[1] - s[0]) : null;
+    return `<div class="ow-head"><b>${fix ? "日時で決める範囲" : "いまを置く範囲"}</b><small>この PC の見え方（保存しません）</small></div>${body}`
+      + `<div class="ow-prev"><span class="ow-bar">${nowAt != null ? `<i style="left:${(nowAt * 100).toFixed(1)}%"></i>` : ""}</span>`
+      + `<small>${s ? esc(`${mdhm(s[0])}〜${mdhm(s[1])}`) : ""}${nowAt == null ? "（いまは範囲の外）" : ""}</small></div>`;
+  }
+  /** 面の札・欄 → 次の w（undefined は何もしない。null は期間の日に戻す）。添え書きの行の札と面で同じ決まり */
+  function winAct(b, x) {
+    const w = x.w, s = x.s || [x.now - 24 * HOUR, x.now], d = b.dataset;
+    if (d.owSet === "period") return null;
+    if (d.owSeth) return nowWin(w, { h: +d.owSeth });
+    if (d.owSetat) return nowWin(w, { at: +d.owSetat });
+    if (d.owNudge) return winShift(s, +d.owNudge);
+    if (d.owStep) {
+      const [k, n] = d.owStep.split(","), a = s[0] + (k === "from" ? +n * HOUR : 0), z = s[1] + (k === "to" ? +n * HOUR : 0);
+      return fixOf(Math.min(a, z - HOUR), Math.max(z, a + HOUR));
+    }
+    return undefined;
+  }
+  /** 日時の欄を読む → 次の w（読めなければ undefined） */
+  function winRead(el) {
+    const v = (k) => { const dd = el.querySelector(`[data-ow-d="${k}"]`), hh = el.querySelector(`[data-ow-hh="${k}"]`); return dd && hh ? ms(`${dd.value} ${pad2(+hh.value)}:00:00`) : NaN; };
+    const a = v("from"), b = v("to");
+    return Number.isFinite(a) && Number.isFinite(b) ? fixOf(Math.min(a, b), Math.max(a, b)) : undefined;
+  }
+  /** パネルの描いた範囲の様子（描くたびにガントの包みに置く） */
+  const winState = (pEl) => ((pEl && pEl.querySelector(".og-wrap")) || {}).__ow || {};
+  /** 範囲を決める面（押した札の下）。変えるとすぐ当てる（Esc・外を押すと閉じる） */
+  let winPopEl = null, winPopOff = null;
+  function winClose() {
+    if (winPopOff) winPopOff();
+    winPopOff = null; if (winPopEl) winPopEl.remove(); winPopEl = null;
+    document.querySelectorAll('[data-ow-open][aria-expanded="true"]').forEach((b) => b.setAttribute("aria-expanded", "false"));
+  }
+  function winOpen(anchor, fix) {
+    winClose();
+    const id = anchor.closest(".db-p").dataset.id, cur = () => document.querySelector(`.db-p[data-id="${CSS.escape(id)}"]`);
+    const el = document.createElement("div");
+    el.className = "db-pop ow-pop"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", fix ? "日時で決める範囲" : "いまを置く範囲");
+    // 描き直した後の札（添え書きの行は描くたびに作り直す）の下に置き直す
+    const at = () => (cur() && cur().querySelector(fix ? "[data-ow-open=fix]" : "[data-ow-open=now]")) || anchor;
+    const paint = () => {
+      const x = winState(cur()), a = at();
+      el.innerHTML = winFormHtml(x.w, x.now, x.s, fix);
+      if (a.isConnected) { a.setAttribute("aria-expanded", "true"); TPA.placeBelow(el, a); }
+    };
+    el.__panel = id; el.__kind = fix ? "fix" : "now";
+    document.body.append(el); winPopEl = el; paint();
+    const set = (w) => { winEmit(cur(), w); setTimeout(paint, 0); };
+    el.addEventListener("click", (e) => { const b = e.target.closest("button"), next = b && winAct(b, winState(cur())); if (next !== undefined) set(next); });
+    el.addEventListener("change", () => { const next = winRead(el); if (next !== undefined) set(next); });
+    winPopOff = TPA.dismissable(el, winClose, { keep: { contains: (t) => !!(t && t.closest && t.closest("[data-ow-open]")) } });
+    // 数を引き直して描き直したら、見本の帯と札の下の置き場を合わせる
+    el.__repaint = paint;
+  }
+  /** 添え書きの行の右の札（パネルの見出し。dashboard.js が添え書きの字の後ろに置く）。compact ＝ 長さと置き場を 1 つの札に畳む */
+  function winBar(p, d, compact) {
+    const w = winOf(p), s = winSpan(d), now = w && w.mode === "now", fix = w && w.mode === "fix";
+    const sep = '<i class="ow-sep" aria-hidden="true"></i>';
+    // 面を開く札（開いている間は aria-expanded で押した形。描き直しても保つ）
+    const opener = (k) => `data-ow-open="${k}" aria-haspopup="dialog" aria-expanded="${!!(winPopEl && winPopEl.__panel === p.id && winPopEl.__kind === k)}"`;
+    const lens = compact ? chip(opener("now"), now, now ? `${w.h} 時間・${atName(w.at)}<i>▾</i>` : "いまを置く<i>▾</i>", "いまを置いた範囲の長さと置き場を決める")
+      : WIN_HS.map((x) => chip(`data-ow-seth="${x}"`, now && w.h === x, `${x} 時間`, `いまの前後 ${x} 時間（時間がたつと一緒に動く）`)).join("")
+        + `</span>${sep}<span class="ow-cl">${now ? "いまを" : "24 時間で いまを"}</span><span class="ds-chips">`
+        + WIN_ATS.map(([v, n]) => chip(`data-ow-setat="${v}"`, now && w.at === v, n, now ? `いまを範囲の${n}に置く` : `いまを範囲の${n}に置く（長さは 24 時間で始める）`)).join("");
+    const nudge = fix && s ? chip('data-ow-nudge="-1" aria-label="範囲を前へ"', false, "◀", `範囲を前へ（${Math.max(1, Math.round(winH(s) / 4))} 時間）`)
+      + chip('data-ow-nudge="1" aria-label="範囲を後ろへ"', false, "▶", `範囲を後ろへ（${Math.max(1, Math.round(winH(s) / 4))} 時間）`) : "";
+    return `<span class="ow-chips" role="group" aria-label="横の範囲（この PC の見え方）">`
+      + `<span class="ow-cl" title="横の範囲。この PC の見え方として、ダッシュボードごと・パネルごとに覚えます（保存しません）">範囲</span><span class="ds-chips">`
+      + chip('data-ow-set="period"', !w, "期間の日", "パネルの期間（作業日）で見る") + lens + `</span>${sep}<span class="ds-chips">`
+      + chip(opener("fix"), !!fix, "日時…", "日時（時の単位）で範囲を決める（範囲は左の添え書きに出ます）") + nudge + "</span></span>";
   }
 
   /* ---------------- ロットの流れ（版 3.153.0。利用者の要望 2026-12-11） ----------------
@@ -1468,5 +1616,18 @@
         `<span><span class="og-sx">キーが</span>空 ${num(d.noKey)}<span class="og-sx"> 作業</span></span>`);
   }
 
-  window.DashOps = { gantt, abc, lotgantt, badge, RANK, rankStyle, rankName };
+  // 横の範囲の札（パネルの添え書きの行）。描き直しても効くよう、頁に 1 回だけ付ける
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest && e.target.closest("[data-ow-open],[data-ow-nudge],[data-ow-set],[data-ow-seth],[data-ow-setat]");
+    const pEl = b && !b.closest(".ow-pop") && b.closest(".db-p");
+    if (!pEl) return;
+    if (b.dataset.owOpen) {
+      const fix = b.dataset.owOpen === "fix";
+      if (winPopEl && winPopEl.getAttribute("aria-label") === (fix ? "日時で決める範囲" : "いまを置く範囲")) winClose(); else winOpen(b, fix);
+      return;
+    }
+    const next = winAct(b, winState(pEl));
+    if (next !== undefined) winEmit(pEl, next);
+  });
+  window.DashOps = { gantt, abc, lotgantt, badge, RANK, rankStyle, rankName, winOn, winText, winBar };
 })();

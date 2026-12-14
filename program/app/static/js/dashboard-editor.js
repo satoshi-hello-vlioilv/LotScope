@@ -320,7 +320,8 @@
       const ss = x.link.sides, role = (r) => (ROLES.find((y) => y[0] === r) || [, ""])[1];
       return `${ss[0].key ? dimLabel(ss[0].key) + "ごとの" : ""}${ss.map((y) => (y.role ? role(y.role) : y.title || (srcOf(y.source) || {}).name || "データ")).join("と")}`;
     }
-    if (x.visual === "gantt") return `${x.period && x.period.kind ? `${perName(x.period)}の` : ""}設備の稼働と稼働率`;
+    // 見る範囲（ops.win。版 3.161.0）を決めたガントは、題に期間の日を言わない（範囲は添え書きに）
+    if (x.visual === "gantt") return `${x.period && x.period.kind && !window.DashOps?.winOn(x) ? `${perName(x.period)}の` : ""}設備の稼働と稼働率`;
     if (x.visual === "abc") { const c = [].concat((x.ops || {}).cls || []); return `${c.length ? `${c.join(" × ")}の` : "品種の"}ABC 分析と換算係数`; }
     if (x.visual === "lotgantt") {
       const k = keysOf(x), per = x.period && x.period.kind ? `${perName(x.period)}の` : "";
