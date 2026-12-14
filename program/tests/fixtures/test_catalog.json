@@ -1699,6 +1699,12 @@
     "ui-all"
    ]
   },
+  "program/tools/ui-eval-lotmerge.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
   "program/tools/vendor-serde-json.py": {
    "kind": "道具",
    "runs": [

@@ -1030,15 +1030,33 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .lg-shown:hover{border-color:var(--lg-gray)}
 .lg-dd{margin-left:4px;color:var(--muted);font-size:10px}
 .lg-k-bead{background:var(--lg-gray)}
-/* 設備ごとに 1 本（版 3.159.0）: 触れた・選んだロットの作業の所を、まとめた棒の上に枠で（ふだんは出さない）。下の段の札と凡例 */
-.lg-own{fill:none;stroke:var(--ink);stroke-width:1.6;pointer-events:none;display:none}
+/* 設備ごとに 1 本（版 3.159.0）: 押せる設備名「▸ 名前 同時 n」・まとめた棒（白い縁で区切る）・触れた・選んだ作業の始め〜終わりの枠・隠れた作業の ▾・すべて展開 */
+.lg-exp{cursor:pointer;outline:none}
+.lg-expr{fill:transparent}
+.lg-exp:hover .lg-expr{fill:color-mix(in srgb,var(--muted) 14%,transparent)}
+.lg-exp:focus-visible .lg-expr{stroke:var(--accent);stroke-width:1.5}
+.lg-expa{font-size:11px;font-weight:700;color:var(--muted);fill:currentColor}
+.lg-expx{font-size:11px;font-weight:700;color:var(--muted);fill:currentColor}
+.lg-bead.is-fold{stroke:var(--surface);stroke-width:1.2}
+.lg-own{fill:none;color:var(--ink);stroke:currentColor;stroke-width:1.6;pointer-events:none;display:none}
 .lg-lot.is-hot .lg-own,.lg-lot.is-pick .lg-own{display:inline}
-.lg-k-merge{background:var(--lg-gray);width:18px!important}
-.lg-merge{flex:none;display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 8px;border:1px solid var(--line);border-radius:4px;background:var(--surface);color:var(--ink);font:inherit;font-weight:700;white-space:nowrap;cursor:pointer}
-.lg-merge i{width:12px;height:12px;border:1.5px solid currentColor;border-radius:3px;box-sizing:border-box}
-.lg-merge:hover{border-color:var(--lg-gray)}
-.lg-merge[aria-pressed="true"]{background:var(--h-input);border-color:var(--h-input);color:var(--on-fill)}
-.lg-merge[aria-pressed="true"] i{background:currentColor;box-shadow:inset 0 0 0 2px var(--h-input)}
+.lg-cov{cursor:pointer;color:var(--ink);fill:currentColor}
+.lg-covr{fill:transparent}
+.lg-cov text{font-size:11px;font-weight:700}
+.lg-expall{cursor:pointer;outline:none}
+.lg-expallr{fill:var(--surface);stroke:var(--line);stroke-width:1}
+.lg-expall:hover .lg-expallr{stroke:var(--lg-gray)}
+.lg-expall:focus-visible .lg-expallr{stroke:var(--accent);stroke-width:1.5}
+.lg-expallt{font-size:12px;font-weight:700;color:var(--ink);fill:currentColor}
+.lg-full{display:none}
+.lg-lot.is-pick .lg-full{display:inline}
+.lg-pickn{display:none}
+.lg-lot.is-pick .lg-pickn{display:inline}
+.lg-end{stroke-width:2;fill:none;pointer-events:none}
+.lg-lot.is-pick .lg-unpickn,.lg-lot.is-pick .lg-bead.is-part{display:none}
+.lg-k-end{width:2px!important;height:8px!important;border-radius:0!important;background:var(--ink)}
+.lg-k-cov{width:6px!important;height:6px!important;border-radius:50%!important;background:var(--ink)}
+.lg-k-n{font-size:11px;font-weight:800;color:var(--ink);margin-right:4px;font-style:normal}
 .lg-k-str{background:linear-gradient(var(--lg-gray),var(--lg-gray)) center/100% 1.5px no-repeat;border:0;opacity:.5}
 .lg-k-open{width:9px!important;height:9px!important;transform:rotate(45deg);border:2px solid var(--lg-gray);background:var(--surface)!important;box-sizing:border-box}
 
@@ -1619,16 +1637,3 @@ body.dd2-on{overflow:hidden}
 #dbEditor.is-pane-wide .de-pane{gap:14px}
 #dbEditor.is-pane-wide .de-sec h4{font-size:14px;margin-bottom:10px}
 #dbEditor.is-pane-wide .de-pane .de-seg button,#dbEditor.is-pane-wide .de-pane .de-seg label{font-size:13.5px}
-/* 案 exp（3 回目）: 設備名を押して広げる・まとめる */
-.lg-exp{cursor:pointer}
-.lg-expr{fill:transparent}
-.lg-exp:hover .lg-expr,.lg-exp:focus-visible .lg-expr{fill:var(--h-hover,rgba(0,0,0,.06))}
-.lg-exp:focus-visible{outline:none}
-.lg-exp:focus-visible .lg-expr{stroke:var(--accent);stroke-width:1.5}
-.lg-expa{font-size:11px;fill:var(--h-meta);font-weight:700}
-.lg-expx{font-size:11px;font-weight:700;fill:var(--h-meta)}
-.lg-hid{fill:var(--ink)}
-.lg-expall{flex:none;display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);font:inherit;font-weight:700;white-space:nowrap;cursor:pointer}
-.lg-expall b{font-size:11px;color:var(--h-meta)}
-.lg-expall:hover{border-color:var(--lg-gray)}
-.lg-k-n{font-size:11px;font-weight:800;color:var(--ink);margin-right:4px}
