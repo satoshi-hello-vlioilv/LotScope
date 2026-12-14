@@ -77,6 +77,7 @@
   const md = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ""); return m ? `${+m[2]}/${+m[3]}` : iso || ""; };
   /** 期間の見せ方（「前日 10/15（現場歴）」「直近 14 日 10/2〜10/15」）。設備で日が違えば、いちばん多い範囲 */
   function periodText(p, d) {
+    if (d && d.window && window.DashOps) return DashOps.winText(p, d);     // 稼働のガントの見る範囲（版 3.161.0）
     const pr = d && d.period;
     if (!pr) return "";
     const r = (pr.ranges || [])[0], basis = pr.column === "@workday" ? `（${(p && p.basis) === "cal" ? "太陽暦" : "現場歴"}）` : `（${pr.column}）`;

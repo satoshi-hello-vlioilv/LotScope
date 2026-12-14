@@ -1652,3 +1652,44 @@ body.dd2-on{overflow:hidden}
 .lg-wm{display:none;color:var(--warn-ink);fill:currentColor;stroke:var(--surface);stroke-width:1.5}
 .lg-svg.is-one .lg-lot.is-pick .lg-wm{display:inline}
 .lg-pd{font-weight:800}
+/* 稼働のガントの見る範囲（版 3.161.0。利用者の要望 2026-12-14 #25。dashboard-ops.js の win…）: 範囲を決める面・添え書きの範囲の札・下の段の操作・上の札の列・図を引く */
+.ow-pop{width:min(440px,calc(100vw - 16px));padding:12px 14px 12px;display:flex;flex-direction:column;gap:9px}
+.ow-head{display:flex;align-items:baseline;gap:10px}
+.ow-head b{font-size:14px;color:var(--ink)}
+.ow-head small,.ow-prev small{font-size:12px;color:var(--muted)}
+.ow-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-height:30px}
+.ow-l{flex:0 0 84px;font-size:12.5px;font-weight:700;color:var(--muted)}
+.ow-segs{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.ow-seg{height:28px;padding:0 10px;border:0;background:var(--surface);font:inherit;font-size:12.5px;font-weight:700;color:var(--ink);cursor:pointer;white-space:nowrap}
+.ow-seg + .ow-seg{border-left:1px solid var(--line)}
+.ow-seg small{font-size:11px;font-weight:500;margin-left:1px}
+.ow-seg:hover{background:var(--info-soft)}
+.ow-seg.on{background:var(--info-ink);color:var(--on-fill)}
+.ow-date,.ow-hour{height:28px;border:1px solid var(--line);border-radius:6px;font:inherit;font-size:13px;padding:0 6px;background:var(--surface);color:var(--ink)}
+.ow-steps{display:flex;gap:3px;flex-basis:100%;padding-left:92px;margin-top:-3px}
+.ow-steps .ds-chip{height:24px;padding:0 7px;font-size:12px}
+.ow-prev{display:flex;flex-direction:column;gap:4px;padding-top:2px}
+.ow-bar{position:relative;display:block;height:8px;border-radius:4px;background:var(--line-soft);border:1px solid var(--line)}
+.ow-bar i{position:absolute;top:-5px;bottom:-5px;width:2px;margin-left:-1px;background:var(--danger)}
+.ow-sub{display:inline-flex;align-items:center;gap:3px;height:20px;padding:0 6px;margin:0 -2px;border:1px solid var(--line);border-radius:5px;background:var(--surface);font:inherit;font-size:inherit;color:var(--ink);cursor:pointer}
+.ow-sub:hover{border-color:var(--info-ink);color:var(--info-ink)}
+.ow-sub i{font-style:normal;font-size:10px;color:var(--muted)}
+.ow-nudge{display:inline-flex;align-items:center;gap:2px;margin-left:auto}
+.ow-nudge button{height:20px;min-width:22px;padding:0 5px;border:1px solid var(--line);border-radius:5px;background:var(--surface);font:inherit;font-size:11.5px;font-weight:700;color:var(--ink);cursor:pointer}
+.ow-nudge button:hover{border-color:var(--info-ink);color:var(--info-ink)}
+.ow-nudge b{font-size:12px;color:var(--ink);padding:0 4px;font-variant-numeric:tabular-nums}
+.ow-nudge .ow-nowb{margin-left:6px}
+.ow-nudge .ow-nowb.on{background:var(--info-ink);border-color:var(--info-ink);color:var(--on-fill)}
+.ow-chips{display:flex;align-items:center;gap:6px 8px;height:32px;flex:0 0 auto;overflow:hidden;white-space:nowrap}
+.ow-cl{font-size:12px;font-weight:700;color:var(--muted);margin-left:6px}
+.ow-cl:first-child{margin-left:0}
+.ow-chips .ds-chip i{font-style:normal;font-weight:500;margin-left:5px}
+.ow-hint{display:inline-flex;align-items:center;gap:8px;margin-left:auto}
+.ow-hint .ds-chip{height:20px;font-size:11.5px}
+.og-svg .ow-nowh{cursor:ew-resize}
+.og-svg .ow-nowh rect{fill:var(--danger)}
+.og-svg .ow-nowh text{font-size:11px;font-weight:700;color:var(--on-fill);fill:currentColor}
+.og-svg .ow-brush{fill:var(--info-ink);fill-opacity:.14;stroke:var(--info-ink);stroke-width:1}
+.og-svg .ow-ghost{stroke:var(--danger);stroke-width:2}
+.ow-inline{display:flex;flex-direction:column;gap:8px;flex:1 1 auto;min-width:0}
+.ow-inline .ow-head small{font-size:11.5px}

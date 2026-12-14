@@ -1093,6 +1093,16 @@ export const STATES = [
     await p.click('.de-seg:has([data-de-eord][value="hand"])'); await p.waitForSelector("[data-de-eomove]"); await sleep(300);
     await p.click('[data-de-eomove="4"][data-d="-1"]'); await waitDash(p); await sleep(900);
   }, "[data-next], [data-de-apply]"],
+  // 版 3.161.0: 稼働のガントの見る範囲（利用者の要望 2026-12-14 #25）。いまを右から 1/4 に置いた 24 時間（この PC の見え方 gwin）と、
+  // 範囲を決める操作を開いた所（案の定義の __ogOpen があればそれ。無ければ添え書きの範囲の札を押して開く面）
+  ["dash-ops-win", async (p) => {
+    await leaveDashEdit(p); await p.evaluate((l) => Dashboard._setLayout(l), OPS_LAYOUT); await sleep(300);
+    await p.evaluate(() => Dashboard._gwin("gantt", { mode: "now", h: 24, at: 0.75 })); await sleep(500); await waitDash(p); await sleep(700);
+  }, "[data-next], [data-db-editmode]"],
+  ["dash-ops-win-open", async (p) => {
+    await p.evaluate(async () => { if (window.__ogOpen) await window.__ogOpen(); else document.querySelector('#dashGrid .db-p[data-id="gantt"] [data-ow-open]')?.click(); });
+    await sleep(500); await waitDash(p); await sleep(500);
+  }, "[data-next], [data-db-editmode], [data-de-apply]"],
   // 版 3.153.0: ロットの流れのパネル（LOT_LAYOUT。場面 TPA_UI_FLOW=1）と、上のパネルを組む所で開いた所（キーの札・出すロット・並び・横の軸）
   ["dash-lotflow", async (p) => { await leaveDashEdit(p); await p.evaluate((l) => Dashboard._setLayout(l), LOT_LAYOUT); await sleep(500); await waitDash(p); await sleep(600); }, "[data-next], [data-db-editmode]"],
   // 押したロット（上のパネルの、工程を最も多く通ったロットのうち真ん中の 1 本の最初の棒を押す。同じロットの棒が他の工程でも浮かぶ所）。

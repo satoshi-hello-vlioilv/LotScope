@@ -57,6 +57,20 @@
     all[String(S.id)] = mine;
     remember({ quick: all });
   }
+  /* 稼働のガントの見る範囲（版 3.161.0。利用者の要望 2026-12-14 #25）: この PC の見え方として、ダッシュボードごと・パネルごとに覚える（tpa.dash.v1 の gwin）。
+     w ＝ {mode: "now", h, at}（いまを置いた h 時間）・{mode: "fix", from, to}（日時で決めた範囲）・null（組んだまま）。組んだ範囲（ops.win）より先に効き、
+     窓の operation::view_window が読む（"period" は組んだ範囲があっても期間の日で見る）。絞り込み（quick）とは別に持つ（絞る札の数に入れない） */
+  const gwinOf = (id) => ((mem().gwin || {})[String(S.id)] || {})[id] || null;
+  function setGwin(id, w) {
+    const all = { ...(mem().gwin || {}) }, mine = { ...(all[String(S.id)] || {}) };
+    if (w) mine[id] = w; else delete mine[id];
+    if (Object.keys(mine).length) all[String(S.id)] = mine; else delete all[String(S.id)];
+    remember({ gwin: all });
+    refresh(false); paintPanel(id);
+  }
+  const withGwin = (p) => { const w = p.visual === "gantt" && window.DashOps?.winUi() !== "D" && gwinOf(p.id); return w ? { ...p, ops: { ...(p.ops || {}), win: w } } : p; };
+  // ガントの中の操作（dashboard-ops.js）が出す「範囲を替えた」の知らせ（detail.win ＝ 新しい w。null で組んだままに戻す）
+  document.addEventListener("dash:gwin", (e) => { const el = e.target.closest && e.target.closest(".db-p"); if (el) setGwin(el.dataset.id, e.detail ? e.detail.win : null); });
   /* スライサー（版 3.41.0。利用者の要望 6）: ダッシュボード全体の期間・設備。この PC の見え方として、ダッシュボードごとに覚える（tpa.dash.v1 の slice） */
   const sliceState = () => ((mem().slice || {})[String(S.id)]) || null;
   function setSlice(v) {
@@ -111,7 +125,7 @@
     return x;
   }
   /** 描くときの組み（スライサーのパネルは選んだ値など・合計で見ているパネルは _flat） */
-  const viewOf = (p) => (S.flat.has(p.id) ? { ...slicerView(p), _flat: true } : slicerView(p));
+  const viewOf = (p) => (S.flat.has(p.id) ? { ...slicerView(withGwin(p)), _flat: true } : slicerView(withGwin(p)));
   /* 積み上げ ⇄ 合計（版 3.136.0。利用者の要望 2026-12-03）: 積み上げの形のパネルを、一時的に棒 1 本の合計で見る（押せば明細も合計の行）。
      保存しない（この画面を開いている間だけ）。切り替えは見出しの 2 つの札と右クリックのメニュー */
   const flatOn = (id) => S.flat.has(id);
@@ -163,7 +177,7 @@
     if (popEl && S.pop === "slice") { popEl.innerHTML = D.pickHtml(sliceState(), sliceInfo()); D.mixed(popEl); }
   }
   /** 数えるときのパネル（組んだパネル＋スライサー＋この PC のパネルの絞り込み） */
-  const asked = (p) => withPicks(Q.merge(Q.slice(p, sliceOf(p), canEquip), quickOf(p.id)));
+  const asked = (p) => withGwin(withPicks(Q.merge(Q.slice(p, sliceOf(p), canEquip), quickOf(p.id))));
   /** 鍵の順によらない字（サーバーは鍵を並べて返す。名前を付けて保存した後も、同じ組みを同じ鍵と見る: 版 3.52.2） */
   const canon = (v) => JSON.stringify(v, (k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((key) => [key, x[key]])) : x));
   const qkey = (p0) => { const p = asked(p0); return canon(p.visual === "board" ? [p.visual, p.rows, p.groups, p.equips, p.egroup, p.filters, p.order, p.calc] : [p.visual, p.source, p.equip, p.equips, p.egroup, p.esplit, p.link, p.body, p.filters, p.search, p.period, p.basis, p.calc, p.ops, p.eorder]); };   // 数を引き直す組み（題・見せ方・書式・置き場は入れない。サーバーが読む項目は全部入れる: 合わせた表の order〈見出しの設備グループ〉も。版 3.43.0）
@@ -464,7 +478,7 @@
       g.prepend(c);
     }
   }
-  function titleOf(p) { return p.title || E.autoTitle(p); }
+  function titleOf(p) { return p.title || E.autoTitle(withGwin(p)); }
   /* スライサーで期間を替えたパネルは、題の期間の言葉（前日・今月など）をスライサーの期間に置き換えて見せる（版 3.41.0。2026-10-dashslice の 1 回目の採点:
      先月を選ぶと「前日の実績本数」に先月の数が出て、言葉と数が食い違った）。置き換えた所は印を付け、元の題は札の説明に残す */
   /** パネルが組んだ期間の短い言葉（前日・今月・直近 14 日。合わせた表は期間を組んだ最初のまとまり） */
@@ -749,7 +763,7 @@
     if (!p || !el) return;
     queueMicrotask(() => window.DashDrill?.sync());     // 明細の印と置き場（版 3.126.0。描き直しで印が作り直される）
     const a1 = S.answers.get(id), bd = el.querySelector(".db-pb");
-    const sig = canon([{ ...p, x: 0, y: 0 }, a1 ? a1.n : 0, el.clientWidth, el.clientHeight, bd.clientWidth, bd.clientHeight, S.edit, S.editing === id, S.confirm, flatOn(id), quickOf(id), sliceOf(p), picksOn(p), p.visual === "slicer" ? pickOf(id) : 0, S.sources.length]);
+    const sig = canon([{ ...p, x: 0, y: 0 }, a1 ? a1.n : 0, el.clientWidth, el.clientHeight, bd.clientWidth, bd.clientHeight, S.edit, S.editing === id, S.confirm, flatOn(id), quickOf(id), gwinOf(id), sliceOf(p), picksOn(p), p.visual === "slicer" ? pickOf(id) : 0, S.sources.length]);
     if (!force && el._sig === sig) return;
     el._sig = sig;
     // 形を替えた直後は、前の形の答え（合わせた表の答えとふつうの答えは形が違う）では描かない（引き直した答えを待つ）
@@ -760,6 +774,9 @@
     // 添え書き（元・期間・条件）は見出しの下の 2 行目（見出しは題と操作だけで 1 行）。数字の形は数の下に出す
     const meta = metaOf(asked(p), a), subEl = el.querySelector(".db-psub");
     subEl.hidden = !meta || p.visual === "kpi"; subEl.textContent = meta; subEl.title = meta;
+    // 稼働のガントは、添え書きの範囲の字を押すと横の範囲を決める面（版 3.161.0。dashboard-ops.js）
+    const owSub = p.visual === "gantt" && a && a.d && window.DashOps ? DashOps.winSub(meta, P.periodText(asked(p), a.d)) : null;
+    if (owSub) { subEl.innerHTML = owSub; subEl.title = ""; }
     // JSON の列を分けた表のパネル（版 3.120.0）: 何を何行に分け、何行を数えていないか。語の途中で折らずに、入らなければ「▲ n 行…」を次の段の頭に
     const jx = window.JsonExpand && JsonExpand.note(S.sources.find((x) => x.key === p.source), S.sources);
     subEl.classList.toggle("has-jx", !!jx && p.visual !== "kpi");
@@ -1815,6 +1832,7 @@
     /** 案を撮る道具（ui-variants.mjs）から: 組みを置き換えて描く（保存はしない） */
     /** 案を撮る道具から: スライサーの字（compact で詰めた形）。置き場を替える案が、道具の行の外に描くため */
     _slicerHtml: (compact = false) => (compact ? D.compactHtml : D.barHtml)(sliceState(), sliceInfo()),
+    _gwin: (id, w) => setGwin(id, w || null),     // 撮る状態・評価関数: 稼働のガントの見る範囲（版 3.161.0）
     _flat: (id, on) => setFlat(id, !!on),     // 評価関数（ui-eval-longterm.mjs）・撮る状態: 積み上げを一時的に合計に（版 3.136.0）
     _paint() { paint(); },
     _setLayout(l) { S.layout = TPA.clone(l); S.saved = JSON.stringify(S.layout); S.answers.clear(); paint(); refresh(true); },
