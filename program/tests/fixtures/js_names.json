@@ -650,6 +650,7 @@
     "ui-eval-dashwait.mjs",
     "ui-eval-drill.mjs",
     "ui-eval-dslicer.mjs",
+    "ui-eval-ganttwin.mjs",
     "ui-eval-json.mjs",
     "ui-eval-kpimeta.mjs",
     "ui-eval-longterm.mjs",

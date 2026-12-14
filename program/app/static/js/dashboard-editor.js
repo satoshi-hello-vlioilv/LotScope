@@ -799,8 +799,6 @@
       return `<div class="de-ops">${endSel}`
         + `<div class="de-row"><label class="de-l">色分け</label><select data-de-ocolor aria-label="棒の色分け">${opt("", "なし（作業は 1 色）", o.color)}${few.map((c) => opt(c, c, o.color)).join("")}</select>`
         + `<label class="pv-ck">棒の字<select data-de-olabel aria-label="棒に出す字">${opt("", "ロット番号", o.label)}${fs.filter((f) => !f.numeric).map((f) => opt(f.column, f.column, o.label)).join("")}</select></label></div>`
-        // 横の範囲（版 3.161.0。案 D: 組む所で決めて保存する）
-        + (window.DashOps && DashOps.winUi() === "D" ? `<div class="de-row de-top"><label class="de-l">横の範囲</label><div class="ow-inline" data-de-owin>${DashOps.winFormHtml(o.win && o.win.mode !== "period" ? o.win : null, winNow(a), mine ? DashOps.winSpan(a) : null, false, { head: false })}</div></div>` : "")
         + `<p class="de-ophint">稼働率 ＝ 作業していた時間 ÷ 勤務時間（マスタ管理の「勤務体系」の直の時間。勤務の外の稼働は分母にも入れず、行の説明に出します）。分割したロット（作業開始が同じ行）は 1 作業です。</p></div>`;
     }
     const nums = fs.filter((f) => f.numeric).map((f) => f.column), qty = o.qty || "lots";
@@ -2006,17 +2004,6 @@
      条件は TPA.delegate の has（札がある）・val（札が空でない）・is（選び方に当たる）・when（関数が真）・any（どれかに当たる） ---- */
   const D = TPA.delegate;
   // 稼働を見る形の欄（版 3.46.0）: 空なら外す
-  const winNow = (a) => { const t = a && a.now ? Date.parse(String(a.now).replace(" ", "T")) : NaN; return Number.isFinite(t) ? t : Date.now(); };
-  /** 組む所の横の範囲（案 D）: 面と同じ札の決まり（DashOps.winAct・winRead）で ops.win を替える */
-  function winEdit(e) {
-    const box = e.target.closest && e.target.closest("[data-de-owin]"); if (!box) return false;
-    const a = host.answer ? host.answer() : null, o = p.ops || {}, cur = o.win && o.win.mode !== "period" ? o.win : null;
-    const s = a && a.kind === "gantt" ? DashOps.winSpan(a) : null;
-    const b = e.type === "click" ? e.target.closest("button") : null;
-    const next = e.type === "click" ? (b ? DashOps.winAct(b, cur, s, winNow(a)) : undefined) : DashOps.winRead(box);
-    if (next !== undefined) setOps("win", next || "");
-    return true;
-  }
   const setOps = (k, v) => { const o = { ...(p.ops || {}) }; if (v === "" || v == null) delete o[k]; else o[k] = v; p.ops = o; changed(false); };
   /** 押した札（button） */
   const ON_CLICK = D.table([
@@ -2310,10 +2297,10 @@
   function bind(el) {
     bindDnd(el);
     el.addEventListener("click", (e) => {
-      const b = e.target.closest("button"); if (!b || !p || winEdit(e)) return;
+      const b = e.target.closest("button"); if (!b || !p) return;
       ON_CLICK.run(b, e);
     });
-    el.addEventListener("change", (e) => { if (p && !winEdit(e)) ON_CHANGE.run(e.target, e); });
+    el.addEventListener("change", (e) => { if (p) ON_CHANGE.run(e.target, e); });
     el.addEventListener("input", (e) => {
       // 書式コードを打つ間は、見本だけをその場で替える（欄は作り直さない。確かめて当てるのは change）
       // 前後の字・書式コードは打つ間に当てる（パネルも見本もその場で変わる。数は引き直さない）

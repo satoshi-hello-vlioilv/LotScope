@@ -68,8 +68,8 @@
     remember({ gwin: all });
     refresh(false); paintPanel(id);
   }
-  const withGwin = (p) => { const w = p.visual === "gantt" && window.DashOps?.winUi() !== "D" && gwinOf(p.id); return w ? { ...p, ops: { ...(p.ops || {}), win: w } } : p; };
-  // ガントの中の操作（dashboard-ops.js）が出す「範囲を替えた」の知らせ（detail.win ＝ 新しい w。null で組んだままに戻す）
+  const withGwin = (p) => { const w = p.visual === "gantt" && gwinOf(p.id); return w ? { ...p, ops: { ...(p.ops || {}), win: w } } : p; };
+  // 横の範囲の札と面（dashboard-ops.js）が出す「範囲を替えた」の知らせ（detail.win ＝ 新しい w。null で組んだままに戻す）
   document.addEventListener("dash:gwin", (e) => { const el = e.target.closest && e.target.closest(".db-p"); if (el) setGwin(el.dataset.id, e.detail ? e.detail.win : null); });
   /* スライサー（版 3.41.0。利用者の要望 6）: ダッシュボード全体の期間・設備。この PC の見え方として、ダッシュボードごとに覚える（tpa.dash.v1 の slice） */
   const sliceState = () => ((mem().slice || {})[String(S.id)]) || null;
@@ -774,9 +774,15 @@
     // 添え書き（元・期間・条件）は見出しの下の 2 行目（見出しは題と操作だけで 1 行）。数字の形は数の下に出す
     const meta = metaOf(asked(p), a), subEl = el.querySelector(".db-psub");
     subEl.hidden = !meta || p.visual === "kpi"; subEl.textContent = meta; subEl.title = meta;
-    // 稼働のガントは、添え書きの範囲の字を押すと横の範囲を決める面（版 3.161.0。dashboard-ops.js）
-    const owSub = p.visual === "gantt" && a && a.d && window.DashOps ? DashOps.winSub(meta, P.periodText(asked(p), a.d)) : null;
-    if (owSub) { subEl.innerHTML = owSub; subEl.title = ""; }
+    // 稼働のガントは、添え書きの行の右に横の範囲の札（版 3.161.0。dashboard-ops.js の winBar）。添え書きの字が切れるなら長さと置き場を 1 つの札に畳む
+    const owOn = p.visual === "gantt" && !!(a && a.d && a.d.kind === "gantt") && !!window.DashOps;
+    subEl.classList.toggle("has-ow", owOn);
+    if (owOn) {
+      const bar = (compact) => { subEl.innerHTML = `<span class="ow-meta" title="${esc(meta)}">${esc(meta)}</span>${DashOps.winBar(viewOf(p), a.d, compact)}`; };
+      subEl.hidden = false; subEl.title = ""; bar(false);
+      const m = subEl.querySelector(".ow-meta");
+      if (m.scrollWidth > m.clientWidth + 1 || subEl.scrollWidth > subEl.clientWidth + 1) bar(true);
+    }
     // JSON の列を分けた表のパネル（版 3.120.0）: 何を何行に分け、何行を数えていないか。語の途中で折らずに、入らなければ「▲ n 行…」を次の段の頭に
     const jx = window.JsonExpand && JsonExpand.note(S.sources.find((x) => x.key === p.source), S.sources);
     subEl.classList.toggle("has-jx", !!jx && p.visual !== "kpi");

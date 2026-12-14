@@ -1705,6 +1705,12 @@
     "ui-all"
    ]
   },
+  "program/tools/ui-eval-ganttwin.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
   "program/tools/ui-eval-lotmerge.mjs": {
    "kind": "守る",
    "runs": [
