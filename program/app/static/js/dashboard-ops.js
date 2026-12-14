@@ -216,10 +216,17 @@
   const lgExp = new Map();
   const lgExpOf = (p) => { let st = lgExp.get(p.id); if (!st || st.sig !== zsig(p)) { st = { sig: zsig(p), all: null, lanes: new Map() }; lgExp.set(p.id, st); } return st; };
   const LG_TH = [5, 18], LG_LP = [2, 10], LG_LANE = 12, BAND_MIN = 13, LG_LP_MAX = 40;
+  // 選んだロットの工程表の引き出し（図の下）: パネルの高さに対する上限の割合・頭の行と表の見出しの高さ・1 行の高さ（最初の見積もり。下の段の
+  // はみ出し・空きは描いた後に測って直す〈lgOver〉）
+  // 引き出しの高さ: 頭の行（縁 1px ＋ 30px ＋ 余り 2px）と、表の行（19px。CSS の .lg-det .lg-table tr と同じ）× 行の数（見出し ＋ 答えの中で工程のいちばん多いロット）。
+  // ロットによらず同じ高さ（選び替えで図の高さが替わらない: 図を作り直さず印と引き出しの中身だけ替える。ui-eval-lotflow-ux の 50ms）
+  const LG_DRAWER_MAX = 0.46, LG_DRAWER_HEAD = 33, LG_DRAWER_ROW = 19;
+  const LG_BH_N = 9;   // ×n の字（11px）を棒の中に書ける棒の太さ（px）
   const LG_TH_FOLD = 26, LG_LP_MAX_FOLD = 80;   // まとめた帯のあるときの段の高さ・レーンの上下の間の上限
   // 段の高さ（LG_TH・LG_TH_FOLD）・レーンの間（LG_LP_MAX・LG_LP_MAX_FOLD）を使い切っても余るときの上限（下に大きな空きを残さない。作った後の採点 2026-12-lotmerge）。
   // [段の高さ, レーンの間]。まとめた形は棒を先に高くし（レーンに棒 1 本だけの間延びを減らす）、残りをレーンの間に回す
   const LG_FILL = { open: [22, 80], fold: [34, 160] };
+  const LG_HEAD_SLIDE = 14;   // キーの札を同じ段に置くために右へずらしてよい幅（px）
   const LG_EXPW = 22, LG_HID = 2, LG_HIDGAP = 14;   // 名前の前の ▸ と間・隠れたとみなす見えている幅（px）・隠れた作業の印をまとめる近さ（px）   // 段の高さ・レーンの上下の間・レーンの最小（工程名の字が入る）
 
   // 最初のキー（鋳造など）ごとの色は、隣の値を分けるだけの 2 色の互い違い（版 3.154.0。レビューの指摘 9。採点 2026-12-lotux の K）。前の 8 色の繰り返しは
@@ -251,9 +258,10 @@
     const laneName = (lane) => procOf(lane) || eqName(lane);
     // 工程のレーンの平均: 設備ごとの平均をロットの数で重み付けして合わせる
     const laneStat = (lane) => {
-      const es = members(lane).map((i) => eqs[i] || {}), n = es.reduce((a, e) => a + (e.lots || 0), 0);
+      const es = members(lane).map((i) => ({ ...(eqs[i] || {}), name: eqName(i) })), n = es.reduce((a, e) => a + (e.lots || 0), 0);
       const w = (k) => (es.some((e) => e[k] != null) && n ? es.reduce((a, e) => a + (e[k] || 0) * (e.lots || 0), 0) / n : es.length === 1 ? es[0][k] : null);
-      return { avg: w("avg"), wait: w("wait"), lots: n };
+      const pds = es.filter((e) => e.perDay != null);
+      return { avg: w("avg"), wait: w("wait"), lots: n, perDay: pds.length ? pds.reduce((a, e) => a + e.perDay, 0) : null, es };
     };
     const multi = new Set(lanes.filter((lane) => members(lane).length > 1));
     // ロットの色: 既定はキーが 2 つ以上なら最初のキーごと（鋳造など）・1 つならロットごと。ほかにロットごと・工程ごと（棒は工程の色）・列の値ごと
@@ -282,7 +290,7 @@
     const sub = (i) => (members(i).length < 2 ? 0 : textW(laneName(i), 12.5, 700) + expW + 10 + Math.max(...members(i).map((e) => textW(eqName(e), 11, 600))));
     // 名前の欄の上の「すべてまとめる」も入る幅に（狭いパネルで入らないときは札を短く: lgExpAll）
     const allW = foldable ? textW("すべてまとめる", 12, 700) + 8 : 0;
-    const LW = Math.max(56, Math.min(W * 0.16, Math.max(allW, ...lanes.map((i) => Math.max(textW(laneName(i), 12.5, 700) + expW, sub(i)))) + 24)), RW = W >= 620 ? 128 : 0;
+    const LW = Math.max(56, Math.min(W * 0.16, Math.max(allW, ...lanes.map((i) => Math.max(textW(laneName(i), 12.5, 700) + expW, sub(i)))) + 24)), RW = W >= 620 ? 164 : 0;
     const TW = Math.max(80, W - LW - RW - 10), XR = LW + TW, X = (t) => LW + ((t - x0) / (x1 - x0)) * TW;
     const lotColor = (l) => gColor.get(groupOf(l)) || WORK;
     // レーンをまとめるか: 押して替えた形（レーンごと → 全部）→ 組みの既定（ops.merge が "eq" ならまとめて始める）
@@ -466,10 +474,12 @@
       });
       if (S.RW) {
         g.push(`<text class="lg-avg" x="${S.XR + 12}" y="${cy + 4}" data-lg-tip="avg" data-lg-n="${n}">${ltText(e.avg)}`
-          + `<tspan class="lg-avgw" dx="8">${n ? `待ち ${ltText(e.wait)}` : ""}</tspan></text>`);
+          + `<tspan class="lg-avgw" dx="8">${n ? `待ち ${ltText(e.wait)}` : ""}</tspan></text>`
+          + `<text class="lg-avg lg-pd" x="${S.XR + S.RW - 8}" y="${cy + 4}" text-anchor="end" data-lg-tip="avg" data-lg-n="${n}">${pdText(e.perDay)}</text>`);
       }
     });
-    if (S.RW) g.push(`<text class="og-head" x="${S.XR + 12}" y="${S.TY}" data-lg-tip="avghead">平均の作業<tspan class="og-headsub" dx="6">待ち</tspan></text>`);
+    if (S.RW) g.push(`<text class="og-head" x="${S.XR + 12}" y="${S.TY}" data-lg-tip="avghead">平均の作業<tspan class="og-headsub" dx="6">待ち</tspan></text>`
+      + `<text class="og-head" x="${S.XR + S.RW - 8}" y="${S.TY}" text-anchor="end" data-lg-tip="pdhead">日量<tspan class="og-headsub" dx="3">回/日</tspan></text>`);
     return g;
   }
 
@@ -542,9 +552,12 @@
     [...first].sort((u, v) => u[1] - v[1]).forEach(([k, x0]) => {
       if (x0 > S.XR || (x0 < S.LW && k !== before?.[0])) return;
       for (const word of [k, short(k)]) {
-        const w = textW(word, 11, 700), x = Math.min(Math.max(x0, S.LW), S.XR - w);
-        const row = x >= x0 - 48 || x0 < S.LW ? [0, 1].find((r) => x >= right[r] + 6) : null;
+        const w = textW(word, 11, 700), x1 = Math.min(Math.max(x0, S.LW), S.XR - w);
+        // 前の札に少し（LG_HEAD_SLIDE まで）重なるだけなら、右へずらして同じ段に置く（目盛りの下の 1 段の並びが、数 px の重なりで 2 段に割れない）
+        const at = (r) => (x1 >= right[r] + 6 ? x1 : right[r] + 6 - x1 <= LG_HEAD_SLIDE && right[r] + 6 + w <= S.XR ? right[r] + 6 : null);
+        const row = x1 >= x0 - 48 || x0 < S.LW ? [0, 1].find((r) => at(r) != null) : null;
         if (row == null) continue;
+        const x = at(row);
         const fill = S.byKey ? ` style="fill:${S.gColor.get(k)}"` : "";
         g.push(`<text class="lg-head" x="${x}" y="${S.AX - 16 + row * 12}"${fill} data-lg-tip="head" data-lg-head="${esc(k)}">${esc(word)}</text>`);
         right[row] = x + w;
@@ -581,10 +594,15 @@
       const a = l.steps[+el.dataset.lgP], b = l.steps[+el.dataset.lgK], wait = Math.max(0, (ms(b[0]) - S.endOf(a)) / 60000);
       return [lotWho(S.keys, l), `${S.eqName(a[2])} → ${S.eqName(b[2])} の待ち ${ltText(wait)}`];
     },
+    wm: (S, L, l, el) => {
+      const a = l.steps[+el.dataset.lgP], b = l.steps[+el.dataset.lgK], wait = waitsOf(l).get(+el.dataset.lgK), avg = (S.eqs[b[2]] || {}).wait;
+      return [lotWho(S.keys, l), `▲ ${S.eqName(a[2])} → ${S.eqName(b[2])} の待ち ${ltText(wait)}`, `${S.eqName(b[2])} の前の平均の待ち ${ltText(avg)} より ${ltText(wait - avg)} 長い`];
+    },
     lane: (S, L, l, el) => { const n = +el.dataset.lgN; return [S.laneName(S.lanes[n]), `流れの ${n + 1} 番目の工程`, ...S.laneSub(S.lanes[n])]; },
     avg: (S, L, l, el) => {
       const n = +el.dataset.lgN, e = S.laneStat(S.lanes[n]);
-      return [S.laneName(S.lanes[n]), `1 工程の平均の作業 ${ltText(e.avg)}${n ? `・その前の平均の待ち ${ltText(e.wait)}` : ""}（${e.lots || 0} ロット）`];
+      return [S.laneName(S.lanes[n]), `1 工程の平均の作業 ${ltText(e.avg)}${n ? `・その前の平均の待ち ${ltText(e.wait)}` : ""}（${e.lots || 0} ロット）`,
+        ...pdLines(e)];
     },
     exp: (S, L, l, el) => {
       const i = +el.dataset.lgExp, open = el.getAttribute("aria-expanded") === "true", ks = [...new Set(S.members(i).map(S.bandOf))];
@@ -595,10 +613,17 @@
     expall: (S, L) => (L.folded.size ? ["すべて広げる", "同時の作業のある設備を全部、段に分けて広げます", "設備名を押すと 1 つずつ（この画面のあいだだけ）"]
       : ["すべてまとめる", "同時の作業のある設備を全部、1 本にまとめます", "設備名を押すと 1 つずつ（この画面のあいだだけ）"]),
     cov: (S, L, l, el) => [`隠れた作業 ${el.dataset.lgN}`, "まとめた帯で、後に始まった作業の下に全部が隠れています", "押すと、この設備を広げます"],
+    pdhead: () => ["平均処理日量", "対象期間に 1 日あたり何回作業したか（同じ時刻の作業は 1 回〈1 チャージ〉）", "作業の回数 ÷ 換算稼働日（稼働した直の数 ÷ 1 日の直数。稼働した直 ＝ 作業開始のある直）"],
     avghead: () => ["工程ごとの平均", "1 工程の作業の時間と、その工程の前の待ち（前の工程の作業終了〜作業開始）"],
     plot: (S) => [S.zoomed ? `拡大中: ${zoomText(S)}` : "時刻の目盛り", "なぞると、その範囲に拡大します", "ホイールで拡大・縮小、ダブルクリックで元の範囲"],
     head: (S, L, l, el) => [`${S.keys[0]} ${el.dataset.lgHead}`, "字の位置は、この値の最初のロットの作業開始", "触れている間、この値のロットを全部浮かせます"],
   };
+  /** 平均処理日量の字（1 日あたりの作業の回数。小数 1 桁・100 以上は整数） */
+  const pdText = (x) => (x == null ? "–" : x >= 100 ? String(Math.round(x)) : x.toFixed(1));
+  /** 平均処理日量の説明（設備ごとに: 作業の回数 ÷ 換算稼働日〈稼働直 ÷ 1 日の直数〉） */
+  const pdLines = (e) => [`平均処理日量 ${pdText(e.perDay)} 回/日（同じ時刻の作業は 1 回）`, ...e.es.map((q) => (q.perDay == null
+    ? `${q.name}: ${q.spd ? "この期間に稼働した直がありません" : "勤務体系が無いので出せません"}（作業 ${q.charges ?? 0} 回）`
+    : `${q.name}: 作業 ${q.charges} 回 ÷ 換算稼働日 ${q.opDays} 日（稼働直 ${q.shiftsOn} ÷ 1 日の直数 ${q.spd}）＝ ${pdText(q.perDay)}`))];
   /** 拡大した範囲の字（時刻の軸は日時・経過時間の軸は時間） */
   const zoomText = (S) => {
     if (S.elapsed) return `${Math.round(S.x0 / 3600000)}h〜${Math.round(S.x1 / 3600000)}h`;
@@ -635,12 +660,17 @@
     const out = [`<g class="lg-lot${picked ? " is-pick" : ""}" data-lg-lot="${esc(l.key)}" role="button" tabindex="-1" aria-pressed="${picked}"`
       + ` aria-label="${esc(`${lotWho(S.keys, l)}・${lotLt(l)}`)}">`];
     const us = l.steps.map((s, k) => L.unitOf.get(`${li}:${k}`)), pos = us.map((u) => [u.a, u.b, L.yOf(u)]);
-    let prev = -1;
+    let prev = -1, waits = null;   // waits: 長い待ちの ▲ を描くときだけ数える（waitsOf）
     l.steps.forEach((s, k) => {
       if (prev >= 0 && endOf(l.steps[prev]) != null) {
         const [, pb, py] = pos[prev], [a, , cy] = pos[k], ax = Math.max(pb, a);
         if (!(pb <= S.LW && ax <= S.LW) && !(pb >= S.XR && ax >= S.XR)) {
           out.push(`<path class="lg-str" d="M${pb} ${py}L${ax} ${cy}" stroke="${S.stepMode ? CATS[5] : c}" data-lg-tip="str" data-lg-p="${prev}" data-lg-k="${k}"/>`);
+          // 工程の平均より長い待ち: 糸の真ん中に小さな ▲（選んだ 1 本だけ見せる〈CSS〉。字は出さず、触れると説明。工程表の ▲ と同じ印。採点 2026-12-lotdetail の U）
+          if (longWait((waits ??= waitsOf(l)).get(k), (S.eqs[s[2]] || {}).wait)) {
+            const mx = (pb + ax) / 2, my = (py + cy) / 2;
+            out.push(`<path class="lg-wm" d="M${mx} ${my - 6}L${mx + 6} ${my + 5}H${mx - 6}Z" data-lg-tip="wm" data-lg-p="${prev}" data-lg-k="${k}"/>`);
+          }
         }
       }
       if (endOf(s) != null || prev < 0) prev = k;
@@ -672,7 +702,7 @@
         // ×n は、字の入る見えている所の右の端に。一部が隠れた作業を選んだときは、全部の長さの棒の右の端に替える（広げた形と同じ所）
         const nw = textW(`×${u.n}`, 11, 700), wide = vs.find(([p, q]) => q - p > nw + 8);
         const lab = (cls, x) => `<text class="lg-n${cls}" x="${x}" y="${cy + 3.8}" text-anchor="end">×${u.n}</text>`;
-        if (u.n < 2 || bh < 9) return;
+        if (u.n < 2 || bh < LG_BH_N) return;
         if (wide) out.push(lab(part ? " lg-unpickn" : "", wide[1] - 4));
         if (part && b - a > nw + 8) out.push(lab(" lg-pickn", b - 4));
         return;
@@ -695,8 +725,10 @@
         put(cls, x, end);
         return true;
       };
-      if (bh >= 9 && b - a > nw + 8 && lab("", b - 4, true)) return;
-      if (L.th >= 7 && Math.min(u.next, S.XR) - b > nw + 6 && lab(" is-out", b + 3, false)) return;
+      if (bh >= LG_BH_N && b - a > nw + 8 && lab("", b - 4, true)) return;
+      // 棒の右の外は、次の棒・「いま」の線・図の右の端の 7px 手前までに字が入るときだけ（作った後の採点 2026-12-lotdetail: 1280 で次の棒といまの線に触れた）
+      const nowX = S.now != null && S.X(S.now) > b ? S.X(S.now) : Infinity;
+      if (L.th >= 7 && Math.min(u.next, S.XR, nowX) - b > nw + 10 && lab(" is-out", b + 3, false)) return;
       [0, 1, 2].some((k) => b - a > nw + 4 + k * step && lab(" is-out is-halo", b - 2 - k * step, true));
     });
     // 字: 最初の棒の左（前の棒との間に入るとき）。キーの最後の列（ロット番号など）か、見出しの列
@@ -824,32 +856,47 @@
     if (!(box && box._lgSync && box._lgSync())) w.dispatchEvent(new CustomEvent("dash:repaint", { bubbles: true }));
   });
 
-  function lotgantt(box, p, d, W, H, fit) {
+  /** 描き直しても、図のロットにあった入り所（キーボードの居場所）を同じロットに戻す（引き出しを出す・閉じると図を組み直す: Enter で選んで ↓ で次へ、が途切れない） */
+  function lotgantt(box, ...args) {
+    const a = document.activeElement, fk = a && box.contains(a) && a.matches(".lg-lot") ? a.dataset.lgLot : null;
+    const r = lgPaint(box, ...args);
+    if (fk && !box.contains(document.activeElement)) box.querySelector(`.lg-lot[data-lg-lot="${CSS.escape(fk)}"]`)?.focus({ preventScroll: true });
+    return r;
+  }
+  function lgPaint(box, p, d, W, H, fit) {
     box._lg = d; box._lgSync = null; box._lgS = null;
     lgBind(box);
     tipHide();
     if (!(d.lots || []).length) { box.innerHTML = `<p class="dp-empty">当たるロットがありません（期間・条件・キーの列を確かめてください）</p>`; return ""; }
     if ((p.ops || {}).view === "steps") return lotSteps(box, p, d, W);
-    const S = lgScene(p, d, W), L = lgFit(S, (fit || H) - S.AX - S.FOOT);
+    // 選んだロットの工程表の引き出し（図の下。工程表のパネルが同じボードにあるときは出さない〈同じ表を 2 つ並べない〉）
+    const pickL = lgDrawerLot(d), S = lgScene(p, d, W), base = (fit || H) - S.AX - S.FOOT, L0 = lgFit(S, base);
+    const [drawerH, L] = pickL ? lgRoom(S, L0, base, lgDrawerH(d, H)) : [0, L0];
     // ロット（選んだロットは後に描く＝上に重ねる）。ロットは描く範囲（拡大した範囲）で切る
     const seq = L.lots.map((l, li) => li).sort((i, j) => isPicked(L.lots[i].key) - isPicked(L.lots[j].key));
     L.nLab = [];   // 置いた ×n の字の箱（lgLot）
     const has = L.lots.some((l) => isPicked(l.key)), clip = `lgc-${String(p.id).replace(/[^\w-]/g, "_")}`;
     const g = [...lgLanes(S, L), ...lgAxis(S, L), ...lgHeads(S, L), ...lgExpAll(S, L), `<g class="lg-lots" clip-path="url(#${clip})">`,
       ...seq.map((li) => lgLot(S, L, li, isPicked(L.lots[li].key))), "</g>", ...lgHidMarks(S, L)];
-    box.innerHTML = `<div class="og-wrap lg-wrap"><svg class="og-svg lg-svg${has ? " has-pick" : ""}${L.dense ? " is-dense" : ""}" viewBox="0 0 ${W} ${L.bottom + 2}"`
+    const cls = `${has ? " has-pick" : ""}${lotPick.keys.length === 1 ? " is-one" : ""}${L.dense ? " is-dense" : ""}`;
+    box.innerHTML = `<div class="og-wrap lg-wrap"><svg class="og-svg lg-svg${cls}" viewBox="0 0 ${W} ${L.bottom + 2}"`
       + ` width="${W}" height="${L.bottom + 2}" role="group" aria-label="ロットの流れ（縦は工程・横は時刻。ロットごとに工程の作業の棒を待ちの糸でつないだ図。↑↓ で前後のロット）">`
       + `<defs>${RUN_PAT}<clipPath id="${clip}"><rect x="${S.LW}" y="0" width="${S.TW}" height="${L.bottom + 2}"/></clipPath></defs>${g.join("")}</svg>`
       + `${S.zoomed ? `<button type="button" class="lg-zoom" style="left:${S.LW + 2}px" data-lg-unzoom title="元の範囲に戻す（ダブルクリックでも）">拡大中 ${esc(zoomText(S))}<b>⟲ 元の範囲</b></button>` : ""}`
-      + `${lgFoot(S, L)}</div>`;
+      + `${lgFoot(S, L)}${pickL ? lgDrawer(S, d, pickL, drawerH) : ""}</div>`;
     // 下の段がパネルの下へ出た・パネルの下が空いたら、その分だけ図の高さを替えて描き直す（1 回だけ）
     const over = lgOver(box);
-    if (Math.abs(over) > 1 && !fit) return lotgantt(box, p, d, W, H, H - Math.ceil(over));
+    if (Math.abs(over) > 1 && !fit) return lgPaint(box, p, d, W, H, H - Math.ceil(over));
     box._lgS = S; box._lgL = L;
     lgRove(box);
     lgFootFit(box);
+    lgMore(box);
     // 選びを替えたとき（syncLots）: 印を替え、下の段の選んだロットの所だけ書き直す。選んだロットが描いてない・下の段の高さが変わったときは描き直す
     box._lgSync = () => {
+      // 引き出しを出す・閉じるときは描き直す（図の高さが替わる）。出したまま替えるときは中身だけ（高さはロットによらず同じ: lgDrawerH）
+      const want = lgDrawerLot(d), det = box.querySelector(".lg-det");
+      if (!want !== !det) return false;
+      if (det && det.dataset.lgDet !== want.key) { det.outerHTML = lgDrawer(S, d, want, drawerH); lgMore(box); }
       const svg = box.querySelector(".lg-svg");
       if (!svg || lotPick.keys.some((k) => !L.index.has(k) && (d.lots || []).some((l) => l.key === k))) return false;
       let any = false;
@@ -860,6 +907,7 @@
         if (on) { any = true; x.parentNode.append(x); }       // 選んだロットは上に重ねる
       });
       svg.classList.toggle("has-pick", any);
+      svg.classList.toggle("is-one", lotPick.keys.length === 1);
       if (had && had !== document.activeElement && had.isConnected) had.focus({ preventScroll: true });   // 上に重ねる時に外れた入り所を戻す
       const area = box.querySelector(".lg-picked"), find = box.querySelector(".lg-find");
       if (area) { area.innerHTML = lgPickArea(S); box.querySelectorAll(".og-foot .og-key, .og-foot .og-leg").forEach((x) => { x.hidden = false; }); lgFootFit(box); }
@@ -928,7 +976,43 @@
       shorten(".lg-pick"), mems, refill(shorten(".lg-find")), refill(shorten(".lg-shown"))]);
   };
   /** 下の段の下の端と、パネルの箱の下の端の差（px。正ならはみ出し） */
-  const lgOver = (box) => { const ft = box.querySelector(".og-foot"); return ft ? ft.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom : 0; };
+  const lgOver = (box) => { const ft = box.querySelector(".lg-det") || box.querySelector(".og-foot"); return ft ? ft.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom : 0; };
+  /** 引き出しに出すロット: 選んだ 1 本（何本も選んだときは表に出す 1 本〈lotPick.focus〉）。工程表のパネルがボードにあるときは出さない（null） */
+  /** 引き出しの高さ（px）: 答えの中で工程のいちばん多いロットが入る高さ。パネルの高さの LG_DRAWER_MAX まで（超えた分は表の中で送る） */
+  const lgDrawerH = (d, H) => Math.min(Math.round(H * LG_DRAWER_MAX), LG_DRAWER_HEAD + LG_DRAWER_ROW * (1 + Math.max(1, ...(d.lots || []).map((l) => l.steps.length))));
+  /** 引き出しの高さを、押す前の図の読める度合いを保つ高さまで下げる（行 1 本ずつ。頭 ＋ 2 行まで。超えた分は表の中で送る）: 押す前に描けていた
+      ロット（L0）が全部描け、棒の太さが ×n の字の入る太さ（LG_BH_N）を割らない。下げないと、低いパネル（1280 の高さ 5 のパネル）で押したとたんに
+      描いていたロットが「ほか n ロット」へ消え、まとめた棒の ×n が消え、細い帯の外の ×n が隣の帯に被る（作った後の採点 2026-12-lotdetail） → [高さ, 図の置き方] */
+  function lgRoom(S, L0, base, max) {
+    const min = Math.min(max, LG_DRAWER_HEAD + LG_DRAWER_ROW * 3);
+    if (L0.dense) return [max, lgFit(S, base - max)];
+    for (let h = max; ; h = Math.max(min, h - LG_DRAWER_ROW)) {
+      const L = lgLayout(S, L0.lots, base - h);
+      if (!L.dense && L.bh >= Math.min(L0.bh, LG_BH_N)) return [h, L];
+      if (h <= min) return [h, lgFit(S, base - h)];
+    }
+  }
+  const lgDrawerLot = (d) => (document.querySelector(".db-p.is-lotsteps") ? null : (d.lots || []).find((x) => x.key === lotPick.focus) || null);
+  /** 選んだロットの工程表の引き出し（図の下。採点 2026-12-lotdetail の U）: 工程表のパネルと同じ表（stepsOf）を、頭の行（どのロットか・凡例・閉じる）と一緒に。
+      高さは行の数に合わせ、パネルの高さの LG_DRAWER_MAX まで（超えた分は表の中で送る） */
+  function lgDrawer(S, d, l, h) {
+    const { c, body, who, sum } = stepsOf(S, d, l);
+    return `<div class="lg-det" role="region" aria-label="選んだロットの工程表" data-lg-det="${esc(l.key)}" style="height:${h}px"><div class="lg-thead">${who}${sum}`
+      + `<span class="lg-tkey"><i class="lg-tw"></i>待ち<i class="lg-tw is-long"></i>長い待ち<b class="lg-up">▲</b><small class="lg-tks">（工程の平均より長い）</small>`
+      + `<i class="lg-tk" style="background:${c}"></i>作業</span>${UNPICK}</div>`
+      + `<div class="lg-tab"><table class="db-table lg-table">${LG_THEAD}<tbody>${body}</tbody></table></div>`
+      + '<button type="button" class="lg-tmore" data-lg-more hidden title="表の下へ送る"></button></div>';
+  }
+  /** 引き出しの表の下に隠れた行の数を、表の右下の印（▼ あと n 工程。押すと表の下へ送る）で見せる（低いパネルでは図の棒の太さを保つため引き出しを
+      低くするので、▲ のある行が送らないと見えないことがある: 隠れた行があることを見えるように）。描いた後・中身を替えた後・表を送った後に数え直す */
+  function lgMore(box) {
+    const det = box.querySelector(".lg-det"), m = det && det.querySelector(".lg-tmore");
+    if (!m) return;
+    const tab = det.querySelector(".lg-tab"), b = tab.getBoundingClientRect().bottom;
+    const hid = [...tab.querySelectorAll("tbody tr")].filter((tr) => tr.getBoundingClientRect().bottom > b + 2), up = hid.filter((tr) => tr.matches(".is-long")).length;
+    m.hidden = !hid.length;
+    m.innerHTML = hid.length ? `▼ あと ${hid.length} 工程${up ? `<b class="lg-up">・▲ ${up}</b>` : ""}` : "";
+  }
   /** Tab で入るロットは 1 本だけ（選んだ 1 本か、描いた最初のロット）。↑↓ で前後へ移る（lgBind） */
   function lgRove(box) {
     const L = box._lgL, gs = box.querySelectorAll(".lg-lot");
@@ -981,6 +1065,7 @@
   function lgBind(box) {
     if (box.dataset.lgBound) return;
     box.dataset.lgBound = "1";
+    box.addEventListener("scroll", (ev) => { if (ev.target.matches && ev.target.matches(".lg-det .lg-tab")) lgMore(box); }, true);   // 表を送ると、隠れた行の数を数え直す
     let drag = null, dragged = false;
     // 指の下の物。待ちの糸が棒の上に重なる所（まとめた帯では、隠れた作業から出る糸が、見えている作業の棒の真ん中から出る）は、棒を先に取る
     // （棒を押したつもりで、糸のロット 1 本だけを選ばない。触れたときの浮き・説明も押したときと同じ物）
@@ -995,6 +1080,7 @@
       if (t.closest("[data-lg-hid]")) return lgHid(box, t.closest("[data-lg-hid]"));
       if (t.closest("[data-lg-unzoom]")) { lgZoom.delete(box._lgS.p.id); return box.querySelector(".lg-wrap").dispatchEvent(new CustomEvent("dash:repaint", { bubbles: true })); }
       if (t.closest("[data-lg-unpick]")) return setPick([]);
+      if (t.closest("[data-lg-more]")) { const tab = box.querySelector(".lg-det .lg-tab"); return tab && tab.scrollTo({ top: tab.scrollHeight }); }
       const ex = t.closest("[data-lg-exp]");
       if (ex || t.closest("[data-lg-expall]")) return lgExpand(box, ex ? +ex.dataset.lgExp : null);
       if (one) return setPick([one.dataset.lgOne]);
@@ -1040,7 +1126,7 @@
     const moved = (ev) => !still || Math.hypot(ev.clientX - still[0], ev.clientY - still[1]) >= 4;
     const hover = (ev) => {
       const t = hitOf(ev);
-      lgHot(box, lgHotOf(box, t));
+      lgHot(box, moved(ev) ? lgHotOf(box, t) : null);
       const tip = moved(ev) && tipOf(box, t);
       if (tip) tipShow(tip, ev.clientX, ev.clientY); else tipHide();
     };
@@ -1112,31 +1198,30 @@
   const LG_THEAD = '<thead><tr><th>工程</th><th>開始</th><th>終了</th><th class="num">作業</th><th class="num">待ち</th>'
     + '<th class="lg-tbh" title="行ごとの待ちと作業の長さ。このロットでいちばん長い行（待ち＋作業）を全幅にした割合">時間の内訳<small>（このロットで最も長い行＝全幅）</small></th></tr></thead>';
   const FIRST_WAIT = '<span class="lg-tab-na" title="最初の工程（前の工程が無い）">–</span>';
-  function lotSteps(box, p, d, W) {
-    const S = lgScene(p, d, W), l = (d.lots || []).find((x) => x.key === lotPick.focus);
-    if (!l) {
-      // 選んだロットが、このパネルの期間・条件の答えに無い（ガントと期間・条件が違う）ときは、そうと書く
-      const name = lotPick.focus.split("\u001e")[0].split("\u001f").join(" ");
-      const say = lotPick.focus ? `選んだロット ${esc(name)} は、このパネルの期間・条件に入っていません`
-        : "上のガントでロットを押すと、ここに工程表が出ます<small>ガントの下の「キーで探す」でも選べます。工程ごとの開始・終了・作業・待ちを、待ちの長い所に ▲ を付けて出します</small>";
-      // 選ぶ前も表の見出しを出す（どんな表が出るかを先に見せる。一言は見出しの下の空いた所の真ん中）
-      box.innerHTML = `<div class="lg-wrap lg-tab-wrap"><div class="lg-tab is-empty"><table class="db-table lg-table">${LG_THEAD}</table><p class="lg-tab-empty">${say}</p></div></div>`;
-      return "";
-    }
-    const rank = new Map(S.order.map((e, i) => [e, i])), t = (x) => (x ? ms(x) : null), when = (x) => `${dayText(x)} ${hm(x)}`, c = S.lotColor(l);
-    // 待ち: 作業開始の順に、それまでの工程の最も遅い作業終了から（窓の工程ごとの平均の待ちと同じ数え方）
-    const wait = new Map();
+  /** ロット l の工程ごとの待ち（分。工程の番号 → 待ち。最初の工程は無し）: 作業開始の順に、それまでの工程の最も遅い作業終了から
+      （窓の工程ごとの平均の待ちと同じ数え方）。工程表の待ち・▲ と、図の糸の ▲（lgLot）が同じ数を使う */
+  function waitsOf(l) {
+    const wait = new Map(), t = (x) => ms(x);
     let reach = null;
     l.steps.map((s, k) => k).sort((i, j) => t(l.steps[i][0]) - t(l.steps[j][0])).forEach((k) => {
       const s = l.steps[k];
       if (reach != null) wait.set(k, Math.max(0, (t(s[0]) - reach) / 60000));
       if (s[1]) reach = Math.max(reach ?? -Infinity, t(s[1]));
     });
+    return wait;
+  }
+  /** 工程の平均より長い待ちか（工程表の ▲・図の糸の ▲。平均との差が 0.5 分より大きい） */
+  const longWait = (w, avg) => w != null && avg != null && w > avg + 0.5;
+  /** 選んだロット l の工程表の行（工程の流れの順。開始・終了・作業・待ち〈平均より長い待ちに ▲〉・時間の内訳の棒）と頭の名前。工程表のパネル（lotSteps）と、
+      ロットの流れのパネルの中の工程表（lgDetail）が同じ物を使う */
+  function stepsOf(S, d, l) {
+    const rank = new Map(S.order.map((e, i) => [e, i])), t = (x) => (x ? ms(x) : null), when = (x) => `${dayText(x)} ${hm(x)}`, c = S.lotColor(l);
+    const wait = waitsOf(l);
     const workOf = (s) => { const e = S.endOf(s); return e == null ? null : (e - t(s[0])) / 60000; };
     const rows = l.steps.map((s, k) => k).sort((i, j) => (rank.get(l.steps[i][2]) ?? 1e9) - (rank.get(l.steps[j][2]) ?? 1e9) || t(l.steps[i][0]) - t(l.steps[j][0]));
     const most = Math.max(1, ...rows.map((k) => (wait.get(k) || 0) + (workOf(l.steps[k]) || 0))), pct = (m) => `${((m || 0) / most * 100).toFixed(1)}%`;
     const body = rows.map((k) => {
-      const s = l.steps[k], w = wait.get(k), wk = workOf(s), avg = (S.eqs[s[2]] || {}).wait, long = w != null && avg != null && w > avg + 0.5, nm = S.eqName(s[2]);
+      const s = l.steps[k], w = wait.get(k), wk = workOf(s), avg = (S.eqs[s[2]] || {}).wait, long = longWait(w, avg), nm = S.eqName(s[2]);
       const n = batchOf(d, batchKey(s)).length;
       const work = wk == null ? `<span class="lg-tab-na">${esc(s[6] || "終了の記録なし")}</span>` : `${ltText(wk)}${s[5] === "r" ? "（作業中）" : ""}`;
       const wtip = long ? ` title="${esc(`${nm} の平均の待ち ${ltText(avg)} より ${ltText(w - avg)} 長い`)}"` : avg != null ? ` title="平均の待ち ${ltText(avg)}"` : "";
@@ -1149,6 +1234,24 @@
     }).join("");
     const who = `<span class="lg-tname" title="${esc(lotWho(S.keys, l))}"><i style="background:${c}"></i><b>${esc(lotName(l))}</b><small>${lotLt(l)}</small></span>`
       + `${l.split ? `<em class="lg-warn" title="${esc(splitTip(d))}">⚠同じキーの別の回あり</em>` : ""}`;
+    // 頭の要約（下の段の札〈LT・工程・待ち〉に無い事）: 長い待ちの工程の数と、その待ちの和（どこで滞ったかの量）
+    const long = rows.map((k) => wait.get(k)).filter((w, i) => longWait(w, (S.eqs[l.steps[rows[i]][2]] || {}).wait));
+    const sum = `<span class="lg-tsum">${long.length ? `長い待ち <b>${long.length}</b> 工程・計 <b>${ltText(long.reduce((a, b) => a + b, 0))}</b>` : "長い待ちなし"}</span>`;
+    return { c, rows, body, who, sum };
+  }
+
+  function lotSteps(box, p, d, W) {
+    const S = lgScene(p, d, W), l = (d.lots || []).find((x) => x.key === lotPick.focus);
+    if (!l) {
+      // 選んだロットが、このパネルの期間・条件の答えに無い（ガントと期間・条件が違う）ときは、そうと書く
+      const name = lotPick.focus.split("\u001e")[0].split("\u001f").join(" ");
+      const say = lotPick.focus ? `選んだロット ${esc(name)} は、このパネルの期間・条件に入っていません`
+        : "上のガントでロットを押すと、ここに工程表が出ます<small>ガントの下の「キーで探す」でも選べます。工程ごとの開始・終了・作業・待ちを、待ちの長い所に ▲ を付けて出します</small>";
+      // 選ぶ前も表の見出しを出す（どんな表が出るかを先に見せる。一言は見出しの下の空いた所の真ん中）
+      box.innerHTML = `<div class="lg-wrap lg-tab-wrap"><div class="lg-tab is-empty"><table class="db-table lg-table">${LG_THEAD}</table><p class="lg-tab-empty">${say}</p></div></div>`;
+      return "";
+    }
+    const { c, rows, body, who, sum } = stepsOf(S, d, l);
     // 何本も選んだ（まとめた棒・探した）ときは、表がそのうちのどれかを札で示し、押すと替える
     // 下の段の札（押すと選びを 1 本に絞る）と働きが違うので、形も替える（表のロットを選ぶタブ。選んだ組は替えない）
     const lots = d.lots || [], picked = lotPick.keys.map((k) => lots.find((x) => x.key === k)).filter(Boolean), names = setNames(S, picked);
@@ -1164,11 +1267,11 @@
         + `<span class="lg-tstep lg-more" hidden>${go(-1, "前")}<small>${at + 1}／${ks.length}</small>${go(1, "次")}</span></span>`;
     const key = `<span class="lg-tkey"><i class="lg-tw"></i>待ち<i class="lg-tw is-long"></i>長い待ち<b class="lg-up">▲</b>`
       + `<small class="lg-tks">（工程の平均より長い）</small><i class="lg-tk" style="background:${c}"></i>作業</span>`;
-    box.innerHTML = `<div class="lg-wrap lg-tab-wrap"><div class="lg-thead">${who}${set}${key}</div>`
+    box.innerHTML = `<div class="lg-wrap lg-tab-wrap"><div class="lg-thead">${who}${sum}${set}${key}</div>`
       + `<div class="lg-tab"><table class="db-table lg-table">${LG_THEAD}<tbody>${body}</tbody></table></div></div>`;
     // 頭の行が入らないときは、凡例の添え書き → 凡例の順に外す（どのロットの表かと札は残す。作った後の採点: 1280 で凡例が右に切れた）。
-    // 何本も選んだときは、札の添え書き（表に出すロット…）→ 凡例 → ロットの LT → 表に出している 1 本のほかの札、の順に（作った後の採点 3 回目）
-    foldRow(box.querySelector(".lg-thead"), ".lg-tname, .lg-tset", [hideAll(".lg-tks"), hideAll(".lg-tset > small"), hideAll(".lg-tkey"), hideAll(".lg-tname small"),
+    // 何本も選んだときは、札の添え書き（表に出すロット…）→ 凡例 → 長い待ちの要約 → ロットの LT → 表に出している 1 本のほかの札、の順に（作った後の採点 3 回目）
+    foldRow(box.querySelector(".lg-thead"), ".lg-tname, .lg-tset", [hideAll(".lg-tks"), hideAll(".lg-tset > small"), hideAll(".lg-tkey"), hideAll(".lg-tsum"), hideAll(".lg-tname small"),
       thinOut(".lg-tset > .lg-ttab")]);
     // 行の上下の余白: 表の下の空きを行に配る（1〜9px）
     const tab = box.querySelector(".lg-tab"), tb = tab.firstChild, spare = tab.clientHeight - tb.offsetHeight, per = Math.floor(spare / (rows.length + 1) / 2);

@@ -952,8 +952,8 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .og-foot .lg-pick{flex:0 1 auto;min-width:0;overflow:hidden}
 .lg-pick > i,.lg-pick > b,.lg-pick > [data-lg-unpick],.lg-pick > em{flex:none}
 .lg-plt{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.lg-pick [data-lg-unpick]{width:24px;height:22px;padding:0 0 4px;box-sizing:border-box;border:0;border-radius:0 999px 999px 0;background:none;color:var(--ink);font:inherit;font-size:16px;line-height:1;cursor:pointer}
-.lg-pick [data-lg-unpick]:hover{background:var(--surface-4);color:var(--ink)}
+.lg-pick [data-lg-unpick],.lg-det [data-lg-unpick]{width:24px;height:22px;padding:0 0 4px;box-sizing:border-box;border:0;border-radius:0 999px 999px 0;background:none;color:var(--ink);font:inherit;font-size:16px;line-height:1;cursor:pointer}
+.lg-pick [data-lg-unpick]:hover,.lg-det [data-lg-unpick]:hover{background:var(--surface-4);color:var(--ink)}
 .lg-hint,.lg-dense{color:var(--muted)}
 .lg-find{flex:0 0 auto;width:118px;height:24px;box-sizing:border-box;padding:0 6px;border:1px solid var(--line);border-radius:4px;font:inherit;color:var(--ink);background:var(--surface)}
 .lg-find:focus{outline:none;border-color:var(--edit-focus);box-shadow:0 0 0 3px var(--focus-ring)}
@@ -1637,3 +1637,18 @@ body.dd2-on{overflow:hidden}
 #dbEditor.is-pane-wide .de-pane{gap:14px}
 #dbEditor.is-pane-wide .de-sec h4{font-size:14px;margin-bottom:10px}
 #dbEditor.is-pane-wide .de-pane .de-seg button,#dbEditor.is-pane-wide .de-pane .de-seg label{font-size:13.5px}
+/* ロットの流れ: 選んだロットの工程表の引き出し（図の下）・糸の上の長い待ちの ▲・右の欄の日量（版 3.160.0。採点 2026-12-lotdetail の U） */
+.lg-det{position:relative;background:var(--surface);display:flex;flex-direction:column;min-height:0;flex:none;box-sizing:border-box;border-top:1px solid var(--line)}
+/* 頭の行の高さと表の行の高さは dashboard-ops.js の LG_DRAWER_HEAD・LG_DRAWER_ROW と同じ（引き出しの高さをロットによらず同じにする） */
+.lg-det .lg-thead{display:flex;align-items:center;gap:14px;height:30px;padding:0 6px;overflow:visible}
+.lg-det .lg-thead [data-lg-unpick]{margin-left:auto;border-radius:999px}
+.lg-det .lg-table tr{height:19px}
+.lg-tsum{font-size:12.5px;color:var(--muted)}
+.lg-tmore{position:absolute;right:10px;bottom:3px;z-index:2;height:22px;padding:0 10px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font:inherit;font-size:12px;font-weight:700;cursor:pointer;box-shadow:var(--shadow-sm)}
+.lg-tmore:hover{background:var(--surface-4)}
+.lg-tmore .lg-up{color:var(--warn-ink)}
+.lg-tsum b{color:var(--warn-ink);font-weight:800}
+.lg-det .lg-tkey{font-size:11.5px}
+.lg-wm{display:none;color:var(--warn-ink);fill:currentColor;stroke:var(--surface);stroke-width:1.5}
+.lg-svg.is-one .lg-lot.is-pick .lg-wm{display:inline}
+.lg-pd{font-weight:800}
