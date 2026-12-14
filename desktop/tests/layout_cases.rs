@@ -103,6 +103,31 @@ fn lot_flow_ops_are_kept_and_cleaned() {
     }
     let got = ops_of(r#"{"keys": ["鋳造番号"], "view": "table", "axis": "x"}"#);
     assert!(got.get("view").is_none() && got.get("axis").is_none(), "知らない見せ方・軸は書かない: {got}");
+    // 設備ごとに 1 本（版 3.159.0）: eq だけを残す
+    assert_eq!(ops_of(r#"{"merge": "eq"}"#)["merge"], "eq");
+    assert!(ops_of(r#"{"merge": "all"}"#).get("merge").is_none(), "知らないまとめ方は書かない");
+    // 稼働のガントの見る窓（版 3.159.0）: now は長さ（1〜1488 時間）と置き場（0〜1）を端で切る・fix は読める日時だけ・知らない形は書かない
+    assert_eq!(
+        ops_of(r#"{"win": {"mode": "now", "h": 8, "at": 0.5, "junk": 1}}"#)["win"],
+        serde_json::json!({"mode": "now", "h": 8.0, "at": 0.5})
+    );
+    assert_eq!(
+        ops_of(r#"{"win": {"mode": "now", "h": 99999, "at": 7}}"#)["win"],
+        serde_json::json!({"mode": "now", "h": 1488.0, "at": 1.0})
+    );
+    assert_eq!(ops_of(r#"{"win": {"mode": "now"}}"#)["win"], serde_json::json!({"mode": "now", "h": 24.0, "at": 0.75}));
+    assert_eq!(
+        ops_of(r#"{"win": {"mode": "fix", "from": "2026-10-02 06:00", "to": "2026-10-03 18:30"}}"#)["win"],
+        serde_json::json!({"mode": "fix", "from": "2026-10-02 06:00", "to": "2026-10-03 18:30"})
+    );
+    for bad in [
+        r#"{"mode": "fix", "from": "x", "to": "2026-10-03"}"#,
+        r#"{"mode": "fix", "from": "2026-10-03", "to": "2026-10-03"}"#,
+        r#"{"mode": "last"}"#,
+        "7",
+    ] {
+        assert!(ops_of(&format!(r#"{{"win": {bad}}}"#)).get("win").is_none(), "読めない窓は書かない: {bad}");
+    }
 }
 
 /// 縦に並べる型（版 3.140.0。layout.flow = "scroll"）: 段は 16 を超えて下へ伸び、パネルは 24 枚を超えて置ける（上限は ROWS_SCROLL_MAX・

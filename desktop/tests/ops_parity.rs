@@ -89,6 +89,63 @@ fn recount_after_refresh(lot: &Lot, o: &Value, bad: &mut Vec<String>) {
     }
 }
 
+/// ガントの見る窓（版 3.159.0。ops.win）: ① 窓を前日の見る範囲（view）と同じにすると、その設備の稼働・勤務の分は前日の答えと同じ
+/// ② 狭い窓では、どの設備も view が窓・勤務時間と棒が窓に掛かる・勤務の分は窓の中だけ ③ いまの置き場（now）は「いま」から決まる
+fn window_answers(lot: &Lot, o: &Value, bad: &mut Vec<String>) {
+    let settings = o["settings"].clone();
+    let ask = || Ok(settings.clone());
+    let q = |ops: Value| {
+        let body = serde_json::to_vec(&json!({"panel": {"id": "w1", "visual": "gantt", "source": "work", "ops": ops}})).unwrap();
+        lot.handle_body_with("POST", "/api/dashboard/query", "", &body, &ask).map(|x| x.1).unwrap_or(Value::Null)
+    };
+    let base = q(json!({}));
+    let Some(e0) = base["equips"].as_array().and_then(|a| a.iter().find(|e| e["view"].is_array() && e["pattern"] != "")) else {
+        bad.push(format!("窓: 前日の答えに勤務体系のある設備がありません: {}", base.to_string().chars().take(300).collect::<String>()));
+        return;
+    };
+    let (v0, v1) = (e0["view"][0].as_str().unwrap().to_string(), e0["view"][1].as_str().unwrap().to_string());
+    let fix = |a: &str, b: &str| json!({"win": {"mode": "fix", "from": &a[..16], "to": &b[..16]}});
+    let same = q(fix(&v0, &v1));
+    let e1 = same["equips"].as_array().and_then(|a| a.iter().find(|e| e["name"] == e0["name"])).cloned().unwrap_or(Value::Null);
+    for k in ["shiftMin", "busyMin", "rate"] {
+        if e1[k] != e0[k] {
+            bad.push(format!("窓 ①: {} の {k} が前日と違います（前日 {}・窓 {}）", e0["name"], e0[k], e1[k]));
+        }
+    }
+    // ② 前日の見る範囲の真ん中の 6 時間
+    let t = |s: &str| chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S").unwrap();
+    let mid = t(&v0) + (t(&v1) - t(&v0)) / 2;
+    let (a, b) = (mid - chrono::Duration::hours(3), mid + chrono::Duration::hours(3));
+    let fmt = |x: chrono::NaiveDateTime| x.format("%Y-%m-%d %H:%M:%S").to_string();
+    let narrow = q(fix(&fmt(a), &fmt(b)));
+    if narrow["window"] != json!([fmt(a), fmt(b)]) {
+        bad.push(format!("窓 ②: 答えの window が違います: {}", narrow["window"]));
+    }
+    for e in narrow["equips"].as_array().cloned().unwrap_or_default().iter().filter(|e| e.get("error").is_none()) {
+        if e["view"] != json!([fmt(a), fmt(b)]) {
+            bad.push(format!("窓 ②: {} の view が窓でありません: {}", e["name"], e["view"]));
+        }
+        let inside = |x: &Value| t(x[0].as_str().unwrap()) < b && t(x[1].as_str().unwrap()) > a;
+        let wins = e["windows"].as_array().cloned().unwrap_or_default();
+        if !wins.iter().all(|w| inside(w) && t(w[0].as_str().unwrap()) >= a && t(w[1].as_str().unwrap()) <= b) {
+            bad.push(format!("窓 ②: {} の勤務時間が窓の外に出ます", e["name"]));
+        }
+        if !e["ops"].as_array().cloned().unwrap_or_default().iter().all(inside) {
+            bad.push(format!("窓 ②: {} に窓に掛からない棒があります", e["name"]));
+        }
+        if e["shiftMin"].as_f64().unwrap_or(0.0) > 360.0 + 1e-9 {
+            bad.push(format!("窓 ②: {} の勤務の分が窓（360 分）を超えます: {}", e["name"], e["shiftMin"]));
+        }
+    }
+    // ③ いまを右の端に置いた 12 時間
+    let now = q(json!({"win": {"mode": "now", "h": 12, "at": 1}}));
+    let n = t(now["now"].as_str().unwrap_or("2000-01-01 00:00:00"));
+    let end = n.date().and_hms_opt(n.format("%H").to_string().parse().unwrap(), n.format("%M").to_string().parse().unwrap(), 0).unwrap();
+    if now["window"] != json!([fmt(end - chrono::Duration::hours(12)), fmt(end)]) {
+        bad.push(format!("窓 ③: いま {} の 12 時間の窓が違います: {}", now["now"], now["window"]));
+    }
+}
+
 #[test]
 fn operation_answers_match_the_baked_answers() {
     let work = common::work("ops");
@@ -125,6 +182,7 @@ fn operation_answers_match_the_baked_answers() {
         }
     }
     recount_after_refresh(&lot, &o, &mut bad);
+    window_answers(&lot, &o, &mut bad);
     assert!(
         total >= 150 && gantt >= 15 && abc >= 20 && fails >= 6 && phased >= 100,
         "組が足りません: {total} 通り・ガント {gantt}・ABC {abc}・失敗 {fails}・段の中 {phased}"

@@ -1707,23 +1707,27 @@ impl Ctx<'_> {
         };
         // 時刻の横の軸を持つ形（設備の稼働・ロットの流れ）は期間が要る（無ければ前日）。いま動いている作業の棒は「いま」まで伸びるので、時の替わりで数え直す
         let gantt = p["visual"] == "gantt" || p["visual"] == "lotgantt";
-        let period = match p.get("period").filter(|x| !x.is_null()) {
-            Some(x) => x.clone(),
-            None if gantt => gantt_period(),
-            None => Value::Null,
+        // 稼働のガントの見る窓（版 3.159.0。日時で決めた範囲・いまを置いた範囲）: あれば、窓に掛かる作業日を読む期間にする（パネルの期間より先）
+        let win = if p["visual"] == "gantt" { operation::view_window(p.get("ops").and_then(|o| o.get("win")), self.now) } else { None };
+        let period = match (win, p.get("period").filter(|x| !x.is_null())) {
+            (Some(w), _) => operation::window_period(w),
+            (None, Some(x)) => x.clone(),
+            (None, None) if gantt => gantt_period(),
+            (None, None) => Value::Null,
         };
         let stamp = self.stamp();
         let days: Vec<String> =
             got.parts.iter().map(|x| x.work.as_ref().map(|w| w.clock.place(&stamp, &w.basis).0).unwrap_or_default()).collect();
         let failed_names: Vec<Value> = got.failed.iter().map(|f| f["name"].clone()).collect();
         let hour = if gantt { self.now.format("%H").to_string() } else { "0".into() };
-        let key = json!(["ops", p, period, file_sigs(&got.parts), days, self.now.date().to_string(), hour, failed_names]).to_string();
+        let wkey = win.map(|(a, b)| json!([a.to_string(), b.to_string()])).unwrap_or(Value::Null); // いまに付いて動く窓は分ごとに数え直す
+        let key = json!(["ops", p, period, file_sigs(&got.parts), days, self.now.date().to_string(), hour, failed_names, wkey]).to_string();
         let hit = if skip_cache(&got.parts) { None } else { self.cache.lock().unwrap().get(&key) };
         let hit = match hit {
             Some(h) => h,
             None => {
                 crate::progress::counted();
-                let h = self.ops_count(p, got.parts.clone(), &period);
+                let h = self.ops_count(p, got.parts.clone(), &period, win);
                 if h.get("error").is_some() {
                     return Some(h);
                 }
@@ -1771,7 +1775,7 @@ impl Ctx<'_> {
     }
 
     /// 稼働のパネルを数える
-    fn ops_count(&self, p: &Map<String, Value>, parts: Vec<Part>, period: &Value) -> Value {
+    fn ops_count(&self, p: &Map<String, Value>, parts: Vec<Part>, period: &Value, win: Option<(NaiveDateTime, NaiveDateTime)>) -> Value {
         let o = p.get("ops").cloned().unwrap_or(json!({}));
         let filters = p.get("filters").cloned().unwrap_or(json!([])).to_string();
         let calc = p.get("calc").and_then(calc_of);
@@ -1824,16 +1828,24 @@ impl Ctx<'_> {
             let pat = worksum::pattern_for(&shifts, &part.name);
             let basis = part.work.as_ref().map(|w| w.basis.clone()).unwrap_or_else(|| "work".into());
             let segs = pat.as_ref().map(|x| x.segments.clone()).unwrap_or_default();
-            let wins = match (&pat, &r.range) {
+            let mut wins = match (&pat, &r.range) {
                 (Some(_), Some((a, b))) => operation::shift_windows(&segs, a, b, &basis),
                 _ => vec![],
             };
-            let days = match &r.range {
+            let mut days = match &r.range {
                 Some((a, b)) => operation::work_days(&segs, a, b, &basis),
                 None => vec![],
             };
+            if let Some(w) = win {
+                // 見る窓: 勤務時間（稼働率の分母）と作業日の区切りを窓で切る
+                wins = operation::clip_spans(&wins.into_iter().map(|(a, b, s, d)| (a, b, (s, d))).collect::<Vec<_>>(), w)
+                    .into_iter()
+                    .map(|(a, b, (s, d))| (a, b, s, d))
+                    .collect();
+                days = operation::clip_spans(&days, w);
+            }
             let lab = if !label.is_empty() { label.clone() } else { r.lot.clone() };
-            let mut g = operation::gantt(&part.name, &r, &wins, &lab, &color, &days);
+            let mut g = operation::gantt(&part.name, &r, &wins, &lab, &color, &days, win);
             g.insert("pattern".into(), json!(pat.map(|x| x.name).unwrap_or_default()));
             equips.push(Value::Object(g));
         }
@@ -1846,6 +1858,9 @@ impl Ctx<'_> {
             equips.iter().filter(|e| e["pattern"] == "" && e.get("error").is_none()).map(|e| e["name"].clone()).collect();
         let no_end: i64 = equips.iter().map(|e| e["noEnd"].as_i64().unwrap_or(0)).sum();
         let mut out = ops_head(p, per, &rng, &start_col, &end_col, equips, &skipped);
+        if let Some((a, b)) = win {
+            out["window"] = json!([a.format("%Y-%m-%d %H:%M:%S").to_string(), b.format("%Y-%m-%d %H:%M:%S").to_string()]);
+        }
         out["total"] = json!({"shiftMin": sm.round(2).json(), "busyMin": bm.round(2).json(),
                               "rate": if sm.f() != 0.0 { json!(aggregate::py_round(bm.f() / sm.f(), 4)) } else { Value::Null },
                               "noPattern": no_pattern, "noEnd": no_end});

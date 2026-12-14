@@ -4,7 +4,8 @@
 //! 見る事: キーの列の組み合わせで同じロット番号の別のロットを分ける・どれかが空の行はロットにしない・キーを選ばなければロット番号の列・
 //! 期間とどのロットを出すか（期間に作業のあった・始まった・最後の作業が始まった）・期間の外の工程も棒にする・動いている工程はいままで・
 //! 作業終了の記録が無ければリードタイムを出さない・重なる作業は 1 回だけ数える・並び（作業開始・リードタイム・キーの数の所は数）・
-//! 工程の順（route）・設備ごとの平均の作業と待ち・キーの列が無い設備のわけ。
+//! 工程の順（route）・設備ごとの平均の作業と待ち・キーの列が無い設備のわけ・設備ごとの対象期間の処理の数（時間の重なる作業は 1 回）と日量
+//! （処理 ÷ 換算稼働日。版 3.159.0）。
 
 use chrono::NaiveDateTime;
 use lotscope_core::formula::Tables;
@@ -56,7 +57,18 @@ fn parts(dir: &std::path::Path, equips: &[Value]) -> Vec<Part> {
                 table: "実績".into(),
                 preferred_table: "実績".into(),
                 candidates: WORK_TABLES,
-                work: None,
+                // 勤務体系の直（shifts: [[名前, 始め, 終わり], …]。版 3.159.0 の日量）。無ければ勤務体系の無い設備
+                work: e.get("shifts").map(|sh| lotscope_core::pivot::Work {
+                    clock: lotscope_core::worksum::Clock::new(lotscope_core::worksum::segments_of(&json!({"区分": json!(sh
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|x| json!({"name": x[0], "start": x[1], "end": x[2]}))
+                        .collect::<Vec<_>>())
+                    .to_string()}))),
+                    basis: "work".into(),
+                    start: String::new(),
+                }),
                 equip: None,
                 name: name.into(),
                 lot_col: None,
@@ -97,7 +109,17 @@ fn check(what: &str, got: &serde_json::Map<String, Value>, want: &Value, names: 
                 let r: Vec<Value> = got["route"].as_array().unwrap().iter().map(|i| json!(names[i.as_u64().unwrap() as usize])).collect();
                 assert_eq!(&Value::Array(r), w, "{what}: 工程の順");
             }
-            "equips" => assert_eq!(&got["flowEquips"], w, "{what}: 設備ごと"),
+            // 設備ごとも、書いた鍵だけ（版 3.159.0 に処理の数と日量を足した）
+            "equips" => {
+                let ge = got["flowEquips"].as_array().unwrap();
+                let we = w.as_array().unwrap();
+                assert_eq!(ge.len(), we.len(), "{what}: 設備の数");
+                for (g, x) in ge.iter().zip(we) {
+                    for (ek, ev) in x.as_object().unwrap() {
+                        assert_eq!(&g[ek], ev, "{what}: 設備 {} の {ek}", x["name"]);
+                    }
+                }
+            }
             "skipped" => assert_eq!(&got["skipped"], w, "{what}: 読めなかった設備"),
             _ => assert_eq!(&got[k], w, "{what}: {k}"),
         }
