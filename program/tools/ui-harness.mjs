@@ -136,6 +136,31 @@ async function lotFind(p, text) {
   await f.fill(text); await f.press("Enter"); await sleep(600);
   await p.mouse.move(4, 4); await sleep(200);     // 指を図の外へ（前の状態で押した所の札が触れた形で撮れない）
 }
+/** 1 つ目の sel を押す（無ければ押さない。押す物の無い場面〈TPA_UI_FLOW を付けない CI の確かめなど〉はそのまま撮る）。SVG の中の物も押せるよう印を付けて force で押す */
+async function clickIn(p, sel) {
+  const got = await p.evaluate((q) => {
+    const b = document.querySelector(q);
+    document.querySelectorAll("[data-shot-pick]").forEach((x) => x.removeAttribute("data-shot-pick"));
+    if (b) b.setAttribute("data-shot-pick", "");
+    return !!b;
+  }, sel);
+  if (!got) return;
+  await p.click("[data-shot-pick]", { force: true }); await sleep(600);
+}
+/** ロットの流れのパネル（id lot）で、工程を最も多く通ったロットのうち真ん中の 1 本の最初の棒を押す（同じロットの棒が他の工程でも浮かぶ所）。
+    ロットの無い場面（TPA_UI_FLOW を付けずに状態をたどる CI の確かめなど）では押さず、そのまま撮る（json の状態と同じ） */
+async function pickMidLot(p) {
+  const got = await p.evaluate(() => {
+    const lots = [...document.querySelectorAll('#dashGrid .db-p[data-id="lot"] .lg-lot')], n = (g) => g.querySelectorAll(".lg-bead").length;
+    const most = Math.max(...lots.map(n)), full = lots.filter((g) => n(g) === most), g = full[full.length >> 1];
+    const b = g && g.querySelector(".lg-bead");
+    document.querySelectorAll("[data-shot-pick]").forEach((x) => x.removeAttribute("data-shot-pick"));
+    if (b) b.setAttribute("data-shot-pick", "");
+    return !!b;
+  });
+  if (!got) return;
+  await p.click("[data-shot-pick]", { force: true }); await sleep(600);
+}
 const LOT_LAYOUT = { rows: 8, panels: [
   { id: "lot", x: 0, y: 0, w: 12, h: 5, title: "", visual: "lotgantt", source: "work", period: { column: "@workday", kind: "days", n: 3 }, ops: { keys: ["鋳造番号", "ロット番号"] }, body: { rows: [], cols: [], measures: [{ agg: "lots" }] } },
   { id: "steps", x: 0, y: 5, w: 12, h: 3, title: "", visual: "lotgantt", source: "work", period: { column: "@workday", kind: "days", n: 3 }, ops: { keys: ["鋳造番号", "ロット番号"], view: "steps" }, body: { rows: [], cols: [], measures: [{ agg: "lots" }] } }] };
@@ -1072,17 +1097,7 @@ export const STATES = [
   ["dash-lotflow", async (p) => { await leaveDashEdit(p); await p.evaluate((l) => Dashboard._setLayout(l), LOT_LAYOUT); await sleep(500); await waitDash(p); await sleep(600); }, "[data-next], [data-db-editmode]"],
   // 押したロット（上のパネルの、工程を最も多く通ったロットのうち真ん中の 1 本の最初の棒を押す。同じロットの棒が他の工程でも浮かぶ所）。
   // ロットの無い場面（TPA_UI_FLOW を付けずに状態をたどる CI の確かめなど）では押さず、そのまま撮る（json の状態と同じ）
-  ["dash-lotflow-pick", async (p) => {
-    const got = await p.evaluate(() => {
-      const lots = [...document.querySelectorAll('#dashGrid .db-p[data-id="lot"] .lg-lot')], n = (g) => g.querySelectorAll(".lg-bead").length;
-      const most = Math.max(...lots.map(n)), full = lots.filter((g) => n(g) === most), g = full[full.length >> 1];
-      const b = g && g.querySelector(".lg-bead");
-      if (b) b.setAttribute("data-shot-pick", "");
-      return !!b;
-    });
-    if (!got) return;
-    await p.click("[data-shot-pick]"); await sleep(600);
-  }, "[data-next], [data-db-editmode]"],
+  ["dash-lotflow-pick", async (p) => { await pickMidLot(p); }, "[data-next], [data-db-editmode]"],
   // まとめた棒（1 回の焼鈍炉に入った何ロット）を押した所: その作業の全ロットが浮き、下の段に 1 本ずつの札・下の工程表は押したロット（版 3.153.0。レビューの指摘）
   // （まとめた棒の無い場面では押さず、そのまま撮る）
   ["dash-lotflow-batch", async (p) => {
@@ -1137,6 +1152,21 @@ export const STATES = [
     await dashEdit(p);
     await p.click('#dashGrid .db-p[data-id="lot"] [data-db-edit]'); await p.waitForSelector("#deFields .pv-f"); await waitDash(p); await sleep(600);
   }, "[data-next], [data-de-apply]"],
+  // ロットの流れだけの画面（版 3.159.0。工程表のパネルが無い組み。利用者の要望 2026-12-14「ロットを押すと実績を時系列に並べて滞留時間を 1 クリックで」・
+  // 右の欄の平均処理日量）: パネル 1 枚を画面いっぱいに。…-solo-pick はロットを押した所（押したロットの工程表がパネルの中に出るか）
+  ["dash-lotflow-solo", async (p) => {
+    await leaveDashEdit(p);
+    await p.evaluate((l) => Dashboard._setLayout(l), { rows: 8, panels: [{ ...LOT_LAYOUT.panels[0], h: 8 }] });
+    await sleep(500); await waitDash(p); await sleep(600);
+  }, "[data-next], [data-db-editmode]"],
+  ["dash-lotflow-solo-pick", async (p) => { await pickMidLot(p); }, "[data-next], [data-db-editmode]"],
+  // 設備ごとに 1 本（版 3.159.0。利用者の要望 2026-12-14）: 前の solo の大きなパネルで選びを外し、下の段の「すべてまとめる」を押した所（-fold）・
+  // まとめた帯の 1 回の作業（×n）を押した所（-fold-batch。押した作業の始め〜終わりの枠と ×n・工程表）・設備名「▸ 名前 同時 n」の最初の 1 つを押して
+  // 広げた所（-expand）・「すべて展開」を押した所（-expall）。押す物の無い形では押さずに撮る
+  ["dash-lotflow-fold", async (p) => { await p.keyboard.press("Escape"); await sleep(200); await clickIn(p, '#dashGrid .db-p[data-id="lot"] [data-lg-expall]'); }, "[data-next], [data-db-editmode]"],
+  ["dash-lotflow-fold-batch", async (p) => { await clickIn(p, '#dashGrid .db-p[data-id="lot"] .lg-bead.is-fold[data-lg-at]'); }, "[data-next], [data-db-editmode]"],
+  ["dash-lotflow-expand", async (p) => { await p.keyboard.press("Escape"); await sleep(200); await clickIn(p, '#dashGrid .db-p[data-id="lot"] .lg-exp[aria-expanded="false"]'); }, "[data-next], [data-db-editmode]"],
+  ["dash-lotflow-expall", async (p) => { await clickIn(p, '#dashGrid .db-p[data-id="lot"] [data-lg-expall]'); }, "[data-next], [data-db-editmode]"],
   // 版 3.46.0: 組み合わせのグラフと、組む所の書式の「系列」（系列ごとの形・目盛り）
   ["dash-combo", async (p) => {
     await p.evaluate((l) => Dashboard._setLayout(l), COMBO_LAYOUT); await sleep(500); await waitDash(p);

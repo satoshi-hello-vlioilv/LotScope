@@ -1002,6 +1002,26 @@ fn abc_lims(v: &Tree) -> R<Vec<f64>> {
     Ok(if xs.is_empty() { vec![70.0, 90.0] } else { xs })
 }
 
+/// 稼働のガントの見る窓をそろえる（読めない・既定の形なら None）
+fn clean_win(t: Option<&Tree>) -> R<Option<Value>> {
+    let Some(w @ Tree::Obj(_)) = t else { return Ok(None) };
+    Ok(match s_of(get(w, "mode")) {
+        Some("now") => {
+            let h = float_of(get(w, "h"))?.filter(|x| *x > 0.0).unwrap_or(24.0).clamp(1.0, crate::operation::WIN_MAX_HOURS as f64);
+            let at = float_of(get(w, "at"))?.unwrap_or(0.75).clamp(0.0, 1.0);
+            Some(json!({"mode": "now", "h": crate::aggregate::py_round(h, 2), "at": crate::aggregate::py_round(at, 3)}))
+        }
+        Some("fix") => {
+            let (a, b) = (stripped(get(w, "from"), 19)?, stripped(get(w, "to"), 19)?);
+            // 読めない日時は残さない（読む側の view_window と同じ読み方で確かめる）
+            let probe = json!({"mode": "fix", "from": a, "to": b});
+            let now = chrono::NaiveDate::from_ymd_opt(2000, 1, 1).and_then(|d| d.and_hms_opt(0, 0, 0)).unwrap_or_default();
+            crate::operation::view_window(Some(&probe), now).map(|_| probe)
+        }
+        _ => None,
+    })
+}
+
 /// clean_ops
 fn clean_ops(t: Option<&Tree>) -> R<Value> {
     let empty = Tree::Obj(vec![]);
@@ -1037,9 +1057,13 @@ fn clean_ops(t: Option<&Tree>) -> R<Value> {
         out.insert("keys".into(), json!(keys));
     }
     // 見せ方（版 3.153.0）: steps ＝ 選んだロットの工程表（既定はガントの図）
-    for (k, allowed) in
-        [("pick", &["first", "last"][..]), ("order", &["lead", "key"][..]), ("axis", &["elapsed"][..]), ("view", &["steps"][..])]
-    {
+    for (k, allowed) in [
+        ("pick", &["first", "last"][..]),
+        ("order", &["lead", "key"][..]),
+        ("axis", &["elapsed"][..]),
+        ("view", &["steps"][..]),
+        ("merge", &["eq"][..]),
+    ] {
         if let Some(x) = s_of(get(v, k)).filter(|x| allowed.contains(x)) {
             out.insert(k.into(), json!(x));
         }
@@ -1051,6 +1075,10 @@ fn clean_ops(t: Option<&Tree>) -> R<Value> {
             out.insert("lane".into(), json!("egroup"));
             out.insert("laneSet".into(), json!(set));
         }
+    }
+    // 稼働のガントの見る窓（版 3.159.0。operation::view_window が読む）: now ＝ いまを置いた h 時間（at ＝ いまの置き場 0〜1）・fix ＝ 日時の から〜まで
+    if let Some(w) = clean_win(get(v, "win"))? {
+        out.insert("win".into(), w);
     }
     if let Some(Tree::Obj(m)) = get(v, "refPeriod") {
         let mut m = m.clone();

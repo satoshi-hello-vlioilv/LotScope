@@ -9,7 +9,7 @@ use crate::lotlist::{self, qi, Exprs};
 use crate::pivot::{self, Fail, Part};
 use crate::pyfmt::{self, Py};
 use crate::worksum::{self, hm, Clock, Own, Segment};
-use chrono::{Duration, NaiveDate, NaiveDateTime, NaiveTime};
+use chrono::{Duration, NaiveDate, NaiveDateTime, NaiveTime, Timelike};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -706,6 +706,58 @@ fn reasons<'a>(ops: impl IntoIterator<Item = &'a Op>) -> Value {
 }
 
 // ------------------------------------------------------------------ ガントチャート
+/// ガントの見る窓の長さの上限（時間。MAX_DAYS 日）
+pub const WIN_MAX_HOURS: i64 = MAX_DAYS * 24;
+
+/// ガントの見る窓（版 3.159.0。利用者の要望 2026-12-14）: 稼働のパネルの ops.win から、横の範囲（はじめ・おわり。分の単位）を決める。
+/// - `{"mode": "now", "h": 時間, "at": いまの置き場}`: いまを範囲の左から at（0〜1。既定 0.75 ＝ 右から 1/4）の所に置いた h 時間（既定 24）の範囲。
+///   いまに付いて動く（画面は 1 分ごとに引き直す）
+/// - `{"mode": "fix", "from": "YYYY-MM-DD HH:MM", "to": …}`: 決めた日時の範囲（逆なら入れ替える）
+///
+/// 窓が無い・読めない・長さが 0 なら None（今までどおり期間の日で見る）。長さは WIN_MAX_HOURS で切る
+pub fn view_window(win: Option<&Value>, now: NaiveDateTime) -> Option<(NaiveDateTime, NaiveDateTime)> {
+    let w = win?.as_object()?;
+    let num = |k: &str| {
+        w.get(k).and_then(|v| v.as_f64().or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))).filter(|x: &f64| x.is_finite())
+    };
+    let minute = |t: NaiveDateTime| t.with_second(0).and_then(|x| x.with_nanosecond(0));
+    let max = Duration::hours(WIN_MAX_HOURS);
+    match w.get("mode").and_then(Value::as_str)? {
+        "now" => {
+            let h = num("h").unwrap_or(24.0).clamp(1.0, WIN_MAX_HOURS as f64);
+            let at = num("at").unwrap_or(0.75).clamp(0.0, 1.0);
+            let len = Duration::minutes((h * 60.0).round() as i64);
+            let a = minute(now)? - Duration::minutes((h * 60.0 * at).round() as i64);
+            Some((a, a + len))
+        }
+        "fix" => {
+            let t = |k: &str| -> Option<NaiveDateTime> {
+                let s = w.get(k)?.as_str()?.trim().replace('T', " ");
+                let s = s.get(..16).unwrap_or(&s);
+                NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M").ok().or_else(|| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok().map(day0))
+            };
+            let (a, b) = (t("from")?, t("to")?);
+            let (a, b) = if a <= b { (a, b) } else { (b, a) };
+            (b > a).then_some((a, b.min(a + max)))
+        }
+        _ => None,
+    }
+}
+
+/// 見る窓を読む日の期間（作業日の から〜まで）にする: 現場歴では朝の区切りより前の時刻は前の作業日なので、はじめの前の日から読む
+pub fn window_period(win: (NaiveDateTime, NaiveDateTime)) -> Value {
+    let back = |t: NaiveDateTime| ymd(t.date() - Duration::days(1));
+    json!({"column": "@workday", "kind": "range", "from": back(win.0), "to": ymd(win.1.date())})
+}
+
+/// 区間の並び（勤務時間・作業日）を見る窓で切る（窓に掛からない区間は外し、掛かる区間は窓の端で切る）
+pub fn clip_spans<T: Clone>(
+    spans: &[(NaiveDateTime, NaiveDateTime, T)],
+    win: (NaiveDateTime, NaiveDateTime),
+) -> Vec<(NaiveDateTime, NaiveDateTime, T)> {
+    spans.iter().filter(|x| x.1 > win.0 && x.0 < win.1).map(|x| (x.0.max(win.0), x.1.min(win.1), x.2.clone())).collect()
+}
+
 fn view_of(read: &Read, days: &[(NaiveDateTime, NaiveDateTime, String)]) -> Option<(NaiveDateTime, NaiveDateTime)> {
     if let (Some(f), Some(l)) = (days.first(), days.last()) {
         return Some((f.0, l.1));
@@ -729,8 +781,10 @@ pub fn gantt(
     label: &str,
     color: &str,
     days: &[(NaiveDateTime, NaiveDateTime, String)],
+    win: Option<(NaiveDateTime, NaiveDateTime)>,
 ) -> Map<String, Value> {
-    let view = view_of(read, days);
+    // 見る窓があれば、横の範囲（棒を出す範囲・稼働率を数える範囲）は窓（版 3.159.0）
+    let view = win.or_else(|| view_of(read, days));
     let mine: Vec<&Op> = read.ops.iter().filter(|o| !o.carry).collect();
     let mut out = Map::new();
     out.insert("name".into(), json!(name));
@@ -1055,6 +1109,50 @@ pub fn apply_ref(cur: &mut Map<String, Value>, rf: &Map<String, Value>, ref_rang
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn at(s: &str) -> NaiveDateTime {
+        NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S").unwrap()
+    }
+
+    /// 見る窓（版 3.159.0）: いまの置き場・長さ・分への丸め・決めた日時・逆の入れ替え・端の切り・読めない形
+    #[test]
+    fn view_window_cases() {
+        let now = at("2026-10-02 13:47:31");
+        let w = |v: Value| view_window(Some(&v), now).map(|(a, b)| (a.to_string(), b.to_string()));
+        let p = |a: &str, b: &str| Some((a.to_string(), b.to_string()));
+        // 既定: 24 時間・いまは左から 3/4（右から 1/4）。秒は落とす
+        assert_eq!(w(json!({"mode": "now"})), p("2026-10-01 19:47:00", "2026-10-02 19:47:00"));
+        assert_eq!(w(json!({"mode": "now", "h": 8, "at": 0.5})), p("2026-10-02 09:47:00", "2026-10-02 17:47:00"));
+        assert_eq!(w(json!({"mode": "now", "h": "12", "at": 1})), p("2026-10-02 01:47:00", "2026-10-02 13:47:00"));
+        assert_eq!(w(json!({"mode": "now", "h": 0, "at": -3})), p("2026-10-02 13:47:00", "2026-10-02 14:47:00")); // 1 時間・左の端
+        assert_eq!(w(json!({"mode": "now", "h": 99999})).map(|x| x.0), Some("2026-08-17 01:47:00".to_string())); // 62 日で切る（1488 時間の 3/4 ＝ 46.5 日前）
+        assert_eq!(
+            w(json!({"mode": "fix", "from": "2026-10-02 06:00", "to": "2026-10-03T18:30"})),
+            p("2026-10-02 06:00:00", "2026-10-03 18:30:00")
+        );
+        assert_eq!(
+            w(json!({"mode": "fix", "from": "2026-10-03 18:30", "to": "2026-10-02"})),
+            p("2026-10-02 00:00:00", "2026-10-03 18:30:00")
+        );
+        assert_eq!(w(json!({"mode": "fix", "from": "2026-10-02 06:00", "to": "2026-10-02 06:00"})), None); // 長さ 0
+        assert_eq!(w(json!({"mode": "fix", "from": "x", "to": "2026-10-02"})), None);
+        assert_eq!(w(json!({"mode": "other"})), None);
+        assert_eq!(view_window(None, now), None);
+        // 読む日の期間: はじめの前の日から（現場歴の朝の前の時刻）
+        let (a, b) = view_window(Some(&json!({"mode": "fix", "from": "2026-10-02 06:00", "to": "2026-10-03 18:30"})), now).unwrap();
+        assert_eq!(window_period((a, b)), json!({"column": "@workday", "kind": "range", "from": "2026-10-01", "to": "2026-10-03"}));
+        // 区間を窓で切る: 外は外し、掛かる区間は端で切る
+        let sp = vec![
+            (at("2026-10-02 00:00:00"), at("2026-10-02 07:00:00"), 1),
+            (at("2026-10-02 07:00:00"), at("2026-10-02 15:00:00"), 2),
+            (at("2026-10-03 19:00:00"), at("2026-10-03 23:00:00"), 3),
+        ];
+        let c = clip_spans(&sp, (a, b));
+        assert_eq!(
+            c,
+            vec![(at("2026-10-02 06:00:00"), at("2026-10-02 07:00:00"), 1), (at("2026-10-02 07:00:00"), at("2026-10-02 15:00:00"), 2)]
+        );
+    }
 
     #[test]
     fn small_parts_like_python() {

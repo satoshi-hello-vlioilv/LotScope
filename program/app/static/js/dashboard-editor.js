@@ -831,6 +831,10 @@
     ["lead", "LT の長い順", "リードタイム（最初の作業開始〜最後の作業終了）の長いロットから出す。遅れたロットを先に"],
     ["key", "キーの順", "キーの値の順（数の所は数として）に出す"]];
   const LOT_AXIS = [["", "時刻", "日時で並べる（いつ通ったか）"], ["elapsed", "経過時間", "ロットごとに最初の作業開始を 0 にそろえる（リードタイムと工程の時間を比べる）"]];
+  // 同じ時刻の作業（版 3.159.0。利用者の要望 2026-12-14）: 始めの形。段に分ける（既定）か、設備ごとに 1 本（同時の作業を 1 本に重ね、後に始まった作業を上に）。
+  // 見ている間は、設備名の ▸ と下の段の「すべて展開／すべてまとめる」で替えられる（この画面のあいだだけ）
+  const LOT_MERGE = [["", "広げる", "同じ時刻に同じ設備で動いていた作業を、レーンの中で段に分けて 1 本ずつ描く"],
+    ["eq", "まとめる", "同じ時刻の作業を設備ごとに 1 本に重ねて始める（後に始まった作業が上。設備名に「同時 n」）。設備名を押すと、その設備を広げる"]];
   const LOT_VIEW = [["", "流れの図", "縦は工程・横は時刻の図。ロットを工程ごとの棒と待ちの糸でつなぐ"],
     ["steps", "選んだロットの工程表", "同じ画面のガントで押したロットの工程を、開始・終了・作業・待ちの表で（待ちが工程の平均より長い所に ▲）"]];
   const LOT_HINT = "縦は工程（上から流れの順）、横は時刻。棒は工程でそのロットを作業した時間、糸は次の工程までの待ち。"
@@ -870,6 +874,8 @@
       + (steps ? "" : deRow("出す順", segs("oorder", LOT_ORDER, o.order || "", "ロットを出す順"), { tip: "ロットが多くて全部を出せないとき、どのロットから出すか", hint: "多くて出し切れないとき" })
         + deRow("横の軸", segs("oaxis", LOT_AXIS, o.axis || "", "横の軸"))
         + lotLaneRow(o)
+        + deRow("同じ時刻", segs("omerge", LOT_MERGE, o.merge || "", "同じ時刻の作業の始めの形"),
+          { tip: "同じ設備で同じ時刻に動いていた作業を、広げて（段に分けて）始めるか、まとめて（設備ごとに 1 本で）始めるか（見ている間は設備名の ▸ と「すべて広げる」で替えられる）", hint: o.axis === "elapsed" ? "横の軸が時刻のときに効きます" : "" })
         + deRow("色分け", `<select data-de-ocolor aria-label="ロットの色分け">${colors}</select>`)
         + deRow("見出し", `<select data-de-olabel aria-label="${lead}">${labels}</select>`, { tip: lead }))
       + `<p class="de-ophint">${steps ? LOT_STEPS_HINT : LOT_HINT}</p></div>`;
@@ -2160,6 +2166,7 @@
     [D.is("[data-de-opick]"), (x) => setOps("pick", x.value)],
     [D.is("[data-de-oorder]"), (x) => setOps("order", x.value)],
     [D.is("[data-de-oaxis]"), (x) => setOps("axis", x.value)],
+    [D.is("[data-de-omerge]"), (x) => setOps("merge", x.value)],
     [D.is("[data-de-oview]"), (x) => setOps("view", x.value)],
     [D.is("[data-de-oqty]"), (x) => setOps("qty", x.value)],
     [D.is("[data-de-oqcol]"), (x) => { if (x.value) setOps("qty", x.value); }],

@@ -200,7 +200,7 @@ pub fn count<'a>(
     o: &Opts,
     now: NaiveDateTime,
 ) -> Result<Counted, Stop> {
-    let (mut reads, mut names, mut skipped) = (vec![], vec![], vec![]);
+    let (mut reads, mut names, mut skipped, mut works) = (vec![], vec![], vec![], vec![]);
     let (mut range, mut start, mut end): (Option<(String, String)>, String, String) = (None, String::new(), String::new());
     let total = parts.len();
     for (i, part) in parts.into_iter().enumerate() {
@@ -237,6 +237,7 @@ pub fn count<'a>(
             range = r.range.clone();
         }
         names.push(part.name.clone());
+        works.push(part.work.clone());
         reads.push(r);
     }
     if reads.is_empty() {
@@ -251,7 +252,15 @@ pub fn count<'a>(
                                        "kind": "invalid", "status": 400}),
         ));
     }
-    let flow = flow(&reads, &names, &shown, o, now);
+    let mut flow = flow(&reads, &names, &shown, o, now);
+    // 設備ごとの対象期間の処理の数と日量（版 3.159.0）を、設備ごとの平均に添える
+    if let Some(Value::Array(es)) = flow.get_mut("flowEquips") {
+        for ((e, r), w) in es.iter_mut().zip(&reads).zip(&works) {
+            if let (Value::Object(e), Value::Object(t)) = (e, through(r, w.as_ref(), now)) {
+                e.extend(t);
+            }
+        }
+    }
     Ok(Counted { flow, skipped, range, start, end })
 }
 
@@ -425,6 +434,51 @@ fn equips_of(lots: &[Lot], names: &[String]) -> Vec<Value> {
                    "wait": if gn > 0 { json!(py_round(g / gn as f64, 2)) } else { Value::Null }})
         })
         .collect()
+}
+
+/// 設備ごとの対象期間の処理の数と日量（版 3.159.0。利用者の要望 2026-12-14）。
+/// 処理（charges）: 作業日（勤務体系の現場歴。期間が無ければ読んだ全部）が期間に入る作業を作業開始の順に並べ、前の組の終わりより前に始まる
+/// 作業（同じ作業開始なら終了の記録が無くても）を同じ組にまとめ、組を 1 回の処理（同時刻の作業ロットは 1 ロット・1 チャージ）と数える
+/// （画面の「同じ時刻: 設備ごとに 1 本」と同じまとめ方）。作業終了は記録の時刻・動いている作業はいま・記録が無ければ作業開始の点。
+/// 稼働直（shiftsOn）＝ 期間の作業が 1 つでもあった（作業日, 直）の数・1日の直数（spd）＝ 勤務体系の直の数・
+/// 換算稼働日（opDays）＝ 稼働直 ÷ 1日の直数（日ごとの稼働係数〈その日の稼働直 ÷ 1日の直数〉を期間で足した物）・日量（perDay）＝ 処理 ÷ 換算稼働日。
+/// 勤務体系の無い設備・直の分からない作業だけの設備は、稼働日を数えられないので日量を出さない（null）
+fn through(r: &Read, work: Option<&crate::pivot::Work>, now: NaiveDateTime) -> Value {
+    let range = r.range.as_ref();
+    let spd = work.map_or(0, |w| w.clock.segments.len() as i64);
+    let mut spans: Vec<(NaiveDateTime, NaiveDateTime)> = vec![];
+    let mut on: std::collections::HashSet<(String, i64)> = std::collections::HashSet::new();
+    for op in &r.ops {
+        let Some(a) = op.start else { continue };
+        let (day, idx) = match work {
+            Some(w) => w.clock.place(&a.format("%Y-%m-%d %H:%M:%S").to_string(), &w.basis),
+            None => (a.format("%Y-%m-%d").to_string(), crate::worksum::OUTSIDE),
+        };
+        if range.is_some_and(|(x, y)| day.as_str() < x.as_str() || day.as_str() > y.as_str()) {
+            continue;
+        }
+        if idx >= 0 {
+            on.insert((day, idx));
+        }
+        let b = op.end.filter(|_| !op.running).or(op.running.then_some(now)).unwrap_or(a).max(a);
+        spans.push((a, b));
+    }
+    spans.sort_by(|x, y| x.0.cmp(&y.0).then(y.1.cmp(&x.1)));
+    let mut charges = 0i64;
+    let mut cur: Option<(NaiveDateTime, NaiveDateTime)> = None;
+    for (a, b) in spans {
+        match cur {
+            Some((c0, c1)) if a < c1 || a == c0 => cur = Some((c0, c1.max(b))),
+            _ => {
+                charges += 1;
+                cur = Some((a, b));
+            }
+        }
+    }
+    let days = if spd > 0 && !on.is_empty() { Some(on.len() as f64 / spd as f64) } else { None };
+    json!({"charges": charges, "shiftsOn": on.len(), "spd": spd,
+           "opDays": days.map(|d| py_round(d, 2)),
+           "perDay": days.map(|d| py_round(charges as f64 / d, 2))})
 }
 
 /// ロットの並び（多くて出し切れないとき、どのロットから出すか）
