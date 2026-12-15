@@ -24,7 +24,9 @@ const cases = [
   ["空欄（空文字）", { kind: "if", left: C("備考"), cmp: "empty", then: V("なし"), else: C("備考") }, null, "なし"],
   ["空欄（値が無い）", { kind: "if", left: C("客先"), cmp: "empty", then: V("未定"), else: C("客先") }, null, "未定"],
   ["空欄でない", { kind: "if", left: C("合金"), cmp: "notempty", then: V("有"), else: V("無") }, null, "有"],
-  ["つなぐ（区切り）", { kind: "join", terms: [C("合金"), C("調質")], sep: "-" }, "concat([合金], '-', [調質])", "A5052-H24"],
+  ["つなぐ（区切り）", { kind: "join", terms: [C("合金"), C("調質")], sep: "-" }, "textjoin('-', 1, [合金], [調質])", "A5052-H24"],
+  // 空の列（空文字・値が無い）の所で区切りを 2 つ並べない（版 3.162.0。前は concat で A5052--H24 になった）
+  ["つなぐ（空の列を飛ばす）", { kind: "join", terms: [C("合金"), C("備考"), C("客先"), C("調質")], sep: "-" }, null, "A5052-H24"],
   ["つなぐ（区切りなし）", { kind: "join", terms: [C("合金"), V("/"), C("調質")], sep: "" }, null, "A5052/H24"],
   ["1 つだけ", { kind: "join", terms: [C("重量")], sep: "-" }, "text([重量])", "1200"],
   ["左から", { kind: "cut", from: C("ロット番号"), how: "left", count: 5 }, "left([ロット番号], 5)", "L0123"],

@@ -29,6 +29,9 @@ pub const MAX_LEN: usize = 2000;
 const RE_MAX: usize = 200;
 const RE_TEXT_MAX: usize = 2000;
 const STR_MAX: usize = 100_000;
+/// replace の 4 つ目が数に読めない字のとき（Excel の REPLACE の形。list-formula.js と同じ字）
+const REPLACE_EXCEL: &str =
+    "replace(x, 探す字, 置く字, 何番目) です。Excel の REPLACE（位置で置く）は concat(left(x,n), 置く字, mid(x,…)) で書きます（数の字を探すときは '2' と字で）";
 const REPT_MAX: usize = 10_000;
 const DOT_REPEAT_MAX: usize = 2;
 /// 入れ子の深さの上限（かっこを何百重にもした式・変換表が自分を引く式で止まらない）
@@ -1404,6 +1407,15 @@ impl Parser {
                         return Err(FormulaError::new(&format!("{name} は引数が{lo}〜{hi}個です（{}個でした）", args.len())));
                     }
                 }
+                // Excel の REPLACE（位置で置く）の形 replace([x], 2, 3, 'ab') を、黙って違う答えにしない（版 3.162.0）: 4 つ目が数に読めない字か、
+                // 2・3 つ目がどちらも数（位置と字数の形。数の字を探して置くときは '2' と字で書く）
+                if name == "replace" && args.len() == 4 {
+                    let bad_nth = matches!(&args[3], Node::Str(t) if num_of(&V::Str(t.clone())).is_none());
+                    let at_len = matches!((&args[1], &args[2]), (Node::Num(_), Node::Num(_)));
+                    if bad_nth || at_len {
+                        return Err(FormulaError::new(REPLACE_EXCEL));
+                    }
+                }
                 if matches!(name.as_str(), "extract" | "match" | "regreplace" | "regcount") {
                     if let Some(Node::Str(src)) = args.get(1) {
                         if let Err(e) = js_regex(src) {
@@ -1439,12 +1451,15 @@ fn parse(src: &[u16]) -> R<Node> {
 fn arity(name: &str) -> Option<(usize, usize)> {
     Some(match name {
         "num" | "text" | "abs" | "len" | "trim" | "upper" | "lower" | "hankaku" | "lenb" | "int" | "ceil" | "sqrt" | "isnum"
-        | "isblank" | "year" | "month" | "day" | "hour" | "minute" | "weekday" | "date" => (1, 1),
-        "cmp" | "round" | "left" | "right" | "find" | "match" | "contains" | "startswith" | "endswith" | "count" | "regcount" | "rept" => {
-            (2, 2)
-        }
-        "replace" | "regreplace" | "split" => (3, 3),
-        "mid" | "extract" | "padleft" => (2, 3),
+        | "isblank" | "year" | "month" | "day" | "hour" | "minute" | "weekday" | "date" | "clean" | "zenkaku" | "katakana" | "hiragana"
+        | "isdigits" | "isdate" => (1, 1),
+        "cmp" | "round" | "left" | "right" | "find" | "match" | "contains" | "startswith" | "endswith" | "count" | "regcount" | "rept"
+        | "findlast" | "like" => (2, 2),
+        "regreplace" | "split" => (3, 3),
+        "replace" => (3, 4),
+        "mid" | "extract" | "padleft" | "padright" | "textbefore" | "textafter" => (2, 3),
+        "textjoin" => (3, 32),
+        "in" => (2, 41),
         "conv" => (2, 9),
         "roundup" | "rounddown" => (1, 2),
         "datediff" => (2, 3),
@@ -1513,6 +1528,18 @@ fn f_mid(a: &[V], _: &Env) -> R<V> {
 
 fn f_replace(a: &[V], _: &Env) -> R<V> {
     let (t, sub, rep) = (text_of(&a[0]), text_of(&a[1]), text_of(&a[2]));
+    // 4 つ目（何番目だけ。版 3.162.0）: 負は後ろから。見つからない・探す字が空は、元のまま
+    if let Some(nth) = a.get(3) {
+        let parts = if sub.is_empty() { Vec::new() } else { split(&t, &sub) };
+        let Some(i) = (!parts.is_empty()).then(|| nth_at(nth, parts.len() - 1)).flatten() else { return s(t.into_owned()) };
+        if t.len() - sub.len() + rep.len() > STR_MAX {
+            return Err(too_long());
+        }
+        let mut out = parts[..=i].join(&sub[..]);
+        out.extend_from_slice(&rep);
+        out.extend(parts[i + 1..].join(&sub[..]));
+        return s(out);
+    }
     let parts: Vec<&[u16]> = if sub.is_empty() { t.chunks(1).collect() } else { split(&t, &sub) };
     let hits = if sub.is_empty() { t.len() + 1 } else { parts.len() - 1 };
     if t.len() as i64 + hits as i64 * (rep.len() as i64 - sub.len() as i64) > STR_MAX as i64 {
@@ -1568,8 +1595,232 @@ fn f_regcount(a: &[V], _: &Env) -> R<V> {
 fn f_split(a: &[V], _: &Env) -> R<V> {
     let (t, sep) = (text_of(&a[0]), text_of(&a[1]));
     let parts: Vec<&[u16]> = if sep.is_empty() { vec![&t[..]] } else { split(&t, &sep) };
-    let i = pos_of(&a[2]) as usize - 1;
-    s(parts.get(i).map(|p| p.to_vec()).unwrap_or_default())
+    s(nth_at(&a[2], parts.len()).map(|i| parts[i].to_vec()).unwrap_or_default())
+}
+
+/// 何番目（split・textbefore・textafter・replace の 4 つ目。list-formula.js の nthAt と同じ。版 3.162.0）: 正は切り捨て・0 と読めない値は 1・
+/// 負は後ろから（-1 が最後）。c 個のときの添え字（範囲の外は None）。±∞ と大きすぎる数は、usize へ変える前に範囲の外にする
+fn nth_at(v: &V, c: usize) -> Option<usize> {
+    let n = match num_of(v) {
+        Some(x) if !x.is_nan() => x.trunc(),
+        _ => 1.0,
+    };
+    let n = if n == 0.0 { 1.0 } else { n };
+    let i = if n > 0.0 { n - 1.0 } else { c as f64 + n };
+    (i.is_finite() && i >= 0.0 && i < c as f64).then_some(i as usize)
+}
+
+/// textbefore・textafter（区切り, 何番目）: 何番目の区切りの前・後。見つからない・区切りが足りないときは空。区切りが空は、前は空・後は全部
+fn text_side(a: &[V], after: bool) -> R<V> {
+    let (t, sep) = (text_of(&a[0]), text_of(&a[1]));
+    if sep.is_empty() {
+        return s(if after { t.into_owned() } else { Vec::new() });
+    }
+    let parts = split(&t, &sep);
+    let Some(i) = nth_at(a.get(2).unwrap_or(&V::Null), parts.len() - 1) else { return Ok(V::empty()) };
+    s(if after { parts[i + 1..].join(&sep[..]) } else { parts[..=i].join(&sep[..]) })
+}
+
+/// findlast(x, 字): 字が最後に出る位置（1 から）。無ければ 0（JavaScript の lastIndexOf と同じ。空の字は長さ ＋ 1）
+fn f_findlast(a: &[V], _: &Env) -> R<V> {
+    let (t, sub) = (text_of(&a[0]), text_of(&a[1]));
+    let at = if sub.is_empty() {
+        Some(t.len())
+    } else if sub.len() > t.len() {
+        None
+    } else {
+        (0..=t.len() - sub.len()).rev().find(|&i| t[i..i + sub.len()] == *sub)
+    };
+    Ok(V::Num(at.map_or(0.0, |i| (i + 1) as f64)))
+}
+
+/// textjoin(区切り, 空を飛ばす, 値…)（Excel と同じ形）: 空を飛ばすが真なら、空（null と ''）の値を飛ばす（空白だけの値は空でない）
+fn f_textjoin(a: &[V], _: &Env) -> R<V> {
+    let (sep, skip) = (text_of(&a[0]), truthy(&a[1]));
+    let xs: Vec<Cow<[u16]>> =
+        a[2..].iter().filter(|v| !(skip && (matches!(v, V::Null) || matches!(v, V::Str(t) if t.is_empty())))).map(text_of).collect();
+    if xs.iter().map(|x| x.len()).sum::<usize>() + sep.len() * xs.len().saturating_sub(1) > STR_MAX {
+        return Err(too_long());
+    }
+    s(xs.join(&sep[..]))
+}
+
+/// clean(x): 空白（JavaScript の空白 25 字）の続きを 1 つの半角空白に・制御字（U+0000〜001F・007F〜009F のうち空白でない物）と
+/// 幅の無い字（U+200B〜200D・2060）を消す・前後の空白を取る（Excel の CLEAN と違い空白もそろえる）
+fn f_clean(a: &[V], _: &Env) -> R<V> {
+    let t = text_of(&a[0]);
+    let (mut out, mut sp) = (Vec::with_capacity(t.len()), false);
+    for &c in t.iter() {
+        if is_ws(c) {
+            sp = true;
+        } else if !(c < 0x20 || (0x7f..=0x9f).contains(&c) || (0x200b..=0x200d).contains(&c) || c == 0x2060) {
+            if sp && !out.is_empty() {
+                out.push(0x20);
+            }
+            sp = false;
+            out.push(c);
+        }
+    }
+    s(out)
+}
+
+/// 半角カナ（U+FF61〜FF9F）の全角（list-formula.js の HANKANA と同じ並び）
+const HANKANA: &str =
+    "。「」、・ヲァィゥェォャュョッーアイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン゛゜";
+
+/// 濁点を付けた全角カナ（付けられなければ None）: カ〜チ・ツ〜ト・ハ〜ホ は次の字、ウ→ヴ・ワ→ヷ・ヲ→ヺ
+fn voiced(k: u16) -> Option<u16> {
+    let step = |lo: u16, hi: u16, by: u16| (lo..=hi).contains(&k) && (k - lo).is_multiple_of(by);
+    if step(0x30ab, 0x30c1, 2) || step(0x30c4, 0x30c8, 2) || step(0x30cf, 0x30db, 3) {
+        return Some(k + 1);
+    }
+    match k {
+        0x30a6 => Some(0x30f4),
+        0x30ef => Some(0x30f7),
+        0x30f2 => Some(0x30fa),
+        _ => None,
+    }
+}
+
+/// 半角カナを全角カナへ（後ろの ﾞ ﾟ は前の字に合わせる: ｶﾞ→ガ・ﾊﾟ→パ・ｳﾞ→ヴ。合わない ﾞ ﾟ は ゛ ゜）。ほかの字はそのまま
+fn kana_wide(t: &[u16]) -> Vec<u16> {
+    static TABLE: std::sync::LazyLock<Vec<u16>> = std::sync::LazyLock::new(|| u16s(HANKANA));
+    let mut out = Vec::with_capacity(t.len());
+    let mut i = 0;
+    while i < t.len() {
+        let c = t[i];
+        if !(0xff61..=0xff9f).contains(&c) {
+            out.push(c);
+            i += 1;
+            continue;
+        }
+        let mut k = TABLE[(c - 0xff61) as usize];
+        match t.get(i + 1) {
+            Some(0xff9e) if voiced(k).is_some() => {
+                k = voiced(k).unwrap_or(k);
+                i += 1;
+            }
+            Some(0xff9f) if (0x30cf..=0x30db).contains(&k) && (k - 0x30cf).is_multiple_of(3) => {
+                k += 2;
+                i += 1;
+            }
+            _ => {}
+        }
+        out.push(k);
+        i += 1;
+    }
+    out
+}
+
+/// zenkaku(x): 半角の英数記号（U+0021〜007E）・空白・半角カナを全角へ（表で。'\\' は '＼'・'~' は '～'〈U+FF5E〉）
+fn f_zenkaku(a: &[V], _: &Env) -> R<V> {
+    let t: Vec<u16> = text_of(&a[0])
+        .iter()
+        .map(|&c| {
+            if c == 0x20 {
+                0x3000
+            } else if (0x21..=0x7e).contains(&c) {
+                c + 0xfee0
+            } else {
+                c
+            }
+        })
+        .collect();
+    s(kana_wide(&t))
+}
+
+/// katakana(x): ひらがな（U+3041〜3096・ゝゞ）と半角カナを全角カナへ
+fn f_katakana(a: &[V], _: &Env) -> R<V> {
+    s(kana_wide(&text_of(&a[0]))
+        .into_iter()
+        .map(|c| if (0x3041..=0x3096).contains(&c) || c == 0x309d || c == 0x309e { c + 0x60 } else { c })
+        .collect())
+}
+
+/// hiragana(x): カタカナ（U+30A1〜30F4・ヽヾ。ヵヶ と ヷ〜ヺ はそのまま）と半角カナをひらがなへ
+fn f_hiragana(a: &[V], _: &Env) -> R<V> {
+    s(kana_wide(&text_of(&a[0]))
+        .into_iter()
+        .map(|c| if (0x30a1..=0x30f4).contains(&c) || c == 0x30fd || c == 0x30fe { c - 0x60 } else { c })
+        .collect())
+}
+
+/// padright(x, 桁, 字): padleft と同じ決まりで右を埋める（埋める字を省くと空白）
+fn f_padright(a: &[V], _: &Env) -> R<V> {
+    let t = text_of(&a[0]);
+    let width = num_or0(&a[1]).clamp(0.0, 64.0).trunc() as usize;
+    let fill = if a.len() > 2 { text_of(&a[2]).into_owned() } else { Vec::new() };
+    let fill = if fill.is_empty() { u16s(" ") } else { fill };
+    let mut out = t.into_owned();
+    if width > out.len() {
+        let need = width - out.len();
+        out.extend(fill.iter().copied().cycle().take(need));
+    }
+    s(out)
+}
+
+/// like の型の 1 字: 何文字でも・1 字・その字（英字は小文字にそろえた字）
+#[derive(Clone, Copy, PartialEq)]
+enum Wild {
+    Any,
+    One,
+    Lit(u16),
+}
+
+/// 英字の大小をそろえる（半角 A〜Z と全角 Ａ〜Ｚ だけ）
+fn like_fold(c: u16) -> u16 {
+    if (0x41..=0x5a).contains(&c) || (0xff21..=0xff3a).contains(&c) {
+        c + 0x20
+    } else {
+        c
+    }
+}
+
+/// 画面の検索（shared.js の wildParse）と同じ読み方: * ＊ は何文字でも・? ？ は 1 字・~ の後ろの * ? ＊ ？ ~ はその字
+fn like_parse(p: &[u16]) -> Vec<Wild> {
+    let wild = |c: u16| matches!(c, 0x2a | 0xff0a | 0x3f | 0xff1f);
+    let (mut out, mut i) = (Vec::with_capacity(p.len()), 0);
+    while i < p.len() {
+        let c = p[i];
+        if c == 0x7e && i + 1 < p.len() && (wild(p[i + 1]) || p[i + 1] == 0x7e) {
+            out.push(Wild::Lit(like_fold(p[i + 1])));
+            i += 2;
+            continue;
+        }
+        out.push(match c {
+            0x2a | 0xff0a => Wild::Any,
+            0x3f | 0xff1f => Wild::One,
+            _ => Wild::Lit(like_fold(c)),
+        });
+        i += 1;
+    }
+    out
+}
+
+/// 字 t の全体が型 p に合うか（正規表現を使わず、最後の * へ戻るだけの照合。O(長さ×型)）
+fn like_hit(t: &[u16], p: &[Wild]) -> bool {
+    let (mut i, mut j, mut star, mut mark) = (0, 0, None, 0);
+    while i < t.len() {
+        let c = like_fold(t[i]);
+        if j < p.len() && (p[j] == Wild::One || p[j] == Wild::Lit(c)) {
+            i += 1;
+            j += 1;
+        } else if j < p.len() && p[j] == Wild::Any {
+            star = Some(j);
+            j += 1;
+            mark = i;
+        } else if let Some(st) = star {
+            j = st + 1;
+            mark += 1;
+            i = mark;
+        } else {
+            return false;
+        }
+    }
+    while j < p.len() && p[j] == Wild::Any {
+        j += 1;
+    }
+    j == p.len()
 }
 
 fn f_padleft(a: &[V], _: &Env) -> R<V> {
@@ -1850,6 +2101,22 @@ fn func(name: &str) -> Option<Func> {
             s(map_valid(&text_of(&a[0]), |x| x.nfkc().collect()))
         },
         "padleft" => f_padleft,
+        "padright" => f_padright,
+        "textbefore" => |a, _| text_side(a, false),
+        "textafter" => |a, _| text_side(a, true),
+        "textjoin" => f_textjoin,
+        "findlast" => f_findlast,
+        "clean" => f_clean,
+        "zenkaku" => f_zenkaku,
+        "katakana" => f_katakana,
+        "hiragana" => f_hiragana,
+        "isdigits" => |a, _| {
+            let t = text_of(&a[0]);
+            Ok(V::bool(!t.is_empty() && t.iter().all(|c| (0x30..=0x39).contains(c))))
+        },
+        "isdate" => |a, _| Ok(V::bool(when(&a[0]).is_some_and(|w| w.1))),
+        "like" => |a, _| Ok(V::bool(like_hit(&text_of(&a[0]), &like_parse(&text_of(&a[1]))))),
+        "in" => |a, _| Ok(V::bool(a[1..].iter().any(|v| eq_of(&a[0], v)))),
         "conv" => f_conv,
         "count" => f_count,
         "regcount" => f_regcount,

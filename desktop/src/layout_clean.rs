@@ -1063,6 +1063,9 @@ fn clean_ops(t: Option<&Tree>) -> R<Value> {
         ("axis", &["elapsed"][..]),
         ("view", &["steps"][..]),
         ("merge", &["eq"][..]),
+        // ロットの流れの糸の形・入り切らないとき（版 3.162.0。利用者の要望 2026-12-15）: curve ＝ 滑らか・all ＝ スクロールで全部
+        ("thread", &["curve"][..]),
+        ("fit", &["all"][..]),
     ] {
         if let Some(x) = s_of(get(v, k)).filter(|x| allowed.contains(x)) {
             out.insert(k.into(), json!(x));

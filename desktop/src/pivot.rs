@@ -2503,6 +2503,8 @@ pub struct FieldSet {
     pub date: bool,
     /// 計算列: 先頭 60 個の 8 割が日付
     pub dated: bool,
+    /// 先頭 60 個の 8 割が日付と時刻（作業の時刻として読める: operation::stamp_value）か、日付の列で時刻が別の列にある（〜日付 と 〜時刻）。版 3.162.0
+    pub stamp: bool,
     pub deps: Vec<String>,
 }
 
@@ -2551,13 +2553,31 @@ pub fn field_sets(part: &Part, calc: Option<&Calc>, conv: &Arc<Tables>, sample: 
             vals.push(r.get_ref(0).map(Own::of_ref).unwrap_or(Own::None));
         }
         let numeric = (!vals.is_empty()).then(|| vals.iter().all(|v| worksum::num(&v.py()).is_some()));
-        let f = FieldSet { column: col.into(), calc: false, broken: false, keys, blank, numeric, date: false, dated: false, deps: vec![] };
+        let f = FieldSet {
+            column: col.into(),
+            calc: false,
+            broken: false,
+            keys,
+            blank,
+            numeric,
+            date: false,
+            dated: false,
+            stamp: false,
+            deps: vec![],
+        };
         Ok((f, vals))
     };
+    // 先頭 60 個のうち、当たる値の割合が DATE_RATIO 以上か
+    let most = |vals: &[Own], ok: &dyn Fn(&Py) -> bool| {
+        let head: Vec<&Own> = vals.iter().take(60).collect();
+        !head.is_empty() && head.iter().filter(|v| ok(&v.py())).count() as f64 / head.len() as f64 >= DATE_RATIO
+    };
+    let stamp = |vals: &[Own]| most(vals, &crate::operation::stamp_value);
     let mut out = vec![];
     for col in &cs {
-        let (mut f, _) = hint(col, &qi(col))?;
+        let (mut f, vals) = hint(col, &qi(col))?;
         f.date = dates.contains(col);
+        f.stamp = stamp(&vals) || (f.date && !worksum::time_column(&cs, col).is_empty());
         out.push(f);
     }
     let (exprs, calcs, broken, cc) = calc_exprs(&c, calc, &cs, conv)?;
@@ -2572,14 +2592,14 @@ pub fn field_sets(part: &Part, calc: Option<&Calc>, conv: &Arc<Tables>, sample: 
                 numeric: None,
                 date: false,
                 dated: false,
+                stamp: false,
                 deps: vec![],
             });
             continue;
         }
         let (mut f, vals) = hint(col, &exprs[col])?;
-        let head: Vec<&Own> = vals.iter().take(60).collect();
-        f.dated =
-            !head.is_empty() && head.iter().filter(|v| pyfmt::to_date(&v.py()).is_some()).count() as f64 / head.len() as f64 >= DATE_RATIO;
+        f.dated = most(&vals, &|v| pyfmt::to_date(v).is_some());
+        f.stamp = stamp(&vals);
         f.calc = true;
         f.deps = cc.as_ref().map(|x| x.raw_deps(col)).unwrap_or_default();
         out.push(f);
@@ -2597,6 +2617,7 @@ pub fn merge_fields<T: std::borrow::Borrow<FieldSets>>(per: &[(String, T)]) -> V
         nums: Vec<bool>,
         date: bool,
         dated: bool,
+        stamp: bool,
         calc: bool,
         deps: Option<Vec<String>>,
         broken: Vec<String>,
@@ -2619,6 +2640,7 @@ pub fn merge_fields<T: std::borrow::Borrow<FieldSets>>(per: &[(String, T)]) -> V
                     nums: vec![],
                     date: false,
                     dated: false,
+                    stamp: false,
                     calc: f.calc,
                     deps: None,
                     broken: vec![],
@@ -2648,6 +2670,7 @@ pub fn merge_fields<T: std::borrow::Borrow<FieldSets>>(per: &[(String, T)]) -> V
             }
             m.date |= f.date;
             m.dated |= f.dated;
+            m.stamp |= f.stamp;
         }
     }
     let mut out = vec![];
@@ -2670,6 +2693,9 @@ pub fn merge_fields<T: std::borrow::Borrow<FieldSets>>(per: &[(String, T)]) -> V
         x.insert("date".into(), json!(if m.calc { m.dated && !numeric } else { m.date }));
         if n == 0 && m.blank {
             x.insert("blankOnly".into(), json!(true));
+        }
+        if m.stamp {
+            x.insert("stamp".into(), json!(true));
         }
         if m.calc {
             x.insert("calc".into(), json!(true));
@@ -2744,9 +2770,21 @@ pub fn fields_many(
     (table, fields, failed)
 }
 
+/// 札の「日付と時刻として読める」印（stamp）を残すか。頼んだ所（ダッシュボードの組む所の作業開始・終了の候補）だけに残し、ほかの札の答えは
+/// 前の版と同じ形にする（版 3.162.0）
+pub fn keep_stamps(mut fields: Vec<Value>, keep: bool) -> Vec<Value> {
+    if !keep {
+        fields.iter_mut().filter_map(Value::as_object_mut).for_each(|x| {
+            x.remove("stamp");
+        });
+    }
+    fields
+}
+
 /// 集計の左のカラムの札に出す手がかり（1 つのファイル）
 pub fn fields(part: &Part, calc: Option<&Calc>, conv: &Arc<Tables>, sample: usize) -> R<Value> {
     let (table, fields, failed) = fields_many(std::slice::from_ref(part), &|_| calc.cloned(), calc.is_none(), conv, sample);
+    let fields = keep_stamps(fields, false);
     if let Some(f) = failed.first() {
         return Err(down(f["error"].as_str().unwrap_or("").to_string()));
     }

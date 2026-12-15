@@ -106,6 +106,11 @@ fn lot_flow_ops_are_kept_and_cleaned() {
     // 設備ごとに 1 本（版 3.159.0）: eq だけを残す
     assert_eq!(ops_of(r#"{"merge": "eq"}"#)["merge"], "eq");
     assert!(ops_of(r#"{"merge": "all"}"#).get("merge").is_none(), "知らないまとめ方は書かない");
+    // 糸の形・入り切らないとき（版 3.162.0）: curve・all だけを残す
+    assert_eq!(ops_of(r#"{"thread": "curve", "fit": "all"}"#)["thread"], "curve");
+    assert_eq!(ops_of(r#"{"thread": "curve", "fit": "all"}"#)["fit"], "all");
+    let got = ops_of(r#"{"thread": "step", "fit": "cut"}"#);
+    assert!(got.get("thread").is_none() && got.get("fit").is_none(), "知らない糸の形・入れ方は書かない: {got}");
     // 稼働のガントの見る窓（版 3.159.0）: now は長さ（1〜1488 時間）と置き場（0〜1）を端で切る・fix は読める日時だけ・知らない形は書かない
     assert_eq!(
         ops_of(r#"{"win": {"mode": "now", "h": 8, "at": 0.5, "junk": 1}}"#)["win"],

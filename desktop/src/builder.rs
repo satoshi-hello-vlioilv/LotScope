@@ -151,6 +151,7 @@ fn err(status: u16, msg: &str, kind: &str) -> Answer {
 // ------------------------------------------------------------------ 札（GET・POST /api/dashboard/fields）
 /// 組む所の左のカラムの札。None は 答えない（製品では 503）
 pub fn fields(cx: &Ctx, post: bool, query: &str, body: &[u8]) -> Option<Answer> {
+    let mut stamps = false;
     let (source, equip, equips, calc) = if post {
         let t = body_of(body)?;
         let equips = match t.get("equips") {
@@ -169,6 +170,7 @@ pub fn fields(cx: &Ctx, post: bool, query: &str, body: &[u8]) -> Option<Answer> 
             Some(o @ Tree::Obj(_)) => crate::formula::clean_calc(&o.dumps(", ", ": ")),
             _ => None,
         };
+        stamps = matches!(t.get("stamps"), Some(Tree::Bool(true)));
         (text_or_num(t.get("source"))?, text_or_num(t.get("equip"))?, equips, calc)
     } else {
         let q = lotlist::parse_query(query);
@@ -184,6 +186,7 @@ pub fn fields(cx: &Ctx, post: bool, query: &str, body: &[u8]) -> Option<Answer> 
     let plain = calc.is_none();
     let (table, fields, bad) = pivot::fields_many(use_, &|p: &Part| calc.as_ref().and_then(|c| c.for_part(&p.name)), plain, cx.conv, 300);
     failed.extend(bad);
+    let fields = pivot::keep_stamps(fields, stamps);
     let mut special = vec![];
     if parts.iter().all(|x| x.equip.is_some()) {
         let col = match &parts[0].equip {
