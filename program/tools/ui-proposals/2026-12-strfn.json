@@ -1,0 +1,272 @@
+{
+ "title": "計算列の文字列の関数を強化する — 案出し 1 回目",
+ "rule": "2026-11-06",
+ "request": "利用者の要望 2026-12-15「データの扱いについて 計算列の文字列操作、文字列確認などに関する関数対応を強化して欲しいです」。上位の目的: ロット番号・設備名・品種などの字を、正規表現を覚えずに短い式で区切る・つなぐ・置く・整える・確かめる。画面（list-formula.js）と窓（formula.rs）で同じ答え",
+ "for_evaluator": "採点の資料は作り手が書いた（典型の仕事 T1〜T14・6 案・作るときの決まり）。要旨: # 計算列の文字列の関数を強化する案（採点の資料。決まり 2026-11-06）\n\n利用者の要望（2026-12-15）: 「計算列の文字列操作、文字列確認などに関する関数対応を強化して欲しいです」\n\n## 今ある関数（program/app/static/js/list-formula.js の FUNCS。Rust は desktop/src/formula.rs の func・arity。JS が正）\n\n字: text, len, left, right, trim, upper, lower, concat, coalesce, mid, find, replace（全部置き換え）, extract（正規表現）, match（正規表現 1/0）,\nregreplace, split(x, 区切り, 何番目〈1 から〉), contains, cmp, startswith, endswith, hankaku（NFKC）, conv（変換表）, padleft, count, regcount,\nlenb, rept, isnum, isblank。日付: year … datediff, kamadate。字は UTF-16 の単位で数える（JS と Rust で同じ）。\n条件の中で 1/0 を真偽に使う（match・contains などは 1/0 を返す）。",
+ "evaluator": "採点係のエージェント（案を作っていない者）。list-formula.js を node の vm で読み（formula-parity.mjs と同じ）、案の関数を仕様どおりに試作して T1〜T14 と端の値・落とし穴を実際に流して答えと字数を測り、凍った事例表 formula_cases.json を試作に通して変わる答えを数え、like の RegExp の重さを測ってから採点した（リポジトリは変えていない）。",
+ "measured": "list-formula.js を vm で読み（formula-parity.mjs と同じ読み方）、案の関数を仕様どおりに試作して FUNCS に足し（scratchpad/strfn/proto.mjs）、T1〜T14 を本物の値で流して答えを確かめた上で式の字数を数えた（r＝正規表現が要る・×＝書けない）。今: 計421字・書けない1・正規表現7〔T1:21r T2:16 T3:32r T4:25 T5:× T6:31r T7:94 T8:21r T9:13 T10:35 T11:26r T12:33 T13:39r T14:35r〕 ／ A: 計326字・書けない1・正規表現4〔T1:21 T2:16 T3:20 T4:25 T5:× T6:31r T7:27 T8:21r T9:11 T10:35 T11:26r T12:33 T13:25 T14:35r〕 ／ B: 計414字・書けない0・正規表現6〔T1:21r T2:16 T3:32r T4:25 T5:27 T6:10 T7:94 T8:21r T9:13 T10:35 T11:26r T12:20 T13:39r T14:35r〕 ／ C: 計397字・書けない1・正規表現5〔T1:21r T2:16 T3:32r T4:25 T5:× T6:31r T7:94 T8:13 T9:11 T10:25 T11:22 T12:33 T13:39r T14:35r〕 ／ D: 計402字・書けない1・正規表現3〔T1:17 T2:16 T3:20 T4:25 T5:× T6:31r T7:94 T8:21r T9:13 T10:35 T11:26r T12:33 T13:54 T14:17〕 ／ E: 計284字・書けない0・正規表現0〔T1:17 T2:16 T3:20 T4:25 T5:27 T6:10 T7:25 T8:13 T9:11 T10:25 T11:22 T12:20 T13:22 T14:31〕 ／ F: 計406字・書けない0・正規表現3〔T1:19 T2:16 T3:18 T4:25 T5:29 T6:13 T7:94 T8:12 T9:12 T10:35 T11:26r T12:33 T13:39r T14:35r〕。T7 は今 94 字（if の入れ子）→ textjoin で 25〜27 字。T5 は今 ×（B・E・F だけ書ける）。E だけが 14 本すべてを正規表現なしで書けた。端の値（区切りの無い 'K26'）も流した: A の T14 を textafter で書くと 0 のはずが 3（Excel の #N/A が空になるため）、D の T13 を textbefore/textafter で書くと '/' だけになる、E の len([x])-len(split([x],'-',-1)) は 0 で正しい。",
+ "rounds": [
+  {
+   "name": "1 回目",
+   "images": "画面に出ない改良（式の関数）。採点係が list-formula.js を vm で読み、案の関数を試作して T1〜T14 と端の値を流し、字数・正規表現の要不要・凍った事例表の変わる答え・like の RegExp の重さを測った（scratchpad/strfn/proto.mjs・measured.json）",
+   "self_check": "作り手が採点に渡す前に、資料の T1〜T14 の『今の書き方』を list-formula.js で流して答えを確かめ、案ごとに足す関数の名と引数を今の関数の名の付け方（英小文字・startswith・padleft）とそろえた。資料の『isnum は 1e3 も数』は採点係の測りで誤り（isnum('1e3')=0）と分かったので、作るときは help に正しい違いを書く",
+   "proposals": {
+    "A Excel の名に合わせる": {
+     "score": {
+      "order": 6,
+      "chunk": 5,
+      "hierarchy": 5,
+      "visual": 6,
+      "steps": 6,
+      "effortless": 6,
+      "intuitive": 9,
+      "form": 5,
+      "place": 5,
+      "layout": 6,
+      "tone": 5
+     },
+     "minus": [
+      {
+       "kind": "overlap",
+       "where": "substitute(x,探す,置く) と今の replace(x,探す,置く) が同じ働きで 2 つの名になる（Excel では REPLACE は位置で置く関数なので、Excel に慣れた人ほど replace と substitute を取り違える）"
+      },
+      {
+       "kind": "hidden_state",
+       "where": "code/char: 日本語版 Excel の CODE('あ') は JIS の数（9250）、ここは UTF-16（12354）。絵文字は UTF-16 の 2 単位か符号位置かも決まらない。Excel の名どおりに動かない"
+      },
+      {
+       "kind": "hidden_state",
+       "where": "istext: 行の値は元データ（CSV・SQL）しだいで数にも字にもなる（事例表の行にも 1200 と '010' が混ざる）ので、同じ見た目の値で 1/0 が変わる"
+      },
+      {
+       "kind": "hidden_state",
+       "where": "textafter の『見つからない』を空にすると、T14 を len([x])-len(textafter([x],'-',-1)) で書いたとき 'K26' で 0 のはずが 3（実測）。Excel の #N/A が無いので黙って違う数になる"
+      }
+     ],
+     "seen": "Excel の名（textbefore・textafter・textjoin・substitute）は慣れた人にはすぐ書ける。T1 21 字・T3 20 字・T7 27 字・T13 25 字に縮み、計 326 字（今 421）。ただし T5・T6・T8・T10〜T12・T14 は今のまま（正規表現 4 本・書けない 1）。proper・char・code・exact・istext は工場のロット番号の仕事にほぼ効かず、exact は = と同じ答え（= も字は大小を区別する）で重複、proper は『字』の範囲（Excel は '2b'→'2B'）を JS と Rust でそろえる手間だけ増える。名前の数（10）に対して効く仕事が少ない。"
+    },
+    "B 日本語の整えに絞る": {
+     "score": {
+      "order": 7,
+      "chunk": 7,
+      "hierarchy": 7,
+      "visual": 6,
+      "steps": 5,
+      "effortless": 7,
+      "intuitive": 6,
+      "form": 7,
+      "place": 7,
+      "layout": 7,
+      "tone": 6
+     },
+     "minus": [
+      {
+       "kind": "hidden_state",
+       "where": "clean: Excel の CLEAN は制御字を消すだけ（空白はそのまま）、この案は空白の続きも 1 つにする。名が同じで働きが違う。さらに JS の \\s は U+200B（幅の無い空白）を含まない（実測: clean('A\\tB\\u200bC') に U+200B が残る）"
+      },
+      {
+       "kind": "hidden_state",
+       "where": "zenkaku と hankaku（NFKC）が往復しない: NFKC('゛'U+309B) は空白＋U+3099（実測）、'〜'(U+301C) はどちらも触らない、'\\\\' は '＼' か '￥' か、'~' は '～' か '〜' か を決めないと JS と Rust で割れる"
+      },
+      {
+       "kind": "more_steps",
+       "where": "katakana を全角の範囲（U+3041〜3096 ↔ 30A1〜30F6）だけにすると katakana('ろｯﾄ')='ロｯﾄ'（実測）。半角カナも混ざる値は katakana(hankaku(x)) の入れ子が要る"
+      },
+      {
+       "kind": "hidden_state",
+       "where": "padright の埋める字の既定: padleft は '0'。padright も '0' にすると T12（空白で埋める）で毎回 ' ' を書く、' ' にすると左右で既定が違う。入力の補い（SIGS）に既定を書かないと推測させる"
+      }
+     ],
+     "seen": "T5（ひらがな↔カタカナ）が初めて書け（27 字）、T6 は 31 字の正規表現 → clean([x]) 10 字、T12 は 33 → 20 字。日本語の現場の揺れには効く。一方で区切り（T1・T3・T13・T14）・つなぐ（T7 94 字）・確かめ（T8・T10・T11）は今のまま、正規表現が 6 本残り計 414 字（今 421）で、要望の『文字列確認』にはほぼ答えない。ltrim・rtrim は典型の仕事のどれにも出てこない。ヵヶ→ゕゖ（hiragana('霞ヶ関')='霞ゖ関'。実測）・ゝゞ・ヷ〜ヺの扱いを決める必要がある。"
+    },
+    "C 確かめの関数に絞る": {
+     "score": {
+      "order": 7,
+      "chunk": 8,
+      "hierarchy": 6,
+      "visual": 7,
+      "steps": 5,
+      "effortless": 8,
+      "intuitive": 7,
+      "form": 8,
+      "place": 8,
+      "layout": 7,
+      "tone": 7
+     },
+     "minus": [
+      {
+       "kind": "hidden_state",
+       "where": "like を画面の検索と同じく RegExp（'is' フラグ）で作ると、like([x],'*a*a*b') が 3000 字の値で 2.9 秒、*a が 4 つで 2 分を越えて止まらなかった（実測）。式は全行に流れるので一覧が固まる"
+      },
+      {
+       "kind": "hidden_state",
+       "where": "like の英字の大小: 画面の検索は区別しない（JS の i フラグ・u なし。/^ａ$/i は 'Ａ' に合い、/^k$/i は K〈U+212A〉に合わない＝実測）。Rust の (?i) は Unicode の単純な畳み込みで K・ſ も合わせるので割れる。= や contains は大小を区別するので、どちらに合わせるかで混乱する"
+      },
+      {
+       "kind": "hidden_state",
+       "where": "isnum と isdigits の違いが名前から読めない: isnum('0123')=0・isnum('-1')=1・isnum(' 12 ')=1（実測。資料の『isnum は 1e3 も数』は誤りで isnum('1e3')=0）。isdigits('０１')（全角）=0"
+      },
+      {
+       "kind": "hidden_state",
+       "where": "iszenkaku・ishankaku・isalpha・isalnum の範囲: lenb の表（半角＝U+0000〜007F と U+FF61〜FF9F）と同じにしないと '①'・'é'・'¥' で lenb と食い違う。isalpha は英字だけか漢字も入るかが名前から分からない。空の値で 1 か 0 か（全部が全角か）も決める"
+      }
+     ],
+     "seen": "T8 21→13 字（isdigits）・T9 13→11 字・T10 35→27 字（in）・T11 は正規表現への書き直し 26 → like 25 字（画面の検索と同じ * ?）。is〜 の並びは isnum・isblank と名前がそろい、探しやすい。ただし区切る・つなぐ・置く（T1・T3・T7・T13・T14）と T5・T6 は残り、正規表現 5 本・書けない 1・計 397 字。isalpha・isalnum・iskana・iszenkaku・ishankaku の 5 つは典型の仕事に出てこず、範囲の決めだけが増える。"
+    },
+    "D 区切りと位置に絞る": {
+     "score": {
+      "order": 7,
+      "chunk": 7,
+      "hierarchy": 7,
+      "visual": 6,
+      "steps": 5,
+      "effortless": 7,
+      "intuitive": 7,
+      "form": 7,
+      "place": 7,
+      "layout": 8,
+      "tone": 8
+     },
+     "minus": [
+      {
+       "kind": "hidden_state",
+       "where": "split の何番目に負を足すと、今の決まり（負・0 は 1 番目）が変わる。凍った事例表 formula_cases.json の split を含む 79 件のうち 2 件の答えが変わる（split('a,b', ',', -1) が 'a' → 'b' ほか。試作で実測）。保存済みの式の答えも黙って変わる"
+      },
+      {
+       "kind": "hidden_state",
+       "where": "T13 を concat(textbefore([x],'-',2),'/',textafter([x],'-',2)) で書くと、区切りが 2 つ無い 'K26' で '/' だけになる（実測）。置く関数が無いので端の値で黙って壊れる"
+      },
+      {
+       "kind": "hidden_state",
+       "where": "reverse を UTF-16 の単位で逆にすると絵文字（サロゲートの組）が壊れ、組で逆にすると len と合わない。JS と Rust でどちらにするか決めが要り、仕事の表に使い道が無い"
+      }
+     ],
+     "seen": "T1 21→17 字（split の負）・T3 32→20 字・T14 35→17 字（findlast）で、区切りの仕事は正規表現なしで書ける。関数が 4＋1 と少なく、作りと保守は素直。ただし T13 は置く関数が無く 54 字の組み合わせ（正規表現なら 39 字）、T5〜T12 の整える・確かめる・つなぐは今のまま（T7 94 字）。正規表現 3 本・書けない 1・計 402 字。"
+    },
+    "E 厳選の組": {
+     "score": {
+      "order": 8,
+      "chunk": 9,
+      "hierarchy": 8,
+      "visual": 7,
+      "steps": 9,
+      "effortless": 8,
+      "intuitive": 7,
+      "form": 7,
+      "place": 8,
+      "layout": 7,
+      "tone": 7
+     },
+     "minus": [
+      {
+       "kind": "hidden_state",
+       "where": "textjoin(区切り, 値…) は Excel の TEXTJOIN(区切り, 空を飛ばす, 値…) と同じ名で引数が違う。Excel の形で textjoin('-',1,[a],[b],[c]) と書くと '1-A-C' が黙って出る（試作で実測）"
+      },
+      {
+       "kind": "hidden_state",
+       "where": "replace の 4 つ目を足すと、今は『引数が3個です』で止まる Excel の REPLACE の形 replace([x],2,3,'ab')（位置で置く）が通り、'K26-101-R1' が 'K36-101-R1' に黙って変わる（実測。'2' を '3' に置き、番目 'ab' は 1 と読まれる）"
+      },
+      {
+       "kind": "hidden_state",
+       "where": "split の負を後ろからにすると、凍った事例表の split を含む 79 件のうち 2 件（split('a,b',',',-1) が 'a'→'b' ほか）と、保存済みの式の答えが変わる（実測）。焼き直し（js 欄と cargo の formula_cases）と更新履歴が要る"
+      },
+      {
+       "kind": "hidden_state",
+       "where": "like を RegExp で作ると '*a*a*b' で 3000 字 2.9 秒・*a 4 つで 2 分越え（実測）。大小の区別も画面の検索（区別しない・JS の非 u の i）と Rust の (?i)（K U+212A・ſ も合わせる）で割れる"
+      }
+     ],
+     "seen": "T1〜T14 の 14 本すべてを正規表現なしで書けた唯一の案（計 284 字。今 421・2 位の A 326）。T7 94→25 字、T6 31→10 字、T13 39→22 字、T5 が書ける。役割（区切る・つなぐ・置く・整える・確かめる）で 5 つにまとまり、入力の補いでは 'text' で textbefore・textafter・textjoin、'is' で isnum・isblank・isdigits・iskana・isdate、'pad' で padleft・padright が並ぶので探しやすい。弱い所は、既存の関数を広げる 2 つ（split の負・replace の 4 つ目）が今の答えと Excel の形の誤りの止めを崩すこと、textjoin が Excel と同じ名で引数が違うこと、like の速さと大小。T14 は findlast が無いので len([x])-len(split([x],'-',-1)) の 31 字（D の findlast なら 17 字）。iskana は典型の仕事に出てこない。"
+    },
+    "F 種類を語で選ぶ 3 つの関数": {
+     "score": {
+      "order": 5,
+      "chunk": 6,
+      "hierarchy": 5,
+      "visual": 4,
+      "steps": 6,
+      "effortless": 4,
+      "intuitive": 3,
+      "form": 4,
+      "place": 5,
+      "layout": 5,
+      "tone": 6
+     },
+     "minus": [
+      {
+       "kind": "overlap",
+       "where": "to(x,'半角') と hankaku、is(x,'空') と isblank、cut(x,'-','前') と split(x,'-',1) が同じ働きで 2 通りの書き方になる"
+      },
+      {
+       "kind": "hidden_state",
+       "where": "種類の語を列や式から渡すと（to([x],[y])・is([x],'数')）書いている最中に確かめられず、黙って空になる（試作で実測: null）。字で書いた語しか書いている最中に止められない"
+      },
+      {
+       "kind": "more_steps",
+       "where": "'後'・'カタカナ'・'整える' など種類の語を打つたびに日本語入力へ切り替える手が要る（関数名・列名・区切りは半角）"
+      }
+     ],
+     "seen": "名前は 3 つだけで T1 19 字・T3 18 字・T8 12 字・T9 12 字と短く、書けない仕事も 0。ただし覚える語が 16 以上あり（数字・英字・かな・全角・半角・日付・空・全角・半角・カタカナ・ひらがな・整える・前・後）、入力の補い（SIGS）は名前と引数の形しか出さないので語は覚えるしかない。今の関数はどれも働きを名前で表す（startswith・padleft・isnum）ので、語で切り替える型は既存と揃わず、Excel にも無い。T7・T10〜T14 は今のまま（正規表現 3 本・計 406 字）。1 つの関数の中で働きが分かれるので、Rust の arity と事例表も語ごとに分ける手間が増える。"
+    }
+   }
+  }
+ ],
+ "first_fixes": [
+  "textjoin は Excel と同じ形 textjoin(区切り, 空を飛ばす 1/0, 値…) にする（E の形〈区切り, 値…〉は Excel の形で書くと '1-A-C' が黙って出た。実測）。字数は 2 字増えるだけ（25→27）。空とみなすのは null と ''（空白だけの値は Excel と同じく空でない）。30 個×STR_MAX の答えは replace と同じく作る前に長さで断る",
+  "replace の 4 つ目（何番目だけ）を入れるなら、書いている最中の確かめで、4 つ目が数に読めない字（'ab' など）や 2・3 つ目が数の字のときは『Excel の REPLACE（位置で置く）は mid と concat で書きます』のエラーにする。今は引数の数で止まっている Excel の形 replace([x],2,3,'ab') が、そのままでは 'K36-101-R1' と黙って違う答えになる（実測）",
+  "番目の読み方を 1 つの部品（JS と Rust に同じ物）にまとめ、split・textbefore・textafter・replace で共用する: 正は切り捨て、0 と読めない値は今の split と同じく 1、負は後ろから、範囲の外は ''（置くは元のまま）。±Infinity・1e300・NaN は Rust で usize/isize へ変える前に止める（as は飽和するので JS の undefined と割れる）。事例表に端の行を足す",
+  "split の負を後ろからにするのは今の答えを変える: 凍った事例表の split を含む 79 件のうち 2 件（split('a,b', ',', -1) が 'a'→'b' と mid(split(…,-'567')…) の 1 件）が変わる（試作で実測）。formula-parity.mjs の答えで js 欄を直し、cargo test --test formula_cases を通し、更新履歴に『split の負の番目は後ろから（前は 1 番目）』と書く",
+  "textbefore・textafter の決め: 見つからない・番目が足りない は ''（Excel の #N/A の代わり。help に『見つからないときは空』と書く）。区切りが '' のときは split と同じく区切らない（textbefore は ''・textafter は全部 か、エラー のどちらかに決めて事例に足す）。重なる区切り（'aaa' を 'aa'）は JS の indexOf と同じく重ならない数え方",
+  "like は RegExp を使わず、* と ? の手書きの照合（星の位置へ戻るだけの 1 本の走査。O(n×m)）を JS と Rust に同じ物で作る。RegExp だと '*a*a*b' が 3000 字で 2.9 秒、*a 4 つで 2 分を越えた（実測）。読み方は画面の wildParse と同じ（* ? ＊ ？・~ で字そのもの）、? は UTF-16 の 1 単位（like('😀','?')=0。len と同じ）",
+  "like の英字の大小は、JS の i フラグ（u なし）や Rust の (?i)（K U+212A・ſ を合わせる）に頼らず、表で決める: 半角 A〜Z/a〜z と全角 Ａ〜Ｚ/ａ〜ｚ だけを同じとみなす（画面の検索と ASCII・全角英字で同じ答え）。help に『英字の大小は区別しない（= と contains は区別する）』と書く",
+  "katakana・hiragana の範囲を決めて事例に足す: U+3041〜3096 ↔ U+30A1〜30F6、ゝゞ ↔ ヽヾ、ヷ〜ヺ・ー・・はそのまま。hiragana はヵヶを触らない（hiragana('霞ヶ関') が '霞ゖ関' になった。実測）。katakana は半角カナも全角カナにする（濁点の合成 ｶﾞ→ガ・ｳﾞ→ヴ・ﾜﾞ→ヷ・ｦﾞ→ヺ を表で。NFKC は ①→1・㍻→平成 まで変えるので使わない）。そうしないと 'ろｯﾄ' が 'ロｯﾄ' で止まり katakana(hankaku(x)) の入れ子が要る（実測）",
+  "zenkaku は NFKC の逆ではなく表で作る（JS と Rust に同じ表）: U+0021〜007E → U+FF01〜FF5E、空白 → U+3000、半角カナ → 全角（濁点の合成つき）、単独の ﾞﾟ → ゛゜。'\\\\'→'＼'・'~'→'～'(U+FF5E) と決めて help に書く。hankaku(zenkaku(x)) が往復しない所（単独の ﾞ は NFKC で空白＋U+3099 になる。実測）は事例に書いて固める",
+  "clean の順を決める: JS の空白（formula.rs の JS_WS と同じ 25 字。U+3000・U+00A0・U+FEFF を含む）を 1 つの半角空白へ → 残る制御字（U+0000〜001F・007F・0080〜009F）と幅の無い字（U+200B〜200D・2060）を消す → 前後を取る。先に制御字を消すとタブ・改行で区切られた語がくっつく。JS の \\s は U+200B を含まない（実測で残った）ので正規表現の \\s に頼らない。help に『Excel の CLEAN と違い空白もそろえる』と書く",
+  "padright は padleft と同じ決まり（桁は 0〜64・埋める字が複数なら padEnd と同じく途中で切る・サロゲートの組の切れ方も padleft の事例と同じ）にし、埋める字の既定は空白（padleft は '0'）。SIGS に『x, 桁, 字（省くと空白）』と既定を書く",
+  "isdate は date() と同じ when() を使い『date([x]) が値を返す』と同じにする（時刻だけ '12:30'＝0、8 桁 '19991231'＝1、全角数字・和暦・Excel の通し番号 45000＝0。実測）。Rust も formula.rs の when を共用する。help に読める形を書く",
+  "isdigits は半角 0〜9 だけ・空は 0（'０１'＝0、数の 1.5＝0）。help で isnum との違い（isnum('0123')=0・isnum('-1')=1。実測）を 1 行で並べる。資料の『isnum は 1e3 も数』は誤り（isnum('1e3')=0）なので案の説明も直す",
+  "in(x, 値…) は switch・= と同じ eqOf（両方が本当に数なら数、ほかは字のまま。前後の空白は取らない: in(' CR1','CR1')=0、in('010',10)=0、in(空, '')=1。実測）。引数は 2〜41 を ARITY_RANGE に書く",
+  "iskana は典型の仕事に出てこないので削る（入れるなら範囲〈ひらがなとカタカナの両方か・ー・半角カナ〉を決める）。代わりに findlast(x, 字)（D）を足す: T14 が 31 字の len 引き → 17 字になり、textafter で書いたときの『見つからない』の落とし穴も避けられる",
+  "足す関数は全部 JS の ARITY/ARITY_RANGE と Rust の arity に書く（どちらも書き忘れた関数は黙って引数が幾つでも通る: concat・coalesce と同じ扱いになる）。SIGS と help の行を『区切る・つなぐ・置く・整える・確かめる』の役割でまとめ、式ビルダー（formula-builder.js）の『文字をつなぐ』を textjoin(…,1,…) にして A--C を出さないようにする（今は concat で空の列の所に区切りが 2 つ並ぶ）"
+ ],
+ "plan": "E に決める（65.2 点。1 回だけの採点で合格点に届かないが、決まり 2026-11-06 により案出しをやり直さず、1 位の E に first_fixes の 16 件を入れた形で作る）。textjoin は Excel の形・replace の 4 つ目と Excel の形を止めるエラー・番目の読み方を 1 つの部品に・split の負は後ろから（凍った表の 2 件が変わる）・like は RegExp を使わない照合と表で決める大小・katakana／hiragana／zenkaku は表・clean の順・padright・isdate は when・isdigits・in は eqOf・iskana は削り findlast を足す・ARITY に全部・式ビルダーの『文字をつなぐ』を textjoin に",
+ "built": {
+  "name": "作った後（E に first_fixes を入れた形。版 3.162.0 のコミット前の差分）",
+  "images": "画面に出ない改良。git diff で list-formula.js（FUNCS・nthAt・textSide・like の照合・kanaWide・ARITY/ARITY_RANGE・SIGS・ヘルプ）・formula.rs（nth_at・text_side・f_* ・arity・func・書いている最中の REPLACE_EXCEL）・formula-builder.js・formula-builder-check.mjs を読み、事例表 formula_cases.json の足した事例（149 式×2 行）を並べた。試験: python -m unittest tests.test_screen_parts（Ran 33・OK）・cargo test --locked --test formula_cases（6 passed・rust_gives_the_same_answer_as_the_screen ok）・node formula-builder-check.mjs（24/24 OK）。探り: 画面の式を vm で読む道具（scratchpad/score-strfn-built/gen.mjs）で 230 件（端の値: 片割れのサロゲート・空・null・数と字・STR_MAX の境〈textjoin 100000/100001・replace の 4 つ目〉・番目の 0・負・小数・-0.5・'1e400'・'Infinity'・'12,3'・'  2'・'0x1A'・sqrt(-1)・1/0・1e21・読めない字・引数の数の端、like の重い型〈60000 字×'*x'×500＋'y'・5000 字×'*a'×9＋'b'〉・全角と半角の英字・K U+212A・ſ・İ・ß・Σ、濁点の合成と合わない濁点、制御字・U+0085・U+200B・U+2028・U+180E・U+00AD・U+200E・U+FEFF）の画面の答えを出し、一時の desktop/tests/zz_probe.rs で窓の式に通して突き合わせた（割れ 0。わざと 1 件の答えを変えると 1 件だけ割れと出ることも確かめた。zz_probe.rs は消した）",
+  "evaluator": "採点係のエージェント（案も作った物も作っていない者）。上の試験 3 本と、画面と窓の突き合わせの探り 230 件を流し、first_fixes の 16 件を JS と Rust の両方で 1 件ずつ読み合わせて採点した（リポジトリはこの節を書き足した以外は変えていない）",
+  "result": {
+   "score": {
+    "order": 8,
+    "chunk": 9,
+    "hierarchy": 8,
+    "visual": 7,
+    "steps": 9,
+    "effortless": 8,
+    "intuitive": 8,
+    "form": 8,
+    "place": 8,
+    "layout": 7,
+    "tone": 7
+   },
+   "minus": [
+    {
+     "kind": "hidden_state",
+     "where": "list-formula.js:142・formula.rs:1409（書いている最中の REPLACE_EXCEL の確かめ）が 4 つ目が数に読めない字のときだけで、first_fixes 2 の『2・3 つ目が数の字のとき』が入っていない。Excel の REPLACE の形のうち置く字が数の字・数のものが黙って通る: replace([A],2,3,'-1') → JS 'K36-101-R1'／Rust 'K36-101-R1'、replace([A],2,3,4) → 'K26-101-R1'／同じ、replace([A],1,1,'0') → 'K26-101-R1'／同じ（A='K26-101-R1'。どれも割れではないが、Excel の形の誤りが黙って違う答えになる。4 つ引数で 2・3 つ目が数の字〈k==='num'〉のときも REPLACE_EXCEL にするのが正しいはず）"
+    }
+   ],
+   "seen": "first_fixes 16 件: 1 textjoin は Excel の形（区切り, 空を飛ばす, 値…）・空は null と '' だけ・作る前に長さで断る（100000 は通り 100001 は空）＝入った。2 は半分（4 つ目が数に読めない字はエラー〈'' '２' 'Infinity' '1e400' もエラー〉だが、2・3 つ目が数の字の形は黙って通る→減点）。3 番目の読み方は nthAt／nth_at の 1 つの部品で split・textbefore・textafter・replace が共用、±∞・NaN・'1e400' は usize へ変える前に範囲の外か 1＝入った（割れ 0）。4 凍った表の split の 2 件は直り cargo の formula_cases も通るが、更新履歴（app/changelog.json は 3.161.0 のまま）の『split の負の番目は後ろから（前は 1 番目）』はまだ無い（コミットで版を上げるときに書くこと）。5 見つからない・足りないは空、区切りが空は前は ''・後は全部、重ならない数え方（'aaaa','aa'）＝入った。6 like は RegExp なしの照合で、60000 字×'*x'×500 の型でも JS・Rust とも 50ms 未満＝入った。7 大小は半角と全角の英字だけ（K U+212A・ſ・İ・ß・Σ は合わせない。JS と Rust で同じ）＝入った。ただしヘルプに『= と contains は区別する』の対比は無い。8 katakana・hiragana の範囲・ヵヶ・ヷ〜ヺ・ゝゞ・半角カナの合成＝入った。9 zenkaku は表で、~→～＝入った（ヘルプに '\\\\'→'＼' は無い）。10 clean の順（空白 25 字→1 つ・制御字と U+200B〜200D・2060 を消す・前後を取る）＝入った（U+00AD・U+200E/F は残る。決めの範囲どおり）。11 padright・既定は空白・SIGS に『省くと空白』＝入った。12 isdate は when を共用＝入った（ヘルプは『date で日付として読めるか』だけで読める形の一覧は無い）。13 isdigits＝入った（ヘルプに '0123' も 1 はあるが isnum('-1')=1 の対比は無い）。14 in は eqOf・2〜41＝入った。15 iskana を削り findlast を足した＝入った。16 13 の関数すべてが JS の ARITY/ARITY_RANGE と Rust の arity にあり（引数の数の誤りの字も同じ）、ヘルプは『区切る・つなぐ／変換する／整える／確かめる』の行にまとまり、式ビルダーの『文字をつなぐ』は区切りがあれば textjoin(…,1,…) で空の列を飛ばす（formula-builder-check の『空の列を飛ばす』の事例で A5052-H24）＝入った。画面と窓の割れは、試験の事例表（足した 296 件）と探り 230 件のどちらでも 0。良い所: 典型の仕事が正規表現なしの短い式で書け、番目の読み方・空の扱い・1/0 の返し方が関数をまたいでそろい、Excel と同じ名前は Excel と同じ形（textjoin・textbefore・textafter）。弱い所: SIGS の並びは役割ごとになっておらず（trim が textjoin の後ろに来るなど）入力の補いでは名前の順に頼る、ヘルプの補足（isdate の形・'\\\\'→'＼'・= との大小の違い）が一部足りない、replace の Excel の形の止めが半分。"
+  }
+ },
+ "built_fixed": {
+  "rule": "2026-11-06（作った後の採点は 1 回だけ。見つかった割れはすべて直し、変異つきの試験に足して終わる。採点し直さない）",
+  "fixes": [
+   "割れ 1（Excel の REPLACE の形のうち、置く字が数の字・数のものが黙って通る: replace([A],2,3,'-1')・replace([A],2,3,4)・replace([A],1,1,'0')）: 書いている最中の止めに『2・3 つ目がどちらも数の字』を足した（list-formula.js の parse・formula.rs の parse。数の字を探して置くときは '2' と字で書く）。エラーの字も『replace(x, 探す字, 置く字, 何番目) です。…（数の字を探すときは '2' と字で）』にそろえた。事例表 formula_cases.json に 6 式×2 行（止める 3 式・止めない 3 式〈'2','3' の字・1,'X'・-1,3〉）を足し、エラーの字が替わった 4 件を直した。変異: formula.rs の at_len を false にすると cargo test --test formula_cases が足した 4 件で落ちる（確かめた）",
+   "割れ 2（split の負の番目の更新履歴が無い）: 版 3.162.0 の更新履歴に『split の何番目を負にしたときは後ろから数える（前は 1 番目と同じ）』を書いた",
+   "読みやすさ（点は引かれていない）: SIGS（入力の補い）の字の関数を役割ごと（切り出す・区切る → つなぐ → 置く・変換 → 整える）に並べ替えた。isdate に読める形（2026/10/1・20261001 は 1、時刻だけ・和暦は 0）、zenkaku に \\ → ＼、like に『= と contains は区別する』、isnum と isdigits の違い（'-1'・'0123'）を書いた"
+  ],
+  "tests": [
+   "cargo test --locked --test formula_cases（6 passed。事例 4836 件）",
+   "python -m unittest tests.test_screen_parts（Ran 33・OK）",
+   "node program/tools/formula-builder-check.mjs（24/24）"
+  ]
+ }
+}

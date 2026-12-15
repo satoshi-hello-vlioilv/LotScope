@@ -324,6 +324,17 @@ fn blank(v: &Py) -> bool {
     }
 }
 
+/// 値 1 つが作業の時刻（日付と時刻）として読めるか（read_stamp と同じ読み方。時刻が別の列にある形は数えない。版 3.162.0: 組む所の
+/// 作業開始・終了の列の候補を、列の名前ではなく値で決める）。整数は年月日時分秒の 14 桁だけ（1899/12/30 からの日数の整数は時刻の無い日なので数えない）
+pub fn stamp_value(v: &Py) -> bool {
+    if let Py::Int(i) = *v {
+        if !(10_000_000_000_000..100_000_000_000_000).contains(&i) {
+            return false;
+        }
+    }
+    read_stamp(&[(*v, Py::None)]).0.is_some()
+}
+
 /// 列の組の値 → (日時, 日付だけの字, 読めなかった訳)
 fn read_stamp(vals: &[(Py, Py)]) -> (Option<NaiveDateTime>, String, &'static str) {
     let (mut day, mut why) = (String::new(), "blank");

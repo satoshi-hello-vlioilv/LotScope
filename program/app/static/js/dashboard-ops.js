@@ -370,6 +370,10 @@
   // ロットによらず同じ高さ（選び替えで図の高さが替わらない: 図を作り直さず印と引き出しの中身だけ替える。ui-eval-lotflow-ux の 50ms）
   const LG_DRAWER_MAX = 0.46, LG_DRAWER_HEAD = 33, LG_DRAWER_ROW = 19;
   const LG_BH_N = 9;   // ×n の字（11px）を棒の中に書ける棒の太さ（px）
+  // スクロールで全部（ops.fit = "all"）の段の高さの下限（棒 7px）と、探す図の高さの上限（px。500 ロットの経過時間の軸でも足りる）
+  const LG_TH_ALL = 10, LG_SCROLL_MAX = 200000;
+  const LG_CURVE = 14;
+  const LG_SB = 12;      // 図を縦に送る箱（lg-scroll）の送りの棒の幅（CSS の scrollbar-width: thin と scrollbar-gutter で取る幅）   // 滑らかな糸の制御点を横にずらす最小の幅（px）
   const LG_TH_FOLD = 26, LG_LP_MAX_FOLD = 80;   // まとめた帯のあるときの段の高さ・レーンの上下の間の上限
   // 段の高さ（LG_TH・LG_TH_FOLD）・レーンの間（LG_LP_MAX・LG_LP_MAX_FOLD）を使い切っても余るときの上限（下に大きな空きを残さない。作った後の採点 2026-12-lotmerge）。
   // [段の高さ, レーンの間]。まとめた形は棒を先に高くし（レーンに棒 1 本だけの間延びを減らす）、残りをレーンの間に回す
@@ -383,12 +387,18 @@
   const ALT2 = ["#1d5f8f", "#9a5a0f"];
   // 拡大した横の範囲（パネルの id → [始め, 終わり]。時刻の軸は時刻・経過時間の軸は経過のミリ秒。この画面のあいだだけ。版 3.154.0。レビューの指摘 7）
   // 組み（選び・期間・条件）を替えたら元の範囲に戻す（印 zsig が合うときだけ使う）
+  // 前から描く（この画面のあいだだけ。版 3.162.0）: パネルの決めが「スクロールで全部」でも、押したパネルは出す順の前から入るだけ描く。
+  // パネルの id → 押した時の決め（zsig）。決めを替えたら（zsig が違えば）元の決めに戻る
+  const lgFront = new Map();
   const lgZoom = new Map(), zsig = (p) => JSON.stringify([p.ops || {}, p.period || null, p.filters || null, p.source || ""]);
   /** 色・出すロット・横の尺度・レーン（工程）など、描く物の元 */
   function lgScene(p, d, W) {
     const eqs = d.equips || [], o = p.ops || {}, keys = d.keys && d.keys.length ? d.keys : ["ロット"];
     // 描くロットの上限（幅しだい）。選んだロットは上限の外でも描く（探したロット・ほかのパネルで押したロット）
-    const all = d.lots || [], cap = Math.max(8, Math.min(120, Math.floor(W / 14))), extra = all.slice(cap).filter((l) => isPicked(l.key));
+    // スクロールで全部（ops.fit = "all"）は上限なし（答えのロットを全部。窓の上限 MAX_LOTS まで）
+    const front = o.fit === "all" && lgFront.get(p.id) === zsig(p);
+    const scroll = o.fit === "all" && !front, all = d.lots || [], cap = scroll ? all.length : Math.max(8, Math.min(120, Math.floor(W / 14)));
+    const extra = all.slice(cap).filter((l) => isPicked(l.key));
     const lots = all.slice(0, Math.max(0, cap - extra.length)).concat(extra);
     const elapsed = o.axis === "elapsed", now = ms(d.now || "");
     const endOf = (s) => (s[1] ? ms(s[1]) : s[5] === "r" ? now : null);
@@ -443,7 +453,8 @@
     const lotColor = (l) => gColor.get(groupOf(l)) || WORK;
     // レーンをまとめるか: 押して替えた形（レーンごと → 全部）→ 組みの既定（ops.merge が "eq" ならまとめて始める）
     const st = lgExpOf(p), folds = (lane) => foldable && (st.lanes.get(lane) ?? st.all ?? o.merge === "eq");
-    return { p, d, W, o, eqs, keys, lots, elapsed, now, endOf, eqName, foldable, folds, order, lanes, laneOf, laneName, laneStat, stepColor, byCol, stepMode, byKey, head, groups, gColor,
+    return { p, d, W, o, eqs, keys, lots, elapsed, now, endOf, scroll, front, curve: o.thread === "curve",
+      eqName, foldable, folds, order, lanes, laneOf, laneName, laneStat, stepColor, byCol, stepMode, byKey, head, groups, gColor,
       x0, x1, full, zoomed: !!z, heads, OV, AX, TY: 26 + OV, FOOT: 30, LW, RW, TW, XR, X, lotColor, multi, members,
       laneSub: (lane) => (multi.has(lane) ? [`設備: ${members(lane).map(eqName).join("・")}`] : []),
       // 工程のレーン（設備が 2 つ以上）は、中を設備ごとの帯に分ける（組の鍵は「レーン:設備」。採点 2026-12-lotux の K。棒が細くても、どの帯かで設備が分かる）
@@ -573,6 +584,7 @@
   /** 段に入り切らないときは、重ねて描かず、出す順の前から入る数のロットだけ描く（何本を描いたかは下に書く）。選んだロットは入らなくても
       後ろの分と替えて描く（ほかのパネルで押したロットも浮かせる）。1 本も入らないときだけ、段の数を抑えて重ねる（lgLayout の dense） */
   function lgFit(S, avail) {
+    if (S.scroll) return lgScroll(S, avail);
     const L = lgLayout(S, S.lots, avail);
     if (!L.dense) return L;
     const picks = S.lots.filter((l) => isPicked(l.key)).length;
@@ -580,6 +592,18 @@
     let lo = 0, hi = S.lots.length - 1;
     while (lo < hi) { const m = Math.ceil((lo + hi) / 2); if (lgLayout(S, take(m), avail).dense) hi = m - 1; else lo = m; }
     return lo ? lgLayout(S, take(lo), avail) : L;
+  }
+
+  /** スクロールで全部（ops.fit = "all"。版 3.162.0。利用者の要望 2026-12-15）: 重ねず・削らず、全部のロットを描く。パネルに入れば
+      パネルの高さで（前の形と同じ）、入らない（段が詰まる・段が LG_TH_ALL より低い）ときは、段が LG_TH_ALL になる最も低い図の高さで描き、
+      レーンの所をパネルの中で縦に送る（目盛りの帯は上に残す: lgScrollBox の lg-stick）。図の高さは段の高さに沿って増えるので、2 分で探す */
+  function lgScroll(S, avail) {
+    const ok = (L) => !L.dense && L.th >= LG_TH_ALL, L = lgLayout(S, S.lots, avail);
+    if (ok(L)) return L;
+    let lo = avail, hi = Math.max(avail * 2, 400);
+    while (!ok(lgLayout(S, S.lots, hi)) && hi < LG_SCROLL_MAX) { lo = hi; hi *= 2; }
+    while (hi - lo > 4) { const m = (lo + hi) / 2; if (ok(lgLayout(S, S.lots, m))) hi = m; else lo = m; }
+    return lgLayout(S, S.lots, Math.ceil(hi));
   }
 
   /** レーンの名前。同時の作業のある（広げると段が 2 つ以上になる）レーンは、押せる「▸ 名前 同時 n」（▸ まとめている・▾ 広げている。n ＝ 同時に動いていた
@@ -610,26 +634,33 @@
   function lgLanes(S, L) {
     const g = [];
     S.lanes.forEach((i, n) => {
-      const [ly, lh] = L.laneY.get(i), e = S.laneStat(i), nm = S.laneName(i), cy = ly + lh / 2;
+      const [ly, lh] = L.laneY.get(i), e = S.laneStat(i), nm = S.laneName(i), cy = lgMid(S, ly, lh);
       g.push(`<rect class="lg-lane${n % 2 ? " is-alt" : ""}" x="0" y="${ly}" width="${S.W}" height="${lh}"/>`
+        // スクロールで全部: レーンの頭（印・工程名・右の平均）を 1 つの組にし、送った所に合わせてレーンの中を下へ付いて来させる（lgScrollTrack）
+        + (S.scroll ? `<g class="lg-lhead" data-ly="${ly}" data-lh="${lh}" data-cy="${cy}">` : "")
         + `<rect class="lg-mark" x="6" y="${cy - 6}" width="5" height="12" rx="1.5"${S.stepMode ? ` style="fill:${S.stepColor.get(i)}"` : ""}/>`
         + lgName(S, L, i, n, nm, cy));
-      // 工程のレーンの中の設備ごとの帯: 左の欄の右寄せに設備名（帯の真ん中）と帯の高さの細い縦の線（工程名と設備名を 1 つの名前に読ませない）、帯の間に点線
-      (L.bands.get(i) || []).forEach(([e, by, bh], k) => {
-        if (k) g.push(`<line class="lg-bandl" x1="${S.LW - 4}" x2="${S.XR}" y1="${by}" y2="${by}"/>`);
-        g.push(`<line class="lg-bandk" x1="${S.LW - 3}" x2="${S.LW - 3}" y1="${by + 1.5}" y2="${by + bh - 1.5}"/>`);
-        g.push(`<text class="lg-bandn" x="${S.LW - 7}" y="${by + bh / 2 + 4}" text-anchor="end">${esc(S.eqName(e))}</text>`);
-      });
       if (S.RW) {
         g.push(`<text class="lg-avg" x="${S.XR + 12}" y="${cy + 4}" data-lg-tip="avg" data-lg-n="${n}">${ltText(e.avg)}`
           + `<tspan class="lg-avgw" dx="8">${n ? `待ち ${ltText(e.wait)}` : ""}</tspan></text>`
           + `<text class="lg-avg lg-pd" x="${S.XR + S.RW - 8}" y="${cy + 4}" text-anchor="end" data-lg-tip="avg" data-lg-n="${n}">${pdText(e.perDay)}</text>`);
       }
+      if (S.scroll) g.push("</g>");
+      // 工程のレーンの中の設備ごとの帯: 左の欄の右寄せに設備名（帯の真ん中）と帯の高さの細い縦の線（工程名と設備名を 1 つの名前に読ませない）、帯の間に点線。
+      // 帯は付いて来るレーンの頭の組の外（帯の名前は帯の所に留まる）
+      (L.bands.get(i) || []).forEach(([e, by, bh], k) => {
+        if (k) g.push(`<line class="lg-bandl" x1="${S.LW - 4}" x2="${S.XR}" y1="${by}" y2="${by}"/>`);
+        g.push(`<line class="lg-bandk" x1="${S.LW - 3}" x2="${S.LW - 3}" y1="${by + 1.5}" y2="${by + bh - 1.5}"/>`);
+        g.push(`<text class="lg-bandn" x="${S.LW - 7}" y="${lgMid(S, by, bh) + 4}" text-anchor="end">${esc(S.eqName(e))}</text>`);
+      });
     });
-    if (S.RW) g.push(`<text class="og-head" x="${S.XR + 12}" y="${S.TY}" data-lg-tip="avghead">平均の作業<tspan class="og-headsub" dx="6">待ち</tspan></text>`
-      + `<text class="og-head" x="${S.XR + S.RW - 8}" y="${S.TY}" text-anchor="end" data-lg-tip="pdhead">日量<tspan class="og-headsub" dx="3">回/日</tspan></text>`);
-    return g;
+    return g.concat(lgRightHead(S));
   }
+  /** レーン・帯の名前の高さ。スクロールで全部を出すときの背の高いレーンは、上の端に寄せる（真ん中だと最初の画面に名前が出ない） */
+  const lgMid = (S, y, h) => y + (S.scroll ? Math.min(h / 2, 16) : h / 2);
+  /** 右の欄の見出し（平均の作業・待ち・日量） */
+  const lgRightHead = (S) => (!S.RW ? [] : [`<text class="og-head" x="${S.XR + 12}" y="${S.TY}" data-lg-tip="avghead">平均の作業<tspan class="og-headsub" dx="6">待ち</tspan></text>`
+    + `<text class="og-head" x="${S.XR + S.RW - 8}" y="${S.TY}" text-anchor="end" data-lg-tip="pdhead">日量<tspan class="og-headsub" dx="3">回/日</tspan></text>`]);
 
   /** 目盛り（図の右端 XR を越えない）・日の線・いまの線 */
   function lgAxis(S, L) {
@@ -802,6 +833,15 @@
     return f && (l || !g) ? f(S, L, l, mark) : null;
   }
 
+  /** 待ちの糸の形: 直線（既定）か、滑らか（ops.thread = "curve"。版 3.162.0。利用者の要望 2026-12-15）。滑らかは前の棒の終わりから水平に出て、
+      次の棒の始めへ水平に入る対称な 3 次の曲線（制御点を横に dx ずらす）。対称なので曲線の真ん中（t ＝ 0.5）は直線の真ん中と同じ点で、長い待ちの ▲ は
+      曲線の上に乗る。横の間が狭い（縦に落ちる）糸も S の字に曲がるよう、dx は横の間の半分と LG_CURVE の大きい方 */
+  function lgThread(S, x0, y0, x1, y1) {
+    if (!S.curve || Math.abs(y1 - y0) < 0.5) return `M${x0} ${y0}L${x1} ${y1}`;
+    const dx = Math.max((x1 - x0) / 2, LG_CURVE);
+    return `M${x0} ${y0}C${x0 + dx} ${y0} ${x1 - dx} ${y1} ${x1} ${y1}`;
+  }
+
   /** 1 本のロット（糸 → 棒 → まとめた数 → 字）。ロットは押せる物（role=button。名前はキーの組と LT。Tab で入るのは 1 本だけ: rove） */
   function lgLot(S, L, li, picked) {
     const l = L.lots[li], c = S.lotColor(l), { endOf } = S;
@@ -813,7 +853,7 @@
       if (prev >= 0 && endOf(l.steps[prev]) != null) {
         const [, pb, py] = pos[prev], [a, , cy] = pos[k], ax = Math.max(pb, a);
         if (!(pb <= S.LW && ax <= S.LW) && !(pb >= S.XR && ax >= S.XR)) {
-          out.push(`<path class="lg-str" d="M${pb} ${py}L${ax} ${cy}" stroke="${S.stepMode ? CATS[5] : c}" data-lg-tip="str" data-lg-p="${prev}" data-lg-k="${k}"/>`);
+          out.push(`<path class="lg-str" d="${lgThread(S, pb, py, ax, cy)}" stroke="${S.stepMode ? CATS[5] : c}" data-lg-tip="str" data-lg-p="${prev}" data-lg-k="${k}"/>`);
           // 工程の平均より長い待ち: 糸の真ん中に小さな ▲（選んだ 1 本だけ見せる〈CSS〉。字は出さず、触れると説明。工程表の ▲ と同じ印。採点 2026-12-lotdetail の U）
           if (longWait((waits ??= waitsOf(l)).get(k), (S.eqs[s[2]] || {}).wait)) {
             const mx = (pb + ax) / 2, my = (py + cy) / 2;
@@ -907,6 +947,34 @@
     return out;
   }
 
+  /** スクロールで全部の送る箱（採点 2026-12-lotopts の J。版 3.162.0）: 送った所に合わせ、レーンの頭（印・工程名・右の平均）をそのレーンの中で
+      見える上の端へ付いて来させ（レーンの下の端の手前で止まる。背の高いレーンを送っても、いまどの工程かが消えない）、いちばん下まで送ったら
+      「▼ 送ると続きのレーン」を消す（is-end） */
+  function lgScrollTrack(box, S) {
+    const sc = box.querySelector(".lg-scroll"), sbox = box.querySelector(".lg-sbox");
+    if (!sc || !sbox) return;
+    const heads = [...sc.querySelectorAll(".lg-lhead")].map((g) => [g, +g.dataset.ly, +g.dataset.lh, +g.dataset.cy]);
+    const on = () => {
+      const top = sc.scrollTop + S.AX;
+      heads.forEach(([g, ly, lh, cy]) => {
+        const dy = Math.max(cy, Math.min(top + 16, ly + lh - 10)) - cy;
+        if (+g.dataset.dy !== dy) { g.dataset.dy = dy; g.setAttribute("transform", `translate(0 ${dy})`); }
+      });
+      sbox.classList.toggle("is-end", sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 2);
+    };
+    sc.addEventListener("scroll", on, { passive: true });
+    on();
+  }
+  /** スクロールで全部の知らせ（下の段）: 送る箱で全部を描いているときは「全 n ロットを描いています［前から描く］」、この画面で前から描くに
+      替えたときは「↕ 全部描く」（パネルの決めに戻す）。どちらもこの画面のあいだだけ（パネルの決めは組む所の「多いとき」） */
+  function lgFitNote(S, L) {
+    if (L.sbox) {
+      const all = S.d.count || S.d.lots.length, n = L.lots.length;
+      return `<span class="lg-allon" title="パネルの決め「多いとき: スクロールで全部」。図を縦に送ると続きのレーン">${n >= all ? `全 ${n}` : n} ロットを描いています`
+        + '<button type="button" data-lg-fit="front" title="出す順の前から、パネルに入るだけ描く（この画面のあいだだけ）">前から描く</button></span>';
+    }
+    return S.front ? '<button type="button" class="lg-allbtn" data-lg-fit="all" title="全部のロットを描いて縦に送る（パネルの決めに戻す）">↕ 全部描く</button>' : "";
+  }
   /** 描いたロットの数（全部を描けないとき。出す順の前から描いた数／答えのロットの数） */
   function lgShown(S, L) {
     const all = S.d.count || S.d.lots.length, n = L.lots.length, order = LG_ORDER[S.o.order || ""] || "出す順";
@@ -990,11 +1058,13 @@
       + `${many ? '<span title="設備名の後ろ: 同じ設備で同じ時刻に動いていた作業の最大の数（設備名を押すと広げる・まとめる）"><b class="lg-k-n">同時 n</b>同じ時刻の作業</span>' : ""}`
       + `${anyHid ? '<span title="まとめた帯で、後の作業の下に全部が隠れた作業（押すと広げる）"><i class="lg-k-cov"></i>隠れた作業</span>' : ""}`
       + `${anyEnd ? '<span title="まとめた帯で、後の作業の下に隠れた作業の本当の終わり（棒の下の短い刻み）"><i class="lg-k-end"></i>隠れた終わり</span>' : ""}`
-      + '<span><i class="lg-k-str"></i>待ち（次の工程まで）</span>'
+      // 待ちの糸の印は、図の糸と同じ形（滑らかな糸なら曲線）
+      + (S.curve ? '<span><svg class="lg-k-cur" width="12" height="9" aria-hidden="true"><path d="M0 7.5C6 7.5 6 1.5 12 1.5"/></svg>待ち（次の工程まで）</span>'
+        : '<span><i class="lg-k-str"></i>待ち（次の工程まで）</span>')
       + `${anyRun ? '<span title="作業終了がまだ無い工程（いままで）"><i class="og-k-run"></i>作業中</span>' : ""}`
       + `${anyOpen ? '<span title="作業終了の記録が無い工程（区間が分からないので、作業開始に印だけ）"><i class="lg-k-open"></i>終了の記録なし</span>' : ""}`
       + `${L.dense ? '<span class="lg-dense" title="段が入り切らないので、同じ段に重ねています（パネルを高くすると分かれます）">重ねて表示</span>' : ""}</span>`
-      + `${lgShown(S, L)}</div>`;
+      + `${lgShown(S, L)}${lgFitNote(S, L)}</div>`;
   }
 
   /** 選びを、どのロットの流れのパネル（経過時間の軸・工程表など）にも映す。図は作り直さず印（class）を替える（版 3.154.0。レビューの指摘 8:
@@ -1018,24 +1088,32 @@
     if (!(d.lots || []).length) { box.innerHTML = `<p class="dp-empty">当たるロットがありません（期間・条件・キーの列を確かめてください）</p>`; return ""; }
     if ((p.ops || {}).view === "steps") return lotSteps(box, p, d, W);
     // 選んだロットの工程表の引き出し（図の下。工程表のパネルが同じボードにあるときは出さない〈同じ表を 2 つ並べない〉）
-    const pickL = lgDrawerLot(d), S = lgScene(p, d, W), base = (fit || H) - S.AX - S.FOOT, L0 = lgFit(S, base);
-    const [drawerH, L] = pickL ? lgRoom(S, L0, base, lgDrawerH(d, H)) : [0, L0];
+    const pickL = lgDrawerLot(d), drawerMax = pickL ? lgDrawerH(d, H) : 0;
+    let S = lgScene(p, d, W);
+    const base = (fit || H) - S.AX - S.FOOT, place = () => { const L0 = lgFit(S, base); return pickL ? lgRoom(S, L0, base, drawerMax) : [0, L0]; };
+    let [drawerH, L] = place();
+    // スクロールで全部の図が送る箱に入るときは、送りの棒の幅（LG_SB）だけ細く描き直す（横にはみ出さない）
+    if (lgScrolls(S, L, base - drawerH)) { S = lgScene(p, d, W - LG_SB); [drawerH, L] = place(); }
+    L.sbox = lgScrolls(S, L, base - drawerH);
     // ロット（選んだロットは後に描く＝上に重ねる）。ロットは描く範囲（拡大した範囲）で切る
     const seq = L.lots.map((l, li) => li).sort((i, j) => isPicked(L.lots[i].key) - isPicked(L.lots[j].key));
     L.nLab = [];   // 置いた ×n の字の箱（lgLot）
     const has = L.lots.some((l) => isPicked(l.key)), clip = `lgc-${String(p.id).replace(/[^\w-]/g, "_")}`;
-    const g = [...lgLanes(S, L), ...lgAxis(S, L), ...lgHeads(S, L), ...lgExpAll(S, L), `<g class="lg-lots" clip-path="url(#${clip})">`,
+    const head = [...lgAxis(S, L), ...lgHeads(S, L), ...lgExpAll(S, L)];
+    const g = [...lgLanes(S, L), ...head, `<g class="lg-lots" clip-path="url(#${clip})">`,
       ...seq.map((li) => lgLot(S, L, li, isPicked(L.lots[li].key))), "</g>", ...lgHidMarks(S, L)];
     const cls = `${has ? " has-pick" : ""}${lotPick.keys.length === 1 ? " is-one" : ""}${L.dense ? " is-dense" : ""}`;
-    box.innerHTML = `<div class="og-wrap lg-wrap"><svg class="og-svg lg-svg${cls}" viewBox="0 0 ${W} ${L.bottom + 2}"`
-      + ` width="${W}" height="${L.bottom + 2}" role="group" aria-label="ロットの流れ（縦は工程・横は時刻。ロットごとに工程の作業の棒を待ちの糸でつないだ図。↑↓ で前後のロット）">`
-      + `<defs>${RUN_PAT}<clipPath id="${clip}"><rect x="${S.LW}" y="0" width="${S.TW}" height="${L.bottom + 2}"/></clipPath></defs>${g.join("")}</svg>`
+    const svg = `<svg class="og-svg lg-svg${cls}" viewBox="0 0 ${S.W} ${L.bottom + 2}"`
+      + ` width="${S.W}" height="${L.bottom + 2}" role="group" aria-label="ロットの流れ（縦は工程・横は時刻。ロットごとに工程の作業の棒を待ちの糸でつないだ図。↑↓ で前後のロット）">`
+      + `<defs>${RUN_PAT}<clipPath id="${clip}"><rect x="${S.LW}" y="0" width="${S.TW}" height="${L.bottom + 2}"/></clipPath></defs>${g.join("")}</svg>`;
+    box.innerHTML = `<div class="og-wrap lg-wrap">${lgScrollBox(S, L, svg, head, base - drawerH)}`
       + `${S.zoomed ? `<button type="button" class="lg-zoom" style="left:${S.LW + 2}px" data-lg-unzoom title="元の範囲に戻す（ダブルクリックでも）">拡大中 ${esc(zoomText(S))}<b>⟲ 元の範囲</b></button>` : ""}`
       + `${lgFoot(S, L)}${pickL ? lgDrawer(S, d, pickL, drawerH) : ""}</div>`;
     // 下の段がパネルの下へ出た・パネルの下が空いたら、その分だけ図の高さを替えて描き直す（1 回だけ）
     const over = lgOver(box);
     if (Math.abs(over) > 1 && !fit) return lgPaint(box, p, d, W, H, H - Math.ceil(over));
     box._lgS = S; box._lgL = L;
+    lgScrollTrack(box, S);
     lgRove(box);
     lgFootFit(box);
     lgMore(box);
@@ -1065,6 +1143,20 @@
       return Math.abs(lgOver(box) - over) <= 1;
     };
     return "";
+  }
+  /** スクロールで全部の図の箱: 図がパネルに入らない（L.bottom が見える高さ view ＋ 目盛りの帯を越える）ときだけ、レーンの所を縦に送る箱（lg-scroll）に入れ、
+      目盛りの帯（目盛り・鋳造の字・すべて広げる・右の欄の見出し）の写しを箱の上に置く（lg-stick。貼り付き〈sticky〉は撮り直しの瞬間に位置がずれ、
+      下の棒が上の端から覗いたので使わない。本の図は目盛りの帯の高さだけ上へずらし、帯は送る箱の外で切れる）。写しは本の図の後に置き、並びで上に出す
+      （box.querySelector(".lg-svg") はいつも本の図を指す）。写しの押せる物は Tab で入らない（本の図の物に入る） */
+  const lgScrolls = (S, L, view) => S.scroll && L.bottom + 2 > view + S.AX + 0.5;
+  function lgScrollBox(S, L, svg, head, view) {
+    if (!L.sbox) return svg;
+    const stick = `<div class="lg-stick" aria-hidden="true"><svg class="og-svg lg-svg lg-svgc" viewBox="0 0 ${S.W} ${S.AX}"`
+      + ` width="${S.W}" height="${S.AX}"><rect class="lg-stickbg" x="0" y="0" width="${S.W}" height="${S.AX}"/>`
+      + `${head.concat(lgRightHead(S)).join("").replace(/tabindex="0"/g, 'tabindex="-1"')}</svg></div>`;
+    // 送る箱の下の端に「▼ 送ると続きのレーン」（いちばん下まで送ると消える: lgScrollTrack の is-end）
+    const cue = '<div class="lg-cue" aria-hidden="true">▼ 送ると続きのレーン</div>';
+    return `<div class="lg-sbox"><div class="lg-scroll" style="height:${Math.max(LG_LANE * 2, view)}px;--lg-ax:-${S.AX}px">${svg}</div>${stick}${cue}</div>`;
   }
   /** 箱の中身が収まらない: 中身が箱の幅を越えるか、子が内の余白（縁の内側の余白）に食い込む（scrollWidth は内の余白を数えないので、
       札の × が枠に詰まっても見逃していた。版 3.154.1） */
@@ -1132,6 +1224,7 @@
       ロット（L0）が全部描け、棒の太さが ×n の字の入る太さ（LG_BH_N）を割らない。下げないと、低いパネル（1280 の高さ 5 のパネル）で押したとたんに
       描いていたロットが「ほか n ロット」へ消え、まとめた棒の ×n が消え、細い帯の外の ×n が隣の帯に被る（作った後の採点 2026-12-lotdetail） → [高さ, 図の置き方] */
   function lgRoom(S, L0, base, max) {
+    if (S.scroll) return [max, L0];        // スクロールで全部: 図は送るので、引き出しの分は見える高さを減らすだけ（ロットは削らない）
     const min = Math.min(max, LG_DRAWER_HEAD + LG_DRAWER_ROW * 3);
     if (L0.dense) return [max, lgFit(S, base - max)];
     for (let h = max; ; h = Math.max(min, h - LG_DRAWER_ROW)) {
@@ -1226,6 +1319,12 @@
       const t = hitOf(ev), d = box._lg, at = t.closest("[data-lg-at], [data-lg-batch]"), one = t.closest("[data-lg-one]"), g1 = t.closest("[data-lg-lot]");
       if (t.closest("[data-lg-shown]")) return lgRest(box, t.closest("[data-lg-shown]"));
       if (t.closest("[data-lg-hid]")) return lgHid(box, t.closest("[data-lg-hid]"));
+      const fit = t.closest("[data-lg-fit]");
+      if (fit) {   // 前から描く／全部描く（この画面のあいだだけ）
+        const P = box._lgS.p;
+        if (fit.dataset.lgFit === "front") lgFront.set(P.id, zsig(P)); else lgFront.delete(P.id);
+        return box.querySelector(".lg-wrap").dispatchEvent(new CustomEvent("dash:repaint", { bubbles: true }));
+      }
       if (t.closest("[data-lg-unzoom]")) { lgZoom.delete(box._lgS.p.id); return box.querySelector(".lg-wrap").dispatchEvent(new CustomEvent("dash:repaint", { bubbles: true })); }
       if (t.closest("[data-lg-unpick]")) return setPick([]);
       if (t.closest("[data-lg-more]")) { const tab = box.querySelector(".lg-det .lg-tab"); return tab && tab.scrollTo({ top: tab.scrollHeight }); }
@@ -1291,7 +1390,9 @@
       const S = box._lgS, svg = box.querySelector(".lg-svg");
       if (!S || !svg) return null;
       // 座標で見る（なぞる間は指を箱が捕まえるので、押した物〈target〉では図の中か分からない）
-      const r = svg.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top, inPlot = x >= S.LW && x <= S.XR && y >= 0 && y <= r.height;
+      // 留めた目盛りの帯の写し（スクロールで全部）の上は、写しの上の端から測る（本の図の目盛りの帯は送って見えないことがある）
+      const c = ev.target.closest && ev.target.closest(".lg-svgc"), r = svg.getBoundingClientRect(), x = ev.clientX - r.left;
+      const y = ev.clientY - (c ? c.getBoundingClientRect().top : r.top), inPlot = x >= S.LW && x <= S.XR && y >= 0 && y <= r.height;
       return { x, y, onAxis: inPlot && y < S.AX, inPlot, r };
     };
     box.addEventListener("pointerdown", (ev) => {

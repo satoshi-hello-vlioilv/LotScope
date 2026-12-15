@@ -164,6 +164,13 @@ async function pickMidLot(p) {
 const LOT_LAYOUT = { rows: 8, panels: [
   { id: "lot", x: 0, y: 0, w: 12, h: 5, title: "", visual: "lotgantt", source: "work", period: { column: "@workday", kind: "days", n: 3 }, ops: { keys: ["鋳造番号", "ロット番号"] }, body: { rows: [], cols: [], measures: [{ agg: "lots" }] } },
   { id: "steps", x: 0, y: 5, w: 12, h: 3, title: "", visual: "lotgantt", source: "work", period: { column: "@workday", kind: "days", n: 3 }, ops: { keys: ["鋳造番号", "ロット番号"], view: "steps" }, body: { rows: [], cols: [], measures: [{ agg: "lots" }] } }] };
+// 入り切らないロットの流れ（版 3.162.0）: 直近 7 日の時刻の軸（糸は滑らか）と、経過時間の軸（LT の長い順・スクロールで全部）の低いパネル 2 枚
+// 上のパネルには、このパネルだけの計算列（日時の字・年月日時分秒の数・日付だけ）を置く（組む所の作業開始・終了の候補を撮る）
+const LOT_MANY_CALC = { formulas: { "炉入れ時刻": "concat(date([BOX実績_作業開始_日付]), ' ', [開始])", "炉入れ番号時刻": "[BOX実績_作業開始_年月日時分秒] * 1",
+  "炉出し日": "date([BOX実績_作業終了_日付])" }, names: {}, own: ["炉入れ時刻", "炉入れ番号時刻", "炉出し日"] };
+const LOT_MANY_LAYOUT = { rows: 8, panels: [
+  { ...LOT_LAYOUT.panels[0], h: 4, period: { column: "@workday", kind: "days", n: 7 }, calc: LOT_MANY_CALC, ops: { keys: ["鋳造番号", "ロット番号"], thread: "curve" } },
+  { ...LOT_LAYOUT.panels[0], id: "lotel", y: 4, h: 4, period: { column: "@workday", kind: "days", n: 7 }, ops: { keys: ["鋳造番号", "ロット番号"], axis: "elapsed", order: "lead", fit: "all" } }] };
 // 積み上げ横棒（版 3.48.0）: 設備ごとの直の内訳（直近 7 日）と、作業区分ごとの直の割合（100%）。設備は手で並べた順（CR2・CR1 を先に）
 const HSTACK_LAYOUT = { rows: 8, panels: [
   { id: "hs", x: 0, y: 0, w: 7, h: 8, title: "", visual: "hstack", source: "work", period: { column: "@workday", kind: "days", n: 7 }, eorder: ["CR2", "CR1"],
@@ -1177,6 +1184,31 @@ export const STATES = [
   ["dash-lotflow-fold-batch", async (p) => { await clickIn(p, '#dashGrid .db-p[data-id="lot"] .lg-bead.is-fold[data-lg-at]'); }, "[data-next], [data-db-editmode]"],
   ["dash-lotflow-expand", async (p) => { await p.keyboard.press("Escape"); await sleep(200); await clickIn(p, '#dashGrid .db-p[data-id="lot"] .lg-exp[aria-expanded="false"]'); }, "[data-next], [data-db-editmode]"],
   ["dash-lotflow-expall", async (p) => { await clickIn(p, '#dashGrid .db-p[data-id="lot"] [data-lg-expall]'); }, "[data-next], [data-db-editmode]"],
+  // 版 3.162.0（利用者の要望 2026-12-15）: 入り切らないロットの流れ。直近 7 日の時刻の軸（上）と経過時間の軸（下）を低いパネル 2 枚に（どちらもロットが
+  // パネルに入り切らない）。…-many-scroll は図を送る箱（スクロールで全部）を 240px 送った所（目盛りの帯が上に残るか。箱の無い形はそのまま撮る）・
+  // …-many-edit は上のパネルを組む所で開いた所（作業開始・終了の候補・入り切らないとき・糸の形）・…-many-cols は作業開始の候補を一覧に開いた所。
+  // --from dash-lotflow-many で、この 4 つだけを撮れる
+  ["dash-lotflow-many", async (p) => {
+    await leaveDashEdit(p); await p.keyboard.press("Escape"); await sleep(200);
+    if (!(await p.$("#dashScreen:not(.hidden) #dashGrid"))) { await closeAll(p); await p.click("#tabDash"); await waitDash(p); }   // この状態だけで撮れる（--from）
+    await p.evaluate((l) => Dashboard._setLayout(l), LOT_MANY_LAYOUT); await sleep(500); await waitDash(p); await sleep(600);
+    await p.mouse.move(4, 4); await sleep(200);
+  }, "[data-next], [data-db-editmode]"],
+  ["dash-lotflow-many-scroll", async (p) => {
+    await p.evaluate(() => document.querySelectorAll("#dashGrid .lg-scroll").forEach((x) => { x.scrollTop = 240; })); await sleep(400);
+  }, "[data-next], [data-db-editmode]"],
+  ["dash-lotflow-many-edit", async (p) => {
+    await dashEdit(p);
+    await p.click('#dashGrid .db-p[data-id="lot"] [data-db-edit]'); await p.waitForSelector("#deFields .pv-f"); await waitDash(p); await sleep(600);
+    // 組む所の「数え方」の作業開始の行が見える所まで送る（行が無い形は送らない）
+    await p.evaluate(() => { const m = document.querySelector("#dbEditor .de-main"), f = document.querySelector("#dbEditor [data-de-ostart]");
+      if (m && f) m.scrollTop = Math.max(0, f.getBoundingClientRect().top - m.getBoundingClientRect().top + m.scrollTop - 220); }); await sleep(400);
+  }, "[data-next], [data-de-apply]"],
+  // 作業開始の列の候補を開いた所（選ぶ欄を一覧の形〈size〉にして、並ぶ候補を撮る。窓の選ぶ欄の一覧は画面の画像に写らないため）
+  ["dash-lotflow-many-cols", async (p) => {
+    await p.evaluate(() => { const x = document.querySelector("#dbEditor [data-de-ostart]");
+      if (x) { x.size = Math.min(14, x.options.length + x.querySelectorAll("optgroup").length); x.style.height = "auto"; } }); await sleep(300);
+  }, "[data-next], [data-de-apply]"],
   // 版 3.46.0: 組み合わせのグラフと、組む所の書式の「系列」（系列ごとの形・目盛り）
   ["dash-combo", async (p) => {
     await p.evaluate((l) => Dashboard._setLayout(l), COMBO_LAYOUT); await sleep(500); await waitDash(p);

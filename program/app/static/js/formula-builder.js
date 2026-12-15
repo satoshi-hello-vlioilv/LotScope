@@ -60,9 +60,10 @@
     if (s.kind === "join") {
       const ts = (s.terms || []).filter(Boolean);
       if (!ts.length) return "";
-      const sep = String(s.sep ?? "");
-      const parts = sep ? ts.flatMap((t, i) => (i ? [term({ val: sep }), term(t)] : [term(t)])) : ts.map(term);
-      return parts.length === 1 ? `text(${parts[0]})` : `concat(${parts.join(", ")})`;
+      const sep = String(s.sep ?? ""), parts = ts.map(term);
+      if (parts.length === 1) return `text(${parts[0]})`;
+      // 区切りがあるときは textjoin（空の値を飛ばす: 空の列の所で区切りが 2 つ並ばない。版 3.162.0）
+      return sep ? `textjoin(${term({ val: sep })}, 1, ${parts.join(", ")})` : `concat(${parts.join(", ")})`;
     }
     if (s.kind === "cut") {
       const x = term(s.from), n = Math.max(0, +s.count || 0);

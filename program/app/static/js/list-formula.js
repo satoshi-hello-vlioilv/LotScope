@@ -138,6 +138,9 @@
     const rng=ARITY_RANGE[x.v];
     if(rng&&(args.length<rng[0]||args.length>rng[1]))
      throw Error(`${x.v} は引数が${rng[0]}〜${rng[1]}個です（${args.length}個でした）`);
+    /* Excel の REPLACE（位置で置く）の形 replace([x], 2, 3, 'ab') を、黙って違う答えにしない（版 3.162.0）: 4 つ目が数に読めない字か、
+       2・3 つ目がどちらも数（位置と字数の形。数の字を探して置くときは '2' と字で書く） */
+    if(x.v==='replace'&&args.length===4&&((args[3].k==='str'&&numOf(args[3].v)===null)||(args[1].k==='num'&&args[2].k==='num')))throw Error(REPLACE_EXCEL);
     /* 正規表現を字で書いたときは**書いている最中に**確かめる（壊れた書き方を
        実データの行が全部空になってから知らせない）。 */
     if(REGEX_FUNCS.has(x.v)&&args[1]&&args[1].k==='str'){
@@ -354,6 +357,42 @@
  }
  /* 位置は**1から数える**（Excelの MID／FIND と同じ・現場の数え方）。 */
  const posOf=v=>{const n=numOf(v);return n===null?1:Math.max(1,Math.floor(n))};
+ /* 何番目（split・textbefore・textafter・replace の 4 つ目。版 3.162.0。窓の nth_at と同じ）: 正は切り捨て・0 と読めない値は 1・負は後ろから（-1 が最後）。
+    c 個のときの添え字（範囲の外は -1。±Infinity も範囲の外） */
+ const nthAt=(v,c)=>{const x=numOf(v);let n=x===null||Number.isNaN(x)?1:Math.trunc(x);if(n===0)n=1;const i=n>0?n-1:c+n;
+  return Number.isFinite(i)&&i>=0&&i<c?i:-1};
+ /* textbefore・textafter（区切り, 何番目）: 何番目の区切りの前・後。見つからない・区切りが足りないときは空。区切りが空は、前は空・後は全部 */
+ const textSide=(a,after)=>{const t=textOf(a[0]),sep=textOf(a[1]);if(!sep)return after?t:'';
+  const p=t.split(sep),i=nthAt(a.length>2?a[2]:null,p.length-1);return i<0?'':after?p.slice(i+1).join(sep):p.slice(0,i+1).join(sep)};
+ /* JavaScript の空白（trim・\s と同じ 25 字。窓の JS_WS と同じ）。clean が使う（正規表現の \s は U+200B を含まないので頼らない） */
+ const JS_WS=new Set([0x9,0xa,0xb,0xc,0xd,0x20,0xa0,0x1680,0x2000,0x2001,0x2002,0x2003,0x2004,0x2005,0x2006,0x2007,0x2008,0x2009,0x200a,
+  0x2028,0x2029,0x202f,0x205f,0x3000,0xfeff]);
+ /* 半角カナ（U+FF61〜FF9F）の全角（窓の HANKANA と同じ並び）・濁点を付けた全角カナ（付けられなければ 0） */
+ const HANKANA='。「」、・ヲァィゥェォャュョッーアイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン゛゜';
+ const voiced=k=>((k>=0x30ab&&k<=0x30c1&&(k-0x30ab)%2===0)||(k>=0x30c4&&k<=0x30c8&&(k-0x30c4)%2===0)||(k>=0x30cf&&k<=0x30db&&(k-0x30cf)%3===0)?k+1
+  :k===0x30a6?0x30f4:k===0x30ef?0x30f7:k===0x30f2?0x30fa:0);
+ /* 半角カナを全角カナへ（後ろの ﾞ ﾟ は前の字に合わせる: ｶﾞ→ガ・ﾊﾟ→パ・ｳﾞ→ヴ。合わない ﾞ ﾟ は ゛ ゜）。ほかの字はそのまま */
+ function kanaWide(t){let o='';for(let i=0;i<t.length;i++){const c=t.charCodeAt(i);if(c<0xff61||c>0xff9f){o+=t[i];continue}
+  let k=HANKANA.charCodeAt(c-0xff61);const nx=t.charCodeAt(i+1);
+  if(nx===0xff9e&&voiced(k)){k=voiced(k);i++}else if(nx===0xff9f&&k>=0x30cf&&k<=0x30db&&(k-0x30cf)%3===0){k+=2;i++}
+  o+=String.fromCharCode(k)}return o}
+ const mapUnits=(t,f)=>{let o='';for(let i=0;i<t.length;i++)o+=String.fromCharCode(f(t.charCodeAt(i)));return o};
+ /* like の型（画面の検索の wildParse と同じ読み方: * ＊ は何文字でも・? ？ は 1 字・~ の後ろの * ? ＊ ？ ~ はその字）。英字の大小は半角と全角の英字だけそろえる */
+ const LIKE_ANY=-1,LIKE_ONE=-2,likeWild=c=>c===0x2a||c===0xff0a||c===0x3f||c===0xff1f;
+ const likeFold=c=>(c>=0x41&&c<=0x5a)||(c>=0xff21&&c<=0xff3a)?c+0x20:c;
+ function likeParse(p){const o=[];for(let i=0;i<p.length;i++){const c=p.charCodeAt(i);
+  if(c===0x7e&&i+1<p.length&&(likeWild(p.charCodeAt(i+1))||p.charCodeAt(i+1)===0x7e)){o.push(likeFold(p.charCodeAt(++i)));continue}
+  o.push(c===0x2a||c===0xff0a?LIKE_ANY:c===0x3f||c===0xff1f?LIKE_ONE:likeFold(c))}return o}
+ /* 字 t の全体が型 p に合うか（正規表現を使わず、最後の * へ戻るだけの照合。O(長さ×型)。RegExp だと '*a*a*b' が長い字で何秒も止まった） */
+ function likeHit(t,p){let i=0,j=0,star=-1,mark=0;
+  while(i<t.length){const c=likeFold(t.charCodeAt(i));
+   if(j<p.length&&(p[j]===LIKE_ONE||p[j]===c)){i++;j++}
+   else if(j<p.length&&p[j]===LIKE_ANY){star=j++;mark=i}
+   else if(star>=0){j=star+1;i=++mark}
+   else return false}
+  while(j<p.length&&p[j]===LIKE_ANY)j++;return j===p.length}
+ /* replace の 4 つ目が数に読めない字のとき（Excel の REPLACE の形。窓の REPLACE_EXCEL と同じ字） */
+ const REPLACE_EXCEL="replace(x, 探す字, 置く字, 何番目) です。Excel の REPLACE（位置で置く）は concat(left(x,n), 置く字, mid(x,…)) で書きます（数の字を探すときは '2' と字で）";
  /* ---------- 版 3.46.0 で足した関数（利用者の要望「文字列カウント・ほかの便利な関数」）。
     サーバー（前の版の formula）と同じ決まり・同じ答え（前の版の試験 test_formula_parity が突き合わせる） ---------- */
  const nums=a=>a.map(numOf).filter(n=>n!==null);
@@ -407,7 +446,11 @@
   /* find(x, 探す字)。見つかった位置（1から）、無ければ0。 */
   find:a=>{const i=textOf(a[0]).indexOf(textOf(a[1]));return i<0?0:i+1},
   /* replace(x, 探す字, 置く字)。**全部**置き換える（1つ目だけにすると、2つ目が残って気づけない）。 */
-  replace:a=>{const t=textOf(a[0]),sub=textOf(a[1]),r=textOf(a[2]);const hits=sub===''?t.length+1:t.split(sub).length-1;
+  replace:a=>{const t=textOf(a[0]),sub=textOf(a[1]),r=textOf(a[2]);
+               /* 4 つ目（何番目だけ。版 3.162.0）: 負は後ろから。見つからない・探す字が空は、元のまま */
+               if(a.length>3){const p=sub?t.split(sub):[],i=p.length?nthAt(a[3],p.length-1):-1;if(i<0)return t;
+                if(t.length-sub.length+r.length>STR_MAX)throw tooLong();return p.slice(0,i+1).join(sub)+r+p.slice(i+1).join(sub)}
+               const hits=sub===''?t.length+1:t.split(sub).length-1;
                if(t.length+hits*(r.length-sub.length)>STR_MAX)throw tooLong();return t.split(sub).join(r)},
   /* extract(x, 正規表現[, 組])。合った部分（組を指定すればその組）。合わなければ空。 */
   extract:a=>{const m=reText(a[0]).match(reOf(textOf(a[1]),''));
@@ -418,8 +461,34 @@
   regreplace:a=>{const t=reText(a[0]),r=textOf(a[2]);if(r.length*(t.length+1)+t.length>STR_MAX)throw tooLong();
                  return t.replace(reOf(textOf(a[1]),'g'),r)},
   /* split(x, 区切り, 何番目)。1から数える。無ければ空。 */
+  /* split(x, 区切り, 何番目)。1から数える・負は後ろから（-1 が最後。版 3.162.0。前は 1 番目）。無ければ空。 */
   split:a=>{const sep=textOf(a[1]);const parts=sep?textOf(a[0]).split(sep):[textOf(a[0])];
-            const v=parts[posOf(a[2])-1];return v===undefined?'':v},
+            const i=nthAt(a[2],parts.length);return i<0?'':parts[i]},
+  /* 区切る・つなぐ・整える・確かめる（版 3.162.0。採点 2026-12-strfn の E ＋直し。窓の formula.rs と同じ答え） */
+  textbefore:a=>textSide(a,false),
+  textafter:a=>textSide(a,true),
+  /* textjoin(区切り, 空を飛ばす, 値…)（Excel と同じ形）: 空を飛ばすが真なら、空（null と ''）の値を飛ばす（空白だけの値は空でない） */
+  textjoin:a=>{const sep=textOf(a[0]),skip=truthy(a[1]),xs=a.slice(2).filter(v=>!(skip&&(v===null||v===undefined||v===''))).map(textOf);
+               if(xs.reduce((n,x)=>n+x.length,0)+sep.length*Math.max(0,xs.length-1)>STR_MAX)throw tooLong();return xs.join(sep)},
+  /* findlast(x, 字): 字が最後に出る位置（1から）、無ければ0 */
+  findlast:a=>{const i=textOf(a[0]).lastIndexOf(textOf(a[1]));return i<0?0:i+1},
+  /* clean(x): 空白（全角を含む）の続きを 1 つの半角空白に・制御字と幅の無い字（U+200B〜200D・2060）を消す・前後を取る */
+  clean:a=>{const t=textOf(a[0]);let o='',sp=false;
+            for(let i=0;i<t.length;i++){const c=t.charCodeAt(i);if(JS_WS.has(c)){sp=true;continue}
+             if(c<0x20||(c>=0x7f&&c<=0x9f)||(c>=0x200b&&c<=0x200d)||c===0x2060)continue;if(sp&&o)o+=' ';sp=false;o+=t[i]}return o},
+  /* zenkaku(x): 半角の英数記号・空白・半角カナを全角へ（表で。'\\' は '＼'・'~' は '～'） */
+  zenkaku:a=>kanaWide(mapUnits(textOf(a[0]),c=>c===0x20?0x3000:c>=0x21&&c<=0x7e?c+0xfee0:c)),
+  /* katakana(x): ひらがなと半角カナを全角カナへ。hiragana(x): カタカナ（ヵヶ・ヷ〜ヺ はそのまま）と半角カナをひらがなへ */
+  katakana:a=>mapUnits(kanaWide(textOf(a[0])),c=>(c>=0x3041&&c<=0x3096)||c===0x309d||c===0x309e?c+0x60:c),
+  hiragana:a=>mapUnits(kanaWide(textOf(a[0])),c=>(c>=0x30a1&&c<=0x30f4)||c===0x30fd||c===0x30fe?c-0x60:c),
+  /* padright(x, 桁, 字): padleft と同じ決まりで右を埋める（埋める字を省くと空白） */
+  padright:a=>textOf(a[0]).padEnd(Math.max(0,Math.min(64,numOf(a[1])||0)),a.length>2?(textOf(a[2])||' '):' '),
+  /* isdigits(x): 半角の 0〜9 だけか（空は 0。isnum と違い '0123' も 1・'-1' は 0）。isdate(x): 日付として読めるか（date(x) が値を返すのと同じ） */
+  isdigits:a=>{const t=textOf(a[0]);return t!==''&&/^[0-9]+$/.test(t)?1:0},
+  isdate:a=>{const w=when(a[0]);return w&&w[6]?1:0},
+  /* like(x, 型): 型（* ? ・~ でその字）に全体が合うか（英字の大小は区別しない）。in(x, 値…): 値のどれかと同じか（= と同じ比べ方） */
+  like:a=>likeHit(textOf(a[0]),likeParse(textOf(a[1])))?1:0,
+  in:a=>a.slice(1).some(v=>eqOf(a[0],v))?1:0,
   contains:a=>textOf(a[0]).includes(textOf(a[1]))?1:0,
   /* cmp(a, b): 表示ルールと同じ比べ方（-1/0/1・§9.477）。 */
   cmp:a=>cmp(a[0],a[1]),
@@ -474,12 +543,12 @@
  /* = と同じ比べ方（どちらも本当に数なら数で、ほかは字で） */
  function eqOf(a,b){const x=strictNum(a),y=strictNum(b);return x!==null&&y!==null?x===y:textOf(a)===textOf(b)}
  const ARITY={cmp:2,num:1,text:1,abs:1,round:2,len:1,left:2,right:2,trim:1,upper:1,lower:1,
-              find:2,replace:3,match:2,regreplace:3,split:3,contains:2,startswith:2,endswith:2,
-              hankaku:1,
+              find:2,match:2,regreplace:3,split:3,contains:2,startswith:2,endswith:2,
+              hankaku:1,findlast:2,clean:1,zenkaku:1,katakana:1,hiragana:1,isdigits:1,isdate:1,like:2,
               count:2,regcount:2,lenb:1,rept:2,int:1,ceil:1,sqrt:1,isnum:1,isblank:1,
               year:1,month:1,day:1,hour:1,minute:1,weekday:1,date:1};
  /* 引数の数に幅がある関数（下限〜上限）。 */
- const ARITY_RANGE={mid:[2,3],extract:[2,3],padleft:[2,3],conv:[2,9],
+ const ARITY_RANGE={mid:[2,3],extract:[2,3],padleft:[2,3],conv:[2,9],replace:[3,4],padright:[2,3],textbefore:[2,3],textafter:[2,3],textjoin:[3,32],in:[2,41],
                     roundup:[1,2],rounddown:[1,2],datediff:[2,3],ifs:[2,40],switch:[3,41],kamadate:[1,2],
                     min:[1,30],max:[1,30],sum:[1,30],avg:[1,30]};
  const REGEX_FUNCS=new Set(['extract','match','regreplace','regcount']);
@@ -577,12 +646,18 @@
   ['if','条件, 真のとき, 偽のとき','条件で切り替える'],
   ['and','','論理（a and b）'],['or','','論理（a or b）'],['not','','論理（not a）'],
   ['round','x, 桁','四捨五入'],['abs','x','絶対値'],['num','x','数として読む'],['text','x','文字として読む'],
+  // 字の関数は役割ごと（切り出す・区切る → つなぐ → 置く・変換 → 整える。版 3.162.0）
   ['len','x','文字数'],['left','x, 文字数','左から切り出す'],['right','x, 文字数','右から切り出す'],
-  ['mid','x, 何文字目, 文字数','途中を切り出す（位置は1から）'],['find','x, 字','字の位置（無ければ0）'],
-  ['split','x, 区切り, 何番目','区切って何番目か'],['trim','x','前後の空白を取る'],
-  ['upper','x','大文字へ'],['lower','x','小文字へ'],['concat','a, b','つなぐ'],['coalesce','a, b','空ならb'],
-  ['replace','x, 字, 置く字','字を置き換える'],['regreplace','x, 正規表現, 置く字','正規表現で置き換える'],
-  ['hankaku','x','全角の英数を半角へ'],['padleft','x, 桁, 字','左を字で埋める'],
+  ['mid','x, 何文字目, 文字数','途中を切り出す（位置は1から）'],['find','x, 字','字の位置（無ければ0）'],['findlast','x, 字','字が最後に出る位置（無ければ0）'],
+  ['split','x, 区切り, 何番目','区切って何番目か（負は後ろから）'],
+  ['textbefore','x, 区切り, 何番目','区切りの前（何番目を省くと 1・負は後ろから。無ければ空）'],
+  ['textafter','x, 区切り, 何番目','区切りの後（何番目を省くと 1・負は後ろから。無ければ空）'],
+  ['concat','a, b','つなぐ'],['textjoin','区切り, 空を飛ばす, 値…','区切りでつなぐ（空を飛ばす 1 なら空の値を飛ばす）'],['coalesce','a, b','空ならb'],
+  ['replace','x, 字, 置く字, 何番目','字を置き換える（何番目を省くと全部）'],['regreplace','x, 正規表現, 置く字','正規表現で置き換える'],
+  ['upper','x','大文字へ'],['lower','x','小文字へ'],['hankaku','x','全角の英数を半角へ'],['zenkaku','x','半角の英数・記号・カナを全角へ（~ は ～・\\ は ＼）'],
+  ['katakana','x','ひらがな・半角カナをカタカナへ'],['hiragana','x','カタカナ・半角カナをひらがなへ'],
+  ['trim','x','前後の空白を取る'],['clean','x','空白をそろえ、制御字を消す'],
+  ['padleft','x, 桁, 字','左を字で埋める'],['padright','x, 桁, 字（省くと空白）','右を字で埋める'],
   ['extract','x, 正規表現, 組','正規表現で抜き出す'],['match','x, 正規表現','正規表現に合うか'],
   ['contains','x, 字','字を含むか'],['cmp','a, b','比べる（数に読めれば数で・-1／0／1）'],['startswith','x, 字','字で始まるか'],['endswith','x, 字','字で終わるか'],
   ['conv',"'変換表', 値…",'変換表で読み替える（マスタ「変換表」）'],
@@ -590,7 +665,8 @@
   ['rept','x, 回数','字をくり返す'],['min','a, b, …','いちばん小さい数'],['max','a, b, …','いちばん大きい数'],
   ['sum','a, b, …','数の合計'],['avg','a, b, …','数の平均'],['int','x','小数を切り捨てた整数（小さい側）'],['ceil','x','小数を切り上げた整数'],
   ['roundup','x, 桁','切り上げ（0 から遠い側）'],['rounddown','x, 桁','切り捨て（0 の側）'],['sqrt','x','平方根'],
-  ['isnum','x','数か（1／0）'],['isblank','x','空か（1／0）'],
+  ['isnum','x',"数か（'-1' も 1・'0123' は 0）"],['isblank','x','空か（1／0）'],['isdigits','x',"半角の数字だけか（'0123' も 1・'-1' は 0）"],
+  ['isdate','x','date で日付として読めるか（2026/10/1・20261001 は 1。時刻だけ・和暦は 0）'],['like','x, 型','型（* 何文字でも・? 1 字・~ の後はその字）に合うか（英字の大小は区別しない。= と contains は区別する）'],['in','x, 値1, 値2, …','値のどれかと同じか（1／0）'],
   ['ifs','条件1, 答え1, …, どれでもない時','条件を順に見て、最初に合った答え'],['switch','x, 値1, 答え1, …, どれでもない時','値で切り替える'],
   ['year','日時','年'],['month','日時','月'],['day','日時','日'],['hour','日時','時'],['minute','日時','分'],
   ['weekday','日時','曜日（1＝日 〜 7＝土）'],['date','日時','年月日（2026-10-01 の形）'],
@@ -708,13 +784,16 @@
               ['round(x,n) abs(x) num(x)','数の整え'],
               ['concat(a,b) left(x,n) right(x,n) len(x)','文字の整え'],
               ['trim(x) upper(x) lower(x) coalesce(a,b)','その他'],
-              ['mid(x,何文字目,文字数) find(x,字) split(x,区切り,何番目)','切り出す（位置は1から）'],
-              ['replace(x,字,置く字) regreplace(x,正規表現,置く字) hankaku(x) padleft(x,桁,字)','変換する'],
+              ['mid(x,何文字目,文字数) find(x,字) findlast(x,字) split(x,区切り,何番目)','切り出す（位置は1から。split の負の番目は後ろから）'],
+              ['textbefore(x,区切り[,何番目]) textafter(x,区切り[,何番目]) textjoin(区切り,空を飛ばす,値…)','区切る・つなぐ（見つからないときは空）'],
+              ['replace(x,字,置く字[,何番目]) regreplace(x,正規表現,置く字) hankaku(x) zenkaku(x) katakana(x) hiragana(x)','変換する'],
+              ['clean(x) padleft(x,桁,字) padright(x,桁[,字])','整える（clean は Excel の CLEAN と違い空白もそろえる）'],
               ['extract(x,正規表現[,組]) match(x,正規表現) contains(x,字)','抜き出す・合うか'],
               ["conv('変換表', 値…)",'変換表（マスタ）で読み替える'],
               ['count(x,字) regcount(x,正規表現) lenb(x) rept(x,回数)','数える・くり返す'],
               ['min(…) max(…) sum(…) avg(…) int(x) ceil(x) roundup(x,桁) rounddown(x,桁) sqrt(x)','数の計算'],
               ['ifs(条件,答え,…) switch(x,値,答え,…) isnum(x) isblank(x)','切り替える・確かめる'],
+              ['isdigits(x) isdate(x) like(x,型) in(x,値…)',"確かめる（isdigits は半角の数字だけ: '0123' は 1・'-1' は 0。isnum は逆。like の型は * ?・英字の大小は区別しない〈= と contains は区別する〉）"],
               ["year(x) month(x) day(x) hour(x) minute(x) weekday(x) date(x) datediff(始め,終わり,'m')",'日時（作業時間は datediff で分に）'],
              ]};
 })();

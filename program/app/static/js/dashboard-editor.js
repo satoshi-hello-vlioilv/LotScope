@@ -668,7 +668,7 @@
       } catch (_) { /* 尋ねられなくても「読んでいます」は出る */ }
     }, 500);
     try {
-      const r = await fetch(`/api/dashboard/fields?ask=${tag}`, TPA.json("POST", { source: t.source, equip: t.equip || "", calc: ctx }));
+      const r = await fetch(`/api/dashboard/fields?ask=${tag}`, TPA.json("POST", { source: t.source, equip: t.equip || "", calc: ctx, stamps: true }));
       const d = await r.json().catch(() => ({}));
       if (fieldsKey !== key) return;
       if (!r.ok) { fieldsErr = d.error || "カラムを読めませんでした"; if (d.kind === "copying") setTimeout(() => { if (fieldsKey === key) { fieldsKey = ""; loadFields().then(() => paint()); } }, 4000); }
@@ -788,11 +788,7 @@
     const o = p.ops || {}, fs = ((fields && fields.fields) || []).filter((f) => !f.error);
     const opt = (v, n, cur) => `<option value="${esc(v)}"${(cur || "") === v ? " selected" : ""}>${esc(n)}</option>`;
     const a = host.answer ? host.answer() : null, mine = a && a.kind === p.visual, found = mine ? a.endColumn : "", foundS = mine ? a.startColumn : "";
-    // 作業開始・作業終了の列（版 3.48.0。要望 7: 作業開始も選べる）。年月日時分秒（14 桁）は日付の列と見分けられないので名前でも
-    const stamps = (re) => fs.filter((f) => f.date || re.test(f.column)).map((f) => f.column);
-    const colSel = (k, word, auto, list) => `<select data-de-o${k} aria-label="${word}の列">${opt("", `自動${auto ? `（${auto}）` : `（${word}の列を探す）`}`, o[k])}${list.map((c) => opt(c, c, o[k])).join("")}</select>`;
-    const endSel = `<div class="de-row"><label class="de-l">作業開始</label>${colSel("start", "作業開始", foundS, stamps(/作業開始|開始|着手/))}</div>`
-      + `<div class="de-row"><label class="de-l">作業終了</label>${colSel("end", "作業終了", found, stamps(/作業終了|終了|完了/))}</div>`;
+    const endSel = stampRows(o, fs, foundS, found, opt, a);
     const few = fs.filter((f) => pickable(f) && f.kinds >= 1 && f.kinds <= 60).map((f) => f.column);
     if (p.visual === "lotgantt") return lotOpsHtml(o, fs, few, endSel, opt, a && a.kind === "lotgantt" ? a : null);
     if (p.visual === "gantt") {
@@ -823,6 +819,28 @@
       + `<p class="de-ophint">占有時間 ＝ 本数 × 平均作業。換算係数 ＝ 品種の平均作業 ÷ 基準。換算本数 ＝ 本数 × 換算係数（＝ 占有時間 ÷ 基準）。`
       + `${o.refPeriod ? "係数の期間（地点 A）を決めると、係数は A で出し、本数はパネルの期間（地点 B）で数えます（A に無い品種は 1.00）。" : "係数の期間を決めると、過去（地点 A）の係数でいまの本数を換算できます。"}</p></div>`;
   }
+  /** 作業開始・作業終了の列（版 3.48.0。要望 7: 作業開始も選べる）。候補は値で決める（版 3.162.0。利用者の要望 2026-12-15）: 値の 8 割が
+      日付と時刻として読める列（窓の札の stamp。年月日時分秒の 14 桁・日時の数・日付の列と時刻の列の組も）。元の列と計算列（このパネルだけの列も）を
+      分けて並べ、計算列には ƒx。選んだ列が日時と読めなくなった（式を替えた）ときは、その列を「日時と読めません」で残す（黙って外さない）。
+      窓が印を返さない（前の版の答え）ときは、前の決め方（日付の列か、名前に開始・終了の語） */
+  function stampRows(o, fs, foundS, found, opt, a) {
+    const marked = fs.some((f) => f.stamp);
+    const list = (re) => fs.filter((f) => (marked ? f.stamp : f.date || re.test(f.column)));
+    const tag = (f) => (f.numeric ? "（数の日時）" : "");
+    const group = (label, xs, k) => (xs.length ? `<optgroup label="${label}">${xs.map((f) => opt(f.column, `${f.calc ? "ƒx " : ""}${f.column}${tag(f)}`, o[k])).join("")}</optgroup>` : "");
+    const colSel = (k, word, auto, re) => {
+      const xs = list(re), lost = o[k] && !xs.some((f) => f.column === o[k]) ? opt(o[k], `${o[k]}（日時と読めません）`, o[k]) : "";
+      return `<select data-de-o${k} aria-label="${word}の列">${opt("", `自動${auto ? `（${auto}）` : `（${word}の列を探す）`}`, o[k])}${lost}`
+        + `${group("元の列（日付と時刻）", xs.filter((f) => !f.calc), k)}${group("計算列（日付と時刻）", xs.filter((f) => f.calc), k)}</select>`;
+    };
+    const s0 = colSel("start", "作業開始", foundS, /作業開始|開始|着手/), e0 = colSel("end", "作業終了", found, /作業終了|終了|完了/);
+    const st = a && ((a.lots || [])[0] || {}).steps ? a.lots[0].steps[0] : a && (((a.equips || []).find((e) => (e.ops || []).length) || {}).ops || [])[0];
+    const md = (x) => String(x || "").replace(/^\d{4}-(\d\d)-(\d\d)[ T](\d\d:\d\d).*$/, "$1/$2 $3");
+    const ex = st ? `<small class="de-hint de-stex" title="いまの答えの最初の作業で、選んだ列から読めた作業開始と作業終了">`
+      + `読めた例: ${esc(md(st[0]))} → ${esc(st[1] ? md(st[1]) : "（終了なし）")}</small>` : "";
+    // 読めた例は 2 つの列を選び終えた所（作業終了の下）に置く（開始 → 終了の 1 組で、選んだ列が日時と読めたかを確かめる）
+    return `<div class="de-row"><label class="de-l">作業開始</label>${s0}</div><div class="de-row"><label class="de-l">作業終了</label>${e0}${ex}</div>`;
+  }
   /** ロットの流れの数え方（版 3.153.0）: キー（何で 1 ロットを見分けるか）→ 作業の区間 → 出すロット → 並び → 横の軸 → 色・棒の字。
       キーは品種と同じ札の並び（押した順・← で前へ・× で外す・選ぶ欄で足す）。選ばなければロット番号の列（答えの keys で何を使ったか出す） */
   const LOT_PICK = [["", "期間に動いた", "期間に作業が 1 つでもあったロット"],
@@ -831,6 +849,10 @@
   const LOT_ORDER = [["", "始まった順", "最初の作業開始の早い順に出す"],
     ["lead", "LT の長い順", "リードタイム（最初の作業開始〜最後の作業終了）の長いロットから出す。遅れたロットを先に"],
     ["key", "キーの順", "キーの値の順（数の所は数として）に出す"]];
+  // 入り切らないとき・糸の形（版 3.162.0。利用者の要望 2026-12-15）
+  const LOT_FIT = [["", "前から描く", "出す順の前から、パネルに入るだけ描く（ほかは下の段の「n／全部 ロット」の一覧から選んで描く）"],
+    ["all", "スクロールで全部", "全部のロットを読める太さで描き、図をパネルの中で縦に送る（目盛りの帯は上に残る）"]];
+  const LOT_THREAD = [["", "直線", "前の工程の作業終了から次の工程の作業開始へ、まっすぐ"], ["curve", "滑らか", "前の工程から水平に出て、次の工程へ水平に入る曲線（線の重なりが読みやすい）"]];
   const LOT_AXIS = [["", "時刻", "日時で並べる（いつ通ったか）"], ["elapsed", "経過時間", "ロットごとに最初の作業開始を 0 にそろえる（リードタイムと工程の時間を比べる）"]];
   // 同じ時刻の作業（版 3.159.0。利用者の要望 2026-12-14）: 始めの形。段に分ける（既定）か、設備ごとに 1 本（同時の作業を 1 本に重ね、後に始まった作業を上に）。
   // 見ている間は、設備名の ▸ と下の段の「すべて展開／すべてまとめる」で替えられる（この画面のあいだだけ）
@@ -872,11 +894,14 @@
       + endSel
       + deRow("対象", segs("opick", LOT_PICK, o.pick || "", "どのロットを出すか"), { tip: "どのロットを出すか" })
       // 工程表は 1 本のロットの表なので、図の描き方（出す順・横の軸・色分け・見出し）は出さない
-      + (steps ? "" : deRow("出す順", segs("oorder", LOT_ORDER, o.order || "", "ロットを出す順"), { tip: "ロットが多くて全部を出せないとき、どのロットから出すか", hint: "多くて出し切れないとき" })
+      + (steps ? "" : deRow("出す順", segs("oorder", LOT_ORDER, o.order || "", "ロットを出す順"),
+        { tip: "ロットが多くて全部を出せないとき、どのロットから出すか", hint: o.fit === "all" ? "↑↓ で選ぶ順" : "多くて出し切れないとき" })
+        + deRow("多いとき", segs("ofit", LOT_FIT, o.fit || "", "パネルに入り切らないとき"), { tip: "ロットが多くてパネルに入り切らないとき" })
         + deRow("横の軸", segs("oaxis", LOT_AXIS, o.axis || "", "横の軸"))
         + lotLaneRow(o)
         + deRow("同じ時刻", segs("omerge", LOT_MERGE, o.merge || "", "同じ時刻の作業の始めの形"),
           { tip: "同じ設備で同じ時刻に動いていた作業を、広げて（段に分けて）始めるか、まとめて（設備ごとに 1 本で）始めるか（見ている間は設備名の ▸ と「すべて広げる」で替えられる）", hint: o.axis === "elapsed" ? "横の軸が時刻のときに効きます" : "" })
+        + deRow("糸", segs("othread", LOT_THREAD, o.thread || "", "待ちの糸の形"), { tip: "工程の間の待ちの糸の形" })
         + deRow("色分け", `<select data-de-ocolor aria-label="ロットの色分け">${colors}</select>`)
         + deRow("見出し", `<select data-de-olabel aria-label="${lead}">${labels}</select>`, { tip: lead }))
       + `<p class="de-ophint">${steps ? LOT_STEPS_HINT : LOT_HINT}</p></div>`;
@@ -2166,6 +2191,8 @@
     [D.is("[data-de-okey]"), (x) => { if (x.value) setKeys(keysOf(p).concat([x.value]), true); }],
     [D.is("[data-de-opick]"), (x) => setOps("pick", x.value)],
     [D.is("[data-de-oorder]"), (x) => setOps("order", x.value)],
+    [D.is("[data-de-ofit]"), (x) => setOps("fit", x.value)],
+    [D.is("[data-de-othread]"), (x) => setOps("thread", x.value)],
     [D.is("[data-de-oaxis]"), (x) => setOps("axis", x.value)],
     [D.is("[data-de-omerge]"), (x) => setOps("merge", x.value)],
     [D.is("[data-de-oview]"), (x) => setOps("view", x.value)],

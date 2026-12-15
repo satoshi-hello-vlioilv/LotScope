@@ -118,8 +118,11 @@ fn builder_cases_match_the_spec() {
                 continue;
             };
             for (k, w) in want.as_object().unwrap() {
-                let v =
-                    if k == "blankOnly" || k == "calc" { json!(g.get(k).and_then(Value::as_bool).unwrap_or(false)) } else { g[k].clone() };
+                let v = if k == "blankOnly" || k == "calc" || k == "stamp" {
+                    json!(g.get(k).and_then(Value::as_bool).unwrap_or(false))
+                } else {
+                    g[k].clone()
+                };
                 if &v != w {
                     bad.push(format!("{name}: {col}.{k} 事例 {w} / 窓 {v}"));
                 }
