@@ -42,6 +42,8 @@ pub struct Item {
     /// 押せない理由・説明（押せない項目は下に出す）
     pub why: String,
     pub danger: bool,
+    /// もう一度押すと効く形（「⋯」の面の消すの 1 回目の後）
+    pub armed: bool,
     pub act: Act,
 }
 
@@ -61,10 +63,21 @@ pub struct Menu {
     pub rows: Vec<Row>,
     pub x: f32,
     pub y: f32,
+    /// 狭いパネルの「⋯」の面（今の画面の .db-morepop: 見出しと絵の無い短い一覧。消すは 2 回押す）
+    pub more: bool,
 }
 
 fn item(icon: &str, label: impl Into<String>, act: Act) -> Item {
-    Item { icon: icon.into(), label: label.into(), key: String::new(), disabled: false, why: String::new(), danger: false, act }
+    Item {
+        icon: icon.into(),
+        label: label.into(),
+        key: String::new(),
+        disabled: false,
+        why: String::new(),
+        danger: false,
+        armed: false,
+        act,
+    }
 }
 
 impl Item {
@@ -150,7 +163,8 @@ impl Room<'_> {
 
 /// パネルの右クリック（見ているとき）。dr: 数の上で押した（押した数の名前〈model::drill::menu_name〉。空なら名前を添えない）・
 /// table: 表の値をコピーできるか（表のパネル）。
-pub fn panel_menu(p: &Value, answer: &Value, dr: Option<&str>, quick: usize, flat_on: bool, table: bool, room: bool) -> Vec<Row> {
+/// flat_on は積み上げを合計にしているか（None は編集のとき: 明細と積み上げの項目を出さない。dr も渡さない）。
+pub fn panel_menu(p: &Value, answer: &Value, dr: Option<&str>, quick: usize, flat_on: Option<bool>, table: bool, room: bool) -> Vec<Row> {
     let id = p["id"].as_str().unwrap_or("").to_string();
     let mut rows = vec![Row::Group("見る".into())];
     if let Some(name) = dr {
@@ -158,7 +172,7 @@ pub fn panel_menu(p: &Value, answer: &Value, dr: Option<&str>, quick: usize, fla
             if name.is_empty() { "この数の明細を見る".to_string() } else { format!("この数の明細を見る（{name}）") };
         rows.push(Row::Item(item("☰", label, Act::Drill(id.clone())).why("この数の元の行を、一時的に見ます（押す・ダブルクリックでも）")));
     }
-    if stackable(p, answer) {
+    if let Some(flat_on) = flat_on.filter(|_| stackable(p, answer)) {
         rows.push(Row::Item(
             item("Σ", if flat_on { "積み上げに戻す" } else { "積み上げを一時的に合計にする" }, Act::Flat(id.clone()))
                 .why("棒 1 本の合計で見ます（押すと合計の明細）。保存はされません"),
@@ -200,8 +214,22 @@ pub fn panel_menu(p: &Value, answer: &Value, dr: Option<&str>, quick: usize, fla
 }
 
 /// パネルの外の升の右クリック（見ているとき）。free: 押した升が空いている・room: どこかに 1×1 の空きがある。
-pub fn grid_menu(free: bool, room: bool) -> Vec<Row> {
+/// 狭いパネルの「⋯」の項目（今の画面の moreHtml: 組む・複製・消す）。
+/// armed は「消す」を 1 回押した後（今の画面の moreHtml: 字が「もう一度押すと消えます」になり、もう一度押すと消える）。
+pub fn more_menu(id: &str, armed: bool) -> Vec<Row> {
+    let mut del = item("", if armed { "もう一度押すと消えます" } else { "消す" }, Act::Remove(id.to_string())).key("Delete");
+    del.danger = true;
+    del.armed = armed;
     vec![
+        Row::Item(item("", "組む", Act::Edit(id.to_string())).key("Enter")),
+        Row::Item(item("", "複製", Act::Dup(id.to_string()))),
+        Row::Item(del),
+    ]
+}
+
+/// edit は編集のとき（元に戻すが押せる〈undo〉・「編集に入る」を出さない）。
+pub fn grid_menu(free: bool, room: bool, edit: bool, undo: bool) -> Vec<Row> {
+    let mut rows = vec![
         Row::Group("パネル".into()),
         Row::Item(item("＋", if free { "ここにパネルを足す" } else { "パネルを足す" }, Act::AddPanel).off(!room).why(if room {
             ""
@@ -209,18 +237,41 @@ pub fn grid_menu(free: bool, room: bool) -> Vec<Row> {
             "空きがありません（段を増やす）"
         })),
         Row::Item(item("📋", "貼り付け", Act::Paste).off(true).why("パネルの右クリックで写せます")),
-        Row::Item(item("↶", "元に戻す", Act::Undo).key("Ctrl+Z").off(true)),
+        Row::Item(item("↶", "元に戻す", Act::Undo).key("Ctrl+Z").off(!(edit && undo))),
         Row::Group("画面".into()),
         Row::Item(item("↻", "すべて引き直す", Act::RefreshAll)),
         Row::Item(item("🖼", "画面の画像をコピー", Act::ShotScreen)),
-        Row::Item(item("✎", "編集に入る", Act::EnterEdit)),
-    ]
+    ];
+    if !edit {
+        rows.push(Row::Item(item("✎", "編集に入る", Act::EnterEdit)));
+    }
+    rows
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// 「⋯」の面（今の画面の moreHtml）: 組む（Enter）・複製・消す（Delete・赤）。1 回押した後は字が替わり、もう一度押すと消える形になる。
+    #[test]
+    fn more_list_arms_delete() {
+        let labels = |rows: &[Row]| -> Vec<(String, String, bool, bool)> {
+            rows.iter()
+                .filter_map(|r| match r {
+                    Row::Item(i) => Some((i.label.clone(), i.key.clone(), i.danger, i.armed)),
+                    _ => None,
+                })
+                .collect()
+        };
+        let s = |t: &str| t.to_string();
+        assert_eq!(
+            labels(&more_menu("p1", false)),
+            vec![(s("組む"), s("Enter"), false, false), (s("複製"), s(""), false, false), (s("消す"), s("Delete"), true, false)]
+        );
+        assert_eq!(labels(&more_menu("p1", true))[2], (s("もう一度押すと消えます"), s("Delete"), true, true));
+        assert!(more_menu("p1", true).iter().all(|r| matches!(r, Row::Item(i) if i.icon.is_empty())));
+    }
 
     #[test]
     fn room_and_items() {
@@ -234,7 +285,7 @@ mod tests {
         let sc = Room { panels: &ps[..1], rows: 2, scroll: true, scroll_rows: 1200, max_h: 16 };
         assert_eq!(sc.free_spot(4, 2), Some((0, 2, 4, 2)));
 
-        let m = panel_menu(&json!({"id": "a", "visual": "kpi"}), &json!({}), None, 2, false, false, false);
+        let m = panel_menu(&json!({"id": "a", "visual": "kpi"}), &json!({}), None, 2, Some(false), false, false);
         let labels: Vec<String> = m
             .iter()
             .map(|r| match r {
@@ -246,7 +297,7 @@ mod tests {
         assert_eq!(labels[..4], ["[見る]", "このパネルを引き直す", "絞り込みを直す（2）…", "絞り込みを外す"]);
         assert!(labels.contains(&"表の値をコピー（×）".to_string()) && labels.contains(&"複製（×）".to_string()));
         assert_eq!(quick_count(&json!({"equips": ["A"], "filters": [{"column": "a"}, {"column": "a"}, {"column": "b"}]})), 3);
-        let m = panel_menu(&json!({"id": "a", "visual": "kpi"}), &json!({}), Some("L-1 231"), 0, false, false, false);
+        let m = panel_menu(&json!({"id": "a", "visual": "kpi"}), &json!({}), Some("L-1 231"), 0, Some(false), false, false);
         assert!(matches!(&m[1], Row::Item(i) if i.label == "この数の明細を見る（L-1 231）" && i.act == Act::Drill("a".into())));
         assert!(stackable(&json!({"visual": "stack"}), &json!({"dims": {"cols": ["x"]}})));
     }

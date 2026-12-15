@@ -86,6 +86,14 @@ pub enum Icon {
     Save,
     Trash,
     Clip,
+    /// 編集の絵（dashboard.js の IC_EDIT・IC_COPY・IC_TRASH・IC_UNDO）: 組む（鉛筆）・複製（重なった 2 枚）・消す（ごみ箱）・元に戻す（戻る矢印）
+    Pen,
+    Copy,
+    Bin,
+    Undo,
+    /// 並べ方（dashboard.js の flowIcon）: 1 画面に収める（枠に 2 本の線）・縦に並べる（縦長の枠に下矢印）
+    Fit,
+    Scroll,
 }
 
 /// メニューの印の字を線の絵に替える（字体で形が替わる字だけ。ほかの字〈↻ ⧩ ✎ など〉はそのまま字で描く）。
@@ -179,6 +187,23 @@ fn strokes(kind: Icon) -> Vec<Stroke> {
             Open(&[(9., 6.5), (9., 11.5)]),
         ],
         Icon::Clip => vec![Rect(3., 3., 10., 11.), Rect(6., 1.5, 4., 3.), Open(&[(5.5, 8.), (10.5, 8.)]), Open(&[(5.5, 10.5), (9., 10.5)])],
+        Icon::Pen => vec![Shut(&[(3., 13.), (3.7, 9.8), (11.2, 2.3), (13.7, 4.8), (6.2, 12.3)]), Open(&[(9.8, 3.7), (12.3, 6.2)])],
+        Icon::Copy => vec![Rect(5.5, 5.5, 8., 8.), Open(&[(3., 10.5), (3., 4.5), (3.4, 3.4), (4.5, 3.), (10.5, 3.)])],
+        Icon::Bin => vec![
+            Open(&[(3., 4.5), (13., 4.5)]),
+            Open(&[(6.2, 4.5), (6.2, 3.), (9.8, 3.), (9.8, 4.5)]),
+            Open(&[(4.4, 4.5), (5., 13.), (11., 13.), (11.6, 4.5)]),
+            Open(&[(7., 7.), (7., 11.)]),
+            Open(&[(9., 7.), (9., 11.)]),
+        ],
+        Icon::Undo => vec![
+            Open(&[(5.5, 6.5), (10., 6.5)]),
+            Arc(10., 9.5, 3., 3., -PI / 2., PI / 2.),
+            Open(&[(10., 12.5), (6.5, 12.5)]),
+            Open(&[(7.5, 4.5), (5.5, 6.5), (7.5, 8.5)]),
+        ],
+        Icon::Fit => vec![Rect(2., 3., 12., 10.), Open(&[(5., 6.), (11., 6.)]), Open(&[(5., 9.), (11., 9.)])],
+        Icon::Scroll => vec![Rect(3., 1.5, 10., 13.), Open(&[(8., 5.), (8., 11.)]), Open(&[(6., 9.), (8., 11.), (10., 9.)])],
         Icon::Grp => vec![Shut(&[(1.5, 4.5), (1.5, 13.), (14.5, 13.), (14.5, 5.5), (7.5, 5.5), (6., 4.)]), Open(&[(1.5, 7.), (14.5, 7.)])],
         // 右から下・左・上を回って右上へ（円の 7/8）、その先に矢じり（右上の角）
         Icon::Refresh => {
@@ -193,8 +218,8 @@ pub fn icon(kind: Icon, size: f32, color: Hsla) -> impl IntoElement {
         Icon::Warn | Icon::Filter | Icon::Board => 1.5,
         Icon::Refresh => 2.,
         Icon::Check | Icon::Dash => 2.4,
-        Icon::Me | Icon::All | Icon::Lock => 1.4,
-        Icon::Image | Icon::Save | Icon::Trash | Icon::Clip => 1.5,
+        Icon::Me | Icon::All | Icon::Lock | Icon::Fit | Icon::Scroll => 1.4,
+        Icon::Image | Icon::Save | Icon::Trash | Icon::Clip | Icon::Pen | Icon::Copy | Icon::Bin | Icon::Undo => 1.5,
         _ => 1.9,
     };
     canvas(
@@ -457,6 +482,15 @@ pub fn switch(on: bool) -> Div {
 
 /// 主のボタン（.btn-primary: 橙の地）と、控えめなボタン（.btn-ghost: 白い地・枠）・字だけの押せる言葉（.df-link: 藍の下線）。
 pub fn primary_btn(label: impl Into<SharedString>) -> Div {
+    primary_shape(label).bg(hex(pal::ACCENT)).text_color(hex(pal::ACCENT_INK)).hover(|s| s.bg(hex(0xd69720)))
+}
+
+/// 押せない主のボタン（.btn-primary:disabled: 形は同じで、地を抜いて静かに。指を置いても変わらない）。
+pub fn primary_btn_off(label: impl Into<SharedString>) -> Div {
+    primary_shape(label).border_1().border_color(hex(pal::LINE_SOFT)).bg(hex(pal::SURFACE_4)).text_color(hex(pal::MUTED))
+}
+
+fn primary_shape(label: impl Into<SharedString>) -> Div {
     div()
         .flex()
         .flex_none()
@@ -464,11 +498,8 @@ pub fn primary_btn(label: impl Into<SharedString>) -> Div {
         .h(u(30.))
         .px(u(14.))
         .rounded(u(8.))
-        .bg(hex(pal::ACCENT))
-        .text_color(hex(pal::ACCENT_INK))
         .text_size(u(fs::SM))
         .font_weight(FontWeight::BOLD)
-        .hover(|s| s.bg(hex(0xd69720)))
         .child(label.into())
 }
 

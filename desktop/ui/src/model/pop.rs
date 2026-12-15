@@ -31,6 +31,8 @@ pub enum Kind {
     Cfg,
     /// 「セットとして保存…」（名前・置き場・★）
     SetSave,
+    /// 「名前を付けて保存…」（編集のとき。名前・置き場・★・行き先）
+    SaveAs,
     /// パネルを絞る（設備・期間・値と条件。開いているパネルは DashIn.filter）
     Filter,
 }
@@ -83,6 +85,31 @@ pub fn set_bar_cfg(memo: &Value, id: &str, body: &Value, patch: &Value) -> Value
     all.insert(id.to_string(), Value::Object(o));
     m["bar"] = Value::Object(all);
     m
+}
+
+/// 編集のとき、帯の設定を組みに書く（今の画面の setBarCfg の編集の枝: off と、全部でない parts だけを残す。何も無ければ slicer を消す）。
+pub fn put_layout_bar(l: &mut Value, patch: &Value) {
+    let mut all: Map<String, Value> = l["slicer"].as_object().cloned().unwrap_or_default();
+    for (k, v) in patch.as_object().into_iter().flatten() {
+        all.insert(k.clone(), v.clone());
+    }
+    let mut o = Map::new();
+    if slice::truthy(all.get("off").unwrap_or(&Value::Null)) {
+        o.insert("off".into(), Value::Bool(true));
+    }
+    if let Some(parts) = all.get("parts").filter(|p| p.is_array()) {
+        let have = strings(parts);
+        if PARTS.iter().any(|p| !have.iter().any(|h| h == p.0)) {
+            o.insert("parts".into(), json!(PARTS.iter().map(|p| p.0).filter(|k| have.iter().any(|h| h == k)).collect::<Vec<_>>()));
+        }
+    }
+    if let Some(m) = l.as_object_mut() {
+        if o.is_empty() {
+            m.remove("slicer");
+        } else {
+            m.insert("slicer".into(), Value::Object(o));
+        }
+    }
 }
 
 /// 出す物のチェックを替えた → 新しい parts（並びは PARTS の順）。
@@ -362,6 +389,7 @@ pub enum Pop {
     Date(CalPop),
     Cfg(CfgPop),
     SetSave(super::boards::SetSave),
+    SaveAs(super::boards::SaveAs),
     Filter(Box<super::dfilter::DfPop>),
 }
 

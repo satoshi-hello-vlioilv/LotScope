@@ -9,7 +9,9 @@
 use super::{dfilter as vdf, panel, pop as vpop};
 
 mod drill;
+mod edit;
 mod filter;
+mod flow;
 use crate::api::{api, q, Res};
 use crate::model::dash::equip_groups;
 use crate::model::pop::{self as mpop, Kind};
@@ -68,6 +70,19 @@ pub struct Dashboard {
     dd_geo: Rc<RefCell<super::drill::Geo>>,
     hint_queued: bool,
     menu_dr: Option<(String, panel::Dr)>,
+    /// 右クリックした所（窓の座標。グリッドのメニューの「ここにパネルを足す」）
+    menu_x_y: (f32, f32),
+    /// 編集（dash/edit.rs）: 段の数の選ぶ欄が開いている・保存している・引き始めた所・キーを受ける所
+    rows_open: bool,
+    saving: bool,
+    drag_at: Option<edit::DragAt>,
+    ed_focus: FocusHandle,
+    /// 縦に並べる型のグリッドを送れる分と、見える箱（描くたびに見せる値から写す。ホイールで送る分を収める・引いている間に端で送る）
+    flow_max: f32,
+    flow_view: Option<grid::Rect>,
+    /// 引いている間の指の所（窓の座標）と、端で送り続ける係（今の画面の edgeScroll の requestAnimationFrame）
+    drag_pt: (f32, f32),
+    edge_task: Option<Task<()>>,
 }
 
 /// 面の中の打つ欄（共通の部品 widgets::text_field で描く。値は InputState が持ち、打つたびに on_field が受ける）。
@@ -135,6 +150,9 @@ pub enum PopAct {
     SaveScope(String),
     SaveStd(bool),
     SaveSet,
+    /// 名前を付けて保存（段 G2c）: 保存（data-db-dosave）・負ける★を外す印（#dbUnstar。true は外さない）
+    SaveAsGo,
+    KeepStar(bool),
     /// ダッシュボードを選ぶ面の押せる物（名前は今の画面の data-* の印: db-open=<id>・db-set=<id>・db-std・db-remove など）
     Key(String),
 }
@@ -203,6 +221,15 @@ impl Dashboard {
             dd_geo: Default::default(),
             hint_queued: false,
             menu_dr: None,
+            menu_x_y: (0., 0.),
+            rows_open: false,
+            saving: false,
+            drag_at: None,
+            ed_focus: cx.focus_handle(),
+            flow_max: 0.,
+            flow_view: None,
+            drag_pt: (0., 0.),
+            edge_task: None,
         }
     }
 
@@ -248,7 +275,8 @@ impl Dashboard {
             Field::Name => {
                 self.input.save.name = self.fields.name.read(cx).value().to_string();
                 if enter {
-                    self.pop_act(PopAct::SaveSet, window, cx);
+                    let go = if self.input.pop == Some(Kind::SaveAs) { PopAct::SaveAsGo } else { PopAct::SaveSet };
+                    self.pop_act(go, window, cx);
                 }
             }
             Field::From | Field::To if self.input.pop == Some(Kind::Date) => {
@@ -292,7 +320,8 @@ impl Dashboard {
 
     /// いま開いているダッシュボードのパネルの組み。
     fn panels(&self) -> Vec<Value> {
-        screen::current(&self.input).0.and_then(|it| it["body"]["panels"].as_array().cloned()).unwrap_or_default()
+        let cur = screen::current(&self.input).0;
+        screen::body(&self.input, cur)["panels"].as_array().cloned().unwrap_or_default()
     }
 
     /// 数えるときのパネル（組んだパネル＋スライサー＋この PC の絞り込み＋パネルのスライサーの選び）。
@@ -319,7 +348,7 @@ impl Dashboard {
     fn here(&self) -> (String, Value, Value, Value) {
         let (cur, memo) = screen::current(&self.input);
         let id = cur.map(crate::model::dash::id_of).unwrap_or_default();
-        let body = cur.map(|c| c["body"].clone()).unwrap_or(Value::Null);
+        let body = screen::body(&self.input, cur).clone();
         let sl = slice::of(&memo, "slice", &id).clone();
         (id, memo, body, sl)
     }
@@ -364,10 +393,14 @@ impl Dashboard {
             self.input.cal = mpop::cal_open(&sl["period"], &today);
             self.sync_cal(window, cx);
         }
-        if k == Kind::SetSave {
+        if k == Kind::SetSave || k == Kind::SaveAs {
             let (list, sets) = (self.list(), self.sets());
-            let (_, memo) = screen::current(&self.input);
-            self.input.save = boards::save_open(&list, &sets, boards::set_id(&memo, &sets).as_deref());
+            let (cur, memo) = screen::current(&self.input);
+            self.input.save = if k == Kind::SaveAs {
+                boards::save_as_open(&list, cur)
+            } else {
+                boards::save_open(&list, &sets, boards::set_id(&memo, &sets).as_deref())
+            };
             Self::set_field(&self.fields.name.clone(), &self.input.save.name.clone(), window, cx);
             // 今の画面と同じく、開いたら名前の欄に入り、字を全部選んだ形にする（そのまま打てば名前が替わる）
             self.fields.name.update(cx, |s, cx| {
@@ -417,11 +450,18 @@ impl Dashboard {
                 self.put_slice(with("period", Value::Null), cx);
                 self.say("日付を外しました", cx);
             }
+            // 編集のときは組みに書く（保存すると全員）。見ているときはこの PC の覚えに
+            PopAct::On(on) if self.input.edit.is_some() => self.edit_bar(json!({ "off": !on }), cx),
+            PopAct::Part(k, on) if self.input.edit.is_some() => {
+                let cur = mpop::bar_parts(&mpop::bar_cfg(&memo, &id, &body, true));
+                self.edit_bar(json!({ "parts": mpop::toggle_part(&cur, &k, on) }), cx);
+            }
             PopAct::On(on) => self.remember(bar(json!({ "off": !on })), cx),
             PopAct::Part(k, on) => {
                 let cur = mpop::bar_parts(&mpop::bar_cfg(&memo, &id, &body, false));
                 self.remember(bar(json!({ "parts": mpop::toggle_part(&cur, &k, on) })), cx);
             }
+            PopAct::SaveAsGo | PopAct::KeepStar(_) => self.save_as_act(&a, cx),
             PopAct::Key(k) => self.board_key(&k, window, cx),
             PopAct::SaveScope(k) => {
                 self.input.save.scope = k;
@@ -438,6 +478,23 @@ impl Dashboard {
                 self.say("列の値で絞るパネルを足す所（組む所）は、後の段（G2c）で移します", cx);
             }
         }
+    }
+
+    /// 編集中に変えた所があれば、知らせて true（ほかの物を開かない）。
+    fn edit_dirty(&mut self, msg: &str, cx: &mut Context<Self>) -> bool {
+        let dirty = self.input.edit.as_ref().is_some_and(crate::model::edit::Edit::dirty);
+        if dirty {
+            self.say(msg, cx);
+        }
+        dirty
+    }
+
+    /// 帯の設定を組みに書く（編集のとき。今の画面の setBarCfg の編集の枝）。
+    fn edit_bar(&mut self, patch: Value, cx: &mut Context<Self>) {
+        if let Some(e) = self.input.edit.as_mut() {
+            e.commit(|l| mpop::put_layout_bar(l, &patch));
+        }
+        self.refresh(false, cx);
     }
 
     fn close_pop(&mut self, cx: &mut Context<Self>) {
@@ -469,6 +526,9 @@ impl Dashboard {
     /// ダッシュボードを開く（今の画面の open: 見つからなければ★の物・一覧の最後。覚え〈id〉に書き、全部を引き直す）。
     fn open(&mut self, id: &str, cx: &mut Context<Self>) {
         self.input.drill = None;
+        self.input.edit = None;
+        self.drag_at = None;
+        self.input.scroll = 0.;
         let list = self.list();
         let std = boards::id_text(&list["standardId"]);
         let it =
@@ -595,10 +655,16 @@ impl Dashboard {
         let can_default = list["canEditDefault"].as_bool() == Some(true);
         match name {
             "db-open" => {
+                if self.edit_dirty("編集中の変えた所を保存するか、やめてから開いてください", cx) {
+                    return;
+                }
                 self.close_pop(cx);
                 self.open(val, cx);
             }
             "db-set" => {
+                if self.edit_dirty("編集中の変えた所を保存するか、やめてから替えてください", cx) {
+                    return;
+                }
                 self.close_pop(cx);
                 self.use_set(val, cx);
             }
@@ -621,7 +687,7 @@ impl Dashboard {
             ),
             "db-new" => {
                 self.close_pop(cx);
-                self.say("空から作る所（編集）は、後の段（G2c）で移します", cx);
+                self.edit_blank(cx);
             }
             "db-setsave" => {
                 self.input.pop = None;
@@ -855,8 +921,10 @@ impl Dashboard {
         let (cur, memo) = screen::current(&self.input);
         let Some(cur) = cur else { return };
         let list = self.list();
-        let body = &cur["body"];
+        let body = screen::body(&self.input, Some(cur));
         let did = crate::model::dash::id_of(cur);
+        let edit = self.input.edit.is_some();
+        let dr = dr.filter(|_| !edit);
         let panels: Vec<Value> = body["panels"].as_array().cloned().unwrap_or_default();
         let room = menu::Room {
             panels: &panels,
@@ -871,7 +939,10 @@ impl Dashboard {
             let table = p["visual"].as_str() == Some("board") && !ans.is_null();
             let fits = room.free_spot(p["w"].as_i64().unwrap_or(4), p["h"].as_i64().unwrap_or(2)).is_some();
             let name = dr.as_ref().map(|d| crate::model::drill::menu_name(&d.row, &d.text));
-            (p["title"].as_str().unwrap_or("").to_string(), menu::panel_menu(p, &ans, name.as_deref(), quick, false, table, fits))
+            (
+                p["title"].as_str().unwrap_or("").to_string(),
+                menu::panel_menu(p, &ans, name.as_deref(), quick, (!edit).then_some(false), table, fits),
+            )
         } else {
             let free = self.grid.and_then(|g| grid::cell_at(&g.0, g.1, x, y)).is_some_and(|(c, r)| {
                 !panels.iter().any(|p| {
@@ -879,13 +950,42 @@ impl Dashboard {
                     (c as i64) >= n("x") && (c as i64) < n("x") + n("w") && (r as i64) >= n("y") && (r as i64) < n("y") + n("h")
                 })
             });
-            (cur["name"].as_str().unwrap_or("ダッシュボード").to_string(), menu::grid_menu(free, room.free_spot(1, 1).is_some()))
+            (
+                cur["name"].as_str().unwrap_or("ダッシュボード").to_string(),
+                menu::grid_menu(
+                    free,
+                    room.free_spot(1, 1).is_some(),
+                    edit,
+                    self.input.edit.as_ref().is_some_and(|e| !e.history.is_empty()),
+                ),
+            )
         };
         self.input.pop = None;
         self.pop_at = None;
+        if let Some(e) = self.input.edit.as_mut().filter(|_| !panel.is_empty()) {
+            e.sel = panel.to_string();
+        }
+        self.menu_x_y = (x, y);
         self.menu_dr = dr.map(|d| (panel.to_string(), d));
-        self.input.menu = Some(menu::Menu { head, panel: panel.to_string(), rows, x, y });
+        self.input.menu = Some(menu::Menu { head, panel: panel.to_string(), rows, x, y, more: false });
         // Esc で閉じる（メニューが受ける）
+        window.focus(&self.focus, cx);
+        cx.notify();
+    }
+
+    /// 狭いパネルの「⋯」（今の画面の db-morepop: 組む・複製・消す）。メニューの形で、ボタンの下に出す。
+    fn open_more(&mut self, panel: &str, x: f32, y: f32, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.panels().iter().any(|p| p["id"].as_str() == Some(panel)) {
+            return;
+        }
+        self.input.pop = None;
+        self.pop_at = None;
+        let armed = self.input.edit.as_mut().is_some_and(|e| {
+            e.sel = panel.to_string();
+            e.confirm == format!("del:{panel}")
+        });
+        let rows = menu::more_menu(panel, armed);
+        self.input.menu = Some(menu::Menu { head: String::new(), panel: panel.to_string(), rows, x, y, more: true });
         window.focus(&self.focus, cx);
         cx.notify();
     }
@@ -893,6 +993,18 @@ impl Dashboard {
     /// メニューの項目を押した（今の画面の panelMenu・gridMenu の run）。
     pub fn menu_act(&mut self, a: menu::Act, _window: &mut Window, cx: &mut Context<Self>) {
         use menu::Act as M;
+        // 「⋯」の面の「消す」は 2 回押す（1 回目は確かめの字に替えて面を開いたまま。今の画面の moreHtml）
+        if let (Some(m), M::Remove(id)) = (self.input.menu.as_mut(), &a) {
+            let key = format!("del:{id}");
+            if m.more && self.input.edit.as_ref().is_some_and(|e| e.confirm != key) {
+                if let Some(e) = self.input.edit.as_mut() {
+                    e.confirm = key;
+                }
+                m.rows = menu::more_menu(id, true);
+                cx.notify();
+                return;
+            }
+        }
         self.input.menu = None;
         match a {
             M::Drill(_) => {
@@ -916,9 +1028,23 @@ impl Dashboard {
             M::CopyTable(id) => self.copy_table(&id, cx),
             M::Flat(_) => self.say("積み上げを一時的に合計にする所は、積み上げのグラフと一緒に後の段（G4）で移します", cx),
             M::CopyImage(_) | M::SaveImage(_) | M::ShotScreen => self.say("画像に写す所は、後の段で移します", cx),
-            M::Edit(_) | M::Title(_) | M::Dup(_) | M::CopyPanel(_) | M::Remove(_) | M::AddPanel | M::Paste | M::Undo | M::EnterEdit => {
-                self.say("組む所（編集）は、後の段（G2c）で移します", cx)
+            M::Edit(id) => self.edit_panel(&id, cx),
+            M::Dup(id) => self.edit_dup(&id, cx),
+            M::Remove(id) => self.edit_del(&id, true, cx),
+            M::AddPanel => {
+                // 押した升が空いていればそこへ、ほかは空いた所へ（今の画面の gridMenu の addPanel(free ? at : null)）
+                let (x, y) = self.menu_x_y;
+                let at = self.grid.and_then(|g| grid::cell_at(&g.0, g.1, x, y)).map(|(c, r)| (c as i64, r as i64));
+                self.edit_on(cx);
+                let free = at.filter(|(c, r)| {
+                    self.input.edit.as_ref().is_some_and(|e| e.fits(&crate::model::edit::R { x: *c, y: *r, w: 1, h: 1 }, ""))
+                });
+                self.edit_add(free.map(|(c, r)| crate::model::edit::Add::At(c, r)).unwrap_or(crate::model::edit::Add::Free), cx);
             }
+            M::Undo => self.edit_undo(cx),
+            M::EnterEdit => self.edit_enter(cx),
+            M::Title(_) => self.say("題を変える所は、組む所と一緒に次の段（G2c-2）で移します", cx),
+            M::CopyPanel(_) | M::Paste => self.say("パネルをコピー・貼り付けは、後の段で移します", cx),
         }
         cx.notify();
     }
@@ -999,6 +1125,11 @@ impl Dashboard {
 }
 
 /// 「スライサー ▾」の札: 面を開いている間は、藍の枠と薄い藍の地（今の画面の aria-expanded）。
+/// 編集のキーを受ける所に入る（パネルを押したとき）。
+fn window_focus(me: &mut Dashboard, w: &mut Window, cx: &mut Context<Dashboard>) {
+    w.focus(&me.ed_focus, cx);
+}
+
 fn cfg_open(b: gpui::Div, open: bool) -> gpui::Div {
     if open {
         b.border_color(hex(pal::H_INPUT)).bg(hex(pal::INPUT_SOFT))
@@ -1016,8 +1147,6 @@ impl Render for Dashboard {
         let (ww, wh) = (size.width.as_f32(), size.height.as_f32());
         let measure = |t: &str, z: f32, b: bool| text_w(window, t, z, b);
         let vm = self.view_model(ww, wh, &measure);
-        let later =
-            |what: &'static str| move |me: &mut Self, _: &gpui::ClickEvent, _: &mut Window, cx: &mut Context<Self>| me.say(what, cx);
 
         // 道具の段: ダッシュボードを選ぶ札（セットを使っているときは、セットの札とタブを 1 つの枠に）
         let open_board = self.input.pop == Some(Kind::Board);
@@ -1108,6 +1237,9 @@ impl Render for Dashboard {
                         let id = t.id.clone();
                         tab = tab.hover(|s| s.text_color(hex(pal::INK)).bg(hex(pal::SURFACE_3))).on_click(cx.listener(
                             move |me, _, _, cx| {
+                                if me.edit_dirty("編集中の変えた所を保存するか、やめてから開いてください", cx) {
+                                    return;
+                                }
                                 me.close_pop(cx);
                                 me.open(&id, cx)
                             },
@@ -1137,51 +1269,62 @@ impl Render for Dashboard {
                 .into_any_element()
             }
         };
-        let mut tools = div().flex().items_center().gap(u(8.)).h(u(34.)).flex_none().child(pick);
-        if let Some(m) = &self.msg {
-            tools = tools.child(line(m.clone()).text_size(u(fs::SM)).text_color(hex(pal::H_META)));
-        }
-        tools = tools.child(div().flex_1());
-        if vm.slicer_off {
-            let off = cfg_open(btn("スライサー OFF", 26., 8., fs::SM), self.input.pop == Some(Kind::Cfg))
-                .id("ds-cfg")
-                .px(u(10.))
-                .mr(u(8.))
-                .border_dashed()
-                .text_color(hex(pal::H_META))
-                .on_click(cx.listener(|me, _, w, cx| me.toggle_pop(Kind::Cfg, "ds-cfg", w, cx)))
-                .child(div().ml(u(4.)).text_size(u(11.)).child("▾"));
-            tools = tools.child(Row::new(div().flex_none()).child(off, Some(probe::id("ds-cfg", None))).done());
-        }
-        if !vm.when.is_empty() {
-            tools = tools.child(div().flex_none().text_size(u(fs::SM)).text_color(hex(pal::MUTED)).child(vm.when.clone()));
-        }
-        tools = tools
-            .child(
-                icon_btn(Icon::Refresh, hex(0x000000), "引き直す", 28., 7., fs::SM)
-                    .id("db-refresh")
-                    .px(u(10.))
-                    .on_click(cx.listener(|me, _, _, cx| me.refresh(true, cx))),
-            )
-            .when(vm.none.is_none(), |t| {
-                t.child(
-                    div()
-                        .id("db-edit")
-                        .flex()
-                        .flex_none()
-                        .items_center()
-                        .h(u(30.))
-                        .px(u(14.))
-                        .rounded(u(7.))
-                        .bg(hex(pal::ACCENT))
-                        .text_color(hex(pal::ACCENT_INK))
-                        .text_size(u(fs::MD))
-                        .font_weight(FontWeight::BOLD)
-                        .hover(|s| s.bg(hex(0xd69720)))
-                        .on_click(cx.listener(later("組む所（編集）は、後の段（G3）で移します")))
-                        .child("編集"),
-                )
-            });
+        let tools = match &vm.edit {
+            Some(ev) => self.edit_tools(&ev.bar, pick, cx),
+            None => {
+                let mut tools = div().flex().items_center().gap(u(8.)).h(u(34.)).flex_none().child(pick);
+                if let Some(m) = &self.msg {
+                    tools = tools.child(line(m.clone()).text_size(u(fs::SM)).text_color(hex(pal::H_META)));
+                }
+                tools = tools.child(div().flex_1());
+                if vm.slicer_off {
+                    let off = cfg_open(btn("スライサー OFF", 26., 8., fs::SM), self.input.pop == Some(Kind::Cfg))
+                        .id("ds-cfg")
+                        .px(u(10.))
+                        .mr(u(8.))
+                        .border_dashed()
+                        .text_color(hex(pal::H_META))
+                        .on_click(cx.listener(|me, _, w, cx| me.toggle_pop(Kind::Cfg, "ds-cfg", w, cx)))
+                        .child(div().ml(u(4.)).text_size(u(11.)).child("▾"));
+                    tools = tools.child(Row::new(div().flex_none()).child(off, Some(probe::id("ds-cfg", None))).done());
+                }
+                if !vm.when.is_empty() {
+                    tools = tools.child(div().flex_none().text_size(u(fs::SM)).text_color(hex(pal::MUTED)).child(vm.when.clone()));
+                }
+                tools = tools
+                    .child(
+                        icon_btn(Icon::Refresh, hex(0x000000), "引き直す", 28., 7., fs::SM)
+                            .id("db-refresh")
+                            .px(u(10.))
+                            .on_click(cx.listener(|me, _, _, cx| me.refresh(true, cx))),
+                    )
+                    .when(vm.none.is_none(), |t| {
+                        t.child(
+                            Row::new(div().flex_none())
+                                .child(
+                                    div()
+                                        .id("db-editmode")
+                                        .flex()
+                                        .flex_none()
+                                        .items_center()
+                                        .h(u(30.))
+                                        .px(u(14.))
+                                        .rounded(u(7.))
+                                        .bg(hex(pal::ACCENT))
+                                        .text_color(hex(pal::ACCENT_INK))
+                                        .text_size(u(fs::MD))
+                                        .font_weight(FontWeight::BOLD)
+                                        .hover(|s| s.bg(hex(0xd69720)))
+                                        .on_click(cx.listener(|me, _, _, cx| me.edit_enter(cx)))
+                                        .child("編集"),
+                                    Some(probe::id("db-editmode", None)),
+                                )
+                                .done(),
+                        )
+                    });
+                tools
+            }
+        };
 
         let mut root = div().size_full().relative().bg(hex(pal::BG));
         root = root.child(div().absolute().left(u(12.)).right(u(12.)).top(u(vm.areas.tools_y - HEADER_H)).child(tools));
@@ -1329,15 +1472,40 @@ impl Render for Dashboard {
             root = root.child(div().absolute().left(u(12.)).right(u(12.)).top(u(y - HEADER_H)).child(bar));
         }
         let radius = crate::variant::num(cx, "panel.radius", crate::theme::RADIUS);
-        let menu_on = vm.menu.as_ref().map(|m| m.panel.as_str()).unwrap_or("");
+        // 右クリックのメニューだけ（今の画面の .db-p.is-menu。⋯ の面〈.db-morepop〉は選んだ形のまま）
+        let menu_on = vm.menu.as_ref().filter(|m| !m.more).map(|m| m.panel.as_str()).unwrap_or("");
         let mut prow = div().absolute().top_0().left_0().size_full();
+        let ed = vm.edit.as_ref();
+        if let Some(ev) = ed {
+            // 編集: 空いたマス（パネルの下）と、グリッドの置き場の名前（db-grid=<段の数>。押す操作の筋書きの drag が升の大きさを出す）
+            let (cells, _) = self.edit_grid(ev, cx);
+            let g = vm.areas.grid;
+            let rows = self.input.edit.as_ref().map(|e| e.grid_rows()).unwrap_or(8);
+            let mark = div().absolute().left(u(g.x)).top(u(g.y - HEADER_H)).w(u(g.w)).h(u(g.h));
+            prow = prow
+                .child(
+                    Row::new(div().absolute().top_0().left_0().size_full())
+                        .child(mark, Some(probe::id("db-grid", Some(&rows.to_string()))))
+                        .done(),
+                )
+                .child(cells);
+        }
         for p in &vm.panels {
+            let rect = p.rect;
             let mut p = p.clone();
             p.rect.y -= HEADER_H;
             let id = p.id.clone();
             let mut hook = |d: gpui::Div, hit: panel::Hit, name: &str| -> AnyElement {
                 let pid = p.id.clone();
+                // 編集のときは数を押しても明細を開かない（明細は見ているときだけ）
+                if ed.is_some() && matches!(hit, panel::Hit::Dr(_)) {
+                    return d.into_any_element();
+                }
                 let mut el = d.id(SharedString::from(name.to_string())).cursor_pointer();
+                if ed.is_some() {
+                    // 見出しのボタンの押下は、見出しで引く（動かす）に渡さない
+                    el = el.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
+                }
                 if let panel::Hit::Dr(dr) = &hit {
                     // 数の上の右クリックは、メニューの頭に「この数の明細を見る」（今の画面の panelMenu の dr）
                     let (pid, dr) = (pid.clone(), dr.clone());
@@ -1354,16 +1522,37 @@ impl Render for Dashboard {
                     panel::Hit::QDrop(k) => me.qdrop(&pid, k, cx),
                     // 押す・ダブルクリック（2 回目は同じ数なので何もしない）で明細を開く
                     panel::Hit::Dr(dr) => me.open_drill(&pid, dr, w, cx),
+                    panel::Hit::Edit => me.edit_panel(&pid, cx),
+                    panel::Hit::Dup => me.edit_dup(&pid, cx),
+                    panel::Hit::Del => me.edit_del(&pid, false, cx),
+                    panel::Hit::More => {
+                        let b = cx.try_global::<probe::Probes>().and_then(|p| p.0.get(&format!("db-more={pid}")).copied());
+                        let (x, y) = b.map(|b| (b.origin.x.as_f32(), (b.origin.y + b.size.height).as_f32() + 4.)).unwrap_or((0., 0.));
+                        me.open_more(&pid, x, y, w, cx);
+                    }
                 }))
                 .into_any_element()
             };
-            let mut el = panel::render(&p, radius, window, &mut hook).on_mouse_down(
+            let mid = id.clone();
+            let mut el = panel::render(&p, radius, window, ed, &mut hook).on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |me, e: &gpui::MouseDownEvent, w, cx| {
                     cx.stop_propagation();
-                    me.open_menu(&id, e.position.x.as_f32(), e.position.y.as_f32(), None, w, cx);
+                    if me.drag_at.is_none() {
+                        me.open_menu(&mid, e.position.x.as_f32(), e.position.y.as_f32(), None, w, cx);
+                    }
                 }),
             );
+            if ed.is_some() {
+                // 見出しで動かす・四隅で大きさ（今の画面の onDown）
+                el = el.on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |me, e: &gpui::MouseDownEvent, w, cx| {
+                        window_focus(me, w, cx);
+                        me.edit_down(&id, rect, e.position.x.as_f32(), e.position.y.as_f32(), cx);
+                    }),
+                );
+            }
             if p.id == menu_on {
                 // メニューを開いているパネル（今の画面の .db-p.is-menu: 枠を藍緑の 2px に）
                 el = el.shadow(vec![gpui::BoxShadow {
@@ -1376,9 +1565,22 @@ impl Render for Dashboard {
             }
             prow = prow.child(el);
         }
-        let rows = screen::current(&self.input).0.and_then(|c| c["body"]["rows"].as_u64()).unwrap_or(8).clamp(1, 1200) as u32;
-        // 押した所（e.position）は窓の座標なので、グリッドの箱も窓の座標のまま（見出し帯を含む）
-        self.grid = Some((vm.areas.grid, rows));
+        if let Some((_, Some(g))) = ed.map(|ev| self.edit_grid(ev, cx)) {
+            prow = prow.child(g);
+        }
+        let rows = match &self.input.edit {
+            Some(e) => e.grid_rows().clamp(1, 1200) as u32,
+            None => screen::current(&self.input).0.and_then(|c| c["body"]["rows"].as_u64()).unwrap_or(8).clamp(1, 1200) as u32,
+        };
+        // 押した所（e.position）は窓の座標なので、グリッドの箱も窓の座標のまま（見出し帯を含む）。縦に並べる型は送った分だけ上にずらした置き場の箱
+        self.grid = Some((vm.areas.layout, rows));
+        // 縦に並べる型: 見える箱で切り取って送る（足す帯・送り棒も）。見ているときはグリッドの下に知らせの帯
+        let mut flow_bar = None;
+        self.flow_view = None;
+        if let Some(f) = &vm.flow {
+            prow = self.flow_clip(prow, f, vm.areas.grid, (ww, wh), cx);
+            flow_bar = self.flow_bar(f, vm.areas.grid, cx);
+        }
         let mut root = root
             .on_mouse_down(
                 MouseButton::Right,
@@ -1386,7 +1588,28 @@ impl Render for Dashboard {
                     me.open_menu("", e.position.x.as_f32(), e.position.y.as_f32(), None, w, cx)
                 }),
             )
-            .child(prow);
+            .child(prow)
+            .children(flow_bar);
+        if self.input.edit.is_some() {
+            // 編集: 引いている間の指の動きと放す（窓のどこでも）・キー（Ctrl+Z・矢印・Enter・Delete）
+            root = root
+                .track_focus(&self.ed_focus)
+                .on_key_down(cx.listener(|me, e: &gpui::KeyDownEvent, _, cx| {
+                    if me.edit_key(e, cx) {
+                        cx.stop_propagation();
+                    }
+                }))
+                .on_mouse_move(cx.listener(|me, e: &gpui::MouseMoveEvent, _, cx| {
+                    if me.drag_at.is_some() {
+                        if e.pressed_button == Some(MouseButton::Left) {
+                            me.edit_move(e.position.x.as_f32(), e.position.y.as_f32(), cx);
+                        } else {
+                            me.edit_up(cx);
+                        }
+                    }
+                }))
+                .on_mouse_up(MouseButton::Left, cx.listener(|me, _: &gpui::MouseUpEvent, _, cx| me.edit_up(cx)));
+        }
         if let Some((head, next)) = &vm.none {
             // ダッシュボードが 1 つも無い: 何をすればよいかをグリッドの真ん中に（今の画面の .db-none）
             let g = vm.areas.grid;

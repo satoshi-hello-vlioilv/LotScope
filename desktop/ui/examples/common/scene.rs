@@ -209,9 +209,14 @@ fn shown(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, id: &str) -> R
 /// 「right:名前」は右ボタン（右クリックのメニュー）、「key:escape」はキーを 1 つ押す（開いている面・メニューを閉じる）、
 /// 「type:名前=字」は打つ欄を押して中身を全部選び、消してから 1 字ずつ打つ（今の画面の fill と同じく中身を入れ替える。字が空なら消すだけ。
 /// 名前と字は最後の「=」で分ける: type:vf-val=0=ab）、「pick:名前|値」は選ぶ欄を押して開き、選び（opt:名前|値）を押す（今の画面の selectOption）、
-/// 「dbl:名前」は同じ所を 2 回続けて押す（2 回目は押した回数 2。今の画面の dblclick）、「hover:名前」は指を置くだけ（押さない。今の画面の hover）
+/// 「dbl:名前」は同じ所を 2 回続けて押す（2 回目は押した回数 2。今の画面の dblclick）、「hover:名前」は指を置くだけ（押さない。今の画面の hover）、
+/// 「drag:名前|dx,dy」は名前の真ん中を左ボタンで下げ、dx・dy 升（グリッドの升と間の大きさ。db-grid=<段の数> の置き場から出す）だけ引いて放す
+/// （段 G2c の編集: 見出しで動かす・四隅で大きさ。今の画面は mouse.down → move〈5 回に分けて〉→ up）
 pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str) -> Result<(), String> {
     use gpui::{InputEvent, KeyDownEvent, Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent};
+    if let Some((id, by)) = step.strip_prefix("drag:").and_then(|t| t.split_once('|')) {
+        return drag(cx, win, id, by);
+    }
     if let Some((id, value)) = step.strip_prefix("pick:").and_then(|t| t.split_once('|')) {
         click(cx, win, id)?;
         return click(cx, win, &format!("opt:{id}|{value}"));
@@ -267,6 +272,61 @@ pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str
             cx.run_until_parked();
         }
     }
+    let errors = settle(cx);
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join(" / "))
+    }
+}
+
+/// 引いて放す（drag:名前|dx,dy）。升の大きさは、描いたグリッドの置き場（db-grid=<段の数>）と 12 列・間 10 から出す。
+fn drag(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, id: &str, by: &str) -> Result<(), String> {
+    use gpui::{px, InputEvent, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent};
+    draw(cx, win);
+    let (dx, dy) = by
+        .split_once(',')
+        .and_then(|(a, b)| Some((a.trim().parse::<f32>().ok()?, b.trim().parse::<f32>().ok()?)))
+        .ok_or_else(|| format!("引く量が読めません: {by}"))?;
+    let (g, rows) = cx
+        .update(|cx| {
+            let p = cx.global::<ls_ui::probe::Probes>();
+            p.0.iter().find_map(|(k, b)| Some((*b, k.strip_prefix("db-grid=")?.parse::<f32>().ok()?)))
+        })
+        .ok_or_else(|| "グリッドの置き場（db-grid）が描かれていません".to_string())?;
+    let gap = ls_ui::model::grid::GAP;
+    let cw = (g.size.width.as_f32() - gap * 11.) / 12. + gap;
+    let ch = (g.size.height.as_f32() - gap * (rows - 1.)) / rows + gap;
+    let at = shown(cx, win, id)?;
+    let to = gpui::point(at.x + px(dx * cw), at.y + px(dy * ch));
+    let send = |cx: &mut HeadlessAppContext, e: gpui::PlatformInput| {
+        cx.update_window(win, |_, window, cx| {
+            window.dispatch_event(e, cx);
+        })
+        .map_err(|e| format!("引けません: {e}"))
+    };
+    send(cx, MouseMoveEvent { position: at, pressed_button: None, modifiers: Modifiers::default() }.to_platform_input())?;
+    send(
+        cx,
+        MouseDownEvent { button: MouseButton::Left, position: at, modifiers: Modifiers::default(), click_count: 1, first_mouse: false }
+            .to_platform_input(),
+    )?;
+    cx.run_until_parked();
+    for i in 1..=5 {
+        let f = i as f32 / 5.;
+        let p = gpui::point(at.x + (to.x - at.x) * f, at.y + (to.y - at.y) * f);
+        send(
+            cx,
+            MouseMoveEvent { position: p, pressed_button: Some(MouseButton::Left), modifiers: Modifiers::default() }.to_platform_input(),
+        )?;
+        cx.run_until_parked();
+        draw(cx, win);
+    }
+    send(
+        cx,
+        MouseUpEvent { button: MouseButton::Left, position: to, modifiers: Modifiers::default(), click_count: 1 }.to_platform_input(),
+    )?;
+    cx.run_until_parked();
     let errors = settle(cx);
     if errors.is_empty() {
         Ok(())
