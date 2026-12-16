@@ -52,6 +52,78 @@ pub fn short(v: f64) -> String {
     }
 }
 
+/// 桁を決めた字（toLocaleString("ja-JP", {minimumFractionDigits: dg, maximumFractionDigits: dg})）: 3 桁ごとに「,」・小数は dg 桁（後ろの 0 も付ける）。
+pub fn fixed(v: f64, dg: usize) -> String {
+    if !v.is_finite() {
+        return num(v);
+    }
+    let (neg, int, frac) = round_dec(v, dg, Digits::Shortest);
+    let mut s = String::new();
+    if neg {
+        s.push('-');
+    }
+    s.push_str(&group(&int));
+    if dg > 0 {
+        s.push('.');
+        s.push_str(&frac);
+        s.extend(std::iter::repeat_n('0', dg - frac.len()));
+    }
+    s
+}
+
+/// 数の書式（今の画面の lotlist-pivot-charts.js の F〈digits・unit〉と、measFmt が足す suffix）。
+/// 書式コード（num）は後の段（G2c-3）で読む。いまは持つだけで、値ごとの桁より先に立つ（measFmt と同じ決まり）。
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Fm {
+    /// 小数の桁（None は決めていない）
+    pub digits: Option<usize>,
+    /// 割る単位（"" と "auto" は自動・none・k・man・m・oku）
+    pub unit: String,
+    /// 書式コードを決めたか
+    pub num: bool,
+    /// 数の後ろに付ける値ごとの単位の字（None は付けない）
+    pub suffix: Option<String>,
+}
+
+impl Fm {
+    fn plain(&self) -> bool {
+        self.digits.is_none() && self.unit.is_empty() && !self.num
+    }
+
+    /// 値の札・目盛りの字（nf）: 自動の単位で桁を決めていなければ short。ほかは単位で割り、桁で書く。
+    pub fn nf(&self, v: f64) -> String {
+        let u = if self.unit.is_empty() { "auto" } else { self.unit.as_str() };
+        if u == "auto" && self.digits.is_none() {
+            return short(v);
+        }
+        let (div, suf) = match u {
+            "k" => (1e3, "千"),
+            "man" => (1e4, "万"),
+            "m" => (1e6, "百万"),
+            "oku" => (1e8, "億"),
+            "none" => (1., ""),
+            _ if v.abs() >= 1e8 => (1e8, "億"),
+            _ if v.abs() >= 1e4 => (1e4, "万"),
+            _ => (1., ""),
+        };
+        let x = v / div;
+        let t = match self.digits {
+            Some(dg) => fixed(x, dg),
+            None => num((x * 100. + 0.5).floor() / 100.),
+        };
+        t + suf
+    }
+
+    /// 数の字（numText）: 書式が空なら fmt（丸めない）。ほかは nf。値ごとの単位の字を後ろに付ける。
+    pub fn text(&self, v: f64) -> String {
+        let t = if self.plain() { num(v) } else { self.nf(v) };
+        match &self.suffix {
+            Some(s) => t + s,
+            None => t,
+        }
+    }
+}
+
 /// 日付 "YYYY-MM-DD…" → "M/D"（0 を付けない）。形が違えば空。
 pub fn md(s: &str) -> String {
     let b = s.as_bytes();
@@ -183,6 +255,29 @@ mod tests {
         ] {
             assert_eq!(short(v), want, "{v}");
         }
+    }
+
+    /// 字は今の画面（Chromium の numText・nf）で確かめた物。
+    #[test]
+    fn fm_matches_the_web() {
+        assert_eq!(fixed(21.475, 1), "21.5");
+        assert_eq!(fixed(1234.5, 2), "1,234.50");
+        assert_eq!(fixed(0.25, 0), "0");
+        assert_eq!(fixed(2.5, 0), "3");
+        assert_eq!(fixed(-1.05, 1), "-1.1");
+        let one = Fm { digits: Some(1), unit: "none".into(), ..Fm::default() };
+        assert_eq!(one.nf(21.475), "21.5");
+        assert_eq!(one.nf(123456.), "123,456.0");
+        let man = Fm { digits: Some(1), unit: "man".into(), ..Fm::default() };
+        assert_eq!(man.nf(123456.), "12.3万");
+        let auto = Fm { digits: Some(0), ..Fm::default() };
+        assert_eq!(auto.nf(123456.), "12万");
+        assert_eq!(Fm::default().nf(12.345), "12.35"); // short
+        assert_eq!(Fm::default().text(12.3456), "12.346"); // fmt（丸めない）
+        let t = Fm { digits: Some(2), unit: "none".into(), suffix: Some("本/直".into()), ..Fm::default() };
+        assert_eq!(t.text(3.), "3.00本/直");
+        let u = Fm { suffix: Some("t".into()), unit: "none".into(), ..Fm::default() };
+        assert_eq!(u.text(12.3456), "12.35t"); // 桁を決めていない値ごとの単位は 2 桁で丸める
     }
 
     #[test]

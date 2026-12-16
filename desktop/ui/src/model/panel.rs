@@ -56,6 +56,76 @@ pub fn unit(panel: &Value, m: &Value) -> String {
     }
 }
 
+/// 形の名前（今の画面の lotlist-pivot-charts.js の DEFS の n）。知らない形は鍵のまま。
+pub fn visual_name(k: &str) -> &str {
+    const NAMES: [(&str, &str); 30] = [
+        ("time", "時系列"),
+        ("longterm", "長期推移"),
+        ("capacity", "設備の実力"),
+        ("line", "折れ線"),
+        ("area", "面"),
+        ("control", "管理図"),
+        ("xbar", "X̄-R管理図"),
+        ("swimlane", "スイムレーン"),
+        ("combo", "組み合わせ"),
+        ("column", "縦棒"),
+        ("bar", "横棒"),
+        ("lollipop", "ロリポップ"),
+        ("pareto", "パレート図"),
+        ("waterfall", "ウォーターフォール"),
+        ("stack", "積み上げ"),
+        ("stack100", "100%積み上げ"),
+        ("hstack", "積み上げ横棒"),
+        ("hstack100", "100%積み上げ横棒"),
+        ("stackarea", "積み上げ面"),
+        ("donut", "ドーナツ"),
+        ("sankey", "サンキー図"),
+        ("treemap", "ツリーマップ"),
+        ("hist", "ヒストグラム"),
+        ("box", "箱ひげ図"),
+        ("violin", "バイオリン"),
+        ("heat", "ヒートマップ"),
+        ("scatter", "散布図"),
+        ("bubble", "バブル"),
+        ("diag45", "45度線管理図"),
+        ("none", "表だけ"),
+    ];
+    NAMES.iter().find(|(key, _)| *key == k).map_or(k, |(_, n)| n)
+}
+
+/// パネルの書式（fmt の digits・unit・num）→ 数の書式。
+fn panel_fmt(fm: &Value) -> fmt::Fm {
+    fmt::Fm {
+        digits: fm["digits"].as_u64().map(|d| d as usize),
+        unit: s(fm, "unit").to_string(),
+        num: !s(fm, "num").is_empty(),
+        suffix: None,
+    }
+}
+
+/// 値の書式（measFmt）: 値ごとの桁（m.dec）を、パネルの書式が桁・書式コードを決めていなければ重ねる（自動の単位は割らない）。
+/// 値ごとの単位の字（m.utext）を決めた値は、パネルの書式コードを引き継がず、値ごとの桁で書き、字を後ろに付ける。
+pub fn meas_fmt(fm: &Value, m: &Value) -> fmt::Fm {
+    let f0 = panel_fmt(fm);
+    let dec = m["dec"].as_u64().map(|d| d as usize);
+    let unit = if f0.unit.is_empty() || f0.unit == "auto" { "none".to_string() } else { f0.unit.clone() };
+    if let Some(u) = m["utext"].as_str() {
+        return fmt::Fm { digits: dec.or(f0.digits), unit, num: false, suffix: Some(u.into()) };
+    }
+    match dec {
+        Some(d) if f0.digits.is_none() && !f0.num => fmt::Fm { digits: Some(d), unit, ..f0 },
+        _ => f0,
+    }
+}
+
+/// 値の札の書式（lf）: 値ごとの桁があればその桁（パネルの書式が桁・書式コードを決めていれば、そちら）。単位の字は付けない。
+pub fn label_fmt(fm: &Value, m: &Value) -> fmt::Fm {
+    match m["dec"].as_u64() {
+        Some(_) => fmt::Fm { suffix: None, ..meas_fmt(fm, &serde_json::json!({"dec": m["dec"]})) },
+        None => panel_fmt(fm),
+    }
+}
+
 /// 種類の色（catColors）: 名前の並び（字の順に並べた物）→ 名前ごとの色。名前の字から決まる色で、同じ図に同じ色は出さない。
 pub fn cat_colors(names: &[String]) -> Vec<(String, u32)> {
     let list = col::CAT;
@@ -119,7 +189,8 @@ pub struct Kpi {
 pub fn kpi(panel: &Value, d: &Value, meta: String, w: f32, h: f32) -> Kpi {
     let main = num_of(cell(d, &[], &[]).and_then(|v| v.first()));
     let m0 = &d["measures"][0];
-    let text = main.map(fmt::num).unwrap_or_else(|| "–".into());
+    let fm0 = fmt::Fm { suffix: None, ..meas_fmt(&panel["fmt"], m0) }; // 単位の字は下の小さな字で 1 回だけ
+    let text = main.map(|v| fm0.text(v)).unwrap_or_else(|| "–".into());
     let unit = unit(panel, m0);
     let fm = &panel["fmt"];
     let row = s(fm, "kmeta") == "row";
@@ -304,13 +375,14 @@ pub fn bars(panel: &Value, d: &Value, h: f32) -> Bars {
         Vec::new()
     };
     let base = dash::source_color(s(panel, "source"));
+    let lf = label_fmt(&panel["fmt"], &d["measures"][0]);
     let rows: Vec<BarRow> = shown
         .iter()
         .map(|(k, v)| {
             let name = name_of(k);
             let color = colors.iter().find(|(n, _)| *n == name).map(|c| c.1).unwrap_or(base);
             let title = format!("{name}: {}", fmt::num(*v));
-            BarRow { name, v: *v, text: fmt::short(*v), color, key: k.split('\u{1f}').map(str::to_string).collect(), title }
+            BarRow { name, v: *v, text: lf.nf(*v), color, key: k.split('\u{1f}').map(str::to_string).collect(), title }
         })
         .collect();
     let max = nice_max(rows.iter().map(|r| r.v).fold(0., f64::max));
@@ -479,10 +551,11 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32) -> Trend {
     } else {
         &[0., 1.]
     };
-    let ticks = fr.iter().map(|f| (*f, fmt::short(max * *f as f64))).collect();
+    let (nf, lf) = (panel_fmt(&panel["fmt"]), label_fmt(&panel["fmt"], &d["measures"][0]));
+    let ticks = fr.iter().map(|f| (*f, nf.nf(max * *f as f64))).collect();
     let every = n.div_ceil(((iw / 70.).floor() as usize).max(4)).max(1);
     let slot = iw / n as f32;
-    let widest = vals.iter().filter(|v| **v != 0.).map(|v| js_len(&fmt::short(*v)) as f32 * 6.2 + 4.).fold(0., f32::max);
+    let widest = vals.iter().filter(|v| **v != 0.).map(|v| js_len(&nf.nf(*v)) as f32 * 6.2 + 4.).fold(0., f32::max);
     let thin = ((widest / slot).ceil() as usize).max(1);
     // 値の札: 間引いた日・0 の日は出さず、描く所を出る・置いた札と重なる札も出さない（labelAt）
     let mut placed: Vec<(f32, f32, f32, f32)> = Vec::new();
@@ -502,7 +575,7 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32) -> Trend {
             };
             let mut lab = String::new();
             if strong && *v != 0. && i % thin == 0 {
-                let t = fmt::short(*v);
+                let t = lf.nf(*v);
                 let cx = layout.x(i, n);
                 let by = pt + ih * (1. - (*v / max) as f32) - 5.;
                 let lw = js_len(&t) as f32 * 6.4 + 4.;
@@ -601,6 +674,25 @@ mod tests {
         assert_ne!(c[0].1, c[1].1);
         assert_eq!(bar_fit(436.), 24);
         assert_eq!(bar_fit(20.), 2);
+    }
+
+    /// 値の書式（measFmt・lf）: 字は今の画面の numText・lf を node で流した物。
+    #[test]
+    fn meas_fmt_matches_the_web() {
+        let none = json!({});
+        let dec1 = json!({"dec": 1});
+        assert_eq!(meas_fmt(&none, &dec1).text(21.475), "21.5");
+        assert_eq!(label_fmt(&none, &dec1).nf(21.475), "21.5");
+        // 桁を決めていなければ short。パネルの書式の桁が先
+        assert_eq!(label_fmt(&none, &json!({})).nf(21.475), "21.48");
+        assert_eq!(meas_fmt(&json!({"digits": 2}), &dec1).text(21.475), "21.48");
+        assert_eq!(label_fmt(&json!({"digits": 0}), &dec1).nf(21.475), "21");
+        // 値ごとの単位の字: 後ろに付ける（値の札には付けない）
+        let per = json!({"dec": 2, "utext": "本/直"});
+        assert_eq!(meas_fmt(&none, &per).text(3.), "3.00本/直");
+        assert_eq!(label_fmt(&none, &per).nf(3.), "3.00");
+        assert_eq!(meas_fmt(&json!({"unit": "man"}), &json!({"utext": "t"})).text(123456.), "12.35万t");
+        assert_eq!((visual_name("none"), visual_name("column"), visual_name("lotflow")), ("表だけ", "縦棒", "lotflow"));
     }
 
     #[test]

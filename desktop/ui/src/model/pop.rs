@@ -35,6 +35,8 @@ pub enum Kind {
     SaveAs,
     /// パネルを絞る（設備・期間・値と条件。開いているパネルは DashIn.filter）
     Filter,
+    /// 浮かぶ「値で絞る」の面（組む所の条件。状態は DashIn.vfp）
+    Vf,
 }
 
 /// 帯の出す物（今の画面の PART_KEYS）と、面の言葉（名前・中身）。
@@ -391,6 +393,7 @@ pub enum Pop {
     SetSave(super::boards::SetSave),
     SaveAs(super::boards::SaveAs),
     Filter(Box<super::dfilter::DfPop>),
+    Vf(Box<super::vfilter::PopView>),
 }
 
 /// 日付で決めた期間の短い字（帯の札と同じ）。

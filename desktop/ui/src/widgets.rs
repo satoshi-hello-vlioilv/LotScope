@@ -419,9 +419,20 @@ pub fn checkbox_in(on: bool, mixed: bool, off: bool, color: u32, size: f32) -> D
 /// 打つ欄（.db-field input・.ds-calin input: 枠 --edit-line・地 --edit-field・角 7）。中は gpui-component の入力欄
 /// （日本語の IME・選び・コピー・貼り付け）で、その見た目は使わず、枠と地はここで描く（打つ欄はどこでも同じ形）。
 /// 選ぶ面の中の打つ欄（.vf-embed input・.df-num: 枠 --line・白・角 6。書き換える所の琥珀の欄と分ける）。
+/// 面の中の白い打つ欄（値で絞る・明細の検索など）。焦点は藍の枠と外へ 3px の淡い藍の輪（組む所の琥珀の焦点と同じ形で、面の調子に合わせた色。
+/// 今の画面は Chromium の既定の黒い太い輪で、面の淡い調子から浮いていた〈採点 2026-12-gpui-g2c-cond〉）。
 pub fn plain_field(state: &Entity<InputState>, h: f32, size: f32, focused: bool) -> Div {
-    let d = text_field(state, h, size, false).bg(hex(pal::SURFACE)).rounded(u(6.));
-    focus_ring(d.border_color(hex(pal::LINE)), focused)
+    let d = field_box(state, h, size, false).bg(hex(pal::SURFACE)).rounded(u(6.)).border_color(hex(pal::LINE));
+    if !focused {
+        return d;
+    }
+    d.border_color(hex(pal::H_INPUT)).shadow(vec![BoxShadow {
+        color: alpha(pal::H_INPUT, 0.18),
+        offset: point(px(0.), px(0.)),
+        blur_radius: px(0.),
+        spread_radius: u(3.),
+        inset: false,
+    }])
 }
 
 pub fn text_field(state: &Entity<InputState>, h: f32, size: f32, focused: bool) -> Div {

@@ -273,7 +273,10 @@ impl Edit {
 
     /// 組んでいる形をグリッドのパネルに入れ替える（replacePanel: 置き場は今のパネルのまま。元に戻すの控えは積まない）。
     pub fn compose_put(&mut self) {
-        let Some(c) = &self.compose else { return };
+        // 値が使う作った基準の数を、パネルに写す（今の画面の changed の syncBases）
+        let own = super::compose::own_list(&self.layout);
+        let Some(c) = self.compose.as_mut() else { return };
+        super::compose::sync_bases(&mut c.p, &own);
         let np = c.p.clone();
         put_panel(&mut self.layout, &c.id, np);
     }
