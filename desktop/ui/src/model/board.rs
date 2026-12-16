@@ -55,6 +55,13 @@ pub struct Row {
     pub dr: Vec<Vec<Option<String>>>,
 }
 
+impl Row {
+    /// 濃淡の札のある行（札の上下 1px ずつ行が高い。表の高さの見積もり `table_h`）。
+    pub fn tall(&self) -> bool {
+        self.parts.iter().any(|p| matches!(p, Part::Cells(c) if c.iter().any(|c| matches!(c, Cell::Heat { .. }))))
+    }
+}
+
 /// まとまりの見出し（題・計・列の札・まとまりの色）。
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Head {
@@ -512,19 +519,26 @@ pub struct Fit {
     pub hidden: usize,
 }
 
-/// 表の高さ（字の大きさ・余白から。行の高さ＝字の行 1.4 + 上下の余白 + 線 1。濃淡の札のある行は札の上下 1px ずつ高い。見出しは 0.92em で、1 段目は題と計の 2 行）。
-pub fn table_h(fs: f32, pv: f32, rows: usize, tall: bool, two_rows_head: bool) -> f32 {
+/// 表の高さ（字の大きさ・余白から。行の高さ＝字の行 1.4 + 上下の余白 + 線 1。濃淡の札のある行は札の上下 1px ずつ高い〈`tall` の行ごと。
+/// 今の画面の行は中身で高さが決まり、札の無い行〈実績がまだ 0 の日〉は低い〉。見出しは 0.92em で、1 段目は題と計の 2 行）。
+pub fn table_h(fs: f32, pv: f32, tall: &[bool], two_rows_head: bool) -> f32 {
     let line = fs * 1.4;
     let head_line = fs * 0.92 * 1.4;
     let head1 = head_line * 2. + 2. * pv + 1.;
     let head2 = if two_rows_head { head_line + 2. * pv + 1. } else { 0. };
-    let row = line + 2. * pv + 1. + if tall { 2. } else { 0. };
-    head1 + head2 + rows as f32 * row
+    let row = line + 2. * pv + 1.;
+    head1 + head2 + tall.iter().map(|&t| row + if t { 2. } else { 0. }).sum::<f32>()
 }
 
-/// 詰め方を決める（shrink と列に分ける・行を隠す）。w・avail は表に使える幅と高さ、tall は濃淡の札のある表、two は見出しが 2 段。
-pub fn fit(w: f32, avail: f32, n: usize, tall: bool, two: bool) -> Fit {
+/// 列に分けた表のうち、いちばん高い 1 本の高さ（per 行ずつ前から分ける。今の画面の .dp-tbl を並べた scrollHeight）。
+fn split_h(fs: f32, pv: f32, tall: &[bool], per: usize, two: bool) -> f32 {
+    tall.chunks(per.max(1)).map(|c| table_h(fs, pv, c, two)).fold(table_h(fs, pv, &[], two), f32::max)
+}
+
+/// 詰め方を決める（shrink と列に分ける・行を隠す）。w・avail は表に使える幅と高さ、tall は行ごとの濃淡の札の有無（行の数もこれ）、two は見出しが 2 段。
+pub fn fit(w: f32, avail: f32, tall: &[bool], two: bool) -> Fit {
     const SIZES: [f32; 6] = [15., 14., 13., 12., 11.5, 11.];
+    let n = tall.len();
     for k in 1..=3usize {
         if k > 1 && w / k as f32 >= 470. || k == 1 {
             let per = n.div_ceil(k);
@@ -539,7 +553,7 @@ pub fn fit(w: f32, avail: f32, n: usize, tall: bool, two: bool) -> Fit {
                     2.
                 };
                 let ph = if fs >= 13. { 8. } else { 6. };
-                let h = table_h(fs, pv0, per, tall, two);
+                let h = split_h(fs, pv0, tall, per, two);
                 if h > avail + 1. {
                     continue;
                 }
@@ -548,7 +562,7 @@ pub fn fit(w: f32, avail: f32, n: usize, tall: bool, two: bool) -> Fit {
                 let mut pv = pv0;
                 if spare > trs as f32 * 2. {
                     let more = pv0 + (spare / trs as f32 / 2.).floor().min(14.);
-                    if table_h(fs, more, per, tall, two) <= avail + 1. {
+                    if split_h(fs, more, tall, per, two) <= avail + 1. {
                         pv = more;
                     }
                 }
@@ -558,10 +572,8 @@ pub fn fit(w: f32, avail: f32, n: usize, tall: bool, two: bool) -> Fit {
             break;
         }
     }
-    // 11px でも入らない: 1 本の表で、入る行だけ描く
-    let row = 11. * 1.4 + 2. * 2. + 1. + if tall { 2. } else { 0. };
-    let fits = (((avail - table_h(11., 2., 0, tall, two)) / row).floor().max(0.)) as usize;
-    let per = fits.min(n);
+    // 11px でも入らない: 1 本の表で、前から入る行だけ描く
+    let per = (0..=n).rev().find(|&m| table_h(11., 2., &tall[..m], two) <= avail).unwrap_or(0);
     Fit { k: 1, fs: 11., pv: 2., ph: 6., per, hidden: n - per }
 }
 
@@ -797,13 +809,17 @@ mod tests {
     /// 詰め方: 1728 の板（幅 964・使える高さ 807・13 行）は 15px で入り、空きを行の余白に配る（今の画面で測った 14px の余白）。
     #[test]
     fn fit_matches_the_web() {
-        let f = fit(964., 807., 13, true, true);
+        let tall = [true; 13];
+        let f = fit(964., 807., &tall, true);
         assert_eq!((f.k, f.fs, f.pv, f.ph, f.hidden), (1, 15., 14., 8., 0));
-        let f = fit(964., 300., 13, true, true);
+        let f = fit(964., 300., &tall, true);
         assert!(f.fs < 15. && f.hidden == 0, "{f:?}");
-        let f = fit(600., 120., 13, true, true);
+        let f = fit(600., 120., &tall, true);
         assert!(f.hidden > 0 && f.per + f.hidden == 13, "{f:?}");
-        assert!((table_h(15., 14., 0, true, true) - (67.64 + 48.32)).abs() < 0.01);
+        assert!((table_h(15., 14., &[], true) - (67.64 + 48.32)).abs() < 0.01);
+        // 濃淡の札の無い行は 2px 低い（実績がまだ 0 の「今日」: 13 行・使える高さ 435 は 13px で入る〈札の無い 13 行は 421.8、札のある 13 行は 447.8〉。札のある行なら 12px）
+        assert_eq!(fit(712., 435., &[false; 13], true).fs, 13.);
+        assert_eq!(fit(712., 435., &tall, true).fs, 12.);
     }
 
     /// 表の列の幅: 広ければ普段の形（決まった幅・余りは棒の欄）、狭ければ狭い形 → もっと狭い形（今の画面の fitWidth の順）。

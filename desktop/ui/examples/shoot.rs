@@ -61,9 +61,10 @@ fn main() {
     let sc = scene::Scene::start();
     let font = ls_ui::theme::ui_font();
     let mut failed = 0;
-    for state in &states {
-        let steps = steps_of(state, &acts).unwrap_or_default();
-        for &(w, h) in &sizes {
+    // 大きさごとに全部の状態を撮る（書き込む筋書きと後片付けの筋書きの組が、場面のデータの上で続くように。vm_dump・Web の確かめと同じ順）
+    for &(w, h) in &sizes {
+        for state in &states {
+            let steps = steps_of(state, &acts).unwrap_or_default();
             scene::reset_ui_state(sc.backend.as_ref());
             let ts = Arc::new(gpui_wgpu::CosmicTextSystem::new(&font));
             let mut cx = HeadlessAppContext::with_platform(ts, Arc::new(ls_ui::Assets), gpui_platform::current_headless_renderer);

@@ -10,6 +10,9 @@ use gpui::prelude::*;
 use gpui::{div, point, px, BoxShadow, Context, Div, FontWeight};
 
 pub fn render(m: &Menu, cx: &mut Context<Dashboard>) -> Div {
+    if m.more {
+        return more(m, cx);
+    }
     let mut d = Row::new(
         div()
             .flex()
@@ -101,6 +104,69 @@ pub fn render(m: &Menu, cx: &mut Context<Dashboard>) -> Div {
                 }
             }
         }
+    }
+    d.done()
+}
+
+/// 狭いパネルの「⋯」の面（今の画面の .db-pop.db-morepop: 幅 200・余白 6。行は .db-li〈高さ 32・角丸 7・字 13.5 太字・キーは右に 12〉。
+/// 消すは赤い字で、1 回押した後は淡い赤の地〈.is-armed〉）。押す所の名前は右クリックのメニューと同じ `menu=<字>`。
+fn more(m: &Menu, cx: &mut Context<Dashboard>) -> Div {
+    let mut d = Row::new(
+        div()
+            .flex()
+            .flex_col()
+            // 今の画面の .db-morepop は幅 200 で、2 回目の「もう一度押すと消えます」が「もう一度押すと消…」と切れた。
+            // GPUI は 200 を下限に、字の幅まで広げる（作った後の採点の切れ。GPUI_PLAN の段 G2c-1）
+            .min_w(u(200.))
+            .p(u(6.))
+            // 行の間は今の画面の .db-pop の gap 8（行の高さ 32 は .db-li と同じ）
+            .gap(u(8.))
+            .bg(hex(pal::SURFACE))
+            .border_1()
+            .border_color(hex(pal::POP_LINE))
+            .rounded(u(10.))
+            .shadow(vec![BoxShadow {
+                color: alpha(0x0c2230, 0.22),
+                offset: point(px(0.), px(18.)),
+                blur_radius: px(44.),
+                spread_radius: px(0.),
+                inset: false,
+            }])
+            .text_color(hex(pal::INK)),
+    );
+    for r in &m.rows {
+        let MRow::Item(it) = r else { continue };
+        let armed = it.armed;
+        let mut b = div()
+            .flex()
+            .items_center()
+            .gap(u(8.))
+            .h(u(32.))
+            .px(u(8.))
+            .rounded(u(7.))
+            .border_1()
+            .border_color(gpui::transparent_black())
+            .when(armed, |b| b.bg(hex(0xfbe7e3)))
+            .child(
+                div()
+                    .flex_none()
+                    .whitespace_nowrap()
+                    .child(it.label.clone())
+                    .text_size(u(13.5))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(hex(if it.danger { 0xa3322a } else { pal::INK })),
+            );
+        if !it.key.is_empty() {
+            b = b.child(div().flex_1()).child(div().flex_none().text_size(u(12.)).text_color(hex(pal::MUTED)).child(it.key.clone()));
+        }
+        let id = probe::id("menu", Some(&it.label));
+        let a = it.act.clone();
+        let b = b
+            .id(id.clone())
+            .cursor_pointer()
+            .when(!armed, |b| b.hover(|s| s.bg(hex(pal::SURFACE_3))))
+            .on_click(cx.listener(move |me: &mut Dashboard, _: &gpui::ClickEvent, w, cx| me.menu_act(a.clone(), w, cx)));
+        d = d.child(b, Some(id));
     }
     d.done()
 }

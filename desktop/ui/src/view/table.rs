@@ -168,8 +168,9 @@ fn value(c: &Cell, color: u32, w: &Widths, width: f32) -> Div {
         Cell::Heat { text, alpha: a } => num().child(
             div().min_w(u(fs * w.heat_em)).px(u(w.heat_pad)).py(u(1.)).rounded(u(4.)).bg(alpha(color, *a)).text_right().child(text.clone()),
         ),
-        Cell::Zero => num().text_color(hex(dc::NOTE_INK)).child("0"),
-        Cell::Na => num().text_color(hex(dc::NOTE_INK)).child("–"),
+        // 今の画面の td.is-zero・is-na の灰（#5f6e7c）は、後の規則 .db-table td.num{color:var(--dp-nc,inherit)} に負けて本文と同じ字の色
+        Cell::Zero => num().child("0"),
+        Cell::Na => num().child("–"),
         Cell::Plain { text } => num().child(text.clone()),
         Cell::Sum { text, flag } => {
             let d = num().font_weight(FontWeight::BOLD).child(text.clone());

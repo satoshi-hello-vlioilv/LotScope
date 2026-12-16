@@ -107,6 +107,12 @@ pub struct DashIn {
     pub filter: Option<super::dfilter::DfIn>,
     /// 開いている明細の窓の状態（一時の表示。覚えない）
     pub drill: Option<super::drill::State>,
+    /// 編集の状態（段 G2c。編集の間は、この組みを見せて数える）
+    pub edit: Option<super::edit::Edit>,
+    /// 縦に並べる型のグリッドを送った分（px。今の画面の #dashGrid の scrollTop。見せる値で 0〜送れる分に収める）
+    pub scroll: f32,
+    /// 縦に並べる型で、引いている間に下の端で足した段の数（今の画面の edgeScroll。放すと 0）
+    pub grow: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -131,6 +137,44 @@ pub struct Dash {
     /// 開いている明細の窓の見せる値と、行の表の初めの 20 行の字（突き合わせが読む）
     pub drill: Option<super::drill::View>,
     pub drill_rows: Vec<Vec<String>>,
+    /// 編集のとき（段 G2c）: 道具の 2 段目・空いたマス・選んだパネル・引いている所の影
+    pub edit: Option<EditVm>,
+    /// 縦に並べる型のとき（段 G2c-1）: 送れる分・下に足す帯・下の知らせの帯
+    pub flow: Option<Flow>,
+}
+
+/// 縦に並べる型の見せる値（今の画面の paintFlow・paintScrollState）。
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Flow {
+    /// 送った分（0〜max に収めた物）と、送れる分（中身の高さ − 見える高さ）
+    pub scroll: f32,
+    pub max: f32,
+    /// 編集のとき: 最後の段の下に足す帯（置き場と、もう足せないときの字〈足せるときは空で「＋ パネル」を出す〉）
+    pub band: Option<(grid::Rect, String)>,
+    /// 見ているとき: 下の知らせの帯（下の端まで見たか・上の端か・下にあと何枚・全部の枚数）
+    pub bar: Option<FlowBar>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct FlowBar {
+    pub end: bool,
+    pub top: bool,
+    pub below: usize,
+    pub total: usize,
+}
+
+/// 編集の見せる値（段 G2c）。
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct EditVm {
+    pub bar: super::edit::Bar,
+    /// 空いたマス（列・段と置き場）
+    pub cells: Vec<(i64, i64, grid::Rect)>,
+    pub sel: String,
+    /// 引いている所の影（置き場・字「w × h」〈置けないときは「（重なるので置けません）」まで〉・置けるか）と、引いているパネル
+    pub ghost: Option<(grid::Rect, String, bool)>,
+    pub drag: String,
+    /// 知らせのそばの言葉（編集中は「編集中」の札）
+    pub hint: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -159,8 +203,14 @@ pub struct Panel {
     /// この PC の絞り込みの札（鍵・字。見出しの下に出し、× で 1 つずつ外す）と、札の段の高さ（.db-pq: 2 段まで・下の余白 4）
     pub quick: Vec<(String, String)>,
     pub quick_h: f32,
-    /// 見出しの「絞る」の字（効いていれば「絞り込み n」）
+    /// 見出しの「絞る」の字（効いていれば「絞り込み n」。編集のときは数だけ）
     pub filt: String,
+    /// 見出しの道具（見ているとき・編集・狭いパネルの ⋯）
+    pub tools: super::edit::Tools,
+    /// 数を見出しに置く（数字のパネルの中身が字の下限より低いとき。数と単位）
+    pub head_num: Option<(String, String)>,
+    /// 升の置き場（列・段・幅・高さ）
+    pub at: [i64; 4],
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -180,12 +230,25 @@ pub enum Body {
 
 /// 合わせた表の上の段の高さ（.db-boardhead の min-height 22）と、表との間 4。
 const BOARD_HEAD: f32 = 22. + 4.;
+/// 数字のパネルの数の字の下限（panel::kpi と同じ 12px）
+const KPI_MIN: f32 = 12.;
 
 /// 開いているダッシュボード（覚え tpa.dash.v1 の id → 既定 → 一覧の最後）と、その覚え。
 pub fn current(i: &DashIn) -> (Option<&Value>, Value) {
     let memo = i.ui_state.as_ref().map(|u| tabs::memo(u, "tpa.dash.v1")).unwrap_or(Value::Null);
     let remembered = memo["id"].as_str().map(str::to_string).or_else(|| memo["id"].as_i64().map(|n| n.to_string())).unwrap_or_default();
-    (i.list.as_ref().and_then(|l| dash::current(l, &remembered)), memo)
+    // 空から作っている間は、開いている物が無い（今の画面の S.id = null）
+    let cur = if i.edit.as_ref().is_some_and(|e| e.blank) { None } else { i.list.as_ref().and_then(|l| dash::current(l, &remembered)) };
+    (cur, memo)
+}
+
+/// 見せる・数える組み（編集の間は編集の組み・ほかは開いている物の body）。
+pub fn body<'a>(i: &'a DashIn, cur: Option<&'a Value>) -> &'a Value {
+    static NULL: Value = Value::Null;
+    match &i.edit {
+        Some(e) => &e.layout,
+        None => cur.map(|c| &c["body"]).unwrap_or(&NULL),
+    }
 }
 
 /// 今日（'YYYY-MM-DD'。答えの now から。控えの時計に合わせる〈この PC の時計でなく〉）。
@@ -201,12 +264,19 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
     let list = i.list.as_ref().unwrap_or(&null);
     let (cur, memo) = current(i);
     let id = cur.map(dash::id_of).unwrap_or_default();
-    let body = cur.map(|c| &c["body"]).unwrap_or(&null);
+    let body = body(i, cur);
     let panels_in: &[Value] = body["panels"].as_array().map(Vec::as_slice).unwrap_or(&[]);
-    let rows = body["rows"].as_u64().unwrap_or(8).clamp(1, 1200) as u32;
+    // 縦に並べる型（layout.flow = "scroll"）は、見ているときも 1 画面（8 段）か下の端までの段を描く（今の画面の gridRows）
+    let scroll_flow = body["flow"].as_str() == Some("scroll");
+    let bottom = panels_in.iter().map(|p| u(p, "y", 0) + u(p, "h", 1)).max().unwrap_or(0);
+    let rows = match &i.edit {
+        Some(e) => e.grid_rows().clamp(1, 1200) as u32 + if scroll_flow { i.grow } else { 0 },
+        None if scroll_flow => bottom.clamp(grid::SCREEN_ROWS, 1200),
+        None => body["rows"].as_u64().unwrap_or(8).clamp(1, 1200) as u32,
+    };
     let today = today(i);
     let slice = &memo["slice"][id.as_str()];
-    let cfg = pop::bar_cfg(&memo, &id, body, false);
+    let cfg = pop::bar_cfg(&memo, &id, body, i.edit.is_some());
     let off = pop::bar_off(&cfg);
     let loaded = i.list.is_some();
     let srcs: Vec<Value> = i.sources.as_ref().and_then(|s| s["items"].as_array().cloned()).unwrap_or_default();
@@ -214,7 +284,9 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
     let groups = dash::equip_groups(tree, s(slice, "set"));
     let hit = ask(i, |a| a.hit_count());
     // ダッシュボードが 1 つも無い（組み込みも外した）ときも、空の組み（8 段・パネル 0 枚）で帯を出す（今の画面の open の空の枝）
-    let slicer = (loaded && !off).then(|| dash::slicer(slice, tree, &today, (hit, panels_in.len()), &pop::bar_parts(&cfg)));
+    // 編集のときは帯を出さない（道具の段の「スライサー … ×」で分かる）
+    let slicer =
+        (loaded && !off && i.edit.is_none()).then(|| dash::slicer(slice, tree, &today, (hit, panels_in.len()), &pop::bar_parts(&cfg)));
     let sets = i.sets.as_ref().unwrap_or(&null);
     let set = boards::set_id(&memo, sets);
     let pop = i.pop.map(|k| match k {
@@ -222,15 +294,48 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
         pop::Kind::Pick => pop::pick(slice, tree).map(pop::Pop::Pick).unwrap_or(pop::Pop::PickWait),
         pop::Kind::Date => pop::Pop::Date(pop::cal_pop(&i.cal, &slice["period"], &today)),
         pop::Kind::SetSave => pop::Pop::SetSave(boards::set_save(list, sets, set.as_deref(), cur, &i.save)),
+        pop::Kind::SaveAs => pop::Pop::SaveAs(boards::save_as(list, &i.save)),
         pop::Kind::Filter => match (&i.filter, i.filter.as_ref().and_then(|f| panels_in.iter().find(|p| s(p, "id") == f.panel))) {
             (Some(f), Some(p)) => pop::Pop::Filter(Box::new(super::dfilter::pop(f, p))),
             _ => pop::Pop::PickWait,
         },
-        pop::Kind::Cfg => pop::Pop::Cfg(pop::cfg_pop(&cfg, false, panels_in.iter().filter(|p| s(p, "visual") == "slicer").count())),
+        pop::Kind::Cfg => {
+            pop::Pop::Cfg(pop::cfg_pop(&cfg, i.edit.is_some(), panels_in.iter().filter(|p| s(p, "visual") == "slicer").count()))
+        }
     });
-    let areas = grid::areas(win_w, win_h, header_h, slicer.is_some());
-    let cx = PanelCx { grid: &areas.grid, rows, srcs: &srcs, groups: &groups, slice, today: &today, measure };
-    let panels = ask(i, |a| panels_in.iter().map(|p| panel_vm(p, a, i.answers.get(s(p, "id")), &cx)).collect());
+    let mut areas = grid::areas(win_w, win_h, header_h, slicer.is_some(), i.edit.is_some());
+    let mut scroll = (0., 0.);
+    if scroll_flow {
+        // 1 段の高さは下の帯を引く前の箱で測る（今の画面の measureRow）。見ているときは見える箱から下の帯の分を引く
+        let row_h = grid::scroll_row_h(areas.grid.h);
+        if i.edit.is_none() {
+            areas.grid.h = (areas.grid.h - grid::FLOWBAR_H).max(0.);
+        }
+        let full = grid::scroll_layout(&areas.grid, rows, row_h, 0.);
+        let max = (full.h - areas.grid.h).max(0.);
+        scroll = (i.scroll.clamp(0., max), max);
+        areas.layout = grid::scroll_layout(&areas.grid, rows, row_h, scroll.0);
+    }
+    let cx = PanelCx { grid: &areas.layout, rows, srcs: &srcs, groups: &groups, slice, today: &today, measure, edit: i.edit.as_ref() };
+    let panels: Vec<Panel> = ask(i, |a| panels_in.iter().map(|p| panel_vm(p, a, i.answers.get(s(p, "id")), &cx)).collect());
+    let flow = scroll_flow.then(|| {
+        let g = &areas.grid;
+        let band = i.edit.as_ref().map(|e| {
+            let at = grid::place(&areas.layout, rows, 0, bottom, grid::COLS, 1);
+            let n = e.max_panels();
+            (at, if e.panels().len() as i64 >= n { format!("パネルは {n} 枚までです") } else { String::new() })
+        });
+        // 下にまだある枚数は、見える箱の下の端より下に下の端があるパネル（下で切れている物も数える）。今の画面の paintScrollState は
+        // 上の端が下にあるパネルだけを数え、下で切れたパネルしか残っていないと、最後まで送っていないのに「↓ 下にあと 0 枚」と出た
+        // （作った後の採点の状態が見えない所。GPUI_PLAN の段 G2c-1）。最後まで送っていなければ、ここは 1 枚以上になる
+        let bar = i.edit.is_none().then(|| FlowBar {
+            end: scroll.0 + g.h >= scroll.1 + g.h - 2.,
+            top: scroll.0 < 2.,
+            below: panels.iter().filter(|p| p.rect.y + p.rect.h > g.y + g.h + 2.).count(),
+            total: panels.len(),
+        });
+        Flow { scroll: scroll.0, max: scroll.1, band, bar }
+    });
     Dash {
         picker: dash::picker(list, cur),
         set_bar: boards::set_bar(list, sets, set.as_deref(), cur),
@@ -243,7 +348,7 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
         id,
         loaded,
         slicer_off: loaded && off,
-        none: (loaded && cur.is_none()).then(|| {
+        none: (loaded && cur.is_none() && i.edit.is_none()).then(|| {
             let next = if list["hidden"].as_array().is_some_and(|h| !h.is_empty()) {
                 "「外した組み込み」を戻してください"
             } else {
@@ -253,15 +358,50 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
         }),
         drill: i.drill.as_ref().map(super::drill::view),
         drill_rows: i.drill.as_ref().map(|d| super::drill::first_rows(&d.rv, 20)).unwrap_or_default(),
+        edit: i.edit.as_ref().map(|e| edit_vm(e, cur, list, &areas.layout, rows, off, slice, &groups, &today)),
+        flow,
+    }
+}
+
+/// 編集の見せる値（道具の 2 段目・空いたマス・引いている所の影）。
+#[allow(clippy::too_many_arguments)]
+fn edit_vm(
+    e: &super::edit::Edit,
+    cur: Option<&Value>,
+    list: &Value,
+    g: &grid::Rect,
+    rows: u32,
+    off: bool,
+    slice: &Value,
+    groups: &[(String, Vec<String>)],
+    today: &str,
+) -> EditVm {
+    // 効いているスライサーの字（期間・設備）
+    let per = slice["period"]["kind"].as_str().is_some_and(|k| !k.is_empty()).then(|| dash::slice_word(&slice["period"], today));
+    let eqs: Vec<String> = slice["equips"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
+    let eq = (!eqs.is_empty()).then(|| dash::eq_word(&eqs, groups));
+    let word: Vec<String> = [per, eq].into_iter().flatten().filter(|w| !w.is_empty()).collect();
+    let place = |r: &super::edit::R| grid::place(g, rows, r.x as u32, r.y as u32, r.w as u32, r.h as u32);
+    let ghost = e.drag.as_ref().and_then(|d| {
+        let r = d.r?;
+        let t = format!("{} × {}{}", r.w, r.h, if d.ok { "" } else { "（重なるので置けません）" });
+        Some((place(&r), t, d.ok))
+    });
+    EditVm {
+        bar: super::edit::bar(e, cur, list, off, word.join("・")),
+        cells: e.cells().into_iter().map(|(x, y)| (x, y, place(&super::edit::R { x, y, w: 1, h: 1 }))).collect(),
+        sel: e.sel.clone(),
+        ghost,
+        drag: e.drag.as_ref().map(|d| d.id.clone()).unwrap_or_default(),
+        hint: super::edit::hint(e),
     }
 }
 
 /// 数えるときのパネルを作る係（model::slice::Ask）を、開いているダッシュボードと覚えから組んで f に渡す。
 pub fn ask<R>(i: &DashIn, f: impl FnOnce(&slice::Ask) -> R) -> R {
-    let null = Value::Null;
     let (cur, memo) = current(i);
     let id = cur.map(dash::id_of).unwrap_or_default();
-    let body = cur.map(|c| &c["body"]).unwrap_or(&null);
+    let body = body(i, cur);
     let panels: &[Value] = body["panels"].as_array().map(Vec::as_slice).unwrap_or(&[]);
     let srcs: &[Value] = i.sources.as_ref().and_then(|s| s["items"].as_array()).map(Vec::as_slice).unwrap_or(&[]);
     let can_equip = |src: &str| srcs.iter().any(|x| x["key"].as_str() == Some(src) && slice::truthy(&x["equip"]));
@@ -270,7 +410,7 @@ pub fn ask<R>(i: &DashIn, f: impl FnOnce(&slice::Ask) -> R) -> R {
         slice: &memo["slice"][id.as_str()],
         picks: &memo["pick"][id.as_str()],
         quick: &memo["quick"][id.as_str()],
-        off: pop::bar_off(&pop::bar_cfg(&memo, &id, body, false)),
+        off: pop::bar_off(&pop::bar_cfg(&memo, &id, body, i.edit.is_some())),
         can_equip: &can_equip,
     })
 }
@@ -292,6 +432,7 @@ struct PanelCx<'a> {
     slice: &'a Value,
     today: &'a str,
     measure: Measure<'a>,
+    edit: Option<&'a super::edit::Edit>,
 }
 
 /// スライサーが効いている印の字（パネルの題の横の札）: 「前日→今日・CR ライン・合金 A1100」。
@@ -329,6 +470,8 @@ struct HeadParts<'a> {
     warn: Option<&'a dash::Warn>,
     /// 「絞る」の字（効いていれば「絞り込み n」）
     filt: &'a str,
+    tools: &'a super::edit::Tools,
+    num: Option<&'a (String, String)>,
 }
 
 /// 見出しの畳み（paintPanel の folds の順）。
@@ -348,20 +491,32 @@ fn pbtn_w(t: &str, icon: bool, measure: Measure) -> f32 {
 fn head_fit(h: &HeadParts, measure: Measure) -> HeadFit {
     let inner = h.w - 2. * grid::PANEL_BORDER - 24.;
     let mut fit = HeadFit { badge_icon: !h.badge.is_empty() && inner <= dash::NARROW, warn_count: false };
-    let tools = [pbtn_w(h.filt, true, measure), pbtn_w("組む", false, measure)];
+    // 道具の幅: 見ているとき「絞る」と「組む」・編集のとき絵だけの 4 つ（.db-pbtn.is-ic: 28。数・消す？は字の分広い）・狭いと ⋯（30）
+    let ic = |t: &str| if t.is_empty() { 28. } else { 12. + 13. + 4. + measure(t, 12., true) + 2. };
+    let tools: Vec<f32> = match h.tools {
+        super::edit::Tools::View => vec![pbtn_w(h.filt, true, measure), pbtn_w("組む", false, measure)],
+        super::edit::Tools::Edit { armed } => vec![ic(h.filt), 28., 28., ic(if *armed { "消す？" } else { "" })],
+        super::edit::Tools::More => vec![30.],
+    };
     loop {
         let mut items: Vec<f32> = Vec::new();
         if h.dot {
             items.push(9.);
         }
         // 置き換えた期間の言葉（.db-tsw）は左右の余白 3・外の余白 1
-        items.push((measure(h.title, 14., true) + if h.marked { 8. } else { 0. }).max(14. * 3.));
+        let title = (measure(h.title, 14., true) + if h.marked { 8. } else { 0. }).max(14. * 3.);
+        items.push(title);
+        if let Some((n, unit)) = h.num {
+            // 見出しの数（.db-hnum: 数 15 太字・間 3・単位 12 太字）
+            items.push(measure(n, 15., true) + if unit.is_empty() { 0. } else { 3. + measure(unit, 12., true) });
+        }
         if !h.badge.is_empty() {
             // .db-sbadge: 左右の余白 7・絵 11・間 3・枠 1（絵だけは余白 5・絵 12）
             items.push(if fit.badge_icon { 5. + 12. + 5. + 2. } else { 7. + 11. + 3. + measure(h.badge, 11.5, true) + 7. + 2. });
         }
         items.push(0.);
-        let mut warn_cut = false;
+        // 注意の札の字（.db-warnb > span）の幅と、上限で切れた分（縮む札だけ。件数の形は縮めない）
+        let mut warn_text: Option<(f32, f32)> = None;
         if let Some(w) = h.warn {
             // .db-warnb: 左の余白 7・絵 14・間 5・字・右の余白 9。上限は min(26em, 60%)。件数の形は縮めない
             let more = if w.more.is_empty() { 0. } else { 5. + measure(&w.more, 12., true) };
@@ -371,12 +526,24 @@ fn head_fit(h: &HeadParts, measure: Measure) -> HeadFit {
                 7. + 14. + 5. + measure(&w.head, 12., true) + more + 9.
             };
             let cap = (12_f32 * 26.).min(0.6 * inner);
-            warn_cut = !(w.head.is_empty() || fit.warn_count) && natural > cap;
-            items.push(natural.min(if fit.warn_count { f32::MAX } else { cap }));
+            let shrinks = !(w.head.is_empty() || fit.warn_count);
+            if shrinks {
+                warn_text = Some((measure(&w.head, 12., true), (natural - cap).max(0.)));
+            }
+            items.push(natural.min(if shrinks { cap } else { f32::MAX }));
         }
-        items.extend(tools);
+        items.extend(tools.iter().copied());
         let total: f32 = items.iter().sum::<f32>() + 8. * (items.len() - 1) as f32;
-        let cut = total > inner + 0.5 || warn_cut;
+        // 入らない分は、縮む物（題〈下限 3em〉と注意の札）が幅に比べて分け合う（flex-shrink: 1）。今の画面と同じく、
+        // 字が 1px を超えて切れる（scrollWidth > clientWidth + 1。どちらも整数）ときだけ畳む（前は 0.5px はみ出しただけで畳み、
+        // 縦に並べる型の 1280〈帯の分 5px 狭い〉で今の画面の出す「読めない設備」を件数に畳んでいた）
+        let warn_box = warn_text.map_or(0., |(t, c)| t - c + 7. + 14. + 5. + 9.);
+        let over = (total - inner).max(0.);
+        let share = |base: f32| if over > 0. { over * base / (title + warn_box) } else { 0. };
+        let clipped = |natural: f32, lost: f32| natural.round() - (natural - lost).round() > 1.;
+        let title_cut = clipped(title, share(title).min(title - 14. * 3.)) || over > title - 14. * 3. + warn_box;
+        let warn_cut = warn_text.is_some_and(|(t, c)| clipped(t, c + share(warn_box)));
+        let cut = title_cut || warn_cut;
         if !cut {
             return fit;
         }
@@ -403,7 +570,77 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
     let (title, title_mark) = dash::slice_title(s(p, "title"), word.as_deref());
     let mut warn = d.and_then(|d| dash::warn(&dash::notes(d), rect.w - 2. * grid::PANEL_BORDER));
     let quick = super::dfilter::chips(&a.quick[s(p, "id")]);
-    let filt = if quick.is_empty() { "絞る".to_string() } else { format!("絞り込み {}", quick.len()) };
+    let tools = super::edit::tools(cx.edit, s(p, "id"), rect.w);
+    let filt = match (&tools, quick.len()) {
+        (super::edit::Tools::View, 0) => "絞る".to_string(),
+        (super::edit::Tools::View, n) => format!("絞り込み {n}"),
+        // 狭いパネルの「⋯」は絞るも畳む（字は出さない）
+        (super::edit::Tools::More, _) | (_, 0) => String::new(),
+        (_, n) => n.to_string(),
+    };
+    let sub = if matches!(visual, "kpi" | "board") { String::new() } else { meta.clone() };
+    let (body_w, body_h) = grid::body(&rect, !sub.is_empty());
+    let quick_h = quick_rows_h(&quick, body_w, measure);
+    // 中身を高さ h で描く（図と下の知らせ〈.db-pf〉）
+    let draw = |h: f32| -> (Body, String) {
+        let mut foot = String::new();
+        let body = match (ans, d) {
+            (None, _) => Body::Wait,
+            (Some(Err(e)), _) => Body::Error(e.clone()),
+            (_, Some(d)) if d["facets"].is_array() => {
+                // 設備ごとに並べる（今の画面の facets）。数字の形だけ移した（グラフ・表は縦軸をそろえる形と一緒に後の段で）
+                if visual != "kpi" {
+                    Body::Later("設備ごとに並べる".into())
+                } else {
+                    let f = panel::facets(p, d, body_w, h);
+                    foot = f.more.clone();
+                    Body::Facets(f)
+                }
+            }
+            (_, Some(d)) => match visual {
+                "kpi" => Body::Kpi(panel::kpi(p, d, meta.clone(), body_w, h)),
+                "bar" => {
+                    let b = panel::bars(p, d, h);
+                    let longest = b.rows.iter().map(|r| measure(&r.name, 11., false)).fold(0., f32::max);
+                    let l = panel::bar_layout(body_w, h, b.rows.len(), longest);
+                    foot = b.note.clone();
+                    Body::Bars(b, l)
+                }
+                "time" => Body::Trend(panel::trend(p, d, body_w, h)),
+                "board" => {
+                    let b = board::board(p, d);
+                    let two = b.heads.iter().any(|h| !h.cols.is_empty());
+                    let f = board::fit(body_w, h - BOARD_HEAD, &b.rows.iter().map(board::Row::tall).collect::<Vec<_>>(), two);
+                    if f.hidden > 0 {
+                        foot =
+                            format!("ほか {} {}（パネルを大きくすると出ます）", f.hidden, if b.row_name == "設備" { "設備" } else { "行" });
+                    }
+                    let ws = board::table_widths(&b, &f, body_w, measure);
+                    Body::Board(b, f, ws)
+                }
+                v => Body::Later(v.to_string()),
+            },
+            _ => Body::Wait,
+        };
+        (body, foot)
+    };
+    let (mut body, mut foot) = draw((body_h - quick_h).max(0.));
+    // 下の知らせの段（.db-pf）の分だけ中身が低くなる: 今の画面と同じく、新しい高さ（clientHeight。整数）でもう一度描く。
+    // 描き直した知らせが空なら、前の知らせのまま（今の画面の dashboard.js の again）
+    if !foot.is_empty() && ans.is_some_and(|a| a.is_ok()) {
+        let (_, raw_h) = grid::body_raw(&rect, !sub.is_empty());
+        let (b2, f2) = draw((raw_h - quick_h - grid::FOOT_H).max(0.).round());
+        body = b2;
+        if !f2.is_empty() {
+            foot = f2;
+        }
+    }
+    // 数字のパネルの中身が字の下限（12px）より低い（1280 の段 10 の 1 段のパネル: 中身 4px）と、数が枠の下で切れて読めなかった
+    // （今の画面も同じ）。GPUI は数を見出しの題の右に置く（作った後の採点の切れ。GPUI_PLAN の段 G2c-1）
+    let head_num = match &body {
+        Body::Kpi(k) if body_h - quick_h < KPI_MIN => Some((k.text.clone(), k.unit.clone())),
+        _ => None,
+    };
     let fit = head_fit(
         &HeadParts {
             w: rect.w,
@@ -413,6 +650,8 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
             badge: &badge,
             warn: warn.as_ref(),
             filt: &filt,
+            tools: &tools,
+            num: head_num.as_ref(),
         },
         measure,
     );
@@ -421,48 +660,6 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
             w.head.clear();
         }
     }
-    let sub = if matches!(visual, "kpi" | "board") { String::new() } else { meta.clone() };
-    let (body_w, body_h) = grid::body(&rect, !sub.is_empty());
-    let quick_h = quick_rows_h(&quick, body_w, measure);
-    let body_h = (body_h - quick_h).max(0.);
-    let mut foot = String::new();
-    let body = match (ans, d) {
-        (None, _) => Body::Wait,
-        (Some(Err(e)), _) => Body::Error(e.clone()),
-        (_, Some(d)) if d["facets"].is_array() => {
-            // 設備ごとに並べる（今の画面の facets）。数字の形だけ移した（グラフ・表は縦軸をそろえる形と一緒に後の段で）
-            if visual != "kpi" {
-                Body::Later("設備ごとに並べる".into())
-            } else {
-                let f = panel::facets(p, d, body_w, body_h);
-                foot = f.more.clone();
-                Body::Facets(f)
-            }
-        }
-        (_, Some(d)) => match visual {
-            "kpi" => Body::Kpi(panel::kpi(p, d, meta, body_w, body_h)),
-            "bar" => {
-                let b = panel::bars(p, d, body_h);
-                let longest = b.rows.iter().map(|r| measure(&r.name, 11., false)).fold(0., f32::max);
-                let l = panel::bar_layout(body_w, body_h, b.rows.len(), longest);
-                foot = b.note.clone();
-                Body::Bars(b, l)
-            }
-            "time" => Body::Trend(panel::trend(p, d, body_w, body_h)),
-            "board" => {
-                let b = board::board(p, d);
-                let tall = b.heads.iter().any(|h| !h.cols.is_empty());
-                let f = board::fit(body_w, body_h - BOARD_HEAD, b.rows.len(), tall, tall);
-                if f.hidden > 0 {
-                    foot = format!("ほか {} {}（パネルを大きくすると出ます）", f.hidden, if b.row_name == "設備" { "設備" } else { "行" });
-                }
-                let ws = board::table_widths(&b, &f, body_w, measure);
-                Body::Board(b, f, ws)
-            }
-            v => Body::Later(v.to_string()),
-        },
-        _ => Body::Wait,
-    };
     Panel {
         id: s(p, "id").to_string(),
         rect,
@@ -481,6 +678,9 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
         quick,
         quick_h,
         filt,
+        tools,
+        head_num,
+        at: [u(p, "x", 0) as i64, u(p, "y", 0) as i64, u(p, "w", 1) as i64, u(p, "h", 1) as i64],
     }
 }
 
@@ -575,6 +775,29 @@ mod tests {
         assert_eq!(d.panels[0].sub, "", "数字は添え書きを数の横に出す");
     }
 
+    /// 数字のパネルの中身が字の下限より低い（1280 の段 10 の 1 段）なら、数を見出しに置く（中身の下で切れて読めなかった）
+    #[test]
+    fn tiny_kpi_moves_number_to_head() {
+        let list = |rows: u32| {
+            json!({"standardId": "b:s", "items": [{"id": "b:s", "name": "標準", "scope": "default", "builtin": true, "body": {"rows": rows, "panels": [
+            {"id": "k", "x": 0, "y": 0, "w": 4, "h": 1, "visual": "kpi", "source": "src:wip", "title": "仕掛", "fmt": {"kmeta": "row"}}]}}]})
+        };
+        let ans = || {
+            let mut a = HashMap::new();
+            a.insert(
+                "k".to_string(),
+                Ok(json!({"cells": [{"r": [], "c": [], "v": [1200]}], "measures": [{"agg": "lots"}], "now": "2026-10-03 10:00:00"})),
+            );
+            a
+        };
+        let at = |rows: u32, w: f32, h: f32| {
+            let i = DashIn { list: Some(list(rows)), answers: ans(), at: Some((9, 5)), ..Default::default() };
+            dash(&i, w, h, 52., &estimate).panels[0].head_num.clone()
+        };
+        assert_eq!(at(10, 1280., 720.), Some(("1,200".to_string(), "ロット".to_string())));
+        assert_eq!(at(8, 1728., 1152.), None, "中身に入るなら中身に描く");
+    }
+
     /// 見出しの畳み: 入れば畳まない → 切れるならスライサーの印を絵だけ → まだ切れるなら注意の札を件数に（今の画面の順）。
     #[test]
     fn head_folds_in_order() {
@@ -587,13 +810,51 @@ mod tests {
             badge: "前日→9月",
             warn: Some(&w),
             filt: "絞る",
+            tools: &crate::model::edit::Tools::View,
+            num: None,
         };
         let fit = |pw, t| head_fit(&h(pw, t), &estimate);
         assert_eq!(fit(700., "9月の実績本数"), HeadFit { badge_icon: false, warn_count: false });
         assert_eq!(fit(470., "9月の実績本数"), HeadFit { badge_icon: true, warn_count: false });
         assert_eq!(fit(411., "9月の実績本数"), HeadFit { badge_icon: true, warn_count: true });
         // 狭いパネル（中身 360 以下）は、はじめから印を絵だけに
-        let narrow = HeadParts { w: 380., dot: true, title: "仕掛", marked: false, badge: "CR ライン", warn: None, filt: "絞る" };
+        let narrow = HeadParts {
+            w: 380.,
+            dot: true,
+            title: "仕掛",
+            marked: false,
+            badge: "CR ライン",
+            warn: None,
+            filt: "絞る",
+            tools: &crate::model::edit::Tools::View,
+            num: None,
+        };
         assert!(head_fit(&narrow, &estimate).badge_icon);
+    }
+
+    /// 畳むのは字が 1px を超えて切れるときだけ（今の画面の scrollWidth > clientWidth + 1）。入らない分は題と注意の札が分け合う。
+    /// 縦に並べる型の 1280 の編集（帯の分 5px 狭い）で、2px はみ出すだけの「読めない設備」を件数に畳んでいた割れ。
+    #[test]
+    fn head_folds_only_when_text_is_cut() {
+        let w = dash::Warn { head: "読めない設備".into(), more: String::new(), count: 1, all: vec![] };
+        let tools = crate::model::edit::Tools::Edit { armed: false };
+        let h = |pw: f32| HeadParts {
+            w: pw,
+            dot: true,
+            title: "前日の実績本数",
+            marked: false,
+            badge: "",
+            warn: Some(&w),
+            filt: "",
+            tools: &tools,
+            num: None,
+        };
+        let need =
+            9. + estimate("前日の実績本数", 14., true) + (7. + 14. + 5. + estimate("読めない設備", 12., true) + 9.) + 4. * 28. + 8. * 7.;
+        let fits = need + 2. * grid::PANEL_BORDER + 24.;
+        let none = HeadFit { badge_icon: false, warn_count: false };
+        assert_eq!(head_fit(&h(fits), &estimate), none);
+        assert_eq!(head_fit(&h(fits - 2.), &estimate), none, "2px は題と札で 1px ずつ縮むだけ（切れない）");
+        assert!(head_fit(&h(fits - 8.), &estimate).warn_count, "題が 1px を超えて切れるなら件数に畳む");
     }
 }

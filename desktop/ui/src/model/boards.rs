@@ -444,6 +444,8 @@ pub struct SaveIn {
     pub scope: String,
     pub std: bool,
     pub err: String,
+    /// 名前を付けて保存: 負ける★を外す印を外した（今の画面の #dbUnstar。既定は入っている）
+    pub keep_star: bool,
 }
 
 /// 開いたときの値: 名前は「いまのセットの名前 のコピー」か「わたしのセット」・置き場は全員の既定（書ける人）か自分だけ・★は入れる。
@@ -454,6 +456,7 @@ pub fn save_open(list: &Value, sets: &Value, set: Option<&str>) -> SaveIn {
         scope: if list["canEditDefault"].as_bool() == Some(true) { "default" } else { "me" }.into(),
         std: true,
         err: String::new(),
+        keep_star: false,
     }
 }
 
@@ -491,6 +494,120 @@ pub fn set_save(list: &Value, sets: &Value, set: Option<&str>, cur: Option<&Valu
         scopes: scope_opts(list, &v.scope),
         std: v.std,
         items,
+        err: v.err.clone(),
+    }
+}
+
+/// 「名前を付けて保存…」を開いたときの値（今の画面の saveAsHtml: 名前はいまの物の名前・置き場はいまの物の置き場〈組み込みは入れ替えの
+/// 置き場・直せない物は自分だけ〉・★はいまの物が標準なら入れる）。
+pub fn save_as_open(list: &Value, cur: Option<&Value>) -> SaveIn {
+    let scope = match cur {
+        Some(it) if it["builtin"].as_bool() == Some(true) => super::edit::swap_scope(list).to_string(),
+        Some(it) if it["canEdit"].as_bool() == Some(true) => s(it, "scope").to_string(),
+        _ => String::new(),
+    };
+    SaveIn {
+        name: cur.map(|it| s(it, "name").to_string()).unwrap_or_else(|| "わたしのダッシュボード".into()),
+        scope: if scope.is_empty() { "me".into() } else { scope },
+        std: cur.is_some_and(|it| id_of(it) == id_text(&list["standardId"])),
+        err: String::new(),
+        keep_star: false,
+    }
+}
+
+/// 名前を付けて保存の行き先（今の画面の savePlan）: 同じ置き場の同じ名前 → 上書き（over。直せる物だけ）／組み込みと同じ名前
+/// （自分だけ・全員の既定）→ 組み込みの代わり（swap）／ほか → 新しく（new）。★を付けるとき、先の置き場に★があれば、その★に負ける（beaten）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct Plan<'a> {
+    pub kind: &'static str,
+    pub row: Option<&'a Value>,
+    pub ok: bool,
+    pub beaten: Option<&'a Value>,
+}
+
+pub fn save_plan<'a>(list: &'a Value, name: &str, scope: &str, star: bool) -> Plan<'a> {
+    let items = arr(&list["items"]);
+    let same = items.iter().find(|x| x["builtin"].as_bool() != Some(true) && s(x, "scope") == scope && s(x, "name") == name);
+    let builtin = |x: &&Value| x["builtin"].as_bool() == Some(true) || !s(x, "replaces").is_empty();
+    let builtin_name = items.iter().filter(builtin).chain(arr(&list["hidden"])).any(|x| s(x, "name") == name);
+    let (kind, ok) = match same {
+        Some(r) => ("over", r["canEdit"].as_bool() == Some(true)),
+        None if scope != "all" && builtin_name => ("swap", true),
+        None => ("new", true),
+    };
+    let rank = |k: &str| ORDER.iter().position(|o| *o == k);
+    let top = by_id(list, &id_text(&list["standardId"]));
+    let beaten = top.filter(|t| {
+        star && t["builtin"].as_bool() != Some(true) && rank(s(t, "scope")) < rank(scope) && same.is_none_or(|r| id_of(r) != id_of(t))
+    });
+    Plan { kind, row: same, ok, beaten }
+}
+
+/// 「名前を付けて保存…」の面（今の画面の saveAsHtml と paintSavePlan）。
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SaveAs {
+    pub title: String,
+    pub note: String,
+    pub name: String,
+    pub scopes: Vec<ScopeOpt>,
+    pub std: bool,
+    /// 書けない置き場の物と同じ名前（帯の字。書けるときは空）
+    pub no: String,
+    /// 負ける★を外す印（字・添え書き・入っているか・押せるか）
+    pub unstar: Option<(String, String, bool, bool)>,
+    /// 保存のボタンの字・説明・押せるか・行き先（new・over・swap）
+    pub button: String,
+    pub tip: String,
+    pub ok: bool,
+    pub kind: String,
+    pub err: String,
+}
+
+pub fn save_as(list: &Value, v: &SaveIn) -> SaveAs {
+    let name = v.name.trim();
+    let p = save_plan(list, name, &v.scope, v.std);
+    let at = format!("「{name}」〔{}〕", scope_name(&v.scope));
+    let unstar = p.beaten.map(|b| {
+        let can = b["canEdit"].as_bool() == Some(true);
+        (
+            format!("「{}」〔{}〕の★を外す", s(b, "name"), scope_name(s(b, "scope"))),
+            if can {
+                "外さないと、アプリを開いたときはそちらが先に出ます".to_string()
+            } else {
+                "その★が先に効くので、アプリを開いたときはそちらが出ます（外せるのは直せる人だけ）".to_string()
+            },
+            can && !v.keep_star,
+            can,
+        )
+    });
+    let tip = match p.kind {
+        "swap" => format!(
+            "組み込みの「{name}」を、いまの並びで置き換えます（{}。▾ の「組み込みに戻す」で戻せます）",
+            if v.scope == "me" { "自分の一覧だけ" } else { "全員の一覧" }
+        ),
+        "over" => format!("{at}を、いまの並びで上書きします"),
+        _ => format!("{at}として新しく置きます"),
+    };
+    SaveAs {
+        title: "名前を付けて保存".into(),
+        note: "同じ置き場に同じ名前があれば上書きします".into(),
+        name: v.name.clone(),
+        scopes: scope_opts(list, &v.scope),
+        std: v.std,
+        no: if !name.is_empty() && !p.ok {
+            format!("{at}は直せない置き場の物です。別の名前にしてください")
+        } else {
+            String::new()
+        },
+        unstar,
+        button: if name.is_empty() {
+            "保存".into()
+        } else {
+            format!("{at}に{}", if p.kind == "new" { "保存" } else { "上書き保存" })
+        },
+        tip,
+        ok: !name.is_empty() && p.ok,
+        kind: p.kind.into(),
         err: v.err.clone(),
     }
 }

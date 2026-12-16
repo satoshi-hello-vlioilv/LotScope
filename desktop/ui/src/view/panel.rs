@@ -3,8 +3,9 @@
 
 use super::table;
 use crate::model::drill;
+use crate::model::edit::Tools;
 use crate::model::panel::{BarLayout, Bars, Facets, Kpi, Trend};
-use crate::model::screen::{Body, Panel};
+use crate::model::screen::{Body, EditVm, Panel};
 use crate::theme::{dash as dc, fs, pal, u};
 use crate::widgets::{alpha, hex, icon, line, rect, shadow_sm, text_at, text_w, Align, Icon};
 use gpui::prelude::*;
@@ -43,6 +44,84 @@ pub enum Hit {
     QDrop(String),
     /// 数（明細を開く印）
     Dr(Dr),
+    /// 見出しの道具（段 G2c）: 組む（見ているときは編集に入る）・複製・消す（もう一度押すと消える）・狭いパネルの ⋯
+    Edit,
+    Dup,
+    Del,
+    More,
+}
+
+/// 編集の線の色（dashboard.css の .db-screen.is-edit .db-p の枠・.db-rz の角の印 #9aa7b2）。
+const EDIT_LINE: u32 = 0xc9d4de;
+const RZ_MARK: u32 = 0x9aa7b2;
+
+/// 四隅の取っ手（.db-rz: 18×18。中に 9×9 の L の印〈線 2.5・端から 3〉。ふだんは薄く、パネルに指を置くか選ぶと藍）。
+/// 名前は db-rz=<パネル>:<向き>（今の画面の .db-p[data-id] [data-rz]）。
+fn corners(id: &str, sel: bool) -> Div {
+    let group: gpui::SharedString = format!("db-p-{id}").into();
+    let mut row = crate::probe::Row::new(div().absolute().inset_0());
+    for dir in ["nw", "ne", "sw", "se"] {
+        let (n, w) = (dir.starts_with('n'), dir.ends_with('w'));
+        let mut box_ = div().absolute().size(u(18.));
+        box_ = if n { box_.top_0() } else { box_.bottom_0() };
+        box_ = if w { box_.left_0() } else { box_.right_0() };
+        let mut mark = div().absolute().size(u(9.)).border_color(hex(if sel { pal::H_INPUT } else { RZ_MARK }));
+        mark = if n { mark.top(u(3.)).border_t(u(2.5)) } else { mark.bottom(u(3.)).border_b(u(2.5)) };
+        mark = if w { mark.left(u(3.)).border_l(u(2.5)) } else { mark.right(u(3.)).border_r(u(2.5)) };
+        let mark = if sel { mark } else { mark.opacity(0.5).group_hover(group.clone(), |s| s.opacity(1.).border_color(hex(pal::H_INPUT))) };
+        row = row.child(box_.child(mark), Some(crate::probe::id("db-rz", Some(&format!("{id}:{dir}")))));
+    }
+    row.done()
+}
+
+/// 編集の見出しの小さなボタン（.db-pbtn.is-ic: 高さ 24・幅 28 から・左右の余白 6・絵 14）。danger は消す（ふだんは灰・指を置くか
+/// 1 回押すと赤の地）。
+fn ic_btn(kind: Icon, word: &str, danger: bool, armed: bool) -> Div {
+    let d = div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .gap(u(4.))
+        .h(u(24.))
+        .min_w(u(28.))
+        .px(u(6.))
+        .rounded(u(6.))
+        .border_1()
+        .text_size(u(12.))
+        .font_weight(FontWeight::BOLD)
+        .whitespace_nowrap();
+    let ink = |c: u32| hex(c);
+    if armed {
+        return d
+            .border_color(hex(0xc0392b))
+            .bg(hex(0xfbe7e3))
+            .text_color(ink(0x8a2a1c))
+            .child(icon(kind, 14., ink(0x8a2a1c)))
+            .child(word.to_string());
+    }
+    let (c, hover_bg, hover_line, hover_ink) =
+        if danger { (pal::MUTED, 0xfbe7e3, 0xc0392b, 0x8a2a1c) } else { (pal::H_META, pal::SURFACE, pal::H_INPUT, pal::H_INPUT) };
+    d.group(IC_GROUP)
+        .border_color(hex(pal::LINE))
+        .bg(hex(pal::SURFACE))
+        .text_color(hex(c))
+        .hover(move |s| s.bg(hex(hover_bg)).border_color(hex(hover_line)).text_color(hex(hover_ink)))
+        .child(hover_icon(kind, 14., c, hover_ink))
+        .when(!word.is_empty(), |d| d.child(word.to_string()))
+}
+
+const IC_GROUP: &str = "db-ic";
+
+/// 指を置くと色の替わる絵（今の画面の絵は字の色〈currentColor〉で描くので、ボタンのホバーで絵も藍・赤になる。GPUI の線の絵は色を
+/// 描く時に決めるので、2 つの色の絵を重ね、ボタン〈IC_GROUP〉に指が乗った間だけ上の絵を見せる）。
+fn hover_icon(kind: Icon, size: f32, c: u32, hc: u32) -> Div {
+    div()
+        .relative()
+        .flex_none()
+        .size(u(size))
+        .child(div().absolute().inset_0().group_hover(IC_GROUP, |s| s.opacity(0.)).child(icon(kind, size, hex(c))))
+        .child(div().absolute().inset_0().opacity(0.).group_hover(IC_GROUP, |s| s.opacity(1.)).child(icon(kind, size, hex(hc))))
 }
 
 /// 押せる数（今の画面の data-dr）: 印の字・数の字（数字は単位まで・棒は題）・表の行の見出し（右クリックのメニューの名前）。
@@ -110,14 +189,35 @@ fn title(p: &Panel) -> Div {
 
 /// パネルを描く（x・y は窓の座標）。
 /// radius は面の角の丸み（案の口 panel.radius。既定は CSS の --radius 10）。
-pub fn render(p: &Panel, radius: f32, window: &Window, mut hook: Hook) -> Div {
+/// ed は編集のとき（選んだパネル・引いているパネル）。
+pub fn render(p: &Panel, radius: f32, window: &Window, ed: Option<&EditVm>, mut hook: Hook) -> Div {
     let r = p.rect;
+    let (sel, dragged) = ed.map(|e| (e.sel == p.id, e.drag == p.id)).unwrap_or((false, false));
     // 題に「panel=<id>」の名前（押す操作の筋書きの right:panel=<id> は今の画面と同じく題を右クリックする。題の外は数の印のことがある）
     let mut head = crate::probe::Row::new(div().flex().flex_none().items_center().gap(u(8.)).min_h(u(26.)).h(u(26.)).overflow_hidden());
     if let Some(c) = p.dot {
         head = head.child(div().flex_none().size(u(9.)).rounded(u(999.)).bg(hex(c)), None);
     }
     head = head.child(title(p), Some(crate::probe::id("panel", Some(&p.id))));
+    if let Some((n, unit)) = &p.head_num {
+        // 中身が低すぎる数字のパネルは、数を題の右に（model::screen の head_num。.db-hnum: 数 15 太字・単位 12 太字・間 3）
+        let num = div()
+            .flex()
+            .flex_none()
+            .items_baseline()
+            .gap(u(3.))
+            .child(
+                div()
+                    .text_size(u(15.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(hex(if p.emph { dc::EMPH_NUM } else { pal::INK }))
+                    .child(n.clone()),
+            )
+            .when(!unit.is_empty(), |d| {
+                d.child(div().text_size(u(12.)).font_weight(FontWeight::BOLD).text_color(hex(pal::MUTED)).child(unit.clone()))
+            });
+        head = head.child(num, None);
+    }
     if !p.badge.is_empty() {
         head = head.child(slice_badge(p), None);
     }
@@ -181,8 +281,68 @@ pub fn render(p: &Panel, radius: f32, window: &Window, mut hook: Hook) -> Div {
         }
     };
     let fid = crate::probe::id("db-filter", Some(&p.id));
-    let filt = hook(pbtn(&p.filt, false, !p.quick.is_empty()), Hit::Filter, &fid);
-    head = head.child(filt, Some(fid)).child(pbtn("組む", true, false), None);
+    let tool = |name: &str| crate::probe::id(name, Some(&p.id));
+    match p.tools {
+        Tools::View => {
+            let filt = hook(pbtn(&p.filt, false, !p.quick.is_empty()), Hit::Filter, &fid);
+            let eid = tool("db-edit");
+            let edit = hook(pbtn("組む", true, false), Hit::Edit, &eid);
+            head = head.child(filt, Some(fid)).child(edit, Some(eid));
+        }
+        Tools::Edit { armed } => {
+            let on = !p.quick.is_empty();
+            let f = if on {
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .justify_center()
+                    .gap(u(4.))
+                    .h(u(24.))
+                    .min_w(u(28.))
+                    .px(u(6.))
+                    .rounded(u(6.))
+                    .border_1()
+                    .border_color(hex(pal::H_INPUT))
+                    .bg(hex(pal::INPUT_SOFT))
+                    .text_color(hex(pal::H_INPUT))
+                    .text_size(u(12.))
+                    .font_weight(FontWeight::BOLD)
+                    .child(icon(Icon::Filter, 13., hex(pal::H_INPUT)))
+                    .child(p.filt.clone())
+            } else {
+                ic_btn(Icon::Filter, "", false, false)
+            };
+            head = head.child(hook(f, Hit::Filter, &fid), Some(fid));
+            for (name, kind, hit, danger) in
+                [("db-edit", Icon::Pen, Hit::Edit, false), ("db-dup", Icon::Copy, Hit::Dup, false), ("db-del", Icon::Bin, Hit::Del, true)]
+            {
+                let id = tool(name);
+                let b = ic_btn(kind, if danger && armed { "消す？" } else { "" }, danger, danger && armed);
+                head = head.child(hook(b, hit, &id), Some(id));
+            }
+        }
+        Tools::More => {
+            let id = tool("db-more");
+            let b = div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .w(u(30.))
+                .h(u(24.))
+                .rounded(u(6.))
+                .border_1()
+                .border_color(hex(pal::LINE))
+                .bg(hex(pal::SURFACE))
+                .text_size(u(15.))
+                .font_weight(FontWeight::BOLD)
+                .text_color(hex(pal::H_META))
+                .hover(|s| s.border_color(hex(pal::H_INPUT)).text_color(hex(pal::H_INPUT)))
+                .child("⋯");
+            head = head.child(hook(b, Hit::More, &id), Some(id));
+        }
+    }
 
     let mut card = div()
         .absolute()
@@ -196,10 +356,17 @@ pub fn render(p: &Panel, radius: f32, window: &Window, mut hook: Hook) -> Div {
         .py(u(8.))
         .bg(hex(pal::SURFACE))
         .rounded(u(radius))
-        .border_1()
-        .border_color(hex(pal::LINE_SOFT))
         .shadow(shadow_sm())
         .overflow_hidden();
+    // 編集のとき（.db-screen.is-edit .db-p）: 枠 1.5 の淡い灰・選んだパネルは藍・引いている間は薄く
+    card = match ed {
+        Some(_) => card
+            .border(u(1.5))
+            .border_color(hex(if sel { pal::H_INPUT } else { EDIT_LINE }))
+            .group(format!("db-p-{}", p.id))
+            .when(dragged, |d| d.opacity(0.55)),
+        None => card.border_1().border_color(hex(pal::LINE_SOFT)),
+    };
     if p.emph {
         card = card.child(
             div()
@@ -264,12 +431,16 @@ pub fn render(p: &Panel, radius: f32, window: &Window, mut hook: Hook) -> Div {
         }
         card = card.child(row.done());
     }
-    let body = div().relative().flex_1().min_h_0().overflow_hidden();
+    // 数字のパネルの中身は切らない（数の行の高さは今の画面と同じ 1em で、カンマの尾は行の下へ出る。切ると 1280 で「1,200」が「1.200」に見えた。
+    // 数は幅と高さに入るまで縮めるので横にははみ出さない。gpui の overflow_x_hidden は縦も要素の枠で切るので使えない〈Style::overflow_mask〉）
+    let body = div().relative().flex_1().min_h_0();
+    let body = if matches!(p.body, Body::Kpi(_)) { body } else { body.overflow_hidden() };
     let mut nums = Nums { panel: &p.id, hook: &mut hook };
     let body = match &p.body {
         Body::Wait => body.child(note("数えています…")),
         Body::Error(e) => body.child(note(&format!("読めませんでした: {e}")).text_color(hex(pal::DANGER))),
         Body::Later(v) => body.child(note(&format!("この形（{v}）は後の段で移します"))),
+        Body::Kpi(_) if p.head_num.is_some() => body,
         Body::Kpi(k) => body.child(kpi(k, p.body_w, p.body_h, window, &mut nums)),
         Body::Facets(f) => body.child(facets(f, window, &mut nums)),
         Body::Bars(b, l) => body.child(bars(b, l, &mut nums)),
@@ -279,6 +450,9 @@ pub fn render(p: &Panel, radius: f32, window: &Window, mut hook: Hook) -> Div {
     card = card.child(body);
     if !p.foot.is_empty() {
         card = card.child(line(p.foot.clone()).flex_none().text_size(u(fs::XS)).text_color(hex(pal::H_META)));
+    }
+    if ed.is_some() {
+        card = card.child(corners(&p.id, sel));
     }
     card
 }

@@ -2,7 +2,7 @@
 //! ダッシュボードの操作（PopAct）につなぐだけ。押せる物には今の画面の data-* の印と同じ名前を付ける（probe。評価関数が押す）。
 
 use super::dash::{Dashboard, Fields, PopAct};
-use crate::model::boards::SetSave;
+use crate::model::boards::{SaveAs, ScopeOpt, SetSave};
 use crate::model::pop::{CalPop, CfgPop, Pick, Pop};
 use crate::probe::{self, Row};
 use crate::theme::{pal, u};
@@ -35,6 +35,7 @@ pub fn render(p: &Pop, win_w: f32, win_h: f32, f: &Fields, cx: &mut Cx) -> Div {
         Pop::Pick(k) => pick(k, cx),
         Pop::Date(c) => date(c, f, cx),
         Pop::SetSave(v) => set_save(v, f, cx),
+        Pop::SaveAs(v) => save_as(v, f, cx),
         Pop::Filter(v) => super::dfilter::render(v, f, win_h, cx),
         Pop::Cfg(c) => cfg(c, cx),
     }
@@ -170,11 +171,11 @@ fn date_box(label: &'static str, st: &Entity<InputState>, focused: bool) -> Div 
     div().flex().flex_col().gap(u(2.)).child(label).child(text_field(st, 26., 12.5, focused).w(u(122.)).px(u(4.)))
 }
 
-/// 「セットとして保存…」（.db-savepop 540: 名前・置き場の 3 つの札・★・保存。今の画面の setSaveHtml）。
-fn set_save(v: &SetSave, f: &Fields, cx: &mut Cx) -> Div {
-    let field = |label: &'static str| div().text_size(u(12.5)).font_weight(FontWeight::BOLD).text_color(hex(pal::H_META)).child(label);
+/// 置き場の 3 つの札（今の画面の scopeField: 名前と、だれに見えて・だれが直せるか。書けない置き場は押せない）。name は押す名前の頭
+/// （セット db-setscope・名前を付けて保存 db-scope）。
+fn scope_cards(opts: &[ScopeOpt], name: &str, cx: &mut Cx) -> Div {
     let mut scopes = Row::new(div().flex().gap(u(8.)));
-    for o in &v.scopes {
+    for o in opts {
         let icon_kind = match o.key.as_str() {
             "me" => Icon::Me,
             "all" => Icon::All,
@@ -211,7 +212,7 @@ fn set_save(v: &SetSave, f: &Fields, cx: &mut Cx) -> Div {
                     .child(div().text_size(u(13.5)).font_weight(FontWeight::BOLD).child(o.name.clone())),
             )
             .child(div().flex().flex_col().gap(u(1.)).child(small("見える", &o.see)).child(small("直せる", &o.edit)));
-        let id = probe::id("db-setscope", Some(&o.key));
+        let id = probe::id(name, Some(&o.key));
         if o.ok {
             card = card.hover(|s| s.border_color(hex(pal::H_INPUT)));
             scopes = scopes.child(press(card, id.clone(), PopAct::SaveScope(o.key.clone()), cx), Some(id));
@@ -219,37 +220,101 @@ fn set_save(v: &SetSave, f: &Fields, cx: &mut Cx) -> Div {
             scopes = scopes.child(card, None);
         }
     }
-    let std = press(
-        div()
+    scopes.done()
+}
+
+/// 面の欄の見出し（.db-field の字）。
+fn field(label: &'static str) -> Div {
+    div().text_size(u(12.5)).font_weight(FontWeight::BOLD).text_color(hex(pal::H_META)).child(label)
+}
+
+/// 名前の欄（今の画面の .db-field input は font:inherit で見出しの太字を引き継ぐ）。
+fn name_field(f: &Fields, probe_name: &str) -> Div {
+    Row::new(div().flex().flex_col().gap(u(4.)))
+        .child(field("名前"), None)
+        .child(text_field(&f.name, 30., 13.5, f.ring(&f.name)).font_weight(FontWeight::BOLD), Some(probe::id(probe_name, None)))
+        .done()
+}
+
+/// チェックの行（★ 最初に開く…）。
+fn check_row(on: bool, label: &str, name: &str, a: PopAct, cx: &mut Cx) -> Div {
+    let d = div()
+        .flex()
+        .items_center()
+        .gap(u(6.))
+        .text_size(u(13.))
+        .text_color(hex(pal::INK))
+        .child(checkbox(on, false, false))
+        .child(label.to_string());
+    Row::new(div().flex()).child(press(d, probe::id(name, None), a, cx), Some(probe::id(name, None))).done()
+}
+
+/// 「名前を付けて保存…」（.db-savepop 540: 名前・置き場・★・行き先の帯・保存。今の画面の saveAsHtml と paintSavePlan）。
+fn save_as(v: &SaveAs, f: &Fields, cx: &mut Cx) -> Div {
+    let mut b = pop_box(540.)
+        .child(pop_head(v.title.clone(), v.note.clone()))
+        .child(name_field(f, "db-savename"))
+        .child(div().flex().flex_col().gap(u(4.)).child(field("置き場")).child(scope_cards(&v.scopes, "db-scope", cx)))
+        .child(check_row(v.std, "★ 最初に開く物にする", "db-savestdck", PopAct::SaveStd(!v.std), cx));
+    // 行き先の帯（.db-saveplan: 書けない名前・負ける★のときだけ）
+    if !v.no.is_empty() || v.unstar.is_some() {
+        let mut band = div()
             .flex()
-            .items_center()
-            .gap(u(6.))
-            .text_size(u(13.))
-            .text_color(hex(pal::INK))
-            .child(checkbox(v.std, false, false))
-            .child("★ 最初に開くセットにする"),
-        probe::id("db-setstdck", None),
-        PopAct::SaveStd(!v.std),
-        cx,
-    );
+            .flex_col()
+            .gap(u(4.))
+            .px(u(8.))
+            .py(u(6.))
+            .rounded(u(7.))
+            .bg(hex(0xfbf3e4))
+            .text_size(u(12.5))
+            .text_color(hex(pal::INK));
+        if !v.no.is_empty() {
+            band = band.child(div().font_weight(FontWeight::BOLD).text_color(hex(0xa3322a)).child(v.no.clone()));
+        }
+        if let Some((label, small, on, ok)) = &v.unstar {
+            let row = div().flex().gap(u(6.)).child(checkbox(*on, false, !ok)).child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .child(div().font_weight(FontWeight::BOLD).child(label.clone()))
+                    .child(div().text_size(u(12.)).text_color(hex(pal::MUTED)).child(small.clone())),
+            );
+            let id = probe::id("db-unstar", None);
+            band = if *ok {
+                band.child(Row::new(div().flex()).child(press(row, id.clone(), PopAct::KeepStar(*on), cx), Some(id)).done())
+            } else {
+                band.child(row)
+            };
+        }
+        b = b.child(band);
+    }
+    let id = probe::id("db-dosave", None);
+    let mut acts = Row::new(pop_acts().pt(u(10.)).border_t_1().border_color(hex(pal::LINE_SOFT))).child(div().flex_1(), None);
+    acts = if v.ok {
+        acts.child(press(primary_btn(v.button.clone()), id.clone(), PopAct::SaveAsGo, cx), Some(id))
+    } else {
+        acts.child(crate::widgets::primary_btn_off(v.button.clone()), None)
+    };
+    b = b.child(acts.done());
+    if !v.err.is_empty() {
+        b = b.child(div().text_size(u(12.5)).text_color(hex(0xa3322a)).child(v.err.clone()));
+    }
+    b
+}
+
+/// 「セットとして保存…」（.db-savepop 540: 名前・置き場の 3 つの札・★・保存。今の画面の setSaveHtml）。
+fn set_save(v: &SetSave, f: &Fields, cx: &mut Cx) -> Div {
+    let scopes = scope_cards(&v.scopes, "db-setscope", cx);
+    let std = check_row(v.std, "★ 最初に開くセットにする", "db-setstdck", PopAct::SaveStd(!v.std), cx);
     let acts = Row::new(pop_acts().pt(u(10.)).border_t_1().border_color(hex(pal::LINE_SOFT)))
         .child(div().flex_1(), None)
         .child(press(primary_btn("保存"), probe::id("db-dosetsave", None), PopAct::SaveSet, cx), Some(probe::id("db-dosetsave", None)))
         .done();
     let mut b = pop_box(540.)
         .child(pop_head(v.title.clone(), v.note.clone()))
-        .child(
-            Row::new(div().flex().flex_col().gap(u(4.)))
-                .child(field("名前"), None)
-                .child(
-                    // 今の画面の .db-field input は font:inherit で見出しの太字を引き継ぐ
-                    text_field(&f.name, 30., 13.5, f.ring(&f.name)).font_weight(FontWeight::BOLD),
-                    Some(probe::id("db-setname", None)),
-                )
-                .done(),
-        )
-        .child(div().flex().flex_col().gap(u(4.)).child(field("置き場")).child(scopes.done()))
-        .child(Row::new(div().flex()).child(std, Some(probe::id("db-setstdck", None))).done())
+        .child(name_field(f, "db-setname"))
+        .child(div().flex().flex_col().gap(u(4.)).child(field("置き場")).child(scopes))
+        .child(std)
         .child(acts);
     if !v.err.is_empty() {
         b = b.child(div().text_size(u(12.5)).text_color(hex(0xa3322a)).child(v.err.clone()));

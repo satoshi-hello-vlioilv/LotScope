@@ -39,6 +39,11 @@ const ACTS = JSON.parse(fs.readFileSync(ACTS_FILE, "utf8"));
 // Web だけ別の手順で押す筋書きは、理由（why）が要る（今の画面の不具合を黙って避けない）
 const noWhy = ACTS.acts.filter((a) => a.web && !a.why).map((a) => a.name);
 if (noWhy.length) { console.log(`NG  web の手順に理由（why）がありません: ${noWhy.join("・")}`); process.exit(1); }
+// 意図して Web と違う字（differs: [{at, why}]。GPUI が今の画面の不具合を写さず直した所）は、その道の差を比べない。理由が要る
+const badDiffers = ACTS.acts.filter((a) => (a.differs || []).some((d) => !d.at || !d.why)).map((a) => a.name);
+if (badDiffers.length) { console.log(`NG  differs に道（at）か理由（why）がありません: ${badDiffers.join("・")}`); process.exit(1); }
+// sizes を書いた differs は、その大きさだけで比べない
+const kept = (a, s, ds) => ds.filter((x) => !(a.differs || []).some((d) => (!d.sizes || d.sizes.includes(s)) && (x.at === d.at || x.at.startsWith(`${d.at}.`) || x.at.startsWith(`${d.at}[`))));
 const arg = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : null; };
 const ONLY = arg("--only"), WEB_SHOTS = arg("--web-shots") && path.resolve(arg("--web-shots"));
 // 筋書きの番号（1 から。--only で絞っても元の番号）
@@ -51,9 +56,16 @@ if (ONLY) {
 /** 手順の字（「名=値」・「名」）→ 今の画面の印の選び方 */
 /** 打つ欄・押せる物のうち data-* の印の無い物（GPUI の名前 → 今の画面の要素。無ければ null で、data-* の印で探す） */
 const webSel = (name) => {
-  const fixed = { "db-setname": ".db-pop #dbSetName", "db-setstdck": ".db-pop #dbSetStd" }[name];
+  const fixed = { "db-setname": ".db-pop #dbSetName", "db-setstdck": ".db-pop #dbSetStd", "db-savename": ".db-pop #dbSaveName", "db-savestdck": ".db-pop #dbSaveStd",
+    "db-unstar": ".db-pop #dbUnstar", "db-rows": "#dashBar [data-db-rows]" }[name];
   if (fixed) return fixed;
   if (name.startsWith("db-setscope=")) return `.db-pop .db-radio:has(input[name="dbSetScope"][value=${JSON.stringify(name.slice(12))}])`;
+  if (name.startsWith("db-scope=")) return `.db-pop .db-radio:has(input[name="dbScope"][value=${JSON.stringify(name.slice(9))}])`;
+  // 編集のモード（段 G2c-1）: パネルの組む・複製・消す・⋯（GPUI は db-edit=<パネル> など）・四隅（db-rz=<パネル>:<向き>）・空いたマス（db-cell=x,y）
+  const pb = /^db-(edit|dup|del|more)=(.*)$/.exec(name);
+  if (pb) return `#dashGrid .db-p[data-id=${JSON.stringify(pb[2])}] .db-ph [data-db-${pb[1]}]`;
+  if (name.startsWith("db-rz=")) { const [pid, dir] = name.slice(6).split(":"); return `#dashGrid .db-p[data-id=${JSON.stringify(pid)}] [data-rz=${JSON.stringify(dir)}]`; }
+  if (name.startsWith("db-cell=")) return `#dashGrid [data-cell=${JSON.stringify(name.slice(8))}]`;
   // 条件の行の比べ方・値（GPUI は vf-op=<行>・vf-val=<行>）
   const crow = /^vf-(op|val)=(\d+)$/.exec(name);
   if (crow) return `.db-pop .vf-crow[data-i="${crow[2]}"] [data-vf-${crow[1]}]`;
@@ -77,7 +89,9 @@ const stepSel = (s) => { const i = s.indexOf("="); return i < 0 ? `[data-${s}]` 
 /** 押した後に読み込みが済むまで待つ（ui-harness の waitDash は、パネルが 1 枚以上あるのを待つ。ダッシュボードを一覧から全部外すと
     パネルが 0 枚になるので、ここでは「引き直した時刻〈hh:mm の数。refresh が組みを描いて問い合わせを始めた後に書く〉か、1 つも無いときの知らせ〈.db-none。このときは引き直さない〉が出て、
     待っているパネルが無い」を待つ） */
-const settled = (page) => page.waitForFunction(() => (!!document.querySelector("#dashBar .db-when")?.textContent.trim() || !!document.querySelector("#dashGrid .db-none"))
+const settled = (page) => page.waitForFunction(() => (!!document.querySelector("#dashBar .db-when")?.textContent.trim() || !!document.querySelector("#dashGrid .db-none")
+  // 編集のモード（段 G2c-1）の道具の段には時刻を出さない（2 段目があれば描き終えている）
+  || !!document.querySelector("#dashBar .db-r2"))
   && [...document.querySelectorAll("#dashGrid .db-p")].every((p) => !p.dataset.wait)
   // 明細の窓（段 G2b）: 元の行を読んでいる間（.dd-msg・.dd-wait の「読んでいます」）は待つ
   && ![...document.querySelectorAll("#dashDrill .dd-msg, #dashDrill .dd-wait")].some((x) => /読んでいます/.test(x.textContent)), null, { timeout: 30000 });
@@ -126,7 +140,7 @@ function textOf(vm) {
         return k === "Sum" ? `${x.text}${x.flag || ""}` : x.text;
       };
       const part = (p) => { const [k, x] = Object.entries(p)[0]; return k === "Cells" ? x.map(cell) : [x]; };
-      return { kind, flags: b.flags.map(([a, c]) => `${a}${c}`), meta: b.meta, heads: b.heads.map((g) => `${g.title}${g.total}`), cols: b.heads.flatMap((g) => (g.cols.length ? [...g.cols, ...(g.sum ? ["計"] : [])] : [])),
+      return { kind, fs: String(f.fs), flags: b.flags.map(([a, c]) => `${a}${c}`), meta: b.meta, heads: b.heads.map((g) => `${g.title}${g.total}`), cols: b.heads.flatMap((g) => (g.cols.length ? [...g.cols, ...(g.sum ? ["計"] : [])] : [])),
         rows: b.rows.slice(0, f.per * f.k).map((r) => [r.name, ...r.parts.flatMap(part)]) };
     }
     return { kind, value: v };
@@ -156,6 +170,9 @@ function textOf(vm) {
         vf: vfText(shown), clear: v.clear };
     }
     // セットとして保存（段 G2a-4）: 置き場の札の印 * 選んだ・- 押せない
+    // 名前を付けて保存（段 G2c-1）: 書けない名前の帯・負ける★を外す印（* 入っている・- 押せない）・保存のボタン（- 押せない）
+    if (k === "SaveAs") return { kind: k, title: v.title, note: v.note, name: typed[2], scopes: v.scopes.map((o) => `${o.name}見える${o.see}直せる${o.edit}${o.on ? "*" : ""}${o.ok ? "" : "-"}`),
+      std: v.std, no: v.no, unstar: v.unstar ? `${v.unstar[0]}${v.unstar[1]}${v.unstar[2] ? "*" : ""}${v.unstar[3] ? "" : "-"}` : "", button: `${v.button}${v.ok ? "" : "-"}`, err: v.err };
     if (k === "SetSave") return { kind: k, title: v.title, note: v.note, name: typed[2], scopes: v.scopes.map((o) => `${o.name}見える${o.see}直せる${o.edit}${o.on ? "*" : ""}${o.ok ? "" : "-"}`), std: v.std, err: v.err };
     // ダッシュボードを選ぶ面（段 G2a-3）: 行の印 * いまの物・ボタンの印 - 押せない・! もう一度押すと消える
     if (k === "Board") {
@@ -191,8 +208,24 @@ function textOf(vm) {
     if (kind === "Board") return [...v[0].heads.map((h) => h.dr).filter(Boolean), ...v[0].rows.flatMap((r) => r.dr.flat().filter(Boolean))];
     return [];
   };
-  return { head, bar: { picker, tabs, when: d.when, off: d.slicer_off ? "スライサー OFF" : "", edit: !d.none }, none, slicer, pop, menu, drill: drillOf(d.drill, d.drill_rows),
-    panels: d.panels.map((p) => ({ title: p.title, badge: p.badge, sub: p.sub, warn: warn(p.warn), foot: p.foot, filt: p.filt, quick: p.quick.map((x) => x[1]), body: body(p.body), drs: drs(p.body).sort() })) };
+  // 編集のモード（段 G2c-1）: 1 段目のやめる／確かめの段・並べ方・段の数（「段n|選べない数」）か枚数・スライサー ▾ と効いているスライサーの札・元に戻す・状態・
+  // 保存（- 押せない）・空いたマス・選んだパネル
+  const e = d.edit, eb = e && e.bar;
+  const ed = e && { leave: eb.armed ? "変えた所を捨てますか|戻る|捨てる" : eb.leave, flow: eb.scroll ? "scroll" : "fit",
+    rows: eb.scroll ? eb.count : `段${eb.rows_now}|${eb.rows.filter((r) => r[1]).length}`, cfg: `スライサー${eb.slicer_off ? " OFF" : ""} ▾`,
+    clear: eb.slice_word ? `スライサー ${eb.slice_word} ×` : "", undo: eb.undo, state: eb.dirty ? "未保存の変更" : "変更なし", save: eb.can_save ? `保存${eb.dirty ? "" : "-"}` : "",
+    cells: e.cells.map((c) => `${c[0]},${c[1]}`).sort(), sel: e.sel };
+  // パネルの道具（組む・編集の 3 つ〈! 消す？〉・⋯）と、升の置き場「x,y,w,h」
+  const tool = (t) => (t === "View" ? "組む" : t === "More" ? "⋯" : `edit${t.Edit.armed ? "!" : ""}`);
+  // 縦に並べる型（段 G2c-1）: 編集の下に足す帯の字・見ているときの下の知らせの帯の字
+  const fl = d.flow, fb = fl && fl.bar;
+  const flow = fl && { band: fl.band ? fl.band[1] || "＋ パネル最後のパネルの右か下に足します" : "",
+    bar: fb ? (fb.end ? `${fb.total} 枚を全部見ています${fb.top ? "" : "↑ いちばん上へ"}` : `↓ 下にあと ${fb.below} 枚`) : "" };
+  return { head, bar: { picker, tabs, when: e ? "" : d.when, off: !e && d.slicer_off ? "スライサー OFF" : "", edit: !d.none && !e }, ed, flow, none, slicer, pop, menu,
+    drill: drillOf(d.drill, d.drill_rows),
+    // パネルは読む順（段・列の順）に並べて比べる（今の画面の要素の並びは作った順で、消して戻すと終わりに回る）
+    panels: [...d.panels].sort((a, b) => a.at[1] - b.at[1] || a.at[0] - b.at[0]).map((p) => ({ title: p.title, badge: p.badge, sub: p.sub, warn: warn(p.warn), foot: p.foot, filt: p.filt, quick: p.quick.map((x) => x[1]), body: body(p.body),
+      drs: drs(p.body).sort(), tools: tool(p.tools), at: p.at.join(",") })) };
 }
 
 /** 明細の窓（段 G2b）の見せる値 → 字の形（webDrill と同じ形）。行の表の端の札（列の幅で決まる）・読んでいる印は比べない */
@@ -240,7 +273,16 @@ function webText() {
   const own = (el) => (el ? [...el.childNodes].filter((x) => x.nodeType === 3).map((x) => x.textContent).join("") : "");
   const offb = $("#dashBar [data-ds-cfg]");
   const setTabs = $$("#dashBar .db-tab").map((t) => `${tx(t)}${t.classList.contains("on") ? "*" : ""}${t.classList.contains("is-out") ? "~" : ""}`);
-  const bar = { picker: [tx($("b", pick)), tx($("small", pick)), !!$(".db-std", pick)], tabs: setTabs, when: tx($("#dashBar .db-when")), off: own(offb), edit: !!$("#dashBar [data-db-editmode]") };
+  const r2 = $("#dashBar .db-r2");
+  const bar = { picker: [tx($("b", pick)), tx($("small", pick)), !!$(".db-std", pick)], tabs: setTabs, when: tx($("#dashBar .db-when")), off: r2 ? "" : own(offb),
+    edit: !!$("#dashBar [data-db-editmode]") };
+  // 編集のモード（段 G2c-1。textOf の ed と同じ形）
+  const rs = r2 && $("[data-db-rows]", r2), sv = r2 && $("[data-db-save]", r2), armed = $("#dashBar .db-armed");
+  const ed = r2 ? { leave: armed ? `${tx(armed)}|${tx($("#dashBar [data-db-stay]"))}|${tx($("#dashBar [data-db-discard]"))}` : tx($("#dashBar [data-db-leave]")),
+    flow: $(".db-flowb.is-on", r2)?.dataset.dbFlow || "", rows: rs ? `段${rs.value}|${$$("option:disabled", rs).length}` : tx($(".db-count", r2)),
+    cfg: tx($("[data-ds-cfg]", r2)), clear: tx($("[data-ds-clear]", r2)), undo: !$("[data-db-undo]", r2).disabled, state: tx($(".db-state", r2)),
+    save: sv ? `${tx(sv)}${sv.disabled ? "-" : ""}` : "", cells: $$("#dashGrid [data-cell]").map((c) => c.dataset.cell).sort(),
+    sel: $("#dashGrid .db-p.is-sel")?.dataset.id || "" } : null;
   const ne = $("#dashGrid .db-none"), none = ne ? `${tx($("b", ne))}|${tx($("span", ne))}` : "";
   const chips = (g) => (g ? $$(".ds-chip:not(.ds-pick)", g).map((c) => `${c.textContent}${c.classList.contains("on") ? "*" : ""}`) : []);
   const grp = (sel) => $$("#dashSlicer .ds-chips").find((g) => g.querySelector(sel));
@@ -275,6 +317,12 @@ function webText() {
       state: tx($(".vf-estate .vf-state", ve)), clear: !!$(".vf-estate [data-vf-clear]", ve) } : null;
     pop = { kind: "Filter", status: tx($(".df-st", pe)), chips: $$(".df-chip", pe).map((c) => `${tx($(".df-chipb", c))}${c.classList.contains("on") ? "*" : ""}`), err: tx($(".df-top .db-poperr", pe)),
       secs, per, val, vf, clear: !$("[data-df-clear]", pe).disabled };
+  } else if (pe && $("#dbSaveName", pe)) {
+    const un = $("#dbUnstar", pe), dos = $("[data-db-dosave]", pe);
+    pop = { kind: "SaveAs", title: tx($(".db-pophead b", pe)), note: tx($(".db-pophead small", pe)), name: $("#dbSaveName", pe).value,
+      scopes: $$(".db-radio", pe).map((l) => `${tx(l)}${$("input", l).checked ? "*" : ""}${$("input", l).disabled ? "-" : ""}`), std: $("#dbSaveStd", pe).checked,
+      no: tx($(".db-planno", pe)), unstar: un ? `${tx(un.parentNode)}${un.checked ? "*" : ""}${un.disabled ? "-" : ""}` : "", button: `${tx(dos)}${dos.disabled ? "-" : ""}`,
+      err: tx($(".db-poperr", pe)) };
   } else if (pe && $("#dbSetName", pe)) {
     pop = { kind: "SetSave", title: tx($(".db-pophead b", pe)), note: tx($(".db-pophead small", pe)), name: $("#dbSetName", pe).value,
       scopes: $$(".db-radio", pe).map((l) => `${tx(l)}${$("input", l).checked ? "*" : ""}${$("input", l).disabled ? "-" : ""}`), std: $("#dbSetStd", pe).checked, err: tx($(".db-poperr", pe)) };
@@ -290,8 +338,9 @@ function webText() {
       title: tx($(".db-pophead b", cols[1])), boards: lgs(cols[1]), acts: $$(":scope > .db-popacts button", cols[1]).map(btn),
       hidden: $$(".db-hidli", cols[1]).map((h) => `${tx(h)}${$("button", h).disabled ? "-" : ""}`) };
   }
-  const me = $(".tpa-menu");
-  const menu = me && { head: tx($(".tm-head", me)), rows: [...me.children].filter((x) => !x.classList.contains("tm-head")).map((x) => {
+  const me = $(".tpa-menu"), mp = $(".db-pop.db-morepop");
+  // 狭いパネルの「⋯」の面（段 G2c-1。GPUI は見出しと絵の無いメニュー）: 「字 キー」と印（! 赤）
+  const menu = mp ? { head: "", rows: $$(".db-li", mp).map((x) => `${tx($("b", x))}${$("small", x) ? ` ${tx($("small", x))}` : ""}${x.classList.contains("is-danger") ? " !" : ""}`) } : me && { head: tx($(".tm-head", me)), rows: [...me.children].filter((x) => !x.classList.contains("tm-head")).map((x) => {
     if (x.tagName === "HR") return "---";
     if (x.classList.contains("tm-group")) return `[${tx(x)}]`;
     const sp = $("span", x), why = $(".tm-why", sp), label = [...sp.childNodes].filter((c) => c !== why).map((c) => c.textContent).join("");
@@ -307,8 +356,8 @@ function webText() {
       const bh = $(".db-boardhead", p);
       const head1 = $$("thead tr:first-child th", tb[0]).slice(1).map((th) => tx(th));
       const cols = $$("thead tr:nth-child(2) th", tb[0]).map((th) => tx(th));
-      const rows = tb.flatMap((t) => $$("tbody tr", t).filter((tr) => !tr.classList.contains("db-gtr")).map((tr) => [tx($("th", tr)), ...$$("td", tr).map((td) => tx(td.classList.contains("db-lots") ? $("b", td) : td))]));
-      return { kind: "Board", flags: $$(".db-warn", bh).map(tx), meta: tx($(".db-meta", bh)), heads: head1, cols, rows };
+      const rows = tb.flatMap((t) => $$("tbody tr", t).filter((tr) => !tr.hidden && !tr.classList.contains("db-gtr")).map((tr) => [tx($("th", tr)), ...$$("td", tr).map((td) => tx(td.classList.contains("db-lots") ? $("b", td) : td))]));
+      return { kind: "Board", fs: String(parseFloat(getComputedStyle(tb[0]).fontSize)), flags: $$(".db-warn", bh).map(tx), meta: tx($(".db-meta", bh)), heads: head1, cols, rows };
     }
     if ($(".dp-empty", p)) return { kind: "Empty" };
     const svg = $(".dp-chart svg", p);
@@ -318,10 +367,18 @@ function webText() {
     }
     return { kind: "?" };
   };
-  const panels = $$("#dashGrid .db-p").map((p) => {
+  // 升の置き場（style の grid-column「x+1 / span w」・grid-row「y+1 / span h」）→「x,y,w,h」
+  const at = (p) => {
+    const span = (v) => { const m = /(\d+)\s*\/\s*span\s*(\d+)/.exec(v); return m ? [+m[1] - 1, +m[2]] : [0, 1]; };
+    const [x, w] = span(p.style.gridColumn), [y, h] = span(p.style.gridRow);
+    return `${x},${y},${w},${h}`;
+  };
+  const order = (p) => at(p).split(",").map(Number);
+  const panels = $$("#dashGrid .db-p").sort((a, b) => { const [ax, ay] = order(a), [bx, by] = order(b); return ay - by || ax - bx; }).map((p) => {
     const sub = $(".db-psub", p), foot = $(".db-pf", p);
     return { title: tx($(".db-ph h3", p)), badge: tx($(".db-ph .db-sbadge", p)), sub: shown(sub) ? tx(sub) : "", warn: tx($(".db-ph .db-warnb", p)), foot: shown(foot) ? tx(foot) : "",
-      filt: tx($(".db-ph [data-db-filter]", p)), quick: $$(".db-pq .db-qchip", p).map(own), body: body(p), drs: $$("[data-dr]", p).map((x) => x.dataset.dr).sort() };
+      filt: tx($(".db-ph [data-db-filter]", p)), quick: $$(".db-pq .db-qchip", p).map(own), body: body(p), drs: $$("[data-dr]", p).map((x) => x.dataset.dr).sort(),
+      tools: $(".db-ph [data-db-more]", p) ? "⋯" : $(".db-ph [data-db-dup]", p) ? `edit${$(".db-ph [data-db-del].is-armed", p) ? "!" : ""}` : "組む", at: at(p) };
   });
   // 明細の窓（段 G2b）
   const dd = $("#dashDrill");
@@ -350,7 +407,9 @@ function webText() {
       sug: sug ? `${tx($("small", sug))}:${$$(".dd2-sb", sug).map(tx).join(",")}` : "",
       agg: agg.selectedOptions[0].textContent, aggOff: $$("option:disabled", agg).map((o) => o.value), vcol: $("[data-dd-vcol]", dd)?.value || "", all: !!$("[data-dd-openall]", dd), tree, rows };
   })() : null;
-  return { head, bar, none, slicer, pop, menu, drill, panels };
+  const gd = $("#dashGrid");
+  const flow = gd && gd.classList.contains("is-scroll") ? { band: tx($(".db-addband", gd)), bar: tx($("#dashScreen .db-flowbar")) } : null;
+  return { head, bar, ed, flow, none, slicer, pop, menu, drill, panels };
 }
 
 /** 字の形を正規化（空白・時刻）。Web の「…」で切った字は、GPUI の字の頭と合えば同じに */
@@ -428,6 +487,27 @@ try {
           await settled(page);
           continue;
         }
+        // drag:名前|dx,dy は引いて置く（段 G2c-1）: 要素の真ん中で押し、升の dx 列・dy 段ぶんを 5 回に分けて動かして離す
+        // （升の間は #dashGrid の 1 列目・1 段目の大きさ＋すき間。GPUI の場面の drag: と同じ）
+        if (st.startsWith("drag:")) {
+          const at = st.lastIndexOf("|"), name = st.slice(5, at), [dx, dy] = st.slice(at + 1).split(",").map(Number);
+          const sel = webSel(name) || (name.startsWith("panel=") ? `#dashGrid .db-p[data-id=${JSON.stringify(name.slice(6))}] .db-ph h3` : `#dashScreen ${stepSel(name)}`);
+          const el = page.locator(sel).first();
+          const box = (await el.count()) ? await el.boundingBox() : null;
+          if (!box) { missing = st; break; }
+          const [cw, ch] = await page.evaluate(() => {
+            const cs = getComputedStyle(document.querySelector("#dashGrid")), first = (v) => parseFloat(v.split(" ")[0]);
+            return [first(cs.gridTemplateColumns) + parseFloat(cs.columnGap), first(cs.gridTemplateRows) + parseFloat(cs.rowGap)];
+          });
+          const x0 = box.x + box.width / 2, y0 = box.y + box.height / 2;
+          await page.mouse.move(x0, y0);
+          await page.mouse.down();
+          for (let i = 1; i <= 5; i++) await page.mouse.move(x0 + (dx * cw * i) / 5, y0 + (dy * ch * i) / 5);
+          await page.mouse.up();
+          await sleep(150);
+          await settled(page);
+          continue;
+        }
         // dbl:名前 はダブルクリック（段 G2b。数の印・明細の列の行・節）
         // hover:名前 は指を置くだけ（押さない。ホバーの形を撮って見る筋書き）
         const right = st.startsWith("right:"), dbl = st.startsWith("dbl:"), hov = st.startsWith("hover:");
@@ -437,7 +517,9 @@ try {
         else if (name.startsWith("panel=")) el = page.locator(`#dashGrid .db-p[data-id=${JSON.stringify(name.slice(6))}] .db-ph h3`).first();
         else if (name.startsWith("menu=")) {
           const label = name.slice(5);
-          el = page.locator(".tpa-menu button[data-i]").filter({ has: page.locator("span", { hasText: label }) }).first();
+          // 狭いパネルの「⋯」の面（段 G2c-1）は .db-morepop の行（字は b）
+          el = (await page.locator(".db-morepop").count()) ? page.locator(".db-morepop .db-li").filter({ has: page.locator("b", { hasText: label }) }).first()
+            : page.locator(".tpa-menu button[data-i]").filter({ has: page.locator("span", { hasText: label }) }).first();
         } else {
           // 開いている面の中を先に探す（面は body の終わりに足す。帯と面に同じ印〈ds-all・ds-done〉がある。GPUI も後に描く面の置き場が勝つ）
           const inPop = page.locator(`.db-pop ${stepSel(name)}`).locator("visible=true").first();
@@ -453,7 +535,7 @@ try {
       if (WEB_SHOTS) { fs.mkdirSync(WEB_SHOTS, { recursive: true }); await page.screenshot({ path: path.join(WEB_SHOTS, `web-act${ACT_NO.get(a.name)}-${s}.png`) }); }
       const web = deep(await page.evaluate(webText));
       const g = gpuiActs[s][a.name];
-      const ds = missing ? [{ at: "", web: `押す所「${missing}」がありません` }] : g ? diff(web, g) : [{ at: "", gpui: "vm_dump が書いていません" }];
+      const ds = missing ? [{ at: "", web: `押す所「${missing}」がありません` }] : g ? kept(a, s, diff(web, g)) : [{ at: "", gpui: "vm_dump が書いていません" }];
       check(`${s}: 押す操作「${a.name}」（${a.steps.join(" → ")}${a.web ? `／Web は ${a.web.join(" → ")}` : ""}）の後の字が Web の画面と同じ`, ds.length === 0, ds.slice(0, 12));
       await page.context().close();
     }
