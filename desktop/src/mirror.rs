@@ -174,6 +174,9 @@ pub struct DbMirror {
     copying: Mutex<Option<(PathBuf, u64, Instant)>>,
     /// いま Parquet を SQLite の写しに変えている途中なら（済んだ行・全部の行。版 3.167.0: まだ写しが無い間の理由の字）
     converting: Mutex<Option<(u64, u64)>>,
+    /// Parquet の写しの表の名前（空ならファイル名の幹。作業実績の束は「実績」にそろえる: 設備ごとのファイルの表の名前が同じになり、
+    /// 表に結ぶ書式・計算列が SQLite の設備ファイルと同じに当たる。版 3.168.0）
+    pq_table: Mutex<String>,
     /// 止める印（版 3.134.0）。立っていれば、周回の頭で背景の糸を抜け、record は周回の様子を書かない（消した置き場を作り直さない）。
     /// 立てるのは試験の片づけ（stop。Lot::remove_test_work）だけ。製品は立てない（窓を閉じるときも糸の終わりを待たない）
     stopped: AtomicBool,
@@ -203,6 +206,7 @@ impl DbMirror {
             started: Mutex::new(false),
             copying: Mutex::default(),
             converting: Mutex::default(),
+            pq_table: Mutex::default(),
             stopped: AtomicBool::new(false),
             thread: Mutex::default(),
         })
@@ -572,7 +576,8 @@ impl DbMirror {
                 text: format!("書き手が書いている途中のようなので見送りました（{why}）。少し空けて写し直します"),
             });
         }
-        let table = pq::table_name(Path::new(remote));
+        let table =
+            Some(self.pq_table.lock().unwrap().clone()).filter(|t| !t.is_empty()).unwrap_or_else(|| pq::table_name(Path::new(remote)));
         let tick = |done: u64, total: u64| {
             *self.converting.lock().unwrap() = Some((done, total));
             self.is_stopped()
@@ -916,12 +921,20 @@ fn same_signature(had: &Value, now: &Value) -> bool {
 pub struct Mirrors {
     cache_dir: PathBuf,
     prefix: String,
+    /// この束の Parquet の写しの表の名前（DbMirror の pq_table。空ならファイル名の幹）
+    pq_table: String,
     all: Mutex<std::collections::HashMap<String, Arc<DbMirror>>>,
 }
 
 impl Mirrors {
     pub fn new(cache_dir: PathBuf, prefix: &str) -> Mirrors {
-        Mirrors { cache_dir, prefix: prefix.into(), all: Mutex::default() }
+        Mirrors { cache_dir, prefix: prefix.into(), pq_table: String::new(), all: Mutex::default() }
+    }
+
+    /// この束の Parquet の写しの表の名前を決める（作業実績の束: 設備ごとのファイルを同じ表の名前にする）
+    pub fn with_parquet_table(mut self, table: &str) -> Mirrors {
+        self.pq_table = table.into();
+        self
     }
 
     fn own_key(&self, key: &str) -> String {
@@ -959,7 +972,9 @@ impl Mirrors {
                 }
                 None => {
                     let m = (!place.is_empty()).then(|| find(&all)).flatten().unwrap_or_else(|| {
-                        DbMirror::new(&format!("{}_{key}", self.prefix), remote, &self.cache_dir, interval_sec, stale_hours)
+                        let m = DbMirror::new(&format!("{}_{key}", self.prefix), remote, &self.cache_dir, interval_sec, stale_hours);
+                        *m.pq_table.lock().unwrap() = self.pq_table.clone();
+                        m
                     });
                     all.insert(key.to_string(), m.clone());
                     m

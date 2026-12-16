@@ -15,7 +15,7 @@
   "me_direct": 11,
   "python_comment": 238,
   "route_match": 17,
-  "test_dup": 40,
+  "test_dup": 22,
   "window_global": 47
  },
  "counts": {
@@ -198,9 +198,7 @@
   },
   "test_dup": {
    "desktop/tests/appsettings_cases.rs": 6,
-   "desktop/tests/dash_parity.rs": 9,
    "desktop/tests/fs_parity.rs": 5,
-   "desktop/tests/ops_parity.rs": 9,
    "desktop/tests/place_parity.rs": 5,
    "desktop/tests/route_reach.rs": 6
   },

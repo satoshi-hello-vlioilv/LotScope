@@ -349,7 +349,7 @@ pub struct Lists {
 impl Lists {
     pub fn new(cache_root: &Path) -> Lists {
         Lists {
-            work: Mirrors::new(cache_root.join("work_log"), "work_log"),
+            work: Mirrors::new(cache_root.join("work_log"), "work_log").with_parquet_table(WORK_TABLES[0]),
             src: Mirrors::new(cache_root.join("sources"), "src"),
             joiner: Joiner::new(cache_root.join("joins")),
             expander: crate::json_expand::Expander::new(cache_root.join("expands")),

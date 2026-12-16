@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::process::Command;
 
 pub mod bake;
+pub mod dash;
 pub mod lot_parity;
 pub mod python;
 pub mod store_parity;
