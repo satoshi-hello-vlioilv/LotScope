@@ -201,11 +201,11 @@
    "hint": "設備ごとの実績ファイル（例: 実績_CR1.sqlite3）が並ぶフォルダ（例: \\\\Nlmsrvngy03\\Read\\【New】実績）。保存すると、このフォルダを探して設備を見つけ、下の設備の表に並べます（表示する・しないはそこで決めます）。",
    "key": "work_log.folder",
    "kind": "folder",
-   "label": "実績のフォルダ（設備ごとの実績 .sqlite3 を置く所）",
+   "label": "実績のフォルダ（設備ごとの実績 .sqlite3・.parquet を置く所）",
    "page": "sources"
   },
   {
-   "hint": "* の所が設備名になります（既定: 実績_*.sqlite3）。* はちょうど 1 つ書きます。",
+   "hint": "* の所が設備名になります（既定: 実績_*.sqlite3。Parquet なら 実績_*.parquet）。* はちょうど 1 つ書きます。",
    "key": "work_log.pattern",
    "kind": "pattern",
    "label": "実績のファイル名の決まり",
