@@ -4,6 +4,7 @@
 
 pub mod board;
 pub mod boards;
+pub mod compose;
 pub mod dash;
 pub mod dfilter;
 pub mod drill;

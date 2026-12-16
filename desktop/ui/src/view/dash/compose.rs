@@ -1,0 +1,1175 @@
+//! 組む所（段 G2c-2。今の画面の dashboard-editor.js の #dbEditor）: 右に重ねる面（題・やめる／当てる・中身のタブ・カラムの欄・
+//! ① データ・② 数え方・③ 形）と、組んでいるパネルの焦点の枠（左の空きに置く・ほかは淡い幕で覆う）。
+//! 決まり（組みの直し方・見せる値）は model::compose が持ち、ここは押した物を model の関数につなぎ、描く。
+//! 押すたびに組んだ形をグリッドのパネルに入れ替え、組みが変わったパネルだけ引き直す（今の画面の onChange）。
+
+use super::Dashboard;
+use crate::api::api;
+use crate::model::compose::{self as mc, FRow, Fields as MFields, Vm};
+use crate::probe::{self, Row};
+use crate::theme::{fs, pal, u, HEADER_H};
+use crate::widgets::{alpha, checkbox, edit_field, ghost_btn, hex, line, primary_btn, select_group, select_list, select_opt};
+use gpui::prelude::*;
+use gpui::{anchored, deferred, div, px, AnyElement, Context, Div, Entity, FontWeight, SharedString, Stateful, Window};
+use gpui_component::input::InputState;
+use serde_json::Value;
+
+type Cx<'a> = Context<'a, Dashboard>;
+
+/// 行・列・値の札の色（lotlist-pivot.css の --pv-row・--pv-col・--pv-val）と、使っているカラムの札の地と枠。
+const PV_ROW: u32 = 0x2f7d78;
+const PV_COL: u32 = 0x4a62b0;
+const PV_VAL: u32 = 0x8f6418;
+const USED_BG: u32 = 0xf3faf9;
+const USED_LINE: u32 = 0x9fcbc5;
+const SLOT_LINE: u32 = 0xb9c7d4;
+/// 組む所の上の端（見出し帯の下から: 道具の段の 1 段目の下。.db-editor-pane の top: calc(--header-h + 54px)）
+pub const TOP: f32 = 54.;
+/// 組む所の言葉の段の字（.de-row の字・.pv-w）
+const ROW_FS: f32 = 13.;
+
+/// 後の段で移す所の知らせ（押すとそう言う。何も起きない形にしない）。
+const LATER_2B: &str = "は、次の段（G2c-2b）で移します";
+const LATER_2B_PARTS: &str = "設備の出し方・見本から組む・値の計算";
+const LATER_3: &str = "形・デザイン・書式の中身は、後の段（G2c-3）で移します";
+
+/// 組む所で押した物。
+#[derive(Clone, Debug, PartialEq)]
+pub enum DeAct {
+    Cancel,
+    Apply,
+    Pane(String),
+    /// 行・列・値の札（role は rows・cols・vals、col は列か @lots・@count）
+    Add(String, String),
+    Swap,
+    X(String, usize),
+    Mx(usize),
+    /// 選ぶ欄を開く／閉じる・選びを選ぶ
+    Sel(String),
+    Pick(String, String),
+    Sub(bool),
+    Slice(bool),
+    FDel(String),
+    /// 後の段の所（何をかの言葉）
+    /// カラムの検索の字を消す（今の画面の type=search の ×）
+    ClearSearch,
+    Later(&'static str),
+}
+
+/// 組む所の打つ欄（題・カラムの検索・期間の数・上位・日付で決めるのから／まで）。
+pub struct DeFields {
+    pub title: Entity<InputState>,
+    pub search: Entity<InputState>,
+    pub pn: Entity<InputState>,
+    pub top: Entity<InputState>,
+    pub from: Entity<InputState>,
+    pub to: Entity<InputState>,
+}
+
+impl DeFields {
+    pub fn all(&self) -> [&Entity<InputState>; 6] {
+        [&self.title, &self.search, &self.pn, &self.top, &self.from, &self.to]
+    }
+}
+
+fn sources(me: &Dashboard) -> Vec<Value> {
+    me.input.sources.as_ref().and_then(|s| s["items"].as_array().cloned()).unwrap_or_default()
+}
+
+impl Dashboard {
+    /// 組む所を開く（openEditor。fresh は足したばかりのパネル）。カラムを読み、打つ欄を組みの字にそろえる。
+    /// 打つ欄は次に描くときに組みの字にそろえる（ここには窓が無い。de_resync）。
+    pub(super) fn de_open(&mut self, id: &str, fresh: bool, cx: &mut Cx) {
+        self.edit_on(cx);
+        let srcs = sources(self);
+        let Some(e) = self.input.edit.as_mut() else { return };
+        if !e.compose_open(id, fresh, &srcs) {
+            return;
+        }
+        self.de_resync = true;
+        self.de_load(cx);
+        self.refresh(false, cx);
+    }
+
+    /// 打つ欄を組みの字にそろえる（開いたとき・データや期間を替えたとき）。
+    pub(super) fn de_sync(&mut self, window: &mut Window, cx: &mut Cx) {
+        let Some(c) = self.input.edit.as_ref().and_then(|e| e.compose.as_ref()) else { return };
+        let p = &c.p;
+        let pr = &p["period"];
+        let vals = [
+            p["title"].as_str().unwrap_or("").to_string(),
+            c.q.clone(),
+            crate::model::dfilter::period_n(pr).to_string(),
+            p["top"].as_i64().unwrap_or(0).to_string(),
+            pr["from"].as_str().unwrap_or("").to_string(),
+            pr["to"].as_str().unwrap_or("").to_string(),
+        ];
+        let sts: Vec<Entity<InputState>> = self.fields.de.all().into_iter().cloned().collect();
+        for (st, v) in sts.iter().zip(vals) {
+            if st.read(cx).value() != v.as_str() {
+                Self::set_field(st, &v, window, cx);
+            }
+        }
+    }
+
+    /// カラムを読む（loadFields。読んでいる間に組むパネルかデータが替わったら捨てる）。
+    fn de_load(&mut self, cx: &mut Cx) {
+        let Some(c) = self.input.edit.as_ref().and_then(|e| e.compose.as_ref()) else { return };
+        let ask = c.fields_ask();
+        let (id, src) = (c.id.clone(), c.p["source"].clone());
+        let task = api(cx).send(cx, "POST", "/api/dashboard/fields", String::new(), ask);
+        cx.spawn(async move |this, cx| {
+            let r = task.await;
+            let _ = this.update(cx, |me, cx| {
+                let Some(c) = me.input.edit.as_mut().and_then(|e| e.compose.as_mut()) else { return };
+                if c.id != id || c.p["source"] != src {
+                    return;
+                }
+                match r {
+                    Ok(d) if d.get("error").is_none() => c.fields = Some(d),
+                    Ok(d) => c.err = d["error"].as_str().unwrap_or("カラムを読めませんでした").to_string(),
+                    Err(e) => c.err = e,
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// 組んだ形をグリッドのパネルに入れ替え、組みが変わったパネルだけ引き直す（onChange）。
+    fn de_changed(&mut self, cx: &mut Cx) {
+        if let Some(e) = self.input.edit.as_mut() {
+            e.compose_put();
+        }
+        self.refresh(false, cx);
+    }
+
+    fn de(&mut self) -> Option<&mut mc::Compose> {
+        self.input.edit.as_mut().and_then(|e| e.compose.as_mut())
+    }
+
+    /// 打つ欄が変わった（i は DeFields の並び: 題・検索・期間の数・上位・から・まで）。
+    pub(super) fn de_field(&mut self, i: usize, cx: &mut Cx) {
+        let v = self.fields.de.all()[i].read(cx).value().to_string();
+        let Some(c) = self.de() else { return };
+        match i {
+            0 => c.set_title(&v),
+            1 => {
+                c.q = v;
+                cx.notify();
+                return;
+            }
+            2 if !v.trim().is_empty() => c.set_period_n(&v),
+            3 => c.set_top(&v),
+            4 | 5 => {
+                let d = v.replace('/', "-");
+                let ok = d.len() == 10 && d.split('-').map(str::len).eq([4, 2, 2]);
+                if !ok {
+                    return;
+                }
+                c.set_period_day(if i == 4 { "from" } else { "to" }, &d);
+            }
+            _ => return,
+        }
+        self.de_changed(cx);
+    }
+
+    /// 組む所で押した物。
+    pub(super) fn de_act(&mut self, a: DeAct, window: &mut Window, cx: &mut Cx) {
+        let today = crate::model::screen::today(&self.input);
+        let Some(c) = self.de() else { return };
+        // 開いている選ぶ欄は、押した物が欄でなければ閉じる
+        let open = c.sel.take();
+        let mut msg: Option<String> = None;
+        let mut reload = false;
+        match a {
+            DeAct::Cancel => {
+                let Some(e) = self.input.edit.as_mut() else { return };
+                let m = e.compose_cancel();
+                self.edit_after(m.as_deref(), cx);
+                return;
+            }
+            DeAct::Apply => {
+                let Some(e) = self.input.edit.as_mut() else { return };
+                e.compose_put();
+                let m = e.compose_apply();
+                self.edit_after(m.as_deref(), cx);
+                return;
+            }
+            DeAct::ClearSearch => {
+                c.q.clear();
+                self.fields.de.search.update(cx, |st, cx| st.set_value("", window, cx));
+                cx.notify();
+                return;
+            }
+            DeAct::Pane(k) => {
+                c.pane = k;
+                if c.pane != "data" {
+                    msg = Some(LATER_3.into());
+                }
+                self.after_de(msg, false, false, window, cx);
+                return;
+            }
+            DeAct::Add(role, col) => {
+                let r = if role == "vals" { c.add_value(&col) } else { c.add_dim(&role, &col) };
+                msg = r.err();
+            }
+            DeAct::Swap => c.swap(),
+            DeAct::X(role, i) => c.remove_dim(&role, i),
+            DeAct::Mx(i) => c.remove_value(i),
+            DeAct::Sel(n) => {
+                c.sel = (open.as_deref() != Some(n.as_str())).then_some(n);
+                cx.notify();
+                return;
+            }
+            DeAct::Pick(n, v) => match n.as_str() {
+                "de-src" => reload = c.set_source(&v),
+                "de-basis" => c.set_basis(&v),
+                "de-pkind" => c.set_period(&v, &today),
+                "de-pcol" => c.set_period_col(&v),
+                "de-sort" => c.set_sort(&v),
+                _ => {
+                    if let Some((role, i)) = n.strip_prefix("de-part=").and_then(|r| r.split_once(':')) {
+                        c.set_part(role, i.parse().unwrap_or(usize::MAX), &v);
+                    } else if let Some(i) = n.strip_prefix("de-agg=").and_then(|i| i.parse().ok()) {
+                        msg = c.set_agg(i, &v);
+                    } else if let Some(i) = n.strip_prefix("de-show=").and_then(|i| i.parse().ok()) {
+                        c.set_show(i, &v);
+                    }
+                }
+            },
+            DeAct::Sub(on) => c.set_sub(on),
+            DeAct::Slice(on) => c.set_slice(on),
+            DeAct::FDel(col) => c.drop_filter(&col),
+            DeAct::Later(what) => {
+                self.say(&format!("{what}{LATER_2B}"), cx);
+                cx.notify();
+                return;
+            }
+        }
+        self.after_de(msg, true, reload, window, cx);
+    }
+
+    fn after_de(&mut self, msg: Option<String>, changed: bool, reload: bool, window: &mut Window, cx: &mut Cx) {
+        if changed {
+            self.de_changed(cx);
+        }
+        self.de_sync(window, cx);
+        if reload {
+            self.de_load(cx);
+        }
+        if let Some(m) = msg {
+            self.say(&m, cx);
+        }
+        cx.notify();
+    }
+
+    /// 組む所の面（右に重ねる）と、組んでいるパネル以外を覆う淡い幕（.db-scrim）・焦点の枠の下の札（.db-ftag）。
+    pub(super) fn de_render(&mut self, v: &Vm, tag: Option<&(crate::model::grid::Rect, String)>, win_w: f32, cx: &mut Cx) -> (Div, Div) {
+        self.de_sel_w = v.sel_w.clone();
+        let scrim = div().id("db-scrim").absolute().left_0().right_0().top(u(TOP)).bottom_0().bg(alpha(0xeef2f5, 0.9)).occlude();
+        let mut over = div().absolute().top_0().left_0().size_full().child(scrim);
+        if let Some((r, t)) = tag {
+            over = over.child(
+                div()
+                    .absolute()
+                    .left(u(r.x))
+                    .top(u(r.y - HEADER_H))
+                    .px(u(9.))
+                    .py(u(2.))
+                    .rounded(u(5.))
+                    .border_1()
+                    .border_color(hex(pal::AMBER_LINE))
+                    .bg(hex(pal::AMBER_SOFT))
+                    .text_size(u(12.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(hex(pal::AMBER_INK))
+                    .whitespace_nowrap()
+                    .child(t.clone()),
+            );
+        }
+        let w = v.w.min(win_w - 260.).max(320.);
+        let pane = div()
+            .id("db-editor")
+            .absolute()
+            .right(u(12.))
+            .top(u(TOP))
+            .bottom(u(12.))
+            .w(u(w))
+            .flex()
+            .flex_col()
+            .bg(hex(pal::SURFACE))
+            .border_1()
+            .border_color(hex(pal::POP_LINE))
+            .rounded(u(crate::theme::RADIUS))
+            .shadow(crate::widgets::shadow_sm())
+            .overflow_hidden()
+            .occlude()
+            .text_size(u(ROW_FS))
+            .text_color(hex(pal::INK))
+            .child(self.de_head(v, cx))
+            .child(self.de_tabs(v, cx))
+            .child(self.de_body(v, cx));
+        (over, div().absolute().top_0().left_0().size_full().child(pane))
+    }
+
+    fn de_head(&mut self, v: &Vm, cx: &mut Cx) -> Div {
+        let ring = self.fields.ring(&self.fields.de.title);
+        let title = edit_field(&self.fields.de.title, 30., 13.5, ring, false).flex_1().min_w_0().font_weight(FontWeight::BOLD);
+        let ph = (v.title.is_empty()).then(|| v.placeholder.clone());
+        let field = div().relative().flex_1().min_w_0().child(title).when_some(ph, |d, t| {
+            // 空のときの案内（placeholder: 自動の題）
+            d.child(
+                div()
+                    .absolute()
+                    .left(u(9.))
+                    .top(u(6.))
+                    .right(u(9.))
+                    .text_size(u(13.5))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(hex(pal::FAINT))
+                    .child(line(t)),
+            )
+        });
+        Row::new(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(u(8.))
+                .px(u(10.))
+                .py(u(8.))
+                .border_b_1()
+                .border_color(hex(pal::LINE_SOFT))
+                .bg(hex(pal::SURFACE_1)),
+        )
+        .child(div().flex_none().text_size(u(14.)).font_weight(FontWeight::BOLD).child("パネルを組む"), None)
+        .child(field, Some(probe::id("de-title", None)))
+        .child(press(ghost_btn("やめる"), "de-cancel", DeAct::Cancel, cx), Some(probe::id("de-cancel", None)))
+        .child(press(primary_btn("当てる"), "de-apply", DeAct::Apply, cx), Some(probe::id("de-apply", None)))
+        .done()
+    }
+
+    fn de_tabs(&mut self, v: &Vm, cx: &mut Cx) -> Div {
+        let mut row =
+            Row::new(div().flex().flex_none().gap(u(4.)).px(u(12.)).border_b_1().border_color(hex(pal::LINE_SOFT)).bg(hex(pal::SURFACE_1)));
+        for t in &v.tabs {
+            let id = probe::id("de-pane", Some(&t.key));
+            let mut d = div()
+                .relative()
+                .flex()
+                .items_center()
+                .h(u(36.))
+                .px(u(16.))
+                .border_b(u(3.))
+                .border_color(if t.on { hex(pal::H_INPUT) } else { gpui::transparent_black() })
+                .text_size(u(13.5))
+                .font_weight(FontWeight::EXTRA_BOLD)
+                .text_color(hex(if t.on { pal::H_INPUT } else { pal::H_META }))
+                .hover(|s| s.text_color(hex(pal::H_INPUT)))
+                .child(t.name.clone());
+            if t.dot {
+                d = d.child(div().absolute().top(u(8.)).right(u(6.)).size(u(6.)).rounded(u(999.)).bg(hex(pal::ACCENT)));
+            }
+            row = row.child(press(d, &id, DeAct::Pane(t.key.clone()), cx), Some(id));
+        }
+        row.done()
+    }
+
+    fn de_body(&mut self, v: &Vm, cx: &mut Cx) -> Div {
+        let wide = v.pane != "data" || v.fields.is_none();
+        let mut body = div().relative().flex().flex_1().min_h_0().gap(u(10.)).p(u(10.));
+        if !wide {
+            body = body.child(self.de_fields(v, cx));
+        }
+        let mut main = div().id("de-main").flex().flex_col().flex_1().min_w_0().gap(u(10.)).overflow_y_scroll().pr(u(2.));
+        if v.pane != "data" {
+            main = main.child(hint(LATER_3));
+        } else {
+            main = main.child(self.de_main(v, cx));
+        }
+        body.child(main)
+    }
+
+    /// カラムの欄（.pv-fields.de-fields）。
+    fn de_fields(&mut self, v: &Vm, cx: &mut Cx) -> Div {
+        let ring = self.fields.ring(&self.fields.de.search);
+        let cap = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(u(4.))
+            .child(div().text_size(u(13.)).font_weight(FontWeight::BOLD).child("カラム"))
+            .child(div().flex_1())
+            .child(press(
+                div()
+                    .flex()
+                    .items_center()
+                    .h(u(22.))
+                    .px(u(8.))
+                    .rounded(u(999.))
+                    .border_1()
+                    .border_color(hex(pal::LINE))
+                    .bg(hex(pal::SURFACE))
+                    .text_size(u(11.5))
+                    .text_color(hex(pal::H_INPUT))
+                    .hover(|s| s.border_color(hex(pal::H_INPUT)).bg(hex(pal::INPUT_SOFT)))
+                    .child("⇔ 名前に合わせる"),
+                "de-fitcols",
+                DeAct::Later("カラムの欄の幅を名前に合わせる所"),
+                cx,
+            ))
+            .child(div().w_full().text_size(u(11.5)).text_color(hex(pal::MUTED)).child("札を押すか、右の文へ引きます"));
+        let search = div().relative().child(edit_field(&self.fields.de.search, 28., 12.5, ring, false).pr(u(26.)));
+        let search = if self.fields.de.search.read(cx).value().is_empty() {
+            search.child(div().absolute().left(u(9.)).top(u(5.)).text_size(u(12.5)).text_color(hex(pal::FAINT)).child("カラムを検索"))
+        } else {
+            // 字があるときだけ、右の端に消す ×（藍の太字。札の × と同じ大きさ）
+            let x = div()
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(u(20.))
+                .rounded(u(999.))
+                .text_size(u(14.))
+                .font_weight(FontWeight::BOLD)
+                .text_color(hex(pal::H_INPUT))
+                .hover(|s| s.bg(hex(pal::INPUT_SOFT)));
+            search.child(div().absolute().right(u(4.)).top(u(4.)).child(press(x.child("×"), "de-searchx", DeAct::ClearSearch, cx)))
+        };
+        let mut list = Row::new(div().flex().flex_col().gap(u(4.)).pr(u(2.)));
+        match v.fields.as_ref() {
+            Some(MFields::Wait) | None => list = list.child(none_line("カラムを読んでいます…"), None),
+            Some(MFields::Err(e)) => list = list.child(none_line(e), None),
+            Some(MFields::Rows { rows, fx, fx_at, raw_at }) => {
+                if rows.is_empty() {
+                    list = list.child(none_line("当たるカラムがありません"), None);
+                }
+                for (i, r) in rows.iter().enumerate() {
+                    if i == *fx_at {
+                        if let Some(f) = fx {
+                            list = list.child(self.fx_head(*f, cx), None);
+                        }
+                    }
+                    if Some(i) == *raw_at {
+                        list = list.child(raw_head(), None);
+                    }
+                    list = list.child(field_row(r, cx), None);
+                }
+                if *fx_at == rows.len() {
+                    if let Some(f) = fx {
+                        list = list.child(self.fx_head(*f, cx), None);
+                    }
+                }
+            }
+        }
+        Row::new(
+            div()
+                .flex()
+                .flex_col()
+                .flex_none()
+                .w(u(v.fw))
+                .min_h_0()
+                .gap(u(6.))
+                .p(u(8.))
+                .rounded(u(10.))
+                .border_1()
+                .border_color(hex(pal::LINE))
+                .bg(hex(pal::SURFACE_1)),
+        )
+        .child(cap, Some(probe::id("de-fitcols", None)))
+        .child(search, Some(probe::id("de-search", None)))
+        .child(div().id("de-fields").flex_1().min_h_0().overflow_y_scroll().child(list.done()), None)
+        .done()
+    }
+
+    /// 計算列の見出し（.fx-head: ƒx の印・計算列 n・このパネルだけの列を作る口）。
+    fn fx_head(&mut self, (n, bad): (usize, usize), cx: &mut Cx) -> Div {
+        let add = press(
+            div().text_size(u(12.5)).text_color(hex(pal::H_INPUT)).underline().child("＋ このパネルだけの列"),
+            "de-calcnew",
+            DeAct::Later("このパネルだけの列を作る所"),
+            cx,
+        );
+        let mut d = div().flex().flex_wrap().items_center().gap(u(6.)).py(u(6.)).child(fx_mark());
+        if n + bad > 0 {
+            d = d.child(div().text_size(u(12.5)).font_weight(FontWeight::BOLD).child(format!("計算列 {n}")));
+        }
+        d.child(add)
+    }
+
+    /// 右の組み立て（① データ・② 数え方・③ 形・④ 置き方）。
+    fn de_main(&mut self, v: &Vm, cx: &mut Cx) -> Div {
+        let mut m = div().flex().flex_col().gap(u(10.));
+        let step = |s: &mc::Step| {
+            div()
+                .flex()
+                .items_baseline()
+                .gap(u(8.))
+                .pt(u(6.))
+                .pb(u(4.))
+                .px(u(2.))
+                .border_b(u(2.))
+                .border_color(hex(pal::LINE))
+                .child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .justify_center()
+                        .size(u(20.))
+                        .rounded(u(999.))
+                        .bg(hex(pal::H_INPUT))
+                        .text_color(hex(pal::ON_FILL))
+                        .text_size(u(12.))
+                        .child(s.no.to_string()),
+                )
+                .child(div().text_size(u(15.)).font_weight(FontWeight::EXTRA_BOLD).child(s.name.clone()))
+                .child(div().text_size(u(12.)).font_weight(FontWeight::SEMIBOLD).text_color(hex(pal::MUTED)).child(s.small.clone()))
+        };
+        let steps = &v.steps;
+        m = m.child(step(&steps[0]));
+        if !v.later.is_empty() {
+            return m.child(hint(&v.later));
+        }
+        // ① データ
+        if v.link_pick {
+            let segs = Row::new(segs_box())
+                .child(seg("1 つのデータ", true, false), None)
+                .child(
+                    press(
+                        seg("別のデータと合わせる（目標と実績）", false, true),
+                        "de-linkmode=link",
+                        DeAct::Later("別のデータと合わせる所（G2c-4）"),
+                        cx,
+                    ),
+                    Some(probe::id("de-linkmode", Some("link"))),
+                )
+                .done();
+            m = m.child(de_row("数える物", div().items_center()).child(segs, None).done());
+        }
+        let src_name = v.sources.iter().find(|x| x.0 == v.source).map(|x| x.1.clone()).unwrap_or_default();
+        let mut data =
+            de_row("データ", div().items_center()).child(self.de_select("de-src", &src_name, 128., cx), Some(probe::id("de-src", None)));
+        if let Some(b) = &v.basis {
+            data = data.child(self.de_select("de-basis", b, 96., cx), Some(probe::id("de-basis", None)));
+        }
+        m = m.child(data.done());
+        // ② 数え方
+        m = m.child(step(&steps[1]));
+        if let Some(s) = &v.sent {
+            m = m.child(self.de_sent(s, cx));
+        }
+        if let Some(pr) = &v.period {
+            m = m.child(self.de_period(pr, cx));
+        }
+        m = m.child(self.de_cond(v, cx));
+        if let Some((k, _)) = &v.sort {
+            let name = mc::SORTS.iter().find(|x| x.0 == k).map(|x| x.1).unwrap_or("");
+            let ring = self.fields.ring(&self.fields.de.top);
+            let top = div()
+                .flex()
+                .items_center()
+                .gap(u(4.))
+                .text_size(u(12.5))
+                .text_color(hex(pal::H_META))
+                .child("上位")
+                .child(div().w(u(64.)).child(edit_field(&self.fields.de.top, 30., ROW_FS, ring, false)));
+            m = m.child(
+                de_row("並べ方", div().items_center())
+                    .child(self.de_select("de-sort", name, 220., cx), Some(probe::id("de-sort", None)))
+                    .child(top, Some(probe::id("de-top", None)))
+                    .child(hint_small("0＝入るだけ"), None)
+                    .done(),
+            );
+        }
+        if let Some(on) = v.slice {
+            m = m.child(
+                de_row("連動", div().items_center())
+                    .child(
+                        press(check_label(on, "ダッシュボードのスライサーに従う"), "de-slice", DeAct::Slice(!on), cx),
+                        Some(probe::id("de-slice", None)),
+                    )
+                    .done(),
+            );
+        }
+        // ② にまだ無い所（今の画面の設備の出し方・見本から組む・値の計算）は黙って消さず、移す段を言う
+        m = m.child(hint(&format!("{LATER_2B_PARTS}{LATER_2B}")));
+        // ③ 形・④ 置き方（後の段 G2c-3）
+        for s in steps.iter().skip(2) {
+            m = m.child(step(s));
+        }
+        if steps.len() > 2 {
+            m = m.child(hint(LATER_3));
+        }
+        m
+    }
+
+    /// ② の文（.pv-sent.de-sent）。
+    fn de_sent(&mut self, s: &mc::Sent, cx: &mut Cx) -> Div {
+        let mut row1 = Row::new(div().flex().flex_wrap().items_center().gap(u(6.)));
+        let words =
+            |t: &str| div().flex_none().font_weight(FontWeight::BOLD).text_color(hex(pal::H_META)).whitespace_nowrap().child(t.to_string());
+        if s.kpi {
+            row1 = row1.child(words("全体の"), None);
+        } else {
+            row1 = row1.child(self.dim_slot("rows", &s.rows, "左の札の［行］", cx), None).child(words("ごとに、"), None);
+            let sw = div()
+                .flex()
+                .items_center()
+                .gap(u(3.))
+                .h(u(26.))
+                .px(u(8.))
+                .rounded(u(7.))
+                .border_1()
+                .border_color(hex(pal::LINE))
+                .bg(hex(pal::SURFACE))
+                .text_size(u(12.))
+                .font_weight(FontWeight::BOLD)
+                .child(div().text_size(u(14.)).text_color(hex(PV_COL)).child("⇄"))
+                .child("入れ替え");
+            row1 = if s.swap {
+                row1.child(
+                    press(sw.hover(|x| x.border_color(hex(PV_COL)).bg(hex(0xeef1fb))), "de-swap", DeAct::Swap, cx),
+                    Some(probe::id("de-swap", None)),
+                )
+            } else {
+                row1.child(sw.opacity(0.45), None)
+            };
+            row1 = row1.child(self.dim_slot("cols", &s.cols, "＋ 列", cx), None).child(words("別の"), None);
+        }
+        let mut vals = Row::new(slot());
+        if s.vals.is_empty() {
+            vals = vals.child(ph("ロット数"), None);
+        }
+        for (i, m) in s.vals.iter().enumerate() {
+            vals = vals.child(self.val_chip(i, m, cx), None);
+        }
+        if s.add_base {
+            let b = div()
+                .flex()
+                .items_center()
+                .h(u(28.))
+                .px(u(10.))
+                .rounded(u(7.))
+                .border_1()
+                .border_color(hex(pal::LINE))
+                .bg(hex(pal::SURFACE))
+                .text_size(u(12.5))
+                .font_weight(FontWeight::BOLD)
+                .hover(|x| x.border_color(hex(pal::H_INPUT)).text_color(hex(pal::H_INPUT)))
+                .child("＋ 基準の数を値に ▾");
+            vals = vals.child(press(b, "de-addbase", DeAct::Later("基準の数を値にする所"), cx), Some(probe::id("de-addbase", None)));
+        }
+        let row2 = Row::new(div().flex().flex_wrap().items_center().gap(u(6.))).child(vals.done(), None).child(words("を出す"), None);
+        let mut sent = div()
+            .flex()
+            .flex_col()
+            .gap(u(6.))
+            .py(u(6.))
+            .px(u(8.))
+            .rounded(u(10.))
+            .border_1()
+            // ② の文は組む所の主（最初に読む所）: 藍の淡い地と枠と小さな影で、カラムの欄・① より一段前に出す
+            .border_color(hex(0xb9c9dc))
+            .bg(hex(0xf4f7fc))
+            .shadow(crate::widgets::shadow_sm())
+            .text_size(u(13.5));
+        // 数字は 1 段（全体の［値］を出す）。行のある文は「別の」で折り、値の段を 2 段目に（.de-sent:has(rows)::after）
+        sent = if s.kpi {
+            let mut r = row1;
+            r = r.child(row2.done(), None);
+            sent.child(r.done())
+        } else {
+            sent.child(row1.done()).child(row2.done())
+        };
+        if let Some((t, on)) = &s.sub {
+            sent = sent.child(
+                Row::new(div().pl(u(12.)).pt(u(2.)))
+                    .child(press(pill_check(*on, t), "de-sub", DeAct::Sub(!*on), cx), Some(probe::id("de-sub", None)))
+                    .done(),
+            );
+        }
+        sent
+    }
+
+    fn dim_slot(&mut self, role: &str, chips: &[mc::Chip], ph_text: &str, cx: &mut Cx) -> Div {
+        let mut d = Row::new(slot());
+        if chips.is_empty() {
+            d = d.child(ph(ph_text), None);
+        }
+        let bg = if role == "rows" { PV_ROW } else { PV_COL };
+        for (i, c) in chips.iter().enumerate() {
+            let mut ch = Row::new(pv_chip(bg)).child(div().child(line(c.name.clone())), None);
+            if let Some(p) = &c.part {
+                let name = format!("de-part={role}:{i}");
+                ch = ch.child(self.chip_sel(&name, p, cx), Some(name.clone().into()));
+            }
+            let x = format!("de-x={role}:{i}");
+            ch = ch.child(chip_x(&x, DeAct::X(role.into(), i), cx), Some(x.clone().into()));
+            d = d.child(ch.done(), None);
+        }
+        d.done()
+    }
+
+    fn val_chip(&mut self, i: usize, m: &mc::VChip, cx: &mut Cx) -> Div {
+        let mut ch = Row::new(pv_chip(if m.base { 0x5c6b78 } else { PV_VAL })).child(div().child(line(m.name.clone())), None);
+        if let Some(a) = &m.agg {
+            let name = format!("de-agg={i}");
+            ch = ch.child(self.chip_sel(&name, a, cx), Some(name.clone().into()));
+        }
+        let name = format!("de-show={i}");
+        ch = ch.child(self.chip_sel(&name, &m.show, cx), Some(name.clone().into()));
+        let x = format!("de-mx={i}");
+        ch.child(chip_x(&x, DeAct::Mx(i), cx), Some(x.clone().into())).done()
+    }
+
+    /// 期間の行（.de-row: 種類・数・日付で決めるのから〜まで・絞る日付の列）。
+    fn de_period(&mut self, pr: &mc::Period, cx: &mut Cx) -> Div {
+        let mut r = de_row("期間", div().flex_wrap().items_center())
+            .line(LabelLine::First)
+            .child(self.de_select("de-pkind", &pr.name, 220., cx), Some(probe::id("de-pkind", None)));
+        if let Some((_, unit)) = &pr.n {
+            let ring = self.fields.ring(&self.fields.de.pn);
+            r = r
+                .child(div().w(u(64.)).child(edit_field(&self.fields.de.pn, 30., ROW_FS, ring, false)), Some(probe::id("de-pn", None)))
+                .child(div().text_color(hex(pal::H_META)).child(unit.clone()), None);
+        }
+        if pr.range.is_some() {
+            // から〜まで は 1 つの組で折り返す（「〜」だけが行の端に残らない）。打つ形（年-月-日）を横に言う
+            let (rf, rt) = (self.fields.ring(&self.fields.de.from), self.fields.ring(&self.fields.de.to));
+            let range = Row::new(div().flex().flex_none().items_center().gap(u(8.)))
+                .child(div().w(u(120.)).child(edit_field(&self.fields.de.from, 30., ROW_FS, rf, false)), Some(probe::id("de-pfrom", None)))
+                .child(div().child("〜"), None)
+                .child(div().w(u(120.)).child(edit_field(&self.fields.de.to, 30., ROW_FS, rt, false)), Some(probe::id("de-pto", None)))
+                .child(hint_small("年-月-日"), None)
+                .done();
+            r = r.child(range, None);
+        }
+        if let Some((cur, list)) = &pr.col {
+            let name = list.iter().find(|x| &x.0 == cur).map(|x| x.1.clone()).unwrap_or_else(|| mc::NO_DATE_COL.into());
+            r = r.child(self.de_select("de-pcol", &name, 180., cx), Some(probe::id("de-pcol", None)));
+            if list.is_empty() {
+                // 選べない訳を言う（選ぶ欄だけでは、なぜ空なのかを推し量らせる）
+                r = r.child(hint_small("このデータには日付の列が無いので、期間では絞れません"), None);
+            }
+        }
+        r.done()
+    }
+
+    /// 条件の行（列ごとの札と、列を選んで足す欄。条件の面は次の段）。
+    fn de_cond(&mut self, v: &Vm, cx: &mut Cx) -> Div {
+        let mut col = Row::new(div().flex().flex_col().flex_1().min_w_0().gap(u(6.)));
+        if v.conds.is_empty() {
+            col = col.child(hint_small("すべての行を数えます"), None);
+        } else {
+            let mut chips = Row::new(div().flex().flex_wrap().gap(u(4.)));
+            for (c, t) in &v.conds {
+                let x = probe::id("de-fdel", Some(c));
+                let ch = div()
+                    .flex()
+                    .items_center()
+                    .gap(u(4.))
+                    .h(u(26.))
+                    .pl(u(9.))
+                    .pr(u(3.))
+                    .rounded(u(999.))
+                    .border_1()
+                    .border_color(hex(0xc7d5e6))
+                    .bg(hex(pal::INPUT_SOFT))
+                    .text_size(u(12.5))
+                    .text_color(hex(pal::H_INPUT))
+                    .child(div().font_weight(FontWeight::BOLD).child(c.clone()))
+                    .child(t.clone())
+                    .child(press(
+                        div().size(u(20.)).flex().items_center().justify_center().rounded(u(999.)).child("×"),
+                        &x,
+                        DeAct::FDel(c.clone()),
+                        cx,
+                    ));
+                chips = chips.child(ch, Some(x));
+            }
+            col = col.child(chips.done(), None);
+        }
+        let pick = crate::widgets::select_box("＋ 列を選んで条件を足す…", false)
+            .border_color(hex(pal::EDIT_LINE))
+            .bg(hex(pal::EDIT_FIELD))
+            .w(u(318.));
+        col = col.child(press(pick, "de-fpick", DeAct::Later("列を選んで条件を足す面"), cx), Some(probe::id("de-fpick", None)));
+        de_row("条件", div().items_start()).line(LabelLine::Top).child(col.done(), None).done()
+    }
+
+    /// 組む所の選ぶ欄（.de-row select: 高さ 30・琥珀の枠と地・字 13）。開いていれば、すぐ下に選びの並びを浮かべる。
+    fn de_select(&mut self, name: &str, label: &str, w: f32, cx: &mut Cx) -> Stateful<Div> {
+        let open = self.de_sel_is(name);
+        // 今の画面の select と同じく、いちばん長い選びまで広がる（w は下限）
+        let fit = self.de_sel_w.get(name).copied().unwrap_or(0.);
+        let mut d = crate::widgets::select_box(label.to_string(), open)
+            .relative()
+            .w(u(w.max(fit)))
+            .border_color(hex(if open { pal::H_XFER } else { pal::EDIT_LINE }))
+            .bg(hex(pal::EDIT_FIELD));
+        if open {
+            if let Some(l) = self.de_pick_list(name, cx) {
+                d = d.child(div().absolute().left_0().top_full().mt(u(2.)).child(l));
+            }
+        }
+        press(d, name, DeAct::Sel(name.to_string()), cx)
+    }
+
+    /// 札の中の白い小さな選ぶ欄（.pv-chip select: 高さ 20・白・角 5・字 11.5 太字）。
+    fn chip_sel(&mut self, name: &str, label: &str, cx: &mut Cx) -> Stateful<Div> {
+        let open = self.de_sel_is(name);
+        let mut d = div()
+            .relative()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(u(3.))
+            .h(u(20.))
+            .px(u(4.))
+            .rounded(u(5.))
+            .bg(alpha(0xffffff, 0.92))
+            .text_size(u(11.5))
+            .font_weight(FontWeight::BOLD)
+            .text_color(hex(if name.starts_with("de-show") { pal::H_META } else { pal::INK }))
+            .max_w(u(7.5 * 11.5 + 16.))
+            .child(line(label.to_string()))
+            .child(div().flex_none().text_size(u(9.)).text_color(hex(pal::MUTED)).child(if open { "▴" } else { "▾" }));
+        if open {
+            if let Some(l) = self.de_pick_list(name, cx) {
+                d = d.child(div().absolute().left_0().top_full().mt(u(2.)).child(l));
+            }
+        }
+        press(d, name, DeAct::Sel(name.to_string()), cx)
+    }
+
+    fn de_sel_is(&self, name: &str) -> bool {
+        self.input.edit.as_ref().and_then(|e| e.compose.as_ref()).and_then(|c| c.sel.as_deref()) == Some(name)
+    }
+
+    /// 開いている選ぶ欄の選びの並び（押す名前は「opt:欄の名前|値」）。
+    fn de_pick_list(&mut self, name: &str, cx: &mut Cx) -> Option<AnyElement> {
+        let srcs = sources(self);
+        let c = self.input.edit.as_ref()?.compose.as_ref()?;
+        let (list, cur) = mc::opts(c, name, &srcs);
+        if list.is_empty() {
+            return None;
+        }
+        let mut rows = Row::new(div().flex().flex_col());
+        let mut group: Option<String> = None;
+        for (k, n, off, g) in &list {
+            if g.is_some() && *g != group {
+                group = g.clone();
+                rows = rows.child(select_group(g.clone().unwrap_or_default()), None);
+            }
+            let id = format!("opt:{name}|{k}");
+            let o = select_opt(n.clone(), *k == cur);
+            if *off {
+                rows = rows.child(o.opacity(0.45), None);
+            } else {
+                rows = rows.child(press(o, &id, DeAct::Pick(name.to_string(), k.clone()), cx), Some(id.into()));
+            }
+        }
+        let key = name.to_string();
+        let body = select_list()
+            .id("de-pick")
+            .min_w(u(160.))
+            .max_h(u(320.))
+            .overflow_y_scroll()
+            .occlude()
+            .text_color(hex(pal::INK))
+            .font_weight(FontWeight::NORMAL)
+            .on_mouse_down_out(cx.listener(move |me: &mut Dashboard, e: &gpui::MouseDownEvent, w, cx| {
+                // 欄の上の押下は欄の側（開く／閉じる）に任せる
+                let on_box = cx.try_global::<probe::Probes>().and_then(|p| p.0.get(&key).copied()).is_some_and(|b| b.contains(&e.position));
+                if !on_box && me.de_sel_is(&key) {
+                    me.de_act(DeAct::Sel(key.clone()), w, cx);
+                }
+            }))
+            .child(rows.done());
+        Some(deferred(anchored().snap_to_window_with_margin(px(8.)).child(body)).with_priority(5).into_any_element())
+    }
+}
+
+fn press(d: Div, id: &str, a: DeAct, cx: &mut Cx) -> Stateful<Div> {
+    d.id(SharedString::from(id.to_string()))
+        .cursor_pointer()
+        .on_click(cx.listener(move |me: &mut Dashboard, _: &gpui::ClickEvent, w: &mut Window, cx| me.de_act(a.clone(), w, cx)))
+}
+
+/// 言葉の段（.de-row: 左に名前〈.de-l: 幅 52・12.5 太字〉・中は横に並べる。間 8）。
+/// 名前の後に足す子に名前（probe）を付けるので、名前の札も Row の子として足す（Row は子の無い Div から作る）。
+/// 組む所の 1 行（.de-row: 左に見出しの列〈幅 52〉・右に値の列）。値の列 d は子の無い Div（並びの揃えは呼ぶ側が付ける）。
+/// 値の列が折り返しても、2 段目は見出しの列ではなく値の列の左端から始まる（見出しと値を別の箱にする）。
+fn de_row(label: &str, d: Div) -> DeRow {
+    DeRow { label: label.to_string(), row: Row::new(d.flex().gap(u(8.))), line: LabelLine::Center }
+}
+
+/// 見出しをどの高さに置くか。
+enum LabelLine {
+    /// 1 段の行の真ん中
+    Center,
+    /// 1 段目の選ぶ欄（高さ 30）の真ん中（値の列が折り返す行）
+    First,
+    /// 値の列の上の端（条件: 1 段目が小さな字）
+    Top,
+}
+
+struct DeRow {
+    label: String,
+    row: Row,
+    line: LabelLine,
+}
+
+impl DeRow {
+    fn child(mut self, e: impl IntoElement, id: Option<SharedString>) -> Self {
+        self.row = self.row.child(e, id);
+        self
+    }
+
+    fn line(mut self, line: LabelLine) -> Self {
+        self.line = line;
+        self
+    }
+
+    fn done(self) -> Div {
+        let mut l = div()
+            .flex_none()
+            .w(u(52.))
+            .text_size(u(12.5))
+            .font_weight(FontWeight::EXTRA_BOLD)
+            .text_color(hex(pal::H_META))
+            .child(self.label);
+        let mut d = div().flex().gap(u(8.));
+        match self.line {
+            LabelLine::Center => d = d.items_center(),
+            LabelLine::First => {
+                l = l.h(u(30.)).flex().items_center();
+                d = d.items_start();
+            }
+            LabelLine::Top => d = d.items_start(),
+        }
+        d.child(l).child(self.row.done().flex_1().min_w_0())
+    }
+}
+
+fn hint(t: &str) -> Div {
+    div().text_size(u(12.)).text_color(hex(pal::MUTED)).child(t.to_string())
+}
+
+fn hint_small(t: &str) -> Div {
+    hint(t).flex_none()
+}
+
+fn none_line(t: &str) -> Div {
+    div().p(u(8.)).text_color(hex(pal::MUTED)).child(t.to_string())
+}
+
+/// 選びの札の並び（.de-segs: 琥珀の枠・角 7）と 1 枚（.de-seg: 高さ 28・選んだ物は淡い藍）。
+fn segs_box() -> Div {
+    div().flex().flex_none().rounded(u(7.)).border_1().border_color(hex(pal::EDIT_LINE)).overflow_hidden()
+}
+
+fn seg(t: &str, on: bool, left_line: bool) -> Div {
+    let d = div()
+        .flex()
+        .items_center()
+        .h(u(28.))
+        .px(u(10.))
+        .text_size(u(12.5))
+        .font_weight(FontWeight::BOLD)
+        .bg(hex(if on { pal::INPUT_SOFT } else { pal::EDIT_FIELD }))
+        .text_color(hex(if on { pal::H_INPUT } else { pal::H_META }))
+        .child(t.to_string());
+    if left_line {
+        d.border_l_1().border_color(hex(pal::EDIT_LINE))
+    } else {
+        d
+    }
+}
+
+fn check_label(on: bool, t: &str) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(u(6.))
+        .text_size(u(12.5))
+        .text_color(hex(pal::H_META))
+        .child(checkbox(on, false, false))
+        .child(t.to_string())
+}
+
+/// 小計の切り替え（.de-subrow .pv-ck: 丸薬・入れると淡い藍）。
+fn pill_check(on: bool, t: &str) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(u(6.))
+        .h(u(28.))
+        .px(u(10.))
+        .rounded(u(999.))
+        .border_1()
+        .border_color(hex(if on { pal::H_INPUT } else { pal::EDIT_LINE }))
+        .bg(hex(if on { pal::INPUT_SOFT } else { pal::EDIT_FIELD }))
+        .text_size(u(12.5))
+        .font_weight(FontWeight::BOLD)
+        .text_color(hex(if on { pal::H_INPUT } else { pal::H_META }))
+        .child(checkbox(on, false, false))
+        .child(t.to_string())
+}
+
+/// 札を置く枠（.pv-slot: 高さ 32 から・破線の枠・薄い地）。
+fn slot() -> Div {
+    div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap(u(4.))
+        .min_h(u(32.))
+        .py(u(2.))
+        .px(u(6.))
+        .rounded(u(8.))
+        .border(u(1.5))
+        .border_dashed()
+        .border_color(hex(SLOT_LINE))
+        .bg(hex(pal::SURFACE_1))
+}
+
+fn ph(t: &str) -> Div {
+    div().text_size(u(12.)).text_color(hex(pal::MUTED)).child(t.to_string())
+}
+
+/// 丸い札（.pv-chip: 高さ 26・地の色・白い字・右に ×）。
+fn pv_chip(bg: u32) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(u(4.))
+        .h(u(26.))
+        .pl(u(9.))
+        .pr(u(3.))
+        .max_w(u(280.))
+        .rounded(u(999.))
+        .bg(hex(bg))
+        .text_size(u(fs::SM))
+        .font_weight(FontWeight::EXTRA_BOLD)
+        .text_color(hex(pal::ON_FILL))
+        .whitespace_nowrap()
+}
+
+fn chip_x(id: &str, a: DeAct, cx: &mut Cx) -> Stateful<Div> {
+    let d = div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .size(u(20.))
+        .rounded(u(999.))
+        .text_size(u(13.))
+        .hover(|s| s.bg(alpha(0xffffff, 0.25)))
+        .child("×");
+    press(d, id, a, cx)
+}
+
+/// ƒx の印（.fx-mark: 22×18・藍の地・白い斜めの字）。
+fn fx_mark() -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .w(u(22.))
+        .h(u(18.))
+        .rounded(u(5.))
+        .bg(hex(pal::H_INPUT))
+        .text_color(hex(pal::ON_FILL))
+        .text_size(u(11.))
+        .font_weight(FontWeight::EXTRA_BOLD)
+        .italic()
+        .child("ƒx")
+}
+
+/// 元の列の見出し（.fx-head.is-raw）。
+fn raw_head() -> Div {
+    div()
+        .flex()
+        .items_baseline()
+        .gap(u(6.))
+        .pt(u(8.))
+        .pb(u(2.))
+        .child(div().text_size(u(13.)).font_weight(FontWeight::BOLD).child("元の列"))
+        .child(div().text_size(u(11.5)).text_color(hex(pal::MUTED)).child("データの列"))
+}
+
+/// カラムの欄の 1 行（.pv-f: 名前と添え書き・行・列・値の札 26 ずつ）。札は押した形だけ色を付け、ほかは指を置くまで枠を出さない。
+fn field_row(r: &FRow, cx: &mut Cx) -> Div {
+    let bg = if r.used {
+        USED_BG
+    } else if r.special {
+        pal::SURFACE_2
+    } else {
+        pal::SURFACE
+    };
+    let group = SharedString::from(format!("pv-f-{}", r.key));
+    let mut row = Row::new(
+        div()
+            .flex()
+            .items_center()
+            .gap(u(3.))
+            .py(u(4.))
+            .px(u(6.))
+            .rounded(u(7.))
+            .border_1()
+            .border_color(hex(if r.used { USED_LINE } else { pal::LINE_SOFT }))
+            .bg(hex(bg))
+            .group(group.clone())
+            .when(r.off, |d| d.opacity(0.62)),
+    );
+    let b = div()
+        .min_w_0()
+        .text_size(u(12.5))
+        .font_weight(FontWeight::BOLD)
+        .line_height(gpui::relative(1.25))
+        .line_clamp(2)
+        .child(r.name.clone());
+    let mut name = div().flex().items_start().gap(u(4.)).min_w_0().child(b);
+    if r.calc {
+        name = name.child(div().flex_none().text_size(u(11.)).text_color(hex(pal::H_INPUT)).child("式"));
+    }
+    row = row.child(
+        div().flex().flex_col().flex_1().min_w_0().child(name).child(line(r.sub.clone()).text_size(u(11.)).text_color(hex(pal::MUTED))),
+        None,
+    );
+    for (k, (role, word, color)) in [("rows", "行", PV_ROW), ("cols", "列", PV_COL), ("vals", "値", PV_VAL)].into_iter().enumerate() {
+        let Some(on) = r.btns[k] else {
+            row = row.child(div().flex_none().w(u(26.)), None);
+            continue;
+        };
+        let g = group.clone();
+        let b = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .w(u(26.))
+            .h(u(22.))
+            .rounded(u(5.))
+            .border_1()
+            .text_size(u(11.))
+            .font_weight(FontWeight::BOLD)
+            .child(word);
+        let b = if on {
+            b.bg(hex(color)).border_color(hex(color)).text_color(hex(pal::ON_FILL))
+        } else {
+            b.border_color(gpui::transparent_black())
+                .text_color(hex(pal::MUTED))
+                .group_hover(g, |s| s.bg(hex(pal::SURFACE)).border_color(hex(pal::LINE)))
+                .hover(|s| s.text_color(hex(pal::INK)).border_color(hex(pal::H_INPUT)))
+        };
+        let id = probe::id("de-add", Some(&format!("{role}|{}", r.key)));
+        row = row.child(press(b, &id, DeAct::Add(role.into(), r.key.clone()), cx), Some(id));
+    }
+    row.done()
+}

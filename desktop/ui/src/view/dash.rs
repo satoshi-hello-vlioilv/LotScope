@@ -8,6 +8,7 @@
 
 use super::{dfilter as vdf, panel, pop as vpop};
 
+mod compose;
 mod drill;
 mod edit;
 mod filter;
@@ -83,6 +84,10 @@ pub struct Dashboard {
     /// 引いている間の指の所（窓の座標）と、端で送り続ける係（今の画面の edgeScroll の requestAnimationFrame）
     drag_pt: (f32, f32),
     edge_task: Option<Task<()>>,
+    /// 組む所（dash/compose.rs）: 打つ欄を次に描くときに組みの字にそろえる（開いた所には窓が無い）
+    de_resync: bool,
+    /// 組む所の選ぶ欄の幅（見せる値の sel_w を描くたびに写す）
+    de_sel_w: std::collections::BTreeMap<String, f32>,
 }
 
 /// 面の中の打つ欄（共通の部品 widgets::text_field で描く。値は InputState が持ち、打つたびに on_field が受ける）。
@@ -96,6 +101,8 @@ pub struct Fields {
     pub pn: Entity<InputState>,
     /// 明細の窓: 列を探す
     pub fq: Entity<InputState>,
+    /// 組む所: 題・カラムの検索・期間の数・上位・日付で決めるのから／まで
+    pub de: compose::DeFields,
     /// いま入っている欄（描く前に dash の render が決める。欄の印〈widgets::focus_ring〉に使う）
     pub focused: Option<gpui::EntityId>,
     _subs: Vec<Subscription>,
@@ -122,6 +129,8 @@ enum Field {
     Cv(usize),
     Pn,
     Fq,
+    /// 組む所の打つ欄（DeFields の並び）
+    De(usize),
 }
 
 /// 面の中で押した物（今の画面の onPopClick・onPopChange の data-ds-*）。
@@ -230,6 +239,8 @@ impl Dashboard {
             flow_view: None,
             drag_pt: (0., 0.),
             edge_task: None,
+            de_resync: false,
+            de_sel_w: Default::default(),
         }
     }
 
@@ -247,6 +258,11 @@ impl Dashboard {
                 Field::Pn => InputState::new(window, cx).validate(|t, _| t.chars().all(|c| c.is_ascii_digit())),
                 Field::Cv(_) => InputState::new(window, cx),
                 Field::Fq => InputState::new(window, cx).placeholder("列を探す"),
+                // 組む所: 題は 60 字まで（今の画面の maxlength="60"）・期間の数と上位は数字だけ・日付は年/月/日
+                Field::De(0) => InputState::new(window, cx).validate(|t, _| t.chars().count() <= 60),
+                Field::De(1) => InputState::new(window, cx).placeholder("カラムを検索"),
+                Field::De(2) | Field::De(3) => InputState::new(window, cx).validate(|t, _| t.chars().all(|c| c.is_ascii_digit())),
+                Field::De(_) => InputState::new(window, cx).placeholder("年/月/日"),
             });
             subs.push(cx.subscribe_in(&st, window, move |me, _, ev: &InputEvent, window, cx| match ev {
                 InputEvent::Change => me.on_field(f, false, window, cx),
@@ -263,7 +279,9 @@ impl Dashboard {
         let cv = [make(Field::Cv(0), window, cx), make(Field::Cv(1), window, cx)];
         let pn = make(Field::Pn, window, cx);
         let fq = make(Field::Fq, window, cx);
-        Fields { from, to, name, search, cv, pn, fq, focused: None, _subs: subs }
+        let [title, search2, pn2, top, dfrom, dto] = [0, 1, 2, 3, 4, 5].map(|i| make(Field::De(i), window, cx));
+        let de = compose::DeFields { title, search: search2, pn: pn2, top, from: dfrom, to: dto };
+        Fields { from, to, name, search, cv, pn, fq, de, focused: None, _subs: subs }
     }
 
     /// 打つ欄が変わった（enter は Enter を押した）。暦は 2026-10-01 か 2026/10/01 の形で、打っている間は月と日が 2 桁そろった時に、
@@ -272,6 +290,7 @@ impl Dashboard {
         match f {
             Field::Search | Field::Cv(_) | Field::Pn => self.df_field(f, window, cx),
             Field::Fq => self.dd_fq(cx),
+            Field::De(i) => self.de_field(i, cx),
             Field::Name => {
                 self.input.save.name = self.fields.name.read(cx).value().to_string();
                 if enter {
@@ -306,10 +325,11 @@ impl Dashboard {
         Self::set_field(&to, &c.to.replace('-', "/"), window, cx);
     }
 
-    /// 打つ欄の今の字（から・まで・セットの名前・値を検索・条件の値 2 つ・期間の数・列を探す。突き合わせが読む）。
-    pub fn typed(&self, cx: &gpui::App) -> [String; 8] {
+    /// 打つ欄の今の字（から・まで・セットの名前・値を検索・条件の値 2 つ・期間の数・列を探す、続けて組む所の題・カラムの検索・期間の数・
+    /// 上位・から・まで。突き合わせが読む）。
+    pub fn typed(&self, cx: &gpui::App) -> Vec<String> {
         let f = &self.fields;
-        f.all().map(|f| f.read(cx).value().to_string())
+        f.all().into_iter().chain(f.de.all()).map(|f| f.read(cx).value().to_string()).collect()
     }
 
     /// 打つ欄に値を入れる（打った知らせは出さない）。
@@ -1140,8 +1160,12 @@ fn cfg_open(b: gpui::Div, open: bool) -> gpui::Div {
 
 impl Render for Dashboard {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let focused =
-            self.fields.all().into_iter().find(|s| gpui::Focusable::focus_handle(s.read(cx), cx).is_focused(window)).map(|s| s.entity_id());
+        if std::mem::take(&mut self.de_resync) {
+            self.de_sync(window, cx);
+        }
+        let focused = (self.fields.all().into_iter().chain(self.fields.de.all()))
+            .find(|s| gpui::Focusable::focus_handle(s.read(cx), cx).is_focused(window))
+            .map(|s| s.entity_id());
         self.fields.focused = focused;
         let size = window.viewport_size();
         let (ww, wh) = (size.width.as_f32(), size.height.as_f32());
@@ -1476,6 +1500,9 @@ impl Render for Dashboard {
         let menu_on = vm.menu.as_ref().filter(|m| !m.more).map(|m| m.panel.as_str()).unwrap_or("");
         let mut prow = div().absolute().top_0().left_0().size_full();
         let ed = vm.edit.as_ref();
+        // 組んでいるパネル（幕の上に描く・動かさない。今の画面の focusFrame）
+        let composing = self.input.edit.as_ref().and_then(|e| e.compose.as_ref()).map(|c| c.id.clone());
+        let mut focus_el: Option<AnyElement> = None;
         if let Some(ev) = ed {
             // 編集: 空いたマス（パネルの下）と、グリッドの置き場の名前（db-grid=<段の数>。押す操作の筋書きの drag が升の大きさを出す）
             let (cells, _) = self.edit_grid(ev, cx);
@@ -1543,7 +1570,8 @@ impl Render for Dashboard {
                     }
                 }),
             );
-            if ed.is_some() {
+            let focused = composing.as_deref() == Some(p.id.as_str());
+            if ed.is_some() && !focused {
                 // 見出しで動かす・四隅で大きさ（今の画面の onDown）
                 el = el.on_mouse_down(
                     MouseButton::Left,
@@ -1562,6 +1590,10 @@ impl Render for Dashboard {
                     spread_radius: px(2.),
                     inset: false,
                 }]);
+            }
+            if focused {
+                focus_el = Some(el.into_any_element());
+                continue;
             }
             prow = prow.child(el);
         }
@@ -1590,6 +1622,11 @@ impl Render for Dashboard {
             )
             .child(prow)
             .children(flow_bar);
+        if let Some(cv) = &vm.compose {
+            // 組む所: 淡い幕（ほかのパネルと道具の 2 段目を覆う）→ 組んでいるパネルと焦点の札 → 右の面
+            let (over, pane) = self.de_render(cv, vm.focus_tag.as_ref(), ww, cx);
+            root = root.child(over).children(focus_el.map(|e| div().absolute().top_0().left_0().size_full().child(e))).child(pane);
+        }
         if self.input.edit.is_some() {
             // 編集: 引いている間の指の動きと放す（窓のどこでも）・キー（Ctrl+Z・矢印・Enter・Delete）
             root = root

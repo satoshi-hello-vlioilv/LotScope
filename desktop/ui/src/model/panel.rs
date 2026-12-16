@@ -325,6 +325,17 @@ pub fn bars(panel: &Value, d: &Value, h: f32) -> Bars {
     } else {
         String::new()
     };
+    // 列の段で分けた横棒（今の画面は列ごとの内訳を積み上げて描く）は、形を移す段 G2c-3 で描く。それまでは行の計を描き、そう言う（黙って違う形にしない）
+    let note = if nc > 0 {
+        let split = "列ごとの内訳は後の段（G2c-3）で描きます。いまは行の計".to_string();
+        if note.is_empty() {
+            split
+        } else {
+            format!("{note}・{split}")
+        }
+    } else {
+        note
+    };
     Bars { rows, max, strong: labels_on(panel), note, empty: false }
 }
 
@@ -391,6 +402,13 @@ impl TrendLayout {
     pub fn x(&self, i: usize, n: usize) -> f32 {
         self.pl + self.iw * (i as f32 + 0.5) / n.max(1) as f32
     }
+}
+
+/// 年月の目盛りの字（今の画面の tickText: 年月の段の「2026-09」は「26/09」）。年月でなければ None。
+fn ym_tick(x: &Value, k: &str) -> Option<String> {
+    let b = k.as_bytes();
+    (s(x, "part") == "ym" && b.len() == 7 && b[4] == b'-' && k[..4].bytes().all(|c| c.is_ascii_digit()))
+        .then(|| format!("{}/{}", &k[2..4], &k[5..7]))
 }
 
 /// 日の札（今の画面の lab: 段の札があればそれ・日付は「2026/09/21(月)」）。
@@ -477,7 +495,7 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32) -> Trend {
                 if date_axis {
                     fmt::md(k)
                 } else {
-                    label(d, 0, k)
+                    ym_tick(x0, k).unwrap_or_else(|| label(d, 0, k))
                 }
             } else {
                 String::new()
