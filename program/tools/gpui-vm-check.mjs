@@ -1,7 +1,7 @@
 // 評価関数（開発用。版 3.156.0。GPUI 移し 段 G1）: GPUI の画面の見せる値（view model）を、今の Web の画面の DOM の字と突き合わせる。
 //   node program/tools/gpui-vm-check.mjs [1728x1152,1536x864,1280x720] [--bless] [--vm 書き出した.json]
 // --vm: vm_dump を流さず、書き出し済みの見せる値を読む（変異の確かめ: 値を 1 か所替えて NG になるかを見る）
-// 作る間の道具: --only 字 は名前に字を含む押す操作の筋書きだけを、指した大きさだけで流す（--bless とは一緒に使えない）。
+// 作る間の道具: --only 字 は名前に字を含む押す操作の筋書きだけを、指した大きさだけで流す（--bless とは一緒に使えない。「字1|字2」はどれかを含む物）。
 //   --web-shots フォルダ は押す操作の後の Web の画面を web-act<筋書きの番号>-<大きさ>.png に撮る（GPUI の撮影 examples/shoot の act<n> と見比べる）
 // 前に組んでおく物: cd desktop && cargo build --example ui_serve && cargo build -p lotscope-ui --example vm_dump（TPA_VM_DUMP で替えられる）
 //
@@ -52,7 +52,7 @@ const ONLY = arg("--only"), WEB_SHOTS = arg("--web-shots") && path.resolve(arg("
 const ACT_NO = new Map(ACTS.acts.map((a, i) => [a.name, i + 1]));
 if (ONLY) {
   if (BLESS) { console.log("NG  --only と --bless は一緒に使えません（焼いた答えは全部の筋書きで書く）"); process.exit(1); }
-  ACTS.acts = ACTS.acts.filter((a) => a.name.includes(ONLY));
+  ACTS.acts = ACTS.acts.filter((a) => ONLY.split("|").some((w) => a.name.includes(w)));
   ACTS.sizes = ACTS.sizes.filter((s) => SIZES.includes(s));
 }
 /** 手順の字（「名=値」・「名」）→ 今の画面の印の選び方 */
@@ -94,6 +94,12 @@ const webSel = (name) => {
   const deFixed = { "de-title": "#deTitle", "de-search": "#deSearch" }[name];
   if (deFixed) return `#dbEditor ${deFixed}`;
   if (name.startsWith("de-")) return `#dbEditor ${stepSel(name)}`;
+  // 値の計算の段（段 G2c-2b-2。GPUI は pc-q=<i>:<計算>・pc-dec=<i>:<桁 か 空>・pc-head=<i>:<0 か 1>、ほかは pc-in=<i>・pc-unit=<i>・pc-allhead）と、
+  // 割る数・基準の数の面（#dePerPop の data-cp-*。なし〈割らない〉は cp-pick=）
+  const pc = /^pc-(q|dec|head)=(\d+):(.*)$/.exec(name);
+  if (pc) return `#dbEditor [data-pc-${pc[1]}=${JSON.stringify(pc[3])}][data-pc-${{ q: "qi", dec: "di", head: "hi" }[pc[1]]}="${pc[2]}"]`;
+  if (name.startsWith("pc-")) return `#dbEditor ${stepSel(name)}`;
+  if (name.startsWith("cp-")) return `#dePerPop ${stepSel(name)}`;
   return null;
 };
 const stepSel = (s) => { const i = s.indexOf("="); return i < 0 ? `[data-${s}]` : `[data-${s.slice(0, i)}=${JSON.stringify(s.slice(i + 1))}]`; };
@@ -107,6 +113,8 @@ const settled = (page) => page.waitForFunction(() => (!!document.querySelector("
   && [...document.querySelectorAll("#dashGrid .db-p")].every((p) => !p.dataset.wait)
   // 組む所（段 G2c-2）: データを替えるとカラムを読み終えてからパネルを引き直す（読んでいる間は data-de-fwait）
   && !document.querySelector("#dbEditor [data-de-fwait]")
+  // 割る数・基準の数の面（段 G2c-2b-2）: 基準の数を数えている間は待つ
+  && !/数を数えています/.test(document.querySelector("#dePerPop .cp-note")?.textContent || "")
   // 浮かぶ「値で絞る」の面（段 G2c-2b）: 値を数えている間（.vf-wait）は待つ
   && !document.querySelector(".vf-pop .vf-wait")
   // 明細の窓（段 G2b）: 元の行を読んでいる間（.dd-msg・.dd-wait の「読んでいます」）は待つ
@@ -114,7 +122,12 @@ const settled = (page) => page.waitForFunction(() => (!!document.querySelector("
 
 /** パネルを絞る面が開いていれば、変更が効くまで待つ（今の画面は値で絞る部品が 120ms〈打つ字は 350ms〉、面がさらに 200ms 待ってから
     パネルを引き直す。GPUI は面の字をその場で描き直し、引き直しは 300ms 後。どちらも効き終えた形で比べる） */
-const emitted = async (page) => { if (await page.locator(".df-pop").count()) await sleep(600); };
+const emitted = async (page) => {
+  if (await page.locator(".df-pop").count()) await sleep(600);
+  // 組む所（段 G2c-2）: 組みを直すと、今の画面は 250ms 待ってからパネルを引き直す（dashboard.js の onChange）。待つ印（data-wait）が付く前に
+  // 読むと、前の答えのまま比べ、続けて押すと前の問い合わせが捨てられる（値の計算の段の覚えた総計が抜ける）。引き直しが始まるまで待つ
+  else if (await page.locator("#dbEditor .de-head").count()) await sleep(400);
+};
 
 let n = 0, bad = 0;
 const check = (name, ok, got) => { n++; if (!ok) { bad++; console.log(`NG  ${name}\n    ${JSON.stringify(got).slice(0, 1200)}`); } else console.log(`OK  ${name}`); };
@@ -270,13 +283,38 @@ function composeOf(v, tag, typed) {
     steps: data ? v.steps.map((x) => `${x.no}${x.name}${x.small}`) : [],
     link: data && v.link_pick, source: data ? (v.sources.find((x) => x[0] === v.source) || [, ""])[1] : "", basis: data ? v.basis || "" : "",
     sent: data && st ? { kpi: st.kpi, rows: st.rows.map((c) => `${c.name}|${c.part || ""}`), cols: st.cols.map((c) => `${c.name}|${c.part || ""}`),
-      vals: st.vals.map((m) => `${m.name}|${m.agg || ""}|${m.show}`), swap: st.kpi ? "" : st.swap ? "on" : "off", addbase: st.add_base, sub: st.sub ? `${st.sub[0]}${st.sub[1] ? "*" : ""}` : "" } : null,
+      vals: st.vals.map((m, i) => `${m.name}|${m.agg || ""}|${m.show}|${parOf(m, i, typed)}`), swap: st.kpi ? "" : st.swap ? "on" : "off", addbase: st.add_base, sub: st.sub ? `${st.sub[0]}${st.sub[1] ? "*" : ""}` : "" } : null,
     period: data && pr ? { kind: pr.name, n: pr.n ? `${typed[10]}${pr.n[1]}` : "", range: pr.range ? `${typed[12]}〜${typed[13]}` : "",
       col: pr.col ? (pr.col[1].find((x) => x[0] === pr.col[0]) || [, "（日付の列がありません）"])[1] : "" } : null,
     conds: data ? v.conds.map(([c, t]) => `${c}|${t}`) : [], sort: data && v.sort ? `${{ "": "決まった順（名前・日付）", desc: "値の大きい順", asc: "値の小さい順" }[v.sort[0]]}|${typed[11]}` : "",
     slice: data && v.slice != null ? v.slice : null, tag: tag ? tag[1] : "",
     // 見本から組む（段 G2c-2b）: 開いているか・札「✓ 名前|説明」と印 *（いまの組みと同じ）
-    ex: data && v.examples ? { open: v.examples.open, chips: v.examples.chips.map((c) => `${c.on ? "✓ " : ""}${c.name}|${c.small}${c.on ? "*" : ""}`) } : null };
+    ex: data && v.examples ? { open: v.examples.open, chips: v.examples.chips.map((c) => `${c.on ? "✓ " : ""}${c.name}|${c.small}${c.on ? "*" : ""}`) } : null,
+    calc: data && v.band ? calcOf(v.band, typed) : null, cpop: data && v.per_pop ? cpopOf(v.per_pop, typed) : null };
+}
+
+/** 値の札の決める数（段 G2c-2b-2: p%点の p・Cpk の下限・上限。typed の 26〜31・32〜37・38〜43）→「p90,下限1」 */
+const parOf = (m, i, typed) => (m.par || []).map((l) => `${l}${typed[{ p: 26, 下限: 32, 上限: 38 }[l] + i]}`).join(",");
+
+/** 値の計算の段（段 G2c-2b-2）: 値ごとに「名前|式の欄|変わり方（読めない式は !理由）|よく使う計算|小数|割る数（無ければ空・割らなければ 基準）|
+    単位の欄|単位の欄の空の案内|見出し」・すべての値で式を出すか（無ければ null）・灰の札の知らせ。typed の 14〜19 は式・20〜25 は単位の欄 */
+const DEC_NAMES = { null: "自動", 0: "整数", 1: "1桁", 2: "2桁", 3: "3桁" };
+function calcOf(b, typed) {
+  const out = (it) => (it.bad ? `!${it.bad}` : it.out ? (it.out.before != null ? `${it.out.before}→${it.out.after}` : `計 ${it.out.after}`) : "");
+  return { items: b.items.map((it) => [it.name, typed[14 + it.i], out(it), it.quick || "", DEC_NAMES[it.dec ?? null] || "", it.per == null ? "" : it.per || "基準",
+    typed[20 + it.i], it.unit_ph, it.head == null ? "" : it.head ? "出さない" : "式を出す"].join("|")), all: b.all_head ?? null, note: b.note };
+}
+
+/** 割る数・基準の数の面（段 G2c-2b-2）: 題・例の見出し・行「印（* 選んでいる・~ 値にある・- 使えない）名前|数え方|例|総計|✎」・知らせ・なし（割らない）
+    （on 押せる・- 押せない・空は無い）。作る所は 名前・式・単位の欄（typed の 44〜46）・設備ごとに足すか・知らせ（! は読めない）・作る／直す */
+function cpopOf(v, typed) {
+  if (v.form) {
+    const f = v.form;
+    return { head: v.title, form: { name: typed[44], expr: typed[45], unit: typed[46], each: f.each, msg: `${f.bad ? "!" : ""}${f.msg}`, save: f.save } };
+  }
+  const mark = (it) => `${it.on ? "*" : ""}${it.had ? "~" : it.off ? "-" : ""}`;
+  return { head: v.title, ex: v.ex_head, items: [...v.fixed, ...v.own].map((it) => `${mark(it)}${it.name}|${it.how}|${it.ex}|${it.tot}|${it.edit ? "✎" : ""}`),
+    note: v.note || "", none: v.none == null ? "" : v.none ? "on" : "-" };
 }
 
 /** 明細の窓（段 G2b）の見せる値 → 字の形（webDrill と同じ形）。行の表の端の札（列の幅で決まる）・読んでいる印は比べない */
@@ -467,6 +505,32 @@ function webText() {
       sug: sug ? `${tx($("small", sug))}:${$$(".dd2-sb", sug).map(tx).join(",")}` : "",
       agg: agg.selectedOptions[0].textContent, aggOff: $$("option:disabled", agg).map((o) => o.value), vcol: $("[data-dd-vcol]", dd)?.value || "", all: !!$("[data-dd-openall]", dd), tree, rows };
   })() : null;
+  // 値の計算の段と、割る数・基準の数の面（段 G2c-2b-2。calcOf・cpopOf と同じ形）
+  const webCalc = (bd) => {
+    if (!bd) return null;
+    const on = (x) => (x ? tx(x) : ""), ah = $("[data-pc-allhead]", bd);
+    const item = (it) => {
+      const bad = $(".pc-bad", it), u = $("[data-pc-unit]", it), per = $(".pc-per b", it);
+      return [tx($(".pc-name", it)), $("[data-pc-in]", it).value, bad ? `!${tx(bad)}` : tx($(".pc-out", it)), on($(".pc-q.on", it)),
+        on($(".pc-dec:not(.pc-head) button.on", it)), per ? tx(per) : "", u.value, u.placeholder, on($(".pc-head button.on", it))].join("|");
+    };
+    return { items: $$(".pc-item", bd).map(item), all: ah ? ah.checked : null, note: !!$(".cp-bnote", bd) };
+  };
+  const webCpop = (pp) => {
+    if (!pp || !$(".cp-head", pp)) return null;
+    const head = tx($(".cp-head b", pp));
+    if ($(".cp-form", pp)) {
+      const msg = $("[data-cp-omsg]", pp), v = (k) => $(`[data-cp-${k}]`, pp).value;
+      return { head, form: { name: v("oname"), expr: v("oexpr"), unit: v("ounit"), each: $("[data-cp-oeach]", pp).checked,
+        msg: `${msg.classList.contains("is-bad") ? "!" : ""}${tx(msg)}`, save: tx($("[data-cp-osave]", pp)) } };
+    }
+    const none = $('.cp-ft [data-cp-pick=""]', pp);
+    const item = (b) => {
+      const mark = `${b.classList.contains("on") ? "*" : ""}${b.classList.contains("is-have") ? "~" : b.disabled ? "-" : ""}`;
+      return `${mark}${$("b", b).firstChild.textContent.trim()}|${tx($("small", b))}|${$$("em", b).map(tx).join("|")}|${$("[data-cp-edit]", b) ? "✎" : ""}`;
+    };
+    return { head, ex: tx($$(".cp-hd span", pp)[1]), items: $$(".cp-it", pp).map(item), note: tx($(".cp-note", pp)), none: none ? (none.disabled ? "-" : "on") : "" };
+  };
   const gd = $("#dashGrid");
   const flow = gd && gd.classList.contains("is-scroll") ? { band: tx($(".db-addband", gd)), bar: tx($("#dashScreen .db-flowbar")) } : null;
   // 組む所（段 G2c-2。composeOf と同じ形）
@@ -483,7 +547,8 @@ function webText() {
     const sw = se && $("[data-de-swap]", se), sb = se && $("[data-de-sub]", de);
     const sent = data && se ? { kpi: tx($(":scope > .pv-w", se)) === "全体の", rows: $$('.pv-slot[data-role="rows"] .pv-chip', se).map((c) => chip(c, "part")),
       cols: $$('.pv-slot[data-role="cols"] .pv-chip', se).map((c) => chip(c, "part")),
-      vals: $$('.pv-slot[data-role="vals"] .pv-chip', se).map((c) => `${tx($("b", c))}|${sel($("select[data-de-agg]", c))}|${sel($("select[data-de-show]", c))}`),
+      vals: $$('.pv-slot[data-role="vals"] .pv-chip', se).map((c) => [tx($("b", c)), sel($("select[data-de-agg]", c)), sel($("select[data-de-show]", c)),
+        $$(".de-par", c).map((l) => `${tx(l)}${$("input", l).value}`).join(",")].join("|")),
       swap: sw ? (sw.disabled ? "off" : "on") : "", addbase: !!$("[data-de-addbase]", se), sub: sb ? `${tx(sb.closest("label"))}${sb.checked ? "*" : ""}` : "" } : null;
     const pk = $("[data-de-pkind]", de), pn = $("[data-de-pn]", de), pf = $("[data-de-pfrom]", de);
     const period = data && pk ? { kind: sel(pk), n: pn ? `${pn.value}${pn.nextSibling && pn.nextSibling.nodeType === 3 ? pn.nextSibling.textContent : ""}` : "",
@@ -495,7 +560,8 @@ function webText() {
       sent, period, conds: data ? $$("#deCond .df-chip", de).map((c) => { const b = tx($("b", c)); return `${b}|${tx($(".df-chipb", c)).slice(b.length)}`; }) : [],
       sort: data && so ? `${sel(so)}|${$("#deSort [data-de-top]", de).value}` : "", slice: data && sl ? sl.checked : null, tag: tx($(".db-ftag")),
       ex: data && $(".cp-ex", de) ? { open: $(".cp-ex", de).dataset.open === "true",
-        chips: $$(".cp-exb", de).map((b) => `${tx($("b", b))}|${tx($("small", b))}${b.classList.contains("on") ? "*" : ""}`) } : null };
+        chips: $$(".cp-exb", de).map((b) => `${tx($("b", b))}|${tx($("small", b))}${b.classList.contains("on") ? "*" : ""}`) } : null,
+      calc: data ? webCalc($("#deSent .pc-band", de)) : null, cpop: data ? webCpop($("#dePerPop")) : null };
   })() : null;
   return { head, bar, ed, flow, none, slicer, pop, menu, drill, panels, compose };
 }

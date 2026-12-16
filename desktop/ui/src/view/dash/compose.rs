@@ -15,12 +15,12 @@ use gpui::{anchored, deferred, div, px, AnyElement, Context, Div, Entity, FontWe
 use gpui_component::input::InputState;
 use serde_json::Value;
 
-type Cx<'a> = Context<'a, Dashboard>;
+pub(super) type Cx<'a> = Context<'a, Dashboard>;
 
 /// 行・列・値の札の色（lotlist-pivot.css の --pv-row・--pv-col・--pv-val）と、使っているカラムの札の地と枠。
 const PV_ROW: u32 = 0x2f7d78;
 const PV_COL: u32 = 0x4a62b0;
-const PV_VAL: u32 = 0x8f6418;
+pub(super) const PV_VAL: u32 = 0x8f6418;
 const USED_BG: u32 = 0xf3faf9;
 const USED_LINE: u32 = 0x9fcbc5;
 const SLOT_LINE: u32 = 0xb9c7d4;
@@ -30,8 +30,7 @@ pub const TOP: f32 = 54.;
 const ROW_FS: f32 = 13.;
 
 /// 後の段で移す所の知らせ（押すとそう言う。何も起きない形にしない）。
-const LATER_2B: &str = "は、次の段（G2c-2b-2）で移します";
-const LATER_2B_PARTS: &str = "設備の出し方・値の計算";
+const LATER_4_EQ: &str = "設備の出し方は、後の段（G2c-4）で移します";
 const LATER_3: &str = "形・デザイン・書式の中身は、後の段（G2c-3）で移します";
 
 /// 組む所で押した物。
@@ -60,9 +59,12 @@ pub enum DeAct {
     ClearSearch,
     /// 後の段の所（何をかの言葉・移す段）
     Later(&'static str, &'static str),
+    /// 値の計算の段・割る数と基準の数の面（view::dash::pcalc）
+    Pc(super::pcalc::PcAct),
 }
 
-/// 組む所の打つ欄（題・カラムの検索・期間の数・上位・日付で決めるのから／まで）。
+/// 組む所の打つ欄（題・カラムの検索・期間の数・上位・日付で決めるのから／まで、続けて値ごとの式・単位・p%点の p・Cpk の下限・上限〈値は 6 つまで〉と、
+/// 作った数を作る所の名前・式・単位）。並びの番号は Field::De の番号（`all` の並び）。
 pub struct DeFields {
     pub title: Entity<InputState>,
     pub search: Entity<InputState>,
@@ -70,11 +72,53 @@ pub struct DeFields {
     pub top: Entity<InputState>,
     pub from: Entity<InputState>,
     pub to: Entity<InputState>,
+    pub mexpr: [Entity<InputState>; 6],
+    pub munit: [Entity<InputState>; 6],
+    pub mp: [Entity<InputState>; 6],
+    pub mlsl: [Entity<InputState>; 6],
+    pub musl: [Entity<InputState>; 6],
+    pub oname: Entity<InputState>,
+    pub oexpr: Entity<InputState>,
+    pub ounit: Entity<InputState>,
 }
 
+/// Field::De の番号の区切り（値ごとの欄は 6 つずつ）。
+pub const DE_EXPR: usize = 6;
+pub const DE_UNIT: usize = 12;
+pub const DE_P: usize = 18;
+pub const DE_LSL: usize = 24;
+pub const DE_USL: usize = 30;
+pub const DE_OWN: usize = 36;
+pub const DE_N: usize = 39;
+
 impl DeFields {
-    pub fn all(&self) -> [&Entity<InputState>; 6] {
-        [&self.title, &self.search, &self.pn, &self.top, &self.from, &self.to]
+    pub fn all(&self) -> Vec<&Entity<InputState>> {
+        let head = [&self.title, &self.search, &self.pn, &self.top, &self.from, &self.to];
+        let per = [&self.mexpr, &self.munit, &self.mp, &self.mlsl, &self.musl];
+        head.into_iter().chain(per.into_iter().flatten()).chain([&self.oname, &self.oexpr, &self.ounit]).collect()
+    }
+
+    /// 番号の並びから作る（dash.rs の fields: 番号ごとに打つ欄を作った物を渡す）。
+    pub fn from_vec(v: Vec<Entity<InputState>>) -> Self {
+        let mut it = v.into_iter();
+        let mut one = || it.next().expect("組む所の打つ欄の数");
+        let (title, search, pn, top, from, to) = (one(), one(), one(), one(), one(), one());
+        let mut six = || std::array::from_fn(|_| one());
+        let (mexpr, munit, mp, mlsl, musl) = (six(), six(), six(), six(), six());
+        let (oname, oexpr, ounit) = (one(), one(), one());
+        Self { title, search, pn, top, from, to, mexpr, munit, mp, mlsl, musl, oname, oexpr, ounit }
+    }
+}
+
+/// 打つ欄に入れる字（字はそのまま・数は今の画面の value と同じ字〈90・1.5〉・無ければ空）。
+fn mval(v: &Value) -> String {
+    match v {
+        Value::String(t) => t.clone(),
+        Value::Number(n) => match n.as_f64() {
+            Some(f) if f.fract() == 0. && f.abs() < 1e15 => format!("{}", f as i64),
+            _ => n.to_string(),
+        },
+        _ => String::new(),
     }
 }
 
@@ -91,6 +135,9 @@ impl Dashboard {
         let Some(e) = self.input.edit.as_mut() else { return };
         if !e.compose_open(id, fresh, &srcs) {
             return;
+        }
+        if let Some(Ok(d)) = self.input.answers.get(id) {
+            crate::model::pcalc::remember(&mut self.input.raws, d);
         }
         self.de_resync = true;
         self.de_load(cx);
@@ -110,7 +157,17 @@ impl Dashboard {
             pr["from"].as_str().unwrap_or("").to_string(),
             pr["to"].as_str().unwrap_or("").to_string(),
         ];
-        let sts: Vec<Entity<InputState>> = self.fields.de.all().into_iter().cloned().collect();
+        // 値ごとの欄（式・単位・p・規格の下限・上限。値の無い欄は空）。作った数の欄は開くときに入れる（pc_act）
+        let ms = c.body()["measures"].as_array().cloned().unwrap_or_default();
+        let per = |k: &str| (0..6).map(|i| ms.get(i).map(|m| mval(&m[k])).unwrap_or_default()).collect::<Vec<_>>();
+        let p_of = |m: &Value| if crate::model::slice::truthy(&m["p"]) { mval(&m["p"]) } else { "90".into() };
+        let ps: Vec<String> = (0..6).map(|i| ms.get(i).map(p_of).unwrap_or_default()).collect();
+        let vals: Vec<String> =
+            vals.into_iter().chain(per("expr")).chain(per("utext")).chain(ps).chain(per("lsl")).chain(per("usl")).collect();
+        if let Some(c) = self.de() {
+            c.pc_bad.clear();
+        }
+        let sts: Vec<Entity<InputState>> = self.fields.de.all().into_iter().take(DE_OWN).cloned().collect();
         for (st, v) in sts.iter().zip(vals) {
             if st.read(cx).value() != v.as_str() {
                 Self::set_field(st, &v, window, cx);
@@ -155,14 +212,14 @@ impl Dashboard {
     }
 
     /// 組んだ形をグリッドのパネルに入れ替え、組みが変わったパネルだけ引き直す（onChange）。
-    fn de_changed(&mut self, cx: &mut Cx) {
+    pub(super) fn de_changed(&mut self, cx: &mut Cx) {
         if let Some(e) = self.input.edit.as_mut() {
             e.compose_put();
         }
         self.refresh(false, cx);
     }
 
-    fn de(&mut self) -> Option<&mut mc::Compose> {
+    pub(super) fn de(&mut self) -> Option<&mut mc::Compose> {
         self.input.edit.as_mut().and_then(|e| e.compose.as_mut())
     }
 
@@ -194,6 +251,7 @@ impl Dashboard {
 
     /// 組む所で押した物。
     pub(super) fn de_act(&mut self, a: DeAct, window: &mut Window, cx: &mut Cx) {
+        self.pc_back = None;
         let today = crate::model::screen::today(&self.input);
         let Some(c) = self.de() else { return };
         // 開いている選ぶ欄は、押した物が欄でなければ閉じる
@@ -291,6 +349,10 @@ impl Dashboard {
                 self.vfp_open(Owner::Compose, &col, &at, window, cx);
                 return;
             }
+            DeAct::Pc(a) => {
+                self.pc_act(a, window, cx);
+                return;
+            }
             DeAct::Later(what, stage) => {
                 self.say(&format!("{what}は、後の段（{stage}）で移します"), cx);
                 cx.notify();
@@ -322,7 +384,8 @@ impl Dashboard {
     /// 組む所の面（右に重ねる）と、組んでいるパネル以外を覆う淡い幕（.db-scrim）・焦点の枠の下の札（.db-ftag）。
     pub(super) fn de_render(&mut self, v: &Vm, tag: Option<&(crate::model::grid::Rect, String)>, win_w: f32, cx: &mut Cx) -> (Div, Div) {
         self.de_sel_w = v.sel_w.clone();
-        let scrim = div().id("db-scrim").absolute().left_0().right_0().top(u(TOP)).bottom_0().bg(alpha(0xeef2f5, 0.9)).occlude();
+        // 幕は道具の 2 段目の上端から（組む所の面より 6px 上。面の上から 2 段目のボタンの欠片が覗かない）
+        let scrim = div().id("db-scrim").absolute().left_0().right_0().top(u(TOP - 6.)).bottom_0().bg(alpha(0xeef2f5, 0.9)).occlude();
         let mut over = div().absolute().top_0().left_0().size_full().child(scrim);
         if let Some((r, t)) = tag {
             over = over.child(
@@ -438,13 +501,21 @@ impl Dashboard {
         if !wide {
             body = body.child(self.de_fields(v, cx));
         }
-        let mut main = div().id("de-main").flex().flex_col().flex_1().min_w_0().gap(u(10.)).overflow_y_scroll().pr(u(2.));
+        let mut main = div().id("de-main").flex().flex_col().size_full().gap(u(10.)).overflow_y_scroll().pr(u(2.));
         if v.pane != "data" {
             main = main.child(hint(LATER_3));
         } else {
             main = main.child(self.de_main(v, main_w, cx));
         }
-        body.child(main)
+        // 割る数・基準の数の面は、右の欄の上に重ねる引き出し（今の画面の placePop: 題・やめる・当てる・カラムの欄は覆わない）。
+        // 高さは中身まで（今の画面は欄の高さいっぱいで、並びの下が大きく空く）。下の欄は淡い幕で退かせ、面だけを前に見せる
+        let mut col = div().relative().flex_1().min_w_0().child(main);
+        if let Some(pp) = v.per_pop.as_ref().filter(|_| v.pane == "data") {
+            col = col
+                .child(div().id("cp-veil").absolute().top_0().left_0().size_full().bg(alpha(pal::SURFACE, 0.72)).occlude())
+                .child(self.pc_pop(pp, cx).top_0().left_0().w_full().max_h_full());
+        }
+        body.child(col)
     }
 
     /// カラムの欄（.pv-fields.de-fields）。
@@ -705,6 +776,8 @@ impl Dashboard {
             data = data.child(self.de_select("de-basis", b, 96., cx), Some(probe::id("de-basis", None)));
         }
         m = m.child(data.done());
+        // ① にまだ無い所（今の画面のデータの下の設備の出し方）は黙って消さず、移す段を言う
+        m = m.child(hint(LATER_4_EQ));
         // ② 数え方
         m = m.child(step(&steps[1]));
         if let Some(x) = &v.examples {
@@ -712,6 +785,11 @@ impl Dashboard {
         }
         if let Some(s) = &v.sent {
             m = m.child(self.de_sent(s, cx));
+        }
+        // 値の計算の段（値があるとき。今の画面と同じく文のすぐ下・期間の上。文の値の並びと同じ）
+        if let Some(b) = &v.band {
+            let open = v.per_pop.as_ref().map(|p| p.at);
+            m = m.child(self.pc_band(b, open, cx));
         }
         if let Some(pr) = &v.period {
             m = m.child(self.de_period(pr, cx));
@@ -746,8 +824,6 @@ impl Dashboard {
                     .done(),
             );
         }
-        // ② にまだ無い所（今の画面の設備の出し方・値の計算）は黙って消さず、移す段を言う
-        m = m.child(hint(&format!("{LATER_2B_PARTS}{LATER_2B}")));
         // ③ 形・④ 置き方（後の段 G2c-3）
         for s in steps.iter().skip(2) {
             m = m.child(step(s));
@@ -812,8 +888,8 @@ impl Dashboard {
                 .font_weight(FontWeight::BOLD)
                 .hover(|x| x.border_color(hex(pal::H_INPUT)).text_color(hex(pal::H_INPUT)))
                 .child("＋ 基準の数を値に ▾");
-            vals = vals
-                .child(press(b, "de-addbase", DeAct::Later("基準の数を値にする所", "G2c-2b-2"), cx), Some(probe::id("de-addbase", None)));
+            let b = if self.pc_back == Some(None) { super::pcalc::focus_ring(b) } else { b };
+            vals = vals.child(press(b, "de-addbase", DeAct::Pc(super::pcalc::PcAct::AddBase), cx), Some(probe::id("de-addbase", None)));
         }
         let row2 = Row::new(div().flex().flex_wrap().items_center().gap(u(6.))).child(vals.done(), None).child(words("を出す"), None);
         let mut sent = div()
@@ -867,10 +943,16 @@ impl Dashboard {
     }
 
     fn val_chip(&mut self, i: usize, m: &mc::VChip, cx: &mut Cx) -> Div {
-        let mut ch = Row::new(pv_chip(if m.base { 0x5c6b78 } else { PV_VAL })).child(div().child(line(m.name.clone())), None);
+        // p%点・Cpk の欄がある札は幅の上限を広げる（280 のままだと欄が札の外へはみ出し、行が折り返さない。今の画面は札が縮んで名前が消える）
+        let wide = if m.par.is_empty() { 280. } else { 520. };
+        let mut ch =
+            Row::new(pv_chip(if m.base { 0x5c6b78 } else { PV_VAL }).max_w(u(wide))).child(div().child(line(m.name.clone())), None);
         if let Some(a) = &m.agg {
             let name = format!("de-agg={i}");
             ch = ch.child(self.chip_sel(&name, a, cx), Some(name.clone().into()));
+        }
+        for (el, id) in super::pcalc::par_fields(self, i, &m.par) {
+            ch = ch.child(el, Some(id));
         }
         let name = format!("de-show={i}");
         ch = ch.child(self.chip_sel(&name, &m.show, cx), Some(name.clone().into()));
@@ -1057,7 +1139,7 @@ impl Dashboard {
     }
 }
 
-fn press(d: Div, id: &str, a: DeAct, cx: &mut Cx) -> Stateful<Div> {
+pub(super) fn press(d: Div, id: &str, a: DeAct, cx: &mut Cx) -> Stateful<Div> {
     d.id(SharedString::from(id.to_string()))
         .cursor_pointer()
         .on_click(cx.listener(move |me: &mut Dashboard, _: &gpui::ClickEvent, w: &mut Window, cx| me.de_act(a.clone(), w, cx)))

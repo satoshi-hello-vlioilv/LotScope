@@ -92,6 +92,8 @@ pub struct DashIn {
     pub ui_state: Option<Value>,
     /// パネルの id → 答え（引いている間は無い・失敗は Err）
     pub answers: HashMap<String, Result<Value, String>>,
+    /// 値の計算の段が覚えた、計算の無い総計（今の画面の pivot-calc.js の raws。組む間に届いた答えから）
+    pub raws: super::pcalc::Raws,
     /// 引き直した時刻（この PC の時計の時・分。まだなら None）
     pub at: Option<(u32, u32)>,
     /// 開いている面と、暦の状態（見ている月・押した始めの日）
@@ -390,9 +392,14 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
         flow,
         compose: compose.map(|c| {
             let ex_open = i.ui_state.as_ref().is_some_and(|u| u["keys"][super::compose::EX_KEY].as_str() == Some("1"));
+            let own = i.edit.as_ref().map(|e| super::compose::own_list(&e.layout)).unwrap_or_else(super::compose::own_default);
+            let ans = i.answers.get(&c.id).and_then(|a| a.as_ref().ok());
+            let plain = c.plain();
             super::compose::Vm {
                 sel_w: super::compose::sel_widths(c, &srcs, measure),
                 examples: c.examples_vm(ex_open),
+                band: if plain { c.band(ans, &i.raws, &own) } else { None },
+                per_pop: if plain { c.pop_vm(&own) } else { None },
                 ..c.vm(&srcs, win_w)
             }
         }),

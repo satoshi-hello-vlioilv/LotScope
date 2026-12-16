@@ -71,6 +71,24 @@ pub fn fixed(v: f64, dg: usize) -> String {
     s
 }
 
+/// 小数を dg 桁までにした字（toLocaleString("ja-JP", {maximumFractionDigits: dg})）: 3 桁ごとに「,」・後ろの 0 は付けない。
+pub fn upto(v: f64, dg: usize) -> String {
+    if !v.is_finite() {
+        return num(v);
+    }
+    let (neg, int, frac) = round_dec(v, dg, Digits::Shortest);
+    let mut s = String::new();
+    if neg {
+        s.push('-');
+    }
+    s.push_str(&group(&int));
+    if !frac.is_empty() {
+        s.push('.');
+        s.push_str(&frac);
+    }
+    s
+}
+
 /// 数の書式（今の画面の lotlist-pivot-charts.js の F〈digits・unit〉と、measFmt が足す suffix）。
 /// 書式コード（num）は後の段（G2c-3）で読む。いまは持つだけで、値ごとの桁より先に立つ（measFmt と同じ決まり）。
 #[derive(Clone, Debug, Default, PartialEq)]

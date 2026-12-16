@@ -149,6 +149,10 @@ pub struct Compose {
     pub sel: Option<String>,
     /// データを作業実績に替えてから当てる見本（カラムを読み終えたら当てる。use_example）
     pub pending_ex: Option<String>,
+    /// 値の計算の段: 読めない式の理由（値の番号 → 理由。直すまで出す）・割る数の面と基準の数を値にする面・基準の数ごとの例と総計
+    pub pc_bad: std::collections::BTreeMap<usize, String>,
+    pub per_pop: Option<super::pcalc::PerPop>,
+    pub nums: super::pcalc::Nums,
 }
 
 fn s<'a>(v: &'a Value, k: &str) -> &'a str {
@@ -226,7 +230,7 @@ impl Compose {
         !self.is_board() && !self.is_link() && !self.is_ops() && !matches!(self.visual(), "longterm" | "capacity")
     }
 
-    fn body(&self) -> &Value {
+    pub fn body(&self) -> &Value {
         &self.p["body"]
     }
 
@@ -832,11 +836,12 @@ pub fn meas_label(m: &Value) -> String {
     let calc = format!(
         "{}{}",
         if truthy(&m["expr"]) {
-            s(m, "expr")
+            // 計算の見せ方（exprText: ÷1000 → 値÷1000）
+            lotscope_core::num_expr::show_text(s(m, "expr"))
         } else if !per.is_empty() {
-            "値"
+            "値".into()
         } else {
-            ""
+            String::new()
         },
         if per.is_empty() { String::new() } else { format!("÷{per}") }
     );
@@ -1035,6 +1040,8 @@ pub struct VChip {
     pub agg: Option<String>,
     pub show: String,
     pub base: bool,
+    /// 決める数の欄（p%点は p・Cpk は 下限・上限。字は打つ欄が持つ）
+    pub par: Vec<&'static str>,
 }
 
 /// ② の文（全体の〈数字〉か、行・列・値の札と入れ替え・小計の切り替え）。
@@ -1088,6 +1095,9 @@ pub struct Vm {
     pub sel_w: std::collections::BTreeMap<String, f32>,
     /// 見本から組む（② の頭。開いているかは PC の覚え: `screen` が入れる）
     pub examples: Option<Examples>,
+    /// 値の計算の段と、割る数・基準の数の面（答え・覚え・作った数から `screen` が入れる）
+    pub band: Option<super::pcalc::Band>,
+    pub per_pop: Option<super::pcalc::PopVm>,
 }
 
 fn field_sub(f: &Value) -> String {
@@ -1224,6 +1234,11 @@ impl Compose {
                     agg: (!matches!(agg, "count" | "lots" | "base")).then(|| agg_name(agg).to_string()),
                     show: if truthy(&m["show"]) { show_name(s(m, "show")).to_string() } else { "表し方".into() },
                     base,
+                    par: match agg {
+                        "pct" => vec!["p"],
+                        "cpk" => vec!["下限", "上限"],
+                        _ => vec![],
+                    },
                 }
             })
             .collect();
@@ -1327,6 +1342,8 @@ impl Compose {
             sel: self.sel.clone(),
             sel_w: Default::default(),
             examples: None,
+            band: None,
+            per_pop: None,
         }
     }
 }
@@ -1577,7 +1594,7 @@ mod tests {
         let v = c.vm(&[json!({"key": "work", "name": "実績", "place": true})], 1728.);
         let sent = v.sent.unwrap();
         assert!(sent.kpi && sent.rows.is_empty());
-        assert_eq!(sent.vals, vec![VChip { name: "ロット数".into(), agg: None, show: "表し方".into(), base: false }]);
+        assert_eq!(sent.vals, vec![VChip { name: "ロット数".into(), agg: None, show: "表し方".into(), base: false, par: vec![] }]);
         assert_eq!(v.basis.as_deref(), Some("現場歴"));
         assert_eq!(v.sort, None, "数字は並べ方を出さない");
         assert_eq!(v.steps.iter().map(|x| x.name.as_str()).collect::<Vec<_>>(), ["データ", "数え方", "形", "置き方"]);
