@@ -50,6 +50,7 @@ pub mod mirror;
 pub mod num_expr;
 pub mod operation;
 pub mod page;
+pub mod parquet_src;
 pub mod path_gate;
 pub mod pivot;
 pub mod pivot_presets;

@@ -211,6 +211,12 @@ pub fn connect_ro(path: &Path) -> Result<Connection, String> {
         _ => format!("データベースを開けませんでした: {}（SQLite: {e}）", path.display()),
     })?;
     let _ = c.busy_timeout(std::time::Duration::from_secs(10));
+    add_functions(&c)?;
+    Ok(c)
+}
+
+/// アプリの関数（CStr・Val・Nz・ToDate・SortKey）を接続に入れる（connect_ro と、Parquet の先頭を写したメモリの SQLite〈parquet_src::head_db〉）
+pub fn add_functions(c: &Connection) -> Result<(), String> {
     let utf8 = FunctionFlags::SQLITE_UTF8;
     let add = |name: &str, n: i32, flags: FunctionFlags, f: fn(&Context<'_>) -> rusqlite::Result<SqlValue>| {
         c.create_scalar_function(name, n, flags, f).map_err(|e| e.to_string())
@@ -225,7 +231,7 @@ pub fn connect_ro(path: &Path) -> Result<Connection, String> {
         Ok(pyfmt::to_date(&py_of(ctx.get_raw(0))).map(SqlValue::Text).unwrap_or(SqlValue::Null))
     })?;
     add("SortKey", 1, utf8 | FunctionFlags::SQLITE_DETERMINISTIC, |ctx| Ok(sort_key(&py_of(ctx.get_raw(0)))))?;
-    Ok(c)
+    Ok(())
 }
 
 /// 並べ替えの鍵（前の版と同じ）: 空欄（NULL・空白だけ）は NULL、数と数に読める字は数、

@@ -172,6 +172,8 @@ pub struct DbMirror {
     started: Mutex<bool>,
     /// いま写している途中のファイル（写しかけの一時ファイル・元の大きさ・写し始めた時刻。版 3.97.0: 画面の「あと約 n 秒」の材料）
     copying: Mutex<Option<(PathBuf, u64, Instant)>>,
+    /// いま Parquet を SQLite の写しに変えている途中なら（済んだ行・全部の行。版 3.167.0: まだ写しが無い間の理由の字）
+    converting: Mutex<Option<(u64, u64)>>,
     /// 止める印（版 3.134.0）。立っていれば、周回の頭で背景の糸を抜け、record は周回の様子を書かない（消した置き場を作り直さない）。
     /// 立てるのは試験の片づけ（stop。Lot::remove_test_work）だけ。製品は立てない（窓を閉じるときも糸の終わりを待たない）
     stopped: AtomicBool,
@@ -200,6 +202,7 @@ impl DbMirror {
             wake: Arc::default(),
             started: Mutex::new(false),
             copying: Mutex::default(),
+            converting: Mutex::default(),
             stopped: AtomicBool::new(false),
             thread: Mutex::default(),
         })
@@ -317,6 +320,13 @@ impl DbMirror {
                 let _ = retrying(0.2, || std::fs::remove_file(&p)); // 読んでいる間は消せない。次の周回でまた試す
             }
         }
+        // 止まった窓が残した Parquet の生の写し（`<キー>.g<n>.parquet.tmp`。版 3.167.0）。写す・変える間は refresh の錠の中なので、ここに残る物は使っていない
+        let prefix = format!("{}.g", self.key);
+        for p in std::fs::read_dir(&self.cache_dir).into_iter().flatten().flatten().map(|e| e.path()) {
+            if p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with(&prefix) && n.ends_with(".parquet.tmp")) {
+                let _ = std::fs::remove_file(&p);
+            }
+        }
     }
 
     fn remote_stat(&self, remote: &str, retry: bool) -> Result<Value, String> {
@@ -332,7 +342,12 @@ impl DbMirror {
             match std::fs::metadata(remote) {
                 Ok(m) => {
                     let ns = m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_nanos() as u64).unwrap_or(0);
-                    return Ok(json!({"source": remote, "size": m.len(), "mtime_ns": ns}));
+                    let mut sig = json!({"source": remote, "size": m.len(), "mtime_ns": ns});
+                    if crate::parquet_src::is_parquet(Path::new(remote)) {
+                        // Parquet の写し方の版（版 3.167.0）: 写し方を変えたら、元が同じでも写しを作り直す
+                        sig["conv"] = json!(crate::parquet_src::CONV_VERSION);
+                    }
+                    return Ok(sig);
                 }
                 Err(e) => err = Some(e),
             }
@@ -438,23 +453,49 @@ impl DbMirror {
             return self.record(res);
         }
         let _ = std::fs::create_dir_all(&self.cache_dir);
+        // Parquet の元（版 3.167.0）は写す前に、書き終えたファイルか・手元の空きが足りるかを見る（足りなければ写さない）
+        let parquet = crate::parquet_src::is_parquet(Path::new(&remote));
+        if parquet {
+            if let Err(e) = self.parquet_precheck(&remote, &sig, &prev, &mut res) {
+                if e.busy {
+                    res.insert("busy".into(), json!(true));
+                }
+                reason(&mut res, e.text);
+                return self.record(res);
+            }
+        }
         let target = self.generation_path(&self.next_generation());
         let tmp = target.with_extension("sqlite3.tmp");
         let _ = std::fs::remove_file(&tmp);
+        // Parquet の元は、まず生のまま手元へ写し（共有を開く間を短く）、元が落ち着いていたら手元で SQLite の写しに変える
+        let raw = if parquet { target.with_extension("parquet.tmp") } else { tmp.clone() };
+        let _ = std::fs::remove_file(&raw);
         let size = sig.get("size").and_then(Value::as_u64).unwrap_or(0);
-        *self.copying.lock().unwrap() = Some((tmp.clone(), size, Instant::now()));
-        let copied = copy_shared(&remote, &tmp);
+        *self.copying.lock().unwrap() = Some((raw.clone(), size, Instant::now()));
+        let copied = copy_shared(&remote, &raw);
         *self.copying.lock().unwrap() = None;
         if let Err(e) = copied {
             reason(&mut res, format!("写せませんでした: {}", copy_error_text(&e, &remote)));
-            cleanup(&tmp);
+            cleanup(&raw);
             return self.record(res);
         }
         if let Some(moved) = self.settled(&remote, &sig) {
             res.insert("busy".into(), json!(true));
             reason(&mut res, moved);
-            cleanup(&tmp);
+            cleanup(&raw);
             return self.record(res);
+        }
+        if parquet {
+            if let Err(e) = self.convert_parquet(&raw, &tmp, &remote, &sig, &mut res) {
+                if e.busy {
+                    res.insert("busy".into(), json!(true));
+                }
+                reason(&mut res, e.text);
+                cleanup(&raw);
+                cleanup(&tmp);
+                return self.record(res);
+            }
+            cleanup(&raw);
         }
         if let Some(bad) = Self::verify(&tmp) {
             reason(&mut res, format!("写しが正しくないため見送りました（{bad}）"));
@@ -472,6 +513,97 @@ impl DbMirror {
         reason(&mut res, "写しを更新しました".into());
         self.sweep(&target);
         self.record(res)
+    }
+
+    /// Parquet の元を写す前の確かめ（版 3.167.0）。書きかけ・壊れた・フォルダの Parquet と、手元の空きが足りないときは写さない。
+    /// - 末尾が読めない: 1 回目は書き手が書いている途中と見て見送る（busy。少し空けて確かめ直す）。同じ印の元で 2 回続けば壊れていると言い、
+    ///   ふつうの間隔に戻す（印 `parquetBad`）。どちらも共有の末尾を読むだけで、写さない
+    /// - 空き: 写しの見込み（need_bytes）＋生の写しの大きさが、手元の空きより大きければ見送る（印 `fullSig`・`need`。変える途中で満ちた
+    ///   ときの見込み直しも同じ元の間は使う）。ディスクを満たしては消すを繰り返さない
+    fn parquet_precheck(&self, remote: &str, sig: &Value, prev: &Map<String, Value>, res: &mut Map<String, Value>) -> Result<(), Skip> {
+        use crate::parquet_src as pq;
+        if Path::new(remote).is_dir() {
+            return Err(Skip { busy: false, text: pq::DIR_TEXT.into() });
+        }
+        if let Err(why) = pq::footer_check(Path::new(remote)) {
+            let again = prev.get("parquetBad") == Some(sig);
+            res.insert("parquetBad".into(), sig.clone());
+            return Err(if again {
+                Skip {
+                    busy: false,
+                    text: format!(
+                        "Parquet のファイルとして読めません（{why}）。壊れているか、Parquet ではありません。元が変わると写し直します"
+                    ),
+                }
+            } else {
+                Skip {
+                    busy: true, text: format!("書き手が書いている途中のようなので見送りました（{why}）。少し空けて確かめ直します")
+                }
+            });
+        }
+        let size = sig.get("size").and_then(Value::as_u64).unwrap_or(0);
+        let mut need = pq::need_bytes(Path::new(remote)).unwrap_or(0).saturating_add(size);
+        if prev.get("fullSig") == Some(sig) {
+            need = need.max(prev.get("need").and_then(Value::as_u64).unwrap_or(0));
+        }
+        match pq::free_bytes(&self.cache_dir) {
+            Some(free) if free < need => {
+                res.insert("fullSig".into(), sig.clone());
+                res.insert("need".into(), json!(need));
+                Err(Skip {
+                    busy: false,
+                    text: format!(
+                        "ディスクの空きが足りないため、Parquet を手元の写しに変えるのを見送りました（空き {}・要る見込み {}）。空きを作ると写し直します",
+                        size_text(free),
+                        size_text(need)
+                    ),
+                })
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// 手元へ写した Parquet（raw）を SQLite の写し（tmp）に変える（版 3.167.0）。写す間に書き手が書き換えて末尾が欠けた物は見送る（busy）
+    fn convert_parquet(&self, raw: &Path, tmp: &Path, remote: &str, sig: &Value, res: &mut Map<String, Value>) -> Result<(), Skip> {
+        use crate::parquet_src as pq;
+        if let Err(why) = pq::footer_check(raw) {
+            return Err(Skip {
+                busy: true,
+                text: format!("書き手が書いている途中のようなので見送りました（{why}）。少し空けて写し直します"),
+            });
+        }
+        let table = pq::table_name(Path::new(remote));
+        let tick = |done: u64, total: u64| {
+            *self.converting.lock().unwrap() = Some((done, total));
+            self.is_stopped()
+        };
+        let got = pq::to_sqlite(raw, tmp, &table, &tick);
+        let progress = self.converting.lock().unwrap().take();
+        match got {
+            Ok(_) => Ok(()),
+            Err(e) if e.stopped => Err(Skip {
+                busy: false, text: "写しの係を止めたので、Parquet を写しに変えるのをやめました".into()
+            }),
+            Err(e) if e.full => {
+                // 済んだ割合から写しの大きさを見込み直す（辞書の字の列など、末尾の情報の見込みが小さい物）。同じ元の間は写す前の確かめが使う
+                let written = std::fs::metadata(tmp).map(|m| m.len()).unwrap_or(0);
+                let (done, total) = progress.unwrap_or((0, 0));
+                let whole = if done > 0 { (written as f64 * total as f64 / done as f64) as u64 } else { written.saturating_mul(2) };
+                let need = whole.saturating_add(std::fs::metadata(raw).map(|m| m.len()).unwrap_or(0));
+                res.insert("fullSig".into(), sig.clone());
+                res.insert("need".into(), json!(need));
+                let free =
+                    pq::free_bytes(&self.cache_dir).map(|f| f.saturating_add(written)).map(size_text).unwrap_or_else(|| "不明".into());
+                Err(Skip {
+                    busy: false,
+                    text: format!(
+                        "ディスクの空きが足りなくなったため、Parquet を手元の写しに変えられませんでした（空き {free}・要る見込み {}）。空きを作ると写し直します",
+                        size_text(need)
+                    ),
+                })
+            }
+            Err(e) => Err(Skip { busy: false, text: format!("Parquet を読めませんでした（{}）", e.text) }),
+        }
     }
 
     fn record(&self, res: Map<String, Value>) -> Map<String, Value> {
@@ -565,7 +697,14 @@ impl DbMirror {
 
     /// 写しがまだ無いときに画面へ出す文（なぜ無いか＋写し終えたら出ること）。前の版と同じ文。
     pub fn not_ready_text(&self) -> String {
-        let why = self.state.lock().unwrap().get("reason").and_then(Value::as_str).unwrap_or("").to_string();
+        let why = match *self.converting.lock().unwrap() {
+            Some((done, total)) => format!(
+                "Parquet を手元の写しに変えています: {} / {} 行",
+                crate::pivot::commas(done as i64),
+                crate::pivot::commas(total as i64)
+            ),
+            None => self.state.lock().unwrap().get("reason").and_then(Value::as_str).unwrap_or("").to_string(),
+        };
         let why = if why.is_empty() { why } else { format!("（{why}）") };
         format!("共有の元ファイルを、まだ手元へ写せていません{why}。写し終えると一覧が出ます。")
     }
@@ -768,7 +907,7 @@ pub fn same_place(remote: &str) -> String {
 /// 台帳の印と今の元の印が同じか（大きさ・更新時刻が同じで、元が同じファイル。元の字の書き方〈./ の有無など〉の違いは同じと見る。版 3.60.0）
 fn same_signature(had: &Value, now: &Value) -> bool {
     let src = |v: &Value| same_place(v["source"].as_str().unwrap_or(""));
-    had["size"] == now["size"] && had["mtime_ns"] == now["mtime_ns"] && src(had) == src(now)
+    had["size"] == now["size"] && had["mtime_ns"] == now["mtime_ns"] && src(had) == src(now) && had["conv"] == now["conv"]
 }
 
 /// 写しの係の束（キー → 係。作業実績の設備ごと・データ元ごと。前の版と同じ決まり）。
@@ -919,6 +1058,22 @@ fn copy_error_text(e: &std::io::Error, path: &str) -> String {
     match t.split_once(' ').and_then(|(kind, rest)| rest.split_once(' ').map(|(n, msg)| (kind, n, msg))) {
         Some((kind, n, msg)) if e.raw_os_error().is_some() => format!("[{kind} {n}] {msg}: {}", crate::pyfmt::str_repr(path)),
         _ => t,
+    }
+}
+
+/// 写しを見送る理由（busy: 書き手の途中で、少し空けて写し直す）
+struct Skip {
+    busy: bool,
+    text: String,
+}
+
+/// バイトの大きさの字（1.2 GB・350 MB）
+fn size_text(b: u64) -> String {
+    let gb = b as f64 / (1u64 << 30) as f64;
+    if gb >= 1.0 {
+        format!("{gb:.1} GB")
+    } else {
+        format!("{} MB", (b as f64 / (1u64 << 20) as f64).ceil() as u64)
     }
 }
 

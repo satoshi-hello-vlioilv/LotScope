@@ -32,7 +32,7 @@ const RELEASE_MARKER: &str = crate::release_place::MARKER;
 fn purpose_of(p: &str) -> Option<(&'static str, &'static [&'static str])> {
     Some(match p {
         "master" | "release" | "worklog" | "folder" => ("folder", &[]),
-        "sqlite" => ("file", &[".sqlite3", ".sqlite", ".db"]),
+        "sqlite" => ("file", &[".sqlite3", ".sqlite", ".db", ".parquet"]),
         "exe" => ("file", &[".exe"]),
         _ => return None,
     })

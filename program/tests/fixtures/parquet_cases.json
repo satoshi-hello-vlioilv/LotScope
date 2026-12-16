@@ -1,0 +1,752 @@
+{
+ "note": "Parquet の型を、アプリが SQLite の行として扱う値に写す決まり（版 3.167.0。desktop/src/parquet_src.rs の cell・column_names）を、人が仕様から書いた事例の表。期待値は窓を流さずに決めた。cases は 1 つの列の型と値（試験が Arrow の列を作り、Parquet に書いて写しに変え、SQLite の typeof と値で比べる）。expect は [typeof, 値]。text_local は UTC の日時の字で、試験がこの PC の時差を足して比べる。小数の NaN・無限は字で書く。blob は 16 進。names は列の名前の決まり（空の名前は「列n」・ASCII の大文字小文字を同じと見て重なる名前と行の番号の名〈rowid など〉に _2 …）。tables は表の名前の決まり（table_name）。窓は cargo test --test parquet_cases が読む",
+ "cases": [
+  {
+   "name": "整数 64 ビット（空・負・端）",
+   "type": "int64",
+   "values": [
+    1,
+    null,
+    -5,
+    9223372036854775807
+   ],
+   "expect": [
+    [
+     "integer",
+     1
+    ],
+    [
+     "null",
+     null
+    ],
+    [
+     "integer",
+     -5
+    ],
+    [
+     "integer",
+     9223372036854775807
+    ]
+   ]
+  },
+  {
+   "name": "整数 8 ビット",
+   "type": "int8",
+   "values": [
+    -128,
+    127
+   ],
+   "expect": [
+    [
+     "integer",
+     -128
+    ],
+    [
+     "integer",
+     127
+    ]
+   ]
+  },
+  {
+   "name": "整数 16・32 ビット（符号なし）",
+   "type": "uint16",
+   "values": [
+    65535
+   ],
+   "expect": [
+    [
+     "integer",
+     65535
+    ]
+   ]
+  },
+  {
+   "name": "整数 32 ビット（符号なし）の端",
+   "type": "uint32",
+   "values": [
+    4294967295
+   ],
+   "expect": [
+    [
+     "integer",
+     4294967295
+    ]
+   ]
+  },
+  {
+   "name": "符号なし 64 ビット: i64 に入らない値は字（10 進の桁）",
+   "type": "uint64",
+   "values": [
+    5,
+    18446744073709551615
+   ],
+   "expect": [
+    [
+     "integer",
+     5
+    ],
+    [
+     "text",
+     "18446744073709551615"
+    ]
+   ]
+  },
+  {
+   "name": "小数 64 ビット: NaN は空・無限はそのまま",
+   "type": "float64",
+   "values": [
+    1.5,
+    null,
+    "NaN",
+    "Infinity",
+    "-Infinity",
+    -0.25
+   ],
+   "expect": [
+    [
+     "real",
+     1.5
+    ],
+    [
+     "null",
+     null
+    ],
+    [
+     "null",
+     null
+    ],
+    [
+     "real",
+     "Infinity"
+    ],
+    [
+     "real",
+     "-Infinity"
+    ],
+    [
+     "real",
+     -0.25
+    ]
+   ]
+  },
+  {
+   "name": "小数 32 ビット: 短い 10 進の字を経る（0.1 は 0.1 のまま）・整数の値はそのまま（123456792 を 123456790 にしない）",
+   "type": "float32",
+   "values": [
+    0.1,
+    1.25,
+    null,
+    123456792
+   ],
+   "expect": [
+    [
+     "real",
+     0.1
+    ],
+    [
+     "real",
+     1.25
+    ],
+    [
+     "null",
+     null
+    ],
+    [
+     "real",
+     123456792.0
+    ]
+   ]
+  },
+  {
+   "name": "小数 16 ビット: 16 ビットで戻るいちばん短い 10 進の字を経る（0.1 は 0.1。f32 の字 0.099975586 にしない）・整数の値はそのまま（65504 を 65500 にしない）",
+   "type": "float16",
+   "values": [
+    0.1,
+    1.5,
+    -2.25,
+    65504,
+    null
+   ],
+   "expect": [
+    [
+     "real",
+     0.1
+    ],
+    [
+     "real",
+     1.5
+    ],
+    [
+     "real",
+     -2.25
+    ],
+    [
+     "real",
+     65504.0
+    ],
+    [
+     "null",
+     null
+    ]
+   ]
+  },
+  {
+   "name": "真偽は 1・0（pandas の to_sql と同じ）",
+   "type": "bool",
+   "values": [
+    true,
+    false,
+    null
+   ],
+   "expect": [
+    [
+     "integer",
+     1
+    ],
+    [
+     "integer",
+     0
+    ],
+    [
+     "null",
+     null
+    ]
+   ]
+  },
+  {
+   "name": "字: 空の字は空欄ではなく空の字のまま・空白も残す",
+   "type": "utf8",
+   "values": [
+    "CR1",
+    "",
+    " 空白 ",
+    null,
+    "日本語"
+   ],
+   "expect": [
+    [
+     "text",
+     "CR1"
+    ],
+    [
+     "text",
+     ""
+    ],
+    [
+     "text",
+     " 空白 "
+    ],
+    [
+     "null",
+     null
+    ],
+    [
+     "text",
+     "日本語"
+    ]
+   ]
+  },
+  {
+   "name": "大きな字（LargeUtf8）",
+   "type": "large_utf8",
+   "values": [
+    "a"
+   ],
+   "expect": [
+    [
+     "text",
+     "a"
+    ]
+   ]
+  },
+  {
+   "name": "字の見え方（Utf8View。12 バイトより長い字）",
+   "type": "utf8_view",
+   "values": [
+    "長い字の列の値です（十二バイトより長い）",
+    "短"
+   ],
+   "expect": [
+    [
+     "text",
+     "長い字の列の値です（十二バイトより長い）"
+    ],
+    [
+     "text",
+     "短"
+    ]
+   ]
+  },
+  {
+   "name": "辞書（pandas の category）は辞書を引いた値",
+   "type": "dict_utf8",
+   "values": [
+    "CR1",
+    "CR2",
+    "CR1",
+    null
+   ],
+   "expect": [
+    [
+     "text",
+     "CR1"
+    ],
+    [
+     "text",
+     "CR2"
+    ],
+    [
+     "text",
+     "CR1"
+    ],
+    [
+     "null",
+     null
+    ]
+   ]
+  },
+  {
+   "name": "バイナリは BLOB（期待は 16 進）",
+   "type": "binary",
+   "values": [
+    "00ff10",
+    ""
+   ],
+   "expect": [
+    [
+     "blob",
+     "00ff10"
+    ],
+    [
+     "blob",
+     ""
+    ]
+   ]
+  },
+  {
+   "name": "日付（Date32。1970-01-01 からの日数・負も）",
+   "type": "date32",
+   "values": [
+    0,
+    19723,
+    -1,
+    null
+   ],
+   "expect": [
+    [
+     "text",
+     "1970-01-01"
+    ],
+    [
+     "text",
+     "2024-01-01"
+    ],
+    [
+     "text",
+     "1969-12-31"
+    ],
+    [
+     "null",
+     null
+    ]
+   ]
+  },
+  {
+   "name": "日付（Date64。ミリ秒）",
+   "type": "date64",
+   "values": [
+    1704067200000
+   ],
+   "expect": [
+    [
+     "text",
+     "2024-01-01"
+    ]
+   ]
+  },
+  {
+   "name": "日時（秒・時差なし）",
+   "type": "timestamp_s",
+   "values": [
+    1704067200,
+    1704070861,
+    -1
+   ],
+   "expect": [
+    [
+     "text",
+     "2024-01-01 00:00:00"
+    ],
+    [
+     "text",
+     "2024-01-01 01:01:01"
+    ],
+    [
+     "text",
+     "1969-12-31 23:59:59"
+    ]
+   ]
+  },
+  {
+   "name": "日時（ミリ秒）: 秒未満は 6 桁・負の時刻も",
+   "type": "timestamp_ms",
+   "values": [
+    1704067200500,
+    -1
+   ],
+   "expect": [
+    [
+     "text",
+     "2024-01-01 00:00:00.500000"
+    ],
+    [
+     "text",
+     "1969-12-31 23:59:59.999000"
+    ]
+   ]
+  },
+  {
+   "name": "日時（マイクロ秒）",
+   "type": "timestamp_us",
+   "values": [
+    1704067200000001,
+    1704067200000000
+   ],
+   "expect": [
+    [
+     "text",
+     "2024-01-01 00:00:00.000001"
+    ],
+    [
+     "text",
+     "2024-01-01 00:00:00"
+    ]
+   ]
+  },
+  {
+   "name": "日時（ナノ秒）: 秒未満は 9 桁・秒未満が無ければ付けない",
+   "type": "timestamp_ns",
+   "values": [
+    1704067200123456789,
+    1704067200000000000
+   ],
+   "expect": [
+    [
+     "text",
+     "2024-01-01 00:00:00.123456789"
+    ],
+    [
+     "text",
+     "2024-01-01 00:00:00"
+    ]
+   ]
+  },
+  {
+   "name": "時差の付いた日時（UTC に合わせた物）はこの PC の時刻に直す（期待は UTC の字。試験がこの PC の時差を足す）",
+   "type": "timestamp_s_utc",
+   "values": [
+    1704067200,
+    null
+   ],
+   "expect": [
+    [
+     "text_local",
+     "2024-01-01 00:00:00"
+    ],
+    [
+     "null",
+     null
+    ]
+   ]
+  },
+  {
+   "name": "時差の付いた日時（ミリ秒）",
+   "type": "timestamp_ms_utc",
+   "values": [
+    1719792000250
+   ],
+   "expect": [
+    [
+     "text_local",
+     "2024-07-01 00:00:00.250000"
+    ]
+   ]
+  },
+  {
+   "name": "時刻（Time32 秒・ミリ秒）",
+   "type": "time32_s",
+   "values": [
+    30600
+   ],
+   "expect": [
+    [
+     "text",
+     "08:30:00"
+    ]
+   ]
+  },
+  {
+   "name": "時刻（Time32 ミリ秒）",
+   "type": "time32_ms",
+   "values": [
+    30600250
+   ],
+   "expect": [
+    [
+     "text",
+     "08:30:00.250000"
+    ]
+   ]
+  },
+  {
+   "name": "時刻（Time64 マイクロ秒）",
+   "type": "time64_us",
+   "values": [
+    1
+   ],
+   "expect": [
+    [
+     "text",
+     "00:00:00.000001"
+    ]
+   ]
+  },
+  {
+   "name": "時刻（Time64 ナノ秒）",
+   "type": "time64_ns",
+   "values": [
+    86399999999999
+   ],
+   "expect": [
+    [
+     "text",
+     "23:59:59.999999999"
+    ]
+   ]
+  },
+  {
+   "name": "期間（Duration）は秒の小数",
+   "type": "duration_s",
+   "values": [
+    90
+   ],
+   "expect": [
+    [
+     "real",
+     90.0
+    ]
+   ]
+  },
+  {
+   "name": "期間（ミリ秒）",
+   "type": "duration_ms",
+   "values": [
+    1500
+   ],
+   "expect": [
+    [
+     "real",
+     1.5
+    ]
+   ]
+  },
+  {
+   "name": "10 進（小数点以下あり）は小数",
+   "type": "decimal128_10_2",
+   "values": [
+    "1250",
+    "-5",
+    null
+   ],
+   "expect": [
+    [
+     "real",
+     12.5
+    ],
+    [
+     "real",
+     -0.05
+    ],
+    [
+     "null",
+     null
+    ]
+   ]
+  },
+  {
+   "name": "10 進（小数点以下なし・i64 に入る）は整数",
+   "type": "decimal128_18_0",
+   "values": [
+    "123456789012345678"
+   ],
+   "expect": [
+    [
+     "integer",
+     123456789012345678
+    ]
+   ]
+  },
+  {
+   "name": "10 進（小数点以下なし・i64 に入らない）は字（桁のまま）",
+   "type": "decimal128_38_0",
+   "values": [
+    "99999999999999999999999999999999999999"
+   ],
+   "expect": [
+    [
+     "text",
+     "99999999999999999999999999999999999999"
+    ]
+   ]
+  },
+  {
+   "name": "10 進 256 ビット（小数点以下あり）",
+   "type": "decimal256_40_3",
+   "values": [
+    "1234567"
+   ],
+   "expect": [
+    [
+     "real",
+     1234.567
+    ]
+   ]
+  },
+  {
+   "name": "入れ子（List）は JSON の字",
+   "type": "list_int64",
+   "values": [
+    [
+     1,
+     2,
+     null
+    ],
+    [],
+    null
+   ],
+   "expect": [
+    [
+     "text",
+     "[1,2,null]"
+    ],
+    [
+     "text",
+     "[]"
+    ],
+    [
+     "null",
+     null
+    ]
+   ]
+  },
+  {
+   "name": "入れ子（Struct）は JSON の字（鍵は名前の順）",
+   "type": "struct_b_a",
+   "values": [
+    {
+     "b": "x",
+     "a": 1
+    },
+    null
+   ],
+   "expect": [
+    [
+     "text",
+     "{\"a\":1,\"b\":\"x\"}"
+    ],
+    [
+     "null",
+     null
+    ]
+   ]
+  }
+ ],
+ "names": [
+  {
+   "name": "空の名前・大文字小文字の重なり・同じ名前の 3 つ目",
+   "fields": [
+    "a",
+    "A",
+    "",
+    " ",
+    "b",
+    "a"
+   ],
+   "expect": [
+    "a",
+    "A_2",
+    "列3",
+    "列4",
+    "b",
+    "a_3"
+   ]
+  },
+  {
+   "name": "重ならない名前はそのまま",
+   "fields": [
+    "ロット番号",
+    "設備",
+    "作業開始"
+   ],
+   "expect": [
+    "ロット番号",
+    "設備",
+    "作業開始"
+   ]
+  },
+  {
+   "name": "全角の大文字・小文字は別の名（SQLite が同じと見るのは ASCII だけ）",
+   "fields": [
+    "Ａ",
+    "ａ",
+    "A",
+    "a"
+   ],
+   "expect": [
+    "Ａ",
+    "ａ",
+    "A",
+    "a_2"
+   ]
+  },
+  {
+   "name": "行の番号の名（rowid・oid・_rowid_）は重なる名と見る",
+   "fields": [
+    "rowid",
+    "ROWID",
+    "oid",
+    "_rowid_",
+    "x"
+   ],
+   "expect": [
+    "rowid_2",
+    "ROWID_3",
+    "oid_2",
+    "_rowid__2",
+    "x"
+   ]
+  }
+ ],
+ "tables": [
+  {
+   "name": "ふつうはファイル名の幹",
+   "file": "実績_CR1.parquet",
+   "expect": "実績_CR1"
+  },
+  {
+   "name": "SQLite が自分の表に使う sqlite_ で始まる名は「表_」を前に足す",
+   "file": "sqlite_x.parquet",
+   "expect": "表_sqlite_x"
+  },
+  {
+   "name": "大文字の SQLITE_ も同じ（SQLite は ASCII の大小を見ない）",
+   "file": "SQLite_Y.PARQUET",
+   "expect": "表_SQLite_Y"
+  },
+  {
+   "name": "sqlite_ を含むが始まらない名はそのまま",
+   "file": "my_sqlite_z.parquet",
+   "expect": "my_sqlite_z"
+  }
+ ]
+}

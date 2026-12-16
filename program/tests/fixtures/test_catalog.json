@@ -1779,6 +1779,14 @@
     "check-all:py-tests",
     "ci:ci.yml:test（Python・道具と台本"
    ]
+  },
+  "desktop/tests/parquet_cases.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:cargo-test"
+   ]
   }
  },
  "removed": {

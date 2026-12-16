@@ -1,6 +1,6 @@
 [package]
 name = "lotscope-desktop"
-version = "3.166.0"
+version = "3.167.0"
 description = "LotScope（仕掛・作業実績・品質の見える化）デスクトップ版の窓"
 edition = "2021"
 rust-version = "1.90"
@@ -38,6 +38,8 @@ testing = []
 
 [dev-dependencies]
 lotscope-desktop = { path = ".", default-features = false, features = ["testing"] }
+# Parquet の事例の試験（tests/parquet_cases.rs）が 10 進 256 ビット・空の印の列を作る（parquet・arrow-array が既に使う箱）
+arrow-buffer = "=60.2.0"
 
 [build-dependencies]
 tauri-build = { version = "2.7", features = [], optional = true }
@@ -67,6 +69,17 @@ getrandom = "0.3"
 # CM3 の https（版 3.117.1。段 ③-6。src/cm3_http.rs）: OS の証明書の置き場を使う TLS（Linux は OpenSSL、Windows は schannel と Windows の証明書ストア）。
 # 利用者の決め 2026-11-17（CM3 は https とプロキシ・社内 LAN か VPN からだけ）。Linux で組むには libssl-dev が要る
 native-tls = "0.2"
+# Parquet のデータ元（版 3.167.0。src/parquet_src.rs）: Parquet を読み Arrow の列にする。写しの係（mirror.rs）が SQLite の写しへ変える。
+# 圧縮は snappy・zstd・gzip・lz4・brotli（どれも Parquet でよく使う形）。版は留める（型の写し方は program/tests/fixtures/parquet_cases.json が見る）
+parquet = { version = "=60.2.0", default-features = false, features = ["arrow", "snap", "zstd", "lz4", "flate2", "flate2-zlib-rs", "brotli"] }
+arrow-array = "=60.2.0"
+arrow-schema = "=60.2.0"
+# まれな型（Interval など）を字に見せる（parquet が既に使う箱）
+arrow-cast = { version = "=60.2.0", default-features = false }
+
+# ディスクの空きを測る（src/parquet_src.rs の free_bytes。Parquet を写しに変える前。既に依存の中にある版）
+[target.'cfg(unix)'.dependencies]
+libc = "0.2.190"
 
 # 本物の Python を PID で見る・止める（src/proc.rs）・ショートカットを作る（src/lnk.rs）。版は Tauri が使っているものに合わせる（同じ crate を2つ持たない）
 [target.'cfg(windows)'.dependencies]

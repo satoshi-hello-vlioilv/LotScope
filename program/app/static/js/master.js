@@ -435,7 +435,7 @@ function renderSettings() {
 }
 /* 参照先の項目のうち、フォルダ・ファイルを指す物に付ける補助（版 3.29.0。kind → 窓の目的） */
 const PATH_PICK = {
-  sqlite: { purpose: "sqlite", title: "元ファイル（品質データ .sqlite3）を選ぶ", note: "共有の .sqlite3 ファイルを選びます。" },
+  sqlite: { purpose: "sqlite", title: "元ファイル（品質データ .sqlite3・.parquet）を選ぶ", note: "共有の .sqlite3・.parquet のファイルを選びます。" },
   exe: { purpose: "exe", title: "ブラウザの実行ファイル（.exe）を選ぶ", note: "ふつうは空のままで構いません（Edge を自動で探します）。" },
   release: { purpose: "release", title: "更新の置き場を選ぶ", note: "版ごとのフォルダ（release.json がある）が並ぶフォルダを選びます（印: 版の置き場）。", chips: true, exclude: ["release"] },
 };

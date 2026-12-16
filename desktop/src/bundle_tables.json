@@ -166,7 +166,7 @@
  },
  "settingsItems": [
   {
-   "hint": "共有の .sqlite3 ファイル。WaveLog の品質データと同じファイルを指します（例: \\\\Nlmsrvngy03\\Read\\【New】仕掛\\台帳\\SIKADEF.sqlite3）。保存するとすぐ、このファイルを手元へ写し直して一覧に使います。",
+   "hint": "共有の .sqlite3・.parquet のファイル。WaveLog の品質データと同じファイルを指します（例: \\\\Nlmsrvngy03\\Read\\【New】仕掛\\台帳\\SIKADEF.sqlite3）。保存するとすぐ、このファイルを手元へ写し直して一覧に使います。",
    "key": "lot_list.source",
    "kind": "sqlite",
    "label": "品質異常の元ファイル（品質データ）",
@@ -533,7 +533,7 @@
    },
    "place": {
     "kind": "sqlite",
-    "label": "場所（共有の .sqlite3）"
+    "label": "場所（共有の .sqlite3・.parquet）"
    },
    "refresh": {
     "kind": "int",
