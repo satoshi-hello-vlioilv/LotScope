@@ -13,6 +13,7 @@ mod drill;
 mod edit;
 mod filter;
 mod flow;
+mod vfpop;
 use crate::api::{api, q, Res};
 use crate::model::dash::equip_groups;
 use crate::model::pop::{self as mpop, Kind};
@@ -521,6 +522,7 @@ impl Dashboard {
         // 閉じる前の最後の変更も効かせる（今の画面の close: 待っている emit をすぐ流す）
         self.df_flush_now(cx);
         self.input.pop = None;
+        self.input.vfp = None;
         self.pop_at = None;
         self.input.confirm.clear();
         cx.notify();

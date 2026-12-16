@@ -2,16 +2,17 @@
 //! その中に埋め込む「値で絞る」部品（.vf-embed: 検索・（すべて選択）と値のチェックの並び〈件数の帯〉・条件で絞る・この列の絞り込みを外す）。
 //! 描く物は見せる値（model::dfilter::DfPop・model::vfilter::VfView）で決まっていて、ここは描いて押した物を返すだけ。
 //! 押せる物の名前（probe）は今の画面の data-* の印と同じ字（df-sec=eq・vf-v=CR1 など）。選ぶ欄は名前の欄を押すと下に選びが開き、
-//! 選びは「opt:欄の名前|値」。
+//! 選びは「opt:欄の名前|値」。浮かぶ「値で絞る」の面（.vf-pop。組む所の条件）も、同じ部品で描く（vf_pop）。
 
 use super::dash::{Dashboard, Fields, PopAct};
 use super::pop::press;
 use crate::model::dfilter::{DfPop, Opts, Sec};
-use crate::model::vfilter::{Bit, Check, VfView};
+use crate::model::vfilter::{Bit, Check, PopView, VfView};
 use crate::probe::{self, Row};
 use crate::theme::{pal, u};
 use crate::widgets::{
-    checkbox_in, ghost_btn, hex, line, link_btn, plain_field, pop_box, select_box, select_group, select_list, select_opt,
+    checkbox_in, ghost_btn, hex, line, link_btn, plain_field, pop_box, primary_btn, primary_btn_off, select_box, select_group, select_list,
+    select_opt,
 };
 use gpui::prelude::*;
 use gpui::{div, Context, Div, FontWeight, SharedString};
@@ -48,6 +49,10 @@ pub enum DfAct {
     Sel(String),
     Pick(String, String),
     Vf(bool, VfAct),
+    /// 浮かぶ「値で絞る」の面の下のボタン（OK・キャンセル・絞り込みを外す）
+    PopOk,
+    PopCancel,
+    PopClear,
 }
 
 fn act(d: Div, name: &str, a: DfAct, cx: &mut Cx) -> gpui::Stateful<Div> {
@@ -197,7 +202,7 @@ pub fn render(v: &DfPop, f: &Fields, win_h: f32, cx: &mut Cx) -> Div {
         let mut x = Row::new(sec()).child(sec_head("eq", s, cx), Some(probe::id("df-sec", Some("eq"))));
         if s.open {
             let inner = match &v.vf_eq {
-                Some(vf) => vf_render(vf, true, v.sel.as_deref(), f, items_h, cx),
+                Some(vf) => vf_render(vf, true, true, v.sel.as_deref(), f, items_h, cx),
                 None => div().text_size(u(12.5)).text_color(hex(pal::MUTED)).child("設備を数えています…"),
             };
             x = x.child(body().child(embed_box(inner)), None);
@@ -239,7 +244,7 @@ pub fn render(v: &DfPop, f: &Fields, win_h: f32, cx: &mut Cx) -> Div {
                 None => b.child(div().text_size(u(12.5)).text_color(hex(pal::MUTED)).child("カラムを読んでいます…")),
             };
             if let Some(vf) = &v.vf {
-                b = b.child(embed_box(vf_render(vf, false, v.sel.as_deref(), f, items_h, cx)));
+                b = b.child(embed_box(vf_render(vf, false, true, v.sel.as_deref(), f, items_h, cx)));
             }
             x = x.child(b, None);
         }
@@ -277,8 +282,52 @@ fn bits(bs: &[Bit]) -> Div {
     d
 }
 
-/// 値で絞る部品（埋め込み）。eq: 設備の段の部品（押した物を DfAct::Vf(true, …) で返す）。
-fn vf_render(v: &VfView, eq: bool, sel: Option<&str>, f: &Fields, items_h: f32, cx: &mut Cx) -> Div {
+/// 浮かぶ「値で絞る」の面（今の画面の ValueFilter.open の .vf-pop: 幅 356・見出し〈列と状態〉・部品・下のボタン）。
+/// 窓が低いときは値の並びだけが縮む（OK はいつも見える）。
+pub fn vf_pop(v: &PopView, f: &Fields, win_h: f32, cx: &mut Cx) -> Div {
+    let head = div()
+        .flex()
+        .items_baseline()
+        .gap(u(8.))
+        .min_w_0()
+        .pb(u(6.))
+        .border_b_1()
+        .border_color(hex(pal::LINE_SOFT))
+        .child(line(v.label.clone()).flex_1().text_size(u(14.)).font_weight(FontWeight::BOLD))
+        .child(div().flex_none().text_size(u(12.)).text_color(hex(pal::MUTED)).child(v.state.clone()));
+    let conds_open = v.vf.conds.as_ref().is_some_and(|c| c.open);
+    let items_h = (win_h - 16. - if conds_open { 360. } else { 260. } - if v.ok { 0. } else { 22. }).clamp(60., 300.);
+    let mut foot = Row::new(div().flex().flex_none().items_center().gap(u(6.)).pt(u(4.)));
+    let clear = ghost_btn("絞り込みを外す");
+    foot = if v.clear {
+        foot.child(act(clear, "vf-clear", DfAct::PopClear, cx), Some(probe::id("vf-clear", None)))
+    } else {
+        foot.child(clear.opacity(0.5), Some(probe::id("vf-clear", None)))
+    };
+    foot = foot
+        .child(div().flex_1(), None)
+        .child(act(ghost_btn("キャンセル"), "vf-cancel", DfAct::PopCancel, cx), Some(probe::id("vf-cancel", None)));
+    let ok = if v.ok { primary_btn("OK") } else { primary_btn_off("OK") }.min_w(u(72.)).justify_center();
+    foot = if v.ok {
+        foot.child(act(ok, "vf-ok", DfAct::PopOk, cx), Some(probe::id("vf-ok", None)))
+    } else {
+        foot.child(ok, Some(probe::id("vf-ok", None)))
+    };
+    // OK を押せない訳を OK のすぐ上で言う（今の画面は押せないだけで訳を言わない〈採点 2026-12-gpui-g2c-cond〉）
+    let why =
+        (!v.ok).then(|| div().flex_none().text_size(u(12.)).text_color(hex(pal::WARN_INK)).child("値を 1 つ以上選ぶと OK を押せます"));
+    pop_box(356.)
+        .max_h(u((win_h - 16.).min(620.)))
+        .child(head)
+        .child(vf_render(&v.vf, false, false, v.sel.as_deref(), f, items_h, cx))
+        .children(why)
+        .child(foot.done())
+}
+
+/// 値で絞る部品。eq: 設備の段の部品（押した物を DfAct::Vf(true, …) で返す）。embed: 面の中に埋め込む形（下に状態と「この列の絞り込みを外す」。
+/// 浮かぶ面は状態を見出しに出し、外すのは下のボタン）。
+#[allow(clippy::too_many_arguments)]
+fn vf_render(v: &VfView, eq: bool, embed: bool, sel: Option<&str>, f: &Fields, items_h: f32, cx: &mut Cx) -> Div {
     let a = |x: VfAct| DfAct::Vf(eq, x);
     let mut out = div().flex().flex_col().gap(u(8.)).min_w_0();
     // 検索（検索しているあいだは「いまの選びに足す」）
@@ -466,6 +515,9 @@ fn vf_render(v: &VfView, eq: bool, sel: Option<&str>, f: &Fields, items_h: f32, 
             bx = bx.child(body.done(), None);
         }
         out = out.child(bx.done());
+    }
+    if !embed {
+        return out;
     }
     // 状態（n 種類・n を選んでいます）と、この列の絞り込みを外す
     let mut st = Row::new(div().flex().items_center().gap(u(10.)).text_size(u(12.)));

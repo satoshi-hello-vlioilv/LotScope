@@ -158,18 +158,20 @@ impl Dashboard {
     }
 
     /// 打つ欄（値を検索・条件の値・期間の数）を、いま見えている部品の値にそろえる（打った知らせは出さない）。
-    fn df_sync(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(f) = self.input.filter.as_ref() else { return };
-        let v = if f.sec == "eq" {
-            f.vf_eq.as_ref()
-        } else if f.sec == "val" {
-            f.vf.as_ref()
+    pub(super) fn df_sync(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // いま見えている値で絞る部品（浮かぶ面か、パネルを絞る面の開いている段の部品）
+        let v = if self.input.pop == Some(Kind::Vf) {
+            self.input.vfp.as_ref().map(|p| &p.vf)
         } else {
-            None
+            self.input.filter.as_ref().and_then(|f| match f.sec.as_str() {
+                "eq" => f.vf_eq.as_ref(),
+                "val" => f.vf.as_ref(),
+                _ => None,
+            })
         };
         let search = v.map(|v| v.search.clone()).unwrap_or_default();
         let conds: Vec<(String, String)> = v.map(|v| v.conds.iter().map(|c| (c.value.clone(), c.op.clone())).collect()).unwrap_or_default();
-        let n = df::period_n(&f.q["period"]);
+        let n = self.input.filter.as_ref().map(|f| df::period_n(&f.q["period"])).unwrap_or(0);
         let fields = (self.fields.search.clone(), self.fields.cv.clone(), self.fields.pn.clone());
         fields.0.update(cx, |s, cx| {
             if s.value() != search {
@@ -264,6 +266,10 @@ impl Dashboard {
             Field::Pn => self.fields.pn.read(cx).value().to_string(),
             _ => return,
         };
+        if self.input.pop == Some(Kind::Vf) {
+            let cond = if let Field::Cv(i) = k { Some(i) } else { None };
+            return self.vfp_field(text, cond, cx);
+        }
         let Some(f) = self.input.filter.as_mut() else { return };
         let eq = f.sec == "eq";
         match k {
@@ -300,6 +306,9 @@ impl Dashboard {
 
     /// 面の中で押した物。
     pub(super) fn df_act(&mut self, a: DfAct, window: &mut Window, cx: &mut Context<Self>) {
+        if self.input.pop == Some(Kind::Vf) {
+            return self.vfp_act(a, window, cx);
+        }
         let p = self.df_panel();
         let Some(f) = self.input.filter.as_mut() else { return };
         match a {
@@ -381,6 +390,8 @@ impl Dashboard {
                     self.df_apply(eq, cx);
                 }
             }
+            // 浮かぶ面の下のボタン（パネルを絞る面には無い）
+            DfAct::PopOk | DfAct::PopCancel | DfAct::PopClear => {}
         }
         cx.notify();
     }

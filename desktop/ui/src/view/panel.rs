@@ -634,6 +634,7 @@ fn trend(t: &Trend, w: f32, h: f32, nums: &mut Nums) -> Div {
     }
     let slot = l.iw / n.max(1) as f32;
     let every = t.days.iter().skip(1).position(|d| !d.tick.is_empty()).map(|i| i + 1).unwrap_or(n.max(1));
+    let mut labels = Vec::new();
     for (i, d) in t.days.iter().enumerate() {
         let x = l.x(i, n);
         if d.v != 0. {
@@ -642,12 +643,15 @@ fn trend(t: &Trend, w: f32, h: f32, nums: &mut Nums) -> Div {
             let (el, id) = nums.wrap(bar, drill::key(None, &[Value::String(d.key.clone())], &[], 0), d.title.clone(), String::new());
             g = g.child(el, Some(id));
             if !d.label.is_empty() {
+                // 値の札は棒を全部描いた後に重ねる（後の棒に隠れない。今の画面の SVG も札を後に描く）。
+                // 今の画面の .pv-vl は白い縁（stroke 4px）で、隣の棒に掛かっても字が読める。GPUI の字には縁が無いので、字の幅の白い板を敷く
                 let lw = d.label.chars().count() as f32 * 6.4 + 4.;
-                g = g.child(
-                    text_at(d.label.clone(), x, y - 5., 11., lw + 8., Align::Middle)
+                labels.push(
+                    text_at(d.label.clone(), x, y - 5., 11., lw, Align::Middle)
                         .font_weight(FontWeight::BOLD)
-                        .text_color(hex(dc::VALUE_INK)),
-                    None,
+                        .text_color(hex(dc::VALUE_INK))
+                        .bg(alpha(pal::SURFACE, 0.9))
+                        .rounded(u(3.)),
                 );
             }
         }
@@ -659,7 +663,11 @@ fn trend(t: &Trend, w: f32, h: f32, nums: &mut Nums) -> Div {
             );
         }
     }
-    g.child(rect(l.pl, base, w - l.pr - l.pl, 1., hex(dc::BASE_LINE)), None).done()
+    g = g.child(rect(l.pl, base, w - l.pr - l.pl, 1., hex(dc::BASE_LINE)), None);
+    for lab in labels {
+        g = g.child(lab, None);
+    }
+    g.done()
 }
 
 /// 組んでいるパネルの「組んでいます」（.db-pbtn.is-on[data-db-editing]: 藍の地・白い字・押せない）。

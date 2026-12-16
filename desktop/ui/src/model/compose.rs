@@ -147,6 +147,8 @@ pub struct Compose {
     pub pane: String,
     /// 開いている選ぶ欄（de-src・de-part=rows:0・de-agg=1 など）
     pub sel: Option<String>,
+    /// データを作業実績に替えてから当てる見本（カラムを読み終えたら当てる。use_example）
+    pub pending_ex: Option<String>,
 }
 
 fn s<'a>(v: &'a Value, k: &str) -> &'a str {
@@ -528,6 +530,249 @@ impl Compose {
     }
 }
 
+/* ---- 見本から組む（今の画面の examples・sameEx・useExample。版 3.165.0） ---- */
+
+/// 決まった基準の数（BASE_FIXED: 名前・数え方・単位）。値の札〈agg base〉と割る数（per）が名指す。
+pub const BASE_FIXED: [(&str, &str, &str); 5] = [
+    ("稼働直", "実績のある直の数（作業日×直）", "直"),
+    ("稼働日", "実績のある作業日の数", "日"),
+    ("1日の直数", "勤務体系の直の数", "直"),
+    ("期間の日数", "期間の日数（期間なしはセルの初日〜末日）", "日"),
+    ("期間の直数", "期間の日数×1日の直数", "直"),
+];
+
+/// 作った基準の数の既定（OWN_DEFAULT。ダッシュボードの組みに bases が無いときの並び）。
+pub fn own_default() -> Value {
+    json!([{"name": "換算稼働日", "expr": "[稼働直]÷[1日の直数]", "each": true, "unit": "日"},
+        {"name": "稼働率", "expr": "[稼働直]÷[期間の直数]×100", "unit": "%"}])
+}
+
+/// このダッシュボードの作った基準の数（ownList: 組みの bases が並びなら、それ）。
+pub fn own_list(layout: &Value) -> Value {
+    if layout["bases"].is_array() {
+        layout["bases"].clone()
+    } else {
+        own_default()
+    }
+}
+
+/// 式の中の［名前］（varsOf。全角の括弧も）。
+fn vars_of(src: &str) -> Vec<String> {
+    let t = src.replace('［', "[").replace('］', "]");
+    let mut out = Vec::new();
+    let mut rest = t.as_str();
+    while let Some(a) = rest.find('[') {
+        let after = &rest[a + 1..];
+        match after.find([']', '[']) {
+            Some(b) if after.as_bytes()[b] == b']' => {
+                out.push(after[..b].trim().to_string());
+                rest = &after[b + 1..];
+            }
+            Some(b) => rest = &after[b..],
+            None => break,
+        }
+    }
+    out
+}
+
+/// 値が使う作った数を、パネルの body.bases に写す（syncBases。使っていなければ消す）。
+pub fn sync_bases(x: &mut Value, own: &Value) {
+    if s(x, "visual") == "board" || x["link"].is_object() || !x["body"].is_object() {
+        return;
+    }
+    let names: Vec<&str> = arr(own).iter().map(|o| s(o, "name")).collect();
+    let mut used = std::collections::BTreeSet::new();
+    for m in arr(&x["body"]["measures"]) {
+        let base = if s(m, "agg") == "base" { s(m, "base").to_string() } else { String::new() };
+        for n in [s(m, "per").to_string(), base].into_iter().chain(vars_of(s(m, "expr"))) {
+            if !n.is_empty() && names.contains(&n.as_str()) {
+                used.insert(n);
+            }
+        }
+    }
+    let list: Vec<Value> = arr(own).iter().filter(|o| used.contains(s(o, "name"))).cloned().collect();
+    match x["body"].as_object_mut() {
+        Some(b) if !list.is_empty() => {
+            b.insert("bases".into(), Value::Array(list));
+        }
+        Some(b) => {
+            b.remove("bases");
+        }
+        None => {}
+    }
+}
+
+/// 見本 1 つ（鍵・名前・説明・題・形・並べ方・期間・組み）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct Example {
+    pub k: &'static str,
+    pub n: &'static str,
+    pub d: &'static str,
+    pub title: &'static str,
+    pub visual: &'static str,
+    pub sort: &'static str,
+    pub period: Value,
+    pub body: Value,
+}
+
+/// 見本の札（見せる値）: 名前・説明・いまの組みと同じか。
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ExChip {
+    pub k: String,
+    pub name: String,
+    pub small: String,
+    pub on: bool,
+}
+
+/// 見本の箱（開いているか・札）。
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Examples {
+    pub open: bool,
+    pub chips: Vec<ExChip>,
+}
+
+/// 見本を開いているかの覚え（今の画面の localStorage の tpa.dash.capExamples。"1" で開く）。
+pub const EX_KEY: &str = "tpa.dash.capExamples";
+
+/// 値の札の、見本と比べない所（単位・桁・式を隠す）を外した形。
+fn ex_shape(rows: &Value, cols: &Value, ms: &Value) -> Value {
+    let ms: Vec<Value> = arr(ms)
+        .iter()
+        .map(|m| {
+            let mut o = m.as_object().cloned().unwrap_or_default();
+            for k in ["utext", "dec", "hideExpr"] {
+                o.remove(k);
+            }
+            Value::Object(o)
+        })
+        .collect();
+    json!([rows, cols, ms])
+}
+
+impl Compose {
+    /// 見本の重さの列（exWeight: 数の「重量」・名前に 重量・重さ・kg・最初の数の列）。
+    fn ex_weight(&self) -> String {
+        let fs = self.all_fields();
+        let num = |f: &&Value| truthy(&f["numeric"]);
+        let heavy = |f: &&Value| {
+            let c = s(f, "column").to_lowercase();
+            c.contains("重量") || c.contains("重さ") || c.contains("kg")
+        };
+        fs.iter()
+            .find(|f| s(f, "column") == "重量" && num(f))
+            .or_else(|| fs.iter().find(|f| num(f) && heavy(f)))
+            .or_else(|| fs.iter().find(num))
+            .map(|f| s(f, "column").to_string())
+            .unwrap_or_default()
+    }
+
+    /// 見本（設備の実力・月の稼働日数・日あたり重量の推移・直あたりロット数）。
+    pub fn examples(&self) -> Vec<Example> {
+        let w = self.ex_weight();
+        let per = |pr: &str, base: &str| json!({"agg": "sum", "column": w, "expr": "÷1000", "per": pr, "utext": format!("t/{base}"), "hideExpr": true, "dec": 1});
+        let d14 = json!({"column": "@workday", "kind": "days", "n": 14});
+        let eq = json!([{"column": "@equip", "part": ""}]);
+        vec![
+            Example {
+                k: "power",
+                n: "設備の実力",
+                d: "重量÷稼働直・稼働率・稼働直",
+                title: "設備の実力（直あたり重量）",
+                visual: "none",
+                sort: "desc",
+                period: d14.clone(),
+                body: json!({"rows": eq, "cols": [], "grand": true, "measures": [per("稼働直", "直"), {"agg": "base", "base": "稼働率", "utext": "%", "dec": 0},
+                    {"agg": "base", "base": "稼働直", "utext": "直", "dec": 0}]}),
+            },
+            Example {
+                k: "month",
+                n: "月の稼働日数",
+                d: "設備×作業月の換算稼働日",
+                title: "月ごとの稼働日数（換算稼働日）",
+                visual: "none",
+                sort: "",
+                period: Value::Null,
+                body: json!({"rows": eq, "cols": [{"column": "@workday", "part": "ym"}], "grand": true, "measures": [{"agg": "base", "base": "換算稼働日", "utext": "日", "dec": 1}]}),
+            },
+            Example {
+                k: "daily",
+                n: "日あたり重量の推移",
+                d: "作業日ごとの 重量÷換算稼働日",
+                title: "日あたり重量の推移",
+                visual: "time",
+                sort: "",
+                period: json!({"column": "@workday", "kind": "days", "n": 30}),
+                body: json!({"rows": [{"column": "@workday", "part": ""}], "cols": [], "grand": false, "measures": [per("換算稼働日", "日")]}),
+            },
+            Example {
+                k: "lots",
+                n: "直あたりロット数",
+                d: "設備ごとの ロット数÷稼働直",
+                title: "設備ごとの直あたりロット数",
+                visual: "column",
+                sort: "desc",
+                period: d14,
+                body: json!({"rows": eq, "cols": [], "grand": false, "measures": [{"agg": "lots", "per": "稼働直", "utext": "本/直", "hideExpr": true, "dec": 2}]}),
+            },
+        ]
+    }
+
+    /// いまの組みが、その見本と同じ形か（sameEx: 形・行・列・値。値の単位・桁・式を隠すは比べない）。
+    fn same_ex(&self, x: &Example) -> bool {
+        let b = &self.p["body"];
+        self.visual() == x.visual
+            && ex_shape(&b["rows"], &b["cols"], &b["measures"]) == ex_shape(&x.body["rows"], &x.body["cols"], &x.body["measures"])
+    }
+
+    /// 見本の箱（examplesHtml: 組める形で、スライサーでないとき）。
+    pub fn examples_vm(&self, open: bool) -> Option<Examples> {
+        if !self.plain() || self.visual() == "slicer" {
+            return None;
+        }
+        let chips = if open {
+            self.examples().iter().map(|x| ExChip { k: x.k.into(), name: x.n.into(), small: x.d.into(), on: self.same_ex(x) }).collect()
+        } else {
+            Vec::new()
+        };
+        Some(Examples { open, chips })
+    }
+
+    /// 見本を当てる（useExample）。→ Ok((カラムを読み直すか, 知らせ)) か、組めない訳。
+    /// 作業実績でないデータでは、データを作業実績に替えて、カラムを読み終えてから当てる（pending_ex。今の画面は替える前のデータの
+    /// カラムから重さの列を選び、作業実績に無い列で数えて壊れていた〈品質のデータの数の列「ｺﾝﾏ5本ｶｰﾄﾞ区分」で「値の列がありません」〉）。
+    pub fn use_example(&mut self, k: &str, sources: &[Value]) -> Result<(bool, Option<String>), String> {
+        let xs = self.examples();
+        let Some(x) = xs.iter().find(|y| y.k == k) else { return Ok((false, None)) };
+        if s(&self.p, "source") != "work" {
+            // データを替えるのと同じ（行・列・値は前のデータの列なので外す。読み終えるまでパネルは作業実績のロット数）
+            self.set_source("work");
+            if let Some(o) = self.p.as_object_mut() {
+                o.remove("calc");
+            }
+            self.pending_ex = Some(k.to_string());
+            return Ok((true, Some("基準の数（稼働直など）は作業実績から数えるので、データを作業実績にしました".to_string())));
+        }
+        if self.ex_weight().is_empty() && arr(&x.body["measures"]).iter().any(|m| m["column"] == "") {
+            return Err("数の列（重量など）が無いので、この見本は組めません".into());
+        }
+        self.p["visual"] = json!(x.visual);
+        self.p["sort"] = json!(x.sort);
+        self.p["top"] = json!(0);
+        self.p["period"] = x.period.clone();
+        if let (Some(b), Some(add)) = (self.p["body"].as_object_mut(), x.body.as_object()) {
+            for (k, v) in add {
+                b.insert(k.clone(), v.clone());
+            }
+            b.insert("sub".into(), json!(false));
+        }
+        let cur = s(&self.p, "title").to_string();
+        if cur.trim().is_empty() || xs.iter().any(|y| y.title == cur) || cur == auto_title(&self.p, sources) {
+            self.p["title"] = json!(x.title);
+        }
+        Ok((false, None))
+    }
+}
+
 /// today（YYYY-MM-DD）から back 日前の日（isoBack）。
 pub fn iso_back(today: &str, back: i64) -> String {
     let d: Vec<i64> = today.split('-').filter_map(|x| x.parse().ok()).collect();
@@ -841,6 +1086,8 @@ pub struct Vm {
     pub sel: Option<String>,
     /// 選ぶ欄ごとの、いちばん長い選びが切れない幅（今の画面の select は選びの最長に合わせて広がる）。`sel_widths` が入れる
     pub sel_w: std::collections::BTreeMap<String, f32>,
+    /// 見本から組む（② の頭。開いているかは PC の覚え: `screen` が入れる）
+    pub examples: Option<Examples>,
 }
 
 fn field_sub(f: &Value) -> String {
@@ -1079,6 +1326,7 @@ impl Compose {
             slice: plain.then(|| !truthy(&self.p["noslice"])),
             sel: self.sel.clone(),
             sel_w: Default::default(),
+            examples: None,
         }
     }
 }
@@ -1122,6 +1370,17 @@ pub fn opts(c: &Compose, name: &str, sources: &[Value]) -> (Vec<Opt>, String) {
         "de-pkind" => (plain(periods()), s(&c.p["period"], "kind").into()),
         "de-pcol" => (plain(c.period_vm().col.map(|x| x.1).unwrap_or_default()), s(&c.p["period"], "column").into()),
         "de-sort" => (plain(SORTS.iter().map(|(k, n)| (k.to_string(), n.to_string())).collect()), s(&c.p, "sort").into()),
+        // 条件を足す列（読めない列は外す・計算列は「（式）」）。選ぶと値で絞る面が開く（欄はいつも「＋ 列を選んで条件を足す…」）
+        "de-fpick" => (
+            plain(
+                c.all_fields()
+                    .iter()
+                    .filter(|f| !truthy(&f["error"]))
+                    .map(|f| (s(f, "column").into(), format!("{}{}", s(f, "column"), if truthy(&f["calc"]) { "（式）" } else { "" })))
+                    .collect(),
+            ),
+            String::new(),
+        ),
         _ => {
             if let Some(rest) = name.strip_prefix("de-part=") {
                 let (role, i) = rest.split_once(':').unwrap_or(("", ""));
@@ -1348,6 +1607,92 @@ mod tests {
         c.set_period("days", "2026-10-02");
         let w = sel_widths(&c, &[], &m);
         assert!(w["de-pcol"] >= NO_DATE_COL.chars().count() as f32 * SEL_FS, "日付の列が無い札も切れない");
+    }
+
+    #[test]
+    fn 見本_当てると同じ形の札に印() {
+        let mut c = open();
+        let xs = c.examples();
+        assert_eq!(xs.iter().map(|x| x.k).collect::<Vec<_>>(), ["power", "month", "daily", "lots"]);
+        assert_eq!(xs[0].body["measures"][0]["column"], json!("重量"), "重さの列は数の「重量」");
+        let ex = c.examples_vm(true).expect("組める形");
+        assert!(ex.open && ex.chips.iter().all(|x| !x.on));
+        assert_eq!(c.use_example("power", &[]), Ok((false, None)), "作業実績ならデータは替えない");
+        assert_eq!((c.visual(), s(&c.p, "sort"), c.p["top"].clone()), ("none", "desc", json!(0)));
+        assert_eq!(c.p["period"], json!({"column": "@workday", "kind": "days", "n": 14}));
+        assert_eq!(c.p["title"], json!("設備の実力（直あたり重量）"), "空の題は見本の題に");
+        assert_eq!(c.p["body"]["sub"], json!(false));
+        let on: Vec<bool> = c.examples_vm(true).unwrap().chips.iter().map(|x| x.on).collect();
+        assert_eq!(on, [true, false, false, false], "当てた見本だけ印");
+        // 単位・桁・式を隠すは比べない
+        c.p["body"]["measures"][1]["dec"] = json!(3);
+        assert!(c.examples_vm(true).unwrap().chips[0].on);
+        // 自分で付けた題は残す（見本の題・自動の題なら替える）
+        c.p["title"] = json!("わたしの表");
+        c.use_example("lots", &[]).unwrap();
+        assert_eq!(c.p["title"], json!("わたしの表"));
+        c.p["title"] = json!("設備の実力（直あたり重量）");
+        c.use_example("lots", &[]).unwrap();
+        assert_eq!(c.p["title"], json!("設備ごとの直あたりロット数"));
+        assert!(c.examples_vm(false).unwrap().chips.is_empty(), "畳んでいる間は札を作らない");
+    }
+
+    #[test]
+    fn 見本_作業実績でなければデータを替える() {
+        let mut c = Compose::open(
+            &json!({"id": "p1", "visual": "kpi", "source": "src:wip", "equip": "x", "calc": {"formulas": {}}, "search": "a",
+                "filters": [{"column": "材質", "op": "eq", "value": "A"}], "body": {"measures": [{"agg": "lots"}]}}),
+            &[],
+            false,
+        );
+        c.fields = Some(fields());
+        let r = c.use_example("power", &[]).unwrap();
+        assert!(r.0 && r.1.as_deref().is_some_and(|m| m.contains("作業実績にしました")), "{r:?}");
+        assert_eq!((s(&c.p, "source"), c.p["filters"].clone(), c.p["search"].clone()), ("work", json!([]), json!("")));
+        assert!(c.p["equip"] == "" && c.p.get("calc").is_none() && c.fields.is_none(), "カラムは読み直す");
+        assert_eq!(c.p["body"]["measures"], json!([{"agg": "lots"}]), "前のデータの列は外す");
+        assert_eq!(c.pending_ex.as_deref(), Some("power"), "作業実績のカラムを読んでから当てる");
+        assert_eq!(c.visual(), "kpi", "まだ当てない（替える前のデータの数の列で組まない）");
+        c.fields = Some(fields());
+        let k = c.pending_ex.take().unwrap();
+        assert_eq!(c.use_example(&k, &[]), Ok((false, None)));
+        assert_eq!(c.p["body"]["measures"][0]["column"], json!("重量"), "作業実績の重さの列");
+        c.use_example("month", &[]).unwrap();
+        assert!(c.p["period"].is_null(), "月の稼働日数は期間なし");
+        // 数の列が無いと重さの見本は組めない（基準の数だけの見本は組める）
+        c.fields = Some(json!({"fields": [{"column": "材質"}]}));
+        assert!(c.use_example("power", &[]).is_err());
+        assert!(c.use_example("month", &[]).is_ok());
+        // 組めない形（合わせた表・スライサー）は箱を出さない
+        c.p["visual"] = json!("slicer");
+        assert!(c.examples_vm(true).is_none());
+    }
+
+    #[test]
+    fn 作った基準の数をパネルに写す() {
+        assert_eq!(vars_of("[稼働直]÷［1日の直数 ］×[ab"), ["稼働直", "1日の直数"]);
+        let own = own_default();
+        let mut x = json!({"visual": "none", "body": {"measures": [{"agg": "base", "base": "稼働率"}, {"agg": "sum", "per": "稼働直"}]}});
+        sync_bases(&mut x, &own);
+        assert_eq!(x["body"]["bases"], json!([own[1]]), "使う作った数だけ（決まった数は写さない）");
+        x["body"]["measures"] = json!([{"agg": "sum", "expr": "÷[換算稼働日]"}]);
+        sync_bases(&mut x, &own);
+        assert_eq!(x["body"]["bases"], json!([own[0]]), "式の［名前］も");
+        x["body"]["measures"] = json!([{"agg": "lots"}]);
+        sync_bases(&mut x, &own);
+        assert!(x["body"].get("bases").is_none(), "使わなければ消す");
+        assert_eq!(own_list(&json!({"bases": []})), json!([]), "組みの並び（空も）が勝つ");
+        assert_eq!(own_list(&json!({})), own);
+    }
+
+    #[test]
+    fn 条件を足す列の選び() {
+        let mut c = open();
+        let (list, cur) = opts(&c, "de-fpick", &[]);
+        assert_eq!(list.iter().map(|o| o.1.as_str()).collect::<Vec<_>>(), ["重量", "材質", "作業開始", "式A（式）"]);
+        assert!(cur.is_empty(), "欄はいつも案内の字");
+        c.fields = Some(json!({"fields": [{"column": "壊れ", "error": "x"}]}));
+        assert!(opts(&c, "de-fpick", &[]).0.is_empty(), "読めない列は出さない");
     }
 
     #[test]

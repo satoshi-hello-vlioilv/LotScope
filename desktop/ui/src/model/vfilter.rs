@@ -722,12 +722,111 @@ pub fn to_filters(column: &str, r: &Answer, key: &str) -> Vec<Value> {
     out
 }
 
+/* ---- 浮かぶ面（今の画面の ValueFilter.open） ---- */
+
+/// 浮かぶ面を開いた所（OK の答えをどこへ入れるか）。組む所の条件（段 G2c-2b）。一覧の列（G3）もここに足す。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub enum Owner {
+    Compose,
+}
+
+/// 浮かぶ「値で絞る」の面の状態（見出しの列・開く前に絞っていたか・部品・開いている比べ方の欄）。
+/// 面の中の変更は OK を押すまで持ち主に渡さない（キャンセル・外の押下で閉じると捨てる）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct PopIn {
+    pub owner: Owner,
+    pub column: String,
+    pub label: String,
+    pub had: bool,
+    pub vf: Vf,
+    pub sel: Option<String>,
+}
+
+impl PopIn {
+    /// その列の今の条件から開く（filters … 持ち主の条件の並び）。
+    pub fn open(owner: Owner, column: &str, date: bool, filters: &Value) -> Self {
+        let (picked, conds) = from_filters(column, filters);
+        let had = filters.as_array().into_iter().flatten().any(|f| s(&f["column"]) == column);
+        PopIn { owner, column: column.into(), label: column.into(), had, vf: Vf::new(picked, conds, date, false), sel: None }
+    }
+
+    /// 見せる値。
+    pub fn view(&self) -> PopView {
+        let v = self.vf.view();
+        // OK は、値を読み終えて 1 つも選んでいないときだけ押せない（どれも選ばないと 0 件になる）
+        let none = self.vf.values.is_some() && self.vf.result().picked.is_some_and(|p| p.is_empty());
+        PopView { label: self.label.clone(), state: v.state.clone(), clear: self.had || v.clear, ok: !none, sel: self.sel.clone(), vf: v }
+    }
+
+    /// OK の答え（持ち主の条件のうち、この列の物を入れ替える。列の並びは保つ: 直した列はもとの位置に）。
+    pub fn apply_to(&self, filters: &Value, r: &Answer) -> Value {
+        replace_column(filters, &self.column, to_filters(&self.column, r, if self.vf.date { "date" } else { "" }))
+    }
+}
+
+/// 条件の並びのうち、その列の物を入れ替える（列の並びは保つ。無かった列は後ろに）。
+pub fn replace_column(filters: &Value, column: &str, add: Vec<Value>) -> Value {
+    let all = filters.as_array().cloned().unwrap_or_default();
+    let at = all.iter().position(|f| s(&f["column"]) == column);
+    let mut keep: Vec<Value> = all.into_iter().filter(|f| s(&f["column"]) != column).collect();
+    let at = at.unwrap_or(keep.len()).min(keep.len());
+    keep.splice(at..at, add);
+    Value::Array(keep)
+}
+
+/// 浮かぶ面の見せる値（見出し・状態・部品・OK を押せるか・「絞り込みを外す」を押せるか・開いている比べ方の欄）。
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct PopView {
+    pub label: String,
+    pub state: String,
+    pub vf: VfView,
+    pub ok: bool,
+    pub clear: bool,
+    pub sel: Option<String>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn vals(xs: &[(&str, i64)]) -> Option<Vec<Val>> {
         Some(xs.iter().map(|(v, n)| Val { value: v.to_string(), label: v.to_string(), count: Some(*n) }).collect())
+    }
+
+    #[test]
+    fn 浮かぶ面_開いて答えを入れ替える() {
+        let fs = json!([{"column": "A", "op": "eq", "value": "1"}, {"column": "B", "op": "in", "value": "[\"x\"]"},
+            {"column": "B", "op": "contains", "value": "y"}, {"column": "C", "op": "gt", "value": "2"}]);
+        let mut p = PopIn::open(Owner::Compose, "B", false, &fs);
+        assert!(p.had && p.vf.cond_open, "絞っていた列（条件があれば開く）");
+        assert_eq!(
+            p.vf.result(),
+            Answer { picked: Some(vec!["x".into()]), conds: vec![Cond { op: "contains".into(), value: "y".into() }] }
+        );
+        let v = p.view();
+        assert!(v.ok && v.clear && v.state.is_empty(), "値を読む前は状態の字なし: {v:?}");
+        p.vf.values = vals(&[("x", 3), ("z", 1)]);
+        assert_eq!(p.view().state, "1 を選んでいます");
+        p.vf.toggle_all(false);
+        assert!(!p.view().ok, "1 つも選ばないと OK を押せない（0 件になる）");
+        p.vf.toggle("z", true);
+        let next = p.apply_to(&fs, &p.vf.result());
+        let cols: Vec<&str> = next.as_array().unwrap().iter().map(|f| f["column"].as_str().unwrap()).collect();
+        assert_eq!(cols, ["A", "B", "B", "C"], "直した列はもとの位置に");
+        assert_eq!(next[1]["value"], json!("[\"z\"]"));
+        // 無かった列は後ろに・外すとその列が消える
+        let q = PopIn::open(Owner::Compose, "D", true, &fs);
+        assert!(!q.had && !q.view().clear, "絞っていない列は「絞り込みを外す」を押せない");
+        let add = q.apply_to(&fs, &Answer { picked: None, conds: vec![Cond { op: "within_days".into(), value: "7".into() }] });
+        assert_eq!(add[4], json!({"column": "D", "op": "within_days", "value": "7"}));
+        let gone = p.apply_to(&fs, &Answer { picked: None, conds: Vec::new() });
+        assert_eq!(gone.as_array().unwrap().len(), 2);
+        // 日付の列は日ごとに比べる
+        let mut d = PopIn::open(Owner::Compose, "日", true, &json!([]));
+        d.vf.values = vals(&[("2026-10-01", 2), ("2026-10-02", 1)]);
+        d.vf.toggle_all(false);
+        d.vf.toggle("2026-10-01", true);
+        assert_eq!(d.apply_to(&json!([]), &d.vf.result())[0]["key"], json!("date"));
     }
 
     #[test]

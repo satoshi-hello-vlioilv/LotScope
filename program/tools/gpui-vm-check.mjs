@@ -70,7 +70,7 @@ const webSel = (name) => {
   if (name.startsWith("db-cell=")) return `#dashGrid [data-cell=${JSON.stringify(name.slice(8))}]`;
   // 条件の行の比べ方・値（GPUI は vf-op=<行>・vf-val=<行>）
   const crow = /^vf-(op|val)=(\d+)$/.exec(name);
-  if (crow) return `.db-pop .vf-crow[data-i="${crow[2]}"] [data-vf-${crow[1]}]`;
+  if (crow) return `:is(.db-pop, .vf-pop) .vf-crow[data-i="${crow[2]}"] [data-vf-${crow[1]}]`;
   // パネルの「絞る」と絞り込みの札の ×（GPUI は db-filter=<パネル>・db-qdrop=<パネル>:<鍵>）
   if (name.startsWith("db-filter=")) return `#dashGrid .db-p[data-id=${JSON.stringify(name.slice(10))}] [data-db-filter]`;
   if (name.startsWith("db-qdrop=")) { const [pid, ...k] = name.slice(9).split(":"); return `#dashGrid .db-p[data-id=${JSON.stringify(pid)}] [data-db-qdrop=${JSON.stringify(k.join(":"))}]`; }
@@ -107,6 +107,8 @@ const settled = (page) => page.waitForFunction(() => (!!document.querySelector("
   && [...document.querySelectorAll("#dashGrid .db-p")].every((p) => !p.dataset.wait)
   // 組む所（段 G2c-2）: データを替えるとカラムを読み終えてからパネルを引き直す（読んでいる間は data-de-fwait）
   && !document.querySelector("#dbEditor [data-de-fwait]")
+  // 浮かぶ「値で絞る」の面（段 G2c-2b）: 値を数えている間（.vf-wait）は待つ
+  && !document.querySelector(".vf-pop .vf-wait")
   // 明細の窓（段 G2b）: 元の行を読んでいる間（.dd-msg・.dd-wait の「読んでいます」）は待つ
   && ![...document.querySelectorAll("#dashDrill .dd-msg, #dashDrill .dd-wait")].some((x) => /読んでいます/.test(x.textContent)), null, { timeout: 30000 });
 
@@ -183,6 +185,7 @@ function textOf(vm) {
         val: v.val.open ? { cols: v.cols ? v.cols.map((x) => x[1]) : "wait", col: v.cols ? opt(v.cols, v.col) : "" } : null,
         vf: vfText(shown), clear: v.clear };
     }
+    if (k === "Vf") return { kind: k, head: `${v.label}|${v.state}`, vf: { ...vfText(v.vf), state: "", clear: false }, ok: v.ok, clear: v.clear };
     // セットとして保存（段 G2a-4）: 置き場の札の印 * 選んだ・- 押せない
     // 名前を付けて保存（段 G2c-1）: 書けない名前の帯・負ける★を外す印（* 入っている・- 押せない）・保存のボタン（- 押せない）
     if (k === "SaveAs") return { kind: k, title: v.title, note: v.note, name: typed[2], scopes: v.scopes.map((o) => `${o.name}見える${o.see}直せる${o.edit}${o.on ? "*" : ""}${o.ok ? "" : "-"}`),
@@ -271,7 +274,9 @@ function composeOf(v, tag, typed) {
     period: data && pr ? { kind: pr.name, n: pr.n ? `${typed[10]}${pr.n[1]}` : "", range: pr.range ? `${typed[12]}〜${typed[13]}` : "",
       col: pr.col ? (pr.col[1].find((x) => x[0] === pr.col[0]) || [, "（日付の列がありません）"])[1] : "" } : null,
     conds: data ? v.conds.map(([c, t]) => `${c}|${t}`) : [], sort: data && v.sort ? `${{ "": "決まった順（名前・日付）", desc: "値の大きい順", asc: "値の小さい順" }[v.sort[0]]}|${typed[11]}` : "",
-    slice: data && v.slice != null ? v.slice : null, tag: tag ? tag[1] : "" };
+    slice: data && v.slice != null ? v.slice : null, tag: tag ? tag[1] : "",
+    // 見本から組む（段 G2c-2b）: 開いているか・札「✓ 名前|説明」と印 *（いまの組みと同じ）
+    ex: data && v.examples ? { open: v.examples.open, chips: v.examples.chips.map((c) => `${c.on ? "✓ " : ""}${c.name}|${c.small}${c.on ? "*" : ""}`) } : null };
 }
 
 /** 明細の窓（段 G2b）の見せる値 → 字の形（webDrill と同じ形）。行の表の端の札（列の幅で決まる）・読んでいる印は比べない */
@@ -334,9 +339,25 @@ function webText() {
   const grp = (sel) => $$("#dashSlicer .ds-chips").find((g) => g.querySelector(sel));
   const slicer = shown($("#dashSlicer")) && $("#dashSlicer .ds-bar") ? { periods: chips(grp("[data-ds-period]")), month: tx($("#dashSlicer .ds-month b")), date: tx($("#dashSlicer .ds-date")), equips: chips(grp("[data-ds-all]")),
     pick: own($("#dashSlicer .ds-pick")), hits: tx($("#dashSlicer .ds-hits")), none: tx($("#dashSlicer .ds-l.is-none")) } : null;
-  const pe = $(".db-pop");
+  const pe = $(".db-pop"), vp = $(".vf-pop");
+  // 値で絞る部品（パネルを絞る面に埋め込んだ形〈下に状態と外す〉と、浮かぶ面〈状態は見出し・外すは下のボタン。ここでは空〉）
+  const vfOf = (ve) => {
+    if (!ve) return null;
+    const all = $("[data-vf-all]", ve), cd = $(".vf-conds", ve), cadd = cd && $("[data-vf-cadd]", cd);
+    return { search: $("[data-vf-search]", ve).value, add: $("[data-vf-addmode]", ve) ? $("[data-vf-addmode]", ve).checked : null,
+      all: all ? `${tx(all.parentNode)}${all.checked ? "*" : all.indeterminate ? "~" : ""}` : "",
+      rows: $$(".vf-it", ve).map((l) => `${tx($(".vf-lab", l))}${tx($(".vf-n b", l))}${$("input", l).checked ? "*" : ""}${l.classList.contains("is-zero") ? "0" : ""}`),
+      wait: !!$(".vf-wait", ve), err: tx($(".vf-err", ve)), none: !!$(".vf-none", ve),
+      conds: cd ? { open: cd.classList.contains("is-open"), small: tx($(".vf-ctog small", cd)),
+        rows: $$(".vf-crow", cd).map((r) => `${$("[data-vf-op]", r).value}|${$("[data-vf-val]", r).value}|${$("[data-vf-val]", r).disabled ? "-" : ""}|${tx($(".vf-read", r))}`), add: tx(cadd) } : null,
+      state: tx($(".vf-estate .vf-state", ve)), clear: !!$(".vf-estate [data-vf-clear]", ve) };
+  };
   let pop = null;
-  if (pe && pe.classList.contains("db-slicepop")) {
+  if (vp) {
+    // 浮かぶ「値で絞る」の面（段 G2c-2b。組む所の条件）: 見出し〈列|状態〉・部品・OK と「絞り込みを外す」を押せるか
+    pop = { kind: "Vf", head: `${tx($(".vf-head b", vp))}|${tx($(".vf-head .vf-state", vp))}`, vf: vfOf(vp), ok: !$("[data-vf-ok]", vp).disabled,
+      clear: !$(".vf-foot [data-vf-clear]", vp).disabled };
+  } else if (pe && pe.classList.contains("db-slicepop")) {
     pop = $(".df-none", pe) ? { kind: "PickWait" } : { kind: "Pick", sets: $$("[data-ds-set] option", pe).map((o) => `${o.textContent}${o.selected ? "*" : ""}`),
       groups: $$(".ds-g", pe).map((g) => { const ck = $("[data-ds-gck]", g);
         return { name: tx($(".ds-gh b", g)), count: tx($(".ds-gh small", g)), mark: ck ? (ck.indeterminate ? "~" : ck.checked ? "*" : "") : "", members: $$("[data-ds-eq]", g).map((x) => `${x.dataset.dsEq}${x.checked ? "*" : ""}`) }; }) };
@@ -353,14 +374,7 @@ function webText() {
     const colSel = $("[data-df-col]", pe);
     const val = $('[data-sec="val"].is-open', pe) ? { cols: colSel ? $$("option", colSel).map((o) => o.textContent) : "wait", col: sel(colSel) } : null;
     const ve = $$(".vf-embed", pe).find(vis);
-    const all = ve && $("[data-vf-all]", ve), cd = ve && $(".vf-conds", ve), cadd = cd && $("[data-vf-cadd]", cd);
-    const vf = ve ? { search: $("[data-vf-search]", ve).value, add: $("[data-vf-addmode]", ve) ? $("[data-vf-addmode]", ve).checked : null,
-      all: all ? `${tx(all.parentNode)}${all.checked ? "*" : all.indeterminate ? "~" : ""}` : "",
-      rows: $$(".vf-it", ve).map((l) => `${tx($(".vf-lab", l))}${tx($(".vf-n b", l))}${$("input", l).checked ? "*" : ""}${l.classList.contains("is-zero") ? "0" : ""}`),
-      wait: !!$(".vf-wait", ve), err: tx($(".vf-err", ve)), none: !!$(".vf-none", ve),
-      conds: cd ? { open: cd.classList.contains("is-open"), small: tx($(".vf-ctog small", cd)),
-        rows: $$(".vf-crow", cd).map((r) => `${$("[data-vf-op]", r).value}|${$("[data-vf-val]", r).value}|${$("[data-vf-val]", r).disabled ? "-" : ""}|${tx($(".vf-read", r))}`), add: tx(cadd) } : null,
-      state: tx($(".vf-estate .vf-state", ve)), clear: !!$(".vf-estate [data-vf-clear]", ve) } : null;
+    const vf = vfOf(ve);
     pop = { kind: "Filter", status: tx($(".df-st", pe)), chips: $$(".df-chip", pe).map((c) => `${tx($(".df-chipb", c))}${c.classList.contains("on") ? "*" : ""}`), err: tx($(".df-top .db-poperr", pe)),
       secs, per, val, vf, clear: !$("[data-df-clear]", pe).disabled };
   } else if (pe && $("#dbSaveName", pe)) {
@@ -479,7 +493,9 @@ function webText() {
       steps: data ? $$(".de-step", de).filter((x) => x.offsetParent).map(tx) : [],
       link: data && !!$("#deData [data-de-linkmode]", de), source: data ? sel($("[data-de-src]", de)) : "", basis: data ? sel($("[data-de-basis]", de)) : "",
       sent, period, conds: data ? $$("#deCond .df-chip", de).map((c) => { const b = tx($("b", c)); return `${b}|${tx($(".df-chipb", c)).slice(b.length)}`; }) : [],
-      sort: data && so ? `${sel(so)}|${$("#deSort [data-de-top]", de).value}` : "", slice: data && sl ? sl.checked : null, tag: tx($(".db-ftag")) };
+      sort: data && so ? `${sel(so)}|${$("#deSort [data-de-top]", de).value}` : "", slice: data && sl ? sl.checked : null, tag: tx($(".db-ftag")),
+      ex: data && $(".cp-ex", de) ? { open: $(".cp-ex", de).dataset.open === "true",
+        chips: $$(".cp-exb", de).map((b) => `${tx($("b", b))}|${tx($("small", b))}${b.classList.contains("on") ? "*" : ""}`) } : null };
   })() : null;
   return { head, bar, ed, flow, none, slicer, pop, menu, drill, panels, compose };
 }
@@ -535,7 +551,7 @@ try {
         // pick:名前|値 は選ぶ欄の値を選ぶ（GPUI は欄を押して開き、選び opt:名前|値 を押す）
         if (st.startsWith("pick:")) {
           const at = st.indexOf("|"), name = st.slice(5, at), value = st.slice(at + 1);
-          const el = page.locator(webSel(name) || `.db-pop ${stepSel(name)}`).first();
+          const el = page.locator(webSel(name) || `:is(.db-pop, .vf-pop) ${stepSel(name)}`).first();
           if (!(await el.count())) { missing = st; break; }
           await el.selectOption(value);
           await sleep(150);
@@ -548,7 +564,7 @@ try {
         // 印の無い欄の要素（TYPE_SEL）
         if (st.startsWith("type:")) {
           const at = st.lastIndexOf("="), name = st.slice(5, at), text = st.slice(at + 1);
-          const el = page.locator(webSel(name) || `.db-pop ${stepSel(name)}`).first();
+          const el = page.locator(webSel(name) || `:is(.db-pop, .vf-pop) ${stepSel(name)}`).first();
           if (!(await el.count())) { missing = st; break; }
           // 打つ欄の change（期間の数 data-df-pn は change で効く。日付の欄は fill が change も送り、描き直されるので型は先に読む）
           const date = (await el.getAttribute("type")) === "date";
@@ -594,7 +610,7 @@ try {
             : page.locator(".tpa-menu button[data-i]").filter({ has: page.locator("span", { hasText: label }) }).first();
         } else {
           // 開いている面の中を先に探す（面は body の終わりに足す。帯と面に同じ印〈ds-all・ds-done〉がある。GPUI も後に描く面の置き場が勝つ）
-          const inPop = page.locator(`.db-pop ${stepSel(name)}`).locator("visible=true").first();
+          const inPop = page.locator(`:is(.db-pop, .vf-pop) ${stepSel(name)}`).locator("visible=true").first();
           el = (await inPop.count()) ? inPop : page.locator(`#dashScreen ${stepSel(name)}`).locator("visible=true").first();
         }
         if (!(await el.count())) { missing = st; break; }

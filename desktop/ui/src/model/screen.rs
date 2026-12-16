@@ -105,6 +105,8 @@ pub struct DashIn {
     pub save: boards::SaveIn,
     /// パネルを絞る面の状態（開いているパネル・絞り込み・段・値で絞る部品）
     pub filter: Option<super::dfilter::DfIn>,
+    /// 浮かぶ「値で絞る」の面の状態（組む所の条件を足す・直す）
+    pub vfp: Option<super::vfilter::PopIn>,
     /// 開いている明細の窓の状態（一時の表示。覚えない）
     pub drill: Option<super::drill::State>,
     /// 編集の状態（段 G2c。編集の間は、この組みを見せて数える）
@@ -302,6 +304,10 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
             (Some(f), Some(p)) => pop::Pop::Filter(Box::new(super::dfilter::pop(f, p))),
             _ => pop::Pop::PickWait,
         },
+        pop::Kind::Vf => match &i.vfp {
+            Some(v) => pop::Pop::Vf(Box::new(v.view())),
+            None => pop::Pop::PickWait,
+        },
         pop::Kind::Cfg => {
             pop::Pop::Cfg(pop::cfg_pop(&cfg, i.edit.is_some(), panels_in.iter().filter(|p| s(p, "visual") == "slicer").count()))
         }
@@ -382,7 +388,14 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
         drill_rows: i.drill.as_ref().map(|d| super::drill::first_rows(&d.rv, 20)).unwrap_or_default(),
         edit: i.edit.as_ref().map(|e| edit_vm(e, cur, list, &areas.layout, rows, off, slice, &groups, &today)),
         flow,
-        compose: compose.map(|c| super::compose::Vm { sel_w: super::compose::sel_widths(c, &srcs, measure), ..c.vm(&srcs, win_w) }),
+        compose: compose.map(|c| {
+            let ex_open = i.ui_state.as_ref().is_some_and(|u| u["keys"][super::compose::EX_KEY].as_str() == Some("1"));
+            super::compose::Vm {
+                sel_w: super::compose::sel_widths(c, &srcs, measure),
+                examples: c.examples_vm(ex_open),
+                ..c.vm(&srcs, win_w)
+            }
+        }),
         focus_tag: focus.map(|(_, r, t)| (grid::Rect { x: r.x, y: r.y + r.h + 8., w: r.w, h: 22. }, t)),
     }
 }
@@ -657,7 +670,7 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
                     let ws = board::table_widths(&b, &f, body_w, measure);
                     Body::Board(b, f, ws)
                 }
-                v => Body::Later(v.to_string()),
+                v => Body::Later(panel::visual_name(v).to_string()),
             },
             _ => Body::Wait,
         };
