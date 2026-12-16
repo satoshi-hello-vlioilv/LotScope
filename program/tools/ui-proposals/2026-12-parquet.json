@@ -1,0 +1,238 @@
+{
+ "title": "Parquet をデータ元に足す: 組み込み方（1 ファイル約 30 MB × 約 30 ファイル＝約 3000 万行）",
+ "rule": "2026-11-06",
+ "measured_doc": "この JSON の proposals_text（案の文・測った表。測りの道具〈試作〉は作業の一時の置き場にあり、残していない）",
+ "rounds": [
+  {
+   "name": "1 回目",
+   "images": "/tmp/claude-0/s/301149500491/scratchpad/pqbench（試作と測りの道具: conv・dfq・ddq・arw・rd・q.py・gen.py）",
+   "self_check": "測った数はどれも同じ作り物 30 ファイル（867 MB）で 3 回の最小。答え（行数・設備ごとの件数）は SQLite・DuckDB・DataFusion・Arrow だけで一致。アプリの集計の重さが Rust の行の段にあることを棚卸しと似せた読み（0.33 秒/100 万行）で確かめた。案 A〜F の定義は PROPOSALS.md",
+   "proposals": {
+    "A 写し（SQLite）": {
+     "score": {
+      "order": 8,
+      "chunk": 8,
+      "hierarchy": 7,
+      "visual": 6,
+      "steps": 3,
+      "effortless": 8,
+      "intuitive": 5,
+      "form": 9,
+      "place": 9,
+      "layout": 9,
+      "tone": 8
+     },
+     "minus": [
+      {
+       "kind": "cut",
+       "where": "ディスク: 変換は 1 ファイル 152 MB（元 30 MB の約 5 倍。2 ファイルを自分で変換して確かめた）。30 ファイルで 4.3 GB、世代のファイル（key.gN）を置き換える間は旧と新が並ぶので 1 ファイルの更新ごとに +152 MB、全部の作り直し（変換の決まりの版を上げた時）で約 9 GB の山。利用者の PC の空きしだいで暴走する"
+      },
+      {
+       "kind": "cut",
+       "where": "メモリ: 集計の道は行を Vec<Vec<Own>> に全部読む。rd で 100 万行 3 列＝RSS 166 MB。全期間のダッシュボード・ピボットは 3000 万行×列で 5 GB を超える見込み（8 列なら 10 GB 超。推測）。1 ファイル 100 万行の上限（pivot MAX_ROWS）はちょうど際で、少しでも多いファイルは『当たる行が多すぎます』。稼働は 40 万行/ファイルで、期間で絞らないと届かない"
+      },
+      {
+       "kind": "lost",
+       "where": "lotlist::query・slicer・slicer_combos は path 1 つを取る。30 ファイルを 1 つのデータ元にすると、一覧・スライサー・札・全列検索は 1 ファイルずつしか引けない（『後ろは一行も変えない』のままでは届かない）。1 つにまとめるなら 4.7 GB の 1 ファイルと、その作り直し（1 ファイルの更新で全部を作り直す）が要る"
+      },
+      {
+       "kind": "more_steps",
+       "where": "待ち: 3000 万行の集計は似せた読みで直列 約 12〜15 秒（0.41+0.05 秒×30）、一覧 1 頁・札・スライサーは SQLite の ×30 の見込みで 2〜5 秒、全列検索は索引が無い初回 26 秒。最初の写しは 30 ファイルの変換 約 25 秒（4 本並列）の後でないと何も見えない"
+      }
+     ],
+     "seen": "【測り】変換 2 ファイル 4 本中 2 本で 2.7 秒・各 152 MB・RSS 33 MB。似せた読み 100 万行 0.50 秒・166 MB。SQLite の 100 万行で一覧 1 頁 0.16・スライサー 0.077・札 0.134・全列 LIKE 0.876 秒（×30 が 3000 万行の見込み）。【良い所】計算の決まりが 1 つ（SQLite の SQL と足した関数・Keyer）のまま。差し替え点は mirror.rs の copy_shared 1 か所で、答えは型の写し方（宣言型なし・日時は字）さえ決めれば今の道と同じ。exe は +約 7〜8 MB（変換の道具 8.5 MB）。既存の試験は割れない。【悪い所】速さは今と同じ道なので、3000 万行の規模ではダッシュボード・全期間のピボットが十数秒・数 GB で、上限（100 万行/ファイル・40 万行/ファイル・colcache 256 MB）に当たる。ディスク 4.3 GB（元の 5 倍）。30 ファイルを 1 つの一覧にできない（path 1 つ）。型の写し方の落とし穴: 試作の変換は Decimal・Dictionary（pandas の category）・Utf8View・時刻の型を '?型名' の字にして答えを壊す。UTC に合わせた日時（isAdjustedToUTC）を時差なしで字にする。秒未満を切り捨てる。"
+    },
+    "B DataFusion を Parquet 用の計算の仕組みに": {
+     "score": {
+      "order": 6,
+      "chunk": 6,
+      "hierarchy": 6,
+      "visual": 7,
+      "steps": 9,
+      "effortless": 4,
+      "intuitive": 7,
+      "form": 4,
+      "place": 4,
+      "layout": 4,
+      "tone": 3
+     },
+     "minus": [
+      {
+       "kind": "lost",
+       "where": "方言で答えが変わる（自分で確かめた）: ASC の NULL が SQLite は先頭・DF は末尾、CAST(日時 AS VARCHAR) が '2024-01-01T00:00:01'（SQLite の道は 'YYYY-MM-DD HH:MM:SS'）、'ABC' LIKE '%b%' が偽（SQLite は ASCII の大小を同じに見る）。SortKey は 1 つの列に数と字と NULL が混ざる値を返すが、DF の UDF は 1 つの型しか返せず、そのままは書けない（並べる鍵を符号化する別の決まりが要る）。GROUP BY に下ろした集計は Keyer の鍵（1 と 1.0 を同じ鍵・空白を除いた字・見せる字は初めて出た物）と別の決まりになる"
+      },
+      {
+       "kind": "more_steps",
+       "where": "組み立て +16 分（製品の形）・exe +85 MB。check-all・CI・Windows の CI の窓の組み立てが毎回重くなる（作り手の待ち）"
+      }
+     ],
+     "seen": "【測り】3000 万行で一覧 1 頁 0.125・スライサー 0.053・札 0.067・期間 1 週 0.014・5 列 LIKE 1.13 秒。利用者の待ちは最も短い部類。【悪い所】計算の決まりが 2 つになる（SQLite の SQL＋足した関数と、DF の SQL＋書き直した UDF＋GROUP BY）。CStr・Val・Nz・ToDate・SortKey・TpaCalc{i}・WorkKey/WorkStamp/WorkPlace・JoinKey の書き直しと、lotlist の WHERE の組み立て（GLOB・LIKE・substr・typeof・rowid・窓関数・ATTACH・一時表）の DF 版が要る。『ほかは一時の SQLite に流す』を持つので F の写しの道も結局要り、3 つの道になる。焼いた表の答えとの突き合わせが Parquet の道には無い（試験を新しく全部作る）。"
+    },
+    "C DuckDB で B と同じ": {
+     "score": {
+      "order": 6,
+      "chunk": 6,
+      "hierarchy": 6,
+      "visual": 7,
+      "steps": 8,
+      "effortless": 4,
+      "intuitive": 7,
+      "form": 3,
+      "place": 4,
+      "layout": 4,
+      "tone": 3
+     },
+     "minus": [
+      {
+       "kind": "lost",
+       "where": "B と同じ方言の差（ASC の NULL が末尾・LIKE の大小）に加え、7/2 が 3.5（SQLite と DF は 3）。計算列の式・割り算の答えが変わる。SortKey の混ざった型は B と同じく 1 つの型では書けない"
+      },
+      {
+       "kind": "more_steps",
+       "where": "組み立て +12 分・exe +55 MB・C++ の同梱（Windows の CI に MSVC の C++ の組み立てが入る）。一覧 1 頁（ORDER BY 2 列 LIMIT 100）は 1.07 秒で DF（0.125）より 8 倍遅い"
+      }
+     ],
+     "seen": "【測り】3000 万行でスライサー 0.062・札 0.047・期間 1 週 0.025・5 列 LIKE 1.66 秒、一覧 1 頁 1.07 秒。【悪い所】B の悪い所を全部持ち、さらに C++ の同梱（win-clippy.sh の作り物の cl で型は見られても、窓の組み立ては本物の MSVC の C++ が要る）と、UDF が C の口越し（Rust の Py の型を渡すたびに写す）。計算の決まりは 2 つ。速さの得は DF と同じ程度で、統一感と保守で DF より下。"
+    },
+    "D Arrow の列の読み手（DataFusion を使わない）": {
+     "score": {
+      "order": 7,
+      "chunk": 7,
+      "hierarchy": 7,
+      "visual": 8,
+      "steps": 9,
+      "effortless": 6,
+      "intuitive": 8,
+      "form": 6,
+      "place": 6,
+      "layout": 6,
+      "tone": 5
+     },
+     "minus": [
+      {
+       "kind": "lost",
+       "where": "案の文の範囲（集計・一覧の 1 頁・スライサー・札）の外が届かない: 結合（join.rs の ATTACH・一時表・JoinKey）・JSON の展開・明細（drill）・印（mark_rows）・rowid_in の絞り（Parquet に rowid が無い）・全列検索の索引（search_index.rs）。全部を Rust で書くなら lotlist の WHERE の決まり（LIKE の ASCII の大小・GLOB・相対の日付・tuple_in）の 2 つ目の実装になり、『計算の決まりは 1 つ』が一覧・絞りの側で崩れる"
+      }
+     ],
+     "seen": "【測り】30 ファイル 3 列 4 本 0.58〜0.62 秒・RSS 30 MB。1 か月を行で絞る 0.25 秒、統計でファイルを読み飛ばす形 0.09 秒（期間はファイル単位で効く。設備は min/max が全設備にまたがり効かない）。Keyer に似せた鍵: 1 行ずつ Own に写して Mk で覚える形は字 3 列×3000 万行で 4 本 1.46 秒（1 本 5.0 秒）、Parquet の辞書の番号で覚える形は 4 本 0.11 秒。行を作らず列から流すだけでは足りず、辞書の番号の覚え方が要る。【良い所】exe +約 7 MB・組み立ては軽い。集計の決まりは Keyer 1 つ。メモリは列の束だけ（30 MB）で、上限 100 万行/ファイルにも当たらない。colcache の Col・Col::keep（期間の先絞りを Rust で求め、SQLite の述語と突き合わせる試験がある）と形が近い。【悪い所】一覧の 1 頁・スライサー・札を Rust で書くと、並べ替え（SQLite の型の順 NULL<数<字・字は memcmp・SortKey）・絞り（LIKE の大小・GLOB・相対の日付）・計算列の 2 つ目の実装になる。結合・明細などは届かない。"
+    },
+    "E 問いの意味の口＋2 つの実装（SQLite と DataFusion）": {
+     "score": {
+      "order": 8,
+      "chunk": 9,
+      "hierarchy": 8,
+      "visual": 7,
+      "steps": 9,
+      "effortless": 5,
+      "intuitive": 7,
+      "form": 6,
+      "place": 7,
+      "layout": 5,
+      "tone": 4
+     },
+     "minus": [
+      {
+       "kind": "lost",
+       "where": "Parquet の実装は DF なので B と同じ方言の差（ASC の NULL・日時の字の 'T'・LIKE の大小・SortKey の混ざった型が 1 つの型で返せない）が残り、2 つの実装の答えが割れる所を全部の口で突き合わせる必要がある"
+      },
+      {
+       "kind": "more_steps",
+       "where": "手が一番多い: connect_ro を使う 6 ファイル（builder・lists・lotlist・operation・pivot・schedule）と rusqlite を使う 17 ファイルの問いを『表・絞りの木・要る列・期間・まとめ方』に組み替える（数週間の見込み。推測）。今の SQLite の道の SQL の字も作り直すので、焼いた本（35 本）の答えが揺れる危険を新しく抱える。組み立て +16 分・exe +85 MB"
+      }
+     ],
+     "seen": "【良い所】責務の分かれ方は一番きれい（口が 1 つ、実装が差し替え）。測りの速さは B と同じ（DF で 0.01〜1.1 秒）。【悪い所】計算の決まりは結局 2 つ（SQLite と DF）で、口が意味の段でも UDF・方言の差は実装の中に残る。既存の道を全部組み替えるため、Parquet を足すだけの目的に対して手と危険が大きい。"
+    },
+    "F D＋A の組み合わせ（Arrow の読み手と、絞った写し）": {
+     "score": {
+      "order": 7,
+      "chunk": 7,
+      "hierarchy": 6,
+      "visual": 8,
+      "steps": 8,
+      "effortless": 8,
+      "intuitive": 8,
+      "form": 8,
+      "place": 7,
+      "layout": 6,
+      "tone": 6
+     },
+     "minus": [
+      {
+       "kind": "cut",
+       "where": "絞った写しに上限が無い: 期間・設備で絞れない問い（全期間の全列検索・結合）は 3000 万行全部を一時の SQLite に流すことになり、変換の測り（152 MB/100 万行）で 4.3 GB・約 25 秒。使い回す写しが絞りの組ごとに増えると、さらに積み上がる"
+      },
+      {
+       "kind": "more_steps",
+       "where": "SQLite の機能に深く頼る問い（全列検索・結合・JSON の展開・明細）は、初回に絞った行の変換を待つ: 1 か月（約 100 万行）で約 2.5 秒（2 ファイル並列 2.7 秒の測り）。今の SQLite のデータ元より 1 手（待ち）増える"
+      }
+     ],
+     "seen": "【測り】集計の側は D と同じ（30 ファイル 3 列 0.6 秒・RSS 30 MB、統計で読み飛ばし 0.09 秒、辞書の番号の鍵 0.11 秒）。深い機能の側は A の変換（100 万行 約 2.5 秒・152 MB）を絞った行だけに当てる。【良い所】機能が消えない（深い所は今の SQLite の道そのもの）。速い所（ダッシュボード・ピボット・スライサー・札・期間の一覧）は D の速さ。exe +約 7 MB。集計の決まりは Keyer 1 つ、深い所の決まりは今の SQL 1 つ。colcache の『使える問い／今の道へ戻す問い』（検索・フィルタ・計算列・明細を使わない問いだけ速い道）と同じ分け方にでき、既存の部品と揃う。【悪い所】案の文の『期間で絞る一覧は D の読み手』は、一覧の並べ替え・絞りを Rust で 2 つ目に書くことになる（D と同じ崩れ）。上限の無い写し。読み手と写しで型の写し方（Arrow→Own）が 2 か所にならないよう 1 つの関数に寄せる必要。道が 2 つ（Arrow の読み手と一時の SQLite）あるので、どの問いがどちらへ行くかの門と、両方の答えの突き合わせの試験が要る。"
+    }
+   }
+  }
+ ],
+ "evaluator": "案を作っていない別のエージェント（採点役）が、画面の撮影でなくコードを読み・試作を自分で動かして測って採点した（画面に関係のない改良。rule 2026-11-06。採点は 1 回）。(1) 読んだ物: PROPOSALS.md・parquet-map.md・desktop/src の lotlist.rs（connect_ro と足した関数 CStr・Val・Nz・ToDate・SortKey、query が path 1 つ）・pivot.rs（Keyer・Mk・read_rows_capped・period_prefilter〈NULL と日付の形でない行は残す・前後 2 日の余白〉・MAX_ROWS 100 万）・operation.rs（MAX_ROWS 40 万）・colcache.rs（Col 16 B・署名・Col::keep・256 MB・使える問いの条件）・mirror.rs の頭・join.rs（ATTACH・TEMP TABLE・JoinKey）・formula.rs（TpaCalc{i} の登録）・Cargo.toml。試作の作り（conv・arw・rd・dfq・ddq・gen.py）も読んだ。(2) 測った（4 コア・15 GB）: 変換 2 ファイル並列 2.7 秒・各 152 MB・変換の RSS 33 MB／似せた読み（rd。100 万行 3 列を Vec<Vec<Own>> に）0.50 秒・RSS 166 MB／Arrow だけ（arw。30 ファイル 3 列 4 本）0.58〜0.62 秒・RSS 30 MB、1 か月の期間を行で絞る 0.25 秒、ファイルの統計で読み飛ばした形（2 ファイルだけ読む）0.09 秒／Keyer に似せた鍵（arw2 を自分で書いた。scratchpad/pqeval/arw2。字の 3 列 × 3000 万行）: 1 行ずつ Own に写し Mk で覚える形 1 本 5.0 秒・4 本 1.46 秒、辞書の番号で覚える形 1 本 0.34 秒・4 本 0.11 秒（鍵の数・件数は一致）／DataFusion・DuckDB で 3000 万行: 一覧 1 頁（ORDER BY 2 列 LIMIT 100）0.125・1.07 秒、スライサー 0.053・0.062、札 DISTINCT 0.067・0.047、5 列の LIKE 1.13・1.66、期間 1 週 0.014・0.025 秒／SQLite（変換した 100 万行の 1 ファイル）: 一覧 1 頁 0.16・スライサー 0.077・札 0.134・全 16 列の CAST LIKE 0.876 秒（×30 で 4.8・2.3・4.0・26 秒の見込み。一覧は SortKey を使わない形なので実物はもっと重い見込み）／方言の違い（python の datafusion 55・duckdb 2.0.1・sqlite3）: ASC の NULL は SQLite が先頭・DF と DuckDB は末尾、日時を字にすると DF は 'T' 入り、'ABC' LIKE '%b%' は SQLite だけ真、7/2 は DuckDB だけ 3.5。Parquet の統計（pyarrow）: 1 ファイル 1 row group・全列に min/max・ページの索引なし（設備の min/max は ANF〜TLV で設備の読み飛ばしは効かない。期間はファイル単位で効く）。desktop の cargo build・test・check-all は流していない。repo のコードは変えていない（採点のファイルだけ書いた）。作った物（変換の SQLite）は消した。11 項目の読み替えは 2026-12-dashmem.json と同じ: わかりやすさ=設計の筋の通りやすさ・責務の分かれ方・測れること、使いやすさ=利用者の待ちの減り（steps）・答えが同じ（effortless）・手が増えない（intuitive）、統一感=既存の部品との揃い（form）・共通化と置き場（place）、美しさ=コードの簡潔さ（layout）・長期の保守と計算の決まりの数（tone）。減点: cut=メモリ・ディスクの暴走／既存の試験の割れ、more_steps=待ち・手が増える所、lost=答えが変わる・機能が届かない。",
+ "measured": {
+  "convert_2files_par2": "2.73 秒・各 152 MB・RSS 33 MB",
+  "rd_1M_rows_3cols": "読む 0.41 秒・数える 0.05 秒・RSS 166 MB（3000 万行なら約 5 GB の見込み）",
+  "arw_30files_3cols_par4": "0.58〜0.62 秒・RSS 30 MB／1 か月を行で絞る 0.25〜0.29 秒／統計で 2 ファイルに絞った形 0.09 秒",
+  "keyer_like_3str_cols_30M": "1 行ずつ 1 本 5.0 秒・4 本 1.46 秒／辞書の番号 1 本 0.34 秒・4 本 0.11 秒",
+  "datafusion_30M": "一覧 1 頁 0.125・スライサー 0.053・札 0.067・5 列 LIKE 1.13・期間 1 週 0.014 秒",
+  "duckdb_30M": "一覧 1 頁 1.07・スライサー 0.062・札 0.047・5 列 LIKE 1.66・期間 1 週 0.025 秒",
+  "sqlite_1M_x30": "一覧 1 頁 0.16→4.8・スライサー 0.077→2.3・札 0.134→4.0・全 16 列 LIKE 0.876→26 秒（×30 の見込み）",
+  "dialect": "ASC の NULL: SQLite 先頭／DF・DuckDB 末尾。日時→字: DF '2024-01-01T00:00:01'。'ABC' LIKE '%b%': SQLite 真／DF・DuckDB 偽。7/2: DuckDB 3.5"
+ },
+ "proposals_text": "# Parquet をデータ元に足す: 組み込み方の案（決まり 2026-11-06。画面に関係のない改良）\n\n## 前提（利用者の想定）\n- 1 ファイル約 30 MB × 約 30 ファイル（合わせて約 900 MB）。同じ列のデータを月や設備で分けた物と仮定（作業実績のフォルダと同じく、フォルダと名前の決まりで 1 つのデータ元にまとめる）\n- 作り物: 作業実績に似た 16 列（字 8・日時 2・日付 1・小数 4・整数 2〈空あり〉）。100 万行で 30 MB（snappy・1 ファイル 1 row group・pyarrow 26 が書いた）。30 ファイル＝3000 万行\n\n## 今の作り\n- データ元は SQLite のファイルだけ。共有の上の元は mirror.rs が手元の世代ファイルへ写し、どの入口も Path を取り connect_ro で開いて SQLite の SQL を流す（共通の口は無い）\n- 集計（ピボット・ダッシュボード・稼働）は、SQL で絞った行を全部 Vec<Vec<Own>> に読み、Rust の Keyer で 1 行ずつ数える。上限: 集計 1 ファイル 100 万行・稼働 40 万行・列の写し 256 MB\n- SQLite で足した関数: CStr・Val・ToDate・SortKey（数と字が混ざる）・TpaCalc{i}（計算列）・WorkKey/WorkStamp/WorkPlace・JoinKey。方言: PRAGMA・sqlite_master・rowid・GLOB・窓関数・ATTACH・一時表・LIKE（ASCII だけ大小同一）\n\n## 測った数（4 コア・メモリ 15 GB。3 回の最小）\n| 測った物 | 数 |\n|---|---|\n| Parquet→SQLite（宣言型なし・日時は字）1 ファイル | 2.0 秒・152 MB（元の約 5 倍） |\n| 同 30 ファイル 4 本並列 | 24.7 秒・計 4.3 GB（1 つにまとめると 4.7 GB） |\n| SQLite の SQL で 3000 万行 設備ごとの件数・平均 | 14.2 秒（1 か月で絞る 3.6・1 設備 90 日 2.4・備考 LIKE 3.7・ロット 1 つ 2.3） |\n| DuckDB（Parquet を直に） | 0.10（0.03・0.01・0.05・0.34）秒 |\n| DataFusion 56（Parquet を直に） | 0.11〜0.19（0.03・0.02・0.15・0.75）秒 |\n| アプリの道に似せた読み（SQLite 1 ファイル 100 万行・3 列を Vec<Vec<Own>> に読み、Rust で数える） | 読む 0.33〜0.39 秒・数える 0.04 秒（30 ファイルなら直列 約 11 秒・行の常駐は数 GB の見込み） |\n| Arrow だけ（parquet クレートで要る 3 列を読み、Rust で設備ごとに数える。行を作らない） | 1 本 1.91 秒・4 本 0.46 秒・期間 1 か月で絞る 0.21 秒（ファイルの統計で読み飛ばせば更に短い見込み） |\n| 組み立て（製品と同じ LTO・codegen-units 1・strip） | DataFusion 16 分 13 秒・exe 85 MB／DuckDB（C++ 同梱）12 分 5 秒・exe 55 MB／Arrow だけ（LTO なし）exe 6.6 MB・Parquet→SQLite 変換の道具 8.5 MB |\n| 答え | SQLite・DuckDB・DataFusion・Arrow だけの全部で、行の数と設備ごとの件数が一致 |\n\n## 案（6 案）\n- **A 写し（SQLite）**: mirror が .parquet を受けたら、変換して SQLite の世代ファイルを作る（ファイルごと・並列）。後ろは一行も変えない。上限（1 ファイル 100 万行）と、集計が全部の行を読む重さ（3000 万行で 10 秒超・数 GB）は残る。ディスク 4.3 GB\n- **B DataFusion を Parquet 用の計算の仕組みに**: Parquet のデータ元は DataFusion で問い合わせる。単純な集計（元の列・年月日の段 × count/sum/avg/min/max）を DataFusion の GROUP BY に下ろし、ほかは期間・設備で絞った行を一時の SQLite に流して今の SQL を流す。足した関数（CStr・SortKey・計算列など）は DataFusion の UDF に書き直す。exe +85 MB・組み立て +16 分\n- **C DuckDB で B と同じ**: 速さは B と同じか少し上。C++ の同梱で exe +55 MB・組み立て +12 分。SQL の方言は B と同じく SQLite と違う。UDF は C の口越し\n- **D Arrow の列の読み手（DataFusion を使わない）**: parquet クレート（Arrow の配列）で要る列だけを、ファイルを並列に読み、ファイルと row group の統計（min/max）で期間・設備の外を読み飛ばす。集計は今の Rust の Keyer を行を作らずに列から流す形にし（SQLite の道も同じ Keyer）、計算の決まりは 1 つのまま。一覧の 1 ページ（絞り＋上位 k の並べ替え）・スライサー（値ごとの数）・札（DISTINCT）も同じ読み手の上に Rust で書く。exe +約 7 MB。SQL の方言は 1 つ（SQLite）のまま\n- **E 問いの意味の口＋2 つの実装（SQLite と DataFusion）**: 入口を「表・絞りの木・要る列・期間・まとめ方」の段で切り、SQLite 用は今の SQL の字を作る実装、Parquet 用は DataFusion の実装にする。設計は一番きれいだが、手が一番多い（数週間）。exe +85 MB\n- **F D＋A の組み合わせ（Arrow の読み手と、絞った写し）**: 集計・スライサー・札・期間で絞る一覧は D の読み手。全列の検索・結合・JSON の展開・明細のように SQLite の機能に深く頼る所は、期間・設備で絞った行だけを一時の SQLite の写し（ファイルの道）に流して今の道を使う。写しは絞りの組で使い回す\n\n## 確かめたこと（self_check）\n- 測った数は、どれも同じ作り物の 30 ファイル（867 MB）で、3 回流した最小。答え（行の数・設備ごとの件数）が全部の形で一致することを確かめた\n- アプリの道の重さが SQL ではなく Rust の行の段にあることは、別の調べ（棚卸し）と、似せた読み（0.33 秒/100 万行）で確かめた\n- まだ測っていない物: 窓の本物の道（ui_serve）での 3000 万行のダッシュボード（上限で止まる見込み）、DataFusion の UDF の書き直しの量、ファイルの統計での読み飛ばしの効き\n",
+ "plan": {
+  "P1（版 3.167.0）": "土台: .parquet を選べる（参照の窓・接続を確かめる・データ元の言葉）。型の写し方を 1 つの関数（parquet_src::cell）と人の事例の表（tests/fixtures/parquet_cases.json）で決める。写しの係（mirror.rs）が生で写し → 末尾の情報を確かめ（書きかけは見送る）→ ファイル全体を SQLite の世代の写しに変える。ディスクが足りないときは止めて片づけて言う。写す決まりの版（CONV_VERSION）を写しの印に入れる。採点の指摘 2・3・9・10・12 を入れた",
+  "P1 の範囲の直し": "採点の案 F の「期間で絞った写し」は P3 に回した: 期間を写しの係へ渡すには、すべての入口（一覧・ピボット・ダッシュボード・稼働）に期間を通す作りが要り、P1 の土台より大きい。P1 は全体を写す（写しは元のおよそ 5 倍）。行の番号の代わり（指摘 8）は、写しが SQLite なので rowid がそのまま使え、P2 の速い道で（ファイル, 行）を作る",
+  "P2（版 3.168.0）": "速い道: 集計・ダッシュボード・スライサー・札（使える問いだけ。指摘 1）を Arrow の列の読み手で数える。辞書の番号で覚える Keyer（指摘 5）・並べて読んでファイルの順に合わせる（指摘 6）・統計で読み飛ばす（period_prefilter と同じ行の集まり。指摘 4）・行の上限は無し（SQLite の道との違いは文書に書く。指摘 7）・Parquet の読み手と変えた SQLite の答えの突き合わせ（指摘 11）",
+  "P3": "3000 万行の測りの評価関数・期間で絞った写し（上限・ディスク・片づけ）・作業実績のフォルダの .parquet（実績_*.parquet）"
+ },
+ "built": {
+  "name": "作った後（版 3.167.0・Parquet P1）",
+  "evaluator": "案を作っていない別のエージェント（作った後の採点役）が、画面の撮影でなくコードを読み・自分で動かして採点した（画面に関係のない改良。rule 2026-11-06。作った後の採点は 1 回）。(1) 読んだ物: git diff --cached の全部（desktop/src/parquet_src.rs〈cell・column_names・footer_check・info・head_db・fill・to_sqlite・ConvError〉・mirror.rs〈refresh_inner の Parquet の道・convert_parquet・Skip・sweep・remote_stat の conv・same_signature・next_wait の RETRY_AFTER_BUSY_SEC 5 秒・RETRY_UNTIL_FIRST_COPY_SEC 10 秒〉・builder.rs の check_sqlite・folder_browse.rs・lotlist.rs の add_functions と pick_table・rowid_name・bundle_tables.json・sources_write.rs・JS 4 本の言葉・tests/parquet_cases.rs と program/tests/fixtures/parquet_cases.json・この JSON の plan）。利用者に見える .sqlite3・SQLite の言葉を JS・templates・bundle_tables.json・desktop/src・desktop/ui/src で grep した。(2) 流した物: cargo test --test parquet_cases（6 本すべて ok）。探りの試験 desktop/tests/zz_after_probe.rs（9 本。終わったら消した）で: ファイル名の幹が sqlite_ で始まる Parquet・rowid という名の列・時差つきの日時（Asia/Tokyo）・ナノ秒の日時・Float16・INT96（pyarrow 26 の use_deprecated_int96_timestamps）・列が 0 本・Spark 風の x.parquet フォルダを to_sqlite と check_sqlite に通した／ナノ秒の 9 桁の秒未満を pyfmt の to_date・to_datetime・to_minutes に通した／3 MB の tmpfs を写しの置き場にして、to_sqlite と DbMirror::refresh を 2 回ずつ流し、理由の字と残ったファイルを見た／末尾が壊れて大きさも時刻も変わらない Parquet で refresh を 2 回・中の頁だけ壊れた Parquet で refresh と check_sqlite を流した／40 万行の日時の列（時差なし・UTC）で写す速さ（debug 0.32・0.44 秒）／1 つの row group の 100 万行 × 字 4 列（340 MB）を別の工程で写したときの最大の常駐（VmHWM 6 → 38 MB・2.1 秒）と head_db（増えない）／確かめるの答えの字・列の名前の決まり（全角の大小）。探りの Parquet は scratchpad/pqafter に pyarrow で作った。desktop/src など repo のほかのファイルは変えていない（このファイルに built を足しただけ）。11 項目の読み替えは 1 回目と同じ（わかりやすさ=作りの筋・責務の分かれ方・状態の見え方、使いやすさ=利用者の手と待ち・考えさせない言葉・見た目どおり、統一感=既存の部品との揃い・言葉の揃い、美しさ=コードの簡潔さ・保守と決まりの数）。減点: lost=機能が届かない、cut=ディスク・メモリの暴走、hidden_state=状態が正しく見えない。",
+  "result": {
+   "score": {
+    "order": 8,
+    "chunk": 8,
+    "hierarchy": 8,
+    "visual": 6,
+    "steps": 8,
+    "effortless": 6,
+    "intuitive": 8,
+    "form": 9,
+    "place": 8,
+    "layout": 8,
+    "tone": 8
+   },
+   "minus": [
+    {
+     "kind": "lost",
+     "where": "探りの試験で、ファイル名の幹が sqlite_ で始まる Parquet（sqlite_x.parquet・sqlite_stat.parquet）を流した: check_sqlite は {\"ok\": true, \"message\": \"開けました。表 1 個（一覧に使う表: sqlite_x・1行）…\"} と通すのに、to_sqlite（写しの係と同じ道）は「object name reserved for internal use: sqlite_x」で落ち、写しは永久に作られない（parquet_src::table_name がファイル名の幹をそのまま CREATE TABLE に使う。lotlist::tables も sqlite_% を外すので、名前を通しても一覧に出ない）。同じ組の割れ: 列が 0 本の Parquet は CREATE TABLE \"zerocol\" () の構文の誤り"
+    },
+    {
+     "kind": "cut",
+     "where": "3 MB の tmpfs を写しの置き場にして DbMirror::refresh を 2 回流した: 2 回とも「ディスクの空きが足りないため…（写しは元のおよそ 5 倍…）」で片づけは正しい（残りは lot.state.json だけ）が、空きを先に見ず、見送りも busy でないので、写しが無い間は 10 秒ごと（RETRY_UNTIL_FIRST_COPY_SEC）、写しがある間は間隔ごと（既定 60 秒）に、同じ元を写し直して利用者のディスクを 0 まで埋めては消すのを繰り返す。元 13 KB（辞書で縮む字の列）が 3 MB に入らなかったように、膨らみは 5 倍に限らない"
+    },
+    {
+     "kind": "hidden_state",
+     "where": "末尾の情報が壊れ、大きさも更新時刻も変わらない Parquet で refresh を 2 回流した: 2 回とも busy=true・「書き手が書いている途中のようなので見送りました（Parquet の末尾の情報が読めません: … Expected exactly one root node, but found 0）。少し空けて写し直します」。settled（元が写す前と同じ）を通った後の末尾の割れは書きかけと見分けられるのに、壊れたファイルを『書いている途中』と言い続け、busy の 5 秒ごと（RETRY_AFTER_BUSY_SEC）に共有から丸ごと写し直す"
+    }
+   ],
+   "seen": "【良い所】(a) 型の写し方が parquet_src::cell の 1 つの関数にまとまり、人の事例の表（30 余り）を本物の Parquet に書いて写しの道ごと流す試験がある。時差を JST にして UTC の CI でも割れが見えるようにした所も良い。ナノ秒の 9 桁の秒未満はアプリの to_date・to_datetime・to_minutes で読める（探りで確かめた）。(b) 写しの係の道が『生で写す（共有を開く間は今と同じ）→ settled → 末尾の確かめ → 手元で変える → verify → 置き換え』の順で読みやすく、既存の世代ファイル・verify・台帳を使い回し、後ろの読み手は一行も変えていない。CONV_VERSION を写しの印に入れ、SQLite の元は conv が両方 null で今のまま。(c) 記憶は塊（8192 行）ごとで、340 MB・100 万行の 1 row group を写しても常駐は 38 MB、head_db も増えない。止める印も塊ごとに見る。ディスクが満ちたら SQLITE_FULL を見分けて tmp と生の写しを片づける。(d) 言葉は参照の窓・データ元の欄・確かめるの誤り・マスタの空の札・場所の欄まで .sqlite3・.parquet に揃い、作業実績のフォルダは .sqlite3 のまま正しい。\n【直すべき所】\n1. ファイル名の幹が sqlite_ で始まる（SQLite が表の名前に使えない）Parquet が、確かめるは通るのに写しが永久に作られない（減点 lost）。to_sqlite の表の名前を、写しの中だけ決まった名前（例: 幹が sqlite_ で始まるときは前に字を足す）にするか、check_sqlite でも同じ table_name→CREATE TABLE の決まりで確かめて、確かめると写しの答えを 1 つの関数に寄せる。列が 0 本（CREATE TABLE x ()）と列が 2000 本を超える Parquet（SQLite の上限）も、確かめるで止めて言葉で言う。事例の表に幹 sqlite_x と列 0 本を足す。\n2. ディスクが満ちたとき、10 秒・60 秒ごとに写し直してディスクを 0 まで埋めるのを繰り返す（減点 cut）。変える前に置き場の空きを見て（目安: 元の大きさ × 膨らみの見込み＋前の世代）、足りなければ写さずに理由を言う。満ちた後は同じ元の印のあいだは写し直さない（台帳か様子に『満ちた印』を残し、元が変わるか空きが増えるまで待つ）。理由の字の『およそ 5 倍』は辞書で縮む列では 100 倍を超えることがある（探りで 13 KB → 3 MB 超）ので、『元より何倍も大きくなることがあります（今の空き n GB）』のように測った数で言う。\n3. 大きさも時刻も変わらないのに末尾の情報が読めない Parquet を『書き手が書いている途中』と言い、5 秒ごとに共有から丸ごと写し直す（減点 hidden_state）。settled を通った（写す前後で元の印が同じ）後の末尾の割れは、1 回目は busy で待ってよいが、同じ印で 2 回続いたら busy を外し『Parquet として壊れているか、Parquet ではありません』と言い、間隔どおりに戻す。\n4. 確かめるの答えが Parquet でも『開けました。表 1 個（一覧に使う表: 幹・n行）』だけで、Parquet であること・手元で SQLite の写しに変えること・写しの大きさの見込みを言わない。中の頁が壊れた Parquet も末尾だけ見て ok: true になり（探り: 写しは『Parquet を読めませんでした（EOF: eof decoding byte array）』）、確かめると写しの答えが割れる。Parquet のときは『Parquet（n 列・n 行。手元で写しに変えます）』のように言い、値の例を出さない時も先頭の塊を 1 つ読んで確かめる。\n5. 変えている間（大きなファイルで数十秒）の様子が無い: copying は生の写しの間だけで、変える間は前の周回の理由のまま。最初の写しは FIRST_WAIT 30 秒を超えると『まだ手元へ写せていません』だけになる。様子に『Parquet を手元の写しに変えています（n / N 行）』を入れる。\n6. 細かい所: (i) 時差つきの日時は列の時刻帯（Asia/Tokyo など）でなく PC の時刻帯に直す。決めとしては良いが、冒頭の説明に『列の時刻帯の名は使わない』と書く。INT96（古い Spark・Impala）は時差なしで読まれ UTC のまま見える（探り）ので、冒頭に書くか UTC と見る。(ii) Float16 の 0.1 が 0.099975586 になる（冒頭の『32 ビット以下は短い 10 進の字を経る』と合わない。f16 の短い字を経るか、説明を 32 ビットに直す）。(iii) column_names は Unicode の小文字で比べるので、全角の ｎａｍｅ と ＮＡＭＥ に要らない _2 が付く（SQLite が同じと見るのは ASCII だけ）。(iv) bundle_tables.json の lot_list.source の説明だけ『.sqlite3 または .parquet』で、ほかは『.sqlite3・.parquet』。(v) 止めたときの理由が『Parquet を読めませんでした（止めました）』になる（試験の片づけだけなので害は無いが、止めたは別の字に）。(vi) Spark などの x.parquet フォルダは『Parquet のファイルとして読めません（Errno 21 Is a directory）』で、フォルダの Parquet は P3 と言わない。(vii) rowid という名の列は SELECT rowid が列の値を返す（探り）。rowid_name は _rowid_ へ逃げるが、lotlist の rowid_in の絞りは字の rowid のまま（前からの割れ。Parquet は写す側で列の名を決めるので、写しで避けられる）。\n【測り】40 万行の日時の列を写す debug 0.32 秒（時差なし）・0.44 秒（UTC→JST）。100 万行 × 字 4 列（340 MB・1 row group）を写す debug 2.1 秒・常駐 38 MB。cargo test --test parquet_cases 6 本 ok。"
+  }
+ },
+ "built_fixed": {
+  "rule": "2026-11-06（作った後の採点は 1 回だけ。見つかった割れはすべて直し、変異つきの試験に足して終わる。採点し直さない）",
+  "fixes": [
+   "割れ 1（sqlite_ で始まる名・列 0 本・2000 本超）: 表の名前は table_name で「sqlite_」（ASCII の大小を見ない）で始まれば「表_」を前に足す。列の数は plan_columns の 1 か所で決め（0 本は「列が 1 本もありません」・2000 本超は「列が多すぎます」）、写し（to_sqlite の fill）と「確かめる」（info・head_db）が同じ関数を通る。試験: 事例の表の tables 節（4 件。tables_like_the_table）と check_and_mirror_agree（sqlite_x.parquet を確かめると ok・表は 表_sqlite_x、写しの係もその名で写して数える／列 0 本は確かめも写しの係も同じ訳）。変異: 大文字の SQLite_ を見ない→tables が落ちる・0 本を通す→agree が落ちる",
+   "割れ 2（ディスクを満たしては消すの繰り返し）: 写す前に、写しの見込み（need_bytes: 末尾の情報の列ごとの大きさ。字は広げた大きさ unencoded_byte_array_data_bytes、日付・日時は字にした大きさの倍率）＋生の写しの大きさと、手元の空き（free_bytes: unix は statvfs・Windows は GetDiskFreeSpaceExW）を比べ、足りなければ写さず見送る（busy でない）。変える途中で満ちたときは済んだ割合から見込み直し、同じ元の間は写す前の確かめがその見込みを使う（印 fullSig・need）。理由は「空き x・要る見込み y」の測った数で言い、「およそ 5 倍」はやめた。試験: mirror_turns の 7（TPA_DISK_FREE_MB=0 で 2 回とも見送り・作業のファイルを作らない・空きができれば写す）。変異: 空きの比べを外す→落ちる",
+   "割れ 3（壊れた Parquet を書いている途中と言い続ける）: 写す前に共有の末尾を読み（写さない）、1 回目は書いている途中（busy）、同じ印のまま 2 回続けば「壊れているか、Parquet ではありません」と言って busy を外す（印 parquetBad）。どちらも写さないので、繰り返しは末尾を読むだけ。試験: mirror_turns の 5・6。変異: 2 回目も busy にする→落ちる",
+   "割れ 4（確かめると写しの答えの割れ）: 確かめるは先頭の塊（HEAD_ROWS 行）をいつも写しと同じ写し方で読み（設備の列が無くても）、答えの頭で「開けました（Parquet。手元で SQLite の写しに変えて使います）」と言う。試験: check_opens_parquet の文の頭",
+   "割れ 5（変えている間の様子）: 写しの係が変える途中の行（済んだ行・全部の行）を持ち、まだ写しが無い間の理由（not_ready_text）が「Parquet を手元の写しに変えています: n / N 行」と言う。to_sqlite の tick が塊ごとに知らせる。試験: info_and_head（知らせの全部の行が表の行の数・途中の行がその間）",
+   "細かい所: 時差つきの日時は列の時刻帯の名によらず PC の時刻で見せること・INT96 は時差の印が無いので書かれた値のまま見えることを冒頭の説明に書いた。16 ビットの小数は 16 ビットで戻るいちばん短い字（0.1 → 0.1）、整数の値は 32・16 ビットともそのまま（65504・123456792 を丸めない。事例の表に足した）。列の名前は ASCII の大小だけを同じと見る（全角は別。事例の表に足した。変異: Unicode の小文字にする→落ちる）。rowid・oid・_rowid_ の名の列は重なる名と見て _2 を付ける（事例の表）。bundle_tables の言葉を「.sqlite3・.parquet」にそろえた。止めたときは「写しの係を止めたので、Parquet を写しに変えるのをやめました」（ConvError.stopped）。フォルダの Parquet は確かめるも写しの係も DIR_TEXT（1 つの .parquet ファイルを選ぶよう）で言う（試験: mirror_turns の 8・agree）。共有の元を開くのは写しの係と同じ open_shared（Windows で書き手の置き換えを妨げない）"
+  ],
+  "tests": "desktop/tests/parquet_cases.rs（8 本: 事例の表の型・列の名前・表の名前・info と head と途中の知らせと止める・書きかけの末尾・写しの係の 8 段・確かめる・確かめると写しの係の一致）と program/tests/fixtures/parquet_cases.json（型 34 件・列の名前 4 件・表の名前 4 件）。変異 5 つ（2 回目も busy・空きの比べを外す・Unicode の小文字・0 本を通す・大文字の SQLite_）でどれも落ちるのを確かめて戻した"
+ }
+}

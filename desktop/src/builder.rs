@@ -613,7 +613,7 @@ pub(crate) fn strerror(e: &std::io::Error) -> String {
     t.split(" (os error").next().unwrap_or(&t).to_string()
 }
 
-/// 「確かめる」（.sqlite3 の場所）
+/// 「確かめる」（.sqlite3・.parquet の場所）
 pub fn check_sqlite(value: &str, table: &str, role: &str, equip_column: &str) -> Value {
     let p = crate::lists::unquote_path(value);
     if p.is_empty() {
@@ -629,21 +629,40 @@ pub fn check_sqlite(value: &str, table: &str, role: &str, equip_column: &str) ->
     let col = pyfmt::strip(equip_column).to_string();
     // (表の並び, 一覧に使う表, 行の数, 列, 設備の列の値の例)
     type Opened = (Vec<String>, String, i64, Vec<String>, Option<Vec<String>>);
-    let opened = (|| -> Result<Opened, String> {
-        let c = connect_ro(std::path::Path::new(&p))?;
-        let names = lotlist::tables(&c)?;
-        let t = lotlist::pick_table(&names, table, check_candidates(role));
-        let n: i64 = if t.is_empty() {
-            0
-        } else {
-            c.query_row(&format!("SELECT COUNT(*) FROM {}", qi(&t)), [], |r| r.get(0)).map_err(lotlist::sql_err)?
-        };
-        let cs = if t.is_empty() { vec![] } else { lotlist::dedup(&lotlist::raw_columns(&c, &t)?) };
+    let path = std::path::Path::new(&p);
+    let parquet = crate::parquet_src::is_parquet(path);
+    // Parquet（版 3.167.0）: 行の数と列は末尾の情報から。先頭の行は写しの係と同じ写し方（to_sqlite と同じ fill）でメモリの SQLite に写し
+    // （先頭の塊を読めるかの確かめ。写しの係が落ちるファイルを「開けました」と言わない）、値の例は SQLite のファイルと同じ関数で出す
+    if parquet && meta.is_dir() {
+        return json!({"ok": false, "message": format!("{}。", crate::parquet_src::DIR_TEXT)});
+    }
+    let opened_parquet = || -> Result<Opened, String> {
+        crate::parquet_src::footer_check(path)?;
+        let (t, n, cs) = crate::parquet_src::info(path)?;
+        let c = crate::parquet_src::head_db(path, crate::parquet_src::HEAD_ROWS)?;
         let ex = if !col.is_empty() && cs.contains(&col) { Some(pivot::samples_of(&c, &t, &qi(&col), pivot::SAMPLES)?) } else { None };
-        Ok((names, t, n, cs, ex))
-    })();
+        Ok((vec![t.clone()], t, n, cs, ex))
+    };
+    let opened = if parquet {
+        opened_parquet()
+    } else {
+        (|| -> Result<Opened, String> {
+            let c = connect_ro(path)?;
+            let names = lotlist::tables(&c)?;
+            let t = lotlist::pick_table(&names, table, check_candidates(role));
+            let n: i64 = if t.is_empty() {
+                0
+            } else {
+                c.query_row(&format!("SELECT COUNT(*) FROM {}", qi(&t)), [], |r| r.get(0)).map_err(lotlist::sql_err)?
+            };
+            let cs = if t.is_empty() { vec![] } else { lotlist::dedup(&lotlist::raw_columns(&c, &t)?) };
+            let ex = if !col.is_empty() && cs.contains(&col) { Some(pivot::samples_of(&c, &t, &qi(&col), pivot::SAMPLES)?) } else { None };
+            Ok((names, t, n, cs, ex))
+        })()
+    };
     let (names, t, n, cs, ex) = match opened {
         Ok(x) => x,
+        Err(e) if parquet => return json!({"ok": false, "message": format!("Parquet のファイルとして読めません（{e}）。")}),
         Err(e) => return json!({"ok": false, "message": format!("SQLite のファイルとして開けません（{e}）。")}),
     };
     let mtime = crate::lists::py_mtime(meta.modified().unwrap_or(std::time::UNIX_EPOCH));
@@ -654,7 +673,8 @@ pub fn check_sqlite(value: &str, table: &str, role: &str, equip_column: &str) ->
         .map(|d| d.with_timezone(&chrono::Local).format("%Y/%m/%d %H:%M").to_string())
         .unwrap_or_default();
     let msg = format!(
-        "開けました。表 {} 個（一覧に使う表: {}・{}行）・最後の更新 {when}（{age_h:.0}時間前）・{:.1} MB・{:.0} ms",
+        "開けました{}。表 {} 個（一覧に使う表: {}・{}行）・最後の更新 {when}（{age_h:.0}時間前）・{:.1} MB・{:.0} ms",
+        if parquet { "（Parquet。手元で SQLite の写しに変えて使います）" } else { "" },
         names.len(),
         if t.is_empty() { "なし" } else { &t },
         pivot::commas(n),

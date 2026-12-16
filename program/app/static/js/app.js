@@ -1096,7 +1096,7 @@ document.addEventListener("tpa:pick-master", (e) => pickMember(String(e.detail |
 const groupId = (g) => "tabGrp_" + [...g].reduce((h, ch) => (Math.imul(h, 31) + ch.codePointAt(0)) >>> 0, 7).toString(36);
 function paintMstEmpty() {
   $("#mstEmpty").innerHTML = `<div class="mst-empty"><h2>マスタはまだありません</h2>
-    <p>製造条件・設備などのマスタ（共有の .sqlite3）を、マスタ管理の「データ元」で足すと、ここに 1 つずつ札で並びます（役割を「マスタ」にします）。</p>
+    <p>製造条件・設備などのマスタ（共有の .sqlite3・.parquet）を、マスタ管理の「データ元」で足すと、ここに 1 つずつ札で並びます（役割を「マスタ」にします）。</p>
     <p>足したマスタは、品質データ・作業実績・仕掛に「結合」で合わせ、列として使えます（鍵の列は自由に選べます）。</p>
     <button type="button" class="btn-primary" id="mstOpenSources">データ元を開く…</button></div>`;
   $("#mstOpenSources").onclick = () => window.openMasterAt && window.openMasterAt("sources");

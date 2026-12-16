@@ -399,7 +399,7 @@ fn clean_row(data: &Map<String, Value>, key: Option<&str>, known: &[(String, Str
         return Ok(Err("表示名を入れてください（見出しのタブ・ダッシュボードに出す名前）。".into()));
     }
     if !is_builtin && get(&row, "場所").is_empty() && base.is_empty() {
-        return Ok(Err("場所（共有の .sqlite3 ファイル）を入れてください。".into()));
+        return Ok(Err("場所（共有の .sqlite3・.parquet のファイル）を入れてください。".into()));
     }
     Ok(Ok(row))
 }
@@ -822,7 +822,7 @@ mod tests {
             "「確かめる間隔（秒）」は数で入れてください。"
         );
         assert_eq!(c(json!({"場所": "y"}), "s1").unwrap_err(), "表示名を入れてください（見出しのタブ・ダッシュボードに出す名前）。");
-        assert_eq!(c(json!({"表示名": "x"}), "s1").unwrap_err(), "場所（共有の .sqlite3 ファイル）を入れてください。");
+        assert_eq!(c(json!({"表示名": "x"}), "s1").unwrap_err(), "場所（共有の .sqlite3・.parquet のファイル）を入れてください。");
         assert!(c(json!({"表示名": "x", "場所": "y", "役割": "変"}), "s1")
             .unwrap_err()
             .starts_with("役割は 品質・実績・仕掛・マスタ・その他"));

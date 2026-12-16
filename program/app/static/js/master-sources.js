@@ -461,7 +461,7 @@ async function moveTo(key, { group, near = null, after = false, undo = false }, 
    置き場は項目ごとに決まっている（bind: settings は参照先の項目〈PUT /api/sources/<キー>/conn〉・row はこのマスタの行〈行の PUT に入れる〉）。
    画面はその違いを見せない（どちらも同じ欄・同じ「保存」） */
 const CONN_PICK = {
-  sqlite: { purpose: "sqlite", title: "データ元のファイル（.sqlite3）を選ぶ", note: "共有の .sqlite3 ファイルを選びます。" },
+  sqlite: { purpose: "sqlite", title: "データ元のファイル（.sqlite3・.parquet）を選ぶ", note: "共有の .sqlite3・.parquet のファイルを選びます。" },
   folder: { purpose: "worklog", title: "実績のフォルダを選ぶ", note: "設備ごとの .sqlite3 が並ぶフォルダを選びます（印: ファイル名の決まりに合う設備の数）。", exclude: ["worklog"] },
 };
 const connText = (v) => (v === null || v === undefined ? "" : String(v));

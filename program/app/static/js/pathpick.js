@@ -118,7 +118,7 @@
       const rows = (d.entries || []).map((e, i) => `<div class="pp-row-i${e.dir ? "" : " is-file"}" role="option" data-i="${i}" aria-selected="false">
           <span class="pp-ic" aria-hidden="true">${e.dir ? "📁" : "📄"}</span><span class="pp-nm">${esc(e.name)}</span>
           ${e.mark ? `<em class="pp-mk is-${e.mark.tone}">${esc(e.mark.text)}</em>` : "<span></span>"}<time>${esc(when(e.mtime))}</time></div>`).join("");
-      const empty = d.path && !(d.entries || []).length ? `<p class="pp-empty">${kind === "file" ? `選べるファイル（${o.purpose === "exe" ? ".exe" : ".sqlite3"}）もフォルダもありません` : "中にフォルダはありません"}${d.others ? `（ファイル ${d.others} 個）` : ""}</p>` : "";
+      const empty = d.path && !(d.entries || []).length ? `<p class="pp-empty">${kind === "file" ? `選べるファイル（${o.purpose === "exe" ? ".exe" : ".sqlite3・.parquet"}）もフォルダもありません` : "中にフォルダはありません"}${d.others ? `（ファイル ${d.others} 個）` : ""}</p>` : "";
       list.innerHTML = rows + empty + (d.more ? `<p class="pp-empty">ほか ${d.more} 件（アドレスを打って絞ってください）</p>` : "");
       const here = d.mark ? `このフォルダ: ${d.mark.text}` : "";
       say(d.problem ? "is-ng" : here ? "is-ok" : "", d.problem || d.error || here);
