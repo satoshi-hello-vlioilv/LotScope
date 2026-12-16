@@ -141,6 +141,9 @@ pub struct Dash {
     pub edit: Option<EditVm>,
     /// 縦に並べる型のとき（段 G2c-1）: 送れる分・下に足す帯・下の知らせの帯
     pub flow: Option<Flow>,
+    /// 組む所（段 G2c-2。今の画面の #dbEditor）と、組んでいるパネルの下の札（.db-ftag: 置き場と字）
+    pub compose: Option<super::compose::Vm>,
+    pub focus_tag: Option<(grid::Rect, String)>,
 }
 
 /// 縦に並べる型の見せる値（今の画面の paintFlow・paintScrollState）。
@@ -316,7 +319,26 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
         scroll = (i.scroll.clamp(0., max), max);
         areas.layout = grid::scroll_layout(&areas.grid, rows, row_h, scroll.0);
     }
-    let cx = PanelCx { grid: &areas.layout, rows, srcs: &srcs, groups: &groups, slice, today: &today, measure, edit: i.edit.as_ref() };
+    // 組む所（段 G2c-2）: 組んでいるパネルは、グリッドの大きさのまま組む所の左の空きの真ん中に置く（入らなければ縮める）
+    let compose = i.edit.as_ref().and_then(|e| e.compose.as_ref());
+    let focus = compose.and_then(|c| {
+        let p = panels_in.iter().find(|p| s(p, "id") == c.id)?;
+        let r = grid::place(&areas.layout, rows, u(p, "x", 0), u(p, "y", 0), u(p, "w", 1).max(1), u(p, "h", 1).max(1));
+        let g = &areas.grid;
+        let ((x, y, w, h), z) = super::compose::focus((r.w, r.h), (g.x, g.y, g.w, g.h), super::compose::width(win_w).0, win_w);
+        Some((c.id.as_str(), grid::Rect { x, y, w, h }, super::compose::focus_tag((r.w, r.h), z)))
+    });
+    let cx = PanelCx {
+        grid: &areas.layout,
+        rows,
+        srcs: &srcs,
+        groups: &groups,
+        slice,
+        today: &today,
+        measure,
+        edit: i.edit.as_ref(),
+        focus: focus.as_ref().map(|f| (f.0, f.1)),
+    };
     let panels: Vec<Panel> = ask(i, |a| panels_in.iter().map(|p| panel_vm(p, a, i.answers.get(s(p, "id")), &cx)).collect());
     let flow = scroll_flow.then(|| {
         let g = &areas.grid;
@@ -360,6 +382,8 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
         drill_rows: i.drill.as_ref().map(|d| super::drill::first_rows(&d.rv, 20)).unwrap_or_default(),
         edit: i.edit.as_ref().map(|e| edit_vm(e, cur, list, &areas.layout, rows, off, slice, &groups, &today)),
         flow,
+        compose: compose.map(|c| super::compose::Vm { sel_w: super::compose::sel_widths(c, &srcs, measure), ..c.vm(&srcs, win_w) }),
+        focus_tag: focus.map(|(_, r, t)| (grid::Rect { x: r.x, y: r.y + r.h + 8., w: r.w, h: 22. }, t)),
     }
 }
 
@@ -433,6 +457,8 @@ struct PanelCx<'a> {
     today: &'a str,
     measure: Measure<'a>,
     edit: Option<&'a super::edit::Edit>,
+    /// 組む所を開いているとき: 組んでいるパネルの id と、組む所の左の空きに置く焦点の枠（focusFrame）
+    focus: Option<(&'a str, grid::Rect)>,
 }
 
 /// スライサーが効いている印の字（パネルの題の横の札）: 「前日→今日・CR ライン・合金 A1100」。
@@ -497,6 +523,11 @@ fn head_fit(h: &HeadParts, measure: Measure) -> HeadFit {
         super::edit::Tools::View => vec![pbtn_w(h.filt, true, measure), pbtn_w("組む", false, measure)],
         super::edit::Tools::Edit { armed } => vec![ic(h.filt), 28., 28., ic(if *armed { "消す？" } else { "" })],
         super::edit::Tools::More => vec![30.],
+        super::edit::Tools::Composing { filt } => {
+            let mut v = if *filt { vec![ic(h.filt)] } else { Vec::new() };
+            v.push(pbtn_w("組んでいます", false, measure));
+            v
+        }
     };
     loop {
         let mut items: Vec<f32> = Vec::new();
@@ -559,7 +590,10 @@ fn head_fit(h: &HeadParts, measure: Measure) -> HeadFit {
 
 fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: &PanelCx) -> Panel {
     let (srcs, measure) = (cx.srcs, cx.measure);
-    let rect = grid::place(cx.grid, cx.rows, u(p, "x", 0), u(p, "y", 0), u(p, "w", 1).max(1), u(p, "h", 1).max(1));
+    let mut rect = grid::place(cx.grid, cx.rows, u(p, "x", 0), u(p, "y", 0), u(p, "w", 1).max(1), u(p, "h", 1).max(1));
+    if let Some((_, r)) = cx.focus.filter(|f| f.0 == s(p, "id")) {
+        rect = r;
+    }
     let visual = s(p, "visual");
     let d = ans.and_then(|a| a.as_ref().ok());
     let asked = a.asked(p);
@@ -567,7 +601,12 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
     let hit = a.hit(p);
     let badge = slice_badge(p, hit, &a.picks_on(p), cx);
     let word = hit.0.then(|| dash::slice_word(&cx.slice["period"], cx.today));
-    let (title, title_mark) = dash::slice_title(s(p, "title"), word.as_deref());
+    // 題が空のパネルは、組みから作った題（今の画面の titleOf: p.title || autoTitle(p)。足したばかりのパネル）
+    let named = match s(p, "title") {
+        "" => super::compose::auto_title(p, srcs),
+        t => t.to_string(),
+    };
+    let (title, title_mark) = dash::slice_title(&named, word.as_deref());
     let mut warn = d.and_then(|d| dash::warn(&dash::notes(d), rect.w - 2. * grid::PANEL_BORDER));
     let quick = super::dfilter::chips(&a.quick[s(p, "id")]);
     let tools = super::edit::tools(cx.edit, s(p, "id"), rect.w);
@@ -575,7 +614,7 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
         (super::edit::Tools::View, 0) => "絞る".to_string(),
         (super::edit::Tools::View, n) => format!("絞り込み {n}"),
         // 狭いパネルの「⋯」は絞るも畳む（字は出さない）
-        (super::edit::Tools::More, _) | (_, 0) => String::new(),
+        (super::edit::Tools::More | super::edit::Tools::Composing { filt: false }, _) | (_, 0) => String::new(),
         (_, n) => n.to_string(),
     };
     let sub = if matches!(visual, "kpi" | "board") { String::new() } else { meta.clone() };

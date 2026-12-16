@@ -1,0 +1,1359 @@
+//! 組む所（段 G2c-2。今の画面の dashboard-editor.js の DashEditor）: パネルの中身を組む右の面の状態と決まりと、描く物（見せる値）。
+//!
+//! 開くと、組むパネルの写し（p）を持ち、押すたびに p を直す。直した p はグリッドのパネルに入れ替え（onChange）、組みが変わった
+//! パネルだけ引き直す。「当てる」は組む前の形を元に戻すの履歴に残してから p を当て、「やめる」は組む前に戻す（足したばかりなら足したのも取り消す）。
+//! 段 G2c-2a で移した物: 枠（題・やめる／当てる・中身のタブ）・カラムの欄（検索・行／列／値の札）・① データ・② 数え方の文（行・列・値の札と
+//! まとめ方・集計のしかた・表し方・入れ替え・小計）・期間・並べ方と上位・連動・組んでいるパネルの焦点の枠。
+//! 後の段: 条件の面・設備の段・値の計算・見本・基準の数・引いて置く（G2c-2b）、形・書式・デザイン（G2c-3）、
+//! 合わせた表・別のデータと合わせる・稼働の形・このパネルだけの列（G2c-4）。後の段の所は、押すとそう知らせる（何も起きない形にしない）。
+
+use serde::Serialize;
+use serde_json::{json, Map, Value};
+
+/// 行・列の段と値の数の上限（MAX_DIMS・MAX_MEASURES）。
+pub const MAX_DIMS: usize = 3;
+pub const MAX_MEASURES: usize = 6;
+
+/// まとめ方（DATE_PARTS・NUM_PARTS・WORKDAY_PARTS と PART_NAME・WORKDAY_NAME）。
+const DATE_PARTS: [&str; 7] = ["date", "ym", "year", "month", "weekday", "hour", ""];
+const NUM_PARTS: [&str; 2] = ["", "bin"];
+const WORKDAY_PARTS: [&str; 3] = ["", "ym", "year"];
+
+fn part_name(col: &str, k: &str) -> String {
+    let n = match (col, k) {
+        ("@workday", "") => "日",
+        ("@workday", "ym") => "年月",
+        ("@workday", "year") => "年",
+        ("@egroup", "@panel") => "このパネルのグループ",
+        ("@egroup", "") => "（まとめ方なし）",
+        ("@egroup", x) => return x.to_string(),
+        (_, "") => "値のまま",
+        (_, "date") => "年月日",
+        (_, "ym") => "年月",
+        (_, "year") => "年",
+        (_, "month") => "月",
+        (_, "weekday") => "曜日",
+        (_, "hour") => "時",
+        (_, "bin") => "区間",
+        (_, x) => return x.to_string(),
+    };
+    n.to_string()
+}
+
+/// 集計のしかた（lotlist-pivot-charts.js の AGGS: 鍵・名前・まとまり〈basic よく使う・stat 統計・kind 種類〉・数でない列にも使えるか）。
+pub const AGGS: [(&str, &str, &str, bool); 17] = [
+    ("sum", "合計", "basic", false),
+    ("avg", "平均", "basic", false),
+    ("min", "最小", "basic", false),
+    ("max", "最大", "basic", false),
+    ("n", "個数", "basic", false),
+    ("median", "中央値", "stat", false),
+    ("sd", "標準偏差", "stat", false),
+    ("var", "分散", "stat", false),
+    ("range", "範囲", "stat", false),
+    ("cv", "変動係数(%)", "stat", false),
+    ("q1", "25%点", "stat", false),
+    ("q3", "75%点", "stat", false),
+    ("iqr", "四分位範囲", "stat", false),
+    ("pct", "p%点", "stat", false),
+    ("mode", "最頻値", "stat", false),
+    ("cpk", "工程能力 Cpk", "stat", false),
+    ("distinct", "種類の数", "kind", true),
+];
+/// 集計のしかたのまとまりの名前（optgroup）。
+pub const AGG_GROUPS: [(&str, &str); 3] = [("basic", "よく使う"), ("stat", "統計"), ("kind", "種類")];
+
+/// 表し方（SHOWS）。
+pub const SHOWS: [(&str, &str); 7] = [
+    ("", "そのまま"),
+    ("pct_total", "総計に対する%"),
+    ("pct_row", "行の計に対する%"),
+    ("pct_col", "列の計に対する%"),
+    ("cum", "累計"),
+    ("diff", "前との差"),
+    ("rank", "順位（大きい順）"),
+];
+
+/// 並べ方（sortHtml）。
+pub const SORTS: [(&str, &str); 3] = [("", "決まった順（名前・日付）"), ("desc", "値の大きい順"), ("asc", "値の小さい順")];
+
+/// 期間の種類の選び（PERIODS: 絞らない・決まった種類・日付で決める）。
+pub fn periods() -> Vec<(String, String)> {
+    let mut v = vec![(String::new(), "期間で絞らない".to_string())];
+    v.extend(super::dfilter::PERIOD_KINDS.iter().map(|(k, n)| (k.to_string(), n.to_string())));
+    v.push(("range".into(), "日付で決める（から〜まで）".into()));
+    v
+}
+
+/// 稼働を見る形（OPS_KINDS）・長期推移の形（数え方を「見るもの」で決める）。
+const OPS_KINDS: [&str; 3] = ["gantt", "abc", "lotgantt"];
+
+/* ---- 組む所の幅（sizes・fit。覚えた幅を引いて変えるのは後の段。いまは既定の幅を窓に収める） ---- */
+
+pub const W_DEF: f32 = 720.;
+pub const W_MIN: f32 = 600.;
+pub const FW_DEF: f32 = 210.;
+pub const FW_MIN: f32 = 170.;
+pub const MAIN_MIN: f32 = 480.;
+pub const PAD: f32 = 32.;
+
+/// 窓の幅 → (組む所の幅, カラムの欄の幅)（fit: 窓に収め、右の組み立てに MAIN_MIN を残す）。
+pub fn width(win_w: f32) -> (f32, f32) {
+    let w_max = W_MIN.max(win_w - 260.);
+    let fw_max = FW_MIN.max(w_max - MAIN_MIN - PAD);
+    let fw = FW_MIN.max(FW_DEF.min(fw_max));
+    (w_max.min(W_MIN.max(W_DEF).max(fw + MAIN_MIN + PAD)), fw)
+}
+
+/// 組んでいるパネルを組む所の左の空きに置く（focusFrame）: パネルの升の大きさ r・グリッドの箱 g・組む所の幅 ed・窓の幅 → 置き場と縮め（1 以下）。
+/// 空きに入らないときだけ縮める。縮めた形の下には、確定後の何 % かを言う札（TAG の高さ）を置く。
+pub fn focus(r: (f32, f32), g: (f32, f32, f32, f32), ed: f32, win_w: f32) -> ((f32, f32, f32, f32), f32) {
+    const TAG: f32 = 30.;
+    let (gx, gy, _, gh) = g;
+    let aw = 240f32.max(win_w - (ed + 24.) - gx - 16.);
+    let z = 1f32.min((aw - 24.) / r.0).min((gh - TAG - 24.) / r.1).max(0.1);
+    let (w, h) = (r.0 * z, r.1 * z);
+    ((gx + ((aw - w) / 2.).round(), gy + ((gh - h - TAG) / 2.).round(), w, h), z)
+}
+
+/// 焦点の枠の下の札の字（確定後と同じ大きさ／確定後の n%）。
+pub fn focus_tag(r: (f32, f32), z: f32) -> String {
+    if z < 1. {
+        format!("確定後の {}%（空きに入るよう縮めています。並びは確定後と同じ）", (z * 100.).round())
+    } else {
+        format!("確定後と同じ大きさ（{}×{}）。並び・字の置き場も同じ", r.0.round(), r.1.round())
+    }
+}
+
+/* ---- 状態 ---- */
+
+/// 組む所の状態（host・p・fields・q・pane。開いている選ぶ欄 sel は描く側の状態だが、見せる値に要るのでここに持つ）。
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Compose {
+    /// 組んでいるパネルの id
+    pub id: String,
+    /// 組む前の形（editBase。やめる・当てるの前に戻す）
+    pub base: Value,
+    /// 組んでいる形（p）
+    pub p: Value,
+    /// 足したばかりのパネル（やめると足したのも取り消す）
+    pub fresh: bool,
+    /// 読んだカラム（/api/dashboard/fields の答え。読んでいる間は None）と、読めなかった理由
+    pub fields: Option<Value>,
+    pub err: String,
+    /// カラムの検索の字
+    pub q: String,
+    /// 中身のタブ（data・design・fmt）
+    pub pane: String,
+    /// 開いている選ぶ欄（de-src・de-part=rows:0・de-agg=1 など）
+    pub sel: Option<String>,
+}
+
+fn s<'a>(v: &'a Value, k: &str) -> &'a str {
+    v[k].as_str().unwrap_or("")
+}
+
+fn arr(v: &Value) -> &[Value] {
+    v.as_array().map(Vec::as_slice).unwrap_or(&[])
+}
+
+fn truthy(v: &Value) -> bool {
+    super::slice::truthy(v)
+}
+
+impl Compose {
+    /// 開く（open）: 組みの既定（行・列・値・条件・題）を足し、前の版の設備の選び（作業実績の equip＝キー）は設備の名前の並びにする。
+    pub fn open(panel: &Value, sources: &[Value], fresh: bool) -> Self {
+        let mut p = panel.clone();
+        if s(&p, "visual") != "board" {
+            let mut b = json!({"rows": [], "cols": [], "measures": [{"agg": "lots"}], "grand": false, "labels": true, "chartAt": 0});
+            if let (Some(o), Some(have)) = (b.as_object_mut(), p["body"].as_object()) {
+                for (k, v) in have {
+                    o.insert(k.clone(), v.clone());
+                }
+            }
+            p["body"] = b;
+            if !p["filters"].is_array() {
+                p["filters"] = json!([]);
+            }
+        } else {
+            let mut o = json!({"by": "value", "group": 0, "dir": "desc", "list": [], "hide": []});
+            if let (Some(m), Some(have)) = (o.as_object_mut(), p["order"].as_object()) {
+                for (k, v) in have {
+                    m.insert(k.clone(), v.clone());
+                }
+            }
+            p["order"] = o;
+        }
+        if !p["title"].is_string() {
+            p["title"] = json!("");
+        }
+        if s(&p, "source") == "work" && truthy(&p["equip"]) {
+            let key = p["equip"].clone();
+            let name = sources
+                .iter()
+                .find(|x| s(x, "key") == "work")
+                .and_then(|w| arr(&w["equips"]).iter().find(|e| e["key"] == key))
+                .map(|e| e["name"].clone());
+            if let Some(n) = name {
+                p["equips"] = json!([n]);
+                p["equip"] = json!("");
+            }
+        }
+        Self { id: s(panel, "id").to_string(), base: panel.clone(), p, fresh, pane: "data".into(), ..Default::default() }
+    }
+
+    pub fn visual(&self) -> &str {
+        s(&self.p, "visual")
+    }
+
+    pub fn is_board(&self) -> bool {
+        self.visual() == "board"
+    }
+
+    pub fn is_link(&self) -> bool {
+        !arr(&self.p["link"]["sides"]).is_empty()
+    }
+
+    pub fn is_ops(&self) -> bool {
+        OPS_KINDS.contains(&self.visual())
+    }
+
+    /// この段で組める形か（合わせた表・別のデータと合わせる・稼働の形・長期推移は後の段 G2c-4）。
+    pub fn plain(&self) -> bool {
+        !self.is_board() && !self.is_link() && !self.is_ops() && !matches!(self.visual(), "longterm" | "capacity")
+    }
+
+    fn body(&self) -> &Value {
+        &self.p["body"]
+    }
+
+    fn list_mut(&mut self, role: &str) -> &mut Vec<Value> {
+        if !self.p["body"][role].is_array() {
+            self.p["body"][role] = json!([]);
+        }
+        self.p["body"][role].as_array_mut().expect("並び")
+    }
+
+    pub fn special(&self) -> &[Value] {
+        self.fields.as_ref().map(|f| arr(&f["special"])).unwrap_or(&[])
+    }
+
+    fn all_fields(&self) -> &[Value] {
+        self.fields.as_ref().map(|f| arr(&f["fields"])).unwrap_or(&[])
+    }
+
+    pub fn field(&self, c: &str) -> Option<&Value> {
+        self.all_fields().iter().find(|f| s(f, "column") == c)
+    }
+
+    fn is_date(&self, c: &str) -> bool {
+        c == "@workday" || self.field(c).is_some_and(|f| truthy(&f["date"]))
+    }
+
+    fn is_num(&self, c: &str) -> bool {
+        self.field(c).is_some_and(|f| truthy(&f["numeric"]))
+    }
+
+    /// 設備グループの段のまとめ方（マスタのまとめ方の名前・このパネルのグループ）。
+    fn eg_sets(&self) -> Vec<String> {
+        let mut v: Vec<String> = self
+            .special()
+            .iter()
+            .find(|x| s(x, "column") == "@egroup")
+            .map(|x| arr(&x["sets"]).iter().filter_map(Value::as_str).map(str::to_string).collect())
+            .unwrap_or_default();
+        if s(&self.p["egroup"], "mode") == "panel" {
+            v.push("@panel".into());
+        }
+        v
+    }
+
+    /// その列のまとめ方の選び（partsOf）。
+    pub fn parts_of(&self, c: &str) -> Vec<String> {
+        let own = |xs: &[&str]| xs.iter().map(|x| x.to_string()).collect();
+        if c == "@workday" {
+            return own(&WORKDAY_PARTS);
+        }
+        if c == "@egroup" {
+            let sets = self.eg_sets();
+            return if sets.is_empty() { vec![String::new()] } else { sets };
+        }
+        if c.starts_with('@') {
+            return vec![String::new()];
+        }
+        if self.is_date(c) {
+            return own(&DATE_PARTS);
+        }
+        if self.is_num(c) {
+            return own(&NUM_PARTS);
+        }
+        vec![String::new()]
+    }
+
+    /// 段に入れたときのまとめ方（defaultPart）。
+    fn default_part(&self, c: &str) -> String {
+        if c == "@egroup" {
+            return self.eg_sets().into_iter().next().unwrap_or_default();
+        }
+        if c.starts_with('@') {
+            return String::new();
+        }
+        if self.is_date(c) {
+            return "date".into();
+        }
+        match self.field(c) {
+            Some(f) if truthy(&f["numeric"]) && (truthy(&f["many"]) || f["kinds"].as_f64().unwrap_or(0.) > 30.) => "bin".into(),
+            _ => String::new(),
+        }
+    }
+
+    /// 行・列の段に入れる／外す（addDim）。押した段にもうあれば外す。→ 知らせ（入れられないとき）。
+    pub fn add_dim(&mut self, role: &str, col: &str) -> Result<(), String> {
+        let other = if role == "rows" { "cols" } else { "rows" };
+        if arr(&self.body()[role]).iter().any(|d| s(d, "column") == col) {
+            self.list_mut(role).retain(|d| s(d, "column") != col);
+            return Ok(());
+        }
+        if arr(&self.body()[role]).len() >= MAX_DIMS {
+            return Err(format!("{}の段は {MAX_DIMS} つまでです", if role == "rows" { "行" } else { "列" }));
+        }
+        self.list_mut(other).retain(|d| s(d, "column") != col);
+        let part = self.default_part(col);
+        self.list_mut(role).push(json!({"column": col, "part": part}));
+        if self.visual() == "kpi" && role == "rows" {
+            // 行を入れたら数字はグラフに（日の段なら時の形）
+            let r0 = arr(&self.body()["rows"]).first().cloned().unwrap_or_default();
+            self.p["visual"] = json!(if is_time_dim(&r0) { "time" } else { "column" });
+        }
+        Ok(())
+    }
+
+    /// 段の札を外す（data-de-x）。
+    pub fn remove_dim(&mut self, role: &str, i: usize) {
+        let l = self.list_mut(role);
+        if i < l.len() {
+            l.remove(i);
+        }
+    }
+
+    /// 段の札のまとめ方を替える（data-de-part）。
+    pub fn set_part(&mut self, role: &str, i: usize, part: &str) {
+        if let Some(d) = self.list_mut(role).get_mut(i) {
+            d["part"] = json!(part);
+        }
+    }
+
+    /// 行と列を入れ替える（data-de-swap）。
+    pub fn swap(&mut self) {
+        let b = &mut self.p["body"];
+        let r = b["rows"].take();
+        b["rows"] = b["cols"].take();
+        b["cols"] = r;
+    }
+
+    /// 値の札の［値］を押した（列 → 合計か種類の数・@lots ロット数・@count 件数）。もうあれば外す。→ 知らせ。
+    pub fn add_value(&mut self, col: &str) -> Result<(), String> {
+        let m = match col {
+            "@lots" => json!({"agg": "lots"}),
+            "@count" => json!({"agg": "count"}),
+            c if self.is_num(c) => json!({"agg": "sum", "column": c}),
+            c => json!({"agg": "distinct", "column": c}),
+        };
+        let same = |x: &Value| x["agg"] == m["agg"] && s(x, "column") == s(&m, "column");
+        if arr(&self.body()["measures"]).iter().any(same) {
+            let l = self.list_mut("measures");
+            l.retain(|x| !same(x));
+            if l.is_empty() {
+                l.push(json!({"agg": "lots"}));
+            }
+            return Ok(());
+        }
+        if arr(&self.body()["measures"]).len() >= MAX_MEASURES {
+            return Err(format!("値は {MAX_MEASURES} つまでです"));
+        }
+        self.list_mut("measures").push(m);
+        Ok(())
+    }
+
+    /// 値の札を外す（data-de-mx。0 になったらロット数に戻す）。
+    pub fn remove_value(&mut self, i: usize) {
+        let l = self.list_mut("measures");
+        if i < l.len() {
+            l.remove(i);
+        }
+        if l.is_empty() {
+            l.push(json!({"agg": "lots"}));
+        }
+    }
+
+    /// 集計のしかたを替える（data-de-agg）。→ 知らせ（Cpk は規格が要る）。
+    pub fn set_agg(&mut self, i: usize, agg: &str) -> Option<String> {
+        let m = self.list_mut("measures").get_mut(i)?;
+        m["agg"] = json!(agg);
+        if agg == "pct" && !truthy(&m["p"]) {
+            m["p"] = json!(90);
+        }
+        (agg == "cpk" && m["lsl"].is_null() && m["usl"].is_null()).then(|| "Cpk は規格の下限か上限を入れると数えます".to_string())
+    }
+
+    /// 表し方を替える（data-de-show。そのままは消す）。
+    pub fn set_show(&mut self, i: usize, show: &str) {
+        if let Some(m) = self.list_mut("measures").get_mut(i).and_then(Value::as_object_mut) {
+            if show.is_empty() {
+                m.remove("show");
+            } else {
+                m.insert("show".into(), json!(show));
+            }
+        }
+    }
+
+    /// データを替える（setSource）: 設備・条件・期間〈作業日のまま作業実績へなら保つ〉・行・列・値を初めに戻し、形は数字に。→ 替えたか。
+    pub fn set_source(&mut self, key: &str) -> bool {
+        if key == s(&self.p, "source") && s(&self.p, "equip").is_empty() {
+            return false;
+        }
+        let keep = s(&self.p["period"], "column") == "@workday" && key == "work";
+        let p = &mut self.p;
+        p["source"] = json!(key);
+        p["equip"] = json!("");
+        p["equips"] = json!([]);
+        p["filters"] = json!([]);
+        p["search"] = json!("");
+        if !keep {
+            p["period"] = Value::Null;
+        }
+        if let Some(o) = p.as_object_mut() {
+            o.remove("eorder");
+            o.remove("egroup");
+        }
+        p["body"]["rows"] = json!([]);
+        p["body"]["cols"] = json!([]);
+        p["body"]["measures"] = json!([{"agg": "lots"}]);
+        if !matches!(s(p, "visual"), "kpi" | "none") {
+            p["visual"] = json!("kpi");
+        }
+        self.fields = None;
+        self.err.clear();
+        true
+    }
+
+    /// 作業日の数え方（data-de-basis: 現場歴 work・太陽暦 cal）。
+    pub fn set_basis(&mut self, b: &str) {
+        self.p["basis"] = json!(b);
+    }
+
+    /// 期間の種類を選ぶ（data-de-pkind。periodOf: 日付の列は今の列か作業日か最初の日付の列・日付で決めるは直近 30 日から）。
+    pub fn set_period(&mut self, kind: &str, today: &str) {
+        if kind.is_empty() {
+            self.p["period"] = Value::Null;
+            return;
+        }
+        let old = self.p["period"].clone();
+        let column = if s(&old, "column").is_empty() {
+            if self.special().iter().any(|x| s(x, "column") == "@workday") {
+                "@workday".to_string()
+            } else {
+                self.all_fields().iter().find(|f| truthy(&f["date"])).map(|f| s(f, "column").to_string()).unwrap_or_default()
+            }
+        } else {
+            s(&old, "column").to_string()
+        };
+        let mut pr = json!({"column": column, "kind": kind, "n": super::dfilter::period_n_for(&old, kind)});
+        if kind == "range" {
+            pr["from"] = json!(if s(&old, "from").is_empty() { iso_back(today, 29) } else { s(&old, "from").to_string() });
+            pr["to"] = json!(if s(&old, "to").is_empty() { iso_back(today, 0) } else { s(&old, "to").to_string() });
+        }
+        self.p["period"] = pr;
+    }
+
+    /// 期間で絞る日付の列（data-de-pcol）・数（data-de-pn）・日付で決めるのから／まで（data-de-pfrom・pto）。
+    pub fn set_period_col(&mut self, c: &str) {
+        if self.p["period"].is_object() {
+            self.p["period"]["column"] = json!(c);
+        }
+    }
+
+    pub fn set_period_n(&mut self, n: &str) {
+        if self.p["period"].is_object() {
+            let pr = json!({"kind": self.p["period"]["kind"], "n": n});
+            self.p["period"]["n"] = json!(super::dfilter::period_n(&pr));
+        }
+    }
+
+    pub fn set_period_day(&mut self, end: &str, day: &str) {
+        if self.p["period"].is_object() {
+            self.p["period"][end] = json!(day);
+        }
+    }
+
+    /// 並べ方（data-de-sort）・上位（data-de-top: 0〜60。0＝パネルに入るだけ）・連動（data-de-slice）・小計（data-de-sub）・題（#deTitle。60 字まで）。
+    pub fn set_sort(&mut self, k: &str) {
+        self.p["sort"] = json!(k);
+    }
+
+    pub fn set_top(&mut self, n: &str) {
+        let v = n.trim().parse::<f64>().ok().filter(|x| x.is_finite()).map(|x| x.trunc().clamp(0., 60.) as i64).unwrap_or(0);
+        self.p["top"] = json!(v);
+    }
+
+    pub fn set_slice(&mut self, on: bool) {
+        if let Some(o) = self.p.as_object_mut() {
+            if on {
+                o.remove("noslice");
+            } else {
+                o.insert("noslice".into(), json!(true));
+            }
+        }
+    }
+
+    pub fn set_sub(&mut self, on: bool) {
+        self.p["body"]["sub"] = json!(on);
+    }
+
+    pub fn set_title(&mut self, t: &str) {
+        self.p["title"] = json!(t.chars().take(60).collect::<String>());
+    }
+
+    /// 組んだ条件の列を外す（data-de-fdel）。
+    pub fn drop_filter(&mut self, col: &str) {
+        let keep: Vec<Value> = arr(&self.p["filters"]).iter().filter(|f| s(f, "column") != col).cloned().collect();
+        self.p["filters"] = json!(keep);
+    }
+
+    /// カラムを読む問い合わせ（loadFields: データ・設備・このパネルの計算列。時刻の列も読む）。
+    pub fn fields_ask(&self) -> Value {
+        json!({"source": self.p["source"], "equip": if self.p["equip"].is_null() { json!("") } else { self.p["equip"].clone() },
+            "calc": self.p["calc"], "stamps": true})
+    }
+}
+
+/// today（YYYY-MM-DD）から back 日前の日（isoBack）。
+pub fn iso_back(today: &str, back: i64) -> String {
+    let d: Vec<i64> = today.split('-').filter_map(|x| x.parse().ok()).collect();
+    if d.len() != 3 {
+        return today.to_string();
+    }
+    // 1970-01-01 からの日の数で引く（グレゴリオ暦）
+    let days = |y: i64, m: i64, dd: i64| {
+        let (y, m) = if m <= 2 { (y - 1, m + 9) } else { (y, m - 3) };
+        let era = y.div_euclid(400);
+        let yoe = y - era * 400;
+        let doy = (153 * m + 2) / 5 + dd - 1;
+        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+        era * 146097 + doe - 719468
+    };
+    let z = days(d[0], d[1], d[2]) - back + 719468;
+    let era = z.div_euclid(146097);
+    let doe = z - era * 146097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let dd = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{dd:02}")
+}
+
+/// 時の段か（C.isTimeDim: 作業日の日・日付の列の年月日）。
+pub fn is_time_dim(d: &Value) -> bool {
+    let (c, p) = (s(d, "column"), s(d, "part"));
+    (c == "@workday" && p.is_empty()) || p == "date"
+}
+
+/// 段の名前（dimLabel）。
+pub fn dim_label(d: &Value) -> String {
+    match s(d, "column") {
+        "@equip" => "設備".into(),
+        "@egroup" => "設備グループ".into(),
+        "@workday" => "作業日".into(),
+        "@shift" => "直".into(),
+        c => c.to_string(),
+    }
+}
+
+fn agg_name(k: &str) -> &'static str {
+    AGGS.iter().find(|a| a.0 == k).map(|a| a.1).unwrap_or(AGGS[0].1)
+}
+
+fn show_name(k: &str) -> &'static str {
+    SHOWS.iter().find(|x| x.0 == k && !x.1.is_empty()).map(|x| x.1).unwrap_or("")
+}
+
+/// 値の名前（measLabel: 件数・ロット数・〇〇の平均・〇〇の90%点（累計）・計算は［式］・割る数は ÷名前）。
+pub fn meas_label(m: &Value) -> String {
+    let show = if truthy(&m["show"]) { format!("（{}）", show_name(s(m, "show"))) } else { String::new() };
+    let per = s(m, "per");
+    let calc = format!(
+        "{}{}",
+        if truthy(&m["expr"]) {
+            s(m, "expr")
+        } else if !per.is_empty() {
+            "値"
+        } else {
+            ""
+        },
+        if per.is_empty() { String::new() } else { format!("÷{per}") }
+    );
+    let ex = if calc.is_empty() { String::new() } else { format!("［{calc}］") };
+    match s(m, "agg") {
+        "base" => format!("{}{show}{ex}", s(m, "base")),
+        "count" => format!("件数{show}{ex}"),
+        "lots" => format!("ロット数{show}{ex}"),
+        "pct" => format!("{}の{}%点{show}{ex}", s(m, "column"), m["p"].as_f64().filter(|x| *x != 0.).unwrap_or(90.)),
+        a => format!("{}の{}{show}{ex}", s(m, "column"), agg_name(a)),
+    }
+}
+
+/// 値の見出し（headName → measHead: 役割のある値は名前・式を隠す値は割った値の見出し）。
+pub fn meas_head(m: &Value) -> String {
+    if !m["role"].is_null() && truthy(&m["name"]) {
+        return s(m, "name").to_string();
+    }
+    if truthy(&m["hideExpr"]) && truthy(&m["per"]) {
+        let mut b = m.clone();
+        for k in ["expr", "per", "show"] {
+            b.as_object_mut().map(|o| o.remove(k));
+        }
+        let subj = if s(m, "agg") == "sum" { s(m, "column").to_string() } else { meas_label(&b) };
+        let show = if truthy(&m["show"]) { format!("（{}）", show_name(s(m, "show"))) } else { String::new() };
+        let ut = match &m["utext"] {
+            Value::String(t) if t.contains('/') => t.clone(),
+            _ => format!("÷{}", s(m, "per")),
+        };
+        return format!("{subj}（{ut}）{show}");
+    }
+    if truthy(&m["hideExpr"]) {
+        let mut b = m.clone();
+        b.as_object_mut().map(|o| o.remove("expr"));
+        return meas_label(&b);
+    }
+    meas_label(m)
+}
+
+/// 期間の言葉（perName: 日付で決めた 10/1〜10/15・直近 n 日 など）。
+pub fn per_name(pr: &Value) -> String {
+    if s(pr, "kind").is_empty() {
+        return String::new();
+    }
+    if s(pr, "kind") == "range" {
+        let md = |t: &str| {
+            let d: Vec<&str> = t.get(..10).unwrap_or("").split('-').collect();
+            match (d.len(), d.get(1).and_then(|x| x.parse::<u32>().ok()), d.get(2).and_then(|x| x.parse::<u32>().ok())) {
+                (3, Some(m), Some(dd)) => format!("{m}/{dd}"),
+                _ => String::new(),
+            }
+        };
+        let mut v: Vec<String> = Vec::new();
+        for x in [md(s(pr, "from")), md(s(pr, "to"))] {
+            if !x.is_empty() && !v.contains(&x) {
+                v.push(x);
+            }
+        }
+        return if v.is_empty() { "日付で決める".into() } else { v.join("〜") };
+    }
+    super::dfilter::period_word(pr)
+}
+
+/// 題が空のときの名前（autoTitle。パネルの見出しにも同じ物）。sources はデータの一覧（名前を引く）。
+pub fn auto_title(x: &Value, sources: &[Value]) -> String {
+    let src_name = |k: &str| sources.iter().find(|y| s(y, "key") == k).map(|y| s(y, "name").to_string()).unwrap_or_default();
+    let pr = if truthy(&x["period"]["kind"]) { format!("{}の", per_name(&x["period"])) } else { String::new() };
+    let list = |v: &Value| arr(v).iter().filter_map(Value::as_str).filter(|t| !t.is_empty()).map(str::to_string).collect::<Vec<_>>();
+    let sides = arr(&x["link"]["sides"]);
+    if !sides.is_empty() {
+        let role = |r: &str| match r {
+            "target" => "目標",
+            "actual" => "実績",
+            _ => "",
+        };
+        let head = if sides[0]["key"].is_object() { format!("{}ごとの", dim_label(&sides[0]["key"])) } else { String::new() };
+        let names: Vec<String> = sides
+            .iter()
+            .map(|y| {
+                if truthy(&y["role"]) {
+                    role(s(y, "role")).to_string()
+                } else if truthy(&y["title"]) {
+                    s(y, "title").to_string()
+                } else {
+                    let n = src_name(s(y, "source"));
+                    if n.is_empty() {
+                        "データ".into()
+                    } else {
+                        n
+                    }
+                }
+            })
+            .collect();
+        return format!("{head}{}", names.join("と"));
+    }
+    match s(x, "visual") {
+        // 見る範囲（ops.win）を決めたガントは、題に期間の日を言わない
+        "gantt" => {
+            let win = truthy(&x["ops"]["win"]);
+            return format!("{}設備の稼働と稼働率", if win { "" } else { pr.as_str() });
+        }
+        "abc" => {
+            let c = list(&x["ops"]["cls"]);
+            return format!("{}ABC 分析と換算係数", if c.is_empty() { "品種の".into() } else { format!("{}の", c.join(" × ")) });
+        }
+        "lotgantt" => {
+            let k = list(&x["ops"]["keys"]);
+            let key = if k.is_empty() { "ロット".to_string() } else { k.join(" × ") };
+            return if s(&x["ops"], "view") == "steps" {
+                format!("選んだロットの工程表（{pr}{key}）")
+            } else {
+                format!("{pr}{key}ごとの流れ")
+            };
+        }
+        "slicer" => {
+            return match arr(&x["body"]["rows"]).first() {
+                Some(d) => format!("{}で絞る", dim_label(d)),
+                None => "列の値で絞る".into(),
+            }
+        }
+        "board" => {
+            let gs = arr(&x["groups"]);
+            if gs.is_empty() {
+                return "合わせた表".into();
+            }
+            let rows = if x["rows"].is_object() { dim_label(&x["rows"]) } else { "設備".into() };
+            let names: Vec<String> = gs.iter().map(|g| s(g, "title").to_string()).collect();
+            return format!("{rows}ごとの{}", names.join("と"));
+        }
+        _ => {}
+    }
+    let b = &x["body"];
+    let ms: Vec<String> = arr(&b["measures"]).iter().map(meas_head).collect();
+    let ms = if ms.is_empty() { "ロット数".to_string() } else { ms.join("・") };
+    let rows = arr(&b["rows"]);
+    if rows.is_empty() {
+        let src = src_name(s(x, "source"));
+        return format!("{pr}{}{ms}", if src.is_empty() { String::new() } else { format!("{src}の") });
+    }
+    let cols = arr(&b["cols"]);
+    let by = if cols.is_empty() { String::new() } else { format!("{}別の", cols.iter().map(dim_label).collect::<Vec<_>>().join("・")) };
+    format!("{pr}{}ごとの{by}{ms}", rows.iter().map(dim_label).collect::<Vec<_>>().join("・"))
+}
+
+/* ---- 見せる値 ---- */
+
+/// 中身のタブ（.de-ptab: 鍵・名前・選んでいるか・既定から変えている印）。
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Tab {
+    pub key: String,
+    pub name: String,
+    pub on: bool,
+    pub dot: bool,
+}
+
+/// カラムの欄の 1 行（.pv-f）。btns は 行・列・値 の札（無い所は None。on は押した形）。
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct FRow {
+    pub key: String,
+    pub name: String,
+    pub sub: String,
+    pub special: bool,
+    pub used: bool,
+    pub calc: bool,
+    pub off: bool,
+    pub btns: [Option<bool>; 3],
+}
+
+/// カラムの欄（読んでいる・読めない・札の並び〈計算列の見出し・元の列の見出しの所〉・当たる物が無い）。
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub enum Fields {
+    Wait,
+    Err(String),
+    Rows { rows: Vec<FRow>, fx: Option<(usize, usize)>, fx_at: usize, raw_at: Option<usize> },
+}
+
+/// 段の見出し（.de-step: 番号・名前・添え書き）。
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Step {
+    pub no: usize,
+    pub name: String,
+    pub small: String,
+}
+
+/// 文の行・列の札（.pv-chip.r・.c: 名前・まとめ方の字〈選べるときだけ〉）。
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Chip {
+    pub name: String,
+    pub part: Option<String>,
+}
+
+/// 文の値の札（.pv-chip.v: 名前・集計のしかた〈選べるときだけ〉・表し方の字〈そのままは「表し方」〉）。
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct VChip {
+    pub name: String,
+    pub agg: Option<String>,
+    pub show: String,
+    pub base: bool,
+}
+
+/// ② の文（全体の〈数字〉か、行・列・値の札と入れ替え・小計の切り替え）。
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Sent {
+    pub kpi: bool,
+    pub rows: Vec<Chip>,
+    pub cols: Vec<Chip>,
+    pub vals: Vec<VChip>,
+    pub swap: bool,
+    pub add_base: bool,
+    pub sub: Option<(String, bool)>,
+}
+
+/// 期間の行（種類の字・数と単位・日付で決めるのから／まで・絞る日付の列の選び）。
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Period {
+    pub kind: String,
+    pub name: String,
+    pub n: Option<(i64, String)>,
+    pub range: Option<(String, String)>,
+    pub col: Option<(String, Vec<(String, String)>)>,
+}
+
+/// 組む所の見せる値。
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Vm {
+    pub w: f32,
+    pub fw: f32,
+    pub title: String,
+    pub placeholder: String,
+    pub tabs: Vec<Tab>,
+    pub pane: String,
+    pub fields: Option<Fields>,
+    pub steps: Vec<Step>,
+    /// この段では組めない形の知らせ（合わせた表・稼働の形 など）
+    pub later: String,
+    /// ① 数える物（1 つのデータか）とデータの選び（鍵・名前・置き場が無い）・いまのデータ・作業日の数え方
+    pub link_pick: bool,
+    pub sources: Vec<(String, String, bool)>,
+    pub source: String,
+    pub basis: Option<String>,
+    pub sent: Option<Sent>,
+    pub period: Option<Period>,
+    /// 条件の札（列・要約）
+    pub conds: Vec<(String, String)>,
+    pub sort: Option<(String, i64)>,
+    pub slice: Option<bool>,
+    pub sel: Option<String>,
+    /// 選ぶ欄ごとの、いちばん長い選びが切れない幅（今の画面の select は選びの最長に合わせて広がる）。`sel_widths` が入れる
+    pub sel_w: std::collections::BTreeMap<String, f32>,
+}
+
+fn field_sub(f: &Value) -> String {
+    let kinds = f["kinds"].as_i64().unwrap_or(0);
+    let kind = if truthy(&f["date"]) {
+        "日付".to_string()
+    } else if truthy(&f["numeric"]) {
+        if truthy(&f["many"]) {
+            "数".into()
+        } else {
+            format!("数 · {kinds} 種類")
+        }
+    } else if truthy(&f["many"]) {
+        "1,000 種類以上".into()
+    } else if truthy(&f["blankOnly"]) {
+        "空欄だけ".into()
+    } else {
+        format!("{kinds} 種類")
+    };
+    format!("{}{kind}", if truthy(&f["calc"]) { "式の列 · " } else { "" })
+}
+
+impl Compose {
+    /// カラムの欄（fieldsBody）。
+    fn fields_vm(&self) -> Fields {
+        if !self.err.is_empty() {
+            return Fields::Err(self.err.clone());
+        }
+        let Some(fd) = &self.fields else { return Fields::Wait };
+        let b = self.body();
+        let used = |c: &str| {
+            if arr(&b["rows"]).iter().any(|d| s(d, "column") == c) {
+                "rows"
+            } else if arr(&b["cols"]).iter().any(|d| s(d, "column") == c) {
+                "cols"
+            } else {
+                ""
+            }
+        };
+        let meas = |agg: &str| arr(&b["measures"]).iter().any(|m| s(m, "agg") == agg && s(m, "column").is_empty());
+        let ql = self.q.trim().to_lowercase();
+        let hit = |n: &str| ql.is_empty() || n.to_lowercase().contains(&ql);
+        let mut rows = Vec::new();
+        for x in arr(&fd["special"]).iter().filter(|x| hit(s(x, "name"))) {
+            let u = used(s(x, "column"));
+            rows.push(FRow {
+                key: s(x, "column").into(),
+                name: s(x, "name").into(),
+                sub: s(x, "hint").into(),
+                special: true,
+                used: !u.is_empty(),
+                calc: false,
+                off: false,
+                btns: [Some(u == "rows"), Some(u == "cols"), None],
+            });
+        }
+        if hit("ロット数 件数") {
+            let work = s(&self.p, "source") == "work";
+            for (key, name, sub, agg) in [
+                ("@lots", "ロット数", if work { "作業の数（作業開始が同じ行は 1）" } else { "重複の無いロット番号" }, "lots"),
+                ("@count", "件数", "行の数", "count"),
+            ] {
+                rows.push(FRow {
+                    key: key.into(),
+                    name: name.into(),
+                    sub: sub.into(),
+                    special: true,
+                    used: meas(agg),
+                    calc: false,
+                    off: false,
+                    btns: [None, None, Some(meas(agg))],
+                });
+            }
+        }
+        let shown: Vec<&Value> = arr(&fd["fields"]).iter().filter(|f| hit(s(f, "column"))).collect();
+        let mut calcs: Vec<&Value> = shown.iter().copied().filter(|f| truthy(&f["calc"])).collect();
+        calcs.sort_by_key(|f| truthy(&f["error"]));
+        let field_row = |f: &Value| {
+            let c = s(f, "column");
+            let u = used(c);
+            let any_val = arr(&b["measures"]).iter().any(|m| s(m, "column") == c);
+            let off = truthy(&f["error"]);
+            FRow {
+                key: c.into(),
+                name: c.into(),
+                sub: if off { format!("{}（一覧の「表示列」で直す）", s(f, "error")) } else { field_sub(f) },
+                special: false,
+                used: !off && (!u.is_empty() || any_val),
+                calc: truthy(&f["calc"]),
+                off,
+                btns: if off { [None, None, None] } else { [Some(u == "rows"), Some(u == "cols"), Some(any_val)] },
+            }
+        };
+        let fx_at = rows.len();
+        let mut fx = None;
+        let mut raw_at = None;
+        if ql.is_empty() || !calcs.is_empty() {
+            let ok = calcs.iter().filter(|f| !truthy(&f["error"])).count();
+            fx = Some((ok, calcs.len() - ok));
+            rows.extend(calcs.iter().map(|f| field_row(f)));
+            if shown.iter().any(|f| !truthy(&f["calc"])) {
+                raw_at = Some(rows.len());
+            }
+        }
+        rows.extend(shown.iter().filter(|f| !truthy(&f["calc"])).map(|f| field_row(f)));
+        Fields::Rows { rows, fx, fx_at, raw_at }
+    }
+
+    /// ② の文（sentenceHtml。小計は表で行の段が 2 つ以上のとき）。
+    fn sent_vm(&self) -> Sent {
+        let b = self.body();
+        let dim = |role: &str| -> Vec<Chip> {
+            arr(&b[role])
+                .iter()
+                .map(|d| {
+                    let ps = self.parts_of(s(d, "column"));
+                    let sel = ps.len() > 1 || s(d, "column") == "@egroup";
+                    Chip { name: dim_label(d), part: sel.then(|| part_name(s(d, "column"), s(d, "part"))) }
+                })
+                .collect()
+        };
+        let vals = arr(&b["measures"])
+            .iter()
+            .map(|m| {
+                let agg = s(m, "agg");
+                let base = agg == "base";
+                VChip {
+                    name: match agg {
+                        "count" => "件数".into(),
+                        "lots" => "ロット数".into(),
+                        "base" => s(m, "base").into(),
+                        _ => s(m, "column").into(),
+                    },
+                    agg: (!matches!(agg, "count" | "lots" | "base")).then(|| agg_name(agg).to_string()),
+                    show: if truthy(&m["show"]) { show_name(s(m, "show")).to_string() } else { "表し方".into() },
+                    base,
+                }
+            })
+            .collect();
+        let rows = dim("rows");
+        let sub = (self.visual() == "none" && rows.len() > 1).then(|| (format!("{}ごとの小計を出す", rows[0].name), truthy(&b["sub"])));
+        Sent { kpi: self.visual() == "kpi", rows, cols: dim("cols"), vals, swap: !arr(&b["cols"]).is_empty(), add_base: true, sub }
+    }
+
+    /// 期間の行（condHtml の期間）。
+    fn period_vm(&self) -> Period {
+        let pr = &self.p["period"];
+        let kind = s(pr, "kind").to_string();
+        let name = periods().into_iter().find(|x| x.0 == kind).map(|x| x.1).unwrap_or_default();
+        let n = super::dfilter::period_unit(&kind).map(|(u, _, _)| (super::dfilter::period_n(pr), u.to_string()));
+        let range = (kind == "range").then(|| (s(pr, "from").to_string(), s(pr, "to").to_string()));
+        let col = (!kind.is_empty()).then(|| {
+            let mut dates: Vec<(String, String)> = Vec::new();
+            if self.special().iter().any(|x| s(x, "column") == "@workday") {
+                dates.push(("@workday".into(), "作業日（勤務体系で決めた日）".into()));
+            }
+            dates.extend(self.all_fields().iter().filter(|f| truthy(&f["date"])).map(|f| (s(f, "column").into(), s(f, "column").into())));
+            (s(pr, "column").to_string(), dates)
+        });
+        Period { kind, name, n, range, col }
+    }
+
+    /// 見せる値。sources はデータの一覧（/api/dashboard/sources の items）。
+    pub fn vm(&self, sources: &[Value], win_w: f32) -> Vm {
+        let (w, fw) = width(win_w);
+        let plain = self.plain();
+        let fm = &self.p["fmt"];
+        let design_keys = ["style", "palette", "pcolors"];
+        let frame = if truthy(&self.p["frame"]) {
+            s(&self.p, "frame")
+        } else if truthy(&self.p["emph"]) {
+            "emph"
+        } else {
+            "card"
+        };
+        let fm_keys: Vec<&String> = fm.as_object().map(|o| o.keys().collect()).unwrap_or_default();
+        let mut tabs = vec![
+            ("data", "データと数え方", false),
+            ("design", "デザイン", frame != "card" || design_keys.iter().any(|k| !fm[*k].is_null())),
+        ];
+        if !self.is_ops() {
+            tabs.push(("fmt", "書式", fm_keys.iter().any(|k| !design_keys.contains(&k.as_str()) && *k != "kpi" && *k != "target")));
+        }
+        let pane = if tabs.iter().any(|t| t.0 == self.pane) { self.pane.clone() } else { "data".into() };
+        let tabs = tabs.into_iter().map(|(k, n, dot)| Tab { key: k.into(), name: n.into(), on: k == pane, dot }).collect();
+        let kpi_on = plain && self.visual() == "kpi" && !matches!(s(fm, "kpi"), "bar" | "gauge");
+        let mut steps = vec![("データ", "何を数えるか"), ("数え方", "行・列・値・期間・条件"), ("形", "どう描くか")];
+        if kpi_on {
+            steps.push(("置き方", "数字のパネルの値と期間の置き場（見本を押すとパネルがその形に）"));
+        }
+        let steps = steps.into_iter().enumerate().map(|(i, (n, sm))| Step { no: i + 1, name: n.into(), small: sm.into() }).collect();
+        let later = if plain {
+            String::new()
+        } else if self.is_board() || self.is_link() {
+            "合わせた表・別のデータと合わせる組み方は、後の段（G2c-4）で移します".into()
+        } else if self.is_ops() {
+            "稼働を見る形（ガント・ABC 分析・ロットの流れ）の組み方は、後の段（G2c-4）で移します".into()
+        } else {
+            "長期推移・実力の形の組み方は、後の段（G2c-4）で移します".into()
+        };
+        let src = s(&self.p, "source").to_string();
+        Vm {
+            w,
+            fw,
+            title: s(&self.p, "title").into(),
+            placeholder: auto_title(&self.p, sources),
+            tabs,
+            pane,
+            fields: plain.then(|| self.fields_vm()),
+            steps,
+            later,
+            link_pick: plain,
+            sources: sources
+                .iter()
+                .map(|x| {
+                    let place = truthy(&x["place"]);
+                    (s(x, "key").into(), format!("{}{}", s(x, "name"), if place { "" } else { "（場所が未設定）" }), !place)
+                })
+                .collect(),
+            basis: (plain && src == "work").then(|| if s(&self.p, "basis") == "cal" { "太陽暦" } else { "現場歴" }.to_string()),
+            source: src,
+            sent: plain.then(|| self.sent_vm()),
+            period: plain.then(|| self.period_vm()),
+            conds: if plain {
+                super::vfilter::by_column(&self.p["filters"])
+                    .iter()
+                    .map(|(c, fs)| {
+                        let t = super::vfilter::col_text(c, fs);
+                        (c.clone(), t.chars().skip(c.chars().count() + 1).collect())
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            },
+            sort: (plain && self.visual() != "kpi").then(|| (s(&self.p, "sort").to_string(), self.p["top"].as_i64().unwrap_or(0))),
+            slice: plain.then(|| !truthy(&self.p["noslice"])),
+            sel: self.sel.clone(),
+            sel_w: Default::default(),
+        }
+    }
+}
+
+/// 選ぶ欄の選び（開いている欄の名前 → 選び〈値・字・押せない・まとまりの見出し〉といまの値）。
+/// 組む所の選ぶ欄（select_box: 字 13・左右の内 8・字と ▾ の間 6・▾・枠）。
+pub const SELECTS: [&str; 5] = ["de-src", "de-basis", "de-pkind", "de-sort", "de-pcol"];
+const SEL_FS: f32 = 13.;
+/// 絞る日付の列が 1 つも無いときの期間の列の札
+pub const NO_DATE_COL: &str = "（日付の列がありません）";
+const SEL_PAD: f32 = 8. * 2. + 6. + 9. + 2.;
+
+/// 選ぶ欄ごとの、いちばん長い選びが切れない幅（字を測る `measure` は描く所の字体）。
+pub fn sel_widths(c: &Compose, sources: &[Value], measure: super::screen::Measure) -> std::collections::BTreeMap<String, f32> {
+    SELECTS
+        .iter()
+        .map(|n| {
+            let list = opts(c, n, sources).0;
+            let empty = (list.is_empty() && *n == "de-pcol").then_some(NO_DATE_COL);
+            let longest = list.iter().map(|o| o.1.as_str()).chain(empty).map(|t| measure(t, SEL_FS, false)).fold(0., f32::max);
+            (n.to_string(), (longest + SEL_PAD).ceil())
+        })
+        .collect()
+}
+
+/// 選ぶ欄の 1 つの選び（鍵・名前・選べないか・見出しの組）。
+pub type Opt = (String, String, bool, Option<String>);
+
+pub fn opts(c: &Compose, name: &str, sources: &[Value]) -> (Vec<Opt>, String) {
+    let b = &c.p["body"];
+    let plain = |xs: Vec<(String, String)>| xs.into_iter().map(|(k, n)| (k, n, false, None)).collect::<Vec<_>>();
+    match name {
+        "de-src" => (
+            sources.iter().map(|x| (s(x, "key").into(), s(x, "name").into(), !truthy(&x["place"]), None)).collect(),
+            s(&c.p, "source").into(),
+        ),
+        "de-basis" => (
+            plain(vec![("work".into(), "現場歴".into()), ("cal".into(), "太陽暦".into())]),
+            if s(&c.p, "basis") == "cal" { "cal".into() } else { "work".into() },
+        ),
+        "de-pkind" => (plain(periods()), s(&c.p["period"], "kind").into()),
+        "de-pcol" => (plain(c.period_vm().col.map(|x| x.1).unwrap_or_default()), s(&c.p["period"], "column").into()),
+        "de-sort" => (plain(SORTS.iter().map(|(k, n)| (k.to_string(), n.to_string())).collect()), s(&c.p, "sort").into()),
+        _ => {
+            if let Some(rest) = name.strip_prefix("de-part=") {
+                let (role, i) = rest.split_once(':').unwrap_or(("", ""));
+                let Some(d) = i.parse::<usize>().ok().and_then(|i| arr(&b[role]).get(i)) else { return (Vec::new(), String::new()) };
+                let col = s(d, "column");
+                return (plain(c.parts_of(col).iter().map(|k| (k.clone(), part_name(col, k))).collect()), s(d, "part").into());
+            }
+            if let Some(i) = name.strip_prefix("de-agg=").and_then(|i| i.parse::<usize>().ok()) {
+                let Some(m) = arr(&b["measures"]).get(i) else { return (Vec::new(), String::new()) };
+                let num = c.is_num(s(m, "column"));
+                let mut v = Vec::new();
+                for (g, gn) in AGG_GROUPS {
+                    for a in AGGS.iter().filter(|a| a.2 == g && (num || a.3)) {
+                        v.push((a.0.to_string(), a.1.to_string(), false, Some(gn.to_string())));
+                    }
+                }
+                return (v, s(m, "agg").into());
+            }
+            if let Some(i) = name.strip_prefix("de-show=").and_then(|i| i.parse::<usize>().ok()) {
+                let Some(m) = arr(&b["measures"]).get(i) else { return (Vec::new(), String::new()) };
+                let v = SHOWS
+                    .iter()
+                    .filter(|x| !x.1.is_empty())
+                    .map(|(k, n)| (k.to_string(), if k.is_empty() { "表し方" } else { n }.to_string()))
+                    .collect();
+                return (plain(v), s(m, "show").into());
+            }
+            (Vec::new(), String::new())
+        }
+    }
+}
+
+/// p の写しから、組んだ形の差（題・見せ方だけの差か）を見る: 問い合わせの組みが変わったか。
+pub fn changed_ask(a: &Value, b: &Value) -> bool {
+    let strip = |v: &Value| {
+        let mut o: Map<String, Value> = v.as_object().cloned().unwrap_or_default();
+        for k in ["title", "fmt", "frame", "emph", "x", "y", "w", "h"] {
+            o.remove(k);
+        }
+        Value::Object(o)
+    };
+    strip(a) != strip(b)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fields() -> Value {
+        json!({"special": [{"column": "@equip", "name": "設備", "hint": "h"}, {"column": "@egroup", "name": "設備グループ", "sets": ["ライン別"], "hint": "g"},
+            {"column": "@workday", "name": "作業日", "hint": "w", "date": true}],
+            "fields": [{"column": "重量", "numeric": true, "kinds": 120, "many": false}, {"column": "材質", "kinds": 3},
+                {"column": "作業開始", "date": true, "kinds": 900}, {"column": "式A", "calc": true, "kinds": 2}]})
+    }
+
+    fn open() -> Compose {
+        let mut c =
+            Compose::open(&json!({"id": "p1", "visual": "kpi", "source": "work", "body": {"measures": [{"agg": "lots"}]}}), &[], false);
+        c.fields = Some(fields());
+        c
+    }
+
+    #[test]
+    fn 開くと既定を足す() {
+        let c = Compose::open(&json!({"id": "a", "visual": "column", "source": "src:wip"}), &[], true);
+        assert_eq!(c.p["body"]["measures"], json!([{"agg": "lots"}]));
+        assert_eq!(c.p["filters"], json!([]));
+        assert_eq!(c.p["title"], json!(""));
+        assert!(c.fresh && c.base["body"].is_null(), "組む前の形はそのまま残す");
+        let w = Compose::open(
+            &json!({"id": "a", "visual": "kpi", "source": "work", "equip": "k1"}),
+            &[json!({"key": "work", "equips": [{"key": "k1", "name": "CR1"}]})],
+            false,
+        );
+        assert_eq!((w.p["equips"].clone(), w.p["equip"].clone()), (json!(["CR1"]), json!("")), "前の版の設備の選びは名前の並びに");
+    }
+
+    #[test]
+    fn 段に入れる外す_上限と行で数字はグラフに() {
+        let mut c = open();
+        c.add_dim("rows", "作業開始").unwrap();
+        assert_eq!(c.p["body"]["rows"], json!([{"column": "作業開始", "part": "date"}]));
+        assert_eq!(c.p["visual"], json!("time"), "日の段を行に入れた数字は時の形");
+        c.add_dim("cols", "重量").unwrap();
+        assert_eq!(c.p["body"]["cols"][0]["part"], json!("bin"), "種類の多い数は区間");
+        c.add_dim("rows", "重量").unwrap();
+        assert_eq!(c.p["body"]["cols"], json!([]), "行に入れたら列から外す");
+        c.add_dim("rows", "材質").unwrap();
+        assert_eq!(c.add_dim("rows", "@equip"), Err("行の段は 3 つまでです".into()));
+        c.add_dim("rows", "材質").unwrap();
+        assert_eq!(c.p["body"]["rows"].as_array().unwrap().len(), 2, "もう一度押すと外す");
+        c.add_dim("cols", "@egroup").unwrap();
+        assert_eq!(c.p["body"]["cols"][0]["part"], json!("ライン別"), "設備グループは最初のまとめ方");
+        c.swap();
+        assert_eq!(c.p["body"]["rows"][0]["column"], json!("@egroup"));
+    }
+
+    #[test]
+    fn 値の札_合計と種類の数_外すとロット数() {
+        let mut c = open();
+        c.add_value("重量").unwrap();
+        c.add_value("材質").unwrap();
+        assert_eq!(
+            c.p["body"]["measures"],
+            json!([{"agg": "lots"}, {"agg": "sum", "column": "重量"}, {"agg": "distinct", "column": "材質"}])
+        );
+        c.add_value("@lots").unwrap();
+        c.remove_value(0);
+        c.remove_value(0);
+        assert_eq!(c.p["body"]["measures"], json!([{"agg": "lots"}]), "0 になったらロット数");
+        assert_eq!(c.set_agg(0, "cpk").as_deref(), Some("Cpk は規格の下限か上限を入れると数えます"));
+        assert_eq!(c.set_agg(0, "pct"), None);
+        assert_eq!(c.p["body"]["measures"][0]["p"], json!(90));
+        c.set_show(0, "cum");
+        assert_eq!(meas_label(&c.p["body"]["measures"][0]), "の90%点（累計）");
+        c.set_show(0, "");
+        assert!(c.p["body"]["measures"][0]["show"].is_null());
+    }
+
+    #[test]
+    fn データを替えると初めに戻す() {
+        let mut c = open();
+        c.add_dim("rows", "材質").unwrap();
+        c.set_period("days", "2026-10-02");
+        assert_eq!(c.p["period"], json!({"column": "@workday", "kind": "days", "n": 7}));
+        assert!(!c.set_source("work"), "同じデータは替えない");
+        c.p["visual"] = json!("column");
+        assert!(c.set_source("src:wip"));
+        assert_eq!((c.p["body"]["rows"].clone(), c.p["visual"].clone(), c.p["period"].clone()), (json!([]), json!("kpi"), Value::Null));
+        assert!(c.fields.is_none(), "読み直す");
+    }
+
+    #[test]
+    fn 期間_日付で決める_数() {
+        let mut c = open();
+        c.set_period("range", "2026-03-01");
+        assert_eq!((s(&c.p["period"], "from"), s(&c.p["period"], "to")), ("2026-01-31", "2026-03-01"));
+        assert_eq!(per_name(&c.p["period"]), "1/31〜3/1");
+        c.set_period("months", "2026-03-01");
+        c.set_period_n("999");
+        assert_eq!(c.p["period"]["n"], json!(120), "上限に収める");
+        assert_eq!(iso_back("2024-03-01", 1), "2024-02-29");
+        assert_eq!(iso_back("2026-01-01", 1), "2025-12-31");
+    }
+
+    #[test]
+    fn 自動の題() {
+        let mut c = open();
+        let srcs = [json!({"key": "work", "name": "実績"})];
+        assert_eq!(auto_title(&c.p, &srcs), "実績のロット数");
+        c.add_dim("rows", "材質").unwrap();
+        c.add_dim("cols", "@equip").unwrap();
+        c.add_value("重量").unwrap();
+        c.set_period("yesterday", "2026-10-02");
+        assert_eq!(auto_title(&c.p, &srcs), "前日の材質ごとの設備別のロット数・重量の合計");
+    }
+
+    #[test]
+    fn カラムの欄_検索と押した形() {
+        let mut c = open();
+        c.add_dim("rows", "材質").unwrap();
+        let Fields::Rows { rows, fx, fx_at, raw_at } = c.fields_vm() else { panic!() };
+        assert_eq!(
+            rows.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(),
+            ["設備", "設備グループ", "作業日", "ロット数", "件数", "式A", "重量", "材質", "作業開始"]
+        );
+        assert_eq!((fx, fx_at, raw_at), (Some((1, 0)), 5, Some(6)));
+        let m = rows.iter().find(|r| r.name == "材質").unwrap();
+        assert_eq!((m.used, m.btns, m.sub.as_str()), (true, [Some(true), Some(false), Some(false)], "3 種類"));
+        assert_eq!(rows[3].btns, [None, None, Some(true)], "ロット数は値だけ");
+        c.q = "重".into();
+        let Fields::Rows { rows, fx, .. } = c.fields_vm() else { panic!() };
+        assert_eq!(
+            (rows.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), fx),
+            (vec!["重量"], None),
+            "計算列が当たらないと見出しも出さない"
+        );
+    }
+
+    #[test]
+    fn 幅と焦点の枠() {
+        assert_eq!(width(1728.), (722., 210.), "今の画面と同じ: カラムの欄 210 ＋ 右の 480 ＋ 32");
+        assert_eq!(width(800.), (600., 170.), "窓に収め、右に 480 を残す");
+        let ((x, _, w, _), z) = focus((704., 494.), (16., 170., 1696., 970.), 720., 1728.);
+        assert_eq!((z, w, x), (1., 704., 16. + ((1728f32 - 744. - 16. - 16. - 704.) / 2.).round()));
+        assert_eq!(focus_tag((704., 494.), 1.), "確定後と同じ大きさ（704×494）。並び・字の置き場も同じ");
+        let (_, z) = focus((704., 494.), (16., 170., 1248., 540.), 720., 1280.);
+        assert!(z < 1.);
+    }
+
+    #[test]
+    fn 見せる値_文と期間() {
+        let mut c = open();
+        let v = c.vm(&[json!({"key": "work", "name": "実績", "place": true})], 1728.);
+        let sent = v.sent.unwrap();
+        assert!(sent.kpi && sent.rows.is_empty());
+        assert_eq!(sent.vals, vec![VChip { name: "ロット数".into(), agg: None, show: "表し方".into(), base: false }]);
+        assert_eq!(v.basis.as_deref(), Some("現場歴"));
+        assert_eq!(v.sort, None, "数字は並べ方を出さない");
+        assert_eq!(v.steps.iter().map(|x| x.name.as_str()).collect::<Vec<_>>(), ["データ", "数え方", "形", "置き方"]);
+        c.p["visual"] = json!("none");
+        c.add_dim("rows", "材質").unwrap();
+        c.add_dim("rows", "@equip").unwrap();
+        c.set_period("days", "2026-10-02");
+        let v = c.vm(&[], 1728.);
+        assert_eq!(v.sent.unwrap().sub, Some(("材質ごとの小計を出す".into(), false)));
+        let pr = v.period.unwrap();
+        assert_eq!((pr.n, pr.col.unwrap().1.len()), (Some((7, "日".into())), 2));
+        assert_eq!(v.tabs.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), ["データと数え方", "デザイン", "書式"]);
+    }
+
+    #[test]
+    fn 選ぶ欄の幅_いちばん長い選びまで() {
+        let mut c = open();
+        let m = |t: &str, z: f32, _: bool| t.chars().count() as f32 * z;
+        let w = sel_widths(&c, &[], &m);
+        assert_eq!(w.keys().map(String::as_str).collect::<Vec<_>>(), {
+            let mut k = SELECTS.to_vec();
+            k.sort();
+            k
+        });
+        let longest = |n: &str| opts(&c, n, &[]).0.iter().map(|o| o.1.chars().count()).max().unwrap_or(0) as f32;
+        assert_eq!(w["de-pkind"], (longest("de-pkind") * SEL_FS + SEL_PAD).ceil(), "期間の種類の最長が切れない");
+        c.set_period("days", "2026-10-02");
+        let w = sel_widths(&c, &[], &m);
+        assert!(w["de-pcol"] >= NO_DATE_COL.chars().count() as f32 * SEL_FS, "日付の列が無い札も切れない");
+    }
+
+    #[test]
+    fn 組みの差() {
+        let a = json!({"id": "p", "title": "a", "body": {"rows": []}});
+        assert!(!changed_ask(&a, &json!({"id": "p", "title": "b", "body": {"rows": []}})), "題だけなら引き直さない");
+        assert!(changed_ask(&a, &json!({"id": "p", "title": "a", "body": {"rows": [1]}})));
+    }
+}

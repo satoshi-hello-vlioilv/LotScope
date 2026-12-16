@@ -103,6 +103,17 @@ pub struct Edit {
     pub lim: Limits,
     /// 空から作った（開いている物が無い。保存は「名前を付けて保存」だけ）
     pub blank: bool,
+    /// 組んでいるパネルの組む所（S.editing。段 G2c-2）
+    pub compose: Option<super::compose::Compose>,
+}
+
+/// 組みのパネルを入れ替える（置き場 x・y・w・h は今のパネルのまま）。
+fn put_panel(l: &mut Value, id: &str, mut np: Value) {
+    let Some(cur) = l["panels"].as_array_mut().and_then(|a| a.iter_mut().find(|p| p["id"].as_str() == Some(id))) else { return };
+    for k in ["x", "y", "w", "h"] {
+        np[k] = cur[k].clone();
+    }
+    *cur = np;
 }
 
 fn panels(l: &Value) -> &[Value] {
@@ -124,8 +135,16 @@ impl Edit {
         Edit { layout: json!({"rows": 8, "panels": []}), saved: Value::Null, lim, blank: true, ..Default::default() }
     }
 
+    /// 保存していない変更があるか。組んでいる間の直し（当てる前）は数えない（今の画面は組む所の直しを当てるまで commit しない）。
     pub fn dirty(&self) -> bool {
-        self.layout != self.saved
+        match &self.compose {
+            Some(c) => {
+                let mut l = self.layout.clone();
+                put_panel(&mut l, &c.id, c.base.clone());
+                l != self.saved
+            }
+            None => self.layout != self.saved,
+        }
     }
 
     pub fn is_scroll(&self) -> bool {
@@ -250,6 +269,49 @@ impl Edit {
             }
             None => false,
         }
+    }
+
+    /// 組んでいる形をグリッドのパネルに入れ替える（replacePanel: 置き場は今のパネルのまま。元に戻すの控えは積まない）。
+    pub fn compose_put(&mut self) {
+        let Some(c) = &self.compose else { return };
+        let np = c.p.clone();
+        put_panel(&mut self.layout, &c.id, np);
+    }
+
+    /// 組む所を開く（openEditor。もう同じパネルを組んでいれば開き直さない）。→ 開いたか。
+    pub fn compose_open(&mut self, id: &str, fresh: bool, sources: &[Value]) -> bool {
+        if self.compose.as_ref().is_some_and(|c| c.id == id) {
+            return false;
+        }
+        let Some(p) = self.panel(id).cloned() else { return false };
+        self.compose = Some(super::compose::Compose::open(&p, sources, fresh));
+        self.sel = id.to_string();
+        true
+    }
+
+    /// 当てる（onApply: 組む前の形を元に戻すの控えに残してから当てる）。→ 知らせ。
+    pub fn compose_apply(&mut self) -> Option<String> {
+        let c = self.compose.take()?;
+        self.panel(&c.id)?;
+        put_panel(&mut self.layout, &c.id, c.base.clone());
+        let np = c.p.clone();
+        self.commit(|l| put_panel(l, &c.id, np));
+        Some("当てました（保存するまでは、この PC の画面だけです）".into())
+    }
+
+    /// やめる（onCancel: 組む前に戻す。足したばかりのパネルは足したのも取り消す）。→ 知らせ。
+    pub fn compose_cancel(&mut self) -> Option<String> {
+        let c = self.compose.take()?;
+        if c.fresh {
+            self.undo();
+            // 取り消したパネルは選ばない（今の画面の S.sel も消えたパネルを指さない）
+            if self.panel(&self.sel).is_none() {
+                self.sel.clear();
+            }
+            return Some("足したパネルを取り消しました".into());
+        }
+        put_panel(&mut self.layout, &c.id, c.base);
+        None
     }
 
     fn new_id(&self) -> String {
@@ -571,6 +633,8 @@ pub enum Tools {
     Edit { armed: bool },
     /// 編集で狭いパネル（360px 未満）: 「⋯」1 つに畳む（絞るも出さない）
     More,
+    /// 組む所で組んでいるパネル（「組んでいます」の押せない札。filt: 狭くなければ絞るも出す）
+    Composing { filt: bool },
 }
 
 /// これより狭いパネルの見出しは、操作を「⋯」1 つに畳む（dashboard.js の NARROW）。
@@ -579,6 +643,7 @@ pub const NARROW: f32 = 360.;
 pub fn tools(e: Option<&Edit>, id: &str, width: f32) -> Tools {
     match e {
         None => Tools::View,
+        Some(e) if e.compose.as_ref().is_some_and(|c| c.id == id) => Tools::Composing { filt: width >= NARROW },
         Some(_) if width < NARROW => Tools::More,
         Some(e) => Tools::Edit { armed: e.confirm == format!("del:{id}") },
     }

@@ -59,6 +59,8 @@ pub mod pal {
     /// 打つ欄の枠と地（--edit-line・--edit-field）
     pub const EDIT_LINE: u32 = 0xecd29a;
     pub const EDIT_FIELD: u32 = 0xfffdf8;
+    /// 打っている欄の琥珀の枠（--edit-focus。外の輪は 22% の透け〈--focus-ring〉）
+    pub const EDIT_FOCUS: u32 = 0xe6a52e;
 }
 
 /// 見出し帯の上の色（app.css の header の決まり。紺の帯の上なので白の濃淡で段を付ける）。

@@ -1,6 +1,9 @@
 {
- "//": "押す操作の筋書き（program/tools/gpui-vm-check.mjs と desktop/ui/examples/vm_dump.rs の --acts が読む）。手順の字は今の画面の data-* の印（「名=値」・値の無い印は「名」）で、Web は [data-名=\"値\"] を、GPUI は同じ名前の押せる物（ls_ui::probe）を押す。筋書きごとに覚え（/api/ui-state）を空にしてから始める。sizes は比べる大きさ（帯が入り切らない窓では今の画面が詰めた形〈選ぶ欄〉になる。今の場面では 1280 でも入り切る）。開いている面の中の印は、帯の印より先に押す（面の「すべての設備に戻す」・「閉じる」）。web は Web の画面で押す手順（今の画面に不具合があり同じ手では意図の着地点へ行けない筋書きだけ。理由は why。GPUI は steps のまま）",
+ "//": "押す操作の筋書き（program/tools/gpui-vm-check.mjs と desktop/ui/examples/vm_dump.rs の --acts が読む）。手順の字は今の画面の data-* の印（「名=値」・値の無い印は「名」）で、Web は [data-名=\"値\"] を、GPUI は同じ名前の押せる物（ls_ui::probe）を押す。筋書きごとに覚え（/api/ui-state）を空にしてから始める。sizes は比べる大きさ（帯が入り切らない窓では今の画面が詰めた形〈選ぶ欄〉になる。今の場面では 1280 でも入り切る）。開いている面の中の印は、帯の印より先に押す（面の「すべての設備に戻す」・「閉じる」）。web は Web の画面で押す手順（今の画面に不具合があり同じ手では意図の着地点へ行けない筋書きだけ。理由は why。GPUI は steps のまま）。differs は意図して Web と違う字の道（at）と理由（why）・大きさ（sizes）。筋書きごとに書くほか、表の頭の differs はどの筋書きにも効く",
  "sizes": ["1728x1152", "1536x864", "1280x720"],
+ "differs": [
+  {"at": ".compose.tag", "why": "組んでいるパネルが左の空きに入らないとき、今の画面は確定後の形のまま縮め（transform）「並び・字の置き場は確定後と同じ」と言う。GPUI には縮める仕組みが無く、小さい大きさで描き直すので字の置き場は同じにならない。言わない事を言わず「並びは確定後と同じ」と言う（program/docs/GPUI_PLAN.md の段 G2c-2）"}
+ ],
  "acts": [
   {"name": "期間 今日", "steps": ["ds-period=today"]},
   {"name": "期間 前日→直近 7 日", "steps": ["ds-period=yesterday", "ds-period=days"]},
@@ -119,6 +122,28 @@
   {"name": "縦に並べる型の板で下へ送る", "steps": ["db-scrolldown"]},
   {"name": "縦に並べる型の板で下へ送っていちばん上へ", "steps": ["db-scrolldown", "db-scrolltop"], "differs": [{"at": ".flow.bar", "why": "今の画面は、見える箱の下の端より下に上の端があるパネルだけを「下にあと n 枚」と数え、下で切れたパネルしか残っていないと、最後まで送っていないのに「↓ 下にあと 0 枚」と出る（状態が見えない）。GPUI は下で切れているパネルも数える（program/docs/GPUI_PLAN.md の段 G2c-1）"}]},
   {"name": "縦に並べる型の板で編集に入る", "steps": ["db-editmode"]},
-  {"name": "縦に並べる型の板を消す", "steps": ["db-pick", "db-remove", "db-remove"]}
+  {"name": "縦に並べる型の板を消す", "steps": ["db-pick", "db-remove", "db-remove"]},
+  {"name": "組む所を開く（数字のパネル）", "steps": ["db-editmode", "db-edit=wipTotal"]},
+  {"name": "組む所を開く（表のパネル）", "steps": ["db-editmode", "db-edit=wipClass"]},
+  {"name": "組む所で列を足す", "steps": ["db-editmode", "db-edit=wipClass", "de-add=cols|製造材質"], "differs": [{"at": ".panels[3].body", "why": "列の段で分けた横棒を、今の画面は列ごとの内訳を積み上げて描く。GPUI は形を移す段 G2c-3 まで行の計を描き、棒の下に「列ごとの内訳は後の段（G2c-3）で描きます。いまは行の計」と言う（program/docs/GPUI_PLAN.md の段 G2c-2）"}, {"at": ".panels[3].foot", "why": "同上（後の段だと言う下の知らせ）"}, {"at": ".panels[3].drs", "why": "同上（数の印は行の計の棒にだけ付く。列ごとの内訳の印は G2c-3）"}]},
+  {"name": "組む所で列を足して入れ替える", "steps": ["db-editmode", "db-edit=wipClass", "de-add=cols|製造材質", "de-swap"], "differs": [{"at": ".panels[3].body", "why": "列の段で分けた横棒を、今の画面は列ごとの内訳を積み上げて描く。GPUI は形を移す段 G2c-3 まで行の計を描き、棒の下に「列ごとの内訳は後の段（G2c-3）で描きます。いまは行の計」と言う（program/docs/GPUI_PLAN.md の段 G2c-2）"}, {"at": ".panels[3].foot", "why": "同上（後の段だと言う下の知らせ）"}, {"at": ".panels[3].drs", "why": "同上（数の印は行の計の棒にだけ付く。列ごとの内訳の印は G2c-3）"}]},
+  {"name": "組む所で行を 2 つにして前の行を外す", "steps": ["db-editmode", "db-edit=wipClass", "de-add=rows|用途名", "de-x=rows:0"]},
+  {"name": "組む所で文字の列を値に足す（種類の数）", "steps": ["db-editmode", "db-edit=wipClass", "de-add=vals|製造材質"]},
+  {"name": "組む所で値を外す（ロット数に戻る）", "steps": ["db-editmode", "db-edit=wipClass", "de-mx=0"]},
+  {"name": "組む所で値の表し方を替える", "steps": ["db-editmode", "db-edit=wipClass", "pick:de-show=0|pct_total"]},
+  {"name": "組む所で期間を直近 n 日にして数を打つ", "steps": ["db-editmode", "db-edit=wipClass", "pick:de-pkind|days", "type:de-pn=14"]},
+  {"name": "組む所で期間を日付で決める", "steps": ["db-editmode", "db-edit=wipClass", "pick:de-pkind|range"], "differs": [{"at": ".compose.placeholder", "why": "「日付で決める」の既定（直近 30 日）を、今の画面は PC の時計の今日から決め、GPUI はダッシュボードの今日（スライサーと同じ）から決める。試しの場面だけ今日を 10/3 に留めているので違う（利用者の PC では同じ日）"}, {"at": ".compose.period.range", "why": "同上（日付で決めるの既定の から〜まで）"}]},
+  {"name": "組む所で並べ方と上位を替える", "steps": ["db-editmode", "db-edit=wipClass", "pick:de-sort|asc", "type:de-top=3"]},
+  {"name": "組む所で連動を外す", "steps": ["db-editmode", "db-edit=wipClass", "de-slice"]},
+  {"name": "組む所でカラムを探す", "steps": ["db-editmode", "db-edit=wipClass", "type:de-search=製造"]},
+  {"name": "組む所で題を打つ", "steps": ["db-editmode", "db-edit=wipClass", "type:de-title=わたしの表"]},
+  {"name": "組む所でデータを替える", "steps": ["db-editmode", "db-edit=wipClass", "pick:de-src|work"]},
+  {"name": "組む所で列を足して当てる", "steps": ["db-editmode", "db-edit=wipClass", "de-add=cols|製造材質", "de-apply"], "differs": [{"at": ".panels[3].body", "why": "列の段で分けた横棒を、今の画面は列ごとの内訳を積み上げて描く。GPUI は形を移す段 G2c-3 まで行の計を描き、棒の下に「列ごとの内訳は後の段（G2c-3）で描きます。いまは行の計」と言う（program/docs/GPUI_PLAN.md の段 G2c-2）"}, {"at": ".panels[3].foot", "why": "同上（後の段だと言う下の知らせ）"}, {"at": ".panels[3].drs", "why": "同上（数の印は行の計の棒にだけ付く。列ごとの内訳の印は G2c-3）"}]},
+  {"name": "組む所で列を足してやめる", "steps": ["db-editmode", "db-edit=wipClass", "de-add=cols|製造材質", "de-cancel"]},
+  {"name": "組む所を開く（日付で並べるパネル）", "steps": ["db-editmode", "db-edit=workDays"]},
+  {"name": "組む所で日付のまとめ方を替える", "steps": ["db-editmode", "db-edit=workDays", "pick:de-part=rows:0|ym"]},
+  {"name": "組む所で作業日の数え方を太陽暦に", "steps": ["db-editmode", "db-edit=workDays", "pick:de-basis|cal"]},
+  {"name": "パネルを消して足すと組む所が開く", "steps": ["db-editmode", "db-del=wipTotal", "db-del=wipTotal", "db-add"]},
+  {"name": "パネルを消して足して組む所をやめる（足したのを取り消す）", "steps": ["db-editmode", "db-del=wipTotal", "db-del=wipTotal", "db-add", "de-cancel"]}
  ]
 }

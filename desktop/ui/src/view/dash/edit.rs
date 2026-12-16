@@ -18,9 +18,6 @@ use serde_json::{json, Value};
 
 type Cx<'a> = Context<'a, Dashboard>;
 
-/// 組む所（パネルの中身を組む面）はまだ移していない（段 G2c-2）。
-const COMPOSER_LATER: &str = "パネルの中身を組む所は、次の段（G2c-2）で移します";
-
 /// 道具の段の押せる物（編集のとき）。
 #[derive(Clone, Debug, PartialEq)]
 pub enum EdAct {
@@ -82,7 +79,7 @@ impl Dashboard {
     }
 
     /// 組みを替えた後（今の画面の commit の後半: 描き直し・組みが変わったパネルだけ引き直す・知らせ）。
-    fn edit_after(&mut self, msg: Option<&str>, cx: &mut Cx) {
+    pub(super) fn edit_after(&mut self, msg: Option<&str>, cx: &mut Cx) {
         self.refresh(false, cx);
         if let Some(m) = msg.filter(|m| !m.is_empty()) {
             self.say(m, cx);
@@ -101,8 +98,9 @@ impl Dashboard {
             .and_then(|k| k.as_str().map(str::to_string))
             .unwrap_or_else(|| "work".into());
         let Some(e) = self.input.edit.as_mut() else { return };
+        // 足したら、そのパネルの組む所を開く（今の画面の addPanel の openEditor(p.id, true)。やめると足したのを取り消す）
         match e.add(at, &src) {
-            Ok(_) => self.edit_after(Some(COMPOSER_LATER), cx),
+            Ok(id) => self.de_open(&id, true, cx),
             Err(m) => self.say(&m, cx),
         }
     }
@@ -138,13 +136,9 @@ impl Dashboard {
         }
     }
 
-    /// 「組む」（見ているときは編集に入る）。組む所は段 G2c-2。
+    /// 「組む」（見ているときは編集に入る）: そのパネルの組む所を開く（今の画面の openEditor(id)）。
     pub(super) fn edit_panel(&mut self, id: &str, cx: &mut Cx) {
-        self.edit_on(cx);
-        if let Some(e) = self.input.edit.as_mut() {
-            e.sel = id.to_string();
-        }
-        self.say(COMPOSER_LATER, cx);
+        self.de_open(id, false, cx);
     }
 
     /// 道具の段の押せる物。
@@ -413,6 +407,10 @@ impl Dashboard {
     pub(super) fn edit_key(&mut self, ev: &KeyDownEvent, cx: &mut Cx) -> bool {
         let k = &ev.keystroke;
         let Some(e) = self.input.edit.as_mut() else { return false };
+        // 組んでいる間は、グリッドのキー（動かす・大きさ・組む・消す・元に戻す）を使わない（今の画面は幕がグリッドを覆う）
+        if e.compose.is_some() {
+            return false;
+        }
         if (k.modifiers.control || k.modifiers.platform) && k.key == "z" {
             self.edit_undo(cx);
             return true;

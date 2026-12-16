@@ -289,7 +289,7 @@ pub fn render(p: &Panel, radius: f32, window: &Window, ed: Option<&EditVm>, mut 
             let edit = hook(pbtn("組む", true, false), Hit::Edit, &eid);
             head = head.child(filt, Some(fid)).child(edit, Some(eid));
         }
-        Tools::Edit { armed } => {
+        Tools::Edit { .. } | Tools::Composing { filt: true } => {
             let on = !p.quick.is_empty();
             let f = if on {
                 div()
@@ -314,14 +314,21 @@ pub fn render(p: &Panel, radius: f32, window: &Window, ed: Option<&EditVm>, mut 
                 ic_btn(Icon::Filter, "", false, false)
             };
             head = head.child(hook(f, Hit::Filter, &fid), Some(fid));
-            for (name, kind, hit, danger) in
-                [("db-edit", Icon::Pen, Hit::Edit, false), ("db-dup", Icon::Copy, Hit::Dup, false), ("db-del", Icon::Bin, Hit::Del, true)]
-            {
-                let id = tool(name);
-                let b = ic_btn(kind, if danger && armed { "消す？" } else { "" }, danger, danger && armed);
-                head = head.child(hook(b, hit, &id), Some(id));
+            if let Tools::Edit { armed } = p.tools {
+                for (name, kind, hit, danger) in [
+                    ("db-edit", Icon::Pen, Hit::Edit, false),
+                    ("db-dup", Icon::Copy, Hit::Dup, false),
+                    ("db-del", Icon::Bin, Hit::Del, true),
+                ] {
+                    let id = tool(name);
+                    let b = ic_btn(kind, if danger && armed { "消す？" } else { "" }, danger, danger && armed);
+                    head = head.child(hook(b, hit, &id), Some(id));
+                }
+            } else {
+                head = head.child(composing(), None);
             }
         }
+        Tools::Composing { filt: false } => head = head.child(composing(), None),
         Tools::More => {
             let id = tool("db-more");
             let b = div()
@@ -358,11 +365,28 @@ pub fn render(p: &Panel, radius: f32, window: &Window, ed: Option<&EditVm>, mut 
         .rounded(u(radius))
         .shadow(shadow_sm())
         .overflow_hidden();
-    // 編集のとき（.db-screen.is-edit .db-p）: 枠 1.5 の淡い灰・選んだパネルは藍・引いている間は薄く
+    // 編集のとき（.db-screen.is-edit .db-p）: 枠 1.5 の淡い灰・選んだパネルは藍・引いている間は薄く。
+    // 組んでいるパネル（.is-editing.is-focus）は琥珀の枠と、浮かせる大きな影（0 12px 36px --pop-shadow）
+    let editing = matches!(p.tools, Tools::Composing { .. });
+    if editing {
+        card = card.shadow(vec![gpui::BoxShadow {
+            color: alpha(0x0c2230, 0.22),
+            offset: gpui::point(gpui::px(0.), u(12.)),
+            blur_radius: u(36.),
+            spread_radius: gpui::px(0.),
+            inset: false,
+        }]);
+    }
     card = match ed {
         Some(_) => card
             .border(u(1.5))
-            .border_color(hex(if sel { pal::H_INPUT } else { EDIT_LINE }))
+            .border_color(hex(if editing {
+                pal::ACCENT
+            } else if sel {
+                pal::H_INPUT
+            } else {
+                EDIT_LINE
+            }))
             .group(format!("db-p-{}", p.id))
             .when(dragged, |d| d.opacity(0.55)),
         None => card.border_1().border_color(hex(pal::LINE_SOFT)),
@@ -636,4 +660,23 @@ fn trend(t: &Trend, w: f32, h: f32, nums: &mut Nums) -> Div {
         }
     }
     g.child(rect(l.pl, base, w - l.pr - l.pl, 1., hex(dc::BASE_LINE)), None).done()
+}
+
+/// 組んでいるパネルの「組んでいます」（.db-pbtn.is-on[data-db-editing]: 藍の地・白い字・押せない）。
+fn composing() -> gpui::Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .h(u(24.))
+        .px(u(9.))
+        .rounded(u(6.))
+        .border_1()
+        .border_color(hex(pal::H_INPUT))
+        .bg(hex(pal::H_INPUT))
+        .text_size(u(12.))
+        .font_weight(FontWeight::BOLD)
+        .text_color(hex(pal::ON_FILL))
+        .whitespace_nowrap()
+        .child("組んでいます")
 }

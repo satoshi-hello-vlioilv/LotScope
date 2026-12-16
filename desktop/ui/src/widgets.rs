@@ -425,7 +425,28 @@ pub fn plain_field(state: &Entity<InputState>, h: f32, size: f32, focused: bool)
 }
 
 pub fn text_field(state: &Entity<InputState>, h: f32, size: f32, focused: bool) -> Div {
-    let d = div()
+    focus_ring(field_box(state, h, size, false), focused)
+}
+
+/// 組む所の打つ欄（今の画面の .in:focus と同じ琥珀の焦点: 枠 --edit-focus・外へ 3px の --focus-ring）。
+/// clean は、字があるときに消す × を出すか（今の画面の type=search の欄）。
+pub fn edit_field(state: &Entity<InputState>, h: f32, size: f32, focused: bool, clean: bool) -> Div {
+    let d = field_box(state, h, size, clean);
+    if !focused {
+        return d;
+    }
+    d.border_color(hex(pal::EDIT_FOCUS)).shadow(vec![BoxShadow {
+        color: alpha(pal::EDIT_FOCUS, 0.22),
+        offset: point(px(0.), px(0.)),
+        blur_radius: px(0.),
+        spread_radius: u(3.),
+        inset: false,
+    }])
+}
+
+/// 打つ欄の箱（琥珀の淡い地と枠・字の大きさ。中に Input）。
+fn field_box(state: &Entity<InputState>, h: f32, size: f32, clean: bool) -> Div {
+    div()
         .flex()
         .items_center()
         .h(u(h))
@@ -437,8 +458,7 @@ pub fn text_field(state: &Entity<InputState>, h: f32, size: f32, focused: bool) 
         .text_size(u(size))
         .text_color(hex(pal::INK))
         // Input は自分の左右の余白（10px）と字の大きさ（text_sm）を持つので、外の枠の余白と字の大きさだけにする（今の画面の input の padding と font-size）
-        .child(Input::new(state).appearance(false).w_full().px_0().text_size(u(size)));
-    focus_ring(d, focused)
+        .child(Input::new(state).appearance(false).cleanable(clean).w_full().px_0().text_size(u(size)))
 }
 
 /// 打っている欄の印（今の画面の Chromium の既定の focus の輪: 濃い 2px の輪）。枠の 1px と外へ 1px 広げた影で 2px にする
