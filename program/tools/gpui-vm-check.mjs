@@ -115,6 +115,9 @@ const settled = (page) => page.waitForFunction(() => (!!document.querySelector("
   && !document.querySelector("#dbEditor [data-de-fwait]")
   // 割る数・基準の数の面（段 G2c-2b-2）: 基準の数を数えている間は待つ
   && !/数を数えています/.test(document.querySelector("#dePerPop .cp-note")?.textContent || "")
+  // 名前を付けて保存の面: 書いている間（「保存しています…」）は待つ。編集のモードは道具の 2 段目があるだけで済んだと見るので、書き終える前に
+  // 次の操作（編集をやめる）を押すと、今の画面はまだ保存前と見て「変えた所を捨てますか」を出す（遅い runner で落ちた。版 3.167.0 の CI）
+  && !/保存しています/.test(document.querySelector(".db-pop .db-poperr")?.textContent || "")
   // 浮かぶ「値で絞る」の面（段 G2c-2b）: 値を数えている間（.vf-wait）は待つ
   && !document.querySelector(".vf-pop .vf-wait")
   // 明細の窓（段 G2b）: 元の行を読んでいる間（.dd-msg・.dd-wait の「読んでいます」）は待つ
