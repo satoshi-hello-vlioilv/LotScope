@@ -13,6 +13,7 @@ pub mod fmt;
 pub mod grid;
 pub mod menu;
 pub mod panel;
+pub mod pcalc;
 pub mod pop;
 pub mod screen;
 pub mod slice;

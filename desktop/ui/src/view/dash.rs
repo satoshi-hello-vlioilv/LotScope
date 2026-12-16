@@ -13,6 +13,7 @@ mod drill;
 mod edit;
 mod filter;
 mod flow;
+mod pcalc;
 mod vfpop;
 use crate::api::{api, q, Res};
 use crate::model::dash::equip_groups;
@@ -87,6 +88,13 @@ pub struct Dashboard {
     edge_task: Option<Task<()>>,
     /// 組む所（dash/compose.rs）: 打つ欄を次に描くときに組みの字にそろえる（開いた所には窓が無い）
     de_resync: bool,
+    /// 割る数・基準の数の面（Esc で閉じる）と、値の計算の欄の読めない式を知らせるまでの待ち（打っている途中は責めない）
+    pc_focus: FocusHandle,
+    pc_wait: Option<Task<()>>,
+    /// 割る数・基準の数の面の並びの送り（作った数を作ったら、その行まで送る）
+    pc_scroll: gpui::ScrollHandle,
+    /// Esc で閉じた面を開いた札（割る数の札は Some(値の番号)・足す札は None）。次に何かを押すまで焦点の輪を描く（今の画面の焦点の戻り）
+    pc_back: Option<Option<usize>>,
     /// 組む所の選ぶ欄の幅（見せる値の sel_w を描くたびに写す）
     de_sel_w: std::collections::BTreeMap<String, f32>,
 }
@@ -241,6 +249,10 @@ impl Dashboard {
             drag_pt: (0., 0.),
             edge_task: None,
             de_resync: false,
+            pc_focus: cx.focus_handle(),
+            pc_wait: None,
+            pc_scroll: gpui::ScrollHandle::new(),
+            pc_back: None,
             de_sel_w: Default::default(),
         }
     }
@@ -263,13 +275,36 @@ impl Dashboard {
                 Field::De(0) => InputState::new(window, cx).validate(|t, _| t.chars().count() <= 60),
                 Field::De(1) => InputState::new(window, cx).placeholder("カラムを検索"),
                 Field::De(2) | Field::De(3) => InputState::new(window, cx).validate(|t, _| t.chars().all(|c| c.is_ascii_digit())),
-                Field::De(_) => InputState::new(window, cx).placeholder("年/月/日"),
+                Field::De(4 | 5) => InputState::new(window, cx).placeholder("年/月/日"),
+                // 値の計算（.pc-in: 60 字まで）・単位（.pc-uin: 12 字まで。空の案内は段がいまの単位を描く）・p%点の p（1〜99 の数字）・
+                // Cpk の規格（数の字: 符号・小数点・指数）・作った数の名前（16 字）・式（60 字）・単位（6 字）
+                Field::De(i) if i < compose::DE_UNIT => {
+                    InputState::new(window, cx).placeholder("例: ÷1000").validate(|t, _| t.chars().count() <= 60)
+                }
+                Field::De(i) if i < compose::DE_P => InputState::new(window, cx).validate(|t, _| t.chars().count() <= 12),
+                Field::De(i) if i < compose::DE_LSL => {
+                    InputState::new(window, cx).validate(|t, _| t.len() <= 2 && t.chars().all(|c| c.is_ascii_digit()))
+                }
+                Field::De(i) if i < compose::DE_OWN => InputState::new(window, cx)
+                    .validate(|t, _| t.len() <= 24 && t.chars().all(|c| c.is_ascii_digit() || ".-+eE".contains(c))),
+                Field::De(36) => InputState::new(window, cx).placeholder("例: 換算稼働日").validate(|t, _| t.chars().count() <= 16),
+                Field::De(37) => {
+                    InputState::new(window, cx).placeholder("例: [稼働直]÷[1日の直数]").validate(|t, _| t.chars().count() <= 60)
+                }
+                Field::De(_) => InputState::new(window, cx).placeholder("例: 日・%").validate(|t, _| t.chars().count() <= 6),
             });
             subs.push(cx.subscribe_in(&st, window, move |me, _, ev: &InputEvent, window, cx| match ev {
                 InputEvent::Change => me.on_field(f, false, window, cx),
                 InputEvent::PressEnter { .. } => me.on_field(f, true, window, cx),
+                // 出た: 値の計算の単位・p・規格は出たときに当てる（今の画面の change）
+                InputEvent::Blur => {
+                    if let Field::De(i) = f {
+                        me.pc_blur(i, window, cx);
+                    }
+                    cx.notify()
+                }
                 // 入った・出たで欄の印を描き直す
-                InputEvent::Focus | InputEvent::Blur => cx.notify(),
+                InputEvent::Focus => cx.notify(),
             }));
             st
         };
@@ -280,8 +315,7 @@ impl Dashboard {
         let cv = [make(Field::Cv(0), window, cx), make(Field::Cv(1), window, cx)];
         let pn = make(Field::Pn, window, cx);
         let fq = make(Field::Fq, window, cx);
-        let [title, search2, pn2, top, dfrom, dto] = [0, 1, 2, 3, 4, 5].map(|i| make(Field::De(i), window, cx));
-        let de = compose::DeFields { title, search: search2, pn: pn2, top, from: dfrom, to: dto };
+        let de = compose::DeFields::from_vec((0..compose::DE_N).map(|i| make(Field::De(i), window, cx)).collect());
         Fields { from, to, name, search, cv, pn, fq, de, focused: None, _subs: subs }
     }
 
@@ -291,6 +325,7 @@ impl Dashboard {
         match f {
             Field::Search | Field::Cv(_) | Field::Pn => self.df_field(f, window, cx),
             Field::Fq => self.dd_fq(cx),
+            Field::De(i) if i >= compose::DE_EXPR => self.pc_field(i, enter, window, cx),
             Field::De(i) => self.de_field(i, cx),
             Field::Name => {
                 self.input.save.name = self.fields.name.read(cx).value().to_string();
@@ -1098,6 +1133,12 @@ impl Dashboard {
                     return;
                 }
                 let again = matches!(&r, Ok(d) if copying(d));
+                // 組んでいるパネルの答えは、値の計算の段が計算の無い総計を覚える（今の画面は組む所を描くたびに remember）
+                if let (Ok(d), Some(c)) = (&r, me.input.edit.as_ref().and_then(|e| e.compose.as_ref())) {
+                    if c.id == id {
+                        crate::model::pcalc::remember(&mut me.input.raws, d);
+                    }
+                }
                 me.input.answers.insert(id.clone(), r);
                 cx.notify();
                 if again {

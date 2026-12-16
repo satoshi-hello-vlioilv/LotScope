@@ -281,6 +281,28 @@ impl Edit {
         put_panel(&mut self.layout, &c.id, np);
     }
 
+    /// 作った基準の数を置く・直す（今の画面の host.setBases: ダッシュボードで共通。名前を変えたら、ほかのパネルの値も付いていく）。
+    /// 組んでいるパネル以外のパネルの写し（body.bases）も、新しい並びにそろえる。→ 知らせ。
+    pub fn set_bases(&mut self, list: Value, ren: Option<(String, String)>) -> String {
+        let before = super::compose::own_list(&self.layout).as_array().map_or(0, Vec::len);
+        let added = list.as_array().map_or(0, Vec::len) > before;
+        self.layout["bases"] = list.clone();
+        let me = self.compose.as_ref().map(|c| c.id.clone()).unwrap_or_default();
+        for q in self.layout["panels"].as_array_mut().into_iter().flatten() {
+            if q["id"].as_str() == Some(me.as_str()) {
+                continue;
+            }
+            if let Some((a, b)) = &ren {
+                super::pcalc::rename_base(q, a, b);
+            }
+            super::compose::sync_bases(q, &list);
+        }
+        format!(
+            "作った数を{}（このダッシュボードで共通。保存するまでは、この PC の画面だけです）",
+            if added { "置きました" } else { "直しました" }
+        )
+    }
+
     /// 組む所を開く（openEditor。もう同じパネルを組んでいれば開き直さない）。→ 開いたか。
     pub fn compose_open(&mut self, id: &str, fresh: bool, sources: &[Value]) -> bool {
         if self.compose.as_ref().is_some_and(|c| c.id == id) {
@@ -579,7 +601,13 @@ pub fn bar(e: &Edit, it: Option<&Value>, list: &Value, slicer_off: bool, slice_w
     let lim = e.lim;
     Bar {
         armed: e.confirm == "leave",
-        leave: if e.dirty() { "やめる" } else { "編集を終える" }.into(),
+        // 組む所が開いている間は、組む所の「やめる」（組むのをやめる）と見分けるため「編集をやめる」と言う（今の画面は同じ「やめる」が縦に並ぶ）
+        leave: match (e.dirty(), e.compose.is_some()) {
+            (false, _) => "編集を終える",
+            (true, false) => "やめる",
+            (true, true) => "編集をやめる",
+        }
+        .into(),
         scroll: e.is_scroll(),
         rows: (lim.rows_min..=lim.rows_max).map(|n| (n, n < e.min_rows())).collect(),
         rows_now: if e.is_scroll() { 0 } else { e.rows() },
