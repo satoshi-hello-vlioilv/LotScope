@@ -87,6 +87,7 @@ fn read_both(tag: &str, cols: &[&str], lead: bool) -> Vec<Read> {
                 lots: lead,
                 keys: vec![],
                 around: 0,
+                rowids: false,
             };
             operation::read_ops(&part(&dir, e), &a).unwrap_or_else(|x| panic!("{}: {}", e.0, x.text()))
         })

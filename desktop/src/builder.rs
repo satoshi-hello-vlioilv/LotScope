@@ -186,7 +186,12 @@ pub fn fields(cx: &Ctx, post: bool, query: &str, body: &[u8]) -> Option<Answer> 
     let plain = calc.is_none();
     let (table, fields, bad) = pivot::fields_many(use_, &|p: &Part| calc.as_ref().and_then(|c| c.for_part(&p.name)), plain, cx.conv, 300);
     failed.extend(bad);
-    let fields = pivot::keep_stamps(fields, stamps);
+    let mut fields = pivot::keep_stamps(fields, stamps);
+    // 流れの列（版 3.171.0。flow.rs）: 作業実績だけ。同じ名前の元の列・計算列があれば足さない（そちらを使う）
+    if parts[0].work.is_some() {
+        let have: Vec<String> = fields.iter().filter_map(|f| f["column"].as_str().map(String::from)).collect();
+        fields.extend(crate::flow::fields(parts.len()).into_iter().filter(|f| !have.iter().any(|h| f["column"] == h.as_str())));
+    }
     let mut special = vec![];
     if parts.iter().all(|x| x.equip.is_some()) {
         let col = match &parts[0].equip {

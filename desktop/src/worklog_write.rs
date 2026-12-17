@@ -17,7 +17,7 @@
 //! 並びや表の値（Python の str() の repr）・版の番号に 10 進でない数の字・i64 に入らない id・置き場の行を窓が同じに読めない・
 //! 古さの警告の時間が数で読めない・百分率符号の道。
 
-use crate::lists::{same_fid, Found};
+use crate::lists::{match_files, same_fid, stem_ext, Found, Matched};
 use crate::master_rows::{base_rev, normalize_all, py_int, stamped, Spec};
 use crate::master_store::{next_id, MasterError, Store};
 use crate::pyfmt;
@@ -118,43 +118,24 @@ fn order_numbers(rows: &[Value], keys: &[String]) -> D<Vec<(usize, String)>> {
 }
 
 // ------------------------------------------------------------------ 結ぶ（work_log.match）
-struct Matched {
-    linked: Vec<(usize, usize)>,
-    renamed: Vec<(usize, usize)>,
-    new: Vec<usize>,
-    missing: Vec<usize>,
+/// match: order の順の行をフォルダのファイルに結ぶ（lists::match_files。名前・ファイルID・拡張子だけ違う〈形式を替えた〉の順）
+fn match_rows(rows: &[Value], order: &[usize], found: &[Found]) -> D<Matched> {
+    let mut files = vec![(String::new(), String::new()); rows.len()];
+    for &i in order {
+        files[i] = (s_or(rows[i].get("ファイル名"))?, s_or(rows[i].get("ファイルID"))?);
+    }
+    Ok(match_files(&files, order, found))
 }
 
-/// match: order の順の行をフォルダのファイルに結ぶ（1. 同じ名前〈大文字・小文字は区別しない〉 2. 同じファイルID 3. 残りは missing・new）
-fn match_rows(rows: &[Value], order: &[usize], found: &[Found]) -> D<Matched> {
-    let low = |f: &Found| f.file.to_lowercase();
-    let mut taken: Vec<String> = vec![];
-    let (mut linked, mut renamed, mut missing) = (vec![], vec![], vec![]);
-    for &i in order {
-        let name = s_or(rows[i].get("ファイル名"))?.to_lowercase();
-        // files = {f["file"].lower(): f}（同じ字は後ろのファイル）
-        if let Some(fi) = found.iter().rposition(|f| low(f) == name) {
-            if !taken.contains(&low(&found[fi])) {
-                taken.push(low(&found[fi]));
-                linked.push((i, fi));
-            }
-        }
-    }
-    for &i in order {
-        if linked.iter().any(|(r, _)| *r == i) {
-            continue;
-        }
-        let fid = s_or(rows[i].get("ファイルID"))?;
-        match found.iter().position(|x| !fid.is_empty() && same_fid(&x.fid, &fid) && !taken.contains(&low(x))) {
-            Some(fi) => {
-                taken.push(low(&found[fi]));
-                renamed.push((i, fi));
-            }
-            None => missing.push(i),
-        }
-    }
-    let new = (0..found.len()).filter(|&fi| !taken.contains(&low(&found[fi]))).collect();
-    Ok(Matched { linked, renamed, new, missing })
+/// 隔てた行（held: その行のファイル名〈小文字〉）と幹が同じファイルは、形式を替えたと結ばない（版 3.171.0。一覧・読み〈lists::resolve〉は
+/// 全部の行で当てるので、隔てた行と同じ幹のふつうの行は幹が 1 つに決まらず結ばない。それと同じにする。作った後の採点の割れ）。
+/// 結ばなかった行は見つからない行へ。隔てた行の幹を返す（同じ幹の新しいファイルも足さない）
+fn keep_apart(m: &mut Matched, held: &[String], found: &[Found]) -> Vec<String> {
+    let stems: Vec<String> = held.iter().filter(|h| !h.is_empty()).map(|h| stem_ext(h).0).collect();
+    let (keep, shared): (Vec<_>, Vec<_>) = m.reformed.iter().partition(|&&(_, fi)| !stems.contains(&stem_ext(&found[fi].file).0));
+    m.reformed = keep;
+    m.missing.extend(shared.into_iter().map(|(i, _)| i));
+    stems
 }
 
 /// ファイルの答え（前の版と同じ形。小数の書き方は JSON に任せる。整数の大きさは u64）
@@ -168,7 +149,7 @@ fn view(rows: &[Value], found: &[Found], err: &str) -> D<(Vec<Value>, Vec<Value>
     let m = if err.is_empty() {
         match_rows(rows, &order, found)?
     } else {
-        Matched { linked: vec![], renamed: vec![], new: vec![], missing: order.clone() }
+        Matched { linked: vec![], renamed: vec![], reformed: vec![], new: vec![], missing: order.clone() }
     };
     let mut items = vec![];
     for &i in &order {
@@ -178,7 +159,8 @@ fn view(rows: &[Value], found: &[Found], err: &str) -> D<(Vec<Value>, Vec<Value>
             .iter()
             .find(|(x, _)| *x == i)
             .map(|(_, f)| ("ok", *f))
-            .or_else(|| m.renamed.iter().find(|(x, _)| *x == i).map(|(_, f)| ("renamed", *f)));
+            .or_else(|| m.renamed.iter().find(|(x, _)| *x == i).map(|(_, f)| ("renamed", *f)))
+            .or_else(|| m.reformed.iter().find(|(x, _)| *x == i).map(|(_, f)| ("reformed", *f)));
         let (state, f) = match hit {
             Some((s, f)) => (s, Some(&found[f])),
             None => (if err.is_empty() { "missing" } else { "unknown" }, None),
@@ -344,16 +326,24 @@ pub fn handle(store: &Store, route: Route, query: &str, body: &[u8], cx: &Ctx) -
                 let fids: Vec<String> = bad.iter().filter_map(|o| o.get("ファイルID").filter(|v| truthy(v)).map(py_str)).collect();
                 let good: Vec<usize> = (0..have.len()).filter(|i| !crate::row_check::is_isolated(&iso, *i)).collect();
                 let mut m = match_rows(have, &good, &found).map_err(|_| MasterError::Error("行の形が変わりました".into()))?;
-                m.new.retain(|&fi| !held.contains(&found[fi].file.to_lowercase()) && !fids.iter().any(|x| same_fid(&found[fi].fid, x)));
+                let held_stems = keep_apart(&mut m, &held, &found);
+                m.new.retain(|&fi| {
+                    !held.contains(&found[fi].file.to_lowercase())
+                        && !held_stems.contains(&stem_ext(&found[fi].file).0)
+                        && !fids.iter().any(|x| same_fid(&found[fi].fid, x))
+                });
                 let key = || (cx.new_key)().ok_or_else(|| MasterError::Error("新しいキーを作れません（乱数を取れない）".into()));
                 let missing: Vec<Value> = m.missing.iter().map(|&i| have[i].get("設備名").cloned().unwrap_or(Value::Null)).collect();
-                let mut renamed = vec![];
-                for &(i, fi) in m.linked.iter().chain(&m.renamed) {
+                let (mut renamed, mut reformed) = (vec![], vec![]);
+                for &(i, fi) in m.linked.iter().chain(&m.renamed).chain(&m.reformed) {
                     let f = &found[fi];
                     let r = have[i].as_object_mut().ok_or_else(|| MasterError::Error("行の形が違います".into()))?;
                     let mut changed = false;
                     if r.get("ファイル名") != Some(&json!(f.file)) {
-                        renamed.push(json!({"id": r.get("id").cloned().unwrap_or(Value::Null), "from": r.get("ファイル名").cloned().unwrap_or(Value::Null), "to": f.file}));
+                        // 形式を替えて結んだ行（版 3.171.0）は別に知らせる（キー・設備名・表・備考・並びはそのまま。ファイル名とファイルID だけ書き直す）
+                        let to = if m.reformed.contains(&(i, fi)) { &mut reformed } else { &mut renamed };
+                        to.push(json!({"id": r.get("id").cloned().unwrap_or(Value::Null), "name": r.get("設備名").cloned().unwrap_or(Value::Null),
+                                       "from": r.get("ファイル名").cloned().unwrap_or(Value::Null), "to": f.file}));
                         r.insert("ファイル名".into(), json!(f.file));
                         changed = true;
                     }
@@ -392,13 +382,14 @@ pub fn handle(store: &Store, route: Route, query: &str, body: &[u8], cx: &Ctx) -
                 // 書いた後の一覧（_master_view は repo.work_logs() で組む: 作業実績の登録は読めない行も一覧に出す〈row_check::FILTERED に無い〉。
                 // 版 3.113.0 の前は隔てた行を除いていた〈読めない行があれば道を中身へ回したので出なかった〉）
                 let now: Vec<Value> = have.iter().filter(|r| r.is_object()).cloned().collect();
-                Ok((added, renamed, missing, now))
+                Ok((added, renamed, reformed, missing, now))
             });
             match r {
                 Err(e) => Some(of_master(e)),
-                Ok((added, renamed, missing, now_rows)) => {
+                Ok((added, renamed, reformed, missing, now_rows)) => {
                     let mut v = master_view(store, cx, &normalized(&now_rows), false).ok()?;
-                    v["result"] = json!({"added": added, "renamed": renamed, "missing": missing, "files": found.len()});
+                    v["result"] =
+                        json!({"added": added, "renamed": renamed, "reformed": reformed, "missing": missing, "files": found.len()});
                     Some((200, v))
                 }
             }
@@ -529,6 +520,49 @@ mod tests {
         );
         assert_eq!(route_of("DELETE", "/api/masters/worklog/order"), None);
         assert_eq!(route_of("GET", "/api/worklog/files"), Some(Route::Files));
+    }
+
+    #[test]
+    fn relink_cases_match_the_table() {
+        // 版 3.171.0: 行とファイルの結び方（名前・ファイルID・形式を替えた）を、人が書いた事例の表と突き合わせる
+        let p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../program/tests/fixtures/relink_cases.json");
+        let v: Value = serde_json::from_slice(&std::fs::read(p).unwrap()).unwrap();
+        let named = |x: &Value| match x {
+            Value::Array(a) => (a[0].as_str().unwrap().to_string(), a[1].as_str().unwrap().to_string()),
+            x => (x.as_str().unwrap().to_string(), String::new()),
+        };
+        for c in v["cases"].as_array().unwrap() {
+            let rows: Vec<Value> =
+                c["rows"].as_array().unwrap().iter().map(named).map(|(f, id)| json!({"ファイル名": f, "ファイルID": id})).collect();
+            let found: Vec<Found> = c["found"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(named)
+                .map(|(file, fid)| Found { file, fid, equipment: String::new(), size: 0, mtime: 0.0 })
+                .collect();
+            // held: 隔てた行（読めない行。「探す」は結ばず、その幹のファイルも足さない）の並びの番号
+            let held: Vec<usize> =
+                c["held"].as_array().map(|a| a.iter().map(|x| x.as_u64().unwrap() as usize).collect()).unwrap_or_default();
+            let order: Vec<usize> = (0..rows.len()).filter(|i| !held.contains(i)).collect();
+            let mut m = match_rows(&rows, &order, &found).ok().unwrap();
+            let held_names: Vec<String> = held.iter().map(|&i| rows[i]["ファイル名"].as_str().unwrap().to_lowercase()).collect();
+            keep_apart(&mut m, &held_names, &found);
+            // 読み（lists::resolve。全部の行で当てる）が当てるファイルは、「探す」が結ぶファイルと同じ（読みと探すで食い違わない）
+            for &i in &order {
+                let scan = m.linked.iter().chain(&m.renamed).chain(&m.reformed).find(|x| x.0 == i).map(|x| found[x.1].file.clone());
+                let read = crate::lists::resolve(&rows, i, "", &found).map(|p| p.file_name().unwrap().to_string_lossy().to_string());
+                assert_eq!(read, scan, "{}: {} 行目の読みと探す", c["name"], i);
+            }
+            let file = |i: usize| rows[i]["ファイル名"].as_str().unwrap().to_string();
+            let pairs = |ps: &[(usize, usize)]| json!(ps.iter().map(|&(i, f)| json!([file(i), found[f].file])).collect::<Vec<_>>());
+            let got = json!({
+                "linked": pairs(&m.linked), "renamed": pairs(&m.renamed), "reformed": pairs(&m.reformed),
+                "missing": m.missing.iter().map(|&i| file(i)).collect::<Vec<_>>(),
+                "new": m.new.iter().map(|&f| found[f].file.clone()).collect::<Vec<_>>(),
+            });
+            assert_eq!(got, c["want"], "{}", c["name"]);
+        }
     }
 
     #[test]

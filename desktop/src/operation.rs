@@ -44,9 +44,12 @@ const SERIAL_RANGE: (f64, f64) = (20000.0, 80000.0);
 
 type R<T> = Result<T, Fail>;
 
+/// 行が多すぎるときの直し方（流れの列〈flow.rs〉は条件で絞れないので、この文を外して自分の直し方を言う）
+pub const NARROW: &str = "期間・条件で絞ってください。";
+
 /// 当たる行が上限（MAX_ROWS）を超えたときの誤りの文（試験 read_capped が、集計の文と並べて文字を固定する）
 pub fn too_many_text(n: i64) -> String {
-    format!("当たる行が多すぎます（{} 行。{} 行まで）。期間・条件で絞ってください。", pivot::commas_pub(n), pivot::commas_pub(MAX_ROWS))
+    format!("当たる行が多すぎます（{} 行。{} 行まで）。{NARROW}", pivot::commas_pub(n), pivot::commas_pub(MAX_ROWS))
 }
 
 fn invalid<T>(m: impl Into<String>) -> R<T> {
@@ -258,7 +261,12 @@ pub struct Op {
     /// ロット番号 → その行の列の値（入った順）
     pub lots: Vec<(String, HashMap<String, Own>)>,
     pub steps: i64,
+    /// 作業の行の番号と、その行のロット（lots の番号。ロットにできない行は NO_LOT）。ReadArgs::rowids のときだけ（版 3.171.0。流れの列: flow.rs）
+    pub rids: Vec<(i64, u32)>,
 }
+
+/// Op::rids の「ロットにできない行」
+pub const NO_LOT: u32 = u32::MAX;
 
 /// 1 設備を読んだ答え（read_ops の答え）
 pub struct Read {
@@ -269,6 +277,14 @@ pub struct Read {
     pub lot: String,
     /// 作業の values・nums の列の名前の並び（読んだ列。設備ごとに違う）
     pub cols: Vec<String>,
+}
+
+/// 読んだ行の番号（整数。読めなければ -1）
+fn row_id(v: &Own) -> i64 {
+    match v.py() {
+        Py::Int(i) => i,
+        _ => -1,
+    }
 }
 
 /// 列の名前 → Read::cols の番号
@@ -294,6 +310,8 @@ pub struct ReadArgs<'a> {
     /// 値を lot_part でそろえ、LOT_SEP でつないだ字を 1 本のロットにする（鋳造番号 × ロット番号 など）。どれかが空の行はロットにしない
     pub keys: Vec<String>,
     pub around: i64,
+    /// 行の番号も読む（版 3.171.0。流れの列〈flow.rs〉が、作業の工程の値を元の行へ戻す）。行の番号の無い表（WITHOUT ROWID・ビュー）は読めない
+    pub rowids: bool,
 }
 
 /// 日時を読む列の順。only … 組む所で選んだ列（版 3.73.0）: その列だけで読み、名前の似たほかの列へ移らない
@@ -525,10 +543,19 @@ pub fn read_ops(part: &Part, a: &ReadArgs) -> R<Read> {
         sel.push(pc.clone());
     }
     let sql_of = |x: &String| if x.is_empty() { "NULL".to_string() } else { exprs_get(&exprs, x).unwrap_or_else(|| qi(x)) };
-    let sel_sql = sel.iter().map(sql_of).collect::<Vec<_>>().join(", ");
+    let mut sel_sql = sel.iter().map(sql_of).collect::<Vec<_>>().join(", ");
+    // 行の番号（流れの列）: 選ぶ列の最後に置く（列の写しは行の番号を持たないので使わない）
+    if a.rowids {
+        match lotlist::rowid_name(&c, &t, &raw) {
+            Some(r) => sel_sql = format!("{sel_sql}, {r}"),
+            None => {
+                return invalid("行の番号が無い表（WITHOUT ROWID の表・ビュー）なので、流れの列（滞留・作業時間など）を数えられません。")
+            }
+        }
+    }
     // 列の写し（colcache.rs）: 検索・フィルタ・計算列が無く、選ぶ列がどれも元の列（空の名は NULL の置き場）のとき
     let cols: Vec<Option<String>> = sel.iter().map(|x| (!x.is_empty()).then(|| x.clone())).collect();
-    let usable = crate::colcache::usable(plain, &cols, |x| exprs_get(&exprs, x).is_some());
+    let usable = !a.rowids && crate::colcache::usable(plain, &cols, |x| exprs_get(&exprs, x).is_some());
     let ask = usable.then(|| crate::colcache::Ask {
         path: &part.path,
         table: &t,
@@ -536,6 +563,7 @@ pub fn read_ops(part: &Part, a: &ReadArgs) -> R<Read> {
         period: bounds.as_ref().map(|(lo, hi)| (bounds_col.as_str(), lo.as_str(), hi.as_str())),
     });
     let q = pivot::Select { table: &t, sel: &sel_sql, wh: &wh, params: &params };
+    let rid_at = sel.len(); // 行の番号の位置（a.rowids のとき）
     let rows: Vec<Vec<Own>> = pivot::read_rows_capped(&c, &q, MAX_ROWS, too_many_text, ask.as_ref())?;
     let (ns, ne) = (s_cols.len() * 2, e_cols.len() * 2);
     // 日時の列の組の値（行ごとに器を使い回す。版 3.170.0）
@@ -612,6 +640,7 @@ pub fn read_ops(part: &Part, a: &ReadArgs) -> R<Read> {
                     running: false,
                     lots: vec![],
                     steps: 0,
+                    rids: vec![],
                 });
                 at.insert(k, ops.len() - 1);
                 ops.len() - 1
@@ -643,10 +672,22 @@ pub fn read_ops(part: &Part, a: &ReadArgs) -> R<Read> {
             };
             let parts: Vec<String> = key_cols.iter().map(part_of).collect();
             let ln = if parts.iter().any(String::is_empty) { String::new() } else { parts.join(LOT_SEP) };
-            if !ln.is_empty() && !o.lots.iter().any(|(x, _)| *x == ln) {
-                let vals = want.iter().enumerate().map(|(j, col)| (col.clone(), row[ns + ne + j].clone())).collect();
-                o.lots.push((ln, vals));
+            let mut li = NO_LOT;
+            if !ln.is_empty() {
+                li = match o.lots.iter().position(|(x, _)| *x == ln) {
+                    Some(j) => j as u32,
+                    None => {
+                        let vals = want.iter().enumerate().map(|(j, col)| (col.clone(), row[ns + ne + j].clone())).collect();
+                        o.lots.push((ln, vals));
+                        (o.lots.len() - 1) as u32
+                    }
+                };
             }
+            if a.rowids {
+                o.rids.push((row_id(&row[rid_at]), li));
+            }
+        } else if a.rowids {
+            o.rids.push((row_id(&row[rid_at]), NO_LOT));
         }
         for (j, v) in row[ns + ne..ns + ne + want.len()].iter().enumerate() {
             if let Some(f) = py_float_of(v) {
@@ -919,6 +960,7 @@ pub fn lead_ops(reads: &[Read], cls: &[String], qty: &str) -> (Vec<Op>, Vec<Stri
         running: false,
         lots: vec![],
         steps: steps as i64,
+        rids: vec![],
     };
     let mut out = vec![];
     for (_, xs) in &by {

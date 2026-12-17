@@ -38,13 +38,14 @@ fn lot_of(e: &Value) -> Lot {
     lot
 }
 
-/// 窓の答えの札 → {列: (kinds, many, numeric, blankOnly)}・元の列の並び
+/// 窓の答えの札 → {列: (kinds, many, numeric, blankOnly)}・元の列の並び（計算列と流れの列〈flow.rs。ファイルに無く窓が足す〉は並びに入れない。
+/// 流れの列は flow_cases の試験と焼いた表が見る）
 fn fields_of(v: &Value) -> (Vec<String>, std::collections::HashMap<String, Value>) {
     let mut order = vec![];
     let mut m = std::collections::HashMap::new();
     for f in v["fields"].as_array().into_iter().flatten() {
         let c = f["column"].as_str().unwrap().to_string();
-        if f.get("calc") != Some(&json!(true)) {
+        if f.get("calc") != Some(&json!(true)) && f.get("flow") != Some(&json!(true)) {
             order.push(c.clone());
         }
         m.insert(

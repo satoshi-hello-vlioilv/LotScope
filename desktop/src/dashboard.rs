@@ -560,7 +560,10 @@ impl Ctx<'_> {
             got.parts.iter().map(|x| x.work.as_ref().map(|w| w.clock.place(&stamp, &w.basis).0).unwrap_or_default()).collect();
         let sig = file_sigs(&got.parts);
         let failed_names: Vec<Value> = got.failed.iter().map(|f| f["name"].clone()).collect();
-        let key = json!([p, egroups, sets, sig, days, self.now.date().to_string(), failed_names]).to_string();
+        // 流れの列（版 3.171.0）は全部の設備から数えるので、パネルの外の設備ファイルが変わっても数え直す
+        let flow_sig =
+            if uses_flow(p) { self.flow_parts().map(|(x, f)| json!([file_sigs(&x), f])).unwrap_or(Value::Null) } else { Value::Null };
+        let key = json!([p, egroups, sets, sig, days, self.now.date().to_string(), failed_names, flow_sig]).to_string();
         // 明細（版 3.126.0）は元の行も返すので、控えから答えず・控えに入れない
         let hit = if skip_cache(&got.parts) || self.drill.is_some() { None } else { self.cache.lock().unwrap().get(&key) };
         let hit = match hit {
@@ -610,6 +613,14 @@ impl Ctx<'_> {
         let equips = names(p.get("equips"), MAX_EQUIPS);
         let bx = Self::box_column(p);
         let period = p.get("period").filter(|x| !x.is_null());
+        let (flow, flow_note) = if uses_flow(p) {
+            match self.flow_table(period) {
+                Ok((t, note)) => (Some(t), note),
+                Err(e) => return json!({"error": e, "kind": "invalid", "status": 400}),
+            }
+        } else {
+            (None, None)
+        };
         let ask = Ask {
             search: &search,
             filters: &filters,
@@ -628,12 +639,49 @@ impl Ctx<'_> {
             sets: Some(sets).filter(|e| !e.is_null()),
             bases: b.get("bases").filter(|x| !x.is_null()),
             drill: self.drill.as_ref(),
+            flow: flow.as_deref(),
         };
         match pivot::query_many(parts, &ask) {
-            Ok(v) => v,
+            Ok(mut v) => {
+                // 流れの列を、読めない設備を飛ばして数えた: パネルの知らせ（⚠ の札。前の note に続ける）
+                if let Some(t) = flow_note {
+                    let note = s_or(v.get("note"));
+                    v["note"] = json!(if note.is_empty() { t } else { format!("{note}・{t}") });
+                }
+                v
+            }
             Err(PFail::Invalid(e)) => json!({"error": e, "kind": "invalid", "status": 400}),
             Err(PFail::Down(e)) => json!({"error": e, "kind": "error", "status": 503}),
         }
+    }
+
+    /// 流れの列の元（版 3.171.0）: 表示する全部の作業実績の設備（パネルの設備の絞りには依らない）と、読めない・写している最中の設備
+    /// {name, error}（流れの列は、その設備を飛ばして数え、知らせで言う。flow::note）
+    fn flow_parts(&self) -> Result<(Vec<Part>, Vec<Value>), String> {
+        match self.panel_parts("work", "", "", &[]) {
+            Ok(Some(x)) => {
+                let failed = x
+                    .failed
+                    .iter()
+                    .map(|f| {
+                        let why = if f["kind"] == "copying" { "写しています".to_string() } else { s_or(f.get("error")) };
+                        json!({"name": f["name"], "error": why})
+                    })
+                    .collect();
+                Ok((x.parts, failed))
+            }
+            Ok(None) | Err(_) => Err(crate::flow::refuse("作業実績の設備を読めません")),
+        }
+    }
+
+    /// 流れの列の表（覚えた物か、全部の設備をパネルの期間の前後まで読んで作る。検索・条件・計算列には依らない）と、読めなかった設備の知らせ
+    fn flow_table(&self, period: Option<&Value>) -> Result<(std::sync::Arc<crate::flow::Table>, Option<String>), String> {
+        let (parts, failed) = self.flow_parts()?;
+        let key = json!([file_sigs(&parts), period, self.now.format("%Y-%m-%d %H").to_string()]).to_string();
+        let (none, empty) = (Map::new(), Value::Null);
+        let t = crate::flow::cached(&key, || crate::flow::build(parts, || self.read_args(&none, &empty, period, "[]", None), self.now))?;
+        let note = crate::flow::note(&[failed, t.skipped.clone()].concat());
+        Ok((t, note))
     }
 
     fn equip_ok(&self, source: &str) -> bool {
@@ -1644,6 +1692,12 @@ fn filter_text(f: &Value) -> String {
     }
 }
 
+/// パネルが流れの列（flow.rs）を使うか（作業実績の段・値・条件・期間・検索・計算列の式のどこかで名指す）
+fn uses_flow(p: &Map<String, Value>) -> bool {
+    s_or(p.get("source")) == "work"
+        && crate::flow::named_in(&json!([p.get("body"), p.get("filters"), p.get("period"), p.get("search"), p.get("calc")]).to_string())
+}
+
 /// 数えるファイルの印（控えの鍵: 場所・書いた時刻・大きさ）
 fn file_sigs(parts: &[Part]) -> Vec<Value> {
     parts
@@ -1771,6 +1825,7 @@ impl Ctx<'_> {
             lots: false,
             keys: vec![],
             around: 0,
+            rowids: false,
         }
     }
 

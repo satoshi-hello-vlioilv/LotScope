@@ -1119,6 +1119,8 @@ pub struct Ask<'a> {
     pub bases: Option<&'a Value>,
     /// 明細（版 3.126.0）: このセルの元の行も返す
     pub drill: Option<&'a Drill>,
+    /// 流れの列の表（版 3.171.0。flow.rs。パネルが流れの列を使うときだけ、作業実績のダッシュボードが作って渡す）
+    pub flow: Option<&'a crate::flow::Table>,
 }
 
 /// 明細（版 3.126.0。利用者の改良依頼 2026-11-17 の 7: ダッシュボードの数から元の行を一時的に見る。Excel のピボットのドリルダウン）。
@@ -1423,7 +1425,28 @@ fn open_part(
     }
     let raw_cs = lotlist::dedup(&lotlist::raw_columns(&c, &t).map_err(down)?);
     let mine = a.calc.and_then(|x| x.for_part(&part.name)); // その設備の式（版 3.74.0）
-    let (exprs, calcs, broken, _) = calc_exprs(&c, mine.as_ref(), &raw_cs, a.conv)?;
+                                                            // 流れの列（版 3.171.0）: 行の番号から表を引く式。計算列の式からも元の列と同じに読める（計算列の引数の列を式に差し替える）。
+                                                            // 同じ名前の元の列・計算列があれば、そちらを使う
+    let flow: Vec<(String, String)> = match a.flow.filter(|_| part.work.is_some()).zip(lotlist::rowid_name(&c, &t, &raw_cs)) {
+        Some((ft, rid)) => crate::flow::register(&c, ft, &part.name, rid)
+            .map_err(|e| down(sql_err(e)))?
+            .into_iter()
+            .filter(|(name, _)| !raw_cs.contains(name) && !mine.as_ref().is_some_and(|m| m.formulas.iter().any(|(n, _)| n == name)))
+            .collect(),
+        None => vec![],
+    };
+    let mut seen_cs = raw_cs.clone();
+    seen_cs.extend(flow.iter().map(|(n, _)| n.clone()));
+    let (mut exprs, mut calcs, broken, _) = calc_exprs(&c, mine.as_ref(), &seen_cs, a.conv)?;
+    for e in exprs.values_mut() {
+        for (name, sql) in &flow {
+            *e = e.replace(&qi(name), sql);
+        }
+    }
+    for (name, sql) in flow {
+        exprs.insert(name.clone(), sql);
+        calcs.push(name);
+    }
     let used: HashSet<String> = filter_items(a.rows)
         .iter()
         .chain(filter_items(a.cols).iter())

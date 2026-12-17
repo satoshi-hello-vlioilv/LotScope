@@ -1888,6 +1888,7 @@ impl Lot {
                 sets: None,
                 bases: None,
                 drill: None,
+                flow: None,
             };
             pivot::query(part, &ask).map(|mut v| {
                 if let Some(p) = &pattern {

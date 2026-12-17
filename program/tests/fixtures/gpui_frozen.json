@@ -5,9 +5,9 @@
    "app/static/css/dashboard.css": "c0c7fac1a0cb37ec868901e58e4b27704d759f81618324276231a56fff7916e2",
    "app/static/js/dashboard.js": "7541d44661d844a88e9665459c1e124e3dcfa64df7321823c7062c75ae81e07f",
    "app/static/js/dashboard-drill.js": "c085b585d013d982e98b9a12a7dc6c5d45f8cc6db15fea7998f80c52b9e7b03c",
-   "app/static/js/dashboard-editor.js": "ab8f241a1bd067594ccd628a3a7087cd04584f737c17a2e309db818d98bc16f5",
+   "app/static/js/dashboard-editor.js": "1943254a842b3e0e16514451362841e9a77db378c5482158381c1ded66029631",
    "app/static/js/dashboard-filter.js": "008b641f3d6e7f4c8521bc605295c2db6fdde534677ad0e30559382731876ae2",
-   "app/static/js/dashboard-ops.js": "a8c71f5b007f39b0523bfbb2c6bfecae0755a208a8903a72f3d92c67400c0c2b",
+   "app/static/js/dashboard-ops.js": "87554a06a2257b63a452daa55ae80e9f80610edde2ef377b379295d0b4db57e1",
    "app/static/js/dashboard-panels.js": "139070b8dccd1c1b926c14cf7400e7e67fe0fa1b06513934700d41f3670cd600",
    "app/static/js/dashboard-slicer.js": "02c123fc6790ef647b6e6989f71c1b61b1deab351328ea4cf24b3938b197efdb",
    "app/static/js/dashboard-style.js": "7ba3a3c5378d2eb33a2ea821d0c0ac9a79fe99009865ba9f29ef6aa9c5611522"

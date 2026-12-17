@@ -21,6 +21,18 @@ const BAD: (&str, &str) = ("BAD", "実績_BAD");
 /// 写せない理由の知らせの頭（ここから後が、SQLite の形と Parquet の形で違う言葉）
 const NOT_COPIED: &str = "共有の元ファイルを、まだ手元へ写せていません（";
 
+/// 答えの中の名前 k の鍵を、どの深さでも外す
+fn drop_key(v: &mut Value, k: &str) {
+    match v {
+        Value::Object(m) => {
+            m.remove(k);
+            m.values_mut().for_each(|x| drop_key(x, k));
+        }
+        Value::Array(a) => a.iter_mut().for_each(|x| drop_key(x, k)),
+        _ => {}
+    }
+}
+
 /// 答えの字の .parquet を .sqlite3 に戻す（ファイルの名前だけが違う所をそろえる）
 fn as_sqlite(v: &mut Value) {
     match v {
@@ -147,6 +159,29 @@ fn parquet_work_log_answers_like_sqlite() {
         r["ファイル名"] = json!(name);
     }
     let got = ask_all(&Lot::new(work.join("db_cache_pq")), &cases, &pq);
+    // ②' 型だけ .parquet に替え、設備の行は .sqlite3 の名前のまま（版 3.171.0。「探す」の前）: 拡張子だけ違うファイルを同じ設備として読む
+    // （lists::resolve の形式を替えた決まり）。答えは行の名前を替えた形と同じ（違ってよいのは、登録の名前と違うことの印 renamed と、登録の名前の拡張子と、読めない設備ファイルの理由の字だけ）
+    let mut only_pattern = settings.clone();
+    only_pattern["lists"]["work"]["pattern"] = json!("実績_*.parquet");
+    let reformed = ask_all(&Lot::new(work.join("db_cache_pq2")), &cases, &only_pattern);
+    let mut drift = vec![];
+    for ((c, a), b) in cases.iter().zip(&got).zip(&reformed) {
+        let (mut a, mut b) = (a.clone(), b.clone());
+        for v in [&mut a, &mut b] {
+            drop_key(v, "renamed");
+            as_sqlite(v); // 見つからない設備（場面の SL3）の知らせは、登録の名前（.parquet／.sqlite3）を言う
+            bad_reason(v); // 読めない設備ファイル（BAD）の理由は、写しの段（書いている途中と見て見送る／読めない）で字が変わる
+        }
+        if let Some(d) = common::diff(&a, &b, "") {
+            drift.push(format!("{}: {d}", c["name"].as_str().unwrap_or("")));
+        }
+    }
+    assert!(
+        drift.is_empty(),
+        "型だけ替えた形（行は .sqlite3 の名前）の答えが、行の名前を替えた形と違う（{} 組）:\n{}",
+        drift.len(),
+        drift.join("\n")
+    );
     // ③ 比べる
     let mut bad = vec![];
     let (mut answered, mut used_bad) = (0, 0);

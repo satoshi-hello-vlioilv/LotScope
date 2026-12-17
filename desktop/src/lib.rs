@@ -24,6 +24,7 @@ pub mod distribute;
 pub mod equip_regex;
 pub mod equip_write;
 pub mod equipgroups_write;
+pub mod flow;
 pub mod folder_browse;
 pub mod formats_write;
 pub mod formula;

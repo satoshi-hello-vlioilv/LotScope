@@ -80,6 +80,8 @@ pub struct Opts<'a> {
 struct Step<'a> {
     eq: usize,
     op: &'a Op,
+    /// ロットの番号（op.lots の何番目か。流れの列が元の行へ戻すのに使う）
+    li: usize,
     vals: &'a HashMap<String, Own>,
 }
 
@@ -284,12 +286,12 @@ fn gather<'a>(reads: &'a [Read], n_keys: usize, o: &Opts, now: NaiveDateTime) ->
             if op.lots.is_empty() && !op.carry && !op.after {
                 no_key += 1;
             }
-            for (ln, vals) in &op.lots {
+            for (li, (ln, vals)) in op.lots.iter().enumerate() {
                 let i = *at.entry(ln.as_str()).or_insert_with(|| {
                     by.push((ln.clone(), vec![]));
                     by.len() - 1
                 });
-                by[i].1.push(Step { eq, op, vals });
+                by[i].1.push(Step { eq, op, li, vals });
             }
         }
     }
@@ -396,33 +398,43 @@ fn route_of(lots: &[Lot], n_equips: usize) -> Vec<usize> {
     route
 }
 
+/// 1 本のロットの工程を作業開始の順にたどり、工程ごとに f(工程, 待ち, 前の工程の設備, 工程の順) を呼ぶ（版 3.171.0 に equips_of から切り出した）。
+/// 待ち（滞留）＝ 前の工程の作業終了の最も遅い時刻 → この作業開始（分。負は 0。前の工程の終わりが無ければ None）・前の工程の設備 ＝ その最も遅い
+/// 作業終了の工程の設備・工程の順 ＝ 作業開始の読める工程の何番目か（1 から）。作業開始の読めない工程は数えない。
+/// 設備ごとの平均の待ち（equips_of）と、ダッシュボードの流れの列（flow.rs の steps）が同じ決まりで数える
+fn walk<'s, 'a>(steps: &'s [Step<'a>], mut f: impl FnMut(&'s Step<'a>, Option<f64>, Option<usize>, usize)) {
+    let mut prev: Option<(NaiveDateTime, usize)> = None;
+    for (n, s) in steps.iter().filter(|s| s.op.start.is_some()).enumerate() {
+        let a = s.op.start.unwrap();
+        f(s, prev.map(|(p, _)| mins(p, a).max(0.0)), prev.map(|(_, e)| e), n + 1);
+        if let Some(b) = s.op.end {
+            if prev.is_none_or(|(p, _)| b > p) {
+                prev = Some((b, s.eq));
+            }
+        }
+    }
+}
+
 /// 設備ごと: 通ったロット・1 工程の平均の作業時間・その工程の前の平均の待ち
 fn equips_of(lots: &[Lot], names: &[String]) -> Vec<Value> {
     let mut eq_stat: Vec<(i64, f64, i64, f64, i64)> = vec![(0, 0.0, 0, 0.0, 0); names.len()];
     for l in lots {
-        let mut prev_end: Option<NaiveDateTime> = None;
         let mut seen: Vec<usize> = vec![];
-        for s in l.steps.iter().filter(|s| s.op.start.is_some()) {
+        walk(&l.steps, |s, wait, _, _| {
             let st = &mut eq_stat[s.eq];
             if !seen.contains(&s.eq) {
                 seen.push(s.eq);
                 st.0 += 1;
             }
-            let (a, b) = (s.op.start.unwrap(), s.op.end);
-            if let Some(b) = b.filter(|_| !s.op.running) {
-                st.1 += mins(a, b);
+            if let Some(b) = s.op.end.filter(|_| !s.op.running) {
+                st.1 += mins(s.op.start.unwrap(), b);
                 st.2 += 1;
             }
-            if let Some(pe) = prev_end {
-                st.3 += mins(pe, a).max(0.0);
+            if let Some(w) = wait {
+                st.3 += w;
                 st.4 += 1;
             }
-            prev_end = match (prev_end, b) {
-                (Some(p), Some(e)) => Some(p.max(e)),
-                (_, Some(e)) => Some(e),
-                (p, None) => p,
-            };
-        }
+        });
     }
     names
         .iter()
@@ -434,6 +446,31 @@ fn equips_of(lots: &[Lot], names: &[String]) -> Vec<Value> {
                    "wait": if gn > 0 { json!(py_round(g / gn as f64, 2)) } else { Value::Null }})
         })
         .collect()
+}
+
+/// ロットの 1 つの工程の流れの値（flow_steps の答え）
+pub struct FlowStep<'a> {
+    /// 設備（reads の番号）と作業
+    pub eq: usize,
+    pub op: &'a Op,
+    /// ロットの番号（op.lots の何番目か。Op::rids の 2 つ目と同じ）
+    pub li: usize,
+    /// その工程の前の待ち（分）・前の工程の設備（reads の番号）・工程の順（1 から）
+    pub wait: Option<f64>,
+    pub prev: Option<usize>,
+    pub order: usize,
+}
+
+/// ロットの流れの工程ごとの値（版 3.171.0。ダッシュボードの流れの列〈flow.rs〉）: パネルと同じ集め方（gather・split_far）で、期間に作業のあった
+/// ロットの工程を、待ち・前の工程の設備・工程の順と一緒に返す（walk の決まり。設備ごとの平均の待ち〈flowEquips の wait〉と同じ）
+pub fn flow_steps(reads: &[Read], n_keys: usize, now: NaiveDateTime) -> Vec<FlowStep<'_>> {
+    let o = Opts { pick: Pick::Any, order: Order::Start, label: "", color: "", max: usize::MAX };
+    let g = gather(reads, n_keys, &o, now);
+    let mut out = vec![];
+    for l in &g.lots {
+        walk(&l.steps, |s, wait, prev, order| out.push(FlowStep { eq: s.eq, op: s.op, li: s.li, wait, prev, order }));
+    }
+    out
 }
 
 /// 設備ごとの対象期間の処理の数と日量（版 3.159.0。利用者の要望 2026-12-14）。
