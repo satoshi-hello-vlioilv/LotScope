@@ -219,13 +219,109 @@ pub fn scan(folder: &str, pattern: &str) -> Result<Vec<Found>, String> {
     Ok(out)
 }
 
-/// その行で読むファイル（同じ名前 → 無ければ同じファイルID の物）。見つからなければ None
-pub fn resolve(row: &Value, folder: &str, found: &[Found]) -> Option<PathBuf> {
+/// 作業実績の登録の行とフォルダのファイルの結び（match_files の答え。番号は行・ファイルの並びの番号）
+pub struct Matched {
+    pub linked: Vec<(usize, usize)>,
+    pub renamed: Vec<(usize, usize)>,
+    /// 形式を替えた（版 3.171.0）: 拡張子だけ違うファイル（実績_CR1.sqlite3 → 実績_CR1.parquet）
+    pub reformed: Vec<(usize, usize)>,
+    pub new: Vec<usize>,
+    pub missing: Vec<usize>,
+}
+
+/// ファイル名の幹と拡張子（小文字）。「実績_CR1.Parquet」→ ("実績_cr1", "parquet")・拡張子が無ければ ("…", "")
+pub fn stem_ext(name: &str) -> (String, String) {
+    let low = name.to_lowercase();
+    match low.rsplit_once('.') {
+        Some((s, e)) if !s.is_empty() => (s.to_string(), e.to_string()),
+        _ => (low, String::new()),
+    }
+}
+
+/// 行（ファイル名 name・ファイルID fid）が、ファイルID で f と同じファイルか（版 3.171.0: 拡張子が同じときだけ。形式を替えた
+/// ファイル〈.sqlite3 → .parquet〉は別のファイルで、元を消した後に同じ ID が別の設備の新しいファイルに使い回されることがある〈Linux の inode。
+/// 試験 parquet_dash で、行の ID が別の設備の Parquet に当たった〉。形式を替えたファイルは幹で結ぶ〈reform_pairs〉）
+pub fn fid_hit(name: &str, fid: &str, f: &Found) -> bool {
+    same_fid(&f.fid, fid) && stem_ext(name).1 == stem_ext(&f.file).1
+}
+
+/// 形式を替えたファイルの組（版 3.171.0。ファイル名の決まりの拡張子を替えたとき）: 名前・ファイルID のどちらでも当たらなかった行（left）と、
+/// どの行にも当たらなかったファイル（free）の間で、幹（拡張子を除いた名前・大文字と小文字は区別しない）が同じで拡張子が違う物を結ぶ。
+/// 同じ幹の行かファイルが 2 つ以上あるときは、どれに当たるか分からないので結ばない（利用者が「結ぶファイル」で選ぶ）
+fn reform_pairs(files: &[(String, String)], left: &[usize], free: &[usize], found: &[Found]) -> Vec<(usize, usize)> {
+    let stems: Vec<(String, String)> = left.iter().map(|&i| stem_ext(&files[i].0)).collect();
+    let got: Vec<(String, String)> = free.iter().map(|&fi| stem_ext(&found[fi].file)).collect();
+    let mut out = vec![];
+    for (k, &i) in left.iter().enumerate() {
+        let (stem, ext) = &stems[k];
+        if stem.is_empty() || stems.iter().filter(|(s, _)| s == stem).count() != 1 {
+            continue;
+        }
+        let hits: Vec<usize> = (0..free.len()).filter(|&j| got[j].0 == *stem).collect();
+        if let [j] = hits[..] {
+            if got[j].1 != *ext {
+                out.push((i, free[j]));
+            }
+        }
+    }
+    out
+}
+
+/// order の順の行（files: 行ごとの〈ファイル名, ファイルID〉）をフォルダのファイルに結ぶ（1. 同じ名前〈大文字・小文字は区別しない〉
+/// 2. 同じファイルID〈拡張子が同じときだけ。fid_hit〉 3. 拡張子だけ違う（形式を替えた。reform_pairs） 4. 残りは missing・new）。
+/// 登録の一覧・探す（worklog_write.rs）と、読むときに形式を替えたファイルをたどる所（resolve）が使う
+pub fn match_files(files: &[(String, String)], order: &[usize], found: &[Found]) -> Matched {
+    let low = |f: &Found| f.file.to_lowercase();
+    let mut taken: Vec<String> = vec![];
+    let (mut linked, mut renamed, mut missing) = (vec![], vec![], vec![]);
+    for &i in order {
+        let name = files[i].0.to_lowercase();
+        // files = {f["file"].lower(): f}（同じ字は後ろのファイル）
+        if let Some(fi) = found.iter().rposition(|f| low(f) == name) {
+            if !taken.contains(&low(&found[fi])) {
+                taken.push(low(&found[fi]));
+                linked.push((i, fi));
+            }
+        }
+    }
+    for &i in order {
+        if linked.iter().any(|(r, _)| *r == i) {
+            continue;
+        }
+        let (name, fid) = &files[i];
+        match found.iter().position(|x| !fid.is_empty() && fid_hit(name, fid, x) && !taken.contains(&low(x))) {
+            Some(fi) => {
+                taken.push(low(&found[fi]));
+                renamed.push((i, fi));
+            }
+            None => missing.push(i),
+        }
+    }
+    let free: Vec<usize> = (0..found.len()).filter(|&fi| !taken.contains(&low(&found[fi]))).collect();
+    let reformed = reform_pairs(files, &missing, &free, found);
+    missing.retain(|i| !reformed.iter().any(|(r, _)| r == i));
+    let new = free.into_iter().filter(|fi| !reformed.iter().any(|(_, f)| f == fi)).collect();
+    Matched { linked, renamed, reformed, new, missing }
+}
+
+/// rows[at] の行で読むファイル（同じ名前 → 無ければ同じファイルID の物 → 無ければ拡張子だけ違う物〈形式を替えた。版 3.171.0〉）。
+/// 見つからなければ None
+pub fn resolve(rows: &[Value], at: usize, folder: &str, found: &[Found]) -> Option<PathBuf> {
+    let row = &rows[at];
     let name = text(&row["ファイル名"]).to_lowercase();
-    let hit = found.iter().find(|f| f.file.to_lowercase() == name).or_else(|| {
-        let fid = text(&row["ファイルID"]);
-        found.iter().find(|f| same_fid(&fid, &f.fid))
-    })?;
+    let hit = found
+        .iter()
+        .find(|f| f.file.to_lowercase() == name)
+        .or_else(|| {
+            let fid = text(&row["ファイルID"]);
+            found.iter().find(|f| fid_hit(&name, &fid, f))
+        })
+        .or_else(|| {
+            // 形式を替えた: 登録の一覧・探すと同じ当て方（match_files）でこの行に当たったファイル。「探す」の前でも同じ設備として読む
+            let files: Vec<(String, String)> = rows.iter().map(|r| (text(&r["ファイル名"]), text(&r["ファイルID"]))).collect();
+            let order: Vec<usize> = (0..rows.len()).filter(|&i| rows[i].is_object()).collect();
+            match_files(&files, &order, found).reformed.into_iter().find(|(r, _)| *r == at).map(|(_, f)| &found[f])
+        })?;
     Some(Path::new(&unquote_path(folder)).join(&hit.file))
 }
 
@@ -464,8 +560,9 @@ impl Lists {
             }
         }
         let wl = conf.work();
-        let row = wl["rows"].as_array().and_then(|rs| rs.iter().find(|r| r["キー"] == key));
-        let Some(row) = row.filter(|_| !key.is_empty()) else {
+        let all: &[Value] = wl["rows"].as_array().map(|v| v.as_slice()).unwrap_or(&[]);
+        let at = all.iter().position(|r| r["キー"] == key);
+        let Some((at, row)) = at.filter(|_| !key.is_empty()).map(|i| (i, &all[i])) else {
             return Err(error(
                 404,
                 "その設備は作業実績に登録されていません。「マスタ管理」の「データ元」の「実績」でフォルダを探してください。",
@@ -487,7 +584,7 @@ impl Lists {
             Ok(f) => (f, String::new()),
             Err(e) => (vec![], e),
         };
-        let path = if err.is_empty() { resolve(row, &folder, &found) } else { None };
+        let path = if err.is_empty() { resolve(all, at, &folder, &found) } else { None };
         let (refresh, stale) = (num(&wl["refresh_seconds"], 60.0) as i64, num(&wl["stale_hours"], 36.0));
         let m = match &path {
             Some(p) => self.work.get(key, &p.display().to_string(), refresh, stale),
@@ -1129,8 +1226,14 @@ mod tests {
         }
         let f = scan(&format!("\"{}\"", dir.display()), "実績_*.sqlite3").unwrap();
         assert_eq!(f.iter().map(|x| x.file.as_str()).collect::<Vec<_>>(), ["実績_a.sqlite3", "実績_B.sqlite3"], "名前の順・作業用は除く");
-        let row = json!({"ファイル名": "実績_Old.sqlite3", "ファイルID": f[1].fid});
-        assert_eq!(resolve(&row, &dir.display().to_string(), &f), Some(dir.join("実績_B.sqlite3")), "名前が変わったら同じファイルID");
+        let rows =
+            [json!({"ファイル名": "実績_Old.sqlite3", "ファイルID": f[1].fid}), json!({"ファイル名": "実績_A.parquet", "ファイルID": ""})];
+        assert_eq!(resolve(&rows, 0, &dir.display().to_string(), &f), Some(dir.join("実績_B.sqlite3")), "名前が変わったら同じファイルID");
+        assert_eq!(
+            resolve(&rows, 1, &dir.display().to_string(), &f),
+            Some(dir.join("実績_a.sqlite3")),
+            "拡張子だけ違うファイル（形式を替えた）"
+        );
         assert!(scan("", "実績_*.sqlite3").unwrap_err().contains("フォルダが決まっていません"));
         assert!(scan(&dir.join("無い").display().to_string(), "実績_*.sqlite3")
             .unwrap_err()

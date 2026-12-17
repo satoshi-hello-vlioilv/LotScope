@@ -2094,7 +2094,8 @@
     if (e.state === "missing") return `${e.name}: ファイル「${e.file}」が見つかりません（名前が変わったか、消されました）。\nマスタ管理の「データ元」の「実績」で結ぶファイルを選び直せます`;
     return `${e.name}（${e.now || e.file}）` + (e.mtime ? `\n最後の更新 ${whenText(e.mtime)}` : "")
       + (e.stale ? `\n${Math.round(e.ageHours)}時間、更新されていません（${S.equipStale || 36}時間を過ぎると印）` : "")
-      + (e.state === "renamed" ? `\nファイルの名前が「${e.file}」から変わっています（同じファイルをたどって読みます）` : "");
+      + (e.state === "renamed" ? `\nファイルの名前が「${e.file}」から変わっています（同じファイルをたどって読みます）` : "")
+      + (e.state === "reformed" ? `\nファイルの形式が「${e.file}」から変わっています（拡張子だけ違うファイルを同じ設備として読みます）` : "");
   }
   function renderEquipBar() {
     const bar = $("#llEquipBar"); if (!bar) return;

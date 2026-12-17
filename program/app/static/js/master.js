@@ -724,7 +724,12 @@ const wlAgo = (sec) => { if (!sec) return "-"; const d = new Date(sec * 1000), p
 const wlState = (x) => (x.stale ? chip("古い", "c-warn", `${Math.round(x.ageHours)} 時間、更新されていません（元のアプリ・ファイルを書く仕組みが止まっていないか確かめてください）`) + " " : "")
   + wlFileState(x);
 const wlFileState = (x) => x.state === "ok" ? "" : x.state === "renamed" ? chip("名前が変わった", "c-warn", `登録の名前「${x.file}」→ いま「${x.now}」。同じファイルをたどって読みます（「探す」で登録の名前も直ります）`)
+  : x.state === "reformed" ? chip("形式が変わった", "c-warn", `登録のファイル「${x.file}」→ いま「${x.now}」（拡張子だけ違う）。同じ設備として読みます（「探す」で登録のファイルも直ります。キー・設備名・表・備考はそのまま）`)
   : x.state === "missing" ? chip("見つからない", "c-off", `「${x.file}」がフォルダにありません。右の選択で、結ぶファイルを選び直してください`) : chip("確かめられない", "c-plain", "フォルダに届きません");
+/** 直すことの 1 行: 登録と違うファイルをたどって読んでいる設備（名前が変わった・形式が変わった）。fix は「探す」のボタンの字（書けない人は false） */
+const wlFollowed = (xs, label, tail, fix) => !xs.length ? [] : [`<div><span class="m-chip c-warn">${label}</span><span>`
+  + `${xs.map((x) => `<b>${escapeHtml(x.name)}</b>（${escapeHtml(x.file)} → ${escapeHtml(x.now)}）`).join("・")}。${tail}</span>`
+  + (fix ? `<button type="button" class="pz-btn" data-wl-scan>${fix}</button>` : "") + "</div>"];
 /** 設備の並び替え（⋮⋮ を引く・⋮⋮ を選んで ↑↓）。枠（#masterSettings）は作り直さないので 1 回だけ付ける */
 function bindWorklogOrder(box, again) {
   if (box.dataset.wlOrder) return;
@@ -774,6 +779,7 @@ async function renderWorklog({ fresh = false, notice = null, box = $("#masterSet
       <td class="pz-acts">${can ? '<button type="button" class="pz-btn danger wl-del" data-wl="del" title="この設備の登録を消します（この設備の表示ルールは、同じキーの行が無くなるので使われなくなります）">登録を消す</button>' : ""}</td></tr>`).join("");
   const shown = d.items.filter((x) => x.visible).length;
   const miss = d.items.filter((x) => x.state === "missing"), old = d.items.filter((x) => x.stale), moved = d.items.filter((x) => x.state === "renamed");
+  const reformed = d.items.filter((x) => x.state === "reformed");
   /* 直すこと（次の手つき）。無ければ出さない */
   /* 配った設定の数の設定が数でない（版 3.106.0）: 既定で続けていることを、直すことの 1 行目で言い、直す欄（データ元の「接続」の段）へ案内する */
   // 読めない行（版 3.113.0 の作った後の採点 B4）: 「直すこと」の囲みにも 1 行（札と同じ理由。押すと札の面を開く）
@@ -786,8 +792,9 @@ async function renderWorklog({ fresh = false, notice = null, box = $("#masterSet
     ...miss.map((x) => `<div><span class="m-chip c-off">見つからない</span><span><b>${escapeHtml(x.name)}</b>: ${escapeHtml(x.file)} がフォルダにありません</span>`
       + (can && loose.length ? `<button type="button" class="pz-btn" data-wl-go="${x.id}">結ぶファイルを選ぶ</button>` : "<small>名前が変わったか、消されました</small>") + "</div>"),
     ...old.map((x) => `<div><span class="m-chip c-warn">古い</span><span><b>${escapeHtml(x.name)}</b>: ${Math.round(x.ageHours)} 時間、更新されていません（ファイルを書く元のアプリ・仕組みが止まっていないか確かめてください）</span></div>`),
-    ...(moved.length ? [`<div><span class="m-chip c-warn">名前が変わった</span><span>${moved.map((x) => `<b>${escapeHtml(x.name)}</b>（${escapeHtml(x.file)} → ${escapeHtml(x.now)}）`).join("・")}。同じファイルをたどって読んでいます</span>`
-      + (can ? '<button type="button" class="pz-btn" data-wl-scan>登録の名前を直す</button>' : "") + "</div>"] : []),
+    ...wlFollowed(moved, "名前が変わった", "同じファイルをたどって読んでいます", can && "登録の名前を直す"),
+    // 形式を替えた（版 3.171.0。ファイル名の決まりの拡張子を替えた: .sqlite3 → .parquet など）: 同じ設備として読んでいる。「探す」で登録のファイルを直す
+    ...wlFollowed(reformed, "形式が変わった", "同じ設備として読んでいます（キー・設備名・表・備考はそのまま）", can && "登録のファイルを直す"),
     ...(loose.length ? [`<div><span class="m-chip c-plain">登録していない</span><span>${loose.length} 個（${loose.map((f) => escapeHtml(f.equipment)).join("・")}）</span>`
       + (can ? '<button type="button" class="pz-btn" data-wl-scan>設備として足す</button>' : "") + "</div>"] : []),
   ])];
@@ -827,6 +834,8 @@ async function renderWorklog({ fresh = false, notice = null, box = $("#masterSet
     const k = res.data.result, parts = [`ファイル ${k.files} 個を見つけました`];
     if (k.added.length) parts.push(`新しく ${k.added.length} 台を足しました（${k.added.map(escapeHtml).join("・")}）`);
     if (k.renamed.length) parts.push(`名前が変わった ${k.renamed.length} 台をたどりました（${k.renamed.map((x) => `${escapeHtml(x.from)} → ${escapeHtml(x.to)}`).join("・")}）`);
+    const refs = (k.reformed || []).map((x) => `${escapeHtml(x.name)}: ${escapeHtml(x.from)} → ${escapeHtml(x.to)}`);
+    if (refs.length) parts.push(`形式が変わった ${refs.length} 台を同じ設備に結びました（${refs.join("・")}。キー・設備名・表・備考はそのまま）`);
     if (k.missing.length) parts.push(`見つからない ${k.missing.length} 台（${k.missing.map(escapeHtml).join("・")}）: 表の選択で結ぶファイルを選び直せます`);
     changed();
     again({ notice: [k.missing.length ? "wait" : "ok", "✓ " + parts.join("。")] });

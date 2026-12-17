@@ -10,12 +10,13 @@
 use chrono::NaiveDateTime;
 use lotscope_core::formula::Tables;
 use lotscope_core::lotflow::{self, Opts, Order, Pick, Stop};
-use lotscope_core::lotlist::WORK_TABLES;
-use lotscope_core::operation::ReadArgs;
 use lotscope_core::pivot::Part;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::Arc;
+
+#[path = "common/work_files.rs"]
+mod work_files;
 
 const COLUMNS: [&str; 5] = ["鋳造番号", "ロット番号", "作業開始", "作業終了", "品種"];
 
@@ -25,56 +26,9 @@ fn cases() -> Vec<Value> {
     v["cases"].as_array().unwrap().clone()
 }
 
-/// 設備ごとの作業実績のファイル（表「実績」）を作る
+/// 設備ごとの作業実績のファイル（表「実績」。勤務体系の直〈shifts〉は版 3.159.0 の日量。tests/common/work_files.rs）
 fn parts(dir: &std::path::Path, equips: &[Value]) -> Vec<Part> {
-    equips
-        .iter()
-        .map(|e| {
-            let name = e["name"].as_str().unwrap();
-            let cols: Vec<String> = match e.get("columns") {
-                Some(Value::Array(a)) => a.iter().map(|x| x.as_str().unwrap().to_string()).collect(),
-                _ => COLUMNS.iter().map(|x| x.to_string()).collect(),
-            };
-            let path = dir.join(format!("実績_{name}.sqlite3"));
-            let c = rusqlite::Connection::open(&path).unwrap();
-            c.execute_batch(&format!("CREATE TABLE 実績 ({})", cols.iter().map(|x| format!("[{x}]")).collect::<Vec<_>>().join(",")))
-                .unwrap();
-            for row in e["rows"].as_array().unwrap() {
-                let vals: Vec<rusqlite::types::Value> = row
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .map(|x| match x {
-                        Value::Null => rusqlite::types::Value::Null,
-                        v => rusqlite::types::Value::Text(v.as_str().unwrap().to_string()),
-                    })
-                    .collect();
-                let q = format!("INSERT INTO 実績 VALUES ({})", vec!["?"; cols.len()].join(","));
-                c.execute(&q, rusqlite::params_from_iter(vals.iter())).unwrap();
-            }
-            Part {
-                path,
-                table: "実績".into(),
-                preferred_table: "実績".into(),
-                candidates: WORK_TABLES,
-                // 勤務体系の直（shifts: [[名前, 始め, 終わり], …]。版 3.159.0 の日量）。無ければ勤務体系の無い設備
-                work: e.get("shifts").map(|sh| lotscope_core::pivot::Work {
-                    clock: lotscope_core::worksum::Clock::new(lotscope_core::worksum::segments_of(&json!({"区分": json!(sh
-                        .as_array()
-                        .unwrap()
-                        .iter()
-                        .map(|x| json!({"name": x[0], "start": x[1], "end": x[2]}))
-                        .collect::<Vec<_>>())
-                    .to_string()}))),
-                    basis: "work".into(),
-                    start: String::new(),
-                }),
-                equip: None,
-                name: name.into(),
-                lot_col: None,
-            }
-        })
-        .collect()
+    work_files::work_parts(dir, equips, &COLUMNS)
 }
 
 /// want に書いた鍵だけを比べる（lots は本数と、書いた鍵。steps は [設備, 作業開始, 作業終了, 棒の字, 印, わけ]）
@@ -147,22 +101,7 @@ fn lot_flow_matches_the_table() {
         let s = |k: &str| ask.get(k).and_then(Value::as_str).unwrap_or("").to_string();
         let (label, color) = (s("label"), s("color"));
         let o = Opts { pick: Pick::of(&s("pick")), order: Order::of(&s("order")), label: &label, color: &color, max: lotflow::MAX_LOTS };
-        let args = || ReadArgs {
-            search: "",
-            filters: "[]",
-            today: now.date(),
-            calc: None,
-            conv: &conv,
-            period: period.as_ref(),
-            now,
-            end: "作業終了",
-            start: "作業開始",
-            cols: vec![],
-            reach: false,
-            lots: false,
-            keys: vec![],
-            around: 0,
-        };
+        let args = work_files::args(&conv, period.as_ref(), now);
         let names: Vec<String> = ps.iter().map(|p| p.name.clone()).collect();
         let want = &cs["want"];
         match lotflow::count(ps, args, &keys, &o, now) {

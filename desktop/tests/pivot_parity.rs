@@ -95,6 +95,7 @@ fn pivot_answers_match_the_baked_answers() {
             sets: a.get("sets"),
             bases: a.get("bases"),
             drill: None,
+            flow: None,
         };
         let parts: Vec<Part> = c["parts"].as_array().unwrap().iter().map(part_of).collect();
         let name = c["name"].as_str().unwrap();

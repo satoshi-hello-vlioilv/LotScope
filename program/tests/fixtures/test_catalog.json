@@ -220,6 +220,13 @@
     "used-by:desktop/tests/parquet_dash.rs"
    ]
   },
+  "desktop/tests/common/work_files.rs": {
+   "kind": "作り物",
+   "runs": [
+    "used-by:desktop/tests/lotflow_cases.rs",
+    "used-by:desktop/tests/flow_cases.rs"
+   ]
+  },
   "desktop/tests/conv_backup_cases.rs": {
    "kind": "守る",
    "runs": [
@@ -1699,6 +1706,14 @@
     "check-all:cargo-test"
    ]
   },
+  "desktop/tests/flow_cases.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:cargo-test"
+   ]
+  },
   "program/tools/ui-eval-lotflow.mjs": {
    "kind": "守る",
    "runs": [
@@ -2066,6 +2081,10 @@
   "desktop/ui/src/theme.rs#colors_match_the_web_css": {
    "why": "版 3.155.0（段 G0）: 画面の GPUI の色（theme.rs の pal）は今の画面の app.css の :root と同じ値（並べている間に 2 つの画面の色がずれない。G8 までは CSS が元）",
    "mutation": "版 3.155.0 に流した: theme.rs の ACCENT を 0xe6a52e から 0xe6a52f に変える → lotscope-ui の theme::tests::colors_match_the_web_css が FAILED"
+  },
+  "desktop/src/worklog_write.rs#relink_cases_match_the_table": {
+   "why": "版 3.171.0: 作業実績の設備ファイルを .sqlite3 から .parquet へ替えたとき（ファイル名の決まりだけを替えた形）、スキャンが拡張子だけ違うファイルを同じ設備に結び直す（名前→ファイル ID〈同じ拡張子だけ。消したファイルの ID を別の設備の新しいファイルが使い回しても取り違えない〉→拡張子だけ違う 1 対 1 の順）。人が書いた事例の表 program/tests/fixtures/relink_cases.json と突き合わせる",
+   "mutation": "版 3.171.0 に流した: lists.rs の match_files で reform_pairs を呼ばない → lib の worklog_write::tests::relink_cases_match_the_table が FAILED。resolve の拡張子だけ違う結び直しを外す → parquet_dash の段 ②' が 198 か所違って FAILED。keep_apart（隔てた行と同じ幹のファイルを結ばない）を何もしない形にする → 事例「隔てた行と同じ幹」で読み（lists::resolve）と探すの結びが食い違って FAILED"
   }
  }
 }
