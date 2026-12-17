@@ -244,12 +244,13 @@ fn utilization(
 /// 作業 1 本（read_ops が読んだ作業の 1 つ）
 #[derive(Debug, Clone)]
 pub struct Op {
-    pub key: String,
     pub start: Option<NaiveDateTime>,
     pub end: Option<NaiveDateTime>,
     pub n: i64,
-    pub values: HashMap<String, Own>,
-    pub nums: HashMap<String, f64>,
+    /// 列の値（最初の行の値）と数の和（数でない値は足さない）。並びは Read::cols（設備ごとに違う。col_at で引く。版 3.170.0: 作業ごとの
+    /// 列の名前の表をやめた。大きい作業実績で作業 1 本ずつ表を作り・写し・捨てる所が ABC の時間の半分を超えていた）
+    pub values: Vec<Own>,
+    pub nums: Vec<f64>,
     pub why: String,
     pub carry: bool,
     pub after: bool,
@@ -266,6 +267,13 @@ pub struct Read {
     pub end: String,
     pub range: Option<(String, String)>,
     pub lot: String,
+    /// 作業の values・nums の列の名前の並び（読んだ列。設備ごとに違う）
+    pub cols: Vec<String>,
+}
+
+/// 列の名前 → Read::cols の番号
+pub fn col_at(cols: &[String], name: &str) -> Option<usize> {
+    cols.iter().position(|x| x == name)
 }
 
 /// 読む引数（read_ops の引数）
@@ -530,9 +538,11 @@ pub fn read_ops(part: &Part, a: &ReadArgs) -> R<Read> {
     let q = pivot::Select { table: &t, sel: &sel_sql, wh: &wh, params: &params };
     let rows: Vec<Vec<Own>> = pivot::read_rows_capped(&c, &q, MAX_ROWS, too_many_text, ask.as_ref())?;
     let (ns, ne) = (s_cols.len() * 2, e_cols.len() * 2);
-    let pairs = |row: &[Own], at: usize, k: usize| -> Vec<(Own, Own)> {
-        (0..k).map(|i| (row[at + 2 * i].clone(), row[at + 2 * i + 1].clone())).collect()
-    };
+    // 日時の列の組の値（行ごとに器を使い回す。版 3.170.0）
+    fn pairs<'r>(buf: &mut Vec<(Py<'r>, Py<'r>)>, row: &'r [Own], at: usize, k: usize) {
+        buf.clear();
+        buf.extend((0..k).map(|i| (row[at + 2 * i].py(), row[at + 2 * i + 1].py())));
+    }
     let lo_carry = match &span {
         Some(sp) if a.reach || a.around > 0 => {
             ymd(date_of(&sp.0).unwrap() - if a.around > 0 { Duration::days(a.around) } else { Duration::days(back.num_days()) })
@@ -544,13 +554,15 @@ pub fn read_ops(part: &Part, a: &ReadArgs) -> R<Read> {
         _ => String::new(),
     };
     let mut ops: Vec<Op> = vec![];
-    let mut at: HashMap<String, usize> = HashMap::new();
+    // 作業の鍵（作業開始の日時の字・読めなければ work_key の字・空なら '#n'）→ 作業の番号。鍵は字と 1 対 1 の数（版 3.170.0）
+    let mut at: HashMap<worksum::LotKey, usize> = HashMap::new();
     let mut last_any: Option<NaiveDateTime> = None;
+    let (mut sv, mut ev) = (Vec::with_capacity(s_cols.len()), Vec::with_capacity(e_cols.len()));
     for row in &rows {
-        let sp_pairs = pairs(row, 0, s_cols.len());
-        let sv: Vec<(Py, Py)> = sp_pairs.iter().map(|(x, y)| (x.py(), y.py())).collect();
+        pairs(&mut sv, row, 0, s_cols.len());
         let (s_dt, s_day, _) = read_stamp(&sv);
-        let stamp = s_dt.map(iso).unwrap_or(s_day);
+        // 作業日で期間を見るときだけ日時の字を作る
+        let stamp = if span.is_some() && pc.is_empty() { s_dt.map(iso).unwrap_or(s_day) } else { String::new() };
         if let Some(s) = s_dt {
             if last_any.is_none_or(|l| s > l) {
                 last_any = Some(s);
@@ -578,20 +590,22 @@ pub fn read_ops(part: &Part, a: &ReadArgs) -> R<Read> {
                 }
             }
         }
-        let mut k = if s_dt.is_some() { stamp.clone() } else { worksum::work_key(&row[0].py(), &row[1].py()) };
-        if k.is_empty() {
-            k = format!("#{}", ops.len());
-        }
+        let k = match s_dt {
+            Some(t) => worksum::LotKey::at(t),
+            None => match worksum::work_key(&row[0].py(), &row[1].py()) {
+                k if k.is_empty() => worksum::LotKey::Text(format!("#{}", ops.len())),
+                k => worksum::LotKey::of(k),
+            },
+        };
         let i = match at.get(&k) {
             Some(i) => *i,
             None => {
                 ops.push(Op {
-                    key: k.clone(),
                     start: s_dt,
                     end: None,
                     n: 0,
-                    values: HashMap::new(),
-                    nums: HashMap::new(),
+                    values: row[ns + ne..ns + ne + want.len()].to_vec(),
+                    nums: vec![0.0; want.len()],
                     why: if s_dt.is_some() { String::new() } else { "nostart".into() },
                     carry,
                     after,
@@ -605,8 +619,7 @@ pub fn read_ops(part: &Part, a: &ReadArgs) -> R<Read> {
         };
         let o = &mut ops[i];
         o.n += 1;
-        let ep = pairs(row, ns, e_cols.len());
-        let ev: Vec<(Py, Py)> = ep.iter().map(|(x, y)| (x.py(), y.py())).collect();
+        pairs(&mut ev, row, ns, e_cols.len());
         let (mut e, _, why) = read_stamp(&ev);
         if let (Some(ee), Some(ss)) = (e, o.start) {
             if ee < ss && ee.date() == ss.date() {
@@ -635,11 +648,9 @@ pub fn read_ops(part: &Part, a: &ReadArgs) -> R<Read> {
                 o.lots.push((ln, vals));
             }
         }
-        for (j, col) in want.iter().enumerate() {
-            let v = &row[ns + ne + j];
-            o.values.entry(col.clone()).or_insert_with(|| v.clone());
+        for (j, v) in row[ns + ne..ns + ne + want.len()].iter().enumerate() {
             if let Some(f) = py_float_of(v) {
-                *o.nums.entry(col.clone()).or_insert(0.0) += f;
+                o.nums[j] += f;
             }
         }
     }
@@ -686,7 +697,7 @@ pub fn read_ops(part: &Part, a: &ReadArgs) -> R<Read> {
         }
         ops.retain(|o| !(o.carry && o.end.is_none()));
     }
-    Ok(Read { ops, start, end: stop, range: span, lot })
+    Ok(Read { ops, start, end: stop, range: span, lot, cols: want })
 }
 
 fn exprs_get(exprs: &Exprs, x: &str) -> Option<String> {
@@ -716,6 +727,12 @@ pub fn why_text(k: &str) -> String {
 /// 区間を出せない作業の理由ごとの数（多い順）
 fn reasons<'a>(ops: impl IntoIterator<Item = &'a Op>) -> Value {
     let mut by: Vec<(String, i64)> = vec![];
+    count_why(&mut by, ops);
+    why_map(by)
+}
+
+/// 理由ごとの数を足す（出た順。why_map が多い順にする）
+fn count_why<'a>(by: &mut Vec<(String, i64)>, ops: impl IntoIterator<Item = &'a Op>) {
     for o in ops {
         if o.end.is_none() && !o.why.is_empty() {
             match by.iter_mut().find(|x| x.0 == o.why) {
@@ -724,6 +741,9 @@ fn reasons<'a>(ops: impl IntoIterator<Item = &'a Op>) -> Value {
             }
         }
     }
+}
+
+fn why_map(mut by: Vec<(String, i64)>) -> Value {
     by.sort_by_key(|x| -x.1);
     let mut m = Map::new();
     for (k, n) in by {
@@ -825,11 +845,11 @@ pub fn gantt(
             }
         }
         if bars.len() < MAX_OPS {
-            let text = if label.is_empty() { String::new() } else { text_of(o.values.get(label)) };
+            let text = if label.is_empty() { String::new() } else { text_of(col_at(&read.cols, label).map(|j| &o.values[j])) };
             let col = if color.is_empty() {
                 String::new()
             } else {
-                match o.values.get(color) {
+                match col_at(&read.cols, color).map(|j| &o.values[j]) {
                     Some(v) if v.py().truthy() => v.py().py_str(),
                     _ => String::new(),
                 }
@@ -863,15 +883,17 @@ pub fn gantt(
 }
 
 // ------------------------------------------------------------------ 全設備のリードタイム
-fn nums_of(vals: &HashMap<String, Own>) -> HashMap<String, f64> {
-    vals.iter().filter_map(|(k, v)| py_float_of(v).map(|f| (k.clone(), f))).collect()
-}
-
 /// 1 本のロットが通った作業と、その作業でのロットの値
 type Passes<'a> = Vec<(&'a Op, &'a HashMap<String, Own>)>;
 
-/// 設備ごとの読んだ答え → ロットごとの作業 1 本の並び
-pub fn lead_ops(reads: &[Read]) -> Vec<Op> {
+/// 設備ごとの読んだ答え → (ロットごとの作業 1 本の並び, 作業の値の列の並び〈品種の列と量の列〉)
+pub fn lead_ops(reads: &[Read], cls: &[String], qty: &str) -> (Vec<Op>, Vec<String>) {
+    let mut cols: Vec<String> = vec![];
+    for c in cls.iter().map(String::as_str).chain(Some(qty).filter(|q| !QTYS.contains(q))) {
+        if !cols.iter().any(|x| x == c) {
+            cols.push(c.to_string());
+        }
+    }
     let mut by: Vec<(String, Passes)> = vec![];
     let mut at: HashMap<&str, usize> = HashMap::new();
     for r in reads {
@@ -885,13 +907,12 @@ pub fn lead_ops(reads: &[Read]) -> Vec<Op> {
             }
         }
     }
-    let mk = |key: &str, start, end, vals: &HashMap<String, Own>, why: &str, steps: usize| Op {
-        key: key.into(),
+    let mk = |start, end, vals: &HashMap<String, Own>, why: &str, steps: usize| Op {
         start,
         end,
         n: 1,
-        values: vals.clone(),
-        nums: nums_of(vals),
+        values: cols.iter().map(|c| vals.get(c).cloned().unwrap_or(Own::None)).collect(),
+        nums: cols.iter().map(|c| vals.get(c).and_then(py_float_of).unwrap_or(0.0)).collect(),
         why: why.into(),
         carry: false,
         after: false,
@@ -900,13 +921,13 @@ pub fn lead_ops(reads: &[Read]) -> Vec<Op> {
         steps: steps as i64,
     };
     let mut out = vec![];
-    for (ln, xs) in &by {
+    for (_, xs) in &by {
         let mut timed: Vec<&(&Op, &HashMap<String, Own>)> = xs.iter().filter(|x| x.0.start.is_some()).collect();
         if timed.is_empty() {
             if xs.iter().all(|x| x.0.carry || x.0.after) {
                 continue;
             }
-            out.push(mk(ln, None, None, xs[0].1, "nostart", xs.len()));
+            out.push(mk(None, None, xs[0].1, "nostart", xs.len()));
             continue;
         }
         timed.sort_by_key(|x| x.0.start);
@@ -927,10 +948,10 @@ pub fn lead_ops(reads: &[Read]) -> Vec<Op> {
             b = None;
             why = "before".into();
         }
-        out.push(mk(ln, Some(a), b, first.1, &why, timed.len()));
+        out.push(mk(Some(a), b, first.1, &why, timed.len()));
     }
     out.sort_by_key(|o| (o.start.is_none(), o.start.unwrap_or(NaiveDateTime::MIN)));
-    out
+    (out, cols)
 }
 
 // ------------------------------------------------------------------ ABC 分析と換算係数
@@ -985,121 +1006,153 @@ struct Item {
     qty: N,
 }
 
-/// 作業の並び → 品種ごとの ABC 分析と換算係数
-pub fn abc(ops: &[Op], cls: &[String], qty: &str, base: &str, limits: &[f64], each: bool) -> Map<String, Value> {
-    let cols: Vec<String> = cls.to_vec();
-    let mut items: Vec<Item> = vec![];
-    for o in ops {
-        let mut parts: Vec<String> = cols
-            .iter()
-            .map(|c| match o.values.get(c) {
-                None | Some(Own::None) => String::new(),
-                Some(v) => pyfmt::strip(&v.py().py_str()).to_string(),
-            })
-            .collect();
-        if parts.is_empty() {
-            parts.push(String::new());
-        }
-        let k = parts.join(KEY_SEP);
-        let i = match items.iter().position(|x| x.key == k) {
-            Some(i) => i,
-            None => {
-                items.push(Item { key: k, parts, lots: 0, timed: 0, minutes: 0.0, sum: 0.0, avg: None, occ: None, qty: N::I(0) });
-                items.len() - 1
+/// 作業の並び → 品種ごとの ABC 分析と換算係数（cols は作業の値の列の並び。Read::cols）
+pub fn abc(ops: &[&Op], cols: &[String], cls: &[String], qty: &str, base: &str, limits: &[f64], each: bool) -> Map<String, Value> {
+    let mut acc = AbcAcc::new(cls, qty);
+    acc.add(ops, cols);
+    acc.finish(base, limits, each)
+}
+
+/// ABC 分析の途中（版 3.170.0）: 設備の順に作業を足し、最後に品種を並べる。全部の設備の作業を 1 つの並びに持たずに数える
+/// （足す順は前の版の「全部の作業を 1 つに並べて数える」と同じなので、和も同じ）
+pub struct AbcAcc {
+    cls: Vec<String>,
+    qty: String,
+    items: Vec<Item>,
+    /// 品種の鍵 → items の番号
+    at: HashMap<String, usize>,
+    no_end: usize,
+    why: Vec<(String, i64)>,
+}
+
+impl AbcAcc {
+    pub fn new(cls: &[String], qty: &str) -> AbcAcc {
+        AbcAcc { cls: cls.to_vec(), qty: qty.into(), items: vec![], at: HashMap::new(), no_end: 0, why: vec![] }
+    }
+
+    /// 1 台の作業を足す（cols はその設備の作業の値の列の並び）
+    pub fn add(&mut self, ops: &[&Op], cols: &[String]) {
+        let pos: Vec<Option<usize>> = self.cls.iter().map(|c| col_at(cols, c)).collect();
+        let q = if QTYS.contains(&self.qty.as_str()) { None } else { Some(col_at(cols, &self.qty)) };
+        for o in ops {
+            let mut parts: Vec<String> = pos
+                .iter()
+                .map(|j| match j.map(|j| &o.values[j]) {
+                    None | Some(Own::None) => String::new(),
+                    Some(v) => pyfmt::strip(&v.py().py_str()).to_string(),
+                })
+                .collect();
+            if parts.is_empty() {
+                parts.push(String::new());
             }
-        };
-        let x = &mut items[i];
-        x.lots += 1;
-        if let Some(m) = minutes(o) {
-            x.timed += 1;
-            x.minutes += m;
-        }
-        if !QTYS.contains(&qty) {
-            x.sum += o.nums.get(qty).copied().unwrap_or(0.0);
-        }
-    }
-    for x in items.iter_mut() {
-        x.avg = if x.timed > 0 { Some(x.minutes / x.timed as f64) } else { None };
-        x.occ = x.avg.map(|a| x.lots as f64 * a);
-        x.qty = match qty {
-            "lots" => N::I(x.lots),
-            "time" => N::F(x.occ.unwrap_or(0.0)),
-            _ => N::F(x.sum),
-        };
-    }
-    items.sort_by(|a, b| b.qty.f().partial_cmp(&a.qty.f()).unwrap_or(std::cmp::Ordering::Equal).then_with(|| a.key.cmp(&b.key)));
-    let total = N::sum(items.iter().map(|x| x.qty));
-    let mut lims: Vec<f64> = limits.to_vec();
-    lims.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    let lots_all: i64 = items.iter().map(|x| x.lots).sum();
-    let occ_all = N::sum(items.iter().map(|x| N::F(x.occ.unwrap_or(0.0))));
-    let timed: Vec<usize> = (0..items.len()).filter(|i| items[*i].avg.is_some()).collect();
-    let (rf, ref_name): (Option<f64>, String) = match base {
-        "avg" => {
-            let n: i64 = timed.iter().map(|i| items[*i].timed).sum();
-            let m = py_sum(timed.iter().map(|i| items[*i].minutes));
-            (if n > 0 { Some(m / n as f64) } else { None }, "全作業の平均".into())
-        }
-        "top" => {
-            let top = timed.iter().copied().fold(None::<usize>, |best, i| match best {
-                Some(b) if items[b].lots >= items[i].lots => Some(b),
-                _ => Some(i),
-            });
-            match top {
-                Some(t) => {
-                    (items[t].avg, format!("いちばん多い品種「{}」", if items[t].key.is_empty() { "（空欄）" } else { &items[t].key }))
+            let k = parts.join(KEY_SEP);
+            let i = match self.at.get(&k) {
+                Some(i) => *i,
+                None => {
+                    self.at.insert(k.clone(), self.items.len());
+                    self.items.push(Item { key: k, parts, lots: 0, timed: 0, minutes: 0.0, sum: 0.0, avg: None, occ: None, qty: N::I(0) });
+                    self.items.len() - 1
                 }
-                None => (None, String::new()),
+            };
+            let x = &mut self.items[i];
+            x.lots += 1;
+            if let Some(m) = minutes(o) {
+                x.timed += 1;
+                x.minutes += m;
+            }
+            if let Some(j) = q {
+                x.sum += j.map(|j| o.nums[j]).unwrap_or(0.0);
             }
         }
-        b => match timed.iter().find(|i| items[**i].key == b) {
-            Some(i) => (items[*i].avg, format!("品種「{b}」")),
-            None => (None, format!("品種「{b}」（作業がありません）")),
-        },
-    };
-    let rf = rf.filter(|r| *r != 0.0);
-    let mut run = N::I(0);
-    let mut out_items = vec![];
-    let mut conv_sum: Vec<N> = vec![];
-    for (i, x) in items.iter().enumerate() {
-        run = match (run, x.qty) {
-            (N::I(a), N::I(b)) => N::I(a + b),
-            (a, b) => N::F(a.f() + b.f()),
-        };
-        let share = if total.f() != 0.0 { py_round(x.qty.f() / total.f() * 100.0, 4) } else { 0.0 };
-        let cum = if total.f() != 0.0 { py_round(run.f() / total.f() * 100.0, 4) } else { 0.0 };
-        let ri = rank_of(i, cum, &lims, each);
-        let factor = match (rf, x.avg) {
-            (Some(r), Some(a)) => Some(py_round(a / r, 4)),
-            _ => None,
-        };
-        let conv = factor.map(|f| py_round(x.lots as f64 * f, 4));
-        // 換算が無い・0.0 は整数の 0（全部がそれなら計も整数）
-        conv_sum.push(conv.filter(|c| *c != 0.0).map(N::F).unwrap_or(N::I(0)));
-        out_items.push(json!({
-            "key": x.key, "parts": x.parts, "lots": x.lots, "timed": x.timed, "minutes": py_round(x.minutes, 2),
-            "avg": x.avg.map(|a| py_round(a, 2)), "occ": x.occ.map(|o| py_round(o, 2)), "qty": x.qty.json(),
-            "share": share, "cum": cum, "ri": ri, "rank": rank_name(ri),
-            "lotShare": if lots_all != 0 { py_round(x.lots as f64 / lots_all as f64 * 100.0, 4) } else { 0.0 },
-            "occShare": if occ_all.f() != 0.0 { py_round(x.occ.unwrap_or(0.0) / occ_all.f() * 100.0, 4) } else { 0.0 },
-            "factor": factor, "conv": conv,
-        }));
+        self.no_end += ops.iter().filter(|o| minutes(o).is_none()).count();
+        count_why(&mut self.why, ops.iter().copied());
     }
-    let mut m = Map::new();
-    m.insert("items".into(), json!(out_items));
-    m.insert("total".into(), total.json());
-    m.insert("base".into(), json!({"minutes": rf.map(|r| py_round(r, 2)), "name": ref_name}));
-    m.insert("conv".into(), N::sum(conv_sum).round(4).json());
-    m.insert("lots".into(), json!(lots_all));
-    m.insert("occ".into(), occ_all.round(2).json());
-    m.insert("noEnd".into(), json!(ops.iter().filter(|o| minutes(o).is_none()).count()));
-    m.insert("why".into(), reasons(ops.iter()));
-    m.insert("cls".into(), json!(cols));
-    m.insert(
-        "ranks".into(),
-        json!({"each": each, "lims": if each { vec![] } else { lims.clone() }, "count": if each { items.len() } else { lims.len() + 1 }}),
-    );
-    m
+
+    /// 品種を並べて答えにする
+    pub fn finish(self, base: &str, limits: &[f64], each: bool) -> Map<String, Value> {
+        let AbcAcc { cls: cols, qty, mut items, no_end, why, .. } = self;
+        let qty = qty.as_str();
+        for x in items.iter_mut() {
+            x.avg = if x.timed > 0 { Some(x.minutes / x.timed as f64) } else { None };
+            x.occ = x.avg.map(|a| x.lots as f64 * a);
+            x.qty = match qty {
+                "lots" => N::I(x.lots),
+                "time" => N::F(x.occ.unwrap_or(0.0)),
+                _ => N::F(x.sum),
+            };
+        }
+        items.sort_by(|a, b| b.qty.f().partial_cmp(&a.qty.f()).unwrap_or(std::cmp::Ordering::Equal).then_with(|| a.key.cmp(&b.key)));
+        let total = N::sum(items.iter().map(|x| x.qty));
+        let mut lims: Vec<f64> = limits.to_vec();
+        lims.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        let lots_all: i64 = items.iter().map(|x| x.lots).sum();
+        let occ_all = N::sum(items.iter().map(|x| N::F(x.occ.unwrap_or(0.0))));
+        let timed: Vec<usize> = (0..items.len()).filter(|i| items[*i].avg.is_some()).collect();
+        let (rf, ref_name): (Option<f64>, String) = match base {
+            "avg" => {
+                let n: i64 = timed.iter().map(|i| items[*i].timed).sum();
+                let m = py_sum(timed.iter().map(|i| items[*i].minutes));
+                (if n > 0 { Some(m / n as f64) } else { None }, "全作業の平均".into())
+            }
+            "top" => {
+                let top = timed.iter().copied().fold(None::<usize>, |best, i| match best {
+                    Some(b) if items[b].lots >= items[i].lots => Some(b),
+                    _ => Some(i),
+                });
+                match top {
+                    Some(t) => {
+                        (items[t].avg, format!("いちばん多い品種「{}」", if items[t].key.is_empty() { "（空欄）" } else { &items[t].key }))
+                    }
+                    None => (None, String::new()),
+                }
+            }
+            b => match timed.iter().find(|i| items[**i].key == b) {
+                Some(i) => (items[*i].avg, format!("品種「{b}」")),
+                None => (None, format!("品種「{b}」（作業がありません）")),
+            },
+        };
+        let rf = rf.filter(|r| *r != 0.0);
+        let mut run = N::I(0);
+        let mut out_items = vec![];
+        let mut conv_sum: Vec<N> = vec![];
+        for (i, x) in items.iter().enumerate() {
+            run = match (run, x.qty) {
+                (N::I(a), N::I(b)) => N::I(a + b),
+                (a, b) => N::F(a.f() + b.f()),
+            };
+            let share = if total.f() != 0.0 { py_round(x.qty.f() / total.f() * 100.0, 4) } else { 0.0 };
+            let cum = if total.f() != 0.0 { py_round(run.f() / total.f() * 100.0, 4) } else { 0.0 };
+            let ri = rank_of(i, cum, &lims, each);
+            let factor = match (rf, x.avg) {
+                (Some(r), Some(a)) => Some(py_round(a / r, 4)),
+                _ => None,
+            };
+            let conv = factor.map(|f| py_round(x.lots as f64 * f, 4));
+            // 換算が無い・0.0 は整数の 0（全部がそれなら計も整数）
+            conv_sum.push(conv.filter(|c| *c != 0.0).map(N::F).unwrap_or(N::I(0)));
+            out_items.push(json!({
+                "key": x.key, "parts": x.parts, "lots": x.lots, "timed": x.timed, "minutes": py_round(x.minutes, 2),
+                "avg": x.avg.map(|a| py_round(a, 2)), "occ": x.occ.map(|o| py_round(o, 2)), "qty": x.qty.json(),
+                "share": share, "cum": cum, "ri": ri, "rank": rank_name(ri),
+                "lotShare": if lots_all != 0 { py_round(x.lots as f64 / lots_all as f64 * 100.0, 4) } else { 0.0 },
+                "occShare": if occ_all.f() != 0.0 { py_round(x.occ.unwrap_or(0.0) / occ_all.f() * 100.0, 4) } else { 0.0 },
+                "factor": factor, "conv": conv,
+            }));
+        }
+        let mut m = Map::new();
+        m.insert("items".into(), json!(out_items));
+        m.insert("total".into(), total.json());
+        m.insert("base".into(), json!({"minutes": rf.map(|r| py_round(r, 2)), "name": ref_name}));
+        m.insert("conv".into(), N::sum(conv_sum).round(4).json());
+        m.insert("lots".into(), json!(lots_all));
+        m.insert("occ".into(), occ_all.round(2).json());
+        m.insert("noEnd".into(), json!(no_end));
+        m.insert("why".into(), why_map(why));
+        m.insert("cls".into(), json!(cols));
+        let ranks = if each { items.len() } else { lims.len() + 1 };
+        m.insert("ranks".into(), json!({"each": each, "lims": if each { vec![] } else { lims.clone() }, "count": ranks}));
+        m
+    }
 }
 
 /// 基準の期間（地点 A）の換算係数を、いまの期間（地点 B）の答えに当てる

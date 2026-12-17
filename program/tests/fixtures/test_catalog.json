@@ -1815,6 +1815,14 @@
     "ci:ci.yml:test（Rust・表だけの形）",
     "check-all:cargo-test"
    ]
+  },
+  "desktop/tests/abc_cases.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:cargo-test"
+   ]
   }
  },
  "removed": {

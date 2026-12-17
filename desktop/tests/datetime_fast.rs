@@ -152,6 +152,22 @@ fn lot_key_is_one_to_one() {
             assert_eq!(a == b, ka == kb, "{a:?} {b:?}");
         }
     }
+    // 日時からの鍵（作業の鍵。版 3.170.0）は、その日時の字の鍵と同じ（0〜9999 年の外も・閏年の 2/29・0 時と 23:59:59 も）
+    let fmt = "%Y-%m-%d %H:%M:%S";
+    for t in ["2024-02-29 00:00:00", "2024-12-31 23:59:59", "0001-01-01 00:00:00", "9999-12-31 23:59:59", "0999-05-06 07:08:09"] {
+        let t = chrono::NaiveDateTime::parse_from_str(t, fmt).unwrap();
+        assert_eq!(LotKey::at(t), LotKey::of(t.format(fmt).to_string()), "{t}");
+    }
+    for d in [chrono::NaiveDate::from_ymd_opt(10000, 1, 1).unwrap(), chrono::NaiveDate::from_ymd_opt(-1, 3, 4).unwrap()] {
+        let t = d.and_hms_opt(1, 2, 3).unwrap();
+        assert_eq!(LotKey::at(t), LotKey::of(t.format(fmt).to_string()), "{t}");
+        assert!(matches!(LotKey::at(t), LotKey::Text(_)), "{t}");
+    }
+    let base = chrono::NaiveDate::from_ymd_opt(2020, 1, 1).unwrap().and_hms_opt(0, 0, 0).unwrap();
+    for _ in 0..20000 {
+        let t = base + chrono::Duration::seconds(r(1 << 28) as i64);
+        assert_eq!(LotKey::at(t), LotKey::of(t.format(fmt).to_string()), "{t}");
+    }
     // 字と数の行き来（text と parse は 1 対 1。日付だけは時刻つきと分ける）
     for s in ["2024-01-02", "2024-01-02 00:00:00", "0001-01-01", "9999-12-31 23:59:59"] {
         let st = Stamp::parse(s).expect(s);

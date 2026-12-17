@@ -1946,7 +1946,9 @@ impl Ctx<'_> {
         let lims = abc_lims(o.as_object().unwrap_or(&Map::new()));
         let each = o.get("rankBy").and_then(Value::as_str) == Some("each");
         let eorder = names(p.get("eorder"), MAX_EQUIPS);
-        let (mut equips, mut skipped, mut every, mut reads) = (vec![], vec![], vec![], vec![]);
+        let (mut equips, mut skipped, mut reads) = (vec![], vec![], vec![]);
+        // 全部の設備の ABC: 設備ごとに足して、読んだ作業はすぐ捨てる（リードタイムはロットを設備をまたいで集めるので読んだ物を持つ）。版 3.170.0
+        let mut acc = operation::AbcAcc::new(&cls, &qty);
         let (mut rng, mut start_col, mut end_col): (Option<(String, String)>, String, String) = (None, String::new(), String::new());
         let total = parts.len();
         for (i, part) in order_parts(parts.to_vec(), &eorder).into_iter().enumerate() {
@@ -1971,13 +1973,17 @@ impl Ctx<'_> {
             if rng.is_none() {
                 rng = r.range.clone();
             }
-            let mine: Vec<operation::Op> = r.ops.iter().filter(|x| !x.carry && !x.after).cloned().collect();
+            let mine: Vec<&operation::Op> = r.ops.iter().filter(|x| !x.carry && !x.after).collect();
             let mut e = Map::new();
             e.insert("name".into(), json!(part.name));
-            e.extend(operation::abc(&mine, &cls, &qty, &base, &lims, each));
+            e.extend(operation::abc(&mine, &r.cols, &cls, &qty, &base, &lims, each));
             equips.push(e);
-            every.extend(mine);
-            reads.push(r);
+            if !lead {
+                acc.add(&mine, &r.cols);
+            } else {
+                drop(mine);
+                reads.push(r);
+            }
         }
         if equips.is_empty() {
             return Err(no_equips(&skipped));
@@ -1989,8 +1995,12 @@ impl Ctx<'_> {
             );
         }
         crate::progress::step("abc", 0, 0); // 品種を並べる（n/of なし）
-        let ops = if lead { operation::lead_ops(&reads) } else { every };
-        let all = operation::abc(&ops, &cls, &qty, &base, &lims, each);
+        let all = if lead {
+            let (ops, cols) = operation::lead_ops(&reads, &cls, &qty);
+            operation::abc(&ops.iter().collect::<Vec<_>>(), &cols, &cls, &qty, &base, &lims, each)
+        } else {
+            acc.finish(&base, &lims, each)
+        };
         Ok(AbcPass { equips, all, skipped, range: rng, start: start_col, end: end_col })
     }
 
