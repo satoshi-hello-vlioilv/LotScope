@@ -410,6 +410,17 @@ impl LotKey {
         }
     }
 
+    /// 日時 → LotKey::of('%Y-%m-%d %H:%M:%S' の字) と同じ鍵（0〜9999 年は字を作らない。版 3.170.0）
+    pub fn at(t: chrono::NaiveDateTime) -> LotKey {
+        use chrono::{Datelike, Timelike};
+        match u32::try_from(t.year()) {
+            Ok(y) if y <= 9999 => {
+                LotKey::Stamp(pyfmt::Stamp { y, m: t.month(), d: t.day(), hms: Some((t.hour(), t.minute(), t.second())) }.code())
+            }
+            _ => LotKey::of(t.format("%Y-%m-%d %H:%M:%S").to_string()),
+        }
+    }
+
     /// 空（まとめない）
     pub fn is_empty(&self) -> bool {
         matches!(self, LotKey::Text(s) if s.is_empty())

@@ -1,0 +1,226 @@
+{
+ "title": "大きい作業実績の ABC 分析（全期間）を速くする",
+ "rule": "2026-11-06",
+ "evaluator": "案を作っていない別のエージェント（採点役。Opus 5.5）が、コードを読み・試作を自分で組んで壁時計で測って採点した（画面に関係のない改良。rule 2026-11-06。採点は 1 回）。(1) 読んだ物: scratchpad/abc_proposals.md・prof_abc.patch・前の採点 2026-12-parquet-speed.json（読み替え）・desktop/src/operation.rs（Op・Read・ReadArgs・read_ops・read_stamp・dt_of・gantt・lead_ops・abc・reasons）・dashboard.rs（abc_pass・abc_count・ガントの呼び手〈label が空なら r.lot を札にする〉）・worksum.rs（Own・LotKey・work_lot_key）・pyfmt.rs（Stamp・code）・progress.rs（段は thread_local）・lotflow.rs（op.lots だけを使う）・tests/parquet_dash.rs（measure・make_large）・tests/common/dash.rs（strip）・program/tools/ui_score.py。(2) 試作（本の木は変えず、worktree scratchpad/abcwt と CARGO_TARGET_DIR scratchpad/abcwt-target。prof_abc.patch を当てた上に）: 段 2＝B（r.ops を move・TPA_B_OFF で今の clone へ）・C（行の Own を写さず Py を直に作る・Vec の使い回し・作業の鍵を HashMap<LotKey, usize>〈時刻の有る作業は NaiveDateTime から Stamp の数、無い作業は LotKey::of(work_key)〉・iso の字は期間の place か日付だけのときだけ作る。TPA_C_OFF で今の道へ）・D（std::thread::scope で min(コア, 設備) 本、答えは設備の順。TPA_D）・『流しながら足す』（abc を add_items と finish_items に分け、全部の設備の答えを設備ごとに今と同じ足す順で足し、Read をすぐ捨てる。noEnd と訳〈reasons〉も同じ順で足す。TPA_ACC）。段 3＝G（段 2 に A: Op.values・nums を Read.cols〈その設備の want〉の順の Vec<Own>・Vec<f64> にし、ガント・abc・lead_ops を Read.cols で引く。全部の設備は設備ごとに足す形に固定）。差分は scratchpad/abc_G_proto.patch。(3) 測り（手元 4 コア・15 GB・release。parquet_dash の measure・TPA_PQ_FILES=8・TPA_PQ_ROWS=300000＝240 万行。ABC は PROF abc_pass+drop〈abc_pass と ops・reads を捨てるまで〉の秒を、Parquet の形／SQLite の形で書く。最大メモリは子の ru_maxrss）。途中で容器が再起動し、その後は同じ実行ファイルの今の形が 10.4〜12.0 → 15.1〜20.3 秒と約 4〜7 割遅くなったので、比べは同じ時の測り同士で行った。再起動の前: 今（HEAD＋時間の記録）11.21/10.62、今（切り替えで今の道）11.96/10.40、B 14.44/12.50（遅くなる）、B＋流しながら足す 7.92/7.68。再起動の後: 今 15.78/15.13・20.30/17.42（最大 3.4〜3.5 GB）、B＋C（every を持つ）9.20/8.74（2.1 GB）、B＋流しながら足す 11.21/11.28（1.2 GB）、B＋C＋流しながら足す 8.11/8.03・9.50/8.58（1.1 GB）、D だけ 8.21/9.77（4.8 GB）、B＋C＋流しながら足す＋D 3.98/4.30（3.3 GB）、G 8.21/6.69・7.23/6.26（1.15 GB）、G＋D 3.78/3.86（2.7 GB）。(4) 答えの確かめ: G の木で dash_parity・ops_parity・pivot_parity・lotflow_cases（4 本）・cargo test --lib operation（3 本）がすべて通った。TPA_D=1 でも dash_parity が通った（scratchpad/abc_parity.log）。measure の答え（9 パネル × Parquet と SQLite の形＝18）を今の形（HEAD のソース）・G・G＋D で書き出し（試作の木の試験だけに TPA_DUMP の口を足した）、置き場の道〈mirrors.remote〉を除いて 18 個すべて一致（scratchpad/dump_base・dump_G・dump_GD）。ただし大きい作り物は 1 行 1 作業・終わりの無い作業 0・訳 {} なので、複数行の作業・持ち越し・訳の道は parity の小さい場面だけが見る。E・F は試作せず、コードと上の測りから見積もった（見積もりと書いた）。A だけ・C だけ（B 無し）は単独で測っていない（G と B＋C＋流しながら足すの差、B＋流しながら足すと B＋C＋流しながら足すの差で効き目を見た）。11 項目の読み替え（2026-12-parquet-speed.json と同じ）: わかりやすさ＝order: 測った遅い所と直す所が合っているか（設計の筋）・chunk: 変える所が 1 か所にまとまるか（責務の分かれ方）・hierarchy: いちばん重い所（主）に当たっているか・visual: 効き目と答えの一致を数で見せられるか（評価関数の作りやすさ）。使いやすさ＝steps: 利用者の待ちの減り・effortless: 答えが今と同じで設定も要らない・intuitive: 今の作りに素直に乗るか。統一感＝form: 計算の決まりが 1 つのままか・place: 置き場が自然か・共通化。美しさ＝layout: コードの整い・作る量・tone: 長期の保守の重さ。減点の読み替え: lost＝答えが変わる・機能が届かない、cut＝メモリ・ディスクの暴走、hidden_state＝待ちの段が見えなくなる、more_steps＝待ちが増える。大事な見つけ: 遅さの主は『作業 1 本ごとの小さな割り当て』で、しかも持っている物が多いほど割り当てが遅くなる（glibc の malloc）。B だけ（every に move）だと、写しが無いぶん後の設備ほど行の読み 0.17→0.5 秒・輪 0.64→1.0 秒と遅くなり、全体は今より遅い。全部の設備の答えを設備ごとに今と同じ順で足して Read をすぐ捨てる（持つ物を 1 設備ぶんにする）と、輪が遅くならず、最大メモリも 3.5 → 1.1 GB に減る。",
+ "rounds": [
+  {
+   "name": "1 回目",
+   "images": "測りの記録は採点役の scratchpad（abc_m0.log・abc_m_*.log・abc_runs2〜4.txt・abc_parity.log・試作の差分 abc_G_proto.patch）。消える置き場なので、数は各案の seen に書き写してある",
+   "self_check": "画面に出ない改良なので画像は無い。案を作った者が採点に渡す前に、release の measure（8 設備 × 30 万行）に時間の記録（read_ops の読み・行の輪・mine の clone・abc・drop）を入れて 2 回測り、重い所（作業ごとの値の表を作る・写す・捨てる）を数で確かめてから案を書いた（abc_proposals.md）。案は直す所（作業の形・写し・行の輪・並べ・専用の数え・覚える）に分け、偏りが無いようにした",
+   "proposals": {
+    "A 作業の値を列の番号の並びに": {
+     "score": {
+      "order": 7,
+      "chunk": 5,
+      "hierarchy": 6,
+      "visual": 6,
+      "steps": 5,
+      "effortless": 8,
+      "intuitive": 5,
+      "form": 7,
+      "place": 7,
+      "layout": 6,
+      "tone": 6
+     },
+     "minus": [
+      {
+       "kind": "lost",
+       "where": "書いたとおり（Read の want の番号で引き、全部の設備の abc は every で 1 回）だと、want は設備ごとに違う（列の無い設備・ロット番号の列の名前が違う設備）ので、全部の設備の ABC が別の列の値で数えられる。ガントの札は label が空なら r.lot（a.cols に無い列）を引くので、a.cols の番号にすると札が消える"
+      }
+     ],
+     "seen": "【測り】単独では測れなかった（全部の設備を 1 つの every で数える今の形のままでは、設備ごとに番号の意味が違うので答えが変わる）。G の中での効き目: B＋C＋流しながら足す 8.03〜8.58 秒 → G 6.26〜6.69 秒（SQLite の形。−1.5〜2 秒・約 2 割）、輪 0.63〜0.84 → 0.47〜0.71 秒/設備、abc_one 0.06 → 0.04 秒。最大メモリは 1.14 → 1.15 GB（変わらない）。答えは G で今と 18 個とも同じ、parity も通った。【良い所】作業ごとの HashMap 2 つと列の名前の字の写しが消え、clone・捨てる・輪のすべてが軽くなる。【悪い所】Op の形を変えるので使い手（gantt・abc・lead_ops・AbcAcc）がすべて変わる。番号の意味が Read ごとに違うという新しい決まりを、使い手が覚えておかないといけない。【作るなら】(1) 番号は Read.cols（その設備の want）で引き、全部の設備は設備ごとに足す（流しながら足す）形と組む。(2) ガントは get_val(o, &read.cols, label) のように Read.cols で引く（label が空のときの r.lot も引ける）。(3) lead_ops は値を決まった列の並び（cls＋qty）で作り、その並びを abc に渡す。(4) 無い列と Own::None は今と同じく空・0 に読む（abc は None|Some(Own::None) を空、nums は無ければ 0）。"
+    },
+    "B 写さずに動かす": {
+     "score": {
+      "order": 4,
+      "chunk": 9,
+      "hierarchy": 3,
+      "visual": 6,
+      "steps": 1,
+      "effortless": 9,
+      "intuitive": 8,
+      "form": 9,
+      "place": 9,
+      "layout": 9,
+      "tone": 8
+     },
+     "minus": [
+      {
+       "kind": "more_steps",
+       "where": "再起動の前の同じ時の測り: 今 10.40〜11.96 秒 → B 12.50〜14.44 秒（SQLite／Parquet の形。abc_pass＋捨てる）。写しを作らず元の作業を every に移すと、後の設備ほど行の読み 0.17→0.54 秒・輪 0.64→1.00 秒と遅くなる（scratchpad/abc_m_B.log）"
+      }
+     ],
+     "seen": "【測り】B だけでは遅くなった（上の減点）。clone 1.5 秒・捨てる 1.4→0.85 秒は減るが、持っている元の作業の上で次の設備の割り当てが遅くなり、差し引きで +2 秒。一方、B に『全部の設備を設備ごとに今と同じ順で足し、Read をすぐ捨てる』を足すと 7.68〜7.92 秒（再起動の前。今 10.4〜12.0 秒の約 −30%）・最大メモリ 3.5 → 1.2 GB（再起動の後）と大きく効いた。【良い所】変える所は abc_pass だけで小さい。答えは変わらない。【悪い所】書いたとおり（every に move して最後に全部で数える）では待ちが増える。lead のときは clone が残る。【作るなら】every を持たず、AbcAcc のように品種の途中（items・noEnd・訳）を設備ごとに足して最後に仕上げる（足す順が今と同じなので浮動小数の和も同じ。試作で 18 個一致）。lead は abc を &Op の並びで受ける形にすれば clone が要らない。"
+    },
+    "C 行の輪の物を減らす": {
+     "score": {
+      "order": 7,
+      "chunk": 9,
+      "hierarchy": 6,
+      "visual": 8,
+      "steps": 5,
+      "effortless": 10,
+      "intuitive": 8,
+      "form": 8,
+      "place": 9,
+      "layout": 8,
+      "tone": 8
+     },
+     "minus": [],
+     "seen": "【測り】B＋流しながら足す 11.21〜11.28 秒 → B＋C＋流しながら足す 8.03〜9.50 秒（再起動の後。約 −25%）。輪 0.9〜1.0 → 0.63〜0.84 秒/設備。B＋C（every を持つ）でも 8.74〜9.20 秒（最大 2.1 GB）。C だけ（B 無し）は測っていない（見積もり: 今の約 2 割減）。答えは G の中で今と同じ・parity も通った。【良い所】read_ops の中だけの変更で、版 3.169.0 の LotKey と同じ考え方。作業の鍵の 1 対 1 は LotKey::of が持つので、時刻の有る作業と無い作業が同じ字になる場合の合流も今と同じに保てる。どの使い手（ダッシュボード・稼働・ロットの流れ）にも効く。【悪い所】これだけでは作業ごとの HashMap と clone・捨てるが残る。【作るなら】(1) 時刻の有る作業の鍵は NaiveDateTime から pyfmt::Stamp{…}.code()（iso の字を Stamp::parse した数と同じ）、無い作業は LotKey::of(work_key)、空なら '#n' の字（今と同じ）。(2) Op.key は読まれていない（lotflow の key は別の型）ので、欄ごと消す。(3) iso の字は期間の place（clock.place は字を受ける）か、日付だけ（s_day）のときだけ作る。(4) 鍵が今と同じになることを、今の字の鍵と新しい鍵の突き合わせ（無い日・時刻だけ違う・日付だけ・空・'#n'）で確かめる試験を足す。"
+    },
+    "D 設備を並べて読む": {
+     "score": {
+      "order": 4,
+      "chunk": 7,
+      "hierarchy": 4,
+      "visual": 7,
+      "steps": 7,
+      "effortless": 5,
+      "intuitive": 6,
+      "form": 8,
+      "place": 7,
+      "layout": 7,
+      "tone": 6
+     },
+     "minus": [
+      {
+       "kind": "cut",
+       "where": "D だけ: 先に全部の設備を読んで持つので、最大メモリ 3.4〜3.5 GB → 4.8 GB（再起動の後の measure・ru_maxrss）。G＋D でも 1.15 → 2.7 GB"
+      },
+      {
+       "kind": "hidden_state",
+       "where": "progress の段は thread_local（CUR）なので、別の糸の read_ops からは『読み終えた設備 i / total』が進まない（試作では読みの段が 0 のまま、全部を読み終えてから数えの段へ飛ぶ）"
+      }
+     ],
+     "seen": "【測り】D だけ 8.21〜9.77 秒（今 15.1〜20.3 秒。約 2 倍）、B＋C＋流しながら足す＋D 3.98〜4.30 秒、G＋D 3.78〜3.86 秒（今の約 1/4）。読みの段（4 本の糸）は 2.6〜2.9 秒で、1 本の糸の 0.4〜0.6 秒/設備は 1 本の時（0.08〜0.2 秒）より遅い（SQLite を同時に読む取り合い）。答え: TPA_D=1 で dash_parity が通り、measure の 18 個も今と同じ。【良い所】作業の形を変えずに待ちを半分にでき、ほかの案と重ねて効く。【悪い所】仕事の量は減らない。画面は全部のパネルを同時に問い、窓は 1 問 1 糸なので、ほかのパネル（合算・設備グループの段 約 3 秒）と 4 コアを取り合い、実際の画面では測りほど効かない見込み。メモリが増える。【作るなら】(1) 読み終えた順ではなく設備の順で、順番が来た設備から足して捨てる（全部を持たない）。(2) 進みの段は親の糸で数える。(3) 糸の数は min(コア, 設備) より控えめに（ほかのパネルと取り合う）。(4) G を作った後に、要るなら足す。"
+    },
+    "E ABC だけの数え": {
+     "score": {
+      "order": 8,
+      "chunk": 5,
+      "hierarchy": 8,
+      "visual": 6,
+      "steps": 8,
+      "effortless": 8,
+      "intuitive": 5,
+      "form": 4,
+      "place": 6,
+      "layout": 5,
+      "tone": 4
+     },
+     "minus": [],
+     "seen": "【見積もり】試作していない。G の後に残る輪は 0.47〜0.71 秒/設備で、その内訳は日時の読み 2 回（to_datetime が字を作る）・作業ごとの values の Vec と字の写し 2 つ・nums の Vec・Op の押し込み。E は Op を作らないので values・nums・Op の割り当てが消え、輪は 0.3 秒前後・全体は 4〜5 秒（G の 6.3〜6.7 秒の約 −30%）と見積もる。ロット番号の列も読まずに済む。【良い所】ABC の数えにいちばん要る物だけを作るので、割り当ての数がいちばん少ない。【悪い所】read_ops の読み方（期間・持ち越し・後の日・終了の読み・訳・作業の合流・running）をもう 1 つの道に写すか、共通の部品へ切り出す大きな作り替えになる。読み方が 2 か所になると、片方だけ直す割れが起きやすい（計算の決まりが 2 つ）。G で同じ答えのまま 2.4 倍になった後では、残りの伸びに比べて重い。【作るなら】共通の部品は『行 → (開始, 終了, 訳, 合流の鍵)』だけにし、値の持ち方だけを使い手が決める形にする。今の道との突き合わせの試験が要る。"
+    },
+    "F 読んだ作業を覚える": {
+     "score": {
+      "order": 2,
+      "chunk": 5,
+      "hierarchy": 2,
+      "visual": 5,
+      "steps": 2,
+      "effortless": 4,
+      "intuitive": 5,
+      "form": 6,
+      "place": 6,
+      "layout": 5,
+      "tone": 3
+     },
+     "minus": [
+      {
+       "kind": "cut",
+       "where": "240 万作業の Read を覚えると、今の形で 1.5〜3.5 GB・G の形でも 1 GB 前後を問いの鍵ごとに持ち続ける（measure の ru_maxrss から見積もり）"
+      },
+      {
+       "kind": "hidden_state",
+       "where": "覚えた答えを返したのか読み直したのかが画面に出ない。ファイルの指紋が同じまま中身が変わる形（同じ大きさ・同じ時刻の書き足し）では古い答えが見えないまま出る"
+      }
+     ],
+     "seen": "【見積もり】試作していない。最初の 1 回（ダッシュボードを開いた時・期間を変えた時）は速くならない（今 15〜20 秒のまま）。基準の期間（refPeriod）は別の期間で read_ops を呼ぶので、問いの鍵に期間が入る限り同じ設備の 2 回目でも当たらない（案の『基準の期間で効く』は当たらない。期間の無い全部の行を覚えて後で絞る形なら当たるが、さらにメモリが要る）。【良い所】同じ問いの 2 回目は読みが 0 になる。【悪い所】覚える物の大きさ・消す時・指紋の確かさと、決まりが増える。待ちの主（最初の 1 回）に当たらない。【作るなら】作らない。要るなら G の後で、列の写し（colcache）と同じ置き場・同じ上限の決まりに乗せる。"
+    },
+    "G A＋B＋C の組": {
+     "score": {
+      "order": 9,
+      "chunk": 7,
+      "hierarchy": 9,
+      "visual": 8,
+      "steps": 8,
+      "effortless": 9,
+      "intuitive": 8,
+      "form": 8,
+      "place": 8,
+      "layout": 7,
+      "tone": 7
+     },
+     "minus": [],
+     "seen": "【測り】再起動の後の同じ時: 今 15.13〜20.30 秒（最大 3.4〜3.5 GB）→ G 6.26〜8.21 秒（1.15 GB）。約 −55〜60%・2.4 倍、最大メモリ −67%。G＋D は 3.78〜3.86 秒（今の約 1/4、2.7 GB）。段ごと（1 設備）: 行を読む 0.08〜0.2 秒・輪 0.47〜0.71 秒・abc_one 0.04 秒、clone と最後の捨てる（今 1.5 秒＋1.4〜2.0 秒）は 0。【答えの確かめ】dash_parity・ops_parity・pivot_parity・lotflow_cases・lib の operation（3 本）が通り、measure の 18 個の答えが今の形と同じ。【良い所】いちばん重い所（作業ごとの割り当て・写し・捨てる）にまっすぐ当たり、設定も要らず、答えも足す順も今と同じ。ダッシュボードの稼働・ロットの流れの read_ops にも C・A が効く。最大メモリも減るので、ほかのパネルと同時に問う画面でも安全。【悪い所】Op の形が変わるので、使い手 4 か所と AbcAcc を一緒に直す作る量がある。書いたとおりの B（every に move）と A（want の番号を全部の設備で共有）には割れがある（下の指摘）。【作るなら】下の指摘（B・C・A の作るなら）をすべて入れる。特に: 全部の設備の ABC は every を持たず、設備ごとに今と同じ順で足して Read をすぐ捨てる（AbcAcc。noEnd・訳も同じ順で足す）。"
+    }
+   },
+   "baseline": {
+    "今": {
+     "score": {
+      "order": 3,
+      "chunk": 6,
+      "hierarchy": 3,
+      "visual": 6,
+      "steps": 2,
+      "effortless": 8,
+      "intuitive": 7,
+      "form": 8,
+      "place": 7,
+      "layout": 5,
+      "tone": 5
+     },
+     "minus": [
+      {
+       "kind": "cut",
+       "where": "240 万作業の Op を reads と every の 2 組持つ（clone）ので、measure の最大メモリ 3.4〜3.5 GB（ru_maxrss）"
+      }
+     ],
+     "seen": "【測り】再起動の前 10.40〜11.96 秒（HEAD＋時間の記録で 10.62〜11.21 秒）、再起動の後 15.13〜20.30 秒（abc_pass＋捨てる。SQLite／Parquet の形）。内訳（1 設備）: 行を読む 0.12〜0.24 秒・輪 0.6〜1.0 秒・clone 0.18〜0.25 秒・abc_one 0.05〜0.08 秒、全部の abc 0.43〜0.6 秒・捨てる 1.4〜2.0 秒。作業ごとに HashMap 2 つ・列の名前の字・Own の写し・iso の字・鍵の字を作り、それを写して、最後に 2 組とも捨てる。"
+    }
+   }
+  }
+ ],
+ "chosen": {
+  "proposal": "G A＋B＋C の組",
+  "score": 80.0,
+  "note": "採点の指摘 1〜5 を入れて作る（B は every を持たず設備ごとに足す AbcAcc・A は Read.cols で引く・C の鍵は LotKey::at と LotKey::of・abc は &Op を受ける・評価関数 abc_cases）。D（並べて読む）は入れない"
+ },
+ "built": {
+  "name": "作った後（版 3.170.0）: G A＋B＋C の組（指摘 1〜5 を入れた形。D は入れない）",
+  "images": "測りの記録は採点役の scratchpad/abc（m-head-1〜3.log・m-new-dump.log・m-main-2〜3.log・diff-head.json／diff-new.json・dump-head.json／dump-new.json・mut1.log・mut2.log・tests.log）。消える置き場なので、数は seen に書き写してある",
+  "result": {
+   "score": {
+    "order": 9,
+    "chunk": 7,
+    "hierarchy": 9,
+    "visual": 8,
+    "steps": 8,
+    "effortless": 9,
+    "intuitive": 8,
+    "form": 9,
+    "place": 8,
+    "layout": 7,
+    "tone": 7
+   },
+   "minus": [],
+   "seen": "作った後の採点役（作っていない別のエージェント。Opus 5.5）が、差分（git diff --cached）を読み、HEAD と今の版を別の木（git worktree・別の CARGO_TARGET_DIR）に出して、同じ時に交互に測り・答えを突き合わせた（rule 2026-11-06。採点は 1 回）。【測り】parquet_dash の measure（TPA_PQ_FILES=8・TPA_PQ_ROWS=300000＝240 万行・release・手元 4 コア。実行ファイルを直に流し、最大メモリは子の ru_maxrss）。ABC 全期間 合金・作業時間（Parquet／SQLite の形の秒）: 前（HEAD）16.48/14.73・16.19/14.95・15.24/13.88（平均 15.97/14.52）→ 今 6.30/5.89・6.93/8.01・5.99/6.92（平均 6.41/6.94）。約 −52〜60%（2.1〜2.5 倍）。測り全体の壁時計 56〜59 秒 → 38.5〜44.3 秒。最大メモリ 3.38〜3.42 GB → 1.09 GB（3 回とも。−68%）。ほかの 8 パネルは揺れの内（稼働 ガント 0.64〜0.72 → 0.67〜0.81 秒・合算・設備グループの段 約 4 秒は同じ）で、遅くなった所は無い。【答えの確かめ】(1) 本の木で cargo test --locked --test abc_cases --test datetime_fast --test dash_parity --test ops_parity --test pivot_parity --test lotflow_cases --lib がすべて通った（lib 260・abc_cases 4・datetime_fast 4・ほか各 1。ops_parity は refPeriod〈abc_pass を 2 回〉の問いを含む）。program の test_catalog・test_version と cargo fmt --check も通った。(2) measure の答え（9 パネル × Parquet と SQLite の形＝18）を HEAD と今の版で書き出し、置き場の道をそろえてバイトまで一致。(3) 割れ探し（採点役が書いた abcdiff。本の木には入れない）: 設備 7 台・各 300〜500 行で、設備ごとに 合金・ロット番号・調質・重量・開始/終了の列の有る無しと列の並びを変え、同じ作業開始の行（1 本に 2〜3 行）・作業開始が空／読めない字／日付だけ／小数秒つき・作業終了が空／空の字／時刻だけ／前の時刻（翌日）／長すぎる・量の列の数でない字と前後の空白・合金の空と空白つき、を混ぜた作り物で、ABC 160 問（cls は 1 列・2 列・無い列・同じ列 2 度・ロット番号、qty は lots・time・重量・数でない列・無い列・空、base は avg・top・品種・無い品種、rankBy each・lims・span lead・refPeriod・期間なし／作業日 7・30 日／別の列〈pc の道〉／範囲・検索・設備を選ぶ）・ガント 40 問（label 空〈r.lot〉・合金・無い列・ロット番号・重量 × color）・ロットの流れ 20 問を HEAD と今の版で尋ね、220 問の答え（noEnd 0〜619・why 4 種・品種 0〜396・ガントの札 8190 本と色 7114 本を含む）がバイトまで一致した。割れは見つからなかった。(4) コードを読んで確かめた事: Read.cols は want（重複を除いた列）なので values・nums の番号は設備ごとに正しく、gantt・AbcAcc::add は col_at(Read.cols) で引く（label が空なら r.lot は want に入っているので引ける・無い列は None で空）。lead_ops は cls＋qty の決まった並びで値を作り、無い列は Own::None・数は 0（前の vals.get と同じ読み）。作業の鍵は LotKey::at（0〜9999 年は Stamp の数、外は字から of）と、時刻の無い作業は LotKey::of(work_key)・空は '#n' の字で、前の字の鍵と 1 対 1（Stamp::parse は 0 年も読むので 0 年でも同じ）。iso の字は span があり pc が空の時だけ作るが、使うのはその時の clock.place だけ。AbcAcc は設備の順・作業の順に足すので和の順は前の every と同じ、品種の並びは (量の降順, 鍵) の全順序で入れ方の順によらない、noEnd・why（出た順に数えて多い順の安定な並べ）も同じ。refPeriod は abc_pass ごとに AbcAcc を作り直すので混ざらない。(5) 評価関数が効くか（今の版の別の木で変異）: AbcAcc::add が最初の設備の列の並びを使い回す → abc_class_column_only_on_one_equipment が落ちた。同じ作業の量を足さずに上書き（nums[j] = f）→ abc_sums_equipment_with_different_columns が落ちた。【良い所】いちばん重い所（作業ごとの HashMap 2 つ・列の名前の写し・clone・最後の捨てる）にまっすぐ当たり、待ちが半分以下・最大メモリが 1/3 になった。設定は要らず、答えは前と同じ（parity・measure・220 問の割れ探しで一致）。abc は AbcAcc の薄い包みになり、計算の決まりは 1 つのまま。稼働・ロットの流れの read_ops にも同じ軽さが効く。【悪い所・残り】(1) Op.values・nums は Read ごとに番号の意味が違うという決まりを使い手が覚えておく必要がある（col_at と abc_cases が守るが、型では守られない）。(2) AbcAcc::finish の m.insert(\"ranks\", …) の中の字下げが 1 段浅いまま（長い行で rustfmt が整えず、fmt --check は通る）。(3) measure の大きい作り物は 1 行 1 作業なので、複数行の作業・訳の道の答えは abc_cases（2 台・9 行）と parity の小さい場面だけが見る（今回の割れ探し abcdiff は前後の版を比べる物で、本の木には残らない）。(4) まだ 6〜7 秒かかる（残りは行の輪と日時の読み。D〈並べて読む〉・E は入れていない）。"
+  }
+ },
+ "built_fixed": {
+  "fixes": [
+   "割れは見つからなかった（採点役が HEAD と今の版に 220 問〈列の有る無し・並びの違う 7 台・同じ作業開始の行・空・読めない字・日付だけ・長すぎる作業・数でない量 × ABC 160・ガント 40・ロットの流れ 20〉を尋ね、答えがバイトまで一致。measure の 18 個も一致）",
+   "残りの指摘 2（AbcAcc::finish の ranks の字下げが浅い・rustfmt が整えない形）を直した（数を先に変数に置いて 1 行に）"
+  ],
+  "tests": [
+   "desktop/tests/abc_cases.rs（人が答えを書いた事例: 列の並び・有る列が違う設備・同じ作業開始の合流・作業開始の無い行・翌日・数でない量・品種が空・リードタイム・ガントの字と色）",
+   "desktop/tests/datetime_fast.rs の lot_key_is_one_to_one に LotKey::at（日時からの鍵）が日時の字の鍵と同じことを足した（0〜9999 年の外・閏年・乱数 2 万）"
+  ],
+  "left": [
+   "Op.values・nums の列の番号の意味は Read ごとに違う（col_at と abc_cases が守る。型では守らない）",
+   "measure の大きい作り物は 1 行 1 作業なので、複数行の作業と訳の道は abc_cases と parity の小さい場面が見る",
+   "ABC 全期間はまだ 6〜7 秒（案 D〈設備を並べて読む〉・E は入れていない）"
+  ]
+ }
+}
