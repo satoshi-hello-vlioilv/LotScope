@@ -9,7 +9,7 @@ use crate::model::compose::{self as mc, FRow, Fields as MFields, Vm};
 use crate::model::vfilter::Owner;
 use crate::probe::{self, Row};
 use crate::theme::{fs, pal, u, HEADER_H};
-use crate::widgets::{alpha, checkbox, edit_field, ghost_btn, hex, line, primary_btn, select_group, select_list, select_opt};
+use crate::widgets::{alpha, checkbox, edit_field, ghost_btn, hex, line, path_icon, primary_btn, select_group, select_list, select_opt};
 use gpui::prelude::*;
 use gpui::{anchored, deferred, div, px, AnyElement, Context, Div, Entity, FontWeight, SharedString, Stateful, Window};
 use gpui_component::input::InputState;
@@ -31,7 +31,7 @@ const ROW_FS: f32 = 13.;
 
 /// 後の段で移す所の知らせ（押すとそう言う。何も起きない形にしない）。
 const LATER_4_EQ: &str = "設備の出し方は、後の段（G2c-4）で移します";
-const LATER_3: &str = "形・デザイン・書式の中身は、後の段（G2c-3）で移します";
+const LATER_3: &str = "デザイン・書式・置き方の中身は、後の段（G2c-3）で移します";
 
 /// 組む所で押した物。
 #[derive(Clone, Debug, PartialEq)]
@@ -61,6 +61,9 @@ pub enum DeAct {
     Later(&'static str, &'static str),
     /// 値の計算の段・割る数と基準の数の面（view::dash::pcalc）
     Pc(super::pcalc::PcAct),
+    /// ③ 形: 形を選ぶ（data-de-vis）・すべての形を開く／閉じる（data-de-formmore）
+    Vis(String),
+    FormMore,
 }
 
 /// 組む所の打つ欄（題・カラムの検索・期間の数・上位・日付で決めるのから／まで、続けて値ごとの式・単位・p%点の p・Cpk の下限・上限〈値は 6 つまで〉と、
@@ -353,6 +356,12 @@ impl Dashboard {
                 self.pc_act(a, window, cx);
                 return;
             }
+            DeAct::FormMore => {
+                c.form_open = !c.form_open;
+                cx.notify();
+                return;
+            }
+            DeAct::Vis(k) => (reload, msg) = c.set_visual(&k),
             DeAct::Later(what, stage) => {
                 self.say(&format!("{what}は、後の段（{stage}）で移します"), cx);
                 cx.notify();
@@ -751,7 +760,12 @@ impl Dashboard {
         let steps = &v.steps;
         m = m.child(step(&steps[0]));
         if !v.later.is_empty() {
-            return m.child(hint(&v.later));
+            // 稼働の形・長期推移は組み方が後の段（G2c-4）でも、③ 形でほかの形へ戻れる
+            m = m.child(hint(&v.later));
+            if let Some(x) = &v.vis {
+                m = m.child(step(&steps[2])).child(self.de_vis(x, cx));
+            }
+            return m;
         }
         // ① データ
         if v.link_pick {
@@ -825,13 +839,90 @@ impl Dashboard {
             );
         }
         // ③ 形・④ 置き方（後の段 G2c-3）
-        for s in steps.iter().skip(2) {
-            m = m.child(step(s));
+        m = m.child(step(&steps[2]));
+        if let Some(x) = &v.vis {
+            m = m.child(self.de_vis(x, cx));
         }
-        if steps.len() > 2 {
-            m = m.child(hint(LATER_3));
+        if let Some(s) = steps.get(3) {
+            m = m.child(step(s)).child(hint(LATER_3));
         }
         m
+    }
+
+    /// ③ 形（今の画面の visualsHtml: 1 段目にいまの形と「すべての形（N）…」、2 段目に向く形、開くと目的ごとの全部の形）。
+    fn de_vis(&mut self, x: &crate::model::visual::Vis, cx: &mut Cx) -> Div {
+        let chip = |f: &crate::model::visual::Form, cx: &mut Cx| {
+            let (bg, line_c, ink, ico) =
+                if f.on { (pal::H_INPUT, pal::H_INPUT, pal::ON_FILL, pal::ON_FILL) } else { (pal::SURFACE, pal::LINE, pal::INK, pal::H_INPUT) };
+            let b = div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(u(5.))
+                .h(u(32.))
+                .px(u(9.))
+                .rounded(u(8.))
+                .border_1()
+                .border_color(hex(line_c))
+                .bg(hex(bg))
+                .text_size(u(12.5))
+                .font_weight(FontWeight::BOLD)
+                .text_color(hex(ink))
+                .whitespace_nowrap()
+                .hover(move |st| st.border_color(hex(pal::H_INPUT)))
+                .child(path_icon(crate::model::visual::icon(&f.k), 17., hex(ico)))
+                .child(f.n.clone());
+            let id = probe::id("de-vis", Some(&f.k));
+            (press(b, &id, DeAct::Vis(f.k.clone()), cx), id)
+        };
+        let mut col = div().flex().flex_col().gap(u(6.));
+        let mut top = Row::new(div().flex().flex_wrap().items_center().gap(u(4.)));
+        if let Some(c) = &x.cur {
+            let (b, id) = chip(c, cx);
+            top = top.child(b, Some(id));
+        }
+        let more = ghost_btn(if x.open { "閉じる".to_string() } else { format!("すべての形（{}）…", x.all) }).ml(u(8.));
+        top = top.child(press(more, "de-formmore", DeAct::FormMore, cx), Some(probe::id("de-formmore", None)));
+        col = col.child(top.done());
+        if !x.fit.is_empty() {
+            let mut fit = Row::new(div().flex().flex_wrap().items_center().gap(u(4.)));
+            fit = fit.child(div().flex_none().mr(u(2.)).text_size(u(12.)).text_color(hex(pal::MUTED)).child("向く形"), None);
+            for f in &x.fit {
+                let (b, id) = chip(f, cx);
+                fit = fit.child(b, Some(id));
+            }
+            col = col.child(fit.done());
+        }
+        if x.open {
+            let mut grid = div().flex().flex_col().gap(u(5.));
+            for (g, fs_) in &x.grid {
+                let mut items = Row::new(div().flex().flex_wrap().flex_1().min_w_0().gap(u(4.)));
+                for f in fs_ {
+                    let (b, id) = chip(f, cx);
+                    items = items.child(b, Some(id));
+                }
+                grid = grid.child(
+                    div()
+                        .flex()
+                        .items_start()
+                        .gap(u(6.))
+                        .child(
+                            div()
+                                .flex_none()
+                                .w(u(86.))
+                                .pt(u(7.))
+                                .text_size(u(12.))
+                                .font_weight(FontWeight::EXTRA_BOLD)
+                                .text_color(hex(pal::H_META))
+                                .whitespace_nowrap()
+                                .child(g.clone()),
+                        )
+                        .child(items.done()),
+                );
+            }
+            col = col.child(grid);
+        }
+        col
     }
 
     /// ② の文（.pv-sent.de-sent）。

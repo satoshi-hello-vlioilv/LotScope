@@ -164,6 +164,9 @@ function textOf(vm) {
     if (kind === "Trend" && v.empty) return { kind: "Empty" };
     if (kind === "Bars") { const [bars] = v; return { kind, texts: bars.rows.flatMap((r) => [r.name, r.text]) }; }
     if (kind === "Trend") return { kind, texts: [...v.ticks.map((t) => t[1]), ...v.days.map((x) => x.tick).filter(Boolean), ...v.days.map((x) => x.label).filter(Boolean)] };
+    // バブル（版 3.172.0）: 今の画面の svg の字の並び（縦の目盛り・基準線・横の目盛り・名前・横と縦の軸の名前）と、凡例の段の字
+    if (kind === "Bubble") return v.empty ? { kind: "Empty" }
+      : { kind, texts: [...v.yticks.map((t) => t[1]), ...v.refs.map((r) => r.text), ...v.xticks.map((t) => t[1]), ...v.names.map((n) => n.text), v.xname, v.yname], legend: v.legend };
     if (kind === "Board") {
       const [b, f] = v;
       const cell = (c) => {
@@ -293,7 +296,10 @@ function composeOf(v, tag, typed) {
     slice: data && v.slice != null ? v.slice : null, tag: tag ? tag[1] : "",
     // 見本から組む（段 G2c-2b）: 開いているか・札「✓ 名前|説明」と印 *（いまの組みと同じ）
     ex: data && v.examples ? { open: v.examples.open, chips: v.examples.chips.map((c) => `${c.on ? "✓ " : ""}${c.name}|${c.small}${c.on ? "*" : ""}`) } : null,
-    calc: data && v.band ? calcOf(v.band, typed) : null, cpop: data && v.per_pop ? cpopOf(v.per_pop, typed) : null };
+    calc: data && v.band ? calcOf(v.band, typed) : null, cpop: data && v.per_pop ? cpopOf(v.per_pop, typed) : null,
+    // ③ 形（版 3.172.0）: いまの形・すべての形のボタンの字・向く形・開いているときの目的ごとの並び「まとまり|名前,名前*」（* は選んでいる形）
+    vis: data && v.vis ? { cur: v.vis.cur ? v.vis.cur.n : "", more: v.vis.open ? "閉じる" : `すべての形（${v.vis.all}）…`, fit: v.vis.fit.map((f) => f.n),
+      grid: v.vis.grid.map(([g, xs]) => `${g}|${xs.map((f) => `${f.n}${f.on ? "*" : ""}`).join(",")}`) } : null };
 }
 
 /** 値の札の決める数（段 G2c-2b-2: p%点の p・Cpk の下限・上限。typed の 26〜31・32〜37・38〜43）→「p90,下限1」 */
@@ -461,9 +467,11 @@ function webText() {
       return { kind: "Board", fs: String(parseFloat(getComputedStyle(tb[0]).fontSize)), flags: $$(".db-warn", bh).map(tx), meta: tx($(".db-meta", bh)), heads: head1, cols, rows };
     }
     if ($(".dp-empty", p)) return { kind: "Empty" };
+    if ($(".dp-chart .pv-cempty", p)) return { kind: "Empty" };
     const svg = $(".dp-chart svg", p);
     if (svg) {
       const texts = $$("text", svg).map(tx);
+      if (svg.getAttribute("aria-label") === "バブルチャート") return { kind: "Bubble", texts, legend: tx($(".pv-legend", p)) };
       return { kind: svg.querySelector("rect[width]") && $$("text.pv-ax", svg).some((t) => /^\d+\/\d+$/.test(t.textContent)) ? "Trend" : "Bars", texts };
     }
     return { kind: "?" };
@@ -564,7 +572,14 @@ function webText() {
       sort: data && so ? `${sel(so)}|${$("#deSort [data-de-top]", de).value}` : "", slice: data && sl ? sl.checked : null, tag: tx($(".db-ftag")),
       ex: data && $(".cp-ex", de) ? { open: $(".cp-ex", de).dataset.open === "true",
         chips: $$(".cp-exb", de).map((b) => `${tx($("b", b))}|${tx($("small", b))}${b.classList.contains("on") ? "*" : ""}`) } : null,
-      calc: data ? webCalc($("#deSent .pc-band", de)) : null, cpop: data ? webCpop($("#dePerPop")) : null };
+      calc: data ? webCalc($("#deSent .pc-band", de)) : null, cpop: data ? webCpop($("#dePerPop")) : null,
+      vis: (() => {
+        const vf = $(".de-vfit", de), grid = $(".de-vis", de);
+        if (!data || !vf || !vf.offsetParent) return null;
+        const name = (b) => tx($("span", b));
+        return { cur: tx($(".pv-cbtn.on span", vf)), more: tx($(".de-vall", vf)), fit: $$(".pv-cbtn:not(.on)", vf).map(name),
+          grid: grid && grid.dataset.open === "true" ? $$(".de-vrow", grid).map((r) => `${tx($(".de-vg", r))}|${$$(".pv-cbtn", r).map((b) => `${name(b)}${b.classList.contains("on") ? "*" : ""}`).join(",")}`) : [] };
+      })() };
   })() : null;
   return { head, bar, ed, flow, none, slicer, pop, menu, drill, panels, compose };
 }

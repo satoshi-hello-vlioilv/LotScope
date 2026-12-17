@@ -4,6 +4,7 @@
 
 pub mod board;
 pub mod boards;
+pub mod bubble;
 pub mod compose;
 pub mod dash;
 pub mod dfilter;
@@ -19,3 +20,4 @@ pub mod screen;
 pub mod slice;
 pub mod tabs;
 pub mod vfilter;
+pub mod visual;

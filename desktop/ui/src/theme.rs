@@ -95,6 +95,8 @@ pub mod dash {
     pub const GRID_LINE: u32 = 0xe6ebf0;
     pub const BASE_LINE: u32 = 0x9aa7b2;
     pub const VALUE_INK: u32 = 0x2b3a47;
+    /// 軸の名前（lotlist-pivot.css の .pv-axn: 12px・太字）
+    pub const AXIS_NAME: u32 = 0x3e4d5a;
     /// 種類の色（名前ごとに決まる色。lotlist-pivot-charts.js の CAT。データの種類の色と警告の赤は使わない）
     pub const CAT: [u32; 6] = [0x7658ae, 0x5c8a2a, 0x8a5f18, 0x5a6f77, 0x7a7a1f, 0x8e4f76];
 }

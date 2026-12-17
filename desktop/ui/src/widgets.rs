@@ -262,6 +262,161 @@ pub fn icon(kind: Icon, size: f32, color: Hsla) -> impl IntoElement {
     .flex_none()
 }
 
+/// SVG の道の 1 区切り（絶対の座標。円弧は半径・傾き・大きい弧か・右回りか・終わり）。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Seg {
+    Move(f32, f32),
+    Line(f32, f32),
+    Cubic((f32, f32), (f32, f32), (f32, f32)),
+    Arc { r: (f32, f32), rot: f32, large: bool, sweep: bool, to: (f32, f32) },
+    Close,
+}
+
+/// SVG の道の字（M・L・H・V・C・S・A・Z と小文字の相対。続く数の組は同じ命令の繰り返し〈M の後は L〉）を区切りに読む。
+/// 読めない字が来たら、そこまでの区切りを返す（形の絵は登録の字だけなので、壊れた字は試験が止める: svg_path_read）。
+pub fn svg_path(d: &str) -> Vec<Seg> {
+    svg_path_read(d).0
+}
+
+/// 区切りと、読み終えた字の数（全部読めたら d の長さ）。
+pub fn svg_path_read(d: &str) -> (Vec<Seg>, usize) {
+    let b = d.as_bytes();
+    let mut i = 0;
+    let skip = |i: &mut usize| {
+        while *i < b.len() && (b[*i] == b' ' || b[*i] == b',') {
+            *i += 1;
+        }
+    };
+    let num = |i: &mut usize| -> Option<f32> {
+        skip(i);
+        let st = *i;
+        if *i < b.len() && (b[*i] == b'-' || b[*i] == b'+') {
+            *i += 1;
+        }
+        let mut dot = false;
+        while *i < b.len() && (b[*i].is_ascii_digit() || (b[*i] == b'.' && !dot)) {
+            dot |= b[*i] == b'.';
+            *i += 1;
+        }
+        d.get(st..*i).and_then(|t| t.parse().ok())
+    };
+    let flag = |i: &mut usize| -> Option<bool> {
+        skip(i);
+        let f = matches!(b.get(*i), Some(b'0' | b'1')).then(|| b[*i] == b'1');
+        *i += usize::from(f.is_some());
+        f
+    };
+    let (mut out, mut cur, mut start, mut ctl) = (Vec::new(), (0., 0.), (0., 0.), None::<(f32, f32)>);
+    let (mut cmd, mut done) = (b'M', 0);
+    loop {
+        skip(&mut i);
+        if i >= b.len() {
+            break;
+        }
+        if b[i].is_ascii_alphabetic() {
+            cmd = b[i];
+            i += 1;
+            if cmd.eq_ignore_ascii_case(&b'Z') {
+                out.push(Seg::Close);
+                cur = start;
+                ctl = None;
+                done = i;
+                continue;
+            }
+        }
+        let rel = cmd.is_ascii_lowercase();
+        let at = |x: f32, y: f32, cur: (f32, f32)| if rel { (cur.0 + x, cur.1 + y) } else { (x, y) };
+        let pt = |i: &mut usize| Some((num(i)?, num(i)?));
+        let seg = match cmd.to_ascii_uppercase() {
+            b'M' | b'L' => {
+                let Some((x, y)) = pt(&mut i) else { break };
+                cur = at(x, y, cur);
+                ctl = None;
+                if cmd.eq_ignore_ascii_case(&b'M') {
+                    start = cur;
+                    cmd = if rel { b'l' } else { b'L' };
+                    Seg::Move(cur.0, cur.1)
+                } else {
+                    Seg::Line(cur.0, cur.1)
+                }
+            }
+            b'H' | b'V' => {
+                let Some(v) = num(&mut i) else { break };
+                let h = cmd.eq_ignore_ascii_case(&b'H');
+                cur = match (h, rel) {
+                    (true, true) => (cur.0 + v, cur.1),
+                    (true, false) => (v, cur.1),
+                    (false, true) => (cur.0, cur.1 + v),
+                    (false, false) => (cur.0, v),
+                };
+                ctl = None;
+                Seg::Line(cur.0, cur.1)
+            }
+            b'C' | b'S' => {
+                let c1 = if cmd.eq_ignore_ascii_case(&b'S') {
+                    ctl.map_or(cur, |c| (2. * cur.0 - c.0, 2. * cur.1 - c.1))
+                } else {
+                    let Some((x, y)) = pt(&mut i) else { break };
+                    at(x, y, cur)
+                };
+                let (Some(c2), Some(to)) = (pt(&mut i), pt(&mut i)) else { break };
+                let (c2, to) = (at(c2.0, c2.1, cur), at(to.0, to.1, cur));
+                cur = to;
+                ctl = Some(c2);
+                Seg::Cubic(c1, c2, to)
+            }
+            b'A' => {
+                let (Some(rx), Some(ry), Some(rot), Some(large), Some(sweep), Some((x, y))) =
+                    (num(&mut i), num(&mut i), num(&mut i), flag(&mut i), flag(&mut i), pt(&mut i))
+                else {
+                    break;
+                };
+                cur = at(x, y, cur);
+                ctl = None;
+                Seg::Arc { r: (rx, ry), rot, large, sweep, to: cur }
+            }
+            _ => break,
+        };
+        out.push(seg);
+        done = i;
+    }
+    skip(&mut done);
+    (out, done)
+}
+
+/// 形の絵（今の画面の .pv-ico: 20×20 の SVG の道を、線の太さ 1.7・端と角を丸めて描く）。d は model::visual の icon の字。
+pub fn path_icon(d: &'static str, size: f32, color: Hsla) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |b, _, window, _| {
+            let k = size / 20.;
+            let o = b.origin;
+            let p = |(x, y): (f32, f32)| point(o.x + px(x * k), o.y + px(y * k));
+            let style = gpui::PathStyle::Stroke(gpui::StrokeOptions {
+                line_width: 1.7 * k,
+                line_cap: gpui::LineCap::Round,
+                line_join: gpui::LineJoin::Round,
+                ..Default::default()
+            });
+            let mut line = PathBuilder::stroke(px(1.7 * k)).with_style(style);
+            for s in svg_path(d) {
+                match s {
+                    Seg::Move(x, y) => line.move_to(p((x, y))),
+                    Seg::Line(x, y) => line.line_to(p((x, y))),
+                    Seg::Cubic(a, c, to) => line.cubic_bezier_to(p(to), p(a), p(c)),
+                    Seg::Arc { r, rot, large, sweep, to } => line.arc_to(p(r) - o, px(rot), large, sweep, p(to)),
+                    Seg::Close => line.close(),
+                }
+            }
+            if let Ok(path) = line.build() {
+                window.paint_path(path, color);
+            }
+        },
+    )
+    .size(u(size))
+    .flex_none()
+}
+
 /// 1 行の字（入らなければ「…」）。
 pub fn line(t: impl Into<SharedString>) -> Div {
     div().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().child(t.into())

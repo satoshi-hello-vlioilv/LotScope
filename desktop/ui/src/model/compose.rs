@@ -153,6 +153,8 @@ pub struct Compose {
     pub pc_bad: std::collections::BTreeMap<usize, String>,
     pub per_pop: Option<super::pcalc::PerPop>,
     pub nums: super::pcalc::Nums,
+    /// ③ 形の「すべての形」を開いているか（formOpen。開き直すと閉じる）
+    pub form_open: bool,
 }
 
 fn s<'a>(v: &'a Value, k: &str) -> &'a str {
@@ -775,6 +777,164 @@ impl Compose {
         }
         Ok((false, None))
     }
+
+    /// いまの組み方（fitInfo。合わせたデータは ③ 形を出さないので見ない）。
+    pub fn fit_info(&self) -> super::visual::Fit {
+        let b = self.body();
+        let rows = arr(&b["rows"]);
+        let lots = [json!({"agg": "lots"})];
+        let ms = if arr(&b["measures"]).is_empty() { &lots[..] } else { arr(&b["measures"]) };
+        let r0 = rows.first();
+        super::visual::Fit {
+            rows: rows.len(),
+            cols: arr(&b["cols"]).len(),
+            meas: ms.len(),
+            num_meas: ms.iter().filter(|m| self.is_num(s(m, "column"))).count(),
+            add_meas: ms.iter().filter(|m| ADDITIVE.contains(&s(m, "agg"))).count(),
+            additive: ADDITIVE.contains(&s(&ms[0], "agg")),
+            time: r0.is_some_and(is_time_dim),
+            month: r0.is_some_and(is_month_dim),
+            work: s(&self.p, "source") == "work",
+            bin: r0.is_some_and(|d| s(d, "part") == "bin"),
+        }
+    }
+
+    /// ③ 形の見せる値（合わせた表・別のデータと合わせる組みは後の段 G2c-4 なので出さない）。
+    pub fn vis_vm(&self) -> Option<super::visual::Vis> {
+        (!self.is_board() && !self.is_link()).then(|| super::visual::vis(self.visual(), &self.fit_info(), self.is_ops(), self.form_open))
+    }
+
+    /// 形を選ぶ（setVisual）→（カラムを読み直すか・知らせ）。行の段が要る形は向く段を 1 つ入れ、数の値が要る形は数のカラムの平均を足す。
+    /// 合わせた表と、設備の実力から長期推移へ戻すのは後の段（G2c-4）。
+    pub fn set_visual(&mut self, k: &str) -> (bool, Option<String>) {
+        if k == "board" || (k == "longterm" && self.visual() == "capacity") {
+            return (false, Some(format!("{}の組み方は、後の段（G2c-4）で移します", if k == "board" { "合わせた表" } else { "長期推移" })));
+        }
+        if OPS_KINDS.contains(&k) {
+            // 稼働を見る形: 作業実績（作業開始と作業終了）で数える。ガント・ロットの流れは期間が要る（無ければ前日）
+            let mut msg = None;
+            let reload = s(&self.p, "source") != "work";
+            let p = &mut self.p;
+            p["visual"] = json!(k);
+            if !p["ops"].is_object() {
+                p["ops"] = json!({});
+            }
+            if reload {
+                p["source"] = json!("work");
+                p["filters"] = json!([]);
+                p["search"] = json!("");
+                if let Some(o) = p.as_object_mut() {
+                    o.remove("equip");
+                    o.remove("calc");
+                }
+                msg = Some("稼働は作業実績から数えるので、データを作業実績にしました".to_string());
+            }
+            if k != "abc" && !truthy(&p["period"]["kind"]) {
+                p["period"] = json!({"column": "@workday", "kind": "yesterday", "n": 7});
+            }
+            if let Some(o) = p.as_object_mut() {
+                o.remove("egroup");
+                o.remove("esplit");
+            }
+            if reload {
+                self.fields = None;
+                self.err.clear();
+            }
+            return (reload, msg);
+        }
+        self.p["visual"] = json!(k);
+        let mut msg = None;
+        if k == "slicer" {
+            // スライサーは行の段 1 つ（その列の値の札）
+            self.p["body"]["cols"] = json!([]);
+            self.list_mut("rows").truncate(1);
+        }
+        if k != "kpi" && k != "none" && arr(&self.body()["rows"]).is_empty() {
+            // 行の段が要る形: 向く段を 1 つ入れる（時の形は作業日か最初の日付の列・ほかは設備か種類の少ない列。スライサーは種類の少ない列を先に）
+            let sp: Vec<&str> = self.special().iter().map(|x| s(x, "column")).collect();
+            let fs = self.all_fields();
+            let mut few: Vec<&Value> = fs
+                .iter()
+                .filter(|f| !truthy(&f["numeric"]) && !truthy(&f["date"]) && (2..=30).contains(&f["kinds"].as_i64().unwrap_or(0)))
+                .collect();
+            few.sort_by_key(|f| f["kinds"].as_i64().unwrap_or(0));
+            let few = few.first().map(|f| s(f, "column"));
+            let equip = sp.contains(&"@equip").then_some("@equip");
+            let pick = if k == "slicer" {
+                few.or(equip)
+            } else if matches!(k, "time" | "longterm" | "line" | "area" | "stackarea" | "control" | "xbar") {
+                if sp.contains(&"@workday") {
+                    Some("@workday")
+                } else {
+                    fs.iter().find(|f| truthy(&f["date"])).map(|f| s(f, "column"))
+                }
+            } else {
+                equip.or(few)
+            };
+            if let Some(c) = pick.map(str::to_string) {
+                let d = json!({"column": c, "part": self.default_part(&c)});
+                msg = Some(format!("この形には行の段が要るので「{}」を入れました", dim_label(&d)));
+                self.p["body"]["rows"] = json!([d]);
+            }
+        }
+        if k == "longterm" {
+            // 長期推移: 日付の段は年月に。期間が無ければ直近 3 年（今年を含む）
+            let rows = self.list_mut("rows");
+            if let Some(r0) = rows.first_mut() {
+                if s(r0, "column") != "@workday" && s(r0, "part") == "date" {
+                    r0["part"] = json!("ym");
+                }
+            }
+            let r0 = rows.first().cloned();
+            if let Some(r0) = r0.filter(is_month_dim) {
+                if !truthy(&self.p["period"]["kind"]) {
+                    self.p["period"] = json!({"column": s(&r0, "column"), "kind": "years", "n": 3});
+                    msg = Some("長期推移の期間を「直近 3 年（今年を含む）」にしました（条件の期間で替えられます）".into());
+                }
+            }
+        }
+        // 値の数のカラムが要る形（箱ひげ・バイオリン・X̄-R は 1 つ、散布図・45度線は 2 つ、バブルは 3 つ）: 足りなければ数のカラムの平均を入れる
+        let need = match k {
+            "box" | "violin" | "xbar" => 1,
+            "scatter" | "diag45" => 2,
+            "bubble" => 3,
+            _ => 0,
+        };
+        let have: Vec<Value> = arr(&self.body()["measures"]).iter().filter(|m| self.is_num(s(m, "column"))).cloned().collect();
+        if have.len() < need {
+            let add: Vec<Value> = self
+                .all_fields()
+                .iter()
+                .filter(|f| truthy(&f["numeric"]) && !truthy(&f["error"]))
+                .map(|f| s(f, "column"))
+                .filter(|c| !have.iter().any(|m| s(m, "column") == *c))
+                .take(need - have.len())
+                .map(|c| json!({"agg": "avg", "column": c}))
+                .collect();
+            msg = Some(if add.is_empty() {
+                format!("この形には数のカラムの値が {need} つ要ります")
+            } else {
+                let names: Vec<String> = add.iter().map(meas_head).collect();
+                let ms: Vec<Value> = have.into_iter().chain(add).take(MAX_MEASURES).collect();
+                self.p["body"]["measures"] = Value::Array(ms);
+                format!("この形には数の値が {need} つ要るので「{}」を入れました（値の札で替えられます）", names.join("」「"))
+            });
+        }
+        self.p["body"]["grand"] = json!(k == "none" || k == "kpi");
+        (false, msg)
+    }
+}
+
+/// 足し上げる集計（ADDITIVE: 件数・ロット数・合計・n）
+const ADDITIVE: [&str; 4] = ["count", "lots", "sum", "n"];
+
+/// 年月の段か（C.isMonthDim: 作業日は年でなければ・日付の列は年月か年月日）。
+pub fn is_month_dim(d: &Value) -> bool {
+    if s(d, "column") == "@workday" {
+        s(d, "part") != "year"
+    } else {
+        matches!(s(d, "part"), "ym" | "date")
+    }
 }
 
 /// today（YYYY-MM-DD）から back 日前の日（isoBack）。
@@ -1098,6 +1258,8 @@ pub struct Vm {
     /// 値の計算の段と、割る数・基準の数の面（答え・覚え・作った数から `screen` が入れる）
     pub band: Option<super::pcalc::Band>,
     pub per_pop: Option<super::pcalc::PopVm>,
+    /// ③ 形（いまの形・向く形・すべての形。合わせた表・別のデータと合わせる組みは無い）
+    pub vis: Option<super::visual::Vis>,
 }
 
 fn field_sub(f: &Value) -> String {
@@ -1344,6 +1506,7 @@ impl Compose {
             examples: None,
             band: None,
             per_pop: None,
+            vis: self.vis_vm(),
         }
     }
 }
@@ -1458,6 +1621,52 @@ mod tests {
             Compose::open(&json!({"id": "p1", "visual": "kpi", "source": "work", "body": {"measures": [{"agg": "lots"}]}}), &[], false);
         c.fields = Some(fields());
         c
+    }
+
+    /// 形を選ぶ（setVisual）: 行の段が要る形は向く段を入れ、数の値が要る形は数のカラムの平均を足す（数でない値は外す。今の画面と同じ）。
+    /// 稼働の形は期間（前日）を入れ、長期推移は直近 3 年。合わせた表は後の段。
+    #[test]
+    fn 形を選ぶと要る物を足す() {
+        let mut c = open();
+        let (reload, msg) = c.set_visual("bubble");
+        assert!(!reload);
+        assert_eq!(c.body()["rows"], json!([{"column": "@equip", "part": ""}]));
+        assert_eq!(c.body()["measures"], json!([{"agg": "avg", "column": "重量"}]));
+        assert_eq!(c.body()["grand"], json!(false));
+        assert!(msg.as_deref().is_some_and(|m| m.starts_with("この形には数の値が 3 つ要るので「重量")), "{msg:?}");
+        // もう数の値があれば足さない（足りない分だけ。足せる列が無ければそう言う）
+        let (_, msg) = c.set_visual("scatter");
+        assert_eq!(msg.as_deref(), Some("この形には数のカラムの値が 2 つ要ります"));
+        assert_eq!(c.set_visual("kpi"), (false, None));
+        assert_eq!(c.body()["grand"], json!(true));
+        // スライサーは種類の少ない列（行の段 1 つ・列は外す）・時の形は作業日
+        let mut c = open();
+        c.set_visual("slicer");
+        assert_eq!(c.body()["rows"][0]["column"], "式A");
+        let mut c = open();
+        c.set_visual("line");
+        assert_eq!(c.body()["rows"][0]["column"], "@workday");
+        // 長期推移: 期間が無ければ直近 3 年
+        let mut c = open();
+        let (_, msg) = c.set_visual("longterm");
+        assert_eq!(c.p["period"], json!({"column": "@workday", "kind": "years", "n": 3}));
+        assert!(msg.is_some_and(|m| m.starts_with("長期推移の期間")));
+        // 稼働の形: 作業実績のままなら読み直さない・期間は前日
+        let mut c = open();
+        assert_eq!(c.set_visual("gantt"), (false, None));
+        assert_eq!(c.p["period"]["kind"], "yesterday");
+        let mut c = Compose::open(&json!({"id": "p", "visual": "kpi", "source": "src:wip", "equip": "x"}), &[], false);
+        let (reload, msg) = c.set_visual("abc");
+        assert!(reload && c.fields.is_none() && c.p["equip"].is_null() && c.p["period"].is_null());
+        assert_eq!(msg.as_deref(), Some("稼働は作業実績から数えるので、データを作業実績にしました"));
+        let mut c = open();
+        assert!(c.set_visual("board").1.is_some_and(|m| m.contains("G2c-4")));
+        assert_eq!(c.visual(), "kpi");
+        // 向く形の組み方（fitInfo）
+        let mut c = open();
+        c.set_visual("bubble");
+        let f = c.fit_info();
+        assert_eq!((f.rows, f.meas, f.num_meas, f.additive, f.work), (1, 1, 1, false, true));
     }
 
     #[test]
