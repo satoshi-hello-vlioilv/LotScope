@@ -761,10 +761,15 @@ fn compact_date(cs: &[char]) -> Option<(u32, u32, u32)> {
     (tail.is_empty() || (is_space(tail[0]) && no_newline(&tail[1..]))).then_some((y, m, d))
 }
 
-fn iso(y: u32, m: u32, d: u32) -> Option<String> {
+/// 暦にある日か（1〜9999 年）
+fn real_day(y: u32, m: u32, d: u32) -> bool {
     let leap = (y.is_multiple_of(4) && !y.is_multiple_of(100)) || y.is_multiple_of(400);
     let days = [31, if leap { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-    ((1..=9999).contains(&y) && (1..=12).contains(&m) && d >= 1 && d <= days[(m - 1) as usize]).then(|| format!("{y:04}-{m:02}-{d:02}"))
+    (1..=9999).contains(&y) && (1..=12).contains(&m) && d >= 1 && d <= days[(m - 1) as usize]
+}
+
+fn iso(y: u32, m: u32, d: u32) -> Option<String> {
+    real_day(y, m, d).then(|| format!("{y:04}-{m:02}-{d:02}"))
 }
 
 /// SQL の ToDate(値): 日付と読めれば "YYYY-MM-DD"、読めなければ None。読み方は前の版と同じ順に試し、
@@ -873,7 +878,152 @@ fn stamp_of(d: &str, hms: (u32, u32, u32)) -> String {
 /// 作業実績の作業開始・終了の読み方: 日時と読めれば 'YYYY-MM-DD HH:MM:SS'（時刻が無ければ
 /// 'YYYY-MM-DD'）、日付と読めなければ None。time_value は時刻が別の列にあるとき（値に時刻が無いときだけ使う。None は Py::None）。
 /// 年月日時分秒の 14 桁と、午前・午後（AM・PM）の書き方も読む。形が合った字の数字は、前の版と同じく合った字のまま入る所がある
+/// 読み方は 2 つの道: 多くの字（ASCII の年月日［時分秒］・14 桁）は字を作らずに読む速い道（quick_stamp。版 3.169.0）、
+/// それ以外は前の版の道（to_datetime_slow）。答えは 1 字も変わらない（tests/datetime_fast.rs が 2 つの道を突き合わせる）
 pub fn to_datetime(v: &Py, time_value: &Py) -> Option<String> {
+    match quick_stamp(v, time_value) {
+        Some(got) => got.map(|s| s.text()),
+        None => to_datetime_slow(v, time_value),
+    }
+}
+
+/// 読んだ日時（年月日と、あれば時分秒）。to_datetime の答えの字と 1 対 1（text・parse）
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Stamp {
+    pub y: u32,
+    pub m: u32,
+    pub d: u32,
+    pub hms: Option<(u32, u32, u32)>,
+}
+
+impl Stamp {
+    /// 'YYYY-MM-DD[ HH:MM:SS]'（to_datetime の答えと同じ字）
+    pub fn text(&self) -> String {
+        fn two(o: &mut String, x: u32) {
+            o.push(char::from(b'0' + (x / 10 % 10) as u8));
+            o.push(char::from(b'0' + (x % 10) as u8));
+        }
+        let mut o = String::with_capacity(19);
+        two(&mut o, self.y / 100);
+        two(&mut o, self.y);
+        let clock = self.hms.into_iter().flat_map(|(h, mi, s)| [(' ', h), (':', mi), (':', s)]);
+        for (sep, x) in [('-', self.m), ('-', self.d)].into_iter().chain(clock) {
+            o.push(sep);
+            two(&mut o, x);
+        }
+        o
+    }
+
+    /// 字の 'YYYY-MM-DD'・'YYYY-MM-DD HH:MM:SS'（ASCII の数字。値の範囲は見ない）→ Stamp。ほかの形は None（text と 1 対 1）
+    pub fn parse(s: &str) -> Option<Stamp> {
+        let b = s.as_bytes();
+        let n = |a: usize, z: usize| b[a..z].iter().try_fold(0u32, |v, c| c.is_ascii_digit().then(|| v * 10 + u32::from(c - b'0')));
+        let marks = |at: &[(usize, u8)]| at.iter().all(|&(k, c)| b[k] == c);
+        let ymd = || Some((n(0, 4)?, n(5, 7)?, n(8, 10)?));
+        match b.len() {
+            10 if marks(&[(4, b'-'), (7, b'-')]) => ymd().map(|(y, m, d)| Stamp { y, m, d, hms: None }),
+            19 if marks(&[(4, b'-'), (7, b'-'), (10, b' '), (13, b':'), (16, b':')]) => {
+                let (y, m, d) = ymd()?;
+                Some(Stamp { y, m, d, hms: Some((n(11, 13)?, n(14, 16)?, n(17, 19)?)) })
+            }
+            _ => None,
+        }
+    }
+
+    /// 1 つの数（text の字と 1 対 1。日付だけの字は上の 1 ビットで時刻つきと分ける）。ロットの鍵に使う（版 3.169.0）
+    pub fn code(&self) -> u64 {
+        let day = (u64::from(self.y) * 100 + u64::from(self.m)) * 100 + u64::from(self.d);
+        match self.hms {
+            Some((h, mi, s)) => day * 1_000_000 + (u64::from(h) * 100 + u64::from(mi)) * 100 + u64::from(s),
+            None => day | 1 << 63,
+        }
+    }
+}
+
+/// to_datetime の速い道: 時刻の列が無く、値が ASCII の字か 14 桁の整数のとき、字を作らずに読む。
+/// Some(答え) … この道で決めた（Some(None) は「日時と読めない」）。None … 前の版の道で読む（全角・午前午後・時刻の別の列・
+/// 時刻の値が範囲の外〈前の版は日付だけを返す〉など）。形の見方は前の版の fast_datetime と 14 桁の読みと同じ
+pub fn quick_stamp(v: &Py, time_value: &Py) -> Option<Option<Stamp>> {
+    if *time_value != Py::None {
+        return None;
+    }
+    let mut buf = [0u8; 14];
+    let b: &[u8] = match *v {
+        Py::Int(i) if (10_000_000_000_000..100_000_000_000_000).contains(&i) => {
+            let mut x = i;
+            for k in buf.iter_mut().rev() {
+                *k = b'0' + (x % 10) as u8;
+                x /= 10;
+            }
+            &buf
+        }
+        // ASCII でない字は前の版の道へ（早く見切るだけ。形の見方が数字・区切り・空白・T・: の字だけを受けるので答えは変わらない）
+        Py::Text(t) if t.is_ascii() => strip(t).as_bytes(),
+        _ => return None,
+    };
+    let num = |a: usize, z: usize| b[a..z].iter().fold(0u32, |v, c| v.saturating_mul(10).saturating_add(u32::from(c - b'0')));
+    let run = |a: usize, max: usize| b.iter().skip(a).take(max).take_while(|c| c.is_ascii_digit()).count();
+    let clock = |h: u32, mi: u32, s: u32| h < 24 && mi < 60 && s < 60;
+    if b.len() == 14 && run(0, 14) == 14 {
+        let (y, m, d, h, mi, s) = (num(0, 4), num(4, 6), num(6, 8), num(8, 10), num(10, 12), num(12, 14));
+        return Some((real_day(y, m, d) && clock(h, mi, s)).then_some(Stamp { y, m, d, hms: Some((h, mi, s)) }));
+    }
+    let sep = |k: usize| matches!(b.get(k), Some(b'/' | b'-' | b'.'));
+    if run(0, 4) != 4 || !sep(4) {
+        return None;
+    }
+    let ml = run(5, 2);
+    if ml == 0 || !sep(5 + ml) {
+        return None;
+    }
+    let d0 = 6 + ml;
+    let dl = run(d0, 2);
+    if dl == 0 {
+        return None;
+    }
+    let (y, m, d) = (num(0, 4), num(5, 5 + ml), num(d0, d0 + dl));
+    let day = real_day(y, m, d).then_some(Stamp { y, m, d, hms: None });
+    let mut i = d0 + dl;
+    if i == b.len() {
+        return Some(day);
+    }
+    if !matches!(b[i], b' ' | b'T') {
+        return None;
+    }
+    i += 1;
+    let hl = run(i, 2);
+    if hl == 0 || b.get(i + hl) != Some(&b':') || run(i + hl + 1, 2) != 2 {
+        return None;
+    }
+    let h = num(i, i + hl);
+    let m0 = i + hl + 1;
+    let mi = num(m0, m0 + 2);
+    i = m0 + 2;
+    let mut sec = 0;
+    if b.get(i) == Some(&b':') {
+        if run(i + 1, 2) != 2 {
+            return None;
+        }
+        sec = num(i + 1, i + 3);
+        i += 3;
+    }
+    if b.get(i) == Some(&b'.') {
+        let fl = run(i + 1, usize::MAX);
+        if fl == 0 {
+            return None;
+        }
+        i += 1 + fl;
+    }
+    match day {
+        _ if i != b.len() => None,
+        None => Some(None),
+        Some(_) if !clock(h, mi, sec) => None,
+        Some(s) => Some(Some(Stamp { hms: Some((h, mi, sec)), ..s })),
+    }
+}
+
+/// 前の版の読み方（速い道が決めない字を読む。速い道の答え合わせ役でもある）
+pub fn to_datetime_slow(v: &Py, time_value: &Py) -> Option<String> {
     let out = to_datetime_raw(v, time_value)?;
     let texty = matches!(v, Py::Text(_)) || matches!(time_value, Py::Text(_));
     Some(if out.chars().count() == 19 && texty { meridiem(&out, v, time_value) } else { out })

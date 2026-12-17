@@ -1982,7 +1982,9 @@ pub fn query_many(parts: Vec<Part>, a: &Ask) -> R<Value> {
     let mut accs: Vec<(Vec<u32>, Acc3)> = vec![];
     let mut box_at: HashMap<Vec<u32>, usize> = HashMap::new();
     let mut box_vals: Vec<(Vec<u32>, Vec<f64>)> = vec![];
-    let mut lot_ids: HashMap<(usize, String), u64> = HashMap::new();
+    let mut lot_ids: HashMap<(usize, worksum::LotKey), u64> = HashMap::new();
+    let text_at: Vec<bool> = ms.iter().map(|m| m["agg"].as_str() == Some("distinct")).collect(); // 元の字が要る値（種類の数）
+    let (mut key, mut vals, mut texts): (Vec<u32>, Vec<Option<f64>>, Vec<Option<String>>) = (vec![], vec![], vec![]);
     let mut next_lot = 0u64;
     let mut count = 0usize;
     // 明細（版 3.126.0）: 選んだ行（ファイルの番目・行の番目）と、選んだ行だけで数え直した数
@@ -2034,14 +2036,10 @@ pub fn query_many(parts: Vec<Part>, a: &Ask) -> R<Value> {
                 let lk = if !st.lots_by.is_empty() {
                     let (x, y) = st.kpos;
                     let k = if st.lots_by == "work" {
-                        worksum::work_key(&get(row, x).py(), &get(row, y).py())
+                        worksum::work_lot_key(&get(row, x).py(), &get(row, y).py())
                     } else {
                         let p = get(row, x).py();
-                        if p.truthy() {
-                            pyfmt::strip(&p.py_str()).to_uppercase()
-                        } else {
-                            String::new()
-                        }
+                        worksum::LotKey::Text(if p.truthy() { pyfmt::strip(&p.py_str()).to_uppercase() } else { String::new() })
                     };
                     if k.is_empty() {
                         next_lot += 1;
@@ -2056,9 +2054,15 @@ pub fn query_many(parts: Vec<Part>, a: &Ask) -> R<Value> {
                     next_lot += 1;
                     next_lot
                 };
-                let raws: Vec<&Own> = st.mpos.iter().map(|&p| get(row, p)).collect();
-                let vals: Vec<Option<f64>> = raws.iter().map(|v| if **v == Own::None { None } else { worksum::num(&v.py()) }).collect();
-                let texts: Vec<Option<String>> = raws.iter().map(|v| if **v == Own::None { None } else { Some(v.py().py_str()) }).collect();
+                // 1 行ごとの値と元の字（器は使い回す。元の字は種類の数だけが使う。版 3.169.0）
+                vals.clear();
+                texts.clear();
+                for (j, &p) in st.mpos.iter().enumerate() {
+                    let v = get(row, p);
+                    let none = *v == Own::None;
+                    vals.push(if none { None } else { worksum::num(&v.py()) });
+                    texts.push(if none || !text_at[j] { None } else { Some(v.py().py_str()) });
+                }
                 if st.bpos >= 0 {
                     if let Some(f) = worksum::num(&get(row, st.bpos).py()) {
                         let k: Vec<u32> = ks[..nr].to_vec();
@@ -2071,17 +2075,17 @@ pub fn query_many(parts: Vec<Part>, a: &Ask) -> R<Value> {
                 }
                 for ra in 0..=nr {
                     for cb in 0..=nc {
-                        let mut key = Vec::with_capacity(2 + ra + cb);
+                        key.clear();
                         key.push(ra as u32);
                         key.push(cb as u32);
                         key.extend_from_slice(&ks[..ra]);
                         key.extend_from_slice(&ks[nr..nr + cb]);
-                        let at = match cells.get(&key) {
+                        let at = match cells.get(key.as_slice()) {
                             Some(&i) => i,
                             None => {
                                 cells.insert(key.clone(), accs.len());
                                 accs.push((
-                                    key,
+                                    key.clone(),
                                     Acc3 {
                                         count: 0,
                                         lots: HashSet::new(),

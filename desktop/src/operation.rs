@@ -93,7 +93,13 @@ pub fn end_column(cs: &[String], preferred: &str, start: &str) -> String {
 }
 
 /// 'YYYY-MM-DD HH:MM[:SS]' → 日時（時刻の無い日付・読めない字は None）
-fn dt_of(stamp: &str) -> Option<NaiveDateTime> {
+pub fn dt_of(stamp: &str) -> Option<NaiveDateTime> {
+    // 速い道（版 3.169.0）: 'YYYY-MM-DD HH:MM:SS' の ASCII の字は字を切らずに作る。作れない値（秒 60〈chrono の %S は閏秒として受ける〉・無い日）は下の道へ
+    if let Some(pyfmt::Stamp { y, m, d, hms: Some((h, mi, s)) }) = pyfmt::Stamp::parse(stamp) {
+        if let Some(t) = NaiveDate::from_ymd_opt(y as i32, m, d).and_then(|x| x.and_hms_opt(h, mi, s)) {
+            return Some(t);
+        }
+    }
     if stamp.chars().count() < 16 {
         return None;
     }
@@ -345,13 +351,14 @@ fn read_stamp(vals: &[(Py, Py)]) -> (Option<NaiveDateTime>, String, &'static str
         let texty = matches!(v, Py::Text(_));
         let mut stamp = if texty || t.truthy() { pyfmt::to_datetime(v, t) } else { serial(v).or_else(|| pyfmt::to_datetime(v, t)) };
         if let (Some(s), Py::Text(tx)) = (&stamp, v) {
-            if s.chars().count() == 10 && tx.contains('.') {
+            if char_len(s) == 10 && tx.contains('.') {
                 stamp = serial(v).or(stamp);
             }
         }
         let s = stamp.unwrap_or_default();
         if let Some(d) = dt_of(&s) {
-            return (Some(d), s.chars().take(10).collect(), "");
+            let day = if s.is_ascii() { s.get(..10).unwrap_or(&s).to_string() } else { s.chars().take(10).collect() };
+            return (Some(d), day, "");
         }
         if !s.is_empty() {
             if day.is_empty() {
@@ -363,6 +370,15 @@ fn read_stamp(vals: &[(Py, Py)]) -> (Option<NaiveDateTime>, String, &'static str
         }
     }
     (None, day, why)
+}
+
+/// 字の数（ASCII ならバイトの数。速い道の答えはいつも ASCII。版 3.169.0）
+fn char_len(s: &str) -> usize {
+    if s.is_ascii() {
+        s.len()
+    } else {
+        s.chars().count()
+    }
 }
 
 fn why_rank(w: &str) -> i32 {

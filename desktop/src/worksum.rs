@@ -394,6 +394,36 @@ pub fn work_key(v: &Py, t: &Py) -> String {
     format!("?{raw}|{tv}")
 }
 
+/// ロットの鍵（work_key の字と 1 対 1。日時の字は数にして、字を作らずに比べる。版 3.169.0）
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum LotKey {
+    Stamp(u64),
+    Text(String),
+}
+
+impl LotKey {
+    /// work_key の字 → 鍵（'YYYY-MM-DD[ HH:MM:SS]' の字は数に。ほかは字のまま）
+    pub fn of(k: String) -> LotKey {
+        match pyfmt::Stamp::parse(&k) {
+            Some(s) => LotKey::Stamp(s.code()),
+            None => LotKey::Text(k),
+        }
+    }
+
+    /// 空（まとめない）
+    pub fn is_empty(&self) -> bool {
+        matches!(self, LotKey::Text(s) if s.is_empty())
+    }
+}
+
+/// LotKey::of(work_key(v, t)) と同じ鍵。速い道で読めた日時は字を作らない
+pub fn work_lot_key(v: &Py, t: &Py) -> LotKey {
+    match pyfmt::quick_stamp(v, t) {
+        Some(Some(s)) => LotKey::Stamp(s.code()),
+        _ => LotKey::of(work_key(v, t)),
+    }
+}
+
 fn dt(v: &Py, t: &Py) -> String {
     pyfmt::to_datetime(v, t).unwrap_or_default()
 }

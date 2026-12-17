@@ -1,0 +1,201 @@
+{
+ "title": "大きい作業実績（3000 万行）のダッシュボードを速くする（P2）",
+ "rule": "2026-11-06",
+ "evaluator": "案を作っていない別のエージェント（採点役。Opus 5.5）が、コードを読み・試作を自分で組んで測って採点した（画面に関係のない改良。rule 2026-11-06。採点は 1 回）。(1) 読んだ物: p2_proposals.md・前の採点 2026-12-parquet.json・desktop/src の pyfmt.rs（to_datetime・to_datetime_raw・fast_datetime・meridiem・meridiem_of・digit〈DIGITS の表を 1 字ずつ線形に探す〉・strip）・worksum.rs（work_key・dt）・operation.rs（dt_of・read_stamp・read_ops・MAX_ROWS）・pivot.rs（Keyer の memo と places〈(Mk, Mk) → 作業日・直を既に覚えている〉・read_rows_capped・period_prefilter・open_part・query_many の数えのループ〈lot_ids・cells・acc.lots〉）・colcache.rs の頭と rows・dashboard.rs（ops_count・abc_pass・lot_count）・mirror.rs の頭・progress.rs（段は thread_local の CUR に書く）・main.rs（窓は問い合わせを 1 つずつ別の糸で答える）・program/app/static/js/dashboard.js（refresh が全部のパネルを同時に問う）・tests/parquet_dash.rs（make_large・measure）・program/tests/lotlist_fixture.py（make_work）。(2) 測った（手元 4 コア・15 GB・release。本の木のソースは変えず、worktree scratchpad/p2wt と CARGO_TARGET_DIR scratchpad/p2wt-target で試作）: ① 今の形の measure（TPA_PQ_FILES=8・TPA_PQ_ROWS=300000＝240 万行。本の木）。② H の試作（pyfmt::ascii_datetime: ASCII の字と 14 桁の整数だけを、割り当ては答えの 1 本だけで読む・time_value が有れば今の道へ・形が外れたら今の道へ。operation::dt_of も 19 字の ASCII を数から直に作る）。tests/h_proto.rs で今の道（to_datetime_slow）と突き合わせ: 乱れた字 40 万＋形の字 40 万（年月日時分秒の幅と値をゆらす）＋14 桁の整数と字 各 40 万で、速い道が決めた 約 31.6 万＋80 万がすべて一致。100 万個の典型の字で 今 0.45〜0.65 秒 → H 0.08 秒（5.6〜8 倍）、14 桁の整数 0.37〜0.42 → 0.05〜0.06 秒（約 7 倍）。③ J の試作（pyfmt::par_map＝std::thread::scope で min(コア, ファイル) 本・答えは parts の順に並べ直す。pivot::query_many の open_part・dashboard の ops_count と abc_pass の read_ops）。TPA_H_OFF・TPA_J_OFF で同じ実行ファイルの 4 つの形を 2 回ずつ流した（measure の答えは毎回 Parquet と SQLite の形で一致）。④ 時間の記録（TPA_T）で、query_many の open_part と数えのループの内訳を壁時計で測った。⑤ K: make_large と make_work の作業開始の列の (字) の繰り返しを Python で数えた。⑥ A: Python の sqlite3 で作り物 100 万行の 1 ファイル（147 MB）に、今の先絞りの述語と rowid の範囲を当てて比べた。⑦ H＋J の試作で dash_parity・ops_parity・pivot_parity・colcache・lotflow_cases・calc_cases・parquet_dash を流した（すべて通った。parity_hj.log）。C・E・F は試作せず、コードと上の測りから見積もった（見積もりと書いた）。11 項目の読み替え（2026-12-dashmem.json・2026-12-parquet.json と同じ）: わかりやすさ＝order: 測った遅い所と直す所が合っているか（設計の筋）・chunk: 変える所が 1 か所にまとまるか（責務の分かれ方）・hierarchy: いちばん重い所（主）に当たっているか・visual: 効き目と答えの一致を数で見せられるか（評価関数の作りやすさ）。使いやすさ＝steps: 利用者の待ちの減り・effortless: 答えが今と同じで設定も要らない（利用者も作り手も気にせずに済む）・intuitive: 今の作りに素直に乗るか。統一感＝form: 計算の決まりが 1 つのままか・place: 置き場が自然か・共通化。美しさ＝layout: コードの整い・作る量・tone: 長期の保守の重さ（覚える物・決まりの数）。減点の読み替え: lost＝答えが変わる・機能が届かない／窓ごと落ちる恐れ、cut＝メモリ・ディスクの暴走、hidden_state＝待ちの段・どの道で答えたかが見えなくなる、more_steps＝待ちが増える。大事な見つけ: callgrind は命令の数なので、日時の字の読み（命令が多く、キャッシュに優しい）を大きく、ハッシュ表（キャッシュ外れが多く、命令は少ない）を小さく見せていた。壁時計では、期間の無い重いパネル（合算・設備グループの段）の時間の大半は query_many の数えのループのロット数の数え（lot_ids の HashMap<(usize, String)> と、セルごとの acc.lots の HashSet と鍵の Vec）にあり、open_part（ファイルを読む所）は 1 割未満だった。",
+ "rounds": [
+  {
+   "name": "1 回目",
+   "images": "試作と測りの記録は作業の一時の置き場（p2k・p2_base.log）。測りの道具は desktop/tests/parquet_dash.rs の measure（TPA_PQ_FILES=8・TPA_PQ_ROWS=300000）",
+   "self_check": "案を作った者が、採点に渡す前に案の前提を測りで確かめた: 版 3.168.0 の measure（30 本 × 100 万行）とプロファイル（callgrind・2 本 × 10 万行）。採点の後に分かった事: callgrind は命令の数なので日時の読みを重く見せていた（採点役が壁時計で測り直した）。1 位 H は 79.4 点で合格点に 0.6 点届かず、決まり（2026-11-06）どおり H に採点の指摘 1〜7 を直して入れた形で作った",
+   "proposals": {
+    "H 日時の読みを割り当て無しに": {
+     "score": {
+      "order": 7,
+      "chunk": 9,
+      "hierarchy": 5,
+      "visual": 9,
+      "steps": 5,
+      "effortless": 10,
+      "intuitive": 9,
+      "form": 8,
+      "place": 9,
+      "layout": 8,
+      "tone": 8
+     },
+     "minus": [],
+     "seen": "【測り】単体: 100 万個の 'YYYY/MM/DD H:MM:00' で 今 0.45〜0.65 秒 → H 0.08 秒（5.6〜8 倍）、14 桁の整数 約 7 倍。答えは今の道と全部一致（乱れた字・形の字・14 桁 計 約 110 万個）。measure（8 本 × 30 万行・SQLite の形・2 回）: 9 パネルの合計 31.6〜32.6 秒 → 27.8〜28.9 秒（約 −12%）。合算 5.39〜5.85 → 4.33〜5.57、設備グループの段 5.96〜6.52 → 4.64〜6.24、ABC 全期間 17.5〜17.6 → 14.2〜16.3 秒。期間のパネル（0.1〜0.6 秒）は変わらない。数えのループの内訳（時計）: 合算のロットの鍵（work_key と lot_ids）は H 無し 2.30 秒 → H 1.45 秒。【答えの確かめ】H＋J の試作の木で dash_parity・ops_parity・pivot_parity・colcache（17 本）・lotflow_cases・calc_cases・parquet_dash がすべて通った（焼いた表の答えと同じ）。【良い所】答えが 1 字も変わらないことを、今の道を答えにした乱数の突き合わせで確かめられる（試作で確かめた）。変える所は pyfmt の 1 関数と operation::dt_of だけで、設定も要らず、ダッシュボード・稼働・一覧の作業でまとめる（WorkKey）・ロットの流れのすべてに効く。同時に問うパネル（画面は全部のパネルを同時に問い、窓は 1 問 1 糸）の CPU の総量も減らすので、実際の画面でも効く。【悪い所】見込み（1.3〜1.6 倍）は callgrind の命令の割合からで、壁時計では全体 1.1 倍前後。重いパネルの主はロット数の数え（HashMap<(usize, String)>・セルごとの HashSet）で、H だけでは 95〜110 秒の全期間のパネルは 80 秒台にしかならない見込み。【作るときに直すべき指摘】(1) 時刻が別の列（time_value が None でない）のときは今の道へ（meridiem_of が time_value の AM/PM・午後 を見て時を直す。to_minutes(time_value) を使う）。試作はそこで今の道へ戻した。(2) ASCII でない字（全角の数字）は今の道へ: 今の道は分の字と 14 桁の字を元の字のまま出す（'2024-01-01 １２:３４:５６'）。strip は Python の空白（\\x1c〜\\x1f を含む）で、is_ascii は strip の前の全体で見る。(3) 形に合って日付が無い日なら None（時刻の範囲を見る前）、日付が有って時刻が範囲の外（24:00・:60）なら None でなく今の道（to_date と to_minutes で '2024-01-01' だけを返す）。(4) dt_of: chrono の %S は 60（閏秒）を受けるが and_hms_opt は受けない。秒 60・全角の字は今の chrono の道へ。read_stamp の chars().count()・chars().take(10) も ASCII ならバイトで。(5) スイッチや環境変数を 1 回ごとに読まない（試作の最初の形で var_os を毎回呼び、それだけで遅くなった）。(6) 評価関数: 今の道を試験の中に答えとして残し（cfg(test) か feature testing）、事例の表（端の字）＋乱数の字で突き合わせる。目録（test_catalog.json）と版・RELEASE も。(7) 効き目を上げるなら同じ筋で: work_key の答えを字でなく数（秒。日付だけの鍵と区別する印つき。'?字|字' はそのまま字）で持ち、lot_ids の鍵を (usize, i64) にする（字の割り当てと字のハッシュが消える。答えは 1 対 1 の写しなので同じ）。数えのループの values の字（py_str を測る列ごと・行ごとに作る）とセルの鍵の Vec の割り当ても同じ筋の次の的。【組み合わせ】H＋J は測りで合計 16.6〜20.3 秒（約 −42%）。H は J と競合せず、先に入れても答えの突き合わせが単純なまま。"
+    },
+    "J 設備（ファイル）ごとに並べて読む": {
+     "score": {
+      "order": 6,
+      "chunk": 7,
+      "hierarchy": 6,
+      "visual": 7,
+      "steps": 7,
+      "effortless": 8,
+      "intuitive": 7,
+      "form": 9,
+      "place": 8,
+      "layout": 8,
+      "tone": 6
+     },
+     "minus": [
+      {
+       "kind": "hidden_state",
+       "where": "progress.rs の段（読み終えた設備 n / m）は問い合わせの糸の thread_local（CUR）に書く。std::thread::scope の係の糸から progress::step を呼ぶと印が無く、待っているパネルの n/m が進まない（試作は step を並べた後の直列のループへ移したので、読み終わるまで 0/m のまま一気に進む）。係から元の糸へ数を返す形が要る"
+      }
+     ],
+     "seen": "【測り】measure（2 回）: 9 パネルの合計 31.6〜32.6 秒 → J だけ 21.0〜24.7 秒。効いたのは ABC 全期間（17.5 → 6.95〜8.0 秒・2.2〜2.5 倍。read_ops の中で 1 行ずつ日時を読むので）とガント（0.57 → 0.41〜0.55）。合算 5.34〜6.31・設備グループの段 6.12〜7.09 秒で今と変わらない（揺れの内）。時計の内訳: 合算 5.0 秒のうち open_part（並べた所）は 0.32 秒、設備グループの段 5.5 秒のうち 0.24 秒だけで、残りは open_part の後の直列の数えのループ。【答えの確かめ】H＋J の試作の木で dash_parity・ops_parity・pivot_parity・colcache（17 本）・lotflow_cases・calc_cases・parquet_dash がすべて通った（焼いた表の答えと同じ）。【良い所】ABC・稼働は設備ごとに独立で、std::thread::scope と parts の順に並べ直すだけで答えは同じ（試作は 60 行ほど・Send/Sync はそのまま通った）。SQLite の接続・colcache の鍵はファイルごとに別。【悪い所】案の文の主な的（pivot::query_many の open_part）は、壁時計では重いパネルの 1 割未満で、全期間の合算・設備グループの段（30 台で 95〜110 秒）には効かない。効かせるには数えのループを設備（states）ごとに分けて数え、parts の順に合わせる形が要る（Ids の番号・見せる字は初めて出た物・lot_ids・base_units・明細の (ファイル, 行) を順に合わせる。作る量が大きい）。measure はパネルを 1 つずつ問うが、本物の画面は全部のパネルを同時に問い（dashboard.js の refresh）、窓は 1 問を 1 糸で答える（main.rs）ので、開いた直後は 4 コアが既に埋まり、J の得は長い 1 枚（ABC など）が最後に残る所と、1 枚だけ問い直す時に限られる。read_ops の行（Vec<Vec<Own>>。1 台 40 万行まで）を同時に 4 台分持つので、ABC・ガント・ロットの流れのメモリの山が最大 4 倍。【作るときに直すべき指摘】(1) 段の n/m を元の糸で書く（係は数を返すだけ。progress の CUR を渡す形でもよい）。(2) skipped・failed・誤りの文の並びを今の順に（試作は並べ直した）。1 ファイルだけの問いの Err をそのまま返す道も今のまま。(3) 係の本数は min(コア, ファイル)。同時に問うパネルの数で割る（例: 動いている数えの問いの数で本数を減らす）か、全体で共有する上限を置き、パネル × 4 本の糸の山を作らない。(4) slow.rs の口（open・ops）と単一飛行の錠（colcache）は係の糸でも効く。試験は ops_parity・dash_parity が見る。(5) 全期間の数えに効かせるなら、数えのループの設備ごとの分け方まで含めて作る。"
+    },
+    "A 期間の目次": {
+     "score": {
+      "order": 8,
+      "chunk": 7,
+      "hierarchy": 7,
+      "visual": 7,
+      "steps": 7,
+      "effortless": 8,
+      "intuitive": 7,
+      "form": 9,
+      "place": 7,
+      "layout": 6,
+      "tone": 6
+     },
+     "minus": [],
+     "seen": "【測り】作り物 100 万行の 1 ファイル（147 MB・作業開始の順）で、直近 7 日＋余白 2 日の先絞り: 今の述語（CAST・GLOB・substr で全部を走査）0.250 秒 → rowid の範囲 0.005 秒（同じ 10,045 行）。COUNT(*) は 0.028 秒。目次を作るのは 1 回 0.75 秒（Python で全部を 1 回読む。Rust ならもっと短い）。30 台 × 100 万行なら先絞りの走査だけで 約 7.5 秒で、前の測りの期間のパネル 6〜9 秒とほぼ同じ。A ならそこが 0.2 秒ほどになり、期間のパネル（前日・今月・直近 7/14 日・割合など。場面の 9 組のうち 5 組）が 1〜2 秒の見込み（推測。240 万行の measure では期間のパネルは 0.1〜0.6 秒で差が出ない）。【良い所】毎日見るダッシュボードの多くは期間のパネルで、そこの待ちが大きく減る。述語（今の先絞り）を残したまま rowid の範囲を AND で足せば、当たる行の集合は今と同じ（先絞りは近道で、正確な期間の判定はあとの集計がする作り）。【悪い所】期間の無いパネル（95〜110 秒）と ABC 全期間には効かない。目次を写しの世代・表・列ごとに作り直し、署名で古さを見分ける入れ物がもう 1 つ増える（colcache・search_index と同じ型を 3 つ目として持つ）。【作るときに直すべき指摘】(1) 日ごとの min/max の rowid は、行が日の順でなくても上の集合になる（正しい）が、範囲が広がるだけ。日付の形でない行（NULL・GLOB に合わない字・整数・14 桁）は今の述語が残すので、その rowid を必ず足す（全部が日付の形でない列なら目次を使わない）。(2) 日の鍵は今の述語と同じ式（substr の字の比べ。'2026-13-45' も字として比べる）で作る。目次を SQL の同じ式で作ると割れない。(3) 今の述語は残し、rowid の範囲を足すだけにする（答えの行の集合を変えない）。OR で日付の形でない行を足すと返る行の並びが rowid の順でなくなることがある（見せる字は初めて出た物・稼働の並び）ので、ORDER BY rowid か 1 つの範囲にまとめる。(4) WITHOUT ROWID・ビューは今の道。期間の列は作業開始だけでなく任意の列（p.column）なので、目次は列ごとに要るときに作る。(5) colcache の道（Col::keep）にも同じ近道を入れるか、大きい表は colcache を通らない今の作りを保つ。(6) 写しの係が世代を置き換えるたび（作業実績は書き足しで 1 分ごとに替わりうる）に作り直す費用（1 台 0.1〜0.3 秒）を背景の糸で払う。"
+    },
+    "C 列の写しを詰める": {
+     "score": {
+      "order": 4,
+      "chunk": 7,
+      "hierarchy": 3,
+      "visual": 6,
+      "steps": 3,
+      "effortless": 6,
+      "intuitive": 6,
+      "form": 9,
+      "place": 8,
+      "layout": 6,
+      "tone": 5
+     },
+     "minus": [
+      {
+       "kind": "cut",
+       "where": "メモリ: 上限を PC のメモリから決める形は、利用者の PC（8 GB の機もある）で窓が数 GB を常駐させる。作業開始・作業終了の字はほぼ全部が違う（make_large で異なる字の割合 0.84〜1.0）ので辞書の番号は効かず、字の置き場だけで 30M 行 × 2 列 × 約 19 B＋番号で 1.5 GB を超える見込み（案の『1 GB 以下』に入らない。推測）"
+      }
+     ],
+     "seen": "【測り・見積もり】前の測り（TPA_COLCACHE_MB=4000）で 2 回目の workMonth 1.9 秒・直近 7 日 5〜5.6 秒、全期間は 90〜97 秒のまま（読みでなく数えが重い）。今回の時計でも、全期間の重いパネルの open_part（読み）は 1 割未満。colcache.rs の頭に『字の辞書は付けない（測ると読みが重くなり、メモリは減らなかった）』と前の測りが書いてあり、案はそれと逆を見込んでいる。作業開始の字の繰り返しは 1.00〜1.37（K の測り）。【良い所】変える所は colcache.rs の中だけで、答えは同じ（Own への戻し方を合わせれば）。【悪い所】最初の問いは速くならず、効くのは 2 回目の期間のパネルだけで、それは A の方が最初から速い。メモリの上限を大きくする危うさがある。【作るときに直すべき指摘】数の列だけ型の列（i64・f64）にし、字の列は今の置き場のまま。上限は今の 256 MB を既定に、PC のメモリで上げるなら上の上限（例 1 GB）を置く。"
+    },
+    "E 流しながら数える・行の上限を外す": {
+     "score": {
+      "order": 5,
+      "chunk": 4,
+      "hierarchy": 6,
+      "visual": 5,
+      "steps": 5,
+      "effortless": 4,
+      "intuitive": 3,
+      "form": 5,
+      "place": 5,
+      "layout": 3,
+      "tone": 3
+     },
+     "minus": [
+      {
+       "kind": "cut",
+       "where": "メモリ: 行の上限（集計 100 万・稼働 40 万）を外すと、ABC は全部の作業（every・reads）を持ち、query_many は states に全部の行を持つ（区間の幅は全部のファイルの最小・最大で決める・明細は (ファイル, 行) を指す）。3000 万行 × Own の行で 10 GB 級（前の採点の rd の測り 100 万行 3 列で 166 MB から）"
+      },
+      {
+       "kind": "lost",
+       "where": "上限を外した問いでメモリが尽きると、400 の断りの代わりに窓ごと落ち、ほかのパネル・一覧も届かなくなる。流しながら数える道は、明細（drill）・順位・中央値・区間の幅（bin）・基準の数（base_units）が要る行を持てず、今の道との 2 つの数え方になる（答えの割れの恐れ）"
+      }
+     ],
+     "seen": "【見積もり（試作せず）】query_many は 1 つの問いで行を何度もたどる（設備で絞る retain・期間で絞る retain・月で絞る・区間の幅を全部の値で決める・基準の数・数えのループ・明細）。流しながら数える形はこの段の並びを作り直すことになり、pivot.rs（2,853 行）の中心の書き直し。速さの見込み 1.1〜1.3 倍は測りが無い。時計の内訳では、重いのは行を持つことより、行ごとのロット数の数え（HashMap<(usize, String)>・セルごとの HashSet）とセルの鍵の Vec の割り当てで、流しても残る。【良い所】ABC の全期間が答えられるようになる（今は 1 台 100 万行で 20 秒かけて断る）。メモリの山は、流せる問いでは下がる。【悪い所】作る量と割れの恐れが最も大きい部類。上限は窓を守る柵なので、外すなら代わりの守り（メモリの見積もりで断る）が要る。【作るときに直すべき指摘】上限を外すのでなく、上限を行の数でなくメモリの見積もりにする。流すのは ABC の 1 設備ずつの品種の数え（abc）だけなど、範囲を絞る。"
+    },
+    "F 日ごとの前集計": {
+     "score": {
+      "order": 5,
+      "chunk": 5,
+      "hierarchy": 8,
+      "visual": 5,
+      "steps": 8,
+      "effortless": 3,
+      "intuitive": 4,
+      "form": 2,
+      "place": 5,
+      "layout": 4,
+      "tone": 2
+     },
+     "minus": [
+      {
+       "kind": "lost",
+       "where": "答えが変わる恐れ: 作業日・直は勤務体系（設定。全設備共通の交替勤務・CR2 だけの 4,5直など）と区切りの基準で決まり、設定を替えるたびに前集計を作り直さないと古い答えになる。重いパネルの測る物は『ロット数（lots）』で、作業でまとめる鍵・ロット番号の別の数は日をまたいで足せない（同じロット番号が何日にも出る）ので、当たるのは件数・合計だけ。見せる字（初めて出た物）・設備グループ・計算列・換算の表も前集計の鍵に入れないと割れる"
+      },
+      {
+       "kind": "hidden_state",
+       "where": "どの道（前集計か今の道か）で答えたかが画面に出ず、2 つの道の答えが割れても気づけない"
+      }
+     ],
+     "seen": "【見積もり（試作せず）】当たる問いは 95 秒 → 1 秒未満の見込みで、重いパネルの主に当たる唯一の案。ただし場面の重い 2 組（まとめ 合算〈名前〉・設備グループの段）はどちらも measures が [{agg: lots}]（ロット数）で、日ごとの前集計を足しても答えにならない。【良い所】合えば最も速い。【悪い所】計算の決まりが 2 つ（Keyer・Acc の道と前集計の道）になり、勤務体系・設備グループ・計算列・換算の設定と写しの世代のどれが替わっても作り直す。焼いた表との突き合わせも 2 つの道ぶん要る。【作るときに直すべき指摘】作るなら件数・数の列の合計だけ・設定の指紋を鍵に持つ・どちらの道で答えたかを答えに書く・同じ問いを両方の道で数えて突き合わせる試験を必ず持つ。"
+    },
+    "K 同じ字の日時を 1 回だけ読む": {
+     "score": {
+      "order": 3,
+      "chunk": 8,
+      "hierarchy": 2,
+      "visual": 6,
+      "steps": 1,
+      "effortless": 8,
+      "intuitive": 6,
+      "form": 8,
+      "place": 6,
+      "layout": 7,
+      "tone": 6
+     },
+     "minus": [],
+     "seen": "【測り】作業開始の列の『行 / 異なる字』: make_large 1 本 30 万行 1.000・100 万行 1.188（異なる 84.2 万）、作業終了 1.096〜1.347。場面の make_work（400 行・120 日）1.320、（6 万行・3 年）1.366。日付だけの列（作業日）は 3.6〜54.7 だが、作業開始・終了の列には使われない。覚えで省けるのは多くて 1 − 1/1.37 ≒ 27%（典型の作り物では 0〜16%）。pivot の Keyer は既に (Mk(値), Mk(時刻)) で鍵を覚え（memo）、作業日・直も places で覚えているので、ピボットの道は今も 1 つの字を 1 回しか読まない。覚えていないのは read_stamp（稼働・ABC）と work_key（ロット数）だけ。【良い所】答えは変わらない。【悪い所】当たりがほとんど無い列で、字の複写とハッシュの費用（1 回 数十〜100 ns）を毎行払う。H の後は日時の読みが 1 個 約 80 ns なので、覚えの得はほぼ 0。覚えの層が 3 つ目になる。【作るときに直すべき指摘】作るなら read_stamp に Keyer の places と同じ形の覚えを足すだけにし、当たりの割合を測ってから。"
+    }
+   }
+  }
+ ],
+ "chosen": {
+  "proposal": "H 日時の読みを割り当て無しに",
+  "note": "合格点に届かず（79.4）。決まり 2026-11-06 により 1 位に指摘を入れて作る。指摘 7（同じ筋: ロットの鍵を数に・1 行ごとの器の使い回し）も入れた。J（並べて読む）は、窓がパネルを同時に問うので開いた直後はコアが埋まっている（採点役の読み）ため入れない"
+ },
+ "built": {
+  "name": "作った後（版 3.169.0）: H 日時の読みを割り当て無しに（作った後）",
+  "images": "測りは作業の一時の置き場（p2e の m1・m2〈作った後〉・b1・b2〈前の版を同じ PC で組んだ物〉・hunt〈割れ探し〉・mut〈変異〉）",
+  "evaluator": "作っていない別のエージェント（作った後の採点役。Opus 5.5）。画面に関係のない改良（rule 2026-11-06・採点 1 回）。読んだ物: git diff --cached の desktop/src/pyfmt.rs（quick_stamp・Stamp・real_day・to_datetime_slow と前の版の to_datetime_raw・fast_datetime・meridiem・meridiem_of・to_date・to_minutes・strip・digit）・worksum.rs（LotKey・work_lot_key・work_key）・pivot.rs（query_many の数えのループ全体・明細 again）・aggregate.rs（Acc::new・add）・operation.rs（dt_of・read_stamp）・tests/datetime_fast.rs・目録・版・2026-12-parquet-speed.json の H の指摘。測った物: 本の木で measure（release・8 本 × 30 万行）2 回、前の版（HEAD）を別の木で組んで同じ measure 2 回、指定の 6 本の試験（debug）、test_version・test_catalog、試作の木で採点役の割れ探し（変異 300 万個ほか）と、評価関数が割れを捕まえるかの変異 3 つ。11 項目の読み替えは 2026-12-parquet-speed.json の evaluator と同じ（order＝測った遅い所と直す所が合うか・chunk＝変える所のまとまり・hierarchy＝いちばん重い所に当たるか・visual＝効き目と答えの一致を数で見せる評価関数・steps＝利用者の待ちの減り・effortless＝答えが同じで設定が要らない・intuitive＝今の作りに素直に乗るか・form＝計算の決まりが 1 つのままか・place＝置き場・layout＝コードの整いと量・tone＝長期の保守の重さ）。減点の読み替えも同じ（lost＝答えが変わる・cut＝メモリの暴走・hidden_state＝どの道で答えたか見えない・more_steps＝待ちが増える）",
+  "result": {
+   "score": {
+    "order": 9,
+    "chunk": 8,
+    "hierarchy": 7,
+    "visual": 9,
+    "steps": 7,
+    "effortless": 10,
+    "intuitive": 9,
+    "form": 8,
+    "place": 9,
+    "layout": 8,
+    "tone": 7
+   },
+   "minus": [],
+   "seen": "【測り（手元 4 コア・release・TPA_PQ_FILES=8・TPA_PQ_ROWS=300000＝240 万行。SQLite の形の 9 パネル）】作った後（本の木・staged）2 回: 合計 18.40・20.07 秒。前の版（HEAD e65fbe0 を別の木に出し、今日の同じ PC で採点役が組んで測った）2 回: 25.01・26.41 秒（案の採点のときの表 31.6〜32.6 秒より今日の PC が速いので、前後は今日の 2 組で比べた）。平均 25.7 → 19.2 秒（約 −25%）。まとめ 合算 4.72・5.05 → 2.57・2.94 秒（約 −42%）、設備グループの段 4.87・5.06 → 2.82・3.09 秒（約 −41%）、ABC 全期間 13.13・13.90 → 10.89・11.80 秒（約 −16%）。期間のパネル（組み込み・数字・並べる・ガント 0.1〜0.7 秒）は変わらない。Parquet の形も同じ傾き（合算 4.46・5.07 → 2.74・2.89、ABC 14.34・15.19 → 10.62・11.49）。measure の答えの突き合わせ（Parquet と SQLite の形）は 4 回とも通った（test result: ok）。案の採点の見込み（H だけで −12%）を大きく超えたのは、指摘 7（ロットの鍵を数に・器の使い回し）が数えのループの主に当たったため。【試験（debug・本の木）】cargo test --locked --test datetime_fast --test dash_parity --test ops_parity --test pivot_parity --test parquet_dash --test colcache: 終了コード 0、colcache 17・dash_parity 1・datetime_fast 4・ops_parity 1・parquet_dash 1（measure は ignored）・pivot_parity 1 がすべて ok。python -m unittest tests.test_version tests.test_catalog: Ran 17・OK。【割れ探し（読みと試作）】quick_stamp を前の版の to_datetime_raw・fast_datetime・meridiem と 1 分岐ずつ突き合わせた: (a) 14 桁は前の版も iso(..)? で無い日は None・時刻が範囲の外も None で、速い道の Some(None) と同じ。時分秒の字は ASCII の 2 桁なので txt と two() が同じ字。(b) 年月日の形は run・sep・[ T]・時 1〜2 桁・分 2 桁・秒・小数の見方が fast_datetime と同じ（ASCII に限るので digit と is_ascii_digit が同じ）。(c) 形に合って無い日は時刻の範囲を見る前に Some(None)（前の版の d? と同じ）、日が有って時刻が範囲の外は None で前の道（前の版は to_date と to_minutes で日付だけ）。(d) meridiem は形に合う字に A/P/午 が入り得ないので、速い道が決める字では前の版でも働かない。(e) time_value が None でなければ前の道、整数は 14 桁の範囲だけ。(f) Stamp::text は y≤9999 で 4 桁・時分秒は 0〜23/59 なので 2 桁。(g) LotKey: parse が受ける字は text で同じ字に戻る（往復）ので of は 1 対 1。日付だけは bit 63、時刻つきは最大 約 1e14 で重ならない。work_lot_key の Stamp は to_datetime の速い道と同じ s.text() なので LotKey::of(work_key) と同じ。is_empty は Text(\"\") だけ（日時の字は空でない）。鍵は (pi, LotKey) で、部の中では lots_by が 1 つなので work と字の鍵が混ざらない。(h) pivot: texts は agg が distinct の値だけ作る。Acc::new も kinds は distinct の時だけで、ほかの集計は raw を見ないので答えは同じ。ms と mpos は同じ並び（mpos は ms から作る）なので text_at[j] の添え字が合う。vals・texts は行の頭で clear し、again（明細）は同じ行の値を使う。cells.get(key.as_slice()) は Vec<u32> と [u32] のハッシュが同じ。(i) dt_of: Stamp::parse の 19 字だけを from_ymd_opt と and_hms_opt で作り、秒 60（chrono は閏秒で受ける）・無い日・24 時は chrono の道へ。試作の木（git worktree・別の CARGO_TARGET_DIR。本の木は変えていない。終わって消した）に採点役の割れ探し z_split_hunt.rs を置いて release で流した: 形の字 10 種に ASCII の 0〜127 の全部の字と全角・NEL・午・٣ を 1〜3 か所 入れる・消す・替える・前後に Python の空白（\\x0b\\x0c\\r\\x1c〜\\x1f）を足す変異 300 万個（速い道が決めた 46 万 748 個）を前の道と突き合わせ（時刻の列 \"\"・\"8:05 PM\"・\"x\"・整数も）、整数の境（9999999999999・10^13・99999999999999・10^14・負・無い月日・時分 60）と小数・Blob・None、Stamp の往復 100 万、dt_of の変異 100 万と 0000 年・閏秒・2/29: すべて一致（4 passed）。割れは見つからなかった。【評価関数が効くか（変異）】試作の木で (1) quick_stamp の「時刻が範囲の外は前の道」を外す → datetime_fast の edge_cases・fuzz と z_split_hunt が落ちた。(2) text_at を全部 false → pivot_parity・dash_parity が落ちた。(3) texts.clear() を外す（前の行の字が残る）→ pivot_parity・dash_parity が落ちた。【良い所】採点の指摘 (1)〜(3)・(5)〜(7) が入っている（time_value・ASCII でない字・範囲の外は前の道、無い日は None、スイッチ無し、前の道を pub の to_datetime_slow で答えに残した評価関数と目録・版、ロットの鍵を数に・セルの鍵の器・値と字の器の使い回し）。答えは 1 字も変わらず設定も要らない。合算・設備グループの段が約 4 割速くなった。【悪い所・残り】(1) 指摘 (4) の後半（read_stamp の chars().count()・chars().take(10) を ASCII ならバイトで）は入っていない（答えには関わらない。稼働の読みの小さな残り）。(2) 日時の形の見方が quick_stamp と fast_datetime の 2 か所に写しで有り、前の道を直すときは速い道も直す決まりが増える（突き合わせの試験が止めるが、覚える事は増える）。(3) いちばん重い ABC 全期間は −16% で 11 秒前後が残り、30 台 × 100 万行では まだ長い（主は別の所。J〈並べて読む〉などの次の的）。(4) 器の使い回し（pivot）に専用の評価関数は無く、焼いた表の突き合わせ（pivot_parity・dash_parity）頼み（変異 2・3 は捕まえたので足りている）。"
+  }
+ },
+ "built_fixed": {
+  "fixes": [
+   "割れは見つからなかった（採点役が別の木で ASCII の全部の字と全角を混ぜた変異 300 万個・Stamp の往復 100 万回・dt_of の変異 100 万個を前の道と突き合わせて一致）",
+   "採点の指摘 (4) の後半（read_stamp の字の数え〈chars().count()・take(10)〉をバイトで）が入っていなかったので入れた（operation.rs の char_len。速い道の答えはいつも ASCII）",
+   "評価関数の効き: 時刻が範囲の外を速い道で決める変異・日付だけの鍵の印を外す変異・dt_of の秒 60 を chrono の道へ回さない変異を、作った者が datetime_fast で捕まえることを確かめた。採点役は text_at を全部 false・texts.clear() を外す変異を pivot_parity・dash_parity が捕まえることを確かめた。ASCII の確かめを外す変異は答えが変わらない（形の見方が ASCII の字だけを受ける。早く見切るためだけの確かめ）"
+  ],
+  "tests": [
+   "desktop/tests/datetime_fast.rs（端の字の表・乱数の字・LotKey の 1 対 1・dt_of と chrono）"
+  ],
+  "left": [
+   "日時の形の見方が quick_stamp と前の道の fast_datetime の 2 か所にある（前の道を直すときは速い道も直す。datetime_fast が割れを見る）",
+   "ABC の全期間は −16% に止まる（read_ops の read_stamp・行の上限 40 万行）。次に直す所"
+  ]
+ }
+}

@@ -1800,6 +1800,14 @@
     "check-all:cargo-test"
    ]
   },
+  "desktop/tests/datetime_fast.rs": {
+   "kind": "守る",
+   "runs": [
+    "cargo-test",
+    "ci:ci.yml:test（Rust・表だけの形）",
+    "check-all:cargo-test"
+   ]
+  },
   "desktop/tests/parquet_dash.rs": {
    "kind": "守る",
    "runs": [
