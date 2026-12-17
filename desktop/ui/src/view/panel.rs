@@ -689,9 +689,24 @@ fn dashed(x0: f32, x1: f32, y: f32, color: gpui::Hsla) -> Vec<Div> {
 }
 
 /// バブル: 補助線と目盛り（縦・横）・基準線・円（不透明度 .45 の地と縁）・名前・軸の名前・凡例の段。
-/// 縦軸の名前は、今の画面の左の縦書き（rotate -90）でなく、描く所の左上に横書きで置く（GPUI の字は回せない。GPUI_PLAN の「GPUI に同じ物が無い機能」）。
+/// 縦軸の名前は、今の画面の左の回した字（rotate -90）の所へ、1 字ずつ積む縦書きで置く（GPUI の字は回せない。GPUI_PLAN の「GPUI に同じ物が無い所」）。
 fn bubble(b: &Bubble, window: &Window) -> Div {
-    let g = div().size_full().relative();
+    // 凡例の段（高さ 20。書式の凡例が「下」でなければ図の上: 今の画面の .dp-legend）
+    let legend = (!b.legend.is_empty())
+        .then(|| div().flex_none().h(u(20.)).flex().items_center().text_size(u(12.)).text_color(hex(pal::H_META)).child(b.legend.clone()));
+    let chart = bubble_chart(b, window);
+    let mut col = div().size_full().flex().flex_col();
+    match legend {
+        Some(l) if b.legend_below => col = col.child(chart).child(l),
+        Some(l) => col = col.child(l).child(chart),
+        None => col = col.child(chart),
+    }
+    col
+}
+
+/// バブルの図（凡例の段を引いた高さ b.h の中に、目盛り・基準線・円・名前・軸の名前を置く）。
+fn bubble_chart(b: &Bubble, window: &Window) -> Div {
+    let g = div().flex_none().w_full().h(u(b.h)).relative();
     if !b.empty.is_empty() {
         return g.child(note(&b.empty));
     }
@@ -740,9 +755,17 @@ fn bubble(b: &Bubble, window: &Window) -> Div {
         text_at(t.to_string(), x, base, 12., w, al).font_weight(FontWeight::BOLD).text_color(hex(dc::AXIS_NAME))
     };
     g = g.child(name(&b.xname, x0 + (x1 - x0) / 2., b.h - 6., x1 - x0, Align::Middle), None);
-    g = g.child(plate(name(&b.yname, x0 + 4., top - 1., (text_w(window, &b.yname, 12., true) + 4.).min(x1 - x0 - 4.), Align::Start)), None);
-    if !b.legend.is_empty() {
-        g = g.child(text_at(b.legend.clone(), 0., b.h + 14., 12., b.w, Align::Start).text_color(hex(pal::H_META)), None);
+    // 縦軸の名前: 今の画面と同じ左（x=14 を中心に回した所）へ、1 字ずつ積む縦書きで置く。縦に入らない低い図だけ、描く所の左上に横書き
+    let lh = 13.;
+    let n = crate::widgets::stack_chars(&b.yname).len() as f32;
+    if n * lh <= bottom - top {
+        let col = crate::widgets::stacked_text(&b.yname, 12., lh).font_weight(FontWeight::BOLD).text_color(hex(dc::AXIS_NAME));
+        g = g.child(div().absolute().left(u(1.)).w(u(14.)).top(u(top + (bottom - top - n * lh) / 2.)).child(col), None);
+    } else {
+        g = g.child(
+            plate(name(&b.yname, x0 + 4., top - 1., (text_w(window, &b.yname, 12., true) + 4.).min(x1 - x0 - 4.), Align::Start)),
+            None,
+        );
     }
     g.done()
 }

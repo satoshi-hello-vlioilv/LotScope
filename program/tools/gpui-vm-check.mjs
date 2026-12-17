@@ -164,9 +164,10 @@ function textOf(vm) {
     if (kind === "Trend" && v.empty) return { kind: "Empty" };
     if (kind === "Bars") { const [bars] = v; return { kind, texts: bars.rows.flatMap((r) => [r.name, r.text]) }; }
     if (kind === "Trend") return { kind, texts: [...v.ticks.map((t) => t[1]), ...v.days.map((x) => x.tick).filter(Boolean), ...v.days.map((x) => x.label).filter(Boolean)] };
-    // バブル（版 3.172.0）: 今の画面の svg の字の並び（縦の目盛り・基準線・横の目盛り・名前・横と縦の軸の名前）と、凡例の段の字
+    // バブル（版 3.172.0）: 今の画面の svg の字の並び（縦の目盛り・基準線・横の目盛り・名前・横と縦の軸の名前）と、凡例の段の置き場（上・下）と字
     if (kind === "Bubble") return v.empty ? { kind: "Empty" }
-      : { kind, texts: [...v.yticks.map((t) => t[1]), ...v.refs.map((r) => r.text), ...v.xticks.map((t) => t[1]), ...v.names.map((n) => n.text), v.xname, v.yname], legend: v.legend };
+      : { kind, texts: [...v.yticks.map((t) => t[1]), ...v.refs.map((r) => r.text), ...v.xticks.map((t) => t[1]), ...v.names.map((n) => n.text), v.xname, v.yname],
+        legend: v.legend ? `${v.legend_below ? "下" : "上"}:${v.legend}` : "" };
     if (kind === "Board") {
       const [b, f] = v;
       const cell = (c) => {
@@ -471,7 +472,9 @@ function webText() {
     const svg = $(".dp-chart svg", p);
     if (svg) {
       const texts = $$("text", svg).map(tx);
-      if (svg.getAttribute("aria-label") === "バブルチャート") return { kind: "Bubble", texts, legend: tx($(".pv-legend", p)) };
+      // 凡例の段は図の上か下か（.dp-legend が .dp-chart の後なら下）と字
+      const lg = $(".dp-legend", p), below = !!lg && !!lg.previousElementSibling && lg.previousElementSibling.matches(".dp-chart");
+      if (svg.getAttribute("aria-label") === "バブルチャート") return { kind: "Bubble", texts, legend: lg ? `${below ? "下" : "上"}:${tx(lg)}` : "" };
       return { kind: svg.querySelector("rect[width]") && $$("text.pv-ax", svg).some((t) => /^\d+\/\d+$/.test(t.textContent)) ? "Trend" : "Bars", texts };
     }
     return { kind: "?" };

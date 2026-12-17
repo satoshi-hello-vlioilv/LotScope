@@ -417,6 +417,43 @@ pub fn path_icon(d: &'static str, size: f32, color: Hsla) -> impl IntoElement {
     .flex_none()
 }
 
+/// 回した字（今の画面の SVG の rotate(-90): 下から上へ読む軸の名前）の代わりに、1 字ずつ上から積む縦書きの字の並び。
+/// GPUI の字は回せないので積む。回すと上を指す横の矢印は縦の矢印に、長音は縦の棒にし、空白は詰める（縦書きの決まり）。
+pub fn stack_chars(t: &str) -> Vec<String> {
+    t.chars()
+        .filter(|c| !c.is_whitespace())
+        .map(|c| match c {
+            '→' => '↑',
+            '←' => '↓',
+            'ー' | '－' | '-' => '｜',
+            c => c,
+        })
+        .map(String::from)
+        .collect()
+}
+
+/// stack_chars を縦に積んだ字の柱（1 字の高さ lh）。
+pub fn stacked_text(t: &str, size: f32, lh: f32) -> Div {
+    let mut col = div().flex().flex_col().items_center();
+    for c in stack_chars(t) {
+        col = col.child(div().h(u(lh)).flex().items_center().justify_center().text_size(u(size)).line_height(u(lh)).child(c));
+    }
+    col
+}
+
+#[cfg(test)]
+mod stack_tests {
+    use super::stack_chars;
+
+    #[test]
+    fn 回した字を縦に積む() {
+        // 今の画面は「名前 →」を -90 度回すので、矢印は上を指す。空白は詰め、長音は縦の棒
+        assert_eq!(stack_chars("出側板厚の平均 →").concat(), "出側板厚の平均↑");
+        assert_eq!(stack_chars("ロール ← x").concat(), "ロ｜ル↓x");
+        assert_eq!(stack_chars("").len(), 0);
+    }
+}
+
 /// 1 行の字（入らなければ「…」）。
 pub fn line(t: impl Into<SharedString>) -> Div {
     div().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().child(t.into())

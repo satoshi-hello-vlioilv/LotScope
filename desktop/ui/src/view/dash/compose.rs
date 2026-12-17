@@ -143,6 +143,7 @@ impl Dashboard {
             crate::model::pcalc::remember(&mut self.input.raws, d);
         }
         self.de_resync = true;
+        self.de_scroll.set_offset(gpui::point(gpui::px(0.), gpui::px(0.)));
         self.de_load(cx);
         self.refresh(false, cx);
     }
@@ -358,6 +359,13 @@ impl Dashboard {
             }
             DeAct::FormMore => {
                 c.form_open = !c.form_open;
+                // 開いたら ③ の節が見えるまで送る（面より高ければ節の頭へ）。送りは次に並べるときに効くので、見出しの貼り付けはもう 1 回描いてそろえる
+                if c.form_open {
+                    if let Some(ix) = self.de_secs.iter().position(|k| *k == Some(2)) {
+                        self.de_scroll.scroll_to_item(ix);
+                        cx.on_next_frame(window, |_, _, cx| cx.notify());
+                    }
+                }
                 cx.notify();
                 return;
             }
@@ -510,15 +518,19 @@ impl Dashboard {
         if !wide {
             body = body.child(self.de_fields(v, cx));
         }
-        let mut main = div().id("de-main").flex().flex_col().size_full().gap(u(10.)).overflow_y_scroll().pr(u(2.));
-        if v.pane != "data" {
-            main = main.child(hint(LATER_3));
-        } else {
-            main = main.child(self.de_main(v, main_w, cx));
+        let mut main =
+            div().id("de-main").flex().flex_col().size_full().gap(u(10.)).overflow_y_scroll().track_scroll(&self.de_scroll).pr(u(2.));
+        let secs = if v.pane != "data" { vec![(None, div().child(hint(LATER_3)))] } else { self.de_main(v, main_w, cx) };
+        self.de_secs = secs.iter().map(|x| x.0).collect();
+        for (_, d) in secs {
+            main = main.child(d);
         }
+        let pinned = self.de_pinned().map(|(k, y)| {
+            de_step(&v.steps[k]).id("de-pinned").absolute().top(u(y)).left_0().right(u(2.)).pt(u(8.)).bg(hex(pal::SURFACE)).occlude()
+        });
         // 割る数・基準の数の面は、右の欄の上に重ねる引き出し（今の画面の placePop: 題・やめる・当てる・カラムの欄は覆わない）。
         // 高さは中身まで（今の画面は欄の高さいっぱいで、並びの下が大きく空く）。下の欄は淡い幕で退かせ、面だけを前に見せる
-        let mut col = div().relative().flex_1().min_w_0().child(main);
+        let mut col = div().relative().flex_1().min_w_0().child(main).children(pinned);
         if let Some(pp) = v.per_pop.as_ref().filter(|_| v.pane == "data") {
             col = col
                 .child(div().id("cp-veil").absolute().top_0().left_0().size_full().bg(alpha(pal::SURFACE, 0.72)).occlude())
@@ -729,43 +741,18 @@ impl Dashboard {
         bx
     }
 
-    fn de_main(&mut self, v: &Vm, main_w: f32, cx: &mut Cx) -> Div {
-        let mut m = div().flex().flex_col().gap(u(10.));
-        let step = |s: &mc::Step| {
-            div()
-                .flex()
-                .items_baseline()
-                .gap(u(8.))
-                .pt(u(6.))
-                .pb(u(4.))
-                .px(u(2.))
-                .border_b(u(2.))
-                .border_color(hex(pal::LINE))
-                .child(
-                    div()
-                        .flex()
-                        .flex_none()
-                        .items_center()
-                        .justify_center()
-                        .size(u(20.))
-                        .rounded(u(999.))
-                        .bg(hex(pal::H_INPUT))
-                        .text_color(hex(pal::ON_FILL))
-                        .text_size(u(12.))
-                        .child(s.no.to_string()),
-                )
-                .child(div().text_size(u(15.)).font_weight(FontWeight::EXTRA_BOLD).child(s.name.clone()))
-                .child(div().text_size(u(12.)).font_weight(FontWeight::SEMIBOLD).text_color(hex(pal::MUTED)).child(s.small.clone()))
-        };
-        let steps = &v.steps;
-        m = m.child(step(&steps[0]));
+    /// 右の欄の中身を節ごとの塊（見出しの節の番号と中身）で返す。塊ごとに送りの位置が分かり、いまいる節の見出しを上に貼れる（de_pinned）。
+    fn de_main(&mut self, v: &Vm, main_w: f32, cx: &mut Cx) -> Vec<(Option<usize>, Div)> {
+        let sec = |k: usize| div().flex().flex_col().gap(u(10.)).child(de_step(&v.steps[k]));
+        let mut out = Vec::new();
+        let mut m = sec(0);
         if !v.later.is_empty() {
             // 稼働の形・長期推移は組み方が後の段（G2c-4）でも、③ 形でほかの形へ戻れる
-            m = m.child(hint(&v.later));
+            out.push((Some(0), m.child(hint(&v.later))));
             if let Some(x) = &v.vis {
-                m = m.child(step(&steps[2])).child(self.de_vis(x, cx));
+                out.push((Some(2), sec(2).child(self.de_vis(x, cx))));
             }
-            return m;
+            return out;
         }
         // ① データ
         if v.link_pick {
@@ -793,7 +780,8 @@ impl Dashboard {
         // ① にまだ無い所（今の画面のデータの下の設備の出し方）は黙って消さず、移す段を言う
         m = m.child(hint(LATER_4_EQ));
         // ② 数え方
-        m = m.child(step(&steps[1]));
+        out.push((Some(0), m));
+        m = sec(1);
         if let Some(x) = &v.examples {
             m = m.child(self.de_examples(x, main_w, cx));
         }
@@ -839,14 +827,30 @@ impl Dashboard {
             );
         }
         // ③ 形・④ 置き方（後の段 G2c-3）
-        m = m.child(step(&steps[2]));
+        out.push((Some(1), m));
+        m = sec(2);
         if let Some(x) = &v.vis {
             m = m.child(self.de_vis(x, cx));
         }
-        if let Some(s) = steps.get(3) {
-            m = m.child(step(s)).child(hint(LATER_3));
+        out.push((Some(2), m));
+        if v.steps.len() > 3 {
+            out.push((Some(3), sec(3).child(hint(LATER_3))));
         }
-        m
+        out
+    }
+
+    /// 上に貼る見出し（今の画面の .de-pane .de-step の sticky: 節の頭が面の上より上へ送られ、節の終わりがまだ見えている間。
+    /// 次の節が来ると押し上げられる）。返す物は節の番号と、貼る見出しの上端（0 か、押し上げられた負の値）。前に並べた位置で決める
+    fn de_pinned(&self) -> Option<(usize, f32)> {
+        const HEAD: f32 = 42.;
+        let top = f32::from(self.de_scroll.bounds().top());
+        let dy = f32::from(self.de_scroll.offset().y);
+        self.de_secs.iter().enumerate().find_map(|(i, k)| {
+            let k = (*k)?;
+            let b = self.de_scroll.bounds_for_item(i)?;
+            let (t, btm) = (f32::from(b.top()) + dy - top, f32::from(b.bottom()) + dy - top);
+            (t < 0. && btm > 0.).then_some((k, (btm - HEAD).min(0.)))
+        })
     }
 
     /// ③ 形（今の画面の visualsHtml: 1 段目にいまの形と「すべての形（N）…」、2 段目に向く形、開くと目的ごとの全部の形）。
@@ -1513,4 +1517,32 @@ fn field_row(r: &FRow, cx: &mut Cx) -> Div {
         row = row.child(press(b, &id, DeAct::Add(role.into(), r.key.clone()), cx), Some(id));
     }
     row.done()
+}
+
+/// 節の見出し（今の画面の .de-step: 丸い番号・太い名前・淡い添え書き・下の 2px の線）。
+fn de_step(s: &mc::Step) -> Div {
+    div()
+        .flex()
+        .items_baseline()
+        .gap(u(8.))
+        .pt(u(6.))
+        .pb(u(4.))
+        .px(u(2.))
+        .border_b(u(2.))
+        .border_color(hex(pal::LINE))
+        .child(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .size(u(20.))
+                .rounded(u(999.))
+                .bg(hex(pal::H_INPUT))
+                .text_color(hex(pal::ON_FILL))
+                .text_size(u(12.))
+                .child(s.no.to_string()),
+        )
+        .child(div().text_size(u(15.)).font_weight(FontWeight::EXTRA_BOLD).child(s.name.clone()))
+        .child(div().text_size(u(12.)).font_weight(FontWeight::SEMIBOLD).text_color(hex(pal::MUTED)).child(s.small.clone()))
 }

@@ -70,6 +70,8 @@ pub struct Bubble {
     pub xname: String,
     pub yname: String,
     pub legend: String,
+    /// 凡例の段を図の下に置くか（書式の凡例が「下」のとき。ほかは図の上: dashboard-panels.js の legBottom）
+    pub legend_below: bool,
 }
 
 /// きりの良い範囲（niceRange: 0 から始めない。lo〜hi を 4〜6 つに分ける刻み 1・2・2.5・5・10 × 10^k）→ (下・上・目盛り)。
@@ -196,6 +198,7 @@ pub fn bubble(panel: &Value, d: &Value, w: f32, h: f32) -> Bubble {
         xname: String::new(),
         yname: String::new(),
         legend: String::new(),
+        legend_below: s(fm, "legend") == "bottom",
     };
     // 当たる行が無い（今の画面のパネルは形を描く前に言う: dashboard-panels.js の .dp-empty）
     let rows_dim = arr(&d["dims"]["rows"]);
