@@ -60,22 +60,34 @@ fn spreads(f: &Fit) -> bool {
 }
 
 /// 目的のまとまり（GROUPS）。
-pub const GROUPS: [(&str, &str); 6] =
-    [("trend", "推移を見る"), ("compare", "比べる・順位"), ("part", "内訳を見る"), ("dist", "ばらつきを見る"), ("rel", "関係を見る"), ("table", "表")];
+pub const GROUPS: [(&str, &str); 6] = [
+    ("trend", "推移を見る"),
+    ("compare", "比べる・順位"),
+    ("part", "内訳を見る"),
+    ("dist", "ばらつきを見る"),
+    ("rel", "関係を見る"),
+    ("table", "表"),
+];
 
 /// グラフの形（DEFS。並びは今の画面と同じ）。
 pub const DEFS: [Def; 30] = [
     d("time", "時系列", "trend", "M3 17h14M5 15v-4M8 15V8M11 15v-3M14 15V6M4 9l4-3 3 4 5-6", |f| f.time),
-    d("longterm", "長期推移", "trend", "M3 17h14M4 15v-5M7 15v-5M9.5 3v14M12 15V8M14.5 15v-6M17 15V7M3 9h14", |f| f.time && f.month && f.additive),
+    d("longterm", "長期推移", "trend", "M3 17h14M4 15v-5M7 15v-5M9.5 3v14M12 15V8M14.5 15v-6M17 15V7M3 9h14", |f| {
+        f.time && f.month && f.additive
+    }),
     d("capacity", "設備の実力", "trend", "M3 17h14M5 15V9M8 15V8M10.5 3v14M13 15V7M16 15V6M3 6h14", |f| f.time && f.month && f.work),
     d("line", "折れ線", "trend", "M3 15l4-5 3 3 4-6 3 3", |f| f.time),
     d("area", "面", "trend", "M3 17h14M3 15l4-6 3 3 4-5 3 3v5H3z", |f| f.time),
     d("control", "管理図", "trend", "M3 5h14M3 15h14M3 10h14M4 11l3-3 3 4 3-5 3 3", |f| f.time && !f.additive),
-    d("xbar", "X̄-R管理図", "trend", "M3 3h14M3 9h14M4 7l3-2 3 3 3-3 3 2M3 12h14M3 17h14M4 15l3-1 3 1 3-2 3 1", |f| f.rows > 0 && f.num_meas > 0),
+    d("xbar", "X̄-R管理図", "trend", "M3 3h14M3 9h14M4 7l3-2 3 3 3-3 3 2M3 12h14M3 17h14M4 15l3-1 3 1 3-2 3 1", |f| {
+        f.rows > 0 && f.num_meas > 0
+    }),
     d("swimlane", "スイムレーン", "trend", "M2 3h16M2 8h16M2 13h16M2 18h16M4 5h3v2H4zM9 10h4v2H9zM6 15h3v2H6zM14 5h3v2h-3z", |f| {
         f.rows >= 2 || (f.rows > 0 && f.cols > 0)
     }),
-    d("combo", "組み合わせ", "compare", "M3 17h14M5 15v-5M9 15V8M13 15v-6M3 9l4-3 4 2 6-4", |f| f.rows > 0 && (f.meas > 1 || f.cols > 0)),
+    d("combo", "組み合わせ", "compare", "M3 17h14M5 15v-5M9 15V8M13 15v-6M3 9l4-3 4 2 6-4", |f| {
+        f.rows > 0 && (f.meas > 1 || f.cols > 0)
+    }),
     d("column", "縦棒", "compare", "M3 17h14M5 15V9M9 15V5M13 15v-4M16 15V8", kind_rows),
     d("bar", "横棒", "compare", "M3 3v14M3 5h10M3 9h14M3 13h6", kind_rows),
     d("lollipop", "ロリポップ", "compare", "M3 17h14M5 15V9M9 15V5M13 15v-4M16 15V8M5 8.5h.1M9 4.5h.1M13 10.5h.1M16 7.5h.1", kind_rows),
@@ -189,7 +201,9 @@ pub fn vis(visual: &str, f: &Fit, ops: bool, open: bool) -> Vis {
     };
     let grid = if open {
         let mut g = vec![("数と表".to_string(), EXTRA.iter().map(form).collect()), ("稼働".to_string(), OPS.iter().map(form).collect())];
-        g.extend(GROUPS.iter().filter(|(k, _)| *k != "table").map(|(k, n)| (n.to_string(), defs().filter(|x| x.g == *k).map(form).collect())));
+        g.extend(
+            GROUPS.iter().filter(|(k, _)| *k != "table").map(|(k, n)| (n.to_string(), defs().filter(|x| x.g == *k).map(form).collect())),
+        );
         g
     } else {
         Vec::new()

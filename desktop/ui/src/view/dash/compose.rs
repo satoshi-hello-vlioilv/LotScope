@@ -852,8 +852,11 @@ impl Dashboard {
     /// ③ 形（今の画面の visualsHtml: 1 段目にいまの形と「すべての形（N）…」、2 段目に向く形、開くと目的ごとの全部の形）。
     fn de_vis(&mut self, x: &crate::model::visual::Vis, cx: &mut Cx) -> Div {
         let chip = |f: &crate::model::visual::Form, cx: &mut Cx| {
-            let (bg, line_c, ink, ico) =
-                if f.on { (pal::H_INPUT, pal::H_INPUT, pal::ON_FILL, pal::ON_FILL) } else { (pal::SURFACE, pal::LINE, pal::INK, pal::H_INPUT) };
+            let (bg, line_c, ink, ico) = if f.on {
+                (pal::H_INPUT, pal::H_INPUT, pal::ON_FILL, pal::ON_FILL)
+            } else {
+                (pal::SURFACE, pal::LINE, pal::INK, pal::H_INPUT)
+            };
             let b = div()
                 .flex()
                 .flex_none()

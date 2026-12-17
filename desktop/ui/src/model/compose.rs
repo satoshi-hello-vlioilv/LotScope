@@ -10,6 +10,9 @@
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 
+/// 時の段か（C.isTimeDim: 作業日〈日・年月・年〉と、日付の列の年月日・年月・年・時。図と同じ決まり）
+use super::panel::is_time_dim;
+
 /// 行・列の段と値の数の上限（MAX_DIMS・MAX_MEASURES）。
 pub const MAX_DIMS: usize = 3;
 pub const MAX_MEASURES: usize = 6;
@@ -964,12 +967,6 @@ pub fn iso_back(today: &str, back: i64) -> String {
     format!("{y:04}-{m:02}-{dd:02}")
 }
 
-/// 時の段か（C.isTimeDim: 作業日の日・日付の列の年月日）。
-pub fn is_time_dim(d: &Value) -> bool {
-    let (c, p) = (s(d, "column"), s(d, "part"));
-    (c == "@workday" && p.is_empty()) || p == "date"
-}
-
 /// 段の名前（dimLabel）。
 pub fn dim_label(d: &Value) -> String {
     match s(d, "column") {
@@ -1667,6 +1664,12 @@ mod tests {
         c.set_visual("bubble");
         let f = c.fit_info();
         assert_eq!((f.rows, f.meas, f.num_meas, f.additive, f.work), (1, 1, 1, false, true));
+        // 作業日の年月は時の段（今の画面の C.isTimeDim。前は作業日の日だけを時としていて、向く形が長期推移・折れ線でなく縦棒になった）
+        let mut c = open();
+        c.add_dim("rows", "@workday").unwrap();
+        c.set_part("rows", 0, "ym");
+        let f = c.fit_info();
+        assert!(f.time && f.month && f.additive);
     }
 
     #[test]
