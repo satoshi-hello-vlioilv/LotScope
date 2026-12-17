@@ -6,11 +6,11 @@ use super::{dash, fmt};
 use crate::theme::dash as col;
 use serde_json::Value;
 
-fn s<'a>(v: &'a Value, k: &str) -> &'a str {
+pub(super) fn s<'a>(v: &'a Value, k: &str) -> &'a str {
     v[k].as_str().unwrap_or("")
 }
 
-fn arr(v: &Value) -> &[Value] {
+pub(super) fn arr(v: &Value) -> &[Value] {
     v.as_array().map(Vec::as_slice).unwrap_or(&[])
 }
 
@@ -28,12 +28,12 @@ fn num_of(v: Option<&Value>) -> Option<f64> {
 }
 
 /// 段の札（labels[i][k]。無ければ鍵のまま）。
-fn label(d: &Value, i: usize, k: &str) -> String {
+pub(super) fn label(d: &Value, i: usize, k: &str) -> String {
     d["labels"][i][k].as_str().map(str::to_string).unwrap_or_else(|| k.to_string())
 }
 
 /// 時の段か（作業日・年月日・年月・年・時）。
-fn is_time_dim(x: &Value) -> bool {
+pub(super) fn is_time_dim(x: &Value) -> bool {
     s(x, "column") == "@workday" || matches!(s(x, "part"), "date" | "ym" | "year" | "hour")
 }
 
@@ -56,45 +56,13 @@ pub fn unit(panel: &Value, m: &Value) -> String {
     }
 }
 
-/// 形の名前（今の画面の lotlist-pivot-charts.js の DEFS の n）。知らない形は鍵のまま。
+/// 形の名前（今の画面の lotlist-pivot-charts.js の DEFS の n。登録は model::visual）。知らない形は鍵のまま。
 pub fn visual_name(k: &str) -> &str {
-    const NAMES: [(&str, &str); 30] = [
-        ("time", "時系列"),
-        ("longterm", "長期推移"),
-        ("capacity", "設備の実力"),
-        ("line", "折れ線"),
-        ("area", "面"),
-        ("control", "管理図"),
-        ("xbar", "X̄-R管理図"),
-        ("swimlane", "スイムレーン"),
-        ("combo", "組み合わせ"),
-        ("column", "縦棒"),
-        ("bar", "横棒"),
-        ("lollipop", "ロリポップ"),
-        ("pareto", "パレート図"),
-        ("waterfall", "ウォーターフォール"),
-        ("stack", "積み上げ"),
-        ("stack100", "100%積み上げ"),
-        ("hstack", "積み上げ横棒"),
-        ("hstack100", "100%積み上げ横棒"),
-        ("stackarea", "積み上げ面"),
-        ("donut", "ドーナツ"),
-        ("sankey", "サンキー図"),
-        ("treemap", "ツリーマップ"),
-        ("hist", "ヒストグラム"),
-        ("box", "箱ひげ図"),
-        ("violin", "バイオリン"),
-        ("heat", "ヒートマップ"),
-        ("scatter", "散布図"),
-        ("bubble", "バブル"),
-        ("diag45", "45度線管理図"),
-        ("none", "表だけ"),
-    ];
-    NAMES.iter().find(|(key, _)| *key == k).map_or(k, |(_, n)| n)
+    super::visual::name(k)
 }
 
 /// パネルの書式（fmt の digits・unit・num）→ 数の書式。
-fn panel_fmt(fm: &Value) -> fmt::Fm {
+pub(super) fn panel_fmt(fm: &Value) -> fmt::Fm {
     fmt::Fm {
         digits: fm["digits"].as_u64().map(|d| d as usize),
         unit: s(fm, "unit").to_string(),
@@ -151,7 +119,7 @@ pub fn cat_colors(names: &[String]) -> Vec<(String, u32)> {
 }
 
 /// JS の字の並べ方（UTF-16 の符号単位の順。Array.prototype.sort の既定）。
-fn js_sort(v: &mut [String]) {
+pub(super) fn js_sort(v: &mut [String]) {
     v.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
 }
 
@@ -326,7 +294,7 @@ pub fn bar_fit(h: f32) -> usize {
 }
 
 /// 数値ラベルを付けるか（書式の labels が無ければ組みの body.labels。既定は付ける）。
-fn labels_on(panel: &Value) -> bool {
+pub(super) fn labels_on(panel: &Value) -> bool {
     match panel["fmt"]["labels"].as_str() {
         Some(l) => l != "none",
         None => panel["body"]["labels"].as_bool() != Some(false),

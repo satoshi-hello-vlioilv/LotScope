@@ -97,6 +97,10 @@ pub struct Dashboard {
     pc_back: Option<Option<usize>>,
     /// 組む所の選ぶ欄の幅（見せる値の sel_w を描くたびに写す）
     de_sel_w: std::collections::BTreeMap<String, f32>,
+    /// 組む所の右の欄の送り（節ごとの塊の位置から、いまいる節の見出しを上に貼る〈今の画面の .de-step の sticky〉。すべての形を開いたら ③ まで送る）
+    de_scroll: gpui::ScrollHandle,
+    /// 右の欄の塊ごとの節の番号（v.steps の添え字。前に描いた並び。見出しの無い塊は None）
+    de_secs: Vec<Option<usize>>,
 }
 
 /// 面の中の打つ欄（共通の部品 widgets::text_field で描く。値は InputState が持ち、打つたびに on_field が受ける）。
@@ -254,6 +258,8 @@ impl Dashboard {
             pc_scroll: gpui::ScrollHandle::new(),
             pc_back: None,
             de_sel_w: Default::default(),
+            de_scroll: gpui::ScrollHandle::new(),
+            de_secs: Vec::new(),
         }
     }
 

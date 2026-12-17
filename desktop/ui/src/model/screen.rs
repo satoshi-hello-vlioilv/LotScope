@@ -227,6 +227,8 @@ pub enum Body {
     Kpi(panel::Kpi),
     Bars(panel::Bars, panel::BarLayout),
     Trend(panel::Trend),
+    /// バブル（段 G2c-3 の前に移した形。利用者の求め 2026-12-17）
+    Bubble(super::bubble::Bubble),
     /// 表・詰め方・列に分けた表ごとの列の幅
     Board(board::Board, board::Fit, Vec<board::Widths>),
     /// 設備ごとに並べる（esplit の facets。今は数字の形だけ）
@@ -666,6 +668,7 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
                     Body::Bars(b, l)
                 }
                 "time" => Body::Trend(panel::trend(p, d, body_w, h)),
+                "bubble" => Body::Bubble(super::bubble::bubble(p, d, body_w, h)),
                 "board" => {
                     let b = board::board(p, d);
                     let two = b.heads.iter().any(|h| !h.cols.is_empty());

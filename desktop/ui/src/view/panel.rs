@@ -2,6 +2,7 @@
 //! （数字・横棒・時の縦棒・合わせた表）。置き場と値は見せる値（model::screen::Panel）で決まっていて、ここは描くだけ。
 
 use super::table;
+use crate::model::bubble::Bubble;
 use crate::model::drill;
 use crate::model::edit::Tools;
 use crate::model::panel::{BarLayout, Bars, Facets, Kpi, Trend};
@@ -469,6 +470,7 @@ pub fn render(p: &Panel, radius: f32, window: &Window, ed: Option<&EditVm>, mut 
         Body::Facets(f) => body.child(facets(f, window, &mut nums)),
         Body::Bars(b, l) => body.child(bars(b, l, &mut nums)),
         Body::Trend(t) => body.child(trend(t, p.body_w, p.body_h, &mut nums)),
+        Body::Bubble(b) => body.child(bubble(b, window)),
         Body::Board(b, f, ws) => body.child(table::render(b, f, ws, &mut nums)),
     };
     card = card.child(body);
@@ -666,6 +668,104 @@ fn trend(t: &Trend, w: f32, h: f32, nums: &mut Nums) -> Div {
     g = g.child(rect(l.pl, base, w - l.pr - l.pl, 1., hex(dc::BASE_LINE)), None);
     for lab in labels {
         g = g.child(lab, None);
+    }
+    g.done()
+}
+
+/// 白い縁の代わりの板（今の画面の SVG の字は白い縁〈stroke 4px〉で、線・円に掛かっても読める。GPUI の字には縁が無いので、字の幅の白い板を敷く）。
+fn plate(d: Div) -> Div {
+    d.bg(alpha(pal::SURFACE, 0.9)).rounded(u(3.))
+}
+
+/// 横の破線（基準線: 6 引いて 3 空ける。太さ 1.6）。
+fn dashed(x0: f32, x1: f32, y: f32, color: gpui::Hsla) -> Vec<Div> {
+    let mut out = Vec::new();
+    let mut x = x0;
+    while x < x1 {
+        out.push(rect(x, y - 0.8, 6f32.min(x1 - x), 1.6, color));
+        x += 9.;
+    }
+    out
+}
+
+/// バブル: 補助線と目盛り（縦・横）・基準線・円（不透明度 .45 の地と縁）・名前・軸の名前・凡例の段。
+/// 縦軸の名前は、今の画面の左の回した字（rotate -90）の所へ、1 字ずつ積む縦書きで置く（GPUI の字は回せない。GPUI_PLAN の「GPUI に同じ物が無い所」）。
+fn bubble(b: &Bubble, window: &Window) -> Div {
+    // 凡例の段（高さ 20。書式の凡例が「下」でなければ図の上: 今の画面の .dp-legend）
+    let legend = (!b.legend.is_empty())
+        .then(|| div().flex_none().h(u(20.)).flex().items_center().text_size(u(12.)).text_color(hex(pal::H_META)).child(b.legend.clone()));
+    let chart = bubble_chart(b, window);
+    let mut col = div().size_full().flex().flex_col();
+    match legend {
+        Some(l) if b.legend_below => col = col.child(chart).child(l),
+        Some(l) => col = col.child(l).child(chart),
+        None => col = col.child(chart),
+    }
+    col
+}
+
+/// バブルの図（凡例の段を引いた高さ b.h の中に、目盛り・基準線・円・名前・軸の名前を置く）。
+fn bubble_chart(b: &Bubble, window: &Window) -> Div {
+    let g = div().flex_none().w_full().h(u(b.h)).relative();
+    if !b.empty.is_empty() {
+        return g.child(note(&b.empty));
+    }
+    let mut g = crate::probe::Row::new(g);
+    let (x0, x1, top, bottom) = (b.pl, b.w - b.pr, b.pt, b.h - b.pb);
+    for (y, t) in &b.yticks {
+        if b.grid {
+            g = g.child(rect(x0, *y, x1 - x0, 1., hex(dc::GRID_LINE)), None);
+        }
+        g = g.child(text_at(t.clone(), x0 - 6., y + 4., 11., x0 - 8., Align::End).text_color(hex(dc::AXIS)), None);
+    }
+    let gap = if b.xticks.len() > 1 { (b.xticks[1].0 - b.xticks[0].0).abs() } else { x1 - x0 };
+    for (x, t) in &b.xticks {
+        if b.grid {
+            g = g.child(rect(*x, top, 1., bottom - top, hex(dc::GRID_LINE)), None);
+        }
+        g = g.child(text_at(t.clone(), *x, bottom + 16., 11., (gap - 2.).max(8.), Align::Middle).text_color(hex(dc::AXIS)), None);
+    }
+    for r in &b.refs {
+        for seg in dashed(x0, x1, r.y, hex(r.color)) {
+            g = g.child(seg, None);
+        }
+        let tw = text_w(window, &r.text, 11., false) + 4.;
+        g = g.child(plate(text_at(r.text.clone(), x1 - 2., r.y - 4., 11., tw, Align::End).text_color(hex(r.color))), None);
+    }
+    for d in &b.dots {
+        let dot = div()
+            .absolute()
+            .left(u(d.x - d.r))
+            .top(u(d.y - d.r))
+            .size(u(d.r * 2.))
+            .rounded_full()
+            .bg(alpha(d.color, 0.45))
+            .border_1()
+            .border_color(hex(d.color));
+        g = g.child(dot, None);
+    }
+    for n in &b.names {
+        let w = crate::model::panel::js_len(&n.text) as f32 * 11. + 2.;
+        g = g.child(
+            plate(text_at(n.text.clone(), n.x, n.y, 11., w, Align::Start).font_weight(FontWeight::BOLD).text_color(hex(dc::VALUE_INK))),
+            None,
+        );
+    }
+    let name = |t: &str, x: f32, base: f32, w: f32, al: Align| {
+        text_at(t.to_string(), x, base, 12., w, al).font_weight(FontWeight::BOLD).text_color(hex(dc::AXIS_NAME))
+    };
+    g = g.child(name(&b.xname, x0 + (x1 - x0) / 2., b.h - 6., x1 - x0, Align::Middle), None);
+    // 縦軸の名前: 今の画面と同じ左（x=14 を中心に回した所）へ、1 字ずつ積む縦書きで置く。縦に入らない低い図だけ、描く所の左上に横書き
+    let lh = 13.;
+    let n = crate::widgets::stack_chars(&b.yname).len() as f32;
+    if n * lh <= bottom - top {
+        let col = crate::widgets::stacked_text(&b.yname, 12., lh).font_weight(FontWeight::BOLD).text_color(hex(dc::AXIS_NAME));
+        g = g.child(div().absolute().left(u(1.)).w(u(14.)).top(u(top + (bottom - top - n * lh) / 2.)).child(col), None);
+    } else {
+        g = g.child(
+            plate(name(&b.yname, x0 + 4., top - 1., (text_w(window, &b.yname, 12., true) + 4.).min(x1 - x0 - 4.), Align::Start)),
+            None,
+        );
     }
     g.done()
 }
