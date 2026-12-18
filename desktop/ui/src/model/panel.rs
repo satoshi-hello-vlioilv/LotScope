@@ -45,8 +45,8 @@ pub fn unit(panel: &Value, m: &Value) -> String {
     if let Some(u) = panel["fmt"]["utext"].as_str() {
         return u.into();
     }
-    if !s(&panel["fmt"], "num").is_empty() {
-        return String::new(); // 書式コードに字があれば任せる（G1 の場面には無い。書式コードの読み方は後の段）
+    if super::numfmt::has_literal(s(&panel["fmt"], "num")) {
+        return String::new(); // 書式コードに字（"本" など）があれば、そちらに任せて出さない（今の画面の autoUnit）
     }
     match s(m, "agg") {
         "lots" if s(panel, "source") == "work" => "本".into(),
@@ -66,7 +66,7 @@ pub(super) fn panel_fmt(fm: &Value) -> fmt::Fm {
     fmt::Fm {
         digits: fm["digits"].as_u64().map(|d| d as usize),
         unit: s(fm, "unit").to_string(),
-        num: !s(fm, "num").is_empty(),
+        num: s(fm, "num").to_string(),
         suffix: None,
     }
 }
@@ -78,10 +78,10 @@ pub fn meas_fmt(fm: &Value, m: &Value) -> fmt::Fm {
     let dec = m["dec"].as_u64().map(|d| d as usize);
     let unit = if f0.unit.is_empty() || f0.unit == "auto" { "none".to_string() } else { f0.unit.clone() };
     if let Some(u) = m["utext"].as_str() {
-        return fmt::Fm { digits: dec.or(f0.digits), unit, num: false, suffix: Some(u.into()) };
+        return fmt::Fm { digits: dec.or(f0.digits), unit, num: String::new(), suffix: Some(u.into()) };
     }
     match dec {
-        Some(d) if f0.digits.is_none() && !f0.num => fmt::Fm { digits: Some(d), unit, ..f0 },
+        Some(d) if f0.digits.is_none() && f0.num.is_empty() => fmt::Fm { digits: Some(d), unit, ..f0 },
         _ => f0,
     }
 }

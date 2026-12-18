@@ -15,6 +15,7 @@ pub mod fmt;
 pub mod grid;
 pub mod look;
 pub mod menu;
+pub mod numfmt;
 pub mod panel;
 pub mod pcalc;
 pub mod pop;

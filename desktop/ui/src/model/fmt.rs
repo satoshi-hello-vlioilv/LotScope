@@ -90,27 +90,50 @@ pub fn upto(v: f64, dg: usize) -> String {
 }
 
 /// 数の書式（今の画面の lotlist-pivot-charts.js の F〈digits・unit〉と、measFmt が足す suffix）。
-/// 書式コード（num）は後の段（G2c-3）で読む。いまは持つだけで、値ごとの桁より先に立つ（measFmt と同じ決まり）。
+/// 書式コード（num。Excel と同じ表示形式。model::numfmt）があれば、単位で割った数をその形で書き、値ごとの桁より先に立つ（measFmt と同じ決まり）。
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Fm {
     /// 小数の桁（None は決めていない）
     pub digits: Option<usize>,
     /// 割る単位（"" と "auto" は自動・none・k・man・m・oku）
     pub unit: String,
-    /// 書式コードを決めたか
-    pub num: bool,
+    /// 書式コード（空は決めていない）
+    pub num: String,
     /// 数の後ろに付ける値ごとの単位の字（None は付けない）
     pub suffix: Option<String>,
 }
 
 impl Fm {
     fn plain(&self) -> bool {
-        self.digits.is_none() && self.unit.is_empty() && !self.num
+        self.digits.is_none() && self.unit.is_empty() && self.num.is_empty()
+    }
+
+    /// 書式コードで書く前に割る数（千・万・百万・億。自動と none は割らない）。
+    fn div(&self) -> f64 {
+        match self.unit.as_str() {
+            "k" => 1e3,
+            "man" => 1e4,
+            "m" => 1e6,
+            "oku" => 1e8,
+            _ => 1.,
+        }
+    }
+
+    /// 数の字の色（書式コードの [赤] など。今の画面の numHtml）。無ければ None。
+    pub fn color(&self, v: f64) -> Option<u32> {
+        if self.num.is_empty() {
+            return None;
+        }
+        let c = super::numfmt::format(v / self.div(), &self.num).color;
+        u32::from_str_radix(c.strip_prefix('#')?, 16).ok()
     }
 
     /// 値の札・目盛りの字（nf）: 自動の単位で桁を決めていなければ short。ほかは単位で割り、桁で書く。
     pub fn nf(&self, v: f64) -> String {
         let u = if self.unit.is_empty() { "auto" } else { self.unit.as_str() };
+        if !self.num.is_empty() {
+            return super::numfmt::text(v / self.div(), &self.num);
+        }
         if u == "auto" && self.digits.is_none() {
             return short(v);
         }
@@ -190,7 +213,7 @@ fn group(int: &str) -> String {
 
 /// 丸める元の十進の字。
 #[derive(Clone, Copy)]
-enum Digits {
+pub(crate) enum Digits {
     /// 値を読み戻せるいちばん短い字（toLocaleString）
     Shortest,
     /// 二進の値をそのまま書き下した字（toFixed）
@@ -198,7 +221,7 @@ enum Digits {
 }
 
 /// 小数 digits 桁へ丸める（ちょうど半分は 0 から遠い方へ）→ (負か, 整数の字, 小数の字〈後ろの 0 を除く〉)。
-fn round_dec(v: f64, digits: usize, from: Digits) -> (bool, String, String) {
+pub(crate) fn round_dec(v: f64, digits: usize, from: Digits) -> (bool, String, String) {
     // 倍精度の値は小数 1074 桁までで書き切れる（最も小さい指数 2^-1074）。この桁なら Rust の字は丸めの無い本当の十進の字。
     // Rust の {} は読み戻せるいちばん短い字（指数の形は使わない）
     let exact = match from {
