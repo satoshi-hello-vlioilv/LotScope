@@ -101,7 +101,7 @@ const boxLook = (p, id) => p.evaluate(([id]) => {
   const on = box.querySelector(".og-foot .lg-allon"), btn = box.querySelector(".og-foot .lg-allbtn"), shown = box.querySelector(".og-foot [data-lg-shown]");
   return { sbox: !!box.querySelector(".lg-sbox"), cue: !!cue && getComputedStyle(cue).display !== "none" && cue.getBoundingClientRect().height > 0,
     on: on ? on.textContent.trim() : null, front: !!(on && on.querySelector('[data-lg-fit="front"]')), all: !!(btn && btn.matches('[data-lg-fit="all"]')),
-    shown: shown ? shown.dataset.lgShown : null, kcur: !!box.querySelector(".og-foot .lg-k-cur"), kstr: !!box.querySelector(".og-foot .lg-k-str") };
+    shown: shown ? shown.dataset.lgShown : null, kcur: !!box.querySelector(".lg-keyrow .lg-k-cur"), kstr: !!box.querySelector(".lg-keyrow .lg-k-str") };   // 記号の凡例は下の段の 2 段目（版 3.174.0）
 }, [id]);
 /** いちばん背の高いレーンの真ん中まで送り、そのレーンの頭（工程名）が送る箱の見える所にあるか。帯の名前は帯の所（動かない） */
 const headAt = (p, id) => p.evaluate(async ([id]) => {

@@ -693,11 +693,13 @@
       });
       return off;
     },
-    /** メニューを基準の要素の下に置く（左端か右端をそろえ、画面の左右からはみ出さない）。 */
-    placeBelow(el, anchor, align = "left") {
+    /** メニューを基準の要素の下に置く（左端か右端をそろえ、画面の左右からはみ出さない）。above ＝ 上に入るなら上を先に（パネルの下の段から開く面:
+        大きさによらず同じ向きに開き、下のパネルに被さらない。版 3.174.0） */
+    placeBelow(el, anchor, align = "left", { above = false } = {}) {
       const r = anchor.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
       // 下に入らず上に入るなら、押した物の上に開く（窓の下の帯から開く面。版 3.56.0）
-      const up = r.bottom + 6 + h > innerHeight - 8 && r.top - 6 - h >= 8;
+      const fitsUp = r.top - 6 - h >= 8, fitsDown = r.bottom + 6 + h <= innerHeight - 8;
+      const up = above ? fitsUp || !fitsDown : !fitsDown && fitsUp;
       const top = Math.round(up ? r.top - 6 - h : r.bottom + 6);
       el.style.top = `${top}px`;
       // 中でスクロールする窓は、置いた位置から画面の下端までに収める（下が切れて届かない所を作らない）

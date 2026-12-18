@@ -54,7 +54,7 @@
      "dashboard-drill.js",
      "desktop/src/selftest.js"
     ],
-    "late_forward": 11,
+    "late_forward": 12,
     "globals": {},
     "names": {
      "CardForm": [
@@ -621,7 +621,8 @@
     "ui-harness.mjs"
    ],
    "DashOps": [
-    "ui-eval-dashboard.mjs"
+    "ui-eval-dashboard.mjs",
+    "ui-eval-lotcolor.mjs"
    ],
    "DashStyle": [
     "ui-eval-dashstyle.mjs"
@@ -654,6 +655,7 @@
     "ui-eval-json.mjs",
     "ui-eval-kpimeta.mjs",
     "ui-eval-longterm.mjs",
+    "ui-eval-lotcolor.mjs",
     "ui-eval-lotdetail.mjs",
     "ui-eval-lotflow-ux.mjs",
     "ui-eval-lotflow.mjs",
@@ -731,6 +733,7 @@
     "ui-eval-excel.mjs",
     "ui-eval-formats.mjs",
     "ui-eval-json.mjs",
+    "ui-eval-lotcolor.mjs",
     "ui-eval-marks.mjs",
     "ui-eval-pivot.mjs",
     "ui-eval-profile.mjs",

@@ -974,6 +974,53 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .lg-pick [data-lg-unpick],.lg-det [data-lg-unpick]{width:24px;height:22px;padding:0 0 4px;box-sizing:border-box;border:0;border-radius:0 999px 999px 0;background:none;color:var(--ink);font:inherit;font-size:16px;line-height:1;cursor:pointer}
 .lg-pick [data-lg-unpick]:hover,.lg-det [data-lg-unpick]:hover{background:var(--surface-4);color:var(--ink)}
 .lg-hint,.lg-dense{color:var(--muted)}
+/* LT の長さの色（dashboard-ops.js の ltColors が読む）: 短い＝青・ふつう＝灰（引かせる）・長い＝焦げ橙（「いま」の線の赤と分ける）・作業中＝紫・LT 不明＝薄い灰。
+   青と橙は色覚の型によらず分かれる */
+:root{--lg-lt-short:#2a6f97;--lg-lt-normal:#6b7a86;--lg-lt-long:#b4540a;--lg-lt-run:#6f4fa0;--lg-lt-none:#b8c2ca}
+/* ロットの色分け（版 3.174.0。採点 2026-12-lotcolor の U。dashboard-ops.js の lc…・ltBins）: 下の段を 2 段に。上の段 ＝ 探す欄・「色 ▾」・色の凡例（主: 濃い字）・
+   選んだロット（か使い方の一言）・描いた数。下の段 ＝ 図の記号の凡例（従: 小さく薄く）。「色 ▾」は探す欄と同じ 24px の箱で、押すと色分けの面 */
+.lgc-btn{flex:none;display:inline-flex;align-items:center;gap:5px;height:24px;box-sizing:border-box;padding:0 8px;border:1px solid var(--line);border-radius:4px;background:var(--surface);color:var(--muted);font:inherit;font-size:12px;line-height:1;white-space:nowrap;cursor:pointer}
+.lgc-btn b{color:var(--ink);font-weight:700}
+.lgc-btn.is-short b{display:none}
+.lgc-btn:hover,.lgc-btn[aria-expanded=true]{border-color:var(--lg-gray)}
+.lgc-btn:focus-visible{outline:none;border-color:var(--edit-focus);box-shadow:0 0 0 3px var(--focus-ring)}
+.lgc-btn.is-over{border-color:var(--info-ink);background:var(--info-soft)}
+.lgc-tag{font-style:normal;font-size:11px;font-weight:700;color:var(--info-ink);padding:1px 4px;border-radius:3px;background:var(--surface);line-height:1.2}
+.lgc-dots{display:inline-flex}.lgc-dots i{width:7px;height:7px;border-radius:50%;box-shadow:0 0 0 1px var(--surface)}.lgc-dots i+i{margin-left:-2px}
+.lgc-dots i:nth-child(1){background:var(--lg-lt-short)}.lgc-dots i:nth-child(2){background:var(--lg-lt-long)}.lgc-dots i:nth-child(3){background:var(--lg-lt-run)}
+.og-leg.lg-cleg{color:var(--ink);font-weight:600;flex:0 1 auto;min-width:0}
+.og-leg.lg-cleg i{width:12px;height:10px}
+.lgc-more{color:var(--muted);font-weight:400}
+.lg-cleg.is-short > span:not(.lgc-more){font-size:0;gap:0}
+.lg-keyrow{flex:none;display:flex;align-items:center;height:16px;margin-top:4px;overflow:hidden;white-space:nowrap;font-size:11.5px;color:var(--muted)}
+.lg-keyrow .og-key{gap:12px}
+.lg-keyrow .lg-k-bead{background:var(--surface);box-shadow:inset 0 0 0 1.5px var(--lg-gray)}
+/* 作業中は棒の色に縞を重ねる（棒の色は色分けのまま）ので、記号は形だけ（白抜きに灰の縞） */
+.lg-k-run{background:repeating-linear-gradient(45deg,var(--surface) 0 3px,var(--lg-lt-none) 3px 5px);box-shadow:inset 0 0 0 1px var(--lg-gray)}
+.lgc-pop{--lg-gray:#5a6f77;width:min(520px,calc(100vw - 16px));display:grid;grid-template-columns:1fr 1fr;grid-template-areas:"top top" "k c" "s c" "foot foot";grid-template-rows:auto auto 1fr auto;align-items:start;padding:8px 0 6px;font-size:12.5px;color:var(--ink)}
+.lgc-top{grid-area:top;display:flex;align-items:center;gap:8px;padding:2px 14px 7px;border-bottom:1px solid var(--line-soft)}
+.lgc-top b{font-size:13.5px}
+.lgc-back{margin-left:auto;border:0;background:none;color:var(--info-ink);font:inherit;font-size:12px;font-weight:700;padding:0;cursor:pointer;white-space:nowrap}
+.lgc-sec{padding:7px 0 5px}
+.lgc-sk{grid-area:k;border-bottom:1px solid var(--line-soft)}
+.lgc-ss{grid-area:s}
+.lgc-sc{grid-area:c;align-self:stretch;border-left:1px solid var(--line-soft)}
+.lgc-h{padding:0 14px 4px;color:var(--muted);font-size:12px;font-weight:700}
+.lgc-cols{max-height:236px;overflow-y:auto}
+.lgc-it{display:flex;align-items:center;gap:8px;width:100%;min-height:28px;padding:3px 14px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.lgc-it:hover,.lgc-it:focus-visible{background:var(--surface-4);outline:none}
+.lgc-it span{min-width:0;line-height:1.35}
+.lgc-it small{display:block;color:var(--muted);font-size:11.5px;font-weight:400}
+.lgc-r{width:12px;height:12px;box-sizing:border-box;border:1.5px solid var(--muted);border-radius:50%;flex:none}
+.lgc-it.on .lgc-r{border:4px solid var(--info-ink)}
+.lgc-it.on span{font-weight:700}
+.lgc-pv{margin-left:auto;display:inline-flex;gap:2px;flex:none}
+.lgc-pv i{width:10px;height:10px;border-radius:2px}
+.lgc-note{margin:0;padding:3px 14px;color:var(--muted)}
+.lgc-foot{grid-area:foot;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 14px 2px;border-top:1px solid var(--line-soft)}
+.lgc-calc{border:0;background:none;color:var(--info-ink);font:inherit;font-weight:700;padding:0;cursor:pointer}
+.lgc-calc:hover{text-decoration:underline}
+.lgc-foot small{color:var(--muted);font-size:12px}
 .lg-find{flex:0 0 auto;width:118px;height:24px;box-sizing:border-box;padding:0 6px;border:1px solid var(--line);border-radius:4px;font:inherit;color:var(--ink);background:var(--surface)}
 .lg-find:focus{outline:none;border-color:var(--edit-focus);box-shadow:0 0 0 3px var(--focus-ring)}
 .lg-find.is-short{width:auto;min-width:80px;max-width:118px;padding:0 4px;field-sizing:content}

@@ -109,6 +109,10 @@
     const lab = d.labels[0] || {}, cnt = new Map(d.cells.filter((x) => x.r.length === 1).map((x) => [String(lab[x.r[0]] ?? x.r[0]), x.v[0]]));
     return names(all || d).map(([, name]) => ({ value: name, label: name, n: cnt.get(name) || 0 }));
   }
+  /** 値で選べる列（日付・時刻でない。数は値の種類が 1〜60 のとき）: 組む所の札の欄・値の色分けの候補 */
+  const pickable = (f) => !f.date && !/年月日|日時|時分秒|時刻/.test(f.column) && (!f.numeric || (f.kinds >= 1 && f.kinds <= 60));
+  /** 値で分けられる列（値の種類が 1〜60）の名前: 組む所の色分け・パネルの「色 ▾」の列の値（版 3.174.0。同じ決まりにそろえる） */
+  const fewCols = (fs) => fs.filter((f) => pickable(f) && f.kinds >= 1 && f.kinds <= 60).map((f) => f.column);
   async function fieldsOf(p) {
     const b = baseOf(p);
     const r = await fetch("/api/dashboard/fields", TPA.json("POST", { source: b.source, equip: b.equip || "", calc: b.calc || null }));
@@ -287,5 +291,5 @@
     if (x.matches("[data-df-pn]")) { st.q.period.n = P.periodN({ ...st.q.period, n: x.value }); emit(); }
   }
 
-  window.DashFilter = { open, close, merge, slice, sliceHits, chips, drop, isEmpty, checklistHtml, equipsOf, valuesOf, byColumn, colText, isOpen: () => !!el };
+  window.DashFilter = { open, close, merge, slice, sliceHits, chips, drop, isEmpty, checklistHtml, equipsOf, valuesOf, fieldsOf, pickable, fewCols, byColumn, colText, isOpen: () => !!el };
 })();

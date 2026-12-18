@@ -98,7 +98,8 @@ const look = (p, id) => p.evaluate(([id]) => {
     return [t.textContent, s ? works.get(key(s)).n : null, b ? b.classList.contains("is-fold") : null];
   });
   const pb = box.getBoundingClientRect(), out = (r) => r.right > pb.right + 1 || r.bottom > pb.bottom + 1 || r.left < pb.left - 1;
-  const ft = box.querySelector(".og-foot"), ea = box.querySelector("[data-lg-expall]");
+  // 下の段は 2 段（版 3.174.0。記号の凡例の段 .lg-keyrow が下の端）
+  const ft = box.querySelector(".lg-keyrow") || box.querySelector(".og-foot"), ea = box.querySelector("[data-lg-expall]");
   // 終わりの刻み: x がほかの作業の見えている所の中
   const ends = [...svg.querySelectorAll(".lg-end")].map((e) => e.getAttribute("d").match(/^M([\d.]+) ([\d.]+)V([\d.]+)/).slice(1).map(Number));
   // 刻みの上の端が、その x の見えている所の棒の下の端より下（棒を横切らない）
@@ -106,7 +107,7 @@ const look = (p, id) => p.evaluate(([id]) => {
   const lane0 = lanes.length ? lanes[0].top : 0, eab = ea && ea.getBBox ? ea.getBBox() : null, lw = +(svg.querySelector(".lg-lots")?.getAttribute("clip-path") ? svg.querySelector("clipPath rect").getAttribute("x") : 0);
   return { conc: Object.fromEntries(conc), rows, overlap: overlap.slice(0, 3), noPiece: noPiece.length, sliver, cov, nLabs,
     fold: svg.querySelectorAll(".lg-bead.is-fold").length, dense: svg.classList.contains("is-dense"), lots: shown.length,
-    expall: ea ? ea.getAttribute("aria-label") : null, exps: svg.querySelectorAll(".lg-exp").length, ends: ends.length, endNg: endNg.slice(0, 3), legEnd: !!box.querySelector(".og-foot .lg-k-end"),
+    expall: ea ? ea.getAttribute("aria-label") : null, exps: svg.querySelectorAll(".lg-exp").length, ends: ends.length, endNg: endNg.slice(0, 3), legEnd: !!box.querySelector(".lg-keyrow .lg-k-end"),
     eaBox: eab ? { right: eab.x + eab.width, bottom: eab.y + eab.height, lw, lane0, inSvg: ea.closest("svg") === svg } : null,
     out: out(svg.getBoundingClientRect()) || !!(ft && out(ft.getBoundingClientRect())) };
 }, [id]);

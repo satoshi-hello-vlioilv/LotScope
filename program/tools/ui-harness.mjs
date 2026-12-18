@@ -161,6 +161,20 @@ async function pickMidLot(p) {
   if (!got) return;
   await p.click("[data-shot-pick]", { force: true }); await sleep(600);
 }
+/** ロットの流れの「色 ▾」を押して色分けの面を開く（列の値の候補が読めるまで待つ）・面で選ぶ（版 3.174.0）。
+    ロットの無い場面（TPA_UI_FLOW を付けずに状態をたどる CI の確かめなど）では札が無いので押さず、そのまま撮る */
+async function lcPop(p, id = "lot") {
+  if (!(await p.$(".lgc-pop"))) await clickIn(p, `#dashGrid .db-p[data-id="${id}"] [data-lc-open]`);
+  if (!(await p.$(".lgc-pop"))) return false;
+  await p.waitForFunction(() => !/読んでいます/.test(document.querySelector(".lgc-pop")?.textContent || ""), null, { timeout: 15000 }).catch(() => {});
+  await p.mouse.move(4, 4); await sleep(300);
+  return true;
+}
+async function lcPick(p, v, id = "lot") {
+  if (!(await lcPop(p, id))) return;
+  await p.click(`.lgc-pop [data-lc-pick="${v}"]`);
+  await sleep(500); await waitDash(p); await sleep(500); await p.mouse.move(4, 4); await sleep(200);
+}
 const LOT_LAYOUT = { rows: 8, panels: [
   { id: "lot", x: 0, y: 0, w: 12, h: 5, title: "", visual: "lotgantt", source: "work", period: { column: "@workday", kind: "days", n: 3 }, ops: { keys: ["鋳造番号", "ロット番号"] }, body: { rows: [], cols: [], measures: [{ agg: "lots" }] } },
   { id: "steps", x: 0, y: 5, w: 12, h: 3, title: "", visual: "lotgantt", source: "work", period: { column: "@workday", kind: "days", n: 3 }, ops: { keys: ["鋳造番号", "ロット番号"], view: "steps" }, body: { rows: [], cols: [], measures: [{ agg: "lots" }] } }] };
@@ -1208,6 +1222,29 @@ export const STATES = [
   ["dash-lotflow-many-cols", async (p) => {
     await p.evaluate(() => { const x = document.querySelector("#dbEditor [data-de-ostart]");
       if (x) { x.size = Math.min(14, x.options.length + x.querySelectorAll("optgroup").length); x.style.height = "auto"; } }); await sleep(300);
+  }, "[data-next], [data-de-apply]"],
+  // 版 3.174.0（利用者の要望 2026-12-14「ロット番号以外で配色出来る仕組みが欲しい」）: ロットの流れの色分け。LOT_LAYOUT の 2 枚で、上のパネルの
+  // 下の段（2 段: 探す欄・色 ▾・色の凡例／記号の凡例）・色分けの面を開いた所（-open）・列の値（合金）にした所（-col）・ロットの状態（LT の長さ）に
+  // した所（-lt）・替えたまま面を開き直した所（-back）・組む所の色分けの行（-edit。パネルで替えた色と、組みの色の一言）。--from dash-lotcolor で、この 6 つだけを撮れる
+  ["dash-lotcolor", async (p) => {
+    await leaveDashEdit(p); for (const _ of [0, 1]) { await p.keyboard.press("Escape"); await sleep(150); }
+    if (!(await p.$("#dashScreen:not(.hidden) #dashGrid"))) { await closeAll(p); await p.click("#tabDash"); await waitDash(p); }   // この状態だけで撮れる（--from）
+    await p.evaluate((l) => Dashboard._setLayout(l), LOT_LAYOUT); await sleep(500); await waitDash(p); await sleep(600);
+    await p.mouse.move(4, 4); await sleep(200);
+  }, "[data-next], [data-db-editmode]"],
+  // 下の段の「色 ▾」を押して色分けの面を開いた所（列の値の候補が読めるまで待つ）
+  ["dash-lotcolor-open", async (p) => { await lcPop(p); }, "[data-next], [data-db-editmode]"],
+  // 面の「列の値」から 合金 を選んだ所（窓に値を尋ね直す。色の凡例が合金の値に替わり、「色 ▾」に替えた印）
+  ["dash-lotcolor-col", async (p) => { await lcPick(p, "合金"); }, "[data-next], [data-db-editmode]"],
+  // 面の「ロットの状態」から LT の長さを選んだ所（短い・ふつう・長い・作業中・LT 不明の 5 色）
+  ["dash-lotcolor-lt", async (p) => { await lcPick(p, "@lt"); }, "[data-next], [data-db-editmode]"],
+  // 替えたまま面を開き直した所（「↺ 組んだ色（鋳造番号ごと）に戻す」が出る）
+  ["dash-lotcolor-back", async (p) => { await lcPop(p); }, "[data-next], [data-db-editmode]"],
+  ["dash-lotcolor-edit", async (p) => {
+    await dashEdit(p);
+    await p.click('#dashGrid .db-p[data-id="lot"] [data-db-edit]'); await p.waitForSelector("#deFields .pv-f"); await waitDash(p); await sleep(600);
+    await p.evaluate(() => { const m = document.querySelector("#dbEditor .de-main"), f = document.querySelector("#dbEditor [data-de-ocolor]");
+      if (m && f) m.scrollTop = Math.max(0, f.getBoundingClientRect().top - m.getBoundingClientRect().top + m.scrollTop - 260); }); await sleep(400);
   }, "[data-next], [data-de-apply]"],
   // 版 3.46.0: 組み合わせのグラフと、組む所の書式の「系列」（系列ごとの形・目盛り）
   ["dash-combo", async (p) => {
