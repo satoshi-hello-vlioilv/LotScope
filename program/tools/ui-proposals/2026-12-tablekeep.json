@@ -1,0 +1,204 @@
+{
+ "title": "表の名の引き継ぎ（データファイルの名前・形式〈SQLite → Parquet など〉を替えても、書式・グラフの組み・ダッシュボード・カードの形・見え方が外れない）",
+ "rule": "2026-11-06",
+ "evaluator": "案を作っていない別のエージェントが、画面の撮影でなく動かして・コードを読んで採点した（画面に関係のない改良）。(1) 再現の評価関数 desktop/tests/table_keep.rs を今の作りで流し、4 か所（① Parquet に替えた・覚えのある引き〈table=品質情報〉と無い引き〈page=1〉／② 名前だけ替えた／③ 別の PC で設定の表「品質情報」）とも表が「品質データ」「品質データ_2」になって落ちることを確かめた。(2) 原因のコード（mirror.rs convert_parquet・refresh_inner・save_entry・reconfigure_quiet〈元を替えると state を空にする〉・Mirrors::get〈pq_table は束ごと・同じ場所の係を分け合う〉、parquet_src.rs table_name、lists.rs Lists::new・work_plan・src_plan・reform_pairs・match_files、lotlist.rs Opts・pick_table と 9 か所の呼び手、lot.rs mirror()、lotlist.js の scope・target・colTable・saveTable〈答えの表で毎回上書き〉、view_presets.rs list〈display_formats の 表〉、card_forms.rs の鍵 card:…:<表>、lotlist-pivot.js〈scope で覚える〉、tests/parquet_dash.rs picked_table）を読んだ。(3) 案 A の芯を scratchpad の写し（/tmp/claude-0/s/301149500491/scratchpad/proto。desktop/src は触っていない）に約 25 行で組んだ: 写しの台帳（ledger の entry）に「この写しで読む表」を残し（SQLite の元は pick_table〈登録の表・候補〉で決めた名・Parquet の元は使った名）、convert_parquet の表の名を「登録の表（lot.rs mirror() が lot_list.table を渡す）→ 台帳の名 → 幹」にした。table_keep は 4 か所とも通り、parquet_dash・mirror_parity・mirror_writer・parquet_cases も通った。11 項目の読み替え: わかりやすさ=設計の筋の通りやすさ（真実の置き場が 1 つか・名前の流れが追えるか）、使いやすさ=利用者が手を増やさずに書式・組み・設計が残るか（同じ PC・別の PC・元に戻す・既に外れた人の戻し方）、統一感=既存の読む所（9 か所の pick_table・SQL）・置き場との揃い、美しさ=変える量の小ささ・長く保つやすさ。減点の読み替え: lost(-10)=利用者の場面のどれかで覚えが外れたまま／既存の覚えを新たに外す、overlap(-5)=取り違え・共有の行の競り合い、hidden_state(-3)=どの覚えを読んだか見えない、more_steps(-2)=利用者の手が要る所。",
+ "rounds": [
+  {
+   "name": "1 回目",
+   "images": "（画面に出ない改良: cargo test --locked --test table_keep を今の作りで流して 4 か所の落ちを確かめ、案 A の芯を /tmp/claude-0/s/301149500491/scratchpad/proto に組んで table_keep・parquet_dash・mirror_parity・mirror_writer・parquet_cases を流した。ほかの案はコードを読んで当てはめた）",
+   "self_check": "案を作った者が、採点に渡す前に再現の評価関数 desktop/tests/table_keep.rs を流し、今の作りで 4 か所（Parquet に替えた・覚えのある引きと無い引き／名前を替えた／別の PC で設定の表がある）とも表の名が幹（品質データ・品質データ_2）になって落ちることを確かめた。案は原因（写しの表の名がファイル名の幹）に当たる方向を 7 つ（物の名をそろえる・読み替える・鍵を移す・鍵の形を替える・探し直す・名を固定する・結び直しを広げる）に偏らせず並べた。",
+   "proposals": {
+    "A 登録の表の名で写す": {
+     "score": {
+      "order": 8,
+      "chunk": 8,
+      "hierarchy": 9,
+      "visual": 6,
+      "steps": 8,
+      "effortless": 8,
+      "intuitive": 8,
+      "form": 8,
+      "place": 7,
+      "layout": 7,
+      "tone": 7
+     },
+     "minus": [
+      {
+       "kind": "more_steps",
+       "where": "既に Parquet に替えて書式が外れた利用者: 前の版の台帳に表の名の記録が無いので幹のまま。データ元の「表」に前の名（品質情報）を手で入れる 1 手が要る（しかも今の作りでは元が変わらない間は写し直さないので、その 1 手も効かない＝下の割れ ②）"
+      }
+     ],
+     "seen": "【試作】mirror.rs の save_entry に表の名を足し、convert_parquet を「登録 → 台帳 → 幹」にし、lot.rs mirror() で lot_list.table を渡すだけで table_keep の 4 か所が全部通った（約 25 行）。parquet_dash・mirror_parity・mirror_writer・parquet_cases も通る。【良い所】写しの中の表の名そのものが論理の名になるので、読む所 9 か所（lotlist・pivot 3・operation・builder 2・sources_list・lists）、SQL・colcache・search_index・json_expand の鍵、画面の十数個の TPA.local の鍵、共有の display_formats の 表・view:/card: の元・ui_defaults、ピボットの組み（scope）、ダッシュボード（表を持たない）が、どれも直さずに当たる。同じ PC は台帳、別の PC は登録の表で、元に戻す（Parquet → 元の SQLite）は SQLite の本当の表の名なので当たる。【割れ・落とし穴】① 名を state.json に残すと外れる: reconfigure_quiet は元が替わると state を空にし、record() は周回ごとに state を作り直す。残す所は台帳の entry（save_entry）にする（試作で確かめた）。② 元が変わらない間は「元ファイルは変わっていません」で写し直さない（refresh_inner の skipped）。登録の表を後から直しても写しの名が替わらない＝既に外れた人の戻し方が効かない。台帳の名と今決めた名が違えば写し直す（印に表の名を入れる）。③ 作業実績は束（Lists::new の with_parquet_table(\"実績\")）の名がいちばん先に効く。設備の行の「表」→ 台帳 → 「実績」の順に直し、Mirrors::get に行ごとの表を渡す口が要る（pq_table は係を作る時だけ写している）。SQLite の元の名を決める候補も作業実績は WORK_TABLES・データ元は read.table と TABLE_CANDIDATES（lists.rs:1170 と同じ）。④ Mirrors::get は同じ場所の元を別のキーと分け合う（find）。分け合う係で表の名が食い違うとき（同じファイルを 2 つの行が違う「表」で読む）の決め方を決める。⑤ 保存の時に登録へ表の名を書く所（settings_write の lot_list.source・データ元の場所・worklog_write の結び直し）は焼いた表（settings・worklog_write・sources の parity）の答えが変わる → bless.py --scope で狭く焼き直し、nt も取り直す。書くのは「表」が空のときだけ・元の書き込みと同じ 1 回の書き込み（rev を 1 つ）にする。保存した PC が前の元を読んでいなければ、前の元（SQLite は読むだけで開いて pick_table・Parquet は台帳か幹）から決める。データ元の一覧の「表 自動」が名に替わって見えるのは利用者に言う。⑥ 名前と拡張子が一緒に替わった作業実績の設備（実績_CR1.sqlite3 → CR1.parquet）は、キーが替わるので A だけでは wl:<キー>: の覚えとパネルの equip が外れる（G を足す）。⑦ tests/parquet_dash.rs の picked_table（表の名を「実績」にそろえて比べる）は違いを隠すので外し、TLV の「別表」が Parquet でも「別表」と答えるかを見る。⑧ SQLite に表が 2 つ以上あり、画面が既定でない表（控え）を見ていた場合、Parquet の 1 表は既定の名（品質情報）になる。列の名前の並びが一致する表を選ぶと確か。"
+    },
+    "B 名の読み替え（論理名の層）": {
+     "score": {
+      "order": 5,
+      "chunk": 5,
+      "hierarchy": 4,
+      "visual": 4,
+      "steps": 6,
+      "effortless": 6,
+      "intuitive": 4,
+      "form": 4,
+      "place": 4,
+      "layout": 4,
+      "tone": 4
+     },
+     "minus": [
+      {
+       "kind": "lost",
+       "where": "table_keep の ① の覚えの無い引き（page=1）と ② 名前だけ替えた引き: 頼まれた名が無いので幹（品質データ・品質データ_2）のまま。登録の表が空の新しい PC も同じ"
+      }
+     ],
+     "seen": "頼まれた名を写しの 1 表に読み替える層を、pick_table の 9 か所だけでなく、表の名で SQL を組む所（lotlist・pivot・builder・worksum・colcache・search_index・json_expand・schedule・lists の結合）全部に入れる要がある。答えの table と写しの本当の名が違う二重の名になり、書き出し・明細・計算列の鍵・索引の鍵で食い違いやすい。画面の覚え（saveTable）は答えの表で毎回上書きされるので、一度幹で答えた後（既に外れた人）は頼まれた名も幹になり戻らない。変える量が大きく、守りも散らばる。"
+    },
+    "C 画面が鍵を移す（引っ越し）": {
+     "score": {
+      "order": 5,
+      "chunk": 6,
+      "hierarchy": 5,
+      "visual": 5,
+      "steps": 6,
+      "effortless": 5,
+      "intuitive": 5,
+      "form": 4,
+      "place": 4,
+      "layout": 4,
+      "tone": 4
+     },
+     "minus": [
+      {
+       "kind": "lost",
+       "where": "別の PC・新しい PC: その PC は前に答えた名を知らないので移せない。開かなかった PC の TPA.local の覚えも移らない"
+      },
+      {
+       "kind": "overlap",
+       "where": "共有の行（display_formats の 表・view:/card: の元・ui_defaults）を、表の名が替わったのを見た PC ごとに移そうとして競る（だれが移すか・前の鍵で書いた人と衝突）"
+      }
+     ],
+     "seen": "窓が前の名を覚えて tableWas を付け、画面が十数個の tpa.* と共有の 3 つの置き場を移す。移す API を足し、権限（共有の書式を書けない人）・rev の衝突・途中で落ちた時の半分だけ移った形を考える要がある。ピボットの組み・計算列の鍵が表の名を中に持つ物は鍵だけ移しても中が古い。名そのものは幹のまま替わり続けるので、名前を替えるたびに引っ越しが起きる。A と同じ『前の名の記録』が要り、その上に大きな移しを足す形。"
+    },
+    "D 鍵から表を外す": {
+     "score": {
+      "order": 6,
+      "chunk": 6,
+      "hierarchy": 6,
+      "visual": 5,
+      "steps": 5,
+      "effortless": 6,
+      "intuitive": 5,
+      "form": 5,
+      "place": 4,
+      "layout": 4,
+      "tone": 4
+     },
+     "minus": [
+      {
+       "kind": "lost",
+       "where": "利用者の場面そのもの（表が 2 つの SQLite → 表 1 つの Parquet）: 鍵の形が「元＋表」から「元だけ」に替わるので外れる（table_keep の SQLite は 品質情報・控え の 2 表）"
+      }
+     ],
+     "seen": "表 1 つの元だけ鍵を縮める決まりは、表の数が替わると鍵の形も替わるので、SQLite（表 2 つ以上）→ Parquet を直せない。全部の覚え（TPA.local の十数個・共有の 3 つの置き場・ピボット・カード・ui_defaults）の形を替え、今の覚えを移す移行が要り、共有の行は複数の利用者の版が混ざる。名前だけ替えた Parquet は直る。"
+    },
+    "E 鍵の探し直し": {
+     "score": {
+      "order": 5,
+      "chunk": 5,
+      "hierarchy": 4,
+      "visual": 4,
+      "steps": 7,
+      "effortless": 6,
+      "intuitive": 4,
+      "form": 3,
+      "place": 3,
+      "layout": 3,
+      "tone": 3
+     },
+     "minus": [
+      {
+       "kind": "overlap",
+       "where": "表が 2 つ以上の SQLite: 覚えの無い表（控え）を開くと、同じ元の別の表（品質情報）の書式・組みを引いてしまう取り違え"
+      },
+      {
+       "kind": "hidden_state",
+       "where": "どの鍵の覚えを読んだかが見えず、書くと今の鍵へ書くので、前の鍵と今の鍵の 2 つの覚えが並んで、どちらが効くかが分からなくなる"
+      }
+     ],
+     "seen": "既に外れた人の覚えも拾える（今の鍵に覚えが無ければ前の鍵を読む）のが唯一の強み。ただし読む所ごと（TPA.local の十数個・view_presets の display_formats・card_forms・ui_defaults・ピボット）に探し直しを入れ、『いちばん新しく使った』の印も新たに要る。写しの名は替わり続けるので、名前を替えるたびに覚えが分かれていく。守りが散らばり保ちにくい。"
+    },
+    "F 表の名を固定": {
+     "score": {
+      "order": 7,
+      "chunk": 7,
+      "hierarchy": 7,
+      "visual": 5,
+      "steps": 5,
+      "effortless": 5,
+      "intuitive": 6,
+      "form": 7,
+      "place": 6,
+      "layout": 8,
+      "tone": 7
+     },
+     "minus": [
+      {
+       "kind": "lost",
+       "where": "SQLite の表が決まった名でない時の SQLite → Parquet: データ元を「データ」に固定すると、仕掛の SQLite（表「仕掛」）の覚えが外れる。品質も「品質」「保留」の表は「品質情報」と違う"
+      },
+      {
+       "kind": "lost",
+       "where": "既に Parquet（幹の名）で作り直した書式・組み: 入れたとたんに名が「品質情報」「データ」に替わり、新たに外れる（移行の割れ）"
+      }
+     ],
+     "seen": "名前だけ替えた Parquet は直り、変える量はいちばん小さい（convert_parquet の名の決め方だけ）。しかし利用者の報告の芯（SQLite → Parquet）は、SQLite の表がたまたま決まった名のときしか直らず、今 Parquet で使っている人の覚えを外す。"
+    },
+    "G 結び直しを広げる": {
+     "score": {
+      "order": 6,
+      "chunk": 7,
+      "hierarchy": 6,
+      "visual": 6,
+      "steps": 6,
+      "effortless": 6,
+      "intuitive": 6,
+      "form": 7,
+      "place": 7,
+      "layout": 7,
+      "tone": 6
+     },
+     "minus": [
+      {
+       "kind": "lost",
+       "where": "単独では、品質データ・データ元の表の名（table_keep の 4 か所）を直さない。作業実績の表の名（設備の行の「表」が「実績」以外）も直さない"
+      }
+     ],
+     "seen": "作業実績で名前と拡張子が一緒に替わった時（実績_CR1.sqlite3 → CR1.parquet）は、今の reform_pairs（幹が同じで拡張子だけ違う）が当たらず新しいキーになり、wl:<キー>: の覚えとダッシュボードのパネルの equip が外れる。これを埋められるのは G だけで、A〜F のどれとも組める補い。1 対 1・列の名前の並びが同じ、の 2 つで取り違えを抑える（2 台を同時に替えたら結ばない）。列を読むには写す前に新しいファイルの列（Parquet は末尾・SQLite は PRAGMA）を読む手間が要り、match_files は読む時（resolve）にも走るので、重い確かめは登録の探す（worklog_write）の時だけにする方がよい。"
+    }
+   },
+   "baseline": {
+    "今（写しの表の名がファイル名の幹）": {
+     "score": {
+      "order": 6,
+      "chunk": 6,
+      "hierarchy": 5,
+      "visual": 4,
+      "steps": 2,
+      "effortless": 3,
+      "intuitive": 3,
+      "form": 5,
+      "place": 4,
+      "layout": 6,
+      "tone": 6
+     },
+     "minus": [
+      {
+       "kind": "lost",
+       "where": "table_keep の 4 か所: SQLite → Parquet・名前だけ替えた・別の PC のどれでも表の名が替わり、書式・並べ方・ピボットの組み・カードの形・見え方・既定が初期化されたように見える"
+      }
+     ],
+     "seen": "写しの表の名（parquet_src.rs table_name の幹）が鍵の一部になり、ファイルの名前・形式を替えるたびに覚えが外れる。作業実績は「実績」固定なので名前だけの替えには強いが、設備の行の「表」が「実績」以外の時は外れ、parquet_dash の picked_table がこの違いを隠している。"
+    }
+   }
+  }
+ ]
+}

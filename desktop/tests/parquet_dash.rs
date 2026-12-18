@@ -64,24 +64,6 @@ fn bad_reason(v: &mut Value) {
     }
 }
 
-/// 設備の行で選んだ表（場面の TLV の「別表」）の名前を「実績」にする。Parquet のファイルは表が 1 つで、作業実績の写しの表の名前は「実績」
-/// （設備の行の「表」は選ぶ表が無いので当たらず、窓は唯一の表を読む）
-fn picked_table(v: &mut Value, picked: &[String]) {
-    match v {
-        Value::Object(o) => {
-            for (k, x) in o.iter_mut() {
-                if k == "table" && x.as_str().is_some_and(|t| picked.iter().any(|p| p == t)) {
-                    *x = json!("実績");
-                } else {
-                    picked_table(x, picked);
-                }
-            }
-        }
-        Value::Array(a) => a.iter_mut().for_each(|x| picked_table(x, picked)),
-        _ => {}
-    }
-}
-
 /// 窓に尋ねてそろえた答え（状態と本文）
 fn ask_all(lot: &Lot, cases: &[Value], settings: &Value) -> Vec<Value> {
     let ask = || Ok(settings.clone());
@@ -148,8 +130,9 @@ fn parquet_work_log_answers_like_sqlite() {
     let tables: std::collections::HashMap<String, String> =
         rows.iter().map(|r| (r["ファイル名"].as_str().unwrap_or("").to_string(), r["表"].as_str().unwrap_or("").to_string())).collect();
     let (made, mixed) = to_parquet(&folder, &tables);
-    let picked: Vec<String> = tables.values().filter(|t| !t.is_empty() && *t != "実績").cloned().collect();
-    assert!(!picked.is_empty(), "設備の行で表を選んだ設備（場面の TLV）が無い");
+    // 設備の行で表を選んだ設備（場面の TLV の「別表」）: Parquet の写しの表の名前も「別表」（版 3.173.0。前は「実績」になり、答えの table を
+    // 「実績」にそろえて比べていた〈表の名で覚える書式・計算列が外れる違いを見逃していた〉）。そろえずに比べる
+    assert!(tables.values().any(|t| !t.is_empty() && *t != "実績"), "設備の行で表を選んだ設備（場面の TLV）が無い");
     assert!(made.len() >= 10, "Parquet に替えた設備ファイルが少ない: {made:?}");
     assert!(mixed.is_empty(), "字と数が混ざった列がある（Parquet に替えると型が変わる）: {mixed:?}");
     let mut pq = settings.clone();
@@ -188,7 +171,6 @@ fn parquet_work_log_answers_like_sqlite() {
     for ((c, w), g) in cases.iter().zip(&want).zip(&got) {
         let (mut w, mut g) = (w.clone(), g.clone());
         as_sqlite(&mut g);
-        picked_table(&mut w, &picked);
         let before = w.clone();
         bad_reason(&mut w);
         bad_reason(&mut g);

@@ -560,6 +560,30 @@ pub(crate) fn put_by_key(
     })
 }
 
+/// キー（key_col＝key）の行の col が空のときだけ value を置く（版 3.173.0。元の場所を替えたときに、前に読んでいた表の名を残す
+/// 〈lot.rs の keep_tables〉）。行が無い・隔てた行・もう値がある（その間にほかの PC が置いた）なら書かない。書いたら true
+pub(crate) fn fill_if_empty(store: &Store, spec: &Spec, key_col: &str, key: &str, col: &str, value: &str) -> bool {
+    store
+        .write_changed(spec.name, |rows, stamp| {
+            let iso = prepare(rows, spec)?;
+            let at = rows
+                .iter()
+                .enumerate()
+                .position(|(i, r)| !crate::row_check::is_isolated(&iso, i) && r.get(key_col).and_then(Value::as_str) == Some(key));
+            let Some(row) = at.and_then(|i| rows[i].as_object_mut()) else { return Ok((false, false)) };
+            if row.get(col).is_some_and(|v| v.as_str() != Some("") && !v.is_null()) {
+                return Ok((false, false));
+            }
+            let rev =
+                row.get("rev").map(|v| py_int(v).ok_or_else(|| MasterError::Error("版が読めません".into()))).transpose()?.unwrap_or(0);
+            row.insert(col.into(), json!(value));
+            row.insert("rev".into(), json!(rev + 1));
+            stamped(row, stamp);
+            Ok((true, true))
+        })
+        .unwrap_or(false)
+}
+
 /// unreadable と同じだが、i64・u64 に入らない整数（字の外）は窓が桁のまま読む（版 3.108.0。src/held.rs の body_value。読みが割れないので
 /// 読めない本文ではない）。使うのは、本文の値を py_str・PyInt（IntArg）・送った順の木・held::to_pretty でしか扱わない道だけ
 pub fn unreadable_held(body: &[u8]) -> bool {

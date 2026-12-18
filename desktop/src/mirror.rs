@@ -174,14 +174,46 @@ pub struct DbMirror {
     copying: Mutex<Option<(PathBuf, u64, Instant)>>,
     /// いま Parquet を SQLite の写しに変えている途中なら（済んだ行・全部の行。版 3.167.0: まだ写しが無い間の理由の字）
     converting: Mutex<Option<(u64, u64)>>,
-    /// Parquet の写しの表の名前（空ならファイル名の幹。作業実績の束は「実績」にそろえる: 設備ごとのファイルの表の名前が同じになり、
-    /// 表に結ぶ書式・計算列が SQLite の設備ファイルと同じに当たる。版 3.168.0）
-    pq_table: Mutex<String>,
+    /// 写しで読む表の決まり（版 3.173.0。前は Parquet の写しの表の名前だけ〈pq_table〉）: 表が 1 つしか無い Parquet の写しの表の名前と、
+    /// 写しで読む表の名前（台帳に残す論理の表の名）の決め方。TableRule の説明
+    table_rule: Mutex<TableRule>,
     /// 止める印（版 3.134.0）。立っていれば、周回の頭で背景の糸を抜け、record は周回の様子を書かない（消した置き場を作り直さない）。
     /// 立てるのは試験の片づけ（stop。Lot::remove_test_work）だけ。製品は立てない（窓を閉じるときも糸の終わりを待たない）
     stopped: AtomicBool,
     /// 背景の糸（stop の後に、終わったかを見る）
     thread: Mutex<Option<std::thread::JoinHandle<()>>>,
+}
+
+/// 写しで読む表の決まり（版 3.173.0。利用者の不具合 2026-12-18「sqlite3 から parquet などデータファイル名やファイル形式を変更すると書式が
+/// 初期化される」）。一覧の書式・並べ方・ピボットの組み・カードの形・保存した見え方は「元 ＋ 表の名」を鍵に覚えるので、表の名は元のファイルの
+/// 名前・形式によらず同じでなければならない。Parquet には表の名が無く、前は写しの表の名前をファイル名の幹にしていたので、SQLite（表「品質情報」）
+/// から 品質データ.parquet へ替えると表の名が「品質データ」になり、名前を替えるたびにも替わって、鍵が外れた。
+/// 写しの表の名（論理の表の名）は 登録の表（preferred。品質の lot_list.table・作業実績の設備の行の「表」・データ元の read.table）→
+/// この PC の前の写しで読んでいた表（台帳の table。無い前の版の台帳は前の写しの中から candidates で決め直す）→ 既定（fallback。
+/// 作業実績は「実績」）→ ファイル名の幹 の順。SQLite の元の写しは中の表をそのまま持ち、読む表を preferred → candidates → 最初の表で決めて台帳に残す
+/// （読む所〈lotlist::pick_table〉と同じ決め方）
+#[derive(Clone, Debug, PartialEq)]
+pub struct TableRule {
+    pub preferred: String,
+    pub candidates: &'static [&'static str],
+    pub fallback: String,
+}
+
+impl Default for TableRule {
+    fn default() -> TableRule {
+        TableRule { preferred: String::new(), candidates: crate::lotlist::TABLE_CANDIDATES, fallback: String::new() }
+    }
+}
+
+impl TableRule {
+    /// 写しのファイルの中で読む表（読む所と同じ決め方）。開けない・表が無ければ空
+    fn read_in(&self, copy: &Path) -> String {
+        Connection::open_with_flags(copy, OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .ok()
+            .and_then(|c| crate::lotlist::tables(&c).ok())
+            .map(|names| crate::lotlist::pick_table(&names, &self.preferred, self.candidates))
+            .unwrap_or_default()
+    }
 }
 
 /// 写している途中の様子（copy_progress）
@@ -206,7 +238,7 @@ impl DbMirror {
             started: Mutex::new(false),
             copying: Mutex::default(),
             converting: Mutex::default(),
-            pq_table: Mutex::default(),
+            table_rule: Mutex::default(),
             stopped: AtomicBool::new(false),
             thread: Mutex::default(),
         })
@@ -214,6 +246,63 @@ impl DbMirror {
 
     pub fn remote(&self) -> String {
         self.conf.lock().unwrap().remote.clone()
+    }
+
+    /// 写しで読む表の決まりを替える（版 3.173.0）。替わったら true（呼ぶ側が周回を起こす: Parquet の写しは表の名を替えて写し直す）
+    pub fn set_table_rule(&self, rule: TableRule) -> bool {
+        let mut r = self.table_rule.lock().unwrap();
+        let changed = *r != rule;
+        *r = rule;
+        changed
+    }
+
+    /// 登録の表だけを替える（束〈Mirrors〉の行ごとの表。候補・既定は束の決まりのまま）。替わったら true
+    pub fn set_preferred_table(&self, table: &str) -> bool {
+        let mut r = self.table_rule.lock().unwrap();
+        let changed = r.preferred != table;
+        r.preferred = table.into();
+        changed
+    }
+
+    /// いまの写しで読んでいる表（論理の表の名。台帳の table。前の版の台帳〈table が無い〉は写しの中から決め直す）。写しが無ければ空
+    pub fn copy_table(&self) -> String {
+        let entry = self.entry();
+        if let Some(t) = entry.get("table").and_then(Value::as_str) {
+            return t.into();
+        }
+        let rule = self.table_rule.lock().unwrap().clone();
+        self.mirror_path().filter(|p| p.exists()).map(|p| rule.read_in(&p)).unwrap_or_default()
+    }
+
+    /// 前の写しの表のうち、列の名前の並びが Parquet（raw）と同じ表が 1 つだけならその名（SQLite に表が 2 つ以上あり、既定でない表を
+    /// 見ていた人が、その表だけを Parquet に書き出した形。版 3.173.0 の採点の指摘 ⑧）
+    fn same_columns_table(&self, raw: &Path) -> Option<String> {
+        let cols = crate::parquet_src::info(raw).ok()?.2;
+        let c = Connection::open_with_flags(self.mirror_path()?, OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
+        let hits: Vec<String> = crate::lotlist::tables(&c)
+            .ok()?
+            .into_iter()
+            .filter(|t| crate::lotlist::raw_columns(&c, t).is_ok_and(|have| have == cols))
+            .collect();
+        (hits.len() == 1).then(|| hits[0].clone())
+    }
+
+    /// Parquet の元の写しの表の名前（登録の表 → 前の写しで列の並びが同じ表 → この PC の前の写しで読んでいた表 → 既定 → ファイル名の幹）
+    fn parquet_table(&self, remote: &str, raw: &Path) -> String {
+        let rule = self.table_rule.lock().unwrap().clone();
+        if !rule.preferred.is_empty() {
+            return rule.preferred;
+        }
+        [self.same_columns_table(raw).unwrap_or_default(), self.copy_table(), rule.fallback.clone()]
+            .into_iter()
+            .find(|t| !t.is_empty())
+            .unwrap_or_else(|| crate::parquet_src::table_name(Path::new(remote)))
+    }
+
+    /// 元は変わっていないが、Parquet の写しの表の名前が登録の表と違う（登録の表を後から直した）ので写し直すか
+    fn renames(&self, remote: &str) -> bool {
+        let preferred = self.table_rule.lock().unwrap().preferred.clone();
+        crate::parquet_src::is_parquet(Path::new(remote)) && !preferred.is_empty() && self.copy_table() != preferred
     }
 
     fn enabled(&self) -> bool {
@@ -271,10 +360,11 @@ impl DbMirror {
         self.ledger().get(&self.key).and_then(Value::as_object).cloned().unwrap_or_default()
     }
 
-    fn save_entry(&self, signature: &Value, filename: &str) -> std::io::Result<()> {
+    /// 台帳に写しを書く（table: 写しで読む表〈論理の表の名〉。版 3.173.0）
+    fn save_entry(&self, signature: &Value, filename: &str, table: &str) -> std::io::Result<()> {
         let _one = LEDGER_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut data = self.ledger();
-        data.insert(self.key.clone(), json!({"signature": signature, "file": filename}));
+        data.insert(self.key.clone(), json!({"signature": signature, "file": filename, "table": table}));
         write_json_atomic(&self.ledger_path(), &Value::Object(data))
     }
 
@@ -444,7 +534,8 @@ impl DbMirror {
                 return self.record(res);
             }
         };
-        if has_local && entry.get("signature").is_some_and(|had| same_signature(had, &sig)) {
+        // 元が変わっていなくても、登録の表を後から直して Parquet の写しの表の名前と違えば写し直す（版 3.173.0）
+        if has_local && entry.get("signature").is_some_and(|had| same_signature(had, &sig)) && !self.renames(&remote) {
             res.insert("skipped".into(), json!(true));
             reason(&mut res, "元ファイルは変わっていません".into());
             self.sweep(local.as_deref().unwrap());
@@ -507,7 +598,8 @@ impl DbMirror {
             return self.record(res);
         }
         let name = target.file_name().unwrap().to_string_lossy().into_owned();
-        if let Err(e) = retrying(REPLACE_BUDGET, || std::fs::rename(&tmp, &target)).and_then(|_| self.save_entry(&sig, &name)) {
+        let table = self.table_rule.lock().unwrap().read_in(&tmp);
+        if let Err(e) = retrying(REPLACE_BUDGET, || std::fs::rename(&tmp, &target)).and_then(|_| self.save_entry(&sig, &name, &table)) {
             reason(&mut res, format!("写しを置き換えられませんでした: {}", copy_error_text(&e, &target.display().to_string())));
             cleanup(&tmp);
             return self.record(res);
@@ -576,8 +668,7 @@ impl DbMirror {
                 text: format!("書き手が書いている途中のようなので見送りました（{why}）。少し空けて写し直します"),
             });
         }
-        let table =
-            Some(self.pq_table.lock().unwrap().clone()).filter(|t| !t.is_empty()).unwrap_or_else(|| pq::table_name(Path::new(remote)));
+        let table = self.parquet_table(remote, raw);
         let tick = |done: u64, total: u64| {
             *self.converting.lock().unwrap() = Some((done, total));
             self.is_stopped()
@@ -921,19 +1012,19 @@ fn same_signature(had: &Value, now: &Value) -> bool {
 pub struct Mirrors {
     cache_dir: PathBuf,
     prefix: String,
-    /// この束の Parquet の写しの表の名前（DbMirror の pq_table。空ならファイル名の幹）
-    pq_table: String,
+    /// この束の写しで読む表の決まり（候補と既定。登録の表は get がキーごとに渡す。DbMirror の TableRule）
+    rule: TableRule,
     all: Mutex<std::collections::HashMap<String, Arc<DbMirror>>>,
 }
 
 impl Mirrors {
     pub fn new(cache_dir: PathBuf, prefix: &str) -> Mirrors {
-        Mirrors { cache_dir, prefix: prefix.into(), pq_table: String::new(), all: Mutex::default() }
+        Mirrors { cache_dir, prefix: prefix.into(), rule: TableRule::default(), all: Mutex::default() }
     }
 
-    /// この束の Parquet の写しの表の名前を決める（作業実績の束: 設備ごとのファイルを同じ表の名前にする）
-    pub fn with_parquet_table(mut self, table: &str) -> Mirrors {
-        self.pq_table = table.into();
+    /// この束の写しで読む表の候補と、Parquet の写しの既定の表の名前を決める（作業実績の束: 候補は「実績」「作業実績」・既定は「実績」）
+    pub fn with_tables(mut self, candidates: &'static [&'static str], fallback: &str) -> Mirrors {
+        self.rule = TableRule { preferred: String::new(), candidates, fallback: fallback.into() };
         self
     }
 
@@ -941,8 +1032,11 @@ impl Mirrors {
         DbMirror::new(&format!("{}_{key}", self.prefix), "", &self.cache_dir, 0, 0.0).key.clone()
     }
 
-    /// キーの写しの係（無ければ作る）。背景の周回も始める
-    pub fn get(&self, key: &str, remote: &str, interval_sec: i64, stale_hours: f64) -> Arc<DbMirror> {
+    /// キーの写しの係（無ければ作る）。背景の周回も始める。table … そのキーの登録の表（作業実績の設備の行の「表」・データ元の read.table。
+    /// 同じファイルを別のキーと分け合う係は、係を作ったキー〈持ち主〉の登録の表に従う: Parquet の写しの表は 1 つなので名前も 1 つ。
+    /// 読む所は表が 1 つの写しでその表を読む〈pick_table の最初の表〉ので、行は読める）
+    /// table が None（知らせの道: 登録の表を持たない）は、係の登録の表を替えない
+    pub fn get(&self, key: &str, remote: &str, table: Option<&str>, interval_sec: i64, stale_hours: f64) -> Arc<DbMirror> {
         let place = same_place(remote);
         let own = self.own_key(key);
         let mut changed = false;
@@ -966,14 +1060,15 @@ impl Mirrors {
             match m {
                 Some(cur) => {
                     if cur.key == own {
-                        changed = cur.reconfigure_quiet(remote, interval_sec, stale_hours);
+                        changed =
+                            table.is_some_and(|t| cur.set_preferred_table(t)) | cur.reconfigure_quiet(remote, interval_sec, stale_hours);
                     }
                     cur
                 }
                 None => {
                     let m = (!place.is_empty()).then(|| find(&all)).flatten().unwrap_or_else(|| {
                         let m = DbMirror::new(&format!("{}_{key}", self.prefix), remote, &self.cache_dir, interval_sec, stale_hours);
-                        *m.pq_table.lock().unwrap() = self.pq_table.clone();
+                        m.set_table_rule(TableRule { preferred: table.unwrap_or("").into(), ..self.rule.clone() });
                         m
                     });
                     all.insert(key.to_string(), m.clone());
@@ -1105,13 +1200,13 @@ mod tests {
     fn mirrors_share_one_copy_per_file() {
         let dir = std::env::temp_dir().join(format!("qa-mirrors-{}", std::process::id()));
         let ms = Mirrors::new(dir.join("cache"), "src");
-        let a = ms.get("wip", "/data/LOTNOW.sqlite3", 60, 24.0);
-        let b = ms.get("wip2", " \"/data/./LOTNOW.sqlite3\" ", 300, 48.0);
+        let a = ms.get("wip", "/data/LOTNOW.sqlite3", None, 60, 24.0);
+        let b = ms.get("wip2", " \"/data/./LOTNOW.sqlite3\" ", None, 300, 48.0);
         assert!(Arc::ptr_eq(&a, &b), "元が同じファイルなら 1 つの写しを分け合う");
         assert_eq!((a.key.as_str(), a.conf.lock().unwrap().interval), ("src_wip", 60), "間隔は係を作ったキーの設定");
-        let c = ms.get("wip2", "/data/NEW.sqlite3", 60, 24.0);
+        let c = ms.get("wip2", "/data/NEW.sqlite3", None, 60, 24.0);
         assert!(!Arc::ptr_eq(&c, &a) && a.remote() == "/data/LOTNOW.sqlite3", "分け合っていた元を替えたら抜ける");
-        let d = ms.get("wip", "/data/NEW.sqlite3", 60, 24.0);
+        let d = ms.get("wip", "/data/NEW.sqlite3", None, 60, 24.0);
         assert!(Arc::ptr_eq(&d, &c), "ほかのキーが写しているファイルに替えたら、そちらに乗る");
         assert_eq!(a.remote(), "", "置いて行った係は写さない");
         assert!(ms.peek("wip").is_some_and(|m| Arc::ptr_eq(&m, &c)) && ms.peek("none").is_none());

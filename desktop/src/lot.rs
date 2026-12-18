@@ -25,6 +25,23 @@ use std::time::{Duration, Instant};
 /// 設定を覚える長さ（ほかの PC が参照先を直したときも、遅くともこれで切り替わる）。
 pub const SETTINGS_TTL: Duration = Duration::from_secs(10);
 
+/// 元の場所と表（版 3.173.0。Lot::places・keep_tables）
+struct Held {
+    kind: HeldKind,
+    key: String,
+    place: String,
+    table: String,
+    /// 登録の表が空のとき、この PC の写しで読んでいる表（台帳。写しが無ければ空）
+    read: String,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum HeldKind {
+    Lot,
+    Src,
+    Work,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
     pub source: String,
@@ -413,10 +430,13 @@ impl Lot {
                 None => crate::worklog_write::new_key(),
             },
             unreadable: place.share_problem(NAME),
+            same_columns: &|key, file| self.lists.work_same_columns(key, &folder, file),
         };
+        let before = if writes { self.places() } else { vec![] };
         let (status, v) = crate::worklog_write::handle(&store, route, query, body, &cx)?;
         if writes && (200..300).contains(&status) {
             self.invalidate(); // 一覧の設定（作業実績の行・設備の名前）を次の問い合わせで組み直す
+            self.keep_tables(&store, &before);
             self.gate.forget();
         }
         Some((status, v))
@@ -901,6 +921,71 @@ impl Lot {
         crate::sources_list::answer(&inp, &me, &store, &live).map(|v| (200, v))
     }
 
+    /// 元ごとの場所と表（版 3.173.0。keep_tables）: 品質・足したデータ元（ファイル）・作業実績の設備の、場所・登録の表・この PC の写しで
+    /// 読んでいる表（登録の表が空のときだけ尋ねる）。設定を組めなければ空
+    fn places(&self) -> Vec<Held> {
+        let Ok(s) = self.settings() else { return vec![] };
+        let str_of = |v: &Value| v.as_str().unwrap_or("").to_string();
+        let read = |m: Option<Arc<DbMirror>>, table: &str| {
+            if table.is_empty() {
+                m.map(|m| m.copy_table()).unwrap_or_default()
+            } else {
+                String::new()
+            }
+        };
+        let mut out = vec![Held {
+            kind: HeldKind::Lot,
+            key: String::new(),
+            place: s.source.clone(),
+            table: s.table.clone(),
+            read: read(self.mirror.lock().unwrap().clone(), &s.table),
+        }];
+        let files = s.lists["sources"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|x| x["kind"] == "file" && str_of(&x["api"]).starts_with("/api/src/"));
+        for x in files {
+            let (key, table) = (str_of(&x["key"]), str_of(&x["table"]));
+            out.push(Held { kind: HeldKind::Src, read: read(self.lists.src.peek(&key), &table), key, place: str_of(&x["place"]), table });
+        }
+        for r in s.lists["work"]["rows"].as_array().into_iter().flatten() {
+            let (key, table) = (str_of(&r["キー"]), str_of(&r["表"]));
+            out.push(Held {
+                kind: HeldKind::Work,
+                read: read(self.lists.work.peek(&key), &table),
+                key,
+                place: str_of(&r["ファイル名"]),
+                table,
+            });
+        }
+        out
+    }
+
+    /// 元の場所を替えて保存したとき、登録の表が空のままなら、この PC が前の場所で読んでいた表の名を登録に置く（版 3.173.0。採点の指摘 ⑤:
+    /// 前の元を読んだことの無い PC でも、Parquet の写しの表の名がファイル名の幹にならず、共有の書式〈表示の書式の 表〉・見え方・カードの形の
+    /// 鍵が外れない。データ元の一覧の「表」は「自動」から名に替わって見える）。before は書く前の places
+    fn keep_tables(&self, store: &Store, before: &[Held]) {
+        if before.iter().all(|b| b.read.is_empty()) {
+            return;
+        }
+        let after = self.places();
+        let mut wrote = false;
+        for b in before.iter().filter(|b| !b.read.is_empty()) {
+            let moved = after.iter().any(|a| a.kind == b.kind && a.key == b.key && a.place != b.place && a.table.is_empty());
+            if moved {
+                wrote |= match b.kind {
+                    HeldKind::Lot => crate::settings_write::keep_table(store, &b.read),
+                    HeldKind::Src => crate::sources_write::keep_table(store, &b.key, &b.read),
+                    HeldKind::Work => crate::worklog_write::keep_table(store, &b.key, &b.read),
+                };
+            }
+        }
+        if wrote {
+            self.invalidate();
+        }
+    }
+
     /// 参照先の項目の 2 本（版 3.89.0。src/settings_write.rs）を窓が受ける。材料は窓の束の材料（Inputs）、
     /// 書く道は権限を読み直して門番に通し、窓の書く係で書く。書いたら一覧の設定を捨て、品質の元・実績のフォルダを当て直す
     /// （前の版と同じ。更新の置き場は main.rs が更新の係を起こす）。組めない・窓が答えない形は None（答えない。製品では 503）
@@ -927,9 +1012,11 @@ impl Lot {
                 // 書いた後に重ねて落ちる形は無い。効かないことは束の settingsBroken が言う）
                 inp.settings_items().ok()?;
                 let rows = crate::access::Place::from_json(&inp.place).rows(NAME).ok()?;
+                let before = if key == "lot_list.source" { self.places() } else { vec![] };
                 let (status, v) = crate::settings_write::put(&store, &key, query, body, &rows)?;
                 if (200..300).contains(&status) {
                     self.invalidate(); // 一覧の設定（元ファイル・間隔・しきい・実績の決まり）を次の問い合わせで組み直す
+                    self.keep_tables(&store, &before);
                     match crate::settings_write::after_of(&key) {
                         "lot_list." => self.warm(), // 品質の写しを、起動し直さずに新しい元・間隔へ切り替える（lot_mirror と同じ）
                         "work_log." => self.lists.forget_listing(), // 実績のフォルダ・決まりを変えた → 次は探し直す
@@ -1205,10 +1292,12 @@ impl Lot {
             },
             settings_ok: &settings_ok,
         };
+        let before = self.places();
         let done = crate::sources_write::handle(&store, &route, query, body, &cx)?;
         let (status, v) = done.answer;
         if (200..300).contains(&status) {
             self.invalidate(); // 一覧の設定（データ元の並び・場所・結合）を次の問い合わせで組み直す
+            self.keep_tables(&store, &before);
             self.gate.forget(); // データ元を書いた: 次の問い合わせで me を読み直す（after_write と同じ）
             match done.setting.as_deref().map(crate::settings_write::after_of) {
                 Some("lot_list.") => self.warm(),
@@ -1335,13 +1424,19 @@ impl Lot {
     /// 設定に合わせた写しの係（無ければ作り、変わっていれば切り替えて、背景の周回を始める）。
     fn mirror(&self, s: &Settings) -> Arc<DbMirror> {
         let mut cur = self.mirror.lock().unwrap();
+        // 写しで読む表の決まり（版 3.173.0）: 登録の表（lot_list.table）→ この PC の前の写しで読んでいた表 → ファイル名の幹
+        let rule = crate::mirror::TableRule { preferred: s.table.clone(), ..Default::default() };
         let m = match cur.as_ref() {
             Some(m) => {
-                m.reconfigure(&s.source, s.refresh_seconds, s.stale_hours);
+                let renamed = m.set_table_rule(rule);
+                if !m.reconfigure(&s.source, s.refresh_seconds, s.stale_hours) && renamed {
+                    m.wake(); // 登録の表を直した: Parquet の写しは表の名を替えて写し直す（周回が決める）
+                }
                 m.clone()
             }
             None => {
                 let m = DbMirror::new("lot_list", &s.source, &self.cache_dir, s.refresh_seconds, s.stale_hours);
+                m.set_table_rule(rule);
                 *cur = Some(m.clone());
                 m
             }

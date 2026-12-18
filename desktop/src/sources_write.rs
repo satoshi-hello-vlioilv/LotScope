@@ -743,6 +743,11 @@ pub fn handle(store: &Store, route: &Route, query: &str, body: &[u8], cx: &Ctx) 
     }
 }
 
+/// データ元（キー）の表が空なら、前の場所で読んでいた表の名を置く（版 3.173.0。lot.rs の keep_tables。master_rows::fill_if_empty）
+pub fn keep_table(store: &Store, key: &str, table: &str) -> bool {
+    !table.is_empty() && crate::master_rows::fill_if_empty(store, &SPEC, "キー", key, "表", table)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
