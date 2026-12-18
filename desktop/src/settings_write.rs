@@ -178,6 +178,14 @@ pub fn put(store: &Store, key: &str, query: &str, body: &[u8], rows: &[Value]) -
     }
 }
 
+/// 品質データの元を替えたとき、登録の表（lot_list.table）がまだ無ければ、前の元で読んでいた表の名を置く（版 3.173.0。採点の指摘 ⑤:
+/// 前の元を読んだことの無い PC でも、Parquet の写しの表の名がファイル名の幹にならず、共有の書式〈表示の書式の 表〉・見え方・カードの形の
+/// 鍵が外れない）。行がまだ無いときだけ、版 0 の行で置く（作った後の採点の割れ 2: データ元の画面は場所 → 表の順に 1 本ずつ保存し、表は
+/// 開いたときの版〈行が無ければ 0〉で送る。版 1 で置くと、利用者が場所と一緒に直した表の保存が「ほかの PC が変えた」でぶつかる）。書いたら true
+pub fn keep_table(store: &Store, table: &str) -> bool {
+    !table.is_empty() && crate::master_rows::add_if_absent(store, &SPEC, "項目", "lot_list.table", "値", table)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

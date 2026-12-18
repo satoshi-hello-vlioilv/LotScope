@@ -560,6 +560,27 @@ pub(crate) fn put_by_key(
     })
 }
 
+/// キー（key_col＝key）の行がまだ無いときだけ、版 0 の行（value_col＝value）を足す（版 3.173.0。品質データの元を替えたときに前に読んでいた
+/// 表の名を置く〈settings_write::keep_table〉。版 0 なので、行が無いときに開いた画面の保存〈版 0〉とぶつからない）。足したら true
+pub(crate) fn add_if_absent(store: &Store, spec: &Spec, key_col: &str, key: &str, value_col: &str, value: &str) -> bool {
+    store
+        .write_changed(spec.name, |rows, stamp| {
+            prepare(rows, spec)?;
+            if rows.iter().any(|r| r.get(key_col).and_then(Value::as_str) == Some(key)) {
+                return Ok((false, false));
+            }
+            let mut row = Map::new();
+            row.insert("id".into(), json!(next_id(rows)));
+            row.insert(key_col.into(), json!(key));
+            row.insert(value_col.into(), json!(value));
+            row.insert("rev".into(), json!(0));
+            stamped(&mut row, stamp);
+            rows.push(Value::Object(row));
+            Ok((true, true))
+        })
+        .unwrap_or(false)
+}
+
 /// unreadable と同じだが、i64・u64 に入らない整数（字の外）は窓が桁のまま読む（版 3.108.0。src/held.rs の body_value。読みが割れないので
 /// 読めない本文ではない）。使うのは、本文の値を py_str・PyInt（IntArg）・送った順の木・held::to_pretty でしか扱わない道だけ
 pub fn unreadable_held(body: &[u8]) -> bool {

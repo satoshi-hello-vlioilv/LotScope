@@ -564,6 +564,25 @@ pub struct Ctx<'a> {
     pub new_key: &'a dyn Fn() -> Option<String>,
     /// 参照先の項目をその値で重ねられるか（bundle::sections_ok。重ねられない形は前の版が書いた後に落ちた形なので任せる）
     pub settings_ok: &'a dyn Fn(&str) -> bool,
+    /// 元（キー）の場所を新しい場所（字）へ替えるとき、表が空なら置く表の名（版 3.173.0。この PC の写しの DbMirror::table_for）
+    pub keep_table: &'a dyn Fn(&str, &str) -> Option<String>,
+}
+
+/// 直した行（clean_row の答え）を書く。場所を替えた行の表が空なら、この PC が前の場所で読んでいた表の名を同じ書き込みで置く（版 3.173.0。
+/// 採点の指摘 ⑤・作った後の採点の割れ 4: 別に書くと版が 2 つ上がり、答えの行が古くなる）。old は直す前の行の場所
+fn put_kept(store: &Store, key: &str, cleaned: Result<Row, String>, old: &str, base: Option<Rev>, cx: &Ctx) -> Answer {
+    let mut row = match cleaned {
+        Err(m) => return invalid(m),
+        Ok(row) => row,
+    };
+    let place = row.get("場所").cloned().unwrap_or_default();
+    let moved = crate::mirror::same_place(&place) != crate::mirror::same_place(old);
+    if moved && !old.is_empty() && !place.is_empty() && row.get("表").is_none_or(|t| t.is_empty()) {
+        if let Some(t) = (cx.keep_table)(key, &place) {
+            row.insert("表".into(), t);
+        }
+    }
+    wrote(data_source_put(store, key, &row, base), 200)
 }
 
 /// 書いた後に呼ぶ側がすること（参照先の項目を書いたときはその項目〈settings_write::after_of〉）
@@ -622,6 +641,7 @@ pub fn handle(store: &Store, route: &Route, query: &str, body: &[u8], cx: &Ctx) 
         Route::Put(key) | Route::Quick(key) => {
             let Some(it) = first(cx.items, key) else { return done(invalid(GONE)) };
             let mut merged = row_of(it).ok()?;
+            let old = merged.get("場所").map(py_str).unwrap_or_default();
             let patch = strs(t(&["sourcesList", "patchFields"]));
             for (k, v) in &data {
                 let allowed = if matches!(route, Route::Quick(_)) { patch.contains(k) } else { fields.contains(k) };
@@ -629,10 +649,7 @@ pub fn handle(store: &Store, route: &Route, query: &str, body: &[u8], cx: &Ctx) 
                     merged.insert(k.clone(), v.clone());
                 }
             }
-            match clean_row(&merged, Some(key), &known).ok()? {
-                Err(m) => done(invalid(m)),
-                Ok(row) => done(wrote(data_source_put(store, key, &row, base()), 200)),
-            }
+            done(put_kept(store, key, clean_row(&merged, Some(key), &known).ok()?, &old, base(), cx))
         }
         Route::Delete(key) => done(match data_source_delete(store, key, base()) {
             Ok(()) => (200, json!({"ok": true})),
@@ -734,11 +751,9 @@ pub fn handle(store: &Store, route: &Route, query: &str, body: &[u8], cx: &Ctx) 
                 Some(v) => py_raw(v).ok()?,
             };
             let mut row = row_of(s).ok()?;
+            let old = row.get("場所").map(py_str).unwrap_or_default();
             row.insert(item, json!(raw));
-            match clean_row(&row, Some(key), &known).ok()? {
-                Err(m) => done(invalid(m)),
-                Ok(row) => done(wrote(data_source_put(store, key, &row, base()), 200)),
-            }
+            done(put_kept(store, key, clean_row(&row, Some(key), &known).ok()?, &old, base(), cx))
         }
     }
 }

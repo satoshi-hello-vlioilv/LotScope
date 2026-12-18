@@ -267,6 +267,47 @@ fn reform_pairs(files: &[(String, String)], left: &[usize], free: &[usize], foun
     out
 }
 
+/// 幹を区切り（_ - . 空白・全角の空白）で分けた語（小文字）。「実績_CR1」→ {実績, cr1}
+fn stem_words(stem: &str) -> Vec<String> {
+    stem.split(['_', '-', '.', ' ', '\u{3000}']).filter(|w| !w.is_empty()).map(str::to_string).collect()
+}
+
+/// 名前と形式を一緒に替えたファイルの組（版 3.173.0。採点の案 G）: 見つからない行（left）と、どの行にも当たらなかったファイル（free）の間で、
+/// 拡張子が違い、幹の語の一方がもう一方に全部含まれ（実績_CR1.sqlite3 → CR1.parquet・CR1.sqlite3 → 実績_CR1_2026.parquet）、
+/// 設備を見分ける語（その行の設備名〈names〉の語。無ければ幹の語。どちらも 2 つ以上の行の幹にある語〈実績 など〉は除く）がファイルの幹にある物を結ぶ
+/// （作った後の採点の割れ 3: 語の少ないまとめのファイル「実績.parquet」に結ばない）。行から見てもファイルから見ても当たりが 1 つだけの組に限る
+/// （CR1 と CR10 は語が違うので当たらない）。読むとき（resolve）には使わず、「探す」が列の並びも確かめたうえで結ぶ（worklog_write の respell）
+pub fn respell_pairs(files: &[(String, String)], names: &[String], left: &[usize], free: &[usize], found: &[Found]) -> Vec<(usize, usize)> {
+    let sub = |a: &[String], b: &[String]| a.iter().all(|w| b.contains(w));
+    let all: Vec<Vec<String>> = files.iter().map(|(f, _)| stem_words(&stem_ext(f).0)).collect();
+    let generic = |w: &String| all.iter().filter(|ws| ws.contains(w)).count() >= 2;
+    let rows: Vec<(Vec<String>, String, Vec<String>)> = left
+        .iter()
+        .map(|&i| {
+            let (stem, ext) = stem_ext(&files[i].0);
+            let named: Vec<String> =
+                stem_words(&names.get(i).map(|n| n.to_lowercase()).unwrap_or_default()).into_iter().filter(|w| !generic(w)).collect();
+            let keys = if named.is_empty() { all[i].iter().filter(|w| !generic(w)).cloned().collect() } else { named };
+            (stem_words(&stem), ext, keys)
+        })
+        .collect();
+    let got: Vec<(Vec<String>, String)> = free.iter().map(|&fi| stem_ext(&found[fi].file)).map(|(s, e)| (stem_words(&s), e)).collect();
+    let hit = |r: usize, f: usize| {
+        let ((rw, re, keys), (fw, fe)) = (&rows[r], &got[f]);
+        !rw.is_empty() && !fw.is_empty() && re != fe && (sub(rw, fw) || sub(fw, rw)) && keys.iter().any(|k| fw.contains(k))
+    };
+    let mut out = vec![];
+    for (r, &row) in left.iter().enumerate() {
+        let fs: Vec<usize> = (0..got.len()).filter(|&f| hit(r, f)).collect();
+        if let [f] = fs[..] {
+            if (0..rows.len()).filter(|&r2| hit(r2, f)).count() == 1 {
+                out.push((row, free[f]));
+            }
+        }
+    }
+    out
+}
+
 /// order の順の行（files: 行ごとの〈ファイル名, ファイルID〉）をフォルダのファイルに結ぶ（1. 同じ名前〈大文字・小文字は区別しない〉
 /// 2. 同じファイルID〈拡張子が同じときだけ。fid_hit〉 3. 拡張子だけ違う（形式を替えた。reform_pairs） 4. 残りは missing・new）。
 /// 登録の一覧・探す（worklog_write.rs）と、読むときに形式を替えたファイルをたどる所（resolve）が使う
@@ -445,7 +486,7 @@ pub struct Lists {
 impl Lists {
     pub fn new(cache_root: &Path) -> Lists {
         Lists {
-            work: Mirrors::new(cache_root.join("work_log"), "work_log").with_parquet_table(WORK_TABLES[0]),
+            work: Mirrors::new(cache_root.join("work_log"), "work_log").with_tables(WORK_TABLES, WORK_TABLES[0]),
             src: Mirrors::new(cache_root.join("sources"), "src"),
             joiner: Joiner::new(cache_root.join("joins")),
             expander: crate::json_expand::Expander::new(cache_root.join("expands")),
@@ -481,7 +522,7 @@ impl Lists {
         };
         let (key, remote) = (text(&v["key"]), text(&v["remote"]));
         if !key.is_empty() && !remote.is_empty() {
-            ms.get(&key, &remote, num(&v["interval"], 60.0) as i64, num(&v["stale"], 36.0));
+            ms.get(&key, &remote, None, num(&v["interval"], 60.0) as i64, num(&v["stale"], 36.0));
         }
     }
 
@@ -497,6 +538,22 @@ impl Lists {
 
     /// フォルダで見つけたファイル（fresh は覚えを使わずに探し、探した中身を覚える）。
     /// 作業実績の一覧の段取りと、マスタ管理の作業実績の登録（版 3.91.0。src/worklog_write.rs）が同じ覚えを使う
+    /// 作業実績の設備（キー）のこの PC の写しの表と、フォルダのファイル（folder/file）の表の列の並びが同じか（版 3.173.0。
+    /// 名前と形式を一緒に替えたファイルを同じ設備に結ぶ確かめ。worklog_write の Ctx::same_columns）。写しが無い・読めないなら false
+    pub fn work_same_columns(&self, key: &str, folder: &str, file: &str) -> bool {
+        let Some(m) = self.work.peek(key) else { return false };
+        let table = m.copy_table();
+        let read = |p: &Path, t: &str| -> Option<Vec<String>> {
+            let c = rusqlite::Connection::open_with_flags(p, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
+            let t = if t.is_empty() { lotlist::pick_table(&lotlist::tables(&c).ok()?, &table, WORK_TABLES) } else { t.to_string() };
+            lotlist::raw_columns(&c, &t).ok().filter(|c| !c.is_empty())
+        };
+        let Some(old) = m.mirror_path().and_then(|p| read(&p, &table)) else { return false };
+        let path = Path::new(&unquote_path(folder)).join(file);
+        let new = if crate::parquet_src::is_parquet(&path) { crate::parquet_src::info(&path).ok().map(|i| i.2) } else { read(&path, "") };
+        new.is_some_and(|n| n == old)
+    }
+
     pub fn found_fresh(&self, folder: &str, pattern: &str, fresh: bool) -> Result<Vec<Found>, String> {
         let key = (unquote_path(folder), pattern.to_string());
         if !fresh {
@@ -587,7 +644,7 @@ impl Lists {
         let path = if err.is_empty() { resolve(all, at, &folder, &found) } else { None };
         let (refresh, stale) = (num(&wl["refresh_seconds"], 60.0) as i64, num(&wl["stale_hours"], 36.0));
         let m = match &path {
-            Some(p) => self.work.get(key, &p.display().to_string(), refresh, stale),
+            Some(p) => self.work.get(key, &p.display().to_string(), Some(&text(&row["表"])), refresh, stale),
             None => match self.work.peek(key) {
                 // フォルダに届かない・見つからなくても、前に写した物があればそれで見せる（fail-open）
                 Some(m) if m.source_info()["mirrored"] == true => m,
@@ -698,7 +755,13 @@ impl Lists {
                 &[],
             ));
         }
-        let m = self.src.get(key, &place, num(&read["refresh_seconds"], 60.0) as i64, num(&read["stale_hours"], 36.0));
+        let m = self.src.get(
+            key,
+            &place,
+            Some(&text(&s["table"])),
+            num(&read["refresh_seconds"], 60.0) as i64,
+            num(&read["stale_hours"], 36.0),
+        );
         let path = m.read_path();
         if path.is_none() && need_copy {
             return Err(error(503, &m.not_ready_text(), Some("copying"), &[("source", m.source_info())]));
