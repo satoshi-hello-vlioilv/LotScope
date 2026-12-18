@@ -562,7 +562,7 @@ fn kpi(k: &Kpi, w: f32, h: f32, window: &Window, ink: Ink, nums: &mut Nums) -> D
                 .text_size(u(z))
                 .line_height(u(z * line_h))
                 .font_weight(FontWeight::BOLD)
-                .text_color(hex(if k.emph { dc::EMPH_NUM } else { ink.ink }))
+                .text_color(hex(k.color.unwrap_or(if k.emph { dc::EMPH_NUM } else { ink.ink })))
                 .child(k.text.clone()),
         )
         .when(!k.unit.is_empty(), |d| {
@@ -599,7 +599,7 @@ const RATE_OK: u32 = 0x1d6b46;
 /// 目標に対する進み（今の画面の kpiTarget）: bar … 数と達成率の行・目標までの棒・目標と添え書き（縦に並べ、間 6）／
 /// row … 中身が 90px 未満の 1 行に数・棒・達成率と目標／gauge … 半円のメーター（真ん中に数・下に達成率と目標・添え書き）。
 fn kpi_target(k: &Kpi, t: &Target, w: f32, h: f32, ink: Ink) -> Div {
-    let num_c = hex(if k.emph { dc::EMPH_NUM } else { ink.ink });
+    let num_c = hex(t.ncolor.unwrap_or(if k.emph { dc::EMPH_NUM } else { ink.ink }));
     let unit_z = (t.size * 0.32).max(12.);
     let num = |z: f32| {
         div()
@@ -654,7 +654,7 @@ fn kpi_target(k: &Kpi, t: &Target, w: f32, h: f32, ink: Ink) -> Div {
                     .justify_center()
                     .items_baseline()
                     .font_weight(FontWeight::EXTRA_BOLD)
-                    .child(div().text_size(u(t.size)).text_color(hex(ink.ink)).child(t.num.clone()))
+                    .child(div().text_size(u(t.size)).text_color(hex(t.ncolor.unwrap_or(ink.ink))).child(t.num.clone()))
                     .child(div().text_size(u(unit)).font_weight(FontWeight::BOLD).text_color(hex(ink.muted)).child(t.unit.clone())),
             );
             let rate = div()

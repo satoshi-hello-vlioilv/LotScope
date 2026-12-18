@@ -159,6 +159,8 @@ pub struct Kpi {
     pub dr: bool,
     /// 目標に対する進み（書式の数字の形が棒かメーターで、目標と数があるとき）
     pub target: Option<Target>,
+    /// 数の字の色（書式コードの [赤] など。今の画面の numHtml。無ければ枠の字の色）
+    pub color: Option<u32>,
 }
 
 /// 数字の形（版 3.39.0。書式の kpi）: 目標までの横の棒（低いパネルは 1 行）か、半円のメーター（kpiTarget）。
@@ -177,6 +179,8 @@ pub struct Target {
     /// 塗りの色（系列の色の頭）と数の字の大きさ
     pub color: u32,
     pub size: f32,
+    /// 数の字の色（書式コードの [赤] など。無ければ枠の字の色）
+    pub ncolor: Option<u32>,
 }
 
 /// メーターの数の大きさの下限（これより小さくしか入らないときは 1 行の形）と、単位の字の大きさの下限。
@@ -229,6 +233,7 @@ fn target(panel: &Value, m0: &Value, v: f64, w: f32, h: f32) -> Option<Target> {
         fill: rate.clamp(0., 1.),
         color: look::series_colors(panel)[0],
         size,
+        ncolor: f.color(v),
     })
 }
 
@@ -261,7 +266,8 @@ pub fn kpi(panel: &Value, d: &Value, meta: String, w: f32, h: f32) -> Kpi {
     let size = (88f32 * z).min(room * rate * z).min(by_len).max(14.).round();
     let target = main.and_then(|v| target(panel, m0, v, w, h));
     // 目標に対する進みの数は明細を開けない（今の画面の kpiTarget の数は data-dr を持たない）
-    Kpi { text, unit, meta, emph: dash::is_emph(panel), row, size, dr: main.is_some() && target.is_none(), target }
+    let color = main.and_then(|v| fm0.color(v));
+    Kpi { text, unit, meta, emph: dash::is_emph(panel), row, size, dr: main.is_some() && target.is_none(), target, color }
 }
 
 // ---- 設備ごとに並べる（esplit の facets。今の画面の dashboard-panels.js の facets） ----
@@ -786,6 +792,20 @@ mod tests {
         assert_eq!((k.text.as_str(), k.unit.as_str()), ("–", "本"));
         assert_eq!(unit(&json!({"fmt": {"utext": "台"}}), &json!({"agg": "lots"})), "台");
         assert_eq!(unit(&json!({}), &json!({"agg": "count"})), "件");
+    }
+
+    /// 書式コード（表示形式）を決めた数字: 字はコードで書き（千・万で割ってから）、字の色はコードの [青] など、
+    /// コードに字（"本"）があれば自動の単位を出さない（今の画面の numText・numHtml・autoUnit）。目標の数も同じ色。
+    #[test]
+    fn kpi_uses_the_format_code() {
+        let d = json!({"cells": [{"c": [], "r": [], "v": [1200]}], "measures": [{"agg": "lots"}]});
+        let k = kpi(&json!({"source": "src:wip", "fmt": {"num": "[青]#,##0\"本\""}}), &d, String::new(), 535., 200.);
+        assert_eq!((k.text.as_str(), k.unit.as_str(), k.color), ("1,200本", "", Some(0x1f5fbf)));
+        let k = kpi(&json!({"source": "src:wip", "fmt": {"num": "0.0", "unit": "k"}}), &d, String::new(), 535., 200.);
+        assert_eq!((k.text.as_str(), k.unit.as_str(), k.color), ("1.2", "ロット", None));
+        let p = json!({"source": "src:wip", "fmt": {"num": "[赤]0", "kpi": "bar", "target": 1500}});
+        let t = kpi(&p, &d, String::new(), 535., 200.).target.unwrap();
+        assert_eq!((t.num.as_str(), t.goal.as_str(), t.ncolor), ("1200", "1500", Some(0xc62828)));
     }
 
     /// 数字の形が棒・メーターで目標があるとき（今の画面の kpiTarget）: 中身が 90px 未満の棒と、弧の内に数が 16px で入らないメーターは 1 行・達成率の字と塗り・届いたか・
