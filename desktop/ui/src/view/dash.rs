@@ -16,6 +16,7 @@ mod drill;
 mod edit;
 mod filter;
 mod flow;
+mod fmttab;
 mod pcalc;
 mod vfpop;
 use crate::api::{api, q, Res};
@@ -130,6 +131,8 @@ pub struct Fields {
     pub de: compose::DeFields,
     /// 自分の色を選ぶ面（デザインのタブの色の組。10 色まで: model::look::CUSTOM_MAX）
     pub own: Vec<Entity<gpui_component::color_picker::ColorPickerState>>,
+    /// 数の字の色を選ぶ面（書式のタブの配置と字）
+    pub ncolor: Entity<gpui_component::color_picker::ColorPickerState>,
     /// いま入っている欄（描く前に dash の render が決める。欄の印〈widgets::focus_ring〉に使う）
     pub focused: Option<gpui::EntityId>,
     _subs: Vec<Subscription>,
@@ -321,6 +324,17 @@ impl Dashboard {
                 Field::De(compose::DE_TARGET) => InputState::new(window, cx)
                     .placeholder("例 30")
                     .validate(|t, _| t.len() <= 24 && t.chars().all(|c| c.is_ascii_digit() || ".-+eE".contains(c))),
+                // 書式のタブ: 前・後ろの字（12 字）・書式コード（160 字）・数字の単位（12 字。空は出さない）
+                Field::De(compose::DE_NPRE) => InputState::new(window, cx).validate(|t, _| t.chars().count() <= 12),
+                Field::De(compose::DE_NSUF) => {
+                    InputState::new(window, cx).placeholder("例: 本・kg・件").validate(|t, _| t.chars().count() <= 12)
+                }
+                Field::De(compose::DE_NCODE) => {
+                    InputState::new(window, cx).placeholder("例: #,##0\"本\";[赤]\"▲\"#,##0").validate(|t, _| t.chars().count() <= 160)
+                }
+                Field::De(compose::DE_UTEXT) => {
+                    InputState::new(window, cx).placeholder("（出さない）").validate(|t, _| t.chars().count() <= 12)
+                }
                 Field::De(_) => InputState::new(window, cx).placeholder("例: 日・%").validate(|t, _| t.chars().count() <= 6),
             });
             subs.push(cx.subscribe_in(&st, window, move |me, _, ev: &InputEvent, window, cx| match ev {
@@ -352,15 +366,19 @@ impl Dashboard {
                 let st = cx.new(|cx| gpui_component::color_picker::ColorPickerState::new(window, cx));
                 subs.push(cx.subscribe_in(&st, window, move |me, _, ev: &gpui_component::color_picker::ColorPickerEvent, window, cx| {
                     if let gpui_component::color_picker::ColorPickerEvent::Change(Some(c)) = ev {
-                        let r = c.to_rgb();
-                        let v = [r.r, r.g, r.b].iter().fold(0u32, |a, x| a << 8 | (x * 255.).round().clamp(0., 255.) as u32);
-                        me.de_act(compose::DeAct::PalC(i, v), window, cx);
+                        me.de_act(compose::DeAct::PalC(i, picked(c)), window, cx);
                     }
                 }));
                 st
             })
             .collect();
-        Fields { from, to, name, search, cv, pn, fq, de, own, focused: None, _subs: subs }
+        let ncolor = cx.new(|cx| gpui_component::color_picker::ColorPickerState::new(window, cx));
+        subs.push(cx.subscribe_in(&ncolor, window, move |me, _, ev: &gpui_component::color_picker::ColorPickerEvent, window, cx| {
+            if let gpui_component::color_picker::ColorPickerEvent::Change(Some(c)) = ev {
+                me.de_act(compose::DeAct::Fmt("ncolor", crate::model::look::hex_text(picked(c))), window, cx);
+            }
+        }));
+        Fields { from, to, name, search, cv, pn, fq, de, own, ncolor, focused: None, _subs: subs }
     }
 
     /// 打つ欄が変わった（enter は Enter を押した）。暦は 2026-10-01 か 2026/10/01 の形で、打っている間は月と日が 2 桁そろった時に、
@@ -369,8 +387,8 @@ impl Dashboard {
         match f {
             Field::Search | Field::Cv(_) | Field::Pn => self.df_field(f, window, cx),
             Field::Fq => self.dd_fq(cx),
-            Field::De(i) if i >= compose::DE_EXPR && i != compose::DE_TARGET => self.pc_field(i, enter, window, cx),
-            Field::De(i) => self.de_field(i, cx),
+            Field::De(i) if (compose::DE_EXPR..compose::DE_TARGET).contains(&i) => self.pc_field(i, enter, window, cx),
+            Field::De(i) => self.de_field(i, window, cx),
             Field::Name => {
                 self.input.save.name = self.fields.name.read(cx).value().to_string();
                 if enter {
@@ -1876,4 +1894,10 @@ impl Render for Dashboard {
         // 札を引いている間の層（浮かぶ札・差し込む線と、窓のどこでも指を受ける所。明細の窓より上）
         root.children(self.dnd_layer(cx)).children(self.de_size_layer(cx))
     }
+}
+
+/// 色を選ぶ面で選んだ色 → 0xrrggbb。
+fn picked(c: &gpui::Hsla) -> u32 {
+    let r = c.to_rgb();
+    [r.r, r.g, r.b].iter().fold(0u32, |a, x| a << 8 | (x * 255.).round().clamp(0., 255.) as u32)
 }

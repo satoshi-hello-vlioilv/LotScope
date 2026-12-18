@@ -561,8 +561,8 @@ fn kpi(k: &Kpi, w: f32, h: f32, window: &Window, ink: Ink, nums: &mut Nums) -> D
             div()
                 .text_size(u(z))
                 .line_height(u(z * line_h))
-                .font_weight(FontWeight::BOLD)
-                .text_color(hex(if k.emph { dc::EMPH_NUM } else { ink.ink }))
+                .font_weight(if k.bold { FontWeight::BOLD } else { FontWeight::NORMAL })
+                .text_color(hex(k.color.unwrap_or(if k.emph { dc::EMPH_NUM } else { ink.ink })))
                 .child(k.text.clone()),
         )
         .when(!k.unit.is_empty(), |d| {
@@ -582,13 +582,36 @@ fn kpi(k: &Kpi, w: f32, h: f32, window: &Window, ink: Ink, nums: &mut Nums) -> D
     } else {
         num.into_any_element()
     };
-    let meta =
-        div().flex_1().min_w_0().text_size(u(12.)).line_height(u(16.2)).text_color(hex(ink.muted)).line_clamp(2).child(k.meta.clone());
+    let meta = div().min_w_0().text_size(u(12.)).line_height(u(16.2)).text_color(hex(ink.muted)).line_clamp(2).child(k.meta.clone());
     let box_ = div().size_full().flex();
+    // 書式の配置（今の画面の [data-al]・[data-va]）: 縦に並べる形は横を items・縦を justify で、横 1 列は横を justify・縦を items で
     if k.row {
-        box_.flex_row().items_center().gap(u(14.)).child(num).when(!k.meta.is_empty(), |d| d.child(meta))
+        let meta = if k.align.is_empty() || k.align == "left" { meta.flex_1() } else { meta.flex_initial() };
+        let b = box_.flex_row().gap(u(14.));
+        let b = match k.align.as_str() {
+            "center" => b.justify_center(),
+            "right" => b.justify_end(),
+            _ => b,
+        };
+        let b = match k.valign.as_str() {
+            "top" => b.items_start(),
+            "bottom" => b.items_end(),
+            _ => b.items_center(),
+        };
+        b.child(num).when(!k.meta.is_empty(), |d| d.child(meta))
     } else {
-        box_.flex_col().justify_center().child(num).when(!k.meta.is_empty(), |d| d.child(meta))
+        let b = box_.flex_col();
+        let (b, meta) = match k.align.as_str() {
+            "center" => (b.items_center(), meta.text_center()),
+            "right" => (b.items_end(), meta.text_right()),
+            _ => (b, meta),
+        };
+        let b = match k.valign.as_str() {
+            "top" => b.justify_start(),
+            "bottom" => b.justify_end(),
+            _ => b.justify_center(),
+        };
+        b.child(num).when(!k.meta.is_empty(), |d| d.child(meta))
     }
 }
 
@@ -599,14 +622,21 @@ const RATE_OK: u32 = 0x1d6b46;
 /// 目標に対する進み（今の画面の kpiTarget）: bar … 数と達成率の行・目標までの棒・目標と添え書き（縦に並べ、間 6）／
 /// row … 中身が 90px 未満の 1 行に数・棒・達成率と目標／gauge … 半円のメーター（真ん中に数・下に達成率と目標・添え書き）。
 fn kpi_target(k: &Kpi, t: &Target, w: f32, h: f32, ink: Ink) -> Div {
-    let num_c = hex(if k.emph { dc::EMPH_NUM } else { ink.ink });
+    let num_c = hex(t.ncolor.unwrap_or(if k.emph { dc::EMPH_NUM } else { ink.ink }));
     let unit_z = (t.size * 0.32).max(12.);
     let num = |z: f32| {
         div()
             .flex()
             .flex_none()
             .items_baseline()
-            .child(div().text_size(u(z)).line_height(u(z * 1.05)).font_weight(FontWeight::BOLD).text_color(num_c).child(t.num.clone()))
+            .child(
+                div()
+                    .text_size(u(z))
+                    .line_height(u(z * 1.05))
+                    .font_weight(if k.bold { FontWeight::BOLD } else { FontWeight::NORMAL })
+                    .text_color(num_c)
+                    .child(t.num.clone()),
+            )
             .when(!t.unit.is_empty(), |d| {
                 d.child(
                     div()
@@ -654,7 +684,7 @@ fn kpi_target(k: &Kpi, t: &Target, w: f32, h: f32, ink: Ink) -> Div {
                     .justify_center()
                     .items_baseline()
                     .font_weight(FontWeight::EXTRA_BOLD)
-                    .child(div().text_size(u(t.size)).text_color(hex(ink.ink)).child(t.num.clone()))
+                    .child(div().text_size(u(t.size)).text_color(hex(t.ncolor.unwrap_or(ink.ink))).child(t.num.clone()))
                     .child(div().text_size(u(unit)).font_weight(FontWeight::BOLD).text_color(hex(ink.muted)).child(t.unit.clone())),
             );
             let rate = div()
@@ -681,17 +711,22 @@ fn kpi_target(k: &Kpi, t: &Target, w: f32, h: f32, ink: Ink) -> Div {
         ),
         _ => {
             let meta = if k.meta.is_empty() { format!("目標 {goal}") } else { format!("目標 {goal}　{}", k.meta) };
-            div()
-                .size_full()
-                .flex()
-                .flex_col()
-                .justify_center()
-                .gap(u(6.))
-                .child(div().flex().items_baseline().gap(u(12.)).child(num(t.size)).child(
-                    div().text_size(u(15.)).font_weight(FontWeight::EXTRA_BOLD).text_color(rate_c).child(format!("{ok_mark}{}", t.rate)),
-                ))
-                .child(track())
-                .child(small(meta).overflow_hidden().text_ellipsis())
+            // 書式の配置（今の画面の [data-al] .dp-kbar: 横は数と達成率の行と添え書きを寄せ、棒は幅いっぱい。縦は上・下に寄せる）
+            let row = div().flex().items_baseline().gap(u(12.)).child(num(t.size)).child(
+                div().text_size(u(15.)).font_weight(FontWeight::EXTRA_BOLD).text_color(rate_c).child(format!("{ok_mark}{}", t.rate)),
+            );
+            let (row, foot) = match k.align.as_str() {
+                "center" => (row.justify_center(), small(meta).text_center()),
+                "right" => (row.justify_end(), small(meta).text_right()),
+                _ => (row, small(meta)),
+            };
+            let b = div().size_full().flex().flex_col().gap(u(6.));
+            let b = match k.valign.as_str() {
+                "top" => b.justify_start(),
+                "bottom" => b.justify_end(),
+                _ => b.justify_center(),
+            };
+            b.child(row).child(track()).child(foot.overflow_hidden().text_ellipsis())
         }
     }
 }

@@ -1411,6 +1411,8 @@ pub struct Vm {
     pub vis: Option<super::visual::Vis>,
     /// デザインのタブ（テーマ・見せ方・数字の形・スタイル・色の組。開いているときだけ）
     pub design: Option<super::look::Design>,
+    /// 書式のタブ（表示形式・配置と字。開いているときだけ。見本の数は答えから `screen` が入れる）
+    pub fmt: Option<super::fmttab::FmtTab>,
 }
 
 fn field_sub(f: &Value) -> String {
@@ -1669,6 +1671,7 @@ impl Compose {
             per_pop: None,
             vis: self.vis_vm(),
             design,
+            fmt: None,
         }
     }
 }
@@ -1685,6 +1688,7 @@ const SEL_PAD: f32 = 8. * 2. + 6. + 9. + 2.;
 pub fn sel_widths(c: &Compose, sources: &[Value], measure: super::screen::Measure) -> std::collections::BTreeMap<String, f32> {
     SELECTS
         .iter()
+        .chain(super::fmttab::SELECTS.iter())
         .map(|n| {
             let list = opts(c, n, sources).0;
             let empty = (list.is_empty() && *n == "de-pcol").then_some(NO_DATE_COL);
@@ -1724,6 +1728,9 @@ pub fn opts(c: &Compose, name: &str, sources: &[Value]) -> (Vec<Opt>, String) {
             String::new(),
         ),
         _ => {
+            if let Some((list, cur)) = super::fmttab::opts(&c.p, name) {
+                return (plain(list), cur);
+            }
             if let Some(rest) = name.strip_prefix("de-part=") {
                 let (role, i) = rest.split_once(':').unwrap_or(("", ""));
                 let Some(d) = i.parse::<usize>().ok().and_then(|i| arr(&b[role]).get(i)) else { return (Vec::new(), String::new()) };
@@ -2066,7 +2073,7 @@ mod tests {
         let m = |t: &str, z: f32, _: bool| t.chars().count() as f32 * z;
         let w = sel_widths(&c, &[], &m);
         assert_eq!(w.keys().map(String::as_str).collect::<Vec<_>>(), {
-            let mut k = SELECTS.to_vec();
+            let mut k: Vec<_> = SELECTS.iter().chain(super::super::fmttab::SELECTS.iter()).copied().collect();
             k.sort();
             k
         });

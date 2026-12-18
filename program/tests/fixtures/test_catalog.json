@@ -2179,6 +2179,30 @@
   "desktop/ui/src/view/look.rs#ink_of_frames": {
    "why": "版 3.176.0: 夜の枠だけが暗い地に明るい字・軸・値の札・線の濃さ .45・見出しの小さなボタンの色（.db-p.is-frame-night）。ほかの 8 枠はいつもの色",
    "mutation": "版 3.176.0 に流した: 夜の線の濃さ .45 を 1 にする → ink_of_frames が FAILED"
+  },
+  "desktop/ui/src/model/numfmt.rs#codes_match_the_table": {
+   "why": "版 3.177.0（GPUI の表示形式のコード）: 今の画面の num-format.js と同じ事例の表 tests/fixtures/num_format_cases.json（Excel の決まりから決めた事例と、今の画面の答えを焼いた格子）を、Rust に写した numfmt で流し、字と色が同じかを見る",
+   "mutation": "版 3.177.0 に流した: 0 に見える数（zeroish）をいつも偽にする → codes_match_the_table が FAILED"
+  },
+  "desktop/ui/src/model/numfmt.rs#build_check_and_literals": {
+   "why": "版 3.177.0: 画面の選び → コード（build）・知らせ（日付のコード・囲んでいない英字・使えない [ ]）・コードに字があるか（has_literal。単位を出さない決め）を、同じ事例の表で見る",
+   "mutation": "版 3.177.0 に流した: 頭のカンマの字（lit）を落とす → build_check_and_literals が FAILED"
+  },
+  "desktop/ui/src/model/panel.rs#kpi_uses_the_format_code": {
+   "why": "版 3.177.0: 数字のパネルが表示形式のコードの字と色を使い、コードに字があれば単位を出さず、字の色（ncolor）・配置・太字を見せる値に渡す",
+   "mutation": "版 3.177.0 に流した: 数字の色をいつも無しにする → kpi_uses_the_format_code が FAILED。has_literal を見ない → kpi_uses_the_format_code が FAILED"
+  },
+  "desktop/ui/src/model/fmttab.rs#set_num_builds_the_code": {
+   "why": "版 3.177.0（GPUI の書式のタブ）: 分類・小数・桁区切り・負の数・前後の字・コードを替えたときの num と numUi（今の画面の setNum。分類を替えると既定に戻す・コードを打つとユーザー定義に・同じなら替えない）",
+   "mutation": "版 3.177.0 に流した: 分類をパーセンテージにしたときの小数の既定 1 を 0 にする → set_num_builds_the_code が FAILED"
+  },
+  "desktop/ui/src/model/fmttab.rs#set_utext_keeps_auto_unset": {
+   "why": "版 3.177.0: 単位の欄に自動の単位と同じ字を打っても覚えない（自動のまま）・前の形の numUi.suf を単位へ移す",
+   "mutation": "版 3.177.0 に流した: 自動の単位と同じ字でも覚える（v == auto を見ない）→ set_utext_keeps_auto_unset が FAILED"
+  },
+  "desktop/ui/src/model/fmttab.rs#tab_shows_fields_by_category": {
+   "why": "版 3.177.0: 書式のタブに出す欄（分類ごとの単位と小数／千・万で割る・前後の字・コードと例・数字は後ろの字を出さない・グラフは配置と字を出さず後の段と書く・見本の 3 つの値）",
+   "mutation": "版 3.177.0 に流した: 数字のパネルでも後ろの字の欄を出す（!kpi を見ない）→ tab_shows_fields_by_category が FAILED"
   }
  }
 }

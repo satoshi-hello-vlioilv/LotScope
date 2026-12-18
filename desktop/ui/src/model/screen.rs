@@ -405,6 +405,7 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
                 examples: c.examples_vm(ex_open),
                 band: if plain { c.band(ans, &i.raws, &own) } else { None },
                 per_pop: if plain { c.pop_vm(&own) } else { None },
+                fmt: (c.pane == "fmt" && !c.is_ops()).then(|| super::fmttab::tab(&c.p, ans)),
                 ..c.vm(&srcs, super::compose::width(win_w, i.ui_state.as_ref(), c.sizing))
             }
         }),

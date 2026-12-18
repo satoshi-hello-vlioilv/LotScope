@@ -7,6 +7,7 @@ use super::Dashboard;
 use crate::api::api;
 use crate::model::compose::{self as mc, FRow, Fields as MFields, Vm};
 use crate::model::dnd::Role;
+use crate::model::fmttab::NumChange;
 use crate::model::look;
 use crate::model::vfilter::Owner;
 use crate::probe::{self, Row};
@@ -35,6 +36,8 @@ const ROW_FS: f32 = 13.;
 
 /// 後の段で移す所の知らせ（押すとそう言う。何も起きない形にしない）。
 const LATER_4_EQ: &str = "設備の出し方は、後の段（G2c-4）で移します";
+/// 数の字の色を決めていないときの選ぶ面の色（今の画面の input type=color の既定 #1f2933）。
+const NCOLOR_DEFAULT: u32 = 0x1f2933;
 const LATER_3: &str = "書式・置き方の中身は、後の段（G2c-3b）で移します";
 
 /// 組む所で押した物。
@@ -80,6 +83,11 @@ pub enum DeAct {
     PalAdd,
     PalC(usize, u32),
     KpiLook(String),
+    /// 書式のタブ（view::dash::fmttab）: 表示形式の選び（data-de-fncat・fndec・nsep・fnneg・npre・nsuf・ncode・nex）・
+    /// 書式を 1 つ変える（data-de-falign・fvalign・fnsize・fbold・fncolor・fncolorx〈空で既定に戻す〉）・数字の単位を自動に戻す（data-de-futextx）
+    Num(crate::model::fmttab::NumChange),
+    Fmt(&'static str, String),
+    UtextAuto,
 }
 
 /// 組む所の打つ欄（題・カラムの検索・期間の数・上位・日付で決めるのから／まで、続けて値ごとの式・単位・p%点の p・Cpk の下限・上限〈値は 6 つまで〉と、
@@ -101,6 +109,11 @@ pub struct DeFields {
     pub ounit: Entity<InputState>,
     /// 数字の目標（デザインのタブ。数字の形が棒かメーターのとき）
     pub target: Entity<InputState>,
+    /// 書式のタブ: 数の前・後ろの字・書式コード・数字の単位
+    pub npre: Entity<InputState>,
+    pub nsuf: Entity<InputState>,
+    pub ncode: Entity<InputState>,
+    pub utext: Entity<InputState>,
 }
 
 /// Field::De の番号の区切り（値ごとの欄は 6 つずつ）。
@@ -111,13 +124,18 @@ pub const DE_LSL: usize = 24;
 pub const DE_USL: usize = 30;
 pub const DE_OWN: usize = 36;
 pub const DE_TARGET: usize = 39;
-pub const DE_N: usize = 40;
+pub const DE_NPRE: usize = 40;
+pub const DE_NSUF: usize = 41;
+pub const DE_NCODE: usize = 42;
+pub const DE_UTEXT: usize = 43;
+pub const DE_N: usize = 44;
 
 impl DeFields {
     pub fn all(&self) -> Vec<&Entity<InputState>> {
         let head = [&self.title, &self.search, &self.pn, &self.top, &self.from, &self.to];
         let per = [&self.mexpr, &self.munit, &self.mp, &self.mlsl, &self.musl];
-        head.into_iter().chain(per.into_iter().flatten()).chain([&self.oname, &self.oexpr, &self.ounit, &self.target]).collect()
+        let tail = [&self.oname, &self.oexpr, &self.ounit, &self.target, &self.npre, &self.nsuf, &self.ncode, &self.utext];
+        head.into_iter().chain(per.into_iter().flatten()).chain(tail).collect()
     }
 
     /// 番号の並びから作る（dash.rs の fields: 番号ごとに打つ欄を作った物を渡す）。
@@ -128,7 +146,8 @@ impl DeFields {
         let mut six = || std::array::from_fn(|_| one());
         let (mexpr, munit, mp, mlsl, musl) = (six(), six(), six(), six(), six());
         let (oname, oexpr, ounit, target) = (one(), one(), one(), one());
-        Self { title, search, pn, top, from, to, mexpr, munit, mp, mlsl, musl, oname, oexpr, ounit, target }
+        let (npre, nsuf, ncode, utext) = (one(), one(), one(), one());
+        Self { title, search, pn, top, from, to, mexpr, munit, mp, mlsl, musl, oname, oexpr, ounit, target, npre, nsuf, ncode, utext }
     }
 }
 
@@ -190,6 +209,17 @@ impl Dashboard {
         // 目標の欄（打っている途中の字〈1. や -〉は、読める数が同じなら書き換えない）と、自分の色を選ぶ面の色
         let target = mval(&p["fmt"]["target"]);
         let own = crate::model::look::own_colors(&p["fmt"]);
+        // 書式のタブの欄（前・後ろの字・書式コード・数字の単位〈と空のときの案内〉）と字の色
+        let ft = crate::model::fmttab::tab(p, None);
+        let fmt_vals = [
+            ft.num.pre.as_ref().map(|x| x.0.clone()).unwrap_or_default(),
+            ft.num.suf.clone().unwrap_or_default(),
+            p["fmt"]["num"].as_str().unwrap_or("").to_string(),
+            ft.num.unit.as_ref().map(|x| x.value.clone()).unwrap_or_default(),
+        ];
+        let unit_hint = ft.num.unit.as_ref().map(|x| x.placeholder.clone()).unwrap_or_default();
+        let pre_hint = ft.num.pre.as_ref().map(|x| x.1.clone()).unwrap_or_default();
+        let ncolor = ft.align.as_ref().and_then(|a| a.ncolor).unwrap_or(NCOLOR_DEFAULT);
         if let Some(c) = self.de() {
             c.pc_bad.clear();
         }
@@ -203,6 +233,20 @@ impl Dashboard {
         let now = st.read(cx).value().to_string();
         if now != target && now.trim().parse::<f64>().ok() != target.parse::<f64>().ok() {
             Self::set_field(&st, &target, window, cx);
+        }
+        let de = &self.fields.de;
+        let fsts = [de.npre.clone(), de.nsuf.clone(), de.ncode.clone(), de.utext.clone()];
+        for (st, v) in fsts.iter().zip(fmt_vals) {
+            // 打っている途中の前後の空白は、当てた字（前後を詰めた字）と同じなら書き換えない
+            if st.read(cx).value().trim() != v.as_str() {
+                Self::set_field(st, &v, window, cx);
+            }
+        }
+        fsts[3].update(cx, |s, cx| s.set_placeholder(unit_hint, window, cx));
+        fsts[0].update(cx, |s, cx| s.set_placeholder(pre_hint, window, cx));
+        let want = gpui::Hsla::from(gpui::rgb(ncolor));
+        if self.fields.ncolor.read(cx).value().map(|v| v.to_rgb()) != Some(want.to_rgb()) {
+            self.fields.ncolor.update(cx, |s, cx| s.set_value(want, window, cx));
         }
         for (st, c) in self.fields.own.clone().iter().zip(own) {
             let want = gpui::Hsla::from(gpui::rgb(c));
@@ -261,11 +305,36 @@ impl Dashboard {
     }
 
     /// 打つ欄が変わった（i は DeFields の並び: 題・検索・期間の数・上位・から・まで）。
-    pub(super) fn de_field(&mut self, i: usize, cx: &mut Cx) {
+    pub(super) fn de_field(&mut self, i: usize, window: &mut Window, cx: &mut Cx) {
         let v = self.fields.de.all()[i].read(cx).value().to_string();
         let Some(c) = self.de() else { return };
         match i {
             0 => c.set_title(&v),
+            // 書式のタブ（今の画面の input: 打つ間に当てる。数は引き直さない）
+            DE_NPRE | DE_NSUF | DE_NCODE => {
+                let ch = match i {
+                    DE_NPRE => NumChange::Pre(v),
+                    DE_NSUF => NumChange::Suf(v),
+                    _ => NumChange::Code(v),
+                };
+                if !crate::model::fmttab::set_num(&mut c.p, ch) {
+                    return;
+                }
+                // 表示形式を変えたら、数字の単位の欄（自動のとき）をいまの自動の字にそろえる（今の画面の syncUnit）
+                let unit = crate::model::fmttab::tab(&c.p, None).num.unit;
+                if let Some(uf) = unit.filter(|x| !x.set) {
+                    let st = self.fields.de.utext.clone();
+                    if st.read(cx).value() != uf.value.as_str() {
+                        Self::set_field(&st, &uf.value, window, cx);
+                    }
+                    st.update(cx, |s, cx| s.set_placeholder(uf.placeholder, window, cx));
+                }
+            }
+            DE_UTEXT => {
+                if !crate::model::fmttab::set_utext(&mut c.p, &v) {
+                    return;
+                }
+            }
             // 目標（今の画面の +x.value: 空は消す・読めない字は当てない）
             DE_TARGET => match v.trim() {
                 "" => crate::model::look::set_fmt(&mut c.p, "target", Value::Null),
@@ -329,9 +398,6 @@ impl Dashboard {
             }
             DeAct::Pane(k) => {
                 c.pane = k;
-                if c.pane == "fmt" {
-                    msg = Some(LATER_3.into());
-                }
                 self.after_de(msg, false, false, window, cx);
                 return;
             }
@@ -353,6 +419,12 @@ impl Dashboard {
                 "de-pkind" => c.set_period(&v, &today),
                 "de-pcol" => c.set_period_col(&v),
                 "de-sort" => c.set_sort(&v),
+                // 書式のタブの選ぶ欄（単位・千・万で割るは同じ fmt.unit。小数の桁は数か消す・分類を決めた小数は選びの dec）
+                "de-funit" | "de-fdiv" => look::set_fmt(&mut c.p, "unit", Value::String(v)),
+                "de-fdigits" => look::set_fmt(&mut c.p, "digits", v.parse::<u64>().map(Value::from).unwrap_or(Value::Null)),
+                "de-fndec" => {
+                    crate::model::fmttab::set_num(&mut c.p, crate::model::fmttab::NumChange::Dec(v.parse().unwrap_or(0)));
+                }
                 // 列を選ぶと、その列の値で絞る面を欄の下に開く（今の画面の editCond）
                 "de-fpick" => {
                     self.vfp_open(Owner::Compose, &v, "de-fpick", window, cx);
@@ -434,6 +506,14 @@ impl Dashboard {
                 cs
             }),
             DeAct::KpiLook(k) => look::set_fmt(&mut c.p, "kpi", Value::String(if k == "num" { String::new() } else { k })),
+            DeAct::Num(ch) => {
+                if !crate::model::fmttab::set_num(&mut c.p, ch) {
+                    cx.notify();
+                    return;
+                }
+            }
+            DeAct::Fmt(k, v) => look::set_fmt(&mut c.p, k, Value::String(v)),
+            DeAct::UtextAuto => look::set_fmt(&mut c.p, "utext", Value::Null),
             DeAct::Later(what, stage) => {
                 self.say(&format!("{what}は、後の段（{stage}）で移します"), cx);
                 cx.notify();
@@ -610,6 +690,7 @@ impl Dashboard {
         let secs = match (v.pane.as_str(), &v.design) {
             ("data", _) => self.de_main(v, main_w, cx),
             ("design", Some(d)) => self.de_design(d, v.w - 22., cx).into_iter().map(|d| (None, d)).collect(),
+            ("fmt", _) if v.fmt.is_some() => self.de_fmt(v, cx).into_iter().map(|d| (None, d)).collect(),
             _ => vec![(None, div().child(hint(LATER_3)))],
         };
         self.de_secs = secs.iter().map(|x| x.0).collect();
@@ -1243,7 +1324,7 @@ impl Dashboard {
     }
 
     /// 組む所の選ぶ欄（.de-row select: 高さ 30・琥珀の枠と地・字 13）。開いていれば、すぐ下に選びの並びを浮かべる。
-    fn de_select(&mut self, name: &str, label: &str, w: f32, cx: &mut Cx) -> Stateful<Div> {
+    pub(super) fn de_select(&mut self, name: &str, label: &str, w: f32, cx: &mut Cx) -> Stateful<Div> {
         let open = self.de_sel_is(name);
         // 今の画面の select と同じく、いちばん長い選びまで広がる（w は下限）
         let fit = self.de_sel_w.get(name).copied().unwrap_or(0.);
@@ -1397,11 +1478,11 @@ impl DeRow {
     }
 }
 
-fn hint(t: &str) -> Div {
+pub(super) fn hint(t: &str) -> Div {
     div().text_size(u(12.)).text_color(hex(pal::MUTED)).child(t.to_string())
 }
 
-fn hint_small(t: &str) -> Div {
+pub(super) fn hint_small(t: &str) -> Div {
     hint(t).flex_none()
 }
 
@@ -1432,7 +1513,7 @@ pub(super) fn seg(t: &str, on: bool, left_line: bool) -> Div {
     }
 }
 
-fn check_label(on: bool, t: &str) -> Div {
+pub(super) fn check_label(on: bool, t: &str) -> Div {
     div()
         .flex()
         .items_center()
