@@ -251,7 +251,7 @@ fn prev(
 /* ---- 値の計算の直し方 ---- */
 
 /// 数を JSON の数に（今の画面の +x.value と同じく、整数は整数の字〈90・1〉で持つ。90.0 にしない）。
-fn jnum(x: f64) -> Value {
+pub fn jnum(x: f64) -> Value {
     if x.fract() == 0. && x.abs() < 1e15 {
         json!(x as i64)
     } else {

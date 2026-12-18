@@ -2159,6 +2159,26 @@
   "desktop/ui/src/model/panel.rs#bars_two_levels_keep_the_tree_order": {
    "why": "版 3.175.0: 行の段が 2 つの棒は、葉を段ごとの並び（木の順。今の画面の buildModel）で並べる（前は 1 段目の並びで引いて見つからず、セルの順のままだった。gpui-vm-check の筋書き「札を引いて行を 2 段に」で見つけた）",
    "mutation": "版 3.175.0 に流した: 段ごとの並びでなく 1 段目の並びだけで引く（前の形）→ bars_two_levels_keep_the_tree_order が FAILED"
+  },
+  "desktop/ui/src/model/look.rs#palettes_match_the_web": {
+   "why": "版 3.176.0（GPUI の組む所のデザインのタブ）: 色の組 20 の色（単色の濃淡は今の画面と同じ hsl の式で作る）と、グラデーションの明るくする色（lighten）・枠の淡い地の混ぜ色（color-mix in srgb）を、今の画面の dashboard-style.js を node で流した字と比べる",
+   "mutation": "版 3.176.0 に流した: lighten の 255 を 254 にする → palettes_match_the_web が FAILED。mix の重みを入れ替える → palettes_match_the_web が FAILED"
+  },
+  "desktop/ui/src/model/look.rs#colors_frames_and_themes": {
+   "why": "版 3.176.0: 系列の色（色の組・自分の色・データ元の色を頭にした既定）・枠の決まり（frame が無ければ emph で目立たせる）・テーマを当てると色の組・スタイル・枠を一度に替え自分の色を消す・自分の色を選ぶとデータ元の色から 6 色・10 色まで足す・中身の大きさの差（色の帯・上の線）",
+   "mutation": "版 3.176.0 に流した: frame が空のとき emph を見ない → colors_frames_and_themes が FAILED"
+  },
+  "desktop/ui/src/model/look.rs#design_tab": {
+   "why": "版 3.176.0: デザインのタブに出す物（グラフの形でなければテーマ・スタイル・色の組を出さず枠だけ・数字は形の札と目標の有無・選ばれたテーマ・自分の色の札はカラフルの組の終わり・スタイルの見本の色）",
+   "mutation": "版 3.176.0 に流した: テーマをいつも出す（chartish を見ない）→ design_tab が FAILED"
+  },
+  "desktop/ui/src/model/panel.rs#kpi_target_bar_row_and_gauge": {
+   "why": "版 3.176.0: 数字の形が棒・メーターで目標があるとき（今の画面の kpiTarget）の見せる値（中身が 90px 未満の棒は 1 行・達成率の字と塗り・届いたか・数の字の大きさ）と、進みの数は明細を開けない（今の画面の数は data-dr を持たない。gpui-vm-check で見つけた）。メーターは数（と 11px 以上の単位）を弧の内に収める大きさに縮め、16px で入らないときは 1 行の形（今の画面は絵がはみ出すか数が弧に重なって読めない。作った後の見直しと採点で見つけた）。数の形や目標 0 は目標の形にしない",
+   "mutation": "版 3.176.0 に流した: dr を目標の有無で替えない → kpi_target_bar_row_and_gauge が FAILED。メーターの数の下限 GAUGE_NUM_MIN 16 を 0 にする（数が読めない大きさでも弧を描く）→ kpi_target_bar_row_and_gauge が FAILED"
+  },
+  "desktop/ui/src/view/look.rs#ink_of_frames": {
+   "why": "版 3.176.0: 夜の枠だけが暗い地に明るい字・軸・値の札・線の濃さ .45・見出しの小さなボタンの色（.db-p.is-frame-night）。ほかの 8 枠はいつもの色",
+   "mutation": "版 3.176.0 に流した: 夜の線の濃さ .45 を 1 にする → ink_of_frames が FAILED"
   }
  }
 }

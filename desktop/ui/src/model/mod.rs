@@ -13,6 +13,7 @@ pub mod drill;
 pub mod edit;
 pub mod fmt;
 pub mod grid;
+pub mod look;
 pub mod menu;
 pub mod panel;
 pub mod pcalc;

@@ -319,6 +319,11 @@ impl Compose {
         OPS_KINDS.contains(&self.visual())
     }
 
+    /// グラフのスタイルと色の組を選べる形か（数字・表・合わせた表・稼働の形は、枠だけ。Web の chartish）
+    pub fn chartish(&self) -> bool {
+        !self.is_ops() && !self.is_board() && !matches!(self.visual(), "kpi" | "none")
+    }
+
     /// この段で組める形か（合わせた表・別のデータと合わせる・稼働の形・長期推移は後の段 G2c-4）。
     pub fn plain(&self) -> bool {
         !self.is_board() && !self.is_link() && !self.is_ops() && !matches!(self.visual(), "longterm" | "capacity")
@@ -1404,6 +1409,8 @@ pub struct Vm {
     pub per_pop: Option<super::pcalc::PopVm>,
     /// ③ 形（いまの形・向く形・すべての形。合わせた表・別のデータと合わせる組みは無い）
     pub vis: Option<super::visual::Vis>,
+    /// デザインのタブ（テーマ・見せ方・数字の形・スタイル・色の組。開いているときだけ）
+    pub design: Option<super::look::Design>,
 }
 
 fn field_sub(f: &Value) -> String {
@@ -1619,6 +1626,7 @@ impl Compose {
             "長期推移・実力の形の組み方は、後の段（G2c-4）で移します".into()
         };
         let src = s(&self.p, "source").to_string();
+        let design = (pane == "design").then(|| super::look::design(&self.p, self.chartish()));
         Vm {
             w,
             fw,
@@ -1660,6 +1668,7 @@ impl Compose {
             band: None,
             per_pop: None,
             vis: self.vis_vm(),
+            design,
         }
     }
 }

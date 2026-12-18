@@ -201,6 +201,8 @@ pub struct Panel {
     pub sub: String,
     pub warn: Option<dash::Warn>,
     pub emph: bool,
+    /// 見せ方（枠・系列の色の頭・スタイル）
+    pub look: super::look::Look,
     /// 中身の大きさ（W・H）
     pub body_w: f32,
     pub body_h: f32,
@@ -644,7 +646,11 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
         (_, n) => n.to_string(),
     };
     let sub = if matches!(visual, "kpi" | "board") { String::new() } else { meta.clone() };
+    // 枠（見せ方）が変える余白（色の帯・上の線）の分だけ中身を広げる／縮める
+    let look = super::look::look(p);
+    let (dw, dh) = super::look::body_delta(&look.frame, cx.edit.is_some());
     let (body_w, body_h) = grid::body(&rect, !sub.is_empty());
+    let (body_w, body_h) = (body_w + dw, body_h + dh);
     // 確定後の中身が縮めた中身より高い分（縮めていなければ 0）
     let grow = (grid::body(&laid, !sub.is_empty()).1 - body_h).max(0.);
     let quick_h = quick_rows_h(&quick, body_w, measure);
@@ -696,7 +702,7 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
     // 下の知らせの段（.db-pf）の分だけ中身が低くなる: 今の画面と同じく、新しい高さ（clientHeight。整数）でもう一度描く。
     // 描き直した知らせが空なら、前の知らせのまま（今の画面の dashboard.js の again）
     if !foot.is_empty() && ans.is_some_and(|a| a.is_ok()) {
-        let (_, raw_h) = grid::body_raw(&rect, !sub.is_empty());
+        let raw_h = grid::body_raw(&rect, !sub.is_empty()).1 + dh;
         let (b2, f2) = draw((raw_h - quick_h - grid::FOOT_H).max(0.).round());
         body = b2;
         if !f2.is_empty() {
@@ -739,6 +745,7 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
         sub,
         warn,
         emph: dash::is_emph(p),
+        look,
         body_w,
         body_h,
         body,

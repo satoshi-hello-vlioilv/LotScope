@@ -1345,7 +1345,7 @@
       const frame = p.frame || (p.emph ? "emph" : "card"), fm = p.fmt || {};
       const frames = `<span class="de-frames" role="radiogroup" aria-label="パネルの見せ方">${FRAMES.map(([k, n, tip]) => `<label class="de-frame${frame === k ? " on" : ""}" title="${esc(tip)}"><input type="radio" name="de-frame" value="${k}" data-de-frame${frame === k ? " checked" : ""}><i class="fr-${k}" aria-hidden="true"></i>${n}</label>`).join("")}</span>`;
       const kpi = p.visual === "kpi" ? `<div class="de-row"><span class="de-l">数字</span>${segs("kpilook", KPI_LOOKS, fm.kpi || "num", "数字の形")}`
-        + (fm.kpi === "bar" || fm.kpi === "gauge" ? `<label class="pv-ck">目標<input type="number" step="any" data-de-target value="${fm.target ?? ""}" class="de-n2" aria-label="目標の値" placeholder="例 30"></label>${fm.target ? "" : '<small class="de-hint is-warn">目標を入れると出ます</small>'}` : "") + "</div>" : "";
+        + (fm.kpi === "bar" || fm.kpi === "gauge" ? `<label class="pv-ck">目標<input type="number" step="any" data-de-target value="${fm.target ?? ""}" class="de-n2" aria-label="目標の値" placeholder="例 30"></label><small class="de-hint is-warn" data-de-tghint${fm.target ? " hidden" : ""}>目標を入れると出ます</small>` : "") + "</div>" : "";
       return `<div class="de-sec"><h4>見せ方<small>パネルの枠と地</small></h4>${frames}</div>${kpi}`;
     }
     const g = p.groups[gi], base = P.colorOf(g.source), hasCols = (g.cols || []).length > 0;
@@ -2226,7 +2226,10 @@
       setFmt("lt", Object.keys(o).length ? o : "");
     }],
     [D.is("[data-de-kpilook]"), (x) => setFmt("kpi", x.value === "num" ? "" : x.value)],
-    [D.is("[data-de-target]"), (x) => setFmt("target", x.value === "" ? "" : +x.value)],
+    [D.is("[data-de-target]"), (x) => { // 目標の知らせは欄と一緒に出し入れ（パネルの描き直しでは見せ方の段を作り直さない）
+      setFmt("target", x.value === "" ? "" : +x.value);
+      const h = document.querySelector("#deLook [data-de-tghint]"); if (h) h.hidden = x.value !== "";
+    }],
     [D.is("[data-ck-deq-all]"), () => setEquips([])],
     [D.has("ckDeq"), (x) => {
       const set = new Set(eqHost().equips || []); if (x.checked) set.add(x.dataset.ckDeq); else set.delete(x.dataset.ckDeq);

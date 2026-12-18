@@ -10,6 +10,7 @@ use super::{dfilter as vdf, panel, pop as vpop};
 
 mod compose;
 mod de_size;
+mod design;
 mod dnd;
 mod drill;
 mod edit;
@@ -127,6 +128,8 @@ pub struct Fields {
     pub fq: Entity<InputState>,
     /// 組む所: 題・カラムの検索・期間の数・上位・日付で決めるのから／まで
     pub de: compose::DeFields,
+    /// 自分の色を選ぶ面（デザインのタブの色の組。10 色まで: model::look::CUSTOM_MAX）
+    pub own: Vec<Entity<gpui_component::color_picker::ColorPickerState>>,
     /// いま入っている欄（描く前に dash の render が決める。欄の印〈widgets::focus_ring〉に使う）
     pub focused: Option<gpui::EntityId>,
     _subs: Vec<Subscription>,
@@ -314,6 +317,10 @@ impl Dashboard {
                 Field::De(37) => {
                     InputState::new(window, cx).placeholder("例: [稼働直]÷[1日の直数]").validate(|t, _| t.chars().count() <= 60)
                 }
+                // 数字の目標（今の画面の type=number・placeholder「例 30」）
+                Field::De(compose::DE_TARGET) => InputState::new(window, cx)
+                    .placeholder("例 30")
+                    .validate(|t, _| t.len() <= 24 && t.chars().all(|c| c.is_ascii_digit() || ".-+eE".contains(c))),
                 Field::De(_) => InputState::new(window, cx).placeholder("例: 日・%").validate(|t, _| t.chars().count() <= 6),
             });
             subs.push(cx.subscribe_in(&st, window, move |me, _, ev: &InputEvent, window, cx| match ev {
@@ -339,7 +346,21 @@ impl Dashboard {
         let pn = make(Field::Pn, window, cx);
         let fq = make(Field::Fq, window, cx);
         let de = compose::DeFields::from_vec((0..compose::DE_N).map(|i| make(Field::De(i), window, cx)).collect());
-        Fields { from, to, name, search, cv, pn, fq, de, focused: None, _subs: subs }
+        // 自分の色を選ぶ面: 選んで決めた色を、その番号の色に当てる（今の画面の input type=color の change）
+        let own = (0..crate::model::look::CUSTOM_MAX)
+            .map(|i| {
+                let st = cx.new(|cx| gpui_component::color_picker::ColorPickerState::new(window, cx));
+                subs.push(cx.subscribe_in(&st, window, move |me, _, ev: &gpui_component::color_picker::ColorPickerEvent, window, cx| {
+                    if let gpui_component::color_picker::ColorPickerEvent::Change(Some(c)) = ev {
+                        let r = c.to_rgb();
+                        let v = [r.r, r.g, r.b].iter().fold(0u32, |a, x| a << 8 | (x * 255.).round().clamp(0., 255.) as u32);
+                        me.de_act(compose::DeAct::PalC(i, v), window, cx);
+                    }
+                }));
+                st
+            })
+            .collect();
+        Fields { from, to, name, search, cv, pn, fq, de, own, focused: None, _subs: subs }
     }
 
     /// 打つ欄が変わった（enter は Enter を押した）。暦は 2026-10-01 か 2026/10/01 の形で、打っている間は月と日が 2 桁そろった時に、
@@ -348,7 +369,7 @@ impl Dashboard {
         match f {
             Field::Search | Field::Cv(_) | Field::Pn => self.df_field(f, window, cx),
             Field::Fq => self.dd_fq(cx),
-            Field::De(i) if i >= compose::DE_EXPR => self.pc_field(i, enter, window, cx),
+            Field::De(i) if i >= compose::DE_EXPR && i != compose::DE_TARGET => self.pc_field(i, enter, window, cx),
             Field::De(i) => self.de_field(i, cx),
             Field::Name => {
                 self.input.save.name = self.fields.name.read(cx).value().to_string();
