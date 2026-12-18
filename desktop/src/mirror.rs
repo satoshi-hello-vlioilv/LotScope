@@ -274,17 +274,36 @@ impl DbMirror {
         self.mirror_path().filter(|p| p.exists()).map(|p| rule.read_in(&p)).unwrap_or_default()
     }
 
-    /// 前の写しの表のうち、列の名前の並びが Parquet（raw）と同じ表が 1 つだけならその名（SQLite に表が 2 つ以上あり、既定でない表を
-    /// 見ていた人が、その表だけを Parquet に書き出した形。版 3.173.0 の採点の指摘 ⑧）
-    fn same_columns_table(&self, raw: &Path) -> Option<String> {
-        let cols = crate::parquet_src::info(raw).ok()?.2;
-        let c = Connection::open_with_flags(self.mirror_path()?, OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
-        let hits: Vec<String> = crate::lotlist::tables(&c)
-            .ok()?
-            .into_iter()
-            .filter(|t| crate::lotlist::raw_columns(&c, t).is_ok_and(|have| have == cols))
+    /// 前の写しの表の名と、列の名前の並びが Parquet（raw）と同じ表が 1 つだけならその名（SQLite に表が 2 つ以上あり、既定でない表を
+    /// 見ていた人が、その表だけを Parquet に書き出した形。版 3.173.0 の採点の指摘 ⑧）。前の写しが無ければ None
+    fn old_tables(&self, raw: &Path) -> Option<(Vec<String>, Option<String>)> {
+        let c = Connection::open_with_flags(self.mirror_path().filter(|p| p.exists())?, OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
+        let names = crate::lotlist::tables(&c).ok()?;
+        let cols = crate::parquet_src::info(raw).ok().map(|i| i.2);
+        let hits: Vec<&String> = names
+            .iter()
+            .filter(|t| cols.as_ref().is_some_and(|cols| crate::lotlist::raw_columns(&c, t).is_ok_and(|have| have == *cols)))
             .collect();
-        (hits.len() == 1).then(|| hits[0].clone())
+        let same = (hits.len() == 1).then(|| hits[0].clone());
+        Some((names, same))
+    }
+
+    fn same_columns_table(&self, raw: &Path) -> Option<String> {
+        self.old_tables(raw)?.1
+    }
+
+    /// 元を new（場所の字）へ替えて保存するとき、登録の表に置く名（版 3.173.0。採点の指摘 ⑤・作った後の採点の割れ 1）: この PC の前の写しで
+    /// 読んでいた表が、新しい元でも同じ表だと言えるときだけ。Parquet は、前の写しで列の並びが同じ表が 1 つ（その名）か、前の写しの表が
+    /// 1 つだけ（その名）。どれでもなければ None（置かない。既定でない表を見ていた人の名を既定の名で上書きしない）。SQLite は None
+    /// （表の名はファイルの中にあり、どの PC も同じ決まりで選ぶ。前の写しの台帳の表〈既定で選んだ名〉を置くと、後で Parquet に替えたとき
+    /// 列の並びが同じ前の表より先に当たり、既定でない表を見ていた人の名を上書きする。作った後の試験 ⑬ で見つけた）
+    pub fn table_for(&self, new: &str) -> Option<String> {
+        let path = PathBuf::from(crate::lists::unquote_path(new));
+        if !crate::parquet_src::is_parquet(&path) {
+            return None;
+        }
+        let (names, same) = self.old_tables(&path)?;
+        same.or_else(|| (names.len() == 1).then(|| names[0].clone()))
     }
 
     /// Parquet の元の写しの表の名前（登録の表 → 前の写しで列の並びが同じ表 → この PC の前の写しで読んでいた表 → 既定 → ファイル名の幹）

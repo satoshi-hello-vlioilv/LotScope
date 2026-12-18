@@ -141,9 +141,10 @@ fn keep_apart(m: &mut Matched, held: &[String], found: &[Found]) -> Vec<String> 
 /// 名前と形式を一緒に替えたファイル（版 3.173.0。lists::respell_pairs）を、列の並びがこの PC の写しと同じときだけ形式を替えた組へ移す
 /// （キー・設備名・表・備考はそのまま＝キーで覚えた書式・ダッシュボードのパネルの設備が外れない）
 fn respell(m: &mut Matched, have: &[Value], found: &[Found], same_columns: &dyn Fn(&str, &str) -> bool) {
-    let files: Vec<(String, String)> =
-        have.iter().map(|r| (r.get("ファイル名").filter(|v| truthy(v)).map(py_str).unwrap_or_default(), String::new())).collect();
-    let pairs = crate::lists::respell_pairs(&files, &m.missing, &m.new, found);
+    let col = |r: &Value, k: &str| r.get(k).filter(|v| truthy(v)).map(py_str).unwrap_or_default();
+    let files: Vec<(String, String)> = have.iter().map(|r| (col(r, "ファイル名"), String::new())).collect();
+    let names: Vec<String> = have.iter().map(|r| col(r, "設備名")).collect();
+    let pairs = crate::lists::respell_pairs(&files, &names, &m.missing, &m.new, found);
     for (i, fi) in pairs {
         let key = have[i].get("キー").filter(|v| truthy(v)).map(py_str).unwrap_or_default();
         if !key.is_empty() && same_columns(&key, &found[fi].file) {
@@ -223,6 +224,20 @@ pub struct Ctx<'a> {
     /// キーの設備のこの PC の写しと、フォルダのファイル（名前）の列の並びが同じか（版 3.173.0。名前と形式を一緒に替えたファイルを
     /// 同じ設備に結ぶ確かめ〈lists::respell_pairs〉。写しが無い・読めないなら false＝結ばない）
     pub same_columns: &'a dyn Fn(&str, &str) -> bool,
+    /// キーの設備のファイルを新しいファイル（名前）へ替えるとき、表が空なら置く表の名（版 3.173.0。この PC の写しの DbMirror::table_for。
+    /// 同じ書き込みで置く: 別に書くと版が 2 つ上がり、答えの行が古くなる〈作った後の採点の割れ 4〉）
+    pub keep_table: &'a dyn Fn(&str, &str) -> Option<String>,
+}
+
+/// 行（r）のファイルを file へ替えるとき、表が空なら、この PC が前のファイルで読んでいた表の名（Ctx::keep_table）を入れる
+fn keep_table_in(r: &mut Map<String, Value>, file: &str, cx: &Ctx) {
+    let key = r.get("キー").filter(|v| truthy(v)).map(py_str).unwrap_or_default();
+    if key.is_empty() || r.get("表").is_some_and(truthy) {
+        return;
+    }
+    if let Some(t) = (cx.keep_table)(&key, file) {
+        r.insert("表".into(), json!(t));
+    }
 }
 
 fn of_master(e: MasterError) -> Answer {
@@ -364,6 +379,7 @@ pub fn handle(store: &Store, route: Route, query: &str, body: &[u8], cx: &Ctx) -
                         let to = if m.reformed.contains(&(i, fi)) { &mut reformed } else { &mut renamed };
                         to.push(json!({"id": r.get("id").cloned().unwrap_or(Value::Null), "name": r.get("設備名").cloned().unwrap_or(Value::Null),
                                        "from": r.get("ファイル名").cloned().unwrap_or(Value::Null), "to": f.file}));
+                        keep_table_in(r, &f.file, cx);
                         r.insert("ファイル名".into(), json!(f.file));
                         changed = true;
                     }
@@ -500,6 +516,20 @@ pub fn handle(store: &Store, route: Route, query: &str, body: &[u8], cx: &Ctx) -
             if d.contains_key("設備名") && crate::master_rows::clean(d.get("設備名")).is_empty() {
                 return Some(of_master(MasterError::Invalid("設備名を入れてください。".into())));
             }
+            // 結ぶファイルを替えた（「結ぶファイル」で選び直した）: 表が空なら前のファイルで読んでいた表の名を同じ書き込みで置く（版 3.173.0）
+            let want_id = py_str(&crate::held::int_value(&id));
+            let cur = cx.rows.iter().find(|r| r.get("id").is_some_and(|x| py_str(x) == want_id)).and_then(Value::as_object);
+            if let (Some(file), Some(cur)) = (d.get("ファイル名").map(py_str), cur) {
+                let mut r = cur.clone();
+                let same = r.get("ファイル名").is_some_and(|x| py_str(x).to_lowercase() == file.to_lowercase());
+                if !same && !d.get("表").or(r.get("表")).is_some_and(truthy) {
+                    r.insert("表".into(), json!(""));
+                    keep_table_in(&mut r, &file, cx);
+                    if let Some(t) = r.get("表").filter(|t| truthy(t)) {
+                        d.insert("表".into(), t.clone());
+                    }
+                }
+            }
             match crate::master_rows::update(store, &SPEC, &id, &d, base, &crate::master_rows::no_check) {
                 Ok(row) => Some((200, row)),
                 Err(e) => Some(of_master(e)),
@@ -521,11 +551,6 @@ pub fn new_key() -> Option<String> {
     let mut b = [0u8; 6];
     getrandom::fill(&mut b).ok()?;
     Some(b.iter().map(|x| format!("{x:02x}")).collect())
-}
-
-/// 作業実績の設備（キー）の表が空なら、前の場所で読んでいた表の名を置く（版 3.173.0。lot.rs の keep_tables。master_rows::fill_if_empty）
-pub fn keep_table(store: &Store, key: &str, table: &str) -> bool {
-    !table.is_empty() && crate::master_rows::fill_if_empty(store, &SPEC, "キー", key, "表", table)
 }
 
 #[cfg(test)]
@@ -597,10 +622,19 @@ mod tests {
         let v: Value = serde_json::from_slice(&std::fs::read(p).unwrap()).unwrap();
         let strs = |x: &Value| -> Vec<String> { x.as_array().unwrap().iter().map(|s| s.as_str().unwrap().to_string()).collect() };
         for c in v["respell"].as_array().unwrap() {
-            let rows: Vec<Value> = strs(&c["rows"])
+            // 行はファイル名か [ファイル名, 設備名]
+            let rows: Vec<Value> = c["rows"]
+                .as_array()
+                .unwrap()
                 .iter()
                 .enumerate()
-                .map(|(i, f)| json!({"ファイル名": f, "ファイルID": "", "キー": format!("k{i}")}))
+                .map(|(i, r)| {
+                    let (f, n) = match r {
+                        Value::Array(a) => (a[0].clone(), a[1].clone()),
+                        f => (f.clone(), json!("")),
+                    };
+                    json!({"ファイル名": f, "設備名": n, "ファイルID": "", "キー": format!("k{i}")})
+                })
                 .collect();
             let found: Vec<Found> = strs(&c["found"])
                 .into_iter()

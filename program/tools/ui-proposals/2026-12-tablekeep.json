@@ -200,5 +200,63 @@
     }
    }
   }
- ]
+ ],
+ "built": {
+  "name": "作った後（版 3.173.0）: 案 A＋採点の指摘 ①〜⑧（台帳の表・登録の表・列の並びが同じ表・写し直し・作業実績の結び直し・keep_tables）",
+  "images": "（画面に出ない改良: 採点役の一時の確かめの本 /tmp/claude-0/s/301149500491/scratchpad/probe/zz_tk_probe.rs を desktop/tests に一時に置いて流し、流した後に消した〈作業木は元のまま〉。全部の本の記録は /tmp/claude-0/s/301149500491/scratchpad/par.log。消える置き場なので、数と答えは seen に書き写してある）",
+  "evaluator": "作っていない別のエージェント（Opus 5.5）が、git diff origin/main を読み、指定の本（table_keep 5・parquet_dash 1〈measure は ignore〉・mirror_parity・mirror_writer・parquet_cases 8・lib の worklog_write 4）と、program/tools/cargo-par.py で窓の試験の全部の本（81 本・焼いた本も）を流し、割れを探す一時の本（6 本）を書いて流した。物差しの読み替えは上の evaluator と同じ（わかりやすさ=筋の通りやすさ・使いやすさ=利用者の手を増やさずに覚えが残るか・統一感=既存の読む所と置き場との揃い・美しさ=変える量の小ささと長く保つやすさ。lost=覚えが外れる、overlap=取り違え・共有の行の競り合い、hidden_state=何が効いたか見えない）",
+  "result": {
+   "score": {
+    "order": 8,
+    "chunk": 7,
+    "hierarchy": 7,
+    "visual": 6,
+    "steps": 9,
+    "effortless": 8,
+    "intuitive": 7,
+    "form": 8,
+    "place": 7,
+    "layout": 6,
+    "tone": 7
+   },
+   "minus": [
+    {
+     "kind": "lost",
+     "where": "⑧ を画面の保存の道で替えた形（一時の本 probe_other_table_via_save）: SQLite（品質情報・控え）で table=控え を見ていた PC が、PUT /api/settings/lot_list.source で 控え だけの メモ.parquet に替えると、keep_tables が台帳の表（既定の「品質情報」。画面が table= で見ていた表は台帳に無い）を lot_list.table に置き、写しの表が登録の表「品質情報」になる（答えの表「品質情報」・1 行）。same_columns_table は登録の表より後なので効かない。table_keep ⑧ は ask の closure で元を替えるので keep_tables を通らず、この形を見ていない。しかも共有の登録に残るので全部の PC に効く"
+    },
+    {
+     "kind": "overlap",
+     "where": "品質の場所と表を 1 回の保存で直す形（一時の本 probe_conflict_place_then_table）: PUT lot_list.source（SQLite → Parquet）の後に、画面が開いたときの版で PUT lot_list.table {value:「新しい表」, base_rev:0} を送ると 409 conflict（「開いたあとに vm／root が変更しました」）。keep_tables が source の書き込みの直後に lot_list.table（版 1）を自分で置くため。データ元の画面の saveSource → saveConnSettings は接続の欄を並び順（lot_list.source → lot_list.table）に 1 つずつ PUT するので、利用者が場所と表を一緒に直すと、表が保存されず「ほかの PC がこの設定を変えました」と出る"
+    },
+    {
+     "kind": "overlap",
+     "where": "作業実績の respell（lists::respell_pairs。コードを読んで）: 幹の語の一方がもう一方に全部含まれれば結ぶので、見つからない行 実績_CR1.sqlite3 と、新しく現れた語の少ないファイル 実績.parquet（{実績} ⊂ {実績, cr1}）が 1 対 1 になり、列の並びが同じ（作業実績はどの設備も同じ列）なので work_same_columns も通って、別の中身（まとめのファイル）を CR1 のキーに結ぶ。列の並びの確かめは設備を見分けない"
+    },
+    {
+     "kind": "hidden_state",
+     "where": "書いた答えが古い（一時の本 probe_sources_rev_after_place・probe_worklog_rev_after_scan）: PUT /api/sources/<キー>（場所を Parquet に）の答えの行は rev 2・表 \"\" だが、keep_tables の後の本当の行は rev 3・表「受入記録」。POST /api/masters/worklog/scan の答えの行も rev 2・table \"\"（読み直すと rev 3・作業実績）。答えの版で続けて直すと 409。今の画面は保存・探すの後に読み直すので表には出にくいが、答えと保存した物が食い違い、置いた表が答えに見えない"
+    }
+   ],
+   "seen": "【通った物】指定の本はすべて通った（table_keep 5〈①〜⑫〉・parquet_dash 1・mirror_parity 1・mirror_writer 2・parquet_cases 8・lib worklog_write 4。終了コード 0）。cargo-par.py で窓の試験の全部の本 81 本（焼いた本を含む）が通り（終了コード 0・流す 114 秒）、desktop/tests/baked に差分は無い＝焼いた答えは変えていない。【確かめて良かった所】一時の本 probe_rename_loop: 覚えの無い PC で Parquet を読むと幹「品質データ」、登録の表を「品質情報」にすると 1 回だけ写し直して「品質情報」になり、置き場は lot_list.g2.sqlite3 の 1 つ・台帳の entry に table「品質情報」が残る（renames は read_in〈pick_table〉と同じ名で台帳を書くので、次の周回は skipped に戻る＝止まらない写し直しは無い）。probe_sources_conn_place: データ元の画面の道（PUT /api/sources/lot/conn field=place）で品質の場所を替えても keep_tables が lot_list.table に「品質情報」を置き、前の元を読んだことの無い PC も「品質情報」で読む（sources の道も効く）。場所を替えない保存し直し・表を決めた行・ほかの PC が先に置いた表（fill_if_empty・Rev 0）では書かない（table_keep ⑩⑪ とコード）。Parquet → SQLite の戻しは SQLite の中の名なので当たる（⑥）。Mirrors::get の分け合いは持ち主の表だけを替え、分け合う側の None／Some は持ち主の決まりを揺らさない（行き来の繰り返しは無い）。respell の CR1／CR10 は語の一致で見分ける（relink_cases の respell 8 事例）。【割れ】minus の 4 つ。ほかに減点しない注意: (a) 版 3.168〜3.172 で作業実績を Parquet にし、設備の行の表（TLV の「別表」など）を選んでいた設備は、上げたとたん renames で写しの表が「実績」から「別表」に替わる（その間に「実績」で作り直した書式は外れ、前の SQLite の頃の書式が戻る）。品質で lot_list.table を登録済み・Parquet の幹で作り直した人も同じ。更新の知らせに書くとよい。(b) 同じ Parquet を違う表で読む 2 つのデータ元は、先に問い合わせたキーが持ち主になり、表の名が起動ごと・PC ごとの問い合わせの順で替わりうる。(c) keep_tables は場所の字を生のまま比べるので、同じファイルの書き方違い（引用符・./）の保存でも表を置く（読む名は同じなので害は小さい）。(d) 前の元を読んだことの無い PC で場所を替えると何も置かない（その PC の台帳が無い）。"
+  }
+ },
+ "built_fixed": {
+  "rule": "2026-11-06（作った後の採点は 1 回だけ。見つかった割れはすべて直し、変異つきの試験に足して終わる。採点し直さない）",
+  "fixes": [
+   "割れ 1（⑧ を保存の道で替えると既定の表を登録に置く）: 台帳の表を登録に置く keep_tables をやめ、mirror.rs DbMirror::table_for(新しい場所) が置く名を決める。新しい元が Parquet のときだけ、この PC の前の写しで列の並びが同じ表が 1 つならその名、前の写しの表が 1 つだけならその名。どれでもなければ置かない（既定でない表を見ていた人の名を既定の名で上書きしない）。新しい元が SQLite のときは置かない（表の名はファイルの中にあり、どの PC も同じ決まりで選ぶ。前の写しの台帳の表〈既定で選んだ名〉を置くと、後で Parquet に替えたとき列の並びが同じ前の表より先に当たる。作った後の試験 ⑬ を書いて見つけた）。試験 table_keep ⑬ other_table_survives_the_save_path（PUT lot_list.source で 控え だけの Parquet に替える → 登録は「控え」・答えは控え 1 行。列の並びが前のどの表とも違い前の表が 2 つ → 置かない）。変異: table_for を台帳の表にする → 落ちる",
+   "割れ 2（場所の後に表を版 0 で保存すると 409）: 品質の表の行は master_rows::add_if_absent で、行が無いときだけ版 0 で足す（画面の saveConnSettings が開いたときの版 0 で続けて表を PUT しても食い違わない。ほかの PC が先に置いた行は替えない）。試験 table_keep ⑮（PUT lot_list.source の後に PUT lot_list.table {base_rev: 0} → 200）。変異: 足す行の版を 1 → 落ちる",
+   "割れ 3（まとめのファイル 実績.parquet を設備に結ぶ）: lists::respell_pairs に、設備を見分ける語（行の設備名の語。無ければ幹の語。どちらも 2 つ以上の行の幹にある語〈実績 など〉は除く）がファイルの幹にあることを足した（実績_CR1〈設備名 CR1〉→ 実績.parquet は結ばない・CR1.parquet は結ぶ）。worklog_write の respell が設備名を渡す。事例の表 relink_cases.json の respell に 3 事例（まとめのファイル・設備名の語・2 つ以上の行の幹にある語）。変異: 見分ける語の条件を外す → 落ちる・2 つ以上の行の語を除かない → 落ちる",
+   "割れ 4（答えの行が古い・版が 2 つ上がる）: 表を場所・ファイルと同じ書き込みで置く。データ元は sources_write の Ctx.keep_table と keep_table_in（PUT・Quick・接続の欄の場所。場所は lists::same_place で比べる＝注意 (c) も直った）、作業実績は worklog_write の Ctx.keep_table と keep_table_in（「探す」の結び直しと、「結ぶファイル」で選び直す PUT）。lot.rs の別に書く keep_tables をやめ、品質だけ設定の行（別の表）に add_if_absent で書く。試験 table_keep ⑭（データ元の PUT の答えの行に表「受入記録」・版が共有の行と同じ／「探す」の答えの行に表「作業実績」）・⑯（結ぶファイルを選び直す PUT の答えに表「作業実績」）。変異: データ元の PUT・探す・結ぶファイルの keep_table_in をそれぞれ外す → どれも落ちる"
+  ],
+  "not_fixed": [
+   "(a) 版 3.168〜3.172 で作業実績を Parquet にし設備の行の表を選んでいた設備・品質で lot_list.table を登録済みで Parquet の幹の名で書式を作り直した人は、上げると登録の表の名に戻り、その間に作った書式は外れる（前の SQLite の頃の書式が戻る）。更新履歴に書いた",
+   "(b) 同じ Parquet を違う表で読む 2 つのデータ元は、写しを持つキー（先に問い合わせた方）の表の名になる（写しを分け合う作りのまま）",
+   "(d) 前の元を読んだことの無い PC で場所を替えると、その PC に前の写しが無いので何も置かない（読む PC で前の名を決める手掛かりが無い）。救い方は更新履歴の「データ元」の「表」に前の名を入れて保存"
+  ],
+  "tests": [
+   "desktop/tests/table_keep.rs ⑬ other_table_survives_the_save_path（新しい本）・⑭（quality_source_change_records_the_table_for_other_pcs と work_file_renamed_and_reformed_keeps_the_key の答えの行）・⑮（同じ本の版 0 の表の保存）・⑯（work_file_renamed_and_reformed_keeps_the_key の結ぶファイル）",
+   "program/tests/fixtures/relink_cases.json の respell に 3 事例（lib の worklog_write::tests::respell_cases_match_the_table が読む）",
+   "採点役の一時の本 6 本（probe_conflict_place_then_table・probe_other_table_via_save・probe_sources_conn_place・probe_rename_loop・probe_sources_rev_after_place・probe_worklog_rev_after_scan）を直した後の作りで流してすべて通った（終了コード 0）"
+  ]
+ }
 }

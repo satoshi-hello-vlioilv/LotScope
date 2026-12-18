@@ -14,7 +14,7 @@
   {"name": "隔てた行と同じ幹のふつうの行は、形式を替えたと結ばない（読みは全部の行で幹が 1 つに決まらないので結ばない。探すも同じに）", "rows": ["実績_CR1.sqlite3", "実績_CR1.db", "実績_CR2.sqlite3"], "held": [1], "found": ["実績_CR1.parquet", "実績_CR2.parquet"], "want": {"linked": [], "renamed": [], "reformed": [["実績_CR2.sqlite3", "実績_CR2.parquet"]], "missing": ["実績_CR1.sqlite3"], "new": []}},
   {"name": "隔てた行だけの幹のファイルは、ほかの行に結ばない（ふつうの行は別の幹）（new は結ぶ段の答え。「探す」は隔てた行の幹のファイルを足さない）", "rows": ["実績_CR1.sqlite3", "実績_HOT.sqlite3"], "held": [1], "found": ["実績_CR1.parquet", "実績_HOT.parquet"], "want": {"linked": [], "renamed": [], "reformed": [["実績_CR1.sqlite3", "実績_CR1.parquet"]], "missing": [], "new": ["実績_HOT.parquet"]}}
  ],
- "respell//": "版 3.173.0: 名前と形式を一緒に替えたファイル（実績_CR1.sqlite3 → CR1.parquet）を「探す」が同じ設備に結ぶ事例（lists::respell_pairs と worklog_write の respell。窓の lib の試験 worklog_write::tests::respell_cases_match_the_table が読む）。幹を区切り（_ - . 空白）で分けた語の一方がもう一方に全部含まれ、拡張子が違い、行から見てもファイルから見ても当たりが 1 つで、この PC の写しと列の並びが同じ（same に名のあるファイル）ときだけ結ぶ。want は名前・ファイルID・拡張子だけ違うの段の後に足した結び（reformed）と残り。読み（resolve）は使わない（列を確かめないため。「探す」で登録のファイル名を書き直した後は名前で当たる）",
+ "respell//": "版 3.173.0: 名前と形式を一緒に替えたファイル（実績_CR1.sqlite3 → CR1.parquet）を「探す」が同じ設備に結ぶ事例（lists::respell_pairs と worklog_write の respell。窓の lib の試験 worklog_write::tests::respell_cases_match_the_table が読む）。幹を区切り（_ - . 空白）で分けた語の一方がもう一方に全部含まれ、拡張子が違い、設備を見分ける語（行の設備名の語。無ければ幹の語。どちらも 2 つ以上の行の幹にある語は除く）がファイルの幹にあり、行から見てもファイルから見ても当たりが 1 つで、この PC の写しと列の並びが同じ（same に名のあるファイル）ときだけ結ぶ。rows はファイル名か [ファイル名, 設備名]。want は名前・ファイルID・拡張子だけ違うの段の後に足した結び（reformed）と残り。読み（resolve）は使わない（列を確かめないため。「探す」で登録のファイル名を書き直した後は名前で当たる）",
  "respell": [
   {"name": "名前と形式を一緒に替えた（幹の語が包む）", "rows": ["実績_CR1.sqlite3", "実績_CR2.sqlite3"], "found": ["CR1.parquet", "CR2.parquet"], "same": ["CR1.parquet", "CR2.parquet"], "want": {"reformed": [["実績_CR1.sqlite3", "CR1.parquet"], ["実績_CR2.sqlite3", "CR2.parquet"]], "missing": [], "new": []}},
   {"name": "語を足した名前（CR1 → 実績_CR1_2026）", "rows": ["CR1.sqlite3"], "found": ["実績_CR1_2026.parquet"], "same": ["実績_CR1_2026.parquet"], "want": {"reformed": [["CR1.sqlite3", "実績_CR1_2026.parquet"]], "missing": [], "new": []}},
@@ -23,6 +23,9 @@
   {"name": "当たりが 2 つ（どれか分からない）は結ばない", "rows": ["実績_CR1.sqlite3"], "found": ["CR1.parquet", "実績_CR1_2026.parquet"], "same": ["CR1.parquet", "実績_CR1_2026.parquet"], "want": {"reformed": [], "missing": ["実績_CR1.sqlite3"], "new": ["CR1.parquet", "実績_CR1_2026.parquet"]}},
   {"name": "1 つのファイルに 2 つの行が当たる（どの設備か分からない）は結ばない", "rows": ["実績_CR1.sqlite3", "CR1_予備.sqlite3"], "found": ["CR1.parquet"], "same": ["CR1.parquet"], "want": {"reformed": [], "missing": ["実績_CR1.sqlite3", "CR1_予備.sqlite3"], "new": ["CR1.parquet"]}},
   {"name": "拡張子が同じ（名前だけ替えた・ファイルID も無い）は形式を替えた組にしない", "rows": ["実績_CR1.sqlite3"], "found": ["CR1.sqlite3"], "same": ["CR1.sqlite3"], "want": {"reformed": [], "missing": ["実績_CR1.sqlite3"], "new": ["CR1.sqlite3"]}},
-  {"name": "語が包み合わない", "rows": ["実績_CR1.sqlite3"], "found": ["CR2.parquet"], "same": ["CR2.parquet"], "want": {"reformed": [], "missing": ["実績_CR1.sqlite3"], "new": ["CR2.parquet"]}}
+  {"name": "語が包み合わない", "rows": ["実績_CR1.sqlite3"], "found": ["CR2.parquet"], "same": ["CR2.parquet"], "want": {"reformed": [], "missing": ["実績_CR1.sqlite3"], "new": ["CR2.parquet"]}},
+  {"name": "まとめのファイル（実績.parquet）は設備名の語が無いので結ばない", "rows": [["実績_CR1.sqlite3", "CR1"]], "found": ["実績.parquet"], "same": ["実績.parquet"], "want": {"reformed": [], "missing": ["実績_CR1.sqlite3"], "new": ["実績.parquet"]}},
+  {"name": "設備名の語があれば結ぶ", "rows": [["実績_CR1.sqlite3", "CR1"]], "found": ["CR1.parquet"], "same": ["CR1.parquet"], "want": {"reformed": [["実績_CR1.sqlite3", "CR1.parquet"]], "missing": [], "new": []}},
+  {"name": "設備名が無ければ、2 つ以上の行の幹にある語（実績）は見分ける語にしない", "rows": ["実績_CR1.sqlite3", "実績_CR2.sqlite3"], "found": ["実績_CR2.sqlite3", "実績.parquet"], "same": ["実績.parquet"], "want": {"reformed": [], "missing": ["実績_CR1.sqlite3"], "new": ["実績.parquet"]}}
  ]
 }

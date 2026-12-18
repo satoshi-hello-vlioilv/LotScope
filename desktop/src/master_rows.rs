@@ -560,25 +560,22 @@ pub(crate) fn put_by_key(
     })
 }
 
-/// キー（key_col＝key）の行の col が空のときだけ value を置く（版 3.173.0。元の場所を替えたときに、前に読んでいた表の名を残す
-/// 〈lot.rs の keep_tables〉）。行が無い・隔てた行・もう値がある（その間にほかの PC が置いた）なら書かない。書いたら true
-pub(crate) fn fill_if_empty(store: &Store, spec: &Spec, key_col: &str, key: &str, col: &str, value: &str) -> bool {
+/// キー（key_col＝key）の行がまだ無いときだけ、版 0 の行（value_col＝value）を足す（版 3.173.0。品質データの元を替えたときに前に読んでいた
+/// 表の名を置く〈settings_write::keep_table〉。版 0 なので、行が無いときに開いた画面の保存〈版 0〉とぶつからない）。足したら true
+pub(crate) fn add_if_absent(store: &Store, spec: &Spec, key_col: &str, key: &str, value_col: &str, value: &str) -> bool {
     store
         .write_changed(spec.name, |rows, stamp| {
-            let iso = prepare(rows, spec)?;
-            let at = rows
-                .iter()
-                .enumerate()
-                .position(|(i, r)| !crate::row_check::is_isolated(&iso, i) && r.get(key_col).and_then(Value::as_str) == Some(key));
-            let Some(row) = at.and_then(|i| rows[i].as_object_mut()) else { return Ok((false, false)) };
-            if row.get(col).is_some_and(|v| v.as_str() != Some("") && !v.is_null()) {
+            prepare(rows, spec)?;
+            if rows.iter().any(|r| r.get(key_col).and_then(Value::as_str) == Some(key)) {
                 return Ok((false, false));
             }
-            let rev =
-                row.get("rev").map(|v| py_int(v).ok_or_else(|| MasterError::Error("版が読めません".into()))).transpose()?.unwrap_or(0);
-            row.insert(col.into(), json!(value));
-            row.insert("rev".into(), json!(rev + 1));
-            stamped(row, stamp);
+            let mut row = Map::new();
+            row.insert("id".into(), json!(next_id(rows)));
+            row.insert(key_col.into(), json!(key));
+            row.insert(value_col.into(), json!(value));
+            row.insert("rev".into(), json!(0));
+            stamped(&mut row, stamp);
+            rows.push(Value::Object(row));
             Ok((true, true))
         })
         .unwrap_or(false)

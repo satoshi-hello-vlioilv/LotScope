@@ -15,6 +15,10 @@
 //!   ⑨ 作業実績の設備のファイルを名前と形式を一緒に替えた（実績_CR1.sqlite3 → CR1.parquet）: 「探す」が列の並びを確かめて同じキーに結ぶ
 //!   ⑩⑪⑫ 品質・データ元・作業実績の元の場所を替えて保存すると、登録の表が空なら前に読んでいた表の名を置く（前の元を読んだことの無い PC も
 //!      同じ名で読む）。場所を替えない保存し直しでは置かない
+//!   ⑬ ⑧ を保存の道で: 置くのは列の並びが同じ前の表（既定の表を置かない）。どれか分からなければ置かない（作った後の採点の割れ 1）
+//!   ⑭ 表は場所・ファイルと同じ書き込みで置く（答えの行に表があり、版が共有の行と同じ。割れ 4）
+//!   ⑯ 作業実績の「結ぶファイル」で選び直したときも、表が空なら前に読んでいた表の名を同じ書き込みで置く
+//!   ⑮ 窓が置く品質の表の行は版 0（画面が続けて表を開いたときの版 0 で保存しても 409 にならない。割れ 2）
 mod common;
 #[path = "common/pq_write.rs"]
 mod pq_write;
@@ -37,15 +41,10 @@ fn quality_sqlite(dir: &Path) -> PathBuf {
     p
 }
 
-/// 品質の一覧を引く（q は問い合わせの字）→ 答え
-fn list(lot: &Lot, src: &RefCell<(String, String)>, q: &str) -> Value {
-    let ask = || {
-        let (s, t) = src.borrow().clone();
-        Ok(json!({"source": s, "refresh_seconds": 60, "stale_hours": 36, "table": t, "page_size": 500}))
-    };
-    // 元を替えた直後は写し終えるまで「写しています」（503 copying）。写し終えるまで待つ（30 秒まで）
+/// 写し終えるまで待つ（元を替えた直後は 503 copying）。30 秒まで
+fn wait(ask: impl Fn() -> (u16, Value)) -> Value {
     for _ in 0..300 {
-        let (st, v) = lot.handle_with("GET", "/api/lotlist", q, &ask).expect("窓が答える");
+        let (st, v) = ask();
         if st == 200 {
             return v;
         }
@@ -53,6 +52,15 @@ fn list(lot: &Lot, src: &RefCell<(String, String)>, q: &str) -> Value {
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
     panic!("30 秒待っても写し終えない");
+}
+
+/// 品質の一覧を引く（q は問い合わせの字）→ 答え
+fn list(lot: &Lot, src: &RefCell<(String, String)>, q: &str) -> Value {
+    let ask = || {
+        let (s, t) = src.borrow().clone();
+        Ok(json!({"source": s, "refresh_seconds": 60, "stale_hours": 36, "table": t, "page_size": 500}))
+    };
+    wait(|| lot.handle_with("GET", "/api/lotlist", q, &ask).expect("窓が答える"))
 }
 
 #[test]
@@ -98,15 +106,7 @@ fn quality_table_survives_file_change() {
 /// 窓に尋ねる（lists の形の設定）。写し終えるまで待つ
 fn ask_lists(lot: &Lot, path: &str, q: &str, lists: &RefCell<Value>) -> Value {
     let ask = || Ok(json!({"source": "", "lists": lists.borrow().clone()}));
-    for _ in 0..300 {
-        let (st, v) = lot.handle_with("GET", path, q, &ask).expect("窓が答える");
-        if st == 200 {
-            return v;
-        }
-        assert_eq!(v["kind"], "copying", "{path}: {v}");
-        std::thread::sleep(std::time::Duration::from_millis(100));
-    }
-    panic!("{path}: 30 秒待っても写し終えない");
+    wait(|| lot.handle_with("GET", path, q, &ask).expect("窓が答える"))
 }
 
 /// 表を 1 つ持つ SQLite（表の名 t。候補に当たらない名でもよい）
@@ -116,6 +116,61 @@ fn one_table(p: &Path, t: &str) {
         "CREATE TABLE [{t}] ([ロット番号] TEXT, [作業日] TEXT); INSERT INTO [{t}] VALUES ('L1', '2026-12-01'), ('L2', '2026-12-02');"
     ))
     .unwrap();
+}
+
+/// 共有の置き場（マスタは空・この人は開発者）と設定（cfg に共有の置き場を足す）を作る → 設定のファイル
+fn shared_setup(work: &Path, locals: &[&str], mut cfg: Value) -> PathBuf {
+    let share = work.join("share");
+    for d in [work.join("base"), share.clone()] {
+        std::fs::create_dir_all(d).unwrap();
+    }
+    for l in locals {
+        std::fs::create_dir_all(work.join(l)).unwrap();
+        std::fs::write(work.join(l).join("instance_id"), format!("inst-{l}")).unwrap();
+    }
+    cfg["master_share"] = json!({"dir": share});
+    let path = work.join("config.json");
+    std::fs::write(&path, cfg.to_string()).unwrap();
+    let id = lotscope_core::bundle::login_id();
+    let perm = json!({"schema": 1, "revision": 1, "rows": [{"id": 1, "ログインID": id, "PC名": "", "権限区分": "開発者", "マスタ編集": "編集可", "rev": 1}]});
+    std::fs::write(share.join("access_permissions.json"), perm.to_string()).unwrap();
+    let doc = json!({"schema": 1, "revision": 4, "rows": []}).to_string();
+    for n in ["path_settings", "data_sources", "work_log_files", "equipment_master", "equipment_groups", "shift_patterns", "conversions"] {
+        std::fs::write(share.join(format!("{n}.json")), &doc).unwrap();
+    }
+    path
+}
+
+/// PC（置き場 local・写しの置き場 cache）の窓
+fn pc(work: &Path, local: &str, cache: &str) -> Lot {
+    use lotscope_core::bundle::{Builder, Env};
+    let program = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("program");
+    let lot = Lot::new(work.join(local).join(cache));
+    let env = Env { base: work.join("base"), program, local: work.join(local), config: work.join("config.json"), now: None };
+    lot.set_bundle(Builder::new(env));
+    lot
+}
+
+fn down() -> Result<Value, String> {
+    Err("中身が答えません".into())
+}
+
+/// 窓に尋ねる（本文つき）
+fn call(lot: &Lot, m: &str, p: &str, q: &str, body: &[u8]) -> (u16, Value) {
+    lot.handle_body_with(m, p, q, body, &down).expect("窓が答える")
+}
+
+/// 登録の表（lot_list.table。無い・空は ""）
+fn registered(lot: &Lot) -> Value {
+    let (_, v) = call(lot, "GET", "/api/settings", "", b"");
+    let it = v["items"].as_array().unwrap().iter().find(|i| i["key"] == "lot_list.table").map(|i| i["value"].clone());
+    json!(it.and_then(|x| x.as_str().map(str::to_string)).unwrap_or_default())
+}
+
+/// 品質の元を p にして保存する
+fn put_source(lot: &Lot, p: &Path) {
+    let (st, v) = call(lot, "PUT", "/api/settings/lot_list.source", "", json!({"value": p.display().to_string()}).to_string().as_bytes());
+    assert_eq!(st, 200, "{v}");
 }
 
 #[test]
@@ -217,43 +272,20 @@ fn other_table_keeps_its_name() {
 fn work_file_renamed_and_reformed_keeps_the_key() {
     // ⑨ 作業実績の設備のファイルを、名前と形式を一緒に替えた（実績_CR1.sqlite3 → CR1.parquet）。「探す」がこの PC の写しと列の並びが
     //    同じことを確かめて同じ設備（同じキー）に結び直す → キーで覚えた書式（wl:<キー>:…）・ダッシュボードのパネルの設備が外れない。表の名も「作業実績」のまま
-    use lotscope_core::bundle::{login_id, Builder, Env};
     let work = common::work("tablekeep4");
-    let (share, folder) = (work.join("share"), work.join("実績"));
-    for d in [work.join("local"), work.join("base"), share.clone(), folder.clone()] {
-        std::fs::create_dir_all(d).unwrap();
-    }
-    std::fs::write(work.join("local").join("instance_id"), "inst-tk").unwrap();
+    let folder = work.join("実績");
+    std::fs::create_dir_all(&folder).unwrap();
     let sq = folder.join("実績_CR1.sqlite3");
     one_table(&sq, "作業実績");
-    let cfg = work.join("config.json");
-    std::fs::write(&cfg, json!({"master_share": {"dir": share}, "work_log": {"folder": folder, "pattern": "*"}}).to_string()).unwrap();
-    let perm = json!({"schema": 1, "revision": 1, "rows": [{"id": 1, "ログインID": login_id(), "PC名": "", "権限区分": "開発者", "マスタ編集": "編集可", "rev": 1}]});
-    std::fs::write(share.join("access_permissions.json"), perm.to_string()).unwrap();
-    let doc = json!({"schema": 1, "revision": 4, "rows": []}).to_string();
-    for n in ["path_settings", "data_sources", "work_log_files", "equipment_master", "equipment_groups", "shift_patterns", "conversions"] {
-        std::fs::write(share.join(format!("{n}.json")), &doc).unwrap();
-    }
-    let program = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("program");
-    let lot = Lot::new(work.join("local").join("db_cache"));
-    lot.set_bundle(Builder::new(Env { base: work.join("base"), program, local: work.join("local"), config: cfg, now: None }));
-    let down = || -> Result<Value, String> { Err("中身が答えません".into()) };
-    let ask = |m: &str, p: &str, q: &str| lot.handle_body_with(m, p, q, b"", &down).expect("窓が答える");
+    shared_setup(&work, &["local"], json!({"work_log": {"folder": folder, "pattern": "*"}}));
+    let lot = pc(&work, "local", "db_cache");
+    let ask = |m: &str, p: &str, q: &str| call(&lot, m, p, q, b"");
     let (st, v) = ask("POST", "/api/masters/worklog/scan", "");
     assert_eq!(st, 200, "{v}");
     let key = v["items"][0]["key"].as_str().unwrap().to_string();
-    let read = || {
-        for _ in 0..300 {
-            let (st, v) = ask("GET", "/api/worklog", &format!("equip={key}"));
-            if st == 200 {
-                return v;
-            }
-            assert_eq!(v["kind"], "copying", "{v}");
-            std::thread::sleep(std::time::Duration::from_millis(100));
-        }
-        panic!("写し終えない");
-    };
-    assert_eq!(read()["table"], "作業実績");
+    let q = format!("equip={key}");
+    let read = |lot: &Lot| wait(|| call(lot, "GET", "/api/worklog", &q, b""));
+    assert_eq!(read(&lot)["table"], "作業実績");
     pq_write::sqlite_to_parquet(&sq, "作業実績", &folder.join("CR1.parquet"), 1000).unwrap();
     std::fs::remove_file(&sq).unwrap();
     let (st, v) = ask("POST", "/api/masters/worklog/scan", "");
@@ -263,127 +295,106 @@ fn work_file_renamed_and_reformed_keeps_the_key() {
         (200, 1, Some(key.as_str()), Some("CR1.parquet"), Some(1)),
         "⑨ 名前と形式を一緒に替えても同じキーの設備に結ぶ: {v}"
     );
-    let v = read();
+    assert_eq!(items[0]["table"], "作業実績", "⑭ 「探す」の答えの行にも表がある（同じ書き込みで置く）: {v}");
+    let v = read(&lot);
     assert_eq!((v["table"].as_str(), v["count"].as_i64()), (Some("作業実績"), Some(2)), "⑨ 結び直した後も表は「作業実績」: {v}");
     // ⑫ 結び直した設備の表が空なら、前に読んでいた表の名を登録に置く → 前のファイルを読んだことの無い PC も「作業実績」で読む（置かなければ既定の「実績」）
     let (_, v) = ask("GET", "/api/masters/worklog", "");
     assert_eq!(v["items"][0]["table"], "作業実績", "⑫ 結び直した設備の表: {v}");
-    let other = Lot::new(work.join("local").join("db_cache_other"));
-    other.set_bundle(Builder::new(Env {
-        base: work.join("base"),
-        program: PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("program"),
-        local: work.join("local"),
-        config: work.join("config.json"),
-        now: None,
-    }));
-    let mut got = Value::Null;
-    for _ in 0..300 {
-        let (st, v) = other.handle_body_with("GET", "/api/worklog", &format!("equip={key}"), b"", &down).expect("窓が答える");
-        if st == 200 {
-            got = v;
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(100));
-    }
-    assert_eq!(got["table"], "作業実績", "⑫ 前のファイルを読んだことの無い PC: {got}");
+    assert_eq!(read(&pc(&work, "local", "db_cache_other"))["table"], "作業実績", "⑫ 前のファイルを読んだことの無い PC");
+    // ⑯ 「結ぶファイル」で選び直した（PUT のファイル名）: 表が空なら前のファイルで読んでいた表の名を同じ書き込みで置く
+    let put = |id: &Value, body: Value| {
+        let (st, v) = call(&lot, "PUT", &format!("/api/masters/worklog/{id}"), "", body.to_string().as_bytes());
+        assert_eq!(st, 200, "{v}");
+        v
+    };
+    let (_, v) = ask("GET", "/api/masters/worklog", "");
+    let it = v["items"][0].clone();
+    let v = put(&it["id"], json!({"表": "", "base_rev": it["rev"]}));
+    std::fs::copy(folder.join("CR1.parquet"), folder.join("CR1_new.parquet")).unwrap();
+    let v = put(&it["id"], json!({"ファイル名": "CR1_new.parquet", "base_rev": v["rev"]}));
+    assert_eq!(v["表"], "作業実績", "⑯ 結ぶファイルを選び直したとき、表が空なら前に読んでいた表の名を置く: {v}");
 }
 
 #[test]
 fn quality_source_change_records_the_table_for_other_pcs() {
     // ⑩ 品質データの元を SQLite（表「品質情報」）から Parquet に替えて保存すると、登録の表が空なら「品質情報」を置く（版 3.173.0。採点の指摘 ⑤）。
     //    前の元を読んだことの無い PC（写しの置き場が空）も「品質情報」で読む＝共有の書式・見え方・カードの形の鍵が外れない
-    use lotscope_core::bundle::{login_id, Builder, Env};
     let work = common::work("tablekeep5");
     let share = work.join("share");
-    for d in [work.join("local"), work.join("local2"), work.join("base"), share.clone()] {
-        std::fs::create_dir_all(d).unwrap();
-    }
-    std::fs::write(work.join("local").join("instance_id"), "inst-a").unwrap();
-    std::fs::write(work.join("local2").join("instance_id"), "inst-b").unwrap();
+    shared_setup(&work, &["local", "local2"], json!({}));
     let sq = quality_sqlite(&work);
     let pq = work.join("品質データ.parquet");
     pq_write::sqlite_to_parquet(&sq, "品質情報", &pq, 1000).unwrap();
-    let cfg = work.join("config.json");
-    std::fs::write(&cfg, json!({"master_share": {"dir": share}}).to_string()).unwrap();
-    let perm = json!({"schema": 1, "revision": 1, "rows": [{"id": 1, "ログインID": login_id(), "PC名": "", "権限区分": "開発者", "マスタ編集": "編集可", "rev": 1}]});
-    std::fs::write(share.join("access_permissions.json"), perm.to_string()).unwrap();
-    let doc = json!({"schema": 1, "revision": 4, "rows": []}).to_string();
-    for n in ["path_settings", "data_sources", "work_log_files", "equipment_master", "equipment_groups", "shift_patterns", "conversions"] {
-        std::fs::write(share.join(format!("{n}.json")), &doc).unwrap();
-    }
-    let program = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("program");
-    let pc = |local: &str| {
-        let lot = Lot::new(work.join(local).join("db_cache"));
-        let env = Env { base: work.join("base"), program: program.clone(), local: work.join(local), config: cfg.clone(), now: None };
-        lot.set_bundle(Builder::new(env));
-        lot
-    };
-    let down = || -> Result<Value, String> { Err("中身が答えません".into()) };
-    let ask = |lot: &Lot, m: &str, p: &str, body: &[u8]| lot.handle_body_with(m, p, "", body, &down).expect("窓が答える");
-    let read = |lot: &Lot| {
-        for _ in 0..300 {
-            let (st, v) = lot.handle_body_with("GET", "/api/lotlist", "page=1", b"", &down).expect("窓が答える");
-            if st == 200 {
-                return v;
-            }
-            assert_eq!(v["kind"], "copying", "{v}");
-            std::thread::sleep(std::time::Duration::from_millis(100));
-        }
-        panic!("写し終えない");
-    };
-    let put = |lot: &Lot, p: &Path| {
-        let body = json!({"value": p.display().to_string()}).to_string();
-        let (st, v) = ask(lot, "PUT", "/api/settings/lot_list.source", body.as_bytes());
-        assert_eq!(st, 200, "{v}");
-    };
-    let registered = |lot: &Lot| {
-        let (_, v) = ask(lot, "GET", "/api/settings", b"");
-        v["items"].as_array().unwrap().iter().find(|i| i["key"] == "lot_list.table").map(|i| i["value"].clone()).unwrap_or(Value::Null)
-    };
-    let a = pc("local");
-    put(&a, &sq);
+    let read = |lot: &Lot| wait(|| call(lot, "GET", "/api/lotlist", "page=1", b""));
+    let a = pc(&work, "local", "db_cache");
+    put_source(&a, &sq);
     assert_eq!(read(&a)["table"], "品質情報");
-    assert!(!registered(&a).as_str().is_some_and(|t| !t.is_empty()), "SQLite を選んだだけでは表を置かない: {}", registered(&a));
-    put(&a, &sq); // 同じ場所のまま保存し直す（読んだ後）: 場所は替わっていないので置かない（「自動」のまま）
-    assert!(!registered(&a).as_str().is_some_and(|t| !t.is_empty()), "同じ場所の保存し直しでは表を置かない: {}", registered(&a));
-    put(&a, &pq);
+    assert_eq!(registered(&a), json!(""), "SQLite を選んだだけでは表を置かない");
+    put_source(&a, &sq); // 同じ場所のまま保存し直す（読んだ後）: 場所は替わっていないので置かない（「自動」のまま）
+    assert_eq!(registered(&a), json!(""), "同じ場所の保存し直しでは表を置かない");
+    put_source(&a, &pq);
     assert_eq!(registered(&a), json!("品質情報"), "⑩ 元を替えたとき、前に読んでいた表の名を登録に置く");
     assert_eq!(read(&a)["table"], "品質情報");
-    let b = pc("local2");
+    let b = pc(&work, "local2", "db_cache");
     assert_eq!(read(&b)["table"], "品質情報", "⑩ 前の元を読んだことの無い PC も登録の表で読む");
+    // ⑮ 画面の「データ元」は場所 → 表の順に 1 つずつ置く（表は開いたときの版 0 で）。窓が置いた表の行は版 0 なので、続く表の保存が版の食い違い（409）にならない
+    let (st, v) = call(&a, "PUT", "/api/settings/lot_list.table", "", json!({"value": "品質情報", "base_rev": 0}).to_string().as_bytes());
+    assert_eq!(st, 200, "⑮ 場所に続けて表を保存する（開いたときの版 0）: {v}");
     // ⑪ 足したデータ元（場所を「データ元」で直す）: SQLite（表「受入記録」）→ Parquet（受入データ.parquet）に替えて保存すると、表が空なら「受入記録」を置く
     let m_sq = work.join("受入.sqlite3");
     one_table(&m_sq, "受入記録");
     let m_pq = work.join("受入データ.parquet");
     pq_write::sqlite_to_parquet(&m_sq, "受入記録", &m_pq, 1000).unwrap();
     let body = json!({"表示名": "受入", "場所": m_sq.display().to_string()}).to_string();
-    let (st, v) = ask(&a, "POST", "/api/sources", body.as_bytes());
+    let (st, v) = call(&a, "POST", "/api/sources", "", body.as_bytes());
     assert_eq!(st, 201, "{v}");
-    // 共有のデータ元のマスタの行（キー・表）
-    let src_key = || {
+    // 共有のデータ元のマスタの行（キー・表・版）
+    let src_row = || {
         let doc: Value = serde_json::from_slice(&std::fs::read(share.join("data_sources.json")).unwrap()).unwrap();
-        let it = doc["rows"].as_array().unwrap().iter().find(|x| x["表示名"] == "受入").cloned().expect("足した元");
-        (it["キー"].as_str().unwrap().to_string(), it["表"].clone())
+        doc["rows"].as_array().unwrap().iter().find(|x| x["表示名"] == "受入").cloned().expect("足した元")
     };
-    let (key, _) = src_key();
-    let read_src = |lot: &Lot| {
-        for _ in 0..300 {
-            let (st, v) = lot.handle_body_with("GET", &format!("/api/src/{key}"), "", b"", &down).expect("窓が答える");
-            if st == 200 {
-                return v;
-            }
-            assert_eq!(v["kind"], "copying", "{v}");
-            std::thread::sleep(std::time::Duration::from_millis(100));
-        }
-        panic!("写し終えない");
-    };
+    let key = src_row()["キー"].as_str().unwrap().to_string();
+    let path = format!("/api/sources/{key}");
+    let read_src = |lot: &Lot| wait(|| call(lot, "GET", &format!("/api/src/{key}"), "", b""));
     assert_eq!(read_src(&a)["table"], "受入記録");
-    let (st, _) = ask(&a, "PUT", &format!("/api/sources/{key}"), json!({"備考": "場所は同じ"}).to_string().as_bytes());
-    assert_eq!((st, src_key().1), (200, json!("")), "場所を替えない保存では表を置かない");
-    let body = json!({"場所": m_pq.display().to_string()}).to_string();
-    let (st, v) = ask(&a, "PUT", &format!("/api/sources/{key}"), body.as_bytes());
+    let (st, _) = call(&a, "PUT", &path, "", json!({"備考": "場所は同じ"}).to_string().as_bytes());
+    assert_eq!((st, &src_row()["表"]), (200, &json!("")), "場所を替えない保存では表を置かない");
+    let (st, v) = call(&a, "PUT", &path, "", json!({"場所": m_pq.display().to_string()}).to_string().as_bytes());
     assert_eq!(st, 200, "{v}");
-    assert_eq!(src_key().1, json!("受入記録"), "⑪ データ元の場所を替えたとき、前に読んでいた表の名を置く");
+    let row = src_row();
+    assert_eq!(row["表"], json!("受入記録"), "⑪ データ元の場所を替えたとき、前に読んでいた表の名を置く");
+    // ⑭ 表は場所と同じ書き込みで置く: 答えの行に表があり、版は共有の行と同じ（別に書くと版が 2 つ上がり、答えの行が古くなる。作った後の採点の割れ 4）
+    assert_eq!((&v["row"]["表"], &v["row"]["rev"]), (&json!("受入記録"), &row["rev"]), "⑭ 答えの行が共有の行と同じ: {v}");
     b.invalidate(); // ほかの PC は設定を 10 秒覚える（SETTINGS_TTL）。その後の形
     assert_eq!(read_src(&b)["table"], "受入記録", "⑪ 前の元を読んだことの無い PC も登録の表で読む");
+}
+
+#[test]
+fn other_table_survives_the_save_path() {
+    // ⑬ ⑧ を「保存」の道で: 既定でない表（控え）を見ていて、元をその表だけの Parquet に替えて保存する → 登録に置くのは列の並びが同じ前の表（控え）。
+    //    既定の表（品質情報）を置くと、ほかの PC も含めて控えの中身を「品質情報」の名で読み、品質情報の書式が当たる（作った後の採点の割れ 1）。
+    //    列の並びが前のどの表とも違い、前の写しに表が 2 つ以上あるときは、どれか分からないので置かない
+    let work = common::work("tablekeep6");
+    shared_setup(&work, &["local"], json!({}));
+    let sq = quality_sqlite(&work);
+    let pq = work.join("メモ.parquet");
+    pq_write::sqlite_to_parquet(&sq, "控え", &pq, 1000).unwrap();
+    let other = work.join("別物.sqlite3");
+    one_table(&other, "別物");
+    let other_pq = work.join("別物.parquet");
+    pq_write::sqlite_to_parquet(&other, "別物", &other_pq, 1000).unwrap();
+    let lot = pc(&work, "local", "db_cache");
+    let read = |q: &str| wait(|| call(&lot, "GET", "/api/lotlist", q, b""));
+    let q = "page=1&table=%E6%8E%A7%E3%81%88";
+    put_source(&lot, &sq);
+    assert_eq!(read(q)["table"], "控え");
+    put_source(&lot, &other_pq);
+    assert_eq!(registered(&lot), json!(""), "⑬ 列の並びが前のどの表とも違い、前の表が 2 つ: 置かない");
+    put_source(&lot, &sq);
+    read(q);
+    put_source(&lot, &pq);
+    assert_eq!(registered(&lot), json!("控え"), "⑬ 列の並びが同じ前の表（控え）を置く（既定の「品質情報」にしない）");
+    let v = read("page=1");
+    assert_eq!((v["table"].as_str(), v["count"].as_i64()), (Some("控え"), Some(1)), "⑬ 控えの中身を控えの名で読む: {v}");
 }

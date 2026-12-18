@@ -14,7 +14,7 @@
 //! 読みの割れる数）・表でない本文（前の版は例外で止まる）・値が並び・表（前の版の str() の書き方が要る）・版の番号に 10 進でない数の字・
 //! 置き場の行の id・版・項目・値を窓が前の版と同じに読めない・道に百分率符号（戻してから項目を探す）・書く係の思いがけない失敗。
 
-use crate::master_rows::{base_rev, put_by_key, Rev, Spec};
+use crate::master_rows::{base_rev, put_by_key, Spec};
 use crate::master_store::{MasterError, Store};
 use crate::pyfmt;
 use crate::worksum::py_str;
@@ -180,9 +180,10 @@ pub fn put(store: &Store, key: &str, query: &str, body: &[u8], rows: &[Value]) -
 
 /// 品質データの元を替えたとき、登録の表（lot_list.table）がまだ無ければ、前の元で読んでいた表の名を置く（版 3.173.0。採点の指摘 ⑤:
 /// 前の元を読んだことの無い PC でも、Parquet の写しの表の名がファイル名の幹にならず、共有の書式〈表示の書式の 表〉・見え方・カードの形の
-/// 鍵が外れない）。行がまだ無いときだけ書く（版 0 を前に置く: その間にほかの PC が表を置いたら書かない）。書いたら true
+/// 鍵が外れない）。行がまだ無いときだけ、版 0 の行で置く（作った後の採点の割れ 2: データ元の画面は場所 → 表の順に 1 本ずつ保存し、表は
+/// 開いたときの版〈行が無ければ 0〉で送る。版 1 で置くと、利用者が場所と一緒に直した表の保存が「ほかの PC が変えた」でぶつかる）。書いたら true
 pub fn keep_table(store: &Store, table: &str) -> bool {
-    !table.is_empty() && put_by_key(store, &SPEC, "項目", "lot_list.table", Some(table), "値", Some(Rev::Small(0))).is_ok()
+    !table.is_empty() && crate::master_rows::add_if_absent(store, &SPEC, "項目", "lot_list.table", "値", table)
 }
 
 #[cfg(test)]

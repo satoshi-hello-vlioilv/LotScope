@@ -273,16 +273,28 @@ fn stem_words(stem: &str) -> Vec<String> {
 }
 
 /// 名前と形式を一緒に替えたファイルの組（版 3.173.0。採点の案 G）: 見つからない行（left）と、どの行にも当たらなかったファイル（free）の間で、
-/// 拡張子が違い、幹の語の一方がもう一方に全部含まれる（実績_CR1.sqlite3 → CR1.parquet・CR1.sqlite3 → 実績_CR1_2026.parquet）物を結ぶ。
-/// 行から見てもファイルから見ても当たりが 1 つだけの組に限る（CR1 と CR10 は語が違うので当たらない）。読むとき（resolve）には使わず、
-/// 「探す」が列の並びも確かめたうえで結ぶ（worklog_write の scan）
-pub fn respell_pairs(files: &[(String, String)], left: &[usize], free: &[usize], found: &[Found]) -> Vec<(usize, usize)> {
+/// 拡張子が違い、幹の語の一方がもう一方に全部含まれ（実績_CR1.sqlite3 → CR1.parquet・CR1.sqlite3 → 実績_CR1_2026.parquet）、
+/// 設備を見分ける語（その行の設備名〈names〉の語。無ければ幹の語。どちらも 2 つ以上の行の幹にある語〈実績 など〉は除く）がファイルの幹にある物を結ぶ
+/// （作った後の採点の割れ 3: 語の少ないまとめのファイル「実績.parquet」に結ばない）。行から見てもファイルから見ても当たりが 1 つだけの組に限る
+/// （CR1 と CR10 は語が違うので当たらない）。読むとき（resolve）には使わず、「探す」が列の並びも確かめたうえで結ぶ（worklog_write の respell）
+pub fn respell_pairs(files: &[(String, String)], names: &[String], left: &[usize], free: &[usize], found: &[Found]) -> Vec<(usize, usize)> {
     let sub = |a: &[String], b: &[String]| a.iter().all(|w| b.contains(w));
-    let rows: Vec<(Vec<String>, String)> = left.iter().map(|&i| stem_ext(&files[i].0)).map(|(s, e)| (stem_words(&s), e)).collect();
+    let all: Vec<Vec<String>> = files.iter().map(|(f, _)| stem_words(&stem_ext(f).0)).collect();
+    let generic = |w: &String| all.iter().filter(|ws| ws.contains(w)).count() >= 2;
+    let rows: Vec<(Vec<String>, String, Vec<String>)> = left
+        .iter()
+        .map(|&i| {
+            let (stem, ext) = stem_ext(&files[i].0);
+            let named: Vec<String> =
+                stem_words(&names.get(i).map(|n| n.to_lowercase()).unwrap_or_default()).into_iter().filter(|w| !generic(w)).collect();
+            let keys = if named.is_empty() { all[i].iter().filter(|w| !generic(w)).cloned().collect() } else { named };
+            (stem_words(&stem), ext, keys)
+        })
+        .collect();
     let got: Vec<(Vec<String>, String)> = free.iter().map(|&fi| stem_ext(&found[fi].file)).map(|(s, e)| (stem_words(&s), e)).collect();
     let hit = |r: usize, f: usize| {
-        let ((rw, re), (fw, fe)) = (&rows[r], &got[f]);
-        !rw.is_empty() && !fw.is_empty() && re != fe && (sub(rw, fw) || sub(fw, rw))
+        let ((rw, re, keys), (fw, fe)) = (&rows[r], &got[f]);
+        !rw.is_empty() && !fw.is_empty() && re != fe && (sub(rw, fw) || sub(fw, rw)) && keys.iter().any(|k| fw.contains(k))
     };
     let mut out = vec![];
     for (r, &row) in left.iter().enumerate() {
