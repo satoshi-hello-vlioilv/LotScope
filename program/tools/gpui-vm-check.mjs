@@ -102,6 +102,9 @@ const webSel = (name) => {
     const [a, b] = de[1] === "add" ? de[2].split("|") : de[2].split(":");
     return `#dbEditor [data-de-${de[1]}=${JSON.stringify(a)}][data-${de[1] === "add" ? "col" : "i"}=${JSON.stringify(b)}]`;
   }
+  // デザインのタブ（段 G2c-3a）: 枠と数字の形はラジオを札に見せた物（GPUI は de-frame=<鍵>・de-kpilook=<鍵>）。押すのは札（label）
+  const radio = /^de-(frame|kpilook)=(.*)$/.exec(name);
+  if (radio) return `#dbEditor label:has(> input[name="de-${radio[1]}"][value=${JSON.stringify(radio[2])}])`;
   const deFixed = { "de-title": "#deTitle", "de-search": "#deSearch" }[name];
   if (deFixed) return `#dbEditor ${deFixed}`;
   if (name.startsWith("de-")) return `#dbEditor ${stepSel(name)}`;
@@ -168,6 +171,11 @@ function textOf(vm) {
   const body = (b) => {
     if (typeof b === "string") return { kind: b };
     const [kind, v] = Object.entries(b)[0];
+    // 数字の形（段 G2c-3a）: 目標までの棒（1 行の形）とメーターは、今の画面の字の組み立て（kpiTarget）と同じ形に
+    const tg = kind === "Kpi" && v.target;
+    if (tg && tg.look === "gauge") return { kind: "Gauge", num: `${tg.num}${tg.unit}`, rate: `${tg.ok ? "✓ " : ""}達成 ${tg.rate}`, meta: [`目標 ${tg.goal}${tg.unit}`, v.meta].filter(Boolean).join("|") };
+    if (tg) { const row = tg.look === "row"; return { kind: "KpiBar", row, num: tg.num, unit: tg.unit, rate: `${tg.ok ? "✓ " : ""}${tg.rate}${row ? `／${tg.goal}${tg.unit}` : ""}`,
+      meta: `目標 ${tg.goal}${tg.unit}${v.meta ? `　${v.meta}` : ""}`, fill: `${+(tg.fill * 100).toFixed(1)}%` }; }   // 今の画面の style の width は toFixed(1) の字を、読む側が 80% に直す
     if (kind === "Kpi") return { kind, num: v.text, unit: v.unit, meta: v.meta };
     // 設備ごとに並べる（段 G2a-4）: 小さな数字ごとに「設備の名前|数と単位」
     if (kind === "Facets") return v.items.length ? { kind, items: v.items.map((x) => `${x.name}|${x.kpi.text}${x.kpi.unit}`) } : { kind: "Empty" };
@@ -193,6 +201,15 @@ function textOf(vm) {
     return { kind, value: v };
   };
   const warn = (w) => (w ? `${w.head || w.count}${w.more}` : "");
+  // パネルの見せ方（段 G2c-3a。今の画面の inkOf と同じ形）: 枠|系列の色の頭|印の色（横棒は行の色・時の縦棒は 1 色。角丸・グラデーション・枠だけ・淡い塗り・影は /スタイル）
+  const STYLED = ["round", "grad", "outline", "soft", "shadow"];
+  const inkOf = (p) => {
+    const [kind, v] = typeof p.body === "string" ? [p.body, null] : Object.entries(p.body)[0];
+    const sfx = STYLED.includes(p.look.style) ? `/${p.look.style}` : "";
+    const marks = kind === "Bars" && !v[0].empty ? [...new Set(v[0].rows.map((r) => hx(r.color)))]
+      : kind === "Trend" && !v.empty && v.days.some((x) => x.v !== 0) ? [hx(v.color)] : [];
+    return `${p.look.frame}|${hx(p.look.pc)}|${marks.slice(0, 8).map((m) => `${m}${sfx}`).join(",")}`;
+  };
   // 面（段 G2a-2）: 設備…（チェックの印 * 選んだ・~ 途中）・日付の暦（日の印 E 始めか終わり・I 間・T 今日）・スライサー ▾（出す物の印 - 選べない）
   const pop = (() => {
     const p = d.pop;
@@ -273,7 +290,7 @@ function textOf(vm) {
     drill: drillOf(d.drill, d.drill_rows), compose: composeOf(d.compose, d.focus_tag, typed),
     // パネルは読む順（段・列の順）に並べて比べる（今の画面の要素の並びは作った順で、消して戻すと終わりに回る）
     panels: [...d.panels].sort((a, b) => a.at[1] - b.at[1] || a.at[0] - b.at[0]).map((p) => ({ title: p.title, badge: p.badge, sub: p.sub, warn: warn(p.warn), foot: p.foot, filt: p.filt, quick: p.quick.map((x) => x[1]), body: body(p.body),
-      drs: drs(p.body).sort(), tools: tool(p.tools), at: p.at.join(",") })) };
+      ink: inkOf(p), drs: drs(p.body).sort(), tools: tool(p.tools), at: p.at.join(",") })) };
 }
 
 /** 組む所（段 G2c-2）の見せる値 → 字の形（webCompose と同じ形）。typed の 8〜13 は組む所の打つ欄（題・検索・期間の数・上位・から・まで）。
@@ -311,7 +328,19 @@ function composeOf(v, tag, typed) {
     calc: data && v.band ? calcOf(v.band, typed) : null, cpop: data && v.per_pop ? cpopOf(v.per_pop, typed) : null,
     // ③ 形（版 3.172.0）: いまの形・すべての形のボタンの字・向く形・開いているときの目的ごとの並び「まとまり|名前,名前*」（* は選んでいる形）
     vis: data && v.vis ? { cur: v.vis.cur ? v.vis.cur.n : "", more: v.vis.open ? "閉じる" : `すべての形（${v.vis.all}）…`, fit: v.vis.fit.map((f) => f.n),
-      grid: v.vis.grid.map(([g, xs]) => `${g}|${xs.map((f) => `${f.n}${f.on ? "*" : ""}`).join(",")}`) } : null };
+      grid: v.vis.grid.map(([g, xs]) => `${g}|${xs.map((f) => `${f.n}${f.on ? "*" : ""}`).join(",")}`) } : null,
+    design: v.pane === "design" && v.design ? designOf(v.design, typed) : null };
+}
+
+/** デザインのタブ（段 G2c-3a。webCompose の design と同じ形）: テーマ・枠・数字の形（札と、棒・メーターのときの目標の欄〈typed の 47〉|空のときの知らせ）・
+    スタイル・色の組（「まとまり|名前:見本の色」と印 *）・自分の色の並び（| の後の - は「＋ 色」を押せない）。色は #rrggbb */
+const hx = (c) => `#${c.toString(16).padStart(6, "0")}`;
+function designOf(v, typed) {
+  const on = (x) => `${x.name}${x.on ? "*" : ""}`;
+  return { themes: v.themes.map(on), frames: v.frames.map(on),
+    kpi: v.kpi ? { segs: v.kpi.segs.map(on).join(","), target: v.kpi.target == null ? null : `${typed[47]}|${v.kpi.target ? "" : "目標を入れると出ます"}` } : null,
+    styles: v.styles.map(on), pals: v.pals.map((g) => `${g.name}|${g.chips.map((c) => `${on(c)}:${c.colors.map(hx).join("")}`).join(",")}`),
+    own: v.own ? `${v.own.map(hx).join(",")}|${v.own.length >= 10 ? "-" : ""}` : null };
 }
 
 /** 値の札の決める数（段 G2c-2b-2: p%点の p・Cpk の下限・上限。typed の 26〜31・32〜37・38〜43）→「p90,下限1」 */
@@ -465,9 +494,28 @@ function webText() {
     const sp = $("span", x), why = $(".tm-why", sp), label = [...sp.childNodes].filter((c) => c !== why).map((c) => c.textContent).join("");
     return `${tx($(".tm-ico", x))} ${label}${x.disabled && why ? `（${tx(why)}）` : ""}${$("kbd", x) ? ` ${tx($("kbd", x))}` : ""}${x.disabled ? " -" : ""}${x.classList.contains("is-danger") ? " !" : ""}`;
   }) };
+  // パネルの見せ方（段 G2c-3a）: 枠・系列の色の頭（--pc）・横棒と時の縦棒の印の色（同じ物は 1 つ。スタイルを当てた印は /スタイル）
+  const FR = (window.DashStyle ? window.DashStyle.FRAMES : []).map((f) => f[0]);
+  const markOf = (el) => {
+    const f = el.getAttribute("fill") || "", g = /^url\(#(.+)\)$/.exec(f);
+    const c = g ? el.ownerSVGElement.querySelector(`[id="${g[1]}"] stop[offset="1"]`).getAttribute("stop-color") : f;
+    const fo = el.getAttribute("fill-opacity");
+    const st = g ? "grad" : fo === ".22" ? "outline" : fo === ".62" ? "soft" : el.getAttribute("filter") ? "shadow" : el.getAttribute("rx") === "4" ? "round" : "";
+    return `${c.toLowerCase()}${st ? `/${st}` : ""}`;
+  };
+  const inkOf = (p, kind) => {
+    const frame = p.classList.contains("is-emph") ? "emph" : FR.find((f) => p.classList.contains(`is-frame-${f}`)) || "card";
+    const marks = kind === "Bars" || kind === "Trend" ? [...new Set($$(".dp-chart svg [data-dr]", p).map(markOf))].slice(0, 8) : [];
+    return `${frame}|${p.style.getPropertyValue("--pc").trim().toLowerCase()}|${marks.join(",")}`;
+  };
   const body = (p) => {
     const fc = $$(".dp-facet", p);
     if (fc.length) return { kind: "Facets", items: fc.map((f) => { const num = $(".dp-num", f); return `${tx($("h4", f))}|${num ? own(num) + tx($("small", num)) : ""}`; }) };
+    // 数字の形（段 G2c-3a）: 目標までの棒（低いパネルは 1 行の形）とメーター
+    const kb = $(".dp-kbar", p), ga = $(".dp-gauge", p);
+    if (kb) { const num = $(".dp-num", kb); return { kind: "KpiBar", row: kb.classList.contains("is-row"), num: own(num), unit: tx($("small", num)), rate: tx($(".dp-krate", kb)),
+      meta: kb.classList.contains("is-row") ? kb.title : tx($(".dp-kmeta", kb)), fill: $(".dp-track i", kb).style.width }; }
+    if (ga) return { kind: "Gauge", num: tx($(".dp-gnum", ga)), rate: tx($(".dp-grate b", ga)), meta: $$(".dp-grate small", ga).map(tx).join("|") };
     const kpi = $(".dp-kpi", p);
     if (kpi) { const num = $(".dp-num", kpi); return { kind: "Kpi", num: [...num.childNodes].filter((x) => x.nodeType === 3).map((x) => x.textContent).join(""), unit: tx($("small", num)), meta: tx($(".dp-kmeta", kpi)) }; }
     const tb = $$(".db-table", p);
@@ -499,8 +547,9 @@ function webText() {
   const order = (p) => at(p).split(",").map(Number);
   const panels = $$("#dashGrid .db-p").sort((a, b) => { const [ax, ay] = order(a), [bx, by] = order(b); return ay - by || ax - bx; }).map((p) => {
     const sub = $(".db-psub", p), foot = $(".db-pf", p);
+    const b = body(p);
     return { title: tx($(".db-ph h3", p)), badge: tx($(".db-ph .db-sbadge", p)), sub: shown(sub) ? tx(sub) : "", warn: tx($(".db-ph .db-warnb", p)), foot: shown(foot) ? tx(foot) : "",
-      filt: tx($(".db-ph [data-db-filter]", p)), quick: $$(".db-pq .db-qchip", p).map(own), body: body(p), drs: $$("[data-dr]", p).map((x) => x.dataset.dr).sort(),
+      filt: tx($(".db-ph [data-db-filter]", p)), quick: $$(".db-pq .db-qchip", p).map(own), body: b, ink: inkOf(p, b.kind), drs: $$("[data-dr]", p).map((x) => x.dataset.dr).sort(),
       tools: $(".db-ph [data-db-more]", p) ? "⋯" : $(".db-ph [data-db-dup]", p) ? `edit${$(".db-ph [data-db-del].is-armed", p) ? "!" : ""}` : $(".db-ph [data-db-editing]", p) ? "組んでいます" : "組む", at: at(p) };
   });
   // 明細の窓（段 G2b）
@@ -595,6 +644,19 @@ function webText() {
         const name = (b) => tx($("span", b));
         return { cur: tx($(".pv-cbtn.on span", vf)), more: tx($(".de-vall", vf)), fit: $$(".pv-cbtn:not(.on)", vf).map(name),
           grid: grid && grid.dataset.open === "true" ? $$(".de-vrow", grid).map((r) => `${tx($(".de-vg", r))}|${$$(".pv-cbtn", r).map((b) => `${name(b)}${b.classList.contains("on") ? "*" : ""}`).join(",")}`) : [] };
+      })(),
+      // デザインのタブ（段 G2c-3a。designOf と同じ形）
+      design: (() => {
+        const dp = $('.de-pane[data-pane="design"]', de);
+        if (!dp || !dp.offsetParent) return null;
+        const on = (x, n) => `${n}${x.classList.contains("on") ? "*" : ""}`;
+        const sw = (b) => $$("span i", b).map((i) => /#[0-9a-f]{6}/i.exec(i.getAttribute("style") || "")[0].toLowerCase()).join("");
+        const tg = $("[data-de-target]", dp), pcs = $$(".de-pc input[type=color]", dp), add = $("[data-de-paladd]", dp);
+        return { themes: $$(".de-theme", dp).map((b) => on(b, tx(b))), frames: $$("#deLook .de-frames .de-frame", dp).map((l) => on(l, tx(l))),
+          kpi: $("#deLook .de-segs", dp) ? { segs: $$("#deLook .de-seg", dp).map((l) => on(l, tx(l))).join(","), target: tg ? `${tg.value}|${tx($("#deLook .de-hint.is-warn:not([hidden])", dp))}` : null } : null,
+          styles: $$(".de-sty", dp).map((b) => on(b, tx($("span", b)))),
+          pals: $$(".de-palg", dp).map((g) => `${tx($(":scope > small", g))}|${$$(".de-pal", g).map((b) => `${on(b, tx(b))}:${sw(b)}`).join(",")}`),
+          own: $(".de-pcrow", dp) ? `${pcs.map((i) => i.value).join(",")}|${add && add.disabled ? "-" : ""}` : null };
       })() };
   })() : null;
   return { head, bar, ed, flow, none, slicer, pop, menu, drill, panels, compose };

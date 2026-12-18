@@ -5,10 +5,10 @@
 //! - 大きい円から描く（小さい円が上に見える）。色は書式の名前ごとの色 → 名前の色（行の段が 1 つで種類が 8 つまで）→ 系列の色の i 番目
 //! - 横・縦の目盛りは 0 から始めない（niceRange。縦は書式の縦軸の範囲 ymin・ymax を当てる）。縦の目盛りの字は 16px より詰まれば 1 つおき
 //! - 名前（行の名前を 8 字まで）は、数値ラベルが上・中のとき、点が 60 までなら、ほかの名前・円と重ならない物だけ
-//! - 色の組（書式の palette）と別のデータと合わせた答え（link）の色は、組む所の形・書式を移す段（G2c-3・G2c-4）で写す。それまでは系列の色
+//! - 色の組（書式の palette）は名前ごとの色と系列の色に当てる（段 G2c-3a）。別のデータと合わせた答え（link）の役割の色は段 G2c-4 で写す
 
 use super::compose::{meas_head, meas_label};
-use super::panel::{arr, cat_colors, is_time_dim, js_len, js_sort, label, labels_on, panel_fmt, s, COLORS};
+use super::panel::{arr, cat_colors_in, is_time_dim, js_len, js_sort, label, labels_on, panel_fmt, s};
 use serde_json::Value;
 
 /// 点 1 つ（行の鍵・横・縦・大きさの値）
@@ -252,15 +252,16 @@ pub fn bubble(panel: &Value, d: &Value, w: f32, h: f32) -> Bubble {
     let nc = arr(&d["dims"]["cols"]).len();
     let r0 = rows_dim.first();
     let few = nr == 1 && nc == 0 && r0.is_some_and(|r| !s(r, "column").starts_with('@') && !is_time_dim(r)) && paths.len() <= 8;
-    let named = if few {
+    // 色の組を選んだバブル（列の段なし）も、名前ごとに組の色（今の画面の rowColor）
+    let pal = super::look::palette_of(fm);
+    let named = if few || (pal.is_some() && nc == 0) {
         let mut names: Vec<String> = paths.iter().map(|p| name_of(p)).collect();
         js_sort(&mut names);
-        cat_colors(&names)
+        cat_colors_in(&names, pal.as_deref().unwrap_or(&crate::theme::dash::CAT))
     } else {
         Vec::new()
     };
-    let src = super::dash::source_color(s(panel, "source"));
-    let series: Vec<u32> = std::iter::once(src).chain(COLORS.iter().copied().filter(|c| *c != src)).collect();
+    let series = super::look::series_colors(panel);
     let fmt_v = super::fmt::num;
     pts.sort_by(|a, b| b.3.abs().total_cmp(&a.3.abs()));
     for (i, (p, x, y, z)) in pts.iter().enumerate() {
@@ -347,7 +348,7 @@ mod tests {
             if let Some(x) = w.get("dots") {
                 let ok = b.dots.len() == arr(x).len()
                     && b.dots.iter().zip(arr(x)).all(|(g, e)| {
-                        let named = cat_colors(&[g.key.join(" / ")])[0].1;
+                        let named = cat_colors_in(&[g.key.join(" / ")], &crate::theme::dash::CAT)[0].1;
                         json!(g.key) == e["key"]
                             && near(g.x, &e["x"])
                             && near(g.y, &e["y"])

@@ -7,6 +7,7 @@ use super::Dashboard;
 use crate::api::api;
 use crate::model::compose::{self as mc, FRow, Fields as MFields, Vm};
 use crate::model::dnd::Role;
+use crate::model::look;
 use crate::model::vfilter::Owner;
 use crate::probe::{self, Row};
 use crate::theme::{fs, pal, u, HEADER_H};
@@ -19,6 +20,8 @@ use serde_json::Value;
 pub(super) type Cx<'a> = Context<'a, Dashboard>;
 
 /// 行・列・値の札の色（lotlist-pivot.css の --pv-row・--pv-col・--pv-val）と、使っているカラムの札の地と枠。
+/// 組む所のタブの、既定から変えた印の色（.de-pdot）。
+const PANE_DOT: u32 = 0xc27a1e;
 const PV_ROW: u32 = 0x2f7d78;
 const PV_COL: u32 = 0x4a62b0;
 pub(super) const PV_VAL: u32 = 0x8f6418;
@@ -32,7 +35,7 @@ const ROW_FS: f32 = 13.;
 
 /// 後の段で移す所の知らせ（押すとそう言う。何も起きない形にしない）。
 const LATER_4_EQ: &str = "設備の出し方は、後の段（G2c-4）で移します";
-const LATER_3: &str = "デザイン・書式・置き方の中身は、後の段（G2c-3）で移します";
+const LATER_3: &str = "書式・置き方の中身は、後の段（G2c-3b）で移します";
 
 /// 組む所で押した物。
 #[derive(Clone, Debug, PartialEq)]
@@ -67,6 +70,16 @@ pub enum DeAct {
     /// ③ 形: 形を選ぶ（data-de-vis）・すべての形を開く／閉じる（data-de-formmore）
     Vis(String),
     FormMore,
+    /// デザインのタブ（view::dash::design）: 見せ方の枠（data-de-frame）・テーマ（data-de-theme）・スタイル（data-de-sty）・
+    /// 色の組（data-de-pal。空はデータの種類）・自分の色を外す（data-de-palx）・足す（data-de-paladd）・直す（data-de-palc: 番号と色）・数字の形（data-de-kpilook）
+    Frame(String),
+    Theme(usize),
+    Sty(String),
+    Pal(String),
+    PalX(usize),
+    PalAdd,
+    PalC(usize, u32),
+    KpiLook(String),
 }
 
 /// 組む所の打つ欄（題・カラムの検索・期間の数・上位・日付で決めるのから／まで、続けて値ごとの式・単位・p%点の p・Cpk の下限・上限〈値は 6 つまで〉と、
@@ -86,6 +99,8 @@ pub struct DeFields {
     pub oname: Entity<InputState>,
     pub oexpr: Entity<InputState>,
     pub ounit: Entity<InputState>,
+    /// 数字の目標（デザインのタブ。数字の形が棒かメーターのとき）
+    pub target: Entity<InputState>,
 }
 
 /// Field::De の番号の区切り（値ごとの欄は 6 つずつ）。
@@ -95,13 +110,14 @@ pub const DE_P: usize = 18;
 pub const DE_LSL: usize = 24;
 pub const DE_USL: usize = 30;
 pub const DE_OWN: usize = 36;
-pub const DE_N: usize = 39;
+pub const DE_TARGET: usize = 39;
+pub const DE_N: usize = 40;
 
 impl DeFields {
     pub fn all(&self) -> Vec<&Entity<InputState>> {
         let head = [&self.title, &self.search, &self.pn, &self.top, &self.from, &self.to];
         let per = [&self.mexpr, &self.munit, &self.mp, &self.mlsl, &self.musl];
-        head.into_iter().chain(per.into_iter().flatten()).chain([&self.oname, &self.oexpr, &self.ounit]).collect()
+        head.into_iter().chain(per.into_iter().flatten()).chain([&self.oname, &self.oexpr, &self.ounit, &self.target]).collect()
     }
 
     /// 番号の並びから作る（dash.rs の fields: 番号ごとに打つ欄を作った物を渡す）。
@@ -111,8 +127,8 @@ impl DeFields {
         let (title, search, pn, top, from, to) = (one(), one(), one(), one(), one(), one());
         let mut six = || std::array::from_fn(|_| one());
         let (mexpr, munit, mp, mlsl, musl) = (six(), six(), six(), six(), six());
-        let (oname, oexpr, ounit) = (one(), one(), one());
-        Self { title, search, pn, top, from, to, mexpr, munit, mp, mlsl, musl, oname, oexpr, ounit }
+        let (oname, oexpr, ounit, target) = (one(), one(), one(), one());
+        Self { title, search, pn, top, from, to, mexpr, munit, mp, mlsl, musl, oname, oexpr, ounit, target }
     }
 }
 
@@ -171,6 +187,9 @@ impl Dashboard {
         let ps: Vec<String> = (0..6).map(|i| ms.get(i).map(p_of).unwrap_or_default()).collect();
         let vals: Vec<String> =
             vals.into_iter().chain(per("expr")).chain(per("utext")).chain(ps).chain(per("lsl")).chain(per("usl")).collect();
+        // 目標の欄（打っている途中の字〈1. や -〉は、読める数が同じなら書き換えない）と、自分の色を選ぶ面の色
+        let target = mval(&p["fmt"]["target"]);
+        let own = crate::model::look::own_colors(&p["fmt"]);
         if let Some(c) = self.de() {
             c.pc_bad.clear();
         }
@@ -178,6 +197,17 @@ impl Dashboard {
         for (st, v) in sts.iter().zip(vals) {
             if st.read(cx).value() != v.as_str() {
                 Self::set_field(st, &v, window, cx);
+            }
+        }
+        let st = self.fields.de.target.clone();
+        let now = st.read(cx).value().to_string();
+        if now != target && now.trim().parse::<f64>().ok() != target.parse::<f64>().ok() {
+            Self::set_field(&st, &target, window, cx);
+        }
+        for (st, c) in self.fields.own.clone().iter().zip(own) {
+            let want = gpui::Hsla::from(gpui::rgb(c));
+            if st.read(cx).value().map(|v| v.to_rgb()) != Some(want.to_rgb()) {
+                st.update(cx, |s, cx| s.set_value(want, window, cx));
             }
         }
     }
@@ -236,6 +266,14 @@ impl Dashboard {
         let Some(c) = self.de() else { return };
         match i {
             0 => c.set_title(&v),
+            // 目標（今の画面の +x.value: 空は消す・読めない字は当てない）
+            DE_TARGET => match v.trim() {
+                "" => crate::model::look::set_fmt(&mut c.p, "target", Value::Null),
+                t => match t.parse::<f64>() {
+                    Ok(x) if x.is_finite() => crate::model::look::set_fmt(&mut c.p, "target", crate::model::pcalc::jnum(x)),
+                    _ => return,
+                },
+            },
             1 => {
                 c.q = v;
                 cx.notify();
@@ -291,7 +329,7 @@ impl Dashboard {
             }
             DeAct::Pane(k) => {
                 c.pane = k;
-                if c.pane != "data" {
+                if c.pane == "fmt" {
                     msg = Some(LATER_3.into());
                 }
                 self.after_de(msg, false, false, window, cx);
@@ -383,6 +421,19 @@ impl Dashboard {
                 return;
             }
             DeAct::Vis(k) => (reload, msg) = c.set_visual(&k),
+            DeAct::Frame(k) => look::set_frame(&mut c.p, &k),
+            DeAct::Theme(i) => look::set_theme(&mut c.p, i),
+            DeAct::Sty(k) => look::set_fmt(&mut c.p, "style", Value::String(k)),
+            DeAct::Pal(k) => look::set_palette(&mut c.p, &k),
+            DeAct::PalX(i) => look::set_own(&mut c.p, |cs| cs.into_iter().enumerate().filter(|(j, _)| *j != i).map(|x| x.1).collect()),
+            DeAct::PalAdd => look::own_add(&mut c.p),
+            DeAct::PalC(i, col) => look::set_own(&mut c.p, |mut cs| {
+                if let Some(x) = cs.get_mut(i) {
+                    *x = col;
+                }
+                cs
+            }),
+            DeAct::KpiLook(k) => look::set_fmt(&mut c.p, "kpi", Value::String(if k == "num" { String::new() } else { k })),
             DeAct::Later(what, stage) => {
                 self.say(&format!("{what}は、後の段（{stage}）で移します"), cx);
                 cx.notify();
@@ -536,7 +587,8 @@ impl Dashboard {
                 .hover(|s| s.text_color(hex(pal::H_INPUT)))
                 .child(t.name.clone());
             if t.dot {
-                d = d.child(div().absolute().top(u(8.)).right(u(6.)).size(u(6.)).rounded(u(999.)).bg(hex(pal::ACCENT)));
+                // 既定から変えた印（.de-pdot: 字の後ろに 7px の橙の点・間 6）
+                d = d.child(div().flex_none().ml(u(6.)).mb(u(2.)).size(u(7.)).rounded(u(999.)).bg(hex(PANE_DOT)));
             }
             row = row.child(press(d, &id, DeAct::Pane(t.key.clone()), cx), Some(id));
         }
@@ -555,7 +607,11 @@ impl Dashboard {
         }
         let mut main =
             div().id("de-main").flex().flex_col().size_full().gap(u(10.)).overflow_y_scroll().track_scroll(&self.de_scroll).pr(u(2.));
-        let secs = if v.pane != "data" { vec![(None, div().child(hint(LATER_3)))] } else { self.de_main(v, main_w, cx) };
+        let secs = match (v.pane.as_str(), &v.design) {
+            ("data", _) => self.de_main(v, main_w, cx),
+            ("design", Some(d)) => self.de_design(d, v.w - 22., cx).into_iter().map(|d| (None, d)).collect(),
+            _ => vec![(None, div().child(hint(LATER_3)))],
+        };
         self.de_secs = secs.iter().map(|x| x.0).collect();
         for (_, d) in secs {
             main = main.child(d);
@@ -1354,11 +1410,11 @@ fn none_line(t: &str) -> Div {
 }
 
 /// 選びの札の並び（.de-segs: 琥珀の枠・角 7）と 1 枚（.de-seg: 高さ 28・選んだ物は淡い藍）。
-fn segs_box() -> Div {
+pub(super) fn segs_box() -> Div {
     div().flex().flex_none().rounded(u(7.)).border_1().border_color(hex(pal::EDIT_LINE)).overflow_hidden()
 }
 
-fn seg(t: &str, on: bool, left_line: bool) -> Div {
+pub(super) fn seg(t: &str, on: bool, left_line: bool) -> Div {
     let d = div()
         .flex()
         .items_center()

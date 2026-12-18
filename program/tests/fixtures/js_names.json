@@ -625,6 +625,7 @@
     "ui-eval-lotcolor.mjs"
    ],
    "DashStyle": [
+    "gpui-vm-check.mjs",
     "ui-eval-dashstyle.mjs"
    ],
    "Dashboard": [

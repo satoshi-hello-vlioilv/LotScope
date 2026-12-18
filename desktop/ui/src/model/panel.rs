@@ -2,7 +2,7 @@
 //! 答え（POST /api/dashboard/query）とパネルの組み・中身の大きさ（W・H）から、描く物（字・値・色・置き場）を決める。
 //! 字の幅だけは描く側が測る（measure。体の字体で 11px の幅。撮影の道具の見せる値の書き出しは見積もりの幅を渡す）。
 
-use super::{dash, fmt};
+use super::{dash, fmt, look};
 use crate::theme::dash as col;
 use serde_json::Value;
 
@@ -95,11 +95,16 @@ pub fn label_fmt(fm: &Value, m: &Value) -> fmt::Fm {
 }
 
 /// 種類の色（catColors）: 名前の並び（字の順に並べた物）→ 名前ごとの色。名前の字から決まる色で、同じ図に同じ色は出さない。
+/// 色の並びは種類の色（CAT）か、パネルの色の組（書式の palette）。
 pub fn cat_colors(names: &[String]) -> Vec<(String, u32)> {
-    let list = col::CAT;
+    cat_colors_in(names, &col::CAT)
+}
+
+/// 種類の色を、色の並び list から選ぶ（catColors の list）。
+pub fn cat_colors_in(names: &[String], list: &[u32]) -> Vec<(String, u32)> {
     let b = list.len() as u32;
     let hash = |t: &str| t.chars().fold(0u32, |h, ch| h.wrapping_mul(31).wrapping_add(ch as u32));
-    let mut used = [false; 6];
+    let mut used = vec![false; list.len()];
     names
         .iter()
         .map(|n| {
@@ -152,6 +157,79 @@ pub struct Kpi {
     pub size: f32,
     /// 明細を開ける（数がある。今の画面の DR(0)）
     pub dr: bool,
+    /// 目標に対する進み（書式の数字の形が棒かメーターで、目標と数があるとき）
+    pub target: Option<Target>,
+}
+
+/// 数字の形（版 3.39.0。書式の kpi）: 目標までの横の棒（低いパネルは 1 行）か、半円のメーター（kpiTarget）。
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct Target {
+    /// bar・row（中身が 90px 未満の 1 行）・gauge
+    pub look: String,
+    /// 数・単位・目標の字（書式の桁・単位で）
+    pub num: String,
+    pub unit: String,
+    pub goal: String,
+    /// 達成率の字（Math.round(率×1000)/10 と %）と、目標に届いたか・棒とメーターの塗り（0〜1）
+    pub rate: String,
+    pub ok: bool,
+    pub fill: f64,
+    /// 塗りの色（系列の色の頭）と数の字の大きさ
+    pub color: u32,
+    pub size: f32,
+}
+
+/// メーターの数の大きさの下限（これより小さくしか入らないときは 1 行の形）と、単位の字の大きさの下限。
+pub const GAUGE_NUM_MIN: f32 = 16.;
+pub const GAUGE_UNIT_MIN: f32 = 11.;
+
+/// 目標に対する進み（v … 数・w・h … 中身の大きさ）。
+fn target(panel: &Value, m0: &Value, v: f64, w: f32, h: f32) -> Option<Target> {
+    let fm = &panel["fmt"];
+    let look = s(fm, "kpi");
+    let t = fm["target"].as_f64().filter(|t| *t != 0. && !t.is_nan())?;
+    if !matches!(look, "bar" | "gauge") {
+        return None;
+    }
+    let f = panel_fmt(fm);
+    let num = f.text(v);
+    let rate = v / t;
+    // メーターの数の大きさ（数〈太字 0.6em/字〉と単位〈0.4em の全角・11px より小さくしない〉が弧の内側〈半径 r − 太さ/2〉の、字の中ほどの高さの
+    // 幅の 9 割に入る大きさまで縮める。今の画面は R×0.5 のままで、横に広い数は弧の脚に重なる。GPUI_PLAN 段 G2c-3a）
+    let gauge = (look == "gauge").then(|| {
+        let r = (h - 34.).min(w / 2. - 12.).max(24.);
+        let inner = r - (r * 0.22).max(8.) / 2.;
+        let (digits, uc) = (0.6 * js_len(&num) as f32, unit(panel, m0).chars().count() as f32);
+        let mut z = (r * 0.5).clamp(14., 54.);
+        for _ in 0..3 {
+            let dy = r * 0.18 + z * 0.35;
+            let room = 2. * (inner * inner - dy * dy).max(0.).sqrt() * 0.9 - uc * (z * 0.4).max(GAUGE_UNIT_MIN);
+            z = z.min(room.max(0.) / digits.max(0.6));
+        }
+        z
+    });
+    // 低いパネルは 1 行（数・棒・達成率）。棒は中身が 90px 未満。メーターは弧の内に数が 16px で入らないとき
+    // （今の画面はメーターの絵を縮めて上にはみ出させるか、数を小さくして読めない。GPUI は 1 行の形にして数を見せる。GPUI_PLAN 段 G2c-3a）
+    let row = match gauge {
+        Some(z) => z < GAUGE_NUM_MIN,
+        None => h < 90.,
+    };
+    let size = match gauge {
+        _ if row => (h * 0.62).clamp(14., 40.).round(),
+        Some(z) => z.round(),
+        None => (64f32).min((h - 40.) * 0.62).min((w - 8.) / (js_len(&num) as f32 * 0.62 + 1.).max(2.)).max(14.).round(),
+    };
+    Some(Target {
+        look: if row { "row".into() } else { look.into() },
+        goal: f.text(t),
+        num,
+        unit: unit(panel, m0),
+        rate: format!("{}%", ((rate * 1000. + 0.5).floor()) / 10.),
+        ok: rate >= 1.,
+        fill: rate.clamp(0., 1.),
+        color: look::series_colors(panel)[0],
+        size,
+    })
 }
 
 pub fn kpi(panel: &Value, d: &Value, meta: String, w: f32, h: f32) -> Kpi {
@@ -181,7 +259,9 @@ pub fn kpi(panel: &Value, d: &Value, meta: String, w: f32, h: f32) -> Kpi {
     };
     let by_len = wide / (js_len(&text) as f32 * 0.62 + js_len(&unit) as f32 * 0.36 + 0.2).max(2.);
     let size = (88f32 * z).min(room * rate * z).min(by_len).max(14.).round();
-    Kpi { text, unit, meta, emph: dash::is_emph(panel), row, size, dr: main.is_some() }
+    let target = main.and_then(|v| target(panel, m0, v, w, h));
+    // 目標に対する進みの数は明細を開けない（今の画面の kpiTarget の数は data-dr を持たない）
+    Kpi { text, unit, meta, emph: dash::is_emph(panel), row, size, dr: main.is_some() && target.is_none(), target }
 }
 
 // ---- 設備ごとに並べる（esplit の facets。今の画面の dashboard-panels.js の facets） ----
@@ -239,8 +319,7 @@ pub fn facets(panel: &Value, d: &Value, w: f32, h: f32) -> Facets {
     let fs = arr(&d["facets"]);
     let (w, h) = (w.floor().max(60.), h.floor().max(40.));
     let (cols, shown, cw, ch) = facet_grid(fs.len(), w, h, true);
-    let src = dash::source_color(s(panel, "source"));
-    let pal: Vec<u32> = std::iter::once(src).chain(COLORS.iter().copied().filter(|c| *c != src)).collect();
+    let pal = look::series_colors(panel);
     // 1 つの中身は枠の内（幅 −2）・題の段の下（高さ −22）。今の画面の render と同じく px に切り捨て・最小 60×40
     let (iw, ih) = ((cw - 2.).floor().max(60.), (ch - 22.).floor().max(40.));
     let own = |name: &str| panel["fmt"]["colors"][name].as_str().and_then(|c| u32::from_str_radix(c.trim_start_matches('#'), 16).ok());
@@ -339,15 +418,17 @@ pub fn bars(panel: &Value, d: &Value, h: f32) -> Bars {
     let shown: Vec<(String, f64)> = if newest { leaves[total - limit..].to_vec() } else { leaves.iter().take(limit).cloned().collect() };
     // 名前ごとの色: 行の段が 1 つ・列の段なし・作業日など @ の列でなく時の段でもなく・全部の行が 8 つまで
     let r0 = rows_dim.first();
+    // 色の組を選んだ横棒（列の段なし）も、名前ごとに組の色（今の画面の rowColor）
     let few = nr == 1 && nc == 0 && r0.is_some_and(|r| !s(r, "column").starts_with('@') && !is_time_dim(r)) && total <= 8;
-    let colors = if few {
+    let pal = look::palette_of(&panel["fmt"]);
+    let colors = if few || (pal.is_some() && nc == 0) {
         let mut names: Vec<String> = leaves.iter().map(|(k, _)| name_of(k)).collect();
         js_sort(&mut names);
-        cat_colors(&names)
+        cat_colors_in(&names, pal.as_deref().unwrap_or(&col::CAT))
     } else {
         Vec::new()
     };
-    let base = dash::source_color(s(panel, "source"));
+    let base = look::series_colors(panel)[0];
     let lf = label_fmt(&panel["fmt"], &d["measures"][0]);
     let rows: Vec<BarRow> = shown
         .iter()
@@ -506,7 +587,7 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32) -> Trend {
     let (pl, pr, pb) = (44., 40., 26.);
     let iw = w - pl - pr;
     let ih = h - pt - pb;
-    let color = dash::source_color(s(panel, "source"));
+    let color = look::series_colors(panel)[0];
     let date_axis = is_time_dim(x0) && keys.first().is_some_and(|k| k.len() == 10 && k.as_bytes()[4] == b'-');
     let axis = if date_axis { day_axis(&keys) } else { keys.clone() };
     let n = axis.len();
@@ -705,6 +786,37 @@ mod tests {
         assert_eq!((k.text.as_str(), k.unit.as_str()), ("–", "本"));
         assert_eq!(unit(&json!({"fmt": {"utext": "台"}}), &json!({"agg": "lots"})), "台");
         assert_eq!(unit(&json!({}), &json!({"agg": "count"})), "件");
+    }
+
+    /// 数字の形が棒・メーターで目標があるとき（今の画面の kpiTarget）: 中身が 90px 未満の棒と、弧の内に数が 16px で入らないメーターは 1 行・達成率の字と塗り・届いたか・
+    /// 進みの数は明細を開けない。数の形や目標 0 は目標の形にしない。
+    #[test]
+    fn kpi_target_bar_row_and_gauge() {
+        let d = json!({"cells": [{"c": [], "r": [], "v": [1200]}], "measures": [{"agg": "lots"}]});
+        let p = |kpi: &str, t: f64| json!({"source": "src:wip", "fmt": {"kpi": kpi, "target": t}});
+        let k = kpi(&p("bar", 1500.), &d, String::new(), 535., 200.);
+        let t = k.target.clone().unwrap();
+        assert_eq!(
+            (t.look.as_str(), t.num.as_str(), t.unit.as_str(), t.goal.as_str(), t.rate.as_str()),
+            ("bar", "1,200", "ロット", "1,500", "80%")
+        );
+        assert_eq!((t.ok, t.fill, t.size, k.dr), (false, 0.8, 64., false));
+        let t = kpi(&p("bar", 1500.), &d, String::new(), 535., 73.).target.unwrap();
+        assert_eq!((t.look.as_str(), t.size), ("row", 40.));
+        let t = kpi(&p("gauge", 800.), &d, String::new(), 535., 200.).target.unwrap();
+        assert_eq!((t.look.as_str(), t.rate.as_str(), t.ok, t.fill, t.size), ("gauge", "150%", true, 1., 54.));
+        // 横に広い数は弧の内側に入る大きさまで縮める（535×100: 半径 66・内側 58.7・単位は 11px より小さくしない → 33 でなく 19）
+        assert_eq!(kpi(&p("gauge", 800.), &d, String::new(), 535., 100.).target.unwrap().size, 19.);
+        // 弧の内に数が 16px で入らない低いパネルは 1 行の形（「1,200ロット」は 535 幅で 90px が境）
+        let t = kpi(&p("gauge", 800.), &d, String::new(), 535., 89.).target.unwrap();
+        assert_eq!((t.look.as_str(), t.size), ("row", 40.));
+        assert_eq!(kpi(&p("gauge", 800.), &d, String::new(), 535., 57.).target.unwrap().size, 35.);
+        let t = kpi(&p("gauge", 800.), &d, String::new(), 535., 90.).target.unwrap();
+        assert_eq!((t.look.as_str(), t.size), ("gauge", 16.));
+        for (look, goal) in [("", 1500.), ("bar", 0.)] {
+            let k = kpi(&p(look, goal), &d, String::new(), 535., 200.);
+            assert!(k.target.is_none() && k.dr, "{look} {goal}");
+        }
     }
 
     #[test]

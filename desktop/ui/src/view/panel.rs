@@ -1,11 +1,12 @@
 //! パネル（枠と中身）。枠は dashboard.css の .db-p（白い面・角丸 10・枠 1・影・題の段・添え書き・下の知らせ）、中身は形ごと
 //! （数字・横棒・時の縦棒・合わせた表）。置き場と値は見せる値（model::screen::Panel）で決まっていて、ここは描くだけ。
 
+use super::look::{arc, mark, Ink};
 use super::table;
 use crate::model::bubble::Bubble;
 use crate::model::drill;
 use crate::model::edit::Tools;
-use crate::model::panel::{BarLayout, Bars, Facets, Kpi, Trend};
+use crate::model::panel::{BarLayout, Bars, Facets, Kpi, Target, Trend};
 use crate::model::screen::{Body, EditVm, Panel};
 use crate::theme::{dash as dc, fs, pal, u};
 use crate::widgets::{alpha, hex, icon, line, rect, shadow_sm, text_at, text_w, Align, Icon};
@@ -77,7 +78,7 @@ fn corners(id: &str, sel: bool) -> Div {
 
 /// 編集の見出しの小さなボタン（.db-pbtn.is-ic: 高さ 24・幅 28 から・左右の余白 6・絵 14）。danger は消す（ふだんは灰・指を置くか
 /// 1 回押すと赤の地）。
-fn ic_btn(kind: Icon, word: &str, danger: bool, armed: bool) -> Div {
+fn ic_btn(kind: Icon, word: &str, danger: bool, armed: bool, ink: Ink) -> Div {
     let d = div()
         .flex()
         .flex_none()
@@ -92,20 +93,20 @@ fn ic_btn(kind: Icon, word: &str, danger: bool, armed: bool) -> Div {
         .text_size(u(12.))
         .font_weight(FontWeight::BOLD)
         .whitespace_nowrap();
-    let ink = |c: u32| hex(c);
     if armed {
         return d
             .border_color(hex(0xc0392b))
             .bg(hex(0xfbe7e3))
-            .text_color(ink(0x8a2a1c))
-            .child(icon(kind, 14., ink(0x8a2a1c)))
+            .text_color(hex(0x8a2a1c))
+            .child(icon(kind, 14., hex(0x8a2a1c)))
             .child(word.to_string());
     }
+    let (bg, line_c, meta) = ink.btn;
     let (c, hover_bg, hover_line, hover_ink) =
-        if danger { (pal::MUTED, 0xfbe7e3, 0xc0392b, 0x8a2a1c) } else { (pal::H_META, pal::SURFACE, pal::H_INPUT, pal::H_INPUT) };
+        if danger { (ink.muted, 0xfbe7e3, 0xc0392b, 0x8a2a1c) } else { (meta, bg, pal::H_INPUT, pal::H_INPUT) };
     d.group(IC_GROUP)
-        .border_color(hex(pal::LINE))
-        .bg(hex(pal::SURFACE))
+        .border_color(hex(line_c))
+        .bg(hex(bg))
         .text_color(hex(c))
         .hover(move |s| s.bg(hex(hover_bg)).border_color(hex(hover_line)).text_color(hex(hover_ink)))
         .child(hover_icon(kind, 14., c, hover_ink))
@@ -159,9 +160,9 @@ pub type Hook<'a> = &'a mut dyn FnMut(Div, Hit, &str) -> AnyElement;
 /// パネルの題。スライサーで替えた期間の言葉は、今の画面の .db-tsw と同じ札（淡い藍の地・角の丸み 4・左右の余白 3・外の余白 1・
 /// 下の線 1.5 の #9db5d2）にする。題の幅の見積もり（screen.rs の HeadParts の marked の 8）は、この札の余白と外の余白の和。
 /// 入らないときは札の後の字から「…」で切る（札の前の字と札は切らない。題はふつう札の前の字が短い）。
-fn title(p: &Panel) -> Div {
+fn title(p: &Panel, ink: Ink) -> Div {
     let text =
-        || div().whitespace_nowrap().text_size(u(fs::MD)).line_height(u(19.6)).font_weight(FontWeight::BOLD).text_color(hex(pal::INK));
+        || div().whitespace_nowrap().text_size(u(fs::MD)).line_height(u(19.6)).font_weight(FontWeight::BOLD).text_color(hex(ink.ink));
     let row = div().flex().items_center().flex_shrink(1.).min_w(u(fs::MD * 3.)).overflow_hidden();
     let Some(r) = p.title_mark.clone().filter(|r| r.end <= p.title.len()) else {
         return row.child(text().min_w_0().overflow_hidden().text_ellipsis().child(p.title.clone()));
@@ -194,12 +195,14 @@ fn title(p: &Panel) -> Div {
 pub fn render(p: &Panel, radius: f32, window: &Window, ed: Option<&EditVm>, mut hook: Hook) -> Div {
     let r = p.rect;
     let (sel, dragged) = ed.map(|e| (e.sel == p.id, e.drag == p.id)).unwrap_or((false, false));
+    // 字と線の色（夜の枠は暗い地に明るい字）
+    let ink = Ink::of(&p.look.frame);
     // 題に「panel=<id>」の名前（押す操作の筋書きの right:panel=<id> は今の画面と同じく題を右クリックする。題の外は数の印のことがある）
     let mut head = crate::probe::Row::new(div().flex().flex_none().items_center().gap(u(8.)).min_h(u(26.)).h(u(26.)).overflow_hidden());
     if let Some(c) = p.dot {
         head = head.child(div().flex_none().size(u(9.)).rounded(u(999.)).bg(hex(c)), None);
     }
-    head = head.child(title(p), Some(crate::probe::id("panel", Some(&p.id))));
+    head = head.child(title(p, ink), Some(crate::probe::id("panel", Some(&p.id))));
     if let Some((n, unit)) = &p.head_num {
         // 中身が低すぎる数字のパネルは、数を題の右に（model::screen の head_num。.db-hnum: 数 15 太字・単位 12 太字・間 3）
         let num = div()
@@ -211,11 +214,11 @@ pub fn render(p: &Panel, radius: f32, window: &Window, ed: Option<&EditVm>, mut 
                 div()
                     .text_size(u(15.))
                     .font_weight(FontWeight::BOLD)
-                    .text_color(hex(if p.emph { dc::EMPH_NUM } else { pal::INK }))
+                    .text_color(hex(if p.emph { dc::EMPH_NUM } else { ink.ink }))
                     .child(n.clone()),
             )
             .when(!unit.is_empty(), |d| {
-                d.child(div().text_size(u(12.)).font_weight(FontWeight::BOLD).text_color(hex(pal::MUTED)).child(unit.clone()))
+                d.child(div().text_size(u(12.)).font_weight(FontWeight::BOLD).text_color(hex(ink.muted)).child(unit.clone()))
             });
         head = head.child(num, None);
     }
@@ -260,11 +263,11 @@ pub fn render(p: &Panel, radius: f32, window: &Window, ed: Option<&EditVm>, mut 
             .border_1()
             .text_size(u(12.))
             .font_weight(FontWeight::BOLD)
-            .text_color(hex(pal::H_META))
+            .text_color(hex(ink.btn.2))
             .whitespace_nowrap();
         let label = label.to_string();
         if quiet {
-            d.border_color(gpui::transparent_black()).hover(|s| s.border_color(hex(pal::LINE)).bg(hex(pal::SURFACE))).child(label)
+            d.border_color(gpui::transparent_black()).hover(|s| s.border_color(hex(ink.btn.1)).bg(hex(ink.btn.0))).child(label)
         } else if on {
             // 効いている（.db-filt.is-on: 淡い藍の地・藍の枠と字）
             d.border_color(hex(pal::H_INPUT))
@@ -273,11 +276,11 @@ pub fn render(p: &Panel, radius: f32, window: &Window, ed: Option<&EditVm>, mut 
                 .child(icon(Icon::Filter, 13., hex(pal::H_INPUT)))
                 .child(label)
         } else {
-            d.border_color(hex(pal::LINE))
-                .bg(hex(pal::SURFACE))
+            d.border_color(hex(ink.btn.1))
+                .bg(hex(ink.btn.0))
                 .opacity(0.75)
                 .hover(|s| s.opacity(1.))
-                .child(icon(Icon::Filter, 13., hex(pal::H_META)))
+                .child(icon(Icon::Filter, 13., hex(ink.btn.2)))
                 .child(label)
         }
     };
@@ -312,7 +315,7 @@ pub fn render(p: &Panel, radius: f32, window: &Window, ed: Option<&EditVm>, mut 
                     .child(icon(Icon::Filter, 13., hex(pal::H_INPUT)))
                     .child(p.filt.clone())
             } else {
-                ic_btn(Icon::Filter, "", false, false)
+                ic_btn(Icon::Filter, "", false, false, ink)
             };
             head = head.child(hook(f, Hit::Filter, &fid), Some(fid));
             if let Tools::Edit { armed } = p.tools {
@@ -322,14 +325,14 @@ pub fn render(p: &Panel, radius: f32, window: &Window, ed: Option<&EditVm>, mut 
                     ("db-del", Icon::Bin, Hit::Del, true),
                 ] {
                     let id = tool(name);
-                    let b = ic_btn(kind, if danger && armed { "消す？" } else { "" }, danger, danger && armed);
+                    let b = ic_btn(kind, if danger && armed { "消す？" } else { "" }, danger, danger && armed, ink);
                     head = head.child(hook(b, hit, &id), Some(id));
                 }
             } else {
-                head = head.child(composing(), None);
+                head = head.child(composing(ink), None);
             }
         }
-        Tools::Composing { filt: false } => head = head.child(composing(), None),
+        Tools::Composing { filt: false } => head = head.child(composing(ink), None),
         Tools::More => {
             let id = tool("db-more");
             let b = div()
@@ -367,8 +370,19 @@ pub fn render(p: &Panel, radius: f32, window: &Window, ed: Option<&EditVm>, mut 
         .shadow(shadow_sm())
         .overflow_hidden();
     // 編集のとき（.db-screen.is-edit .db-p）: 枠 1.5 の淡い灰・選んだパネルは藍・引いている間は薄く。
-    // 組んでいるパネル（.is-editing.is-focus）は琥珀の枠と、浮かせる大きな影（0 12px 36px --pop-shadow）
+    // 組んでいるパネル（.is-editing.is-focus）は琥珀の枠と、浮かせる大きな影（0 12px 36px --pop-shadow）。
+    // 見せ方の枠と地（帯・線・地・影・夜）は view::look::frame（編集の枠は帯と線の色を上書きする）
     let editing = matches!(p.tools, Tools::Composing { .. });
+    let edit_line = ed.map(|_| {
+        if editing {
+            pal::ACCENT
+        } else if sel {
+            pal::H_INPUT
+        } else {
+            EDIT_LINE
+        }
+    });
+    card = super::look::frame(card, &p.look, edit_line, !editing && !sel);
     if editing {
         card = card.shadow(vec![gpui::BoxShadow {
             color: alpha(0x0c2230, 0.22),
@@ -378,20 +392,12 @@ pub fn render(p: &Panel, radius: f32, window: &Window, ed: Option<&EditVm>, mut 
             inset: false,
         }]);
     }
-    card = match ed {
-        Some(_) => card
-            .border(u(1.5))
-            .border_color(hex(if editing {
-                pal::ACCENT
-            } else if sel {
-                pal::H_INPUT
-            } else {
-                EDIT_LINE
-            }))
-            .group(format!("db-p-{}", p.id))
-            .when(dragged, |d| d.opacity(0.55)),
-        None => card.border_1().border_color(hex(pal::LINE_SOFT)),
-    };
+    if ed.is_some() {
+        card = card.group(format!("db-p-{}", p.id)).when(dragged, |d| d.opacity(0.55));
+        if let Some(strip) = super::look::edit_strip(&p.look, radius - 1.5) {
+            card = card.child(strip);
+        }
+    }
     if p.emph {
         card = card.child(
             div()
@@ -416,7 +422,7 @@ pub fn render(p: &Panel, radius: f32, window: &Window, ed: Option<&EditVm>, mut 
                 .h(u(16.8))
                 .text_size(u(12.))
                 .line_height(u(16.8))
-                .text_color(hex(pal::MUTED)),
+                .text_color(hex(ink.muted)),
         );
     }
     // この PC の絞り込みの札（.db-pq: 見出しの下・左 17・2 段まで。× で 1 つずつ外す）
@@ -462,20 +468,20 @@ pub fn render(p: &Panel, radius: f32, window: &Window, ed: Option<&EditVm>, mut 
     let body = if matches!(p.body, Body::Kpi(_)) { body } else { body.overflow_hidden() };
     let mut nums = Nums { panel: &p.id, hook: &mut hook };
     let body = match &p.body {
-        Body::Wait => body.child(note("数えています…")),
-        Body::Error(e) => body.child(note(&format!("読めませんでした: {e}")).text_color(hex(pal::DANGER))),
-        Body::Later(v) => body.child(note(&format!("この形（{v}）は後の段で移します"))),
+        Body::Wait => body.child(note("数えています…", ink)),
+        Body::Error(e) => body.child(note(&format!("読めませんでした: {e}"), ink).text_color(hex(pal::DANGER))),
+        Body::Later(v) => body.child(note(&format!("この形（{v}）は後の段で移します"), ink)),
         Body::Kpi(_) if p.head_num.is_some() => body,
-        Body::Kpi(k) => body.child(kpi(k, p.body_w, p.body_h, window, &mut nums)),
-        Body::Facets(f) => body.child(facets(f, window, &mut nums)),
-        Body::Bars(b, l) => body.child(bars(b, l, &mut nums)),
-        Body::Trend(t) => body.child(trend(t, p.body_w, p.body_h, &mut nums)),
-        Body::Bubble(b) => body.child(bubble(b, window)),
-        Body::Board(b, f, ws) => body.child(table::render(b, f, ws, &mut nums)),
+        Body::Kpi(k) => body.child(kpi(k, p.body_w, p.body_h, window, ink, &mut nums)),
+        Body::Facets(f) => body.child(facets(f, window, ink, &mut nums)),
+        Body::Bars(b, l) => body.child(bars(b, l, ink, &p.look.style, &mut nums)),
+        Body::Trend(t) => body.child(trend(t, p.body_w, p.body_h, ink, &p.look.style, &mut nums)),
+        Body::Bubble(b) => body.child(bubble(b, window, ink)),
+        Body::Board(b, f, ws) => body.child(table::render(b, f, ws, ink, &mut nums)),
     };
     card = card.child(body);
     if !p.foot.is_empty() {
-        card = card.child(line(p.foot.clone()).flex_none().text_size(u(fs::XS)).text_color(hex(pal::H_META)));
+        card = card.child(line(p.foot.clone()).flex_none().text_size(u(fs::XS)).text_color(hex(ink.meta)));
     }
     if ed.is_some() {
         card = card.child(corners(&p.id, sel));
@@ -483,14 +489,14 @@ pub fn render(p: &Panel, radius: f32, window: &Window, ed: Option<&EditVm>, mut 
     card
 }
 
-fn note(t: &str) -> Div {
-    div().p(u(8.)).text_size(u(fs::SM)).text_color(hex(pal::MUTED)).child(t.to_string())
+fn note(t: &str, ink: Ink) -> Div {
+    div().p(u(8.)).text_size(u(fs::SM)).text_color(hex(ink.muted)).child(t.to_string())
 }
 
 /// 設備ごとに並べる（.dp-facets: 格子・間 8。.dp-facet: 枠・角丸 8・淡い地・余白 2 6 4。題は色の印 9×9 と名前 12.5px 太字）。
-fn facets(f: &Facets, window: &Window, nums: &mut Nums) -> Div {
+fn facets(f: &Facets, window: &Window, ink: Ink, nums: &mut Nums) -> Div {
     if f.items.is_empty() {
-        return note("当たる設備がありません（設備・条件・期間を見直してください）");
+        return note("当たる設備がありません（設備・条件・期間を見直してください）", ink);
     }
     // 数を収める箱: 大きさの見積もり（model の iw・ih: 枠の内・題の下 22）の後、今の画面は描いた箱（枠 1・余白 6 と 2・4・題 18 を除く）に
     // 収まるまで縮める。kpi は幅から 8 を引いて見るので、その分を足して渡す
@@ -505,7 +511,7 @@ fn facets(f: &Facets, window: &Window, nums: &mut Nums) -> Div {
             .h(u(18.))
             .text_size(u(12.5))
             .font_weight(FontWeight::BOLD)
-            .text_color(hex(pal::INK))
+            .text_color(hex(ink.ink))
             .child(div().flex_none().size(u(9.)).rounded(u(2.)).bg(hex(x.color)))
             .child(line(x.name.clone()));
         g = g.child(
@@ -523,14 +529,17 @@ fn facets(f: &Facets, window: &Window, nums: &mut Nums) -> Div {
                 .bg(hex(pal::SURFACE_1))
                 .overflow_hidden()
                 .child(head)
-                .child(div().flex_1().min_h_0().overflow_hidden().child(kpi(&x.kpi, fit_w, fit_h, window, nums))),
+                .child(div().flex_1().min_h_0().overflow_hidden().child(kpi(&x.kpi, fit_w, fit_h, window, ink, nums))),
         );
     }
     g
 }
 
 /// 数字: 数（入るまで 1px ずつ縮める）・単位・添え書き（数の横に 2 行まで）。
-fn kpi(k: &Kpi, w: f32, h: f32, window: &Window, nums: &mut Nums) -> Div {
+fn kpi(k: &Kpi, w: f32, h: f32, window: &Window, ink: Ink, nums: &mut Nums) -> Div {
+    if let Some(t) = &k.target {
+        return kpi_target(k, t, w, h, ink);
+    }
     let unit_size = |z: f32| (z * 0.32).max(12.);
     let width = |z: f32| {
         text_w(window, &k.text, z, true)
@@ -553,7 +562,7 @@ fn kpi(k: &Kpi, w: f32, h: f32, window: &Window, nums: &mut Nums) -> Div {
                 .text_size(u(z))
                 .line_height(u(z * line_h))
                 .font_weight(FontWeight::BOLD)
-                .text_color(hex(if k.emph { dc::EMPH_NUM } else { pal::INK }))
+                .text_color(hex(if k.emph { dc::EMPH_NUM } else { ink.ink }))
                 .child(k.text.clone()),
         )
         .when(!k.unit.is_empty(), |d| {
@@ -562,7 +571,7 @@ fn kpi(k: &Kpi, w: f32, h: f32, window: &Window, nums: &mut Nums) -> Div {
                     .ml(u(unit_size(z) * 0.18))
                     .text_size(u(unit_size(z)))
                     .font_weight(FontWeight::BOLD)
-                    .text_color(hex(pal::MUTED))
+                    .text_color(hex(ink.muted))
                     .child(k.unit.clone()),
             )
         });
@@ -574,7 +583,7 @@ fn kpi(k: &Kpi, w: f32, h: f32, window: &Window, nums: &mut Nums) -> Div {
         num.into_any_element()
     };
     let meta =
-        div().flex_1().min_w_0().text_size(u(12.)).line_height(u(16.2)).text_color(hex(pal::MUTED)).line_clamp(2).child(k.meta.clone());
+        div().flex_1().min_w_0().text_size(u(12.)).line_height(u(16.2)).text_color(hex(ink.muted)).line_clamp(2).child(k.meta.clone());
     let box_ = div().size_full().flex();
     if k.row {
         box_.flex_row().items_center().gap(u(14.)).child(num).when(!k.meta.is_empty(), |d| d.child(meta))
@@ -583,20 +592,124 @@ fn kpi(k: &Kpi, w: f32, h: f32, window: &Window, nums: &mut Nums) -> Div {
     }
 }
 
+/// 目標までの棒の地（.dp-track の #e4e9ee）と、届いた達成率の色（.is-ok）。
+const TRACK: u32 = 0xe4e9ee;
+const RATE_OK: u32 = 0x1d6b46;
+
+/// 目標に対する進み（今の画面の kpiTarget）: bar … 数と達成率の行・目標までの棒・目標と添え書き（縦に並べ、間 6）／
+/// row … 中身が 90px 未満の 1 行に数・棒・達成率と目標／gauge … 半円のメーター（真ん中に数・下に達成率と目標・添え書き）。
+fn kpi_target(k: &Kpi, t: &Target, w: f32, h: f32, ink: Ink) -> Div {
+    let num_c = hex(if k.emph { dc::EMPH_NUM } else { ink.ink });
+    let unit_z = (t.size * 0.32).max(12.);
+    let num = |z: f32| {
+        div()
+            .flex()
+            .flex_none()
+            .items_baseline()
+            .child(div().text_size(u(z)).line_height(u(z * 1.05)).font_weight(FontWeight::BOLD).text_color(num_c).child(t.num.clone()))
+            .when(!t.unit.is_empty(), |d| {
+                d.child(
+                    div()
+                        .ml(u(unit_z * 0.18))
+                        .text_size(u(unit_z))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(hex(ink.muted))
+                        .child(t.unit.clone()),
+                )
+            })
+    };
+    let ok_mark = if t.ok { "✓ " } else { "" };
+    let rate_c = hex(if t.ok { RATE_OK } else { ink.meta });
+    let goal = format!("{}{}", t.goal, t.unit);
+    let track = || {
+        div()
+            .h(u(10.))
+            .rounded(u(5.))
+            .bg(hex(TRACK))
+            .overflow_hidden()
+            .child(div().h_full().w(gpui::relative(t.fill as f32)).rounded(u(5.)).bg(hex(t.color)))
+    };
+    let small = |x: String| div().text_size(u(12.)).text_color(hex(ink.muted)).whitespace_nowrap().child(x);
+    match t.look.as_str() {
+        "gauge" => {
+            let r = (h - 34.).min(w / 2. - 12.).max(24.);
+            let (cx, cy) = (w / 2., r + 6.);
+            let th = (r * 0.22).max(8.);
+            let a = std::f32::consts::PI * (1. - t.fill as f32);
+            let mut dial =
+                div().relative().flex_none().w(u(w)).h(u(cy + 4.)).child(arc((cx, cy), r, th, std::f32::consts::PI, 0., hex(TRACK)));
+            if t.fill > 0. {
+                dial = dial.child(arc((cx, cy), r, th, std::f32::consts::PI, a, hex(t.color)));
+            }
+            let base = cy - r * 0.18;
+            let unit = (t.size * 0.4).max(crate::model::panel::GAUGE_UNIT_MIN).round();
+            dial = dial.child(
+                div()
+                    .absolute()
+                    .left_0()
+                    .top(u(base - t.size * 0.98))
+                    .w(u(w))
+                    .h(u(t.size * 1.25))
+                    .flex()
+                    .justify_center()
+                    .items_baseline()
+                    .font_weight(FontWeight::EXTRA_BOLD)
+                    .child(div().text_size(u(t.size)).text_color(hex(ink.ink)).child(t.num.clone()))
+                    .child(div().text_size(u(unit)).font_weight(FontWeight::BOLD).text_color(hex(ink.muted)).child(t.unit.clone())),
+            );
+            let rate = div()
+                .flex()
+                .flex_wrap()
+                .justify_center()
+                .items_baseline()
+                .gap(u(10.))
+                .child(div().text_size(u(13.)).font_weight(FontWeight::BOLD).text_color(rate_c).child(format!("{ok_mark}達成 {}", t.rate)))
+                .child(small(format!("目標 {goal}")))
+                .when(!k.meta.is_empty(), |d| d.child(small(k.meta.clone())));
+            div().size_full().flex().flex_col().items_center().justify_center().child(dial).child(rate)
+        }
+        "row" => div().size_full().flex().items_center().gap(u(12.)).child(num(t.size)).child(track().flex_1().min_w(u(40.))).child(
+            div()
+                .flex()
+                .flex_none()
+                .items_baseline()
+                .text_size(u(15.))
+                .font_weight(FontWeight::EXTRA_BOLD)
+                .text_color(rate_c)
+                .child(format!("{ok_mark}{}", t.rate))
+                .child(small(format!("／{goal}")).ml(u(2.)).font_weight(FontWeight::SEMIBOLD)),
+        ),
+        _ => {
+            let meta = if k.meta.is_empty() { format!("目標 {goal}") } else { format!("目標 {goal}　{}", k.meta) };
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .justify_center()
+                .gap(u(6.))
+                .child(div().flex().items_baseline().gap(u(12.)).child(num(t.size)).child(
+                    div().text_size(u(15.)).font_weight(FontWeight::EXTRA_BOLD).text_color(rate_c).child(format!("{ok_mark}{}", t.rate)),
+                ))
+                .child(track())
+                .child(small(meta).overflow_hidden().text_ellipsis())
+        }
+    }
+}
+
 /// 横棒: 名前（右寄せ・入らなければ「…」）・棒・値の札。
-fn bars(b: &Bars, l: &BarLayout, nums: &mut Nums) -> Div {
+fn bars(b: &Bars, l: &BarLayout, ink: Ink, style: &str, nums: &mut Nums) -> Div {
     let g = div().size_full().relative();
     if b.empty {
-        return g.child(note("当たる行がありません（条件・期間を見直してください）"));
+        return g.child(note("当たる行がありません（条件・期間を見直してください）", ink));
     }
     let mut g = crate::probe::Row::new(g);
     for (i, r) in b.rows.iter().enumerate() {
         let mid = l.pt + l.rh * (i as f32 + 0.5);
-        g = g.child(text_at(r.name.clone(), l.pl - 8., mid + 4., 11., l.pl - 10., Align::End).text_color(hex(dc::AXIS)), None);
+        g = g.child(text_at(r.name.clone(), l.pl - 8., mid + 4., 11., l.pl - 10., Align::End).text_color(hex(ink.axis)), None);
         let bw = l.iw * (r.v / b.max) as f32;
         let by = l.pt + l.rh * i as f32 + (l.rh - l.bh) / 2.;
         let (el, id) = nums.wrap(
-            dr_rect(rect(l.pl, by, bw, l.bh, hex(r.color))),
+            dr_rect(mark(l.pl, by, bw, l.bh, r.color, 1., style)),
             drill::key(None, &drill::strs(&r.key), &[], 0),
             r.title.clone(),
             String::new(),
@@ -604,7 +717,7 @@ fn bars(b: &Bars, l: &BarLayout, nums: &mut Nums) -> Div {
         g = g.child(el, Some(id));
         let lab = text_at(r.text.clone(), l.pl + bw + 6., by + l.bh - 2., 11., l.pr + 40., Align::Start);
         g = g.child(
-            if b.strong { lab.font_weight(FontWeight::BOLD).text_color(hex(dc::VALUE_INK)) } else { lab.text_color(hex(dc::AXIS)) },
+            if b.strong { lab.font_weight(FontWeight::BOLD).text_color(hex(ink.value)) } else { lab.text_color(hex(ink.axis)) },
             None,
         );
     }
@@ -620,10 +733,10 @@ fn dr_rect(d: Div) -> Div {
 }
 
 /// 時の縦棒: 縦の目盛りと補助線・棒（不透明度 .82）・底の線・横の札・値の札。
-fn trend(t: &Trend, w: f32, h: f32, nums: &mut Nums) -> Div {
+fn trend(t: &Trend, w: f32, h: f32, ink: Ink, style: &str, nums: &mut Nums) -> Div {
     let g = div().size_full().relative();
     if t.empty {
-        return g.child(note("描く行がありません。"));
+        return g.child(note("描く行がありません。", ink));
     }
     let mut g = crate::probe::Row::new(g);
     let l = t.layout;
@@ -631,8 +744,8 @@ fn trend(t: &Trend, w: f32, h: f32, nums: &mut Nums) -> Div {
     let base = l.pt + l.ih;
     for (f, label) in &t.ticks {
         let y = l.pt + l.ih * (1. - f);
-        g = g.child(rect(l.pl, y, w - 56. - l.pl, 1., hex(dc::GRID_LINE)), None);
-        g = g.child(text_at(label.clone(), l.pl - 6., y + 4., 11., l.pl - 8., Align::End).text_color(hex(dc::AXIS)), None);
+        g = g.child(rect(l.pl, y, w - 56. - l.pl, 1., alpha(dc::GRID_LINE, ink.rule)), None);
+        g = g.child(text_at(label.clone(), l.pl - 6., y + 4., 11., l.pl - 8., Align::End).text_color(hex(ink.axis)), None);
     }
     let slot = l.iw / n.max(1) as f32;
     let every = t.days.iter().skip(1).position(|d| !d.tick.is_empty()).map(|i| i + 1).unwrap_or(n.max(1));
@@ -641,7 +754,7 @@ fn trend(t: &Trend, w: f32, h: f32, nums: &mut Nums) -> Div {
         let x = l.x(i, n);
         if d.v != 0. {
             let y = l.pt + l.ih * (1. - (d.v / t.max) as f32);
-            let bar = dr_rect(rect(x - l.bw / 2., y, l.bw, base - y, alpha(t.color, 0.82)));
+            let bar = dr_rect(mark(x - l.bw / 2., y, l.bw, base - y, t.color, 0.82, style));
             let (el, id) = nums.wrap(bar, drill::key(None, &[Value::String(d.key.clone())], &[], 0), d.title.clone(), String::new());
             g = g.child(el, Some(id));
             if !d.label.is_empty() {
@@ -651,8 +764,8 @@ fn trend(t: &Trend, w: f32, h: f32, nums: &mut Nums) -> Div {
                 labels.push(
                     text_at(d.label.clone(), x, y - 5., 11., lw, Align::Middle)
                         .font_weight(FontWeight::BOLD)
-                        .text_color(hex(dc::VALUE_INK))
-                        .bg(alpha(pal::SURFACE, 0.9))
+                        .text_color(hex(ink.value))
+                        .bg(alpha(ink.surface, 0.9))
                         .rounded(u(3.)),
                 );
             }
@@ -660,12 +773,12 @@ fn trend(t: &Trend, w: f32, h: f32, nums: &mut Nums) -> Div {
         if !d.tick.is_empty() {
             g = g.child(
                 text_at(d.tick.clone(), x, h - l.pb + 16., 11., (slot * every as f32 - 4.).max(8.), Align::Middle)
-                    .text_color(hex(dc::AXIS)),
+                    .text_color(hex(ink.axis)),
                 None,
             );
         }
     }
-    g = g.child(rect(l.pl, base, w - l.pr - l.pl, 1., hex(dc::BASE_LINE)), None);
+    g = g.child(rect(l.pl, base, w - l.pr - l.pl, 1., alpha(dc::BASE_LINE, ink.rule)), None);
     for lab in labels {
         g = g.child(lab, None);
     }
@@ -673,8 +786,8 @@ fn trend(t: &Trend, w: f32, h: f32, nums: &mut Nums) -> Div {
 }
 
 /// 白い縁の代わりの板（今の画面の SVG の字は白い縁〈stroke 4px〉で、線・円に掛かっても読める。GPUI の字には縁が無いので、字の幅の白い板を敷く）。
-fn plate(d: Div) -> Div {
-    d.bg(alpha(pal::SURFACE, 0.9)).rounded(u(3.))
+fn plate(d: Div, ink: Ink) -> Div {
+    d.bg(alpha(ink.surface, 0.9)).rounded(u(3.))
 }
 
 /// 横の破線（基準線: 6 引いて 3 空ける。太さ 1.6）。
@@ -690,11 +803,11 @@ fn dashed(x0: f32, x1: f32, y: f32, color: gpui::Hsla) -> Vec<Div> {
 
 /// バブル: 補助線と目盛り（縦・横）・基準線・円（不透明度 .45 の地と縁）・名前・軸の名前・凡例の段。
 /// 縦軸の名前は、今の画面の左の回した字（rotate -90）の所へ、1 字ずつ積む縦書きで置く（GPUI の字は回せない。GPUI_PLAN の「GPUI に同じ物が無い所」）。
-fn bubble(b: &Bubble, window: &Window) -> Div {
+fn bubble(b: &Bubble, window: &Window, ink: Ink) -> Div {
     // 凡例の段（高さ 20。書式の凡例が「下」でなければ図の上: 今の画面の .dp-legend）
     let legend = (!b.legend.is_empty())
-        .then(|| div().flex_none().h(u(20.)).flex().items_center().text_size(u(12.)).text_color(hex(pal::H_META)).child(b.legend.clone()));
-    let chart = bubble_chart(b, window);
+        .then(|| div().flex_none().h(u(20.)).flex().items_center().text_size(u(12.)).text_color(hex(ink.meta)).child(b.legend.clone()));
+    let chart = bubble_chart(b, window, ink);
     let mut col = div().size_full().flex().flex_col();
     match legend {
         Some(l) if b.legend_below => col = col.child(chart).child(l),
@@ -705,32 +818,32 @@ fn bubble(b: &Bubble, window: &Window) -> Div {
 }
 
 /// バブルの図（凡例の段を引いた高さ b.h の中に、目盛り・基準線・円・名前・軸の名前を置く）。
-fn bubble_chart(b: &Bubble, window: &Window) -> Div {
+fn bubble_chart(b: &Bubble, window: &Window, ink: Ink) -> Div {
     let g = div().flex_none().w_full().h(u(b.h)).relative();
     if !b.empty.is_empty() {
-        return g.child(note(&b.empty));
+        return g.child(note(&b.empty, ink));
     }
     let mut g = crate::probe::Row::new(g);
     let (x0, x1, top, bottom) = (b.pl, b.w - b.pr, b.pt, b.h - b.pb);
     for (y, t) in &b.yticks {
         if b.grid {
-            g = g.child(rect(x0, *y, x1 - x0, 1., hex(dc::GRID_LINE)), None);
+            g = g.child(rect(x0, *y, x1 - x0, 1., alpha(dc::GRID_LINE, ink.rule)), None);
         }
-        g = g.child(text_at(t.clone(), x0 - 6., y + 4., 11., x0 - 8., Align::End).text_color(hex(dc::AXIS)), None);
+        g = g.child(text_at(t.clone(), x0 - 6., y + 4., 11., x0 - 8., Align::End).text_color(hex(ink.axis)), None);
     }
     let gap = if b.xticks.len() > 1 { (b.xticks[1].0 - b.xticks[0].0).abs() } else { x1 - x0 };
     for (x, t) in &b.xticks {
         if b.grid {
-            g = g.child(rect(*x, top, 1., bottom - top, hex(dc::GRID_LINE)), None);
+            g = g.child(rect(*x, top, 1., bottom - top, alpha(dc::GRID_LINE, ink.rule)), None);
         }
-        g = g.child(text_at(t.clone(), *x, bottom + 16., 11., (gap - 2.).max(8.), Align::Middle).text_color(hex(dc::AXIS)), None);
+        g = g.child(text_at(t.clone(), *x, bottom + 16., 11., (gap - 2.).max(8.), Align::Middle).text_color(hex(ink.axis)), None);
     }
     for r in &b.refs {
         for seg in dashed(x0, x1, r.y, hex(r.color)) {
             g = g.child(seg, None);
         }
         let tw = text_w(window, &r.text, 11., false) + 4.;
-        g = g.child(plate(text_at(r.text.clone(), x1 - 2., r.y - 4., 11., tw, Align::End).text_color(hex(r.color))), None);
+        g = g.child(plate(text_at(r.text.clone(), x1 - 2., r.y - 4., 11., tw, Align::End).text_color(hex(r.color)), ink), None);
     }
     for d in &b.dots {
         let dot = div()
@@ -747,23 +860,23 @@ fn bubble_chart(b: &Bubble, window: &Window) -> Div {
     for n in &b.names {
         let w = crate::model::panel::js_len(&n.text) as f32 * 11. + 2.;
         g = g.child(
-            plate(text_at(n.text.clone(), n.x, n.y, 11., w, Align::Start).font_weight(FontWeight::BOLD).text_color(hex(dc::VALUE_INK))),
+            plate(text_at(n.text.clone(), n.x, n.y, 11., w, Align::Start).font_weight(FontWeight::BOLD).text_color(hex(ink.value)), ink),
             None,
         );
     }
     let name = |t: &str, x: f32, base: f32, w: f32, al: Align| {
-        text_at(t.to_string(), x, base, 12., w, al).font_weight(FontWeight::BOLD).text_color(hex(dc::AXIS_NAME))
+        text_at(t.to_string(), x, base, 12., w, al).font_weight(FontWeight::BOLD).text_color(hex(ink.axis_name))
     };
     g = g.child(name(&b.xname, x0 + (x1 - x0) / 2., b.h - 6., x1 - x0, Align::Middle), None);
     // 縦軸の名前: 今の画面と同じ左（x=14 を中心に回した所）へ、1 字ずつ積む縦書きで置く。縦に入らない低い図だけ、描く所の左上に横書き
     let lh = 13.;
     let n = crate::widgets::stack_chars(&b.yname).len() as f32;
     if n * lh <= bottom - top {
-        let col = crate::widgets::stacked_text(&b.yname, 12., lh).font_weight(FontWeight::BOLD).text_color(hex(dc::AXIS_NAME));
+        let col = crate::widgets::stacked_text(&b.yname, 12., lh).font_weight(FontWeight::BOLD).text_color(hex(ink.axis_name));
         g = g.child(div().absolute().left(u(1.)).w(u(14.)).top(u(top + (bottom - top - n * lh) / 2.)).child(col), None);
     } else {
         g = g.child(
-            plate(name(&b.yname, x0 + 4., top - 1., (text_w(window, &b.yname, 12., true) + 4.).min(x1 - x0 - 4.), Align::Start)),
+            plate(name(&b.yname, x0 + 4., top - 1., (text_w(window, &b.yname, 12., true) + 4.).min(x1 - x0 - 4.), Align::Start), ink),
             None,
         );
     }
@@ -771,7 +884,9 @@ fn bubble_chart(b: &Bubble, window: &Window) -> Div {
 }
 
 /// 組んでいるパネルの「組んでいます」（.db-pbtn.is-on[data-db-editing]: 藍の地・白い字・押せない）。
-fn composing() -> gpui::Div {
+fn composing(ink: Ink) -> gpui::Div {
+    // 夜の枠は暗い地のボタン（.db-p.is-frame-night .db-pbtn）
+    let (bg, line_c, fg) = if ink.night() { ink.btn } else { (pal::H_INPUT, pal::H_INPUT, pal::ON_FILL) };
     div()
         .flex()
         .flex_none()
@@ -780,11 +895,11 @@ fn composing() -> gpui::Div {
         .px(u(9.))
         .rounded(u(6.))
         .border_1()
-        .border_color(hex(pal::H_INPUT))
-        .bg(hex(pal::H_INPUT))
+        .border_color(hex(line_c))
+        .bg(hex(bg))
         .text_size(u(12.))
         .font_weight(FontWeight::BOLD)
-        .text_color(hex(pal::ON_FILL))
+        .text_color(hex(fg))
         .whitespace_nowrap()
         .child("組んでいます")
 }
