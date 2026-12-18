@@ -190,6 +190,23 @@
   {"name": "組む所で値を Cpk にして規格を打つ", "steps": ["db-editmode", "db-edit=workDays", "de-add=vals|重量", "pick:de-agg=1|cpk", "type:de-mlsl=1=1", "key:enter", "type:de-musl=1=9", "key:enter"], "differs": [{"at": ".panels[5].body", "why": "2 つの値の時系列の図の形（縦の目盛り）は後の段（G2c-3）で移す"}, {"at": ".panels[5].drs", "why": "2 つの値の時系列の図の明細の鍵（点ごとの値の並び）は後の段（G2c-3）で移す"}]},
   {"name": "組む所ですべての形を開く", "steps": ["db-editmode", "db-edit=workDays", "de-formmore"]},
   {"name": "組む所で形をバブルにする（数の値を 3 つ足す）", "steps": ["db-editmode", "db-edit=workDays", "de-formmore", "de-vis=bubble"]},
-  {"name": "組む所で形をバブルにして当てる", "steps": ["db-editmode", "db-edit=workDays", "de-formmore", "de-vis=bubble", "de-apply"]}
+  {"name": "組む所で形をバブルにして当てる", "steps": ["db-editmode", "db-edit=workDays", "de-formmore", "de-vis=bubble", "de-apply"]},
+  {"name": "組む所でカラムを引いて行の 2 つ目に置く", "steps": ["db-editmode", "db-edit=wipClass", "dnd:de-f=製造材質>de-slot=rows|end"]},
+  {"name": "組む所でカラムを引いて行の前に置く", "steps": ["db-editmode", "db-edit=wipClass", "dnd:de-f=製造材質>de-chip=rows:0|left"]},
+  {"name": "組む所で行の札を引いて並べ替える", "steps": ["db-editmode", "db-edit=wipClass", "de-add=rows|用途名", "dnd:de-chip=rows:1>de-chip=rows:0|left"]},
+  {"name": "組む所で札をカラムの欄へ戻して外す", "steps": ["db-editmode", "db-edit=wipClass", "de-add=rows|用途名", "dnd:de-chip=rows:1>de-trash"]},
+  {"name": "組む所で値の札を行へ引く（置けない）", "steps": ["db-editmode", "db-edit=wipClass", "dnd:de-chip=vals:0>de-slot=rows"]},
+  {"name": "組む所でカラムを引いて値に置く", "steps": ["db-editmode", "db-edit=wipClass", "dnd:de-f=製造材質>de-slot=vals|end"]},
+  {"name": "組む所で札を選んで Alt＋→", "steps": ["db-editmode", "db-edit=wipClass", "de-add=rows|用途名", "de-chip=rows:0", "key:alt+right"]},
+  {"name": "組む所で札を選んで Delete", "steps": ["db-editmode", "db-edit=wipClass", "de-add=rows|用途名", "de-chip=rows:1", "key:delete"]},
+  {"name": "明細で列を引いて分ける", "steps": ["dr=board|{\"g\":0,\"r\":[\"L-1\"],\"c\":[],\"m\":0}", "dnd:dd-f=納入先>dd-slot=rows"]},
+  {"name": "明細で分ける札を引いて並べ替える", "steps": ["dr=board|{\"g\":0,\"r\":[\"L-1\"],\"c\":[],\"m\":0}", "dd-sb=納入先", "dd-add=製造材質", "dnd:dd-chip=rows:1>dd-chip=rows:0|left"]},
+  {"name": "明細で分ける札を列の欄へ戻して外す", "steps": ["dr=board|{\"g\":0,\"r\":[\"L-1\"],\"c\":[],\"m\":0}", "dd-sb=納入先", "dnd:dd-chip=rows:0>dd-trash"]},
+  {"name": "組む所の左の縁を引いて広げる", "steps": ["db-editmode", "db-edit=wipClass", "dnd:de-wgrip>-120"]},
+  {"name": "組む所のカラムの欄の境を引いて広げる", "steps": ["db-editmode", "db-edit=wipClass", "dnd:de-split>+60"]},
+  {"name": "組む所のカラムの欄の境を押して → と Shift＋→", "steps": ["db-editmode", "db-edit=wipClass", "de-split", "key:right", "key:shift+right"], "differs": [{"at": ".compose.size", "why": "今の画面は境を押しても焦点が移らず（pointerdown の preventDefault）、Tab で境に来たときだけ ← → が効く。GPUI は押すと境に焦点が移り、そのまま ← →（Shift で 64）で動かせる。動く幅は今の画面の keydown と同じ式（model::compose::Size::pull の試験）"}]},
+  {"name": "組む所の左の縁を押して ←", "steps": ["db-editmode", "db-edit=wipClass", "de-wgrip", "key:left"], "differs": [{"at": ".compose.size", "why": "今の画面は境を押しても焦点が移らず（pointerdown の preventDefault）、Tab で境に来たときだけ ← → が効く。GPUI は押すと境に焦点が移り、そのまま ← →（Shift で 64）で動かせる。動く幅は今の画面の keydown と同じ式（model::compose::Size::pull の試験）"}]},
+  {"name": "組む所の境を引いてからダブルクリックで元の幅", "steps": ["db-editmode", "db-edit=wipClass", "dnd:de-split>+60", "dbl:de-split"]},
+  {"name": "組む所のカラムの欄の幅を名前に合わせる", "steps": ["db-editmode", "db-edit=wipClass", "de-fitcols"], "differs": [{"at": ".compose.size", "why": "いちばん長い名前の字の幅を GPUI と Chromium が 1px 未満違えて測り、整数に丸めると 1px 違う（式は今の画面の fitColumns と同じ: 入りきらない分＋8。model::compose の試験）"}]}
  ]
 }

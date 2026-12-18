@@ -305,8 +305,8 @@ pub fn bars(panel: &Value, d: &Value, h: f32) -> Bars {
     let rows_dim = arr(&d["dims"]["rows"]);
     let nr = rows_dim.len();
     let nc = arr(&d["dims"]["cols"]).len();
-    let order: Vec<&str> = arr(&d["orders"][0]).iter().filter_map(Value::as_str).collect();
-    // 葉（行の段の数がそろったセル。列は全体）を、答えの並び（orders[0]）の順に
+    // 葉（行の段の数がそろったセル。列は全体）を、段ごとの答えの並び（orders[i]）の順に（buildModel の木の順。
+    // 前は段をつないだ鍵を orders[0] から探し、行が 2 段だと見つからずセルの順のままだった。大きい順の同点の並びが Web と違った）
     let mut leaves: Vec<(String, f64)> = arr(&d["cells"])
         .iter()
         .filter(|x| nr > 0 && arr(&x["r"]).len() == nr && arr(&x["c"]).is_empty())
@@ -315,8 +315,13 @@ pub fn bars(panel: &Value, d: &Value, h: f32) -> Bars {
             (k.join("\u{1f}"), num_of(arr(&x["v"]).first()).unwrap_or(0.))
         })
         .collect();
-    let rank = |k: &str| order.iter().position(|o| *o == k).unwrap_or(usize::MAX);
-    leaves.sort_by_key(|(k, _)| rank(k));
+    let rank = |k: &str| {
+        k.split('\u{1f}')
+            .enumerate()
+            .map(|(i, p)| arr(&d["orders"][i]).iter().position(|o| o.as_str() == Some(p)).unwrap_or(usize::MAX))
+            .collect::<Vec<_>>()
+    };
+    leaves.sort_by_cached_key(|(k, _)| rank(k));
     if leaves.is_empty() {
         return Bars { rows: Vec::new(), max: 1., strong: false, note: String::new(), empty: true };
     }
@@ -629,6 +634,32 @@ mod tests {
         let l = bar_layout(678., 436., 5, 44.);
         assert_eq!((l.pl, l.iw), (60., 566.));
         assert!((l.rh - 85.6).abs() < 1e-3 && (l.bh - 27.392).abs() < 1e-3);
+    }
+
+    /// 行が 2 段: 段ごとの答えの並びの木の順（buildModel）に並べてから大きい順。同じ値は木の順のまま
+    /// （セルの順に頼らない。答えのセルをわざと逆に並べても同じ）。
+    #[test]
+    fn bars_two_levels_keep_the_tree_order() {
+        let cell = |a: &str, b: &str, v: i64| json!({"c": [], "r": [a, b], "v": [v]});
+        let mut cells = vec![
+            cell("$A", "$y", 5),
+            cell("$A", "$x", 5),
+            cell("$B", "$x", 9),
+            cell("$B", "$y", 2),
+            json!({"c": [], "r": ["$A"], "v": [10]}),
+        ];
+        let d = |cells: &Vec<Value>| {
+            json!({"cells": cells, "dims": {"cols": [], "rows": [{"column": "a", "part": ""}, {"column": "b", "part": ""}]},
+                "labels": [{"$A": "A", "$B": "B"}, {"$x": "x", "$y": "y"}], "measures": [{"agg": "lots"}],
+                "orders": [["$A", "$B"], ["$x", "$y"]]})
+        };
+        let names = |p: &Value, cells: &Vec<Value>| bars(p, &d(cells), 436.).rows.iter().map(|r| r.name.clone()).collect::<Vec<_>>();
+        let desc = json!({"sort": "desc"});
+        for _ in 0..2 {
+            assert_eq!(names(&desc, &cells), ["B / x", "A / x", "A / y", "B / y"]);
+            assert_eq!(names(&json!({}), &cells), ["A / x", "A / y", "B / x", "B / y"]);
+            cells.reverse();
+        }
     }
 
     #[test]

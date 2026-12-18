@@ -2127,6 +2127,38 @@
   "desktop/ui/src/model/compose.rs#形を選ぶと要る物を足す": {
    "why": "版 3.172.0: 形を選ぶ（今の画面の setVisual）と、行の段が要る形は向く段（設備・種類の少ない列・作業日）を、数の値が要る形（バブルは 3）は数のカラムの平均を足して知らせ、稼働の形は期間（前日）とデータ（作業実績）を、長期推移は直近 3 年を入れる。合わせた表は後の段と言う",
    "mutation": "版 3.172.0 に流した: バブルの要る数を 2 にする・時の段の決まりを前の狭い形（作業日の日と年月日だけ。gpui-vm-check の筋書き「組む所で日付のまとめ方を替える」が向く形の食い違いで見つけた）に戻す → どちらも 形を選ぶと要る物を足す が FAILED"
+  },
+  "desktop/ui/src/model/dnd.rs#dnd_cases_match_the_table": {
+   "why": "版 3.175.0（GPUI の札を引いて置く）: 札を動かす決まり（同じ枠の並べ替え・段どうし／値どうし・満ちた枠は置いた所の札と入れ替える・1 つだけの枠は置き換える・カラムの札は置ける役だけ）を、人が書いた事例の表 program/tests/fixtures/pivot_dnd_cases.json と突き合わせる（今の画面の pivot-dnd-check.mjs も同じ表を流す）",
+   "mutation": "版 3.175.0 に流した: 満ちた枠の判定を len >= cap から len > cap にする → dnd_cases_match_the_table と dnd_keeps_chips が FAILED"
+  },
+  "desktop/ui/src/model/dnd.rs#dnd_keeps_chips": {
+   "why": "版 3.175.0: どの札をどの枠のどの番号へ動かしても、札の数が保たれ（失くさない・増やさない）、段は上限を超えない（総当たり）",
+   "mutation": "版 3.175.0 に流した: 満ちた枠の判定を len > cap にする → dnd_keeps_chips が FAILED"
+  },
+  "desktop/ui/src/model/dnd.rs#dnd_drop_paths": {
+   "why": "版 3.175.0: 放す所の決まり（札をカラムの欄へ戻すと外す・置く所が無ければ動かない・カラムの札は置く役の物〈値は合計、段はまとめ方つき〉を作って足す）",
+   "mutation": "版 3.175.0 に流した: 欄へ戻しても外さない（trash を見ない）→ dnd_drop_paths が FAILED"
+  },
+  "desktop/ui/src/model/dnd.rs#dnd_keys_and_index": {
+   "why": "版 3.175.0: キーボード（Alt＋← → で並べ替え・Alt＋↑ ↓ で行 ⇔ 列）と、指の位置から差し込む番号（2 段に折れた札・引いている札は飛ばす）",
+   "mutation": "版 3.175.0 に流した: 差し込む番号で引いている札を飛ばさない → dnd_keys_and_index が FAILED"
+  },
+  "desktop/ui/src/model/compose.rs#札を引いて組み替える": {
+   "why": "版 3.175.0: 組む所で札を引いて置いた後の組み（行を入れたら数字はグラフに・値は数の列は合計／ほかは種類の数・値をみな外すとロット数・置けない所は理由を返し組みを変えない）",
+   "mutation": "版 3.175.0 に流した: 数の列を値に置いても種類の数にする → 札を引いて組み替える が FAILED"
+  },
+  "desktop/ui/src/model/compose.rs#組む所の幅を引く": {
+   "why": "版 3.175.0: 組む所の幅の決まり（今の画面の fit・bindSize・fitColumns と同じ: 右に 480 を残す・600／170 で止める・左の縁は組む所だけ・境は両方を広げる・指は丸めキーは丸めない・ダブルクリックで引いた方だけ元に・名前に合わせるは入りきらない分＋8・既定は覚えに書かない）。答えは手で数えた",
+   "mutation": "版 3.175.0 に流した: 名前に合わせるの＋8 を外す → 組む所の幅を引く が FAILED"
+  },
+  "desktop/ui/src/model/drill.rs#札を引いて分ける": {
+   "why": "版 3.175.0: 明細の「分ける」で札を引いて置いた後の形（日付の列は年月で分ける・数の列は数えるに置くと合計・数えるを欄へ戻すと行の数・字の列は数えるに置けない）",
+   "mutation": "版 3.175.0 に流した: 日付の列でもまとめ方を空にする → 札を引いて分ける が FAILED"
+  },
+  "desktop/ui/src/model/panel.rs#bars_two_levels_keep_the_tree_order": {
+   "why": "版 3.175.0: 行の段が 2 つの棒は、葉を段ごとの並び（木の順。今の画面の buildModel）で並べる（前は 1 段目の並びで引いて見つからず、セルの順のままだった。gpui-vm-check の筋書き「札を引いて行を 2 段に」で見つけた）",
+   "mutation": "版 3.175.0 に流した: 段ごとの並びでなく 1 段目の並びだけで引く（前の形）→ bars_two_levels_keep_the_tree_order が FAILED"
   }
  }
 }

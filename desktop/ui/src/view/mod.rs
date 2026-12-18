@@ -3,6 +3,7 @@
 pub mod boards;
 pub mod dash;
 pub mod dfilter;
+pub mod dnd;
 pub mod drill;
 pub mod header;
 pub mod menu;

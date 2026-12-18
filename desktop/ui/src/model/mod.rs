@@ -8,6 +8,7 @@ pub mod bubble;
 pub mod compose;
 pub mod dash;
 pub mod dfilter;
+pub mod dnd;
 pub mod drill;
 pub mod edit;
 pub mod fmt;

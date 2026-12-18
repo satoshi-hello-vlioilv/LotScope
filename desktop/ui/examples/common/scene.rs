@@ -217,6 +217,9 @@ pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str
     if let Some((id, by)) = step.strip_prefix("drag:").and_then(|t| t.split_once('|')) {
         return drag(cx, win, id, by);
     }
+    if let Some(t) = step.strip_prefix("dnd:") {
+        return dnd(cx, win, t);
+    }
     if let Some((id, value)) = step.strip_prefix("pick:").and_then(|t| t.split_once('|')) {
         click(cx, win, id)?;
         return click(cx, win, &format!("opt:{id}|{value}"));
@@ -242,7 +245,10 @@ pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str
     }
     draw(cx, win);
     if let Some(key) = step.strip_prefix("key:") {
-        let ks = Keystroke { modifiers: Modifiers::default(), key: key.to_string(), key_char: None };
+        // 「key:alt+right」は Alt を押したまま（札を動かすキー。今の画面の Alt+ArrowRight）・「key:shift+right」は Shift を押したまま（境を大きく動かす）
+        let (alt, key) = key.strip_prefix("alt+").map_or((false, key), |k| (true, k));
+        let (shift, key) = key.strip_prefix("shift+").map_or((false, key), |k| (true, k));
+        let ks = Keystroke { modifiers: Modifiers { alt, shift, ..Modifiers::default() }, key: key.to_string(), key_char: None };
         cx.update_window(win, |_, window, cx| {
             window.dispatch_event(KeyDownEvent { keystroke: ks, is_held: false, prefer_character_input: false }.to_platform_input(), cx);
         })
@@ -272,6 +278,79 @@ pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str
             cx.run_until_parked();
         }
     }
+    let errors = settle(cx);
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join(" / "))
+    }
+}
+
+/// 札を引いて別の所へ置く（dnd:元>先 か dnd:元>先|所。段 G2c-2b-3）。先の所は 真ん中（既定）・left（左の端から 4px。札なら左 1/4）・
+/// right（札の右 1/4）・end（枠の右の端から 6px）。先が数（dnd:de-split>+60）なら、下げた所から横へその px だけ。
+/// 元の真ん中で下げ、5 回に分けて動かして放す（今の画面の page.mouse と同じ手）。
+fn dnd(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, t: &str) -> Result<(), String> {
+    use gpui::{px, InputEvent, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent};
+    draw(cx, win);
+    let (from, rest) = t.split_once('>').ok_or_else(|| format!("引く所が読めません: {t}"))?;
+    let (to, at) = rest.split_once('|').unwrap_or((rest, ""));
+    let a = shown(cx, win, from)?;
+    // 札とカラムの行は名前の字（左から 12px）で下げる（真ん中はまとめ方の選ぶ欄や、狭い窓では行・列・値のボタンに当たり、
+    // ボタンの上では引き始めない。今の画面の筋書きも同じ所）
+    let a = if from.contains("-chip=") || from.contains("-f=") {
+        let b = cx
+            .update(|cx| cx.global::<ls_ui::probe::Probes>().0.get(from).copied())
+            .ok_or_else(|| format!("「{from}」が描かれていません"))?;
+        gpui::point(b.origin.x + px(12.), a.y)
+    } else {
+        a
+    };
+    // 先が数（+60・-120）なら、下げた所から横へその px だけ（境を引いて幅を変える。段 G2c-2b-3）
+    let dst = if let Ok(dx) = to.parse::<f32>() {
+        gpui::point(a.x + px(dx), a.y)
+    } else {
+        shown(cx, win, to)?;
+        let b = cx
+            .update(|cx| cx.global::<ls_ui::probe::Probes>().0.get(to).copied())
+            .ok_or_else(|| format!("置く所「{to}」が描かれていません"))?;
+        let (l, w, cy) = (b.origin.x, b.size.width, b.center().y);
+        let chip = to.contains("-chip=");
+        let x = match at {
+            "left" if chip => l + w * 0.25,
+            "left" => l + px(4.),
+            "right" => l + w * 0.75,
+            "end" => l + w - px(6.),
+            _ => b.center().x,
+        };
+        gpui::point(x, cy)
+    };
+    let send = |cx: &mut HeadlessAppContext, e: gpui::PlatformInput| {
+        cx.update_window(win, |_, window, cx| {
+            window.dispatch_event(e, cx);
+        })
+        .map_err(|e| format!("引けません: {e}"))
+    };
+    send(cx, MouseMoveEvent { position: a, pressed_button: None, modifiers: Modifiers::default() }.to_platform_input())?;
+    let down =
+        MouseDownEvent { button: MouseButton::Left, position: a, modifiers: Modifiers::default(), click_count: 1, first_mouse: false };
+    send(cx, down.to_platform_input())?;
+    cx.run_until_parked();
+    draw(cx, win);
+    for i in 1..=5 {
+        let f = i as f32 / 5.;
+        let p = gpui::point(a.x + (dst.x - a.x) * f, a.y + (dst.y - a.y) * f);
+        send(
+            cx,
+            MouseMoveEvent { position: p, pressed_button: Some(MouseButton::Left), modifiers: Modifiers::default() }.to_platform_input(),
+        )?;
+        cx.run_until_parked();
+        draw(cx, win);
+    }
+    send(
+        cx,
+        MouseUpEvent { button: MouseButton::Left, position: dst, modifiers: Modifiers::default(), click_count: 1 }.to_platform_input(),
+    )?;
+    cx.run_until_parked();
     let errors = settle(cx);
     if errors.is_empty() {
         Ok(())
