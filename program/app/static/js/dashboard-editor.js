@@ -233,9 +233,9 @@
     if (xs.length) o.keys = xs; else delete o.keys;
     p.ops = o; changed(repaint);
   }
-  /** 色分け・品種に選べる列: 日付でなく、数の列なら種類が少ない物（板厚の区分の数など。60 種類まで） */
-  // 日時の列（年月日時分秒の 14 桁は数の列に見える）は除く
-  const pickable = (f) => !f.date && !/年月日|日時|時分秒|時刻/.test(f.column) && (!f.numeric || (f.kinds >= 1 && f.kinds <= 60));
+  /** 色分け・品種に選べる列: 日付でなく、数の列なら種類が少ない物（板厚の区分の数など。60 種類まで。日時の列は除く）。
+      決まりは DashFilter.pickable（パネルの「色 ▾」の列の値と同じ決まりにそろえる。版 3.174.0） */
+  const pickable = Q.pickable;
   /** 品種の列を決める（1 つなら字で持つ: 前の版と同じ形） */
   function setCls(cls, repaint = false) {
     const o = { ...(p.ops || {}) }, xs = [...new Set(cls)].slice(0, MAX_CLS);
@@ -789,7 +789,7 @@
     const opt = (v, n, cur) => `<option value="${esc(v)}"${(cur || "") === v ? " selected" : ""}>${esc(n)}</option>`;
     const a = host.answer ? host.answer() : null, mine = a && a.kind === p.visual, found = mine ? a.endColumn : "", foundS = mine ? a.startColumn : "";
     const endSel = stampRows(o, fs, foundS, found, opt, a);
-    const few = fs.filter((f) => pickable(f) && f.kinds >= 1 && f.kinds <= 60).map((f) => f.column);
+    const few = Q.fewCols(fs);
     if (p.visual === "lotgantt") return lotOpsHtml(o, fs, few, endSel, opt, a && a.kind === "lotgantt" ? a : null);
     if (p.visual === "gantt") {
       return `<div class="de-ops">${endSel}`
@@ -882,7 +882,10 @@
       : "";
     const many = keys.length > 1;
     const colors = (many ? opt("", `${keys[0]}ごと（最初のキー）`, o.color) + opt("@lot", "ロットごと", o.color) : opt("", "ロットごと", o.color))
-      + opt("@step", "工程ごと", o.color) + few.filter((c) => !keys.includes(c)).map((c) => opt(c, c, o.color)).join("");
+      + opt("@step", "工程ごと", o.color) + opt("@lt", window.DashOps.LT_NAME, o.color) + few.filter((c) => !keys.includes(c)).map((c) => opt(c, c, o.color)).join("");
+    // パネルの「色 ▾」で替えて見ている色（host.colorFrom ＝ 組みの色。o.color は替えた色）: 図と同じ色を出し、当てると組みに残ることを添える
+    const from = host && host.colorFrom != null && host.colorFrom !== o.color ? host.colorFrom : null;
+    const fromName = from == null ? "" : from === "@lot" ? "ロットごと" : from === "@step" ? "工程ごと" : from === "@lt" ? "LT の長さ" : from || (many ? `${keys[0]}ごと` : "ロットごと");
     const labels = opt("", keys.length ? `${keys[keys.length - 1]}（キーの最後の列）` : "ロット番号", o.label)
       + fs.filter((f) => !f.numeric && !keys.includes(f.column)).map((f) => opt(f.column, f.column, o.label)).join("");
     const lead = "ロットの最初の棒の左に出す字", steps = o.view === "steps";
@@ -902,7 +905,8 @@
         + deRow("同じ時刻", segs("omerge", LOT_MERGE, o.merge || "", "同じ時刻の作業の始めの形"),
           { tip: "同じ設備で同じ時刻に動いていた作業を、広げて（段に分けて）始めるか、まとめて（設備ごとに 1 本で）始めるか（見ている間は設備名の ▸ と「すべて広げる」で替えられる）", hint: o.axis === "elapsed" ? "横の軸が時刻のときに効きます" : "" })
         + deRow("糸", segs("othread", LOT_THREAD, o.thread || "", "待ちの糸の形"), { tip: "工程の間の待ちの糸の形" })
-        + deRow("色分け", `<select data-de-ocolor aria-label="ロットの色分け">${colors}</select>`)
+        + deRow("色分け", `<select data-de-ocolor aria-label="ロットの色分け">${colors}</select>`,
+          { hint: from == null ? "" : `パネルの「色 ▾」で替えて見ている色です（組みは「${esc(fromName)}」）。当てると組みに残ります` })
         + deRow("見出し", `<select data-de-olabel aria-label="${lead}">${labels}</select>`, { tip: lead }))
       + `<p class="de-ophint">${steps ? LOT_STEPS_HINT : LOT_HINT}</p></div>`;
   }
@@ -2490,7 +2494,8 @@
   window.DashEditor = {
     /** 評価関数（ui-eval-calcpivot.mjs）が組んでいるパネルの組みを読む */
     _panel: () => (p ? TPA.clone(p) : null),
-    /** 開く。h = {panel, sources, answer() → いまの答え, onChange(panel), onApply(panel), onCancel(), toast(text)} */
+    /** 開く。h = {panel, sources, answer() → いまの答え, onChange(panel), onApply(panel), onCancel(), toast(text),
+        colorFrom（ロットの流れの色分けをパネルで替えて見ているときの組みの色。panel の ops.color は替えた色）, calc（開いたら計算列を作る面も開く）} */
     async open(h) {
       host = h; sources = h.sources || []; pane = "data";   // 開くたびに「データと数え方」のタブから（版 3.70.0）
       p = TPA.clone(h.panel); kNote = "";
@@ -2518,6 +2523,7 @@
       if (lifted) { setLtKind(lifted); host.toast(`割る数のある長期推移を「実力・${LT_KINDS.find((y) => y[0] === lifted)[1]}」の形にしました（年の棒と平均線は Σ出来高 ÷ Σ${C.CAP_BASE[lifted]}）`); }
       const ti = $("#deTitle");
       if (ti) { ti.focus({ preventScroll: true }); ti.setSelectionRange(0, 0); ti.scrollLeft = 0; }   // 字の頭から見せる（欄が狭いと末尾へ送られて頭が欠ける）
+      if (h.calc) openCalc("");   // パネルの「色 ▾」の「＋ 区分の列を式で作る…」から（区分の列を作り、色分けで選ぶ）
     },
     close() { perPop = null; ownEdit = null; paintPop(); const el = $("#dbEditor"); if (el) { el.hidden = true; el.innerHTML = ""; } host = null; p = null; t = null; },
     isOpen: () => !!p,

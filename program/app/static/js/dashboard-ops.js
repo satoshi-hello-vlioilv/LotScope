@@ -369,6 +369,9 @@
   // 引き出しの高さ: 頭の行（縁 1px ＋ 30px ＋ 余り 2px）と、表の行（19px。CSS の .lg-det .lg-table tr と同じ）× 行の数（見出し ＋ 答えの中で工程のいちばん多いロット）。
   // ロットによらず同じ高さ（選び替えで図の高さが替わらない: 図を作り直さず印と引き出しの中身だけ替える。ui-eval-lotflow-ux の 50ms）
   const LG_DRAWER_MAX = 0.46, LG_DRAWER_HEAD = 33, LG_DRAWER_ROW = 19;
+  /** 下の段の高さ（px）: 図との間 6 ＋ 上の段（探す欄・色 ▾・色の凡例）24 ＋ 間 4 ＋ 記号の凡例の段 16
+      （版 3.174.0 に 2 段に。前の 1 段は 6 ＋ 24 ＝ 30。少なく見積もると、入り切る図にも送る箱ができる: ui-eval-lotopts の 5） */
+  const LG_FOOT = 50;
   const LG_BH_N = 9;   // ×n の字（11px）を棒の中に書ける棒の太さ（px）
   // スクロールで全部（ops.fit = "all"）の段の高さの下限（棒 7px）と、探す図の高さの上限（px。500 ロットの経過時間の軸でも足りる）
   const LG_TH_ALL = 10, LG_SCROLL_MAX = 200000;
@@ -422,14 +425,18 @@
       return { avg: w("avg"), wait: w("wait"), lots: n, perDay: pds.length ? pds.reduce((a, e) => a + e.perDay, 0) : null, es };
     };
     const multi = new Set(lanes.filter((lane) => members(lane).length > 1));
-    // ロットの色: 既定はキーが 2 つ以上なら最初のキーごと（鋳造など）・1 つならロットごと。ほかにロットごと・工程ごと（棒は工程の色）・列の値ごと
-    const mode = o.color === "@step" ? "step" : o.color === "@lot" ? "lot" : o.color ? "col" : "group";
-    const byCol = mode === "col", stepMode = mode === "step", byKey = mode === "group" && keys.length > 1;
+    // ロットの色: 既定はキーが 2 つ以上なら最初のキーごと（鋳造など）・1 つならロットごと。ほかにロットごと・工程ごと（棒は工程の色）・
+    // ロットの状態（LT の長さ。版 3.174.0）・列の値ごと（式の列も）
+    const mode = o.color === "@step" ? "step" : o.color === "@lot" ? "lot" : o.color === "@lt" ? "lt" : o.color ? "col" : "group";
+    const lt = mode === "lt" ? ltBins(d) : null;
+    const byCol = mode === "col" || !!lt, stepMode = mode === "step", byKey = mode === "group" && keys.length > 1;
     const head = (l) => (l.parts || [l.key])[0];
-    const groupOf = (l) => (byCol ? (l.steps.find((s) => s[4]) || [])[4] || "" : byKey ? head(l) : l.key);
-    // 色は値の順（数の所は数として）で決める。パネルの並び（始まった順・LT の長い順）で替えると、同じロットがパネルごとに違う色になる
-    const groups = [...new Set((d.lots || []).map(groupOf))].sort((a, b) => String(a).localeCompare(String(b), "ja", { numeric: true }));
-    const pal = byKey ? ALT2 : CATS, gColor = new Map(groups.map((g, i) => [g, pal[i % pal.length]]));
+    const groupOf = (l) => (lt ? lt.of(l) : byCol ? (l.steps.find((s) => s[4]) || [])[4] || "" : byKey ? head(l) : l.key);
+    // 色は値の順（数の所は数として）で決める。パネルの並び（始まった順・LT の長い順）で替えると、同じロットがパネルごとに違う色になる。
+    // LT の長さは区分の順（短い→長い→作業中→不明）で、色は区分ごとに決めた色
+    const groups = lt ? lt.names.filter((n) => (d.lots || []).some((l) => lt.of(l) === n))
+      : [...new Set((d.lots || []).map(groupOf))].sort((a, b) => String(a).localeCompare(String(b), "ja", { numeric: true }));
+    const pal = byKey ? ALT2 : CATS, gColor = lt ? lt.color : new Map(groups.map((g, i) => [g, pal[i % pal.length]]));
     let x0 = Infinity, x1 = -Infinity;
     lots.forEach((l) => {
       const b = elapsed ? ms(l.start) : 0;
@@ -455,7 +462,7 @@
     const st = lgExpOf(p), folds = (lane) => foldable && (st.lanes.get(lane) ?? st.all ?? o.merge === "eq");
     return { p, d, W, o, eqs, keys, lots, elapsed, now, endOf, scroll, front, curve: o.thread === "curve",
       eqName, foldable, folds, order, lanes, laneOf, laneName, laneStat, stepColor, byCol, stepMode, byKey, head, groups, gColor,
-      x0, x1, full, zoomed: !!z, heads, OV, AX, TY: 26 + OV, FOOT: 30, LW, RW, TW, XR, X, lotColor, multi, members,
+      x0, x1, full, zoomed: !!z, heads, OV, AX, TY: 26 + OV, FOOT: LG_FOOT, LW, RW, TW, XR, X, lotColor, multi, members, mode,
       laneSub: (lane) => (multi.has(lane) ? [`設備: ${members(lane).map(eqName).join("・")}`] : []),
       // 工程のレーン（設備が 2 つ以上）は、中を設備ごとの帯に分ける（組の鍵は「レーン:設備」。採点 2026-12-lotux の K。棒が細くても、どの帯かで設備が分かる）
       bandOf: (i) => (multi.has(laneOf(i)) ? `${laneOf(i)}:${i}` : laneOf(i)),
@@ -1047,13 +1054,134 @@
     return miss + (lotPick.keys.length ? lgPicked(S) : miss ? "" : '<span class="lg-hint">ロットを押すと選び、ほかの工程の同じロットも浮きます</span>');
   }
   /** 下の段: 探す欄・選んだロット（か使い方の一言）・列の色の凡例・印の凡例 */
+  /* ---- ロットの色分け（版 3.174.0。採点 2026-12-lotcolor の U）----
+     下の段の「色 ▾」で、組みを開かずにパネルの上で替える（この PC の見え方。dashboard.js がパネルごとに覚え、組みの色が替わったら忘れる）。
+     替えた色は組む所の「色分け」の行にも出し、当てると組みに残る。区分は キーと工程・ロットの状態（LT の長さ）・列の値（式の列も） */
+  // 色は CSS の札（dashboard.css の :root の --lg-lt-*）で決め、ここは札を読む（色を 1 か所で決める。読めない間は覚えずに読み直す）
+  const LT_VARS = ["short", "normal", "long", "run", "none"];
+  let ltCols = null;
+  const ltColors = () => {
+    if (ltCols) return ltCols;
+    const cs = getComputedStyle(document.documentElement), xs = LT_VARS.map((v) => cs.getPropertyValue(`--lg-lt-${v}`).trim());
+    if (xs.every(Boolean)) ltCols = xs;
+    return xs;
+  };
+  const LT_PARTS = "短い・ふつう・長い・作業中", LT_NAME = `LT の長さ（${LT_PARTS}）`;
+  /** LT の長さの区分: 仕上がったロットの LT を 3 等分した境で 短い・ふつう・長い。作業中（伸びている途中）と LT の分からないロットは別の区分
+      （作業中の LT は「いままで」なので、仕上がったロットと比べると短く見え、短いに紛れる）→ {names, of(ロット), color} */
+  function ltBins(d) {
+    const xs = (d.lots || []).filter((l) => l.state === "done" && l.lead != null).map((l) => l.lead).sort((a, b) => a - b);
+    const q = (f) => (xs.length ? xs[Math.min(xs.length - 1, Math.floor(f * xs.length))] : 0);
+    const t1 = q(1 / 3), t2 = q(2 / 3);
+    const names = [`短い 〜${ltText(t1)}`, `ふつう ${ltText(t1)}〜${ltText(t2)}`, `長い ${ltText(t2)}〜`, "作業中（伸びている途中）", "LT 不明"];
+    const of = (l) => (l.state === "run" ? names[3] : l.state !== "done" || l.lead == null ? names[4] : l.lead < t1 ? names[0] : l.lead < t2 ? names[1] : names[2]);
+    const cs = ltColors();
+    return { names, of, color: new Map(names.map((n, i) => [n, cs[i]])), cuts: [t1, t2] };
+  }
+  const lcKey = (p, keys) => (keys || (p.ops || {}).keys || ["ロット"])[0];
+  /** 色分けの名（札・面・組む所の言葉をそろえる） */
+  const lcName = (p, v, keys) => (v === "@step" ? "工程ごと" : v === "@lot" ? "ロットごと" : v === "@lt" ? "LT の長さ" : v || `${lcKey(p, keys)}ごと`);
+  // 字は見本の説明（title）にも持つ（狭いと見本だけにする: lgFootFit の shorten(".lg-cleg")）
+  const lcSw = (c, t) => `<span title="${esc(t)}"><i style="background:${c}"></i>${esc(t)}</span>`;
+  /** 重ねた見本と名（色が回る分け方の凡例。tail は説明だけに足す字） */
+  const lcMix = (cs, t, tail = "") =>
+    `<span title="${esc(t + tail)}">${cs.map((c, i) => `<i style="background:${c}${i ? ";margin-left:-2px" : ""}"></i>`).join("")}${esc(t)}</span>`;
+  /** 色の凡例（いつも出す。いまの色分けの値と色）。8 つまで・残りは「ほか n」 */
+  function lcLegend(S, max = 8) {
+    const more = (n) => `<span class="lgc-more"${n > max ? "" : " hidden"}>ほか ${Math.max(0, n - max)}</span>`;
+    if (S.stepMode) return S.lanes.slice(0, max).map((i) => lcSw(S.stepColor.get(i), S.laneName(i))).join("") + more(S.lanes.length);
+    if (S.byKey) return lcMix(ALT2, `隣の${S.keys[0]}を 2 色で交互`, "（目盛りの下の字と同じ色）");
+    if (!S.byCol) return lcMix(CATS.slice(0, 3), "ロットごとに 8 色を回す");
+    return S.groups.slice(0, max).map((g) => lcSw(S.gColor.get(g), g || "（空欄）")).join("") + more(S.groups.length);
+  }
+  /** 「色 ▾」の札（押すと色分けの面）。パネルで替えている間は印（is-over）を付ける */
+  function lcBtn(S) {
+    const p = S.p, cur = (p.ops || {}).color || "", over = p._lcBase != null, open = !!(lcPopEl && lcPopEl.__panel === p.id);
+    const tip = `ロットの色分け: ${lcName(p, cur, S.keys)}（押すと替える）${over ? `。この PC で替えています（組んだ色は ${lcName(p, p._lcBase, S.keys)}）` : ""}`;
+    // 名は狭いと隠す（lgFootFit の shorten）ので、読み上げの名は札の説明と同じ字にする
+    return `<button type="button" class="lgc-btn${over ? " is-over" : ""}" data-lc-open aria-haspopup="dialog" aria-expanded="${open}" title="${esc(tip)}" aria-label="${esc(tip)}">`
+      // 替えている印は色（青い地）だけにしない: 「この PC」の字も出す（作った後の採点 2026-12-lotcolor の減点 color_only）
+      + `<span class="lgc-dots" aria-hidden="true"><i></i><i></i><i></i></span>色 <b>${esc(lcName(p, cur, S.keys))}</b>`
+      + `${over ? '<em class="lgc-tag">この PC</em>' : ""}<span aria-hidden="true">▾</span></button>`;
+  }
+  /** 列の値で色分けできる列（パネルの元・設備・計算列ごとに覚える。読む間は null） */
+  const lcCols = new Map();
+  const lcColsKey = (p) => JSON.stringify([p.source || "", p.equip || "", p.calc || null]);
+  function lcColsOf(p, done) {
+    const k = lcColsKey(p);
+    if (lcCols.has(k)) return lcCols.get(k);
+    lcCols.set(k, null);
+    window.DashFilter.fieldsOf(p).then((f) => {
+      const keys = new Set((p.ops || {}).keys || []);
+      lcCols.set(k, window.DashFilter.fewCols((f && f.fields) || []).filter((c) => !keys.has(c)));
+    }, () => lcCols.set(k, [])).then(done);
+    return null;
+  }
+  /** 色分けの面（押した札の下。選ぶと当てて閉じる。Esc・外を押すと閉じる） */
+  let lcPopEl = null, lcPopOff = null;
+  function lcClose() {
+    if (lcPopOff) lcPopOff();
+    lcPopOff = null; if (lcPopEl) lcPopEl.remove(); lcPopEl = null;
+    document.querySelectorAll('[data-lc-open][aria-expanded="true"]').forEach((b) => b.setAttribute("aria-expanded", "false"));
+  }
+  function lcPopHtml(p, keys) {
+    const cur = (p.ops || {}).color || "", pv = (cs) => `<span class="lgc-pv" aria-hidden="true">${cs.map((c) => `<i style="background:${c}"></i>`).join("")}</span>`;
+    // sub ＝ 名の下の添え字（区分の並び。名を 1 行に保つ: 作った後の自分の確かめで「LT の長さ（短い・ふつう・長い・作業中）」が 2 行に折れた）
+    const it = (v, t, cs, sub = "") => `<button type="button" role="menuitemradio" aria-checked="${cur === v}" class="lgc-it${cur === v ? " on" : ""}" data-lc-pick="${esc(v)}">`
+      + `<i class="lgc-r" aria-hidden="true"></i><span>${esc(t)}${sub ? `<small>${esc(sub)}</small>` : ""}</span>${cs ? pv(cs) : ""}</button>`;
+    const sec = (t, body, c) => `<div class="lgc-sec lgc-s${c}" role="group" aria-label="${esc(t)}"><div class="lgc-h">${esc(t)}</div>${body}</div>`;
+    const cols = lcColsOf(p, () => { if (lcPopEl && lcPopEl.__panel === p.id) lcPopEl.__paint(); });
+    const colBody = cols == null ? '<p class="lgc-note">列を読んでいます…</p>'
+      : cols.length ? cols.map((c) => it(c, c)).join("") : '<p class="lgc-note">値の種類が 60 までの列がありません</p>';
+    const back = p._lcBase != null ? `<button type="button" class="lgc-back" data-lc-pick="${esc(p._lcBase)}" title="組む所で決めた色分けに戻す">↺ 組んだ色（${esc(lcName(p, p._lcBase, keys))}）に戻す</button>` : "";
+    return `<div class="lgc-top"><b>ロットの色分け</b>${back}</div>`
+      + sec("キーと工程", it("", `${lcKey(p, keys)}ごと`, ALT2) + it("@lot", "ロットごと", CATS.slice(0, 4)) + it("@step", "工程ごと", CATS.slice(4, 8)), "k")
+      + sec("ロットの状態", it("@lt", "LT の長さ", ltColors().slice(0, 4), LT_PARTS), "s")
+      + sec("列の値", `<div class="lgc-cols">${colBody}</div>`, "c")
+      + `<div class="lgc-foot"><button type="button" class="lgc-calc" data-lc-calc>＋ 区分の列を式で作る…</button><small>例: if([板厚] &gt;= 3, "厚", "薄")</small></div>`;
+  }
+  function lcOpen(anchor) {
+    lcClose();
+    const pEl = anchor.closest(".db-p"), id = pEl.dataset.id, cur = () => document.querySelector(`.db-p[data-id="${CSS.escape(id)}"]`);
+    const sOf = (pe) => { const w = pe && pe.querySelector(".lg-wrap"); return w && w.parentElement._lgS; }, S = sOf(pEl);
+    if (!S) return;
+    const el = document.createElement("div");
+    el.className = "db-pop lgc-pop"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "ロットの色分け");
+    const at = () => (cur() && cur().querySelector("[data-lc-open]")) || anchor;
+    el.__panel = id;
+    el.__paint = () => {
+      const a = at(), S2 = sOf(cur()) || S;
+      el.innerHTML = lcPopHtml(S2.p, S2.keys);
+      if (a.isConnected) { a.setAttribute("aria-expanded", "true"); TPA.placeBelow(el, a, "left", { above: true }); }
+    };
+    document.body.append(el); lcPopEl = el; el.__paint();
+    el.addEventListener("click", (e) => {
+      const b = e.target.closest("button"), pe = cur();
+      if (!b || !pe) return;
+      if (b.dataset.lcCalc != null) { lcClose(); pe.dispatchEvent(new CustomEvent("dash:edit", { bubbles: true, detail: { calc: true } })); return; }
+      if (b.dataset.lcPick == null) return;
+      lcClose();
+      pe.dispatchEvent(new CustomEvent("dash:lcolor", { bubbles: true, detail: { color: b.dataset.lcPick } }));
+    });
+    lcPopOff = TPA.dismissable(el, lcClose, { keep: { contains: (t) => !!(t && t.closest && t.closest("[data-lc-open]")) } });
+    const first = el.querySelector(".lgc-it.on") || el.querySelector(".lgc-it");
+    if (first) first.focus({ preventScroll: true });
+  }
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest && e.target.closest("[data-lc-open]");
+    if (!b || !b.closest(".db-p")) return;
+    if (lcPopEl && lcPopEl.__panel === b.closest(".db-p").dataset.id) lcClose(); else lcOpen(b);
+  });
+  /** 下の段（2 段。採点 2026-12-lotcolor の U）: 上の段 ＝ 探す欄・「色 ▾」・色の凡例（いつも出す）・選んだロット（か使い方の一言）・描いた数。
+      下の段 ＝ 図の記号の凡例（小さく）。替える所と色の意味が隣り合い、1280 でも記号の凡例が消えない */
   function lgFoot(S, L) {
     const pickHtml = `<span class="lg-picked">${lgPickArea(S)}</span>`;
-    const legend = S.byCol ? `<span class="og-leg">${S.groups.slice(0, 8).map((x) => `<span><i style="background:${S.gColor.get(x)}"></i>${esc(x || "（空欄）")}</span>`).join("")}</span>` : "";
+    const legend = `<span class="og-leg lg-cleg">${lcLegend(S)}</span>`;
     const anyRun = L.lots.some((l) => l.state === "run"), anyOpen = L.lots.some((l) => l.steps.some((s) => !s[1] && s[5] !== "r"));
     const anyEnd = [...L.units.values()].some((u) => !u.out && lgEndHid(u) && u.b <= S.XR);
     const many = lgAnyConc(S, L), anyN = [...L.units.values()].some((u) => u.n > 1 && !u.out), anyHid = [...L.units.values()].some((u) => u.fold && !u.out && u.visW < LG_HID);
-    return `<div class="og-foot">${lgFind(S)}${pickHtml}${legend}<span class="og-key"><span><i class="lg-k-bead"></i>工程の作業</span>`
+    return `<div class="og-foot">${lgFind(S)}${lcBtn(S)}${legend}${pickHtml}${lgShown(S, L)}${lgFitNote(S, L)}</div>`
+      + `<div class="lg-keyrow"><span class="og-key"><span><i class="lg-k-bead"></i>工程の作業</span>`
       + `${anyN ? '<span title="1 回の作業（同じ設備・同じ作業開始と作業終了）に入ったロットの数。押すと全部を選びます"><b class="lg-k-n">×n</b>同じ作業のロット</span>' : ""}`
       + `${many ? '<span title="設備名の後ろ: 同じ設備で同じ時刻に動いていた作業の最大の数（設備名を押すと広げる・まとめる）"><b class="lg-k-n">同時 n</b>同じ時刻の作業</span>' : ""}`
       + `${anyHid ? '<span title="まとめた帯で、後の作業の下に全部が隠れた作業（押すと広げる）"><i class="lg-k-cov"></i>隠れた作業</span>' : ""}`
@@ -1061,10 +1189,10 @@
       // 待ちの糸の印は、図の糸と同じ形（滑らかな糸なら曲線）
       + (S.curve ? '<span><svg class="lg-k-cur" width="12" height="9" aria-hidden="true"><path d="M0 7.5C6 7.5 6 1.5 12 1.5"/></svg>待ち（次の工程まで）</span>'
         : '<span><i class="lg-k-str"></i>待ち（次の工程まで）</span>')
-      + `${anyRun ? '<span title="作業終了がまだ無い工程（いままで）"><i class="og-k-run"></i>作業中</span>' : ""}`
+      // 作業中は棒の色に縞を重ねる（色は色分けのまま）ので、見本は形だけ（白抜きに縞）
+      + `${anyRun ? '<span title="作業終了がまだ無い工程（いままで）。棒の色はそのままで縞を重ねます"><i class="lg-k-run"></i>作業中</span>' : ""}`
       + `${anyOpen ? '<span title="作業終了の記録が無い工程（区間が分からないので、作業開始に印だけ）"><i class="lg-k-open"></i>終了の記録なし</span>' : ""}`
-      + `${L.dense ? '<span class="lg-dense" title="段が入り切らないので、同じ段に重ねています（パネルを高くすると分かれます）">重ねて表示</span>' : ""}</span>`
-      + `${lgShown(S, L)}${lgFitNote(S, L)}</div>`;
+      + `${L.dense ? '<span class="lg-dense" title="段が入り切らないので、同じ段に重ねています（パネルを高くすると分かれます）">重ねて表示</span>' : ""}</span></div>`;
   }
 
   /** 選びを、どのロットの流れのパネル（経過時間の軸・工程表など）にも映す。図は作り直さず印（class）を替える（版 3.154.0。レビューの指摘 8:
@@ -1136,7 +1264,16 @@
       svg.classList.toggle("is-one", lotPick.keys.length === 1);
       if (had && had !== document.activeElement && had.isConnected) had.focus({ preventScroll: true });   // 上に重ねる時に外れた入り所を戻す
       const area = box.querySelector(".lg-picked"), find = box.querySelector(".lg-find");
-      if (area) { area.innerHTML = lgPickArea(S); box.querySelectorAll(".og-foot .og-key, .og-foot .og-leg").forEach((x) => { x.hidden = false; }); lgFootFit(box); }
+      if (area) {
+        area.innerHTML = lgPickArea(S);
+        const leg = box.querySelector(".lg-cleg");
+        if (leg) { leg.innerHTML = lcLegend(S); leg.hidden = false; }
+        // 選びが替わると上の段の幅の要りようも替わるので、詰めた「色 ▾」の名・色の凡例の字を戻してから詰め直す
+        // （選びを外したら名と字が戻る）
+        box.querySelectorAll(".og-foot .lgc-btn, .og-foot .lg-cleg").forEach((x) => x.classList.remove("is-short"));
+        box.querySelectorAll(".lg-keyrow .og-key, .lg-keyrow .og-key > span").forEach((x) => { x.hidden = false; });
+        lgFootFit(box);
+      }
       if (find) { find.classList.toggle("is-miss", !!lotMiss); if (find.value !== lotFind) find.value = lotFind; }
       box.querySelector(".lg-rest")?.remove();
       lgRove(box);
@@ -1205,18 +1342,39 @@
       else shut[k] = k ? b === xs.length - 1 : a === 0;
     }
   };
-  /** 下の段が横に入らないときは、使い方の一言 → 印の凡例 → 列の色の凡例 → 札の添え字 → 何本もの札（入るだけ）→ 探す欄を詰める →
-      描いた数の口の添え字の順に畳む（探す欄・選んだロット・描いた数は残す）。描いた数の口の添え字（「始まった順に」）は、どの順の前から描いたか
+  /** 下の段（上の段）が横に入らないときは、使い方の一言 → 色の凡例を後ろから「ほか n」へ（1 つは残す。版 3.174.0 から記号の凡例は 2 段目）→
+      「色 ▾」の札の名（凡例と札の説明に残る）→ 色の凡例の字（見本だけに。字は見本の説明に残る）→ 札の添え字 → 何本もの札（入るだけ）→
+      探す欄を詰める → 描いた数の口の添え字 → 色の凡例（選んだロットの札が入らないときだけ。選びを外すと戻る）の順に畳む
+      （探す欄・選んだロット・描いた数は残す）。描いた数の口の添え字（「始まった順に」）は、どの順の前から描いたか
       なので、札を 1 本まで間引き、探す欄を詰めても入らないときだけ畳む。詰めた・畳んだ後は、空いた幅に札を入れ直す（作った後の採点 2026-12-lotfold:
       札より先に畳んでいた）。選んだロットの札は縮めると LT から切れる（.lg-plt）ので、札の LT が切れている間も凡例から外す
       （作った後の採点: 1280 で札が色の四角だけになった） */
+  /** 色の凡例を後ろから 1 つずつ外し、外した数を「ほか n」に書く（最初の 1 つは残す。この段では消さない: 採点 2026-12-lotcolor） */
+  const legThin = (row, bad) => {
+    const leg = row.querySelector(".lg-cleg"), more = leg && leg.querySelector(".lgc-more");
+    if (!more) return;
+    const xs = [...leg.children].filter((x) => x !== more && !x.hidden), n0 = more.hidden ? 0 : parseInt(more.textContent.replace(/\D/g, ""), 10) || 0;
+    for (let k = xs.length - 1; k >= 1 && bad(); k--) {
+      xs[k].hidden = true; more.hidden = false;
+      more.textContent = `ほか ${n0 + xs.length - k}`;
+      more.title = xs.slice(k).map((x) => x.textContent).join("・");
+    }
+  };
+  /** 記号の凡例の段（下の段の 2 段目）が入らないときは、後ろの記号から外す */
+  const keyThin = (row, bad) => { const xs = [...row.querySelectorAll(".og-key > span")]; for (let k = xs.length - 1; k >= 1 && bad(); k--) xs[k].hidden = true; };
   const lgFootFit = (box) => {
     const mems = thinOut(".lg-pick .lg-mem"), refill = (f) => (row, bad) => { f(row); mems(row, bad); };
-    foldRow(box.querySelector(".og-foot"), ".lg-pick, .lg-plt", [...[".lg-hint", ".og-key", ".og-leg"].map(hideAll),
-      shorten(".lg-pick"), mems, refill(shorten(".lg-find")), refill(shorten(".lg-shown"))]);
+    foldRow(box.querySelector(".og-foot"), ".lg-pick, .lg-plt", [hideAll(".lg-hint"), legThin, shorten(".lgc-btn"), shorten(".lg-cleg"),
+      shorten(".lg-pick"), mems, refill(shorten(".lg-find")), refill(shorten(".lg-shown")),
+      // それでも選んだロットの札が入らない（狭いパネルで何本も選んだ）ときだけ、色の凡例を隠して札を入れ直す（選びを外すと戻る）
+      refill(hideAll(".lg-cleg"))]);
+    foldRow(box.querySelector(".lg-keyrow"), ".og-key", [keyThin]);
   };
   /** 下の段の下の端と、パネルの箱の下の端の差（px。正ならはみ出し） */
-  const lgOver = (box) => { const ft = box.querySelector(".lg-det") || box.querySelector(".og-foot"); return ft ? ft.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom : 0; };
+  const lgOver = (box) => {
+    const ft = box.querySelector(".lg-det") || box.querySelector(".lg-keyrow") || box.querySelector(".og-foot");
+    return ft ? ft.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom : 0;
+  };
   /** 引き出しに出すロット: 選んだ 1 本（何本も選んだときは表に出す 1 本〈lotPick.focus〉）。工程表のパネルがボードにあるときは出さない（null） */
   /** 引き出しの高さ（px）: 答えの中で工程のいちばん多いロットが入る高さ。パネルの高さの LG_DRAWER_MAX まで（超えた分は表の中で送る） */
   const lgDrawerH = (d, H) => Math.min(Math.round(H * LG_DRAWER_MAX), LG_DRAWER_HEAD + LG_DRAWER_ROW * (1 + Math.max(1, ...(d.lots || []).map((l) => l.steps.length))));
@@ -1730,5 +1888,5 @@
     const next = winAct(b, winState(pEl));
     if (next !== undefined) winEmit(pEl, next);
   });
-  window.DashOps = { gantt, abc, lotgantt, badge, RANK, rankStyle, rankName, winOn, winText, winBar };
+  window.DashOps = { gantt, abc, lotgantt, badge, RANK, rankStyle, rankName, winOn, winText, winBar, LT_NAME, ltBins };
 })();

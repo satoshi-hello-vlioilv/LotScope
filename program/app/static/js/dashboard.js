@@ -57,20 +57,43 @@
     all[String(S.id)] = mine;
     remember({ quick: all });
   }
-  /* 稼働のガントの見る範囲（版 3.161.0。利用者の要望 2026-12-14 #25）: この PC の見え方として、ダッシュボードごと・パネルごとに覚える（tpa.dash.v1 の gwin）。
-     w ＝ {mode: "now", h, at}（いまを置いた h 時間）・{mode: "fix", from, to}（日時で決めた範囲）・null（組んだまま）。組んだ範囲（ops.win）より先に効き、
-     窓の operation::view_window が読む（"period" は組んだ範囲があっても期間の日で見る）。絞り込み（quick）とは別に持つ（絞る札の数に入れない） */
-  const gwinOf = (id) => ((mem().gwin || {})[String(S.id)] || {})[id] || null;
-  function setGwin(id, w) {
-    const all = { ...(mem().gwin || {}) }, mine = { ...(all[String(S.id)] || {}) };
-    if (w) mine[id] = w; else delete mine[id];
-    if (Object.keys(mine).length) all[String(S.id)] = mine; else delete all[String(S.id)];
-    remember({ gwin: all });
-    refresh(false); paintPanel(id);
-  }
-  const withGwin = (p) => { const w = p.visual === "gantt" && gwinOf(p.id); return w ? { ...p, ops: { ...(p.ops || {}), win: w } } : p; };
+  /* パネルの見え方（この PC。ダッシュボードごと・パネルごとに tpa.dash.v1 の kind に覚える。保存しない・組みは替えない）。数える前に組みの ops に重ねる。
+     絞り込み（quick）とは別に持つ（絞る札の数に入れない）。of(id) ＝ 覚えた値（無ければ null）・set(id, v) ＝ 覚えて引き直す（null で組んだままに戻す） */
+  const panelView = (kind) => ({
+    of: (id) => ((mem()[kind] || {})[String(S.id)] || {})[id] || null,
+    set(id, v) {
+      const all = { ...(mem()[kind] || {}) }, mine = { ...(all[String(S.id)] || {}) };
+      if (v) mine[id] = v; else delete mine[id];
+      if (Object.keys(mine).length) all[String(S.id)] = mine; else delete all[String(S.id)];
+      remember({ [kind]: all });
+      refresh(false); paintPanel(id);
+    },
+  });
+  /* 稼働のガントの見る範囲（版 3.161.0。利用者の要望 2026-12-14 #25。gwin）: w ＝ {mode: "now", h, at}（いまを置いた h 時間）・{mode: "fix", from, to}（日時で決めた範囲）。
+     組んだ範囲（ops.win）より先に効き、窓の operation::view_window が読む（"period" は組んだ範囲があっても期間の日で見る） */
+  const gwin = panelView("gwin");
+  /* ロットの流れの色分け（版 3.174.0。利用者の要望 2026-12-14「ロット番号以外で配色出来る仕組みが欲しい」。lcolor）: {color, base}。パネルの「色 ▾」で替える。
+     base ＝ 替えた時の組みの色（ops.color）。組みの色が base と同じ間だけ効く（組む所で色を決め直したら、組みの色に戻る: 広げた設備の lgExpOf と同じ考え）。
+     列の値の色分けは窓がその列を読む（ops.color に重ねて数える） */
+  const lcolor = panelView("lcolor");
+  const lcolorOf = (p) => { const v = p.visual === "lotgantt" && lcolor.of(p.id); return v && v.base === ((p.ops || {}).color || "") ? v : null; };
+  /** 見え方を重ねた組み。mark ＝ 描くとき（替えた色の元〈組みの色〉を _lcBase に持たせ、パネルの面の「組んだ色に戻す」に使う）。
+      数えるときは、@ で始まる色分け（ロットごと・工程ごと・LT の長さ。窓は列を読まない）を重ねない（窓が読む物は同じなので、引き直さずに描き直すだけ） */
+  const withView = (p, mark = false) => {
+    const w = p.visual === "gantt" && gwin.of(p.id), lc = lcolorOf(p), c = lc && (mark || !lc.color.startsWith("@")) ? lc : null;
+    if (!w && !c) return p;
+    return { ...p, ...(c && mark ? { _lcBase: c.base } : {}), ops: { ...(p.ops || {}), ...(w ? { win: w } : {}), ...(c ? { color: c.color } : {}) } };
+  };
   // 横の範囲の札と面（dashboard-ops.js）が出す「範囲を替えた」の知らせ（detail.win ＝ 新しい w。null で組んだままに戻す）
-  document.addEventListener("dash:gwin", (e) => { const el = e.target.closest && e.target.closest(".db-p"); if (el) setGwin(el.dataset.id, e.detail ? e.detail.win : null); });
+  document.addEventListener("dash:gwin", (e) => { const el = e.target.closest && e.target.closest(".db-p"); if (el) gwin.set(el.dataset.id, e.detail ? e.detail.win : null); });
+  // パネルの中の口（dashboard-ops.js）が出す「組む所を開く」の知らせ（detail.calc ＝ 計算列を作る面も開く）
+  document.addEventListener("dash:edit", (e) => { const el = e.target.closest && e.target.closest(".db-p"); if (el) openEditor(el.dataset.id, false, e.detail || {}); });
+  // 下の段の「色 ▾」（dashboard-ops.js）が出す「色分けを替えた」の知らせ（detail.color ＝ 新しい色分け。組みの色と同じなら覚えを消す）
+  document.addEventListener("dash:lcolor", (e) => {
+    const el = e.target.closest && e.target.closest(".db-p"), p = el && panelOf(el.dataset.id); if (!p) return;
+    const base = (p.ops || {}).color || "", c = e.detail ? e.detail.color : null;
+    lcolor.set(p.id, c == null || c === base ? null : { color: c, base });
+  });
   /* スライサー（版 3.41.0。利用者の要望 6）: ダッシュボード全体の期間・設備。この PC の見え方として、ダッシュボードごとに覚える（tpa.dash.v1 の slice） */
   const sliceState = () => ((mem().slice || {})[String(S.id)]) || null;
   function setSlice(v) {
@@ -125,7 +148,7 @@
     return x;
   }
   /** 描くときの組み（スライサーのパネルは選んだ値など・合計で見ているパネルは _flat） */
-  const viewOf = (p) => (S.flat.has(p.id) ? { ...slicerView(withGwin(p)), _flat: true } : slicerView(withGwin(p)));
+  const viewOf = (p) => (S.flat.has(p.id) ? { ...slicerView(withView(p, true)), _flat: true } : slicerView(withView(p, true)));
   /* 積み上げ ⇄ 合計（版 3.136.0。利用者の要望 2026-12-03）: 積み上げの形のパネルを、一時的に棒 1 本の合計で見る（押せば明細も合計の行）。
      保存しない（この画面を開いている間だけ）。切り替えは見出しの 2 つの札と右クリックのメニュー */
   const flatOn = (id) => S.flat.has(id);
@@ -177,7 +200,7 @@
     if (popEl && S.pop === "slice") { popEl.innerHTML = D.pickHtml(sliceState(), sliceInfo()); D.mixed(popEl); }
   }
   /** 数えるときのパネル（組んだパネル＋スライサー＋この PC のパネルの絞り込み） */
-  const asked = (p) => withGwin(withPicks(Q.merge(Q.slice(p, sliceOf(p), canEquip), quickOf(p.id))));
+  const asked = (p) => withView(withPicks(Q.merge(Q.slice(p, sliceOf(p), canEquip), quickOf(p.id))));
   /** 鍵の順によらない字（サーバーは鍵を並べて返す。名前を付けて保存した後も、同じ組みを同じ鍵と見る: 版 3.52.2） */
   const canon = (v) => JSON.stringify(v, (k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((key) => [key, x[key]])) : x));
   const qkey = (p0) => { const p = asked(p0); return canon(p.visual === "board" ? [p.visual, p.rows, p.groups, p.equips, p.egroup, p.filters, p.order, p.calc] : [p.visual, p.source, p.equip, p.equips, p.egroup, p.esplit, p.link, p.body, p.filters, p.search, p.period, p.basis, p.calc, p.ops, p.eorder]); };   // 数を引き直す組み（題・見せ方・書式・置き場は入れない。サーバーが読む項目は全部入れる: 合わせた表の order〈見出しの設備グループ〉も。版 3.43.0）
@@ -478,7 +501,7 @@
       g.prepend(c);
     }
   }
-  function titleOf(p) { return p.title || E.autoTitle(withGwin(p)); }
+  function titleOf(p) { return p.title || E.autoTitle(withView(p)); }
   /* スライサーで期間を替えたパネルは、題の期間の言葉（前日・今月など）をスライサーの期間に置き換えて見せる（版 3.41.0。2026-10-dashslice の 1 回目の採点:
      先月を選ぶと「前日の実績本数」に先月の数が出て、言葉と数が食い違った）。置き換えた所は印を付け、元の題は札の説明に残す */
   /** パネルが組んだ期間の短い言葉（前日・今月・直近 14 日。合わせた表は期間を組んだ最初のまとまり） */
@@ -763,7 +786,7 @@
     if (!p || !el) return;
     queueMicrotask(() => window.DashDrill?.sync());     // 明細の印と置き場（版 3.126.0。描き直しで印が作り直される）
     const a1 = S.answers.get(id), bd = el.querySelector(".db-pb");
-    const sig = canon([{ ...p, x: 0, y: 0 }, a1 ? a1.n : 0, el.clientWidth, el.clientHeight, bd.clientWidth, bd.clientHeight, S.edit, S.editing === id, S.confirm, flatOn(id), quickOf(id), gwinOf(id), sliceOf(p), picksOn(p), p.visual === "slicer" ? pickOf(id) : 0, S.sources.length]);
+    const sig = canon([{ ...p, x: 0, y: 0 }, a1 ? a1.n : 0, el.clientWidth, el.clientHeight, bd.clientWidth, bd.clientHeight, S.edit, S.editing === id, S.confirm, flatOn(id), quickOf(id), gwin.of(id), lcolorOf(p), sliceOf(p), picksOn(p), p.visual === "slicer" ? pickOf(id) : 0, S.sources.length]);
     if (!force && el._sig === sig) return;
     el._sig = sig;
     // 形を替えた直後は、前の形の答え（合わせた表の答えとふつうの答えは形が違う）では描かない（引き直した答えを待つ）
@@ -1455,14 +1478,19 @@
     return Object.assign(cur, np, at);
   }
   /** fresh: 足したばかりのパネル（組む所で「やめる」と、足したのも取り消す。足して空のパネルが残らない。版 3.140.0） */
-  function openEditor(id, fresh = false) {
+  /** 組む所を開く。fresh ＝ 足したばかりのパネル（やめると取り消す）・calc ＝ 開いたら計算列（このパネルだけの列）を作る面も開く（パネルの「色 ▾」の
+      「＋ 区分の列を式で作る…」。版 3.174.0） */
+  function openEditor(id, fresh = false, { calc = false } = {}) {
     const p = panelOf(id); if (!p || S.editing === id) return;   // 組んでいる最中に開き直さない（焦点の枠が 1.5 倍ずつ大きくなる）
+    // パネルの「色 ▾」で替えて見ている色分けは、組む所にも同じ色で出す（図と組む所の選びが食い違わない）。当てると組みに残り、やめると替えた色のまま
+    const lc = lcolorOf(p);
     if (!S.edit) { S.edit = true; }
     S.editing = id; S.sel = id; editBase = TPA.clone(p);
     $("#dashScreen").classList.add("has-editor");
     focusFrame(id);
     paint();
-    E.open({ panel: p, sources: S.sources, toast: say, answer: () => (S.answers.get(id) || {}).d, egroupSets: () => S.egroupSets || [],
+    E.open({ panel: lc ? { ...p, ops: { ...(p.ops || {}), color: lc.color } } : p, colorFrom: lc ? lc.base : null, calc,
+      sources: S.sources, toast: say, answer: () => (S.answers.get(id) || {}).d, egroupSets: () => S.egroupSets || [],
       // 作った基準の数（版 3.103.0。ダッシュボードで共通。無ければ既定の 2 つ）。直したら、ほかのパネルの写しと値も付いていく
       bases: () => (S.layout && Array.isArray(S.layout.bases) ? S.layout.bases : null),
       setBases: (list, ren) => {
@@ -1838,7 +1866,7 @@
     /** 案を撮る道具（ui-variants.mjs）から: 組みを置き換えて描く（保存はしない） */
     /** 案を撮る道具から: スライサーの字（compact で詰めた形）。置き場を替える案が、道具の行の外に描くため */
     _slicerHtml: (compact = false) => (compact ? D.compactHtml : D.barHtml)(sliceState(), sliceInfo()),
-    _gwin: (id, w) => setGwin(id, w || null),     // 撮る状態・評価関数: 稼働のガントの見る範囲（版 3.161.0）
+    _gwin: (id, w) => gwin.set(id, w || null),     // 撮る状態・評価関数: 稼働のガントの見る範囲（版 3.161.0）
     _flat: (id, on) => setFlat(id, !!on),     // 評価関数（ui-eval-longterm.mjs）・撮る状態: 積み上げを一時的に合計に（版 3.136.0）
     _paint() { paint(); },
     _setLayout(l) { S.layout = TPA.clone(l); S.saved = JSON.stringify(S.layout); S.answers.clear(); paint(); refresh(true); },
