@@ -6,6 +6,7 @@
 //! ここは画面の作りを知らない: 押した物 → 状態の変え方（次に何を読むか）と、状態 → 描く物（字・印）を決めるだけ。
 //! 読むのは view（view::drill）が、ここで作った問い合わせの中身で行い、答えをここへ返す。
 
+use super::dnd;
 use super::fmt;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -511,6 +512,62 @@ impl State {
         let mut g = self.group.clone();
         g.push(Level { column: col.to_string(), part: part.into() });
         Ok(self.set_group(g))
+    }
+
+    /// 札を引いて組み替える枠（分ける＝行・数える＝値の 1 つ。今の画面の DND().attach の lists）。
+    pub fn dnd_lists(&self) -> dnd::Lists {
+        dnd::Lists {
+            rows: self.group.iter().map(|g| json!({"column": g.column, "part": g.part})).collect(),
+            cols: Vec::new(),
+            vals: vec![json!({"agg": self.val.agg, "column": self.val.column})],
+        }
+    }
+
+    /// 枠ごとに置ける数（分ける 4 段・列は無い・数える 1 つ）。
+    pub fn dnd_max(&self) -> dnd::Max {
+        dnd::Max::of(MAX_GROUP, 0, 1)
+    }
+
+    /// 列の札を置ける役（数の列は「数える」にも）。
+    pub fn dnd_col_roles(&self, col: &str) -> Vec<dnd::Role> {
+        if self.meta(col).is_some_and(|m| m.numeric) {
+            vec![dnd::Role::Rows, dnd::Role::Vals]
+        } else {
+            vec![dnd::Role::Rows]
+        }
+    }
+
+    /// 数えるの札を引けるか（合計・平均の列のときだけ。行の数は動かす物が無い）。
+    pub fn dnd_val_on(&self) -> bool {
+        matches!(self.val.agg.as_str(), "sum" | "avg")
+    }
+
+    /// 列の札を置いたときに足す物（分けるは日付の列なら年月・数えるは合計）。
+    pub fn dnd_item(&self, col: &str, role: dnd::Role) -> Value {
+        if role == dnd::Role::Vals {
+            json!({"agg": "sum", "column": col})
+        } else {
+            json!({"column": col, "part": if self.meta(col).is_some_and(|m| m.date) { "ym" } else { "" }})
+        }
+    }
+
+    /// 組み替えた枠を当てる（今の画面の commit: 数えるが空なら行の数）。
+    pub fn set_lists(&mut self, l: dnd::Lists) -> Load {
+        let v = l.vals.first();
+        self.val = match v.map(|v| s(v, "agg")).filter(|a| !a.is_empty()) {
+            Some(a) => Val { agg: a.to_string(), column: s(v.unwrap(), "column").to_string() },
+            None => Val::default(),
+        };
+        self.set_group(l.rows.iter().map(|g| Level { column: s(g, "column").to_string(), part: s(g, "part").to_string() }).collect())
+    }
+
+    /// 札を引いて放した。→ 次に読む物・知らせ（動かない理由。読み直さないときは Load::None）。
+    pub fn dnd_drop(&mut self, src: &dnd::Src, to: Option<dnd::To>, trash: bool) -> (Load, String) {
+        let r = dnd::drop(&self.dnd_lists(), src, to, trash, self.dnd_max(), |c, role| self.dnd_item(c, role));
+        match r.lists {
+            Some(l) => (self.set_lists(l), r.msg),
+            None => (Load::None, r.msg),
+        }
     }
 
     pub fn remove_level(&mut self, i: usize) -> Load {
@@ -1401,6 +1458,34 @@ mod tests {
         s.begin_main();
         assert_eq!(s.got_main(old, Err("x".into())), Load::None);
         assert!(s.err.is_empty());
+    }
+
+    /// 札を引いて置く（分ける 4 段・数えるは合計の 1 つ。今の画面の DND().attach）。
+    #[test]
+    fn 札を引いて分ける() {
+        use dnd::{Role, Src, To};
+        let mut s = st();
+        let (my, _) = s.begin_main();
+        s.got_main(my, Ok(ans()));
+        assert_eq!(s.dnd_col_roles("重さ"), [Role::Rows, Role::Vals]);
+        assert_eq!(s.dnd_col_roles("材質"), [Role::Rows]);
+        let col = |s: &State, k: &str| Src::Col { key: k.into(), roles: s.dnd_col_roles(k) };
+        let (c1, c2) = (col(&s, "日"), col(&s, "重さ"));
+        assert_eq!(s.dnd_drop(&c1, Some(To { role: Role::Rows, index: 0 }), false), (Load::Main, String::new()));
+        assert_eq!(s.group, [Level { column: "日".into(), part: "ym".into() }], "日付の列は年月で分ける");
+        assert!(!s.dnd_val_on());
+        s.dnd_drop(&c2, Some(To { role: Role::Vals, index: 0 }), false);
+        assert_eq!((s.val.agg.as_str(), s.val.column.as_str()), ("sum", "重さ"));
+        assert!(s.dnd_val_on());
+        // 数えるを欄へ戻すと行の数・列の札は「分ける」の前に差し込む
+        s.dnd_drop(&Src::Chip { role: Role::Vals, i: 0 }, None, true);
+        assert_eq!(s.val, Val::default());
+        let c3 = col(&s, "材質");
+        s.dnd_drop(&c3, Some(To { role: Role::Rows, index: 0 }), false);
+        assert_eq!(s.group.iter().map(|g| g.column.as_str()).collect::<Vec<_>>(), ["材質", "日"]);
+        // 字の列は数えるに置けない
+        let (l, msg) = s.dnd_drop(&c3, Some(To { role: Role::Vals, index: 0 }), false);
+        assert_eq!((l, msg.as_str()), (Load::None, "このカラムは値に置けません"));
     }
 
     #[test]

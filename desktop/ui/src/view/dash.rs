@@ -9,6 +9,8 @@
 use super::{dfilter as vdf, panel, pop as vpop};
 
 mod compose;
+mod de_size;
+mod dnd;
 mod drill;
 mod edit;
 mod filter;
@@ -80,6 +82,15 @@ pub struct Dashboard {
     saving: bool,
     drag_at: Option<edit::DragAt>,
     ed_focus: FocusHandle,
+    /// 組む所の境の焦点（0: カラムの欄と右の境・1: 左の縁）と、引いている所
+    grip_focus: [FocusHandle; 2],
+    de_sizing: Option<de_size::Sizing>,
+    /// 描く時に焦点がある境（grip_focus と同じ並び）
+    grip_on: [bool; 2],
+    /// 札を引いて置く（dash/dnd.rs）: 引いている物・引いた後の押下を 1 回止める・キーボードで選んでいる札
+    dnd: Option<crate::view::dnd::Drag>,
+    dnd_eat: bool,
+    chip_key: Option<dnd::ChipKey>,
     /// 縦に並べる型のグリッドを送れる分と、見える箱（描くたびに見せる値から写す。ホイールで送る分を収める・引いている間に端で送る）
     flow_max: f32,
     flow_view: Option<grid::Rect>,
@@ -248,6 +259,12 @@ impl Dashboard {
             saving: false,
             drag_at: None,
             ed_focus: cx.focus_handle(),
+            grip_focus: [cx.focus_handle(), cx.focus_handle()],
+            de_sizing: None,
+            grip_on: [false; 2],
+            dnd: None,
+            dnd_eat: false,
+            chip_key: None,
             flow_max: 0.,
             flow_view: None,
             drag_pt: (0., 0.),
@@ -1673,6 +1690,7 @@ impl Render for Dashboard {
             .children(flow_bar);
         if let Some(cv) = &vm.compose {
             // 組む所: 淡い幕（ほかのパネルと道具の 2 段目を覆う）→ 組んでいるパネルと焦点の札 → 右の面
+            self.grip_on = [self.grip_focus[0].is_focused(window), self.grip_focus[1].is_focused(window)];
             let (over, pane) = self.de_render(cv, vm.focus_tag.as_ref(), ww, cx);
             root = root.child(over).children(focus_el.map(|e| div().absolute().top_0().left_0().size_full().child(e))).child(pane);
         }
@@ -1680,8 +1698,9 @@ impl Render for Dashboard {
             // 編集: 引いている間の指の動きと放す（窓のどこでも）・キー（Ctrl+Z・矢印・Enter・Delete）
             root = root
                 .track_focus(&self.ed_focus)
-                .on_key_down(cx.listener(|me, e: &gpui::KeyDownEvent, _, cx| {
-                    if me.edit_key(e, cx) {
+                .on_key_down(cx.listener(|me, e: &gpui::KeyDownEvent, w, cx| {
+                    // 札を引いている・選んでいるときの Esc とキー（組む所）が先
+                    if (e.keystroke.key == "escape" && me.dnd_esc(cx)) || me.dnd_key("de", e, w, cx) || me.edit_key(e, cx) {
                         cx.stop_propagation();
                     }
                 }))
@@ -1806,12 +1825,19 @@ impl Render for Dashboard {
                 geo: self.dd_geo.clone(),
                 ww,
                 wh,
+                drag: self.dnd.as_ref(),
+                chip_key: self.chip_key,
             };
             let body = super::drill::render(dv, &c, window, cx)
                 .track_focus(&self.dd_focus)
-                .on_key_down(cx.listener(|me, e: &gpui::KeyDownEvent, _, cx| {
+                .on_key_down(cx.listener(|me, e: &gpui::KeyDownEvent, w, cx| {
+                    // 札を引いている・選んでいるときの Esc は、引くのをやめる・選びを外すだけ（1 つ前の段へ戻らない）
                     if e.keystroke.key == "escape" {
-                        me.dd_esc(cx);
+                        if !me.dnd_esc(cx) {
+                            me.dd_esc(cx);
+                        }
+                    } else if me.dnd_key("dd", e, w, cx) {
+                        cx.stop_propagation();
                     }
                 }))
                 .on_mouse_move(cx.listener(|me, e: &gpui::MouseMoveEvent, _, cx| {
@@ -1826,6 +1852,7 @@ impl Render for Dashboard {
                 .on_mouse_up(MouseButton::Left, cx.listener(|me, _: &gpui::MouseUpEvent, _, _| me.dd_drag_end()));
             root = root.child(deferred(anchored().position(point(px(0.), px(0.))).child(body)).with_priority(3));
         }
-        root
+        // 札を引いている間の層（浮かぶ札・差し込む線と、窓のどこでも指を受ける所。明細の窓より上）
+        root.children(self.dnd_layer(cx)).children(self.de_size_layer(cx))
     }
 }

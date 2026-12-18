@@ -59,7 +59,9 @@ if (ONLY) {
 /** 打つ欄・押せる物のうち data-* の印の無い物（GPUI の名前 → 今の画面の要素。無ければ null で、data-* の印で探す） */
 const webSel = (name) => {
   const fixed = { "db-setname": ".db-pop #dbSetName", "db-setstdck": ".db-pop #dbSetStd", "db-savename": ".db-pop #dbSaveName", "db-savestdck": ".db-pop #dbSaveStd",
-    "db-unstar": ".db-pop #dbUnstar", "db-rows": "#dashBar [data-db-rows]" }[name];
+    "db-unstar": ".db-pop #dbUnstar", "db-rows": "#dashBar [data-db-rows]",
+    // 組む所の左の縁とカラムの欄の境（段 G2c-2b-3。印は class だけ）
+    "de-wgrip": "#dbEditor .de-wgrip", "de-split": "#dbEditor .de-split" }[name];
   if (fixed) return fixed;
   if (name.startsWith("db-setscope=")) return `.db-pop .db-radio:has(input[name="dbSetScope"][value=${JSON.stringify(name.slice(12))}])`;
   if (name.startsWith("db-scope=")) return `.db-pop .db-radio:has(input[name="dbScope"][value=${JSON.stringify(name.slice(9))}])`;
@@ -83,6 +85,15 @@ const webSel = (name) => {
     return { add: `#dashDrill .dd2-fadd[data-dd-add=${v}]`, sb: `#dashDrill .dd2-sb[data-dd-add=${v}]`, f: `#dashDrill .dd2-f[data-dnd-col=${v}]`,
       tog: `#dashDrill [data-dd-node=${v}] [data-dd-tog]`, go: `#dashDrill [data-dd-node=${v}] [data-dd-go]` }[dd[1]];
   }
+  // 札を引いて置く（段 G2c-2b-3。GPUI は {de|dd}-chip=<役>:<i>・{de|dd}-slot=<役>・{de|dd}-trash・de-f=<列>）
+  const dz = /^(de|dd)-(chip|slot|trash)(?:=(.*))?$/.exec(name);
+  if (dz) {
+    const root = dz[1] === "de" ? "#dbEditor" : "#dashDrill";
+    if (dz[2] === "chip") { const [r, i] = dz[3].split(":"); return `${root} .pv-chip[data-dnd-role="${r}"][data-dnd-i="${i}"]`; }
+    if (dz[2] === "slot") return `${root} .pv-slot[data-role="${dz[3]}"]`;
+    return dz[1] === "de" ? "#dbEditor .de-fields" : "#dashDrill .dd2-fields";
+  }
+  if (name.startsWith("de-f=")) return `#dbEditor .pv-f[data-dnd-col=${JSON.stringify(name.slice(5))}]`;
   if (name.startsWith("dd-")) return `#dashDrill ${stepSel(name)}`;
   // 組む所（段 G2c-2）: カラムの札（GPUI は de-add=<役>|<列>）・文の札の × とまとめ方（de-x=<役>:<i>・de-part=<役>:<i>）・打つ欄（題・検索・から・まで）。
   // ほかは #dbEditor の中の data-de-* の印
@@ -286,7 +297,7 @@ function composeOf(v, tag, typed) {
   })();
   const data = v.pane === "data", st = v.sent, pr = v.period;
   return {
-    title: typed[8], placeholder: v.placeholder, tabs: v.tabs.map((t) => `${t.name}${t.on ? "*" : ""}${t.dot ? "•" : ""}`), fields,
+    size: `${+v.w.toFixed(2)},${+v.fw.toFixed(2)}`, title: typed[8], placeholder: v.placeholder, tabs: v.tabs.map((t) => `${t.name}${t.on ? "*" : ""}${t.dot ? "•" : ""}`), fields,
     steps: data ? v.steps.map((x) => `${x.no}${x.name}${x.small}`) : [],
     link: data && v.link_pick, source: data ? (v.sources.find((x) => x[0] === v.source) || [, ""])[1] : "", basis: data ? v.basis || "" : "",
     sent: data && st ? { kpi: st.kpi, rows: st.rows.map((c) => `${c.name}|${c.part || ""}`), cols: st.cols.map((c) => `${c.name}|${c.part || ""}`),
@@ -568,7 +579,9 @@ function webText() {
     const period = data && pk ? { kind: sel(pk), n: pn ? `${pn.value}${pn.nextSibling && pn.nextSibling.nodeType === 3 ? pn.nextSibling.textContent : ""}` : "",
       range: pf ? `${pf.value}〜${$("[data-de-pto]", de).value}` : "", col: sel($("[data-de-pcol]", de)) } : null;
     const so = $("#deSort [data-de-sort]", de), sl = $("#deSlice [data-de-slice]", de), ti = $("#deTitle", de);
-    return { title: ti.value, placeholder: ti.placeholder, tabs: $$("#dePtabs .de-ptab", de).map((b) => `${tx(b)}${b.classList.contains("on") ? "*" : ""}${$(".de-pdot", b) ? "•" : ""}`), fields,
+    // 組む所とカラムの欄の幅（段 G2c-2b-3。applySize が書く style.width と --de-fw）
+    const size = `${parseFloat(de.style.width) || 0},${parseFloat(de.style.getPropertyValue("--de-fw")) || 0}`;
+    return { size, title: ti.value, placeholder: ti.placeholder, tabs: $$("#dePtabs .de-ptab", de).map((b) => `${tx(b)}${b.classList.contains("on") ? "*" : ""}${$(".de-pdot", b) ? "•" : ""}`), fields,
       steps: data ? $$(".de-step", de).filter((x) => x.offsetParent).map(tx) : [],
       link: data && !!$("#deData [data-de-linkmode]", de), source: data ? sel($("[data-de-src]", de)) : "", basis: data ? sel($("[data-de-basis]", de)) : "",
       sent, period, conds: data ? $$("#deCond .df-chip", de).map((c) => { const b = tx($("b", c)); return `${b}|${tx($(".df-chipb", c)).slice(b.length)}`; }) : [],
@@ -646,7 +659,34 @@ try {
           await settled(page);
           continue;
         }
-        if (st.startsWith("key:")) { await page.keyboard.press(st.slice(4).replace(/^./, (c) => c.toUpperCase())); await sleep(150); continue; }
+        // key:名 は 1 つのキー（key:alt+right は Alt を押したまま。札を動かすキー〈段 G2c-2b-3〉。key:shift+right は境を大きく動かす）
+        if (st.startsWith("key:")) {
+          const KEY = { right: "ArrowRight", left: "ArrowLeft", up: "ArrowUp", down: "ArrowDown", alt: "Alt", shift: "Shift" };
+          await page.keyboard.press(st.slice(4).split("+").map((k) => KEY[k] || k.replace(/^./, (c) => c.toUpperCase())).join("+"));
+          await sleep(150); await emitted(page); await settled(page);
+          continue;
+        }
+        // dnd:元>先|所 は札を引いて別の所へ置く（段 G2c-2b-3。GPUI の場面の dnd: と同じ: 札とカラムの行は左から 12px〈名前の字〉・ほかは真ん中で下げ、
+        // 先の 真ん中・left〈左の端から 4px。札なら左 1/4〉・right〈札の右 1/4〉・end〈右の端から 6px〉へ 5 回に分けて動かして放す。
+        // 先が数〈dnd:de-split>+60〉なら下げた所から横へその px だけ）
+        if (st.startsWith("dnd:")) {
+          const gt = st.indexOf(">"), from = st.slice(4, gt), [to, at = ""] = st.slice(gt + 1).split("|");
+          // 先が数（+60・-120）なら、下げた所から横へその px だけ（境を引いて幅を変える）
+          const dx = /^[-+]?\d+(\.\d+)?$/.test(to) ? +to : null;
+          const a = page.locator(webSel(from)).first(), b = dx == null ? page.locator(webSel(to)).first() : null;
+          const ba = (await a.count()) ? await a.boundingBox() : null, bb = b && (await b.count()) ? await b.boundingBox() : null;
+          if (!ba || (dx == null && !bb)) { missing = st; break; }
+          const x0 = from.includes("-chip=") || from.includes("-f=") ? ba.x + 12 : ba.x + ba.width / 2, y0 = ba.y + ba.height / 2;
+          const chip = to.includes("-chip="), x = dx != null ? x0 + dx : at === "left" ? (chip ? bb.x + bb.width * 0.25 : bb.x + 4) : at === "right" ? bb.x + bb.width * 0.75
+            : at === "end" ? bb.x + bb.width - 6 : bb.x + bb.width / 2;
+          const y = dx != null ? y0 : bb.y + bb.height / 2;
+          await page.mouse.move(x0, y0);
+          await page.mouse.down();
+          for (let i = 1; i <= 5; i++) await page.mouse.move(x0 + ((x - x0) * i) / 5, y0 + ((y - y0) * i) / 5);
+          await page.mouse.up();
+          await sleep(150); await emitted(page); await settled(page);
+          continue;
+        }
         // type:名前=字 は打つ欄の中身を字に入れ替える（GPUI は欄を押し、全部を選んで消し、1 字ずつ打つ）。名前は今の画面の印（ds-from・ds-to）か、
         // 印の無い欄の要素（TYPE_SEL）
         if (st.startsWith("type:")) {

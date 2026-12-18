@@ -335,7 +335,8 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
         let p = panels_in.iter().find(|p| s(p, "id") == c.id)?;
         let r = grid::place(&areas.layout, rows, u(p, "x", 0), u(p, "y", 0), u(p, "w", 1).max(1), u(p, "h", 1).max(1));
         let g = &areas.grid;
-        let ((x, y, w, h), z) = super::compose::focus((r.w, r.h), (g.x, g.y, g.w, g.h), super::compose::width(win_w).0, win_w);
+        let ed = super::compose::width(win_w, i.ui_state.as_ref(), c.sizing).0;
+        let ((x, y, w, h), z) = super::compose::focus((r.w, r.h), (g.x, g.y, g.w, g.h), ed, win_w);
         Some((c.id.as_str(), grid::Rect { x, y, w, h }, super::compose::focus_tag((r.w, r.h), z)))
     });
     let cx = PanelCx {
@@ -402,7 +403,7 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
                 examples: c.examples_vm(ex_open),
                 band: if plain { c.band(ans, &i.raws, &own) } else { None },
                 per_pop: if plain { c.pop_vm(&own) } else { None },
-                ..c.vm(&srcs, win_w)
+                ..c.vm(&srcs, super::compose::width(win_w, i.ui_state.as_ref(), c.sizing))
             }
         }),
         focus_tag: focus.map(|(_, r, t)| (grid::Rect { x: r.x, y: r.y + r.h + 8., w: r.w, h: 22. }, t)),
@@ -613,6 +614,9 @@ fn head_fit(h: &HeadParts, measure: Measure) -> HeadFit {
 fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: &PanelCx) -> Panel {
     let (srcs, measure) = (cx.srcs, cx.measure);
     let mut rect = grid::place(cx.grid, cx.rows, u(p, "x", 0), u(p, "y", 0), u(p, "w", 1).max(1), u(p, "h", 1).max(1));
+    // 組んでいて縮めた焦点の枠: 置き場と大きさは縮めた枠、何を出すか（入る数）は確定後の大きさで決める（今の画面は確定後の大きさで
+    // 描いてから transform で縮める。前は縮めた枠で数え、1280 で横棒が確定後より 2 本少なく、札の「並びは確定後と同じ」が成り立たなかった）
+    let laid = rect;
     if let Some((_, r)) = cx.focus.filter(|f| f.0 == s(p, "id")) {
         rect = r;
     }
@@ -641,6 +645,8 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
     };
     let sub = if matches!(visual, "kpi" | "board") { String::new() } else { meta.clone() };
     let (body_w, body_h) = grid::body(&rect, !sub.is_empty());
+    // 確定後の中身が縮めた中身より高い分（縮めていなければ 0）
+    let grow = (grid::body(&laid, !sub.is_empty()).1 - body_h).max(0.);
     let quick_h = quick_rows_h(&quick, body_w, measure);
     // 中身を高さ h で描く（図と下の知らせ〈.db-pf〉）
     let draw = |h: f32| -> (Body, String) {
@@ -661,7 +667,7 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
             (_, Some(d)) => match visual {
                 "kpi" => Body::Kpi(panel::kpi(p, d, meta.clone(), body_w, h)),
                 "bar" => {
-                    let b = panel::bars(p, d, h);
+                    let b = panel::bars(p, d, h + grow);
                     let longest = b.rows.iter().map(|r| measure(&r.name, 11., false)).fold(0., f32::max);
                     let l = panel::bar_layout(body_w, h, b.rows.len(), longest);
                     foot = b.note.clone();

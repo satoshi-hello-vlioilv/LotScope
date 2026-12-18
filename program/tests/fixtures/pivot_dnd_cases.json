@@ -1,0 +1,38 @@
+{
+  "about": "行・列・値の札を引いて組み替える決まり（人が仕様から書いた事例。版 3.175.0）。今の画面（static/js/pivot-dnd.js の move・remove。tools/pivot-dnd-check.mjs）と GPUI（desktop/ui/src/model/dnd.rs の試験）の両方で流す。lists が \"base\" なら base を使う。札は column か agg の名で書く（d: 段・v: 値）。want が null は動かない。msg は理由の字に含まれる字（空なら理由なし）。max が無ければ max_default",
+  "base": {
+    "rows": [{"column": "設備", "part": ""}, {"column": "作業日", "part": ""}, {"column": "直", "part": ""}],
+    "cols": [{"column": "作業区分", "part": ""}],
+    "vals": [{"agg": "lots"}, {"agg": "sum", "column": "重量"}]
+  },
+  "max_default": {"rows": 3, "cols": 3, "vals": 4},
+  "move": [
+    {"name": "1 設備を作業日の後へ", "from": {"role": "rows", "i": 0}, "to": {"role": "rows", "index": 2}, "want": {"rows": ["作業日", "設備", "直"], "cols": ["作業区分"], "vals": ["lots", "重量"]}, "msg": ""},
+    {"name": "1 直をいちばん前へ", "from": {"role": "rows", "i": 2}, "to": {"role": "rows", "index": 0}, "want": {"rows": ["直", "設備", "作業日"], "cols": ["作業区分"], "vals": ["lots", "重量"]}, "msg": ""},
+    {"name": "1 同じ所（前の隙間）は動かない", "from": {"role": "rows", "i": 1}, "to": {"role": "rows", "index": 1}, "want": null, "msg": ""},
+    {"name": "1 同じ所（後ろの隙間）は動かない", "from": {"role": "rows", "i": 1}, "to": {"role": "rows", "index": 2}, "want": null, "msg": ""},
+    {"name": "1 いちばん後ろへ", "from": {"role": "rows", "i": 0}, "to": {"role": "rows", "index": 3}, "want": {"rows": ["作業日", "直", "設備"], "cols": ["作業区分"], "vals": ["lots", "重量"]}, "msg": ""},
+    {"name": "1 値の並べ替え（グラフにする値の順）", "from": {"role": "vals", "i": 1}, "to": {"role": "vals", "index": 0}, "want": {"rows": ["設備", "作業日", "直"], "cols": ["作業区分"], "vals": ["重量", "lots"]}, "msg": ""},
+    {"name": "2 列の作業区分を行の 2 つ目へ（行が満ちていれば入れ替え）", "from": {"role": "cols", "i": 0}, "to": {"role": "rows", "index": 1}, "want": {"rows": ["設備", "作業区分", "直"], "cols": ["作業日"], "vals": ["lots", "重量"]}, "msg": "行は 3 つまでなので、「作業日」と入れ替えました"},
+    {"name": "2 満ちた行のいちばん後ろへ置くと、最後の札と入れ替える", "from": {"role": "cols", "i": 0}, "to": {"role": "rows", "index": 3}, "want": {"rows": ["設備", "作業日", "作業区分"], "cols": ["直"], "vals": ["lots", "重量"]}, "msg": "「直」と入れ替えました"},
+    {"name": "2 行の作業日を列の前へ", "from": {"role": "rows", "i": 1}, "to": {"role": "cols", "index": 0}, "want": {"rows": ["設備", "直"], "cols": ["作業日", "作業区分"], "vals": ["lots", "重量"]}, "msg": ""},
+    {"name": "2 行をみな列へ移すと行は空（呼ぶ側が知らせる）", "lists": {"rows": [{"column": "設備"}], "cols": [], "vals": []}, "from": {"role": "rows", "i": 0}, "to": {"role": "cols", "index": 0}, "want": {"rows": [], "cols": ["設備"], "vals": []}, "msg": ""},
+    {"name": "3 カラムの札を列の前に足す", "from": {"item": {"column": "合金", "part": ""}, "roles": ["rows", "cols"]}, "to": {"role": "cols", "index": 0}, "want": {"rows": ["設備", "作業日", "直"], "cols": ["合金", "作業区分"], "vals": ["lots", "重量"]}, "msg": ""},
+    {"name": "3 同じ枠に既にある札は動かない（同じ所）", "from": {"item": {"column": "作業区分", "part": ""}, "roles": ["rows", "cols"]}, "to": {"role": "cols", "index": 1}, "want": null, "msg": ""},
+    {"name": "3 列にある札を行へ置くと、行へ移る（2 つにならない）", "lists": {"rows": [{"column": "設備"}], "cols": [{"column": "作業区分"}], "vals": []}, "from": {"item": {"column": "作業区分", "part": ""}, "roles": ["rows", "cols"]}, "to": {"role": "rows", "index": 0}, "want": {"rows": ["作業区分", "設備"], "cols": [], "vals": []}, "msg": ""},
+    {"name": "3 満ちた行へは足さない（理由の字）", "from": {"item": {"column": "合金", "part": ""}, "roles": ["rows", "cols"]}, "to": {"role": "rows", "index": 0}, "want": null, "msg": "行の段は 3 つまでです"},
+    {"name": "3 数のカラムを値の間に足す", "from": {"item": {"agg": "avg", "column": "速度"}, "roles": ["rows", "cols", "vals"]}, "to": {"role": "vals", "index": 1}, "want": {"rows": ["設備", "作業日", "直"], "cols": ["作業区分"], "vals": ["lots", "速度", "重量"]}, "msg": ""},
+    {"name": "3 同じ値はふやさず、並べ替える", "from": {"item": {"agg": "sum", "column": "重量"}, "roles": ["rows", "cols", "vals"]}, "to": {"role": "vals", "index": 0}, "want": {"rows": ["設備", "作業日", "直"], "cols": ["作業区分"], "vals": ["重量", "lots"]}, "msg": ""},
+    {"name": "3 数でないカラムは値に置けない（置ける役だけ）", "from": {"item": {"column": "作業者", "part": ""}, "roles": ["rows", "cols"]}, "to": {"role": "vals", "index": 0}, "want": null, "msg": "このカラムは値に置けません"},
+    {"name": "3 満ちた値へは足さない", "lists": {"rows": [], "cols": [], "vals": [{"agg": "lots"}, {"agg": "count"}]}, "max": {"rows": 3, "cols": 3, "vals": 2}, "from": {"item": {"agg": "sum", "column": "重量"}, "roles": ["vals"]}, "to": {"role": "vals", "index": 0}, "want": null, "msg": "値は 2 つまでです"},
+    {"name": "3 1 つだけ置ける値（合わせた表のまとまり）は置き換える", "lists": {"rows": [{"column": "設備"}], "cols": [], "vals": [{"agg": "lots"}]}, "max": {"rows": 1, "cols": 2, "vals": 1}, "from": {"item": {"agg": "sum", "column": "重量"}, "roles": ["vals"]}, "to": {"role": "vals", "index": 1}, "want": {"rows": ["設備"], "cols": [], "vals": ["重量"]}, "msg": ""},
+    {"name": "3 1 つだけ置ける軸（合わせるデータ）は置き換える", "lists": {"rows": [{"column": "設備"}], "cols": [], "vals": []}, "max": {"rows": 1, "cols": 0, "vals": 1}, "from": {"item": {"column": "作業日", "part": ""}, "roles": ["rows"]}, "to": {"role": "rows", "index": 0}, "want": {"rows": ["作業日"], "cols": [], "vals": []}, "msg": ""},
+    {"name": "4 値の札は行に置けない", "from": {"role": "vals", "i": 0}, "to": {"role": "rows", "index": 0}, "want": null, "msg": "値の札は行に置けません"},
+    {"name": "4 行の札は値に置けない", "from": {"role": "rows", "i": 0}, "to": {"role": "vals", "index": 0}, "want": null, "msg": "行の札は値に置けません"},
+    {"name": "4 無い札は動かさない", "from": {"role": "cols", "i": 5}, "to": {"role": "rows", "index": 0}, "want": null, "msg": ""}
+  ],
+  "remove": [
+    {"name": "5 外す", "from": {"role": "rows", "i": 1}, "want": {"rows": ["設備", "直"], "cols": ["作業区分"], "vals": ["lots", "重量"]}},
+    {"name": "5 無い札は外さない", "from": {"role": "cols", "i": 3}, "want": null}
+  ]
+}

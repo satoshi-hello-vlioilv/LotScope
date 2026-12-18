@@ -185,6 +185,10 @@ impl Dashboard {
 
     /// 窓の中で押した物。
     pub fn dd_act(&mut self, a: DdAct, window: &mut Window, cx: &mut Context<Self>) {
+        if self.dnd_ate() {
+            return;
+        }
+        self.chip_key = None;
         if !matches!(a, DdAct::Sel(_)) {
             self.dd_pick = None;
         }

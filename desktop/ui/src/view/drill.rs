@@ -8,6 +8,8 @@
 //! 表を置ける高さは前の描画で測る（`area`）。列の幅は見出しと初めの 200 行の字の幅（読んだ行が変わるまで覚える）。
 
 use super::dash::{Dashboard, DdAct, Fields};
+use super::dnd;
+use crate::model::dnd::Role;
 use crate::model::drill::{self as md, Col, Crumb, Field, Node, RowsView, Setup, Table, Tree, View};
 use crate::probe::{self, Row};
 use crate::theme::{fs, pal, u};
@@ -49,6 +51,9 @@ pub struct Ctx<'a> {
     pub geo: Rc<RefCell<Geo>>,
     pub ww: f32,
     pub wh: f32,
+    /// 札を引いている物・キーボードで選んでいる札（段 G2c-2b-3。引いて置く部品 `view::dnd`）
+    pub drag: Option<&'a crate::view::dnd::Drag>,
+    pub chip_key: Option<crate::view::dnd::ChipKey>,
 }
 
 // 今の画面の色（dashboard.css の .dd2・.dd-*。この窓だけで使う）
@@ -154,17 +159,12 @@ pub fn render(v: &View, c: &Ctx, window: &Window, cx: &mut Cx) -> Stateful<Div> 
         .items_start()
         .child(div().w(u(tree_w)).flex_none().h_full().flex().flex_col().child(tree(&v.tree, tree_w, cx)))
         .child(rows_box(&v.rows, c, tree_w, window, cx));
-    let right = div().flex().flex_col().flex_1().min_w_0().gap(u(GAP)).child(setup(&v.setup, c.pick, c.st, cx)).child(lower);
-    let main = div()
-        .flex()
-        .flex_1()
-        .min_h_0()
-        .gap(u(GAP))
-        .pt(u(10.))
-        .px(u(MAIN_PAD))
-        .pb(u(12.))
-        .child(fields(&v.fields, v.hidden, c.fields, window, cx))
-        .child(right);
+    let right = div().flex().flex_col().flex_1().min_w_0().gap(u(GAP)).child(setup(&v.setup, c, cx)).child(lower);
+    // 列の欄は札を戻して外す所（dd-trash）
+    let main = Row::new(div().flex().flex_1().min_h_0().gap(u(GAP)).pt(u(10.)).px(u(MAIN_PAD)).pb(u(12.)))
+        .child(fields(&v.fields, v.hidden, c, window, cx), Some(dnd::trash_name("dd").into()))
+        .child(right, None)
+        .done();
     let bx = div()
         .flex()
         .flex_col()
@@ -297,17 +297,18 @@ fn crumb(k: &Crumb, cx: &mut Cx) -> (AnyElement, Option<SharedString>) {
 }
 
 /// 左の明細の列（.dd2-fields: 見出し・列を探す・列の並び・畳んだ列の数）。
-fn fields(list: &[Field], hidden: usize, f: &Fields, window: &Window, cx: &mut Cx) -> Div {
+fn fields(list: &[Field], hidden: usize, c: &Ctx, window: &Window, cx: &mut Cx) -> Div {
+    let f = c.fields;
     let mut items = Row::new(div().flex().flex_col().gap(u(2.)).px(u(6.)).pb(u(8.)));
     for x in list {
-        let (el, id) = field(x, window, cx);
+        let (el, id) = field(x, c, window, cx);
         items = items.child(el, Some(id));
     }
     if list.is_empty() {
         items = items
             .child(div().mx(u(12.)).mt(u(4.)).mb(u(8.)).text_size(u(12.)).text_color(hex(0x5d6b78)).child("当たる列がありません"), None);
     }
-    let mut d = div()
+    let aside = div()
         .flex()
         .flex_col()
         .flex_none()
@@ -331,6 +332,7 @@ fn fields(list: &[Field], hidden: usize, f: &Fields, window: &Window, cx: &mut C
         )
         .child(search_box(f, cx))
         .child(div().id("dd-fl").flex_1().min_h_0().overflow_y_scroll().child(items.done()));
+    let mut d = dnd::trash(aside, c.drag, "dd");
     if hidden > 0 {
         d = d.child(
             div()
@@ -358,7 +360,7 @@ fn kind_color(kind: &str) -> u32 {
 }
 
 /// 列の 1 行（名前・種類・＋）。ダブルクリックで「分ける」へ足す。
-fn field(x: &Field, _window: &Window, cx: &mut Cx) -> (AnyElement, SharedString) {
+fn field(x: &Field, c: &Ctx, _window: &Window, cx: &mut Cx) -> (AnyElement, SharedString) {
     let id = probe::id("dd-f", Some(&x.col));
     let add_id = probe::id("dd-add", Some(&x.col));
     let mut add = div()
@@ -379,7 +381,8 @@ fn field(x: &Field, _window: &Window, cx: &mut Cx) -> (AnyElement, SharedString)
         add = add.opacity(0.35);
         add.into_any_element()
     } else {
-        press(add.hover(|s| s.bg(hex(0xe7f3ea)).border_color(hex(0x7fae8a))), &add_id, DdAct::Add(x.col.clone()), cx).into_any_element()
+        dnd::keep_down(press(add.hover(|s| s.bg(hex(0xe7f3ea)).border_color(hex(0x7fae8a))), &add_id, DdAct::Add(x.col.clone()), cx))
+            .into_any_element()
     };
     let col = x.col.clone();
     let me_id = id.clone();
@@ -400,8 +403,10 @@ fn field(x: &Field, _window: &Window, cx: &mut Cx) -> (AnyElement, SharedString)
                 .child(div().flex_none().size(u(7.)).mr(u(4.)).rounded(u(2.)).bg(hex(kind_color(x.kind))))
                 .child(x.info.clone()),
         );
+    // 列は引いて「分ける」（数の列は「数える」にも）へ置ける（今の画面の dd2-f の data-dnd-roles）
+    let row_box = dnd::field(div(), c.drag, "dd", &x.col, c.st.dnd_col_roles(&x.col), &x.name, cx);
     let row = Row::new(
-        div()
+        row_box
             .flex()
             .items_center()
             .gap(u(6.))
@@ -450,7 +455,7 @@ fn chip_sel(name: &str, label: &str, list: Option<AnyElement>, cx: &mut Cx) -> S
     if let Some(l) = list {
         d = d.child(div().absolute().left_0().top_full().mt(u(2.)).child(l));
     }
-    press(d, name, DdAct::Sel(name.to_string()), cx)
+    dnd::keep_down(press(d, name, DdAct::Sel(name.to_string()), cx))
 }
 
 /// 丸い札（.pv-chip: 高さ 30・地の色・白い字・右に ×）。
@@ -481,7 +486,7 @@ fn chip_x(id: &str, a: DdAct, cx: &mut Cx) -> Stateful<Div> {
         .text_size(u(13.))
         .hover(|s| s.bg(alpha(0xffffff, 0.25)))
         .child("×");
-    press(d, id, a, cx)
+    dnd::keep_down(press(d, id, a, cx))
 }
 
 /// 札を置く枠（.dd2-slot: 高さ 38 から・破線の枠・薄い地）。
@@ -511,13 +516,15 @@ fn slot_label(t: &str, sub: &str) -> Div {
 }
 
 /// 分ける・数える（.dd2-setup）。
-fn setup(s: &Setup, pick: Option<&str>, st: &md::State, cx: &mut Cx) -> Div {
+fn setup(s: &Setup, c: &Ctx, cx: &mut Cx) -> Div {
+    let (pick, st) = (c.pick, c.st);
     let list = |n: &str, cx: &mut Cx| if pick == Some(n) { pick_list(n, s, st, cx) } else { None };
-    let mut g = Row::new(slot().min_w(u(240.)));
+    let mut g = Row::new(dnd::slot(slot().min_w(u(240.)), c.drag, "dd", Role::Rows));
     for (i, ch) in s.chips.iter().enumerate() {
         let part_id = format!("dd-part={i}");
         let rm = format!("dd-rm={i}");
-        let mut c = Row::new(pv_chip(PV_ROW))
+        let chip_box = dnd::chip(pv_chip(PV_ROW), c.drag, c.chip_key, ("dd", Role::Rows, i), &ch.name, PV_ROW, cx);
+        let mut c = chip_box
             .child(
                 div()
                     .flex()
@@ -537,14 +544,14 @@ fn setup(s: &Setup, pick: Option<&str>, st: &md::State, cx: &mut Cx) -> Div {
             c = c.child(chip_sel(&part_id, p, l, cx).ml(u(4.)), Some(part_id.clone().into()));
         }
         c = c.child(chip_x(&rm, DdAct::Rm(i), cx), Some(rm.into()));
-        g = g.child(c.done(), None);
+        g = g.child(c.done(), Some(dnd::chip_name("dd", Role::Rows, i).into()));
     }
     if s.chips.is_empty() {
         g = g.child(div().px(u(6.)).text_size(u(fs::SM)).text_color(hex(0x5d6b78)).child("左の列をここへ引いて置く"), None);
     }
     let mut l1 = Row::new(div().flex().flex_wrap().items_center().gap(u(8.)).min_w_0())
         .child(slot_label("分ける", "上から階層"), None)
-        .child(g.done(), None);
+        .child(g.done(), Some(dnd::slot_name("dd", Role::Rows).into()));
     if !s.sug.is_empty() {
         let mut sug = Row::new(div().flex().flex_wrap().items_center().gap(u(5.)).min_w_0())
             .child(div().text_size(u(12.)).text_color(hex(0x5d6b78)).child(s.sug_head.clone()), None);
@@ -572,15 +579,23 @@ fn setup(s: &Setup, pick: Option<&str>, st: &md::State, cx: &mut Cx) -> Div {
         l1 = l1.child(sug.done(), None);
     }
     // 数える: 数え方（行の数・ロット数・合計・平均）と、合計・平均の列
-    let mut v = Row::new(pv_chip(PV_VAL).pl(u(3.))).child(chip_sel("dd-agg", &s.agg, list("dd-agg", cx), cx), Some("dd-agg".into()));
+    // 数えるの札は、合計・平均の列のときだけ引ける（行の数・ロット数は動かす物が無い。今の画面の chipAttrs の on）
+    let vbox = pv_chip(PV_VAL).pl(u(3.));
+    let vbox = if st.dnd_val_on() {
+        dnd::chip(vbox, c.drag, c.chip_key, ("dd", Role::Vals, 0), s.vcol.as_deref().unwrap_or(""), PV_VAL, cx)
+    } else {
+        Row::new(vbox)
+    };
+    let mut v = vbox.child(chip_sel("dd-agg", &s.agg, list("dd-agg", cx), cx), Some("dd-agg".into()));
     if let Some(col) = &s.vcol {
         let l = list("dd-vcol", cx);
         v = v.child(chip_sel("dd-vcol", col, l, cx).ml(u(4.)), Some("dd-vcol".into()));
         v = v.child(chip_x("dd-vx", DdAct::Vx, cx), Some("dd-vx".into()));
     }
-    let mut l2 = Row::new(div().flex().items_center().gap(u(8.)).min_w_0())
-        .child(slot_label("数える", ""), None)
-        .child(slot().child(v.done()), None);
+    let mut l2 = Row::new(div().flex().items_center().gap(u(8.)).min_w_0()).child(slot_label("数える", ""), None).child(
+        Row::new(dnd::slot(slot(), c.drag, "dd", Role::Vals)).child(v.done(), Some(dnd::chip_name("dd", Role::Vals, 0).into())).done(),
+        Some(dnd::slot_name("dd", Role::Vals).into()),
+    );
     if s.all {
         l2 = l2
             .child(div().flex_1(), None)

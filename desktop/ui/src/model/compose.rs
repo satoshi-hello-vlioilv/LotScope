@@ -11,6 +11,7 @@ use serde::Serialize;
 use serde_json::{json, Map, Value};
 
 /// 時の段か（C.isTimeDim: 作業日〈日・年月・年〉と、日付の列の年月日・年月・年・時。図と同じ決まり）
+use super::dnd;
 use super::panel::is_time_dim;
 
 /// 行・列の段と値の数の上限（MAX_DIMS・MAX_MEASURES）。
@@ -100,12 +101,98 @@ pub const FW_MIN: f32 = 170.;
 pub const MAIN_MIN: f32 = 480.;
 pub const PAD: f32 = 32.;
 
-/// 窓の幅 → (組む所の幅, カラムの欄の幅)（fit: 窓に収め、右の組み立てに MAIN_MIN を残す）。
-pub fn width(win_w: f32) -> (f32, f32) {
-    let w_max = W_MIN.max(win_w - 260.);
-    let fw_max = FW_MIN.max(w_max - MAIN_MIN - PAD);
-    let fw = FW_MIN.max(FW_DEF.min(fw_max));
-    (w_max.min(W_MIN.max(W_DEF).max(fw + MAIN_MIN + PAD)), fw)
+/// 組む所の幅の覚え（今の画面の TPA.local の tpa.dash.editor.v1: {w, fw}。この PC に覚える。既定の幅は書かない）。
+pub const SIZE_KEY: &str = "tpa.dash.editor.v1";
+/// カラム名の字の外側（カラムの欄の枠 1・内の余白 8・並びの右 2・札の枠 1・札の左右 6・行／列／値のボタン 26×3 と間 3×3。左右で計 121）。
+/// 名前の字が 1 行で入る幅は fw − FIELD_CHROME
+pub const FIELD_CHROME: f32 = 2. + 16. + 2. + 2. + 12. + 78. + 9.;
+
+/// 組む所の幅とカラムの欄の幅（今の画面の dashboard-editor.js の sizes・fit・bindSize・fitColumns。版 3.45.0 の利用者の要望 2:
+/// カラム名が切れて読めない → 組む所の左の縁と、カラムの欄と右の境を引いて変える）。
+/// 右の組み立てはいつも MAIN_MIN 以上: カラムの欄を広げると、組む所もその分だけ広がる。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Size {
+    pub w: f32,
+    pub fw: f32,
+}
+
+impl Size {
+    pub const DEF: Size = Size { w: W_DEF, fw: FW_DEF };
+
+    /// 覚えた幅（覚えの {w, fw}。無い・0・数でない所は既定。今の画面の `+s.w || W_DEF`）。
+    pub fn saved(memo: &Value) -> Size {
+        let n = |k: &str, d: f32| memo[k].as_f64().map(|x| x as f32).filter(|x| *x != 0. && x.is_finite()).unwrap_or(d);
+        Size { w: n("w", W_DEF), fw: n("fw", FW_DEF) }
+    }
+
+    /// 覚えに書く形（既定の幅は書かない。saveSize）。
+    pub fn memo(self) -> Value {
+        let mut o = serde_json::Map::new();
+        if self.w != W_DEF {
+            o.insert("w".into(), json!(self.w));
+        }
+        if self.fw != FW_DEF {
+            o.insert("fw".into(), json!(self.fw));
+        }
+        Value::Object(o)
+    }
+
+    fn w_max(win_w: f32) -> f32 {
+        W_MIN.max(win_w - 260.)
+    }
+
+    fn fw_max(win_w: f32) -> f32 {
+        FW_MIN.max(Self::w_max(win_w) - MAIN_MIN - PAD)
+    }
+
+    /// 覚えた幅 → 描く幅（窓に収め、右の組み立てに MAIN_MIN を残す。fit）。
+    pub fn fit(self, win_w: f32) -> Size {
+        let fw = FW_MIN.max(self.fw.min(Self::fw_max(win_w)));
+        Size { fw, w: Self::w_max(win_w).min(W_MIN.max(self.w).max(fw + MAIN_MIN + PAD)) }
+    }
+
+    /// 描いている幅（self。引き始めの fit）から dx だけ動かした → 覚える幅（saved に重ねる）。
+    /// wide: 左の縁（組む所の幅。左へ引くと広がる）・でなければ境（カラムの欄。組む所も広がる）。
+    /// round: 指で引いた（今の画面の pointermove は丸める。← → の 16・64 は丸めない）。
+    pub fn pull(self, saved: Size, dx: f32, wide: bool, round: bool, win_w: f32) -> Size {
+        let r = |x: f32| if round { x.round() } else { x };
+        if wide {
+            Size { w: r(W_MIN.max(self.fw + MAIN_MIN + PAD).max(Self::w_max(win_w).min(self.w - dx))), ..saved }
+        } else {
+            let fw = r(FW_MIN.max(Self::fw_max(win_w).min(self.fw + dx)));
+            Size { fw, w: self.w.max(fw + MAIN_MIN + PAD) }
+        }
+    }
+
+    /// ダブルクリックで元の幅（左の縁は組む所の幅だけ・境はカラムの欄の幅だけ）。
+    pub fn reset(saved: Size, wide: bool) -> Size {
+        if wide {
+            Size { w: W_DEF, ..saved }
+        } else {
+            Size { fw: FW_DEF, ..saved }
+        }
+    }
+
+    /// 「⇔ 名前に合わせる」: いちばん長いカラム名が 1 行で入る幅まで、カラムの欄を一度で広げる（self は描いている幅、
+    /// over は入りきらない分）。→ (覚える幅, 窓の幅で止めたか〈止めたら「長い名前は 2 行で出します」と知らせる〉)
+    pub fn fit_names(self, over: f32, win_w: f32) -> (Size, bool) {
+        let want = self.fw + over.max(0.) + 8.;
+        let fw = FW_MIN.max(Self::fw_max(win_w).min(want));
+        (Size { fw, w: self.w.max(fw + MAIN_MIN + PAD) }, fw < want)
+    }
+}
+
+/// カラム名が 1 行に入りきらない分のいちばん大きい物（names: 名前の字の幅〈式の印も足した〉、fw: カラムの欄の幅）。
+/// 字の幅は整数に丸めて比べる（今の画面の scrollWidth − clientWidth は整数）。
+pub fn names_over(names: impl IntoIterator<Item = f32>, fw: f32) -> f32 {
+    names.into_iter().map(|n| n.round() - (fw - FIELD_CHROME)).fold(0., f32::max)
+}
+
+/// 窓の幅と覚え（ui_state）と引いている間の幅 → (組む所の幅, カラムの欄の幅)。
+pub fn width(win_w: f32, ui: Option<&Value>, sizing: Option<Size>) -> (f32, f32) {
+    let memo = ui.map(|u| super::tabs::memo(u, SIZE_KEY)).unwrap_or(Value::Null);
+    let f = sizing.unwrap_or_else(|| Size::saved(&memo)).fit(win_w);
+    (f.w, f.fw)
 }
 
 /// 組んでいるパネルを組む所の左の空きに置く（focusFrame）: パネルの升の大きさ r・グリッドの箱 g・組む所の幅 ed・窓の幅 → 置き場と縮め（1 以下）。
@@ -158,6 +245,8 @@ pub struct Compose {
     pub nums: super::pcalc::Nums,
     /// ③ 形の「すべての形」を開いているか（formOpen。開き直すと閉じる）
     pub form_open: bool,
+    /// 幅を引いている間の幅（覚える前。放すと覚えに書く。今の画面の drag.now を applySize で当てている間）
+    pub sizing: Option<Size>,
 }
 
 fn s<'a>(v: &'a Value, k: &str) -> &'a str {
@@ -395,6 +484,64 @@ impl Compose {
         }
         if l.is_empty() {
             l.push(json!({"agg": "lots"}));
+        }
+    }
+
+    /// 札を引いて組み替える 3 つの枠（行・列・値。今の画面の bindDnd の lists）。
+    pub fn dnd_lists(&self) -> dnd::Lists {
+        let b = self.body();
+        dnd::Lists { rows: arr(&b["rows"]).to_vec(), cols: arr(&b["cols"]).to_vec(), vals: arr(&b["measures"]).to_vec() }
+    }
+
+    /// 枠ごとに置ける数（合わせた表・合わせるデータの縛りは、それを移す段〈G2c-4〉で足す）。
+    pub fn dnd_max(&self) -> dnd::Max {
+        dnd::Max::of(MAX_DIMS, MAX_DIMS, MAX_MEASURES)
+    }
+
+    /// 置ける枠（数字〈全体の〉は値だけ。文が出ている形だけ引ける: 今の画面の canDrop・canDrag）。
+    pub fn dnd_roles(&self) -> Vec<dnd::Role> {
+        if !self.plain() {
+            Vec::new()
+        } else if self.visual() == "kpi" {
+            vec![dnd::Role::Vals]
+        } else {
+            dnd::Role::ALL.to_vec()
+        }
+    }
+
+    /// カラムの札を置いたときに足す物（今の画面の itemOf: 値は ロット数・件数・数の列は合計・ほかは種類の数。段はまとめ方の既定）。
+    pub fn dnd_item(&self, col: &str, role: dnd::Role) -> Value {
+        match (role, col) {
+            (dnd::Role::Vals, "@lots") => json!({"agg": "lots"}),
+            (dnd::Role::Vals, "@count") => json!({"agg": "count"}),
+            (dnd::Role::Vals, c) if self.is_num(c) => json!({"agg": "sum", "column": c}),
+            (dnd::Role::Vals, c) => json!({"agg": "distinct", "column": c}),
+            (_, c) => json!({"column": c, "part": self.default_part(c)}),
+        }
+    }
+
+    /// 組み替えた枠を当てる（今の画面の commit: 値が空ならロット数・行を入れたら数字はグラフに〈押して足すのと同じ〉）。
+    pub fn set_lists(&mut self, l: dnd::Lists) {
+        let had_rows = !arr(&self.body()["rows"]).is_empty();
+        let has_rows = !l.rows.is_empty();
+        *self.list_mut("rows") = l.rows;
+        *self.list_mut("cols") = l.cols;
+        *self.list_mut("measures") = if l.vals.is_empty() { vec![json!({"agg": "lots"})] } else { l.vals };
+        if self.visual() == "kpi" && has_rows && !had_rows {
+            let r0 = arr(&self.body()["rows"]).first().cloned().unwrap_or_default();
+            self.p["visual"] = json!(if is_time_dim(&r0) { "time" } else { "column" });
+        }
+    }
+
+    /// 札を引いて放した。→ 変わったか・知らせ（動かない理由）。
+    pub fn dnd_drop(&mut self, src: &dnd::Src, to: Option<dnd::To>, trash: bool) -> (bool, String) {
+        let r = dnd::drop(&self.dnd_lists(), src, to, trash, self.dnd_max(), |c, role| self.dnd_item(c, role));
+        match r.lists {
+            Some(l) => {
+                self.set_lists(l);
+                (true, r.msg)
+            }
+            None => (false, r.msg),
         }
     }
 
@@ -1281,6 +1428,14 @@ fn field_sub(f: &Value) -> String {
 
 impl Compose {
     /// カラムの欄（fieldsBody）。
+    /// 描いているカラムの名前と、式の列か（「⇔ 名前に合わせる」が測る。今の画面の #deFields .pv-f > span > b）。
+    pub fn field_names(&self) -> Vec<(String, bool)> {
+        match self.fields_vm() {
+            Fields::Rows { rows, .. } => rows.into_iter().map(|r| (r.name, r.calc)).collect(),
+            _ => Vec::new(),
+        }
+    }
+
     fn fields_vm(&self) -> Fields {
         if !self.err.is_empty() {
             return Fields::Err(self.err.clone());
@@ -1425,8 +1580,9 @@ impl Compose {
     }
 
     /// 見せる値。sources はデータの一覧（/api/dashboard/sources の items）。
-    pub fn vm(&self, sources: &[Value], win_w: f32) -> Vm {
-        let (w, fw) = width(win_w);
+    /// size: 描く (組む所の幅, カラムの欄の幅)（`width`）。
+    pub fn vm(&self, sources: &[Value], size: (f32, f32)) -> Vm {
+        let (w, fw) = size;
         let plain = self.plain();
         let fm = &self.p["fmt"];
         let design_keys = ["style", "palette", "pcolors"];
@@ -1672,6 +1828,80 @@ mod tests {
         assert!(f.time && f.month && f.additive);
     }
 
+    /// 札を引いて置く（今の画面の bindDnd の commit・itemOf）。
+    #[test]
+    /// 組む所の幅（今の画面の fit・bindSize・fitColumns を手で計算した値）: 窓に収める・左の縁と境を引く・← →・ダブルクリック・名前に合わせる・覚えの形。
+    fn 組む所の幅を引く() {
+        let sz = |w: f32, fw: f32| Size { w, fw };
+        // 既定: 右に 480 を残すので 210＋480＋32＝722（720 より広い）。窓が狭いと 600・170 に留める
+        assert_eq!(Size::DEF.fit(1728.), sz(722., 210.));
+        assert_eq!(Size::DEF.fit(1280.), sz(722., 210.));
+        assert_eq!(Size::DEF.fit(800.), sz(600., 170.));
+        assert_eq!(sz(2000., 900.).fit(1280.), sz(1020., 508.));
+        let f = Size::DEF.fit(1280.);
+        let saved = Size::DEF;
+        // 左の縁: 左へ 100 引くと広がる・右へ引いても右の 480 は残る・窓で止まる。カラムの欄の幅は覚えのまま
+        assert_eq!(f.pull(saved, -100., true, true, 1280.), sz(822., 210.));
+        assert_eq!(f.pull(saved, 300., true, true, 1280.), sz(722., 210.));
+        assert_eq!(f.pull(saved, -1000., true, true, 1280.), sz(1020., 210.));
+        // 境: 指は丸める・広げると組む所も広がる・狭めると 170 で止まり、組む所はそのまま。← → は丸めない
+        assert_eq!(f.pull(saved, 50.4, false, true, 1280.), sz(772., 260.));
+        assert_eq!(f.pull(saved, -100., false, true, 1280.), sz(722., 170.));
+        assert_eq!(f.pull(saved, 16.25, false, false, 1280.), sz(738.25, 226.25));
+        // ダブルクリック: 引いた方の幅だけ元に
+        assert_eq!(Size::reset(sz(900., 300.), true), sz(720., 300.));
+        assert_eq!(Size::reset(sz(900., 300.), false), sz(900., 210.));
+        // 名前に合わせる: 入りきらない分＋8 だけ広げる。窓に入らなければ止めて知らせる
+        assert_eq!(f.fit_names(40., 1280.), (sz(770., 258.), false));
+        assert_eq!(f.fit_names(400., 1280.), (sz(1020., 508.), true));
+        assert_eq!(f.fit_names(0., 1280.), (sz(730., 218.), false));
+        assert_eq!(names_over([100., 149.6], 210.), 61.);
+        assert_eq!(names_over([50.], 210.), 0.);
+        // 覚え: 既定は書かない・読めない値は既定
+        assert_eq!(sz(720., 210.).memo(), json!({}));
+        assert_eq!(sz(822., 210.).memo(), json!({"w": 822.0}));
+        assert_eq!(Size::saved(&json!({"w": 0, "fw": "x"})), Size::DEF);
+        assert_eq!(Size::saved(&json!({"fw": 250})), sz(720., 250.));
+        let ui = json!({"keys": {SIZE_KEY: "{\"fw\":300}"}});
+        assert_eq!(width(1728., Some(&ui), None), (812., 300.));
+        assert_eq!(width(1728., Some(&ui), Some(sz(900., 210.))), (900., 210.));
+    }
+
+    #[test]
+    fn 札を引いて組み替える() {
+        use dnd::{Role, Src, To};
+        let mut c = open();
+        assert_eq!(c.visual(), "kpi");
+        assert_eq!(c.dnd_roles(), [Role::Vals], "数字（全体の）は値だけ");
+        // カラムの札を行へ: まとめ方の既定・数字はグラフに
+        let col = |k: &str, roles: &[Role]| Src::Col { key: k.into(), roles: roles.to_vec() };
+        assert_eq!(
+            c.dnd_drop(&col("@workday", &[Role::Rows, Role::Cols]), Some(To { role: Role::Rows, index: 0 }), false),
+            (true, String::new())
+        );
+        assert_eq!(c.body()["rows"], json!([{"column": "@workday", "part": ""}]));
+        assert_eq!(c.visual(), "time");
+        assert_eq!(c.dnd_roles(), Role::ALL);
+        // 値: 数の列は合計・ほかは種類の数
+        c.dnd_drop(&col("重量", &Role::ALL), Some(To { role: Role::Vals, index: 0 }), false);
+        c.dnd_drop(&col("材質", &Role::ALL), Some(To { role: Role::Vals, index: 9 }), false);
+        let ms = c.body()["measures"].clone();
+        assert_eq!(
+            (ms[0].clone(), ms[ms.as_array().unwrap().len() - 1].clone()),
+            (json!({"agg": "sum", "column": "重量"}), json!({"agg": "distinct", "column": "材質"}))
+        );
+        // 値をみな外すとロット数に戻る
+        let n = c.dnd_lists().vals.len();
+        for _ in 0..n {
+            assert!(c.dnd_drop(&Src::Chip { role: Role::Vals, i: 0 }, None, true).0);
+        }
+        assert_eq!(c.body()["measures"], json!([{"agg": "lots"}]));
+        // 置けない所は理由を返し、組みを変えない
+        let before = c.p.clone();
+        let (changed, msg) = c.dnd_drop(&Src::Chip { role: Role::Rows, i: 0 }, Some(To { role: Role::Vals, index: 0 }), false);
+        assert!(!changed && msg == "行の札は値に置けません" && c.p == before);
+    }
+
     #[test]
     fn 開くと既定を足す() {
         let c = Compose::open(&json!({"id": "a", "visual": "column", "source": "src:wip"}), &[], true);
@@ -1791,8 +2021,8 @@ mod tests {
 
     #[test]
     fn 幅と焦点の枠() {
-        assert_eq!(width(1728.), (722., 210.), "今の画面と同じ: カラムの欄 210 ＋ 右の 480 ＋ 32");
-        assert_eq!(width(800.), (600., 170.), "窓に収め、右に 480 を残す");
+        assert_eq!(width(1728., None, None), (722., 210.), "今の画面と同じ: カラムの欄 210 ＋ 右の 480 ＋ 32");
+        assert_eq!(width(800., None, None), (600., 170.), "窓に収め、右に 480 を残す");
         let ((x, _, w, _), z) = focus((704., 494.), (16., 170., 1696., 970.), 720., 1728.);
         assert_eq!((z, w, x), (1., 704., 16. + ((1728f32 - 744. - 16. - 16. - 704.) / 2.).round()));
         assert_eq!(focus_tag((704., 494.), 1.), "確定後と同じ大きさ（704×494）。並び・字の置き場も同じ");
@@ -1803,7 +2033,7 @@ mod tests {
     #[test]
     fn 見せる値_文と期間() {
         let mut c = open();
-        let v = c.vm(&[json!({"key": "work", "name": "実績", "place": true})], 1728.);
+        let v = c.vm(&[json!({"key": "work", "name": "実績", "place": true})], width(1728., None, None));
         let sent = v.sent.unwrap();
         assert!(sent.kpi && sent.rows.is_empty());
         assert_eq!(sent.vals, vec![VChip { name: "ロット数".into(), agg: None, show: "表し方".into(), base: false, par: vec![] }]);
@@ -1814,7 +2044,7 @@ mod tests {
         c.add_dim("rows", "材質").unwrap();
         c.add_dim("rows", "@equip").unwrap();
         c.set_period("days", "2026-10-02");
-        let v = c.vm(&[], 1728.);
+        let v = c.vm(&[], width(1728., None, None));
         assert_eq!(v.sent.unwrap().sub, Some(("材質ごとの小計を出す".into(), false)));
         let pr = v.period.unwrap();
         assert_eq!((pr.n, pr.col.unwrap().1.len()), (Some((7, "日".into())), 2));
