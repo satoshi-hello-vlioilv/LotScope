@@ -103,9 +103,12 @@ const webSel = (name) => {
     return `#dbEditor [data-de-${de[1]}=${JSON.stringify(a)}][data-${de[1] === "add" ? "col" : "i"}=${JSON.stringify(b)}]`;
   }
   // デザインのタブ（段 G2c-3a）: 枠と数字の形はラジオを札に見せた物（GPUI は de-frame=<鍵>・de-kpilook=<鍵>）。押すのは札（label）
-  const radio = /^de-(frame|kpilook)=(.*)$/.exec(name);
+  // 書式のタブ（段 G2c-3b）の札も同じ（分類・負の数・横・縦・字の大きさ）
+  const radio = /^de-(frame|kpilook|fncat|fnneg|falign|fvalign|fnsize)=(.*)$/.exec(name);
   if (radio) return `#dbEditor label:has(> input[name="de-${radio[1]}"][value=${JSON.stringify(radio[2])}])`;
-  const deFixed = { "de-title": "#deTitle", "de-search": "#deSearch" }[name];
+  // 千・万で割る（GPUI は de-fdiv）は、今の画面では単位と同じ data-de-funit の選ぶ欄。例の札（GPUI は de-nex=<番号>）は並びの番号
+  const deFixed = { "de-title": "#deTitle", "de-search": "#deSearch", "de-fdiv": "[data-de-funit]" }[name];
+  if (name.startsWith("de-nex=")) return `#dbEditor [data-de-nex] >> nth=${+name.slice(7)}`;
   if (deFixed) return `#dbEditor ${deFixed}`;
   if (name.startsWith("de-")) return `#dbEditor ${stepSel(name)}`;
   // 値の計算の段（段 G2c-2b-2。GPUI は pc-q=<i>:<計算>・pc-dec=<i>:<桁 か 空>・pc-head=<i>:<0 か 1>、ほかは pc-in=<i>・pc-unit=<i>・pc-allhead）と、
@@ -175,8 +178,9 @@ function textOf(vm) {
     const tg = kind === "Kpi" && v.target;
     if (tg && tg.look === "gauge") return { kind: "Gauge", num: `${tg.num}${tg.unit}`, rate: `${tg.ok ? "✓ " : ""}達成 ${tg.rate}`, meta: [`目標 ${tg.goal}${tg.unit}`, v.meta].filter(Boolean).join("|") };
     if (tg) { const row = tg.look === "row"; return { kind: "KpiBar", row, num: tg.num, unit: tg.unit, rate: `${tg.ok ? "✓ " : ""}${tg.rate}${row ? `／${tg.goal}${tg.unit}` : ""}`,
-      meta: `目標 ${tg.goal}${tg.unit}${v.meta ? `　${v.meta}` : ""}`, fill: `${+(tg.fill * 100).toFixed(1)}%` }; }   // 今の画面の style の width は toFixed(1) の字を、読む側が 80% に直す
-    if (kind === "Kpi") return { kind, num: v.text, unit: v.unit, meta: v.meta };
+      meta: `目標 ${tg.goal}${tg.unit}${v.meta ? `　${v.meta}` : ""}`, fill: `${+(tg.fill * 100).toFixed(1)}%`, color: tg.ncolor != null ? hx(tg.ncolor) : "" }; }   // 今の画面の style の width は toFixed(1) の字を、読む側が 80% に直す
+    // 数の字の色（書式コードの [赤] など→書式の字の色）と配置・太字（段 G2c-3b。今の画面の箱の data-al・data-va・data-nb）
+    if (kind === "Kpi") return { kind, num: v.text, unit: v.unit, meta: v.meta, color: v.color != null ? hx(v.color) : "", look: `${v.align}|${v.valign}|${v.bold ? "" : "off"}` };
     // 設備ごとに並べる（段 G2a-4）: 小さな数字ごとに「設備の名前|数と単位」
     if (kind === "Facets") return v.items.length ? { kind, items: v.items.map((x) => `${x.name}|${x.kpi.text}${x.kpi.unit}`) } : { kind: "Empty" };
     if (kind === "Bars" && v[0].empty) return { kind: "Empty" };
@@ -329,7 +333,23 @@ function composeOf(v, tag, typed) {
     // ③ 形（版 3.172.0）: いまの形・すべての形のボタンの字・向く形・開いているときの目的ごとの並び「まとまり|名前,名前*」（* は選んでいる形）
     vis: data && v.vis ? { cur: v.vis.cur ? v.vis.cur.n : "", more: v.vis.open ? "閉じる" : `すべての形（${v.vis.all}）…`, fit: v.vis.fit.map((f) => f.n),
       grid: v.vis.grid.map(([g, xs]) => `${g}|${xs.map((f) => `${f.n}${f.on ? "*" : ""}`).join(",")}`) } : null,
-    design: v.pane === "design" && v.design ? designOf(v.design, typed) : null };
+    design: v.pane === "design" && v.design ? designOf(v.design, typed) : null,
+    fmt: v.pane === "fmt" && v.fmt ? fmtOf(v.fmt, typed) : null };
+}
+
+/** 書式のタブ（段 G2c-3b。webCompose の fmt と同じ形）: 見本「見出し|字と単位|色」・読めないコードの知らせ・数字の単位の欄〈typed の 51〉と横の字・
+    分類の札・分類ごとの欄（選ぶ欄の字・桁区切り・負の数の札〈赤の形は「赤」〉・前・後ろの字〈typed の 48・49〉・コード〈typed の 50〉）・
+    配置と字（横・縦・字の大きさの札・太字・字の色〈決めていなければ空〉）・グラフの書式の残りがあるか */
+function fmtOf(f, typed) {
+  const on = (x) => `${x.name}${x.on ? "*" : ""}`, n = f.num, a = f.align;
+  return { sample: n.sample.map((c) => `${c.head}|${c.text}${c.unit}|${c.color != null ? hx(c.color) : ""}`), warn: n.warn,
+    unit: n.unit ? `${typed[51]}|${n.unit.set ? "自動に戻す" : "自動"}` : null, cats: n.cats.map(on).join(","),
+    units: n.units ?? null, digits: n.digits ?? null, div: n.div ?? null, dec: n.dec ?? null, sep: n.sep ?? null,
+    negs: n.negs.map((x) => `${x.text}${x.red ? "赤" : ""}${x.on ? "*" : ""}`).join(","),
+    pre: n.pre ? typed[48] : null, suf: n.suf != null ? typed[49] : null, code: n.code != null ? typed[50] : null,
+    align: a ? { al: a.aligns.map(on).join(","), va: a.valigns ? a.valigns.map(on).join(",") : null, nz: a.nsizes.map(on).join(","), bold: a.bold,
+      ncolor: a.ncolor != null ? hx(a.ncolor) : "" } : null,
+    later: f.later ? "グラフ" : "" };
 }
 
 /** デザインのタブ（段 G2c-3a。webCompose の design と同じ形）: テーマ・枠・数字の形（札と、棒・メーターのときの目標の欄〈typed の 47〉|空のときの知らせ）・
@@ -410,6 +430,12 @@ function webText() {
     route: tx(mb).replace(tx($(".mb-key", mb)), ""), role: tx($("#meChip")), master: shown($("#masterBtn")), appDot: shown($("#appDot")) };
   const pick = $("#dashBar .db-pick");
   const own = (el) => (el ? [...el.childNodes].filter((x) => x.nodeType === 3).map((x) => x.textContent).join("") : "");
+  // 数の字（.dp-num の small〈単位〉を除いた字。書式コードの色は numHtml が span で包む）とその色（#rrggbb。無ければ空）
+  const ntext = (el) => (el ? [...el.childNodes].filter((x) => !(x.nodeType === 1 && x.tagName === "SMALL")).map((x) => x.textContent).join("") : "");
+  const ncol = (el) => {
+    const s = el && $("span[style*=color]", el), m = s && /#[0-9a-f]{6}/i.exec(s.getAttribute("style"));
+    return m ? m[0].toLowerCase() : "";
+  };
   const offb = $("#dashBar [data-ds-cfg]");
   const setTabs = $$("#dashBar .db-tab").map((t) => `${tx(t)}${t.classList.contains("on") ? "*" : ""}${t.classList.contains("is-out") ? "~" : ""}`);
   const r2 = $("#dashBar .db-r2");
@@ -513,11 +539,16 @@ function webText() {
     if (fc.length) return { kind: "Facets", items: fc.map((f) => { const num = $(".dp-num", f); return `${tx($("h4", f))}|${num ? own(num) + tx($("small", num)) : ""}`; }) };
     // 数字の形（段 G2c-3a）: 目標までの棒（低いパネルは 1 行の形）とメーター
     const kb = $(".dp-kbar", p), ga = $(".dp-gauge", p);
-    if (kb) { const num = $(".dp-num", kb); return { kind: "KpiBar", row: kb.classList.contains("is-row"), num: own(num), unit: tx($("small", num)), rate: tx($(".dp-krate", kb)),
-      meta: kb.classList.contains("is-row") ? kb.title : tx($(".dp-kmeta", kb)), fill: $(".dp-track i", kb).style.width }; }
+    if (kb) { const num = $(".dp-num", kb); return { kind: "KpiBar", row: kb.classList.contains("is-row"), num: ntext(num), unit: tx($("small", num)), rate: tx($(".dp-krate", kb)),
+      meta: kb.classList.contains("is-row") ? kb.title : tx($(".dp-kmeta", kb)), fill: $(".dp-track i", kb).style.width,
+      color: ncol(num) || kb.parentElement.style.getPropertyValue("--dp-nc").trim().toLowerCase() }; }
     if (ga) return { kind: "Gauge", num: tx($(".dp-gnum", ga)), rate: tx($(".dp-grate b", ga)), meta: $$(".dp-grate small", ga).map(tx).join("|") };
     const kpi = $(".dp-kpi", p);
-    if (kpi) { const num = $(".dp-num", kpi); return { kind: "Kpi", num: [...num.childNodes].filter((x) => x.nodeType === 3).map((x) => x.textContent).join(""), unit: tx($("small", num)), meta: tx($(".dp-kmeta", kpi)) }; }
+    if (kpi) {
+      const num = $(".dp-num", kpi), bx = kpi.parentElement;
+      return { kind: "Kpi", num: ntext(num), unit: tx($("small", num)), meta: tx($(".dp-kmeta", kpi)), color: ncol(num) || bx.style.getPropertyValue("--dp-nc").trim().toLowerCase(),
+        look: `${bx.dataset.al || ""}|${bx.dataset.va || ""}|${bx.dataset.nb || ""}` };
+    }
     const tb = $$(".db-table", p);
     if (tb.length) {
       const bh = $(".db-boardhead", p);
@@ -657,6 +688,24 @@ function webText() {
           styles: $$(".de-sty", dp).map((b) => on(b, tx($("span", b)))),
           pals: $$(".de-palg", dp).map((g) => `${tx($(":scope > small", g))}|${$$(".de-pal", g).map((b) => `${on(b, tx(b))}:${sw(b)}`).join(",")}`),
           own: $(".de-pcrow", dp) ? `${pcs.map((i) => i.value).join(",")}|${add && add.disabled ? "-" : ""}` : null };
+      })(),
+      // 書式のタブ（段 G2c-3b。fmtOf と同じ形）
+      fmt: (() => {
+        const fp = $('.de-pane[data-pane="fmt"]', de);
+        if (!fp || !fp.offsetParent) return null;
+        const on = (l) => `${tx(l)}${l.classList.contains("on") ? "*" : ""}`, group = (k) => $$(`label:has(> input[name="de-${k}"])`, fp);
+        const join = (k) => (group(k).length ? group(k).map(on).join(",") : null);
+        const val = (k) => { const x = $(`[data-de-${k}]`, fp); return x ? x.value : null; };
+        const std = !!$('label.on:has(> input[name="de-fncat"][value=""])', fp), ut = $("[data-de-futext]", fp), sep = $("[data-de-nsep]", fp);
+        const th = $$("#deNumSample th", fp), td = $$("#deNumSample td", fp);
+        return { sample: th.map((h, i) => `${tx(h)}|${tx(td[i])}|${ncol(td[i])}`), warn: tx($(".de-nwarn", fp)),
+          unit: ut ? `${ut.value}|${$("[data-de-futextx]", fp) ? "自動に戻す" : tx($(".de-unit .de-hint", fp))}` : null, cats: join("fncat"),
+          units: std ? sel($("[data-de-funit]", fp)) : null, digits: std ? sel($("[data-de-fdigits]", fp)) : null,
+          div: !std && $("[data-de-funit]", fp) ? sel($("[data-de-funit]", fp)) : null, dec: $("[data-de-fndec]", fp) ? sel($("[data-de-fndec]", fp)) : null,
+          sep: sep ? sep.checked : null, negs: join("fnneg") || "", pre: val("npre"), suf: val("nsuf"), code: val("ncode"),
+          align: group("falign").length ? { al: join("falign"), va: join("fvalign"), nz: join("fnsize"), bold: $("[data-de-fbold]", fp).checked,
+            ncolor: $("[data-de-fncolorx]", fp) ? $("[data-de-fncolor]", fp).value.toLowerCase() : "" } : null,
+          later: $("[data-de-flabels]", fp) ? "グラフ" : "" };
       })() };
   })() : null;
   return { head, bar, ed, flow, none, slicer, pop, menu, drill, panels, compose };

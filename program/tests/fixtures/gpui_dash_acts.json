@@ -236,6 +236,21 @@
   {"name": "自分の色を 10 色まで足す", "steps": ["db-editmode", "db-edit=workDays", "de-pane=design", "de-pal=custom", "de-paladd", "de-paladd", "de-paladd", "de-paladd"]},
   {"name": "数字を目標までの棒にする（目標なし）", "steps": ["db-editmode", "db-edit=wipTotal", "de-pane=design", "de-kpilook=bar"]},
   {"name": "数字を目標までの棒にして目標を打つ", "steps": ["db-editmode", "db-edit=wipTotal", "de-pane=design", "de-kpilook=bar", "type:de-target=1500"]},
-  {"name": "数字をメーターにして目標を打つ", "steps": ["db-editmode", "db-edit=wipTotal", "de-pane=design", "de-kpilook=gauge", "type:de-target=800"], "differs": [{"at": ".panels[0].body", "why": "弧の内に数が 16px で入らない低いパネルでは、今の画面はメーターの数が弧の脚に重なるか（1728）、絵を縮めて上にはみ出させて数が読めない（1536 は絵が数ミリ・1280 は絵が隠れて達成率の行だけ）。GPUI は目標までの棒と同じ 1 行の形（数・棒・達成率）にして数を見せる（GPUI_PLAN 段 G2c-3a）"}]}
+  {"name": "数字をメーターにして目標を打つ", "steps": ["db-editmode", "db-edit=wipTotal", "de-pane=design", "de-kpilook=gauge", "type:de-target=800"], "differs": [{"at": ".panels[0].body", "why": "弧の内に数が 16px で入らない低いパネルでは、今の画面はメーターの数が弧の脚に重なるか（1728）、絵を縮めて上にはみ出させて数が読めない（1536 は絵が数ミリ・1280 は絵が隠れて達成率の行だけ）。GPUI は目標までの棒と同じ 1 行の形（数・棒・達成率）にして数を見せる（GPUI_PLAN 段 G2c-3a）"}]},
+  {"name": "書式のタブを開く（数字）", "steps": ["db-editmode", "db-edit=wipTotal", "de-pane=fmt"]},
+  {"name": "書式のタブを開く（横棒）", "steps": ["db-editmode", "db-edit=wipClass", "de-pane=fmt"]},
+  {"name": "表示形式を数値にして負の数を赤の▲・小数 2 桁（数字）", "steps": ["db-editmode", "db-edit=wipTotal", "de-pane=fmt", "de-fncat=num", "de-fnneg=redtri", "pick:de-fndec|2"]},
+  {"name": "表示形式を通貨にして前の字を打つ（数字）", "steps": ["db-editmode", "db-edit=wipTotal", "de-pane=fmt", "de-fncat=cur", "type:de-npre=$"]},
+  {"name": "表示形式をパーセンテージにして千で割る（数字）", "steps": ["db-editmode", "db-edit=wipTotal", "de-pane=fmt", "de-fncat=pct", "pick:de-fdiv|k"]},
+  {"name": "ユーザー定義の例を押す（字のある形は単位を出さない）", "steps": ["db-editmode", "db-edit=wipTotal", "de-pane=fmt", "de-fncat=custom", "de-nex=0"]},
+  {"name": "ユーザー定義のコードを打つ（色と条件）", "steps": ["db-editmode", "db-edit=wipTotal", "de-pane=fmt", "de-fncat=custom", "type:de-ncode=[青][>1000]#,##0,\"千\";0"]},
+  {"name": "読めない書式コードの知らせ", "steps": ["db-editmode", "db-edit=wipTotal", "de-pane=fmt", "de-fncat=custom", "type:de-ncode=0 kg"]},
+  {"name": "標準の単位と小数を選ぶ（数字）", "steps": ["db-editmode", "db-edit=wipTotal", "de-pane=fmt", "pick:de-funit|man", "pick:de-fdigits|1"]},
+  {"name": "数字の単位を打ってから自動に戻す", "steps": ["db-editmode", "db-edit=wipTotal", "de-pane=fmt", "type:de-futext=台", "de-futextx"]},
+  {"name": "数字の単位を空にする", "steps": ["db-editmode", "db-edit=wipTotal", "de-pane=fmt", "type:de-futext="]},
+  {"name": "配置を中央・下にして字を特大・太字を外す（数字）", "steps": ["db-editmode", "db-edit=wipTotal", "de-pane=fmt", "de-falign=center", "de-fvalign=bottom", "de-fnsize=xl", "de-fbold"]},
+  {"name": "横棒の表示形式を数値にして後ろの字を打つ", "steps": ["db-editmode", "db-edit=wipClass", "de-pane=fmt", "de-fncat=num", "type:de-nsuf=本"]},
+  {"name": "数値の桁区切りを外す（数字）", "steps": ["db-editmode", "db-edit=wipTotal", "de-pane=fmt", "de-fncat=num", "de-nsep"]},
+  {"name": "表示形式を数値の（）にして当てる", "steps": ["db-editmode", "db-edit=wipTotal", "de-pane=fmt", "de-fncat=num", "de-fnneg=paren", "de-apply"]}
  ]
 }

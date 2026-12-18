@@ -159,8 +159,12 @@ pub struct Kpi {
     pub dr: bool,
     /// 目標に対する進み（書式の数字の形が棒かメーターで、目標と数があるとき）
     pub target: Option<Target>,
-    /// 数の字の色（書式コードの [赤] など。今の画面の numHtml。無ければ枠の字の色）
+    /// 数の字の色（書式コードの [赤] など〈今の画面の numHtml〉→ 書式の字の色〈ncolor〉。無ければ枠の字の色）
     pub color: Option<u32>,
+    /// 書式の配置（横: left・center・right・"" は自動〈左〉。縦: top・middle・bottom・"" は自動〈中央〉）と太字（bold が off でなければ太字）
+    pub align: String,
+    pub valign: String,
+    pub bold: bool,
 }
 
 /// 数字の形（版 3.39.0。書式の kpi）: 目標までの横の棒（低いパネルは 1 行）か、半円のメーター（kpiTarget）。
@@ -179,7 +183,7 @@ pub struct Target {
     /// 塗りの色（系列の色の頭）と数の字の大きさ
     pub color: u32,
     pub size: f32,
-    /// 数の字の色（書式コードの [赤] など。無ければ枠の字の色）
+    /// 数の字の色（書式コードの [赤] など → 書式の字の色〈ncolor〉。無ければ枠の字の色）
     pub ncolor: Option<u32>,
 }
 
@@ -233,7 +237,7 @@ fn target(panel: &Value, m0: &Value, v: f64, w: f32, h: f32) -> Option<Target> {
         fill: rate.clamp(0., 1.),
         color: look::series_colors(panel)[0],
         size,
-        ncolor: f.color(v),
+        ncolor: f.color(v).or_else(|| look::hex_of(&fm["ncolor"])),
     })
 }
 
@@ -266,8 +270,23 @@ pub fn kpi(panel: &Value, d: &Value, meta: String, w: f32, h: f32) -> Kpi {
     let size = (88f32 * z).min(room * rate * z).min(by_len).max(14.).round();
     let target = main.and_then(|v| target(panel, m0, v, w, h));
     // 目標に対する進みの数は明細を開けない（今の画面の kpiTarget の数は data-dr を持たない）
-    let color = main.and_then(|v| fm0.color(v));
-    Kpi { text, unit, meta, emph: dash::is_emph(panel), row, size, dr: main.is_some() && target.is_none(), target, color }
+    // 字の色は書式コードの色が先・次に書式の字の色（今の画面は強調の枠で書式の字の色が効かない〈.is-emph .dp-num の方が強い〉。
+    // GPUI は選んだ色を効かせる。GPUI_PLAN 段 G2c-3b）
+    let color = main.and_then(|v| fm0.color(v)).or_else(|| look::hex_of(&fm["ncolor"]));
+    Kpi {
+        text,
+        unit,
+        meta,
+        emph: dash::is_emph(panel),
+        row,
+        size,
+        dr: main.is_some() && target.is_none(),
+        target,
+        color,
+        align: s(fm, "align").into(),
+        valign: s(fm, "valign").into(),
+        bold: s(fm, "bold") != "off",
+    }
 }
 
 // ---- 設備ごとに並べる（esplit の facets。今の画面の dashboard-panels.js の facets） ----

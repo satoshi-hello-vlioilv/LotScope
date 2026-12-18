@@ -397,7 +397,7 @@ fn group_digits(s: &str) -> String {
     let mut out = String::new();
     for (i, c) in b.iter().enumerate() {
         let rest = b.len() - i;
-        if i > 0 && rest % 3 == 0 && b[..i].iter().all(|c| c.is_ascii_digit()) && b[i..].iter().all(|c| c.is_ascii_digit()) {
+        if i > 0 && rest.is_multiple_of(3) && b[..i].iter().all(|c| c.is_ascii_digit()) && b[i..].iter().all(|c| c.is_ascii_digit()) {
             out.push(',');
         }
         out.push(*c);

@@ -12,6 +12,7 @@ pub mod dnd;
 pub mod drill;
 pub mod edit;
 pub mod fmt;
+pub mod fmttab;
 pub mod grid;
 pub mod look;
 pub mod menu;

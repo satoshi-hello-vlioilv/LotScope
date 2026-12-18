@@ -30,7 +30,7 @@ fn pick(d: Div, on: bool) -> Div {
 }
 
 /// 節（.de-sec: 枠・角 10・余白 12 16 14・見出し 14px 800 と小さな説明 12px）。
-fn sec(title: &str, small: &str) -> Div {
+pub(super) fn sec(title: &str, small: &str) -> Div {
     div()
         .flex()
         .flex_col()
@@ -171,14 +171,12 @@ impl Dashboard {
                 .child("×");
             let xid = probe::id("de-palx", Some(&i.to_string()));
             let x: gpui::AnyElement = if alone { x.into_any_element() } else { press(x, &xid, DeAct::PalX(i), cx).into_any_element() };
-            let pc = Row::new(
-                div().flex().items_center().p(u(2.)).rounded(u(7.)).border_1().border_color(hex(pal::EDIT_LINE)).bg(hex(pal::EDIT_FIELD)),
-            )
-            .child(
-                div().flex().items_center().justify_center().w(u(26.)).h(u(24.)).child(picker),
-                Some(probe::id("de-palc", Some(&i.to_string()))),
-            )
-            .child(x, Some(xid));
+            let pc = Row::new(swatch_box())
+                .child(
+                    div().flex().items_center().justify_center().w(u(26.)).h(u(24.)).child(picker),
+                    Some(probe::id("de-palc", Some(&i.to_string()))),
+                )
+                .child(x, Some(xid));
             row = row.child(pc.done(), None);
         }
         let full = own.len() >= CUSTOM_MAX;
@@ -290,4 +288,9 @@ fn pal_btn(c: &PalChip, mono: bool, cx: &mut Cx) -> (Stateful<Div>, SharedString
         .child(c.name.clone());
     let id = probe::id("de-pal", Some(&c.key));
     (press(pick(d, c.on), &id, DeAct::Pal(c.key.clone()), cx), id)
+}
+
+/// 色の見本を包む箱（自分の色と、書式のタブの数の字の色で同じ形）。
+pub(super) fn swatch_box() -> Div {
+    div().flex().items_center().p(u(2.)).rounded(u(7.)).border_1().border_color(hex(pal::EDIT_LINE)).bg(hex(pal::EDIT_FIELD))
 }
