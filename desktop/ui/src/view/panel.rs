@@ -677,6 +677,26 @@ type NumEl<'a> = dyn FnMut(&str, &str, Option<u32>, bool, usize) -> AnyElement +
 /// stack … 名前と数の 2 列の表（名前の後 12・行の間 2）で、数の右端をそろえる。
 fn kpi_pair(p: &kl::KPair, f: &kl::Fit, ink: Ink, num_el: &mut NumEl) -> Div {
     let name = |t: &str| div().text_size(u(kl::NAME_Z)).line_height(u(kl::NAME_H)).text_color(hex(ink.muted)).child(line(t.to_string()));
+    if f.inline {
+        // 2 行では入らない低いパネル: 名前と数を 1 行に（名前の基線を数の基線にそろえる。下の上下に並べる形と同じ測り）
+        let name_pb = (f.z * 0.145 - 3.5).max(0.);
+        let mut g = div().flex().flex_none().items_end();
+        for (i, x) in p.items.iter().enumerate() {
+            g = g.child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_end()
+                    .gap(u(kl::INLINE_GAP))
+                    .pl(u(if i == 0 { 0. } else { kl::SIDE_PAD }))
+                    .pr(u(kl::SIDE_PAD))
+                    .when(i > 0, |d| d.border_l_1().border_color(hex(pal::LINE)))
+                    .child(div().flex_none().pb(u(name_pb)).child(name(&x.name)))
+                    .child(num_el(&x.text, &x.unit, x.color, x.dr, i)),
+            );
+        }
+        return g;
+    }
     if p.side {
         // 横 1 列は欄を中身の幅に（f.cell）、ほかは面の幅を同じ割りで分ける
         let mut g = div().flex().min_w_0();

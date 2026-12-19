@@ -2215,6 +2215,10 @@
   "desktop/ui/src/model/kpilay.rs#klay_and_note": {
    "why": "版 3.178.0: ④ の見本の札（選んでいる札・値が 1 つなら並べる 2 つは押せない）と、きつい形の知らせの字（今の画面の kfit。外したときは出す直し方・縮んだときは大きさ）",
    "mutation": "版 3.178.0 に流した: 値が 1 つでも並べる札を押せる（n >= 2 を >= 1 に）→ klay_and_note が FAILED"
+  },
+  "desktop/ui/src/model/kpilay.rs#inline_when_two_rows_do_not_fit": {
+   "why": "版 3.178.0: 並べた値が 2 行（名前の下に数）では入らない低いパネル（1280 の 412×62 など）は、名前と数を 1 行に並べて切らない（今の画面は切れたまま描く。GPUI が先に直した所）。きつい印は今の画面と同じ。2 行で入る・1 行でも入らないパネルは 1 行にしない",
+   "mutation": "版 3.178.0 に流した: 1 行の形を選ばない（inline_z の答えを捨てる）→ inline_when_two_rows_do_not_fit が FAILED"
   }
  }
 }

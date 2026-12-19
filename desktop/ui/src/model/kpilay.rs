@@ -70,12 +70,15 @@ pub struct Fit {
     /// 上下に並べた形の名前の列と数の列の幅（今の画面の grid の max-content 2 列。行ごとに名前と数をそろえて描く）
     pub name_w: f32,
     pub num_w: f32,
+    /// 並べた値が選んだ形（名前の下に数・2 行）のままでは数を一番小さくしても入らないとき、名前と数を 1 行に並べて切らずに見せる
+    /// （「ロット数 1,200 ロット │ 製造材質の種類の数 3」。今の画面は切れたまま描く。GPUI が先に直した所。版 3.178.0）。z はこの形で入る大きさ
+    pub inline: bool,
 }
 
 impl Fit {
     /// 見積もりのまま（大きさを合わせる前）。
     pub fn at(z: f32) -> Fit {
-        Fit { z, meta_z: META_Z, meta_hid: false, tight: String::new(), cell: 0., name_w: 0., num_w: 0. }
+        Fit { z, meta_z: META_Z, meta_hid: false, tight: String::new(), cell: 0., name_w: 0., num_w: 0., inline: false }
     }
 }
 
@@ -182,6 +185,13 @@ pub fn fit(k: &Kpi, fm: &Value, w: f32, h: f32, m: Measure) -> Fit {
         if z < TIGHT_PX || hid || over(z, mz, hid) { format!("{}{}", z.round(), if hid { " hid" } else { "" }) } else { String::new() };
     let mut f = Fit { z, meta_z: mz, meta_hid: hid, tight, ..Fit::at(z) };
     if let Some(p) = &k.pair {
+        if over(z, mz, hid) {
+            if let Some(zi) = inline_z(k, p, w, h, mz, hid, m) {
+                f.z = zi;
+                f.inline = true;
+                return f;
+            }
+        }
         let nums: Vec<f32> = p.items.iter().map(|x| num_w(&x.text, &x.unit, z, k.bold, m)).collect();
         if p.side && k.row {
             f.cell = side_cell(p, &nums, m);
@@ -191,6 +201,29 @@ pub fn fit(k: &Kpi, fm: &Value, w: f32, h: f32, m: Measure) -> Fit {
         }
     }
     f
+}
+
+/// 名前と数の間（1 行に並べる形。.dp-ksub の span の gap と同じ 6）。
+pub const INLINE_GAP: f32 = 6.;
+
+/// 並べた値を 1 行に並べる形の数の字の大きさ（入らなければ None）: 高さは数の行だけ・幅は「名前・間・数」と左右の余白の和。
+/// 書式の大きさから 1px ずつ縮め、12px でも入らなければ None（そのまま切れる形で描く）。
+fn inline_z(k: &Kpi, p: &KPair, w: f32, h: f32, mz: f32, hid: bool, m: Measure) -> Option<f32> {
+    let has_meta = !k.meta.is_empty() && !hid;
+    let room = h - if has_meta && !k.row { PAIR_GAP + mz * META_LH } else { 0. };
+    let wn = if k.row && has_meta { w * 0.62 } else { w };
+    let width = |z: f32| -> f32 {
+        p.items
+            .iter()
+            .enumerate()
+            .map(|(i, x)| m(&x.name, NAME_Z, false) + INLINE_GAP + num_w(&x.text, &x.unit, z, k.bold, m) + side_pad(i))
+            .sum()
+    };
+    let mut z = k.size.min((room / NUM_LH).floor());
+    while z > 12. && width(z) > wn {
+        z -= 1.;
+    }
+    (z >= 12. && z * NUM_LH.max(1.) <= room + 1. && width(z) <= wn + 1. && NAME_H <= room + 1.).then_some(z)
 }
 
 /// 左右に並べた欄の余白（.dp-kv: 0 18。最初の欄は左 0。2 つ目からは左の線 1）。
@@ -322,6 +355,21 @@ mod tests {
         // 並べた数は空きがあれば大きくし、どの数も同じ大きさ
         let k = kpi(json!({"source": "src:wip", "fmt": {"kpair": "side"}}), json!([1200, 30]), "", 535., 200.);
         assert!(k.fit.z > 40. && k.fit.tight.is_empty(), "{:?}", k.fit);
+    }
+
+    /// 並べた値が 2 行（名前の下に数）では入らない低いパネルは、名前と数を 1 行に並べて切らない（GPUI が先に直した所）。
+    /// きつい印は今の画面と同じ（④ の知らせは同じ字）。2 行で入るパネル・1 行でも入らない狭いパネルは 1 行にしない。
+    #[test]
+    fn inline_when_two_rows_do_not_fit() {
+        for pair in ["side", "stack"] {
+            let k = kpi(json!({"source": "src:wip", "fmt": {"kpair": pair}}), json!([1200, 30]), "仕掛", 380., 26.);
+            assert!(k.fit.inline && !k.fit.tight.is_empty(), "{pair}: {:?}", k.fit);
+            assert!(k.fit.z >= 12. && k.fit.z * NUM_LH <= 27., "{pair}: {:?}", k.fit);
+            let k = kpi(json!({"source": "src:wip", "fmt": {"kpair": pair}}), json!([1200, 30]), "", 535., 200.);
+            assert!(!k.fit.inline, "{pair}: 2 行で入る");
+            let k = kpi(json!({"source": "src:wip", "fmt": {"kpair": pair}}), json!([1200, 30]), "", 60., 26.);
+            assert!(!k.fit.inline, "{pair}: 1 行でも入らない");
+        }
     }
 
     /// ④ の札（値が 1 つなら並べる 2 つは押せない）と、きつい形の知らせの字（今の画面の kfit）。
