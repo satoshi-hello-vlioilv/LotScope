@@ -103,9 +103,16 @@ const webSel = (name) => {
     return `#dbEditor [data-de-${de[1]}=${JSON.stringify(a)}][data-${de[1] === "add" ? "col" : "i"}=${JSON.stringify(b)}]`;
   }
   // デザインのタブ（段 G2c-3a）: 枠と数字の形はラジオを札に見せた物（GPUI は de-frame=<鍵>・de-kpilook=<鍵>）。押すのは札（label）
-  // 書式のタブ（段 G2c-3b）の札も同じ（分類・負の数・横・縦・字の大きさ）
-  const radio = /^de-(frame|kpilook|fncat|fnneg|falign|fvalign|fnsize)=(.*)$/.exec(name);
+  // 書式のタブ（段 G2c-3b）の札も同じ（分類・負の数・横・縦・字の大きさ。段 G2c-3c のグラフの数値・横軸の字の向き・凡例・字）
+  const radio = /^de-(frame|kpilook|fncat|fnneg|falign|fvalign|fnsize|flabels|fxrot|flegend|fsize)=(.*)$/.exec(name);
   if (radio) return `#dbEditor label:has(> input[name="de-${radio[1]}"][value=${JSON.stringify(radio[2])}])`;
+  // 系列の札（段 G2c-3c。GPUI は de-slab=<i>:<鍵>・de-sdash・de-skind・de-saxis。今の画面は i 番目の系列の行の札）と × （de-serx=<i>）
+  const ser = /^de-(slab|sdash|skind|saxis)=(\d+):(.*)$/.exec(name);
+  if (ser) return `#dbEditor .de-sers > .de-ser:nth-child(${+ser[2] + 1}) label:has(> input[data-de-${ser[1]}][value=${JSON.stringify(ser[3])}])`;
+  if (name.startsWith("de-serx=")) return `#dbEditor .de-sers > .de-ser:nth-child(${+name.slice(8) + 1}) [data-de-serx]`;
+  // 基準線（段 G2c-3c。GPUI は de-refv=<i>・de-refl=<i>・de-refc=<i>:<色の番号>）: 今の画面は i 番目の基準線の行の欄と色の札
+  const ref = /^de-(refv|refl|refc)=(\d+)(?::(\d+))?$/.exec(name);
+  if (ref) return `#dbEditor .de-ref[data-i="${ref[2]}"] ${ref[1] === "refc" ? `.de-sw:nth-child(${+ref[3] + 1})` : `[data-de-${ref[1]}]`}`;
   // ④ 置き方の見本の札（段 G2c-3b 後半。GPUI は de-kpair=<鍵>・de-kmeta=<鍵>。既定〈鍵が空〉は def）
   const kl = /^de-(kpair|kmeta)=(.*)$/.exec(name);
   if (kl) return `#dbEditor [data-de-klay="${kl[1]}"][data-v=${JSON.stringify(kl[2] === "def" ? "" : kl[2])}]`;
@@ -191,8 +198,9 @@ function textOf(vm) {
     if (kind === "Facets") return v.items.length ? { kind, items: v.items.map((x) => `${x.name}|${x.kpi.text}${x.kpi.unit}`) } : { kind: "Empty" };
     if (kind === "Bars" && v[0].empty) return { kind: "Empty" };
     if (kind === "Trend" && v.empty) return { kind: "Empty" };
-    if (kind === "Bars") { const [bars] = v; return { kind, texts: bars.rows.flatMap((r) => [r.name, r.text]) }; }
-    if (kind === "Trend") return { kind, texts: [...v.ticks.map((t) => t[1]), ...v.days.map((x) => x.tick).filter(Boolean), ...v.days.map((x) => x.label).filter(Boolean)] };
+    // 字の並びは今の画面の SVG の並び: 横棒は行ごとに名前と値（棒の中か右）→ 基準線の名前。時の縦棒は縦の目盛り → 棒の中の値 → 横の札 → 基準線の名前 → 棒の上の値
+    if (kind === "Bars") { const [bars] = v; return { kind, texts: [...bars.rows.flatMap((r) => [r.name, r.text]), ...bars.refs.map((r) => r.text)] }; }
+    if (kind === "Trend") return { kind, texts: [...v.ticks.map((t) => t[1]), ...v.days.map((x) => x.inside).filter(Boolean), ...v.days.map((x) => x.tick).filter(Boolean), ...v.refs.map((r) => r.text), ...v.days.map((x) => x.label).filter(Boolean)] };
     // バブル（版 3.172.0）: 今の画面の svg の字の並び（縦の目盛り・基準線・横の目盛り・名前・横と縦の軸の名前）と、凡例の段の置き場（上・下）と字
     if (kind === "Bubble") return v.empty ? { kind: "Empty" }
       : { kind, texts: [...v.yticks.map((t) => t[1]), ...v.refs.map((r) => r.text), ...v.xticks.map((t) => t[1]), ...v.names.map((n) => n.text), v.xname, v.yname],
@@ -364,7 +372,16 @@ function fmtOf(f, typed) {
     pre: n.pre ? typed[48] : null, suf: n.suf != null ? typed[49] : null, code: n.code != null ? typed[50] : null,
     align: a ? { al: a.aligns.map(on).join(","), va: a.valigns ? a.valigns.map(on).join(",") : null, nz: a.nsizes.map(on).join(","), bold: a.bold,
       ncolor: a.ncolor != null ? hx(a.ncolor) : "" } : null,
-    later: f.later ? "グラフ" : "" };
+    chart: f.chart ? chartOf(f.chart, typed) : null };
+}
+
+/** 書式のタブのグラフの節（段 G2c-3c。webCompose の fmt.chart と同じ形）: 縦軸の欄は typed の 52・53、基準線の値・名前は 54〜57・58〜61 */
+function chartOf(c, typed) {
+  const on = (x) => `${x.name}${x.on ? "*" : ""}`, j = (l) => (l ? l.map(on).join(",") : "");
+  return { labels: j(c.labels), xdate: c.xdate, xrot: j(c.xrots), y: `${typed[52]}|${typed[53]}|${c.grid}`, legend: j(c.legends), size: j(c.sizes),
+    refs: c.refs.map((r, i) => `${typed[54 + i]}|${typed[58 + i]}|${r.colors.findIndex((x) => x[1])}`), add: c.add_ok ? "" : "-",
+    series: c.series.length ? c.series.map((s) => [s.name, hx(s.color), s.set ? "set" : "", j(s.kinds), j(s.axes), j(s.labels), j(s.dash), s.now ? s.now[1] : ""].join("|"))
+      : ["数え終えると、系列の名前が並びます"] };
 }
 
 /** デザインのタブ（段 G2c-3a。webCompose の design と同じ形）: テーマ・枠・数字の形（札と、棒・メーターのときの目標の欄〈typed の 47〉|空のときの知らせ）・
@@ -732,7 +749,19 @@ function webText() {
           sep: sep ? sep.checked : null, negs: join("fnneg") || "", pre: val("npre"), suf: val("nsuf"), code: val("ncode"),
           align: group("falign").length ? { al: join("falign"), va: join("fvalign"), nz: join("fnsize"), bold: $("[data-de-fbold]", fp).checked,
             ncolor: $("[data-de-fncolorx]", fp) ? $("[data-de-fncolor]", fp).value.toLowerCase() : "" } : null,
-          later: $("[data-de-flabels]", fp) ? "グラフ" : "" };
+          // グラフの節（段 G2c-3c。chartOf と同じ形）: 数値・横軸の札と日付の形・縦軸「最小|最大|補助線」・凡例と字・基準線「値|名前|色の番号」と
+          // 足せるか・系列「名前|色|決めた印|形|目盛り|数値|線|いまの印」か数える前の知らせ
+          chart: $("[data-de-flabels]", fp) ? (() => {
+            const sg = (s, k) => { const g = $$(`label:has(> input[data-de-${k}])`, s); return g.length ? g.map(on).join(",") : ""; };
+            const sers = $$(".de-sers > .de-ser", fp);
+            return { labels: join("flabels"), xdate: sel($("[data-de-fxdate]", fp)), xrot: join("fxrot"),
+              y: `${val("fymin")}|${val("fymax")}|${$("[data-de-fgrid]", fp).checked}`, legend: join("flegend"), size: join("fsize"),
+              refs: $$(".de-ref", fp).map((r) => `${$("[data-de-refv]", r).value}|${$("[data-de-refl]", r).value}|${$$(".de-sw", r).findIndex((b) => b.classList.contains("on"))}`),
+              add: $("[data-de-refadd]", fp).disabled ? "-" : "",
+              series: sers.length ? sers.map((s) => [tx($(".de-scol > span:not(.de-snow)", s)), $("input[type=color]", s).value.toLowerCase(), s.classList.contains("is-set") ? "set" : "",
+                sg(s, "skind"), sg(s, "saxis"), sg(s, "slab"), sg(s, "sdash"), tx($(".de-snow", s))].join("|"))
+                : [tx($("[data-de-flabels]", fp).closest(".de-fmt").lastElementChild.querySelector(".de-hint"))] };
+          })() : null };
       })() };
   })() : null;
   return { head, bar, ed, flow, none, slicer, pop, menu, drill, panels, compose };

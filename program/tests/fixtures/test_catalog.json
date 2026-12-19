@@ -2219,6 +2219,34 @@
   "desktop/ui/src/model/kpilay.rs#inline_when_two_rows_do_not_fit": {
    "why": "版 3.178.0: 並べた値が 2 行（名前の下に数）では入らない低いパネル（1280 の 412×62 など）は、名前と数を 1 行に並べて切らない（今の画面は切れたまま描く。GPUI が先に直した所）。きつい印は今の画面と同じ。2 行で入る・1 行でも入らないパネルは 1 行にしない",
    "mutation": "版 3.178.0 に流した: 1 行の形を選ばない（inline_z の答えを捨てる）→ inline_when_two_rows_do_not_fit が FAILED"
+  },
+  "desktop/ui/src/model/fmttab.rs#chart_sec_shows_axis_legend_refs": {
+   "why": "版 3.179.0: 書式のタブのグラフの節（数値と軸・凡例と基準線）が書式の値（数値ラベル・日付の形・縦軸の最小最大・補助線・字・基準線の値・名前・色）を見せる。色の無い基準線は 1 つ目の色",
+   "mutation": "版 3.179.0 に流した: 色の無い基準線の色を 2 つ目にする → chart_sec_shows_axis_legend_refs が FAILED"
+  },
+  "desktop/ui/src/model/fmttab.rs#set_axis_and_refs": {
+   "why": "版 3.179.0: 縦軸の欄（空は消す・数でない字は当てない）と基準線（4 本まで・値は読めなければ 0・名前は 20 字まで・外すと消す）",
+   "mutation": "版 3.179.0 に流した: 基準線を 5 本目まで足せる（r.len() <= REF_MAX）→ set_axis_and_refs が FAILED"
+  },
+  "desktop/ui/src/model/fmttab.rs#ser_rows_and_set_ser": {
+   "why": "版 3.179.0: 系列の行（横棒は行の葉の名前と描いた色・時系列は形と目盛りの札「自動（棒）」と印「棒・左の目盛り」・線の札）と、系列ごとの書式を決める・戻す",
+   "mutation": "版 3.179.0 に流した: 選んでいない系列の自動の札に「（棒）」を付けない → ser_rows_and_set_ser が FAILED"
+  },
+  "desktop/ui/src/model/series.rs#drawn_rows_and_measures": {
+   "why": "版 3.179.0: 描いた系列（今の画面の SER）: 横棒は行の葉ごとの色で、書式で名前に決めた色が勝つ・時の縦棒は足し上げる値が棒・平均は線",
+   "mutation": "版 3.179.0 に流した: 書式で名前に決めた色を見ない → drawn_rows_and_measures が FAILED"
+  },
+  "desktop/ui/src/model/series.rs#combo_kinds_and_aliases": {
+   "why": "版 3.179.0: 組み合わせの既定（1 つ目は棒・ほかは線・桁が 3 倍より違えば右の目盛り）と書式の形・目盛りが勝つ・前の名で決めた色も引く（serAliases）",
+   "mutation": "版 3.179.0 に流した: 右の目盛りへ回す境を 30 倍にする → combo_kinds_and_aliases が FAILED"
+  },
+  "desktop/ui/src/model/panel.rs#bars_follow_the_chart_format": {
+   "why": "版 3.179.0: 横棒への書式（数値ラベルを棒の中・目盛りの最大・基準線の置き場と名前と色・範囲の外の線は端・字の大きさ「大」13px・名前に決めた色）と数値ラベルの置き方（LBL）",
+   "mutation": "版 3.179.0 に流した: 書式の目盛りの最大（ymax）を見ない → bars_follow_the_chart_format と trend_follows_the_chart_format が FAILED"
+  },
+  "desktop/ui/src/model/panel.rs#trend_follows_the_chart_format": {
+   "why": "版 3.179.0: 時の縦棒への書式（目盛りの最小・最大・補助線を外す・数値ラベルを両方〈棒の中は入る日だけ〉・基準線〈範囲の外は端〉・系列の数値を出さない・線にした知らせ）",
+   "mutation": "版 3.179.0 に流した: 書式の補助線（grid: false）を見ない → trend_follows_the_chart_format が FAILED"
   }
  }
 }

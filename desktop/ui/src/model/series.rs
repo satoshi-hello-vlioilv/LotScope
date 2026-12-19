@@ -1,0 +1,342 @@
+//! グラフの系列（段 G2c-3c）: 系列の名前・前の名・描いた色と形・系列ごとの書式（今の画面の dashboard-panels.js の seriesNamer・serAliases・serFmt、
+//! dashboard-editor.js の seriesNames、lotlist-pivot-charts.js の cof・trendSeries の形と目盛り）。
+//! 組む所の書式のタブ（model::fmttab の「系列」）と、グラフを描く所（model::panel の横棒・時の縦棒）が同じ決まりを使う。
+
+use super::compose::{meas_head, meas_label};
+use super::panel::{arr, cat_colors_in, is_time_dim, js_sort, label, s};
+use serde_json::{Map, Value};
+
+/// 足し上げる集計（ADDITIVE）。
+const ADDITIVE: [&str; 4] = ["count", "lots", "sum", "n"];
+
+/// 行の名前で系列にする形（seriesNames: 1 系列で行が 16 まで）。
+const ROW_SERIES: [&str; 9] = ["column", "bar", "lollipop", "donut", "treemap", "pareto", "bubble", "box", "violin"];
+const ROW_SERIES_MAX: usize = 16;
+/// 列の葉の系列は 12 まで。
+const COL_SERIES_MAX: usize = 12;
+/// 名前で色を決める形（色の組を選んだとき: chart の rowColor）。
+const PAL_ROW: [&str; 6] = ["column", "bar", "lollipop", "donut", "treemap", "bubble"];
+/// 名前ごとの色にする行の数（few: 全部の行が 8 つまで）。
+const FEW_MAX: usize = 8;
+
+/// 値の名（measName: 役割と名前があれば名前・ほかは式つきの名）。
+fn meas_name(m: &Value) -> String {
+    if !m["role"].is_null() && m["name"].as_str().is_some_and(|n| !n.is_empty()) {
+        return s(m, "name").to_string();
+    }
+    meas_label(m)
+}
+
+/// 系列の名前（seriesNamer: 見出しの字。式を外した名が別の値と同じになるときだけ、式つきの名で見分ける）。
+pub fn name(ms: &[Value], m: &Value) -> String {
+    let h = meas_head(m);
+    if ms.iter().filter(|x| meas_head(x) == h).count() > 1 {
+        return meas_name(m);
+    }
+    h
+}
+
+/// 値 m の系列の名と、前の名（式つきの名・式を外した名。serAliases）。
+pub fn aliases(ms: &[Value], m: &Value) -> Vec<String> {
+    let n = name(ms, m);
+    let mut out = vec![n.clone()];
+    for x in [meas_name(m), meas_head(m)] {
+        if x != n && !out.contains(&x) {
+            out.push(x);
+        }
+    }
+    out
+}
+
+/// 書式の系列ごとの色・書式（fmt.colors・fmt.series）を、いまの系列の名で引ける形に（前の名で決めた物を写す。serFmt）。
+pub fn ser_fmt(fm: &Value, ms: &[Value]) -> Value {
+    let mut out = fm.clone();
+    for k in ["colors", "series"] {
+        let Some(src) = fm[k].as_object() else { continue };
+        let mut map: Option<Map<String, Value>> = None;
+        for m in ms {
+            let a = aliases(ms, m);
+            if src.get(&a[0]).is_some_and(|v| !v.is_null()) {
+                continue;
+            }
+            if let Some(o) = a[1..].iter().find(|x| src.get(*x).is_some_and(|v| !v.is_null())) {
+                map.get_or_insert_with(|| src.clone()).insert(a[0].clone(), src[o].clone());
+            }
+        }
+        if let Some(m) = map {
+            out[k] = Value::Object(m);
+        }
+    }
+    out
+}
+
+/// 書式で名前に決めた色（cof の F.colors[name]）。
+pub fn color_of(fm: &Value, name: &str) -> Option<u32> {
+    super::look::hex_of(&fm["colors"][name])
+}
+
+/// 行の葉（行の段の数がそろったセルの鍵を、段ごとの並び〈orders〉の順に。buildModel の rows の data）。
+pub fn row_leaves(d: &Value) -> Vec<Vec<String>> {
+    leaves(d, "r", arr(&d["dims"]["rows"]).len(), 0)
+}
+
+fn col_leaves(d: &Value) -> Vec<Vec<String>> {
+    leaves(d, "c", arr(&d["dims"]["cols"]).len(), arr(&d["dims"]["rows"]).len())
+}
+
+fn leaves(d: &Value, key: &str, n: usize, off: usize) -> Vec<Vec<String>> {
+    if n == 0 {
+        return Vec::new();
+    }
+    let mut have: Vec<Vec<String>> = Vec::new();
+    for c in arr(&d["cells"]) {
+        let p: Vec<String> = arr(&c[key]).iter().map(|k| k.as_str().unwrap_or("").to_string()).collect();
+        if p.len() == n && !have.contains(&p) {
+            have.push(p);
+        }
+    }
+    let rank = |p: &Vec<String>| {
+        p.iter()
+            .enumerate()
+            .map(|(i, k)| arr(&d["orders"][off + i]).iter().position(|o| o.as_str() == Some(k)).unwrap_or(usize::MAX))
+            .collect::<Vec<_>>()
+    };
+    have.sort_by_cached_key(rank);
+    have
+}
+
+/// 葉の名前（段の札を「 / 」でつなぐ。rowName・colName）。
+pub fn leaf_name(d: &Value, p: &[String], off: usize) -> String {
+    p.iter().enumerate().map(|(i, k)| label(d, off + i, k)).collect::<Vec<_>>().join(" / ")
+}
+
+/// 行の名前ごとの色（chart の rowColor: 行の段が 1 つ・列の段なし・作業日など @ でも時の段でもなく・全部の行が 8 つまで。
+/// 色の組を選んだ横棒・縦棒など〈列の段なし〉も名前ごとに組の色）。名前ごとの色にしないときは None。
+pub fn row_colors(panel: &Value, d: &Value) -> Option<Vec<(String, u32)>> {
+    let rows_dim = arr(&d["dims"]["rows"]);
+    let nc = arr(&d["dims"]["cols"]).len();
+    let leaves = row_leaves(d);
+    let r0 = rows_dim.first();
+    let few = rows_dim.len() == 1
+        && nc == 0
+        && r0.is_some_and(|r| !s(r, "column").starts_with('@') && !is_time_dim(r))
+        && leaves.len() <= FEW_MAX;
+    let pal = super::look::palette_of(&panel["fmt"]);
+    let by_pal = pal.is_some() && nc == 0 && PAL_ROW.contains(&s(panel, "visual"));
+    if !(few || by_pal) || leaves.is_empty() {
+        return None;
+    }
+    let mut names: Vec<String> = leaves.iter().map(|p| leaf_name(d, p, 0)).collect();
+    js_sort(&mut names);
+    Some(cat_colors_in(&names, pal.as_deref().unwrap_or(&crate::theme::dash::CAT)))
+}
+
+/// 系列の 1 つ（組む所の「系列」の行）: 名前・描いた色・描いた形と目盛り（時系列・線・面・組み合わせ。ほかは None）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct Drawn {
+    pub name: String,
+    pub color: u32,
+    pub kind: Option<&'static str>,
+    pub axis: Option<&'static str>,
+}
+
+/// 時系列・線・面・組み合わせの形か（組む所の COMBO_VIS: 系列ごとに形と目盛りを決められる）。
+pub fn combo_vis(v: &str) -> bool {
+    matches!(v, "combo" | "time" | "line" | "area")
+}
+
+/// 線・面の形か（LINE_VIS: 数値ラベルは「付ける」だけ）。
+pub fn line_vis(v: &str) -> bool {
+    matches!(v, "line" | "area")
+}
+
+/// いまの答えの系列（seriesNames: 列の段があれば列の葉〈12 まで〉、1 系列で行が 16 までの形は行の葉、ほかは値）と、描いた色・形・目盛り。
+/// 色は書式の名前の色 → 描いた色（cof）→ 系列の色の i 番目（組む所の shown）。
+pub fn drawn(panel: &Value, d: &Value) -> Vec<Drawn> {
+    if d["cells"].as_array().is_none() || d["dims"].is_null() {
+        return Vec::new();
+    }
+    let ms = arr(&d["measures"]);
+    let fm = ser_fmt(&panel["fmt"], ms);
+    let colors = super::look::series_colors(panel);
+    let at = |i: usize| colors[i % colors.len()];
+    let visual = s(panel, "visual");
+    let nr = arr(&d["dims"]["rows"]).len();
+    let cols = col_leaves(d);
+    let named = |n: String, c: u32| Drawn { color: color_of(&fm, &n).unwrap_or(c), name: n, kind: None, axis: None };
+    let mut out: Vec<Drawn> = if !cols.is_empty() {
+        cols.iter().take(COL_SERIES_MAX).enumerate().map(|(i, p)| named(leaf_name(d, p, nr), at(i))).collect()
+    } else {
+        let rows = row_leaves(d);
+        if ROW_SERIES.contains(&visual) && rows.len() <= ROW_SERIES_MAX {
+            // 行の色: 名前ごとの色（rowColor）か、1 つ目の値の系列の色（cof(値の名, 系列の色の 1 つ目)）
+            let rc = row_colors(panel, d);
+            let j = (panel["body"]["chartAt"].as_u64().unwrap_or(0) as usize).min(ms.len().saturating_sub(1));
+            let base = ms.get(j).map(|m| color_of(&fm, &name(ms, m)).unwrap_or(at(j))).unwrap_or(at(0));
+            rows.iter()
+                .map(|p| {
+                    let n = leaf_name(d, p, 0);
+                    let c = rc.as_ref().and_then(|x| x.iter().find(|(k, _)| *k == n)).map(|x| x.1).unwrap_or(base);
+                    named(n, c)
+                })
+                .collect()
+        } else {
+            ms.iter().enumerate().map(|(i, m)| named(name(ms, m), at(i))).collect()
+        }
+    };
+    if combo_vis(visual) {
+        kinds(visual, d, &fm, &mut out);
+    }
+    out
+}
+
+/// 時系列・線・面・組み合わせの、系列ごとの描いた形と目盛り（trendSeries の SER: stack は bar・sarea は area に）。
+fn kinds(visual: &str, d: &Value, fm: &Value, out: &mut [Drawn]) {
+    let ms = arr(&d["measures"]);
+    let Some(m0) = ms.first() else { return };
+    let nc = arr(&d["dims"]["cols"]).len();
+    let additive = |m: &Value| ADDITIVE.contains(&s(m, "agg")) && !super::compose::truthy(&m["show"]);
+    let extra = nc > 0 && ms.len() > 1;
+    let stack = nc > 0 && additive(m0) && (visual == "time" || (visual == "combo" && extra));
+    let kind0 = match visual {
+        "time" if stack => "stack",
+        "time" => "bar",
+        "area" => "area",
+        _ => "line",
+    };
+    // 系列（列の葉か値）: (形・目盛り・積む・全体の線)
+    let mut ser: Vec<(&'static str, &'static str, bool, bool)> = Vec::new();
+    if nc > 0 {
+        let col_kind = if stack {
+            "stack"
+        } else if kind0 == "bar" {
+            "line"
+        } else {
+            kind0
+        };
+        // 組む所に並ぶのは列の葉だけ（2 つ目からの値の全体の線は並ばない: seriesNames）
+        ser.extend(out.iter().map(|_| (col_kind, "left", stack, false)));
+    } else {
+        ser.extend(ms.iter().enumerate().map(|(j, m)| {
+            let k = if j > 0 {
+                "line"
+            } else if kind0 == "bar" && !ADDITIVE.contains(&s(m, "agg")) {
+                "line"
+            } else {
+                kind0
+            };
+            (k, if j == 0 { "left" } else { "right" }, false, false)
+        }));
+    }
+    let combo = visual == "combo";
+    let sfm = &fm["series"];
+    let mut auto_axis = vec![false; ser.len()];
+    for (i, q) in ser.iter_mut().enumerate() {
+        let Some(nm) = out.get(i).map(|x| x.name.clone()) else { continue };
+        let f = &sfm[nm.as_str()];
+        let auto = combo && !q.2 && !q.3;
+        match s(f, "kind") {
+            "bar" => q.0 = "bar",
+            "line" => q.0 = "line",
+            "area" => q.0 = "area",
+            _ if auto => q.0 = if i == 0 { "bar" } else { "line" },
+            _ => {}
+        }
+        match s(f, "axis") {
+            "left" => q.1 = "left",
+            "right" => q.1 = "right",
+            _ if auto => auto_axis[i] = true,
+            _ => {}
+        }
+    }
+    // 組み合わせの目盛りの既定: 1 つ目の系列と桁が 3 倍より違う系列は右の目盛り
+    if auto_axis.iter().any(|a| *a) {
+        let peak = |j: usize| peak_of(d, nc, j);
+        let a = peak(0);
+        for i in 0..ser.len() {
+            if auto_axis[i] {
+                let b = peak(i);
+                ser[i].1 = if i == 0 || a == 0. || b == 0. || (b / a <= 3. && a / b <= 3.) { "left" } else { "right" };
+            }
+        }
+    }
+    for (x, q) in out.iter_mut().zip(ser) {
+        x.kind = Some(match q.0 {
+            "stack" => "bar",
+            k => k,
+        });
+        x.axis = Some(q.1);
+    }
+}
+
+/// 系列 i の値の絶対値の最大（列の段が無ければ値 i の行の葉の値。列の段では列 i の 1 つ目の値）。
+fn peak_of(d: &Value, nc: usize, i: usize) -> f64 {
+    let nr = arr(&d["dims"]["rows"]).len();
+    let cols = col_leaves(d);
+    arr(&d["cells"])
+        .iter()
+        .filter(|c| arr(&c["r"]).len() == nr && nr > 0)
+        .filter_map(|c| {
+            let cp: Vec<String> = arr(&c["c"]).iter().map(|k| k.as_str().unwrap_or("").to_string()).collect();
+            if nc == 0 {
+                cp.is_empty().then(|| c["v"][i].as_f64()).flatten()
+            } else {
+                (cols.get(i) == Some(&cp)).then(|| c["v"][0].as_f64()).flatten()
+            }
+        })
+        .fold(0., |a: f64, v| a.max(v.abs()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn wip() -> Value {
+        json!({"cells": [{"c": [], "r": [], "v": [1200]}, {"c": [], "r": ["$生産"], "v": [654]}, {"c": [], "r": ["$保留"], "v": [216]}],
+            "dims": {"cols": [], "rows": [{"column": "仕掛区分", "part": ""}]},
+            "labels": [{"$保留": "保留", "$生産": "生産"}], "measures": [{"agg": "lots"}], "orders": [["$保留", "$生産"]]})
+    }
+
+    /// 系列の名前: 横棒は行の葉（並びの順・名前ごとの色・書式の色が勝つ）、時系列は値の名（形は棒・左の目盛り）。
+    #[test]
+    fn drawn_rows_and_measures() {
+        let p = json!({"visual": "bar", "source": "lot", "fmt": {"colors": {"生産": "#123456"}}});
+        let got: Vec<(String, u32)> = drawn(&p, &wip()).into_iter().map(|x| (x.name, x.color)).collect();
+        let rc = row_colors(&p, &wip()).unwrap();
+        assert_eq!(got, vec![("保留".into(), rc.iter().find(|x| x.0 == "保留").unwrap().1), ("生産".into(), 0x123456)]);
+        let t = json!({"visual": "time", "source": "work"});
+        let d = json!({"cells": [{"c": [], "r": ["2026-10-01"], "v": [3]}], "dims": {"cols": [], "rows": [{"column": "@workday", "part": ""}]},
+            "measures": [{"agg": "lots"}], "orders": [["2026-10-01"]]});
+        let x = drawn(&t, &d);
+        assert_eq!((x.len(), x[0].kind, x[0].axis), (1, Some("bar"), Some("left")));
+        assert_eq!(x[0].color, super::super::look::series_colors(&t)[0]);
+        // 平均（足し上げない値）は線
+        let d2 = json!({"cells": [], "dims": {"cols": [], "rows": [{"column": "@workday", "part": ""}]}, "measures": [{"agg": "avg", "column": "重量"}]});
+        assert_eq!(drawn(&t, &d2)[0].kind, Some("line"));
+    }
+
+    /// 組み合わせの既定（1 つ目は棒・ほかは線・桁が 3 倍より違えば右）と、書式の形・目盛りが勝つ。前の名で決めた色も引く。
+    #[test]
+    fn combo_kinds_and_aliases() {
+        let d = json!({"cells": [{"c": [], "r": ["a"], "v": [10, 100]}, {"c": [], "r": ["b"], "v": [20, 25]}],
+            "dims": {"cols": [], "rows": [{"column": "x", "part": ""}]}, "measures": [{"agg": "lots"}, {"agg": "count"}], "orders": [["a", "b"]]});
+        let p = json!({"visual": "combo", "source": "lot"});
+        let x = drawn(&p, &d);
+        assert_eq!(
+            x.iter().map(|q| (q.kind, q.axis)).collect::<Vec<_>>(),
+            vec![(Some("bar"), Some("left")), (Some("line"), Some("right"))]
+        );
+        let n1 = x[1].name.clone();
+        let p2 = json!({"visual": "combo", "source": "lot", "fmt": {"series": {n1.clone(): {"kind": "area", "axis": "left"}}}});
+        assert_eq!(drawn(&p2, &d)[1].kind, Some("area"));
+        assert_eq!(drawn(&p2, &d)[1].axis, Some("left"));
+        // 前の名（式つき）で決めた色は、いまの名（見出し）でも引ける
+        let ms = vec![json!({"agg": "sum", "column": "重量", "expr": "÷1000", "per": "", "hideExpr": true})];
+        let a = aliases(&ms, &ms[0]);
+        let fm = json!({"colors": {a.last().unwrap().clone(): "#abcdef"}});
+        if a.len() > 1 {
+            assert_eq!(color_of(&ser_fmt(&fm, &ms), &a[0]), Some(0xabcdef));
+        }
+    }
+}

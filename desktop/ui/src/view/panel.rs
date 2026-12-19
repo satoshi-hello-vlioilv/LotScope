@@ -7,7 +7,7 @@ use crate::model::bubble::Bubble;
 use crate::model::drill;
 use crate::model::edit::Tools;
 use crate::model::kpilay as kl;
-use crate::model::panel::{BarLayout, Bars, Facets, Kpi, Target, Trend};
+use crate::model::panel::{frac_of, js_len, BarLayout, Bars, Facets, Kpi, RefLine, Target, Trend};
 use crate::model::screen::{Body, EditVm, Panel};
 use crate::theme::{dash as dc, fs, pal, u};
 use crate::widgets::{alpha, hex, icon, line, rect, shadow_sm, text_at, text_w, Align, Icon};
@@ -850,7 +850,7 @@ fn kpi_target(k: &Kpi, t: &Target, w: f32, h: f32, ink: Ink) -> Div {
     }
 }
 
-/// 横棒: 名前（右寄せ・入らなければ「…」）・棒・値の札。
+/// 横棒: 名前（右寄せ・入らなければ「…」）・棒・値の札（棒の中に入れば中へ）・基準線（縦の破線と、上の名前）。
 fn bars(b: &Bars, l: &BarLayout, ink: Ink, style: &str, nums: &mut Nums) -> Div {
     let g = div().size_full().relative();
     if b.empty {
@@ -859,8 +859,8 @@ fn bars(b: &Bars, l: &BarLayout, ink: Ink, style: &str, nums: &mut Nums) -> Div 
     let mut g = crate::probe::Row::new(g);
     for (i, r) in b.rows.iter().enumerate() {
         let mid = l.pt + l.rh * (i as f32 + 0.5);
-        g = g.child(text_at(r.name.clone(), l.pl - 8., mid + 4., 11., l.pl - 10., Align::End).text_color(hex(ink.axis)), None);
-        let bw = l.iw * (r.v / b.max) as f32;
+        g = g.child(text_at(r.name.clone(), l.pl - 8., mid + 4., b.fs, l.pl - 10., Align::End).text_color(hex(ink.axis)), None);
+        let bw = l.iw * frac_of(r.v, b.lo, b.max);
         let by = l.pt + l.rh * i as f32 + (l.rh - l.bh) / 2.;
         let (el, id) = nums.wrap(
             dr_rect(mark(l.pl, by, bw, l.bh, r.color, 1., style)),
@@ -869,13 +869,38 @@ fn bars(b: &Bars, l: &BarLayout, ink: Ink, style: &str, nums: &mut Nums) -> Div 
             String::new(),
         );
         g = g.child(el, Some(id));
-        let lab = text_at(r.text.clone(), l.pl + bw + 6., by + l.bh - 2., 11., l.pr + 40., Align::Start);
+        // 数値ラベルが棒の中: 字が棒に入れば、棒の右の端の内に白い字（.pv-in）。入らなければ棒の右（1 つの系列は、上でなくても出す）
+        if b.inside && r.v != 0. && bw >= js_len(&r.text) as f32 * 6.2 + 8. && l.bh >= 11. {
+            g = g.child(in_label(text_at(r.text.clone(), l.pl + bw - 4., by + l.bh / 2. + 4., b.fs, bw - 4., Align::End)), None);
+            continue;
+        }
+        let lab = text_at(r.text.clone(), l.pl + bw + 6., by + l.bh - 2., b.fs, l.pr + 40., Align::Start);
         g = g.child(
             if b.strong { lab.font_weight(FontWeight::BOLD).text_color(hex(ink.value)) } else { lab.text_color(hex(ink.axis)) },
             None,
         );
     }
+    // 基準線（refLinesX: 棒の欄の横の割合の所に、名前の帯の上〜最後の行の下まで縦の破線。名前は線の右、帯の中）
+    let bottom = l.pt + l.rh * b.rows.len() as f32;
+    for r in &b.refs {
+        let x = l.pl + l.iw * r.at;
+        for seg in dashed_v(x, l.rt, bottom, hex(r.color)) {
+            g = g.child(seg, None);
+        }
+        g = g.child(ref_label(r, x + 3., l.rt + 10., b.fs, Align::Start, ink), None);
+    }
     g.done()
+}
+
+/// 棒の中の値の札（.pv-vl.pv-in: 白い太字）。
+fn in_label(d: Div) -> Div {
+    d.font_weight(FontWeight::BOLD).text_color(gpui::white())
+}
+
+/// 基準線の名前（.pv-ax.pv-ref-t: 軸の字の灰の太字・白い縁〈GPUI は板〉。Web は fill に線の色を書くが、.pv-ax の CSS の fill が勝って灰で出る。
+/// 線の色の赤 #c9564a は白の上で 4.27 しかなく小さい字に読みにくいので、色は線だけが持つ。夜の枠は ink.axis が明るい灰）。
+fn ref_label(r: &RefLine, x: f32, base: f32, fs: f32, al: Align, ink: Ink) -> Div {
+    plate(text_at(r.text.clone(), x, base, fs, r.tw, al).font_weight(FontWeight::BOLD).text_color(hex(ink.axis)), ink)
 }
 
 /// 押せる数のホバーの色（今の画面の #e0a030）。
@@ -898,16 +923,21 @@ fn trend(t: &Trend, w: f32, h: f32, ink: Ink, style: &str, nums: &mut Nums) -> D
     let base = l.pt + l.ih;
     for (f, label) in &t.ticks {
         let y = l.pt + l.ih * (1. - f);
-        g = g.child(rect(l.pl, y, w - 56. - l.pl, 1., alpha(dc::GRID_LINE, ink.rule)), None);
-        g = g.child(text_at(label.clone(), l.pl - 6., y + 4., 11., l.pl - 8., Align::End).text_color(hex(ink.axis)), None);
+        if t.grid {
+            g = g.child(rect(l.pl, y, w - 56. - l.pl, 1., alpha(dc::GRID_LINE, ink.rule)), None);
+        }
+        g = g.child(text_at(label.clone(), l.pl - 6., y + 4., t.fs, l.pl - 8., Align::End).text_color(hex(ink.axis)), None);
     }
     let slot = l.iw / n.max(1) as f32;
     let every = t.days.iter().skip(1).position(|d| !d.tick.is_empty()).map(|i| i + 1).unwrap_or(n.max(1));
-    let mut labels = Vec::new();
+    let (mut labels, mut inside) = (Vec::new(), Vec::new());
     for (i, d) in t.days.iter().enumerate() {
         let x = l.x(i, n);
         if d.v != 0. {
-            let y = l.pt + l.ih * (1. - (d.v / t.max) as f32);
+            let y = t.y(d.v);
+            if !d.inside.is_empty() {
+                inside.push(in_label(text_at(d.inside.clone(), x, y + 13., t.fs, l.bw, Align::Middle)));
+            }
             let bar = dr_rect(mark(x - l.bw / 2., y, l.bw, base - y, t.color, 0.82, style));
             let (el, id) = nums.wrap(bar, drill::key(None, &[Value::String(d.key.clone())], &[], 0), d.title.clone(), String::new());
             g = g.child(el, Some(id));
@@ -916,7 +946,7 @@ fn trend(t: &Trend, w: f32, h: f32, ink: Ink, style: &str, nums: &mut Nums) -> D
                 // 今の画面の .pv-vl は白い縁（stroke 4px）で、隣の棒に掛かっても字が読める。GPUI の字には縁が無いので、字の幅の白い板を敷く
                 let lw = d.label.chars().count() as f32 * 6.4 + 4.;
                 labels.push(
-                    text_at(d.label.clone(), x, y - 5., 11., lw, Align::Middle)
+                    text_at(d.label.clone(), x, y - 5., t.fs, lw, Align::Middle)
                         .font_weight(FontWeight::BOLD)
                         .text_color(hex(ink.value))
                         .bg(alpha(ink.surface, 0.9))
@@ -926,13 +956,23 @@ fn trend(t: &Trend, w: f32, h: f32, ink: Ink, style: &str, nums: &mut Nums) -> D
         }
         if !d.tick.is_empty() {
             g = g.child(
-                text_at(d.tick.clone(), x, h - l.pb + 16., 11., (slot * every as f32 - 4.).max(8.), Align::Middle)
+                text_at(d.tick.clone(), x, h - l.pb + 16., t.fs, (slot * every as f32 - 4.).max(8.), Align::Middle)
                     .text_color(hex(ink.axis)),
                 None,
             );
         }
     }
     g = g.child(rect(l.pl, base, w - l.pr - l.pl, 1., alpha(dc::BASE_LINE, ink.rule)), None);
+    // 棒の中の値の札は棒の後・基準線の後に上の値の札（今の画面の SVG の並び）
+    for lab in inside {
+        g = g.child(lab, None);
+    }
+    for r in &t.refs {
+        for seg in dashed(l.pl, w - l.pr, r.at, hex(r.color)) {
+            g = g.child(seg, None);
+        }
+        g = g.child(ref_label(r, w - l.pr - 2., r.at - 4., t.fs, Align::End, ink), None);
+    }
     for lab in labels {
         g = g.child(lab, None);
     }
@@ -951,6 +991,17 @@ fn dashed(x0: f32, x1: f32, y: f32, color: gpui::Hsla) -> Vec<Div> {
     while x < x1 {
         out.push(rect(x, y - 0.8, 6f32.min(x1 - x), 1.6, color));
         x += 9.;
+    }
+    out
+}
+
+/// 縦の破線（横棒の基準線: 6 引いて 3 空ける。太さ 1.6）。
+fn dashed_v(x: f32, y0: f32, y1: f32, color: gpui::Hsla) -> Vec<Div> {
+    let mut out = Vec::new();
+    let mut y = y0;
+    while y < y1 {
+        out.push(rect(x - 0.8, y, 1.6, 6f32.min(y1 - y), color));
+        y += 9.;
     }
     out
 }
@@ -996,8 +1047,14 @@ fn bubble_chart(b: &Bubble, window: &Window, ink: Ink) -> Div {
         for seg in dashed(x0, x1, r.y, hex(r.color)) {
             g = g.child(seg, None);
         }
-        let tw = text_w(window, &r.text, 11., false) + 4.;
-        g = g.child(plate(text_at(r.text.clone(), x1 - 2., r.y - 4., 11., tw, Align::End).text_color(hex(r.color)), ink), None);
+        let tw = text_w(window, &r.text, 11., true) + 4.;
+        g = g.child(
+            plate(
+                text_at(r.text.clone(), x1 - 2., r.y - 4., 11., tw, Align::End).font_weight(FontWeight::BOLD).text_color(hex(ink.axis)),
+                ink,
+            ),
+            None,
+        );
     }
     for d in &b.dots {
         let dot = div()

@@ -88,6 +88,12 @@ pub enum DeAct {
     Num(crate::model::fmttab::NumChange),
     Fmt(&'static str, String),
     UtextAuto,
+    /// グラフの節: 補助線（data-de-fgrid）・基準線（data-de-refadd・refdel・refc）・系列（data-de-slab・sdash・skind・saxis・serx）・
+    /// 系列の色の面の i 番目で選んだ色（data-de-scol）
+    Grid(bool),
+    Ref(crate::model::fmttab::RefChange),
+    Ser(crate::model::fmttab::SerChange),
+    SerC(usize, u32),
 }
 
 /// 組む所の打つ欄（題・カラムの検索・期間の数・上位・日付で決めるのから／まで、続けて値ごとの式・単位・p%点の p・Cpk の下限・上限〈値は 6 つまで〉と、
@@ -114,6 +120,11 @@ pub struct DeFields {
     pub nsuf: Entity<InputState>,
     pub ncode: Entity<InputState>,
     pub utext: Entity<InputState>,
+    /// 書式のタブのグラフ: 縦軸の最小・最大と、基準線の値・名前（4 本まで）
+    pub ymin: Entity<InputState>,
+    pub ymax: Entity<InputState>,
+    pub refv: [Entity<InputState>; 4],
+    pub refl: [Entity<InputState>; 4],
 }
 
 /// Field::De の番号の区切り（値ごとの欄は 6 つずつ）。
@@ -128,14 +139,19 @@ pub const DE_NPRE: usize = 40;
 pub const DE_NSUF: usize = 41;
 pub const DE_NCODE: usize = 42;
 pub const DE_UTEXT: usize = 43;
-pub const DE_N: usize = 44;
+pub const DE_YMIN: usize = 44;
+pub const DE_YMAX: usize = 45;
+pub const DE_REFV: usize = 46;
+pub const DE_REFL: usize = 50;
+pub const DE_N: usize = 54;
 
 impl DeFields {
     pub fn all(&self) -> Vec<&Entity<InputState>> {
         let head = [&self.title, &self.search, &self.pn, &self.top, &self.from, &self.to];
         let per = [&self.mexpr, &self.munit, &self.mp, &self.mlsl, &self.musl];
-        let tail = [&self.oname, &self.oexpr, &self.ounit, &self.target, &self.npre, &self.nsuf, &self.ncode, &self.utext];
-        head.into_iter().chain(per.into_iter().flatten()).chain(tail).collect()
+        let tail =
+            [&self.oname, &self.oexpr, &self.ounit, &self.target, &self.npre, &self.nsuf, &self.ncode, &self.utext, &self.ymin, &self.ymax];
+        head.into_iter().chain(per.into_iter().flatten()).chain(tail).chain(&self.refv).chain(&self.refl).collect()
     }
 
     /// 番号の並びから作る（dash.rs の fields: 番号ごとに打つ欄を作った物を渡す）。
@@ -147,7 +163,34 @@ impl DeFields {
         let (mexpr, munit, mp, mlsl, musl) = (six(), six(), six(), six(), six());
         let (oname, oexpr, ounit, target) = (one(), one(), one(), one());
         let (npre, nsuf, ncode, utext) = (one(), one(), one(), one());
-        Self { title, search, pn, top, from, to, mexpr, munit, mp, mlsl, musl, oname, oexpr, ounit, target, npre, nsuf, ncode, utext }
+        let (ymin, ymax) = (one(), one());
+        let mut four = || std::array::from_fn(|_| one());
+        let (refv, refl) = (four(), four());
+        Self {
+            title,
+            search,
+            pn,
+            top,
+            from,
+            to,
+            mexpr,
+            munit,
+            mp,
+            mlsl,
+            musl,
+            oname,
+            oexpr,
+            ounit,
+            target,
+            npre,
+            nsuf,
+            ncode,
+            utext,
+            ymin,
+            ymax,
+            refv,
+            refl,
+        }
     }
 }
 
@@ -220,6 +263,14 @@ impl Dashboard {
         let unit_hint = ft.num.unit.as_ref().map(|x| x.placeholder.clone()).unwrap_or_default();
         let pre_hint = ft.num.pre.as_ref().map(|x| x.1.clone()).unwrap_or_default();
         let ncolor = ft.align.as_ref().and_then(|a| a.ncolor).unwrap_or(NCOLOR_DEFAULT);
+        let refs = p["fmt"]["refs"].as_array().cloned().unwrap_or_default();
+        let at = |i: usize, k: &str| refs.get(i).map(|r| r[k].clone()).unwrap_or(Value::Null);
+        let axis_vals: Vec<String> = [p["fmt"]["ymin"].clone(), p["fmt"]["ymax"].clone()]
+            .into_iter()
+            .chain((0..4).map(|i| at(i, "value")))
+            .map(|v| crate::model::fmttab::num_text(&v))
+            .collect();
+        let ref_labels: Vec<String> = (0..4).map(|i| at(i, "label").as_str().unwrap_or("").to_string()).collect();
         if let Some(c) = self.de() {
             c.pc_bad.clear();
         }
@@ -244,6 +295,21 @@ impl Dashboard {
         }
         fsts[3].update(cx, |s, cx| s.set_placeholder(unit_hint, window, cx));
         fsts[0].update(cx, |s, cx| s.set_placeholder(pre_hint, window, cx));
+        // グラフの縦軸と基準線の欄（数の欄は、読める数が同じなら書き換えない。名前は前後を詰めた字が同じなら書き換えない）
+        let de = &self.fields.de;
+        let num_sts = [&de.ymin, &de.ymax].into_iter().chain(&de.refv).cloned().collect::<Vec<_>>();
+        for (st, want) in num_sts.iter().zip(&axis_vals) {
+            let now = st.read(cx).value().to_string();
+            if now != *want && now.trim().parse::<f64>().ok() != want.parse::<f64>().ok() {
+                Self::set_field(st, want, window, cx);
+            }
+        }
+        let label_sts = de.refl.clone();
+        for (st, want) in label_sts.iter().zip(&ref_labels) {
+            if st.read(cx).value().trim() != want.as_str() {
+                Self::set_field(st, want, window, cx);
+            }
+        }
         let want = gpui::Hsla::from(gpui::rgb(ncolor));
         if self.fields.ncolor.read(cx).value().map(|v| v.to_rgb()) != Some(want.to_rgb()) {
             self.fields.ncolor.update(cx, |s, cx| s.set_value(want, window, cx));
@@ -335,6 +401,19 @@ impl Dashboard {
                     return;
                 }
             }
+            // グラフの縦軸（空は消す・数でない字は当てない）と基準線の値（読めなければ 0）・名前（20 字まで）
+            DE_YMIN | DE_YMAX => {
+                if !crate::model::fmttab::set_axis(&mut c.p, if i == DE_YMIN { "ymin" } else { "ymax" }, &v) {
+                    return;
+                }
+            }
+            i if (DE_REFV..DE_N).contains(&i) => {
+                use crate::model::fmttab::RefChange;
+                let ch = if i < DE_REFL { RefChange::Value(i - DE_REFV, v) } else { RefChange::Label(i - DE_REFL, v) };
+                if !crate::model::fmttab::set_ref(&mut c.p, ch) {
+                    return;
+                }
+            }
             // 目標（今の画面の +x.value: 空は消す・読めない字は当てない）
             DE_TARGET => match v.trim() {
                 "" => crate::model::look::set_fmt(&mut c.p, "target", Value::Null),
@@ -422,6 +501,7 @@ impl Dashboard {
                 // 書式のタブの選ぶ欄（単位・千・万で割るは同じ fmt.unit。小数の桁は数か消す・分類を決めた小数は選びの dec）
                 "de-funit" | "de-fdiv" => look::set_fmt(&mut c.p, "unit", Value::String(v)),
                 "de-fdigits" => look::set_fmt(&mut c.p, "digits", v.parse::<u64>().map(Value::from).unwrap_or(Value::Null)),
+                "de-fxdate" => look::set_fmt(&mut c.p, "xdate", Value::String(v)),
                 "de-fndec" => {
                     crate::model::fmttab::set_num(&mut c.p, crate::model::fmttab::NumChange::Dec(v.parse().unwrap_or(0)));
                 }
@@ -523,6 +603,25 @@ impl Dashboard {
                 }
             }
             DeAct::UtextAuto => look::set_fmt(&mut c.p, "utext", Value::Null),
+            DeAct::Grid(on) => look::set_fmt(&mut c.p, "grid", if on { Value::Null } else { Value::Bool(false) }),
+            DeAct::Ref(ch) => {
+                if !crate::model::fmttab::set_ref(&mut c.p, ch) {
+                    cx.notify();
+                    return;
+                }
+            }
+            DeAct::Ser(ch) => {
+                if !self.de_ser(Ok(ch)) {
+                    cx.notify();
+                    return;
+                }
+            }
+            DeAct::SerC(i, col) => {
+                if !self.de_ser(Err((i, col))) {
+                    cx.notify();
+                    return;
+                }
+            }
             DeAct::Later(what, stage) => {
                 self.say(&format!("{what}は、後の段（{stage}）で移します"), cx);
                 cx.notify();
@@ -555,6 +654,22 @@ impl Dashboard {
             self.say(&m, cx);
         }
         cx.notify();
+    }
+
+    /// 系列の書式を変える（Err は系列の色の面の i 番目で選んだ色: いまの答えの i 番目の系列の名に当てる）。変わったら true。
+    fn de_ser(&mut self, ch: Result<crate::model::fmttab::SerChange, (usize, u32)>) -> bool {
+        let Some(id) = self.input.edit.as_ref().and_then(|e| e.compose.as_ref()).map(|c| c.id.clone()) else { return false };
+        let ans = self.input.answers.get(&id).and_then(|a| a.as_ref().ok()).cloned();
+        let Some(c) = self.de() else { return false };
+        let ms = ans.as_ref().and_then(|d| d["measures"].as_array().cloned()).unwrap_or_default();
+        let ch = match ch {
+            Ok(ch) => ch,
+            Err((i, col)) => {
+                let Some(n) = ans.as_ref().and_then(|d| crate::model::series::drawn(&c.p, d).into_iter().nth(i)) else { return false };
+                crate::model::fmttab::SerChange::Color(n.name, col)
+            }
+        };
+        crate::model::fmttab::set_ser(&mut c.p, &ms, ch)
     }
 
     /// 組む所の面（右に重ねる）と、組んでいるパネル以外を覆う淡い幕（.db-scrim）・焦点の枠の下の札（.db-ftag）。

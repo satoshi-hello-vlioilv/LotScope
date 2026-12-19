@@ -1,10 +1,12 @@
 //! 組む所の書式のタブ（段 G2c-3b。今の画面の dashboard-editor.js の fmtHtml・numFmtHtml・calcRows・alignHtml・setNum・setFmt）:
 //! 表示形式（見本の表 → 分類の札 → 分類ごとの欄: 単位と小数／千・万で割る・小数・桁区切り・負の数・前後の字／ユーザー定義のコードと例）と、
-//! 数字・表の配置と字（横・縦〈数字だけ〉・字の大きさ・太字・色）。グラフの数値と軸・凡例と基準線・系列は後の段（G2c-3c）。
+//! 数字・表の配置と字（横・縦〈数字だけ〉・字の大きさ・太字・色）と、グラフの数値と軸・凡例と基準線・系列（段 G2c-3c。今の画面の fmtHtml の
+//! グラフの節と setFmt・refs・series・colors・serx）。
 //! 決まり（何を出すか・押すと p.fmt がどう変わるか）をここが持ち、描く所（view::dash::fmttab）は描いて押した物をつなぐだけ。
 
 use super::look::Chip;
 use super::numfmt;
+use super::series;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 
@@ -23,9 +25,36 @@ pub const NSIZES: [(&str, &str); 4] = [("s", "小"), ("", "中"), ("l", "大"), 
 pub const CODE_EXAMPLES: [&str; 8] =
     ["#,##0\"本\"", "#,##0.0", "0.0%", "#,##0;[赤]\"▲\"#,##0", "[>=1000]#,##0,\"千\";0", "#,##0\" kg\"", "0.00E+00", "G/標準\"件\""];
 /// 選ぶ欄の名前（組む所の選ぶ欄の部品で開く。model::compose::opts が選びを返す）。
-pub const SELECTS: [&str; 4] = ["de-funit", "de-fdigits", "de-fdiv", "de-fndec"];
-/// グラフの書式の残り（後の段）。
-pub const LATER: &str = "グラフの数値と軸・凡例と基準線・系列ごとの書式は、後の段（G2c-3c）で移します";
+pub const SELECTS: [&str; 5] = ["de-funit", "de-fdigits", "de-fdiv", "de-fndec", "de-fxdate"];
+/// グラフの数値ラベル（LABELS。線・面は LINE_LABELS）・横軸の日付の形（XDATES）と字の向き（XROTS）・凡例（LEGENDS）・字の大きさ（SIZES）。
+pub const LABELS: [(&str, &str); 5] = [("", "自動"), ("none", "なし"), ("top", "上"), ("inside", "棒の中"), ("both", "両方")];
+pub const LINE_LABELS: [(&str, &str); 3] = [("", "自動"), ("none", "なし"), ("top", "付ける")];
+pub const XDATES: [(&str, &str); 7] = [
+    ("", "自動（10/2）"),
+    ("md", "10/2"),
+    ("mdw", "10/2(金)"),
+    ("d", "2（日だけ）"),
+    ("dw", "2(金)"),
+    ("ymd", "2026/10/2"),
+    ("w", "金（曜日）"),
+];
+pub const XROTS: [(&str, &str); 4] = [("", "自動"), ("0", "横"), ("45", "45°"), ("90", "縦")];
+pub const LEGENDS: [(&str, &str); 4] = [("", "自動"), ("none", "出さない"), ("top", "上"), ("bottom", "下")];
+pub const SIZES: [(&str, &str); 3] = [("s", "小"), ("", "中"), ("l", "大")];
+/// 基準線の色（REF_COLORS。初めは 1 つ目）と、引ける数（4 本まで）・足したときの値と名前。
+pub const REF_COLORS: [u32; 5] = [0xc9564a, 0xb5822a, 0x2f7d78, 0x3f6591, 0x5a6f77];
+pub const REF_MAX: usize = 4;
+pub const REF_LABEL_MAX: usize = 20;
+const REF_NEW_LABEL: &str = "目標";
+/// 系列ごとの数値ラベル（SER_LABELS）・線（SER_DASH）・形（SER_KINDS）・目盛り（SER_AXES）。
+pub const SER_LABELS: [(&str, &str); 4] = [("", "パネルに従う"), ("top", "上"), ("below", "下"), ("off", "出さない")];
+pub const SER_DASH: [(&str, &str); 2] = [("", "実線"), ("1", "破線")];
+pub const SER_KINDS: [(&str, &str); 4] = [("", "自動"), ("bar", "棒"), ("line", "線"), ("area", "面")];
+pub const SER_AXES: [(&str, &str); 3] = [("", "自動"), ("left", "左"), ("right", "右")];
+/// 系列の行の数の上限（列の葉は 12 まで。行の葉は 16 まで並ぶが、色を選ぶ面は 16 まで持つ）。
+pub const SER_MAX: usize = 16;
+/// 系列が無いとき（数える前）の知らせ。
+pub const SER_WAIT: &str = "数え終えると、系列の名前が並びます";
 
 /// 見本の表の 1 つの升（見出し・字・書式コードの色・数字の単位）。
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -89,12 +118,52 @@ pub struct AlignSec {
     pub ncolor: Option<u32>,
 }
 
+/// 基準線の 1 行（値と名前の字・色の札〈5 色と選んでいるか〉）。
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct RefRow {
+    pub value: String,
+    pub label: String,
+    pub colors: Vec<(u32, bool)>,
+}
+
+/// 系列の 1 行（名前・描いた色・決めた物があるか〈× を出す〉・数値ラベル・線〈線・面で描く系列だけ〉・形と目盛り〈組み合わせの形だけ〉・
+/// いま描いている形と目盛りの印〈「棒・左の目盛り」〉）。
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SerRow {
+    pub name: String,
+    pub color: u32,
+    pub set: bool,
+    pub labels: Vec<Chip>,
+    pub dash: Option<Vec<Chip>>,
+    pub kinds: Option<Vec<Chip>>,
+    pub axes: Option<Vec<Chip>>,
+    pub now: Option<(String, String)>,
+}
+
+/// グラフの節（数値と軸・凡例と基準線・系列）。
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ChartSec {
+    pub labels: Vec<Chip>,
+    pub xdate: String,
+    pub xrots: Vec<Chip>,
+    /// 縦軸の最小・最大の欄の字（決めていなければ空）・補助線
+    pub ymin: String,
+    pub ymax: String,
+    pub grid: bool,
+    pub legends: Vec<Chip>,
+    pub sizes: Vec<Chip>,
+    pub refs: Vec<RefRow>,
+    /// 基準線を足せるか（4 本まで）
+    pub add_ok: bool,
+    pub series: Vec<SerRow>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct FmtTab {
     pub num: NumSec,
     pub align: Option<AlignSec>,
-    /// グラフの書式の残り（後の段）の知らせ。数字・表は空
-    pub later: String,
+    /// グラフの節（数字・表は None）
+    pub chart: Option<ChartSec>,
 }
 
 fn s<'a>(v: &'a Value, k: &str) -> &'a str {
@@ -154,8 +223,99 @@ pub fn tab(p: &Value, ans: Option<&Value>) -> FmtTab {
             bold: s(fm, "bold") != "off",
             ncolor: super::look::hex_of(&fm["ncolor"]),
         }),
-        later: if kpi || tableish(p) { String::new() } else { LATER.into() },
+        chart: (!kpi && !tableish(p)).then(|| chart_sec(p, ans)),
     }
+}
+
+/// 数の欄の字（今の画面の value: 数は JS の String(n)・無ければ空）。
+pub fn num_text(v: &Value) -> String {
+    match v.as_f64() {
+        Some(f) if f.fract() == 0. && f.abs() < 1e15 => format!("{}", f as i64),
+        Some(_) => v.to_string(),
+        None => String::new(),
+    }
+}
+
+fn chart_sec(p: &Value, ans: Option<&Value>) -> ChartSec {
+    let fm = &p["fmt"];
+    let visual = s(p, "visual");
+    let refs = fm["refs"].as_array().cloned().unwrap_or_default();
+    ChartSec {
+        labels: chips(if series::line_vis(visual) { &LINE_LABELS } else { &LABELS }, s(fm, "labels")),
+        xdate: name_of(&XDATES, s(fm, "xdate")),
+        xrots: chips(&XROTS, s(fm, "xrot")),
+        ymin: num_text(&fm["ymin"]),
+        ymax: num_text(&fm["ymax"]),
+        grid: fm["grid"] != Value::Bool(false),
+        legends: chips(&LEGENDS, s(fm, "legend")),
+        sizes: chips(&SIZES, s(fm, "size")),
+        refs: refs
+            .iter()
+            .map(|r| {
+                let c = super::look::hex_of(&r["color"]).unwrap_or(REF_COLORS[0]);
+                RefRow {
+                    value: num_text(&r["value"]),
+                    label: s(r, "label").into(),
+                    colors: REF_COLORS.iter().map(|x| (*x, *x == c)).collect(),
+                }
+            })
+            .collect(),
+        add_ok: refs.len() < REF_MAX,
+        series: ans.map(|d| ser_rows(p, d)).unwrap_or_default(),
+    }
+}
+
+/// 系列の行（今の画面の named）: 色は書式の色か描いた色、札の「自動」は描いた形・目盛りを添える（決めていないときだけ）。
+fn ser_rows(p: &Value, d: &Value) -> Vec<SerRow> {
+    let visual = s(p, "visual");
+    let ms = d["measures"].as_array().cloned().unwrap_or_default();
+    let fm = series::ser_fmt(&p["fmt"], &ms);
+    let (line, combo) = (series::line_vis(visual), series::combo_vis(visual));
+    let auto_name = |k: &str| match k {
+        "bar" => "棒",
+        "line" => "線",
+        "area" => "面",
+        "left" => "左",
+        "right" => "右",
+        _ => "",
+    };
+    let auto_of = |list: &[(&str, &str)], drawn: Option<&str>, chosen: &str| -> Vec<Chip> {
+        list.iter()
+            .map(|(k, n)| {
+                let a = drawn.map(auto_name).unwrap_or("");
+                let name = if k.is_empty() && chosen.is_empty() && !a.is_empty() { format!("自動（{a}）") } else { n.to_string() };
+                Chip { key: k.to_string(), name, tip: String::new(), on: *k == chosen }
+            })
+            .collect()
+    };
+    series::drawn(p, d)
+        .into_iter()
+        .map(|x| {
+            let f = &fm["series"][x.name.as_str()];
+            let mine = series::color_of(&fm, &x.name);
+            let set = mine.is_some() || ["label", "dash", "kind", "axis"].iter().any(|k| super::compose::truthy(&f[*k]));
+            let kind = match s(f, "kind") {
+                "" => x.kind.unwrap_or(""),
+                k => k,
+            };
+            let axis = match s(f, "axis") {
+                "" => x.axis.unwrap_or(""),
+                a => a,
+            };
+            let dashed = (line && !combo) || (combo && !kind.is_empty() && kind != "bar");
+            SerRow {
+                color: mine.unwrap_or(x.color),
+                set,
+                labels: chips(&SER_LABELS, s(f, "label")),
+                dash: dashed.then(|| chips(&SER_DASH, if super::compose::truthy(&f["dash"]) { "1" } else { "" })),
+                kinds: combo.then(|| auto_of(&SER_KINDS, x.kind, s(f, "kind"))),
+                axes: combo.then(|| auto_of(&SER_AXES, x.axis, s(f, "axis"))),
+                now: (combo && !auto_name(kind).is_empty())
+                    .then(|| (kind.to_string(), format!("{}・{}の目盛り", auto_name(kind), if axis == "right" { "右" } else { "左" }))),
+                name: x.name,
+            }
+        })
+        .collect()
 }
 
 fn num_sec(p: &Value, ans: Option<&Value>) -> NumSec {
@@ -280,6 +440,7 @@ pub fn opts(p: &Value, name: &str) -> Option<(Vec<(String, String)>, String)> {
         "de-fdigits" => (pairs(&DIGITS), digits_key(fm)),
         "de-fdiv" => (pairs(&DIVS), if unit == "none" { String::new() } else { unit.into() }),
         "de-fndec" => ((0..=DEC_MAX).map(|d| (d.to_string(), dec_name(d))).collect(), dec_of(&ui_of(fm)).to_string()),
+        "de-fxdate" => (pairs(&XDATES), s(fm, "xdate").into()),
         _ => return None,
     })
 }
@@ -406,6 +567,123 @@ pub fn set_utext(p: &mut Value, v: &str) -> bool {
     true
 }
 
+/// 縦軸の最小・最大を打った（今の画面の data-de-fymin・fymax: 空は消す・数でない字は当てない）。変わったら true。
+pub fn set_axis(p: &mut Value, k: &'static str, v: &str) -> bool {
+    let before = p["fmt"][k].clone();
+    let want = match v.trim() {
+        "" => Value::Null,
+        t => match t.parse::<f64>() {
+            Ok(x) if x.is_finite() => super::pcalc::jnum(x),
+            _ => return false,
+        },
+    };
+    if want == before {
+        return false;
+    }
+    super::look::set_fmt(p, k, want);
+    true
+}
+
+/// 基準線を 1 つ変える（今の画面の data-de-refadd・refdel・refc・refv・refl）。
+#[derive(Clone, Debug, PartialEq)]
+pub enum RefChange {
+    Add,
+    Del(usize),
+    Color(usize, u32),
+    Value(usize, String),
+    Label(usize, String),
+}
+
+/// 基準線を変える（足すのは 4 本まで・値は読めなければ 0・名前は前後を詰めて 20 字まで）。変わったら true。
+pub fn set_ref(p: &mut Value, ch: RefChange) -> bool {
+    let mut r = p["fmt"]["refs"].as_array().cloned().unwrap_or_default();
+    let before = r.clone();
+    match ch {
+        RefChange::Add if r.len() < REF_MAX => {
+            r.push(json!({"value": 0, "label": REF_NEW_LABEL, "color": super::look::hex_text(REF_COLORS[0])}))
+        }
+        RefChange::Add => return false,
+        RefChange::Del(i) if i < r.len() => {
+            r.remove(i);
+        }
+        RefChange::Color(i, c) if i < r.len() => r[i]["color"] = json!(super::look::hex_text(c)),
+        RefChange::Value(i, v) if i < r.len() => {
+            r[i]["value"] = match v.trim().parse::<f64>() {
+                Ok(x) if x.is_finite() && x != 0. => super::pcalc::jnum(x),
+                _ => json!(0),
+            }
+        }
+        RefChange::Label(i, v) if i < r.len() => r[i]["label"] = json!(v.trim().chars().take(REF_LABEL_MAX).collect::<String>()),
+        _ => return false,
+    }
+    if r == before {
+        return false;
+    }
+    super::look::set_fmt(p, "refs", if r.is_empty() { Value::Null } else { Value::Array(r) });
+    true
+}
+
+/// 系列の書式を 1 つ変える（今の画面の data-de-scol・slab・sdash・skind・saxis・serx）。名前は系列の名。
+#[derive(Clone, Debug, PartialEq)]
+pub enum SerChange {
+    Color(String, u32),
+    Label(String, String),
+    Dash(String, bool),
+    Kind(String, String),
+    Axis(String, String),
+    /// 色・ラベル・線・形・目盛りを既定に戻す（前の名で決めた物も消す）
+    Reset(String),
+}
+
+/// 系列の書式を変える（ms … いまの答えの値の並び。戻すときに前の名を引く）。変わったら true。
+pub fn set_ser(p: &mut Value, ms: &[Value], ch: SerChange) -> bool {
+    let before = p["fmt"].clone();
+    let mut fm = p["fmt"].as_object().cloned().unwrap_or_default();
+    let mut cs = fm.get("colors").and_then(Value::as_object).cloned().unwrap_or_default();
+    let mut ss = fm.get("series").and_then(Value::as_object).cloned().unwrap_or_default();
+    fn one(ss: &mut Map<String, Value>, n: &str, k: &str, v: Option<Value>) {
+        let mut o = ss.get(n).and_then(Value::as_object).cloned().unwrap_or_default();
+        match v {
+            Some(v) => o.insert(k.into(), v),
+            None => o.remove(k),
+        };
+        if o.is_empty() {
+            ss.remove(n);
+        } else {
+            ss.insert(n.into(), Value::Object(o));
+        }
+    }
+    let opt = |v: &str| (!v.is_empty()).then(|| json!(v));
+    match &ch {
+        SerChange::Color(n, c) => {
+            cs.insert(n.clone(), json!(super::look::hex_text(*c)));
+        }
+        SerChange::Label(n, v) => one(&mut ss, n, "label", opt(v)),
+        SerChange::Kind(n, v) => one(&mut ss, n, "kind", opt(v)),
+        SerChange::Axis(n, v) => one(&mut ss, n, "axis", opt(v)),
+        SerChange::Dash(n, on) => one(&mut ss, n, "dash", on.then_some(Value::Bool(true))),
+        SerChange::Reset(n) => {
+            let keys = ms.iter().find(|m| series::name(ms, m) == *n).map(|m| series::aliases(ms, m)).unwrap_or_else(|| vec![n.clone()]);
+            for k in keys {
+                cs.remove(&k);
+                ss.remove(&k);
+            }
+        }
+    }
+    for (k, v) in [("colors", cs), ("series", ss)] {
+        if v.is_empty() {
+            fm.remove(k);
+        } else {
+            fm.insert(k.into(), Value::Object(v));
+        }
+    }
+    if Value::Object(fm.clone()) == before || (fm.is_empty() && before.is_null()) {
+        return false;
+    }
+    put(p, fm);
+    true
+}
+
 fn put(p: &mut Value, fm: Map<String, Value>) {
     if let Some(o) = p.as_object_mut() {
         if fm.is_empty() {
@@ -488,7 +766,7 @@ mod tests {
         assert_eq!(t.num.sample[0].unit, "本");
         assert_eq!((t.num.units.as_deref(), t.num.digits.as_deref(), t.num.div.as_ref()), (Some("自動（万・億）"), Some("自動"), None));
         assert!(t.align.as_ref().unwrap().valigns.is_some());
-        assert!(t.later.is_empty());
+        assert!(t.chart.is_none());
         let fm = json!({"num": "#,##0;[赤]-#,##0", "unit": "k", "numUi": {"cat": "num", "dec": 0, "sep": true, "neg": "red", "pre": "", "suf": ""}});
         let t = tab(&kpi(fm), Some(&ans));
         assert_eq!(t.num.sample[1].color, Some(0xc62828));
@@ -501,11 +779,95 @@ mod tests {
         assert_eq!(t.num.code.as_deref(), Some("0.0\"%\"x"));
         assert!(t.num.dec.is_none() && t.num.negs.is_empty() && t.num.pre.is_none());
         assert!(t.align.is_none());
-        assert_eq!(t.later, LATER);
+        assert!(t.chart.as_ref().is_some_and(|c| c.series.is_empty()), "答えが無ければ系列は並ばない");
         let tbl = tab(&json!({"visual": "none", "fmt": {"bold": "off", "ncolor": "#1f5fbf", "numUi": {"cat": "pct"}}}), None);
         let a = tbl.align.unwrap();
         assert!(!a.bold && a.valigns.is_none());
         assert_eq!(a.ncolor, Some(0x1f5fbf));
         assert_eq!(tbl.num.suf.as_deref(), Some(""));
+    }
+
+    /// グラフの節: 数値ラベルの札（線・面は「付ける」）・日付の形・縦軸の欄の字・補助線・凡例と字・基準線の行（色の札）・足せるか。
+    #[test]
+    fn chart_sec_shows_axis_legend_refs() {
+        let p = json!({"visual": "bar", "fmt": {"labels": "inside", "xdate": "mdw", "ymin": 10, "ymax": 2.5, "grid": false, "size": "l",
+            "refs": [{"value": 30, "label": "目標", "color": "#2f7d78"}, {"value": 1.5}]}});
+        let c = tab(&p, None).chart.unwrap();
+        assert_eq!(c.labels.iter().filter(|x| x.on).map(|x| x.name.as_str()).collect::<Vec<_>>(), ["棒の中"]);
+        assert_eq!((c.xdate.as_str(), c.ymin.as_str(), c.ymax.as_str(), c.grid), ("10/2(金)", "10", "2.5", false));
+        assert_eq!(c.sizes.iter().find(|x| x.on).unwrap().name, "大");
+        assert_eq!(c.legends.iter().find(|x| x.on).unwrap().name, "自動");
+        assert_eq!((c.refs[0].value.as_str(), c.refs[0].label.as_str()), ("30", "目標"));
+        assert_eq!(c.refs[0].colors.iter().filter(|x| x.1).map(|x| x.0).collect::<Vec<_>>(), [0x2f7d78]);
+        assert_eq!(c.refs[1].colors.iter().filter(|x| x.1).map(|x| x.0).collect::<Vec<_>>(), [REF_COLORS[0]], "色が無ければ 1 つ目");
+        assert!(c.add_ok);
+        let line = tab(&json!({"visual": "line"}), None).chart.unwrap();
+        assert_eq!(line.labels.iter().map(|x| x.name.as_str()).collect::<Vec<_>>(), ["自動", "なし", "付ける"]);
+        assert_eq!(opts(&p, "de-fxdate").unwrap().1, "mdw");
+    }
+
+    /// 縦軸の欄: 空は消す・数でない字は当てない。基準線: 足すのは 4 本まで（目標・0・1 つ目の色）・値は読めなければ 0・名前は 20 字まで・外すと消す。
+    #[test]
+    fn set_axis_and_refs() {
+        let mut p = json!({"visual": "bar"});
+        assert!(set_axis(&mut p, "ymin", " 5 "));
+        assert_eq!(p["fmt"]["ymin"], json!(5));
+        assert!(!set_axis(&mut p, "ymin", "5"));
+        assert!(!set_axis(&mut p, "ymin", "-"));
+        assert!(set_axis(&mut p, "ymin", ""));
+        assert!(p.get("fmt").is_none());
+        for _ in 0..REF_MAX {
+            assert!(set_ref(&mut p, RefChange::Add));
+        }
+        assert!(!set_ref(&mut p, RefChange::Add), "4 本まで");
+        assert_eq!(p["fmt"]["refs"][0], json!({"value": 0, "label": "目標", "color": "#c9564a"}));
+        set_ref(&mut p, RefChange::Value(1, "12.5".into()));
+        set_ref(&mut p, RefChange::Value(2, "x".into()));
+        set_ref(&mut p, RefChange::Label(1, "  上限上限上限上限上限上限上限上限上限上限上限  ".into()));
+        set_ref(&mut p, RefChange::Color(1, 0x3f6591));
+        assert_eq!(p["fmt"]["refs"][1], json!({"value": 12.5, "label": "上限上限上限上限上限上限上限上限上限上限", "color": "#3f6591"}));
+        assert_eq!(p["fmt"]["refs"][2]["value"], json!(0));
+        for _ in 0..REF_MAX {
+            assert!(set_ref(&mut p, RefChange::Del(0)));
+        }
+        assert!(p.get("fmt").is_none(), "{p}");
+        assert!(!set_ref(&mut p, RefChange::Del(0)));
+    }
+
+    /// 系列: 横棒は行の葉の名前と描いた色（書式の色が勝つ）・数値ラベルの札。決めると × が出て、戻すと前の名で決めた物も消す。
+    /// 時系列は形・目盛りの札（「自動（棒）」）と印「棒・左の目盛り」、線にした系列は線の札が出る。
+    #[test]
+    fn ser_rows_and_set_ser() {
+        let ans = json!({"cells": [{"c": [], "r": ["$生産"], "v": [654]}, {"c": [], "r": ["$保留"], "v": [216]}],
+            "dims": {"cols": [], "rows": [{"column": "仕掛区分", "part": ""}]}, "labels": [{"$保留": "保留", "$生産": "生産"}],
+            "measures": [{"agg": "lots"}], "orders": [["$保留", "$生産"]]});
+        let mut p = json!({"visual": "bar", "source": "lot"});
+        let rows = tab(&p, Some(&ans)).chart.unwrap().series;
+        assert_eq!(rows.iter().map(|x| x.name.as_str()).collect::<Vec<_>>(), ["保留", "生産"]);
+        assert!(rows.iter().all(|x| !x.set && x.dash.is_none() && x.kinds.is_none()));
+        let ms = ans["measures"].as_array().unwrap().clone();
+        assert!(set_ser(&mut p, &ms, SerChange::Color("生産".into(), 0x123456)));
+        assert!(set_ser(&mut p, &ms, SerChange::Label("生産".into(), "off".into())));
+        let r = tab(&p, Some(&ans)).chart.unwrap().series;
+        assert_eq!((r[1].color, r[1].set), (0x123456, true));
+        assert_eq!(r[1].labels.iter().find(|x| x.on).unwrap().name, "出さない");
+        assert!(set_ser(&mut p, &ms, SerChange::Reset("生産".into())));
+        assert!(p.get("fmt").is_none(), "{p}");
+        assert!(!set_ser(&mut p, &ms, SerChange::Reset("生産".into())));
+        let d = json!({"cells": [{"c": [], "r": ["2026-10-01"], "v": [3]}], "dims": {"cols": [], "rows": [{"column": "@workday", "part": ""}]},
+            "measures": [{"agg": "lots"}], "orders": [["2026-10-01"]]});
+        let mut t = json!({"visual": "time", "source": "work"});
+        let s0 = &tab(&t, Some(&d)).chart.unwrap().series[0];
+        assert_eq!(s0.kinds.as_ref().unwrap()[0].name, "自動（棒）");
+        assert_eq!(s0.axes.as_ref().unwrap()[0].name, "自動（左）");
+        assert_eq!(s0.now.as_ref().unwrap().1, "棒・左の目盛り");
+        assert!(s0.dash.is_none(), "棒の系列に線の札は出さない");
+        let n = s0.name.clone();
+        set_ser(&mut t, &[], SerChange::Kind(n.clone(), "line".into()));
+        set_ser(&mut t, &[], SerChange::Dash(n.clone(), true));
+        let s1 = &tab(&t, Some(&d)).chart.unwrap().series[0];
+        assert_eq!(s1.kinds.as_ref().unwrap()[0].name, "自動", "手で決めた系列は「自動」とだけ");
+        assert_eq!(s1.dash.as_ref().unwrap().iter().find(|x| x.on).unwrap().name, "破線");
+        assert_eq!(s1.now.as_ref().unwrap().1, "線・左の目盛り");
     }
 }

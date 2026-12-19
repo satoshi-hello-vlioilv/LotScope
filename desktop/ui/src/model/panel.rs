@@ -439,10 +439,15 @@ pub struct BarRow {
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Bars {
     pub rows: Vec<BarRow>,
-    /// 目盛りの最大（棒の長さの元）
+    /// 目盛りの最大と最小（棒の長さの元。書式の縦軸の範囲）
     pub max: f64,
-    /// 値の札を太字の札（pv-vl）にするか（数値ラベルが上）
+    pub lo: f64,
+    /// 値の札を太字の札（pv-vl）にするか（数値ラベルが上）・入れば棒の中に書くか（棒の中）
     pub strong: bool,
+    pub inside: bool,
+    /// 基準線（縦の破線。at は棒の欄の横の割合）・軸と値の札の字の大きさ
+    pub refs: Vec<RefLine>,
+    pub fs: f32,
     /// 下の知らせ（入りきらないとき「大きい順に 24 / 30 を描いています」）
     pub note: String,
     /// 当たる行が無い
@@ -460,6 +465,73 @@ pub(super) fn labels_on(panel: &Value) -> bool {
         Some(l) => l != "none",
         None => panel["body"]["labels"].as_bool() != Some(false),
     }
+}
+
+/// 数値ラベルの置き方（今の画面の LBL: 書式の labels〈none・top・inside・both〉、空なら組みの「数値ラベル」で top か none）→ (上・棒の中)。
+pub fn label_mode(panel: &Value) -> (bool, bool) {
+    let lb = match s(&panel["fmt"], "labels") {
+        "" if panel["body"]["labels"].as_bool() != Some(false) => "top",
+        "" => "none",
+        l => l,
+    };
+    (matches!(lb, "top" | "both"), matches!(lb, "inside" | "both"))
+}
+
+/// 基準線（書式の refs）の 1 本: 値・置き場（横棒は描く所の横の割合 0〜1、時の縦棒は縦の位置）・色・右の端の字（「名前 値」）。
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct RefLine {
+    pub v: f64,
+    pub at: f32,
+    pub color: u32,
+    pub text: String,
+    /// 字の幅（太字。描く所が測って入れる。白い縁の代わりの板の幅）
+    pub tw: f32,
+}
+
+/// 警告の赤（基準線の既定の色。lotlist-pivot-charts.js の ALERT）
+const REF_ALERT: u32 = 0xc9564a;
+/// 軸と値の札の字の大きさ（.pv-ax・.pv-vl 11px。書式の字の大きさ「大」は 13px: AXPX と .dp-chart.fs-l）
+pub const AX_FS: f32 = 11.;
+const AX_FS_L: f32 = 13.;
+
+/// 書式の字の大きさ（size）→ 軸と値の札の字の大きさ。
+pub fn axis_fs(panel: &Value) -> f32 {
+    if s(&panel["fmt"], "size") == "l" {
+        AX_FS_L
+    } else {
+        AX_FS
+    }
+}
+
+/// 縦軸（横棒は横の目盛り）の上の端（topOf: 書式の ymax か、きりの良い最大）と下の端（lowOf: ymin が上の端より小さければ ymin、ほかは 0）。
+pub fn value_range(fm: &Value, v: f64) -> (f64, f64) {
+    let top = fm["ymax"].as_f64().unwrap_or_else(|| nice_max(v));
+    let lo = fm["ymin"].as_f64().filter(|m| *m < top).unwrap_or(0.);
+    (lo, top)
+}
+
+/// 値 → 描く所の割合（0〜1 に留める）。
+pub fn frac_of(v: f64, lo: f64, top: f64) -> f32 {
+    ((v - lo) / (top - lo)).clamp(0., 1.) as f32
+}
+
+/// 基準線（refLines・refLinesX: 名前があれば「名前 値」、色が無ければ警告の赤）。at は値 → 置き場。
+fn ref_lines(fm: &Value, at: impl Fn(f64) -> f32) -> Vec<RefLine> {
+    let nf = panel_fmt(fm);
+    arr(&fm["refs"])
+        .iter()
+        .map(|r| {
+            let v = r["value"].as_f64().unwrap_or(0.);
+            let l = s(r, "label");
+            RefLine {
+                v,
+                at: at(v),
+                color: look::hex_of(&r["color"]).unwrap_or(REF_ALERT),
+                text: format!("{l}{}{}", if l.is_empty() { "" } else { " " }, nf.nf(v)),
+                tw: 0.,
+            }
+        })
+        .collect()
 }
 
 pub fn bars(panel: &Value, d: &Value, h: f32) -> Bars {
@@ -484,7 +556,17 @@ pub fn bars(panel: &Value, d: &Value, h: f32) -> Bars {
     };
     leaves.sort_by_cached_key(|(k, _)| rank(k));
     if leaves.is_empty() {
-        return Bars { rows: Vec::new(), max: 1., strong: false, note: String::new(), empty: true };
+        return Bars {
+            rows: Vec::new(),
+            max: 1.,
+            lo: 0.,
+            strong: false,
+            inside: false,
+            refs: Vec::new(),
+            fs: AX_FS,
+            note: String::new(),
+            empty: true,
+        };
     }
     let name_of = |k: &str| k.split('\u{1f}').enumerate().map(|(i, p)| label(d, i, p)).collect::<Vec<_>>().join(" / ");
     let total = leaves.len();
@@ -498,30 +580,23 @@ pub fn bars(panel: &Value, d: &Value, h: f32) -> Bars {
     let rest = total.saturating_sub(limit);
     let newest = rest > 0 && s(panel, "sort").is_empty() && top == usize::MAX && rows_dim.first().is_some_and(is_time_dim);
     let shown: Vec<(String, f64)> = if newest { leaves[total - limit..].to_vec() } else { leaves.iter().take(limit).cloned().collect() };
-    // 名前ごとの色: 行の段が 1 つ・列の段なし・作業日など @ の列でなく時の段でもなく・全部の行が 8 つまで
-    let r0 = rows_dim.first();
-    // 色の組を選んだ横棒（列の段なし）も、名前ごとに組の色（今の画面の rowColor）
-    let few = nr == 1 && nc == 0 && r0.is_some_and(|r| !s(r, "column").starts_with('@') && !is_time_dim(r)) && total <= 8;
-    let pal = look::palette_of(&panel["fmt"]);
-    let colors = if few || (pal.is_some() && nc == 0) {
-        let mut names: Vec<String> = leaves.iter().map(|(k, _)| name_of(k)).collect();
-        js_sort(&mut names);
-        cat_colors_in(&names, pal.as_deref().unwrap_or(&col::CAT))
-    } else {
-        Vec::new()
-    };
-    let base = look::series_colors(panel)[0];
+    // 色: 書式で名前に決めた色 → 名前ごとの色（rowColor）→ 値の系列の色（cof(値の名, 系列の色の 1 つ目)）
+    let ms = arr(&d["measures"]);
+    let sfm = super::series::ser_fmt(&panel["fmt"], ms);
+    let colors = super::series::row_colors(panel, d).unwrap_or_default();
+    let base = ms.first().and_then(|m| super::series::color_of(&sfm, &super::series::name(ms, m))).unwrap_or(look::series_colors(panel)[0]);
     let lf = label_fmt(&panel["fmt"], &d["measures"][0]);
     let rows: Vec<BarRow> = shown
         .iter()
         .map(|(k, v)| {
             let name = name_of(k);
-            let color = colors.iter().find(|(n, _)| *n == name).map(|c| c.1).unwrap_or(base);
+            let color =
+                super::series::color_of(&sfm, &name).or_else(|| colors.iter().find(|(n, _)| *n == name).map(|c| c.1)).unwrap_or(base);
             let title = format!("{name}: {}", fmt::num(*v));
             BarRow { name, v: *v, text: lf.nf(*v), color, key: k.split('\u{1f}').map(str::to_string).collect(), title }
         })
         .collect();
-    let max = nice_max(rows.iter().map(|r| r.v).fold(0., f64::max));
+    let (lo, max) = value_range(&panel["fmt"], rows.iter().map(|r| r.v).fold(0., f64::max));
     let note = if rest > 0 {
         let how = match s(panel, "sort") {
             "desc" => "大きい順に",
@@ -544,7 +619,9 @@ pub fn bars(panel: &Value, d: &Value, h: f32) -> Bars {
     } else {
         note
     };
-    Bars { rows, max, strong: labels_on(panel), note, empty: false }
+    let (strong, inside) = label_mode(panel);
+    let refs = ref_lines(&panel["fmt"], |v| frac_of(v, lo, max));
+    Bars { rows, max, lo, strong, inside, refs, fs: axis_fs(panel), note, empty: false }
 }
 
 /// 横棒の置き場（詰めた形）。longest は名前の字の幅の最大（11px）。
@@ -554,19 +631,26 @@ pub struct BarLayout {
     pub pl: f32,
     pub pr: f32,
     pub pt: f32,
+    /// 基準線の上の端（基準線があれば、その下に名前の帯 REF_BAND を空けて pt を下げる。無ければ pt と同じ）
+    pub rt: f32,
     /// 1 行の高さ・棒の太さ・棒の欄の幅
     pub rh: f32,
     pub bh: f32,
     pub iw: f32,
 }
 
-pub fn bar_layout(w: f32, h: f32, n: usize, longest: f32) -> BarLayout {
+/// refs … 基準線があるか（あれば上に名前の帯を空け、名前が 1 行目の棒に掛からないようにする。Web の barChart と同じ）。
+pub fn bar_layout(w: f32, h: f32, n: usize, longest: f32, refs: bool) -> BarLayout {
     let pl = (longest + 16.).min(w * 0.4).max(44.).round();
-    let (pr, pt) = (52., 4.);
-    let rh = (h - 8.) / n.max(1) as f32;
+    let (pr, rt) = (52., 4.);
+    let band = if refs { REF_BAND } else { 0. };
+    let rh = (h - 8. - band) / n.max(1) as f32;
     let bh = (rh * 0.32).clamp(18., 30.).min(rh * 0.75).max(3.);
-    BarLayout { pl, pr, pt, rh, bh, iw: w - pl - pr }
+    BarLayout { pl, pr, pt: rt + band, rt, rh, bh, iw: w - pl - pr }
 }
+
+/// 横棒で基準線の名前のために上に空ける帯の高さ（Web の REF_BAND と同じ）
+pub const REF_BAND: f32 = 14.;
 
 // ---- 時の縦棒（time） ----
 
@@ -575,8 +659,9 @@ pub struct Day {
     /// 横の札（M/D。間引いた日は空）
     pub tick: String,
     pub v: f64,
-    /// 棒の上の値の札（間引いた・0 の日は空）
+    /// 棒の上の値の札（間引いた・0 の日は空）・棒の中の値の札（数値ラベルが棒の中で、入る日だけ）
     pub label: String,
+    pub inside: String,
     /// 日の鍵（明細の印 {r: [key], c: [], m: 0}）と、棒の題（「2026/09/21(月): ロット数 25」）
     pub key: String,
     pub title: String,
@@ -585,12 +670,28 @@ pub struct Day {
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Trend {
     pub days: Vec<Day>,
+    /// 縦軸の上の端と下の端（書式の縦軸の範囲）
     pub max: f64,
-    /// 縦の目盛り（割合 0〜1 と字）
+    pub lo: f64,
+    /// 縦の目盛り（割合 0〜1 と字）・補助線を引くか（書式の補助線）
     pub ticks: Vec<(f32, String)>,
+    pub grid: bool,
     pub color: u32,
+    /// 基準線（横の破線。at は縦の位置。描く所の外の線は持たない）・軸と値の札の字の大きさ
+    pub refs: Vec<RefLine>,
+    pub fs: f32,
     pub layout: TrendLayout,
+    /// 下の知らせ（線・面の形は後の段で描く）
+    pub note: String,
     pub empty: bool,
+}
+
+impl Trend {
+    /// 値 → 棒の頭の縦の位置（下の端〜上の端に留める）。
+    pub fn y(&self, v: f64) -> f32 {
+        let l = &self.layout;
+        l.pt + l.ih * (1. - frac_of(v, self.lo, self.max))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
@@ -664,22 +765,52 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32) -> Trend {
         .collect();
     keys.sort();
     keys.dedup();
-    let strong = labels_on(panel);
-    let pt = if strong { 22. } else { 12. };
+    let (top_lbl, inside) = label_mode(panel);
+    let pt = if top_lbl { 22. } else { 12. };
     let (pl, pr, pb) = (44., 40., 26.);
     let iw = w - pl - pr;
     let ih = h - pt - pb;
-    let color = look::series_colors(panel)[0];
+    // 1 つ目の値の系列（色は書式で名前に決めた色か系列の色の 1 つ目・形・数値ラベル〈系列の書式: 上・下は付ける・なしは付けない・ほかはパネルの数値〉）
+    let lead = super::series::drawn(panel, d).into_iter().next();
+    let color = lead.as_ref().map(|q| q.color).unwrap_or(look::series_colors(panel)[0]);
+    let strong = {
+        let ms = arr(&d["measures"]);
+        let sfm = super::series::ser_fmt(&panel["fmt"], ms);
+        let name = ms.first().map(|m| super::series::name(ms, m)).unwrap_or_default();
+        match s(&sfm["series"][name.as_str()], "label") {
+            "off" => false,
+            "top" | "below" => true,
+            _ => top_lbl,
+        }
+    };
+    let note = match lead.as_ref().and_then(|q| q.kind) {
+        Some("line" | "area") => "線・面の形は後の段（G2c-3c-2）で描きます。いまは棒".to_string(),
+        _ => String::new(),
+    };
+    let (fs, grid) = (axis_fs(panel), panel["fmt"]["grid"].as_bool() != Some(false));
     let date_axis = is_time_dim(x0) && keys.first().is_some_and(|k| k.len() == 10 && k.as_bytes()[4] == b'-');
     let axis = if date_axis { day_axis(&keys) } else { keys.clone() };
     let n = axis.len();
     let bw = (iw / n.max(1) as f32 * 0.7).clamp(2., 40.);
     let layout = TrendLayout { pl, pr, pt, pb, iw, ih, bw };
     if n == 0 {
-        return Trend { days: Vec::new(), max: 1., ticks: Vec::new(), color, layout, empty: true };
+        return Trend {
+            days: Vec::new(),
+            max: 1.,
+            lo: 0.,
+            ticks: Vec::new(),
+            grid,
+            color,
+            refs: Vec::new(),
+            fs,
+            layout,
+            note,
+            empty: true,
+        };
     }
     let vals: Vec<f64> = axis.iter().map(|k| num_of(cell(d, &[k.as_str()], &[]).and_then(|v| v.first())).unwrap_or(0.)).collect();
-    let max = nice_max(vals.iter().cloned().fold(0., f64::max));
+    let (lo, max) = value_range(&panel["fmt"], vals.iter().cloned().fold(0., f64::max));
+    let y_of = |v: f64| pt + ih * (1. - frac_of(v, lo, max));
     let fr: &[f32] = if ih >= 110. {
         &[0., 0.25, 0.5, 0.75, 1.]
     } else if ih >= 54. {
@@ -688,7 +819,7 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32) -> Trend {
         &[0., 1.]
     };
     let (nf, lf) = (panel_fmt(&panel["fmt"]), label_fmt(&panel["fmt"], &d["measures"][0]));
-    let ticks = fr.iter().map(|f| (*f, nf.nf(max * *f as f64))).collect();
+    let ticks = fr.iter().map(|f| (*f, nf.nf(lo + (max - lo) * *f as f64))).collect();
     let every = n.div_ceil(((iw / 70.).floor() as usize).max(4)).max(1);
     let slot = iw / n as f32;
     let widest = vals.iter().filter(|v| **v != 0.).map(|v| js_len(&nf.nf(*v)) as f32 * 6.2 + 4.).fold(0., f32::max);
@@ -713,7 +844,7 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32) -> Trend {
             if strong && *v != 0. && i % thin == 0 {
                 let t = lf.nf(*v);
                 let cx = layout.x(i, n);
-                let by = pt + ih * (1. - (*v / max) as f32) - 5.;
+                let by = y_of(*v) - 5.;
                 let lw = js_len(&t) as f32 * 6.4 + 4.;
                 let b = (cx - lw / 2., cx + lw / 2., by - 11., by + 2.);
                 let hit = placed.iter().any(|o| b.0 < o.1 && o.0 < b.1 && b.2 < o.3 && o.2 < b.3);
@@ -722,11 +853,17 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32) -> Trend {
                     lab = t;
                 }
             }
+            // 棒の中の値の札（数値ラベルが棒の中: 棒が 16px 以上あり、字が棒の幅に入る日）
+            let t = lf.nf(*v);
+            let inside =
+                if inside && *v != 0. && pt + ih - y_of(*v) >= 16. && bw >= js_len(&t) as f32 * 6.2 + 2. { t } else { String::new() };
             let title = format!("{}: {} {}", day_label(d, k, date_axis), s(&d["measures"][0], "name"), fmt::num(*v));
-            Day { tick, v: *v, label: lab, key: k.clone(), title }
+            Day { tick, v: *v, label: lab, inside, key: k.clone(), title }
         })
         .collect();
-    Trend { days, max, ticks, color, layout, empty: false }
+    // 基準線: 描く所（上の空き〜底）の外の線は描かない（refLines）
+    let refs = ref_lines(&panel["fmt"], y_of).into_iter().filter(|r| r.at >= pt - 0.5 && r.at <= pt + ih + 0.5).collect();
+    Trend { days, max, lo, ticks, grid, color, refs, fs, layout, note, empty: false }
 }
 
 #[cfg(test)]
@@ -799,9 +936,13 @@ mod tests {
         // 入りきらない（H 80 → 3 行）: 大きい順の頭から・下の知らせ
         let b = bars(&p, &wip_class(), 80.);
         assert_eq!((b.rows.len(), b.note.as_str()), (3, "大きい順に3 / 5 を描いています"));
-        let l = bar_layout(678., 436., 5, 44.);
-        assert_eq!((l.pl, l.iw), (60., 566.));
+        let l = bar_layout(678., 436., 5, 44., false);
+        assert_eq!((l.pl, l.iw, l.pt, l.rt), (60., 566., 4., 4.));
         assert!((l.rh - 85.6).abs() < 1e-3 && (l.bh - 27.392).abs() < 1e-3);
+        // 基準線があれば上に名前の帯（14）: 行は帯の下から、線は帯の上から。行の下の端（pt + rh·n）は変わらない
+        let r = bar_layout(678., 436., 5, 44., true);
+        assert_eq!((r.pt, r.rt), (18., 4.));
+        assert!((r.rh - 82.8).abs() < 1e-3 && (r.pt + r.rh * 5. - (l.pt + l.rh * 5.)).abs() < 1e-3);
     }
 
     /// 行が 2 段: 段ごとの答えの並びの木の順（buildModel）に並べてから大きい順。同じ値は木の順のまま
@@ -938,5 +1079,45 @@ mod tests {
         assert_eq!(t.days[0].label, "20");
         assert_eq!((t.layout.pt, t.layout.ih), (22., 261.));
         assert!((t.layout.bw - 31.98).abs() < 0.01);
+    }
+
+    /// 横棒への書式（段 G2c-3c-1。今の画面の barChart の横棒）: 数値ラベルを棒の中・目盛りの最大・基準線（値・名前・色。
+    /// 範囲の外の線は端に留める）・字の大きさ「大」・名前に決めた色。
+    #[test]
+    fn bars_follow_the_chart_format() {
+        let fm = json!({"labels": "inside", "ymax": 1000, "size": "l", "colors": {"保留": "#123456"},
+            "refs": [{"value": 300, "label": "上限", "color": "#2f7d78"}, {"value": 2000}]});
+        let b = bars(&json!({"sort": "desc", "source": "src:wip", "body": {"labels": true}, "fmt": fm}), &wip_class(), 436.);
+        assert_eq!((b.strong, b.inside, b.max, b.lo, b.fs), (false, true, 1000., 0., 13.));
+        let refs: Vec<(f32, u32, &str)> = b.refs.iter().map(|r| (r.at, r.color, r.text.as_str())).collect();
+        assert_eq!(refs, [(0.3, 0x2f7d78, "上限 300"), (1., 0xc9564a, "2,000")]);
+        assert_eq!(b.rows[1].color, 0x123456, "名前に決めた色が名前ごとの色より先");
+        // 数値ラベルが両方: 上（太字）と棒の中。なし: どちらも付けない（横棒の値は 1 つの系列なので棒の右に出す）
+        let lm = |l: &str| label_mode(&json!({"fmt": {"labels": l}, "body": {"labels": true}}));
+        assert_eq!([lm("both"), lm("none"), lm("top"), lm("")], [(true, true), (false, false), (true, false), (true, false)]);
+        assert_eq!(label_mode(&json!({"body": {"labels": false}})), (false, false));
+    }
+
+    /// 時の縦棒への書式: 目盛りの最小・最大・補助線を外す・数値ラベルを両方（棒の中は入る日だけ）・基準線（範囲の外は端に留める）・
+    /// 系列の数値「出さない」・形を線（後の段で描く知らせ）。
+    #[test]
+    fn trend_follows_the_chart_format() {
+        let cells: Vec<Value> = (20..=30).map(|d| json!({"c": [], "r": [format!("2026-09-{d}")], "v": [d]})).collect();
+        let d = json!({"cells": cells, "dims": {"rows": [{"column": "@workday", "part": ""}], "cols": []}, "measures": [{"agg": "lots"}]});
+        let fm = json!({"ymin": 10, "ymax": 50, "grid": false, "labels": "both", "refs": [{"value": 30, "label": "目安"}, {"value": 100}]});
+        let t = trend(&json!({"source": "work", "fmt": fm}), &d, 678., 309.);
+        assert_eq!((t.lo, t.max, t.grid), (10., 50., false));
+        assert_eq!(t.ticks.iter().map(|t| t.1.as_str()).collect::<Vec<_>>(), ["10", "20", "30", "40", "50"]);
+        // 縦の位置は範囲に留める（今の画面の y も clamp）ので、範囲の外（100）の基準線は上の端に描く
+        let refs: Vec<(&str, f32)> = t.refs.iter().map(|r| (r.text.as_str(), r.at)).collect();
+        assert_eq!(refs, [("目安 30", 22. + 261. * 0.5), ("100", 22.)]);
+        assert_eq!((t.days[0].inside.as_str(), t.days[0].label.as_str()), ("20", "20"));
+        assert_eq!(t.y(5.), t.layout.pt + t.layout.ih, "下の端より小さい値は底に留める");
+        let ms = arr(&d["measures"]);
+        let name = super::super::series::name(ms, &ms[0]);
+        let off = json!({"visual": "time", "source": "work", "fmt": {"series": {name.clone(): {"label": "off", "kind": "line"}}}});
+        let t = trend(&off, &d, 678., 309.);
+        assert!(t.days.iter().all(|x| x.label.is_empty()), "系列の数値を出さない");
+        assert_eq!(t.note, "線・面の形は後の段（G2c-3c-2）で描きます。いまは棒");
     }
 }

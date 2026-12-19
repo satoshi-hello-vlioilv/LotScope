@@ -171,10 +171,15 @@ pub fn redraw(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle) {
 }
 
 /// 押せる物を見せて、真ん中の置き場を返す。送る箱（overflow）の中で切れていれば、箱の真ん中でホイールを回して
-/// 押せる物を箱の中へ送る（人と同じ手。上限 20 回）。描かれていない・送っても見えない物は失敗。
+/// 押せる物を箱の中へ送る（人と同じ手。上限 40 回）。描かれていない・送っても見えない物は失敗。
 fn shown(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, id: &str) -> Result<gpui::Point<gpui::Pixels>, String> {
     use gpui::{px, InputEvent, Modifiers, ScrollDelta, ScrollEvent};
-    for _ in 0..20 {
+    // 押せる物が送る箱の見える所の外（例: 書式のタブの系列の札が 1280 の組む所の下）にあると、切り抜き（箱と押せる物の枠の重なり）は
+    // 高さ 0 に留まり、箱の見える所の端が分からない。そのときは窓の中の、押せる物に近い高さから回し、押せる物が動かなければ
+    // 16px ずつ内へずらして回す（動いた所で回し続ける）
+    let mut nudge = px(0.);
+    let mut last: Option<gpui::Bounds<gpui::Pixels>> = None;
+    for _ in 0..40 {
         let (b, clip) = cx
             .update(|cx| {
                 let p = cx.global::<ls_ui::probe::Probes>();
@@ -187,10 +192,21 @@ fn shown(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, id: &str) -> R
         if inside {
             return Ok(c);
         }
+        if last == Some(b) {
+            nudge += px(16.);
+        }
+        last = Some(b);
         let dy = clip.center().y - c.y;
+        let at = if clip.size.height > px(0.) {
+            clip.center()
+        } else {
+            let wh = cx.update_window(win, |_, window, _| window.viewport_size().height).map_err(|e| format!("窓がありません: {e}"))?;
+            let y = if c.y > clip.origin.y { clip.origin.y.min(wh) - px(2.) - nudge } else { clip.origin.y.max(px(0.)) + px(2.) + nudge };
+            gpui::point(clip.center().x, y)
+        };
         cx.update_window(win, |_, window, cx| {
             let ev = ScrollEvent {
-                position: clip.center(),
+                position: at,
                 delta: ScrollDelta::Pixels(gpui::point(px(0.), dy)),
                 modifiers: Modifiers::default(),
                 ..Default::default()

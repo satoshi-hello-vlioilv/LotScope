@@ -684,13 +684,19 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
             (_, Some(d)) => match visual {
                 "kpi" => Body::Kpi(panel::kpi(p, d, meta.clone(), body_w, h, measure)),
                 "bar" => {
-                    let b = panel::bars(p, d, h + grow);
-                    let longest = b.rows.iter().map(|r| measure(&r.name, 11., false)).fold(0., f32::max);
-                    let l = panel::bar_layout(body_w, h, b.rows.len(), longest);
+                    let mut b = panel::bars(p, d, h + grow);
+                    let longest = b.rows.iter().map(|r| measure(&r.name, b.fs, false)).fold(0., f32::max);
+                    b.refs.iter_mut().for_each(|r| r.tw = measure(&r.text, b.fs, true) + 4.);
+                    let l = panel::bar_layout(body_w, h, b.rows.len(), longest, !b.refs.is_empty());
                     foot = b.note.clone();
                     Body::Bars(b, l)
                 }
-                "time" => Body::Trend(panel::trend(p, d, body_w, h)),
+                "time" => {
+                    let mut t = panel::trend(p, d, body_w, h);
+                    t.refs.iter_mut().for_each(|r| r.tw = measure(&r.text, t.fs, true) + 4.);
+                    foot = t.note.clone();
+                    Body::Trend(t)
+                }
                 "bubble" => Body::Bubble(super::bubble::bubble(p, d, body_w, h)),
                 "board" => {
                     let b = board::board(p, d);

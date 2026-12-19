@@ -134,6 +134,8 @@ pub struct Fields {
     pub own: Vec<Entity<gpui_component::color_picker::ColorPickerState>>,
     /// 数の字の色を選ぶ面（書式のタブの配置と字）
     pub ncolor: Entity<gpui_component::color_picker::ColorPickerState>,
+    /// 系列の色を選ぶ面（書式のタブの「系列」。model::fmttab::SER_MAX まで）
+    pub scol: Vec<Entity<gpui_component::color_picker::ColorPickerState>>,
     /// いま入っている欄（描く前に dash の render が決める。欄の印〈widgets::focus_ring〉に使う）
     pub focused: Option<gpui::EntityId>,
     _subs: Vec<Subscription>,
@@ -336,6 +338,19 @@ impl Dashboard {
                 Field::De(compose::DE_UTEXT) => {
                     InputState::new(window, cx).placeholder("（出さない）").validate(|t, _| t.chars().count() <= 12)
                 }
+                // グラフの縦軸（今の画面の type=number・placeholder「自動」）と基準線の値（type=number）・名前（maxlength 20）
+                Field::De(i) if (compose::DE_YMIN..compose::DE_REFL).contains(&i) => {
+                    let st = InputState::new(window, cx)
+                        .validate(|t, _| t.len() <= 24 && t.chars().all(|c| c.is_ascii_digit() || ".-+eE".contains(c)));
+                    if i < compose::DE_REFV {
+                        st.placeholder("自動")
+                    } else {
+                        st
+                    }
+                }
+                Field::De(i) if (compose::DE_REFL..compose::DE_N).contains(&i) => InputState::new(window, cx)
+                    .placeholder("名前（目標・上限など）")
+                    .validate(|t, _| t.chars().count() <= crate::model::fmttab::REF_LABEL_MAX),
                 Field::De(_) => InputState::new(window, cx).placeholder("例: 日・%").validate(|t, _| t.chars().count() <= 6),
             });
             subs.push(cx.subscribe_in(&st, window, move |me, _, ev: &InputEvent, window, cx| match ev {
@@ -379,7 +394,19 @@ impl Dashboard {
                 me.de_act(compose::DeAct::Fmt("ncolor", crate::model::look::hex_text(picked(c))), window, cx);
             }
         }));
-        Fields { from, to, name, search, cv, pn, fq, de, own, ncolor, focused: None, _subs: subs }
+        // 系列の色を選ぶ面（書式のタブの「系列」。12 系列まで）: 選んだ色を、いまの答えの i 番目の系列の名の色に当てる（今の画面の data-de-scol）
+        let scol = (0..crate::model::fmttab::SER_MAX)
+            .map(|i| {
+                let st = cx.new(|cx| gpui_component::color_picker::ColorPickerState::new(window, cx));
+                subs.push(cx.subscribe_in(&st, window, move |me, _, ev: &gpui_component::color_picker::ColorPickerEvent, window, cx| {
+                    if let gpui_component::color_picker::ColorPickerEvent::Change(Some(c)) = ev {
+                        me.de_act(compose::DeAct::SerC(i, picked(c)), window, cx);
+                    }
+                }));
+                st
+            })
+            .collect();
+        Fields { from, to, name, search, cv, pn, fq, de, own, ncolor, scol, focused: None, _subs: subs }
     }
 
     /// 打つ欄が変わった（enter は Enter を押した）。暦は 2026-10-01 か 2026/10/01 の形で、打っている間は月と日が 2 桁そろった時に、
@@ -1277,6 +1304,7 @@ impl Render for Dashboard {
         let (ww, wh) = (size.width.as_f32(), size.height.as_f32());
         let measure = |t: &str, z: f32, b: bool| text_w(window, t, z, b);
         let vm = self.view_model(ww, wh, &measure);
+        self.scol_sync(&vm, window, cx);
 
         // 道具の段: ダッシュボードを選ぶ札（セットを使っているときは、セットの札とタブを 1 つの枠に）
         let open_board = self.input.pop == Some(Kind::Board);
@@ -1898,6 +1926,19 @@ impl Render for Dashboard {
 }
 
 /// 色を選ぶ面で選んだ色 → 0xrrggbb。
+impl Dashboard {
+    /// 系列の色を選ぶ面を、書式のタブの系列の色にそろえる（答えが届いてから系列が並ぶので、描くたびに違う面だけ直す）。
+    fn scol_sync(&mut self, vm: &crate::model::screen::Dash, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(ch) = vm.compose.as_ref().and_then(|c| c.fmt.as_ref()).and_then(|f| f.chart.as_ref()) else { return };
+        for (st, r) in self.fields.scol.clone().iter().zip(&ch.series) {
+            let want = gpui::Hsla::from(gpui::rgb(r.color));
+            if st.read(cx).value().map(|v| v.to_rgb()) != Some(want.to_rgb()) {
+                st.update(cx, |s, cx| s.set_value(want, window, cx));
+            }
+        }
+    }
+}
+
 fn picked(c: &gpui::Hsla) -> u32 {
     let r = c.to_rgb();
     [r.r, r.g, r.b].iter().fold(0u32, |a, x| a << 8 | (x * 255.).round().clamp(0., 255.) as u32)

@@ -1882,8 +1882,13 @@
       else { const fw = Math.max(FW_MIN, Math.min(fwMax(), f.fw + step)); saveSize({ fw, w: Math.max(f.w, fw + MAIN_MIN + PAD) }); }
     });
   }
-  /** 欄に字を打っている間は、その欄のまとまりを描き直さない（打っている字・カーソルを失わない）。押す札・選ぶ欄は描き直す */
-  const typingIn = (sel) => { const a = document.activeElement; return !!(a && a.closest(sel) && a.matches("input:not([type=checkbox]):not([type=radio]):not([type=color]),textarea")); };
+  /** 欄に字を打っている間は、その欄のまとまりを描き直さない（打っている字・カーソルを失わない）。押す札・選ぶ欄は描き直す。
+      字の欄の change（欄を離れた時）を扱う間（leaving）も、その欄のまとまりは描き直さない（欄はもう打った字を見せている）。
+      前は書式のタブで値の欄に打ってから次の欄を押すと、離れた欄の change の描き直しで押した欄が作り直され、焦点が外れて打った字が入らなかった
+      （例: 基準線の値を打ってから名前の欄を押す。版 3.179.0） */
+  const TEXT_FIELD = "input:not([type=checkbox]):not([type=radio]):not([type=color]),textarea";
+  let leaving = null;
+  const typingIn = (sel) => [document.activeElement, leaving].some((a) => !!(a && a.closest(sel) && a.matches(TEXT_FIELD)));
   /** 描き直しの前後で、組む所の中の送れる欄（設備の並び・値の並び・各欄）の送り位置を保つ（版 3.74.0。利用者の知らせ 2026-11-05:
       設備の並びを下へ送ってチェックすると、描き直しで並びが作り直され、いちばん上へ戻った）。欄は根からの道（札の名前・同じ名前の何番目か）で見分ける */
   function keepScroll(root, fn) {
@@ -2334,7 +2339,11 @@
       const b = e.target.closest("button"); if (!b || !p) return;
       ON_CLICK.run(b, e);
     });
-    el.addEventListener("change", (e) => { if (p) ON_CHANGE.run(e.target, e); });
+    el.addEventListener("change", (e) => {
+      if (!p) return;
+      leaving = e.target;
+      try { ON_CHANGE.run(e.target, e); } finally { leaving = null; }
+    });
     el.addEventListener("input", (e) => {
       // 書式コードを打つ間は、見本だけをその場で替える（欄は作り直さない。確かめて当てるのは change）
       // 前後の字・書式コードは打つ間に当てる（パネルも見本もその場で変わる。数は引き直さない）
