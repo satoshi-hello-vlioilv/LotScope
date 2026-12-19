@@ -6,6 +6,7 @@ use super::table;
 use crate::model::bubble::Bubble;
 use crate::model::drill;
 use crate::model::edit::Tools;
+use crate::model::kpilay as kl;
 use crate::model::panel::{BarLayout, Bars, Facets, Kpi, Target, Trend};
 use crate::model::screen::{Body, EditVm, Panel};
 use crate::theme::{dash as dc, fs, pal, u};
@@ -462,23 +463,29 @@ pub fn render(p: &Panel, radius: f32, window: &Window, ed: Option<&EditVm>, mut 
         }
         card = card.child(row.done());
     }
-    // 数字のパネルの中身は切らない（数の行の高さは今の画面と同じ 1em で、カンマの尾は行の下へ出る。切ると 1280 で「1,200」が「1.200」に見えた。
-    // 数は幅と高さに入るまで縮めるので横にははみ出さない。gpui の overflow_x_hidden は縦も要素の枠で切るので使えない〈Style::overflow_mask〉）
+    // 数字のパネルの中身は、中身の枠で切らない（数の行の高さは今の画面と同じ 1em で、カンマの尾は行の下へ出る。切ると 1280 で「1,200」が「1.200」に見えた。
+    // gpui の overflow_x_hidden は縦も要素の枠で切るので使えない〈Style::overflow_mask〉）。代わりに、下へ KPI_TAIL だけ広げた枠で切る（版 3.178.0。
+    // 一番小さい 12px でも入らない置き方〈1280 の低いパネルで上下に 2 つ〉は、今の画面と同じく枠の外を描かない。切らないと上の見出しに重なった）
     let body = div().relative().flex_1().min_h_0();
     let body = if matches!(p.body, Body::Kpi(_)) { body } else { body.overflow_hidden() };
     let mut nums = Nums { panel: &p.id, hook: &mut hook };
-    let body = match &p.body {
-        Body::Wait => body.child(note("数えています…", ink)),
-        Body::Error(e) => body.child(note(&format!("読めませんでした: {e}"), ink).text_color(hex(pal::DANGER))),
-        Body::Later(v) => body.child(note(&format!("この形（{v}）は後の段で移します"), ink)),
-        Body::Kpi(_) if p.head_num.is_some() => body,
-        Body::Kpi(k) => body.child(kpi(k, p.body_w, p.body_h, window, ink, &mut nums)),
-        Body::Facets(f) => body.child(facets(f, window, ink, &mut nums)),
-        Body::Bars(b, l) => body.child(bars(b, l, ink, &p.look.style, &mut nums)),
-        Body::Trend(t) => body.child(trend(t, p.body_w, p.body_h, ink, &p.look.style, &mut nums)),
-        Body::Bubble(b) => body.child(bubble(b, window, ink)),
-        Body::Board(b, f, ws) => body.child(table::render(b, f, ws, ink, &mut nums)),
-    };
+    let body =
+        match &p.body {
+            Body::Wait => body.child(note("数えています…", ink)),
+            Body::Error(e) => body.child(note(&format!("読めませんでした: {e}"), ink).text_color(hex(pal::DANGER))),
+            Body::Later(v) => body.child(note(&format!("この形（{v}）は後の段で移します"), ink)),
+            Body::Kpi(_) if p.head_num.is_some() => body,
+            Body::Kpi(k) => {
+                body.child(div().absolute().top_0().left_0().right_0().bottom(u(-KPI_TAIL)).overflow_hidden().child(
+                    div().absolute().top_0().left_0().right_0().bottom(u(KPI_TAIL)).child(kpi(k, p.body_w, p.body_h, ink, &mut nums)),
+                ))
+            }
+            Body::Facets(f) => body.child(facets(f, ink, &mut nums)),
+            Body::Bars(b, l) => body.child(bars(b, l, ink, &p.look.style, &mut nums)),
+            Body::Trend(t) => body.child(trend(t, p.body_w, p.body_h, ink, &p.look.style, &mut nums)),
+            Body::Bubble(b) => body.child(bubble(b, window, ink)),
+            Body::Board(b, f, ws) => body.child(table::render(b, f, ws, ink, &mut nums)),
+        };
     card = card.child(body);
     if !p.foot.is_empty() {
         card = card.child(line(p.foot.clone()).flex_none().text_size(u(fs::XS)).text_color(hex(ink.meta)));
@@ -494,7 +501,7 @@ fn note(t: &str, ink: Ink) -> Div {
 }
 
 /// 設備ごとに並べる（.dp-facets: 格子・間 8。.dp-facet: 枠・角丸 8・淡い地・余白 2 6 4。題は色の印 9×9 と名前 12.5px 太字）。
-fn facets(f: &Facets, window: &Window, ink: Ink, nums: &mut Nums) -> Div {
+fn facets(f: &Facets, ink: Ink, nums: &mut Nums) -> Div {
     if f.items.is_empty() {
         return note("当たる設備がありません（設備・条件・期間を見直してください）", ink);
     }
@@ -529,64 +536,98 @@ fn facets(f: &Facets, window: &Window, ink: Ink, nums: &mut Nums) -> Div {
                 .bg(hex(pal::SURFACE_1))
                 .overflow_hidden()
                 .child(head)
-                .child(div().flex_1().min_h_0().overflow_hidden().child(kpi(&x.kpi, fit_w, fit_h, window, ink, nums))),
+                .child(div().flex_1().min_h_0().overflow_hidden().child(kpi(&x.kpi, fit_w, fit_h, ink, nums))),
         );
     }
     g
 }
 
-/// 数字: 数（入るまで 1px ずつ縮める）・単位・添え書き（数の横に 2 行まで）。
-fn kpi(k: &Kpi, w: f32, h: f32, window: &Window, ink: Ink, nums: &mut Nums) -> Div {
+/// 数字: 数・単位・添え書き（下・上・横 1 列）・添えの値、または 2 つ以上を同じ大きさで並べた数。
+/// 大きさ（数の字・添え書きの字・添え書きを出すか）は `model::kpilay::fit` が決めた物（描く側は測らない）。
+fn kpi(k: &Kpi, w: f32, h: f32, ink: Ink, nums: &mut Nums) -> Div {
     if let Some(t) = &k.target {
         return kpi_target(k, t, w, h, ink);
     }
-    let unit_size = |z: f32| (z * 0.32).max(12.);
-    let width = |z: f32| {
-        text_w(window, &k.text, z, true)
-            + if k.unit.is_empty() { 0. } else { text_w(window, &k.unit, unit_size(z), true) + unit_size(z) * 0.18 }
-    };
-    let mut z = k.size;
-    let (limit_w, limit_h) = if k.row { (w * 0.62, h + 1.) } else { (w - 8., h - if k.meta.is_empty() { 0. } else { 22. } + 1.) };
-    // 高さは今の画面と同じく行の高さで見る（.dp-num の line-height: 横に並べる形 1・縦 1.05）。字体の上下の幅〈ascent + descent〉で見ると、
-    // Noto Sans CJK JP は 1.45em あり、1280 の 1 段のパネル〈中身の高さ 18.75px〉で数が Web より 4px 小さくなった
-    let line_h = if k.row { 1. } else { 1.05 };
-    while z > 12. && (width(z) > limit_w || z * line_h > limit_h) {
-        z -= 1.;
-    }
-    let num = div()
-        .flex()
-        .flex_none()
-        .items_baseline()
-        .child(
-            div()
-                .text_size(u(z))
-                .line_height(u(z * line_h))
-                .font_weight(if k.bold { FontWeight::BOLD } else { FontWeight::NORMAL })
-                .text_color(hex(k.color.unwrap_or(if k.emph { dc::EMPH_NUM } else { ink.ink })))
-                .child(k.text.clone()),
-        )
-        .when(!k.unit.is_empty(), |d| {
-            d.child(
+    let f = &k.fit;
+    let num_c = |c: Option<u32>| hex(c.unwrap_or(if k.emph { dc::EMPH_NUM } else { ink.ink }));
+    let lh = if k.row { 1. } else { kl::NUM_LH };
+    // 数と単位（.dp-num と small）。押すと明細（今の画面の DR(i)）
+    let mut num_el = |text: &str, unit: &str, color: Option<u32>, dr: bool, i: usize| -> AnyElement {
+        let uz = kl::unit_z(f.z);
+        let d = div()
+            .flex()
+            .flex_none()
+            .items_baseline()
+            .child(
                 div()
-                    .ml(u(unit_size(z) * 0.18))
-                    .text_size(u(unit_size(z)))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(hex(ink.muted))
-                    .child(k.unit.clone()),
+                    .relative()
+                    .top(u(-f.z * NUM_RISE))
+                    .text_size(u(f.z))
+                    .line_height(u(f.z * lh))
+                    .font_weight(if k.bold { FontWeight::BOLD } else { FontWeight::NORMAL })
+                    .text_color(num_c(color))
+                    .child(text.to_string()),
             )
-        });
-    let num: AnyElement = if k.dr {
-        let num = num.cursor_pointer().hover(|s| s.underline().text_decoration_2().text_decoration_color(hex(DR_HOVER)));
-        let (el, id) = nums.wrap(num, drill::key(None, &[], &[], 0), format!("{}{}", k.text, k.unit), String::new());
+            .when(!unit.is_empty(), |d| {
+                d.child(
+                    div()
+                        .relative()
+                        .top(u(-f.z * UNIT_RISE))
+                        .ml(u(uz * 0.18))
+                        .text_size(u(uz))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(hex(ink.muted))
+                        .child(unit.to_string()),
+                )
+            });
+        if !dr {
+            return d.into_any_element();
+        }
+        let d = d.cursor_pointer().hover(|s| s.underline().text_decoration_2().text_decoration_color(hex(DR_HOVER)));
+        let (el, id) = nums.wrap(d, drill::key(None, &[], &[], i), format!("{text}{unit}"), String::new());
         crate::probe::Row::new(div().flex_none()).child(el, Some(id)).done().into_any_element()
-    } else {
-        num.into_any_element()
     };
-    let meta = div().min_w_0().text_size(u(12.)).line_height(u(16.2)).text_color(hex(ink.muted)).line_clamp(2).child(k.meta.clone());
+    // 添え書き（.dp-kmeta: 縦は 1 行で切る・横 1 列は 2 行まで）。入らなければ出さない（中身は出さない）
+    let meta = (!k.meta.is_empty() && !f.meta_hid).then(|| {
+        let m = div().min_w_0().text_size(u(f.meta_z)).line_height(u(f.meta_z * kl::META_LH)).text_color(hex(ink.muted));
+        if k.row {
+            m.line_clamp(2).child(k.meta.clone())
+        } else {
+            m.flex_none().child(line(k.meta.clone()))
+        }
+    });
+    let main: AnyElement = match &k.pair {
+        Some(p) => kpi_pair(p, f, ink, &mut num_el).into_any_element(),
+        None => {
+            let n = num_el(&k.text, &k.unit, k.color, k.dr, 0);
+            if k.subs.is_empty() {
+                n
+            } else {
+                // 添えの値（.dp-ksub: 12.5px・名前は淡い字・数は太字。間 4 14）
+                let mut subs = div().flex().flex_wrap().gap_x(u(14.)).gap_y(u(4.)).text_size(u(kl::SUB_Z)).line_height(u(kl::SUB_H));
+                subs = match k.align.as_str() {
+                    "center" => subs.justify_center(),
+                    "right" => subs.justify_end(),
+                    _ => subs,
+                };
+                for s in &k.subs {
+                    subs = subs.child(
+                        div()
+                            .flex()
+                            .items_baseline()
+                            .gap(u(6.))
+                            .child(div().text_color(hex(ink.muted)).child(s.name.clone()))
+                            .child(div().font_weight(FontWeight::BOLD).text_color(num_c(s.color)).child(s.text.clone())),
+                    );
+                }
+                div().flex().flex_col().gap(u(kl::GAP)).child(n).child(subs).into_any_element()
+            }
+        }
+    };
     let box_ = div().size_full().flex();
     // 書式の配置（今の画面の [data-al]・[data-va]）: 縦に並べる形は横を items・縦を justify で、横 1 列は横を justify・縦を items で
     if k.row {
-        let meta = if k.align.is_empty() || k.align == "left" { meta.flex_1() } else { meta.flex_initial() };
+        let meta = meta.map(|m| if k.align.is_empty() || k.align == "left" { m.flex_1() } else { m.flex_initial() });
         let b = box_.flex_row().gap(u(14.));
         let b = match k.align.as_str() {
             "center" => b.justify_center(),
@@ -598,12 +639,12 @@ fn kpi(k: &Kpi, w: f32, h: f32, window: &Window, ink: Ink, nums: &mut Nums) -> D
             "bottom" => b.items_end(),
             _ => b.items_center(),
         };
-        b.child(num).when(!k.meta.is_empty(), |d| d.child(meta))
+        b.child(main).when_some(meta, |d, m| d.child(m))
     } else {
-        let b = box_.flex_col();
+        let b = box_.flex_col().gap(u(if k.pair.is_some() { kl::PAIR_GAP } else { kl::GAP }));
         let (b, meta) = match k.align.as_str() {
-            "center" => (b.items_center(), meta.text_center()),
-            "right" => (b.items_end(), meta.text_right()),
+            "center" => (b.items_center(), meta.map(|m| m.text_center())),
+            "right" => (b.items_end(), meta.map(|m| m.text_right())),
             _ => (b, meta),
         };
         let b = match k.valign.as_str() {
@@ -611,8 +652,66 @@ fn kpi(k: &Kpi, w: f32, h: f32, window: &Window, ink: Ink, nums: &mut Nums) -> D
             "bottom" => b.justify_end(),
             _ => b.justify_center(),
         };
-        b.child(num).when(!k.meta.is_empty(), |d| d.child(meta))
+        // 期間を上（kmeta top）は添え書きを数の前に
+        match (k.top, meta) {
+            (true, Some(m)) => b.child(m).child(main),
+            (false, Some(m)) => b.child(main).child(m),
+            (_, None) => b.child(main),
+        }
     }
+}
+
+/// 数字のパネルの中身を切る枠を、中身の枠より下へ広げる大きさ（カンマ・字の尾の分）。
+const KPI_TAIL: f32 = 8.;
+
+/// 大きな数の字を描く位置だけを上へ寄せる割り（数の字の大きさに掛ける。置き場の計算は変えない）。gpui の字の基線は、
+/// 同じ行の高さでも今の画面（Chromium）より下に来る（1728 で測った: 数の字 61px で 6.4px・87px で 7.2px 下。版 3.178.0）。
+/// 寄せないと、添えの値があるときにカンマの尾が添えの値の字に重なる。単位の字（小さい字）は下へのずれが半分なので半分寄せる。
+const NUM_RISE: f32 = 0.08;
+const UNIT_RISE: f32 = 0.04;
+
+/// 数と単位の字を 1 つ描く（字・単位・色・明細を開けるか・値の番号）。
+type NumEl<'a> = dyn FnMut(&str, &str, Option<u32>, bool, usize) -> AnyElement + 'a;
+
+/// 2 つ以上の値を並べる（.dp-kpair）: side … 左右に同じ幅で並べ、2 つ目からは左に仕切りの線（余白 0 18・最初は左 0）。名前は数の上。
+/// stack … 名前と数の 2 列の表（名前の後 12・行の間 2）で、数の右端をそろえる。
+fn kpi_pair(p: &kl::KPair, f: &kl::Fit, ink: Ink, num_el: &mut NumEl) -> Div {
+    let name = |t: &str| div().text_size(u(kl::NAME_Z)).line_height(u(kl::NAME_H)).text_color(hex(ink.muted)).child(line(t.to_string()));
+    if p.side {
+        // 横 1 列は欄を中身の幅に（f.cell）、ほかは面の幅を同じ割りで分ける
+        let mut g = div().flex().min_w_0();
+        g = if f.cell > 0. { g.flex_none() } else { g.w_full() };
+        for (i, x) in p.items.iter().enumerate() {
+            let cell = div().flex().flex_col().min_w_0();
+            let cell = if f.cell > 0. { cell.flex_none().w(u(f.cell)) } else { cell.flex_1() };
+            let cell = cell
+                .overflow_hidden()
+                .pl(u(if i == 0 { 0. } else { kl::SIDE_PAD }))
+                .pr(u(kl::SIDE_PAD))
+                .when(i > 0, |d| d.border_l_1().border_color(hex(pal::LINE)))
+                .child(name(&x.name))
+                .child(num_el(&x.text, &x.unit, x.color, x.dr, i));
+            g = g.child(cell);
+        }
+        return g;
+    }
+    // 上下に並べる: 行ごとに名前と数を 1 つの行（高さは数の行）に置き、名前の基線を数の基線にそろえる（今の画面の grid の align-items: baseline。
+    // gpui は基線で並べないので、行の下から測る: 数の基線は行の下から 0.145em〈行の高さ 1.05em の中の字の下の空き〉・名前の基線は名前の行の下から 3.5px）
+    let row_h = f.z * kl::NUM_LH;
+    let name_pb = (f.z * 0.145 - 3.5).max(0.);
+    let mut rows = div().flex().flex_col().flex_none().w(u(f.name_w + kl::STACK_COL + f.num_w)).gap(u(kl::STACK_ROW));
+    for (i, x) in p.items.iter().enumerate() {
+        let n = num_el(&x.text, &x.unit, x.color, x.dr, i);
+        rows = rows.child(
+            div()
+                .flex()
+                .items_end()
+                .h(u(row_h))
+                .child(div().flex_none().w(u(f.name_w)).pb(u(name_pb)).child(name(&x.name)))
+                .child(div().flex().flex_1().justify_end().items_end().ml(u(kl::STACK_COL)).child(n)),
+        );
+    }
+    rows
 }
 
 /// 目標までの棒の地（.dp-track の #e4e9ee）と、届いた達成率の色（.is-ok）。

@@ -251,6 +251,14 @@
   {"name": "配置を中央・下にして字を特大・太字を外す（数字）", "steps": ["db-editmode", "db-edit=wipTotal", "de-pane=fmt", "de-falign=center", "de-fvalign=bottom", "de-fnsize=xl", "de-fbold"]},
   {"name": "横棒の表示形式を数値にして後ろの字を打つ", "steps": ["db-editmode", "db-edit=wipClass", "de-pane=fmt", "de-fncat=num", "type:de-nsuf=本"]},
   {"name": "数値の桁区切りを外す（数字）", "steps": ["db-editmode", "db-edit=wipTotal", "de-pane=fmt", "de-fncat=num", "de-nsep"]},
-  {"name": "表示形式を数値の（）にして当てる", "steps": ["db-editmode", "db-edit=wipTotal", "de-pane=fmt", "de-fncat=num", "de-fnneg=paren", "de-apply"]}
- ]
+  {"name": "表示形式を数値の（）にして当てる", "steps": ["db-editmode", "db-edit=wipTotal", "de-pane=fmt", "de-fncat=num", "de-fnneg=paren", "de-apply"]},
+  {"name": "数字のパネルの ④ 置き方を見る（値 1 つ・横 1 列）", "steps": ["db-editmode", "db-edit=wipTotal"]},
+  {"name": "④ 置き方で期間を下にする", "steps": ["db-editmode", "db-edit=wipTotal", "de-kmeta=def"]},
+  {"name": "④ 置き方で期間を上にする", "steps": ["db-editmode", "db-edit=wipTotal", "de-kmeta=top"]},
+  {"name": "数字のパネルの値を 2 つにする（主と添え）", "steps": ["db-editmode", "db-edit=wipTotal", "de-add=vals|製造材質"]},
+  {"name": "④ 置き方で値を左右に 2 つ", "steps": ["db-editmode", "db-edit=wipTotal", "de-add=vals|製造材質", "de-kpair=side"]},
+  {"name": "④ 置き方で値を上下に 2 つ・期間を下", "steps": ["db-editmode", "db-edit=wipTotal", "de-add=vals|製造材質", "de-kpair=stack", "de-kmeta=def"]},
+  {"name": "④ 置き方で値を上下に 2 つ・期間を上にして当てる", "steps": ["db-editmode", "db-edit=wipTotal", "de-add=vals|製造材質", "de-kpair=stack", "de-kmeta=top", "de-apply"]},
+  {"name": "高い横棒のパネルを数字にして値を 2 つ（添えの値）", "steps": ["db-editmode", "db-edit=wipClass", "de-formmore", "de-vis=kpi", "de-add=vals|製造材質"]}
+]
 }

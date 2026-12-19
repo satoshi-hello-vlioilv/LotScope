@@ -106,6 +106,9 @@ const webSel = (name) => {
   // 書式のタブ（段 G2c-3b）の札も同じ（分類・負の数・横・縦・字の大きさ）
   const radio = /^de-(frame|kpilook|fncat|fnneg|falign|fvalign|fnsize)=(.*)$/.exec(name);
   if (radio) return `#dbEditor label:has(> input[name="de-${radio[1]}"][value=${JSON.stringify(radio[2])}])`;
+  // ④ 置き方の見本の札（段 G2c-3b 後半。GPUI は de-kpair=<鍵>・de-kmeta=<鍵>。既定〈鍵が空〉は def）
+  const kl = /^de-(kpair|kmeta)=(.*)$/.exec(name);
+  if (kl) return `#dbEditor [data-de-klay="${kl[1]}"][data-v=${JSON.stringify(kl[2] === "def" ? "" : kl[2])}]`;
   // 千・万で割る（GPUI は de-fdiv）は、今の画面では単位と同じ data-de-funit の選ぶ欄。例の札（GPUI は de-nex=<番号>）は並びの番号
   const deFixed = { "de-title": "#deTitle", "de-search": "#deSearch", "de-fdiv": "[data-de-funit]" }[name];
   if (name.startsWith("de-nex=")) return `#dbEditor [data-de-nex] >> nth=${+name.slice(7)}`;
@@ -180,7 +183,10 @@ function textOf(vm) {
     if (tg) { const row = tg.look === "row"; return { kind: "KpiBar", row, num: tg.num, unit: tg.unit, rate: `${tg.ok ? "✓ " : ""}${tg.rate}${row ? `／${tg.goal}${tg.unit}` : ""}`,
       meta: `目標 ${tg.goal}${tg.unit}${v.meta ? `　${v.meta}` : ""}`, fill: `${+(tg.fill * 100).toFixed(1)}%`, color: tg.ncolor != null ? hx(tg.ncolor) : "" }; }   // 今の画面の style の width は toFixed(1) の字を、読む側が 80% に直す
     // 数の字の色（書式コードの [赤] など→書式の字の色）と配置・太字（段 G2c-3b。今の画面の箱の data-al・data-va・data-nb）
-    if (kind === "Kpi") return { kind, num: v.text, unit: v.unit, meta: v.meta, color: v.color != null ? hx(v.color) : "", look: `${v.align}|${v.valign}|${v.bold ? "" : "off"}` };
+    // ④ 置き方（段 G2c-3b 後半）: 添え書きを上に置くか・添えの値「名前|数」・同じ大きさで並べた値「左右か上下|名前|数と単位|色」
+    if (kind === "Kpi") return { kind, num: v.pair ? `${v.pair.items[0].text}${v.pair.items[0].unit}` : v.text, unit: v.pair ? "" : v.unit, meta: v.meta,
+      color: v.color != null ? hx(v.color) : "", look: `${v.align}|${v.valign}|${v.bold ? "" : "off"}`, top: v.top, subs: v.subs.map((x) => `${x.name}|${x.text}`),
+      pair: v.pair ? v.pair.items.map((x) => `${v.pair.side ? "side" : "stack"}|${x.name}|${x.text}${x.unit}|${x.color != null ? hx(x.color) : ""}`) : [] };
     // 設備ごとに並べる（段 G2a-4）: 小さな数字ごとに「設備の名前|数と単位」
     if (kind === "Facets") return v.items.length ? { kind, items: v.items.map((x) => `${x.name}|${x.kpi.text}${x.kpi.unit}`) } : { kind: "Empty" };
     if (kind === "Bars" && v[0].empty) return { kind: "Empty" };
@@ -270,6 +276,8 @@ function textOf(vm) {
     if (typeof b === "string") return [];
     const [kind, v] = Object.entries(b)[0];
     const k = (r) => JSON.stringify({ r, c: [], m: 0 });
+    // 同じ大きさで並べた値（段 G2c-3b 後半。今の画面の kpiPair の DR(i)）は、値ごとに m を数える
+    if (kind === "Kpi" && v.pair) return v.pair.items.flatMap((x, i) => (x.dr ? [JSON.stringify({ r: [], c: [], m: i })] : []));
     if (kind === "Kpi") return v.dr ? [k([])] : [];
     if (kind === "Facets") return v.items.flatMap((x) => (x.kpi.dr ? [k([])] : []));
     if (kind === "Bars") return v[0].empty ? [] : v[0].rows.map((r) => k(r.key));
@@ -321,7 +329,8 @@ function composeOf(v, tag, typed) {
     size: `${+v.w.toFixed(2)},${+v.fw.toFixed(2)}`, title: typed[8], placeholder: v.placeholder, tabs: v.tabs.map((t) => `${t.name}${t.on ? "*" : ""}${t.dot ? "•" : ""}`), fields,
     steps: data ? v.steps.map((x) => `${x.no}${x.name}${x.small}`) : [],
     link: data && v.link_pick, source: data ? (v.sources.find((x) => x[0] === v.source) || [, ""])[1] : "", basis: data ? v.basis || "" : "",
-    sent: data && st ? { kpi: st.kpi, rows: st.rows.map((c) => `${c.name}|${c.part || ""}`), cols: st.cols.map((c) => `${c.name}|${c.part || ""}`),
+    // 数字の文（「全体の … を出す」）は行・列の枠を描かない（形を数字に替えても行の段は残る。今の画面の sentenceHtml と同じ）
+    sent: data && st ? { kpi: st.kpi, rows: st.kpi ? [] : st.rows.map((c) => `${c.name}|${c.part || ""}`), cols: st.kpi ? [] : st.cols.map((c) => `${c.name}|${c.part || ""}`),
       vals: st.vals.map((m, i) => `${m.name}|${m.agg || ""}|${m.show}|${parOf(m, i, typed)}`), swap: st.kpi ? "" : st.swap ? "on" : "off", addbase: st.add_base, sub: st.sub ? `${st.sub[0]}${st.sub[1] ? "*" : ""}` : "" } : null,
     period: data && pr ? { kind: pr.name, n: pr.n ? `${typed[10]}${pr.n[1]}` : "", range: pr.range ? `${typed[12]}〜${typed[13]}` : "",
       col: pr.col ? (pr.col[1].find((x) => x[0] === pr.col[0]) || [, "（日付の列がありません）"])[1] : "" } : null,
@@ -333,9 +342,15 @@ function composeOf(v, tag, typed) {
     // ③ 形（版 3.172.0）: いまの形・すべての形のボタンの字・向く形・開いているときの目的ごとの並び「まとまり|名前,名前*」（* は選んでいる形）
     vis: data && v.vis ? { cur: v.vis.cur ? v.vis.cur.n : "", more: v.vis.open ? "閉じる" : `すべての形（${v.vis.all}）…`, fit: v.vis.fit.map((f) => f.n),
       grid: v.vis.grid.map(([g, xs]) => `${g}|${xs.map((f) => `${f.n}${f.on ? "*" : ""}`).join(",")}`) } : null,
+    // ④ 置き方（段 G2c-3b 後半）: 2 段の見本の札「名前」と印（* は選んでいる・- は押せない〈値が 1 つ〉）・段の名前の添え書き・きつい形の知らせ
+    klay: data && v.klay ? { pair: v.klay.pair.map((c) => `${c.name}${c.on ? "*" : ""}${!v.klay.two && c.key ? "-" : ""}`).join(","),
+      meta: v.klay.meta.map((c) => `${c.name}${c.on ? "*" : ""}`).join(","), hint: v.klay.two ? "" : "（値が 2 つ以上のとき）", note: kpx(v.klay.note) } : null,
     design: v.pane === "design" && v.design ? designOf(v.design, typed) : null,
     fmt: v.pane === "fmt" && v.fmt ? fmtOf(v.fmt, typed) : null };
 }
+
+/** ④ 置き方の知らせの「数が Npx まで小さくなります」の数は、字を測った大きさ（画面の字の組みで 1px ずれる）。大きさは比べないので伏せる（Web の側も同じ） */
+const kpx = (t) => t.replace(/数が \d+px/, "数が Npx");
 
 /** 書式のタブ（段 G2c-3b。webCompose の fmt と同じ形）: 見本「見出し|字と単位|色」・読めないコードの知らせ・数字の単位の欄〈typed の 51〉と横の字・
     分類の札・分類ごとの欄（選ぶ欄の字・桁区切り・負の数の札〈赤の形は「赤」〉・前・後ろの字〈typed の 48・49〉・コード〈typed の 50〉）・
@@ -545,9 +560,13 @@ function webText() {
     if (ga) return { kind: "Gauge", num: tx($(".dp-gnum", ga)), rate: tx($(".dp-grate b", ga)), meta: $$(".dp-grate small", ga).map(tx).join("|") };
     const kpi = $(".dp-kpi", p);
     if (kpi) {
-      const num = $(".dp-num", kpi), bx = kpi.parentElement;
-      return { kind: "Kpi", num: ntext(num), unit: tx($("small", num)), meta: tx($(".dp-kmeta", kpi)), color: ncol(num) || bx.style.getPropertyValue("--dp-nc").trim().toLowerCase(),
-        look: `${bx.dataset.al || ""}|${bx.dataset.va || ""}|${bx.dataset.nb || ""}` };
+      const num = $(".dp-num", kpi), bx = kpi.parentElement, pr = $(".dp-kpair", kpi), mt = $(".dp-kmeta", kpi);
+      const nc = (n) => ncol(n) || bx.style.getPropertyValue("--dp-nc").trim().toLowerCase();
+      return { kind: "Kpi", num: pr ? tx(num) : ntext(num), unit: pr ? "" : tx($("small", num)), meta: tx(mt), color: nc(num),
+        look: `${bx.dataset.al || ""}|${bx.dataset.va || ""}|${bx.dataset.nb || ""}`,
+        top: !!mt && !!(mt.compareDocumentPosition(pr || num) & Node.DOCUMENT_POSITION_FOLLOWING),
+        subs: $$(".dp-ksub > span", kpi).map((x) => `${tx($("small", x))}|${tx($("b", x))}`),
+        pair: pr ? $$(".dp-kv", pr).map((x) => { const n = $(".dp-num", x); return `${pr.classList.contains("is-side") ? "side" : "stack"}|${tx($(":scope > small", x))}|${tx(n)}|${nc(n)}`; }) : [] };
     }
     const tb = $$(".db-table", p);
     if (tb.length) {
@@ -675,6 +694,14 @@ function webText() {
         const name = (b) => tx($("span", b));
         return { cur: tx($(".pv-cbtn.on span", vf)), more: tx($(".de-vall", vf)), fit: $$(".pv-cbtn:not(.on)", vf).map(name),
           grid: grid && grid.dataset.open === "true" ? $$(".de-vrow", grid).map((r) => `${tx($(".de-vg", r))}|${$$(".pv-cbtn", r).map((b) => `${name(b)}${b.classList.contains("on") ? "*" : ""}`).join(",")}`) : [] };
+      })(),
+      // ④ 置き方（段 G2c-3b 後半。webCompose の klay と同じ形）
+      klay: (() => {
+        const rows = $$("#deKLay .de-kthumbs", de);
+        if (!data || rows.length < 2) return null;
+        const chip = (b) => `${tx($("small", b))}${b.classList.contains("on") ? "*" : ""}${b.disabled ? "-" : ""}`, nt = $("#deKNote", de);
+        return { pair: $$(".de-kth", rows[0]).map(chip).join(","), meta: $$(".de-kth", rows[1]).map(chip).join(","), hint: tx($("#deKLay .de-kcap .de-hint", de)),
+          note: nt && !nt.hidden ? tx(nt).replace(/数が \d+px/, "数が Npx") : "" };
       })(),
       // デザインのタブ（段 G2c-3a。designOf と同じ形）
       design: (() => {

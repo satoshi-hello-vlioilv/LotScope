@@ -1413,6 +1413,8 @@ pub struct Vm {
     pub design: Option<super::look::Design>,
     /// 書式のタブ（表示形式・配置と字。開いているときだけ。見本の数は答えから `screen` が入れる）
     pub fmt: Option<super::fmttab::FmtTab>,
+    /// ④ 置き方（数字のパネルの値の並べ方と期間・元の置き場の見本。知らせは組んでいるパネルを描いた大きさから `screen` が入れる）
+    pub klay: Option<super::kpilay::KLay>,
 }
 
 fn field_sub(f: &Value) -> String {
@@ -1672,6 +1674,7 @@ impl Compose {
             vis: self.vis_vm(),
             design,
             fmt: None,
+            klay: None,
         }
     }
 }

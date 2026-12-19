@@ -17,6 +17,7 @@ mod edit;
 mod filter;
 mod flow;
 mod fmttab;
+mod klay;
 mod pcalc;
 mod vfpop;
 use crate::api::{api, q, Res};
