@@ -7,7 +7,8 @@ use super::panel::{arr, cat_colors_in, is_time_dim, js_sort, label, s};
 use serde_json::{Map, Value};
 
 /// 足し上げる集計（ADDITIVE）。
-const ADDITIVE: [&str; 4] = ["count", "lots", "sum", "n"];
+/// 足し上げる数え方（件数・ロット数・合計・n）。時の段では無い日を 0 にし、棒にできる（平均などは線）。
+pub const ADDITIVE: [&str; 4] = ["count", "lots", "sum", "n"];
 
 /// 行の名前で系列にする形（seriesNames: 1 系列で行が 16 まで）。
 const ROW_SERIES: [&str; 9] = ["column", "bar", "lollipop", "donut", "treemap", "pareto", "bubble", "box", "violin"];
@@ -105,6 +106,24 @@ fn leaves(d: &Value, key: &str, n: usize, off: usize) -> Vec<Vec<String>> {
     have
 }
 
+/// 行の葉を、グラフと同じに並べ替えて（大きい順・小さい順。同じ値は元の並び）上位 N に切る（今の画面の trimRows。
+/// 入る数〈fit〉は描く所の高さで決まるので、ここでは切らない）。値はグラフにする値（chartAt）。
+fn trim_rows(panel: &Value, d: &Value, rows: &mut Vec<Vec<String>>) {
+    let j = (panel["body"]["chartAt"].as_u64().unwrap_or(0) as usize).min(arr(&d["measures"]).len().saturating_sub(1));
+    let val = |p: &Vec<String>| {
+        let r: Vec<&str> = p.iter().map(String::as_str).collect();
+        super::panel::cell(d, &r, &[]).and_then(|v| v.get(j)).and_then(Value::as_f64).unwrap_or(0.)
+    };
+    match s(panel, "sort") {
+        "desc" => rows.sort_by(|a, b| val(b).total_cmp(&val(a))),
+        "asc" => rows.sort_by(|a, b| val(a).total_cmp(&val(b))),
+        _ => {}
+    }
+    if let Some(t) = panel["top"].as_u64().filter(|t| *t > 0) {
+        rows.truncate(t as usize);
+    }
+}
+
 /// 葉の名前（段の札を「 / 」でつなぐ。rowName・colName）。
 pub fn leaf_name(d: &Value, p: &[String], off: usize) -> String {
     p.iter().enumerate().map(|(i, k)| label(d, off + i, k)).collect::<Vec<_>>().join(" / ")
@@ -167,7 +186,8 @@ pub fn drawn(panel: &Value, d: &Value) -> Vec<Drawn> {
     let mut out: Vec<Drawn> = if !cols.is_empty() {
         cols.iter().take(COL_SERIES_MAX).enumerate().map(|(i, p)| named(leaf_name(d, p, nr), at(i))).collect()
     } else {
-        let rows = row_leaves(d);
+        let mut rows = row_leaves(d);
+        trim_rows(panel, d, &mut rows);
         if ROW_SERIES.contains(&visual) && rows.len() <= ROW_SERIES_MAX {
             // 行の色: 名前ごとの色（rowColor）か、1 つ目の値の系列の色（cof(値の名, 系列の色の 1 つ目)）
             let rc = row_colors(panel, d);
@@ -291,6 +311,16 @@ mod tests {
         json!({"cells": [{"c": [], "r": [], "v": [1200]}, {"c": [], "r": ["$生産"], "v": [654]}, {"c": [], "r": ["$保留"], "v": [216]}],
             "dims": {"cols": [], "rows": [{"column": "仕掛区分", "part": ""}]},
             "labels": [{"$保留": "保留", "$生産": "生産"}], "measures": [{"agg": "lots"}], "orders": [["$保留", "$生産"]]})
+    }
+
+    /// 行の名前の系列は、グラフと同じ並べ替え・上位 N（段 G2c-3c-2。今の画面の trimRows。前は答えの並びのままで、大きい順の横棒と食い違った）。
+    #[test]
+    fn drawn_rows_follow_the_chart_order() {
+        let names = |p: Value| drawn(&p, &wip()).into_iter().map(|x| x.name).collect::<Vec<_>>();
+        assert_eq!(names(json!({"visual": "bar"})), ["保留", "生産"], "並べ替えなし: 答えの並び");
+        assert_eq!(names(json!({"visual": "bar", "sort": "desc"})), ["生産", "保留"]);
+        assert_eq!(names(json!({"visual": "bar", "sort": "asc"})), ["保留", "生産"]);
+        assert_eq!(names(json!({"visual": "bar", "sort": "desc", "top": 1})), ["生産"], "上位 N で切る");
     }
 
     /// 系列の名前: 横棒は行の葉（並びの順・名前ごとの色・書式の色が勝つ）、時系列は値の名（形は棒・左の目盛り）。

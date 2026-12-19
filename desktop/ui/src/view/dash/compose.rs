@@ -410,7 +410,7 @@ impl Dashboard {
             i if (DE_REFV..DE_N).contains(&i) => {
                 use crate::model::fmttab::RefChange;
                 let ch = if i < DE_REFL { RefChange::Value(i - DE_REFV, v) } else { RefChange::Label(i - DE_REFL, v) };
-                if !crate::model::fmttab::set_ref(&mut c.p, ch) {
+                if !crate::model::fmttab::set_ref(&mut c.p, ch, None) {
                     return;
                 }
             }
@@ -450,6 +450,11 @@ impl Dashboard {
         self.chip_key = None;
         self.pc_back = None;
         let today = crate::model::screen::today(&self.input);
+        // 基準線を足すときだけ、いまの答え（足す値を描いた値から決める: fmttab::ref_pick）
+        let ref_ans = matches!(a, DeAct::Ref(crate::model::fmttab::RefChange::Add))
+            .then(|| self.input.edit.as_ref().and_then(|e| e.compose.as_ref()).map(|c| c.id.clone()))
+            .flatten()
+            .and_then(|id| self.input.answers.get(&id).and_then(|a| a.as_ref().ok()).cloned());
         let Some(c) = self.de() else { return };
         // 開いている選ぶ欄は、押した物が欄でなければ閉じる
         let open = c.sel.take();
@@ -605,7 +610,7 @@ impl Dashboard {
             DeAct::UtextAuto => look::set_fmt(&mut c.p, "utext", Value::Null),
             DeAct::Grid(on) => look::set_fmt(&mut c.p, "grid", if on { Value::Null } else { Value::Bool(false) }),
             DeAct::Ref(ch) => {
-                if !crate::model::fmttab::set_ref(&mut c.p, ch) {
+                if !crate::model::fmttab::set_ref(&mut c.p, ch, ref_ans.as_ref()) {
                     cx.notify();
                     return;
                 }

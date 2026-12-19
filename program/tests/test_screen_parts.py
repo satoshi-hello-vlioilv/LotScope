@@ -348,7 +348,7 @@ class Parts(unittest.TestCase):
     def test_mutants_are_found(self):
         # 変異: 割った部品を呼ぶ順を替える・渡す物を空にする（どれも画面の字・組んだ物が変わる）
         for name, old, new, only, where in [
-            ("lotlist-pivot-charts.js", "trendAxes(t) + trendMarks(t) + trendTicks(t)", "trendAxes(t) + trendTicks(t) + trendMarks(t)", "charts", "グラフ"),
+            ("lotlist-pivot-charts.js", "let g = trendAxes(t) + trendMarks(t);", "let g = trendMarks(t) + trendAxes(t);", "charts", "グラフ"),
             ("explain3d.js", "  stationStrip(f, k, cursor);\n  const pairMid = stationMarks(f);", "  const pairMid = stationMarks(f);\n  stationStrip(f, k, cursor);",
              "scene3d", "3D"),
             ("master-join.js", "n: counts(stats[i]) });", "n: null });", "join", "結合の欄"),

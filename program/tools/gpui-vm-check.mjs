@@ -199,8 +199,13 @@ function textOf(vm) {
     if (kind === "Bars" && v[0].empty) return { kind: "Empty" };
     if (kind === "Trend" && v.empty) return { kind: "Empty" };
     // 字の並びは今の画面の SVG の並び: 横棒は行ごとに名前と値（棒の中か右）→ 基準線の名前。時の縦棒は縦の目盛り → 棒の中の値 → 横の札 → 基準線の名前 → 棒の上の値
-    if (kind === "Bars") { const [bars] = v; return { kind, texts: [...bars.rows.flatMap((r) => [r.name, r.text]), ...bars.refs.map((r) => r.text)] }; }
-    if (kind === "Trend") return { kind, texts: [...v.ticks.map((t) => t[1]), ...v.days.map((x) => x.inside).filter(Boolean), ...v.days.map((x) => x.tick).filter(Boolean), ...v.refs.map((r) => r.text), ...v.days.map((x) => x.label).filter(Boolean)] };
+    // 基準線は線の区間の数（値の札の所で切る: G2c-3c-2）も比べる
+    const cuts = (refs) => (refs.length ? { refs: refs.map((r) => r.segs.length).join(",") } : {});
+    if (kind === "Bars") { const [bars] = v; return { kind, texts: [...bars.rows.flatMap((r) => (bars.values || bars.inside ? [r.name, r.text] : [r.name])), ...bars.refs.map((r) => r.text)], ...cuts(bars.refs) }; }
+    if (kind === "Trend") {
+      const texts = [...v.ticks.map((t) => t[1]), ...v.days.map((x) => x.inside).filter(Boolean), ...v.days.map((x) => x.tick).filter(Boolean), ...v.refs.map((r) => r.text), ...v.days.map((x) => x.label).filter(Boolean)];
+      return { kind, texts, ...cuts(v.refs) };
+    }
     // バブル（版 3.172.0）: 今の画面の svg の字の並び（縦の目盛り・基準線・横の目盛り・名前・横と縦の軸の名前）と、凡例の段の置き場（上・下）と字
     if (kind === "Bubble") return v.empty ? { kind: "Empty" }
       : { kind, texts: [...v.yticks.map((t) => t[1]), ...v.refs.map((r) => r.text), ...v.xticks.map((t) => t[1]), ...v.names.map((n) => n.text), v.xname, v.yname],
@@ -225,7 +230,7 @@ function textOf(vm) {
     const [kind, v] = typeof p.body === "string" ? [p.body, null] : Object.entries(p.body)[0];
     const sfx = STYLED.includes(p.look.style) ? `/${p.look.style}` : "";
     const marks = kind === "Bars" && !v[0].empty ? [...new Set(v[0].rows.map((r) => hx(r.color)))]
-      : kind === "Trend" && !v.empty && v.days.some((x) => x.v !== 0) ? [hx(v.color)] : [];
+      : kind === "Trend" && !v.empty && v.days.some((x) => (v.mark === "bar" ? x.v !== 0 : !x.gap)) ? [hx(v.color)] : [];
     return `${p.look.frame}|${hx(p.look.pc)}|${marks.slice(0, 8).map((m) => `${m}${sfx}`).join(",")}`;
   };
   // 面（段 G2a-2）: 設備…（チェックの印 * 選んだ・~ 途中）・日付の暦（日の印 E 始めか終わり・I 間・T 今日）・スライサー ▾（出す物の印 - 選べない）
@@ -378,7 +383,7 @@ function fmtOf(f, typed) {
 /** 書式のタブのグラフの節（段 G2c-3c。webCompose の fmt.chart と同じ形）: 縦軸の欄は typed の 52・53、基準線の値・名前は 54〜57・58〜61 */
 function chartOf(c, typed) {
   const on = (x) => `${x.name}${x.on ? "*" : ""}`, j = (l) => (l ? l.map(on).join(",") : "");
-  return { labels: j(c.labels), xdate: c.xdate, xrot: j(c.xrots), y: `${typed[52]}|${typed[53]}|${c.grid}`, legend: j(c.legends), size: j(c.sizes),
+  return { labels: j(c.labels), axes: c.axes.join(","), xdate: c.xdate, xrot: j(c.xrots), y: `${typed[52]}|${typed[53]}|${c.grid}`, legend: j(c.legends), size: j(c.sizes),
     refs: c.refs.map((r, i) => `${typed[54 + i]}|${typed[58 + i]}|${r.colors.findIndex((x) => x[1])}`), add: c.add_ok ? "" : "-",
     series: c.series.length ? c.series.map((s) => [s.name, hx(s.color), s.set ? "set" : "", j(s.kinds), j(s.axes), j(s.labels), j(s.dash), s.now ? s.now[1] : ""].join("|"))
       : ["数え終えると、系列の名前が並びます"] };
@@ -555,7 +560,8 @@ function webText() {
   // パネルの見せ方（段 G2c-3a）: 枠・系列の色の頭（--pc）・横棒と時の縦棒の印の色（同じ物は 1 つ。スタイルを当てた印は /スタイル）
   const FR = (window.DashStyle ? window.DashStyle.FRAMES : []).map((f) => f[0]);
   const markOf = (el) => {
-    const f = el.getAttribute("fill") || "", g = /^url\(#(.+)\)$/.exec(f);
+    // 線・面の点（circle）は白い地に系列の色の縁なので、縁の色で読む（段 G2c-3c-2）
+    const f = (el.tagName === "circle" ? el.getAttribute("stroke") : el.getAttribute("fill")) || "", g = /^url\(#(.+)\)$/.exec(f);
     const c = g ? el.ownerSVGElement.querySelector(`[id="${g[1]}"] stop[offset="1"]`).getAttribute("stop-color") : f;
     const fo = el.getAttribute("fill-opacity");
     const st = g ? "grad" : fo === ".22" ? "outline" : fo === ".62" ? "soft" : el.getAttribute("filter") ? "shadow" : el.getAttribute("rx") === "4" ? "round" : "";
@@ -601,7 +607,12 @@ function webText() {
       // 凡例の段は図の上か下か（.dp-legend が .dp-chart の後なら下）と字
       const lg = $(".dp-legend", p), below = !!lg && !!lg.previousElementSibling && lg.previousElementSibling.matches(".dp-chart");
       if (svg.getAttribute("aria-label") === "バブルチャート") return { kind: "Bubble", texts, legend: lg ? `${below ? "下" : "上"}:${tx(lg)}` : "" };
-      return { kind: svg.querySelector("rect[width]") && $$("text.pv-ax", svg).some((t) => /^\d+\/\d+$/.test(t.textContent)) ? "Trend" : "Bars", texts };
+      // 時の縦棒（trendChart）と横棒（barChart）は図の名前で見分ける（前は横の札が「9/20」の形かで見分け、横軸の日付の形を替えると外れた）
+      // 基準線の線の区間の数（line は 1・path は M の数: 値の札の所で切る。G2c-3c-2）
+      const segs = $$(".pv-ref", svg).map((x) => (x.tagName.toLowerCase() === "line" ? 1 : ((x.getAttribute("d") || "").match(/M/g) || []).length));
+      const cuts = segs.length ? { refs: segs.join(",") } : {};
+      if (/^(時系列のグラフ|折れ線グラフ|面グラフ|組み合わせのグラフ)$/.test(svg.getAttribute("aria-label") || "")) return { kind: "Trend", texts, ...cuts };
+      return { kind: "Bars", texts, ...cuts };
     }
     return { kind: "?" };
   };
@@ -754,7 +765,9 @@ function webText() {
           chart: $("[data-de-flabels]", fp) ? (() => {
             const sg = (s, k) => { const g = $$(`label:has(> input[data-de-${k}])`, s); return g.length ? g.map(on).join(",") : ""; };
             const sers = $$(".de-sers > .de-ser", fp);
-            return { labels: join("flabels"), xdate: sel($("[data-de-fxdate]", fp)), xrot: join("fxrot"),
+            // 軸の行の名前（数値の行の後の 2 行: 項目の軸・値の軸。横棒は「縦軸,横軸」）
+            const axes = $$(":scope > .de-row > .de-l", $("[data-de-flabels]", fp).closest(".de-sec")).slice(1).map(tx).join(",");
+            return { labels: join("flabels"), axes, xdate: sel($("[data-de-fxdate]", fp)), xrot: join("fxrot") || "",
               y: `${val("fymin")}|${val("fymax")}|${$("[data-de-fgrid]", fp).checked}`, legend: join("flegend"), size: join("fsize"),
               refs: $$(".de-ref", fp).map((r) => `${$("[data-de-refv]", r).value}|${$("[data-de-refl]", r).value}|${$$(".de-sw", r).findIndex((b) => b.classList.contains("on"))}`),
               add: $("[data-de-refadd]", fp).disabled ? "-" : "",

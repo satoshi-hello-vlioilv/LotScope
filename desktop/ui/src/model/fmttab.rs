@@ -6,6 +6,7 @@
 
 use super::look::Chip;
 use super::numfmt;
+use super::panel::arr;
 use super::series;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
@@ -144,7 +145,10 @@ pub struct SerRow {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct ChartSec {
     pub labels: Vec<Chip>,
+    /// 項目の軸と値の軸の行の名前（横棒・積み上げ横棒は値が横なので「縦軸」「横軸」。ほかは「横軸」「縦軸」）
+    pub axes: [&'static str; 2],
     pub xdate: String,
+    /// 字の向きの札（横向きの形は名前を傾けないので無い）
     pub xrots: Vec<Chip>,
     /// 縦軸の最小・最大の欄の字（決めていなければ空）・補助線
     pub ymin: String,
@@ -236,14 +240,19 @@ pub fn num_text(v: &Value) -> String {
     }
 }
 
+/// 値が横に伸びる形（今の画面の HORIZ_VIS: 横棒・積み上げ横棒・100%積み上げ横棒）。
+const HORIZ_VIS: [&str; 3] = ["bar", "hstack", "hstack100"];
+
 fn chart_sec(p: &Value, ans: Option<&Value>) -> ChartSec {
     let fm = &p["fmt"];
     let visual = s(p, "visual");
+    let horiz = HORIZ_VIS.contains(&visual);
     let refs = fm["refs"].as_array().cloned().unwrap_or_default();
     ChartSec {
         labels: chips(if series::line_vis(visual) { &LINE_LABELS } else { &LABELS }, s(fm, "labels")),
+        axes: if horiz { ["縦軸", "横軸"] } else { ["横軸", "縦軸"] },
         xdate: name_of(&XDATES, s(fm, "xdate")),
-        xrots: chips(&XROTS, s(fm, "xrot")),
+        xrots: if horiz { Vec::new() } else { chips(&XROTS, s(fm, "xrot")) },
         ymin: num_text(&fm["ymin"]),
         ymax: num_text(&fm["ymax"]),
         grid: fm["grid"] != Value::Bool(false),
@@ -594,13 +603,46 @@ pub enum RefChange {
     Label(usize, String),
 }
 
-/// 基準線を変える（足すのは 4 本まで・値は読めなければ 0・名前は前後を詰めて 20 字まで）。変わったら true。
-pub fn set_ref(p: &mut Value, ch: RefChange) -> bool {
+/// 足す基準線の値（refPick）: 描いた値（葉のセルの chartAt の値）の平均・最大・最小を有効 2 桁に丸め、引いてある線と同じでない最初の物。
+/// 値が無ければ 0（前は いつも 0 で、目盛りの底〈0〉に重なって見えなかった。2 本目も同じ所に重なった）。
+pub fn ref_pick(p: &Value, d: Option<&Value>) -> f64 {
+    let Some(d) = d else { return 0. };
+    let (nr, nc) = (arr(&d["dims"]["rows"]).len(), arr(&d["dims"]["cols"]).len());
+    let j = p["body"]["chartAt"].as_u64().unwrap_or(0) as usize;
+    let vs: Vec<f64> = arr(&d["cells"])
+        .iter()
+        .filter(|x| arr(&x["r"]).len() == nr && arr(&x["c"]).len() == nc)
+        .filter_map(|x| arr(&x["v"]).get(j).and_then(Value::as_f64))
+        .filter(|v| v.is_finite())
+        .collect();
+    if vs.is_empty() {
+        return 0.;
+    }
+    let used: Vec<f64> = arr(&p["fmt"]["refs"]).iter().filter_map(|r| r["value"].as_f64()).collect();
+    let mean = vs.iter().sum::<f64>() / vs.len() as f64;
+    let (lo, hi) = vs.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &v| (a.min(v), b.max(v)));
+    [mean, hi, lo].into_iter().map(sig2).find(|v| !used.contains(v)).unwrap_or(0.)
+}
+
+/// 有効 2 桁に丸める（refPick の sig2: 絶対値を半分は上へ丸め、10 の累乗で掛ける・割る。JavaScript と同じ数になる形）。
+fn sig2(x: f64) -> f64 {
+    if x == 0. || !x.is_finite() {
+        return 0.;
+    }
+    let e = x.abs().log10().floor() as i32 - 1;
+    let k = 10f64.powi(e.abs());
+    let n = if e >= 0 { (x.abs() / k + 0.5).floor() * k } else { (x.abs() * k + 0.5).floor() / k };
+    n.copysign(x)
+}
+
+/// 基準線を変える（足すのは 4 本まで・足す値は ref_pick〈d はいまの答え〉・値は読めなければ 0・名前は前後を詰めて 20 字まで）。変わったら true。
+pub fn set_ref(p: &mut Value, ch: RefChange, d: Option<&Value>) -> bool {
+    let pick = ref_pick(p, d);
     let mut r = p["fmt"]["refs"].as_array().cloned().unwrap_or_default();
     let before = r.clone();
     match ch {
         RefChange::Add if r.len() < REF_MAX => {
-            r.push(json!({"value": 0, "label": REF_NEW_LABEL, "color": super::look::hex_text(REF_COLORS[0])}))
+            r.push(json!({"value": super::pcalc::jnum(pick), "label": REF_NEW_LABEL, "color": super::look::hex_text(REF_COLORS[0])}))
         }
         RefChange::Add => return false,
         RefChange::Del(i) if i < r.len() => {
@@ -804,6 +846,10 @@ mod tests {
         let line = tab(&json!({"visual": "line"}), None).chart.unwrap();
         assert_eq!(line.labels.iter().map(|x| x.name.as_str()).collect::<Vec<_>>(), ["自動", "なし", "付ける"]);
         assert_eq!(opts(&p, "de-fxdate").unwrap().1, "mdw");
+        // 軸の行の名前はグラフの向き（段 G2c-3c-2）: 横棒は値が横なので「縦軸」（項目）・「横軸」（値の範囲）。名前を傾けないので字の向きの札は無い
+        assert_eq!((c.axes, c.xrots.len()), (["縦軸", "横軸"], 0));
+        assert_eq!((line.axes, line.xrots.len()), (["横軸", "縦軸"], 4));
+        assert_eq!(tab(&json!({"visual": "hstack100"}), None).chart.unwrap().axes, ["縦軸", "横軸"]);
     }
 
     /// 縦軸の欄: 空は消す・数でない字は当てない。基準線: 足すのは 4 本まで（目標・0・1 つ目の色）・値は読めなければ 0・名前は 20 字まで・外すと消す。
@@ -817,21 +863,43 @@ mod tests {
         assert!(set_axis(&mut p, "ymin", ""));
         assert!(p.get("fmt").is_none());
         for _ in 0..REF_MAX {
-            assert!(set_ref(&mut p, RefChange::Add));
+            assert!(set_ref(&mut p, RefChange::Add, None));
         }
-        assert!(!set_ref(&mut p, RefChange::Add), "4 本まで");
+        assert!(!set_ref(&mut p, RefChange::Add, None), "4 本まで");
         assert_eq!(p["fmt"]["refs"][0], json!({"value": 0, "label": "目標", "color": "#c9564a"}));
-        set_ref(&mut p, RefChange::Value(1, "12.5".into()));
-        set_ref(&mut p, RefChange::Value(2, "x".into()));
-        set_ref(&mut p, RefChange::Label(1, "  上限上限上限上限上限上限上限上限上限上限上限  ".into()));
-        set_ref(&mut p, RefChange::Color(1, 0x3f6591));
+        set_ref(&mut p, RefChange::Value(1, "12.5".into()), None);
+        set_ref(&mut p, RefChange::Value(2, "x".into()), None);
+        set_ref(&mut p, RefChange::Label(1, "  上限上限上限上限上限上限上限上限上限上限上限  ".into()), None);
+        set_ref(&mut p, RefChange::Color(1, 0x3f6591), None);
         assert_eq!(p["fmt"]["refs"][1], json!({"value": 12.5, "label": "上限上限上限上限上限上限上限上限上限上限", "color": "#3f6591"}));
         assert_eq!(p["fmt"]["refs"][2]["value"], json!(0));
         for _ in 0..REF_MAX {
-            assert!(set_ref(&mut p, RefChange::Del(0)));
+            assert!(set_ref(&mut p, RefChange::Del(0), None));
         }
         assert!(p.get("fmt").is_none(), "{p}");
-        assert!(!set_ref(&mut p, RefChange::Del(0)));
+        assert!(!set_ref(&mut p, RefChange::Del(0), None));
+    }
+
+    /// 足す基準線の値: 葉のセル（行・列の段がそろった物。全体は外す）の chartAt の値の平均 → 最大 → 最小を有効 2 桁に丸め、
+    /// 引いてある線と同じ値は飛ばす。尽きたら・答えが無ければ 0。丸めは半分を上へ（負は絶対値で）。
+    #[test]
+    fn ref_pick_follows_the_drawn_values() {
+        let d = json!({"dims": {"rows": ["x"], "cols": []}, "cells": [
+            {"r": ["a"], "c": [], "v": [12.34, 1]}, {"r": ["b"], "c": [], "v": [30, 2]}, {"r": [], "c": [], "v": [42.34, 3]}]});
+        let mut p = json!({"visual": "bar"});
+        let got: Vec<Value> = (0..REF_MAX)
+            .map(|_| {
+                set_ref(&mut p, RefChange::Add, Some(&d));
+                p["fmt"]["refs"].as_array().unwrap().last().unwrap()["value"].clone()
+            })
+            .collect();
+        assert_eq!(got, vec![json!(21), json!(30), json!(12), json!(0)]);
+        let p2 = json!({"visual": "bar", "body": {"chartAt": 1}});
+        assert_eq!(ref_pick(&p2, Some(&d)), 1.5);
+        assert_eq!(ref_pick(&p2, None), 0.);
+        for (x, want) in [(0.04567, 0.046), (125., 130.), (-125., -130.), (99.6, 100.), (1234.5, 1200.), (7., 7.), (0., 0.)] {
+            assert_eq!(sig2(x), want, "{x}");
+        }
     }
 
     /// 系列: 横棒は行の葉の名前と描いた色（書式の色が勝つ）・数値ラベルの札。決めると × が出て、戻すと前の名で決めた物も消す。

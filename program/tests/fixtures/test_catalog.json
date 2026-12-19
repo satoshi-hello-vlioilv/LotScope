@@ -2221,12 +2221,16 @@
    "mutation": "版 3.178.0 に流した: 1 行の形を選ばない（inline_z の答えを捨てる）→ inline_when_two_rows_do_not_fit が FAILED"
   },
   "desktop/ui/src/model/fmttab.rs#chart_sec_shows_axis_legend_refs": {
-   "why": "版 3.179.0: 書式のタブのグラフの節（数値と軸・凡例と基準線）が書式の値（数値ラベル・日付の形・縦軸の最小最大・補助線・字・基準線の値・名前・色）を見せる。色の無い基準線は 1 つ目の色",
-   "mutation": "版 3.179.0 に流した: 色の無い基準線の色を 2 つ目にする → chart_sec_shows_axis_legend_refs が FAILED"
+   "why": "版 3.179.0: 書式のタブのグラフの節（数値と軸・凡例と基準線）が書式の値（数値ラベル・日付の形・縦軸の最小最大・補助線・字・基準線の値・名前・色）を見せる。色の無い基準線は 1 つ目の色。版 3.180.0: 横棒（bar・hstack・hstack100）は軸の名を「縦軸・横軸」の順に入れ替え、字の向きの札を出さない（横棒の値は横に並ぶ）",
+   "mutation": "版 3.179.0 に流した: 色の無い基準線の色を 2 つ目にする → chart_sec_shows_axis_legend_refs が FAILED。版 3.180.0 に流した: 軸の名を横棒でない形で入れ替える → FAILED"
   },
   "desktop/ui/src/model/fmttab.rs#set_axis_and_refs": {
-   "why": "版 3.179.0: 縦軸の欄（空は消す・数でない字は当てない）と基準線（4 本まで・値は読めなければ 0・名前は 20 字まで・外すと消す）",
+   "why": "版 3.179.0: 縦軸の欄（空は消す・数でない字は当てない）と基準線（4 本まで・値は読めなければ 0・名前は 20 字まで・外すと消す。答えが無いときに足す値は 0: 版 3.180.0）",
    "mutation": "版 3.179.0 に流した: 基準線を 5 本目まで足せる（r.len() <= REF_MAX）→ set_axis_and_refs が FAILED"
+  },
+  "desktop/ui/src/model/fmttab.rs#ref_pick_follows_the_drawn_values": {
+   "why": "版 3.180.0: 足す基準線の値（今の画面の refPick と同じ決まり）は、葉のセルの chartAt の値の平均 → 最大 → 最小を有効 2 桁に丸め（半分は上へ・負は絶対値で）、引いてある線と同じ値を飛ばす。尽きたら・答えが無ければ 0（前は いつも 0 で、目盛りの底に重なって見えず、2 本目も同じ所に重なった）",
+   "mutation": "版 3.180.0 に流した: 引いてある線と同じ値を飛ばさない・全体のセルも数える・丸めを切り捨てにする・chartAt を見ない → どれも ref_pick_follows_the_drawn_values が FAILED"
   },
   "desktop/ui/src/model/fmttab.rs#ser_rows_and_set_ser": {
    "why": "版 3.179.0: 系列の行（横棒は行の葉の名前と描いた色・時系列は形と目盛りの札「自動（棒）」と印「棒・左の目盛り」・線の札）と、系列ごとの書式を決める・戻す",
@@ -2236,17 +2240,37 @@
    "why": "版 3.179.0: 描いた系列（今の画面の SER）: 横棒は行の葉ごとの色で、書式で名前に決めた色が勝つ・時の縦棒は足し上げる値が棒・平均は線",
    "mutation": "版 3.179.0 に流した: 書式で名前に決めた色を見ない → drawn_rows_and_measures が FAILED"
   },
+  "desktop/ui/src/model/series.rs#drawn_rows_follow_the_chart_order": {
+   "why": "版 3.180.0: 行の葉の系列（組む所の系列の行）はグラフの並べ方（chartAt の値の大きい順・小さい順。同じ値は元の順）と上位の数で並べ・切る（今の画面の trimRows。前は答えの順のままで、横棒の棒の並びと系列の行の並びが違った）",
+   "mutation": "版 3.180.0 に流した: 行の葉を並べ・切らない（trim_rows を呼ばない）→ drawn_rows_follow_the_chart_order が FAILED"
+  },
   "desktop/ui/src/model/series.rs#combo_kinds_and_aliases": {
    "why": "版 3.179.0: 組み合わせの既定（1 つ目は棒・ほかは線・桁が 3 倍より違えば右の目盛り）と書式の形・目盛りが勝つ・前の名で決めた色も引く（serAliases）",
    "mutation": "版 3.179.0 に流した: 右の目盛りへ回す境を 30 倍にする → combo_kinds_and_aliases が FAILED"
   },
   "desktop/ui/src/model/panel.rs#bars_follow_the_chart_format": {
-   "why": "版 3.179.0: 横棒への書式（数値ラベルを棒の中・目盛りの最大・基準線の置き場と名前と色・範囲の外の線は端・字の大きさ「大」13px・名前に決めた色）と数値ラベルの置き方（LBL）",
-   "mutation": "版 3.179.0 に流した: 書式の目盛りの最大（ymax）を見ない → bars_follow_the_chart_format と trend_follows_the_chart_format が FAILED"
+   "why": "版 3.179.0: 横棒への書式（数値ラベルを棒の中・目盛りの最大・基準線の置き場と名前と色・範囲の外の線は端・字の大きさ「大」13px・名前に決めた色）と数値ラベルの置き方（LBL）。版 3.180.0: 右の値は系列の数値を出さない・パネルの数値ラベルが「なし」なら出さない（values。前は「なし」でも右に数が出た）",
+   "mutation": "版 3.179.0 に流した: 書式の目盛りの最大（ymax）を見ない → bars_follow_the_chart_format と trend_follows_the_chart_format が FAILED。版 3.180.0 に流した: values をいつも true・「なし」を見ない → どちらも FAILED"
   },
   "desktop/ui/src/model/panel.rs#trend_follows_the_chart_format": {
-   "why": "版 3.179.0: 時の縦棒への書式（目盛りの最小・最大・補助線を外す・数値ラベルを両方〈棒の中は入る日だけ〉・基準線〈範囲の外は端〉・系列の数値を出さない・線にした知らせ）",
-   "mutation": "版 3.179.0 に流した: 書式の補助線（grid: false）を見ない → trend_follows_the_chart_format が FAILED"
+   "why": "版 3.179.0: 時の縦棒への書式（目盛りの最小・最大・補助線を外す・数値ラベルを両方〈棒の中は入る日だけ〉・基準線〈範囲の外は端〉・系列の数値を出さない）。版 3.180.0: 両方は棒の中に書けた日に上へ同じ数を重ねない（中に入らない低い棒だけ上）・線にした系列は線の形（前の「線は後の段」の知らせを外した）",
+   "mutation": "版 3.179.0 に流した: 書式の補助線（grid: false）を見ない → trend_follows_the_chart_format が FAILED。版 3.180.0 に流した: 棒の中に書けた日も上に値の札を置く → FAILED"
+  },
+  "desktop/ui/src/model/panel.rs#trend_dates_tilt_like_the_web": {
+   "why": "版 3.180.0: 時の縦棒の横軸の日付の形（書式の xdate: 月/日・月/日(曜)・年/月/日 など）と字の向き（xrot 45・90 は斜め・縦。札の間引きは 18px おき・下の空きは字数で足す tiltPad）。今の画面の trendTicks・xText と同じ",
+   "mutation": "版 3.180.0 に流した: 傾けた札の下の空き（tilt_pad）を足さない → trend_dates_tilt_like_the_web が FAILED"
+  },
+  "desktop/ui/src/model/panel.rs#trend_draws_lines_like_the_web": {
+   "why": "版 3.180.0: 時の縦棒の系列の形（今の画面の trendSeries・trendScale・trendMarks）: 線・面・破線・右の目盛り（0 からのきりの良い最大・右を 56px 空ける・範囲の外へも留めない）・足し上げない数え方の欠けた日は線を切る",
+   "mutation": "版 3.180.0 に流した: 右の目盛りも書式の縦軸の範囲にする・欠けた日も 0 にする → どちらも trend_draws_lines_like_the_web が FAILED"
+  },
+  "desktop/ui/src/model/panel.rs#line_labels_and_dashes": {
+   "why": "版 3.180.0: 線・面の値の札の置き場（今の画面の trendLabels）: 上・下（書式の下は下から）→ 点の右上・左上・右下・左下の、点と線の脚を避けられる所・描く所の内・置いた札と重ならない所。上・下を決めていれば、その側の真上か真下 → その側の横 → 反対の側で脚を避けられる所 → その側に札を敷く（前は脚の上に札を敷き、下にした山の値が下りの 2 本の線の間に入った: 採点の減点）。破線（6 引いて 4 空ける）の模様は角をまたいで続く",
+   "mutation": "版 3.180.0 に流した: 横へ逃がす幅を 0 にする・脚ごとに模様を頭から数え直す・決めた側の横を外す・下に決めたとき上の横を試す・反対の側を試さない・反対の側を先に試す → どれも line_labels_and_dashes が FAILED"
+  },
+  "desktop/ui/src/model/panel.rs#ref_names_sit_outside_and_lines_break_at_labels": {
+   "why": "版 3.180.0: 基準線（今の画面の refPad・refGaps・refNames と同じ決まり）: 名前は描く所の右の外（入らなければ右を空ける。右の目盛りがあれば目盛りの字の外）・近い線の名前は 13px 離す・時の縦棒の横の線も横棒の縦の線も値の札を横切る所で切る。前は名前を描く所の中に置き、右の端の棒の値の札や棒に重なり、線が値の字を横切った（採点の減点）",
+   "mutation": "版 3.180.0 に流した: 右の目盛りの外へ逃がさない・右を空けない・切る所を 2px 広げない・中に入る札で戻る・13px 離さない・線の高さの順に並べない・高さの合わない札でも切る・値を書かない横棒でも切る・横棒を切らない → どれも ref_names_sit_outside_and_lines_break_at_labels が FAILED"
   }
  }
 }
