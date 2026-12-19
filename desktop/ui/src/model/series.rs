@@ -218,13 +218,8 @@ fn kinds(visual: &str, d: &Value, fm: &Value, out: &mut [Drawn]) {
         ser.extend(out.iter().map(|_| (col_kind, "left", stack, false)));
     } else {
         ser.extend(ms.iter().enumerate().map(|(j, m)| {
-            let k = if j > 0 {
-                "line"
-            } else if kind0 == "bar" && !ADDITIVE.contains(&s(m, "agg")) {
-                "line"
-            } else {
-                kind0
-            };
+            // 2 つ目からと、足せない数え方（平均など）の棒は線
+            let k = if j > 0 || (kind0 == "bar" && !ADDITIVE.contains(&s(m, "agg"))) { "line" } else { kind0 };
             (k, if j == 0 { "left" } else { "right" }, false, false)
         }));
     }
