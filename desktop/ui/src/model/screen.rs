@@ -371,6 +371,14 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
         });
         Flow { scroll: scroll.0, max: scroll.1, band, bar }
     });
+    // ④ 置き方の知らせ: 組んでいるパネルを描いた大きさで、選んだ置き方がきついか（今の画面の kfit）
+    let ktight = compose
+        .and_then(|c| panels.iter().find(|x| x.id == c.id))
+        .and_then(|x| match &x.body {
+            Body::Kpi(k) => Some(k.fit.tight.clone()),
+            _ => None,
+        })
+        .unwrap_or_default();
     Dash {
         picker: dash::picker(list, cur),
         set_bar: boards::set_bar(list, sets, set.as_deref(), cur),
@@ -400,13 +408,15 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
             let own = i.edit.as_ref().map(|e| super::compose::own_list(&e.layout)).unwrap_or_else(super::compose::own_default);
             let ans = i.answers.get(&c.id).and_then(|a| a.as_ref().ok());
             let plain = c.plain();
+            let v = c.vm(&srcs, super::compose::width(win_w, i.ui_state.as_ref(), c.sizing));
             super::compose::Vm {
                 sel_w: super::compose::sel_widths(c, &srcs, measure),
                 examples: c.examples_vm(ex_open),
                 band: if plain { c.band(ans, &i.raws, &own) } else { None },
                 per_pop: if plain { c.pop_vm(&own) } else { None },
                 fmt: (c.pane == "fmt" && !c.is_ops()).then(|| super::fmttab::tab(&c.p, ans)),
-                ..c.vm(&srcs, super::compose::width(win_w, i.ui_state.as_ref(), c.sizing))
+                klay: (v.steps.len() > 3).then(|| super::kpilay::klay(&c.p, &ktight)),
+                ..v
             }
         }),
         focus_tag: focus.map(|(_, r, t)| (grid::Rect { x: r.x, y: r.y + r.h + 8., w: r.w, h: 22. }, t)),
@@ -666,13 +676,13 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
                 if visual != "kpi" {
                     Body::Later("設備ごとに並べる".into())
                 } else {
-                    let f = panel::facets(p, d, body_w, h);
+                    let f = panel::facets(p, d, body_w, h, measure);
                     foot = f.more.clone();
                     Body::Facets(f)
                 }
             }
             (_, Some(d)) => match visual {
-                "kpi" => Body::Kpi(panel::kpi(p, d, meta.clone(), body_w, h)),
+                "kpi" => Body::Kpi(panel::kpi(p, d, meta.clone(), body_w, h, measure)),
                 "bar" => {
                     let b = panel::bars(p, d, h + grow);
                     let longest = b.rows.iter().map(|r| measure(&r.name, 11., false)).fold(0., f32::max);

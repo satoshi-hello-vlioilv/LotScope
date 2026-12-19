@@ -2,7 +2,7 @@
 //! 答え（POST /api/dashboard/query）とパネルの組み・中身の大きさ（W・H）から、描く物（字・値・色・置き場）を決める。
 //! 字の幅だけは描く側が測る（measure。体の字体で 11px の幅。撮影の道具の見せる値の書き出しは見積もりの幅を渡す）。
 
-use super::{dash, fmt, look};
+use super::{dash, fmt, kpilay, look};
 use crate::theme::dash as col;
 use serde_json::Value;
 
@@ -165,6 +165,14 @@ pub struct Kpi {
     pub align: String,
     pub valign: String,
     pub bold: bool,
+    /// 添え書きを数の上に置く形（kmeta top）
+    pub top: bool,
+    /// 添えの値（2〜4 つ目。高さに空きがあるときだけ。今の画面の .dp-ksub）
+    pub subs: Vec<kpilay::KSub>,
+    /// 2 つ以上の値を同じ大きさで並べる形（kpair side・stack）
+    pub pair: Option<kpilay::KPair>,
+    /// 描く大きさ（数の字・添え書きの字・添え書きを出すか）ときつい印。`kpilay::fit` が決める
+    pub fit: kpilay::Fit,
 }
 
 /// 数字の形（版 3.39.0。書式の kpi）: 目標までの横の棒（低いパネルは 1 行）か、半円のメーター（kpiTarget）。
@@ -241,8 +249,9 @@ fn target(panel: &Value, m0: &Value, v: f64, w: f32, h: f32) -> Option<Target> {
     })
 }
 
-pub fn kpi(panel: &Value, d: &Value, meta: String, w: f32, h: f32) -> Kpi {
-    let main = num_of(cell(d, &[], &[]).and_then(|v| v.first()));
+pub fn kpi(panel: &Value, d: &Value, meta: String, w: f32, h: f32, measure: super::screen::Measure) -> Kpi {
+    let vals = cell(d, &[], &[]).map(|v| v.to_vec()).unwrap_or_default();
+    let main = num_of(vals.first());
     let m0 = &d["measures"][0];
     let fm0 = fmt::Fm { suffix: None, ..meas_fmt(&panel["fmt"], m0) }; // 単位の字は下の小さな字で 1 回だけ
     let text = main.map(|v| fm0.text(v)).unwrap_or_else(|| "–".into());
@@ -251,12 +260,7 @@ pub fn kpi(panel: &Value, d: &Value, meta: String, w: f32, h: f32) -> Kpi {
     let row = s(fm, "kmeta") == "row";
     let room = if row { h } else { h - if meta.is_empty() { 0. } else { 22. } };
     let wide = if row { w * 0.55 } else { w - 8. };
-    let z = match s(fm, "nsize") {
-        "s" => 0.75,
-        "l" => 1.25,
-        "xl" => 1.5,
-        _ => 1.,
-    };
+    let z = kpilay::size_rate(fm);
     let rate = if row {
         0.92
     } else if room < 100. {
@@ -273,7 +277,51 @@ pub fn kpi(panel: &Value, d: &Value, meta: String, w: f32, h: f32) -> Kpi {
     // 字の色は書式コードの色が先・次に書式の字の色（今の画面は強調の枠で書式の字の色が効かない〈.is-emph .dp-num の方が強い〉。
     // GPUI は選んだ色を効かせる。GPUI_PLAN 段 G2c-3b）
     let color = main.and_then(|v| fm0.color(v)).or_else(|| look::hex_of(&fm["ncolor"]));
-    Kpi {
+    let ms = arr(&d["measures"]);
+    let ncolor = look::hex_of(&fm["ncolor"]);
+    // 2 つ以上の値を並べる形（3 つまで。値ごとの単位〈suffix〉は外し、単位は数の後ろの小さな字で）
+    let pair = (matches!(s(fm, "kpair"), "side" | "stack") && vals.len() > 1).then(|| kpilay::KPair {
+        side: s(fm, "kpair") == "side",
+        items: vals
+            .iter()
+            .take(3)
+            .enumerate()
+            .map(|(i, v)| {
+                let m = ms.get(i).unwrap_or(&Value::Null);
+                let f = fmt::Fm { suffix: None, ..meas_fmt(fm, m) };
+                let n = num_of(Some(v));
+                kpilay::KItem {
+                    name: super::compose::meas_head(m),
+                    text: n.map(|v| f.text(v)).unwrap_or_else(|| "–".into()),
+                    unit: self::unit(panel, m),
+                    color: n.and_then(|v| f.color(v)).or(ncolor),
+                    dr: n.is_some(),
+                }
+            })
+            .collect(),
+    });
+    // 添えの値（主と添え: 2〜4 つ目を主の数の下に。高さに数と 40px の空きがあるときだけ）
+    let subs = if pair.is_none() && room > size + 40. {
+        vals.iter()
+            .enumerate()
+            .skip(1)
+            .take(3)
+            .map(|(i, v)| {
+                let m = ms.get(i).unwrap_or(&Value::Null);
+                let f = meas_fmt(fm, m);
+                let n = num_of(Some(v));
+                kpilay::KSub {
+                    name: super::compose::meas_head(m),
+                    text: n.map(|v| f.text(v)).unwrap_or_else(|| "–".into()),
+                    color: n.and_then(|v| f.color(v)),
+                }
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let size = pair.as_ref().map_or(size, |p| kpilay::pair_size(p, fm, !meta.is_empty(), row, w, h));
+    let mut k = Kpi {
         text,
         unit,
         meta,
@@ -286,7 +334,13 @@ pub fn kpi(panel: &Value, d: &Value, meta: String, w: f32, h: f32) -> Kpi {
         align: s(fm, "align").into(),
         valign: s(fm, "valign").into(),
         bold: s(fm, "bold") != "off",
-    }
+        top: s(fm, "kmeta") == "top",
+        subs,
+        pair,
+        fit: kpilay::Fit::at(size),
+    };
+    k.fit = kpilay::fit(&k, fm, w, h, measure);
+    k
 }
 
 // ---- 設備ごとに並べる（esplit の facets。今の画面の dashboard-panels.js の facets） ----
@@ -340,7 +394,7 @@ pub fn facet_grid(n: usize, w: f32, h: f32, kpi_like: bool) -> (usize, usize, f3
 }
 
 /// 設備ごとの答え（d.facets: [{name, answer}]）を並べる（数字の形。色は名前ごとの書式の色か、系列の色の 2 つ目から順に）。
-pub fn facets(panel: &Value, d: &Value, w: f32, h: f32) -> Facets {
+pub fn facets(panel: &Value, d: &Value, w: f32, h: f32, measure: super::screen::Measure) -> Facets {
     let fs = arr(&d["facets"]);
     let (w, h) = (w.floor().max(60.), h.floor().max(40.));
     let (cols, shown, cw, ch) = facet_grid(fs.len(), w, h, true);
@@ -355,7 +409,10 @@ pub fn facets(panel: &Value, d: &Value, w: f32, h: f32) -> Facets {
         .map(|(i, f)| {
             let name = s(f, "name").to_string();
             let color = own(&name).unwrap_or(pal[(i + 1) % pal.len()]);
-            Facet { kpi: kpi(panel, &f["answer"], String::new(), iw, ih), name, color }
+            // 大きさの見積もりは中身（iw・ih）で、収めるのは描いた箱（枠 1・余白 6 と 2・4・題 18 を除く。kpi は幅から 8 を引いて見るので足す）で
+            let mut k = kpi(panel, &f["answer"], String::new(), iw, ih, measure);
+            k.fit = kpilay::fit(&k, &panel["fmt"], cw - 2. - 12. + 8., ch - 2. - 6. - 18., measure);
+            Facet { kpi: k, name, color }
         })
         .collect();
     let more = if fs.len() > shown {
@@ -674,6 +731,11 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32) -> Trend {
 
 #[cfg(test)]
 mod tests {
+    /// 字の幅の見積もり（数字・英字は 0.6em・ほかは 1em）。
+    fn tm(t: &str, z: f32, _: bool) -> f32 {
+        t.chars().map(|c| if c.is_ascii() { 0.6 } else { 1. }).sum::<f32>() * z
+    }
+
     /// 設備ごとに並べる格子（答えは今の画面の facets を node で流した値）。
     #[test]
     fn facet_grid_matches_web() {
@@ -697,11 +759,11 @@ mod tests {
         let one = |v: i64| serde_json::json!({"cells": [{"r": [], "c": [], "v": [v]}], "measures": [{"agg": "count"}]});
         let d = serde_json::json!({"facets": [{"name": "CR1", "answer": one(5)}, {"name": "L-1", "answer": one(9)}, {"name": "X", "answer": one(1)}]});
         let p = serde_json::json!({"visual": "kpi", "source": "work", "fmt": {"colors": {"L-1": "#123456"}}});
-        let f = facets(&p, &d, 535., 72.);
+        let f = facets(&p, &d, 535., 72., &tm);
         let got: Vec<(&str, &str, u32)> = f.items.iter().map(|x| (x.name.as_str(), x.kpi.text.as_str(), x.color)).collect();
         assert_eq!(got, vec![("CR1", "5", 0xb5822a), ("L-1", "9", 0x123456), ("X", "1", 0xc9564a)]);
         assert!(f.more.is_empty());
-        let small = facets(&p, &d, 130., 60.);
+        let small = facets(&p, &d, 130., 60., &tm);
         assert_eq!((small.items.len(), small.more.as_str()), (1, "ほか 2 設備（パネルを大きくすると出ます）"));
     }
 
@@ -804,10 +866,10 @@ mod tests {
     fn kpi_text_unit_and_size() {
         let d = json!({"cells": [{"c": [], "r": [], "v": [1200]}], "measures": [{"agg": "lots"}]});
         let p = json!({"source": "src:wip", "fmt": {"kmeta": "row"}, "frame": "emph"});
-        let k = kpi(&p, &d, "仕掛".into(), 535., 73.);
+        let k = kpi(&p, &d, "仕掛".into(), 535., 73., &tm);
         assert_eq!((k.text.as_str(), k.unit.as_str(), k.emph, k.row, k.size), ("1,200", "ロット", true, true, 67.));
         let p = json!({"source": "work", "fmt": {"kmeta": "row"}});
-        let k = kpi(&p, &json!({"cells": [], "measures": [{"agg": "lots"}]}), String::new(), 535., 73.);
+        let k = kpi(&p, &json!({"cells": [], "measures": [{"agg": "lots"}]}), String::new(), 535., 73., &tm);
         assert_eq!((k.text.as_str(), k.unit.as_str()), ("–", "本"));
         assert_eq!(unit(&json!({"fmt": {"utext": "台"}}), &json!({"agg": "lots"})), "台");
         assert_eq!(unit(&json!({}), &json!({"agg": "count"})), "件");
@@ -818,12 +880,12 @@ mod tests {
     #[test]
     fn kpi_uses_the_format_code() {
         let d = json!({"cells": [{"c": [], "r": [], "v": [1200]}], "measures": [{"agg": "lots"}]});
-        let k = kpi(&json!({"source": "src:wip", "fmt": {"num": "[青]#,##0\"本\""}}), &d, String::new(), 535., 200.);
+        let k = kpi(&json!({"source": "src:wip", "fmt": {"num": "[青]#,##0\"本\""}}), &d, String::new(), 535., 200., &tm);
         assert_eq!((k.text.as_str(), k.unit.as_str(), k.color), ("1,200本", "", Some(0x1f5fbf)));
-        let k = kpi(&json!({"source": "src:wip", "fmt": {"num": "0.0", "unit": "k"}}), &d, String::new(), 535., 200.);
+        let k = kpi(&json!({"source": "src:wip", "fmt": {"num": "0.0", "unit": "k"}}), &d, String::new(), 535., 200., &tm);
         assert_eq!((k.text.as_str(), k.unit.as_str(), k.color), ("1.2", "ロット", None));
         let p = json!({"source": "src:wip", "fmt": {"num": "[赤]0", "kpi": "bar", "target": 1500}});
-        let t = kpi(&p, &d, String::new(), 535., 200.).target.unwrap();
+        let t = kpi(&p, &d, String::new(), 535., 200., &tm).target.unwrap();
         assert_eq!((t.num.as_str(), t.goal.as_str(), t.ncolor), ("1200", "1500", Some(0xc62828)));
     }
 
@@ -833,27 +895,27 @@ mod tests {
     fn kpi_target_bar_row_and_gauge() {
         let d = json!({"cells": [{"c": [], "r": [], "v": [1200]}], "measures": [{"agg": "lots"}]});
         let p = |kpi: &str, t: f64| json!({"source": "src:wip", "fmt": {"kpi": kpi, "target": t}});
-        let k = kpi(&p("bar", 1500.), &d, String::new(), 535., 200.);
+        let k = kpi(&p("bar", 1500.), &d, String::new(), 535., 200., &tm);
         let t = k.target.clone().unwrap();
         assert_eq!(
             (t.look.as_str(), t.num.as_str(), t.unit.as_str(), t.goal.as_str(), t.rate.as_str()),
             ("bar", "1,200", "ロット", "1,500", "80%")
         );
         assert_eq!((t.ok, t.fill, t.size, k.dr), (false, 0.8, 64., false));
-        let t = kpi(&p("bar", 1500.), &d, String::new(), 535., 73.).target.unwrap();
+        let t = kpi(&p("bar", 1500.), &d, String::new(), 535., 73., &tm).target.unwrap();
         assert_eq!((t.look.as_str(), t.size), ("row", 40.));
-        let t = kpi(&p("gauge", 800.), &d, String::new(), 535., 200.).target.unwrap();
+        let t = kpi(&p("gauge", 800.), &d, String::new(), 535., 200., &tm).target.unwrap();
         assert_eq!((t.look.as_str(), t.rate.as_str(), t.ok, t.fill, t.size), ("gauge", "150%", true, 1., 54.));
         // 横に広い数は弧の内側に入る大きさまで縮める（535×100: 半径 66・内側 58.7・単位は 11px より小さくしない → 33 でなく 19）
-        assert_eq!(kpi(&p("gauge", 800.), &d, String::new(), 535., 100.).target.unwrap().size, 19.);
+        assert_eq!(kpi(&p("gauge", 800.), &d, String::new(), 535., 100., &tm).target.unwrap().size, 19.);
         // 弧の内に数が 16px で入らない低いパネルは 1 行の形（「1,200ロット」は 535 幅で 90px が境）
-        let t = kpi(&p("gauge", 800.), &d, String::new(), 535., 89.).target.unwrap();
+        let t = kpi(&p("gauge", 800.), &d, String::new(), 535., 89., &tm).target.unwrap();
         assert_eq!((t.look.as_str(), t.size), ("row", 40.));
-        assert_eq!(kpi(&p("gauge", 800.), &d, String::new(), 535., 57.).target.unwrap().size, 35.);
-        let t = kpi(&p("gauge", 800.), &d, String::new(), 535., 90.).target.unwrap();
+        assert_eq!(kpi(&p("gauge", 800.), &d, String::new(), 535., 57., &tm).target.unwrap().size, 35.);
+        let t = kpi(&p("gauge", 800.), &d, String::new(), 535., 90., &tm).target.unwrap();
         assert_eq!((t.look.as_str(), t.size), ("gauge", 16.));
         for (look, goal) in [("", 1500.), ("bar", 0.)] {
-            let k = kpi(&p(look, goal), &d, String::new(), 535., 200.);
+            let k = kpi(&p(look, goal), &d, String::new(), 535., 200., &tm);
             assert!(k.target.is_none() && k.dr, "{look} {goal}");
         }
     }

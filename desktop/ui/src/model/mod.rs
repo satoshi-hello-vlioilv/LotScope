@@ -14,6 +14,7 @@ pub mod edit;
 pub mod fmt;
 pub mod fmttab;
 pub mod grid;
+pub mod kpilay;
 pub mod look;
 pub mod menu;
 pub mod numfmt;

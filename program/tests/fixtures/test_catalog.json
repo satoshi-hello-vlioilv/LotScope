@@ -2203,6 +2203,22 @@
   "desktop/ui/src/model/fmttab.rs#tab_shows_fields_by_category": {
    "why": "版 3.177.0: 書式のタブに出す欄（分類ごとの単位と小数／千・万で割る・前後の字・コードと例・数字は後ろの字を出さない・グラフは配置と字を出さず後の段と書く・見本の 3 つの値）",
    "mutation": "版 3.177.0 に流した: 数字のパネルでも後ろの字の欄を出す（!kpi を見ない）→ tab_shows_fields_by_category が FAILED"
+  },
+  "desktop/ui/src/model/kpilay.rs#places_and_pairs": {
+   "why": "版 3.178.0（GPUI の ④ 置き方）: 期間・元を上に置く形（kmeta top）・高さに空きがあるときだけの添えの値（2〜4 つ目）・同じ大きさで並べる値（kpair side・stack。3 つまで・名前と数と単位）・値が 1 つなら並べない（今の画面の kpi・kpiPair）",
+   "mutation": "版 3.178.0 に流した: 値が 1 つでも並べる（vals.len() > 1 を >= 1 に）→ places_and_pairs が FAILED"
+  },
+  "desktop/ui/src/model/kpilay.rs#squeeze_and_tight": {
+   "why": "版 3.178.0: 選んだ置き方のまま入らないときの決まり（数を 1px〈並べた数は 2px〉ずつ縮める → 添え書きを 11px → 出さずに数を入るだけ大きく・幅が入らないときも外す）と、きつい印（16px 未満・外した・なお入らない。今の画面の squeeze）",
+   "mutation": "版 3.178.0 に流した: 添え書きを外す段を飛ばす → squeeze_and_tight が FAILED"
+  },
+  "desktop/ui/src/model/kpilay.rs#klay_and_note": {
+   "why": "版 3.178.0: ④ の見本の札（選んでいる札・値が 1 つなら並べる 2 つは押せない）と、きつい形の知らせの字（今の画面の kfit。外したときは出す直し方・縮んだときは大きさ）",
+   "mutation": "版 3.178.0 に流した: 値が 1 つでも並べる札を押せる（n >= 2 を >= 1 に）→ klay_and_note が FAILED"
+  },
+  "desktop/ui/src/model/kpilay.rs#inline_when_two_rows_do_not_fit": {
+   "why": "版 3.178.0: 並べた値が 2 行（名前の下に数）では入らない低いパネル（1280 の 412×62 など）は、名前と数を 1 行に並べて切らない（今の画面は切れたまま描く。GPUI が先に直した所）。きつい印は今の画面と同じ。2 行で入る・1 行でも入らないパネルは 1 行にしない",
+   "mutation": "版 3.178.0 に流した: 1 行の形を選ばない（inline_z の答えを捨てる）→ inline_when_two_rows_do_not_fit が FAILED"
   }
  }
 }

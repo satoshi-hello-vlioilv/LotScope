@@ -512,7 +512,16 @@ impl Dashboard {
                     return;
                 }
             }
-            DeAct::Fmt(k, v) => look::set_fmt(&mut c.p, k, Value::String(v)),
+            DeAct::Fmt(k, v) => {
+                look::set_fmt(&mut c.p, k, Value::String(v));
+                // ④ 置き方の札は、押すとパネルが替わり、入りきらなければ ④ の下に知らせが出る。知らせまで見えるように ④ の節を送る
+                if matches!(k, "kpair" | "kmeta") {
+                    if let Some(ix) = self.de_secs.iter().position(|x| *x == Some(3)) {
+                        self.de_scroll.scroll_to_item(ix);
+                        cx.on_next_frame(window, |_, _, cx| cx.notify());
+                    }
+                }
+            }
             DeAct::UtextAuto => look::set_fmt(&mut c.p, "utext", Value::Null),
             DeAct::Later(what, stage) => {
                 self.say(&format!("{what}は、後の段（{stage}）で移します"), cx);
@@ -999,15 +1008,15 @@ impl Dashboard {
                     .done(),
             );
         }
-        // ③ 形・④ 置き方（後の段 G2c-3）
+        // ③ 形・④ 置き方（数字のパネルのとき。model::kpilay::klay）
         out.push((Some(1), m));
         m = sec(2);
         if let Some(x) = &v.vis {
             m = m.child(self.de_vis(x, cx));
         }
         out.push((Some(2), m));
-        if v.steps.len() > 3 {
-            out.push((Some(3), sec(3).child(hint(LATER_3))));
+        if let Some(k) = &v.klay {
+            out.push((Some(3), sec(3).child(self.de_klay(k, cx))));
         }
         out
     }
