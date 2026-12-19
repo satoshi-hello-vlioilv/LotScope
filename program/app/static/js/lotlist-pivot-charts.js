@@ -194,6 +194,8 @@
         + `<text x="${x1 - 2}" y="${yy - 4}" text-anchor="end" class="pv-ax pv-ref-t" fill="${c}">${esc(r.label || "")}${r.label ? " " : ""}${esc(nf(r.value))}</text>`;
     }).join("");
   }
+  /** 横棒で基準線の名前のために上に空ける帯の高さ（名前の字 11〜13px と、その下の空き） */
+  const REF_BAND = 14;
   /** 縦の基準線（横棒・ヒストグラム: 値が横に並ぶ形）。x … 値 → 横の位置 */
   function refLinesX(x, top, bottom, left, right) {
     return (F.refs || []).map((r) => {
@@ -630,8 +632,10 @@
       // 名前の字の幅（いちばん長い名前を測る。幅の 4 割まで）だけ左を空ける（版 3.47.0。前は字の数 × 12.5px・詰めない形は 160px 決め打ちで、長い名前が左へはみ出した）
       // 棒の太さ（版 3.149.0）: 行が高いとき（項目が少なく 1 行が 56px を超える）は 18px 止まりにせず、行の高さの 3 割強（30px まで）。前は 100px の行に 18px の細い棒で、白が目立った
       const longest = Math.max(0, ...names.map((t) => textW(t)));
-      const pl = Math.round(Math.max(ctx.compact ? 44 : 80, Math.min(W * 0.4, longest + 16))), pr = pad(ctx, 70, 52), pt = pad(ctx, 8, 4);
-      const rh = (H - pad(ctx, 30, 8)) / Math.max(data.length, 1), bh = Math.max(3, Math.min(Math.max(18, Math.min(30, rh * 0.32)), rh * 0.75 / series.length)), iw = W - pl - pr;
+      // 基準線があれば、上に名前の帯（REF_BAND）を空けて、名前が 1 行目の棒に掛からないようにする（線は帯の上から引く）
+      const rt = pad(ctx, 8, 4), band = (F.refs || []).length ? REF_BAND : 0;
+      const pl = Math.round(Math.max(ctx.compact ? 44 : 80, Math.min(W * 0.4, longest + 16))), pr = pad(ctx, 70, 52), pt = rt + band;
+      const rh = (H - pad(ctx, 30, 8) - band) / Math.max(data.length, 1), bh = Math.max(3, Math.min(Math.max(18, Math.min(30, rh * 0.32)), rh * 0.75 / series.length)), iw = W - pl - pr;
       data.forEach((r, i) => {
         g += `<text x="${pl - 8}" y="${pt + rh * (i + 0.5) + 4}" text-anchor="end" class="pv-ax">${esc(fitW(names[i], pl - 10))}</text>`;
         series.forEach((q, k) => {
@@ -641,7 +645,7 @@
           else if (series.length === 1 || LBL.top) g += `<text x="${pl + w + 6}" y="${by + bh - 2}" class="${LBL.top ? "pv-vl" : "pv-ax"}">${esc(lf(v, q.name))}</text>`;
         });
       });
-      g += refLinesX((v) => pl + iw * frac(v), pt, H - pad(ctx, 30, 8) + pt, pl, pl + iw);
+      g += refLinesX((v) => pl + iw * frac(v), rt, pt + rh * data.length, pl, pl + iw);
     }
     const note = (wanted ? '<small class="pv-cnote">時系列は、行の 1 段目が日付（年月日・年月・年）か作業日のときに描けます。いまは棒で出しています</small>' : "")
       + (dataRows(m).length > 80 ? '<small class="pv-cnote">先頭 80 件まで描いています</small>' : "");
@@ -1038,7 +1042,8 @@
       // 横の積み上げ（版 3.48.0。利用者の要望 2026-10-21 の 3 回目の 2）: 行の段を縦に並べ、内訳を左から右へ積む（名前が長い・項目が多いとき）。
       // 左は名前の字の幅（横棒と同じ決め方）・下に目盛り・右に合計の数
       const longest = Math.max(0, ...names.map((t) => textW(t)));
-      const pl = Math.round(Math.max(ctx.compact ? 44 : 80, Math.min(W * 0.4, longest + 16))), pr = share ? pad(ctx, 20, 10) : pad(ctx, 64, 48), pt = pad(ctx, 8, 4), pb = 20;
+      const pl = Math.round(Math.max(ctx.compact ? 44 : 80, Math.min(W * 0.4, longest + 16))), pr = share ? pad(ctx, 20, 10) : pad(ctx, 64, 48), pb = 20;
+      const rt = pad(ctx, 8, 4), pt = rt + (!share && (F.refs || []).length ? REF_BAND : 0);
       const iw = Math.max(20, W - pl - pr), rh = (H - pt - pb) / Math.max(data.length, 1), bh = Math.max(3, Math.min(44, rh * 0.62));
       const xOf = (v) => pl + iw * Math.max(0, Math.min(1, (v - lo) / (max - lo)));
       let g = "";
@@ -1062,7 +1067,7 @@
         });
         if (!share && tops[i] && (LBL.top || series.length > 1)) g += `<text x="${xOf(tops[i]) + 5}" y="${cy + 4}" class="${LBL.top ? "pv-vl" : "pv-ax"}">${esc(lf(tops[i]))}</text>`;
       });
-      g += `<line x1="${pl}" x2="${pl}" y1="${pt}" y2="${H - pb}" class="pv-axis"/>` + (share ? "" : refLinesX(xOf, pt, H - pb, pl, pl + iw));
+      g += `<line x1="${pl}" x2="${pl}" y1="${pt}" y2="${H - pb}" class="pv-axis"/>` + (share ? "" : refLinesX(xOf, rt, H - pb, pl, pl + iw));
       return { svg: svgOf(W, H, g, kindName), legend: legendHtml(series.map((q) => [q.name, q.color, "bar"])) + note };
     }
     const pl = pad(ctx, 60, 44), pr = pad(ctx, 20, 10), pt = LBL.top ? 22 : 12, iw = W - pl - pr, cat = catAxis(names, iw, H, ctx);

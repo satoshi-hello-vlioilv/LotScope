@@ -22,6 +22,7 @@ pub mod panel;
 pub mod pcalc;
 pub mod pop;
 pub mod screen;
+pub mod series;
 pub mod slice;
 pub mod tabs;
 pub mod vfilter;

@@ -259,6 +259,18 @@
   {"name": "④ 置き方で値を左右に 2 つ", "steps": ["db-editmode", "db-edit=wipTotal", "de-add=vals|製造材質", "de-kpair=side"]},
   {"name": "④ 置き方で値を上下に 2 つ・期間を下", "steps": ["db-editmode", "db-edit=wipTotal", "de-add=vals|製造材質", "de-kpair=stack", "de-kmeta=def"]},
   {"name": "④ 置き方で値を上下に 2 つ・期間を上にして当てる", "steps": ["db-editmode", "db-edit=wipTotal", "de-add=vals|製造材質", "de-kpair=stack", "de-kmeta=top", "de-apply"]},
-  {"name": "高い横棒のパネルを数字にして値を 2 つ（添えの値）", "steps": ["db-editmode", "db-edit=wipClass", "de-formmore", "de-vis=kpi", "de-add=vals|製造材質"]}
+  {"name": "高い横棒のパネルを数字にして値を 2 つ（添えの値）", "steps": ["db-editmode", "db-edit=wipClass", "de-formmore", "de-vis=kpi", "de-add=vals|製造材質"]},
+  {"name": "横棒の数値ラベルを棒の中にして字を大きくする", "steps": ["db-editmode", "db-edit=wipClass", "de-pane=fmt", "de-flabels=inside", "de-fsize=l"]},
+  {"name": "横棒の数値ラベルをなしにする", "steps": ["db-editmode", "db-edit=wipClass", "de-pane=fmt", "de-flabels=none"]},
+  {"name": "横棒に基準線を足して値・名前・色を打つ", "steps": ["db-editmode", "db-edit=wipClass", "de-pane=fmt", "de-refadd", "type:de-refv=0=300", "type:de-refl=0=上限", "de-refc=0:2"]},
+  {"name": "横棒の目盛りの最大を打ち、基準線を 2 本足して 1 本消す", "steps": ["db-editmode", "db-edit=wipClass", "de-pane=fmt", "type:de-fymax=1000", "de-refadd", "de-refadd", "type:de-refv=1=500", "de-refdel=0"]},
+  {"name": "基準線を 4 本まで足す", "steps": ["db-editmode", "db-edit=wipClass", "de-pane=fmt", "de-refadd", "de-refadd", "de-refadd", "de-refadd"]},
+  {"name": "横棒の横軸の日付の形・字の向き・凡例を選ぶ", "steps": ["db-editmode", "db-edit=wipClass", "de-pane=fmt", "pick:de-fxdate|mdw", "de-fxrot=45", "de-flegend=bottom"]},
+  {"name": "時の縦棒の補助線を外して目盛りの最小を打つ", "steps": ["db-editmode", "db-edit=workDays", "de-pane=fmt", "de-fgrid", "type:de-fymin=10"]},
+  {"name": "時の縦棒の数値ラベルを両方にして基準線を足す", "steps": ["db-editmode", "db-edit=workDays", "de-pane=fmt", "de-flabels=both", "de-refadd", "type:de-refv=0=40", "type:de-refl=0=目安"]},
+  {"name": "時の縦棒の系列の数値を出さないにして戻す", "steps": ["db-editmode", "db-edit=workDays", "de-pane=fmt", "de-slab=0:off"]},
+  {"name": "時の縦棒の系列の書式を決めて元に戻す", "steps": ["db-editmode", "db-edit=workDays", "de-pane=fmt", "de-slab=0:top", "de-serx=0"]},
+  {"name": "時の縦棒の系列を線にする", "steps": ["db-editmode", "db-edit=workDays", "de-pane=fmt", "de-skind=0:line"], "differs": [{"at": ".panels[5].body", "why": "時の縦棒の系列を線にすると、今の画面は線と点で描く。GPUI の線・面の形は後の段（G2c-3c-2）で描くので、いまは棒のまま描き、下の知らせでそう言う（黙って違う形にしない。GPUI_PLAN 段 G2c-3c-1）"}, {"at": ".panels[5].foot", "why": "時の縦棒の系列を線にすると、今の画面は線と点で描く。GPUI の線・面の形は後の段（G2c-3c-2）で描くので、いまは棒のまま描き、下の知らせでそう言う（黙って違う形にしない。GPUI_PLAN 段 G2c-3c-1）"}, {"at": ".panels[5].ink", "why": "時の縦棒の系列を線にすると、今の画面は線と点で描く。GPUI の線・面の形は後の段（G2c-3c-2）で描くので、いまは棒のまま描き、下の知らせでそう言う（黙って違う形にしない。GPUI_PLAN 段 G2c-3c-1）"}]},
+  {"name": "時の縦棒の系列を線にして破線・右の目盛り", "steps": ["db-editmode", "db-edit=workDays", "de-pane=fmt", "de-skind=0:line", "de-sdash=0:1", "de-saxis=0:right"], "differs": [{"at": ".panels[5].body", "why": "時の縦棒の系列を線にすると、今の画面は線と点で描く。GPUI の線・面の形は後の段（G2c-3c-2）で描くので、いまは棒のまま描き、下の知らせでそう言う（黙って違う形にしない。GPUI_PLAN 段 G2c-3c-1）"}, {"at": ".panels[5].foot", "why": "時の縦棒の系列を線にすると、今の画面は線と点で描く。GPUI の線・面の形は後の段（G2c-3c-2）で描くので、いまは棒のまま描き、下の知らせでそう言う（黙って違う形にしない。GPUI_PLAN 段 G2c-3c-1）"}, {"at": ".panels[5].ink", "why": "時の縦棒の系列を線にすると、今の画面は線と点で描く。GPUI の線・面の形は後の段（G2c-3c-2）で描くので、いまは棒のまま描き、下の知らせでそう言う（黙って違う形にしない。GPUI_PLAN 段 G2c-3c-1）"}]}
 ]
 }
