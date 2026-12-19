@@ -75,6 +75,8 @@
   const LABELS = [["", "自動"], ["none", "なし"], ["top", "上"], ["inside", "棒の中"], ["both", "両方"]];
   // 線・面の形（棒の無い形）の数値ラベルは、付けるか付けないかだけ（「棒の中」「両方」は線では効かず、迷わせた: 版 3.41.0）
   const LINE_VIS = new Set(["line", "area"]);
+  // 値が横に伸びる形（横棒・積み上げ横棒・100%積み上げ横棒）: 書式の項目の軸は「縦軸」・値の範囲は「横軸」と呼ぶ（名前は傾けないので字の向きは出さない）
+  const HORIZ_VIS = new Set(["bar", "hstack", "hstack100"]);
   const LINE_LABELS = [["", "自動"], ["none", "なし"], ["top", "付ける"]];
   // 系列ごとの数値ラベル・線（版 3.41.0）。"" はパネルの「数値」に従う
   const SER_LABELS = [["", "パネルに従う"], ["top", "上"], ["below", "下"], ["off", "出さない"]];
@@ -100,6 +102,23 @@
   const LEGENDS = [["", "自動"], ["none", "出さない"], ["top", "上"], ["bottom", "下"]];
   const SIZES = [["s", "小"], ["", "中"], ["l", "大"]];
   const REF_COLORS = ["#c9564a", "#b5822a", "#2f7d78", "#3f6591", "#5a6f77"];
+  // 足す基準線の値: 描いた値（葉のセル〈行・列の段がそろった物〉の chartAt の値）の平均 → 最大 → 最小を有効 2 桁に丸め、引いてある線と
+  // 同じでない最初の物。無ければ 0（前は いつも 0 で、目盛りの底に重なって見えなかった）。GPUI の fmttab::ref_pick と同じ数
+  const sig2 = (x) => {
+    if (!x || !isFinite(x)) return 0;
+    const e = Math.floor(Math.log10(Math.abs(x))) - 1, k = Math.pow(10, Math.abs(e));
+    const n = e >= 0 ? Math.floor(Math.abs(x) / k + 0.5) * k : Math.floor(Math.abs(x) * k + 0.5) / k;
+    return x < 0 ? -n : n;
+  };
+  const refPick = (p, d) => {
+    if (!d || !d.dims) return 0;
+    const nr = (d.dims.rows || []).length, nc = (d.dims.cols || []).length, j = (p.body && p.body.chartAt) || 0;
+    const vs = (d.cells || []).filter((x) => (x.r || []).length === nr && (x.c || []).length === nc)
+      .map((x) => (x.v || [])[j]).filter((v) => typeof v === "number" && isFinite(v));
+    if (!vs.length) return 0;
+    const used = ((p.fmt || {}).refs || []).map((r) => +r.value);
+    return [vs.reduce((a, v) => a + v, 0) / vs.length, Math.max(...vs), Math.min(...vs)].map(sig2).find((v) => !used.includes(v)) ?? 0;
+  };
   // まとまりの色（"" はデータの種類の色＝仕掛は藍・作業実績は青緑・品質データは琥珀。ほかは区分の色と同じ並び）
   const GROUP_COLORS = ["", "#7658ae", "#5c8a2a", "#8a5f18", "#5a6f77", "#8e4f76"];
   /* ---- JSON の列（版 3.120.0。js/json-expand.js）: カラムの欄の入口「{ } JSON の列 n · 分ける…」と、分けた表の札の「›」 ---- */
@@ -1372,7 +1391,8 @@
     if (!d || !d.cells || !d.dims) return [];
     const m = C.buildModel(d, { sub: false, grand: false });
     if (m.nc) return m.cols.filter((c) => c.type === "data").slice(0, 12).map((c) => m.colName(c));
-    const rows = m.rows.filter((r) => r.type === "data");
+    // 行の名前の系列は、グラフと同じ並べ替え・上位 N（trimRows）で並べる（前は答えの並びのままで、大きい順の横棒と系列の行の順が食い違った）
+    const rows = P.trimRows(m, p, Infinity).m.rows.filter((r) => r.type === "data");
     if (["column", "bar", "lollipop", "donut", "treemap", "pareto", "bubble", "box", "violin"].includes(p.visual) && rows.length <= 16) return rows.map((r) => m.rowName(r));
     return d.measures.map(P.seriesNamer(d.measures));     // グラフの凡例と同じ名（式を出さない値は式を外す。版 3.138.0）
   }
@@ -1411,10 +1431,12 @@
     }).join("")}</div>` : '<small class="de-hint">数え終えると、系列の名前が並びます</small>';
     const refs = (fm.refs || []).map((r, i) => `<div class="de-ref" data-i="${i}"><input type="number" step="any" value="${r.value}" data-de-refv aria-label="基準線の値" class="de-n2"><input value="${esc(r.label || "")}" data-de-refl maxlength="20" placeholder="名前（目標・上限など）" aria-label="基準線の名前">`
       + `<span class="de-sws">${REF_COLORS.map((c) => `<button type="button" class="de-sw${(r.color || REF_COLORS[0]) === c ? " on" : ""}" style="--sw:${c}" data-de-refc="${c}" aria-label="色 ${c}"></button>`).join("")}</span><button type="button" class="icon-btn" data-de-refdel="${i}" aria-label="この基準線を外す">×</button></div>`).join("");
-    return `<div class="de-fmt"><div class="de-sec"><h4>数値と軸<small>数値ラベル・横軸・縦軸（系列ごとの数値は下の「系列」で）</small></h4>`
+    // 項目の軸（日付の形・字の向き）と値の軸（範囲・補助線）の名前は、グラフの向きで決める（横棒は値が横: 前は横棒でも値の範囲を「縦軸」と呼んだ）
+    const horiz = HORIZ_VIS.has(p.visual), [catAx, valAx] = horiz ? ["縦軸", "横軸"] : ["横軸", "縦軸"];
+    return `<div class="de-fmt"><div class="de-sec"><h4>数値と軸<small>数値ラベル・${catAx}・${valAx}（系列ごとの数値は下の「系列」で）</small></h4>`
       + `<div class="de-row"><span class="de-l">数値</span>${segs("flabels", LINE_VIS.has(p.visual) ? LINE_LABELS : LABELS, fm.labels || "", "数値ラベル")}</div>`
-      + `<div class="de-row"><span class="de-l">横軸</span>${sel("xdate", XDATES, fm.xdate || "", "横軸の日付の形")}${segs("fxrot", XROTS, fm.xrot || "", "横軸の字の向き")}</div>`
-      + `<div class="de-row"><span class="de-l">縦軸</span><label class="pv-ck">最小<input type="number" step="any" data-de-fymin value="${fm.ymin ?? ""}" placeholder="自動" class="de-n2"></label><label class="pv-ck">最大<input type="number" step="any" data-de-fymax value="${fm.ymax ?? ""}" placeholder="自動" class="de-n2"></label>`
+      + `<div class="de-row"><span class="de-l">${catAx}</span>${sel("xdate", XDATES, fm.xdate || "", `${catAx}の日付の形`)}${horiz ? "" : segs("fxrot", XROTS, fm.xrot || "", `${catAx}の字の向き`)}</div>`
+      + `<div class="de-row"><span class="de-l">${valAx}</span><label class="pv-ck">最小<input type="number" step="any" data-de-fymin value="${fm.ymin ?? ""}" placeholder="自動" class="de-n2"></label><label class="pv-ck">最大<input type="number" step="any" data-de-fymax value="${fm.ymax ?? ""}" placeholder="自動" class="de-n2"></label>`
       + `<label class="pv-ck"><input type="checkbox" data-de-fgrid${fm.grid === false ? "" : " checked"}>補助線</label></div>`
       + `</div>` + sec("表示形式", "数の形・単位・桁", numFmtHtml(fm, digits, sel))
       + `<div class="de-sec"><h4>凡例と基準線<small>凡例・字の大きさ・目標や規格の線</small></h4><div class="de-row"><span class="de-l">凡例</span>${segs("flegend", LEGENDS, fm.legend || "", "凡例")}<span class="de-l2">字</span>${segs("fsize", SIZES, fm.size || "", "字の大きさ")}</div>`
@@ -2101,7 +2123,7 @@
       changed(false);
     }],
     [D.has("deScolx"), (b) => { const cs = { ...((p.fmt || {}).colors || {}) }; delete cs[b.dataset.deScolx]; setFmt("colors", Object.keys(cs).length ? cs : ""); }],
-    [D.has("deRefadd"), () => { const fm = p.fmt || {}; setFmt("refs", (fm.refs || []).concat([{ value: 0, label: "目標", color: REF_COLORS[0] }])); }],
+    [D.has("deRefadd"), () => { const fm = p.fmt || {}, v = refPick(p, host.answer && host.answer()); setFmt("refs", (fm.refs || []).concat([{ value: v, label: "目標", color: REF_COLORS[0] }])); }],
     [D.has("deRefdel"), (b) => { const r = ((p.fmt || {}).refs || []).slice(); r.splice(+b.dataset.deRefdel, 1); setFmt("refs", r.length ? r : ""); }],
     [D.has("deRefc"), (b) => { const r = ((p.fmt || {}).refs || []).map((x) => ({ ...x })), i = +b.closest(".de-ref").dataset.i; r[i].color = b.dataset.deRefc; setFmt("refs", r); }],
     // 計算列

@@ -1,13 +1,13 @@
 //! パネル（枠と中身）。枠は dashboard.css の .db-p（白い面・角丸 10・枠 1・影・題の段・添え書き・下の知らせ）、中身は形ごと
 //! （数字・横棒・時の縦棒・合わせた表）。置き場と値は見せる値（model::screen::Panel）で決まっていて、ここは描くだけ。
 
-use super::look::{arc, mark, Ink};
+use super::look::{arc, mark, polygon, polyline, Ink};
 use super::table;
 use crate::model::bubble::Bubble;
 use crate::model::drill;
 use crate::model::edit::Tools;
 use crate::model::kpilay as kl;
-use crate::model::panel::{frac_of, js_len, BarLayout, Bars, Facets, Kpi, RefLine, Target, Trend};
+use crate::model::panel::{frac_of, js_len, BarLayout, Bars, Facets, Kpi, Mark, RefLine, Target, Trend};
 use crate::model::screen::{Body, EditVm, Panel};
 use crate::theme::{dash as dc, fs, pal, u};
 use crate::widgets::{alpha, hex, icon, line, rect, shadow_sm, text_at, text_w, Align, Icon};
@@ -869,9 +869,12 @@ fn bars(b: &Bars, l: &BarLayout, ink: Ink, style: &str, nums: &mut Nums) -> Div 
             String::new(),
         );
         g = g.child(el, Some(id));
-        // 数値ラベルが棒の中: 字が棒に入れば、棒の右の端の内に白い字（.pv-in）。入らなければ棒の右（1 つの系列は、上でなくても出す）
+        // 数値ラベルが棒の中: 字が棒に入れば、棒の右の端の内に白い字（.pv-in）。入らなければ棒の右（1 つの系列は、上でなくても出す。「なし」・「出さない」は出さない）
         if b.inside && r.v != 0. && bw >= js_len(&r.text) as f32 * 6.2 + 8. && l.bh >= 11. {
             g = g.child(in_label(text_at(r.text.clone(), l.pl + bw - 4., by + l.bh / 2. + 4., b.fs, bw - 4., Align::End)), None);
+            continue;
+        }
+        if !b.values {
             continue;
         }
         let lab = text_at(r.text.clone(), l.pl + bw + 6., by + l.bh - 2., b.fs, l.pr + 40., Align::Start);
@@ -881,11 +884,13 @@ fn bars(b: &Bars, l: &BarLayout, ink: Ink, style: &str, nums: &mut Nums) -> Div 
         );
     }
     // 基準線（refLinesX: 棒の欄の横の割合の所に、名前の帯の上〜最後の行の下まで縦の破線。名前は線の右、帯の中）
-    let bottom = l.pt + l.rh * b.rows.len() as f32;
+    // 線は棒の右の値の札の所で切る（model の bar_ref_segs を screen が segs に入れる）
     for r in &b.refs {
         let x = l.pl + l.iw * r.at;
-        for seg in dashed_v(x, l.rt, bottom, hex(r.color)) {
-            g = g.child(seg, None);
+        for &(y0, y1) in &r.segs {
+            for seg in dashed_v(x, y0, y1, hex(r.color)) {
+                g = g.child(seg, None);
+            }
         }
         g = g.child(ref_label(r, x + 3., l.rt + 10., b.fs, Align::Start, ink), None);
     }
@@ -921,46 +926,84 @@ fn trend(t: &Trend, w: f32, h: f32, ink: Ink, style: &str, nums: &mut Nums) -> D
     let l = t.layout;
     let n = t.days.len();
     let base = l.pt + l.ih;
+    // 縦の目盛り: 左は描く所の左に右寄せ・右の目盛りは右の空きに左寄せ（今の画面の axisY）
     for (f, label) in &t.ticks {
         let y = l.pt + l.ih * (1. - f);
         if t.grid {
-            g = g.child(rect(l.pl, y, w - 56. - l.pl, 1., alpha(dc::GRID_LINE, ink.rule)), None);
+            g = g.child(rect(l.pl, y, w - l.cut - 56. - l.pl, 1., alpha(dc::GRID_LINE, ink.rule)), None);
         }
-        g = g.child(text_at(label.clone(), l.pl - 6., y + 4., t.fs, l.pl - 8., Align::End).text_color(hex(ink.axis)), None);
+        let tx = if t.right {
+            text_at(label.clone(), w - l.cut - 50., y + 4., t.fs, 48., Align::Start)
+        } else {
+            text_at(label.clone(), l.pl - 6., y + 4., t.fs, l.pl - 8., Align::End)
+        };
+        g = g.child(tx.text_color(hex(ink.axis)), None);
     }
     let slot = l.iw / n.max(1) as f32;
     let every = t.days.iter().skip(1).position(|d| !d.tick.is_empty()).map(|i| i + 1).unwrap_or(n.max(1));
-    let (mut labels, mut inside) = (Vec::new(), Vec::new());
+    let key = |d: &crate::model::panel::Day| drill::key(None, &[Value::String(d.key.clone())], &[], 0);
+    let mut inside = Vec::new();
+    match t.mark {
+        Mark::Bar => {
+            for (i, d) in t.days.iter().enumerate() {
+                if d.v == 0. || d.gap {
+                    continue;
+                }
+                let (x, y) = (l.x(i, n), t.y(d.v));
+                if !d.inside.is_empty() {
+                    inside.push(in_label(text_at(d.inside.clone(), x, y + 13., t.fs, l.bw, Align::Middle)));
+                }
+                let bar = dr_rect(mark(x - l.bw / 2., y, l.bw, base - y, t.color, 0.82, style));
+                let (el, id) = nums.wrap(bar, key(d), d.title.clone(), String::new());
+                g = g.child(el, Some(id));
+            }
+        }
+        Mark::Line | Mark::Area => {
+            // 面（値のある点を底から結ぶ: 不透明度 .3）→ 線（値の無い日で切る・破線は 6 引いて 4 空ける）→ 点（白の地に系列の色の縁。120 日まで）
+            let pts: Vec<Option<(f32, f32)>> = t.days.iter().enumerate().map(|(i, d)| (!d.gap).then(|| (l.x(i, n), t.y(d.v)))).collect();
+            let on: Vec<(f32, f32)> = pts.iter().flatten().copied().collect();
+            if t.mark == Mark::Area && on.len() > 1 {
+                let mut poly = vec![(on[0].0, base)];
+                poly.extend(&on);
+                poly.push((on[on.len() - 1].0, base));
+                g = g.child(div().absolute().size_full().child(polygon(poly, alpha(t.color, 0.3))), None);
+            }
+            let runs = pts.split(Option::is_none).map(|r| r.iter().flatten().copied().collect::<Vec<_>>()).filter(|r| r.len() > 1);
+            for run in runs {
+                let pieces = if t.dash { crate::model::panel::dash_runs(&run, 6., 4.) } else { vec![run] };
+                for p in pieces {
+                    g = g.child(div().absolute().size_full().child(polyline(p, 2.2, hex(t.color))), None);
+                }
+            }
+            if n <= 120 {
+                let r = if t.mark == Mark::Area { 2.2 } else { 2.8 } + 0.9;
+                for (d, p) in t.days.iter().zip(&pts) {
+                    let Some((x, y)) = *p else { continue };
+                    let dot = div()
+                        .absolute()
+                        .left(u(x - r))
+                        .top(u(y - r))
+                        .size(u(r * 2.))
+                        .rounded_full()
+                        .bg(hex(ink.surface))
+                        .border(u(1.8))
+                        .border_color(hex(t.color));
+                    let (el, id) = nums.wrap(dr_rect(dot), key(d), d.title.clone(), String::new());
+                    g = g.child(el, Some(id));
+                }
+            }
+        }
+    }
     for (i, d) in t.days.iter().enumerate() {
-        let x = l.x(i, n);
-        if d.v != 0. {
-            let y = t.y(d.v);
-            if !d.inside.is_empty() {
-                inside.push(in_label(text_at(d.inside.clone(), x, y + 13., t.fs, l.bw, Align::Middle)));
-            }
-            let bar = dr_rect(mark(x - l.bw / 2., y, l.bw, base - y, t.color, 0.82, style));
-            let (el, id) = nums.wrap(bar, drill::key(None, &[Value::String(d.key.clone())], &[], 0), d.title.clone(), String::new());
-            g = g.child(el, Some(id));
-            if !d.label.is_empty() {
-                // 値の札は棒を全部描いた後に重ねる（後の棒に隠れない。今の画面の SVG も札を後に描く）。
-                // 今の画面の .pv-vl は白い縁（stroke 4px）で、隣の棒に掛かっても字が読める。GPUI の字には縁が無いので、字の幅の白い板を敷く
-                let lw = d.label.chars().count() as f32 * 6.4 + 4.;
-                labels.push(
-                    text_at(d.label.clone(), x, y - 5., t.fs, lw, Align::Middle)
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(hex(ink.value))
-                        .bg(alpha(ink.surface, 0.9))
-                        .rounded(u(3.)),
-                );
-            }
+        if d.tick.is_empty() {
+            continue;
         }
-        if !d.tick.is_empty() {
-            g = g.child(
-                text_at(d.tick.clone(), x, h - l.pb + 16., t.fs, (slot * every as f32 - 4.).max(8.), Align::Middle)
-                    .text_color(hex(ink.axis)),
-                None,
-            );
-        }
+        let (x, at) = (l.x(i, n), h - l.pb + 16.);
+        g = if t.rot > 0 {
+            g.child(crate::widgets::rot_text(&d.tick, x, at, t.rot, t.fs, hex(ink.axis)), None)
+        } else {
+            g.child(text_at(d.tick.clone(), x, at, t.fs, (slot * every as f32 - 4.).max(8.), Align::Middle).text_color(hex(ink.axis)), None)
+        };
     }
     g = g.child(rect(l.pl, base, w - l.pr - l.pl, 1., alpha(dc::BASE_LINE, ink.rule)), None);
     // 棒の中の値の札は棒の後・基準線の後に上の値の札（今の画面の SVG の並び）
@@ -968,13 +1011,21 @@ fn trend(t: &Trend, w: f32, h: f32, ink: Ink, style: &str, nums: &mut Nums) -> D
         g = g.child(lab, None);
     }
     for r in &t.refs {
-        for seg in dashed(l.pl, w - l.pr, r.at, hex(r.color)) {
-            g = g.child(seg, None);
+        // 線は値の札の所で切り（model の ref_gaps）、名前は描く所の右の外（ref_pad・ref_names: 近い線の名前は 13px 離す）
+        for &(a, b) in &r.segs {
+            for seg in dashed(a, b, r.at, hex(r.color)) {
+                g = g.child(seg, None);
+            }
         }
-        g = g.child(ref_label(r, w - l.pr - 2., r.at - 4., t.fs, Align::End, ink), None);
+        g = g.child(ref_label(r, r.tx, r.ty, t.fs, Align::Start, ink), None);
     }
-    for lab in labels {
-        g = g.child(lab, None);
+    // 値の札は印を全部描いた後に重ねる（後の印に隠れない）。今の画面の .pv-vl は白い縁（stroke 4px）で、
+    // 棒・線に掛かっても字が読める。GPUI の字には縁が無いので、字の幅の白い板を敷く
+    for d in t.days.iter().filter(|d| !d.label.is_empty()) {
+        let lw = js_len(&d.label) as f32 * 6.4 + 4.;
+        let lab =
+            text_at(d.label.clone(), d.at.0, d.at.1, t.fs, lw, Align::Middle).font_weight(FontWeight::BOLD).text_color(hex(ink.value));
+        g = g.child(plate(lab, ink), None);
     }
     g.done()
 }

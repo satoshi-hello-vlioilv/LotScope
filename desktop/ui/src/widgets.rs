@@ -493,6 +493,40 @@ pub fn text_at(t: impl Into<SharedString>, x: f32, baseline: f32, size: f32, wid
     }
 }
 
+/// 傾けた字（今の画面の xText: translate(x + 3, baseline - 8) rotate(-deg)・text-anchor end）。札の右の端を目盛りの右上に置き、
+/// 左下へ読む。GPUI は字を回せないので、字を SVG の text にして描く（SVG の字の係はシステムの字体を読む。字体は画面と同じ）。
+/// 色は SVG の形に塗る 1 色。箱の大きさは字数×字の大きさで多めに取る（はみ出しても描く所は箱の中だけ）。
+pub fn rot_text(t: &str, x: f32, baseline: f32, deg: u16, size: f32, color: Hsla) -> gpui::AnyElement {
+    let (ax, ay) = (x + 3., baseline - 8.);
+    let len = t.chars().count().max(1) as f32 * size + 8.;
+    let (left, top) = (ax - len, ay - size - 4.);
+    let (bw, bh) = (len + size + 8., len + size + 8.);
+    let esc = t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+    let svg = format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="{bw}" height="{bh}" viewBox="0 0 {bw} {bh}"><text transform="translate({tx},{ty}) rotate(-{deg})" text-anchor="end" font-family="{font}" font-size="{size}" fill="#000">{esc}</text></svg>"##,
+        tx = ax - left,
+        ty = ay - top,
+        font = crate::theme::ui_font(),
+    );
+    let key: SharedString = format!("ls-rot:{svg}").into();
+    div()
+        .absolute()
+        .left(u(left))
+        .top(u(top))
+        .w(u(bw))
+        .h(u(bh))
+        .child(
+            gpui::canvas(
+                |_, _, _| {},
+                move |b, _, window, cx| {
+                    let _ = window.paint_svg(b, key.clone(), Some(svg.as_bytes()), gpui::TransformationMatrix::unit(), color, cx);
+                },
+            )
+            .size_full(),
+        )
+        .into_any_element()
+}
+
 /// 塗った四角（グラフの棒・線）。
 pub fn rect(x: f32, y: f32, w: f32, h: f32, color: Hsla) -> Div {
     div().absolute().left(u(x)).top(u(y)).w(u(w.max(0.))).h(u(h.max(0.))).bg(color)

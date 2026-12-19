@@ -688,13 +688,17 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
                     let longest = b.rows.iter().map(|r| measure(&r.name, b.fs, false)).fold(0., f32::max);
                     b.refs.iter_mut().for_each(|r| r.tw = measure(&r.text, b.fs, true) + 4.);
                     let l = panel::bar_layout(body_w, h, b.rows.len(), longest, !b.refs.is_empty());
+                    // 基準線の縦の線は棒の右の値の札の所で切る（refLinesX）
+                    let cut = panel::bar_ref_segs(&b, &l);
+                    for (r, segs) in b.refs.iter_mut().zip(cut) {
+                        r.segs = segs;
+                    }
                     foot = b.note.clone();
                     Body::Bars(b, l)
                 }
                 "time" => {
-                    let mut t = panel::trend(p, d, body_w, h);
+                    let mut t = panel::trend(p, d, body_w, h, grow);
                     t.refs.iter_mut().for_each(|r| r.tw = measure(&r.text, t.fs, true) + 4.);
-                    foot = t.note.clone();
                     Body::Trend(t)
                 }
                 "bubble" => Body::Bubble(super::bubble::bubble(p, d, body_w, h)),

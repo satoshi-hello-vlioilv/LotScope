@@ -169,6 +169,33 @@ pub fn polyline(pts: Vec<(f32, f32)>, width: f32, color: Hsla) -> impl IntoEleme
     .size_full()
 }
 
+/// 塗った多角形（親の左上からの点の並び。面グラフの面）。
+pub fn polygon(pts: Vec<(f32, f32)>, color: Hsla) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |b, _, window, _| {
+            let o = b.origin;
+            let mut f = PathBuilder::fill();
+            for (i, (x, y)) in pts.iter().enumerate() {
+                let p = point(o.x + u(*x), o.y + u(*y));
+                if i == 0 {
+                    f.move_to(p);
+                } else {
+                    f.line_to(p);
+                }
+            }
+            f.close();
+            if let Ok(path) = f.build() {
+                window.paint_path(path, color);
+            }
+        },
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
+}
+
 /// 半円のメーターの弧（中心・半径・太さ・始めと終わりの角度〈右が 0・上へ回る〉・色）。今の画面の SVG の A（sweep 1・小さい弧・端は切る）。
 pub fn arc(c: (f32, f32), r: f32, th: f32, from: f32, to: f32, color: Hsla) -> impl IntoElement {
     canvas(

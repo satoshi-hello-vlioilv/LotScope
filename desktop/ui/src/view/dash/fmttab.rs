@@ -148,7 +148,8 @@ impl Dashboard {
         };
         // グラフ: 数値と軸 → 表示形式 → 凡例と基準線 → 系列（今の画面の並び）
         vec![
-            sec("数値と軸", "数値ラベル・横軸・縦軸（系列ごとの数値は下の「系列」で）").child(self.fmt_axis(ch, cx)),
+            sec("数値と軸", &format!("数値ラベル・{}・{}（系列ごとの数値は下の「系列」で）", ch.axes[0], ch.axes[1]))
+                .child(self.fmt_axis(ch, cx)),
             num,
             sec("凡例と基準線", "凡例・字の大きさ・目標や規格の線").child(self.fmt_refs(ch, cx)),
             sec("系列", "系列ごとの色・数値・線・形").child(self.fmt_series(ch, cx)),
@@ -304,14 +305,15 @@ impl Dashboard {
 }
 
 impl Dashboard {
-    /// 数値と軸: 数値ラベルの札・横軸（日付の形の選ぶ欄と字の向きの札）・縦軸（最小・最大の欄と補助線）。
+    /// 数値と軸: 数値ラベルの札・項目の軸（日付の形の選ぶ欄と字の向きの札）・値の軸（最小・最大の欄と補助線）。軸の名前はグラフの向き（ChartSec の axes）。
     fn fmt_axis(&mut self, c: &ChartSec, cx: &mut Cx) -> Div {
         let fmt = |k: &'static str| move |v: &str| DeAct::Fmt(k, v.to_string());
         let xd = self.de_select("de-fxdate", &c.xdate, self.sel_w("de-fxdate", 120.), cx);
-        let x = Row::new(div().flex().flex_wrap().items_center().gap(u(GAP)))
-            .child(xd, Some(probe::id("de-fxdate", None)))
-            .child(segs("de-fxrot", &c.xrots, fmt("xrot"), cx), None)
-            .done();
+        let mut x = Row::new(div().flex().flex_wrap().items_center().gap(u(GAP))).child(xd, Some(probe::id("de-fxdate", None)));
+        if !c.xrots.is_empty() {
+            x = x.child(segs("de-fxrot", &c.xrots, fmt("xrot"), cx), None);
+        }
+        let x = x.done();
         let de = &self.fields.de;
         let (lo, hi) = (de.ymin.clone(), de.ymax.clone());
         let small = |t: &str| div().flex_none().text_size(u(12.5)).text_color(hex(pal::H_META)).child(t.to_string());
@@ -324,7 +326,7 @@ impl Dashboard {
             .child(press(check_label(c.grid, "補助線").ml(u(6.)), &gid, DeAct::Grid(!c.grid), cx), Some(gid))
             .done();
         grid(
-            vec![line("数値", segs("de-flabels", &c.labels, fmt("labels"), cx), None), line("横軸", x, None), line("縦軸", y, None)],
+            vec![line("数値", segs("de-flabels", &c.labels, fmt("labels"), cx), None), line(c.axes[0], x, None), line(c.axes[1], y, None)],
             0.,
             SEC_ROW_GAP,
         )
