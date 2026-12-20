@@ -35,7 +35,6 @@ pub const TOP: f32 = 54.;
 const ROW_FS: f32 = 13.;
 
 /// 後の段で移す所の知らせ（押すとそう言う。何も起きない形にしない）。
-const LATER_4_EQ: &str = "設備の出し方は、後の段（G2c-4）で移します";
 /// 数の字の色を決めていないときの選ぶ面の色（今の画面の input type=color の既定 #1f2933）。
 const NCOLOR_DEFAULT: u32 = 0x1f2933;
 const LATER_3: &str = "書式・置き方の中身は、後の段（G2c-3b）で移します";
@@ -94,6 +93,8 @@ pub enum DeAct {
     Ref(crate::model::fmttab::RefChange),
     Ser(crate::model::fmttab::SerChange),
     SerC(usize, u32),
+    /// ① の設備の欄（view::dash::esplit）
+    Eq(super::esplit::EqAct),
 }
 
 /// 組む所の打つ欄（題・カラムの検索・期間の数・上位・日付で決めるのから／まで、続けて値ごとの式・単位・p%点の p・Cpk の下限・上限〈値は 6 つまで〉と、
@@ -125,6 +126,9 @@ pub struct DeFields {
     pub ymax: Entity<InputState>,
     pub refv: [Entity<InputState>; 4],
     pub refl: [Entity<InputState>; 4],
+    /// ① の設備の欄: 合算した設備の名前と、このパネルで作るグループの名前（model::esplit::EG_MAX まで）
+    pub egname: Entity<InputState>,
+    pub egg: [Entity<InputState>; crate::model::esplit::EG_MAX],
 }
 
 /// Field::De の番号の区切り（値ごとの欄は 6 つずつ）。
@@ -143,7 +147,9 @@ pub const DE_YMIN: usize = 44;
 pub const DE_YMAX: usize = 45;
 pub const DE_REFV: usize = 46;
 pub const DE_REFL: usize = 50;
-pub const DE_N: usize = 54;
+pub const DE_EGNAME: usize = 54;
+pub const DE_EGG: usize = 55;
+pub const DE_N: usize = DE_EGG + crate::model::esplit::EG_MAX;
 
 impl DeFields {
     pub fn all(&self) -> Vec<&Entity<InputState>> {
@@ -151,7 +157,14 @@ impl DeFields {
         let per = [&self.mexpr, &self.munit, &self.mp, &self.mlsl, &self.musl];
         let tail =
             [&self.oname, &self.oexpr, &self.ounit, &self.target, &self.npre, &self.nsuf, &self.ncode, &self.utext, &self.ymin, &self.ymax];
-        head.into_iter().chain(per.into_iter().flatten()).chain(tail).chain(&self.refv).chain(&self.refl).collect()
+        head.into_iter()
+            .chain(per.into_iter().flatten())
+            .chain(tail)
+            .chain(&self.refv)
+            .chain(&self.refl)
+            .chain([&self.egname])
+            .chain(&self.egg)
+            .collect()
     }
 
     /// 番号の並びから作る（dash.rs の fields: 番号ごとに打つ欄を作った物を渡す）。
@@ -166,6 +179,8 @@ impl DeFields {
         let (ymin, ymax) = (one(), one());
         let mut four = || std::array::from_fn(|_| one());
         let (refv, refl) = (four(), four());
+        let egname = one();
+        let egg = std::array::from_fn(|_| one());
         Self {
             title,
             search,
@@ -190,6 +205,8 @@ impl DeFields {
             ymax,
             refv,
             refl,
+            egname,
+            egg,
         }
     }
 }
@@ -220,12 +237,16 @@ impl Dashboard {
         if !e.compose_open(id, fresh, &srcs) {
             return;
         }
+        if let Some(c) = e.compose.as_mut() {
+            c.eg_sets = self.input.sources.as_ref().and_then(|s| s["egroupSets"].as_array().cloned()).unwrap_or_default();
+        }
         if let Some(Ok(d)) = self.input.answers.get(id) {
             crate::model::pcalc::remember(&mut self.input.raws, d);
         }
         self.de_resync = true;
         self.de_scroll.set_offset(gpui::point(gpui::px(0.), gpui::px(0.)));
         self.de_load(cx);
+        self.eq_load(cx);
         self.refresh(false, cx);
     }
 
@@ -271,6 +292,11 @@ impl Dashboard {
             .map(|v| crate::model::fmttab::num_text(&v))
             .collect();
         let ref_labels: Vec<String> = (0..4).map(|i| at(i, "label").as_str().unwrap_or("").to_string()).collect();
+        // 設備の欄の名前（合算の名前・このパネルのグループの名前）
+        let eg = &p["egroup"];
+        let eg_vals: Vec<String> = std::iter::once(eg["name"].as_str().unwrap_or("").to_string())
+            .chain((0..crate::model::esplit::EG_MAX).map(|k| eg["groups"][k]["name"].as_str().unwrap_or("").to_string()))
+            .collect();
         if let Some(c) = self.de() {
             c.pc_bad.clear();
         }
@@ -306,6 +332,13 @@ impl Dashboard {
         }
         let label_sts = de.refl.clone();
         for (st, want) in label_sts.iter().zip(&ref_labels) {
+            if st.read(cx).value().trim() != want.as_str() {
+                Self::set_field(st, want, window, cx);
+            }
+        }
+        let de = &self.fields.de;
+        let eg_sts: Vec<Entity<InputState>> = std::iter::once(&de.egname).chain(&de.egg).cloned().collect();
+        for (st, want) in eg_sts.iter().zip(&eg_vals) {
             if st.read(cx).value().trim() != want.as_str() {
                 Self::set_field(st, want, window, cx);
             }
@@ -407,7 +440,9 @@ impl Dashboard {
                     return;
                 }
             }
-            i if (DE_REFV..DE_N).contains(&i) => {
+            DE_EGNAME => crate::model::esplit::set_egname(&mut c.p, &v),
+            i if (DE_EGG..DE_N).contains(&i) => crate::model::esplit::set_eggname(&mut c.p, i - DE_EGG, &v),
+            i if (DE_REFV..DE_EGNAME).contains(&i) => {
                 use crate::model::fmttab::RefChange;
                 let ch = if i < DE_REFL { RefChange::Value(i - DE_REFV, v) } else { RefChange::Label(i - DE_REFL, v) };
                 if !crate::model::fmttab::set_ref(&mut c.p, ch, None) {
@@ -503,6 +538,8 @@ impl Dashboard {
                 "de-pkind" => c.set_period(&v, &today),
                 "de-pcol" => c.set_period_col(&v),
                 "de-sort" => c.set_sort(&v),
+                "de-egset" => crate::model::esplit::set_egset(&mut c.p, &v),
+                "de-egrest" => crate::model::esplit::set_egrest(&mut c.p, &v),
                 // 書式のタブの選ぶ欄（単位・千・万で割るは同じ fmt.unit。小数の桁は数か消す・分類を決めた小数は選びの dec）
                 "de-funit" | "de-fdiv" => look::set_fmt(&mut c.p, "unit", Value::String(v)),
                 "de-fdigits" => look::set_fmt(&mut c.p, "digits", v.parse::<u64>().map(Value::from).unwrap_or(Value::Null)),
@@ -563,6 +600,10 @@ impl Dashboard {
             }
             DeAct::Pc(a) => {
                 self.pc_act(a, window, cx);
+                return;
+            }
+            DeAct::Eq(a) => {
+                self.eq_act(a, window, cx);
                 return;
             }
             DeAct::FormMore => {
@@ -655,6 +696,7 @@ impl Dashboard {
         if reload {
             self.de_load(cx);
         }
+        self.eq_load(cx);
         if let Some(m) = msg {
             self.say(&m, cx);
         }
@@ -731,7 +773,7 @@ impl Dashboard {
             )
             .child(self.de_head(v, cx))
             .child(self.de_tabs(v, cx))
-            .child(self.de_body(v, w - v.fw - 34., cx))
+            .child(self.de_body(v, w - v.fw - 34. - MAIN_PL, cx))
             // 左の縁（.de-wgrip: 8px 幅の高さいっぱい）
             .child(probe::row(
                 div().absolute().left_0().top_0().bottom_0().w(u(8.)).child(self.de_grip(true, cx).size_full()),
@@ -804,7 +846,7 @@ impl Dashboard {
         row.done()
     }
 
-    /// main_w … 右の欄（① ② の文）の幅（見本の札の数を決める）。
+    /// main_w … 右の欄（① ② の文）の中身の幅（見本の札の数を決める）。
     fn de_body(&mut self, v: &Vm, main_w: f32, cx: &mut Cx) -> Div {
         let wide = v.pane != "data" || v.fields.is_none();
         let mut body = div().relative().flex().flex_1().min_h_0().gap(u(10.)).p(u(10.));
@@ -814,11 +856,19 @@ impl Dashboard {
             let split = self.de_grip(false, cx).absolute().top(u(10.)).bottom(u(10.)).left(u(10. + v.fw)).w(u(10.));
             body = probe::row(body.child(f).child(split), vec![Some(crate::view::dnd::trash_name("de").into()), Some("de-split".into())]);
         }
-        let mut main =
-            div().id("de-main").flex().flex_col().size_full().gap(u(10.)).overflow_y_scroll().track_scroll(&self.de_scroll).pr(u(2.));
+        let mut main = div()
+            .id("de-main")
+            .flex()
+            .flex_col()
+            .size_full()
+            .gap(u(10.))
+            .overflow_y_scroll()
+            .track_scroll(&self.de_scroll)
+            .pl(u(MAIN_PL))
+            .pr(u(2.));
         let secs = match (v.pane.as_str(), &v.design) {
             ("data", _) => self.de_main(v, main_w, cx),
-            ("design", Some(d)) => self.de_design(d, v.w - 22., cx).into_iter().map(|d| (None, d)).collect(),
+            ("design", Some(d)) => self.de_design(d, v.w - 22. - MAIN_PL, cx).into_iter().map(|d| (None, d)).collect(),
             ("fmt", _) if v.fmt.is_some() => self.de_fmt(v, cx).into_iter().map(|d| (None, d)).collect(),
             _ => vec![(None, div().child(hint(LATER_3)))],
         };
@@ -827,7 +877,15 @@ impl Dashboard {
             main = main.child(d);
         }
         let pinned = self.de_pinned().map(|(k, y)| {
-            de_step(&v.steps[k]).id("de-pinned").absolute().top(u(y)).left_0().right(u(2.)).pt(u(8.)).bg(hex(pal::SURFACE)).occlude()
+            de_step(&v.steps[k])
+                .id("de-pinned")
+                .absolute()
+                .top(u(y))
+                .left(u(MAIN_PL))
+                .right(u(2.))
+                .pt(u(8.))
+                .bg(hex(pal::SURFACE))
+                .occlude()
         });
         // 割る数・基準の数の面は、右の欄の上に重ねる引き出し（今の画面の placePop: 題・やめる・当てる・カラムの欄は覆わない）。
         // 高さは中身まで（今の画面は欄の高さいっぱいで、並びの下が大きく空く）。下の欄は淡い幕で退かせ、面だけを前に見せる
@@ -1079,8 +1137,10 @@ impl Dashboard {
             data = data.child(self.de_select("de-basis", b, 96., cx), Some(probe::id("de-basis", None)));
         }
         m = m.child(data.done());
-        // ① にまだ無い所（今の画面のデータの下の設備の出し方）は黙って消さず、移す段を言う
-        m = m.child(hint(LATER_4_EQ));
+        // ① の従の段: 設備（選ぶ・並び・出し方）
+        if let Some(eq) = self.de_equip(&v.equip, main_w, cx) {
+            m = m.child(eq);
+        }
         // ② 数え方
         out.push((Some(0), m));
         m = sec(1);
@@ -1457,8 +1517,10 @@ impl Dashboard {
         let open = self.de_sel_is(name);
         // 今の画面の select と同じく、いちばん長い選びまで広がる（w は下限）
         let fit = self.de_sel_w.get(name).copied().unwrap_or(0.);
+        // 縮まない（今の画面の select は中身の幅より縮まない。同じ行の長い添え書きに押されて幅 0 に潰れないように。段 G2c-4a）
         let mut d = crate::widgets::select_box(label.to_string(), open)
             .relative()
+            .flex_none()
             .w(u(w.max(fit)))
             .border_color(hex(if open { pal::H_XFER } else { pal::EDIT_LINE }))
             .bg(hex(pal::EDIT_FIELD));
@@ -1555,12 +1617,14 @@ pub(super) fn press(d: Div, id: &str, a: DeAct, cx: &mut Cx) -> Stateful<Div> {
 /// 名前の後に足す子に名前（probe）を付けるので、名前の札も Row の子として足す（Row は子の無い Div から作る）。
 /// 組む所の 1 行（.de-row: 左に見出しの列〈幅 52〉・右に値の列）。値の列 d は子の無い Div（並びの揃えは呼ぶ側が付ける）。
 /// 値の列が折り返しても、2 段目は見出しの列ではなく値の列の左端から始まる（見出しと値を別の箱にする）。
-fn de_row(label: &str, d: Div) -> DeRow {
-    DeRow { label: label.to_string(), row: Row::new(d.flex().gap(u(8.))), line: LabelLine::Center }
+/// 名前の列と値の列の 1 行（.de-row: flex・gap 8・flex-wrap: wrap。値の列は入らない子を次の段へ送る。添え書きは送った段でも入らなければ
+/// その中で折り返す〈hint の min_w_0〉。前は折り返さず、長い添え書きが同じ段の選ぶ欄を幅 0 に潰していた: 段 G2c-4a の採点）。
+pub(super) fn de_row(label: &str, d: Div) -> DeRow {
+    DeRow { label: label.to_string(), row: Row::new(d.flex().flex_wrap().gap(u(8.))), line: LabelLine::Center, sub: false }
 }
 
 /// 見出しをどの高さに置くか。
-enum LabelLine {
+pub(super) enum LabelLine {
     /// 1 段の行の真ん中
     Center,
     /// 1 段目の選ぶ欄（高さ 30）の真ん中（値の列が折り返す行）
@@ -1569,30 +1633,37 @@ enum LabelLine {
     Top,
 }
 
-struct DeRow {
+pub(super) struct DeRow {
     label: String,
     row: Row,
     line: LabelLine,
+    /// 従の段（.de-sub .de-l: 600・#4f5d69）
+    sub: bool,
 }
 
 impl DeRow {
-    fn child(mut self, e: impl IntoElement, id: Option<SharedString>) -> Self {
+    pub(super) fn child(mut self, e: impl IntoElement, id: Option<SharedString>) -> Self {
         self.row = self.row.child(e, id);
         self
     }
 
-    fn line(mut self, line: LabelLine) -> Self {
+    pub(super) fn line(mut self, line: LabelLine) -> Self {
         self.line = line;
         self
     }
 
-    fn done(self) -> Div {
+    pub(super) fn sub(mut self) -> Self {
+        self.sub = true;
+        self
+    }
+
+    pub(super) fn done(self) -> Div {
         let mut l = div()
             .flex_none()
             .w(u(52.))
             .text_size(u(12.5))
-            .font_weight(FontWeight::EXTRA_BOLD)
-            .text_color(hex(pal::H_META))
+            .font_weight(if self.sub { FontWeight::SEMIBOLD } else { FontWeight::EXTRA_BOLD })
+            .text_color(hex(if self.sub { SUB_INK } else { pal::H_META }))
             .child(self.label);
         let mut d = div().flex().gap(u(8.));
         match self.line {
@@ -1607,8 +1678,37 @@ impl DeRow {
     }
 }
 
+/// 右の欄（① ② の文）の左の余白（#dbEditor .de-main: padding-left 6。設備の欄〈.de-sub〉が左へ 6 はみ出す分。
+/// 前は写し漏れて、設備の欄の左の縁が送る箱で切れていた: 段 G2c-4a の自分の見直し）。
+const MAIN_PL: f32 = 6.;
+/// 従の段の地と字（.de-sub: --de-sub-bg #eaf1f5・--de-sub-ink #4f5d69）。
+pub(super) const SUB_BG: u32 = 0xeaf1f5;
+pub(super) const SUB_INK: u32 = 0x4f5d69;
+
+/// 添え書き（行の残りの幅で折り返す。min_w_0 が無いと字の 1 行の幅のまま縮まず、隣の欄を押し潰したり箱の外へはみ出たりする）。
 pub(super) fn hint(t: &str) -> Div {
-    div().text_size(u(12.)).text_color(hex(pal::MUTED)).child(t.to_string())
+    div().min_w_0().text_size(u(12.)).text_color(hex(pal::MUTED)).child(t.to_string())
+}
+
+/// 組む所の字だけの小さな押す物（#dbEditor .icon-btn: 枠 --line・地 --surface・字 --h-meta・角 6・押せない時は淡く 0.35・
+/// ホバーで枠と字が --h-input）。大きさと字の大きさは押す所ごとに替える（× 22・並びの ↑↓ 24×22〈.de-eoc .icon-btn〉など）。
+pub(super) fn icon_btn(glyph: &'static str, w: f32, h: f32, size: f32, on: bool) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .w(u(w))
+        .h(u(h))
+        .rounded(u(6.))
+        .border_1()
+        .border_color(hex(pal::LINE))
+        .bg(hex(pal::SURFACE))
+        .text_size(u(size))
+        .text_color(hex(pal::H_META))
+        .when(!on, |d| d.opacity(0.35))
+        .when(on, |d| d.hover(|s| s.border_color(hex(pal::H_INPUT)).text_color(hex(pal::H_INPUT))))
+        .child(glyph)
 }
 
 pub(super) fn hint_small(t: &str) -> Div {

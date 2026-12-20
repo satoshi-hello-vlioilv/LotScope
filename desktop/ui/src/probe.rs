@@ -10,16 +10,22 @@
 //! 道具が箱をホイールで送って見せてから押す（人と同じ手。見えない所へ押下を送ると、面の外を押したことになる）。
 
 use gpui::{App, Bounds, Div, Global, Pixels, SharedString};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-/// 名前 → 置き場（いちばん新しく描いた所）と、名前 → 描いた時に見えていた範囲（切り抜き）。
+/// 名前 → 置き場（いちばん新しく描いた所）と、名前 → 描いた時に見えていた範囲（切り抜き）と、横に送れる所（`Row::sideways`）に並べた名前。
+/// 横に送れる所の物は、見えている範囲の横の外にあっても送れば見える（形の崩れの評価関数〈examples/vm_dump.rs の layout_faults〉が横に切れたと数えない）。
 #[derive(Default)]
-pub struct Probes(pub HashMap<String, Bounds<Pixels>>, pub HashMap<String, Bounds<Pixels>>);
+pub struct Probes(pub HashMap<String, Bounds<Pixels>>, pub HashMap<String, Bounds<Pixels>>, pub HashSet<String>);
 
 impl Global for Probes {}
 
 /// 並べた子に名前を付ける（ids は子と同じ並び。名前の無い子は None）。
 pub fn row(d: Div, ids: Vec<Option<SharedString>>) -> Div {
+    row_in(d, ids, false)
+}
+
+/// row と同じ。side: 子が横に送れる所（見えている範囲の横の外にも並ぶ）に並ぶ。
+fn row_in(d: Div, ids: Vec<Option<SharedString>>, side: bool) -> Div {
     d.on_children_prepainted(move |bounds, window, cx: &mut App| {
         if !cx.has_global::<Probes>() {
             return;
@@ -30,6 +36,9 @@ pub fn row(d: Div, ids: Vec<Option<SharedString>>) -> Div {
             if let Some(id) = id {
                 p.0.insert(id.to_string(), b);
                 p.1.insert(id.to_string(), clip);
+                if side {
+                    p.2.insert(id.to_string());
+                }
             }
         }
     })
@@ -47,12 +56,13 @@ pub fn id(name: &str, value: Option<&str>) -> SharedString {
 pub struct Row {
     d: Div,
     ids: Vec<Option<SharedString>>,
+    side: bool,
 }
 
 impl Row {
     /// d は子の無い Div（名前は前の子から合わせる。子のある Div を渡すと、名前が前からある子にずれる。名前を付けた後〈done の後〉にも子を足さない）。
     pub fn new(d: Div) -> Self {
-        Self { d, ids: Vec::new() }
+        Self { d, ids: Vec::new(), side: false }
     }
 
     /// 子を足す（名前の無い子は None）。
@@ -63,7 +73,13 @@ impl Row {
         self
     }
 
+    /// 子が横に送れる所に並ぶ（例: 明細の行の表の見出し。表は横に sx だけ送る）。
+    pub fn sideways(mut self) -> Self {
+        self.side = true;
+        self
+    }
+
     pub fn done(self) -> Div {
-        row(self.d, self.ids)
+        row_in(self.d, self.ids, self.side)
     }
 }

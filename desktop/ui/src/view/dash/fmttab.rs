@@ -483,20 +483,7 @@ impl Dashboard {
 
 /// × の押す物（#dbEditor .icon-btn: 枠・角 6）。
 fn icon_x() -> Div {
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .size(u(22.))
-        .rounded(u(6.))
-        .border_1()
-        .border_color(hex(pal::LINE))
-        .bg(hex(pal::SURFACE))
-        .text_size(u(12.))
-        .text_color(hex(pal::H_META))
-        .hover(|s| s.border_color(hex(pal::H_INPUT)))
-        .child("×")
+    super::compose::icon_btn("×", 22., 22., 12., true)
 }
 
 /// 系列の形の印（今の画面の SER_ICON: 14×12 の棒 3 本・折れ線・面）。

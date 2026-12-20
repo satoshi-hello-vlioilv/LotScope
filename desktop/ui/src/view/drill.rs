@@ -1092,6 +1092,8 @@ fn grid(t: &Table, widths: &[f32], lead: f32, tw_w: f32, n: usize, sx: f32, sy: 
             .text_color(hex(SUB))
             .line_height(u(26.)),
     )
+    // 表は横に sx だけ送るので、見えている範囲の右の外の見出しも送れば見える（形の崩れの評価関数が横に切れたと数えない）
+    .sideways()
     .child(cell(lead).text_right().text_color(hex(0x6b7a88)).child("#"), None);
     for (col, w) in t.cols.iter().zip(widths) {
         let mut d = cell(*w).flex().items_center();

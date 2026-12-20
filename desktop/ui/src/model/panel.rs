@@ -679,9 +679,9 @@ pub fn bars(panel: &Value, d: &Value, h: f32) -> Bars {
     } else {
         String::new()
     };
-    // 列の段で分けた横棒（今の画面は列ごとの内訳を積み上げて描く）は、形を移す段 G2c-3 で描く。それまでは行の計を描き、そう言う（黙って違う形にしない）
+    // 列の段で分けた横棒（今の画面は列ごとの内訳を積み上げて描く）は、列の段の系列を描く段 G2c-4b で描く。それまでは行の計を描き、そう言う（黙って違う形にしない）
     let note = if nc > 0 {
-        let split = "列ごとの内訳は後の段（G2c-3）で描きます。いまは行の計".to_string();
+        let split = SPLIT_LATER_BARS.to_string();
         if note.is_empty() {
             split
         } else {
@@ -696,6 +696,10 @@ pub fn bars(panel: &Value, d: &Value, h: f32) -> Bars {
     let refs = ref_lines(&panel["fmt"], |v| frac_of(v, lo, max));
     Bars { rows, max, lo, strong, inside, values, refs, fs: axis_fs(panel), note, empty: false }
 }
+
+/// 列の段の系列をまだ描かない形の下の知らせ（横棒は行の計・時の縦棒は日ごとの計を描く。段 G2c-4b で描く）。
+pub const SPLIT_LATER_BARS: &str = "列ごとの内訳は後の段（G2c-4b）で描きます。いまは行の計";
+pub const SPLIT_LATER_TIME: &str = "列ごとの系列は後の段（G2c-4b）で描きます。いまは日ごとの計";
 
 /// 横棒の置き場（詰めた形）。longest は名前の字の幅の最大（11px）。
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]

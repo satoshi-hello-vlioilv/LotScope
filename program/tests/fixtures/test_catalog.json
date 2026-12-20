@@ -2271,6 +2271,42 @@
   "desktop/ui/src/model/panel.rs#ref_names_sit_outside_and_lines_break_at_labels": {
    "why": "版 3.180.0: 基準線（今の画面の refPad・refGaps・refNames と同じ決まり）: 名前は描く所の右の外（入らなければ右を空ける。右の目盛りがあれば目盛りの字の外）・近い線の名前は 13px 離す・時の縦棒の横の線も横棒の縦の線も値の札を横切る所で切る。前は名前を描く所の中に置き、右の端の棒の値の札や棒に重なり、線が値の字を横切った（採点の減点）",
    "mutation": "版 3.180.0 に流した: 右の目盛りの外へ逃がさない・右を空けない・切る所を 2px 広げない・中に入る札で戻る・13px 離さない・線の高さの順に並べない・高さの合わない札でも切る・値を書かない横棒でも切る・横棒を切らない → どれも ref_names_sit_outside_and_lines_break_at_labels が FAILED"
+  },
+  "desktop/ui/src/model/esplit.rs#split_of_follows_the_server": {
+   "why": "版 3.181.0: 設備の出し方の決め方（サーバーの dashboard.split_of と同じ: グループの形 → 決めた出し方 → 2 台からは系列 → 合算）。組む所の札の選びとパネルの答えが食い違わない",
+   "mutation": "版 3.181.0 に流した: 2 台からではなく 3 台からを系列にする → split_of_follows_the_server・vm_pick_order_and_split が FAILED"
+  },
+  "desktop/ui/src/model/esplit.rs#eq_text_and_order_keys": {
+   "why": "版 3.181.0: 選んだ設備の字（今の画面の eqText: 4 台からは「ほか n」）と、手で並べる設備の並び（eorderKeys: 並びに無い設備は元の順で後ろ）",
+   "mutation": "版 3.181.0 に流した: 「ほか」を 5 台からにする・並びに無い設備を前に混ぜる → どれも eq_text_and_order_keys が FAILED"
+  },
+  "desktop/ui/src/model/esplit.rs#vm_pick_order_and_split": {
+   "why": "版 3.181.0: 設備の欄の見せる値（選ぶ札の字・チェックの並びと件数・並びの説明・出し方の札と説明・置いた所の知らせ）が今の画面の equipHtml・eorderHtml と同じ",
+   "mutation": "版 3.181.0 に流した: 並びの説明を手で並べると決まった順で入れ替える・2 台からの系列を 3 台からにする → どれも vm_pick_order_and_split が FAILED"
+  },
+  "desktop/ui/src/model/esplit.rs#vm_groups_sum_and_master": {
+   "why": "版 3.181.0: グループ合算の見せる値（このパネルで作るグループの設備の札と、先のグループにも入っている設備の題・合算の名前・マスタの組と決まり）が今の画面の egroupHtml と同じ",
+   "mutation": "版 3.181.0 に流した: 先のグループに入っている題の条件を逆にする → vm_groups_sum_and_master が FAILED"
+  },
+  "desktop/ui/src/model/esplit.rs#hand_order_and_put": {
+   "why": "版 3.181.0: 手で並べる（並べる設備が無ければそう言う）・↑↓ と ⋮⋮ で動かす（同じ所なら変えない）・設備を行・列に置く（もう一方の @equip を外し頭に置く・数字の形は行なら縦棒、列なら表だけ・段は 3 つまで）",
+   "mutation": "版 3.181.0 に流した: 同じ所でも変えたことにする・列に置いても縦棒にする → どれも hand_order_and_put が FAILED"
+  },
+  "desktop/ui/src/model/esplit.rs#eo_drag_rule": {
+   "why": "版 3.181.0: 設備の並びの ⋮⋮ を引く決まり（今の画面の eoDragStart: 5px 動くまでは引かない・指にいちばん近い札の真ん中より上ならその前・2 段組みは横を札の外への距離で測る・表の外〈左右 40・上下 20〉では入れない・入る所の線）",
+   "mutation": "版 3.181.0 に流した: 引き始めを 1px にする・表の外を 200px まで広げる・いつも前に入れる・横の距離を見ない・線を 2px 上げない → どれも eo_drag_rule が FAILED"
+  },
+  "desktop/ui/src/model/esplit.rs#eg_add_caps_at_the_fields": {
+   "why": "版 3.181.0: グループは 16 まで（GPUI の打つ欄の数。今の画面は上限なし。意図して違う所: GPUI_PLAN 段 G2c-4a）・足した名前は「グループ n」・上限では足さずに知らせる",
+   "mutation": "版 3.181.0 に流した: 上限を 17 にする → eg_add_caps_at_the_fields が FAILED"
+  },
+  "desktop/ui/src/model/esplit.rs#eq_state_reads_once_per_key": {
+   "why": "版 3.181.0: 設備の候補・並べる設備を読むか（開いた・このパネルで作るときだけ・読んでいる間は二度読まない・鍵〈元・設備・条件・期間〉が替われば読み直す・遅れて届いた前の鍵の答えは捨てていまの答えを上書きしない・手で並べていなければ並べる設備を読まない）",
+   "mutation": "版 3.181.0 に流した: 読んでいる印を見ない・閉じていても読む・前の鍵の答えで上書きする・手で並べていなくても並べる設備を読む → どれも eq_state_reads_once_per_key が FAILED"
+  },
+  "desktop/src/mirror.rs#a_copy_of_a_replaced_source_does_not_take_the_ledger": {
+   "why": "版 3.181.0: 写している間に元を替えた（A→B→A の速い切り替え）とき、書き終えた前の元（B）の写しで台帳のいまの写しを上書きしない（上書きすると元は A なのに台帳は B を指し、A を写し待ちにし、元を替えて保存するときの前の写しの表〈table_for〉が B の表を答える。check-all の cargo-test で table_keep の ⑬ がまれに「品質情報」を答えた割れの元）。遅くする口（slow の copy）で B を写している途中に元を戻し、確かめと置き換えを元の設定の錠の中で行う形を見る",
+   "mutation": "版 3.181.0 に流した: 置き換える前の元の確かめを外す（if false &&）→ a_copy_of_a_replaced_source_does_not_take_the_ledger が FAILED（updated が true・台帳が B を指す）"
   }
  }
 }

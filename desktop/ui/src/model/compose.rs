@@ -247,6 +247,10 @@ pub struct Compose {
     pub form_open: bool,
     /// 幅を引いている間の幅（覚える前。放すと覚えに書く。今の画面の drag.now を applySize で当てている間）
     pub sizing: Option<Size>,
+    /// ① の設備の欄の読んだ物と開いているか（設備の候補・並べる設備。model::esplit）
+    pub eq: super::esplit::EqState,
+    /// 設備グループのマスタ（/api/dashboard/sources の egroupSets。開いたときに view が入れる）
+    pub eg_sets: Vec<Value>,
 }
 
 fn s<'a>(v: &'a Value, k: &str) -> &'a str {
@@ -598,6 +602,7 @@ impl Compose {
         }
         self.fields = None;
         self.err.clear();
+        self.eq.reset();
         true
     }
 
@@ -1415,6 +1420,8 @@ pub struct Vm {
     pub fmt: Option<super::fmttab::FmtTab>,
     /// ④ 置き方（数字のパネルの値の並べ方と期間・元の置き場の見本。知らせは組んでいるパネルを描いた大きさから `screen` が入れる）
     pub klay: Option<super::kpilay::KLay>,
+    /// ① の設備の欄（設備の選び・並び・出し方。元の設備グループのマスタから `screen` が入れる）
+    pub equip: super::esplit::EqVm,
 }
 
 fn field_sub(f: &Value) -> String {
@@ -1675,13 +1682,14 @@ impl Compose {
             design,
             fmt: None,
             klay: None,
+            equip: Default::default(),
         }
     }
 }
 
 /// 選ぶ欄の選び（開いている欄の名前 → 選び〈値・字・押せない・まとまりの見出し〉といまの値）。
 /// 組む所の選ぶ欄（select_box: 字 13・左右の内 8・字と ▾ の間 6・▾・枠）。
-pub const SELECTS: [&str; 5] = ["de-src", "de-basis", "de-pkind", "de-sort", "de-pcol"];
+pub const SELECTS: [&str; 7] = ["de-src", "de-basis", "de-pkind", "de-sort", "de-pcol", "de-egset", "de-egrest"];
 const SEL_FS: f32 = 13.;
 /// 絞る日付の列が 1 つも無いときの期間の列の札
 pub const NO_DATE_COL: &str = "（日付の列がありません）";
@@ -1719,6 +1727,22 @@ pub fn opts(c: &Compose, name: &str, sources: &[Value]) -> (Vec<Opt>, String) {
         "de-pkind" => (plain(periods()), s(&c.p["period"], "kind").into()),
         "de-pcol" => (plain(c.period_vm().col.map(|x| x.1).unwrap_or_default()), s(&c.p["period"], "column").into()),
         "de-sort" => (plain(SORTS.iter().map(|(k, n)| (k.to_string(), n.to_string())).collect()), s(&c.p, "sort").into()),
+        // 設備グループのマスタのまとめ方（無ければ「まだありません」の 1 つ）・グループに入らない設備
+        "de-egset" => (
+            if c.eg_sets.is_empty() {
+                plain(vec![(String::new(), "（設備グループがまだありません）".into())])
+            } else {
+                plain(c.eg_sets.iter().map(|x| (s(x, "name").to_string(), s(x, "name").to_string())).collect())
+            },
+            s(&c.p["egroup"], "set").into(),
+        ),
+        "de-egrest" => (
+            plain(super::esplit::EG_RESTS.iter().map(|(k, n)| (k.to_string(), n.to_string())).collect()),
+            match s(&c.p["egroup"], "rest") {
+                "" => "keep".into(),
+                r => r.into(),
+            },
+        ),
         // 条件を足す列（読めない列は外す・計算列は「（式）」）。選ぶと値で絞る面が開く（欄はいつも「＋ 列を選んで条件を足す…」）
         "de-fpick" => (
             plain(

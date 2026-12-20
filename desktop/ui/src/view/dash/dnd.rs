@@ -106,6 +106,10 @@ impl Dashboard {
 
     /// Esc: 引いていればやめる・選んだ札があれば外す。→ 受けたか。
     pub(super) fn dnd_esc(&mut self, cx: &mut Cx) -> bool {
+        if self.eo_drag.take().is_some_and(|d| d.on) {
+            cx.notify();
+            return true;
+        }
         if self.dnd.take().is_some_and(|d| d.on) {
             cx.notify();
             return true;
