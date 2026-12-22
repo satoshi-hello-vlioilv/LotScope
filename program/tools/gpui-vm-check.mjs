@@ -18,6 +18,7 @@
 // 6. 押す操作（段 G2。G2a-2 から面〈設備…・日付の暦・スライサー ▾〉の中身も比べる）: 筋書きの表 program/tests/fixtures/gpui_dash_acts.json の筋書きごとに、Web は頁を開いて（覚えは空）手順の印
 //    [data-名="値"] を順に押し、GPUI は vm_dump --acts が同じ名前の押せる物の置き場へ本物の押下を送る。押した後の字の形を 1〜4 と同じく比べる
 //    （押した札が正しい操作につながっているか・覚えの書き方・引き直しの組みまで。焼いた答えにも acts として残す）
+// 7. 押せる物の形の崩れ（版 3.181.0）: 起こした画面と筋書きごとの後に、幅か高さが 4px 未満に潰れた押せる物・見えている範囲から横に 4px より外へはみ出た物が無いこと
 // 全部合えば終了コード 0。合わない所は、大きさ・場所・Web の字・GPUI の字を出す
 import fs from "node:fs";
 import path from "node:path";
@@ -104,8 +105,18 @@ const webSel = (name) => {
   }
   // デザインのタブ（段 G2c-3a）: 枠と数字の形はラジオを札に見せた物（GPUI は de-frame=<鍵>・de-kpilook=<鍵>）。押すのは札（label）
   // 書式のタブ（段 G2c-3b）の札も同じ（分類・負の数・横・縦・字の大きさ。段 G2c-3c のグラフの数値・横軸の字の向き・凡例・字）
-  const radio = /^de-(frame|kpilook|fncat|fnneg|falign|fvalign|fnsize|flabels|fxrot|flegend|fsize)=(.*)$/.exec(name);
-  if (radio) return `#dbEditor label:has(> input[name="de-${radio[1]}"][value=${JSON.stringify(radio[2])}])`;
+  // 設備の欄（段 G2c-4a）の出し方・グループの決め方・並びの札も（GPUI は de-split=<鍵>・de-egsrc=<鍵>・de-eord=<hand か def〈決まった順〉>）
+  const radio = /^de-(frame|kpilook|fncat|fnneg|falign|fvalign|fnsize|flabels|fxrot|flegend|fsize|split|egsrc|eord)=(.*)$/.exec(name);
+  if (radio) return `#dbEditor label:has(> input[name="de-${radio[1]}"][value=${JSON.stringify(radio[1] === "eord" && radio[2] === "def" ? "" : radio[2])}])`;
+  // 設備の並びの ↑↓（GPUI は de-eomove=<i>:<-1 か 1>）・グループの設備の札と名前（de-egm=<k>:<設備>・de-eggname=<k>）
+  const eom = /^de-eomove=(\d+):(-?1)$/.exec(name);
+  if (eom) return `#dbEditor [data-de-eomove="${eom[1]}"][data-d="${eom[2]}"]`;
+  // 設備の並びの ⋮⋮ と行（GPUI は de-eogrip=<i>・de-eorow=<i>。引いて並べる dnd: の元と先）
+  const eog = /^de-eo(grip|row)=(\d+)$/.exec(name);
+  if (eog) return `#dbEditor .de-eord > li:nth-child(${+eog[2] + 1})${eog[1] === "grip" ? " [data-de-eogrip]" : ""}`;
+  const egm = /^de-egm=(\d+):(.*)$/.exec(name);
+  if (egm) return `#dbEditor .de-eg[data-k="${egm[1]}"] [data-de-egm=${JSON.stringify(egm[2])}]`;
+  if (name.startsWith("de-eggname=")) return `#dbEditor .de-eg[data-k="${name.slice(11)}"] [data-de-eggname]`;
   // 系列の札（段 G2c-3c。GPUI は de-slab=<i>:<鍵>・de-sdash・de-skind・de-saxis。今の画面は i 番目の系列の行の札）と × （de-serx=<i>）
   const ser = /^de-(slab|sdash|skind|saxis)=(\d+):(.*)$/.exec(name);
   if (ser) return `#dbEditor .de-sers > .de-ser:nth-child(${+ser[2] + 1}) label:has(> input[data-de-${ser[1]}][value=${JSON.stringify(ser[3])}])`;
@@ -359,7 +370,27 @@ function composeOf(v, tag, typed) {
     klay: data && v.klay ? { pair: v.klay.pair.map((c) => `${c.name}${c.on ? "*" : ""}${!v.klay.two && c.key ? "-" : ""}`).join(","),
       meta: v.klay.meta.map((c) => `${c.name}${c.on ? "*" : ""}`).join(","), hint: v.klay.two ? "" : "（値が 2 つ以上のとき）", note: kpx(v.klay.note) } : null,
     design: v.pane === "design" && v.design ? designOf(v.design, typed) : null,
-    fmt: v.pane === "fmt" && v.fmt ? fmtOf(v.fmt, typed) : null };
+    fmt: v.pane === "fmt" && v.fmt ? fmtOf(v.fmt, typed) : null, equip: data ? equipOf(v.equip, typed) : null };
+}
+
+/** ① の設備の欄（段 G2c-4a。webCompose の equip と同じ形）: 設備の行「字|on|▾▴|すべてに戻す」・開いた箱（読んでいる間は wait。「すべての印|n を選んでいます」・
+    札「名前|件数*」・出しきれない数）・並び「いまの札|添え書き」と手で並べた表（読んでいる間は wait）・出し方（置いた所の知らせ、か札・説明・グループの決め方・
+    合算の名前と添え書き・グループ「名前|設備*!〈* 入っている・! ほかのグループにも〉」・設備を数えているか・マスタ「まとめ方|グループ:設備」・グループに入らない設備） */
+function equipOf(x, typed) {
+  if (!x || !x.pick) return null;
+  const k = x.pick, o = x.order, sp = x.split;
+  return {
+    pick: `${k.text}|${k.on ? "on" : ""}|${k.open ? "▴" : "▾"}${k.on ? "|すべてに戻す" : ""}`,
+    box: !k.open ? null : k.items == null ? "wait" : { all: `${k.picked ? "" : "*"}${k.picked ? `|${k.picked} を選んでいます` : ""}`,
+      items: k.items.map((i) => `${i.label || "（空欄）"}|${i.n}${i.on ? "*" : ""}`), more: k.more ? `ほか ${k.more}（検索で絞ってください）` : "" },
+    order: o ? `${o.hand ? "手で並べる" : "決まった順"}|${o.hint}` : "", keys: o && o.hand ? o.keys || "wait" : null,
+    split: !sp ? null : sp.placed ? { placed: sp.placed } : {
+      chips: sp.chips.map((c) => `${c.name}${c.on ? "*" : ""}`).join(","), why: sp.why,
+      src: sp.src == null ? null : ({ panel: "このパネルで作る", master: "設備グループのマスタ" }[sp.src] || ""),
+      sum: sp.sum ? `${typed[62]}|${sp.sum[1]}` : null,
+      groups: sp.groups ? sp.groups.map((g, i) => `${typed[63 + i]}|${g.members.map(([n, on, t]) => `${n}${on ? "*" : ""}${t ? "!" : ""}`).join(",")}`) : null,
+      counting: sp.counting, master: sp.master ? `${sp.master.sets.length ? sp.master.cur : "（設備グループがまだありません）"}|${sp.master.prev.map(([n, t]) => `${n}:${t}`).join("/")}` : null,
+      rest: sp.rest ?? null } };
 }
 
 /** ④ 置き方の知らせの「数が Npx まで小さくなります」の数は、字を測った大きさ（画面の字の組みで 1px ずれる）。大きさは比べないので伏せる（Web の側も同じ） */
@@ -723,6 +754,32 @@ function webText() {
         return { cur: tx($(".pv-cbtn.on span", vf)), more: tx($(".de-vall", vf)), fit: $$(".pv-cbtn:not(.on)", vf).map(name),
           grid: grid && grid.dataset.open === "true" ? $$(".de-vrow", grid).map((r) => `${tx($(".de-vg", r))}|${$$(".pv-cbtn", r).map((b) => `${name(b)}${b.classList.contains("on") ? "*" : ""}`).join(",")}`) : [] };
       })(),
+      // ① の設備の欄（段 G2c-4a。equipOf と同じ形）
+      equip: (() => {
+        const eb = data && $("[data-de-eqopen]", de);
+        if (!eb) return null;
+        const box = $(".de-eqbox", de), on = (l) => `${tx(l).trim()}${l.classList.contains("on") ? "*" : ""}`;
+        const eo = $("input[data-de-eord]", de), eoRow = eo && eo.closest(".de-row"), ol = $(".de-eord", de);
+        const hand = !!$("label.on > input[data-de-eord][value=hand]", de);
+        const putHint = $(".de-eqput > small.de-hint", de), chips = $$(".de-splits .de-frame", de);
+        const ckn = box && $(".df-ck .df-n", box), more = box && $(":scope > small.df-n", box);
+        const egname = $("[data-de-egname]", de), egset = $("select[data-de-egset]", de), egrest = $("select[data-de-egrest]", de);
+        const addRow = $("[data-de-egadd]", de)?.closest(".de-row");
+        return {
+          pick: `${eb.firstChild.textContent}|${eb.classList.contains("is-on") ? "on" : ""}|${tx($("i", eb))}${$("[data-de-eqall]", de) ? "|すべてに戻す" : ""}`,
+          box: !box ? null : $(".df-grid", box) ? { all: `${$("[data-ck-deq-all]", box).checked ? "*" : ""}${ckn ? `|${tx(ckn)}` : ""}`,
+            items: $$(".df-it", box).map((l) => `${tx($("span", l))}|${tx($("small", l))}${$("input", l).checked ? "*" : ""}`), more: more ? tx(more) : "" } : "wait",
+          order: eoRow ? `${tx($("label.on", eoRow))}|${tx($(":scope > small.de-hint", eoRow))}` : "",
+          keys: hand ? (ol ? $$("li b", ol).map(tx) : "wait") : null,
+          split: !putHint && !chips.length ? null : !chips.length ? { placed: tx(putHint) } : {
+            chips: chips.map(on).join(","), why: tx($(".de-splitwhy", de)),
+            src: $("input[data-de-egsrc]", de) ? tx($("label.on:has(> input[data-de-egsrc])", de)) : null,
+            sum: egname ? `${egname.value}|${tx(egname.closest(".de-row").querySelector("small.de-hint"))}` : null,
+            groups: $$(".de-eg", de).length || addRow ? $$(".de-eg", de).map((g) => `${$("[data-de-eggname]", g).value}|${$$("[data-de-egm]", g).map((b) => `${b.dataset.deEgm}${b.getAttribute("aria-pressed") === "true" ? "*" : ""}${b.title ? "!" : ""}`).join(",")}`) : null,
+            counting: !!(addRow && $("small.de-hint", addRow)),
+            master: egset ? `${sel(egset)}|${$$(".de-egprev > span", de).map((s) => `${tx($("b", s))}:${tx(s).slice(tx($("b", s)).length)}`).join("/")}` : null,
+            rest: egrest ? sel(egrest) : null } };
+      })(),
       // ④ 置き方（段 G2c-3b 後半。webCompose の klay と同じ形）
       klay: (() => {
         const rows = $$("#deKLay .de-kthumbs", de);
@@ -937,6 +994,14 @@ try {
   }
 } finally {
   await h.close();
+}
+
+// 押せる物の形の崩れ（版 3.181.0。vm_dump の layout: 幅か高さが 4px 未満に潰れた物〈押せる数の棒は除く〉・見えている範囲から横に 4px より外へはみ出た物〈横に送れる所の物は除く〉）。
+// 字の突き合わせは字と並びだけを見るので、選ぶ欄が隣の添え書きに押されて幅 0 に潰れても通っていた（段 G2c-4a の採点で見つけた）
+for (const s of [...new Set([...SIZES, ...ACTS.sizes])]) {
+  const lay = dump.layout?.[s] || {};
+  const faults = Object.entries(lay).flatMap(([a, v]) => [...v.narrow.map((x) => `${a || "起こした画面"}: 潰れた ${x}`), ...v.cut.map((x) => `${a || "起こした画面"}: 横に切れた ${x}`)]);
+  check(`${s}: 押せる物が潰れず、横に切れない（起こした画面と押す操作 ${ACTS.acts.length} 本の後）`, faults.length === 0, faults.slice(0, 20));
 }
 
 // 焼いた答えと比べる（--bless は、Web と合ったときだけ書く）。版の番号は版を上げるたびに替わるので伏せる

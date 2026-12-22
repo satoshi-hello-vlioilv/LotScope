@@ -7,6 +7,7 @@
 //! 場面は撮影（examples/shoot.rs）と同じ物（examples/common/scene.rs）。字の幅は見積もり（model::screen::estimate）で測る
 //! （字体によらず同じ値になる。突き合わせは字と並びを比べ、幅は比べない）。
 //! 出力: {"sizes": {"<幅>x<高さ>": {"head": …, "dash": …}}, "acts": {"<幅>x<高さ>": {"<筋書き>": {"head": …, "dash": …}}},
+//! "layout": {"<幅>x<高さ>": {"<筋書き>": {"narrow": [名前…], "cut": [名前…]}}}（押せる物の形の崩れ。崩れのあった物だけ。layout_faults）,
 //! "parse": [{"what", "bytes", "ms"}]}。読み込みの失敗・時間切れ・押す所が描かれていないのは終了コード 1。
 //!
 //! --acts（段 G2）: 筋書きの表の大きさ・筋書きごとに、覚えを空にして画面を起こし、手順の名前の押せる物の真ん中へ本物の押下を送り
@@ -70,7 +71,7 @@ fn parse_times(b: &dyn ls_ui::Backend) -> Vec<Value> {
 }
 
 /// 覚えを空にして画面を起こし、読み込みが済んでから手順の名前を順に押し、見せる値を返す。
-fn dump(sc: &scene::Scene, w: f32, h: f32, steps: &[String]) -> Result<Value, String> {
+fn dump(sc: &scene::Scene, w: f32, h: f32, steps: &[String]) -> Result<(Value, Value), String> {
     scene::reset_ui_state(sc.backend.as_ref());
     let font = ls_ui::theme::ui_font();
     let ts = Arc::new(gpui_wgpu::CosmicTextSystem::new(&font));
@@ -93,12 +94,51 @@ fn dump(sc: &scene::Scene, w: f32, h: f32, steps: &[String]) -> Result<Value, St
     for s in steps {
         scene::click(&mut cx, win.into(), s).map_err(|e| format!("{s}: {e}"))?;
     }
+    scene::redraw(&mut cx, win.into());
     let f = frame.borrow().clone().ok_or("画面がありません")?;
     Ok(cx.update(|cx| {
         let me = f.read(cx);
         let d = me.dash.read(cx);
-        json!({"head": me.head(), "dash": d.view_model(w, h, &estimate), "typed": d.typed(cx)})
+        let lay = layout_faults(cx.global::<ls_ui::probe::Probes>());
+        (json!({"head": me.head(), "dash": d.view_model(w, h, &estimate), "typed": d.typed(cx)}), lay)
     }))
+}
+
+/// 押せる物の形の崩れ（評価関数。段 G2c-4a の採点で、同じ行の長い添え書きに押されて選ぶ欄が幅 0 に潰れたのを、字の突き合わせが見逃した）。
+/// narrow: 幅か高さが 4px 未満に潰れた押せる物（押せる数 dr= の棒は値の大きさなので除く）。cut: 見えている範囲（送る箱の切り抜き）と縦では重なるのに、横に 4px より外へはみ出た押せる物
+/// （縦の送りは人が送れば見えるが、横に切れた物は見えないまま。横に送れる所〈probe の Row::sideways〉の物は除く。4px までは札の内の余白が欠けるだけで字は欠けない〈1280 の編集の表の計のセルが 2px〉）。
+/// どちらも名前の並び（cut は、はみ出した幅を添える）。
+fn layout_faults(p: &ls_ui::probe::Probes) -> Value {
+    let (mut narrow, mut cut) = (Vec::new(), Vec::new());
+    for (id, b) in &p.0 {
+        // 押せる数（dr=。view::panel::dr_id）は棒の長さ・高さが値なので、小さな値の棒は細くて当たり前（潰れではない）
+        let value = id.starts_with("dr=");
+        if !value && (b.size.width < px(4.) || b.size.height < px(4.)) {
+            narrow.push(id.clone());
+            continue;
+        }
+        let Some(c) = p.1.get(id) else { continue };
+        if p.2.contains(id) {
+            continue;
+        }
+        let rows = b.bottom() > c.top() && b.top() < c.bottom();
+        let out = f32::from(c.left() - b.left()).max(f32::from(b.right() - c.right()));
+        if rows && out > 4. {
+            cut.push(format!("{id}（{}px はみ出す）", out.round()));
+        }
+    }
+    narrow.sort();
+    cut.sort();
+    json!({"narrow": narrow, "cut": cut})
+}
+
+/// 崩れのあった物だけを layout[大きさ][筋書き（筋書きの無い起こしたままの画面は ""）] に書く。
+fn layout_of(out: &mut serde_json::Map<String, Value>, size: &str, act: &str, lay: Value) {
+    if lay["narrow"].as_array().is_some_and(Vec::is_empty) && lay["cut"].as_array().is_some_and(Vec::is_empty) {
+        return;
+    }
+    let m = out.entry(size.to_string()).or_insert_with(|| json!({}));
+    m[act] = lay;
 }
 
 fn main() {
@@ -109,11 +149,13 @@ fn main() {
         arg("--sizes").unwrap_or_else(|| "1728x1152,1536x864,1280x720".into()).split(',').filter_map(parse_size).collect();
     let sc = scene::Scene::start();
     let mut by_size = serde_json::Map::new();
+    let mut layout = serde_json::Map::new();
     let mut failed = 0;
     for &(w, h) in &sizes {
         let tag = format!("{}x{}", w as u32, h as u32);
         match dump(&sc, w, h, &[]) {
-            Ok(vm) => {
+            Ok((vm, lay)) => {
+                layout_of(&mut layout, &tag, "", lay);
                 by_size.insert(tag, vm);
             }
             Err(e) => {
@@ -134,7 +176,8 @@ fn main() {
                 let steps: Vec<String> =
                     a["steps"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
                 match dump(&sc, w, h, &steps) {
-                    Ok(vm) => {
+                    Ok((vm, lay)) => {
+                        layout_of(&mut layout, size, &name, lay);
                         by_act.insert(name, vm);
                     }
                     Err(e) => {
@@ -148,7 +191,7 @@ fn main() {
     }
     let parse = parse_times(sc.backend.as_ref());
     drop(sc);
-    let doc = json!({"sizes": by_size, "acts": acts, "parse": parse});
+    let doc = json!({"sizes": by_size, "acts": acts, "layout": layout, "parse": parse});
     std::fs::write(&out, serde_json::to_string_pretty(&doc).unwrap()).expect("書けません");
     println!("{}", out.display());
     for p in &parse {

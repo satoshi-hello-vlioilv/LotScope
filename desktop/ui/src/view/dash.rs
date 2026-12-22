@@ -14,6 +14,7 @@ mod design;
 mod dnd;
 mod drill;
 mod edit;
+mod esplit;
 mod filter;
 mod flow;
 mod fmttab;
@@ -94,6 +95,8 @@ pub struct Dashboard {
     dnd: Option<crate::view::dnd::Drag>,
     dnd_eat: bool,
     chip_key: Option<dnd::ChipKey>,
+    /// 設備の並びの ⋮⋮ を引いている物（dash/esplit.rs）
+    eo_drag: Option<crate::model::esplit::EoDrag>,
     /// 縦に並べる型のグリッドを送れる分と、見える箱（描くたびに見せる値から写す。ホイールで送る分を収める・引いている間に端で送る）
     flow_max: f32,
     flow_view: Option<grid::Rect>,
@@ -274,6 +277,7 @@ impl Dashboard {
             dnd: None,
             dnd_eat: false,
             chip_key: None,
+            eo_drag: None,
             flow_max: 0.,
             flow_view: None,
             drag_pt: (0., 0.),
@@ -348,9 +352,16 @@ impl Dashboard {
                         st
                     }
                 }
-                Field::De(i) if (compose::DE_REFL..compose::DE_N).contains(&i) => InputState::new(window, cx)
+                Field::De(i) if (compose::DE_REFL..compose::DE_EGNAME).contains(&i) => InputState::new(window, cx)
                     .placeholder("名前（目標・上限など）")
                     .validate(|t, _| t.chars().count() <= crate::model::fmttab::REF_LABEL_MAX),
+                // 設備の欄: 合算した設備の名前・このパネルで作るグループの名前（40 字）
+                Field::De(compose::DE_EGNAME) => InputState::new(window, cx)
+                    .placeholder("選んだ設備の計")
+                    .validate(|t, _| t.chars().count() <= crate::model::esplit::NAME_MAX),
+                Field::De(i) if (compose::DE_EGG..compose::DE_N).contains(&i) => InputState::new(window, cx)
+                    .placeholder(format!("グループ {}", i - compose::DE_EGG + 1))
+                    .validate(|t, _| t.chars().count() <= crate::model::esplit::NAME_MAX),
                 Field::De(_) => InputState::new(window, cx).placeholder("例: 日・%").validate(|t, _| t.chars().count() <= 6),
             });
             subs.push(cx.subscribe_in(&st, window, move |me, _, ev: &InputEvent, window, cx| match ev {
@@ -1921,7 +1932,7 @@ impl Render for Dashboard {
             root = root.child(deferred(anchored().position(point(px(0.), px(0.))).child(body)).with_priority(3));
         }
         // 札を引いている間の層（浮かぶ札・差し込む線と、窓のどこでも指を受ける所。明細の窓より上）
-        root.children(self.dnd_layer(cx)).children(self.de_size_layer(cx))
+        root.children(self.dnd_layer(cx)).children(self.de_size_layer(cx)).children(self.eo_layer(cx))
     }
 }
 

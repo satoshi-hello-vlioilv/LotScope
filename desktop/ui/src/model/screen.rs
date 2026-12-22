@@ -291,6 +291,8 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
     let off = pop::bar_off(&cfg);
     let loaded = i.list.is_some();
     let srcs: Vec<Value> = i.sources.as_ref().and_then(|s| s["items"].as_array().cloned()).unwrap_or_default();
+    // その元に設備があるか（組む所の設備の欄）
+    let can_equip = |src: &str| srcs.iter().any(|x| x["key"].as_str() == Some(src) && slice::truthy(&x["equip"]));
     let tree = i.tree.as_ref().unwrap_or(&null);
     let groups = dash::equip_groups(tree, s(slice, "set"));
     let hit = ask(i, |a| a.hit_count());
@@ -416,6 +418,11 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
                 per_pop: if plain { c.pop_vm(&own) } else { None },
                 fmt: (c.pane == "fmt" && !c.is_ops()).then(|| super::fmttab::tab(&c.p, ans)),
                 klay: (v.steps.len() > 3).then(|| super::kpilay::klay(&c.p, &ktight)),
+                equip: if plain {
+                    super::esplit::eq_vm(&c.p, can_equip(c.p["source"].as_str().unwrap_or("")), &c.eq, &c.eg_sets)
+                } else {
+                    Default::default()
+                },
                 ..v
             }
         }),
@@ -672,7 +679,7 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
             (None, _) => Body::Wait,
             (Some(Err(e)), _) => Body::Error(e.clone()),
             (_, Some(d)) if d["facets"].is_array() => {
-                // 設備ごとに並べる（今の画面の facets）。数字の形だけ移した（グラフ・表は縦軸をそろえる形と一緒に後の段で）
+                // 設備ごとに並べる（今の画面の facets）。数字の形だけ移した（グラフ・表は縦軸をそろえる形と一緒に段 G2c-4b で）
                 if visual != "kpi" {
                     Body::Later("設備ごとに並べる".into())
                 } else {
@@ -696,9 +703,15 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
                     foot = b.note.clone();
                     Body::Bars(b, l)
                 }
+                // 行の段が 2 つの時系列（設備を行に置いた形など）は、系列の形と一緒に段 G2c-4b で描く（いまは黙って上の段の計を描かない）
+                "time" if panel::arr(&d["dims"]["rows"]).len() > 1 => Body::Later("行の段が 2 つの時系列".into()),
                 "time" => {
                     let mut t = panel::trend(p, d, body_w, h, grow);
                     t.refs.iter_mut().for_each(|r| r.tw = measure(&r.text, t.fs, true) + 4.);
+                    // 列の段の系列（設備ごと・グループごと。今の画面は列ごとに積み上げるか線で描く）は段 G2c-4b で描く。それまでは日ごとの計を描き、そう言う
+                    if !panel::arr(&d["dims"]["cols"]).is_empty() {
+                        foot = panel::SPLIT_LATER_TIME.to_string();
+                    }
                     Body::Trend(t)
                 }
                 "bubble" => Body::Bubble(super::bubble::bubble(p, d, body_w, h)),

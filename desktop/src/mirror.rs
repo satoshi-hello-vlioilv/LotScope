@@ -618,7 +618,18 @@ impl DbMirror {
         }
         let name = target.file_name().unwrap().to_string_lossy().into_owned();
         let table = self.table_rule.lock().unwrap().read_in(&tmp);
-        if let Err(e) = retrying(REPLACE_BUDGET, || std::fs::rename(&tmp, &target)).and_then(|_| self.save_entry(&sig, &name, &table)) {
+        // 写している間に元を替えた（版 3.181.0）: 前の元の写しで台帳のいまの写しを上書きしない（上書きすると、いまの元の写しを読めず、
+        // 元を替えて保存するときの前の写しの表〈table_for〉が前の元の表を答える）。確かめと置き換えは元の設定の錠の中（間に切り替えが入らない）
+        let conf = self.conf.lock().unwrap();
+        if same_place(&conf.remote) != same_place(&remote) {
+            drop(conf);
+            reason(&mut res, "写している間に元ファイルの設定が替わったため、この写しは使いません。いまの元を写し直します".into());
+            cleanup(&tmp);
+            return self.record(res);
+        }
+        let placed = retrying(REPLACE_BUDGET, || std::fs::rename(&tmp, &target)).and_then(|_| self.save_entry(&sig, &name, &table));
+        drop(conf);
+        if let Err(e) = placed {
             reason(&mut res, format!("写しを置き換えられませんでした: {}", copy_error_text(&e, &target.display().to_string())));
             cleanup(&tmp);
             return self.record(res);
@@ -1269,6 +1280,45 @@ mod tests {
         std::fs::write(cache.join(LEDGER), json!({"e": {"signature": {"source": ""}, "file": file}}).to_string()).unwrap();
         let e = DbMirror::new("e", "", &cache, 60, 36.0);
         assert_eq!((e.read_path_wait(false), e.source_info()["mirrored"].as_bool()), (None, Some(false)));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 写している間に元を替えた（版 3.181.0。check-all の table_keep ⑬ で見つけた競り合い）: A の写しを読んでいて元を B に替え、B を写している
+    /// 途中で A に戻すと、書き終えた B の写しで台帳のいまの写しを上書きしない（上書きすると、元は A なのに台帳は B を指し、A を読めない
+    /// 〈写し待ち〉うえ、元を替えて保存するときの「前の写しの表」〈table_for〉が B の表を答える）。B の写しは捨て、次の周回で今の元を見る
+    #[test]
+    fn a_copy_of_a_replaced_source_does_not_take_the_ledger() {
+        let dir = std::env::temp_dir().join(format!("qa-raced-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let a = dir.join("品質.sqlite3");
+        rusqlite::Connection::open(&a).unwrap().execute_batch("CREATE TABLE 品質情報 (a); INSERT INTO 品質情報 VALUES (1);").unwrap();
+        // 遅くする口は「実績_」で始まる元だけに効く（slow::copy_rate）。約 256 KB を 128 KB/秒で写す → 約 2 秒
+        let b = dir.join("実績_RACEDX.sqlite3");
+        rusqlite::Connection::open(&b)
+            .unwrap()
+            .execute_batch("CREATE TABLE 別物 (b); INSERT INTO 別物 VALUES (randomblob(262144));")
+            .unwrap();
+        let (a_s, b_s) = (a.display().to_string(), b.display().to_string());
+        let m = DbMirror::new("k", &a_s, &dir.join("cache"), 60, 36.0);
+        assert_eq!(m.refresh()["updated"], true);
+        let _slow = crate::slow::guard(Some(json!({"copy": 131072, "only": ["RACEDX"]})));
+        m.reconfigure_quiet(&b_s, 60, 36.0);
+        let busy = {
+            let m = m.clone();
+            std::thread::spawn(move || m.refresh())
+        };
+        let t0 = Instant::now();
+        while m.copy_progress().is_none() && t0.elapsed() < Duration::from_secs(20) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(m.copy_progress().is_some(), "B を写し始める");
+        m.reconfigure_quiet(&a_s, 60, 36.0);
+        let r = busy.join().unwrap();
+        assert_eq!(r["updated"], false, "元を替えた後に書き終えた B の写しは置かない: {r}");
+        assert!(m.read_path_wait(false).is_some(), "台帳はいまの元（A）の写しを指したまま: {r}");
+        assert_eq!(m.copy_table(), "品質情報", "前の写しの表は A の表のまま");
+        assert_eq!(m.generations().len(), 1, "捨てた B の写しは残らない");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
