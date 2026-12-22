@@ -1061,6 +1061,12 @@
     "used-by:.github/workflows/desktop.yml"
    ]
   },
+  "program/tools/linkcalc-check.mjs": {
+   "kind": "守る",
+   "runs": [
+    "used-by:program/tests/test_screen_parts.py"
+   ]
+  },
   "program/tools/lotdsp-url-check.mjs": {
    "kind": "守る",
    "runs": [
@@ -1414,6 +1420,12 @@
    ]
   },
   "program/tools/ui-eval-labels.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
+  },
+  "program/tools/ui-eval-linkcalc.mjs": {
    "kind": "守る",
    "runs": [
     "ui-all"
@@ -2359,6 +2371,18 @@
   "desktop/src/lotlist.rs#header_sort_orders_by_meaning": {
    "why": "一覧の見出しを押したときの並び（▲・▼）が、値の書き方によらず意味の順（日付・時刻・桁区切りの数）で、空欄と日付の列の読めない字はどちらの向きでも後ろ（利用者の指摘 2026-12: 昇順・降順に正しく並ばない）。事例は人が書いた表 tests/fixtures/order_cases.json。画面は ui-eval-colsort.mjs の 9",
    "mutation": "版 3.182.0 に流した: 日付を字のまま・時刻を字のまま・桁区切りを字のまま・日付の列を見ない・空欄を最後にしない → どれも header_sort_orders_by_meaning が FAILED"
+  },
+  "desktop/src/link_calc.rs#link_calcs_like_the_table": {
+   "why": "違うデータどうしの計算（不良率 ＝ ① ÷ ② など）が、人の書いた事例の表 tests/fixtures/link_calc_cases.json のとおり: 軸の値ごとの答え・計は計どうし・無い月は 0 か空きか・期間のずれと日付の単位の違い・÷0・計に使った数と訳",
+   "mutation": "版 3.183.0 に流した: 無い月をどこでも 0・単位の違う日も 0・0 を補わない・計を絞らない・そろう日付が無くても計を出す・足せない値も足す・全角のかっこ・番号のかっこ → どれも link_calcs_like_the_table が FAILED"
+  },
+  "desktop/src/link_calc.rs#sides_read_missing_rows_as_zero_only_when_they_count": {
+   "why": "行の無い月を 0 と読むのは、数えた値（件数・合計・種類の数）と 0 が 0 のままの計算だけ。+5 の計算・割合の見せ方・平均は読まない（作り話の率を出さない）",
+   "mutation": "版 3.183.0 に流した: 値の計算を見ずに 0 と読む・種類の数を足せる値にする → どちらも FAILED"
+  },
+  "desktop/src/link_calc.rs#side_exprs_read_like_the_page": {
+   "why": "画面（dashboard-linkcalc.js）が覚える形の式を窓も読め、画面が断る式は窓も断る（同じ表 tests/fixtures/link_expr_cases.json。画面の側は linkcalc-check.mjs）",
+   "mutation": "版 3.183.0 に流した: 番号に角かっこを付けない → FAILED"
   }
  }
 }

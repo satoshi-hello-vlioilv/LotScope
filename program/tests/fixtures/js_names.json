@@ -41,6 +41,8 @@
      "dashboard-ops.js",
      "dashboard-filter.js",
      "dashboard-slicer.js",
+     "dashboard-linkcalc.js",
+     "dashboard-linkedit.js",
      "dashboard-editor.js",
      "dashboard.js",
      "hardcopy.js",
@@ -277,6 +279,12 @@
      ],
      "layer": [
       "shared.js"
+     ],
+     "linkCalc": [
+      "dashboard-linkcalc.js"
+     ],
+     "linkEdit": [
+      "dashboard-linkedit.js"
      ],
      "local": [
       "shared.js"
@@ -614,6 +622,7 @@
    "DashEditor": [
     "ui-eval-calcpivot.mjs",
     "ui-eval-dasheq.mjs",
+    "ui-eval-linkcalc.mjs",
     "ui-eval-longterm.mjs"
    ],
    "DashFilter": [
@@ -655,6 +664,7 @@
     "ui-eval-ganttwin.mjs",
     "ui-eval-json.mjs",
     "ui-eval-kpimeta.mjs",
+    "ui-eval-linkcalc.mjs",
     "ui-eval-longterm.mjs",
     "ui-eval-lotcolor.mjs",
     "ui-eval-lotdetail.mjs",
@@ -734,6 +744,7 @@
     "ui-eval-excel.mjs",
     "ui-eval-formats.mjs",
     "ui-eval-json.mjs",
+    "ui-eval-linkcalc.mjs",
     "ui-eval-lotcolor.mjs",
     "ui-eval-marks.mjs",
     "ui-eval-pivot.mjs",

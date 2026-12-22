@@ -569,7 +569,7 @@ fn spots(
 /// 数値ラベルを 1 つ置く（今の画面の labelAt）: ほかのラベル（placed）と重なる・描く所（top〜bottom＋14・左右 0〜w）を出るなら置かない。
 fn label_at(placed: &mut Vec<B>, cx: f32, by: f32, text: &str, w: f32, top: f32, bottom: f32) -> bool {
     let b = label_box(text, cx, by);
-    if b.0 < 0. || b.1 > w || b.2 < top || b.3 > bottom + 14. || placed.iter().any(|o| hits(b, o)) {
+    if b.0 < 0. || b.1 > w || b.2 < top || b.3 > bottom + 2. || placed.iter().any(|o| hits(b, o)) {
         return false;
     }
     placed.push(b);
