@@ -2258,8 +2258,8 @@
    "mutation": "版 3.180.0 に流した: 行の葉を並べ・切らない（trim_rows を呼ばない）→ drawn_rows_follow_the_chart_order が FAILED"
   },
   "desktop/ui/src/model/series.rs#combo_kinds_and_aliases": {
-   "why": "版 3.179.0: 組み合わせの既定（1 つ目は棒・ほかは線・桁が 3 倍より違えば右の目盛り）と書式の形・目盛りが勝つ・前の名で決めた色も引く（serAliases）",
-   "mutation": "版 3.179.0 に流した: 右の目盛りへ回す境を 30 倍にする → combo_kinds_and_aliases が FAILED"
+   "why": "版 3.179.0: 組み合わせの既定（1 つ目は棒・ほかは線・桁が 3 倍より違えば右の目盛り）と書式の形・目盛りが勝つ・前の名で決めた色も引く（serAliases）。時系列が縦棒で描かれているときの系列は縦棒と同じ",
+   "mutation": "版 3.179.0 に流した: 右の目盛りへ回す境を 30 倍にする → combo_kinds_and_aliases が FAILED。版 3.184.0 に流した: 縦棒で描いても時系列の系列を並べる → combo_kinds_and_aliases が FAILED"
   },
   "desktop/ui/src/model/panel.rs#bars_follow_the_chart_format": {
    "why": "版 3.179.0: 横棒への書式（数値ラベルを棒の中・目盛りの最大・基準線の置き場と名前と色・範囲の外の線は端・字の大きさ「大」13px・名前に決めた色）と数値ラベルの置き方（LBL）。版 3.180.0: 右の値は系列の数値を出さない・パネルの数値ラベルが「なし」なら出さない（values。前は「なし」でも右に数が出た）",
@@ -2278,8 +2278,8 @@
    "mutation": "版 3.180.0 に流した: 右の目盛りも書式の縦軸の範囲にする・欠けた日も 0 にする → どちらも trend_draws_lines_like_the_web が FAILED。版 3.182.0 に移した先で流した: 右の目盛りも書式の縦軸の範囲にする・足し上げない値の無い日も 0 にする → trend_draws_lines_like_the_web が FAILED"
   },
   "desktop/ui/src/model/trend.rs#line_label_spots_and_dashes": {
-   "why": "版 3.180.0: 線・面の値の札の置き場（今の画面の trendLabels）: 上・下（書式の下は下から）→ 点の右上・左上・右下・左下の、点と線の脚を避けられる所・描く所の内・置いた札と重ならない所。上・下を決めていれば、その側の真上か真下 → その側の横 → 反対の側で脚を避けられる所 → その側に札を敷く（前は脚の上に札を敷き、下にした山の値が下りの 2 本の線の間に入った: 採点の減点）。破線（6 引いて 4 空ける）の模様は角をまたいで続く。版 3.182.0 で model::trend へ移した。版 3.182.0: 自動の札を横へ逃がすのは、自分の点の上（下）に掛かったままの所まで（点の間へ出て、どの点の値か迷った）",
-   "mutation": "版 3.180.0 に流した: 横へ逃がす幅を 0 にする・脚ごとに模様を頭から数え直す・決めた側の横を外す・下に決めたとき上の横を試す・反対の側を試さない・反対の側を先に試す → どれも line_label_spots_and_dashes が FAILED。版 3.182.0 に移した先で流した: 線の脚に掛かる所にも札を置く（図の中の谷の日で見る） → line_label_spots_and_dashes が FAILED。自動の横の候補が隣の日の棒に乗る・自動の札を線の上にも置く → FAILED。自動の札を点から外れる所まで逃がす → FAILED"
+   "why": "版 3.180.0: 線・面の値の札の置き場（今の画面の trendLabels）: 上・下（書式の下は下から）→ 点の右上・左上・右下・左下の、点と線の脚を避けられる所・描く所の内・置いた札と重ならない所。上・下を決めていれば、その側の真上か真下 → その側の横 → 反対の側で脚を避けられる所 → その側に札を敷く（前は脚の上に札を敷き、下にした山の値が下りの 2 本の線の間に入った: 採点の減点）。破線（6 引いて 4 空ける）の模様は角をまたいで続く。版 3.182.0 で model::trend へ移した。版 3.182.0: 自動の札を横へ逃がすのは、自分の点の上（下）に掛かったままの所まで（点の間へ出て、どの点の値か迷った）。棒の中の札は両脇に棒の色が残るときだけ・棒の頭に縁が掛かれば 3px 上げる・本数の目盛りは整数の刻み",
+   "mutation": "版 3.180.0 に流した: 横へ逃がす幅を 0 にする・脚ごとに模様を頭から数え直す・決めた側の横を外す・下に決めたとき上の横を試す・反対の側を試さない・反対の側を先に試す → どれも line_label_spots_and_dashes が FAILED。版 3.182.0 に移した先で流した: 線の脚に掛かる所にも札を置く（図の中の谷の日で見る） → line_label_spots_and_dashes が FAILED。自動の横の候補が隣の日の棒に乗る・自動の札を線の上にも置く → FAILED。自動の札を点から外れる所まで逃がす → FAILED。版 3.184.0 に流した: 棒の幅いっぱいの札も棒の中に置く・3px 上げる候補を消す・上の端 6 を 4 等分に戻す → どれも line_label_spots_and_dashes が FAILED"
   },
   "desktop/ui/src/model/trend.rs#ref_lines_break_at_labels": {
    "why": "版 3.182.0（panel.rs から移した分）: 時の縦棒の基準線は値の札を横切る所で切り、名前は描く所の右の外。点の枠では切らない",
@@ -2384,6 +2384,46 @@
   "desktop/src/link_calc.rs#side_exprs_read_like_the_page": {
    "why": "画面（dashboard-linkcalc.js）が覚える形の式を窓も読め、画面が断る式は窓も断る（同じ表 tests/fixtures/link_expr_cases.json。画面の側は linkcalc-check.mjs）",
    "mutation": "版 3.183.0 に流した: 番号に角かっこを付けない → FAILED"
+  },
+  "desktop/ui/src/model/trend.rs#trend_two_row_levels_use_the_subtotal": {
+   "why": "行の段が 2 つの時系列は、上の段の小計（答えの中の数）で描く。葉を足し上げると、平均や重なりを除くロット数が実際より大きく出る（今の画面にあった欠点。版 3.184.0 で両方を直した）。図に出ない下の段を下の知らせに言う",
+   "mutation": "版 3.184.0 に流した: 上の段の小計でなく下の段の 1 行を読む → trend_two_row_levels_use_the_subtotal が FAILED。版 3.184.0 に流した: 合わせた段を言わない → trend_two_row_levels_use_the_subtotal が FAILED"
+  },
+  "desktop/ui/src/model/trend.rs#trend_split_by_month_has_bands": {
+   "why": "月で区切った日は、日を横に並べて月の境の線と名前を出す。月の名は描く所の内側に収める",
+   "mutation": "版 3.184.0 に流した: 2 段目が日の段かを見ない・月の名を内側に収めない・境の線を日の真ん中に引く → どれも trend_split_by_month_has_bands が FAILED"
+  },
+  "desktop/ui/src/model/trend.rs#trend_category_axis_names": {
+   "why": "項目の軸の字の置き方（1 段 → 切れ目で折る → 斜めで「…」→ 間引く）が今の画面の catAxis と同じ。上の段の帯があれば日付は帯ごとに数え始める",
+   "mutation": "版 3.184.0 に流した: 切れ目で折らない・左の端を見ない・間引かない・書式の向きを見ない・帯ごとに数え始めない・次の帯の頭に近すぎる所も書く → どれも trend_category_axis_names が FAILED"
+  },
+  "desktop/ui/src/model/column.rs#columns_one_series_and_split": {
+   "why": "縦棒の置き場（36px まで・組の真ん中・列の段は組の中に並べる）と明細の鍵が今の画面と同じ",
+   "mutation": "版 3.184.0 に流した: 棒の幅の上限を外す・列を鍵に入れない・組の中に並べない → どれも columns_one_series_and_split が FAILED"
+  },
+  "desktop/ui/src/model/column.rs#columns_are_cut_to_the_width_and_say_so": {
+   "why": "縦棒は幅に入る数だけ描き、描いた数を知らせる。時系列の代わりの縦棒は幅では切らず、並べ方は効く",
+   "mutation": "版 3.184.0 に流した: 時系列の代わりでも幅で切る・時系列の代わりで並べ方が効かない → どちらも columns_are_cut_to_the_width_and_say_so が FAILED"
+  },
+  "desktop/ui/src/model/series.rs#time_on_names_has_no_shape": {
+   "why": "時系列を選んでも行が種類なら縦棒で描くので、書式の系列の欄が「棒・左の目盛り」と言わない",
+   "mutation": "版 3.184.0 に流した: 行の 1 段目が時の段かを見ない → time_on_names_has_no_shape が FAILED"
+  },
+  "desktop/ui/src/model/column.rs#columns_under_an_equip_say_which": {
+   "why": "設備 → 日 の縦棒は、設備の境に線・上に名前を出す（前は両方の画面で 9/20… が設備の数だけ並び、どの設備の棒か分からなかった）。並べ替えで設備がばらけたら棒の名前に設備を入れる",
+   "mutation": "版 3.184.0 に流した: ばらけても帯を出す・名前を真ん中に置かない・入らない名前も出す・棒の名前に設備を入れない → どれも columns_under_an_equip_say_which が FAILED"
+  },
+  "desktop/ui/src/model/column.rs#columns_instead_of_a_trend_say_why": {
+   "why": "時系列を選んだのに縦棒で描くわけと、80 本で切った数を下の知らせに言う（前は 81 本目からを黙って描かなかった）。小さい値の棒も 2px は描く（軸の線に隠れない）",
+   "mutation": "版 3.184.0 に流した: 切った数を言わない → columns_instead_of_a_trend_say_why が FAILED。版 3.184.0 に流した: 小さい棒を 2px 残さない → columns_instead_of_a_trend_say_why が FAILED"
+  },
+  "desktop/ui/src/model/column.rs#labels_go_to_the_tall_bars_first": {
+   "why": "棒の上の値は大きい棒から付け、先の札・隣の棒・設備の境の線に掛かる札は書かない（前は何本おきかで、いちばん高い棒に値が無い・隣の棒を欠くことがあった）。自分の棒の幅に入る字は隣の高い棒に接していても書く",
+   "mutation": "版 3.184.0 に流した: 大きい順に置かない・隣の棒を見ない・札どうしを見ない・札の間を空けない・境の線を見ない・線から離さない・1 つも置けないとき最大の棒に書かない → どれも labels_go_to_the_tall_bars_first が FAILED。版 3.184.0 に流した: 棒の幅に入る字も隣の棒で消す → labels_go_to_the_tall_bars_first が FAILED"
+  },
+  "desktop/ui/src/model/column.rs#columns_stop_at_an_equip": {
+   "why": "設備 → 日 の縦棒を幅で切るとき、端の設備が 3 本以下なら設備の切れ目で止め、出した設備と残りの数を言う（前は名前の無い 1 本が端に残った）",
+   "mutation": "版 3.184.0 に流した: 設備の切れ目で止めない・残りの数を言わない → どちらも columns_stop_at_an_equip が FAILED。版 3.184.0 に流した: 途中で切れたと言わない → columns_stop_at_an_equip が FAILED"
   }
  }
 }

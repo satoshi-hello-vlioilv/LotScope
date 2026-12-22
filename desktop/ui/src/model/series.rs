@@ -124,6 +124,88 @@ fn trim_rows(panel: &Value, d: &Value, rows: &mut Vec<Vec<String>>) {
     }
 }
 
+/// 描く行の葉（trimRows）: 並べ替えて、入る数 fit か上位 N に切る。日付の並びで切るときは新しい方を残す。戻りは葉と、切ったときの知らせ。
+pub fn fit_rows(panel: &Value, d: &Value, fit: usize) -> (Vec<Vec<String>>, String) {
+    let mut rows = row_leaves(d);
+    let total = rows.len();
+    let newest = s(panel, "sort").is_empty()
+        && panel["top"].as_u64().unwrap_or(0) == 0
+        && arr(&d["dims"]["rows"]).first().is_some_and(is_time_dim)
+        && total > fit.max(1);
+    if newest {
+        rows.drain(..total - fit.max(1));
+    } else {
+        trim_rows(panel, d, &mut rows);
+        rows.truncate(fit.max(1));
+    }
+    // 「設備 → 日付」を幅で切るとき: 端の設備が 3 本以下しか入らなければ設備の切れ目で止め、出した設備と残りの数を言う
+    let mut span = String::new();
+    let plain = s(panel, "sort").is_empty() && panel["top"].as_u64().unwrap_or(0) == 0 && !newest;
+    if plain && rows.len() < total && rows.first().is_some_and(|p| p.len() > 1 && day_name(d, p, "").is_some()) {
+        let up = |p: &[String]| p[..p.len() - 1].to_vec();
+        let all = row_leaves(d);
+        let end = up(&rows[rows.len() - 1]);
+        let part = rows.iter().filter(|p| up(p) == end).count();
+        if part <= 3 && part < rows.len() && part < all.iter().filter(|p| up(p) == end).count() {
+            rows.truncate(rows.len() - part);
+        }
+        let last = up(&rows[rows.len() - 1]);
+        let count = |v: &[Vec<String>]| v.iter().filter(|p| up(p) == last).count();
+        let cut = if count(&rows) < count(&all) { " の途中" } else { "" };
+        let groups = |v: &[Vec<String>]| {
+            let mut g: Vec<Vec<String>> = v.iter().map(|p| up(p)).collect();
+            g.dedup();
+            g
+        };
+        let (shown, left) = (groups(&rows), groups(&all).len());
+        let name = |i: usize| leaf_name(d, &shown[i], 0);
+        let who = if shown.len() > 1 { format!("{}〜{}", name(0), name(shown.len() - 1)) } else { name(0) };
+        let more = if left > shown.len() { format!("・ほか {} つ", left - shown.len()) } else { String::new() };
+        span = format!("（{who}{cut}{more}）");
+    }
+    let how = match s(panel, "sort") {
+        "desc" => "大きい順に",
+        "asc" => "小さい順に",
+        _ if newest => "新しい方の ",
+        _ => "",
+    };
+    let note = if rows.len() < total { format!("{how}{} / {total} を描いています{span}", rows.len()) } else { String::new() };
+    (rows, note)
+}
+
+/// いちばん下の段が時の段なら、その短い形（10/2。tickLabel）。
+pub fn day_name(d: &Value, p: &[String], xd: &str) -> Option<String> {
+    let (k, x) = (p.last()?, &d["dims"]["rows"][p.len() - 1]);
+    is_time_dim(x).then(|| super::trend::tick_text(k, super::trend::time_part(x), xd))
+}
+
+/// 行の葉の横の字（catName）: いちばん下の段が時の段なら短い形（10/2。上の段があれば「ANF 10/2」）、ほかは行の名前。
+pub fn cat_name(d: &Value, p: &[String], xd: &str) -> String {
+    match day_name(d, p, xd) {
+        Some(t) if p.len() > 1 => format!("{} {t}", leaf_name(d, &p[..p.len() - 1], 0)),
+        Some(t) => t,
+        None => leaf_name(d, p, 0),
+    }
+}
+
+/// 縦棒の上の段の帯（upBands）: 行が「設備など → 日付」で、上の段が 1 続きずつ並ぶときの（始め・終わり・名前）。
+/// 日付だけ・並べ替えでばらけたときは空。
+pub fn up_bands(d: &Value, rows: &[Vec<String>]) -> Vec<(usize, usize, String)> {
+    if !rows.first().is_some_and(|p| p.len() > 1 && day_name(d, p, "").is_some()) {
+        return Vec::new();
+    }
+    let mut out: Vec<(usize, usize, String)> = Vec::new();
+    for (i, p) in rows.iter().enumerate() {
+        let name = leaf_name(d, &p[..p.len() - 1], 0);
+        match out.iter().position(|b| b.2 == name) {
+            Some(k) if k + 1 == out.len() => out[k].1 = i,
+            Some(_) => return Vec::new(),
+            None => out.push((i, i, name)),
+        }
+    }
+    out
+}
+
 /// 葉の名前（段の札を「 / 」でつなぐ。rowName・colName）。
 pub fn leaf_name(d: &Value, p: &[String], off: usize) -> String {
     p.iter().enumerate().map(|(i, k)| label(d, off + i, k)).collect::<Vec<_>>().join(" / ")
@@ -164,6 +246,15 @@ pub fn combo_vis(v: &str) -> bool {
     matches!(v, "combo" | "time" | "line" | "area")
 }
 
+/// 描いている形（shapeOf）: 時系列を選んでも、行の 1 段目が時の段でなければ縦棒。
+pub fn shape_of<'a>(visual: &'a str, d: &Value) -> &'a str {
+    if visual == "time" && !super::trend::is_time(d) {
+        "column"
+    } else {
+        visual
+    }
+}
+
 /// 線・面の形か（LINE_VIS: 数値ラベルは「付ける」だけ）。
 pub fn line_vis(v: &str) -> bool {
     matches!(v, "line" | "area")
@@ -179,7 +270,7 @@ pub fn drawn(panel: &Value, d: &Value) -> Vec<Drawn> {
     let fm = ser_fmt(&panel["fmt"], ms);
     let colors = super::look::series_colors(panel);
     let at = |i: usize| colors[i % colors.len()];
-    let visual = s(panel, "visual");
+    let visual = shape_of(s(panel, "visual"), d);
     let nr = arr(&d["dims"]["rows"]).len();
     let cols = col_leaves(d);
     let named = |n: String, c: u32| Drawn { color: color_of(&fm, &n).unwrap_or(c), name: n, kind: None, axis: None };
@@ -341,6 +432,13 @@ mod tests {
         assert_eq!(drawn(&t, &d2)[0].kind, Some("line"));
     }
 
+    /// 時系列を選んでも行の 1 段目が時の段でなければ縦棒で描くので、系列の形も目盛りも言わない（今の画面と同じ）。
+    #[test]
+    fn time_on_names_has_no_shape() {
+        let x = drawn(&json!({"visual": "time", "source": "lot"}), &wip());
+        assert!(!x.is_empty() && x.iter().all(|x| x.kind.is_none() && x.axis.is_none()));
+    }
+
     /// 組み合わせの既定（1 つ目は棒・ほかは線・桁が 3 倍より違えば右）と、書式の形・目盛りが勝つ。前の名で決めた色も引く。
     #[test]
     fn combo_kinds_and_aliases() {
@@ -363,5 +461,11 @@ mod tests {
         if a.len() > 1 {
             assert_eq!(color_of(&ser_fmt(&fm, &ms), &a[0]), Some(0xabcdef));
         }
+        // 時系列を選んでも縦棒で描いているとき（行の 1 段目が日付でない）は、縦棒と同じ系列（行の名前ごと。形・目盛りは無い）
+        let d = json!({"cells": [{"c": [], "r": ["a"], "v": [10]}, {"c": [], "r": ["b"], "v": [20]}],
+            "dims": {"cols": [], "rows": [{"column": "x", "part": ""}]}, "measures": [{"agg": "lots"}], "orders": [["a", "b"]]});
+        let of = |v: &str| drawn(&json!({"visual": v, "source": "lot"}), &d);
+        assert_eq!(of("time"), of("column"));
+        assert_eq!(of("time").iter().map(|q| (q.name.as_str(), q.kind)).collect::<Vec<_>>(), [("a", None), ("b", None)]);
     }
 }

@@ -127,7 +127,17 @@
     // 日付の並び（並べ替え・上位 n なし）で幅に入らないときは、新しい方を残す（版 3.140.0。前は古い方から入るだけ描き、いちばん新しい日〈前日〉を落とした）
     const newest = rest > 0 && !p.sort && !p.top && C.isTimeDim(((p.body || {}).rows || [])[0]);
     rows = newest ? rows.slice(-limit) : rows.slice(0, limit);
-    return { m: { ...m, rows: rows.concat(other) }, rest, total: data.length, newest };
+    // 「設備 → 日付」の縦棒を幅で切るとき: 端の設備が 3 本以下しか入らなければ設備の切れ目で止め、出した設備と残りの数を言う（版 3.184.0。前は名前の入らない 1 本が端に残った）
+    let span = "";
+    const dims = (p.body || {}).rows || [];
+    if (rest > 0 && !p.sort && !p.top && !newest && dims.length > 1 && C.isTimeDim(dims[dims.length - 1]) && ["column", "time", "lollipop"].includes(p.visual)) {
+      const up = (r) => m.rowName({ path: r.path.slice(0, -1) }), end = up(rows[rows.length - 1]), part = rows.filter((r) => up(r) === end).length;
+      if (part <= 3 && part < rows.length && part < data.filter((r) => up(r) === end).length) rows = rows.slice(0, -part);
+      const last = rows.length && up(rows[rows.length - 1]), cut = rows.filter((r) => up(r) === last).length < data.filter((r) => up(r) === last).length;
+      const names = [...new Set(rows.map(up))], left = new Set(data.map(up)).size - names.length;
+      span = `（${names.length > 1 ? `${names[0]}〜${names[names.length - 1]}` : names[0]}${cut ? " の途中" : ""}${left ? `・ほか ${left} つ` : ""}）`;
+    }
+    return { m: { ...m, rows: rows.concat(other) }, rest: data.length - rows.length, total: data.length, newest, span };
   }
 
   /** 上位 N で切った表（版 3.92.0）: 切った行を「その他（n 行）」の 1 行にまとめ、総計をその表の行の足し上げにする（表の中で数が合う）。
@@ -323,11 +333,14 @@
     if (!m0.rows.some((r) => r.type === "data")) { box.innerHTML = '<p class="dp-empty">当たる行がありません（条件・期間を見直してください）</p>'; return ""; }
     let m = m0, note = "";
     const kind = p.visual;
-    if (CATEGORY.has(kind) || kind === "heat") {
-      const fit = kind === "heat" ? Math.max(2, Math.floor((H - 30) / 12)) : fitCount(kind, W, H);
+    // 時系列なのに行の 1 段目が日付でないとき（版 3.184.0）: 縦棒と同じ並べ方・上位で 80 本まで描き、縦棒で描くわけも言う（前は並べ方が効かず、81 本目からを黙って描かなかった）
+    const swap = shapeOf(p, d) !== kind;
+    if (CATEGORY.has(kind) || kind === "heat" || swap) {
+      const fit = swap ? 80 : kind === "heat" ? Math.max(2, Math.floor((H - 30) / 12)) : fitCount(kind, W, H);
       const t = trimRows(m0, p, fit);
       m = t.m;
-      if (t.rest) note = `${p.sort ? (p.sort === "desc" ? "大きい順" : "小さい順") + "に" : t.newest ? "新しい方の " : ""}${t.total - t.rest} / ${t.total} を描いています`;
+      if (t.rest) note = `${p.sort ? (p.sort === "desc" ? "大きい順" : "小さい順") + "に" : t.newest ? "新しい方の " : ""}${t.total - t.rest} / ${t.total} を描いています${t.span}`;
+      if (swap) note = ["行の 1 段目が日付でないので縦棒", note].filter(Boolean).join("・");
     }
     if (d.link && d.measures.length > 1 && (C.get(kind) || {}).one) note = [note, `「${d.measures[0].name}」だけを描いています`].filter(Boolean).join("・");
     // 凡例を描く高さ（列の段・値が 2 つ以上のときだけ。低いパネルでは出さない）
@@ -634,6 +647,8 @@
     return true;
   }
 
+  /** 描いている形: 時系列を選んでも、行の 1 段目が時の段でなければ縦棒（組む所の系列の欄も、この形で並べる。版 3.184.0） */
+  const shapeOf = (p, d) => (p.visual === "time" && d && d.dims && !C.isTimeDim((d.dims.rows || [])[0]) ? "column" : p.visual);
   /* ---- 設備ごとに並べる（版 3.40.0。esplit facet）: 設備ごとの答え（d.facets）を、同じ形の小さな表・グラフ・数字にして格子に並べる。
      格子の列の数は、パネルの縦横の比に合う数（小さな図がなるべく正方形に近い）。入らない設備は「ほか n 設備」 ---- */
   function facets(box, p, d, W, H) {
@@ -754,6 +769,6 @@
   const periodNFor = (old, kind) => { const u = PERIOD_N[kind]; if (!u) return old && old.n ? old.n : 7;
     const ou = PERIOD_N[old && old.kind]; return ou && ou[0] === u[0] ? periodN({ kind, n: old.n }) : u[2]; };
 
-  window.DashPanels = { stackable, flatAnswer, withOther, trimRows, PERIOD_KINDS, PERIOD_N, periodN, periodWord, periodNInput, periodNFor, ROLE_COLOR, linkColors, render, calcd, autoUnit, board, notes, periodText, measName, headName, seriesNamer, serAliases, serFmt, dimName, md, colorOf, kindOf, groupTitle, unitOf, boardKeys, boardTree, NONE_GROUP, SOURCE_COLOR, PALETTES, seriesColors, drawnColor: (id, name) => (drawn.get(id) || new Map()).get(name),
+  window.DashPanels = { shapeOf, stackable, flatAnswer, withOther, trimRows, PERIOD_KINDS, PERIOD_N, periodN, periodWord, periodNInput, periodNFor, ROLE_COLOR, linkColors, render, calcd, autoUnit, board, notes, periodText, measName, headName, seriesNamer, serAliases, serFmt, dimName, md, colorOf, kindOf, groupTitle, unitOf, boardKeys, boardTree, NONE_GROUP, SOURCE_COLOR, PALETTES, seriesColors, drawnColor: (id, name) => (drawn.get(id) || new Map()).get(name),
     drawnSeries: (id, name) => (drawnSer.get(id) || new Map()).get(name) || null };
 })();

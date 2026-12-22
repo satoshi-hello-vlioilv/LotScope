@@ -94,6 +94,9 @@ pub mod dash {
     pub const AXIS: u32 = 0x5d6b78;
     pub const GRID_LINE: u32 = 0xe6ebf0;
     pub const BASE_LINE: u32 = 0x9aa7b2;
+    /// 月の境目の縦の点線（.pv-msep）と月の名前（.pv-mname）
+    pub const MONTH_SEP: u32 = 0x8a98a6;
+    pub const MONTH_NAME: u32 = 0x3e4d5a;
     pub const VALUE_INK: u32 = 0x2b3a47;
     /// 軸の名前（lotlist-pivot.css の .pv-axn: 12px・太字）
     pub const AXIS_NAME: u32 = 0x3e4d5a;
@@ -236,7 +239,7 @@ mod tests {
         for v in [dash::EMPH_BAR, dash::EMPH_NUM, dash::ZERO_BG, dash::ZERO_INK, dash::NOTE_INK] {
             assert!(dash_css.contains(&hex(v)), "dashboard.css に {}", hex(v));
         }
-        for v in [dash::AXIS, dash::GRID_LINE, dash::BASE_LINE, dash::VALUE_INK] {
+        for v in [dash::AXIS, dash::GRID_LINE, dash::BASE_LINE, dash::VALUE_INK, dash::MONTH_SEP, dash::MONTH_NAME] {
             assert!(pivot.contains(&hex(v)), "lotlist-pivot.css に {}", hex(v));
         }
         let cat = dash::CAT.iter().map(|v| format!("\"{}\"", hex(*v))).collect::<Vec<_>>().join(", ");

@@ -1012,9 +1012,14 @@ fn trend_chart(t: &Trend, w: f32, scale: f32, ink: Ink, style: &str, nums: &mut 
         match s {
             Shape::Rect { x, y, w, h, color, op, key: k, title, styled } => {
                 let (x, y, w, h) = super::look::snap((*x, *y, *w, *h), scale);
-                let bar = dr_rect(mark(x, y, w, h, *color, *op, if *styled { style } else { "" }));
-                let (el, id) = nums.wrap(bar, key(k), title.clone(), String::new());
-                g = g.child(el, Some(id));
+                let bar = mark(x, y, w, h, *color, *op, if *styled { style } else { "" });
+                g = match k {
+                    Some(k) => {
+                        let (el, id) = nums.wrap(dr_rect(bar), key(k), title.clone(), String::new());
+                        g.child(el, Some(id))
+                    }
+                    None => g.child(bar, None),
+                };
             }
             Shape::Fill { pts, color, op } => {
                 g = g.child(div().absolute().size_full().child(polygon(pts.clone(), alpha(*color, *op))), None);
@@ -1042,8 +1047,13 @@ fn trend_chart(t: &Trend, w: f32, scale: f32, ink: Ink, style: &str, nums: &mut 
                     .bg(hex(ink.surface))
                     .border(u(1.8))
                     .border_color(hex(*color));
-                let (el, id) = nums.wrap(dr_rect(dot), key(k), title.clone(), String::new());
-                g = g.child(el, Some(id));
+                g = match k {
+                    Some(k) => {
+                        let (el, id) = nums.wrap(dr_rect(dot), key(k), title.clone(), String::new());
+                        g.child(el, Some(id))
+                    }
+                    None => g.child(dot, None),
+                };
             }
         }
     }
@@ -1056,13 +1066,40 @@ fn trend_chart(t: &Trend, w: f32, scale: f32, ink: Ink, style: &str, nums: &mut 
         let (x, at) = (l.x(i, n), t.h - l.pb + 16.);
         g = if t.rot > 0 {
             g.child(crate::widgets::rot_text(tick, x, at, t.rot, t.fs, hex(ink.axis)), None)
+        } else if tick.contains('\n') {
+            // 折った字（項目の軸）: 段の間は字の大きさ + 2
+            for (j, line) in tick.split('\n').enumerate() {
+                let y = at + j as f32 * (t.fs + 2.);
+                g = g.child(text_at(line.to_string(), x, y, t.fs, slot.max(8.), Align::Middle).text_color(hex(ink.axis)), None);
+            }
+            g
         } else {
             g.child(text_at(tick.clone(), x, at, t.fs, (slot * every as f32 - 4.).max(8.), Align::Middle).text_color(hex(ink.axis)), None)
         };
     }
     g = g.child(rect(l.pl, base, w - l.pr - l.pl, 1., alpha(dc::BASE_LINE, ink.rule)), None);
+    // 月で区切った日の図・上の段（設備など）のある縦棒: 境目の縦の点線（.pv-msep: 3 引いて 3 空ける）と、上の月の名前（.pv-mname）
+    for x in &t.seps {
+        let mut y = t.name_y - 10.;
+        while y < base {
+            g = g.child(rect(x - 0.5, y, 1., 3f32.min(base - y), hex(dc::MONTH_SEP)), None);
+            y += 6.;
+        }
+    }
+    for (x, name) in &t.months {
+        let nm =
+            text_at(name.clone(), *x, t.name_y, 11.5, 320., Align::Middle).font_weight(FontWeight::EXTRA_BOLD).text_color(hex(ink.month));
+        g = g.child(nm, None);
+    }
     let lw = |s: &str| js_len(s) as f32 * 6.4 + 4.;
     for x in &t.insides {
+        // 縦棒の中の字は、棒の色を濃くした縁取り（今の画面の .pv-in。明るい緑の棒の上の白い字は、縁が無いと読みにくい）
+        if let Some(c) = x.color {
+            for (dx, dy) in HALO {
+                let t = text_at(x.text.clone(), x.x + dx * THIN, x.y + dy * THIN, t.fs, lw(&x.text), Align::Middle);
+                g = g.child(t.font_weight(FontWeight::BOLD).text_color(hex(crate::model::look::mix(c, 0, 0.67))), None);
+            }
+        }
         g = g.child(in_label(text_at(x.text.clone(), x.x, x.y, t.fs, lw(&x.text), Align::Middle)), None);
     }
     for r in &t.refs {
@@ -1072,7 +1109,7 @@ fn trend_chart(t: &Trend, w: f32, scale: f32, ink: Ink, style: &str, nums: &mut 
                 g = g.child(seg, None);
             }
         }
-        g = g.child(ref_label(r, r.tx, r.ty, t.fs, Align::Start, ink), None);
+        g = g.child(ref_label(r, r.tx, r.ty, t.fs, if t.column { Align::End } else { Align::Start }, ink), None);
     }
     // 値の札は印を全部描いた後に重ねる（後の印に隠れない）。今の画面の .pv-vl は白い縁（stroke 4px）で、棒・線に掛かっても字が読める。
     // GPUI の字には縁が無いので、字の幅の白い板を敷く。棒の中へ入れた札（線の点が棒の上の札の所を通る日）は 1 つ目の系列の色の板に白い字
@@ -1088,8 +1125,9 @@ fn trend_chart(t: &Trend, w: f32, scale: f32, ink: Ink, style: &str, nums: &mut 
                 plate(txt.font_weight(FontWeight::BOLD).text_color(hex(c)), ink)
             } else {
                 let fw = lw(&x.text);
+                let k = if t.column { THIN } else { 1. };
                 for (dx, dy) in HALO {
-                    let t = text_at(x.text.clone(), x.x + dx, x.y + dy, t.fs, fw, Align::Middle);
+                    let t = text_at(x.text.clone(), x.x + dx * k, x.y + dy * k, t.fs, fw, Align::Middle);
                     g = g.child(t.font_weight(FontWeight::BOLD).text_color(hex(ink.surface)), None);
                 }
                 txt.font_weight(FontWeight::BOLD).text_color(hex(c))
@@ -1102,6 +1140,9 @@ fn trend_chart(t: &Trend, w: f32, scale: f32, ink: Ink, style: &str, nums: &mut 
 
 /// 字の縁取り（今の画面の SVG の白い縁 stroke 4px）: 同じ字を地の色で 8 方へ 1.8px ずらして先に置く。
 const HALO: [(f32, f32); 8] = [(-1.8, 0.), (1.8, 0.), (0., -1.8), (0., 1.8), (-1.3, -1.3), (1.3, -1.3), (-1.3, 1.3), (1.3, 1.3)];
+
+/// 縦棒の値の札の縁取りの細さ（隣の棒の角を削らない）。
+const THIN: f32 = 0.6;
 
 /// 白い縁の代わりの板（今の画面の SVG の字は白い縁〈stroke 4px〉で、線・円に掛かっても読める。GPUI の字には縁が無いので、字の幅の白い板を敷く）。
 fn plate(d: Div, ink: Ink) -> Div {
