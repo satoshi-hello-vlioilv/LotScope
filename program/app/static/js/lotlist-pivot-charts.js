@@ -488,7 +488,9 @@
     if (stacked.length && stacked[0].kind === "stack") ax.ticks.forEach((k, i) => {
       let base = 0;
       stacked.forEach((q) => {
-        const v = q.v[i] || 0; if (!v) return; const y1 = y(base + v, q), y0 = y(base, q), gap = y0 - y1 >= 3 && base + v < tops[i] ? 1 : 0;   // 上に段が続けば 1px 空ける（似た色が続いても境が見える。版 3.182.0）
+        const v = q.v[i] || 0; if (!v) return;
+        // 上に段が続けば 1px 空ける（似た色が続いても境が見える。版 3.182.0）
+        const y1 = y(base + v, q), y0 = y(base, q), gap = y0 - y1 >= 3 && base + v < tops[i] ? 1 : 0;
         g += `<rect x="${x(i) - bw / 2}" y="${y1 + gap}" width="${bw}" height="${Math.max(0, y0 - y1 - gap)}" fill="${q.color}" opacity=".88"${L === 0 ? drA([k], q.c.path, q.j) : ""}><title>${esc(lab(k))}: ${esc(q.name)} ${esc(fmt(v))}（計 ${esc(fmt(tops[i]))}）</title></rect>`;
         if (LBL.inside && y0 - y1 >= 13 && bw >= lf(v, q.name).length * 6.2 + 2) g += `<text x="${x(i)}" y="${(y0 + y1) / 2 + 4}" text-anchor="middle" class="pv-vl pv-in">${esc(lf(v, q.name))}</text>`;
         base += v;
@@ -582,7 +584,8 @@
         while (by <= end && !clear(by)) by += 2;
         if (by > end) return;
         placed.push({ x0: x(i) - hw, x1: x(i) + hw, y0: by - 11, y1: by + 2 });
-        g += `<text x="${x(i)}" y="${by}" text-anchor="middle" class="pv-vl pv-in" style="stroke:${series[0].color};stroke-width:4px;paint-order:stroke;stroke-linejoin:round">${esc(lf(v, lead.name))}</text>`;
+        const edge = `stroke:${series[0].color};stroke-width:4px;paint-order:stroke;stroke-linejoin:round`;
+        g += `<text x="${x(i)}" y="${by}" text-anchor="middle" class="pv-vl pv-in" style="${edge}">${esc(lf(v, lead.name))}</text>`;
       });
     }
     // 線・面の系列（版 3.41.0。利用者の要望: 折れ線で 1 つの系列にしかラベルが付かなかった）: どの系列にも付ける。

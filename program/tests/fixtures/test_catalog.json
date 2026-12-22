@@ -2265,8 +2265,8 @@
    "mutation": "版 3.180.0 に流した: 右の目盛りも書式の縦軸の範囲にする・欠けた日も 0 にする → どちらも trend_draws_lines_like_the_web が FAILED。版 3.182.0 に移した先で流した: 右の目盛りも書式の縦軸の範囲にする・足し上げない値の無い日も 0 にする → trend_draws_lines_like_the_web が FAILED"
   },
   "desktop/ui/src/model/trend.rs#line_label_spots_and_dashes": {
-   "why": "版 3.180.0: 線・面の値の札の置き場（今の画面の trendLabels）: 上・下（書式の下は下から）→ 点の右上・左上・右下・左下の、点と線の脚を避けられる所・描く所の内・置いた札と重ならない所。上・下を決めていれば、その側の真上か真下 → その側の横 → 反対の側で脚を避けられる所 → その側に札を敷く（前は脚の上に札を敷き、下にした山の値が下りの 2 本の線の間に入った: 採点の減点）。破線（6 引いて 4 空ける）の模様は角をまたいで続く。版 3.182.0 で model::trend へ移した",
-   "mutation": "版 3.180.0 に流した: 横へ逃がす幅を 0 にする・脚ごとに模様を頭から数え直す・決めた側の横を外す・下に決めたとき上の横を試す・反対の側を試さない・反対の側を先に試す → どれも line_label_spots_and_dashes が FAILED。版 3.182.0 に移した先で流した: 線の脚に掛かる所にも札を置く（図の中の谷の日で見る） → line_label_spots_and_dashes が FAILED。自動の横の候補が隣の日の棒に乗る・自動の札を線の上にも置く → FAILED"
+   "why": "版 3.180.0: 線・面の値の札の置き場（今の画面の trendLabels）: 上・下（書式の下は下から）→ 点の右上・左上・右下・左下の、点と線の脚を避けられる所・描く所の内・置いた札と重ならない所。上・下を決めていれば、その側の真上か真下 → その側の横 → 反対の側で脚を避けられる所 → その側に札を敷く（前は脚の上に札を敷き、下にした山の値が下りの 2 本の線の間に入った: 採点の減点）。破線（6 引いて 4 空ける）の模様は角をまたいで続く。版 3.182.0 で model::trend へ移した。版 3.182.0: 自動の札を横へ逃がすのは、自分の点の上（下）に掛かったままの所まで（点の間へ出て、どの点の値か迷った）",
+   "mutation": "版 3.180.0 に流した: 横へ逃がす幅を 0 にする・脚ごとに模様を頭から数え直す・決めた側の横を外す・下に決めたとき上の横を試す・反対の側を試さない・反対の側を先に試す → どれも line_label_spots_and_dashes が FAILED。版 3.182.0 に移した先で流した: 線の脚に掛かる所にも札を置く（図の中の谷の日で見る） → line_label_spots_and_dashes が FAILED。自動の横の候補が隣の日の棒に乗る・自動の札を線の上にも置く → FAILED。自動の札を点から外れる所まで逃がす → FAILED"
   },
   "desktop/ui/src/model/trend.rs#ref_lines_break_at_labels": {
    "why": "版 3.182.0（panel.rs から移した分）: 時の縦棒の基準線は値の札を横切る所で切り、名前は描く所の右の外。点の枠では切らない",
@@ -2343,6 +2343,18 @@
   "desktop/ui/src/model/trend.rs#a_line_always_shows_one_label": {
    "why": "棒が細かく並ぶ図で、数値ラベルを付けた線の値が 1 つも出ない（札を隠さない決まりだけにした途中の形で、ui-eval-pivotdnd の ⑪ が落ちて見つけた）",
    "mutation": "版 3.182.0 に流した: 1 つも置けなかった系列の最後の手を外す・小さい値から試す → どちらも a_line_always_shows_one_label が FAILED"
+  },
+  "desktop/ui/src/model/trend.rs#hand_order_keeps_the_colors": {
+   "why": "設備を手で並べ替えても、同じ設備は決まった順のときと同じ色（G2c-4b-1 の採点 4 回目: CR1 と CR2 の色が入れ替わった）。作業実績のほかの元は名前の順・グループはいまの並びのまま先頭",
+   "mutation": "版 3.182.0 に流した: 色を並びの順にする・グループを後ろへ回す・決まった順の無い元で名前の順にしない → どれも hand_order_keeps_the_colors が FAILED"
+  },
+  "desktop/ui/src/model/trend.rs#stacked_segments_have_a_seam": {
+   "why": "積み上げの段は、上に段が続けば 1px 空けて境を見せる（G2c-4b-1 の採点 4 回目: 似た色が続くと溶けて見えた）",
+   "mutation": "版 3.182.0 に流した: 境を空けない → stacked_segments_have_a_seam が FAILED。いちばん上の段も空ける → column_series_stack_with_a_total_line が FAILED"
+  },
+  "desktop/ui/src/model/dash.rs#period_and_meta": {
+   "why": "パネルの添え書き（metaOf）の字。版 3.182.0: グループ合算は「グループごとの系列」・手で並べた作業実績のパネルに決まった順の名前（_eqs。系列の色を決める）を付ける",
+   "mutation": "版 3.182.0 に流した: グループの副題を分けない・決まった順の名前を付けない → どちらも period_and_meta が FAILED"
   }
  }
 }

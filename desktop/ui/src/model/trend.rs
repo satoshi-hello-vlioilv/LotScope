@@ -1394,25 +1394,9 @@ mod tests {
     #[test]
     fn stacked_segments_have_a_seam() {
         let t = trend(&json!({"visual": "time", "source": "work"}), &split(json!([{"agg": "lots"}])), 678., 309., 0.);
-        let day: Vec<(f32, f32)> = t
-            .shapes
-            .iter()
-            .filter_map(|x| match x {
-                Shape::Rect { y, h, key, .. }
-                    if key.r
-                        == t.shapes
-                            .iter()
-                            .find_map(|x| match x {
-                                Shape::Rect { key, .. } => Some(key.r.clone()),
-                                _ => None,
-                            })
-                            .unwrap() =>
-                {
-                    Some((*y, *h))
-                }
-                _ => None,
-            })
-            .collect();
+        let boxes: Vec<(&Key, f32, f32)> =
+            t.shapes.iter().filter_map(|x| if let Shape::Rect { y, h, key, .. } = x { Some((key, *y, *h)) } else { None }).collect();
+        let day: Vec<(f32, f32)> = boxes.iter().filter(|b| b.0.r == boxes[0].0.r).map(|b| (b.1, b.2)).collect();
         assert_eq!(day.len(), 2);
         assert!((day[0].0 - (day[1].0 + day[1].1) - 1.).abs() < 1e-3, "{day:?}");
     }
