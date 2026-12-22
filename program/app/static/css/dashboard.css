@@ -141,6 +141,8 @@ body.db-dragging{cursor:grabbing;user-select:none}
 .dp-legend>*{flex:none}
 .dp-lmore{flex:none;font-size:12px;font-weight:700;color:var(--muted);cursor:help}
 .dp-legend .pv-legend{flex-wrap:nowrap;gap:var(--lg,12px)}
+.dp-legend.is-tight .pv-legend i{margin-right:3px}
+.dp-legend.is-tight .pv-legend i.is-line{width:11px}
 .dp-chart{display:flex;align-items:flex-start;gap:10px;min-width:0}
 .dp-chart svg{display:block;flex:0 0 auto}
 .dp-chart .pv-dlist{flex:1;min-width:0}

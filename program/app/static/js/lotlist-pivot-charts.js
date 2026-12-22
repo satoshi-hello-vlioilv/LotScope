@@ -763,6 +763,14 @@
     if (!out.size && list.length) out.set(list[0].id, list[0].x);
     return out;
   };
+  /** 横棒の右の値の札を選ぶ（列で分けた棒だけ。1 つの系列は全部書く）: 大きい値から順に、先に置いた札・隣の棒に掛からない札だけ（数字の高さは 8px） */
+  const sideLabels = (cands, bodies) => {
+    const out = [], hit = (b, c, pad) => b.x0 < c.x1 + pad && b.x1 > c.x0 - pad && b.y0 < c.y && b.y1 > c.y - 8;
+    cands.slice().sort((a, b) => Math.abs(b.v) - Math.abs(a.v) || a.id - b.id).forEach((c) => {
+      if (!out.some((o) => hit({ x0: o.x0, x1: o.x1, y0: o.y - 8, y1: o.y }, c, 2)) && !bodies.some((b) => b.id !== c.id && b.x1 > b.x0 && hit(b, c, 1))) out.push(c);
+    });
+    return out.sort((a, b) => a.id - b.id);
+  };
   /** 縦棒・横棒・ロリポップ（dir: column・bar・lollipop）: 行の葉ごとに、列の葉（1 つ目の値）か値（グラフにする値を選ぶ）の棒（ロリポップは線と点） */
   function barChart(ctx, dir, wanted) {
     const { m, d, W, H } = ctx, data = dataRows(m).slice(0, 80), colsData = dataCols(m), j = chartAt(ctx);
@@ -823,22 +831,30 @@
       const rt = pad(ctx, 8, 4), band = (F.refs || []).length ? REF_BAND : 0;
       const pl = Math.round(Math.max(ctx.compact ? 44 : 80, Math.min(W * 0.4, longest + 16))), pr = pad(ctx, 70, 52), pt = rt + band;
       const boxes = [];      // 棒の右の値の札の枠（基準線はその所で切る）
-      const rh = (H - pad(ctx, 30, 8) - band) / Math.max(data.length, 1), bh = Math.max(3, Math.min(Math.max(18, Math.min(30, rh * 0.32)), rh * 0.75 / series.length)), iw = W - pl - pr;
+      const rh = (H - pad(ctx, 30, 8) - band) / Math.max(data.length, 1);
+      const bh = Math.max(3, Math.min(Math.max(18, Math.min(30, rh * 0.32)), rh * (series.length > 1 ? 0.86 : 0.75) / series.length)), iw = W - pl - pr;
+      const ns = series.length, cands = [], bodies = [];   // 列で分けた横棒の札は大きい棒から置き、隣の棒・札に重なる札は書かない（barLabels の横の形。版 3.185.0）
+      const side = (c) => {
+        boxes.push({ x0: c.x0, x1: c.x1 + 4, y0: c.y - 11, y1: c.y + 2 });
+        g += `<text x="${c.x0}" y="${c.y}" class="${LBL.top ? "pv-vl" : "pv-ax"}"${ns > 1 ? ' style="stroke-width:2.2px"' : ""}>${esc(c.tx)}</text>`;
+      };
       data.forEach((r, i) => {
         g += `<text x="${pl - 8}" y="${pt + rh * (i + 0.5) + 4}" text-anchor="end" class="pv-ax">${esc(fitW(names[i], pl - 10))}</text>`;
         series.forEach((q, k) => {
           const v = vals[i][k], w = Math.abs(iw * frac(v) - iw * z), x1 = v < 0 ? pl + iw * z - w : pl + iw * z, by = pt + rh * i + (rh - bh * series.length) / 2 + bh * k;
+          bodies.push({ id: i * ns + k, x0: x1, x1: x1 + w, y0: by, y1: by + bh });
           g += `<rect x="${x1}" y="${by}" width="${w}" height="${bh}" fill="${fill(r, q)}"${drA(r.path, q.c.path, q.j)}><title>${esc(m.rowName(r))}${series.length > 1 ? ` / ${esc(q.name)}` : ""}: ${esc(fmt(v))}</title></rect>`;
           if (LBL.inside && v && w >= lf(v, q.name).length * 6.2 + 8 && bh >= 11) g += `<text x="${x1 + w - 4}" y="${by + bh / 2 + 4}" text-anchor="end" class="pv-vl pv-in">${esc(lf(v, q.name))}</text>`;
           // 棒の右の値: 数値ラベルが上なら太字。1 つの系列は目盛りの代わりに灰色で書く（ただし書式で「なし」・系列の数値を「出さない」なら書かない）
           // 答えの無い計算（どちらかのデータが無い月 など）は 0 と書かない
           else if (!(d.measures[q.j].role === "calc" && m.value(r, q.c, q.j) == null) && serFmt(q.name).label !== "off" && (LBL.top || (series.length === 1 && F.labels !== "none"))) {
-            const tx = String(lf(v, q.name)), x0 = x1 + w + 6, y0 = by + bh - 2;
-            boxes.push({ x0, x1: x0 + tx.length * 6.4 + 4, y0: y0 - 11, y1: y0 + 2 });
-            g += `<text x="${x0}" y="${y0}" class="${LBL.top ? "pv-vl" : "pv-ax"}">${esc(tx)}</text>`;
+            const tx = String(lf(v, q.name)), x0 = x1 + w + 6;
+            const c = { id: i * ns + k, v, tx, x0, x1: x0 + tx.length * 6.4, y: ns > 1 ? by + bh / 2 + 4 : by + bh - 2 };
+            if (ns > 1) cands.push(c); else side(c);
           }
         });
       });
+      sideLabels(cands, bodies).forEach(side);
       if (sg) g += `<line x1="${pl + iw * z}" x2="${pl + iw * z}" y1="${pt}" y2="${pt + rh * data.length}" class="pv-axis"/>`;
       g += refLinesX((v) => pl + iw * frac(v), rt, pt + rh * data.length, pl, pl + iw, boxes);
     }

@@ -107,8 +107,9 @@ pub struct Spec {
 }
 
 /// 印から開く物を作る（drillFrom）。panel: 組んだパネル・asked: 数を尋ねた組み・text: 押した数の字（数字は単位まで・棒は題）・
-/// sources: データの一覧（/api/dashboard/sources の items）。
-pub fn spec(panel: &Value, asked: &Value, dr: &str, text: &str, title: &str, sources: &[Value]) -> Option<Spec> {
+/// sources: データの一覧（/api/dashboard/sources の items）・
+/// measures: 答えの値の並び（別のデータと合わせた答えの、値の側）。
+pub fn spec(panel: &Value, asked: &Value, dr: &str, text: &str, title: &str, sources: &[Value], measures: &Value) -> Option<Spec> {
     let k: Value = serde_json::from_str(dr).ok()?;
     let mut drill = json!({"r": k.get("r").cloned().unwrap_or(json!([])), "c": k.get("c").cloned().unwrap_or(json!([])), "m": k["m"].as_i64().unwrap_or(0)});
     if !k["keep"].is_null() {
@@ -124,7 +125,10 @@ pub fn spec(panel: &Value, asked: &Value, dr: &str, text: &str, title: &str, sou
         drill["g"] = json!(k["g"].as_i64().unwrap_or(0));
     }
     if !asked["link"].is_null() && asked["link"] != json!(false) {
-        drill["side"] = drill["m"].clone();
+        // 値が持つ側の番号（計算〈不良率など〉は式で先に書いたデータの側。差・達成率は側の外）
+        let m = drill["m"].clone();
+        let side = &measures[m.as_u64().unwrap_or(0) as usize]["side"];
+        drill["side"] = if side.is_null() { m } else { side.clone() };
     }
     // 見せた数（数字の字から数と「.」「,」「-」だけ・「,」を外す）。k.v があればそれ
     let digits: String = text.chars().filter(|c| c.is_ascii_digit() || ".,-".contains(*c)).filter(|c| *c != ',').collect();
@@ -143,7 +147,8 @@ pub fn spec(panel: &Value, asked: &Value, dr: &str, text: &str, title: &str, sou
     Some(Spec {
         panel_id: s(panel, "id").to_string(),
         title: title.to_string(),
-        panel: asked.clone(),
+        // 設備ごとに並べた図の数は、その設備だけの明細を開く
+        panel: super::facet::only(asked, k["f"].as_str()),
         drill,
         dr: dr.to_string(),
         shown,
@@ -1375,6 +1380,7 @@ mod tests {
             "231",
             "設備ごとの仕掛",
             &[json!({"key": "src:wip", "name": "仕掛"})],
+            &Value::Null,
         )
         .unwrap();
         State::new(sp)
@@ -1529,5 +1535,17 @@ mod tests {
         assert!((c1 - 96.).abs() < 0.01 && (c1 + c2 - (498. - 22. - 64. - 124. - 112. - 50.)).abs() < 0.01, "{c1} {c2}");
         assert_eq!(cell_text(&json!(0.1234567)), "0.123457");
         assert!(is_num_text("-1,234.5") && !is_num_text("1.") && is_date("2026/9/1"));
+    }
+
+    /// 別のデータと合わせた答えの数は、値が持つ側（計算は式で先に書いたデータの側）の明細を開く。側の無い値は値の番号。
+    #[test]
+    fn linked_values_open_their_own_side() {
+        let q = json!({"link": {"source": "work"}});
+        let ms = json!([{"side": 0}, {"side": 1}, {"role": "calc", "side": 0}, {"role": "diff"}]);
+        let side = |m: i64, asked: &Value| {
+            spec(&q, asked, &json!({"r": ["a"], "c": [], "m": m}).to_string(), "3", "", &[], &ms).unwrap().drill["side"].clone()
+        };
+        assert_eq!([side(1, &q), side(2, &q), side(3, &q)], [json!(1), json!(0), json!(3)]);
+        assert!(side(1, &json!({})).is_null());
     }
 }

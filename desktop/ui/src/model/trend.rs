@@ -5,8 +5,8 @@
 //! 並びのとおりに描くだけ（見せる値の書き出し〈vm_dump〉も同じ並びを今の画面の DOM と突き合わせる）。
 
 use super::panel::{
-    arr, axis_fs, cat_colors_in, cell, frac_of, is_time_dim, js_len, js_sort, label, label_fmt, label_mode, nice_max, num_of, panel_fmt,
-    ref_cut, ref_lines, ref_names, ref_pad, s, value_range, RefLine,
+    arr, axis_fs, cat_colors_in, cell, extent, fixed_range, frac_of, is_time_dim, js_len, js_sort, label, label_fmt, label_mode, nice_max,
+    num_of, panel_fmt, ref_cut, ref_lines, ref_names, ref_pad, s, signed_scale, value_range, RefLine,
 };
 use super::screen::Measure;
 use super::{fmt, look, series};
@@ -423,6 +423,9 @@ pub struct Trend {
     pub lo: f64,
     pub max: f64,
     pub rmax: f64,
+    /// 右の目盛りの下の端（負の値が無ければ 0）・底の線の高さ（負の値があれば 0 の線）
+    pub rlo: f64,
+    pub zero: f32,
     /// 横の札（日ごと。間引いた日は空）
     pub xticks: Vec<String>,
     /// 月で区切った日の図の月・縦棒の上の段（設備など）: 境目の縦の線の x と、名前（真ん中の x・字）
@@ -453,6 +456,7 @@ impl Trend {
             empty: true,
             n,
             name_y: layout.pt - 8.,
+            zero: layout.pt + layout.ih,
             layout,
             fs,
             rot: 0,
@@ -462,6 +466,7 @@ impl Trend {
             lo: 0.,
             max: 1.,
             rmax: 1.,
+            rlo: 0.,
             xticks: Vec::new(),
             months: Vec::new(),
             seps: Vec::new(),
@@ -478,12 +483,13 @@ impl Trend {
     }
 
     pub fn y(&self, v: f64, right: bool) -> f32 {
-        trend_y(&self.layout, self.lo, if right { self.rmax } else { self.max }, right, v)
+        let (lo, max) = if right { (self.rlo, self.rmax) } else { (self.lo, self.max) };
+        trend_y(&self.layout, lo, max, right, v)
     }
 }
 
 fn trend_y(l: &TrendLayout, lo: f64, max: f64, right: bool, v: f64) -> f32 {
-    let f = if right { (v / max) as f32 } else { frac_of(v, lo, max) };
+    let f = if right { ((v - lo) / (max - lo)) as f32 } else { frac_of(v, lo, max) };
     l.pt + l.ih * (1. - f)
 }
 
@@ -491,6 +497,9 @@ fn trend_y(l: &TrendLayout, lo: f64, max: f64, right: bool, v: f64) -> f32 {
 pub const LEGEND_H: f32 = 20.;
 /// 積み上げ棒に重ねる全体の線の色（棒の色と混ざらない濃い色。2 つ目からの値の順: 今の画面の LINE_INK の INK・ALERT・MUTED）
 const LINE_INK: [u32; 3] = [0x33404d, 0xc9564a, 0x6b7680];
+/// データどうしの計算があるときの、元の数の色（側ごと）と計算の色（dashboard.css の --lc-side-*・--lc-ink-*）
+const LC_SIDE: [u32; 4] = [0x5a6f77, 0x4f7296, 0x7a6a9c, 0x4f7d62];
+const LC_INK: [u32; 4] = [0xa8640f, 0xa83a52, 0x1f6f8b, 0x6a3fa0];
 /// 別のデータを合わせた答えの役割の色（今の画面の ROLE_COLOR: 目標＝紫・実績＝青緑・差＝灰・達成率＝黄土）
 fn role_color(role: &str) -> u32 {
     match role {
@@ -516,7 +525,7 @@ fn few_colors(d: &Value, names: &[String]) -> Option<Vec<(String, u32)>> {
 
 /// 設備を手で並べたパネル（eorder）の系列の色の番号（今の画面の handRank）: 決まった順（_eqs。作業実績の設備の並び。無い元は名前の順）の
 /// ときの番号のまま（並べ替えても、同じ設備は同じ色）。設備のほかの名前（グループ）はいまの並びのまま先頭に。手で並べていなければ None。
-fn hand_rank(panel: &Value, names: &[String]) -> Option<Vec<usize>> {
+pub(super) fn hand_rank(panel: &Value, names: &[String]) -> Option<Vec<usize>> {
     if arr(&panel["eorder"]).is_empty() {
         return None;
     }
@@ -620,8 +629,17 @@ pub(super) fn ser_colors(panel: &Value, d: &Value) -> Vec<u32> {
     if !super::slice::truthy(&d["link"]) || look::palette_of(&panel["fmt"]).is_some() {
         return base;
     }
-    let of = |(j, m): (usize, &Value)| m["role"].as_str().map(role_color).unwrap_or(base[j % base.len()]);
-    arr(&d["measures"]).iter().enumerate().map(of).collect()
+    // データどうしの計算（版 3.183.0）があるときは、元の数を落ち着いた色・計算を強い色で 1 つずつ分ける
+    let ms = arr(&d["measures"]);
+    let calc = ms.iter().any(|m| s(m, "role") == "calc");
+    let nth = |m: &Value, k: &str| m[k].as_u64().unwrap_or(0) as usize % 4;
+    let of = |(j, m): (usize, &Value)| match m["role"].as_str() {
+        Some("calc") => LC_INK[nth(m, "calc")],
+        Some("") if calc => LC_SIDE[nth(m, "side")],
+        Some(r) => role_color(r),
+        None => base[j % base.len()],
+    };
+    ms.iter().enumerate().map(of).collect()
 }
 
 /// 列の葉の系列の色: 種類（8 つまで）の系列は名前で決まる色（色の組を選んだ・別のデータと合わせたときは系列の色: catColor）、
@@ -652,7 +670,9 @@ fn series_of(panel: &Value, d: &Value, mode: &str, paths: &[Vec<&str>], cat: boo
     let colors = ser_colors(panel, d);
     let at = |i: usize| colors[i % colors.len()];
     let additive = |m: &Value| series::ADDITIVE.contains(&s(m, "agg")) && !super::slice::truthy(&m["show"]);
-    let one_axis = |j: usize| link && s(&ms[j], "role") != "rate";
+    // 別のデータを合わせた答え: 目標と実績は同じ目盛り・達成率は右。データどうしの計算（版 3.183.0）は、1 つ目も同じ単位の計算のときだけ同じ目盛り
+    let same_calc = |m: &Value| s(m0, "role") == "calc" && s(m0, "utext") == s(m, "utext");
+    let one_axis = |j: usize| link && s(&ms[j], "role") != "rate" && (s(&ms[j], "role") != "calc" || same_calc(&ms[j]));
     let cols = series::col_leaves(d);
     let nc = arr(&d["dims"]["cols"]).len();
     // 積み上げ棒＋折れ線（版 3.148.0）: 列の段があり値が 2 つ以上なら、1 つ目の値を列ごとに積み、2 つ目からの値は全体の折れ線を右の目盛りに重ねる
@@ -734,7 +754,13 @@ fn series_of(panel: &Value, d: &Value, mode: &str, paths: &[Vec<&str>], cat: boo
     for q in out.iter_mut() {
         let c: Vec<&str> = q.c.iter().map(String::as_str).collect();
         let add = !cat && additive(&ms[q.j]);
-        q.v = paths.iter().map(|p| num_of(cell(d, p, &c).and_then(|v| v.get(q.j))).or(add.then_some(0.))).collect();
+        q.v = paths.iter().map(|p| num_of(cell(d, p, &c).and_then(|v| v.get(q.j)))).collect();
+        // 別のデータと合わせたときは、そのデータの始まる前・終わった後を 0 にしない（無かったのか、まだ無いのか分からない）
+        let ends =
+            if link { q.v.iter().position(Option::is_some).zip(q.v.iter().rposition(Option::is_some)) } else { Some((0, q.v.len())) };
+        if let Some((a, b)) = ends.filter(|_| add) {
+            q.v.iter_mut().take(b + 1).skip(a).for_each(|v| *v = v.or(Some(0.)));
+        }
     }
     // 組み合わせの目盛りの既定: 1 つ目の系列と桁が 3 倍より違う系列は右の目盛り
     let peak = |q: &Ser| q.v.iter().flatten().fold(0., |a: f64, v| a.max(v.abs()));
@@ -914,13 +940,28 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32, grow: f32, measure: Measu
             .collect()
     };
     let lmax = tops.iter().copied().chain(vals(false)).fold(0., f64::max);
-    let (lo, max) = value_range(fm, lmax);
-    let rmax = nice_max(vals(true).into_iter().fold(0., f64::max));
-    let y = |v: f64, right: bool| trend_y(&layout, lo, if right { rmax } else { max }, right, v);
+    let (mut lo, mut max) = value_range(fm, lmax);
+    let (mut rlo, mut rmax) = (0., nice_max(vals(true).into_iter().fold(0., f64::max)));
+    // 負の値（差 など）があれば、左右とも 0 を同じ高さにそろえて下へ延ばす（書式で縦軸の範囲を決めた左は、そのまま）
+    let sides: Vec<(bool, Vec<f64>)> = [(false, tops.iter().copied().chain(vals(false)).collect::<Vec<_>>()), (true, vals(true))]
+        .into_iter()
+        .filter(|(right, v)| !v.is_empty() && (*right || !fixed_range(fm)))
+        .collect();
+    let signed = signed_scale(&sides.iter().map(|(_, v)| extent(v.iter().copied())).collect::<Vec<_>>());
+    for ((right, _), (a, b)) in sides.iter().zip(signed.iter().flatten()) {
+        if *right {
+            (rlo, rmax) = (*a, *b);
+        } else {
+            (lo, max) = (*a, *b);
+        }
+    }
+    let y = |v: f64, right: bool| if right { trend_y(&layout, rlo, rmax, true, v) } else { trend_y(&layout, lo, max, false, v) };
+    // 棒と面の根元（0 の高さ。目盛りが 0 より上から始まるなら底）
+    let zero = |right: bool| if signed.is_some() { y(0., right) } else { pt + ih };
     let whole = |right: bool, max: f64, lo: f64| {
         whole_top(series.iter().filter(|q| q.right == right).flat_map(|q| q.v.iter().flatten().copied()), max, lo)
     };
-    let (fr, rfr) = (fr_of(ih + grow, whole(false, max, lo)), fr_of(ih + grow, whole(true, rmax, 0.)));
+    let (fr, rfr) = (fr_of(ih + grow, whole(false, max, lo)), fr_of(ih + grow, whole(true, rmax, rlo)));
     // 縦の目盛り（trendAxes）: 左の目盛りの系列があれば左・右の目盛りの系列があれば右
     let nf = panel_fmt(fm);
     let left = !has_right || series.iter().any(|q| !q.right);
@@ -928,7 +969,7 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32, grow: f32, measure: Measu
         t.ticks = fr.iter().map(|f| (*f, head_fmt(&nf, lo, max, *f))).collect();
     }
     if has_right {
-        t.rticks = rfr.iter().map(|f| (*f, nf.nf(rmax * *f as f64))).collect();
+        t.rticks = rfr.iter().map(|f| (*f, nf.nf(rlo + (rmax - rlo) * *f as f64))).collect();
     }
     let lf = lf_of(panel, d);
     let x = |i: usize| layout.x(i, n);
@@ -943,16 +984,18 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32, grow: f32, measure: Measu
     let first_stack = stacked.first().map(|&q| series[q].mark);
     if first_stack == Some(Mark::Stack) {
         for i in 0..n {
-            let mut acc = 0.;
+            // 正は 0 から上へ、負は 0 から下へ積む
+            let (mut up, mut down) = (0., 0.);
             for &qi in &stacked {
                 let q = &series[qi];
                 let v = q.v[i].unwrap_or(0.);
                 if v == 0. {
                     continue;
                 }
-                let (y1, y0) = (y(acc + v, q.right), y(acc, q.right));
+                let from = if v < 0. { down + v } else { up };
+                let (y1, y0) = (y(from + v.abs(), q.right), y(from, q.right));
                 // 上に段が続けば 1px 空ける（似た色が続いても境が見える）
-                let gap = if y0 - y1 >= 3. && acc + v < tops[i] { 1. } else { 0. };
+                let gap = if y0 - y1 >= 3. && from + v < tops[i] { 1. } else { 0. };
                 let title = format!("{}: {} {}（計 {}）", lab(i), q.name, fmt::num(v), fmt::num(tops[i]));
                 shapes.push(Shape::Rect {
                     x: x(i) - bw / 2.,
@@ -969,7 +1012,11 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32, grow: f32, measure: Measu
                 if inside && y0 - y1 >= 13. && bw >= js_len(&txt) as f32 * 6.2 + 2. {
                     insides.push(Text { text: txt, x: x(i), y: (y0 + y1) / 2. + 4., color: None, inside: true, plate: false });
                 }
-                acc += v;
+                if v < 0. {
+                    down += v;
+                } else {
+                    up += v;
+                }
             }
         }
     }
@@ -1012,14 +1059,16 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32, grow: f32, measure: Measu
             if v == 0. {
                 continue;
             }
-            let top = y(v, q.right);
+            // 負の棒は 0 の線から下へ
+            let (end, z) = (y(v, q.right), zero(q.right));
+            let len = (z - end).abs();
             let title = format!("{}: {} {}", lab(i), q.name, fmt::num(v));
             let bwid = if nb > 1 { (sw - 1.).max(1.) } else { bw };
             shapes.push(Shape::Rect {
                 x: x(i) + off,
-                y: top,
+                y: end.min(z),
                 w: bwid,
-                h: (base0 - top).max(0.),
+                h: len,
                 color: q.color,
                 op: 0.82,
                 key: key(i, q),
@@ -1027,8 +1076,9 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32, grow: f32, measure: Measu
                 styled: styled(q.color),
             });
             let txt = lf(v, &q.name);
-            if inside && base0 - top >= 16. && sw >= js_len(&txt) as f32 * 6.2 + 2. {
-                insides.push(Text { text: txt, x: x(i) + off + sw / 2., y: top + 13., color: None, inside: true, plate: false });
+            if inside && len >= 16. && sw >= js_len(&txt) as f32 * 6.2 + 2. {
+                let ty = end + if v < 0. { -5. } else { 13. };
+                insides.push(Text { text: txt, x: x(i) + off + sw / 2., y: ty, color: None, inside: true, plate: false });
                 if qi == 0 {
                     in_done[i] = true;
                 }
@@ -1040,9 +1090,9 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32, grow: f32, measure: Measu
     for &qi in lines.iter().filter(|&&qi| series[qi].mark == Mark::Area) {
         let on: Vec<(f32, f32)> = pts_of(&series[qi]).into_iter().flatten().collect();
         if on.len() > 1 {
-            let mut pts = vec![(on[0].0, base0)];
+            let mut pts = vec![(on[0].0, zero(series[qi].right))];
             pts.extend(&on);
-            pts.push((on[on.len() - 1].0, base0));
+            pts.push((on[on.len() - 1].0, zero(series[qi].right)));
             shapes.push(Shape::Fill { pts, color: series[qi].color, op: if series.len() > 1 { 0.22 } else { 0.3 } });
         }
     }
@@ -1088,6 +1138,11 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32, grow: f32, measure: Measu
     };
     let mut placed: Vec<B> =
         t.ticks.iter().map(|k| tick_box(k.0, &k.1, false)).chain(t.rticks.iter().map(|k| tick_box(k.0, &k.1, true))).collect();
+    // 底と違う高さの 0 の線（負の値がある図）も障りにする
+    let z0 = zero(series[stacked.first().copied().unwrap_or(0)].right);
+    if signed.is_some() {
+        placed.push((x(0) - bw, x(n - 1) + bw, z0 - 1., z0 + 1.));
+    }
     let ticks_n = placed.len();
     let mut labels: Vec<Text> = Vec::new();
     // 線の脚（棒の札も線の札も避ける）
@@ -1117,22 +1172,24 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32, grow: f32, measure: Measu
             if v == 0. || i % thin != 0 || (stacked.is_empty() && in_done[i]) {
                 continue;
             }
-            let ly = y(v, lr) - 5.;
+            // 負の棒は、棒の先（下）に
+            let ly = y(v, lr) + if v < 0. { 13. } else { -5. };
             // 線（2 つ目の値）の点がラベルの所を通るなら、ラベルは棒の中へ（入らなければ出さない）
             let txt = lf(v, &lname);
-            let hit = lines.iter().any(|&qi| series[qi].v[i].is_some_and(|lvv| (y(lvv, series[qi].right) - (ly - 4.)).abs() < 13.))
-                || crosses(&segs, label_box(&txt, x(i), ly));
+            let hit = v > 0.
+                && (lines.iter().any(|&qi| series[qi].v[i].is_some_and(|lvv| (y(lvv, series[qi].right) - (ly - 4.)).abs() < 13.))
+                    || crosses(&segs, label_box(&txt, x(i), ly)));
             if !hit {
                 if label_at(&mut placed, x(i), ly, &txt, w, f32::NEG_INFINITY, f32::INFINITY) {
                     labels.push(Text { text: txt, x: x(i), y: ly, color: None, inside: false, plate: false });
                 }
-            } else if stacked.is_empty() && base0 - y(v, lr) >= 18. && bw >= js_len(&txt) as f32 * 6.2 + 2. {
+            } else if stacked.is_empty() && z0 - y(v, lr) >= 18. && bw >= js_len(&txt) as f32 * 6.2 + 2. {
                 // 線の点と脚も避ける: 頭のすぐ下に線が通れば、線の下へずらす。置いた枠は線の札の障りにする
                 let dots: Vec<f32> = lines.iter().filter_map(|&qi| series[qi].v[i].map(|lvv| y(lvv, series[qi].right))).collect();
                 let hw = (js_len(&txt) as f32 * 3.2 + 2.).min(bw / 2.);
                 let at = |b: f32| (x(i) - hw, x(i) + hw, b - 11., b + 2.);
                 let clear = |b: f32| dots.iter().all(|dy| dy + 4. <= b - 12. || dy - 4. >= b + 3.) && !crosses(&segs, at(b));
-                if let Some(by) = in_bar_y(y(v, lr) + 15., base0, clear) {
+                if let Some(by) = in_bar_y(y(v, lr) + 15., z0, clear) {
                     placed.push(at(by));
                     labels.push(Text { text: txt, x: x(i), y: by, color: Some(series[0].color), inside: true, plate: false });
                 }
@@ -1153,7 +1210,10 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32, grow: f32, measure: Measu
         .iter()
         .flat_map(|&qi| {
             let q = &series[qi];
-            (0..n).filter_map(move |i| q.v[i].filter(|v| *v != 0.).map(|v| (x(i) - bw / 2., x(i) + bw / 2., y(v, q.right), base0)))
+            (0..n).filter_map(move |i| {
+                let (v, z) = (q.v[i].filter(|v| *v != 0.)?, zero(q.right));
+                Some((x(i) - bw / 2., x(i) + bw / 2., y(v, q.right).min(z), y(v, q.right).max(z)))
+            })
         })
         .collect();
     // 札には 2px の白い縁がある: 棒の頭のすぐ上に置けば頭を欠き、棒の幅いっぱいに置けば棒が上下 2 つに見えた
@@ -1235,13 +1295,18 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32, grow: f32, measure: Measu
                 }))
                 .collect()
         } else {
+            // データどうしの計算（不良率など）を先に（系列が多くて後ろが入りきらないときも、見たい数の名が残る）
+            let calc = |q: &&Ser| s(&ms[q.j], "role") == "calc";
             series
                 .iter()
+                .filter(calc)
+                .chain(series.iter().filter(|q| !calc(q)))
                 .map(|q| Leg { name: format!("{}{}", q.name, if has_right { side(q) } else { "" }), color: q.color, mark: mk(q) })
                 .collect()
         };
     }
-    Trend { empty: false, lo, max, rmax, series, shapes, insides, refs, labels, ..t }
+    let zero = zero(ref_right);
+    Trend { empty: false, lo, max, rmax, rlo, zero, series, shapes, insides, refs, labels, ..t }
 }
 
 #[cfg(test)]
@@ -1845,5 +1910,40 @@ mod tests {
         assert_eq!(bars, [(x0 - bw / 2., bw / 2. - 1.), (x0, bw / 2. - 1.)], "2 つの棒は横に並べる");
         assert_eq!(t.legend.iter().filter(|l| l.mark == LegMark::Line).count(), 1);
         assert!(t.legend.iter().all(|l| l.name.ends_with("（左）") || l.name.ends_with("（右）")), "右の目盛りがあれば左右を書く");
+    }
+
+    /// 別のデータどうしの計算（版 3.183.0）: 率は右の目盛り・凡例の先頭。そのデータの始まる前と終わった後は 0 にしない・間の無い日は 0。
+    #[test]
+    fn linked_calcs_take_the_right_axis_and_lead_the_legend() {
+        let c = |m: &str, v: Value| json!({"r": [m], "c": [], "v": v});
+        let d = json!({"link": {"ok": true}, "dims": {"rows": [{"column": "日", "part": "ym"}], "cols": []},
+            "cells": [c("2026-05", json!([1, null, null])), c("2026-07", json!([3, 100, 3.])), c("2026-09", json!([null, 50, null]))],
+            "measures": [{"agg": "lots", "role": "", "name": "不良", "side": 0}, {"agg": "lots", "role": "", "name": "作業", "side": 1},
+                {"agg": "avg", "role": "calc", "name": "不良率", "utext": "%"}]});
+        let t = trend(&json!({"visual": "time", "source": "src:q"}), &d, 678., 309., 0.);
+        assert_eq!(t.series.iter().map(|q| q.right).collect::<Vec<_>>(), [false, false, true]);
+        assert_eq!(t.series.iter().map(|q| q.color).collect::<Vec<_>>(), [0x5a6f77, 0x4f7296, 0xa8640f]);
+        assert_eq!(t.series[0].v, [Some(1.), Some(0.), Some(3.), None, None]);
+        assert_eq!(t.series[1].v, [None, None, Some(100.), Some(0.), Some(50.)]);
+        assert_eq!(t.legend.iter().map(|l| l.name.as_str()).collect::<Vec<_>>(), ["不良率（右）", "不良（左）", "作業（左）"]);
+        // 1 つ目も同じ単位の計算なら同じ目盛り・違う単位の計算なら右
+        let mut two = d.clone();
+        let calc = |n: &str, u: &str| json!({"agg": "avg", "role": "calc", "name": n, "utext": u});
+        two["measures"] = json!([calc("a", "%"), calc("b", "%"), calc("c", "本")]);
+        let t = trend(&json!({"visual": "line"}), &two, 678., 309., 0.);
+        assert_eq!(t.series.iter().map(|q| q.right).collect::<Vec<_>>(), [false, false, true]);
+    }
+
+    /// 負の値がある図は、左右の目盛りとも 0 を同じ高さにそろえ、負の棒を 0 の線から下へ描く。
+    #[test]
+    fn negative_values_share_the_zero_line() {
+        let c = |m: &str, a: f64, b: f64| json!({"r": [m], "c": [], "v": [a, b]});
+        let d = json!({"dims": {"rows": [{"column": "日", "part": "ym"}], "cols": []},
+            "cells": [c("2026-05", 120., -1.5), c("2026-06", -40., 2.)], "measures": [{"agg": "sum", "column": "x"}, {"agg": "avg", "column": "y"}]});
+        let t = trend(&json!({"visual": "time", "source": "work"}), &d, 678., 309., 0.);
+        assert_eq!((t.lo, t.max, t.rlo, t.rmax), (-50., 150., -2., 6.));
+        assert!((t.y(0., true) - t.zero).abs() < 1e-3 && (t.y(0., false) - t.zero).abs() < 1e-3);
+        let Shape::Rect { y, h, .. } = &t.shapes[1] else { panic!() };
+        assert!((y - t.zero).abs() < 1e-3 && (h - t.layout.ih * 0.2).abs() < 1e-2);
     }
 }

@@ -160,7 +160,7 @@ pub fn fit_rows(panel: &Value, d: &Value, fit: usize) -> (Vec<Vec<String>>, Stri
         let (shown, left) = (groups(&rows), groups(&all).len());
         let name = |i: usize| leaf_name(d, &shown[i], 0);
         let who = if shown.len() > 1 { format!("{}〜{}", name(0), name(shown.len() - 1)) } else { name(0) };
-        let more = if left > shown.len() { format!("・ほか {} つ", left - shown.len()) } else { String::new() };
+        let more = if left > shown.len() { format!("・ほか {} 組", left - shown.len()) } else { String::new() };
         span = format!("（{who}{cut}{more}）");
     }
     let how = match s(panel, "sort") {

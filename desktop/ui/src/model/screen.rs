@@ -2,7 +2,7 @@
 //! 画面（view）と、撮影の道具の見せる値の書き出し（examples/vm_dump.rs）が同じ関数を通る（Web の DOM の字と突き合わせる物と、
 //! 描く物が同じになる）。
 
-use super::{board, boards, dash, grid, menu, panel, pop, slice, tabs};
+use super::{board, boards, dash, facet, grid, menu, panel, pop, slice, tabs};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -233,10 +233,83 @@ pub enum Body {
     Bubble(super::bubble::Bubble),
     /// 表・詰め方・列に分けた表ごとの列の幅
     Board(board::Board, board::Fit, Vec<board::Widths>),
-    /// 設備ごとに並べる（esplit の facets。今は数字の形だけ）
-    Facets(panel::Facets),
+    /// 設備ごとに並べる（esplit の facets）
+    Facets(facet::Facets),
     /// 段 G1 でまだ移していない形（形の名前）
     Later(String),
+}
+
+/// 設備ごとに並べられる形（ほかの形は後の段）
+const FACET_OK: [&str; 9] = ["kpi", "bar", "column", "time", "line", "area", "combo", "stackarea", "bubble"];
+
+/// 基準線の名前の幅を測って入れる。
+fn name_refs(t: &mut super::trend::Trend, measure: Measure) {
+    let fs = t.fs;
+    t.refs.iter_mut().for_each(|r| r.tw = measure(&r.text, fs, true) + 4.);
+}
+
+/// 答え 1 つを図にする（図と下の知らせ）。(w, h, grow) … 幅・高さ・組んでいる間に縮めた分の高さ。meta … 数字の添え書き。
+/// 設備ごとに並べる形は、設備ごとの答えで自分を呼ぶ。
+fn fig(p: &Value, d: &Value, (w, h, grow): (f32, f32, f32), meta: &str, srcs: &[Value], measure: Measure) -> (Body, String) {
+    let visual = s(p, "visual");
+    let mut foot = String::new();
+    if d["facets"].is_array() {
+        if !FACET_OK.contains(&visual) {
+            return (Body::Later("設備ごとに並べる".into()), foot);
+        }
+        let f = facet::facets(p, d, w, h, |one, a, cw, ch| {
+            if visual == "kpi" {
+                // 大きさの見積もりは 幅 −2・高さ −22 で、収めるのは描いた箱（kpi は幅から 8 を引いて見るので足す）で
+                let mut k = panel::kpi(one, a, String::new(), (cw - 2.).floor().max(60.), (ch - 22.).floor().max(40.), measure);
+                k.fit = super::kpilay::fit(&k, &one["fmt"], cw - facet::PAD_W + 8., ch - facet::PAD_H, measure);
+                return Body::Kpi(k);
+            }
+            fig(one, a, ((cw - facet::PAD_W).max(60.), (ch - facet::PAD_H).max(40.), 0.), "", srcs, measure).0
+        });
+        foot = f.more.clone();
+        return (Body::Facets(f), foot);
+    }
+    let body = match visual {
+        "kpi" => Body::Kpi(panel::kpi(p, d, meta.to_string(), w, h, measure)),
+        "bar" => {
+            let mut b = panel::bars(p, d, h + grow);
+            let longest = b.rows.iter().map(|r| measure(&r.name, b.fs, false)).fold(0., f32::max);
+            b.refs.iter_mut().for_each(|r| r.tw = measure(&r.text, b.fs, true) + 4.);
+            let fig = (h - if b.legend.is_empty() { 0. } else { super::trend::LEGEND_H }).max(60.);
+            let k = b.rows.first().map_or(1, |r| r.cells.len());
+            let l = panel::bar_layout(w, fig, b.rows.len(), k, longest, !b.refs.is_empty());
+            panel::place_bars(&mut b, &l);
+            foot = b.note.clone();
+            Body::Bars(b, l)
+        }
+        // 時系列を選んでも行の 1 段目が時の段でなければ縦棒（今の画面と同じ）
+        "column" | "time" if visual == "column" || !super::trend::is_time(d) => {
+            let (mut t, note) = super::column::column(p, d, w, h, grow, measure);
+            name_refs(&mut t, measure);
+            foot = note;
+            Body::Trend(t)
+        }
+        "time" | "line" | "area" | "combo" | "stackarea" => {
+            let q = dash::with_eqs(p, srcs);
+            let mut t = super::trend::trend(&q, d, w, h, grow, measure);
+            name_refs(&mut t, measure);
+            foot = super::trend::below_note(d);
+            Body::Trend(t)
+        }
+        "bubble" => Body::Bubble(super::bubble::bubble(p, d, w, h)),
+        "board" => {
+            let b = board::board(p, d);
+            let two = b.heads.iter().any(|h| !h.cols.is_empty());
+            let f = board::fit(w, h - BOARD_HEAD, &b.rows.iter().map(board::Row::tall).collect::<Vec<_>>(), two);
+            if f.hidden > 0 {
+                foot = format!("ほか {} {}（パネルを大きくすると出ます）", f.hidden, if b.row_name == "設備" { "設備" } else { "行" });
+            }
+            let ws = board::table_widths(&b, &f, w, measure);
+            Body::Board(b, f, ws)
+        }
+        v => Body::Later(panel::visual_name(v).to_string()),
+    };
+    (body, foot)
 }
 
 /// 合わせた表の上の段の高さ（.db-boardhead の min-height 22）と、表との間 4。
@@ -674,66 +747,11 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
     let quick_h = quick_rows_h(&quick, body_w, measure);
     // 中身を高さ h で描く（図と下の知らせ〈.db-pf〉）
     let draw = |h: f32| -> (Body, String) {
-        let mut foot = String::new();
-        let body = match (ans, d) {
-            (None, _) => Body::Wait,
-            (Some(Err(e)), _) => Body::Error(e.clone()),
-            (_, Some(d)) if d["facets"].is_array() => {
-                // 設備ごとに並べる（今の画面の facets）。数字の形だけ移した（グラフ・表は縦軸をそろえる形と一緒に段 G2c-4b で）
-                if visual != "kpi" {
-                    Body::Later("設備ごとに並べる".into())
-                } else {
-                    let f = panel::facets(p, d, body_w, h, measure);
-                    foot = f.more.clone();
-                    Body::Facets(f)
-                }
-            }
-            (_, Some(d)) => match visual {
-                "kpi" => Body::Kpi(panel::kpi(p, d, meta.clone(), body_w, h, measure)),
-                "bar" => {
-                    let mut b = panel::bars(p, d, h + grow);
-                    let longest = b.rows.iter().map(|r| measure(&r.name, b.fs, false)).fold(0., f32::max);
-                    b.refs.iter_mut().for_each(|r| r.tw = measure(&r.text, b.fs, true) + 4.);
-                    let l = panel::bar_layout(body_w, h, b.rows.len(), longest, !b.refs.is_empty());
-                    // 基準線の縦の線は棒の右の値の札の所で切る（refLinesX）
-                    let cut = panel::bar_ref_segs(&b, &l);
-                    for (r, segs) in b.refs.iter_mut().zip(cut) {
-                        r.segs = segs;
-                    }
-                    foot = b.note.clone();
-                    Body::Bars(b, l)
-                }
-                // 時系列を選んでも行の 1 段目が時の段でなければ縦棒（今の画面と同じ）
-                "column" | "time" if visual == "column" || !super::trend::is_time(d) => {
-                    let (mut t, note) = super::column::column(p, d, body_w, h, grow, measure);
-                    t.refs.iter_mut().for_each(|r| r.tw = measure(&r.text, t.fs, true) + 4.);
-                    foot = note;
-                    Body::Trend(t)
-                }
-                "time" => {
-                    let q = dash::with_eqs(p, srcs);
-                    let mut t = super::trend::trend(&q, d, body_w, h, grow, measure);
-                    t.refs.iter_mut().for_each(|r| r.tw = measure(&r.text, t.fs, true) + 4.);
-                    foot = super::trend::below_note(d);
-                    Body::Trend(t)
-                }
-                "bubble" => Body::Bubble(super::bubble::bubble(p, d, body_w, h)),
-                "board" => {
-                    let b = board::board(p, d);
-                    let two = b.heads.iter().any(|h| !h.cols.is_empty());
-                    let f = board::fit(body_w, h - BOARD_HEAD, &b.rows.iter().map(board::Row::tall).collect::<Vec<_>>(), two);
-                    if f.hidden > 0 {
-                        foot =
-                            format!("ほか {} {}（パネルを大きくすると出ます）", f.hidden, if b.row_name == "設備" { "設備" } else { "行" });
-                    }
-                    let ws = board::table_widths(&b, &f, body_w, measure);
-                    Body::Board(b, f, ws)
-                }
-                v => Body::Later(panel::visual_name(v).to_string()),
-            },
-            _ => Body::Wait,
-        };
-        (body, foot)
+        match (ans, d) {
+            (Some(Err(e)), _) => (Body::Error(e.clone()), String::new()),
+            (Some(_), Some(d)) => fig(p, d, (body_w, h, grow), &meta, srcs, measure),
+            _ => (Body::Wait, String::new()),
+        }
     };
     let (mut body, mut foot) = draw((body_h - quick_h).max(0.));
     // 下の知らせの段（.db-pf）の分だけ中身が低くなる: 今の画面と同じく、新しい高さ（clientHeight。整数）でもう一度描く。

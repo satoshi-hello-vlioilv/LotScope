@@ -50,7 +50,9 @@ impl Dashboard {
         let asked = self.asked(&p);
         let title = p["title"].as_str().filter(|t| !t.is_empty()).map(str::to_string).unwrap_or_else(|| self.title_of(panel));
         let srcs: Vec<Value> = self.input.sources.as_ref().and_then(|s| s["items"].as_array().cloned()).unwrap_or_default();
-        let Some(sp) = md::spec(&p, &asked, &dr.key, &dr.text, &title, &srcs) else { return };
+        let none = Value::Null;
+        let ms = self.input.answers.get(panel).and_then(|a| a.as_ref().ok()).map_or(&none, |a| &a["measures"]);
+        let Some(sp) = md::spec(&p, &asked, &dr.key, &dr.text, &title, &srcs, ms) else { return };
         self.close_pop(cx);
         self.input.menu = None;
         self.dd_pick = None;

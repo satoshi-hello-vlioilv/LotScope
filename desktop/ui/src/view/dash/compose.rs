@@ -1221,7 +1221,7 @@ impl Dashboard {
 
     /// ③ 形（今の画面の visualsHtml: 1 段目にいまの形と「すべての形（N）…」、2 段目に向く形、開くと目的ごとの全部の形）。
     fn de_vis(&mut self, x: &crate::model::visual::Vis, cx: &mut Cx) -> Div {
-        let chip = |f: &crate::model::visual::Form, cx: &mut Cx| {
+        let chip = |f: &crate::model::visual::Form, name: &str, cx: &mut Cx| {
             let (bg, line_c, ink, ico) = if f.on {
                 (pal::H_INPUT, pal::H_INPUT, pal::ON_FILL, pal::ON_FILL)
             } else {
@@ -1245,13 +1245,13 @@ impl Dashboard {
                 .hover(move |st| st.border_color(hex(pal::H_INPUT)))
                 .child(path_icon(crate::model::visual::icon(&f.k), 17., hex(ico)))
                 .child(f.n.clone());
-            let id = probe::id("de-vis", Some(&f.k));
+            let id = probe::id(name, Some(&f.k));
             (press(b, &id, DeAct::Vis(f.k.clone()), cx), id)
         };
         let mut col = div().flex().flex_col().gap(u(6.));
         let mut top = Row::new(div().flex().flex_wrap().items_center().gap(u(4.)));
         if let Some(c) = &x.cur {
-            let (b, id) = chip(c, cx);
+            let (b, id) = chip(c, "de-vis", cx);
             top = top.child(b, Some(id));
         }
         let more = ghost_btn(if x.open { "閉じる".to_string() } else { format!("すべての形（{}）…", x.all) }).ml(u(8.));
@@ -1261,7 +1261,7 @@ impl Dashboard {
             let mut fit = Row::new(div().flex().flex_wrap().items_center().gap(u(4.)));
             fit = fit.child(div().flex_none().mr(u(2.)).text_size(u(12.)).text_color(hex(pal::MUTED)).child("向く形"), None);
             for f in &x.fit {
-                let (b, id) = chip(f, cx);
+                let (b, id) = chip(f, "de-vis", cx);
                 fit = fit.child(b, Some(id));
             }
             col = col.child(fit.done());
@@ -1271,7 +1271,9 @@ impl Dashboard {
             for (g, fs_) in &x.grid {
                 let mut items = Row::new(div().flex().flex_wrap().flex_1().min_w_0().gap(u(4.)));
                 for f in fs_ {
-                    let (b, id) = chip(f, cx);
+                    // 上の段にもある形は名前を分ける（同じ名前の札が 2 つあると、どちらを押しても効かなかった）
+                    let twice = x.cur.iter().chain(&x.fit).any(|o| o.k == f.k);
+                    let (b, id) = chip(f, if twice { "de-visg" } else { "de-vis" }, cx);
                     items = items.child(b, Some(id));
                 }
                 grid = grid.child(

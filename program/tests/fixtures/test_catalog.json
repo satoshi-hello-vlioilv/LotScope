@@ -2424,6 +2424,50 @@
   "desktop/ui/src/model/column.rs#columns_stop_at_an_equip": {
    "why": "設備 → 日 の縦棒を幅で切るとき、端の設備が 3 本以下なら設備の切れ目で止め、出した設備と残りの数を言う（前は名前の無い 1 本が端に残った）",
    "mutation": "版 3.184.0 に流した: 設備の切れ目で止めない・残りの数を言わない → どちらも columns_stop_at_an_equip が FAILED。版 3.184.0 に流した: 途中で切れたと言わない → columns_stop_at_an_equip が FAILED"
+  },
+  "desktop/ui/src/model/panel.rs#signed_scale_matches_the_web": {
+   "why": "負の値がある図の目盛り（左右とも 0 が同じ高さ）が今の画面と同じか",
+   "mutation": "版 3.185.0 に流した: 刻みの切り上げを半分にする・3 段下まで延ばす形を飛ばす → どれも signed_scale_matches_the_web が FAILED"
+  },
+  "desktop/ui/src/model/panel.rs#bars_split_by_columns": {
+   "why": "横棒を列で分けたとき、行ごとに列の葉の棒が隙間なく並び、凡例が高さ 120 から出るか",
+   "mutation": "版 3.185.0 に流した: 棒をずらさず重ねる・凡例を高さ 100 から出す → どれも bars_split_by_columns が FAILED"
+  },
+  "desktop/ui/src/model/panel.rs#bars_go_left_below_zero": {
+   "why": "横棒の負の値が 0 の線から左へ描かれるか",
+   "mutation": "版 3.185.0 に流した: 棒をいつも左の端から描く・目盛りの刻みの切り上げを半分にする → どれも bars_go_left_below_zero が FAILED"
+  },
+  "desktop/ui/src/model/panel.rs#side_labels_do_not_overlap": {
+   "why": "列で分けた細い横棒の値の札が、隣の棒・札に重ならないか",
+   "mutation": "版 3.185.0 に流した: 隣の棒を見ない・先に置いた札を見ない → どれも side_labels_do_not_overlap が FAILED"
+  },
+  "desktop/ui/src/model/column.rs#columns_go_below_zero": {
+   "why": "縦棒の負の値が 0 の線から下へ描かれ、底の線も 0 の高さか",
+   "mutation": "版 3.185.0 に流した: 底の線をいつも下の端に引く・目盛りの刻みの切り上げを半分にする → どれも columns_go_below_zero が FAILED"
+  },
+  "desktop/ui/src/model/trend.rs#linked_calcs_take_the_right_axis_and_lead_the_legend": {
+   "why": "違うデータどうしの計算が、右の目盛り・強い色・凡例の先頭になり、データの無い月を 0 にしないか",
+   "mutation": "版 3.185.0 に流した: 計算も左の目盛りにする・同じ単位の計算を見ない・計算を落ち着いた色にする・凡例から元の数を外す → どれも linked_calcs_take_the_right_axis_and_lead_the_legend が FAILED"
+  },
+  "desktop/ui/src/model/trend.rs#negative_values_share_the_zero_line": {
+   "why": "負の値がある時系列で、左右の 0 が同じ高さにそろい、棒が 0 の線から描かれるか",
+   "mutation": "版 3.185.0 に流した: 0 の線をいつも下の端に置く・目盛りの刻みの切り上げを半分にする → どれも negative_values_share_the_zero_line が FAILED"
+  },
+  "desktop/ui/src/model/facet.rs#facets_colors_and_more": {
+   "why": "設備ごとに並べる図の段の数・色・入らない数の知らせが今の画面と同じか",
+   "mutation": "版 3.185.0 に流した: 段を 1 列にする・色を系列の 1 つ目から取る → どれも facets_colors_and_more が FAILED"
+  },
+  "desktop/ui/src/model/facet.rs#facets_share_the_axis": {
+   "why": "設備ごとに並べる図の縦軸の最大が全部の図で同じか",
+   "mutation": "版 3.185.0 に流した: 縦軸の最大を渡さない → どれも facets_share_the_axis が FAILED"
+  },
+  "desktop/ui/src/model/facet.rs#drill_opens_the_facet_equipment_only": {
+   "why": "並べた図の数の明細が、その設備だけに絞られるか",
+   "mutation": "版 3.185.0 に流した: 設備を絞らない → どれも drill_opens_the_facet_equipment_only が FAILED"
+  },
+  "desktop/ui/src/model/drill.rs#linked_values_open_their_own_side": {
+   "why": "別のデータと合わせた答えの数が、値の側のデータの明細を開くか",
+   "mutation": "版 3.185.0 に流した: 側でなく値の番号を渡す → どれも linked_values_open_their_own_side が FAILED"
   }
  }
 }
