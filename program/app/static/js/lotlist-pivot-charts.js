@@ -596,10 +596,10 @@
     lineQ.forEach((q) => {
       const th = thinOf(q.v, iw / Math.max(n, 1)), pos = serFmt(q.name).label, tint = series.length > 1 ? q.color : "";
       thin = Math.max(thin, th);
-      q.v.forEach((v, i) => {
-        if (v == null || i % th) return;
+      // 1 点の札を置く → 置けたか（同じ値の系列の札が済んでいれば置けたのと同じ）。last … 1 つも置けなかった系列の最後の手（下）
+      const place = (v, i, last) => {
         const same = lineQ.filter((r) => r !== q && r.v[i] === v);
-        if (same.length && shown.has(`${i}:${v}`)) return;
+        if (same.length && shown.has(`${i}:${v}`)) return true;
         const cy = y(v, q), others = lineQ.filter((r) => r !== q && r.v[i] != null && r.v[i] !== v).map((r) => r.v[i]);
         const low = pos === "below" || (pos !== "top" && others.length > 0 && others.every((o) => v < o));
         // 置き場の候補: 上・下（自動は値の小さい系列が下）、次に点の右上・左上・右下・左下。
@@ -611,7 +611,7 @@
         const tries = [...ud, ...[[side, -5], [-side, -5], [side, 13], [-side, 13]].map(([dx, dy]) => [x(i) + dx, cy + dy])];
         const at = ([cx, by]) => ({ x0: cx - w / 2, x1: cx + w / 2, y0: by - 11, y1: by + 2 });
         // 自動は最初の日より左・最後の日より右へ逃がさない（左の端の日の札が左へ逃げ、目盛りの数に見えた）
-        const auto = pos !== "top" && pos !== "below", inDays = ([cx]) => cx >= x(0) - 0.5 && cx <= x(n - 1) + 0.5;
+        const auto = !last && pos !== "top" && pos !== "below", inDays = ([cx]) => cx >= x(0) - 0.5 && cx <= x(n - 1) + 0.5;
         const free = (p) => !crosses(at(p)) && (!auto || inDays(p));
         // 系列の書式で上・下を決めていれば、その側で線の脚を避けられる所（真上か真下 → その側の右・左）→ 反対の側で避けられる所 → その側に札を敷いて
         // （前は脚の上に札を敷くだけで、下にした山の値が下りの 2 本の線の間に入った: G2c-3c-2 の採点。鋭い山は下の側の横も脚に掛かる。
@@ -624,7 +624,11 @@
         let txt = "";
         for (const [p, plate] of order) { txt = put(p, plate); if (txt) break; }
         if (txt) { g += txt; if (same.length) shown.set(`${i}:${v}`, true); }
-      });
+        return !!txt;
+      };
+      const pts = q.v.map((v, i) => [v, i]).filter(([v, i]) => v != null && i % th === 0);
+      // 自動で 1 つも置けない系列（棒が細かく並ぶ図）は、大きい値から順に、札を敷いてでも 1 つは出す（数値を付けたのに何も出ないと、消えたと見える）
+      if (!pts.map(([v, i]) => place(v, i)).some(Boolean)) pts.sort((a, b) => b[0] - a[0]).some(([v, i]) => place(v, i, true));
     });
     return { g, thin, placed: placed.filter((o) => !o.pt) };
   }

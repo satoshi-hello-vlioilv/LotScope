@@ -884,14 +884,11 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32, grow: f32) -> Trend {
         let th = thin_of(&q.v, slot, |v| nf.nf(v));
         let pos = label_pos(&q.name);
         let tint = (series.len() > 1).then_some(q.color);
-        for i in 0..n {
-            let Some(v) = q.v[i] else { continue };
-            if i % th != 0 {
-                continue;
-            }
+        // 1 点の札を置く → 置けたか（同じ値の系列の札が済んでいれば置けたのと同じ）。last … 1 つも置けなかった系列の最後の手（下）
+        let mut place = |v: f64, i: usize, last: bool| -> bool {
             let same = line_q.iter().any(|&r| r != qi && series[r].v[i] == Some(v));
             if same && shown.contains(&(i, v.to_bits())) {
-                continue;
+                return true;
             }
             let cy = y(v, q.right);
             let others: Vec<f64> = line_q.iter().filter(|&&r| r != qi).filter_map(|&r| series[r].v[i].filter(|o| *o != v)).collect();
@@ -899,17 +896,32 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32, grow: f32) -> Trend {
             let txt = lf(v, &q.name);
             // 自動で棒の上に置くのは、字が棒の幅に入るときだけ（はみ出すと縁取りが棒を横に切る）
             // 自動は最初の日より左・最後の日より右へ逃がさない（左の端の日の札が左へ逃げ、目盛りの数に見えた）
-            let auto = !matches!(&*pos, "top" | "below");
+            let auto = !last && !matches!(&*pos, "top" | "below");
             let wide = auto && js_len(&txt) as f32 * 6.4 > bw;
             let out = |b: B| auto && ((b.0 + b.1) / 2. < x(0) - 0.5 || (b.0 + b.1) / 2. > x(n - 1) + 0.5);
-            let order = spots(x(i), cy, &txt, low, &pos, |b| !(crosses(&segs, b) || out(b) || wide && on_bar(b)), on_bar);
+            let side = if auto {
+                ""
+            } else if low {
+                "below"
+            } else {
+                "top"
+            };
+            let order = spots(x(i), cy, &txt, low, side, |b| !(crosses(&segs, b) || out(b) || wide && on_bar(b)), on_bar);
             let top = (pt - 14.).max(1.);
-            if let Some((p, plate)) = order.into_iter().find(|(p, _)| label_at(&mut placed, p.0, p.1, &txt, w, top, base0)) {
+            let at = order.into_iter().find(|(p, _)| label_at(&mut placed, p.0, p.1, &txt, w, top, base0));
+            if let Some((p, plate)) = at {
                 labels.push(Text { text: txt, x: p.0, y: p.1, color: if same { None } else { tint }, inside: false, plate });
                 if same {
                     shown.push((i, v.to_bits()));
                 }
             }
+            at.is_some()
+        };
+        let mut pts: Vec<(f64, usize)> = (0..n).step_by(th).filter_map(|i| q.v[i].map(|v| (v, i))).collect();
+        // 自動で 1 つも置けない系列（棒が細かく並ぶ図）は、大きい値から順に、札を敷いてでも 1 つは出す（数値を付けたのに何も出ないと、消えたと見える）
+        if pts.iter().filter(|(v, i)| place(*v, *i, false)).count() == 0 {
+            pts.sort_by(|a, b| b.0.total_cmp(&a.0));
+            pts.iter().any(|(v, i)| place(*v, *i, true));
         }
     }
     // 横の札（trendTicks）: 間引く（1 札 70px・傾けた字は 18px）
@@ -1325,6 +1337,19 @@ mod tests {
                 assert!(!crosses(&segs, b), "{w}: {} が線の脚に掛かる", l.text);
             }
         }
+    }
+
+    /// 棒が細かく並び、線の値の札を隠さずに置ける所が無い図でも、線の系列に 1 つは値が出る（いちばん大きい値から試す）。
+    #[test]
+    fn a_line_always_shows_one_label() {
+        let ms = json!([{"agg": "lots"}, {"agg": "sum", "column": "重量"}]);
+        let cells: Vec<Value> = (0..60)
+            .map(|i| json!({"c": [], "r": [format!("2026-{:02}-{:02}", 8 + i / 30, 1 + i % 30)], "v": [100, 20000 + (i * 7 % 11) * 1000]}))
+            .collect();
+        let d = json!({"cells": cells, "dims": {"rows": [{"column": "@workday", "part": ""}], "cols": []}, "measures": ms});
+        let t = trend(&json!({"visual": "time", "source": "work"}), &d, 520., 200., 0.);
+        let line: Vec<&str> = t.labels.iter().filter(|l| l.color == Some(t.series[1].color)).map(|l| l.text.as_str()).collect();
+        assert_eq!(line, ["3万"], "{:?}", t.labels);
     }
 
     /// 値の札は縦の目盛りの字に重ならない（版 3.182.0。前は両方の画面で、右の端の日の札が右の目盛りの字に重なった）。

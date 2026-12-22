@@ -2339,6 +2339,10 @@
   "desktop/ui/src/model/look.rs#text_ink_reads_on_white": {
    "why": "線の値の札の字は、系列の色のままでは白の上で 3.39 しかないので、4.5 以上になるまで濃くする（今の画面の textInk と同じ答え）",
    "mutation": "版 3.182.0 に流した: 濃くする目当てを 4.5 から 3 に下げる → text_ink_reads_on_white が FAILED"
+  },
+  "desktop/ui/src/model/trend.rs#a_line_always_shows_one_label": {
+   "why": "棒が細かく並ぶ図で、数値ラベルを付けた線の値が 1 つも出ない（札を隠さない決まりだけにした途中の形で、ui-eval-pivotdnd の ⑪ が落ちて見つけた）",
+   "mutation": "版 3.182.0 に流した: 1 つも置けなかった系列の最後の手を外す・小さい値から試す → どちらも a_line_always_shows_one_label が FAILED"
   }
  }
 }
