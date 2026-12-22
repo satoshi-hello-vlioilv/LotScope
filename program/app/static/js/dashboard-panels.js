@@ -284,6 +284,8 @@
   /* 積み上げを一時的に合計にする（版 3.136.0。利用者の要望 2026-12-03: ドリルダウンのとき、積み上げを解いて棒 1 本の合計で見たい）。
      列の段を外した答えにする（サーバーは列の段の頭が空の数〈その行の全体〉をいつも返すので、数え直さない。明細の鍵も列が空の鍵になる） */
   const STACKS = new Set(["time", "stack", "stack100", "hstack", "hstack100", "stackarea", "longterm", "capacity"]);
+  /** 時系列の形: 低いパネル（1280 の 131px）でも凡例を出す（系列を色だけで見分けさせない。版 3.182.0） */
+  const TREND = new Set(["time", "line", "area", "combo", "stackarea"]);
   /** 合計にできるか（積み上げの形で、列に段がある答え） */
   const stackable = (p, d) => !!d && STACKS.has(p.visual) && !p.link && ((d.dims || {}).cols || []).length > 0;
   function flatAnswer(d) {
@@ -304,7 +306,7 @@
     }
     // 凡例を描く高さ（列の段・値が 2 つ以上のときだけ。低いパネルでは出さない）
     const fm = serFmt(p.fmt, d.measures);
-    const wantLegend = fm.legend !== "none" && (m.nc > 0 || d.measures.length > 1 || ["bubble", "diag45", "xbar", "violin", "waterfall", "longterm", "capacity"].includes(kind)) && (H >= 150 || (H >= 90 && LONG.has(kind))) && kind !== "donut" && kind !== "treemap";
+    const wantLegend = fm.legend !== "none" && (m.nc > 0 || d.measures.length > 1 || ["bubble", "diag45", "xbar", "violin", "waterfall", "longterm", "capacity"].includes(kind)) && (H >= 150 || (H >= 120 && TREND.has(kind)) || (H >= 90 && LONG.has(kind))) && kind !== "donut" && kind !== "treemap";
     const gh = Math.max(60, H - (wantLegend ? 20 : 0));
     const colors = seriesColors(p), pal = ST.paletteOf(fm);
     const r0 = (d.dims.rows || [])[0], few = m.nr === 1 && m.nc === 0 && r0 && !r0.column.startsWith("@") && !C.isTimeDim(r0) && m0.rows.filter((r) => r.type === "data").length <= 8;   // 描けた行でなく全部の行で決める（版 3.120.0: 窓が狭いと行を減らして色が替わった）
@@ -329,7 +331,9 @@
     const legPlain = (out.legend || "").replace(/<small class="pv-cnote">[\s\S]*?<\/small>/g, ""), legItems = (legPlain.match(/<i[ >]/g) || []).length;
     const legW = C.textW(legPlain.replace(/<[^>]+>/g, ""), 12) + legItems * 28, noteFits = !!out.note && legW + C.textW(out.note, 12) + 16 <= W;
     const legNote = lowLeg && noteFits;
-    const legend = wantLegend ? `<div class="dp-legend">${legNote ? (out.legend || "").replace(/<small class="pv-cnote">/g, '<small class="pv-cnote dp-lnote">') : (out.legend || "").replace(/<small class="pv-cnote">[\s\S]*?<\/small>/g, "")}</div>` : "";
+    // 系列が多くて入りきらなければ、間を 12px から 4px まで詰める（名前を途中で切らない）
+    const legGap = legItems > 1 ? Math.max(4, Math.min(12, Math.floor((W - (legW - legItems * 12)) / (legItems - 1)))) : 12;
+    const legend = wantLegend ? `<div class="dp-legend" style="--lg:${legGap}px">${legNote ? (out.legend || "").replace(/<small class="pv-cnote">/g, '<small class="pv-cnote dp-lnote">') : (out.legend || "").replace(/<small class="pv-cnote">[\s\S]*?<\/small>/g, "")}</div>` : "";
     const cls = `dp-chart${fm.grid === false ? " no-grid" : ""}${fm.size ? ` fs-${fm.size}` : ""}`;
     box.innerHTML = legBottom ? `<div class="${cls}">${out.svg}${sideOk ? out.side : ""}</div>${legend}` : `${legend}<div class="${cls}">${out.svg}${sideOk ? out.side : ""}</div>`;
     return [note, legNote && wantLegend ? "" : out.note || ""].filter(Boolean).join("・");   // 形からの知らせ（ウォーターフォールの「計の棒は出しません」など）も下に

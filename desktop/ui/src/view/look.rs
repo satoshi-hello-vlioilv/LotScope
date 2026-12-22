@@ -138,6 +138,14 @@ pub fn styled(d: Div, c: u32, op: f32, style: &str, k: f32) -> Div {
     }
 }
 
+/// 箱の端を画面の画素に合わせる（scale … 1px の画素の数）。GPUI は置き場と大きさを別々に画素へ丸めるので、端の座標が同じ 2 つの箱（積み上げの
+/// 棒）でも 1 画素の筋が空くか重なる。端どうしを先に丸め、大きさはその差にすると、同じ端はいつも同じ画素になる。
+pub fn snap((x, y, w, h): (f32, f32, f32, f32), scale: f32) -> (f32, f32, f32, f32) {
+    let r = |v: f32| (v * scale).round() / scale;
+    let (x0, y0) = (r(x), r(y));
+    (x0, y0, r(x + w) - x0, r(y + h) - y0)
+}
+
 /// スタイルを当てた四角（グラフの棒）。
 pub fn mark(x: f32, y: f32, w: f32, h: f32, c: u32, op: f32, style: &str) -> Div {
     styled(div().absolute().left(u(x)).top(u(y)).w(u(w.max(0.))).h(u(h.max(0.))), c, op, style, 1.)
@@ -291,6 +299,20 @@ pub fn swatches(cs: &[u32]) -> Div {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 端の座標が同じ箱は、端の画素も同じ（積み上げの棒の間に筋が空かない・重ならない）。端は画素の境に乗る。
+    #[test]
+    fn snapped_boxes_close() {
+        for scale in [1., 1.25, 1.5, 2.] {
+            for k in 0..200 {
+                let (y0, y1, y2) = (10.3 + k as f32 * 0.37, 20.9 + k as f32 * 0.61, 200.);
+                let (a, b) = (snap((5.1, y0, 33.7, y1 - y0), scale), snap((5.1, y1, 33.7, y2 - y1), scale));
+                assert!((a.1 + a.3 - b.1).abs() < 1e-3, "{scale} {k}: {a:?} {b:?}");
+                // 大きさを画素へ丸めても替わらない（GPUI が別々に丸めた後も端が合う）
+                assert!([a.1, a.3, b.3].iter().all(|v| (v * scale - (v * scale).round()).abs() < 1e-2), "{scale} {k}");
+            }
+        }
+    }
 
     /// 夜の枠だけが暗い地に明るい字（.db-p.is-frame-night）。ほかの枠はいつもの色。
     #[test]

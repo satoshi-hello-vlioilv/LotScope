@@ -228,7 +228,7 @@ pub enum Body {
     Error(String),
     Kpi(panel::Kpi),
     Bars(panel::Bars, panel::BarLayout),
-    Trend(panel::Trend),
+    Trend(super::trend::Trend),
     /// バブル（段 G2c-3 の前に移した形。利用者の求め 2026-12-17）
     Bubble(super::bubble::Bubble),
     /// 表・詰め方・列に分けた表ごとの列の幅
@@ -706,12 +706,8 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
                 // 行の段が 2 つの時系列（設備を行に置いた形など）は、系列の形と一緒に段 G2c-4b で描く（いまは黙って上の段の計を描かない）
                 "time" if panel::arr(&d["dims"]["rows"]).len() > 1 => Body::Later("行の段が 2 つの時系列".into()),
                 "time" => {
-                    let mut t = panel::trend(p, d, body_w, h, grow);
+                    let mut t = super::trend::trend(p, d, body_w, h, grow);
                     t.refs.iter_mut().for_each(|r| r.tw = measure(&r.text, t.fs, true) + 4.);
-                    // 列の段の系列（設備ごと・グループごと。今の画面は列ごとに積み上げるか線で描く）は段 G2c-4b で描く。それまでは日ごとの計を描き、そう言う
-                    if !panel::arr(&d["dims"]["cols"]).is_empty() {
-                        foot = panel::SPLIT_LATER_TIME.to_string();
-                    }
                     Body::Trend(t)
                 }
                 "bubble" => Body::Bubble(super::bubble::bubble(p, d, body_w, h)),

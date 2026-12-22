@@ -26,5 +26,6 @@ pub mod screen;
 pub mod series;
 pub mod slice;
 pub mod tabs;
+pub mod trend;
 pub mod vfilter;
 pub mod visual;

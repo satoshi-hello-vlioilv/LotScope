@@ -23,7 +23,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 
 const { launch, parseView, sleep, sweepStale, ownedWork, removeWork, PROGRAM } = await import("./ui-harness.mjs");
 
@@ -213,9 +214,10 @@ function textOf(vm) {
     // 基準線は線の区間の数（値の札の所で切る: G2c-3c-2）も比べる
     const cuts = (refs) => (refs.length ? { refs: refs.map((r) => r.segs.length).join(",") } : {});
     if (kind === "Bars") { const [bars] = v; return { kind, texts: [...bars.rows.flatMap((r) => (bars.values || bars.inside ? [r.name, r.text] : [r.name])), ...bars.refs.map((r) => r.text)], ...cuts(bars.refs) }; }
+    // 時の縦棒（段 G2c-4b-1: 系列の並び）: 左の目盛り → 右の目盛り → 棒の中の値（印の並び）→ 横の札 → 基準線の名前 → 値の札。凡例の段の置き場と字
     if (kind === "Trend") {
-      const texts = [...v.ticks.map((t) => t[1]), ...v.days.map((x) => x.inside).filter(Boolean), ...v.days.map((x) => x.tick).filter(Boolean), ...v.refs.map((r) => r.text), ...v.days.map((x) => x.label).filter(Boolean)];
-      return { kind, texts, ...cuts(v.refs) };
+      const texts = [...v.ticks.map((t) => t[1]), ...v.rticks.map((t) => t[1]), ...v.insides.map((x) => x.text), ...v.xticks.filter(Boolean), ...v.refs.map((r) => r.text), ...v.labels.map((x) => x.text)];
+      return { kind, texts, ...cuts(v.refs), ...(v.legend.length ? { legend: `${v.legend_below ? "下" : "上"}:${v.legend.map((l) => l.name).join("")}` } : {}) };
     }
     // バブル（版 3.172.0）: 今の画面の svg の字の並び（縦の目盛り・基準線・横の目盛り・名前・横と縦の軸の名前）と、凡例の段の置き場（上・下）と字
     if (kind === "Bubble") return v.empty ? { kind: "Empty" }
@@ -235,14 +237,16 @@ function textOf(vm) {
     return { kind, value: v };
   };
   const warn = (w) => (w ? `${w.head || w.count}${w.more}` : "");
-  // パネルの見せ方（段 G2c-3a。今の画面の inkOf と同じ形）: 枠|系列の色の頭|印の色（横棒は行の色・時の縦棒は 1 色。角丸・グラデーション・枠だけ・淡い塗り・影は /スタイル）
+  // パネルの見せ方（段 G2c-3a。今の画面の inkOf と同じ形）: 枠|系列の色の頭|印の色（横棒は行の色・時の縦棒は押せる印〈棒・点〉の色の並び。
+  // 角丸・グラデーション・枠だけ・淡い塗り・影は /スタイル。時の縦棒は系列の色で塗った棒だけ: 今の画面の ST.apply は点〈白の地〉に当てない）
   const STYLED = ["round", "grad", "outline", "soft", "shadow"];
   const inkOf = (p) => {
     const [kind, v] = typeof p.body === "string" ? [p.body, null] : Object.entries(p.body)[0];
     const sfx = STYLED.includes(p.look.style) ? `/${p.look.style}` : "";
     const marks = kind === "Bars" && !v[0].empty ? [...new Set(v[0].rows.map((r) => hx(r.color)))]
-      : kind === "Trend" && !v.empty && v.days.some((x) => (v.mark === "bar" ? x.v !== 0 : !x.gap)) ? [hx(v.color)] : [];
-    return `${p.look.frame}|${hx(p.look.pc)}|${marks.slice(0, 8).map((m) => `${m}${sfx}`).join(",")}`;
+      : kind === "Trend" && !v.empty ? [...new Set(v.shapes.flatMap((s) => { const [k, x] = Object.entries(s)[0];
+        return k === "Rect" ? [`${hx(x.color)}${x.styled ? sfx : ""}`] : k === "Dot" ? [hx(x.color)] : []; }))] : [];
+    return `${p.look.frame}|${hx(p.look.pc)}|${marks.slice(0, 8).map((m) => (kind === "Trend" ? m : `${m}${sfx}`)).join(",")}`;
   };
   // 面（段 G2a-2）: 設備…（チェックの印 * 選んだ・~ 途中）・日付の暦（日の印 E 始めか終わり・I 間・T 今日）・スライサー ▾（出す物の印 - 選べない）
   const pop = (() => {
@@ -305,7 +309,8 @@ function textOf(vm) {
     if (kind === "Kpi") return v.dr ? [k([])] : [];
     if (kind === "Facets") return v.items.flatMap((x) => (x.kpi.dr ? [k([])] : []));
     if (kind === "Bars") return v[0].empty ? [] : v[0].rows.map((r) => k(r.key));
-    if (kind === "Trend") return v.empty ? [] : v.days.filter((x) => x.key).map((x) => k([x.key]));
+    // 時の縦棒（段 G2c-4b-1）: 押せる印（棒・点）ごとに {r: [日], c: 列の葉, m: 値の番号}
+    if (kind === "Trend") return v.empty ? [] : v.shapes.flatMap((s) => { const [t, x] = Object.entries(s)[0]; return t === "Rect" || t === "Dot" ? [JSON.stringify({ r: x.key.r, c: x.key.c, m: x.key.m })] : []; });
     if (kind === "Board") return [...v[0].heads.map((h) => h.dr).filter(Boolean), ...v[0].rows.flatMap((r) => r.dr.flat().filter(Boolean))];
     return [];
   };
@@ -642,7 +647,7 @@ function webText() {
       // 基準線の線の区間の数（line は 1・path は M の数: 値の札の所で切る。G2c-3c-2）
       const segs = $$(".pv-ref", svg).map((x) => (x.tagName.toLowerCase() === "line" ? 1 : ((x.getAttribute("d") || "").match(/M/g) || []).length));
       const cuts = segs.length ? { refs: segs.join(",") } : {};
-      if (/^(時系列のグラフ|折れ線グラフ|面グラフ|組み合わせのグラフ)$/.test(svg.getAttribute("aria-label") || "")) return { kind: "Trend", texts, ...cuts };
+      if (/^(時系列のグラフ|折れ線グラフ|面グラフ|組み合わせのグラフ)$/.test(svg.getAttribute("aria-label") || "")) return { kind: "Trend", texts, ...cuts, ...(lg ? { legend: `${below ? "下" : "上"}:${tx(lg)}` } : {}) };
       return { kind: "Bars", texts, ...cuts };
     }
     return { kind: "?" };
@@ -855,22 +860,33 @@ function diff(a, b, at = "", out = []) {
 sweepStale();
 const WORK = ownedWork("tpa-vmcheck-");
 process.once("exit", () => removeWork(WORK));
-const VM = GIVEN || path.join(WORK, "vm.json");
-if (!GIVEN) {
+// 大きさごとに別の vm_dump・別のサーバーで並べて流す（版 3.182.0。大きさどうしは互いに頼らない。前は 1 つずつで通しに 1 時間近くかかった）。
+// 同じ大きさの筋書きは今までどおり順に流す
+const EVERY = [...new Set([...SIZES, ...ACTS.sizes])];
+let dump;
+if (GIVEN) dump = JSON.parse(fs.readFileSync(GIVEN, "utf8"));
+else {
   if (!fs.existsSync(EXE)) { console.log(`NG  vm_dump がありません（cd desktop && cargo build -p lotscope-ui --example vm_dump）: ${EXE}`); process.exit(1); }
-  // --only のときは絞った筋書きの表を一時の置き場に書いて渡す
-  const actsFile = ONLY ? path.join(WORK, "acts.json") : ACTS_FILE;
-  if (ONLY) fs.writeFileSync(actsFile, JSON.stringify(ACTS));
-  execFileSync(EXE, [VM, "--sizes", SIZES.join(","), "--acts", actsFile], { stdio: ["ignore", "inherit", "inherit"] });
+  const parts = await Promise.all(EVERY.map(async (s) => {
+    const out = path.join(WORK, `vm-${s}.json`), actsFile = path.join(WORK, `acts-${s}.json`);
+    // vm_dump は筋書きを表の sizes の大きさで流すので、その大きさだけの表（--only なら絞った筋書き）を渡す
+    fs.writeFileSync(actsFile, JSON.stringify({ ...ACTS, sizes: ACTS.sizes.filter((x) => x === s) }));
+    const { stdout, stderr } = await promisify(execFile)(EXE, [out, "--sizes", s, "--acts", actsFile], { maxBuffer: 1 << 28 });
+    process.stdout.write(stdout);
+    process.stderr.write(stderr);
+    return JSON.parse(fs.readFileSync(out, "utf8"));
+  }));
+  const join = (k) => Object.assign({}, ...parts.map((d) => d[k] || {}));
+  dump = { ...parts[0], sizes: join("sizes"), acts: join("acts"), layout: join("layout") };
 }
-const dump = JSON.parse(fs.readFileSync(VM, "utf8"));
 const gpui = Object.fromEntries(SIZES.map((s) => [s, deep(textOf(dump.sizes[s]))]));
 const gpuiActs = Object.fromEntries(ACTS.sizes.map((s) => [s, Object.fromEntries(ACTS.acts.map((a) => [a.name, dump.acts?.[s]?.[a.name] ? deep(textOf(dump.acts[s][a.name])) : null]))]));
 
 // Web の DOM と比べる
-const h = await launch();
-try {
-  for (const s of SIZES) {
+async function web(s) {
+ const h = await launch();
+ try {
+  if (SIZES.includes(s)) {
     const page = await h.newPage("light", parseView(s), { screen: "dash" });
     await sleep(300);
     const web = deep(await page.evaluate(webText));
@@ -878,7 +894,7 @@ try {
     check(`${s}: 見出し帯・道具の段・絞りの段・パネル ${web.panels.length} 枚の字が Web の画面と同じ`, ds.length === 0 && web.panels.length > 0, ds.slice(0, 12));
     await page.context().close();
   }
-  for (const s of ACTS.sizes) {
+  if (ACTS.sizes.includes(s)) {
     for (const a of ACTS.acts) {
       const page = await h.newPage("light", parseView(s), { screen: "dash", ready: settled });
       let missing = "";
@@ -992,13 +1008,15 @@ try {
       await page.context().close();
     }
   }
-} finally {
+ } finally {
   await h.close();
+ }
 }
+await Promise.all(EVERY.map(web));
 
 // 押せる物の形の崩れ（版 3.181.0。vm_dump の layout: 幅か高さが 4px 未満に潰れた物〈押せる数の棒は除く〉・見えている範囲から横に 4px より外へはみ出た物〈横に送れる所の物は除く〉）。
 // 字の突き合わせは字と並びだけを見るので、選ぶ欄が隣の添え書きに押されて幅 0 に潰れても通っていた（段 G2c-4a の採点で見つけた）
-for (const s of [...new Set([...SIZES, ...ACTS.sizes])]) {
+for (const s of EVERY) {
   const lay = dump.layout?.[s] || {};
   const faults = Object.entries(lay).flatMap(([a, v]) => [...v.narrow.map((x) => `${a || "起こした画面"}: 潰れた ${x}`), ...v.cut.map((x) => `${a || "起こした画面"}: 横に切れた ${x}`)]);
   check(`${s}: 押せる物が潰れず、横に切れない（起こした画面と押す操作 ${ACTS.acts.length} 本の後）`, faults.length === 0, faults.slice(0, 20));
