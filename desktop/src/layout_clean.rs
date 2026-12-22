@@ -834,6 +834,57 @@ fn data(p: &Tree, what: &str) -> R<Map<String, Value>> {
     Ok(out)
 }
 
+/// 合わせるデータの番号の字（計算の式の中の名前）
+pub const SIDE_MARKS: [&str; MAX_SIDES] = ["①", "②", "③", "④"];
+
+/// 計算の式の番号を [①] の形にそろえる（「①÷②」とも「[①] ÷ [②]」とも書ける）
+pub fn side_expr(src: &str) -> String {
+    SIDE_MARKS
+        .iter()
+        .fold(src.to_string(), |s, m| s.replace(&format!("[{m}]"), m).replace(&format!("［{m}］"), m).replace(m, &format!("[{m}]")))
+}
+
+/// 合わせたデータどうしの計算（版 3.183.0。不良率＝① 不良の本数 ÷ ② 作業の本数 など。4 つまで）: 名前・式（①〜④ と四則・かっこ）・
+/// pct（% で出す: 100 倍して % を付ける）・unit（単位の字）・dec（小数の桁）。読めない式は理由を言って断る（黙って消さない）
+fn link_calcs(t: Option<&Tree>, sides: usize, what: &str) -> R<Vec<Value>> {
+    let names: Vec<String> = SIDE_MARKS[..sides].iter().map(|x| x.to_string()).collect();
+    let mut out: Vec<Value> = vec![];
+    for x in arr(t).iter().filter(|x| matches!(x, Tree::Obj(_))) {
+        if out.len() >= MAX_SIDES {
+            return err(format!("{what}の合わせたデータの計算は {MAX_SIDES} つまでです。"));
+        }
+        let expr = side_expr(&stripped(get(x, "expr"), 200)?);
+        let name = match stripped(get(x, "name"), 40)? {
+            n if n.is_empty() => format!("計算{}", out.len() + 1),
+            n => n,
+        };
+        match crate::num_expr::compile_with(&expr, Some(&names), false) {
+            Ok(Some(_)) => {}
+            Ok(None) => return err(format!("{what}の計算「{name}」の式が空です。")),
+            Err(e) => {
+                return err(format!(
+                    "{what}の計算「{name}」の式を読めません: {}",
+                    e.replace("基準の数", "データ").replace("［稼働直］", "①")
+                ))
+            }
+        }
+        let mut c = json!({"name": name, "expr": expr});
+        if matches!(get(x, "pct"), Some(Tree::Bool(true))) {
+            c["pct"] = json!(true);
+        }
+        let unit = stripped(get(x, "unit"), 8)?;
+        if !unit.is_empty() {
+            c["unit"] = json!(unit);
+        }
+        let dec = int_of(get(x, "dec"), -1, 6, -1)?;
+        if dec >= 0 {
+            c["dec"] = json!(dec);
+        }
+        out.push(c);
+    }
+    Ok(out)
+}
+
 /// clean_link
 fn clean_link(t: Option<&Tree>, what: &str) -> R<Option<Value>> {
     let Some(v @ Tree::Obj(_)) = t else { return Ok(None) };
@@ -868,9 +919,17 @@ fn clean_link(t: Option<&Tree>, what: &str) -> R<Option<Value>> {
     }
     let ex = arr(get(v, "extra"));
     let extra: Vec<&str> = LINK_EXTRAS.iter().copied().filter(|e| ex.iter().any(|x| s_of(Some(x)) == Some(*e))).collect();
+    let calcs = link_calcs(get(v, "calcs"), sides.len(), what)?;
     let mut out = json!({"sides": sides});
     if !extra.is_empty() {
         out["extra"] = json!(extra);
+    }
+    if !calcs.is_empty() {
+        out["calcs"] = json!(calcs);
+        // 計算の答えだけを出す（元の数の系列は出さない）
+        if matches!(get(v, "only"), Some(Tree::Bool(true))) {
+            out["only"] = json!(true);
+        }
     }
     Ok(Some(out))
 }

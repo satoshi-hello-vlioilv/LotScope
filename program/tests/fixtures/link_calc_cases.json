@@ -1,0 +1,636 @@
+{
+ "about": "合わせたデータどうしの計算（desktop/src/link_calc.rs）。人が仕様から書いた事例。rows は [軸の値, ①の数, ②の数, …]。\"無\" はそのデータに行が無い・null は行はあるが数が無い。want は軸の値ごとの答え・total は計・noted は計の知らせが出るか・side は明細を開くデータの番号（0 から）",
+ "cases": [
+  {
+   "name": "不良率（月ごと。計は計どうしで、月の率の平均ではない）",
+   "sides": [
+    {
+     "zero": true,
+     "adds": true
+    },
+    {
+     "zero": true,
+     "adds": true
+    }
+   ],
+   "dated": true,
+   "calc": {
+    "name": "率",
+    "expr": "①÷②",
+    "pct": true
+   },
+   "rows": [
+    [
+     "2026-08",
+     2,
+     100
+    ],
+    [
+     "2026-09",
+     10,
+     50
+    ],
+    [
+     "2026-10",
+     3,
+     150
+    ]
+   ],
+   "grand": [
+    15,
+    300
+   ],
+   "want": [
+    2,
+    20,
+    2
+   ],
+   "total": 5,
+   "side": 0,
+   "terms": {
+    "①": 15,
+    "②": 300
+   }
+  },
+  {
+   "name": "不良の無い月は 0 %（前後の月に不良がある）",
+   "sides": [
+    {
+     "zero": true,
+     "adds": true
+    },
+    {
+     "zero": true,
+     "adds": true
+    }
+   ],
+   "dated": true,
+   "calc": {
+    "name": "率",
+    "expr": "[①] ÷ [②]",
+    "pct": true
+   },
+   "rows": [
+    [
+     "2026-08",
+     2,
+     100
+    ],
+    [
+     "2026-09",
+     "無",
+     50
+    ],
+    [
+     "2026-10",
+     3,
+     150
+    ]
+   ],
+   "grand": [
+    5,
+    300
+   ],
+   "want": [
+    2,
+    0,
+    2
+   ],
+   "total": 1.6666666667
+  },
+  {
+   "name": "品質のデータが始まる前の月は分からない（0 % と言わない）・計はそろう月だけ",
+   "sides": [
+    {
+     "zero": true,
+     "adds": true
+    },
+    {
+     "zero": true,
+     "adds": true
+    }
+   ],
+   "dated": true,
+   "calc": {
+    "name": "率",
+    "expr": "①÷②",
+    "pct": true
+   },
+   "rows": [
+    [
+     "2026-07",
+     "無",
+     1000
+    ],
+    [
+     "2026-08",
+     2,
+     100
+    ],
+    [
+     "2026-09",
+     10,
+     100
+    ]
+   ],
+   "grand": [
+    12,
+    1200
+   ],
+   "want": [
+    null,
+    2,
+    10
+   ],
+   "total": 6,
+   "noted": true,
+   "terms": {
+    "①": 12,
+    "②": 200
+   }
+  },
+  {
+   "name": "作業の無い月は 0 で割らない",
+   "sides": [
+    {
+     "zero": true,
+     "adds": true
+    },
+    {
+     "zero": true,
+     "adds": true
+    }
+   ],
+   "dated": true,
+   "calc": {
+    "name": "率",
+    "expr": "①÷②",
+    "pct": true
+   },
+   "rows": [
+    [
+     "2026-08",
+     2,
+     100
+    ],
+    [
+     "2026-09",
+     1,
+     "無"
+    ],
+    [
+     "2026-10",
+     3,
+     100
+    ]
+   ],
+   "grand": [
+    6,
+    200
+   ],
+   "want": [
+    2,
+    null,
+    3
+   ],
+   "total": 3
+  },
+  {
+   "name": "設備の軸: 片方だけの設備も 0 と読む",
+   "sides": [
+    {
+     "zero": true,
+     "adds": true
+    },
+    {
+     "zero": true,
+     "adds": true
+    }
+   ],
+   "dated": false,
+   "calc": {
+    "name": "率",
+    "expr": "①÷②",
+    "pct": true
+   },
+   "rows": [
+    [
+     "CR1",
+     2,
+     100
+    ],
+    [
+     "CR2",
+     "無",
+     50
+    ],
+    [
+     "L-1",
+     1,
+     "無"
+    ]
+   ],
+   "grand": [
+    3,
+    150
+   ],
+   "want": [
+    2,
+    0,
+    null
+   ],
+   "total": 2
+  },
+  {
+   "name": "平均の無い所は 0 と読まない",
+   "sides": [
+    {
+     "zero": false,
+     "adds": false
+    },
+    {
+     "zero": true,
+     "adds": true
+    }
+   ],
+   "dated": false,
+   "calc": {
+    "name": "率",
+    "expr": "①×②"
+   },
+   "rows": [
+    [
+     "CR1",
+     2.5,
+     10
+    ],
+    [
+     "CR2",
+     "無",
+     50
+    ]
+   ],
+   "grand": [
+    2.5,
+    60
+   ],
+   "want": [
+    25,
+    null
+   ],
+   "total": 150
+  },
+  {
+   "name": "行はあるが数の無い所は答え無し",
+   "sides": [
+    {
+     "zero": true,
+     "adds": true
+    },
+    {
+     "zero": true,
+     "adds": true
+    }
+   ],
+   "dated": false,
+   "calc": {
+    "name": "率",
+    "expr": "①+②"
+   },
+   "rows": [
+    [
+     "CR1",
+     null,
+     10
+    ]
+   ],
+   "grand": [
+    null,
+    10
+   ],
+   "want": [
+    null
+   ],
+   "total": null
+  },
+  {
+   "name": "かっこ・3 つのデータ・数",
+   "sides": [
+    {
+     "zero": true,
+     "adds": true
+    },
+    {
+     "zero": true,
+     "adds": true
+    },
+    {
+     "zero": true,
+     "adds": true
+    }
+   ],
+   "dated": false,
+   "calc": {
+    "name": "率",
+    "expr": "(①−②)÷③×1000"
+   },
+   "rows": [
+    [
+     "A",
+     10,
+     4,
+     3
+    ]
+   ],
+   "grand": [
+    10,
+    4,
+    3
+   ],
+   "want": [
+    2000
+   ],
+   "total": 2000,
+   "side": 0
+  },
+  {
+   "name": "②から書いた式は②の明細",
+   "sides": [
+    {
+     "zero": true,
+     "adds": true
+    },
+    {
+     "zero": true,
+     "adds": true
+    }
+   ],
+   "dated": false,
+   "calc": {
+    "name": "率",
+    "expr": "②−①"
+   },
+   "rows": [
+    [
+     "A",
+     10,
+     4
+    ]
+   ],
+   "grand": [
+    10,
+    4
+   ],
+   "want": [
+    -6
+   ],
+   "total": -6,
+   "side": 1
+  },
+  {
+   "name": "全角のかっこの名前・全角の数",
+   "sides": [
+    {
+     "zero": true,
+     "adds": true
+    },
+    {
+     "zero": true,
+     "adds": true
+    }
+   ],
+   "dated": false,
+   "calc": {
+    "name": "率",
+    "expr": "［①］÷［②］×１００"
+   },
+   "rows": [
+    [
+     "A",
+     1,
+     4
+    ]
+   ],
+   "grand": [
+    1,
+    4
+   ],
+   "want": [
+    25
+   ],
+   "total": 25
+  },
+  {
+   "name": "積み上げのデータは計を計どうしで",
+   "sides": [
+    {
+     "cum": true,
+     "zero": true,
+     "adds": true
+    },
+    {
+     "zero": true,
+     "adds": true
+    }
+   ],
+   "dated": true,
+   "calc": {
+    "name": "率",
+    "expr": "①÷②"
+   },
+   "rows": [
+    [
+     "2026-08",
+     "無",
+     2
+    ],
+    [
+     "2026-09",
+     6,
+     3
+    ]
+   ],
+   "grand": [
+    6,
+    5
+   ],
+   "want": [
+    null,
+    2
+   ],
+   "total": 1.2
+  },
+  {
+   "name": "種類の数は月ごとに足せないので、期間がずれた計は出さない",
+   "sides": [
+    {
+     "zero": true,
+     "adds": false
+    },
+    {
+     "zero": true,
+     "adds": true
+    }
+   ],
+   "dated": true,
+   "calc": {
+    "name": "率",
+    "expr": "①÷②"
+   },
+   "rows": [
+    [
+     "2026-08",
+     "無",
+     10
+    ],
+    [
+     "2026-09",
+     3,
+     6
+    ]
+   ],
+   "grand": [
+    3,
+    16
+   ],
+   "want": [
+    null,
+    0.5
+   ],
+   "total": null,
+   "noted": true
+  },
+  {
+   "name": "日付の単位が違う（日と年月）: そろう日付が無いので、計も言わない",
+   "sides": [
+    {
+     "zero": true,
+     "adds": true
+    },
+    {
+     "zero": true,
+     "adds": true
+    }
+   ],
+   "dated": true,
+   "calc": {
+    "name": "率",
+    "expr": "①÷②",
+    "pct": true
+   },
+   "rows": [
+    [
+     "2026-08",
+     2,
+     "無"
+    ],
+    [
+     "2026-08-01",
+     "無",
+     50
+    ],
+    [
+     "2026-08-02",
+     "無",
+     70
+    ]
+   ],
+   "grand": [
+    2,
+    120
+   ],
+   "want": [
+    null,
+    null,
+    null
+   ],
+   "total": null,
+   "noted": true,
+   "none": true,
+   "miss": [
+    [
+     "①",
+     "2026/08/01",
+     2
+    ],
+    [
+     "②",
+     "2026/08",
+     1
+    ]
+   ]
+  },
+  {
+   "name": "日付の単位が違い、範囲が重なる: 間の日を 0 と読まない",
+   "sides": [
+    {
+     "zero": true,
+     "adds": true
+    },
+    {
+     "zero": true,
+     "adds": true
+    }
+   ],
+   "dated": true,
+   "calc": {
+    "name": "率",
+    "expr": "①÷②",
+    "pct": true
+   },
+   "rows": [
+    [
+     "2026-07",
+     1,
+     "無"
+    ],
+    [
+     "2026-08",
+     2,
+     "無"
+    ],
+    [
+     "2026-09",
+     3,
+     "無"
+    ],
+    [
+     "2026-08-01",
+     "無",
+     50
+    ],
+    [
+     "2026-09-02",
+     "無",
+     70
+    ]
+   ],
+   "grand": [
+    6,
+    120
+   ],
+   "want": [
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "total": null,
+   "noted": true,
+   "none": true,
+   "miss": [
+    [
+     "①",
+     "2026/08/01",
+     2
+    ],
+    [
+     "②",
+     "2026/07",
+     3
+    ]
+   ]
+  }
+ ]
+}

@@ -6,7 +6,8 @@
    外す物（ファイルを包む関数。中の関数は数える）: どの関数の中でもない所で
    - すぐ呼ぶ関数   (function () {…})()・(() => {…})()
    - .call・.apply で呼ぶ関数   (function () {…}).call(this)
-   - window に置く関数   window.X = (M) => {…}・window.X = function () {…}（globalThis・self も。window.X = (() => {…})() は上の形）
+   - window に置く関数   window.X = (M) => {…}・window.X = function () {…}（globalThis・self も。
+     共通の部品の置き場 TPA.X = (M) => {…} も同じ〈版 3.183.0〉。window.X = (() => {…})() は上の形）
    のどれかの形で、ファイルの行の 8 割以上を占める物（WRAP_SHARE）。8 割に届かない包みの形は、包みの表 WRAP_FILES に理由つきで載せた
    ファイルの物だけを外す（版 3.146.0 の作った後の採点の小さな割れ: 前は形だけで見たので、ほかの文と並ぶ 150 行のすぐ呼ぶ関数・
    window に置く関数を数えなかった）
@@ -24,7 +25,7 @@ import { parse, isModule } from "./js-scope.mjs";
 
 export const LONG = 150;
 const FN = new Set(["FunctionDeclaration", "FunctionExpression", "ArrowFunctionExpression"]);
-const GLOBAL = new Set(["window", "globalThis", "self"]);
+const GLOBAL = new Set(["window", "globalThis", "self", "TPA"]);
 
 /** 包みと見る、ファイルの行の割合 */
 const WRAP_SHARE = 0.8;

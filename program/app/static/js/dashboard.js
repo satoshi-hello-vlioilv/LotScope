@@ -202,7 +202,10 @@
     if (popEl && S.pop === "slice") { popEl.innerHTML = D.pickHtml(sliceState(), sliceInfo()); D.mixed(popEl); }
   }
   /** 数えるときのパネル（組んだパネル＋スライサー＋この PC のパネルの絞り込み） */
-  const asked = (p) => withView(withPicks(Q.merge(Q.slice(p, sliceOf(p), canEquip), quickOf(p.id))));
+  const asked = (p) => withCalc(withView(withPicks(Q.merge(Q.slice(p, sliceOf(p), canEquip), quickOf(p.id)))));
+  /** データどうしの計算（版 3.183.0。不良率など）があり、値を 1 つしか描けない形（縦棒・ドーナツなど）: 計算だけを尋ねる（元の数を描いて、見たい率が消えないように） */
+  const oneCalc = (p) => !!(p.link && (p.link.calcs || []).length && (window.LotListPivotCharts.get(p.visual) || {}).one);
+  const withCalc = (p) => (oneCalc(p) && !p.link.only ? { ...p, link: { ...p.link, only: true } } : p);
   /** 鍵の順によらない字（サーバーは鍵を並べて返す。名前を付けて保存した後も、同じ組みを同じ鍵と見る: 版 3.52.2） */
   const canon = (v) => JSON.stringify(v, (k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((key) => [key, x[key]])) : x));
   const qkey = (p0) => { const p = asked(p0); return canon(p.visual === "board" ? [p.visual, p.rows, p.groups, p.equips, p.egroup, p.filters, p.order, p.calc] : [p.visual, p.source, p.equip, p.equips, p.egroup, p.esplit, p.link, p.body, p.filters, p.search, p.period, p.basis, p.calc, p.ops, p.eorder]); };   // 数を引き直す組み（題・見せ方・書式・置き場は入れない。サーバーが読む項目は全部入れる: 合わせた表の order〈見出しの設備グループ〉も。版 3.43.0）
@@ -1503,11 +1506,11 @@
         say(`作った数を${added ? "置きました" : "直しました"}（このダッシュボードで共通。保存するまでは、この PC の画面だけです）`);
       },
       onChange: (np) => { replacePanel(panelOf(id), np); place(document.querySelector(`#dashGrid .db-p[data-id="${CSS.escape(id)}"]`), panelOf(id)); paintPanel(id); clearTimeout(openEditor.t); openEditor.t = setTimeout(() => { const q = panelOf(id), a = S.answers.get(id); if (q && (!a || a.key !== qkey(q))) queryPanel(q); }, 250); },   // 題・見せ方・書式だけなら引き直さない（版 3.43.0）
-      onApply: (np) => {
+      onApply: (np, note) => {      // note … 当てるときの知らせ（書きかけの計算がある など）
         const cur = panelOf(id), base = editBase; closeEditor();
         if (!cur) return;
         replacePanel(cur, base);           // 元に戻す の履歴に「組む前」を残してから当てる
-        commit((L) => replacePanel(L.panels.find((x) => x.id === id), np), "当てました（保存するまでは、この PC の画面だけです）");
+        commit((L) => replacePanel(L.panels.find((x) => x.id === id), np), note || "当てました（保存するまでは、この PC の画面だけです）");
       },
       onCancel: () => {
         if (fresh) { closeEditor(); undo(); say("足したパネルを取り消しました"); return; }
@@ -1664,7 +1667,8 @@
     if (k.keep) drill.keep = k.keep;
     if (k.rs) { drill.rs = k.rs; drill.avg = k.avg || 1; drill.span = k.span || ""; }    // 長期推移の年の棒（版 3.136.0）: その年の月の行を全部・棒の数は月平均
     if (p.visual === "board") drill.g = k.g || 0;
-    if (q.link) drill.side = drill.m;            // 別のデータと合わせた答え: 値の番号が側（差・達成率は側の外）
+    // 別のデータと合わせた答え: 値が持つ側の番号（計算〈不良率など〉は式で先に書いたデータの側。差・達成率は側の外）
+    if (q.link) { const mm = (((S.answers.get(p.id) || {}).d || {}).measures || [])[drill.m]; drill.side = mm && mm.side != null ? mm.side : drill.m; }
     const shownText = k.v != null ? String(k.v) : (el.querySelector("b") || el).textContent.replace(/[^\d.,-]/g, "").replace(/,/g, "");
     const src = S.sources.find((x) => x.key === (p.visual === "board" ? ((p.groups || [])[drill.g] || {}).source : p.source));
     window.DashDrill.open({ panelId: p.id, title: titleOf(p), panel: q, drill, dr: el.dataset.dr, shown: shownText === "" ? null : Number(shownText), shownText: k.v != null ? (Math.round(k.v * 100) / 100).toLocaleString("ja-JP") : (el.textContent || "").trim().slice(0, 12), srcName: src ? src.name : "" });

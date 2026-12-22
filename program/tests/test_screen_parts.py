@@ -6,6 +6,7 @@
 - 変換表を一覧の列に当てる計画（static/js/conversions.js）: 列の見つけ方・足す所・当て直し・当てた式の答え（conv-plan-check.mjs）
 - 行・列・値の札を引いて組み替える決まり（static/js/pivot-dnd.js）: 並べ替え・行 ⇔ 列・カラムの札から足す・入れ替え（pivot-dnd-check.mjs）
 - 数の表示形式（static/js/num-format.js）: Excel の書式コード（区分・条件・色・桁・桁区切り・%・指数・字）と同じ字（num-format-check.mjs）
+- 違うデータどうしの計算の式（static/js/dashboard-linkcalc.js）: 読み方・番号の付け直し・計の添え書き（linkcalc-check.mjs。版 3.183.0）
 - 集計の答え → 表の形（lotlist-pivot-charts.js の buildModel）と、ダッシュボードの表の上位 N＋その他（dashboard-panels.js）: 総計を空の値の小計と
   取り違えない・上位＋その他＝総計（pivot-model-check.mjs。版 3.92.0）
 - 計算列の式（static/js/list-formula.js）: 事例表 formula_cases.json の js 欄（窓の formula.rs も cargo test --test formula_cases で同じ表と比べる）と
@@ -96,6 +97,9 @@ class ScreenParts(unittest.TestCase):
 
     def test_number_format_codes_like_excel(self):
         self.run_tool("num-format-check.mjs")
+
+    def test_linked_data_formulas(self):
+        self.run_tool("linkcalc-check.mjs")
 
     def test_pivot_drag_and_drop_rules(self):
         self.run_tool("pivot-dnd-check.mjs")
@@ -263,7 +267,7 @@ class Delegate(unittest.TestCase):
     def test_swapped_rows_are_found(self):
         # 変異: 2 つの行の並びを入れ替える（同じ要素に 2 つの札が付くと、前と違う受け手が選ばれる）
         a = '    [D.has("deCancel"), () => host.onCancel()],\n'
-        b = '    [D.has("deApply"), () => host.onApply(TPA.clone(p))],\n'
+        b = '    [D.has("deApply"), () => apply()],\n'
         out = self.mutated(a + b, b + a)
         self.assertIn("ON_CLICK", out)
 

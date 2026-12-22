@@ -9,6 +9,7 @@
 use crate::formula::{self, Calc, Tables};
 use crate::jsontree::Tree;
 use crate::layout_clean::{self, Stop};
+use crate::link_calc::{self, Calcs, Side};
 use crate::lists::{Conf, Lists, Plan, Quality};
 use crate::lotlist::{json_str, json_truthy, TABLE_CANDIDATES, WORK_TABLES};
 use crate::operation::{self, ReadArgs};
@@ -830,6 +831,18 @@ impl Ctx<'_> {
         let ti = sides.iter().position(|x| x["role"] == "target");
         let ai = sides.iter().position(|x| x["role"] == "actual");
         let extra: Vec<String> = if ti.is_some() && ai.is_some() { arr(link.get("extra")).iter().map(json_str).collect() } else { vec![] };
+        // 合わせたデータどうしの計算（版 3.183.0。決まりは link_calc の冒頭）
+        let calcs = Calcs::new(arr(link.get("calcs")), sides.len());
+        let kinds: Vec<Side> = sides.iter().map(Side::of).collect();
+        let float = |v: &Value| num(v).map(|n| n.f());
+        let table: Vec<link_calc::Row> = order
+            .iter()
+            .map(|k| {
+                (k.clone(), (0..sides.len()).map(|i| (kinds[i].cum || keys[k].contains_key(&i)).then(|| float(&vals[k][i]))).collect())
+            })
+            .collect();
+        let dated = !order.is_empty() && order.iter().all(|k| is_day(k));
+        let worked = calcs.run(&kinds, &table, dated, &grand.iter().map(float).collect::<Vec<_>>());
         let extras = |v: &[Value]| -> Vec<Value> {
             let (t, r) = (ti.and_then(|i| num(&v[i])), ai.and_then(|i| num(&v[i])));
             extra
@@ -871,14 +884,15 @@ impl Ctx<'_> {
         for e in &extra {
             ms.push(json!({"agg": "sum", "name": if e == "diff" { "差（実績−目標）" } else { "達成率（実績÷目標 %）" }, "role": e}));
         }
-        let mut cells: Vec<Value> = order
-            .iter()
-            .map(|k| {
-                let v = &vals[k];
-                json!({"r": [k], "c": [], "v": v.iter().cloned().chain(extras(v)).collect::<Vec<_>>()})
-            })
-            .collect();
-        cells.push(json!({"r": [], "c": [], "v": grand.iter().cloned().chain(extras(&grand)).collect::<Vec<_>>()}));
+        // 計算だけを出すとき（only）は、元の数と差・達成率の列を落とす
+        let from = if link["only"] == true && !calcs.is_empty() { ms.len() } else { 0 };
+        ms.extend(calcs.measures());
+        ms.drain(..from);
+        let row =
+            |v: &[Value], w: &[Value]| -> Vec<Value> { v.iter().cloned().chain(extras(v)).chain(w.iter().cloned()).skip(from).collect() };
+        let mut cells: Vec<Value> =
+            order.iter().zip(&worked.rows).map(|(k, w)| json!({"r": [k], "c": [], "v": row(&vals[k], w)})).collect();
+        cells.push(json!({"r": [], "c": [], "v": row(&grand, &worked.total)}));
         let ok: Vec<&Value> = answers.iter().filter(|a| a.get("cells").is_some()).collect();
         let note: Vec<String> = answers
             .iter()
@@ -886,8 +900,11 @@ impl Ctx<'_> {
             .filter(|(_, a)| a.get("cells").is_none())
             .map(|(i, a)| format!("{}: {}", names_[i], s_or(a.get("error"))))
             .collect();
-        let notes: Vec<String> =
-            std::iter::once(note.join("　")).chain(ok.iter().map(|a| s_or(a.get("note")))).filter(|x| !x.is_empty()).collect();
+        let notes: Vec<String> = std::iter::once(note.join("　"))
+            .chain(worked.notes.iter().cloned())
+            .chain(ok.iter().map(|a| s_or(a.get("note"))))
+            .filter(|x| !x.is_empty())
+            .collect();
         let uniq = |it: Vec<String>| -> Vec<String> {
             let mut out: Vec<String> = vec![];
             for x in it {
@@ -926,7 +943,7 @@ impl Ctx<'_> {
             "sourceName": uniq(ok.iter().map(|a| s_or(a.get("sourceName"))).collect()).join("・"),
             "mirrors": ok.iter().flat_map(|a| arr(a.get("mirrors")).to_vec()).collect::<Vec<_>>(),
             "failed": ok.iter().flat_map(|a| arr(a.get("failed")).to_vec()).collect::<Vec<_>>(), "now": self.stamp(),
-            "link": {"sides": link_sides},
+            "link": {"sides": link_sides, "calcs": worked.used, "totals": grand},
         });
         if let Some(c) = copy {
             out["copy"] = c;

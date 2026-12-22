@@ -59,6 +59,18 @@
     : x.column === "@workday" ? workdayName(p) + (x.part ? `（${{ ym: "年月", year: "年" }[x.part] || ""}）` : "")
       : x.column + (x.part ? `（${PART_NAME[x.part] || x.part}）` : ""));
   // 別のデータを合わせた答え（版 3.40.0。link）の値は、サーバーが役割つきの名前（目標：仕掛のロット数 など）を付ける
+  /** 別のデータと合わせた答えの系列の色: 役割の色。データどうしの計算（版 3.183.0）があるときは、元の数を落ち着いた色・計算を強い色で 1 つずつ分ける */
+  let calcCols = null;               // 色は CSS の札（dashboard.css の --lc-side-*・--lc-ink-*）で決め、ここは札を読む（読めない間は覚えない）
+  const calcColors = () => {
+    if (calcCols) return calcCols;
+    const cs = getComputedStyle(document.documentElement), of = (k) => [1, 2, 3, 4].map((i) => cs.getPropertyValue(`--lc-${k}-${i}`).trim()), got = { side: of("side"), ink: of("ink") };
+    if (got.side.every(Boolean) && got.ink.every(Boolean)) calcCols = got;
+    return got;
+  };
+  const linkColors = (ms) => {
+    const { side, ink } = calcColors(), calc = ms.some((x) => x.role === "calc");
+    return ms.map((x) => (x.role === "calc" ? ink[(x.calc || 0) % 4] : calc && !x.role ? side[(x.side || 0) % 4] : ROLE_COLOR[x.role]) || ROLE_COLOR.diff);
+  };
   const measName = (m) => (m.role != null && m.name ? m.name : C.measLabel(m));
   /** 見出し・数字の名前に出す字（版 3.92.0）: 計算の式を出さない値は式を外す（系列の色・書式の鍵は measName のまま） */
   const headName = (m) => (m.role != null && m.name ? m.name : C.measHead(m));
@@ -156,12 +168,18 @@
   };
 
   /* ---- 数字（kpi） ---- */
-  function kpi(box, p, d, W, H, sub0 = "") {
-    const cell = (d.cells || []).find((x) => !x.r.length && !x.c.length);
-    const vals = cell ? cell.v : [];
-    const main = vals[0], ms = d.measures || [], fm = p.fmt || {};
+  /** 数字の形で見せる順: データどうしの計算（不良率など。版 3.183.0）があれば計算を先（大きい数）、元の数は後。at … 答えの値の番号（明細の鍵） */
+  function kpiOrder(d) {
+    const cell = (d.cells || []).find((x) => !x.r.length && !x.c.length), all = d.measures || [], v = cell ? cell.v : [];
+    const at = all.map((_, i) => i), calc = at.filter((i) => all[i].role === "calc"), ord = calc.concat(at.filter((i) => all[i].role !== "calc"));
+    // 計算がそろう期間だけの計なら、並べる元の数もその計に使った数（−2,765 の下に、引いても合わない全部の計を並べない）
+    const used = TPA.linkCalc.spans(d, String)[0], use = (i) => (used && all[i].side != null && all[i].role !== "calc" ? used.terms[TPA.linkCalc.MARKS[all[i].side]] ?? v[i] : v[i]);
+    return { at: ord, ms: ord.map((i) => all[i]), vals: cell ? ord.map(use) : [], span: used ? used.span : "" };
+  }
+  function kpi(box, p, d0, W, H, sub1 = "") {
+    const { at, ms, vals, span } = kpiOrder(d0), sub0 = [span, sub1].filter(Boolean).join("　"), d = { ...d0, measures: ms }, main = vals[0], fm = p.fmt || {};
     if ((fm.kpi === "bar" || fm.kpi === "gauge") && typeof main === "number" && fm.target) return kpiTarget(box, p, d, W, H, sub0, main);
-    if ((fm.kpair === "side" || fm.kpair === "stack") && vals.length > 1) return kpiPair(box, p, d, W, H, sub0, vals);
+    if ((fm.kpair === "side" || fm.kpair === "stack") && vals.length > 1) return kpiPair(box, p, d, W, H, sub0, vals, at);
     const fm0 = numOnly(fm, ms[0]);          // 値の桁（版 3.50.1）を重ねた書式（単位は下の小さな字で 1 回だけ）
     const text = main == null ? "–" : C.numText(main, fm0);
     const unit = autoUnit(p, ms[0]);
@@ -181,7 +199,7 @@
     const size = Math.round(Math.max(14, Math.min(88 * z, room * rate * z, wide / Math.max(2, text.length * 0.62 + unit.length * 0.36 + 0.2))));
     const sub = vals.slice(1, 4).map((v, i) => `<span><small>${esc(headName(ms[i + 1]))}</small><b>${C.numHtml(v, C.measFmt(fm, ms[i + 1]))}</b></span>`).join("");
     const metaHtml = sub0 ? `<small class="dp-kmeta" title="${esc(sub0)}"${row ? ` style="-webkit-line-clamp:${Math.max(1, Math.min(2, Math.floor(H / 16)))}"` : ""}>${esc(sub0)}</small>` : "";
-    box.innerHTML = `<div class="dp-kpi${row ? " is-row" : ""}">${top ? metaHtml : ""}<b class="dp-num" style="font-size:${size}px"${main == null ? "" : DR(0)}>${main == null ? "–" : C.numHtml(main, fm0)}<small>${unit}</small></b>`
+    box.innerHTML = `<div class="dp-kpi${row ? " is-row" : ""}">${top ? metaHtml : ""}<b class="dp-num" style="font-size:${size}px"${main == null ? "" : DR(at[0])}>${main == null ? "–" : C.numHtml(main, fm0)}<small>${unit}</small></b>`
       + (sub && room > size + 40 ? `<div class="dp-ksub">${sub}</div>` : "")
       + (top ? "" : metaHtml) + "</div>";
     // 描いた後に、いま居る面に収まるまで数を小さくする（測った時と面の大きさが違っても、はみ出さない）
@@ -223,7 +241,7 @@
   /** 数字のパネルで 2 つ以上の値を同じ大きさで並べる（版 3.92.0。利用者の要望 2026-11-10 の 5。3 回目の採点で決めた F3）:
       side＝左右に並べ、間に仕切りの線（単位と線の間は 8px 以上）・stack＝上下に並べ、数の右端をそろえる。名前は各数の上（左右）か左（上下）。
       添え書き（期間・元）は kmeta（top＝上・無し＝下・row＝数の右横に 1 列。版 3.96.0 で横 1 列も効くように）。入りきらなければ、どの数も同じだけ縮める（単位より先に数を縮める） */
-  function kpiPair(box, p, d, W, H, sub0, vals) {
+  function kpiPair(box, p, d, W, H, sub0, vals, at) {
     const fm = p.fmt || {}, ms = d.measures || [], side = fm.kpair === "side", n = Math.min(3, vals.length);
     const items = vals.slice(0, n).map((v, i) => ({ name: headName(ms[i]), text: v == null ? "–" : C.numText(v, numOnly(fm, ms[i])), html: v == null ? "–" : C.numHtml(v, numOnly(fm, ms[i])), unit: autoUnit(p, ms[i]) }));
     const row = fm.kmeta === "row", top = fm.kmeta === "top";
@@ -231,7 +249,7 @@
     const longest = Math.max(...items.map((x) => x.text.length * 0.62 + x.unit.length * 0.36 + 0.4));
     const size = Math.round(Math.max(14, Math.min(72 * z, (side ? room - 18 : room / n - 14) * 0.9 * z, ((side ? Wn / n : Wn * 0.7) - 28) / longest)));
     const metaHtml = sub0 ? `<small class="dp-kmeta" title="${esc(sub0)}">${esc(sub0)}</small>` : "";
-    const cells = items.map((x, i) => `<div class="dp-kv"><small>${esc(x.name)}</small><b class="dp-num" style="font-size:${size}px"${vals[i] == null ? "" : DR(i)}>${x.html}<small>${x.unit}</small></b></div>`).join("");
+    const cells = items.map((x, i) => `<div class="dp-kv"><small>${esc(x.name)}</small><b class="dp-num" style="font-size:${size}px"${vals[i] == null ? "" : DR(at[i])}>${x.html}<small>${x.unit}</small></b></div>`).join("");
     box.innerHTML = `<div class="dp-kpi is-pair${row ? " is-row" : ""}">${top ? metaHtml : ""}<div class="dp-kpair ${side ? "is-side" : "is-stack"}">${cells}</div>${top ? "" : metaHtml}</div>`;
     const nums = [...box.querySelectorAll(".dp-num")], pair = box.querySelector(".dp-kpair"), limit = box.clientHeight || H;
     // 数（単位まで）が札の中身の幅に入るか（札の右の余白〈仕切りの線との間〉に入り込まない）。
@@ -311,6 +329,7 @@
       m = t.m;
       if (t.rest) note = `${p.sort ? (p.sort === "desc" ? "大きい順" : "小さい順") + "に" : t.newest ? "新しい方の " : ""}${t.total - t.rest} / ${t.total} を描いています`;
     }
+    if (d.link && d.measures.length > 1 && (C.get(kind) || {}).one) note = [note, `「${d.measures[0].name}」だけを描いています`].filter(Boolean).join("・");
     // 凡例を描く高さ（列の段・値が 2 つ以上のときだけ。低いパネルでは出さない）
     const fm = serFmt(p.fmt, d.measures);
     const wantLegend = fm.legend !== "none" && (m.nc > 0 || d.measures.length > 1 || ["bubble", "diag45", "xbar", "violin", "waterfall", "longterm", "capacity"].includes(kind)) && (H >= 150 || (H >= 120 && TREND.has(kind)) || (H >= 90 && LONG.has(kind))) && kind !== "donut" && kind !== "treemap";
@@ -321,7 +340,7 @@
       ? catColors(m0.rows.filter((r) => r.type === "data").map((r) => m0.rowName(r)).sort(), pal ? pal.c : CAT) : null;
     // 別のデータを合わせた答え（版 3.40.0）: 色は役割の色（組む所の札と同じ: 目標＝紫・実績＝青緑）・目標と実績は同じ目盛り
     const link = !!d.link;
-    const cols = link && !(fm.palette) ? d.measures.map((x, j) => ROLE_COLOR[x.role] || colors[j % colors.length]) : colors;
+    const cols = link && !(fm.palette) ? [...linkColors(d.measures), ...colors.slice(d.measures.length)] : colors;     // 値の後ろは既定の色（管理図の線・パレート図の累計は値の番号の先の色を使う）
     // 列の段の種類（厚・薄など 8 つまで）の系列は名前で決まる色（集計表と同じ。色の組を選んだ・別のデータと合わせたときは今までの色）
     const catColor = !link && !pal && !p._facetColor ? C.fewColors(d.dims.cols, m0.cols.filter((c) => c.type === "data").map((c) => m0.colName(c))) : null;
     const cd = d.dims.cols || [], eqCol = cd.length === 1 && /^@e(quip|group)$/.test(cd[0].column);
@@ -345,15 +364,28 @@
     const legend = wantLegend ? `<div class="dp-legend" style="--lg:${legGap}px">${legNote ? (out.legend || "").replace(/<small class="pv-cnote">/g, '<small class="pv-cnote dp-lnote">') : (out.legend || "").replace(/<small class="pv-cnote">[\s\S]*?<\/small>/g, "")}</div>` : "";
     const cls = `dp-chart${fm.grid === false ? " no-grid" : ""}${fm.size ? ` fs-${fm.size}` : ""}`;
     box.innerHTML = legBottom ? `<div class="${cls}">${out.svg}${sideOk ? out.side : ""}</div>${legend}` : `${legend}<div class="${cls}">${out.svg}${sideOk ? out.side : ""}</div>`;
+    if (link) fitLegend(box.querySelector(".dp-legend"));
     return [note, legNote && wantLegend ? "" : out.note || ""].filter(Boolean).join("・");   // 形からの知らせ（ウォーターフォールの「計の棒は出しません」など）も下に
+  }
+
+  /** 1 段に入りきらない凡例: 名前の途中で切らず、入る所まで出して「ほか N」（指を置けば残りの名前。版 3.183.0。データを 4 つまで合わせる図） */
+  function fitLegend(leg) {
+    const row = leg && (leg.querySelector(".pv-legend") || leg), it = row ? [...row.children] : [];
+    if (!it.length || row.scrollWidth <= leg.clientWidth) return;
+    const more = document.createElement("small"), end = () => leg.getBoundingClientRect().right, cut = [];
+    more.className = "dp-lmore"; row.appendChild(more);
+    while (it.length > 1 && (more.textContent = `ほか ${cut.length}`, more.getBoundingClientRect().right > end())) { const x = it.pop(); cut.unshift(x.textContent.trim()); x.remove(); }
+    more.textContent = `ほか ${cut.length}`; more.title = cut.join("・");
   }
 
   /* ---- 表（集計表と同じ表を、字と行の高さを詰めて収める） ---- */
   function table(box, p, d, W, H) {
-    const { m: m0 } = modelOf(p, d);
+    const { m: m0, s } = modelOf(p, d);
     const t = withOther(trimRows(m0, p, Infinity), m0, d);
     box.innerHTML = `<div class="dp-tbl"><table class="pv-table">${C.tableHtml(t.m, d, { measName: headName, dimName: (x) => dimName(x, p), num: (v, j) => C.numHtml(v, C.measFmt(p.fmt, d.measures[j])), drill: true })}</table></div>`;
-    return moreText(fitRows(box.querySelector(".dp-tbl"), H), "行");
+    const more = moreText(fitRows(box.querySelector(".dp-tbl"), H), "行");
+    const sums = p.link && s.grand ? TPA.linkCalc.spans(d, (v) => C.fmt(v)).map((x) => `総計の${x.name}＝${x.sum}（${x.short}）`) : [];
+    return [...sums, more].filter(Boolean).join("・");
   }
   /** 表を高さ H に収める: 字を 14 → 11px まで詰め、それでも入らなければ下の行を隠す → 隠した行の数 */
   function fitRows(wrap, H) {
@@ -722,6 +754,6 @@
   const periodNFor = (old, kind) => { const u = PERIOD_N[kind]; if (!u) return old && old.n ? old.n : 7;
     const ou = PERIOD_N[old && old.kind]; return ou && ou[0] === u[0] ? periodN({ kind, n: old.n }) : u[2]; };
 
-  window.DashPanels = { stackable, flatAnswer, withOther, trimRows, PERIOD_KINDS, PERIOD_N, periodN, periodWord, periodNInput, periodNFor, ROLE_COLOR, render, calcd, autoUnit, board, notes, periodText, measName, headName, seriesNamer, serAliases, serFmt, dimName, md, colorOf, kindOf, groupTitle, unitOf, boardKeys, boardTree, NONE_GROUP, SOURCE_COLOR, PALETTES, seriesColors, drawnColor: (id, name) => (drawn.get(id) || new Map()).get(name),
+  window.DashPanels = { stackable, flatAnswer, withOther, trimRows, PERIOD_KINDS, PERIOD_N, periodN, periodWord, periodNInput, periodNFor, ROLE_COLOR, linkColors, render, calcd, autoUnit, board, notes, periodText, measName, headName, seriesNamer, serAliases, serFmt, dimName, md, colorOf, kindOf, groupTitle, unitOf, boardKeys, boardTree, NONE_GROUP, SOURCE_COLOR, PALETTES, seriesColors, drawnColor: (id, name) => (drawn.get(id) || new Map()).get(name),
     drawnSeries: (id, name) => (drawnSer.get(id) || new Map()).get(name) || null };
 })();

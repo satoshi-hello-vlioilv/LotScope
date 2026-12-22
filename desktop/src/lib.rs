@@ -37,6 +37,7 @@ pub mod json_expand;
 pub mod jsontree;
 pub mod key_split_table;
 pub mod layout_clean;
+pub mod link_calc;
 pub mod lists;
 pub mod lot;
 pub mod lotdsp;

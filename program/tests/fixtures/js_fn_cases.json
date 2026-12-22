@@ -56,6 +56,11 @@
    "expect": []
   },
   {
+   "why": "ファイルを包む関数の形 3 の仲間: 共通の部品の置き場 TPA に置く関数も外す（版 3.183.0）",
+   "code": "TPA.y = (M) => {\n  a();\n  b();\n  c();\n};\n",
+   "expect": []
+  },
+  {
    "why": ".call(this) で呼ぶ包みも外す",
    "code": "(function () {\n  a();\n  b();\n  c();\n}).call(this);\n",
    "expect": []

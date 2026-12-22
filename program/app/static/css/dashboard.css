@@ -139,6 +139,7 @@ body.db-dragging{cursor:grabbing;user-select:none}
 .dp-ksub b{font-variant-numeric:tabular-nums}
 .dp-legend{height:20px;overflow:hidden;white-space:nowrap;display:flex;align-items:center}
 .dp-legend>*{flex:none}
+.dp-lmore{flex:none;font-size:12px;font-weight:700;color:var(--muted);cursor:help}
 .dp-legend .pv-legend{flex-wrap:nowrap;gap:var(--lg,12px)}
 .dp-chart{display:flex;align-items:flex-start;gap:10px;min-width:0}
 .dp-chart svg{display:block;flex:0 0 auto}
@@ -282,7 +283,8 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .de-tabs{display:flex;gap:0;padding:10px 10px 0;border-bottom:1px solid var(--line-soft);overflow:hidden}
 .de-tab{display:flex;flex-direction:column;align-items:flex-start;gap:0;min-width:0;max-width:220px;margin-left:-1px;padding:7px 12px 6px;border:1px solid var(--line);border-bottom:0;border-radius:0;
   background:var(--surface-2,#f4f6f8);font:inherit;font-size:12.5px;font-weight:800;color:var(--h-meta);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative;top:1px}
-.de-tab:first-child{border-radius:8px 0 0 0;margin-left:0}
+.de-tab:first-child{flex:none;border-radius:8px 0 0 0;margin-left:0}
+.de-tabn{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .de-tab:not(.is-add):last-of-type{border-radius:0 8px 0 0}
 .de-tab small{font-size:11px;font-weight:600;color:var(--muted)}
 .de-tab i{position:absolute;left:0;right:0;top:0;height:4px;background:var(--gc)}
@@ -630,6 +632,62 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .de-lnkwhere{font-size:12.5px;font-weight:700;color:var(--ink)}
 .de-lnkwhere b{color:var(--rc)}
 .de-lnkcard .de-seg{height:26px;padding:0 9px;font-size:12px}
+/* 「計算する」（版 3.183.0。2026-12-linkcalc）: データの札（①〜④）と、数の入った等式（選ぶ札の下に計に使った数）。計算の色は橙（グラフの計算の線と同じ仲間） */
+/* 色の札: 計算の線（強い色）と、元の数（落ち着いた色）。dashboard-panels.js の linkColors が読む */
+:root{
+  --lc-side-1:#5a6f77;--lc-side-2:#4f7296;--lc-side-3:#7a6a9c;--lc-side-4:#4f7d62;
+  --lc-ink-1:#a8640f;--lc-ink-2:#a83a52;--lc-ink-3:#1f6f8b;--lc-ink-4:#6a3fa0;
+  --lc-text:#80500a;--lc-edge:#d9bd86;--lc-bar:#b5822a;--lc-bad-edge:#d9a5a1;--lc-bad:#b3372f;--lc-bad-soft:#fdf6f5;--lc-bad-text:#a2322b;--lc-mark:#3f6591;
+}
+.de-row:has(>.de-lcstack),.de-row:has(>.de-lcstack)+.de-row{margin-top:10px}
+.de-lcsel:focus,.de-lcin:focus{outline:none;border-color:var(--edit-focus);box-shadow:0 0 0 3px var(--focus-ring)}
+.de-lcstack{display:flex;flex-direction:column;gap:8px;flex:1;min-width:0}
+.de-lccards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.de-lccard{display:flex;flex-direction:column;gap:5px;min-width:0;padding:8px 11px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.de-lcch{display:flex;align-items:center;gap:7px;min-width:0}
+.de-lcno{font-size:17px;line-height:1;color:var(--lc-mark)}
+.de-lcnm{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.de-lcgo{margin-left:auto;padding:2px 4px;border:0;background:none;font:inherit;font-size:12px;font-weight:700;color:var(--lc-mark);white-space:nowrap;cursor:pointer}
+.de-lcgo:hover{text-decoration:underline;text-underline-offset:3px}
+.de-lcmeta{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.de-lct{display:flex;align-items:center;justify-content:space-between;gap:6px;white-space:nowrap}
+.de-lct b{font-size:16px;font-variant-numeric:tabular-nums}
+.de-lct small{margin-left:6px;font-size:12px;font-weight:600;color:var(--muted)}
+.de-lct .de-seg{height:24px;padding:0 8px;font-size:12px}
+.de-lcaxis{display:flex;align-items:center;gap:10px;font-size:12.5px;font-weight:700;color:var(--lc-text)}
+.de-lcb{display:flex;flex-direction:column;gap:6px;padding:9px 12px;border:1px solid var(--lc-edge);border-left:4px solid var(--lc-bar);border-radius:10px;background:color-mix(in srgb,var(--lc-bar) 5%,var(--surface))}
+.de-lcb.is-bad{border-color:var(--lc-bad-edge);border-left-color:var(--lc-bad);background:var(--lc-bad-soft)}
+.de-lcl{display:grid;grid-template-columns:minmax(0,150px) auto minmax(0,150px) minmax(18px,1fr) 124px auto;align-items:start;gap:6px}
+.de-lcl:has(.is-wide){grid-template-columns:auto minmax(0,1fr) auto 124px auto}
+.de-lco{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0}
+.de-lco.is-ans{align-items:flex-end}
+.de-lcsel,.de-lcin{height:30px;border:1px solid var(--edit-line);border-radius:7px;background:var(--edit-field);font:inherit;font-size:13px;font-weight:700;color:var(--ink)}
+.de-lcsel{field-sizing:content;max-width:100%;padding:0 6px;cursor:pointer}
+.de-lcsel.is-data{width:100%;padding:0 1px;font-size:12.5px;border-color:var(--lc-mark);background:var(--surface);text-overflow:ellipsis}
+.de-lcsel[data-lc-kind]{width:114px}
+.de-lcsel.is-dec{height:26px;font-size:12.5px}
+.de-lcin{width:100%;min-width:0;text-overflow:ellipsis;padding:0 9px;line-height:28px}
+.de-lch .de-lcin.is-unit{field-sizing:content;width:auto;min-width:62px;max-width:140px;height:26px;margin-left:5px;line-height:24px}
+.de-lcsel.is-bad,.de-lcin.is-bad{border:2px solid var(--lc-bad);background:var(--surface)}
+.de-lcsel.is-bad{color:var(--lc-bad-text)}
+.de-lcn{min-height:20px;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
+.de-lceq{text-align:center;line-height:30px;font-size:18px;color:var(--lc-text)}
+.de-lcans{font-size:21px;font-weight:800;line-height:1.15;color:var(--lc-text);white-space:nowrap;font-variant-numeric:tabular-nums}
+.de-lcans small:empty{display:none}
+.de-lcans small{margin-left:4px;font-size:14px}
+.de-lcf{display:flex;align-items:center;gap:8px;min-height:26px;padding-right:38px}
+.de-lcf .de-seg{height:26px;padding:0 9px;font-size:12px}
+.de-lcwhy{flex:1;min-width:0;font-size:12px;color:var(--muted)}
+.de-lcwarn{font-size:12.5px;font-weight:700;color:var(--lc-bad-text)}
+.de-lch{font-size:12px;color:var(--muted);white-space:nowrap}
+.de-lckeys,.de-lcfoot{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.de-lcaddl{font-size:12.5px;color:var(--ink)}
+.de-tabbad{color:var(--lc-bad-text)}
+.de-lckeys button,.de-lcadd{height:28px;border:1px solid var(--line);border-radius:7px;background:var(--surface);font:inherit;font-weight:700;color:var(--ink);cursor:pointer}
+.de-lckeys button{min-width:30px;font-size:14px}
+.de-lcadd{padding:0 9px;border-style:dashed;font-size:12.5px;color:var(--lc-mark)}
+.de-lckeys button:hover,.de-lcadd:hover:not(:disabled){border-color:var(--lc-mark);background:var(--input-soft)}
+.de-lcadd:disabled{opacity:.5;cursor:default}
 /* 出し方の札は 1 段に（1280 で「グループ合算」が 2 段目へ落ちた）: 札を詰め、字は折らない */
 .de-splits{flex-wrap:nowrap}
 .de-splits .de-frame{padding:0 8px;gap:5px}

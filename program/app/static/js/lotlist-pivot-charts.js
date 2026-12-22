@@ -268,7 +268,7 @@
   /** 数値ラベルを 1 つ置く: ほかのラベル（placed）と重なる・描く所（top〜bottom・左右）を出るなら置かない → <text> か "" */
   function labelAt(placed, cx, by, text, color, W, top = -Infinity, bottom = Infinity, plate = false) {
     const w = String(text).length * 6.4 + 4, b = { x0: cx - w / 2, x1: cx + w / 2, y0: by - 11, y1: by + 2 };
-    if (b.x0 < 0 || b.x1 > W || b.y0 < top || b.y1 > bottom + 14) return "";
+    if (b.x0 < 0 || b.x1 > W || b.y0 < top || b.y1 > bottom + 2) return "";   // 底の線の下は軸の字の所（版 3.183.0: 前は 14px まで許し、軸の日付に重なった）
     if (placed.some((o) => b.x0 < o.x1 && o.x0 < b.x1 && b.y0 < o.y1 && o.y0 < b.y1)) return "";
     placed.push(b);
     // plate: 線を避けられないときは、字の下に白い札を敷く（線の切れ端が字に掛からない）
@@ -279,6 +279,20 @@
   const tiltPad = (names) => { const rot = F.xrot ? +F.xrot : 0, len = Math.min(14, Math.max(2, ...names.map((t) => String(t).length))); return rot === 90 ? len * 8 : rot === 45 ? len * 5.5 : 0; };
   /** 0 から始まる目盛りの最大（4 等分した目盛りがきりの良い数: 1・2・4・6・8・10 × 10^k） */
   const niceMax = (v) => { if (v <= 0) return 1; const e = 10 ** Math.floor(Math.log10(v)); return [1, 2, 4, 6, 8, 10].map((k) => k * e).find((x) => x >= v); };
+  /** 負の値がある図の目盛り: どの軸（ranges … {hi, lo}）も同じ高さに 0 が来るよう、4 等分のうち下から k 本目を 0 にする → 軸ごとの {hi, lo}。
+      負が無ければ null（今までどおり 0 から）。左右の 0 がずれると、棒と線の正負を読み違える（版 3.183.0: 前は負の値を 0 に押さえて描いた） */
+  function signedScale(ranges) {
+    if (!ranges.some((r) => r.lo < 0)) return null;
+    const nice = (v) => { if (!(v > 0)) return 1; const e = 10 ** Math.floor(Math.log10(v)); return [1, 2, 2.5, 5, 10].map((q) => q * e).find((x) => x >= v * (1 - 1e-9)); };
+    let best = null;
+    for (let k = 1; k <= 4; k++) {
+      if (k === 4 && ranges.some((r) => r.hi > 0)) break;
+      const steps = ranges.map((r) => nice(Math.max(k < 4 ? r.hi / (4 - k) : 0, -r.lo / k)));
+      const waste = ranges.reduce((a, r, i) => a * (r.hi - r.lo > 0 ? (steps[i] * 4) / (r.hi - r.lo) : 1), 1);
+      if (!best || waste < best.waste - 1e-9) best = { waste, out: steps.map((s) => ({ hi: s * (4 - k), lo: -s * k })) };
+    }
+    return best.out;
+  }
   /** 0 から始めない目盛り（管理図・箱ひげ・散布図）: きりの良い刻みで lo〜hi を 4〜6 つに分ける */
   function niceRange(lo, hi) {
     if (!(hi > lo)) { const pad = Math.abs(hi) * 0.1 || 1; lo -= pad; hi += pad; }
@@ -301,6 +315,8 @@
   /** 範囲の目盛り（niceRange）と補助線。y は値 → 縦の位置 */
   const axisRange = (r, x0, x1, y) => r.ticks.filter((t, i, a) => a.length < 3 || Math.abs(y(a[0]) - y(a[a.length - 1])) / (a.length - 1) >= 16 || i % 2 === 0).map((t) => `${F.grid === false ? "" : `<line x1="${x0}" x2="${x1}" y1="${y(t)}" y2="${y(t)}" class="pv-grid"/>`}<text x="${x0 - 6}" y="${y(t) + 4}" text-anchor="end" class="pv-ax">${esc(nf(t))}</text>`).join("");
   const svgOf = (W, H, g, label) => `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(label)}">${g}</svg>`;
+  /** 足し上げる値だけの形で描けないときの字（合わせたデータの計算〈率・差など。版 3.183.0〉は、値の種類の話でなく計算と言う） */
+  const noSum = (x, name, text) => empty(x.role === "calc" ? `${name}は、計算（率・差など）の「${esc(x.name)}」を描けません。時系列・折れ線・縦棒などを選んでください。` : text);
   const empty = (text) => ({ svg: `<div class="pv-cempty">${text}</div>`, legend: "", side: "" });
   /** 余白（詰めた形は小さく）と、横の傾向の面の幅（詰めた形は 0） */
   const pad = (ctx, wide, tight) => (ctx.compact ? tight : wide);
@@ -367,7 +383,9 @@
     const L = dayAt(ctx.d), ax = axisOf(ctx.m, ctx.d, L);
     if (!ax.ticks.length) return empty("描く行がありません。");
     // 系列を先に決め（形・目盛りは書式でも替わる）、右の目盛りの系列があれば置き場で右を空ける
-    const oneAxis = (j) => ctx.oneAxis && ctx.d.measures[j].role !== "rate";
+    // 合わせたデータの計算（role calc。版 3.183.0。不良率など）は元の数と桁が違うので右。計算だけを出すときは、1 つ目と単位が同じ計算を左に
+    const m0 = ctx.d.measures[0], sameCalc = (x) => m0.role === "calc" && (m0.utext || "") === (x.utext || "");
+    const oneAxis = (j) => { const x = ctx.d.measures[j]; return ctx.oneAxis && x.role !== "rate" && (x.role !== "calc" || sameCalc(x)); };
     const series = trendSeries({ ctx, m: ctx.m, d: ctx.d, ax, L, n: ax.ticks.length, oneAxis }, mode);
     const t = trendLayout(ctx, L, ax, series.some((q) => q.axis === "right"));
     t.series = series;
@@ -382,12 +400,14 @@
       + `${labels.thin > 1 ? `・数値は ${labels.thin} 本おき${s.month ? "" : "（月を選ぶと全部出ます）"}` : ""}</small>`;
     return { svg: svgOf(t.W, t.H, g, { time: "時系列のグラフ", line: "折れ線グラフ", area: "面グラフ", stackarea: "積み上げ面グラフ", combo: "組み合わせのグラフ" }[mode] || "グラフ"), legend };
   }
+  /** 凡例の順: データどうしの計算（不良率など。版 3.183.0）を先に（系列が多くて後ろが入りきらないときも、見たい数の名が残る） */
+  const calcFirst = (d, series) => { const calc = (q) => (d.measures[q.j] || {}).role === "calc"; return [...series.filter(calc), ...series.filter((q) => !calc(q))]; };
   /** 推移の凡例。積み上げ棒＋折れ線（版 3.148.0）は、左の目盛りの積み上げ棒の組を「1 つ目の値の名前（左）」の見出しの後ろに並べ、
       右の目盛りの線は「名前（右）」（採点: 品種ごとに「（左）」が付くと、棒の組と線の組の区切りが無く、どちらの軸かを読み取る手間が要った） */
   function trendLegend(t) {
     const { ctx, d, series } = t, two = series.some((q) => q.axis === "right");
     const side = (q) => (q.axis === "left" ? "（左）" : "（右）"), mark = (q) => (q.kind === "line" ? "line" : "bar");
-    if (!(series.some((q) => q.extra) && series.some((q) => q.stackd))) return legendHtml(series.map((q) => [q.name + (two ? side(q) : ""), q.color, mark(q)]));
+    if (!(series.some((q) => q.extra) && series.some((q) => q.stackd))) return legendHtml(calcFirst(d, series).map((q) => [q.name + (two ? side(q) : ""), q.color, mark(q)]));
     return legendHtml([[`${ctx.measName(d.measures[0])}（左）`, "", "cap"], ...series.filter((q) => q.stackd).map((q) => [q.name, q.color, "bar"]),
       ...series.filter((q) => !q.stackd).map((q) => [q.name + side(q), q.color, mark(q)])]);
   }
@@ -448,7 +468,12 @@
       return v;
     };
     // 時の段の足し上げる値（件数・ロット数・合計）は、無い日を 0 に（作業しなかった日＝0。線が途切れない）。平均などは無いまま
-    series.forEach((q) => { q.v = pick(q); if (!ax.cat && ADDITIVE.has(d.measures[q.j].agg) && !d.measures[q.j].show) q.v = q.v.map((v) => v ?? 0); });
+    // 別のデータと合わせたとき（版 3.183.0）は、そのデータの始まる前・終わった後を 0 にしない（無かったのか、まだ無いのか分からない）
+    series.forEach((q) => {
+      q.v = pick(q); if (ax.cat || !ADDITIVE.has(d.measures[q.j].agg) || d.measures[q.j].show) return;
+      const has = (v) => v != null, lo = ctx.oneAxis ? q.v.findIndex(has) : 0, hi = ctx.oneAxis ? q.v.findLastIndex(has) : n - 1;
+      q.v = q.v.map((v, i) => (i >= lo && i <= hi ? v ?? 0 : v));
+    });
     // 組み合わせの軸の既定: 1 つ目の系列と桁が 3 倍より違う系列は右の目盛り（同じくらいなら左の目盛りで重ねて比べる）
     const peak = (q) => Math.max(0, ...q.v.filter((v) => v != null).map(Math.abs));
     series.forEach((q, i) => { if (q.axis !== "auto") return; const a = peak(series[0]), b = peak(q); q.axis = i === 0 || !a || !b || (b / a <= 3 && a / b <= 3) ? "left" : "right"; });
@@ -464,36 +489,44 @@
     const maxL = topOf(Math.max(0, ...tops, ...series.filter((q) => q.axis === "left" && !stacked.includes(q)).flatMap((q) => q.v.filter((v) => v != null))));
     const loL = lowOf(maxL);
     const maxR = niceMax(Math.max(0, ...series.filter((q) => q.axis === "right").flatMap((q) => q.v.filter((v) => v != null))));
-    const y = (v, q) => (q.axis === "left" ? pt + ih * (1 - Math.max(0, Math.min(1, (v - loL) / (maxL - loL)))) : pt + ih * (1 - v / maxR));
-    return { stacked, tops, barQ: series.filter((q) => q.kind === "bar"), maxL, loL, maxR, y, base0: pt + ih };
+    // 負の値（差 など）があれば、左右とも 0 を同じ高さにそろえて下へ延ばす（書式で縦軸の範囲を決めた左は、そのまま）
+    const vals = (side) => [...(side === "left" ? tops : []), ...series.filter((q) => q.axis === side && !stacked.includes(q)).flatMap((q) => q.v.filter((v) => v != null))];
+    const fixed = F.ymin != null || F.ymax != null, use = ["left", "right"].filter((s) => vals(s).length && !(fixed && s === "left"));
+    const sg = signedScale(use.map((s) => ({ hi: Math.max(0, ...vals(s)), lo: Math.min(0, ...vals(s)) })));
+    const L = (sg && sg[use.indexOf("left")]) || { hi: maxL, lo: loL }, R = (sg && sg[use.indexOf("right")]) || { hi: maxR, lo: 0 };
+    const y = (v, q) => (q.axis === "left" ? pt + ih * (1 - Math.max(0, Math.min(1, (v - L.lo) / (L.hi - L.lo)))) : pt + ih * (1 - (R.lo ? (v - R.lo) / (R.hi - R.lo) : v / R.hi)));
+    // zero(系列) … 棒と面の根元（0 の高さ。目盛りが 0 より上から始まるなら底）
+    const base0 = pt + ih, zero = (q) => (sg ? y(0, q) : base0);
+    return { stacked, tops, barQ: series.filter((q) => q.kind === "bar"), maxL: L.hi, loL: L.lo, maxR: R.hi, loR: R.lo, y, base0, zero, signed: !!sg };
   }
   /** 推移の縦の目盛り（左の目盛りの系列があれば左・右の目盛りの系列があれば右）。左に系列が無いときは左を描かず、
       補助線は右の目盛りに引く（前は系列の無い左に「0〜1」の目盛りを描いていた） */
   function trendAxes(t) {
-    const { series, pl, pt, ih, maxL, loL, maxR } = t, W = t.W - t.cut;
+    const { series, pl, pt, ih, maxL, loL, maxR, loR } = t, W = t.W - t.cut;
     const rq = series.find((q) => q.axis === "right"), left = !rq || series.some((q) => q.axis === "left");
     // 補助線は描く所の右の端まで（前は右の余白 56px で止まり、右の目盛りが無い図では右端の棒が線の外に出た）
     let g = left ? axisY(pl, pt, ih, maxL, false, t.W - t.pr + 56, series.some((q) => q.axis === "left" && q.kind === "bar") ? COLORS[0] : MUTED, nf, loL) : "";
-    if (rq) g += axisY(pl, pt, ih, maxR, true, W, rq.extra ? rq.color : COLORS[1], nf, 0, !left);
+    if (rq) g += axisY(pl, pt, ih, maxR, true, W, rq.extra ? rq.color : COLORS[1], nf, loR, !left);
     // 目盛りの字の枠（版 3.182.0）: 値の札の障りにする（前は右の端の日の札が右の目盛りの字に重なった）
     const box = (f, x, text, right) => { const w = String(text).length * 6.4, y = pt + ih * (1 - f); return { x0: right ? x : x - w, x1: right ? x + w : x, y0: y - 5, y1: y + 5, pt: true }; };
-    t.tickBoxes = axisFr(ih).flatMap((f) => [left && box(f, pl - 6, nf(loL + (maxL - loL) * f), false), rq && box(f, W - 50, nf(maxR * f), true)].filter(Boolean));
+    t.tickBoxes = axisFr(ih).flatMap((f) => [left && box(f, pl - 6, nf(loL + (maxL - loL) * f), false), rq && box(f, W - 50, nf(loR + (maxR - loR) * f), true)].filter(Boolean));
     return g;
   }
   /** 推移の棒・面・線: 積み上げの棒 → 積み上げ面 → 棒（2 つ以上は横に並べる）→ 面 → 線と点 */
   function trendMarks(t) {
-    const { series, stacked, tops, barQ, ax, n, L, lab, x, y, bw, iw, base0 } = t;
+    const { series, stacked, tops, barQ, ax, n, L, lab, x, y, bw, iw, zero } = t;
     let g = "";
     const inDone = (t.inDone = new Set());      // 1 つ目の棒の系列で、値を棒の中に書いた日（trendLabels は上に同じ数を重ねて書かない）
     if (stacked.length && stacked[0].kind === "stack") ax.ticks.forEach((k, i) => {
-      let base = 0;
+      let up = 0, down = 0;           // 正は 0 から上へ、負は 0 から下へ積む
       stacked.forEach((q) => {
         const v = q.v[i] || 0; if (!v) return;
+        const base = v < 0 ? down + v : up;
         // 上に段が続けば 1px 空ける（似た色が続いても境が見える。版 3.182.0）
-        const y1 = y(base + v, q), y0 = y(base, q), gap = y0 - y1 >= 3 && base + v < tops[i] ? 1 : 0;
+        const y1 = y(base + Math.abs(v), q), y0 = y(base, q), gap = y0 - y1 >= 3 && base + v < tops[i] ? 1 : 0;
         g += `<rect x="${x(i) - bw / 2}" y="${y1 + gap}" width="${bw}" height="${Math.max(0, y0 - y1 - gap)}" fill="${q.color}" opacity=".88"${L === 0 ? drA([k], q.c.path, q.j) : ""}><title>${esc(lab(k))}: ${esc(q.name)} ${esc(fmt(v))}（計 ${esc(fmt(tops[i]))}）</title></rect>`;
         if (LBL.inside && y0 - y1 >= 13 && bw >= lf(v, q.name).length * 6.2 + 2) g += `<text x="${x(i)}" y="${(y0 + y1) / 2 + 4}" text-anchor="middle" class="pv-vl pv-in">${esc(lf(v, q.name))}</text>`;
-        base += v;
+        if (v < 0) down += v; else up += v;
       });
     });
     if (stacked.length && stacked[0].kind === "sarea") {      // 積み上げ面: 下の系列から順に、前の高さの上に重ねる
@@ -511,15 +544,16 @@
     const nb = barQ.length, sw = nb > 1 ? bw / nb : bw;
     barQ.forEach((q, k) => { const off = -bw / 2 + k * sw; q.v.forEach((v, i) => {
       if (!v) return;
-      g += `<rect x="${x(i) + off}" y="${y(v, q)}" width="${nb > 1 ? Math.max(1, sw - 1) : bw}" height="${Math.max(0, base0 - y(v, q))}" fill="${q.color}" opacity=".82"${L === 0 ? drA([ax.ticks[i]], q.c.path, q.j) : ""}><title>${esc(lab(ax.ticks[i]))}: ${esc(q.name)} ${esc(fmt(v))}</title></rect>`;
-      if (LBL.inside && base0 - y(v, q) >= 16 && sw >= lf(v, q.name).length * 6.2 + 2) {
-        g += `<text x="${x(i) + off + sw / 2}" y="${y(v, q) + 13}" text-anchor="middle" class="pv-vl pv-in">${esc(lf(v, q.name))}</text>`;
+      const z = zero(q), h = Math.abs(z - y(v, q));      // 負の棒は 0 の線から下へ
+      g += `<rect x="${x(i) + off}" y="${Math.min(z, y(v, q))}" width="${nb > 1 ? Math.max(1, sw - 1) : bw}" height="${h}" fill="${q.color}" opacity=".82"${L === 0 ? drA([ax.ticks[i]], q.c.path, q.j) : ""}><title>${esc(lab(ax.ticks[i]))}: ${esc(q.name)} ${esc(fmt(v))}</title></rect>`;
+      if (LBL.inside && h >= 16 && sw >= lf(v, q.name).length * 6.2 + 2) {
+        g += `<text x="${x(i) + off + sw / 2}" y="${y(v, q) + (v < 0 ? -5 : 13)}" text-anchor="middle" class="pv-vl pv-in">${esc(lf(v, q.name))}</text>`;
         if (q === series[0]) inDone.add(i);
       }
     }); });
     series.filter((q) => q.kind === "area").forEach((q) => {
       const pts = q.v.map((v, i) => (v == null ? null : [x(i), y(v, q)])).filter(Boolean);
-      if (pts.length > 1) g += `<path d="M${pts[0][0].toFixed(1)},${base0}${pts.map(([a, b]) => `L${a.toFixed(1)},${b.toFixed(1)}`).join("")}L${pts[pts.length - 1][0].toFixed(1)},${base0}Z" fill="${q.color}" opacity="${series.length > 1 ? 0.22 : 0.3}"/>`;
+      if (pts.length > 1) g += `<path d="M${pts[0][0].toFixed(1)},${zero(q)}${pts.map(([a, b]) => `L${a.toFixed(1)},${b.toFixed(1)}`).join("")}L${pts[pts.length - 1][0].toFixed(1)},${zero(q)}Z" fill="${q.color}" opacity="${series.length > 1 ? 0.22 : 0.3}"/>`;
     });
     series.filter((q) => q.kind === "line" || q.kind === "area").forEach((q) => {
       let path = "", pen = false;
@@ -535,13 +569,13 @@
   }
   /** 推移の横の目盛りの字・底の線・参照線と、月の境目（月で区切ったとき: 月が替わる所に縦の点線、月の真ん中の上に「2026年9月」） */
   function trendTicks(t, placed) {
-    const { series, ax, n, months, cat, tickOf, x, y, iw, W, H, pl, pr, pt, pb, base0 } = t;
+    const { series, ax, n, months, cat, tickOf, x, y, iw, W, H, pl, pr, pt, pb, base0, signed, zero } = t;
     let g = "";
     const every = cat ? cat.every : Math.max(1, Math.ceil(n / Math.max(4, Math.floor(iw / (F.xrot && +F.xrot ? 18 : 70)))));
     // 傾けた札は棒の幅で切らない（ほかのグラフと同じく 150px まで。前は「9/2…」と欠けた）
     ax.ticks.forEach((k, i) => { if (i % every === 0) g += cat ? cat.text(i, x(i), H - pb + 16) : xText(x(i), H - pb + 16, fitW(tickOf(k), F.xrot && +F.xrot ? 150 : (iw / n) * every - 4)); });
-    g += `<line x1="${pl}" x2="${W - pr}" y1="${base0}" y2="${base0}" class="pv-axis"/>`;
-    const leftQ = series.find((q) => q.axis === "left") || series[0];
+    const leftQ = series.find((q) => q.axis === "left") || series[0], ay = signed ? zero(leftQ) : base0;
+    g += `<line x1="${pl}" x2="${W - pr}" y1="${ay}" y2="${ay}" class="pv-axis"/>`;
     g += refLines((v) => y(v, leftQ), pl, W - pr, pt, base0, { placed, tx: W - pr + t.off });
     if (!months) return g;
     let from = 0;
@@ -556,9 +590,11 @@
   }
   /** 推移の数値ラベル → {g, thin（何本おきに出したか）}: 1 つ目の系列（積み上げなら積んだ高さ）の上と、線・面のどの系列にも */
   function trendLabels(t) {
-    const { series, stacked, tops, barQ, n, x, y, bw, iw, W, pt, base0 } = t;
+    const { series, stacked, tops, barQ, n, x, y, bw, iw, W, pt, base0, zero, signed } = t;
     let g = "", thin = 1;
-    const placed = [...t.tickBoxes];   // 描いた数値ラベルの枠（系列どうしで重ならない）と障り（縦の目盛りの字・線の点）
+    // 底と違う高さの 0 の線（負の値がある図）も障りにする
+    const z0 = zero(stacked[0] || series[0]), line0 = signed ? [{ x0: x(0) - bw, x1: x(n - 1) + bw, y0: z0 - 1, y1: z0 + 1, pt: true }] : [];
+    const placed = [...t.tickBoxes, ...line0];   // 描いた数値ラベルの枠（系列どうしで重ならない）と障り（縦の目盛りの字・線の点）
     // 線の点と脚（棒の札も線の札も避ける。版 3.182.0: 前は棒の上の札が線の脚を隠した）
     const allLines = series.filter((q) => q.kind === "line" || q.kind === "area");
     const segs = allLines.flatMap((q) => q.v.map((v, i) => (v != null && q.v[i + 1] != null ? [x(i), y(v, q), x(i + 1), y(q.v[i + 1], q)] : null)).filter(Boolean));
@@ -572,15 +608,16 @@
       lead.v.forEach((v, i) => {
         // 数値ラベルが両方: 棒の中に書けた日は上に同じ数を重ねない（入らない棒だけ上に。横棒と同じ。積み上げは上が合計で数が違うので両方）
         if (!v || i % thin || (!stacked.length && t.inDone.has(i))) return;
+        if (v < 0) { g += labelAt(placed, x(i), lead.y(v) + 13, lf(v, lead.name), "", W); return; }       // 負の棒は、棒の先（下）に
         const ly = lead.y(v) - 5, lw = lf(v, lead.name).length * 3.2 + 2;
         const hit = allLines.some((q) => q.v[i] != null && Math.abs(y(q.v[i], q) - (ly - 4)) < 13) || crosses({ x0: x(i) - lw, x1: x(i) + lw, y0: ly - 11, y1: ly + 2 });
         if (!hit) { g += labelAt(placed, x(i), ly, lf(v, lead.name), "", W); return; }
         // 棒の中の字には棒の色の縁（線の脚が字を横切っても、字の所だけ線が隠れる。3 回目の採点: 山の点で線の脚が字に掛かった）
         // 線の点と脚も避ける: 頭のすぐ下に線が通れば、線の下へずらす（40px まで。前は点の輪が札の下に隠れた）。置いた枠は線の札の障りにする
-        if (stacked.length || base0 - lead.y(v) < 18 || bw < lf(v, lead.name).length * 6.2 + 2) return;
+        if (stacked.length || z0 - lead.y(v) < 18 || bw < lf(v, lead.name).length * 6.2 + 2) return;
         const hw = Math.min(lf(v, lead.name).length * 3.2 + 2, bw / 2), dots = allLines.filter((q) => q.v[i] != null).map((q) => y(q.v[i], q));
         const clear = (b) => dots.every((dy) => dy + 4 <= b - 12 || dy - 4 >= b + 3) && !crosses({ x0: x(i) - hw, x1: x(i) + hw, y0: b - 11, y1: b + 2 });
-        let by = lead.y(v) + 15; const end = Math.min(base0 - 3, by + 40);
+        let by = lead.y(v) + 15; const end = Math.min(z0 - 3, by + 40);
         while (by <= end && !clear(by)) by += 2;
         if (by > end) return;
         placed.push({ x0: x(i) - hw, x1: x(i) + hw, y0: by - 11, y1: by + 2 });
@@ -595,7 +632,7 @@
     // 点は障りにする（ラベルが点に被らない）・線の脚は避けられれば避ける（2026-10-dashslice の 1 回目の採点: 同じ日の近い値で字が重なり、線と被った）
     allLines.forEach((q) => q.v.forEach((v, i) => { if (v != null) placed.push({ x0: x(i) - 3.5, x1: x(i) + 3.5, y0: y(v, q) - 3.5, y1: y(v, q) + 3.5, pt: true }); }));
     // 棒も障り（線のラベルが棒の頭に被らない。同じ 2 回目の採点: 「2,864.6」が棒の上に被った）
-    const bars = barQ.flatMap((q) => q.v.map((v, i) => (v ? { x0: x(i) - bw / 2, x1: x(i) + bw / 2, y0: y(v, q), y1: base0 } : null)).filter(Boolean));
+    const bars = barQ.flatMap((q) => q.v.map((v, i) => (v ? { x0: x(i) - bw / 2, x1: x(i) + bw / 2, y0: Math.min(zero(q), y(v, q)), y1: Math.max(zero(q), y(v, q)) } : null)).filter(Boolean));
     const onBar = (b) => bars.some((o) => b.x0 < o.x1 && o.x0 < b.x1 && b.y0 < o.y1 && o.y0 < b.y1);
     const shown = new Map();         // 同じ日に同じ値の系列は、ラベルを 1 つにまとめる（字の色は墨）
     lineQ.forEach((q) => {
@@ -654,7 +691,10 @@
       while (k < n && side !== 0 && Math.sign(vs[k] - mean) === side) k++;
       if (side !== 0 && k - i >= 9) for (let t = i; t < k; t++) run[t] = true;
     }
-    const sw = sideW(ctx), w = W - sw, pl = pad(ctx, 60, 44), pr = pad(ctx, 64, 56), pt = 14, pb = pad(ctx, 40, 26) + tiltPad(pts.map((p) => tickLabel(m, d, p.r))), iw = w - pl - pr, ih = H - pt - pb;
+    // 右の余白は、管理限界の字（UCL 93.83 など）の幅まで（桁の多い値で右の端が切れない）
+    const limW = Math.max(...[["UCL", ucl], ["CL", mean], ["LCL", lcl]].map(([k, v]) => textW(`${k} ${nf(v)}`, AXPX()))) + 8;
+    const sw = sideW(ctx), w = W - sw, pl = pad(ctx, 60, 44), pr = Math.max(pad(ctx, 64, 56), limW), pt = 14;
+    const pb = pad(ctx, 40, 26) + tiltPad(pts.map((p) => tickLabel(m, d, p.r))), iw = w - pl - pr, ih = H - pt - pb;
     const r = rangeFix(niceRange(Math.min(lcl, ...vs), Math.max(ucl, ...vs)));
     const y = (v) => pt + ih * (1 - (v - r.lo) / (r.hi - r.lo)), x = (i) => pl + iw * (i + 0.5) / n;
     let g = axisRange(r, pl, w - pr, y) + refLines(y, pl, w - pr, pt, pt + ih);
@@ -684,9 +724,11 @@
     const series = m.nc ? colsData.map((c, k) => { const nm = m.colName(c); return { name: nm, c, j, color: cof(nm, CATF ? CATF(nm) : COLORS[RANK(nm, k) % COLORS.length]) }; })
       : [{ name: ctx.measName(d.measures[j]), c: ALL, j, color: cof(ctx.measName(d.measures[j]), COLORS[j % COLORS.length]) }];
     const vals = data.map((r) => series.map((q) => m.value(r, q.c, q.j) || 0));
-    const max = topOf(Math.max(0, ...vals.flat())), lo = lowOf(max);
+    // 負の値（差 など）があれば、0 の線から下（横棒は左）へ描く（書式で範囲を決めていれば、そのまま）
+    const sg = F.ymin == null && F.ymax == null ? signedScale([{ hi: Math.max(0, ...vals.flat()), lo: Math.min(0, ...vals.flat()) }]) : null;
+    const max = sg ? sg[0].hi : topOf(Math.max(0, ...vals.flat())), lo = sg ? sg[0].lo : lowOf(max);
     const fill = (r, q) => cof(m.rowName(r), ctx.rowColor && series.length === 1 ? ctx.rowColor(m.rowName(r)) : q.color);
-    const frac = (v) => Math.max(0, Math.min(1, (v - lo) / (max - lo)));
+    const frac = (v) => Math.max(0, Math.min(1, (v - lo) / (max - lo))), z = sg ? frac(0) : 0;
     const names = data.map((r) => catName(m, d, r));
     let g = "";
     if (dir !== "bar") {
@@ -698,18 +740,18 @@
       const thin = thinOf(vals.flat(), series.length > 1 ? bw : gw);
       data.forEach((r, i) => {
         series.forEach((q, k) => {
-          const v = vals[i][k], h = ih * frac(v), bx = pl + gw * i + (gw - bw * series.length) / 2 + bw * k, c = fill(r, q);
+          const v = vals[i][k], h = ih * frac(v), y0 = pt + ih - ih * z, len = Math.abs(h - ih * z), neg = v < 0, bx = pl + gw * i + (gw - bw * series.length) / 2 + bw * k, c = fill(r, q);
           const tip = `<title>${esc(m.rowName(r))}${series.length > 1 ? ` / ${esc(q.name)}` : ""}: ${esc(fmt(v))}</title>`;
-          if (dir === "lollipop") g += `<line x1="${bx + bw / 2}" x2="${bx + bw / 2}" y1="${pt + ih}" y2="${pt + ih - h}" stroke="${c}" stroke-width="2"/><circle cx="${bx + bw / 2}" cy="${pt + ih - h}" r="${Math.max(3, Math.min(7, bw / 3))}" fill="${c}"${drA(r.path, q.c.path, q.j)}>${tip}</circle>`;
-          else g += `<rect x="${bx}" y="${pt + ih - h}" width="${bw}" height="${h}" fill="${c}"${drA(r.path, q.c.path, q.j)}>${tip}</rect>`;
+          if (dir === "lollipop") g += `<line x1="${bx + bw / 2}" x2="${bx + bw / 2}" y1="${y0}" y2="${pt + ih - h}" stroke="${c}" stroke-width="2"/><circle cx="${bx + bw / 2}" cy="${pt + ih - h}" r="${Math.max(3, Math.min(7, bw / 3))}" fill="${c}"${drA(r.path, q.c.path, q.j)}>${tip}</circle>`;
+          else g += `<rect x="${bx}" y="${neg ? y0 : pt + ih - h}" width="${bw}" height="${len}" fill="${c}"${drA(r.path, q.c.path, q.j)}>${tip}</rect>`;
           // 数値ラベルが両方: 棒の中に入る棒は中だけ・入らない棒は上（同じ数を 2 つ書かない。横棒と同じ）
-          const inFit = LBL.inside && dir !== "lollipop" && v && h >= 16 && bw >= lf(v, q.name).length * 6.2 + 2;
-          if (!inFit && labelWant(q.name) && serFmt(q.name).label !== "below" && v && (i * series.length + k) % thin === 0) g += `<text x="${bx + bw / 2}" y="${pt + ih - h - (dir === "lollipop" ? 9 : 4)}" text-anchor="middle" class="pv-vl">${esc(lf(v, q.name))}</text>`;
-          if (inFit) g += `<text x="${bx + bw / 2}" y="${pt + ih - h + 13}" text-anchor="middle" class="pv-vl pv-in">${esc(lf(v, q.name))}</text>`;
+          const inFit = LBL.inside && dir !== "lollipop" && v && len >= 16 && bw >= lf(v, q.name).length * 6.2 + 2;
+          if (!inFit && labelWant(q.name) && serFmt(q.name).label !== "below" && v && (i * series.length + k) % thin === 0) g += `<text x="${bx + bw / 2}" y="${pt + ih - h - (dir === "lollipop" ? 9 : 4) * (neg ? -1 : 1) + (neg ? 9 : 0)}" text-anchor="middle" class="pv-vl">${esc(lf(v, q.name))}</text>`;
+          if (inFit) g += `<text x="${bx + bw / 2}" y="${pt + ih - h + (neg ? -5 : 13)}" text-anchor="middle" class="pv-vl pv-in">${esc(lf(v, q.name))}</text>`;
         });
         if (i % cat.every === 0) g += cat.text(i, pl + gw * (i + 0.5), H - pb + 16);
       });
-      g += `<line x1="${pl}" x2="${W - pr}" y1="${pt + ih}" y2="${pt + ih}" class="pv-axis"/>` + refLines((v) => pt + ih * (1 - frac(v)), pl, W - pr, pt, pt + ih);
+      g += `<line x1="${pl}" x2="${W - pr}" y1="${pt + ih - ih * z}" y2="${pt + ih - ih * z}" class="pv-axis"/>` + refLines((v) => pt + ih * (1 - frac(v)), pl, W - pr, pt, pt + ih);
     } else {
       // 名前の字の幅（いちばん長い名前を測る。幅の 4 割まで）だけ左を空ける（版 3.47.0。前は字の数 × 12.5px・詰めない形は 160px 決め打ちで、長い名前が左へはみ出した）
       // 棒の太さ（版 3.149.0）: 行が高いとき（項目が少なく 1 行が 56px を超える）は 18px 止まりにせず、行の高さの 3 割強（30px まで）。前は 100px の行に 18px の細い棒で、白が目立った
@@ -722,17 +764,19 @@
       data.forEach((r, i) => {
         g += `<text x="${pl - 8}" y="${pt + rh * (i + 0.5) + 4}" text-anchor="end" class="pv-ax">${esc(fitW(names[i], pl - 10))}</text>`;
         series.forEach((q, k) => {
-          const v = vals[i][k], w = iw * frac(v), by = pt + rh * i + (rh - bh * series.length) / 2 + bh * k;
-          g += `<rect x="${pl}" y="${by}" width="${w}" height="${bh}" fill="${fill(r, q)}"${drA(r.path, q.c.path, q.j)}><title>${esc(m.rowName(r))}${series.length > 1 ? ` / ${esc(q.name)}` : ""}: ${esc(fmt(v))}</title></rect>`;
-          if (LBL.inside && v && w >= lf(v, q.name).length * 6.2 + 8 && bh >= 11) g += `<text x="${pl + w - 4}" y="${by + bh / 2 + 4}" text-anchor="end" class="pv-vl pv-in">${esc(lf(v, q.name))}</text>`;
+          const v = vals[i][k], w = Math.abs(iw * frac(v) - iw * z), x1 = v < 0 ? pl + iw * z - w : pl + iw * z, by = pt + rh * i + (rh - bh * series.length) / 2 + bh * k;
+          g += `<rect x="${x1}" y="${by}" width="${w}" height="${bh}" fill="${fill(r, q)}"${drA(r.path, q.c.path, q.j)}><title>${esc(m.rowName(r))}${series.length > 1 ? ` / ${esc(q.name)}` : ""}: ${esc(fmt(v))}</title></rect>`;
+          if (LBL.inside && v && w >= lf(v, q.name).length * 6.2 + 8 && bh >= 11) g += `<text x="${x1 + w - 4}" y="${by + bh / 2 + 4}" text-anchor="end" class="pv-vl pv-in">${esc(lf(v, q.name))}</text>`;
           // 棒の右の値: 数値ラベルが上なら太字。1 つの系列は目盛りの代わりに灰色で書く（ただし書式で「なし」・系列の数値を「出さない」なら書かない）
-          else if (serFmt(q.name).label !== "off" && (LBL.top || (series.length === 1 && F.labels !== "none"))) {
-            const tx = String(lf(v, q.name)), x0 = pl + w + 6, y0 = by + bh - 2;
+          // 答えの無い計算（どちらかのデータが無い月 など）は 0 と書かない
+          else if (!(d.measures[q.j].role === "calc" && m.value(r, q.c, q.j) == null) && serFmt(q.name).label !== "off" && (LBL.top || (series.length === 1 && F.labels !== "none"))) {
+            const tx = String(lf(v, q.name)), x0 = x1 + w + 6, y0 = by + bh - 2;
             boxes.push({ x0, x1: x0 + tx.length * 6.4 + 4, y0: y0 - 11, y1: y0 + 2 });
             g += `<text x="${x0}" y="${y0}" class="${LBL.top ? "pv-vl" : "pv-ax"}">${esc(tx)}</text>`;
           }
         });
       });
+      if (sg) g += `<line x1="${pl + iw * z}" x2="${pl + iw * z}" y1="${pt}" y2="${pt + rh * data.length}" class="pv-axis"/>`;
       g += refLinesX((v) => pl + iw * frac(v), rt, pt + rh * data.length, pl, pl + iw, boxes);
     }
     const note = (wanted ? '<small class="pv-cnote">時系列は、行の 1 段目が日付（年月日・年月・年）か作業日のときに描けます。いまは棒で出しています</small>' : "")
@@ -911,7 +955,7 @@
     const { m, d, W } = ctx, o = ltOpts(F), cap = mode === "cap";
     let j = chartAt(ctx), den = -1;
     if (cap) { const pk = capPick(d, o.per); if (typeof pk === "string") return empty(pk); j = pk.num; den = pk.den; }
-    else if (!ADDITIVE.has(d.measures[j].agg) || d.measures[j].show) return empty("長期推移は、足し上げる値（件数・ロット数・合計）で描けます（年の棒は月平均にするため）。");
+    else if (!ADDITIVE.has(d.measures[j].agg) || d.measures[j].show) return noSum(d.measures[j], "長期推移", "長期推移は、足し上げる値（件数・ロット数・合計）で描けます（年の棒は月平均にするため）。");
     const series = ltSeries(ctx, cap, o, j, den);
     const lm = longModel(m, d, o, series);
     if (!lm) return empty(`${cap ? "設備の実力" : "長期推移"}は、行の 1 段目が日付・作業日（年月か年月日）のときに描けます。`);
@@ -1183,7 +1227,7 @@
   /** ドーナツ: 行の葉の割合（グラフにする値・列は全体）。大きい順に 9 つ＋その他。真ん中に合計 */
   function donutChart(ctx) {
     const { m, d, W, H } = ctx, j = chartAt(ctx);
-    if (!ADDITIVE.has(d.measures[j].agg)) return empty("ドーナツ（内訳）は、足し上げる値（件数・ロット数・合計）で描けます。平均・最小・最大は割合にできません。");
+    if (!ADDITIVE.has(d.measures[j].agg)) return noSum(d.measures[j], "ドーナツ", "ドーナツ（内訳）は、足し上げる値（件数・ロット数・合計）で描けます。平均・最小・最大は割合にできません。");
     let items = dataRows(m).map((r) => ({ name: m.rowName(r), v: m.value(r, ALL, j) || 0, path: r.path })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
     if (!items.length) return empty("割合にできる値（0 より大きい値）がありません。");
     const total = items.reduce((a, x) => a + x.v, 0);
@@ -1331,7 +1375,7 @@
   /** ツリーマップ: 行の葉の割合を、面積の四角で（大きい順に敷き詰める。squarified）。足し上げる値のとき。入る四角に名前と値 */
   function treemapChart(ctx) {
     const { m, d, W, H } = ctx, j = chartAt(ctx);
-    if (!ADDITIVE.has(d.measures[j].agg)) return empty("ツリーマップ（内訳）は、足し上げる値（件数・ロット数・合計・個数）で描けます。");
+    if (!ADDITIVE.has(d.measures[j].agg)) return noSum(d.measures[j], "ツリーマップ", "ツリーマップ（内訳）は、足し上げる値（件数・ロット数・合計・個数）で描けます。");
     const items = dataRows(m).map((r) => ({ name: m.rowName(r), v: m.value(r, ALL, j) || 0 })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v).slice(0, 60);
     if (!items.length) return empty("割合にできる値（0 より大きい値）がありません。");
     const total = items.reduce((a, x) => a + x.v, 0), rects = [];
@@ -1505,7 +1549,7 @@
       足し上げる値のとき。帯の色は流れ出る節の色 */
   function sankeyChart(ctx) {
     const { d, W, H } = ctx, j = chartAt(ctx);
-    if (!ADDITIVE.has(d.measures[j].agg)) return empty("サンキー図（流れ）は、足し上げる値（件数・ロット数・合計・個数）で描けます。");
+    if (!ADDITIVE.has(d.measures[j].agg)) return noSum(d.measures[j], "サンキー図", "サンキー図（流れ）は、足し上げる値（件数・ロット数・合計・個数）で描けます。");
     const lv = levelsOf(ctx);
     if (!lv) return empty("サンキー図は、行に段を 2 つ（から → へ。3 つまで）入れるか、行と列に段を入れると描けます（例: 仕掛区分 → 設備）。");
     const K = lv.names.length, flows = lv.flows.filter(([, v]) => v > 0);

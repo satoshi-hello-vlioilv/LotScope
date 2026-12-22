@@ -337,6 +337,7 @@
   function autoTitle(x) {
     if (x.link && (x.link.sides || []).length) {
       const ss = x.link.sides, role = (r) => (ROLES.find((y) => y[0] === r) || [, ""])[1];
+      if ((x.link.calcs || []).length) return `${ss[0].key ? dimLabel(ss[0].key) + "ごとの" : ""}${x.link.calcs.map((c) => c.name).join("・")}`;
       return `${ss[0].key ? dimLabel(ss[0].key) + "ごとの" : ""}${ss.map((y) => (y.role ? role(y.role) : y.title || (srcOf(y.source) || {}).name || "データ")).join("と")}`;
     }
     // 見る範囲（ops.win。版 3.161.0）を決めたガントは、題に期間の日を言わない（範囲は添え書きに）
@@ -512,41 +513,73 @@
   /** このデータの軸の既定: ほかのデータの軸と同じ種類（日・設備）があればそれ、無ければ作業日・設備・日付の列 */
   function sideKey() {
     const other = (p.link.sides.find((x, i) => i !== gi && x.key) || {}).key, sp = special().map((x) => x.column), dates = ((fields && fields.fields) || []).filter((f) => f.date).map((f) => f.column);
-    const day = other && (other.column === "@workday" ? !other.part : other.part === "date");
+    // 時の軸は、ほかのデータと同じ区切り（日・年月・年）で始める（片方が年月なら、こちらの日付も年月。版 3.183.0。前は日のほかは設備になった）
+    const cut = other && (other.column === "@workday" ? other.part || "date" : ["date", "ym", "year"].includes(other.part) ? other.part : "");
     if (other && other.column === "@equip" && sp.includes("@equip")) return { column: "@equip", part: "" };
-    if (day || !other) { if (sp.includes("@workday")) return { column: "@workday", part: "" }; if (dates[0]) return { column: dates[0], part: "date" }; }
+    if (cut || !other) {
+      const c = cut || "date";
+      if (sp.includes("@workday")) return { column: "@workday", part: c === "date" ? "" : c };
+      if (dates[0]) return { column: dates[0], part: c };
+    }
     if (other && (fieldOf(other.column) || sp.includes(other.column))) return { ...other };
     return sp.includes("@equip") ? { column: "@equip", part: "" } : dates[0] ? { column: dates[0], part: "date" } : null;
   }
   /** いまの組みを 1 つ目のデータ（目標）にして、2 つ目（実績。作業実績）を足す */
-  function startLink() {
-    const b = p.body || {}, key = (b.rows || [])[0] || (special().some((x) => x.column === "@workday") ? { column: "@workday", part: "" } : { column: "@equip", part: "" });
+  function startLink(calc = false) {
+    const day = ((fields && fields.fields) || []).find((f) => f.date);
+    const b = p.body || {}, key = (b.rows || [])[0] || (special().some((x) => x.column === "@workday") ? { column: "@workday", part: calc ? "ym" : "" }
+      : calc && day ? { column: day.column, part: "ym" } : { column: "@equip", part: "" });
     const first = { title: "", role: "target", build: "as", source: p.source, equip: p.equip || "", equips: p.equips || [], filters: p.filters || [], search: p.search || "",
       period: p.period || null, basis: p.basis || "work", ...(p.calc ? { calc: p.calc } : {}), key, measure: (b.measures || [])[0] || { agg: "lots" } };
     p.link = { sides: [first, { ...TPA.clone(first), role: "actual", source: "work", equip: "", equips: [], filters: [], search: "", calc: undefined, measure: { agg: "lots" } }] };
     delete p.link.sides[1].calc; delete p.egroup; delete p.esplit;
+    if (calc) { startCalc(); return; }
     if (!["diag45", "time", "line", "area", "column", "bar", "none", "scatter"].includes(p.visual)) p.visual = "diag45";
     host.toast("① 目標・② 実績 にしました（上の札で切り替えて決めます）");
     gi = 1; t = groupView(p.link.sides[1]); fields = null; fieldsKey = "";
     loadFields().then(() => { if (!t.body.rows.length) { t.body.rows = [sideKey()].filter(Boolean); } changed(); });
+  }
+  /** 「計算する」で始める: 2 つ目は 1 つ目と違うデータ（作業実績 → 場所の決まったほかのデータ）を同じ日付の単位で。「全体」の札のまま、答えを見せる */
+  function startCalc() {
+    const s = p.link.sides, from = s[0].source, other = from !== "work" ? "work" : (sources.find((x) => x.key !== "work" && x.place) || {}).key || "work";
+    s[0].role = s[1].role = ""; s[1].source = other;
+    if (s[1].period && s[1].period.column) s[1].period = null;                       // 期間の列はデータで違う（条件は写さない）
+    if (!["time", "line", "area", "column", "bar", "none", "kpi"].includes(p.visual)) p.visual = C.isTimeDim(s[0].key) ? "time" : "column";
+    if (p.visual === "kpi") p.body.grand = true;
+    gi = 1; t = groupView(s[1]); fields = null; fieldsKey = "";
+    loadFields().then(() => {
+      if (!p || !isLink()) return;
+      const k = sideKey(), d = k && k.column !== "@equip" && s[0].period && s[0].period.kind ? { ...s[0].period, column: k.column } : null;
+      s[1].key = k; if (d) s[1].period = d;                                         // 同じ長さの期間（直近 6 か月 など）を、このデータの日付の列で
+      gi = -1; t = p; LE.start();
+      host.toast("① と ② から率を出しました。「組む ›」で、それぞれ何を数えるかを決めます");
+    });
   }
   /** 合わせるのをやめる（1 つ目のデータの組みで、ふつうのパネルに戻す） */
   function unlink() {
     const x = p.link.sides[0];
     Object.assign(p, { source: x.source, equip: x.equip || "", equips: x.equips || [], filters: x.filters || [], search: x.search || "", period: x.period || null, basis: x.basis || "work",
       ...(x.calc ? { calc: x.calc } : {}), body: { ...(p.body || {}), rows: x.key ? [x.key] : [], cols: [], measures: [x.measure || { agg: "lots" }] } });
-    delete p.link; gi = -1; t = p;
+    delete p.link; gi = -1; t = p; LE.reset();
   }
+  const keyText = (k) => (k ? dimLabel(k) + (k.part ? `（${(k.column === "@workday" ? WORKDAY_NAME : PART_NAME)[k.part] || k.part}）` : "") : "（軸を選ぶ）");
+  const sideName = (i) => { const x = (p.link.sides || [])[i] || {}; return x.title || (srcOf(x.source) || {}).name || "データ"; };
+  /** 「計算する」（違うデータの数どうしの計算。版 3.183.0。dashboard-linkedit.js） */
+  const LE = TPA.linkEdit({ panel: () => p, answer: () => host && host.answer && host.answer(), name: sideName, builds: BUILDS,
+    segs: (...a) => segs(...a), changed: () => changed(false), toast: (x) => host.toast(x),
+    meta: (i) => { const x = p.link.sides[i]; return `${(srcOf(x.source) || {}).name || ""}・${P.headName(x.measure || { agg: "lots" })}　${keyText(x.key)}`; } });
   /** ① の頭の 2 択（数える物: 1 つのデータ／別のデータと合わせる）。合わせた後も同じ所に残す（押すと 1 つに戻る） */
-  const linkPick = () => `<div class="de-row de-linkpick"><span class="de-l">数える物</span>${segs("linkmode", [["one", "1 つのデータ", "1 つのデータの数を出します"], ["link", "別のデータと合わせる（目標と実績）", "別のデータ（元・条件・値）の数を同じ軸でそろえて 1 つのパネルに出します（45度線管理図など）"]], isLink() ? "link" : "one", "数える物")}</div>`;
+  const linkPick = () => `<div class="de-row de-linkpick"><span class="de-l">数える物</span>${segs("linkmode", [["one", "1 つのデータ", "1 つのデータの数を出します"],
+    ["link", "並べる・目標と比べる", "別のデータ（元・条件・値）の数を同じ軸でそろえて 1 つのパネルに出します（目標と実績・45度線管理図など）"],
+    ["calc", "計算する（不良率など）", "別のデータの数どうしを、同じ日付や設備でそろえて計算します（不良の本数 ÷ 作業の本数 ＝ 不良率 など）"]], !isLink() ? "one" : LE.on() ? "calc" : "link", "数える物")}</div>`;
   /** 全体の札: データごとのカード（役割の色の帯・役割・軸・値・作り方・グラフのどこに出るか）と、差・達成率。
       2026-10-dashlink の 2 回目で 1 位の R4（表 → カード。横軸／縦軸を読める大きさで） */
   function linkHtml() {
+    if (LE.on()) return linkPick() + LE.html();
     const ss = p.link.sides, ex = new Set(p.link.extra || []), n = "①②③④";
     const both = ss.some((x) => x.role === "target") && ss.some((x) => x.role === "actual");
     const diag = ["diag45", "scatter"].includes(p.visual);
     const where = (r) => (r === "target" ? (diag ? "→ 45度線の<b>横軸</b>" : "→ グラフの<b>棒</b>") : r === "actual" ? (diag ? "→ 45度線の<b>縦軸</b>" : "→ グラフの<b>線</b>") : "→ 並べて比べる");
-    const keyText = (k) => (k ? dimLabel(k) + (k.part ? `（${(k.column === "@workday" ? WORKDAY_NAME : PART_NAME)[k.part] || k.part}）` : "") : "（軸を選ぶ）");
     const cards = ss.map((x, i) => `<div class="de-lnkcard" style="--rc:${ROLE_COLOR[x.role || ""]}"><button type="button" class="de-lnk-go" data-de-tab="${i}" title="このデータを組む">${n[i]} ${esc(x.title || (srcOf(x.source) || {}).name || "")}</button>`
       + `<div class="de-lnkrow">${segs(`role-${i}`, ROLES, x.role || "", "役割")}</div>`
       + `<div class="de-lnkkv"><span>軸</span><b>${esc(keyText(x.key))}</b><span>値</span><b>${esc(P.headName(x.measure || { agg: "lots" }))}</b></div>`
@@ -566,14 +599,16 @@
   }
   function moveGroup(i, d) {
     const gs = parts(), j = i + d; if (j < 0 || j >= gs.length) return;
-    [gs[i], gs[j]] = [gs[j], gs[i]];
+    const calc = isLink() && LE.on(); [gs[i], gs[j]] = [gs[j], gs[i]];
+    if (calc) LE.moved((k) => (k === i ? j : k === j ? i : k));
     const o = p.order; if (o) { if (o.group === i) o.group = j; else if (o.group === j) o.group = i; }
     gi = j; t = groupView(gs[gi]); changed(false);
   }
   function removeGroup(i) {
     const gs = parts();
     if (gs.length <= (isLink() ? 2 : 1)) { host.toast(isLink() ? "合わせるデータは 2 つ以上要ります（やめるときは「全体」の「合わせるのをやめる」）" : "まとまりは 1 つ以上要ります（表をやめるときは、ほかの形を選びます）"); return; }
-    gs.splice(i, 1);
+    const calc = isLink() && LE.on(); gs.splice(i, 1);
+    if (calc) LE.moved((k) => (k === i ? -1 : k > i ? k - 1 : k));
     if (p.order) p.order.group = Math.min(p.order.group, gs.length - 1);
     gi = -1; t = p; changed(false);
   }
@@ -1314,7 +1349,7 @@
   function fitInfo() {
     if (isLink()) {        // 合わせたデータ: 値＝データの数（どれも数）。軸が日なら時の形
       const ss = p.link.sides, k = ss[0].key;
-      return { rows: 1, cols: 0, meas: ss.length, numMeas: ss.length, addMeas: ss.length, additive: true, time: !!k && C.isTimeDim(k), month: !!k && C.isMonthDim(k), bin: false };
+      return { rows: 1, cols: 0, meas: ss.length, numMeas: ss.length, addMeas: LE.on() ? 0 : ss.length, additive: !LE.on(), time: !!k && C.isTimeDim(k), month: !!k && C.isMonthDim(k), bin: false };
     }
     const b = p.body || {}, r0 = (b.rows || [])[0], ms = b.measures && b.measures.length ? b.measures : [{ agg: "lots" }];
     return { rows: (b.rows || []).length, cols: (b.cols || []).length, meas: ms.length, numMeas: ms.filter((m) => m.column && isNum(m.column)).length,
@@ -1407,7 +1442,7 @@
     if (kpi || tableish) return `<div class="de-fmt">${sec("表示形式", "数の形・単位・桁", numFmtHtml(fm, digits, sel))}${sec("配置と字", "そろえ・大きさ・色", alignHtml(fm, kpi))}</div>`;
     // 合わせたデータは役割の色（グラフ・札と同じ。3 回目の採点: 見本だけ別の色だった）
     const d0 = host.answer && host.answer();
-    const names = seriesNames(), sfm = P.serFmt(fm, d0 && d0.measures), colors = isLink() && d0 && d0.measures ? d0.measures.map((x) => P.ROLE_COLOR[x.role] || "#5a6f77") : P.seriesColors(p);
+    const names = seriesNames(), sfm = P.serFmt(fm, d0 && d0.measures), colors = isLink() && d0 && d0.measures ? P.linkColors(d0.measures) : P.seriesColors(p);
     // 系列ごと（版 3.41.0。利用者の要望 1: 個別に詳細も決める）: 色（見本は描いた色そのもの）・数値ラベル（パネルの数値に従う・上・下・出さない）・線（実線・破線）
     const lineish = LINE_VIS.has(p.visual), combo = COMBO_VIS.has(p.visual);
     const group = (name, html) => `<span class="de-sgrp"><small>${name}</small>${html}</span>`;
@@ -1790,7 +1825,8 @@
     const basis = isWork() ? `<select data-de-basis aria-label="作業日の数え方"><option value="work"${t.basis !== "cal" ? " selected" : ""}>現場歴</option><option value="cal"${t.basis === "cal" ? " selected" : ""}>太陽暦</option></select>` : "";
     const g = inSide() ? p.link.sides[gi] : null;
     // 合わせるデータ（版 3.40.0）: 役割（目標・実績）と作り方（そのまま・積み上げ）は、データの選びの上（何のデータかを先に決める）
-    const side = g ? `<div class="de-row"><span class="de-l">役割</span>${segs(`role-${gi}`, ROLES, g.role || "", "役割")}<label class="pv-ck de-gt">名前<input data-de-stitle value="${esc(g.title || "")}" placeholder="${esc((srcOf(g.source) || {}).name || "")}" maxlength="40" aria-label="このデータの名前"></label></div>`
+    const side = g ? `<div class="de-row"><span class="de-l">${LE.on() ? "名前" : "役割"}</span>${LE.on() ? "" : segs(`role-${gi}`, ROLES, g.role || "", "役割")}`
+      + `<label class="pv-ck de-gt">${LE.on() ? "" : "名前"}<input data-de-stitle value="${esc(g.title || "")}" placeholder="${esc((srcOf(g.source) || {}).name || "")}" maxlength="40" aria-label="このデータの名前"></label></div>`
       + `<div class="de-row"><span class="de-l">作り方</span>${segs(`build-${gi}`, BUILDS, g.build || "as", "作り方")}<small class="de-hint">${g.build === "cum" ? "軸の並びに足していく（累計）" : "軸の値ごとの数のまま"}</small></div>` : "";
     return (!parts() && p.visual !== "board" ? linkPick() : "") + side + `<div class="de-row"><label class="de-l">データ</label><select data-de-src aria-label="データ">${sources.map((x) => `<option value="${esc(x.key)}"${x.key === t.source ? " selected" : ""}${x.place ? "" : " disabled"}>${esc(x.name)}${x.place ? "" : "（場所が未設定）"}</option>`).join("")}</select>${basis}</div>`
       + subHtml(equipHtml() + egroupHtml());
@@ -1803,8 +1839,11 @@
     const n = "①②③④";
     if (isLink()) {
       const role = (r) => (ROLES.find((y) => y[0] === r) || [, ""])[1];
-      return `<div class="de-tabs" role="tablist" aria-label="合わせるデータ"><button type="button" role="tab" class="de-tab${gi < 0 ? " on" : ""}" aria-selected="${gi < 0}" data-de-tab="-1">全体<small>合わせ方・形</small></button>`
-        + p.link.sides.map((g, i) => `<button type="button" role="tab" class="de-tab is-side${gi === i ? " on" : ""}" aria-selected="${gi === i}" data-de-tab="${i}" style="--gc:${ROLE_COLOR[g.role || ""]}"><i aria-hidden="true"></i>${n[i]} ${esc(g.role ? role(g.role) : g.title || "比べる")}<small>${esc(g.title && g.role ? g.title : (srcOf(g.source) || {}).name || "")}</small></button>`).join("")
+      return `<div class="de-tabs" role="tablist" aria-label="合わせるデータ"><button type="button" role="tab" class="de-tab${gi < 0 ? " on" : ""}" aria-selected="${gi < 0}" data-de-tab="-1">`
+        + `全体<small>${LE.on() ? `計算・形${LE.bad().length ? ` <b class="de-tabbad" title="書きかけの計算があります">⚠ ${LE.bad().length}</b>` : ""}` : "合わせ方・形"}</small></button>`
+        + p.link.sides.map((g, i) => `<button type="button" role="tab" class="de-tab is-side${gi === i ? " on" : ""}" aria-selected="${gi === i}" data-de-tab="${i}" style="--gc:${ROLE_COLOR[g.role || ""]}"><i aria-hidden="true"></i>`
+          + `<span class="de-tabn">${n[i]} ${esc(g.role ? role(g.role) : LE.on() ? sideName(i) : g.title || "比べる")}</span>`
+          + `<small>${esc(g.title && g.role ? g.title : (srcOf(g.source) || {}).name || "")}</small></button>`).join("")
         + (p.link.sides.length < MAX_GROUPS ? '<button type="button" class="de-tab is-add" data-de-gadd title="合わせるデータを足します（4 つまで）">＋ データ</button>' : "") + "</div>";
     }
     return `<div class="de-tabs" role="tablist" aria-label="合わせた表の組み"><button type="button" role="tab" class="de-tab${gi < 0 ? " on" : ""}" aria-selected="${gi < 0}" data-de-tab="-1">表全体<small>行・並び</small></button>`
@@ -1982,14 +2021,14 @@
     ["#deData", "#deSent", "#deCond", "#deSort"].forEach((s) => { $(s).hidden = whole; });
     // 段の見出し: 合わせたデータの「全体」は ① を「合わせ方」にし ② を出さない・「データ」の札は ③ ④（形・見せ方は全体で決める）を出さない
     const steps = el.querySelectorAll(".de-step"), lw = isLink() && whole;
-    steps[0].innerHTML = lw ? "<i>1</i>合わせ方<small>データ・役割・軸・作り方</small>" : "<i>1</i>データ<small>何を数えるか</small>";
+    steps[0].innerHTML = lw ? LE.on() ? "<i>1</i>データと計算<small>違うデータの数を同じ軸でそろえ、率などを出す</small>" : "<i>1</i>合わせ方<small>データ・役割・軸・作り方</small>" : "<i>1</i>データ<small>何を数えるか</small>";
     steps[1].hidden = lw; steps[2].hidden = inSide();
     const kOn = !whole && !inSide() && !inGroup() && p.visual === "kpi" && !((p.fmt || {}).kpi === "bar" || (p.fmt || {}).kpi === "gauge");
     if (steps[3]) steps[3].hidden = !kOn;
     $("#deKLay").innerHTML = kOn ? kpiLayHtml() : "";
     // 番号は見えている段の順（全体の札は ① 合わせ方 → ② 形 → ③ 見せ方。① → ③ と飛ばない）
     let no = 0; steps.forEach((st) => { if (!st.hidden) { const i = st.querySelector("i"); if (i) i.textContent = String(++no); } });
-    if (lw) { const d = $("#deData"); d.hidden = false; if (!typingIn("#deData")) d.innerHTML = linkHtml(); }
+    if (lw) { const d = $("#deData"); d.hidden = false; if (!typingIn("#deData")) LE.keep(d, () => { d.innerHTML = linkHtml(); }); else LE.live(d); }
     if (!whole) {
       if (repaintFields) $("#deFields").innerHTML = fieldsHtml();
       $("#deData").innerHTML = dataHtml();
@@ -2062,6 +2101,10 @@
   // 稼働を見る形の欄（版 3.46.0）: 空なら外す
   const setOps = (k, v) => { const o = { ...(p.ops || {}) }; if (v === "" || v == null) delete o[k]; else o[k] = v; p.ops = o; changed(false); };
   /** 押した札（button） */
+  /** 当てる。書きかけの計算を残していれば、そのことを知らせる（黙って前の式や計算の無い形で当てない） */
+  const apply = () => {
+    host.onApply(TPA.clone(p), isLink() && LE.on() ? LE.badNote() : "");
+  };
   const ON_CLICK = D.table([
     [D.has("deKlay"), (b) => setFmt(b.dataset.deKlay, b.dataset.v)],     // ④ 置き方の見本（版 3.92.0）
     [D.has("dePer"), (b) => openPop(+b.dataset.dePer)],                    // 割る数の面（版 3.103.0）
@@ -2069,7 +2112,7 @@
     [D.val("deEx"), (b) => useExample(b.dataset.deEx)],
     [D.has("deExtoggle"), () => { exOpen = !exOpen; try { localStorage.setItem(EX_KEY, exOpen ? "1" : "0"); } catch (_) { /* 覚えられない PC */ } paint(false); }],
     [D.has("deCancel"), () => host.onCancel()],
-    [D.has("deApply"), () => host.onApply(TPA.clone(p))],
+    [D.has("deApply"), () => apply()],
     [D.has("deTab"), (b) => select(+b.dataset.deTab)],
     [D.has("deFormmore"), () => { formOpen = !formOpen; $("#deVis").innerHTML = visualsHtml(); }],
     [D.has("deGadd"), () => addGroup()],
@@ -2277,7 +2320,8 @@
       changed(false);
     }],
     [D.is("[data-de-linkmode]"), (x) => { // 数える物: 1 つのデータ ⇔ 別のデータと合わせる
-      if (x.value === "link" && !isLink()) startLink();
+      if (x.value === "calc") { if (!isLink()) startLink(true); else LE.start(); }
+      else if (x.value === "link") { if (!isLink()) startLink(); else if (LE.on()) LE.stop(); }
       else if (x.value === "one" && isLink()) { unlink(); host.toast("1 つ目のデータだけのパネルに戻しました"); loadFields(); changed(); }
     }],
     [D.is("[data-de-sub]"), (x) => { p.body.sub = x.checked; changed(false); }],
@@ -2357,19 +2401,22 @@
 
   function bind(el) {
     bindDnd(el);
+    el.addEventListener("mousedown", (e) => { if (e.target.closest("[data-lc-key]")) e.preventDefault(); });    // 式に入れる札: 式の欄の字の位置を失わない
     el.addEventListener("click", (e) => {
       const b = e.target.closest("button"); if (!b || !p) return;
+      if (isLink() && LE.onClick(b)) return;
       ON_CLICK.run(b, e);
     });
     el.addEventListener("change", (e) => {
       if (!p) return;
       leaving = e.target;
-      try { ON_CHANGE.run(e.target, e); } finally { leaving = null; }
+      try { if (!(isLink() && LE.onChange(e.target))) ON_CHANGE.run(e.target, e); } finally { leaving = null; }
     });
     el.addEventListener("input", (e) => {
       // 書式コードを打つ間は、見本だけをその場で替える（欄は作り直さない。確かめて当てるのは change）
       // 前後の字・書式コードは打つ間に当てる（パネルも見本もその場で変わる。数は引き直さない）
       const nt = e.target;
+      if (p && isLink() && LE.onInput(nt)) return;
       // 単位: 自動の字と同じなら自動のまま（覚えない）・空なら単位を出さない
       if (nt.matches("[data-de-futext]")) {
         clearTimeout(numTimer);
@@ -2548,6 +2595,7 @@
       moveCalc(p);
       const lifted = liftLtPer(p);
       eqOpen = false; eqItems = null; eqKey = ""; eoAll = null; eoKey = ""; calcEdit = null;
+      LE.reset();
       const el = $("#dbEditor");
       if (!el.dataset.bound) { bind(el); bindSize(el); el.dataset.bound = "1"; }
       el.innerHTML = ""; el.hidden = false; applySize(el); q = ""; fields = null; fieldsKey = ""; formOpen = false;
@@ -2559,13 +2607,14 @@
       if (ti) { ti.focus({ preventScroll: true }); ti.setSelectionRange(0, 0); ti.scrollLeft = 0; }   // 字の頭から見せる（欄が狭いと末尾へ送られて頭が欠ける）
       if (h.calc) openCalc("");   // パネルの「色 ▾」の「＋ 区分の列を式で作る…」から（区分の列を作り、色分けで選ぶ）
     },
-    close() { perPop = null; ownEdit = null; paintPop(); const el = $("#dbEditor"); if (el) { el.hidden = true; el.innerHTML = ""; } host = null; p = null; t = null; },
+    close() { perPop = null; ownEdit = null; paintPop(); const el = $("#dbEditor"); if (el) { el.hidden = true; el.innerHTML = ""; } host = null; p = null; t = null; LE.reset(); },
     isOpen: () => !!p,
     /** 組む所の幅（窓に収まる幅。グリッドの組むパネルを左の空きに置くため） */
     width: () => fit(sizes()).w,
     panelId: () => (p ? p.id : ""),
     /** 答えが変わった（合わせた表の行の札を、数えた行で並べ直す） */
     answered() {
+      if (isLink() && gi < 0) LE.live($("#deData"));
       if (isBoard() && gi < 0) paint(false);
       else if (!typingIn("#deFmt") && $("#deFmt")) { $("#deFmt").innerHTML = fmtHtml(); paintCalc0(); }   // 系列の名前と描いた色（描き終えてから分かる）・値の計算の変わり方（版 3.103.0: 割った後の総計も今の答えで）
       else paintCalc0();                                                                   // 値の計算の変わり方（総計）は今の答えで
