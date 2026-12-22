@@ -2355,6 +2355,10 @@
   "desktop/ui/src/model/dash.rs#period_and_meta": {
    "why": "パネルの添え書き（metaOf）の字。版 3.182.0: グループ合算は「グループごとの系列」・手で並べた作業実績のパネルに決まった順の名前（_eqs。系列の色を決める）を付ける",
    "mutation": "版 3.182.0 に流した: グループの副題を分けない・決まった順の名前を付けない → どちらも period_and_meta が FAILED"
+  },
+  "desktop/src/lotlist.rs#header_sort_orders_by_meaning": {
+   "why": "一覧の見出しを押したときの並び（▲・▼）が、値の書き方によらず意味の順（日付・時刻・桁区切りの数）で、空欄と日付の列の読めない字はどちらの向きでも後ろ（利用者の指摘 2026-12: 昇順・降順に正しく並ばない）。事例は人が書いた表 tests/fixtures/order_cases.json。画面は ui-eval-colsort.mjs の 9",
+   "mutation": "版 3.182.0 に流した: 日付を字のまま・時刻を字のまま・桁区切りを字のまま・日付の列を見ない・空欄を最後にしない → どれも header_sort_orders_by_meaning が FAILED"
   }
  }
 }

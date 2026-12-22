@@ -231,6 +231,9 @@ pub fn add_functions(c: &Connection) -> Result<(), String> {
         Ok(pyfmt::to_date(&py_of(ctx.get_raw(0))).map(SqlValue::Text).unwrap_or(SqlValue::Null))
     })?;
     add("SortKey", 1, utf8 | FunctionFlags::SQLITE_DETERMINISTIC, |ctx| Ok(sort_key(&py_of(ctx.get_raw(0)))))?;
+    add("OrderKey", 2, utf8 | FunctionFlags::SQLITE_DETERMINISTIC, |ctx| {
+        Ok(order_value(&py_of(ctx.get_raw(0)), ctx.get_raw(1) == ValueRef::Integer(1)))
+    })?;
     Ok(())
 }
 
@@ -255,6 +258,72 @@ pub fn sort_key(v: &Py) -> SqlValue {
             SqlValue::Text(s.to_string())
         }
     }
+}
+
+/// 並べる順の鍵（SQL の OrderKey(値, 日付の列か)。版 3.182.0）: 同じ値の見分け（sort_key）の上で、字のままでは大小の順に並ばない書き方をそろえる。
+/// 日付・日時は 'YYYY-MM-DD[ HH:MM:SS…]'、時刻は時を 4 桁に、桁区切りの数（1,234）は数に。ほかは sort_key のまま（空欄は NULL）。
+/// date_col（日付の列の 1 つ目の鍵）は 8 桁の数・年 2 桁も日付に読み、読めない値は NULL（日付の後ろへ回す）。ふだんは年 4 桁と区切り（か「年」）で始まる字だけ（枝番 12-3-4 を日付と読まない）。
+/// 事例の表は program/tests/fixtures/order_cases.json。集計・まとめの「同じ値」には使わない（書き方の違う値を 1 つにしない）。
+pub fn order_value(v: &Py, date_col: bool) -> SqlValue {
+    let key = sort_key(v);
+    if date_col {
+        return date_order(v).map_or(SqlValue::Null, SqlValue::Text);
+    }
+    let SqlValue::Text(s) = &key else { return key };
+    let b = s.as_bytes();
+    if !b[0].is_ascii_digit() && !matches!(b[0], b'+' | b'-') {
+        return key;
+    }
+    let digits = b.iter().take_while(|c| c.is_ascii_digit()).count();
+    let rest = &s[digits..];
+    if digits == 4 && rest.starts_with(['/', '-', '.', '年']) {
+        return date_order(v).map_or(key, SqlValue::Text);
+    }
+    if digits > 0 && rest.starts_with(':') {
+        return time_order(s, digits).map_or(key, SqlValue::Text);
+    }
+    grouped_number(s).map_or(key, SqlValue::Real)
+}
+
+/// 日付・日時 → 字の順が時の順になる字。秒の端数と、時刻と読めない続き（時差つき・「夜」など）は後ろに残す
+fn date_order(v: &Py) -> Option<String> {
+    let mut out = pyfmt::to_datetime(v, &Py::None)?;
+    let text = v.cstr();
+    let s = pyfmt::strip(&text);
+    if out.len() > 10 {
+        if let Some((_, f)) = s.rsplit_once(':').and_then(|(_, sec)| sec.split_once('.')) {
+            out.extend(std::iter::once('.').chain(f.chars().take_while(char::is_ascii_digit)));
+        }
+    } else if let Some((_, tail)) = s.split_once([' ', 'T']) {
+        out.push(' ');
+        out.push_str(pyfmt::strip(tail));
+    }
+    Some(out)
+}
+
+/// 時刻・長さ（8:05・26:15:30・1:30 PM）→ 時を 4 桁にそろえた字。digits は時の桁数
+fn time_order(s: &str, digits: usize) -> Option<String> {
+    if s.ends_with(['M', 'm', '.']) {
+        // 午前・午後を時に足すのは日時の読み手（to_datetime）なので、決まった日を付けて読む
+        return pyfmt::to_datetime(&Py::Text(&format!("2000-01-01 {s}")), &Py::None)
+            .filter(|x| x.len() == 19)
+            .map(|x| format!("00{}", &x[11..]));
+    }
+    let two = |x: &str| x.len() == 2 && x.bytes().all(|c| c.is_ascii_digit());
+    let (body, frac) = s[digits + 1..].split_once('.').unwrap_or((&s[digits + 1..], ""));
+    let ok = digits <= 4 && body.split(':').count() <= 2 && body.split(':').all(two) && frac.bytes().all(|c| c.is_ascii_digit());
+    ok.then(|| format!("{s:0>width$}", width = s.len() + 4 - digits))
+}
+
+/// 3 桁ごとの「,」で区切った数（-1,234.5）→ 数。区切りの所が違う字（12,34）は None
+fn grouped_number(s: &str) -> Option<f64> {
+    let (whole, frac) = s.split_once('.').unwrap_or((s, ""));
+    let mut parts = whole.trim_start_matches(['+', '-']).split(',');
+    let num = |x: &str| x.bytes().all(|c| c.is_ascii_digit());
+    let head = parts.next().filter(|x| (1..=3).contains(&x.len()) && num(x));
+    let tail: Vec<&str> = parts.collect();
+    let ok = head.is_some() && !tail.is_empty() && tail.iter().all(|x| x.len() == 3 && num(x)) && num(frac);
+    ok.then(|| s.replace(',', "").parse().ok()).flatten()
 }
 
 pub(crate) fn sql_err(e: rusqlite::Error) -> String {
@@ -894,33 +963,38 @@ fn safe_sorts(text: &str, cs: &[String]) -> Vec<Sort> {
     out
 }
 
-/// 並べ替えに使う式（前の版と同じ並び）。ふだんは SortKey（ロット番号の列は大小を同じに）。
-/// 日付だけ・年月・年で見せる列は ToDate の頭（読めない値はその後ろで SortKey）、小数 N 桁で見せる列は丸めた数。
-fn order_key(col: &str, lot: &str, key: &str, expr: Option<&String>) -> Vec<String> {
+/// 並べ替えに使う式の並び。ふだんは OrderKey（ロット番号の列は大小を同じにした SortKey）・小数 N 桁で見せる列は丸めた数。
+/// 日付の列（dates。date_columns）と、日付だけ・年月・年で見せる列は、日付の鍵が先・日付と読めない字はその後ろ（どちらの向きでも。
+/// 「不明」が ▼ 新しい順の先頭に並ばない）。
+fn order_key(col: &str, lot: &str, key: &str, expr: Option<&String>, dates: &[String]) -> Vec<String> {
     let q = expr.cloned().unwrap_or_else(|| qi(col));
+    let plain = format!("OrderKey({q}, 0)");
     let head = match key {
         "date" => Some(format!("ToDate({q})")),
         "month" => Some(format!("SUBSTR(ToDate({q}), 1, 7)")),
         "year" => Some(format!("SUBSTR(ToDate({q}), 1, 4)")),
+        "" if expr.is_none() && col != lot && dates.iter().any(|c| c == col) => Some(format!("OrderKey({q}, 1)")),
         _ => None,
     };
     if let Some(h) = head {
-        return vec![h, format!("CASE WHEN ToDate({q}) IS NULL THEN SortKey({q}) END")];
+        let rest = format!("CASE WHEN {h} IS NULL THEN {plain} END");
+        return vec![h, rest];
     }
     if let Some(n) = key.strip_prefix("round:") {
-        return vec![format!("CASE WHEN typeof(SortKey({q})) IN ('integer', 'real') THEN ROUND(SortKey({q}), {n}) ELSE SortKey({q}) END")];
+        return vec![format!("CASE WHEN typeof({plain}) IN ('integer', 'real') THEN ROUND({plain}, {n}) ELSE {plain} END")];
     }
-    vec![if col == lot { format!("SortKey(UPPER(CStr({q})))") } else { format!("SortKey({q})") }]
+    vec![if col == lot { format!("SortKey(UPPER(CStr({q})))") } else { plain }]
 }
 
 /// 計算列の名前 → SQL の式（formula::register）
 pub type Exprs = HashMap<String, String>;
 
-/// [(列, 向き, 鍵の形)] → ORDER BY の後ろ。exprs … 計算列の名前 → SQL の式
-fn order_sql(order: &[Sort], lot: &str, exprs: &Exprs) -> String {
+/// [(列, 向き, 鍵の形)] → ORDER BY の後ろ。exprs … 計算列の名前 → SQL の式。空欄はどちらの向きでも最後（Excel と同じ。版 3.182.0。
+/// 前は ▲ で先頭に集まり、空欄の多い列では 1 画面ぜんぶが空欄になった）
+fn order_sql(order: &[Sort], lot: &str, exprs: &Exprs, dates: &[String]) -> String {
     order
         .iter()
-        .flat_map(|(c, d, k)| order_key(c, lot, k, exprs.get(c)).into_iter().map(move |x| format!("{x} {d}")))
+        .flat_map(|(c, d, k)| order_key(c, lot, k, exprs.get(c), dates).into_iter().map(move |x| format!("{x} {d} NULLS LAST")))
         .collect::<Vec<_>>()
         .join(",")
 }
@@ -956,10 +1030,11 @@ fn grouped_sql_by(
     size: i64,
     rid: Option<&str>,
     exprs: &Exprs,
+    dates: &[String],
 ) -> String {
     let mut by: Vec<String> = lead.to_vec();
     if !order.is_empty() {
-        by.push(order_sql(order, lot, exprs));
+        by.push(order_sql(order, lot, exprs, dates));
     }
     let over = if by.is_empty() { String::new() } else { format!("ORDER BY {}", by.join(",")) };
     let cols = raw_cs.iter().map(|x| qi(x)).collect::<Vec<_>>().join(", ");
@@ -1119,7 +1194,7 @@ pub fn slicer(path: &Path, a: &Args, column: &str, key: &str, o: &Opts, today: N
         format!("SUM(CASE WHEN {} THEN 1 ELSE 0 END)", where_parts.join(" AND "))
     };
     let sql = format!(
-        "SELECT v, n, a FROM (SELECT {} AS v, {hit} AS n, COUNT(*) AS a FROM {} GROUP BY 1) ORDER BY v IS NULL, SortKey(v), v LIMIT {}",
+        "SELECT v, n, a FROM (SELECT {} AS v, {hit} AS n, COUNT(*) AS a FROM {} GROUP BY 1) ORDER BY OrderKey(v, 0) NULLS LAST, v LIMIT {}",
         slice_key(column, &kind, None),
         qi(&t),
         MAX_SLICER_VALUES + 1
@@ -1261,6 +1336,7 @@ pub fn query(
     };
     let sortable: Vec<String> = cs.iter().cloned().chain(exprs.keys().filter(|k| !cs.contains(k)).cloned()).collect();
     let order_parts = safe_sorts(&a.sorts, &sortable);
+    let dcols = date_columns_cached(path, &c, &t, &cs)?;
     // まとめの係（作業でまとめる）: 鍵・並べ替えの前に置く式・帯で押した日・直の絞り込み（数の帯は外した物で数える）
     let plan = match grouping.as_deref_mut() {
         Some(g) => g.prepare(&c, &cs)?,
@@ -1271,7 +1347,7 @@ pub fn query(
         params.extend(p);
     }
     let wh = if where_parts.is_empty() { String::new() } else { format!(" WHERE {}", where_parts.join(" AND ")) };
-    let order = if order_parts.is_empty() { String::new() } else { format!(" ORDER BY {}", order_sql(&order_parts, &lot, &exprs)) };
+    let order = if order_parts.is_empty() { String::new() } else { format!(" ORDER BY {}", order_sql(&order_parts, &lot, &exprs, &dcols)) };
     let qt = qi(&t);
     let total = count(&c, &format!("SELECT COUNT(*) FROM {qt}{wh}"), &params)?;
     // start = (page - 1) * size。i64 を超えると「datatype mismatch」（503。前の版と同じ答え。前の版は OFFSET の字が小数に読まれた）
@@ -1282,7 +1358,7 @@ pub fn query(
             Some(p) => (p.key.clone(), p.lead.clone()),
             None => (lot_key(&lot), vec![]),
         };
-        let sql = grouped_sql_by(&t, &raw_cs, &key, &lead, &lot, &wh, &order_parts, size, rowid_name(&c, &t, &raw_cs), &exprs);
+        let sql = grouped_sql_by(&t, &raw_cs, &key, &lead, &lot, &wh, &order_parts, size, rowid_name(&c, &t, &raw_cs), &exprs, &dcols);
         let mut p = params.clone();
         // 頁は SQL の引数（i64 に入らない頁は断る。断る言葉は前の版と同じ）
         p.push(SqlValue::Integer(page.ok_or("Python int too large to convert to SQLite INTEGER")?));
@@ -1303,7 +1379,6 @@ pub fn query(
         let fl = if rows.is_empty() { (0, 0) } else { (start + 1, start + rows.len() as i64) };
         (rows, fl.0, fl.1)
     };
-    let dcols = date_columns_cached(path, &c, &t, &cs)?;
     let hints = if total == 0 { date_hints(&c, &t, &fl, today)? } else { vec![] };
     let rows: Vec<Value> = rows
         .into_iter()
@@ -1385,6 +1460,47 @@ mod tests {
         assert_eq!(cutoff_date("within_weeks", "1.9", d).unwrap(), "2026-03-24", "小数は切り捨て");
         assert_eq!(cutoff_date("within_days", "-5", d).unwrap(), "2026-03-31", "負は 0");
         assert!(cutoff_date("within_days", "inf", d).is_err());
+    }
+
+    /// 一覧の見出しを押したときの並び（▲ と ▼）を、人が仕様から書いた事例の表と比べる（本物の問い合わせの口で）
+    #[test]
+    fn header_sort_orders_by_meaning() {
+        let table: Value = serde_json::from_str(include_str!("../../program/tests/fixtures/order_cases.json")).unwrap();
+        let dir = std::env::temp_dir().join(format!("lotscope-order-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut bad = vec![];
+        for (i, case) in table["cases"].as_array().unwrap().iter().enumerate() {
+            let db = dir.join(format!("{i}.sqlite3"));
+            let c = Connection::open(&db).unwrap();
+            c.execute_batch("CREATE TABLE t (ロット番号, 値)").unwrap();
+            for (n, v) in case["values"].as_array().unwrap().iter().enumerate() {
+                let v = match v {
+                    Value::Null => SqlValue::Null,
+                    Value::Number(x) => SqlValue::Integer(x.as_i64().unwrap()),
+                    x => SqlValue::Text(x.as_str().unwrap().into()),
+                };
+                c.execute("INSERT INTO t VALUES (?, ?)", rusqlite::params![format!("L{n}"), v]).unwrap();
+            }
+            drop(c);
+            let asc = case["asc"].as_array().unwrap().clone();
+            let blanks = case["blanks"].as_u64().unwrap_or(0) as usize;
+            let last = case["last"].as_array().cloned().unwrap_or_default();
+            for (dir, mut want) in [("asc", asc.clone()), ("desc", asc.into_iter().rev().collect::<Vec<_>>())] {
+                want.extend(last.iter().cloned());
+                for group in [false, true] {
+                    let a = Args { sorts: json!([{"column": "値", "dir": dir}]).to_string(), group, ..Args::default() };
+                    let today = NaiveDate::from_ymd_opt(2026, 10, 3).unwrap();
+                    let got = query(&db, &a, &Opts::quality("t", 500), today, &Arc::default(), None).unwrap();
+                    let got: Vec<Value> = got["rows"].as_array().unwrap().iter().map(|r| r["値"].clone()).collect();
+                    let (head, tail) = got.split_at(got.len() - blanks);
+                    if head != want || !tail.iter().all(|v| v.as_str().is_none_or(|s| s.trim().is_empty())) {
+                        bad.push(format!("{} {dir}（まとめ {group}）: {got:?}（表 {want:?}）", case["name"]));
+                    }
+                }
+            }
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
     }
 
     #[test]
