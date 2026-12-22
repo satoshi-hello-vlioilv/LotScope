@@ -220,7 +220,9 @@ async function toLinkCalc(p, four) {
   await p.evaluate(async (four) => {
     const src = (await (await fetch("/api/dashboard/sources")).json()).items || [], q = src.find((x) => x.key !== "work" && /品質|異常/.test(x.name)) || src.find((x) => x.key !== "work");
     const f = (await (await fetch("/api/dashboard/fields", TPA.json("POST", { source: q.key }))).json()).fields || [], day = (f.find((x) => x.date) || {}).column;
-    const l = Dashboard._layout(), x = l.panels.find((y) => y.id === "workDays"), side = { build: "as", role: "", equip: "", equips: [], filters: [], search: "", period: null, basis: "work", measure: { agg: "lots" } };
+    const l = Dashboard._layout(), x = l.panels.find((y) => y.id === "workDays");
+    window.__linkCalcBefore = window.__linkCalcBefore || JSON.stringify(x);      // 次の状態の前に戻す（offLinkCalc）
+    const side = { build: "as", role: "", equip: "", equips: [], filters: [], search: "", period: null, basis: "work", measure: { agg: "lots" } };
     Object.assign(x, { title: "月ごとの不良率", visual: "time", link: { sides: [{ ...side, title: "不良本数", source: q.key, key: { column: day, part: "ym" }, period: { column: day, kind: "months", n: 6 } },
       { ...side, title: "作業本数", source: "work", key: { column: "@workday", part: "ym" }, period: { column: "@workday", kind: "months", n: 6 } }], calcs: [{ name: "不良率", expr: "①÷②", pct: true, dec: 1 }] } });
     if (four) {
@@ -233,6 +235,15 @@ async function toLinkCalc(p, four) {
   }, four);
   await sleep(600); await waitDash(p); await sleep(300);
   await p.focus('#dashGrid .db-p[data-id="workDays"]'); await p.keyboard.press("Enter"); await sleep(1200); await waitDash(p); await sleep(400);
+}
+/** toLinkCalc が書いたパネルの組みを、書く前に戻す（この後の撮る状態は、始めの組みから進む） */
+async function offLinkCalc(p) {
+  await p.evaluate(() => {
+    if (!window.__linkCalcBefore) return;
+    const l = Dashboard._layout(), i = l.panels.findIndex((y) => y.id === "workDays"); l.panels[i] = JSON.parse(window.__linkCalcBefore);
+    delete window.__linkCalcBefore; Dashboard._setLayout(l);
+  });
+  await sleep(600); await waitDash(p); await sleep(300);
 }
 /** 前の版の割る数（期間の日数）の長期推移を組む所で開き、見るものを画面の中ほどへ（撮る状態 dash-capkind・dash-capkind-wday） */
 async function toCapkind(p) {
@@ -1453,6 +1464,7 @@ export const STATES = [
   ["dash-linkcalc4", async (p) => { await toLinkCalc(p, true); }, "[data-next], [data-de-apply]"],
   ["dash-subtotal", async (p) => {
     await p.click("[data-de-cancel]"); await sleep(400);
+    await offLinkCalc(p);
     await p.focus('#dashGrid .db-p[data-id="workDays"]'); await p.keyboard.press("Enter");
     await p.waitForSelector("#deFields .pv-f"); await waitDash(p); await sleep(300);
     await p.evaluate(() => document.querySelector('[data-de-vis="none"]').click()); await sleep(300);

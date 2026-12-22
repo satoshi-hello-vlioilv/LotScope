@@ -17,7 +17,7 @@
 # - --verify は窓の通し（desktop/bundle/verify.py の update と local〈Python の無い PC。版 3.111.0〉。起動・更新・配布の流れを変えたとき）も流し、終わったら作業フォルダを消す。
 # - --ui（版 3.118.3。任意の段）は撮る・採点する道具を窓の開発用サーバー（examples/ui_serve）を相手に流す: ui_serve を組み
 #   （cargo test は test = true の example を組んでも、そのままの examples/ui_serve を作らない。始めに examples も消す）、
-#   ui-check の list・dash（--states）・ui-eval-xss・ui-eval-narrow・ui-eval-dashwait・gpui-vm-check（版 3.156.0）。段の計の秒をまとめに出す（上限の目安 15 分）。
+#   ui-check の list・dash（--states）・全部の撮る状態をたどる ui-walk（版 3.183.0）・ui-eval-xss・ui-eval-narrow・ui-eval-dashwait・gpui-vm-check（版 3.156.0）。段の計の秒をまとめに出す（上限の目安 15 分）。
 #   --ui-only はほかの段を流さず --ui の段だけ（道具を直したとき。--verify とは一緒に付けられない）。
 # - ci-shape を流せない PC（root でない。終了コード 3）では、全部の形の cargo-test の段が焼いた本を外しているので、続けて段 baked-books
 #   （cargo-par.py --only-baked）で焼いた本を素の形で流し、まとめに「CI に似せた形の確かめはしていない」を出す（版 3.131.0 の作った後の採点の割れ 1:
@@ -221,6 +221,8 @@ if [ $UI -eq 1 ]; then
     FAIL=1
   else
     step ui-check env TPA_UI_SERVER=window node program/tools/ui-check.mjs "$UIO/check" light 1728x1152 --states list,dash
+    # 全部の撮る状態をたどる確かめ（版 3.183.0。前は CI だけで、足した状態が次の状態を止めても手元で気づけなかった）
+    step ui-walk env TPA_UI_SERVER=window node program/tools/ui-check.mjs "$UIO/walk" light --walk-only
     step ui-xss env TPA_UI_SERVER=window node program/tools/ui-eval-xss.mjs
     step ui-narrow env TPA_UI_SERVER=window node program/tools/ui-eval-narrow.mjs
     step ui-dashwait env TPA_UI_SERVER=window node program/tools/ui-eval-dashwait.mjs

@@ -1146,6 +1146,7 @@
    "kind": "道具",
    "runs": [
     "check-all:ui-check",
+    "check-all:ui-walk",
     "ui-all",
     "ci:ci.yml:--walk-only"
    ]
