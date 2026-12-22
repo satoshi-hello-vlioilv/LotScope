@@ -1768,10 +1768,14 @@ impl Render for Dashboard {
             .child(prow)
             .children(flow_bar);
         if let Some(cv) = &vm.compose {
-            // 組む所: 淡い幕（ほかのパネルと道具の 2 段目を覆う）→ 組んでいるパネルと焦点の札 → 右の面
+            // 組む所: 淡い幕（ほかのパネルと道具の 2 段目を覆う）→ 組んでいるパネル → 焦点の札（パネルの影がかぶらない）→ 右の面
             self.grip_on = [self.grip_focus[0].is_focused(window), self.grip_focus[1].is_focused(window)];
-            let (over, pane) = self.de_render(cv, vm.focus_tag.as_ref(), ww, cx);
-            root = root.child(over).children(focus_el.map(|e| div().absolute().top_0().left_0().size_full().child(e))).child(pane);
+            let (over, tag, pane) = self.de_render(cv, vm.focus_tag.as_ref(), ww, cx);
+            root = root
+                .child(over)
+                .children(focus_el.map(|e| div().absolute().top_0().left_0().size_full().child(e)))
+                .children(tag)
+                .child(pane);
         }
         if self.input.edit.is_some() {
             // 編集: 引いている間の指の動きと放す（窓のどこでも）・キー（Ctrl+Z・矢印・Enter・Delete）

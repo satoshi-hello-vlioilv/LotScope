@@ -720,30 +720,34 @@ impl Dashboard {
     }
 
     /// 組む所の面（右に重ねる）と、組んでいるパネル以外を覆う淡い幕（.db-scrim）・焦点の枠の下の札（.db-ftag）。
-    pub(super) fn de_render(&mut self, v: &Vm, tag: Option<&(crate::model::grid::Rect, String)>, win_w: f32, cx: &mut Cx) -> (Div, Div) {
+    pub(super) fn de_render(
+        &mut self,
+        v: &Vm,
+        tag: Option<&(crate::model::grid::Rect, String)>,
+        win_w: f32,
+        cx: &mut Cx,
+    ) -> (Div, Option<Div>, Div) {
         self.de_sel_w = v.sel_w.clone();
         // 幕は道具の 2 段目の上端から（組む所の面より 6px 上。面の上から 2 段目のボタンの欠片が覗かない）
         let scrim = div().id("db-scrim").absolute().left_0().right_0().top(u(TOP - 6.)).bottom_0().bg(alpha(0xeef2f5, 0.9)).occlude();
-        let mut over = div().absolute().top_0().left_0().size_full().child(scrim);
-        if let Some((r, t)) = tag {
-            over = over.child(
-                div()
-                    .absolute()
-                    .left(u(r.x))
-                    .top(u(r.y - HEADER_H))
-                    .px(u(9.))
-                    .py(u(2.))
-                    .rounded(u(5.))
-                    .border_1()
-                    .border_color(hex(pal::AMBER_LINE))
-                    .bg(hex(pal::AMBER_SOFT))
-                    .text_size(u(12.))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(hex(pal::AMBER_INK))
-                    .whitespace_nowrap()
-                    .child(t.clone()),
-            );
-        }
+        let over = div().absolute().top_0().left_0().size_full().child(scrim);
+        // 焦点の札（.db-ftag）
+        let tag = tag.map(|(r, t)| {
+            div()
+                .absolute()
+                .left(u(r.x))
+                .top(u(r.y - HEADER_H))
+                .px(u(9.))
+                .py(u(2.))
+                .rounded(u(5.))
+                .border_1()
+                .border_color(hex(0xe8cf98))
+                .bg(hex(0xfff8ea))
+                .text_size(u(12.))
+                .text_color(hex(0x6a4b10))
+                .whitespace_nowrap()
+                .child(t.clone())
+        });
         let w = v.w.min(win_w - 260.).max(320.);
         let pane = div()
             .id("db-editor")
@@ -779,7 +783,7 @@ impl Dashboard {
                 div().absolute().left_0().top_0().bottom_0().w(u(8.)).child(self.de_grip(true, cx).size_full()),
                 vec![Some("de-wgrip".into())],
             ));
-        (over, div().absolute().top_0().left_0().size_full().child(pane))
+        (over, tag, div().absolute().top_0().left_0().size_full().child(pane))
     }
 
     fn de_head(&mut self, v: &Vm, cx: &mut Cx) -> Div {

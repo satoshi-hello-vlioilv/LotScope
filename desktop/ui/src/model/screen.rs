@@ -706,7 +706,8 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
                 // 行の段が 2 つの時系列（設備を行に置いた形など）は、系列の形と一緒に段 G2c-4b で描く（いまは黙って上の段の計を描かない）
                 "time" if panel::arr(&d["dims"]["rows"]).len() > 1 => Body::Later("行の段が 2 つの時系列".into()),
                 "time" => {
-                    let mut t = super::trend::trend(p, d, body_w, h, grow);
+                    let q = dash::with_eqs(p, srcs);
+                    let mut t = super::trend::trend(&q, d, body_w, h, grow);
                     t.refs.iter_mut().for_each(|r| r.tw = measure(&r.text, t.fs, true) + 4.);
                     Body::Trend(t)
                 }

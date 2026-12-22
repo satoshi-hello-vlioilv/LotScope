@@ -37,6 +37,13 @@
   const hash = (t) => { let h = 0; for (const ch of String(t)) h = (h * 31 + ch.codePointAt(0)) >>> 0; return h; };
   /** その図の名前の並び → 名前ごとの色（名前で決まる色。図の中で同じ色が重なれば次の色へ＝同じ図に同じ色は出さない） */
   const catColors = (names, list = CAT) => C.catColors(names, list);
+  /** 設備を手で並べたパネル（eorder）の系列の色の番号: 決まった順（p._eqs。作業実績の設備の並び。無い元は名前の順）のときの番号のまま
+      （並べ替えても、同じ設備は同じ色。版 3.182.0）。設備のほかの名前（グループ）は、いまの並びのまま先頭に。手で並べていなければ null */
+  function handRank(p, names) {
+    if (!(p.eorder || []).length) return null;
+    const eqs = p._eqs || [...names].sort(), at = new Map([...names].sort((a, b) => eqs.indexOf(a) - eqs.indexOf(b)).map((n, i) => [n, i]));
+    return (n, k) => at.get(n) ?? k;
+  }
   /** パネルの系列の色の並び（色の組を選んでいればその組。無ければデータの種類の色から） */
   function seriesColors(p) {
     if (p._facetColor) return [p._facetColor, ...C.COLORS.filter((c) => c !== p._facetColor)];   // 並べる: その設備の色（重ねるときの系列の色と同じ）
@@ -317,7 +324,8 @@
     const cols = link && !(fm.palette) ? d.measures.map((x, j) => ROLE_COLOR[x.role] || colors[j % colors.length]) : colors;
     // 列の段の種類（厚・薄など 8 つまで）の系列は名前で決まる色（集計表と同じ。色の組を選んだ・別のデータと合わせたときは今までの色）
     const catColor = !link && !pal && !p._facetColor ? C.fewColors(d.dims.cols, m0.cols.filter((c) => c.type === "data").map((c) => m0.colName(c))) : null;
-    const out = C.draw(kind, { m, d, s, W, H: gh, measName: seriesNamer(d.measures), dimName: (x) => dimName(x, p), label: (c) => c, compact: true, colors: cols, rowColor, catColor, fmt: fm, oneAxis: link, drill: true, flat: !!p._flat });
+    const c0 = (d.dims.cols || [])[0], rank = c0 && /^@e(quip|group)$/.test(c0.column) && d.dims.cols.length === 1 ? handRank(p, m0.cols.filter((c) => c.type === "data").map((c) => m0.colName(c))) : null;
+    const out = C.draw(kind, { m, d, s, W, H: gh, measName: seriesNamer(d.measures), dimName: (x) => dimName(x, p), label: (c) => c, compact: true, colors: cols, rowColor, catColor, rank, fmt: fm, oneAxis: link, drill: true, flat: !!p._flat });
     if (!p._facetColor) { drawn.set(p.id, new Map(out.used || [])); drawnSer.set(p.id, new Map(out.ser || [])); }
     // スタイル（版 3.69.0。角丸・グラデーション・枠だけ・淡い塗り・影・太い線）: 系列・項目の色で塗った印だけに当てる
     if (fm.style) out.svg = ST.apply(out.svg, fm.style, [...cols, ...(out.used || []).map((x) => x[1])]);
@@ -614,7 +622,7 @@
     const fm0 = p.fmt || {}, j = Math.min((p.body || {}).chartAt || 0, ((d.measures || []).length || 1) - 1);
     const leafMax = (a) => { const nr = a.dims.rows.length, nc = a.dims.cols.length; return Math.max(0, ...a.cells.filter((c) => c.r.length === nr && c.c.length === (nc && STACKS.has(p.visual) ? 0 : nc)).map((c) => +c.v[j] || 0)); };
     const top = Math.max(...shown.map((f) => leafMax(f.answer)));
-    const pal = seriesColors(p), base = (n, i) => (fm0.colors || {})[n] || pal[(i + 1) % pal.length];
+    const pal = seriesColors(p), rank = handRank(p, fs.map((f) => f.name)) || ((_, i) => i), base = (n, i) => (fm0.colors || {})[n] || pal[(rank(n, i) + 1) % pal.length];
     const one = (f, i) => ({ ...p, esplit: "", _facetColor: base(f.name, i), fmt: { ...fm0, legend: fm0.legend || (kpiLike ? "none" : ""), ...(fm0.ymax == null && top > 0 && !kpiLike && p.visual !== "none" ? { ymax: top } : {}) } });
     box.querySelectorAll(".dp-facet").forEach((sec, i) => {
       sec.style.setProperty("--fc0", base(shown[i].name, i));

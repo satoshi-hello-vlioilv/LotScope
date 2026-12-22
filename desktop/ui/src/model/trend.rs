@@ -306,6 +306,27 @@ fn few_colors(d: &Value, names: &[String]) -> Option<Vec<(String, u32)>> {
     Some(cat_colors_in(&sorted, list))
 }
 
+/// 設備を手で並べたパネル（eorder）の系列の色の番号（今の画面の handRank）: 決まった順（_eqs。作業実績の設備の並び。無い元は名前の順）の
+/// ときの番号のまま（並べ替えても、同じ設備は同じ色）。設備のほかの名前（グループ）はいまの並びのまま先頭に。手で並べていなければ None。
+fn hand_rank(panel: &Value, names: &[String]) -> Option<Vec<usize>> {
+    if arr(&panel["eorder"]).is_empty() {
+        return None;
+    }
+    let eqs: Vec<String> = match panel["_eqs"].as_array() {
+        Some(a) => a.iter().filter_map(Value::as_str).map(str::to_string).collect(),
+        None => {
+            let mut v = names.to_vec();
+            js_sort(&mut v);
+            v
+        }
+    };
+    let mut by: Vec<usize> = (0..names.len()).collect();
+    by.sort_by_key(|&i| eqs.iter().position(|e| *e == names[i]).map_or(0, |k| k + 1));
+    let mut rank = vec![0; names.len()];
+    by.iter().enumerate().for_each(|(at, &i)| rank[i] = at);
+    Some(rank)
+}
+
 /// 横に並べる段の鍵（今の画面の axisOf）と、時の段の形（part）か None（項目の軸: 行の並びのまま）。
 /// 時の段（日付・年月）は、最初から最後まで間も空けて並べる（無い日は値なし）。
 fn axis_of(d: &Value) -> (Vec<String>, Option<String>) {
@@ -416,8 +437,10 @@ fn series_of(panel: &Value, d: &Value, mode: &str, axis: &[String], cat: bool) -
         let names: Vec<String> = cols.iter().map(|p| series::leaf_name(d, p, nr)).collect();
         // 列の段の種類（8 つまで）の系列は名前で決まる色（色の組を選んだ・別のデータと合わせたときは系列の色: catColor）
         let catf = if link || pal.is_some() || super::slice::truthy(&panel["_facetColor"]) { None } else { few_colors(d, &names) };
+        let eq_col = nc == 1 && matches!(s(&d["dims"]["cols"][0], "column"), "@equip" | "@egroup");
+        let rank = hand_rank(panel, &names).filter(|_| eq_col).unwrap_or_else(|| (0..names.len()).collect());
         for (k, (p, nm)) in cols.iter().zip(names).enumerate() {
-            let fb = catf.as_ref().and_then(|x| x.iter().find(|(n, _)| *n == nm)).map(|x| x.1).unwrap_or(at(k + 1));
+            let fb = catf.as_ref().and_then(|x| x.iter().find(|(n, _)| *n == nm)).map(|x| x.1).unwrap_or(at(rank[k] + 1));
             out.push(Ser { stacked: stack, ..ser(nm.clone(), cof(&nm, fb), col_kind, false, p.clone(), 0) });
         }
         for (j, m) in ms.iter().enumerate().skip(1).filter(|_| extra) {
@@ -535,7 +558,10 @@ fn spots(
     }
     // 自動: 線の脚も棒も避けられる所 → 自分の棒の上で線を避けられる上・下。無ければ出さない（値は点に指を置けば見える。
     // 前は札を線の上に敷き、線が点の手前で切れて見えた・横の候補が隣の日の棒に乗り、隣の日の値に見えた）
-    let tries = [ud[0], ud[1], sides(-5.)[0], sides(-5.)[1], sides(13.)[0], sides(13.)[1]];
+    // 横へ逃がすのは、札が自分の点の上（下）に掛かったままの所まで（前は点の間へ出て、どの点の値か迷った）
+    let near = (js_len(text) as f32 * 6.4 + 4.) / 2. - 4.;
+    let tries: Vec<(f32, f32)> =
+        ud.iter().copied().chain(ud.iter().flat_map(|p| [near / 2., -near / 2., near, -near].map(|dx| (cx + dx, p.1)))).collect();
     let (ok, ob) = (|p: &&(f32, f32)| free(at(p)), |p: &&(f32, f32)| on_bar(at(p)));
     tries.iter().filter(|p| ok(p) && !ob(p)).chain(ud.iter().filter(|p| ok(p) && ob(p))).map(|p| (*p, false)).collect()
 }
@@ -674,12 +700,14 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32, grow: f32) -> Trend {
                     continue;
                 }
                 let (y1, y0) = (y(acc + v, q.right), y(acc, q.right));
+                // 上に段が続けば 1px 空ける（似た色が続いても境が見える）
+                let gap = if y0 - y1 >= 3. && acc + v < tops[i] { 1. } else { 0. };
                 let title = format!("{}: {} {}（計 {}）", lab(i), q.name, fmt::num(v), fmt::num(tops[i]));
                 shapes.push(Shape::Rect {
                     x: x(i) - bw / 2.,
-                    y: y1,
+                    y: y1 + gap,
                     w: bw,
-                    h: (y0 - y1).max(0.),
+                    h: (y0 - y1 - gap).max(0.),
                     color: q.color,
                     op: 0.88,
                     key: key(i, q),
@@ -832,7 +860,7 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32, grow: f32) -> Trend {
         None
     };
     if let Some((lv, lr, lname)) = lead.filter(|l| want(&l.2)) {
-        let thin = thin_of(&lv, slot, |v| nf.nf(v));
+        let thin = thin_of(&lv, slot, |v| lf(v, &lname));
         for (i, v) in lv.iter().enumerate() {
             let v = v.unwrap_or(0.);
             if v == 0. || i % thin != 0 || (stacked.is_empty() && in_done[i]) {
@@ -855,7 +883,7 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32, grow: f32) -> Trend {
                 let clear = |b: f32| dots.iter().all(|dy| dy + 4. <= b - 12. || dy - 4. >= b + 3.) && !crosses(&segs, at(b));
                 if let Some(by) = in_bar_y(y(v, lr) + 15., base0, clear) {
                     placed.push(at(by));
-                    labels.push(Text { text: nf.nf(v), x: x(i), y: by, color: Some(series[0].color), inside: true, plate: false });
+                    labels.push(Text { text: txt, x: x(i), y: by, color: Some(series[0].color), inside: true, plate: false });
                 }
             }
         }
@@ -881,7 +909,7 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32, grow: f32) -> Trend {
     let mut shown: Vec<(usize, u64)> = Vec::new();
     for &qi in &line_q {
         let q = &series[qi];
-        let th = thin_of(&q.v, slot, |v| nf.nf(v));
+        let th = thin_of(&q.v, slot, |v| lf(v, &q.name));
         let pos = label_pos(&q.name);
         let tint = (series.len() > 1).then_some(q.color);
         // 1 点の札を置く → 置けたか（同じ値の系列の札が済んでいれば置けたのと同じ）。last … 1 つも置けなかった系列の最後の手（下）
@@ -1199,10 +1227,14 @@ mod tests {
         assert_eq!(place(&flat, &tx, 1, "", 300., 95., 200.)[0], Some((50., 115.)), "上が描く所を出るなら下");
         // 真上を線の脚が通るなら、脚に掛からない所（ここでは真下）
         assert_eq!(place(&[Some((50., 100.)), Some((52., 60.))], &["1", "2"], 1, "", 300., 1., 200.)[0], Some((50., 115.)));
-        // 縦の線の途中の点は、上も下も脚が通るので点の右上（字の幅の半分 + 6px 右・5px 上）
+        // 縦の線の途中の点は、上も下も脚が通る。自分の点から外れる所へは逃がさず、出さない（値は点に指を置けば見える）
         let col = [Some((50., 40.)), Some((50., 100.)), Some((50., 160.))];
-        let mid = place(&col, &["1", "2", "3"], 1, "", 300., 1., 300.)[1].unwrap();
-        assert!((mid.0 - (50. + 10.4 / 2. + 6.)).abs() < 1e-4 && mid.1 == 95., "{mid:?}");
+        assert_eq!(place(&col, &["1", "2", "3"], 1, "", 300., 1., 300.)[1], None);
+        // 横へずらす候補は、どれも自分の点の上か下に掛かったまま
+        for (p, _) in spots(50., 100., "145.44", false, "", |_| true, |_| false) {
+            let b = label_box("145.44", p.0, p.1);
+            assert!(b.0 < 50. && b.1 > 50., "{p:?}");
+        }
         // 下に決めていれば、真下が脚に掛かるとき下の側の横（右下: 13px 下）。上へ回さない
         let mid = place(&col, &["1", "2", "3"], 1, "below", 300., 1., 300.)[1].unwrap();
         assert!((mid.0 - (50. + 10.4 / 2. + 6.)).abs() < 1e-4 && mid.1 == 113., "{mid:?}");
@@ -1337,6 +1369,52 @@ mod tests {
                 assert!(!crosses(&segs, b), "{w}: {} が線の脚に掛かる", l.text);
             }
         }
+    }
+
+    /// 設備を手で並べ替えても、同じ設備は決まった順のときと同じ色（版 3.182.0。前は CR1 と CR2 の色が入れ替わった）。
+    /// 作業実績のほかの元（_eqs が無い）は名前の順。グループの名前はいまの並びのまま先頭に。
+    #[test]
+    fn hand_order_keeps_the_colors() {
+        let names = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        let p = |eqs: Value| json!({"eorder": ["CR2", "CR1"], "_eqs": eqs});
+        assert_eq!(hand_rank(&p(json!(["CR1", "SL1", "CR2"])), &names(&["CR2", "CR1"])), Some(vec![1, 0]));
+        assert_eq!(hand_rank(&p(json!(["CR2", "CR1"])), &names(&["CR2", "CR1"])), Some(vec![0, 1]));
+        assert_eq!(hand_rank(&p(json!(["ANF", "CR1"])), &names(&["グループ 1", "CR1", "ANF"])), Some(vec![0, 2, 1]));
+        assert_eq!(hand_rank(&json!({"eorder": ["B", "A"]}), &names(&["B", "A"])), Some(vec![1, 0]));
+        assert_eq!(hand_rank(&json!({"eorder": []}), &names(&["B", "A"])), None);
+        // 図でも: 並べ替えた B・A の答え（split）の色が、決まった順（A・B）のときの色のまま
+        let mut d = split(json!([{"agg": "lots"}]));
+        d["dims"]["cols"] = json!([{"column": "@equip", "part": ""}]);
+        let t = trend(&json!({"visual": "time", "source": "work", "eorder": ["B", "A"], "_eqs": ["A", "B"]}), &d, 678., 309., 0.);
+        let pal = look::series_colors(&json!({"source": "work"}));
+        assert_eq!(t.series.iter().map(|q| (q.name.as_str(), q.color)).collect::<Vec<_>>(), [("B", pal[2]), ("A", pal[1])]);
+    }
+
+    /// 積み上げの段は、上に段が続けば 1px 空けて境を見せる（いちばん上の段は空けない: 計の高さは変わらない）。
+    #[test]
+    fn stacked_segments_have_a_seam() {
+        let t = trend(&json!({"visual": "time", "source": "work"}), &split(json!([{"agg": "lots"}])), 678., 309., 0.);
+        let day: Vec<(f32, f32)> = t
+            .shapes
+            .iter()
+            .filter_map(|x| match x {
+                Shape::Rect { y, h, key, .. }
+                    if key.r
+                        == t.shapes
+                            .iter()
+                            .find_map(|x| match x {
+                                Shape::Rect { key, .. } => Some(key.r.clone()),
+                                _ => None,
+                            })
+                            .unwrap() =>
+                {
+                    Some((*y, *h))
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(day.len(), 2);
+        assert!((day[0].0 - (day[1].0 + day[1].1) - 1.).abs() < 1e-3, "{day:?}");
     }
 
     /// 棒が細かく並び、線の値の札を隠さずに置ける所が無い図でも、線の系列に 1 つは値が出る（いちばん大きい値から試す）。

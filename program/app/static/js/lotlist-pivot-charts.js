@@ -172,6 +172,8 @@
     return catColors([...names].sort(), list);
   }
   let CATF = null;
+  // 系列の名前と並びの番号 → 色の番号（描く間だけ。ctx.rank。設備を手で並べても色が入れ替わらない: dashboard-panels.js の handRank。版 3.182.0）
+  let RANK = (_, k) => k;
   /** 積み上げ棒に重ねる折れ線の色（棒の色と混ざらない濃い色。2 つ目以降の値の順） */
   const LINE_INK = [INK, ALERT, MUTED];
   const cof = (name, fallback) => { const c = (F.colors && F.colors[name]) || fallback; if (USED && !USED.has(name)) USED.set(name, c); return c; };
@@ -418,7 +420,7 @@
       const colKind = stack ? (mode === "stackarea" ? "sarea" : "stack") : kind0 === "bar" ? "line" : kind0;
       colsData.forEach((c, k) => {
         const nm = m.colName(c);
-        series.push({ name: nm, j: 0, c, axis: "left", kind: colKind, stackd: stack, color: cof(nm, CATF ? CATF(nm) : COLORS[(k + 1) % COLORS.length]) });
+        series.push({ name: nm, j: 0, c, axis: "left", kind: colKind, stackd: stack, color: cof(nm, CATF ? CATF(nm) : COLORS[(RANK(nm, k) + 1) % COLORS.length]) });
       });
       if (extra) d.measures.forEach((mm, j) => {
         if (!j) return;
@@ -486,8 +488,8 @@
     if (stacked.length && stacked[0].kind === "stack") ax.ticks.forEach((k, i) => {
       let base = 0;
       stacked.forEach((q) => {
-        const v = q.v[i] || 0; if (!v) return; const y1 = y(base + v, q), y0 = y(base, q);
-        g += `<rect x="${x(i) - bw / 2}" y="${y1}" width="${bw}" height="${Math.max(0, y0 - y1)}" fill="${q.color}" opacity=".88"${L === 0 ? drA([k], q.c.path, q.j) : ""}><title>${esc(lab(k))}: ${esc(q.name)} ${esc(fmt(v))}（計 ${esc(fmt(tops[i]))}）</title></rect>`;
+        const v = q.v[i] || 0; if (!v) return; const y1 = y(base + v, q), y0 = y(base, q), gap = y0 - y1 >= 3 && base + v < tops[i] ? 1 : 0;   // 上に段が続けば 1px 空ける（似た色が続いても境が見える。版 3.182.0）
+        g += `<rect x="${x(i) - bw / 2}" y="${y1 + gap}" width="${bw}" height="${Math.max(0, y0 - y1 - gap)}" fill="${q.color}" opacity=".88"${L === 0 ? drA([k], q.c.path, q.j) : ""}><title>${esc(lab(k))}: ${esc(q.name)} ${esc(fmt(v))}（計 ${esc(fmt(tops[i]))}）</title></rect>`;
         if (LBL.inside && y0 - y1 >= 13 && bw >= lf(v, q.name).length * 6.2 + 2) g += `<text x="${x(i)}" y="${(y0 + y1) / 2 + 4}" text-anchor="middle" class="pv-vl pv-in">${esc(lf(v, q.name))}</text>`;
         base += v;
       });
@@ -562,7 +564,7 @@
     const crosses = (b) => segs.some(([ax, ay, bx, by]) => { const k = Math.max(2, Math.ceil(Math.hypot(bx - ax, by - ay) / 2)); for (let s = 0; s <= k; s++) { const px = ax + (bx - ax) * s / k, py = ay + (by - ay) * s / k; if (px > b.x0 - 1 && px < b.x1 + 1 && py > b.y0 - 1 && py < b.y1 + 1) return true; } return false; });
     const lead = stacked.length ? { v: tops, y: (v) => y(v, stacked[0]), name: "" } : series[0] && series[0].kind === "bar" ? { v: series[0].v, y: (v) => y(v, series[0]), name: series[0].name } : null;
     if (lead && labelWant(lead.name)) {
-      thin = thinOf(lead.v, iw / Math.max(n, 1));
+      thin = thinOf(lead.v, iw / Math.max(n, 1), (v) => lf(v, lead.name));
       // 線（2 つ目の値）の点がラベルの所を通るなら、ラベルは棒の中へ（入らなければ出さない。値は棒の title で見える）。
       // 目標の棒と実績の線を重ねたとき、線が数字を横切っていた（2026-10-dashlink の 2 回目の採点）
       lead.v.forEach((v, i) => {
@@ -580,7 +582,7 @@
         while (by <= end && !clear(by)) by += 2;
         if (by > end) return;
         placed.push({ x0: x(i) - hw, x1: x(i) + hw, y0: by - 11, y1: by + 2 });
-        g += `<text x="${x(i)}" y="${by}" text-anchor="middle" class="pv-vl pv-in" style="stroke:${series[0].color};stroke-width:4px;paint-order:stroke;stroke-linejoin:round">${esc(nf(v))}</text>`;
+        g += `<text x="${x(i)}" y="${by}" text-anchor="middle" class="pv-vl pv-in" style="stroke:${series[0].color};stroke-width:4px;paint-order:stroke;stroke-linejoin:round">${esc(lf(v, lead.name))}</text>`;
       });
     }
     // 線・面の系列（版 3.41.0。利用者の要望: 折れ線で 1 つの系列にしかラベルが付かなかった）: どの系列にも付ける。
@@ -594,7 +596,7 @@
     const onBar = (b) => bars.some((o) => b.x0 < o.x1 && o.x0 < b.x1 && b.y0 < o.y1 && o.y0 < b.y1);
     const shown = new Map();         // 同じ日に同じ値の系列は、ラベルを 1 つにまとめる（字の色は墨）
     lineQ.forEach((q) => {
-      const th = thinOf(q.v, iw / Math.max(n, 1)), pos = serFmt(q.name).label, tint = series.length > 1 ? q.color : "";
+      const th = thinOf(q.v, iw / Math.max(n, 1), (v) => lf(v, q.name)), pos = serFmt(q.name).label, tint = series.length > 1 ? q.color : "";
       thin = Math.max(thin, th);
       // 1 点の札を置く → 置けたか（同じ値の系列の札が済んでいれば置けたのと同じ）。last … 1 つも置けなかった系列の最後の手（下）
       const place = (v, i, last) => {
@@ -602,13 +604,14 @@
         if (same.length && shown.has(`${i}:${v}`)) return true;
         const cy = y(v, q), others = lineQ.filter((r) => r !== q && r.v[i] != null && r.v[i] !== v).map((r) => r.v[i]);
         const low = pos === "below" || (pos !== "top" && others.length > 0 && others.every((o) => v < o));
-        // 置き場の候補: 上・下（自動は値の小さい系列が下）、次に点の右上・左上・右下・左下。
+        // 置き場の候補: 上・下（自動は値の小さい系列が下）、次に点に掛けたまま左右へずらした所（書式で決めた側は点の右・左）。
         // 自動は、線の脚も棒も避けられる所 → 自分の棒の上で線を避けられる上・下（字が棒の幅に入るときだけ。
         // はみ出すと縁取りが棒を横に切る）。無ければ出さない（値は点に指を置けば見える。版 3.182.0:
         // 前は札を線の上に敷き、線が点の手前で切れて見えた・横の候補が隣の日の棒に乗り、隣の日の値に見えた）
         const w = String(lf(v, q.name)).length * 6.4 + 4, side = w / 2 + 6;
         const ud = (low ? [[0, 15], [0, -7]] : [[0, -7], [0, 15]]).map(([dx, dy]) => [x(i) + dx, cy + dy]);
-        const tries = [...ud, ...[[side, -5], [-side, -5], [side, 13], [-side, 13]].map(([dx, dy]) => [x(i) + dx, cy + dy])];
+        // 横へ逃がすのは、札が自分の点の上（下）に掛かったままの所まで（前は点の間へ出て、どの点の値か迷った。版 3.182.0）
+        const near2 = w / 2 - 4, tries = [...ud, ...ud.flatMap(([, by]) => [near2 / 2, -near2 / 2, near2, -near2].map((dx) => [x(i) + dx, by]))];
         const at = ([cx, by]) => ({ x0: cx - w / 2, x1: cx + w / 2, y0: by - 11, y1: by + 2 });
         // 自動は最初の日より左・最後の日より右へ逃がさない（左の端の日の札が左へ逃げ、目盛りの数に見えた）
         const auto = !last && pos !== "top" && pos !== "below", inDays = ([cx]) => cx >= x(0) - 0.5 && cx <= x(n - 1) + 0.5;
@@ -675,7 +678,7 @@
   /** 縦棒・横棒・ロリポップ（dir: column・bar・lollipop）: 行の葉ごとに、列の葉（1 つ目の値）か値（グラフにする値を選ぶ）の棒（ロリポップは線と点） */
   function barChart(ctx, dir, wanted) {
     const { m, d, W, H } = ctx, data = dataRows(m).slice(0, 80), colsData = dataCols(m), j = chartAt(ctx);
-    const series = m.nc ? colsData.map((c, k) => { const nm = m.colName(c); return { name: nm, c, j, color: cof(nm, CATF ? CATF(nm) : COLORS[k % COLORS.length]) }; })
+    const series = m.nc ? colsData.map((c, k) => { const nm = m.colName(c); return { name: nm, c, j, color: cof(nm, CATF ? CATF(nm) : COLORS[RANK(nm, k) % COLORS.length]) }; })
       : [{ name: ctx.measName(d.measures[j]), c: ALL, j, color: cof(ctx.measName(d.measures[j]), COLORS[j % COLORS.length]) }];
     const vals = data.map((r) => series.map((q) => m.value(r, q.c, q.j) || 0));
     const max = topOf(Math.max(0, ...vals.flat())), lo = lowOf(max);
@@ -1108,7 +1111,7 @@
     let series;
     if (m.nc) {
       const cs = m.cols.filter((c) => c.type === "data");
-      series = cs.slice(0, 12).map((c, k) => { const nm = m.colName(c); return { name: nm, cp: c.path, mj: j, get: (r) => m.value(r, c, j) || 0, color: cof(nm, CATF ? CATF(nm) : COLORS[k % COLORS.length]) }; });
+      series = cs.slice(0, 12).map((c, k) => { const nm = m.colName(c); return { name: nm, cp: c.path, mj: j, get: (r) => m.value(r, c, j) || 0, color: cof(nm, CATF ? CATF(nm) : COLORS[RANK(nm, k) % COLORS.length]) }; });
       if (cs.length > 12) series.push({ name: `その他（${cs.length - 12}）`, get: (r) => cs.slice(12).reduce((a, c) => a + (m.value(r, c, j) || 0), 0), color: "#a9b4be" });
     } else {
       const ms = d.measures.map((x, k) => [x, k]).filter(([x]) => ADDITIVE.has(x.agg));
@@ -1818,10 +1821,11 @@
   function draw(kind, ctx) {
     const def = byKey.get(kind) || byKey.get("column");
     const H = ctx.H || (kind === "bar" || kind === "hstack" || kind === "hstack100" ? Math.max(260, Math.min(900, 26 * dataRows(ctx.m).length + 60)) : kind === "donut" ? 320 : kind === "diag45" ? 420 : kind === "xbar" ? 380 : 300);
-    const keep = [COLORS, F, LBL.top, LBL.inside, USED, SER, SDEC, LDEC, CATF, DRL];
+    const keep = [COLORS, F, LBL.top, LBL.inside, USED, SER, SDEC, LDEC, CATF, DRL, RANK];
     DRL = !!ctx.drill;
     if (ctx.colors) COLORS = ctx.colors;
     CATF = ctx.catColor || null;
+    RANK = ctx.rank || ((_, k) => k);
     USED = new Map(); SER = new Map();
     F = ctx.fmt || {};
     // 値ごとの桁（版 3.50.1）: 数値ラベルは系列の値の桁（名前で引く）。名前の分からない所は、グラフにする値の桁。目盛りは自動のまま
@@ -1830,7 +1834,7 @@
     LDEC = (ms[Math.min((ctx.s && ctx.s.chartAt) || 0, Math.max(ms.length - 1, 0))] || {}).dec ?? null;
     const lb = F.labels || (ctx.s && ctx.s.labels ? "top" : "none");
     LBL.top = lb === "top" || lb === "both"; LBL.inside = lb === "inside" || lb === "both";
-    try { const out = def.draw({ ...ctx, H }); return { ...out, used: [...USED], ser: [...SER] }; } finally { [COLORS, F, LBL.top, LBL.inside, USED, SER, SDEC, LDEC, CATF, DRL] = keep; }
+    try { const out = def.draw({ ...ctx, H }); return { ...out, used: [...USED], ser: [...SER] }; } finally { [COLORS, F, LBL.top, LBL.inside, USED, SER, SDEC, LDEC, CATF, DRL, RANK] = keep; }
   }
   /* ---- 計算列の札（版 3.121.0。利用者の改良依頼 2026-11-17 の 1。採点「計算列を集計表・グラフで使う」 の N）: 一覧の集計表と、ダッシュボードの組む所で
      同じ形・同じ言葉。カラムの欄の頭に「ƒx 計算列 n」のまとまり（畳める。画面ごとに覚える）、札の 2 段目は札の幅いっぱいに式と種類。

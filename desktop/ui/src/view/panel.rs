@@ -165,7 +165,8 @@ pub type Hook<'a> = &'a mut dyn FnMut(Div, Hit, &str) -> AnyElement;
 fn title(p: &Panel, ink: Ink) -> Div {
     let text =
         || div().whitespace_nowrap().text_size(u(fs::MD)).line_height(u(19.6)).font_weight(FontWeight::BOLD).text_color(hex(ink.ink));
-    let row = div().flex().items_center().flex_shrink(1.).min_w(u(fs::MD * 3.)).overflow_hidden();
+    // 字の箱の中で字は 1.5px ほど下に寄る（左の点・右の札と高さをそろえる）
+    let row = div().relative().top(u(-1.5)).flex().items_center().flex_shrink(1.).min_w(u(fs::MD * 3.)).overflow_hidden();
     let Some(r) = p.title_mark.clone().filter(|r| r.end <= p.title.len()) else {
         return row.child(text().min_w_0().overflow_hidden().text_ellipsis().child(p.title.clone()));
     };
@@ -945,8 +946,13 @@ fn legend_row(items: &[Leg], w: f32, window: &Window, ink: Ink) -> Div {
             text_w(window, &it.name, 12., it.mark == LegMark::Cap) + 1. + mark
         })
         .sum();
-    let gap = ((w - wide) / items.len().saturating_sub(1).max(1) as f32).floor().clamp(4., 12.);
-    let mut row = div().flex_none().h(u(LEGEND_H)).flex().items_center().gap(u(gap)).overflow_hidden().whitespace_nowrap();
+    let gap = ((w - wide) / items.len().saturating_sub(1).max(1) as f32).floor().min(12.);
+    // 詰めるときは印と自分の字の間も詰め（印がどちらの字の物か、間の差で分かる）、余った幅を並べる側で配る
+    // （間を数で決めると、画素への丸めが積み重なって最後の名前が切れた）
+    let tight = gap < 10.;
+    let own = if tight { 3. } else { 5. };
+    let row = div().flex_none().h(u(LEGEND_H)).flex().items_center().overflow_hidden().whitespace_nowrap();
+    let mut row = if tight { row.w_full().justify_between() } else { row.gap(u(gap)) };
     row = row.text_size(u(12.)).text_color(hex(ink.meta));
     for (i, it) in items.iter().enumerate() {
         let item = match it.mark {
@@ -960,7 +966,7 @@ fn legend_row(items: &[Leg], w: f32, window: &Window, ink: Ink) -> Div {
             }
             m => {
                 let (sw, sh) = if m == LegMark::Line { (16., 3.) } else { (11., 11.) };
-                let sw = div().flex_none().w(u(sw)).h(u(sh)).rounded(u(2.)).mr(u(5.)).bg(hex(it.color));
+                let sw = div().flex_none().w(u(sw)).h(u(sh)).rounded(u(2.)).mr(u(own)).relative().top(u(0.5)).bg(hex(it.color));
                 div().flex_none().flex().items_center().child(sw).child(it.name.clone())
             }
         };
