@@ -81,7 +81,7 @@ pub fn row_leaves(d: &Value) -> Vec<Vec<String>> {
     leaves(d, "r", arr(&d["dims"]["rows"]).len(), 0)
 }
 
-fn col_leaves(d: &Value) -> Vec<Vec<String>> {
+pub fn col_leaves(d: &Value) -> Vec<Vec<String>> {
     leaves(d, "c", arr(&d["dims"]["cols"]).len(), arr(&d["dims"]["rows"]).len())
 }
 

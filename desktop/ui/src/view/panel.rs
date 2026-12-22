@@ -7,8 +7,9 @@ use crate::model::bubble::Bubble;
 use crate::model::drill;
 use crate::model::edit::Tools;
 use crate::model::kpilay as kl;
-use crate::model::panel::{frac_of, js_len, BarLayout, Bars, Facets, Kpi, Mark, RefLine, Target, Trend};
+use crate::model::panel::{frac_of, js_len, BarLayout, Bars, Facets, Kpi, RefLine, Target};
 use crate::model::screen::{Body, EditVm, Panel};
+use crate::model::trend::{self, Key, Leg, LegMark, Shape, Trend, LEGEND_H};
 use crate::theme::{dash as dc, fs, pal, u};
 use crate::widgets::{alpha, hex, icon, line, rect, shadow_sm, text_at, text_w, Align, Icon};
 use gpui::prelude::*;
@@ -164,7 +165,8 @@ pub type Hook<'a> = &'a mut dyn FnMut(Div, Hit, &str) -> AnyElement;
 fn title(p: &Panel, ink: Ink) -> Div {
     let text =
         || div().whitespace_nowrap().text_size(u(fs::MD)).line_height(u(19.6)).font_weight(FontWeight::BOLD).text_color(hex(ink.ink));
-    let row = div().flex().items_center().flex_shrink(1.).min_w(u(fs::MD * 3.)).overflow_hidden();
+    // 字の箱の中で字は 1.5px ほど下に寄る（左の点・右の札と高さをそろえる）
+    let row = div().relative().top(u(-1.5)).flex().items_center().flex_shrink(1.).min_w(u(fs::MD * 3.)).overflow_hidden();
     let Some(r) = p.title_mark.clone().filter(|r| r.end <= p.title.len()) else {
         return row.child(text().min_w_0().overflow_hidden().text_ellipsis().child(p.title.clone()));
     };
@@ -482,7 +484,7 @@ pub fn render(p: &Panel, radius: f32, window: &Window, ed: Option<&EditVm>, mut 
             }
             Body::Facets(f) => body.child(facets(f, ink, &mut nums)),
             Body::Bars(b, l) => body.child(bars(b, l, ink, &p.look.style, &mut nums)),
-            Body::Trend(t) => body.child(trend(t, p.body_w, p.body_h, ink, &p.look.style, &mut nums)),
+            Body::Trend(t) => body.child(trend(t, p.body_w, window, ink, &p.look.style, &mut nums)),
             Body::Bubble(b) => body.child(bubble(b, window, ink)),
             Body::Board(b, f, ws) => body.child(table::render(b, f, ws, ink, &mut nums)),
         };
@@ -916,99 +918,152 @@ fn dr_rect(d: Div) -> Div {
     d.cursor_pointer().hover(|s| s.border_2().border_color(hex(DR_HOVER)))
 }
 
-/// 時の縦棒: 縦の目盛りと補助線・棒（不透明度 .82）・底の線・横の札・値の札。
-fn trend(t: &Trend, w: f32, h: f32, ink: Ink, style: &str, nums: &mut Nums) -> Div {
-    let g = div().size_full().relative();
+/// 時の縦棒（段 G2c-4b-1。今の画面の trendChart）: 凡例の段（書式で下でなければ図の上）と図。
+fn trend(t: &Trend, w: f32, window: &Window, ink: Ink, style: &str, nums: &mut Nums) -> Div {
+    let chart = trend_chart(t, w, window.scale_factor(), ink, style, nums);
+    let mut col = div().size_full().flex().flex_col();
+    if t.legend.is_empty() {
+        return col.child(chart);
+    }
+    let legend = legend_row(&t.legend, w, window, ink);
+    col = if t.legend_below { col.child(chart).child(legend) } else { col.child(legend).child(chart) };
+    col
+}
+
+/// 凡例の段（.dp-legend .pv-legend: 高さ 20・折り返さない・間 12・12px の灰の字。棒は 11×11 の角丸 2・線は 16×3・
+/// 見出し〈.pv-legcap〉は墨の太字で、後ろの項目との間を詰める〈margin-right -6〉）。
+/// 系列が多くて幅に入りきらなければ、間を 12px から 4px まで詰める（名前を途中で切らない。今の画面の --lg と同じ）。
+fn legend_row(items: &[Leg], w: f32, window: &Window, ink: Ink) -> Div {
+    let wide: f32 = items
+        .iter()
+        .map(|it| {
+            let mark = match it.mark {
+                LegMark::Cap => 0.,
+                LegMark::Line => 21.,
+                LegMark::Bar => 16.,
+            };
+            // 字の箱は画素へ切り上がるので 1px 足す
+            text_w(window, &it.name, 12., it.mark == LegMark::Cap) + 1. + mark
+        })
+        .sum();
+    let gap = ((w - wide) / items.len().saturating_sub(1).max(1) as f32).floor().min(12.);
+    // 詰めるときは印と自分の字の間も詰め（印がどちらの字の物か、間の差で分かる）、余った幅を並べる側で配る
+    // （間を数で決めると、画素への丸めが積み重なって最後の名前が切れた）
+    let tight = gap < 10.;
+    let own = if tight { 3. } else { 5. };
+    let row = div().flex_none().h(u(LEGEND_H)).flex().items_center().overflow_hidden().whitespace_nowrap();
+    let mut row = if tight { row.w_full().justify_between() } else { row.gap(u(gap)) };
+    row = row.text_size(u(12.)).text_color(hex(ink.meta));
+    for (i, it) in items.iter().enumerate() {
+        let item = match it.mark {
+            LegMark::Cap => {
+                let d = div().flex_none().font_weight(FontWeight::BOLD).text_color(hex(ink.ink)).mr(u(-6.)).child(it.name.clone());
+                if i > 0 {
+                    d.ml(u(6.))
+                } else {
+                    d
+                }
+            }
+            m => {
+                let (sw, sh) = if m == LegMark::Line { (16., 3.) } else { (11., 11.) };
+                let sw = div().flex_none().w(u(sw)).h(u(sh)).rounded(u(2.)).mr(u(own)).relative().top(u(0.5)).bg(hex(it.color));
+                div().flex_none().flex().items_center().child(sw).child(it.name.clone())
+            }
+        };
+        row = row.child(item);
+    }
+    row
+}
+
+/// 時の縦棒の図（凡例の段を引いた高さ t.h）: 縦の目盛りと補助線 → 印（積み上げ・積み上げ面・棒・面・線と点。model の並びのまま）→
+/// 横の札・底の線 → 棒の中の値の札 → 基準線 → 値の札（今の画面の SVG の並び）。
+fn trend_chart(t: &Trend, w: f32, scale: f32, ink: Ink, style: &str, nums: &mut Nums) -> Div {
+    let g = div().flex_none().w_full().h(u(t.h)).relative();
     if t.empty {
         return g.child(note("描く行がありません。", ink));
     }
     let mut g = crate::probe::Row::new(g);
     let l = t.layout;
-    let n = t.days.len();
+    let n = t.n;
     let base = l.pt + l.ih;
-    // 縦の目盛り: 左は描く所の左に右寄せ・右の目盛りは右の空きに左寄せ（今の画面の axisY）
-    for (f, label) in &t.ticks {
-        let y = l.pt + l.ih * (1. - f);
-        if t.grid {
-            g = g.child(rect(l.pl, y, w - l.cut - 56. - l.pl, 1., alpha(dc::GRID_LINE, ink.rule)), None);
+    // 縦の目盛り（今の画面の axisY）: 左は描く所の左に右寄せ・右は右の空きに左寄せ。補助線は左に引き、左が無ければ右に引く
+    let grid_x1 = w - l.pr;
+    let left = !t.ticks.is_empty();
+    for (ticks, right) in [(&t.ticks, false), (&t.rticks, true)] {
+        for (f, label) in ticks {
+            let y = l.pt + l.ih * (1. - f);
+            if t.grid && right != left {
+                g = g.child(rect(l.pl, y, grid_x1 - l.pl, 1., alpha(dc::GRID_LINE, ink.rule)), None);
+            }
+            let tx = if right {
+                text_at(label.clone(), w - l.cut - 50., y + 4., t.fs, 48., Align::Start)
+            } else {
+                text_at(label.clone(), l.pl - 6., y + 4., t.fs, l.pl - 8., Align::End)
+            };
+            g = g.child(tx.text_color(hex(ink.axis)), None);
         }
-        let tx = if t.right {
-            text_at(label.clone(), w - l.cut - 50., y + 4., t.fs, 48., Align::Start)
-        } else {
-            text_at(label.clone(), l.pl - 6., y + 4., t.fs, l.pl - 8., Align::End)
-        };
-        g = g.child(tx.text_color(hex(ink.axis)), None);
     }
-    let slot = l.iw / n.max(1) as f32;
-    let every = t.days.iter().skip(1).position(|d| !d.tick.is_empty()).map(|i| i + 1).unwrap_or(n.max(1));
-    let key = |d: &crate::model::panel::Day| drill::key(None, &[Value::String(d.key.clone())], &[], 0);
-    let mut inside = Vec::new();
-    match t.mark {
-        Mark::Bar => {
-            for (i, d) in t.days.iter().enumerate() {
-                if d.v == 0. || d.gap {
-                    continue;
+    let key = |k: &Key| {
+        let r: Vec<Value> = k.r.iter().map(|x| Value::String(x.clone())).collect();
+        let c: Vec<Value> = k.c.iter().map(|x| Value::String(x.clone())).collect();
+        drill::key(None, &r, &c, k.m)
+    };
+    for s in &t.shapes {
+        match s {
+            Shape::Rect { x, y, w, h, color, op, key: k, title, styled } => {
+                let (x, y, w, h) = super::look::snap((*x, *y, *w, *h), scale);
+                let bar = dr_rect(mark(x, y, w, h, *color, *op, if *styled { style } else { "" }));
+                let (el, id) = nums.wrap(bar, key(k), title.clone(), String::new());
+                g = g.child(el, Some(id));
+            }
+            Shape::Fill { pts, color, op } => {
+                g = g.child(div().absolute().size_full().child(polygon(pts.clone(), alpha(*color, *op))), None);
+            }
+            Shape::Line { pts, color, width, dash, halo, styled } => {
+                // 太い線（スタイル）: 系列の色の線は 3.6（今の画面の ST.apply）
+                let width = if *styled && style == "bold" { 3.6 } else { *width };
+                // 積み上げ棒に重ねる全体の線は白い縁（.pv-halo: 太さ 5・不透明度 .85）を先に敷く。破線は 6 引いて 4 空ける
+                if *halo {
+                    g = g.child(div().absolute().size_full().child(polyline(pts.clone(), 5., alpha(ink.surface, 0.85))), None);
                 }
-                let (x, y) = (l.x(i, n), t.y(d.v));
-                if !d.inside.is_empty() {
-                    inside.push(in_label(text_at(d.inside.clone(), x, y + 13., t.fs, l.bw, Align::Middle)));
+                let pieces = if *dash { trend::dash_runs(pts, 6., 4.) } else { vec![pts.clone()] };
+                for p in pieces {
+                    g = g.child(div().absolute().size_full().child(polyline(p, width, hex(*color))), None);
                 }
-                let bar = dr_rect(mark(x - l.bw / 2., y, l.bw, base - y, t.color, 0.82, style));
-                let (el, id) = nums.wrap(bar, key(d), d.title.clone(), String::new());
+            }
+            Shape::Dot { x, y, r, color, key: k, title } => {
+                let r = r + 0.9;
+                let dot = div()
+                    .absolute()
+                    .left(u(x - r))
+                    .top(u(y - r))
+                    .size(u(r * 2.))
+                    .rounded_full()
+                    .bg(hex(ink.surface))
+                    .border(u(1.8))
+                    .border_color(hex(*color));
+                let (el, id) = nums.wrap(dr_rect(dot), key(k), title.clone(), String::new());
                 g = g.child(el, Some(id));
             }
         }
-        Mark::Line | Mark::Area => {
-            // 面（値のある点を底から結ぶ: 不透明度 .3）→ 線（値の無い日で切る・破線は 6 引いて 4 空ける）→ 点（白の地に系列の色の縁。120 日まで）
-            let pts: Vec<Option<(f32, f32)>> = t.days.iter().enumerate().map(|(i, d)| (!d.gap).then(|| (l.x(i, n), t.y(d.v)))).collect();
-            let on: Vec<(f32, f32)> = pts.iter().flatten().copied().collect();
-            if t.mark == Mark::Area && on.len() > 1 {
-                let mut poly = vec![(on[0].0, base)];
-                poly.extend(&on);
-                poly.push((on[on.len() - 1].0, base));
-                g = g.child(div().absolute().size_full().child(polygon(poly, alpha(t.color, 0.3))), None);
-            }
-            let runs = pts.split(Option::is_none).map(|r| r.iter().flatten().copied().collect::<Vec<_>>()).filter(|r| r.len() > 1);
-            for run in runs {
-                let pieces = if t.dash { crate::model::panel::dash_runs(&run, 6., 4.) } else { vec![run] };
-                for p in pieces {
-                    g = g.child(div().absolute().size_full().child(polyline(p, 2.2, hex(t.color))), None);
-                }
-            }
-            if n <= 120 {
-                let r = if t.mark == Mark::Area { 2.2 } else { 2.8 } + 0.9;
-                for (d, p) in t.days.iter().zip(&pts) {
-                    let Some((x, y)) = *p else { continue };
-                    let dot = div()
-                        .absolute()
-                        .left(u(x - r))
-                        .top(u(y - r))
-                        .size(u(r * 2.))
-                        .rounded_full()
-                        .bg(hex(ink.surface))
-                        .border(u(1.8))
-                        .border_color(hex(t.color));
-                    let (el, id) = nums.wrap(dr_rect(dot), key(d), d.title.clone(), String::new());
-                    g = g.child(el, Some(id));
-                }
-            }
-        }
     }
-    for (i, d) in t.days.iter().enumerate() {
-        if d.tick.is_empty() {
+    let slot = l.iw / n.max(1) as f32;
+    let every = t.xticks.iter().skip(1).position(|x| !x.is_empty()).map(|i| i + 1).unwrap_or(n.max(1));
+    for (i, tick) in t.xticks.iter().enumerate() {
+        if tick.is_empty() {
             continue;
         }
-        let (x, at) = (l.x(i, n), h - l.pb + 16.);
+        let (x, at) = (l.x(i, n), t.h - l.pb + 16.);
         g = if t.rot > 0 {
-            g.child(crate::widgets::rot_text(&d.tick, x, at, t.rot, t.fs, hex(ink.axis)), None)
+            g.child(crate::widgets::rot_text(tick, x, at, t.rot, t.fs, hex(ink.axis)), None)
         } else {
-            g.child(text_at(d.tick.clone(), x, at, t.fs, (slot * every as f32 - 4.).max(8.), Align::Middle).text_color(hex(ink.axis)), None)
+            g.child(text_at(tick.clone(), x, at, t.fs, (slot * every as f32 - 4.).max(8.), Align::Middle).text_color(hex(ink.axis)), None)
         };
     }
     g = g.child(rect(l.pl, base, w - l.pr - l.pl, 1., alpha(dc::BASE_LINE, ink.rule)), None);
-    // 棒の中の値の札は棒の後・基準線の後に上の値の札（今の画面の SVG の並び）
-    for lab in inside {
-        g = g.child(lab, None);
+    let lw = |s: &str| js_len(s) as f32 * 6.4 + 4.;
+    for x in &t.insides {
+        g = g.child(in_label(text_at(x.text.clone(), x.x, x.y, t.fs, lw(&x.text), Align::Middle)), None);
     }
     for r in &t.refs {
         // 線は値の札の所で切り（model の ref_gaps）、名前は描く所の右の外（ref_pad・ref_names: 近い線の名前は 13px 離す）
@@ -1019,20 +1074,38 @@ fn trend(t: &Trend, w: f32, h: f32, ink: Ink, style: &str, nums: &mut Nums) -> D
         }
         g = g.child(ref_label(r, r.tx, r.ty, t.fs, Align::Start, ink), None);
     }
-    // 値の札は印を全部描いた後に重ねる（後の印に隠れない）。今の画面の .pv-vl は白い縁（stroke 4px）で、
-    // 棒・線に掛かっても字が読める。GPUI の字には縁が無いので、字の幅の白い板を敷く
-    for d in t.days.iter().filter(|d| !d.label.is_empty()) {
-        let lw = js_len(&d.label) as f32 * 6.4 + 4.;
-        let lab =
-            text_at(d.label.clone(), d.at.0, d.at.1, t.fs, lw, Align::Middle).font_weight(FontWeight::BOLD).text_color(hex(ink.value));
-        g = g.child(plate(lab, ink), None);
+    // 値の札は印を全部描いた後に重ねる（後の印に隠れない）。今の画面の .pv-vl は白い縁（stroke 4px）で、棒・線に掛かっても字が読める。
+    // GPUI の字には縁が無いので、字の幅の白い板を敷く。棒の中へ入れた札（線の点が棒の上の札の所を通る日）は 1 つ目の系列の色の板に白い字
+    for x in &t.labels {
+        let txt = text_at(x.text.clone(), x.x, x.y, t.fs, if x.inside { lw(&x.text).min(l.bw) } else { lw(&x.text) }, Align::Middle);
+        let lab = if x.inside {
+            in_label(txt).bg(hex(x.color.unwrap_or(ink.value))).rounded(u(3.))
+        } else {
+            // 線の値の札は線の色を濃くした字（夜の枠は暗い地なので線の色のまま）
+            let c = x.color.map_or(ink.value, |c| if ink.night() { c } else { crate::model::look::text_ink(c) });
+            // 書式で決めた側が線の上になる札だけ板を敷く。ほかは字に沿った縁取り（板は棒を横に切って見えた）
+            if x.plate {
+                plate(txt.font_weight(FontWeight::BOLD).text_color(hex(c)), ink)
+            } else {
+                let fw = lw(&x.text);
+                for (dx, dy) in HALO {
+                    let t = text_at(x.text.clone(), x.x + dx, x.y + dy, t.fs, fw, Align::Middle);
+                    g = g.child(t.font_weight(FontWeight::BOLD).text_color(hex(ink.surface)), None);
+                }
+                txt.font_weight(FontWeight::BOLD).text_color(hex(c))
+            }
+        };
+        g = g.child(lab, None);
     }
     g.done()
 }
 
+/// 字の縁取り（今の画面の SVG の白い縁 stroke 4px）: 同じ字を地の色で 8 方へ 1.8px ずらして先に置く。
+const HALO: [(f32, f32); 8] = [(-1.8, 0.), (1.8, 0.), (0., -1.8), (0., 1.8), (-1.3, -1.3), (1.3, -1.3), (-1.3, 1.3), (1.3, 1.3)];
+
 /// 白い縁の代わりの板（今の画面の SVG の字は白い縁〈stroke 4px〉で、線・円に掛かっても読める。GPUI の字には縁が無いので、字の幅の白い板を敷く）。
 fn plate(d: Div, ink: Ink) -> Div {
-    d.bg(alpha(ink.surface, 0.9)).rounded(u(3.))
+    d.bg(hex(ink.surface)).rounded(u(3.))
 }
 
 /// 横の破線（基準線: 6 引いて 3 空ける。太さ 1.6）。

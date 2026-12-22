@@ -47,10 +47,10 @@ try {
   await p.evaluate(() => document.querySelector('input[data-de-flabels][value="top"]').click()); await sleep(700); await waitDash(p);
   const lab = () => p.evaluate((sel) => {
     const svg = document.querySelector(`${sel} .dp-chart svg`), lines = [...svg.querySelectorAll("path[fill=none]")].map((x) => ({ c: x.getAttribute("stroke"), dash: x.getAttribute("stroke-dasharray") }));
-    const rgb = (h) => { const n = parseInt(h.slice(1), 16); return `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})`; };
-    const by = {}; svg.querySelectorAll("text.pv-vl").forEach((t) => { const c = t.style.fill || ""; by[c] = (by[c] || 0) + 1; });
+    // 札の字は系列の色を濃くした色（--vt）で描き、系列の色は --vn に持つ（版 3.182.0）
+    const by = {}; svg.querySelectorAll("text.pv-vl").forEach((t) => { const c = t.style.getPropertyValue("--vn"); by[c] = (by[c] || 0) + 1; });
     const sw = Object.fromEntries([...document.querySelectorAll("#dbEditor [data-de-scol]")].map((i) => [i.dataset.deScol, i.value]));
-    return { lines: lines.map((l) => ({ ...l, n: by[rgb(l.c)] || 0 })), sw, opts: [...document.querySelectorAll("input[data-de-flabels]")].map((x) => x.value) };
+    return { lines: lines.map((l) => ({ ...l, n: by[l.c] || 0 })), sw, opts: [...document.querySelectorAll("input[data-de-flabels]")].map((x) => x.value) };
   }, P("workDays"));
   let a = await lab();
   check("① 線の形の数値は 自動・なし・付ける の 3 つ（棒の中・両方を出さない）", JSON.stringify(a.opts) === JSON.stringify(["", "none", "top"]), a.opts);
@@ -63,9 +63,8 @@ try {
   const l1 = a.lines.find((l) => a.sw["L-1"] === l.c), l2 = a.lines.find((l) => a.sw["L-2"] === l.c), cr = a.lines.find((l) => a.sw.CR1 === l.c);
   check("① 系列ごと: L-1 は出さない・CR1 は付いたまま・L-2 は破線", l1.n === 0 && cr.n >= 3 && l2.n >= 1 && l2.dash && !cr.dash, a.lines);
   const below = await p.evaluate((sel) => { const svg = document.querySelector(`${sel} .dp-chart svg`); const c = document.querySelector('#dbEditor [data-de-scol="L-2"]').value;
-    const n = parseInt(c.slice(1), 16), rgb = `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})`;
     const pts = [...svg.querySelectorAll("circle")].filter((x) => x.getAttribute("stroke") === c).map((x) => [+x.getAttribute("cx"), +x.getAttribute("cy")]);
-    const ts = [...svg.querySelectorAll("text.pv-vl")].filter((t) => t.style.fill === rgb).map((t) => [+t.getAttribute("x"), +t.getAttribute("y")]);
+    const ts = [...svg.querySelectorAll("text.pv-vl")].filter((t) => t.style.getPropertyValue("--vn") === c).map((t) => [+t.getAttribute("x"), +t.getAttribute("y")]);
     return ts.filter(([x, y]) => { const pt = pts.find((q) => Math.abs(q[0] - x) < 0.5); return pt && y > pt[1]; }).length / Math.max(1, ts.length); }, P("workDays"));
   check("① L-2 の数値は点の下（重なる所だけ上へ逃げる）", below >= 0.6, below);
   // ② 組む所の外枠

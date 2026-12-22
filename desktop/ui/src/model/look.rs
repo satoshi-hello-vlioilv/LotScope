@@ -32,6 +32,20 @@ fn to_hex(v: [f64; 3]) -> u32 {
     v.iter().fold(0, |a, x| a << 8 | (x.round().clamp(0., 255.) as u32))
 }
 
+/// 白の上の小さい字に使う色（今の画面の textInk）: 色相はそのまま、コントラスト（WCAG）が 4.5 以上になるまで濃くする。
+pub fn text_ink(c: u32) -> u32 {
+    let at = |k: f64| [16, 8, 0].map(|s| (((c >> s) & 0xff) as f64 * k).round());
+    let lum = |rgb: [f64; 3]| -> f64 {
+        let f = rgb.map(|v| if v / 255. <= 0.04045 { v / 255. / 12.92 } else { ((v / 255. + 0.055) / 1.055).powf(2.4) });
+        f[0] * 0.2126 + f[1] * 0.7152 + f[2] * 0.0722
+    };
+    let mut k = 1.;
+    while 1.05 / (lum(at(k)) + 0.05) < 4.5 {
+        k -= 0.02;
+    }
+    at(k).iter().fold(0, |a, v| (a << 8) | *v as u32)
+}
+
 /// c を白へ t（0〜1）だけ寄せる（lighten）。
 pub fn lighten(c: u32, t: f64) -> u32 {
     let [r, g, b] = rgb(c);
@@ -415,6 +429,14 @@ pub fn own_add(p: &mut Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 線の値の札の字の色: 淡い色は濃く（色相は同じ）・足りている色はそのまま。
+    #[test]
+    fn text_ink_reads_on_white() {
+        assert_eq!(text_ink(0xb5822a), 0x986d23);
+        assert_eq!((text_ink(0x33404d), text_ink(0)), (0x33404d, 0));
+        assert_ne!(text_ink(0xc9564a), 0xc9564a);
+    }
 
     /// 色の組の色が今の画面（dashboard-style.js の PALETTES。濃淡は hsl から作る）と同じ（node で書き出した字）。
     #[test]

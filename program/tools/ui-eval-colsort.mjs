@@ -12,6 +12,9 @@
 // 6. 数の式は数の大小、字の式は字の順。Shift＋クリックでふつうの列と組める（2 つ目のキーが効く）
 // 7. まとめた表の中の並べ替えにも使え、読み直しても残る（件数の行の並べ替えの札に出る）
 // 8. 仕掛（データ元 wip）の計算列でも同じ
+// 意味の順で並ぶ（利用者の指摘 2026-12: 見出しを押しても昇順・降順に正しく並ばない。値の書き方ごとの表は tests/fixtures/order_cases.json。版 3.182.0）
+// 9. 書き方の混じる日付の列「発生日」（20260924・2024-05-07 10:00）を押すと、▲ は古い順・▼ は新しい順。日付と読めない字（不明）と空欄はどちらの向きでも後ろ
+//    （▲ の最初のページに日付が出る）。3 度目で元の並びに戻る
 // 全部合えば終了コード 0。
 import { launch, sleep } from "./ui-harness.mjs";
 
@@ -144,6 +147,26 @@ try {
   full = await fullCalc("/api/src/wip", q, "材質調質", "[製造材質] + '/' + [製造調質]");
   check("8. 仕掛の計算列「材質調質」でも ▲ に並ぶ（/api/src/wip に式を添える。全件で字の順・ページは全件の先頭）",
     sortedBy(full, "asc") && new Set(full).size > 1 && v.length > 0 && v.every((x, k) => x === full[k]) && !!q && !!q.get("calc"), { page: v.slice(0, 3), full: [...new Set(full)].slice(0, 6) });
+
+  // ---------- 9. 書き方の混じる日付の列（品質異常の発生日）
+  await setup(p, { layout: { [LOT]: layoutOf(["ロット番号", "発生日", "設備"]) } });
+  const lots0 = await colVals("ロット番号");
+  const days = (qs) => p.evaluate(async (qs) => {
+    const u = new URLSearchParams(qs); u.set("page", "1"); u.set("page_size", "5000");
+    const rows = (await (await fetch(`/api/lotlist?${u}`)).json()).rows.map((r) => String(r["発生日"] ?? "").trim());
+    const at = (s) => { const m = /^(\d{4}|\d{2}(?=[-/.]))[-/.年]?(\d{1,2})[-/.月]?(\d{1,2})日?(?:[ T](\d{1,2}):(\d{2}))?/.exec(s); return m ? [m[1].padStart(4, "20"), ...m.slice(2)].map((x) => String(x || 0).padStart(2, "0")).join("") : ""; };
+    return { raw: rows, at: rows.map((s) => (s ? at(s) : "")) };
+  }, qs.toString());
+  for (const [dir, word] of [["asc", "▲ 古い順"], ["desc", "▼ 新しい順"]]) {
+    await clickHead("発生日");
+    const got = await days(asked[asked.length - 1]), n = got.at.filter(Boolean).length, seen = await colVals("発生日");
+    const forms = new Set(got.raw.filter(Boolean).map((s) => s.replace(/\d/g, "9")));
+    check(`9. 「発生日」を押す → ${word}（全件・書き方 2 通り以上・読めない字と空欄は後ろ・最初のページに日付が出る）`,
+      (await head(p)).find((h) => h.c === "発生日").sort === dir && forms.size > 1 && n > 0 && n < got.at.length
+      && got.at.slice(0, n).every(Boolean) && sortedBy(got.at.slice(0, n), dir) && /\d/.test(seen[0]), { forms: [...forms], n, all: got.at.length, seen: seen.slice(0, 4), at: got.at.slice(0, 6) });
+  }
+  await clickHead("発生日");
+  check("9. 3 度目で外れ、元の並びに戻る", (await head(p)).find((h) => h.c === "発生日").sort === "" && JSON.stringify(await colVals("ロット番号")) === JSON.stringify(lots0), null);
 } catch (e) {
   console.error(e); fails.push(String(e));
 } finally {

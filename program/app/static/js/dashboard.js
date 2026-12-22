@@ -148,7 +148,9 @@
     return x;
   }
   /** 描くときの組み（スライサーのパネルは選んだ値など・合計で見ているパネルは _flat） */
-  const viewOf = (p) => (S.flat.has(p.id) ? { ...slicerView(withView(p, true)), _flat: true } : slicerView(withView(p, true)));
+  const viewOf = (p) => ({ ...slicerView(withView(p, true)), ...(S.flat.has(p.id) ? { _flat: true } : {}), ...((p.eorder || []).length && p.source === "work" ? { _eqs: workEqs() } : {}) });
+  /** 作業実績の設備の決まった順の名前（手で並べたパネルの色を決める: dashboard-panels.js の handRank） */
+  const workEqs = () => ((S.sources.find((x) => x.key === "work") || {}).equips || []).map((e) => e.name);
   /* 積み上げ ⇄ 合計（版 3.136.0。利用者の要望 2026-12-03）: 積み上げの形のパネルを、一時的に棒 1 本の合計で見る（押せば明細も合計の行）。
      保存しない（この画面を開いている間だけ）。切り替えは見出しの 2 つの札と右クリックのメニュー */
   const flatOn = (id) => S.flat.has(id);
@@ -524,7 +526,7 @@
     const src = name(p.source) || (a && a.d && a.d.sourceName);
     const equip = p.equip ? ((S.sources.find((x) => x.key === "work") || {}).equips || []).find((e) => e.key === p.equip)?.name
       : (p.equips || []).length ? eqWord(p.equips) : "";
-    const split = a && a.d && a.d.esplit && (p.equips || []).length !== 1 ? `（${SPLIT_NAME[a.d.esplit] || ""}）` : "";
+    const split = a && a.d && a.d.esplit && (p.equips || []).length !== 1 ? `（${a.d.esplit === "series" && p.egroup ? "グループごとの系列" : SPLIT_NAME[a.d.esplit] || ""}）` : "";
     const per = a && a.d ? P.periodText(p, a.d) : "";
     const cond = (p.filters || []).length ? `条件 ${p.filters.length}` : "";
     return [src + (equip ? `・${equip}` : p.source === "work" ? "・全設備" : "") + split, per, cond].filter(Boolean).join("　");

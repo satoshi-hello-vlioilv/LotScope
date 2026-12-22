@@ -302,6 +302,16 @@ pub fn slice_title(title: &str, word: Option<&str>) -> (String, Option<std::ops:
     }
 }
 
+/// 設備を手で並べた作業実績のパネルに、設備の決まった順の名前（_eqs）を付ける（系列の色を決める: trend の hand_rank）。ほかはそのまま。
+pub fn with_eqs(panel: &Value, sources: &[Value]) -> Value {
+    let mut p = panel.clone();
+    if !arr(&p["eorder"]).is_empty() && s(&p, "source") == "work" {
+        let eqs = sources.iter().find(|x| s(x, "key") == "work").map(|w| arr(&w["equips"])).unwrap_or(&[]);
+        p["_eqs"] = eqs.iter().map(|e| e["name"].clone()).collect();
+    }
+    p
+}
+
 /// パネルの添え書き（metaOf。合わせた表は空）: 「実績・全設備　前日 10/2（現場歴）」。sources は /api/dashboard/sources の items。
 pub fn meta_text(panel: &Value, d: Option<&Value>, sources: &[Value], groups: &[(String, Vec<String>)]) -> String {
     if s(panel, "visual") == "board" {
@@ -333,6 +343,7 @@ pub fn meta_text(panel: &Value, d: Option<&Value>, sources: &[Value], groups: &[
             format!(
                 "（{}）",
                 match e {
+                    "series" if panel["egroup"].is_object() => "グループごとの系列",
                     "series" => "設備ごとの系列",
                     "facet" => "設備ごとに並べる",
                     "sum" => "合算",
@@ -495,6 +506,16 @@ mod tests {
         let p = json!({"source": "work", "equips": ["A", "B", "C", "D"], "visual": "bar"});
         assert_eq!(meta_text(&p, Some(&json!({"esplit": "sum"})), &srcs, &[]), "実績・A・B・C ほか 1（合算）");
         assert_eq!(meta_text(&json!({"visual": "board"}), None, &srcs, &[]), "");
+        // グループ合算は「グループごとの系列」（前は「設備ごとの系列」のまま）
+        let mut q = json!({"source": "work", "visual": "time"});
+        assert_eq!(meta_text(&q, Some(&json!({"esplit": "series"})), &srcs, &[]), "実績・全設備（設備ごとの系列）");
+        q["egroup"] = json!({"mode": "panel"});
+        assert_eq!(meta_text(&q, Some(&json!({"esplit": "series"})), &srcs, &[]), "実績・全設備（グループごとの系列）");
+        // 設備を手で並べた作業実績のパネルだけに、決まった順の名前を付ける
+        let src = [json!({"key": "work", "equips": [{"name": "CR1"}, {"name": "SL1"}]})];
+        assert_eq!(with_eqs(&json!({"source": "work", "eorder": ["SL1"]}), &src)["_eqs"], json!(["CR1", "SL1"]));
+        assert!(with_eqs(&json!({"source": "work"}), &src)["_eqs"].is_null());
+        assert!(with_eqs(&json!({"source": "src:x", "eorder": ["B"]}), &src)["_eqs"].is_null());
         let r = json!({"period": {"column": "日付", "kind": "range", "name": "x", "ranges": [{"from": "2026-10-01", "to": "2026-10-03"}]}});
         assert_eq!(period_text(&json!({}), &r), "10/1〜10/3（日付）");
     }

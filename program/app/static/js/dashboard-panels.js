@@ -37,6 +37,13 @@
   const hash = (t) => { let h = 0; for (const ch of String(t)) h = (h * 31 + ch.codePointAt(0)) >>> 0; return h; };
   /** その図の名前の並び → 名前ごとの色（名前で決まる色。図の中で同じ色が重なれば次の色へ＝同じ図に同じ色は出さない） */
   const catColors = (names, list = CAT) => C.catColors(names, list);
+  /** 設備を手で並べたパネル（eorder）の系列の色の番号: 決まった順（p._eqs。作業実績の設備の並び。無い元は名前の順）のときの番号のまま
+      （並べ替えても、同じ設備は同じ色。版 3.182.0）。設備のほかの名前（グループ）は、いまの並びのまま先頭に。手で並べていなければ null */
+  function handRank(p, names) {
+    if (!(p.eorder || []).length) return null;
+    const eqs = p._eqs || [...names].sort(), at = new Map([...names].sort((a, b) => eqs.indexOf(a) - eqs.indexOf(b)).map((n, i) => [n, i]));
+    return (n, k) => at.get(n) ?? k;
+  }
   /** パネルの系列の色の並び（色の組を選んでいればその組。無ければデータの種類の色から） */
   function seriesColors(p) {
     if (p._facetColor) return [p._facetColor, ...C.COLORS.filter((c) => c !== p._facetColor)];   // 並べる: その設備の色（重ねるときの系列の色と同じ）
@@ -284,6 +291,8 @@
   /* 積み上げを一時的に合計にする（版 3.136.0。利用者の要望 2026-12-03: ドリルダウンのとき、積み上げを解いて棒 1 本の合計で見たい）。
      列の段を外した答えにする（サーバーは列の段の頭が空の数〈その行の全体〉をいつも返すので、数え直さない。明細の鍵も列が空の鍵になる） */
   const STACKS = new Set(["time", "stack", "stack100", "hstack", "hstack100", "stackarea", "longterm", "capacity"]);
+  /** 時系列の形: 低いパネル（1280 の 131px）でも凡例を出す（系列を色だけで見分けさせない。版 3.182.0） */
+  const TREND = new Set(["time", "line", "area", "combo", "stackarea"]);
   /** 合計にできるか（積み上げの形で、列に段がある答え） */
   const stackable = (p, d) => !!d && STACKS.has(p.visual) && !p.link && ((d.dims || {}).cols || []).length > 0;
   function flatAnswer(d) {
@@ -304,7 +313,7 @@
     }
     // 凡例を描く高さ（列の段・値が 2 つ以上のときだけ。低いパネルでは出さない）
     const fm = serFmt(p.fmt, d.measures);
-    const wantLegend = fm.legend !== "none" && (m.nc > 0 || d.measures.length > 1 || ["bubble", "diag45", "xbar", "violin", "waterfall", "longterm", "capacity"].includes(kind)) && (H >= 150 || (H >= 90 && LONG.has(kind))) && kind !== "donut" && kind !== "treemap";
+    const wantLegend = fm.legend !== "none" && (m.nc > 0 || d.measures.length > 1 || ["bubble", "diag45", "xbar", "violin", "waterfall", "longterm", "capacity"].includes(kind)) && (H >= 150 || (H >= 120 && TREND.has(kind)) || (H >= 90 && LONG.has(kind))) && kind !== "donut" && kind !== "treemap";
     const gh = Math.max(60, H - (wantLegend ? 20 : 0));
     const colors = seriesColors(p), pal = ST.paletteOf(fm);
     const r0 = (d.dims.rows || [])[0], few = m.nr === 1 && m.nc === 0 && r0 && !r0.column.startsWith("@") && !C.isTimeDim(r0) && m0.rows.filter((r) => r.type === "data").length <= 8;   // 描けた行でなく全部の行で決める（版 3.120.0: 窓が狭いと行を減らして色が替わった）
@@ -315,7 +324,9 @@
     const cols = link && !(fm.palette) ? d.measures.map((x, j) => ROLE_COLOR[x.role] || colors[j % colors.length]) : colors;
     // 列の段の種類（厚・薄など 8 つまで）の系列は名前で決まる色（集計表と同じ。色の組を選んだ・別のデータと合わせたときは今までの色）
     const catColor = !link && !pal && !p._facetColor ? C.fewColors(d.dims.cols, m0.cols.filter((c) => c.type === "data").map((c) => m0.colName(c))) : null;
-    const out = C.draw(kind, { m, d, s, W, H: gh, measName: seriesNamer(d.measures), dimName: (x) => dimName(x, p), label: (c) => c, compact: true, colors: cols, rowColor, catColor, fmt: fm, oneAxis: link, drill: true, flat: !!p._flat });
+    const cd = d.dims.cols || [], eqCol = cd.length === 1 && /^@e(quip|group)$/.test(cd[0].column);
+    const rank = eqCol ? handRank(p, m0.cols.filter((c) => c.type === "data").map((c) => m0.colName(c))) : null;
+    const out = C.draw(kind, { m, d, s, W, H: gh, measName: seriesNamer(d.measures), dimName: (x) => dimName(x, p), label: (c) => c, compact: true, colors: cols, rowColor, catColor, rank, fmt: fm, oneAxis: link, drill: true, flat: !!p._flat });
     if (!p._facetColor) { drawn.set(p.id, new Map(out.used || [])); drawnSer.set(p.id, new Map(out.ser || [])); }
     // スタイル（版 3.69.0。角丸・グラデーション・枠だけ・淡い塗り・影・太い線）: 系列・項目の色で塗った印だけに当てる
     if (fm.style) out.svg = ST.apply(out.svg, fm.style, [...cols, ...(out.used || []).map((x) => x[1])]);
@@ -329,7 +340,9 @@
     const legPlain = (out.legend || "").replace(/<small class="pv-cnote">[\s\S]*?<\/small>/g, ""), legItems = (legPlain.match(/<i[ >]/g) || []).length;
     const legW = C.textW(legPlain.replace(/<[^>]+>/g, ""), 12) + legItems * 28, noteFits = !!out.note && legW + C.textW(out.note, 12) + 16 <= W;
     const legNote = lowLeg && noteFits;
-    const legend = wantLegend ? `<div class="dp-legend">${legNote ? (out.legend || "").replace(/<small class="pv-cnote">/g, '<small class="pv-cnote dp-lnote">') : (out.legend || "").replace(/<small class="pv-cnote">[\s\S]*?<\/small>/g, "")}</div>` : "";
+    // 系列が多くて入りきらなければ、間を 12px から 4px まで詰める（名前を途中で切らない）
+    const legGap = legItems > 1 ? Math.max(4, Math.min(12, Math.floor((W - (legW - legItems * 12)) / (legItems - 1)))) : 12;
+    const legend = wantLegend ? `<div class="dp-legend" style="--lg:${legGap}px">${legNote ? (out.legend || "").replace(/<small class="pv-cnote">/g, '<small class="pv-cnote dp-lnote">') : (out.legend || "").replace(/<small class="pv-cnote">[\s\S]*?<\/small>/g, "")}</div>` : "";
     const cls = `dp-chart${fm.grid === false ? " no-grid" : ""}${fm.size ? ` fs-${fm.size}` : ""}`;
     box.innerHTML = legBottom ? `<div class="${cls}">${out.svg}${sideOk ? out.side : ""}</div>${legend}` : `${legend}<div class="${cls}">${out.svg}${sideOk ? out.side : ""}</div>`;
     return [note, legNote && wantLegend ? "" : out.note || ""].filter(Boolean).join("・");   // 形からの知らせ（ウォーターフォールの「計の棒は出しません」など）も下に
@@ -610,7 +623,7 @@
     const fm0 = p.fmt || {}, j = Math.min((p.body || {}).chartAt || 0, ((d.measures || []).length || 1) - 1);
     const leafMax = (a) => { const nr = a.dims.rows.length, nc = a.dims.cols.length; return Math.max(0, ...a.cells.filter((c) => c.r.length === nr && c.c.length === (nc && STACKS.has(p.visual) ? 0 : nc)).map((c) => +c.v[j] || 0)); };
     const top = Math.max(...shown.map((f) => leafMax(f.answer)));
-    const pal = seriesColors(p), base = (n, i) => (fm0.colors || {})[n] || pal[(i + 1) % pal.length];
+    const pal = seriesColors(p), rank = handRank(p, fs.map((f) => f.name)) || ((_, i) => i), base = (n, i) => (fm0.colors || {})[n] || pal[(rank(n, i) + 1) % pal.length];
     const one = (f, i) => ({ ...p, esplit: "", _facetColor: base(f.name, i), fmt: { ...fm0, legend: fm0.legend || (kpiLike ? "none" : ""), ...(fm0.ymax == null && top > 0 && !kpiLike && p.visual !== "none" ? { ymax: top } : {}) } });
     box.querySelectorAll(".dp-facet").forEach((sec, i) => {
       sec.style.setProperty("--fc0", base(shown[i].name, i));

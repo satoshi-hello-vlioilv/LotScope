@@ -2252,21 +2252,45 @@
    "why": "版 3.179.0: 横棒への書式（数値ラベルを棒の中・目盛りの最大・基準線の置き場と名前と色・範囲の外の線は端・字の大きさ「大」13px・名前に決めた色）と数値ラベルの置き方（LBL）。版 3.180.0: 右の値は系列の数値を出さない・パネルの数値ラベルが「なし」なら出さない（values。前は「なし」でも右に数が出た）",
    "mutation": "版 3.179.0 に流した: 書式の目盛りの最大（ymax）を見ない → bars_follow_the_chart_format と trend_follows_the_chart_format が FAILED。版 3.180.0 に流した: values をいつも true・「なし」を見ない → どちらも FAILED"
   },
-  "desktop/ui/src/model/panel.rs#trend_follows_the_chart_format": {
-   "why": "版 3.179.0: 時の縦棒への書式（目盛りの最小・最大・補助線を外す・数値ラベルを両方〈棒の中は入る日だけ〉・基準線〈範囲の外は端〉・系列の数値を出さない）。版 3.180.0: 両方は棒の中に書けた日に上へ同じ数を重ねない（中に入らない低い棒だけ上）・線にした系列は線の形（前の「線は後の段」の知らせを外した）",
-   "mutation": "版 3.179.0 に流した: 書式の補助線（grid: false）を見ない → trend_follows_the_chart_format が FAILED。版 3.180.0 に流した: 棒の中に書けた日も上に値の札を置く → FAILED"
+  "desktop/ui/src/model/trend.rs#trend_follows_the_chart_format": {
+   "why": "版 3.179.0: 時の縦棒への書式（目盛りの最小・最大・補助線を外す・数値ラベルを両方〈棒の中は入る日だけ〉・基準線〈範囲の外は端〉・系列の数値を出さない）。版 3.180.0: 両方は棒の中に書けた日に上へ同じ数を重ねない（中に入らない低い棒だけ上）・線にした系列は線の形（前の「線は後の段」の知らせを外した）。版 3.182.0 で model::trend へ移した",
+   "mutation": "版 3.179.0 に流した: 書式の補助線（grid: false）を見ない → trend_follows_the_chart_format が FAILED。版 3.180.0 に流した: 棒の中に書けた日も上に値の札を置く → FAILED。版 3.182.0 に移した先で流した: 中に書けた日も上へ札を置く・書式の補助線を見ない → trend_follows_the_chart_format が FAILED"
   },
-  "desktop/ui/src/model/panel.rs#trend_dates_tilt_like_the_web": {
-   "why": "版 3.180.0: 時の縦棒の横軸の日付の形（書式の xdate: 月/日・月/日(曜)・年/月/日 など）と字の向き（xrot 45・90 は斜め・縦。札の間引きは 18px おき・下の空きは字数で足す tiltPad）。今の画面の trendTicks・xText と同じ",
-   "mutation": "版 3.180.0 に流した: 傾けた札の下の空き（tilt_pad）を足さない → trend_dates_tilt_like_the_web が FAILED"
+  "desktop/ui/src/model/trend.rs#trend_dates_tilt_like_the_web": {
+   "why": "版 3.180.0: 時の縦棒の横軸の日付の形（書式の xdate: 月/日・月/日(曜)・年/月/日 など）と字の向き（xrot 45・90 は斜め・縦。札の間引きは 18px おき・下の空きは字数で足す tiltPad）。今の画面の trendTicks・xText と同じ。版 3.182.0 で model::trend へ移した",
+   "mutation": "版 3.180.0 に流した: 傾けた札の下の空き（tilt_pad）を足さない → trend_dates_tilt_like_the_web が FAILED。版 3.182.0 に移した先で流した: 傾けた札の下の空きを足さない → trend_dates_tilt_like_the_web が FAILED"
   },
-  "desktop/ui/src/model/panel.rs#trend_draws_lines_like_the_web": {
-   "why": "版 3.180.0: 時の縦棒の系列の形（今の画面の trendSeries・trendScale・trendMarks）: 線・面・破線・右の目盛り（0 からのきりの良い最大・右を 56px 空ける・範囲の外へも留めない）・足し上げない数え方の欠けた日は線を切る",
-   "mutation": "版 3.180.0 に流した: 右の目盛りも書式の縦軸の範囲にする・欠けた日も 0 にする → どちらも trend_draws_lines_like_the_web が FAILED"
+  "desktop/ui/src/model/trend.rs#trend_draws_lines_like_the_web": {
+   "why": "版 3.180.0: 時の縦棒の系列の形（今の画面の trendSeries・trendScale・trendMarks）: 線・面・破線・右の目盛り（0 からのきりの良い最大・右を 56px 空ける・範囲の外へも留めない）・足し上げない数え方の欠けた日は線を切る。版 3.182.0 で model::trend へ移した",
+   "mutation": "版 3.180.0 に流した: 右の目盛りも書式の縦軸の範囲にする・欠けた日も 0 にする → どちらも trend_draws_lines_like_the_web が FAILED。版 3.182.0 に移した先で流した: 右の目盛りも書式の縦軸の範囲にする・足し上げない値の無い日も 0 にする → trend_draws_lines_like_the_web が FAILED"
   },
-  "desktop/ui/src/model/panel.rs#line_labels_and_dashes": {
-   "why": "版 3.180.0: 線・面の値の札の置き場（今の画面の trendLabels）: 上・下（書式の下は下から）→ 点の右上・左上・右下・左下の、点と線の脚を避けられる所・描く所の内・置いた札と重ならない所。上・下を決めていれば、その側の真上か真下 → その側の横 → 反対の側で脚を避けられる所 → その側に札を敷く（前は脚の上に札を敷き、下にした山の値が下りの 2 本の線の間に入った: 採点の減点）。破線（6 引いて 4 空ける）の模様は角をまたいで続く",
-   "mutation": "版 3.180.0 に流した: 横へ逃がす幅を 0 にする・脚ごとに模様を頭から数え直す・決めた側の横を外す・下に決めたとき上の横を試す・反対の側を試さない・反対の側を先に試す → どれも line_labels_and_dashes が FAILED"
+  "desktop/ui/src/model/trend.rs#line_label_spots_and_dashes": {
+   "why": "版 3.180.0: 線・面の値の札の置き場（今の画面の trendLabels）: 上・下（書式の下は下から）→ 点の右上・左上・右下・左下の、点と線の脚を避けられる所・描く所の内・置いた札と重ならない所。上・下を決めていれば、その側の真上か真下 → その側の横 → 反対の側で脚を避けられる所 → その側に札を敷く（前は脚の上に札を敷き、下にした山の値が下りの 2 本の線の間に入った: 採点の減点）。破線（6 引いて 4 空ける）の模様は角をまたいで続く。版 3.182.0 で model::trend へ移した。版 3.182.0: 自動の札を横へ逃がすのは、自分の点の上（下）に掛かったままの所まで（点の間へ出て、どの点の値か迷った）",
+   "mutation": "版 3.180.0 に流した: 横へ逃がす幅を 0 にする・脚ごとに模様を頭から数え直す・決めた側の横を外す・下に決めたとき上の横を試す・反対の側を試さない・反対の側を先に試す → どれも line_label_spots_and_dashes が FAILED。版 3.182.0 に移した先で流した: 線の脚に掛かる所にも札を置く（図の中の谷の日で見る） → line_label_spots_and_dashes が FAILED。自動の横の候補が隣の日の棒に乗る・自動の札を線の上にも置く → FAILED。自動の札を点から外れる所まで逃がす → FAILED"
+  },
+  "desktop/ui/src/model/trend.rs#ref_lines_break_at_labels": {
+   "why": "版 3.182.0（panel.rs から移した分）: 時の縦棒の基準線は値の札を横切る所で切り、名前は描く所の右の外。点の枠では切らない",
+   "mutation": "版 3.182.0 に流した: 値の札で切らない・点の枠でも切る → ref_lines_break_at_labels が FAILED"
+  },
+  "desktop/ui/src/model/trend.rs#column_series_stack_with_a_total_line": {
+   "why": "版 3.182.0: 列の段の系列（今の画面の trendSeries・trendScale・trendMarks・trendLegend）: 足し上げる値は列ごとに積み、色は種類の名前の順で決まり、2 つ目からの値は全体の線（右の目盛り・墨・白い縁）。縦軸は積んだ高さで決め、凡例は左右を言う",
+   "mutation": "版 3.182.0 に流した: 積み上げず線にする・全体の線に白い縁を敷かない・全体の線を左の目盛りにする・縦軸を積んだ高さで決めない・種類の色を名前の順にしない → column_series_stack_with_a_total_line が FAILED"
+  },
+  "desktop/ui/src/model/trend.rs#column_series_legend_and_lines": {
+   "why": "版 3.182.0: 列の段の系列で値が 1 つのときの凡例（名前だけ・なし・下・150 未満は出さない）と、足し上げない値の列ごとの線（無い日は値なし）・名前に決めた色が先",
+   "mutation": "版 3.182.0 に流した: 名前に決めた色を見ない・凡例を低いパネルでも出す・凡例の「なし」を見ない・足し上げない値の無い日も 0 にする・縮めた枠の高さで凡例を決める → column_series_legend_and_lines が FAILED"
+  },
+  "desktop/ui/src/model/trend.rs#combo_axes_follow_the_peak_ratio": {
+   "why": "版 3.182.0: 組み合わせの既定（1 つ目は棒・ほかは線・桁が 3 倍より違えば右の目盛り）と、棒の系列が 2 つ以上なら横に並べる",
+   "mutation": "版 3.182.0 に流した: 桁の差で右の目盛りにしない・2 つの棒を重ねる → combo_axes_follow_the_peak_ratio が FAILED"
+  },
+  "desktop/ui/src/model/trend.rs#labels_avoid_the_axis_ticks": {
+   "why": "版 3.182.0: 値の札は縦の目盛りの字に重ならない（今の画面の trendAxes の tickBoxes と同じ。前は両方の画面で、右の端の日の札が右の目盛りの字に重なった）",
+   "mutation": "版 3.182.0 に流した: 右の目盛りの字を障りにしない → labels_avoid_the_axis_ticks が FAILED"
+  },
+  "desktop/ui/src/view/look.rs#snapped_boxes_close": {
+   "why": "版 3.182.0: 積み上げの棒の端を画素に合わせる。GPUI は置き場と高さを別々に画素へ丸めるので、端の座標が同じ 2 つの棒の間に 1px の白い筋が空くか重なった（1.25 倍の画面の撮影で見つけた）",
+   "mutation": "版 3.182.0 に流した: 高さを端の差でなく別に丸める → snapped_boxes_close が FAILED"
   },
   "desktop/ui/src/model/panel.rs#ref_names_sit_outside_and_lines_break_at_labels": {
    "why": "版 3.180.0: 基準線（今の画面の refPad・refGaps・refNames と同じ決まり）: 名前は描く所の右の外（入らなければ右を空ける。右の目盛りがあれば目盛りの字の外）・近い線の名前は 13px 離す・時の縦棒の横の線も横棒の縦の線も値の札を横切る所で切る。前は名前を描く所の中に置き、右の端の棒の値の札や棒に重なり、線が値の字を横切った（採点の減点）",
@@ -2307,6 +2331,34 @@
   "desktop/src/mirror.rs#a_copy_of_a_replaced_source_does_not_take_the_ledger": {
    "why": "版 3.181.0: 写している間に元を替えた（A→B→A の速い切り替え）とき、書き終えた前の元（B）の写しで台帳のいまの写しを上書きしない（上書きすると元は A なのに台帳は B を指し、A を写し待ちにし、元を替えて保存するときの前の写しの表〈table_for〉が B の表を答える。check-all の cargo-test で table_keep の ⑬ がまれに「品質情報」を答えた割れの元）。遅くする口（slow の copy）で B を写している途中に元を戻し、確かめと置き換えを元の設定の錠の中で行う形を見る",
    "mutation": "版 3.181.0 に流した: 置き換える前の元の確かめを外す（if false &&）→ a_copy_of_a_replaced_source_does_not_take_the_ledger が FAILED（updated が true・台帳が B を指す）"
+  },
+  "desktop/ui/src/model/trend.rs#labels_in_bars_avoid_the_dots": {
+   "why": "値の札（棒の上・棒の中・線）が線の点と脚を隠さない。棒の中の札は点の下へずらし、頭から 40px まで・底に入らなければ出さない（G2c-4b-1 の採点 1・2 回目の重なり −5）",
+   "mutation": "版 3.182.0 に流した: 棒の上の札が脚を見ない・棒の中の札が脚を見ない・棒の中の札が点を見ない・底を見ない・40px の限りを外す・自動の札を線の上にも置く・棒より広い札も棒の上に置く・目盛りの列へ逃がす → どれも labels_in_bars_avoid_the_dots が FAILED"
+  },
+  "desktop/ui/src/model/look.rs#text_ink_reads_on_white": {
+   "why": "線の値の札の字は、系列の色のままでは白の上で 3.39 しかないので、4.5 以上になるまで濃くする（今の画面の textInk と同じ答え）",
+   "mutation": "版 3.182.0 に流した: 濃くする目当てを 4.5 から 3 に下げる → text_ink_reads_on_white が FAILED"
+  },
+  "desktop/ui/src/model/trend.rs#a_line_always_shows_one_label": {
+   "why": "棒が細かく並ぶ図で、数値ラベルを付けた線の値が 1 つも出ない（札を隠さない決まりだけにした途中の形で、ui-eval-pivotdnd の ⑪ が落ちて見つけた）",
+   "mutation": "版 3.182.0 に流した: 1 つも置けなかった系列の最後の手を外す・小さい値から試す → どちらも a_line_always_shows_one_label が FAILED"
+  },
+  "desktop/ui/src/model/trend.rs#hand_order_keeps_the_colors": {
+   "why": "設備を手で並べ替えても、同じ設備は決まった順のときと同じ色（G2c-4b-1 の採点 4 回目: CR1 と CR2 の色が入れ替わった）。作業実績のほかの元は名前の順・グループはいまの並びのまま先頭",
+   "mutation": "版 3.182.0 に流した: 色を並びの順にする・グループを後ろへ回す・決まった順の無い元で名前の順にしない → どれも hand_order_keeps_the_colors が FAILED"
+  },
+  "desktop/ui/src/model/trend.rs#stacked_segments_have_a_seam": {
+   "why": "積み上げの段は、上に段が続けば 1px 空けて境を見せる（G2c-4b-1 の採点 4 回目: 似た色が続くと溶けて見えた）",
+   "mutation": "版 3.182.0 に流した: 境を空けない → stacked_segments_have_a_seam が FAILED。いちばん上の段も空ける → column_series_stack_with_a_total_line が FAILED"
+  },
+  "desktop/ui/src/model/dash.rs#period_and_meta": {
+   "why": "パネルの添え書き（metaOf）の字。版 3.182.0: グループ合算は「グループごとの系列」・手で並べた作業実績のパネルに決まった順の名前（_eqs。系列の色を決める）を付ける",
+   "mutation": "版 3.182.0 に流した: グループの副題を分けない・決まった順の名前を付けない → どちらも period_and_meta が FAILED"
+  },
+  "desktop/src/lotlist.rs#header_sort_orders_by_meaning": {
+   "why": "一覧の見出しを押したときの並び（▲・▼）が、値の書き方によらず意味の順（日付・時刻・桁区切りの数）で、空欄と日付の列の読めない字はどちらの向きでも後ろ（利用者の指摘 2026-12: 昇順・降順に正しく並ばない）。事例は人が書いた表 tests/fixtures/order_cases.json。画面は ui-eval-colsort.mjs の 9",
+   "mutation": "版 3.182.0 に流した: 日付を字のまま・時刻を字のまま・桁区切りを字のまま・日付の列を見ない・空欄を最後にしない → どれも header_sort_orders_by_meaning が FAILED"
   }
  }
 }
