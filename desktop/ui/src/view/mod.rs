@@ -14,3 +14,4 @@ pub mod panel;
 pub mod pop;
 pub mod ptable;
 pub mod table;
+pub mod win;

@@ -36,3 +36,4 @@ pub mod tabs;
 pub mod trend;
 pub mod vfilter;
 pub mod visual;
+pub mod win;

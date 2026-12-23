@@ -22,6 +22,7 @@ mod fmttab;
 mod klay;
 mod pcalc;
 mod vfpop;
+mod win;
 use crate::api::{api, q, Res};
 use crate::model::dash::equip_groups;
 use crate::model::pop::{self as mpop, Kind};
@@ -192,6 +193,8 @@ pub enum PopAct {
     AddPanel,
     /// パネルを絞る面の中で押した物
     Df(vdf::DfAct),
+    /// 稼働のガントの横の範囲を決める面の中で押した物（名前）
+    Win(String),
     /// セットとして保存の面: 置き場（data-db-setscope）・★（#dbSetStd）・保存（data-db-dosetsave）
     SaveScope(String),
     SaveStd(bool),
@@ -446,6 +449,7 @@ impl Dashboard {
                     self.pop_act(go, window, cx);
                 }
             }
+            Field::From | Field::To if self.input.pop == Some(Kind::Win) => self.win_typed((None, None), window, cx),
             Field::From | Field::To if self.input.pop == Some(Kind::Date) => {
                 let (a, b) = (self.fields.from.read(cx).value().to_string(), self.fields.to.read(cx).value().to_string());
                 let (cal, per) = mpop::cal_typed(&self.input.cal, &a, &b, f == Field::To, !enter);
@@ -641,6 +645,7 @@ impl Dashboard {
             }
             PopAct::SaveSet => self.save_set(cx),
             PopAct::Df(a) => self.df_act(a, window, cx),
+            PopAct::Win(k) => self.win_pop(&k, window, cx),
             PopAct::AddPanel => {
                 self.close_pop(cx);
                 self.say("列の値で絞るパネルを足す所（組む所）は、後の段（G2c）で移します", cx);
@@ -670,6 +675,7 @@ impl Dashboard {
         self.df_flush_now(cx);
         self.input.pop = None;
         self.input.vfp = None;
+        self.input.win = None;
         self.pop_at = None;
         self.input.confirm.clear();
         cx.notify();
@@ -1254,6 +1260,9 @@ impl Dashboard {
                         crate::model::pcalc::remember(&mut me.input.raws, d);
                     }
                 }
+                if let (Ok(d), Some(p)) = (&r, me.panels().iter().find(|p| p["id"] == id.as_str())) {
+                    crate::model::gantt::remember(&mut me.input.cats, p, d);
+                }
                 me.input.answers.insert(id.clone(), r);
                 cx.notify();
                 if again {
@@ -1706,6 +1715,7 @@ impl Render for Dashboard {
                 el.on_click(cx.listener(move |me, _: &gpui::ClickEvent, w, cx| match &hit {
                     panel::Hit::Filter => me.open_filter(&pid, w, cx),
                     panel::Hit::QDrop(k) => me.qdrop(&pid, k, cx),
+                    panel::Hit::Win(k) => me.win_chip(&pid, k, w, cx),
                     // 押す・ダブルクリック（2 回目は同じ数なので何もしない）で明細を開く
                     panel::Hit::Dr(dr) => me.open_drill(&pid, dr, w, cx),
                     panel::Hit::Edit => me.edit_panel(&pid, cx),
@@ -1879,6 +1889,17 @@ impl Render for Dashboard {
             root = root.child(
                 deferred(anchored().position(point(px(m.x), px(m.y))).snap_to_window_with_margin(px(8.)).child(body)).with_priority(2),
             );
+        }
+        if self.input.pop == Some(Kind::Win) {
+            self.win_sync(false, window, cx);
+            // 描いた後に札が動いていたら（添え書きの長さが変わる）、面を札の下へ置き直す
+            cx.on_next_frame(window, |me, _, cx| {
+                let at = me.win_anchor(cx);
+                if at.is_some() && at != me.pop_at {
+                    me.pop_at = at;
+                    cx.notify();
+                }
+            });
         }
         if let Some(p) = &vm.pop {
             let at = self.pop_at.unwrap_or(Bounds { origin: point(px(ww / 2. - 150.), px(HEADER_H + 60.)), size: Default::default() });

@@ -78,6 +78,10 @@ const webSel = (name) => {
   // パネルの「絞る」と絞り込みの札の ×（GPUI は db-filter=<パネル>・db-qdrop=<パネル>:<鍵>）
   if (name.startsWith("db-filter=")) return `#dashGrid .db-p[data-id=${JSON.stringify(name.slice(10))}] [data-db-filter]`;
   if (name.startsWith("db-qdrop=")) { const [pid, ...k] = name.slice(9).split(":"); return `#dashGrid .db-p[data-id=${JSON.stringify(pid)}] [data-db-qdrop=${JSON.stringify(k.join(":"))}]`; }
+  // 稼働のガントの横の範囲（段 G2c-4f。GPUI は添え書きの行の札 ow-bar=<パネル>:<印>・面の中の札 ow-pop=<印>・日の欄 ow-d=<from か to>・時 ow-hh=<from か to>）
+  if (name.startsWith("ow-bar=")) { const i = name.indexOf(":"); return `#dashGrid .db-p[data-id=${JSON.stringify(name.slice(7, i))}] .db-psub ${stepSel(name.slice(i + 1))}`; }
+  if (name.startsWith("ow-pop=")) return `.ow-pop ${stepSel(name.slice(7))}`;
+  if (name.startsWith("ow-")) return `.ow-pop ${stepSel(name)}`;
   // 数の印（段 G2b。GPUI は dr=<パネル>|<印の字>）
   if (name.startsWith("dr=")) { const at = name.indexOf("|"); return `#dashGrid .db-p[data-id=${JSON.stringify(name.slice(3, at))}] [data-dr=${JSON.stringify(name.slice(at + 1))}]`; }
   // 明細の窓（段 G2b）: 列の ＋ と勧めの札（どちらも data-dd-add）・列の行（ダブルクリック）・節の ▸ と「この中で分析」（節の印の中）。ほかは data-dd-* の印
@@ -273,6 +277,10 @@ function textOf(vm) {
     }
     return { kind, value: v };
   };
+  // 稼働のガントの題の横の札（内訳は畳むと出ない）と、添え書きの行の右の横の範囲の札（* いまの範囲・! 面が開いている。段 G2c-4f）
+  const ownOf = (o) => (o ? [`${o.rate[0]}${o.rate[1]}${o.short[0] ? "" : o.rate[2]}`, ...(o.no_end ? [`${o.no_end[0]}${o.short[1] ? "" : o.no_end[1]}`] : [])] : []);
+  const owChip = (c) => `${c.text}${c.caret ? "▾" : ""}${c.on ? "*" : ""}${c.open ? "!" : ""}`;
+  const winBarOf = (b) => (b ? b.items.flatMap((i) => (i === "Sep" ? ["|"] : i.Label ? [i.Label[0]] : i.Chips.map(owChip))) : []);
   const warn = (w) => (w ? `${w.head || w.count}${w.more}` : "");
   // パネルの見せ方（段 G2c-3a。今の画面の inkOf と同じ形）: 枠|系列の色の頭|印の色（横棒は行の色・時の縦棒は押せる印〈棒・点〉の色の並び。
   // 角丸・グラデーション・枠だけ・淡い塗り・影は /スタイル。時の縦棒は系列の色で塗った棒だけ: 今の画面の ST.apply は点〈白の地〉に当てない）
@@ -296,6 +304,8 @@ function textOf(vm) {
       groups: v.groups.map((g) => ({ name: g.name, count: g.name ? g.count : "", mark: g.name ? (g.mixed ? "~" : g.all ? "*" : "") : "", members: g.members.map(([m, on]) => `${m}${on ? "*" : ""}`) })) };
     // 打つ欄は欄の中の字そのもの（vm_dump の typed。今の画面の type=date の value は 2026-10-01 の形、GPUI の欄は 2026/10/01 と見せる）
     const day = (t) => t.replaceAll("/", "-");
+    if (k === "Win") return { kind: k, title: v.title, rows: v.rows.map(([n, cs]) => `${n}:${cs.map(owChip).join(",")}`),
+      edges: v.edges.map((e, i) => `${e.name}:${day(typed[i])} ${e.hour}:${e.steps.map((c) => c.text).join(",")}`), at: v.at == null ? "" : (v.at * 100).toFixed(1), say: v.say };
     if (k === "Date") return { kind: k, title: v.title, first: v.first, days: v.days.map((x) => `${x.n}${x.end ? "E" : x.inside ? "I" : ""}${x.today ? "T" : ""}`), say: v.say, from: day(typed[0]), to: day(typed[1]), clear: v.range };
     // パネルを絞る（段 G2a-4）: 段の見出しは「名前|要約」と印（* 効いている・ ▾ 開いている）。選ぶ欄は「値=見せる字」。値の行は「字 件数」と印（* 選んだ・0 は 0 件）
     if (k === "Filter") {
@@ -371,7 +381,7 @@ function textOf(vm) {
   return { head, bar: { picker, tabs, when: e ? "" : d.when, off: !e && d.slicer_off ? "スライサー OFF" : "", edit: !d.none && !e }, ed, flow, none, slicer, pop, menu,
     drill: drillOf(d.drill, d.drill_rows), compose: composeOf(d.compose, d.focus_tag, typed),
     // パネルは読む順（段・列の順）に並べて比べる（今の画面の要素の並びは作った順で、消して戻すと終わりに回る）
-    panels: [...d.panels].sort((a, b) => a.at[1] - b.at[1] || a.at[0] - b.at[0]).map((p) => ({ title: p.title, badge: p.badge, sub: p.sub, warn: warn(p.warn), foot: p.foot, filt: p.filt, quick: p.quick.map((x) => x[1]), body: body(p.body),
+    panels: [...d.panels].sort((a, b) => a.at[1] - b.at[1] || a.at[0] - b.at[0]).map((p) => ({ title: p.title, badge: p.badge, own: ownOf(p.own), sub: p.sub, win: winBarOf(p.win), warn: warn(p.warn), foot: p.foot, filt: p.filt, quick: p.quick.map((x) => x[1]), body: body(p.body),
       ink: inkOf(p), drs: drs(p.body).sort(), tools: tool(p.tools), at: p.at.join(",") })) };
 }
 
@@ -599,6 +609,7 @@ function webText() {
       state: tx($(".vf-estate .vf-state", ve)), clear: !!$(".vf-estate [data-vf-clear]", ve) };
   };
   let pop = null;
+  const owBtn = (b) => `${tx(b)}${b.classList.contains("on") ? "*" : ""}${b.getAttribute("aria-expanded") === "true" ? "!" : ""}`;
   if (vp) {
     // 浮かぶ「値で絞る」の面（段 G2c-2b。組む所の条件）: 見出し〈列|状態〉・部品・OK と「絞り込みを外す」を押せるか
     pop = { kind: "Vf", head: `${tx($(".vf-head b", vp))}|${tx($(".vf-head .vf-state", vp))}`, vf: vfOf(vp), ok: !$("[data-vf-ok]", vp).disabled,
@@ -611,6 +622,12 @@ function webText() {
     pop = { kind: "Date", title: tx($(".ds-calh b", pe)), first: $$(".ds-cal > span", pe).length,
       days: $$(".ds-day", pe).map((b) => `${b.textContent}${b.classList.contains("is-end") ? "E" : b.classList.contains("is-in") ? "I" : ""}${b.classList.contains("is-today") ? "T" : ""}`),
       say: tx($(".ds-calsay", pe)), from: $("[data-ds-from]", pe).value, to: $("[data-ds-to]", pe).value, clear: !!$("[data-ds-dateclear]", pe) };
+  } else if (pe && pe.classList.contains("ow-pop")) {
+    // 稼働のガントの横の範囲を決める面（段 G2c-4f）
+    const lab = (r) => tx($(".ow-l", r)), rows = $$(".ow-row", pe), i = $(".ow-bar i", pe);
+    pop = { kind: "Win", title: tx($(".ow-head b", pe)), rows: rows.filter((r) => !$(".ow-date", r)).map((r) => `${lab(r)}:${$$("button", r).map(owBtn).join(",")}`),
+      edges: rows.filter((r) => $(".ow-date", r)).map((r) => `${lab(r)}:${$(".ow-date", r).value} ${$(".ow-hour", r).selectedOptions[0].textContent}:${$$("button", r).map(tx).join(",")}`),
+      at: i ? parseFloat(i.style.left).toFixed(1) : "", say: tx($(".ow-prev small", pe)) };
   } else if (pe && pe.classList.contains("df-pop")) {
     const vis = (el) => !!el && el.getClientRects().length > 0;
     const sel = (el) => (el ? `${el.value}=${el.selectedOptions[0]?.textContent ?? ""}` : "");
@@ -733,10 +750,13 @@ function webText() {
     return `${x},${y},${w},${h}`;
   };
   const order = (p) => at(p).split(",").map(Number);
+  // 題の横の札（畳んで隠した内訳は除く）・横の範囲の札（段 G2c-4f）
+  const seen = (b) => [...b.childNodes].filter((n) => n.nodeType === 3 || shown(n)).map((n) => n.textContent).join("");
   const panels = $$("#dashGrid .db-p").sort((a, b) => { const [ax, ay] = order(a), [bx, by] = order(b); return ay - by || ax - bx; }).map((p) => {
     const sub = $(".db-psub", p), foot = $(".db-pf", p);
     const b = body(p);
-    return { title: tx($(".db-ph h3", p)), badge: tx($(".db-ph .db-sbadge", p)), sub: shown(sub) ? tx(sub) : "", warn: tx($(".db-ph .db-warnb", p)), foot: shown(foot) ? tx(foot) : "",
+    return { title: tx($(".db-ph h3", p)), badge: tx($(".db-ph .db-sbadge", p)), own: $$(".db-ph :is(.og-badge, .og-nbadge)", p).map(seen), sub: shown(sub) ? tx($(".ow-meta", sub) || sub) : "",
+      win: [...(sub ? sub.querySelectorAll(".ow-chips :is(.ow-cl, .ow-sep, button)") : [])].map((x) => (x.className === "ow-sep" ? "|" : x.tagName === "BUTTON" ? owBtn(x) : tx(x))), warn: tx($(".db-ph .db-warnb", p)), foot: shown(foot) ? tx(foot) : "",
       filt: tx($(".db-ph [data-db-filter]", p)), quick: $$(".db-pq .db-qchip", p).map(own), body: b, ink: inkOf(p, b.kind), drs: $$("[data-dr]", p).filter((x) => !x.closest(".pv-table tr[hidden]")).map((x) => x.dataset.dr).sort(),
       tools: $(".db-ph [data-db-more]", p) ? "⋯" : $(".db-ph [data-db-dup]", p) ? `edit${$(".db-ph [data-db-del].is-armed", p) ? "!" : ""}` : $(".db-ph [data-db-editing]", p) ? "組んでいます" : "組む", at: at(p) };
   });

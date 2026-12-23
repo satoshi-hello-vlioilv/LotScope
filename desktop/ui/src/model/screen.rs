@@ -2,7 +2,7 @@
 //! 画面（view）と、撮影の道具の見せる値の書き出し（examples/vm_dump.rs）が同じ関数を通る（Web の DOM の字と突き合わせる物と、
 //! 描く物が同じになる）。
 
-use super::{board, boards, dash, facet, grid, menu, panel, pop, slice, tabs};
+use super::{board, boards, dash, facet, grid, menu, panel, pop, slice, tabs, win};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -109,6 +109,10 @@ pub struct DashIn {
     pub filter: Option<super::dfilter::DfIn>,
     /// 浮かぶ「値で絞る」の面の状態（組む所の条件を足す・直す）
     pub vfp: Option<super::vfilter::PopIn>,
+    /// 稼働のガントの横の範囲を決める面の状態（pop が Win のとき）
+    pub win: Option<win::WinIn>,
+    /// 稼働のガントの色分けの、色を決めた区分の順（gantt::cats_key ごと。範囲を替えても同じ区分は同じ色）
+    pub cats: HashMap<String, Vec<String>>,
     /// 開いている明細の窓の状態（一時の表示。覚えない）
     pub drill: Option<super::drill::State>,
     /// 編集の状態（段 G2c。編集の間は、この組みを見せて数える）
@@ -195,6 +199,9 @@ pub struct Panel {
     pub badge: String,
     /// 印を絵だけに畳む（題が切れる・狭いパネル。中身は札の説明に）
     pub badge_icon: bool,
+    /// 形ごとの題の横の札（稼働のガントの全体の稼働率・区間なし）と、添え書きの行の右の横の範囲の札
+    pub own: Option<win::Badge>,
+    pub win: Option<win::Bar>,
     /// 題の左の点の色（合わせた表は無い）
     pub dot: Option<u32>,
     /// 題の下の添え書き（数字・合わせた表は出さない）
@@ -323,7 +330,7 @@ fn fig(p: &Value, d: &Value, (w, h, grow): (f32, f32, f32), meta: &str, srcs: &[
         }
         "bubble" => Body::Bubble(super::bubble::bubble(p, d, w, h)),
         "gantt" => {
-            let (g, note) = super::gantt::gantt(p, d, w.floor().max(60.), h.floor().max(40.), &[], measure);
+            let (g, note) = super::gantt::gantt(p, d, w.floor().max(60.), h.floor().max(40.), measure);
             foot = note;
             Body::Gantt(g)
         }
@@ -425,6 +432,10 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
             Some(v) => pop::Pop::Vf(Box::new(v.view())),
             None => pop::Pop::PickWait,
         },
+        pop::Kind::Win => match i.win.as_ref().and_then(|w| Some((w, win_state(i, &w.panel)?))) {
+            Some((w, st)) => pop::Pop::Win(Box::new(win::pop(w, &st))),
+            None => pop::Pop::PickWait,
+        },
         pop::Kind::Cfg => {
             pop::Pop::Cfg(pop::cfg_pop(&cfg, i.edit.is_some(), panels_in.iter().filter(|p| s(p, "visual") == "slicer").count()))
         }
@@ -462,6 +473,8 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
         measure,
         edit: i.edit.as_ref(),
         focus: focus.as_ref().map(|f| (f.0, f.1)),
+        win: i.win.as_ref().filter(|_| i.pop == Some(pop::Kind::Win)),
+        cats: &i.cats,
     };
     let panels: Vec<Panel> = ask(i, |a| panels_in.iter().map(|p| panel_vm(p, a, i.answers.get(s(p, "id")), &cx)).collect());
     let flow = scroll_flow.then(|| {
@@ -576,6 +589,15 @@ fn edit_vm(
     }
 }
 
+/// 稼働のガントの、いま描いている範囲の様子（横の範囲の札と面が使う）。答えがまだなら None。
+pub fn win_state(i: &DashIn, panel: &str) -> Option<win::State> {
+    let (cur, memo) = current(i);
+    let p = body(i, cur)["panels"].as_array()?.iter().find(|p| s(p, "id") == panel)?;
+    let d = i.answers.get(panel)?.as_ref().ok().filter(|d| s(d, "kind") == "gantt")?;
+    let id = cur.map(dash::id_of).unwrap_or_default();
+    Some(win::state(&win::with_view(p, &memo["gwin"][id.as_str()]), d))
+}
+
 /// 数えるときのパネルを作る係（model::slice::Ask）を、開いているダッシュボードと覚えから組んで f に渡す。
 pub fn ask<R>(i: &DashIn, f: impl FnOnce(&slice::Ask) -> R) -> R {
     let (cur, memo) = current(i);
@@ -589,6 +611,7 @@ pub fn ask<R>(i: &DashIn, f: impl FnOnce(&slice::Ask) -> R) -> R {
         slice: &memo["slice"][id.as_str()],
         picks: &memo["pick"][id.as_str()],
         quick: &memo["quick"][id.as_str()],
+        win: &memo["gwin"][id.as_str()],
         off: pop::bar_off(&pop::bar_cfg(&memo, &id, body, i.edit.is_some())),
         can_equip: &can_equip,
     })
@@ -614,6 +637,9 @@ struct PanelCx<'a> {
     edit: Option<&'a super::edit::Edit>,
     /// 組む所を開いているとき: 組んでいるパネルの id と、組む所の左の空きに置く焦点の枠（focusFrame）
     focus: Option<(&'a str, grid::Rect)>,
+    /// 開いている横の範囲の面（その札を押した形にする）と、色分けの色を決めた区分の順
+    win: Option<&'a win::WinIn>,
+    cats: &'a HashMap<String, Vec<String>>,
 }
 
 /// スライサーが効いている印の字（パネルの題の横の札）: 「前日→今日・CR ライン・合金 A1100」。
@@ -648,6 +674,7 @@ struct HeadParts<'a> {
     /// 題の期間の言葉をスライサーの期間に置き換えた
     marked: bool,
     badge: &'a str,
+    own: Option<&'a win::Badge>,
     warn: Option<&'a dash::Warn>,
     /// 「絞る」の字（効いていれば「絞り込み n」）
     filt: &'a str,
@@ -658,6 +685,8 @@ struct HeadParts<'a> {
 /// 見出しの畳み（paintPanel の folds の順）。
 #[derive(Debug, PartialEq)]
 struct HeadFit {
+    /// 形の札の内訳を隠す（全体の稼働率・区間なし）
+    own_short: (bool, bool),
     badge_icon: bool,
     warn_count: bool,
 }
@@ -671,7 +700,7 @@ fn pbtn_w(t: &str, icon: bool, measure: Measure) -> f32 {
 /// スライサーの印を絵だけに → 注意の札を絵と件数に、の順に畳む（今の画面の paintPanel と同じ順）。中身の幅は枠と左右の余白 12 を除く。
 fn head_fit(h: &HeadParts, measure: Measure) -> HeadFit {
     let inner = h.w - 2. * grid::PANEL_BORDER - 24.;
-    let mut fit = HeadFit { badge_icon: !h.badge.is_empty() && inner <= dash::NARROW, warn_count: false };
+    let mut fit = HeadFit { own_short: (false, false), badge_icon: !h.badge.is_empty() && inner <= dash::NARROW, warn_count: false };
     // 道具の幅: 見ているとき「絞る」と「組む」・編集のとき絵だけの 4 つ（.db-pbtn.is-ic: 28。数・消す？は字の分広い）・狭いと ⋯（30）
     let ic = |t: &str| if t.is_empty() { 28. } else { 12. + 13. + 4. + measure(t, 12., true) + 2. };
     let tools: Vec<f32> = match h.tools {
@@ -699,6 +728,9 @@ fn head_fit(h: &HeadParts, measure: Measure) -> HeadFit {
         if !h.badge.is_empty() {
             // .db-sbadge: 左右の余白 7・絵 11・間 3・枠 1（絵だけは余白 5・絵 12）
             items.push(if fit.badge_icon { 5. + 12. + 5. + 2. } else { 7. + 11. + 3. + measure(h.badge, 11.5, true) + 7. + 2. });
+        }
+        if let Some(o) = h.own {
+            items.extend(win::Badge { short: fit.own_short, ..o.clone() }.widths(measure));
         }
         items.push(0.);
         // 注意の札の字（.db-warnb > span）の幅と、上限で切れた分（縮む札だけ。件数の形は縮めない）
@@ -733,7 +765,12 @@ fn head_fit(h: &HeadParts, measure: Measure) -> HeadFit {
         if !cut {
             return fit;
         }
-        if !h.badge.is_empty() && !fit.badge_icon {
+        // 畳む順（今の画面の folds）: 形の札の内訳 → 区間なしの札の内訳 → スライサーの札を絵に → 注意の札を絵と件数に
+        if h.own.is_some() && !fit.own_short.0 {
+            fit.own_short.0 = true;
+        } else if h.own.is_some_and(|o| o.no_end.is_some()) && !fit.own_short.1 {
+            fit.own_short.1 = true;
+        } else if !h.badge.is_empty() && !fit.badge_icon {
             fit.badge_icon = true;
         } else if h.warn.is_some_and(|w| !w.head.is_empty()) && !fit.warn_count {
             fit.warn_count = true;
@@ -752,9 +789,11 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
     if let Some((_, r)) = cx.focus.filter(|f| f.0 == s(p, "id")) {
         rect = r;
     }
+    let raw = p;
+    let p = &win::with_view(p, a.win);
     let visual = s(p, "visual");
     let d = ans.and_then(|a| a.as_ref().ok());
-    let asked = a.asked(p);
+    let asked = a.asked(raw);
     let meta = dash::meta_text(&asked, d, srcs, cx.groups);
     let hit = a.hit(p);
     let badge = slice_badge(p, hit, &a.picks_on(p), cx);
@@ -779,16 +818,30 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
     // 枠（見せ方）が変える余白（色の帯・上の線）の分だけ中身を広げる／縮める
     let look = super::look::look(p);
     let (dw, dh) = super::look::body_delta(&look.frame, cx.edit.is_some());
-    let (body_w, body_h) = grid::body(&rect, !sub.is_empty());
-    let (body_w, body_h) = (body_w + dw, body_h + dh);
+    let body_w = grid::body(&rect, !sub.is_empty()).0;
+    // 稼働のガントは、添え書きの行の右に横の範囲の札（行は札の高さになる）
+    let win = d.filter(|d| visual == "gantt" && s(d, "kind") == "gantt").map(|d| {
+        let open = cx.win.filter(|w| w.panel == s(p, "id")).map(|w| w.fix);
+        win::bar(&win::state(p, d), open, &sub, body_w - win::LEFT, measure)
+    });
+    let row = if win.is_some() { win::ROW_H - if sub.is_empty() { 0. } else { grid::SUB_H } } else { 0. };
+    let own = d.and_then(|d| win::badge(p, d));
+    let (body_w, body_h) = (body_w + dw, (grid::body_raw(&rect, !sub.is_empty()).1 - row).max(0.).round() + dh);
     // 確定後の中身が縮めた中身より高い分（縮めていなければ 0）
-    let grow = (grid::body(&laid, !sub.is_empty()).1 - body_h).max(0.);
+    let grow = (grid::body(&laid, !sub.is_empty()).1 - row.round() - body_h).max(0.);
     let quick_h = quick_rows_h(&quick, body_w, measure);
+    // 色分けのあるガントは、前に決めた区分の色を渡す
+    let mut colored = Value::Null;
+    if let Some(c) = cx.cats.get(&super::gantt::cats_key(p)).filter(|_| visual == "gantt") {
+        colored = p.clone();
+        colored["_cats"] = c.iter().cloned().collect();
+    }
+    let shown = if colored.is_null() { p } else { &colored };
     // 中身を高さ h で描く（図と下の知らせ〈.db-pf〉）
     let draw = |h: f32| -> (Body, String) {
         match (ans, d) {
             (Some(Err(e)), _) => (Body::Error(e.clone()), String::new()),
-            (Some(_), Some(d)) => fig(p, d, (body_w, h, grow), &meta, srcs, measure),
+            (Some(_), Some(d)) => fig(shown, d, (body_w, h, grow), &meta, srcs, measure),
             _ => (Body::Wait, String::new()),
         }
     };
@@ -796,7 +849,7 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
     // 下の知らせの段（.db-pf）の分だけ中身が低くなる: 今の画面と同じく、新しい高さ（clientHeight。整数）でもう一度描く。
     // 描き直した知らせが空なら、前の知らせのまま（今の画面の dashboard.js の again）
     if !foot.is_empty() && ans.is_some_and(|a| a.is_ok()) {
-        let raw_h = grid::body_raw(&rect, !sub.is_empty()).1 + dh;
+        let raw_h = grid::body_raw(&rect, !sub.is_empty()).1 - row + dh;
         let (b2, f2) = draw((raw_h - quick_h - grid::FOOT_H).max(0.).round());
         body = b2;
         if !f2.is_empty() {
@@ -822,6 +875,7 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
             title: &title,
             marked: title_mark.is_some(),
             badge: &badge,
+            own: own.as_ref(),
             warn: warn.as_ref(),
             filt: &filt,
             tools: &tools,
@@ -841,6 +895,8 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
         title_mark,
         badge,
         badge_icon: fit.badge_icon,
+        own: own.map(|o| win::Badge { short: fit.own_short, ..o }),
+        win,
         dot: (visual != "board").then(|| dash::source_color(s(p, "source"))),
         sub,
         warn,
@@ -982,6 +1038,7 @@ mod tests {
             dot: true,
             title,
             marked: true,
+            own: None,
             badge: "前日→9月",
             warn: Some(&w),
             filt: "絞る",
@@ -989,15 +1046,16 @@ mod tests {
             num: None,
         };
         let fit = |pw, t| head_fit(&h(pw, t), &estimate);
-        assert_eq!(fit(700., "9月の実績本数"), HeadFit { badge_icon: false, warn_count: false });
-        assert_eq!(fit(470., "9月の実績本数"), HeadFit { badge_icon: true, warn_count: false });
-        assert_eq!(fit(411., "9月の実績本数"), HeadFit { badge_icon: true, warn_count: true });
+        assert_eq!(fit(700., "9月の実績本数"), HeadFit { own_short: (false, false), badge_icon: false, warn_count: false });
+        assert_eq!(fit(470., "9月の実績本数"), HeadFit { own_short: (false, false), badge_icon: true, warn_count: false });
+        assert_eq!(fit(411., "9月の実績本数"), HeadFit { own_short: (false, false), badge_icon: true, warn_count: true });
         // 狭いパネル（中身 360 以下）は、はじめから印を絵だけに
         let narrow = HeadParts {
             w: 380.,
             dot: true,
             title: "仕掛",
             marked: false,
+            own: None,
             badge: "CR ライン",
             warn: None,
             filt: "絞る",
@@ -1018,6 +1076,7 @@ mod tests {
             dot: true,
             title: "前日の実績本数",
             marked: false,
+            own: None,
             badge: "",
             warn: Some(&w),
             filt: "",
@@ -1027,7 +1086,7 @@ mod tests {
         let need =
             9. + estimate("前日の実績本数", 14., true) + (7. + 14. + 5. + estimate("読めない設備", 12., true) + 9.) + 4. * 28. + 8. * 7.;
         let fits = need + 2. * grid::PANEL_BORDER + 24.;
-        let none = HeadFit { badge_icon: false, warn_count: false };
+        let none = HeadFit { own_short: (false, false), badge_icon: false, warn_count: false };
         assert_eq!(head_fit(&h(fits), &estimate), none);
         assert_eq!(head_fit(&h(fits - 2.), &estimate), none, "2px は題と札で 1px ずつ縮むだけ（切れない）");
         assert!(head_fit(&h(fits - 8.), &estimate).warn_count, "題が 1px を超えて切れるなら件数に畳む");

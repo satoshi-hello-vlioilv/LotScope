@@ -219,6 +219,10 @@ fn period_word(pr: &Value) -> Option<String> {
 
 /// 期間の字（periodText）: 「前日 10/2（現場歴）」「直近 14 日 9/20〜10/3（現場歴）」。答えに期間が無ければ空。
 pub fn period_text(panel: &Value, d: &Value) -> String {
+    // 稼働のガントの見る範囲を決めたとき
+    if d["window"].is_array() {
+        return super::win::text(panel, d);
+    }
     let pr = &d["period"];
     if !pr.is_object() {
         return String::new();

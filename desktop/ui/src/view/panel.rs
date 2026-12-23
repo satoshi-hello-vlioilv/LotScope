@@ -47,6 +47,8 @@ fn slice_badge(p: &Panel) -> Div {
 pub enum Hit {
     Filter,
     QDrop(String),
+    /// 稼働のガントの横の範囲の札（ow-seth=24 など）
+    Win(String),
     /// 数（明細を開く印）
     Dr(Dr),
     /// 見出しの道具（段 G2c）: 組む（見ているときは編集に入る）・複製・消す（もう一度押すと消える）・狭いパネルの ⋯
@@ -235,6 +237,9 @@ pub fn render(p: &Panel, radius: f32, window: &Window, ed: Option<&EditVm>, mut 
     if !p.badge.is_empty() {
         head = head.child(slice_badge(p), None);
     }
+    for b in p.own.iter().flat_map(super::win::badges) {
+        head = head.child(b, None);
+    }
     head = head.child(div().flex_1(), None);
     if let Some(w) = &p.warn {
         let mut b = div()
@@ -422,7 +427,12 @@ pub fn render(p: &Panel, radius: f32, window: &Window, ed: Option<&EditVm>, mut 
         );
     }
     card = card.child(head.done());
-    if !p.sub.is_empty() {
+    if let Some(bar) = &p.win {
+        card = card.child(super::win::row(&p.sub, bar, ink.muted, |d, key| {
+            let id = crate::probe::id("ow-bar", Some(&format!("{}:{key}", p.id)));
+            (hook(d, Hit::Win(key.to_string()), &id), id)
+        }));
+    } else if !p.sub.is_empty() {
         card = card.child(
             line(p.sub.clone())
                 .flex_none()

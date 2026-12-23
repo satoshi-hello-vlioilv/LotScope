@@ -534,6 +534,11 @@ pub fn rect(x: f32, y: f32, w: f32, h: f32, color: Hsla) -> Div {
 
 /// 丸い札（絞りの段の期間・設備の札。選んだ札は藍の地に白の字）。
 pub fn chip(label: impl Into<SharedString>, on: bool) -> Div {
+    chip_box(on).child(label.into())
+}
+
+/// 札の箱だけ（字に印を添えるとき）。
+pub fn chip_box(on: bool) -> Div {
     let d = div()
         .flex()
         .flex_none()
@@ -545,15 +550,14 @@ pub fn chip(label: impl Into<SharedString>, on: bool) -> Div {
         .text_size(u(12.5))
         .font_weight(FontWeight::BOLD)
         .whitespace_nowrap();
-    let d = if on {
+    if on {
         d.bg(hex(pal::H_INPUT)).border_color(hex(pal::H_INPUT)).text_color(hex(pal::ON_FILL))
     } else {
         d.bg(hex(pal::SURFACE))
             .border_color(hex(pal::LINE))
             .text_color(hex(pal::H_META))
             .hover(|s| s.border_color(hex(pal::H_INPUT)).text_color(hex(pal::H_INPUT)))
-    };
-    d.child(label.into())
+    }
 }
 
 /// 白い地のボタン（道具の段の「スライサー」・パネルの「絞る」）。h は高さ、r は角の丸み。

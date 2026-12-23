@@ -166,11 +166,11 @@ fn at_str(t: &str) -> Option<NaiveDateTime> {
 }
 
 /// 秒（地域の時刻のまま。夏時間の無い前提は今の画面と同じ）
-fn sec(v: &Value) -> Option<f64> {
+pub(super) fn sec(v: &Value) -> Option<f64> {
     at(v).map(|t| t.and_utc().timestamp_millis() as f64 / 1000.)
 }
 
-fn when(t: f64) -> NaiveDateTime {
+pub(super) fn when(t: f64) -> NaiveDateTime {
     chrono::DateTime::from_timestamp_millis((t * 1000.).round() as i64).unwrap_or_default().naive_utc()
 }
 
@@ -192,7 +192,7 @@ pub fn pct(r: Option<f64>) -> String {
     r.map_or("–".into(), |r| format!("{}%", to_fixed(r * 100., usize::from(r < 0.1))))
 }
 
-fn hours(min: f64) -> String {
+pub(super) fn hours(min: f64) -> String {
     format!("{} 時間", if min >= 600. { format!("{}", (min / 60. + 0.5).floor()) } else { to_fixed(min / 60., 1) })
 }
 
@@ -218,8 +218,21 @@ fn whys(e: &Value) -> Vec<(String, i64)> {
     e["why"].as_object().into_iter().flatten().map(|(k, n)| (k.clone(), n.as_i64().unwrap_or(0))).collect()
 }
 
+/// 区分の色の覚えの鍵（同じ元の同じ列なら、パネルが違っても同じ色）
+pub fn cats_key(p: &Value) -> String {
+    format!("{}|{}", s(p, "source"), s(&p["ops"], "color"))
+}
+
+/// 答えが届いたときに、色を決めた区分の順を覚え足す。
+pub fn remember(cats: &mut std::collections::HashMap<String, Vec<String>>, p: &Value, d: &Value) {
+    if s(d, "kind") == "gantt" {
+        let own = cats.entry(cats_key(p)).or_default();
+        *own = cat_order(own, arr(&d["equips"])).0;
+    }
+}
+
 /// 区分の順: 前に決めた順はそのまま・初めて出た区分は多い順（同じ数は名の順）に後ろへ。色は順の番号で決まる
-fn cat_order(prev: &[String], eqs: &[Value]) -> (Vec<String>, Vec<String>) {
+pub(super) fn cat_order(prev: &[String], eqs: &[Value]) -> (Vec<String>, Vec<String>) {
     let mut n: Vec<(String, usize)> = vec![];
     for o in eqs.iter().flat_map(|e| arr(&e["ops"])) {
         let Some(c) = o[3].as_str().filter(|c| !c.is_empty()) else { continue };
@@ -274,8 +287,8 @@ fn op_tip(o: &Value, (t0, t1): (f64, f64), run: bool, cut_left: bool, color: &st
     t
 }
 
-/// 組みと答えから図を決める。prev … 前に色を決めた区分の順（無ければ空）。返す字は図の下の知らせ（描けなかった設備の数）。
-pub fn gantt(p: &Value, d: &Value, w: f32, h: f32, prev: &[String], measure: Measure) -> (Gantt, String) {
+/// 組みと答えから図を決める。prev … 前に色を決めた区分の順（p の _cats。無ければ空）。返す字は図の下の知らせ（描けなかった設備の数）。
+pub fn gantt(p: &Value, d: &Value, w: f32, h: f32, measure: Measure) -> (Gantt, String) {
     let eqs = arr(&d["equips"]);
     if eqs.is_empty() {
         return (Gantt { empty: "当たる設備がありません".into(), ..Default::default() }, String::new());
@@ -283,7 +296,8 @@ pub fn gantt(p: &Value, d: &Value, w: f32, h: f32, prev: &[String], measure: Mea
     let (x0, x1) = span_of(d, eqs);
     let span = (x1 - x0).max(HOUR as f64);
     let color_by = s(&p["ops"], "color");
-    let (order, cats) = cat_order(prev, eqs);
+    let prev: Vec<String> = arr(&p["_cats"]).iter().map(|c| txt(c).to_string()).collect();
+    let (order, cats) = cat_order(&prev, eqs);
     let color_of = |c: &str| order.iter().position(|x| x == c).map_or(WORK, |i| CATS[i % CATS.len()]);
     let legend = cats.len() > 1 || (cats.len() == 1 && !color_by.is_empty());
 
