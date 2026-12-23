@@ -73,7 +73,10 @@
 .pv-legend i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:5px;vertical-align:-1px;background:var(--c)}
 .pv-legend .pv-legcap{font-weight:600;color:var(--ink);margin-right:-6px}
 .pv-legend .pv-legcap:not(:first-child){margin-left:6px}
-.pv-legend i.is-line{height:3px;border-radius:2px;vertical-align:3px;width:16px}
+.pv-legend i.is-line{position:relative;height:3px;border-radius:2px;vertical-align:3px;width:16px}
+.pv-legend i.is-sq::after,.pv-legend i.is-tri::after{content:"";position:absolute;left:50%;top:50%;width:8px;height:8px;transform:translate(-50%,-50%);background:var(--c)}
+.pv-legend i.is-dot::after{content:"";position:absolute;left:50%;top:50%;width:4.5px;height:4.5px;transform:translate(-50%,-50%);border:1.8px solid var(--c);border-radius:50%;background:var(--surface);box-sizing:content-box}
+.pv-legend i.is-tri::after{clip-path:polygon(50% 0,100% 100%,0 100%)}
 .pv-cnote{color:var(--muted);font-size:11.5px}
 .pv-cempty{padding:28px 12px;color:var(--muted);text-align:center;width:100%}
 .pv-grid{stroke:#e6ebf0}

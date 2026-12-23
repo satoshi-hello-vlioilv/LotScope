@@ -2307,7 +2307,7 @@
   },
   "desktop/ui/src/model/panel.rs#ref_names_sit_outside_and_lines_break_at_labels": {
    "why": "版 3.180.0: 基準線（今の画面の refPad・refGaps・refNames と同じ決まり）: 名前は描く所の右の外（入らなければ右を空ける。右の目盛りがあれば目盛りの字の外）・近い線の名前は 13px 離す・時の縦棒の横の線も横棒の縦の線も値の札を横切る所で切る。前は名前を描く所の中に置き、右の端の棒の値の札や棒に重なり、線が値の字を横切った（採点の減点）",
-   "mutation": "版 3.180.0 に流した: 右の目盛りの外へ逃がさない・右を空けない・切る所を 2px 広げない・中に入る札で戻る・13px 離さない・線の高さの順に並べない・高さの合わない札でも切る・値を書かない横棒でも切る・横棒を切らない → どれも ref_names_sit_outside_and_lines_break_at_labels が FAILED"
+   "mutation": "版 3.180.0 に流した: 右の目盛りの外へ逃がさない・右を空けない・切る所を 2px 広げない・中に入る札で戻る・13px 離さない・線の高さの順に並べない・高さの合わない札でも切る・値を書かない横棒でも切る・横棒を切らない → どれも ref_names_sit_outside_and_lines_break_at_labels が FAILED。版 3.185.0 に流した: 横棒の値の字を棒の下の端から 2px に戻す → FAILED"
   },
   "desktop/ui/src/model/esplit.rs#split_of_follows_the_server": {
    "why": "版 3.181.0: 設備の出し方の決め方（サーバーの dashboard.split_of と同じ: グループの形 → 決めた出し方 → 2 台からは系列 → 合算）。組む所の札の選びとパネルの答えが食い違わない",
@@ -2403,7 +2403,7 @@
   },
   "desktop/ui/src/model/column.rs#columns_are_cut_to_the_width_and_say_so": {
    "why": "縦棒は幅に入る数だけ描き、描いた数を知らせる。時系列の代わりの縦棒は幅では切らず、並べ方は効く",
-   "mutation": "版 3.184.0 に流した: 時系列の代わりでも幅で切る・時系列の代わりで並べ方が効かない → どちらも columns_are_cut_to_the_width_and_say_so が FAILED"
+   "mutation": "版 3.184.0 に流した: 時系列の代わりでも幅で切る・時系列の代わりで並べ方が効かない → どちらも columns_are_cut_to_the_width_and_say_so が FAILED。版 3.185.0 に流した: 上位 n で切ったときも「大きくすると増えます」と言う → columns_are_cut_to_the_width_and_say_so が FAILED"
   },
   "desktop/ui/src/model/series.rs#time_on_names_has_no_shape": {
    "why": "時系列を選んでも行が種類なら縦棒で描くので、書式の系列の欄が「棒・左の目盛り」と言わない",
@@ -2415,7 +2415,7 @@
   },
   "desktop/ui/src/model/column.rs#columns_instead_of_a_trend_say_why": {
    "why": "時系列を選んだのに縦棒で描くわけと、80 本で切った数を下の知らせに言う（前は 81 本目からを黙って描かなかった）。小さい値の棒も 2px は描く（軸の線に隠れない）",
-   "mutation": "版 3.184.0 に流した: 切った数を言わない → columns_instead_of_a_trend_say_why が FAILED。版 3.184.0 に流した: 小さい棒を 2px 残さない → columns_instead_of_a_trend_say_why が FAILED"
+   "mutation": "版 3.184.0 に流した: 切った数を言わない → columns_instead_of_a_trend_say_why が FAILED。版 3.184.0 に流した: 小さい棒を 2px 残さない → columns_instead_of_a_trend_say_why が FAILED。版 3.185.0 に流した: 80 本の限りで切ったときも「大きくすると増えます」と言う → columns_instead_of_a_trend_say_why が FAILED"
   },
   "desktop/ui/src/model/column.rs#labels_go_to_the_tall_bars_first": {
    "why": "棒の上の値は大きい棒から付け、先の札・隣の棒・設備の境の線に掛かる札は書かない（前は何本おきかで、いちばん高い棒に値が無い・隣の棒を欠くことがあった）。自分の棒の幅に入る字は隣の高い棒に接していても書く",
@@ -2423,7 +2423,115 @@
   },
   "desktop/ui/src/model/column.rs#columns_stop_at_an_equip": {
    "why": "設備 → 日 の縦棒を幅で切るとき、端の設備が 3 本以下なら設備の切れ目で止め、出した設備と残りの数を言う（前は名前の無い 1 本が端に残った）",
-   "mutation": "版 3.184.0 に流した: 設備の切れ目で止めない・残りの数を言わない → どちらも columns_stop_at_an_equip が FAILED。版 3.184.0 に流した: 途中で切れたと言わない → columns_stop_at_an_equip が FAILED"
+   "mutation": "版 3.184.0 に流した: 設備の切れ目で止めない・残りの数を言わない → どちらも columns_stop_at_an_equip が FAILED。版 3.184.0 に流した: 途中で切れたと言わない → columns_stop_at_an_equip が FAILED。版 3.185.0 に流した: 設備で束ねた残りも「組」と言う → columns_stop_at_an_equip が FAILED。版 3.185.0 に流した: 出した設備を言う知らせに「大きくすると増えます」を付けない → FAILED"
+  },
+  "desktop/ui/src/model/panel.rs#signed_scale_matches_the_web": {
+   "why": "負の値がある図の目盛り（左右とも 0 が同じ高さ）が今の画面と同じか",
+   "mutation": "版 3.185.0 に流した: 刻みの切り上げを半分にする・3 段下まで延ばす形を飛ばす → どれも signed_scale_matches_the_web が FAILED"
+  },
+  "desktop/ui/src/model/panel.rs#bars_split_by_columns": {
+   "why": "横棒を列で分けたとき、行ごとに列の葉の棒が隙間なく並び、凡例が高さ 120 から出るか",
+   "mutation": "版 3.185.0 に流した: 棒をずらさず重ねる・凡例を高さ 100 から出す → どれも bars_split_by_columns が FAILED"
+  },
+  "desktop/ui/src/model/panel.rs#bars_go_left_below_zero": {
+   "why": "横棒の負の値が 0 の線から左へ描かれるか",
+   "mutation": "版 3.185.0 に流した: 棒をいつも左の端から描く・目盛りの刻みの切り上げを半分にする → どれも bars_go_left_below_zero が FAILED"
+  },
+  "desktop/ui/src/model/panel.rs#side_labels_do_not_overlap": {
+   "why": "列で分けた細い横棒の値の札が、隣の棒・札に重ならないか",
+   "mutation": "版 3.185.0 に流した: 隣の棒を見ない・先に置いた札を見ない → どれも side_labels_do_not_overlap が FAILED"
+  },
+  "desktop/ui/src/model/column.rs#columns_go_below_zero": {
+   "why": "縦棒の負の値が 0 の線から下へ描かれ、底の線も 0 の高さか",
+   "mutation": "版 3.185.0 に流した: 底の線をいつも下の端に引く・目盛りの刻みの切り上げを半分にする → どれも columns_go_below_zero が FAILED"
+  },
+  "desktop/ui/src/model/trend.rs#linked_calcs_take_the_right_axis_and_lead_the_legend": {
+   "why": "違うデータどうしの計算が、右の目盛り・強い色・凡例の先頭になり、データの無い月を 0 にしないか",
+   "mutation": "版 3.185.0 に流した: 計算も左の目盛りにする・同じ単位の計算を見ない・計算を落ち着いた色にする・凡例から元の数を外す → どれも linked_calcs_take_the_right_axis_and_lead_the_legend が FAILED"
+  },
+  "desktop/ui/src/model/trend.rs#negative_values_share_the_zero_line": {
+   "why": "負の値がある時系列で、左右の 0 が同じ高さにそろい、棒が 0 の線から描かれるか",
+   "mutation": "版 3.185.0 に流した: 0 の線をいつも下の端に置く・目盛りの刻みの切り上げを半分にする → どれも negative_values_share_the_zero_line が FAILED"
+  },
+  "desktop/ui/src/model/facet.rs#facets_colors_and_more": {
+   "why": "設備ごとに並べる図の段の数・色・入らない数の知らせが今の画面と同じか。版 3.185.0: 小さな図が行を切ったら「図ごとに…行まで」も言う",
+   "mutation": "版 3.185.0 に流した: 段を 1 列にする・色を系列の 1 つ目から取る → どれも facets_colors_and_more が FAILED。版 3.185.0 に流した: 行を切った知らせを足さない → FAILED"
+  },
+  "desktop/ui/src/model/facet.rs#facets_share_the_axis": {
+   "why": "設備ごとに並べる図の縦軸の最大が全部の図で同じか",
+   "mutation": "版 3.185.0 に流した: 縦軸の最大を渡さない → どれも facets_share_the_axis が FAILED"
+  },
+  "desktop/ui/src/model/facet.rs#drill_opens_the_facet_equipment_only": {
+   "why": "並べた図の数の明細が、その設備だけに絞られるか",
+   "mutation": "版 3.185.0 に流した: 設備を絞らない → どれも drill_opens_the_facet_equipment_only が FAILED"
+  },
+  "desktop/ui/src/model/drill.rs#linked_values_open_their_own_side": {
+   "why": "別のデータと合わせた答えの数が、値の側のデータの明細を開くか",
+   "mutation": "版 3.185.0 に流した: 側でなく値の番号を渡す → どれも linked_values_open_their_own_side が FAILED"
+  },
+  "desktop/ui/src/model/trend.rs#many_lines_differ_by_dot_form": {
+   "why": "版 3.185.0: 線が 5 本以上なら 4 本ごとに点の形（丸・四角・三角）を替え、凡例にも出す（11 台の線が近い色だけで分かれていた。採点の指摘）",
+   "mutation": "版 3.185.0 に流した: 点の形を 4 本ごとに替えない → many_lines_differ_by_dot_form が FAILED"
+  },
+  "desktop/ui/src/model/trend.rs#peak_label_comes_first": {
+   "why": "版 3.185.0: 線の値の札は、どの系列もいちばん高い点から置く（間引きで低い点に札が付き、山に付かなかった。採点の指摘）",
+   "mutation": "版 3.185.0 に流した: 山の札を先に置かない → peak_label_comes_first が FAILED"
+  },
+  "desktop/ui/src/model/trend.rs#equipment_keeps_its_color_across_shapes": {
+   "why": "版 3.185.0: 設備の系列の色は、横棒の内訳・縦棒・折れ線・設備ごとの図のどれでも同じ（ANF が折れ線で黄土・横棒で緑だった。採点の指摘）",
+   "mutation": "版 3.185.0 に流した: 設備の列でも形の決めの番号から色を取る → equipment_keeps_its_color_across_shapes が FAILED"
+  },
+  "desktop/ui/src/model/trend.rs#whole_ticks_split_evenly": {
+   "why": "版 3.185.0: 本数の目盛りは上の端を割り切れる数で分ける（2.5 本と出た。採点の指摘）",
+   "mutation": "版 3.185.0 に流した: 低い図の 1 等分・高い図の 5 等分を外す（2 通り） → whole_ticks_split_evenly が FAILED"
+  },
+  "desktop/ui/src/model/trend.rs#area_labels_clear_the_slopes": {
+   "why": "版 3.185.0: 積み上げ面の値の札は、札の幅の中で面がいちばん高い所の上に置く（谷で札の白い縁が斜面を欠いた。2 回目の採点の指摘）",
+   "mutation": "版 3.185.0 に流した: どの形でもその日の高さのすぐ上に置く → area_labels_clear_the_slopes が FAILED"
+  },
+  "desktop/ui/src/model/trend.rs#peak_at_the_top_edge_keeps_its_label": {
+   "why": "版 3.185.0: 目盛りの上の端に当たる山にも札が付き、どの札も底の線に掛からない（2 回目の採点の指摘）",
+   "mutation": "版 3.185.0 に流した: 札の上の限りを pt - 14 に戻す・下の限りを底の線に戻す（2 通り） → peak_at_the_top_edge_keeps_its_label が FAILED"
+  },
+  "desktop/ui/src/model/trend.rs#negative_ticks_only_where_values_are_negative": {
+   "why": "版 3.185.0: 0 をそろえるために延ばした負の目盛りの字は、負の値がある側だけ（ロット数に -20 と出た）",
+   "mutation": "版 3.185.0 に流した: 負の値の有無を見ない → negative_ticks_only_where_values_are_negative が FAILED"
+  },
+  "desktop/ui/src/model/facet.rs#facets_share_the_days": {
+   "why": "版 3.185.0: 設備ごとの小さな図の日付を全部の設備でそろえる（始まりと終わりの日が設備ごとに違った。2 回目の採点の指摘）",
+   "mutation": "版 3.185.0 に流した: 無い日を足さない・足し上げない値の横棒にも足す・並べる図へ渡す答えをそろえない（3 通り） → facets_share_the_days が FAILED"
+  },
+  "desktop/ui/src/model/trend.rs#crowded_lines_do_not_force_a_label": {
+   "why": "版 3.185.0: 線が 5 本以上なら、置く所の無い線の値を無理に出さない（点が混んだ所の横に出た数が、隣の点の値に見えた。採点の指摘）",
+   "mutation": "版 3.185.0 に流した: 線の本数を見ない → crowded_lines_do_not_force_a_label が FAILED"
+  },
+  "desktop/ui/src/model/trend.rs#area_layers_carry_their_names": {
+   "why": "版 3.185.0: 積み上げ面の層の名を、層がいちばん厚い所に、字の高さが入る層だけに書く（層を色だけで見分けていた。3 回目の採点の指摘）",
+   "mutation": "版 3.185.0 に流した: 入る高さを 11px から 6px に・層の中に値を書く形でも名を書く・日の間の真ん中を試さない・名前の幅の中の日を見ない（4 通り）→ どれも area_layers_carry_their_names が FAILED"
+  },
+  "desktop/ui/src/model/trend.rs#peak_inside_a_bar_goes_above_the_bar_label": {
+   "why": "版 3.185.0: 組み合わせの線のいちばん高い点が棒の中にあるとき、値を棒の値の札の上へ出す（低い点だけに値が付き、最大が読めなかった。3 回目の採点の指摘）",
+   "mutation": "版 3.185.0 に流した: 棒の札の上を試さない → peak_inside_a_bar_goes_above_the_bar_label が FAILED"
+  },
+  "desktop/ui/src/model/panel.rs#many_bars_carry_their_names": {
+   "why": "版 3.185.0: 列で 5 つ以上に分けた横棒の札に系列の名を付け、右の空きを名の分だけ広げる（どの棒がどの設備かを色だけで見分けていた。4 回目の採点の指摘）",
+   "mutation": "版 3.185.0 に流した: 2 つから名を付ける・長い名にも付ける・行が 1 つでも行の間を空ける・仮名と漢字も数字の高さで見る・右の空きを広げない（5 通り） → どれも many_bars_carry_their_names が FAILED"
+  },
+  "desktop/ui/src/model/panel.rs#named_bars_need_no_legend": {
+   "why": "版 3.185.0: どの棒の札にも名を書ける横棒だけ凡例を省き、高さを棒に回す（低い図で名が半分しか入らなかった）。省いた図に名の無い棒が残らない",
+   "mutation": "版 3.185.0 に流した: 棒の中に値を書く図でも省く・札を出さない系列を見ない・基準線の帯を引かない・仮名と漢字の高さを見ない・細い棒でも省く・漢字の境を 11.5px にする・縮める前の高さで決める（7 通り） → どれも named_bars_need_no_legend が FAILED"
+  },
+  "desktop/ui/src/model/panel.rs#cut_bars_keep_the_scale_of_all_rows": {
+   "why": "版 3.185.0: 並びのまま切った横棒の長さを、描かなかった行も入れた最大に合わせる（ANF の 1 だけが並び、どれも端まで伸びて多く見えた。4 回目の採点の指摘）",
+   "mutation": "版 3.185.0 に流した: 描いた行だけで決める → どれも cut_bars_keep_the_scale_of_all_rows が FAILED"
+  },
+  "desktop/ui/src/model/trend.rs#thin_layers_are_named_at_the_right": {
+   "why": "版 3.185.0: 5 つ以上に分けた積み上げ面で、層の中に入らない名を右の端に積む順で並べ、凡例を省く（薄い層を凡例の色だけで見分けていた。5 回目の採点の指摘）",
+   "mutation": "版 3.185.0 に流した: 右の端へ並べない・基準線のある図でも並べる・凡例を消した図でも並べる・線に替えた系列があっても並べる・高さが足りなくても並べる・下の端で上へ逃がさない・間を空けない・下から並べる・凡例を残す・描く所を狭めない（10 通り）→ どれも thin_layers_are_named_at_the_right が FAILED"
+  },
+  "desktop/ui/src/model/trend.rs#crowded_lines_do_not_label_towards_a_lower_point": {
+   "why": "版 3.185.0: 線が 5 本以上の図で、すぐ下に別の線の点がある値を点の下に書かない（下の点の値に見えた。5 回目の採点の指摘）",
+   "mutation": "版 3.185.0 に流した: 見ない・2 本の図でも書かない → どちらも crowded_lines_do_not_label_towards_a_lower_point が FAILED"
   }
  }
 }

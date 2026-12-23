@@ -207,24 +207,25 @@ function textOf(vm) {
       color: v.color != null ? hx(v.color) : "", look: `${v.align}|${v.valign}|${v.bold ? "" : "off"}`, top: v.top, subs: v.subs.map((x) => `${x.name}|${x.text}`),
       pair: v.pair ? v.pair.items.map((x) => `${v.pair.side ? "side" : "stack"}|${x.name}|${x.text}${x.unit}|${x.color != null ? hx(x.color) : ""}`) : [] };
     // 設備ごとに並べる（段 G2a-4）: 小さな数字ごとに「設備の名前|数と単位」
-    if (kind === "Facets") return v.items.length ? { kind, items: v.items.map((x) => `${x.name}|${x.kpi.text}${x.kpi.unit}`) } : { kind: "Empty" };
+    if (kind === "Facets") return v.items.length ? { kind, items: v.items.map((x) => { const y = body(x.body); return `${x.name}|${y.kind === "Kpi" ? y.num + y.unit : JSON.stringify(y)}`; }) } : { kind: "Empty" };
     if (kind === "Bars" && v[0].empty) return { kind: "Empty" };
     if (kind === "Trend" && v.empty) return { kind: "Empty" };
     // 字の並びは今の画面の SVG の並び: 横棒は行ごとに名前と値（棒の中か右）→ 基準線の名前。時の縦棒は縦の目盛り → 棒の中の値 → 横の札 → 基準線の名前 → 棒の上の値
     // 基準線は線の区間の数（値の札の所で切る: G2c-3c-2）も比べる
     const cuts = (refs) => (refs.length ? { refs: refs.map((r) => r.segs.length).join(",") } : {});
-    if (kind === "Bars") { const [bars] = v; return { kind, texts: [...bars.rows.flatMap((r) => (bars.values || bars.inside ? [r.name, r.text] : [r.name])), ...bars.refs.map((r) => r.text)], ...cuts(bars.refs) }; }
+    const lgOf = (x) => (x.legend.length ? { legend: `${x.legend_below ? "下" : "上"}:${x.legend.map((l) => l.name).join("")}` } : {});
+    if (kind === "Bars") { const [bars] = v; return { kind, texts: [...bars.rows.flatMap((r) => [r.name, ...r.cells.filter((c) => c.at && (c.at[2] || r.cells.length < 2)).map((c) => c.text)]), ...bars.rows.flatMap((r) => (r.cells.length < 2 ? [] : r.cells.filter((c) => c.at && !c.at[2]).map((c) => c.tag + c.text))), ...bars.refs.map((r) => r.text)], ...cuts(bars.refs), ...lgOf(bars) }; }
     // 時の縦棒（段 G2c-4b-1: 系列の並び）: 左の目盛り → 右の目盛り → 棒の中の値（印の並び）→ 横の札（折った字はつなぐ）→ 基準線の名前 → 月の名前（月で区切った日）→ 値の札。凡例の段の置き場と字
     // 縦棒（版 3.184.0）: 目盛り → 項目ごとに（棒の値〈中か上〉→ 項目の名前）→ 基準線の名前。凡例の段も
     if (kind === "Trend" && v.column) {
       const gw = v.layout.iw / v.n, at = (x) => Math.floor((x.x - v.layout.pl) / gw);
       const items = v.xticks.flatMap((t, i) => [...[...v.insides, ...v.labels].filter((x) => at(x) === i).sort((a, b) => a.x - b.x).map((x) => x.text), ...(t ? [t.replaceAll("\n", "")] : [])]);
       return { kind: "Bars", texts: [...v.ticks.map((t) => t[1]), ...items, ...v.refs.map((r) => r.text), ...v.months.map((m) => m[1])], ...cuts(v.refs),
-        ...(v.legend.length ? { legend: `${v.legend_below ? "下" : "上"}:${v.legend.map((l) => l.name).join("")}` } : {}) };
+        ...lgOf(v) };
     }
     if (kind === "Trend") {
-      const texts = [...v.ticks.map((t) => t[1]), ...v.rticks.map((t) => t[1]), ...v.insides.map((x) => x.text), ...v.xticks.filter(Boolean).map((x) => x.replaceAll("\n", "")), ...v.refs.map((r) => r.text), ...v.months.map((m) => m[1]), ...v.labels.map((x) => x.text)];
-      return { kind, texts, ...cuts(v.refs), ...(v.legend.length ? { legend: `${v.legend_below ? "下" : "上"}:${v.legend.map((l) => l.name).join("")}` } : {}) };
+      const texts = [...v.ticks.map((t) => t[1]), ...v.rticks.map((t) => t[1]), ...v.insides.map((x) => x.text), ...v.xticks.filter(Boolean).map((x) => x.replaceAll("\n", "")), ...v.refs.map((r) => r.text), ...v.months.map((m) => m[1]), ...v.labels.map((x) => x.text), ...v.outs.map((x) => x.text)];
+      return { kind, texts, ...cuts(v.refs), ...lgOf(v) };
     }
     // バブル（版 3.172.0）: 今の画面の svg の字の並び（縦の目盛り・基準線・横の目盛り・名前・横と縦の軸の名前）と、凡例の段の置き場（上・下）と字
     if (kind === "Bubble") return v.empty ? { kind: "Empty" }
@@ -250,7 +251,7 @@ function textOf(vm) {
   const inkOf = (p) => {
     const [kind, v] = typeof p.body === "string" ? [p.body, null] : Object.entries(p.body)[0];
     const sfx = STYLED.includes(p.look.style) ? `/${p.look.style}` : "";
-    const marks = kind === "Bars" && !v[0].empty ? [...new Set(v[0].rows.map((r) => hx(r.color)))]
+    const marks = kind === "Bars" && !v[0].empty ? [...new Set(v[0].rows.flatMap((r) => r.cells.map((c) => hx(c.color))))]
       : kind === "Trend" && !v.empty ? [...new Set(v.shapes.flatMap((s) => { const [k, x] = Object.entries(s)[0];
         return k === "Rect" ? [`${hx(x.color)}${x.styled ? sfx : ""}`] : k === "Dot" ? [hx(x.color)] : []; }))] : [];
     return `${p.look.frame}|${hx(p.look.pc)}|${marks.slice(0, 8).map((m) => (kind === "Trend" ? m : `${m}${sfx}`)).join(",")}`;
@@ -314,8 +315,8 @@ function textOf(vm) {
     // 同じ大きさで並べた値（段 G2c-3b 後半。今の画面の kpiPair の DR(i)）は、値ごとに m を数える
     if (kind === "Kpi" && v.pair) return v.pair.items.flatMap((x, i) => (x.dr ? [JSON.stringify({ r: [], c: [], m: i })] : []));
     if (kind === "Kpi") return v.dr ? [k([])] : [];
-    if (kind === "Facets") return v.items.flatMap((x) => (x.kpi.dr ? [k([])] : []));
-    if (kind === "Bars") return v[0].empty ? [] : v[0].rows.map((r) => k(r.key));
+    if (kind === "Facets") return v.items.flatMap((x) => drs(x.body).map((y) => JSON.stringify({ ...JSON.parse(y), f: x.name })));
+    if (kind === "Bars") return v[0].empty ? [] : v[0].rows.flatMap((r) => r.cells.map((c) => JSON.stringify({ r: r.key, c: c.c, m: v[0].m })));
     // 時の縦棒（段 G2c-4b-1）: 押せる印（棒・点）ごとに {r: [日], c: 列の葉, m: 値の番号}
     if (kind === "Trend") return v.empty ? [] : v.shapes.flatMap((s) => { const [t, x] = Object.entries(s)[0]; return x.key && (t === "Rect" || t === "Dot") ? [JSON.stringify({ r: x.key.r, c: x.key.c, m: x.key.m })] : []; });
     if (kind === "Board") return [...v[0].heads.map((h) => h.dr).filter(Boolean), ...v[0].rows.flatMap((r) => r.dr.flat().filter(Boolean))];
@@ -617,7 +618,7 @@ function webText() {
   };
   const body = (p) => {
     const fc = $$(".dp-facet", p);
-    if (fc.length) return { kind: "Facets", items: fc.map((f) => { const num = $(".dp-num", f); return `${tx($("h4", f))}|${num ? own(num) + tx($("small", num)) : ""}`; }) };
+    if (fc.length) return { kind: "Facets", items: fc.map((f) => { const num = $(".dp-num", f); return `${tx($("h4", f))}|${num ? own(num) + tx($("small", num)) : JSON.stringify(body($(".dp-fbox", f)))}`; }) };
     // 数字の形（段 G2c-3a）: 目標までの棒（低いパネルは 1 行の形）とメーター
     const kb = $(".dp-kbar", p), ga = $(".dp-gauge", p);
     if (kb) { const num = $(".dp-num", kb); return { kind: "KpiBar", row: kb.classList.contains("is-row"), num: ntext(num), unit: tx($("small", num)), rate: tx($(".dp-krate", kb)),
@@ -654,10 +655,8 @@ function webText() {
       // 基準線の線の区間の数（line は 1・path は M の数: 値の札の所で切る。G2c-3c-2）
       const segs = $$(".pv-ref", svg).map((x) => (x.tagName.toLowerCase() === "line" ? 1 : ((x.getAttribute("d") || "").match(/M/g) || []).length));
       const cuts = segs.length ? { refs: segs.join(",") } : {};
-      if (/^(時系列のグラフ|折れ線グラフ|面グラフ|組み合わせのグラフ)$/.test(svg.getAttribute("aria-label") || "")) return { kind: "Trend", texts, ...cuts, ...(lg ? { legend: `${below ? "下" : "上"}:${tx(lg)}` } : {}) };
-      // 縦棒は横の底の線があり、横棒は無い。縦棒は凡例の段も比べる
-      const col = $$(".pv-axis", svg).some((x) => x.getAttribute("x1") !== x.getAttribute("x2"));
-      return { kind: "Bars", texts, ...cuts, ...(col && lg ? { legend: `${below ? "下" : "上"}:${tx(lg)}` } : {}) };
+      if (/^(時系列のグラフ|折れ線グラフ|面グラフ|積み上げ面グラフ|組み合わせのグラフ)$/.test(svg.getAttribute("aria-label") || "")) return { kind: "Trend", texts, ...cuts, ...(lg ? { legend: `${below ? "下" : "上"}:${tx(lg)}` } : {}) };
+      return { kind: "Bars", texts, ...cuts, ...(lg ? { legend: `${below ? "下" : "上"}:${tx(lg)}` } : {}) };
     }
     return { kind: "?" };
   };

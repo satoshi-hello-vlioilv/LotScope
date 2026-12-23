@@ -160,17 +160,41 @@ pub fn fit_rows(panel: &Value, d: &Value, fit: usize) -> (Vec<Vec<String>>, Stri
         let (shown, left) = (groups(&rows), groups(&all).len());
         let name = |i: usize| leaf_name(d, &shown[i], 0);
         let who = if shown.len() > 1 { format!("{}〜{}", name(0), name(shown.len() - 1)) } else { name(0) };
-        let more = if left > shown.len() { format!("・ほか {} つ", left - shown.len()) } else { String::new() };
+        let dims = arr(&d["dims"]["rows"]);
+        let unit = if dims.len() == 2 && s(&dims[0], "column") == "@equip" { "設備" } else { "組" };
+        let more = if left > shown.len() { format!("・ほか {} {unit}", left - shown.len()) } else { String::new() };
         span = format!("（{who}{cut}{more}）");
     }
+    // 全部見る手を言う（上位 n で切った・縦棒の 80 本の限りで切ったときは、大きくしても増えない）
+    if panel["top"].as_u64().unwrap_or(0) == 0 && fit < super::column::MAX_ROWS {
+        span = match span.strip_suffix('）') {
+            Some(head) => format!("{head}。大きくすると増えます）"),
+            None => "（大きくすると増えます）".into(),
+        };
+    }
     let how = match s(panel, "sort") {
-        "desc" => "大きい順に",
-        "asc" => "小さい順に",
+        "desc" => "大きい順に ",
+        "asc" => "小さい順に ",
         _ if newest => "新しい方の ",
         _ => "",
     };
-    let note = if rows.len() < total { format!("{how}{} / {total} を描いています{span}", rows.len()) } else { String::new() };
+    let note = if rows.len() < total {
+        format!("{how}{} / {total} {}を描いています{span}", rows.len(), row_unit(d))
+    } else {
+        String::new()
+    };
     (rows, note)
+}
+
+/// 行の数の単位: 段が 1 つで日なら「日」・設備なら「設備」・ほかは「行」。
+fn row_unit(d: &Value) -> &'static str {
+    let [x] = arr(&d["dims"]["rows"]) else { return "行" };
+    match (s(x, "column"), s(x, "part")) {
+        ("@workday", "") => "日",
+        ("@equip", _) => "設備",
+        (c, "date") if !c.starts_with('@') => "日",
+        _ => "行",
+    }
 }
 
 /// いちばん下の段が時の段なら、その短い形（10/2。tickLabel）。

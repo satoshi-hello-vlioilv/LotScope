@@ -2,14 +2,14 @@
 //! 行の葉ごとに、列の葉（無ければ 1 つの値）の棒を横に並べる。時系列を選んでも行の 1 段目が時の段でないときの形でもある
 //! （今の画面と同じ）。描く物の形は時の縦棒（trend::Trend）と同じで、描く側（view::panel の trend）も同じ。
 
-use super::panel::{arr, axis_fs, cell, frac_of, js_len, label_fmt, label_mode, num_of, panel_fmt, ref_lines, s, value_range};
+use super::panel::{arr, axis_fs, bar_scale, cell, frac_of, js_len, label_fmt, label_mode, num_of, panel_fmt, ref_lines, s};
 use super::screen::Measure;
-use super::trend::{self, cat_axis, fr_of, head_fmt, in_fit, Key, Leg, LegMark, Shape, Text, Trend, TrendLayout, LEGEND_H};
+use super::trend::{self, cat_axis, fr_of, head_fmt, in_fit, DotForm, Key, Leg, LegMark, Shape, Text, Trend, TrendLayout, LEGEND_H};
 use super::{fmt, series};
 use serde_json::Value;
 
 /// 描く行の上限（上位を決めていない時系列の代わりの縦棒。今の画面の slice(0, 80)）。
-const MAX_ROWS: usize = 80;
+pub(super) const MAX_ROWS: usize = 80;
 
 /// 時系列を選んだのに縦棒で描くわけ。
 const NOT_TIME: &str = "行の 1 段目が日付でないので縦棒";
@@ -18,17 +18,60 @@ const NOT_TIME: &str = "行の 1 段目が日付でないので縦棒";
 const BAND_H: f32 = 18.;
 
 /// 1 系列（列の葉か値）: 名前・色・明細の鍵の列。
-struct Bar {
-    name: String,
-    color: u32,
-    c: Vec<String>,
+pub(super) struct Bar {
+    pub name: String,
+    pub color: u32,
+    pub c: Vec<String>,
+}
+
+/// 棒の図の系列（今の画面の barChart の series。横棒と共通）: 列の段があれば列の葉ごと・無ければグラフにする値（j 番目）1 つ。
+pub(super) fn bars_of(panel: &Value, d: &Value, j: usize) -> Vec<Bar> {
+    let ms = arr(&d["measures"]);
+    let sfm = series::ser_fmt(&panel["fmt"], ms);
+    let cols = series::col_leaves(d);
+    if cols.is_empty() {
+        let name = series::name(ms, ms.get(j).unwrap_or(&Value::Null));
+        let base = trend::ser_colors(panel, d);
+        return vec![Bar { color: series::color_of(&sfm, &name).unwrap_or(base[j % base.len()]), name, c: Vec::new() }];
+    }
+    let nr = arr(&d["dims"]["rows"]).len();
+    let names: Vec<String> = cols.iter().map(|p| series::leaf_name(d, p, nr)).collect();
+    let colors = trend::col_colors(panel, d, &names, 0);
+    cols.iter()
+        .zip(names)
+        .zip(colors)
+        .map(|((p, name), c)| Bar { color: series::color_of(&sfm, &name).unwrap_or(c), name, c: p.clone() })
+        .collect()
+}
+
+/// 行ごと・系列ごとの値（答えに無ければ None）。
+pub(super) fn values_of(d: &Value, rows: &[Vec<String>], list: &[Bar], j: usize) -> Vec<Vec<Option<f64>>> {
+    fn strs(p: &[String]) -> Vec<&str> {
+        p.iter().map(String::as_str).collect()
+    }
+    let cs: Vec<_> = list.iter().map(|b| strs(&b.c)).collect();
+    rows.iter()
+        .map(|p| {
+            let r = strs(p);
+            cs.iter().map(|c| cell(d, &r, c).and_then(|v| num_of(v.get(j)))).collect()
+        })
+        .collect()
+}
+
+/// 目盛りの範囲を決める行: 並びのまま切った図は、描かなかった行も入れる（ANF の 1 だけが並ぶと、どれも端まで伸びて多く見えた）。
+pub(super) fn span_rows(panel: &Value, d: &Value, rows: &[Vec<String>]) -> Vec<Vec<String>> {
+    let plain = s(panel, "sort").is_empty() && panel["top"].as_u64().unwrap_or(0) == 0;
+    if plain {
+        series::row_leaves(d)
+    } else {
+        rows.to_vec()
+    }
 }
 
 /// grow … 組んでいる間に縮めた分の高さ（trend::trend と同じ。目盛りの数と凡例を出すかは確定後の高さで決める）。戻りの 2 つ目は下の知らせ。
 pub fn column(panel: &Value, d: &Value, w: f32, h: f32, grow: f32, measure: Measure) -> (Trend, String) {
     let fm = &panel["fmt"];
     let ms = arr(&d["measures"]);
-    let nr = arr(&d["dims"]["rows"]).len();
     let own = s(panel, "visual") == "column";
     let cols = series::col_leaves(d);
     // 入る数だけ描く（1 本 26px まで）。時系列の代わりのときは 80 本までで、縦棒で描くわけも言う
@@ -37,7 +80,8 @@ pub fn column(panel: &Value, d: &Value, w: f32, h: f32, grow: f32, measure: Meas
     let note = [if own { "" } else { NOT_TIME }, &cut].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join("・");
     let rows = &rows[..rows.len().min(MAX_ROWS)];
     let j = (panel["body"]["chartAt"].as_u64().unwrap_or(0) as usize).min(ms.len().saturating_sub(1));
-    let want_legend = s(fm, "legend") != "none" && (!cols.is_empty() || ms.len() > 1) && h + grow >= if own { 150. } else { 120. };
+    let want_legend =
+        s(fm, "legend") != "none" && (!cols.is_empty() || ms.len() > 1) && h + grow >= if own && cols.is_empty() { 150. } else { 120. };
     let h = (h - if want_legend { LEGEND_H } else { 0. }).max(60.);
     let (top_lbl, inside) = label_mode(panel);
     let (fs, n) = (axis_fs(panel), rows.len());
@@ -57,20 +101,7 @@ pub fn column(panel: &Value, d: &Value, w: f32, h: f32, grow: f32, measure: Meas
     let pb = 30. + ca.extra;
     let ih = h - pt - pb;
     let sfm = series::ser_fmt(fm, ms);
-    let list: Vec<Bar> = if cols.is_empty() {
-        let m = ms.get(j).cloned().unwrap_or_default();
-        let name = series::name(ms, &m);
-        let base = trend::ser_colors(panel, d);
-        vec![Bar { color: series::color_of(&sfm, &name).unwrap_or(base[j % base.len()]), name, c: Vec::new() }]
-    } else {
-        let names: Vec<String> = cols.iter().map(|p| series::leaf_name(d, p, nr)).collect();
-        let colors = trend::col_colors(panel, d, &names, 0);
-        cols.iter()
-            .zip(names)
-            .zip(colors)
-            .map(|((p, name), c)| Bar { color: series::color_of(&sfm, &name).unwrap_or(c), name, c: p.clone() })
-            .collect()
-    };
+    let list = bars_of(panel, d, j);
     let k = list.len();
     let gw = iw / n.max(1) as f32;
     let bw = (gw * 0.8 / k as f32).clamp(2., 36.);
@@ -79,26 +110,24 @@ pub fn column(panel: &Value, d: &Value, w: f32, h: f32, grow: f32, measure: Meas
     if n == 0 || ms.is_empty() {
         return (t, note);
     }
-    let vals: Vec<Vec<f64>> = rows
-        .iter()
-        .map(|p| {
-            let r: Vec<&str> = p.iter().map(String::as_str).collect();
-            let at = |b: &Bar| cell(d, &r, &b.c.iter().map(String::as_str).collect::<Vec<_>>()).and_then(|v| num_of(v.get(j)));
-            list.iter().map(|b| at(b).unwrap_or(0.)).collect()
-        })
-        .collect();
-    let (lo, max) = value_range(fm, vals.iter().flatten().copied().fold(0., f64::max));
+    let vals: Vec<Vec<f64>> = values_of(d, rows, &list, j).into_iter().map(|r| r.into_iter().map(|v| v.unwrap_or(0.)).collect()).collect();
+    let span: Vec<f64> = values_of(d, &span_rows(panel, d, rows), &list, j).into_iter().flatten().flatten().collect();
+    let (lo, max, zero) = bar_scale(fm, span.iter().copied());
     let row_c = if k == 1 { series::row_colors(panel, d) } else { None };
     let lf = label_fmt(fm, &ms[j]);
     let nf = panel_fmt(fm);
     let base = pt + ih;
+    let z0 = base - ih * zero;
     let (mut shapes, mut insides, mut cands) = (Vec::new(), Vec::new(), Vec::new());
     for (i, p) in rows.iter().enumerate() {
         let name = series::leaf_name(d, p, 0);
         for (q, b) in list.iter().enumerate() {
             let v = vals[i][q];
             // 小さい値の棒も見えるように、少なくとも 2px（軸の線に隠れて、札だけが浮いて見えた）
-            let len = Some(ih * frac_of(v, lo, max)).filter(|x| *x > 0.).map_or(0., |x| x.max(2.));
+            // 負の値は 0 の線から下へ
+            let (at, neg) = (frac_of(v, lo, max), v < 0.);
+            let len = Some(ih * (at - zero).abs()).filter(|x| *x > 0.).map_or(0., |x| x.max(2.));
+            let end = if neg { z0 + len } else { z0 - len };
             let x = pl + gw * i as f32 + (gw - bw * k as f32) / 2. + bw * q as f32;
             let color = series::color_of(&sfm, &name)
                 .or_else(|| row_c.as_ref().and_then(|c| c.iter().find(|(m, _)| *m == name)).map(|c| c.1))
@@ -106,7 +135,7 @@ pub fn column(panel: &Value, d: &Value, w: f32, h: f32, grow: f32, measure: Meas
             let who = if k > 1 { format!("{name} / {}", b.name) } else { name.clone() };
             shapes.push(Shape::Rect {
                 x,
-                y: base - len,
+                y: end.min(z0),
                 w: bw,
                 h: len,
                 color,
@@ -119,7 +148,14 @@ pub fn column(panel: &Value, d: &Value, w: f32, h: f32, grow: f32, measure: Meas
             let mid = x + bw / 2.;
             // 棒の中に入る棒は中だけ・入らない棒は上（同じ数を 2 つ書かない）
             if inside && v != 0. && len >= 16. && in_fit(&txt, bw) {
-                insides.push(Text { text: txt, x: mid, y: base - len + 13., color: Some(color), inside: true, plate: false });
+                insides.push(Text {
+                    text: txt,
+                    x: mid,
+                    y: end + if neg { -5. } else { 13. },
+                    color: Some(color),
+                    inside: true,
+                    plate: false,
+                });
                 continue;
             }
             let want = match s(&sfm["series"][b.name.as_str()], "label") {
@@ -128,7 +164,11 @@ pub fn column(panel: &Value, d: &Value, w: f32, h: f32, grow: f32, measure: Meas
                 _ => top_lbl,
             };
             if want && v != 0. {
-                cands.push((shapes.len() - 1, v, Text { text: txt, x: mid, y: base - len - 4., color: None, inside: false, plate: false }));
+                cands.push((
+                    shapes.len() - 1,
+                    v,
+                    Text { text: txt, x: mid, y: end + if neg { 13. } else { -4. }, color: None, inside: false, plate: false },
+                ));
             }
         }
     }
@@ -136,7 +176,7 @@ pub fn column(panel: &Value, d: &Value, w: f32, h: f32, grow: f32, measure: Meas
     let mut refs: Vec<_> = ref_lines(fm, |v| base - ih * frac_of(v, lo, max));
     refs.iter_mut().for_each(|r| (r.segs, r.tx, r.ty) = (vec![(pl, w - pr)], w - pr - 2., r.at - 4.));
     let legend = if want_legend {
-        list.iter().map(|b| Leg { name: b.name.clone(), color: b.color, mark: LegMark::Bar }).collect()
+        list.iter().map(|b| Leg { name: b.name.clone(), color: b.color, mark: LegMark::Bar, form: DotForm::Round }).collect()
     } else {
         Vec::new()
     };
@@ -151,11 +191,12 @@ pub fn column(panel: &Value, d: &Value, w: f32, h: f32, grow: f32, measure: Meas
             (t == *name || t.chars().count() > 2).then_some(((x0 + x1) / 2., t))
         })
         .collect();
-    let whole = trend::whole_top(vals.iter().flatten().copied(), max, lo);
+    let whole = trend::whole_top(span.iter().copied(), max, lo);
     let ticks = fr_of(ih + grow, whole).iter().map(|f| (*f, head_fmt(&nf, lo, max, *f))).collect();
     (
         Trend {
             empty: false,
+            zero: z0,
             ticks,
             lo,
             max,
@@ -262,7 +303,7 @@ mod tests {
         let cells: Vec<Value> = names.iter().map(|n| json!({"r": [n], "c": [], "v": [1]})).collect();
         let d = json!({"cells": cells, "dims": {"rows": [{"column": "@equip"}], "cols": []}, "measures": [{"agg": "count"}], "orders": [names]});
         let (t, note) = column(&json!({"visual": "time", "source": "work"}), &d, 700., 300., 0., &estimate);
-        assert_eq!((t.n, note.as_str()), (80, "行の 1 段目が日付でないので縦棒・80 / 90 を描いています"));
+        assert_eq!((t.n, note.as_str()), (80, "行の 1 段目が日付でないので縦棒・80 / 90 設備を描いています"));
         // 小さい値の棒も 2px は描く
         let d = json!({"cells": [{"r": ["A"], "c": [], "v": [1000]}, {"r": ["B"], "c": [], "v": [1]}, {"r": ["C"], "c": [], "v": [0]}],
             "dims": {"rows": [{"column": "@equip"}], "cols": []}, "measures": [{"agg": "count"}], "orders": [["A", "B", "C"]]});
@@ -337,9 +378,9 @@ mod tests {
             "measures": [{"agg": "count"}], "orders": [eqs, days]});
         let go = |bars: f32| column(&json!({"visual": "column", "source": "work"}), &d, 54. + 26. * bars, 300., 0., &estimate);
         let (t, note) = go(12.);
-        assert_eq!((t.n, note.as_str()), (9, "9 / 27 を描いています（ANF・ほか 2 つ）"));
+        assert_eq!((t.n, note.as_str()), (9, "9 / 27 行を描いています（ANF・ほか 2 設備。大きくすると増えます）"));
         let (t, note) = go(13.);
-        assert_eq!((t.n, note.as_str()), (13, "13 / 27 を描いています（ANF〜CR1 の途中・ほか 1 つ）"));
+        assert_eq!((t.n, note.as_str()), (13, "13 / 27 行を描いています（ANF〜CR1 の途中・ほか 1 設備。大きくすると増えます）"));
     }
 
     #[test]
@@ -349,10 +390,30 @@ mod tests {
         let cells: Vec<Value> = names.iter().enumerate().map(|(i, n)| json!({"r": [n], "c": [], "v": [i + 1]})).collect();
         let d = json!({"cells": cells, "dims": {"rows": [{"column": "@equip"}], "cols": []}, "measures": [{"agg": "count"}], "orders": [names]});
         let (t, note) = column(&p("column", "desc"), &d, 314., 200., 0., &estimate);
-        assert_eq!((t.n, note.as_str()), (10, "大きい順に10 / 20 を描いています"));
+        assert_eq!((t.n, note.as_str()), (10, "大きい順に 10 / 20 設備を描いています（大きくすると増えます）"));
+        // 上位 n で切ったときは、大きくしても増えないので言わない
+        let mut top = p("column", "desc");
+        top["top"] = json!(5);
+        assert_eq!(column(&top, &d, 54. + 26. * 10., 300., 0., &estimate).1, "大きい順に 5 / 20 設備を描いています");
         assert_eq!(rects(&t)[0].2.r, ["E19"]);
         // 時系列の代わりのときも並べ方は効き、幅では切らない
         let (t, note) = column(&p("time", "desc"), &d, 314., 200., 0., &estimate);
         assert_eq!((t.n, note.as_str(), rects(&t)[0].2.r[0].as_str()), (20, NOT_TIME, "E19"));
+    }
+
+    /// 負の値は 0 の線から下へ描き、札は棒の下に置く（底の線も 0 の高さ）。
+    #[test]
+    fn columns_go_below_zero() {
+        let c = |r: &str, v: f64| json!({"r": [r], "c": [], "v": [v]});
+        let d = json!({"cells": [c("a", 10.), c("b", -3.)], "dims": {"rows": [{"column": "p", "part": ""}], "cols": []}, "labels": [{}],
+            "measures": [{"agg": "avg"}], "orders": [["a", "b"]]});
+        let (t, _) = column(&json!({"visual": "column", "source": "work"}), &d, 400., 300., 0., &estimate);
+        let l = t.layout;
+        assert_eq!((t.lo, t.max), (-5., 15.));
+        assert!((t.zero - (l.pt + l.ih * 0.75)).abs() < 1e-3);
+        let r = rects(&t);
+        assert!((r[1].1 - l.ih * 0.15).abs() < 1e-2, "{r:?}");
+        let y = t.labels.iter().find(|x| x.text == "-3").unwrap().y;
+        assert!((y - (t.zero + l.ih * 0.15 + 13.)).abs() < 1e-2);
     }
 }

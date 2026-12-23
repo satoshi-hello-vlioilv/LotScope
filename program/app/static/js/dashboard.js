@@ -1664,7 +1664,7 @@
   function drillFrom(el) {
     const pEl = el.closest(".db-p"), p = pEl && panelOf(pEl.dataset.id); if (!p || !window.DashDrill) return;
     let k; try { k = JSON.parse(el.dataset.dr); } catch (_) { return; }
-    const q = asked(p), drill = { r: k.r || [], c: k.c || [], m: k.m || 0 };
+    const q = k.f != null ? { ...asked(p), equips: [k.f], esplit: "" } : asked(p), drill = { r: k.r || [], c: k.c || [], m: k.m || 0 };
     if (k.keep) drill.keep = k.keep;
     if (k.rs) { drill.rs = k.rs; drill.avg = k.avg || 1; drill.span = k.span || ""; }    // 長期推移の年の棒（版 3.136.0）: その年の月の行を全部・棒の数は月平均
     if (p.visual === "board") drill.g = k.g || 0;

@@ -13,6 +13,7 @@ pub mod dnd;
 pub mod drill;
 pub mod edit;
 pub mod esplit;
+pub mod facet;
 pub mod fmt;
 pub mod fmttab;
 pub mod grid;

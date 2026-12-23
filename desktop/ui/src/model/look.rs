@@ -125,8 +125,10 @@ pub fn own_colors(fm: &Value) -> Vec<u32> {
 }
 
 /// パネルの系列の色（seriesColors）: 色の組があればその色を頭に、残りはデータの種類の系列の色。無ければデータの種類の色を頭に。
+/// 設備ごとに並べた図は、その設備の色を頭に（_facetColor: model::facet が入れる）。
 pub fn series_colors(panel: &Value) -> Vec<u32> {
-    let head = palette_of(&panel["fmt"]).unwrap_or_else(|| vec![super::dash::source_color(s(panel, "source"))]);
+    let own = hex_of(&panel["_facetColor"]).map(|c| vec![c]);
+    let head = own.or_else(|| palette_of(&panel["fmt"])).unwrap_or_else(|| vec![super::dash::source_color(s(panel, "source"))]);
     let rest: Vec<u32> = COLORS.iter().copied().filter(|c| !head.contains(c)).collect();
     head.into_iter().chain(rest).collect()
 }
