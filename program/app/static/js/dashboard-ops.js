@@ -92,7 +92,9 @@
     // 時刻の目盛り（幅に合わせて 1・2・3・6・12 時間おき）
     const days = (x1 - x0) / 86400000, stepH = [1, 2, 3, 4, 6, 12, 24].find((h) => (TW / (span / 3600000)) * h >= (days > 1.5 ? 34 : 30)) || 24;
     const first = new Date(x0); first.setMinutes(0, 0, 0);
-    for (let t = first.getTime(); t <= x1; t += 3600000) {
+    // 1 日おきの目盛りは 0 時だけになり、何も言わない。日付の札に任せる（ロットの流れと同じ。版 3.189.0。前は 14 日の範囲で「0 0 0 …」だけだった）
+    const hourly = stepH < 24 || !eqs.some((e) => (e.days || []).length);
+    for (let t = first.getTime(); hourly && t <= x1; t += 3600000) {
       if (t < x0) continue;
       const h = new Date(t).getHours();
       // 端の目盛りは図の内へ寄せる（範囲を時で決めると端に目盛りが来て、左の「時」・右の「稼働率」に付いた。版 3.161.0）
@@ -106,14 +108,22 @@
     const mainKey = [...counts.entries()].sort((u, v) => v[1] - u[1])[0]?.[0] || "";
     const mainDays = (eqs.find((e) => dayKey(e) === mainKey) || {}).days || [];
     const basisWord = d.basis === "cal" ? "太陽暦" : "現場歴";
+    // 日付の札: 曜日つきが 1 日の幅に入らなければ月/日だけにし、それも入らなければ何日かおきに書く（版 3.189.0。前は 1 つも出ず、どの日か読めなかった）
+    const span1 = (x) => [Math.max(LW, X(ms(x[0]))), Math.min(LW + TW, X(ms(x[1])))], noon = (x) => ms(`${x[2]} 12:00:00`);
+    const dw = Math.max(1, ...mainDays.map((x) => { const [a, b] = span1(x); return b - a; }));
+    const widest = (f) => Math.max(0, ...mainDays.map((x) => textW(f(noon(x)), 12, 700))) + 6, brief = (t) => dayText(t).replace(/\(.+\)$/, "");
+    const word = dw > widest(dayText) ? dayText : brief, every = word === brief ? Math.max(1, Math.ceil(widest(brief) / dw)) : 1;
+    // 間を空けて書くとき、範囲の端で切れた最初の日は飛ばす（切れた日の細い所に書くと、次の札までの間がそろわない）
+    const skip = every > 1 && mainDays.length > 1 && span1(mainDays[0])[1] - span1(mainDays[0])[0] < dw * 0.9 ? 1 : 0;
     mainDays.forEach((x, i) => {
-      const a = Math.max(LW, X(ms(x[0]))), b = Math.min(LW + TW, X(ms(x[1])));
+      const [a] = span1(x), b = i < skip || (i - skip) % every ? a : span1(mainDays[Math.min(i + every, mainDays.length) - 1])[1];
       if (i) g.push(`<line class="og-day" x1="${a}" x2="${a}" y1="${AX + 1}" y2="${AX + shown.length * rh}"/>`);      // 目盛りの字に掛けない
-      const t = ms(`${x[2]} 12:00:00`), lbl = mainDays.length > 1 || i === 0 ? dayText(t) : "";
-      if (lbl && b - a > textW(lbl, 12, 700) + 6) g.push(`<text class="og-dayl" x="${a + 3}" y="11">${lbl}<title>${esc(`${dayText(t)} の作業日（${basisWord}）: ${hm(ms(x[0]))}〜翌 ${hm(ms(x[1]))}`)}</title></text>`);
+      const t = noon(x), lbl = word(t);
+      if (b - a > textW(lbl, 12, 700) + 6) g.push(`<text class="og-dayl" x="${a + 3}" y="11">${lbl}<title>${esc(`${dayText(t)} の作業日（${basisWord}）: ${hm(ms(x[0]))}〜翌 ${hm(ms(x[1]))}`)}</title></text>`);
     });
-    g.push(`<text class="og-tick og-unit" x="${LW - 6}" y="${AX - 4}" text-anchor="end">時</text>`);
+    if (hourly) g.push(`<text class="og-tick og-unit" x="${LW - 6}" y="${AX - 4}" text-anchor="end">時</text>`);
     g.push(`<text class="og-head" x="${LW + TW + 10}" y="${AX - 4}">稼働率${RW >= 156 ? '<tspan class="og-headsub" dx="40">稼働/勤務 h</tspan>' : ""}<title>稼働率 ＝ 作業していた時間 ÷ 勤務時間（直の時間）</title></text>`);
+    const now = ms(d.now || "");
     shown.forEach((e, i) => {
       const y = AX + i * rh, bh = Math.max(8, Math.round(rh * 0.62)), by = y + (rh - bh) / 2;
       g.push(`<g class="og-row${i % 2 ? " is-alt" : ""}" data-i="${i}"><rect class="og-off" x="${LW}" y="${y + 1}" width="${TW}" height="${rh - 2}"/>`);
@@ -146,7 +156,8 @@
         const tip = `${e.name}: 作業 ${e.count} 本のうち ${e.noEnd} 本は区間が分からないので棒にしていません（${why}）。稼働率にも入りません`;
         let t = `区間なし ${e.noEnd}・${whyShort(e.why)}`;
         if (textW(t, 11, 700) + 20 > Math.min(TW * 0.4, 260)) t = `区間なし ${e.noEnd}`;
-        const tw = textW(t, 11, 700), ph = Math.min(rh - 4, 18), px = LW + TW - 6 - tw - 16, py = y + (rh - ph) / 2;
+        const tw = textW(t, 11, 700), ph = Math.min(rh - 4, 18), py = y + (rh - ph) / 2, right = LW + TW - 6;
+        const px = (now >= x0 && now <= x1 && X(now) < right + 2 && X(now) > right - tw - 18 ? X(now) - 4 : right) - tw - 16;   // 「いま」の線が字を横切るなら、線の手前へ
         g.push(`<g class="og-nb"><rect class="og-nbr" x="${px}" y="${py}" width="${tw + 16}" height="${ph}" rx="${ph / 2}"/><text class="og-nend" x="${px + 8}" y="${py + ph / 2 + 4}">${esc(t)}</text><title>${esc(tip)}</title></g>`);
       }
       g.push(`<text class="og-name${e.error ? " is-err" : ""}" x="${LW - 8}" y="${y + rh / 2 + 4}" text-anchor="end">${esc(fitW(e.name, LW - 10, 12.5, 700))}<title>${esc(e.error ? `${e.name}: ${e.error}` : `${e.name}　勤務体系: ${e.pattern || "なし（稼働率を出せません）"}`)}</title></text>`);
@@ -162,11 +173,11 @@
       g.push("</g>");
     });
     // いま（範囲がいまを含むとき。右の端・左の端に置いたいまも引く: 版 3.161.0）。字は図の外へ出ない向きに
-    const now = ms(d.now || ""), bottom = AX + shown.length * rh;
+    const bottom = AX + shown.length * rh;
     if (now >= x0 && now <= x1) {
       const nx = X(now), end = nx + 34 > LW + TW + 6, lx = end ? nx - 3 : nx + 3, anchor = end ? ' text-anchor="end"' : "";
       g.push(`<line class="og-now" x1="${nx}" x2="${nx}" y1="${AX - 2}" y2="${bottom}"/>`);
-      g.push(`<text class="og-nowl" x="${lx}" y="${AX - 16}"${anchor}>いま</text>`);
+      g.push(`<text class="og-nowl" x="${lx}" y="${AX - (hourly ? 16 : 7)}"${anchor}>いま</text>`);
     }
     const leg = legend ? `<span class="og-leg">${cats.slice(0, 8).map((c) => `<span><i style="background:${colorOf.get(c)}"></i>${esc(c)}</span>`).join("")}${cats.length > 8 ? `<span>ほか ${cats.length - 8}</span>` : ""}</span>` : "";
     box.innerHTML = `<div class="og-wrap"><svg class="og-svg" viewBox="0 0 ${W} ${AX + shown.length * rh + 2}" width="${W}" height="${AX + shown.length * rh + 2}" role="img" aria-label="設備の稼働のガントチャート">`

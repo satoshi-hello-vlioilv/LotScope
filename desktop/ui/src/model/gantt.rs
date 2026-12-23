@@ -327,8 +327,10 @@ pub fn gantt(p: &Value, d: &Value, w: f32, h: f32, measure: Measure) -> (Gantt, 
     let min_w = if (x1 - x0) / 86400. > 1.5 { 34. } else { 30. };
     let per_h = tw / (span / HOUR as f64) as f32;
     let step = [1, 2, 3, 4, 6, 12, 24].into_iter().find(|n| per_h * *n as f32 >= min_w).unwrap_or(24);
+    // 1 日おきの目盛りは 0 時だけになり、何も言わない。日付の札に任せる（ロットの流れと同じ）
+    let hours = step < 24 || !eqs.iter().any(|e| !arr(&e["days"]).is_empty());
     let mut t = (x0 / HOUR as f64).floor() as i64 * HOUR;
-    while t as f64 <= x1 {
+    while hours && t as f64 <= x1 {
         let hour = t.rem_euclid(86400) / HOUR;
         if t as f64 >= x0 && hour % step == 0 {
             let tx = x(t as f64);
@@ -357,20 +359,35 @@ pub fn gantt(p: &Value, d: &Value, w: f32, h: f32, measure: Measure) -> (Gantt, 
     let days = eqs.iter().find(|e| day_key(e) == main_key).map(|e| arr(&e["days"])).unwrap_or(&[]);
     let basis = if d["basis"] == "cal" { "太陽暦" } else { "現場歴" };
     let bottom = AXIS_H + shown as f32 * rh;
+    // 日付の札: 曜日つきが 1 日の幅に入らなければ月/日だけにし、それも入らなければ何日かおきに書く
+    let noon = |day: &Value| at_str(&format!("{} 12:00:00", txt(&day[2]))).map(|n| n.and_utc().timestamp() as f64);
+    let brief = |t: f64| format!("{}/{}", when(t).month(), when(t).day());
+    let wide = |d: &Value| Some(x(sec(&d[1])?).min(right) - x(sec(&d[0])?).max(lw));
+    let dw = days.iter().filter_map(wide).fold(1., f32::max);
+    let widest = |f: &dyn Fn(f64) -> String| days.iter().filter_map(noon).map(|t| measure(&f(t), 12., true)).fold(0., f32::max) + 6.;
+    let full = dw > widest(&day_text);
+    let every = if full { 1 } else { ((widest(&brief) / dw).ceil() as usize).max(1) };
+    // 間を空けて書くとき、範囲の端で切れた最初の日は飛ばす（切れた日の細い所に書くと、次の札までの間がそろわない）
+    let skip = usize::from(every > 1 && days.len() > 1 && wide(&days[0]).is_some_and(|w| w < dw * 0.9));
+    let named = |i: usize| i >= skip && (i - skip).is_multiple_of(every);
     for (i, day) in days.iter().enumerate() {
-        let (Some(from), Some(to)) = (sec(&day[0]), sec(&day[1])) else { continue };
-        let (a, b) = (x(from).max(lw), x(to).min(right));
+        let Some(from) = sec(&day[0]) else { continue };
+        let last = if named(i) { &days[(i + every).min(days.len()) - 1] } else { day };
+        let (Some(to), Some(until)) = (sec(&day[1]), sec(&last[1])) else { continue };
+        let (a, b) = (x(from).max(lw), x(until).min(right));
         if i > 0 {
             g.push(Item::Rule { x: a, y0: AXIS_H + 1., y1: bottom, kind: Rule::Day, tip: String::new() });
         }
-        let Some(noon) = at_str(&format!("{} 12:00:00", txt(&day[2]))) else { continue };
-        let lbl = day_text(noon.and_utc().timestamp() as f64);
+        let Some(t) = noon(day).filter(|_| named(i)) else { continue };
+        let lbl = if full { day_text(t) } else { brief(t) };
         if b - a > measure(&lbl, 12., true) + 6. {
-            let tip = format!("{lbl} の作業日（{basis}）: {}〜翌 {}", hm(from), hm(to));
+            let tip = format!("{} の作業日（{basis}）: {}〜翌 {}", day_text(t), hm(from), hm(to));
             g.push(text(a + 3., 11., At::Start, Role::Day, lbl, tip));
         }
     }
-    g.push(text(lw - 6., AXIS_H - 4., At::End, Role::Unit, "時".into(), String::new()));
+    if hours {
+        g.push(text(lw - 6., AXIS_H - 4., At::End, Role::Unit, "時".into(), String::new()));
+    }
     g.push(text(
         right + 10.,
         AXIS_H - 4.,
@@ -383,16 +400,17 @@ pub fn gantt(p: &Value, d: &Value, w: f32, h: f32, measure: Measure) -> (Gantt, 
         let hx = right + 10. + measure("稼働率", 11., true) + 40.;
         g.push(text(hx, AXIS_H - 4., At::Start, Role::HeadSub, "稼働/勤務 h".into(), String::new()));
     }
-    let cx = Cx { x0, x1, lw, tw, rw, rh, color_by, main_key: &main_key, x: &x, color_of: &color_of, day_key: &day_key, measure };
+    let now = sec(&d["now"]).filter(|n| (x0..=x1).contains(n)).map(x);
+    let cx = Cx { x0, x1, lw, tw, rw, rh, now, color_by, main_key: &main_key, x: &x, color_of: &color_of, day_key: &day_key, measure };
     for (i, e) in eqs.iter().take(shown).enumerate() {
         row(&mut g, e, i, &cx);
     }
     // いま（範囲がいまを含むとき。端に置いたいまも引く）。字は図の外へ出ない向きに
-    if let Some(now) = sec(&d["now"]).filter(|n| (x0..=x1).contains(n)) {
-        let nx = x(now);
+    if let Some(nx) = now {
         let (tx, a) = if nx + 34. > right + 6. { (nx - 3., At::End) } else { (nx + 3., At::Start) };
         g.push(Item::Rule { x: nx, y0: AXIS_H - 2., y1: bottom, kind: Rule::Now, tip: String::new() });
-        g.push(text(tx, AXIS_H - 16., a, Role::Now, "いま".into(), String::new()));
+        // 時の目盛りが無ければ、空いた段へ下ろす（日付の札と触れない）
+        g.push(text(tx, AXIS_H - if hours { 16. } else { 7. }, a, Role::Now, "いま".into(), String::new()));
     }
 
     let mut keys = vec![(Mark::On, "勤務時間".to_string()), (Mark::Off, "勤務の外".to_string())];
@@ -422,6 +440,8 @@ struct Cx<'a> {
     tw: f32,
     rw: f32,
     rh: f32,
+    /// 「いま」の線の x（範囲がいまを含むとき）
+    now: Option<f32>,
     color_by: &'a str,
     main_key: &'a str,
     x: &'a dyn Fn(f64) -> f32,
@@ -510,7 +530,10 @@ fn row(g: &mut Vec<Item>, e: &Value, i: usize, c: &Cx) {
             t = format!("区間なし {no_end}");
         }
         let (tw, ph) = ((c.measure)(&t, 11., true), (c.rh - 4.).min(18.));
-        let (px, py) = (right - 6. - tw - 16., y + (c.rh - ph) / 2.);
+        // 「いま」の線が字を横切るなら、線の手前へ
+        let end = right - 6.;
+        let end = c.now.filter(|n| *n < end + 2. && *n > end - tw - 18.).map_or(end, |n| n - 4.);
+        let (px, py) = (end - tw - 16., y + (c.rh - ph) / 2.);
         g.push(rect(px, py, tw + 16., ph, ph / 2., Fill::NoEnd, tip));
         g.push(Item::Text { x: px + 8., y: py + ph / 2. + 4., at: At::Start, role: Role::NoEnd, text: t, tip: String::new() });
     }
@@ -597,6 +620,55 @@ mod tests {
         let g = gantt(&p, &next, 700., 200., &est).0;
         assert_eq!(bars(&g), [(CATS[1], "D".into()), (CATS[1], "E".into()), (CATS[0], "F".into())], "甲はいつも 1 番の色");
         assert_eq!(g.legend, [(Mark::Color(CATS[0]), "甲".into()), (Mark::Color(CATS[1]), "乙".into())]);
+    }
+
+    /// 日付の札は、曜日つき → 月/日 → 何日かおき の順に詰める。1 日おきの目盛りの「0」は出さない（14 日の範囲で「0 0 0 …」だけになり、どの日か読めなかった）
+    #[test]
+    fn day_labels_shrink_instead_of_disappearing() {
+        let days: Vec<Value> = (1..=14)
+            .map(|d| json!([format!("2026-09-{d:02} 07:00:00"), format!("2026-09-{:02} 07:00:00", d + 1), format!("2026-09-{d:02}")]))
+            .collect();
+        let d = json!({"kind": "gantt", "basis": "work", "now": "2026-10-03 06:00:00", "equips": [{"name": "CR1", "ops": [], "why": {},
+            "view": ["2026-09-01 07:00:00", "2026-09-15 07:00:00"], "windows": [["2026-09-01 07:00:00", "2026-09-15 07:00:00"]],
+            "days": days, "rate": 0.5, "busyMin": 60, "shiftMin": 120}]});
+        let texts = |w: f32, want: Role| {
+            let g = gantt(&json!({"source": "work", "visual": "gantt"}), &d, w, 200., &est).0;
+            let pick = |i: &Item| match i {
+                Item::Text { role, text, .. } if *role == want => Some(text.clone()),
+                _ => None,
+            };
+            g.items.iter().filter_map(pick).collect::<Vec<_>>()
+        };
+        assert_eq!(texts(1400., Role::Day)[..2], ["9/1(火)", "9/2(水)"]);
+        assert_eq!(texts(900., Role::Day).len(), 14, "月/日だけなら毎日入る");
+        assert_eq!(texts(900., Role::Day)[1], "9/2");
+        assert_eq!(texts(500., Role::Day)[..3], ["9/1", "9/3", "9/5"], "入らなければ 1 日おき");
+        assert!(texts(500., Role::Tick).is_empty() && texts(500., Role::Unit).is_empty(), "0 だけの目盛りは出さない");
+    }
+
+    /// 「区間なし」の札の字を「いま」の線が横切るなら、札を線の手前へ寄せる
+    #[test]
+    fn no_end_badge_steps_aside_for_now() {
+        let mut d = day(&[("CR1", json!([["2026-10-02 08:00:00", "2026-10-02 09:00:00", "A", "", 1, ""]]))]);
+        d["equips"][0]["noEnd"] = json!(1);
+        d["equips"][0]["why"] = json!({"終了の記録なし": 1});
+        let mut ends = |now: &str| {
+            d["now"] = json!(now);
+            let g = gantt(&json!({"source": "work", "visual": "gantt"}), &d, 700., 200., &est).0;
+            let line = g.items.iter().find_map(|i| match i {
+                Item::Rule { x, kind: Rule::Now, .. } => Some(*x),
+                _ => None,
+            });
+            let badge = g.items.iter().find_map(|i| match i {
+                Item::Rect { x, w, fill: Fill::NoEnd, .. } => Some(x + w),
+                _ => None,
+            });
+            (line.unwrap(), badge.unwrap())
+        };
+        let (far, free) = ends("2026-10-02 12:00:00");
+        assert!(far < free, "線が札に掛からなければ右の端のまま");
+        let (line, badge) = ends("2026-10-03 05:00:00");
+        assert_eq!(badge, line - 4., "札は線の手前で終わる");
     }
 
     #[test]

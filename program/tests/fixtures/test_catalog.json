@@ -2686,6 +2686,14 @@
   "desktop/ui/src/model/opstab.rs#columns_for_color_and_times": {
    "why": "版 3.189.0: ガントの組み方の選び（色に使える列・日時の列・読めなくなった列も残す・前の形の答えは使わない）と［色］の札",
    "mutation": "版 3.189.0 に流した: 日時と読めなくなった列を選びから外す → columns_for_color_and_times が FAILED"
+  },
+  "desktop/ui/src/model/gantt.rs#day_labels_shrink_instead_of_disappearing": {
+   "why": "版 3.189.0: 稼働のガントの日付の札が、狭いと月/日・何日かおきに詰まり、1 つも出なくならない（14 日の範囲で目盛りの 0 だけになり、どの日か読めなかった）",
+   "mutation": "版 3.189.0 に流した: 何日かおきに書く間（every）を 1 に固定 → day_labels_shrink_instead_of_disappearing が FAILED"
+  },
+  "desktop/ui/src/model/gantt.rs#no_end_badge_steps_aside_for_now": {
+   "why": "版 3.189.0: 「区間なし」の札の字を「いま」の線が横切らない（札を線の手前へ寄せる）",
+   "mutation": "版 3.189.0 に流した: 札をいつも右の端に置く → no_end_badge_steps_aside_for_now が FAILED"
   }
  }
 }

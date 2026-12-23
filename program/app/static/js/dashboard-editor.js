@@ -764,8 +764,9 @@
       const gantt = p.visual === "gantt", lot = p.visual === "lotgantt", word = gantt ? "色" : lot ? "キー" : "品種";
       const on = (c) => (gantt ? (p.ops || {}).color === c : lot ? keysOf(p).includes(c) : clsOf(p).includes(c));
       const ql = q.trim().toLowerCase();
-      const list = fields.fields.filter((f) => !f.error && (lot ? keyable(f) : pickable(f)) && (!ql || f.column.toLowerCase().includes(ql)));
-      const own = fields.fields.filter((f) => f.calc && !f.error && !(lot ? keyable(f) : pickable(f)) && ((t.calc && t.calc.own) || []).includes(f.column) && (!ql || f.column.toLowerCase().includes(ql)));
+      const usable = lot ? keyable : pickable, found = (f) => !f.error && (!ql || f.column.toLowerCase().includes(ql)), mine = (t.calc && t.calc.own) || [];
+      const list = fields.fields.filter((f) => found(f) && usable(f));
+      const own = fields.fields.filter((f) => f.calc && found(f) && !usable(f) && mine.includes(f.column));
       return `<div class="fx-head is-none">${C.fx.MARK}<button type="button" class="fx-add" data-de-calcnew title="式から列を作り、このパネルで使います（色・品種・作業開始に使えます。一覧の列にはなりません）">＋ このパネルだけの列</button></div>`
         + `<p class="de-ophint">${gantt ? "［色］を押すと、その列の値ごとに棒の色を分けます（計算列も使えます）"
           : lot ? "［キー］を押した列の値で 1 ロットを見分けます。2 つ以上押すと、その組み合わせ（鋳造番号 × ロット番号 など。押した順）で見分けます。押さなければロット番号の列"

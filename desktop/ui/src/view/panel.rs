@@ -210,7 +210,9 @@ pub fn render(p: &Panel, radius: f32, window: &Window, ed: Option<&EditVm>, mut 
     // 字と線の色（夜の枠は暗い地に明るい字）
     let ink = Ink::of(&p.look.frame);
     // 題に「panel=<id>」の名前（押す操作の筋書きの right:panel=<id> は今の画面と同じく題を右クリックする。題の外は数の印のことがある）
-    let mut head = crate::probe::Row::new(div().flex().flex_none().items_center().gap(u(8.)).min_h(u(26.)).h(u(26.)).overflow_hidden());
+    // 組んでいて絞るまで外した狭い見出しは、間も詰める（字は縮めずに枠だけ縮めるので、右の「組んでいます」が端で切れた）
+    let gap = if matches!(p.tools, crate::model::edit::Tools::Composing { filt: false }) { 5. } else { 8. };
+    let mut head = crate::probe::Row::new(div().flex().flex_none().items_center().gap(u(gap)).min_h(u(26.)).h(u(26.)).overflow_hidden());
     if let Some(c) = p.dot {
         head = head.child(div().flex_none().size(u(9.)).rounded(u(999.)).bg(hex(c)), None);
     }

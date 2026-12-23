@@ -690,7 +690,7 @@ struct HeadFit {
     own_short: (bool, bool),
     badge_icon: bool,
     warn_count: bool,
-    /// 編集で、畳んでも題が切れる: 操作を「⋯」1 つに畳む（絞るも出さない）
+    /// 編集で、畳んでも題が切れる: 操作を「⋯」1 つに畳む（絞るも出さない）。組んでいるパネルは絞るだけを外す
     more: bool,
 }
 
@@ -779,9 +779,11 @@ fn head_fit(h: &HeadParts, measure: Measure) -> HeadFit {
         } else if h.warn.is_some_and(|w| !w.head.is_empty()) && !fit.warn_count {
             fit.warn_count = true;
         } else if title_cut && matches!(h.tools, super::edit::Tools::Edit { .. }) {
-            // 組んでいるパネルは畳む操作が無い。操作を畳むと空くので、注意の札は字に戻す（形の札・スライサーの札は詰めたまま）
+            // 操作を畳むと空くので、注意の札は字に戻す（形の札・スライサーの札は詰めたまま）
             return HeadFit { own_short: (true, true), badge_icon: true, warn_count: false, more: true };
         } else {
+            // 組んでいるパネルは畳む操作が無い。代わりに絞るを外す（条件は組む所にある）。注意の札は件数のまま
+            fit.more = title_cut && matches!(h.tools, super::edit::Tools::Composing { filt: true });
             return fit;
         }
     }
@@ -897,7 +899,10 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
     }
     if fit.more {
         filt.clear();
-        tools = super::edit::Tools::More;
+        tools = match tools {
+            super::edit::Tools::Composing { .. } => super::edit::Tools::Composing { filt: false },
+            _ => super::edit::Tools::More,
+        };
     }
     Panel {
         id: s(p, "id").to_string(),
@@ -1103,7 +1108,7 @@ mod tests {
         assert!(head_fit(&h(fits - 8.), &estimate).warn_count, "題が 1px を超えて切れるなら件数に畳む");
     }
 
-    /// 編集で、札を全部詰めても題が切れるなら、操作を「⋯」1 つに畳む（注意の札は字に戻す）。組んでいるパネルは畳む操作が無いので、件数のまま。
+    /// 編集で、札を全部詰めても題が切れるなら、操作を「⋯」1 つに畳む（注意の札は字に戻す）。組んでいるパネルは絞るだけを外し、件数のまま。
     #[test]
     fn tools_fold_into_one_when_the_title_is_still_cut() {
         use crate::model::edit::Tools;
@@ -1135,6 +1140,8 @@ mod tests {
         assert_eq!(fit(1200., &edit), HeadFit { own_short: (false, false), badge_icon: false, warn_count: false, more: false });
         assert_eq!(fit(480., &edit), HeadFit { own_short: (true, true), badge_icon: true, warn_count: false, more: true });
         let c = fit(480., &Tools::Composing { filt: true });
-        assert!(c.warn_count && !c.more, "字に戻すと、絵だけに潰れて何の注意か件数も分からない");
+        assert!(c.warn_count, "字に戻すと、絵だけに潰れて何の注意か件数も分からない");
+        assert!(c.more, "絞るを外す（「組んでいます」の札がパネルの端で切れた）");
+        assert!(!fit(480., &Tools::Composing { filt: false }).more, "外す物が無い");
     }
 }
