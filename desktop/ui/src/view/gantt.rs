@@ -127,6 +127,7 @@ pub fn gantt(t: &Gantt, w: f32, ink: Ink) -> Div {
     let mut g = div().flex_none().w(u(w)).h(u(t.h)).relative();
     // 前の棒の (行の y, 左端): 隣の棒が、前の棒を白い縁や自分の下に隠さないように
     let mut prev = (f32::NAN, 0.);
+    let mut badge_h = 0.;
     for it in &t.items {
         g = match it {
             Item::Rect { x, y, w, h, r, fill, .. } => {
@@ -136,7 +137,7 @@ pub fn gantt(t: &Gantt, w: f32, ink: Ink) -> Div {
                     Fill::On(alt) => one(ON[usize::from(*alt)]),
                     // 白い縁は棒の外に敷く（内側に付く枠では、細い棒が白く潰れ、広い棒だけ低くなる）。角の丸みは幅の 1/3 まで
                     Fill::Bar(c) => {
-                        let e = 0.6;
+                        let e = 0.8;
                         let (x, w) = &apart((prev.0 == *y).then_some(prev.1), *x, *w, e);
                         prev = (*y, *x);
                         let r = r.min(*w / 3.);
@@ -145,7 +146,10 @@ pub fn gantt(t: &Gantt, w: f32, ink: Ink) -> Div {
                             .child(rect(e, e, *w, *h, hex(*c)).rounded(u(r)))
                     }
                     Fill::Run => rect(*x, *y, *w, *h, alpha(0, 0.)).child(stripes(*w, *h, 7., 1.5, alpha(0xffffff, 0.4))),
-                    Fill::NoEnd => one(NO_END.0).border_1().border_color(hex(NO_END.1)),
+                    Fill::NoEnd => {
+                        badge_h = *h;
+                        one(NO_END.0).border_1().border_color(hex(NO_END.1))
+                    }
                     Fill::RateTrack => one(RATE.0),
                     Fill::RateFill if ink.night() => one(0x9fb0bd),
                     Fill::RateFill => one(RATE.1),
@@ -170,7 +174,11 @@ pub fn gantt(t: &Gantt, w: f32, ink: Ink) -> Div {
                 };
                 // 字は model が入る幅を決めた後なので、箱は広めに（切らない）
                 // 低い札の中では、字の下の余りの分だけ上げて縦の中央に
-                let up = if *role == Role::NoEnd { 0.8 } else { 0. };
+                let up = match role {
+                    Role::NoEnd if badge_h < 16. => 0.8,
+                    Role::Rate => 0.4,
+                    _ => 0.,
+                };
                 let one = |dx: f32, dy: f32| text_at(text.clone(), x + dx, y + dy - up, fs, 900., al);
                 if *role == Role::BarRun {
                     g = g.children(HALO.iter().map(|(dx, dy)| one(*dx, *dy).text_color(alpha(0, 0.4))));

@@ -291,9 +291,8 @@ fn without_len(t: &str) -> &str {
 /// それでも切れるなら「範囲」の言葉を出さず、添え書きの元の名 → 後ろの長さ・暦の言葉の順に落とす（いま見ている範囲の日時を残す）。
 /// 返すのは札と、出す添え書き。
 pub fn bar(st: &State, open: Option<bool>, meta: &str, w: f32, measure: Measure) -> (Bar, String) {
-    let fits = |meta: &str, items: &[Item]| (measure(meta, 12., false) + GAP + width(items, measure)).round() <= w.round() + 1.;
+    let fits = |meta: &str, items: &[Item]| (measure(meta, 12., false) + GAP + width(items, measure)) <= w + 0.02;
     let full = items(st, open, false);
-    // 今の画面と同じく、1px を超えて切れるときだけ
     if fits(meta, &full) {
         return (Bar { items: full, compact: false }, meta.to_string());
     }

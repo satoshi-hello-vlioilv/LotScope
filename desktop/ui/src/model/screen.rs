@@ -766,14 +766,13 @@ fn head_fit(h: &HeadParts, measure: Measure) -> HeadFit {
         items.extend(tools.iter().copied());
         let total: f32 = items.iter().sum::<f32>() + 8. * (items.len() - 1) as f32;
         // 入らない分は、縮む物（題〈下限 3em〉と注意の札）が幅に比べて分け合う（flex-shrink: 1）。今の画面と同じく、
-        // 字が 1px を超えて切れる（scrollWidth > clientWidth + 1。どちらも整数）ときだけ畳む（前は 0.5px はみ出しただけで畳み、
-        // 縦に並べる型の 1280〈帯の分 5px 狭い〉で今の画面の出す「読めない設備」を件数に畳んでいた）
+        // 字の実の幅で見て、少しでも切れるなら畳む（1px 未満でも 1 字が「…」になる。版 3.189.0。前は 1px を超えるときだけ畳み、題の終わりが切れた）
         let warn_box = warn_text.map_or(0., |(t, c)| t - c + 7. + 14. + 5. + 9.);
         let over = (total - inner).max(0.);
         let share = |base: f32| if over > 0. { over * base / (title + warn_box) } else { 0. };
-        let clipped = |natural: f32, lost: f32| natural.round() - (natural - lost).round() > 1.;
-        let title_cut = clipped(title, share(title).min(title - 14. * 3.)) || over > title - 14. * 3. + warn_box;
-        let warn_cut = warn_text.is_some_and(|(t, c)| clipped(t, c + share(warn_box)));
+        let clipped = |lost: f32| lost > 0.02;
+        let title_cut = clipped(share(title).min(title - 14. * 3.)) || over > title - 14. * 3. + warn_box;
+        let warn_cut = warn_text.is_some_and(|(_, c)| clipped(c + share(warn_box)));
         let cut = title_cut || warn_cut;
         if !cut {
             return fit;
@@ -1117,8 +1116,7 @@ mod tests {
         assert!(head_fit(&narrow, &estimate).badge_icon);
     }
 
-    /// 畳むのは字が 1px を超えて切れるときだけ（今の画面の scrollWidth > clientWidth + 1）。入らない分は題と注意の札が分け合う。
-    /// 縦に並べる型の 1280 の編集（帯の分 5px 狭い）で、2px はみ出すだけの「読めない設備」を件数に畳んでいた割れ。
+    /// 字が入る間は畳まず、少しでも切れるなら畳む（今の画面の cut）。1px 未満のはみ出しでも 1 字が「…」になり、組んでいる見出しの題が切れた割れ。
     #[test]
     fn head_folds_only_when_text_is_cut() {
         let w = dash::Warn { head: "読めない設備".into(), more: String::new(), count: 1, all: vec![] };
@@ -1140,8 +1138,7 @@ mod tests {
         let fits = need + 2. * grid::PANEL_BORDER + 24.;
         let none = HeadFit { own_short: (false, false), badge_icon: false, warn_count: false, more: false, fold_end: false };
         assert_eq!(head_fit(&h(fits), &estimate), none);
-        assert_eq!(head_fit(&h(fits - 2.), &estimate), none, "2px は題と札で 1px ずつ縮むだけ（切れない）");
-        assert!(head_fit(&h(fits - 8.), &estimate).warn_count, "題が 1px を超えて切れるなら件数に畳む");
+        assert!(head_fit(&h(fits - 0.5), &estimate).warn_count, "0.5px のはみ出しでも 1 字が「…」になる");
     }
 
     /// 編集で、札を全部詰めても題が切れるなら、操作を「⋯」1 つに畳む（注意の札は字に戻す）。組んでいるパネルは絞るだけを外し、件数のまま。

@@ -214,7 +214,8 @@ pub fn render(p: &Panel, radius: f32, window: &Window, ed: Option<&EditVm>, mut 
     let gap = if matches!(p.tools, crate::model::edit::Tools::Composing { filt: false }) { 5. } else { 8. };
     let mut head = crate::probe::Row::new(div().flex().flex_none().items_center().gap(u(gap)).min_h(u(26.)).h(u(26.)).overflow_hidden());
     if let Some(c) = p.dot {
-        head = head.child(div().flex_none().size(u(9.)).rounded(u(999.)).bg(hex(c)), None);
+        // 点と題の間は詰めない（2 段目の字の始まりと題をそろえる）
+        head = head.child(div().flex_none().mr(u(8. - gap)).size(u(9.)).rounded(u(999.)).bg(hex(c)), None);
     }
     head = head.child(title(p, ink), Some(crate::probe::id("panel", Some(&p.id))));
     if let Some((n, unit)) = &p.head_num {

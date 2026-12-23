@@ -2710,6 +2710,10 @@
   "desktop/ui/src/view/gantt.rs#a_bar_never_hides_the_one_before_it": {
    "why": "版 3.189.0: すき間の狭い隣の棒が、前の棒を白い縁や重なりで丸ごと消さない",
    "mutation": "版 3.189.0 に流した: 離さずにそのまま置く → a_bar_never_hides_the_one_before_it が FAILED"
+  },
+  "desktop/ui/src/model/screen.rs#head_folds_only_when_text_is_cut": {
+   "why": "版 3.189.0: 見出しの字が 1px 未満でもはみ出すなら札を畳む（組んでいるパネルの題の終わりが「…」に切れた）",
+   "mutation": "版 3.189.0 に流した: 1px を超えるときだけ畳む → head_folds_only_when_text_is_cut が FAILED"
   }
  }
 }
