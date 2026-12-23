@@ -1105,7 +1105,7 @@ impl Dashboard {
         let (head, rows) = if let Some(p) = panels.iter().find(|p| p["id"].as_str() == Some(panel)) {
             let ans = self.input.answers.get(panel).and_then(|a| a.as_ref().ok()).cloned().unwrap_or(Value::Null);
             let quick = menu::quick_count(&memo["quick"][did.as_str()][panel]);
-            let table = p["visual"].as_str() == Some("board") && !ans.is_null();
+            let table = matches!(p["visual"].as_str(), Some("board" | "none")) && !ans.is_null();
             let fits = room.free_spot(p["w"].as_i64().unwrap_or(4), p["h"].as_i64().unwrap_or(2)).is_some();
             let name = dr.as_ref().map(|d| crate::model::drill::menu_name(&d.row, &d.text));
             (
@@ -1220,10 +1220,13 @@ impl Dashboard {
 
     /// 表の値をタブ区切りでクリップボードへ（今の画面の tableTsv: 見出しの段・列の札・行ごとの名前とセルの字）。
     fn copy_table(&mut self, id: &str, cx: &mut Context<Self>) {
-        let vm = screen::dash(&self.input, 1728., 1152., HEADER_H, &|t: &str, z: f32, _: bool| t.chars().count() as f32 * z);
-        let Some(p) = vm.panels.iter().find(|p| p.id == id) else { return };
-        let screen::Body::Board(b, _, _) = &p.body else { return };
-        let tsv = crate::model::board::tsv(b);
+        let panel = self.panels().iter().find(|p| p["id"].as_str() == Some(id)).cloned().unwrap_or(Value::Null);
+        let Some(Ok(d)) = self.input.answers.get(id) else { return };
+        let tsv = match panel["visual"].as_str() {
+            Some("board") => crate::model::board::tsv(&crate::model::board::board(&panel, d)),
+            Some("none") => crate::model::ptable::copy(&panel, d),
+            _ => return,
+        };
         cx.write_to_clipboard(gpui::ClipboardItem::new_string(tsv));
         self.say("表の値をコピーしました（Excel に貼り付けられます）", cx);
     }

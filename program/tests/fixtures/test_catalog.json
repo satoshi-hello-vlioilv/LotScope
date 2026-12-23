@@ -2554,6 +2554,50 @@
   "desktop/ui/src/model/fcalc.rs#renaming_and_removing_follow_every_use": {
    "why": "版 3.186.0: 名前を替えると段・値・条件・期間・稼働の形の列も付いていき、消すと外れる",
    "mutation": "版 3.186.0 に流した: 名前を替えても段と値の列を替えない → renaming_and_removing_follow_every_use が FAILED"
+  },
+  "desktop/ui/src/model/ptable.rs#grouped_rows_with_subtotals": {
+   "why": "版 3.187.0: 行の段 2 つの表の小計・総計の行、縦にまとめる見出し（字は始めの行・下の線は終わりの行）、幅いっぱいに広げること",
+   "mutation": "版 3.187.0 に流した: まとめた見出しの下の線をどの行にも引く → grouped_rows_with_subtotals が FAILED"
+  },
+  "desktop/ui/src/model/ptable.rs#columns_that_do_not_fit_are_counted_and_new_days_stay": {
+   "why": "版 3.187.0: 幅に入らない列は出さずに数を言い、日付は新しい方を残し、総計は全部の列の計のまま（前の画面は右の列が黙って切れた）",
+   "mutation": "版 3.187.0 に流した: 日付の列でも前から残す → columns_that_do_not_fit_are_counted_and_new_days_stay が FAILED"
+  },
+  "desktop/ui/src/model/ptable.rs#rows_that_do_not_fit_keep_the_newest_day_and_the_total": {
+   "why": "版 3.187.0: 高さに入らない行は、日付なら古い方から省き、いちばん新しい日と総計を残す。並べ替えた表は下から省く",
+   "mutation": "版 3.187.0 に流した: 日付の行でも前から残す → rows_that_do_not_fit_keep_the_newest_day_and_the_total が FAILED"
+  },
+  "desktop/ui/src/model/ptable.rs#top_n_sums_the_rest_and_the_key_keeps_the_shown_rows": {
+   "why": "版 3.187.0: 上位 N の表のその他・総計の足し上げと、その他の明細の鍵（残した行を持つ）",
+   "mutation": "版 3.187.0 に流した: その他に残した行の計を入れる → top_n_sums_the_rest_and_the_key_keeps_the_shown_rows が FAILED"
+  },
+  "desktop/ui/src/model/ptable.rs#decimals_line_up_in_one_table": {
+   "why": "版 3.187.0: 桁を決めていない値の小数を表でそろえる",
+   "mutation": "版 3.187.0 に流した: そろえる桁を渡さない → decimals_line_up_in_one_table が FAILED"
+  },
+  "desktop/ui/src/model/ptable.rs#copy_has_every_column_and_lines_up": {
+   "why": "版 3.187.0: コピーは出さなかった列も入れ、列をまたぐ見出しは始めの列だけ・縦にまとめた見出しは行ごとに書く（列がずれない）",
+   "mutation": "版 3.187.0 に流した: 出す列を 1 つに減らして写す → copy_has_every_column_and_lines_up が FAILED"
+  },
+  "desktop/ui/src/model/ptable.rs#unfinished_month_is_marked_and_empty_is_said": {
+   "why": "版 3.187.0: 終わりまで数えていない月の札の「途中（始め〜終わり）」と 2 行の高さ、当たる行が無いときの形",
+   "mutation": "版 3.187.0 に流した: 札から「途中」を外す → unfinished_month_is_marked_and_empty_is_said が FAILED"
+  },
+  "desktop/ui/src/model/ptable.rs#corner_without_row_names_is_one_line": {
+   "why": "版 3.187.0: 行の段が無い表の角は 1 行の高さ（低いパネルで字が無用に小さくならない）",
+   "mutation": "版 3.187.0 に流した: 字が無くても 1 行ぶんの高さを足す → corner_without_row_names_is_one_line が FAILED"
+  },
+  "desktop/ui/src/model/ptable.rs#a_panel_too_low_for_one_row_says_so": {
+   "why": "版 3.187.0: 見出しと 1 行も入らない低いパネルでは、見出しだけを見せずに訳を言う",
+   "mutation": "版 3.187.0 に流した: 訳を返す行を消す → a_panel_too_low_for_one_row_says_so が FAILED"
+  },
+  "desktop/ui/src/model/ptable.rs#size_setting_moves_the_start": {
+   "why": "版 3.187.0: 書式の字の大きさ（小・大・特大）が、表の字の候補の始まりを替える",
+   "mutation": "版 3.187.0 に流した: 特大の候補を大と同じにする → size_setting_moves_the_start が FAILED"
+  },
+  "desktop/ui/src/model/facet.rs#small_tables_say_what_was_left_out": {
+   "why": "版 3.187.0: 設備ごとの小さな表の知らせが、省いた物だけ（列か行か・日付なら古い方）を言う",
+   "mutation": "版 3.187.0 に流した: 「古い」を付ける決めを外す → small_tables_say_what_was_left_out が FAILED"
   }
  }
 }

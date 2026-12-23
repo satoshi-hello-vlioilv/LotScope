@@ -492,6 +492,7 @@ pub fn render(p: &Panel, radius: f32, window: &Window, ed: Option<&EditVm>, mut 
         }
         Body::Facets(f) => body.child(facets(f, window, ink, &p.look.style, &mut nums)),
         Body::Bars(..) | Body::Trend(_) | Body::Bubble(_) => body.child(chart(&p.body, p.body_w, window, ink, &p.look.style, &mut nums)),
+        Body::Table(t) => body.child(super::ptable::render(t, ink, &mut nums)),
         Body::Board(b, f, ws) => body.child(table::render(b, f, ws, ink, &mut nums)),
     };
     card = card.child(body);
@@ -525,11 +526,14 @@ fn facets(f: &Facets, window: &Window, ink: Ink, style: &str, nums: &mut Nums) -
     }
     // 画素へ切り下げて 1 画素引く（並べる所の始まりが画素の途中だと、幅だけ切り下げても端の枠の線が欄の外へ出て切れた）
     let sf = window.scale_factor();
-    let snap = |v: f32| ((v * sf).floor() - 1.) / sf;
-    let mut cells = f.items.iter().map(|x| {
+    let snap = |v: f32, px: f32| ((v * sf).floor() - px) / sf;
+    let mut cells = f.items.iter().enumerate().map(|(i, x)| {
+        // 切り下げは行の右端の 1 つだけ（全部を切り下げると、列の数だけ積もってパネルの右が空いた）。前の枠の端数の分も 1 画素よけて引く
+        let cw = if (i + 1) % f.cols == 0 { snap(f.cw, 2.) } else { f.cw };
         let mut nums = Nums { panel: nums.panel, facet: Some(&x.name), hook: &mut *nums.hook };
         let body = match &x.body {
             Body::Kpi(k) => kpi(k, f.cw - facet::PAD_W + 8., f.ch - facet::PAD_H, ink, &mut nums),
+            Body::Table(t) => div().child(super::ptable::render(t, ink, &mut nums)),
             b => chart(b, f.cw - facet::PAD_W, window, ink, style, &mut nums),
         };
         let head = div()
@@ -547,8 +551,8 @@ fn facets(f: &Facets, window: &Window, ink: Ink, style: &str, nums: &mut Nums) -
             .flex_none()
             .flex()
             .flex_col()
-            .w(u(snap(f.cw)))
-            .h(u(snap(f.ch)))
+            .w(u(cw))
+            .h(u(snap(f.ch, 1.)))
             .px(u(6.))
             .pt(u(2.))
             .pb(u(4.))

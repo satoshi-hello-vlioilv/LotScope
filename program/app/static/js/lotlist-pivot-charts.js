@@ -1925,7 +1925,7 @@
     const keep = drill && rows0(m).some((r) => r.type === "other") ? rows0(m).filter((r) => r.type === "data").map((r) => r.path) : null;
     const dk = (r, c, j) => (!drill ? "" : ` data-dr="${esc(JSON.stringify(r.type === "other" ? { r: [], c: c.path, m: j, keep } : { r: r.path, c: c.path, m: j }))}"`);
     const { nr, nc, M, rows, cols } = m;
-    const auto = d.measures.map((x, j) => (x.dec != null ? null : autoDigits(rows.flatMap((r) => cols.map((c) => m.value(r, c, j))))));
+    const auto = d.measures.map((x, j) => (x.dec != null ? null : autoDigits(rows.flatMap((r) => (m.allCols || cols).map((c) => m.value(r, c, j))))));
     const num0 = num;
     num = (v, j) => { TDIG = auto[j]; try { return num0 === fmt ? numText(v, null) : num0(v, j); } finally { TDIG = null; } };
     const mNames = d.measures.map((x) => measName(x));

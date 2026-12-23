@@ -233,14 +233,19 @@ pub enum Body {
     Bubble(super::bubble::Bubble),
     /// 表・詰め方・列に分けた表ごとの列の幅
     Board(board::Board, board::Fit, Vec<board::Widths>),
+    /// 表だけの形（visual none）
+    Table(super::ptable::Table),
     /// 設備ごとに並べる（esplit の facets）
     Facets(facet::Facets),
     /// 段 G1 でまだ移していない形（形の名前）
     Later(String),
 }
 
+/// 表の中の知らせの 1 行の高さ（12px の字）。これより低い中身には字が入らない
+const LOW_LINE: f32 = 16.;
+
 /// 設備ごとに並べられる形（ほかの形は後の段）
-const FACET_OK: [&str; 9] = ["kpi", "bar", "column", "time", "line", "area", "combo", "stackarea", "bubble"];
+const FACET_OK: [&str; 10] = ["kpi", "none", "bar", "column", "time", "line", "area", "combo", "stackarea", "bubble"];
 
 /// 基準線の名前の幅を測って入れる。
 fn name_refs(t: &mut super::trend::Trend, measure: Measure) {
@@ -269,7 +274,14 @@ fn fig(p: &Value, d: &Value, (w, h, grow): (f32, f32, f32), meta: &str, srcs: &[
         foot = f.more.clone();
         return (Body::Facets(f), foot);
     }
+    let marked = super::ptable::partial_mark(d, if visual == "none" { "\n" } else { " " });
+    let d = marked.as_ref().unwrap_or(d);
     let body = match visual {
+        "none" => {
+            let (t, note) = super::ptable::table(p, d, w.floor().max(60.), h.floor(), measure);
+            foot = note;
+            Body::Table(t)
+        }
         "kpi" => Body::Kpi(panel::kpi(p, d, meta.to_string(), w, h, measure)),
         "bar" => {
             let mut b = panel::bars_grown(p, d, h, grow);
@@ -301,7 +313,13 @@ fn fig(p: &Value, d: &Value, (w, h, grow): (f32, f32, f32), meta: &str, srcs: &[
         "board" => {
             let b = board::board(p, d);
             let two = b.heads.iter().any(|h| !h.cols.is_empty());
-            let f = board::fit(w, h - BOARD_HEAD, &b.rows.iter().map(board::Row::tall).collect::<Vec<_>>(), two);
+            let f = board::fit(
+                w,
+                h - BOARD_HEAD,
+                super::ptable::sizes(&p["fmt"]),
+                &b.rows.iter().map(board::Row::tall).collect::<Vec<_>>(),
+                two,
+            );
             if f.hidden > 0 {
                 foot = format!("ほか {} {}（大きくすると増えます）", f.hidden, if b.row_name == "設備" { "設備" } else { "行" });
             }
@@ -740,7 +758,7 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
         (super::edit::Tools::More | super::edit::Tools::Composing { filt: false }, _) | (_, 0) => String::new(),
         (_, n) => n.to_string(),
     };
-    let sub = if matches!(visual, "kpi" | "board") { String::new() } else { meta.clone() };
+    let mut sub = if matches!(visual, "kpi" | "board") { String::new() } else { meta.clone() };
     // 枠（見せ方）が変える余白（色の帯・上の線）の分だけ中身を広げる／縮める
     let look = super::look::look(p);
     let (dw, dh) = super::look::body_delta(&look.frame, cx.edit.is_some());
@@ -766,6 +784,12 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
         body = b2;
         if !f2.is_empty() {
             foot = f2;
+        }
+    }
+    // 「高さが足りず…」の 1 行も入らない低いパネルでは、添え書きの行で言う（中身が空に見えた。添え書きはホバーで読める）
+    if let Body::Table(t) = &mut body {
+        if t.empty == super::ptable::TOO_LOW && body_h - quick_h < LOW_LINE && !sub.is_empty() {
+            sub = std::mem::take(&mut t.empty).to_string();
         }
     }
     // 数字のパネルの中身が字の下限（12px）より低い（1280 の段 10 の 1 段のパネル: 中身 4px）と、数が枠の下で切れて読めなかった

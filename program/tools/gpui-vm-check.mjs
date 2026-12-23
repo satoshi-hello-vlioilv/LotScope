@@ -240,6 +240,10 @@ function textOf(vm) {
     if (kind === "Bubble") return v.empty ? { kind: "Empty" }
       : { kind, texts: [...v.yticks.map((t) => t[1]), ...v.refs.map((r) => r.text), ...v.xticks.map((t) => t[1]), ...v.names.map((n) => n.text), v.xname, v.yname],
         legend: v.legend ? `${v.legend_below ? "下" : "上"}:${v.legend}` : "" };
+    // 表だけの形（版 3.187.0）: 字の大きさ・見出し（字と 2 段目。途中の月は 2 行）・行（見出しの字〈縦にまとめた行の続きは書かない〉とセルの字）
+    if (kind === "Table") return !v.rows.length ? { kind: "Empty", text: v.empty } : { kind, fs: String(v.fs), heads: v.heads.map((h) => h.text + h.small),
+      rows: v.rows.map((r) => [r.kind, ...r.names.map((n) => n.text).filter(Boolean), ...r.cells.map((c) => c.text)].join("|")),
+      align: `${v.align}|${v.plain ? "off" : ""}` };
     if (kind === "Board") {
       const [b, f] = v;
       const cell = (c) => {
@@ -328,6 +332,7 @@ function textOf(vm) {
     if (kind === "Bars") return v[0].empty ? [] : v[0].rows.flatMap((r) => r.cells.map((c) => JSON.stringify({ r: r.key, c: c.c, m: v[0].m })));
     // 時の縦棒（段 G2c-4b-1）: 押せる印（棒・点）ごとに {r: [日], c: 列の葉, m: 値の番号}
     if (kind === "Trend") return v.empty ? [] : v.shapes.flatMap((s) => { const [t, x] = Object.entries(s)[0]; return x.key && (t === "Rect" || t === "Dot") ? [JSON.stringify({ r: x.key.r, c: x.key.c, m: x.key.m })] : []; });
+    if (kind === "Table") return v.rows.flatMap((r) => r.cells.map((c) => c.dr).filter(Boolean));
     if (kind === "Board") return [...v[0].heads.map((h) => h.dr).filter(Boolean), ...v[0].rows.flatMap((r) => r.dr.flat().filter(Boolean))];
     return [];
   };
@@ -667,7 +672,11 @@ function webText() {
       const rows = tb.flatMap((t) => $$("tbody tr", t).filter((tr) => !tr.hidden && !tr.classList.contains("db-gtr")).map((tr) => [tx($("th", tr)), ...$$("td", tr).map((td) => tx(td.classList.contains("db-lots") ? $("b", td) : td))]));
       return { kind: "Board", fs: String(parseFloat(getComputedStyle(tb[0]).fontSize)), flags: $$(".db-warn", bh).map(tx), meta: tx($(".db-meta", bh)), heads: head1, cols, rows };
     }
-    if ($(".dp-empty", p)) return { kind: "Empty" };
+    const pt = $(".dp-tbl .pv-table", p);
+    if (pt) return { kind: "Table", fs: String(parseFloat(getComputedStyle(pt).fontSize)), heads: $$("thead th", pt).map((h) => tx(h)),
+      rows: $$("tbody tr", pt).filter((tr) => !tr.hidden).map((tr) => [{ "is-grand": "Grand", "is-sub": "Sub", "is-other": "Other" }[tr.className] || (tx(tr.cells[0]) === "（全体）" ? "All" : "Data"),
+        ...[...tr.cells].map((c) => tx(c))].join("|")), align: `${pt.closest(".dp-tbl").parentElement.dataset.al || ""}|${pt.closest(".dp-tbl").parentElement.dataset.nb || ""}` };
+    if ($(".dp-empty", p)) return $(".dp-empty.is-low", p) ? { kind: "Empty", text: tx($(".dp-empty", p)) } : { kind: "Empty" };
     if ($(".dp-chart .pv-cempty", p)) return { kind: "Empty" };
     const svg = $(".dp-chart svg", p);
     if (svg) {
@@ -695,7 +704,7 @@ function webText() {
     const sub = $(".db-psub", p), foot = $(".db-pf", p);
     const b = body(p);
     return { title: tx($(".db-ph h3", p)), badge: tx($(".db-ph .db-sbadge", p)), sub: shown(sub) ? tx(sub) : "", warn: tx($(".db-ph .db-warnb", p)), foot: shown(foot) ? tx(foot) : "",
-      filt: tx($(".db-ph [data-db-filter]", p)), quick: $$(".db-pq .db-qchip", p).map(own), body: b, ink: inkOf(p, b.kind), drs: $$("[data-dr]", p).map((x) => x.dataset.dr).sort(),
+      filt: tx($(".db-ph [data-db-filter]", p)), quick: $$(".db-pq .db-qchip", p).map(own), body: b, ink: inkOf(p, b.kind), drs: $$("[data-dr]", p).filter((x) => !x.closest(".pv-table tr[hidden]")).map((x) => x.dataset.dr).sort(),
       tools: $(".db-ph [data-db-more]", p) ? "⋯" : $(".db-ph [data-db-dup]", p) ? `edit${$(".db-ph [data-db-del].is-armed", p) ? "!" : ""}` : $(".db-ph [data-db-editing]", p) ? "組んでいます" : "組む", at: at(p) };
   });
   // 明細の窓（段 G2b）
@@ -885,6 +894,8 @@ function webText() {
 }
 
 /** 字の形を正規化（空白・時刻）。Web の「…」で切った字は、GPUI の字の頭と合えば同じに */
+// 写した字（表の値のコピー。版 3.187.0）: 行ごとに、区切りのタブを見える字にして比べる（写していなければ付けない）
+const clipOf = (t) => (t ? { clip: t.split("\r\n").map((l) => l.replaceAll("\t", "⇥")) } : {});
 const deep = (v) => (Array.isArray(v) ? v.map(deep) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, deep(x)])) : typeof v === "string" ? norm(v) : v);
 const same = (web, gp) => (typeof web === "string" && typeof gp === "string" && web.endsWith("…") ? gp.startsWith(web.slice(0, -1)) : JSON.stringify(web) === JSON.stringify(gp));
 
@@ -922,7 +933,7 @@ else {
   dump = { ...parts[0], sizes: join("sizes"), acts: join("acts"), layout: join("layout") };
 }
 const gpui = Object.fromEntries(SIZES.map((s) => [s, deep(textOf(dump.sizes[s]))]));
-const gpuiActs = Object.fromEntries(ACTS.sizes.map((s) => [s, Object.fromEntries(ACTS.acts.map((a) => [a.name, dump.acts?.[s]?.[a.name] ? deep(textOf(dump.acts[s][a.name])) : null]))]));
+const gpuiActs = Object.fromEntries(ACTS.sizes.map((s) => [s, Object.fromEntries(ACTS.acts.map((a) => [a.name, dump.acts?.[s]?.[a.name] ? deep({ ...textOf(dump.acts[s][a.name]), ...clipOf(dump.acts[s][a.name].clip) }) : null]))]));
 
 // Web の DOM と比べる
 async function web(s) {
@@ -941,6 +952,7 @@ async function web(s) {
   if (ACTS.sizes.includes(s)) {
     for (const a of ACTS.acts) {
       const page = watch(await h.newPage("light", parseView(s), { screen: "dash", ready: settled }), a.name);
+      await page.evaluate(() => { navigator.clipboard.writeText = async (t) => { window.vmClip = t; }; });   // 写した字を控える
       let missing = "";
       // web: 今の画面の不具合で同じ手では意図の着地点へ行けない筋書きは、Web だけ別の手順で押す（筋書きの why）
       for (const st of a.web || a.steps) {
@@ -1045,7 +1057,7 @@ async function web(s) {
       }
       await sleep(300);
       if (WEB_SHOTS) { fs.mkdirSync(WEB_SHOTS, { recursive: true }); await page.screenshot({ path: path.join(WEB_SHOTS, `web-act${ACT_NO.get(a.name)}-${s}.png`) }); }
-      const web = deep(await page.evaluate(webText));
+      const web = deep({ ...await page.evaluate(webText), ...clipOf(await page.evaluate(() => window.vmClip || "")) });
       const g = gpuiActs[s][a.name];
       const ds = missing ? [{ at: "", web: `押す所「${missing}」がありません` }] : g ? kept(a, s, diff(web, g)) : [{ at: "", gpui: "vm_dump が書いていません" }];
       check(`${s}: 押す操作「${a.name}」（${a.steps.join(" → ")}${a.web ? `／Web は ${a.web.join(" → ")}` : ""}）の後の字が Web の画面と同じ`, ds.length === 0, ds.slice(0, 12));

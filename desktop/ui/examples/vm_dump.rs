@@ -100,7 +100,8 @@ fn dump(sc: &scene::Scene, w: f32, h: f32, steps: &[String]) -> Result<(Value, V
         let me = f.read(cx);
         let d = me.dash.read(cx);
         let lay = layout_faults(cx.global::<ls_ui::probe::Probes>());
-        (json!({"head": me.head(), "dash": d.view_model(w, h, &estimate), "typed": d.typed(cx)}), lay)
+        let clip = cx.read_from_clipboard().and_then(|c| c.text()).unwrap_or_default();
+        (json!({"head": me.head(), "dash": d.view_model(w, h, &estimate), "typed": d.typed(cx), "clip": clip}), lay)
     }))
 }
 

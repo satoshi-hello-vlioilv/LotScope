@@ -104,6 +104,21 @@ pub mod dash {
     pub const CAT: [u32; 6] = [0x7658ae, 0x5c8a2a, 0x8a5f18, 0x5a6f77, 0x7a7a1f, 0x8e4f76];
 }
 
+/// 表だけの形の色（lotlist-pivot.css の .pv-table）。
+pub mod tbl {
+    /// 見出し: 角・値の名前・小計と総計
+    pub const CORNER: u32 = 0x3e4d5a;
+    pub const MEAS: u32 = 0x56677a;
+    pub const TOTAL: u32 = 0x5f6f80;
+    /// 地: 小計の列とその他の行・総計の列・小計の行・総計の行。総計の上の線・その他の字
+    pub const STC: u32 = 0xf6f8fa;
+    pub const GTC: u32 = 0xeef3f7;
+    pub const SUB: u32 = 0xf2f6f9;
+    pub const GRAND: u32 = 0xe6edf3;
+    pub const RULE: u32 = 0xc9d4de;
+    pub const OTHER_INK: u32 = 0x4a5866;
+}
+
 /// 字の大きさ（px。CSS の --fs-*）。
 pub mod fs {
     pub const XS: f32 = 11.5;
@@ -240,6 +255,9 @@ mod tests {
             assert!(dash_css.contains(&hex(v)), "dashboard.css に {}", hex(v));
         }
         for v in [dash::AXIS, dash::GRID_LINE, dash::BASE_LINE, dash::VALUE_INK, dash::MONTH_SEP, dash::MONTH_NAME] {
+            assert!(pivot.contains(&hex(v)), "lotlist-pivot.css に {}", hex(v));
+        }
+        for v in [tbl::CORNER, tbl::MEAS, tbl::TOTAL, tbl::STC, tbl::GTC, tbl::SUB, tbl::GRAND, tbl::RULE, tbl::OTHER_INK] {
             assert!(pivot.contains(&hex(v)), "lotlist-pivot.css に {}", hex(v));
         }
         let cat = dash::CAT.iter().map(|v| format!("\"{}\"", hex(*v))).collect::<Vec<_>>().join(", ");

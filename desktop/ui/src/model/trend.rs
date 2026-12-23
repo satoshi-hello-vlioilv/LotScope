@@ -589,7 +589,7 @@ pub fn below_note(d: &Value) -> String {
 }
 
 /// 横に並べる行の段（今の画面の dayAt）: 月で区切った日（年月の段の下に同じ列の日の段）なら 1、ほかは 0。
-fn day_at(d: &Value) -> usize {
+pub(super) fn day_at(d: &Value) -> usize {
     let r = arr(&d["dims"]["rows"]);
     let day = |x: &Value| match s(x, "column") {
         "@workday" => s(x, "part").is_empty(),

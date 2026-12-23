@@ -157,7 +157,16 @@ impl Fm {
 
     /// 数の字（numText）: 書式が空なら fmt（丸めない）。ほかは nf。値ごとの単位の字を後ろに付ける。
     pub fn text(&self, v: f64) -> String {
-        let t = if self.plain() { num(v) } else { self.nf(v) };
+        self.text_auto(v, None)
+    }
+
+    /// 表の数の字: 桁を決めていなければ、表でそろえた桁 auto で書く（今の画面の TDIG）。
+    pub fn text_auto(&self, v: f64, auto: Option<usize>) -> String {
+        let t = match auto {
+            Some(dg) if self.plain() => fixed(v, dg),
+            _ if self.plain() => num(v),
+            _ => self.nf(v),
+        };
         match &self.suffix {
             Some(s) => t + s,
             None => t,
