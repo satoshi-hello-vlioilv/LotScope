@@ -158,15 +158,14 @@ impl Dashboard {
     /// → 窓の幅で止めたときの知らせ
     pub(super) fn de_fit_names(&mut self, window: &mut Window, cx: &mut Cx) -> Option<String> {
         let f = self.de_fitted(window);
+        let folded = self.input.ui_state.as_ref().is_some_and(mc::fx_folded);
         let c = self.de()?;
-        let rows = c.field_names();
+        let rows = c.field_names(folded);
         if rows.is_empty() {
             return None;
         }
-        // 名前は 12.5px の太字。式の列は右に「式」（11px と間 4）
-        let names = rows.iter().map(|(n, calc)| {
-            crate::widgets::text_w(window, n, 12.5, true) + if *calc { 4. + crate::widgets::text_w(window, "式", 11., false) } else { 0. }
-        });
+        // 名前は 12.5px の太字。計算列は印と ✎ の幅も
+        let names = rows.iter().map(|(n, marks)| crate::widgets::text_w(window, n, 12.5, true) + marks);
         let over = mc::names_over(names, f.fw);
         let (s, stopped) = f.fit_names(over, Self::win_w(window));
         self.de_save(s, cx);

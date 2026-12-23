@@ -650,12 +650,15 @@
     const chk = calcEdit.expr.trim() && window.WL ? WL.formula.check(calcEdit.expr) : null;
     const dup = calcEdit.name.trim() && calcEdit.name.trim() !== calcEdit.was && ((fields && fields.fields) || []).some((f) => f.column === calcEdit.name.trim());
     const ok = calcEdit.name.trim() && chk && chk.ok && !dup;
+    // 決めるボタンが押せないときは、何をすれば押せるかを横に言う（版 3.186.0。新しい画面の fcalc::why と同じ）
+    const why = ok ? "" : dup ? "別の名前にすると" : !chk ? (calcEdit.name.trim() ? "式を入れると" : "名前と式を入れると") : !chk.ok ? "式を直すと" : "名前を入れると";
     return `<div class="de-calc" role="dialog" aria-label="計算列を作る"><div class="de-calchead"><b>${calcEdit.was ? "計算列を直す" : "計算列を作る"}</b><small>このパネルだけの列です。左のカラムの札に並び、行・列・値・条件に使えます</small></div>`
       + `<label class="de-row"><span class="de-l">名前</span><input id="deCalcName" value="${esc(calcEdit.name)}" maxlength="60" placeholder="例: 板厚の差" aria-label="計算列の名前"></label>`
       + `<div class="de-row de-top"><span class="de-l">式</span><textarea id="deCalcExpr" rows="2" spellcheck="false" placeholder="例: [出側板厚] - [入側板厚]" aria-label="式">${esc(calcEdit.expr)}</textarea></div>`
-      + `<div class="de-row"><span class="de-l"></span><small class="de-hint${chk && !chk.ok ? " is-warn" : ""}" id="deCalcMsg">${dup ? "同じ名前の列があります。別の名前にしてください" : chk ? (chk.ok ? "✓ 読める式です" : esc(chk.error)) : "列は [名前]。＋ − × ÷・文字は '…'。下の「部品から作る」でも組み立てられます"}</small></div>`
+      + `<div class="de-row"><span class="de-l"></span><small class="de-hint${chk && !chk.ok ? " is-warn" : ""}" id="deCalcMsg">${dup ? "同じ名前の列があります。別の名前にしてください" : chk ? (chk.ok ? "✓ 読める式です" : esc(chk.error)) : "列は [名前]。＋ − × ÷・文字は '…'。下の部品で組み、「式にする」を押すとここに入ります"}</small></div>`
       + `<details class="de-fbwrap"${calcEdit.expr ? "" : " open"}><summary>部品から作る（式ビルダー）</summary><div class="fb" id="deCalcFb"></div></details>`
       + `<div class="de-calcacts">${calcEdit.was ? '<button type="button" class="pv-btn is-danger" data-de-calcdel>この計算列を消す</button>' : ""}<span class="db-sp"></span>`
+      + `<small class="de-hint" id="deCalcWhy">${why && why + (calcEdit.was ? "直せます" : "作れます")}</small>`
       + `<button type="button" class="btn-ghost" data-de-calcx>やめる</button><button type="button" class="btn-primary" data-de-calcok${ok ? "" : " disabled"}>${calcEdit.was ? "直す" : "作る"}</button></div></div>`;
   }
   function openCalc(name = "") {
@@ -794,7 +797,8 @@
       const btns = bad ? "<i></i><i></i><i></i>" : rowBtn(c, u === "rows") + colBtn(c, u === "cols") + (f.numeric ? btn("vals", c, anyVal, 'title="合計を値に足します（値の札で平均・中央値・標準偏差などの統計に替えられます）"')
         : btn("vals", c, anyVal, 'title="種類の数（重複の無い値の数）を値に足します"'));
       return `<div class="pv-f is-calc is-fx${bad ? " is-bad" : ""}${u || anyVal ? " is-used" : ""}" title="${esc(C.fx.tip(c, fx, bad))}"${bad ? "" : fa(c, dimRoles.concat(["vals"]))}>${head}${btns}`
-        + C.fx.line({ formula: fx, kind: (mine ? "このパネルの式 · " : "") + subOf(f), bad, fixAttr: mine ? `data-de-calcopen="${esc(c)}"` : `data-de-fxfix="${esc(c)}"` }) + "</div>";
+        + C.fx.line({ formula: fx, kind: (mine ? "このパネルの式 · " : "") + subOf(f), bad, 
+          ...(mine ? { fixAttr: `data-de-calcopen="${esc(c)}"`, fix: "ここで直す ›" } : { fixAttr: `data-de-fxfix="${esc(c)}"` }) }) + "</div>";
     };
     const shownF = fields.fields.filter((f) => hit(f.column));
     const calcs = shownF.filter((f) => f.calc).sort((a, b2) => !!a.error - !!b2.error), nOk = calcs.filter((f) => !f.error).length;
@@ -2197,7 +2201,12 @@
     [D.has("deCalcopen"), (b, e) => { e.stopPropagation(); openCalc(b.dataset.deCalcopen); }],
     [D.has("deCalcx"), () => { calcEdit = null; paintCalc(); }],
     [D.has("deCalcok"), () => saveCalc(false)],
-    [D.has("deCalcdel"), () => { if (confirm(`計算列「${calcEdit.was}」を消します。使っている段・値・条件からも外します。よろしいですか？`)) saveCalc(true); }],
+    [D.has("deCalcdel"), (b) => {
+      // 2 度押して消す（ブラウザの確かめの窓を出さない。何が外れるかはボタンの字で言う。新しい画面と同じ）
+      if (calcEdit.sure) { saveCalc(true); return; }
+      calcEdit.sure = true;
+      b.textContent = "もう一度押すと消します（使っている段・値・条件からも外します）";
+    }],
     [D.has("deOpick"), (b) => { // 稼働を見る形の札（色分け: 押した列にする・品種: 押した列を足す／外す〈組み合わせ〉）
       const c = b.dataset.deOpick;
       if (p.visual !== "gantt") { const cls = clsOf(p); setCls(cls.includes(c) ? cls.filter((x) => x !== c) : cls.concat([c]), true); return; }
@@ -2464,7 +2473,7 @@
       else return;
       // 欄は作り直さない（打っている字を失わない）。確かめの字と「作る」だけを替える
       const tmp = document.createElement("div"); tmp.innerHTML = calcHtml();
-      $("#deCalcMsg").replaceWith(tmp.querySelector("#deCalcMsg"));
+      ["#deCalcMsg", "#deCalcWhy"].forEach((k) => $(k).replaceWith(tmp.querySelector(k)));
       $("[data-de-calcok]").disabled = tmp.querySelector("[data-de-calcok]").disabled;
     });
     el.addEventListener("pointerdown", rowDragStart);

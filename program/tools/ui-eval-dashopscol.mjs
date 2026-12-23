@@ -87,7 +87,10 @@ try {
   const pn5 = await panel(p, "gantt"), a5 = await answer(p, "gantt");
   check("⑤ 計算列の名前を変えると、作業開始の列の名前も替わる", pn5.ops && pn5.ops.start === "開始C" && a5.startColumn === "開始C", [pn5.ops, a5.startColumn, a5.error]);
   await p.click('[data-de-calcopen="終了の写し"]'); await p.waitForSelector("[data-de-calcdel]");
-  p.once("dialog", (d) => d.accept());
+  // 1 度目は確かめ（消えない）・2 度目で消える（版 3.186.0）
+  await p.click("[data-de-calcdel]");
+  const armed = await p.textContent("[data-de-calcdel]");
+  check("⑤ 消すボタンは 1 度では消さず、何が外れるかを言う", /もう一度押すと消します/.test(armed), armed);
   await p.click("[data-de-calcdel]"); await settle(p);
   const pn6 = await panel(p, "gantt"), a6 = await answer(p, "gantt");
   check("⑤ 計算列を消すと、作業終了の列は自動に戻り、元の列で数える", !(pn6.ops || {}).end && a6.endColumn === a0.endColumn && !a6.error, [pn6.ops, a6.endColumn, a6.error]);
@@ -165,11 +168,12 @@ try {
   await p.evaluate((x) => Dashboard._setLayout(x), abc); await settle(p);
   await p.click("[data-db-editmode]").catch(() => {}); await sleep(300);
   await p.click(`${P("abc")} [data-db-edit]`); await p.waitForSelector("#deFields .pv-f"); await settle(p);
-  const ao = await opt("start");
-  check("⑨ ABC でも作業開始の候補に開始の列", ao.includes("開始"), ao);
-  await p.selectOption("[data-de-ostart]", "開始"); await settle(p);
+  // 候補は日付と時刻として読める列だけ（版 3.162.0）。時刻だけの「開始」は出さず、自動と違う列を選んで替わるのを見る
+  const ao = await opt("start"), auto = (await answer(p, "abc")).startColumn, pick = "BOX実績_作業終了_年月日時分秒";
+  check("⑨ ABC でも、作業開始の候補は日付と時刻の列（時刻だけの列は出さない）", ao.includes(pick) && !ao.includes("開始") && auto !== pick, { ao, auto });
+  await p.selectOption("[data-de-ostart]", pick); await settle(p);
   const ab = await answer(p, "abc");
-  check("⑨ ABC で選んだ作業開始の列で数える", ab && ab.startColumn === "開始", ab && [ab.startColumn, ab.error]);
+  check("⑨ ABC で選んだ作業開始の列で数える", ab && ab.startColumn === pick, ab && [ab.startColumn, ab.error]);
   await p.click("[data-de-cancel]").catch(() => {}); await sleep(300);
   check("頁の誤りが無い", errors.length === 0, errors);
 } finally {

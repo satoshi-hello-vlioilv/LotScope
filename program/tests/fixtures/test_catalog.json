@@ -2538,6 +2538,22 @@
   "desktop/ui/src/model/trend.rs#crowded_lines_do_not_label_towards_a_lower_point": {
    "why": "版 3.185.0: 線が 5 本以上の図で、すぐ下に別の線の点がある値を点の下に書かない（下の点の値に見えた。5 回目の採点の指摘）",
    "mutation": "版 3.185.0 に流した: 見ない・2 本の図でも書かない → どちらも crowded_lines_do_not_label_towards_a_lower_point が FAILED"
+  },
+  "desktop/ui/src/model/fcalc.rs#builds_the_same_formula_as_the_web": {
+   "why": "版 3.186.0: 部品から組んだ式の字が、Web と同じ事例の表の答えと同じで、どれも読める式",
+   "mutation": "版 3.186.0 に流した: 区切りのある「つなぐ」を textjoin でなく concat にする → builds_the_same_formula_as_the_web が FAILED"
+  },
+  "desktop/ui/src/model/fcalc.rs#the_sentence_follows_what_is_picked": {
+   "why": "版 3.186.0: 選んだ列・印・値のとおりに文と式が変わる（列を選ぶと打った値は消える）",
+   "mutation": "版 3.186.0 に流した: 列を選んでも打った値を残す → the_sentence_follows_what_is_picked が FAILED"
+  },
+  "desktop/ui/src/model/fcalc.rs#a_new_column_is_checked_then_kept_in_the_panel": {
+   "why": "版 3.186.0: 名前が無い・同じ名前・読めない式では作れず、作った列がパネルの組みに入る",
+   "mutation": "版 3.186.0 に流した: 同じ名前の確かめを外す → a_new_column_is_checked_then_kept_in_the_panel が FAILED"
+  },
+  "desktop/ui/src/model/fcalc.rs#renaming_and_removing_follow_every_use": {
+   "why": "版 3.186.0: 名前を替えると段・値・条件・期間・稼働の形の列も付いていき、消すと外れる",
+   "mutation": "版 3.186.0 に流した: 名前を替えても段と値の列を替えない → renaming_and_removing_follow_every_use が FAILED"
   }
  }
 }

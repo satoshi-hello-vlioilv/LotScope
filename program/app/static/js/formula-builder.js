@@ -96,8 +96,8 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   /** 項の欄: 列の選択（「数・文字を打つ」で打つ欄に替わる） */
   function termHtml(t, cols, path, { label = "", allowEmpty = false } = {}) {
-    const typed = !t || !t.col;
-    return `<span class="fb-term${typed ? " is-typed" : ""}" data-path="${path}">${label ? `<small>${esc(label)}</small>` : ""}<select data-k="col" aria-label="${esc(label || "列")}">`
+    const typed = !t || !t.col, cls = `fb-term${typed ? " is-typed" : ""}${allowEmpty ? " is-wide" : ""}`;
+    return `<span class="${cls}" data-path="${path}">${label ? `<small>${esc(label)}</small>` : ""}<select data-k="col" aria-label="${esc(label || "列")}">`
       + `<option value="__val"${typed ? " selected" : ""}>値を打つ…</option>`
       + cols.map((c) => `<option value="${esc(c)}"${!typed && t.col === c ? " selected" : ""}>${esc(c)}</option>`).join("") + "</select>"
       + (typed ? `<input data-k="val" value="${esc(t ? t.val ?? "" : "")}" placeholder="${allowEmpty ? "空のまま＝空欄" : "数か文字"}" aria-label="数・文字">` : "") + "</span>";

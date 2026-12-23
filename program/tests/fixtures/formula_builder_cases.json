@@ -1,0 +1,696 @@
+{
+ "//": "式ビルダー（formula-builder.js と GPUI の model::fcalc）の事例。画面の JS は program/tools/formula-builder-check.mjs（式と、式を row で計算した値）、GPUI は model::fcalc の試験（式）が読む。blanks は形ごとの最初の組み立て（列が 2 つ・1 つ・無いとき）の式",
+ "row": {
+  "開始": "2026/10/01 8:15:00",
+  "終了": "2026/10/01 9:45:30",
+  "重量": 1200,
+  "板幅": 400,
+  "合金": "A5052",
+  "調質": "H24",
+  "備考": "",
+  "客先": null,
+  "ロット番号": "L0123C4",
+  "名": "O'Neil"
+ },
+ "cases": [
+  {
+   "name": "割り算",
+   "spec": {
+    "kind": "calc",
+    "terms": [
+     {
+      "col": "重量"
+     },
+     {
+      "col": "板幅",
+      "op": "/"
+     }
+    ],
+    "decimals": ""
+   },
+   "formula": "[重量] / [板幅]",
+   "value": 3
+  },
+  {
+   "name": "掛けて丸める",
+   "spec": {
+    "kind": "calc",
+    "terms": [
+     {
+      "col": "重量"
+     },
+     {
+      "val": "0.001",
+      "op": "*"
+     },
+     {
+      "val": "2",
+      "op": "+"
+     }
+    ],
+    "decimals": 1
+   },
+   "formula": "round([重量] * 0.001 + 2, 1)",
+   "value": 3.2
+  },
+  {
+   "name": "以上なら",
+   "spec": {
+    "kind": "if",
+    "left": {
+     "col": "重量"
+    },
+    "cmp": ">=",
+    "right": {
+     "val": "1000"
+    },
+    "then": {
+     "val": "重"
+    },
+    "else": {
+     "val": "軽"
+    }
+   },
+   "formula": "if([重量] >= 1000, '重', '軽')",
+   "value": "重"
+  },
+  {
+   "name": "同じなら（文字）",
+   "spec": {
+    "kind": "if",
+    "left": {
+     "col": "合金"
+    },
+    "cmp": "=",
+    "right": {
+     "val": "A1100"
+    },
+    "then": {
+     "val": "1100"
+    },
+    "else": {
+     "col": "合金"
+    }
+   },
+   "formula": "if([合金] = 'A1100', 1100, [合金])",
+   "value": "A5052"
+  },
+  {
+   "name": "含む",
+   "spec": {
+    "kind": "if",
+    "left": {
+     "col": "ロット番号"
+    },
+    "cmp": "contains",
+    "right": {
+     "val": "C4"
+    },
+    "then": {
+     "val": "○"
+    },
+    "else": {
+     "val": ""
+    }
+   },
+   "formula": "if(contains([ロット番号], 'C4'), '○', '')",
+   "value": "○"
+  },
+  {
+   "name": "空欄（空文字）",
+   "spec": {
+    "kind": "if",
+    "left": {
+     "col": "備考"
+    },
+    "cmp": "empty",
+    "then": {
+     "val": "なし"
+    },
+    "else": {
+     "col": "備考"
+    }
+   },
+   "formula": "if(trim(text([備考])) = '', 'なし', [備考])",
+   "value": "なし"
+  },
+  {
+   "name": "空欄（値が無い）",
+   "spec": {
+    "kind": "if",
+    "left": {
+     "col": "客先"
+    },
+    "cmp": "empty",
+    "then": {
+     "val": "未定"
+    },
+    "else": {
+     "col": "客先"
+    }
+   },
+   "formula": "if(trim(text([客先])) = '', '未定', [客先])",
+   "value": "未定"
+  },
+  {
+   "name": "空欄でない",
+   "spec": {
+    "kind": "if",
+    "left": {
+     "col": "合金"
+    },
+    "cmp": "notempty",
+    "then": {
+     "val": "有"
+    },
+    "else": {
+     "val": "無"
+    }
+   },
+   "formula": "if(trim(text([合金])) <> '', '有', '無')",
+   "value": "有"
+  },
+  {
+   "name": "つなぐ（区切り）",
+   "spec": {
+    "kind": "join",
+    "terms": [
+     {
+      "col": "合金"
+     },
+     {
+      "col": "調質"
+     }
+    ],
+    "sep": "-"
+   },
+   "formula": "textjoin('-', 1, [合金], [調質])",
+   "value": "A5052-H24"
+  },
+  {
+   "name": "つなぐ（空の列を飛ばす）",
+   "spec": {
+    "kind": "join",
+    "terms": [
+     {
+      "col": "合金"
+     },
+     {
+      "col": "備考"
+     },
+     {
+      "col": "客先"
+     },
+     {
+      "col": "調質"
+     }
+    ],
+    "sep": "-"
+   },
+   "formula": "textjoin('-', 1, [合金], [備考], [客先], [調質])",
+   "value": "A5052-H24"
+  },
+  {
+   "name": "つなぐ（区切りなし）",
+   "spec": {
+    "kind": "join",
+    "terms": [
+     {
+      "col": "合金"
+     },
+     {
+      "val": "/"
+     },
+     {
+      "col": "調質"
+     }
+    ],
+    "sep": ""
+   },
+   "formula": "concat([合金], '/', [調質])",
+   "value": "A5052/H24"
+  },
+  {
+   "name": "1 つだけ",
+   "spec": {
+    "kind": "join",
+    "terms": [
+     {
+      "col": "重量"
+     }
+    ],
+    "sep": "-"
+   },
+   "formula": "text([重量])",
+   "value": "1200"
+  },
+  {
+   "name": "左から",
+   "spec": {
+    "kind": "cut",
+    "from": {
+     "col": "ロット番号"
+    },
+    "how": "left",
+    "count": 5
+   },
+   "formula": "left([ロット番号], 5)",
+   "value": "L0123"
+  },
+  {
+   "name": "右から",
+   "spec": {
+    "kind": "cut",
+    "from": {
+     "col": "ロット番号"
+    },
+    "how": "right",
+    "count": 2
+   },
+   "formula": "right([ロット番号], 2)",
+   "value": "C4"
+  },
+  {
+   "name": "途中",
+   "spec": {
+    "kind": "cut",
+    "from": {
+     "col": "ロット番号"
+    },
+    "how": "mid",
+    "start": 2,
+    "count": 4
+   },
+   "formula": "mid([ロット番号], 2, 4)",
+   "value": "0123"
+  },
+  {
+   "name": "空なら",
+   "spec": {
+    "kind": "fill",
+    "from": {
+     "col": "客先"
+    },
+    "alt": {
+     "val": "-"
+    }
+   },
+   "formula": "coalesce([客先], '-')",
+   "value": "-"
+  },
+  {
+   "name": "丸める",
+   "spec": {
+    "kind": "round",
+    "from": {
+     "col": "重量"
+    },
+    "decimals": 0
+   },
+   "formula": "round([重量], 0)",
+   "value": 1200
+  },
+  {
+   "name": "文字数",
+   "spec": {
+    "kind": "count",
+    "from": {
+     "col": "ロット番号"
+    },
+    "how": "len",
+    "what": {
+     "val": ""
+    }
+   },
+   "formula": "len([ロット番号])",
+   "value": 7
+  },
+  {
+   "name": "字の数",
+   "spec": {
+    "kind": "count",
+    "from": {
+     "col": "ロット番号"
+    },
+    "how": "count",
+    "what": {
+     "val": "C"
+    }
+   },
+   "formula": "count([ロット番号], 'C')",
+   "value": 1
+  },
+  {
+   "name": "バイト数",
+   "spec": {
+    "kind": "count",
+    "from": {
+     "val": "ｱ漢"
+    },
+    "how": "lenb",
+    "what": {
+     "val": ""
+    }
+   },
+   "formula": "lenb('ｱ漢')",
+   "value": 3
+  },
+  {
+   "name": "時間の差（分）",
+   "spec": {
+    "kind": "span",
+    "from": {
+     "col": "開始"
+    },
+    "to": {
+     "col": "終了"
+    },
+    "unit": "m"
+   },
+   "formula": "datediff([開始], [終了], 'm')",
+   "value": 90.5
+  },
+  {
+   "name": "時間の差（時間）",
+   "spec": {
+    "kind": "span",
+    "from": {
+     "col": "開始"
+    },
+    "to": {
+     "col": "終了"
+    },
+    "unit": "h"
+   },
+   "formula": "datediff([開始], [終了], 'h')",
+   "value": 1.5083333333333333
+  },
+  {
+   "name": "' を含む文字",
+   "spec": {
+    "kind": "if",
+    "left": {
+     "col": "名"
+    },
+    "cmp": "=",
+    "right": {
+     "val": "O'Neil"
+    },
+    "then": {
+     "val": "it's"
+    },
+    "else": {
+     "val": ""
+    }
+   },
+   "formula": "if([名] = \"O'Neil\", \"it's\", '')",
+   "value": "it's"
+  },
+  {
+   "name": "' と \" を両方含む文字",
+   "spec": {
+    "kind": "fill",
+    "from": {
+     "col": "備考"
+    },
+    "alt": {
+     "val": "a'b\"c"
+    }
+   },
+   "formula": "coalesce([備考], concat('a', \"'\", 'b\"c'))",
+   "value": "a'b\"c"
+  },
+  {
+   "name": "計算: 項が無い",
+   "spec": {
+    "kind": "calc",
+    "terms": [],
+    "decimals": ""
+   },
+   "formula": "",
+   "value": null
+  },
+  {
+   "name": "計算: 知らない印は＋・桁は 8 まで",
+   "spec": {
+    "kind": "calc",
+    "terms": [
+     {
+      "col": "重量"
+     },
+     {
+      "val": "-2.5",
+      "op": "?"
+     }
+    ],
+    "decimals": "12"
+   },
+   "formula": "round([重量] + -2.5, 8)",
+   "value": 1197.5
+  },
+  {
+   "name": "値: 前後の空白つきの数は数・字はそのまま",
+   "spec": {
+    "kind": "join",
+    "terms": [
+     {
+      "val": " 12 "
+     },
+     {
+      "val": " a "
+     },
+     {
+      "val": "1e3"
+     },
+     {
+      "val": "+5"
+     },
+     {
+      "val": ""
+     }
+    ],
+    "sep": "'"
+   },
+   "formula": "textjoin(\"'\", 1, 12, ' a ', '1e3', '+5', '')",
+   "value": "12' a '1e3'+5"
+  },
+  {
+   "name": "取り出す: 数でない字・0 文字目",
+   "spec": {
+    "kind": "cut",
+    "from": {
+     "col": "ロット番号"
+    },
+    "how": "mid",
+    "start": "0",
+    "count": "x"
+   },
+   "formula": "mid([ロット番号], 1, 0)",
+   "value": ""
+  },
+  {
+   "name": "取り出す: 負の数",
+   "spec": {
+    "kind": "cut",
+    "from": {
+     "col": "ロット番号"
+    },
+    "how": "left",
+    "count": "-3"
+   },
+   "formula": "left([ロット番号], 0)",
+   "value": ""
+  },
+  {
+   "name": "空: 列の名前が空なら値",
+   "spec": {
+    "kind": "fill",
+    "from": {
+     "col": ""
+    },
+    "alt": {
+     "val": "-"
+    }
+   },
+   "formula": "coalesce('', '-')",
+   "value": "-"
+  },
+  {
+   "name": "時間の差: 知らない単位は分",
+   "spec": {
+    "kind": "span",
+    "from": {
+     "col": "開始"
+    },
+    "to": {
+     "col": "終了"
+    },
+    "unit": "y"
+   },
+   "formula": "datediff([開始], [終了], 'm')",
+   "value": 90.5
+  }
+ ],
+ "blanks": [
+  {
+   "kind": "calc",
+   "cols": [
+    "甲",
+    "乙"
+   ],
+   "formula": "[甲] + [乙]"
+  },
+  {
+   "kind": "calc",
+   "cols": [
+    "甲"
+   ],
+   "formula": "[甲] + ''"
+  },
+  {
+   "kind": "calc",
+   "cols": [],
+   "formula": "'' + ''"
+  },
+  {
+   "kind": "if",
+   "cols": [
+    "甲",
+    "乙"
+   ],
+   "formula": "if([甲] = '', '○', '')"
+  },
+  {
+   "kind": "if",
+   "cols": [
+    "甲"
+   ],
+   "formula": "if([甲] = '', '○', '')"
+  },
+  {
+   "kind": "if",
+   "cols": [],
+   "formula": "if('' = '', '○', '')"
+  },
+  {
+   "kind": "join",
+   "cols": [
+    "甲",
+    "乙"
+   ],
+   "formula": "textjoin('-', 1, [甲], [乙])"
+  },
+  {
+   "kind": "join",
+   "cols": [
+    "甲"
+   ],
+   "formula": "textjoin('-', 1, [甲], '')"
+  },
+  {
+   "kind": "join",
+   "cols": [],
+   "formula": "textjoin('-', 1, '', '')"
+  },
+  {
+   "kind": "cut",
+   "cols": [
+    "甲",
+    "乙"
+   ],
+   "formula": "left([甲], 2)"
+  },
+  {
+   "kind": "cut",
+   "cols": [
+    "甲"
+   ],
+   "formula": "left([甲], 2)"
+  },
+  {
+   "kind": "cut",
+   "cols": [],
+   "formula": "left('', 2)"
+  },
+  {
+   "kind": "fill",
+   "cols": [
+    "甲",
+    "乙"
+   ],
+   "formula": "coalesce([甲], '-')"
+  },
+  {
+   "kind": "fill",
+   "cols": [
+    "甲"
+   ],
+   "formula": "coalesce([甲], '-')"
+  },
+  {
+   "kind": "fill",
+   "cols": [],
+   "formula": "coalesce('', '-')"
+  },
+  {
+   "kind": "round",
+   "cols": [
+    "甲",
+    "乙"
+   ],
+   "formula": "round([甲], 1)"
+  },
+  {
+   "kind": "round",
+   "cols": [
+    "甲"
+   ],
+   "formula": "round([甲], 1)"
+  },
+  {
+   "kind": "round",
+   "cols": [],
+   "formula": "round('', 1)"
+  },
+  {
+   "kind": "count",
+   "cols": [
+    "甲",
+    "乙"
+   ],
+   "formula": "len([甲])"
+  },
+  {
+   "kind": "count",
+   "cols": [
+    "甲"
+   ],
+   "formula": "len([甲])"
+  },
+  {
+   "kind": "count",
+   "cols": [],
+   "formula": "len('')"
+  },
+  {
+   "kind": "span",
+   "cols": [
+    "甲",
+    "乙"
+   ],
+   "formula": "datediff([甲], [乙], 'm')"
+  },
+  {
+   "kind": "span",
+   "cols": [
+    "甲"
+   ],
+   "formula": "datediff([甲], '', 'm')"
+  },
+  {
+   "kind": "span",
+   "cols": [],
+   "formula": "datediff('', '', 'm')"
+  }
+ ]
+}

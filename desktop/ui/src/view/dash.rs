@@ -15,6 +15,7 @@ mod dnd;
 mod drill;
 mod edit;
 mod esplit;
+mod fcalc;
 mod filter;
 mod flow;
 mod fmttab;
@@ -359,9 +360,18 @@ impl Dashboard {
                 Field::De(compose::DE_EGNAME) => InputState::new(window, cx)
                     .placeholder("選んだ設備の計")
                     .validate(|t, _| t.chars().count() <= crate::model::esplit::NAME_MAX),
-                Field::De(i) if (compose::DE_EGG..compose::DE_N).contains(&i) => InputState::new(window, cx)
+                Field::De(i) if (compose::DE_EGG..compose::DE_CNAME).contains(&i) => InputState::new(window, cx)
                     .placeholder(format!("グループ {}", i - compose::DE_EGG + 1))
                     .validate(|t, _| t.chars().count() <= crate::model::esplit::NAME_MAX),
+                // このパネルだけの列: 名前（60 字）・式・部品の値・区切り・数（空のときの案内は描く側が重ねる）
+                Field::De(compose::DE_CNAME) => InputState::new(window, cx)
+                    .placeholder("例: 板厚の差")
+                    .validate(|t, _| t.chars().count() <= crate::model::fcalc::NAME_MAX),
+                Field::De(compose::DE_CEXPR) => InputState::new(window, cx).placeholder("例: [出側板厚] - [入側板厚]"),
+                Field::De(compose::DE_FBCOUNT | compose::DE_FBSTART) => {
+                    InputState::new(window, cx).validate(|t, _| t.len() <= 4 && t.chars().all(|c| c.is_ascii_digit()))
+                }
+                Field::De(i) if i >= compose::DE_FBV => InputState::new(window, cx),
                 Field::De(_) => InputState::new(window, cx).placeholder("例: 日・%").validate(|t, _| t.chars().count() <= 6),
             });
             subs.push(cx.subscribe_in(&st, window, move |me, _, ev: &InputEvent, window, cx| match ev {
@@ -427,6 +437,7 @@ impl Dashboard {
             Field::Search | Field::Cv(_) | Field::Pn => self.df_field(f, window, cx),
             Field::Fq => self.dd_fq(cx),
             Field::De(i) if (compose::DE_EXPR..compose::DE_TARGET).contains(&i) => self.pc_field(i, enter, window, cx),
+            Field::De(i) if i >= compose::DE_CNAME => self.calc_field(i, enter, window, cx),
             Field::De(i) => self.de_field(i, window, cx),
             Field::Name => {
                 self.input.save.name = self.fields.name.read(cx).value().to_string();

@@ -2074,12 +2074,12 @@
     }
     return `<div class="fx-head${folded ? " is-folded" : ""}"><span class="fx-hl">${FX_MARK}<b>計算列</b><span class="fx-n">${n}</span></span>`
       + `<button type="button" class="fx-fold" data-fx-fold="${esc(where)}" aria-expanded="${!folded}" title="計算列のまとまりを${folded ? "開きます" : "畳みます（元の列が上に来ます）"}">${folded ? "開く ▾" : "畳む ▴"}</button>`
-      + `<small>${esc(sub)}${folded ? ` · ${n + bad} 列を畳んでいます` : ""}</small><button type="button" class="fx-add" ${addAttr}>${esc(add)}</button></div>`;
+      + `<small>${folded ? `${n + bad} 列を畳んでいます` : esc(sub)}</small><button type="button" class="fx-add" ${addAttr}>${esc(add)}</button></div>`;
   }
   const fxRawHead = () => '<div class="fx-head is-raw"><span class="fx-hl"><b>元の列</b></span><small>データの列</small></div>';
   /** 札の 2 段目（式と種類。読めない式は理由と直す口） */
-  function fxLine({ formula, kind, bad, fixAttr = "" }) {
-    if (bad) return `<div class="fx-l"><span class="nw fx-why">式が読めません</span><span class="fx-dot"> · </span><button type="button" class="nw fx-fix" ${fixAttr}>表示列で直す ›</button></div>`;
+  function fxLine({ formula, kind, bad, fixAttr = "", fix = "表示列で直す ›" }) {
+    if (bad) return `<div class="fx-l"><span class="nw fx-why">式が読めません</span><span class="fx-dot"> · </span><button type="button" class="nw fx-fix" ${fixAttr}>${fix}</button></div>`;
     return `<div class="fx-l"><code>= ${esc(formula)}</code>${kind ? `<span class="fx-dot"> · </span><span class="nw">${esc(kind)}</span>` : ""}</div>`;
   }
   /** 札の吹き出し: 名前・式（全部） */
