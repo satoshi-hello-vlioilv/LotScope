@@ -932,6 +932,12 @@ impl Dashboard {
                 .pt(u(8.))
                 .bg(hex(pal::SURFACE))
                 .occlude()
+                // 評価関数に、下の欄を覆っている所を知らせる（裏に隠れた物を押したことにしない）
+                .child(
+                    Row::new(div().absolute().top_0().left_0().size_full())
+                        .child(div().size_full(), Some(probe::id("de-pinned", None)))
+                        .done(),
+                )
         });
         // 割る数・基準の数の面は、右の欄の上に重ねる引き出し（今の画面の placePop: 題・やめる・当てる・カラムの欄は覆わない）。
         // 高さは中身まで（今の画面は欄の高さいっぱいで、並びの下が大きく空く）。下の欄は淡い幕で退かせ、面だけを前に見せる
@@ -1411,7 +1417,7 @@ impl Dashboard {
         };
         if let Some((t, on)) = &s.sub {
             sent = sent.child(
-                Row::new(div().pl(u(12.)).pt(u(2.)))
+                Row::new(div().flex().pl(u(12.)).pt(u(2.)))
                     .child(press(pill_check(*on, t), "de-sub", DeAct::Sub(!*on), cx), Some(probe::id("de-sub", None)))
                     .done(),
             );

@@ -40,6 +40,18 @@ pub fn render(b: &Board, f: &Fit, ws: &[Widths], ink: Ink, nums: &mut Nums) -> A
     div().size_full().flex().flex_col().child(top).child(flow).into_any_element()
 }
 
+/// 押せるセルの見た目（指の形・ホバーで橙の内の縁と淡い橙の地）。表だけの形（ptable）でも同じ。
+pub(super) fn press_look(d: Div) -> Div {
+    let edge = gpui::BoxShadow {
+        color: hex(DR_HOVER),
+        offset: gpui::point(gpui::px(0.), gpui::px(0.)),
+        blur_radius: gpui::px(0.),
+        spread_radius: gpui::px(1.5),
+        inset: true,
+    };
+    d.cursor_pointer().hover(move |s| s.bg(hex(0xfff7e6)).text_color(hex(pal::INK)).shadow(vec![edge.clone()]))
+}
+
 /// セルの決まり（幅・横の余白・下の線）。
 fn cell(w: &Widths, width: f32, ink: Ink) -> Div {
     div()
@@ -127,15 +139,7 @@ fn table(b: &Board, rows: &[&Row], f: &Fit, w: &Widths, ink: Ink, nums: &mut Num
                         grp = match keys.get(ci).cloned().flatten() {
                             Some(k) => {
                                 // 押せるセル（指の形・ホバーで橙の内の縁と淡い橙の地。今の画面の td[data-dr]:hover）
-                                let edge = gpui::BoxShadow {
-                                    color: hex(DR_HOVER),
-                                    offset: gpui::point(gpui::px(0.), gpui::px(0.)),
-                                    blur_radius: gpui::px(0.),
-                                    spread_radius: gpui::px(1.5),
-                                    inset: true,
-                                };
-                                let v = v.cursor_pointer().hover(move |s| s.bg(hex(0xfff7e6)).shadow(vec![edge.clone()]));
-                                let (el, id) = nums.wrap(v, k, c.text(), r.name.clone());
+                                let (el, id) = nums.wrap(press_look(v), k, c.text(), r.name.clone());
                                 grp.child(el, Some(id))
                             }
                             None => grp.child(v, None),

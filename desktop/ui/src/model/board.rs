@@ -3,6 +3,7 @@
 //! 行の段（既定は設備）を共通にして、列のまとまり（それぞれほかのパネルと同じ組み方で数えた答え）を横に並べる。
 //! 場面の「設備ごとの仕掛と前日の実績」は、仕掛ロット数（棒）＋前日の直ごとの実績本数（濃淡・計・0 本の印）。
 
+use super::ptable::{grown, pads};
 use super::{dash, drill, fmt, panel::cell};
 use serde_json::Value;
 
@@ -106,19 +107,36 @@ impl Cell {
 pub fn tsv(b: &Board) -> String {
     let mut lines = Vec::new();
     let mut h1 = vec![b.row_name.clone()];
-    h1.extend(b.heads.iter().map(|h| format!("{} {}", h.title, h.total).trim().to_string()));
+    // 列をまたぐ題は始めの列だけに書き、残りは空ける（前は 2 段目の札と下の数が左へずれた）
+    let span = |h: &Head| if h.cols.is_empty() { 1 } else { h.cols.len() + usize::from(h.sum) };
+    for h in &b.heads {
+        h1.push(format!("{} {}", h.title, h.total).trim().to_string());
+        h1.extend(std::iter::repeat_n(String::new(), span(h) - 1));
+    }
     lines.push(h1.join("\t"));
-    let h2: Vec<String> =
-        b.heads.iter().filter(|h| !h.cols.is_empty()).flat_map(|h| h.cols.iter().cloned().chain(h.sum.then(|| "計".to_string()))).collect();
-    if !h2.is_empty() {
+    if b.heads.iter().any(|h| !h.cols.is_empty()) {
+        let mut h2 = vec![String::new()];
+        for h in &b.heads {
+            h2.extend(h.cols.iter().cloned());
+            if h.sum || h.cols.is_empty() {
+                h2.push(if h.cols.is_empty() { String::new() } else { "計".into() });
+            }
+        }
         lines.push(h2.join("\t"));
     }
     for r in &b.rows {
         let mut c = vec![r.name.clone()];
-        for p in &r.parts {
+        for (p, h) in r.parts.iter().zip(&b.heads) {
             match p {
-                Part::Cells(cells) => c.extend(cells.iter().map(Cell::text)),
-                Part::Error(t) | Part::Failed(t) | Part::NotIn(t) => c.push(t.clone()),
+                Part::Cells(cells) => c.extend(cells.iter().map(|x| match x {
+                    // 0 本の印は数にくっつけない（貼った先で数でなくなる）
+                    Cell::Sum { text, .. } => text.clone(),
+                    x => x.text(),
+                })),
+                Part::Error(t) | Part::Failed(t) | Part::NotIn(t) => {
+                    c.push(t.clone());
+                    c.extend(std::iter::repeat_n(String::new(), span(h) - 1));
+                }
             }
         }
         lines.push(c.join("\t"));
@@ -536,36 +554,19 @@ fn split_h(fs: f32, pv: f32, tall: &[bool], per: usize, two: bool) -> f32 {
 }
 
 /// 詰め方を決める（shrink と列に分ける・行を隠す）。w・avail は表に使える幅と高さ、tall は行ごとの濃淡の札の有無（行の数もこれ）、two は見出しが 2 段。
-pub fn fit(w: f32, avail: f32, tall: &[bool], two: bool) -> Fit {
-    const SIZES: [f32; 6] = [15., 14., 13., 12., 11.5, 11.];
+pub fn fit(w: f32, avail: f32, sizes: &[f32], tall: &[bool], two: bool) -> Fit {
     let n = tall.len();
     for k in 1..=3usize {
         if k > 1 && w / k as f32 >= 470. || k == 1 {
             let per = n.div_ceil(k);
-            for fs in SIZES {
-                let pv0 = if fs >= 14. {
-                    5.
-                } else if fs >= 13. {
-                    4.
-                } else if fs >= 12. {
-                    3.
-                } else {
-                    2.
-                };
-                let ph = if fs >= 13. { 8. } else { 6. };
+            for &fs in sizes {
+                let (pv0, ph) = pads(fs);
                 let h = split_h(fs, pv0, tall, per, two);
                 if h > avail + 1. {
                     continue;
                 }
                 let trs = per + if two { 2 } else { 1 };
-                let spare = avail - h;
-                let mut pv = pv0;
-                if spare > trs as f32 * 2. {
-                    let more = pv0 + (spare / trs as f32 / 2.).floor().min(14.);
-                    if split_h(fs, more, tall, per, two) <= avail + 1. {
-                        pv = more;
-                    }
-                }
+                let pv = grown(pv0, avail - h, trs).filter(|&g| split_h(fs, g, tall, per, two) <= avail + 1.).unwrap_or(pv0);
                 return Fit { k, fs, pv, ph, per, hidden: 0 };
             }
         } else {
@@ -736,6 +737,7 @@ fn spread(out: &mut Widths, b: &Board, extra: f32, fixed: bool) {
 
 #[cfg(test)]
 mod tests {
+    use super::super::ptable::sizes;
     use super::*;
     use serde_json::json;
 
@@ -790,9 +792,9 @@ mod tests {
         let lines: Vec<&str> = t.split("\r\n").collect();
         assert_eq!(lines.len(), 2 + 4);
         assert!(lines[0].starts_with("設備\t仕掛"), "{}", lines[0]);
-        assert_eq!(lines[1], "1直\t2直\t3直\t4直\t5直\t直の外\t計");
+        assert_eq!(lines[1], "\t\t1直\t2直\t3直\t4直\t5直\t直の外\t計");
         assert_eq!(lines[2], "L-1\t30\t3\t0\t0\t–\t–\t1\t4");
-        assert_eq!(lines[5], "SL3\t–\t見つかりません");
+        assert_eq!(lines[5], "SL3\t–\t見つかりません\t\t\t\t\t\t");
     }
 
     #[test]
@@ -810,16 +812,16 @@ mod tests {
     #[test]
     fn fit_matches_the_web() {
         let tall = [true; 13];
-        let f = fit(964., 807., &tall, true);
+        let f = fit(964., 807., sizes(&Value::Null), &tall, true);
         assert_eq!((f.k, f.fs, f.pv, f.ph, f.hidden), (1, 15., 14., 8., 0));
-        let f = fit(964., 300., &tall, true);
+        let f = fit(964., 300., sizes(&Value::Null), &tall, true);
         assert!(f.fs < 15. && f.hidden == 0, "{f:?}");
-        let f = fit(600., 120., &tall, true);
+        let f = fit(600., 120., sizes(&Value::Null), &tall, true);
         assert!(f.hidden > 0 && f.per + f.hidden == 13, "{f:?}");
         assert!((table_h(15., 14., &[], true) - (67.64 + 48.32)).abs() < 0.01);
         // 濃淡の札の無い行は 2px 低い（実績がまだ 0 の「今日」: 13 行・使える高さ 435 は 13px で入る〈札の無い 13 行は 421.8、札のある 13 行は 447.8〉。札のある行なら 12px）
-        assert_eq!(fit(712., 435., &[false; 13], true).fs, 13.);
-        assert_eq!(fit(712., 435., &tall, true).fs, 12.);
+        assert_eq!(fit(712., 435., sizes(&Value::Null), &[false; 13], true).fs, 13.);
+        assert_eq!(fit(712., 435., sizes(&Value::Null), &tall, true).fs, 12.);
     }
 
     /// 表の列の幅: 広ければ普段の形（決まった幅・余りは棒の欄）、狭ければ狭い形 → もっと狭い形（今の画面の fitWidth の順）。

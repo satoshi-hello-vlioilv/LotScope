@@ -25,6 +25,7 @@ pub mod numfmt;
 pub mod panel;
 pub mod pcalc;
 pub mod pop;
+pub mod ptable;
 pub mod screen;
 pub mod series;
 pub mod slice;

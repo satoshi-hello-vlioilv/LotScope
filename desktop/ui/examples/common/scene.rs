@@ -180,23 +180,25 @@ fn shown(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, id: &str) -> R
     let mut nudge = px(0.);
     let mut last: Option<gpui::Bounds<gpui::Pixels>> = None;
     for _ in 0..40 {
-        let (b, clip) = cx
+        let (b, clip, pin) = cx
             .update(|cx| {
                 let p = cx.global::<ls_ui::probe::Probes>();
-                Some((*p.0.get(id)?, *p.1.get(id)?))
+                Some((*p.0.get(id)?, *p.1.get(id)?, p.0.get("de-pinned").copied()))
             })
             .ok_or_else(|| format!("押す所「{id}」が描かれていません"))?;
         let c = b.center();
         // 真ん中が切り抜きの内で、上下の端も 2px より多く入っていれば押せる
         let inside = clip.contains(&c) && b.top() >= clip.top() - px(2.) && b.bottom() <= clip.bottom() + px(2.);
-        if inside {
+        // 組む所の上に貼る見出しの裏に隠れた物は、人には見えず押せない: 見出しの下まで送る（前は見出しを押して何も起きなかった。版 3.187.0）
+        let under = pin.filter(|p| id.starts_with("de-") && p.contains(&c));
+        if inside && under.is_none() {
             return Ok(c);
         }
         if last == Some(b) {
             nudge += px(16.);
         }
         last = Some(b);
-        let dy = clip.center().y - c.y;
+        let dy = under.map_or(clip.center().y - c.y, |p| p.bottom() - b.top() + px(4.));
         let at = if clip.size.height > px(0.) {
             clip.center()
         } else {

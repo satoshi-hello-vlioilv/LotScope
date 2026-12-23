@@ -399,32 +399,75 @@
     more.textContent = `ほか ${cut.length}`; more.title = cut.join("・");
   }
 
-  /* ---- 表（集計表と同じ表を、字と行の高さを詰めて収める） ---- */
+  /* ---- 表（集計表と同じ表を、字と行の高さを詰めて収める。入らない列・行は出さず、数を下に言う） ---- */
+  const NO_ROWS = "当たる行がありません（条件・期間を見直してください）";
+  const TOO_LOW = "高さが足りず、表が入りません（パネルを高くすると出ます）";
+  const whole = new WeakMap();       // 描いた表・設備ごとの格子 → 出さなかった列・行・設備も入れた表を作る口
+  /** 表の値をコピーするときの表（[{name: 設備の名前か "", tb}]。版 3.187.0。前は画面に出ている行だけを写し、出さなかった行は知らせもなく落ちた） */
+  const wholeTables = (el) => { const fc = el.querySelector(".dp-facets"), tbs = [...el.querySelectorAll("table")];
+    return fc && whole.has(fc) ? whole.get(fc)() : tbs.map((tb) => ({ name: "", tb: whole.has(tb) ? whole.get(tb)() : tb })); };
+  const tableOf = (p, d, x, all) => { const ms = d.measures.slice(0, x.M);
+    return C.tableHtml({ ...x, allCols: all.cols }, { ...d, measures: ms }, { measName: headName, dimName: (y) => dimName(y, p), num: (v, j) => C.numHtml(v, C.measFmt(p.fmt, ms[j])), drill: true }); };
+  const fullTable = (p, d0) => { const d = partialMark(calcd(p, d0)), m0 = modelOf(p, d).m, m = withOther(trimRows(m0, p, Infinity), m0, d).m, tb = document.createElement("table");
+    tb.innerHTML = tableOf(p, d, m, m); return tb; };
   function table(box, p, d, W, H) {
     const { m: m0, s } = modelOf(p, d);
-    const t = withOther(trimRows(m0, p, Infinity), m0, d);
-    box.innerHTML = `<div class="dp-tbl"><table class="pv-table">${C.tableHtml(t.m, d, { measName: headName, dimName: (x) => dimName(x, p), num: (v, j) => C.numHtml(v, C.measFmt(p.fmt, d.measures[j])), drill: true })}</table></div>`;
-    const more = moreText(fitRows(box.querySelector(".dp-tbl"), H), "行");
+    if (!m0.rows.some((r) => r.type === "data" || r.type === "all")) { box.innerHTML = `<p class="dp-empty">${NO_ROWS}</p>`; return ""; }
+    const t = withOther(trimRows(m0, p, Infinity), m0, d), plain = !p.sort && !p.top;
+    const put = (x) => {
+      box.innerHTML = `<div class="dp-tbl"><table class="pv-table">${tableOf(p, d, x, t.m)}</table></div>`;
+      whole.set(box.querySelector("table"), () => { const tb = document.createElement("table"); tb.innerHTML = tableOf(p, d, t.m, t.m); return tb; });
+      return box.querySelector(".dp-tbl");
+    };
+    const c = fitCols(put, t.m, C.isTimeDim(d.dims.cols[0] || {}), H);
+    const old = plain && m0.nr === 1 && C.isTimeDim(d.dims.rows[0]), rows = fitRows(c.wrap, H, old);
+    // 見出しと 1 行（と総計）も入らない低いパネル: 見出しだけを見せず、値が出ない訳と直し方を言う（版 3.187.0。前は黙って切れた）
+    if (c.wrap.scrollHeight > H + 1) { box.innerHTML = `<p class="dp-empty is-low">${TOO_LOW}</p>`; return ""; }
     const sums = p.link && s.grand ? TPA.linkCalc.spans(d, (v) => C.fmt(v)).map((x) => `総計の${x.name}＝${x.sum}（${x.short}）`) : [];
-    return [...sums, more].filter(Boolean).join("・");
+    return [...sums, restText([[c.hidden, "列", c.old], [rows, "行", old]])].filter(Boolean).join("・");
   }
-  /** 表を高さ H に収める: 字を 14 → 11px まで詰め、それでも入らなければ下の行を隠す → 隠した行の数 */
-  function fitRows(wrap, H) {
-    if (!wrap || !shrink(wrap, H)) return 0;
+  /** 表を幅に収める（版 3.187.0。前は右の列が知らせなしに切れた）: 字を 12px まで詰めても入らなければ、入る数の列だけを出す
+      （日付の列は新しい方を残す。列の段が無ければ値の列を後ろから）。総計の列は残し、全部の列の計のまま → {wrap, hidden: 出さなかった列, old: 古い方か} */
+  function fitCols(put, m, time, H) {
+    let wrap = put(m);
+    shrink(wrap, H, true);
+    const wide = () => wrap.scrollWidth > wrap.clientWidth + 1;
+    const data = m.cols.filter((c) => c.type === "data"), n = m.nc ? data.length : m.M;
+    if (n < 2 || !wide()) return { wrap, hidden: 0 };
+    const old = m.nc > 0 && time;
+    const cut = (k) => {
+      if (!m.nc) return { ...m, M: k };
+      const keep = old ? data.slice(-k) : data.slice(0, k);
+      const under = (c) => keep.some((x) => c.path.every((y, i) => y === x.path[i]));
+      return { ...m, cols: m.cols.filter((c) => (c.type === "data" ? keep.includes(c) : c.type === "sub" ? under(c) : true)) };
+    };
+    let lo = 1, hi = n - 1;
+    while (lo < hi) { const k = Math.ceil((lo + hi) / 2); wrap = put(cut(k)); shrink(wrap, H, true); if (wide()) hi = k - 1; else lo = k; }
+    wrap = put(cut(lo));
+    return { wrap, hidden: n - lo, old };
+  }
+  /** 表を高さ H に収める: 字を 14 → 11px まで詰め、それでも入らなければ下の行を隠す（old: 日付の行は古い方〈上〉から。いちばん新しい日を残す） → 隠した行の数 */
+  function fitRows(wrap, H, old) {
+    if (!wrap || !shrink(wrap, H, true)) return 0;
     const rows = [...wrap.querySelector("table").tBodies[0].rows];
     // 下の総計と「その他」は隠さない（版 3.92.0。表の中で数が合うように）
     let keepLast = 0;
     while (keepLast < rows.length - 1 && rows[rows.length - 1 - keepLast].matches(".is-grand,.is-other")) keepLast++;
     // 縦にまたがる見出し（小計のある表の上の段）は、隠した行の分だけまたがりを縮める（縮めないと下の行の字の列がずれた: 3 回目の採点の 1280 の小計の表）
     const spans = rows.flatMap((tr, r) => [...tr.cells].filter((c) => c.rowSpan > 1).map((c) => ({ c, r })));
+    const last = rows.length - 1 - keepLast;
     let hidden = 0;
-    for (let i = rows.length - 1 - keepLast; i > 0 && wrap.scrollHeight > H + 1; i--) {
-      rows[i].hidden = true; hidden++;
+    for (; hidden < last && wrap.scrollHeight > H + 1; hidden++) {
+      const i = old ? hidden : last - hidden;
+      rows[i].hidden = true;
       spans.forEach((x) => { if (x.r < i && x.r + x.c.rowSpan > i) x.c.rowSpan -= 1; });
     }
     return hidden;
   }
   const moreText = (n, what) => (n ? `ほか ${n} ${what}（大きくすると増えます）` : "");
+  /** 出さなかった列と行の知らせ（[数, 単位, 古い方か] の並び） */
+  const restText = (xs) => { const on = xs.filter((x) => x[0]), old = on.some((x) => x[2]);
+    return on.length ? `${on.map((x) => `${x[2] ? "古い方の" : "ほか"} ${x[0]} ${x[1]}`).join("・")}${old ? "は省いています" : ""}（大きくすると増えます）` : ""; };
 
   /* ---- 合わせた表（visual board。版 3.38.0）。行の段（既定は設備）を共通にして、列のまとまり（それぞれほかのパネルと同じ組み方で数えた答え）を
      横に並べる。版 3.36.0 の「設備ごとの仕掛と前日の実績」は、この形の標準の組み（仕掛ロット数〈棒〉＋前日の直ごとの実績本数〈濃淡・計・0 本の印〉）。
@@ -640,13 +683,16 @@
   /** 字を 14 → 11px まで詰めて高さに入るか試す → 入らなければ true（詰めた最後のまま） */
   /** 表を高さ H に合わせる: 入る中でいちばん大きな字（15 → 11px）にし、まだ下が空けば行の上下の余白で埋める（縦長のパネルの下が空かない）。
       11px でも入らなければ true（呼んだ所が列に分ける・行を隠す） */
-  function shrink(wrap, H) {
+  const TBL_FS = [15, 14, 13, 12, 11.5, 11], TBL_FROM = { s: TBL_FS.slice(3), l: [17, ...TBL_FS], xl: [19, 17, ...TBL_FS] };
+  /** fitW: 幅にも入る字にする（12px まで。それより小さくはしない。入らなければ呼んだ所が列を減らす） */
+  function shrink(wrap, H, fitW) {
+    const nz = wrap.closest("[data-nz]"), sizes = (nz && TBL_FROM[nz.dataset.nz]) || TBL_FS;   // 書式の字の大きさ（版 3.187.0。前は表で効かなかった）
     const tbs = [...wrap.querySelectorAll("table")];
     const set = (fs, pv) => tbs.forEach((tb) => { tb.style.fontSize = fs + "px"; tb.style.setProperty("--dp-pad", `${pv}px ${fs >= 13 ? 8 : 6}px`); });
-    for (const fs of [15, 14, 13, 12, 11.5, 11]) {
+    for (const fs of sizes) {
       const pv = fs >= 14 ? 5 : fs >= 13 ? 4 : fs >= 12 ? 3 : 2;
       set(fs, pv);
-      if (wrap.scrollHeight > H + 1) continue;
+      if (wrap.scrollHeight > H + 1 || (fitW && fs > 12 && wrap.scrollWidth > wrap.clientWidth + 1)) continue;
       const rows = Math.max(...tbs.map((tb) => tb.rows.length)), spare = H - wrap.scrollHeight;
       // 空きは行の上下に配って埋める（版 3.121.0 で上限 9 → 14px。採点「計算列を集計表・グラフで使う」（program/docs/SCORING_RECORDS.md の行） の built: 総計の下に約 170px の空き）
       if (spare > rows * 2) { set(fs, pv + Math.min(14, Math.floor(spare / rows / 2))); if (wrap.scrollHeight > H + 1) set(fs, pv); }
@@ -692,14 +738,20 @@
     const top = Math.max(...shown.map((f) => leafMax(f.answer)));
     const pal = seriesColors(p), rank = handRank(p, fs.map((f) => f.name)) || ((_, i) => i), base = (n, i) => (fm0.colors || {})[n] || pal[(rank(n, i) + 1) % pal.length];
     const one = (f, i) => ({ ...p, esplit: "", _facetColor: base(f.name, i), fmt: { ...fm0, legend: fm0.legend || (kpiLike ? "none" : ""), ...(fm0.ymax == null && top > 0 && !kpiLike && p.visual !== "none" ? { ymax: top } : {}) } });
+    if (p.visual === "none") whole.set(box.querySelector(".dp-facets"), () => fs.map((f, i) => ({ name: f.name, tb: fullTable(one(f, i), f.answer) })));
+    const notes = [];
     let cut = "";      // 小さな図が行を切ったときの知らせ（「新しい方の 5 / 14 を…」の頭）
     box.querySelectorAll(".dp-facet").forEach((sec, i) => {
       sec.style.setProperty("--fc0", base(shown[i].name, i));
       const nt = render(sec.querySelector(".dp-fbox"), one(shown[i], i), shown[i].answer, kpiLike ? { w: cw - 2, h: ch - 22 } : { w: cw - 14, h: ch - 26 });      // グラフは枠・余白・題の内（前は右 12px・下 4px が切れた）
       if (!cut && nt && nt.includes(" / ")) cut = `図ごとに${nt.split(" / ")[0]} 行まで`;
+      if (nt && p.visual === "none") notes.push(nt);
       // どの設備の数か（明細はその設備だけを開く。前は全部の設備を合わせた明細が開き、見せた数と合わなかった）
       sec.querySelectorAll("[data-dr]").forEach((x) => { x.dataset.dr = JSON.stringify({ ...JSON.parse(x.dataset.dr), f: shown[i].name }); });
     });
+    // 小さな表は、何を省いたか（列か行か・日付なら古い方）を言う。直し方は、後ろの「ほか n 設備」と 1 回だけ言う
+    const kinds = ["列", "行"].filter((k) => notes.some((x) => x.includes(` ${k}`))).map((k) => (notes.some((x) => new RegExp(`古い方の \\d+ ${k}`).test(x)) ? "古い" : "") + k);
+    if (kinds.length) cut = `入らない${kinds.join("・")}は省いています${fs.length > shown.length ? "" : "（大きくすると増えます）"}`;
     return [cut, fs.length > shown.length ? `ほか ${fs.length - shown.length} 設備（大きくすると増えます）` : ""].filter(Boolean).join("・");
   }
 
@@ -752,7 +804,7 @@
     if (d.facets) return facets(box, p, d, W, H);
     if (p.visual === "slicer") return slicer(box, p, d, W, H);
     if (p.visual === "kpi") { kpi(box, p, d, W, H, sub); return ""; }
-    if (p.visual === "none") return table(box, p, d, W, H);
+    if (p.visual === "none") return table(box, p, d, W, Math.floor(size.h));
     return chart(box, p, d, W, H);
   }
 
@@ -793,6 +845,6 @@
   const periodNFor = (old, kind) => { const u = PERIOD_N[kind]; if (!u) return old && old.n ? old.n : 7;
     const ou = PERIOD_N[old && old.kind]; return ou && ou[0] === u[0] ? periodN({ kind, n: old.n }) : u[2]; };
 
-  window.DashPanels = { shapeOf, stackable, flatAnswer, withOther, trimRows, PERIOD_KINDS, PERIOD_N, periodN, periodWord, periodNInput, periodNFor, ROLE_COLOR, linkColors, render, calcd, autoUnit, board, notes, periodText, measName, headName, seriesNamer, serAliases, serFmt, dimName, md, colorOf, kindOf, groupTitle, unitOf, boardKeys, boardTree, NONE_GROUP, SOURCE_COLOR, PALETTES, seriesColors, drawnColor: (id, name) => (drawn.get(id) || new Map()).get(name),
+  window.DashPanels = { shapeOf, wholeTables, stackable, flatAnswer, withOther, trimRows, PERIOD_KINDS, PERIOD_N, periodN, periodWord, periodNInput, periodNFor, ROLE_COLOR, linkColors, render, calcd, autoUnit, board, notes, periodText, measName, headName, seriesNamer, serAliases, serFmt, dimName, md, colorOf, kindOf, groupTitle, unitOf, boardKeys, boardTree, NONE_GROUP, SOURCE_COLOR, PALETTES, seriesColors, drawnColor: (id, name) => (drawn.get(id) || new Map()).get(name),
     drawnSeries: (id, name) => (drawnSer.get(id) || new Map()).get(name) || null };
 })();

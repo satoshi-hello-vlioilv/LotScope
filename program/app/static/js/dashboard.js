@@ -868,6 +868,9 @@
       body.classList.toggle("is-busy", !!a.busy);
       note = p.visual === "board" ? P.board(body, p, a.d, size.h) : P.render(body, viewOf(p), a.d, size, p.visual === "kpi" ? meta : "");
     }
+    // 「高さが足りず…」の 1 行も入らない低いパネルでは、添え書きの行で言う（版 3.187.0。中身が空に見えた。添え書きはホバーで読める）
+    const low = body.querySelector(":scope > .is-low");
+    if (low && size.h < 16 && !subEl.hidden) { subEl.textContent = low.textContent; low.textContent = ""; }
     foot.hidden = !note; foot.textContent = note || ""; foot.title = note || "";
     if (note && body.clientHeight < size.h - 2) {          // 下の知らせの分だけ低くなった: もう一度、新しい高さで描く
       const again = a && a.d && p.visual === "board" ? P.board(body, p, a.d, body.clientHeight)
@@ -1578,8 +1581,18 @@
   const panelEl = (id) => document.querySelector(`#dashGrid .db-p[data-id="${CSS.escape(id)}"]`);
   /** パネルの表（数字・グラフは数の並び）を、Excel に貼れる形（タブ区切り）に。表が無ければ "" */
   function tableTsv(el) {
-    const t = el && el.querySelector(".db-pb table"); if (!t) return "";
-    return [...t.rows].map((r) => [...r.cells].map((c) => c.innerText.replace(/\s+/g, " ").trim()).join("\t")).join("\r\n");
+    const out = [];
+    (el ? P.wholeTables(el.querySelector(".db-pb") || el) : []).forEach(({ name, tb }, i) => {
+      const grid = [];
+      if (name) out.push(...(i ? [""] : []), name);
+      // 列をまたぐ見出しは始めの列だけ・縦にまとめた行の見出しは行ごとに書く（版 3.187.0。前は 2 段の表で列がずれた）。0 本の印は数にくっつけない（「00 本」になった）
+      [...tb.rows].forEach((r, y) => { let x = 0; const row = grid[y] = grid[y] || [], head = r.parentNode.tagName === "THEAD";
+        [...r.cells].forEach((c) => { while (row[x] != null) x++;
+          const s = [...c.childNodes].filter((n) => !(n.matches && n.matches("em"))).map((n) => n.textContent).join(" ").replace(/\s+/g, " ").trim();
+          for (let j = 0; j < c.rowSpan; j++) for (let k = 0; k < c.colSpan; k++) (grid[y + j] = grid[y + j] || [])[x + k] = k || (j && head) ? "" : s; }); });
+      out.push(...grid.slice(i && !name ? tb.tHead.rows.length : 0).map((r) => r.join("\t")));   // 合わせた表を横に並べた 2 つ目からは、見出しを書かない
+    });
+    return out.join("\r\n");
   }
   async function copyText(text, done) {
     try { await navigator.clipboard.writeText(text); say(done); } catch (_) { say("この PC ではクリップボードに入れられませんでした"); }

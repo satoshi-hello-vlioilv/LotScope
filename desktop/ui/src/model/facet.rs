@@ -105,6 +105,17 @@ fn same_days(panel: &Value, fs: &[Value]) -> Vec<Value> {
     fs.iter().map(fill).collect()
 }
 
+/// 小さな表の知らせ（ptable の rest_text）から、省いた物の名（「列」「古い行」「列・古い行」）。省いていなければ None。
+fn left_out(notes: &[String]) -> Option<String> {
+    let parts = || notes.iter().flat_map(|n| n.split('・'));
+    let name = |k: &str| {
+        let mine: Vec<&str> = parts().filter(|x| x.contains(&format!(" {k}"))).collect();
+        (!mine.is_empty()).then(|| format!("{}{k}", if mine.iter().any(|x| x.starts_with("古い方の")) { "古い" } else { "" }))
+    };
+    let on: Vec<String> = ["列", "行"].iter().filter_map(|k| name(k)).collect();
+    (!on.is_empty()).then(|| on.join("・"))
+}
+
 /// 並べた図を作る。draw … 1 つの図（その設備だけの組み・答え・幅・高さ）を描く係（図と下の知らせ）。
 pub fn facets(panel: &Value, d: &Value, w: f32, h: f32, draw: impl Fn(&Value, &Value, f32, f32) -> (Body, String)) -> Facets {
     let fs = same_days(panel, arr(&d["facets"]));
@@ -135,6 +146,7 @@ pub fn facets(panel: &Value, d: &Value, w: f32, h: f32, draw: impl Fn(&Value, &V
         one["fmt"]["ymax"] = json!(top);
     }
     let mut cut = String::new(); // 小さな図が行を切ったときの知らせ（「新しい方の 5 / 14 を…」の頭）
+    let mut notes: Vec<String> = Vec::new();
     let items = (0..shown)
         .map(|i| {
             one["_facetColor"] = json!(look::hex_text(color(i)));
@@ -142,9 +154,16 @@ pub fn facets(panel: &Value, d: &Value, w: f32, h: f32, draw: impl Fn(&Value, &V
             if let (true, Some((head, _))) = (cut.is_empty(), note.split_once(" / ")) {
                 cut = format!("図ごとに{head} 行まで");
             }
+            if s(panel, "visual") == "none" {
+                notes.push(note);
+            }
             Facet { name: names[i].clone(), color: color(i), body }
         })
         .collect();
+    // 小さな表は、何を省いたか（列か行か・日付なら古い方）を言う。直し方は、後ろの「ほか n 設備」と 1 回だけ言う
+    if let Some(t) = left_out(&notes) {
+        cut = format!("入らない{t}は省いています{}", if fs.len() > shown { "" } else { "（大きくすると増えます）" });
+    }
     let more =
         if fs.len() > shown { format!("ほか {} 設備（大きくすると増えます）", fs.len() - shown) } else { String::new() };
     let more = [cut, more].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join("・");
@@ -261,5 +280,15 @@ mod tests {
         let q = json!({"equips": ["CR1", "CR2"], "esplit": "facet", "visual": "bar"});
         assert_eq!(only(&q, Some("CR2")), json!({"equips": ["CR2"], "esplit": "", "visual": "bar"}));
         assert_eq!(only(&q, None), q);
+    }
+
+    #[test]
+    fn small_tables_say_what_was_left_out() {
+        let t = |xs: &[&str]| left_out(&xs.iter().map(|x| x.to_string()).collect::<Vec<_>>());
+        let old = "古い方の 7 行は省いています（大きくすると増えます）";
+        assert_eq!(t(&["", ""]), None, "省いていなければ言わない");
+        assert_eq!(t(&["", old]).as_deref(), Some("古い行"), "列を省いていないのに列と言わない");
+        assert_eq!(t(&["ほか 3 列（大きくすると増えます）"]).as_deref(), Some("列"));
+        assert_eq!(t(&["ほか 3 列・古い方の 2 行は省いています（大きくすると増えます）"]).as_deref(), Some("列・古い行"));
     }
 }

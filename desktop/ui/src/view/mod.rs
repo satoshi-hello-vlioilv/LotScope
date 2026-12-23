@@ -10,4 +10,5 @@ pub mod look;
 pub mod menu;
 pub mod panel;
 pub mod pop;
+pub mod ptable;
 pub mod table;

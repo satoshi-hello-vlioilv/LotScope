@@ -125,6 +125,7 @@ body.db-dragging{cursor:grabbing;user-select:none}
 
 /* ---- 中身（dashboard-panels.js） ---- */
 .dp-wait,.dp-empty{color:var(--muted);font-size:13px;margin:0;padding:6px 0}
+.dp-empty.is-low{padding:0;font-size:12px;line-height:1.4}
 /* 数えられなかった所（版 3.149.0）: 題と「組み直す」を 1 段に並べ、理由は 2 行まで（背の低いカードでも下が切れない。前は縦に 3 段で、下のボタンが枠に切れた） */
 .dp-err{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:12.5px;color:#7a2d22;padding:4px 0;min-height:0}
 .dp-err b{flex:1 1 auto}
@@ -347,6 +348,13 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .db-p.is-frame-wash{background:linear-gradient(160deg,color-mix(in srgb,var(--pc,var(--h-input)) 16%,var(--surface)) 0%,var(--surface) 62%);border-color:color-mix(in srgb,var(--pc,var(--h-input)) 26%,transparent)}
 .db-p.is-frame-night{--surface:#1d2733;--ink:#eef3f7;--muted:#a9b6c2;--line:#3a4756;--h-meta:#c2ccd6;background:#1d2733;border-color:#1d2733;color:#eef3f7}
 .db-p.is-frame-night h3{color:#eef3f7}
+.db-p.is-frame-night .pv-table{--h-meta:color-mix(in srgb,var(--surface),var(--ink) 22%);--surface-2:color-mix(in srgb,var(--surface),var(--ink) 7%);--line-soft:color-mix(in srgb,var(--surface),var(--ink) 14%)}
+.db-p.is-frame-night .pv-table td.pv-stc{background:var(--surface-2)}
+.db-p.is-frame-night .pv-table td.pv-gtc{background:color-mix(in srgb,var(--surface),var(--ink) 12%)}
+.db-p.is-frame-night .pv-table tr.is-sub>*{background:color-mix(in srgb,var(--surface),var(--ink) 10%)}
+.db-p.is-frame-night .pv-table tr.is-other>*{background:color-mix(in srgb,var(--surface),var(--ink) 5%);color:var(--muted);border-top-color:color-mix(in srgb,var(--surface),var(--ink) 40%)}
+.db-p.is-frame-night .pv-table tr.is-grand>*{background:color-mix(in srgb,var(--surface),var(--ink) 18%);border-top-color:color-mix(in srgb,var(--surface),var(--ink) 40%)}
+.db-screen:not(.is-edit) #dashGrid .is-frame-night .pv-table td[data-dr]:hover{background-color:color-mix(in srgb,var(--surface),var(--ink) 22%)}
 .db-p.is-frame-night .pv-ax,.db-p.is-frame-night .pv-axn,.db-p.is-frame-night .pv-mname{fill:#b9c5d0}
 .db-p.is-frame-night .pv-vl,.db-p.is-frame-night .pv-sk{fill:#f4f7fa;stroke:#1d2733}
 .db-p.is-frame-night .pv-vt{fill:var(--vn)}
@@ -1545,7 +1553,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .cp-ins button{height:24px;padding:0 8px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font:inherit;font-size:12px;color:var(--ink);cursor:pointer}
 .cp-form .cp-note{margin:0}
 /* 途中の月（版 3.103.0）: 表の見出しの「途中（10/1〜10/2）」は 2 行目に（列を広げない） */
-.dp-tbl .pv-table th{white-space:pre-line}
+.dp-tbl .pv-table th{white-space:pre}
 .cp-it.is-have:disabled{opacity:1;cursor:default}
 .cp-it.is-have i{border-color:#5c6b78;background:#5c6b78}
 .cp-have{display:inline-block;margin-left:8px;padding:0 6px;border-radius:999px;background:#5c6b78;color:var(--on-fill);font-size:11.5px;font-weight:700;line-height:18px;vertical-align:1px}
@@ -1809,3 +1817,7 @@ body.dd2-on{overflow:hidden}
 /* 面を開いている間の札（押した形の塗りとは分け、枠だけを濃くする） */
 .ds-chip[aria-expanded="true"]:not(.on){border-color:var(--info-ink);box-shadow:inset 0 0 0 1px var(--info-ink);color:var(--info-ink)}
 .ds-chip.on[aria-expanded="true"]{outline:2px solid var(--info-ink);outline-offset:1px}
+/* 1 列だけの見出しは、下の数と同じ寄せ（版 3.187.0。広い列で見出しと数が離れた）。何列かにまたがる見出しは中央のまま */
+.dp-tbl .pv-table thead th:is(:not([colspan]),[colspan="1"]):not(.pv-corner){text-align:right}
+[data-al="left"] .dp-tbl .pv-table thead th:is(:not([colspan]),[colspan="1"]):not(.pv-corner){text-align:left}
+[data-al="center"] .dp-tbl .pv-table thead th:is(:not([colspan]),[colspan="1"]):not(.pv-corner){text-align:center}
