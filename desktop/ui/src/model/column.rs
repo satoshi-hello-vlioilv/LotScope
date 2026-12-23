@@ -4,7 +4,7 @@
 
 use super::panel::{arr, axis_fs, bar_scale, cell, frac_of, js_len, label_fmt, label_mode, num_of, panel_fmt, ref_lines, s};
 use super::screen::Measure;
-use super::trend::{self, cat_axis, fr_of, head_fmt, in_fit, Key, Leg, LegMark, Shape, Text, Trend, TrendLayout, LEGEND_H};
+use super::trend::{self, cat_axis, fr_of, head_fmt, in_fit, DotForm, Key, Leg, LegMark, Shape, Text, Trend, TrendLayout, LEGEND_H};
 use super::{fmt, series};
 use serde_json::Value;
 
@@ -58,6 +58,16 @@ pub(super) fn values_of(d: &Value, rows: &[Vec<String>], list: &[Bar], j: usize)
         .collect()
 }
 
+/// 目盛りの範囲を決める行: 並びのまま切った図は、描かなかった行も入れる（ANF の 1 だけが並ぶと、どれも端まで伸びて多く見えた）。
+pub(super) fn span_rows(panel: &Value, d: &Value, rows: &[Vec<String>]) -> Vec<Vec<String>> {
+    let plain = s(panel, "sort").is_empty() && panel["top"].as_u64().unwrap_or(0) == 0;
+    if plain {
+        series::row_leaves(d)
+    } else {
+        rows.to_vec()
+    }
+}
+
 /// grow … 組んでいる間に縮めた分の高さ（trend::trend と同じ。目盛りの数と凡例を出すかは確定後の高さで決める）。戻りの 2 つ目は下の知らせ。
 pub fn column(panel: &Value, d: &Value, w: f32, h: f32, grow: f32, measure: Measure) -> (Trend, String) {
     let fm = &panel["fmt"];
@@ -101,7 +111,8 @@ pub fn column(panel: &Value, d: &Value, w: f32, h: f32, grow: f32, measure: Meas
         return (t, note);
     }
     let vals: Vec<Vec<f64>> = values_of(d, rows, &list, j).into_iter().map(|r| r.into_iter().map(|v| v.unwrap_or(0.)).collect()).collect();
-    let (lo, max, zero) = bar_scale(fm, vals.iter().flatten().copied());
+    let span: Vec<f64> = values_of(d, &span_rows(panel, d, rows), &list, j).into_iter().flatten().flatten().collect();
+    let (lo, max, zero) = bar_scale(fm, span.iter().copied());
     let row_c = if k == 1 { series::row_colors(panel, d) } else { None };
     let lf = label_fmt(fm, &ms[j]);
     let nf = panel_fmt(fm);
@@ -165,7 +176,7 @@ pub fn column(panel: &Value, d: &Value, w: f32, h: f32, grow: f32, measure: Meas
     let mut refs: Vec<_> = ref_lines(fm, |v| base - ih * frac_of(v, lo, max));
     refs.iter_mut().for_each(|r| (r.segs, r.tx, r.ty) = (vec![(pl, w - pr)], w - pr - 2., r.at - 4.));
     let legend = if want_legend {
-        list.iter().map(|b| Leg { name: b.name.clone(), color: b.color, mark: LegMark::Bar }).collect()
+        list.iter().map(|b| Leg { name: b.name.clone(), color: b.color, mark: LegMark::Bar, form: DotForm::Round }).collect()
     } else {
         Vec::new()
     };
@@ -180,7 +191,7 @@ pub fn column(panel: &Value, d: &Value, w: f32, h: f32, grow: f32, measure: Meas
             (t == *name || t.chars().count() > 2).then_some(((x0 + x1) / 2., t))
         })
         .collect();
-    let whole = trend::whole_top(vals.iter().flatten().copied(), max, lo);
+    let whole = trend::whole_top(span.iter().copied(), max, lo);
     let ticks = fr_of(ih + grow, whole).iter().map(|f| (*f, head_fmt(&nf, lo, max, *f))).collect();
     (
         Trend {
@@ -292,7 +303,7 @@ mod tests {
         let cells: Vec<Value> = names.iter().map(|n| json!({"r": [n], "c": [], "v": [1]})).collect();
         let d = json!({"cells": cells, "dims": {"rows": [{"column": "@equip"}], "cols": []}, "measures": [{"agg": "count"}], "orders": [names]});
         let (t, note) = column(&json!({"visual": "time", "source": "work"}), &d, 700., 300., 0., &estimate);
-        assert_eq!((t.n, note.as_str()), (80, "行の 1 段目が日付でないので縦棒・80 / 90 を描いています"));
+        assert_eq!((t.n, note.as_str()), (80, "行の 1 段目が日付でないので縦棒・80 / 90 設備を描いています"));
         // 小さい値の棒も 2px は描く
         let d = json!({"cells": [{"r": ["A"], "c": [], "v": [1000]}, {"r": ["B"], "c": [], "v": [1]}, {"r": ["C"], "c": [], "v": [0]}],
             "dims": {"rows": [{"column": "@equip"}], "cols": []}, "measures": [{"agg": "count"}], "orders": [["A", "B", "C"]]});
@@ -367,9 +378,9 @@ mod tests {
             "measures": [{"agg": "count"}], "orders": [eqs, days]});
         let go = |bars: f32| column(&json!({"visual": "column", "source": "work"}), &d, 54. + 26. * bars, 300., 0., &estimate);
         let (t, note) = go(12.);
-        assert_eq!((t.n, note.as_str()), (9, "9 / 27 を描いています（ANF・ほか 2 組）"));
+        assert_eq!((t.n, note.as_str()), (9, "9 / 27 行を描いています（ANF・ほか 2 設備。大きくすると増えます）"));
         let (t, note) = go(13.);
-        assert_eq!((t.n, note.as_str()), (13, "13 / 27 を描いています（ANF〜CR1 の途中・ほか 1 組）"));
+        assert_eq!((t.n, note.as_str()), (13, "13 / 27 行を描いています（ANF〜CR1 の途中・ほか 1 設備。大きくすると増えます）"));
     }
 
     #[test]
@@ -379,7 +390,11 @@ mod tests {
         let cells: Vec<Value> = names.iter().enumerate().map(|(i, n)| json!({"r": [n], "c": [], "v": [i + 1]})).collect();
         let d = json!({"cells": cells, "dims": {"rows": [{"column": "@equip"}], "cols": []}, "measures": [{"agg": "count"}], "orders": [names]});
         let (t, note) = column(&p("column", "desc"), &d, 314., 200., 0., &estimate);
-        assert_eq!((t.n, note.as_str()), (10, "大きい順に10 / 20 を描いています"));
+        assert_eq!((t.n, note.as_str()), (10, "大きい順に 10 / 20 設備を描いています（大きくすると増えます）"));
+        // 上位 n で切ったときは、大きくしても増えないので言わない
+        let mut top = p("column", "desc");
+        top["top"] = json!(5);
+        assert_eq!(column(&top, &d, 54. + 26. * 10., 300., 0., &estimate).1, "大きい順に 5 / 20 設備を描いています");
         assert_eq!(rects(&t)[0].2.r, ["E19"]);
         // 時系列の代わりのときも並べ方は効き、幅では切らない
         let (t, note) = column(&p("time", "desc"), &d, 314., 200., 0., &estimate);

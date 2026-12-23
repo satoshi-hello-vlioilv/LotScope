@@ -262,9 +262,9 @@ fn fig(p: &Value, d: &Value, (w, h, grow): (f32, f32, f32), meta: &str, srcs: &[
                 // 大きさの見積もりは 幅 −2・高さ −22 で、収めるのは描いた箱（kpi は幅から 8 を引いて見るので足す）で
                 let mut k = panel::kpi(one, a, String::new(), (cw - 2.).floor().max(60.), (ch - 22.).floor().max(40.), measure);
                 k.fit = super::kpilay::fit(&k, &one["fmt"], cw - facet::PAD_W + 8., ch - facet::PAD_H, measure);
-                return Body::Kpi(k);
+                return (Body::Kpi(k), String::new());
             }
-            fig(one, a, ((cw - facet::PAD_W).max(60.), (ch - facet::PAD_H).max(40.), 0.), "", srcs, measure).0
+            fig(one, a, ((cw - facet::PAD_W).max(60.), (ch - facet::PAD_H).max(40.), 0.), "", srcs, measure)
         });
         foot = f.more.clone();
         return (Body::Facets(f), foot);
@@ -272,12 +272,13 @@ fn fig(p: &Value, d: &Value, (w, h, grow): (f32, f32, f32), meta: &str, srcs: &[
     let body = match visual {
         "kpi" => Body::Kpi(panel::kpi(p, d, meta.to_string(), w, h, measure)),
         "bar" => {
-            let mut b = panel::bars(p, d, h + grow);
+            let mut b = panel::bars_grown(p, d, h, grow);
             let longest = b.rows.iter().map(|r| measure(&r.name, b.fs, false)).fold(0., f32::max);
             b.refs.iter_mut().for_each(|r| r.tw = measure(&r.text, b.fs, true) + 4.);
             let fig = (h - if b.legend.is_empty() { 0. } else { super::trend::LEGEND_H }).max(60.);
             let k = b.rows.first().map_or(1, |r| r.cells.len());
-            let l = panel::bar_layout(w, fig, b.rows.len(), k, longest, !b.refs.is_empty());
+            let side = b.rows.iter().flat_map(|r| &r.cells).filter(|c| !c.tag.is_empty()).map(|c| c.side().1).fold(0., f32::max);
+            let l = panel::bar_layout(w, fig, b.rows.len(), k, longest, !b.refs.is_empty(), side);
             panel::place_bars(&mut b, &l);
             foot = b.note.clone();
             Body::Bars(b, l)
@@ -302,7 +303,7 @@ fn fig(p: &Value, d: &Value, (w, h, grow): (f32, f32, f32), meta: &str, srcs: &[
             let two = b.heads.iter().any(|h| !h.cols.is_empty());
             let f = board::fit(w, h - BOARD_HEAD, &b.rows.iter().map(board::Row::tall).collect::<Vec<_>>(), two);
             if f.hidden > 0 {
-                foot = format!("ほか {} {}（パネルを大きくすると出ます）", f.hidden, if b.row_name == "設備" { "設備" } else { "行" });
+                foot = format!("ほか {} {}（大きくすると増えます）", f.hidden, if b.row_name == "設備" { "設備" } else { "行" });
             }
             let ws = board::table_widths(&b, &f, w, measure);
             Body::Board(b, f, ws)

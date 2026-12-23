@@ -10,7 +10,7 @@ use crate::model::facet::{self, Facets};
 use crate::model::kpilay as kl;
 use crate::model::panel::{js_len, BarLayout, Bars, Kpi, RefLine, Target};
 use crate::model::screen::{Body, EditVm, Panel};
-use crate::model::trend::{self, Key, Leg, LegMark, Shape, Trend, LEGEND_H};
+use crate::model::trend::{self, DotForm, Key, Leg, LegMark, Shape, Trend, LEGEND_H};
 use crate::theme::{dash as dc, fs, pal, u};
 use crate::widgets::{alpha, hex, icon, line, rect, shadow_sm, text_at, text_w, Align, Icon};
 use gpui::prelude::*;
@@ -523,9 +523,9 @@ fn facets(f: &Facets, window: &Window, ink: Ink, style: &str, nums: &mut Nums) -
     if f.items.is_empty() {
         return note("当たる設備がありません（設備・条件・期間を見直してください）", ink);
     }
-    // 画素へ切り下げる（幅の足し算が欄を超えると、端の図の枠の線が切れた）
+    // 画素へ切り下げて 1 画素引く（並べる所の始まりが画素の途中だと、幅だけ切り下げても端の枠の線が欄の外へ出て切れた）
     let sf = window.scale_factor();
-    let snap = |v: f32| (v * sf).floor() / sf;
+    let snap = |v: f32| ((v * sf).floor() - 1.) / sf;
     let mut cells = f.items.iter().map(|x| {
         let mut nums = Nums { panel: nums.panel, facet: Some(&x.name), hook: &mut *nums.hook };
         let body = match &x.body {
@@ -904,7 +904,7 @@ fn bars_chart(b: &Bars, l: &BarLayout, scale: f32, ink: Ink, style: &str, nums: 
             g = match c.at {
                 Some((x, y, true)) => g.child(in_label(text_at(c.text.clone(), x, y, b.fs, c.rect.2 - 4., Align::End)), None),
                 Some((x, y, false)) => {
-                    let t = text_at(c.text.clone(), x, y, b.fs, l.pr + 40., Align::Start);
+                    let t = text_at(c.side().0, x, y, b.fs, l.pr + 40., Align::Start);
                     let t = if b.strong { t.font_weight(FontWeight::BOLD).text_color(hex(ink.value)) } else { t.text_color(hex(ink.axis)) };
                     g.child(t, None)
                 }
@@ -992,6 +992,8 @@ fn legend_row(items: &[Leg], w: f32, window: &Window, ink: Ink) -> Div {
     let row = div().flex_none().h(u(LEGEND_H)).flex().items_center().overflow_hidden().whitespace_nowrap();
     let mut row = if tight { row.w_full().justify_between() } else { row.gap(u(gap)) };
     row = row.text_size(u(12.)).text_color(hex(ink.meta));
+    // 形を分けた線の凡例は、丸の線にも丸を描く（ほかの線だけに印があると、丸が無印に見えた）
+    let forms = items.iter().any(|x| x.form != DotForm::Round);
     for (i, it) in items.iter().enumerate() {
         let item = match it.mark {
             LegMark::Cap => {
@@ -1003,14 +1005,29 @@ fn legend_row(items: &[Leg], w: f32, window: &Window, ink: Ink) -> Div {
                 }
             }
             m => {
-                let (sw, sh) = if m == LegMark::Line { (if tight { 11. } else { 16. }, 3.) } else { (11., 11.) };
-                let sw = div().flex_none().w(u(sw)).h(u(sh)).rounded(u(2.)).mr(u(own)).relative().top(u(0.5)).bg(hex(it.color));
+                let (len, sh) = if m == LegMark::Line { (if tight { 11. } else { 16. }, 3.) } else { (11., 11.) };
+                let sw = div().flex_none().w(u(len)).h(u(sh)).rounded(u(2.)).mr(u(own)).relative().top(u(0.5)).bg(hex(it.color));
+                // 線の点の形を線の真ん中に
+                let sw = match it.form {
+                    DotForm::Round if !forms => sw,
+                    f => sw.child(leg_dot(f, len, it.color)),
+                };
                 div().flex_none().flex().items_center().child(sw).child(it.name.clone())
             }
         };
         row = row.child(item);
     }
     row
+}
+
+/// 凡例の線（長さ len・太さ 3）の真ん中に重ねる 8px の印（丸・四角・三角）。
+fn leg_dot(form: DotForm, len: f32, color: u32) -> Div {
+    let d = div().absolute().left(u(len / 2. - 4.)).top(u(-2.5)).size(u(8.));
+    match form {
+        DotForm::Tri => d.child(polygon(vec![(4., 0.), (8., 8.), (0., 8.)], hex(color))),
+        DotForm::Round => d.rounded(u(4.)).border(u(1.8)).border_color(hex(color)).bg(hex(0xffffff)),
+        DotForm::Square => d.bg(hex(color)),
+    }
 }
 
 /// 時の縦棒の図（凡例の段を引いた高さ t.h）: 縦の目盛りと補助線 → 印（積み上げ・積み上げ面・棒・面・線と点。model の並びのまま）→
@@ -1074,17 +1091,19 @@ fn trend_chart(t: &Trend, w: f32, scale: f32, ink: Ink, style: &str, nums: &mut 
                     g = g.child(div().absolute().size_full().child(polyline(p, width, hex(*color))), None);
                 }
             }
-            Shape::Dot { x, y, r, color, key: k, title } => {
-                let r = r + 0.9;
-                let dot = div()
-                    .absolute()
-                    .left(u(x - r))
-                    .top(u(y - r))
-                    .size(u(r * 2.))
-                    .rounded_full()
-                    .bg(hex(ink.surface))
-                    .border(u(1.8))
-                    .border_color(hex(*color));
+            Shape::Dot { x, y, r, color, form, key: k, title } => {
+                let r = r + if *form == DotForm::Round { 0.9 } else { 0.4 };
+                let dot = div().absolute().left(u(x - r)).top(u(y - r)).size(u(r * 2.));
+                let dot = match form {
+                    DotForm::Round => dot.rounded_full().bg(hex(ink.surface)).border(u(1.8)).border_color(hex(*color)),
+                    DotForm::Square => dot.bg(hex(*color)),
+                    // 三角は下に描き、押す所だけを上に置く
+                    DotForm::Tri => {
+                        let pts = vec![(*x, y - r - 1.2), (x + r + 1., y + r + 0.2), (x - r - 1., y + r + 0.2)];
+                        g = g.child(div().absolute().size_full().child(polygon(pts, hex(*color))), None);
+                        dot
+                    }
+                };
                 g = match k {
                     Some(k) => {
                         let (el, id) = nums.wrap(dr_rect(dot), key(k), title.clone(), String::new());
@@ -1172,6 +1191,16 @@ fn trend_chart(t: &Trend, w: f32, scale: f32, ink: Ink, style: &str, nums: &mut 
             }
         };
         g = g.child(lab, None);
+    }
+    // 積み上げ面の層の中に入らない名: 層の色の引き出し線と、墨の字
+    for o in &t.outs {
+        let y = o.y - 4.;
+        g = g.child(
+            div().absolute().size_full().child(polyline(vec![(o.x0, o.mid), (o.x0 + 11., o.mid), (o.x - 4., y)], 1.4, hex(o.color))),
+            None,
+        );
+        let name = text_at(o.text.clone(), o.x, o.y, t.fs, w - o.x, Align::Start);
+        g = g.child(name.font_weight(FontWeight::BOLD).text_color(hex(ink.value)), None);
     }
     g.done()
 }

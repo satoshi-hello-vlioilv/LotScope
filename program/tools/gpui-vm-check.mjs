@@ -214,7 +214,7 @@ function textOf(vm) {
     // 基準線は線の区間の数（値の札の所で切る: G2c-3c-2）も比べる
     const cuts = (refs) => (refs.length ? { refs: refs.map((r) => r.segs.length).join(",") } : {});
     const lgOf = (x) => (x.legend.length ? { legend: `${x.legend_below ? "下" : "上"}:${x.legend.map((l) => l.name).join("")}` } : {});
-    if (kind === "Bars") { const [bars] = v; return { kind, texts: [...bars.rows.flatMap((r) => [r.name, ...r.cells.filter((c) => c.at && (c.at[2] || r.cells.length < 2)).map((c) => c.text)]), ...bars.rows.flatMap((r) => (r.cells.length < 2 ? [] : r.cells.filter((c) => c.at && !c.at[2]).map((c) => c.text))), ...bars.refs.map((r) => r.text)], ...cuts(bars.refs), ...lgOf(bars) }; }
+    if (kind === "Bars") { const [bars] = v; return { kind, texts: [...bars.rows.flatMap((r) => [r.name, ...r.cells.filter((c) => c.at && (c.at[2] || r.cells.length < 2)).map((c) => c.text)]), ...bars.rows.flatMap((r) => (r.cells.length < 2 ? [] : r.cells.filter((c) => c.at && !c.at[2]).map((c) => c.tag + c.text))), ...bars.refs.map((r) => r.text)], ...cuts(bars.refs), ...lgOf(bars) }; }
     // 時の縦棒（段 G2c-4b-1: 系列の並び）: 左の目盛り → 右の目盛り → 棒の中の値（印の並び）→ 横の札（折った字はつなぐ）→ 基準線の名前 → 月の名前（月で区切った日）→ 値の札。凡例の段の置き場と字
     // 縦棒（版 3.184.0）: 目盛り → 項目ごとに（棒の値〈中か上〉→ 項目の名前）→ 基準線の名前。凡例の段も
     if (kind === "Trend" && v.column) {
@@ -224,7 +224,7 @@ function textOf(vm) {
         ...lgOf(v) };
     }
     if (kind === "Trend") {
-      const texts = [...v.ticks.map((t) => t[1]), ...v.rticks.map((t) => t[1]), ...v.insides.map((x) => x.text), ...v.xticks.filter(Boolean).map((x) => x.replaceAll("\n", "")), ...v.refs.map((r) => r.text), ...v.months.map((m) => m[1]), ...v.labels.map((x) => x.text)];
+      const texts = [...v.ticks.map((t) => t[1]), ...v.rticks.map((t) => t[1]), ...v.insides.map((x) => x.text), ...v.xticks.filter(Boolean).map((x) => x.replaceAll("\n", "")), ...v.refs.map((r) => r.text), ...v.months.map((m) => m[1]), ...v.labels.map((x) => x.text), ...v.outs.map((x) => x.text)];
       return { kind, texts, ...cuts(v.refs), ...lgOf(v) };
     }
     // バブル（版 3.172.0）: 今の画面の svg の字の並び（縦の目盛り・基準線・横の目盛り・名前・横と縦の軸の名前）と、凡例の段の置き場（上・下）と字

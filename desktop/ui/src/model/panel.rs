@@ -354,6 +354,8 @@ pub const COLORS: [u32; 12] =
 pub struct BarCell {
     pub v: f64,
     pub text: String,
+    /// 棒の右の札で、値の前に付ける系列の名（「L-1 」。付けない図は空）
+    pub tag: String,
     pub color: u32,
     /// 列の葉の鍵（明細の印 {r: 行の鍵, c, m: 値の番号}）と、棒の題（「保留: 216」「CR1 / 厚: 12」。右クリックの明細の名前）
     pub c: Vec<String>,
@@ -363,6 +365,13 @@ pub struct BarCell {
     /// 置き場（place_bars が入れる）: 棒の左・上・幅・高さと、値の札（端の x・字の下の線の y・棒の中か）
     pub rect: (f32, f32, f32, f32),
     pub at: Option<(f32, f32, bool)>,
+}
+
+impl BarCell {
+    /// 棒の右の札の字と、その幅の見積もり
+    pub fn side(&self) -> (String, f32) {
+        (format!("{}{}", self.tag, self.text), name_w(&self.tag) + js_len(&self.text) as f32 * 6.4)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
@@ -397,10 +406,10 @@ pub struct Bars {
     pub empty: bool,
 }
 
-/// 入る行の数（fitCount の横の形: 1 行 17px。k … 1 行に並べる系列の数。2 つからは棒が 6px より細くならない数にする）。
+/// 入る行の数（fitCount の横の形: 1 行 17px。k … 1 行に並べる系列の数。2 つからは棒が 6px〈棒ごとに名を書く NAMED からは、数字の高さが入る 9px〉より細くならない数にする）。
 pub fn bar_fit(h: f32, k: usize) -> usize {
     if k > 1 {
-        return (((h - 28.) / (k as f32 * 6. / GROUP_FILL).max(17.)).floor() as i64).max(1) as usize;
+        return (((h - 28.) / (k as f32 * if k < NAMED { 6. } else { 9. } / group_fill(2, k)).max(17.)).floor() as i64).max(1) as usize;
     }
     (((h - 28.) / 17.).floor() as i64).max(2) as usize
 }
@@ -599,8 +608,14 @@ pub(super) fn ref_lines(fm: &Value, at: impl Fn(f64) -> f32) -> Vec<RefLine> {
         .collect()
 }
 
-/// 横棒（今の画面の barChart の横の形）。h … 図の欄の高さ（凡例の段も含む。組んでいる間は確定後の高さ）。
+/// 横棒（今の画面の barChart の横の形）。h … 図の欄の高さ（凡例の段も含む）。
 pub fn bars(panel: &Value, d: &Value, h: f32) -> Bars {
+    bars_grown(panel, d, h, 0.)
+}
+
+/// 組んでいる間に縮めた横棒。grow … 縮めた分の高さ（行の数と凡例の要る高さは確定後の h + grow で、名の札が全部入るかは描く h で決める）。
+pub fn bars_grown(panel: &Value, d: &Value, shown: f32, grow: f32) -> Bars {
+    let h = shown + grow;
     use super::{column, series, trend};
     let (fm, ms) = (&panel["fmt"], arr(&d["measures"]));
     let nr = arr(&d["dims"]["rows"]).len();
@@ -614,7 +629,7 @@ pub fn bars(panel: &Value, d: &Value, h: f32) -> Bars {
     }
     let rows = &rows[..rows.len().min(column::MAX_ROWS)];
     let vals = column::values_of(d, rows, &list, j);
-    let (lo, max, zero) = bar_scale(fm, vals.iter().flatten().flatten().copied());
+    let (lo, max, zero) = bar_scale(fm, column::values_of(d, &column::span_rows(panel, d, rows), &list, j).into_iter().flatten().flatten());
     // 色: 書式で名前に決めた色 → 名前ごとの色（rowColor。系列が 1 つのとき）→ 系列の色
     let sfm = series::ser_fmt(fm, ms);
     let one = list.len() == 1;
@@ -624,6 +639,7 @@ pub fn bars(panel: &Value, d: &Value, h: f32) -> Bars {
     let calc = s(&ms[j], "role") == "calc";
     // 1 つの系列は目盛りの代わりに、数値ラベルを付けない形でも値を書く（書式の「なし」・系列の「出さない」は書かない）
     let on = |q: &column::Bar| s(&sfm["series"][q.name.as_str()], "label") != "off" && (strong || (one && s(fm, "labels") != "none"));
+    let named = strong && list.len() >= NAMED && list.iter().all(|q| name_w(&q.name) <= 90.);
     let xd = s(fm, "xdate");
     let out = rows
         .iter()
@@ -640,6 +656,7 @@ pub fn bars(panel: &Value, d: &Value, h: f32) -> Bars {
                     BarCell {
                         v: n,
                         text: lf.nf(n),
+                        tag: if named { format!("{} ", q.name) } else { String::new() },
                         color: own.unwrap_or(q.color),
                         c: q.c.clone(),
                         title: format!("{who}: {}", fmt::num(n)),
@@ -653,8 +670,16 @@ pub fn bars(panel: &Value, d: &Value, h: f32) -> Bars {
             BarRow { name: series::cat_name(d, p, xd), key: p.clone(), cells }
         })
         .collect();
-    let want_legend = s(fm, "legend") != "none" && (split || ms.len() > 1) && h >= if split { 120. } else { 150. };
-    let leg = |q: column::Bar| trend::Leg { name: q.name, color: q.color, mark: trend::LegMark::Bar };
+    // どの棒の札にも名を書けるなら、凡例は同じことの繰り返しなので省き、その高さを棒に回す（今の画面の barsNamed）。棒が、隣の棒に
+    // 掛からず札を置ける太さ（数字と英字は 9px・仮名と漢字は 14.5px: side_labels）のとき
+    let wide = |t: &str| t.chars().any(|c| c > '\u{ff}');
+    let all_named = named && !inside && list.iter().all(&on) && {
+        let band = if arr(&fm["refs"]).is_empty() { 0. } else { REF_BAND };
+        let (n, k) = (rows.len(), list.len());
+        (shown - 8. - band) / n as f32 * group_fill(n, k) / k as f32 >= if list.iter().any(|q| wide(&q.name)) { 14.5 } else { 9. }
+    };
+    let want_legend = s(fm, "legend") != "none" && !all_named && (split || ms.len() > 1) && h >= if split { 120. } else { 150. };
+    let leg = |q: column::Bar| trend::Leg { name: q.name, color: q.color, mark: trend::LegMark::Bar, form: trend::DotForm::Round };
     Bars {
         rows: out,
         max,
@@ -694,7 +719,6 @@ pub struct BarLayout {
 pub fn place_bars(b: &mut Bars, l: &BarLayout) {
     let z = l.pl + l.iw * b.zero;
     for (i, r) in b.rows.iter_mut().enumerate() {
-        let many = r.cells.len() > 1;
         let top = l.pt + l.rh * i as f32 + (l.rh - l.bh * r.cells.len() as f32) / 2.;
         for (k, c) in r.cells.iter_mut().enumerate() {
             let end = l.pl + l.iw * frac_of(c.v, b.lo, b.max);
@@ -704,7 +728,7 @@ pub fn place_bars(b: &mut Bars, l: &BarLayout) {
             c.at = if b.inside && c.v != 0. && w >= n * 6.2 + 8. && l.bh >= 11. {
                 Some((x + w - 4., y + l.bh / 2. + 4., true))
             } else if c.label {
-                Some((x + w + 6., if many { y + l.bh / 2. + 4. } else { y + l.bh - 2. }, false))
+                Some((x + w + 6., y + l.bh / 2. + 4., false))
             } else {
                 None
             };
@@ -715,7 +739,7 @@ pub fn place_bars(b: &mut Bars, l: &BarLayout) {
         .rows
         .iter()
         .flat_map(|r| &r.cells)
-        .filter_map(|c| c.at.filter(|a| !a.2).map(|(x, y, _)| (x, x + js_len(&c.text) as f32 * 6.4 + 4., y - 11., y + 2.)))
+        .filter_map(|c| c.at.filter(|a| !a.2).map(|(x, y, _)| (x, x + c.side().1 + 4., y - 11., y + 2.)))
         .collect();
     let bottom = l.pt + l.rh * b.rows.len() as f32;
     for r in &mut b.refs {
@@ -739,30 +763,49 @@ fn side_labels(b: &mut Bars) {
     let mut placed: Vec<(f32, f32, f32, f32)> = Vec::new();
     for i in order {
         let Some((x, y, _)) = cells[i].at else { continue };
-        let end = x + js_len(&cells[i].text) as f32 * 6.4;
-        let hit = |b: (f32, f32, f32, f32), pad: f32| b.0 < end + pad && b.1 > x - pad && b.2 < y && b.3 > y - 8.;
+        let end = x + cells[i].side().1;
+        // 字の高さ（数字と英字は 8・仮名と漢字は 11 と、下へ 2）
+        let up = if cells[i].tag.chars().any(|c| c > '\u{ff}') { 11. } else { 8. };
+        let low = y + (up - 8.) / 1.5;
+        let hit = |b: (f32, f32, f32, f32), pad: f32| b.0 < end + pad && b.1 > x - pad && b.2 < low && b.3 > y - up;
         let on_bar = bodies.iter().enumerate().any(|(k, r)| k != i && r.2 > 0. && hit((r.0, r.0 + r.2, r.1, r.1 + r.3), 1.));
         if on_bar || placed.iter().any(|o| hit(*o, 2.)) {
             cells[i].at = None;
         } else {
-            placed.push((x, end, y - 8., y));
+            placed.push((x, end, y - up, low));
         }
     }
 }
 
 /// n … 行の数・k … 1 行に並べる系列の数。refs … 基準線があるか（あれば上に名前の帯を空け、名前が 1 行目の棒に掛からないようにする。
-/// Web の barChart と同じ）。
-pub fn bar_layout(w: f32, h: f32, n: usize, k: usize, longest: f32, refs: bool) -> BarLayout {
+/// Web の barChart と同じ）。side … 名つきの札の幅の最大（0 なら付けない）。
+pub fn bar_layout(w: f32, h: f32, n: usize, k: usize, longest: f32, refs: bool, side: f32) -> BarLayout {
     let pl = (longest + 16.).min(w * 0.4).max(44.).round();
-    let (pr, rt) = (52., 4.);
+    let (pr, rt) = (if side > 0. { 52f32.max(side + 12.) } else { 52. }, 4.);
     let band = if refs { REF_BAND } else { 0. };
     let rh = (h - 8. - band) / n.max(1) as f32;
-    let bh = (rh * 0.32).clamp(18., 30.).min(rh * if k > 1 { GROUP_FILL } else { 0.75 } / k.max(1) as f32).max(3.);
+    let fill = group_fill(n, k);
+    let bh = (rh * 0.32).clamp(18., 30.).min(rh * fill / k.max(1) as f32).max(3.);
     BarLayout { pl, pr, pt: rt + band, rt, rh, bh, iw: w - pl - pr }
 }
 
-/// 列で分けた横棒の、行の高さのうち棒の組が占める割合（残りが行の間）
-const GROUP_FILL: f32 = 0.86;
+/// 値の札に系列の名を付ける系列の数（「L-1 4」）。これより多いと、どの棒がどの設備かを色だけで見分けることになる
+pub(super) const NAMED: usize = 5;
+
+/// 名の幅の見積もり（今の画面の nameW と同じ）
+pub(super) fn name_w(t: &str) -> f32 {
+    t.chars().map(|c| if c < '\u{100}' { 6.6 } else { 11.5 }).sum()
+}
+
+/// 横棒の、行の高さのうち棒の組が占める割合（残りが行の間）: 名の札を付ける 5 つからは詰めて棒を太くし、行が 1 つなら空けない。
+fn group_fill(n: usize, k: usize) -> f32 {
+    match (n, k) {
+        (_, 0..2) => 0.75,
+        (0..2, _) => 0.96,
+        (_, NAMED..) => 0.94,
+        _ => 0.86,
+    }
+}
 
 /// 横棒で基準線の名前のために上に空ける帯の高さ（Web の REF_BAND と同じ）
 pub const REF_BAND: f32 = 14.;
@@ -805,12 +848,12 @@ mod tests {
         assert_eq!((b.max, b.strong, b.note.as_str()), (800., true, ""));
         // 入りきらない（H 80 → 3 行）: 大きい順の頭から・下の知らせ
         let b = bars(&p, &wip_class(), 80.);
-        assert_eq!((b.rows.len(), b.note.as_str()), (3, "大きい順に3 / 5 を描いています"));
-        let l = bar_layout(678., 436., 5, 1, 44., false);
+        assert_eq!((b.rows.len(), b.note.as_str()), (3, "大きい順に 3 / 5 行を描いています（大きくすると増えます）"));
+        let l = bar_layout(678., 436., 5, 1, 44., false, 0.);
         assert_eq!((l.pl, l.iw, l.pt, l.rt), (60., 566., 4., 4.));
         assert!((l.rh - 85.6).abs() < 1e-3 && (l.bh - 27.392).abs() < 1e-3);
         // 基準線があれば上に名前の帯（14）: 行は帯の下から、線は帯の上から。行の下の端（pt + rh·n）は変わらない
-        let r = bar_layout(678., 436., 5, 1, 44., true);
+        let r = bar_layout(678., 436., 5, 1, 44., true, 0.);
         assert_eq!((r.pt, r.rt), (18., 4.));
         assert!((r.rh - 82.8).abs() < 1e-3 && (r.pt + r.rh * 5. - (l.pt + l.rh * 5.)).abs() < 1e-3);
     }
@@ -852,8 +895,8 @@ mod tests {
         assert_ne!(c[0].1, c[1].1);
         assert_eq!(bar_fit(436., 1), 24);
         assert_eq!(bar_fit(20., 1), 2);
-        // 列で分けた棒は 6px より細くしない（11 の系列なら 1 行 77px）
-        assert_eq!((bar_fit(340., 11), bar_fit(160., 11), bar_fit(340., 2)), (4, 1, 18));
+        // 列で分けた棒は 6px（名を書く 5 つからは 9px）より細くしない（4 なら 1 行 28px・11 なら 105px）
+        assert_eq!((bar_fit(340., 11), bar_fit(160., 11), bar_fit(340., 4), bar_fit(340., 2)), (2, 1, 11, 18));
     }
 
     /// 値の書式（measFmt・lf）: 字は今の画面の numText・lf を node で流した物。
@@ -984,11 +1027,11 @@ mod tests {
         // 横棒（refLinesX）: 縦の線は棒の右の値の札（保留 216）の所で切る。札の無い所・値を書かない形では切らない
         let fm = json!({"ymax": 1000, "refs": [{"value": 500}]});
         let mut b = bars(&json!({"sort": "desc", "source": "src:wip", "body": {"labels": true}, "fmt": fm}), &wip_class(), 436.);
-        let l = bar_layout(678., 436., b.rows.len(), 1, 44., true);
+        let l = bar_layout(678., 436., b.rows.len(), 1, 44., true, 0.);
         let i = b.rows.iter().position(|r| r.cells[0].text == "216").unwrap();
         let mid = l.iw * 0.216 + 6. + (3. * 6.4 + 4.) / 2.;
         b.refs[0].at = mid / l.iw;
-        let y = l.pt + l.rh * i as f32 + (l.rh - l.bh) / 2. + l.bh - 2.;
+        let y = l.pt + l.rh * i as f32 + (l.rh - l.bh) / 2. + l.bh / 2. + 4.;
         let bottom = l.pt + l.rh * b.rows.len() as f32;
         place_bars(&mut b, &l);
         assert_eq!(b.refs[0].segs, [(l.rt, y - 13.), (y + 4., bottom)]);
@@ -1019,7 +1062,7 @@ mod tests {
         assert_eq!(b.rows.iter().map(|r| r.cells.iter().map(|c| c.v).collect::<Vec<_>>()).collect::<Vec<_>>(), [[4., 2.], [0., 3.]]);
         assert_eq!(b.rows[0].cells[1].title, "a / y: 2");
         assert_eq!(b.legend.iter().map(|l| l.name.as_str()).collect::<Vec<_>>(), ["x", "y"]);
-        let l = bar_layout(600., 280., 2, 2, 40., false);
+        let l = bar_layout(600., 280., 2, 2, 40., false, 0.);
         place_bars(&mut b, &l);
         let (p, q) = (b.rows[0].cells[0].rect, b.rows[0].cells[1].rect);
         assert!((p.1 + p.3 - q.1).abs() < 1e-3 && p.2 > q.2, "同じ行の棒は隙間なく上下に並ぶ: {p:?} {q:?}");
@@ -1040,7 +1083,7 @@ mod tests {
             "measures": [{"agg": "avg"}], "orders": [["a", "b"]]});
         let mut b = bars(&json!({"visual": "bar"}), &d, 300.);
         assert_eq!((b.lo, b.max, b.zero, b.signed), (-5., 15., 0.25, true));
-        let l = bar_layout(600., 300., 2, 1, 40., false);
+        let l = bar_layout(600., 300., 2, 1, 40., false, 0.);
         place_bars(&mut b, &l);
         let (z, n) = (l.pl + l.iw * 0.25, &b.rows[1].cells[0]);
         assert!((n.rect.0 + n.rect.2 - z).abs() < 1e-3 && (b.rows[0].cells[0].rect.0 - z).abs() < 1e-3);
@@ -1056,11 +1099,93 @@ mod tests {
             "cols": [{"column": "q", "part": ""}]}, "labels": [{}, {}], "measures": [{"agg": "lots"}], "orders": [["a"], ["1", "2", "3", "4", "5"]]});
         let texts = |h: f32| {
             let mut b = bars(&json!({"visual": "bar"}), &d, 300.);
-            place_bars(&mut b, &bar_layout(600., h, 1, 5, 40., false));
+            place_bars(&mut b, &bar_layout(600., h, 1, 5, 40., false, 0.));
             b.rows[0].cells.iter().map(|c| if c.at.is_some() { c.text.clone() } else { String::new() }).collect::<Vec<_>>()
         };
         // 棒が 6.9px: 2 は長い棒に挟まれて書けない・隣り合う 5 と 5 は 1 つだけ・端の 1 は上の長い棒に掛かる
         assert_eq!(texts(48.), ["5", "", "5", "", ""]);
         assert_eq!(texts(108.), ["5", "2", "5", "5", "1"], "太ければ全部書く");
+    }
+
+    /// 列で 5 つ以上に分けた横棒の札には系列の名を付け（「A 5」）、右の空きを名の分だけ広げる。4 つまでは値だけ。
+    #[test]
+    fn many_bars_carry_their_names() {
+        let make = |names: &[&str]| {
+            let cells: Vec<Value> = names.iter().enumerate().map(|(i, c)| json!({"r": ["a"], "c": [c], "v": [i + 1]})).collect();
+            json!({"cells": cells, "dims": {"rows": [{"column": "p", "part": ""}], "cols": [{"column": "q", "part": ""}]},
+                "labels": [{}, {}], "measures": [{"agg": "lots"}], "orders": [["a"], names]})
+        };
+        let sides = |names: &[&str], fmt: &str| {
+            let b = bars(&json!({"visual": "bar", "fmt": {"labels": fmt}}), &make(names), 300.);
+            b.rows[0].cells.iter().map(|c| c.side().0).collect::<Vec<_>>()
+        };
+        assert_eq!(sides(&["A", "B", "C", "D", "E"], "top"), ["A 1", "B 2", "C 3", "D 4", "E 5"]);
+        assert_eq!(sides(&["A", "B", "C", "D"], "top"), ["1", "2", "3", "4"]);
+        assert_eq!(sides(&["A", "B", "C", "D", "とても長い名前の設備"], "top")[0], "1", "長い名は付けない");
+        assert_eq!(bar_layout(600., 300., 1, 5, 40., false, 90.).pr, 102.);
+        assert_eq!(bar_layout(600., 300., 1, 5, 40., false, 30.).pr, 52.);
+        // 行が 1 つなら棒の組を行いっぱいに（11 本でも数字の高さ 8px が入る）
+        assert!(bar_layout(600., 100., 1, 11, 40., false, 0.).bh > 8. && bar_layout(600., 190., 2, 11, 40., false, 0.).bh < 8.);
+        // 仮名と漢字は字が高いので、数字なら入る間でも、隣の棒に掛かれば書かない
+        let shown = |names: &[&str]| {
+            let mut b = bars(&json!({"visual": "bar"}), &make(names), 300.);
+            place_bars(&mut b, &bar_layout(600., 55., 1, 5, 40., false, 60.));
+            b.rows[0].cells.iter().filter(|c| c.at.is_some()).count()
+        };
+        assert_eq!((shown(&["A", "B", "C", "D", "E"]), shown(&["厚", "薄", "中", "並", "上"])), (5, 1));
+        // 仮名と漢字は字の下も 2px 下がる: 棒が 11.5px では、下の棒が長ければ書かない（字の下の端が棒に触れた）
+        let mut b = bars(&json!({"visual": "bar"}), &make(&["厚", "薄", "中", "並", "上"]), 300.);
+        place_bars(&mut b, &bar_layout(600., 67.9, 1, 5, 40., false, 60.));
+        assert_eq!(b.rows[0].cells.iter().map(|c| c.at.is_some()).collect::<Vec<_>>(), [false, false, false, false, true]);
+    }
+
+    /// どの棒の札にも名を書ける横棒は凡例を省く。棒が細い・名の字が高い・札を出さない系列がある・棒の中に値を書く図では省かない。
+    #[test]
+    fn named_bars_need_no_legend() {
+        let legend = |names: &[&str], h: f32, fmt: Value| {
+            let cells: Vec<Value> = names.iter().map(|c| json!({"r": ["a"], "c": [c], "v": [1]})).collect();
+            let d = json!({"cells": cells, "dims": {"rows": [{"column": "p", "part": ""}], "cols": [{"column": "q", "part": ""}]},
+                "labels": [{}, {}], "measures": [{"agg": "lots"}], "orders": [["a"], names]});
+            bars(&json!({"visual": "bar", "fmt": fmt}), &d, h).legend.len()
+        };
+        let abc = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M"];
+        assert_eq!((legend(&abc, 131., json!({})), legend(&abc, 129., json!({}))), (0, 13));
+        assert_eq!(legend(&abc, 140., json!({"refs": [{"value": 1}]})), 13, "基準線の名前の帯の分だけ棒が細い");
+        let kana = ["厚", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M"];
+        assert_eq!((legend(&kana, 200., json!({})), legend(&kana, 206., json!({}))), (13, 0));
+        assert_eq!(legend(&abc[..4], 300., json!({})), 4);
+        // 凡例を省いた図では、どの棒にも札が置ける（名の無い棒が残らない）。縮めて描くときは描く高さで決める
+        for names in [&abc[..5], &kana[..5]] {
+            for rows in [1usize, 3] {
+                let keys: Vec<String> = (0..rows).map(|r| format!("r{r}")).collect();
+                let cells: Vec<Value> =
+                    (0..rows * 5).map(|i| json!({"r": [keys[i / 5]], "c": [names[i % 5]], "v": [(i * 7) % 5 + 1]})).collect();
+                let d = json!({"cells": cells, "dims": {"rows": [{"column": "p", "part": ""}], "cols": [{"column": "q", "part": ""}]},
+                    "labels": [{}, {}], "measures": [{"agg": "lots"}], "orders": [keys, names]});
+                for h in (125..330).step_by(3) {
+                    for grow in [0., 40.] {
+                        let mut b = bars_grown(&json!({"visual": "bar"}), &d, h as f32, grow);
+                        let l = bar_layout(500., h as f32, b.rows.len(), 5, 40., false, 60.);
+                        place_bars(&mut b, &l);
+                        let all = b.rows.iter().flat_map(|r| &r.cells).all(|c| c.at.is_some());
+                        assert!(all || !b.legend.is_empty(), "{names:?} {rows} {h} {grow}");
+                    }
+                }
+            }
+        }
+        assert_eq!(legend(&abc, 300., json!({"labels": "both"})), 13);
+        assert_eq!(legend(&abc, 300., json!({"series": {"A": {"label": "off"}}})), 13);
+    }
+
+    /// 並びのまま切った横棒の長さは、描かなかった行も入れた最大に合わせる。並べ替えたときは描いた行で決める。
+    #[test]
+    fn cut_bars_keep_the_scale_of_all_rows() {
+        let names: Vec<String> = (0..30).map(|i| format!("n{i:02}")).collect();
+        let cells: Vec<Value> =
+            names.iter().enumerate().map(|(i, n)| json!({"r": [n], "c": [], "v": [if i == 29 { 8 } else { 1 }]})).collect();
+        let d = json!({"cells": cells, "dims": {"rows": [{"column": "p", "part": ""}], "cols": []}, "labels": [{}],
+            "measures": [{"agg": "lots"}], "orders": [names]});
+        let max = |sort: &str| bars(&json!({"visual": "bar", "sort": sort}), &d, 100.).max;
+        assert_eq!((max(""), max("asc")), (8., 1.));
     }
 }
