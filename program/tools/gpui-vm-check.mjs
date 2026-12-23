@@ -107,7 +107,7 @@ const webSel = (name) => {
   // デザインのタブ（段 G2c-3a）: 枠と数字の形はラジオを札に見せた物（GPUI は de-frame=<鍵>・de-kpilook=<鍵>）。押すのは札（label）
   // 書式のタブ（段 G2c-3b）の札も同じ（分類・負の数・横・縦・字の大きさ。段 G2c-3c のグラフの数値・横軸の字の向き・凡例・字）
   // 設備の欄（段 G2c-4a）の出し方・グループの決め方・並びの札も（GPUI は de-split=<鍵>・de-egsrc=<鍵>・de-eord=<hand か def〈決まった順〉>）
-  const radio = /^de-(frame|kpilook|fncat|fnneg|falign|fvalign|fnsize|flabels|fxrot|flegend|fsize|split|egsrc|eord)=(.*)$/.exec(name);
+  const radio = /^de-(frame|kpilook|ltspan|ltavg|fncat|fnneg|falign|fvalign|fnsize|flabels|fxrot|flegend|fsize|split|egsrc|eord)=(.*)$/.exec(name);
   if (radio) return `#dbEditor label:has(> input[name="de-${radio[1]}"][value=${JSON.stringify(radio[1] === "eord" && radio[2] === "def" ? "" : radio[2])}])`;
   // 設備の並びの ↑↓（GPUI は de-eomove=<i>:<-1 か 1>）・グループの設備の札と名前（de-egm=<k>:<設備>・de-eggname=<k>）
   const eom = /^de-eomove=(\d+):(-?1)$/.exec(name);
@@ -236,6 +236,13 @@ function textOf(vm) {
       const texts = [...v.ticks.map((t) => t[1]), ...v.rticks.map((t) => t[1]), ...v.insides.map((x) => x.text), ...v.xticks.filter(Boolean).map((x) => x.replaceAll("\n", "")), ...v.refs.map((r) => r.text), ...v.months.map((m) => m[1]), ...v.labels.map((x) => x.text), ...v.outs.map((x) => x.text)];
       return { kind, texts, ...cuts(v.refs), ...lgOf(v) };
     }
+    // 長期推移・設備の実力（版 3.188.0）: 目盛り → 棒ごとの字 → 区切りの見出し → 基準線の名前 → 平均線の札 → 棒の上の値。凡例の段には知らせも
+    if (kind === "Long") {
+      if (v.empty) return { kind: "Empty", text: v.empty };
+      const of = (...rs) => v.texts.filter((x) => rs.includes(x.role)).map((x) => x.text);
+      return { kind, texts: [...v.ticks.map((t) => t[1]), ...of("tick", "future", "nothing", "inside"), ...of("group"), ...v.refs.map((r) => r.text), ...of("tag"), ...of("value")], ...cuts(v.refs),
+        lines: v.lines.length, sep: v.sep != null, ...(v.legend.length ? { legend: `${v.legend_below ? "下" : "上"}:${v.legend.map((l) => l.name).join("")}${v.note}` } : {}) };
+    }
     // バブル（版 3.172.0）: 今の画面の svg の字の並び（縦の目盛り・基準線・横の目盛り・名前・横と縦の軸の名前）と、凡例の段の置き場（上・下）と字
     if (kind === "Bubble") return v.empty ? { kind: "Empty" }
       : { kind, texts: [...v.yticks.map((t) => t[1]), ...v.refs.map((r) => r.text), ...v.xticks.map((t) => t[1]), ...v.names.map((n) => n.text), v.xname, v.yname],
@@ -266,8 +273,9 @@ function textOf(vm) {
     const sfx = STYLED.includes(p.look.style) ? `/${p.look.style}` : "";
     const marks = kind === "Bars" && !v[0].empty ? [...new Set(v[0].rows.flatMap((r) => r.cells.map((c) => hx(c.color))))]
       : kind === "Trend" && !v.empty ? [...new Set(v.shapes.flatMap((s) => { const [k, x] = Object.entries(s)[0];
-        return k === "Rect" ? [`${hx(x.color)}${x.styled ? sfx : ""}`] : k === "Dot" ? [hx(x.color)] : []; }))] : [];
-    return `${p.look.frame}|${hx(p.look.pc)}|${marks.slice(0, 8).map((m) => (kind === "Trend" ? m : `${m}${sfx}`)).join(",")}`;
+        return k === "Rect" ? [`${hx(x.color)}${x.styled ? sfx : ""}`] : k === "Dot" ? [hx(x.color)] : []; }))]
+      : kind === "Long" ? [...new Set(v.rects.filter((r) => r.key).map((r) => `${hx(r.color)}${r.styled ? sfx : ""}`))] : [];
+    return `${p.look.frame}|${hx(p.look.pc)}|${marks.slice(0, 8).map((m) => (kind === "Trend" || kind === "Long" ? m : `${m}${sfx}`)).join(",")}`;
   };
   // 面（段 G2a-2）: 設備…（チェックの印 * 選んだ・~ 途中）・日付の暦（日の印 E 始めか終わり・I 間・T 今日）・スライサー ▾（出す物の印 - 選べない）
   const pop = (() => {
@@ -332,6 +340,8 @@ function textOf(vm) {
     if (kind === "Bars") return v[0].empty ? [] : v[0].rows.flatMap((r) => r.cells.map((c) => JSON.stringify({ r: r.key, c: c.c, m: v[0].m })));
     // 時の縦棒（段 G2c-4b-1）: 押せる印（棒・点）ごとに {r: [日], c: 列の葉, m: 値の番号}
     if (kind === "Trend") return v.empty ? [] : v.shapes.flatMap((s) => { const [t, x] = Object.entries(s)[0]; return x.key && (t === "Rect" || t === "Dot") ? [JSON.stringify({ r: x.key.r, c: x.key.c, m: x.key.m })] : []; });
+    // 長期推移（版 3.188.0）: 押せる棒の鍵の字そのまま（{r,c,m} か、年の棒・実力の rs・avg・span・v）
+    if (kind === "Long") return v.rects.map((r) => r.key).filter(Boolean);
     if (kind === "Table") return v.rows.flatMap((r) => r.cells.map((c) => c.dr).filter(Boolean));
     if (kind === "Board") return [...v[0].heads.map((h) => h.dr).filter(Boolean), ...v[0].rows.flatMap((r) => r.dr.flat().filter(Boolean))];
     return [];
@@ -385,13 +395,16 @@ function composeOf(v, tag, typed) {
     link: data && v.link_pick, source: data ? (v.sources.find((x) => x[0] === v.source) || [, ""])[1] : "", basis: data ? v.basis || "" : "",
     // 数字の文（「全体の … を出す」）は行・列の枠を描かない（形を数字に替えても行の段は残る。今の画面の sentenceHtml と同じ）
     sent: data && st ? { kpi: st.kpi, rows: st.kpi ? [] : st.rows.map((c) => `${c.name}|${c.part || ""}`), cols: st.kpi ? [] : st.cols.map((c) => `${c.name}|${c.part || ""}`),
-      vals: st.vals.map((m, i) => `${m.name}|${m.agg || ""}|${m.show}|${parOf(m, i, typed)}`), swap: st.kpi ? "" : st.swap ? "on" : "off", addbase: st.add_base, sub: st.sub ? `${st.sub[0]}${st.sub[1] ? "*" : ""}` : "" } : null,
+      vals: st.vals.map((m) => `${m.name}|${m.agg || ""}|${m.show}|${parOf(m, m.i, typed)}`), swap: st.kpi ? "" : st.swap ? "on" : "off", addbase: st.add_base, sub: st.sub ? `${st.sub[0]}${st.sub[1] ? "*" : ""}` : "" } : null,
     period: data && pr ? { kind: pr.name, n: pr.n ? `${typed[10]}${pr.n[1]}` : "", range: pr.range ? `${typed[12]}〜${typed[13]}` : "",
       col: pr.col ? (pr.col[1].find((x) => x[0] === pr.col[0]) || [, "（日付の列がありません）"])[1] : "" } : null,
     conds: data ? v.conds.map(([c, t]) => `${c}|${t}`) : [], sort: data && v.sort ? `${{ "": "決まった順（名前・日付）", desc: "値の大きい順", asc: "値の小さい順" }[v.sort[0]]}|${typed[11]}` : "",
     slice: data && v.slice != null ? v.slice : null, tag: tag ? tag[1] : "",
     // 見本から組む（段 G2c-2b）: 開いているか・札「✓ 名前|説明」と印 *（いまの組みと同じ）
     ex: data && v.examples ? { open: v.examples.open, chips: v.examples.chips.map((c) => `${c.on ? "✓ " : ""}${c.name}|${c.small}${c.on ? "*" : ""}`) } : null,
+    // 何の推移を見るか（版 3.188.0）: 札「名前|式*」・一言・区切り・年度の始まり・平均線
+    lt: data && v.lt ? { cards: v.lt.cards.map((c) => `${c.name}|${c.small}${c.on ? "*" : ""}`), hint: v.lt.hint.join(""), span: v.lt.span.map((c) => `${c.name}${c.on ? "*" : ""}`).join(","),
+      fy: v.lt.fy ? `${v.lt.fy} 月` : "", avg: v.lt.avg.map((c) => `${c.name}${c.on ? "*" : ""}`).join(",") } : null,
     // このパネルだけの列を作る面（段 G2c-4c）: 題・打つ欄〈typed の終わりの 13 個: 名前・式・部品の値 8・区切り・文字数・何文字目から〉・知らせ・
     // 決めるボタン（- は押せない）・消すボタン・開いた部品（形・文〈〔選ぶ欄〕［打つ欄］〉・できる式・読めない理由）
     fx: v.calc ? makeOf(v.calc, typed.slice(-13)) : null,
@@ -642,7 +655,7 @@ function webText() {
   };
   const inkOf = (p, kind) => {
     const frame = p.classList.contains("is-emph") ? "emph" : FR.find((f) => p.classList.contains(`is-frame-${f}`)) || "card";
-    const marks = kind === "Bars" || kind === "Trend" ? [...new Set($$(".dp-chart svg [data-dr]", p).map(markOf))].slice(0, 8) : [];
+    const marks = kind === "Bars" || kind === "Trend" || kind === "Long" ? [...new Set($$(".dp-chart svg [data-dr]", p).map(markOf))].slice(0, 8) : [];
     return `${frame}|${p.style.getPropertyValue("--pc").trim().toLowerCase()}|${marks.join(",")}`;
   };
   const body = (p) => {
@@ -677,10 +690,12 @@ function webText() {
       rows: $$("tbody tr", pt).filter((tr) => !tr.hidden).map((tr) => [{ "is-grand": "Grand", "is-sub": "Sub", "is-other": "Other" }[tr.className] || (tx(tr.cells[0]) === "（全体）" ? "All" : "Data"),
         ...[...tr.cells].map((c) => tx(c))].join("|")), align: `${pt.closest(".dp-tbl").parentElement.dataset.al || ""}|${pt.closest(".dp-tbl").parentElement.dataset.nb || ""}` };
     if ($(".dp-empty", p)) return $(".dp-empty.is-low", p) ? { kind: "Empty", text: tx($(".dp-empty", p)) } : { kind: "Empty" };
-    if ($(".dp-chart .pv-cempty", p)) return { kind: "Empty" };
+    // 描けない理由（長期推移の形だけ言葉も比べる）
+    const ce = $(".dp-chart .pv-cempty", p);
+    if (ce) return /^(長期推移|設備の実力)/.test(tx(ce)) ? { kind: "Empty", text: tx(ce) } : { kind: "Empty" };
     const svg = $(".dp-chart svg", p);
     if (svg) {
-      const texts = $$("text", svg).map(tx);
+      const texts = $$("text", svg).map((x) => { const c = x.cloneNode(true); c.querySelectorAll("title").forEach((y) => y.remove()); return tx(c); });   // 指を置いた札（title）は絵の字でない
       // 凡例の段は図の上か下か（.dp-legend が .dp-chart の後なら下）と字
       const lg = $(".dp-legend", p), below = !!lg && !!lg.previousElementSibling && lg.previousElementSibling.matches(".dp-chart");
       if (svg.getAttribute("aria-label") === "バブルチャート") return { kind: "Bubble", texts, legend: lg ? `${below ? "下" : "上"}:${tx(lg)}` : "" };
@@ -688,6 +703,8 @@ function webText() {
       // 基準線の線の区間の数（line は 1・path は M の数: 値の札の所で切る。G2c-3c-2）
       const segs = $$(".pv-ref", svg).map((x) => (x.tagName.toLowerCase() === "line" ? 1 : ((x.getAttribute("d") || "").match(/M/g) || []).length));
       const cuts = segs.length ? { refs: segs.join(",") } : {};
+      if (/^(長期推移|設備の実力)/.test(svg.getAttribute("aria-label") || "")) return { kind: "Long", texts, ...cuts, lines: $$(".lt-avg", svg).length, sep: !!$(".lt-sep", svg),
+        ...(lg ? { legend: `${below ? "下" : "上"}:${tx(lg)}` } : {}) };
       if (/^(時系列のグラフ|折れ線グラフ|面グラフ|積み上げ面グラフ|組み合わせのグラフ)$/.test(svg.getAttribute("aria-label") || "")) return { kind: "Trend", texts, ...cuts, ...(lg ? { legend: `${below ? "下" : "上"}:${tx(lg)}` } : {}) };
       return { kind: "Bars", texts, ...cuts, ...(lg ? { legend: `${below ? "下" : "上"}:${tx(lg)}` } : {}) };
     }
@@ -792,6 +809,12 @@ function webText() {
       sort: data && so ? `${sel(so)}|${$("#deSort [data-de-top]", de).value}` : "", slice: data && sl ? sl.checked : null, tag: tx($(".db-ftag")),
       ex: data && $(".cp-ex", de) ? { open: $(".cp-ex", de).dataset.open === "true",
         chips: $$(".cp-exb", de).map((b) => `${tx($("b", b))}|${tx($("small", b))}${b.classList.contains("on") ? "*" : ""}`) } : null,
+      lt: (() => {
+        const l = $(".lt-purpose", de);
+        if (!data || !l) return null;
+        const segs = (n) => $$(`input[data-de-${n}]`, l).map((i) => { const x = i.closest("label"); return `${tx(x)}${i.checked ? "*" : ""}`; }).join(",");
+        return { cards: $$(".lt-pb", l).map((b) => `${tx($("b", b))}|${tx($("span", b))}${b.classList.contains("on") ? "*" : ""}`), hint: tx($(".lt-khint", l)), span: segs("ltspan"), fy: sel($("[data-de-ltfy]", l)), avg: segs("ltavg") };
+      })(),
       fx: (() => {
         const bx = $("#deCalcBox", de);
         if (!bx || bx.hidden) return null;

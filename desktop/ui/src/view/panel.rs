@@ -478,23 +478,24 @@ pub fn render(p: &Panel, radius: f32, window: &Window, ed: Option<&EditVm>, mut 
     let body = div().relative().flex_1().min_h_0();
     let body = if matches!(p.body, Body::Kpi(_)) { body } else { body.overflow_hidden() };
     let mut nums = Nums { panel: &p.id, facet: None, hook: &mut hook };
-    let body = match &p.body {
-        Body::Wait => body.child(note("数えています…", ink)),
-        Body::Error(e) => body.child(note(&format!("読めませんでした: {e}"), ink).text_color(hex(pal::DANGER))),
-        Body::Later(v) => body.child(note(&format!("この形（{v}）は後の段で移します"), ink)),
-        Body::Kpi(_) if p.head_num.is_some() => body,
-        Body::Kpi(k) => {
-            body.child(
-                div().absolute().top_0().left_0().right_0().bottom(u(-KPI_TAIL)).overflow_hidden().child(
+    let body =
+        match &p.body {
+            Body::Wait => body.child(note("数えています…", ink)),
+            Body::Error(e) => body.child(note(&format!("読めませんでした: {e}"), ink).text_color(hex(pal::DANGER))),
+            Body::Later(v) => body.child(note(&format!("この形（{v}）は後の段で移します"), ink)),
+            Body::Kpi(_) if p.head_num.is_some() => body,
+            Body::Kpi(k) => {
+                body.child(div().absolute().top_0().left_0().right_0().bottom(u(-KPI_TAIL)).overflow_hidden().child(
                     div().absolute().top_0().left_0().right_0().bottom(u(KPI_TAIL)).child(kpi(k, p.body_w, p.body_h, ink, &mut nums)),
-                ),
-            )
-        }
-        Body::Facets(f) => body.child(facets(f, window, ink, &p.look.style, &mut nums)),
-        Body::Bars(..) | Body::Trend(_) | Body::Bubble(_) => body.child(chart(&p.body, p.body_w, window, ink, &p.look.style, &mut nums)),
-        Body::Table(t) => body.child(super::ptable::render(t, ink, &mut nums)),
-        Body::Board(b, f, ws) => body.child(table::render(b, f, ws, ink, &mut nums)),
-    };
+                ))
+            }
+            Body::Facets(f) => body.child(facets(f, window, ink, &p.look.style, &mut nums)),
+            Body::Bars(..) | Body::Trend(_) | Body::Long(_) | Body::Bubble(_) => {
+                body.child(chart(&p.body, p.body_w, window, ink, &p.look.style, &mut nums))
+            }
+            Body::Table(t) => body.child(super::ptable::render(t, ink, &mut nums)),
+            Body::Board(b, f, ws) => body.child(table::render(b, f, ws, ink, &mut nums)),
+        };
     card = card.child(body);
     if !p.foot.is_empty() {
         card = card.child(line(p.foot.clone()).flex_none().text_size(u(fs::XS)).text_color(hex(ink.meta)));
@@ -505,7 +506,7 @@ pub fn render(p: &Panel, radius: f32, window: &Window, ed: Option<&EditVm>, mut 
     card
 }
 
-fn note(t: &str, ink: Ink) -> Div {
+pub(super) fn note(t: &str, ink: Ink) -> Div {
     div().p(u(8.)).text_size(u(fs::SM)).text_color(hex(ink.muted)).child(t.to_string())
 }
 
@@ -514,6 +515,7 @@ fn chart(b: &Body, w: f32, window: &Window, ink: Ink, style: &str, nums: &mut Nu
     match b {
         Body::Bars(b, l) => bars(b, l, w, window, ink, style, nums),
         Body::Trend(t) => trend(t, w, window, ink, style, nums),
+        Body::Long(t) => super::long::long(t, w, window, ink, style, nums),
         Body::Bubble(b) => bubble(b, window, ink),
         _ => div(),
     }
@@ -885,7 +887,7 @@ fn bars(b: &Bars, l: &BarLayout, w: f32, window: &Window, ink: Ink, style: &str,
         return div().size_full().relative().child(note("当たる行がありません（条件・期間を見直してください）", ink));
     }
     let chart = bars_chart(b, l, window.scale_factor(), ink, style, nums);
-    with_legend(chart, &b.legend, b.legend_below, w, window, ink)
+    with_legend(chart, &b.legend, b.legend_below, "", w, window, ink)
 }
 
 fn bars_chart(b: &Bars, l: &BarLayout, scale: f32, ink: Ink, style: &str, nums: &mut Nums) -> Div {
@@ -934,37 +936,52 @@ fn bars_chart(b: &Bars, l: &BarLayout, scale: f32, ink: Ink, style: &str, nums: 
 }
 
 /// 棒の中の値の札（.pv-vl.pv-in: 白い太字）。
-fn in_label(d: Div) -> Div {
+pub(super) fn in_label(d: Div) -> Div {
     d.font_weight(FontWeight::BOLD).text_color(gpui::white())
 }
 
 /// 基準線の名前（.pv-ax.pv-ref-t: 軸の字の灰の太字・白い縁〈GPUI は板〉。Web は fill に線の色を書くが、.pv-ax の CSS の fill が勝って灰で出る。
 /// 線の色の赤 #c9564a は白の上で 4.27 しかなく小さい字に読みにくいので、色は線だけが持つ。夜の枠は ink.axis が明るい灰）。
-fn ref_label(r: &RefLine, x: f32, base: f32, fs: f32, al: Align, ink: Ink) -> Div {
-    plate(text_at(r.text.clone(), x, base, fs, r.tw, al).font_weight(FontWeight::BOLD).text_color(hex(ink.axis)), ink)
+/// 夜の枠の平均線の色（図の線・札の縁・凡例。今の画面の --d）。
+pub(super) fn night_line(c: u32, ink: Ink) -> u32 {
+    crate::model::look::mix(c, ink.ink, 0.6)
+}
+
+pub(super) fn ref_label(r: &RefLine, x: f32, base: f32, fs: f32, al: Align, ink: Ink) -> Div {
+    plate(
+        text_at(r.text.clone(), x, base, fs, r.tw, al).font_weight(FontWeight::BOLD).text_color(hex(if ink.night() {
+            ink.value
+        } else {
+            ink.axis
+        })),
+        ink,
+    )
 }
 
 /// 押せる数のホバーの色（今の画面の #e0a030）。
 const DR_HOVER: u32 = 0xe0a030;
 
 /// グラフの押せる棒（指の形・ホバーで橙の縁 2px）。
-fn dr_rect(d: Div) -> Div {
+pub(super) fn dr_rect(d: Div) -> Div {
     d.cursor_pointer().hover(|s| s.border_2().border_color(hex(DR_HOVER)))
 }
 
 /// 時の縦棒（段 G2c-4b-1。今の画面の trendChart）: 凡例の段（書式で下でなければ図の上）と図。
 fn trend(t: &Trend, w: f32, window: &Window, ink: Ink, style: &str, nums: &mut Nums) -> Div {
     let chart = trend_chart(t, w, window.scale_factor(), ink, style, nums);
-    with_legend(chart, &t.legend, t.legend_below, w, window, ink)
+    with_legend(chart, &t.legend, t.legend_below, "", w, window, ink)
 }
 
-/// 図に凡例の段を添える（書式で「下」なら図の下・ほかは上。無ければ図だけ）。
-fn with_legend(chart: Div, legend: &[Leg], below: bool, w: f32, window: &Window, ink: Ink) -> Div {
+/// 図に凡例の段を添える（書式で「下」なら図の下・ほかは上。無ければ図だけ）。say … 凡例と同じ段に並べる知らせ（.dp-lnote: 淡い字）。
+pub(super) fn with_legend(chart: Div, legend: &[Leg], below: bool, say: &str, w: f32, window: &Window, ink: Ink) -> Div {
     let col = div().size_full().flex().flex_col();
     if legend.is_empty() {
         return col.child(chart);
     }
-    let row = legend_row(legend, w, window, ink);
+    let mut row = legend_row(legend, w, window, ink);
+    if !say.is_empty() {
+        row = row.child(div().flex_none().text_color(hex(ink.muted)).child(say.to_string()));
+    }
     if below {
         col.child(chart).child(row)
     } else {
@@ -981,7 +998,7 @@ fn legend_row(items: &[Leg], w: f32, window: &Window, ink: Ink) -> Div {
         .map(|it| {
             let mark = match it.mark {
                 LegMark::Cap => 0.,
-                LegMark::Line => 21.,
+                LegMark::Line | LegMark::Dash | LegMark::Short => 21.,
                 LegMark::Bar => 16.,
             };
             // 字の箱は画素へ切り上がるので 1px 足す
@@ -1009,8 +1026,19 @@ fn legend_row(items: &[Leg], w: f32, window: &Window, ink: Ink) -> Div {
                 }
             }
             m => {
-                let (len, sh) = if m == LegMark::Line { (if tight { 11. } else { 16. }, 3.) } else { (11., 11.) };
-                let sw = div().flex_none().w(u(len)).h(u(sh)).rounded(u(2.)).mr(u(own)).relative().top(u(0.5)).bg(hex(it.color));
+                let (len, sh) = if m != LegMark::Bar { (if tight { 11. } else { 16. }, 3.) } else { (11., 11.) };
+                let sw = div().flex_none().w(u(len)).h(u(sh)).rounded(u(2.)).mr(u(own)).relative().top(u(0.5));
+                let dash = |on: f32, step: f32| {
+                    (0..).map(move |i| i as f32 * step).take_while(move |x| *x < len).map(move |x| (x, on.min(len - x)))
+                };
+                let segs: Vec<(f32, f32)> = match m {
+                    LegMark::Dash if tight => dash(4.5, 6.5).collect(),
+                    LegMark::Dash => dash(6., 10.).collect(),
+                    LegMark::Short => dash(3., 6.5).collect(),
+                    _ => Vec::new(),
+                };
+                let c = if ink.night() && matches!(m, LegMark::Dash | LegMark::Short) { night_line(it.color, ink) } else { it.color };
+                let sw = if segs.is_empty() { sw.bg(hex(c)) } else { sw.children(segs.iter().map(|&(x, l)| rect(x, 0., l, sh, hex(c)))) };
                 // 線の点の形を線の真ん中に
                 let sw = match it.form {
                     DotForm::Round if !forms => sw,
@@ -1210,10 +1238,10 @@ fn trend_chart(t: &Trend, w: f32, scale: f32, ink: Ink, style: &str, nums: &mut 
 }
 
 /// 字の縁取り（今の画面の SVG の白い縁 stroke 4px）: 同じ字を地の色で 8 方へ 1.8px ずらして先に置く。
-const HALO: [(f32, f32); 8] = [(-1.8, 0.), (1.8, 0.), (0., -1.8), (0., 1.8), (-1.3, -1.3), (1.3, -1.3), (-1.3, 1.3), (1.3, 1.3)];
+pub(super) const HALO: [(f32, f32); 8] = [(-1.8, 0.), (1.8, 0.), (0., -1.8), (0., 1.8), (-1.3, -1.3), (1.3, -1.3), (-1.3, 1.3), (1.3, 1.3)];
 
 /// 縦棒の値の札の縁取りの細さ（隣の棒の角を削らない）。
-const THIN: f32 = 0.6;
+pub(super) const THIN: f32 = 0.6;
 
 /// 白い縁の代わりの板（今の画面の SVG の字は白い縁〈stroke 4px〉で、線・円に掛かっても読める。GPUI の字には縁が無いので、字の幅の白い板を敷く）。
 fn plate(d: Div, ink: Ink) -> Div {
@@ -1221,7 +1249,7 @@ fn plate(d: Div, ink: Ink) -> Div {
 }
 
 /// 横の破線（基準線: 6 引いて 3 空ける。太さ 1.6）。
-fn dashed(x0: f32, x1: f32, y: f32, color: gpui::Hsla) -> Vec<Div> {
+pub(super) fn dashed(x0: f32, x1: f32, y: f32, color: gpui::Hsla) -> Vec<Div> {
     let mut out = Vec::new();
     let mut x = x0;
     while x < x1 {

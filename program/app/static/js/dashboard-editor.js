@@ -445,12 +445,14 @@
     if (isBoard()) fromBoard();
     const said = [], b = p.body, ms = b.measures || [];
     const m0 = ms.find((m) => m.agg !== "base" && C.ADDITIVE.has(m.agg) && !m.show);
-    const num = m0 ? { ...m0 } : { agg: "lots" };
+    // 作業実績へ替えるとき、値の列は前のデータの物なので外してロット数に（列が無い値では描けない）
+    const toWork = k !== "sum" && p.source !== "work", lost = toWork && m0 && (m0.column || m0.expr);
+    const num = m0 && !lost ? { ...m0 } : { agg: "lots" };
     delete num.per;
     if (num.utext != null) num.utext = String(num.utext).replace(/\/.*$/, "");
     if (!num.expr) delete num.hideExpr;
     const fm = { ...(p.fmt || {}) }, lt = { ...(fm.lt || {}) };
-    if (k !== "sum" && p.source !== "work") { p.source = "work"; delete p.equip; delete p.calc; p.filters = []; p.search = ""; said.push("データを作業実績に"); }
+    if (toWork) { p.source = "work"; delete p.equip; delete p.calc; p.filters = []; p.search = ""; said.push("データを作業実績に"); if (lost) said.push("値をロット数に"); }
     if (k === "sum") { p.visual = "longterm"; b.measures = [num]; delete lt.per; }
     else {
       p.visual = "capacity";
@@ -466,9 +468,9 @@
     else if (dcol && t.period.column !== dcol) t.period = { ...t.period, column: dcol };
     b.grand = false;
     syncBases(p);
-    if (k === "day" && !(b.bases || []).some((x) => x.name === CAP_DAY_BASE.name) && !BASE_FIXED.some((x) => x[0] === CAP_DAY_BASE.name)) b.bases = (b.bases || []).concat([{ ...CAP_DAY_BASE }]);
     if (said.length) host.toast(`${LT_KINDS.find((x) => x[0] === k)[1]}にしました（${said.join("・")}しました）`);
     changed();
+    if (toWork) loadFields();      // カラムの札も作業実績の物に（前は品質データの札のまま残った。版 3.188.0）
   }
   /** 前の版の「長期推移＋割る数（実力の基準）」は、組む所を開いたときに実力の見るものにする（同じ図の意味を 1 つの選びで見せる） */
   function liftLtPer(x) {
@@ -1038,6 +1040,8 @@
   function syncBases(x, list) {
     const b = x && x.body; if (!b || x.visual === "board" || x.link) return;
     const used = ownUsed(b.measures), own = (list || ownList()).filter((o) => used.has(o.name)).map((o) => ({ ...o }));
+    // 実力の日量の「換算稼働日」は選びが決める数なので、作った数の並びから消してあっても定義を持つ（無いと数えられない）
+    if (x.visual === "capacity" && b.measures.some((m) => m.base === CAP_DAY_BASE.name) && !(list || ownList()).some((o) => o.name === CAP_DAY_BASE.name)) own.push({ ...CAP_DAY_BASE });
     if (own.length) b.bases = own; else delete b.bases;
   }
   const baseOk = () => !inGroup() && !inSide() && !isOps(p) && !isBoard() && !isLink();

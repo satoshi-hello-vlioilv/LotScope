@@ -366,6 +366,7 @@
     const cd = d.dims.cols || [], eqCol = cd.length === 1 && /^@e(quip|group)$/.test(cd[0].column);
     const rank = eqCol ? handRank(p, m0.cols.filter((c) => c.type === "data").map((c) => m0.colName(c))) : null;
     const out = C.draw(kind, { m, d, s, W, H: gh, measName: seriesNamer(d.measures), dimName: (x) => dimName(x, p), label: (c) => c, compact: true, colors: cols, rowColor, catColor, rank, fmt: fm, oneAxis: link, drill: true, flat: !!p._flat });
+    box._top = out.top;
     if (!p._facetColor) { drawn.set(p.id, new Map(out.used || [])); drawnSer.set(p.id, new Map(out.ser || [])); }
     // スタイル（版 3.69.0。角丸・グラデーション・枠だけ・淡い塗り・影・太い線）: 系列・項目の色で塗った印だけに当てる
     if (fm.style) out.svg = ST.apply(out.svg, fm.style, [...cols, ...(out.used || []).map((x) => x[1])]);
@@ -380,7 +381,7 @@
     const legW = C.textW(legPlain.replace(/<[^>]+>/g, ""), 12) + legItems * 28, noteFits = !!out.note && legW + C.textW(out.note, 12) + 16 <= W;
     const legNote = lowLeg && noteFits;
     // 系列が多くて入りきらなければ、間を 12px から 4px まで詰める（名前を途中で切らない）
-    const legLines = (legPlain.match(/<i class="is-line"/g) || []).length, legTight = legItems > 1 && legW + legLines * 5 > W;   // 詰めるときは線の印を短く・印と字の間も詰める
+    const legLines = (legPlain.match(/<i class="is-line(?:"| is-dash| is-short)/g) || []).length, legTight = legItems > 1 && legW + legLines * 5 > W;   // 詰めるときは線の印を短く・印と字の間も詰める
     const legGap = legItems > 1 ? Math.max(4, Math.min(12, Math.floor((W - (legW - legItems * (legTight ? 14 : 12))) / (legItems - 1)))) : 12;
     const legend = wantLegend ? `<div class="dp-legend${legTight ? " is-tight" : ""}" style="--lg:${legGap}px">${legNote ? (out.legend || "").replace(/<small class="pv-cnote">/g, '<small class="pv-cnote dp-lnote">') : (out.legend || "").replace(/<small class="pv-cnote">[\s\S]*?<\/small>/g, "")}</div>` : "";
     const cls = `dp-chart${fm.grid === false ? " no-grid" : ""}${fm.size ? ` fs-${fm.size}` : ""}`;
@@ -718,7 +719,8 @@
     });
   }
   function facets(box, p, d, W, H) {
-    const fs = sameDays(p, d.facets || []);
+    // 期間も渡す（長期推移の途中の月は期間の終わりで決まる。渡さないと、設備ごとの図だけ途中の月も月平均に入れていた。版 3.188.0）
+    const fs = sameDays(p, d.facets || []).map((f) => ({ ...f, answer: { period: d.period, ...f.answer } }));
     if (!fs.length) { box.innerHTML = '<p class="dp-empty">当たる設備がありません（設備・条件・期間を見直してください）</p>'; return ""; }
     const kpiLike = p.visual === "kpi", minW = kpiLike ? 120 : 200, minH = kpiLike ? 64 : 120;
     let best = null;
@@ -735,24 +737,28 @@
     // 縦軸は全部の小さな図で同じ（設備どうしを高さで比べられる。2026-10-dashlink の採点）。色は重ねるときのその設備の色
     const fm0 = p.fmt || {}, j = Math.min((p.body || {}).chartAt || 0, ((d.measures || []).length || 1) - 1);
     const leafMax = (a) => { const nr = a.dims.rows.length, nc = a.dims.cols.length; return Math.max(0, ...a.cells.filter((c) => c.r.length === nr && c.c.length === (nc && STACKS.has(p.visual) ? 0 : nc)).map((c) => +c.v[j] || 0)); };
-    const top = Math.max(...shown.map((f) => leafMax(f.answer)));
+    // 長期推移・設備の実力の棒は月の合計・割った値なので、日の値でなく描いた図の縦軸の上でそろえる（前は日の最大で切れ、8 も 14 も同じ高さに見えた。版 3.188.0）
+    const longTop = (a) => { const el = document.createElement("div"); chart(el, { ...p, esplit: "", _facetColor: C.COLORS[0] }, a, cw - 14, ch - 26); return el._top || 0; };
+    const top = Math.max(...shown.map((f) => (LONG.has(p.visual) ? longTop(f.answer) : leafMax(f.answer))), ...(fm0.refs || []).map((r) => +r.value || 0));
     const pal = seriesColors(p), rank = handRank(p, fs.map((f) => f.name)) || ((_, i) => i), base = (n, i) => (fm0.colors || {})[n] || pal[(rank(n, i) + 1) % pal.length];
     const one = (f, i) => ({ ...p, esplit: "", _facetColor: base(f.name, i), fmt: { ...fm0, legend: fm0.legend || (kpiLike ? "none" : ""), ...(fm0.ymax == null && top > 0 && !kpiLike && p.visual !== "none" ? { ymax: top } : {}) } });
     if (p.visual === "none") whole.set(box.querySelector(".dp-facets"), () => fs.map((f, i) => ({ name: f.name, tb: fullTable(one(f, i), f.answer) })));
-    const notes = [];
+    const notes = [], marks = new Set();
     let cut = "";      // 小さな図が行を切ったときの知らせ（「新しい方の 5 / 14 を…」の頭）
     box.querySelectorAll(".dp-facet").forEach((sec, i) => {
       sec.style.setProperty("--fc0", base(shown[i].name, i));
       const nt = render(sec.querySelector(".dp-fbox"), one(shown[i], i), shown[i].answer, kpiLike ? { w: cw - 2, h: ch - 22 } : { w: cw - 14, h: ch - 26 });      // グラフは枠・余白・題の内（前は右 12px・下 4px が切れた）
       if (!cut && nt && nt.includes(" / ")) cut = `図ごとに${nt.split(" / ")[0]} 行まで`;
       if (nt && p.visual === "none") notes.push(nt);
+      // 長期推移の目盛りの ※ のわけは、並べた図の下で 1 回だけ言う（前は ※ だけが出て、わけがどこにも無かった。版 3.188.0）
+      if (LONG.has(p.visual)) (nt || "").split("・").filter((x) => x.startsWith("※")).forEach((x) => marks.add(x.replace(/は途中なので、.*$/, "は途中（月平均に含めず）")));
       // どの設備の数か（明細はその設備だけを開く。前は全部の設備を合わせた明細が開き、見せた数と合わなかった）
       sec.querySelectorAll("[data-dr]").forEach((x) => { x.dataset.dr = JSON.stringify({ ...JSON.parse(x.dataset.dr), f: shown[i].name }); });
     });
     // 小さな表は、何を省いたか（列か行か・日付なら古い方）を言う。直し方は、後ろの「ほか n 設備」と 1 回だけ言う
     const kinds = ["列", "行"].filter((k) => notes.some((x) => x.includes(` ${k}`))).map((k) => (notes.some((x) => new RegExp(`古い方の \\d+ ${k}`).test(x)) ? "古い" : "") + k);
     if (kinds.length) cut = `入らない${kinds.join("・")}は省いています${fs.length > shown.length ? "" : "（大きくすると増えます）"}`;
-    return [cut, fs.length > shown.length ? `ほか ${fs.length - shown.length} 設備（大きくすると増えます）` : ""].filter(Boolean).join("・");
+    return [cut, ...marks, fs.length > shown.length ? `ほか ${fs.length - shown.length} 設備（大きくすると増えます）` : ""].filter(Boolean).join("・");
   }
 
   /** パネルの中身を描く（sub: 数字の形の下に出す添え書き〈期間・元〉）→ 下に出す知らせの字（描かなかった行など） */

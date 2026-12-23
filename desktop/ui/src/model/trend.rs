@@ -420,6 +420,9 @@ pub struct Text {
 pub enum LegMark {
     Bar,
     Line,
+    /// 破線の平均線（長期推移の今年・過去。凡例も図の線と同じ切れ方に）
+    Dash,
+    Short,
     Cap,
 }
 
@@ -540,7 +543,7 @@ fn role_color(role: &str) -> u32 {
 }
 
 /// 列の段の種類の色（今の画面の fewColors: 列の段が 1 つ・@ でも時の段でもなく・種類が 6〈色の数〉まで → 名前ごとの色）。
-fn few_colors(d: &Value, names: &[String]) -> Option<Vec<(String, u32)>> {
+pub(super) fn few_colors(d: &Value, names: &[String]) -> Option<Vec<(String, u32)>> {
     let dims = arr(&d["dims"]["cols"]);
     let d0 = dims.first()?;
     let list = &crate::theme::dash::CAT;
@@ -804,7 +807,7 @@ fn series_of(panel: &Value, d: &Value, mode: &str, paths: &[Vec<&str>], cat: boo
 }
 
 /// 数値ラベルの字（今の画面の lf）: 系列の名前の値に桁があればその桁、無ければグラフにする値（chartAt）の桁。
-fn lf_of(panel: &Value, d: &Value) -> impl Fn(f64, &str) -> String {
+pub(super) fn lf_of(panel: &Value, d: &Value) -> impl Fn(f64, &str) -> String {
     let fm = panel["fmt"].clone();
     let ms: Vec<Value> = arr(&d["measures"]).to_vec();
     let at = (panel["body"]["chartAt"].as_u64().unwrap_or(0) as usize).min(ms.len().saturating_sub(1));
@@ -1694,7 +1697,7 @@ mod tests {
         assert_eq!(t.ticks.iter().map(|t| t.1.as_str()).collect::<Vec<_>>(), ["10", "20", "30", "40", "50"]);
         // 縦の位置は範囲に留める（今の画面の y も clamp）ので、範囲の外（100）の基準線は上の端に描く
         let refs: Vec<(&str, f32)> = t.refs.iter().map(|r| (r.text.as_str(), r.at)).collect();
-        assert_eq!(refs, [("目安 30", 22. + 261. * 0.5), ("100", 22.)]);
+        assert_eq!(refs, [("目安 30", 22. + 261. * 0.5), ("100（枠の外）", 22.)]);
         // 数値ラベルが両方: 棒の中に入る日は中だけ（同じ数を上に重ねない。段 G2c-3c-2）・入らない低い棒は上
         let x0 = t.layout.x(0, 11);
         assert!(t.insides.iter().any(|x| x.text == "20" && x.x == x0) && !labs(&t).iter().any(|l| l.1 .0 == x0));

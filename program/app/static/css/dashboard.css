@@ -144,6 +144,7 @@ body.db-dragging{cursor:grabbing;user-select:none}
 .dp-legend .pv-legend{flex-wrap:nowrap;gap:var(--lg,12px)}
 .dp-legend.is-tight .pv-legend i{margin-right:3px}
 .dp-legend.is-tight .pv-legend i.is-line{width:11px}
+.dp-legend.is-tight .pv-legend i.is-dash{background:repeating-linear-gradient(90deg,var(--d,var(--c)) 0 4.5px,transparent 4.5px 6.5px)}
 .dp-chart{display:flex;align-items:flex-start;gap:10px;min-width:0}
 .dp-chart svg{display:block;flex:0 0 auto}
 .dp-chart .pv-dlist{flex:1;min-width:0}
@@ -355,11 +356,13 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .db-p.is-frame-night .pv-table tr.is-other>*{background:color-mix(in srgb,var(--surface),var(--ink) 5%);color:var(--muted);border-top-color:color-mix(in srgb,var(--surface),var(--ink) 40%)}
 .db-p.is-frame-night .pv-table tr.is-grand>*{background:color-mix(in srgb,var(--surface),var(--ink) 18%);border-top-color:color-mix(in srgb,var(--surface),var(--ink) 40%)}
 .db-screen:not(.is-edit) #dashGrid .is-frame-night .pv-table td[data-dr]:hover{background-color:color-mix(in srgb,var(--surface),var(--ink) 22%)}
-.db-p.is-frame-night .pv-ax,.db-p.is-frame-night .pv-axn,.db-p.is-frame-night .pv-mname{fill:#b9c5d0}
-.db-p.is-frame-night .pv-vl,.db-p.is-frame-night .pv-sk{fill:#f4f7fa;stroke:#1d2733}
+.db-p.is-frame-night .pv-ax,.db-p.is-frame-night .pv-axn,.db-p.is-frame-night .pv-mname,.db-p.is-frame-night .lt-grp,.db-p.is-frame-night .lt-future,.db-p.is-frame-night .lt-none{fill:#b9c5d0}
+.db-p.is-frame-night .pv-vl,.db-p.is-frame-night .pv-sk,.db-p.is-frame-night .pv-ref-t{fill:#f4f7fa;stroke:#1d2733}
 .db-p.is-frame-night .pv-vt{fill:var(--vn)}
-.db-p.is-frame-night .pv-hv,.db-p.is-frame-night .pv-dtot{fill:#f4f7fa}
-.db-p.is-frame-night svg line{stroke-opacity:.45}
+.db-p.is-frame-night .pv-hv,.db-p.is-frame-night .pv-dtot,.db-p.is-frame-night .lt-avgt{fill:#f4f7fa}
+.db-p.is-frame-night svg line:not(.lt-avg,.pv-ref){stroke-opacity:.45}
+.db-p.is-frame-night .lt-avgbox{fill:var(--surface)}
+.db-p.is-frame-night :is(.lt-avg,.lt-avgbox,.pv-legend i.is-line){--d:color-mix(in srgb,var(--c) 60%,var(--ink));stroke:var(--d)}
 .db-p.is-frame-night .db-pbtn{background:#283544;color:#dbe3ea;border-color:#3a4756}
 .de-frame i.fr-top{border-top:4px solid var(--h-input)}
 .de-frame i.fr-float{box-shadow:0 3px 7px rgba(28,42,54,.28);border-color:transparent}

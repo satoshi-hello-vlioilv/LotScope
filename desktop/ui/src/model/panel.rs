@@ -102,7 +102,12 @@ pub fn cat_colors(names: &[String]) -> Vec<(String, u32)> {
 
 /// 種類の色を、色の並び list から選ぶ（catColors の list）。
 pub fn cat_colors_in(names: &[String], list: &[u32]) -> Vec<(String, u32)> {
-    let b = list.len() as u32;
+    cat_colors_base(names, list, list.len())
+}
+
+/// base … 名前の色を選ぶ頭の色の数。頭の色が尽きた名前だけ、残りの色へ（見分けやすい順に並べた組の頭 8 色を使う: 長期推移）。
+pub fn cat_colors_base(names: &[String], list: &[u32], base: usize) -> Vec<(String, u32)> {
+    let b = base.min(list.len()) as u32;
     let hash = |t: &str| t.chars().fold(0u32, |h, ch| h.wrapping_mul(31).wrapping_add(ch as u32));
     let mut used = vec![false; list.len()];
     names
@@ -115,7 +120,7 @@ pub fn cat_colors_in(names: &[String], list: &[u32]) -> Vec<(String, u32)> {
                 k += 1;
             }
             if used[i] {
-                i = used.iter().position(|u| !u).unwrap_or((hash(n) % b) as usize);
+                i = used.iter().position(|u| !u).unwrap_or(hash(n) as usize % list.len());
             }
             used[i] = true;
             (n.clone(), list[i])
@@ -459,7 +464,7 @@ pub fn ref_w(text: &str, fs: f32) -> f32 {
 pub fn ref_pad(fm: &Value, base: f32, right: bool, fs: f32) -> (f32, f32) {
     let nf = panel_fmt(fm);
     let off = if right { 58. } else { 4. };
-    let wmax = arr(&fm["refs"]).iter().map(|r| ref_w(&ref_text(r, &nf), fs)).fold(0., f32::max);
+    let wmax = arr(&fm["refs"]).iter().map(|r| ref_w(&ref_text(fm, r, &nf), fs)).fold(0., f32::max);
     let pr = if wmax > 0. { base.max(off + wmax + 2.) } else { base };
     (pr, off)
 }
@@ -518,9 +523,14 @@ pub fn axis_fs(panel: &Value) -> f32 {
     }
 }
 
-/// 縦軸（横棒は横の目盛り）の上の端（topOf: 書式の ymax か、きりの良い最大）と下の端（lowOf: ymin が上の端より小さければ ymin、ほかは 0）。
+/// 値の最大に基準線も入れる（refTop: 目標の線が上の端に貼り付き、目標が目盛りの上の数に見えた）。
+pub(super) fn ref_top(fm: &Value, v: f64) -> f64 {
+    arr(&fm["refs"]).iter().filter_map(|r| r["value"].as_f64()).fold(v, f64::max)
+}
+
+/// 縦軸（横棒は横の目盛り）の上の端（topOf: 書式の ymax か、基準線も入るきりの良い最大）と下の端（lowOf: ymin が上の端より小さければ ymin、ほかは 0）。
 pub fn value_range(fm: &Value, v: f64) -> (f64, f64) {
-    let top = fm["ymax"].as_f64().unwrap_or_else(|| nice_max(v));
+    let top = fm["ymax"].as_f64().unwrap_or_else(|| nice_max(ref_top(fm, v)));
     let lo = fm["ymin"].as_f64().filter(|m| *m < top).unwrap_or(0.);
     (lo, top)
 }
@@ -582,10 +592,11 @@ pub fn frac_of(v: f64, lo: f64, top: f64) -> f32 {
 }
 
 /// 基準線（refLines・refLinesX: 名前があれば「名前 値」、色が無ければ警告の赤）。at は値 → 置き場。
-/// 基準線の字（名前があれば「名前 値」）。
-fn ref_text(r: &Value, nf: &fmt::Fm) -> String {
-    let l = s(r, "label");
-    format!("{l}{}{}", if l.is_empty() { "" } else { " " }, nf.nf(r["value"].as_f64().unwrap_or(0.)))
+/// 基準線の字（名前があれば「名前 値」。書式で決めた範囲の外の線は端に描くので、そう言う）。
+fn ref_text(fm: &Value, r: &Value, nf: &fmt::Fm) -> String {
+    let (l, v) = (s(r, "label"), r["value"].as_f64().unwrap_or(0.));
+    let out = fm["ymax"].as_f64().is_some_and(|m| v > m) || fm["ymin"].as_f64().is_some_and(|m| v < m);
+    format!("{l}{}{}{}", if l.is_empty() { "" } else { " " }, nf.nf(v), if out { "（枠の外）" } else { "" })
 }
 
 pub(super) fn ref_lines(fm: &Value, at: impl Fn(f64) -> f32) -> Vec<RefLine> {
@@ -598,7 +609,7 @@ pub(super) fn ref_lines(fm: &Value, at: impl Fn(f64) -> f32) -> Vec<RefLine> {
                 v,
                 at: at(v),
                 color: look::hex_of(&r["color"]).unwrap_or(REF_ALERT),
-                text: ref_text(r, &nf),
+                text: ref_text(fm, r, &nf),
                 tw: 0.,
                 segs: Vec::new(),
                 tx: 0.,
@@ -985,7 +996,7 @@ mod tests {
         let b = bars(&json!({"sort": "desc", "source": "src:wip", "body": {"labels": true}, "fmt": fm}), &wip_class(), 436.);
         assert_eq!((b.strong, b.inside, b.max, b.lo, b.fs), (false, true, 1000., 0., 13.));
         let refs: Vec<(f32, u32, &str)> = b.refs.iter().map(|r| (r.at, r.color, r.text.as_str())).collect();
-        assert_eq!(refs, [(0.3, 0x2f7d78, "上限 300"), (1., 0xc9564a, "2,000")]);
+        assert_eq!(refs, [(0.3, 0x2f7d78, "上限 300"), (1., 0xc9564a, "2,000（枠の外）")]);
         assert_eq!(b.rows[1].cells[0].color, 0x123456, "名前に決めた色が名前ごとの色より先");
         // 数値ラベルが両方: 上（太字）と棒の中。なし: どちらも付けない（横棒の値は 1 つの系列なので棒の右に出す）
         let lm = |l: &str| label_mode(&json!({"fmt": {"labels": l}, "body": {"labels": true}}));

@@ -73,6 +73,9 @@ pub enum DeAct {
     Pc(super::pcalc::PcAct),
     /// ③ 形: 形を選ぶ（data-de-vis）・すべての形を開く／閉じる（data-de-formmore）
     Vis(String),
+    /// 何の推移を見るか（data-de-ltkind）・区切り（data-de-ltspan）と平均線（data-de-ltavg）: (span か avg, 鍵)
+    LtKind(String),
+    LtOpt(&'static str, String),
     FormMore,
     /// デザインのタブ（view::dash::design）: 見せ方の枠（data-de-frame）・テーマ（data-de-theme）・スタイル（data-de-sty）・
     /// 色の組（data-de-pal。空はデータの種類）・自分の色を外す（data-de-palx）・足す（data-de-paladd）・直す（data-de-palc: 番号と色）・数字の形（data-de-kpilook）
@@ -266,6 +269,11 @@ impl Dashboard {
         }
         if let Some(c) = e.compose.as_mut() {
             c.eg_sets = self.input.sources.as_ref().and_then(|s| s["egroupSets"].as_array().cloned()).unwrap_or_default();
+        }
+        // 前の版の「長期推移＋割る数」は、開いたときに実力の見るものにする
+        if let Some(m) = self.input.edit.as_mut().and_then(|e| e.compose.as_mut()).and_then(mc::Compose::lift_lt) {
+            self.say(&m, cx);
+            self.de_changed(cx);
         }
         if let Some(Ok(d)) = self.input.answers.get(id) {
             crate::model::pcalc::remember(&mut self.input.raws, d);
@@ -569,6 +577,7 @@ impl Dashboard {
                 "de-pkind" => c.set_period(&v, &today),
                 "de-pcol" => c.set_period_col(&v),
                 "de-sort" => c.set_sort(&v),
+                "de-ltfy" => crate::model::ltkind::set_opt(&mut c.p, "fy", &v),
                 "de-egset" => crate::model::esplit::set_egset(&mut c.p, &v),
                 "de-egrest" => crate::model::esplit::set_egrest(&mut c.p, &v),
                 // 書式のタブの選ぶ欄（単位・千・万で割るは同じ fmt.unit。小数の桁は数か消す・分類を決めた小数は選びの dec）
@@ -654,6 +663,8 @@ impl Dashboard {
                 return;
             }
             DeAct::Vis(k) => (reload, msg) = c.set_visual(&k),
+            DeAct::LtKind(k) => (reload, msg) = c.set_lt_kind(&k),
+            DeAct::LtOpt(o, k) => crate::model::ltkind::set_opt(&mut c.p, o, &k),
             DeAct::Frame(k) => look::set_frame(&mut c.p, &k),
             DeAct::Theme(i) => look::set_theme(&mut c.p, i),
             DeAct::Sty(k) => look::set_fmt(&mut c.p, "style", Value::String(k)),
@@ -931,7 +942,8 @@ impl Dashboard {
                 .right(u(2.))
                 .pt(u(8.))
                 .bg(hex(pal::SURFACE))
-                .occlude()
+                // 押下は下へ通さず、ホイールは通す（貼った見出しの上でも欄を送れる。今の画面の sticky と同じ）
+                .block_mouse_except_scroll()
                 // 評価関数に、下の欄を覆っている所を知らせる（裏に隠れた物を押したことにしない）
                 .child(
                     Row::new(div().absolute().top_0().left_0().size_full())
@@ -1138,6 +1150,87 @@ impl Dashboard {
         bx
     }
 
+    /// 何の推移を見るか（.lt-purpose: ② の頭の面。5 枚の札・選んだ物の一言・破線の下に区切りと平均線）。
+    fn de_lt(&mut self, x: &crate::model::ltkind::LtCtl, cx: &mut Cx) -> Div {
+        let head = div()
+            .flex()
+            .flex_wrap()
+            .items_baseline()
+            .gap(u(10.))
+            .child(div().text_size(u(12.5)).font_weight(FontWeight::EXTRA_BOLD).text_color(hex(pal::INK)).child("何の推移を見るか"))
+            .child(div().text_size(u(12.)).text_color(hex(0x56616b)).child("選ぶと値・割る数・形がそろいます"));
+        // 札の幅は中の字に合わせ、余りを等しく配る（等幅だと「稼働日あたり」「÷ 換算稼働日」が切れる）。狭ければ折り返す
+        let mut cards = Row::new(div().flex().flex_wrap().gap(u(5.)));
+        for c in &x.cards {
+            let id = probe::id("de-ltkind", Some(&c.key));
+            let b = div()
+                .flex()
+                .flex_col()
+                .flex_grow_1()
+                .flex_shrink_0()
+                .gap(u(2.))
+                .py(u(5.))
+                .px(u(7.))
+                .whitespace_nowrap()
+                .rounded(u(8.))
+                .border_1()
+                .border_color(hex(if c.on { pal::H_INPUT } else { pal::LINE }))
+                .bg(hex(if c.on { pal::INPUT_SOFT } else { pal::SURFACE }))
+                .hover(|s| s.border_color(hex(pal::H_INPUT)))
+                .child(div().text_size(u(12.5)).font_weight(FontWeight::EXTRA_BOLD).text_color(hex(pal::INK)).child(c.name.clone()))
+                .child(div().child(c.small.clone()).text_size(u(12.)).font_weight(FontWeight::BOLD).text_color(hex(pal::H_META)));
+            cards = cards.child(press(b, &id, DeAct::LtKind(c.key.clone()), cx), Some(id));
+        }
+        let say = div()
+            .flex()
+            .flex_wrap()
+            .text_size(u(12.))
+            .line_height(u(18.))
+            .text_color(hex(0x4f5b66))
+            .child(x.hint.0.clone())
+            .child(x.hint.1.clone());
+        let segs = |name: &str, opt: &'static str, list: &[crate::model::ltkind::Card], cx: &mut Cx| {
+            let mut r = Row::new(segs_box());
+            for (i, c) in list.iter().enumerate() {
+                let id = probe::id(name, Some(&c.key));
+                r = r.child(press(seg(&c.name, c.on, i > 0), &id, DeAct::LtOpt(opt, c.key.clone()), cx), Some(id));
+            }
+            r.done()
+        };
+        let mut span = de_row("区切り", div().items_center()).child(segs("de-ltspan", "span", &x.span, cx), None);
+        let avg = de_row("平均線", div().items_center()).child(segs("de-ltavg", "avg", &x.avg, cx), None);
+        if let Some(n) = x.fy {
+            let pick = div().flex().flex_none().items_center().gap(u(6.)).text_size(u(12.5)).text_color(hex(pal::H_META)).child("始まり");
+            span = span.child(pick, None).child(self.de_select("de-ltfy", &format!("{n} 月"), 64., cx), Some(probe::id("de-ltfy", None)));
+        }
+        div()
+            .flex()
+            .flex_col()
+            .gap(u(6.))
+            .px(u(10.))
+            .pt(u(7.))
+            .pb(u(8.))
+            .rounded(u(10.))
+            .border_1()
+            .border_color(hex(0xc9d3dc))
+            .bg(hex(0xf8fafb))
+            .child(head)
+            .child(cards.done())
+            .child(say)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(u(6.))
+                    .pt(u(6.))
+                    .border_t_1()
+                    .border_dashed()
+                    .border_color(hex(0xd3dbe3))
+                    .child(span.done())
+                    .child(avg.done()),
+            )
+    }
+
     /// 右の欄の中身を節ごとの塊（見出しの節の番号と中身）で返す。塊ごとに送りの位置が分かり、いまいる節の見出しを上に貼れる（de_pinned）。
     fn de_main(&mut self, v: &Vm, main_w: f32, cx: &mut Cx) -> Vec<(Option<usize>, Div)> {
         let sec = |k: usize| div().flex().flex_col().gap(u(10.)).child(de_step(&v.steps[k]));
@@ -1181,6 +1274,9 @@ impl Dashboard {
         // ② 数え方
         out.push((Some(0), m));
         m = sec(1);
+        if let Some(x) = &v.lt {
+            m = m.child(self.de_lt(x, cx));
+        }
         if let Some(x) = &v.examples {
             m = m.child(self.de_examples(x, main_w, cx));
         }
@@ -1372,7 +1468,7 @@ impl Dashboard {
         if s.vals.is_empty() {
             vals = vals.child(ph("ロット数"), None);
         }
-        for (i, m) in s.vals.iter().enumerate() {
+        for (i, m) in s.vals.iter().map(|m| (m.i, m)) {
             vals = vals.child(self.val_chip(i, m, cx), Some(crate::view::dnd::chip_name("de", Role::Vals, i).into()));
         }
         if s.add_base {

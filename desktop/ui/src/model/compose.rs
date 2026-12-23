@@ -330,9 +330,9 @@ impl Compose {
         !self.is_ops() && !self.is_board() && !matches!(self.visual(), "kpi" | "none")
     }
 
-    /// この段で組める形か（合わせた表・別のデータと合わせる・稼働の形・長期推移は後の段 G2c-4）。
+    /// この段で組める形か（合わせた表・別のデータと合わせる・稼働の形は後の段 G2c-4）。
     pub fn plain(&self) -> bool {
-        !self.is_board() && !self.is_link() && !self.is_ops() && !matches!(self.visual(), "longterm" | "capacity")
+        !self.is_board() && !self.is_link() && !self.is_ops()
     }
 
     pub fn body(&self) -> &Value {
@@ -352,6 +352,11 @@ impl Compose {
 
     fn all_fields(&self) -> &[Value] {
         self.fields.as_ref().map(|f| arr(&f["fields"])).unwrap_or(&[])
+    }
+
+    /// 最初の日付の列
+    pub(super) fn first_date(&self) -> Option<String> {
+        self.all_fields().iter().find(|f| truthy(&f["date"])).map(|f| s(f, "column").to_string())
     }
 
     pub fn field(&self, c: &str) -> Option<&Value> {
@@ -758,7 +763,15 @@ pub fn sync_bases(x: &mut Value, own: &Value) {
             }
         }
     }
-    let list: Vec<Value> = arr(own).iter().filter(|o| used.contains(s(o, "name"))).cloned().collect();
+    let mut list: Vec<Value> = arr(own).iter().filter(|o| used.contains(s(o, "name"))).cloned().collect();
+    // 実力の日量の「換算稼働日」は選びが決める数なので、作った数の並びから消してあっても定義を持つ（無いと数えられない）
+    let day = arr(&own_default())[0].clone();
+    if s(x, "visual") == "capacity"
+        && !names.contains(&s(&day, "name"))
+        && arr(&x["body"]["measures"]).iter().any(|m| m["base"] == day["name"])
+    {
+        list.push(day);
+    }
     match x["body"].as_object_mut() {
         Some(b) if !list.is_empty() => {
             b.insert("bases".into(), Value::Array(list));
@@ -894,7 +907,7 @@ impl Compose {
 
     /// 見本の箱（examplesHtml: 組める形で、スライサーでないとき）。
     pub fn examples_vm(&self, open: bool) -> Option<Examples> {
-        if !self.plain() || self.visual() == "slicer" {
+        if !self.plain() || self.visual() == "slicer" || super::ltkind::kind(&self.p).is_some() {
             return None;
         }
         let chips = if open {
@@ -969,8 +982,15 @@ impl Compose {
     /// 形を選ぶ（setVisual）→（カラムを読み直すか・知らせ）。行の段が要る形は向く段を 1 つ入れ、数の値が要る形は数のカラムの平均を足す。
     /// 合わせた表と、設備の実力から長期推移へ戻すのは後の段（G2c-4）。
     pub fn set_visual(&mut self, k: &str) -> (bool, Option<String>) {
-        if k == "board" || (k == "longterm" && self.visual() == "capacity") {
-            return (false, Some(format!("{}の組み方は、後の段（G2c-4）で移します", if k == "board" { "合わせた表" } else { "長期推移" })));
+        if k == "board" {
+            return (false, Some("合わせた表の組み方は、後の段（G2c-4）で移します".into()));
+        }
+        // 設備の実力は長期推移の「見るもの」の 1 つ（値・割る数・行の段をそろえる）
+        if k == "capacity" {
+            return self.set_lt_kind(super::long::CAP[super::long::Opts::of(&self.p["fmt"]).per].0);
+        }
+        if k == "longterm" && self.visual() == "capacity" {
+            return self.set_lt_kind("sum");
         }
         if OPS_KINDS.contains(&k) {
             // 稼働を見る形: 作業実績（作業開始と作業終了）で数える。ガント・ロットの流れは期間が要る（無ければ前日）
@@ -1400,6 +1420,8 @@ pub struct Chip {
 /// 文の値の札（.pv-chip.v: 名前・集計のしかた〈選べるときだけ〉・表し方の字〈そのままは「表し方」〉）。
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct VChip {
+    /// 値の番号（出さない札〈実力の割る数〉があると、並びの番号と違う）
+    pub i: usize,
     pub name: String,
     pub agg: Option<String>,
     pub show: String,
@@ -1457,6 +1479,8 @@ pub struct Vm {
     pub sel: Option<String>,
     /// 選ぶ欄ごとの、いちばん長い選びが切れない幅（今の画面の select は選びの最長に合わせて広がる）。`sel_widths` が入れる
     pub sel_w: std::collections::BTreeMap<String, f32>,
+    /// 何の推移を見るか（② の頭。長期推移・設備の実力のとき。このとき見本は出さない）
+    pub lt: Option<super::ltkind::LtCtl>,
     /// 見本から組む（② の頭。開いているかは PC の覚え: `screen` が入れる）
     pub examples: Option<Examples>,
     /// 値の計算の段と、割る数・基準の数の面（答え・覚え・作った数から `screen` が入れる）
@@ -1616,12 +1640,17 @@ impl Compose {
                 })
                 .collect()
         };
+        // 実力の割る数（基準の数）は「見るもの」が決めるので、文に出さない
+        let lt = super::ltkind::kind(&self.p).is_some();
         let vals = arr(&b["measures"])
             .iter()
-            .map(|m| {
+            .enumerate()
+            .filter(|(_, m)| !lt || s(m, "agg") != "base")
+            .map(|(i, m)| {
                 let agg = s(m, "agg");
                 let base = agg == "base";
                 VChip {
+                    i,
                     name: match agg {
                         "count" => "件数".into(),
                         "lots" => "ロット数".into(),
@@ -1641,7 +1670,7 @@ impl Compose {
             .collect();
         let rows = dim("rows");
         let sub = (self.visual() == "none" && rows.len() > 1).then(|| (format!("{}ごとの小計を出す", rows[0].name), truthy(&b["sub"])));
-        Sent { kpi: self.visual() == "kpi", rows, cols: dim("cols"), vals, swap: !arr(&b["cols"]).is_empty(), add_base: true, sub }
+        Sent { kpi: self.visual() == "kpi", rows, cols: dim("cols"), vals, swap: !arr(&b["cols"]).is_empty(), add_base: !lt, sub }
     }
 
     /// 期間の行（condHtml の期間）。
@@ -1696,10 +1725,8 @@ impl Compose {
             String::new()
         } else if self.is_board() || self.is_link() {
             "合わせた表・別のデータと合わせる組み方は、後の段（G2c-4）で移します".into()
-        } else if self.is_ops() {
-            "稼働を見る形（ガント・ABC 分析・ロットの流れ）の組み方は、後の段（G2c-4）で移します".into()
         } else {
-            "長期推移・実力の形の組み方は、後の段（G2c-4）で移します".into()
+            "稼働を見る形（ガント・ABC 分析・ロットの流れ）の組み方は、後の段（G2c-4）で移します".into()
         };
         let src = s(&self.p, "source").to_string();
         let design = (pane == "design").then(|| super::look::design(&self.p, self.chartish()));
@@ -1740,6 +1767,7 @@ impl Compose {
             slice: plain.then(|| !truthy(&self.p["noslice"])),
             sel: self.sel.clone(),
             sel_w: Default::default(),
+            lt: if plain { self.lt_vm() } else { None },
             examples: None,
             band: None,
             per_pop: None,
@@ -1755,7 +1783,7 @@ impl Compose {
 
 /// 選ぶ欄の選び（開いている欄の名前 → 選び〈値・字・押せない・まとまりの見出し〉といまの値）。
 /// 組む所の選ぶ欄（select_box: 字 13・左右の内 8・字と ▾ の間 6・▾・枠）。
-pub const SELECTS: [&str; 7] = ["de-src", "de-basis", "de-pkind", "de-sort", "de-pcol", "de-egset", "de-egrest"];
+pub const SELECTS: [&str; 8] = ["de-ltfy", "de-src", "de-basis", "de-pkind", "de-sort", "de-pcol", "de-egset", "de-egrest"];
 const SEL_FS: f32 = 13.;
 /// 絞る日付の列が 1 つも無いときの期間の列の札
 pub const NO_DATE_COL: &str = "（日付の列がありません）";
@@ -1790,6 +1818,9 @@ pub fn opts(c: &Compose, name: &str, sources: &[Value]) -> (Vec<Opt>, String) {
             plain(vec![("work".into(), "現場歴".into()), ("cal".into(), "太陽暦".into())]),
             if s(&c.p, "basis") == "cal" { "cal".into() } else { "work".into() },
         ),
+        "de-ltfy" => {
+            (plain((2..=12).map(|n| (n.to_string(), format!("{n} 月"))).collect()), super::long::Opts::of(&c.p["fmt"]).from.to_string())
+        }
         "de-pkind" => (plain(periods()), s(&c.p["period"], "kind").into()),
         "de-pcol" => (plain(c.period_vm().col.map(|x| x.1).unwrap_or_default()), s(&c.p["period"], "column").into()),
         "de-sort" => (plain(SORTS.iter().map(|(k, n)| (k.to_string(), n.to_string())).collect()), s(&c.p, "sort").into()),
@@ -2151,7 +2182,7 @@ mod tests {
         let v = c.vm(&[json!({"key": "work", "name": "実績", "place": true})], width(1728., None, None));
         let sent = v.sent.unwrap();
         assert!(sent.kpi && sent.rows.is_empty());
-        assert_eq!(sent.vals, vec![VChip { name: "ロット数".into(), agg: None, show: "表し方".into(), base: false, par: vec![] }]);
+        assert_eq!(sent.vals, vec![VChip { i: 0, name: "ロット数".into(), agg: None, show: "表し方".into(), base: false, par: vec![] }]);
         assert_eq!(v.basis.as_deref(), Some("現場歴"));
         assert_eq!(v.sort, None, "数字は並べ方を出さない");
         assert_eq!(v.steps.iter().map(|x| x.name.as_str()).collect::<Vec<_>>(), ["データ", "数え方", "形", "置き方"]);
