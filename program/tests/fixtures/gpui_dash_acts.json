@@ -137,7 +137,7 @@
   {"name": "組む所で連動を外す", "steps": ["db-editmode", "db-edit=wipClass", "de-slice"]},
   {"name": "組む所でカラムを探す", "steps": ["db-editmode", "db-edit=wipClass", "type:de-search=製造"]},
   {"name": "組む所で題を打つ", "steps": ["db-editmode", "db-edit=wipClass", "type:de-title=わたしの表"]},
-  {"name": "組む所でデータを替える", "steps": ["db-editmode", "db-edit=wipClass", "pick:de-src|work"]},
+  {"name": "組む所でデータを替える", "steps": ["db-editmode", "db-edit=wipClass", "pick:de-src|work"], "differs": [{"at": ".panels[3].warn", "sizes": ["1280x720"], "why": "1280 では組んでいるパネルが左の空きに入らない。今の画面は確定後の形のまま 93% に縮めて見せ、GPUI は狭い幅で描き直すので、注意の札の字が数 px 入らず件数になる（題はどちらも全文。表の頭の differs の .compose.tag と同じ訳）"}]},
   {"name": "組む所で列を足して当てる", "steps": ["db-editmode", "db-edit=wipClass", "de-add=cols|製造材質", "de-apply"]},
   {"name": "組む所で列を足してやめる", "steps": ["db-editmode", "db-edit=wipClass", "de-add=cols|製造材質", "de-cancel"]},
   {"name": "組む所を開く（日付で並べるパネル）", "steps": ["db-editmode", "db-edit=workDays"]},
