@@ -1865,6 +1865,12 @@
     "ci:ci.yml:test（Rust・表だけの形）",
     "check-all:cargo-test"
    ]
+  },
+  "program/tools/ui-eval-dashenter.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
   }
  },
  "removed": {

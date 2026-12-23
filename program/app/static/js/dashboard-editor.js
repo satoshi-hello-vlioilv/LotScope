@@ -1975,8 +1975,18 @@
       if (n && (n.scrollTop !== top || n.scrollLeft !== left)) { n.scrollTop = top; n.scrollLeft = left; }
     });
     const b = pin && root.querySelector(pin), box = b && b.closest(".de-main");
+    // 打つ欄が作り直されたら、新しい欄に焦点を戻す（↑↓ で続けて増減できる・Enter の後も同じ欄にいる。版 3.186.0）
+    if (b && b !== a && a.matches(TEXT_FIELD) && document.activeElement === document.body) focusEnd(b);
     if (box) { const dy = b.getBoundingClientRect().top - y0; if (Math.abs(dy) > 1) box.scrollTop += dy; }
     return out;
+  }
+  /** 打つ欄に焦点を移し、字の終わりにカーソルを置く（続けて打てる）。数の欄は字の位置を選べないので、置く間だけ字の欄にする */
+  function focusEnd(n) {
+    const type = n.type, num = type === "number";
+    n.focus({ preventScroll: true });
+    if (num) n.type = "text";
+    try { n.setSelectionRange(n.value.length, n.value.length); } catch (_) { /* 日付の欄など、字の位置の無い欄 */ }
+    if (num) n.type = type;
   }
   /** 描き直しの後で同じ物を探す印: 選びの欄は name と value、ほかは最初の data-de-* の名と値（無ければ探さない） */
   function pinOf(n) {
@@ -1984,7 +1994,17 @@
     const at = [...n.attributes].find((x) => x.name.startsWith("data-de-"));
     return at ? `[${at.name}${at.value ? `="${CSS.escape(at.value)}"` : ""}]` : "";
   }
-  function paint(repaintFields = true) { return keepScroll($("#dbEditor"), () => paintNow(repaintFields)); }
+  /** 描き直しは入れ子にしない（版 3.186.0）: 打ちかけの欄を作り直すと、欄が外れるときに change が割り込み、その受け手がまた描き直す。
+      外側は外れた後の欄をもう一度外そうとして誤りで止まり、続きの欄が古いままになった。割り込みは覚えておき、終わってから描き直す */
+  let painting = false, again = null;
+  function paint(repaintFields = true) {
+    if (painting) { again = again || repaintFields; return; }
+    painting = true;
+    try {
+      let full = repaintFields;
+      do { again = null; keepScroll($("#dbEditor"), () => paintNow(full)); full = again; } while (again !== null);
+    } finally { painting = false; again = null; }
+  }
   function paintNow(repaintFields = true) {
     const el = $("#dbEditor"); if (!el || !p) return;
     if (!el.firstChild) {
@@ -2035,7 +2055,7 @@
       const se = $("#deSent"); window.PivotCalc.keepFocus(se, () => { se.innerHTML = (ltKind() ? ltCtlHtml() : examplesHtml()) + sentenceHtml() + calcBand(); });
       if (perPop) { if (!baseOk() || (perPop.i >= 0 && !t.body.measures[perPop.i])) closePop(); else paintPop(); }
       if (!typingIn("#deCond")) $("#deCond").innerHTML = condHtml();
-      $("#deSort").innerHTML = sortHtml();
+      if (!typingIn("#deSort")) $("#deSort").innerHTML = sortHtml();
     }
     if (!typingIn("#deLook")) $("#deLook").innerHTML = whole ? "" : lookHtml();
     $("#deSlice").innerHTML = !whole && !inGroup() && !inSide() ? sliceRow() : "";
@@ -2386,7 +2406,7 @@
       if (L.warn == null && L.alert == null) delete g.limits; else g.limits = { dir: "high", ...L };
       changed(false);
     }],
-    [D.is("[data-de-top]"), (x) => { p.top = Math.max(0, Math.min(60, +x.value || 0)); changed(false); }],
+    [D.is("[data-de-top]"), (x) => { x.value = p.top = Math.max(0, Math.min(60, +x.value || 0)); changed(false); }],
     [D.is("[data-de-look]"), (x) => { p.groups[gi].look = x.value; changed(false); }],
     [D.is("[data-de-total]"), (x) => { p.groups[gi].total = x.checked; changed(false); }],
     [D.is("[data-de-zero]"), (x) => { p.groups[gi].zero = x.checked; changed(false); }],

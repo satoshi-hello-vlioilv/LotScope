@@ -893,9 +893,11 @@ const gpuiActs = Object.fromEntries(ACTS.sizes.map((s) => [s, Object.fromEntries
 // Web の DOM と比べる
 async function web(s) {
  const h = await launch();
+ // 画面の誤り（pageerror）は、字が合っていても落とす（版 3.186.0。前は記録に 1 行出るだけで、組む所の描き直しの誤りを何版も見逃した）
+ const errs = [], watch = (page, at) => { page.on("pageerror", (e) => errs.push(`${at}: ${e.message}`)); return page; };
  try {
   if (SIZES.includes(s)) {
-    const page = await h.newPage("light", parseView(s), { screen: "dash" });
+    const page = watch(await h.newPage("light", parseView(s), { screen: "dash" }), "起こした画面");
     await sleep(300);
     const web = deep(await page.evaluate(webText));
     const ds = diff(web, gpui[s]);
@@ -904,7 +906,7 @@ async function web(s) {
   }
   if (ACTS.sizes.includes(s)) {
     for (const a of ACTS.acts) {
-      const page = await h.newPage("light", parseView(s), { screen: "dash", ready: settled });
+      const page = watch(await h.newPage("light", parseView(s), { screen: "dash", ready: settled }), a.name);
       let missing = "";
       // web: 今の画面の不具合で同じ手では意図の着地点へ行けない筋書きは、Web だけ別の手順で押す（筋書きの why）
       for (const st of a.web || a.steps) {
@@ -1017,6 +1019,7 @@ async function web(s) {
     }
   }
  } finally {
+  check(`${s}: Web の画面の誤りが無い`, errs.length === 0, errs);
   await h.close();
  }
 }
