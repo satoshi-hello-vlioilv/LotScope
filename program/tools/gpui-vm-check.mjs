@@ -47,7 +47,9 @@ const ALL_DIFFERS = ACTS.differs || [];
 const badDiffers = [...ACTS.acts, { name: "（表の頭の differs）", differs: ALL_DIFFERS }].filter((a) => (a.differs || []).some((d) => !d.at || !d.why)).map((a) => a.name);
 if (badDiffers.length) { console.log(`NG  differs に道（at）か理由（why）がありません: ${badDiffers.join("・")}`); process.exit(1); }
 // sizes を書いた differs は、その大きさだけで比べない
-const kept = (a, s, ds) => ds.filter((x) => ![...(a.differs || []), ...ALL_DIFFERS].some((d) => (!d.sizes || d.sizes.includes(s)) && (x.at === d.at || x.at.startsWith(`${d.at}.`) || x.at.startsWith(`${d.at}[`))));
+const hits = (d, s, x) => (!d.sizes || d.sizes.includes(s)) && (x.at === d.at || x.at.startsWith(`${d.at}.`) || x.at.startsWith(`${d.at}[`));
+const usedDiffers = new Set();
+const kept = (a, s, ds) => ds.filter((x) => { const d = [...(a.differs || []), ...ALL_DIFFERS].filter((y) => hits(y, s, x)); d.forEach((y) => usedDiffers.add(y).add(`${s}|${ACTS.acts.indexOf(a)}|${y.at}`)); return !d.length; });
 const arg = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : null; };
 const ONLY = arg("--only"), WEB_SHOTS = arg("--web-shots") && path.resolve(arg("--web-shots"));
 // 筋書きの番号（1 から。--only で絞っても元の番号）
@@ -185,7 +187,7 @@ const emitted = async (page) => {
 };
 
 let n = 0, bad = 0;
-const check = (name, ok, got) => { n++; if (!ok) { bad++; console.log(`NG  ${name}\n    ${JSON.stringify(got).slice(0, 1200)}`); } else console.log(`OK  ${name}`); };
+const check = (name, ok, got, max = 1200) => { n++; if (!ok) { bad++; console.log(`NG  ${name}\n    ${JSON.stringify(got).slice(0, max)}`); } else console.log(`OK  ${name}`); };
 
 /** 字の正規化: 空白（全角も）を 1 つに・前後を落とす・時刻の数字を伏せる */
 const CLOCK = /\d{1,2}\/\d{1,2} \d{1,2}:\d{2}|\d{1,2}:\d{2}/g;
@@ -1009,6 +1011,20 @@ else {
 const gpui = Object.fromEntries(SIZES.map((s) => [s, deep(textOf(dump.sizes[s]))]));
 const gpuiActs = Object.fromEntries(ACTS.sizes.map((s) => [s, Object.fromEntries(ACTS.acts.map((a) => [a.name, dump.acts?.[s]?.[a.name] ? deep({ ...textOf(dump.acts[s][a.name]), ...clipOf(dump.acts[s][a.name].clip) }) : null]))]));
 
+/** 今の画面に見せる字体を決める（手元と CI で同じ字の幅に。英数字がどれも同じ幅の等幅〈Liberation Mono〉と日本語の Noto だけを見せ、
+    GPUI の側〈examples/vm_dump.rs の mono〉も同じ幅の表で測る。PC の字体のままだと、幅のきわの物〈日付の札の間引き・狭いと隠す列〉が PC ごとに替わり、
+    手元で通った物が CI で落ちた。版 3.189.0）。撮る（--web-shots）ときは、見比べる絵なので PC の字体のまま */
+const FONT_DIRS = ["/usr/share/fonts/truetype/liberation", "/usr/share/fonts/opentype/noto"];
+function fontConf(dir) {
+  for (const d of FONT_DIRS) if (!fs.existsSync(d)) throw new Error(`突き合わせに使う字体がありません（fonts-liberation と fonts-noto-cjk を入れてください）: ${d}`);
+  const alias = (f) => `<alias binding="same"><family>${f}</family><prefer><family>Liberation Mono</family><family>Noto Sans CJK JP</family></prefer></alias>`;
+  const file = path.join(dir, "fonts.conf");
+  fs.writeFileSync(file, `<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig>${FONT_DIRS.map((d) => `<dir>${d}</dir>`).join("")}`
+    + `<cachedir>${path.join(dir, "fontcache")}</cachedir>${["sans-serif", "monospace", "serif"].map(alias).join("")}</fontconfig>`);
+  return file;
+}
+if (!WEB_SHOTS) process.env.FONTCONFIG_FILE = fontConf(WORK);
+
 // Web の DOM と比べる
 async function web(s) {
  const h = await launch();
@@ -1153,6 +1169,10 @@ for (const s of EVERY) {
   check(`${s}: 押せる物が潰れず、横に切れない（起こした画面と押す操作 ${ACTS.acts.length} 本の後）`, faults.length === 0, faults.slice(0, 20));
 }
 
+// 差がもう無いのに残った differs は落とす（残すと、その所の本物の割れを隠す）。大きさごとに見る
+const stale = [...ACTS.acts.flatMap((a, i) => (a.differs || []).flatMap((d) => (d.sizes || ACTS.sizes).filter((s) => ACTS.sizes.includes(s) && !usedDiffers.has(`${s}|${i}|${d.at}`)).map((s) => ({ at: `${a.name}${d.at}`, size: s })))),
+  ...(ONLY ? [] : ALL_DIFFERS.filter((d) => !usedDiffers.has(d)).map((d) => ({ at: `（表の頭）${d.at}` })))];
+check("differs に、もう要らない物が無い", stale.length === 0, stale, 1e6);
 // 焼いた答えと比べる（--bless は、Web と合ったときだけ書く）。版の番号は版を上げるたびに替わるので伏せる
 const baked0 = (g) => ({ ...g, head: { ...g.head, version: "*" } });
 for (const s of SIZES) gpui[s] = baked0(gpui[s]);
