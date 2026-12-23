@@ -182,7 +182,9 @@ pub fn pop(v: &WinPop, f: &Fields, cx: &mut Context<Dashboard>) -> Div {
         }
     }
     // 見本の帯: 範囲の中の「いま」の位置
-    let mut bar = div().relative().h(u(8.)).rounded(u(4.)).border_1().border_color(hex(pal::LINE)).bg(hex(pal::LINE_SOFT));
+    // 「いま」の印は帯の枠より上に描く（枠の子にすると、枠の線が印を切る）
+    let track = div().size_full().rounded(u(4.)).border_1().border_color(hex(pal::LINE)).bg(hex(pal::LINE_SOFT));
+    let mut bar = div().relative().h(u(8.)).child(track);
     if let Some(at) = v.at {
         bar = bar.child(div().absolute().top(u(-5.)).bottom(u(-5.)).left(relative(at as f32)).ml(u(-1.)).w(u(2.)).bg(hex(pal::DANGER)));
     }
