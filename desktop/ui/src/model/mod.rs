@@ -5,6 +5,7 @@
 pub mod board;
 pub mod boards;
 pub mod bubble;
+pub mod column;
 pub mod compose;
 pub mod dash;
 pub mod dfilter;

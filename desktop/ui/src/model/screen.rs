@@ -703,12 +703,18 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
                     foot = b.note.clone();
                     Body::Bars(b, l)
                 }
-                // 行の段が 2 つの時系列（設備を行に置いた形など）は、系列の形と一緒に段 G2c-4b で描く（いまは黙って上の段の計を描かない）
-                "time" if panel::arr(&d["dims"]["rows"]).len() > 1 => Body::Later("行の段が 2 つの時系列".into()),
+                // 時系列を選んでも行の 1 段目が時の段でなければ縦棒（今の画面と同じ）
+                "column" | "time" if visual == "column" || !super::trend::is_time(d) => {
+                    let (mut t, note) = super::column::column(p, d, body_w, h, grow, measure);
+                    t.refs.iter_mut().for_each(|r| r.tw = measure(&r.text, t.fs, true) + 4.);
+                    foot = note;
+                    Body::Trend(t)
+                }
                 "time" => {
                     let q = dash::with_eqs(p, srcs);
-                    let mut t = super::trend::trend(&q, d, body_w, h, grow);
+                    let mut t = super::trend::trend(&q, d, body_w, h, grow, measure);
                     t.refs.iter_mut().for_each(|r| r.tw = measure(&r.text, t.fs, true) + 4.);
+                    foot = super::trend::below_note(d);
                     Body::Trend(t)
                 }
                 "bubble" => Body::Bubble(super::bubble::bubble(p, d, body_w, h)),

@@ -30,6 +30,8 @@ pub struct Ink {
     pub value: u32,
     /// 軸の名前（.pv-axn）
     pub axis_name: u32,
+    /// 月の名前（.pv-mname。月で区切った日の図の上）
+    pub month: u32,
     /// 補助線・底の線の濃さ
     pub rule: f32,
     /// 見出しの小さなボタンの地・縁・字（.db-pbtn。夜は #283544・#3a4756・#dbe3ea）
@@ -48,6 +50,7 @@ impl Ink {
                 axis: 0xb9c5d0,
                 value: 0xf4f7fa,
                 axis_name: 0xb9c5d0,
+                month: 0xb9c5d0,
                 rule: 0.45,
                 btn: (0x283544, 0x3a4756, 0xdbe3ea),
             }
@@ -61,6 +64,7 @@ impl Ink {
                 axis: dc::AXIS,
                 value: dc::VALUE_INK,
                 axis_name: dc::AXIS_NAME,
+                month: dc::MONTH_NAME,
                 rule: 1.,
                 btn: (pal::SURFACE, pal::LINE, pal::H_META),
             }

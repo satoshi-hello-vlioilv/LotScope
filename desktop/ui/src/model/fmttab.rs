@@ -276,7 +276,7 @@ fn chart_sec(p: &Value, ans: Option<&Value>) -> ChartSec {
 
 /// 系列の行（今の画面の named）: 色は書式の色か描いた色、札の「自動」は描いた形・目盛りを添える（決めていないときだけ）。
 fn ser_rows(p: &Value, d: &Value) -> Vec<SerRow> {
-    let visual = s(p, "visual");
+    let visual = series::shape_of(s(p, "visual"), d);
     let ms = d["measures"].as_array().cloned().unwrap_or_default();
     let fm = series::ser_fmt(&p["fmt"], &ms);
     let (line, combo) = (series::line_vis(visual), series::combo_vis(visual));

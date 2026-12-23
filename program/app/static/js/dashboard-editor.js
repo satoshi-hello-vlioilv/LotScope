@@ -1428,7 +1428,7 @@
     if (m.nc) return m.cols.filter((c) => c.type === "data").slice(0, 12).map((c) => m.colName(c));
     // 行の名前の系列は、グラフと同じ並べ替え・上位 N（trimRows）で並べる（前は答えの並びのままで、大きい順の横棒と系列の行の順が食い違った）
     const rows = P.trimRows(m, p, Infinity).m.rows.filter((r) => r.type === "data");
-    if (["column", "bar", "lollipop", "donut", "treemap", "pareto", "bubble", "box", "violin"].includes(p.visual) && rows.length <= 16) return rows.map((r) => m.rowName(r));
+    if (["column", "bar", "lollipop", "donut", "treemap", "pareto", "bubble", "box", "violin"].includes(P.shapeOf(p, d)) && rows.length <= 16) return rows.map((r) => m.rowName(r));
     return d.measures.map(P.seriesNamer(d.measures));     // グラフの凡例と同じ名（式を出さない値は式を外す。版 3.138.0）
   }
   function fmtHtml() {
@@ -1444,7 +1444,7 @@
     const d0 = host.answer && host.answer();
     const names = seriesNames(), sfm = P.serFmt(fm, d0 && d0.measures), colors = isLink() && d0 && d0.measures ? P.linkColors(d0.measures) : P.seriesColors(p);
     // 系列ごと（版 3.41.0。利用者の要望 1: 個別に詳細も決める）: 色（見本は描いた色そのもの）・数値ラベル（パネルの数値に従う・上・下・出さない）・線（実線・破線）
-    const lineish = LINE_VIS.has(p.visual), combo = COMBO_VIS.has(p.visual);
+    const lineish = LINE_VIS.has(p.visual), combo = COMBO_VIS.has(P.shapeOf(p, d0));
     const group = (name, html) => `<span class="de-sgrp"><small>${name}</small>${html}</span>`;
     const AUTO_NAME = { bar: "棒", line: "線", area: "面", left: "左", right: "右" };
     // 手で決めた系列は「自動」とだけ（「線」を押したのに「自動（線）」も並ぶと、差が分からない: 2026-10-combo の 2 回目の採点）

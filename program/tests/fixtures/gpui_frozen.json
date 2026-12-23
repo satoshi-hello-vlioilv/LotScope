@@ -3,12 +3,12 @@
  "stages": {
   "G1": {
    "app/static/css/dashboard.css": "dd05a9725258f450a2efd94ae0821a330c865cc8501023796f46b330e687c0d1",
-   "app/static/js/dashboard.js": "209a9f9e31d8bb6db1dc1507ee5eebf06269012512f46b07cd28573dbd689893",
+   "app/static/js/dashboard.js": "8cc347b92787537eb100f6835791b5a036e5e7f1b65b01c028d99049b5c5778c",
    "app/static/js/dashboard-drill.js": "c085b585d013d982e98b9a12a7dc6c5d45f8cc6db15fea7998f80c52b9e7b03c",
-   "app/static/js/dashboard-editor.js": "97b022e3f97b8c6d17fc21816dfc014dc2ba3808780f3118e540c0626fffb780",
+   "app/static/js/dashboard-editor.js": "0deb60d7b1a4a4021dcd8fe592acecb40e7686e1a570e16cd00444891dce267b",
    "app/static/js/dashboard-filter.js": "e0298f10be71d4fad84530faf743a93f4367de08b7db5c5a2c2cbf2a0d069f96",
    "app/static/js/dashboard-ops.js": "29f12f2869b2263606270353e2c06acb49fd823bf0fc9962f94f1e22d295160f",
-   "app/static/js/dashboard-panels.js": "65dde36844b55e39c38cc80d32c1e1b770ed1c3beebe23af64171fc921d2bde6",
+   "app/static/js/dashboard-panels.js": "d5a0e5ec0b1c0a6f9bc4a0776bdfa6a2dc2f64c4a2f92fd77c1d29f855f83073",
    "app/static/js/dashboard-slicer.js": "02c123fc6790ef647b6e6989f71c1b61b1deab351328ea4cf24b3938b197efdb",
    "app/static/js/dashboard-style.js": "7ba3a3c5378d2eb33a2ea821d0c0ac9a79fe99009865ba9f29ef6aa9c5611522"
   }

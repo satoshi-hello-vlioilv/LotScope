@@ -73,9 +73,9 @@
   }
   /** 横軸の項目の名前の置き方（縦棒・パレート・積み上げ・箱ひげ・バイオリン・項目の折れ線）: names・iw（軸の長さ）・H・step（何個おきに書くか）
       → {extra（下の余白に足す高さ）, every（何個おきに書くか）, text(i, x, y)（y は 1 段目の字の下の線）}。
-      書式で字の向き（xrot）を決めていなければ、1 段で入る → 2 段で入る → 斜め（35°。下の余白に入る長さまで切る）の順に選ぶ */
-  function catAxis(names, iw, H, ctx, step = 1) {
-    const px = AXPX(), gw = (iw / Math.max(1, names.length)) * step, slot = gw - 6, rot = F.xrot ? +F.xrot : 0;
+      書式で字の向き（xrot）を決めていなければ、1 段で入る → 2 段で入る → 斜め（35°。下の余白に入る長さまで切る）の順に選ぶ。turn … 書式の代わりの向き */
+  function catAxis(names, iw, H, ctx, step = 1, turn = 0) {
+    const px = AXPX(), gw = (iw / Math.max(1, names.length)) * step, slot = gw - 6, rot = F.xrot ? +F.xrot : turn;
     const need = Math.max(0, ...names.map((t) => textW(t, px)));
     if (!rot && need <= slot) return { extra: 0, every: step, text: (i, x, y) => `<text x="${x}" y="${y}" text-anchor="middle" class="pv-ax">${esc(names[i])}</text>` };
     // 2 段（高いグラフは 3 段）まで折って入るなら折る（横に読める。斜めより目が動かない）
@@ -305,12 +305,16 @@
     : `<span><i class="${kind === "line" ? "is-line" : ""}" style="--c:${color}"></i>${esc(name)}</span>`);
   const legendHtml = (items) => `<span class="pv-legend">${items.map(legendItem).join("")}</span>`;
   /** 縦の目盛りの置き場（下の端からの割合）。字が重ならない数だけ（低いグラフは 3 つか 2 つ） */
-  const axisFr = (h) => (h >= 110 ? [0, 0.25, 0.5, 0.75, 1] : h >= 54 ? [0, 0.5, 1] : [0, 1]);
+  const axisFr = (h, whole) => ((h >= 110 || whole === 1) && WHOLE_FR[whole]) || (h >= 110 ? [0, 0.25, 0.5, 0.75, 1] : h >= 54 ? [0, 0.5, 1] : [0, 1]);
+  /** 整数だけの小さな図（本数・件数）の目盛り: 4 等分では 1.5 本・4.5 本になる上の端は、整数になる刻みで（版 3.184.0） */
+  const WHOLE_FR = { 1: [0, 1], 2: [0, 0.5, 1], 6: [0, 1 / 3, 2 / 3, 1], 10: [0, 0.2, 0.4, 0.6, 0.8, 1] };
+  /** 値がどれも整数で 0 から始まる目盛りなら、その上の端（axisFr の whole）。ほかは 0 */
+  const wholeTop = (vals, max, lo) => (!lo && vals.every((v) => v == null || Number.isInteger(v)) ? max : 0);
   /** 左（か右）の目盛りと横の補助線（0〜max を 4 等分） */
-  function axisY(x0, y0, h, max, right, W, color = MUTED, fmtv = nf, lo = 0, grid = !right) {
+  function axisY(x0, y0, h, max, right, W, color = MUTED, fmtv = nf, lo = 0, grid = !right, whole = 0) {
     // 目盛りの字が重ならない数だけ（低いグラフ＝ダッシュボードの小さなパネルは 3 つか 2 つ）。lo … 縦軸の下の端（書式の ymin。既定 0）。
     // grid … 補助線を引くか（既定は左の目盛りだけ。左の目盛りが無いグラフは右の目盛りが引く）
-    return axisFr(h).map((f) => { const y = y0 + h * (1 - f); return `${!grid || F.grid === false ? "" : `<line x1="${x0}" x2="${W - 56}" y1="${y}" y2="${y}" class="pv-grid"/>`}<text x="${right ? W - 50 : x0 - 6}" y="${y + 4}" text-anchor="${right ? "start" : "end"}" fill="${color}" class="pv-ax">${esc(fmtv(lo + (max - lo) * f))}</text>`; }).join("");
+    return axisFr(h, whole).map((f) => { const y = y0 + h * (1 - f); return `${!grid || F.grid === false ? "" : `<line x1="${x0}" x2="${W - 56}" y1="${y}" y2="${y}" class="pv-grid"/>`}<text x="${right ? W - 50 : x0 - 6}" y="${y + 4}" text-anchor="${right ? "start" : "end"}" fill="${color}" class="pv-ax">${esc(fmtv(lo + (max - lo) * f))}</text>`; }).join("");
   }
   /** 範囲の目盛り（niceRange）と補助線。y は値 → 縦の位置 */
   const axisRange = (r, x0, x1, y) => r.ticks.filter((t, i, a) => a.length < 3 || Math.abs(y(a[0]) - y(a[a.length - 1])) / (a.length - 1) >= 16 || i % 2 === 0).map((t) => `${F.grid === false ? "" : `<line x1="${x0}" x2="${x1}" y1="${y(t)}" y2="${y(t)}" class="pv-grid"/>`}<text x="${x0 - 6}" y="${y(t) + 4}" text-anchor="end" class="pv-ax">${esc(nf(t))}</text>`).join("");
@@ -398,7 +402,9 @@
     const legend = trendLegend(t)
       + `<small class="pv-cnote">${n} 刻み・${esc(ctx.dimName(d.dims.rows[L]))}${m.nr > L + 1 ? "（上の段の小計で描きます）" : ""}`
       + `${labels.thin > 1 ? `・数値は ${labels.thin} 本おき${s.month ? "" : "（月を選ぶと全部出ます）"}` : ""}</small>`;
-    return { svg: svgOf(t.W, t.H, g, { time: "時系列のグラフ", line: "折れ線グラフ", area: "面グラフ", stackarea: "積み上げ面グラフ", combo: "組み合わせのグラフ" }[mode] || "グラフ"), legend };
+    return { svg: svgOf(t.W, t.H, g, { time: "時系列のグラフ", line: "折れ線グラフ", area: "面グラフ", stackarea: "積み上げ面グラフ", combo: "組み合わせのグラフ" }[mode] || "グラフ"), legend,
+      // 下の段（設備など）は図に出ないので、置いた効き目が分かるように言う（版 3.184.0）
+      note: ctx.compact && m.nr > L + 1 ? `${d.dims.rows.slice(L + 1).map((x) => ctx.dimName(x).replace(/（.*$/, "")).join("・")}は合わせて描いています` : "" };
   }
   /** 凡例の順: データどうしの計算（不良率など。版 3.183.0）を先に（系列が多くて後ろが入りきらないときも、見たい数の名が残る） */
   const calcFirst = (d, series) => { const calc = (q) => (d.measures[q.j] || {}).role === "calc"; return [...series.filter(calc), ...series.filter((q) => !calc(q))]; };
@@ -419,7 +425,7 @@
     const tickOf = (k) => (ax.cat ? lab(k) : tickText(k, ax.part));
     // 右の目盛りを描くときは、目盛りの字の分だけ右を空ける（詰めた形の 40px では字が棒に重なった: 2026-10-dashlink の採点）
     // 基準線があれば、その名前の分も右を空ける（refPad。cut … 足した空き: 右の目盛りの字と補助線の右の端はこの分だけ左へ）
-    const base = hasRight ? Math.max(56, pad(ctx, 60, 40)) : pad(ctx, 60, 40), { pr, off } = refPad(base, hasRight), cut = pr - base;
+    const base = hasRight ? Math.max(56, pad(ctx, 60, 40)) : pad(ctx, 60, 16), { pr, off } = refPad(base, hasRight), cut = pr - base;
     const pl = pad(ctx, 60, 44), pt = months ? 30 : LBL.top ? 22 : 12, iw = W - pl - pr;
     const cat = ax.cat ? catAxis(ax.ticks.map(tickOf), iw, H, ctx) : null;      // 項目の軸は字の幅で置き方を決める（版 3.47.0）
     const pb = pad(ctx, 40, 26) + (cat ? cat.extra : tiltPad(ax.ticks.map(tickOf))), ih = H - pt - pb;
@@ -458,13 +464,12 @@
       if (f.kind) q.kind = f.kind; else if (auto) q.kind = i === 0 ? "bar" : "line";
       if (f.axis) q.axis = f.axis; else if (auto && !oneAxis(q.j)) q.axis = "auto";
     });
-    // 横に並べる段（日付など）ごとの値。その下にも段があれば、その段の小計（段の頭の組の数）を使う
+    // 横に並べる段（日付など）ごとの値。その下にも段があれば、答えの中のその段の小計を使う
+    // （版 3.184.0。前は小計の行を出さない組みで葉を足し上げ、平均や重なりを除くロット数が実際より大きく出た）
     const at = (r) => ax.at(r.path[L]);
     const pick = (ser) => {
       const v = new Array(n).fill(null);
-      const rowsAt = m.nr > L + 1 ? m.rows.filter((r) => r.type === "sub" && r.path.length === L + 1) : dataRows(m);
-      rowsAt.forEach((r) => { const i = at(r); if (i >= 0) v[i] = m.value(r, ser.c, ser.j); });
-      if (m.nr > L + 1 && !rowsAt.length) dataRows(m).forEach((r) => { const i = at(r); if (i >= 0) v[i] = (v[i] || 0) + (m.value(r, ser.c, ser.j) || 0); });
+      dataRows(m).forEach((r) => { const i = at(r); if (i >= 0 && v[i] == null) v[i] = m.value({ path: r.path.slice(0, L + 1) }, ser.c, ser.j); });
       return v;
     };
     // 時の段の足し上げる値（件数・ロット数・合計）は、無い日を 0 に（作業しなかった日＝0。線が途切れない）。平均などは無いまま
@@ -505,11 +510,13 @@
     const { series, pl, pt, ih, maxL, loL, maxR, loR } = t, W = t.W - t.cut;
     const rq = series.find((q) => q.axis === "right"), left = !rq || series.some((q) => q.axis === "left");
     // 補助線は描く所の右の端まで（前は右の余白 56px で止まり、右の目盛りが無い図では右端の棒が線の外に出た）
-    let g = left ? axisY(pl, pt, ih, maxL, false, t.W - t.pr + 56, series.some((q) => q.axis === "left" && q.kind === "bar") ? COLORS[0] : MUTED, nf, loL) : "";
-    if (rq) g += axisY(pl, pt, ih, maxR, true, W, rq.extra ? rq.color : COLORS[1], nf, loR, !left);
+    const vals = (side) => series.filter((q) => q.axis === side).flatMap((q) => q.v), wL = wholeTop(vals("left"), maxL, loL), wR = wholeTop(vals("right"), maxR, loR);
+    let g = left ? axisY(pl, pt, ih, maxL, false, t.W - t.pr + 56, series.some((q) => q.axis === "left" && q.kind === "bar") ? COLORS[0] : MUTED, nf, loL, true, wL) : "";
+    if (rq) g += axisY(pl, pt, ih, maxR, true, W, rq.extra ? rq.color : COLORS[1], nf, loR, !left, wR);
     // 目盛りの字の枠（版 3.182.0）: 値の札の障りにする（前は右の端の日の札が右の目盛りの字に重なった）
     const box = (f, x, text, right) => { const w = String(text).length * 6.4, y = pt + ih * (1 - f); return { x0: right ? x : x - w, x1: right ? x + w : x, y0: y - 5, y1: y + 5, pt: true }; };
-    t.tickBoxes = axisFr(ih).flatMap((f) => [left && box(f, pl - 6, nf(loL + (maxL - loL) * f), false), rq && box(f, W - 50, nf(loR + (maxR - loR) * f), true)].filter(Boolean));
+    t.tickBoxes = [...(left ? axisFr(ih, wL).map((f) => box(f, pl - 6, nf(loL + (maxL - loL) * f), false)) : []),
+      ...(rq ? axisFr(ih, wR).map((f) => box(f, W - 50, nf(loR + (maxR - loR) * f), true)) : [])];
     return g;
   }
   /** 推移の棒・面・線: 積み上げの棒 → 積み上げ面 → 棒（2 つ以上は横に並べる）→ 面 → 線と点 */
@@ -633,7 +640,9 @@
     allLines.forEach((q) => q.v.forEach((v, i) => { if (v != null) placed.push({ x0: x(i) - 3.5, x1: x(i) + 3.5, y0: y(v, q) - 3.5, y1: y(v, q) + 3.5, pt: true }); }));
     // 棒も障り（線のラベルが棒の頭に被らない。同じ 2 回目の採点: 「2,864.6」が棒の上に被った）
     const bars = barQ.flatMap((q) => q.v.map((v, i) => (v ? { x0: x(i) - bw / 2, x1: x(i) + bw / 2, y0: Math.min(zero(q), y(v, q)), y1: Math.max(zero(q), y(v, q)) } : null)).filter(Boolean));
-    const onBar = (b) => bars.some((o) => b.x0 < o.x1 && o.x0 < b.x1 && b.y0 < o.y1 && o.y0 < b.y1);
+    // 札には 2px の白い縁がある: 棒の頭のすぐ上に置けば頭を欠き、棒の幅いっぱいに置けば棒が上下 2 つに見えた（版 3.184.0 の 3 回目の採点）
+    const onBar = (b) => bars.some((o) => b.x0 < o.x1 && o.x0 < b.x1 && b.y0 < o.y1 && o.y0 < b.y1 + 2);
+    const inBar = (b) => bars.some((o) => o.x0 <= b.x0 - 4 && b.x1 + 4 <= o.x1 && o.y0 <= b.y0 && b.y1 <= o.y1);
     const shown = new Map();         // 同じ日に同じ値の系列は、ラベルを 1 つにまとめる（字の色は墨）
     lineQ.forEach((q) => {
       const th = thinOf(q.v, iw / Math.max(n, 1), (v) => lf(v, q.name)), pos = serFmt(q.name).label, tint = series.length > 1 ? q.color : "";
@@ -645,13 +654,13 @@
         const cy = y(v, q), others = lineQ.filter((r) => r !== q && r.v[i] != null && r.v[i] !== v).map((r) => r.v[i]);
         const low = pos === "below" || (pos !== "top" && others.length > 0 && others.every((o) => v < o));
         // 置き場の候補: 上・下（自動は値の小さい系列が下）、次に点に掛けたまま左右へずらした所（書式で決めた側は点の右・左）。
-        // 自動は、線の脚も棒も避けられる所 → 自分の棒の上で線を避けられる上・下（字が棒の幅に入るときだけ。
-        // はみ出すと縁取りが棒を横に切る）。無ければ出さない（値は点に指を置けば見える。版 3.182.0:
+        // 自動は、線の脚も棒も避けられる所 → 自分の棒の中で線を避けられる上・下（札の両脇に棒の色が残るときだけ。
+        // 幅いっぱいだと縁取りが棒を横に切る）。無ければ出さない（値は点に指を置けば見える。版 3.182.0:
         // 前は札を線の上に敷き、線が点の手前で切れて見えた・横の候補が隣の日の棒に乗り、隣の日の値に見えた）
         const w = String(lf(v, q.name)).length * 6.4 + 4, side = w / 2 + 6;
         const ud = (low ? [[0, 15], [0, -7]] : [[0, -7], [0, 15]]).map(([dx, dy]) => [x(i) + dx, cy + dy]);
         // 横へ逃がすのは、札が自分の点の上（下）に掛かったままの所まで（前は点の間へ出て、どの点の値か迷った。版 3.182.0）
-        const near2 = w / 2 - 4, tries = [...ud, ...ud.flatMap(([, by]) => [near2 / 2, -near2 / 2, near2, -near2].map((dx) => [x(i) + dx, by]))];
+        const near2 = w / 2 - 4, tries = [...ud, [x(i), cy - 10], ...ud.flatMap(([, by]) => [near2 / 2, -near2 / 2, near2, -near2].map((dx) => [x(i) + dx, by]))];
         const at = ([cx, by]) => ({ x0: cx - w / 2, x1: cx + w / 2, y0: by - 11, y1: by + 2 });
         // 自動は最初の日より左・最後の日より右へ逃がさない（左の端の日の札が左へ逃げ、目盛りの数に見えた）
         const auto = !last && pos !== "top" && pos !== "below", inDays = ([cx]) => cx >= x(0) - 0.5 && cx <= x(n - 1) + 0.5;
@@ -662,7 +671,7 @@
         const sides = (dy) => [[side, dy], [-side, dy]].map(([dx, d]) => [x(i) + dx, cy + d]);
         const near = [ud[0], ...sides(low ? 13 : -5)], far = [ud[1], ...sides(low ? -5 : 13)];
         const order = !auto ? [...[...near, ...far].filter(free).map((p) => [p, false]), ...ud.map((p) => [p, !free(p)])]
-          : [...tries.filter((p) => free(p) && !onBar(at(p))), ...(w - 4 <= bw ? ud.filter((p) => free(p) && onBar(at(p))) : [])].map((p) => [p, false]);
+          : [...tries.filter((p) => free(p) && !onBar(at(p))), ...ud.filter((p) => free(p) && inBar(at(p)))].map((p) => [p, false]);
         const put = (p, plate) => labelAt(placed, p[0], p[1], lf(v, q.name), same.length ? "" : tint, W, Math.max(1, pt - 14), base0, plate);
         let txt = "";
         for (const [p, plate] of order) { txt = put(p, plate); if (txt) break; }
@@ -717,7 +726,43 @@
 
   /* ================= 比べる ================= */
   /** 行の葉の名前（時の段なら書式の日付の形。そうでなければ行の名前） */
-  const catName = (m, d, r) => (d.dims.rows[r.path.length - 1] && isTimeDim(d.dims.rows[r.path.length - 1]) ? tickLabel(m, d, r) : m.rowName(r));
+  const isDayLeaf = (d, r) => !!d.dims.rows[r.path.length - 1] && isTimeDim(d.dims.rows[r.path.length - 1]);
+  const upName = (m, r) => m.rowName({ path: r.path.slice(0, -1) });
+  /** 棒の名前: いちばん下の段が時の段なら短い日付。上の段（設備など）があれば頭に付ける（版 3.184.0。前は 9/20 だけが設備の数だけ並び、どの設備か分からなかった） */
+  const catName = (m, d, r) => (!isDayLeaf(d, r) ? m.rowName(r) : r.path.length > 1 ? `${upName(m, r)} ${tickLabel(m, d, r)}` : tickLabel(m, d, r));
+  /** 縦棒の上の段の帯 [{from, to, name}]: 行が「設備など → 日付」で、上の段が 1 続きずつ並ぶとき（並べ替えでばらけた・日付だけなら null） */
+  const upBands = (m, d, data) => {
+    if (!data.length || data[0].path.length < 2 || !isDayLeaf(d, data[0])) return null;
+    const out = [];
+    data.forEach((r, i) => { const name = upName(m, r), b = out[out.length - 1]; if (b && b.name === name) b.to = i; else out.push({ from: i, to: i, name }); });
+    return new Set(out.map((b) => b.name)).size === out.length ? out : null;
+  };
+  /** 上の段の帯がある縦棒の日付: 帯ごとに数え始めて every おきに書く（前は通しで間引き、設備ごとに出る日が違った）→ 書く番号の Set */
+  const bandTicks = (n, every, bands) => {
+    const out = new Set();
+    let last = -Infinity;
+    (bands || [{ from: 0, to: n - 1 }]).forEach((b, q, all) => {
+      for (let i = b.from; i <= b.to; i += every) if (i - last >= every && (i === b.from || q === all.length - 1 || b.to + 1 - i >= every)) { out.add(i); last = i; }
+    });
+    return out;
+  };
+  /** 棒の上の値を書く棒 → 番号の Set。大きい値から順に置き、先に置いた札・隣の棒・設備の境の線（seps）に掛かる札は書かない・境の線に近い札は 3px まで離す・札の間は 4px 空ける（2 と 2 が 22 に読めない）→ 棒の番号 → 字の真ん中の x
+      （版 3.184.0。前は何本おきかで間引き、いちばん高い棒に値が無いことがあった・札が隣の高い棒を欠いた）。1 つも置けなければ最大の棒に書く。
+      （自分の棒の幅に入る字は、隣の高い棒に接していても書く）
+      cands … [{id, v, bw, x（棒の真ん中）, y（字の下の線）, len（字数）}]・bodies … [{id, x0, x1, y0, y1}] */
+  const barLabels = (cands, bodies, seps) => {
+    const out = new Map(), placed = [];
+    const list = cands.slice().sort((a, b) => Math.abs(b.v) - Math.abs(a.v) || a.id - b.id);
+    list.forEach((c0) => {
+      const w = c0.len * 3.2, sep = seps.find((x) => Math.abs(x - c0.x) < w + 2), c = { ...c0, x: sep == null ? c0.x : sep + (c0.x < sep ? -1 : 1) * (w + 2) };
+      const y0 = c.y - 9, y1 = c.y + 1, hit = (b, pad) => b.x0 < c.x + w + pad && b.x1 > c.x - w - pad && b.y0 < y1 && b.y1 > y0;
+      if (placed.some((b) => hit(b, 4)) || bodies.some((b) => b.id !== c.id && hit(b, w * 2 <= c.bw ? 0 : 2)) || Math.abs(c.x - c0.x) > 3) return;
+      placed.push({ x0: c.x - w, x1: c.x + w, y0: y0 + 2, y1: y1 - 2 });      // 数字の高さは 8px。段違いの札は横に接しても読める
+      out.set(c.id, c.x);
+    });
+    if (!out.size && list.length) out.set(list[0].id, list[0].x);
+    return out;
+  };
   /** 縦棒・横棒・ロリポップ（dir: column・bar・lollipop）: 行の葉ごとに、列の葉（1 つ目の値）か値（グラフにする値を選ぶ）の棒（ロリポップは線と点） */
   function barChart(ctx, dir, wanted) {
     const { m, d, W, H } = ctx, data = dataRows(m).slice(0, 80), colsData = dataCols(m), j = chartAt(ctx);
@@ -733,25 +778,43 @@
     let g = "";
     if (dir !== "bar") {
       // 名前の置き方は字の幅で決める（1 段 → 2 段 → 斜め。書式で向きを決めていれば、その向き。版 3.47.0）
-      const pl = pad(ctx, 60, 44), pr = pad(ctx, 20, 10), pt = LBL.top ? 22 : 12, iw = W - pl - pr, cat = catAxis(names, iw, H, ctx);
+      const bands = upBands(m, d, data), pl = pad(ctx, 60, 44), pr = pad(ctx, 20, 10), pt = (LBL.top ? 22 : 12) + (bands ? 18 : 0), iw = W - pl - pr;
+      const xs = bands ? data.map((r) => tickLabel(m, d, r)) : names;
+      let cat = catAxis(xs, iw, H, ctx);
+      // 帯のある図は、もう少し立てれば全部の日付が入るなら 60° に（9 月だけが並び 10 月が出ない、をなくす）
+      if (bands && cat.every > 1) { const c2 = catAxis(xs, iw, H, ctx, 1, 60); if (c2.every === 1) cat = c2; }
       const pb = pad(ctx, 56, 30) + cat.extra, ih = H - pt - pb, gw = iw / Math.max(data.length, 1), bw = Math.max(2, Math.min(36, gw * 0.8 / series.length));
-      g += axisY(pl, pt, ih, max, false, W + 36, MUTED, nf, lo);
-      // 間引きは字の入る幅で決める（版 3.121.0。系列が 1 つなら棒の間の幅まで使える。前は棒の幅〈36px まで〉で決め、2 本の棒の 2 本目にラベルが付かなかった）
-      const thin = thinOf(vals.flat(), series.length > 1 ? bw : gw);
+      g += axisY(pl, pt, ih, max, false, W - pr + 56, MUTED, nf, lo, true, wholeTop(vals.flat(), max, lo));
+      const ticks = bandTicks(data.length, cat.every, bands), ns = series.length, lolli = dir === "lollipop", cands = [], bodies = [];
+      // 数値ラベルが両方: 棒の中に入る棒は中だけ・入らない棒は上（同じ数を 2 つ書かない。横棒と同じ）
+      const inFit = (v, q) => LBL.inside && !lolli && v && Math.abs(ih * frac(v) - ih * z) >= 16 && bw >= lf(v, q.name).length * 6.2 + 2;
+      const topY = (v) => pt + ih - ih * frac(v) - (lolli ? 9 : 4) * (v < 0 ? -1 : 1) + (v < 0 ? 9 : 0);
+      vals.forEach((row, i) => row.forEach((v, k) => {
+        const q = series[k], id = i * ns + k, x0 = pl + gw * i + (gw - bw * ns) / 2 + bw * k, a = pt + ih - ih * frac(v), b = pt + ih - ih * z;
+        if (v && !lolli) bodies.push({ id, x0, x1: x0 + bw, y0: Math.min(a, b), y1: Math.max(a, b) });
+        if (v && !inFit(v, q) && labelWant(q.name) && serFmt(q.name).label !== "below") cands.push({ id, v, bw, x: x0 + bw / 2, y: topY(v), len: String(lf(v, q.name)).length });
+      }));
+      const labeled = barLabels(cands, bodies, (bands || []).slice(1).map((b) => pl + gw * b.from));
       data.forEach((r, i) => {
         series.forEach((q, k) => {
-          const v = vals[i][k], h = ih * frac(v), y0 = pt + ih - ih * z, len = Math.abs(h - ih * z), neg = v < 0, bx = pl + gw * i + (gw - bw * series.length) / 2 + bw * k, c = fill(r, q);
+          const v = vals[i][k], h = ih * frac(v), y0 = pt + ih - ih * z, len0 = Math.abs(h - ih * z), len = len0 && Math.max(2, len0);
+          const neg = v < 0, bx = pl + gw * i + (gw - bw * series.length) / 2 + bw * k, c = fill(r, q);
           const tip = `<title>${esc(m.rowName(r))}${series.length > 1 ? ` / ${esc(q.name)}` : ""}: ${esc(fmt(v))}</title>`;
           if (dir === "lollipop") g += `<line x1="${bx + bw / 2}" x2="${bx + bw / 2}" y1="${y0}" y2="${pt + ih - h}" stroke="${c}" stroke-width="2"/><circle cx="${bx + bw / 2}" cy="${pt + ih - h}" r="${Math.max(3, Math.min(7, bw / 3))}" fill="${c}"${drA(r.path, q.c.path, q.j)}>${tip}</circle>`;
-          else g += `<rect x="${bx}" y="${neg ? y0 : pt + ih - h}" width="${bw}" height="${len}" fill="${c}"${drA(r.path, q.c.path, q.j)}>${tip}</rect>`;
-          // 数値ラベルが両方: 棒の中に入る棒は中だけ・入らない棒は上（同じ数を 2 つ書かない。横棒と同じ）
-          const inFit = LBL.inside && dir !== "lollipop" && v && len >= 16 && bw >= lf(v, q.name).length * 6.2 + 2;
-          if (!inFit && labelWant(q.name) && serFmt(q.name).label !== "below" && v && (i * series.length + k) % thin === 0) g += `<text x="${bx + bw / 2}" y="${pt + ih - h - (dir === "lollipop" ? 9 : 4) * (neg ? -1 : 1) + (neg ? 9 : 0)}" text-anchor="middle" class="pv-vl">${esc(lf(v, q.name))}</text>`;
-          if (inFit) g += `<text x="${bx + bw / 2}" y="${pt + ih - h + (neg ? -5 : 13)}" text-anchor="middle" class="pv-vl pv-in">${esc(lf(v, q.name))}</text>`;
+          else g += `<rect x="${bx}" y="${neg ? y0 : y0 - len}" width="${bw}" height="${len}" fill="${c}"${drA(r.path, q.c.path, q.j)}>${tip}</rect>`;
+          if (labeled.has(i * ns + k)) g += `<text x="${labeled.get(i * ns + k)}" y="${topY(v)}" text-anchor="middle" class="pv-vl" style="stroke-width:2.2px">${esc(lf(v, q.name))}</text>`;
+          if (inFit(v, q)) g += `<text x="${bx + bw / 2}" y="${pt + ih - h + (neg ? -5 : 13)}" text-anchor="middle" class="pv-vl pv-in">${esc(lf(v, q.name))}</text>`;
         });
-        if (i % cat.every === 0) g += cat.text(i, pl + gw * (i + 0.5), H - pb + 16);
+        if (ticks.has(i)) g += cat.text(i, pl + gw * (i + 0.5), H - pb + 16);
       });
       g += `<line x1="${pl}" x2="${W - pr}" y1="${pt + ih - ih * z}" y2="${pt + ih - ih * z}" class="pv-axis"/>` + refLines((v) => pt + ih * (1 - frac(v)), pl, W - pr, pt, pt + ih);
+      // 上の段（設備など）の境の点線と名前（月で区切った日の図と同じ見た目。帯に 1 字も入らなければ名前は出さない）
+      (bands || []).forEach((b) => {
+        const x0 = pl + gw * b.from, x1 = pl + gw * (b.to + 1);
+        if (b.from) g += `<line x1="${x0}" x2="${x0}" y1="${pt - (LBL.top ? 30 : 18)}" y2="${pt + ih}" class="pv-msep"/>`;
+        const t = fitW(b.name, x1 - x0 - 4, 11.5, 800);
+        if (t && (t === b.name || t.length > 2)) g += `<text x="${(x0 + x1) / 2}" y="${pt - (LBL.top ? 20 : 8)}" text-anchor="middle" class="pv-mname">${esc(t)}</text>`;
+      });
     } else {
       // 名前の字の幅（いちばん長い名前を測る。幅の 4 割まで）だけ左を空ける（版 3.47.0。前は字の数 × 12.5px・詰めない形は 160px 決め打ちで、長い名前が左へはみ出した）
       // 棒の太さ（版 3.149.0）: 行が高いとき（項目が少なく 1 行が 56px を超える）は 18px 止まりにせず、行の高さの 3 割強（30px まで）。前は 100px の行に 18px の細い棒で、白が目立った

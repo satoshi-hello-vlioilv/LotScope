@@ -859,6 +859,7 @@
     qEl.hidden = !qc.length;
     qEl.innerHTML = qc.map((c) => `<span class="db-qchip">${esc(c.text)}<button type="button" data-db-qdrop="${esc(c.key)}" aria-label="「${esc(c.text)}」の絞り込みを外す">×</button></span>`).join("");
     const body = el.querySelector(".db-pb"), foot = el.querySelector(".db-pf");
+    foot.hidden = true;                                    // 前の知らせの段の分まで低く測らない（版 3.184.0。知らせが消えても図が低いまま残った）
     const size = { w: body.clientWidth, h: body.clientHeight };
     let note = "";
     if (!a || (!a.d && !a.err)) body.innerHTML = '<div class="db-wcenter" hidden></div>';     // 待ちの円と字は paintWait が入れる（版 3.97.0）
