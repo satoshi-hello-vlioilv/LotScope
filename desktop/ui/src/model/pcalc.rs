@@ -162,11 +162,14 @@ impl Compose {
         }
         let ans = ans.filter(|a| a["cells"].is_array());
         let names = base_names(own);
+        // 長期推移の「見るもの」が割る数を決める間は、割る数の札と灰の札の段（基準の数）を出さない
+        let lt = super::ltkind::kind(&self.p).is_some();
         let fm = &self.p["fmt"];
         let num = |v: f64, m: &Value| panel::meas_fmt(fm, m).text(v);
         let items = ms
             .iter()
             .enumerate()
+            .filter(|(_, m)| !lt || s(m, "agg") != "base")
             .map(|(j, m)| {
                 let ex = num_expr::compile_with(s(m, "expr"), Some(&names), true).ok().flatten();
                 Item {
@@ -176,7 +179,7 @@ impl Compose {
                     out: prev(m, j, ans, raws, ex.as_ref(), &num),
                     quick: QUICK.iter().find(|q| **q == cur(m)).map(|q| q.to_string()),
                     dec: m["dec"].as_u64(),
-                    per: (s(m, "agg") != "base").then(|| s(m, "per").to_string()),
+                    per: (s(m, "agg") != "base" && !lt).then(|| s(m, "per").to_string()),
                     unit_ph: if m["utext"].is_null() {
                         let hint = match &fm["utext"] {
                             Value::String(t) => t.clone(),
@@ -198,7 +201,7 @@ impl Compose {
         Some(Band {
             items,
             all_head: (exprs >= 2).then(|| ms.iter().all(|m| !super::slice::truthy(&m["expr"]) || !super::slice::truthy(&m["hideExpr"]))),
-            note: ms.iter().any(|m| s(m, "agg") == "base"),
+            note: !lt && ms.iter().any(|m| s(m, "agg") == "base"),
         })
     }
 }

@@ -229,6 +229,8 @@ pub enum Body {
     Kpi(panel::Kpi),
     Bars(panel::Bars, panel::BarLayout),
     Trend(super::trend::Trend),
+    /// 長期推移・設備の実力（段 G2c-4e）
+    Long(super::long::Long),
     /// バブル（段 G2c-3 の前に移した形。利用者の求め 2026-12-17）
     Bubble(super::bubble::Bubble),
     /// 表・詰め方・列に分けた表ごとの列の幅
@@ -245,7 +247,8 @@ pub enum Body {
 const LOW_LINE: f32 = 16.;
 
 /// 設備ごとに並べられる形（ほかの形は後の段）
-const FACET_OK: [&str; 10] = ["kpi", "none", "bar", "column", "time", "line", "area", "combo", "stackarea", "bubble"];
+const FACET_OK: [&str; 12] =
+    ["kpi", "none", "bar", "column", "time", "line", "area", "combo", "stackarea", "bubble", "longterm", "capacity"];
 
 /// 基準線の名前の幅を測って入れる。
 fn name_refs(t: &mut super::trend::Trend, measure: Measure) {
@@ -269,7 +272,8 @@ fn fig(p: &Value, d: &Value, (w, h, grow): (f32, f32, f32), meta: &str, srcs: &[
                 k.fit = super::kpilay::fit(&k, &one["fmt"], cw - facet::PAD_W + 8., ch - facet::PAD_H, measure);
                 return (Body::Kpi(k), String::new());
             }
-            fig(one, a, ((cw - facet::PAD_W).max(60.), (ch - facet::PAD_H).max(40.), 0.), "", srcs, measure)
+            // 組んでいる間に縮めた分も、図の高さの割合で分ける（小さい図の凡例が、縮めた間だけ消えた）
+            fig(one, a, ((cw - facet::PAD_W).max(60.), (ch - facet::PAD_H).max(40.), grow * ch / h.max(1.)), "", srcs, measure)
         });
         foot = f.more.clone();
         return (Body::Facets(f), foot);
@@ -308,6 +312,12 @@ fn fig(p: &Value, d: &Value, (w, h, grow): (f32, f32, f32), meta: &str, srcs: &[
             name_refs(&mut t, measure);
             foot = super::trend::below_note(d);
             Body::Trend(t)
+        }
+        "longterm" | "capacity" => {
+            let (mut t, note) = super::long::long(p, d, w.floor().max(60.), h.floor().max(40.), grow, measure);
+            t.refs.iter_mut().for_each(|r| r.tw = measure(&r.text, t.fs, true) + 4.);
+            foot = note;
+            Body::Long(t)
         }
         "bubble" => Body::Bubble(super::bubble::bubble(p, d, w, h)),
         "board" => {

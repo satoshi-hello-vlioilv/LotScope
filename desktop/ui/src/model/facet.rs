@@ -118,7 +118,13 @@ fn left_out(notes: &[String]) -> Option<String> {
 
 /// 並べた図を作る。draw … 1 つの図（その設備だけの組み・答え・幅・高さ）を描く係（図と下の知らせ）。
 pub fn facets(panel: &Value, d: &Value, w: f32, h: f32, draw: impl Fn(&Value, &Value, f32, f32) -> (Body, String)) -> Facets {
-    let fs = same_days(panel, arr(&d["facets"]));
+    let mut fs = same_days(panel, arr(&d["facets"]));
+    // 期間も渡す（長期推移の途中の月は期間の終わりで決まる。渡さないと、設備ごとの図だけ途中の月も月平均に入れていた）
+    for f in &mut fs {
+        if f["answer"]["period"].is_null() {
+            f["answer"]["period"] = d["period"].clone();
+        }
+    }
     let (w, h) = (w.floor().max(60.), h.floor().max(40.));
     let kpi = s(panel, "visual") == "kpi";
     let (cols, shown, cw, ch) = facet_grid(fs.len(), w, h, kpi);
@@ -133,9 +139,16 @@ pub fn facets(panel: &Value, d: &Value, w: f32, h: f32, draw: impl Fn(&Value, &V
     // 縦軸は全部の小さな図で同じ（設備どうしを高さで比べられる）
     let ms = arr(&d["measures"]).len().max(1);
     let j = (panel["body"]["chartAt"].as_u64().unwrap_or(0) as usize).min(ms - 1);
-    let top = fs.iter().take(shown).map(|f| leaf_max(panel, &f["answer"], j)).fold(0., f64::max);
     let mut one = panel.clone();
     one["esplit"] = json!("");
+    // 長期推移・設備の実力の棒は月の合計・割った値なので、日の値でなく描いた図の縦軸の上でそろえる
+    let long = matches!(s(panel, "visual"), "longterm" | "capacity");
+    let high = |f: &Value| match long.then(|| draw(&one, &f["answer"], cw, ch).0) {
+        Some(Body::Long(t)) => t.top,
+        _ => leaf_max(panel, &f["answer"], j),
+    };
+    let top = fs.iter().take(shown).map(high).fold(0., f64::max);
+    let top = super::panel::ref_top(&panel["fmt"], top);
     if !one["fmt"].is_object() {
         one["fmt"] = json!({});
     }
@@ -146,13 +159,20 @@ pub fn facets(panel: &Value, d: &Value, w: f32, h: f32, draw: impl Fn(&Value, &V
         one["fmt"]["ymax"] = json!(top);
     }
     let mut cut = String::new(); // 小さな図が行を切ったときの知らせ（「新しい方の 5 / 14 を…」の頭）
-    let mut notes: Vec<String> = Vec::new();
+    let (mut notes, mut marks): (Vec<String>, Vec<String>) = Default::default();
     let items = (0..shown)
         .map(|i| {
             one["_facetColor"] = json!(look::hex_text(color(i)));
             let (body, note) = draw(&one, &fs[i]["answer"], cw, ch);
             if let (true, Some((head, _))) = (cut.is_empty(), note.split_once(" / ")) {
                 cut = format!("図ごとに{head} 行まで");
+            }
+            // 長期推移の目盛りの ※ のわけは、並べた図の下で 1 回だけ言う（前は ※ だけが出て、わけがどこにも無かった）
+            for x in note.split('・').filter(|x| long && x.starts_with('※')) {
+                let x = x.split_once("は途中なので、").map_or(x.to_string(), |(m, _)| format!("{m}は途中（月平均に含めず）"));
+                if !marks.contains(&x) {
+                    marks.push(x);
+                }
             }
             if s(panel, "visual") == "none" {
                 notes.push(note);
@@ -166,7 +186,7 @@ pub fn facets(panel: &Value, d: &Value, w: f32, h: f32, draw: impl Fn(&Value, &V
     }
     let more =
         if fs.len() > shown { format!("ほか {} 設備（大きくすると増えます）", fs.len() - shown) } else { String::new() };
-    let more = [cut, more].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join("・");
+    let more = [cut].into_iter().chain(marks).chain([more]).filter(|x| !x.is_empty()).collect::<Vec<_>>().join("・");
     Facets { cols, cw, ch, items, more }
 }
 
@@ -236,7 +256,52 @@ mod tests {
         assert_eq!(tops(json!({"visual": "time"})), all("11.0"));
         assert_eq!(tops(json!({"visual": "bar"})), all("6.0"));
         assert_eq!(tops(json!({"visual": "bar", "fmt": {"ymax": 20}})), all("20"));
+        assert_eq!(tops(json!({"visual": "bar", "fmt": {"refs": [{"value": 8}]}})), all("8.0"), "基準線も入る高さ");
         assert_eq!(tops(json!({"visual": "kpi"})), all("null"));
+    }
+
+    /// 長期推移の縦軸は、日の値でなく描いた図の上（月の合計）でそろえる（前は日の最大で棒が切れ、8 も 14 も同じ高さに見えた）。
+    #[test]
+    fn facets_of_long_term_share_the_month_top() {
+        let one = |v: i64| {
+            let cells: Vec<Value> = (1..=3).map(|k| json!({"r": [format!("2026-09-0{k}")], "c": [], "v": [v]})).collect();
+            json!({"dims": {"rows": [{"column": "@workday", "part": ""}], "cols": []}, "measures": [{"agg": "lots"}], "cells": cells})
+        };
+        let d = json!({"measures": [{"agg": "lots"}], "facets": [{"name": "A", "answer": one(3)}, {"name": "B", "answer": one(6)}]});
+        let est = |t: &str, z: f32, _: bool| t.chars().count() as f32 * z;
+        let go = |p: &Value, a: &Value, w: f32, h: f32| {
+            let (t, n) = super::super::long::long(p, a, w, h, 0., &est);
+            (Body::Long(t), n)
+        };
+        let f = facets(&json!({"visual": "longterm", "source": "work"}), &d, 900., 400., go);
+        let tops: Vec<f64> = f.items.iter().map(|x| if let Body::Long(t) = &x.body { t.top } else { 0. }).collect();
+        assert_eq!(tops, [20., 20.], "月の合計は 9 と 18");
+    }
+
+    /// 並べた図も、途中の月は期間の終わりで決めて月平均に入れない（前は期間が渡らず、8 と 1 で 4.5 になった）。基準線も縦軸に入る。
+    #[test]
+    fn facets_keep_the_period_and_the_targets() {
+        let one = |sep: i64, oct: i64| {
+            let cells = json!([{"r": ["2026-09-20"], "c": [], "v": [sep]}, {"r": ["2026-10-02"], "c": [], "v": [oct]}]);
+            json!({"dims": {"rows": [{"column": "@workday", "part": ""}], "cols": []}, "measures": [{"agg": "lots"}], "cells": cells})
+        };
+        let d = json!({"measures": [{"agg": "lots"}], "period": {"ranges": [{"from": "2026-09-01", "to": "2026-10-03"}]},
+            "facets": [{"name": "A", "answer": one(8, 1)}, {"name": "B", "answer": one(6, 2)}]});
+        let est = |t: &str, z: f32, _: bool| t.chars().count() as f32 * z;
+        let go = |p: &Value, a: &Value, w: f32, h: f32| {
+            let (t, n) = super::super::long::long(p, a, w, h, 0., &est);
+            (Body::Long(t), n)
+        };
+        let p = json!({"visual": "longterm", "source": "work", "fmt": {"refs": [{"value": 30, "label": "目標"}]}});
+        let f = facets(&p, &d, 1600., 400., go);
+        for (x, avg) in f.items.iter().zip(["8", "6"]) {
+            let Body::Long(t) = &x.body else { panic!("長期推移の図でない") };
+            assert!(t.texts.iter().any(|q| q.text == format!("2026年の月平均（1 か月） {avg}")), "{:?}", t.texts);
+            assert!(t.top >= 30. && t.refs[0].text == "目標 30", "{} {}", t.top, t.refs[0].text);
+        }
+        // 目盛りの ※ のわけは、狭い図でも下の知らせで 1 回だけ言う
+        let f = facets(&p, &d, 620., 200., go);
+        assert_eq!(f.more, "※ 10月は途中（月平均に含めず）");
     }
 
     /// 小さな図の日付は全部の設備で同じ: 無い日は、足し上げる値なら 0・率や平均なら空。足し上げない値の横棒には足さない。
