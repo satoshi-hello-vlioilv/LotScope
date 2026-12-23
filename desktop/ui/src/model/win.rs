@@ -67,6 +67,8 @@ pub struct Edge {
     pub name: &'static str,
     pub date: String,
     pub hour: u32,
+    /// 時の欄の字（分のある時刻〈期間の日の端 5:45 など〉はそのまま）
+    pub time: String,
     pub open: bool,
     pub steps: Vec<Chip>,
     /// 日を選ぶ暦（開いているときだけ）
@@ -325,6 +327,7 @@ pub fn pop(i: &WinIn, st: &State) -> WinPop {
                 name,
                 date: ymdhm(t)[..10].to_string(),
                 hour: when(t).hour(),
+                time: hm(t),
                 open: i.sel == key,
                 cal: i.cal.as_ref().filter(|c| c.0 == key).map(|c| {
                     let per = json!({"kind": "range", "from": ymdhm(a)[..10], "to": ymdhm(b)[..10]});
@@ -383,11 +386,21 @@ pub fn badge(p: &Value, d: &Value) -> Option<Badge> {
 }
 
 impl Badge {
+    /// 率の名（詰めるときは「全体の」を省く: 題を切らない）。
+    pub fn name(&self) -> &str {
+        let n = self.rate[0].as_str();
+        if self.short.0 {
+            n.strip_prefix("全体の").unwrap_or(n)
+        } else {
+            n
+        }
+    }
+
     /// 札の幅（.og-badge: 左右の余白 10・枠 1・間 6・率は 16 の極太。.og-nbadge は左の外の余白 4）。
     pub fn widths(&self, measure: Measure) -> Vec<f32> {
         let small = |t: &str, off: bool| if off { 0. } else { 6. + measure(t, 12., false) };
         let r = &self.rate;
-        let mut out = vec![22. + measure(&r[0], 12., false) + 6. + measure(&r[1], 16., true) + small(&r[2], self.short.0)];
+        let mut out = vec![22. + measure(self.name(), 12., false) + 6. + measure(&r[1], 16., true) + small(&r[2], self.short.0)];
         if let Some(n) = &self.no_end {
             out.push(4. + 22. + measure(&n[0], 12., true) + small(&n[1], self.short.1));
         }

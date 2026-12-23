@@ -692,6 +692,8 @@ struct HeadFit {
     warn_count: bool,
     /// 編集で、畳んでも題が切れる: 操作を「⋯」1 つに畳む（絞るも出さない）。組んでいるパネルは絞るだけを外す
     more: bool,
+    /// それでも題が切れる: 「区間なし」の札を注意の札の 1 件に移す
+    fold_end: bool,
 }
 
 /// 見出しの段の字を太字 12px の小さなボタン（.db-pbtn: 左右の余白 9・枠 1）の幅。
@@ -703,8 +705,13 @@ fn pbtn_w(t: &str, icon: bool, measure: Measure) -> f32 {
 /// スライサーの印を絵だけに → 注意の札を絵と件数に、の順に畳む（今の画面の paintPanel と同じ順）。中身の幅は枠と左右の余白 12 を除く。
 fn head_fit(h: &HeadParts, measure: Measure) -> HeadFit {
     let inner = h.w - 2. * grid::PANEL_BORDER - 24.;
-    let mut fit =
-        HeadFit { own_short: (false, false), badge_icon: !h.badge.is_empty() && inner <= dash::NARROW, warn_count: false, more: false };
+    let mut fit = HeadFit {
+        own_short: (false, false),
+        badge_icon: !h.badge.is_empty() && inner <= dash::NARROW,
+        warn_count: false,
+        more: false,
+        fold_end: false,
+    };
     // 道具の幅: 見ているとき「絞る」と「組む」・編集のとき絵だけの 4 つ（.db-pbtn.is-ic: 28。数・消す？は字の分広い）・狭いと ⋯（30）
     let ic = |t: &str| if t.is_empty() { 28. } else { 12. + 13. + 4. + measure(t, 12., true) + 2. };
     let mut tools: Vec<f32> = match h.tools {
@@ -734,7 +741,9 @@ fn head_fit(h: &HeadParts, measure: Measure) -> HeadFit {
             items.push(if fit.badge_icon { 5. + 12. + 5. + 2. } else { 7. + 11. + 3. + measure(h.badge, 11.5, true) + 7. + 2. });
         }
         if let Some(o) = h.own {
-            items.extend(win::Badge { short: fit.own_short, ..o.clone() }.widths(measure));
+            let mut o = win::Badge { short: fit.own_short, ..o.clone() };
+            o.no_end = o.no_end.filter(|_| !fit.fold_end);
+            items.extend(o.widths(measure));
         }
         items.push(0.);
         // 注意の札の字（.db-warnb > span）の幅と、上限で切れた分（縮む札だけ。件数の形は縮めない）
@@ -743,7 +752,7 @@ fn head_fit(h: &HeadParts, measure: Measure) -> HeadFit {
             // .db-warnb: 左の余白 7・絵 14・間 5・字・右の余白 9。上限は min(26em, 60%)。件数の形は縮めない
             let more = if w.more.is_empty() { 0. } else { 5. + measure(&w.more, 12., true) };
             let natural = if w.head.is_empty() || fit.warn_count {
-                7. + 14. + 5. + measure(&w.count.to_string(), 12., true) + more + 9.
+                7. + 14. + 5. + measure(&(w.count + usize::from(fit.fold_end)).to_string(), 12., true) + more + 9.
             } else {
                 7. + 14. + 5. + measure(&w.head, 12., true) + more + 9.
             };
@@ -780,11 +789,17 @@ fn head_fit(h: &HeadParts, measure: Measure) -> HeadFit {
             fit.warn_count = true;
         } else if title_cut && !fit.more && matches!(h.tools, super::edit::Tools::Edit { .. }) {
             // 操作を畳むと空くので、注意の札は字に戻して入るかを見る（形の札・スライサーの札は詰めたまま。切れるならまた件数に）
-            fit = HeadFit { own_short: (true, true), badge_icon: true, warn_count: false, more: true };
+            fit = HeadFit { own_short: (true, true), badge_icon: true, warn_count: false, more: true, fold_end: false };
             tools = vec![30.];
-        } else {
+        } else if title_cut && !fit.more && matches!(h.tools, super::edit::Tools::Composing { filt: true }) {
             // 組んでいるパネルは畳む操作が無い。代わりに絞るを外す（条件は組む所にある）。注意の札は件数のまま
-            fit.more |= title_cut && matches!(h.tools, super::edit::Tools::Composing { filt: true });
+            fit.more = true;
+            tools.remove(0);
+        } else if title_cut && !fit.fold_end && h.warn.is_some() && h.own.is_some_and(|o| o.no_end.is_some()) {
+            // 「区間なし」は注意の札の 1 件に移す（件数に入り、押すと全文。行の札にも出ている）
+            fit.fold_end = true;
+            fit.warn_count = true;
+        } else {
             return fit;
         }
     }
@@ -902,6 +917,13 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
             w.head.clear();
         }
     }
+    let mut own = own.map(|o| win::Badge { short: fit.own_short, ..o });
+    if let Some((w, [_, _, tip])) =
+        warn.as_mut().filter(|_| fit.fold_end).zip(own.as_mut().and_then(|o| if fit.fold_end { o.no_end.take() } else { None }))
+    {
+        w.count += 1;
+        w.all.push(tip);
+    }
     if fit.more {
         filt.clear();
         tools = match tools {
@@ -916,7 +938,7 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
         title_mark,
         badge,
         badge_icon: fit.badge_icon,
-        own: own.map(|o| win::Badge { short: fit.own_short, ..o }),
+        own,
         win,
         dot: (visual != "board").then(|| dash::source_color(s(p, "source"))),
         sub,
@@ -1067,9 +1089,18 @@ mod tests {
             num: None,
         };
         let fit = |pw, t| head_fit(&h(pw, t), &estimate);
-        assert_eq!(fit(700., "9月の実績本数"), HeadFit { own_short: (false, false), badge_icon: false, warn_count: false, more: false });
-        assert_eq!(fit(470., "9月の実績本数"), HeadFit { own_short: (false, false), badge_icon: true, warn_count: false, more: false });
-        assert_eq!(fit(411., "9月の実績本数"), HeadFit { own_short: (false, false), badge_icon: true, warn_count: true, more: false });
+        assert_eq!(
+            fit(700., "9月の実績本数"),
+            HeadFit { own_short: (false, false), badge_icon: false, warn_count: false, more: false, fold_end: false }
+        );
+        assert_eq!(
+            fit(470., "9月の実績本数"),
+            HeadFit { own_short: (false, false), badge_icon: true, warn_count: false, more: false, fold_end: false }
+        );
+        assert_eq!(
+            fit(411., "9月の実績本数"),
+            HeadFit { own_short: (false, false), badge_icon: true, warn_count: true, more: false, fold_end: false }
+        );
         // 狭いパネル（中身 360 以下）は、はじめから印を絵だけに
         let narrow = HeadParts {
             w: 380.,
@@ -1107,7 +1138,7 @@ mod tests {
         let need =
             9. + estimate("前日の実績本数", 14., true) + (7. + 14. + 5. + estimate("読めない設備", 12., true) + 9.) + 4. * 28. + 8. * 7.;
         let fits = need + 2. * grid::PANEL_BORDER + 24.;
-        let none = HeadFit { own_short: (false, false), badge_icon: false, warn_count: false, more: false };
+        let none = HeadFit { own_short: (false, false), badge_icon: false, warn_count: false, more: false, fold_end: false };
         assert_eq!(head_fit(&h(fits), &estimate), none);
         assert_eq!(head_fit(&h(fits - 2.), &estimate), none, "2px は題と札で 1px ずつ縮むだけ（切れない）");
         assert!(head_fit(&h(fits - 8.), &estimate).warn_count, "題が 1px を超えて切れるなら件数に畳む");
@@ -1122,7 +1153,7 @@ mod tests {
             short: (false, false),
             ..win::badge(
                 &json!({"visual": "gantt"}),
-                &json!({"kind": "gantt", "total": {"rate": 0.24, "busyMin": 600, "shiftMin": 2400, "noEnd": 1}, "equips": []}),
+                &json!({"kind": "gantt", "total": {"rate": 0.24, "busyMin": 600, "shiftMin": 2400, "noEnd": 1}, "equips": [{"name": "ANF", "noEnd": 1, "why": {}}]}),
             )
             .unwrap()
         };
@@ -1142,13 +1173,19 @@ mod tests {
             head_fit(&h, &estimate)
         };
         let edit = Tools::Edit { armed: false };
-        assert_eq!(fit(1200., &edit), HeadFit { own_short: (false, false), badge_icon: false, warn_count: false, more: false });
-        let more = |warn_count| HeadFit { own_short: (true, true), badge_icon: true, warn_count, more: true };
+        assert_eq!(
+            fit(1200., &edit),
+            HeadFit { own_short: (false, false), badge_icon: false, warn_count: false, more: false, fold_end: false }
+        );
+        let more = |warn_count| HeadFit { own_short: (true, true), badge_icon: true, warn_count, more: true, fold_end: false };
         assert!((480..700).any(|w| fit(w as f32, &edit) == more(false)), "操作を畳んで空けば、注意の札は字のまま");
-        assert_eq!(fit(480., &edit), more(true), "それでも切れるなら件数に（「読め…」と切れた字は読めない）");
+        assert!((480..700).any(|w| fit(w as f32, &edit) == more(true)), "それでも切れるなら件数に（「読め…」と切れた字は読めない）");
         let c = fit(480., &Tools::Composing { filt: true });
         assert!(c.warn_count, "字に戻すと、絵だけに潰れて何の注意か件数も分からない");
         assert!(c.more, "絞るを外す（「組んでいます」の札がパネルの端で切れた）");
         assert!(!fit(480., &Tools::Composing { filt: false }).more, "外す物が無い");
+        // さらに狭ければ、「区間なし」の札は注意の札の 1 件に移して題に譲る
+        assert!(!fit(600., &edit).fold_end && fit(480., &edit).fold_end);
+        assert!(fit(480., &Tools::Composing { filt: true }).fold_end);
     }
 }

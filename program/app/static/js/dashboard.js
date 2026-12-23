@@ -849,10 +849,18 @@
     const tb = el.querySelector(".db-ph h3"), sb = el.querySelector(".db-ph .db-sbadge"), ob = el.querySelector(".db-ph .og-badge");
     const nbs = [...el.querySelectorAll(".db-ph .og-nbadge")], warnText = () => el.querySelector(".db-ph .db-warnb > span"), wl = warnText();
     const toCount = () => {
-      const x = warnText(), w = x && x.parentNode;
+      const w = el.querySelector(".db-ph .db-warnb"), x = w && w.querySelector("span,b");
       if (!x) return;
       w.classList.add("is-count");
       x.replaceWith(Object.assign(document.createElement("b"), { textContent: JSON.parse(w.dataset.notes || "[]").length }));
+    };
+    // それでも題が切れる稼働のガントは、「区間なし」の札を注意の札の 1 件に移す（件数に入り、押すと全文。行の札にも出ている。版 3.189.0）
+    const noEndToWarn = () => {
+      const nb = el.querySelector(".db-ph .og-nbadge"), w = el.querySelector(".db-ph .db-warnb");
+      if (p.visual !== "gantt" || !nb || !w || !cut(el.querySelector(".db-ph h3"))) return;
+      const notes = [...JSON.parse(w.dataset.notes || "[]"), nb.title];
+      w.dataset.notes = JSON.stringify(notes); w.title = notes.join("\n"); w.setAttribute("aria-label", `注意 ${notes.length} 件: ${notes.join("。")}`);
+      nb.remove(); toCount();
     };
     const folds = [() => ob && ob.classList.add("is-short"), () => nbs.forEach((b) => b.classList.add("is-short")),
       () => sb && sb.classList.add("is-icon"), () => nbs.forEach((b) => b.classList.contains("is-plain") && (b.hidden = true)),
@@ -869,6 +877,7 @@
       if (sw) ph.querySelector("h3").insertAdjacentHTML("afterend", badgeHtml.replace('class="db-sbadge"', 'class="db-sbadge is-icon"'));
       if (cut(el.querySelector(".db-ph h3")) || cut(warnText())) toCount();      // 「読め…」と切れた字より、件数（全文は押して見る）
     }
+    noEndToWarn();
     qEl.hidden = !qc.length;
     qEl.innerHTML = qc.map((c) => `<span class="db-qchip">${esc(c.text)}<button type="button" data-db-qdrop="${esc(c.key)}" aria-label="「${esc(c.text)}」の絞り込みを外す">×</button></span>`).join("");
     const body = el.querySelector(".db-pb"), foot = el.querySelector(".db-pf");

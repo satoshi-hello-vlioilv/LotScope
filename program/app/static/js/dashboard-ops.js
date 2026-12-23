@@ -131,7 +131,9 @@
       const y = AX + i * rh, bh = Math.max(8, Math.round(rh * 0.62)), by = y + (rh - bh) / 2;
       g.push(`<g class="og-row${i % 2 ? " is-alt" : ""}" data-i="${i}"><rect class="og-off" x="${LW}" y="${y + 1}" width="${TW}" height="${rh - 2}"/>`);
       (e.windows || []).forEach((w, k) => {
-        const a = X(ms(w[0])), b = X(ms(w[1]));
+        const a = X(ms(w[0])), next = e.windows[k + 1];
+        // 次の直との 1.5px 未満の間は埋める（勤務の外の斜線が、点のよごれに見えた）
+        let b = X(ms(w[1])); if (next && X(ms(next[0])) - b < 1.5) b = X(ms(next[0])) + 0.5;
         g.push(`<rect class="og-on" x="${a}" y="${y + 1}" width="${Math.max(0, b - a)}" height="${rh - 2}"><title>${esc(`${w[2]}（${w[3].slice(5).replace("-", "/")}）${hm(ms(w[0]))}〜${hm(ms(w[1]))}`)}</title></rect>`);
         // 直の境の線は、日ごとの目盛りになる長い範囲では日の境だけに（短い作業の棒と紛れる。版 3.189.0）
         if (k && (hourly || e.days.some((x) => x[0] === w[0]))) g.push(`<line class="og-sep" x1="${a}" x2="${a}" y1="${y + 1}" y2="${y + rh - 1}"/>`);
@@ -169,7 +171,7 @@
         if (rh < 18 || textW(t, 11, 700) + 20 > Math.min(TW * 0.4, 260)) t = `区間なし ${e.noEnd}`;
         const tw = textW(t, 11, 700), ph = Math.min(Math.max(rh - 4, 14), 18), py = y + (rh - ph) / 2, right = LW + TW - 6;
         const px = (nowOn && X(now) < right + 2 && X(now) > right - tw - 18 ? X(now) - 4 : right) - tw - 16;   // 「いま」の線が字を横切るなら、線の手前へ
-        g.push(`<g class="og-nb"><rect class="og-nbr" x="${px}" y="${py}" width="${tw + 16}" height="${ph}" rx="${ph / 2}"/><text class="og-nend" x="${px + 8}" y="${py + ph / 2 + 3.6}">${esc(t)}</text><title>${esc(tip)}</title></g>`);
+        g.push(`<g class="og-nb"><rect class="og-nbr" x="${px}" y="${py}" width="${tw + 16}" height="${ph}" rx="${ph / 2}"/><text class="og-nend" x="${px + 8}" y="${py + ph / 2 + 3.4}">${esc(t)}</text><title>${esc(tip)}</title></g>`);
       }
       g.push(`<text class="og-name${e.error ? " is-err" : ""}" x="${LW - 8}" y="${y + rh / 2 + 4}" text-anchor="end">${esc(fitW(e.name, LW - 10, 12.5, 700))}<title>${esc(e.error ? `${e.name}: ${e.error}` : `${e.name}　勤務体系: ${e.pattern || "なし（稼働率を出せません）"}`)}</title></text>`);
       // 稼働率: 数（太字）と細い棒（勤務時間に対する割合）。広いときは稼働／勤務の時間も
@@ -247,7 +249,12 @@
     let body;
     if (fix) {
       const a = s ? s[0] : now - 24 * HOUR, b = s ? s[1] : now;
-      const hours = (t) => Array.from({ length: 24 }, (_, i) => `<option value="${i}"${i === new Date(t).getHours() ? " selected" : ""}>${i}:00</option>`).join("");
+      // 分のある時刻（期間の日の端 5:45 など）は、そのまま見せる（下の字と食い違わない）。選び直すと時ちょうど
+      const part = (t) => (new Date(t).getMinutes() ? `<option value="${new Date(t).getHours()}" selected>${hm(t)}</option>` : "");
+      const hours = (t) => part(t) + Array.from({ length: 24 }, (_, i) => {
+        const on = !part(t) && i === new Date(t).getHours();
+        return `<option value="${i}"${on ? " selected" : ""}>${i}:00</option>`;
+      }).join("");
       const steps = (k) => [[-24, "−1 日"], [-1, "−1 時"], [1, "＋1 時"], [24, "＋1 日"]].map(([d, n]) => chip(`data-ow-step="${k},${d}"`, false, n)).join("");
       const one = (k, t, word) => row(word, `<input type="date" class="ow-date" data-ow-d="${k}" value="${ymdhm(t).slice(0, 10)}" aria-label="${word}の日">`
         + `<select class="ow-hour" data-ow-hh="${k}" aria-label="${word}の時">${hours(t)}</select><span class="ow-steps">${steps(k)}</span>`);
@@ -1879,7 +1886,8 @@
     const nb = (d.equips || []).filter((e) => e.noEnd), n = nb.reduce((a, e) => a + e.noEnd, 0);
     const who = nb.slice(0, 2).map((e) => e.name).join("・") + (nb.length > 2 ? ` ほか ${nb.length - 2}` : "");
     const tip = `区間（作業開始〜作業終了）が分からないので棒にしていない作業: ${nb.map((e) => `${e.name} ${e.noEnd} 本（${Object.entries(e.why || {}).map(([k, x]) => `${k} ${x} 本`).join("・")}）`).join("、")}。稼働率にも入りません`;
-    return `<span class="og-badge" title="全部の設備の稼働 ÷ 勤務時間（直の時間）">全体の稼働率<b>${pct(t.rate)}</b><small>稼働 ${hours(t.busyMin || 0)} ／ 勤務 ${hours(t.shiftMin || 0)}</small></span>`
+    return `<span class="og-badge" title="全部の設備の稼働 ÷ 勤務時間（直の時間）"><span><span class="og-sx">全体の</span>稼働率</span>`
+      + `<b>${pct(t.rate)}</b><small>稼働 ${hours(t.busyMin || 0)} ／ 勤務 ${hours(t.shiftMin || 0)}</small></span>`
       + (n ? `<span class="og-nbadge" title="${esc(tip)}">区間なし ${n} 本<small>${esc(who)}</small></span>` : "");
   }
 

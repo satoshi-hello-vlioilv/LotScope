@@ -32,9 +32,9 @@ pub fn badges(b: &Badge) -> Vec<Div> {
             .text_color(hex(c.2))
             .whitespace_nowrap()
     };
-    let [name, rate, sum, _] = &b.rate;
+    let [_, rate, sum, _] = &b.rate;
     let mut out = vec![pill(RATE)
-        .child(div().text_color(hex(pal::MUTED)).child(name.clone()))
+        .child(div().text_color(hex(pal::MUTED)).child(b.name().to_string()))
         .child(div().text_size(u(16.)).font_weight(FontWeight::EXTRA_BOLD).text_color(hex(pal::INK)).child(rate.clone()))
         .when(!b.short.0, |d| d.child(sum.clone()))];
     if let Some([n, who, _]) = &b.no_end {
@@ -52,7 +52,7 @@ fn chip(c: &Chip, px: f32) -> Div {
     // 面が開いている札（藍緑の枠を 2px に）
     if c.open {
         let ring = gpui::BoxShadow {
-            color: hex(if c.on { pal::H_INPUT } else { pal::H_XFER }),
+            color: hex(pal::H_INPUT),
             offset: gpui::point(gpui::px(0.), gpui::px(0.)),
             blur_radius: gpui::px(0.),
             spread_radius: u(if c.on { 2. } else { 1. }),
@@ -60,7 +60,7 @@ fn chip(c: &Chip, px: f32) -> Div {
         };
         let d = d.shadow(vec![ring]);
         // 選んだ札は同じ藍で（白い 1 本を挟んで、押した形と見分ける）
-        return if c.on { d.border_color(hex(pal::SURFACE)) } else { d.border_color(hex(pal::H_XFER)).text_color(hex(pal::H_XFER)) };
+        return if c.on { d.border_color(hex(pal::SURFACE)) } else { d.border_color(hex(pal::H_INPUT)).text_color(hex(pal::H_INPUT)) };
     }
     d
 }
@@ -144,7 +144,7 @@ pub fn pop(v: &WinPop, f: &Fields, cx: &mut Context<Dashboard>) -> Div {
             .child(sch, Some(cal_id))
             .done();
         let hour = press(
-            select_box(format!("{}:00", e.hour), e.open)
+            select_box(e.time.clone(), e.open)
                 .h(u(28.))
                 .border_color(hex(if e.open { pal::H_XFER } else { pal::EDIT_LINE }))
                 .bg(hex(pal::EDIT_FIELD)),
@@ -157,7 +157,7 @@ pub fn pop(v: &WinPop, f: &Fields, cx: &mut Context<Dashboard>) -> Div {
             let mut list = Row::new(div().flex().flex_col());
             for h in 0..24 {
                 let id: SharedString = format!("opt:{hid}|{h}").into();
-                let opt = press(select_opt(format!("{h}:00"), h == e.hour), id.clone(), PopAct::Win(id.to_string()), cx);
+                let opt = press(select_opt(format!("{h}:00"), e.time == format!("{h}:00")), id.clone(), PopAct::Win(id.to_string()), cx);
                 list = list.child(opt, Some(id));
             }
             let list = select_list().id("ow-hours").max_h(u(200.)).overflow_y_scroll().child(list.done());

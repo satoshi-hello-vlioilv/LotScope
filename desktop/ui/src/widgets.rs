@@ -666,7 +666,7 @@ pub fn plain_field(state: &Entity<InputState>, h: f32, size: f32, focused: bool)
 }
 
 pub fn text_field(state: &Entity<InputState>, h: f32, size: f32, focused: bool) -> Div {
-    focus_ring(field_box(state, h, size, false), focused)
+    edit_field(state, h, size, focused, false)
 }
 
 /// 組む所の打つ欄（今の画面の .in:focus と同じ琥珀の焦点: 枠 --edit-focus・外へ 3px の --focus-ring）。
@@ -700,22 +700,6 @@ fn field_box(state: &Entity<InputState>, h: f32, size: f32, clean: bool) -> Div 
         .text_color(hex(pal::INK))
         // Input は自分の左右の余白（10px）と字の大きさ（text_sm）を持つので、外の枠の余白と字の大きさだけにする（今の画面の input の padding と font-size）
         .child(Input::new(state).appearance(false).cleanable(clean).w_full().px_0().text_size(u(size)))
-}
-
-/// 打っている欄の印（今の画面の Chromium の既定の focus の輪: 濃い 2px の輪）。枠の 1px と外へ 1px 広げた影で 2px にする
-/// （枠を太くすると中の字が 1px 動くので、外の影で足す）。focused はどの欄に入っているか（dash.rs の Fields::ring）。
-fn focus_ring(d: Div, focused: bool) -> Div {
-    if !focused {
-        return d;
-    }
-    let c = hex(0x101010);
-    d.border_color(c).shadow(vec![BoxShadow {
-        color: c,
-        offset: point(px(0.), px(0.)),
-        blur_radius: px(0.),
-        spread_radius: u(1.),
-        inset: false,
-    }])
 }
 
 /// 丸の選び（ラジオ。13 の丸・選んでいると藍の丸に白い点。off は押せない灰色）。

@@ -113,12 +113,20 @@ fn text_color(r: Role, ink: Ink) -> Hsla {
     })
 }
 
+/// 棒の左端と幅: 前の棒の左端から、棒 1 本（1）と白い縁 1 本の分は離す（縁や重なりで、前の棒が丸ごと消えた）。
+fn apart(prev: Option<f32>, x: f32, w: f32, edge: f32) -> (f32, f32) {
+    let nx = prev.map_or(x, |p| x.max(p + 1. + 1.2 * edge));
+    (nx, (x + w - nx).max(1.))
+}
+
 /// 図と下の段（記号の凡例・色の凡例）。
 pub fn gantt(t: &Gantt, w: f32, ink: Ink) -> Div {
     if !t.empty.is_empty() {
         return note(&t.empty, ink);
     }
     let mut g = div().flex_none().w(u(w)).h(u(t.h)).relative();
+    // 前の棒の (行の y, 左端): 隣の棒が、前の棒を白い縁や自分の下に隠さないように
+    let mut prev = (f32::NAN, 0.);
     for it in &t.items {
         g = match it {
             Item::Rect { x, y, w, h, r, fill, .. } => {
@@ -128,7 +136,10 @@ pub fn gantt(t: &Gantt, w: f32, ink: Ink) -> Div {
                     Fill::On(alt) => one(ON[usize::from(*alt)]),
                     // 白い縁は棒の外に敷く（内側に付く枠では、細い棒が白く潰れ、広い棒だけ低くなる）。角の丸みは幅の 1/3 まで
                     Fill::Bar(c) => {
-                        let (e, r) = (0.6, r.min(*w / 3.));
+                        let e = 0.6;
+                        let (x, w) = &apart((prev.0 == *y).then_some(prev.1), *x, *w, e);
+                        prev = (*y, *x);
+                        let r = r.min(*w / 3.);
                         rect(*x - e, *y - e, *w + 2. * e, *h + 2. * e, hex(0xffffff))
                             .rounded(u(r + e))
                             .child(rect(e, e, *w, *h, hex(*c)).rounded(u(r)))
@@ -142,7 +153,7 @@ pub fn gantt(t: &Gantt, w: f32, ink: Ink) -> Div {
             }
             Item::Rule { x, y0, y1, kind, .. } => {
                 let (lw, dash, c) = match kind {
-                    Rule::Shift => (1.2, (0., 0.), hex(SHIFT)),
+                    Rule::Shift => (1., (0., 0.), hex(SHIFT)),
                     Rule::Day => (1., (3., 2.), hex(DAY)),
                     Rule::OwnDay => (1., (3., 2.), alpha(DAY, 0.7)),
                     Rule::Now => (1.4, (4., 3.), hex(NOW.0)),
@@ -158,7 +169,9 @@ pub fn gantt(t: &Gantt, w: f32, ink: Ink) -> Div {
                     At::End => Align::End,
                 };
                 // 字は model が入る幅を決めた後なので、箱は広めに（切らない）
-                let one = |dx: f32, dy: f32| text_at(text.clone(), x + dx, y + dy, fs, 900., al);
+                // 低い札の中では、字の下の余りの分だけ上げて縦の中央に
+                let up = if *role == Role::NoEnd { 0.8 } else { 0. };
+                let one = |dx: f32, dy: f32| text_at(text.clone(), x + dx, y + dy - up, fs, 900., al);
                 if *role == Role::BarRun {
                     g = g.children(HALO.iter().map(|(dx, dy)| one(*dx, *dy).text_color(alpha(0, 0.4))));
                 }
@@ -194,4 +207,18 @@ pub fn gantt(t: &Gantt, w: f32, ink: Ink) -> Div {
         .child(group(&t.keys))
         .when(!t.legend.is_empty(), |d| d.child(group(&t.legend)));
     div().relative().size_full().child(g).child(foot)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::apart;
+
+    #[test]
+    fn a_bar_never_hides_the_one_before_it() {
+        assert_eq!(apart(None, 10., 5., 0.6), (10., 5.));
+        assert_eq!(apart(Some(4.), 10., 5., 0.6), (10., 5.), "離れていれば動かさない");
+        let (x, w) = apart(Some(10.), 10.3, 5., 0.6);
+        assert!(x - 0.6 - 10. >= 1. && (x + w - 15.3).abs() < 1e-3, "前の棒が 1 は見え、終わりは動かない");
+        assert_eq!(apart(Some(10.), 10.3, 1., 0.6).1, 1., "細い棒も 1 は残る");
+    }
 }

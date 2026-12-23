@@ -278,7 +278,7 @@ function textOf(vm) {
     return { kind, value: v };
   };
   // 稼働のガントの題の横の札（内訳は畳むと出ない）と、添え書きの行の右の横の範囲の札（* いまの範囲・! 面が開いている。段 G2c-4f）
-  const ownOf = (o) => (o ? [`${o.rate[0]}${o.rate[1]}${o.short[0] ? "" : o.rate[2]}`, ...(o.no_end ? [`${o.no_end[0]}${o.short[1] ? "" : o.no_end[1]}`] : [])] : []);
+  const ownOf = (o) => (o ? [`${o.short[0] ? o.rate[0].replace("全体の", "") : o.rate[0]}${o.rate[1]}${o.short[0] ? "" : o.rate[2]}`, ...(o.no_end ? [`${o.no_end[0]}${o.short[1] ? "" : o.no_end[1]}`] : [])] : []);
   const owChip = (c) => `${c.text}${c.caret ? "▾" : ""}${c.on ? "*" : ""}${c.open ? "!" : ""}`;
   const winBarOf = (b) => (b ? b.items.flatMap((i) => (i === "Sep" ? ["|"] : i.Label ? [i.Label[0]] : i.Chips.map(owChip))) : []);
   const warn = (w) => (w ? `${w.head || w.count}${w.more}` : "");
@@ -305,7 +305,7 @@ function textOf(vm) {
     // 打つ欄は欄の中の字そのもの（vm_dump の typed。今の画面の type=date の value は 2026-10-01 の形、GPUI の欄は 2026/10/01 と見せる）
     const day = (t) => t.replaceAll("/", "-");
     if (k === "Win") return { kind: k, title: v.title, rows: v.rows.map(([n, cs]) => `${n}:${cs.map(owChip).join(",")}`),
-      edges: v.edges.map((e, i) => `${e.name}:${day(typed[i])} ${e.hour}:00:${e.steps.map((c) => c.text).join(",")}`), at: v.at == null ? "" : (v.at * 100).toFixed(1), say: v.say };
+      edges: v.edges.map((e, i) => `${e.name}:${day(typed[i])} ${e.time}:${e.steps.map((c) => c.text).join(",")}`), at: v.at == null ? "" : (v.at * 100).toFixed(1), say: v.say };
     if (k === "Date") return { kind: k, title: v.title, first: v.first, days: v.days.map((x) => `${x.n}${x.end ? "E" : x.inside ? "I" : ""}${x.today ? "T" : ""}`), say: v.say, from: day(typed[0]), to: day(typed[1]), clear: v.range };
     // パネルを絞る（段 G2a-4）: 段の見出しは「名前|要約」と印（* 効いている・ ▾ 開いている）。選ぶ欄は「値=見せる字」。値の行は「字 件数」と印（* 選んだ・0 は 0 件）
     if (k === "Filter") {
@@ -757,7 +757,7 @@ function webText() {
   };
   const order = (p) => at(p).split(",").map(Number);
   // 題の横の札（畳んで隠した内訳は除く）・横の範囲の札（段 G2c-4f）
-  const seen = (b) => [...b.childNodes].filter((n) => n.nodeType === 3 || shown(n)).map((n) => n.textContent).join("");
+  const seen = (b) => [...b.childNodes].filter((n) => n.nodeType === 3 || shown(n)).map((n) => (n.nodeType === 3 ? n.textContent : seen(n))).join("");
   const panels = $$("#dashGrid .db-p").sort((a, b) => { const [ax, ay] = order(a), [bx, by] = order(b); return ay - by || ax - bx; }).map((p) => {
     const sub = $(".db-psub", p), foot = $(".db-pf", p);
     const b = body(p);

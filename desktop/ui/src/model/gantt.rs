@@ -469,7 +469,11 @@ fn row(g: &mut Vec<Item>, e: &Value, i: usize, c: &Cx) {
     let days = arr(&e["days"]);
     for (k, w) in arr(&e["windows"]).iter().enumerate() {
         let (Some(from), Some(to)) = (sec(&w[0]), sec(&w[1])) else { continue };
-        let (a, b) = ((c.x)(from), (c.x)(to));
+        let (a, mut b) = ((c.x)(from), (c.x)(to));
+        // 次の直との 1.5 未満の間は埋める（勤務の外の斜線が、点のよごれに見えた）
+        if let Some(n) = arr(&e["windows"]).get(k + 1).and_then(|n| sec(&n[0])).map(c.x).filter(|n| n - b < 1.5) {
+            b = n + 0.5;
+        }
         let day = txt(&w[3]).get(5..).unwrap_or("").replacen('-', "/", 1);
         let tip = format!("{}（{day}）{}〜{}", txt(&w[2]), hm(from), hm(to));
         g.push(rect(a, y + 1., (b - a).max(0.), c.rh - 2., 0., Fill::On(i % 2 == 1), tip));
@@ -555,7 +559,7 @@ fn row(g: &mut Vec<Item>, e: &Value, i: usize, c: &Cx) {
         let end = c.now.filter(|n| *n < end + 2. && *n > end - tw - 18.).map_or(end, |n| n - 4.);
         let (px, py) = (end - tw - 16., y + (c.rh - ph) / 2.);
         g.push(rect(px, py, tw + 16., ph, ph / 2., Fill::NoEnd, tip));
-        g.push(Item::Text { x: px + 8., y: py + ph / 2. + 3.6, at: At::Start, role: Role::NoEnd, text: t, tip: String::new() });
+        g.push(Item::Text { x: px + 8., y: py + ph / 2. + 3.4, at: At::Start, role: Role::NoEnd, text: t, tip: String::new() });
     }
     let pat = Some(s(e, "pattern")).filter(|x| !x.is_empty()).unwrap_or("なし（稼働率を出せません）");
     let (role, tip) =

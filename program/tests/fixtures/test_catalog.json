@@ -2681,7 +2681,7 @@
   },
   "desktop/ui/src/model/screen.rs#tools_fold_into_one_when_the_title_is_still_cut": {
    "why": "版 3.189.0: 編集で題が切れるときの「⋯」への畳み。組んでいるパネルでは注意の札を件数のまま残す（1280 で絵だけに潰れた）",
-   "mutation": "版 3.189.0 に流した: 組んでいるパネルでも操作を畳み直す・操作を畳んだ後に切れるかを見直さない（2 つを別々に） → tools_fold_into_one_when_the_title_is_still_cut が FAILED"
+   "mutation": "版 3.189.0 に流した: 組んでいるパネルでも操作を畳み直す・操作を畳んだ後に切れるかを見直さない・「区間なし」を注意の札へ移さない（3 つを別々に） → tools_fold_into_one_when_the_title_is_still_cut が FAILED"
   },
   "desktop/ui/src/model/opstab.rs#columns_for_color_and_times": {
    "why": "版 3.189.0: ガントの組み方の選び（色に使える列・日時の列・読めなくなった列も残す・前の形の答えは使わない）と［色］の札",
@@ -2706,6 +2706,10 @@
   "desktop/ui/src/model/win.rs#calendar_opens_under_its_own_edge": {
    "why": "版 3.189.0: 日時の面の暦は押した方の日の行にだけ出て、いまの範囲の始め・終わりが印になる",
    "mutation": "版 3.189.0 に流した: どちらの行にも暦を出す → calendar_opens_under_its_own_edge が FAILED"
+  },
+  "desktop/ui/src/view/gantt.rs#a_bar_never_hides_the_one_before_it": {
+   "why": "版 3.189.0: すき間の狭い隣の棒が、前の棒を白い縁や重なりで丸ごと消さない",
+   "mutation": "版 3.189.0 に流した: 離さずにそのまま置く → a_bar_never_hides_the_one_before_it が FAILED"
   }
  }
 }
