@@ -315,6 +315,18 @@
   {"name": "縦棒に基準線を足して値を棒の中と上に", "steps": ["db-editmode", "db-edit=wipClass", "de-vis=column", "de-pane=fmt", "de-refadd", "de-flabels=both"]},
   {"name": "縦棒を設備ごとにする（入る数だけ描く）", "steps": ["db-editmode", "db-edit=workDays", "de-eqput=rows", "de-vis=column"], "differs": [{"at": ".panels[5].foot", "why": "1280 で組んでいるパネルは小さい大きさで描き直すので、幅に入る棒の数が 1 本少ない（今の画面は大きいまま描いて縮める）。知らせの字は描いた数のとおり", "sizes": ["1280x720"]}, {"at": ".panels[5].body.texts", "why": "1280 で組んでいるパネルは小さい大きさで描き直すので、幅に入る棒の数が 1 本少ない（今の画面は大きいまま描いて縮める）。知らせの字は描いた数のとおり", "sizes": ["1280x720"]}, {"at": ".panels[5].drs", "why": "1280 で組んでいるパネルは小さい大きさで描き直すので、幅に入る棒の数が 1 本少ない（今の画面は大きいまま描いて縮める）。知らせの字は描いた数のとおり", "sizes": ["1280x720"]}]},
   {"name": "行が種類の時系列の字を縦にする", "steps": ["db-editmode", "db-edit=wipClass", "de-formmore", "de-vis=time", "de-pane=fmt", "de-fxrot=90"]},
-  {"name": "組む所で数字のパネルの設備を列に置く", "steps": ["db-editmode", "db-edit=workTotal", "de-eqput=cols"], "differs": [{"at": ".panels[1].body", "why": "表だけ（visual none）の形は、GPUI は後の段で描く。いまは「後の段で移します」の札で、明細の鍵も無い（GPUI_PLAN 段 G2c-2b-1）"}, {"at": ".panels[1].drs", "why": "同上"}, {"at": ".panels[1].ink", "why": "同上"}, {"at": ".panels[1].foot", "why": "同上"}]}
+  {"name": "組む所で数字のパネルの設備を列に置く", "steps": ["db-editmode", "db-edit=workTotal", "de-eqput=cols"], "differs": [{"at": ".panels[1].body", "why": "表だけ（visual none）の形は、GPUI は後の段で描く。いまは「後の段で移します」の札で、明細の鍵も無い（GPUI_PLAN 段 G2c-2b-1）"}, {"at": ".panels[1].drs", "why": "同上"}, {"at": ".panels[1].ink", "why": "同上"}, {"at": ".panels[1].foot", "why": "同上"}]},
+  {"name": "このパネルだけの列を作る面を開く", "steps": ["db-editmode", "db-edit=wipClass", "de-calcnew"]},
+  {"name": "計算列の式が読めないと理由を言う", "steps": ["db-editmode", "db-edit=wipClass", "de-calcnew", "type:de-calcname=試し", "type:de-calcexpr=[ロット番号"]},
+  {"name": "部品から作る（条件で分ける）", "steps": ["db-editmode", "db-edit=wipClass", "de-calcnew", "fb-kind=if"]},
+  {"name": "部品から作る（文字をつなぐ・項を足す）", "steps": ["db-editmode", "db-edit=wipClass", "de-calcnew", "fb-kind=join", "fb-add"]},
+  {"name": "部品の式を式の欄に入れる", "steps": ["db-editmode", "db-edit=wipClass", "de-calcnew", "type:de-calcname=つなぎ", "fb-kind=join", "fb-apply=replace"]},
+  {"name": "計算列を作って列に置く", "steps": ["db-editmode", "db-edit=wipClass", "de-calcnew", "type:de-calcname=頭", "type:de-calcexpr=left([ロット番号], 1)", "de-calcok", "de-add=vals|頭"]},
+  {"name": "作った計算列の名前を直す", "steps": ["db-editmode", "db-edit=wipClass", "de-calcnew", "type:de-calcname=頭", "type:de-calcexpr=left([ロット番号], 1)", "de-calcok", "de-add=vals|頭", "de-calcopen=頭", "type:de-calcname=先頭", "de-calcok"]},
+  {"name": "作った計算列を消す（1 度目は確かめ）", "steps": ["db-editmode", "db-edit=wipClass", "de-calcnew", "type:de-calcname=頭", "type:de-calcexpr=left([ロット番号], 1)", "de-calcok", "de-calcopen=頭", "de-calcdel"]},
+  {"name": "作った計算列を消す", "steps": ["db-editmode", "db-edit=wipClass", "de-calcnew", "type:de-calcname=頭", "type:de-calcexpr=left([ロット番号], 1)", "de-calcok", "de-add=vals|頭", "de-calcopen=頭", "de-calcdel", "de-calcdel"]},
+  {"name": "計算列のまとまりを畳む", "steps": ["db-editmode", "db-edit=wipClass", "de-calcnew", "type:de-calcname=頭", "type:de-calcexpr=left([ロット番号], 1)", "de-calcok", "fx-fold"]},
+  {"name": "部品から作る（計算する・割って丸める）", "steps": ["db-editmode", "db-edit=wipClass", "de-calcnew", "pick:fb-col=1|", "type:fb-val=1=1000", "pick:fb-op=1|/", "pick:fb-dec|2"]},
+  {"name": "部品から作る（途中から取り出す）", "steps": ["db-editmode", "db-edit=wipClass", "de-calcnew", "fb-kind=cut", "pick:fb-how|mid", "type:fb-start=3"]}
 ]
 }

@@ -67,6 +67,8 @@ pub enum DeAct {
     ClearSearch,
     /// 後の段の所（何をかの言葉・移す段）
     Later(&'static str, &'static str),
+    /// このパネルだけの列を作る・直す（view::dash::fcalc）
+    Calc(super::fcalc::CalcAct),
     /// 値の計算の段・割る数と基準の数の面（view::dash::pcalc）
     Pc(super::pcalc::PcAct),
     /// ③ 形: 形を選ぶ（data-de-vis）・すべての形を開く／閉じる（data-de-formmore）
@@ -129,6 +131,13 @@ pub struct DeFields {
     /// ① の設備の欄: 合算した設備の名前と、このパネルで作るグループの名前（model::esplit::EG_MAX まで）
     pub egname: Entity<InputState>,
     pub egg: [Entity<InputState>; crate::model::esplit::EG_MAX],
+    /// このパネルだけの列を作る面: 名前・式と、部品の値（項ごと）・区切り・文字数・何文字目から
+    pub cname: Entity<InputState>,
+    pub cexpr: Entity<InputState>,
+    pub fbv: [Entity<InputState>; super::fcalc::TERMS],
+    pub fbsep: Entity<InputState>,
+    pub fbcount: Entity<InputState>,
+    pub fbstart: Entity<InputState>,
 }
 
 /// Field::De の番号の区切り（値ごとの欄は 6 つずつ）。
@@ -149,7 +158,13 @@ pub const DE_REFV: usize = 46;
 pub const DE_REFL: usize = 50;
 pub const DE_EGNAME: usize = 54;
 pub const DE_EGG: usize = 55;
-pub const DE_N: usize = DE_EGG + crate::model::esplit::EG_MAX;
+pub const DE_CNAME: usize = DE_EGG + crate::model::esplit::EG_MAX;
+pub const DE_CEXPR: usize = DE_CNAME + 1;
+pub const DE_FBV: usize = DE_CNAME + 2;
+pub const DE_FBSEP: usize = DE_FBV + super::fcalc::TERMS;
+pub const DE_FBCOUNT: usize = DE_FBSEP + 1;
+pub const DE_FBSTART: usize = DE_FBSEP + 2;
+pub const DE_N: usize = DE_FBSEP + 3;
 
 impl DeFields {
     pub fn all(&self) -> Vec<&Entity<InputState>> {
@@ -164,6 +179,9 @@ impl DeFields {
             .chain(&self.refl)
             .chain([&self.egname])
             .chain(&self.egg)
+            .chain([&self.cname, &self.cexpr])
+            .chain(&self.fbv)
+            .chain([&self.fbsep, &self.fbcount, &self.fbstart])
             .collect()
     }
 
@@ -181,6 +199,9 @@ impl DeFields {
         let (refv, refl) = (four(), four());
         let egname = one();
         let egg = std::array::from_fn(|_| one());
+        let (cname, cexpr) = (one(), one());
+        let fbv = std::array::from_fn(|_| one());
+        let (fbsep, fbcount, fbstart) = (one(), one(), one());
         Self {
             title,
             search,
@@ -207,6 +228,12 @@ impl DeFields {
             refl,
             egname,
             egg,
+            cname,
+            cexpr,
+            fbv,
+            fbsep,
+            fbcount,
+            fbstart,
         }
     }
 }
@@ -441,7 +468,7 @@ impl Dashboard {
                 }
             }
             DE_EGNAME => crate::model::esplit::set_egname(&mut c.p, &v),
-            i if (DE_EGG..DE_N).contains(&i) => crate::model::esplit::set_eggname(&mut c.p, i - DE_EGG, &v),
+            i if (DE_EGG..DE_CNAME).contains(&i) => crate::model::esplit::set_eggname(&mut c.p, i - DE_EGG, &v),
             i if (DE_REFV..DE_EGNAME).contains(&i) => {
                 use crate::model::fmttab::RefChange;
                 let ch = if i < DE_REFL { RefChange::Value(i - DE_REFV, v) } else { RefChange::Label(i - DE_REFL, v) };
@@ -532,6 +559,10 @@ impl Dashboard {
                 cx.notify();
                 return;
             }
+            DeAct::Pick(n, v) if n.starts_with("fb-") => {
+                self.calc_pick(&n, &v, window, cx);
+                return;
+            }
             DeAct::Pick(n, v) => match n.as_str() {
                 "de-src" => reload = c.set_source(&v),
                 "de-basis" => c.set_basis(&v),
@@ -600,6 +631,10 @@ impl Dashboard {
             }
             DeAct::Pc(a) => {
                 self.pc_act(a, window, cx);
+                return;
+            }
+            DeAct::Calc(a) => {
+                self.calc_act(a, window, cx);
                 return;
             }
             DeAct::Eq(a) => {
@@ -688,6 +723,11 @@ impl Dashboard {
         self.after_de(msg, changed, false, window, cx);
     }
 
+    /// このパネルだけの列を作った・直した・消した後（カラムを読み直し、パネルを引き直す）。
+    pub(super) fn de_after_calc(&mut self, msg: String, window: &mut Window, cx: &mut Cx) {
+        self.after_de(Some(msg), true, true, window, cx);
+    }
+
     fn after_de(&mut self, msg: Option<String>, changed: bool, reload: bool, window: &mut Window, cx: &mut Cx) {
         if changed {
             self.de_changed(cx);
@@ -749,6 +789,7 @@ impl Dashboard {
                 .child(t.clone())
         });
         let w = v.w.min(win_w - 260.).max(320.);
+        let calc = v.calc.as_ref().map(|x| self.de_calcbox(x, cx)).unwrap_or_default();
         let pane = div()
             .id("db-editor")
             .absolute()
@@ -778,6 +819,7 @@ impl Dashboard {
             .child(self.de_head(v, cx))
             .child(self.de_tabs(v, cx))
             .child(self.de_body(v, w - v.fw - 34. - MAIN_PL, cx))
+            .children(calc)
             // 左の縁（.de-wgrip: 8px 幅の高さいっぱい）
             .child(probe::row(
                 div().absolute().left_0().top_0().bottom_0().w(u(8.)).child(self.de_grip(true, cx).size_full()),
@@ -960,7 +1002,7 @@ impl Dashboard {
                 for (i, r) in rows.iter().enumerate() {
                     if i == *fx_at {
                         if let Some(f) = fx {
-                            list = list.child(self.fx_head(*f, cx), None);
+                            list = list.child(self.fx_head(f, cx), None);
                         }
                     }
                     if Some(i) == *raw_at {
@@ -971,7 +1013,7 @@ impl Dashboard {
                 }
                 if *fx_at == rows.len() {
                     if let Some(f) = fx {
-                        list = list.child(self.fx_head(*f, cx), None);
+                        list = list.child(self.fx_head(f, cx), None);
                     }
                 }
             }
@@ -993,21 +1035,6 @@ impl Dashboard {
             .child(search, Some(probe::id("de-search", None)))
             .child(div().id("de-fields").flex_1().min_h_0().overflow_y_scroll().child(list.done()), None)
             .done()
-    }
-
-    /// 計算列の見出し（.fx-head: ƒx の印・計算列 n・このパネルだけの列を作る口）。
-    fn fx_head(&mut self, (n, bad): (usize, usize), cx: &mut Cx) -> Div {
-        let add = press(
-            div().text_size(u(12.5)).text_color(hex(pal::H_INPUT)).underline().child("＋ このパネルだけの列"),
-            "de-calcnew",
-            DeAct::Later("このパネルだけの列を作る所", "G2c-4"),
-            cx,
-        );
-        let mut d = div().flex().flex_wrap().items_center().gap(u(6.)).py(u(6.)).child(fx_mark());
-        if n + bad > 0 {
-            d = d.child(div().text_size(u(12.5)).font_weight(FontWeight::BOLD).child(format!("計算列 {n}")));
-        }
-        d.child(add)
     }
 
     /// 右の組み立て（① データ・② 数え方・③ 形・④ 置き方）。
@@ -1833,7 +1860,7 @@ fn chip_x(id: &str, a: DeAct, cx: &mut Cx) -> Stateful<Div> {
 }
 
 /// ƒx の印（.fx-mark: 22×18・藍の地・白い斜めの字）。
-fn fx_mark() -> Div {
+pub(super) fn fx_mark(bad: bool) -> Div {
     div()
         .flex()
         .flex_none()
@@ -1842,7 +1869,7 @@ fn fx_mark() -> Div {
         .w(u(22.))
         .h(u(18.))
         .rounded(u(5.))
-        .bg(hex(pal::H_INPUT))
+        .bg(hex(if bad { 0x7d8996 } else { pal::H_INPUT }))
         .text_color(hex(pal::ON_FILL))
         .text_size(u(11.))
         .font_weight(FontWeight::EXTRA_BOLD)
@@ -1865,10 +1892,11 @@ fn raw_head() -> Div {
 impl Dashboard {
     /// カラムの欄の 1 行（.pv-f: 名前と添え書き・行・列・値の札 26 ずつ）。札は押した形だけ色を付け、ほかは指を置くまで枠を出さない。
     /// 行は引いて右の文の枠へ置ける（置ける役は押せる札〈行・列・値〉と同じ）。
-    fn field_row(&self, r: &FRow, cx: &mut Cx) -> Div {
+    fn field_row(&mut self, r: &FRow, cx: &mut Cx) -> Div {
+        let bad = r.fx.as_ref().is_some_and(|x| x.bad);
         let bg = if r.used {
             USED_BG
-        } else if r.special {
+        } else if r.special || bad {
             pal::SURFACE_2
         } else {
             pal::SURFACE
@@ -1876,35 +1904,42 @@ impl Dashboard {
         let group = SharedString::from(format!("pv-f-{}", r.key));
         let roles: Vec<Role> = Role::ALL.into_iter().zip(&r.btns).filter(|(_, b)| b.is_some()).map(|(x, _)| x).collect();
         let row_box = self.dnd_field(div(), "de", &r.key, roles, &r.name, cx);
-        let mut row = Row::new(
-            row_box
-                .flex()
-                .items_center()
-                .gap(u(3.))
-                .py(u(4.))
-                .px(u(6.))
-                .rounded(u(7.))
-                .border_1()
-                .border_color(hex(if r.used { USED_LINE } else { pal::LINE_SOFT }))
-                .bg(hex(bg))
-                .group(group.clone())
-                .when(r.off, |d| d.opacity(0.62)),
-        );
+        let card = row_box
+            .flex()
+            .flex_col()
+            .py(u(4.))
+            .px(u(6.))
+            .rounded(u(7.))
+            .border_1()
+            .border_color(hex(if r.used { USED_LINE } else { pal::LINE_SOFT }))
+            .bg(hex(bg))
+            .group(group.clone())
+            .when(r.off && r.fx.is_none(), |d| d.opacity(0.62));
+        let mut row = Row::new(div().flex().items_center().gap(u(3.)));
         let b = div()
             .min_w_0()
             .text_size(u(12.5))
             .font_weight(FontWeight::BOLD)
             .line_height(gpui::relative(1.25))
             .line_clamp(2)
+            .text_ellipsis()
             .child(r.name.clone());
-        let mut name = div().flex().items_start().gap(u(4.)).min_w_0().child(b);
-        if r.calc {
-            name = name.child(div().flex_none().text_size(u(11.)).text_color(hex(pal::H_INPUT)).child("式"));
-        }
-        row = row.child(
-            div().flex().flex_col().flex_1().min_w_0().child(name).child(line(r.sub.clone()).text_size(u(11.)).text_color(hex(pal::MUTED))),
-            None,
-        );
+        row = match &r.fx {
+            // 計算列: ƒx の印・名前・自分で作った列は直す ✎（式は 2 段目）
+            Some(x) => {
+                let mut n = Row::new(div().flex().flex_1().items_center().gap(u(6.)).min_w_0())
+                    .child(fx_mark(bad), None)
+                    .child(b.when(bad, |d| d.text_color(hex(pal::MUTED))), None);
+                if x.mine {
+                    n = n.child(self.fx_edit(&r.key, cx), Some(probe::id("de-calcopen", Some(&r.key))));
+                }
+                row.child(n.done(), None)
+            }
+            None => {
+                let sub = line(r.sub.clone()).text_size(u(11.)).text_color(hex(pal::MUTED));
+                row.child(div().flex().flex_col().flex_1().min_w_0().child(b).child(sub), None)
+            }
+        };
         for (k, (role, word, color)) in [("rows", "行", PV_ROW), ("cols", "列", PV_COL), ("vals", "値", PV_VAL)].into_iter().enumerate()
         {
             let Some(on) = r.btns[k] else {
@@ -1938,7 +1973,11 @@ impl Dashboard {
             // ボタンの上で押しても引き始めない（今の画面の pivot-dnd.js: button は掴まない）
             row = row.child(super::dnd::keep_down(press(b, &id, DeAct::Add(role.into(), r.key.clone()), cx)), Some(id));
         }
-        row.done()
+        let card = card.child(row.done());
+        match &r.fx {
+            Some(x) => card.child(self.fx_line(&r.key, x, cx)),
+            None => card,
+        }
     }
 }
 

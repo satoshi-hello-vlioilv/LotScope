@@ -15,6 +15,7 @@
 .fb-sentence select,.fb-sentence input{height:28px;max-width:170px;border:1px solid var(--edit-line);border-radius:6px;background:var(--edit-field);font:inherit;font-size:13px;padding:0 6px;color:var(--ink)}
 .fb-term.is-typed select{max-width:118px;color:var(--muted)}
 .fb-term input{width:96px}
+.fb-term.is-wide input{width:124px}   /* 案内「空のまま＝空欄」が切れない幅 */
 .fb-num{width:56px}
 .fb-sentence select:focus,.fb-sentence input:focus{outline:none;border-color:var(--edit-focus);box-shadow:0 0 0 3px var(--focus-ring)}
 .fb-opt{display:inline-flex;align-items:center;gap:4px;margin-left:6px;font-size:12px;color:var(--muted)}

@@ -485,8 +485,11 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
             let ans = i.answers.get(&c.id).and_then(|a| a.as_ref().ok());
             let plain = c.plain();
             let v = c.vm(&srcs, super::compose::width(win_w, i.ui_state.as_ref(), c.sizing));
+            let folded = i.ui_state.as_ref().is_some_and(super::compose::fx_folded);
             super::compose::Vm {
                 sel_w: super::compose::sel_widths(c, &srcs, measure),
+                fields: if folded { v.fields.is_some().then(|| c.fields_vm(true)) } else { v.fields },
+                calc: c.calc_vm(),
                 examples: c.examples_vm(ex_open),
                 band: if plain { c.band(ans, &i.raws, &own) } else { None },
                 per_pop: if plain { c.pop_vm(&own) } else { None },

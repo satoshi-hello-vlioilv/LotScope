@@ -249,6 +249,8 @@ pub struct Compose {
     pub sizing: Option<Size>,
     /// ① の設備の欄の読んだ物と開いているか（設備の候補・並べる設備。model::esplit）
     pub eq: super::esplit::EqState,
+    /// このパネルだけの列を作る面（開いているとき。model::fcalc）
+    pub calc: Option<super::fcalc::CalcEdit>,
     /// 設備グループのマスタ（/api/dashboard/sources の egroupSets。開いたときに view が入れる）
     pub eg_sets: Vec<Value>,
 }
@@ -1319,9 +1321,57 @@ pub struct FRow {
     pub sub: String,
     pub special: bool,
     pub used: bool,
-    pub calc: bool,
     pub off: bool,
     pub btns: [Option<bool>; 3],
+    /// 計算列の 2 段目（式と種類）
+    pub fx: Option<FxLine>,
+}
+
+/// 計算列のまとまりを畳むかの PC の覚え（{dash: 真偽}。一覧の集計表と同じ名前）
+pub const FX_KEY: &str = "tpa.calcfold.v1";
+
+/// 計算列のまとまりを畳んでいるか。
+pub fn fx_folded(ui_state: &Value) -> bool {
+    super::tabs::memo(ui_state, FX_KEY)["dash"] == json!(true)
+}
+
+/// 計算列のまとまりの見出し（.fx-head: 使える列の数・読めない列の数・畳んでいるか）。
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct FxHead {
+    pub n: usize,
+    pub bad: usize,
+    pub folded: bool,
+}
+
+impl FxHead {
+    /// 添え書き（畳んでいるときは、何列を畳んでいるかだけ）。
+    pub fn sub(&self) -> String {
+        if self.folded {
+            format!("{} 列を畳んでいます", self.n + self.bad)
+        } else {
+            "一覧で作った列・このパネルの列".into()
+        }
+    }
+}
+
+/// 計算列の札の 2 段目（.fx-l）。mine はこのパネルで作った列。
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct FxLine {
+    pub formula: String,
+    pub kind: String,
+    pub bad: bool,
+    pub mine: bool,
+}
+
+impl FxLine {
+    /// 読めない式を直す口の字（このパネルの列はここで直せる）。
+    pub fn fix(&self) -> &'static str {
+        if self.mine {
+            "ここで直す ›"
+        } else {
+            "表示列で直す ›"
+        }
+    }
 }
 
 /// カラムの欄（読んでいる・読めない・札の並び〈計算列の見出し・元の列の見出しの所〉・当たる物が無い）。
@@ -1329,7 +1379,7 @@ pub struct FRow {
 pub enum Fields {
     Wait,
     Err(String),
-    Rows { rows: Vec<FRow>, fx: Option<(usize, usize)>, fx_at: usize, raw_at: Option<usize> },
+    Rows { rows: Vec<FRow>, fx: Option<FxHead>, fx_at: usize, raw_at: Option<usize> },
 }
 
 /// 段の見出し（.de-step: 番号・名前・添え書き）。
@@ -1412,6 +1462,8 @@ pub struct Vm {
     /// 値の計算の段と、割る数・基準の数の面（答え・覚え・作った数から `screen` が入れる）
     pub band: Option<super::pcalc::Band>,
     pub per_pop: Option<super::pcalc::PopVm>,
+    /// このパネルだけの列を作る・直す面
+    pub calc: Option<super::fcalc::CalcVm>,
     /// ③ 形（いまの形・向く形・すべての形。合わせた表・別のデータと合わせる組みは無い）
     pub vis: Option<super::visual::Vis>,
     /// デザインのタブ（テーマ・見せ方・数字の形・スタイル・色の組。開いているときだけ）
@@ -1441,20 +1493,21 @@ fn field_sub(f: &Value) -> String {
     } else {
         format!("{kinds} 種類")
     };
-    format!("{}{kind}", if truthy(&f["calc"]) { "式の列 · " } else { "" })
+    kind
 }
 
 impl Compose {
     /// カラムの欄（fieldsBody）。
-    /// 描いているカラムの名前と、式の列か（「⇔ 名前に合わせる」が測る。今の画面の #deFields .pv-f > span > b）。
-    pub fn field_names(&self) -> Vec<(String, bool)> {
-        match self.fields_vm() {
-            Fields::Rows { rows, .. } => rows.into_iter().map(|r| (r.name, r.calc)).collect(),
+    /// 描いているカラムの名前と、名前の横の印の幅（計算列の ƒx 22 と、自分で作った列の ✎ 20。間 6 ずつ。「⇔ 名前に合わせる」が測る。今の画面の #deFields .pv-f > span > b）。
+    pub fn field_names(&self, folded: bool) -> Vec<(String, f32)> {
+        match self.fields_vm(folded) {
+            Fields::Rows { rows, .. } => rows.into_iter().map(|r| (r.name, r.fx.map_or(0., |x| if x.mine { 54. } else { 28. }))).collect(),
             _ => Vec::new(),
         }
     }
 
-    fn fields_vm(&self) -> Fields {
+    /// カラムの欄の中身。folded は計算列のまとまりを畳んでいるか（PC の覚え）。
+    pub fn fields_vm(&self, folded: bool) -> Fields {
         if !self.err.is_empty() {
             return Fields::Err(self.err.clone());
         }
@@ -1481,9 +1534,9 @@ impl Compose {
                 sub: s(x, "hint").into(),
                 special: true,
                 used: !u.is_empty(),
-                calc: false,
                 off: false,
                 btns: [Some(u == "rows"), Some(u == "cols"), None],
+                fx: None,
             });
         }
         if hit("ロット数 件数") {
@@ -1498,9 +1551,9 @@ impl Compose {
                     sub: sub.into(),
                     special: true,
                     used: meas(agg),
-                    calc: false,
                     off: false,
                     btns: [None, None, Some(meas(agg))],
+                    fx: None,
                 });
             }
         }
@@ -1512,15 +1565,23 @@ impl Compose {
             let u = used(c);
             let any_val = arr(&b["measures"]).iter().any(|m| s(m, "column") == c);
             let off = truthy(&f["error"]);
+            let calc = &self.p["calc"];
+            let mine = arr(&calc["own"]).iter().any(|n| n.as_str() == Some(c));
+            let fx = truthy(&f["calc"]).then(|| FxLine {
+                formula: s(&calc["formulas"], c).into(),
+                kind: format!("{}{}", if mine { "このパネルの式 · " } else { "" }, field_sub(f)),
+                bad: off,
+                mine,
+            });
             FRow {
                 key: c.into(),
                 name: c.into(),
                 sub: if off { format!("{}（一覧の「表示列」で直す）", s(f, "error")) } else { field_sub(f) },
                 special: false,
                 used: !off && (!u.is_empty() || any_val),
-                calc: truthy(&f["calc"]),
                 off,
                 btns: if off { [None, None, None] } else { [Some(u == "rows"), Some(u == "cols"), Some(any_val)] },
+                fx,
             }
         };
         let fx_at = rows.len();
@@ -1528,8 +1589,12 @@ impl Compose {
         let mut raw_at = None;
         if ql.is_empty() || !calcs.is_empty() {
             let ok = calcs.iter().filter(|f| !truthy(&f["error"])).count();
-            fx = Some((ok, calcs.len() - ok));
-            rows.extend(calcs.iter().map(|f| field_row(f)));
+            let head = FxHead { n: ok, bad: calcs.len() - ok, folded };
+            fx = Some(head);
+            // 畳むのは計算列があるときだけ（無い表は、作る口の 1 行）
+            if !folded {
+                rows.extend(calcs.iter().map(|f| field_row(f)));
+            }
             if shown.iter().any(|f| !truthy(&f["calc"])) {
                 raw_at = Some(rows.len());
             }
@@ -1645,7 +1710,7 @@ impl Compose {
             placeholder: auto_title(&self.p, sources),
             tabs,
             pane,
-            fields: plain.then(|| self.fields_vm()),
+            fields: plain.then(|| self.fields_vm(false)),
             steps,
             later,
             link_pick: plain,
@@ -1678,6 +1743,7 @@ impl Compose {
             examples: None,
             band: None,
             per_pop: None,
+            calc: None,
             vis: self.vis_vm(),
             design,
             fmt: None,
@@ -1754,6 +1820,12 @@ pub fn opts(c: &Compose, name: &str, sources: &[Value]) -> (Vec<Opt>, String) {
             ),
             String::new(),
         ),
+        n if n.starts_with("fb-") => match (super::fcalc::slot(n), &c.calc) {
+            (Some(slot), Some(e)) => {
+                (plain(super::fcalc::options(&e.spec, &slot, &c.calc_cols())), super::fcalc::get(&e.spec, &slot).into())
+            }
+            _ => (Vec::new(), String::new()),
+        },
         _ => {
             if let Some((list, cur)) = super::fmttab::opts(&c.p, name) {
                 return (plain(list), cur);
@@ -2044,17 +2116,17 @@ mod tests {
     fn カラムの欄_検索と押した形() {
         let mut c = open();
         c.add_dim("rows", "材質").unwrap();
-        let Fields::Rows { rows, fx, fx_at, raw_at } = c.fields_vm() else { panic!() };
+        let Fields::Rows { rows, fx, fx_at, raw_at } = c.fields_vm(false) else { panic!() };
         assert_eq!(
             rows.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(),
             ["設備", "設備グループ", "作業日", "ロット数", "件数", "式A", "重量", "材質", "作業開始"]
         );
-        assert_eq!((fx, fx_at, raw_at), (Some((1, 0)), 5, Some(6)));
+        assert_eq!((fx, fx_at, raw_at), (Some(FxHead { n: 1, bad: 0, folded: false }), 5, Some(6)));
         let m = rows.iter().find(|r| r.name == "材質").unwrap();
         assert_eq!((m.used, m.btns, m.sub.as_str()), (true, [Some(true), Some(false), Some(false)], "3 種類"));
         assert_eq!(rows[3].btns, [None, None, Some(true)], "ロット数は値だけ");
         c.q = "重".into();
-        let Fields::Rows { rows, fx, .. } = c.fields_vm() else { panic!() };
+        let Fields::Rows { rows, fx, .. } = c.fields_vm(false) else { panic!() };
         assert_eq!(
             (rows.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), fx),
             (vec!["重量"], None),

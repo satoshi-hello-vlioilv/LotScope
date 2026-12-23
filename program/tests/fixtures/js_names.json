@@ -646,6 +646,7 @@
     "ui-eval-dashbuild.mjs",
     "ui-eval-dashcalc.mjs",
     "ui-eval-dashcondcalc.mjs",
+    "ui-eval-dashenter.mjs",
     "ui-eval-dasheq.mjs",
     "ui-eval-dashflow.mjs",
     "ui-eval-dashfmt.mjs",

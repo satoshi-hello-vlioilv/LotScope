@@ -129,7 +129,16 @@ const webSel = (name) => {
   const kl = /^de-(kpair|kmeta)=(.*)$/.exec(name);
   if (kl) return `#dbEditor [data-de-klay="${kl[1]}"][data-v=${JSON.stringify(kl[2] === "def" ? "" : kl[2])}]`;
   // 千・万で割る（GPUI は de-fdiv）は、今の画面では単位と同じ data-de-funit の選ぶ欄。例の札（GPUI は de-nex=<番号>）は並びの番号
-  const deFixed = { "de-title": "#deTitle", "de-search": "#deSearch", "de-fdiv": "[data-de-funit]" }[name];
+  // このパネルだけの列を作る面（段 G2c-4c）: 名前・式の欄・「部品から作る」の見出し。計算列のまとまりを畳む口（fx-fold）と、部品の欄
+  // （GPUI は fb-kind=<形>・fb-col=<項>・fb-val=<項>・fb-op=<項>・fb-dec・fb-drop=<項>・fb-add・fb-apply=<replace か insert>、ほかは data-k の名）
+  if (name === "fx-fold") return "#dbEditor [data-fx-fold]";
+  const fb = /^fb-([a-z]+)(?:=(.*))?$/.exec(name);
+  if (fb) {
+    const [, k, v] = fb, at = `#deCalcFb .fb-term >> nth=${v}`;
+    return { kind: `#deCalcFb [data-kind="${v}"]`, col: `${at} >> select`, val: `${at} >> input`, op: `#deCalcFb [data-k="op.${v}"]`, dec: '#deCalcFb [data-k="decimals"]',
+      drop: `#deCalcFb [data-drop="${v}"]`, add: "#deCalcFb [data-add]", apply: `#deCalcFb [data-apply="${v}"]` }[k] || `#deCalcFb [data-k="${k}"]`;
+  }
+  const deFixed = { "de-calcname": "#deCalcName", "de-calcexpr": "#deCalcExpr", "de-calcparts": ".de-fbwrap > summary", "de-title": "#deTitle", "de-search": "#deSearch", "de-fdiv": "[data-de-funit]" }[name];
   if (name.startsWith("de-nex=")) return `#dbEditor [data-de-nex] >> nth=${+name.slice(7)}`;
   if (deFixed) return `#dbEditor ${deFixed}`;
   if (name.startsWith("de-")) return `#dbEditor ${stepSel(name)}`;
@@ -352,11 +361,14 @@ function composeOf(v, tag, typed) {
   const f = v.fields;
   const fields = !f || f === "Wait" ? "wait" : f.Err != null ? [`none:${f.Err}`] : (() => {
     const { rows, fx, fx_at, raw_at } = f.Rows, out = [];
-    const fxs = fx ? `§fx＋ このパネルだけの列` : null;
+    const all = fx ? fx.n + fx.bad : 0;
+    const fxs = !fx ? null : `§fx${all ? `${fx.n}|${fx.folded ? "開く ▾" : "畳む ▴"}|${fx.folded ? `${all} 列を畳んでいます` : "一覧で作った列・このパネルの列"}|` : ""}＋ このパネルだけの列`;
+    // 計算列の 2 段目（式と種類。読めない式は理由と直す口）
+    const fxl = (x) => (x.bad ? `式が読めません · ${x.mine ? "ここで直す ›" : "表示列で直す ›"}` : `= ${x.formula} · ${x.kind}`);
     rows.forEach((r, i) => {
       if (i === fx_at && fxs) out.push(fxs);
       if (i === raw_at) out.push("§raw");
-      out.push(`${r.off ? "-" : ""}${r.name}${r.calc ? "式" : ""}|${r.sub}|${r.btns.map((b, k) => (b == null ? "" : `${"行列値"[k]}${b ? "*" : ""}`)).join("")}`);
+      out.push(`${r.off ? "-" : ""}${r.name}${r.fx && r.fx.mine ? "✎" : ""}|${r.fx ? fxl(r.fx) : r.sub}|${r.btns.map((b, k) => (b == null ? "" : `${"行列値"[k]}${b ? "*" : ""}`)).join("")}`);
     });
     if (fx_at >= rows.length && fxs) out.push(fxs);
     return out.length ? out : ["none:当たるカラムがありません"];
@@ -375,6 +387,9 @@ function composeOf(v, tag, typed) {
     slice: data && v.slice != null ? v.slice : null, tag: tag ? tag[1] : "",
     // 見本から組む（段 G2c-2b）: 開いているか・札「✓ 名前|説明」と印 *（いまの組みと同じ）
     ex: data && v.examples ? { open: v.examples.open, chips: v.examples.chips.map((c) => `${c.on ? "✓ " : ""}${c.name}|${c.small}${c.on ? "*" : ""}`) } : null,
+    // このパネルだけの列を作る面（段 G2c-4c）: 題・打つ欄〈typed の終わりの 13 個: 名前・式・部品の値 8・区切り・文字数・何文字目から〉・知らせ・
+    // 決めるボタン（- は押せない）・消すボタン・開いた部品（形・文〈〔選ぶ欄〕［打つ欄］〉・できる式・読めない理由）
+    fx: v.calc ? makeOf(v.calc, typed.slice(-13)) : null,
     calc: data && v.band ? calcOf(v.band, typed) : null, cpop: data && v.per_pop ? cpopOf(v.per_pop, typed) : null,
     // ③ 形（版 3.172.0）: いまの形・すべての形のボタンの字・向く形・開いているときの目的ごとの並び「まとまり|名前,名前*」（* は選んでいる形）
     vis: data && v.vis ? { cur: v.vis.cur ? v.vis.cur.n : "", more: v.vis.open ? "閉じる" : `すべての形（${v.vis.all}）…`, fit: v.vis.fit.map((f) => f.n),
@@ -384,6 +399,15 @@ function composeOf(v, tag, typed) {
       meta: v.klay.meta.map((c) => `${c.name}${c.on ? "*" : ""}`).join(","), hint: v.klay.two ? "" : "（値が 2 つ以上のとき）", note: kpx(v.klay.note) } : null,
     design: v.pane === "design" && v.design ? designOf(v.design, typed) : null,
     fmt: v.pane === "fmt" && v.fmt ? fmtOf(v.fmt, typed) : null, equip: data ? equipOf(v.equip, typed) : null };
+}
+
+/** このパネルだけの列を作る面（段 G2c-4c。webCompose の fx と同じ形） */
+function makeOf(x, typed) {
+  const at = { Word: (p) => p.text, Pick: (p) => `〔${p.text}〕`, Type: (p) => `［${p.text}］`, Drop: () => "×", Add: (p) => p.text };
+  return { title: x.title, name: typed[0], expr: typed[1], msg: x.msg, why: x.why, warn: x.warn, go: `${x.go}${x.ok ? "" : "-"}`,
+    del: !x.del ? "" : x.sure ? "もう一度押すと消します（使っている段・値・条件からも外します）" : "この計算列を消す",
+    parts: x.parts && { kinds: x.parts.kinds.map(([n, on]) => `${n}${on ? "*" : ""}`).join(","), say: x.parts.sentence.map((p) => at[p.t](p)).join(""), formula: x.parts.formula,
+      err: x.parts.err, ok: x.parts.ok } };
 }
 
 /** ① の設備の欄（段 G2c-4a。webCompose の equip と同じ形）: 設備の行「字|on|▾▴|すべてに戻す」・開いた箱（読んでいる間は wait。「すべての印|n を選んでいます」・
@@ -735,8 +759,8 @@ function webText() {
     const sel = (x) => (x && x.selectedOptions[0] ? tx(x.selectedOptions[0]) : "");
     const fl = $("#deFields", de);
     const fields = $("[data-de-fwait]", fl) ? "wait" : [...fl.children].flatMap((c) => (c.matches(".fx-head.is-raw") ? ["§raw"]
-      : c.matches(".fx-head") ? [`§fx${tx($(".fx-add", c))}`]
-      : c.matches(".pv-f") ? [`${c.classList.contains("is-off") ? "-" : ""}${tx($(":scope > span > b", c))}|${tx($(":scope > span > small", c))}|${$$(".pv-r", c).map((b) => `${tx(b)}${b.classList.contains("on") ? "*" : ""}`).join("")}`]
+      : c.matches(".fx-head") ? [`§fx${$(".fx-n", c) ? `${tx($(".fx-n", c))}|${tx($(".fx-fold", c))}|${tx($("small", c))}|` : ""}${tx($(".fx-add", c))}`]
+      : c.matches(".pv-f") ? [`${c.classList.contains("is-off") ? "-" : ""}${tx($(":scope > span > b", c))}${tx($(":scope > span > [data-de-calcopen]", c))}|${tx($(".fx-l", c) || $(":scope > span > small", c))}|${$$(".pv-r", c).map((b) => `${tx(b)}${b.classList.contains("on") ? "*" : ""}`).join("")}`]
       : c.matches(".pv-none") ? [`none:${tx(c)}`] : []));
     const data = !!$('.de-pane[data-pane="data"]', de)?.offsetParent;
     const se = $("#deSent .pv-sent", de), chip = (c, k) => `${tx($("b", c))}|${sel($(`select[data-de-${k}]`, c))}`;
@@ -759,6 +783,16 @@ function webText() {
       sort: data && so ? `${sel(so)}|${$("#deSort [data-de-top]", de).value}` : "", slice: data && sl ? sl.checked : null, tag: tx($(".db-ftag")),
       ex: data && $(".cp-ex", de) ? { open: $(".cp-ex", de).dataset.open === "true",
         chips: $$(".cp-exb", de).map((b) => `${tx($("b", b))}|${tx($("small", b))}${b.classList.contains("on") ? "*" : ""}`) } : null,
+      fx: (() => {
+        const bx = $("#deCalcBox", de);
+        if (!bx || bx.hidden) return null;
+        const go = $("[data-de-calcok]", bx), fbx = $(".de-fbwrap", bx), se = $(".fb-sentence", bx);
+        const say = (x) => [...x.childNodes].map((c) => (c.nodeType === 3 ? c.textContent : c.matches("select") ? `〔${sel(c)}〕` : c.matches("input") ? `［${c.value}］` : c.children.length ? say(c) : tx(c))).join("");
+        return { title: tx($(".de-calchead b", bx)), name: $("#deCalcName", bx).value, expr: $("#deCalcExpr", bx).value, msg: tx($("#deCalcMsg", bx)), why: tx($("#deCalcWhy", bx)),
+          warn: $("#deCalcMsg", bx).classList.contains("is-warn"), go: `${tx(go)}${go.disabled ? "-" : ""}`, del: tx($("[data-de-calcdel]", bx)),
+          parts: !fbx.open ? null : { kinds: $$(".fb-kinds button", bx).map((b) => `${tx(b)}${b.getAttribute("aria-checked") === "true" ? "*" : ""}`).join(","), say: say(se),
+            formula: tx($(".fb-code", bx)), err: tx($(".fb-ng", bx)), ok: !$("[data-apply]", bx).disabled } };
+      })(),
       calc: data ? webCalc($("#deSent .pc-band", de)) : null, cpop: data ? webCpop($("#dePerPop")) : null,
       vis: (() => {
         const vf = $(".de-vfit", de), grid = $(".de-vis", de);
@@ -893,9 +927,11 @@ const gpuiActs = Object.fromEntries(ACTS.sizes.map((s) => [s, Object.fromEntries
 // Web の DOM と比べる
 async function web(s) {
  const h = await launch();
+ // 画面の誤り（pageerror）は、字が合っていても落とす（版 3.186.0。前は記録に 1 行出るだけで、組む所の描き直しの誤りを何版も見逃した）
+ const errs = [], watch = (page, at) => { page.on("pageerror", (e) => errs.push(`${at}: ${e.message}`)); return page; };
  try {
   if (SIZES.includes(s)) {
-    const page = await h.newPage("light", parseView(s), { screen: "dash" });
+    const page = watch(await h.newPage("light", parseView(s), { screen: "dash" }), "起こした画面");
     await sleep(300);
     const web = deep(await page.evaluate(webText));
     const ds = diff(web, gpui[s]);
@@ -904,7 +940,7 @@ async function web(s) {
   }
   if (ACTS.sizes.includes(s)) {
     for (const a of ACTS.acts) {
-      const page = await h.newPage("light", parseView(s), { screen: "dash", ready: settled });
+      const page = watch(await h.newPage("light", parseView(s), { screen: "dash", ready: settled }), a.name);
       let missing = "";
       // web: 今の画面の不具合で同じ手では意図の着地点へ行けない筋書きは、Web だけ別の手順で押す（筋書きの why）
       for (const st of a.web || a.steps) {
@@ -914,7 +950,7 @@ async function web(s) {
           const at = st.indexOf("|"), name = st.slice(5, at), value = st.slice(at + 1);
           const el = page.locator(webSel(name) || `:is(.db-pop, .vf-pop) ${stepSel(name)}`).first();
           if (!(await el.count())) { missing = st; break; }
-          await el.selectOption(value);
+          await el.selectOption(name.startsWith("fb-col=") && !value ? "__val" : value);   // 値を打つ項（GPUI の値は空）
           await sleep(150);
           await emitted(page);
           await settled(page);
@@ -1017,6 +1053,7 @@ async function web(s) {
     }
   }
  } finally {
+  check(`${s}: Web の画面の誤りが無い`, errs.length === 0, errs);
   await h.close();
  }
 }
