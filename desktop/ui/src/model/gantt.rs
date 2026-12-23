@@ -1,0 +1,538 @@
+//! 稼働のガントの見せる値（段 G2c-4f）。今の画面の dashboard-ops.js の gantt と同じ決まり。
+//!
+//! 横 ＝ 時刻・縦 ＝ 設備。勤務時間の地・直の境・作業日の区切り・作業の棒・区間の分からない作業の札・稼働率・「いま」の線の置き場と字を決める。
+//! 横の範囲は答え（窓の operation::gantt の view）の通り: 期間より前から続く作業・いま動いている作業は、端で切って「続く」の印を付ける。
+//! 描く側（view::gantt）は、ここで決めた置き場のとおりに描くだけ。
+
+use super::numfmt::to_fixed;
+use super::panel::{arr, s};
+use super::screen::Measure;
+use super::trend::fit_w;
+use chrono::{Datelike, NaiveDateTime, Timelike};
+use serde::Serialize;
+use serde_json::Value;
+
+/// 作業の棒の色（色分けの無いとき）
+pub const WORK: u32 = 0x2f7d78;
+/// 色分けの色（白い字が 4.5 以上で読める濃さ。藍は ABC の色なので使わない）
+pub const CATS: [u32; 8] = [0x9a5f12, 0x0f6f63, 0x5e46a8, 0x4a7318, 0x953f68, 0x5a6f77, 0x7a5410, 0x2f5f7a];
+/// 上の段（日付と時刻の目盛り）・下の段（凡例）の高さ
+pub const AXIS_H: f32 = 38.;
+pub const FOOT_H: f32 = 20.;
+const HOUR: i64 = 3600;
+/// 凡例に出す区分の数（残りは「ほか n」）
+const LEGEND_MAX: usize = 8;
+
+/// 塗る四角の役（色は描く側）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub enum Fill {
+    /// 勤務の外（斜線の地）
+    Off,
+    /// 勤務時間（true は 1 行おきの少し濃い地）
+    On(bool),
+    Bar(u32),
+    /// 作業中の棒に重ねる縞
+    Run,
+    /// 区間の分からない作業の札
+    NoEnd,
+    RateTrack,
+    RateFill,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub enum Rule {
+    /// 直の境・作業日の区切り・その行だけの作業日の区切り・いま
+    Shift,
+    Day,
+    OwnDay,
+    Now,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub enum Role {
+    Tick,
+    Unit,
+    Day,
+    Head,
+    HeadSub,
+    Now,
+    Bar,
+    /// 作業中の棒の字（縞の上なので縁を付ける）
+    BarRun,
+    Msg,
+    Warn,
+    NoEnd,
+    Name,
+    NameErr,
+    Rate,
+    RateSub,
+}
+
+impl Role {
+    /// 字の大きさ・太字か
+    pub fn font(self) -> (f32, bool) {
+        match self {
+            Role::Tick | Role::Unit | Role::HeadSub | Role::Bar | Role::BarRun | Role::RateSub => (11., false),
+            Role::Head | Role::Now | Role::NoEnd => (11., true),
+            Role::Day => (11.5, true),
+            Role::Msg => (12., false),
+            Role::Warn => (12., true),
+            Role::Name | Role::NameErr | Role::Rate => (12.5, true),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub enum At {
+    Start,
+    Middle,
+    End,
+}
+
+/// 図の印 1 つ（描く順に並ぶ。後ろの物が上）。
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub enum Item {
+    Rect {
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        r: f32,
+        fill: Fill,
+        tip: String,
+    },
+    Rule {
+        x: f32,
+        y0: f32,
+        y1: f32,
+        kind: Rule,
+        tip: String,
+    },
+    /// 端の「続く」の印（‹・›）。x は棒の端
+    Cut {
+        x: f32,
+        y: f32,
+        h: f32,
+        left: bool,
+    },
+    /// y は字の並び線
+    Text {
+        x: f32,
+        y: f32,
+        at: At,
+        role: Role,
+        text: String,
+        tip: String,
+    },
+}
+
+/// 下の段の印。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub enum Mark {
+    On,
+    Off,
+    Run,
+    Color(u32),
+    /// 印の無い字（ほか n）
+    None,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct Gantt {
+    /// 図の高さ（下の段は含まない）
+    pub h: f32,
+    pub items: Vec<Item>,
+    /// 下の段: 記号の凡例・色の凡例
+    pub keys: Vec<(Mark, String)>,
+    pub legend: Vec<(Mark, String)>,
+    /// 描いた設備の数
+    pub shown: usize,
+    /// 色を決めた区分の順（次に描くときに渡すと、範囲を替えても同じ区分は同じ色）
+    pub cats: Vec<String>,
+    /// 出す物が無いときの知らせ
+    pub empty: String,
+}
+
+fn txt(v: &Value) -> &str {
+    v.as_str().unwrap_or("")
+}
+
+fn at(v: &Value) -> Option<NaiveDateTime> {
+    at_str(v.as_str()?)
+}
+
+fn at_str(t: &str) -> Option<NaiveDateTime> {
+    NaiveDateTime::parse_from_str(&t.replace('T', " "), "%Y-%m-%d %H:%M:%S%.f").ok()
+}
+
+/// 秒（地域の時刻のまま。夏時間の無い前提は今の画面と同じ）
+fn sec(v: &Value) -> Option<f64> {
+    at(v).map(|t| t.and_utc().timestamp_millis() as f64 / 1000.)
+}
+
+fn when(t: f64) -> NaiveDateTime {
+    chrono::DateTime::from_timestamp_millis((t * 1000.).round() as i64).unwrap_or_default().naive_utc()
+}
+
+/// 7:05
+pub fn hm(t: f64) -> String {
+    let d = when(t);
+    format!("{}:{:02}", d.hour(), d.minute())
+}
+
+/// 10/3(土)
+pub fn day_text(t: f64) -> String {
+    const WD: [&str; 7] = ["日", "月", "火", "水", "木", "金", "土"];
+    let d = when(t);
+    format!("{}/{}({})", d.month(), d.day(), WD[d.weekday().num_days_from_sunday() as usize])
+}
+
+/// 稼働率の字（1 割より下は小数 1 桁・勤務体系が無ければ「–」）
+pub fn pct(r: Option<f64>) -> String {
+    r.map_or("–".into(), |r| format!("{}%", to_fixed(r * 100., usize::from(r < 0.1))))
+}
+
+fn hours(min: f64) -> String {
+    format!("{} 時間", if min >= 600. { format!("{}", (min / 60. + 0.5).floor()) } else { to_fixed(min / 60., 1) })
+}
+
+/// 区間を出せないわけの短い言い方。「作業終了が空」は「終了の記録なし」（同じ行の作業中の棒と取り違えない言い方）
+fn why_short(why: &[(String, i64)]) -> String {
+    let Some((first, _)) = why.first() else { return String::new() };
+    let w = match first.as_str() {
+        "作業終了が空" => "終了の記録なし",
+        "作業終了に時刻が無い" => "終了に時刻なし",
+        "作業終了が日時と読めない" => "終了が読めない",
+        "作業終了が作業開始より前" => "終了が開始より前",
+        "作業開始が日時と読めない" => "開始が読めない",
+        w => w,
+    };
+    if why.len() > 1 {
+        format!("{w} ほか")
+    } else {
+        w.into()
+    }
+}
+
+fn whys(e: &Value) -> Vec<(String, i64)> {
+    e["why"].as_object().into_iter().flatten().map(|(k, n)| (k.clone(), n.as_i64().unwrap_or(0))).collect()
+}
+
+/// 区分の順: 前に決めた順はそのまま・初めて出た区分は多い順（同じ数は名の順）に後ろへ。色は順の番号で決まる
+fn cat_order(prev: &[String], eqs: &[Value]) -> (Vec<String>, Vec<String>) {
+    let mut n: Vec<(String, usize)> = vec![];
+    for o in eqs.iter().flat_map(|e| arr(&e["ops"])) {
+        let Some(c) = o[3].as_str().filter(|c| !c.is_empty()) else { continue };
+        match n.iter_mut().find(|x| x.0 == c) {
+            Some(x) => x.1 += 1,
+            None => n.push((c.to_string(), 1)),
+        }
+    }
+    // 同じ数は字の順（JS の文字列の比べ方 ＝ UTF-16 の並び）
+    n.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.encode_utf16().cmp(b.0.encode_utf16())));
+    let mut all = prev.to_vec();
+    n.iter().filter(|x| !prev.contains(&x.0)).for_each(|x| all.push(x.0.clone()));
+    let here = all.iter().filter(|c| n.iter().any(|x| x.0 == **c)).cloned().collect();
+    (all, here)
+}
+
+/// 横の範囲（秒）: 設備ごとの見る範囲 → 勤務時間 → 期間の日の順に、有る物を合わせる
+fn span_of(d: &Value, eqs: &[Value]) -> (f64, f64) {
+    let join = |xs: Vec<(f64, f64)>| {
+        (!xs.is_empty()).then(|| xs.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |a, x| (a.0.min(x.0), a.1.max(x.1))))
+    };
+    let pair = |v: &Value| Some((sec(&v[0])?, sec(&v[1])?));
+    join(eqs.iter().filter_map(|e| pair(&e["view"])).collect())
+        .or_else(|| join(eqs.iter().flat_map(|e| arr(&e["windows"])).filter_map(pair).collect()))
+        .or_else(|| {
+            let day = |i: usize| at_str(&format!("{} 00:00:00", d["range"][i].as_str()?)).map(|t| t.and_utc().timestamp() as f64);
+            Some((day(0)?, day(1)? + 86400.))
+        })
+        .unwrap_or((0., 86400.))
+}
+
+/// 作業の棒の説明
+fn op_tip(o: &Value, (t0, t1): (f64, f64), run: bool, cut_left: bool, color: &str) -> String {
+    let min = ((t1 - t0) / 60. + 0.5).floor();
+    let long = if min >= 1440. { format!("{} 時間", to_fixed(min / 60., 1)) } else { format!("{min} 分") };
+    let end = if run {
+        "いま（作業終了がまだありません）".into()
+    } else if when(t0).date() != when(t1).date() {
+        format!("{} {}", day_text(t1), hm(t1))
+    } else {
+        hm(t1)
+    };
+    let name = Some(txt(&o[2])).filter(|n| !n.is_empty()).unwrap_or("作業");
+    let split = o[4].as_i64().filter(|n| *n > 1).map(|n| format!("（{n} 本に分割）")).unwrap_or_default();
+    let mut t = format!("{name}{split}\n{} {}〜{end}（{long}）", day_text(t0), hm(t0));
+    if o[5] == "c" || cut_left {
+        t += "\n期間より前から続いている作業";
+    }
+    if let Some(c) = o[3].as_str().filter(|c| !c.is_empty()) {
+        t += &format!("\n{color}: {c}");
+    }
+    t
+}
+
+/// 組みと答えから図を決める。prev … 前に色を決めた区分の順（無ければ空）。返す字は図の下の知らせ（描けなかった設備の数）。
+pub fn gantt(p: &Value, d: &Value, w: f32, h: f32, prev: &[String], measure: Measure) -> (Gantt, String) {
+    let eqs = arr(&d["equips"]);
+    if eqs.is_empty() {
+        return (Gantt { empty: "当たる設備がありません".into(), ..Default::default() }, String::new());
+    }
+    let (x0, x1) = span_of(d, eqs);
+    let span = (x1 - x0).max(HOUR as f64);
+    let color_by = s(&p["ops"], "color");
+    let (order, cats) = cat_order(prev, eqs);
+    let color_of = |c: &str| order.iter().position(|x| x == c).map_or(WORK, |i| CATS[i % CATS.len()]);
+    let legend = cats.len() > 1 || (cats.len() == 1 && !color_by.is_empty());
+
+    let name_w = eqs.iter().map(|e| measure(s(e, "name"), 12.5, true)).fold(0., f32::max) + 16.;
+    let lw = name_w.min((w * 0.2).max(120.)).max(44.);
+    let rw = if w >= 620. {
+        156.
+    } else if w >= 420. {
+        92.
+    } else {
+        56.
+    };
+    let tw = (w - lw - rw - 8.).max(60.);
+    let avail = h - AXIS_H - FOOT_H;
+    let mut rh = (avail / eqs.len() as f32).floor().min(64.);
+    let mut shown = eqs.len();
+    if rh < 14. {
+        rh = 14.;
+        shown = ((avail / 14.).floor().max(1.) as usize).min(eqs.len());
+    }
+    let x = |t: f64| lw + ((t - x0) / span) as f32 * tw;
+    let right = lw + tw;
+    let mut g: Vec<Item> = vec![];
+    let text = |x: f32, y: f32, at: At, role: Role, text: String, tip: String| Item::Text { x, y, at, role, text, tip };
+
+    // 時刻の目盛り（幅に合わせて 1・2・3・4・6・12・24 時間おき）。端の目盛りは図の内へ寄せる
+    let min_w = if (x1 - x0) / 86400. > 1.5 { 34. } else { 30. };
+    let per_h = tw / (span / HOUR as f64) as f32;
+    let step = [1, 2, 3, 4, 6, 12, 24].into_iter().find(|n| per_h * *n as f32 >= min_w).unwrap_or(24);
+    let mut t = (x0 / HOUR as f64).floor() as i64 * HOUR;
+    while t as f64 <= x1 {
+        let hour = t.rem_euclid(86400) / HOUR;
+        if t as f64 >= x0 && hour % step == 0 {
+            let tx = x(t as f64);
+            let (dx, a) = if tx - lw < 10. {
+                (1., At::Start)
+            } else if right - tx < 10. {
+                (-1., At::End)
+            } else {
+                (0., At::Middle)
+            };
+            g.push(text(tx + dx, AXIS_H - 4., a, Role::Tick, hour.to_string(), String::new()));
+        }
+        t += HOUR;
+    }
+    // 作業日の区切り: いちばん多くの設備で同じ区切りに線と日付。勤務体系が違う設備は、その行だけ自分の区切り
+    let day_key = |e: &Value| arr(&e["days"]).iter().map(|x| txt(&x[0])).collect::<Vec<_>>().join(",");
+    let mut counts: Vec<(String, usize)> = vec![];
+    for k in eqs.iter().map(day_key).filter(|k| !k.is_empty()) {
+        match counts.iter_mut().find(|c| c.0 == k) {
+            Some(c) => c.1 += 1,
+            None => counts.push((k, 1)),
+        }
+    }
+    counts.sort_by_key(|c| std::cmp::Reverse(c.1));
+    let main_key = counts.first().map(|c| c.0.clone()).unwrap_or_default();
+    let days = eqs.iter().find(|e| day_key(e) == main_key).map(|e| arr(&e["days"])).unwrap_or(&[]);
+    let basis = if d["basis"] == "cal" { "太陽暦" } else { "現場歴" };
+    let bottom = AXIS_H + shown as f32 * rh;
+    for (i, day) in days.iter().enumerate() {
+        let (Some(from), Some(to)) = (sec(&day[0]), sec(&day[1])) else { continue };
+        let (a, b) = (x(from).max(lw), x(to).min(right));
+        if i > 0 {
+            g.push(Item::Rule { x: a, y0: AXIS_H + 1., y1: bottom, kind: Rule::Day, tip: String::new() });
+        }
+        let Some(noon) = at_str(&format!("{} 12:00:00", txt(&day[2]))) else { continue };
+        let lbl = day_text(noon.and_utc().timestamp() as f64);
+        if b - a > measure(&lbl, 12., true) + 6. {
+            let tip = format!("{lbl} の作業日（{basis}）: {}〜翌 {}", hm(from), hm(to));
+            g.push(text(a + 3., 11., At::Start, Role::Day, lbl, tip));
+        }
+    }
+    g.push(text(lw - 6., AXIS_H - 4., At::End, Role::Unit, "時".into(), String::new()));
+    g.push(text(
+        right + 10.,
+        AXIS_H - 4.,
+        At::Start,
+        Role::Head,
+        "稼働率".into(),
+        "稼働率 ＝ 作業していた時間 ÷ 勤務時間（直の時間）".into(),
+    ));
+    if rw >= 156. {
+        let hx = right + 10. + measure("稼働率", 11., true) + 40.;
+        g.push(text(hx, AXIS_H - 4., At::Start, Role::HeadSub, "稼働/勤務 h".into(), String::new()));
+    }
+    let cx = Cx { x0, x1, lw, tw, rw, rh, color_by, main_key: &main_key, x: &x, color_of: &color_of, day_key: &day_key, measure };
+    for (i, e) in eqs.iter().take(shown).enumerate() {
+        row(&mut g, e, i, &cx);
+    }
+    // いま（範囲がいまを含むとき。端に置いたいまも引く）。字は図の外へ出ない向きに
+    if let Some(now) = sec(&d["now"]).filter(|n| (x0..=x1).contains(n)) {
+        let nx = x(now);
+        let (tx, a) = if nx + 34. > right + 6. { (nx - 3., At::End) } else { (nx + 3., At::Start) };
+        g.push(Item::Rule { x: nx, y0: AXIS_H - 2., y1: bottom, kind: Rule::Now, tip: String::new() });
+        g.push(text(tx, AXIS_H - 16., a, Role::Now, "いま".into(), String::new()));
+    }
+
+    let mut keys = vec![(Mark::On, "勤務時間".to_string()), (Mark::Off, "勤務の外".to_string())];
+    if !legend {
+        keys.push((Mark::Color(WORK), "作業".into()));
+    }
+    if eqs.iter().flat_map(|e| arr(&e["ops"])).any(|o| o[5] == "r") {
+        keys.push((Mark::Run, "作業中".into()));
+    }
+    let mut leg: Vec<(Mark, String)> = vec![];
+    if legend {
+        leg.extend(cats.iter().take(LEGEND_MAX).map(|c| (Mark::Color(color_of(c)), c.clone())));
+        if cats.len() > LEGEND_MAX {
+            leg.push((Mark::None, format!("ほか {}", cats.len() - LEGEND_MAX)));
+        }
+    }
+    let more = eqs.len() - shown;
+    let note = if more > 0 { format!("ほか {more} 台（パネルを高くすると出ます）") } else { String::new() };
+    (Gantt { h: bottom + 2., items: g, keys, legend: leg, shown, cats: order, empty: String::new() }, note)
+}
+
+/// 行を描くときの、図に共通の物。
+struct Cx<'a> {
+    x0: f64,
+    x1: f64,
+    lw: f32,
+    tw: f32,
+    rw: f32,
+    rh: f32,
+    color_by: &'a str,
+    main_key: &'a str,
+    x: &'a dyn Fn(f64) -> f32,
+    color_of: &'a dyn Fn(&str) -> u32,
+    day_key: &'a dyn Fn(&Value) -> String,
+    measure: Measure<'a>,
+}
+
+/// 設備 1 台の行。
+fn row(g: &mut Vec<Item>, e: &Value, i: usize, c: &Cx) {
+    let (y, bh) = (AXIS_H + i as f32 * c.rh, (c.rh * 0.62).round().max(8.));
+    let (by, right, mid) = (y + (c.rh - bh) / 2., c.lw + c.tw, y + c.rh / 2.);
+    let name = s(e, "name");
+    let error = s(e, "error");
+    let ops = arr(&e["ops"]);
+    let rect = |x: f32, y: f32, w: f32, h: f32, r: f32, fill: Fill, tip: String| Item::Rect { x, y, w, h, r, fill, tip };
+    g.push(rect(c.lw, y + 1., c.tw, c.rh - 2., 0., Fill::Off, String::new()));
+    for (k, w) in arr(&e["windows"]).iter().enumerate() {
+        let (Some(from), Some(to)) = (sec(&w[0]), sec(&w[1])) else { continue };
+        let (a, b) = ((c.x)(from), (c.x)(to));
+        let day = txt(&w[3]).get(5..).unwrap_or("").replacen('-', "/", 1);
+        let tip = format!("{}（{day}）{}〜{}", txt(&w[2]), hm(from), hm(to));
+        g.push(rect(a, y + 1., (b - a).max(0.), c.rh - 2., 0., Fill::On(i % 2 == 1), tip));
+        if k > 0 {
+            g.push(Item::Rule { x: a, y0: y + 1., y1: y + c.rh - 1., kind: Rule::Shift, tip: String::new() });
+        }
+    }
+    let days = arr(&e["days"]);
+    if !days.is_empty() && (c.day_key)(e) != c.main_key {
+        for a in days.iter().skip(1).filter_map(|d| sec(&d[0])).map(c.x).filter(|a| *a > c.lw && *a < right) {
+            let pat = Some(s(e, "pattern")).filter(|x| !x.is_empty()).unwrap_or("なし");
+            let tip = format!("{name} の作業日の区切り（勤務体系 {pat}）");
+            g.push(Item::Rule { x: a, y0: y + 1., y1: y + c.rh - 1., kind: Rule::OwnDay, tip });
+        }
+    }
+    let spans: Vec<(&Value, f64, f64)> = ops.iter().filter_map(|o| Some((o, sec(&o[0])?, sec(&o[1])?))).collect();
+    // 棒の字は、次の棒の始まりまでに入るときだけ
+    let mut starts: Vec<f32> = spans.iter().map(|o| (c.x)(o.1.max(c.x0))).collect();
+    starts.sort_by(f32::total_cmp);
+    for (o, t0, t1) in spans {
+        let (cut_l, cut_r, run) = (t0 < c.x0, t1 > c.x1, o[5] == "r");
+        let a = (c.x)(t0.max(c.x0));
+        let b = (c.x)(t1.min(c.x1)).max(a + 1.5);
+        let cat = o[3].as_str().unwrap_or("");
+        let color = if cat.is_empty() { WORK } else { (c.color_of)(cat) };
+        g.push(rect(a, by, b - a, bh, 2., Fill::Bar(color), op_tip(o, (t0, t1), run, cut_l, c.color_by)));
+        if run {
+            g.push(rect(a, by, b - a, bh, 2., Fill::Run, String::new()));
+        }
+        if cut_l {
+            g.push(Item::Cut { x: a, y: by, h: bh, left: true });
+        }
+        if cut_r || run {
+            g.push(Item::Cut { x: b, y: by, h: bh, left: false });
+        }
+        let lab = txt(&o[2]);
+        let room = b.min(starts.iter().copied().find(|x| *x > a + 0.5).unwrap_or(f32::INFINITY)) - a;
+        let pad = if cut_l { 6. } else { 0. };
+        if !lab.is_empty() && c.rh >= 18. && room > (c.measure)(lab, 11., false) + 8. + pad {
+            let role = if run { Role::BarRun } else { Role::Bar };
+            g.push(Item::Text { x: a + 4. + pad, y: by + bh / 2. + 3.6, at: At::Start, role, text: lab.into(), tip: String::new() });
+        }
+    }
+    // 棒の無い行は、そのわけを行の中に。棒はあるが区間の分からない作業があれば、行の右の端に札
+    let why = whys(e);
+    let why_all = why.iter().map(|(k, n)| format!("{k} {n} 本")).collect::<Vec<_>>().join("・");
+    let (count, no_end) = (e["count"].as_i64().unwrap_or(0), e["noEnd"].as_i64().unwrap_or(0));
+    let msg = if !error.is_empty() {
+        format!("読めません: {error}")
+    } else if ops.is_empty() && no_end > 0 {
+        format!("作業 {count} 本の区間が分かりません（{why_all}）")
+    } else if ops.is_empty() {
+        "この期間の作業はありません".into()
+    } else {
+        String::new()
+    };
+    if !msg.is_empty() {
+        let role = if !error.is_empty() || no_end > 0 { Role::Warn } else { Role::Msg };
+        let text = fit_w(&msg, c.tw - 16., role.font().0, role.font().1, c.measure);
+        g.push(Item::Text { x: c.lw + 8., y: mid + 4., at: At::Start, role, text, tip: msg });
+    } else if no_end > 0 {
+        let tip =
+            format!("{name}: 作業 {count} 本のうち {no_end} 本は区間が分からないので棒にしていません（{why_all}）。稼働率にも入りません");
+        let mut t = format!("区間なし {no_end}・{}", why_short(&why));
+        if (c.measure)(&t, 11., true) + 20. > (c.tw * 0.4).min(260.) {
+            t = format!("区間なし {no_end}");
+        }
+        let (tw, ph) = ((c.measure)(&t, 11., true), (c.rh - 4.).min(18.));
+        let (px, py) = (right - 6. - tw - 16., y + (c.rh - ph) / 2.);
+        g.push(rect(px, py, tw + 16., ph, ph / 2., Fill::NoEnd, tip));
+        g.push(Item::Text { x: px + 8., y: py + ph / 2. + 4., at: At::Start, role: Role::NoEnd, text: t, tip: String::new() });
+    }
+    let pat = Some(s(e, "pattern")).filter(|x| !x.is_empty()).unwrap_or("なし（稼働率を出せません）");
+    let (role, tip) =
+        if error.is_empty() { (Role::Name, format!("{name}　勤務体系: {pat}")) } else { (Role::NameErr, format!("{name}: {error}")) };
+    let text = fit_w(name, c.lw - 10., 12.5, true, c.measure);
+    g.push(Item::Text { x: c.lw - 8., y: mid + 4., at: At::End, role, text, tip });
+    // 稼働率: 数と細い棒（勤務時間に対する割合）。広いときは稼働／勤務の時間も
+    let rate = e["rate"].as_f64();
+    let min = |k: &str| e[k].as_f64().unwrap_or(0.);
+    let tip = if !error.is_empty() {
+        format!("{name}: 読めないので稼働率を出せません")
+    } else if rate.is_none() {
+        format!("{name}: 勤務体系が無いので稼働率を出せません（マスタ管理の「勤務体系」）")
+    } else {
+        let out =
+            if min("outsideMin") > 0. { format!("（勤務時間の外の稼働 {}）", hours(min("outsideMin"))) } else { String::new() };
+        format!("{name}: 稼働 {} ／ 勤務 {}{out}", hours(min("busyMin")), hours(min("shiftMin")))
+    };
+    let rx = right + 10.;
+    g.push(Item::Text { x: rx, y: mid + 4.5, at: At::Start, role: Role::Rate, text: pct(rate), tip: tip.clone() });
+    let bw = if c.rw >= 156. {
+        c.rw - 42. - 66. - 10.
+    } else if c.rw >= 92. {
+        c.rw - 42. - 10.
+    } else {
+        0.
+    };
+    if let Some(r) = rate.filter(|_| bw > 14.) {
+        let bx = rx + 42.;
+        g.push(rect(bx, mid - 3., bw, 6., 3., Fill::RateTrack, String::new()));
+        g.push(rect(bx, mid - 3., r.min(1.) as f32 * bw, 6., 3., Fill::RateFill, String::new()));
+        if c.rw >= 156. {
+            let text = format!("{}/{}", to_fixed(min("busyMin") / 60., 1), to_fixed(min("shiftMin") / 60., 0));
+            g.push(Item::Text { x: bx + bw + 6., y: mid + 4., at: At::Start, role: Role::RateSub, text, tip });
+        }
+    }
+}

@@ -493,6 +493,7 @@ pub fn render(p: &Panel, radius: f32, window: &Window, ed: Option<&EditVm>, mut 
             Body::Bars(..) | Body::Trend(_) | Body::Long(_) | Body::Bubble(_) => {
                 body.child(chart(&p.body, p.body_w, window, ink, &p.look.style, &mut nums))
             }
+            Body::Gantt(t) => body.child(super::gantt::gantt(t, p.body_w, ink)),
             Body::Table(t) => body.child(super::ptable::render(t, ink, &mut nums)),
             Body::Board(b, f, ws) => body.child(table::render(b, f, ws, ink, &mut nums)),
         };

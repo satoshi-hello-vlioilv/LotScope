@@ -17,6 +17,7 @@ pub mod facet;
 pub mod fcalc;
 pub mod fmt;
 pub mod fmttab;
+pub mod gantt;
 pub mod grid;
 pub mod kpilay;
 pub mod long;

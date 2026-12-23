@@ -243,6 +243,15 @@ function textOf(vm) {
       return { kind, texts: [...v.ticks.map((t) => t[1]), ...of("tick", "future", "nothing", "inside"), ...of("group"), ...v.refs.map((r) => r.text), ...of("tag"), ...of("value")], ...cuts(v.refs),
         lines: v.lines.length, sep: v.sep != null, ...(v.legend.length ? { legend: `${v.legend_below ? "下" : "上"}:${v.legend.map((l) => l.name).join("")}${v.note}` } : {}) };
     }
+    // 稼働のガント（版 3.189.0）: 図の字を描いた順に（見出しの添え書きは「稼働率」と同じ字の箱）・印の数（棒・作業中・続く・勤務時間・区切り）・棒の色・下の段の字
+    if (kind === "Gantt") {
+      if (v.empty) return { kind: "Empty", text: v.empty };
+      const of = (k) => v.items.flatMap((x) => (x[k] ? [x[k]] : [])), rects = of("Rect"), name = (f) => (typeof f === "string" ? f : Object.keys(f)[0]);
+      const n = (k) => rects.filter((r) => name(r.fill) === k).length, rule = (k) => of("Rule").filter((r) => r.kind === k).length;
+      return { kind, texts: of("Text").reduce((a, x) => (x.role === "HeadSub" ? [...a.slice(0, -1), a[a.length - 1] + x.text] : [...a, x.text]), []),
+        marks: [n("Bar"), n("Run"), of("Cut").length, n("On"), n("NoEnd"), n("RateFill"), rule("Shift"), rule("Day"), rule("OwnDay"), rule("Now")].join(","),
+        colors: [...new Set(rects.filter((r) => name(r.fill) === "Bar").map((r) => hx(r.fill.Bar)))].sort().join(","), foot: [...v.keys, ...v.legend].map((x) => x[1]).join("") };
+    }
     // バブル（版 3.172.0）: 今の画面の svg の字の並び（縦の目盛り・基準線・横の目盛り・名前・横と縦の軸の名前）と、凡例の段の置き場（上・下）と字
     if (kind === "Bubble") return v.empty ? { kind: "Empty" }
       : { kind, texts: [...v.yticks.map((t) => t[1]), ...v.refs.map((r) => r.text), ...v.xticks.map((t) => t[1]), ...v.names.map((n) => n.text), v.xname, v.yname],
@@ -693,6 +702,13 @@ function webText() {
     // 描けない理由（長期推移の形だけ言葉も比べる）
     const ce = $(".dp-chart .pv-cempty", p);
     if (ce) return /^(長期推移|設備の実力)/.test(tx(ce)) ? { kind: "Empty", text: tx(ce) } : { kind: "Empty" };
+    const og = $(".og-svg", p);
+    if (og) {
+      const n = (q) => $$(q, og).length;
+      return { kind: "Gantt", texts: $$("text", og).map((x) => { const c = x.cloneNode(true); c.querySelectorAll("title").forEach((y) => y.remove()); return tx(c); }),
+        marks: [n(".og-bar"), n("rect.og-run"), n(".og-cut"), n(".og-on"), n(".og-nbr"), n(".og-rfill"), n(".og-sep"), n(".og-day:not(.is-own)"), n(".og-day.is-own"), n(".og-now")].join(","),
+        colors: [...new Set($$(".og-bar", og).map((x) => x.getAttribute("fill")))].sort().join(","), foot: tx($(".og-foot", p)) };
+    }
     const svg = $(".dp-chart svg", p);
     if (svg) {
       const texts = $$("text", svg).map((x) => { const c = x.cloneNode(true); c.querySelectorAll("title").forEach((y) => y.remove()); return tx(c); });   // 指を置いた札（title）は絵の字でない

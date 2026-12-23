@@ -353,7 +353,7 @@ fn js_round(x: f64) -> f64 {
 }
 
 /// x.toFixed(n)（二進の値をそのまま書き下した字から丸める）。
-fn to_fixed(x: f64, n: usize) -> String {
+pub(super) fn to_fixed(x: f64, n: usize) -> String {
     if !x.is_finite() || x.abs() >= 1e21 {
         return js_str(x);
     }

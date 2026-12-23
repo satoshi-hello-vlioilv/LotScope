@@ -5,6 +5,7 @@ pub mod dash;
 pub mod dfilter;
 pub mod dnd;
 pub mod drill;
+pub mod gantt;
 pub mod header;
 pub mod long;
 pub mod look;

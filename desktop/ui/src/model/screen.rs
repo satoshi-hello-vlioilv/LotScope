@@ -231,6 +231,8 @@ pub enum Body {
     Trend(super::trend::Trend),
     /// 長期推移・設備の実力（段 G2c-4e）
     Long(super::long::Long),
+    /// 稼働のガント（段 G2c-4f）
+    Gantt(super::gantt::Gantt),
     /// バブル（段 G2c-3 の前に移した形。利用者の求め 2026-12-17）
     Bubble(super::bubble::Bubble),
     /// 表・詰め方・列に分けた表ごとの列の幅
@@ -320,6 +322,11 @@ fn fig(p: &Value, d: &Value, (w, h, grow): (f32, f32, f32), meta: &str, srcs: &[
             Body::Long(t)
         }
         "bubble" => Body::Bubble(super::bubble::bubble(p, d, w, h)),
+        "gantt" => {
+            let (g, note) = super::gantt::gantt(p, d, w.floor().max(60.), h.floor().max(40.), &[], measure);
+            foot = note;
+            Body::Gantt(g)
+        }
         "board" => {
             let b = board::board(p, d);
             let two = b.heads.iter().any(|h| !h.cols.is_empty());
