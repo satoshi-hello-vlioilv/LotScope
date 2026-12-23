@@ -94,11 +94,17 @@ fn pick(k: &Pick, cx: &mut Cx) -> Div {
         .child(acts)
 }
 
-fn date(c: &CalPop, f: &Fields, cx: &mut Cx) -> Div {
+/// 暦の月の名と日の並び（日付で絞る面・稼働のガントの日の欄）。送る札と日の、名前と動きは使う所が決める。
+pub(super) fn month(
+    c: &CalPop,
+    step_act: impl Fn(i64) -> (SharedString, PopAct),
+    day_act: impl Fn(&str) -> (SharedString, PopAct),
+    cx: &mut Cx,
+) -> [Div; 2] {
     // 300 の面の中身 276 を 7 列に（間 2）
     let col = (300. - 24. - 2. - 6. * 2.) / 7.;
     let step = |t: &'static str, n: i64, cx: &mut Cx| {
-        let id = probe::id("ds-calm", Some(&n.to_string()));
+        let (id, act) = step_act(n);
         let d = div()
             .flex()
             .items_center()
@@ -108,7 +114,7 @@ fn date(c: &CalPop, f: &Fields, cx: &mut Cx) -> Div {
             .text_size(u(11.))
             .text_color(hex(pal::H_META))
             .child(t);
-        (press(d.hover(|s| s.bg(hex(pal::INPUT_SOFT))), id.clone(), PopAct::Month(n), cx), id)
+        (press(d.hover(|s| s.bg(hex(pal::INPUT_SOFT))), id.clone(), act, cx), id)
     };
     let (prev, pid) = step("◀", -1, cx);
     let (next, nid) = step("▶", 1, cx);
@@ -128,7 +134,7 @@ fn date(c: &CalPop, f: &Fields, cx: &mut Cx) -> Div {
         grid = grid.child(div().w(u(col)).h(u(30.)), None);
     }
     for d in &c.days {
-        let id = probe::id("ds-day", Some(&d.date));
+        let (id, act) = day_act(&d.date);
         let mut cell = div().flex().items_center().justify_center().w(u(col)).h(u(30.)).rounded(u(6.)).text_size(u(13.));
         cell = if d.end {
             cell.bg(hex(pal::H_INPUT)).text_color(hex(pal::ON_FILL)).font_weight(FontWeight::EXTRA_BOLD)
@@ -140,8 +146,18 @@ fn date(c: &CalPop, f: &Fields, cx: &mut Cx) -> Div {
         if d.today {
             cell = cell.border(u(1.5)).border_color(hex(0x9db6cc));
         }
-        grid = grid.child(press(cell.child(d.n.to_string()), id.clone(), PopAct::Day(d.date.clone()), cx), Some(id));
+        grid = grid.child(press(cell.child(d.n.to_string()), id.clone(), act, cx), Some(id));
     }
+    [head, grid.done()]
+}
+
+fn date(c: &CalPop, f: &Fields, cx: &mut Cx) -> Div {
+    let [head, grid] = month(
+        c,
+        |n| (probe::id("ds-calm", Some(&n.to_string())), PopAct::Month(n)),
+        |d| (probe::id("ds-day", Some(d)), PopAct::Day(d.to_string())),
+        cx,
+    );
     let mut acts = Row::new(pop_acts());
     if c.range {
         acts = acts.child(
@@ -156,7 +172,7 @@ fn date(c: &CalPop, f: &Fields, cx: &mut Cx) -> Div {
     pop_box(300.)
         .child(pop_head("日付で絞る", "期間を組んだパネルを、選んだ日付で数えます"))
         .child(head)
-        .child(grid.done())
+        .child(grid)
         .child(div().my(u(6.)).min_h(u(12. * 2.6)).text_size(u(12.)).text_color(hex(pal::H_META)).child(c.say.clone()))
         .child(
             Row::new(div().flex().items_center().gap(u(6.)).text_size(u(12.)).text_color(hex(pal::H_META)))

@@ -707,7 +707,7 @@ fn head_fit(h: &HeadParts, measure: Measure) -> HeadFit {
         HeadFit { own_short: (false, false), badge_icon: !h.badge.is_empty() && inner <= dash::NARROW, warn_count: false, more: false };
     // 道具の幅: 見ているとき「絞る」と「組む」・編集のとき絵だけの 4 つ（.db-pbtn.is-ic: 28。数・消す？は字の分広い）・狭いと ⋯（30）
     let ic = |t: &str| if t.is_empty() { 28. } else { 12. + 13. + 4. + measure(t, 12., true) + 2. };
-    let tools: Vec<f32> = match h.tools {
+    let mut tools: Vec<f32> = match h.tools {
         super::edit::Tools::View => vec![pbtn_w(h.filt, true, measure), pbtn_w("組む", false, measure)],
         super::edit::Tools::Edit { armed } => vec![ic(h.filt), 28., 28., ic(if *armed { "消す？" } else { "" })],
         super::edit::Tools::More => vec![30.],
@@ -778,12 +778,13 @@ fn head_fit(h: &HeadParts, measure: Measure) -> HeadFit {
             fit.badge_icon = true;
         } else if h.warn.is_some_and(|w| !w.head.is_empty()) && !fit.warn_count {
             fit.warn_count = true;
-        } else if title_cut && matches!(h.tools, super::edit::Tools::Edit { .. }) {
-            // 操作を畳むと空くので、注意の札は字に戻す（形の札・スライサーの札は詰めたまま）
-            return HeadFit { own_short: (true, true), badge_icon: true, warn_count: false, more: true };
+        } else if title_cut && !fit.more && matches!(h.tools, super::edit::Tools::Edit { .. }) {
+            // 操作を畳むと空くので、注意の札は字に戻して入るかを見る（形の札・スライサーの札は詰めたまま。切れるならまた件数に）
+            fit = HeadFit { own_short: (true, true), badge_icon: true, warn_count: false, more: true };
+            tools = vec![30.];
         } else {
             // 組んでいるパネルは畳む操作が無い。代わりに絞るを外す（条件は組む所にある）。注意の札は件数のまま
-            fit.more = title_cut && matches!(h.tools, super::edit::Tools::Composing { filt: true });
+            fit.more |= title_cut && matches!(h.tools, super::edit::Tools::Composing { filt: true });
             return fit;
         }
     }
@@ -832,6 +833,10 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
     let win = d.filter(|d| visual == "gantt" && s(d, "kind") == "gantt").map(|d| {
         let open = cx.win.filter(|w| w.panel == s(p, "id")).map(|w| w.fix);
         win::bar(&win::state(p, d), open, &sub, body_w - win::LEFT, measure)
+    });
+    let win = win.map(|(bar, word)| {
+        sub = word;
+        bar
     });
     let row = if win.is_some() { win::ROW_H - if sub.is_empty() { 0. } else { grid::SUB_H } } else { 0. };
     let own = d.and_then(|d| win::badge(p, d));
@@ -1138,7 +1143,9 @@ mod tests {
         };
         let edit = Tools::Edit { armed: false };
         assert_eq!(fit(1200., &edit), HeadFit { own_short: (false, false), badge_icon: false, warn_count: false, more: false });
-        assert_eq!(fit(480., &edit), HeadFit { own_short: (true, true), badge_icon: true, warn_count: false, more: true });
+        let more = |warn_count| HeadFit { own_short: (true, true), badge_icon: true, warn_count, more: true };
+        assert!((480..700).any(|w| fit(w as f32, &edit) == more(false)), "操作を畳んで空けば、注意の札は字のまま");
+        assert_eq!(fit(480., &edit), more(true), "それでも切れるなら件数に（「読め…」と切れた字は読めない）");
         let c = fit(480., &Tools::Composing { filt: true });
         assert!(c.warn_count, "字に戻すと、絵だけに潰れて何の注意か件数も分からない");
         assert!(c.more, "絞るを外す（「組んでいます」の札がパネルの端で切れた）");

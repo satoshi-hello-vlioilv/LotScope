@@ -2681,7 +2681,7 @@
   },
   "desktop/ui/src/model/screen.rs#tools_fold_into_one_when_the_title_is_still_cut": {
    "why": "版 3.189.0: 編集で題が切れるときの「⋯」への畳み。組んでいるパネルでは注意の札を件数のまま残す（1280 で絵だけに潰れた）",
-   "mutation": "版 3.189.0 に流した: 組んでいるパネルでも操作を畳み直す → tools_fold_into_one_when_the_title_is_still_cut が FAILED"
+   "mutation": "版 3.189.0 に流した: 組んでいるパネルでも操作を畳み直す・操作を畳んだ後に切れるかを見直さない（2 つを別々に） → tools_fold_into_one_when_the_title_is_still_cut が FAILED"
   },
   "desktop/ui/src/model/opstab.rs#columns_for_color_and_times": {
    "why": "版 3.189.0: ガントの組み方の選び（色に使える列・日時の列・読めなくなった列も残す・前の形の答えは使わない）と［色］の札",
@@ -2694,6 +2694,18 @@
   "desktop/ui/src/model/gantt.rs#no_end_badge_steps_aside_for_now": {
    "why": "版 3.189.0: 「区間なし」の札の字を「いま」の線が横切らない（札を線の手前へ寄せる）",
    "mutation": "版 3.189.0 に流した: 札をいつも右の端に置く → no_end_badge_steps_aside_for_now が FAILED"
+  },
+  "desktop/ui/src/model/gantt.rs#empty_row_text_and_now_label_keep_clear": {
+   "why": "版 3.189.0: 作業の無い行の字を「いま」の線・直の境の線が貫かず（線の右へ置き、下に地を敷く）、「いま」の字は目盛りの段にあって近い時の数と重ならない",
+   "mutation": "版 3.189.0 に流した: 線が掛かっても字をいつも左の端に置く・近い時の数も書く（2 つを別々に） → empty_row_text_and_now_label_keep_clear が FAILED"
+  },
+  "desktop/ui/src/model/win.rs#narrow_row_keeps_the_dates": {
+   "why": "版 3.189.0: 狭い行でも、いま見ている範囲の日時が切れずに残る（元の名 → 長さ・暦の言葉の順に落とす）",
+   "mutation": "版 3.189.0 に流した: 長さ・暦の言葉を落とさない → narrow_row_keeps_the_dates が FAILED"
+  },
+  "desktop/ui/src/model/win.rs#calendar_opens_under_its_own_edge": {
+   "why": "版 3.189.0: 日時の面の暦は押した方の日の行にだけ出て、いまの範囲の始め・終わりが印になる",
+   "mutation": "版 3.189.0 に流した: どちらの行にも暦を出す → calendar_opens_under_its_own_edge が FAILED"
   }
  }
 }

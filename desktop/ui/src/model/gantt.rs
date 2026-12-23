@@ -330,6 +330,10 @@ pub fn gantt(p: &Value, d: &Value, w: f32, h: f32, measure: Measure) -> (Gantt, 
     // 1 日おきの目盛りは 0 時だけになり、何も言わない。日付の札に任せる（ロットの流れと同じ）
     let hours = step < 24 || !eqs.iter().any(|e| !arr(&e["days"]).is_empty());
     let mut t = (x0 / HOUR as f64).floor() as i64 * HOUR;
+    // 「いま」は目盛りの段に、線の真上の目盛りとして置く。重なる時の数は書かない（日付の札に食い込まない）
+    let now = sec(&d["now"]).filter(|n| (x0..=x1).contains(n)).map(x);
+    let now_w = measure("いま", 11., true) / 2.;
+    let now_x = now.map(|n| n.min(right - now_w).max(lw + now_w));
     while hours && t as f64 <= x1 {
         let hour = t.rem_euclid(86400) / HOUR;
         if t as f64 >= x0 && hour % step == 0 {
@@ -341,7 +345,10 @@ pub fn gantt(p: &Value, d: &Value, w: f32, h: f32, measure: Measure) -> (Gantt, 
             } else {
                 (0., At::Middle)
             };
-            g.push(text(tx + dx, AXIS_H - 4., a, Role::Tick, hour.to_string(), String::new()));
+            let room = now_w + measure(&hour.to_string(), 11., false) / 2. + 4. + if a == At::Middle { 0. } else { 5. };
+            if now_x.is_none_or(|n| (tx - n).abs() >= room) {
+                g.push(text(tx + dx, AXIS_H - 4., a, Role::Tick, hour.to_string(), String::new()));
+            }
         }
         t += HOUR;
     }
@@ -400,17 +407,15 @@ pub fn gantt(p: &Value, d: &Value, w: f32, h: f32, measure: Measure) -> (Gantt, 
         let hx = right + 10. + measure("稼働率", 11., true) + 40.;
         g.push(text(hx, AXIS_H - 4., At::Start, Role::HeadSub, "稼働/勤務 h".into(), String::new()));
     }
-    let now = sec(&d["now"]).filter(|n| (x0..=x1).contains(n)).map(x);
-    let cx = Cx { x0, x1, lw, tw, rw, rh, now, color_by, main_key: &main_key, x: &x, color_of: &color_of, day_key: &day_key, measure };
+    let cx =
+        Cx { x0, x1, lw, tw, rw, rh, now, hours, color_by, main_key: &main_key, x: &x, color_of: &color_of, day_key: &day_key, measure };
     for (i, e) in eqs.iter().take(shown).enumerate() {
         row(&mut g, e, i, &cx);
     }
-    // いま（範囲がいまを含むとき。端に置いたいまも引く）。字は図の外へ出ない向きに
-    if let Some(nx) = now {
-        let (tx, a) = if nx + 34. > right + 6. { (nx - 3., At::End) } else { (nx + 3., At::Start) };
+    // いま（範囲がいまを含むとき。端に置いたいまも引く）。字は線の真上（図の外へは出ない）
+    if let Some((nx, tx)) = now.zip(now_x) {
         g.push(Item::Rule { x: nx, y0: AXIS_H - 2., y1: bottom, kind: Rule::Now, tip: String::new() });
-        // 時の目盛りが無ければ、空いた段へ下ろす（日付の札と触れない）
-        g.push(text(tx, AXIS_H - if hours { 16. } else { 7. }, a, Role::Now, "いま".into(), String::new()));
+        g.push(text(tx, AXIS_H - 4., At::Middle, Role::Now, "いま".into(), String::new()));
     }
 
     let mut keys = vec![(Mark::On, "勤務時間".to_string()), (Mark::Off, "勤務の外".to_string())];
@@ -442,6 +447,8 @@ struct Cx<'a> {
     rh: f32,
     /// 「いま」の線の x（範囲がいまを含むとき）
     now: Option<f32>,
+    /// 時の目盛りがある（無ければ 1 日おき。直の境の線は日の境だけ）
+    hours: bool,
     color_by: &'a str,
     main_key: &'a str,
     x: &'a dyn Fn(f64) -> f32,
@@ -459,17 +466,18 @@ fn row(g: &mut Vec<Item>, e: &Value, i: usize, c: &Cx) {
     let ops = arr(&e["ops"]);
     let rect = |x: f32, y: f32, w: f32, h: f32, r: f32, fill: Fill, tip: String| Item::Rect { x, y, w, h, r, fill, tip };
     g.push(rect(c.lw, y + 1., c.tw, c.rh - 2., 0., Fill::Off, String::new()));
+    let days = arr(&e["days"]);
     for (k, w) in arr(&e["windows"]).iter().enumerate() {
         let (Some(from), Some(to)) = (sec(&w[0]), sec(&w[1])) else { continue };
         let (a, b) = ((c.x)(from), (c.x)(to));
         let day = txt(&w[3]).get(5..).unwrap_or("").replacen('-', "/", 1);
         let tip = format!("{}（{day}）{}〜{}", txt(&w[2]), hm(from), hm(to));
         g.push(rect(a, y + 1., (b - a).max(0.), c.rh - 2., 0., Fill::On(i % 2 == 1), tip));
-        if k > 0 {
+        // 長い範囲では日の境だけに（短い作業の棒と紛れる）
+        if k > 0 && (c.hours || days.iter().any(|d| d[0] == w[0])) {
             g.push(Item::Rule { x: a, y0: y + 1., y1: y + c.rh - 1., kind: Rule::Shift, tip: String::new() });
         }
     }
-    let days = arr(&e["days"]);
     if !days.is_empty() && (c.day_key)(e) != c.main_key {
         for a in days.iter().skip(1).filter_map(|d| sec(&d[0])).map(c.x).filter(|a| *a > c.lw && *a < right) {
             let pat = Some(s(e, "pattern")).filter(|x| !x.is_empty()).unwrap_or("なし");
@@ -491,10 +499,12 @@ fn row(g: &mut Vec<Item>, e: &Value, i: usize, c: &Cx) {
         if run {
             g.push(rect(a, by, b - a, bh, 2., Fill::Run, String::new()));
         }
-        if cut_l {
+        // 続く印は、入る幅の棒にだけ（細い棒では白い印が淡い地に出て見えない）
+        let wide = b - a >= 7.;
+        if cut_l && wide {
             g.push(Item::Cut { x: a, y: by, h: bh, left: true });
         }
-        if cut_r || run {
+        if (cut_r || run) && wide {
             g.push(Item::Cut { x: b, y: by, h: bh, left: false });
         }
         let lab = txt(&o[2]);
@@ -520,22 +530,32 @@ fn row(g: &mut Vec<Item>, e: &Value, i: usize, c: &Cx) {
     };
     if !msg.is_empty() {
         let role = if !error.is_empty() || no_end > 0 { Role::Warn } else { Role::Msg };
-        let text = fit_w(&msg, c.tw - 16., role.font().0, role.font().1, c.measure);
-        g.push(Item::Text { x: c.lw + 8., y: mid + 4., at: At::Start, role, text, tip: msg });
+        // 字の下に地を敷き（直の境の線が字を貫かない）、「いま」の線が掛かるなら線の右へ（入らなければ線の手前で止める）
+        let width = |t: &str| (c.measure)(t, role.font().0, role.font().1);
+        let (full, left, end) = (width(&msg), c.lw + 8., right - 8.);
+        let hit = c.now.filter(|n| *n > c.lw + 2. && *n < c.lw + 14. + full);
+        let (tx, to) = match hit {
+            Some(n) if n + 10. + full <= end => (n + 10., end),
+            Some(n) => (left, (n - 8.).max(left + 60.)),
+            None => (left, end),
+        };
+        let text = fit_w(&msg, to - tx, role.font().0, role.font().1, c.measure);
+        g.push(rect(tx - 4., y + 1., width(&text) + 8., c.rh - 2., 0., Fill::On(i % 2 == 1), String::new()));
+        g.push(Item::Text { x: tx, y: mid + 4., at: At::Start, role, text, tip: msg });
     } else if no_end > 0 {
         let tip =
             format!("{name}: 作業 {count} 本のうち {no_end} 本は区間が分からないので棒にしていません（{why_all}）。稼働率にも入りません");
         let mut t = format!("区間なし {no_end}・{}", why_short(&why));
-        if (c.measure)(&t, 11., true) + 20. > (c.tw * 0.4).min(260.) {
+        if c.rh < 18. || (c.measure)(&t, 11., true) + 20. > (c.tw * 0.4).min(260.) {
             t = format!("区間なし {no_end}");
         }
-        let (tw, ph) = ((c.measure)(&t, 11., true), (c.rh - 4.).min(18.));
+        let (tw, ph) = ((c.measure)(&t, 11., true), (c.rh - 4.).clamp(14., 18.));
         // 「いま」の線が字を横切るなら、線の手前へ
         let end = right - 6.;
         let end = c.now.filter(|n| *n < end + 2. && *n > end - tw - 18.).map_or(end, |n| n - 4.);
         let (px, py) = (end - tw - 16., y + (c.rh - ph) / 2.);
         g.push(rect(px, py, tw + 16., ph, ph / 2., Fill::NoEnd, tip));
-        g.push(Item::Text { x: px + 8., y: py + ph / 2. + 4., at: At::Start, role: Role::NoEnd, text: t, tip: String::new() });
+        g.push(Item::Text { x: px + 8., y: py + ph / 2. + 3.6, at: At::Start, role: Role::NoEnd, text: t, tip: String::new() });
     }
     let pat = Some(s(e, "pattern")).filter(|x| !x.is_empty()).unwrap_or("なし（稼働率を出せません）");
     let (role, tip) =
@@ -555,7 +575,7 @@ fn row(g: &mut Vec<Item>, e: &Value, i: usize, c: &Cx) {
         format!("{name}: 稼働 {} ／ 勤務 {}{out}", hours(min("busyMin")), hours(min("shiftMin")))
     };
     let rx = right + 10.;
-    g.push(Item::Text { x: rx, y: mid + 4.5, at: At::Start, role: Role::Rate, text: pct(rate), tip: tip.clone() });
+    g.push(Item::Text { x: rx, y: mid + 4., at: At::Start, role: Role::Rate, text: pct(rate), tip: tip.clone() });
     let bw = if c.rw >= 156. {
         c.rw - 42. - 66. - 10.
     } else if c.rw >= 92. {
@@ -644,6 +664,32 @@ mod tests {
         assert_eq!(texts(900., Role::Day)[1], "9/2");
         assert_eq!(texts(500., Role::Day)[..3], ["9/1", "9/3", "9/5"], "入らなければ 1 日おき");
         assert!(texts(500., Role::Tick).is_empty() && texts(500., Role::Unit).is_empty(), "0 だけの目盛りは出さない");
+    }
+
+    /// 作業の無い行の字は、「いま」の線が掛かれば線の右へ置き、下に地を敷く。「いま」の字は目盛りの段にあり、近い時の数は書かない
+    #[test]
+    fn empty_row_text_and_now_label_keep_clear() {
+        let mut d = day(&[("CR1", json!([]))]);
+        d["now"] = json!("2026-10-02 10:00:00");
+        let g = gantt(&json!({"source": "work", "visual": "gantt"}), &d, 700., 200., &est).0;
+        let line = g.items.iter().find_map(|i| match i {
+            Item::Rule { x, kind: Rule::Now, .. } => Some(*x),
+            _ => None,
+        });
+        let at = |want: Role| {
+            g.items.iter().filter_map(move |i| match i {
+                Item::Text { x, y, role, text, .. } if *role == want => Some((*x, *y, text.clone())),
+                _ => None,
+            })
+        };
+        let msg = at(Role::Msg).next().unwrap();
+        assert_eq!(msg.0, line.unwrap() + 10., "線の右から");
+        let plate = g.items.iter().any(|i| matches!(i, Item::Rect { x, fill: Fill::On(_), .. } if *x == msg.0 - 4.));
+        assert!(plate, "字の下に地");
+        let now = at(Role::Now).next().unwrap();
+        assert_eq!(now.1, AXIS_H - 4., "目盛りの段");
+        assert!(at(Role::Tick).all(|t| (t.0 - now.0).abs() > 12. && t.2 != "10"), "近い時の数は書かない");
+        assert!(at(Role::Tick).count() > 3);
     }
 
     /// 「区間なし」の札の字を「いま」の線が横切るなら、札を線の手前へ寄せる

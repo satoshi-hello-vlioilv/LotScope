@@ -6,6 +6,7 @@
 
 use super::gantt::{hm, hours, pct, sec, when};
 use super::panel::{arr, s};
+use super::pop::{cal_pop, Cal, CalPop};
 use super::screen::Measure;
 use chrono::{Datelike, Timelike};
 use serde::Serialize;
@@ -55,6 +56,8 @@ pub struct WinIn {
     pub panel: String,
     pub fix: bool,
     pub sel: String,
+    /// 開いている暦（どちらの日か from・to と、見ている月）
+    pub cal: Option<(String, Cal)>,
 }
 
 /// 面の日時の 1 行（から・まで）: 鍵・名前・日（打つ欄に入れる）・時・ずらす札。
@@ -66,6 +69,8 @@ pub struct Edge {
     pub hour: u32,
     pub open: bool,
     pub steps: Vec<Chip>,
+    /// 日を選ぶ暦（開いているときだけ）
+    pub cal: Option<CalPop>,
 }
 
 /// 範囲を決める面。
@@ -268,15 +273,36 @@ fn width(items: &[Item], measure: Measure) -> f32 {
     items.iter().map(one).sum::<f32>() + 6. * (items.len() as f32 - 1.)
 }
 
+/// 添え書きの後ろの「・24 時間（いまに付いて動く）」「（現場歴）」を落とす。
+fn without_len(t: &str) -> &str {
+    let head = match t.strip_suffix('）').and_then(|x| x.rfind('（')) {
+        Some(i) => &t[..i],
+        None => t,
+    };
+    let len =
+        head.strip_suffix(" 時間").and_then(|x| x.rfind('・').filter(|i| x[i + '・'.len_utf8()..].bytes().all(|b| b.is_ascii_digit())));
+    len.map_or(head, |i| &head[..i])
+}
+
 /// 添え書きの行の右の札。meta は左の添え書き・w は行の幅。添え書きの字が切れるなら、長さと置き場を 1 つの札に畳む。
 /// open … この図の面が開いていれば Some(日時で決める面か)。
-pub fn bar(st: &State, open: Option<bool>, meta: &str, w: f32, measure: Measure) -> Bar {
+/// それでも切れるなら「範囲」の言葉を出さず、添え書きの元の名 → 後ろの長さ・暦の言葉の順に落とす（いま見ている範囲の日時を残す）。
+/// 返すのは札と、出す添え書き。
+pub fn bar(st: &State, open: Option<bool>, meta: &str, w: f32, measure: Measure) -> (Bar, String) {
+    let fits = |meta: &str, items: &[Item]| (measure(meta, 12., false) + GAP + width(items, measure)).round() <= w.round() + 1.;
     let full = items(st, open, false);
     // 今の画面と同じく、1px を超えて切れるときだけ
-    if (measure(meta, 12., false) + GAP + width(&full, measure)).round() <= w.round() + 1. {
-        return Bar { items: full, compact: false };
+    if fits(meta, &full) {
+        return (Bar { items: full, compact: false }, meta.to_string());
     }
-    Bar { items: items(st, open, true), compact: true }
+    let mut small = items(st, open, true);
+    if fits(meta, &small) {
+        return (Bar { items: small, compact: true }, meta.to_string());
+    }
+    small.remove(0);
+    let a = meta.split_once('　').map_or(meta, |x| x.1);
+    let word = if fits(a, &small) { a } else { without_len(a) };
+    (Bar { items: small, compact: true }, word.to_string())
 }
 
 /// 範囲を決める面の見せる値。
@@ -300,6 +326,10 @@ pub fn pop(i: &WinIn, st: &State) -> WinPop {
                 date: ymdhm(t)[..10].to_string(),
                 hour: when(t).hour(),
                 open: i.sel == key,
+                cal: i.cal.as_ref().filter(|c| c.0 == key).map(|c| {
+                    let per = json!({"kind": "range", "from": ymdhm(a)[..10], "to": ymdhm(b)[..10]});
+                    cal_pop(&c.1, &per, &ymdhm(st.now)[..10])
+                }),
                 steps: [(-24, "−1 日"), (-1, "−1 時"), (1, "＋1 時"), (24, "＋1 日")]
                     .into_iter()
                     .map(|(n, t)| chip(format!("ow-step={key},{n}"), false, t, String::new()))
@@ -369,6 +399,39 @@ impl Badge {
 mod tests {
     use super::*;
 
+    /// 札を畳んでも入らない狭い行では、いま見ている範囲の日時が残るように、元の名 → 長さの順に落とす
+    #[test]
+    fn narrow_row_keeps_the_dates() {
+        let m = |t: &str, z: f32, _: bool| t.chars().map(|c| if c.is_ascii() { 0.6 } else { 1. }).sum::<f32>() * z;
+        let st = State { w: fix(0., 7200.), now: 0., span: Some((0., 7200.)) };
+        let meta = "実績・全設備　10/2 18:00〜10/4 20:00・50 時間";
+        let small = width(&items(&st, None, true)[1..], &m) + GAP;
+        let date = m("10/2 18:00〜10/4 20:00", 12., false);
+        let len = m("・50 時間", 12., false);
+        assert_eq!(bar(&st, None, meta, 2000., &m).1, meta);
+        assert_eq!(bar(&st, None, meta, small + date + len, &m).1, "10/2 18:00〜10/4 20:00・50 時間");
+        let (b, word) = bar(&st, None, meta, small + date, &m);
+        assert_eq!(word, "10/2 18:00〜10/4 20:00");
+        assert!(!b.items.iter().any(|i| matches!(i, Item::Label(..))), "「範囲」の言葉も出さない");
+        assert_eq!(without_len("直近 14 日 9/20〜10/3（現場歴）"), "直近 14 日 9/20〜10/3");
+        assert_eq!(without_len("10/2 18:00〜10/3 18:00・24 時間（いまに付いて動く）"), "10/2 18:00〜10/3 18:00");
+        assert_eq!(without_len("直近 3 時間"), "直近 3 時間");
+    }
+
+    /// 日の欄の暦: 押した方の日の行にだけ出て、いまの範囲の始め・終わりが印になる
+    #[test]
+    fn calendar_opens_under_its_own_edge() {
+        let t = |x: &str| sec(&json!(x)).unwrap();
+        let st = State { w: Value::Null, now: t("2026-10-03 06:00:00"), span: Some((t("2026-10-02 18:00:00"), t("2026-10-04 20:00:00"))) };
+        let cal = Some(("to".to_string(), Cal { month: "2026-10".into(), from: String::new() }));
+        let v = pop(&WinIn { fix: true, cal, ..Default::default() }, &st);
+        assert!(v.edges[0].cal.is_none());
+        let c = v.edges[1].cal.as_ref().unwrap();
+        assert_eq!(c.title, "2026年10月");
+        assert_eq!(c.days.iter().filter(|d| d.end).map(|d| d.n).collect::<Vec<_>>(), [2, 4]);
+        assert!(c.days[2].inside && c.days[2].today);
+    }
+
     fn day() -> Value {
         json!({"kind": "gantt", "now": "2026-10-03 22:30:00", "total": {"rate": 0.625, "busyMin": 900, "shiftMin": 1440},
             "equips": [{"name": "A", "view": ["2026-10-02 07:00:00", "2026-10-03 07:00:00"], "noEnd": 2, "why": {"作業終了が空": 2}},
@@ -426,13 +489,13 @@ mod tests {
             b.items.iter().flat_map(|i| if let Item::Chips(c) = i { c.clone() } else { vec![] }).map(|c| (c.key, c.on)).collect::<Vec<_>>()
         };
         let st = State { w: json!({"mode": "now", "h": 24, "at": 0.75}), ..state(&json!({}), &day()) };
-        let full = bar(&st, None, "実績", 2000., &m);
+        let full = bar(&st, None, "実績", 2000., &m).0;
         assert_eq!(keys(&full).iter().filter(|k| k.1).map(|k| k.0.as_str()).collect::<Vec<_>>(), ["ow-seth=24", "ow-setat=0.75"]);
-        let small = bar(&st, Some(false), "実績", 500., &m);
+        let small = bar(&st, Some(false), "実績", 500., &m).0;
         assert_eq!(keys(&small).iter().map(|k| k.0.as_str()).collect::<Vec<_>>(), ["ow-set=period", "ow-open=now", "ow-open=fix"]);
         let Item::Chips(c) = &small.items[1] else { panic!() };
         assert_eq!((c[1].text.as_str(), c[1].on, c[1].open), ("24 時間・右から 1/4", true, true));
-        let fixed = bar(&State { w: fix(0., 3600.), ..st }, None, "実績", 2000., &m);
+        let fixed = bar(&State { w: fix(0., 3600.), ..st }, None, "実績", 2000., &m).0;
         assert_eq!(keys(&fixed).last().map(|k| k.0.as_str()), Some("ow-nudge=1"), "日時の範囲だけ ◀ ▶ を出す");
     }
 

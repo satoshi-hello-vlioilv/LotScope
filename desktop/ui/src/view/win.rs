@@ -6,7 +6,7 @@ use super::pop::press;
 use crate::model::win::{Badge, Bar, Chip, Item, WinPop, GAP, LEFT, ROW_H};
 use crate::probe::{self, Row};
 use crate::theme::{pal, u};
-use crate::widgets::{chip_box, hex, line, pop_box, select_box, select_list, select_opt, text_field};
+use crate::widgets::{chip_box, hex, icon, line, pop_box, select_box, select_list, select_opt, text_field, Icon};
 use gpui::prelude::*;
 use gpui::{div, relative, AnyElement, Context, Div, FontWeight, SharedString};
 
@@ -52,14 +52,15 @@ fn chip(c: &Chip, px: f32) -> Div {
     // 面が開いている札（藍緑の枠を 2px に）
     if c.open {
         let ring = gpui::BoxShadow {
-            color: hex(pal::H_XFER),
+            color: hex(if c.on { pal::H_INPUT } else { pal::H_XFER }),
             offset: gpui::point(gpui::px(0.), gpui::px(0.)),
             blur_radius: gpui::px(0.),
             spread_radius: u(if c.on { 2. } else { 1. }),
             inset: false,
         };
-        let d = d.border_color(hex(pal::H_XFER)).shadow(vec![ring]);
-        return if c.on { d } else { d.text_color(hex(pal::H_XFER)) };
+        let d = d.shadow(vec![ring]);
+        // 選んだ札は同じ藍で（白い 1 本を挟んで、押した形と見分ける）
+        return if c.on { d.border_color(hex(pal::SURFACE)) } else { d.border_color(hex(pal::H_XFER)).text_color(hex(pal::H_XFER)) };
     }
     d
 }
@@ -123,8 +124,34 @@ pub fn pop(v: &WinPop, f: &Fields, cx: &mut Context<Dashboard>) -> Div {
     for e in &v.edges {
         let st = if e.key == "from" { &f.from } else { &f.to };
         let (did, hid) = (probe::id("ow-d", Some(e.key)), probe::id("ow-hh", Some(e.key)));
-        let date = text_field(st, 28., 13., f.focused == Some(st.entity_id())).w(u(130.));
-        let hour = press(select_box(format!("{}:00", e.hour), e.open).h(u(28.)), hid.clone(), PopAct::Win(hid.to_string()), cx);
+        let cal_id = probe::id("ow-cal", Some(e.key));
+        // 日の欄の右の端に暦を開く絵（打っても、暦から選んでもよい）
+        let sch = div()
+            .absolute()
+            .right(u(3.))
+            .top(u(3.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .size(u(22.))
+            .rounded(u(5.))
+            .when(e.cal.is_some(), |d| d.bg(hex(pal::INPUT_SOFT)))
+            .hover(|s| s.bg(hex(pal::INPUT_SOFT)))
+            .child(icon(Icon::Sch, 15., hex(pal::H_INPUT)));
+        let sch = press(sch, cal_id.clone(), PopAct::Win(cal_id.to_string()), cx);
+        let date = Row::new(div().relative().flex_none())
+            .child(text_field(st, 28., 13., f.focused == Some(st.entity_id())).w(u(130.)), None)
+            .child(sch, Some(cal_id))
+            .done();
+        let hour = press(
+            select_box(format!("{}:00", e.hour), e.open)
+                .h(u(28.))
+                .border_color(hex(if e.open { pal::H_XFER } else { pal::EDIT_LINE }))
+                .bg(hex(pal::EDIT_FIELD)),
+            hid.clone(),
+            PopAct::Win(hid.to_string()),
+            cx,
+        );
         let mut col = Row::new(div().flex().flex_col().gap(u(4.)).w(u(84.))).child(hour, Some(hid.clone()));
         if e.open {
             let mut list = Row::new(div().flex().flex_col());
@@ -145,6 +172,14 @@ pub fn pop(v: &WinPop, f: &Fields, cx: &mut Context<Dashboard>) -> Div {
                 .child(label(e.name).mt(u(5.)))
                 .child(div().flex().flex_col().gap(u(5.)).child(inputs).child(chips(&e.steps, 7., cx))),
         );
+        if let Some(c) = &e.cal {
+            let act = |k: &str, v: &str| {
+                let id = probe::id(k, Some(v));
+                (id.clone(), PopAct::Win(id.to_string()))
+            };
+            let [head, grid] = super::pop::month(c, |n| act("ow-calm", &n.to_string()), |d| act("ow-day", d), cx);
+            body = body.child(div().ml(u(92.)).w(u(276.)).child(head).child(grid));
+        }
     }
     // 見本の帯: 範囲の中の「いま」の位置
     let mut bar = div().relative().h(u(8.)).rounded(u(4.)).border_1().border_color(hex(pal::LINE)).bg(hex(pal::LINE_SOFT));

@@ -3,7 +3,7 @@
 //! そのパネルだけを引き直す（組みは替えない）。面は変えるとすぐ効き、Esc・外の押下で閉じる。
 
 use super::Dashboard;
-use crate::model::pop::Kind;
+use crate::model::pop::{self, Cal, Kind};
 use crate::model::win::{self, WinIn};
 use crate::model::{screen, slice};
 use crate::probe;
@@ -16,7 +16,7 @@ impl Dashboard {
     /// 添え書きの行の札を押した（ow-open は面を開く・閉じる）。
     pub(super) fn win_chip(&mut self, panel: &str, key: &str, window: &mut Window, cx: &mut Cx) {
         let Some(k) = key.strip_prefix("ow-open=") else { return self.win_act(panel, key, window, cx) };
-        let next = WinIn { panel: panel.to_string(), fix: k == "fix", sel: String::new() };
+        let next = WinIn { panel: panel.to_string(), fix: k == "fix", ..WinIn::default() };
         if self.input.pop == Some(Kind::Win) && self.input.win.as_ref().is_some_and(|w| (&w.panel, w.fix) == (&next.panel, next.fix)) {
             return self.close_pop(cx);
         }
@@ -61,6 +61,25 @@ impl Dashboard {
             w.sel.clear();
             let hour = h.parse().ok();
             return self.win_typed(if edge == "from" { (hour, None) } else { (None, hour) }, window, cx);
+        }
+        // 日の欄の暦: 開く・閉じる・月を送る・日を選ぶ
+        if let Some(edge) = key.strip_prefix("ow-cal=") {
+            let day = if edge == "from" { &self.fields.from } else { &self.fields.to }.read(cx).value().replace('/', "-");
+            w.cal = (w.cal.as_ref().map(|c| c.0.as_str()) != Some(edge))
+                .then(|| (edge.to_string(), Cal { month: day.get(..7).unwrap_or("").to_string(), from: String::new() }));
+            return cx.notify();
+        }
+        if let Some(n) = key.strip_prefix("ow-calm=").and_then(|n| n.parse().ok()) {
+            if let Some(c) = w.cal.as_mut() {
+                c.1 = pop::cal_move(&c.1, n);
+            }
+            return cx.notify();
+        }
+        if let Some(day) = key.strip_prefix("ow-day=") {
+            let Some((edge, _)) = w.cal.take() else { return };
+            let field = if edge == "from" { self.fields.from.clone() } else { self.fields.to.clone() };
+            Self::set_field(&field, &day.replace('-', "/"), window, cx);
+            return self.win_typed((None, None), window, cx);
         }
         let panel = w.panel.clone();
         self.win_act(&panel, key, window, cx);

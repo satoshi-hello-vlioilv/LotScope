@@ -94,12 +94,16 @@
     const first = new Date(x0); first.setMinutes(0, 0, 0);
     // 1 日おきの目盛りは 0 時だけになり、何も言わない。日付の札に任せる（ロットの流れと同じ。版 3.189.0。前は 14 日の範囲で「0 0 0 …」だけだった）
     const hourly = stepH < 24 || !eqs.some((e) => (e.days || []).length);
+    // 「いま」は目盛りの段に、線の真上の目盛りとして置く。重なる時の数は書かない（日付の札に食い込まない。版 3.189.0）
+    const now = ms(d.now || ""), nowOn = now >= x0 && now <= x1, nowW = textW("いま", 11, 700) / 2;
+    const nowX = Math.max(LW + nowW, Math.min(LW + TW - nowW, X(now)));
     for (let t = first.getTime(); hourly && t <= x1; t += 3600000) {
       if (t < x0) continue;
       const h = new Date(t).getHours();
       // 端の目盛りは図の内へ寄せる（範囲を時で決めると端に目盛りが来て、左の「時」・右の「稼働率」に付いた。版 3.161.0）
       const tx = X(t), side = tx - LW < 10 ? -1 : LW + TW - tx < 10 ? 1 : 0;
-      if (h % stepH === 0) g.push(`<text class="og-tick" x="${tx - side}" y="${AX - 4}" text-anchor="${["start", "middle", "end"][side + 1]}">${h}</text>`);
+      const near = nowOn && Math.abs(tx - nowX) < nowW + textW(String(h), 11) / 2 + 4 + (side ? 5 : 0);
+      if (h % stepH === 0 && !near) g.push(`<text class="og-tick" x="${tx - side}" y="${AX - 4}" text-anchor="${["start", "middle", "end"][side + 1]}">${h}</text>`);
     }
     // 日の区切り（版 3.48.0。利用者の要望 2026-10-21 の 3 回目の 4）: サーバーの作業日の区切り（現場歴なら 7:00〜翌 7:00・太陽暦なら 0 時〜）に
     // 境の線と日付の札を引く（前は現場歴でも暦の 0 時に引き、日付の札が作業日とずれた）。設備で区切りが違えば（勤務体系が違う）、その行だけ自分の区切り
@@ -123,14 +127,14 @@
     });
     if (hourly) g.push(`<text class="og-tick og-unit" x="${LW - 6}" y="${AX - 4}" text-anchor="end">時</text>`);
     g.push(`<text class="og-head" x="${LW + TW + 10}" y="${AX - 4}">稼働率${RW >= 156 ? '<tspan class="og-headsub" dx="40">稼働/勤務 h</tspan>' : ""}<title>稼働率 ＝ 作業していた時間 ÷ 勤務時間（直の時間）</title></text>`);
-    const now = ms(d.now || "");
     shown.forEach((e, i) => {
       const y = AX + i * rh, bh = Math.max(8, Math.round(rh * 0.62)), by = y + (rh - bh) / 2;
       g.push(`<g class="og-row${i % 2 ? " is-alt" : ""}" data-i="${i}"><rect class="og-off" x="${LW}" y="${y + 1}" width="${TW}" height="${rh - 2}"/>`);
       (e.windows || []).forEach((w, k) => {
         const a = X(ms(w[0])), b = X(ms(w[1]));
         g.push(`<rect class="og-on" x="${a}" y="${y + 1}" width="${Math.max(0, b - a)}" height="${rh - 2}"><title>${esc(`${w[2]}（${w[3].slice(5).replace("-", "/")}）${hm(ms(w[0]))}〜${hm(ms(w[1]))}`)}</title></rect>`);
-        if (k) g.push(`<line class="og-sep" x1="${a}" x2="${a}" y1="${y + 1}" y2="${y + rh - 1}"/>`);
+        // 直の境の線は、日ごとの目盛りになる長い範囲では日の境だけに（短い作業の棒と紛れる。版 3.189.0）
+        if (k && (hourly || e.days.some((x) => x[0] === w[0]))) g.push(`<line class="og-sep" x1="${a}" x2="${a}" y1="${y + 1}" y2="${y + rh - 1}"/>`);
       });
       if ((e.days || []).length && dayKey(e) !== mainKey) e.days.slice(1).forEach((x) => { const a = X(ms(x[0])); if (a > LW && a < LW + TW) g.push(`<line class="og-day is-own" x1="${a}" x2="${a}" y1="${y + 1}" y2="${y + rh - 1}"><title>${esc(`${e.name} の作業日の区切り（勤務体系 ${e.pattern || "なし"}）`)}</title></line>`); });
       // 棒の字は、次の棒の始まりまでに入るときだけ（版 3.47.0。前は棒の幅だけを見て、重なる次の棒が字の上に描かれた）
@@ -143,28 +147,35 @@
           + `${o[5] === "c" || cutL ? "\n期間より前から続いている作業" : ""}${o[3] ? `\n${(p.ops || {}).color || ""}: ${o[3]}` : ""}`;
         g.push(`<rect class="og-bar${run ? " is-run" : ""}" x="${a}" y="${by}" width="${b - a}" height="${bh}" rx="2" fill="${c}"><title>${esc(tip)}</title></rect>`);
         if (run) g.push(`<rect class="og-run" x="${a}" y="${by}" width="${b - a}" height="${bh}" rx="2"/>`);       // 作業中: 斜めの縞（色だけで分けない）
-        if (cutL) g.push(`<path class="og-cut" d="M${a + 5} ${by + 2}L${a + 1.5} ${by + bh / 2}L${a + 5} ${by + bh - 2}"/>`);   // ‹ 前から続く
-        if (cutR || run) g.push(`<path class="og-cut" d="M${b - 5} ${by + 2}L${b - 1.5} ${by + bh / 2}L${b - 5} ${by + bh - 2}"/>`);   // › 後ろへ続く
+        // 続く印は、入る幅の棒にだけ（細い棒では白い印が淡い地に出て見えない）
+        const wide = b - a >= 7;
+        if (cutL && wide) g.push(`<path class="og-cut" d="M${a + 5} ${by + 2}L${a + 1.5} ${by + bh / 2}L${a + 5} ${by + bh - 2}"/>`);   // ‹ 前から続く
+        if ((cutR || run) && wide) g.push(`<path class="og-cut" d="M${b - 5} ${by + 2}L${b - 1.5} ${by + bh / 2}L${b - 5} ${by + bh - 2}"/>`);   // › 後ろへ続く
         const room = Math.min(b, starts.find((sx) => sx > a + 0.5) ?? Infinity) - a;
         if (o[2] && rh >= 18 && room > textW(o[2], 11) + 8 + (cutL ? 6 : 0)) g.push(`<text class="og-bl${run ? " is-run" : ""}" x="${a + 4 + (cutL ? 6 : 0)}" y="${by + bh / 2 + 3.6}">${esc(o[2])}</text>`);
       });
       // 棒の無い行は、そのわけを行の中に出す（前は空の行で、出ないのか作業が無いのか分からなかった。版 3.47.0）
       const why = Object.entries(e.why || {}).map(([k, n]) => `${k} ${n} 本`).join("・");
       const msg = e.error ? `読めません: ${e.error}` : !(e.ops || []).length ? (e.noEnd ? `作業 ${e.count} 本の区間が分かりません（${why}）` : "この期間の作業はありません") : "";
-      if (msg && rh >= 14) g.push(`<text class="og-msg${e.error || e.noEnd ? " is-warn" : ""}" x="${LW + 8}" y="${y + rh / 2 + 4}">${esc(fitW(msg, TW - 16, 12, e.error || e.noEnd ? 700 : 400))}<title>${esc(msg)}</title></text>`);
+      if (msg && rh >= 14) {     // 字の下に地を敷き（直の境の線が字を貫かない）、「いま」の線が掛かるなら線の右へ（入らなければ線の手前で止める）
+        const bold = e.error || e.noEnd ? 700 : 400, full = textW(msg, 12, bold), hit = nowOn && X(now) > LW + 2 && X(now) < LW + 14 + full, right = LW + TW - 8;
+        const past = hit && X(now) + 10 + full <= right, tx = past ? X(now) + 10 : LW + 8, t = fitW(msg, (hit && !past ? Math.max(X(now) - 8, tx + 60) : right) - tx, 12, bold);
+        g.push(`<rect class="og-on" x="${tx - 4}" y="${y + 1}" width="${textW(t, 12, bold) + 8}" height="${rh - 2}"/>`);
+        g.push(`<text class="og-msg${bold > 400 ? " is-warn" : ""}" x="${tx}" y="${y + rh / 2 + 4}">${esc(t)}<title>${esc(msg)}</title></text>`);
+      }
       else if (e.noEnd && rh >= 14) {     // 棒はあるが、区間の分からない作業がある: 行の右の端に琥珀の丸い札「区間なし n・わけ」（入らなければ「区間なし n」）
         const tip = `${e.name}: 作業 ${e.count} 本のうち ${e.noEnd} 本は区間が分からないので棒にしていません（${why}）。稼働率にも入りません`;
         let t = `区間なし ${e.noEnd}・${whyShort(e.why)}`;
-        if (textW(t, 11, 700) + 20 > Math.min(TW * 0.4, 260)) t = `区間なし ${e.noEnd}`;
-        const tw = textW(t, 11, 700), ph = Math.min(rh - 4, 18), py = y + (rh - ph) / 2, right = LW + TW - 6;
-        const px = (now >= x0 && now <= x1 && X(now) < right + 2 && X(now) > right - tw - 18 ? X(now) - 4 : right) - tw - 16;   // 「いま」の線が字を横切るなら、線の手前へ
-        g.push(`<g class="og-nb"><rect class="og-nbr" x="${px}" y="${py}" width="${tw + 16}" height="${ph}" rx="${ph / 2}"/><text class="og-nend" x="${px + 8}" y="${py + ph / 2 + 4}">${esc(t)}</text><title>${esc(tip)}</title></g>`);
+        if (rh < 18 || textW(t, 11, 700) + 20 > Math.min(TW * 0.4, 260)) t = `区間なし ${e.noEnd}`;
+        const tw = textW(t, 11, 700), ph = Math.min(Math.max(rh - 4, 14), 18), py = y + (rh - ph) / 2, right = LW + TW - 6;
+        const px = (nowOn && X(now) < right + 2 && X(now) > right - tw - 18 ? X(now) - 4 : right) - tw - 16;   // 「いま」の線が字を横切るなら、線の手前へ
+        g.push(`<g class="og-nb"><rect class="og-nbr" x="${px}" y="${py}" width="${tw + 16}" height="${ph}" rx="${ph / 2}"/><text class="og-nend" x="${px + 8}" y="${py + ph / 2 + 3.6}">${esc(t)}</text><title>${esc(tip)}</title></g>`);
       }
       g.push(`<text class="og-name${e.error ? " is-err" : ""}" x="${LW - 8}" y="${y + rh / 2 + 4}" text-anchor="end">${esc(fitW(e.name, LW - 10, 12.5, 700))}<title>${esc(e.error ? `${e.name}: ${e.error}` : `${e.name}　勤務体系: ${e.pattern || "なし（稼働率を出せません）"}`)}</title></text>`);
       // 稼働率: 数（太字）と細い棒（勤務時間に対する割合）。広いときは稼働／勤務の時間も
       const rx = LW + TW + 10, rate = e.rate, bw = RW >= 156 ? RW - 42 - 66 - 10 : RW >= 92 ? RW - 42 - 10 : 0;
       const tipR = e.error ? `${e.name}: 読めないので稼働率を出せません` : e.rate == null ? `${e.name}: 勤務体系が無いので稼働率を出せません（マスタ管理の「勤務体系」）` : `${e.name}: 稼働 ${hours(e.busyMin)} ／ 勤務 ${hours(e.shiftMin)}${e.outsideMin ? `（勤務時間の外の稼働 ${hours(e.outsideMin)}）` : ""}`;
-      g.push(`<text class="og-rate" x="${rx}" y="${y + rh / 2 + 4.5}">${pct(rate)}<title>${esc(tipR)}</title></text>`);
+      g.push(`<text class="og-rate" x="${rx}" y="${y + rh / 2 + 4}">${pct(rate)}<title>${esc(tipR)}</title></text>`);
       if (bw > 14 && rate != null) {
         const bx = rx + 42;
         g.push(`<rect class="og-rtrack" x="${bx}" y="${y + rh / 2 - 3}" width="${bw}" height="6" rx="3"/><rect class="og-rfill" x="${bx}" y="${y + rh / 2 - 3}" width="${Math.min(1, rate) * bw}" height="6" rx="3"/>`);
@@ -172,12 +183,12 @@
       }
       g.push("</g>");
     });
-    // いま（範囲がいまを含むとき。右の端・左の端に置いたいまも引く: 版 3.161.0）。字は図の外へ出ない向きに
+    // いま（範囲がいまを含むとき。右の端・左の端に置いたいまも引く: 版 3.161.0）。字は線の真上（図の外へは出ない）
     const bottom = AX + shown.length * rh;
-    if (now >= x0 && now <= x1) {
-      const nx = X(now), end = nx + 34 > LW + TW + 6, lx = end ? nx - 3 : nx + 3, anchor = end ? ' text-anchor="end"' : "";
+    if (nowOn) {
+      const nx = X(now);
       g.push(`<line class="og-now" x1="${nx}" x2="${nx}" y1="${AX - 2}" y2="${bottom}"/>`);
-      g.push(`<text class="og-nowl" x="${lx}" y="${AX - (hourly ? 16 : 7)}"${anchor}>いま</text>`);
+      g.push(`<text class="og-nowl" x="${nowX}" y="${AX - 4}" text-anchor="middle">いま</text>`);
     }
     const leg = legend ? `<span class="og-leg">${cats.slice(0, 8).map((c) => `<span><i style="background:${colorOf.get(c)}"></i>${esc(c)}</span>`).join("")}${cats.length > 8 ? `<span>ほか ${cats.length - 8}</span>` : ""}</span>` : "";
     box.innerHTML = `<div class="og-wrap"><svg class="og-svg" viewBox="0 0 ${W} ${AX + shown.length * rh + 2}" width="${W}" height="${AX + shown.length * rh + 2}" role="img" aria-label="設備の稼働のガントチャート">`
@@ -302,8 +313,10 @@
     // 数を引き直して描き直したら、見本の帯と札の下の置き場を合わせる
     el.__repaint = paint;
   }
+  /** まだ入らないときの添え書き: 元の名を落とし、それでも切れるなら後ろの長さ・暦の言葉も落とす（いま見ている範囲の日時を残す。全文は説明に） */
+  const tightMeta = (m) => { const a = m.includes("　") ? m.slice(m.indexOf("　") + 1) : m; return [a, a.replace(/・\d+ 時間(（[^（）]*）)?$|（[^（）]*）$/, "")]; };
   /** 添え書きの行の右の札（パネルの見出し。dashboard.js が添え書きの字の後ろに置く）。compact ＝ 長さと置き場を 1 つの札に畳む */
-  function winBar(p, d, compact) {
+  function winBar(p, d, compact, tight = false) {
     const w = winOf(p), s = winSpan(d), now = w && w.mode === "now", fix = w && w.mode === "fix";
     const sep = '<i class="ow-sep" aria-hidden="true"></i>';
     // 面を開く札（開いている間は aria-expanded で押した形。描き直しても保つ）
@@ -315,7 +328,7 @@
     const nudge = fix && s ? chip('data-ow-nudge="-1" aria-label="範囲を前へ"', false, "◀", `範囲を前へ（${Math.max(1, Math.round(winH(s) / 4))} 時間）`)
       + chip('data-ow-nudge="1" aria-label="範囲を後ろへ"', false, "▶", `範囲を後ろへ（${Math.max(1, Math.round(winH(s) / 4))} 時間）`) : "";
     return `<span class="ow-chips" role="group" aria-label="横の範囲（この PC の見え方）">`
-      + `<span class="ow-cl" title="横の範囲。この PC の見え方として、ダッシュボードごと・パネルごとに覚えます（保存しません）">範囲</span><span class="ds-chips">`
+      + `${tight ? "" : '<span class="ow-cl" title="横の範囲。この PC の見え方として、ダッシュボードごと・パネルごとに覚えます（保存しません）">範囲</span>'}<span class="ds-chips">`
       + chip('data-ow-set="period"', !w, "期間の日", "パネルの期間（作業日）で見る") + lens + `</span>${sep}<span class="ds-chips">`
       + chip(opener("fix"), !!fix, "日時…", "日時（時の単位）で範囲を決める（範囲は左の添え書きに出ます）") + nudge + "</span></span>";
   }
@@ -1899,5 +1912,5 @@
     const next = winAct(b, winState(pEl));
     if (next !== undefined) winEmit(pEl, next);
   });
-  window.DashOps = { gantt, abc, lotgantt, badge, RANK, rankStyle, rankName, winOn, winText, winBar, LT_NAME, ltBins };
+  window.DashOps = { gantt, abc, lotgantt, badge, RANK, rankStyle, rankName, winOn, winText, winBar, tightMeta, LT_NAME, ltBins };
 })();

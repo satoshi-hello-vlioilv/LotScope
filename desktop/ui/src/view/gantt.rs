@@ -126,9 +126,13 @@ pub fn gantt(t: &Gantt, w: f32, ink: Ink) -> Div {
                 g.child(match fill {
                     Fill::Off => one(OFF.0).overflow_hidden().child(stripes(*w, *h, 6., 1., hex(OFF.1))),
                     Fill::On(alt) => one(ON[usize::from(*alt)]),
-                    // 縁は箱の内側に付くので、短い作業（細い棒）には付けない（縁だけになって白く潰れた）
-                    Fill::Bar(c) if *w < 4. => rect(*x, *y, *w, *h, hex(*c)),
-                    Fill::Bar(c) => one(*c).border(u(0.6)).border_color(hex(0xffffff)),
+                    // 白い縁は棒の外に敷く（内側に付く枠では、細い棒が白く潰れ、広い棒だけ低くなる）。角の丸みは幅の 1/3 まで
+                    Fill::Bar(c) => {
+                        let (e, r) = (0.6, r.min(*w / 3.));
+                        rect(*x - e, *y - e, *w + 2. * e, *h + 2. * e, hex(0xffffff))
+                            .rounded(u(r + e))
+                            .child(rect(e, e, *w, *h, hex(*c)).rounded(u(r)))
+                    }
                     Fill::Run => rect(*x, *y, *w, *h, alpha(0, 0.)).child(stripes(*w, *h, 7., 1.5, alpha(0xffffff, 0.4))),
                     Fill::NoEnd => one(NO_END.0).border_1().border_color(hex(NO_END.1)),
                     Fill::RateTrack => one(RATE.0),
