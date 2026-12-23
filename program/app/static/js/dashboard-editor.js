@@ -765,6 +765,7 @@
       const on = (c) => (gantt ? (p.ops || {}).color === c : lot ? keysOf(p).includes(c) : clsOf(p).includes(c));
       const ql = q.trim().toLowerCase();
       const list = fields.fields.filter((f) => !f.error && (lot ? keyable(f) : pickable(f)) && (!ql || f.column.toLowerCase().includes(ql)));
+      const own = fields.fields.filter((f) => f.calc && !f.error && !(lot ? keyable(f) : pickable(f)) && ((t.calc && t.calc.own) || []).includes(f.column) && (!ql || f.column.toLowerCase().includes(ql)));
       return `<div class="fx-head is-none">${C.fx.MARK}<button type="button" class="fx-add" data-de-calcnew title="式から列を作り、このパネルで使います（色・品種・作業開始に使えます。一覧の列にはなりません）">＋ このパネルだけの列</button></div>`
         + `<p class="de-ophint">${gantt ? "［色］を押すと、その列の値ごとに棒の色を分けます（計算列も使えます）"
           : lot ? "［キー］を押した列の値で 1 ロットを見分けます。2 つ以上押すと、その組み合わせ（鋳造番号 × ロット番号 など。押した順）で見分けます。押さなければロット番号の列"
@@ -773,8 +774,8 @@
           + `<button type="button" class="pv-r r-rows${on(f.column) ? " on" : ""}" ${lot ? "data-de-okeyp" : "data-de-opick"}="${esc(f.column)}"`
           + ` aria-pressed="${on(f.column)}">${word}</button></div>`).join("")
         // このパネルで作った計算列のうち、色・品種に選べない物（日付・時刻の列など。作業開始・作業終了に使う）も、直せるように並べる（版 3.73.0）
-        + fields.fields.filter((f) => f.calc && !f.error && !(lot ? keyable(f) : pickable(f)) && ((t.calc && t.calc.own) || []).includes(f.column) && (!ql || f.column.toLowerCase().includes(ql)))
-          .map((f) => `<div class="pv-f is-calc" title="${esc(ctx.formulas[f.column] || "")}"><span><b>${esc(f.column)}${calcMark(f)}</b><small>${f.date ? "日付 · " : ""}作業開始・作業終了などに使えます</small></span><i></i><i></i><i></i></div>`).join("");
+        + own.map((f) => `<div class="pv-f is-calc" title="${esc(ctx.formulas[f.column] || "")}"><span><b>${esc(f.column)}${calcMark(f)}</b><small>${f.date ? "日付 · " : ""}作業開始・作業終了などに使えます</small></span><i></i><i></i><i></i></div>`).join("")
+        + (list.length || own.length ? "" : '<p class="pv-none">当たるカラムがありません</p>');
     }
     const ownList = (t.calc && t.calc.own) || [];
     const b = t.body, used = (c) => (b.rows.some((d) => d.column === c) ? "rows" : b.cols.some((d) => d.column === c) ? "cols" : "");
@@ -2013,6 +2014,14 @@
       do { again = null; keepScroll($("#dbEditor"), () => paintNow(full)); full = again; } while (again !== null);
     } finally { painting = false; again = null; }
   }
+  /** 稼働の組み方の、答えから分かる字（自動で見つけた列・読めた例）だけを直す。字が同じなら触らない（開いている選びを閉じない） */
+  function paintOps() {
+    const se = $("#deSent"), now = se && se.querySelector(".de-ops"), box = document.createElement("template");
+    if (!now || typingIn("#deSent")) return;
+    box.innerHTML = opsHtml();
+    const next = box.content.firstElementChild;
+    if (next.outerHTML !== now.outerHTML) window.PivotCalc.keepFocus(se, () => now.replaceWith(next));
+  }
   function paintNow(repaintFields = true) {
     const el = $("#dbEditor"); if (!el || !p) return;
     if (!el.firstChild) {
@@ -2046,6 +2055,7 @@
     $("#deVis").innerHTML = visualsHtml();
     if (!typingIn("#deBoard")) $("#deBoard").innerHTML = whole && isBoard() ? boardHtml() : "";
     $(".de-fields").hidden = whole;
+    $(".de-fields .pv-cap small").textContent = isOps(p) && !inGroup() ? "札を押して選びます" : "札を押すか、右の文へ引きます";   // 稼働の形には引いて置く文が無い
     ["#deData", "#deSent", "#deCond", "#deSort"].forEach((s) => { $(s).hidden = whole; });
     // 段の見出し: 合わせたデータの「全体」は ① を「合わせ方」にし ② を出さない・「データ」の札は ③ ④（形・見せ方は全体で決める）を出さない
     const steps = el.querySelectorAll(".de-step"), lw = isLink() && whole;
@@ -2127,7 +2137,7 @@
      条件は TPA.delegate の has（札がある）・val（札が空でない）・is（選び方に当たる）・when（関数が真）・any（どれかに当たる） ---- */
   const D = TPA.delegate;
   // 稼働を見る形の欄（版 3.46.0）: 空なら外す
-  const setOps = (k, v) => { const o = { ...(p.ops || {}) }; if (v === "" || v == null) delete o[k]; else o[k] = v; p.ops = o; changed(false); };
+  const setOps = (k, v) => { const o = { ...(p.ops || {}) }; if (v === "" || v == null) delete o[k]; else o[k] = v; p.ops = o; changed(k === "color"); };   // 色はカラムの［色］の印も描き直す
   /** 押した札（button） */
   /** 当てる。書きかけの計算を残していれば、そのことを知らせる（黙って前の式や計算の無い形で当てない） */
   const apply = () => {
@@ -2651,6 +2661,7 @@
       if (isBoard() && gi < 0) paint(false);
       else if (!typingIn("#deFmt") && $("#deFmt")) { $("#deFmt").innerHTML = fmtHtml(); paintCalc0(); }   // 系列の名前と描いた色（描き終えてから分かる）・値の計算の変わり方（版 3.103.0: 割った後の総計も今の答えで）
       else paintCalc0();                                                                   // 値の計算の変わり方（総計）は今の答えで
+      if (isOps(p) && gi < 0) paintOps();
       if (perPop) { baseNums.key === numKey() ? paintPop() : loadBaseNums(); }
     },
     message, autoTitle, kfit,

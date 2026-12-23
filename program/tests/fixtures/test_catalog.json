@@ -2654,6 +2654,38 @@
   "desktop/ui/src/model/long.rs#平均線の札は基準線に乗らない": {
    "why": "版 3.188.0: 長期推移の平均線の札が、基準線（目標）とその名前に乗らない（1280 で札が目標の線を隠した）",
    "mutation": "版 3.188.0 に流した: 札の置き場で基準線を見ない → 平均線の札は基準線に乗らない が FAILED"
+  },
+  "desktop/ui/src/model/win.rs#next_range_by_chip": {
+   "why": "版 3.189.0: 横の範囲の札を押したときの次の範囲（長さ・置き場は片方だけ替わる・追い越しても 1 時間は残る・逆に打っても読める）",
+   "mutation": "版 3.189.0 に流した: いまを置く範囲の始まりを真ん中（0.5）にする → next_range_by_chip が FAILED"
+  },
+  "desktop/ui/src/model/win.rs#words_of_the_range": {
+   "why": "版 3.189.0: 添え書きと面に出す範囲の字（同じ日は日を省く・いまに付いて動く・いまは範囲の外）",
+   "mutation": "版 3.189.0 に流した: 同じ日の終わりにも日を言う → words_of_the_range が FAILED"
+  },
+  "desktop/ui/src/model/win.rs#chips_fold_when_the_words_would_be_cut": {
+   "why": "版 3.189.0: 添え書きの字が切れるときは、長さと置き場の札を 1 つに畳む",
+   "mutation": "版 3.189.0 に流した: 添え書きが切れても札を畳まない → chips_fold_when_the_words_would_be_cut が FAILED"
+  },
+  "desktop/ui/src/model/win.rs#badges_next_to_the_title": {
+   "why": "版 3.189.0: 題の横の札（全体の稼働率・区間なしの本数と設備とわけ）",
+   "mutation": "版 3.189.0 に流した: 区間なしの設備が 3 台以上でも「ほか n」を言わない → badges_next_to_the_title が FAILED"
+  },
+  "desktop/ui/src/model/gantt.rs#categories_keep_their_colors_when_the_range_moves": {
+   "why": "版 3.189.0: 範囲を送って区分の多さの順が変わっても、同じ区分は同じ色",
+   "mutation": "版 3.189.0 に流した: 前に決めた区分の順を使わない → categories_keep_their_colors_when_the_range_moves が FAILED"
+  },
+  "desktop/ui/src/model/gantt.rs#rows_that_do_not_fit_are_counted": {
+   "why": "版 3.189.0: 高さが足りず描けなかった設備を「ほか n 台」と言う（黙って落とさない）",
+   "mutation": "版 3.189.0 に流した: 描けなかった設備を数えない → rows_that_do_not_fit_are_counted が FAILED"
+  },
+  "desktop/ui/src/model/screen.rs#tools_fold_into_one_when_the_title_is_still_cut": {
+   "why": "版 3.189.0: 編集で題が切れるときの「⋯」への畳み。組んでいるパネルでは注意の札を件数のまま残す（1280 で絵だけに潰れた）",
+   "mutation": "版 3.189.0 に流した: 組んでいるパネルでも操作を畳み直す → tools_fold_into_one_when_the_title_is_still_cut が FAILED"
+  },
+  "desktop/ui/src/model/opstab.rs#columns_for_color_and_times": {
+   "why": "版 3.189.0: ガントの組み方の選び（色に使える列・日時の列・読めなくなった列も残す・前の形の答えは使わない）と［色］の札",
+   "mutation": "版 3.189.0 に流した: 日時と読めなくなった列を選びから外す → columns_for_color_and_times が FAILED"
   }
  }
 }

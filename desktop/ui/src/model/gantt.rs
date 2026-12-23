@@ -550,3 +550,65 @@ fn row(g: &mut Vec<Item>, e: &Value, i: usize, c: &Cx) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn est(t: &str, z: f32, _: bool) -> f32 {
+        t.chars().map(|c| if c.is_ascii() { 0.6 } else { 1. }).sum::<f32>() * z
+    }
+
+    /// 10/2 7:00 から 1 日。ops は [始め, 終わり, 名前, 区分, 本数, 印]
+    fn day(eqs: &[(&str, Value)]) -> Value {
+        let win = json!(["2026-10-02 07:00:00", "2026-10-03 07:00:00"]);
+        let eqs: Vec<Value> = eqs
+            .iter()
+            .map(|(n, ops)| {
+                json!({"name": n, "view": win, "windows": [win], "days": [["2026-10-02 07:00:00", "2026-10-03 07:00:00", "2026-10-02"]],
+                "ops": ops, "why": {}, "rate": 0.5, "busyMin": 60, "shiftMin": 120})
+            })
+            .collect();
+        json!({"kind": "gantt", "equips": eqs, "basis": "work", "now": "2026-10-03 06:00:00"})
+    }
+
+    fn bars(g: &Gantt) -> Vec<(u32, String)> {
+        g.items
+            .iter()
+            .filter_map(|i| match i {
+                Item::Rect { fill: Fill::Bar(c), tip, .. } => Some((*c, tip.lines().next().unwrap_or("").to_string())),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn categories_keep_their_colors_when_the_range_moves() {
+        let op = |h: u32, n: &str, c: &str| json!([format!("2026-10-02 {h:02}:00:00"), format!("2026-10-02 {:02}:30:00", h), n, c, 1, ""]);
+        let mut p = json!({"source": "work", "visual": "gantt", "ops": {"color": "合金"}});
+        let first = day(&[("CR1", json!([op(8, "A", "甲"), op(9, "B", "甲"), op(10, "C", "乙")]))]);
+        // 範囲を送ると乙の方が多い
+        let next = day(&[("CR1", json!([op(8, "D", "乙"), op(9, "E", "乙"), op(10, "F", "甲")]))]);
+        let mut cats = std::collections::HashMap::new();
+        remember(&mut cats, &p, &first);
+        remember(&mut cats, &p, &next);
+        p["_cats"] = json!(cats[&cats_key(&p)]);
+        let g = gantt(&p, &next, 700., 200., &est).0;
+        assert_eq!(bars(&g), [(CATS[1], "D".into()), (CATS[1], "E".into()), (CATS[0], "F".into())], "甲はいつも 1 番の色");
+        assert_eq!(g.legend, [(Mark::Color(CATS[0]), "甲".into()), (Mark::Color(CATS[1]), "乙".into())]);
+    }
+
+    #[test]
+    fn rows_that_do_not_fit_are_counted() {
+        let one = json!([["2026-10-02 08:00:00", null, "A", "", 1, "r"]]);
+        let names = ["CR1", "CR2", "DL2", "HOT", "L-1"];
+        let d = day(&names.map(|n| (n, one.clone())));
+        let p = json!({"source": "work", "visual": "gantt"});
+        let (g, note) = gantt(&p, &d, 700., AXIS_H + FOOT_H + 14. * 3. + 5., &est);
+        assert_eq!((g.shown, note.as_str()), (3, "ほか 2 台（パネルを高くすると出ます）"), "描けなかった設備を黙って落とさない");
+        assert!(g.keys.contains(&(Mark::Run, "作業中".into())) && g.keys.contains(&(Mark::Color(WORK), "作業".into())));
+        assert_eq!(gantt(&p, &d, 700., 400., &est).1, "");
+        assert_eq!(gantt(&p, &json!({"equips": []}), 700., 400., &est).0.empty, "当たる設備がありません");
+    }
+}

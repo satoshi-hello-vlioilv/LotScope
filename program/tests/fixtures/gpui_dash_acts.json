@@ -355,6 +355,12 @@
   {"name": "稼働のガント: いまを置く面で 12 時間・右の端", "steps": ["db-editmode", "db-edit=workDays", "de-formmore", "de-vis=gantt", "de-apply", "ow-bar=workDays:ow-open=now", "ow-pop=ow-seth=12", "ow-pop=ow-setat=1"]},
   {"name": "稼働のガント: 期間の日に戻す", "steps": ["db-editmode", "db-edit=workDays", "de-formmore", "de-vis=gantt", "de-apply", "ow-bar=workDays:ow-open=now", "ow-pop=ow-seth=6", "key:escape", "ow-bar=workDays:ow-set=period"]},
   {"name": "稼働のガント: 日時の面で始めを前へ・終わりの時を選ぶ", "steps": ["db-editmode", "db-edit=workDays", "de-formmore", "de-vis=gantt", "de-apply", "ow-bar=workDays:ow-open=fix", "ow-pop=ow-step=from,-24", "pick:ow-hh=to|3"]},
-  {"name": "稼働のガント: 日時の範囲にして後ろへ送る", "steps": ["db-editmode", "db-edit=workDays", "de-formmore", "de-vis=gantt", "de-apply", "ow-bar=workDays:ow-open=fix", "type:ow-d=from=2026-10-02", "key:escape", "ow-bar=workDays:ow-nudge=1"]}
+  {"name": "稼働のガント: 日時の範囲にして後ろへ送る", "steps": ["db-editmode", "db-edit=workDays", "de-formmore", "de-vis=gantt", "de-apply", "ow-bar=workDays:ow-open=fix", "type:ow-d=from=2026-10-02", "key:escape", "ow-bar=workDays:ow-nudge=1"]},
+  {"name": "稼働のガント: カラムの［色］で区分ごとに色を分ける", "steps": ["db-editmode", "db-edit=workDays", "de-formmore", "de-vis=gantt", "type:de-search=合", "de-opick=合金"]},
+  {"name": "稼働のガント: 色分け・棒の字・作業開始の列を選ぶ", "steps": ["db-editmode", "db-edit=workDays", "de-formmore", "de-vis=gantt", "pick:de-ocolor|合金", "pick:de-olabel|合金", "pick:de-ostart|BOX実績_作業開始_日付"]},
+  {"name": "稼働のガント: 作業終了の選びを開く", "steps": ["db-editmode", "db-edit=workDays", "de-formmore", "de-vis=gantt", "de-oend"]},
+  {"name": "稼働のガント: 当たる列が無い探し方でも作る口が残る", "steps": ["db-editmode", "db-edit=workDays", "de-formmore", "de-vis=gantt", "type:de-search=無い列の名前"]},
+  {"name": "稼働のガント: 設備を手で並べる", "steps": ["db-editmode", "db-edit=workDays", "de-formmore", "de-vis=gantt", "de-eord=hand"]},
+  {"name": "稼働のガント: 日時の列をこのパネルで作り、作業開始に使う", "steps": ["db-editmode", "db-edit=workDays", "de-formmore", "de-vis=gantt", "de-calcnew", "type:de-calcname=始め", "type:de-calcexpr=[BOX実績_作業開始_日付]", "de-calcok", "pick:de-ostart|始め"]}
 ]
 }

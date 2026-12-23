@@ -90,7 +90,7 @@ pub fn periods() -> Vec<(String, String)> {
 }
 
 /// 稼働を見る形（OPS_KINDS）・長期推移の形（数え方を「見るもの」で決める）。
-const OPS_KINDS: [&str; 3] = ["gantt", "abc", "lotgantt"];
+pub(super) const OPS_KINDS: [&str; 3] = ["gantt", "abc", "lotgantt"];
 
 /* ---- 組む所の幅（sizes・fit。覚えた幅を引いて変えるのは後の段。いまは既定の幅を窓に収める） ---- */
 
@@ -350,7 +350,7 @@ impl Compose {
         self.fields.as_ref().map(|f| arr(&f["special"])).unwrap_or(&[])
     }
 
-    fn all_fields(&self) -> &[Value] {
+    pub(super) fn all_fields(&self) -> &[Value] {
         self.fields.as_ref().map(|f| arr(&f["fields"])).unwrap_or(&[])
     }
 
@@ -1345,6 +1345,8 @@ pub struct FRow {
     pub btns: [Option<bool>; 3],
     /// 計算列の 2 段目（式と種類）
     pub fx: Option<FxLine>,
+    /// 稼働の形の札の字（［色］。btns の 3 つ目の印）
+    pub word: Option<&'static str>,
 }
 
 /// 計算列のまとまりを畳むかの PC の覚え（{dash: 真偽}。一覧の集計表と同じ名前）
@@ -1399,7 +1401,7 @@ impl FxLine {
 pub enum Fields {
     Wait,
     Err(String),
-    Rows { rows: Vec<FRow>, fx: Option<FxHead>, fx_at: usize, raw_at: Option<usize> },
+    Rows { rows: Vec<FRow>, fx: Option<FxHead>, fx_at: usize, raw_at: Option<usize>, hint: String },
 }
 
 /// 段の見出し（.de-step: 番号・名前・添え書き）。
@@ -1496,6 +1498,8 @@ pub struct Vm {
     pub fmt: Option<super::fmttab::FmtTab>,
     /// ④ 置き方（数字のパネルの値の並べ方と期間・元の置き場の見本。知らせは組んでいるパネルを描いた大きさから `screen` が入れる）
     pub klay: Option<super::kpilay::KLay>,
+    /// ② の稼働の組み方（いまの答えから読めた例を出すので `screen` が入れる）
+    pub ops: Option<super::opstab::Ops>,
     /// ① の設備の欄（設備の選び・並び・出し方。元の設備グループのマスタから `screen` が入れる）
     pub equip: super::esplit::EqVm,
 }
@@ -1536,6 +1540,9 @@ impl Compose {
             return Fields::Err(self.err.clone());
         }
         let Some(fd) = &self.fields else { return Fields::Wait };
+        if self.is_ops() {
+            return super::opstab::fields(self);
+        }
         let b = self.body();
         let used = |c: &str| {
             if arr(&b["rows"]).iter().any(|d| s(d, "column") == c) {
@@ -1561,6 +1568,7 @@ impl Compose {
                 off: false,
                 btns: [Some(u == "rows"), Some(u == "cols"), None],
                 fx: None,
+                word: None,
             });
         }
         if hit("ロット数 件数") {
@@ -1578,6 +1586,7 @@ impl Compose {
                     off: false,
                     btns: [None, None, Some(meas(agg))],
                     fx: None,
+                    word: None,
                 });
             }
         }
@@ -1606,6 +1615,7 @@ impl Compose {
                 off,
                 btns: if off { [None, None, None] } else { [Some(u == "rows"), Some(u == "cols"), Some(any_val)] },
                 fx,
+                word: None,
             }
         };
         let fx_at = rows.len();
@@ -1624,7 +1634,7 @@ impl Compose {
             }
         }
         rows.extend(shown.iter().filter(|f| !truthy(&f["calc"])).map(|f| field_row(f)));
-        Fields::Rows { rows, fx, fx_at, raw_at }
+        Fields::Rows { rows, fx, fx_at, raw_at, hint: String::new() }
     }
 
     /// ② の文（sentenceHtml。小計は表で行の段が 2 つ以上のとき）。
@@ -1696,6 +1706,8 @@ impl Compose {
     pub fn vm(&self, sources: &[Value], size: (f32, f32)) -> Vm {
         let (w, fw) = size;
         let plain = self.plain();
+        // データ・期間・条件・連動は、稼働の形でも同じ欄
+        let open = plain || super::opstab::ported(&self.p);
         let fm = &self.p["fmt"];
         let design_keys = ["style", "palette", "pcolors"];
         let frame = if truthy(&self.p["frame"]) {
@@ -1721,12 +1733,12 @@ impl Compose {
             steps.push(("置き方", "数字のパネルの値と期間の置き場（見本を押すとパネルがその形に）"));
         }
         let steps = steps.into_iter().enumerate().map(|(i, (n, sm))| Step { no: i + 1, name: n.into(), small: sm.into() }).collect();
-        let later = if plain {
+        let later = if open {
             String::new()
         } else if self.is_board() || self.is_link() {
             "合わせた表・別のデータと合わせる組み方は、後の段（G2c-4）で移します".into()
         } else {
-            "稼働を見る形（ガント・ABC 分析・ロットの流れ）の組み方は、後の段（G2c-4）で移します".into()
+            "稼働を見る形（ABC 分析・ロットの流れ）の組み方は、後の段（G2c-4）で移します".into()
         };
         let src = s(&self.p, "source").to_string();
         let design = (pane == "design").then(|| super::look::design(&self.p, self.chartish()));
@@ -1737,10 +1749,10 @@ impl Compose {
             placeholder: auto_title(&self.p, sources),
             tabs,
             pane,
-            fields: plain.then(|| self.fields_vm(false)),
+            fields: open.then(|| self.fields_vm(false)),
             steps,
             later,
-            link_pick: plain,
+            link_pick: open,
             sources: sources
                 .iter()
                 .map(|x| {
@@ -1748,11 +1760,11 @@ impl Compose {
                     (s(x, "key").into(), format!("{}{}", s(x, "name"), if place { "" } else { "（場所が未設定）" }), !place)
                 })
                 .collect(),
-            basis: (plain && src == "work").then(|| if s(&self.p, "basis") == "cal" { "太陽暦" } else { "現場歴" }.to_string()),
+            basis: (open && src == "work").then(|| if s(&self.p, "basis") == "cal" { "太陽暦" } else { "現場歴" }.to_string()),
             source: src,
             sent: plain.then(|| self.sent_vm()),
-            period: plain.then(|| self.period_vm()),
-            conds: if plain {
+            period: open.then(|| self.period_vm()),
+            conds: if open {
                 super::vfilter::by_column(&self.p["filters"])
                     .iter()
                     .map(|(c, fs)| {
@@ -1764,7 +1776,7 @@ impl Compose {
                 Vec::new()
             },
             sort: (plain && self.visual() != "kpi").then(|| (s(&self.p, "sort").to_string(), self.p["top"].as_i64().unwrap_or(0))),
-            slice: plain.then(|| !truthy(&self.p["noslice"])),
+            slice: open.then(|| !truthy(&self.p["noslice"])),
             sel: self.sel.clone(),
             sel_w: Default::default(),
             lt: if plain { self.lt_vm() } else { None },
@@ -1776,6 +1788,7 @@ impl Compose {
             design,
             fmt: None,
             klay: None,
+            ops: None,
             equip: Default::default(),
         }
     }
@@ -1790,12 +1803,18 @@ pub const NO_DATE_COL: &str = "（日付の列がありません）";
 const SEL_PAD: f32 = 8. * 2. + 6. + 9. + 2.;
 
 /// 選ぶ欄ごとの、いちばん長い選びが切れない幅（字を測る `measure` は描く所の字体）。
-pub fn sel_widths(c: &Compose, sources: &[Value], measure: super::screen::Measure) -> std::collections::BTreeMap<String, f32> {
+pub fn sel_widths(
+    c: &Compose,
+    sources: &[Value],
+    ans: Option<&Value>,
+    measure: super::screen::Measure,
+) -> std::collections::BTreeMap<String, f32> {
     SELECTS
         .iter()
         .chain(super::fmttab::SELECTS.iter())
+        .chain(super::opstab::SELECTS.iter())
         .map(|n| {
-            let list = opts(c, n, sources).0;
+            let list = opts(c, n, sources, ans).0;
             let empty = (list.is_empty() && *n == "de-pcol").then_some(NO_DATE_COL);
             let longest = list.iter().map(|o| o.1.as_str()).chain(empty).map(|t| measure(t, SEL_FS, false)).fold(0., f32::max);
             (n.to_string(), (longest + SEL_PAD).ceil())
@@ -1806,7 +1825,7 @@ pub fn sel_widths(c: &Compose, sources: &[Value], measure: super::screen::Measur
 /// 選ぶ欄の 1 つの選び（鍵・名前・選べないか・見出しの組）。
 pub type Opt = (String, String, bool, Option<String>);
 
-pub fn opts(c: &Compose, name: &str, sources: &[Value]) -> (Vec<Opt>, String) {
+pub fn opts(c: &Compose, name: &str, sources: &[Value], ans: Option<&Value>) -> (Vec<Opt>, String) {
     let b = &c.p["body"];
     let plain = |xs: Vec<(String, String)>| xs.into_iter().map(|(k, n)| (k, n, false, None)).collect::<Vec<_>>();
     match name {
@@ -1858,6 +1877,9 @@ pub fn opts(c: &Compose, name: &str, sources: &[Value]) -> (Vec<Opt>, String) {
             _ => (Vec::new(), String::new()),
         },
         _ => {
+            if let Some(x) = super::opstab::opts(c, name, ans) {
+                return x;
+            }
             if let Some((list, cur)) = super::fmttab::opts(&c.p, name) {
                 return (plain(list), cur);
             }
@@ -2147,7 +2169,7 @@ mod tests {
     fn カラムの欄_検索と押した形() {
         let mut c = open();
         c.add_dim("rows", "材質").unwrap();
-        let Fields::Rows { rows, fx, fx_at, raw_at } = c.fields_vm(false) else { panic!() };
+        let Fields::Rows { rows, fx, fx_at, raw_at, .. } = c.fields_vm(false) else { panic!() };
         assert_eq!(
             rows.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(),
             ["設備", "設備グループ", "作業日", "ロット数", "件数", "式A", "重量", "材質", "作業開始"]
@@ -2201,16 +2223,17 @@ mod tests {
     fn 選ぶ欄の幅_いちばん長い選びまで() {
         let mut c = open();
         let m = |t: &str, z: f32, _: bool| t.chars().count() as f32 * z;
-        let w = sel_widths(&c, &[], &m);
+        let w = sel_widths(&c, &[], None, &m);
         assert_eq!(w.keys().map(String::as_str).collect::<Vec<_>>(), {
-            let mut k: Vec<_> = SELECTS.iter().chain(super::super::fmttab::SELECTS.iter()).copied().collect();
+            let mut k: Vec<_> =
+                SELECTS.iter().chain(super::super::fmttab::SELECTS.iter()).chain(super::super::opstab::SELECTS.iter()).copied().collect();
             k.sort();
             k
         });
-        let longest = |n: &str| opts(&c, n, &[]).0.iter().map(|o| o.1.chars().count()).max().unwrap_or(0) as f32;
+        let longest = |n: &str| opts(&c, n, &[], None).0.iter().map(|o| o.1.chars().count()).max().unwrap_or(0) as f32;
         assert_eq!(w["de-pkind"], (longest("de-pkind") * SEL_FS + SEL_PAD).ceil(), "期間の種類の最長が切れない");
         c.set_period("days", "2026-10-02");
-        let w = sel_widths(&c, &[], &m);
+        let w = sel_widths(&c, &[], None, &m);
         assert!(w["de-pcol"] >= NO_DATE_COL.chars().count() as f32 * SEL_FS, "日付の列が無い札も切れない");
     }
 
@@ -2293,11 +2316,11 @@ mod tests {
     #[test]
     fn 条件を足す列の選び() {
         let mut c = open();
-        let (list, cur) = opts(&c, "de-fpick", &[]);
+        let (list, cur) = opts(&c, "de-fpick", &[], None);
         assert_eq!(list.iter().map(|o| o.1.as_str()).collect::<Vec<_>>(), ["重量", "材質", "作業開始", "式A（式）"]);
         assert!(cur.is_empty(), "欄はいつも案内の字");
         c.fields = Some(json!({"fields": [{"column": "壊れ", "error": "x"}]}));
-        assert!(opts(&c, "de-fpick", &[]).0.is_empty(), "読めない列は出さない");
+        assert!(opts(&c, "de-fpick", &[], None).0.is_empty(), "読めない列は出さない");
     }
 
     #[test]

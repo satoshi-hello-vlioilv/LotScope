@@ -305,7 +305,7 @@ function textOf(vm) {
     // 打つ欄は欄の中の字そのもの（vm_dump の typed。今の画面の type=date の value は 2026-10-01 の形、GPUI の欄は 2026/10/01 と見せる）
     const day = (t) => t.replaceAll("/", "-");
     if (k === "Win") return { kind: k, title: v.title, rows: v.rows.map(([n, cs]) => `${n}:${cs.map(owChip).join(",")}`),
-      edges: v.edges.map((e, i) => `${e.name}:${day(typed[i])} ${e.hour}:${e.steps.map((c) => c.text).join(",")}`), at: v.at == null ? "" : (v.at * 100).toFixed(1), say: v.say };
+      edges: v.edges.map((e, i) => `${e.name}:${day(typed[i])} ${e.hour}:00:${e.steps.map((c) => c.text).join(",")}`), at: v.at == null ? "" : (v.at * 100).toFixed(1), say: v.say };
     if (k === "Date") return { kind: k, title: v.title, first: v.first, days: v.days.map((x) => `${x.n}${x.end ? "E" : x.inside ? "I" : ""}${x.today ? "T" : ""}`), say: v.say, from: day(typed[0]), to: day(typed[1]), clear: v.range };
     // パネルを絞る（段 G2a-4）: 段の見出しは「名前|要約」と印（* 効いている・ ▾ 開いている）。選ぶ欄は「値=見せる字」。値の行は「字 件数」と印（* 選んだ・0 は 0 件）
     if (k === "Filter") {
@@ -394,18 +394,22 @@ function composeOf(v, tag, typed) {
   if (!v) return null;
   const f = v.fields;
   const fields = !f || f === "Wait" ? "wait" : f.Err != null ? [`none:${f.Err}`] : (() => {
-    const { rows, fx, fx_at, raw_at } = f.Rows, out = [];
+    const { rows, fx, fx_at, raw_at, hint } = f.Rows, out = [];
     const all = fx ? fx.n + fx.bad : 0;
     const fxs = !fx ? null : `§fx${all ? `${fx.n}|${fx.folded ? "開く ▾" : "畳む ▴"}|${fx.folded ? `${all} 列を畳んでいます` : "一覧で作った列・このパネルの列"}|` : ""}＋ このパネルだけの列`;
     // 計算列の 2 段目（式と種類。読めない式は理由と直す口）
     const fxl = (x) => (x.bad ? `式が読めません · ${x.mine ? "ここで直す ›" : "表示列で直す ›"}` : `= ${x.formula} · ${x.kind}`);
     rows.forEach((r, i) => {
       if (i === fx_at && fxs) out.push(fxs);
+      if (i === fx_at && hint) out.push(`hint:${hint}`);
+      // 稼働の形の札は［色］1 つ
+      if (r.word) { out.push(`${r.name}${r.fx && r.fx.mine ? "✎" : ""}|${r.sub}|${r.btns[2] == null ? "" : `${r.word}${r.btns[2] ? "*" : ""}`}`); return; }
       if (i === raw_at) out.push("§raw");
       out.push(`${r.off ? "-" : ""}${r.name}${r.fx && r.fx.mine ? "✎" : ""}|${r.fx ? fxl(r.fx) : r.sub}|${r.btns.map((b, k) => (b == null ? "" : `${"行列値"[k]}${b ? "*" : ""}`)).join("")}`);
     });
-    if (fx_at >= rows.length && fxs) out.push(fxs);
-    return out.length ? out : ["none:当たるカラムがありません"];
+    if (fx_at >= rows.length && fxs) out.push(fxs, ...(hint ? [`hint:${hint}`] : []));
+    if (!rows.length) out.push("none:当たるカラムがありません");
+    return out;
   })();
   const data = v.pane === "data", st = v.sent, pr = v.period;
   return {
@@ -434,6 +438,8 @@ function composeOf(v, tag, typed) {
     // ④ 置き方（段 G2c-3b 後半）: 2 段の見本の札「名前」と印（* は選んでいる・- は押せない〈値が 1 つ〉）・段の名前の添え書き・きつい形の知らせ
     klay: data && v.klay ? { pair: v.klay.pair.map((c) => `${c.name}${c.on ? "*" : ""}${!v.klay.two && c.key ? "-" : ""}`).join(","),
       meta: v.klay.meta.map((c) => `${c.name}${c.on ? "*" : ""}`).join(","), hint: v.klay.two ? "" : "（値が 2 つ以上のとき）", note: kpx(v.klay.note) } : null,
+    // 稼働の組み方（版 3.189.0）: 行ごとに「見出し|〔選ぶ欄〕字」と、下の決まり
+    ops: data && v.ops ? [...v.ops.rows.map(([l, xs]) => `${l}|${xs.map((x) => (x.Sel ? `〔${x.Sel[1]}〕` : x.Word || x.Hint)).join("")}`), v.ops.hint] : null,
     design: v.pane === "design" && v.design ? designOf(v.design, typed) : null,
     fmt: v.pane === "fmt" && v.fmt ? fmtOf(v.fmt, typed) : null, equip: data ? equipOf(v.equip, typed) : null };
 }
@@ -822,6 +828,9 @@ function webText() {
     const fl = $("#deFields", de);
     const fields = $("[data-de-fwait]", fl) ? "wait" : [...fl.children].flatMap((c) => (c.matches(".fx-head.is-raw") ? ["§raw"]
       : c.matches(".fx-head") ? [`§fx${$(".fx-n", c) ? `${tx($(".fx-n", c))}|${tx($(".fx-fold", c))}|${tx($("small", c))}|` : ""}${tx($(".fx-add", c))}`]
+      : c.matches(".de-ophint") ? [`hint:${tx(c)}`]
+      // 稼働の形の札（色・キー・品種）: 計算列の印「式 ✎」は名前の中
+      : $("[data-de-opick], [data-de-okeyp]", c) || ($(".sx-calc", c) && !$(".pv-r", c)) ? [`${c.querySelector("b").firstChild.textContent}${$("[data-de-calcopen]", c) ? "✎" : ""}|${tx($(":scope > span > small", c))}|${$$(".pv-r", c).map((b) => `${tx(b)}${b.classList.contains("on") ? "*" : ""}`).join("")}`]
       : c.matches(".pv-f") ? [`${c.classList.contains("is-off") ? "-" : ""}${tx($(":scope > span > b", c))}${tx($(":scope > span > [data-de-calcopen]", c))}|${tx($(".fx-l", c) || $(":scope > span > small", c))}|${$$(".pv-r", c).map((b) => `${tx(b)}${b.classList.contains("on") ? "*" : ""}`).join("")}`]
       : c.matches(".pv-none") ? [`none:${tx(c)}`] : []));
     const data = !!$('.de-pane[data-pane="data"]', de)?.offsetParent;
@@ -860,6 +869,12 @@ function webText() {
           warn: $("#deCalcMsg", bx).classList.contains("is-warn"), go: `${tx(go)}${go.disabled ? "-" : ""}`, del: tx($("[data-de-calcdel]", bx)),
           parts: !fbx.open ? null : { kinds: $$(".fb-kinds button", bx).map((b) => `${tx(b)}${b.getAttribute("aria-checked") === "true" ? "*" : ""}`).join(","), say: say(se),
             formula: tx($(".fb-code", bx)), err: tx($(".fb-ng", bx)), ok: !$("[data-apply]", bx).disabled } };
+      })(),
+      ops: (() => {
+        const bx = $(".de-ops", de);
+        if (!data || !bx || !bx.offsetParent) return null;
+        const say = (x) => (x.matches("select") ? `〔${sel(x)}〕` : [...x.childNodes].map((c) => (c.nodeType === 3 ? c.textContent : say(c))).join("").trim());
+        return [...bx.children].map((r) => (r.matches(".de-row") ? `${tx($(".de-l", r))}|${[...r.children].slice(1).map(say).join("")}` : tx(r)));
       })(),
       calc: data ? webCalc($("#deSent .pc-band", de)) : null, cpop: data ? webCpop($("#dePerPop")) : null,
       vis: (() => {

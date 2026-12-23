@@ -49,6 +49,8 @@ pub enum DeAct {
     Pane(String),
     /// 行・列・値の札（role は rows・cols・vals、col は列か @lots・@count）
     Add(String, String),
+    /// 稼働の形のカラムの札［色］
+    OpsPick(String),
     Swap,
     X(String, usize),
     Mx(usize),
@@ -559,6 +561,7 @@ impl Dashboard {
                 let r = if role == "vals" { c.add_value(&col) } else { c.add_dim(&role, &col) };
                 msg = r.err();
             }
+            DeAct::OpsPick(col) => crate::model::opstab::pick(&mut c.p, &col),
             DeAct::Swap => c.swap(),
             DeAct::X(role, i) => c.remove_dim(&role, i),
             DeAct::Mx(i) => c.remove_value(i),
@@ -577,6 +580,7 @@ impl Dashboard {
                 "de-pkind" => c.set_period(&v, &today),
                 "de-pcol" => c.set_period_col(&v),
                 "de-sort" => c.set_sort(&v),
+                "de-ostart" | "de-oend" | "de-ocolor" | "de-olabel" => crate::model::opstab::set(&mut c.p, &n, &v),
                 "de-ltfy" => crate::model::ltkind::set_opt(&mut c.p, "fy", &v),
                 "de-egset" => crate::model::esplit::set_egset(&mut c.p, &v),
                 "de-egrest" => crate::model::esplit::set_egrest(&mut c.p, &v),
@@ -990,7 +994,14 @@ impl Dashboard {
                 ),
                 Some(probe::id("de-fitcols", None)),
             )
-            .child(div().w_full().text_size(u(11.5)).text_color(hex(pal::MUTED)).child("札を押すか、右の文へ引きます"), None)
+            .child(
+                div().w_full().text_size(u(11.5)).text_color(hex(pal::MUTED)).child(if v.ops.is_some() {
+                    "札を押して選びます"
+                } else {
+                    "札を押すか、右の文へ引きます"
+                }),
+                None,
+            )
             .done();
         let search = div().relative().child(edit_field(&self.fields.de.search, 28., 12.5, ring, false).pr(u(26.)));
         let search = if self.fields.de.search.read(cx).value().is_empty() {
@@ -1013,26 +1024,26 @@ impl Dashboard {
         match v.fields.as_ref() {
             Some(MFields::Wait) | None => list = list.child(none_line("カラムを読んでいます…"), None),
             Some(MFields::Err(e)) => list = list.child(none_line(e), None),
-            Some(MFields::Rows { rows, fx, fx_at, raw_at }) => {
-                if rows.is_empty() {
-                    list = list.child(none_line("当たるカラムがありません"), None);
-                }
-                for (i, r) in rows.iter().enumerate() {
+            Some(MFields::Rows { rows, fx, fx_at, raw_at, hint: h }) => {
+                // 計算列の見出し（作る口）は、当たる列が無いときも残す。下に札の使い方（稼働の形）
+                for (i, r) in rows.iter().map(Some).chain([None]).enumerate() {
                     if i == *fx_at {
                         if let Some(f) = fx {
                             list = list.child(self.fx_head(f, cx), None);
                         }
+                        if !h.is_empty() {
+                            list = list.child(hint(h).pt(u(2.)).pb(u(4.)).line_height(gpui::relative(1.5)), None);
+                        }
                     }
+                    let Some(r) = r else { break };
                     if Some(i) == *raw_at {
                         list = list.child(raw_head(), None);
                     }
                     let f = self.field_row(r, cx);
                     list = list.child(f, Some(probe::id("de-f", Some(&r.key))));
                 }
-                if *fx_at == rows.len() {
-                    if let Some(f) = fx {
-                        list = list.child(self.fx_head(f, cx), None);
-                    }
+                if rows.is_empty() {
+                    list = list.child(none_line("当たるカラムがありません"), None);
                 }
             }
         }
@@ -1231,6 +1242,24 @@ impl Dashboard {
             )
     }
 
+    /// 稼働の組み方（.de-ops: 作業の区間の列・色分け・棒の字と、稼働率の決まり）。
+    fn de_ops(&mut self, o: &crate::model::opstab::Ops, cx: &mut Cx) -> Div {
+        use crate::model::opstab::Ctl;
+        let mut col = div().flex().flex_col().gap(u(8.));
+        for (label, xs) in &o.rows {
+            let mut r = de_row(label, div().items_center()).line(LabelLine::First);
+            for x in xs {
+                r = match x {
+                    Ctl::Sel(n, t) => r.child(self.de_select(n, t, 0., cx), Some(probe::id(n, None))),
+                    Ctl::Word(t) => r.child(div().flex_none().text_size(u(12.5)).text_color(hex(pal::H_META)).child(*t), None),
+                    Ctl::Hint(t) => r.child(hint(t).w_full(), None),
+                };
+            }
+            col = col.child(r.done());
+        }
+        col.child(hint(o.hint).line_height(gpui::relative(1.5)))
+    }
+
     /// 右の欄の中身を節ごとの塊（見出しの節の番号と中身）で返す。塊ごとに送りの位置が分かり、いまいる節の見出しを上に貼れる（de_pinned）。
     fn de_main(&mut self, v: &Vm, main_w: f32, cx: &mut Cx) -> Vec<(Option<usize>, Div)> {
         let sec = |k: usize| div().flex().flex_col().gap(u(10.)).child(de_step(&v.steps[k]));
@@ -1282,6 +1311,9 @@ impl Dashboard {
         }
         if let Some(s) = &v.sent {
             m = m.child(self.de_sent(s, cx));
+        }
+        if let Some(o) = &v.ops {
+            m = m.child(self.de_ops(o, cx));
         }
         // 値の計算の段（値があるとき。今の画面と同じく文のすぐ下・期間の上。文の値の並びと同じ）
         if let Some(b) = &v.band {
@@ -1702,7 +1734,8 @@ impl Dashboard {
     fn de_pick_list(&mut self, name: &str, cx: &mut Cx) -> Option<AnyElement> {
         let srcs = sources(self);
         let c = self.input.edit.as_ref()?.compose.as_ref()?;
-        let (list, cur) = mc::opts(c, name, &srcs);
+        let ans = self.input.answers.get(&c.id).and_then(|a| a.as_ref().ok());
+        let (list, cur) = mc::opts(c, name, &srcs, ans);
         if list.is_empty() {
             return None;
         }
@@ -2004,7 +2037,8 @@ impl Dashboard {
             pal::SURFACE
         };
         let group = SharedString::from(format!("pv-f-{}", r.key));
-        let roles: Vec<Role> = Role::ALL.into_iter().zip(&r.btns).filter(|(_, b)| b.is_some()).map(|(x, _)| x).collect();
+        let roles: Vec<Role> =
+            Role::ALL.into_iter().zip(&r.btns).filter(|(_, b)| b.is_some() && r.word.is_none()).map(|(x, _)| x).collect();
         let row_box = self.dnd_field(div(), "de", &r.key, roles, &r.name, cx);
         let card = row_box
             .flex()
@@ -2042,8 +2076,15 @@ impl Dashboard {
                 row.child(div().flex().flex_col().flex_1().min_w_0().child(b).child(sub), None)
             }
         };
+        let ops = r.word.is_some();
         for (k, (role, word, color)) in [("rows", "行", PV_ROW), ("cols", "列", PV_COL), ("vals", "値", PV_VAL)].into_iter().enumerate()
         {
+            // 稼働の形の札は 1 つ（字は［色］）: 行・列の空きも置かない
+            if ops && r.btns[k].is_none() {
+                continue;
+            }
+            // （色は行の札の緑。今の画面の .r-rows）
+            let (word, color) = r.word.map_or((word, color), |w| (w, PV_ROW));
             let Some(on) = r.btns[k] else {
                 row = row.child(div().flex_none().w(u(26.)), None);
                 continue;
@@ -2071,9 +2112,13 @@ impl Dashboard {
                     .group_hover(g, |s| s.bg(hex(pal::SURFACE)).border_color(hex(pal::LINE)))
                     .hover(|s| s.text_color(hex(pal::INK)).border_color(hex(pal::H_INPUT)))
             };
-            let id = probe::id("de-add", Some(&format!("{role}|{}", r.key)));
+            let (id, a) = if ops {
+                (probe::id("de-opick", Some(&r.key)), DeAct::OpsPick(r.key.clone()))
+            } else {
+                (probe::id("de-add", Some(&format!("{role}|{}", r.key))), DeAct::Add(role.into(), r.key.clone()))
+            };
             // ボタンの上で押しても引き始めない（今の画面の pivot-dnd.js: button は掴まない）
-            row = row.child(super::dnd::keep_down(press(b, &id, DeAct::Add(role.into(), r.key.clone()), cx)), Some(id));
+            row = row.child(super::dnd::keep_down(press(b, &id, a, cx)), Some(id));
         }
         let card = card.child(row.done());
         match &r.fx {

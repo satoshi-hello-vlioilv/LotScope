@@ -25,6 +25,7 @@ pub mod look;
 pub mod ltkind;
 pub mod menu;
 pub mod numfmt;
+pub mod opstab;
 pub mod panel;
 pub mod pcalc;
 pub mod pop;

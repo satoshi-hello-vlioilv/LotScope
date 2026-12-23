@@ -535,7 +535,7 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
             let v = c.vm(&srcs, super::compose::width(win_w, i.ui_state.as_ref(), c.sizing));
             let folded = i.ui_state.as_ref().is_some_and(super::compose::fx_folded);
             super::compose::Vm {
-                sel_w: super::compose::sel_widths(c, &srcs, measure),
+                sel_w: super::compose::sel_widths(c, &srcs, ans, measure),
                 fields: if folded { v.fields.is_some().then(|| c.fields_vm(true)) } else { v.fields },
                 calc: c.calc_vm(),
                 examples: c.examples_vm(ex_open),
@@ -543,7 +543,8 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
                 per_pop: if plain { c.pop_vm(&own) } else { None },
                 fmt: (c.pane == "fmt" && !c.is_ops()).then(|| super::fmttab::tab(&c.p, ans)),
                 klay: (v.steps.len() > 3).then(|| super::kpilay::klay(&c.p, &ktight)),
-                equip: if plain {
+                ops: super::opstab::vm(c, ans),
+                equip: if v.link_pick {
                     super::esplit::eq_vm(&c.p, can_equip(c.p["source"].as_str().unwrap_or("")), &c.eq, &c.eg_sets)
                 } else {
                     Default::default()
@@ -689,6 +690,8 @@ struct HeadFit {
     own_short: (bool, bool),
     badge_icon: bool,
     warn_count: bool,
+    /// 編集で、畳んでも題が切れる: 操作を「⋯」1 つに畳む（絞るも出さない）
+    more: bool,
 }
 
 /// 見出しの段の字を太字 12px の小さなボタン（.db-pbtn: 左右の余白 9・枠 1）の幅。
@@ -700,7 +703,8 @@ fn pbtn_w(t: &str, icon: bool, measure: Measure) -> f32 {
 /// スライサーの印を絵だけに → 注意の札を絵と件数に、の順に畳む（今の画面の paintPanel と同じ順）。中身の幅は枠と左右の余白 12 を除く。
 fn head_fit(h: &HeadParts, measure: Measure) -> HeadFit {
     let inner = h.w - 2. * grid::PANEL_BORDER - 24.;
-    let mut fit = HeadFit { own_short: (false, false), badge_icon: !h.badge.is_empty() && inner <= dash::NARROW, warn_count: false };
+    let mut fit =
+        HeadFit { own_short: (false, false), badge_icon: !h.badge.is_empty() && inner <= dash::NARROW, warn_count: false, more: false };
     // 道具の幅: 見ているとき「絞る」と「組む」・編集のとき絵だけの 4 つ（.db-pbtn.is-ic: 28。数・消す？は字の分広い）・狭いと ⋯（30）
     let ic = |t: &str| if t.is_empty() { 28. } else { 12. + 13. + 4. + measure(t, 12., true) + 2. };
     let tools: Vec<f32> = match h.tools {
@@ -774,6 +778,9 @@ fn head_fit(h: &HeadParts, measure: Measure) -> HeadFit {
             fit.badge_icon = true;
         } else if h.warn.is_some_and(|w| !w.head.is_empty()) && !fit.warn_count {
             fit.warn_count = true;
+        } else if title_cut && matches!(h.tools, super::edit::Tools::Edit { .. }) {
+            // 組んでいるパネルは畳む操作が無い。操作を畳むと空くので、注意の札は字に戻す（形の札・スライサーの札は詰めたまま）
+            return HeadFit { own_short: (true, true), badge_icon: true, warn_count: false, more: true };
         } else {
             return fit;
         }
@@ -806,8 +813,8 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
     let (title, title_mark) = dash::slice_title(&named, word.as_deref());
     let mut warn = d.and_then(|d| dash::warn(&dash::notes(d), rect.w - 2. * grid::PANEL_BORDER));
     let quick = super::dfilter::chips(&a.quick[s(p, "id")]);
-    let tools = super::edit::tools(cx.edit, s(p, "id"), rect.w);
-    let filt = match (&tools, quick.len()) {
+    let mut tools = super::edit::tools(cx.edit, s(p, "id"), rect.w);
+    let mut filt = match (&tools, quick.len()) {
         (super::edit::Tools::View, 0) => "絞る".to_string(),
         (super::edit::Tools::View, n) => format!("絞り込み {n}"),
         // 狭いパネルの「⋯」は絞るも畳む（字は出さない）
@@ -887,6 +894,10 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
         if let Some(w) = warn.as_mut() {
             w.head.clear();
         }
+    }
+    if fit.more {
+        filt.clear();
+        tools = super::edit::Tools::More;
     }
     Panel {
         id: s(p, "id").to_string(),
@@ -1046,9 +1057,9 @@ mod tests {
             num: None,
         };
         let fit = |pw, t| head_fit(&h(pw, t), &estimate);
-        assert_eq!(fit(700., "9月の実績本数"), HeadFit { own_short: (false, false), badge_icon: false, warn_count: false });
-        assert_eq!(fit(470., "9月の実績本数"), HeadFit { own_short: (false, false), badge_icon: true, warn_count: false });
-        assert_eq!(fit(411., "9月の実績本数"), HeadFit { own_short: (false, false), badge_icon: true, warn_count: true });
+        assert_eq!(fit(700., "9月の実績本数"), HeadFit { own_short: (false, false), badge_icon: false, warn_count: false, more: false });
+        assert_eq!(fit(470., "9月の実績本数"), HeadFit { own_short: (false, false), badge_icon: true, warn_count: false, more: false });
+        assert_eq!(fit(411., "9月の実績本数"), HeadFit { own_short: (false, false), badge_icon: true, warn_count: true, more: false });
         // 狭いパネル（中身 360 以下）は、はじめから印を絵だけに
         let narrow = HeadParts {
             w: 380.,
@@ -1086,9 +1097,44 @@ mod tests {
         let need =
             9. + estimate("前日の実績本数", 14., true) + (7. + 14. + 5. + estimate("読めない設備", 12., true) + 9.) + 4. * 28. + 8. * 7.;
         let fits = need + 2. * grid::PANEL_BORDER + 24.;
-        let none = HeadFit { own_short: (false, false), badge_icon: false, warn_count: false };
+        let none = HeadFit { own_short: (false, false), badge_icon: false, warn_count: false, more: false };
         assert_eq!(head_fit(&h(fits), &estimate), none);
         assert_eq!(head_fit(&h(fits - 2.), &estimate), none, "2px は題と札で 1px ずつ縮むだけ（切れない）");
         assert!(head_fit(&h(fits - 8.), &estimate).warn_count, "題が 1px を超えて切れるなら件数に畳む");
+    }
+
+    /// 編集で、札を全部詰めても題が切れるなら、操作を「⋯」1 つに畳む（注意の札は字に戻す）。組んでいるパネルは畳む操作が無いので、件数のまま。
+    #[test]
+    fn tools_fold_into_one_when_the_title_is_still_cut() {
+        use crate::model::edit::Tools;
+        let w = dash::Warn { head: "読めない設備".into(), more: String::new(), count: 1, all: vec![] };
+        let own = win::Badge {
+            short: (false, false),
+            ..win::badge(
+                &json!({"visual": "gantt"}),
+                &json!({"kind": "gantt", "total": {"rate": 0.24, "busyMin": 600, "shiftMin": 2400, "noEnd": 1}, "equips": []}),
+            )
+            .unwrap()
+        };
+        let fit = |pw: f32, tools: &Tools| {
+            let h = HeadParts {
+                w: pw,
+                dot: true,
+                title: "直近 14 日の実績本数",
+                marked: false,
+                own: Some(&own),
+                badge: "",
+                warn: Some(&w),
+                filt: "",
+                tools,
+                num: None,
+            };
+            head_fit(&h, &estimate)
+        };
+        let edit = Tools::Edit { armed: false };
+        assert_eq!(fit(1200., &edit), HeadFit { own_short: (false, false), badge_icon: false, warn_count: false, more: false });
+        assert_eq!(fit(480., &edit), HeadFit { own_short: (true, true), badge_icon: true, warn_count: false, more: true });
+        let c = fit(480., &Tools::Composing { filt: true });
+        assert!(c.warn_count && !c.more, "字に戻すと、絵だけに潰れて何の注意か件数も分からない");
     }
 }
