@@ -1070,12 +1070,14 @@ function fontConf(dir) {
 }
 /** 画面の字の幅が、GPUI の側の表（英数字 1229/2048em・日本語 1em）と同じか。違えば幅のきわの差が山ほど出るので、先にそう言って止める */
 async function fontsOk(page, s) {
-  const got = await page.evaluate(() => {
+  // 11.5px は画面で使う小さい字: 大きい字だけを測ると、送り幅を 1px に丸める Chromium（版 3.190.0 の CI）を見逃す
+  const SIZES_PX = [100, 11.5];
+  const got = await page.evaluate((sizes) => {
     const c = document.createElement("canvas").getContext("2d"), fam = getComputedStyle(document.body).fontFamily;
-    return [400, 700].flatMap((w) => [fam, "sans-serif"].map((f) => { c.font = `${w} 100px ${f}`; return c.measureText("iW9/21月").width; }));
-  });
-  const want = 6 * 100 * 1229 / 2048 + 100;
-  if (got.some((x) => Math.abs(x - want) > 1)) throw new Error(`${s}: 今の画面の字の幅が決めた字体の幅でない（${got.join("・")}。${want.toFixed(1)} のはず）`);
+    return sizes.flatMap((z) => [400, 700].flatMap((w) => [fam, "sans-serif"].map((f) => { c.font = `${w} ${z}px ${f}`; return [z, c.measureText("iW9/21月".repeat(10)).width / 10]; })));
+  }, SIZES_PX);
+  const want = (z) => z * (6 * 1229 / 2048 + 1), bad = got.filter(([z, x]) => Math.abs(x - want(z)) > z / 100);
+  if (bad.length) throw new Error(`${s}: 今の画面の字の幅が決めた字体の幅でない（${bad.map(([z, x]) => `${z}px: ${x.toFixed(2)}。${want(z).toFixed(2)} のはず`).join("・")}）`);
 }
 if (!WEB_SHOTS) process.env.FONTCONFIG_FILE = fontConf(WORK);
 
