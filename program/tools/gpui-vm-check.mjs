@@ -47,7 +47,9 @@ const ALL_DIFFERS = ACTS.differs || [];
 const badDiffers = [...ACTS.acts, { name: "（表の頭の differs）", differs: ALL_DIFFERS }].filter((a) => (a.differs || []).some((d) => !d.at || !d.why)).map((a) => a.name);
 if (badDiffers.length) { console.log(`NG  differs に道（at）か理由（why）がありません: ${badDiffers.join("・")}`); process.exit(1); }
 // sizes を書いた differs は、その大きさだけで比べない
-const kept = (a, s, ds) => ds.filter((x) => ![...(a.differs || []), ...ALL_DIFFERS].some((d) => (!d.sizes || d.sizes.includes(s)) && (x.at === d.at || x.at.startsWith(`${d.at}.`) || x.at.startsWith(`${d.at}[`))));
+const hits = (d, s, x) => (!d.sizes || d.sizes.includes(s)) && (x.at === d.at || x.at.startsWith(`${d.at}.`) || x.at.startsWith(`${d.at}[`));
+const usedDiffers = new Set();
+const kept = (a, s, ds) => ds.filter((x) => { const d = [...(a.differs || []), ...ALL_DIFFERS].filter((y) => hits(y, s, x)); d.forEach((y) => usedDiffers.add(y).add(`${s}|${ACTS.acts.indexOf(a)}|${y.at}`)); return !d.length; });
 const arg = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : null; };
 const ONLY = arg("--only"), WEB_SHOTS = arg("--web-shots") && path.resolve(arg("--web-shots"));
 // 筋書きの番号（1 から。--only で絞っても元の番号）
@@ -78,6 +80,10 @@ const webSel = (name) => {
   // パネルの「絞る」と絞り込みの札の ×（GPUI は db-filter=<パネル>・db-qdrop=<パネル>:<鍵>）
   if (name.startsWith("db-filter=")) return `#dashGrid .db-p[data-id=${JSON.stringify(name.slice(10))}] [data-db-filter]`;
   if (name.startsWith("db-qdrop=")) { const [pid, ...k] = name.slice(9).split(":"); return `#dashGrid .db-p[data-id=${JSON.stringify(pid)}] [data-db-qdrop=${JSON.stringify(k.join(":"))}]`; }
+  // 稼働のガントの横の範囲（段 G2c-4f。GPUI は添え書きの行の札 ow-bar=<パネル>:<印>・面の中の札 ow-pop=<印>・日の欄 ow-d=<from か to>・時 ow-hh=<from か to>）
+  if (name.startsWith("ow-bar=")) { const i = name.indexOf(":"); return `#dashGrid .db-p[data-id=${JSON.stringify(name.slice(7, i))}] .db-psub ${stepSel(name.slice(i + 1))}`; }
+  if (name.startsWith("ow-pop=")) return `.ow-pop ${stepSel(name.slice(7))}`;
+  if (name.startsWith("ow-")) return `.ow-pop ${stepSel(name)}`;
   // 数の印（段 G2b。GPUI は dr=<パネル>|<印の字>）
   if (name.startsWith("dr=")) { const at = name.indexOf("|"); return `#dashGrid .db-p[data-id=${JSON.stringify(name.slice(3, at))}] [data-dr=${JSON.stringify(name.slice(at + 1))}]`; }
   // 明細の窓（段 G2b）: 列の ＋ と勧めの札（どちらも data-dd-add）・列の行（ダブルクリック）・節の ▸ と「この中で分析」（節の印の中）。ほかは data-dd-* の印
@@ -181,7 +187,7 @@ const emitted = async (page) => {
 };
 
 let n = 0, bad = 0;
-const check = (name, ok, got) => { n++; if (!ok) { bad++; console.log(`NG  ${name}\n    ${JSON.stringify(got).slice(0, 1200)}`); } else console.log(`OK  ${name}`); };
+const check = (name, ok, got, max = 1200) => { n++; if (!ok) { bad++; console.log(`NG  ${name}\n    ${JSON.stringify(got).slice(0, max)}`); } else console.log(`OK  ${name}`); };
 
 /** 字の正規化: 空白（全角も）を 1 つに・前後を落とす・時刻の数字を伏せる */
 const CLOCK = /\d{1,2}\/\d{1,2} \d{1,2}:\d{2}|\d{1,2}:\d{2}/g;
@@ -243,6 +249,15 @@ function textOf(vm) {
       return { kind, texts: [...v.ticks.map((t) => t[1]), ...of("tick", "future", "nothing", "inside"), ...of("group"), ...v.refs.map((r) => r.text), ...of("tag"), ...of("value")], ...cuts(v.refs),
         lines: v.lines.length, sep: v.sep != null, ...(v.legend.length ? { legend: `${v.legend_below ? "下" : "上"}:${v.legend.map((l) => l.name).join("")}${v.note}` } : {}) };
     }
+    // 稼働のガント（版 3.189.0）: 図の字を描いた順に（見出しの添え書きは「稼働率」と同じ字の箱）・印の数（棒・作業中・続く・勤務時間・区切り）・棒の色・下の段の字
+    if (kind === "Gantt") {
+      if (v.empty) return { kind: "Empty", text: v.empty };
+      const of = (k) => v.items.flatMap((x) => (x[k] ? [x[k]] : [])), rects = of("Rect"), name = (f) => (typeof f === "string" ? f : Object.keys(f)[0]);
+      const n = (k) => rects.filter((r) => name(r.fill) === k).length, rule = (k) => of("Rule").filter((r) => r.kind === k).length;
+      return { kind, texts: of("Text").reduce((a, x) => (x.role === "HeadSub" ? [...a.slice(0, -1), a[a.length - 1] + x.text] : [...a, x.text]), []),
+        marks: [n("Bar"), n("Run"), of("Cut").length, n("On"), n("NoEnd"), n("RateFill"), rule("Shift"), rule("Day"), rule("OwnDay"), rule("Now")].join(","),
+        colors: [...new Set(rects.filter((r) => name(r.fill) === "Bar").map((r) => hx(r.fill.Bar)))].sort().join(","), foot: [...v.keys, ...v.legend].map((x) => x[1]).join("") };
+    }
     // バブル（版 3.172.0）: 今の画面の svg の字の並び（縦の目盛り・基準線・横の目盛り・名前・横と縦の軸の名前）と、凡例の段の置き場（上・下）と字
     if (kind === "Bubble") return v.empty ? { kind: "Empty" }
       : { kind, texts: [...v.yticks.map((t) => t[1]), ...v.refs.map((r) => r.text), ...v.xticks.map((t) => t[1]), ...v.names.map((n) => n.text), v.xname, v.yname],
@@ -264,6 +279,10 @@ function textOf(vm) {
     }
     return { kind, value: v };
   };
+  // 稼働のガントの題の横の札（内訳は畳むと出ない）と、添え書きの行の右の横の範囲の札（* いまの範囲・! 面が開いている。段 G2c-4f）
+  const ownOf = (o) => (o ? [`${o.short[0] ? o.rate[0].replace("全体の", "") : o.rate[0]}${o.rate[1]}${o.short[0] ? "" : o.rate[2]}`, ...(o.no_end ? [`${o.no_end[0]}${o.short[1] ? "" : o.no_end[1]}`] : [])] : []);
+  const owChip = (c) => `${c.text}${c.caret ? "▾" : ""}${c.on ? "*" : ""}${c.open ? "!" : ""}`;
+  const winBarOf = (b) => (b ? b.items.flatMap((i) => (i === "Sep" ? ["|"] : i.Label ? [i.Label[0]] : i.Chips.map(owChip))) : []);
   const warn = (w) => (w ? `${w.head || w.count}${w.more}` : "");
   // パネルの見せ方（段 G2c-3a。今の画面の inkOf と同じ形）: 枠|系列の色の頭|印の色（横棒は行の色・時の縦棒は押せる印〈棒・点〉の色の並び。
   // 角丸・グラデーション・枠だけ・淡い塗り・影は /スタイル。時の縦棒は系列の色で塗った棒だけ: 今の画面の ST.apply は点〈白の地〉に当てない）
@@ -287,6 +306,8 @@ function textOf(vm) {
       groups: v.groups.map((g) => ({ name: g.name, count: g.name ? g.count : "", mark: g.name ? (g.mixed ? "~" : g.all ? "*" : "") : "", members: g.members.map(([m, on]) => `${m}${on ? "*" : ""}`) })) };
     // 打つ欄は欄の中の字そのもの（vm_dump の typed。今の画面の type=date の value は 2026-10-01 の形、GPUI の欄は 2026/10/01 と見せる）
     const day = (t) => t.replaceAll("/", "-");
+    if (k === "Win") return { kind: k, title: v.title, rows: v.rows.map(([n, cs]) => `${n}:${cs.map(owChip).join(",")}`),
+      edges: v.edges.map((e, i) => `${e.name}:${day(typed[i])} ${e.time}:${e.steps.map((c) => c.text).join(",")}`), at: v.at == null ? "" : (v.at * 100).toFixed(1), say: v.say };
     if (k === "Date") return { kind: k, title: v.title, first: v.first, days: v.days.map((x) => `${x.n}${x.end ? "E" : x.inside ? "I" : ""}${x.today ? "T" : ""}`), say: v.say, from: day(typed[0]), to: day(typed[1]), clear: v.range };
     // パネルを絞る（段 G2a-4）: 段の見出しは「名前|要約」と印（* 効いている・ ▾ 開いている）。選ぶ欄は「値=見せる字」。値の行は「字 件数」と印（* 選んだ・0 は 0 件）
     if (k === "Filter") {
@@ -362,7 +383,7 @@ function textOf(vm) {
   return { head, bar: { picker, tabs, when: e ? "" : d.when, off: !e && d.slicer_off ? "スライサー OFF" : "", edit: !d.none && !e }, ed, flow, none, slicer, pop, menu,
     drill: drillOf(d.drill, d.drill_rows), compose: composeOf(d.compose, d.focus_tag, typed),
     // パネルは読む順（段・列の順）に並べて比べる（今の画面の要素の並びは作った順で、消して戻すと終わりに回る）
-    panels: [...d.panels].sort((a, b) => a.at[1] - b.at[1] || a.at[0] - b.at[0]).map((p) => ({ title: p.title, badge: p.badge, sub: p.sub, warn: warn(p.warn), foot: p.foot, filt: p.filt, quick: p.quick.map((x) => x[1]), body: body(p.body),
+    panels: [...d.panels].sort((a, b) => a.at[1] - b.at[1] || a.at[0] - b.at[0]).map((p) => ({ title: p.title, badge: p.badge, own: ownOf(p.own), sub: p.sub, win: winBarOf(p.win), warn: warn(p.warn), foot: p.foot, filt: p.filt, quick: p.quick.map((x) => x[1]), body: body(p.body),
       ink: inkOf(p), drs: drs(p.body).sort(), tools: tool(p.tools), at: p.at.join(",") })) };
 }
 
@@ -375,18 +396,22 @@ function composeOf(v, tag, typed) {
   if (!v) return null;
   const f = v.fields;
   const fields = !f || f === "Wait" ? "wait" : f.Err != null ? [`none:${f.Err}`] : (() => {
-    const { rows, fx, fx_at, raw_at } = f.Rows, out = [];
+    const { rows, fx, fx_at, raw_at, hint } = f.Rows, out = [];
     const all = fx ? fx.n + fx.bad : 0;
     const fxs = !fx ? null : `§fx${all ? `${fx.n}|${fx.folded ? "開く ▾" : "畳む ▴"}|${fx.folded ? `${all} 列を畳んでいます` : "一覧で作った列・このパネルの列"}|` : ""}＋ このパネルだけの列`;
     // 計算列の 2 段目（式と種類。読めない式は理由と直す口）
     const fxl = (x) => (x.bad ? `式が読めません · ${x.mine ? "ここで直す ›" : "表示列で直す ›"}` : `= ${x.formula} · ${x.kind}`);
     rows.forEach((r, i) => {
       if (i === fx_at && fxs) out.push(fxs);
+      if (i === fx_at && hint) out.push(`hint:${hint}`);
+      // 稼働の形の札は［色］1 つ
+      if (r.word) { out.push(`${r.name}${r.fx && r.fx.mine ? "✎" : ""}|${r.sub}|${r.btns[2] == null ? "" : `${r.word}${r.btns[2] ? "*" : ""}`}`); return; }
       if (i === raw_at) out.push("§raw");
       out.push(`${r.off ? "-" : ""}${r.name}${r.fx && r.fx.mine ? "✎" : ""}|${r.fx ? fxl(r.fx) : r.sub}|${r.btns.map((b, k) => (b == null ? "" : `${"行列値"[k]}${b ? "*" : ""}`)).join("")}`);
     });
-    if (fx_at >= rows.length && fxs) out.push(fxs);
-    return out.length ? out : ["none:当たるカラムがありません"];
+    if (fx_at >= rows.length && fxs) out.push(fxs, ...(hint ? [`hint:${hint}`] : []));
+    if (!rows.length) out.push("none:当たるカラムがありません");
+    return out;
   })();
   const data = v.pane === "data", st = v.sent, pr = v.period;
   return {
@@ -415,6 +440,8 @@ function composeOf(v, tag, typed) {
     // ④ 置き方（段 G2c-3b 後半）: 2 段の見本の札「名前」と印（* は選んでいる・- は押せない〈値が 1 つ〉）・段の名前の添え書き・きつい形の知らせ
     klay: data && v.klay ? { pair: v.klay.pair.map((c) => `${c.name}${c.on ? "*" : ""}${!v.klay.two && c.key ? "-" : ""}`).join(","),
       meta: v.klay.meta.map((c) => `${c.name}${c.on ? "*" : ""}`).join(","), hint: v.klay.two ? "" : "（値が 2 つ以上のとき）", note: kpx(v.klay.note) } : null,
+    // 稼働の組み方（版 3.189.0）: 行ごとに「見出し|〔選ぶ欄〕字」と、下の決まり
+    ops: data && v.ops ? [...v.ops.rows.map(([l, xs]) => `${l}|${xs.map((x) => (x.Sel ? `〔${x.Sel[1]}〕` : x.Word || x.Hint)).join("")}`), v.ops.hint] : null,
     design: v.pane === "design" && v.design ? designOf(v.design, typed) : null,
     fmt: v.pane === "fmt" && v.fmt ? fmtOf(v.fmt, typed) : null, equip: data ? equipOf(v.equip, typed) : null };
 }
@@ -590,6 +617,7 @@ function webText() {
       state: tx($(".vf-estate .vf-state", ve)), clear: !!$(".vf-estate [data-vf-clear]", ve) };
   };
   let pop = null;
+  const owBtn = (b) => `${tx(b)}${b.classList.contains("on") ? "*" : ""}${b.getAttribute("aria-expanded") === "true" ? "!" : ""}`;
   if (vp) {
     // 浮かぶ「値で絞る」の面（段 G2c-2b。組む所の条件）: 見出し〈列|状態〉・部品・OK と「絞り込みを外す」を押せるか
     pop = { kind: "Vf", head: `${tx($(".vf-head b", vp))}|${tx($(".vf-head .vf-state", vp))}`, vf: vfOf(vp), ok: !$("[data-vf-ok]", vp).disabled,
@@ -602,6 +630,12 @@ function webText() {
     pop = { kind: "Date", title: tx($(".ds-calh b", pe)), first: $$(".ds-cal > span", pe).length,
       days: $$(".ds-day", pe).map((b) => `${b.textContent}${b.classList.contains("is-end") ? "E" : b.classList.contains("is-in") ? "I" : ""}${b.classList.contains("is-today") ? "T" : ""}`),
       say: tx($(".ds-calsay", pe)), from: $("[data-ds-from]", pe).value, to: $("[data-ds-to]", pe).value, clear: !!$("[data-ds-dateclear]", pe) };
+  } else if (pe && pe.classList.contains("ow-pop")) {
+    // 稼働のガントの横の範囲を決める面（段 G2c-4f）
+    const lab = (r) => tx($(".ow-l", r)), rows = $$(".ow-row", pe), i = $(".ow-bar i", pe);
+    pop = { kind: "Win", title: tx($(".ow-head b", pe)), rows: rows.filter((r) => !$(".ow-date", r)).map((r) => `${lab(r)}:${$$("button", r).map(owBtn).join(",")}`),
+      edges: rows.filter((r) => $(".ow-date", r)).map((r) => `${lab(r)}:${$(".ow-date", r).value} ${$(".ow-hour", r).selectedOptions[0].textContent}:${$$("button", r).map(tx).join(",")}`),
+      at: i ? parseFloat(i.style.left).toFixed(1) : "", say: tx($(".ow-prev small", pe)) };
   } else if (pe && pe.classList.contains("df-pop")) {
     const vis = (el) => !!el && el.getClientRects().length > 0;
     const sel = (el) => (el ? `${el.value}=${el.selectedOptions[0]?.textContent ?? ""}` : "");
@@ -693,6 +727,13 @@ function webText() {
     // 描けない理由（長期推移の形だけ言葉も比べる）
     const ce = $(".dp-chart .pv-cempty", p);
     if (ce) return /^(長期推移|設備の実力)/.test(tx(ce)) ? { kind: "Empty", text: tx(ce) } : { kind: "Empty" };
+    const og = $(".og-svg", p);
+    if (og) {
+      const n = (q) => $$(q, og).length;
+      return { kind: "Gantt", texts: $$("text", og).map((x) => { const c = x.cloneNode(true); c.querySelectorAll("title").forEach((y) => y.remove()); return tx(c); }),
+        marks: [n(".og-bar"), n("rect.og-run"), n(".og-cut"), n(".og-on"), n(".og-nbr"), n(".og-rfill"), n(".og-sep"), n(".og-day:not(.is-own)"), n(".og-day.is-own"), n(".og-now")].join(","),
+        colors: [...new Set($$(".og-bar", og).map((x) => x.getAttribute("fill")))].sort().join(","), foot: tx($(".og-foot", p)) };
+    }
     const svg = $(".dp-chart svg", p);
     if (svg) {
       const texts = $$("text", svg).map((x) => { const c = x.cloneNode(true); c.querySelectorAll("title").forEach((y) => y.remove()); return tx(c); });   // 指を置いた札（title）は絵の字でない
@@ -717,10 +758,13 @@ function webText() {
     return `${x},${y},${w},${h}`;
   };
   const order = (p) => at(p).split(",").map(Number);
+  // 題の横の札（畳んで隠した内訳は除く）・横の範囲の札（段 G2c-4f）
+  const seen = (b) => [...b.childNodes].filter((n) => n.nodeType === 3 || shown(n)).map((n) => (n.nodeType === 3 ? n.textContent : seen(n))).join("");
   const panels = $$("#dashGrid .db-p").sort((a, b) => { const [ax, ay] = order(a), [bx, by] = order(b); return ay - by || ax - bx; }).map((p) => {
     const sub = $(".db-psub", p), foot = $(".db-pf", p);
     const b = body(p);
-    return { title: tx($(".db-ph h3", p)), badge: tx($(".db-ph .db-sbadge", p)), sub: shown(sub) ? tx(sub) : "", warn: tx($(".db-ph .db-warnb", p)), foot: shown(foot) ? tx(foot) : "",
+    return { title: tx($(".db-ph h3", p)), badge: tx($(".db-ph .db-sbadge", p)), own: $$(".db-ph :is(.og-badge, .og-nbadge)", p).map(seen), sub: shown(sub) ? tx($(".ow-meta", sub) || sub) : "",
+      win: [...(sub ? sub.querySelectorAll(".ow-chips :is(.ow-cl, .ow-sep, button)") : [])].map((x) => (x.className === "ow-sep" ? "|" : x.tagName === "BUTTON" ? owBtn(x) : tx(x))), warn: tx($(".db-ph .db-warnb", p)), foot: shown(foot) ? tx(foot) : "",
       filt: tx($(".db-ph [data-db-filter]", p)), quick: $$(".db-pq .db-qchip", p).map(own), body: b, ink: inkOf(p, b.kind), drs: $$("[data-dr]", p).filter((x) => !x.closest(".pv-table tr[hidden]")).map((x) => x.dataset.dr).sort(),
       tools: $(".db-ph [data-db-more]", p) ? "⋯" : $(".db-ph [data-db-dup]", p) ? `edit${$(".db-ph [data-db-del].is-armed", p) ? "!" : ""}` : $(".db-ph [data-db-editing]", p) ? "組んでいます" : "組む", at: at(p) };
   });
@@ -786,6 +830,9 @@ function webText() {
     const fl = $("#deFields", de);
     const fields = $("[data-de-fwait]", fl) ? "wait" : [...fl.children].flatMap((c) => (c.matches(".fx-head.is-raw") ? ["§raw"]
       : c.matches(".fx-head") ? [`§fx${$(".fx-n", c) ? `${tx($(".fx-n", c))}|${tx($(".fx-fold", c))}|${tx($("small", c))}|` : ""}${tx($(".fx-add", c))}`]
+      : c.matches(".de-ophint") ? [`hint:${tx(c)}`]
+      // 稼働の形の札（色・キー・品種）: 計算列の印「式 ✎」は名前の中
+      : $("[data-de-opick], [data-de-okeyp]", c) || ($(".sx-calc", c) && !$(".pv-r", c)) ? [`${c.querySelector("b").firstChild.textContent}${$("[data-de-calcopen]", c) ? "✎" : ""}|${tx($(":scope > span > small", c))}|${$$(".pv-r", c).map((b) => `${tx(b)}${b.classList.contains("on") ? "*" : ""}`).join("")}`]
       : c.matches(".pv-f") ? [`${c.classList.contains("is-off") ? "-" : ""}${tx($(":scope > span > b", c))}${tx($(":scope > span > [data-de-calcopen]", c))}|${tx($(".fx-l", c) || $(":scope > span > small", c))}|${$$(".pv-r", c).map((b) => `${tx(b)}${b.classList.contains("on") ? "*" : ""}`).join("")}`]
       : c.matches(".pv-none") ? [`none:${tx(c)}`] : []));
     const data = !!$('.de-pane[data-pane="data"]', de)?.offsetParent;
@@ -824,6 +871,12 @@ function webText() {
           warn: $("#deCalcMsg", bx).classList.contains("is-warn"), go: `${tx(go)}${go.disabled ? "-" : ""}`, del: tx($("[data-de-calcdel]", bx)),
           parts: !fbx.open ? null : { kinds: $$(".fb-kinds button", bx).map((b) => `${tx(b)}${b.getAttribute("aria-checked") === "true" ? "*" : ""}`).join(","), say: say(se),
             formula: tx($(".fb-code", bx)), err: tx($(".fb-ng", bx)), ok: !$("[data-apply]", bx).disabled } };
+      })(),
+      ops: (() => {
+        const bx = $(".de-ops", de);
+        if (!data || !bx || !bx.offsetParent) return null;
+        const say = (x) => (x.matches("select") ? `〔${sel(x)}〕` : [...x.childNodes].map((c) => (c.nodeType === 3 ? c.textContent : say(c))).join("").trim());
+        return [...bx.children].map((r) => (r.matches(".de-row") ? `${tx($(".de-l", r))}|${[...r.children].slice(1).map(say).join("")}` : tx(r)));
       })(),
       calc: data ? webCalc($("#deSent .pc-band", de)) : null, cpop: data ? webCpop($("#dePerPop")) : null,
       vis: (() => {
@@ -958,6 +1011,37 @@ else {
 const gpui = Object.fromEntries(SIZES.map((s) => [s, deep(textOf(dump.sizes[s]))]));
 const gpuiActs = Object.fromEntries(ACTS.sizes.map((s) => [s, Object.fromEntries(ACTS.acts.map((a) => [a.name, dump.acts?.[s]?.[a.name] ? deep({ ...textOf(dump.acts[s][a.name]), ...clipOf(dump.acts[s][a.name].clip) }) : null]))]));
 
+/** 今の画面に見せる字体を決める（手元と CI で同じ字の幅に。英数字がどれも同じ幅の等幅〈Liberation Mono〉と日本語の Noto だけを見せ、
+    GPUI の側〈examples/vm_dump.rs の mono〉も同じ幅の表で測る。PC の字体のままだと、幅のきわの物〈日付の札の間引き・狭いと隠す列〉が PC ごとに替わり、
+    手元で通った物が CI で落ちた。版 3.189.0）。撮る（--web-shots）ときは、見比べる絵なので PC の字体のまま。
+    見せるのはこの 4 つのファイルだけ: フォルダごと見せると、Playwright が配る Chromium は sans-serif を Arial とみなして隣の Liberation Sans を選ぶ
+    （組み直した Chromium では等幅のままだったので、手元では通り CI で落ちた）。そろったかは字の幅を測って確かめる（fontsOk） */
+const FONTS = ["truetype/liberation/LiberationMono-Regular.ttf", "truetype/liberation/LiberationMono-Bold.ttf", "opentype/noto/NotoSansCJK-Regular.ttc", "opentype/noto/NotoSansCJK-Bold.ttc"]
+  .map((f) => `/usr/share/fonts/${f}`);
+function fontConf(dir) {
+  const own = path.join(dir, "fonts");
+  fs.mkdirSync(own);
+  for (const f of FONTS) {
+    if (!fs.existsSync(f)) throw new Error(`突き合わせに使う字体がありません（fonts-liberation と fonts-noto-cjk を入れてください）: ${f}`);
+    fs.symlinkSync(f, path.join(own, path.basename(f)));
+  }
+  const alias = (f) => `<alias binding="same"><family>${f}</family><prefer><family>Liberation Mono</family><family>Noto Sans CJK JP</family></prefer></alias>`;
+  const file = path.join(dir, "fonts.conf");
+  fs.writeFileSync(file, `<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig><dir>${own}</dir>`
+    + `<cachedir>${path.join(dir, "fontcache")}</cachedir>${["sans-serif", "monospace", "serif", "Arial", "Times New Roman"].map(alias).join("")}</fontconfig>`);
+  return file;
+}
+/** 画面の字の幅が、GPUI の側の表（英数字 1229/2048em・日本語 1em）と同じか。違えば幅のきわの差が山ほど出るので、先にそう言って止める */
+async function fontsOk(page, s) {
+  const got = await page.evaluate(() => {
+    const c = document.createElement("canvas").getContext("2d"), fam = getComputedStyle(document.body).fontFamily;
+    return [400, 700].flatMap((w) => [fam, "sans-serif"].map((f) => { c.font = `${w} 100px ${f}`; return c.measureText("iW9/21月").width; }));
+  });
+  const want = 6 * 100 * 1229 / 2048 + 100;
+  if (got.some((x) => Math.abs(x - want) > 1)) throw new Error(`${s}: 今の画面の字の幅が決めた字体の幅でない（${got.join("・")}。${want.toFixed(1)} のはず）`);
+}
+if (!WEB_SHOTS) process.env.FONTCONFIG_FILE = fontConf(WORK);
+
 // Web の DOM と比べる
 async function web(s) {
  const h = await launch();
@@ -976,6 +1060,7 @@ async function web(s) {
     for (const a of ACTS.acts) {
       const page = watch(await h.newPage("light", parseView(s), { screen: "dash", ready: settled }), a.name);
       await page.evaluate(() => { navigator.clipboard.writeText = async (t) => { window.vmClip = t; }; });   // 写した字を控える
+      if (!WEB_SHOTS && a === ACTS.acts[0]) await fontsOk(page, s);
       let missing = "";
       // web: 今の画面の不具合で同じ手では意図の着地点へ行けない筋書きは、Web だけ別の手順で押す（筋書きの why）
       for (const st of a.web || a.steps) {
@@ -1102,6 +1187,10 @@ for (const s of EVERY) {
   check(`${s}: 押せる物が潰れず、横に切れない（起こした画面と押す操作 ${ACTS.acts.length} 本の後）`, faults.length === 0, faults.slice(0, 20));
 }
 
+// 差がもう無いのに残った differs は落とす（残すと、その所の本物の割れを隠す）。大きさごとに見る
+const stale = [...ACTS.acts.flatMap((a, i) => (a.differs || []).flatMap((d) => (d.sizes || ACTS.sizes).filter((s) => ACTS.sizes.includes(s) && !usedDiffers.has(`${s}|${i}|${d.at}`)).map((s) => ({ at: `${a.name}${d.at}`, size: s })))),
+  ...(ONLY ? [] : ALL_DIFFERS.filter((d) => !usedDiffers.has(d)).map((d) => ({ at: `（表の頭）${d.at}` })))];
+check("differs に、もう要らない物が無い", stale.length === 0, stale, 1e6);
 // 焼いた答えと比べる（--bless は、Web と合ったときだけ書く）。版の番号は版を上げるたびに替わるので伏せる
 const baked0 = (g) => ({ ...g, head: { ...g.head, version: "*" } });
 for (const s of SIZES) gpui[s] = baked0(gpui[s]);

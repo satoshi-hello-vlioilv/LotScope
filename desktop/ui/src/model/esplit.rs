@@ -280,13 +280,26 @@ pub fn eq_vm(p: &Value, can: bool, st: &EqState, sets: &[Value]) -> EqVm {
         more: items.map(|it| it.len().saturating_sub(MAX_SHOW)).unwrap_or(0),
     };
     let hand = !arr(&p["eorder"]).is_empty();
+    let ops = super::compose::OPS_KINDS.contains(&s(p, "visual"));
     let order = EqOrder {
         hand,
-        hint: if hand { "値の大きい順にしていれば、そちらが先です" } else { "設備の段・系列の順" }.into(),
+        hint: if ops {
+            // 稼働の形は値で並べない: 何の順になるかを言う
+            match s(p, "visual") {
+                "gantt" => "ガントの行の順",
+                "lotgantt" => "工程の段の順（決まった順は流れの順）",
+                _ => "設備の札の順",
+            }
+        } else if hand {
+            "値の大きい順にしていれば、そちらが先です"
+        } else {
+            "設備の段・系列の順"
+        }
+        .into(),
         // 並べる設備がまだ無い（数えている）間は None（今の画面は「設備を数えています…」）
         keys: if hand { Some(eorder_keys(p, st.all_now(p))).filter(|k| !k.is_empty()) } else { None },
     };
-    EqVm { pick: Some(pick), order: Some(order), split: Some(split_vm(p, &list, items, sets)) }
+    EqVm { pick: Some(pick), order: Some(order), split: (!ops).then(|| split_vm(p, &list, items, sets)) }
 }
 
 fn split_vm(p: &Value, list: &[String], items: Option<&[Val]>, sets: &[Value]) -> EqSplit {

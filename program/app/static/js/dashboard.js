@@ -802,14 +802,23 @@
     // 添え書き（元・期間・条件）は見出しの下の 2 行目（見出しは題と操作だけで 1 行）。数字の形は数の下に出す
     const meta = metaOf(asked(p), a), subEl = el.querySelector(".db-psub");
     subEl.hidden = !meta || p.visual === "kpi"; subEl.textContent = meta; subEl.title = meta;
+    // 字の実の幅で測る（scrollWidth は整数なので、1px 未満のはみ出しは切れていないと数え、画面では 1 字が「…」になった。版 3.189.0）
+    const textBox = document.createRange();
+    const cut = (x) => {
+      if (!x) return false;
+      if (x.scrollWidth > x.clientWidth + 1) return true;
+      textBox.selectNodeContents(x);
+      return textBox.getBoundingClientRect().width > x.getBoundingClientRect().width + 0.01;     // ブラウザの幅の刻みは 1/64px
+    };
     // 稼働のガントは、添え書きの行の右に横の範囲の札（版 3.161.0。dashboard-ops.js の winBar）。添え書きの字が切れるなら長さと置き場を 1 つの札に畳む
     const owOn = p.visual === "gantt" && !!(a && a.d && a.d.kind === "gantt") && !!window.DashOps;
     subEl.classList.toggle("has-ow", owOn);
     if (owOn) {
-      const bar = (compact) => { subEl.innerHTML = `<span class="ow-meta" title="${esc(meta)}">${esc(meta)}</span>${DashOps.winBar(viewOf(p), a.d, compact)}`; };
-      subEl.hidden = false; subEl.title = ""; bar(false);
-      const m = subEl.querySelector(".ow-meta");
-      if (m.scrollWidth > m.clientWidth + 1 || subEl.scrollWidth > subEl.clientWidth + 1) bar(true);
+      const bar = (word, compact, tight) => { subEl.innerHTML = `<span class="ow-meta" title="${esc(meta)}">${esc(word)}</span>${DashOps.winBar(viewOf(p), a.d, compact, tight)}`; };
+      const over = () => cut(subEl.querySelector(".ow-meta")) || subEl.scrollWidth > subEl.clientWidth + 1;
+      subEl.hidden = false; subEl.title = ""; bar(meta, false);
+      if (over()) bar(meta, true);
+      for (const word of DashOps.tightMeta(meta)) if (over()) bar(word, true, true);
     }
     // JSON の列を分けた表のパネル（版 3.120.0）: 何を何行に分け、何行を数えていないか。語の途中で折らずに、入らなければ「▲ n 行…」を次の段の頭に
     const jx = window.JsonExpand && JsonExpand.note(S.sources.find((x) => x.key === p.source), S.sources);
@@ -838,24 +847,37 @@
     // 畳む順（版 3.154.0。採点 2026-12-lotux: 半分の幅のロットの流れで題が「直…」・注意の札が絵だけに潰れた）: 形の札の内訳 → 注意の小札（全部）の
     // 説明の字 → スライサーの札を絵に → 知らせだけの小札（is-plain）を隠す → 注意の札を絵と件数に（狭いパネルと同じ形）。どれも中身は札の説明（title）に残る。題か注意の札の字が切れる間だけ進める
     const tb = el.querySelector(".db-ph h3"), sb = el.querySelector(".db-ph .db-sbadge"), ob = el.querySelector(".db-ph .og-badge");
-    const nbs = [...el.querySelectorAll(".db-ph .og-nbadge")], wl = el.querySelector(".db-ph .db-warnb > span");
-    const cut = (x) => x && x.scrollWidth > x.clientWidth + 1;
+    const nbs = [...el.querySelectorAll(".db-ph .og-nbadge")], warnText = () => el.querySelector(".db-ph .db-warnb > span"), wl = warnText();
+    const toCount = () => {
+      const w = el.querySelector(".db-ph .db-warnb"), x = w && w.querySelector("span,b");
+      if (!x) return;
+      w.classList.add("is-count");
+      x.replaceWith(Object.assign(document.createElement("b"), { textContent: JSON.parse(w.dataset.notes || "[]").length }));
+    };
+    // それでも題が切れる稼働のガントは、「区間なし」の札を注意の札の 1 件に移す（件数に入り、押すと全文。行の札にも出ている。版 3.189.0）
+    const noEndToWarn = () => {
+      const nb = el.querySelector(".db-ph .og-nbadge"), w = el.querySelector(".db-ph .db-warnb");
+      if (p.visual !== "gantt" || !nb || !w || !cut(el.querySelector(".db-ph h3"))) return;
+      const notes = [...JSON.parse(w.dataset.notes || "[]"), nb.title];
+      w.dataset.notes = JSON.stringify(notes); w.title = notes.join("\n"); w.setAttribute("aria-label", `注意 ${notes.length} 件: ${notes.join("。")}`);
+      nb.remove(); toCount();
+    };
     const folds = [() => ob && ob.classList.add("is-short"), () => nbs.forEach((b) => b.classList.add("is-short")),
       () => sb && sb.classList.add("is-icon"), () => nbs.forEach((b) => b.classList.contains("is-plain") && (b.hidden = true)),
-      () => {
-        if (!wl) return;
-        const w = wl.parentNode;
-        w.classList.add("is-count");
-        wl.replaceWith(Object.assign(document.createElement("b"), { textContent: JSON.parse(w.dataset.notes || "[]").length }));
-      }];
+      toCount];
     for (const f of folds) { if (!tb || !(cut(tb) || cut(wl))) break; f(); }
     // 編集で題が切れるなら、操作を「⋯」1 つに畳む（2026-10-dashslice の 2 回目の採点: 1280 の数字のパネルで題が「前日の実績…」と切れた）
     const t3 = el.querySelector(".db-ph h3");
-    if (S.edit && t3 && t3.scrollWidth > t3.clientWidth + 1 && !ph.querySelector("[data-db-more]")) {
+    const cut3 = S.edit && cut(t3);
+    // 組んでいるパネルは畳む操作が無い（畳み直すと、注意の札が字に戻って絵だけに潰れた）。代わりに絞るを外す（条件は組む所にある。版 3.189.0）
+    if (cut3 && S.editing === p.id) ph.querySelector("[data-db-filter]")?.remove();
+    else if (cut3 && !ph.querySelector("[data-db-more]")) {
       ph.innerHTML = headHtml(p, a, el.clientWidth, true);
       if (own) ph.querySelector("h3").insertAdjacentHTML("afterend", own.replace('class="og-badge"', 'class="og-badge is-short"').replace('class="og-nbadge"', 'class="og-nbadge is-short"'));
       if (sw) ph.querySelector("h3").insertAdjacentHTML("afterend", badgeHtml.replace('class="db-sbadge"', 'class="db-sbadge is-icon"'));
+      if (cut(el.querySelector(".db-ph h3")) || cut(warnText())) toCount();      // 「読め…」と切れた字より、件数（全文は押して見る）
     }
+    noEndToWarn();
     qEl.hidden = !qc.length;
     qEl.innerHTML = qc.map((c) => `<span class="db-qchip">${esc(c.text)}<button type="button" data-db-qdrop="${esc(c.key)}" aria-label="「${esc(c.text)}」の絞り込みを外す">×</button></span>`).join("");
     const body = el.querySelector(".db-pb"), foot = el.querySelector(".db-pf");

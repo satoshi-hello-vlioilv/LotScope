@@ -216,6 +216,8 @@ pub struct Ask<'a> {
     pub slice: &'a Value,
     pub picks: &'a Value,
     pub quick: &'a Value,
+    /// 稼働のガントの横の範囲（この PC の見え方 gwin）
+    pub win: &'a Value,
     /// 帯を出さない（効きもしない）
     pub off: bool,
     pub can_equip: &'a dyn Fn(&str) -> bool,
@@ -225,7 +227,7 @@ impl Ask<'_> {
     pub fn asked(&self, p: &Value) -> Value {
         let sliced = slice(p, slice_of(p, self.slice, self.off), self.can_equip);
         let merged = merge(&sliced, &self.quick[s(p, "id")]);
-        with_picks(&merged, &pick_filters(self.panels, p, self.picks))
+        super::win::with_view(&with_picks(&merged, &pick_filters(self.panels, p, self.picks)), self.win)
     }
 
     /// 帯のスライサーがこのパネルに効くか → (期間, 設備)。

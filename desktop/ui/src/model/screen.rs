@@ -2,7 +2,7 @@
 //! 画面（view）と、撮影の道具の見せる値の書き出し（examples/vm_dump.rs）が同じ関数を通る（Web の DOM の字と突き合わせる物と、
 //! 描く物が同じになる）。
 
-use super::{board, boards, dash, facet, grid, menu, panel, pop, slice, tabs};
+use super::{board, boards, dash, facet, grid, menu, panel, pop, slice, tabs, win};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -109,6 +109,10 @@ pub struct DashIn {
     pub filter: Option<super::dfilter::DfIn>,
     /// 浮かぶ「値で絞る」の面の状態（組む所の条件を足す・直す）
     pub vfp: Option<super::vfilter::PopIn>,
+    /// 稼働のガントの横の範囲を決める面の状態（pop が Win のとき）
+    pub win: Option<win::WinIn>,
+    /// 稼働のガントの色分けの、色を決めた区分の順（gantt::cats_key ごと。範囲を替えても同じ区分は同じ色）
+    pub cats: HashMap<String, Vec<String>>,
     /// 開いている明細の窓の状態（一時の表示。覚えない）
     pub drill: Option<super::drill::State>,
     /// 編集の状態（段 G2c。編集の間は、この組みを見せて数える）
@@ -195,6 +199,9 @@ pub struct Panel {
     pub badge: String,
     /// 印を絵だけに畳む（題が切れる・狭いパネル。中身は札の説明に）
     pub badge_icon: bool,
+    /// 形ごとの題の横の札（稼働のガントの全体の稼働率・区間なし）と、添え書きの行の右の横の範囲の札
+    pub own: Option<win::Badge>,
+    pub win: Option<win::Bar>,
     /// 題の左の点の色（合わせた表は無い）
     pub dot: Option<u32>,
     /// 題の下の添え書き（数字・合わせた表は出さない）
@@ -231,6 +238,8 @@ pub enum Body {
     Trend(super::trend::Trend),
     /// 長期推移・設備の実力（段 G2c-4e）
     Long(super::long::Long),
+    /// 稼働のガント（段 G2c-4f）
+    Gantt(super::gantt::Gantt),
     /// バブル（段 G2c-3 の前に移した形。利用者の求め 2026-12-17）
     Bubble(super::bubble::Bubble),
     /// 表・詰め方・列に分けた表ごとの列の幅
@@ -320,6 +329,11 @@ fn fig(p: &Value, d: &Value, (w, h, grow): (f32, f32, f32), meta: &str, srcs: &[
             Body::Long(t)
         }
         "bubble" => Body::Bubble(super::bubble::bubble(p, d, w, h)),
+        "gantt" => {
+            let (g, note) = super::gantt::gantt(p, d, w.floor().max(60.), h.floor().max(40.), measure);
+            foot = note;
+            Body::Gantt(g)
+        }
         "board" => {
             let b = board::board(p, d);
             let two = b.heads.iter().any(|h| !h.cols.is_empty());
@@ -418,6 +432,10 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
             Some(v) => pop::Pop::Vf(Box::new(v.view())),
             None => pop::Pop::PickWait,
         },
+        pop::Kind::Win => match i.win.as_ref().and_then(|w| Some((w, win_state(i, &w.panel)?))) {
+            Some((w, st)) => pop::Pop::Win(Box::new(win::pop(w, &st))),
+            None => pop::Pop::PickWait,
+        },
         pop::Kind::Cfg => {
             pop::Pop::Cfg(pop::cfg_pop(&cfg, i.edit.is_some(), panels_in.iter().filter(|p| s(p, "visual") == "slicer").count()))
         }
@@ -455,6 +473,8 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
         measure,
         edit: i.edit.as_ref(),
         focus: focus.as_ref().map(|f| (f.0, f.1)),
+        win: i.win.as_ref().filter(|_| i.pop == Some(pop::Kind::Win)),
+        cats: &i.cats,
     };
     let panels: Vec<Panel> = ask(i, |a| panels_in.iter().map(|p| panel_vm(p, a, i.answers.get(s(p, "id")), &cx)).collect());
     let flow = scroll_flow.then(|| {
@@ -515,7 +535,7 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
             let v = c.vm(&srcs, super::compose::width(win_w, i.ui_state.as_ref(), c.sizing));
             let folded = i.ui_state.as_ref().is_some_and(super::compose::fx_folded);
             super::compose::Vm {
-                sel_w: super::compose::sel_widths(c, &srcs, measure),
+                sel_w: super::compose::sel_widths(c, &srcs, ans, measure),
                 fields: if folded { v.fields.is_some().then(|| c.fields_vm(true)) } else { v.fields },
                 calc: c.calc_vm(),
                 examples: c.examples_vm(ex_open),
@@ -523,7 +543,8 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
                 per_pop: if plain { c.pop_vm(&own) } else { None },
                 fmt: (c.pane == "fmt" && !c.is_ops()).then(|| super::fmttab::tab(&c.p, ans)),
                 klay: (v.steps.len() > 3).then(|| super::kpilay::klay(&c.p, &ktight)),
-                equip: if plain {
+                ops: super::opstab::vm(c, ans),
+                equip: if v.link_pick {
                     super::esplit::eq_vm(&c.p, can_equip(c.p["source"].as_str().unwrap_or("")), &c.eq, &c.eg_sets)
                 } else {
                     Default::default()
@@ -569,6 +590,15 @@ fn edit_vm(
     }
 }
 
+/// 稼働のガントの、いま描いている範囲の様子（横の範囲の札と面が使う）。答えがまだなら None。
+pub fn win_state(i: &DashIn, panel: &str) -> Option<win::State> {
+    let (cur, memo) = current(i);
+    let p = body(i, cur)["panels"].as_array()?.iter().find(|p| s(p, "id") == panel)?;
+    let d = i.answers.get(panel)?.as_ref().ok().filter(|d| s(d, "kind") == "gantt")?;
+    let id = cur.map(dash::id_of).unwrap_or_default();
+    Some(win::state(&win::with_view(p, &memo["gwin"][id.as_str()]), d))
+}
+
 /// 数えるときのパネルを作る係（model::slice::Ask）を、開いているダッシュボードと覚えから組んで f に渡す。
 pub fn ask<R>(i: &DashIn, f: impl FnOnce(&slice::Ask) -> R) -> R {
     let (cur, memo) = current(i);
@@ -582,6 +612,7 @@ pub fn ask<R>(i: &DashIn, f: impl FnOnce(&slice::Ask) -> R) -> R {
         slice: &memo["slice"][id.as_str()],
         picks: &memo["pick"][id.as_str()],
         quick: &memo["quick"][id.as_str()],
+        win: &memo["gwin"][id.as_str()],
         off: pop::bar_off(&pop::bar_cfg(&memo, &id, body, i.edit.is_some())),
         can_equip: &can_equip,
     })
@@ -607,6 +638,9 @@ struct PanelCx<'a> {
     edit: Option<&'a super::edit::Edit>,
     /// 組む所を開いているとき: 組んでいるパネルの id と、組む所の左の空きに置く焦点の枠（focusFrame）
     focus: Option<(&'a str, grid::Rect)>,
+    /// 開いている横の範囲の面（その札を押した形にする）と、色分けの色を決めた区分の順
+    win: Option<&'a win::WinIn>,
+    cats: &'a HashMap<String, Vec<String>>,
 }
 
 /// スライサーが効いている印の字（パネルの題の横の札）: 「前日→今日・CR ライン・合金 A1100」。
@@ -641,6 +675,7 @@ struct HeadParts<'a> {
     /// 題の期間の言葉をスライサーの期間に置き換えた
     marked: bool,
     badge: &'a str,
+    own: Option<&'a win::Badge>,
     warn: Option<&'a dash::Warn>,
     /// 「絞る」の字（効いていれば「絞り込み n」）
     filt: &'a str,
@@ -651,8 +686,14 @@ struct HeadParts<'a> {
 /// 見出しの畳み（paintPanel の folds の順）。
 #[derive(Debug, PartialEq)]
 struct HeadFit {
+    /// 形の札の内訳を隠す（全体の稼働率・区間なし）
+    own_short: (bool, bool),
     badge_icon: bool,
     warn_count: bool,
+    /// 編集で、畳んでも題が切れる: 操作を「⋯」1 つに畳む（絞るも出さない）。組んでいるパネルは絞るだけを外す
+    more: bool,
+    /// それでも題が切れる: 「区間なし」の札を注意の札の 1 件に移す
+    fold_end: bool,
 }
 
 /// 見出しの段の字を太字 12px の小さなボタン（.db-pbtn: 左右の余白 9・枠 1）の幅。
@@ -664,10 +705,16 @@ fn pbtn_w(t: &str, icon: bool, measure: Measure) -> f32 {
 /// スライサーの印を絵だけに → 注意の札を絵と件数に、の順に畳む（今の画面の paintPanel と同じ順）。中身の幅は枠と左右の余白 12 を除く。
 fn head_fit(h: &HeadParts, measure: Measure) -> HeadFit {
     let inner = h.w - 2. * grid::PANEL_BORDER - 24.;
-    let mut fit = HeadFit { badge_icon: !h.badge.is_empty() && inner <= dash::NARROW, warn_count: false };
+    let mut fit = HeadFit {
+        own_short: (false, false),
+        badge_icon: !h.badge.is_empty() && inner <= dash::NARROW,
+        warn_count: false,
+        more: false,
+        fold_end: false,
+    };
     // 道具の幅: 見ているとき「絞る」と「組む」・編集のとき絵だけの 4 つ（.db-pbtn.is-ic: 28。数・消す？は字の分広い）・狭いと ⋯（30）
     let ic = |t: &str| if t.is_empty() { 28. } else { 12. + 13. + 4. + measure(t, 12., true) + 2. };
-    let tools: Vec<f32> = match h.tools {
+    let mut tools: Vec<f32> = match h.tools {
         super::edit::Tools::View => vec![pbtn_w(h.filt, true, measure), pbtn_w("組む", false, measure)],
         super::edit::Tools::Edit { armed } => vec![ic(h.filt), 28., 28., ic(if *armed { "消す？" } else { "" })],
         super::edit::Tools::More => vec![30.],
@@ -693,6 +740,11 @@ fn head_fit(h: &HeadParts, measure: Measure) -> HeadFit {
             // .db-sbadge: 左右の余白 7・絵 11・間 3・枠 1（絵だけは余白 5・絵 12）
             items.push(if fit.badge_icon { 5. + 12. + 5. + 2. } else { 7. + 11. + 3. + measure(h.badge, 11.5, true) + 7. + 2. });
         }
+        if let Some(o) = h.own {
+            let mut o = win::Badge { short: fit.own_short, ..o.clone() };
+            o.no_end = o.no_end.filter(|_| !fit.fold_end);
+            items.extend(o.widths(measure));
+        }
         items.push(0.);
         // 注意の札の字（.db-warnb > span）の幅と、上限で切れた分（縮む札だけ。件数の形は縮めない）
         let mut warn_text: Option<(f32, f32)> = None;
@@ -700,7 +752,7 @@ fn head_fit(h: &HeadParts, measure: Measure) -> HeadFit {
             // .db-warnb: 左の余白 7・絵 14・間 5・字・右の余白 9。上限は min(26em, 60%)。件数の形は縮めない
             let more = if w.more.is_empty() { 0. } else { 5. + measure(&w.more, 12., true) };
             let natural = if w.head.is_empty() || fit.warn_count {
-                7. + 14. + 5. + measure(&w.count.to_string(), 12., true) + more + 9.
+                7. + 14. + 5. + measure(&(w.count + usize::from(fit.fold_end)).to_string(), 12., true) + more + 9.
             } else {
                 7. + 14. + 5. + measure(&w.head, 12., true) + more + 9.
             };
@@ -714,21 +766,37 @@ fn head_fit(h: &HeadParts, measure: Measure) -> HeadFit {
         items.extend(tools.iter().copied());
         let total: f32 = items.iter().sum::<f32>() + 8. * (items.len() - 1) as f32;
         // 入らない分は、縮む物（題〈下限 3em〉と注意の札）が幅に比べて分け合う（flex-shrink: 1）。今の画面と同じく、
-        // 字が 1px を超えて切れる（scrollWidth > clientWidth + 1。どちらも整数）ときだけ畳む（前は 0.5px はみ出しただけで畳み、
-        // 縦に並べる型の 1280〈帯の分 5px 狭い〉で今の画面の出す「読めない設備」を件数に畳んでいた）
+        // 字の実の幅で見て、少しでも切れるなら畳む（1px 未満でも 1 字が「…」になる。版 3.189.0。前は 1px を超えるときだけ畳み、題の終わりが切れた）
         let warn_box = warn_text.map_or(0., |(t, c)| t - c + 7. + 14. + 5. + 9.);
         let over = (total - inner).max(0.);
         let share = |base: f32| if over > 0. { over * base / (title + warn_box) } else { 0. };
-        let clipped = |natural: f32, lost: f32| natural.round() - (natural - lost).round() > 1.;
-        let title_cut = clipped(title, share(title).min(title - 14. * 3.)) || over > title - 14. * 3. + warn_box;
-        let warn_cut = warn_text.is_some_and(|(t, c)| clipped(t, c + share(warn_box)));
+        let clipped = |lost: f32| lost > 0.02;
+        let title_cut = clipped(share(title).min(title - 14. * 3.)) || over > title - 14. * 3. + warn_box;
+        let warn_cut = warn_text.is_some_and(|(_, c)| clipped(c + share(warn_box)));
         let cut = title_cut || warn_cut;
         if !cut {
             return fit;
         }
-        if !h.badge.is_empty() && !fit.badge_icon {
+        // 畳む順（今の画面の folds）: 形の札の内訳 → 区間なしの札の内訳 → スライサーの札を絵に → 注意の札を絵と件数に
+        if h.own.is_some() && !fit.own_short.0 {
+            fit.own_short.0 = true;
+        } else if h.own.is_some_and(|o| o.no_end.is_some()) && !fit.own_short.1 {
+            fit.own_short.1 = true;
+        } else if !h.badge.is_empty() && !fit.badge_icon {
             fit.badge_icon = true;
         } else if h.warn.is_some_and(|w| !w.head.is_empty()) && !fit.warn_count {
+            fit.warn_count = true;
+        } else if title_cut && !fit.more && matches!(h.tools, super::edit::Tools::Edit { .. }) {
+            // 操作を畳むと空くので、注意の札は字に戻して入るかを見る（形の札・スライサーの札は詰めたまま。切れるならまた件数に）
+            fit = HeadFit { own_short: (true, true), badge_icon: true, warn_count: false, more: true, fold_end: false };
+            tools = vec![30.];
+        } else if title_cut && !fit.more && matches!(h.tools, super::edit::Tools::Composing { filt: true }) {
+            // 組んでいるパネルは畳む操作が無い。代わりに絞るを外す（条件は組む所にある）。注意の札は件数のまま
+            fit.more = true;
+            tools.remove(0);
+        } else if title_cut && !fit.fold_end && h.warn.is_some() && h.own.is_some_and(|o| o.no_end.is_some()) {
+            // 「区間なし」は注意の札の 1 件に移す（件数に入り、押すと全文。行の札にも出ている）
+            fit.fold_end = true;
             fit.warn_count = true;
         } else {
             return fit;
@@ -745,9 +813,11 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
     if let Some((_, r)) = cx.focus.filter(|f| f.0 == s(p, "id")) {
         rect = r;
     }
+    let raw = p;
+    let p = &win::with_view(p, a.win);
     let visual = s(p, "visual");
     let d = ans.and_then(|a| a.as_ref().ok());
-    let asked = a.asked(p);
+    let asked = a.asked(raw);
     let meta = dash::meta_text(&asked, d, srcs, cx.groups);
     let hit = a.hit(p);
     let badge = slice_badge(p, hit, &a.picks_on(p), cx);
@@ -760,8 +830,8 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
     let (title, title_mark) = dash::slice_title(&named, word.as_deref());
     let mut warn = d.and_then(|d| dash::warn(&dash::notes(d), rect.w - 2. * grid::PANEL_BORDER));
     let quick = super::dfilter::chips(&a.quick[s(p, "id")]);
-    let tools = super::edit::tools(cx.edit, s(p, "id"), rect.w);
-    let filt = match (&tools, quick.len()) {
+    let mut tools = super::edit::tools(cx.edit, s(p, "id"), rect.w);
+    let mut filt = match (&tools, quick.len()) {
         (super::edit::Tools::View, 0) => "絞る".to_string(),
         (super::edit::Tools::View, n) => format!("絞り込み {n}"),
         // 狭いパネルの「⋯」は絞るも畳む（字は出さない）
@@ -772,16 +842,34 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
     // 枠（見せ方）が変える余白（色の帯・上の線）の分だけ中身を広げる／縮める
     let look = super::look::look(p);
     let (dw, dh) = super::look::body_delta(&look.frame, cx.edit.is_some());
-    let (body_w, body_h) = grid::body(&rect, !sub.is_empty());
-    let (body_w, body_h) = (body_w + dw, body_h + dh);
+    let body_w = grid::body(&rect, !sub.is_empty()).0;
+    // 稼働のガントは、添え書きの行の右に横の範囲の札（行は札の高さになる）
+    let win = d.filter(|d| visual == "gantt" && s(d, "kind") == "gantt").map(|d| {
+        let open = cx.win.filter(|w| w.panel == s(p, "id")).map(|w| w.fix);
+        win::bar(&win::state(p, d), open, &sub, body_w - win::LEFT, measure)
+    });
+    let win = win.map(|(bar, word)| {
+        sub = word;
+        bar
+    });
+    let row = if win.is_some() { win::ROW_H - if sub.is_empty() { 0. } else { grid::SUB_H } } else { 0. };
+    let own = d.and_then(|d| win::badge(p, d));
+    let (body_w, body_h) = (body_w + dw, (grid::body_raw(&rect, !sub.is_empty()).1 - row).max(0.).round() + dh);
     // 確定後の中身が縮めた中身より高い分（縮めていなければ 0）
-    let grow = (grid::body(&laid, !sub.is_empty()).1 - body_h).max(0.);
+    let grow = (grid::body(&laid, !sub.is_empty()).1 - row.round() - body_h).max(0.);
     let quick_h = quick_rows_h(&quick, body_w, measure);
+    // 色分けのあるガントは、前に決めた区分の色を渡す
+    let mut colored = Value::Null;
+    if let Some(c) = cx.cats.get(&super::gantt::cats_key(p)).filter(|_| visual == "gantt") {
+        colored = p.clone();
+        colored["_cats"] = c.iter().cloned().collect();
+    }
+    let shown = if colored.is_null() { p } else { &colored };
     // 中身を高さ h で描く（図と下の知らせ〈.db-pf〉）
     let draw = |h: f32| -> (Body, String) {
         match (ans, d) {
             (Some(Err(e)), _) => (Body::Error(e.clone()), String::new()),
-            (Some(_), Some(d)) => fig(p, d, (body_w, h, grow), &meta, srcs, measure),
+            (Some(_), Some(d)) => fig(shown, d, (body_w, h, grow), &meta, srcs, measure),
             _ => (Body::Wait, String::new()),
         }
     };
@@ -789,7 +877,7 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
     // 下の知らせの段（.db-pf）の分だけ中身が低くなる: 今の画面と同じく、新しい高さ（clientHeight。整数）でもう一度描く。
     // 描き直した知らせが空なら、前の知らせのまま（今の画面の dashboard.js の again）
     if !foot.is_empty() && ans.is_some_and(|a| a.is_ok()) {
-        let raw_h = grid::body_raw(&rect, !sub.is_empty()).1 + dh;
+        let raw_h = grid::body_raw(&rect, !sub.is_empty()).1 - row + dh;
         let (b2, f2) = draw((raw_h - quick_h - grid::FOOT_H).max(0.).round());
         body = b2;
         if !f2.is_empty() {
@@ -815,6 +903,7 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
             title: &title,
             marked: title_mark.is_some(),
             badge: &badge,
+            own: own.as_ref(),
             warn: warn.as_ref(),
             filt: &filt,
             tools: &tools,
@@ -827,6 +916,20 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
             w.head.clear();
         }
     }
+    let mut own = own.map(|o| win::Badge { short: fit.own_short, ..o });
+    if let Some((w, [_, _, tip])) =
+        warn.as_mut().filter(|_| fit.fold_end).zip(own.as_mut().and_then(|o| if fit.fold_end { o.no_end.take() } else { None }))
+    {
+        w.count += 1;
+        w.all.push(tip);
+    }
+    if fit.more {
+        filt.clear();
+        tools = match tools {
+            super::edit::Tools::Composing { .. } => super::edit::Tools::Composing { filt: false },
+            _ => super::edit::Tools::More,
+        };
+    }
     Panel {
         id: s(p, "id").to_string(),
         rect,
@@ -834,6 +937,8 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
         title_mark,
         badge,
         badge_icon: fit.badge_icon,
+        own,
+        win,
         dot: (visual != "board").then(|| dash::source_color(s(p, "source"))),
         sub,
         warn,
@@ -975,6 +1080,7 @@ mod tests {
             dot: true,
             title,
             marked: true,
+            own: None,
             badge: "前日→9月",
             warn: Some(&w),
             filt: "絞る",
@@ -982,15 +1088,25 @@ mod tests {
             num: None,
         };
         let fit = |pw, t| head_fit(&h(pw, t), &estimate);
-        assert_eq!(fit(700., "9月の実績本数"), HeadFit { badge_icon: false, warn_count: false });
-        assert_eq!(fit(470., "9月の実績本数"), HeadFit { badge_icon: true, warn_count: false });
-        assert_eq!(fit(411., "9月の実績本数"), HeadFit { badge_icon: true, warn_count: true });
+        assert_eq!(
+            fit(700., "9月の実績本数"),
+            HeadFit { own_short: (false, false), badge_icon: false, warn_count: false, more: false, fold_end: false }
+        );
+        assert_eq!(
+            fit(470., "9月の実績本数"),
+            HeadFit { own_short: (false, false), badge_icon: true, warn_count: false, more: false, fold_end: false }
+        );
+        assert_eq!(
+            fit(411., "9月の実績本数"),
+            HeadFit { own_short: (false, false), badge_icon: true, warn_count: true, more: false, fold_end: false }
+        );
         // 狭いパネル（中身 360 以下）は、はじめから印を絵だけに
         let narrow = HeadParts {
             w: 380.,
             dot: true,
             title: "仕掛",
             marked: false,
+            own: None,
             badge: "CR ライン",
             warn: None,
             filt: "絞る",
@@ -1000,8 +1116,7 @@ mod tests {
         assert!(head_fit(&narrow, &estimate).badge_icon);
     }
 
-    /// 畳むのは字が 1px を超えて切れるときだけ（今の画面の scrollWidth > clientWidth + 1）。入らない分は題と注意の札が分け合う。
-    /// 縦に並べる型の 1280 の編集（帯の分 5px 狭い）で、2px はみ出すだけの「読めない設備」を件数に畳んでいた割れ。
+    /// 字が入る間は畳まず、少しでも切れるなら畳む（今の画面の cut）。1px 未満のはみ出しでも 1 字が「…」になり、組んでいる見出しの題が切れた割れ。
     #[test]
     fn head_folds_only_when_text_is_cut() {
         let w = dash::Warn { head: "読めない設備".into(), more: String::new(), count: 1, all: vec![] };
@@ -1011,6 +1126,7 @@ mod tests {
             dot: true,
             title: "前日の実績本数",
             marked: false,
+            own: None,
             badge: "",
             warn: Some(&w),
             filt: "",
@@ -1020,9 +1136,53 @@ mod tests {
         let need =
             9. + estimate("前日の実績本数", 14., true) + (7. + 14. + 5. + estimate("読めない設備", 12., true) + 9.) + 4. * 28. + 8. * 7.;
         let fits = need + 2. * grid::PANEL_BORDER + 24.;
-        let none = HeadFit { badge_icon: false, warn_count: false };
+        let none = HeadFit { own_short: (false, false), badge_icon: false, warn_count: false, more: false, fold_end: false };
         assert_eq!(head_fit(&h(fits), &estimate), none);
-        assert_eq!(head_fit(&h(fits - 2.), &estimate), none, "2px は題と札で 1px ずつ縮むだけ（切れない）");
-        assert!(head_fit(&h(fits - 8.), &estimate).warn_count, "題が 1px を超えて切れるなら件数に畳む");
+        assert!(head_fit(&h(fits - 0.5), &estimate).warn_count, "0.5px のはみ出しでも 1 字が「…」になる");
+    }
+
+    /// 編集で、札を全部詰めても題が切れるなら、操作を「⋯」1 つに畳む（注意の札は字に戻す）。組んでいるパネルは絞るだけを外し、件数のまま。
+    #[test]
+    fn tools_fold_into_one_when_the_title_is_still_cut() {
+        use crate::model::edit::Tools;
+        let w = dash::Warn { head: "読めない設備".into(), more: String::new(), count: 1, all: vec![] };
+        let own = win::Badge {
+            short: (false, false),
+            ..win::badge(
+                &json!({"visual": "gantt"}),
+                &json!({"kind": "gantt", "total": {"rate": 0.24, "busyMin": 600, "shiftMin": 2400, "noEnd": 1}, "equips": [{"name": "ANF", "noEnd": 1, "why": {}}]}),
+            )
+            .unwrap()
+        };
+        let fit = |pw: f32, tools: &Tools| {
+            let h = HeadParts {
+                w: pw,
+                dot: true,
+                title: "直近 14 日の実績本数",
+                marked: false,
+                own: Some(&own),
+                badge: "",
+                warn: Some(&w),
+                filt: "",
+                tools,
+                num: None,
+            };
+            head_fit(&h, &estimate)
+        };
+        let edit = Tools::Edit { armed: false };
+        assert_eq!(
+            fit(1200., &edit),
+            HeadFit { own_short: (false, false), badge_icon: false, warn_count: false, more: false, fold_end: false }
+        );
+        let more = |warn_count| HeadFit { own_short: (true, true), badge_icon: true, warn_count, more: true, fold_end: false };
+        assert!((480..700).any(|w| fit(w as f32, &edit) == more(false)), "操作を畳んで空けば、注意の札は字のまま");
+        assert!((480..700).any(|w| fit(w as f32, &edit) == more(true)), "それでも切れるなら件数に（「読め…」と切れた字は読めない）");
+        let c = fit(480., &Tools::Composing { filt: true });
+        assert!(c.warn_count, "字に戻すと、絵だけに潰れて何の注意か件数も分からない");
+        assert!(c.more, "絞るを外す（「組んでいます」の札がパネルの端で切れた）");
+        assert!(!fit(480., &Tools::Composing { filt: false }).more, "外す物が無い");
+        // さらに狭ければ、「区間なし」の札は注意の札の 1 件に移して題に譲る
+        assert!(!fit(600., &edit).fold_end && fit(480., &edit).fold_end);
+        assert!(fit(480., &Tools::Composing { filt: true }).fold_end);
     }
 }

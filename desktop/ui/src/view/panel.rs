@@ -47,6 +47,8 @@ fn slice_badge(p: &Panel) -> Div {
 pub enum Hit {
     Filter,
     QDrop(String),
+    /// 稼働のガントの横の範囲の札（ow-seth=24 など）
+    Win(String),
     /// 数（明細を開く印）
     Dr(Dr),
     /// 見出しの道具（段 G2c）: 組む（見ているときは編集に入る）・複製・消す（もう一度押すと消える）・狭いパネルの ⋯
@@ -208,9 +210,12 @@ pub fn render(p: &Panel, radius: f32, window: &Window, ed: Option<&EditVm>, mut 
     // 字と線の色（夜の枠は暗い地に明るい字）
     let ink = Ink::of(&p.look.frame);
     // 題に「panel=<id>」の名前（押す操作の筋書きの right:panel=<id> は今の画面と同じく題を右クリックする。題の外は数の印のことがある）
-    let mut head = crate::probe::Row::new(div().flex().flex_none().items_center().gap(u(8.)).min_h(u(26.)).h(u(26.)).overflow_hidden());
+    // 組んでいて絞るまで外した狭い見出しは、間も詰める（字は縮めずに枠だけ縮めるので、右の「組んでいます」が端で切れた）
+    let gap = if matches!(p.tools, crate::model::edit::Tools::Composing { filt: false }) { 5. } else { 8. };
+    let mut head = crate::probe::Row::new(div().flex().flex_none().items_center().gap(u(gap)).min_h(u(26.)).h(u(26.)).overflow_hidden());
     if let Some(c) = p.dot {
-        head = head.child(div().flex_none().size(u(9.)).rounded(u(999.)).bg(hex(c)), None);
+        // 点と題の間は詰めない（2 段目の字の始まりと題をそろえる）
+        head = head.child(div().flex_none().mr(u(8. - gap)).size(u(9.)).rounded(u(999.)).bg(hex(c)), None);
     }
     head = head.child(title(p, ink), Some(crate::probe::id("panel", Some(&p.id))));
     if let Some((n, unit)) = &p.head_num {
@@ -234,6 +239,9 @@ pub fn render(p: &Panel, radius: f32, window: &Window, ed: Option<&EditVm>, mut 
     }
     if !p.badge.is_empty() {
         head = head.child(slice_badge(p), None);
+    }
+    for b in p.own.iter().flat_map(super::win::badges) {
+        head = head.child(b, None);
     }
     head = head.child(div().flex_1(), None);
     if let Some(w) = &p.warn {
@@ -422,7 +430,12 @@ pub fn render(p: &Panel, radius: f32, window: &Window, ed: Option<&EditVm>, mut 
         );
     }
     card = card.child(head.done());
-    if !p.sub.is_empty() {
+    if let Some(bar) = &p.win {
+        card = card.child(super::win::row(&p.sub, bar, ink.muted, |d, key| {
+            let id = crate::probe::id("ow-bar", Some(&format!("{}:{key}", p.id)));
+            (hook(d, Hit::Win(key.to_string()), &id), id)
+        }));
+    } else if !p.sub.is_empty() {
         card = card.child(
             line(p.sub.clone())
                 .flex_none()
@@ -493,6 +506,7 @@ pub fn render(p: &Panel, radius: f32, window: &Window, ed: Option<&EditVm>, mut 
             Body::Bars(..) | Body::Trend(_) | Body::Long(_) | Body::Bubble(_) => {
                 body.child(chart(&p.body, p.body_w, window, ink, &p.look.style, &mut nums))
             }
+            Body::Gantt(t) => body.child(super::gantt::gantt(t, p.body_w, ink)),
             Body::Table(t) => body.child(super::ptable::render(t, ink, &mut nums)),
             Body::Board(b, f, ws) => body.child(table::render(b, f, ws, ink, &mut nums)),
         };

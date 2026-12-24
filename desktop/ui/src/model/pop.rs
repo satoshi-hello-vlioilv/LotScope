@@ -37,6 +37,8 @@ pub enum Kind {
     Filter,
     /// 浮かぶ「値で絞る」の面（組む所の条件。状態は DashIn.vfp）
     Vf,
+    /// 稼働のガントの横の範囲を決める面（状態は DashIn.win）
+    Win,
 }
 
 /// 帯の出す物（今の画面の PART_KEYS）と、面の言葉（名前・中身）。
@@ -394,6 +396,7 @@ pub enum Pop {
     SaveAs(super::boards::SaveAs),
     Filter(Box<super::dfilter::DfPop>),
     Vf(Box<super::vfilter::PopView>),
+    Win(Box<super::win::WinPop>),
 }
 
 /// 日付で決めた期間の短い字（帯の札と同じ）。

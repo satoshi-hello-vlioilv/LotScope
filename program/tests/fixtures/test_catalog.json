@@ -2654,6 +2654,66 @@
   "desktop/ui/src/model/long.rs#平均線の札は基準線に乗らない": {
    "why": "版 3.188.0: 長期推移の平均線の札が、基準線（目標）とその名前に乗らない（1280 で札が目標の線を隠した）",
    "mutation": "版 3.188.0 に流した: 札の置き場で基準線を見ない → 平均線の札は基準線に乗らない が FAILED"
+  },
+  "desktop/ui/src/model/win.rs#next_range_by_chip": {
+   "why": "版 3.189.0: 横の範囲の札を押したときの次の範囲（長さ・置き場は片方だけ替わる・追い越しても 1 時間は残る・逆に打っても読める）",
+   "mutation": "版 3.189.0 に流した: いまを置く範囲の始まりを真ん中（0.5）にする → next_range_by_chip が FAILED"
+  },
+  "desktop/ui/src/model/win.rs#words_of_the_range": {
+   "why": "版 3.189.0: 添え書きと面に出す範囲の字（同じ日は日を省く・いまに付いて動く・いまは範囲の外）",
+   "mutation": "版 3.189.0 に流した: 同じ日の終わりにも日を言う → words_of_the_range が FAILED"
+  },
+  "desktop/ui/src/model/win.rs#chips_fold_when_the_words_would_be_cut": {
+   "why": "版 3.189.0: 添え書きの字が切れるときは、長さと置き場の札を 1 つに畳む",
+   "mutation": "版 3.189.0 に流した: 添え書きが切れても札を畳まない → chips_fold_when_the_words_would_be_cut が FAILED"
+  },
+  "desktop/ui/src/model/win.rs#badges_next_to_the_title": {
+   "why": "版 3.189.0: 題の横の札（全体の稼働率・区間なしの本数と設備とわけ）",
+   "mutation": "版 3.189.0 に流した: 区間なしの設備が 3 台以上でも「ほか n」を言わない → badges_next_to_the_title が FAILED"
+  },
+  "desktop/ui/src/model/gantt.rs#categories_keep_their_colors_when_the_range_moves": {
+   "why": "版 3.189.0: 範囲を送って区分の多さの順が変わっても、同じ区分は同じ色",
+   "mutation": "版 3.189.0 に流した: 前に決めた区分の順を使わない → categories_keep_their_colors_when_the_range_moves が FAILED"
+  },
+  "desktop/ui/src/model/gantt.rs#rows_that_do_not_fit_are_counted": {
+   "why": "版 3.189.0: 高さが足りず描けなかった設備を「ほか n 台」と言う（黙って落とさない）",
+   "mutation": "版 3.189.0 に流した: 描けなかった設備を数えない → rows_that_do_not_fit_are_counted が FAILED"
+  },
+  "desktop/ui/src/model/screen.rs#tools_fold_into_one_when_the_title_is_still_cut": {
+   "why": "版 3.189.0: 編集で題が切れるときの「⋯」への畳み。組んでいるパネルでは注意の札を件数のまま残す（1280 で絵だけに潰れた）",
+   "mutation": "版 3.189.0 に流した: 組んでいるパネルでも操作を畳み直す・操作を畳んだ後に切れるかを見直さない・「区間なし」を注意の札へ移さない（3 つを別々に） → tools_fold_into_one_when_the_title_is_still_cut が FAILED"
+  },
+  "desktop/ui/src/model/opstab.rs#columns_for_color_and_times": {
+   "why": "版 3.189.0: ガントの組み方の選び（色に使える列・日時の列・読めなくなった列も残す・前の形の答えは使わない）と［色］の札",
+   "mutation": "版 3.189.0 に流した: 日時と読めなくなった列を選びから外す → columns_for_color_and_times が FAILED"
+  },
+  "desktop/ui/src/model/gantt.rs#day_labels_shrink_instead_of_disappearing": {
+   "why": "版 3.189.0: 稼働のガントの日付の札が、狭いと月/日・何日かおきに詰まり、1 つも出なくならない（14 日の範囲で目盛りの 0 だけになり、どの日か読めなかった）",
+   "mutation": "版 3.189.0 に流した: 何日かおきに書く間（every）を 1 に固定 → day_labels_shrink_instead_of_disappearing が FAILED"
+  },
+  "desktop/ui/src/model/gantt.rs#no_end_badge_steps_aside_for_now": {
+   "why": "版 3.189.0: 「区間なし」の札の字を「いま」の線が横切らない（札を線の手前へ寄せる）",
+   "mutation": "版 3.189.0 に流した: 札をいつも右の端に置く → no_end_badge_steps_aside_for_now が FAILED"
+  },
+  "desktop/ui/src/model/gantt.rs#empty_row_text_and_now_label_keep_clear": {
+   "why": "版 3.189.0: 作業の無い行の字を「いま」の線・直の境の線が貫かず（線の右へ置き、下に地を敷く）、「いま」の字は目盛りの段にあって近い時の数と重ならない",
+   "mutation": "版 3.189.0 に流した: 線が掛かっても字をいつも左の端に置く・近い時の数も書く（2 つを別々に） → empty_row_text_and_now_label_keep_clear が FAILED"
+  },
+  "desktop/ui/src/model/win.rs#narrow_row_keeps_the_dates": {
+   "why": "版 3.189.0: 狭い行でも、いま見ている範囲の日時が切れずに残る（元の名 → 長さ・暦の言葉の順に落とす）",
+   "mutation": "版 3.189.0 に流した: 長さ・暦の言葉を落とさない → narrow_row_keeps_the_dates が FAILED"
+  },
+  "desktop/ui/src/model/win.rs#calendar_opens_under_its_own_edge": {
+   "why": "版 3.189.0: 日時の面の暦は押した方の日の行にだけ出て、いまの範囲の始め・終わりが印になる",
+   "mutation": "版 3.189.0 に流した: どちらの行にも暦を出す → calendar_opens_under_its_own_edge が FAILED"
+  },
+  "desktop/ui/src/view/gantt.rs#a_bar_never_hides_the_one_before_it": {
+   "why": "版 3.189.0: すき間の狭い隣の棒が、前の棒を白い縁や重なりで丸ごと消さない",
+   "mutation": "版 3.189.0 に流した: 離さずにそのまま置く → a_bar_never_hides_the_one_before_it が FAILED"
+  },
+  "desktop/ui/src/model/screen.rs#head_folds_only_when_text_is_cut": {
+   "why": "版 3.189.0: 見出しの字が 1px 未満でもはみ出すなら札を畳む（組んでいるパネルの題の終わりが「…」に切れた）",
+   "mutation": "版 3.189.0 に流した: 1px を超えるときだけ畳む → head_folds_only_when_text_is_cut が FAILED"
   }
  }
 }

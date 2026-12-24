@@ -4,8 +4,8 @@
 //!     cd desktop && cargo build --example ui_serve && cargo run -p lotscope-ui --example vm_dump -- <出力.json> [--sizes 1728x1152,1536x864,1280x720]
 //!         [--acts program/tests/fixtures/gpui_dash_acts.json]
 //!
-//! 場面は撮影（examples/shoot.rs）と同じ物（examples/common/scene.rs）。字の幅は見積もり（model::screen::estimate）で測る
-//! （字体によらず同じ値になる。突き合わせは字と並びを比べ、幅は比べない）。
+//! 場面は撮影（examples/shoot.rs）と同じ物（examples/common/scene.rs）。字の幅は `mono`（gpui-vm-check.mjs が今の画面に
+//! 見せる字体〈等幅の Liberation Mono と Noto Sans CJK JP〉の幅の表）で測る（PC の字体によらず同じ値で、幅のきわの物も今の画面と同じ側に落ちる）。
 //! 出力: {"sizes": {"<幅>x<高さ>": {"head": …, "dash": …}}, "acts": {"<幅>x<高さ>": {"<筋書き>": {"head": …, "dash": …}}},
 //! "layout": {"<幅>x<高さ>": {"<筋書き>": {"narrow": [名前…], "cut": [名前…]}}}（押せる物の形の崩れ。崩れのあった物だけ。layout_faults）,
 //! "parse": [{"what", "bytes", "ms"}]}。読み込みの失敗・時間切れ・押す所が描かれていないのは終了コード 1。
@@ -20,11 +20,25 @@
 mod scene;
 
 use gpui::{px, size, HeadlessAppContext};
-use ls_ui::model::screen::estimate;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
+
+/// Liberation Mono にある記号（U+2000 から先。`fc-query -f '%{charset}'` で取った）。ここに無い字は Noto Sans CJK JP の 1 字の幅で出る。
+#[rustfmt::skip]
+const MONO_MARKS: &[(u32, u32)] = &[(0x2007, 0x2007), (0x200c, 0x2010), (0x2012, 0x2015), (0x2017, 0x2022), (0x2026, 0x2026), (0x202a, 0x202e), (0x2030, 0x2030), (0x2032, 0x2034), (0x2039, 0x203a), (0x203c, 0x203c), (0x203e, 0x203e), (0x2044, 0x2044), (0x205e, 0x205e), (0x206a, 0x206f), (0x2074, 0x2079), (0x207f, 0x2089), (0x2090, 0x2094), (0x20a0, 0x20b5), (0x20bf, 0x20bf), (0x20f0, 0x20f0), (0x2105, 0x2105), (0x2113, 0x2113), (0x2116, 0x2117), (0x2122, 0x2122), (0x2126, 0x2126), (0x212e, 0x212e), (0x214d, 0x214e), (0x2153, 0x2154), (0x215b, 0x215e), (0x2184, 0x2184), (0x2190, 0x2195), (0x21a8, 0x21a8), (0x21d4, 0x21d4), (0x2202, 0x2202), (0x2206, 0x2206), (0x220f, 0x220f), (0x2211, 0x2212), (0x2215, 0x2215), (0x2219, 0x221a), (0x221e, 0x221f), (0x2229, 0x2229), (0x222b, 0x222b), (0x2248, 0x2248), (0x2260, 0x2262), (0x2264, 0x2265), (0x2302, 0x2302), (0x2310, 0x2310), (0x2320, 0x2321), (0x2500, 0x2500), (0x2502, 0x2502), (0x250c, 0x250c), (0x2510, 0x2510), (0x2514, 0x2514), (0x2518, 0x2518), (0x251c, 0x251c), (0x2524, 0x2524), (0x252c, 0x252c), (0x2534, 0x2534), (0x253c, 0x253c), (0x2550, 0x256c), (0x2580, 0x2580), (0x2584, 0x2584), (0x2588, 0x2588), (0x258c, 0x258c), (0x2590, 0x2593), (0x25a0, 0x25a1), (0x25aa, 0x25ac), (0x25b2, 0x25b2), (0x25ba, 0x25ba), (0x25bc, 0x25bc), (0x25c4, 0x25c4), (0x25ca, 0x25cc), (0x25cf, 0x25d9), (0x25e6, 0x25e6), (0x263a, 0x263c), (0x2640, 0x2640), (0x2642, 0x2642), (0x2660, 0x2660), (0x2663, 0x2663), (0x2665, 0x2666), (0x2669, 0x266c), (0x266f, 0x266f)];
+
+/// 字の幅（gpui-vm-check.mjs が今の画面に見せる字体と同じ）: 等幅の字体にある字は 1229/2048 字（太字も同じ）・半角カナは 0.5 字・ほかは 1 字。
+fn mono(t: &str, size: f32, _bold: bool) -> f32 {
+    let em = |c: char| match c as u32 {
+        0..=0x4ff => 1229. / 2048.,
+        0xff61..=0xff9f => 0.5,
+        u if MONO_MARKS.iter().any(|(a, b)| (*a..=*b).contains(&u)) => 1229. / 2048.,
+        _ => 1.,
+    };
+    t.chars().map(em).sum::<f32>() * size
+}
 
 fn parse_size(s: &str) -> Option<(f32, f32)> {
     let (w, h) = s.split_once('x')?;
@@ -101,7 +115,7 @@ fn dump(sc: &scene::Scene, w: f32, h: f32, steps: &[String]) -> Result<(Value, V
         let d = me.dash.read(cx);
         let lay = layout_faults(cx.global::<ls_ui::probe::Probes>());
         let clip = cx.read_from_clipboard().and_then(|c| c.text()).unwrap_or_default();
-        (json!({"head": me.head(), "dash": d.view_model(w, h, &estimate), "typed": d.typed(cx), "clip": clip}), lay)
+        (json!({"head": me.head(), "dash": d.view_model(w, h, &mono), "typed": d.typed(cx), "clip": clip}), lay)
     }))
 }
 
