@@ -13,6 +13,8 @@ use gpui::{div, relative, AnyElement, Context, Div, FontWeight, SharedString};
 /// 札の地・枠・字（.og-badge・.og-nbadge）
 const RATE: (u32, u32, u32) = (0xeef1f3, 0xc9d1d6, 0x4a5a63);
 const NO_END: (u32, u32, u32) = (0xfdf0dc, 0xd9a55a, 0x7a4310);
+/// 静かな小札（.og-nbadge.is-plain: --plain-soft・--line・--plain-ink）
+const PLAIN: (u32, u32, u32) = (pal::PLAIN_SOFT, pal::LINE, pal::PLAIN_INK);
 
 /// 題の横の札。
 pub fn badges(b: &Badge) -> Vec<Div> {
@@ -41,6 +43,11 @@ pub fn badges(b: &Badge) -> Vec<Div> {
         out.push(
             pill(NO_END).ml(u(4.)).child(div().font_weight(FontWeight::BOLD).child(n.clone())).when(!b.short.1, |d| d.child(who.clone())),
         );
+    }
+    // ロットの流れの注意の小札。数えていないことの知らせだけの札は静かな色で
+    for w in &b.warns {
+        let c = if w.plain { PLAIN } else { NO_END };
+        out.push(pill(c).ml(u(4.)).font_weight(FontWeight::BOLD).child(b.warn_text(w).to_string()));
     }
     out
 }

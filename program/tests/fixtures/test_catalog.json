@@ -2754,6 +2754,134 @@
   "desktop/ui/src/model/abc.rs#counts_outlive_the_how_to": {
    "why": "版 3.190.0: 下の段は、「ほか n 品種」の説明を先に、段ごとの品種の数を後に落とす",
    "mutation": "版 3.190.0 に流した: 段の数を説明より先に落とす → counts_outlive_the_how_to が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#one_work_of_many_lots_is_one_bead": {
+   "why": "版 3.191.0: 同じ作業のロットは棒 1 本と「×n」にまとまり、糸はロットごとに引く",
+   "mutation": "版 3.191.0 に流した: 1 回の作業の印にロットのキーを足す → one_work_of_many_lots_is_one_bead が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#low_panel_still_says_how_many_lots_are_drawn": {
+   "why": "版 3.191.0: 低いパネルで下の段が入らないときも「n／全部 ロット」を言う（83 本のうち 2 本だけ描いたことが分からなかった）",
+   "mutation": "版 3.191.0 に流した: 低いパネルで描いた数を出さない → low_panel_still_says_how_many_lots_are_drawn が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#dates_thin_out_instead_of_disappearing": {
+   "why": "版 3.191.0: 期間が長いときは入る間隔に日付を間引く（全部消えて点線だけが並んだ）",
+   "mutation": "版 3.191.0 に流した: 日の線と日付を間引かず毎日にする → dates_thin_out_instead_of_disappearing が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#colors_do_not_follow_the_order": {
+   "why": "版 3.191.0: 並びを替えても同じロットは同じ色",
+   "mutation": "版 3.191.0 に流した: 色の番を並びの順で決める → colors_do_not_follow_the_order が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#scroll_draws_every_lot": {
+   "why": "版 3.191.0: スクロールで全部は全部のロットを描き総数を言う・前から描くに替えられる・ごく低いときは凡例より図",
+   "mutation": "版 3.191.0 に流した: 見える高さがごく低くても記号の凡例を出す → scroll_draws_every_lot が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#view_resets_when_the_panel_changes": {
+   "why": "版 3.191.0: 図の中で広げた・前から描くは、組みの選びを替えたら始めに戻る",
+   "mutation": "版 3.191.0 に流した: 組みを替えても前の見え方を使う → view_resets_when_the_panel_changes が FAILED"
+  },
+  "desktop/ui/src/model/opstab.rs#lot_keys_and_choices": {
+   "why": "版 3.191.0: ロットの流れのキー（押した順・4 つまで・前へ・外す）と、キーに付いて来る色分け・見出しの選びの名前",
+   "mutation": "版 3.191.0 に流した: 同じ列をキーに 2 度入れる → lot_keys_and_choices が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#lanes_that_do_not_fit_can_be_scrolled_to": {
+   "why": "版 3.191.0: 低いパネルで下のレーンが黙って切れず、縦に送って見られる",
+   "mutation": "版 3.191.0 に流した: 入らないレーンを送る箱に入れない → lanes_that_do_not_fit_can_be_scrolled_to が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#no_end_badge_says_what_it_counts_and_can_fold": {
+   "why": "版 3.191.0: 縮めた「終了の記録なし」の札も何の数かを言い、題が切れるときは「別ロット」と一緒に注意の札の件数へ移る（静かな札は移さない）",
+   "mutation": "版 3.191.0 に流した: 注意の札の 1 件へ移せる札を無くす → no_end_badge_says_what_it_counts_and_can_fold が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#low_panel_merges_instead_of_drawing_a_few": {
+   "why": "版 3.191.0: 低いパネルで数本しか描けないなら同じ時刻の作業をまとめて全体を見せる・広げるを押したらその形のまま・詰まった段には隠れた終わりの刻みを出さない",
+   "mutation": "版 3.191.0 に流した: 低いパネルでもまとめて始めない → low_panel_merges_instead_of_drawing_a_few が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#narrow_names_drop_the_concurrency_first": {
+   "why": "版 3.191.0: 名前の列が狭いときは、設備名を切らずに「同時 n」を外す",
+   "mutation": "版 3.191.0 に流した: 名前の列が狭くても「同時 n」を出す → narrow_names_drop_the_concurrency_first が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#now_word_does_not_sit_on_a_date": {
+   "why": "版 3.191.0: 「いま」の字に重なる日付を出さない",
+   "mutation": "版 3.191.0 に流した: 日付の置き場を「いま」で切らない → now_word_does_not_sit_on_a_date が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#many_threads_get_lighter": {
+   "why": "版 3.191.0: 糸の多い図ほど糸を淡くする（下限つき）",
+   "mutation": "版 3.191.0 に流した: 糸の濃さを本数で替えない → many_threads_get_lighter が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#crowded_hidden_marks_are_left_out": {
+   "why": "版 3.191.0: 隠れた作業の印（+n）が詰まって並ぶ図では、印と凡例を出さない",
+   "mutation": "版 3.191.0 に流した: 点が詰まっていても印を出す → crowded_hidden_marks_are_left_out が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#weekdays_are_all_or_none": {
+   "why": "版 3.191.0: 日付の曜日は全部に付けるか、どれにも付けない（字の幅の差で混ざった）",
+   "mutation": "版 3.191.0 に流した: 曜日を、入る日付にだけ付ける → weekdays_are_all_or_none が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#few_colors_are_named": {
+   "why": "版 3.191.0: 8 本以下なら凡例は色ごとの名を言い、下の段が入らないときも図の上に残す",
+   "mutation": "版 3.191.0 に流した: 色を使い切らない本数でも色の名を言わない → few_colors_are_named が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#a_work_counts_lots_that_are_not_drawn": {
+   "why": "版 3.191.0: 棒の数は 1 回の作業に入ったロットの数で、描いた本数では変わらない",
+   "mutation": "版 3.191.0 に流した: 描くロットだけを数える → a_work_counts_lots_that_are_not_drawn が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#a_chart_that_fits_does_not_scroll": {
+   "why": "版 3.191.0: 読める高さで全部のロットが入るなら送らず、描いた数も「全部描く」も出さない",
+   "mutation": "版 3.191.0 に流した: 段が 10px より低ければ送る図にする → a_chart_that_fits_does_not_scroll が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#names_that_do_not_fit_are_counted": {
+   "why": "版 3.191.0: まとまりの名が全部は入らないとき「ほか n」で出していない数を言う",
+   "mutation": "版 3.191.0 に流した: 名の入らなかったまとまりを数えない → names_that_do_not_fit_are_counted が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#a_running_bar_keeps_its_stripes": {
+   "why": "版 3.191.0: 作業中の細い棒の ×n は左の端に置き、縞を隠さない",
+   "mutation": "版 3.191.0 に流した: 作業中の棒の札も右の端に置く → a_running_bar_keeps_its_stripes が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#lanes_whose_names_fade_are_counted_as_left": {
+   "why": "版 3.191.0: 「あと n レーン」は、名前が淡く消えて読めないレーンも数える",
+   "mutation": "版 3.191.0 に流した: 下の端が出たレーンだけを数える → lanes_whose_names_fade_are_counted_as_left が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#counts_in_a_band_are_written_the_same_way": {
+   "why": "版 3.191.0: 棒のロットの数は、どの大きさでも数字だけで書く",
+   "mutation": "版 3.191.0 に流した: 幅のある棒だけ「×3」と書く → counts_in_a_band_are_written_the_same_way が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#the_last_day_is_told_with_now": {
+   "why": "版 3.191.0: 「いま」に触れて入らない最後の日付は「月/日 いま」と 1 つにし、添えるのは今日の日付だけにする",
+   "mutation": "版 3.191.0 に流した: 間引いた日付の最後の 1 つ（今日でない日）を「いま」に添える → the_last_day_is_told_with_now が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#the_count_key_follows_what_is_drawn": {
+   "why": "版 3.191.0: 凡例の「同じ作業のロット」は、図に書いた数の形で言い、書いていなければ出さない。数の入らない棒の「·」があれば、省略とも言う",
+   "mutation": "版 3.191.0 に流した: 図に数字だけを書いても凡例は ×n と言う → the_count_key_follows_what_is_drawn が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#chips_in_next_rows_do_not_touch": {
+   "why": "版 3.191.0: 細い棒に載せた数の札が、隣の段の札と触れない",
+   "mutation": "版 3.191.0 に流した: 札の左右の余白を数えずに置く → chips_in_next_rows_do_not_touch が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#thin_rows_still_name_lots_where_there_is_room": {
+   "why": "版 3.191.0: 段が細いときの名札は、隣の段の棒と上下に並ばない所にだけ出す",
+   "mutation": "版 3.191.0 に流した: 段が細くても、隣の段の棒を見ずに名札を置く → thin_rows_still_name_lots_where_there_is_room が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#a_low_panel_says_what_the_numbers_mean": {
+   "why": "版 3.191.0: 記号の凡例の出ない低いパネルでも、棒の数の意味を言う",
+   "mutation": "版 3.191.0 に流した: 全部のロットを描けた低いパネルでは、数の意味を言わない → a_low_panel_says_what_the_numbers_mean が FAILED・まとまりの名の無い形で意味を 2 回言う（名の段があるかを見ない）→ 同じ試験が FAILED・下の段だけが残る形で意味を言わない → 同じ試験が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#a_chip_stays_inside_its_bar": {
+   "why": "版 3.191.0: 数の札が隣の作業とのすき間を覆うと、2 つの作業が 1 本の棒に見える",
+   "mutation": "版 3.191.0 に流した: 札の右の端を棒の内で止めない → a_chip_stays_inside_its_bar が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#a_low_panel_says_what_the_cycled_colors_mean": {
+   "why": "版 3.191.0: 低いパネルで、字と棒に色が付くのに何の色かをどこにも言わなかった",
+   "mutation": "版 3.191.0 に流した: 低いパネルで色の意味を出さない → a_low_panel_says_what_the_cycled_colors_mean が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#both_words_of_expand_all_fit_a_narrow_column": {
+   "why": "版 3.191.0: 名前の欄が狭いと「まとめる」の口だけが消え、レーンごとに押すしかなかった",
+   "mutation": "版 3.191.0 に流した: 余白を詰めずに出さない → both_words_of_expand_all_fit_a_narrow_column が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#waits_start_at_the_same_place": {
+   "why": "版 3.191.0: 右の欄の「待ち」の頭は、どの行もそろう。いちばん長い待ちだけに地が付く",
+   "mutation": "版 3.191.0 に流した: 待ちを平均の作業の字のすぐ後ろに置く → waits_start_at_the_same_place が FAILED・見出しの「待ち」の下にそろえない → 同じ試験が FAILED・いちばん長くない待ちに地を付ける → 同じ試験が FAILED・見せる桁で同じ待ちの片方だけに付ける → 同じ試験が FAILED・名前の地を ▾ の後に描く → 同じ試験が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#the_key_says_what_the_names_beside_bars_are": {
+   "why": "版 3.191.0: 棒の横の名（R1 など）が何の値かを凡例で言う",
+   "mutation": "版 3.191.0 に流した: 名の見本を凡例に足さない → the_key_says_what_the_names_beside_bars_are が FAILED"
   }
  }
 }

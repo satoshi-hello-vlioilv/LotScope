@@ -1,7 +1,8 @@
-//! 稼働を見る形の組み方の見せる値（段 G2c-4f ガント・段 G2c-4g ABC 分析。ロットの流れは次の段で同じ所に足す）。
+//! 稼働を見る形の組み方の見せる値（段 G2c-4f ガント・段 G2c-4g ABC 分析・段 G2c-4h ロットの流れ）。
 //!
 //! 稼働を見る形は行・列・値で組まない。② の文の代わりに、ガントは作業の区間（作業開始・作業終了の列）と棒の色分け・棒の字を、ABC 分析は
-//! 品種の列・作業の区間・量・換算の基準・段の線・全設備の時間・出す項目・係数の期間を選ぶ。カラムの欄の札は 1 つ（［色］か［品種］）。決まりは今の画面の dashboard-editor.js の opsHtml・stampRows・fieldsBody の稼働の枝と同じ。
+//! 品種の列・作業の区間・量・換算の基準・段の線・全設備の時間・出す項目・係数の期間を、ロットの流れはキー・作業の区間・出すロット・並び・軸・
+//! 色を選ぶ。カラムの欄の札は 1 つ（［色］・［品種］・［キー］）。決まりは今の画面の dashboard-editor.js の opsHtml・stampRows・fieldsBody の稼働の枝と同じ。
 
 use super::abc::{badge, rank_name, Badge};
 use super::compose::{Compose, FRow, Fields, FxHead, FxLine, Opt};
@@ -22,8 +23,12 @@ pub enum Ctl {
     Need(&'static str, String),
     /// 選びの札（名前・鍵と字と選んでいるか）
     Segs(&'static str, Vec<Seg>),
-    /// 品種の列の札（← で前へ・× で外す）
-    Chips(Vec<String>),
+    /// 品種・キーの列の札（印の頭・列。← で前へ・× で外す）
+    Chips(&'static str, Vec<String>),
+    /// 選ばないときに自動で使う列の札
+    Auto(String),
+    /// 注意の小さな字（次の段に置く）
+    Warn(&'static str),
     /// 段の数の字
     Note(String),
     Lims(Lims),
@@ -52,11 +57,19 @@ pub struct Lims {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Ops {
     pub rows: Vec<(&'static str, Vec<Ctl>)>,
+    /// 前に線を引く行（まとまりの頭）
+    pub parts: Vec<&'static str>,
+    /// この行から後ろ（と説明）は、期間・条件・連動の下に出す（何を対象に、を先にひとまとまりで決める）
+    pub split: Option<usize>,
     pub hint: String,
 }
 
+/// ロットの流れの組み方のまとまりの頭（何を対象に → どう並べる → どう見せる）。前に線を引く
+const LOT_PARTS: [&str; 2] = ["出す順", "同じ時刻"];
+
 /// 選ぶ欄の名前（組みの ops の鍵は「de-o」の後ろ）
-pub const SELECTS: [&str; 8] = ["de-ostart", "de-oend", "de-ocolor", "de-olabel", "de-ocls", "de-oqcol", "de-obase", "de-rkind"];
+pub const SELECTS: [&str; 10] =
+    ["de-ostart", "de-oend", "de-ocolor", "de-olabel", "de-ocls", "de-oqcol", "de-obase", "de-rkind", "de-okey", "de-olane"];
 /// 品種の列の数の上限・段の線の数の上限（打つ欄もこの数だけ持つ）
 pub const MAX_CLS: usize = 4;
 pub const LIMS_MAX: usize = 50;
@@ -79,9 +92,50 @@ const PICK_HINT: &str = "［色］を押すと、その列の値ごとに棒の�
 
 const ABC_PICK: &str = "［品種］を押すと、その列の値ごとに ABC に分けます。2 つ以上押すと、その組み合わせ（合金 × 調質 など）で分けます";
 
+const LOT_PICK: &str = "［キー］を押した列の値で 1 ロットを見分けます。2 つ以上押すと、その組み合わせ（鋳造番号 × ロット番号 など。押した順）で見分けます。押さなければロット番号の列";
+const LOT_HINT: &str = "縦は工程（上から流れの順）、横は時刻。棒は作業した時間、線は次の工程までの待ち。期間の前後 62 日まで読み、期間の外の工程も棒にします。リードタイム（LT）＝ 最初の作業開始〜最後の作業終了。待ち ＝ LT − 工程の時間。右の欄で色の付いた待ちは、平均がいちばん長い工程。";
+const LOT_STEPS_HINT: &str = "同じ画面のロットの流れのガントで押した（下の段の「キーで探す」で選んだ）ロットの工程を、ガントと同じ工程の順に 1 行ずつ出します。待ち ＝ それまでの工程の最も遅い作業終了〜その工程の作業開始。工程の平均の待ちより長い所に ▲。×n はその作業に入ったロットの数で、押すとガントで全部が浮きます。対象・キー・期間・条件は、ガントのパネルとそろえてください（そろわないと、選んだロットがこの表に入らないことがあります）。";
+/// LT の長さで色分けする選びの名前
+const LT_NAME: &str = "LT の長さ（短い・ふつう・長い・作業中）";
+
 /// この段で組める稼働の形か。
 pub fn ported(p: &Value) -> bool {
-    matches!(s(p, "visual"), "gantt" | "abc")
+    matches!(s(p, "visual"), "gantt" | "abc" | "lotgantt")
+}
+
+fn is_lot(p: &Value) -> bool {
+    s(p, "visual") == "lotgantt"
+}
+
+/// ロットの流れのキーの列（並びのまま。空ならロット番号の列）
+pub fn keys(p: &Value) -> Vec<String> {
+    arr(&p["ops"]["keys"]).iter().filter_map(Value::as_str).filter(|x| !x.is_empty()).map(str::to_string).collect()
+}
+
+/// 品種・キーの列の並び: 同じ列は 1 つだけ・上限（MAX_CLS）まで
+fn up_to_max(xs: Vec<String>) -> Vec<String> {
+    let mut keep: Vec<String> = vec![];
+    for x in xs {
+        if !keep.contains(&x) && keep.len() < MAX_CLS {
+            keep.push(x);
+        }
+    }
+    keep
+}
+
+fn set_keys(p: &mut Value, xs: Vec<String>) {
+    let keep = up_to_max(xs);
+    let o = ops_mut(p);
+    if keep.is_empty() {
+        o.remove("keys");
+    } else {
+        o.insert("keys".into(), json!(keep));
+    }
+}
+
+/// キーに選べる列: 日付・時刻でない列（ロット番号は 1,000 種類以上でもよい）
+fn keyable(f: &Value) -> bool {
+    !truthy(&f["date"]) && !["年月日", "日時", "時分秒", "時刻"].iter().any(|w| s(f, "column").contains(w))
 }
 
 fn is_abc(p: &Value) -> bool {
@@ -138,6 +192,9 @@ pub fn opts(c: &Compose, name: &str, ans: Option<&Value>) -> Option<(Vec<Opt>, S
         return Some(x);
     }
     let key = SELECTS.iter().find(|x| **x == name)?.strip_prefix("de-o")?;
+    if let Some(x) = lot_opts(c, key) {
+        return Some(x);
+    }
     let cur = s(&c.p["ops"], key).to_string();
     let fs: Vec<&Value> = c.all_fields().iter().filter(|f| !truthy(&f["error"])).collect();
     let one = |k: &str, n: String, g: Option<&str>| (k.to_string(), n, false, g.map(str::to_string));
@@ -183,6 +240,51 @@ pub fn opts(c: &Compose, name: &str, ans: Option<&Value>) -> Option<(Vec<Opt>, S
         }
     };
     Some((list, cur))
+}
+
+/// ロットの流れの選ぶ欄（キーを足す・縦の軸・色分け・見出し）
+fn lot_opts(c: &Compose, key: &str) -> Option<(Vec<Opt>, String)> {
+    if !is_lot(&c.p) {
+        return None;
+    }
+    let o = &c.p["ops"];
+    let have = keys(&c.p);
+    let one = |k: &str, n: &str| (k.to_string(), n.to_string(), false, None);
+    let fs = || c.all_fields().iter().filter(|f| !truthy(&f["error"])).filter(|f| !have.iter().any(|h| h == s(f, "column")));
+    let col = |f: &Value| one(s(f, "column"), s(f, "column"));
+    Some(match key {
+        "key" => {
+            let mut v = vec![one("", if have.is_empty() { "＋ キーの列を選ぶ" } else { "＋ 組み合わせる列" })];
+            v.extend(fs().filter(|f| keyable(f)).map(col));
+            (v, String::new())
+        }
+        "lane" => {
+            let cur = if s(o, "lane") == "egroup" { s(o, "laneSet") } else { "" };
+            let mut sets: Vec<&str> = c.eg_sets.iter().map(|x| s(x, "name")).filter(|n| !n.is_empty()).collect();
+            if !cur.is_empty() && !sets.contains(&cur) {
+                sets.push(cur);
+            }
+            let mut v = vec![one("", "設備ごと")];
+            v.extend(sets.into_iter().map(|n| one(n, &format!("設備グループ「{n}」ごと"))));
+            (v, cur.into())
+        }
+        "color" => {
+            let mut v = match have.as_slice() {
+                [k, _, ..] => vec![one("", &format!("{k}ごと（最初のキー）")), one("@lot", "ロットごと")],
+                _ => vec![one("", "ロットごと")],
+            };
+            v.extend([one("@step", "工程ごと"), one("@lt", LT_NAME)]);
+            v.extend(fs().filter(|f| few(f)).map(col));
+            (v, s(o, "color").into())
+        }
+        "label" => {
+            let own = have.last().map_or("ロット番号".to_string(), |k| format!("{k}（キーの最後の列）"));
+            let mut v = vec![one("", &own)];
+            v.extend(fs().filter(|f| !truthy(&f["numeric"])).map(col));
+            (v, s(o, "label").into())
+        }
+        _ => return None,
+    })
 }
 
 /// ABC 分析の選ぶ欄（足す欄〈品種の列・数の列〉は、選んでも字を残さず「足す」の案内を出す）
@@ -234,7 +336,7 @@ fn md(t: &str) -> String {
 }
 
 /// ② の行。
-pub fn vm(c: &Compose, ans: Option<&Value>) -> Option<Ops> {
+pub fn vm(c: &Compose, ans: Option<&Value>, merged: bool) -> Option<Ops> {
     if !ported(&c.p) {
         return None;
     }
@@ -245,7 +347,10 @@ pub fn vm(c: &Compose, ans: Option<&Value>) -> Option<Ops> {
     };
     let mut end = vec![sel("de-oend")];
     // いまの答えの最初の作業: 選んだ 2 つの列が日時と読めたかを確かめられる
-    let first = mine(&c.p, ans).and_then(|a| arr(&a["equips"]).iter().find_map(|e| arr(&e["ops"]).first()));
+    let first = mine(&c.p, ans).and_then(|a| match arr(&a["lots"]).first() {
+        Some(l) => arr(&l["steps"]).first(),
+        None => arr(&a["equips"]).iter().find_map(|e| arr(&e["ops"]).first()),
+    });
     if let Some(o) = first {
         let to = o[1].as_str().filter(|t| !t.is_empty()).map(md).unwrap_or_else(|| "（終了なし）".into());
         end.push(Ctl::Hint(format!("読めた例: {} → {to}", md(o[0].as_str().unwrap_or("")))));
@@ -254,10 +359,79 @@ pub fn vm(c: &Compose, ans: Option<&Value>) -> Option<Ops> {
     if is_abc(&c.p) {
         return Some(abc_vm(c, ans, start, end, &sel));
     }
+    if is_lot(&c.p) {
+        return Some(lot_vm(c, ans, start, end, &sel, merged));
+    }
     Some(Ops {
         rows: vec![("作業開始", start), ("作業終了", end), ("色分け", vec![sel("de-ocolor"), Ctl::Word("棒の字"), sel("de-olabel")])],
+        parts: vec![],
+        split: None,
         hint: HINT.into(),
     })
+}
+
+/// 選びの札（いまの選び cur に印）
+fn segs(name: &'static str, list: &[(&'static str, &'static str)], cur: &str) -> Ctl {
+    Ctl::Segs(name, list.iter().map(|(k, t)| (*k, *t, *k == cur)).collect())
+}
+
+/// ロットの流れの行: キー（何で 1 ロットを見分けるか）→ 作業の区間 → 出すロット → 並び → 軸 → 色・見出し
+fn lot_vm(c: &Compose, ans: Option<&Value>, start: Vec<Ctl>, end: Vec<Ctl>, sel: &dyn Fn(&'static str) -> Ctl, merged: bool) -> Ops {
+    let o = &c.p["ops"];
+    let have = keys(&c.p);
+    let mut key = vec![if have.is_empty() {
+        let auto = mine(&c.p, ans).and_then(|a| a["keys"][0].as_str()).filter(|k| !k.is_empty());
+        Ctl::Auto(auto.unwrap_or("ロット番号").into())
+    } else {
+        Ctl::Chips("de-key", have.clone())
+    }];
+    if have.len() < MAX_CLS && opts(c, "de-okey", ans).is_some_and(|x| x.0.len() > 1) {
+        key.push(sel("de-okey"));
+    }
+    key.push(if have.len() > 1 {
+        Ctl::Hint(format!("{} つの列の値の組で 1 ロット（最初の列でまとめて見せます）", have.len()))
+    } else {
+        Ctl::Warn("1 つの列だけでは、一周したロット番号を取り違えることがあります。鋳造番号などを組み合わせると確かです")
+    });
+    let seg = |name, k: &str, list: &[(&'static str, &'static str)]| vec![segs(name, list, s(o, k))];
+    // 表し方で下の行が変わるので、先に決める
+    let mut rows = vec![
+        ("表し方", seg("de-oview", "view", &[("", "流れの図"), ("steps", "選んだロットの工程表")])),
+        ("キー", key),
+        ("作業開始", start),
+        ("作業終了", end),
+        ("対象", seg("de-olots", "pick", &[("", "期間に動いた"), ("first", "期間に始まった"), ("last", "期間に終わった")])),
+    ];
+    let split = Some(rows.len());
+    let steps = s(o, "view") == "steps";
+    // 工程表は 1 本のロットの表なので、図の描き方は出さない
+    if !steps {
+        let hinted = |mut v: Vec<Ctl>, t: &str| {
+            v.push(Ctl::Hint(t.into()));
+            v
+        };
+        let order = seg("de-oorder", "order", &[("", "始まった順"), ("lead", "LT の長い順"), ("key", "キーの順")]);
+        rows.push(("出す順", hinted(order, if s(o, "fit") == "all" { "↑↓ で選ぶ順" } else { "多くて出し切れないとき" })));
+        rows.push(("多いとき", seg("de-ofit", "fit", &[("", "前から描く"), ("all", "スクロールで全部")])));
+        rows.push(("横の軸", seg("de-oaxis", "axis", &[("", "時刻"), ("elapsed", "経過時間")])));
+        let none = !c.eg_sets.iter().any(|x| !s(x, "name").is_empty());
+        let lane = vec![sel("de-olane")];
+        rows.push(("縦の軸", if none { hinted(lane, "設備グループはマスタ管理で作れます") } else { lane }));
+        let merge = seg("de-omerge", "merge", &[("", "広げる"), ("eq", "まとめる")]);
+        let elapsed = s(o, "axis") == "elapsed";
+        let hint = match (elapsed, s(o, "merge")) {
+            (true, _) => Some("横の軸が時刻のときに効きます"),
+            // 組みが「広げる」でも、低いパネルはまとめた形で始まる（図と設定が食い違って見えないように、いまの形を言う）
+            (false, "") if merged => Some("いまは低いのでまとめて表示中"),
+            _ => None,
+        };
+        rows.push(("同じ時刻", if let Some(t) = hint { hinted(merge, t) } else { merge }));
+        rows.push(("待ちの線", seg("de-othread", "thread", &[("", "直線"), ("curve", "滑らか")])));
+        rows.push(("色分け", vec![sel("de-ocolor")]));
+        rows.push(("棒の名", vec![sel("de-olabel")]));
+    }
+    let parts = LOT_PARTS.into_iter().filter(|_| !steps).collect();
+    Ops { rows, parts, split, hint: if steps { LOT_STEPS_HINT } else { LOT_HINT }.into() }
 }
 
 /// ABC 分析の行: 何で分けるか（品種）→ 作業の区間 → 量 → 換算 → 段の線 → 全設備の時間 → 出す項目 → 係数の期間
@@ -266,7 +440,7 @@ fn abc_vm(c: &Compose, ans: Option<&Value>, start: Vec<Ctl>, end: Vec<Ctl>, sel:
     let have = cls(&c.p);
     let mut kinds = vec![];
     if !have.is_empty() {
-        kinds.push(Ctl::Chips(have.clone()));
+        kinds.push(Ctl::Chips("de-cls", have.clone()));
     }
     let (list, _) = opts(c, "de-ocls", ans).unwrap_or_default();
     if have.len() < MAX_CLS && list.len() > 1 {
@@ -339,6 +513,8 @@ fn abc_vm(c: &Compose, ans: Option<&Value>, start: Vec<Ctl>, end: Vec<Ctl>, sel:
             ("出す項目", vec![Ctl::Checks(checks.to_vec())]),
             ("係数期間", period),
         ],
+        parts: vec![],
+        split: None,
         hint: format!(
             "占有時間 ＝ 本数 × 平均作業。換算係数 ＝ 品種の平均作業 ÷ 基準。換算本数 ＝ 本数 × 換算係数（＝ 占有時間 ÷ 基準）。{tail}"
         ),
@@ -354,12 +530,7 @@ fn ops_mut(p: &mut Value) -> &mut serde_json::Map<String, Value> {
 
 /// 品種の列を決める（1 つなら字で持つ）。品種の鍵が替わるので、品種で決めた換算の基準は外す
 pub fn set_cls(p: &mut Value, xs: Vec<String>) {
-    let mut keep: Vec<String> = vec![];
-    for x in xs {
-        if !keep.contains(&x) && keep.len() < MAX_CLS {
-            keep.push(x);
-        }
-    }
+    let keep = up_to_max(xs);
     let o = ops_mut(p);
     match keep.as_slice() {
         [] => {
@@ -377,9 +548,9 @@ pub fn set_cls(p: &mut Value, xs: Vec<String>) {
     }
 }
 
-/// 品種の列の札: 前へ（left）・外す
+/// 品種・キーの列の札: 前へ（left）・外す
 pub fn move_cls(p: &mut Value, i: usize, left: bool) {
-    let mut xs = cls(p);
+    let mut xs = if is_lot(p) { keys(p) } else { cls(p) };
     if i >= xs.len() || (left && i == 0) {
         return;
     }
@@ -388,7 +559,11 @@ pub fn move_cls(p: &mut Value, i: usize, left: bool) {
     } else {
         xs.remove(i);
     }
-    set_cls(p, xs);
+    if is_lot(p) {
+        set_keys(p, xs);
+    } else {
+        set_cls(p, xs);
+    }
 }
 
 /// 段の線を入れる（既定の 70・90 なら書かない。前の a・b は捨てる）
@@ -464,6 +639,8 @@ pub fn seg(p: &mut Value, name: &str, v: &str) {
                 ops_mut(p).insert("rankBy".into(), json!(v));
             }
         }
+        // 列の札［キー］などの印と分ける名前（組みの鍵は pick）
+        "de-olots" => set(p, "de-opick", v),
         _ => set(p, name, v),
     }
 }
@@ -497,7 +674,23 @@ pub fn set_ref_day(p: &mut Value, end: &str, day: &str) {
 pub fn set(p: &mut Value, name: &str, v: &str) {
     let v = match name {
         // 足す欄: 選んだ列を品種に足す・量にする（案内の字を選んでも何もしない）
-        "de-ocls" | "de-oqcol" if v.is_empty() => return,
+        "de-ocls" | "de-oqcol" | "de-okey" if v.is_empty() => return,
+        "de-okey" => {
+            let mut xs = keys(p);
+            xs.push(v.into());
+            return set_keys(p, xs);
+        }
+        "de-olane" => {
+            let o = ops_mut(p);
+            if v.is_empty() {
+                o.remove("lane");
+                o.remove("laneSet");
+            } else {
+                o.insert("lane".into(), json!("egroup"));
+                o.insert("laneSet".into(), json!(v));
+            }
+            return;
+        }
         "de-ocls" => {
             let mut xs = cls(p);
             xs.push(v.into());
@@ -518,18 +711,24 @@ pub fn set(p: &mut Value, name: &str, v: &str) {
     }
 }
 
-/// カラムの欄の札［色］・［品種］を押した（もう一度押すと外す）。→ 知らせ（品種の列が上限のとき）
+/// カラムの欄の札［色］・［品種］・［キー］を押した（もう一度押すと外す）。→ 知らせ（品種・キーの列が上限のとき）
 pub fn pick(p: &mut Value, col: &str) -> Option<String> {
-    if is_abc(p) {
-        let mut xs = cls(p);
+    let lot = is_lot(p);
+    if lot || is_abc(p) {
+        let mut xs = if lot { keys(p) } else { cls(p) };
         match xs.iter().position(|x| x == col) {
             Some(i) => {
                 xs.remove(i);
             }
-            None if xs.len() >= MAX_CLS => return Some(format!("品種の列は {MAX_CLS} つまでです")),
+            None if xs.len() >= MAX_CLS => return Some(format!("{}の列は {MAX_CLS} つまでです", if lot { "キー" } else { "品種" })),
+
             None => xs.push(col.into()),
         }
-        set_cls(p, xs);
+        if lot {
+            set_keys(p, xs);
+        } else {
+            set_cls(p, xs);
+        }
         return None;
     }
     let v = if s(&p["ops"], "color") == col { "" } else { col };
@@ -543,6 +742,15 @@ pub fn fields(c: &Compose) -> Fields {
     let hit = |f: &&Value| !truthy(&f["error"]) && (ql.is_empty() || s(f, "column").to_lowercase().contains(&ql));
     let calc = &c.p["calc"];
     let own = |f: &Value| arr(&calc["own"]).iter().any(|n| *n == f["column"]);
+    let lot = is_lot(&c.p);
+    let (word, used, pick) = if lot {
+        ("キー", keys(&c.p), LOT_PICK)
+    } else if is_abc(&c.p) {
+        ("品種", cls(&c.p), ABC_PICK)
+    } else {
+        ("色", vec![s(&c.p["ops"], "color").to_string()], PICK_HINT)
+    };
+    let usable = |f: &Value| if lot { keyable(f) } else { pickable(f) };
     let row = |f: &Value, sub: String, btn: Option<bool>| FRow {
         key: s(f, "column").into(),
         name: s(f, "column").into(),
@@ -557,9 +765,8 @@ pub fn fields(c: &Compose) -> Fields {
         used: btn == Some(true),
         off: false,
         btns: [None, None, btn],
-        word: Some(if is_abc(&c.p) { "品種" } else { "色" }),
+        word: Some(word),
     };
-    let used = if is_abc(&c.p) { cls(&c.p) } else { vec![s(&c.p["ops"], "color").to_string()] };
     let on = |f: &Value| used.iter().any(|u| u == s(f, "column"));
     let kinds = |f: &Value| {
         if truthy(&f["many"]) {
@@ -571,18 +778,12 @@ pub fn fields(c: &Compose) -> Fields {
         }
     };
     let all: Vec<&Value> = c.all_fields().iter().filter(hit).collect();
-    let mut rows: Vec<FRow> = all.iter().filter(|f| pickable(f)).map(|f| row(f, kinds(f), Some(on(f)))).collect();
-    rows.extend(all.iter().filter(|f| !pickable(f) && truthy(&f["calc"]) && own(f)).map(|f| {
+    let mut rows: Vec<FRow> = all.iter().filter(|f| usable(f)).map(|f| row(f, kinds(f), Some(on(f)))).collect();
+    rows.extend(all.iter().filter(|f| !usable(f) && truthy(&f["calc"]) && own(f)).map(|f| {
         let sub = format!("{}作業開始・作業終了などに使えます", if truthy(&f["date"]) { "日付 · " } else { "" });
         row(f, sub, None)
     }));
-    Fields::Rows {
-        rows,
-        fx: Some(FxHead { n: 0, bad: 0, folded: false }),
-        fx_at: 0,
-        raw_at: None,
-        hint: if is_abc(&c.p) { ABC_PICK } else { PICK_HINT }.into(),
-    }
+    Fields::Rows { rows, fx: Some(FxHead { n: 0, bad: 0, folded: false }), fx_at: 0, raw_at: None, hint: pick.into() }
 }
 
 #[cfg(test)]
@@ -627,7 +828,7 @@ mod tests {
         );
         let old = json!({"kind": "time", "startColumn": "開始"});
         assert_eq!(names(opts(&c, "de-oend", Some(&old)).unwrap())[0], "自動（作業終了の列を探す）", "前の形の答えは使わない");
-        assert_eq!(vm(&c, Some(&ans)).unwrap().rows[1].1[1], Ctl::Hint("読めた例: 10/02 07:10 → （終了なし）".into()));
+        assert_eq!(vm(&c, Some(&ans), false).unwrap().rows[1].1[1], Ctl::Hint("読めた例: 10/02 07:10 → （終了なし）".into()));
         let Fields::Rows { rows, .. } = fields(&c) else { panic!() };
         assert_eq!(
             rows.iter().map(|r| (r.key.as_str(), r.btns[2])).collect::<Vec<_>>(),
@@ -639,8 +840,8 @@ mod tests {
         pick(&mut c.p, "区分");
         set(&mut c.p, "de-ostart", "");
         assert_eq!(c.p["ops"], json!({}), "もう一度押す・自動に戻すと消える");
-        c.p["visual"] = json!("lotgantt");
-        assert!(vm(&c, None).is_none());
+        c.p["visual"] = json!("bar");
+        assert!(vm(&c, None, false).is_none());
     }
 
     #[test]
@@ -677,12 +878,41 @@ mod tests {
         assert!(c.p["ops"]["hide"].is_null());
         set_ref_kind(&mut c.p, "range", "2026-10-31");
         assert_eq!(c.p["ops"]["refPeriod"]["from"], "2026-10-02");
-        let o = vm(&c, None).unwrap();
+        let o = vm(&c, None, false).unwrap();
         assert_eq!(o.rows.last().unwrap().1[1], Ctl::PeriodRange);
         set_ref_kind(&mut c.p, "", "");
         set(&mut c.p, "de-obase", "avg");
         assert_eq!(c.p["ops"], json!({"cls": ["板厚", "区分", "a", "b"], "lims": [70]}));
         let bases = opts(&c, "de-obase", Some(&json!({"kind": "abc", "all": {"items": [{"key": "A1"}, {"key": ""}]}}))).unwrap();
         assert_eq!(bases.0.last().unwrap().1, "品種「A1」＝ 1.00");
+    }
+
+    /// ロットの流れのキー: 押した順に 4 つまで・← で前へ・× で外す・同じ列は 1 つ。色分け・見出しの選びの名前はキーに付いて来る
+    #[test]
+    fn lot_keys_and_choices() {
+        let mut c = gantt();
+        c.p = json!({"visual": "lotgantt", "source": "work", "ops": {}});
+        let names = |c: &Compose, n: &str| opts(c, n, None).unwrap().0.into_iter().map(|o| o.1).collect::<Vec<_>>();
+        assert_eq!(names(&c, "de-okey")[0], "＋ キーの列を選ぶ");
+        assert!(!names(&c, "de-okey").contains(&"作業開始日時".to_string()), "日時の列はキーにしない");
+        set(&mut c.p, "de-okey", "区分");
+        set(&mut c.p, "de-okey", "板厚");
+        set(&mut c.p, "de-okey", "板厚");
+        assert_eq!(keys(&c.p), ["区分", "板厚"]);
+        move_cls(&mut c.p, 1, true);
+        assert_eq!(keys(&c.p), ["板厚", "区分"]);
+        assert_eq!(names(&c, "de-ocolor")[..2], ["板厚ごと（最初のキー）", "ロットごと"]);
+        assert_eq!(names(&c, "de-olabel")[0], "区分（キーの最後の列）");
+        assert_eq!(pick(&mut c.p, "a"), None);
+        assert_eq!(pick(&mut c.p, "b"), None);
+        assert_eq!(pick(&mut c.p, "c").as_deref(), Some("キーの列は 4 つまでです"));
+        set(&mut c.p, "de-olane", "ライン別");
+        assert_eq!((&c.p["ops"]["lane"], &c.p["ops"]["laneSet"]), (&json!("egroup"), &json!("ライン別")));
+        assert_eq!(names(&c, "de-olane").last().unwrap(), "設備グループ「ライン別」ごと", "消えたグループも黙って外さない");
+        set(&mut c.p, "de-olane", "");
+        for col in ["板厚", "区分", "a", "b"] {
+            pick(&mut c.p, col);
+        }
+        assert_eq!(c.p["ops"], json!({}), "全部外すと組む前の形に戻る");
     }
 }

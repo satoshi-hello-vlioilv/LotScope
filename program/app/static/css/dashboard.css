@@ -976,11 +976,15 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .lg-grid{stroke:var(--lg-grid);stroke-width:1}
 .lg-avg{font-size:12px;font-weight:700;color:var(--ink);fill:currentColor;font-variant-numeric:tabular-nums}
 .lg-avgw{font-weight:400;color:var(--muted)}
-.lg-svg .og-name.is-tight{font-size:11px}
-.lg-head{font-size:11px;font-weight:800;color:var(--ink);fill:currentColor}
+.lg-top{fill:var(--warn-soft)}   /* 平均の待ちがいちばん長い工程（図で最初に見る所。版 3.191.0） */
+.lg-avgw.is-top{font-weight:700;color:var(--warn-ink);fill:currentColor}
+.lg-svg .og-name.is-tight,.lg-avg.is-tight{font-size:11px}
+.lg-head,.lg-headn{font-size:11px;font-weight:800;color:var(--ink);fill:currentColor}
 .lg-str{fill:none;stroke-width:1.4;stroke-opacity:.75}
 .lg-bead{stroke:var(--surface);stroke-width:.6}
-.lg-open{fill:var(--surface);stroke-width:2}
+.lg-open,.lg-tops path{fill:var(--surface);stroke-width:2}
+.lg-tops{pointer-events:none}
+.has-hot .lg-tops,.has-pick .lg-tops{display:none}   /* ロットを選んだ間は、薄めたロットの印を手前に残さない */
 .lg-lab{color:var(--ink);font-size:11px;font-weight:700;paint-order:stroke;stroke:var(--surface);stroke-width:3px}
 .lg-n{font-size:11px;font-weight:800;fill:var(--surface);pointer-events:none}
 /* 触れたロット（is-hot）は親で 1 つの pointerover が付ける（版 3.154.0。前は :has(.lg-lot:hover) で、触れるたびに図全体の決まりを見直していた） */
@@ -988,7 +992,8 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .lg-svg.has-hot .lg-lot:not(.is-hot):not(.is-pick),.lg-svg.has-pick .lg-lot:not(.is-pick):not(.is-hot){opacity:.18}
 .lg-lot.is-hot .lg-str,.lg-lot.is-pick .lg-str{stroke-width:2.4;stroke-opacity:1}
 .lg-svg.is-dense .lg-lot:not(.is-hot):not(.is-pick) .lg-bead{fill-opacity:.6}
-.lg-lot:not(.is-hot):not(.is-pick) .lg-str{stroke:var(--lg-gray);stroke-opacity:.3}
+.lg-lot:not(.is-hot):not(.is-pick) .lg-str{stroke:var(--lg-gray);stroke-opacity:var(--lg-th,.3)}
+.lg-lot:not(.is-hot):not(.is-pick) .lg-str.is-long{stroke-opacity:calc(var(--lg-th,.3) * .55)}   /* 図を横切る長い待ち */
 .lg-lot:focus-visible .lg-bead,.lg-lot:focus-visible .lg-open{stroke:currentColor;stroke-width:2}   /* 図の字の色（--ink）の輪 */
 .lg-plot{fill:transparent;cursor:zoom-in}
 .lg-plot.is-zoomed{fill:var(--lg-alt)}
@@ -1016,10 +1021,12 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .lg-stick{order:-1;flex:none;line-height:0}
 .lg-stickbg{fill:var(--surface)}
 .lg-stick .lg-svgc{box-shadow:0 1px 0 var(--line)}
-/* 送る箱の下の端の「▼ 送ると続きのレーン」（版 3.162.0。採点 2026-12-lotopts の J）: 図の下を淡く消して続きがあると見せる。いちばん下まで送ると消す（is-end） */
-.lg-cue{position:relative;z-index:1;flex:none;margin-top:-28px;height:28px;display:flex;align-items:flex-end;justify-content:center;padding-bottom:3px;pointer-events:none;
-  background:linear-gradient(to bottom,transparent,var(--surface) 70%);color:var(--info-ink);font-size:12px;font-weight:700;line-height:1}
-.lg-sbox.is-end .lg-cue{display:none}
+/* 送る箱の下の端の「▼ あと n レーン」（版 3.162.0。採点 2026-12-lotopts の J。下の段があるときは字だけそちらへ: 版 3.191.0）: 図の下を淡く消して続きがあると見せる。いちばん下まで送ると消す（is-end） */
+/* 端数の画素で帯の下に図が覗かないよう、2px 下まで敷く（版 3.191.0） */
+.lg-cue{position:relative;z-index:1;flex:none;margin:-28px 0 -2px;height:30px;pointer-events:none;background:linear-gradient(to bottom,transparent,var(--surface) 70%)}
+.lg-cuerow{flex:none;display:flex;align-items:center;justify-content:center;color:var(--info-ink);font-size:12px;font-weight:700;line-height:1;pointer-events:none}
+.lg-cuerow .lg-left{height:18px;box-sizing:border-box;padding:0 8px;border:1px solid var(--info-ink);border-radius:9px;background:var(--surface);line-height:16px}
+.lg-left:empty,.lg-sbox.is-end .lg-cue{display:none}
 /* 下の段の「全 n ロットを描いています［前から描く］」と「↕ 全部描く」（この画面のあいだだけ替える） */
 .lg-allon{flex:none;margin-left:auto;display:inline-flex;align-items:center;gap:8px;height:24px;padding:0 4px 0 10px;border-radius:4px;
   background:var(--info-soft);color:var(--info-ink);font-weight:700;white-space:nowrap}
@@ -1036,10 +1043,12 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .lg-rest-l button:hover,.lg-rest-l button:focus-visible{background:var(--surface-4);outline:none}
 .lg-rest-l i{width:10px;height:10px;border-radius:2px;background:var(--lc);flex:none}
 .lg-rest-l small{margin-left:auto;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
-.lg-n.is-out{color:var(--ink);fill:currentColor;font-weight:700}
-.lg-n.is-halo{paint-order:stroke;stroke:var(--surface);stroke-width:3px}
+.lg-n.is-out{color:var(--ink);fill:currentColor;font-weight:700;paint-order:stroke;stroke:var(--surface);stroke-width:3px}
+.lg-note{font-size:11px;fill:var(--muted);pointer-events:none}   /* 低いパネルの、棒の数の意味 */
+.lg-chip{pointer-events:none}
+.lg-chip.is-edge{fill:var(--surface)}   /* 札の上下の縁（隣の段の棒とつなげない。版 3.191.0） */
 /* 下の段は探す欄・札・描いた数の口・× まで 24px の段にそろえる（採点 2026-12-lotfold の G。版 3.154.1） */
-.lg-wrap .og-foot{height:24px;column-gap:12px}
+.lg-wrap .og-foot{flex:none;height:24px;column-gap:12px}
 .lg-pick{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 0 0 10px;border-radius:999px;border:1px solid var(--lc);color:var(--ink);font-variant-numeric:tabular-nums}
 .lg-pick i{width:10px;height:10px;border-radius:2px;background:var(--lc)}
 /* 下の段が狭いときは、札の LT の字から縮める（「始まった順に n／全部 ロット ▾」を押し出さない。採点 2026-12-lotux の作った後: 一覧から選ぶと一覧の口が隠れた） */
@@ -1051,7 +1060,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .lg-hint,.lg-dense{color:var(--muted)}
 /* LT の長さの色（dashboard-ops.js の ltColors が読む）: 短い＝青・ふつう＝灰（引かせる）・長い＝焦げ橙（「いま」の線の赤と分ける）・作業中＝紫・LT 不明＝薄い灰。
    青と橙は色覚の型によらず分かれる */
-:root{--lg-lt-short:#2a6f97;--lg-lt-normal:#6b7a86;--lg-lt-long:#b4540a;--lg-lt-run:#6f4fa0;--lg-lt-none:#b8c2ca}
+:root{--lg-lt-short:#2a6f97;--lg-lt-normal:#65747f;--lg-lt-long:#b4540a;--lg-lt-run:#6f4fa0;--lg-lt-none:#b8c2ca}
 /* ロットの色分け（版 3.174.0。採点 2026-12-lotcolor の U。dashboard-ops.js の lc…・ltBins）: 下の段を 2 段に。上の段 ＝ 探す欄・「色 ▾」・色の凡例（主: 濃い字）・
    選んだロット（か使い方の一言）・描いた数。下の段 ＝ 図の記号の凡例（従: 小さく薄く）。「色 ▾」は探す欄と同じ 24px の箱で、押すと色分けの面 */
 .lgc-btn{flex:none;display:inline-flex;align-items:center;gap:5px;height:24px;box-sizing:border-box;padding:0 8px;border:1px solid var(--line);border-radius:4px;background:var(--surface);color:var(--muted);font:inherit;font-size:12px;line-height:1;white-space:nowrap;cursor:pointer}
@@ -1067,6 +1076,8 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .og-leg.lg-cleg i{width:12px;height:10px}
 .lgc-more{color:var(--muted);font-weight:400}
 .lg-cleg.is-short > span:not(.lgc-more){font-size:0;gap:0}
+.lg-wrap > .og-foot[hidden],.lg-keyrow[hidden]{display:none}
+.lg-lown{font-size:12px;font-weight:700;color:var(--ink);fill:currentColor}
 .lg-keyrow{flex:none;display:flex;align-items:center;height:16px;margin-top:4px;overflow:hidden;white-space:nowrap;font-size:11.5px;color:var(--muted)}
 .lg-keyrow .og-key{gap:12px}
 .lg-keyrow .lg-k-bead{background:var(--surface);box-shadow:inset 0 0 0 1.5px var(--lg-gray)}
@@ -1168,6 +1179,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .lg-tab-empty small{display:block;font-size:12px}
 .lg-miss{color:var(--danger);font-weight:700}
 .lg-shown{flex:none;margin-left:auto;height:24px;padding:0 6px;border:1px solid var(--line);border-radius:4px;background:var(--surface);color:var(--ink);font:inherit;font-weight:700;white-space:nowrap;cursor:pointer}
+.lg-shown.is-all{padding:0;border:0;background:none;line-height:24px;cursor:default}
 .lg-shown:hover{border-color:var(--lg-gray)}
 .lg-dd{margin-left:4px;color:var(--muted);font-size:10px}
 .lg-k-bead{background:var(--lg-gray)}
@@ -1179,6 +1191,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .lg-expa{font-size:11px;font-weight:700;color:var(--muted);fill:currentColor}
 .lg-expx{font-size:11px;font-weight:700;color:var(--muted);fill:currentColor}
 .lg-bead.is-fold{stroke:var(--surface);stroke-width:1.2}
+.lg-bead.is-thin{stroke-width:.3}   /* 細い棒は、白い縁が棒を塗りつぶして見えなくなる */
 .lg-own{fill:none;color:var(--ink);stroke:currentColor;stroke-width:1.6;pointer-events:none;display:none}
 .lg-lot.is-hot .lg-own,.lg-lot.is-pick .lg-own{display:inline}
 .lg-cov{cursor:pointer;color:var(--ink);fill:currentColor}
@@ -1196,8 +1209,9 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .lg-end{stroke-width:2;fill:none;pointer-events:none}
 .lg-lot.is-pick .lg-unpickn,.lg-lot.is-pick .lg-bead.is-part{display:none}
 .lg-k-end{width:2px!important;height:8px!important;border-radius:0!important;background:var(--ink)}
-.lg-k-cov{width:6px!important;height:6px!important;border-radius:50%!important;background:var(--ink)}
+.lg-k-top{height:9px!important;border-radius:5px!important;background:var(--warn-soft);box-shadow:inset 0 0 0 1px var(--amber-line)}
 .lg-k-n{font-size:11px;font-weight:800;color:var(--ink);margin-right:4px;font-style:normal}
+.lg-svg.is-nostr .lg-lot:not(.is-hot):not(.is-pick) .lg-str{display:none}
 .lg-k-str{background:linear-gradient(var(--lg-gray),var(--lg-gray)) center/100% 1.5px no-repeat;border:0;opacity:.5}
 /* 滑らかな糸の印（図の糸と同じ形。直線の印と同じ太さ・濃さ・大きさ） */
 .lg-k-cur{flex:none}
@@ -1249,7 +1263,8 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .oa-rest:empty{display:none}
 .oa-frn{font-style:normal}
 .oa-flt{color:#24446a;font-weight:700;border:1px solid #9fb0c6;border-radius:999px;padding:0 8px;line-height:18px}
-.de-ops{display:flex;flex-direction:column;gap:2px}
+.de-ops{display:flex;flex-direction:column;gap:6px}
+.de-ops > .de-row.is-part{margin-top:6px;padding-top:8px;border-top:1px solid var(--line)}   /* まとまりの頭（何を対象に → どう並べる → どう見せる。版 3.191.0） */
 .de-ophint{margin:2px 0 4px;font-size:12px;color:var(--muted);line-height:1.5}
 .de-ophint span{display:block}
 .de-ops select.is-need{border-color:#b5822a;box-shadow:0 0 0 2px #f6e7c8}

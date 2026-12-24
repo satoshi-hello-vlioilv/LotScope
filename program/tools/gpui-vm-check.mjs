@@ -41,6 +41,9 @@ const ACTS = JSON.parse(fs.readFileSync(ACTS_FILE, "utf8"));
 // Web だけ別の手順で押す筋書きは、理由（why）が要る（今の画面の不具合を黙って避けない）
 /** 大きさで部品が替わる筋書き（狭いと札が選ぶ欄になる など）は、行う大きさを sizes に書く */
 const actsOf = (s) => ACTS.acts.filter((a) => !a.sizes || a.sizes.includes(s));
+// 場面（版 3.191.0）: 筋書きに "flow": true があれば、工程を流れるロットを足した場面（TPA_UI_FLOW=1。鋳造番号の列と設備グループ「工程別」がある）で流す
+const inScene = (s, flow) => actsOf(s).filter((a) => !!a.flow === flow);
+const SCENES = [false, true].filter((flow) => !flow || ACTS.acts.some((a) => a.flow));
 const noWhy = ACTS.acts.filter((a) => a.web && !a.why).map((a) => a.name);
 if (noWhy.length) { console.log(`NG  web の手順に理由（why）がありません: ${noWhy.join("・")}`); process.exit(1); }
 // 意図して Web と違う字（differs: [{at, why}]。GPUI が今の画面の不具合を写さず直した所）は、その道の差を比べない。理由が要る
@@ -86,6 +89,9 @@ const webSel = (name) => {
   if (name.startsWith("ow-bar=")) { const i = name.indexOf(":"); return `#dashGrid .db-p[data-id=${JSON.stringify(name.slice(7, i))}] .db-psub ${stepSel(name.slice(i + 1))}`; }
   if (name.startsWith("ow-pop=")) return `.ow-pop ${stepSel(name.slice(7))}`;
   if (name.startsWith("oa-")) return `#dashGrid ${stepSel(name)}`;
+  // ロットの流れ（段 G2c-4h）: レーンの名前（lg-exp=<パネル>:<レーン>）・すべて（lg-expall=<パネル>）・前から／全部（lg-fit=<パネル>:<front か all>）・隠れた作業の印（lg-cov=<パネル>:<レーン>:<何番目>）
+  const lg = /^lg-(exp|expall|fit|cov)=([^:]+)(?::(\w+))?(?::(\d+))?$/.exec(name);
+  if (lg) return `#dashGrid .db-p[data-id=${JSON.stringify(lg[2])}] ${{ exp: `.lg-exp[data-lg-exp="${lg[3]}"]`, expall: ".lg-expall", fit: `[data-lg-fit="${lg[3]}"]`, cov: `:nth-child(1 of .lg-cov[data-lg-exp="${lg[3]}"])` }[lg[1]]}`;
   if (name.startsWith("ow-")) return `.ow-pop ${stepSel(name)}`;
   // 数の印（段 G2b。GPUI は dr=<パネル>|<印の字>）
   if (name.startsWith("dr=")) { const at = name.indexOf("|"); return `#dashGrid .db-p[data-id=${JSON.stringify(name.slice(3, at))}] [data-dr=${JSON.stringify(name.slice(at + 1))}]`; }
@@ -116,7 +122,8 @@ const webSel = (name) => {
   // デザインのタブ（段 G2c-3a）: 枠と数字の形はラジオを札に見せた物（GPUI は de-frame=<鍵>・de-kpilook=<鍵>）。押すのは札（label）
   // 書式のタブ（段 G2c-3b）の札も同じ（分類・負の数・横・縦・字の大きさ。段 G2c-3c のグラフの数値・横軸の字の向き・凡例・字）
   // 設備の欄（段 G2c-4a）の出し方・グループの決め方・並びの札も（GPUI は de-split=<鍵>・de-egsrc=<鍵>・de-eord=<hand か def〈決まった順〉>）
-  const radio = /^de-(frame|kpilook|ltspan|ltavg|fncat|fnneg|falign|fvalign|fnsize|flabels|fxrot|flegend|fsize|split|egsrc|eord|oqty|rankby|ospan)=(.*)$/.exec(name);
+  const radio = /^de-(frame|kpilook|ltspan|ltavg|fncat|fnneg|falign|fvalign|fnsize|flabels|fxrot|flegend|fsize|split|egsrc|eord|oqty|rankby|ospan|olots|oorder|ofit|oaxis|omerge|othread|oview)=(.*)$/.exec(name);
+  if (radio && radio[1] === "olots") radio[1] = "opick";
   if (radio) return `#dbEditor label:has(> input[name="de-${radio[1]}"][value=${JSON.stringify(radio[1] === "eord" && radio[2] === "def" ? "" : radio[2])}])`;
   // 設備の並びの ↑↓（GPUI は de-eomove=<i>:<-1 か 1>）・グループの設備の札と名前（de-egm=<k>:<設備>・de-eggname=<k>）
   const eom = /^de-eomove=(\d+):(-?1)$/.exec(name);
@@ -272,6 +279,18 @@ function textOf(vm) {
         heads: v.cols.map((x) => x.head).join("|"), rows: v.none ? ["当たる作業がありません"] : v.rows.map((r) => r.map(cell).join("|")),
         foot: v.foot.map((f) => f.parts.map((p) => { const [n, y] = Object.entries(p)[0]; return n === "Badge" ? y[0] : y; }).join("")) };
     }
+    // ロットの流れ（版 3.191.0）: 目盛りの帯・レーン・ロットの字（描いた順）と印の数、棒と糸の色、下の段の字。探す欄・色の口は後の段で移す
+    if (kind === "Lots") {
+      if (v.empty) return { kind: "Empty", text: v.empty };
+      const T = (xs, ...rs) => xs.filter((x) => x.Text && (!rs.length || rs.includes(x.Text.role))).map((x) => x.Text.text), lots = v.lots.flatMap((l) => l.items);
+      const n = (k) => lots.filter((x) => x[k]).length, rule = (xs, k) => xs.filter((x) => x.Line && x.Line.kind === k).length, bands = v.lanes.flatMap((l) => l.bands);
+      return { kind, head: [...T(v.head, "Tick", "Day"), ...T(v.head, "Now"), ...T(v.head, "Key"), ...T(v.head, "ExpAll")], avghead: T(v.head, "Head", "HeadSub").join(""),
+        lanes: v.lanes.map((l) => `${T(l.head).join("|")}@${Math.round(l.y)}+${Math.round(l.h)}`), bands: T(bands), counts: T(lots, "Count", "CountOut", "CountChip"), labels: T(lots, "Label"),
+        marks: [rule(v.head, "Grid"), rule(v.head, "Day"), rule(v.head, "Now"), n("Thread"), n("Bead"), lots.filter((x) => x.Bead && x.Bead.run).length, n("Open"), n("End"), v.over.filter((x) => x.Hidden).length].join(","),
+        at: lots.filter((x) => x.Bead).slice(0, 12).map((x) => [x.Bead.x, x.Bead.y, x.Bead.w, x.Bead.h].map(Math.round).join(" ")), colors: [...new Set(lots.filter((x) => x.Bead).map((x) => hx(x.Bead.color)))].sort().join(","),
+        scroll: !!v.view, legend: v.low === 2 ? "" : v.legend.map(([cs, t]) => `${cs.map(hx).join("+")}${t}`).join("|"), keys: `${v.keys.map(([k, t]) => `${k.Word || k.Name || ""}${t}`).join("")}`,
+        lowkey: T(v.head, "LowKey", "LowNote").join(""), shown: v.shown ? `${v.low === 2 ? "" : `${v.shown[0]}に `}${v.shown[1]}／${v.shown[2]} ロット` : "", note: v.note === "Front" ? "↕ 全部描く" : v.note ? `${v.note.All}前から描く` : "" };
+    }
     // バブル（版 3.172.0）: 今の画面の svg の字の並び（縦の目盛り・基準線・横の目盛り・名前・横と縦の軸の名前）と、凡例の段の置き場（上・下）と字
     if (kind === "Bubble") return v.empty ? { kind: "Empty" }
       : { kind, texts: [...v.yticks.map((t) => t[1]), ...v.refs.map((r) => r.text), ...v.xticks.map((t) => t[1]), ...v.names.map((n) => n.text), v.xname, v.yname],
@@ -294,7 +313,7 @@ function textOf(vm) {
     return { kind, value: v };
   };
   // 稼働のガントの題の横の札（内訳は畳むと出ない）と、添え書きの行の右の横の範囲の札（* いまの範囲・! 面が開いている。段 G2c-4f）
-  const ownOf = (o) => (o ? [`${o.short[0] ? o.rate[0].replace("全体の", "") : o.rate[0]}${o.rate[1]}${o.short[0] ? "" : o.rate[2]}`, ...(o.no_end ? [`${o.no_end[0]}${o.short[1] ? "" : o.no_end[1]}`] : [])] : []);
+  const ownOf = (o) => (o ? [`${o.short[0] ? o.rate[0].replace("全体の", "") : o.rate[0]}${o.rate[1]}${o.short[0] ? "" : o.rate[2]}`, ...(o.no_end ? [`${o.no_end[0]}${o.short[1] ? "" : o.no_end[1]}`] : []), ...o.warns.map((w) => (o.short[1] ? w.brief : w.full))] : []);
   const owChip = (c) => `${c.text}${c.caret ? "▾" : ""}${c.on ? "*" : ""}${c.open ? "!" : ""}`;
   const winBarOf = (b) => (b ? b.items.flatMap((i) => (i === "Sep" ? ["|"] : i.Label ? [i.Label[0]] : i.Chips.map(owChip))) : []);
   const warn = (w) => (w ? `${w.head || w.count}${w.more}` : "");
@@ -414,7 +433,8 @@ function opsText(x, typed) {
     case "Sel": case "Need": return `〔${y[1]}〕`;
     case "Segs": return y[1].map((s) => on(s[2], s[1])).join("");
     case "Checks": return y.map((s) => on(s[2], s[1])).join("");
-    case "Chips": return y.map((c, i) => `${c}${i ? "←" : ""}×`).join("×");
+    case "Auto": return `${y}自動`;
+    case "Chips": return y[1].map((c, i) => `${c}${i ? "←" : ""}×`).join("×");
     case "PeriodN": return `［${typed[0]}］${y}`;
     case "Lims": return `${y.bad ? y.bad[1] : ""}${y.lines.map(([b], i) => `${b[0]}≦［${typed[3 + i]}］%${y.lines.length > 1 ? "×" : ""}`).join("")}${y.add ? "＋ 線" : ""}残りが${y.rest[0]}`;
     default: return y;
@@ -739,6 +759,7 @@ function webText() {
         subs: $$(".dp-ksub > span", kpi).map((x) => `${tx($("small", x))}|${tx($("b", x))}`),
         pair: pr ? $$(".dp-kv", pr).map((x) => { const n = $(".dp-num", x); return `${pr.classList.contains("is-side") ? "side" : "stack"}|${tx($(":scope > small", x))}|${tx(n)}|${nc(n)}`; }) : [] };
     }
+    if ($(".lg-tab-wrap", p)) return { kind: "Later", value: "選んだロットの工程表" };   // 段 G2c-4h-2 で移す
     const tb = $$(".db-table", p);
     if (tb.length) {
       const bh = $(".db-boardhead", p);
@@ -762,6 +783,19 @@ function webText() {
         note: shown($(".oa-notes", oa)) ? tx($(".oa-notes", oa)) : "",
         chart: c ? { texts: $$("text", c).map(tx), marks: `${$$(".oa-lim", c).length},${$$("rect", c).length},${$$(".oa-dot", c).length}`, colors: $$("rect", c).map(rgb).join(",") } : null,
         heads: row($("thead tr", oa)), rows: $$("tbody tr", oa).map(row), foot: $$(".oa-foot > span", oa).filter((x) => shown(x) && x.textContent).map(tx) };
+    }
+    const lw = $(".lg-wrap", p);
+    if (lw) {
+      const sv = $(".lg-svg:not(.lg-svgc)", lw), t = (q) => $$(q, sv).map(tx), n = (q) => $$(q, sv).length, nx = (x, k) => Math.round(+x.getAttribute(k)), hex6 = (c) => (/^rgb/.test(c) ? `#${c.match(/\d+/g).slice(0, 3).map((y) => (+y).toString(16).padStart(2, "0")).join("")}` : c.toLowerCase());
+      const names = $$("text.og-name", sv), avgs = $$("text.lg-avg:not(.lg-pd)", sv), pds = t("text.lg-pd"), ft = $(".og-foot", lw);
+      const lane = (r, i) => { const e = names[i].closest(".lg-exp"), x = $(".lg-expx", names[i]);
+        const nm = x ? [tx(names[i]).slice(0, -tx(x).length), tx(x)] : [tx(names[i])], av = avgs[i] ? [tx(avgs[i].firstChild), tx($(".lg-avgw", avgs[i])), pds[i]].filter(Boolean) : [];
+        return `${[...(e ? [tx($(".lg-expa", e))] : []), ...nm, ...av].join("|")}@${nx(r, "y")}+${nx(r, "height")}`; };
+      const bead = $$(".lg-bead", sv);
+      return { kind: "Lots", head: [...$$(".og-tick, .og-dayl", sv), ...$$("text.og-nowl", sv), ...$$(".lg-head, .lg-headn", sv), ...$$(".lg-expallt", sv)].map(tx), avghead: t("text.og-head").join(""), lanes: $$(".lg-lane", sv).map(lane), bands: t(".lg-bandn"),
+        counts: t(".lg-n:not(.lg-pickn)"), labels: t(".lg-lab"), marks: [n(".lg-grid"), n(".og-day"), n(".og-now"), sv.classList.contains("is-nostr") ? 0 : n(".lg-str"), bead.length, n("rect.og-run"), n(".lg-open"), n(".lg-end"), n(".lg-cov")].join(","),
+        at: bead.slice(0, 12).map((x) => ["x", "y", "width", "height"].map((k) => nx(x, k)).join(" ")), colors: [...new Set(bead.map((x) => x.getAttribute("fill").toLowerCase()))].sort().join(","), scroll: !!$(".lg-scroll", lw),
+        legend: (shown(ft) ? $$(".lg-cleg > span[title]", lw) : []).map((x) => `${$$("i", x).map((i) => hex6(i.style.backgroundColor)).join("+")}${tx(x)}`).join("|"), keys: $$(".lg-keyrow .og-key > span", lw).filter((x) => x.getClientRects().length).map(tx).join(""), lowkey: $$(".lg-lleg, .lg-note", lw).map(tx).join(""), shown: tx($(".lg-lown:not(.lg-lleg)", sv) || $(".lg-shown", ft)).replace("▾", ""), note: tx($(".lg-allon, .lg-allbtn", ft)).replace(/^▼ あと \d+ レーン/, "") };
     }
     const og = $(".og-svg", p);
     if (og) {
@@ -799,7 +833,7 @@ function webText() {
   const panels = $$("#dashGrid .db-p").sort((a, b) => { const [ax, ay] = order(a), [bx, by] = order(b); return ay - by || ax - bx; }).map((p) => {
     const sub = $(".db-psub", p), foot = $(".db-pf", p);
     const b = body(p);
-    return { title: tx($(".db-ph h3", p)), badge: tx($(".db-ph .db-sbadge", p)), own: $$(".db-ph :is(.og-badge, .og-nbadge)", p).map(seen), sub: shown(sub) ? tx($(".ow-meta", sub) || sub) : "",
+    return { title: tx($(".db-ph h3", p)), badge: tx($(".db-ph .db-sbadge", p)), own: $$(".db-ph :is(.og-badge, .og-nbadge)", p).filter(shown).map(seen), sub: shown(sub) ? tx($(".ow-meta", sub) || sub) : "",
       win: [...(sub ? sub.querySelectorAll(".ow-chips :is(.ow-cl, .ow-sep, button)") : [])].map((x) => (x.className === "ow-sep" ? "|" : x.tagName === "BUTTON" ? owBtn(x) : tx(x))), warn: tx($(".db-ph .db-warnb", p)), foot: shown(foot) ? tx(foot) : "",
       filt: tx($(".db-ph [data-db-filter]", p)), quick: $$(".db-pq .db-qchip", p).map(own), body: b, ink: inkOf(p, b.kind), drs: $$("[data-dr]", p).filter((x) => !x.closest(".pv-table tr[hidden]")).map((x) => x.dataset.dr).sort(),
       tools: $(".db-ph [data-db-more]", p) ? "⋯" : $(".db-ph [data-db-dup]", p) ? `edit${$(".db-ph [data-db-del].is-armed", p) ? "!" : ""}` : $(".db-ph [data-db-editing]", p) ? "組んでいます" : "組む", at: at(p) };
@@ -913,7 +947,7 @@ function webText() {
         if (!data || !bx || !bx.offsetParent) return null;
         // 打つ欄はその値・選びとチェックは入っていれば * ・読めない線のわけも字のまま
         const say = (x) => (x.matches("select") ? `〔${sel(x)}〕` : x.matches("input") ? (/^(radio|checkbox)$/.test(x.type) ? (x.checked ? "*" : "") : `［${x.value}］`) : [...x.childNodes].map((c) => (c.nodeType === 3 ? c.textContent : say(c))).join("").trim());
-        return [...bx.children].map((r) => (r.matches(".de-row") ? `${tx($(".de-l", r))}|${[...r.childNodes].filter((c) => c !== $(".de-l", r)).map((c) => (c.nodeType === 3 ? c.textContent.trim() : say(c))).join("")}` : tx(r)));
+        return $$(".de-ops", de).flatMap((b) => [...b.children]).map((r) => (r.matches(".de-row") ? `${tx($(".de-l", r))}|${[...r.childNodes].filter((c) => c !== $(".de-l", r)).map((c) => (c.nodeType === 3 ? c.textContent.trim() : say(c))).join("")}` : tx(r)));
       })(),
       calc: data ? webCalc($("#deSent .pc-band", de)) : null, cpop: data ? webCpop($("#dePerPop")) : null,
       vis: (() => {
@@ -1033,16 +1067,17 @@ let dump;
 if (GIVEN) dump = JSON.parse(fs.readFileSync(GIVEN, "utf8"));
 else {
   if (!fs.existsSync(EXE)) { console.log(`NG  vm_dump がありません（cd desktop && cargo build -p lotscope-ui --example vm_dump）: ${EXE}`); process.exit(1); }
-  const parts = await Promise.all(EVERY.map(async (s) => {
-    const out = path.join(WORK, `vm-${s}.json`), actsFile = path.join(WORK, `acts-${s}.json`);
+  const parts = await Promise.all(SCENES.flatMap((flow) => EVERY.map(async (s) => {
+    const tag = `${s}${flow ? "-flow" : ""}`, out = path.join(WORK, `vm-${tag}.json`), actsFile = path.join(WORK, `acts-${tag}.json`);
     // vm_dump は筋書きを表の sizes の大きさで流すので、その大きさだけの表（--only なら絞った筋書き）を渡す
-    fs.writeFileSync(actsFile, JSON.stringify({ ...ACTS, sizes: ACTS.sizes.filter((x) => x === s), acts: actsOf(s) }));
-    const { stdout, stderr } = await promisify(execFile)(EXE, [out, "--sizes", s, "--acts", actsFile], { maxBuffer: 1 << 28 });
+    fs.writeFileSync(actsFile, JSON.stringify({ ...ACTS, sizes: ACTS.sizes.filter((x) => x === s), acts: inScene(s, flow) }));
+    const { stdout, stderr } = await promisify(execFile)(EXE, [out, "--sizes", flow ? "-" : s, "--acts", actsFile], { maxBuffer: 1 << 28, env: { ...process.env, TPA_UI_FLOW: flow ? "1" : "" } });
     process.stdout.write(stdout);
     process.stderr.write(stderr);
     return JSON.parse(fs.readFileSync(out, "utf8"));
-  }));
-  const join = (k) => Object.assign({}, ...parts.map((d) => d[k] || {}));
+  })));
+  // 大きさごとの物を、場面をまたいで 1 つに
+  const join = (k) => parts.reduce((o, d) => { for (const [s, v] of Object.entries(d[k] || {})) o[s] = { ...o[s], ...v }; return o; }, {});
   dump = { ...parts[0], sizes: join("sizes"), acts: join("acts"), layout: join("layout") };
 }
 const gpui = Object.fromEntries(SIZES.map((s) => [s, deep(textOf(dump.sizes[s]))]));
@@ -1082,12 +1117,15 @@ async function fontsOk(page, s) {
 if (!WEB_SHOTS) process.env.FONTCONFIG_FILE = fontConf(WORK);
 
 // Web の DOM と比べる
-async function web(s) {
- const h = await launch();
+// 開発用サーバーの場面は起こす時の環境変数で決まるので、起こすのは 1 つずつ
+let starting = Promise.resolve();
+const start = (flow) => (starting = starting.then(() => { process.env.TPA_UI_FLOW = flow ? "1" : ""; return launch(); }));
+async function web(s, flow) {
+ const h = await start(flow), acts = inScene(s, flow);
  // 画面の誤り（pageerror）は、字が合っていても落とす（版 3.186.0。前は記録に 1 行出るだけで、組む所の描き直しの誤りを何版も見逃した）
  const errs = [], watch = (page, at) => { page.on("pageerror", (e) => errs.push(`${at}: ${e.message}`)); return page; };
  try {
-  if (SIZES.includes(s)) {
+  if (!flow && SIZES.includes(s)) {
     const page = watch(await h.newPage("light", parseView(s), { screen: "dash" }), "起こした画面");
     await sleep(300);
     const web = deep(await page.evaluate(webText));
@@ -1096,10 +1134,10 @@ async function web(s) {
     await page.context().close();
   }
   if (ACTS.sizes.includes(s)) {
-    for (const a of actsOf(s)) {
+    for (const a of acts) {
       const page = watch(await h.newPage("light", parseView(s), { screen: "dash", ready: settled }), a.name);
       await page.evaluate(() => { navigator.clipboard.writeText = async (t) => { window.vmClip = t; }; });   // 写した字を控える
-      if (!WEB_SHOTS && a === ACTS.acts[0]) await fontsOk(page, s);
+      if (!WEB_SHOTS && a === acts[0]) await fontsOk(page, s);
       let missing = "";
       // web: 今の画面の不具合で同じ手では意図の着地点へ行けない筋書きは、Web だけ別の手順で押す（筋書きの why）
       for (const st of a.web || a.steps) {
@@ -1212,11 +1250,11 @@ async function web(s) {
     }
   }
  } finally {
-  check(`${s}: Web の画面の誤りが無い`, errs.length === 0, errs);
+  check(`${s}${flow ? "（工程を流れるロットの場面）" : ""}: Web の画面の誤りが無い`, errs.length === 0, errs);
   await h.close();
  }
 }
-await Promise.all(EVERY.map(web));
+await Promise.all(SCENES.flatMap((flow) => EVERY.map((s) => web(s, flow))));
 
 // 押せる物の形の崩れ（版 3.181.0。vm_dump の layout: 幅か高さが 4px 未満に潰れた物〈押せる数の棒は除く〉・見えている範囲から横に 4px より外へはみ出た物〈横に送れる所の物は除く〉）。
 // 字の突き合わせは字と並びだけを見るので、選ぶ欄が隣の添え書きに押されて幅 0 に潰れても通っていた（段 G2c-4a の採点で見つけた）

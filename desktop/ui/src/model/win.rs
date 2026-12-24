@@ -92,8 +92,22 @@ pub struct WinPop {
 pub struct Badge {
     pub rate: [String; 4],
     pub no_end: Option<[String; 3]>,
-    /// 題が切れるときに隠した内訳（稼働率・区間なし）
+    /// ロットの流れの注意の小札（終了の記録なし・同じキーの別ロット・キーが空）
+    pub warns: Vec<Warn>,
+    /// 題が切れるときに隠した内訳（稼働率・区間なしと注意の小札の説明の字）
     pub short: (bool, bool),
+}
+
+/// 注意の小札: 全部の字・詰めた字・静かな札か（題が切れるときは先に隠す）・説明。
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Warn {
+    pub full: String,
+    pub brief: String,
+    pub plain: bool,
+    pub tip: String,
+    /// 題がまだ切れるとき、注意の札の 1 件へ移してよいか
+    #[serde(skip)]
+    pub folds: bool,
 }
 
 /// 図の様子: いまの範囲 w・答えの「いま」・答えの範囲（秒）。
@@ -356,6 +370,9 @@ pub fn pop(i: &WinIn, st: &State) -> WinPop {
 
 /// 題の横の札（稼働のガントの答えに計があるとき）。
 pub fn badge(p: &Value, d: &Value) -> Option<Badge> {
+    if s(p, "visual") == "lotgantt" && s(d, "kind") == "lotgantt" && s(&p["ops"], "view") != "steps" {
+        return Some(super::lotflow::badge(d));
+    }
     let t = &d["total"];
     if s(p, "visual") != "gantt" || s(d, "kind") != "gantt" || !t.is_object() {
         return None;
@@ -380,6 +397,7 @@ pub fn badge(p: &Value, d: &Value) -> Option<Badge> {
             "全部の設備の稼働 ÷ 勤務時間（直の時間）".into(),
         ],
         no_end,
+        warns: vec![],
         short: (false, false),
     })
 }
@@ -395,6 +413,29 @@ impl Badge {
         }
     }
 
+    /// 注意の小札の字（題が切れるときは詰めた字）
+    pub fn warn_text<'a>(&self, w: &'a Warn) -> &'a str {
+        if self.short.1 {
+            &w.brief
+        } else {
+            &w.full
+        }
+    }
+
+    /// 題が切れるときに注意の札の 1 件へ移せる札（ガントの「区間なし」・ロットの流れの「終了の記録なし」「同じキーの別ロット」）の数
+    pub fn ends(&self) -> usize {
+        self.no_end.iter().count() + self.warns.iter().filter(|w| w.folds).count()
+    }
+
+    /// その札を外し、全文（注意の札の 1 件に書く字）を返す
+    pub fn take_end(&mut self) -> Option<String> {
+        if let Some([_, _, tip]) = self.no_end.take() {
+            return Some(tip);
+        }
+        let i = self.warns.iter().position(|w| w.folds)?;
+        Some(self.warns.remove(i).tip)
+    }
+
     /// 札の幅（.og-badge: 左右の余白 10・枠 1・間 6・率は 16 の極太。.og-nbadge は左の外の余白 4）。
     pub fn widths(&self, measure: Measure) -> Vec<f32> {
         let small = |t: &str, off: bool| if off { 0. } else { 6. + measure(t, 12., false) };
@@ -403,6 +444,7 @@ impl Badge {
         if let Some(n) = &self.no_end {
             out.push(4. + 22. + measure(&n[0], 12., true) + small(&n[1], self.short.1));
         }
+        out.extend(self.warns.iter().map(|w| 4. + 22. + measure(self.warn_text(w), 12., true)));
         out
     }
 }

@@ -307,6 +307,7 @@ try {
       await moreList(p, `${tag} 狭いパネル`);
       await p.keyboard.press("Escape"); await sleep(200); await p.keyboard.press("Escape"); await sleep(200);
       // 描いていないロットの一覧の字（LT も）は 11px 以上
+      await p.evaluate((l) => Dashboard._setLayout(l), { rows: 8, panels: [{ ...PANEL, w: 3, h: 5 }] }); await settle(p);
       const sh = await p.$(`${P("lot")} [data-lg-shown]`);
       if (sh) { await sh.click(); await sleep(400); }
       const small = await p.$$eval(".lg-rest *", (xs) => xs.filter((x) => [...x.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())).map((x) => [x.textContent.trim().slice(0, 12), parseFloat(getComputedStyle(x).fontSize)]).filter((x) => x[1] < 11));
@@ -393,7 +394,7 @@ try {
         check(`${tag} 7. ダブルクリックで元の範囲に戻る`, Math.abs(r.pxDay - before.pxDay) < 0.5, [before.pxDay, r.pxDay]);
       }
       // 7. ほか n ロットの一覧（狭いパネル）
-      await p.evaluate((l) => Dashboard._setLayout(l), { rows: 8, panels: [{ ...PANEL, w: 4, h: 3 }] }); await settle(p);
+      await p.evaluate((l) => Dashboard._setLayout(l), { rows: 8, panels: [{ ...PANEL, w: 3, h: 3 }] }); await settle(p);
       const shown = await p.$eval(`${P("lot")}`, (x) => x.querySelector("[data-lg-shown]")?.dataset.lgShown || "");
       const drawnKeys = await p.$$eval(`${P("lot")} .lg-lot`, (gs) => gs.map((g) => g.dataset.lgLot));
       if (shown) await p.click(`${P("lot")} [data-lg-shown]`); await sleep(400);
