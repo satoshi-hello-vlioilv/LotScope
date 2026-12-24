@@ -95,7 +95,7 @@ const look = (p, id) => p.evaluate(([id]) => {
     const b = [...g.querySelectorAll(".lg-bead[data-lg-at]")].find((x) => Math.abs(+x.getAttribute("x") + +x.getAttribute("width") - 4 - tx) < 0.6
       || (+x.getAttribute("x") <= tx && tx <= +x.getAttribute("x") + +x.getAttribute("width") + 60));
     const s = b && l.steps[+b.dataset.lgK];
-    return [t.textContent, s ? works.get(key(s)).n : null, b ? b.classList.contains("is-fold") : null];
+    return [t.textContent, s ? works.get(key(s)).n : null, b ? b.classList.contains("is-fold") : null, b ? +b.getAttribute("width") : null];
   });
   const pb = box.getBoundingClientRect(), out = (r) => r.right > pb.right + 1 || r.bottom > pb.bottom + 1 || r.left < pb.left - 1;
   // 下の段は 2 段（版 3.174.0。記号の凡例の段 .lg-keyrow が下の端）
@@ -105,7 +105,8 @@ const look = (p, id) => p.evaluate(([id]) => {
   // 刻みの上の端が、その x の見えている所の棒の下の端より下（棒を横切らない）
   const endNg = ends.filter(([x, y0]) => !vis.some((v) => v[1] <= x + 0.6 && x - 0.6 <= v[2] && y0 >= v[3] + v[4] && y0 - v[3] - v[4] < 6));
   const lane0 = lanes.length ? lanes[0].top : 0, eab = ea && ea.getBBox ? ea.getBBox() : null, lw = +(svg.querySelector(".lg-lots")?.getAttribute("clip-path") ? svg.querySelector("clipPath rect").getAttribute("x") : 0);
-  return { conc: Object.fromEntries(conc), rows, overlap: overlap.slice(0, 3), noPiece: noPiece.length, sliver, cov, nLabs,
+  const keyWord = [...box.querySelectorAll(".lg-keyrow .og-key > span")].map((x) => x.textContent).find((t) => t.includes("同じ作業のロット")) || "";
+  return { conc: Object.fromEntries(conc), rows, keyWord, overlap: overlap.slice(0, 3), noPiece: noPiece.length, sliver, cov, nLabs,
     fold: svg.querySelectorAll(".lg-bead.is-fold").length, dense: svg.classList.contains("is-dense"), lots: shown.length,
     expall: ea ? ea.getAttribute("aria-label") : null, exps: svg.querySelectorAll(".lg-exp").length, ends: ends.length, endNg: endNg.slice(0, 3), legEnd: !!box.querySelector(".lg-keyrow .lg-k-end"),
     eaBox: eab ? { right: eab.x + eab.width, bottom: eab.y + eab.height, lw, lane0, inSvg: ea.closest("svg") === svg } : null,
@@ -146,8 +147,11 @@ try {
     check(`${tag} 3. まとめた形は 1 設備 1 段・同時の設備の名前は ▸（aria-expanded=false）`, f.fold > 0 && !fNg.length, [f.fold, fNg]);
     check(`${tag} 3. 違う作業の見えている所が重ならない`, !f.overlap.length, f.overlap);
     check(`${tag} 3. 隠れた作業の印の数（${f.cov}）＝ 見えない作業（${f.noPiece}）〜 ＋ 2px 未満の作業（${f.sliver}）`, f.cov >= f.noPiece && f.cov <= f.noPiece + f.sliver && f.cov > 0, [f.cov, f.noPiece, f.sliver]);
-    const labNg = f.nLabs.filter(([t, n, fold]) => fold && t !== `×${n}`);
+    const dots = f.nLabs.filter(([t]) => t === "·"), labNg = f.nLabs.filter(([t, n, fold]) => fold && t !== "·" && t !== `${n}`);   // 数字だけで書く（版 3.191.0）
     check(`${tag} 3. まとめた所の ×n の n ＝ その作業のロットの数`, f.nLabs.some(([, , fold]) => fold) && !labNg.length, [f.nLabs.length, labNg.slice(0, 4)]);
+    // 数の入らない棒の「·」（版 3.191.0）: 何本も入った棒だけ・数字（太字 11px で約 6.5px）と左右の余白 4px の入らない幅だけ。あれば凡例が省略と言う
+    const dotNg = dots.filter(([, n, fold, w]) => !fold || n < 2 || w > 11 || w < 5);
+    check(`${tag} 3. 数を省いた棒の「·」（${dots.length}）は、数の入らない細い棒だけ・凡例も言う（${f.keyWord}）`, !dotNg.length && f.keyWord.includes("省略") === dots.length > 0, [dotNg.slice(0, 4), f.keyWord]);
     check(`${tag} 5. まとめた形の札は「すべて広げる」`, f.expall === "すべて広げる", f.expall);
     check(`${tag} 3. 終わりが隠れた作業の刻み（${f.ends}）は、ほかの作業の見えている所の上`, f.ends > 0 && !f.endNg.length && f.legEnd, [f.endNg, f.legEnd]);
     check(`${tag} 9. まとめた形の図と下の段がパネルの中`, !f.out, f.out);
@@ -192,7 +196,7 @@ try {
     const keys = JSON.parse(decodeURIComponent(hash || "%5B%5B%5D%5D"))[0] || [];
     check(`${tag} 6. まとめた作業を押すと、その作業の全ロット（${want.length}）を選ぶ`, want.length >= 2 && JSON.stringify([...keys].sort()) === JSON.stringify(want), [keys.length, want.length]);
     const picked = await p.evaluate(([sel, n]) => ({
-      n: [...document.querySelectorAll(`${sel} .lg-lot.is-pick .lg-n`)].some((t) => t.textContent === `×${n}`),
+      n: [...document.querySelectorAll(`${sel} .lg-lot.is-pick .lg-n`)].some((t) => t.textContent === `${n}`),
       own: [...document.querySelectorAll(`${sel} .lg-lot.is-pick .lg-own`)].filter((x) => getComputedStyle(x).display !== "none").length,
       full: [...document.querySelectorAll(`${sel} .lg-lot.is-pick .lg-full`)].filter((x) => getComputedStyle(x).display !== "none").length }), [P("lot"), want.length]);
     check(`${tag} 6. 選んだ組に ×${want.length} があり、隠れた所を含む全体の枠（.lg-own）と全体の棒（.lg-full）が見える`, picked.n && picked.own > 0 && picked.full > 0, picked);

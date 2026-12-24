@@ -1,0 +1,495 @@
+//! ロットの流れの図（段 G2c-4h。今の画面の DashOps.lotgantt）。置き場と字は model::lotflow が決め、ここは描くだけ。
+//!
+//! 棒と糸は数が多いので 1 枚の canvas にまとめて描き、字と押せる物だけを要素にする。縦に送る図では、見えている所だけを描く。
+
+use super::gantt::{paint_stripes, vline};
+use super::look::{polyline, Ink};
+use super::panel::{note, Hit, Nums, HALO};
+use crate::model::gantt::At;
+use crate::model::lotflow::{rest, Act, FitNote, Flow, Item, Key, Lane, Role, Rule, CUE, FOOT_ROW, KEY_ROW, REST_ROW, SWATCH_GAP, TINY};
+use crate::probe::{self, Row};
+use crate::theme::{pal, u};
+use crate::widgets::{alpha, hex, rect, text_at, Align};
+use gpui::prelude::*;
+use gpui::{canvas, div, point, px, size, Bounds, ContentMask, Div, FontWeight, Hsla, PathBuilder, Pixels, ScrollHandle, Window};
+use std::collections::HashSet;
+
+/// 1 行おきのレーンの地・経過時間の目盛りの線・印と糸の灰（昼と夜）
+const ALT: (u32, u32) = (0xf4f6f7, 0x243040);
+const GRID: (u32, u32) = (0xe3e7e9, 0x3a4756);
+const GRAY: (u32, u32) = (0x5a6f77, 0x9fb0bd);
+const DAY: u32 = 0x5f6f76;
+const NOW: (u32, u32) = (0xc9564a, 0xa3322a);
+/// 選んでいないときの待ちの糸の濃さ・太さと、曲がりの張り出し
+const THREAD: f32 = 1.4;
+const CURVE: f32 = 14.;
+/// 長い待ち（図の幅の 1/4 より長い）の糸の濃さの割合
+const LONG: f32 = 0.55;
+/// 細い棒の数の札の高さ
+const CHIP: f32 = 11.;
+/// 注意の地（--warn-soft）
+const WARN_SOFT: u32 = 0xfff1d6;
+fn by(ink: Ink, (day, night): (u32, u32)) -> Hsla {
+    hex(if ink.night() { night } else { day })
+}
+
+fn text_color(r: Role, ink: Ink) -> Hsla {
+    hex(match r {
+        Role::Tick | Role::Head | Role::HeadSub | Role::LowNote | Role::Arrow | Role::Conc | Role::Wait | Role::WaitTight | Role::Band => {
+            ink.muted
+        }
+        Role::Now if ink.night() => 0xf0a199,
+        Role::Now => NOW.1,
+        Role::Count | Role::CountChip => pal::ON_FILL,
+        _ => ink.ink,
+    })
+}
+
+/// 字 1 つ（縁取りの要る字は地の色で縁取る）
+fn words(it: &Item, dy: f32, ink: Ink) -> Vec<Div> {
+    let Item::Text { x, y, at, role, text, color } = it else { return vec![] };
+    let (fs, bold) = role.font();
+    let al = match at {
+        At::Start => Align::Start,
+        At::Middle => Align::Middle,
+        At::End => Align::End,
+    };
+    // 細い棒の中の数は、字の下が棒の際に触れないように少し上げる
+    let dy = if matches!(role, Role::CountOut | Role::CountChip) { dy - 0.6 } else { dy };
+    let put = |t: &str, ox: f32, oy: f32, z: f32| {
+        text_at(t.to_string(), x + ox, y + dy + oy, z, 900., al).when(bold, |d| d.font_weight(FontWeight::BOLD))
+    };
+    let one = |ox: f32, oy: f32| div().child(put(text, ox, oy, fs));
+    let c = color.filter(|_| !ink.night()).map(hex).unwrap_or(text_color(*role, ink));
+    let halo = matches!(role, Role::Label | Role::CountOut);
+    // 棒の外の数は隣の段の棒に近いので、縁は左右だけ（上下にも付けると、下の棒の際を欠く）
+    let flat = *role == Role::CountOut;
+    let mut out: Vec<Div> = if halo {
+        HALO.iter().filter(|(_, b)| !flat || *b == 0.).map(|(a, b)| one(*a, *b).text_color(hex(ink.surface))).collect()
+    } else {
+        vec![]
+    };
+    out.push(one(0., 0.).text_color(c));
+    out
+}
+
+/// 線 1 本
+fn rule(it: &Item, dy: f32, ink: Ink) -> Vec<Div> {
+    let Item::Line { p: [x0, y0, x1, y1], kind } = it else { return vec![] };
+    let (y0, y1) = (y0 + dy, y1 + dy);
+    match kind {
+        Rule::Grid => vline(*x0, (y0, y1), 1., (0., 0.), by(ink, GRID)),
+        Rule::Day => vline(*x0, (y0, y1), 1., (3., 2.), hex(DAY)),
+        Rule::Now => vline(*x0, (y0, y1), 1.4, (4., 3.), hex(NOW.0)),
+        Rule::BandKey => vec![rect(x0 - 0.75, y0, 1.5, y1 - y0, hex(ink.muted)).opacity(0.55).rounded(u(1.))],
+        Rule::Band => {
+            let mut x = *x0;
+            let mut out = vec![];
+            while x < *x1 {
+                out.push(rect(x, y0 - 0.5, 3_f32.min(x1 - x), 1., hex(ink.line)));
+                x += 6.;
+            }
+            out
+        }
+    }
+}
+
+/// ひし形
+fn rhomb(path: &mut PathBuilder, at: impl Fn(f32, f32) -> gpui::Point<Pixels>, (x, y, r): (f32, f32, f32)) {
+    path.move_to(at(x, y - r));
+    path.line_to(at(x + r, y));
+    path.line_to(at(x, y + r));
+    path.line_to(at(x - r, y));
+    path.close();
+}
+
+/// 棒と糸（見えている所だけ。描く範囲は左の名前の欄と右の欄に掛からないように切る）
+fn beads(t: &Flow, dy: f32, ink: Ink) -> impl IntoElement {
+    let (w0, clip) = (t.w, (t.lw, t.lw + t.tw));
+    let (surface, gray) = (hex(ink.surface), by(ink, GRAY));
+    let (dense, thread, long) = (if t.dense { 0.6 } else { 1. }, t.thread, t.tw / 4.);
+    let shapes = || t.lots.iter().flat_map(|l| &l.items).filter(|i| !matches!(i, Item::Text { .. }));
+    // 終了の記録なしの印（◇）と数の札は、どの棒よりも手前に（後のロットの棒に欠かれて、印や札と分からなかった）
+    let (front, rest): (Vec<&Item>, Vec<&Item>) = shapes().partition(|i| matches!(i, Item::Open { .. } | Item::Chip { .. }));
+    let items: Vec<Item> = rest.into_iter().chain(front).cloned().collect();
+    canvas(
+        |_, _, _| (),
+        move |b: Bounds<Pixels>, _, window: &mut Window, _| {
+            let (k, dot) = (f32::from(b.size.width) / w0, window.scale_factor());
+            let at = |x: f32, y: f32| point(b.origin.x + px(x * k), b.origin.y + px((y + dy) * k));
+            let area = Bounds::new(point(at(clip.0, 0.).x, b.origin.y), size(px((clip.1 - clip.0) * k), b.size.height));
+            let seen = window.content_mask().bounds.intersect(&area);
+            // 見えていない高さの物は、形も作らない
+            let off = |y0: f32, y1: f32| at(0., y0.max(y1) + 12.).y < seen.top() || at(0., y0.min(y1) - 12.).y > seen.bottom();
+            // 端を画素に丸める（棒と札で同じ決まり。札が隣の棒とのすき間を埋めない）
+            let snap = |v: f32| (v * dot).round() / dot;
+            window.with_content_mask(Some(ContentMask { bounds: area }), |window| {
+                for it in &items {
+                    match it {
+                        Item::Thread { p: [x0, y0, x1, y1], curve, .. } if !off(*y0, *y1) => {
+                            let mut path = PathBuilder::stroke(px(THREAD * k));
+                            path.move_to(at(*x0, *y0));
+                            if *curve {
+                                let dx = ((x1 - x0) / 2.).max(CURVE);
+                                path.cubic_bezier_to(at(*x1, *y1), at(x0 + dx, *y0), at(x1 - dx, *y1));
+                            } else {
+                                path.line_to(at(*x1, *y1));
+                            }
+                            if let Ok(path) = path.build() {
+                                // 長い待ちの糸は、図を斜めに横切って重なるので、さらに淡く
+                                window.paint_path(path, gray.opacity(if x1 - x0 > long { thread * LONG } else { thread }));
+                            }
+                        }
+                        Item::Bead { x, y, w, h, r, color, run } if !off(*y, y + h) => {
+                            // 高さは先に画素へ丸めて全部そろえ、置き場は後から丸める（端ごとに丸めると、同じ太さの棒が 3px と 4px に分かれた）
+                            // 横は両端を画素に丸め、左右に 1 画素の縁を必ず残す（端が画素の途中だと、隣の棒とくっついて 1 本の長い棒に見えた）
+                            let one = 1. / dot;
+                            let x0 = snap(f32::from(at(*x, 0.).x));
+                            let wide = (snap(f32::from(at(x + w, 0.).x)) - x0 - one).max(one);
+                            // 角の丸みは幅に合わせて変える（決まった幅で切り替えると、丸い棒と四角い棒が同じ段に混ざる）
+                            let round = |r: f32| px((r * k).min(wide / 4.));
+                            let q = |e: f32, side: f32| {
+                                let tall = snap((h - 2. * e) * k).max(one);
+                                let top = snap(f32::from(at(0., y + h / 2.).y) - tall / 2.);
+                                Bounds::new(point(px(x0 - side), px(top)), size(px(wide + 2. * side), px(tall)))
+                            };
+                            // 白い縁は、棒の際の外と内に半分ずつ（今の画面の stroke と同じ太さ。まとめた帯は 1.2・広げた段は 0.6）
+                            let e = if *r <= 2. { 0.6_f32 } else { 0.3 }.min(w / 4.);
+                            window.paint_quad(gpui::fill(q(-e, one), surface).corner_radii(round(r + e)));
+                            window.paint_quad(gpui::fill(q(e, 0.), alpha(*color, dense)).corner_radii(round((r - e).max(0.))));
+                            if *run {
+                                paint_stripes(q(0., 0.), 7. * k, 1.5 * k, alpha(0xffffff, 0.4), window);
+                            }
+                        }
+                        Item::Chip { x, y, w, color } if !off(*y, *y) => {
+                            let (a, c) = (snap(f32::from(at(*x, 0.).x)), snap(f32::from(at(x + w, 0.).x)));
+                            // 字と同じだけ上げる（words）
+                            let top = snap(f32::from(at(0., y - 0.6 - 3.8 - CHIP / 2.).y));
+                            let (one, tall) = (1. / dot, snap(CHIP * k));
+                            let q = |e: f32| Bounds::new(point(px(a), px(top - e)), size(px(c - a), px(tall + 2. * e)));
+                            // 上下に 1 画素の縁（段の間隔より背が高いので、隣の段の棒とつながって見えた。左右は自分の棒の上なので付けない）
+                            window.paint_quad(gpui::fill(q(one), surface).corner_radii(px(3. * k)));
+                            window.paint_quad(gpui::fill(q(0.), hex(*color)).corner_radii(px(3. * k)));
+                        }
+                        Item::Open { x, y, r, color } if !off(*y, *y) => {
+                            for (r, c) in [(r + 1., hex(*color)), (r - 1.4, surface)] {
+                                let mut path = PathBuilder::fill();
+                                rhomb(&mut path, at, (*x, *y, r));
+                                if let Ok(path) = path.build() {
+                                    window.paint_path(path, c);
+                                }
+                            }
+                        }
+                        Item::End { x, y, color } if !off(*y, *y) => {
+                            let q = Bounds::new(at(x - 1., *y), size(px(2. * k), px(4.5 * k)));
+                            window.paint_quad(gpui::fill(q, hex(*color)));
+                        }
+                        _ => {}
+                    }
+                }
+            });
+        },
+    )
+    .absolute()
+    .inset_0()
+}
+
+/// 押せる所（透けた地。指を置くと淡く）
+fn press(nums: &mut Nums, row: Row, d: Div, act: Act, name: &str, key: String) -> Row {
+    let id = probe::id(name, Some(&key));
+    let el = (nums.hook)(d, Hit::Lot(act), &id);
+    row.child(el, Some(id))
+}
+
+/// レーンの頭（印・押せる名前・右の平均）と、設備ごとの帯
+fn lane(l: &Lane, dy: f32, follow: f32, ink: Ink, nums: &mut Nums, mut row: Row) -> Row {
+    for it in &l.bands {
+        for d in rule(it, dy, ink).into_iter().chain(words(it, dy, ink)) {
+            row = row.child(d, None);
+        }
+    }
+    let dy = dy + follow;
+    for it in &l.head {
+        match it {
+            Item::Mark { y, color } => {
+                let c = color.map(hex).unwrap_or(by(ink, GRAY));
+                row = row.child(rect(6., y + dy, 5., 12., c).rounded(u(1.5)), None);
+            }
+            Item::Top { x, y, w, h } => {
+                let c = if ink.night() { alpha(pal::AMBER_LINE, 0.3) } else { hex(WARN_SOFT) };
+                row = row.child(rect(*x, y + dy, *w, *h, c).rounded(u(h / 2.)), None);
+            }
+            Item::Exp { y, w, lane, open } => {
+                let d = rect(12., y + dy, w - 12., 20., alpha(0, 0.)).rounded(u(4.)).hover(|s| s.bg(alpha(pal::MUTED, 0.14)));
+                let key = format!("{}:{lane}", nums.panel);
+                row = press(nums, row, d, Act::Lane(*lane, !open), "lg-exp", key);
+            }
+            _ => {
+                for d in words(it, dy, ink) {
+                    row = row.child(d, None);
+                }
+            }
+        }
+    }
+    row
+}
+
+/// 目盛りの帯（日と時刻・鋳造の字・すべて広げる・右の欄の見出し）
+fn band(t: &Flow, ink: Ink, nums: &mut Nums, mut row: Row) -> Row {
+    for it in &t.head {
+        if let Item::ExpAll { y, w, open } = it {
+            let d = rect(6., *y, *w, 20., hex(ink.surface)).rounded(u(10.)).border_1().border_color(hex(ink.line));
+            let key = nums.panel.to_string();
+            row = press(nums, row, d.hover(|s| s.border_color(hex(GRAY.0))), Act::All(!open), "lg-expall", key);
+        }
+        for d in words(it, 0., ink) {
+            row = row.child(d, None);
+        }
+    }
+    row
+}
+
+/// ロットの字（同じ棒の 数 は同じ所に 1 回だけ。重ねると字が太る）と、隠れた作業の印
+fn labels(t: &Flow, dy: f32, seen: &dyn Fn(f32) -> bool, ink: Ink, nums: &mut Nums, mut row: Row) -> Row {
+    let mut had = HashSet::new();
+    for it in t.lots.iter().rev().flat_map(|l| &l.items) {
+        if let Item::Text { x, y, text, .. } = it {
+            if seen(*y) && had.insert((x.to_bits(), y.to_bits(), text)) {
+                for d in words(it, dy, ink) {
+                    row = row.child(d, None);
+                }
+            }
+        }
+    }
+    let mut n = 0;
+    for it in &t.over {
+        if let Item::Hidden { x, y, w, lane } = it {
+            n += 1;
+            if seen(*y) {
+                let d = rect(x - w / 2., y - 12. + dy, *w, 12., alpha(0, 0.));
+                let key = format!("{}:{lane}:{n}", nums.panel);
+                row = press(nums, row, d, Act::Lane(*lane, true), "lg-cov", key);
+            }
+        }
+        for d in words(it, dy, ink) {
+            row = row.child(d, None);
+        }
+    }
+    row
+}
+
+/// レーンの所（地 → 目盛りの線 → 棒と糸 → 字）。top・view … 見えている所（図の座標）
+fn plot(t: &Flow, dy: f32, (top, view): (f32, f32), ink: Ink, nums: &mut Nums) -> Div {
+    let seen = |y: f32| y > top - 60. && y < top + view + 60.;
+    let mut row = Row::new(div().absolute().inset_0());
+    for l in t.lanes.iter().filter(|l| l.alt) {
+        row = row.child(rect(0., l.y + dy, t.w, l.h, by(ink, ALT)), None);
+    }
+    for it in &t.head {
+        for d in rule(it, dy, ink) {
+            row = row.child(d, None);
+        }
+    }
+    row = row.child(beads(t, dy, ink), None);
+    row = labels(t, dy, &seen, ink, nums, row);
+    for l in &t.lanes {
+        // 背の高いレーンを送っても、いまどの工程かが消えないように、頭がレーンの中を付いて来る
+        let follow = if t.view.is_some() { l.cy.max((top + 16.).min(l.y + l.h - 10.)) - l.cy } else { 0. };
+        row = lane(l, dy, follow, ink, nums, row);
+    }
+    row.done()
+}
+
+/// 記号の凡例の印
+fn key_mark(k: &Key, ink: Ink) -> Option<Div> {
+    let gray = by(ink, GRAY);
+    let sw = || div().flex_none().relative().w(u(12.)).h(u(9.)).rounded(u(2.)).overflow_hidden();
+    Some(match k {
+        Key::Word("") => return None,
+        Key::Word(t) => div().flex_none().mr(u(4.)).text_size(u(11.)).font_weight(FontWeight::BOLD).text_color(hex(ink.ink)).child(*t),
+        Key::Name(t) => {
+            div().flex_none().mr(u(4.)).text_size(u(11.)).font_weight(FontWeight::BOLD).text_color(hex(ink.ink)).child(t.clone())
+        }
+        Key::Bead => sw().border(u(1.5)).border_color(gray).bg(hex(ink.surface)),
+        Key::Run => sw().border_1().border_color(gray).child(super::gantt::stripes(12., 9., 5., 2., hex(0xb8c2ca))),
+        Key::Top => div().flex_none().w(u(12.)).h(u(9.)).rounded(u(4.5)).border_1().border_color(hex(pal::AMBER_LINE)).bg(hex(WARN_SOFT)),
+        Key::End => div().flex_none().w(u(2.)).h(u(8.)).bg(hex(ink.ink)),
+        Key::Open => {
+            let g = ink.surface;
+            let c = canvas(
+                |_, _, _| (),
+                move |b: Bounds<Pixels>, _, window: &mut Window, _| {
+                    let k = f32::from(b.size.width) / 12.;
+                    let at = |x: f32, y: f32| point(b.origin.x + px(x * k), b.origin.y + px(y * k));
+                    for (r, c) in [(6., gray), (3.4, hex(g))] {
+                        let mut path = PathBuilder::fill();
+                        rhomb(&mut path, at, (6., 6., r));
+                        if let Ok(path) = path.build() {
+                            window.paint_path(path, c);
+                        }
+                    }
+                },
+            );
+            div().flex_none().size(u(12.)).child(c.size_full())
+        }
+        // 図の糸と同じ形
+        Key::Thread(curve) => {
+            let pts = if *curve {
+                // 今の画面の印の曲線（M0 7.5 C6 7.5 6 1.5 12 1.5）を点の並びに
+                let f = |t: f32| (18. * t * (1. - t) + 12. * t * t * t, 7.5 - 6. * (3. * t * t - 2. * t * t * t));
+                (0..=10).map(|i| f(i as f32 / 10.)).collect()
+            } else {
+                vec![(0., 4.5), (12., 4.5)]
+            };
+            div().flex_none().relative().w(u(12.)).h(u(9.)).child(polyline(pts, 1.5, gray.opacity(0.5)))
+        }
+    })
+}
+
+/// 下の段（色の凡例・描いた数・前から描く）と、記号の凡例の段
+fn foot(t: &Flow, cue: &str, ink: Ink, nums: &mut Nums) -> Div {
+    let swatch = |c: &u32| div().flex_none().w(u(12.)).h(u(10.)).rounded(u(2.)).bg(hex(*c));
+    let item = |(cs, name): &(Vec<u32>, String)| {
+        let marks = div().flex().flex_none().gap(u(SWATCH_GAP)).children(cs.iter().map(swatch));
+        div().flex().flex_none().items_center().gap(u(4.)).child(marks).child(name.clone())
+    };
+    let more = t.legend.len() - t.legend_n + t.legend_more;
+    let legend = div()
+        .flex()
+        .flex_1()
+        .min_w_0()
+        .overflow_hidden()
+        .items_center()
+        .gap(u(10.))
+        .font_weight(FontWeight::BOLD)
+        .text_color(hex(ink.ink))
+        .children(t.legend[..t.legend_n].iter().map(item))
+        .when(more > 0, |d| {
+            d.child(div().flex_none().font_weight(FontWeight::NORMAL).text_color(hex(ink.muted)).child(format!("ほか {more}")))
+        });
+    let mut row = Row::new(div().flex().flex_none().items_center().gap(u(12.)).h(u(FOOT_ROW)).overflow_hidden()).child(legend, None);
+    if let Some((order, n, all)) = &t.shown {
+        let d = div().flex_none().font_weight(FontWeight::BOLD).text_color(hex(ink.ink)).child(format!("{order}に {n}／{all} ロット"));
+        row = row.child(d, None);
+    }
+    let btn = |h: f32, t: &str| {
+        let d = div().flex().flex_none().items_center().h(u(h)).border_1().bg(hex(ink.surface)).text_size(u(12.));
+        d.child(t.to_string())
+    };
+    match &t.note {
+        Some(FitNote::All(t)) => {
+            let b = btn(20., "前から描く").px(u(6.)).rounded(u(3.)).border_color(hex(ink.line)).text_color(hex(ink.ink));
+            let key = format!("{}:front", nums.panel);
+            let inner = Row::new(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .gap(u(8.))
+                    .h(u(24.))
+                    .pl(u(10.))
+                    .pr(u(4.))
+                    .rounded(u(4.))
+                    .bg(hex(pal::INFO_SOFT))
+                    .text_color(hex(pal::INFO_INK))
+                    .font_weight(FontWeight::BOLD),
+            )
+            .child(div().when(!cue.is_empty(), |d| d.mr(u(8.))).child(cue.to_string()), None)
+            .child(div().child(t.clone()), None);
+            let b = b.font_weight(FontWeight::NORMAL).hover(|s| s.border_color(hex(pal::INFO_INK)));
+            row = row.child(press(nums, inner, b, Act::Front(true), "lg-fit", key).done(), None);
+        }
+        Some(FitNote::Front) => {
+            let b = btn(24., "↕ 全部描く").px(u(8.)).rounded(u(4.)).border_color(hex(pal::INFO_INK));
+            let b = b.text_color(hex(pal::INFO_INK)).font_weight(FontWeight::BOLD);
+            let key = format!("{}:all", nums.panel);
+            row = press(nums, row, b, Act::Front(false), "lg-fit", key);
+        }
+        None => {}
+    }
+    let keys =
+        t.keys.iter().map(|(k, name)| div().flex().flex_none().items_center().gap(u(4.)).children(key_mark(k, ink)).child(name.clone()));
+    let keys = div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(u(12.))
+        .h(u(KEY_ROW))
+        .mt(u(4.))
+        .overflow_hidden()
+        .text_size(u(11.5))
+        .text_color(hex(ink.muted))
+        .children(keys);
+    let foot = div().absolute().left_0().right_0().bottom_0().text_size(u(12.)).whitespace_nowrap().child(row.done());
+    foot.when(!t.keys.is_empty(), |d| d.child(keys))
+}
+
+/// 送りの棒（右の溝。つまみの長さは見える高さ ÷ 図の高さ）
+fn bar(h: f32, all: f32, top: f32, ink: Ink) -> Div {
+    let th = (h * h / all).max(24.);
+    let y = (h - th) * (top / (all - h).max(1.)).clamp(0., 1.);
+    let thumb = div().absolute().left(u(2.)).right(u(2.)).top(u(y)).h(u(th)).rounded(u(4.)).bg(alpha(ink.muted, 0.55));
+    div().absolute().right_0().top_0().w(u(10.)).h_full().child(thumb)
+}
+
+/// 図と下の段。w … 中身の幅
+pub fn flow(t: &Flow, w: f32, ink: Ink, scroll: Option<&ScrollHandle>, nums: &mut Nums) -> Div {
+    if !t.empty.is_empty() {
+        return note(&t.empty, ink);
+    }
+    let frame = || div().relative().size_full();
+    let Some((view, sc)) = t.view.zip(scroll) else {
+        let body = div().absolute().top_0().left_0().w(u(t.w)).h(u(t.h)).child(plot(t, 0., (0., t.h), ink, nums));
+        let head = band(t, ink, nums, Row::new(div().absolute().inset_0())).done();
+        return frame().child(body.child(head)).when(t.low < 2, |d| d.child(foot(t, "", ink, nums)));
+    };
+    // 送る箱（目盛りの帯の下）と、上に留める目盛りの帯
+    let k = f32::from(u(1.)).max(0.01);
+    let all = t.h - t.ax;
+    let top = (-f32::from(sc.offset().y) / k).clamp(0., (all - view).max(0.));
+    let inner = div().flex_none().relative().w(u(t.w)).h(u(all)).child(plot(t, -t.ax, (top + t.ax, view), ink, nums));
+    let sbox = div()
+        .id(gpui::SharedString::from(format!("lg-scroll={}", nums.panel)))
+        .absolute()
+        .left_0()
+        .top(u(t.ax))
+        .w(u(w))
+        .h(u(view))
+        .flex()
+        .flex_col()
+        .overflow_y_scroll()
+        .track_scroll(sc)
+        .child(inner);
+    let head = Row::new(div().absolute().left_0().top_0().w(u(w)).h(u(t.ax)).border_b_1().border_color(hex(ink.line)));
+    // いまの線の頭は、目盛りの帯にも続けて出す
+    let mut head = band(t, ink, nums, head).done().overflow_hidden();
+    for it in &t.head {
+        if let Item::Line { p, kind: Rule::Now } = it {
+            head = head.children(vline(p[0], (p[1], t.ax), 1.4, (4., 3.), hex(NOW.0)));
+        }
+    }
+    // 続きのレーンの数は、下の段があればそこに、無ければ図の下の端の段に（図の棒の上に札を重ねない）
+    let cue = rest(t.lanes.iter().map(|l| (l.y, l.h)), t.ax + top + view, top + view >= all - 2.);
+    let pill = t.low == 2 && !cue.is_empty();
+    let more = (view >= TINY || pill) && top + view < all - 2.;
+    let fade = gpui::linear_gradient(
+        180.,
+        gpui::linear_color_stop(hex(ink.surface).opacity(0.), 0.),
+        gpui::linear_color_stop(hex(ink.surface), 0.7),
+    );
+    let shade = div().absolute().left_0().top(u(t.ax + view - CUE)).w(u(t.w)).h(u(CUE)).bg(fade);
+    let left =
+        div().absolute().left_0().top(u(t.ax + view)).w(u(t.w)).h(u(REST_ROW)).flex().items_center().justify_center().when(pill, |d| {
+            let c = hex(if ink.night() { ink.ink } else { pal::INFO_INK });
+            let tag = div().flex().items_center().h(u(18.)).px(u(8.)).rounded(u(9.)).border_1().border_color(c).bg(hex(ink.surface));
+            d.child(tag.text_size(u(12.)).font_weight(FontWeight::BOLD).text_color(c).child(cue.clone()))
+        });
+    let rail = div().absolute().left(u(t.w)).right_0().top(u(t.ax)).h(u(view)).child(bar(view, all, top, ink));
+    frame()
+        .child(sbox)
+        .child(head)
+        .when(more, |d| d.child(shade))
+        .when(pill, |d| d.child(left))
+        .child(rail)
+        .when(t.low < 2, |d| d.child(foot(t, &cue, ink, nums)))
+}

@@ -218,8 +218,11 @@ pub fn focus(r: (f32, f32), g: (f32, f32, f32, f32), ed: f32, win_w: f32) -> ((f
 }
 
 /// 焦点の枠の下の札の字（確定後と同じ大きさ／確定後の n%）。
-pub fn focus_tag(r: (f32, f32), z: f32) -> String {
-    if z < 1. {
+/// ロットの流れは縮めずに枠の大きさで描き直すので、描く本数が確定後と替わることがある（並びは同じと言わない）。
+pub fn focus_tag(r: (f32, f32), z: f32, visual: &str) -> String {
+    if z < 1. && visual == "lotgantt" {
+        format!("確定後の {}% の大きさで描いています（確定後は描く本数が変わることがあります）", (z * 100.).round())
+    } else if z < 1. {
         format!("確定後の {}%（空きに入るよう縮めています。並びは確定後と同じ）", (z * 100.).round())
     } else {
         format!("確定後と同じ大きさ（{}×{}）。並び・字の置き場も同じ", r.0.round(), r.1.round())
@@ -1746,7 +1749,7 @@ impl Compose {
         } else if self.is_board() || self.is_link() {
             "合わせた表・別のデータと合わせる組み方は、後の段（G2c-4）で移します".into()
         } else {
-            "稼働を見る形（ABC 分析・ロットの流れ）の組み方は、後の段（G2c-4）で移します".into()
+            "この形の組み方は、後の段（G2c-4）で移します".into()
         };
         let src = s(&self.p, "source").to_string();
         let design = (pane == "design").then(|| super::look::design(&self.p, self.chartish()));
@@ -2201,7 +2204,9 @@ mod tests {
         assert_eq!(width(800., None, None), (600., 170.), "窓に収め、右に 480 を残す");
         let ((x, _, w, _), z) = focus((704., 494.), (16., 170., 1696., 970.), 720., 1728.);
         assert_eq!((z, w, x), (1., 704., 16. + ((1728f32 - 744. - 16. - 16. - 704.) / 2.).round()));
-        assert_eq!(focus_tag((704., 494.), 1.), "確定後と同じ大きさ（704×494）。並び・字の置き場も同じ");
+        assert!(focus_tag((704., 494.), 0.93, "lotgantt").contains("描く本数が変わる"));
+        assert!(focus_tag((704., 494.), 0.93, "table").contains("並びは確定後と同じ"));
+        assert_eq!(focus_tag((704., 494.), 1., "lotgantt"), "確定後と同じ大きさ（704×494）。並び・字の置き場も同じ");
         let (_, z) = focus((704., 494.), (16., 170., 1248., 540.), 720., 1280.);
         assert!(z < 1.);
     }

@@ -23,6 +23,7 @@ pub mod grid;
 pub mod kpilay;
 pub mod long;
 pub mod look;
+pub mod lotflow;
 pub mod ltkind;
 pub mod menu;
 pub mod numfmt;

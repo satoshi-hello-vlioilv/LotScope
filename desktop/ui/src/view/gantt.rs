@@ -22,31 +22,36 @@ const WARN: u32 = 0x8a4b0f;
 const MSG: u32 = 0x55636b;
 const UNIT: u32 = 0x66737a;
 
+/// 箱の中に斜めの縞を描く（長さは窓の px）
+pub(super) fn paint_stripes(b: Bounds<gpui::Pixels>, step: f32, width: f32, color: Hsla, window: &mut gpui::Window) {
+    let (dx, sw) = (step * std::f32::consts::SQRT_2, width * std::f32::consts::SQRT_2);
+    let (x0, y0) = (f32::from(b.origin.x), f32::from(b.origin.y));
+    let (bw, bh) = (f32::from(b.size.width), f32::from(b.size.height));
+    let mut path = PathBuilder::fill();
+    let mut x = 0.;
+    let mut any = false;
+    while x < bw + bh {
+        let p = |x: f32, y: f32| point(px(x0 + x), px(y0 + y));
+        path.move_to(p(x, 0.));
+        path.line_to(p(x + sw, 0.));
+        path.line_to(p(x + sw - bh, bh));
+        path.line_to(p(x - bh, bh));
+        path.close();
+        any = true;
+        x += dx;
+    }
+    if let Some(path) = any.then(|| path.build().ok()).flatten() {
+        window.with_content_mask(Some(ContentMask { bounds: b }), |window| window.paint_path(path, color));
+    }
+}
+
 /// 斜めの縞（右上がり）。step … 縞と縞の間（縞に直角）・width … 縞の太さ
-fn stripes(w: f32, h: f32, step: f32, width: f32, color: Hsla) -> impl IntoElement {
+pub(super) fn stripes(w: f32, h: f32, step: f32, width: f32, color: Hsla) -> impl IntoElement {
     canvas(
         |_, _, _| (),
         move |b: Bounds<gpui::Pixels>, _, window, _| {
             let k = f32::from(b.size.width) / w.max(0.1);
-            let (dx, sw) = (step * k * std::f32::consts::SQRT_2, width * k * std::f32::consts::SQRT_2);
-            let (x0, y0) = (f32::from(b.origin.x), f32::from(b.origin.y));
-            let (bw, bh) = (f32::from(b.size.width), f32::from(b.size.height));
-            let mut path = PathBuilder::fill();
-            let mut x = 0.;
-            let mut any = false;
-            while x < bw + bh {
-                let p = |x: f32, y: f32| point(px(x0 + x), px(y0 + y));
-                path.move_to(p(x, 0.));
-                path.line_to(p(x + sw, 0.));
-                path.line_to(p(x + sw - bh, bh));
-                path.line_to(p(x - bh, bh));
-                path.close();
-                any = true;
-                x += dx;
-            }
-            if let Some(path) = any.then(|| path.build().ok()).flatten() {
-                window.with_content_mask(Some(ContentMask { bounds: b }), |window| window.paint_path(path, color));
-            }
+            paint_stripes(b, step * k, width * k, color, window);
         },
     )
     .absolute()
@@ -82,7 +87,7 @@ fn cut(x: f32, y: f32, h: f32, left: bool) -> impl IntoElement {
 }
 
 /// 縦の線（on 引いて off 空ける。off 0 は実線）
-fn vline(x: f32, (y0, y1): (f32, f32), w: f32, (on, off): (f32, f32), color: Hsla) -> Vec<Div> {
+pub(super) fn vline(x: f32, (y0, y1): (f32, f32), w: f32, (on, off): (f32, f32), color: Hsla) -> Vec<Div> {
     if off == 0. {
         return vec![rect(x - w / 2., y0, w, y1 - y0, color)];
     }

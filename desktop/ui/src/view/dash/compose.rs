@@ -1022,13 +1022,14 @@ impl Dashboard {
         for (_, d) in secs {
             main = main.child(d);
         }
+        // 次の節に押し上げられた見出しは、右の欄の上の端で切る（前はタブの帯まで白く覆った）
         let pinned = self.de_pinned().map(|(k, y)| {
-            de_step(&v.steps[k])
+            let step = de_step(&v.steps[k])
                 .id("de-pinned")
                 .absolute()
                 .top(u(y))
-                .left(u(MAIN_PL))
-                .right(u(2.))
+                .left_0()
+                .right_0()
                 .pt(u(8.))
                 .bg(hex(pal::SURFACE))
                 // 押下は下へ通さず、ホイールは通す（貼った見出しの上でも欄を送れる。今の画面の sticky と同じ）
@@ -1038,7 +1039,8 @@ impl Dashboard {
                     Row::new(div().absolute().top_0().left_0().size_full())
                         .child(div().size_full(), Some(probe::id("de-pinned", None)))
                         .done(),
-                )
+                );
+            div().absolute().top_0().left(u(MAIN_PL)).right(u(2.)).h(u(PINNED + y)).overflow_hidden().child(step)
         });
         // 割る数・基準の数の面は、右の欄の上に重ねる引き出し（今の画面の placePop: 題・やめる・当てる・カラムの欄は覆わない）。
         // 高さは中身まで（今の画面は欄の高さいっぱいで、並びの下が大きく空く）。下の欄は淡い幕で退かせ、面だけを前に見せる
@@ -1443,11 +1445,12 @@ impl Dashboard {
         r.child(d.child(rest.child(word).child(rank_badge(&l.rest)), None).done().w_full(), None)
     }
 
-    /// 稼働の組み方（.de-ops: 作業の区間の列・色分け・棒の字と、稼働率の決まり）。
-    fn de_ops(&mut self, o: &opstab::Ops, cx: &mut Cx) -> Div {
+    /// 稼働の組み方（.de-ops: 作業の区間の列・色分け・棒の字と、稼働率の決まり）。tail … 期間・条件・連動の下に出す分
+    fn de_ops(&mut self, o: &opstab::Ops, tail: bool, cx: &mut Cx) -> Div {
         use opstab::Ctl;
         let mut col = div().flex().flex_col().gap(u(8.));
-        for (label, xs) in &o.rows {
+        let at = o.split.unwrap_or(o.rows.len());
+        for (label, xs) in if tail { &o.rows[at..] } else { &o.rows[..at] } {
             let mut r = de_row(label, div().items_center()).line(LabelLine::First);
             if label.chars().count() > 4 {
                 r = r.wide();
@@ -1456,14 +1459,22 @@ impl Dashboard {
                 r = match x {
                     Ctl::Sel(n, t) => r.child(self.de_select(n, t, 0., cx), Some(probe::id(n, None))),
                     Ctl::Word(t) => r.child(div().flex_none().text_size(u(12.5)).text_color(hex(pal::H_META)).child(*t), None),
-                    Ctl::Hint(t) => r.child(hint(t).w_full(), None),
+                    Ctl::Hint(t) => r.child(hint(t), None),
                     // 選ぶまで図が出ないので、琥珀の枠で促す（.is-need）
                     Ctl::Need(n, t) => r.child(
                         self.de_select(n, t, 0., cx).border_color(hex(NEED.0)).shadow(ring_shadow(NEED.1)),
                         Some(probe::id(n, None)),
                     ),
                     Ctl::Segs(n, list) => r.child(ops_segs(n, list, cx), None),
-                    Ctl::Chips(xs) => cls_chips(r, xs, cx),
+                    Ctl::Chips(n, xs) => cls_chips(r, n, xs, cx),
+                    Ctl::Auto(t) => {
+                        let d = pv_chip(PV_ROW).opacity(0.75).gap(u(6.)).child(line(t.clone()));
+                        r.child(d.child(div().text_size(u(11.)).font_weight(FontWeight::NORMAL).child("自動")), None)
+                    }
+                    Ctl::Warn(t) => {
+                        let t = hint(t).w_full().text_color(hex(pal::WARN_INK)).font_weight(FontWeight::BOLD);
+                        r.child(t, None)
+                    }
                     Ctl::Note(t) => {
                         let t = div().flex_none().text_size(u(12.5)).font_weight(FontWeight::BOLD).text_color(hex(NOTE)).child(t.clone());
                         r.child(t, None)
@@ -1489,7 +1500,13 @@ impl Dashboard {
                     }
                 };
             }
+            if o.parts.contains(label) {
+                col = col.child(div().h(u(1.)).my(u(2.)).bg(hex(pal::LINE)));
+            }
             col = col.child(r.done());
+        }
+        if !tail && o.split.is_some() {
+            return col;
         }
         // 式の途中で折れないよう、文ごとに行を分ける
         let lines = o.hint.split_inclusive('。').fold(vec![String::new()], |mut v, t| {
@@ -1557,7 +1574,7 @@ impl Dashboard {
             m = m.child(self.de_sent(s, cx));
         }
         if let Some(o) = &v.ops {
-            m = m.child(self.de_ops(o, cx));
+            m = m.child(self.de_ops(o, false, cx));
         }
         // 値の計算の段（値があるとき。今の画面と同じく文のすぐ下・期間の上。文の値の並びと同じ）
         if let Some(b) = &v.band {
@@ -1597,6 +1614,9 @@ impl Dashboard {
                     .done(),
             );
         }
+        if let Some(o) = v.ops.as_ref().filter(|o| o.split.is_some()) {
+            m = m.child(self.de_ops(o, true, cx));
+        }
         // ③ 形・④ 置き方（数字のパネルのとき。model::kpilay::klay）
         out.push((Some(1), m));
         m = sec(2);
@@ -1613,14 +1633,13 @@ impl Dashboard {
     /// 上に貼る見出し（今の画面の .de-pane .de-step の sticky: 節の頭が面の上より上へ送られ、節の終わりがまだ見えている間。
     /// 次の節が来ると押し上げられる）。返す物は節の番号と、貼る見出しの上端（0 か、押し上げられた負の値）。前に並べた位置で決める
     fn de_pinned(&self) -> Option<(usize, f32)> {
-        const HEAD: f32 = 42.;
         let top = f32::from(self.de_scroll.bounds().top());
         let dy = f32::from(self.de_scroll.offset().y);
         self.de_secs.iter().enumerate().find_map(|(i, k)| {
             let k = (*k)?;
             let b = self.de_scroll.bounds_for_item(i)?;
             let (t, btm) = (f32::from(b.top()) + dy - top, f32::from(b.bottom()) + dy - top);
-            (t < 0. && btm > 0.).then_some((k, (btm - HEAD).min(0.)))
+            (t < 0. && btm > 0.).then_some((k, (btm - PINNED).min(0.)))
         })
     }
 
@@ -2039,17 +2058,17 @@ fn ops_segs(name: &'static str, list: &[opstab::Seg], cx: &mut Cx) -> Div {
     row.done()
 }
 
-/// 品種の列の札（緑の丸い札。2 つ目からは ← で前へ。札の間の × は組み合わせの印）
-fn cls_chips(mut r: DeRow, xs: &[String], cx: &mut Cx) -> DeRow {
+/// 品種・キーの列の札（緑の丸い札。2 つ目からは ← で前へ。札の間の × は組み合わせの印）
+fn cls_chips(mut r: DeRow, name: &str, xs: &[String], cx: &mut Cx) -> DeRow {
     for (i, c) in xs.iter().enumerate() {
         let mut ch = Row::new(pv_chip(PV_ROW)).child(div().child(line(c.clone())), None);
         if i > 0 {
-            let id = probe::id("de-clsl", Some(&i.to_string()));
+            let id = probe::id(&format!("{name}l"), Some(&i.to_string()));
             let b = div().flex().flex_none().items_center().justify_center().size(u(20.)).rounded(u(999.)).text_size(u(12.));
             let b = b.hover(|s| s.bg(alpha(0xffffff, 0.25))).child("←");
             ch = ch.child(press(b, &id, DeAct::Cls(i, true), cx), Some(id));
         }
-        let id = probe::id("de-clsx", Some(&i.to_string()));
+        let id = probe::id(&format!("{name}x"), Some(&i.to_string()));
         ch = ch.child(chip_x(&id, DeAct::Cls(i, false), cx), Some(id));
         r = r.child(ch.done(), None);
         if i + 1 < xs.len() {
@@ -2139,6 +2158,8 @@ impl DeRow {
 /// 右の欄（① ② の文）の左の余白（#dbEditor .de-main: padding-left 6。設備の欄〈.de-sub〉が左へ 6 はみ出す分。
 /// 前は写し漏れて、設備の欄の左の縁が送る箱で切れていた: 段 G2c-4a の自分の見直し）。
 const MAIN_PL: f32 = 6.;
+/// 上に貼る節の見出しの高さ
+const PINNED: f32 = 42.;
 /// 従の段の地と字（.de-sub: --de-sub-bg #eaf1f5・--de-sub-ink #4f5d69）。
 pub(super) const SUB_BG: u32 = 0xeaf1f5;
 pub(super) const SUB_INK: u32 = 0x4f5d69;
@@ -2406,7 +2427,7 @@ impl Dashboard {
                     .hover(|s| s.text_color(hex(pal::INK)).border_color(hex(pal::H_INPUT)))
             };
             let (id, a) = if ops {
-                (probe::id("de-opick", Some(&r.key)), DeAct::OpsPick(r.key.clone()))
+                (probe::id(if r.word == Some("キー") { "de-okeyp" } else { "de-opick" }, Some(&r.key)), DeAct::OpsPick(r.key.clone()))
             } else {
                 (probe::id("de-add", Some(&format!("{role}|{}", r.key))), DeAct::Add(role.into(), r.key.clone()))
             };
@@ -2446,5 +2467,14 @@ fn de_step(s: &mc::Step) -> Div {
                 .child(s.no.to_string()),
         )
         .child(div().text_size(u(15.)).font_weight(FontWeight::EXTRA_BOLD).child(s.name.clone()))
-        .child(div().text_size(u(12.)).font_weight(FontWeight::SEMIBOLD).text_color(hex(pal::MUTED)).child(s.small.clone()))
+        // GPUI は箱の下の端でそろえるので、小さい字は題の字の下の線まで上げる
+        .child(
+            div()
+                .relative()
+                .bottom(u(1.4))
+                .text_size(u(12.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(hex(pal::MUTED))
+                .child(s.small.clone()),
+        )
 }

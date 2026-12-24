@@ -112,6 +112,8 @@ pub struct Dashboard {
     pc_wait: Option<Task<()>>,
     /// 割る数・基準の数の面の並びの送り（作った数を作ったら、その行まで送る）
     pc_scroll: gpui::ScrollHandle,
+    /// 縦に送るロットの流れの、パネルごとの送った所
+    lot_scroll: std::collections::HashMap<String, gpui::ScrollHandle>,
     /// Esc で閉じた面を開いた札（割る数の札は Some(値の番号)・足す札は None）。次に何かを押すまで焦点の輪を描く（今の画面の焦点の戻り）
     pc_back: Option<Option<usize>>,
     /// 組む所の選ぶ欄の幅（見せる値の sel_w を描くたびに写す）
@@ -290,6 +292,7 @@ impl Dashboard {
             pc_focus: cx.focus_handle(),
             pc_wait: None,
             pc_scroll: gpui::ScrollHandle::new(),
+            lot_scroll: Default::default(),
             pc_back: None,
             de_sel_w: Default::default(),
             de_scroll: gpui::ScrollHandle::new(),
@@ -539,6 +542,15 @@ impl Dashboard {
         let body = screen::body(&self.input, cur).clone();
         let sl = slice::of(&memo, "slice", &id).clone();
         (id, memo, body, sl)
+    }
+
+    /// ロットの流れの見え方を替える（この画面のあいだだけ）
+    fn lot_act(&mut self, id: &str, a: crate::model::lotflow::Act, cx: &mut Context<Self>) {
+        let (cur, _) = screen::current(&self.input);
+        let panels = screen::body(&self.input, cur)["panels"].as_array();
+        let Some(p) = panels.and_then(|ps| ps.iter().find(|p| p["id"] == id)).cloned() else { return };
+        self.input.lots.entry(id.to_string()).or_default().act(&p, a);
+        cx.notify();
     }
 
     /// 覚えを書き替えて、組みが変わったパネルだけ引き直す（今の画面の remember と refresh(false)）。
@@ -1754,6 +1766,7 @@ impl Render for Dashboard {
                         cx.notify();
                     }
                     panel::Hit::EqList => {}
+                    panel::Hit::Lot(a) => me.lot_act(&pid, *a, cx),
                     // 押す・ダブルクリック（2 回目は同じ数なので何もしない）で明細を開く
                     panel::Hit::Dr(dr) => me.open_drill(&pid, dr, w, cx),
                     panel::Hit::Edit => me.edit_panel(&pid, cx),
@@ -1768,7 +1781,9 @@ impl Render for Dashboard {
                 .into_any_element()
             };
             let mid = id.clone();
-            let mut el = panel::render(&p, radius, window, ed, &mut hook).on_mouse_down(
+            let scroll = matches!(&p.body, crate::model::screen::Body::Lots(f) if f.view.is_some())
+                .then(|| self.lot_scroll.entry(id.clone()).or_default().clone());
+            let mut el = panel::render(&p, radius, window, ed, scroll.as_ref(), &mut hook).on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |me, e: &gpui::MouseDownEvent, w, cx| {
                     cx.stop_propagation();

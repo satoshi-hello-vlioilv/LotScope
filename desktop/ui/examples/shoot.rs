@@ -8,7 +8,8 @@
 //! 大きさは利用者の PC と同じ（2160×1440・125% → 論理 1728×1152 を 1.25 倍で描く）。撮った画像は `<状態>-<幅>x<高さ>.png`。
 //! --variant は案の口（ls_ui::variant。案の値の JSON を画面に渡す。改良の案を GPUI の現物で撮る。program/docs/GPUI_PLAN.md）。
 //! 状態 `act<n>`（段 G2）は、押す操作の筋書きの表 program/tests/fixtures/gpui_dash_acts.json の n 番目（1 から）の手順を押してから撮る
-//! （本物の押下。examples/common/scene.rs の click）。どの状態も、撮る前に覚え（/api/ui-state）を空にする（前の状態の選びを持ち越さない）。
+//! （本物の押下。examples/common/scene.rs の click）。筋書きに "flow": true がある物は、環境変数 TPA_UI_FLOW=1 で流す
+//! （工程を流れるロットの場面）。どの状態も、撮る前に覚え（/api/ui-state）を空にする（前の状態の選びを持ち越さない）。
 
 #[path = "common/scene.rs"]
 mod scene;

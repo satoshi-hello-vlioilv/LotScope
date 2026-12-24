@@ -53,6 +53,8 @@ pub enum Hit {
     Eq(String),
     EqOpen,
     EqList,
+    /// ロットの流れの、レーンを広げる・まとめる・前から描く
+    Lot(crate::model::lotflow::Act),
     /// 数（明細を開く印）
     Dr(Dr),
     /// 見出しの道具（段 G2c）: 組む（見ているときは編集に入る）・複製・消す（もう一度押すと消える）・狭いパネルの ⋯
@@ -208,7 +210,8 @@ fn title(p: &Panel, ink: Ink) -> Div {
 /// パネルを描く（x・y は窓の座標）。
 /// radius は面の角の丸み（案の口 panel.radius。既定は CSS の --radius 10）。
 /// ed は編集のとき（選んだパネル・引いているパネル）。
-pub fn render(p: &Panel, radius: f32, window: &Window, ed: Option<&EditVm>, mut hook: Hook) -> Div {
+/// scroll … 縦に送るロットの流れの、送った所
+pub fn render(p: &Panel, radius: f32, window: &Window, ed: Option<&EditVm>, scroll: Option<&gpui::ScrollHandle>, mut hook: Hook) -> Div {
     let r = p.rect;
     let (sel, dragged) = ed.map(|e| (e.sel == p.id, e.drag == p.id)).unwrap_or((false, false));
     // 字と線の色（夜の枠は暗い地に明るい字）
@@ -511,6 +514,7 @@ pub fn render(p: &Panel, radius: f32, window: &Window, ed: Option<&EditVm>, mut 
                 body.child(chart(&p.body, p.body_w, window, ink, &p.look.style, &mut nums))
             }
             Body::Gantt(t) => body.child(super::gantt::gantt(t, p.body_w, ink)),
+            Body::Lots(t) => body.child(super::lotflow::flow(t, p.body_w, ink, scroll, &mut nums)),
             Body::Abc(t) => body.child(super::abc::abc(t, p.body_w, p.body_h, ink, &mut nums)),
             Body::Table(t) => body.child(super::ptable::render(t, ink, &mut nums)),
             Body::Board(b, f, ws) => body.child(table::render(b, f, ws, ink, &mut nums)),

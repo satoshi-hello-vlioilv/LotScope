@@ -14,12 +14,12 @@
 //    （▲ は糸の上に乗る）。直線の形（既定）は曲線を描かない
 // 4. スクロールで全部: 答えの全ロットを描く・図が縦に送れて横には送れない・目盛りの帯（写し）は送る箱の外の上に残り、送った後も帯の下に
 //    レーンが覗かない・最後のレーンの下の端まで送れる・背の高いレーンの名前は上の端から 24px 以内。前から描く形（既定）は送る箱を持たない
-//    送る箱の下に「▼ 送ると続きのレーン」があり、いちばん下まで送ると消える。背の高いレーンの真ん中まで送ると、そのレーンの頭（工程名・右の平均）が
-//    送る箱の見える所に付いて来る（帯の名前は帯の所に留まる）。下の段に「全 n ロットを描いています［前から描く］」。押すと前から入るだけ描き
+//    送る箱の下（下の段か、図の下の端の札）に「▼ あと n レーン」があり、いちばん下まで送ると消える。背の高いレーンの真ん中まで送ると、そのレーンの頭（工程名・右の平均）が
+//    送る箱の見える所に付いて来る（帯の名前は帯の所に留まる）。下の段に「全 n ロット［前から描く］」。押すと前から入るだけ描き
 //    （送る箱が無くなり「n／全部 ロット」と「↕ 全部描く」）、「↕ 全部描く」で全部に戻す。パネルの決め（ops.fit）は替えない
 //    凡例の待ちの糸の印は、滑らかな糸なら曲線（.lg-k-cur）、直線なら直線（.lg-k-str）
 // 5. 入り切る組（パネルが高い）でスクロールで全部にしても、送る箱を作らない（要らないスクロールをしない）
-// 6. 組む所の「多いとき」「糸」の行が 1 段に収まり、押すと ops.fit・ops.thread が替わって描き直す。読めた例（開始 → 終了）は作業終了の行の下
+// 6. 組む所の「多いとき」「待ちの線」の行が 1 段に収まり、押すと ops.fit・ops.thread が替わって描き直す。読めた例（開始 → 終了）は作業終了の行の下
 // 7. 頁の誤りが無い
 // 全部合えば終了コード 0
 import { launch, sleep, waitDash } from "./ui-harness.mjs";
@@ -97,9 +97,9 @@ const scrolled = (p, id) => p.evaluate(async ([id]) => {
 
 /** 送る箱の形: ▼ の知らせが見えるか・下の段の知らせ・凡例の糸の印 */
 const boxLook = (p, id) => p.evaluate(([id]) => {
-  const box = document.querySelector(`#dashGrid .db-p[data-id="${id}"]`), cue = box.querySelector(".lg-cue");
+  const box = document.querySelector(`#dashGrid .db-p[data-id="${id}"]`), cue = [...box.querySelectorAll(".lg-left")].find((x) => getComputedStyle(x).display !== "none" && x.getBoundingClientRect().height > 0);
   const on = box.querySelector(".og-foot .lg-allon"), btn = box.querySelector(".og-foot .lg-allbtn"), shown = box.querySelector(".og-foot [data-lg-shown]");
-  return { sbox: !!box.querySelector(".lg-sbox"), cue: !!cue && getComputedStyle(cue).display !== "none" && cue.getBoundingClientRect().height > 0,
+  return { sbox: !!box.querySelector(".lg-sbox"), cue: cue ? cue.textContent : "",
     on: on ? on.textContent.trim() : null, front: !!(on && on.querySelector('[data-lg-fit="front"]')), all: !!(btn && btn.matches('[data-lg-fit="all"]')),
     shown: shown ? shown.dataset.lgShown : null, kcur: !!box.querySelector(".lg-keyrow .lg-k-cur"), kstr: !!box.querySelector(".lg-keyrow .lg-k-str") };   // 記号の凡例は下の段の 2 段目（版 3.174.0）
 }, [id]);
@@ -169,8 +169,13 @@ try {
     // 4. スクロールで全部（低いパネル 2 枚: 時刻の軸と経過時間の軸）・前から描く（既定）
     await setLayout(p, { rows: 8, panels: [panel("cap", {}, 0, 2), panel("all", { fit: "all" }, 2, 2),
       panel("el", { fit: "all", axis: "elapsed", order: "lead" }, 4, 4)] });
+    // 低いパネルで入るのが数本だけなら、同じ時刻の作業をまとめて始める（版 3.191.0）。広げるを押すと、前から入るだけ
+    const cap0 = await look(p, "cap");
+    // レーンが入り切らない高さでは図を縦に送り、「すべて広げる」は上に残す目盛りの帯（lg-stick）の方が押せる
+    await ((await p.$(`${P("cap")} .lg-stick [data-lg-expall]`)) || (await p.$(`${P("cap")} [data-lg-expall]`))).click(); await settle(p);
+    check(`${tag} 4. 前から描く（既定）の低いパネルは、まとめた形で広げた形より多く描く（${cap0 && cap0.drawn}／${cap0 && cap0.lots}）`, cap0 && cap0.drawn > 8, cap0 && [cap0.drawn, cap0.lots]);
     const cap = await look(p, "cap"), all = await look(p, "all"), el = await look(p, "el");
-    check(`${tag} 4. 前から描く（既定）は送る箱を持たず、全部は描かない（${cap && cap.drawn}／${cap && cap.lots}）`, cap && !cap.scroll && cap.drawn < cap.lots, cap && [cap.drawn, cap.lots]);
+    check(`${tag} 4. 前から描く（既定）で「すべて広げる」を押すと、全部は描かない（${cap && cap.drawn}／${cap && cap.lots}）`, cap && cap.drawn < cap.lots && cap.drawn < cap0.drawn, cap && [cap.drawn, cap.lots]);
     for (const [nm, x] of [["時刻の軸", all], ["経過時間の軸", el]]) {
       const s = x && x.scroll;
       check(`${tag} 4. ${nm}: 全ロット（${x && x.lots}）を描き、縦に送れて横には送れない`, x && x.drawn === x.lots && s && s.sh > s.ch + 10 && s.sw <= s.cw + 1, x && [x.drawn, x.lots, s]);
@@ -180,12 +185,12 @@ try {
     }
     // ▼ の知らせ（送った後は scrolled がいちばん下まで送っている）・付いて来るレーンの頭・下の段の知らせ・凡例
     const bx = await boxLook(p, "el");
-    check(`${tag} 4. いちばん下まで送ると ▼ の知らせが消え、下の段に「全 n ロットを描いています［前から描く］」`,
-      bx.sbox && !bx.cue && bx.front && /^全 \d+ ロットを描いています/.test(bx.on || "") && !bx.all, bx);
+    check(`${tag} 4. いちばん下まで送ると ▼ の知らせが消え、下の段に「全 n ロット［前から描く］」`,
+      bx.sbox && !bx.cue && bx.front && /^全 \d+ ロット前から描く$/.test(bx.on || "") && !bx.all, bx);
     await p.evaluate(() => { const sc = document.querySelector('#dashGrid .db-p[data-id="el"] .lg-scroll'); sc.scrollTop = 0; });
     await sleep(250);
     const b0 = await boxLook(p, "el");
-    check(`${tag} 4. 送る前は ▼ の知らせが見える`, b0.cue, b0);
+    check(`${tag} 4. 送る前は、あと何レーンあるかが見える`, /^▼ あと [1-9]\d* レーン$/.test(b0.cue), b0);
     const hd = await headAt(p, "el");
     check(`${tag} 4. 背の高いレーン（${hd && hd.tall}px）の真ん中まで送ると、工程名が送る箱の見える所に付いて来る（帯の名前は動かない）・戻すと元の所`,
       hd && hd.inView && hd.mid > 0 && hd.top <= 40 && hd.bandsMoved === 0 && hd.dy === 0, hd);
@@ -229,7 +234,7 @@ try {
       const segs = [...r.querySelectorAll(".de-seg")];
       return { label: r.querySelector(".de-l")?.textContent.trim(), names: segs.map((x) => x.textContent.trim()), lines: new Set(segs.map((x) => Math.round(x.getBoundingClientRect().top))).size };
     }));
-    check(`${tag} 6. 組む所に「多いとき」（前から描く・スクロールで全部）と「糸」（直線・滑らか）の行。どちらも 1 段`,
+    check(`${tag} 6. 組む所に「多いとき」（前から描く・スクロールで全部）と「待ちの線」（直線・滑らか）の行。どちらも 1 段`,
       rows[0] && rows[1] && rows[0].names.join("|") === "前から描く|スクロールで全部" && rows[1].names.join("|") === "直線|滑らか" && rows[0].lines === 1 && rows[1].lines === 1, rows);
     await p.click('#dbEditor .de-seg:has([data-de-othread][value="curve"])'); await settle(p);
     await p.click('#dbEditor .de-seg:has([data-de-ofit][value="all"])'); await settle(p);

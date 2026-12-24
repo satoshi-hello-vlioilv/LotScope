@@ -854,10 +854,10 @@
       w.classList.add("is-count");
       x.replaceWith(Object.assign(document.createElement("b"), { textContent: JSON.parse(w.dataset.notes || "[]").length }));
     };
-    // それでも題が切れる稼働のガントは、「区間なし」の札を注意の札の 1 件に移す（件数に入り、押すと全文。行の札にも出ている。版 3.189.0）
-    const noEndToWarn = () => {
-      const nb = el.querySelector(".db-ph .og-nbadge"), w = el.querySelector(".db-ph .db-warnb");
-      if (p.visual !== "gantt" || !nb || !w || !cut(el.querySelector(".db-ph h3"))) return;
+    // それでも題が切れるなら、ガントの「区間なし」・ロットの流れの「終了の記録なし」「同じキーの別ロット」の札を、1 つずつ注意の札の 1 件に移す（件数に入り、押すと全文。行の札にも出ている。版 3.189.0）
+    const badgeToWarn = (sel) => {
+      const nb = el.querySelector(`.db-ph [${sel}]`), w = el.querySelector(".db-ph .db-warnb");
+      if (!nb || !w || !cut(el.querySelector(".db-ph h3"))) return;
       const notes = [...JSON.parse(w.dataset.notes || "[]"), nb.title];
       w.dataset.notes = JSON.stringify(notes); w.title = notes.join("\n"); w.setAttribute("aria-label", `注意 ${notes.length} 件: ${notes.join("。")}`);
       nb.remove(); toCount();
@@ -873,11 +873,12 @@
     if (cut3 && S.editing === p.id) ph.querySelector("[data-db-filter]")?.remove();
     else if (cut3 && !ph.querySelector("[data-db-more]")) {
       ph.innerHTML = headHtml(p, a, el.clientWidth, true);
-      if (own) ph.querySelector("h3").insertAdjacentHTML("afterend", own.replace('class="og-badge"', 'class="og-badge is-short"').replace('class="og-nbadge"', 'class="og-nbadge is-short"'));
+      if (own) ph.querySelector("h3").insertAdjacentHTML("afterend", own.replace('class="og-badge"', 'class="og-badge is-short"').replaceAll('class="og-nbadge', 'class="og-nbadge is-short'));
+      ph.querySelectorAll(".og-nbadge.is-plain").forEach((b) => { b.hidden = true; });
       if (sw) ph.querySelector("h3").insertAdjacentHTML("afterend", badgeHtml.replace('class="db-sbadge"', 'class="db-sbadge is-icon"'));
       if (cut(el.querySelector(".db-ph h3")) || cut(warnText())) toCount();      // 「読め…」と切れた字より、件数（全文は押して見る）
     }
-    noEndToWarn();
+    ["data-noend", "data-lg-split"].forEach(badgeToWarn);
     qEl.hidden = !qc.length;
     qEl.innerHTML = qc.map((c) => `<span class="db-qchip">${esc(c.text)}<button type="button" data-db-qdrop="${esc(c.key)}" aria-label="「${esc(c.text)}」の絞り込みを外す">×</button></span>`).join("");
     const body = el.querySelector(".db-pb"), foot = el.querySelector(".db-pf");

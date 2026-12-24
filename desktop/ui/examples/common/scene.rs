@@ -58,6 +58,8 @@ impl Scene {
             ui_serve.display()
         );
         let work = std::env::temp_dir().join(format!("ls-scene-{}", std::process::id()));
+        // 途中で止まった前の回が同じ番号のフォルダを残していることがある
+        let _ = std::fs::remove_dir_all(&work);
         let now = scene_now(&program);
         let child = spawn(&program, &work, &ui_serve);
         let env = Env {
@@ -179,7 +181,8 @@ fn shown(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, id: &str) -> R
     // 16px ずつ内へずらして回す（動いた所で回し続ける）
     let mut nudge = px(0.);
     let mut last: Option<gpui::Bounds<gpui::Pixels>> = None;
-    for _ in 0..40 {
+    // 見えない所にある間は 1 回に 14px ほどしか進まないので、回す数は多めに
+    for _ in 0..160 {
         let (b, clip, pin) = cx
             .update(|cx| {
                 let p = cx.global::<ls_ui::probe::Probes>();
@@ -219,7 +222,7 @@ fn shown(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, id: &str) -> R
         cx.run_until_parked();
         draw(cx, win);
     }
-    Err(format!("押す所「{id}」を送っても見えません"))
+    Err(format!("押す所「{id}」を送っても見えません（枠 {last:?}）"))
 }
 
 /// 名前（今の画面の data-* の印と同じ字）の押せる物の真ん中へ、本物の押下（左ボタンの下げ・上げ）を送り、読み込みが済むまで待つ。

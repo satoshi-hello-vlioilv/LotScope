@@ -12,7 +12,7 @@
 //    キーの組・リードタイム。ほかのロットの流れのパネル（経過時間の軸）でも同じロットが浮く。× でも、図の空いた所を押しても外れる
 // 6. 色分け: 既定（キーが 2 つ以上）は最初のキー（鋳造番号）ごとで、同じ鋳造のロットは同じ色・違う鋳造は違う色。「工程ごと」にすると棒はレーンの色、
 //    「ロットごと」にすると出す順で隣のロットは違う色
-// 7. 組む所: キーの札（鋳造番号・ロット番号）・対象・出す順・横の軸・色分け・見出しの行が 1 段に収まる（折り返さない）
+// 7. 組む所: キーの札（鋳造番号・ロット番号）・対象・出す順・横の軸・色分け・棒の名の行が 1 段に収まる（折り返さない）
 // 8. 頁の誤りが無い
 // 9. 見分けの土台（レビューの指摘 2026-12-11。場面は現場の揺れを入れた形: 書き分け・1 年で一周するロット番号・キーの空いた作業）:
 //    書き分け（全角・小文字）は同じロットにそろう（そろえたキーが重ならない・書き分けた工程も同じロットに入る）。キーの空いた作業の数を答えと札で知らせる。
@@ -204,8 +204,9 @@ try {
       const kids = [...r.children].filter((c) => c.getBoundingClientRect().height > 0), tops = kids.map((c) => Math.round(c.getBoundingClientRect().top));
       const l = r.querySelector(".de-l"); return { label: l ? l.textContent : "", lines: new Set(tops.filter((t) => Math.abs(t - tops[0]) > 12)).size, labelH: l ? l.getBoundingClientRect().height : 0 };
     }));
-    const wrapped = rows.filter((r) => r.label !== "キー" && (r.lines > 0 || r.labelH > 24));
-    check(`${tag} 7. 組む所の行（対象・出す順・横の軸・色分け・見出し）が 1 段に収まる`, rows.length >= 6 && !wrapped.length, rows);
+    // キーは札が折り返す行・作業終了は「読めた例: 開始 → 終了」を選びの下に置く行（版 3.162.0。この 2 つは 1 段と決めていない）
+    const wrapped = rows.filter((r) => !["キー", "作業終了"].includes(r.label) && (r.lines > 0 || r.labelH > 24));
+    check(`${tag} 7. 組む所の行（対象・出す順・横の軸・色分け・棒の名）が 1 段に収まる`, rows.length >= 6 && !wrapped.length, rows);
     const colorOf = async () => (await drawn(p, "lot")).lots;
     const castOf = (k) => (a.lots.find((l) => l.key === k) || { parts: [k] }).parts[0];
     await p.selectOption("[data-de-ocolor]", "@step"); await settle(p);
@@ -239,8 +240,9 @@ try {
       check(`${tag} 7. 表し方を「${v ? "選んだロットの工程表" : "流れの図"}」に替えても、押した所が見える（送れる限り同じ高さ）`, at.on && at.inView && (Math.abs(at.top - y0) <= 2 || at.edge), [y0, at]);
     }
     await p.click("[data-de-cancel]"); await sleep(300);
-    // 11. 描き切れないロット: 狭いパネル（4 列・2 段。幅で描くロットの数が答えより少ない）で、描いていないロットを探す
-    await p.evaluate((l) => Dashboard._setLayout(l), { rows: 8, panels: [{ ...LAYOUT.panels[0], w: 4, h: 2 }] }); await settle(p);
+    // 11. 描き切れないロット: 狭いパネル（4 列・4 段。幅で描くロットの数が答えより少ない）で、描いていないロットを探す
+    // （低いパネルでは下の段が入らないので、探す欄も出さない。版 3.191.0。前は探す欄がパネルの下に切れていた）
+    await p.evaluate((l) => Dashboard._setLayout(l), { rows: 8, panels: [{ ...LAYOUT.panels[0], w: 3, h: 4 }] }); await settle(p);
     const shownKeys = new Set((await drawn(p, "lot")).lots.map((g) => g.key)), hidden = [...a.lots].reverse().find((l) => !shownKeys.has(l.key));
     if (hidden) await find(p, hidden.parts.join(" "));
     const got11b = hidden ? await picks(p, "lot") : [], d11 = await drawn(p, "lot");
