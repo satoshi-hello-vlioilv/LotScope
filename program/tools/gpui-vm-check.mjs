@@ -1013,15 +1013,32 @@ const gpuiActs = Object.fromEntries(ACTS.sizes.map((s) => [s, Object.fromEntries
 
 /** 今の画面に見せる字体を決める（手元と CI で同じ字の幅に。英数字がどれも同じ幅の等幅〈Liberation Mono〉と日本語の Noto だけを見せ、
     GPUI の側〈examples/vm_dump.rs の mono〉も同じ幅の表で測る。PC の字体のままだと、幅のきわの物〈日付の札の間引き・狭いと隠す列〉が PC ごとに替わり、
-    手元で通った物が CI で落ちた。版 3.189.0）。撮る（--web-shots）ときは、見比べる絵なので PC の字体のまま */
-const FONT_DIRS = ["/usr/share/fonts/truetype/liberation", "/usr/share/fonts/opentype/noto"];
+    手元で通った物が CI で落ちた。版 3.189.0）。撮る（--web-shots）ときは、見比べる絵なので PC の字体のまま。
+    見せるのはこの 4 つのファイルだけ: フォルダごと見せると、Playwright が配る Chromium は sans-serif を Arial とみなして隣の Liberation Sans を選ぶ
+    （組み直した Chromium では等幅のままだったので、手元では通り CI で落ちた）。そろったかは字の幅を測って確かめる（fontsOk） */
+const FONTS = ["truetype/liberation/LiberationMono-Regular.ttf", "truetype/liberation/LiberationMono-Bold.ttf", "opentype/noto/NotoSansCJK-Regular.ttc", "opentype/noto/NotoSansCJK-Bold.ttc"]
+  .map((f) => `/usr/share/fonts/${f}`);
 function fontConf(dir) {
-  for (const d of FONT_DIRS) if (!fs.existsSync(d)) throw new Error(`突き合わせに使う字体がありません（fonts-liberation と fonts-noto-cjk を入れてください）: ${d}`);
+  const own = path.join(dir, "fonts");
+  fs.mkdirSync(own);
+  for (const f of FONTS) {
+    if (!fs.existsSync(f)) throw new Error(`突き合わせに使う字体がありません（fonts-liberation と fonts-noto-cjk を入れてください）: ${f}`);
+    fs.symlinkSync(f, path.join(own, path.basename(f)));
+  }
   const alias = (f) => `<alias binding="same"><family>${f}</family><prefer><family>Liberation Mono</family><family>Noto Sans CJK JP</family></prefer></alias>`;
   const file = path.join(dir, "fonts.conf");
-  fs.writeFileSync(file, `<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig>${FONT_DIRS.map((d) => `<dir>${d}</dir>`).join("")}`
-    + `<cachedir>${path.join(dir, "fontcache")}</cachedir>${["sans-serif", "monospace", "serif"].map(alias).join("")}</fontconfig>`);
+  fs.writeFileSync(file, `<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig><dir>${own}</dir>`
+    + `<cachedir>${path.join(dir, "fontcache")}</cachedir>${["sans-serif", "monospace", "serif", "Arial", "Times New Roman"].map(alias).join("")}</fontconfig>`);
   return file;
+}
+/** 画面の字の幅が、GPUI の側の表（英数字 1229/2048em・日本語 1em）と同じか。違えば幅のきわの差が山ほど出るので、先にそう言って止める */
+async function fontsOk(page, s) {
+  const got = await page.evaluate(() => {
+    const c = document.createElement("canvas").getContext("2d"), fam = getComputedStyle(document.body).fontFamily;
+    return [400, 700].flatMap((w) => [fam, "sans-serif"].map((f) => { c.font = `${w} 100px ${f}`; return c.measureText("iW9/21月").width; }));
+  });
+  const want = 6 * 100 * 1229 / 2048 + 100;
+  if (got.some((x) => Math.abs(x - want) > 1)) throw new Error(`${s}: 今の画面の字の幅が決めた字体の幅でない（${got.join("・")}。${want.toFixed(1)} のはず）`);
 }
 if (!WEB_SHOTS) process.env.FONTCONFIG_FILE = fontConf(WORK);
 
@@ -1043,6 +1060,7 @@ async function web(s) {
     for (const a of ACTS.acts) {
       const page = watch(await h.newPage("light", parseView(s), { screen: "dash", ready: settled }), a.name);
       await page.evaluate(() => { navigator.clipboard.writeText = async (t) => { window.vmClip = t; }; });   // 写した字を控える
+      if (!WEB_SHOTS && a === ACTS.acts[0]) await fontsOk(page, s);
       let missing = "";
       // web: 今の画面の不具合で同じ手では意図の着地点へ行けない筋書きは、Web だけ別の手順で押す（筋書きの why）
       for (const st of a.web || a.steps) {
