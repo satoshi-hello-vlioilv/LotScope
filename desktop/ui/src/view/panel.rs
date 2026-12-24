@@ -49,6 +49,10 @@ pub enum Hit {
     QDrop(String),
     /// 稼働のガントの横の範囲の札（ow-seth=24 など）
     Win(String),
+    /// ABC 分析の設備の札（空は全設備）・設備の選ぶ欄を開く／閉じる・開いた並び（外を押すと閉じる）
+    Eq(String),
+    EqOpen,
+    EqList,
     /// 数（明細を開く印）
     Dr(Dr),
     /// 見出しの道具（段 G2c）: 組む（見ているときは編集に入る）・複製・消す（もう一度押すと消える）・狭いパネルの ⋯
@@ -507,6 +511,7 @@ pub fn render(p: &Panel, radius: f32, window: &Window, ed: Option<&EditVm>, mut 
                 body.child(chart(&p.body, p.body_w, window, ink, &p.look.style, &mut nums))
             }
             Body::Gantt(t) => body.child(super::gantt::gantt(t, p.body_w, ink)),
+            Body::Abc(t) => body.child(super::abc::abc(t, p.body_w, p.body_h, ink, &mut nums)),
             Body::Table(t) => body.child(super::ptable::render(t, ink, &mut nums)),
             Body::Board(b, f, ws) => body.child(table::render(b, f, ws, ink, &mut nums)),
         };
@@ -521,7 +526,7 @@ pub fn render(p: &Panel, radius: f32, window: &Window, ed: Option<&EditVm>, mut 
 }
 
 pub(super) fn note(t: &str, ink: Ink) -> Div {
-    div().p(u(8.)).text_size(u(fs::SM)).text_color(hex(ink.muted)).child(t.to_string())
+    div().py(u(6.)).text_size(u(fs::SM)).text_color(hex(ink.muted)).child(t.to_string())
 }
 
 /// グラフ 1 つ（幅 w。パネルの中身でも、設備ごとに並べた小さな図でも同じ）。

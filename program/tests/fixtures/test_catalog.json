@@ -2714,6 +2714,46 @@
   "desktop/ui/src/model/screen.rs#head_folds_only_when_text_is_cut": {
    "why": "版 3.189.0: 見出しの字が 1px 未満でもはみ出すなら札を畳む（組んでいるパネルの題の終わりが「…」に切れた）",
    "mutation": "版 3.189.0 に流した: 1px を超えるときだけ畳む → head_folds_only_when_text_is_cut が FAILED"
+  },
+  "desktop/ui/src/model/abc.rs#what_does_not_fit_is_told": {
+   "why": "版 3.190.0: ABC 分析の表は、狭いと要らない列から隠し、隠した列と図の名（入らなければ数）を必ず言う",
+   "mutation": "版 3.190.0 に流した: 隠した列の名を省いた物に入れない → what_does_not_fit_is_told が FAILED"
+  },
+  "desktop/ui/src/model/abc.rs#rows_that_do_not_fit_are_counted": {
+   "why": "版 3.190.0: 高さが足りず描けなかった品種を「ほか n 品種」と言う（黙って落とさない）",
+   "mutation": "版 3.190.0 に流した: 入らなかった品種を数えない → rows_that_do_not_fit_are_counted が FAILED。狭いときも説明を落とさない → 同じ試験が FAILED。下の段を出さないと残りの品種を言わない → 同じ試験が FAILED"
+  },
+  "desktop/ui/src/model/abc.rs#the_picked_equipment_is_shown": {
+   "why": "版 3.190.0: ABC 分析で見ている設備の札（選んだ設備が次の答えに無ければ始めの決まりへ・並び切らなければ選ぶ欄）",
+   "mutation": "版 3.190.0 に流した: 札が並び切るときも選ぶ欄を開いた形にする → the_picked_equipment_is_shown が FAILED"
+  },
+  "desktop/ui/src/model/abc.rs#two_columns_split_when_there_is_room": {
+   "why": "版 3.190.0: 品種が 2 つ以上の列の組み合わせのとき、幅があれば列ごとに分け、無ければ「×」でつなぐ",
+   "mutation": "版 3.190.0 に流した: 2 つの列をいつも 1 列につなぐ → two_columns_split_when_there_is_room が FAILED"
+  },
+  "desktop/ui/src/model/abc.rs#pareto_stays_inside_its_box": {
+   "why": "版 3.190.0: パレート図の棒と目盛りの字が図の箱から出ない・低い所では図を出さない",
+   "mutation": "版 3.190.0 に流した: 低い所でもパレート図を出す → pareto_stays_inside_its_box が FAILED"
+  },
+  "desktop/ui/src/model/opstab.rs#abc_columns_and_lines": {
+   "why": "版 3.190.0: ABC 分析の組み方（品種の列は 4 つまで・線は小さい順・同じ線は足さない・最後の 1 本は外さない・出す項目・係数の期間）",
+   "mutation": "版 3.190.0 に流した: 最後の 1 本の線も外せるようにする → abc_columns_and_lines が FAILED"
+  },
+  "desktop/ui/src/model/abc.rs#every_line_has_its_name": {
+   "why": "版 3.190.0: パレート図の段の線は、近くても全部に名を書く（前は 3 本以上でいちばん上の名が消え、100% の線に見えた）",
+   "mutation": "版 3.190.0 に流した: 線の字を逃がさない → every_line_has_its_name が FAILED"
+  },
+  "desktop/ui/src/model/abc.rs#the_reference_period_stays": {
+   "why": "版 3.190.0: 地点 A の係数の期間は、狭くても最後まで下の段に残す",
+   "mutation": "版 3.190.0 に流した: 地点 A の計を丸ごと隠す → the_reference_period_stays が FAILED"
+  },
+  "desktop/ui/src/model/abc.rs#badges_are_readable_at_every_step": {
+   "why": "版 3.190.0: 段が何段でも、段の札の字と地の差が 4.5 以上（4 段の C が 4.4 だった）",
+   "mutation": "版 3.190.0 に流した: 黒の字を墨に戻す → badges_are_readable_at_every_step が FAILED"
+  },
+  "desktop/ui/src/model/abc.rs#counts_outlive_the_how_to": {
+   "why": "版 3.190.0: 下の段は、「ほか n 品種」の説明を先に、段ごとの品種の数を後に落とす",
+   "mutation": "版 3.190.0 に流した: 段の数を説明より先に落とす → counts_outlive_the_how_to が FAILED"
   }
  }
 }

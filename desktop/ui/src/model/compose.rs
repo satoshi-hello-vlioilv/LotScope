@@ -89,6 +89,17 @@ pub fn periods() -> Vec<(String, String)> {
     v
 }
 
+/// 種類を選び直したときの期間（日付で決めるは直近 30 日から始める。periodOf）。
+pub(super) fn period_of(old: &Value, kind: &str, column: &str, today: &str) -> Value {
+    let mut pr = json!({"column": column, "kind": kind, "n": super::dfilter::period_n_for(old, kind)});
+    if kind == "range" {
+        for (k, back) in [("from", 29), ("to", 0)] {
+            pr[k] = json!(if s(old, k).is_empty() { iso_back(today, back) } else { s(old, k).to_string() });
+        }
+    }
+    pr
+}
+
 /// 稼働を見る形（OPS_KINDS）・長期推移の形（数え方を「見るもの」で決める）。
 pub(super) const OPS_KINDS: [&str; 3] = ["gantt", "abc", "lotgantt"];
 
@@ -253,6 +264,8 @@ pub struct Compose {
     pub calc: Option<super::fcalc::CalcEdit>,
     /// 設備グループのマスタ（/api/dashboard/sources の egroupSets。開いたときに view が入れる）
     pub eg_sets: Vec<Value>,
+    /// ABC の線の読めない字（線の番号・わけ。直すまで出す）
+    pub lim_bad: Option<(usize, String)>,
 }
 
 fn s<'a>(v: &'a Value, k: &str) -> &'a str {
@@ -634,12 +647,7 @@ impl Compose {
         } else {
             s(&old, "column").to_string()
         };
-        let mut pr = json!({"column": column, "kind": kind, "n": super::dfilter::period_n_for(&old, kind)});
-        if kind == "range" {
-            pr["from"] = json!(if s(&old, "from").is_empty() { iso_back(today, 29) } else { s(&old, "from").to_string() });
-            pr["to"] = json!(if s(&old, "to").is_empty() { iso_back(today, 0) } else { s(&old, "to").to_string() });
-        }
-        self.p["period"] = pr;
+        self.p["period"] = period_of(&old, kind, &column, today);
     }
 
     /// 期間で絞る日付の列（data-de-pcol）・数（data-de-pn）・日付で決めるのから／まで（data-de-pfrom・pto）。
@@ -1280,7 +1288,7 @@ pub fn auto_title(x: &Value, sources: &[Value]) -> String {
             return format!("{}設備の稼働と稼働率", if win { "" } else { pr.as_str() });
         }
         "abc" => {
-            let c = list(&x["ops"]["cls"]);
+            let c = super::opstab::cls(x);
             return format!("{}ABC 分析と換算係数", if c.is_empty() { "品種の".into() } else { format!("{}の", c.join(" × ")) });
         }
         "lotgantt" => {

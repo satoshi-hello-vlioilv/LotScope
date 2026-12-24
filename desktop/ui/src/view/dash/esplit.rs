@@ -195,7 +195,7 @@ impl Dashboard {
         for (i, (k, n, _)) in es::EORDS.iter().enumerate() {
             let on = o.hand == !k.is_empty();
             let id = probe::id("de-eord", Some(if k.is_empty() { "def" } else { k }));
-            segs = segs.child(press(seg(n, on, i > 0), &id, act(EqAct::Eord(!k.is_empty())), cx), Some(id));
+            segs = segs.child(press(seg(n, on, (i, es::EORDS.len())), &id, act(EqAct::Eord(!k.is_empty())), cx), Some(id));
         }
         let r =
             de_row("並び", div().items_center()).sub().line(LabelLine::First).child(segs.done(), None).child(hint(&o.hint), None).done();
@@ -329,7 +329,7 @@ impl Dashboard {
             let mut segs = Row::new(segs_box());
             for (i, (k, n)) in es::EG_SRCS.iter().enumerate() {
                 let id = probe::id("de-egsrc", Some(k));
-                segs = segs.child(press(seg(n, src == k, i > 0), &id, act(EqAct::Src(k.to_string())), cx), Some(id));
+                segs = segs.child(press(seg(n, src == k, (i, es::EG_SRCS.len())), &id, act(EqAct::Src(k.to_string())), cx), Some(id));
             }
             col = col.child(de_row("", div().items_center()).sub().child(segs.done(), None).done());
         }

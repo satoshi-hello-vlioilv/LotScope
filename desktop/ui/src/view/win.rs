@@ -2,7 +2,7 @@
 //! 見せる物は model::win が決めていて、ここは描いて、押した札の名前を渡すだけ。
 
 use super::dash::{Dashboard, Fields, PopAct};
-use super::pop::press;
+use super::pop::{press, MonthKey};
 use crate::model::win::{Badge, Bar, Chip, Item, WinPop, GAP, LEFT, ROW_H};
 use crate::probe::{self, Row};
 use crate::theme::{pal, u};
@@ -173,11 +173,14 @@ pub fn pop(v: &WinPop, f: &Fields, cx: &mut Context<Dashboard>) -> Div {
                 .child(div().flex().flex_col().gap(u(5.)).child(inputs).child(chips(&e.steps, 7., cx))),
         );
         if let Some(c) = &e.cal {
-            let act = |k: &str, v: &str| {
-                let id = probe::id(k, Some(v));
-                (id.clone(), PopAct::Win(id.to_string()))
+            let wire = |d: Div, k: MonthKey, cx: &mut Context<Dashboard>| {
+                let id = match k {
+                    MonthKey::Step(n) => probe::id("ow-calm", Some(&n.to_string())),
+                    MonthKey::Day(day) => probe::id("ow-day", Some(day)),
+                };
+                (press(d, id.clone(), PopAct::Win(id.to_string()), cx), id)
             };
-            let [head, grid] = super::pop::month(c, |n| act("ow-calm", &n.to_string()), |d| act("ow-day", d), cx);
+            let [head, grid] = super::pop::month(c, wire, cx);
             body = body.child(div().ml(u(92.)).w(u(276.)).child(head).child(grid));
         }
     }

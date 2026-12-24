@@ -1205,8 +1205,8 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .lg-k-open{width:9px!important;height:9px!important;transform:rotate(45deg);border:2px solid var(--lg-gray);background:var(--surface)!important;box-sizing:border-box}
 
 .oa-wrap{display:flex;flex-direction:column;height:100%;min-height:0;gap:4px}
-.oa-tabs{display:flex;gap:4px;flex-wrap:nowrap;overflow:hidden;flex:0 0 auto}
-.oa-tab{border:1px solid var(--line);background:#fff;border-radius:999px;padding:1px 10px;font-size:12px;line-height:22px;color:var(--ink);cursor:pointer;white-space:nowrap}
+.oa-tabs{display:flex;gap:4px;flex-wrap:nowrap;overflow:hidden;flex:0 0 auto;min-height:26px;padding-top:2px;box-sizing:border-box}
+.oa-tab{border:1px solid var(--line);background:#fff;border-radius:999px;padding:1px 10px;font-size:12px;line-height:20px;color:var(--ink);cursor:pointer;white-space:nowrap}
 .oa-tab:hover{border-color:#8fb8b3}
 .oa-tab.on{background:#2f7d78;border-color:#2f7d78;color:var(--on-fill);font-weight:700}
 .oa-main{display:flex;gap:10px;min-height:0;flex:1 1 auto;overflow:hidden}
@@ -1216,20 +1216,25 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .oa-liml,.oa-axl{font-size:11px;fill:var(--muted)}
 .oa-xl{font-size:11px;fill:var(--ink)}
 .oa-line{fill:none;stroke:#3d4a52;stroke-width:1.6}
-.oa-dot{fill:#3d4a52}
+.oa-halo{fill:none;stroke:var(--surface);stroke-width:4.6;stroke-opacity:.8}
+.oa-dot{fill:#3d4a52;stroke:var(--surface);stroke-width:1.4}
+.oa-cumn{display:inline-block;min-width:3.7em}
 .oa-tbl{flex:1 1 auto;min-width:0;overflow:hidden;display:flex;flex-direction:column}
 .oa-table{flex:0 0 auto}
 .oa-table{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
 .oa-table th,.oa-table td{padding:1px 6px;border-bottom:1px solid var(--line-soft);text-align:right;white-space:nowrap;height:17px;line-height:15px}
-.oa-table tbody th,.oa-table tbody td{height:var(--oa-rh,17px)}
+.oa-table tbody th,.oa-table tbody td{height:var(--oa-rh,18px)}
 .oa-table thead th{font-size:11.5px;color:var(--muted);font-weight:700;border-bottom:1px solid var(--line);vertical-align:bottom}
 .oa-table thead th small{display:block;font-weight:400;font-size:11px}
 .oa-table th[scope=row],.oa-table thead th:first-child{text-align:left;max-width:12em;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
 .oa-cum{display:inline-block;width:38px;height:6px;border-radius:3px;background:#e3e8ea;margin-right:5px;vertical-align:1px;overflow:hidden}
 .oa-cum i{display:block;height:100%}
 .oa-rank{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:16px;padding:0 3px;box-sizing:border-box;border-radius:4px;background:var(--rc);color:var(--rf,var(--on-fill));font-size:11.5px;font-weight:700}
+/* 段の札は行を押し広げない（低いパネルで 1 行多く入る）。札どうしは 3 空ける */
+.oa-table td.oa-rk{padding-block:0;line-height:0}
+.oa-rk .oa-rank{height:min(16px,calc(var(--oa-rh,18px) - 3px));line-height:14px}
 .oa-nend{color:#7a4310;font-weight:700}
-.oa-wrap.no-x1 .oa-x1,.oa-wrap.no-x2 .oa-x2,.oa-wrap.no-x3 .oa-x3,.oa-wrap.no-x4 .oa-x4{display:none}
+.oa-wrap.no-x1 .oa-x1,.oa-wrap.no-x2 .oa-x2,.oa-wrap.no-x3 .oa-x3,.oa-wrap.no-x4 .oa-x4,.oa-wrap.no-x5 .oa-x5,.oa-wrap.no-x6 .oa-x6,.oa-wrap.no-x7 .oa-x7{display:none}
 .oa-table td.is-up{color:#7a4310;font-weight:700}
 .oa-table td.is-none{color:#5a6f77}
 .oa-fref{color:#24446a}
@@ -1241,9 +1246,12 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .oa-f.is-far{font-weight:700;color:#8a4b12}
 .oa-foot{display:flex;gap:4px 16px;align-items:center;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;flex:0 0 20px}
 .oa-foot b:not(.oa-rank){color:var(--ink)}
+.oa-rest:empty{display:none}
+.oa-frn{font-style:normal}
 .oa-flt{color:#24446a;font-weight:700;border:1px solid #9fb0c6;border-radius:999px;padding:0 8px;line-height:18px}
 .de-ops{display:flex;flex-direction:column;gap:2px}
 .de-ophint{margin:2px 0 4px;font-size:12px;color:var(--muted);line-height:1.5}
+.de-ophint span{display:block}
 .de-ops select.is-need{border-color:#b5822a;box-shadow:0 0 0 2px #f6e7c8}
 /* 品種の列（版 3.47.0）: 選んだ列の札を「×」でつなぎ、後ろに「＋ 組み合わせる列」 */
 .de-clsrow{flex-wrap:wrap}
@@ -1265,11 +1273,10 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .de-eoc .icon-btn:disabled{opacity:.3;cursor:default}
 .de-eoc.is-src{opacity:.45}
 .de-ochk{display:inline-flex;flex-wrap:wrap;gap:2px 12px;min-width:0}
-/* 出す項目は見出しと同じ段（チェックは見出しの右の列で折り返す）・「全設備の時間」の見出しは 1 段（2026-10-dash8 の 2 回目） */
+/* 出す項目は見出しと同じ段（チェックは見出しの右の列で折り返す。2026-10-dash8 の 2 回目） */
 .de-ops .de-ochkrow{flex-wrap:nowrap;align-items:flex-start}
 .de-ops .de-ochkrow .de-l{padding-top:3px}
 .de-ops .de-ochkrow .de-ochk{flex:1 1 0}
-.de-ops .de-l.de-lnw{white-space:nowrap;flex:0 0 auto;width:auto}
 .de-ops .de-spanrow{flex-wrap:wrap}
 /* ABC の段（版 3.51.0。2026-10-abcrank の A）: 分け方と段の数 → 線の札（段の名前 ≦ 数 % ×）・＋ 線・残りが 段 */
 .de-ops .de-abcrow{align-items:flex-start}
@@ -1346,7 +1353,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 /* パレート図を出す項目に入れているのに、狭くて描けないときの知らせ（2026-10-dash8 の作った後の採点） */
 .oa-nochart{color:#5a6f77;font-weight:700}
 .oa-nochart::before{content:"ⓘ ";font-weight:400}
-.oa-notes{font-size:12px;line-height:18px;flex:0 0 auto}
+.oa-notes{font-size:12px;line-height:18px;flex:0 0 auto;white-space:nowrap;overflow:hidden}
 /* 置き場の見出し・★の効き・名前を付けて保存（版 3.49.0。利用者の要望 2026-10-21 の 4 回目の 1。2026-10-dashsave の 2 回目で決めた G） */
 .db-radio small i{font-style:normal;font-weight:700;color:var(--h-meta);margin-right:4px}
 .db-std{white-space:nowrap}

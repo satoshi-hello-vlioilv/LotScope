@@ -2,6 +2,7 @@
 //! 画面（view）はここで決めた物を描くだけ。撮影の道具の見せる値の書き出し（examples/vm_dump.rs）も同じ関数を通り、
 //! 今の画面（Web）の DOM の字と突き合わせる（program/tools/gpui-vm-check.mjs）。
 
+pub mod abc;
 pub mod board;
 pub mod boards;
 pub mod bubble;

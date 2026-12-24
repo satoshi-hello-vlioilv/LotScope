@@ -13,11 +13,11 @@ use crate::model::dnd::Role;
 use crate::model::drill::{self as md, Col, Crumb, Field, Node, RowsView, Setup, Table, Tree, View};
 use crate::probe::{self, Row};
 use crate::theme::{fs, pal, u};
-use crate::widgets::{alpha, hex, line, plain_field, select_list, select_opt, text_w};
+use crate::widgets::{alpha, drop_list, hex, line, plain_field, select_list, select_opt, text_w};
 use gpui::prelude::*;
 use gpui::{
-    anchored, canvas, deferred, div, linear_color_stop, linear_gradient, point, px, AnyElement, BoxShadow, Context, Div, FontWeight,
-    MouseButton, SharedString, Stateful, Window,
+    canvas, div, linear_color_stop, linear_gradient, point, px, AnyElement, BoxShadow, Context, Div, FontWeight, MouseButton, SharedString,
+    Stateful, Window,
 };
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -652,7 +652,7 @@ fn pick_list(name: &str, s: &Setup, st: &md::State, cx: &mut Cx) -> Option<AnyEl
             }
         }))
         .child(rows.done());
-    Some(deferred(anchored().snap_to_window_with_margin(px(8.)).child(body)).with_priority(4).into_any_element())
+    Some(drop_list(24., body, 4))
 }
 
 /// 列を探す欄（今の画面の input type=search: 字があると右の端に消す × が出る。押すと字を消して全部の列に戻る）。

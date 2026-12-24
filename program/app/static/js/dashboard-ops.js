@@ -16,8 +16,9 @@
   const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
   const mix = (a, b, t) => "#" + a.map((v, i) => Math.round(v + (b[i] - v) * t).toString(16).padStart(2, "0")).join("");
   const lum = (h) => hex(h).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
-  /** 塗った面の上の字: 白との差が 4.5 以上なら白、でなければ墨（段の色の字はどれもここで決める） */
-  const onFill = (c) => (1.05 / (lum(c) + 0.05) >= 4.5 ? "#fff" : "#1b2733");
+  /** 塗った面の上の字: 白との差が 4.5 以上なら白、でなければ墨（段が多いときの中間の藍は墨でも 4.5 に届かないので、黒。段の色の字はどれもここで決める） */
+  const INK = "#1b2733";
+  const onFill = (c) => (1.05 / (lum(c) + 0.05) >= 4.5 ? "#fff" : (lum(c) + 0.05) / (lum(INK) + 0.05) >= 4.5 ? INK : "black");
   const rank = (c, n) => ({ c, n, f: onFill(c) });
   const RANK = { A: rank("#24446a", "A"), B: rank("#4d6e96", "B"), C: rank("#c3ccd5", "C") };
   const STOPS = [RANK.A.c, RANK.B.c, RANK.C.c].map(hex);
@@ -1723,12 +1724,13 @@
   const md = (s) => { const m = /^\d{4}-(\d{2})-(\d{2})/.exec(s || ""); return m ? `${+m[1]}/${+m[2]}` : ""; };
   const rangeText = (r) => (r && r[0] ? (r[0] === r[1] ? md(r[0]) : `${md(r[0])}〜${md(r[1])}`) : "");
   const qtyName = (q) => (q === "lots" ? "本数" : q === "time" ? "作業時間" : `${q}の計`);
+  const num1 = (v) => v.toLocaleString("ja-JP", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const qtyText = (q, v) => (v == null ? "–" : q === "time" ? `${(v / 60).toFixed(1)}h` : (Math.round(v * 10) / 10).toLocaleString("ja-JP"));
   function abc(box, p, d, W, H) {
     const eqs = d.equips || [];
     if (!eqs.length) { box.innerHTML = '<p class="dp-empty">当たる設備がありません</p>'; return ""; }
     const o = p.ops || {}, q = d.qty || o.qty || "lots";
-    if (!d.cls) { box.innerHTML = '<p class="dp-empty">品種の列を選んでください（組む所の「品種の列」）</p>'; return ""; }
+    if (!d.cls) { box.innerHTML = '<p class="dp-empty">品種の列を選んでください（組む所の「品種」）</p>'; return ""; }
     const want = picked.has(p.id) ? picked.get(p.id) : eqs.length > 1 ? "" : eqs[0].name;
     const cur = want === "" ? { name: "全設備", ...d.all } : eqs.find((e) => e.name === want) || eqs[0];
     const tabs = eqs.length > 1 ? `<div class="oa-tabs" role="tablist" aria-label="設備">${[{ name: "" }].concat(eqs).map((e) => {
@@ -1737,10 +1739,11 @@
     }).join("")}</div>` : "";
     const items = cur.items || [];
     const wide = W >= 680 && !(o.hide || []).includes("chart"), chartW = wide ? Math.round(Math.min(W * 0.42, 420)) : 0;
-    const tabH = tabs ? 30 : 0, footH = (o.hide || []).includes("foot") ? 0 : 20, headH = 24;
+    const tabH = tabs ? 30 : 0, footH = (o.hide || []).includes("foot") ? 0 : 24, headH = 24;
     const rows = items.slice(0, Math.max(1, Math.floor((H - tabH - footH - headH) / 17)));
     // 狭いパネルで入らない列は、描いた後に測って要らない順に隠す（構成比 → 換算本数 → 累積の帯 → 平均作業。版 3.47.0: 前は幅を決め打ちで
-    // 判断し、組む所を開いて狭まった 1280 の画面で表の右が切れた）。印 oa-x1〜4
+    // 判断し、組む所を開いて狭まった 1280 の画面で表の右が切れた）。印 oa-x1〜7（版 3.190.0: 4 つ隠しても入らないと、換算の列が黙って切れていた。
+    // 占有時間 → 換算本数 → 換算係数 も隠し、隠した列の名は下の段の「狭いので省略」に出す）
     // 品種の列が 2 つ以上（組み合わせ。版 3.47.0）なら、列ごとに見出しを分ける（狭ければ 1 つの欄に「／」で）
     const cl = d.clsList && d.clsList.length ? d.clsList : [d.cls], split = cl.length > 1 && W - chartW >= 420 + cl.length * 70;
     const keyHead = split ? cl.map((c) => `<th scope="col" class="oa-k" title="品種の列: ${esc(c)}">${esc(c)}</th>`).join("")
@@ -1767,15 +1770,18 @@
       q !== "lots" && q !== "time" ? ["qty", `<th scope="col" title="ABC の並びに使う量">${esc(qtyName(q))}</th>`, (x) => `<td>${qtyText(q, x.qty)}</td>`] : null,
       ["lots", `<th scope="col" title="${lead ? "同じロット番号を 1 本と数えます（全設備のリードタイム）" : "作業の本数（分割したロットは 1 本）"}">${lead ? "ロット数" : "本数"}</th>`, (x) => `<td>${x.lots.toLocaleString("ja-JP")}</td>`],
       ["avg", `<th scope="col" class="oa-x4" title="${lead ? "1 ロットあたりの平均リードタイム（全設備の最初の作業開始〜最後の作業終了）" : "1 本あたりの平均作業時間（作業開始〜作業終了）"}">${lt}</th>`, (x) => `<td class="oa-x4">${dur(x.avg)}</td>`],
-      ["occ", `<th scope="col" title="占有時間 ＝ ${lead ? "ロット数" : "本数"} × ${lt}（工場をその品種が占める時間の見積もり。区間の分からない${unit}も平均で見積もる）">占有時間</th>`, (x) => `<td>${hrs(x.occ)}</td>`],
+      ["occ", `<th scope="col" class="oa-x5" title="占有時間 ＝ ${lead ? "ロット数" : "本数"} × ${lt}（工場をその品種が占める時間の見積もり。区間の分からない${unit}も平均で見積もる）">占有時間</th>`, (x) => `<td class="oa-x5">${hrs(x.occ)}</td>`],
       ["share", `<th scope="col" class="oa-x1" title="${lead ? "ロット数" : "本数"}の構成比">本数比</th>`, (x) => `<td class="oa-x1">${(x.lotShare ?? x.share).toFixed(1)}%</td>`],
       ["lshare", '<th scope="col" class="oa-x3" title="占有時間の構成比（負荷の割合。本数比と比べると、手間のかかる品種が分かる）">負荷比</th>', (x) => `<td class="oa-x3${x.occShare - (x.lotShare ?? 0) >= 2 ? " is-up" : ""}">${(x.occShare ?? 0).toFixed(1)}%</td>`],
-      ["cum", `<th scope="col" title="${qWord}の累積構成比（ABC の分け方）">累積（${qWord}）</th>`, (x, r) => `<td><span class="oa-cum oa-x2"><i style="width:${Math.min(100, x.cum)}%;background:${show("rank") ? r.c : plain.c}"></i></span>${x.cum.toFixed(1)}%</td>`],
-      ["rank", `<th scope="col" title="${esc(rankTip)}">ABC</th>`, (x, r) => `<td><b class="oa-rank" style="--rc:${r.c};--rf:${r.f}">${r.n}</b></td>`],
-      ["factor", ref ? `<th scope="col" title="地点 A（基準の期間 ${esc(rangeText(ref.range))}）の換算係数 ＝ A の${lt} ÷ A の基準">係数（A）</th>` : `<th scope="col" title="${lt} ÷ 基準の作業時間（基準を 1.00 としたときの何倍か）">換算係数</th>`,
-        (x) => { const f = ref ? x.refFactor : x.factor; return `<td class="oa-f${f != null && Math.abs(f - 1) >= 0.15 ? " is-far" : ""}${ref && f == null ? " is-none" : ""}"${ref && f == null ? ' title="地点 A に無い品種（1.00 で換算）"' : ""}>${f == null ? (ref ? "1.00*" : "–") : f.toFixed(2)}</td>`; }],
-      ["conv", ref ? `<th scope="col" title="${lead ? "ロット数" : "本数"}（地点 B ＝ パネルの期間）× 地点 A の係数">換算本数（A）</th>` : `<th scope="col" title="${lead ? "ロット数" : "本数"} × 換算係数（＝ 占有時間 ÷ 基準）">換算本数</th>`,
-        (x) => { const v = ref ? x.refConv : x.conv; return `<td>${v == null ? "–" : v.toFixed(1)}</td>`; }],
+      ["cum", `<th scope="col" title="${qWord}の累積構成比（ABC の分け方）">累積（${qWord}）</th>`, (x, r) => `<td>`
+        + `<span class="oa-cum oa-x2"><i style="width:${Math.min(100, x.cum)}%;background:${show("rank") ? r.c : plain.c}"></i></span><span class="oa-cumn">${x.cum.toFixed(1)}%</span></td>`],
+      ["rank", `<th scope="col" title="${esc(rankTip)}">ABC</th>`, (x, r) => `<td class="oa-rk"><b class="oa-rank" style="--rc:${r.c};--rf:${r.f}">${r.n}</b></td>`],
+      ["factor", ref ? `<th scope="col" class="oa-x7" title="地点 A（基準の期間 ${esc(rangeText(ref.range))}）の換算係数 ＝ A の${lt} ÷ A の基準">係数（A）</th>`
+        : `<th scope="col" class="oa-x7" title="${lt} ÷ 基準の作業時間（基準を 1.00 としたときの何倍か）">換算係数</th>`,
+        (x) => { const f = ref ? x.refFactor : x.factor; return `<td class="oa-x7 oa-f${f != null && Math.abs(f - 1) >= 0.15 ? " is-far" : ""}${ref && f == null ? " is-none" : ""}"${ref && f == null ? ' title="地点 A に無い品種（1.00 で換算）"' : ""}>${f == null ? (ref ? "1.00*" : "–") : f.toFixed(2)}</td>`; }],
+      ["conv", ref ? `<th scope="col" class="oa-x6" title="${lead ? "ロット数" : "本数"}（地点 B ＝ パネルの期間）× 地点 A の係数">換算本数（A）</th>`
+        : `<th scope="col" class="oa-x6" title="${lead ? "ロット数" : "本数"} × 換算係数（＝ 占有時間 ÷ 基準）">換算本数</th>`,
+        (x) => { const v = ref ? x.refConv : x.conv; return `<td class="oa-x6">${v == null ? "–" : num1(v)}</td>`; }],
     ].filter((c) => c && (c[0] === "qty" || c[0] === "lots" || show(c[0])));
     const head = `<tr>${keyHead}${COLS.map((c) => c[1]).join("")}</tr>`;
     const body = rows.map((x) => {
@@ -1790,39 +1796,60 @@
       + (lead ? '<span class="oa-flt" title="全設備の作業時間: 同じロット番号の、全設備の作業開始のいちばん早い時刻〜作業終了のいちばん遅い時刻（組む所の「全設備の時間」で積み上げに替えられます）">リードタイム</span>' : "")
       + (show("occ") ? `<span class="oa-fo" title="占有時間の計 ＝ 換算本数の計 × 基準の作業時間">占有時間の計 <b>${hrs(cur.occ)}</b></span>` : "")
       // 地点 A の係数で換算したとき（版 3.49.0）: A の期間と、B の本数の換算本数の計・A に無い品種の本数
-      + (ref ? `<span class="oa-fc oa-fref" title="${esc(`地点 A（${rangeText(ref.range)}）の換算係数で、この期間（地点 B）の${unit}数を換算した計。A に無い品種 ${ref.missing} ${unit}は 1.00 で数えています`)}">A（${esc(rangeText(ref.range))}）の係数で換算 <b>${ref.conv.toFixed(1)}</b>（実${unit}数 ${ref.lots}${ref.missing ? `・A に無い ${ref.missing}` : ""}）</span>` : "")
+      + (ref ? `<span class="oa-fc oa-fref" title="${esc(`地点 A（${rangeText(ref.range)}）の換算係数で、この期間（地点 B）の${unit}数を換算した計。A に無い品種 ${ref.missing} ${unit}は 1.00 で数えています`)}">A（${esc(rangeText(ref.range))}）の係数<i class="oa-frn">で換算 <b>${num1(ref.conv)}</b>（実${unit}数 ${num(ref.lots)}${ref.missing ? `・A に無い ${ref.missing}` : ""}）</i></span>` : "")
       + (show("factor") || show("conv") ? `<span class="oa-fb" title="換算係数の基準${ref ? "（地点 A）" : ""}">基準${ref ? "（A）" : ""}: ${esc(base.name || "–")}${base.minutes ? ` ${base.minutes.toFixed(1)} 分 ＝ 1.00` : ""}</span>` : "")
-      + (show("conv") && !ref ? `<span class="oa-fc">換算本数の計 <b>${(cur.conv || 0).toFixed(1)}</b>（実${unit}数 ${cur.lots || 0}）</span>` : "")
+      + (show("conv") && !ref ? `<span class="oa-fc">換算本数の計 <b>${num1(cur.conv || 0)}</b>（実${unit}数 ${num(cur.lots)}）</span>` : "")
       // 作業時間の分からない作業（換算係数・平均作業に入らない）の数と理由（版 3.47.0。前は黙って「–」だった）
       + "\u0000NOCHART\u0000"
       + `${cur.noEnd ? `<span class="oa-nend" title="${esc(`区間（作業開始〜作業終了）が分からないので、平均作業・換算係数に入れていない${lead ? "ロット" : "作業"}: ${Object.entries(cur.why || {}).map(([k, n]) => `${k} ${n} ${unit}`).join("・")}`)}">区間なし ${cur.noEnd} ${unit}</span>` : ""}<span class="oa-rest"></span></div>`;
     // パレート図の棒の数: 棒の下の名前（組み合わせなら列ごとの段のいちばん長い値）が入る幅で（版 3.47.0。前は 1 本 22px で、名前が「A11…」と切れた）
     const nameW = Math.max(18, ...items.slice(0, 30).flatMap((x) => (x.parts && x.parts.length > 1 ? x.parts : [x.key || "空"]).map((v) => textW(v || "空", 11))));
-    const chart = show("chart") && wide && H - tabH - footH >= 96 ? pareto(items.slice(0, Math.max(3, Math.min(items.length, Math.floor((chartW - 82) / Math.max(22, nameW + 8))))), chartW, H - tabH - footH, RK, items.length, show("rank") ? rs : null) : "";
-    // パレート図を出す項目に入れているのに、パネルが狭い・低いので描けないときは、そう言う（✓ と見た目を食い違わせない。2026-10-dash8 の作った後の採点）
-    const noChart = show("chart") && !chart && items.length ? `<span class="oa-nochart" title="パレート図は、パネルの幅が 680px 以上・高さが足りるときに出します（パネルを広げると出ます）">パレート図はパネルが狭いので省いています</span>` : "";
-    box.innerHTML = `<div class="oa-wrap">${tabs}${noChart && !show("foot") ? `<div class="oa-notes">${noChart}</div>` : ""}<div class="oa-main">${chart}<div class="oa-tbl"><table class="oa-table"><thead>${head}</thead><tbody>${body || `<tr><td colspan="${2 + COLS.length + (split ? cl.length - 1 : 0)}" class="dp-empty">当たる作業がありません</td></tr>`}</tbody></table></div></div>${foot.replace("\u0000NOCHART\u0000", noChart)}</div>`;
+    const chart = show("chart") && wide && H - tabH - footH >= 96 ? pareto(items.slice(0, Math.max(3, Math.min(items.length, Math.floor((chartW - 86) / Math.max(22, nameW + 8))))), chartW, H - tabH - footH, RK, items.length, show("rank") ? rs : null, q === "time" ? (v) => qtyText(q, v) : undefined) : "";
+    // パレート図・列を出す項目に入れているのに、パネルが狭い・低いので描けないときは、そう言う（✓ と見た目を食い違わせない。2026-10-dash8 の作った後の採点）。
+    // 字は列を隠し終えてから入れる（下の段が無ければ、表の上に）
+    const lost = show("chart") && !chart && items.length ? ["パレート図"] : [], noChart = '<span class="oa-nochart" hidden></span>';
+    box.innerHTML = `<div class="oa-wrap">${tabs}${show("foot") ? "" : `<div class="oa-notes" hidden>${noChart}</div>`}<div class="oa-main">${chart}<div class="oa-tbl"><table class="oa-table"><thead>${head}</thead><tbody>${body || `<tr><td colspan="${2 + COLS.length + (split ? cl.length - 1 : 0)}" class="dp-empty">当たる作業がありません</td></tr>`}</tbody></table></div></div>${foot.replace("\u0000NOCHART\u0000", noChart)}</div>`;
     const wrap = box.querySelector(".oa-wrap"), tw = box.querySelector(".oa-tbl"), tb = box.querySelector(".oa-table tbody");
     // 幅: 表の列（oa-x1〜4 の順に隠す）・設備の札（入らなければ選ぶ欄に替える）・下の段（基準 → 換算本数の計 → ABC の数の順に隠す）
-    for (let k = 1; k <= 4 && tw && tw.scrollWidth > tw.clientWidth + 1; k++) wrap.classList.add(`no-x${k}`);
+    for (let k = 1; k <= 7 && tw && tw.scrollWidth > tw.clientWidth + 1; k++) wrap.classList.add(`no-x${k}`);
+    // 隠した列の名（累積の帯 oa-x2 は列でないので言わない）
+    if (tw) tw.querySelectorAll("thead th").forEach((h) => { if (!h.offsetWidth) lost.push(h.textContent); });
+    const nc = wrap.querySelector(".oa-nochart");
+    if (nc && lost.length) {
+      nc.hidden = nc.parentElement.hidden = false; nc.textContent = `狭いので省略: ${lost.join("・")}`;
+      nc.title = `パネルを広げると出ます: ${lost.join("・")}（パレート図は幅 680px 以上で、高さが足りるとき）`;
+    }
     const tl = box.querySelector(".oa-tabs");
     if (tl && tl.scrollWidth > tl.clientWidth + 1) {
       tl.innerHTML = `<label class="oa-tsel">設備<select data-oa-sel aria-label="設備">${[{ name: "" }].concat(eqs).map((e) => `<option value="${esc(e.name)}"${(e.name || "") === (want === "" ? "" : cur.name) ? " selected" : ""}>${esc(e.name || "全設備")}</option>`).join("")}</select></label>`;
     }
-    const ft = box.querySelector(".oa-foot");
-    ["oa-fb", "oa-fo", "oa-fc", "oa-fa"].forEach((c) => { if (ft && ft.scrollWidth > ft.clientWidth + 1) { const x = ft.querySelector(`.${c}`); if (x) x.hidden = true; } });
-    const nc = box.querySelector(".oa-foot .oa-nochart");
-    if (nc && ft.scrollWidth > ft.clientWidth + 1) nc.textContent = "パレート図は省略（狭い）";
     // 入る行だけ（描いた高さで測る）。入らない品種は下に「ほか n 品種」
     let rest = items.length - rows.length;
-    while (tw && tb && tb.rows.length > 1 && tw.scrollHeight > tw.clientHeight + 1) { tb.deleteRow(-1); rest++; }
+    const trim = () => { while (tw && tb && tb.rows.length > 1 && tw.scrollHeight > tw.clientHeight + 1) { tb.deleteRow(-1); rest++; } };
+    trim();
+    // 下の段を出さない組みでは、入らない品種を、省いた物と一緒に表の上で言う（版 3.190.0。前は黙って落ちた）。入る中でいちばん詳しい言い方で
+    if (nc && !show("foot") && rest > 0) {
+      nc.hidden = nc.parentElement.hidden = false; trim();
+      const om = nc.textContent, few = lost.length > 1 ? `狭いので ${lost.length} 項目を省略` : om, r0 = `ほか ${rest} 品種`, r1 = `${r0}（パネルを高くすると出ます）`;
+      const ways = [[om, r1], [om, r0], [few, r1], [few, r0]].map((x) => x.filter(Boolean).join(" ／ "));
+      ways.some((t) => { nc.textContent = t; return nc.parentElement.scrollWidth <= nc.parentElement.clientWidth + 1; });
+    }
     // 足を隠したパネル（ohide に foot）には「ほか n 品種」の置き場が無い（版 3.153.0: 置き場が無いまま字を入れて描きが止まっていた）
     if (rest > 0) { const rs = box.querySelector(".oa-rest"); if (rs) rs.textContent = `ほか ${rest} 品種（パネルを高くすると出ます）`; }
-    // 品種が少なくて下が空くときは、行を高くして埋める（17〜28px。2026-10-ops の 3 回目で決めた G: 表の下が大きく空いていた）
+    // 品種が少なくて下が空くときは、行を高くして埋める（18〜28px。2026-10-ops の 3 回目で決めた G: 表の下が大きく空いていた）
     else if (tw && tb && tb.rows.length) {
-      const free = tw.clientHeight - tw.querySelector("thead").offsetHeight, rh = Math.max(17, Math.min(28, Math.floor(free / tb.rows.length) - 1));
-      if (rh > 17) tw.style.setProperty("--oa-rh", `${rh}px`);
+      const free = tw.clientHeight - tw.querySelector("thead").offsetHeight, rh = Math.max(18, Math.min(28, Math.floor(free / tb.rows.length) - 1));
+      if (rh > 18) tw.style.setProperty("--oa-rh", `${rh}px`);
     }
+    // 知らせと下の段は、字（ほか n 品種 も）が出そろってから幅に収める
+    const ft = box.querySelector(".oa-foot"), over = (e) => e && e.scrollWidth > e.clientWidth + 1;
+    if (nc && lost.length > 1 && (show("foot") || !rest) && over(nc.parentElement)) nc.textContent = `狭いので ${lost.length} 項目を省略`;
+    // 地点 A の換算の計は、いつの係数かだけを最後まで残す（見出しの「（A）」がどの期間か分からなくなる）
+    const drop = (sel) => { if (over(ft)) { const x = ft.querySelector(sel); if (x) x.remove(); } };
+    [".oa-fb", ".oa-fo", ".oa-fc:not(.oa-fref)", ".oa-frn"].forEach(drop);
+    // まだ入らなければ、残りの品種の数だけを言う（中身の段の数より先に、出し方の説明を落とす）
+    if (rest > 0 && over(ft)) { const rs = ft.querySelector(".oa-rest"); if (rs) { rs.title = rs.textContent; rs.textContent = `ほか ${rest} 品種`; } }
+    [".oa-fa", ".oa-fref"].forEach(drop);
     if (!box.dataset.oaBound) {
       box.dataset.oaBound = "1";
       box.addEventListener("click", (e) => {
@@ -1839,7 +1866,16 @@
     return "";
   }
   /** パレート図（棒＝量の大きい順・ABC の色。線＝累積構成比。A・B の線） */
-  function pareto(items, W, H, RK, all = items.length, rs = null) {
+  const LIM_GAP = 12;       // 線の字どうしの間（11px の字が重ならない）
+  /** 下から上へ並ぶ字の縦の位置を、LIM_GAP ずつ離して lo〜hi に収める（上へ逃がし、上の端に当たれば下へ戻す）。入らない数なら元のまま */
+  const spreadY = (ys, lo, hi) => {
+    if (ys.length * LIM_GAP > hi - lo) return ys;
+    const out = ys.slice();
+    for (let i = 1; i < out.length; i++) out[i] = Math.min(out[i], out[i - 1] - LIM_GAP);
+    for (let i = out.length - 1, floor = lo; i >= 0; i--) { out[i] = Math.max(out[i], floor); floor = out[i] + LIM_GAP; }
+    return out;
+  };
+  function pareto(items, W, H, RK, all = items.length, rs = null, qText = (v) => (Math.round(v * 10) / 10).toLocaleString("ja-JP")) {
     const ranks = !!rs;
     if (!items.length || H < 80) return "";
     const cut = all > items.length;       // 棒にしたのが上位だけなら、図の左上にそう書く（版 3.47.0。省いたことが見えなかった: 2026-10-ops4 の 2 回目の採点）
@@ -1847,19 +1883,21 @@
     const rows = Math.min(3, Math.max(1, ...items.map((x) => (x.parts || [x.key]).length)));
     // 右の余白は、線の札（「W 80.5%」など）のいちばん長い字が入る幅（版 3.51.0。線が増えて名前が 2 字・小数の % になると、48px では右端が切れた）
     const limTxt = ranks && !RK.each ? RK.lims.filter((v) => v < 100).map((v, i) => `${rankName(i)} ${+v}%`) : [];
-    const L = 34, R = Math.max(48, ...limTxt.map((t) => Math.ceil(textW(t, 11)) + 8)), T = cut ? 26 : 12, B = 10 + 12 * rows, iw = W - L - R, ih = H - T - B, n = items.length, bw = iw / n;
-    const max = Math.max(...items.map((x) => x.qty)) || 1;
+    // 左の余白は、縦軸のいちばん上の字が入る幅（版 3.190.0: 34px 決め打ちで「54,198.7」の頭が切れ、作業時間は分のままだった）
+    const max = Math.max(...items.map((x) => x.qty)) || 1, L = Math.max(34, Math.ceil(textW(qText(max), 11)) + 6);
+    const R = Math.max(48, ...limTxt.map((t) => Math.ceil(textW(t, 11)) + 8)), T = cut ? 26 : 12, B = 10 + 12 * rows, iw = W - L - R, ih = H - T - B, n = items.length, bw = iw / n;
     const y = (v) => T + ih - (v / max) * ih, yc = (c) => T + ih - (c / 100) * ih;
     const g = [`<line class="oa-ax" x1="${L}" x2="${L + iw}" y1="${T + ih}" y2="${T + ih}"/>`];
-    // 段の線（線はいくつでも。版 3.51.0）: 線はみな引き、字は前の字と 11px 以上離れる物だけ（近い線の字は、線の title で見える）。
-    // 2 本のときは今までどおり、近ければ A を線の下・B を線の上へ逃がす。品種ごとの段（each）は線が無い
+    // 段の線（線はいくつでも。版 3.51.0）: 線はみな引き、字は近い線どうしを上下へ逃がして全部書く（版 3.190.0。前は 3 本以上だと、いちばん上の
+    // 線の名が消えて 100% の線に見えた）。入らない数なら、前の字と離れる物だけ（ほかは線の title で見える）。品種ごとの段（each）は線が無い
     const lims = ranks && !RK.each ? RK.lims.filter((v) => v < 100) : [];
     const near = lims.length === 2 && yc(lims[0]) - yc(lims[1]) < 12;
+    const ys = near ? [yc(lims[0]) + 11, yc(lims[1]) - 3] : spreadY(lims.map((v) => yc(v) + 4), 10, T + ih + 4);
     let lastY = Infinity;
     lims.forEach((v, i) => {
-      const k = rankName(i), dy = near ? (i ? -3 : 11) : 4, ty = yc(v) + dy;
+      const k = rankName(i), ty = ys[i];
       g.push(`<line class="oa-lim" x1="${L}" x2="${L + iw}" y1="${yc(v)}" y2="${yc(v)}"><title>${esc(`${k} の線 ${+v}%`)}</title></line>`);
-      if (near || lastY - ty >= 14) { g.push(`<text class="oa-liml" x="${L + iw + 4}" y="${ty}">${k} ${+v}%</text>`); lastY = ty; }
+      if (lastY - ty >= LIM_GAP) { g.push(`<text class="oa-liml" x="${L + iw + 4}" y="${ty}">${k} ${+v}%</text>`); lastY = ty; }
     });
     items.forEach((x, i) => {
       const r = ranks ? rs(x) : RANK.B, h = T + ih - y(x.qty);
@@ -1868,8 +1906,9 @@
       if (bw >= 24) g.push(`<text class="oa-xl" x="${cx}" y="${T + ih + 13}" text-anchor="middle">${ps.map((v, k) => `${k ? `<tspan x="${cx}" dy="12">` : ""}${esc(fitW(v || "空", bw - 4, 11))}${k ? "</tspan>" : ""}`).join("")}</text>`);
     });
     const pts = items.map((x, i) => `${L + i * bw + bw / 2},${yc(x.cum)}`).join(" ");
-    g.push(`<polyline class="oa-line" points="${pts}"/>` + items.map((x, i) => `<circle class="oa-dot" cx="${L + i * bw + bw / 2}" cy="${yc(x.cum)}" r="2.6"/>`).join(""));
-    g.push(`<text class="oa-axl" x="${L - 4}" y="${T + 4}" text-anchor="end">${(Math.round(max * 10) / 10).toLocaleString("ja-JP")}</text><text class="oa-axl" x="${L - 4}" y="${T + ih + 4}" text-anchor="end">0</text>`);
+    g.push(`<polyline class="oa-halo" points="${pts}"/><polyline class="oa-line" points="${pts}"/>`
+      + items.map((x, i) => `<circle class="oa-dot" cx="${L + i * bw + bw / 2}" cy="${yc(x.cum)}" r="2.6"/>`).join(""));
+    g.push(`<text class="oa-axl" x="${L - 4}" y="${T + 4}" text-anchor="end">${esc(qText(max))}</text><text class="oa-axl" x="${L - 4}" y="${T + ih + 4}" text-anchor="end">0</text>`);
     if (lastY - T > 16) g.push(`<text class="oa-axl" x="${L + iw + 4}" y="${T + 4}">100%</text>`);   // B の線の字と重なるなら出さない
     if (cut) g.push(`<text class="oa-axl oa-cut" x="${L}" y="11">上位 ${items.length} / 全 ${all} 品種</text>`);
     return `<svg class="oa-chart" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="パレート図（品種の量の大きい順と累積構成比）">${g.join("")}</svg>`;

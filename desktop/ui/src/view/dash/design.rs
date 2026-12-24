@@ -117,7 +117,8 @@ impl Dashboard {
         let mut segs = Row::new(super::compose::segs_box());
         for (i, c) in k.segs.iter().enumerate() {
             let id = probe::id("de-kpilook", Some(&c.key));
-            segs = segs.child(press(super::compose::seg(&c.name, c.on, i > 0), &id, DeAct::KpiLook(c.key.clone()), cx), Some(id));
+            segs =
+                segs.child(press(super::compose::seg(&c.name, c.on, (i, k.segs.len())), &id, DeAct::KpiLook(c.key.clone()), cx), Some(id));
         }
         let mut row = Row::new(div().flex().flex_wrap().items_center().gap(u(8.)))
             .child(

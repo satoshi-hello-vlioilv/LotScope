@@ -871,15 +871,15 @@
       + `${items.map((k) => opt(k, `品種「${k}」＝ 1.00`, base)).join("")}${base !== "avg" && base !== "top" && !items.includes(base) ? opt(base, `品種「${base}」＝ 1.00`, base) : ""}</select></div>`
       + abcRow(o, a && a.kind === "abc" ? a : null)
       // 全設備の作業時間（版 3.48.0。要望 6）・表示項目（要望 5）
-      + `<div class="de-row de-spanrow"><label class="de-l de-lnw" title="「全設備」の札の作業時間の取り方">全設備の時間</label>${segs("ospan", [["", "各設備の積み上げ", "作業 1 本ずつの作業時間を、全部の設備で足す（1 本＝1 作業）"], ["lead", "リードタイム", "同じロット番号の、全設備の作業開始のいちばん早い時刻〜作業終了のいちばん遅い時刻（1 本＝1 ロット）"]], o.span === "lead" ? "lead" : "", "全設備の作業時間")}`
+      + `<div class="de-row de-spanrow"><label class="de-l" title="「全設備」の札の作業時間の取り方">全設備</label>${segs("ospan", [["", "各設備の積み上げ", "作業 1 本ずつの作業時間を、全部の設備で足す（1 本＝1 作業）"], ["lead", "リードタイム", "同じロット番号の、全設備の作業開始のいちばん早い時刻〜作業終了のいちばん遅い時刻（1 本＝1 ロット）"]], o.span === "lead" ? "lead" : "", "全設備の作業時間")}`
       + `<small class="de-hint">${o.span === "lead" ? "最初の作業開始〜最後の作業終了（MIN〜MAX）" : "設備ごとの作業時間の合計"}</small></div>`
       // 全設備をリードタイムにしたら、表の見出しと同じ「平均 LT」（2026-10-dash8 の 2 回目の採点: 出す項目と見出しの言葉が違った）
       + `<div class="de-row de-top de-ochkrow"><label class="de-l">出す項目</label><span class="de-ochk">${ABC_ITEMS.map(([k, n0, tip]) => [k, k === "avg" && o.span === "lead" ? "平均作業・平均 LT" : n0, tip]).map(([k, n, tip]) => `<label class="pv-ck"${tip ? ` title="${esc(tip)}"` : ""}><input type="checkbox" data-de-ohide="${k}"${(o.hide || []).includes(k) ? "" : " checked"}>${n}</label>`).join("")}</span></div>`
       // 換算係数の期間（地点 A。版 3.49.0。要望 3）: 別の期間の係数で、パネルの期間（地点 B）の本数を換算する
-      + `<div class="de-row de-wrap"><label class="de-l de-lnw" title="換算係数を出す期間（地点 A）。パネルの期間（地点 B）の本数に、A の係数を掛けます">係数の期間</label>`
+      + `<div class="de-row de-wrap"><label class="de-l" title="換算係数を出す期間（地点 A）。パネルの期間（地点 B）の本数に、A の係数を掛けます">係数期間</label>`
       + `${periodCtl(o.refPeriod, "r", [["", "パネルの期間と同じ"], ...PERIODS.slice(1)], "換算係数の期間（地点 A）")}</div>`
-      + `<p class="de-ophint">占有時間 ＝ 本数 × 平均作業。換算係数 ＝ 品種の平均作業 ÷ 基準。換算本数 ＝ 本数 × 換算係数（＝ 占有時間 ÷ 基準）。`
-      + `${o.refPeriod ? "係数の期間（地点 A）を決めると、係数は A で出し、本数はパネルの期間（地点 B）で数えます（A に無い品種は 1.00）。" : "係数の期間を決めると、過去（地点 A）の係数でいまの本数を換算できます。"}</p></div>`;
+      + `<p class="de-ophint"><span>占有時間 ＝ 本数 × 平均作業。</span><span>換算係数 ＝ 品種の平均作業 ÷ 基準。</span><span>換算本数 ＝ 本数 × 換算係数（＝ 占有時間 ÷ 基準）。</span>`
+      + `<span>${o.refPeriod ? "係数期間（地点 A）を決めると、係数は A で出し、本数はパネルの期間（地点 B）で数えます（A に無い品種は 1.00）。" : "係数期間を決めると、過去（地点 A）の係数でいまの本数を換算できます。"}</span></p></div>`;
   }
   /** 作業開始・作業終了の列（版 3.48.0。要望 7: 作業開始も選べる）。候補は値で決める（版 3.162.0。利用者の要望 2026-12-15）: 値の 8 割が
       日付と時刻として読める列（窓の札の stamp。年月日時分秒の 14 桁・日時の数・日付の列と時刻の列の組も）。元の列と計算列（このパネルだけの列も）を
@@ -2224,7 +2224,11 @@
     }],
     [D.has("deOpick"), (b) => { // 稼働を見る形の札（色分け: 押した列にする・品種: 押した列を足す／外す〈組み合わせ〉）
       const c = b.dataset.deOpick;
-      if (p.visual !== "gantt") { const cls = clsOf(p); setCls(cls.includes(c) ? cls.filter((x) => x !== c) : cls.concat([c]), true); return; }
+      if (p.visual !== "gantt") {
+        const cls = clsOf(p);
+        if (!cls.includes(c) && cls.length >= MAX_CLS) { host.toast(`品種の列は ${MAX_CLS} つまでです`); return; }
+        setCls(cls.includes(c) ? cls.filter((x) => x !== c) : cls.concat([c]), true); return;
+      }
       const o = { ...(p.ops || {}) };
       if (o.color === c) delete o.color; else o.color = c;
       p.ops = o; changed();
@@ -2304,7 +2308,7 @@
     [D.is("[data-de-ocolor]"), (x) => setOps("color", x.value)],
     [D.is("[data-de-olabel]"), (x) => setOps("label", x.value)],
     [D.is("[data-de-olane]"), (x) => { const o = { ...(p.ops || {}) }; if (x.value) { o.lane = "egroup"; o.laneSet = x.value; } else { delete o.lane; delete o.laneSet; } p.ops = o; changed(false); }],
-    [D.is("[data-de-ocls]"), (x) => { if (x.value) setCls(clsOf(p).concat([x.value])); }],
+    [D.is("[data-de-ocls]"), (x) => { if (x.value) setCls(clsOf(p).concat([x.value]), true); }],
     // ロットの流れ（版 3.153.0）: キーの列を足す・出すロット・並び・横の軸
     [D.is("[data-de-okey]"), (x) => { if (x.value) setKeys(keysOf(p).concat([x.value]), true); }],
     [D.is("[data-de-opick]"), (x) => setOps("pick", x.value)],

@@ -3,7 +3,10 @@
 
 use crate::theme::{fs, pal, u, ui_font};
 use gpui::prelude::*;
-use gpui::{canvas, div, point, px, rgb, AnyElement, BoxShadow, Div, Entity, FontWeight, Hsla, PathBuilder, SharedString, Window};
+use gpui::{
+    anchored, canvas, deferred, div, point, px, rgb, size, Anchor, AnchoredPositionMode, AnyElement, Bounds, BoxShadow, Div, Entity,
+    FontWeight, Hsla, PathBuilder, SharedString, Window,
+};
 use gpui_component::input::{Input, InputState};
 
 /// 色（0xRRGGBB）。
@@ -794,6 +797,22 @@ pub fn select_box(label: impl Into<SharedString>, open: bool) -> Div {
 /// 選びの並びの箱（枠・角丸 7・影・中を送る）。
 pub fn select_list() -> Div {
     div().flex().flex_col().py(u(4.)).rounded(u(7.)).border_1().border_color(hex(pal::LINE)).bg(hex(pal::SURFACE)).shadow(shadow_sm())
+}
+
+/// 選びの並びを、欄（高さ h）のすぐ下に浮かべる。下に入らなければ欄の上へ出す（欄を覆うと、開いた所の指の下に選びが来て、
+/// 続けて押すと違う物を選ぶ）。欄の左下・2 下の、大きさの無い箱の子に置く。
+pub fn drop_list(h: f32, list: impl IntoElement, priority: usize) -> AnyElement {
+    let field = Bounds::new(point(px(0.), u(-h - 2.)), size(px(1.), u(h)));
+    deferred(
+        anchored()
+            .position_mode(AnchoredPositionMode::Local)
+            .attach(field, Anchor::BottomLeft)
+            .offset(point(px(0.), u(2.)))
+            .snap_to_window_with_margin(px(8.))
+            .child(list),
+    )
+    .with_priority(priority)
+    .into_any_element()
 }
 
 /// 選びの 1 行（いま選んでいる物は藍緑の地と ✓）。
