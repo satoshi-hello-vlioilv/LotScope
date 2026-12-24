@@ -5,6 +5,11 @@
 //! 段・棒の太さ・レーンの間は、パネルに入る大きい方を探す。入らなければ出す順の前から描くか、図を縦に送る。
 //! 描く側（view::lotflow）は、ここで決めた置き場のとおりに描くだけ。
 
+pub mod foot;
+pub mod hit;
+pub mod pick;
+pub mod steps;
+
 use super::fmt::num;
 use super::gantt::{day_text, sec, when, At, CATS, WORK};
 use super::numfmt::to_fixed;
@@ -14,10 +19,15 @@ use super::slice::truthy;
 use super::trend::fit_w;
 use super::win::{Badge, Warn};
 use chrono::Timelike;
+use foot::Foot;
+use hit::{Hits, Part};
+use pick::Pick;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap};
+use std::rc::Rc;
+use steps::Drawer;
 
 const HOUR: f64 = 3600.;
 const DAY: f64 = 86400.;
@@ -39,6 +49,14 @@ const FILL_FOLD: (i32, i32) = (34, 160);
 /// 下の段の高さ（図との間 6・上の段 24・間 4・記号の凡例 16）
 pub const FOOT: f32 = 50.;
 pub const FOOT_ROW: f32 = 24.;
+/// 滑らかな糸の、曲がりの張り出し
+pub const CURVE: f32 = 14.;
+/// 数の札を重ねずに読める棒の太さ（引き出しを出しても、これより細くしない）
+const BH_N: f64 = 7.;
+/// 低いパネルで選んだロットを言う字の、図の幅に占める割合の上限
+const LOW_MAX: f32 = 0.6;
+/// 答えにロットが無い
+const NO_LOTS: &str = "当たるロットがありません（期間・条件・キーの列を確かめてください）";
 /// 下の段と記号の凡例の間
 pub const KEY_GAP: f32 = 4.;
 /// 凡例の色の四角の間
@@ -66,6 +84,8 @@ const TH_ALL: i32 = 10;
 /// 送らずに全部を描く図でよしとする段の高さ
 const TH_FIT: i32 = 7;
 const SCROLL_MAX: f64 = 200_000.;
+/// スクロールで全部の図の下に引き出しを出すのに要る、図の見える高さ
+const SCROLL_MIN: f64 = 120.;
 const SB: f32 = 12.;
 const HEAD_SLIDE: f64 = 14.;
 const EXP_W: f32 = 22.;
@@ -198,6 +218,18 @@ pub enum Item {
         y: f32,
         color: u32,
     },
+    /// 一部が隠れた作業の、本当の始め〜終わりの枠（触れた・選んだロットだけ）
+    Own {
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+    },
+    /// 工程の平均より長い待ちの ▲（1 本だけ選んだロット。糸の真ん中）
+    Wait {
+        x: f32,
+        y: f32,
+    },
     /// 丸ごと隠れた作業の印（押すとそのレーンを広げる）
     Hidden {
         x: f32,
@@ -244,6 +276,13 @@ pub struct Lane {
 pub struct Lot {
     pub key: String,
     pub items: Vec<Item>,
+    /// 選んだロット・指で触れているロット
+    pub on: bool,
+    #[serde(skip)]
+    pub hot: bool,
+    /// 選んだロットのうち、表に出している 1 本
+    #[serde(skip)]
+    pub lead: bool,
 }
 
 /// 記号の凡例の印
@@ -291,6 +330,13 @@ pub struct Flow {
     /// 糸の濃さ
     #[serde(skip)]
     pub thread: f32,
+    /// 指や押下の下の物を探す表（描いた物と同じ置き場）と、触れている物の説明
+    #[serde(skip)]
+    pub hits: Rc<Hits>,
+    pub tip: Vec<String>,
+    /// 下の段（探す欄・選んだロット）と、選んだロットの工程表の引き出し
+    pub foot: Box<Foot>,
+    pub drawer: Option<Box<Drawer>>,
     /// 色の凡例（見本の色・名）と「ほか n」・記号の凡例
     pub legend: Vec<(Vec<u32>, String)>,
     pub legend_more: usize,
@@ -364,6 +410,8 @@ struct Step {
     /// 1 回の作業の印（設備・作業開始・作業終了・状態）
     batch: String,
     no_end: bool,
+    /// 終わりの分からないわけ（空なら「終了の記録なし」）
+    why: String,
 }
 
 struct L {
@@ -372,6 +420,11 @@ struct L {
     start: f64,
     state: String,
     lead: Option<f64>,
+    /// 工程と待ちの計（分）
+    busy: Option<f64>,
+    wait: Option<f64>,
+    /// 同じキーの別の回がある
+    split: bool,
     steps: Vec<Step>,
 }
 
@@ -390,6 +443,7 @@ fn read_lots(d: &Value, now: Option<f64>) -> Vec<L> {
                 run,
                 batch: format!("{eq}|{}|{}|{}", x[0], to.unwrap_or(""), x[5]),
                 no_end: to.is_none() && !run,
+                why: x[6].as_str().unwrap_or("").into(),
             })
         });
         let steps: Vec<Step> = steps.collect();
@@ -401,6 +455,9 @@ fn read_lots(d: &Value, now: Option<f64>) -> Vec<L> {
             start: sec(&l["start"]).or(steps.first().map(|s| s.from))?,
             state: s(l, "state").into(),
             lead: l["lead"].as_f64(),
+            busy: l["busy"].as_f64(),
+            wait: l["wait"].as_f64(),
+            split: truthy(&l["split"]),
             steps,
         })
     };
@@ -479,6 +536,7 @@ struct Scene<'a> {
     /// 低いパネルなので、押して決めていないレーンをまとめたか（fit が決める）
     auto: std::cell::Cell<bool>,
     measure: Measure<'a>,
+    pick: Pick,
 }
 
 impl Scene<'_> {
@@ -592,9 +650,11 @@ fn scene<'a>(p: &'a Value, d: &'a Value, all: &'a [L], w: f32, measure: Measure<
     let whole = s(o, "fit") == "all";
     let front = whole && exp["front"] == true;
     let scroll = whole && !front;
-    // 描くロットの上限（幅しだい）。スクロールで全部は上限なし
+    // 描くロットの上限（幅しだい）。選んだロットは上限の外でも描く。スクロールで全部は上限なし
     let cap = if scroll { all.len() } else { ((w / 8.).floor() as usize).clamp(8, 120) };
-    let lots: Vec<usize> = (0..all.len().min(cap)).collect();
+    let picks = Pick::read(p);
+    let extra: Vec<usize> = (cap.min(all.len())..all.len()).filter(|i| picks.is(&all[*i].key)).collect();
+    let lots: Vec<usize> = (0..all.len().min(cap.saturating_sub(extra.len()))).chain(extra).collect();
     let elapsed = s(o, "axis") == "elapsed";
     let now = sec(&d["now"]);
     let all_eq = 0..eqs.len();
@@ -699,6 +759,7 @@ fn scene<'a>(p: &'a Value, d: &'a Value, all: &'a [L], w: f32, measure: Measure<
         batch,
         auto: std::cell::Cell::new(false),
         measure,
+        pick: picks,
     };
     let used: std::collections::HashSet<usize> = sc.lots.iter().flat_map(|i| &all[*i].steps).map(|st| sc.lane_of(st.eq)).collect();
     for i in sc.order.clone() {
@@ -760,6 +821,8 @@ const DOT: f64 = 5.;
 
 struct Layout {
     lots: Vec<usize>,
+    /// 置くのに使った高さ
+    avail: f64,
     units: Vec<Unit>,
     unit_of: Vec<Vec<usize>>,
     folded: Vec<Band>,
@@ -776,6 +839,8 @@ struct Layout {
     marks: std::cell::OnceCell<bool>,
     /// 日の点線の x（目盛りを決めた後に入れる）
     days: Vec<f64>,
+    /// 何本も選んだとき、選んだ作業どうしが重なる作業の見えている所（pick_over）
+    over: HashMap<usize, Vec<(f64, f64)>>,
 }
 
 impl Layout {
@@ -796,9 +861,46 @@ impl Layout {
     }
 }
 
+/// 決まった置き方のレーン全体を、top_pad の分だけ下げる（本数や高さを探す間は下げずに比べ、最後に 1 回だけ）
+fn lower(sc: &Scene, l: Layout) -> Layout {
+    let mut pad = top_pad(sc, &l);
+    if pad == 0. {
+        return l;
+    }
+    let mut m = layout_at(sc, l.lots.clone(), l.avail - pad, pad);
+    // 下げた分だけレーンも縮むので、足りない分をもう一度取る
+    for _ in 0..2 {
+        let more = if m.dense == l.dense { top_pad(sc, &m) } else { 0. };
+        if more == 0. {
+            break;
+        }
+        pad += more;
+        m = layout_at(sc, l.lots.clone(), l.avail - pad, pad);
+    }
+    if m.dense == l.dense {
+        m
+    } else {
+        l
+    }
+}
+
+/// いちばん上のレーンの「+n」が、まとまりの名の下の段（字の下の端は ax − 2）に触れない分だけ、レーン全体を下げる高さ
+fn top_pad(sc: &Scene, l: &Layout) -> f64 {
+    let Some(((y, h), first)) = l.lane_y.first().zip(sc.lanes.first()) else { return 0. };
+    let marked = || l.marks(sc) && near(sc, l).iter().any(|q| q.1.iter().any(|m| m.2.lane == *first));
+    if !sc.heads || l.folded.is_empty() || !marked() {
+        return 0.;
+    }
+    (sc.ax as f64 + 8.5 - (y + (h - l.bh) / 2.)).ceil().max(0.)
+}
+
+fn layout(sc: &Scene, lots: Vec<usize>, avail: f64) -> Layout {
+    layout_at(sc, lots, avail, 0.)
+}
+
 /// 棒の単位・段・高さ。段は時刻で分け（前の作業の作業終了より前に始まる作業だけを次の段へ）、パネルに入る大きい高さを探す。
 /// 入らないときは段の多いレーンから段の数を抑え、折り返して重ねる（dense）
-fn layout(sc: &Scene, lots: Vec<usize>, avail: f64) -> Layout {
+fn layout_at(sc: &Scene, lots: Vec<usize>, avail: f64, pad: f64) -> Layout {
     let mut units: Vec<Unit> = vec![];
     let mut by: HashMap<&str, usize> = HashMap::new();
     let mut unit_of: Vec<Vec<usize>> = vec![];
@@ -886,6 +988,7 @@ fn layout(sc: &Scene, lots: Vec<usize>, avail: f64) -> Layout {
     }
     let ns: Vec<usize> = bands.iter().map(|ks| ks.iter().map(|k| cap_of[k]).sum()).collect();
     // 設備ごとの帯は、1 段でも帯の名が点線に詰まらない高さにする。その分を先に除いて段の高さを決める
+    let avail0 = avail;
     let avail = avail - bands.iter().filter(|ks| ks.len() > 1).map(|ks| ks.len() as f64 * 6.).sum::<f64>();
     if dense {
         for u in &mut units {
@@ -921,7 +1024,7 @@ fn layout(sc: &Scene, lots: Vec<usize>, avail: f64) -> Layout {
     }
     let mut band_at = HashMap::new();
     let mut lane_y = vec![];
-    let mut y = sc.ax as f64;
+    let mut y = sc.ax as f64 + pad;
     for ks in &bands {
         let tall = |k: &Band| {
             let h = (cap_of[k] as i32 * th) as f64;
@@ -943,6 +1046,7 @@ fn layout(sc: &Scene, lots: Vec<usize>, avail: f64) -> Layout {
     }
     Layout {
         lots,
+        avail: avail0,
         units,
         unit_of,
         folded,
@@ -957,6 +1061,7 @@ fn layout(sc: &Scene, lots: Vec<usize>, avail: f64) -> Layout {
         bottom: y,
         marks: Default::default(),
         days: vec![],
+        over: Default::default(),
     }
 }
 
@@ -973,11 +1078,7 @@ fn fold(sc: &Scene, units: &mut [Unit], rows: &mut HashMap<Band, usize>) -> Vec<
         for (k, i) in us.iter().enumerate() {
             let mut vis = vec![spans[k]];
             for (a, b) in &spans[k + 1..] {
-                vis = vis
-                    .into_iter()
-                    .flat_map(|(x0, x1)| if *b <= x0 || *a >= x1 { vec![(x0, x1)] } else { vec![(x0, *a), (*b, x1)] })
-                    .filter(|(a, b)| b - a > 0.5)
-                    .collect();
+                vis = uncover(vis, (*a, *b));
             }
             let u = &mut units[*i];
             u.fold = true;
@@ -997,9 +1098,13 @@ fn fold(sc: &Scene, units: &mut [Unit], rows: &mut HashMap<Band, usize>) -> Vec<
 /// パネルに入る形。入らないときは重ねずに、出す順の前から入る数のロットだけ（1 本も入らなければ重ねる）。スクロールで全部は、
 /// 段が読める高さになる最も低い図の高さ
 fn fit(sc: &Scene, avail: f64) -> Layout {
-    let lay = |n: usize, h: f64| layout(sc, sc.lots[..n].to_vec(), h);
+    lower(sc, fit_at(sc, avail))
+}
+
+fn fit_at(sc: &Scene, avail: f64) -> Layout {
+    let lay = |h: f64| layout(sc, sc.lots.clone(), h);
     let n = sc.lots.len();
-    let l = lay(n, avail);
+    let l = lay(avail);
     if sc.scroll {
         let ok = |l: &Layout| !l.dense && l.th >= TH_ALL;
         // 送らずに読める高さで全部入るなら、送る図にしない
@@ -1007,19 +1112,19 @@ fn fit(sc: &Scene, avail: f64) -> Layout {
             return l;
         }
         let (mut lo, mut hi) = (avail, (avail * 2.).max(400.));
-        while hi < SCROLL_MAX && !ok(&lay(n, hi)) {
+        while hi < SCROLL_MAX && !ok(&lay(hi)) {
             lo = hi;
             hi *= 2.;
         }
         while hi - lo > 4. {
             let m = (lo + hi) / 2.;
-            if ok(&lay(n, m)) {
+            if ok(&lay(m)) {
                 hi = m;
             } else {
                 lo = m;
             }
         }
-        return lay(n, hi.ceil());
+        return lay(hi.ceil());
     }
     let l = few(sc, avail, l);
     // 描けるのが数本だけか半分に届かないなら、同じ時刻の作業をまとめた形で全体を見せる（広げる・まとめるを押して決めたときは、その形のまま）
@@ -1028,7 +1133,7 @@ fn fit(sc: &Scene, avail: f64) -> Layout {
         return l;
     }
     sc.auto.set(true);
-    let f = few(sc, avail, lay(n, avail));
+    let f = few(sc, avail, lay(avail));
     if !f.dense && (l.dense || f.lots.len() > l.lots.len()) {
         return f;
     }
@@ -1036,12 +1141,49 @@ fn fit(sc: &Scene, avail: f64) -> Layout {
     l
 }
 
-/// 出す順の前から、重ねずに入る数のロットだけ（1 本も入らなければ全部を重ねた形）
+/// 引き出しの高さを、押す前の図の読める度合いを保つ高さまで下げる（行 1 本ずつ。見出しと 4 行まで。超えた分は表の中で送る）: 押す前に描けて
+/// いたロットが全部描け、棒の太さが数の字の入る太さを割らない → 引き出しの高さと、図の置き方
+fn room(sc: &Scene, l0: Layout, base: f64, max: f64) -> (f64, Layout) {
+    // スクロールで全部は、図を送るので、引き出しの分は見える高さを減らすだけ
+    if sc.scroll || max == 0. {
+        return (max, l0);
+    }
+    if l0.dense {
+        return (max, fit(sc, base - max));
+    }
+    let row = steps::ROW as f64;
+    let min = max.min(steps::HEAD as f64 + row * 5.);
+    let mut h = max;
+    loop {
+        let l = lower(sc, layout(sc, l0.lots.clone(), base - h));
+        if !l.dense && l.bh >= l0.bh.min(BH_N) {
+            return (h, l);
+        }
+        if h <= min {
+            return (h, fit(sc, base - h));
+        }
+        h = min.max(h - row);
+    }
+}
+
+/// 出す順の前から、重ねずに入る数のロットだけ（1 本も入らなければ全部を重ねた形）。選んだロットは、後ろの分と替えて必ず描く
 fn few(sc: &Scene, avail: f64, l: Layout) -> Layout {
     if !l.dense {
         return l;
     }
-    let lay = |n: usize, h: f64| layout(sc, sc.lots[..n].to_vec(), h);
+    let on = |i: &usize| sc.pick.is(&sc.all[*i].key);
+    let picks = sc.lots.iter().filter(|i| on(i)).count();
+    let lay = |n: usize, h: f64| {
+        let mut room = n.saturating_sub(picks);
+        let mut take = |i: &&usize| {
+            on(i)
+                || room > 0 && {
+                    room -= 1;
+                    true
+                }
+        };
+        layout(sc, sc.lots.iter().filter(&mut take).copied().collect(), h)
+    };
     let (mut lo, mut hi) = (0, sc.lots.len() - 1);
     while lo < hi {
         let m = (lo + hi).div_ceil(2);
@@ -1420,30 +1562,44 @@ struct Placed {
 }
 
 /// 1 本のロット（糸 → 棒 → まとめた数 → 字）
-fn lot(sc: &Scene, l: &Layout, k: usize, placed: &mut Vec<Placed>) -> Lot {
+fn lot(sc: &Scene, l: &Layout, k: usize, placed: &mut Vec<Placed>, hits: &mut Hits) -> Lot {
     let li = l.lots[k];
     let lot = &sc.all[li];
     let (c, xr, bh) = (sc.lot_color(li), sc.xr(), l.bh);
     let us: Vec<&Unit> = l.unit_of[k].iter().map(|i| &l.units[*i]).collect();
+    let on = sc.pick.is(&lot.key);
+    // 1 本だけ選んだときは、長い待ちに ▲
+    let waits = if on && sc.pick.keys.len() == 1 { steps::waits(lot) } else { vec![] };
     let mut g = vec![];
+    let mut marks = vec![];
     let mut prev: Option<usize> = None;
     for (i, st) in lot.steps.iter().enumerate() {
         if let Some(j) = prev.filter(|j| lot.steps[*j].end.is_some()) {
             let (p, q) = (us[j], us[i]);
             let (y0, y1) = (l.y(p) as f32, l.y(q) as f32);
             let curve = sc.curve && (y1 - y0).abs() >= 0.5;
-            g.push(Item::Thread { p: [p.b as f32, y0, p.b.max(q.a) as f32, y1], curve, color: c });
+            let line = [p.b as f32, y0, p.b.max(q.a) as f32, y1];
+            let color = if sc.mode == Color::Step { CATS[5] } else { c };
+            g.push(Item::Thread { p: line, curve, color });
+            hits.add(k, i, Part::Thread { p: line, curve, from: j });
+            if steps::is_long(waits.get(i).copied().flatten(), steps::avg_wait(sc, st.eq)) {
+                let (x, y) = ((line[0] + line[2]) / 2., (y0 + y1) / 2.);
+                marks.push(Item::Wait { x, y });
+                hits.add(k, i, Part::Wait { x, y, from: j });
+            }
         }
         if st.end.is_some() || prev.is_none() {
             prev = Some(i);
         }
     }
-    for (st, u) in lot.steps.iter().zip(&us) {
+    for (i, (st, u)) in lot.steps.iter().zip(&us).enumerate() {
         let cy = l.y(u);
         let color = if sc.mode == Color::Step { sc.step_color(u.lane) } else { c };
         let (a, b) = (u.a.max(sc.lw as f64), u.b.min(xr));
         if st.end.is_none() {
-            g.push(Item::Open { x: a as f32, y: cy as f32, r: bh as f32 / 2. + 1., color });
+            let r = bh as f32 / 2. + 1.;
+            g.push(Item::Open { x: a as f32, y: cy as f32, r, color });
+            hits.add(k, i, Part::Bead { r: [a as f32 - r, cy as f32 - r, 2. * r, 2. * r], n: u.n, batch: None });
             continue;
         }
         let bead = |p: f64, q: f64, r: f64| Item::Bead {
@@ -1454,6 +1610,14 @@ fn lot(sc: &Scene, l: &Layout, k: usize, placed: &mut Vec<Placed>) -> Lot {
             r: r.min(bh / 2.) as f32,
             color,
             run: st.run,
+        };
+        let batch = (u.n > 1).then(|| st.batch.as_str().into());
+        let mut area = |p: f64, q: f64| {
+            hits.add(
+                k,
+                i,
+                Part::Bead { r: [p as f32, (cy - bh / 2.) as f32, (q - p) as f32, bh as f32], n: u.n, batch: Option::clone(&batch) },
+            );
         };
         let word = u.n.to_string();
         let w = (sc.measure)(&word, 11., true) as f64;
@@ -1467,8 +1631,19 @@ fn lot(sc: &Scene, l: &Layout, k: usize, placed: &mut Vec<Placed>) -> Lot {
         // 字の右の端: 棒の右の端から 4px。狭い棒では真ん中
         let end = |(p, q): (f64, f64)| q - NUM_PAD.min((q - p - w) / 2.);
         if u.fold {
-            let vs: Vec<(f64, f64)> = u.vis.iter().map(|v| (v.0.max(sc.lw as f64), v.1.min(xr))).filter(|v| v.1 > v.0).collect();
+            // 選んだ作業どうしが重なる所は、分けて描く（全体の枠も出さない）
+            let over = l.over.get(&l.unit_of[k][i]).filter(|_| on);
+            let vs: Vec<(f64, f64)> =
+                over.unwrap_or(&u.vis).iter().map(|v| (v.0.max(sc.lw as f64), v.1.min(xr))).filter(|v| v.1 > v.0).collect();
+            // 一部が隠れた作業は、選ぶと隠れた所も含めて描き、触れても選んでも本当の始め〜終わりを枠で示す
+            let part = over.is_none() && u.vis_w() < u.b - u.a - 0.5;
+            let vs = if part && on { vec![(a, b)] } else { vs };
+            vs.iter().for_each(|v| area(v.0, v.1));
             g.extend(vs.iter().map(|v| bead(v.0, v.1, 2.)));
+            if part {
+                let own = Item::Own { x: a as f32 - 1., y: (cy - bh / 2.) as f32 - 1.5, w: (b - a) as f32 + 2., h: bh as f32 + 3. };
+                marks.push(own);
+            }
             if u.end_hid() && u.b <= xr && l.marks(sc) {
                 g.push(Item::End { x: b as f32, y: (cy + bh / 2. + 1.5) as f32, color });
             }
@@ -1482,6 +1657,7 @@ fn lot(sc: &Scene, l: &Layout, k: usize, placed: &mut Vec<Placed>) -> Lot {
             }
             continue;
         }
+        area(a, b);
         g.push(bead(a, b, 3.));
         if u.n < 2 {
             continue;
@@ -1563,7 +1739,39 @@ fn lot(sc: &Scene, l: &Layout, k: usize, placed: &mut Vec<Placed>) -> Lot {
             color: (sc.mode != Color::Step && u.n < 2).then_some(c),
         });
     }
-    Lot { key: lot.key.clone(), items: g }
+    g.append(&mut marks);
+    Lot { key: lot.key.clone(), items: g, on, hot: false, lead: on && lot.key == sc.pick.focus }
+}
+
+/// 何本も選んだとき、まとめた帯で選んだ作業どうしが重なる所: 後に始まった作業を上に、重ねずに分けて描く（重ならない作業は無し）。
+/// どれも全部の長さで描くと、数の札がぶつかって「43」のように読めた
+fn pick_over(sc: &Scene, l: &Layout) -> HashMap<usize, Vec<(f64, f64)>> {
+    let mut out = HashMap::new();
+    if sc.pick.keys.len() < 2 {
+        return out;
+    }
+    let on = l.lots.iter().zip(&l.unit_of).filter(|(i, _)| sc.pick.is(&sc.all[**i].key));
+    let mut us: Vec<usize> = on.flat_map(|(_, us)| us.iter().copied()).filter(|i| l.units[*i].fold).collect();
+    us.sort_unstable();
+    us.dedup();
+    us.sort_by(|i, j| l.units[*i].a.total_cmp(&l.units[*j].a).then_with(|| l.units[*i].ta.total_cmp(&l.units[*j].ta)));
+    for (k, i) in us.iter().enumerate() {
+        let u = &l.units[*i];
+        let later = us[k + 1..].iter().map(|j| &l.units[*j]).filter(|v| v.band == u.band);
+        let vis = later.fold(vec![(u.a, u.b)], |vis, v| uncover(vis, (v.a, v.b)));
+        if vis != [(u.a, u.b)] {
+            out.insert(*i, vis);
+        }
+    }
+    out
+}
+
+/// 上に重なる作業の下になった所を除く（0.5px 以下の切れ端は捨てる）
+fn uncover(vis: Vec<(f64, f64)>, (a, b): (f64, f64)) -> Vec<(f64, f64)> {
+    vis.into_iter()
+        .flat_map(|(x0, x1)| if b <= x0 || a >= x1 { vec![(x0, x1)] } else { vec![(x0, a), (b, x1)] })
+        .filter(|(a, b)| b - a > 0.5)
+        .collect()
 }
 
 /// 近い印のまとまり（左の端・数・頭の作業）
@@ -1695,24 +1903,34 @@ pub fn flow(p: &Value, d: &Value, w: f32, h: f32, measure: Measure) -> Flow {
     let now = sec(&d["now"]);
     let all = read_lots(d, now);
     if all.is_empty() {
-        let empty = "当たるロットがありません（期間・条件・キーの列を確かめてください）".into();
+        let empty = NO_LOTS.into();
         return Flow { empty, ..Default::default() };
     }
-    let place = |w: f32| {
+    // 選んだロットの工程表を図の下に出すか（工程表のパネルが同じボードにあるときは出さない）
+    let pick = Pick::read(p);
+    let mut focus = all.iter().position(|l| l.key == pick.focus).filter(|_| p["_lg"]["pick"]["drawer"] == true);
+    let place = |w: f32, drawer: bool| {
         let sc = scene(p, d, &all, w, measure);
-        let view = (h - sc.ax - FOOT) as f64;
-        let l = fit(&sc, view);
+        let base = (h - sc.ax - FOOT) as f64;
+        let (det, l) = room(&sc, fit(&sc, base), base, if drawer { steps::drawer_h(&all, h) as f64 } else { 0. });
+        let view = base - det;
         let over = sc.scroll && l.bottom + 2. > view + sc.ax as f64 + 0.5;
-        (sc, l, over, view)
+        (sc, l, over, view, det)
     };
-    let (mut sc, mut l, mut over, mut view) = place(w);
+    let (mut sc, mut l, mut over, mut view, mut det) = place(w, focus.is_some());
+    // 引き出しを出すと図のレーンが入らない（スクロールで全部なら、見える所が 3 レーンほどに満たない）低いパネルでは出さない（下の段の札か、描いた数の所で選んだロットを言う）
+    let roomy = if over { view >= SCROLL_MIN } else { l.bottom <= sc.ax as f64 + view + 1. };
+    if focus.is_some() && !roomy {
+        focus = None;
+        (sc, l, over, view, det) = place(w, false);
+    }
     // 図の下に、下の段と記号の凡例が実際に入るか（FOOT は余白も入れた高さ）。下の段を出さなくても入らなければ、図だけを送る箱に入れる
     let spills = |l: &Layout, foot: f32| l.bottom as f32 + 2. + foot > h + 1.;
-    let mut low = spills(&l, FOOT_ROW + KEY_GAP + KEY_ROW) as u8 + spills(&l, FOOT_ROW) as u8;
-    let clip = !over && spills(&l, 0.);
+    let mut low = if focus.is_some() { 0 } else { spills(&l, FOOT_ROW + KEY_GAP + KEY_ROW) as u8 + spills(&l, FOOT_ROW) as u8 };
+    let clip = focus.is_none() && !over && spills(&l, 0.);
     // 送る箱に入るときは、送りの棒の幅だけ細く描き直す
     if over || clip {
-        (sc, l, over, view) = place(w - SB);
+        (sc, l, over, view, det) = place(w - SB, focus.is_some());
     }
     if over {
         low = (view < TINY as f64) as u8;
@@ -1728,20 +1946,24 @@ pub fn flow(p: &Value, d: &Value, w: f32, h: f32, measure: Measure) -> Flow {
     axis(&sc, &l, &mut head);
     l.days = head.iter().filter_map(|i| if let Item::Line { p, kind: Rule::Day } = i { Some(p[0] as f64) } else { None }).collect();
     expand_all(&sc, &l, &mut head);
+    l.over = pick_over(&sc, &l);
     let mut placed = vec![];
-    let mut lots: Vec<Lot> = (0..l.lots.len()).map(|k| lot(&sc, &l, k, &mut placed)).collect();
+    let mut hits = Hits::default();
+    let mut lots: Vec<Lot> = (0..l.lots.len()).map(|k| lot(&sc, &l, k, &mut placed, &mut hits)).collect();
     let count = d["count"].as_u64().map_or(all.len(), |n| n as usize).max(all.len());
     let n = lots.len();
     // 低いパネルでは、描いた数をまとまりの名の段の右の端に出す。「いま」の線に重ねず、名はその手前まで
-    let few = format!("{n}／{count} ロット");
+    let told_pick = (low == 2).then(|| pick.told(&all, (n, count), &|t| measure(t, 12., true) <= sc.tw * LOW_MAX)).flatten();
+    let few = told_pick.clone().unwrap_or_else(|| format!("{n}／{count} ロット"));
     // 凡例の出ない低いパネルでの、棒の数の意味
     let (word, skip) = told(&lots);
     let pill = head.iter().any(|i| matches!(i, Item::ExpAll { .. }));
-    let mut notes: Vec<String> = word.then(|| format!("数字＝ロット数{}", if skip { "（· は省略）" } else { "" })).into_iter().collect();
-    if lots.iter().any(|l| l.items.iter().any(|i| matches!(i, Item::Open { .. }))) {
+    let mut notes: Vec<String> =
+        (word && told_pick.is_none()).then(|| format!("数字＝ロット数{}", if skip { "（· は省略）" } else { "" })).into_iter().collect();
+    if told_pick.is_none() && lots.iter().any(|l| l.items.iter().any(|i| matches!(i, Item::Open { .. }))) {
         notes.push("◇＝終了の記録なし".into());
     }
-    let few_n = low == 2 && n < count;
+    let few_n = low == 2 && (n < count || told_pick.is_some());
     // 名の段では名を減らさないよう 1 つだけ、名の無い段では入るだけ言う
     let wide = |t: &str| measure(t, 11., false) as f64;
     let shown_to = sc.lw as f64 + if few_n { measure(&few, 12., true) as f64 + 14. } else { 0. };
@@ -1773,24 +1995,16 @@ pub fn flow(p: &Value, d: &Value, w: f32, h: f32, measure: Measure) -> Flow {
     let (legend, legend_more) = legend(&sc);
     let shown = (n < count || sc.front).then(|| (order.to_string(), n, count));
     let cue = if over { rest(l.lane_y.iter().map(|(y, h)| (*y as f32, *h as f32)), sc.ax + view as f32, false) } else { String::new() };
-    // 色の凡例は、右の描いた数と「前から描く」を除いた幅に入るだけ（1 つは残す）
     let word = |t: &str| measure(t, 12., true);
-    let used = shown.as_ref().map_or(0., |(o, n, all)| 12. + word(&format!("{o}に {n}／{all} ロット")))
-        + match &note {
-            Some(FitNote::All(t)) => {
-                12. + 10. + word(&cue) + if cue.is_empty() { 0. } else { 8. } + word(t) + 8. + measure("前から描く", 12., false) + 14. + 4.
-            }
-            Some(FitNote::Front) => 12. + word("↕ 全部描く") + 18.,
-            None => 0.,
-        };
+    let foot = foot::foot(
+        &sc,
+        &foot::Row { w, legend: &legend, legend_more, shown: shown.as_ref(), note: note.as_ref(), cue: &cue, det: focus.is_some() },
+    );
     let tall = l.bottom as f32 + 2.;
     // 糸が横 1px に 1 本より多い図は、その分だけ淡くする（合金のような値をキーにすると、糸が灰色の帯になって棒も読めなかった）
     let strands: usize = l.lots.iter().map(|i| all[*i].steps.len().saturating_sub(1)).sum();
     // 横 1px に 2 本より多いと、淡くしても帯にしかならないので描かない
     let thread = if strands as f32 > sc.tw * 2. { 0. } else { (0.3 * sc.tw / strands.max(1) as f32).min(0.3) };
-    if thread == 0. {
-        lots.iter_mut().for_each(|l| l.items.retain(|i| !matches!(i, Item::Thread { .. })));
-    }
     let mut row_x = sc.lw;
     if few_n {
         // 名前の欄の上（「すべて広げる」の所）が空いていればそこ → その右 → まとまりの名の段なら図の右の端
@@ -1841,13 +2055,23 @@ pub fn flow(p: &Value, d: &Value, w: f32, h: f32, measure: Measure) -> Flow {
         }
     }
     let keys = if low > 0 { vec![] } else { keys(&sc, &l, &lots, thread > 0., w) };
-    let one = |(cs, t): &(Vec<u32>, String)| cs.len() as f32 * 12. + (cs.len() as f32 - 1.) * SWATCH_GAP + 4. + word(t);
-    let fits = |k: &usize| {
-        let more = legend.len() - k + legend_more;
-        let rest = if more > 0 { 10. + measure(&format!("ほか {more}"), 12., false) } else { 0. };
-        legend[..*k].iter().map(one).sum::<f32>() + 10. * (k - 1) as f32 + rest <= w - used
-    };
-    let legend_n = (1..=legend.len()).rev().find(fits).unwrap_or(1);
+    let (lanes, over_marks) = (lanes(&sc, &l, low == 0 || sc.rw > 0.), hidden(&sc, &l));
+    hits.finish(&sc, &l, (&lanes, &head, &over_marks), &lots, thread > 0.);
+    // 指で触れている物: 触れたロットを浮かせ、説明を出す
+    let hot = p["_lg"]["pick"]["hot"].as_array().and_then(|q| {
+        let n = |i: usize| q.get(i).and_then(Value::as_f64).map(|x| x as f32);
+        hits.at((n(0)?, n(1)?), q.get(2) == Some(&Value::Bool(true)))
+    });
+    let mut tip = vec![];
+    if let Some(at) = hot {
+        hits.hot(&sc, &l, at).into_iter().for_each(|k| lots[k].hot = true);
+        tip = hits.tip(&sc, &l, &lanes, at);
+    }
+    // 糸を描かない図でも、触れた・選んだロットの糸は出す
+    if thread == 0. {
+        lots.iter_mut().filter(|l| !l.on && !l.hot).for_each(|l| l.items.retain(|i| !matches!(i, Item::Thread { .. })));
+    }
+    let drawer = focus.map(|li| steps::drawer(&sc, li, det as f32, w));
     Flow {
         w: sc.w,
         h: tall,
@@ -1855,15 +2079,19 @@ pub fn flow(p: &Value, d: &Value, w: f32, h: f32, measure: Measure) -> Flow {
         lw: sc.lw,
         tw: sc.tw,
         view: (over || clip).then(|| (view as f32).max(LANE as f32 * 2.)),
-        lanes: lanes(&sc, &l, low == 0 || sc.rw > 0.),
+        lanes,
         head,
         lots,
-        over: hidden(&sc, &l),
+        over: over_marks,
         dense: l.dense,
         thread,
         legend,
         legend_more,
-        legend_n,
+        legend_n: foot.legend_n,
+        hits: Rc::new(hits),
+        tip,
+        foot: Box::new(foot),
+        drawer: drawer.map(Box::new),
         keys,
         shown,
         note,
@@ -1955,7 +2183,9 @@ impl View {
     pub fn put(&self, p: &mut Value) {
         if self.sig == Self::sig(p) {
             let lanes: serde_json::Map<String, Value> = self.lanes.iter().map(|(k, v)| (k.to_string(), json!(v))).collect();
-            p["_lg"] = json!({"all": self.all, "lanes": lanes, "front": self.front});
+            p["_lg"]["all"] = json!(self.all);
+            p["_lg"]["lanes"] = lanes.into();
+            p["_lg"]["front"] = self.front.into();
         }
     }
 }
@@ -2033,6 +2263,153 @@ mod tests {
         assert_eq!(texts(&f.head, Role::Low), [format!("{n}／60 ロット")]);
         let tall = flow(&panel(json!({})), &answer(60), 900., 900., &est);
         assert_eq!((tall.low, texts(&tall.head, Role::Low).len()), (0, 0));
+    }
+
+    /// 選んだロットは、描く数の外でも後ろの分と替えて描く（探したロット・ほかのパネルで押したロット）。
+    /// 外れるわけは 2 つ: 低いパネルに入る数（few）と、幅で決まる上限（scene の cap）
+    #[test]
+    fn a_picked_lot_is_always_drawn() {
+        for (n, h, all) in [(60, 130., true), (200, 900., false)] {
+            let d = answer(n);
+            let key = d["lots"][n - 1]["key"].as_str().unwrap().to_string();
+            let mut p = panel(json!({}));
+            p["_lg"] = json!({"all": all, "lanes": {}, "front": false});
+            let at = |p: &Value| flow(p, &d, 900., h, &est);
+            let on = |p: &Value| at(p).lots.iter().filter(|l| l.on).count();
+            assert!(at(&p).shown.is_some_and(|(_, n, all)| n < all), "{n} 本のうち一部だけ描く");
+            assert_eq!(on(&p), 0);
+            p["_lg"]["pick"] = json!({"keys": [key], "focus": key, "why": "One", "drawer": false});
+            assert_eq!(on(&p), 1, "{n} 本のうちの最後の 1 本を選ぶ");
+        }
+    }
+
+    /// 何本も選んだとき、まとめた帯で選んだ作業どうしの棒は重ねずに分ける（前は数の札がぶつかって「43」のように読めた）
+    #[test]
+    fn picked_works_in_a_merged_band_do_not_cover_each_other() {
+        let d = answer(60);
+        let mut p = panel(json!({}));
+        p["_lg"] = json!({"all": false, "lanes": {}, "front": false});
+        let keys: Vec<&str> = d["lots"].as_array().unwrap().iter().step_by(3).map(|l| l["key"].as_str().unwrap()).collect();
+        p["_lg"]["pick"] = json!({"keys": keys, "focus": keys[0], "why": "Find", "drawer": false});
+        let f = flow(&p, &d, 900., 400., &est);
+        let bars = |l: &Lot| -> Vec<(i32, f32, f32)> {
+            l.items.iter().filter_map(|i| if let Item::Bead { x, y, w, .. } = i { Some((*y as i32, *x, x + w)) } else { None }).collect()
+        };
+        let mut all: Vec<_> = f.lots.iter().filter(|l| l.on).flat_map(bars).collect();
+        all.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+        assert!(all.len() > 20, "{}", all.len());
+        for q in all.windows(2).filter(|q| q[0].0 == q[1].0) {
+            assert!(q[1].1 >= q[0].2 - 0.6, "{q:?}");
+        }
+    }
+
+    /// いちばん上のレーンの「+n」は、まとまりの名の段に触れない（前は鋳造番号の字に重なった）
+    #[test]
+    fn hidden_marks_of_the_top_lane_stay_clear_of_the_names() {
+        let mut d = answer(12);
+        // 2 本で 1 組。先の作業は 1 分後に始まる長い作業の下に全部が隠れる
+        for (i, l) in d["lots"].as_array_mut().unwrap().iter_mut().enumerate() {
+            let t = i / 2 * 180 + i % 2;
+            l["start"] = json!(at(t));
+            // 名を 2 段に並ばせる（長い名）
+            l["parts"][0] = json!(format!("鋳造番号の長い名-{}", i / 2));
+            l["steps"] = json!([[at(t), at(t + 30 + i % 2 * 60), 0, "", "", ""], [at(t + 300), at(t + 330), 1, "", "", ""]]);
+        }
+        let p = panel(json!({"merge": "eq"}));
+        let mut seen = 0;
+        for h in 60..300 {
+            let f = flow(&p, &d, 900., h as f32, &est);
+            let ys = |xs: &[Item], want: Role| -> Vec<f32> {
+                xs.iter().filter_map(|i| if let Item::Text { y, role, .. } = i { (*role == want).then_some(*y) } else { None }).collect()
+            };
+            let low = ys(&f.head, Role::Key).into_iter().fold(0., f32::max);
+            let top = ys(&f.over, Role::Hidden).into_iter().fold(f32::INFINITY, f32::min);
+            if low == f.ax - 4. && top.is_finite() {
+                seen += 1;
+                // 数の字の高さは 8px ほど。名との間を 2px は空ける
+                assert!(top - 8. >= low + 2., "高さ {h}: +n の並び線 {top}・名の並び線 {low}");
+            }
+        }
+        assert!(seen > 5, "{seen}");
+    }
+
+    /// スクロールで全部でも、引き出しを出すと図がほとんど見えない低いパネルでは出さない。札の LT は途中で切らずに後ろの物から畳み、
+    /// 引き出しの頭が言うときは繰り返さない
+    #[test]
+    fn a_scrolling_low_panel_keeps_the_chart_and_whole_words() {
+        let d = answer(60);
+        let mut p = panel(json!({"fit": "all"}));
+        let key = d["lots"][0]["key"].clone();
+        p["_lg"] = json!({"all": true, "lanes": {}, "front": false, "pick": {"keys": [key], "focus": key, "why": "One", "drawer": true}});
+        let lt = |f: &Flow| match f.foot.pick.clone() {
+            Some(foot::Picked::One { lt, .. }) => lt,
+            _ => "札なし".into(),
+        };
+        let low = flow(&p, &d, 900., 220., &est);
+        assert!(low.drawer.is_none());
+        assert_eq!(lt(&low), "LT 30.0h・工程 –・待ち –");
+        let high = flow(&p, &d, 900., 700., &est);
+        assert!(high.drawer.is_some());
+        assert_eq!(lt(&high), "");
+        let said: Vec<String> = (250..900).step_by(5).map(|w| lt(&flow(&p, &d, w as f32, 220., &est))).collect();
+        let whole = ["LT 30.0h・工程 –・待ち –", "LT 30.0h", "", "札なし"];
+        assert!(said.iter().all(|t| whole.contains(&t.as_str())), "{said:?}");
+        assert!(said.iter().any(|t| t == "LT 30.0h"));
+    }
+
+    /// 引き出しを出すと図のレーンが入らない低いパネルでは出さず、描いた数の所で選んだロットを言う（前は引き出しがパネルの下に切れた）
+    #[test]
+    fn a_low_panel_names_the_picked_lot_instead_of_a_cut_drawer() {
+        let d = answer(60);
+        let mut p = panel(json!({}));
+        let key = d["lots"][0]["key"].clone();
+        p["_lg"]["pick"] = json!({"keys": [key], "focus": key, "why": "One", "drawer": true});
+        let low = flow(&p, &d, 900., 90., &est);
+        assert!(low.drawer.is_none());
+        let said = texts(&low.head, Role::Low);
+        assert!(said.len() == 1 && said[0].contains("LT "), "{said:?}");
+        assert!(flow(&p, &d, 900., 700., &est).drawer.is_some());
+    }
+
+    /// 低いパネルで選んでも、描いた数を言い続ける。幅が足りなければ「・工程 …」→ 外し方の順に畳む
+    #[test]
+    fn a_low_panel_keeps_the_drawn_count_while_a_lot_is_picked() {
+        let mut d = answer(60);
+        d["count"] = json!(83);
+        let mut p = panel(json!({}));
+        let key = d["lots"][0]["key"].clone();
+        p["_lg"]["pick"] = json!({"keys": [key], "focus": key, "why": "One", "drawer": true});
+        let said = |w: f32| texts(&flow(&p, &d, w, 90., &est).head, Role::Low)[0].to_string();
+        let all: Vec<String> = [1600., 900., 640.].into_iter().map(said).collect();
+        assert!(all.iter().all(|t| t.contains("／83 ロット") && t.contains("LT ")), "{all:?}");
+        assert!(all[0].contains("・工程") && all[0].contains("外れる"), "{all:?}");
+        assert!(!all[2].contains("・工程") && !all[2].contains("外れる"), "{all:?}");
+    }
+
+    /// 何本も選んだとき、表に出している 1 本だけを際立たせる
+    #[test]
+    fn only_the_lot_in_the_table_leads_among_the_picked() {
+        let d = answer(9);
+        let mut p = panel(json!({}));
+        let keys = [d["lots"][0]["key"].clone(), d["lots"][3]["key"].clone()];
+        p["_lg"]["pick"] = json!({"keys": keys, "focus": keys[1], "why": "Find", "drawer": false});
+        let f = flow(&p, &d, 900., 600., &est);
+        assert_eq!(f.lots.iter().filter(|l| l.on).count(), 2);
+        let lead: Vec<&str> = f.lots.iter().filter(|l| l.lead).map(|l| l.key.as_str()).collect();
+        assert_eq!(lead, [keys[1].as_str().unwrap()]);
+    }
+
+    /// 工程表のパネル: 何本も選んで頭の行に入らない LT・長い待ちの計・凡例は、表の下に空きがあれば 2 段目に出す
+    #[test]
+    fn a_tall_sheet_moves_the_folded_summary_to_a_second_row() {
+        let d = answer(30);
+        let mut p = panel(json!({"view": "steps"}));
+        let keys: Vec<Value> = d["lots"].as_array().unwrap().iter().map(|l| l["key"].clone()).collect();
+        p["_lg"]["pick"] = json!({"keys": keys, "focus": keys[0], "why": "Find", "drawer": false});
+        let of = |h: f32| steps::sheet(&p, &d, 900., h, &est);
+        let (tall, low) = (of(300.), of(80.));
+        assert!(tall.sub && tall.lt && tall.show[1] && tall.show[2], "{:?}", tall.show);
+        assert!(!low.sub && !low.show[2], "{:?}", low.show);
     }
 
     /// 期間が長く 1 日の幅に日付が入らないときは、入る間隔に間引く（前は日付が全部消えて点線だけが並んだ）

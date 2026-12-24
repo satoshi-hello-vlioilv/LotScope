@@ -2755,6 +2755,26 @@
    "why": "版 3.190.0: 下の段は、「ほか n 品種」の説明を先に、段ごとの品種の数を後に落とす",
    "mutation": "版 3.190.0 に流した: 段の数を説明より先に落とす → counts_outlive_the_how_to が FAILED"
   },
+  "desktop/ui/src/model/lotflow/pick.rs#finding_takes_exact_values_before_partial_ones": {
+   "why": "版 3.192.0: キーで探すと、同じ値のロットを先に・無ければ含むロットを選ぶ（全角・小文字・.0 を問わない）",
+   "mutation": "版 3.192.0 に流した: 同じ値があっても、含むロットまで選ぶ → finding_takes_exact_values_before_partial_ones が FAILED"
+  },
+  "desktop/ui/src/model/lotflow/pick.rs#a_miss_keeps_the_choice_and_says_the_word": {
+   "why": "版 3.192.0: 当たらない字で探しても選びは残し、その字を言う。ほかの選び方をすると探した字は消す",
+   "mutation": "版 3.192.0 に流した: 当たらない字で探すと選びを外す → a_miss_keeps_the_choice_and_says_the_word が FAILED"
+  },
+  "desktop/ui/src/model/lotflow/pick.rs#a_shared_bar_picks_every_lot_in_the_work": {
+   "why": "版 3.192.0: まとめた棒を押すと同じ作業の全ロットを選び、もう一度押すと外す。工程表のロットを替えても組は残す",
+   "mutation": "版 3.192.0 に流した: まとめた棒を押しても、押したロットだけを選ぶ → a_shared_bar_picks_every_lot_in_the_work が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#a_low_panel_names_the_picked_lot_instead_of_a_cut_drawer": {
+   "why": "版 3.192.0: 低いパネルでは引き出しを出さず、選んだロットを描いた数の所で言う（引き出しがパネルの下に切れた）",
+   "mutation": "版 3.192.0 に流した: レーンが入らなくても引き出しを出す → a_low_panel_names_the_picked_lot_instead_of_a_cut_drawer が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#a_picked_lot_is_always_drawn": {
+   "why": "版 3.192.0: 描く数を絞っても（幅の上限・低いパネルのどちらでも）、選んだロットは必ず描く",
+   "mutation": "版 3.192.0 に流した: 描く数の外にある選んだロットを、幅の上限（scene）でも低いパネル（few）でも描かない（1 つずつ） → a_picked_lot_is_always_drawn が FAILED"
+  },
   "desktop/ui/src/model/lotflow.rs#one_work_of_many_lots_is_one_bead": {
    "why": "版 3.191.0: 同じ作業のロットは棒 1 本と「×n」にまとまり、糸はロットごとに引く",
    "mutation": "版 3.191.0 に流した: 1 回の作業の印にロットのキーを足す → one_work_of_many_lots_is_one_bead が FAILED"
@@ -2882,6 +2902,30 @@
   "desktop/ui/src/model/lotflow.rs#the_key_says_what_the_names_beside_bars_are": {
    "why": "版 3.191.0: 棒の横の名（R1 など）が何の値かを凡例で言う",
    "mutation": "版 3.191.0 に流した: 名の見本を凡例に足さない → the_key_says_what_the_names_beside_bars_are が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#picked_works_in_a_merged_band_do_not_cover_each_other": {
+   "why": "版 3.192.0: 何本も選んだとき、まとめた帯で選んだ作業の棒と数の札が重ならない（「43」のように読めた）",
+   "mutation": "版 3.192.0 に流した: 選んだ作業どうしの重なりを分けない → picked_works_in_a_merged_band_do_not_cover_each_other が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#a_scrolling_low_panel_keeps_the_chart_and_whole_words": {
+   "why": "版 3.192.0: スクロールで全部の低いパネルでは引き出しを出さず図を残し、札の LT は途中で切らずに畳む",
+   "mutation": "版 3.192.0 に流した（1 つずつ）: スクロールで全部なら低くても引き出しを出す／入らない LT を畳まない → どちらも a_scrolling_low_panel_keeps_the_chart_and_whole_words が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#hidden_marks_of_the_top_lane_stay_clear_of_the_names": {
+   "why": "版 3.192.0: いちばん上のレーンの「+n」が、まとまりの名（鋳造番号）の字に重ならない",
+   "mutation": "版 3.192.0 に流した: いちばん上のレーンを下げない → hidden_marks_of_the_top_lane_stay_clear_of_the_names が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#a_low_panel_keeps_the_drawn_count_while_a_lot_is_picked": {
+   "why": "版 3.192.0: 低いパネルでロットを選んでも、描いた数（28／83 ロット）を消さず、入らない字は決めた順に畳む",
+   "mutation": "版 3.192.0 に流した: 入らない字を畳まない → a_low_panel_keeps_the_drawn_count_while_a_lot_is_picked が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#only_the_lot_in_the_table_leads_among_the_picked": {
+   "why": "版 3.192.0: 何本も選んだとき、太い糸と枠は表に出している 1 本だけ（枠が何十も並んで見分けられなかった）",
+   "mutation": "版 3.192.0 に流した: 選んだロットを全部際立たせる → only_the_lot_in_the_table_leads_among_the_picked が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#a_tall_sheet_moves_the_folded_summary_to_a_second_row": {
+   "why": "版 3.192.0: 何本も選んでも、工程表のパネルに空きがあれば LT・長い待ちの計・凡例を出す",
+   "mutation": "版 3.192.0 に流した: 2 段目を出さない → a_tall_sheet_moves_the_folded_summary_to_a_second_row が FAILED"
   }
  }
 }

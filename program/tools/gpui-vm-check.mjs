@@ -64,6 +64,11 @@ if (ONLY) {
   ACTS.acts = ACTS.acts.filter((a) => ONLY.split("|").some((w) => a.name.includes(w)));
   ACTS.sizes = ACTS.sizes.filter((s) => SIZES.includes(s));
 }
+/** ロットの流れの下の段の選んだロットの所（探す欄の字・当たらない一言・使い方・札）と、工程表（頭・行の字）。GPUI の見せる値から */
+const gPick = (f) => { const p = f.pick && (f.pick.One || f.pick.Set);
+  return [f.find, f.miss, f.hint ? "使い方" : "", !p ? "" : f.pick.One ? `${p.name}${p.split ? "⚠" : ""}${p.lt}` : `${p.word}${p.n}:${p.mems.map((m) => m[1] + (m[2] ? "*" : "")).join(",")}${p.more ? `＋${p.more}` : ""}`].join("|"); };
+const gSteps = (s, show, lt) => ({ head: [s.name, lt ? s.lt : "", s.split ? "⚠" : "", show[2] ? (s.long ? `長い待ち${s.long[0]}工程・計${s.long[1]}` : "長い待ちなし") : "", show[1] ? `凡例${show[0] ? "＋" : ""}` : ""].join("|"),
+  rows: s.rows.map((r) => [r.name + (r.n > 1 ? `×${r.n}` : ""), ...r.cells.slice(0, 3), (r.long ? "▲" : "") + r.cells[3], r.bar.map((x) => (x * 100).toFixed(1)).join("+")].join("|")) });
 /** 手順の字（「名=値」・「名」）→ 今の画面の印の選び方 */
 /** 打つ欄・押せる物のうち data-* の印の無い物（GPUI の名前 → 今の画面の要素。無ければ null で、data-* の印で探す） */
 const webSel = (name) => {
@@ -92,6 +97,15 @@ const webSel = (name) => {
   // ロットの流れ（段 G2c-4h）: レーンの名前（lg-exp=<パネル>:<レーン>）・すべて（lg-expall=<パネル>）・前から／全部（lg-fit=<パネル>:<front か all>）・隠れた作業の印（lg-cov=<パネル>:<レーン>:<何番目>）
   const lg = /^lg-(exp|expall|fit|cov)=([^:]+)(?::(\w+))?(?::(\d+))?$/.exec(name);
   if (lg) return `#dashGrid .db-p[data-id=${JSON.stringify(lg[2])}] ${{ exp: `.lg-exp[data-lg-exp="${lg[3]}"]`, expall: ".lg-expall", fit: `[data-lg-fit="${lg[3]}"]`, cov: `:nth-child(1 of .lg-cov[data-lg-exp="${lg[3]}"])` }[lg[1]]}`;
+  // ロットを選ぶ（段 G2c-4h-2）: 棒（lg-lot=<パネル>:<何本目のロット>:<何本目の棒>。選ぶ前の並び）・探す欄・札（lg-one・lg-focus=<パネル>:<何番目>）・
+  // 送る口（lg-step=<パネル>:<prev か next>）・×（lg-unpick=<パネル>〈引き出しの頭は :det〉）・工程表の ×n（lg-batch=<パネル>:<行>）・表の下へ（lg-more）
+  const lp = /^lg-(lot|find|one|focus|step|unpick|batch|more)=([^:]+)(?::(\w+))?(?::(\d+))?$/.exec(name);
+  if (lp) {
+    const n = +(lp[3] || 0) + 1;
+    return `#dashGrid .db-p[data-id=${JSON.stringify(lp[2])}] ${{ lot: `:nth-child(${n} of .lg-lot) :nth-child(${+(lp[4] || 0) + 1} of .lg-bead)`, find: ".lg-find",
+      one: `:nth-child(${n} of .lg-mem:not([hidden]))`, focus: `:nth-child(${n} of .lg-ttab:not([hidden]))`, step: `.lg-tstep .lg-tgo${lp[3] === "prev" ? ":first-child" : ":last-child"}`,
+      unpick: `${lp[3] ? ".lg-det" : ".og-foot"} [data-lg-unpick]`, batch: `tbody tr:nth-child(${n}) .lg-batch`, more: ".lg-tmore" }[lp[1]]}`;
+  }
   if (name.startsWith("ow-")) return `.ow-pop ${stepSel(name)}`;
   // 数の印（段 G2b。GPUI は dr=<パネル>|<印の字>）
   if (name.startsWith("dr=")) { const at = name.indexOf("|"); return `#dashGrid .db-p[data-id=${JSON.stringify(name.slice(3, at))}] [data-dr=${JSON.stringify(name.slice(at + 1))}]`; }
@@ -285,12 +299,17 @@ function textOf(vm) {
       const T = (xs, ...rs) => xs.filter((x) => x.Text && (!rs.length || rs.includes(x.Text.role))).map((x) => x.Text.text), lots = v.lots.flatMap((l) => l.items);
       const n = (k) => lots.filter((x) => x[k]).length, rule = (xs, k) => xs.filter((x) => x.Line && x.Line.kind === k).length, bands = v.lanes.flatMap((l) => l.bands);
       return { kind, head: [...T(v.head, "Tick", "Day"), ...T(v.head, "Now"), ...T(v.head, "Key"), ...T(v.head, "ExpAll")], avghead: T(v.head, "Head", "HeadSub").join(""),
-        lanes: v.lanes.map((l) => `${T(l.head).join("|")}@${Math.round(l.y)}+${Math.round(l.h)}`), bands: T(bands), counts: T(lots, "Count", "CountOut", "CountChip"), labels: T(lots, "Label"),
+        lanes: v.lanes.map((l) => `${T(l.head).join("|")}@${Math.round(l.y)}+${Math.round(l.h)}`), bands: T(bands), counts: T(lots, "Count", "CountOut", "CountChip").sort(), labels: T(lots, "Label").sort(),
         marks: [rule(v.head, "Grid"), rule(v.head, "Day"), rule(v.head, "Now"), n("Thread"), n("Bead"), lots.filter((x) => x.Bead && x.Bead.run).length, n("Open"), n("End"), v.over.filter((x) => x.Hidden).length].join(","),
-        at: lots.filter((x) => x.Bead).slice(0, 12).map((x) => [x.Bead.x, x.Bead.y, x.Bead.w, x.Bead.h].map(Math.round).join(" ")), colors: [...new Set(lots.filter((x) => x.Bead).map((x) => hx(x.Bead.color)))].sort().join(","),
+        at: lots.filter((x) => x.Bead).map((x) => [x.Bead.x, x.Bead.y, x.Bead.w, x.Bead.h].map(Math.round).join(" ")).sort().slice(0, 24), colors: [...new Set(lots.filter((x) => x.Bead).map((x) => hx(x.Bead.color)))].sort().join(","),
         scroll: !!v.view, legend: v.low === 2 ? "" : v.legend.map(([cs, t]) => `${cs.map(hx).join("+")}${t}`).join("|"), keys: `${v.keys.map(([k, t]) => `${k.Word || k.Name || ""}${t}`).join("")}`,
-        lowkey: T(v.head, "LowKey", "LowNote").join(""), shown: v.shown ? `${v.low === 2 ? "" : `${v.shown[0]}に `}${v.shown[1]}／${v.shown[2]} ロット` : "", note: v.note === "Front" ? "↕ 全部描く" : v.note ? `${v.note.All}前から描く` : "" };
+        lowkey: T(v.head, "LowKey", "LowNote").join(""), shown: v.low === 2 ? T(v.head, "Low").join("") : v.shown ? `${v.shown[0]}に ${v.shown[1]}／${v.shown[2]} ロット` : "", note: v.note === "Front" ? "↕ 全部描く" : v.note ? `${v.note.All}前から描く` : "",
+        pick: v.low === 2 ? "" : gPick(v.foot), sel: [v.lots.filter((l) => l.on).length, v.lots.filter((l) => l.on).flatMap((l) => l.items).filter((x) => x.Wait).length].join(","),
+        drawer: v.drawer ? gSteps(v.drawer.steps, v.drawer.show, true) : null, tip: v.tip.join("|") };
     }
+    // 工程表のパネル（版 3.192.0）
+    if (kind === "Steps") return v.empty ? { kind: "Empty", text: v.empty } : { kind, say: v.say.join(""), table: v.steps ? gSteps(v.steps, v.show, v.lt) : null,
+      tabs: v.tabs ? [v.tabs.word, ...v.tabs.tabs.map((x) => `${x[1]}${x[2] ? "*" : ""}`), v.tabs.go ? `‹${v.tabs.go[1]}／${v.tabs.go[2]}›` : ""].join("|") : "" };
     // バブル（版 3.172.0）: 今の画面の svg の字の並び（縦の目盛り・基準線・横の目盛り・名前・横と縦の軸の名前）と、凡例の段の置き場（上・下）と字
     if (kind === "Bubble") return v.empty ? { kind: "Empty" }
       : { kind, texts: [...v.yticks.map((t) => t[1]), ...v.refs.map((r) => r.text), ...v.xticks.map((t) => t[1]), ...v.names.map((n) => n.text), v.xname, v.yname],
@@ -759,8 +778,15 @@ function webText() {
         subs: $$(".dp-ksub > span", kpi).map((x) => `${tx($("small", x))}|${tx($("b", x))}`),
         pair: pr ? $$(".dp-kv", pr).map((x) => { const n = $(".dp-num", x); return `${pr.classList.contains("is-side") ? "side" : "stack"}|${tx($(":scope > small", x))}|${tx(n)}|${nc(n)}`; }) : [] };
     }
-    if ($(".lg-tab-wrap", p)) return { kind: "Later", value: "選んだロットの工程表" };   // 段 G2c-4h-2 で移す
-    const tb = $$(".db-table", p);
+    // 工程表（版 3.192.0）: 頭の行と表の行の字。引き出しとパネルで同じ
+    const seenT = (x) => (x && shown(x) ? tx(x) : "");
+    const lgT = (e) => ({ head: [tx($(".lg-tname b", e)), seenT($(".lg-tname small, .is-sub > small", e)), $(".lg-warn", e) ? "⚠" : "", seenT($(".lg-tsum", e)).replace(/ /g, ""),
+      shown($(".lg-tkey", e)) ? `凡例${shown($(".lg-tks", e)) ? "＋" : ""}` : ""].join("|"),
+      rows: $$("tbody tr", e).map((r) => [...[...r.children].slice(0, 5).map((c) => tx(c)), $$(".lg-tw,.lg-tk", r).map((x) => (+x.style.width.slice(0, -1)).toFixed(1)).join("+")].join("|")) });
+    const lt = $(".lg-tab-wrap", p);
+    if (lt) return { kind: "Steps", say: tx($(".lg-tab-empty", lt)), table: $(".lg-tname", lt) ? lgT(lt) : null,
+      tabs: $(".lg-tset", lt) ? [seenT($(".lg-tset > small", lt)), ...$$(".lg-ttab", lt).filter(shown).map((x) => tx(x) + (x.matches(".is-on") ? "*" : "")), seenT($(".lg-tstep", lt))].join("|") : "" };
+    const tb = $(".lg-wrap", p) ? [] : $$(".db-table", p);   // ロットの流れの引き出しの工程表は Lots の中で読む
     if (tb.length) {
       const bh = $(".db-boardhead", p);
       const head1 = $$("thead tr:first-child th", tb[0]).slice(1).map((th) => tx(th));
@@ -786,16 +812,22 @@ function webText() {
     }
     const lw = $(".lg-wrap", p);
     if (lw) {
+      const lgPk = (f) => { const k = $(".lg-pick", f), more = $(".lg-more", f);
+        return [$(".lg-find", f).value, tx($(".lg-miss", f)), seenT($(".lg-hint", f)) && "使い方", !k ? "" : k.matches(".is-set")
+          ? `${seenT($(".lg-sx", k)).trim()}${tx($("b", k)).match(/(\d+) ?ロット/)[1]}:${$$(".lg-mem", k).filter(shown).map((x) => tx(x) + (x.matches(".is-on") ? "*" : "")).join(",")}${more && shown(more) ? tx($("[data-lg-n]", more)) : ""}`
+          : `${tx($("b", k))}${$(".lg-warn", k) ? "⚠" : ""}${tx($(".lg-plt:not([hidden])", k)?.querySelector(".lg-pl2[hidden]") ? $(".lg-plt", k).firstChild : $(".lg-plt:not([hidden])", k))}`].join("|"); };
       const sv = $(".lg-svg:not(.lg-svgc)", lw), t = (q) => $$(q, sv).map(tx), n = (q) => $$(q, sv).length, nx = (x, k) => Math.round(+x.getAttribute(k)), hex6 = (c) => (/^rgb/.test(c) ? `#${c.match(/\d+/g).slice(0, 3).map((y) => (+y).toString(16).padStart(2, "0")).join("")}` : c.toLowerCase());
       const names = $$("text.og-name", sv), avgs = $$("text.lg-avg:not(.lg-pd)", sv), pds = t("text.lg-pd"), ft = $(".og-foot", lw);
       const lane = (r, i) => { const e = names[i].closest(".lg-exp"), x = $(".lg-expx", names[i]);
         const nm = x ? [tx(names[i]).slice(0, -tx(x).length), tx(x)] : [tx(names[i])], av = avgs[i] ? [tx(avgs[i].firstChild), tx($(".lg-avgw", avgs[i])), pds[i]].filter(Boolean) : [];
         return `${[...(e ? [tx($(".lg-expa", e))] : []), ...nm, ...av].join("|")}@${nx(r, "y")}+${nx(r, "height")}`; };
-      const bead = $$(".lg-bead", sv);
+      const bead = $$(".lg-bead, .lg-full", sv).filter(shown);
       return { kind: "Lots", head: [...$$(".og-tick, .og-dayl", sv), ...$$("text.og-nowl", sv), ...$$(".lg-head, .lg-headn", sv), ...$$(".lg-expallt", sv)].map(tx), avghead: t("text.og-head").join(""), lanes: $$(".lg-lane", sv).map(lane), bands: t(".lg-bandn"),
-        counts: t(".lg-n:not(.lg-pickn)"), labels: t(".lg-lab"), marks: [n(".lg-grid"), n(".og-day"), n(".og-now"), sv.classList.contains("is-nostr") ? 0 : n(".lg-str"), bead.length, n("rect.og-run"), n(".lg-open"), n(".lg-end"), n(".lg-cov")].join(","),
-        at: bead.slice(0, 12).map((x) => ["x", "y", "width", "height"].map((k) => nx(x, k)).join(" ")), colors: [...new Set(bead.map((x) => x.getAttribute("fill").toLowerCase()))].sort().join(","), scroll: !!$(".lg-scroll", lw),
-        legend: (shown(ft) ? $$(".lg-cleg > span[title]", lw) : []).map((x) => `${$$("i", x).map((i) => hex6(i.style.backgroundColor)).join("+")}${tx(x)}`).join("|"), keys: $$(".lg-keyrow .og-key > span", lw).filter((x) => x.getClientRects().length).map(tx).join(""), lowkey: $$(".lg-lleg, .lg-note", lw).map(tx).join(""), shown: tx($(".lg-lown:not(.lg-lleg)", sv) || $(".lg-shown", ft)).replace("▾", ""), note: tx($(".lg-allon, .lg-allbtn", ft)).replace(/^▼ あと \d+ レーン/, "") };
+        counts: $$(".lg-n", sv).filter(shown).map(tx).sort(), labels: t(".lg-lab").sort(), marks: [n(".lg-grid"), n(".og-day"), n(".og-now"), sv.classList.contains("is-nostr") ? 0 : n(".lg-str"), bead.length, n("rect.og-run"), n(".lg-open"), n(".lg-end"), n(".lg-cov")].join(","),
+        at: bead.map((x) => ["x", "y", "width", "height"].map((k) => nx(x, k)).join(" ")).sort().slice(0, 24), colors: [...new Set(bead.map((x) => x.getAttribute("fill").toLowerCase()))].sort().join(","), scroll: !!$(".lg-scroll", lw),
+        legend: (shown(ft) ? $$(".lg-cleg > span[title]", lw) : []).map((x) => `${$$("i", x).map((i) => hex6(i.style.backgroundColor)).join("+")}${tx(x)}`).join("|"), keys: $$(".lg-keyrow .og-key > span", lw).filter((x) => x.getClientRects().length).map(tx).join(""), lowkey: $$(".lg-lleg, .lg-note", lw).map(tx).join(""), shown: tx($(".lg-lown:not(.lg-lleg)", sv) || $(".lg-shown", ft)).replace("▾", ""), note: tx($(".lg-allon, .lg-allbtn", ft)).replace(/^▼ あと \d+ レーン/, ""),
+        pick: shown(ft) ? lgPk(ft) : "", sel: [$$(".lg-lot.is-pick", sv).length, sv.classList.contains("is-one") ? n(".lg-lot.is-pick .lg-wm") : 0].join(","),
+        drawer: $(".lg-det", lw) ? lgT($(".lg-det", lw)) : null, tip: $$(".lg-tip:not([hidden]) > *").filter(shown).map(tx).join("|") };
     }
     const og = $(".og-svg", p);
     if (og) {

@@ -83,3 +83,26 @@ impl Row {
         row_in(self.d, self.ids, self.side)
     }
 }
+
+thread_local! {
+    static DEEP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// 要素を持たない物（canvas に描いた棒）の置き場も控えるか。道具だけが入れる（製品の窓は、棒の数だけ描くたびに控えない）
+pub fn deep() -> bool {
+    DEEP.with(|d| d.get())
+}
+
+pub fn set_deep() {
+    DEEP.with(|d| d.set(true));
+}
+
+/// 要素を持たない物の置き場を控える
+pub fn put(id: String, b: Bounds<Pixels>, window: &gpui::Window, cx: &mut App) {
+    if cx.has_global::<Probes>() {
+        let clip = window.content_mask().bounds;
+        let p = cx.global_mut::<Probes>();
+        p.1.insert(id.clone(), clip);
+        p.0.insert(id, b);
+    }
+}

@@ -20,6 +20,7 @@ mod filter;
 mod flow;
 mod fmttab;
 mod klay;
+mod lots;
 mod pcalc;
 mod vfpop;
 mod win;
@@ -39,6 +40,7 @@ use gpui::{
     SharedString, Subscription, Task, Window,
 };
 use gpui_component::input::{InputEvent, InputState};
+pub use lots::Area;
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -112,8 +114,13 @@ pub struct Dashboard {
     pc_wait: Option<Task<()>>,
     /// 割る数・基準の数の面の並びの送り（作った数を作ったら、その行まで送る）
     pc_scroll: gpui::ScrollHandle,
-    /// 縦に送るロットの流れの、パネルごとの送った所
-    lot_scroll: std::collections::HashMap<String, gpui::ScrollHandle>,
+    /// ロットの流れ（dash/lots.rs）のパネルごとの物: 図と工程表の送った所・探す欄（最後に入れた字）・キーを受ける所・描いた物の置き場
+    lot_scroll: std::collections::HashMap<String, (gpui::ScrollHandle, gpui::ScrollHandle)>,
+    lot_find: std::collections::HashMap<String, (Entity<InputState>, String, Subscription)>,
+    lot_focus: std::collections::HashMap<String, FocusHandle>,
+    lot_drawn: std::collections::HashMap<String, Rc<crate::model::lotflow::hit::Hits>>,
+    /// ロットを押した所（窓の座標）。指が動くまで説明を出さない
+    lot_still: Option<(f32, f32)>,
     /// Esc で閉じた面を開いた札（割る数の札は Some(値の番号)・足す札は None）。次に何かを押すまで焦点の輪を描く（今の画面の焦点の戻り）
     pc_back: Option<Option<usize>>,
     /// 組む所の選ぶ欄の幅（見せる値の sel_w を描くたびに写す）
@@ -293,6 +300,10 @@ impl Dashboard {
             pc_wait: None,
             pc_scroll: gpui::ScrollHandle::new(),
             lot_scroll: Default::default(),
+            lot_find: Default::default(),
+            lot_focus: Default::default(),
+            lot_drawn: Default::default(),
+            lot_still: None,
             pc_back: None,
             de_sel_w: Default::default(),
             de_scroll: gpui::ScrollHandle::new(),
@@ -542,15 +553,6 @@ impl Dashboard {
         let body = screen::body(&self.input, cur).clone();
         let sl = slice::of(&memo, "slice", &id).clone();
         (id, memo, body, sl)
-    }
-
-    /// ロットの流れの見え方を替える（この画面のあいだだけ）
-    fn lot_act(&mut self, id: &str, a: crate::model::lotflow::Act, cx: &mut Context<Self>) {
-        let (cur, _) = screen::current(&self.input);
-        let panels = screen::body(&self.input, cur)["panels"].as_array();
-        let Some(p) = panels.and_then(|ps| ps.iter().find(|p| p["id"] == id)).cloned() else { return };
-        self.input.lots.entry(id.to_string()).or_default().act(&p, a);
-        cx.notify();
     }
 
     /// 覚えを書き替えて、組みが変わったパネルだけ引き直す（今の画面の remember と refresh(false)）。
@@ -1713,13 +1715,31 @@ impl Render for Dashboard {
                 )
                 .child(cells);
         }
+        let lots: Vec<(String, _)> = vm
+            .panels
+            .iter()
+            .filter_map(|p| if let screen::Body::Lots(f) = &p.body { Some((p.id.clone(), f.hits.clone())) } else { None })
+            .collect();
+        self.lot_fields(&lots.iter().map(|l| l.0.clone()).collect::<Vec<_>>(), window, cx);
+        self.lot_drawn = lots.into_iter().collect();
         for p in &vm.panels {
             let rect = p.rect;
             let mut p = p.clone();
             p.rect.y -= HEADER_H;
             let id = p.id.clone();
+            let scroll = matches!(&p.body, screen::Body::Lots(_) | screen::Body::Steps(_))
+                .then(|| self.lot_scroll.entry(id.clone()).or_default().clone());
+            let this = &*self;
+            let win: &Window = window;
             let mut hook = |d: gpui::Div, hit: panel::Hit, name: &str| -> AnyElement {
                 let pid = p.id.clone();
+                let hit = match hit {
+                    panel::Hit::LotArea(a) => {
+                        return this.lot_area(d.id(SharedString::from(name.to_string())), &pid, a, cx).into_any_element()
+                    }
+                    panel::Hit::LotFind(w, miss) => return this.lot_find_box(&pid, w, miss, win, cx).into_any_element(),
+                    hit => hit,
+                };
                 // 編集のときは数を押しても明細を開かない（明細は見ているときだけ）
                 if ed.is_some() && matches!(hit, panel::Hit::Dr(_)) {
                     return d.into_any_element();
@@ -1767,6 +1787,15 @@ impl Render for Dashboard {
                     }
                     panel::Hit::EqList => {}
                     panel::Hit::Lot(a) => me.lot_act(&pid, *a, cx),
+                    panel::Hit::Pick(at) => {
+                        // 入り所を図へ（探す欄に残さない。続けて ↑↓ で隣のロットへ動ける）
+                        if let Some(f) = me.lot_focus.get(&pid) {
+                            w.focus(f, cx);
+                        }
+                        me.lot_press(&pid, at.clone(), cx)
+                    }
+                    panel::Hit::StepsEnd => me.lot_steps_end(&pid, cx),
+                    panel::Hit::LotArea(_) | panel::Hit::LotFind(..) => {}
                     // 押す・ダブルクリック（2 回目は同じ数なので何もしない）で明細を開く
                     panel::Hit::Dr(dr) => me.open_drill(&pid, dr, w, cx),
                     panel::Hit::Edit => me.edit_panel(&pid, cx),
@@ -1781,8 +1810,6 @@ impl Render for Dashboard {
                 .into_any_element()
             };
             let mid = id.clone();
-            let scroll = matches!(&p.body, crate::model::screen::Body::Lots(f) if f.view.is_some())
-                .then(|| self.lot_scroll.entry(id.clone()).or_default().clone());
             let mut el = panel::render(&p, radius, window, ed, scroll.as_ref(), &mut hook).on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |me, e: &gpui::MouseDownEvent, w, cx| {
@@ -2023,6 +2050,9 @@ impl Render for Dashboard {
                 .on_mouse_up(MouseButton::Left, cx.listener(|me, _: &gpui::MouseUpEvent, _, _| me.dd_drag_end()));
             root = root.child(deferred(anchored().position(point(px(0.), px(0.))).child(body)).with_priority(3));
         }
+        // 触れたロットの説明（面・明細の窓を開いている間は出さない）
+        let tip = self.lot_tip(&vm, (ww, wh), window).filter(|_| vm.pop.is_none() && vm.menu.is_none() && vm.drill.is_none());
+        root = root.children(tip.map(|t| deferred(t).with_priority(1)));
         // 札を引いている間の層（浮かぶ札・差し込む線と、窓のどこでも指を受ける所。明細の窓より上）
         root.children(self.dnd_layer(cx)).children(self.de_size_layer(cx)).children(self.eo_layer(cx))
     }

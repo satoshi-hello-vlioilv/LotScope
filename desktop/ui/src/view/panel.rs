@@ -55,6 +55,11 @@ pub enum Hit {
     EqList,
     /// ロットの流れの、レーンを広げる・まとめる・前から描く
     Lot(crate::model::lotflow::Act),
+    /// ロットを選ぶ・外す・工程表の下へ送る・図の全体（押した所で選ぶ・触れると説明）・探す欄（幅・当たらなかったか）
+    Pick(crate::model::lotflow::pick::Press),
+    StepsEnd,
+    LotArea(super::dash::Area),
+    LotFind(f32, bool),
     /// 数（明細を開く印）
     Dr(Dr),
     /// 見出しの道具（段 G2c）: 組む（見ているときは編集に入る）・複製・消す（もう一度押すと消える）・狭いパネルの ⋯
@@ -210,8 +215,15 @@ fn title(p: &Panel, ink: Ink) -> Div {
 /// パネルを描く（x・y は窓の座標）。
 /// radius は面の角の丸み（案の口 panel.radius。既定は CSS の --radius 10）。
 /// ed は編集のとき（選んだパネル・引いているパネル）。
-/// scroll … 縦に送るロットの流れの、送った所
-pub fn render(p: &Panel, radius: f32, window: &Window, ed: Option<&EditVm>, scroll: Option<&gpui::ScrollHandle>, mut hook: Hook) -> Div {
+/// scroll … ロットの流れの、図と工程表の送った所
+pub fn render(
+    p: &Panel,
+    radius: f32,
+    window: &Window,
+    ed: Option<&EditVm>,
+    scroll: Option<&(gpui::ScrollHandle, gpui::ScrollHandle)>,
+    mut hook: Hook,
+) -> Div {
     let r = p.rect;
     let (sel, dragged) = ed.map(|e| (e.sel == p.id, e.drag == p.id)).unwrap_or((false, false));
     // 字と線の色（夜の枠は暗い地に明るい字）
@@ -515,6 +527,7 @@ pub fn render(p: &Panel, radius: f32, window: &Window, ed: Option<&EditVm>, scro
             }
             Body::Gantt(t) => body.child(super::gantt::gantt(t, p.body_w, ink)),
             Body::Lots(t) => body.child(super::lotflow::flow(t, p.body_w, ink, scroll, &mut nums)),
+            Body::Steps(t) => body.child(super::lotsteps::sheet(t, p.body_w, p.body_h, scroll.map(|s| &s.1), ink, &mut nums)),
             Body::Abc(t) => body.child(super::abc::abc(t, p.body_w, p.body_h, ink, &mut nums)),
             Body::Table(t) => body.child(super::ptable::render(t, ink, &mut nums)),
             Body::Board(b, f, ws) => body.child(table::render(b, f, ws, ink, &mut nums)),

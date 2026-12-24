@@ -400,14 +400,15 @@
   // はみ出し・空きは描いた後に測って直す〈lgOver〉）
   // 引き出しの高さ: 頭の行（縁 1px ＋ 30px ＋ 余り 2px）と、表の行（19px。CSS の .lg-det .lg-table tr と同じ）× 行の数（見出し ＋ 答えの中で工程のいちばん多いロット）。
   // ロットによらず同じ高さ（選び替えで図の高さが替わらない: 図を作り直さず印と引き出しの中身だけ替える。ui-eval-lotflow-ux の 50ms）
-  const LG_DRAWER_MAX = 0.46, LG_DRAWER_HEAD = 33, LG_DRAWER_ROW = 19;
+  const LG_THEAD_SUB = 20, LG_SCROLL_MIN = 120, LG_DRAWER_MAX = 0.46, LG_DRAWER_HEAD = 33, LG_DRAWER_ROW = 19;
   /** 下の段の高さ（px）: 図との間 6 ＋ 上の段（探す欄・色 ▾・色の凡例）24 ＋ 間 4 ＋ 記号の凡例の段 16
       （版 3.174.0 に 2 段に。前の 1 段は 6 ＋ 24 ＝ 30。少なく見積もると、入り切る図にも送る箱ができる: ui-eval-lotopts の 5） */
   const LG_BEAD = 4, LG_MARK = 10, LG_MARKGAP = 40;   // 短い作業の棒の幅（色が分かる幅）・隠れた作業の点と終わりの刻みに要る、棒の上下の余白の計・点を平均で 1 つまで出す幅（版 3.191.0）
   const LG_FEW = 8;   // 低いパネルで描けるロットがこれより少なければ、同じ時刻の作業をまとめて始める（「すべて広げる」を押すと広がる。版 3.191.0）
   const LG_TINY = 60, LG_KEYH = 20;   // 送る箱の見える高さがこれより低ければ、記号の凡例（間と段の高さ）を出さずに図へ回す（版 3.191.0）
   const LG_FOOT = 50;
-  const LG_BH_N = 9;   // 数 の字（11px）を棒の中に書ける棒の太さ（px）
+  const LG_BH_N = 7;   // 数 の札を重ねずに読める棒の太さ（px。工程表の引き出しを出しても、これより細くしない）
+  const LG_LOWMAX = 0.6;   // 低いパネルで選んだロットを言う字の、図の幅に占める割合の上限
   const LG_BH_IN = 11;   // 上下の余白つきで書ける太さ。これより細い棒は、棒と同じ色の札で書く（字の下が棒の外に出て欠けた。版 3.191.0）
   // スクロールで全部（ops.fit = "all"）の段の高さの下限（棒 7px）と、探す図の高さの上限（px。500 ロットの経過時間の軸でも足りる）
   const LG_TH_ALL = 10, LG_TH_FIT = 7, LG_REST = 20, LG_CUT = 40, LG_SCROLL_MAX = 200000;
@@ -516,7 +517,24 @@
       単位を作業開始の順に、前の棒と 3px 以上離れる段へ入れる。段（5〜18px）・レーンの上下の間（2〜10px）で、パネルに入る大きい方を探す。
       段 5px・間 2px でも入らないときは、段の多いレーンから段の数を抑え、抑えた段は
       折り返して重ねる（パネルの外へ出さない。下の段に知らせる） */
-  function lgLayout(S, lots, avail) {
+  /** いちばん上のレーンの「+n」が、まとまりの名の下の段（字の下の端は S.AX − 2）に触れない分だけ、レーン全体を下げる高さ（版 3.192.0。前は名に重なった） */
+  function lgTopPad(S, L) {
+    const [y, h] = L.laneY.get(S.lanes[0]) || [0, 0];
+    if (!S.heads || !L.folded.size || !lgMarkFits(S, L) || ![...lgHidNear(S, L)].some(([, q]) => q.some((m) => m.u.eq === S.lanes[0]))) return 0;
+    return Math.max(0, Math.ceil(S.AX + 8.5 - (y + (h - L.bh) / 2)));
+  }
+  /** 決まった置き方のレーン全体を、その分だけ下げる（本数や高さを探す間は下げずに比べ、最後に 1 回だけ） */
+  function lgDown(S, L) {
+    // 下げた分だけレーンも縮むので、足りない分をもう一度取る
+    for (let M = L, pad = 0, k = 0; ; k++) {
+      const more = k < 3 ? lgTopPad(S, M) : 0;
+      if (!more) return M;
+      pad += more;
+      M = lgLayout(S, L.lots, L.avail - pad, pad);
+      if (M.dense !== L.dense) return L;
+    }
+  }
+  function lgLayout(S, lots, avail, pad = 0) {
     // 段の組（band）: ふつうはレーンが 1 つの組。工程のレーンを設備ごとの組に分ける形（S.bandOf）では、レーンの中を設備ごとの帯に分けて積む
     const units = new Map(), unitOf = new Map(), tracks = new Map();
     // 1 回の作業に入ったロットの数は、描いていないロットも数える（描いた数だと、棒の 数 が描く本数で変わる。版 3.191.0）
@@ -581,7 +599,7 @@
     avail = avail0;
     const bandH = (i, k) => (bandsOf.get(i).length > 1 ? Math.max(BAND_MIN, capOf.get(k) * th) : capOf.get(k) * th);
     const inner = (i) => bandsOf.get(i).reduce((a, k) => a + bandH(i, k), 0), bandTop = new Map();
-    const laneY = new Map(); let y = S.AX;
+    const laneY = new Map(); let y = S.AX + pad;
     S.lanes.forEach((i) => {
       const h = Math.max(LG_LANE, inner(i) + LP); laneY.set(i, [y, h]);
       let by = y + (h - inner(i)) / 2; bandsOf.get(i).forEach((k) => { bandTop.set(k, by); by += bandH(i, k); });
@@ -590,7 +608,8 @@
     const yOf = (u) => { const k = u.bk, i = u.eq; return bandTop.get(k) + (bandH(i, k) - capOf.get(k) * th) / 2 + u.track * th + th / 2; };
     // 組の帯（設備ごとに分けた工程のレーンだけ）: [設備の番号, 上の y, 高さ]
     const bands = new Map(split.map((i) => [i, bandsOf.get(i).map((k) => [+String(k).split(":")[1], bandTop.get(k), bandH(i, k)])]));
-    return { lots, units, unitOf, folded, nTrack, dense, th, bh: Math.max(4, th - 3, Math.min(6, th - 2)), laneY, bands, bottom: y, yOf, tight: Math.min(...[...laneY.values()].map((v) => v[1])) < 16,
+    return { lots, avail, units, unitOf, folded, nTrack, dense, th, bh: Math.max(4, th - 3, Math.min(6, th - 2)), laneY, bands, bottom: y, yOf,
+      tight: Math.min(...[...laneY.values()].map((v) => v[1])) < 16,
       index: new Map(lots.map((l, i) => [l.key, i])) };
   }
 
@@ -598,6 +617,27 @@
   /** 棒の上の点と下の刻みを出すか（余白の無い段では隣の段の棒に重なり、点が詰まった段では点と数が重なって読めない。版 3.191.0） */
   const lgMarkFits = (S, L) => L.marks ??= [...L.laneY].every(([i, [, h]]) => h / Math.max(1, (L.bands.get(i) || []).length) - L.bh >= LG_MARK)
     && [...lgHidNear(S, L).values()].every((q) => q.length * LG_MARKGAP <= S.TW);
+  /** 何本も選んだとき、まとめた帯で選んだ作業どうしが重なる所: 後に始まった作業を上に、重ねずに分けて描く（作業 → 見えている所の組。重ならない作業は無し）。
+      前はどれも全部の長さで描き、数の札がぶつかって「43」のように読めた（版 3.192.0） */
+  function lgPickOver(S, L) {
+    const out = new Map(), by = new Map();
+    if (lotPick.keys.length < 2) return out;
+    L.lots.forEach((l, li) => isPicked(l.key) && l.steps.forEach((s, k) => {
+      const u = L.unitOf.get(`${li}:${k}`);
+      if (u.fold && !u.out) by.set(u.bk, (by.get(u.bk) || new Set()).add(u));
+    }));
+    by.forEach((set) => {
+      const us = [...set].sort((u, v) => u.a - v.a || u.ta - v.ta);
+      us.forEach((u, k) => {
+        let vis = [[u.a, u.b]];
+        us.slice(k + 1).forEach((v) => {
+          vis = vis.flatMap(([p, q]) => (v.b <= p || v.a >= q ? [[p, q]] : [[p, v.a], [v.b, q]])).filter(([p, q]) => q - p > 0.5);
+        });
+        if (vis.length !== 1 || vis[0][0] !== u.a || vis[0][1] !== u.b) out.set(u, vis);
+      });
+    });
+    return out;
+  }
   const lgEndHid = (u) => !!u.fold && (u.vis.length ? u.vis[u.vis.length - 1][1] : u.a) < u.b - 0.5;
   /** 同じ設備で時刻の重なる別の作業（1 回の作業 ＝ 設備・作業開始・作業終了・状態が同じ工程の組）があるか。区間は [作業開始, 作業終了)、
       作業中は今まで、終了の記録が無ければ 1 分（lgLayout の段の分け方と同じ） */
@@ -640,7 +680,8 @@
 
   /** 段に入り切らないときは、重ねて描かず、出す順の前から入る数のロットだけ描く（何本を描いたかは下に書く）。選んだロットは入らなくても
       後ろの分と替えて描く（ほかのパネルで押したロットも浮かせる）。1 本も入らないときだけ、段の数を抑えて重ねる（lgLayout の dense） */
-  function lgFit(S, avail) {
+  const lgFit = (S, avail) => lgDown(S, lgFitAt(S, avail));
+  function lgFitAt(S, avail) {
     if (S.scroll) return lgScroll(S, avail);
     const L = lgSome(S, avail);
     // 描けるのが数本だけか半分に届かないなら、同じ時刻の作業をまとめた形で全体を見せる（版 3.191.0。広げる・まとめるを押して決めたときは、その形のまま）
@@ -881,6 +922,8 @@
   const lotWho = (keys, l) => keys.map((k, j) => `${k} ${(l.parts || [l.key])[j] || "（空欄）"}`).join("・");
   const lotLt = (l) => (l.state === "open" ? "LT –（終了なし）"
     : `LT ${ltText(l.lead)}${l.state === "run" ? "（作業中）" : ""}・工程 ${ltText(l.busy)}・待ち ${ltText(l.wait)}`);
+  /** 札の LT: 狭い段では「・工程 …」から畳む（途中で切れた字を見せない。版 3.192.0） */
+  const lotLtHtml = (l) => lotLt(l).replace(/・.*$/, '<span class="lg-pl2">$&</span>');
   const splitTip = (d) => `同じキーの作業が ${d.splitDays} 日より離れていたので、別のロットとして分けています（1 年で一周するロット番号なら、年などの列をキーに足すと確かになります）`;
   const lotName = (l) => (l.parts || [l.key]).join(" ");
 
@@ -989,7 +1032,7 @@
   /** 1 本のロット（糸 → 棒 → まとめた数 → 字）。ロットは押せる物（role=button。名前はキーの組と LT。Tab で入るのは 1 本だけ: rove） */
   function lgLot(S, L, li, picked) {
     const l = L.lots[li], c = S.lotColor(l), { endOf } = S;
-    const out = [`<g class="lg-lot${picked ? " is-pick" : ""}" data-lg-lot="${esc(l.key)}" role="button" tabindex="-1" aria-pressed="${picked}"`
+    const out = [`<g class="lg-lot${picked ? " is-pick" : ""}${picked && l.key === lotPick.focus ? " is-focus" : ""}" data-lg-lot="${esc(l.key)}" role="button" tabindex="-1" aria-pressed="${picked}"`
       + ` aria-label="${esc(`${lotWho(S.keys, l)}・${lotLt(l)}`)}">`];
     const us = l.steps.map((s, k) => L.unitOf.get(`${li}:${k}`)), pos = us.map((u) => [u.a, u.b, L.yOf(u)]);
     let prev = -1, waits = null;   // waits: 長い待ちの ▲ を描くときだけ数える（waitsOf）
@@ -1023,7 +1066,8 @@
       if (u.fold) {
         // まとめた帯: 見えている所だけを、白い縁で区切って描く（後に始まった作業に隠れた所は描かない）。触れた・選んだときは、隠れた所も含めた
         // 作業の始め〜終わりを枠で示す。ロットの数は、字の入る見えている所の右の端に（広げた形と同じ側）
-        const vs = u.vis.map(([p, q]) => [Math.max(S.LW, p), Math.min(S.XR, q)]).filter(([p, q]) => q > p), part = u.visW < u.b - u.a - 0.5;
+        const over = picked && L.over.get(u), part = !over && u.visW < u.b - u.a - 0.5;   // over: 選んだ作業どうしが重なる所は、分けて描く
+        const vs = (over || u.vis).map(([p, q]) => [Math.max(S.LW, p), Math.min(S.XR, q)]).filter(([p, q]) => q > p);
         // 選んだときは隠れた所も含めて全部を描く（選んだロットは上に重ねる。隠れた所だけの作業でも選んだ色が見える）
         if (part) out.push(`<rect class="lg-full" x="${a}" y="${cy - bh / 2}" width="${b - a}" height="${bh}" rx="${Math.min(2, bh / 2)}" fill="${bc}"${at} data-lg-tip="bead" data-lg-k="${k}"/>`);
         vs.forEach(([p, q]) => {
@@ -1093,8 +1137,8 @@
     const clear = () => L.th >= 9 || ![...L.units.values()].some((q) => q.bk === us[0].bk && Math.abs(q.track - us[0].track) === 1 && q.a < fa && fa - ww < q.b);
     if (word && fa - S.LW > ww && fa <= S.XR && us[0].room > ww + 4
       // 隣の段の字と縦に触れる所には置かない（版 3.191.0）
-      && !L.nLab.some((q) => q[0] < fa - 3 && fa - ww + 3 < q[1] && q[2] < fy + 5 && fy - 5 < q[3]) && clear()) {
-      L.nLab.push([fa - ww + 3, fa - 3, fy - 7, fy + 7]);
+      && !L.nLab.some((q) => q[4] !== li && q[0] < fa - 3 && fa - ww + 3 < q[1] && q[2] < fy + 5 && fy - 5 < q[3]) && clear()) {
+      L.nLab.push([fa - ww + 3, fa - 3, fy - 7, fy + 7, li]);
       L.labs.push([li, word]);
       out.push(`<text class="lg-lab" x="${fa - 3}" y="${fy + 3.8}" text-anchor="end" fill="${S.stepMode || us[0].n > 1 ? "currentColor" : c}">${esc(word)}</text>`);
     }
@@ -1199,7 +1243,7 @@
   const UNPICK = '<button type="button" data-lg-unpick aria-label="選んだロットを外す（Esc）" title="選んだロットを外す（Esc）">×</button>';
   /** 1 本のロットの札（色・キー・同じキーの別の回の印・LT・×）。下の段と工程表の頭で同じ物 */
   const pickPill = (S, l) => `<span class="lg-pick" style="--lc:${S.lotColor(l)}"><i></i><b>${esc(lotName(l))}</b>`
-    + `${l.split ? `<em class="lg-warn" title="${esc(splitTip(S.d))}">⚠同じキーの別の回あり</em>` : ""}<span class="lg-plt">${lotLt(l)}</span>${UNPICK}</span>`;
+    + `${l.split ? `<em class="lg-warn" title="${esc(splitTip(S.d))}">⚠同じキーの別の回あり</em>` : ""}${S.det ? "" : `<span class="lg-plt">${lotLtHtml(l)}</span>`}${UNPICK}</span>`;   // LT は引き出しの頭が言えば繰り返さない
   const setWord = () => `${lotPick.why === "batch" ? "同じ作業の" : "当たる"} ${lotPick.keys.length} ロット`;
   /** 札の字（狭いときは「同じ作業の」「当たる」を畳んで数だけに: .lg-pick.is-short） */
   const setWordHtml = () => `<span class="lg-sx">${lotPick.why === "batch" ? "同じ作業の" : "当たる"} </span>${lotPick.keys.length} ロット`;
@@ -1382,6 +1426,18 @@
 
   /** 選びを、どのロットの流れのパネル（経過時間の軸・工程表など）にも映す。図は作り直さず印（class）を替える（版 3.154.0。レビューの指摘 8:
       前は選ぶたびに全部のパネルを描き直していた）。印だけでは映せないパネル（選んだロットが描いてない・工程表・下の段の高さが変わった）だけ描き直す */
+  /** 選んだロットの棒に掛かる、ほかのロットの棒の数を隠す（枠に半分だけ隠れた数が残った。版 3.192.0。GPUI は view::lotflow の labels） */
+  function lgUnder(svg) {
+    const n = (x, k) => +x.getAttribute(k);
+    const up = [...svg.querySelectorAll(".lg-lot.is-pick .lg-bead, .lg-lot.is-pick .lg-full")].map((x) => [n(x, "x"), n(x, "y"), n(x, "x") + n(x, "width"), n(x, "y") + n(x, "height")]);
+    svg.querySelectorAll(".lg-n.is-under").forEach((x) => x.classList.remove("is-under"));
+    if (up.length) svg.querySelectorAll(".lg-lot:not(.is-pick) .lg-n").forEach((t) => {
+      const x = n(t, "x"), y = n(t, "y");
+      if (up.some((b) => x > b[0] - 2 && x - 8 < b[2] && y > b[1] && y - 9 < b[3])) t.classList.add("is-under");
+    });
+  }
+  /** 重ねる順: ほかのロット → 選んだロット → 表に出している 1 本 */
+  const lgRank = (k) => (isPicked(k) ? 1 + (k === lotPick.focus) : 0);
   const syncLots = () => document.querySelectorAll(".lg-wrap").forEach((w) => {
     const box = w.parentElement;
     if (!(box && box._lgSync && box._lgSync())) w.dispatchEvent(new CustomEvent("dash:repaint", { bubbles: true }));
@@ -1403,17 +1459,25 @@
     if (!(d.lots || []).length) { box.innerHTML = `<p class="dp-empty">当たるロットがありません（期間・条件・キーの列を確かめてください）</p>`; return ""; }
     if ((p.ops || {}).view === "steps") return lotSteps(box, p, d, W);
     // 選んだロットの工程表の引き出し（図の下。工程表のパネルが同じボードにあるときは出さない〈同じ表を 2 つ並べない〉）
-    const pickL = lgDrawerLot(d), drawerMax = pickL ? lgDrawerH(d, H) : 0;
     let S = lgScene(p, d, crop ? W - LG_SB : W);
+    // 引き出しを出すと全部のレーンが入らない（スクロールで全部なら、見える所が 3 レーンほどに満たない）低いパネルでは出さず、下の段の札か描いた数の所（lgLow）で選んだロットを言う（版 3.192.0。前は引き出しが
+    // パネルの下に切れて何も出なかった）。出した形で置いてみて、入らないときだけ組み直す（高さを合わせる 2 回目の描きは、初めの答えのまま）
+    const first = !fit && !crop, want = lgDrawerLot(d), drawerMax = want ? lgDrawerH(d, H) : 0;
+    let pickL = first || box._lgRoomy ? want : null;
     const base = (fit || H) - S.AX - S.FOOT, place = () => { const L0 = lgFit(S, base); return pickL ? lgRoom(S, L0, base, drawerMax) : [0, L0]; };
     let [drawerH, L] = place();
+    if (first && pickL) {
+      box._lgRoomy = lgScrolls(S, L, base - drawerH) ? base - drawerH >= LG_SCROLL_MIN : L.bottom <= S.AX + base - drawerH + 1;
+      if (!box._lgRoomy) { pickL = null; S = lgScene(p, d, W); [drawerH, L] = place(); }   // 置き方（lgFit）は S に書くので、S から作り直す
+    }
     // スクロールで全部の図が送る箱に入るときは、送りの棒の幅（LG_SB）だけ細く描き直す（横にはみ出さない）
     if (lgScrolls(S, L, base - drawerH)) { S = lgScene(p, d, W - LG_SB); [drawerH, L] = place(); }
     L.sbox = crop || lgScrolls(S, L, base - drawerH);
     const tiny = L.sbox && !crop && base - drawerH < LG_TINY;
     // ロット（選んだロットは後に描く＝上に重ねる）。ロットは描く範囲（拡大した範囲）で切る
-    const seq = L.lots.map((l, li) => li).sort((i, j) => isPicked(L.lots[i].key) - isPicked(L.lots[j].key));
+    const seq = L.lots.map((l, li) => li).sort((i, j) => lgRank(L.lots[i].key) - lgRank(L.lots[j].key));
     L.tops = [];
+    L.over = lgPickOver(S, L);
     L.days = [];   // 日の点線の x（lgAxis）
     L.labs = [];   // 棒の横に書いた名（凡例の見本）
     L.nLab = [];   // 置いた 数 の字の箱（lgLot）
@@ -1427,6 +1491,7 @@
     g.push(`<g class="lg-tops" clip-path="url(#${clip})" aria-hidden="true">${L.tops.join("")}</g>`, ...lgHidMarks(S, L));
     // 糸が横 1px に 1 本より多い図は、その分だけ淡くする（合金のような値をキーにすると、糸が灰色の帯になって棒も読めなかった）。2 本より多いと
     // 淡くしても帯にしかならないので出さない（触れた・選んだロットの糸だけ出す。版 3.191.0）
+    S.det = !!pickL;
     const strands = L.lots.reduce((n, l) => n + Math.max(0, l.steps.length - 1), 0), thread = strands > S.TW * 2 ? 0 : Math.min(0.3, 0.3 * S.TW / Math.max(1, strands));
     L.nostr = !thread;
     const cls = `${has ? " has-pick" : ""}${thread ? "" : " is-nostr"}${lotPick.keys.length === 1 ? " is-one" : ""}${L.dense ? " is-dense" : ""}`;
@@ -1452,41 +1517,59 @@
     const said = document.querySelector(`[data-de-lgauto="${CSS.escape(p.id)}"]`);
     if (said) said.textContent = lgAutoWord(p);
     lgScrollTrack(box, S);
+    lgUnder(box.querySelector(".lg-svg"));
     lgRove(box);
     lgFootFit(box);
     lgMore(box);
     // 選びを替えたとき（syncLots）: 印を替え、下の段の選んだロットの所だけ書き直す。選んだロットが描いてない・下の段の高さが変わったときは描き直す
+    const noRoom = !!want && !pickL;   // 引き出しの入らない低いパネル（選び替えても引き出しは出ない）
     box._lgSync = () => {
       // 引き出しを出す・閉じるときは描き直す（図の高さが替わる）。出したまま替えるときは中身だけ（高さはロットによらず同じ: lgDrawerH）
       const want = lgDrawerLot(d), det = box.querySelector(".lg-det");
-      if (!want !== !det) return false;
-      if (det && det.dataset.lgDet !== want.key) { det.outerHTML = lgDrawer(S, d, want, drawerH); lgMore(box); }
+      if ((!want !== !det && !(want && noRoom)) || box.querySelector(".og-foot").hidden) return false;
+      // 測る物（lgMore・lgFootFit）は全部書き換えた後にまとめて（間で測ると、500 ロットの図の配置をその度に計算し直す。版 3.192.0）
+      const redo = det && det.dataset.lgDet !== want.key;
+      if (redo) det.outerHTML = lgDrawer(S, d, want, drawerH);
       const svg = box.querySelector(".lg-svg");
       if (!svg || lotPick.keys.some((k) => !L.index.has(k) && (d.lots || []).some((l) => l.key === k))) return false;
       let any = false;
       const had = document.activeElement;
+      // 選んだ作業どうしの重なりが替わったロットは描き直す
+      const was = L.over, fk = had && had.closest?.(".lg-lot") && svg.contains(had) ? had.dataset.lgLot : null;
+      L.over = lgPickOver(S, L);
+      if (was.size || L.over.size) {
+        svg.querySelectorAll(".lg-lot").forEach((x) => {
+          const li = L.index.get(x.dataset.lgLot);
+          if (L.lots[li].steps.some((s, k) => { const u = L.unitOf.get(`${li}:${k}`); return was.has(u) || L.over.has(u); })) x.outerHTML = lgLot(S, L, li, isPicked(L.lots[li].key));
+        });
+      }
       svg.querySelectorAll(".lg-lot").forEach((x) => {
         const on = isPicked(x.dataset.lgLot);
         if (x.classList.contains("is-pick") !== on) { x.classList.toggle("is-pick", on); x.setAttribute("aria-pressed", on); }
+        x.classList.toggle("is-focus", on && x.dataset.lgLot === lotPick.focus);
         if (on) { any = true; x.parentNode.append(x); }       // 選んだロットは上に重ねる
       });
+      const lead = svg.querySelector(".lg-lot.is-focus");
+      if (lead) lead.parentNode.append(lead);                 // 表に出している 1 本は、いちばん上に
       svg.classList.toggle("has-pick", any);
+      lgUnder(svg);
       svg.classList.toggle("is-one", lotPick.keys.length === 1);
-      if (had && had !== document.activeElement && had.isConnected) had.focus({ preventScroll: true });   // 上に重ねる時に外れた入り所を戻す
+      if (had && had !== document.activeElement && had.isConnected) had.focus({ preventScroll: true });
+      else if (fk && !had.isConnected) svg.querySelector(`.lg-lot[data-lg-lot="${CSS.escape(fk)}"]`)?.focus({ preventScroll: true });   // 上に重ねる時に外れた入り所を戻す
       const area = box.querySelector(".lg-picked"), find = box.querySelector(".lg-find");
       if (area) {
         area.innerHTML = lgPickArea(S);
         const leg = box.querySelector(".lg-cleg");
         if (leg) { leg.innerHTML = lcLegend(S); leg.hidden = false; }
-        // 選びが替わると上の段の幅の要りようも替わるので、詰めた「色 ▾」の名・色の凡例の字を戻してから詰め直す
-        // （選びを外したら名と字が戻る）
-        box.querySelectorAll(".og-foot .lgc-btn, .og-foot .lg-cleg").forEach((x) => x.classList.remove("is-short"));
+        // 選びが替わると上の段の幅の要りようも替わるので、詰めた「色 ▾」の名を戻してから詰め直す（選びを外したら名が戻る）
+        box.querySelectorAll(".og-foot .lgc-btn").forEach((x) => x.classList.remove("is-short"));
         box.querySelectorAll(".lg-keyrow .og-key, .lg-keyrow .og-key > span").forEach((x) => { x.hidden = false; });
         lgFootFit(box);
       }
       if (find) { find.classList.toggle("is-miss", !!lotMiss); if (find.value !== lotFind) find.value = lotFind; }
       box.querySelector(".lg-rest")?.remove();
       lgRove(box);
+      if (redo) lgMore(box);
       return Math.abs(lgOver(box) - over) <= 1;
     };
     return "";
@@ -1556,7 +1639,7 @@
     }
   };
   /** 下の段（上の段）が横に入らないときは、使い方の一言 → 色の凡例を後ろから「ほか n」へ（1 つは残す。版 3.174.0 から記号の凡例は 2 段目）→
-      「色 ▾」の札の名（凡例と札の説明に残る）→ 色の凡例の字（見本だけに。字は見本の説明に残る）→ 札の添え字 → 何本もの札（入るだけ）→
+      「色 ▾」の札の名（凡例と札の説明に残る）→ 札の添え字 → 何本もの札（入るだけ）→
       探す欄を詰める → 描いた数の口の添え字 → 色の凡例（選んだロットの札が入らないときだけ。選びを外すと戻る）の順に畳む
       （探す欄・選んだロット・描いた数は残す）。描いた数の口の添え字（「始まった順に」）は、どの順の前から描いたか
       なので、札を 1 本まで間引き、探す欄を詰めても入らないときだけ畳む。詰めた・畳んだ後は、空いた幅に札を入れ直す（作った後の採点 2026-12-lotfold:
@@ -1578,10 +1661,10 @@
   const lgFootFit = (box) => {
     const mems = thinOut(".lg-pick .lg-mem"), refill = (f) => (row, bad) => { f(row); mems(row, bad); };
     // 色の凡例（.lg-cleg）は縮む欄なので、段は溢れず凡例だけが隣の字へ重なる。凡例の溢れも見る（版 3.191.0）
-    foldRow(box.querySelector(".og-foot"), ".lg-pick, .lg-plt, .lg-cleg", [hideAll(".lg-hint"), legThin, shorten(".lgc-btn"), shorten(".lg-cleg"),
+    foldRow(box.querySelector(".og-foot"), ".lg-pick, .lg-plt, .lg-cleg", [hideAll(".lg-hint"), legThin, shorten(".lgc-btn"),
       shorten(".lg-pick"), mems, refill(shorten(".lg-find")), refill(shorten(".lg-shown")),
       // それでも選んだロットの札が入らない（狭いパネルで何本も選んだ）ときだけ、色の凡例を隠して札を入れ直す（選びを外すと戻る）
-      refill(hideAll(".lg-cleg"))]);
+      refill(hideAll(".lg-cleg")), hideAll(".lg-pl2"), hideAll(".lg-plt")]);
     foldRow(box.querySelector(".lg-keyrow"), ".og-key", [keyThin]);
   };
   /** 下の段の下の端と、パネルの箱の下の端の差（px。正ならはみ出し） */
@@ -1597,17 +1680,28 @@
     if (!crop && foot.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom <= 1) return false;
     foot.hidden = true;
     // まとまりの名の段では、「いま」の線に重ねず、名はその手前まで
-    lgNote(box, S, L, n < all ? `${n}／${all} ロット` : "");
+    const said = lgLowPick(S, L);
+    lgNote(box, S, L, said || (n < all ? `${n}／${all} ロット` : ""), !!said);
     return L.bottom + 2 > H + 1;
   }
+  /** 下の段の出ない低いパネルで、選んだロットを言う字（札と同じ言葉。選んでいなければ空。版 3.192.0） */
+  const lgLowPick = (S, L) => {
+    const n = L.lots.length, all = S.d.count || S.d.lots.length, drawn = n < all ? `　${n}／${all} ロット` : "";
+    const one = lotPick.keys.length === 1 && (S.d.lots || []).find((l) => l.key === lotPick.focus);
+    if (!one) return lotPick.keys.length ? setWord() + drawn : "";
+    // 描いた数は残し、入らなければ「・工程 …」→ 外し方の順に畳む
+    const full = `${lotName(one)}　${lotLt(one)}`, short = full.replace(/・.*$/, ""), off = "（もう一度押すと外れる）";
+    const says = [full + off + drawn, short + off + drawn, short + drawn];
+    return says.find((t) => textW(t, 12, 700) <= S.TW * LG_LOWMAX) || says[2];
+  };
   /** 記号の凡例の出ない低いパネルで、棒の数と ◇ の意味を「広げる」の右の空きに言う（版 3.191.0）。下の段も出ないときは、描いたロットの数（few）と
       色の名も。few が null なら下の段は出ている */
-  function lgNote(box, S, L, few) {
+  function lgNote(box, S, L, few, picked) {
     const pill = box.querySelector(".lg-expall"), mid = few == null;
     if (!S.RW) box.querySelectorAll(".lg-top.is-name").forEach((x) => x.remove());   // 意味を言う所（右の欄・凡例）が無い
     if (mid && !pill) return;
-    const notes = L.told ? [`数字＝ロット数${L.skip ? "（· は省略）" : ""}`] : [];
-    if (box.querySelector(".lg-lots .lg-open")) notes.push("◇＝終了の記録なし");
+    const notes = L.told && !picked ? [`数字＝ロット数${L.skip ? "（· は省略）" : ""}`] : [];
+    if (!picked && box.querySelector(".lg-lots .lg-open")) notes.push("◇＝終了の記録なし");
     // 名の段では名を減らさないよう 1 つだけ、名の無い段では入るだけ言う
     const from = S.LW + (few ? textW(few, 12, 700) + 14 : 0);
     while (notes.length > 1 && (S.heads || from + textW(notes.join("　"), 11, 400) > S.XR)) notes.pop();
@@ -1648,15 +1742,15 @@
   /** 引き出しに出すロット: 選んだ 1 本（何本も選んだときは表に出す 1 本〈lotPick.focus〉）。工程表のパネルがボードにあるときは出さない（null） */
   /** 引き出しの高さ（px）: 答えの中で工程のいちばん多いロットが入る高さ。パネルの高さの LG_DRAWER_MAX まで（超えた分は表の中で送る） */
   const lgDrawerH = (d, H) => Math.min(Math.round(H * LG_DRAWER_MAX), LG_DRAWER_HEAD + LG_DRAWER_ROW * (1 + Math.max(1, ...(d.lots || []).map((l) => l.steps.length))));
-  /** 引き出しの高さを、押す前の図の読める度合いを保つ高さまで下げる（行 1 本ずつ。頭 ＋ 2 行まで。超えた分は表の中で送る）: 押す前に描けていた
+  /** 引き出しの高さを、押す前の図の読める度合いを保つ高さまで下げる（行 1 本ずつ。見出しと 4 行まで。超えた分は表の中で送る）: 押す前に描けていた
       ロット（L0）が全部描け、棒の太さが 数 の字の入る太さ（LG_BH_N）を割らない。下げないと、低いパネル（1280 の高さ 5 のパネル）で押したとたんに
       描いていたロットが「ほか n ロット」へ消え、まとめた棒の 数 が消え、細い帯の外の 数 が隣の帯に被る（作った後の採点 2026-12-lotdetail） → [高さ, 図の置き方] */
   function lgRoom(S, L0, base, max) {
     if (S.scroll) return [max, L0];        // スクロールで全部: 図は送るので、引き出しの分は見える高さを減らすだけ（ロットは削らない）
-    const min = Math.min(max, LG_DRAWER_HEAD + LG_DRAWER_ROW * 3);
+    const min = Math.min(max, LG_DRAWER_HEAD + LG_DRAWER_ROW * 5);
     if (L0.dense) return [max, lgFit(S, base - max)];
     for (let h = max; ; h = Math.max(min, h - LG_DRAWER_ROW)) {
-      const L = lgLayout(S, L0.lots, base - h);
+      const L = lgDown(S, lgLayout(S, L0.lots, base - h));
       if (!L.dense && L.bh >= Math.min(L0.bh, LG_BH_N)) return [h, L];
       if (h <= min) return [h, lgFit(S, base - h)];
     }
@@ -1676,6 +1770,8 @@
       低くするので、▲ のある行が送らないと見えないことがある: 隠れた行があることを見えるように）。描いた後・中身を替えた後・表を送った後に数え直す */
   function lgMore(box) {
     const det = box.querySelector(".lg-det"), m = det && det.querySelector(".lg-tmore");
+    // 頭の行は、狭いパネルでは凡例・長い待ちの計の順に畳む（版 3.192.0。前は凡例が切れ、× がパネルの外へ押し出された）
+    foldRow(det && det.querySelector(".lg-thead"), ".lg-tname, .lg-tkey", [hideAll(".lg-tks"), hideAll(".lg-tkey"), hideAll(".lg-tsum")]);
     if (!m) return;
     const tab = det.querySelector(".lg-tab"), b = tab.getBoundingClientRect().bottom;
     const hid = [...tab.querySelectorAll("tbody tr")].filter((tr) => tr.getBoundingClientRect().bottom > b + 2), up = hid.filter((tr) => tr.matches(".is-long")).length;
@@ -1923,7 +2019,7 @@
       // 選んだロットが、このパネルの期間・条件の答えに無い（ガントと期間・条件が違う）ときは、そうと書く
       const name = lotPick.focus.split("\u001e")[0].split("\u001f").join(" ");
       const say = lotPick.focus ? `選んだロット ${esc(name)} は、このパネルの期間・条件に入っていません`
-        : "上のガントでロットを押すと、ここに工程表が出ます<small>ガントの下の「キーで探す」でも選べます。工程ごとの開始・終了・作業・待ちを、待ちの長い所に ▲ を付けて出します</small>";
+        : "上のガントでロットを押すと、ここに工程表が出ます<small>工程ごとの開始・終了・作業・待ちを、待ちの長い所に ▲ を付けて出します</small>";
       // 選ぶ前も表の見出しを出す（どんな表が出るかを先に見せる。一言は見出しの下の空いた所の真ん中）
       box.innerHTML = `<div class="lg-wrap lg-tab-wrap"><div class="lg-tab is-empty"><table class="db-table lg-table">${LG_THEAD}</table><p class="lg-tab-empty">${say}</p></div></div>`;
       return "";
@@ -1950,8 +2046,17 @@
     // 何本も選んだときは、札の添え書き（表に出すロット…）→ 凡例 → 長い待ちの要約 → ロットの LT → 表に出している 1 本のほかの札、の順に（作った後の採点 3 回目）
     foldRow(box.querySelector(".lg-thead"), ".lg-tname, .lg-tset", [hideAll(".lg-tks"), hideAll(".lg-tset > small"), hideAll(".lg-tkey"), hideAll(".lg-tsum"), hideAll(".lg-tname small"),
       thinOut(".lg-tset > .lg-ttab")]);
+    // 何本も選んで頭の行から LT・長い待ちの計・凡例を外したとき、表の下に空きがあれば 2 段目に出す（版 3.192.0）
+    const tab = box.querySelector(".lg-tab"), tb = tab.firstChild, th = box.querySelector(".lg-thead"), tsum = th.querySelector(".lg-tsum");
+    if (tsum.hidden && tab.clientHeight - tb.offsetHeight >= LG_THEAD_SUB) {
+      th.insertAdjacentHTML("afterend", '<div class="lg-thead is-sub"></div>');
+      const sub = th.nextElementSibling;
+      sub.append(th.querySelector(".lg-tname small"), tsum, th.querySelector(".lg-tkey"));
+      sub.querySelectorAll("[hidden]").forEach((x) => { x.hidden = false; });
+      foldRow(sub, ".lg-tkey", [hideAll(".lg-tks"), hideAll(".lg-tkey")]);
+    }
     // 行の上下の余白: 表の下の空きを行に配る（1〜9px）
-    const tab = box.querySelector(".lg-tab"), tb = tab.firstChild, spare = tab.clientHeight - tb.offsetHeight, per = Math.floor(spare / (rows.length + 1) / 2);
+    const spare = tab.clientHeight - tb.offsetHeight, per = Math.floor(spare / (rows.length + 1) / 2);
     if (per > 0) tb.style.setProperty("--lg-pad", `${Math.min(9, 1 + per)}px`);
     return "";
   }
