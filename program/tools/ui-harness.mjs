@@ -325,7 +325,9 @@ export async function launch() {
   const ctmp = ownedWork("tpa-ui-");
   process.once("exit", () => { try { removeWork(ctmp); } catch { /* 済み */ } });
   let browser;
-  try { browser = await chromium.launch({ env: { ...process.env, TMPDIR: ctmp, TEMP: ctmp, TMP: ctmp } }); } catch (e) { removeWork(ctmp); await stop(); throw e; }
+  // 字の送り幅を 1px に丸めない（丸めると 11〜12px の字が 2〜3% 広くなり、幅のきわの列・札が利用者の PC〈小数の幅で並べる〉と違う形になる。
+  // 開発の PC の Chromium は包みがこの印を渡し、CI は渡さないので、版 3.190.0 の突き合わせが CI でだけ落ちた）
+  try { browser = await chromium.launch({ args: ["--font-render-hinting=none"], env: { ...process.env, TMPDIR: ctmp, TEMP: ctmp, TMP: ctmp } }); } catch (e) { removeWork(ctmp); await stop(); throw e; }
   return {
     browser,
     base,

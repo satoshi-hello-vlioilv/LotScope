@@ -10,11 +10,15 @@ use crate::model::dnd::Role;
 use crate::model::fmttab::NumChange;
 use crate::model::look;
 use crate::model::vfilter::Owner;
+use crate::model::{opstab, pop as mpop};
 use crate::probe::{self, Row};
 use crate::theme::{fs, pal, u, HEADER_H};
-use crate::widgets::{alpha, checkbox, edit_field, ghost_btn, hex, line, path_icon, primary_btn, select_group, select_list, select_opt};
+use crate::view::pop::{month, MonthKey};
+use crate::widgets::{
+    alpha, checkbox, drop_list, edit_field, ghost_btn, hex, icon, line, path_icon, primary_btn, select_group, select_list, select_opt, Icon,
+};
 use gpui::prelude::*;
-use gpui::{anchored, deferred, div, px, AnyElement, Context, Div, Entity, FontWeight, SharedString, Stateful, Window};
+use gpui::{div, px, AnyElement, Context, Div, Entity, FontWeight, SharedString, Stateful, Window};
 use gpui_component::input::InputState;
 use serde_json::Value;
 
@@ -51,12 +55,20 @@ pub enum DeAct {
     Add(String, String),
     /// 稼働の形のカラムの札［色］
     OpsPick(String),
+    /// ABC 分析: 選びの札（名前・鍵）・品種の列の札の ←（true）と ×・線を外す・線を足す・出す項目のチェック
+    OpsSeg(&'static str, &'static str),
+    Cls(usize, bool),
+    LimX(usize),
+    LimAdd,
+    OpsItem(&'static str),
     Swap,
     X(String, usize),
     Mx(usize),
     /// 選ぶ欄を開く／閉じる・選びを選ぶ
     Sel(String),
     Pick(String, String),
+    /// 日の欄の暦で日を選ぶ（欄の名前・年-月-日）
+    Day(String, String),
     Sub(bool),
     Slice(bool),
     /// 見本を開く／畳む（data-de-extoggle）・見本を当てる（data-de-ex）
@@ -136,6 +148,11 @@ pub struct DeFields {
     /// ① の設備の欄: 合算した設備の名前と、このパネルで作るグループの名前（model::esplit::EG_MAX まで）
     pub egname: Entity<InputState>,
     pub egg: [Entity<InputState>; crate::model::esplit::EG_MAX],
+    /// ABC の係数の期間の数・から・までと、段の線
+    pub rn: Entity<InputState>,
+    pub rfrom: Entity<InputState>,
+    pub rto: Entity<InputState>,
+    pub lim: [Entity<InputState>; opstab::LIMS_MAX],
     /// このパネルだけの列を作る面: 名前・式と、部品の値（項ごと）・区切り・文字数・何文字目から
     pub cname: Entity<InputState>,
     pub cexpr: Entity<InputState>,
@@ -163,7 +180,11 @@ pub const DE_REFV: usize = 46;
 pub const DE_REFL: usize = 50;
 pub const DE_EGNAME: usize = 54;
 pub const DE_EGG: usize = 55;
-pub const DE_CNAME: usize = DE_EGG + crate::model::esplit::EG_MAX;
+pub const DE_RN: usize = DE_EGG + crate::model::esplit::EG_MAX;
+pub const DE_RFROM: usize = DE_RN + 1;
+pub const DE_RTO: usize = DE_RN + 2;
+pub const DE_LIM: usize = DE_RN + 3;
+pub const DE_CNAME: usize = DE_LIM + opstab::LIMS_MAX;
 pub const DE_CEXPR: usize = DE_CNAME + 1;
 pub const DE_FBV: usize = DE_CNAME + 2;
 pub const DE_FBSEP: usize = DE_FBV + super::fcalc::TERMS;
@@ -184,6 +205,8 @@ impl DeFields {
             .chain(&self.refl)
             .chain([&self.egname])
             .chain(&self.egg)
+            .chain([&self.rn, &self.rfrom, &self.rto])
+            .chain(&self.lim)
             .chain([&self.cname, &self.cexpr])
             .chain(&self.fbv)
             .chain([&self.fbsep, &self.fbcount, &self.fbstart])
@@ -204,6 +227,8 @@ impl DeFields {
         let (refv, refl) = (four(), four());
         let egname = one();
         let egg = std::array::from_fn(|_| one());
+        let (rn, rfrom, rto) = (one(), one(), one());
+        let lim = std::array::from_fn(|_| one());
         let (cname, cexpr) = (one(), one());
         let fbv = std::array::from_fn(|_| one());
         let (fbsep, fbcount, fbstart) = (one(), one(), one());
@@ -233,6 +258,10 @@ impl DeFields {
             refl,
             egname,
             egg,
+            rn,
+            rfrom,
+            rto,
+            lim,
             cname,
             cexpr,
             fbv,
@@ -334,8 +363,22 @@ impl Dashboard {
         let eg_vals: Vec<String> = std::iter::once(eg["name"].as_str().unwrap_or("").to_string())
             .chain((0..crate::model::esplit::EG_MAX).map(|k| eg["groups"][k]["name"].as_str().unwrap_or("").to_string()))
             .collect();
+        // ABC の係数の期間と段の線（読めない字を直している線はそのまま）
+        let rp = &p["ops"]["refPeriod"];
+        let lims = if p["visual"] == "abc" { opstab::lims(&p["ops"]) } else { vec![] };
+        let bad = c.lim_bad.as_ref().map(|b| b.0);
+        let ref_vals = [crate::model::dfilter::period_n(rp).to_string(), mval(&rp["from"]), mval(&rp["to"])];
+        let lim_vals: Vec<String> = lims.iter().map(|v| crate::model::fmttab::num_text(&Value::from(*v))).collect();
         if let Some(c) = self.de() {
             c.pc_bad.clear();
+        }
+        let de = &self.fields.de;
+        let mut sets: Vec<(Entity<InputState>, String)> = [&de.rn, &de.rfrom, &de.rto].into_iter().cloned().zip(ref_vals).collect();
+        sets.extend(de.lim.iter().cloned().zip(lim_vals).enumerate().filter(|(i, _)| Some(*i) != bad).map(|x| x.1));
+        for (st, v) in &sets {
+            if st.read(cx).value() != v.as_str() {
+                Self::set_field(st, v, window, cx);
+            }
         }
         let sts: Vec<Entity<InputState>> = self.fields.de.all().into_iter().take(DE_OWN).cloned().collect();
         for (st, v) in sts.iter().zip(vals) {
@@ -478,7 +521,12 @@ impl Dashboard {
                 }
             }
             DE_EGNAME => crate::model::esplit::set_egname(&mut c.p, &v),
-            i if (DE_EGG..DE_CNAME).contains(&i) => crate::model::esplit::set_eggname(&mut c.p, i - DE_EGG, &v),
+            DE_RN if !v.trim().is_empty() => opstab::set_ref_n(&mut c.p, &v),
+            DE_RFROM | DE_RTO => {
+                let Some(d) = whole_day(&v) else { return };
+                opstab::set_ref_day(&mut c.p, if i == DE_RFROM { "from" } else { "to" }, &d);
+            }
+            i if (DE_EGG..DE_RN).contains(&i) => crate::model::esplit::set_eggname(&mut c.p, i - DE_EGG, &v),
             i if (DE_REFV..DE_EGNAME).contains(&i) => {
                 use crate::model::fmttab::RefChange;
                 let ch = if i < DE_REFL { RefChange::Value(i - DE_REFV, v) } else { RefChange::Label(i - DE_REFL, v) };
@@ -502,16 +550,26 @@ impl Dashboard {
             2 if !v.trim().is_empty() => c.set_period_n(&v),
             3 => c.set_top(&v),
             4 | 5 => {
-                let d = v.replace('/', "-");
-                let ok = d.len() == 10 && d.split('-').map(str::len).eq([4, 2, 2]);
-                if !ok {
-                    return;
-                }
+                let Some(d) = whole_day(&v) else { return };
                 c.set_period_day(if i == 4 { "from" } else { "to" }, &d);
             }
             _ => return,
         }
         self.de_changed(cx);
+    }
+
+    /// ABC の段の線を打ち終えた（Enter・欄を出た）。読めなければ、欄を赤くしてわけを言い、当てない。
+    pub(super) fn lim_field(&mut self, i: usize, window: &mut Window, cx: &mut Cx) {
+        let v = self.fields.de.lim[i].read(cx).value().to_string();
+        let Some(c) = self.de() else { return };
+        let was = opstab::lims(&c.p["ops"]);
+        if c.p["visual"] != "abc" || i >= was.len() || (c.lim_bad.is_none() && v.trim().parse() == Ok(was[i])) {
+            return;
+        }
+        let r = opstab::set_lim(&mut c.p, i, &v);
+        let ok = r.is_ok();
+        c.lim_bad = r.err().map(|why| (i, why));
+        self.after_de(None, ok, false, window, cx);
     }
 
     /// 組む所で押した物。
@@ -528,6 +586,7 @@ impl Dashboard {
             .flatten()
             .and_then(|id| self.input.answers.get(&id).and_then(|a| a.as_ref().ok()).cloned());
         let Some(c) = self.de() else { return };
+        c.lim_bad = None;
         // 開いている選ぶ欄は、押した物が欄でなければ閉じる
         let open = c.sel.take();
         let mut msg: Option<String> = None;
@@ -561,7 +620,24 @@ impl Dashboard {
                 let r = if role == "vals" { c.add_value(&col) } else { c.add_dim(&role, &col) };
                 msg = r.err();
             }
-            DeAct::OpsPick(col) => crate::model::opstab::pick(&mut c.p, &col),
+            DeAct::OpsPick(col) => msg = opstab::pick(&mut c.p, &col),
+            DeAct::OpsSeg(n, k) => opstab::seg(&mut c.p, n, k),
+            DeAct::Cls(i, left) => opstab::move_cls(&mut c.p, i, left),
+            DeAct::LimX(i) => opstab::drop_lim(&mut c.p, i),
+            DeAct::LimAdd => {
+                if !opstab::add_lim(&mut c.p) {
+                    return;
+                }
+                // 足した線の欄に入り、数を選んでおく（すぐ打ち替えられる）
+                let k = opstab::lims(&c.p["ops"]).len() - 1;
+                self.after_de(None, true, false, window, cx);
+                self.fields.de.lim[k].update(cx, |st, cx| {
+                    st.focus(window, cx);
+                    st.select_all(window, cx);
+                });
+                return;
+            }
+            DeAct::OpsItem(k) => opstab::toggle_item(&mut c.p, k),
             DeAct::Swap => c.swap(),
             DeAct::X(role, i) => c.remove_dim(&role, i),
             DeAct::Mx(i) => c.remove_value(i),
@@ -569,6 +645,14 @@ impl Dashboard {
                 c.sel = (open.as_deref() != Some(n.as_str())).then_some(n);
                 cx.notify();
                 return;
+            }
+            DeAct::Day(n, d) => {
+                let end = if n.ends_with("from") { "from" } else { "to" };
+                if n.starts_with("de-r") {
+                    opstab::set_ref_day(&mut c.p, end, &d);
+                } else {
+                    c.set_period_day(end, &d);
+                }
             }
             DeAct::Pick(n, v) if n.starts_with("fb-") => {
                 self.calc_pick(&n, &v, window, cx);
@@ -580,7 +664,8 @@ impl Dashboard {
                 "de-pkind" => c.set_period(&v, &today),
                 "de-pcol" => c.set_period_col(&v),
                 "de-sort" => c.set_sort(&v),
-                "de-ostart" | "de-oend" | "de-ocolor" | "de-olabel" => crate::model::opstab::set(&mut c.p, &n, &v),
+                "de-rkind" => opstab::set_ref_kind(&mut c.p, &v, &today),
+                n if opstab::SELECTS.contains(&n) => opstab::set(&mut c.p, n, &v),
                 "de-ltfy" => crate::model::ltkind::set_opt(&mut c.p, "fy", &v),
                 "de-egset" => crate::model::esplit::set_egset(&mut c.p, &v),
                 "de-egrest" => crate::model::esplit::set_egrest(&mut c.p, &v),
@@ -1204,7 +1289,7 @@ impl Dashboard {
             let mut r = Row::new(segs_box());
             for (i, c) in list.iter().enumerate() {
                 let id = probe::id(name, Some(&c.key));
-                r = r.child(press(seg(&c.name, c.on, i > 0), &id, DeAct::LtOpt(opt, c.key.clone()), cx), Some(id));
+                r = r.child(press(seg(&c.name, c.on, (i, list.len())), &id, DeAct::LtOpt(opt, c.key.clone()), cx), Some(id));
             }
             r.done()
         };
@@ -1242,22 +1327,181 @@ impl Dashboard {
             )
     }
 
+    /// から〜まで は 1 つの組で折り返す（「〜」だけが行の端に残らない）。打つ形（年-月-日）を横に言う
+    fn de_range(&self, from: (&Entity<InputState>, &'static str), to: (&Entity<InputState>, &'static str), cx: &mut Cx) -> Div {
+        Row::new(div().flex().flex_none().items_center().gap(u(8.)))
+            .child(self.de_day(from.0, from.1, cx), Some(probe::id(from.1, None)))
+            .child(div().child("〜"), None)
+            .child(self.de_day(to.0, to.1, cx), Some(probe::id(to.1, None)))
+            .child(hint_small("年-月-日"), None)
+            .done()
+    }
+
+    /// 日の欄: 打っても、右の端の絵を押して暦から選んでもよい（稼働のガントの日の欄と同じ）。
+    /// 開いている暦は、選ぶ欄と同じ置き場（compose.sel）に「cal:欄の名前|見ている月」で持つ
+    fn de_day(&self, st: &Entity<InputState>, name: &'static str, cx: &mut Cx) -> Div {
+        let head = format!("cal:{name}|");
+        let c = self.input.edit.as_ref().and_then(|e| e.compose.as_ref());
+        let open = c.and_then(|c| c.sel.as_deref()).filter(|k| k.starts_with(&head)).map(str::to_string);
+        let day = whole_day(&st.read(cx).value());
+        let today = crate::model::screen::today(&self.input);
+        let shown = day.as_deref().unwrap_or(&today).get(..7).unwrap_or("").to_string();
+        let id = probe::id("de-cal", Some(name));
+        let sch = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .size(u(22.))
+            .rounded(u(5.))
+            .when(open.is_some(), |d| d.bg(hex(pal::INPUT_SOFT)))
+            .hover(|s| s.bg(hex(pal::INPUT_SOFT)))
+            .child(icon(Icon::Sch, 15., hex(pal::H_INPUT)));
+        // 押すと開く・開いていれば閉じる（Sel は同じ名前で閉じる）
+        let act = DeAct::Sel(open.clone().unwrap_or_else(|| format!("{head}{shown}")));
+        let sch = super::dnd::keep_down(press(sch, &id, act, cx));
+        let field = Row::new(div().relative().flex_none().w(u(126.)))
+            .child(edit_field(st, 30., ROW_FS, self.fields.ring(st), false).pr(u(28.)), None)
+            .child(div().absolute().right(u(4.)).top(u(4.)).child(sch), Some(id));
+        let Some(key) = open else { return field.done() };
+        let ops = &c.map(|c| c.p.clone()).unwrap_or_default();
+        let per = if name.starts_with("de-r") { &ops["ops"]["refPeriod"] } else { &ops["period"] };
+        // 暦は貼った見出しの上にも重なるので、中の名前は組む所の欄（de-）と分ける
+        let cal = mpop::Cal { month: key[head.len()..].to_string(), from: String::new() };
+        let [top, grid] = month(
+            &mpop::cal_pop(&cal, per, &today),
+            |d, k, cx: &mut Cx| match k {
+                MonthKey::Step(n) => {
+                    let id = probe::id("dc-calm", Some(&n.to_string()));
+                    let to = format!("{head}{}", mpop::cal_move(&cal, n).month);
+                    (press(d, &id, DeAct::Sel(to), cx), id)
+                }
+                MonthKey::Day(day) => {
+                    let id = probe::id("dc-day", Some(day));
+                    (press(d, &id, DeAct::Day(name.to_string(), day.to_string()), cx), id)
+                }
+            },
+            cx,
+        );
+        let at = probe::id("de-cal", Some(name));
+        let body = select_list()
+            .w(u(300.))
+            .p(u(12.))
+            .occlude()
+            .text_color(hex(pal::INK))
+            .font_weight(FontWeight::NORMAL)
+            .id("de-calpop")
+            .on_mouse_down_out(cx.listener(move |me: &mut Dashboard, e: &gpui::MouseDownEvent, w, cx| {
+                // 絵の上の押下は絵の側（閉じる）に任せる
+                let on_box = cx.try_global::<probe::Probes>().and_then(|p| p.0.get(&*at).copied()).is_some_and(|b| b.contains(&e.position));
+                if !on_box && me.de_sel_is(&key) {
+                    me.de_act(DeAct::Sel(key.clone()), w, cx);
+                }
+            }))
+            .child(top)
+            .child(grid);
+        field.done().child(div().absolute().left_0().top_full().mt(u(2.)).child(drop_list(30., body, 5)))
+    }
+
+    /// ABC の段の線: 段の札 ≦ 数 % × ・「＋ 線」・残りの段。読めない線のわけは段の数のすぐ横（線が多くても見える所）
+    fn de_lims(&mut self, mut r: DeRow, l: &opstab::Lims, cx: &mut Cx) -> DeRow {
+        use crate::view::abc::rank_badge;
+        if let Some((_, why)) = &l.bad {
+            let t = div().flex_none().text_size(u(12.5)).font_weight(FontWeight::BOLD).text_color(hex(LIM_BAD.0));
+            r = r.child(t.child(format!("⚠ {why}")), None);
+        }
+        let chip = || {
+            div().flex().flex_none().items_center().gap(u(3.)).h(u(30.)).pl(u(4.)).pr(u(2.)).rounded(u(8.)).border_1().text_size(u(12.5))
+        };
+        let mut d = Row::new(div().flex().flex_wrap().items_center().gap(u(6.)));
+        for (i, (b, _)) in l.lines.iter().enumerate() {
+            let st = &self.fields.de.lim[i];
+            let mut f = edit_field(st, 24., 12.5, self.fields.ring(st), false);
+            if l.bad.as_ref().is_some_and(|x| x.0 == i) {
+                f = f.border_color(hex(LIM_BAD.1)).bg(hex(LIM_BAD.2)).shadow(ring_shadow(LIM_BAD.3));
+            }
+            let mut c = Row::new(chip().border_color(hex(pal::LINE)).bg(hex(pal::SURFACE)))
+                .child(rank_badge(b), None)
+                .child(div().text_size(u(11.)).child("≦"), None)
+                .child(div().w(u(56.)).child(f), Some(probe::id("de-lim", Some(&i.to_string()))))
+                .child("%", None);
+            if l.lines.len() > 1 {
+                let id = probe::id("de-limx", Some(&i.to_string()));
+                let x = div().flex().items_center().justify_center().w(u(16.)).h(u(22.)).rounded(u(5.)).text_size(u(14.));
+                let x = x.text_color(hex(0x5b6872)).hover(|s| s.bg(hex(0xe9edf1)).text_color(hex(pal::INK))).child("×");
+                c = c.child(press(x, &id, DeAct::LimX(i), cx), Some(id));
+            }
+            d = d.child(c.done(), None);
+        }
+        if l.add {
+            let b = div().flex().items_center().h(u(26.)).px(u(10.)).rounded(u(8.)).border_1().border_dashed().border_color(hex(0x8aa0b6));
+            let b = b.bg(hex(pal::SURFACE)).text_size(u(12.5)).text_color(hex(NOTE)).hover(|s| s.bg(hex(0xeef3f8))).child("＋ 線");
+            d = d.child(press(b, "de-limadd", DeAct::LimAdd, cx), Some("de-limadd".into()));
+        }
+        let rest = chip().border_dashed().border_color(hex(pal::LINE)).pr(u(4.));
+        let word = div().text_size(u(12.)).text_color(hex(pal::MUTED)).child("残りが");
+        r.child(d.child(rest.child(word).child(rank_badge(&l.rest)), None).done().w_full(), None)
+    }
+
     /// 稼働の組み方（.de-ops: 作業の区間の列・色分け・棒の字と、稼働率の決まり）。
-    fn de_ops(&mut self, o: &crate::model::opstab::Ops, cx: &mut Cx) -> Div {
-        use crate::model::opstab::Ctl;
+    fn de_ops(&mut self, o: &opstab::Ops, cx: &mut Cx) -> Div {
+        use opstab::Ctl;
         let mut col = div().flex().flex_col().gap(u(8.));
         for (label, xs) in &o.rows {
             let mut r = de_row(label, div().items_center()).line(LabelLine::First);
+            if label.chars().count() > 4 {
+                r = r.wide();
+            }
             for x in xs {
                 r = match x {
                     Ctl::Sel(n, t) => r.child(self.de_select(n, t, 0., cx), Some(probe::id(n, None))),
                     Ctl::Word(t) => r.child(div().flex_none().text_size(u(12.5)).text_color(hex(pal::H_META)).child(*t), None),
                     Ctl::Hint(t) => r.child(hint(t).w_full(), None),
+                    // 選ぶまで図が出ないので、琥珀の枠で促す（.is-need）
+                    Ctl::Need(n, t) => r.child(
+                        self.de_select(n, t, 0., cx).border_color(hex(NEED.0)).shadow(ring_shadow(NEED.1)),
+                        Some(probe::id(n, None)),
+                    ),
+                    Ctl::Segs(n, list) => r.child(ops_segs(n, list, cx), None),
+                    Ctl::Chips(xs) => cls_chips(r, xs, cx),
+                    Ctl::Note(t) => {
+                        let t = div().flex_none().text_size(u(12.5)).font_weight(FontWeight::BOLD).text_color(hex(NOTE)).child(t.clone());
+                        r.child(t, None)
+                    }
+                    Ctl::Lims(l) => self.de_lims(r, l, cx),
+                    Ctl::Checks(xs) => {
+                        let mut d = Row::new(div().flex().flex_wrap().gap_x(u(12.)).gap_y(u(4.)).py(u(6.)));
+                        for (k, t, on) in xs {
+                            let id = probe::id("de-ohide", Some(k));
+                            d = d.child(press(check_label(*on, t), &id, DeAct::OpsItem(k), cx), Some(id));
+                        }
+                        r.child(d.done().w_full(), None)
+                    }
+                    Ctl::PeriodN(unit) => {
+                        let st = &self.fields.de.rn;
+                        let f = edit_field(st, 30., ROW_FS, self.fields.ring(st), false);
+                        r.child(div().w(u(64.)).child(f), Some(probe::id("de-rn", None)))
+                            .child(div().text_color(hex(pal::H_META)).child(unit.clone()), None)
+                    }
+                    Ctl::PeriodRange => {
+                        let fd = &self.fields.de;
+                        r.child(self.de_range((&fd.rfrom, "de-rfrom"), (&fd.rto, "de-rto"), cx), None)
+                    }
                 };
             }
             col = col.child(r.done());
         }
-        col.child(hint(o.hint).line_height(gpui::relative(1.5)))
+        // 式の途中で折れないよう、文ごとに行を分ける
+        let lines = o.hint.split_inclusive('。').fold(vec![String::new()], |mut v, t| {
+            let last = v.last_mut().expect("1 つは入れてある");
+            last.push_str(t);
+            if last.matches('（').count() == last.matches('）').count() {
+                v.push(String::new());
+            }
+            v
+        });
+        let lines = lines.into_iter().filter(|t| !t.is_empty()).map(|t| hint(&t).line_height(gpui::relative(1.5)));
+        col.child(div().flex().flex_col().children(lines))
     }
 
     /// 右の欄の中身を節ごとの塊（見出しの節の番号と中身）で返す。塊ごとに送りの位置が分かり、いまいる節の見出しを上に貼れる（de_pinned）。
@@ -1276,10 +1520,10 @@ impl Dashboard {
         // ① データ
         if v.link_pick {
             let segs = Row::new(segs_box())
-                .child(seg("1 つのデータ", true, false), None)
+                .child(seg("1 つのデータ", true, (0, 2)), None)
                 .child(
                     press(
-                        seg("別のデータと合わせる（目標と実績）", false, true),
+                        seg("別のデータと合わせる（目標と実績）", false, (1, 2)),
                         "de-linkmode=link",
                         DeAct::Later("別のデータと合わせる所", "G2c-4"),
                         cx,
@@ -1605,15 +1849,8 @@ impl Dashboard {
                 .child(div().text_color(hex(pal::H_META)).child(unit.clone()), None);
         }
         if pr.range.is_some() {
-            // から〜まで は 1 つの組で折り返す（「〜」だけが行の端に残らない）。打つ形（年-月-日）を横に言う
-            let (rf, rt) = (self.fields.ring(&self.fields.de.from), self.fields.ring(&self.fields.de.to));
-            let range = Row::new(div().flex().flex_none().items_center().gap(u(8.)))
-                .child(div().w(u(120.)).child(edit_field(&self.fields.de.from, 30., ROW_FS, rf, false)), Some(probe::id("de-pfrom", None)))
-                .child(div().child("〜"), None)
-                .child(div().w(u(120.)).child(edit_field(&self.fields.de.to, 30., ROW_FS, rt, false)), Some(probe::id("de-pto", None)))
-                .child(hint_small("年-月-日"), None)
-                .done();
-            r = r.child(range, None);
+            let fd = &self.fields.de;
+            r = r.child(self.de_range((&fd.from, "de-pfrom"), (&fd.to, "de-pto"), cx), None);
         }
         if let Some((cur, list)) = &pr.col {
             let name = list.iter().find(|x| &x.0 == cur).map(|x| x.1.clone()).unwrap_or_else(|| mc::NO_DATE_COL.into());
@@ -1692,7 +1929,7 @@ impl Dashboard {
             .border_color(hex(if open { pal::H_XFER } else { pal::EDIT_LINE }))
             .bg(hex(pal::EDIT_FIELD));
         if open {
-            if let Some(l) = self.de_pick_list(name, cx) {
+            if let Some(l) = self.de_pick_list(name, 30., cx) {
                 d = d.child(div().absolute().left_0().top_full().mt(u(2.)).child(l));
             }
         }
@@ -1719,7 +1956,7 @@ impl Dashboard {
             .child(line(label.to_string()))
             .child(div().flex_none().text_size(u(9.)).text_color(hex(pal::MUTED)).child(if open { "▴" } else { "▾" }));
         if open {
-            if let Some(l) = self.de_pick_list(name, cx) {
+            if let Some(l) = self.de_pick_list(name, 20., cx) {
                 d = d.child(div().absolute().left_0().top_full().mt(u(2.)).child(l));
             }
         }
@@ -1731,7 +1968,7 @@ impl Dashboard {
     }
 
     /// 開いている選ぶ欄の選びの並び（押す名前は「opt:欄の名前|値」）。
-    fn de_pick_list(&mut self, name: &str, cx: &mut Cx) -> Option<AnyElement> {
+    fn de_pick_list(&mut self, name: &str, h: f32, cx: &mut Cx) -> Option<AnyElement> {
         let srcs = sources(self);
         let c = self.input.edit.as_ref()?.compose.as_ref()?;
         let ans = self.input.answers.get(&c.id).and_then(|a| a.as_ref().ok());
@@ -1771,8 +2008,55 @@ impl Dashboard {
                 }
             }))
             .child(rows.done());
-        Some(deferred(anchored().snap_to_window_with_margin(px(8.)).child(body)).with_priority(5).into_any_element())
+        Some(drop_list(h, body, 5))
     }
+}
+
+/// 品種の列がまだ無いときの枠と影・段の数の字・読めない線（字・枠・地・影）
+const NEED: (u32, u32) = (0xb5822a, 0xf6e7c8);
+const NOTE: u32 = 0x1f3f60;
+const LIM_BAD: (u32, u32, u32, u32) = (0xa5372c, 0xc9564a, 0xfdf1ef, 0xf3c9c3);
+
+/// 欄の外の 2px の縁
+fn ring_shadow(c: u32) -> Vec<gpui::BoxShadow> {
+    let o = gpui::point(gpui::px(0.), gpui::px(0.));
+    vec![gpui::BoxShadow { color: hex(c), offset: o, blur_radius: gpui::px(0.), spread_radius: u(2.), inset: false }]
+}
+
+/// 日付の字が 年-月-日 まで打ててあれば、- でつないだ形
+fn whole_day(v: &str) -> Option<String> {
+    let d = v.replace('/', "-");
+    (d.len() == 10 && d.split('-').map(str::len).eq([4, 2, 2])).then_some(d)
+}
+
+/// 稼働の組み方の選びの札
+fn ops_segs(name: &'static str, list: &[opstab::Seg], cx: &mut Cx) -> Div {
+    let mut row = Row::new(segs_box());
+    for (i, (k, t, on)) in list.iter().enumerate() {
+        let id = probe::id(name, Some(k));
+        row = row.child(press(seg(t, *on, (i, list.len())).whitespace_nowrap(), &id, DeAct::OpsSeg(name, k), cx), Some(id));
+    }
+    row.done()
+}
+
+/// 品種の列の札（緑の丸い札。2 つ目からは ← で前へ。札の間の × は組み合わせの印）
+fn cls_chips(mut r: DeRow, xs: &[String], cx: &mut Cx) -> DeRow {
+    for (i, c) in xs.iter().enumerate() {
+        let mut ch = Row::new(pv_chip(PV_ROW)).child(div().child(line(c.clone())), None);
+        if i > 0 {
+            let id = probe::id("de-clsl", Some(&i.to_string()));
+            let b = div().flex().flex_none().items_center().justify_center().size(u(20.)).rounded(u(999.)).text_size(u(12.));
+            let b = b.hover(|s| s.bg(alpha(0xffffff, 0.25))).child("←");
+            ch = ch.child(press(b, &id, DeAct::Cls(i, true), cx), Some(id));
+        }
+        let id = probe::id("de-clsx", Some(&i.to_string()));
+        ch = ch.child(chip_x(&id, DeAct::Cls(i, false), cx), Some(id));
+        r = r.child(ch.done(), None);
+        if i + 1 < xs.len() {
+            r = r.child(div().text_size(u(12.)).font_weight(FontWeight::BOLD).text_color(hex(pal::MUTED)).child("×"), None);
+        }
+    }
+    r
 }
 
 pub(super) fn press(d: Div, id: &str, a: DeAct, cx: &mut Cx) -> Stateful<Div> {
@@ -1788,7 +2072,7 @@ pub(super) fn press(d: Div, id: &str, a: DeAct, cx: &mut Cx) -> Stateful<Div> {
 /// 名前の列と値の列の 1 行（.de-row: flex・gap 8・flex-wrap: wrap。値の列は入らない子を次の段へ送る。添え書きは送った段でも入らなければ
 /// その中で折り返す〈hint の min_w_0〉。前は折り返さず、長い添え書きが同じ段の選ぶ欄を幅 0 に潰していた: 段 G2c-4a の採点）。
 pub(super) fn de_row(label: &str, d: Div) -> DeRow {
-    DeRow { label: label.to_string(), row: Row::new(d.flex().flex_wrap().gap(u(8.))), line: LabelLine::Center, sub: false }
+    DeRow { label: label.to_string(), row: Row::new(d.flex().flex_wrap().gap(u(8.))), line: LabelLine::Center, sub: false, wide: false }
 }
 
 /// 見出しをどの高さに置くか。
@@ -1807,6 +2091,8 @@ pub(super) struct DeRow {
     line: LabelLine,
     /// 従の段（.de-sub .de-l: 600・#4f5d69）
     sub: bool,
+    /// 見出しの列（幅 52）に入らない長い見出し（.de-lnw: 字の幅のまま）
+    wide: bool,
 }
 
 impl DeRow {
@@ -1820,15 +2106,19 @@ impl DeRow {
         self
     }
 
+    pub(super) fn wide(mut self) -> Self {
+        self.wide = true;
+        self
+    }
+
     pub(super) fn sub(mut self) -> Self {
         self.sub = true;
         self
     }
 
     pub(super) fn done(self) -> Div {
-        let mut l = div()
-            .flex_none()
-            .w(u(52.))
+        let l = div().flex_none();
+        let mut l = if self.wide { l.whitespace_nowrap() } else { l.w(u(52.)) }
             .text_size(u(12.5))
             .font_weight(if self.sub { FontWeight::SEMIBOLD } else { FontWeight::EXTRA_BOLD })
             .text_color(hex(if self.sub { SUB_INK } else { pal::H_META }))
@@ -1892,8 +2182,11 @@ pub(super) fn segs_box() -> Div {
     div().flex().flex_none().rounded(u(7.)).border_1().border_color(hex(pal::EDIT_LINE)).overflow_hidden()
 }
 
-pub(super) fn seg(t: &str, on: bool, left_line: bool) -> Div {
+/// at は札の番号と札の数（枠は中の地を角の丸で切らないので、端の札の角を自分で丸める）
+pub(super) fn seg(t: &str, on: bool, (i, n): (usize, usize)) -> Div {
     let d = div()
+        .when(i == 0, |d| d.rounded_l(u(6.)))
+        .when(i + 1 == n, |d| d.rounded_r(u(6.)))
         .flex()
         .items_center()
         .h(u(28.))
@@ -1903,7 +2196,7 @@ pub(super) fn seg(t: &str, on: bool, left_line: bool) -> Div {
         .bg(hex(if on { pal::INPUT_SOFT } else { pal::EDIT_FIELD }))
         .text_color(hex(if on { pal::H_INPUT } else { pal::H_META }))
         .child(t.to_string());
-    if left_line {
+    if i > 0 {
         d.border_l_1().border_color(hex(pal::EDIT_LINE))
     } else {
         d

@@ -64,7 +64,7 @@ fn segs_at(name: &str, at: Option<usize>, list: &[Chip], act: impl Fn(&str) -> D
     for (i, c) in list.iter().enumerate() {
         let key = at.map(|n| format!("{n}:{}", c.key)).unwrap_or_else(|| c.key.clone());
         let id = probe::id(name, Some(&key));
-        let mut s = seg(&c.name, c.on, i > 0).px(u(6.)).whitespace_nowrap();
+        let mut s = seg(&c.name, c.on, (i, list.len())).px(u(6.)).whitespace_nowrap();
         if at.is_some() {
             s = s.h(u(26.));
             if c.on {
@@ -208,7 +208,7 @@ impl Dashboard {
             let mut row = Row::new(segs_box());
             for (i, x) in n.negs.iter().enumerate() {
                 let id = probe::id("de-fnneg", Some(&x.key));
-                let mut s = seg(&x.text, x.on, i > 0).px(u(6.)).whitespace_nowrap();
+                let mut s = seg(&x.text, x.on, (i, n.negs.len())).px(u(6.)).whitespace_nowrap();
                 if x.red {
                     s = s.text_color(hex(NEG_RED)).child(div().ml(u(3.)).text_size(u(11.)).child("赤"));
                 }

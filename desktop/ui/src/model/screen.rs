@@ -113,6 +113,9 @@ pub struct DashIn {
     pub win: Option<win::WinIn>,
     /// 稼働のガントの色分けの、色を決めた区分の順（gantt::cats_key ごと。範囲を替えても同じ区分は同じ色）
     pub cats: HashMap<String, Vec<String>>,
+    /// ABC 分析で見ている設備（パネルの id → 名前。空は全設備。この画面のあいだだけ）と、設備の選ぶ欄を開いているパネル
+    pub abc_eq: HashMap<String, String>,
+    pub abc_open: Option<String>,
     /// 開いている明細の窓の状態（一時の表示。覚えない）
     pub drill: Option<super::drill::State>,
     /// 編集の状態（段 G2c。編集の間は、この組みを見せて数える）
@@ -240,6 +243,8 @@ pub enum Body {
     Long(super::long::Long),
     /// 稼働のガント（段 G2c-4f）
     Gantt(super::gantt::Gantt),
+    /// ABC 分析（段 G2c-4g）
+    Abc(super::abc::Abc),
     /// バブル（段 G2c-3 の前に移した形。利用者の求め 2026-12-17）
     Bubble(super::bubble::Bubble),
     /// 表・詰め方・列に分けた表ごとの列の幅
@@ -334,6 +339,7 @@ fn fig(p: &Value, d: &Value, (w, h, grow): (f32, f32, f32), meta: &str, srcs: &[
             foot = note;
             Body::Gantt(g)
         }
+        "abc" => Body::Abc(super::abc::abc(p, d, w.floor().max(60.), h.floor().max(40.), measure)),
         "board" => {
             let b = board::board(p, d);
             let two = b.heads.iter().any(|h| !h.cols.is_empty());
@@ -475,6 +481,7 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
         focus: focus.as_ref().map(|f| (f.0, f.1)),
         win: i.win.as_ref().filter(|_| i.pop == Some(pop::Kind::Win)),
         cats: &i.cats,
+        abc: (&i.abc_eq, i.abc_open.as_deref()),
     };
     let panels: Vec<Panel> = ask(i, |a| panels_in.iter().map(|p| panel_vm(p, a, i.answers.get(s(p, "id")), &cx)).collect());
     let flow = scroll_flow.then(|| {
@@ -641,6 +648,7 @@ struct PanelCx<'a> {
     /// 開いている横の範囲の面（その札を押した形にする）と、色分けの色を決めた区分の順
     win: Option<&'a win::WinIn>,
     cats: &'a HashMap<String, Vec<String>>,
+    abc: (&'a HashMap<String, String>, Option<&'a str>),
 }
 
 /// スライサーが効いている印の字（パネルの題の横の札）: 「前日→今日・CR ライン・合金 A1100」。
@@ -863,6 +871,14 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
     if let Some(c) = cx.cats.get(&super::gantt::cats_key(p)).filter(|_| visual == "gantt") {
         colored = p.clone();
         colored["_cats"] = c.iter().cloned().collect();
+    }
+    // ABC 分析は、見ている設備を渡す
+    if visual == "abc" {
+        colored = p.clone();
+        colored["_open"] = (cx.abc.1 == Some(s(p, "id"))).into();
+        if let Some(e) = cx.abc.0.get(s(p, "id")) {
+            colored["_eq"] = e.as_str().into();
+        }
     }
     let shown = if colored.is_null() { p } else { &colored };
     // 中身を高さ h で描く（図と下の知らせ〈.db-pf〉）

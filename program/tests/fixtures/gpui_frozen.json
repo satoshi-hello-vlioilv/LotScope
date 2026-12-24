@@ -2,12 +2,12 @@
  "//": "tests/test_gpui_frozen.py --write が書く（GPUI へ移し始めたタブの Web の画面の指紋）。手で直さない",
  "stages": {
   "G1": {
-   "app/static/css/dashboard.css": "4ca77d0e6c1e677953820920597c15f30ba287c657144fd00e20a857582c0cb7",
+   "app/static/css/dashboard.css": "cd58139de025aa715cde4345c10dc958b4dfc29b281373f8d0fbacde7bfc849d",
    "app/static/js/dashboard.js": "5f5851a6428156ca51082f21b798f45a46076f093a73d20ceb9b56b8b1f03e56",
    "app/static/js/dashboard-drill.js": "c085b585d013d982e98b9a12a7dc6c5d45f8cc6db15fea7998f80c52b9e7b03c",
-   "app/static/js/dashboard-editor.js": "aba26573003a67d2b9de54b4d3463d15ce7ca7be538df950539b4227dc4016d0",
+   "app/static/js/dashboard-editor.js": "7bb9efd86d0d0d0907843f259ed3bd987310f10309fe2b7f8a0836b887c234ef",
    "app/static/js/dashboard-filter.js": "e0298f10be71d4fad84530faf743a93f4367de08b7db5c5a2c2cbf2a0d069f96",
-   "app/static/js/dashboard-ops.js": "93e806529bbbb64e04ea174a5c17cf9237ef2b6391c70401e7fa8cc2ba07cf6a",
+   "app/static/js/dashboard-ops.js": "1b5ada8ed0fcf52cbe2314e3d12242343d020f2104c6d4a192b83b270b327b78",
    "app/static/js/dashboard-panels.js": "8444ebe7354bbd899f2b050e958aae5d0453cb20541c6f0e6f2fb669832d6f78",
    "app/static/js/dashboard-slicer.js": "02c123fc6790ef647b6e6989f71c1b61b1deab351328ea4cf24b3938b197efdb",
    "app/static/js/dashboard-style.js": "7ba3a3c5378d2eb33a2ea821d0c0ac9a79fe99009865ba9f29ef6aa9c5611522"

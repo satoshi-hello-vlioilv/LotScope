@@ -94,17 +94,17 @@ fn pick(k: &Pick, cx: &mut Cx) -> Div {
         .child(acts)
 }
 
-/// 暦の月の名と日の並び（日付で絞る面・稼働のガントの日の欄）。送る札と日の、名前と動きは使う所が決める。
-pub(super) fn month(
-    c: &CalPop,
-    step_act: impl Fn(i64) -> (SharedString, PopAct),
-    day_act: impl Fn(&str) -> (SharedString, PopAct),
-    cx: &mut Cx,
-) -> [Div; 2] {
+/// 暦の中の押せる物: 月を送る札（先へ何か月）・日（年-月-日）
+pub(super) enum MonthKey<'a> {
+    Step(i64),
+    Day(&'a str),
+}
+
+/// 暦の月の名と日の並び（日付で絞る面・稼働のガントの日の欄・組む所の日の欄）。送る札と日の、名前と動きは使う所が付ける（wire）。
+pub(super) fn month(c: &CalPop, wire: impl Fn(Div, MonthKey, &mut Cx) -> (gpui::Stateful<Div>, SharedString), cx: &mut Cx) -> [Div; 2] {
     // 300 の面の中身 276 を 7 列に（間 2）
     let col = (300. - 24. - 2. - 6. * 2.) / 7.;
     let step = |t: &'static str, n: i64, cx: &mut Cx| {
-        let (id, act) = step_act(n);
         let d = div()
             .flex()
             .items_center()
@@ -114,7 +114,7 @@ pub(super) fn month(
             .text_size(u(11.))
             .text_color(hex(pal::H_META))
             .child(t);
-        (press(d.hover(|s| s.bg(hex(pal::INPUT_SOFT))), id.clone(), act, cx), id)
+        wire(d.hover(|s| s.bg(hex(pal::INPUT_SOFT))), MonthKey::Step(n), cx)
     };
     let (prev, pid) = step("◀", -1, cx);
     let (next, nid) = step("▶", 1, cx);
@@ -134,7 +134,6 @@ pub(super) fn month(
         grid = grid.child(div().w(u(col)).h(u(30.)), None);
     }
     for d in &c.days {
-        let (id, act) = day_act(&d.date);
         let mut cell = div().flex().items_center().justify_center().w(u(col)).h(u(30.)).rounded(u(6.)).text_size(u(13.));
         cell = if d.end {
             cell.bg(hex(pal::H_INPUT)).text_color(hex(pal::ON_FILL)).font_weight(FontWeight::EXTRA_BOLD)
@@ -146,7 +145,8 @@ pub(super) fn month(
         if d.today {
             cell = cell.border(u(1.5)).border_color(hex(0x9db6cc));
         }
-        grid = grid.child(press(cell.child(d.n.to_string()), id.clone(), act, cx), Some(id));
+        let (cell, id) = wire(cell.child(d.n.to_string()), MonthKey::Day(&d.date), cx);
+        grid = grid.child(cell, Some(id));
     }
     [head, grid.done()]
 }
@@ -154,8 +154,13 @@ pub(super) fn month(
 fn date(c: &CalPop, f: &Fields, cx: &mut Cx) -> Div {
     let [head, grid] = month(
         c,
-        |n| (probe::id("ds-calm", Some(&n.to_string())), PopAct::Month(n)),
-        |d| (probe::id("ds-day", Some(d)), PopAct::Day(d.to_string())),
+        |d, k, cx: &mut Cx| {
+            let (id, act) = match k {
+                MonthKey::Step(n) => (probe::id("ds-calm", Some(&n.to_string())), PopAct::Month(n)),
+                MonthKey::Day(day) => (probe::id("ds-day", Some(day)), PopAct::Day(day.to_string())),
+            };
+            (press(d, id.clone(), act, cx), id)
+        },
         cx,
     );
     let mut acts = Row::new(pop_acts());

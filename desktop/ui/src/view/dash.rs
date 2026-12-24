@@ -363,7 +363,14 @@ impl Dashboard {
                 Field::De(compose::DE_EGNAME) => InputState::new(window, cx)
                     .placeholder("選んだ設備の計")
                     .validate(|t, _| t.chars().count() <= crate::model::esplit::NAME_MAX),
-                Field::De(i) if (compose::DE_EGG..compose::DE_CNAME).contains(&i) => InputState::new(window, cx)
+                // ABC の係数の期間（数・から・まで）と段の線（累積構成比 %）
+                Field::De(compose::DE_RN) => {
+                    InputState::new(window, cx).validate(|t, _| t.len() <= 4 && t.chars().all(|c| c.is_ascii_digit()))
+                }
+                Field::De(compose::DE_RFROM | compose::DE_RTO) => InputState::new(window, cx).placeholder("年-月-日"),
+                Field::De(i) if (compose::DE_LIM..compose::DE_CNAME).contains(&i) => InputState::new(window, cx)
+                    .validate(|t, _| t.len() <= 8 && t.chars().all(|c| c.is_ascii_digit() || ".-+eE".contains(c))),
+                Field::De(i) if (compose::DE_EGG..compose::DE_RN).contains(&i) => InputState::new(window, cx)
                     .placeholder(format!("グループ {}", i - compose::DE_EGG + 1))
                     .validate(|t, _| t.chars().count() <= crate::model::esplit::NAME_MAX),
                 // このパネルだけの列: 名前（60 字）・式・部品の値・区切り・数（空のときの案内は描く側が重ねる）
@@ -383,7 +390,11 @@ impl Dashboard {
                 // 出た: 値の計算の単位・p・規格は出たときに当てる（今の画面の change）
                 InputEvent::Blur => {
                     if let Field::De(i) = f {
-                        me.pc_blur(i, window, cx);
+                        if (compose::DE_LIM..compose::DE_CNAME).contains(&i) {
+                            me.lim_field(i - compose::DE_LIM, window, cx);
+                        } else {
+                            me.pc_blur(i, window, cx);
+                        }
                     }
                     cx.notify()
                 }
@@ -441,6 +452,11 @@ impl Dashboard {
             Field::Fq => self.dd_fq(cx),
             Field::De(i) if (compose::DE_EXPR..compose::DE_TARGET).contains(&i) => self.pc_field(i, enter, window, cx),
             Field::De(i) if i >= compose::DE_CNAME => self.calc_field(i, enter, window, cx),
+            Field::De(i) if (compose::DE_LIM..compose::DE_CNAME).contains(&i) => {
+                if enter {
+                    self.lim_field(i - compose::DE_LIM, window, cx);
+                }
+            }
             Field::De(i) => self.de_field(i, window, cx),
             Field::Name => {
                 self.input.save.name = self.fields.name.read(cx).value().to_string();
@@ -1701,6 +1717,18 @@ impl Render for Dashboard {
                     // 見出しのボタンの押下は、見出しで引く（動かす）に渡さない
                     el = el.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
                 }
+                if matches!(hit, panel::Hit::EqList) {
+                    // 欄の上の押下は欄の側（開く／閉じる）に任せる
+                    el = el.occlude().on_mouse_down_out(cx.listener(|me, e: &gpui::MouseDownEvent, _, cx| {
+                        let on = cx
+                            .try_global::<probe::Probes>()
+                            .and_then(|p| p.0.get("oa-sel").copied())
+                            .is_some_and(|b| b.contains(&e.position));
+                        if !on && me.input.abc_open.take().is_some() {
+                            cx.notify();
+                        }
+                    }));
+                }
                 if let panel::Hit::Dr(dr) = &hit {
                     // 数の上の右クリックは、メニューの頭に「この数の明細を見る」（今の画面の panelMenu の dr）
                     let (pid, dr) = (pid.clone(), dr.clone());
@@ -1716,6 +1744,16 @@ impl Render for Dashboard {
                     panel::Hit::Filter => me.open_filter(&pid, w, cx),
                     panel::Hit::QDrop(k) => me.qdrop(&pid, k, cx),
                     panel::Hit::Win(k) => me.win_chip(&pid, k, w, cx),
+                    panel::Hit::Eq(name) => {
+                        me.input.abc_eq.insert(pid.clone(), name.clone());
+                        me.input.abc_open = None;
+                        cx.notify();
+                    }
+                    panel::Hit::EqOpen => {
+                        me.input.abc_open = (me.input.abc_open.as_ref() != Some(&pid)).then(|| pid.clone());
+                        cx.notify();
+                    }
+                    panel::Hit::EqList => {}
                     // 押す・ダブルクリック（2 回目は同じ数なので何もしない）で明細を開く
                     panel::Hit::Dr(dr) => me.open_drill(&pid, dr, w, cx),
                     panel::Hit::Edit => me.edit_panel(&pid, cx),

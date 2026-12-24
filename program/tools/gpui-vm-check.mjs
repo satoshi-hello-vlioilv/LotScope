@@ -39,6 +39,8 @@ const BAKED = path.join(PROGRAM, "tests", "fixtures", "gpui_vm_dash.json");
 const ACTS_FILE = path.join(PROGRAM, "tests", "fixtures", "gpui_dash_acts.json");
 const ACTS = JSON.parse(fs.readFileSync(ACTS_FILE, "utf8"));
 // Web だけ別の手順で押す筋書きは、理由（why）が要る（今の画面の不具合を黙って避けない）
+/** 大きさで部品が替わる筋書き（狭いと札が選ぶ欄になる など）は、行う大きさを sizes に書く */
+const actsOf = (s) => ACTS.acts.filter((a) => !a.sizes || a.sizes.includes(s));
 const noWhy = ACTS.acts.filter((a) => a.web && !a.why).map((a) => a.name);
 if (noWhy.length) { console.log(`NG  web の手順に理由（why）がありません: ${noWhy.join("・")}`); process.exit(1); }
 // 意図して Web と違う字（differs: [{at, why}]。GPUI が今の画面の不具合を写さず直した所）は、その道の差を比べない。理由が要る
@@ -83,6 +85,7 @@ const webSel = (name) => {
   // 稼働のガントの横の範囲（段 G2c-4f。GPUI は添え書きの行の札 ow-bar=<パネル>:<印>・面の中の札 ow-pop=<印>・日の欄 ow-d=<from か to>・時 ow-hh=<from か to>）
   if (name.startsWith("ow-bar=")) { const i = name.indexOf(":"); return `#dashGrid .db-p[data-id=${JSON.stringify(name.slice(7, i))}] .db-psub ${stepSel(name.slice(i + 1))}`; }
   if (name.startsWith("ow-pop=")) return `.ow-pop ${stepSel(name.slice(7))}`;
+  if (name.startsWith("oa-")) return `#dashGrid ${stepSel(name)}`;
   if (name.startsWith("ow-")) return `.ow-pop ${stepSel(name)}`;
   // 数の印（段 G2b。GPUI は dr=<パネル>|<印の字>）
   if (name.startsWith("dr=")) { const at = name.indexOf("|"); return `#dashGrid .db-p[data-id=${JSON.stringify(name.slice(3, at))}] [data-dr=${JSON.stringify(name.slice(at + 1))}]`; }
@@ -113,7 +116,7 @@ const webSel = (name) => {
   // デザインのタブ（段 G2c-3a）: 枠と数字の形はラジオを札に見せた物（GPUI は de-frame=<鍵>・de-kpilook=<鍵>）。押すのは札（label）
   // 書式のタブ（段 G2c-3b）の札も同じ（分類・負の数・横・縦・字の大きさ。段 G2c-3c のグラフの数値・横軸の字の向き・凡例・字）
   // 設備の欄（段 G2c-4a）の出し方・グループの決め方・並びの札も（GPUI は de-split=<鍵>・de-egsrc=<鍵>・de-eord=<hand か def〈決まった順〉>）
-  const radio = /^de-(frame|kpilook|ltspan|ltavg|fncat|fnneg|falign|fvalign|fnsize|flabels|fxrot|flegend|fsize|split|egsrc|eord)=(.*)$/.exec(name);
+  const radio = /^de-(frame|kpilook|ltspan|ltavg|fncat|fnneg|falign|fvalign|fnsize|flabels|fxrot|flegend|fsize|split|egsrc|eord|oqty|rankby|ospan)=(.*)$/.exec(name);
   if (radio) return `#dbEditor label:has(> input[name="de-${radio[1]}"][value=${JSON.stringify(radio[1] === "eord" && radio[2] === "def" ? "" : radio[2])}])`;
   // 設備の並びの ↑↓（GPUI は de-eomove=<i>:<-1 か 1>）・グループの設備の札と名前（de-egm=<k>:<設備>・de-eggname=<k>）
   const eom = /^de-eomove=(\d+):(-?1)$/.exec(name);
@@ -258,6 +261,17 @@ function textOf(vm) {
         marks: [n("Bar"), n("Run"), of("Cut").length, n("On"), n("NoEnd"), n("RateFill"), rule("Shift"), rule("Day"), rule("OwnDay"), rule("Now")].join(","),
         colors: [...new Set(rects.filter((r) => name(r.fill) === "Bar").map((r) => hx(r.fill.Bar)))].sort().join(","), foot: [...v.keys, ...v.legend].map((x) => x[1]).join("") };
     }
+    // ABC 分析（版 3.190.0）: 設備の札（選ぶ欄なら 〔いま〕）・図の字（線 → 棒の名前〈段はつなぐ〉→ 軸）と印の数と棒の色・表の見出しと行（見えるセルだけ）・下の段
+    if (kind === "Abc") {
+      if (v.empty) return { kind: "Empty" };
+      const c = v.chart, names = c ? [...Map.groupBy(c.texts.filter((t) => t.name), (t) => t.x).values()].map((g) => g.map((t) => t.text).join("")) : [];
+      const rest = c ? c.texts.filter((t) => !t.name).map((t) => t.text) : [], k = rest.findIndex((t, i) => rest[i + 1] === "0");
+      const cell = (x) => { const [n, y] = Object.entries(x)[0]; return n === "Cum" ? y[0] : n === "Rank" ? y[0] : y; };
+      return { kind, tabs: v.select ? `〔${v.tabs.find((t) => t.on).label}〕` : v.tabs.map((t) => `${t.label}${t.on ? "*" : ""}`).join(","), note: v.note,
+        chart: c ? { texts: [...rest.slice(0, k), ...names, ...rest.slice(k)], marks: `${c.lims.length},${c.bars.length},${c.line.length}`, colors: c.bars.map((b) => hx(b[4])).join(",") } : null,
+        heads: v.cols.map((x) => x.head).join("|"), rows: v.none ? ["当たる作業がありません"] : v.rows.map((r) => r.map(cell).join("|")),
+        foot: v.foot.map((f) => f.parts.map((p) => { const [n, y] = Object.entries(p)[0]; return n === "Badge" ? y[0] : y; }).join("")) };
+    }
     // バブル（版 3.172.0）: 今の画面の svg の字の並び（縦の目盛り・基準線・横の目盛り・名前・横と縦の軸の名前）と、凡例の段の置き場（上・下）と字
     if (kind === "Bubble") return v.empty ? { kind: "Empty" }
       : { kind, texts: [...v.yticks.map((t) => t[1]), ...v.refs.map((r) => r.text), ...v.xticks.map((t) => t[1]), ...v.names.map((n) => n.text), v.xname, v.yname],
@@ -392,6 +406,20 @@ function textOf(vm) {
     §fx は計算列の見出し・§raw は元の列の見出し）・段の見出し（データの中身のときだけ）・数える物の札・データ・作業日の数え方・文（全体の／行ごとに・
     行・列・値の札と選んだまとめ方・集計・表し方・入れ替え・基準の数の口・小計）・期間（種類・数と単位・から／まで・日付の列）・条件の札・並べ方と上位・連動・
     焦点の枠の下の札 */
+/** 稼働の組み方の行の中の物 → 字。typed は ABC の打つ欄〈係数の期間の数・から・まで、段の線 50 個〉 */
+function opsText(x, typed) {
+  if (x === "PeriodRange") return `［${typed[1]}］〜［${typed[2]}］`;
+  const [k, y] = Object.entries(x)[0], on = (b, t) => `${b ? "*" : ""}${t}`;
+  switch (k) {
+    case "Sel": case "Need": return `〔${y[1]}〕`;
+    case "Segs": return y[1].map((s) => on(s[2], s[1])).join("");
+    case "Checks": return y.map((s) => on(s[2], s[1])).join("");
+    case "Chips": return y.map((c, i) => `${c}${i ? "←" : ""}×`).join("×");
+    case "PeriodN": return `［${typed[0]}］${y}`;
+    case "Lims": return `${y.bad ? y.bad[1] : ""}${y.lines.map(([b], i) => `${b[0]}≦［${typed[3 + i]}］%${y.lines.length > 1 ? "×" : ""}`).join("")}${y.add ? "＋ 線" : ""}残りが${y.rest[0]}`;
+    default: return y;
+  }
+}
 function composeOf(v, tag, typed) {
   if (!v) return null;
   const f = v.fields;
@@ -441,7 +469,7 @@ function composeOf(v, tag, typed) {
     klay: data && v.klay ? { pair: v.klay.pair.map((c) => `${c.name}${c.on ? "*" : ""}${!v.klay.two && c.key ? "-" : ""}`).join(","),
       meta: v.klay.meta.map((c) => `${c.name}${c.on ? "*" : ""}`).join(","), hint: v.klay.two ? "" : "（値が 2 つ以上のとき）", note: kpx(v.klay.note) } : null,
     // 稼働の組み方（版 3.189.0）: 行ごとに「見出し|〔選ぶ欄〕字」と、下の決まり
-    ops: data && v.ops ? [...v.ops.rows.map(([l, xs]) => `${l}|${xs.map((x) => (x.Sel ? `〔${x.Sel[1]}〕` : x.Word || x.Hint)).join("")}`), v.ops.hint] : null,
+    ops: data && v.ops ? [...v.ops.rows.map(([l, xs]) => `${l}|${xs.map((x) => opsText(x, typed.slice(-66, -13))).join("")}`), v.ops.hint] : null,
     design: v.pane === "design" && v.design ? designOf(v.design, typed) : null,
     fmt: v.pane === "fmt" && v.fmt ? fmtOf(v.fmt, typed) : null, equip: data ? equipOf(v.equip, typed) : null };
 }
@@ -727,6 +755,14 @@ function webText() {
     // 描けない理由（長期推移の形だけ言葉も比べる）
     const ce = $(".dp-chart .pv-cempty", p);
     if (ce) return /^(長期推移|設備の実力)/.test(tx(ce)) ? { kind: "Empty", text: tx(ce) } : { kind: "Empty" };
+    const oa = $(".oa-wrap", p);
+    if (oa) {
+      const c = $(".oa-chart", oa), row = (tr) => [...tr.cells].filter(shown).map(tx).join("|"), rgb = (x) => x.getAttribute("fill").toLowerCase();
+      return { kind: "Abc", tabs: $("select", oa) ? `〔${$("select", oa).selectedOptions[0].textContent}〕` : $$(".oa-tab", oa).map((b) => `${tx(b)}${b.classList.contains("on") ? "*" : ""}`).join(","),
+        note: shown($(".oa-notes", oa)) ? tx($(".oa-notes", oa)) : "",
+        chart: c ? { texts: $$("text", c).map(tx), marks: `${$$(".oa-lim", c).length},${$$("rect", c).length},${$$(".oa-dot", c).length}`, colors: $$("rect", c).map(rgb).join(",") } : null,
+        heads: row($("thead tr", oa)), rows: $$("tbody tr", oa).map(row), foot: $$(".oa-foot > span", oa).filter((x) => shown(x) && x.textContent).map(tx) };
+    }
     const og = $(".og-svg", p);
     if (og) {
       const n = (q) => $$(q, og).length;
@@ -875,8 +911,9 @@ function webText() {
       ops: (() => {
         const bx = $(".de-ops", de);
         if (!data || !bx || !bx.offsetParent) return null;
-        const say = (x) => (x.matches("select") ? `〔${sel(x)}〕` : [...x.childNodes].map((c) => (c.nodeType === 3 ? c.textContent : say(c))).join("").trim());
-        return [...bx.children].map((r) => (r.matches(".de-row") ? `${tx($(".de-l", r))}|${[...r.children].slice(1).map(say).join("")}` : tx(r)));
+        // 打つ欄はその値・選びとチェックは入っていれば * ・読めない線のわけも字のまま
+        const say = (x) => (x.matches("select") ? `〔${sel(x)}〕` : x.matches("input") ? (/^(radio|checkbox)$/.test(x.type) ? (x.checked ? "*" : "") : `［${x.value}］`) : [...x.childNodes].map((c) => (c.nodeType === 3 ? c.textContent : say(c))).join("").trim());
+        return [...bx.children].map((r) => (r.matches(".de-row") ? `${tx($(".de-l", r))}|${[...r.childNodes].filter((c) => c !== $(".de-l", r)).map((c) => (c.nodeType === 3 ? c.textContent.trim() : say(c))).join("")}` : tx(r)));
       })(),
       calc: data ? webCalc($("#deSent .pc-band", de)) : null, cpop: data ? webCpop($("#dePerPop")) : null,
       vis: (() => {
@@ -999,7 +1036,7 @@ else {
   const parts = await Promise.all(EVERY.map(async (s) => {
     const out = path.join(WORK, `vm-${s}.json`), actsFile = path.join(WORK, `acts-${s}.json`);
     // vm_dump は筋書きを表の sizes の大きさで流すので、その大きさだけの表（--only なら絞った筋書き）を渡す
-    fs.writeFileSync(actsFile, JSON.stringify({ ...ACTS, sizes: ACTS.sizes.filter((x) => x === s) }));
+    fs.writeFileSync(actsFile, JSON.stringify({ ...ACTS, sizes: ACTS.sizes.filter((x) => x === s), acts: actsOf(s) }));
     const { stdout, stderr } = await promisify(execFile)(EXE, [out, "--sizes", s, "--acts", actsFile], { maxBuffer: 1 << 28 });
     process.stdout.write(stdout);
     process.stderr.write(stderr);
@@ -1009,7 +1046,7 @@ else {
   dump = { ...parts[0], sizes: join("sizes"), acts: join("acts"), layout: join("layout") };
 }
 const gpui = Object.fromEntries(SIZES.map((s) => [s, deep(textOf(dump.sizes[s]))]));
-const gpuiActs = Object.fromEntries(ACTS.sizes.map((s) => [s, Object.fromEntries(ACTS.acts.map((a) => [a.name, dump.acts?.[s]?.[a.name] ? deep({ ...textOf(dump.acts[s][a.name]), ...clipOf(dump.acts[s][a.name].clip) }) : null]))]));
+const gpuiActs = Object.fromEntries(ACTS.sizes.map((s) => [s, Object.fromEntries(actsOf(s).map((a) => [a.name, dump.acts?.[s]?.[a.name] ? deep({ ...textOf(dump.acts[s][a.name]), ...clipOf(dump.acts[s][a.name].clip) }) : null]))]));
 
 /** 今の画面に見せる字体を決める（手元と CI で同じ字の幅に。英数字がどれも同じ幅の等幅〈Liberation Mono〉と日本語の Noto だけを見せ、
     GPUI の側〈examples/vm_dump.rs の mono〉も同じ幅の表で測る。PC の字体のままだと、幅のきわの物〈日付の札の間引き・狭いと隠す列〉が PC ごとに替わり、
@@ -1033,12 +1070,14 @@ function fontConf(dir) {
 }
 /** 画面の字の幅が、GPUI の側の表（英数字 1229/2048em・日本語 1em）と同じか。違えば幅のきわの差が山ほど出るので、先にそう言って止める */
 async function fontsOk(page, s) {
-  const got = await page.evaluate(() => {
+  // 11.5px は画面で使う小さい字: 大きい字だけを測ると、送り幅を 1px に丸める Chromium（版 3.190.0 の CI）を見逃す
+  const SIZES_PX = [100, 11.5];
+  const got = await page.evaluate((sizes) => {
     const c = document.createElement("canvas").getContext("2d"), fam = getComputedStyle(document.body).fontFamily;
-    return [400, 700].flatMap((w) => [fam, "sans-serif"].map((f) => { c.font = `${w} 100px ${f}`; return c.measureText("iW9/21月").width; }));
-  });
-  const want = 6 * 100 * 1229 / 2048 + 100;
-  if (got.some((x) => Math.abs(x - want) > 1)) throw new Error(`${s}: 今の画面の字の幅が決めた字体の幅でない（${got.join("・")}。${want.toFixed(1)} のはず）`);
+    return sizes.flatMap((z) => [400, 700].flatMap((w) => [fam, "sans-serif"].map((f) => { c.font = `${w} ${z}px ${f}`; return [z, c.measureText("iW9/21月".repeat(10)).width / 10]; })));
+  }, SIZES_PX);
+  const want = (z) => z * (6 * 1229 / 2048 + 1), bad = got.filter(([z, x]) => Math.abs(x - want(z)) > z / 100);
+  if (bad.length) throw new Error(`${s}: 今の画面の字の幅が決めた字体の幅でない（${bad.map(([z, x]) => `${z}px: ${x.toFixed(2)}。${want(z).toFixed(2)} のはず`).join("・")}）`);
 }
 if (!WEB_SHOTS) process.env.FONTCONFIG_FILE = fontConf(WORK);
 
@@ -1057,7 +1096,7 @@ async function web(s) {
     await page.context().close();
   }
   if (ACTS.sizes.includes(s)) {
-    for (const a of ACTS.acts) {
+    for (const a of actsOf(s)) {
       const page = watch(await h.newPage("light", parseView(s), { screen: "dash", ready: settled }), a.name);
       await page.evaluate(() => { navigator.clipboard.writeText = async (t) => { window.vmClip = t; }; });   // 写した字を控える
       if (!WEB_SHOTS && a === ACTS.acts[0]) await fontsOk(page, s);
@@ -1184,17 +1223,17 @@ await Promise.all(EVERY.map(web));
 for (const s of EVERY) {
   const lay = dump.layout?.[s] || {};
   const faults = Object.entries(lay).flatMap(([a, v]) => [...v.narrow.map((x) => `${a || "起こした画面"}: 潰れた ${x}`), ...v.cut.map((x) => `${a || "起こした画面"}: 横に切れた ${x}`)]);
-  check(`${s}: 押せる物が潰れず、横に切れない（起こした画面と押す操作 ${ACTS.acts.length} 本の後）`, faults.length === 0, faults.slice(0, 20));
+  check(`${s}: 押せる物が潰れず、横に切れない（起こした画面と押す操作 ${actsOf(s).length} 本の後）`, faults.length === 0, faults.slice(0, 20));
 }
 
 // 差がもう無いのに残った differs は落とす（残すと、その所の本物の割れを隠す）。大きさごとに見る
-const stale = [...ACTS.acts.flatMap((a, i) => (a.differs || []).flatMap((d) => (d.sizes || ACTS.sizes).filter((s) => ACTS.sizes.includes(s) && !usedDiffers.has(`${s}|${i}|${d.at}`)).map((s) => ({ at: `${a.name}${d.at}`, size: s })))),
+const stale = [...ACTS.acts.flatMap((a, i) => (a.differs || []).flatMap((d) => (d.sizes || a.sizes || ACTS.sizes).filter((s) => ACTS.sizes.includes(s) && !usedDiffers.has(`${s}|${i}|${d.at}`)).map((s) => ({ at: `${a.name}${d.at}`, size: s })))),
   ...(ONLY ? [] : ALL_DIFFERS.filter((d) => !usedDiffers.has(d)).map((d) => ({ at: `（表の頭）${d.at}` })))];
 check("differs に、もう要らない物が無い", stale.length === 0, stale, 1e6);
 // 焼いた答えと比べる（--bless は、Web と合ったときだけ書く）。版の番号は版を上げるたびに替わるので伏せる
 const baked0 = (g) => ({ ...g, head: { ...g.head, version: "*" } });
 for (const s of SIZES) gpui[s] = baked0(gpui[s]);
-for (const s of ACTS.sizes) for (const a of ACTS.acts) if (gpuiActs[s][a.name]) gpuiActs[s][a.name] = baked0(gpuiActs[s][a.name]);
+for (const s of ACTS.sizes) for (const a of actsOf(s)) if (gpuiActs[s][a.name]) gpuiActs[s][a.name] = baked0(gpuiActs[s][a.name]);
 if (BLESS) {
   if (bad) { console.log("NG  Web と合わないので焼きません"); process.exit(1); }
   fs.writeFileSync(BAKED, JSON.stringify({ "//": "gpui-vm-check.mjs --bless が書く（GPUI の見せる値の字の形。Web の画面と合った物）。手で直さない", sizes: gpui, acts: gpuiActs }, null, 1) + "\n");
@@ -1207,8 +1246,8 @@ if (BLESS) {
     check(`${s}: 焼いた答え（tests/fixtures/gpui_vm_dash.json）と同じ`, ds.length === 0, ds.slice(0, 12));
   }
   for (const s of ACTS.sizes) {
-    const ds = ACTS.acts.flatMap((a) => { const b = bakedActs[s]?.[a.name]; return b ? diff(b, gpuiActs[s][a.name]).map((x) => ({ ...x, at: `${a.name}${x.at}` })) : [{ at: a.name, web: "焼いた答えがありません（--bless）" }]; });
-    check(`${s}: 押す操作 ${ACTS.acts.length} 本の焼いた答えと同じ`, ds.length === 0, ds.slice(0, 12));
+    const ds = actsOf(s).flatMap((a) => { const b = bakedActs[s]?.[a.name]; return b ? diff(b, gpuiActs[s][a.name]).map((x) => ({ ...x, at: `${a.name}${x.at}` })) : [{ at: a.name, web: "焼いた答えがありません（--bless）" }]; });
+    check(`${s}: 押す操作 ${actsOf(s).length} 本の焼いた答えと同じ`, ds.length === 0, ds.slice(0, 12));
   }
 }
 console.log(`${n - bad} / ${n} OK`);
