@@ -255,6 +255,7 @@ pub const ROUTES: &[Decl] = &[
     d("POST", "/api/presence/allow", Layer::Lot, Perm::Checked(Gate::Presence), Body::Read, Fields::Open, Decode::No, "py"),
     d("POST", "/api/presence/disconnect", Layer::Lot, Perm::Checked(Gate::Presence), Body::Read, Fields::Open, Decode::No, "py"),
     d("POST", "/api/presence/forget", Layer::Lot, Perm::Checked(Gate::Presence), Body::Read, Fields::Open, Decode::No, "py"),
+    d("POST", "/api/presence/order", Layer::Lot, Perm::Checked(Gate::Presence), Body::Off(LATER), Fields::Open, Decode::No, "3.195.0"),
     d("POST", "/api/presence/prune", Layer::Lot, Perm::Checked(Gate::Presence), Body::Skip, Fields::Open, Decode::No, "py"),
     d("POST", "/api/presence/retention", Layer::Lot, Perm::Checked(Gate::Presence), Body::Read, Fields::Open, Decode::No, "py"),
     d("GET", "/api/presence/sessions", Layer::Lot, Perm::Read, Body::Off(""), Fields::Open, Decode::No, "py"),

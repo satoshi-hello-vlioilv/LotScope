@@ -2,7 +2,7 @@
  "//": "tests/test_gpui_frozen.py --write が書く（GPUI へ移し始めたタブの Web の画面の指紋）。手で直さない",
  "stages": {
   "G1": {
-   "app/static/css/dashboard.css": "34351f794a8a4f00f47bad8f0988b580a7d37ae34bffb12ae5163c46139503a9",
+   "app/static/css/dashboard.css": "279ba869583341fb2007a3041ac022d58af2af0d9dd556a70d59978a42e21653",
    "app/static/js/dashboard.js": "001c42c469b763d7a2d5d7a86253d579959a822ff370db487042c604f42190d8",
    "app/static/js/dashboard-drill.js": "c085b585d013d982e98b9a12a7dc6c5d45f8cc6db15fea7998f80c52b9e7b03c",
    "app/static/js/dashboard-editor.js": "7197a215d3fb1ba6a30a33316edd4d599cf352adca6db22209502cc563938e8e",

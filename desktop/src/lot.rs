@@ -1458,7 +1458,12 @@ impl Lot {
         ))
     }
 
-    /// 利用状況の 7 本と画面の設定の控え（版 3.71.0）。me を決められないときは None（答えない。製品では 503）
+    /// この PC の使用が止められているか（版 3.195.0。心拍が確かめた物を見るだけ）
+    pub fn banned(&self) -> Option<Value> {
+        self.presence.banned()
+    }
+
+    /// 利用状況の 8 本と画面の設定の控え（版 3.71.0）。me を決められないときは None（答えない。製品では 503）
     fn presence_route(&self, method: &str, path: &str, query: &str, body: &[u8]) -> Option<(u16, Value)> {
         match (method, path) {
             ("GET", "/api/ui-state") => return presence::ui_state::load_exact(&self.local_root).map(|v| (200, v)),

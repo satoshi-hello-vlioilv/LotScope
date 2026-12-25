@@ -224,7 +224,7 @@ fn shell_rows_are_the_shell_arms() {
     // shell::answer の腕（Lot の受け口より先に答える道）と表の Shell の行が同じ。腕の頭の数と読めた頭の数も同じ（最後の (method, path) は
     // handle_body へ回す腕で、道の字を持たないので、その前までを読む）
     let shell = src("shell.rs");
-    let body = fn_body(&shell, "pub fn answer(");
+    let body = fn_body(&shell, "fn route(");
     let body = &body[..body.find("(method, path) =>").unwrap()];
     let got = arms(body);
     assert_eq!(got.len(), arm_heads(body, &got[0].1), "腕の頭の数と読めた頭の数");

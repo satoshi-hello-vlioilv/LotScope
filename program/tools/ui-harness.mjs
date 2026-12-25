@@ -1025,7 +1025,11 @@ export const STATES = [
   ["master-place-pick", async (p) => { await p.click("#mpForm .pp-open"); await sleep(1300); }, "[data-next], .pp-dlg .pp-go"],
   ["master-access", async (p) => { await p.click('.pp-dlg [data-pp="close"]').catch(() => {}); await tab(p, "access"); await sleep(800); }, "[data-next], #masterAddBtn"],
   ["master-presence", async (p) => { await tab(p, "presence"); await sleep(800); }, "[data-next], #masterSettings button"],
-  ["master-release", async (p) => { await tab(p, "release"); await sleep(900); }, "[data-next], #masterSettings button"],
+  // 版 3.195.0: 使用者の一覧（並べ替え・使用の許可/禁止・強制の更新）を 16 台で。確かめの欄は止める物・更新させる物
+  ["master-fleet", async (p) => { await fleetDemo(p); await tab(p, "presence"); await p.waitForSelector(".pz-users tr.is-banned", { timeout: 20000 }); }, "[data-next], .pz-go"],
+  ["master-fleet-ban", async (p) => { await p.click('.pz-sw[data-key="PC-HOT-01@tanaka"]'); await p.waitForSelector(".pz-pop"); await sleep(200); }, "[data-next], .pz-pop [data-go]"],
+  ["master-fleet-update", async (p) => { await p.keyboard.press("Escape"); await p.click(".pz-go"); await p.waitForSelector(".pz-pop dl"); }, "[data-next], .pz-pop [data-go]"],
+  ["master-release", async (p) => { await p.keyboard.press("Escape"); await fleetDemo(p, false); await tab(p, "release"); await sleep(900); }, "[data-next], #masterSettings button"],
   // 待ちの窓（TPA.waiting）: 配布の置き場を初めて読むときと同じ文で、すぐ出す
   ["waiting", async (p) => {
     await p.evaluate(() => { window.__wait = TPA.waiting({ title: "アプリの配布の置き場を読んでいます", from: "C:\\boxdrive\\Box\\(D)_仕上課\\90_アプリ開発\\90_Releases",
@@ -1936,6 +1940,40 @@ async function tab(p, key) {
     await sleep(700);                 // 選ばれたまま残るか（開く処理の後からの選び直しに負けない）
     if (await on()) return;
   }
+}
+
+/** 利用状況に 16 台（版 3.195.0。on: 出す／false: 外す）。窓の答えの形（presence.rs の fleet）のまま、指示（/api/presence/order）で中身が変わる。
+    PC名・ログインID・権限区分・版・使用中・最後に使った（何時間前）・回数・時間（秒）・指示 */
+const FLEET = [
+  ["PC-HOT-01", "tanaka", "一般ユーザー", "3.195.0", 1, 0, 212, 1750320], ["PC-HOT-02", "suzuki", "一般ユーザー", "3.195.0", 1, 0, 180, 1447200, "update"],
+  ["PC-COLD-01", "sato", "メンテナンス者", "3.196.0", 1, 0, 301, 2360880], ["PC-COLD-02", "yamada", "一般ユーザー", "3.195.0", 0, 3, 96, 505800],
+  ["PC-QA-01", "ito", "一般ユーザー", "3.195.0", 1, 0, 155, 1045440], ["PC-QA-02", "mori", "一般ユーザー", "3.196.0", 1, 0, 88, 351720],
+  ["PC-PLAN-01", "ono", "一般ユーザー", "3.196.0", 1, 0, 240, 1836360], ["PC-PLAN-02", "hara", "一般ユーザー", "3.196.0", 0, 5, 133, 726840],
+  ["PC-ANF-01", "kato", "設備作業者", "3.190.0", 0, 120, 40, 219600], ["PC-SHIP-01", "abe", "一般ユーザー", "3.195.0", 0, 170, 12, 29880, "ban"],
+  ["PC-LAB-01", "imai", "一般ユーザー", "3.196.0", 0, 80, 64, 264960], ["PC-LAB-02", "ueda", "一般ユーザー", "3.196.0", 0, 100, 22, 69840],
+  ["PC-OFF-01", "endo", "設備作業者", "3.196.0", 1, 0, 190, 1199880], ["PC-OFF-02", "okada", "設備作業者", "3.196.0", 0, 50, 51, 169200],
+  ["PC-MNT-01", "kudo", "メンテナンス者", "3.196.0", 0, 30, 77, 288720], ["PC-DEV-01", "root", "開発者", "3.196.0", 1, 0, 420, 3528000],
+];
+export async function fleetDemo(p, on = true) {
+  await p.unroute("**/api/presence").catch(() => {}); await p.unroute("**/api/presence/order").catch(() => {});
+  if (!on) return null;
+  const at = (h) => new Date(Date.now() - h * 3600e3 - new Date().getTimezoneOffset() * 60e3).toISOString().slice(0, 19);
+  const stamp = (reason) => ({ by: "sato", byPc: "PC-COLD-01", reason, at: at(0) }), to = "3.196.0", sent = [];
+  const items = FLEET.map(([pc, login, role, version, online, h, sessions, totalSec, order]) => ({ key: `${pc}@${login}`, pc, login, role, version, online: !!online, lastAt: at(h), sessions, totalSec,
+    counted: role !== "開発者", outdated: role !== "開発者" && version !== to, revoked: null,
+    ...(order ? { order: { [order]: { ...stamp(order === "ban" ? "工程の移動のため" : ""), ...(order === "update" ? { version: to } : {}) } } } : {}) }));
+  await p.route("**/api/presence", (r) => r.fulfill({ json: { fleet: { items, latest: to, distributed: true, online: items.filter((x) => x.online).length,
+    outdated: items.filter((x) => x.outdated).length, total: items.length, pythonDown: 0 }, readable: true, shared: true, dir: "\\\\server\\share\\masters\\presence_tpa", me: "PC-DEV-01@root",
+  can: { canViewPresence: true, canDisconnect: true, canDisconnectDeveloper: true, canForget: true }, revoked: null, roles: ["開発者", "メンテナンス者", "一般ユーザー", "設備作業者"] } }));
+  await p.route("**/api/presence/order", (r) => {
+    const b = r.request().postDataJSON(), what = /ban/.test(b.act) ? "ban" : "update"; sent.push(b);
+    for (const x of items.filter((i) => b.keys.includes(i.key))) {
+      x.order = { ...x.order };
+      if (b.act === "ban" || b.act === "update") x.order[what] = { ...stamp(b.reason), version: to }; else delete x.order[what];
+    }
+    return r.fulfill({ json: { ok: true, done: b.keys, skipped: [], version: to } });
+  });
+  return { sent, items };
 }
 
 /** データ元が多い形（on: 足す／false: 足した物を消す）。利用者の画面にあった台帳のマスタ（共有の .sqlite3。写していない形）と、

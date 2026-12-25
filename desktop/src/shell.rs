@@ -77,6 +77,17 @@ pub fn html_escape(s: &str) -> String {
 
 /// Lot が答える道（版 3.118.2 に main.rs の native から移した。振る舞いは前のまま）。None はほかへ回す（/static/・門番・window_unanswered）
 pub fn answer(lot: &Lot, req: &Req, ctx: &Ctx) -> Option<Reply> {
+    // 使用の禁止（版 3.195.0。src/orders.rs）: 生きているか・自分のこと・画面の控えのほかは断る（画面の覆いだけに頼らない）
+    if req.path.starts_with("/api/") && !crate::orders::open_while_banned(req.method, &percent_decode(req.path)) {
+        if let Some(b) = lot.banned() {
+            return Some(error_reply(403, "banned", &crate::orders::refusal(&b)));
+        }
+    }
+    route(lot, req, ctx)
+}
+
+/// 道ごとの腕（answer が門を当てた後）
+fn route(lot: &Lot, req: &Req, ctx: &Ctx) -> Option<Reply> {
     match (req.method, req.path) {
         // 窓の絵（版 3.118.1。版 3.118.2 の作った後の採点の割れ C5 で main.rs の window_reads からここへ）: WebView2・Chromium が頁ごとに
         // 自分で尋ねる。版 3.117.3 と同じ 404 の画面で答える（窓が答えなかった数に入れない）。開発用サーバーも同じ答え
@@ -301,6 +312,36 @@ mod tests {
 
     /// 版 3.118.2（採点 first_fixes 2・3）: 振り分けの 1 か所が、移す前の main.rs の native と同じ道を同じ係へ回し、Lot の組み立ての
     /// 作業場所（Env.local）と画面の控えの置き場（Lot の local_root）が同じ（POST /api/ui-state の後に GET / の TPA_UI_STATE に載る）
+    #[test]
+    fn a_banned_pc_is_refused_before_every_route() {
+        // 版 3.195.0: 開いた直後（心拍の前）でも、前に確かめた禁止が全部の /api に効く。符号で書いた道も同じ。画面と自分のことは答える
+        let work = std::env::temp_dir().join(format!("da-shell-ban-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&work);
+        for d in [work.join("local"), work.join("base").join("data")] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        let kept = json!({"key": "PC@u", "role": "一般ユーザー", "order": {"ban": {"by": "sato", "reason": "点検"}}});
+        std::fs::write(work.join("local").join("order.json"), kept.to_string()).unwrap();
+        let program = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("program");
+        let cfg = work.join("config.json");
+        std::fs::write(&cfg, json!({"master_share": {"dir": ""}}).to_string()).unwrap();
+        let (lot, _) =
+            lot_for(Env { base: work.join("base"), program: program.clone(), local: work.join("local"), config: cfg, now: None }, &program);
+        let ctx = Ctx { program: &program, log: &|_| () };
+        let ask = |method: &str, path: &str| answer(&lot, &Req { method, path, query: "", body: b"" }, &ctx).map(|r| (r.status, r.body));
+        for (m, p) in [("GET", "/api/sources"), ("GET", "/api/%73ources"), ("GET", "/api/masters/access"), ("POST", "/api/presence/order")]
+        {
+            let (st, body) = ask(m, p).expect("断る");
+            assert!(st == 403 && String::from_utf8_lossy(&body).contains("banned"), "{m} {p}: {st}");
+        }
+        for (m, p) in [("GET", "/"), ("GET", "/api/access/me"), ("GET", "/api/build")] {
+            assert_eq!(ask(m, p).map(|r| r.0), Some(200), "{m} {p}");
+        }
+        assert_eq!(ask("POST", "/api/heartbeat").map(|r| r.0), Some(200), "心拍は答え、置き場を確かめ直す");
+        assert_eq!(ask("GET", "/api/sources").map(|r| r.0), Some(200), "置き場に禁止が無い（許可に戻っていた）ので使える");
+        let _ = std::fs::remove_dir_all(&work);
+    }
+
     #[test]
     fn the_shell_answers_the_window_routes_and_lot_for_keeps_one_local_root() {
         let work = std::env::temp_dir().join(format!("da-shell-{}", std::process::id()));

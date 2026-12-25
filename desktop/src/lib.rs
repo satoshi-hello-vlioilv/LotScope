@@ -51,6 +51,7 @@ pub mod master_store;
 pub mod mirror;
 pub mod num_expr;
 pub mod operation;
+pub mod orders;
 pub mod page;
 pub mod parquet_src;
 pub mod path_gate;

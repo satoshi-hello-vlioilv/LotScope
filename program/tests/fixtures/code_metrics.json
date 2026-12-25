@@ -1,8 +1,8 @@
 {
  "about": "作りの評価関数 program/tools/code-metrics.py の基準（ファイルごと・数え方ごと）。増えたら落とし、減ったら同じ commit で --write で下げる。門は tests/test_code_metrics.py",
  "totals": {
-  "css_bound": 612,
-  "css_color": 1444,
+  "css_bound": 603,
+  "css_color": 1443,
   "gate_forget": 9,
   "guard_direct": 1,
   "js_color": 240,
@@ -11,7 +11,7 @@
   "long_fn_js_grown": 0,
   "long_fn_js_stale": 0,
   "long_fn_rs": 11,
-  "long_line_js": 771,
+  "long_line_js": 770,
   "me_direct": 11,
   "python_comment": 238,
   "route_match": 17,
@@ -33,7 +33,7 @@
    "program/app/static/css/lotlist-slicer.css": 34,
    "program/app/static/css/lotlist-work.css": 1,
    "program/app/static/css/lotlist.css": 56,
-   "program/app/static/css/master.css": 71,
+   "program/app/static/css/master.css": 62,
    "program/app/static/css/pathpick.css": 13,
    "program/app/static/css/value-filter.css": 1
   },
@@ -52,7 +52,7 @@
    "program/app/static/css/lotlist-slicer.css": 29,
    "program/app/static/css/lotlist-work.css": 15,
    "program/app/static/css/lotlist.css": 111,
-   "program/app/static/css/master.css": 265,
+   "program/app/static/css/master.css": 264,
    "program/app/static/css/pathpick.css": 2,
    "program/app/static/css/value-filter.css": 6
   },
@@ -124,7 +124,7 @@
    "program/app/static/js/master-join.js": 4,
    "program/app/static/js/master-sources.js": 35,
    "program/app/static/js/master-tabaccess.js": 9,
-   "program/app/static/js/master.js": 30,
+   "program/app/static/js/master.js": 29,
    "program/app/static/js/num-format.js": 3,
    "program/app/static/js/pathpick.js": 2,
    "program/app/static/js/pivot-calc.js": 5,

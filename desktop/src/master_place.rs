@@ -40,9 +40,10 @@ use std::time::{Duration, Instant};
 
 /// 置き場の状態（status・place）で共有を見るのにかける秒（まとめて。fs/places と同じ区切り）
 pub const SHARE_PROBE_SEC: f64 = 2.0;
-/// 利用者の決め（版 3.100.0）: 引っ越しで利用状況の記録（history・sessions・settings.json）と切断の指示（*.revoke.json）も写す
+/// 利用者の決め（版 3.100.0）: 引っ越しで利用状況の記録（history・sessions・settings.json）と切断の指示（*.revoke.json）も写す。
+/// 版 3.195.0 から使用の禁止・更新の指示（orders/）も写す（置き場を移すと禁止が外れる形を作らない）
 pub const COPY_PRESENCE: bool = true;
-pub const PRESENCE_TREES: [&str; 2] = ["history", SESSIONS_DIR];
+pub const PRESENCE_TREES: [&str; 3] = ["history", SESSIONS_DIR, crate::orders::DIR];
 pub const RECORDS_NOTE: &str = "利用状況の記録と切断の指示も写します。";
 /// 錠の長さ（lock_ttl）のうち、錠を持ってマスタを写すのに使ってよい割合
 pub const LOCK_SHARE: f64 = 0.5;
