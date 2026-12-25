@@ -274,6 +274,9 @@
      "json": [
       "shared.js"
      ],
+     "keepPlaced": [
+      "shared.js"
+     ],
      "keepSize": [
       "shared.js"
      ],
@@ -339,6 +342,9 @@
       "shared.js"
      ],
      "placeBelow": [
+      "shared.js"
+     ],
+     "placeFit": [
       "shared.js"
      ],
      "relText": [
@@ -470,6 +476,9 @@
      "json": [
       "shared.js"
      ],
+     "keepPlaced": [
+      "shared.js"
+     ],
      "keepSize": [
       "shared.js"
      ],
@@ -519,6 +528,9 @@
       "shared.js"
      ],
      "placeBelow": [
+      "shared.js"
+     ],
+     "placeFit": [
       "shared.js"
      ],
      "relText": [

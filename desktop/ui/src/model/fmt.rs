@@ -160,6 +160,14 @@ impl Fm {
         self.text_auto(v, None)
     }
 
+    /// 値の札・軸の目盛りの字: nf の後ろに suffix（率の %）を付ける。書式コードを決めていれば、その字のまま。
+    pub fn tag(&self, v: f64) -> String {
+        match &self.suffix {
+            Some(u) if self.num.is_empty() => self.nf(v) + u,
+            _ => self.nf(v),
+        }
+    }
+
     /// 表の数の字: 桁を決めていなければ、表でそろえた桁 auto で書く（今の画面の TDIG）。
     pub fn text_auto(&self, v: f64, auto: Option<usize>) -> String {
         let t = match auto {

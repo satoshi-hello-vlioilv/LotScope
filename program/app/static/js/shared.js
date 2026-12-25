@@ -696,6 +696,8 @@
     /** メニューを基準の要素の下に置く（左端か右端をそろえ、画面の左右からはみ出さない）。above ＝ 上に入るなら上を先に（パネルの下の段から開く面:
         大きさによらず同じ向きに開き、下のパネルに被さらない。版 3.174.0） */
     placeBelow(el, anchor, align = "left", { above = false } = {}) {
+      TPA.keepPlaced(el, () => TPA.placeBelow(el, anchor, align, { above }));
+      if (!anchor.isConnected) { TPA.placeAt(el, el.offsetLeft, el.offsetTop); return; }   // 基準の札が描き直されて無くなった: 今の所のまま、窓の中へ
       const r = anchor.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
       // 下に入らず上に入るなら、押した物の上に開く（窓の下の帯から開く面。版 3.56.0）
       const fitsUp = r.top - 6 - h >= 8, fitsDown = r.bottom + 6 + h <= innerHeight - 8;
@@ -799,6 +801,30 @@
       });
       requestAnimationFrame(() => m.querySelector("button:not(:disabled)")?.focus({ preventScroll: true }));
       return close;
+    },
+    /** 開いている面を、窓の大きさが変わったら置き直す（版 3.194.0。開いたまま窓を縮めると、下の「OK」や右の端が窓の外へ出て届かなかった）。
+        面 1 つに置き方 1 つ（後に渡した方）。閉じた面・隠した面の分は、次に窓の大きさが変わったときに忘れる */
+    keepPlaced: (() => {
+      const live = new Map(); let raf = 0;
+      const again = () => { raf = 0; [...live].forEach(([el, put]) => (el.isConnected && !el.hidden ? put() : live.delete(el))); };
+      return (el, put) => {
+        if (!live.size) addEventListener("resize", () => { if (!raf) raf = requestAnimationFrame(again); });
+        live.set(el, put);
+      };
+    })(),
+    /** 中に送る並びを持つ面（値で絞る・パネルを絞る）を、窓の中へ高さごと収める（版 3.194.0）。anchor の下か x・y に置き、
+        下の空きに中身が入らず、縮めた形も keep より低くなるなら、上へずらす（floor まで）。縮むのは面の中の並び（CSS の側で決める）で、
+        決めるボタンはいつも見える。前は面ごとに決まりを書いていて、条件を足すとボタンが面の外へはみ出した */
+    placeFit(el, { anchor = null, align = "left", x = 100, y = 100, floor = 8, keep = Infinity }) {
+      el.style.maxHeight = ""; el.style.top = "";
+      const at = anchor && anchor.isConnected;
+      if (at) TPA.placeBelow(el, anchor, align); else TPA.placeAt(el, x, y);
+      TPA.keepPlaced(el, () => TPA.placeFit(el, { anchor, align, x, y, floor, keep }));
+      const top = el.getBoundingClientRect().top, room = innerHeight - top - 8;
+      el.style.maxHeight = "";                                                            // placeBelow が下の空きに切り詰めた分を戻して、要る高さを測る
+      const need = Math.min(el.offsetHeight + el.scrollHeight - el.clientHeight, innerHeight - floor - 8);
+      const t = need <= room ? top : room >= Math.min(need, keep) ? top : Math.max(floor, innerHeight - need - 8);
+      el.style.top = `${t}px`; el.style.maxHeight = `${Math.min(need, innerHeight - t - 8)}px`;
     },
     /** メニューを押した位置に置く（画面からはみ出さない）。 */
     placeAt(el, x, y) {

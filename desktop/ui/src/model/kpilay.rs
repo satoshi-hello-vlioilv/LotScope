@@ -309,7 +309,10 @@ mod tests {
     }
 
     fn kpi(p: Value, vals: Value, meta: &str, w: f32, h: f32) -> Kpi {
-        let d = json!({"cells": [{"c": [], "r": [], "v": vals}], "measures": [{"agg": "lots"}, {"agg": "count"}, {"agg": "sum", "column": "重量"}]});
+        // 値の宣言は、値の並びと同じ数（本物の答えと同じ形）
+        let ms = [json!({"agg": "lots"}), json!({"agg": "count"}), json!({"agg": "sum", "column": "重量"})];
+        let ms = &ms[..vals.as_array().map_or(0, Vec::len)];
+        let d = json!({"cells": [{"c": [], "r": [], "v": vals}], "measures": ms});
         super::super::panel::kpi(&p, &d, meta.into(), w, h, &m)
     }
 
@@ -390,5 +393,16 @@ mod tests {
             "このパネルの大きさでは「期間を下」に置くと、数が 14px まで小さくなります。パネルを大きくするか、ほかの置き方を選ぶと数を大きく出せます"
         );
         assert!(note(&json!({"kmeta": "top"}), "12 hid").ends_with("「横 1 列」を選ぶと出せます"));
+    }
+
+    /// データどうしの計算があれば、計算を先（大きい数）に、元の数はその計に使った数で出す（全部の計だと割り算が合わない）。
+    #[test]
+    fn a_calc_comes_first_with_the_numbers_it_used() {
+        let d = json!({"cells": [{"c": [], "r": [], "v": [649, 24, 2225]}],
+            "measures": [{"name": "実績", "role": "", "side": 0}, {"name": "品質", "role": "", "side": 1}, {"name": "率", "role": "calc", "calc": 0, "utext": "%"}],
+            "link": {"calcs": [{"terms": {"①": 534, "②": 24}, "span": "2026/09/21〜2026/10/01", "miss": []}]}});
+        let k = super::super::panel::kpi(&json!({"source": "work"}), &d, String::new(), 535., 200., &m);
+        assert_eq!((k.text.as_str(), k.at.as_slice()), ("2,225", [2, 0, 1].as_slice()));
+        assert_eq!(k.subs.iter().map(|x| x.text.as_str()).collect::<Vec<_>>(), ["534", "24"]);
     }
 }

@@ -434,13 +434,13 @@ fn js_num(v: f64) -> Value {
     }
 }
 
-/// 長期推移（cap でない）・設備の実力（cap）の図。戻りは図と、下の知らせの段の字。grow … 組んでいる間に縮めた分の高さ。
-pub fn long(panel: &Value, d: &Value, w: f32, full: f32, grow: f32, measure: Measure) -> (Long, String) {
+/// 長期推移（cap でない）・設備の実力（cap）の図。戻りは図と、下の知らせの段の字。
+pub fn long(panel: &Value, d: &Value, w: f32, full: f32, measure: Measure) -> (Long, String) {
     let fm = &panel["fmt"];
     let ms = arr(&d["measures"]);
     let cap = s(panel, "visual") == "capacity";
     let fs = axis_fs(panel);
-    let want_legend = s(fm, "legend") != "none" && full + grow >= 90.;
+    let want_legend = s(fm, "legend") != "none" && full >= 90.;
     let h = (full - if want_legend { LEGEND_H } else { 0. }).max(60.);
     let mut t = Long {
         empty: String::new(),
@@ -523,7 +523,7 @@ pub fn long(panel: &Value, d: &Value, w: f32, full: f32, grow: f32, measure: Mea
     let sep = if n_past > 0 { pl + gw * (n_past as f32 + gap / 2.) } else { 0. };
     t.sep = (n_past > 0).then_some(sep);
     let nf = panel_fmt(fm);
-    t.ticks = fr_of(ih + grow, 0.).iter().map(|f| (*f, nf.nf(lo + (top - lo) * *f as f64))).collect();
+    t.ticks = fr_of(ih, 0.).iter().map(|f| (*f, nf.nf(lo + (top - lo) * *f as f64))).collect();
     // 棒と目盛りの名（ltBars）
     let mut tops: Vec<Text> = Vec::new();
     let mut foot: Vec<String> = Vec::new();
@@ -788,7 +788,7 @@ pub fn long(panel: &Value, d: &Value, w: f32, full: f32, grow: f32, measure: Mea
         // 低い図は、知らせを凡例と同じ段に（入りきるときだけ。図の高さを 1 段分空ける）
         let all: String = t.legend.iter().map(|l| l.name.as_str()).collect();
         let leg_w = tw(&all) + t.legend.len() as f32 * 28.;
-        if t.legend_below && full + grow < 260. && !note.is_empty() && leg_w + tw(&note) + 16. <= w {
+        if t.legend_below && full < 260. && !note.is_empty() && leg_w + tw(&note) + 16. <= w {
             t.note = std::mem::take(&mut note);
         }
     }
@@ -908,7 +908,7 @@ mod tests {
 
     fn texts(w: f32, h: f32, roles: &[Role]) -> Vec<String> {
         let m = |t: &str, z: f32, _: bool| t.chars().map(|c| if c.is_ascii() { 0.6 } else { 1. }).sum::<f32>() * z;
-        let (t, _) = long(&json!({"visual": "longterm", "source": "work"}), &answer(), w, h, 0., &m);
+        let (t, _) = long(&json!({"visual": "longterm", "source": "work"}), &answer(), w, h, &m);
         t.texts.into_iter().filter(|x| roles.contains(&x.role)).map(|x| x.text).collect()
     }
 
@@ -941,7 +941,7 @@ mod tests {
         // 低い図から高い図まで、平均線の上下の近くに目標を振る
         for (h, goal) in [150., 170., 190., 220., 260.].into_iter().flat_map(|h| (60..=480).step_by(20).map(move |g| (h, g))) {
             let p = json!({"visual": "longterm", "source": "work", "fmt": {"refs": [{"value": goal, "label": "目標"}]}});
-            let (t, _) = long(&p, &d, 620., h, 0., &est);
+            let (t, _) = long(&p, &d, 620., h, &est);
             let (r, tags) = (&t.refs[0], t.lines.iter().filter_map(|l| l.tag.map(|b| (l.y, b))).collect::<Vec<_>>());
             seen += tags.len();
             for (y, (x, top, w, th)) in tags {
@@ -959,7 +959,7 @@ mod tests {
     #[test]
     fn 途中の月のわけは一回だけ言う() {
         let m = |t: &str, z: f32, _: bool| t.chars().count() as f32 * z;
-        let (_, note) = long(&json!({"visual": "longterm", "source": "work"}), &answer(), 420., 300., 0., &m);
+        let (_, note) = long(&json!({"visual": "longterm", "source": "work"}), &answer(), 420., 300., &m);
         assert_eq!(note, "※ 2025年は 1 か月の月平均・※ 10月は途中なので、2026年の月平均に入れていません");
     }
 }

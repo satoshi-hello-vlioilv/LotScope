@@ -276,6 +276,7 @@ impl Edit {
         // 値が使う作った基準の数を、パネルに写す（今の画面の changed の syncBases）
         let own = super::compose::own_list(&self.layout);
         let Some(c) = self.compose.as_mut() else { return };
+        c.push_side();
         super::compose::sync_bases(&mut c.p, &own);
         let np = c.p.clone();
         put_panel(&mut self.layout, &c.id, np);
@@ -322,12 +323,14 @@ impl Edit {
 
     /// 当てる（onApply: 組む前の形を元に戻すの控えに残してから当てる）。→ 知らせ。
     pub fn compose_apply(&mut self) -> Option<String> {
-        let c = self.compose.take()?;
+        let mut c = self.compose.take()?;
+        c.push_side();
         self.panel(&c.id)?;
         put_panel(&mut self.layout, &c.id, c.base.clone());
         let np = c.p.clone();
         self.commit(|l| put_panel(l, &c.id, np));
-        Some("当てました（保存するまでは、この PC の画面だけです）".into())
+        // 書きかけの計算を残していれば、そのことを知らせる（黙って前の式や計算の無い形で当てない）
+        Some(c.bad_note().unwrap_or_else(|| "当てました（保存するまでは、この PC の画面だけです）".into()))
     }
 
     /// やめる（onCancel: 組む前に戻す。足したばかりのパネルは足したのも取り消す）。→ 知らせ。

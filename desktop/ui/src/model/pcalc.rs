@@ -164,6 +164,8 @@ impl Compose {
         let names = base_names(own);
         // 長期推移の「見るもの」が割る数を決める間は、割る数の札と灰の札の段（基準の数）を出さない
         let lt = super::ltkind::kind(&self.p).is_some();
+        // 合わせるデータは割る数を持たない（割るのは「計算する」の式）
+        let side = self.side.is_some();
         let fm = &self.p["fmt"];
         let num = |v: f64, m: &Value| panel::meas_fmt(fm, m).text(v);
         let items = ms
@@ -179,11 +181,11 @@ impl Compose {
                     out: prev(m, j, ans, raws, ex.as_ref(), &num),
                     quick: QUICK.iter().find(|q| **q == cur(m)).map(|q| q.to_string()),
                     dec: m["dec"].as_u64(),
-                    per: (s(m, "agg") != "base" && !lt).then(|| s(m, "per").to_string()),
+                    per: (s(m, "agg") != "base" && !lt && !side).then(|| s(m, "per").to_string()),
                     unit_ph: if m["utext"].is_null() {
                         let hint = match &fm["utext"] {
                             Value::String(t) => t.clone(),
-                            _ => panel::unit(&json!({"source": self.p["source"]}), m),
+                            _ => panel::unit(&json!({"source": self.t()["source"]}), m),
                         };
                         if hint.is_empty() {
                             "書式のまま".into()
@@ -264,7 +266,7 @@ pub fn jnum(x: f64) -> Value {
 
 impl Compose {
     fn meas_mut(&mut self, i: usize) -> Option<&mut Map<String, Value>> {
-        self.p["body"]["measures"].get_mut(i).and_then(Value::as_object_mut)
+        self.t_mut()["body"]["measures"].get_mut(i).and_then(Value::as_object_mut)
     }
 
     /// 式を当てる（PivotCalc の set）。読めなければ理由（当てない。直すまで段に出す）。→ 変わったか。
@@ -313,7 +315,7 @@ impl Compose {
 
     /// 単位の字。どれかの値に単位を決めたら、まだ決めていない値は「単位なし」にする（パネルの書式の単位を重ねない）。→ 変わったか。
     pub fn set_unit(&mut self, i: usize, v: &str) -> bool {
-        let ms = match self.p["body"]["measures"].as_array_mut() {
+        let ms = match self.t_mut()["body"]["measures"].as_array_mut() {
             Some(ms) if i < ms.len() => ms,
             _ => return false,
         };
@@ -343,7 +345,7 @@ impl Compose {
 
     /// すべての式のある値で、見出しに式を出す（show）・出さない。
     pub fn set_all_head(&mut self, show: bool) {
-        for m in self.p["body"]["measures"].as_array_mut().into_iter().flatten() {
+        for m in self.t_mut()["body"]["measures"].as_array_mut().into_iter().flatten() {
             let Some(o) = m.as_object_mut() else { continue };
             if !o.get("expr").is_some_and(super::slice::truthy) {
                 continue;
@@ -382,7 +384,7 @@ impl Compose {
 
     /// 割る数を当てる（setPer）。単位は「本/直」「t/直」に（見出しには式も割る数も出さない）。name が空なら割らない。
     pub fn set_per(&mut self, i: usize, name: &str, own: &Value) {
-        let (work, fu) = (s(&self.p, "source") == "work", self.p["fmt"]["utext"].clone());
+        let (work, fu) = (s(self.t(), "source") == "work", self.p["fmt"]["utext"].clone());
         let unit = base_of(name, own).map(|b| b.unit).unwrap_or_default();
         let Some(m) = self.meas_mut(i) else { return };
         let agg = m.get("agg").and_then(Value::as_str).unwrap_or("").to_string();
@@ -426,7 +428,7 @@ impl Compose {
             return Err(format!("値は {MAX_MEASURES} つまでです"));
         }
         let dec = if b.fixed || b.unit == "%" { 0 } else { 1 };
-        if let Some(l) = self.p["body"]["measures"].as_array_mut() {
+        if let Some(l) = self.t_mut()["body"]["measures"].as_array_mut() {
             l.push(json!({"agg": "base", "base": name, "utext": b.unit, "dec": dec}));
         }
         Ok(())
@@ -541,7 +543,7 @@ pub struct PopVm {
 
 impl Compose {
     fn is_work(&self) -> bool {
-        s(&self.p, "source") == "work"
+        s(self.t(), "source") == "work"
     }
 
     /// 数える組みの鍵（numKey）。

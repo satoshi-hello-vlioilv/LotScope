@@ -136,10 +136,10 @@
     const key = inside ? (a.matches("[data-vf-search]") ? "[data-vf-search]" : a.dataset.vfV != null ? `[data-vf-v="${CSS.escape(a.dataset.vfV)}"]`
       : a.closest(".vf-crow") ? `.vf-crow[data-i="${a.closest(".vf-crow").dataset.i}"] ${a.matches("[data-vf-op]") ? "[data-vf-op]" : "[data-vf-val]"}` : "") : "";
     const caret = key && a.selectionStart != null ? [a.selectionStart, a.selectionEnd] : null;
-    const items = root.querySelector(".vf-items"), top = items ? items.scrollTop : 0;
+    const kept = [".vf-items", ".vf-cbody"].map((s) => [s, root.querySelector(s)?.scrollTop || 0]);
     root.innerHTML = html;
     root.querySelectorAll("[data-vf-all][data-mixed]").forEach((x) => { x.indeterminate = true; });
-    const it2 = root.querySelector(".vf-items"); if (it2) it2.scrollTop = top;
+    kept.forEach(([s, top]) => { const x = root.querySelector(s); if (x) x.scrollTop = top; });
     if (key) { const b = root.querySelector(key); if (b) { b.focus({ preventScroll: true }); if (caret && b.setSelectionRange) try { b.setSelectionRange(...caret); } catch (_) { /* 選べない欄 */ } } }
   }
 
@@ -194,17 +194,8 @@
     document.body.append(el);
     const k = { el, o };
     const c = create(o, { paint: () => k.paint && k.paint() });
-    const place = () => {
-      el.style.maxHeight = "";
-      if (o.anchor && o.anchor.isConnected) TPA.placeBelow(el, o.anchor, o.align || "left");
-      else TPA.placeAt(el, o.x || 100, o.y || 100);
-      // 下に入りきらなければ、まず値の並びを縮め（320px まで）、それでも入らなければ上へずらす（面の下が切れて OK に届かない所を作らない）
-      const top = el.getBoundingClientRect().top, room = innerHeight - top - 8;
-      if (el.offsetHeight > room) {
-        if (room >= 320) el.style.maxHeight = `${room}px`;
-        else el.style.top = `${Math.max(8, innerHeight - Math.min(el.offsetHeight, innerHeight - 16) - 8)}px`;
-      }
-    };
+    // 下に入りきらなければ、まず値の並びと条件を縮め（460px まで）、それでも入らなければ上へずらす（面の下が切れて OK に届かない所を作らない）
+    const place = () => TPA.placeFit(el, { anchor: o.anchor, align: o.align || "left", x: o.x || 100, y: o.y || 100, keep: 460 });
     // 描き直すたびに置き直す（条件で絞るを開くと面が伸び、1280×720 で下の OK が窓の外に出た: 2026-10-colfilter の自分の確かめ）
     k.paint = bind(el, c, o, {
       after: () => place(),

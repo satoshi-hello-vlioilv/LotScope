@@ -511,8 +511,8 @@ fn rest_text(xs: &[(usize, &str, bool)]) -> String {
     if on.is_empty() {
         return String::new();
     }
-    let t = on.iter().map(|x| format!("{} {} {}", if x.2 { "古い方の" } else { "ほか" }, x.0, x.1)).collect::<Vec<_>>().join("・");
-    format!("{t}{}（大きくすると増えます）", if on.iter().any(|x| x.2) { "は省いています" } else { "" })
+    let t = on.iter().map(|x| format!("{} {} {}", if x.2 { "古い" } else { "ほか" }, x.0, x.1)).collect::<Vec<_>>().join("・");
+    format!("{t}{}（広げると出ます）", if on.iter().any(|x| x.2) { "は省略" } else { "" })
 }
 
 /// 表を組む（図と下の知らせ）。
@@ -651,7 +651,15 @@ pub fn table(p: &Value, d: &Value, w: f32, h: f32, measure: Measure) -> (Table, 
         ncolor: super::look::hex_of(&fm["ncolor"]),
         empty: "",
     };
-    (t, rest_text(&[(hidden_cols, "列", old_cols), (body - n, "行", old_rows)]))
+    // 総計の列の計算（不良率など）が、そろう期間だけの計のとき: 使った数と期間を言う
+    let sums = if super::slice::truthy(&p["link"]) && super::slice::truthy(&p["body"]["grand"]) {
+        super::link::spans(d, &super::fmt::num)
+    } else {
+        Vec::new()
+    };
+    let sums = sums.into_iter().map(|(name, sum, short)| format!("総計の{name}＝{sum}（{short}）"));
+    let rest = rest_text(&[(hidden_cols, "列", old_cols), (body - n, "行", old_rows)]);
+    (t, sums.chain((!rest.is_empty()).then_some(rest)).collect::<Vec<_>>().join("・"))
 }
 
 /// 表の値をタブ区切りに（今の画面の tableTsv）: 出さなかった列・行も全部。列をまたぐ見出しは始めの列だけに書き、縦にまとめた行の見出しは
@@ -772,7 +780,7 @@ mod tests {
         let (t, note) = table(&p, &d, 560., 200., &estimate);
         let cols: Vec<&str> = t.heads.iter().filter(|h| h.kind == HeadKind::Col).map(|h| h.text.as_str()).collect();
         assert_eq!(cols.last(), Some(&"2026-09-20"), "いちばん新しい日を残す");
-        assert_eq!(note, format!("古い方の {} 列は省いています（大きくすると増えます）", 20 - cols.len()));
+        assert_eq!(note, format!("古い {} 列は省略（広げると出ます）", 20 - cols.len()));
         assert_eq!(t.rows[0].cells.last().map(|c| c.text.as_str()), Some("20"), "総計は出さなかった列も入れた計");
         assert!(t.fs >= 12. && t.cols.iter().map(|c| c.0).sum::<f32>() < 560.);
         // 日付でない列は前から・ほか n 列
@@ -785,7 +793,7 @@ mod tests {
         );
         let (t, note) = table(&p, &d, 260., 90., &estimate);
         assert_eq!((t.heads[1].text.as_str(), t.rows[0].names[0].text.as_str()), ("CR1", "（全体）"));
-        assert!(note.starts_with("ほか ") && note.ends_with(" 列（大きくすると増えます）"), "{note}");
+        assert!(note.starts_with("ほか ") && note.ends_with(" 列（広げると出ます）"), "{note}");
     }
 
     #[test]
@@ -795,7 +803,7 @@ mod tests {
         assert_eq!(t.fs, 11.);
         let names: Vec<&str> = t.rows.iter().map(|r| r.names[0].text.as_str()).collect();
         assert_eq!(names[names.len() - 2..], ["2026-09-30", "総計"]);
-        assert_eq!(note, format!("古い方の {} 行は省いています（大きくすると増えます）", 30 - (names.len() - 1)));
+        assert_eq!(note, format!("古い {} 行は省略（広げると出ます）", 30 - (names.len() - 1)));
         assert!(t.head_h + t.rows.iter().map(|r| r.h).sum::<f32>() <= 201.5);
         // 並べ替えた表は、並びの下から
         let (t, note) = table(&json!({"sort": "desc", "body": {"grand": true}}), &d, 300., 200., &estimate);

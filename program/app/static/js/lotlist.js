@@ -1433,10 +1433,7 @@
     if (!m.hidden) { closeViewMenu(); return; }
     renderViewMenu(); m.hidden = false; b.setAttribute("aria-expanded", "true");
     TPA.placeBelow(m, b, "right");
-    const off = TPA.dismissable(m, closeViewMenu, { keep: b, event: "mousedown" });   // つまみ・選択欄を触るので mousedown で見る
-    const fit = () => TPA.placeBelow(m, b, "right");                                    // 窓の大きさを変えたら、画面の下端に収め直す
-    addEventListener("resize", fit);
-    viewOff = () => { off(); removeEventListener("resize", fit); };
+    viewOff = TPA.dismissable(m, closeViewMenu, { keep: b, event: "mousedown" });   // つまみ・選択欄を触るので mousedown で見る
     requestAnimationFrame(() => $("#llGap").focus());
   }
 

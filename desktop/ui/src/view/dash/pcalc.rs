@@ -733,7 +733,7 @@ fn per_btn(per: &str, open: bool) -> Div {
 }
 
 /// 面の中の小さなボタン（.cp-back・.cp-ft button: 高さ 28・白い地・枠）。
-fn small_btn(t: &str) -> Div {
+pub(super) fn small_btn(t: &str) -> Div {
     div()
         .flex()
         .flex_none()

@@ -118,12 +118,19 @@
   /** 数値ラベルの字（版 3.50.1）: 値ごとの桁（measures の dec）があればその桁。系列の名前が分かれば、その系列の値の桁（SDEC）。
       パネルの書式で桁・表示形式を決めていれば、そちらが勝つ（measFmt と同じ決まり）。目盛りは nf のまま（桁で 0.25 が 0 にならない） */
   let SDEC = new Map(), LDEC = null;
+  /** 別のデータを合わせた答えの率（達成率・計算の %）か。値の札と、率だけの目盛りに % を付ける（版 3.194.0。3,700.0 が件数に見えた） */
+  const isPct = (m) => !!m && (m.role === "rate" || (m.role === "calc" && m.utext === "%"));
+  /** その側の目盛りが率だけか（率だけの側は目盛りの字に % が付くので、左の余白を PCT_PL に広げる: 「4,000%」の頭が切れた） */
+  const sidePct = (ms, series, side) => { const on = series.filter((q) => q.axis === side); return on.length > 0 && on.every((q) => isPct(ms[q.j])); };
+  const PCT_PL = 54;
+  let PCTS = new Map(), LPCT = false;      // 値の名 → 率か・名前の分からない所（SDEC・LDEC と同じ決まり）
+  const pctNf = (on) => (v) => { const t = nf(v); return on && t && !F.num ? `${t}%` : t; };
   function lf(v, name) {
-    const dg = name != null && SDEC.has(name) ? SDEC.get(name) : LDEC;
-    if (dg == null || F.digits != null || F.num) return nf(v);
+    const dg = name != null && SDEC.has(name) ? SDEC.get(name) : LDEC, out = pctNf(name != null && PCTS.has(name) ? PCTS.get(name) : LPCT);
+    if (dg == null || F.digits != null || F.num) return out(v);
     const keep = F;
     F = { ...F, digits: dg, unit: F.unit && F.unit !== "auto" ? F.unit : "none" };
-    try { return nf(v); } finally { F = keep; }
+    try { return out(v); } finally { F = keep; }
   }
   /** 系列・項目の色（書式で名前に色を決めていれば、その色） */
   // 描いた色は USED に控える（版 3.41.0。組む所の「系列」の見本は、描いた色そのもの: 見本と線の色が食い違っていた）
@@ -270,14 +277,16 @@
     return "#" + c.map((v) => Math.round(v * k).toString(16).padStart(2, "0")).join("");
   }
   /** 数値ラベルを 1 つ置く: ほかのラベル（placed）と重なる・描く所（top〜bottom・左右）を出るなら置かない → <text> か "" */
-  function labelAt(placed, cx, by, text, color, W, top = -Infinity, bottom = Infinity, plate = false) {
+  function labelAt(placed, cx, by, text, color, W, top = -Infinity, bottom = Infinity, plate = false, ink = "") {
     const w = String(text).length * 6.4 + 4, b = { x0: cx - w / 2, x1: cx + w / 2, y0: by - 11, y1: by + 2 };
     if (b.x0 < 0 || b.x1 > W || b.y0 < top || b.y1 > bottom + 2) return "";   // 底の線の下は軸の字の所（版 3.183.0: 前は 14px まで許し、軸の日付に重なった）
     if (placed.some((o) => b.x0 < o.x1 && o.x0 < b.x1 && b.y0 < o.y1 && o.y0 < b.y1)) return "";
     placed.push(b);
     // plate: 線を避けられないときは、字の下に白い札を敷く（線の切れ端が字に掛からない）
     return (plate ? `<rect x="${b.x0 - 1}" y="${b.y0 - 1}" width="${w + 2}" height="${b.y1 - b.y0 + 3}" rx="3" fill="#fff" opacity=".94"/>` : "")
-      + `<text x="${cx}" y="${by}" text-anchor="middle" class="pv-vl${color ? " pv-vt" : ""}"${color ? ` style="--vt:${textInk(color)};--vn:${color}"` : ""}>${esc(text)}</text>`;
+      + `<text x="${cx}" y="${by}" text-anchor="middle"`
+      + ` class="pv-vl${ink ? " pv-in" : color ? " pv-vt" : ""}"${ink ? ` style="stroke:${ink};stroke-width:4px;paint-order:stroke;stroke-linejoin:round"`
+        : color ? ` style="--vt:${textInk(color)};--vn:${color}"` : ""}>${esc(text)}</text>`;
   }
   /** 横の字を傾けたときに下に足す余白（いちばん長い字から） */
   const tiltPad = (names) => { const rot = F.xrot ? +F.xrot : 0, len = Math.min(14, Math.max(2, ...names.map((t) => String(t).length))); return rot === 90 ? len * 8 : rot === 45 ? len * 5.5 : 0; };
@@ -332,8 +341,8 @@
   /** 余白（詰めた形は小さく）と、横の傾向の面の幅（詰めた形は 0） */
   const pad = (ctx, wide, tight) => (ctx.compact ? tight : wide);
   const sideW = (ctx) => (ctx.compact ? 0 : 250);
-  /** 数値ラベルの間引き: 字の幅が 1 本ぶんの幅に入らなければ、何本おきかに */
-  const thinOf = (vals, slot, text = nf) => Math.max(1, Math.ceil(Math.max(0, ...vals.map((v) => (v ? text(v).length * 6.2 + 4 : 0))) / Math.max(slot, 1)));
+  /** 数値ラベルの間引き: 字の幅が 1 本ぶんの幅に入らなければ、何本おきかに（% は 2 字分の幅） */
+  const thinOf = (vals, slot, text = nf) => Math.max(1, Math.ceil(Math.max(0, ...vals.map((v) => (v ? text(v).replace("%", "00").length * 6.2 + 4 : 0))) / Math.max(slot, 1)));
   const statsBox = (title, rows, note = "") => `<div class="pv-stats"><b>${esc(title)}</b><table>${rows.map(([k, v, cls]) => `<tr${cls ? ` class="${cls}"` : ""}><th>${esc(k)}</th><td>${esc(typeof v === "number" ? fmt(v) : v)}</td></tr>`).join("")}</table>${note ? `<small class="pv-cnote">${note}</small>` : ""}</div>`;
 
   /* ---- 答えの読み方 ---- */
@@ -398,7 +407,10 @@
     const m0 = ctx.d.measures[0], sameCalc = (x) => m0.role === "calc" && (m0.utext || "") === (x.utext || "");
     const oneAxis = (j) => { const x = ctx.d.measures[j]; return ctx.oneAxis && x.role !== "rate" && (x.role !== "calc" || sameCalc(x)); };
     const series = trendSeries({ ctx, m: ctx.m, d: ctx.d, ax, L, n: ax.ticks.length, oneAxis }, mode);
-    const lay = (more) => { const t = trendLayout(ctx, L, ax, series.some((q) => q.axis === "right"), more); t.series = series; return Object.assign(t, trendScale(t)); };
+    const lay = (more) => {
+      const t = trendLayout(ctx, L, ax, series.some((q) => q.axis === "right"), more, sidePct(ctx.d.measures, series, "left"));
+      t.series = series; return Object.assign(t, trendScale(t));
+    };
     let t = lay(0);
     t.layers = areaLayers(t);
     if (ctx.compact && areaNamed(ctx.m, ctx.d, ctx.H, F)) {      // 層の中に入らない名は右の端へ（その分だけ右を空ける。areaNamed）
@@ -434,18 +446,18 @@
   }
   /** 推移の置き場: 余白（pl・pr・pt・pb）・描く所の幅と高さ（iw・ih）・横の位置 x(i)・棒の幅 bw・項目の軸の置き方 cat。
       hasRight … 右の目盛りの系列があるか（trendSeries の後で決める。書式で 1 つ目の系列を右へ移しても空ける） */
-  function trendLayout(ctx, L, ax, hasRight, more = 0) {
+  function trendLayout(ctx, L, ax, hasRight, more = 0, pctL = false) {
     const { m, d, s, W, H } = ctx, n = ax.ticks.length, months = L === 1 && ax.part === "date";
     const lab = (k) => m.lab(L, k);
     const tickOf = (k) => (ax.cat ? lab(k) : tickText(k, ax.part));
     // 右の目盛りを描くときは、目盛りの字の分だけ右を空ける（詰めた形の 40px では字が棒に重なった: 2026-10-dashlink の採点）
     // 基準線があれば、その名前の分も右を空ける（refPad。cut … 足した空き: 右の目盛りの字と補助線の右の端はこの分だけ左へ）
     const base = (hasRight ? Math.max(56, pad(ctx, 60, 40)) : pad(ctx, 60, 16)) + more, { pr, off } = refPad(base, hasRight), cut = pr - base;
-    const pl = pad(ctx, 60, 44), pt = months ? 30 : LBL.top ? 22 : 12, iw = W - pl - pr;
+    const pl = pad(ctx, 60, pctL ? PCT_PL : 44), pt = months ? 30 : LBL.top ? 22 : 12, iw = W - pl - pr;
     const cat = ax.cat ? catAxis(ax.ticks.map(tickOf), iw, H, ctx) : null;      // 項目の軸は字の幅で置き方を決める（版 3.47.0）
     const pb = pad(ctx, 40, 26) + (cat ? cat.extra : tiltPad(ax.ticks.map(tickOf))), ih = H - pt - pb;
     const x = (i) => pl + iw * (i + 0.5) / Math.max(n, 1), bw = Math.max(2, Math.min(40, iw / Math.max(n, 1) * 0.7));
-    return { ctx, m, d, s, W, H, L, ax, n, months, lab, tickOf, pl, pr, cut, off, pt, iw, cat, pb, ih, x, bw };
+    return { hasRight, ctx, m, d, s, W, H, L, ax, n, months, lab, tickOf, pl, pr, cut, off, pt, iw, cat, pb, ih, x, bw };
   }
   /** 推移の系列 [{name, j, c, axis, kind, color, v}]（形 kind: bar・stack・line・area・sarea。軸 axis: left・right） */
   function trendSeries(t, mode) {
@@ -527,7 +539,8 @@
     // 補助線は描く所の右の端まで（前は右の余白 56px で止まり、右の目盛りが無い図では右端の棒が線の外に出た）
     const vals = (side) => series.filter((q) => q.axis === side).flatMap((q) => q.v), wL = wholeTop(vals("left"), maxL, loL), wR = wholeTop(vals("right"), maxR, loR);
     // 負にならない値（ロット数 など）の側には、0 をそろえるために延ばした負の目盛りの字を出さない（「-20 本」と出た。版 3.185.0）
-    const nfOf = (side) => { const pos = vals(side).every((v) => v == null || v >= 0); return (v) => (pos && v < 0 ? "" : nf(v)); }, nL = nfOf("left"), nR = nfOf("right");
+    const nfOf = (side) => { const pos = vals(side).every((v) => v == null || v >= 0); const f = pctNf(sidePct(t.d.measures, series, side)); return (v) => (pos && v < 0 ? "" : f(v)); };
+    const nL = nfOf("left"), nR = nfOf("right");
     let g = left ? axisY(pl, pt, ih, maxL, false, t.W - t.pr + 56, series.some((q) => q.axis === "left" && q.kind === "bar") ? COLORS[0] : MUTED, nL, loL, true, wL) : "";
     if (rq) g += axisY(pl, pt, ih, maxR, true, W, rq.extra ? rq.color : COLORS[1], nR, loR, !left, wR);
     // 目盛りの字の枠（版 3.182.0）: 値の札の障りにする（前は右の端の日の札が右の目盛りの字に重なった）
@@ -712,9 +725,10 @@
     const bars = barQ.flatMap((q) => q.v.map((v, i) => (v ? { x0: x(i) - bw / 2, x1: x(i) + bw / 2, y0: Math.min(zero(q), y(v, q)), y1: Math.max(zero(q), y(v, q)) } : null)).filter(Boolean));
     // 札には 2px の白い縁がある: 棒の頭のすぐ上に置けば頭を欠き、棒の幅いっぱいに置けば棒が上下 2 つに見えた（版 3.184.0 の 3 回目の採点）
     const onBar = (b) => bars.some((o) => b.x0 < o.x1 && o.x0 < b.x1 && b.y0 < o.y1 && o.y0 < b.y1 + 2);
-    const inBar = (b) => bars.some((o) => o.x0 <= b.x0 - 4 && b.x1 + 4 <= o.x1 && o.y0 <= b.y0 && b.y1 <= o.y1);
+    const inBar = (b) => bars.some((o) => o.x0 <= b.x0 - 4 && b.x1 + 4 <= o.x1 && o.y0 <= b.y0 - 3 && b.y1 <= o.y1);
     const shown = new Map();         // 同じ日に同じ値の系列は、ラベルを 1 つにまとめる（字の色は墨）
-    // 1 点の札を置く → 置けたか（同じ値の系列の札が済んでいれば置けたのと同じ）。turn … "peak"＝いちばん高い点・"last"＝1 つも置けなかった系列の最後の手（下）
+    // 1 点の札を置く → 置けたか（同じ値の系列の札が済んでいれば置けたのと同じ）。turn … "peak"＝いちばん高い点・"clean"＝1 つも置けなかった系列の、
+    // 線にも棒の端にも掛からない所・"last"＝最後の手（下に敷いてでも）
     const place = (q, v, i, turn) => {
       const pos = serFmt(q.name).label, tint = series.length > 1 ? q.color : "";
       const same = lineQ.filter((r) => r !== q && r.v[i] === v);
@@ -726,26 +740,32 @@
       // 幅いっぱいだと縁取りが棒を横に切る）。無ければ出さない（値は点に指を置けば見える。版 3.182.0:
       // 前は札を線の上に敷き、線が点の手前で切れて見えた・横の候補が隣の日の棒に乗り、隣の日の値に見えた）
       const w = String(lf(v, q.name)).length * 6.4 + 4, side = w / 2 + 6;
-      const ud = (low ? [[0, 15], [0, -7]] : [[0, -7], [0, 15]]).map(([dx, dy]) => [x(i) + dx, cy + dy]);
+      // 右の目盛りがあれば、字の右の端を描く所の中に収める（「3.2万%」が右の「4万%」に触れた。全角と % は 2 つ分。版 3.194.0）
+      const text = String(lf(v, q.name)), wide = (text.length + (text.match(/[^\x20-\x7e]|%/g) || []).length) * 3.2 + 2, lim = t.hasRight ? t.pl + iw - wide : Infinity, x0 = Math.min(x(i), lim);
+      const ud = (low ? [[0, 15], [0, -7]] : [[0, -7], [0, 15]]).map(([dx, dy]) => [x0 + dx, cy + dy]);
+      const inner = (low ? [18, -10] : [-10, 18]).map((dy) => [x0, cy + dy]);       // 棒の中の札は色の縁の分だけ点から離す
       // 横へ逃がすのは、札が自分の点の上（下）に掛かったままの所まで（前は点の間へ出て、どの点の値か迷った。版 3.182.0）
-      const near2 = w / 2 - 4, tries = [...ud, [x(i), cy - 10], ...ud.flatMap(([, by]) => [near2 / 2, -near2 / 2, near2, -near2].map((dx) => [x(i) + dx, by]))];
+      const near2 = w / 2 - 4, tries = [...ud, [x0, cy - 10], ...ud.flatMap(([, by]) => [near2 / 2, -near2 / 2, near2, -near2].map((dx) => [x0 + dx, by]))];
       const at = ([cx, by]) => ({ x0: cx - w / 2, x1: cx + w / 2, y0: by - 11, y1: by + 2 });
       // 自動は最初の日より左・最後の日より右へ逃がさない（左の端の日の札が左へ逃げ、目盛りの数に見えた）
-      const auto = turn !== "last" && pos !== "top" && pos !== "below", inDays = ([cx]) => cx >= x(0) - 0.5 && cx <= x(n - 1) + 0.5;
+      const clean = turn === "clean", auto = !clean && turn !== "last" && pos !== "top" && pos !== "below", inDays = ([cx]) => cx >= x(0) - 0.5 && cx <= x(n - 1) + 0.5;
       // 線が 5 本以上なら、すぐ下（40px まで）に別の線の点がある札を点の下に置かない（下の点の値に見えた。版 3.185.0）
       const under = lineQ.length >= 5 && allLines.some((r) => r.v[i] != null && y(r.v[i], r) > cy + 0.5 && y(r.v[i], r) < cy + 40);
-      const free = (p) => !crosses(at(p)) && (!auto || (inDays(p) && !(under && p[1] > cy)));
+      const free = (p) => p[0] <= lim + 0.5 && !crosses(at(p)) && (!clean || !onBar(at(p)) || inBar(at(p))) && (!auto || (inDays(p) && !(under && p[1] > cy)));
       // 系列の書式で上・下を決めていれば、その側で線の脚を避けられる所（真上か真下 → その側の右・左）→ 反対の側で避けられる所 → その側に札を敷いて
       // （前は脚の上に札を敷くだけで、下にした山の値が下りの 2 本の線の間に入った: G2c-3c-2 の採点。鋭い山は下の側の横も脚に掛かる。
       // GPUI の panel::line_labels と同じ）
-      const sides = (dy) => [[side, dy], [-side, dy]].map(([dx, d]) => [x(i) + dx, cy + d]);
+      const sides = (dy) => [[side, dy], [-side, dy]].map(([dx, d]) => [x0 + dx, cy + d]);
       const near = [ud[0], ...sides(low ? 13 : -5)], far = [ud[1], ...sides(low ? -5 : 13)];
-      const order = !auto ? [...[...near, ...far].filter(free).map((p) => [p, false]), ...ud.map((p) => [p, !free(p)])]
-        : [...tries.filter((p) => free(p) && !onBar(at(p))), ...ud.filter((p) => free(p) && inBar(at(p)))].map((p) => [p, false]);
-      const put = (p, plate) => labelAt(placed, p[0], p[1], lf(v, q.name), same.length ? "" : tint, W, Math.max(0, pt - 18.01), base0 - 3, plate);     // 上の端の値の札も入る・底の線に掛けない
+      const order = !auto ? [...[...near, ...far].filter(free).map((p) => [p, false]), ...(clean ? [] : ud.map((p) => [p, !free(p)]))]
+        : [...tries.filter((p) => free(p) && !onBar(at(p))), ...inner.filter((p) => free(p) && inBar(at(p)))].map((p) => [p, false]);
+      const put = (p, plate) => labelAt(placed, p[0], p[1], lf(v, q.name), same.length ? "" : tint, W,
+        Math.max(0, pt - 18.01), base0 - 3, plate, !plate && inBar(at(p)) ? textInk(q.color) : "");     // 上の端の値の札も入る・底の線に掛けない
       // いちばん高い点が棒の中にあって置けないときは、その棒の値の札の上へ（低い点だけに値が付き、最大が読めなかった。版 3.185.0）
-      if (turn === "peak" && auto && bars.some((o) => o.x0 < x(i) && x(i) < o.x1 && o.y0 <= cy && cy <= o.y1)) {
-        const over = [...placed, ...bars].filter((o) => o.x0 < x(i) + w / 2 && o.x1 > x(i) - w / 2).map((o) => o.y0), p = [x(i), Math.min(...over) - 5];
+      // ほかの線の点がその上にある日は飛ばさない（合計の 114 が積の点の上に乗り、積の値に見えた。版 3.194.0）
+      if (turn === "peak" && auto && !allLines.some((r) => r !== q && r.v[i] != null && y(r.v[i], r) < cy)
+        && bars.some((o) => o.x0 < x(i) && x(i) < o.x1 && o.y0 <= cy && cy <= o.y1)) {
+        const over = [...placed, ...bars].filter((o) => o.x0 < x(i) + w / 2 && o.x1 > x(i) - w / 2).map((o) => o.y0), p = [x0, Math.min(...over) - 5];
         if (free(p)) order.push([p, false]);
       }
       let txt = "";
@@ -763,7 +783,9 @@
       // 自動で 1 つも置けない系列（棒が細かく並ぶ図）は、大きい値から順に、札を敷いてでも 1 つは出す（数値を付けたのに何も出ないと、消えたと見える）
       const some = pts.map(([v, i]) => place(q, v, i)).some(Boolean) || done.has(q);
       // 線が 5 本以上なら出さない（点が混んだ所の横に出た数が、隣の点の値に見えた。版 3.185.0）
-      if (!some && lineQ.length < 5) q.v.map((v, i) => [v, i]).filter(([v]) => v != null).sort((a, b) => b[0] - a[0]).some(([v, i]) => place(q, v, i, "last"));
+      if (some || lineQ.length >= 5) return;
+      const tops = q.v.map((v, i) => [v, i]).filter(([v]) => v != null).sort((a, b) => b[0] - a[0]);
+      ["clean", "last"].some((turn) => tops.some(([v, i]) => place(q, v, i, turn)));
     });
     return { g, thin, placed: placed.filter((o) => !o.pt) };
   }
@@ -878,13 +900,13 @@
     let g = "";
     if (dir !== "bar") {
       // 名前の置き方は字の幅で決める（1 段 → 2 段 → 斜め。書式で向きを決めていれば、その向き。版 3.47.0）
-      const bands = upBands(m, d, data), pl = pad(ctx, 60, 44), pr = pad(ctx, 20, 10), pt = (LBL.top ? 22 : 12) + (bands ? 18 : 0), iw = W - pl - pr;
+      const bands = upBands(m, d, data), pl = pad(ctx, 60, LPCT ? PCT_PL : 44), pr = pad(ctx, 20, 10), pt = (LBL.top ? 22 : 12) + (bands ? 18 : 0), iw = W - pl - pr;
       const xs = bands ? data.map((r) => tickLabel(m, d, r)) : names;
       let cat = catAxis(xs, iw, H, ctx);
       // 帯のある図は、もう少し立てれば全部の日付が入るなら 60° に（9 月だけが並び 10 月が出ない、をなくす）
       if (bands && cat.every > 1) { const c2 = catAxis(xs, iw, H, ctx, 1, 60); if (c2.every === 1) cat = c2; }
       const pb = pad(ctx, 56, 30) + cat.extra, ih = H - pt - pb, gw = iw / Math.max(data.length, 1), bw = Math.max(2, Math.min(36, gw * 0.8 / series.length));
-      g += axisY(pl, pt, ih, max, false, W - pr + 56, MUTED, nf, lo, true, wholeTop(span, max, lo));
+      g += axisY(pl, pt, ih, max, false, W - pr + 56, MUTED, pctNf(LPCT), lo, true, wholeTop(span, max, lo));
       const ticks = bandTicks(data.length, cat.every, bands), ns = series.length, lolli = dir === "lollipop", cands = [], bodies = [];
       // 数値ラベルが両方: 棒の中に入る棒は中だけ・入らない棒は上（同じ数を 2 つ書かない。横棒と同じ）
       const inFit = (v, q) => LBL.inside && !lolli && v && Math.abs(ih * frac(v) - ih * z) >= 16 && bw >= lf(v, q.name).length * 6.2 + 2;
@@ -2061,7 +2083,7 @@
   function draw(kind, ctx) {
     const def = byKey.get(kind) || byKey.get("column");
     const H = ctx.H || (kind === "bar" || kind === "hstack" || kind === "hstack100" ? Math.max(260, Math.min(900, 26 * dataRows(ctx.m).length + 60)) : kind === "donut" ? 320 : kind === "diag45" ? 420 : kind === "xbar" ? 380 : 300);
-    const keep = [COLORS, F, LBL.top, LBL.inside, USED, SER, SDEC, LDEC, CATF, DRL, RANK, OFF];
+    const keep = [COLORS, F, LBL.top, LBL.inside, USED, SER, SDEC, LDEC, CATF, DRL, RANK, OFF, PCTS, LPCT];
     DRL = !!ctx.drill;
     if (ctx.colors) COLORS = ctx.colors;
     CATF = ctx.catColor || null;
@@ -2073,10 +2095,13 @@
     // 値ごとの桁（版 3.50.1）: 数値ラベルは系列の値の桁（名前で引く）。名前の分からない所は、グラフにする値の桁。目盛りは自動のまま
     const ms = (ctx.d && ctx.d.measures) || [];
     SDEC = new Map(ctx.measName ? ms.filter((m) => m.dec != null).map((m) => [ctx.measName(m), m.dec]) : []);
-    LDEC = (ms[Math.min((ctx.s && ctx.s.chartAt) || 0, Math.max(ms.length - 1, 0))] || {}).dec ?? null;
+    const m0 = ms[Math.min((ctx.s && ctx.s.chartAt) || 0, Math.max(ms.length - 1, 0))];
+    LDEC = (m0 || {}).dec ?? null; LPCT = isPct(m0);
+    PCTS = new Map(ctx.measName ? ms.map((m) => [ctx.measName(m), isPct(m)]) : []);
     const lb = F.labels || (ctx.s && ctx.s.labels ? "top" : "none");
     LBL.top = lb === "top" || lb === "both"; LBL.inside = lb === "inside" || lb === "both";
-    try { const out = def.draw({ ...ctx, H }); return { ...out, used: [...USED], ser: [...SER] }; } finally { [COLORS, F, LBL.top, LBL.inside, USED, SER, SDEC, LDEC, CATF, DRL, RANK, OFF] = keep; }
+    try { const out = def.draw({ ...ctx, H }); return { ...out, used: [...USED], ser: [...SER] }; }
+    finally { [COLORS, F, LBL.top, LBL.inside, USED, SER, SDEC, LDEC, CATF, DRL, RANK, OFF, PCTS, LPCT] = keep; }
   }
   /* ---- 計算列の札（版 3.121.0。利用者の改良依頼 2026-11-17 の 1。採点「計算列を集計表・グラフで使う」 の N）: 一覧の集計表と、ダッシュボードの組む所で
      同じ形・同じ言葉。カラムの欄の頭に「ƒx 計算列 n」のまとまり（畳める。画面ごとに覚える）、札の 2 段目は札の幅いっぱいに式と種類。

@@ -106,6 +106,11 @@ impl Compose {
     /// 見るものを選ぶ（setLtKind）: 形・値（出来高 1 つ＋基準）・行の段（作業日の年月）・期間をそろえる。→（カラムを読み直すか, 知らせ）
     pub fn set_lt_kind(&mut self, k: &str) -> (bool, Option<String>) {
         let Some(kd) = KINDS.iter().find(|x| x.0 == k) else { return (false, None) };
+        let was = self.is_link();
+        if was {
+            self.unlink();
+            self.fields = None;
+        }
         let mut said: Vec<String> = Vec::new();
         let move_src = k != "sum" && s(&self.p, "source") != "work";
         let ms = arr(&self.body()["measures"]);
@@ -183,7 +188,7 @@ impl Compose {
         }
         self.p["body"]["grand"] = json!(false);
         let msg = (!said.is_empty()).then(|| format!("{}にしました（{}しました）", kd.1, said.join("・")));
-        (move_src, msg)
+        (move_src || was, msg)
     }
 
     /// 前の版の「長期推移＋割る数（実力の基準）」を、実力の見るものにする（liftLtPer。組む所を開いたとき）。→ 知らせ

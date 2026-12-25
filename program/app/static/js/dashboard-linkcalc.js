@@ -51,9 +51,9 @@ TPA.linkCalc = (() => {
     (used.miss || []).forEach(([m, k, n]) => { const at = `${short(k)}${n > 1 ? ` など ${n} つ` : ""}`; by.set(at, (by.get(at) || "") + m); });
     const why = [...by].map(([at, m]) => `${at}は${m}が無い`).join("・");
     const per = { 4: "年", 7: "月", 10: "日" }[(used.span || "").split("〜")[0].length];     // 軸の値ごとの数を足した計（重なりを除いた全部の計とは違う）
-    return { span: used.span ? `${short(used.span)} の${per ? `${per}ごとの数の` : ""}計` : used.none ? "" : "全部の計", why, none: !!used.none };
+    return { span: used.span ? `${short(used.span)} の${per ? `${per}ごとの` : ""}計` : used.none ? "" : "全部の計", why, none: !!used.none };
   }
-  /** 答え d のデータどうしの計算のうち、使った数が全部の計と違う物 [{name, sum: 「199 ÷ 2,964」, span: 「26/06〜26/10 の月ごとの数の計」, terms}] */
+  /** 答え d のデータどうしの計算のうち、使った数が全部の計と違う物 [{name, sum: 「199 ÷ 2,964」, span: 「26/06〜26/10 の月ごとの計」, terms}] */
   const spans = (d, num) => ((d && d.measures) || []).filter((m) => m.role === "calc").flatMap((m) => {
     const u = ((d.link || {}).calcs || [])[m.calc];
     return u && u.span ? [{ name: m.name, sum: sumText(m, u, num), span: spanText(u).span, short: short(u.span), terms: u.terms }] : [];

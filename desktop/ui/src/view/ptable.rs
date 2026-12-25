@@ -26,14 +26,6 @@ struct Skin {
     other_ink: u32,
 }
 
-/// 地 a に字の色 b を t だけ混ぜる（CSS の color-mix(in srgb)）。
-fn mix(a: u32, b: u32, t: f32) -> u32 {
-    [16, 8, 0].iter().fold(0, |acc, sh| {
-        let (x, y) = (((a >> sh) & 255) as f32, ((b >> sh) & 255) as f32);
-        acc | (((x + (y - x) * t).round() as u32) << sh)
-    })
-}
-
 fn skin(ink: Ink) -> Skin {
     if ink.surface == pal::SURFACE {
         return Skin {
@@ -49,7 +41,7 @@ fn skin(ink: Ink) -> Skin {
             other_ink: tbl::OTHER_INK,
         };
     }
-    let m = |t: f32| mix(ink.surface, ink.ink, t);
+    let m = |t: f32| crate::theme::mix(ink.surface, ink.ink, t);
     Skin {
         head: m(0.22),
         name: m(0.07),

@@ -4,8 +4,8 @@
 use crate::theme::{fs, pal, u, ui_font};
 use gpui::prelude::*;
 use gpui::{
-    anchored, canvas, deferred, div, point, px, rgb, size, Anchor, AnchoredPositionMode, AnyElement, Bounds, BoxShadow, Div, Entity,
-    FontWeight, Hsla, PathBuilder, SharedString, Window,
+    anchored, canvas, deferred, div, point, px, rgb, size, Anchor, AnchoredPositionMode, AnyElement, App, Bounds, BoxShadow, Div, Entity,
+    FontWeight, Hsla, PathBuilder, Pixels, SharedString, Window,
 };
 use gpui_component::input::{Input, InputState};
 
@@ -591,6 +591,66 @@ fn btn_box(h: f32, r: f32, size: f32) -> Div {
 }
 
 /// 部品を AnyElement に（並べる物の型をそろえる）。
+/// 縮めて見せる所（theme::zoomed）: 置く・描く間も同じ縮めにする（canvas の中の u は、組んだ後に呼ばれる）
+pub struct Zoomed {
+    z: f32,
+    el: AnyElement,
+}
+
+impl Zoomed {
+    pub fn new(z: f32, el: impl IntoElement) -> Self {
+        Zoomed { z, el: el.into_any_element() }
+    }
+}
+
+impl gpui::Element for Zoomed {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<gpui::ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&gpui::GlobalElementId>,
+        _: Option<&gpui::InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (gpui::LayoutId, ()) {
+        (crate::theme::zoomed(self.z, || self.el.request_layout(window, cx)), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&gpui::GlobalElementId>,
+        _: Option<&gpui::InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        crate::theme::zoomed(self.z, || self.el.prepaint(window, cx));
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&gpui::GlobalElementId>,
+        _: Option<&gpui::InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        crate::theme::zoomed(self.z, || self.el.paint(window, cx));
+    }
+}
+
 pub fn any(e: impl IntoElement) -> AnyElement {
     e.into_any_element()
 }

@@ -67,6 +67,13 @@ TPA.linkEdit = (ctx) => {
     return low.length ? `⚠ ${low.join("")}は小さすぎて 0 に見えます。別のパネルへ` : "";
   }
 
+  /** グラフに出す物の選び。値を 1 つしか描けない形・計算を描けない形では効かないので、いまの描き方だけを淡く見せる（版 3.194.0） */
+  function onlyPick() {
+    const v = (ctx.panel() || {}).visual, one = (CH.get(v) || {}).one, off = one || SUMS.has(v), cur = off ? (one ? "only" : "") : (link() || {}).only ? "only" : "";
+    const h = ctx.segs("lconly", [["only", "計算だけ"], ["", "元の数も"]], cur, "グラフに出す物");
+    return off ? h.replace('class="de-segs"', 'class="de-segs is-off"').replace(/<input /g, "<input disabled ") : h;
+  }
+
   /* ---- 描く ---- */
   const opts = (xs, cur) => xs.map(([k, n]) => `<option value="${esc(k)}"${k === cur ? " selected" : ""}>${esc(n)}</option>`).join("");
   const out = (id, html, tag = "span", cls = "") => `<${tag} class="${cls}" data-lc-out="${id}">${html}</${tag}>`;
@@ -86,7 +93,7 @@ TPA.linkEdit = (ctx) => {
     const cum = L.uses(c.expr).filter((j) => (sides()[j] || {}).build === "cum").map((j) => M[j]).join("");
     const why = c.error ? `<b class="de-lcwarn">⚠ ${esc(c.error)}</b> ${c.expr ? "前の式で表示中" : "直すまで出しません"}`
       : !sp ? "" : sp.none ? `<b class="de-lcwarn">⚠ そろう日付がありません（データの日付の単位と期間を確かめてください）</b>`
-        : a.v == null ? "計を出せません（0 で割る・足せない数）" : `${esc(sp.span)}${sp.why ? `（${esc(sp.why)}）` : ""}${cum ? `・${cum}は積み上げ（累計）` : ""}`;
+        : a.v == null ? "計を出せません（0 で割る・足せない数）" : `使った数は${esc(sp.span)}${sp.why ? `（${esc(sp.why)}）` : ""}${cum ? `・${cum}は積み上げ（累計）` : ""}`;
     const keys = kind !== "raw" ? "" : `<div class="de-lckeys"><span class="de-lch">式に入れる</span>`
       + `${sides().map((_, j) => `<button type="button" data-lc-key="${M[j]}" data-i="${i}" title="${esc(ctx.name(j))}">${M[j]}</button>`).join("")}`
       + `${L.OPS.map((k) => `<button type="button" data-lc-key="${k}" data-i="${i}">${k}</button>`).join("")}</div>`;
@@ -94,10 +101,10 @@ TPA.linkEdit = (ctx) => {
       + `<div class="de-lco is-ans"><input class="de-lcin" data-lc-name="${i}" value="${esc(c.name)}" title="${esc(c.name)}" maxlength="40" placeholder="計算の名前" aria-label="計算の名前">`
       + `${out(`ans-${i}`, val, "span", "de-lcans")}</div><button type="button" class="icon-btn de-lcx" data-lc-del="${i}"`
       + `${list.length < 2 ? " disabled" : ""} title="${list.length < 2 ? "計算は 1 つ要ります。やめるときは「1 つのデータ」を選びます" : "この計算を外す"}" aria-label="「${esc(c.name)}」を外す">×</button></div>${keys}`
-      + `<div class="de-lcf">${out(`why-${i}`, why, "span", "de-lcwhy")}`
+      + `<div class="de-lcf">${out(`why-${i}`, why, "span", "de-lcwhy")}<span class="de-lcset">`
       + `${kind === "raw" ? ctx.segs(`lcpct-${i}`, [["", "数", "計算の答えをそのまま出します"], ["pct", "%", "100 倍して % を付けます"]], c.pct ? "pct" : "", "数か % か") : ""}`
       + `${c.pct ? "" : `<label class="de-lch">単位<input class="de-lcin is-unit" data-lc-unit="${i}" value="${esc(c.unit)}" maxlength="8" placeholder="なし"></label>`}`
-      + `<select class="de-lcsel is-dec" data-lc-dec="${i}" aria-label="小数の桁">${opts([0, 1, 2, 3, 4].map((n) => [String(n), n ? `小数 ${n} 桁` : "整数"]), String(c.dec))}</select></div></div>`;
+      + `<select class="de-lcsel is-dec" data-lc-dec="${i}" aria-label="小数の桁">${opts([0, 1, 2, 3, 4].map((n) => [String(n), n ? `小数 ${n} 桁` : "整数"]), String(c.dec))}</select></span></div></div>`;
   }
   /** 日付の軸の単位（日・年月・年）がデータどうしで違うとき、いちばん粗い単位にそろえる手を出す */
   const CUTS = ["date", "ym", "year"], CUT_NAME = { date: "日", ym: "年月", year: "年" }, cutOf = (k) => (k.column === "@workday" ? k.part || "date" : k.part);
@@ -110,7 +117,8 @@ TPA.linkEdit = (ctx) => {
     return `<div class="de-lcaxis">⚠ 日付の単位が違います（${cs.map((c, i) => `${M[i]}${CUT_NAME[c]}`).join("・")}）<button type="button" class="pv-btn" data-lc-cut="${to}">${CUT_NAME[to]}にそろえる</button></div>`;
   }
   function html() {
-    const cards = sides().map((x, i) => `<div class="de-lccard"><div class="de-lcch"><b class="de-lcno">${M[i]}</b><b class="de-lcnm" title="${esc(ctx.name(i))}">${esc(ctx.name(i))}</b>`
+    const cards = sides().map((x, i) => `<div class="de-lccard" style="--rc:var(--lc-side-${i + 1})"><div class="de-lcch">`
+      + `<b class="de-lcno" style="color:var(--lc-side-${i + 1})">${M[i]}</b><b class="de-lcnm" title="${esc(ctx.name(i))}">${esc(ctx.name(i))}</b>`
       + `<button type="button" class="de-lcgo" data-de-tab="${i}" aria-label="${M[i]} ${esc(ctx.name(i))}を組む">組む ›</button></div>`
       + `<div class="de-lcmeta" title="${esc(ctx.meta(i))}">${esc(ctx.meta(i))}</div><div class="de-lct"><span>${out(`t-${i}`, total(i), "b")}${whole(x)}</span>`
       + `${ctx.segs(`build-${i}`, ctx.builds, x.build || "as", "作り方")}</div></div>`).join("");
@@ -118,7 +126,7 @@ TPA.linkEdit = (ctx) => {
     return `<div class="de-row de-top"><span class="de-l">データ</span><div class="de-lcstack"><div class="de-lccards">${cards}</div>${axisNote()}</div></div>`
       + `<div class="de-row de-top"><span class="de-l">計算</span><div class="de-lcstack">${list.map(band).join("")}`
       + `<div class="de-lcfoot"><b class="de-lcaddl">＋ 足す</b>${adds}</div></div></div>`
-      + `<div class="de-row"><span class="de-l">グラフ</span>${ctx.segs("lconly", [["only", "計算だけ"], ["", "元の数も"]], (link() || {}).only ? "only" : "", "グラフに出す物")}`
+      + `<div class="de-row"><span class="de-l">グラフ</span>${onlyPick()}`
       + `${out("graph", esc(graphNote()), "span", "de-lcwhy")}</div>`;
   }
   /** 欄は作り直さず、数・知らせだけを今の答えで書き直す（打っている間・選ぶ札を開いている間も、欄を閉じない） */

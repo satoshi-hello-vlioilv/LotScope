@@ -135,7 +135,7 @@ impl Dashboard {
     /// 窓の座標 → 図の座標と、留めた目盛りの帯の上か
     fn lot_at(&self, id: &str, a: &Area, e: Point<Pixels>, cx: &Context<Self>) -> Option<(f32, f32, bool)> {
         let b = cx.try_global::<probe::Probes>()?.0.get(&format!("lg-area={id}")).copied()?;
-        let k = f32::from(u(1.)).max(0.01);
+        let k = if self.input.edit.as_ref().and_then(|e| e.compose.as_ref()).is_some_and(|c| c.id == id) { self.comp_zoom } else { 1. };
         let (x, y) = (f32::from(e.x - b.origin.x) / k, f32::from(e.y - b.origin.y) / k);
         let band = a.scrolls && y < a.ax;
         let top = if a.scrolls && !band { self.lot_scroll.get(id).map_or(0., |s| -f32::from(s.0.offset().y) / k) } else { 0. };
@@ -357,12 +357,11 @@ impl Dashboard {
         if f.tip.is_empty() {
             return None;
         }
-        let k = f32::from(u(1.)).max(0.01);
         let wide = f.tip.iter().enumerate().map(|(i, t)| text_w(window, t, if i == 0 { 12.5 } else { 12. }, i == 0)).fold(0., f32::max);
         let w = (wide + 21.).ceil().min(TIP_W);
         let rows: f32 = f.tip.iter().map(|t| (text_w(window, t, 12.5, false) / (TIP_W - 24.)).ceil().max(1.)).sum();
         let h = rows * 18. + 14.;
-        let (x, y, ww, wh) = (hot.win.0 / k, hot.win.1 / k, ww / k, wh / k);
+        let (x, y) = hot.win;
         let left = if x + TIP_GAP + w > ww - 4. { (x - TIP_GAP - w).max(4.) } else { x + TIP_GAP };
         let top = if y + TIP_GAP + h > wh - 4. { (y - TIP_GAP - h).max(4.) } else { y + TIP_GAP };
         let line = |(i, t): (usize, &String)| {

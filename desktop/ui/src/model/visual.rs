@@ -163,6 +163,30 @@ pub fn name(k: &str) -> &str {
 }
 
 /// 形の絵（組む所の札・ほかの所の形の印。数と表・稼働の形も）。
+/// 値を 1 つしか描けない形か（DEFS の one）。
+pub fn one(k: &str) -> bool {
+    matches!(
+        k,
+        "longterm"
+            | "control"
+            | "swimlane"
+            | "column"
+            | "bar"
+            | "lollipop"
+            | "pareto"
+            | "waterfall"
+            | "stack"
+            | "stack100"
+            | "hstack"
+            | "hstack100"
+            | "stackarea"
+            | "donut"
+            | "sankey"
+            | "treemap"
+            | "heat"
+    )
+}
+
 pub fn icon(k: &str) -> &'static str {
     EXTRA.iter().chain(&OPS).chain(&DEFS).find(|x| x.k == k).map_or("", |x| x.icon)
 }

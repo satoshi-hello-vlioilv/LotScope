@@ -110,7 +110,7 @@ fn left_out(notes: &[String]) -> Option<String> {
     let parts = || notes.iter().flat_map(|n| n.split('・'));
     let name = |k: &str| {
         let mine: Vec<&str> = parts().filter(|x| x.contains(&format!(" {k}"))).collect();
-        (!mine.is_empty()).then(|| format!("{}{k}", if mine.iter().any(|x| x.starts_with("古い方の")) { "古い" } else { "" }))
+        (!mine.is_empty()).then(|| format!("{}{k}", if mine.iter().any(|x| x.starts_with("古い")) { "古い" } else { "" }))
     };
     let on: Vec<String> = ["列", "行"].iter().filter_map(|k| name(k)).collect();
     (!on.is_empty()).then(|| on.join("・"))
@@ -182,10 +182,9 @@ pub fn facets(panel: &Value, d: &Value, w: f32, h: f32, draw: impl Fn(&Value, &V
         .collect();
     // 小さな表は、何を省いたか（列か行か・日付なら古い方）を言う。直し方は、後ろの「ほか n 設備」と 1 回だけ言う
     if let Some(t) = left_out(&notes) {
-        cut = format!("入らない{t}は省いています{}", if fs.len() > shown { "" } else { "（大きくすると増えます）" });
+        cut = format!("入らない{t}は省略{}", if fs.len() > shown { "" } else { "（広げると出ます）" });
     }
-    let more =
-        if fs.len() > shown { format!("ほか {} 設備（大きくすると増えます）", fs.len() - shown) } else { String::new() };
+    let more = if fs.len() > shown { format!("ほか {} 設備（広げると出ます）", fs.len() - shown) } else { String::new() };
     let more = [cut].into_iter().chain(marks).chain([more]).filter(|x| !x.is_empty()).collect::<Vec<_>>().join("・");
     Facets { cols, cw, ch, items, more }
 }
@@ -237,10 +236,10 @@ mod tests {
         assert_eq!(got, vec![("CR1", 0xb5822a), ("L-1", 0x123456), ("X", 0xc9564a)]);
         assert!(f.more.is_empty() && f.cols == 3);
         let small = facets(&p, &d, 130., 60., draw);
-        assert_eq!((small.items.len(), small.more.as_str()), (1, "ほか 2 設備（大きくすると増えます）"));
+        assert_eq!((small.items.len(), small.more.as_str()), (1, "ほか 2 設備（広げると出ます）"));
         // 小さな図が行を切ったら、何行までかも言う（前は日付を切ったことが分からなかった）
         let cut = |p: &Value, a: &Value, w: f32, h: f32| (draw(p, a, w, h).0, "新しい方の 5 / 14 を描いています".to_string());
-        assert_eq!(facets(&p, &d, 130., 60., cut).more, "図ごとに新しい方の 5 行まで・ほか 2 設備（大きくすると増えます）");
+        assert_eq!(facets(&p, &d, 130., 60., cut).more, "図ごとに新しい方の 5 行まで・ほか 2 設備（広げると出ます）");
     }
 
     /// グラフは全部の小さな図で縦軸をそろえる: 積む形は列を合わせた値・ほかは列ごとの値の最大。書式で決めた最大と、数字の形はそのまま。
@@ -270,7 +269,7 @@ mod tests {
         let d = json!({"measures": [{"agg": "lots"}], "facets": [{"name": "A", "answer": one(3)}, {"name": "B", "answer": one(6)}]});
         let est = |t: &str, z: f32, _: bool| t.chars().count() as f32 * z;
         let go = |p: &Value, a: &Value, w: f32, h: f32| {
-            let (t, n) = super::super::long::long(p, a, w, h, 0., &est);
+            let (t, n) = super::super::long::long(p, a, w, h, &est);
             (Body::Long(t), n)
         };
         let f = facets(&json!({"visual": "longterm", "source": "work"}), &d, 900., 400., go);
@@ -289,7 +288,7 @@ mod tests {
             "facets": [{"name": "A", "answer": one(8, 1)}, {"name": "B", "answer": one(6, 2)}]});
         let est = |t: &str, z: f32, _: bool| t.chars().count() as f32 * z;
         let go = |p: &Value, a: &Value, w: f32, h: f32| {
-            let (t, n) = super::super::long::long(p, a, w, h, 0., &est);
+            let (t, n) = super::super::long::long(p, a, w, h, &est);
             (Body::Long(t), n)
         };
         let p = json!({"visual": "longterm", "source": "work", "fmt": {"refs": [{"value": 30, "label": "目標"}]}});
@@ -350,10 +349,10 @@ mod tests {
     #[test]
     fn small_tables_say_what_was_left_out() {
         let t = |xs: &[&str]| left_out(&xs.iter().map(|x| x.to_string()).collect::<Vec<_>>());
-        let old = "古い方の 7 行は省いています（大きくすると増えます）";
+        let old = "古い 7 行は省略（広げると出ます）";
         assert_eq!(t(&["", ""]), None, "省いていなければ言わない");
         assert_eq!(t(&["", old]).as_deref(), Some("古い行"), "列を省いていないのに列と言わない");
-        assert_eq!(t(&["ほか 3 列（大きくすると増えます）"]).as_deref(), Some("列"));
-        assert_eq!(t(&["ほか 3 列・古い方の 2 行は省いています（大きくすると増えます）"]).as_deref(), Some("列・古い行"));
+        assert_eq!(t(&["ほか 3 列（広げると出ます）"]).as_deref(), Some("列"));
+        assert_eq!(t(&["ほか 3 列・古い 2 行は省略（広げると出ます）"]).as_deref(), Some("列・古い行"));
     }
 }
