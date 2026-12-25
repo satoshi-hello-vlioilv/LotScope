@@ -55,6 +55,8 @@ pub enum Hit {
     EqList,
     /// ロットの流れの、レーンを広げる・まとめる・前から描く
     Lot(crate::model::lotflow::Act),
+    /// 下の段から開く面の口
+    LotFace(crate::model::lotflow::face::Which),
     /// ロットを選ぶ・外す・工程表の下へ送る・図の全体（押した所で選ぶ・触れると説明）・探す欄（幅・当たらなかったか）
     Pick(crate::model::lotflow::pick::Press),
     StepsEnd,
@@ -421,13 +423,7 @@ pub fn render(
     });
     card = super::look::frame(card, &p.look, edit_line, !editing && !sel);
     if editing {
-        card = card.shadow(vec![gpui::BoxShadow {
-            color: alpha(0x0c2230, 0.22),
-            offset: gpui::point(gpui::px(0.), u(12.)),
-            blur_radius: u(36.),
-            spread_radius: gpui::px(0.),
-            inset: false,
-        }]);
+        card = card.shadow(vec![crate::widgets::drop_shadow(0., 12., 36., alpha(0x0c2230, 0.22))]);
     }
     if ed.is_some() {
         card = card.group(format!("db-p-{}", p.id)).when(dragged, |d| d.opacity(0.55));

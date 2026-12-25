@@ -419,11 +419,17 @@ pub struct CalcEdit {
     pub name: String,
     pub expr: String,
     pub spec: Spec,
+    /// 部品の始まりの形（KINDS の名。色分けから開いたときは「条件で分ける」）
+    pub kind: &'static str,
     /// 「部品から作る」を開いているか（式がまだ無ければ開いて始める）
     pub parts: bool,
     /// 「この計算列を消す」を 1 度押した（もう一度で消す）
     pub sure: bool,
 }
+
+/// 空の欄の例（名前・式）。区分の列を作るときは、分ける形の例
+pub const EG: (&str, &str) = ("例: 板厚の差", "例: [出側板厚] - [入側板厚]");
+pub const EG_SPLIT: (&str, &str) = ("例: 板厚の区分", "例: if([板厚] >= 3, \"厚\", \"薄\")");
 
 /// 作る面の見せる値（calcHtml と式ビルダー）。
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -499,11 +505,11 @@ impl Compose {
     }
 
     /// 作る面を開く（openCalc。名前が空なら新しく作る）。
-    pub fn calc_open(&mut self, name: &str) {
+    pub fn calc_open(&mut self, name: &str, kind: &'static str) {
         let expr = text(&self.p["calc"]["formulas"], name).to_string();
         self.calc =
-            Some(CalcEdit { was: name.into(), name: name.into(), parts: expr.is_empty(), expr, spec: Spec::default(), sure: false });
-        let spec = blank("calc", &self.calc_cols());
+            Some(CalcEdit { was: name.into(), name: name.into(), parts: expr.is_empty(), expr, spec: Spec::default(), kind, sure: false });
+        let spec = blank(kind, &self.calc_cols());
         if let Some(c) = &mut self.calc {
             c.spec = spec;
         }
@@ -760,7 +766,7 @@ mod tests {
     #[test]
     fn a_new_column_is_checked_then_kept_in_the_panel() {
         let mut c = panel();
-        c.calc_open("");
+        c.calc_open("", "calc");
         let v = c.calc_vm().unwrap();
         assert_eq!((v.title.as_str(), v.go.as_str(), v.ok, v.del), ("計算列を作る", "作る", false, false));
         assert_eq!(c.calc_cols(), ["甲", "乙", "差"], "読めない列は部品に出さない");
@@ -788,7 +794,7 @@ mod tests {
     #[test]
     fn renaming_and_removing_follow_every_use() {
         let mut c = panel();
-        c.calc_open("差");
+        c.calc_open("差", "calc");
         assert_eq!((c.calc_vm().unwrap().go.as_str(), c.calc_vm().unwrap().parts), ("直す", None), "式があれば部品は畳んで始める");
         assert_eq!(c.calc_cols(), ["甲", "乙"], "直している列そのものは部品に出さない");
         c.calc.as_mut().unwrap().name = "厚み差".into();
@@ -799,7 +805,7 @@ mod tests {
         assert_eq!(c.p["calc"]["own"], json!(["厚み差"]));
 
         let mut c = panel();
-        c.calc_open("差");
+        c.calc_open("差", "calc");
         assert_eq!(c.calc_save(true).unwrap(), "計算列「差」を消しました");
         assert_eq!(c.p["body"]["rows"], json!([{"column": "設備"}]));
         assert_eq!(c.p["body"]["measures"], json!([{"agg": "lots"}]), "値が無くなればロット数");

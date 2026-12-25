@@ -2926,6 +2926,42 @@
   "desktop/ui/src/model/lotflow.rs#a_tall_sheet_moves_the_folded_summary_to_a_second_row": {
    "why": "版 3.192.0: 何本も選んでも、工程表のパネルに空きがあれば LT・長い待ちの計・凡例を出す",
    "mutation": "版 3.192.0 に流した: 2 段目を出さない → a_tall_sheet_moves_the_folded_summary_to_a_second_row が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#zoom_stays_inside_the_whole_range": {
+   "why": "版 3.193.0: なぞって・ホイールで拡大しても、データの無い範囲の外や 30 分より狭い所へ行かない。元まで広がれば「拡大中」の札が消える",
+   "mutation": "版 3.193.0 に流した: 元の範囲で止めない → zoom_stays_inside_the_whole_range が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#a_zoomed_chart_draws_only_the_range": {
+   "why": "版 3.193.0: 拡大した図の棒が、レーンの名の欄や右の平均の欄に重ならない",
+   "mutation": "版 3.193.0 に流した: 範囲の外の棒も描く → a_zoomed_chart_draws_only_the_range が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#lists_hold_every_lot_that_is_not_shown": {
+   "why": "版 3.193.0: 図に出ていないロットに、一覧から必ずたどり着ける（漏れも重なりも無い）",
+   "mutation": "版 3.193.0 に流した: 終わりのロットを描いていなくても一覧に出さない → lists_hold_every_lot_that_is_not_shown が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#a_narrow_scrolling_panel_folds_the_color_key": {
+   "why": "版 3.193.0: 狭いパネルで「前から描く」の口がパネルの外に切れない",
+   "mutation": "版 3.193.0 に流した: 選んでいないときは凡例を畳まない（前の形） → a_narrow_scrolling_panel_folds_the_color_key が FAILED"
+  },
+  "desktop/ui/src/model/lotflow/face.rs#color_view": {
+   "why": "版 3.193.0: この PC で替えた色分けは、組む所で色を決め直したら組みの色に従う。窓に読ませなくてよい色分けでは引き直さない",
+   "mutation": "版 3.193.0 に流した: 組みの色が変わっても覚えた色を重ねる → color_view が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#a_narrow_foot_keeps_what_the_colors_mean": {
+   "why": "版 3.193.0: 低いパネルでも、何の色分けか・図に多い色が何かが読める",
+   "mutation": "版 3.193.0 に流した: 凡例の範囲の字を畳まずに、後ろの色を隠す（前の形） → a_narrow_foot_keeps_what_the_colors_mean が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#a_low_panel_always_says_the_coloring": {
+   "why": "版 3.193.0: 凡例も色分けの名も両方消えて、棒の色の意味がどこにも無い形にならない",
+   "mutation": "版 3.193.0 に流した: 凡例を外した後に色分けの名を戻さない（前の形） → a_low_panel_always_says_the_coloring が FAILED"
+  },
+  "desktop/ui/src/model/lotflow.rs#a_zoomed_axis_keeps_every_date": {
+   "why": "版 3.193.0: 拡大中の札が日付を隠さない",
+   "mutation": "版 3.193.0 に流した: 札の段を 8px に戻す（日付が札に重なる） → a_zoomed_axis_keeps_every_date が FAILED"
+  },
+  "desktop/ui/src/widgets.rs#a_shadow_spreads_as_in_css": {
+   "why": "浮かぶ面・メニュー・パネルの影が、今の画面（CSS）と同じ広がりか。GPUI のぼかしは標準偏差で、CSS の数をそのまま渡すと 2 倍に広がり、面の下の札まで灰色に染めた",
+   "mutation": "drop_shadow の blur / 2. を blur に → FAILED（2026-12-25）"
   }
  }
 }

@@ -29,6 +29,8 @@ enum Side {
     Head(usize),
     All,
     Hidden(usize),
+    /// 目盛りの帯（なぞると拡大）
+    Plot,
 }
 
 /// 描いた物の置き場。lots … ロットの中の物（描いたロットの番号・工程・形）
@@ -158,6 +160,7 @@ impl Hits {
         let mut order: Vec<usize> = (0..lots.len()).collect();
         order.sort_by_key(|k| lots[*k].on);
         self.order = order;
+        self.sides.push(([sc.lw, 0., sc.tw, sc.ax - 2.], Side::Plot));
         for (i, x) in lanes.iter().enumerate() {
             self.sides.push(([0., x.y, sc.lw, x.h], Side::Lane(i)));
             if sc.rw > 0. {
@@ -337,6 +340,11 @@ fn side_tip(sc: &Scene, l: &Layout, lanes: &[Lane], side: Side) -> Vec<String> {
             lines(&["すべて広げる", "同時の作業のある設備を全部、段に分けて広げます", "設備名を押すと 1 つずつ（この画面のあいだだけ）"])
         }
         Side::All => lines(&["すべてまとめる", "同時の作業のある設備を全部、1 本にまとめます", "設備名を押すと 1 つずつ（この画面のあいだだけ）"]),
+        Side::Plot => vec![
+            if sc.range.zoomed() { format!("拡大中: {}", super::zoom_text(sc)) } else { "時刻の目盛り".into() },
+            "なぞると、その範囲に拡大します".into(),
+            "ホイールで拡大・縮小、ダブルクリックで元の範囲".into(),
+        ],
         Side::Hidden(n) => vec![
             format!("隠れた作業 {n}"),
             "まとめた帯で、後に始まった作業の下に全部が隠れています".into(),

@@ -10,11 +10,11 @@
 //      札の上に開く（作った後の採点: 1728 では下に開いて下のパネルに被さり、1536・1280 では上に開いた）
 //   4. 面で LT の長さを選ぶ: 棒の色が区分の色・凡例が区分（短い〜長い・作業中）・札に「LT の長さ」と替えた印（is-over の青い地と「この PC」の字。作った後の採点の減点 color_only）・窓に尋ね直さない（@ の色）
 //   5. 列の値（合金）を選ぶ: 窓に尋ね直し、凡例が答えの合金の値・棒の色が値ごとに 1 色
-//   6. 覚え: 頁を読み直しても残る。面の「↺ 組んだ色に戻す」で覚えを消し、組みの色に戻る
+//   6. 覚え: 頁を読み直しても残る。面の「⟲ 組んだ色に戻す」で覚えを消し、組みの色に戻る
 //   7. 組みの色が替わると、覚えた色は忘れる（組む所で当てた色が勝つ）
 //   8. 組む所を開くと、色分けの行はパネルで替えた色で、「組みは …」の一言がある
 //   9. 下の段が 1 段ずつに収まり（上の段が折れない・はみ出さない）、「色 ▾」の 4 辺が下の段の内・色の凡例の最初の 1 つと記号の凡例が見える（1280 でも）
-//  9c. 狭いパネルで何本も選ぶと、上の段は「色 ▾」の名・色の凡例の字を詰め、選んだロットの札の × を切らない・9d. 選びを外すと名と字が戻る
+//  9c. 狭いパネルで何本も選ぶと、上の段は「色 ▾」の名・色の凡例の字を詰め、選んだロットの札の × を切らない・9d. 選びを外すと、選ぶ前と同じ形に戻る
 //  10. 頁の誤りが無い
 //   node program/tools/ui-eval-lotcolor.mjs [1728x1152,1536x864,1280x720]
 import { launch, sleep, waitDash } from "./ui-harness.mjs";
@@ -101,7 +101,7 @@ try {
       g = await look(p);
       const cols = (o && o.picks.filter((v) => v && !v.startsWith("@"))) || [];
       check(`${tag} 3a 面に キーと工程（鋳造番号ごと・ロットごと・工程ごと）・ロットの状態（LT の長さ）・列の値・式で作る口`, !!o && ["", "@lot", "@step", "@lt"].every((v) => o.picks.includes(v))
-        && cols.includes("合金") && o.calc && /LT の長さ\s*短い・ふつう・長い・作業中/.test(o.text), o && { picks: o.picks });
+        && cols.includes("合金") && o.calc && /LT の長さ\s*短い・ふつう・長い・途中/.test(o.text), o && { picks: o.picks });
       check(`${tag} 3e 面の項目の名は 1 行（区分は添え字）・左の「キーと工程」の段は中身の高さ（右の列が長くても空きが出ない）`, !!o && !o.broken.length && o.gap >= 0 && o.gap <= 24, o && { broken: o.broken, gap: o.gap });
       check(`${tag} 3b 列の値にキーの列と日時の列を出さない`, !cols.some((c) => /鋳造番号|ロット番号|年月日|日時|時刻/.test(c)), cols);
       check(`${tag} 3c 開いている間は札が開いた形・面は画面の内で、札の上に開く（大きさによらず同じ向き・下のパネルに被さらない）`, !!g && g.btn.open && o.l >= 0 && o.r <= view.width && o.t >= 0 && o.b <= view.height && o.b <= g.btn.t, { btn: g && g.btn, o });
@@ -117,7 +117,7 @@ try {
       const wrong = Object.entries(g.bars).filter(([k, c]) => hex(c) !== bins.color[bins.of[k]]);
       check(`${tag} 4a LT の長さ: 棒の色が区分の色（描いたロット全部）`, Object.keys(g.bars).length > 0 && !wrong.length, wrong.slice(0, 5));
       const wantLegs = [...new Set(d.lots.map((l) => bins.of[l.key]))];
-      check(`${tag} 4b 凡例が答えにある区分（短い・ふつう・長い・作業中…）で、色が区分の色`, g.legs.length + (g.legMore ? +g.legMore.replace(/\D/g, "") : 0) === wantLegs.length
+      check(`${tag} 4b 凡例が答えにある区分（短い・ふつう・長い・途中…）で、色が区分の色`, g.legs.length + (g.legMore ? +g.legMore.replace(/\D/g, "") : 0) === wantLegs.length
         && g.legs.every((x) => wantLegs.includes(x.t) && hex(x.c) === bins.color[x.t]), { legs: g.legs, wantLegs });
       check(`${tag} 4c 札に「LT の長さ」と替えた印（青い地と「この PC」の字。色だけにしない）・窓に尋ね直さない（ロットの数が同じ）・この PC に覚える`, /LT の長さ/.test(g.btn.text) && g.btn.over && /この PC/.test(g.btn.text) && d.lots.length === n0
         && (await stored(p)) && (await stored(p)).color === "@lt", { btn: g.btn, n: [n0, d.lots.length], st: await stored(p) });
@@ -143,7 +143,7 @@ try {
       check(`${tag} 6a 読み直しても替えた色（合金）が残る`, !!g && /合金/.test(g.btn.text) && g.btn.over, g && g.btn);
       await openPop(p);
       o = await pop(p);
-      check(`${tag} 6b 替えている間は面に「↺ 組んだ色（鋳造番号ごと）に戻す」`, !!o && o.back && /組んだ色（鋳造番号ごと）に戻す/.test(o.text), o && o.text.slice(0, 80));
+      check(`${tag} 6b 替えている間は面に「⟲ 組んだ色（鋳造番号ごと）に戻す」`, !!o && o.back && /組んだ色（鋳造番号ごと）に戻す/.test(o.text), o && o.text.slice(0, 80));
       await p.click(".lgc-pop .lgc-back"); await settle(p);
       g = await look(p);
       check(`${tag} 6c 戻すと覚えを消し、組みの色（鋳造番号ごと）に戻る`, !!g && /鋳造番号ごと/.test(g.btn.text) && !g.btn.over && !(await stored(p)), { btn: g && g.btn, st: await stored(p) });
@@ -161,6 +161,10 @@ try {
       //     選びを外すと、詰めた名と字が戻る（詰めた印が残らない。作った後の確かめで ui-eval-lotflow-ux の 10 が落ちた形）
       const nw = view.width >= 1600 ? 4 : 6;
       await p.evaluate((a) => Dashboard._setLayout({ rows: 8, panels: [{ ...a.P, w: a.nw }, { ...a.P, id: "steps", x: a.nw, w: 12 - a.nw, ops: { ...a.P.ops, view: "steps" } }] }), { P: PANEL, nw }); await settle(p);
+      // 選ぶ前の段の形（幅に合わせて初めから短い字のこともある）。外した後は、これと同じに戻る
+      const seen = () => p.evaluate((P) => { const f = document.querySelector(P).querySelector(".og-foot"), w = (q) => { const e = f.querySelector(q); return e ? Math.round(e.getBoundingClientRect().width) : 0; };
+        return [w(".lgc-btn"), w(".lg-cleg"), w(".lg-find"), w(".lg-shown")].join(); }, P);
+      const was = await seen();
       const bat = (await p.$$(`${P} .lg-bead[data-lg-at]`)).pop();
       if (bat) { await bat.click(); await sleep(600); }
       const n1 = await p.evaluate((P) => {
@@ -173,9 +177,10 @@ try {
       await p.keyboard.press("Escape"); await sleep(500);
       const n2 = await p.evaluate((P) => { const foot = document.querySelector(P).querySelector(".og-foot"), b = foot.querySelector(".lgc-btn b");
         const leg = foot.querySelector(".lg-cleg");
-        return { set: !!foot.querySelector(".lg-pick.is-set"), short: !!foot.querySelector(".lgc-btn.is-short, .lg-cleg.is-short"), name: !!b && b.getBoundingClientRect().width > 0,
+        return { set: !!foot.querySelector(".lg-pick.is-set"), name: !!b && b.getBoundingClientRect().width > 0,
           leg: !!leg && !leg.hidden && leg.getBoundingClientRect().width > 0 }; }, P);
-      check(`${tag} 9d 選びを外すと、詰めた「色 ▾」の名と色の凡例の字が戻る（隠した凡例も戻る）`, !n2.set && !n2.short && n2.name && n2.leg, n2);
+      Object.assign(n2, { was, now: await seen() });
+      check(`${tag} 9d 選びを外すと、詰めた「色 ▾」の名と色の凡例の字が戻る（隠した凡例も戻る）`, !n2.set && n2.now === n2.was && n2.name && n2.leg, n2);
       await p.evaluate((l) => Dashboard._setLayout(l), LAYOUT); await settle(p);   // 8 は元の組み（全幅）で見る
       // 8. 組む所の色分けの行
       await p.evaluate(() => { const b = document.querySelector("[data-db-editmode]"); if (b) b.click(); }); await sleep(400);

@@ -121,6 +121,9 @@ pub struct DashIn {
     /// 選んだロット（どのロットの流れのパネルにも映す）と、指で触れている所
     pub pick: super::lotflow::pick::Pick,
     pub lot_hot: Option<super::lotflow::pick::Hover>,
+    /// ロットの流れの下の段から開いている面（パネル・種類。pop が Lots のとき）と、色分けできる列（読む物ごと）
+    pub lot_face: Option<(String, super::lotflow::face::Which)>,
+    pub lot_cols: HashMap<String, Vec<String>>,
     /// 開いている明細の窓の状態（一時の表示。覚えない）
     pub drill: Option<super::drill::State>,
     /// 編集の状態（段 G2c。編集の間は、この組みを見せて数える）
@@ -455,6 +458,8 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
             Some((w, st)) => pop::Pop::Win(Box::new(win::pop(w, &st))),
             None => pop::Pop::PickWait,
         },
+        // 中身は図が作る（下で図から移す）
+        pop::Kind::Lots => pop::Pop::PickWait,
         pop::Kind::Cfg => {
             pop::Pop::Cfg(pop::cfg_pop(&cfg, i.edit.is_some(), panels_in.iter().filter(|p| s(p, "visual") == "slicer").count()))
         }
@@ -495,11 +500,12 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
         win: i.win.as_ref().filter(|_| i.pop == Some(pop::Kind::Win)),
         cats: &i.cats,
         abc: (&i.abc_eq, i.abc_open.as_deref()),
+        face: (i.lot_face.as_ref(), &i.lot_cols),
         lots: (&i.lots, &i.pick, i.lot_hot.as_ref()),
         // 工程表のパネルが同じボードにあるときは、図の下に同じ表を出さない
         drawer: !panels_in.iter().any(super::lotflow::steps::is_sheet),
     };
-    let panels: Vec<Panel> = ask(i, |a| panels_in.iter().map(|p| panel_vm(p, a, i.answers.get(s(p, "id")), &cx)).collect());
+    let mut panels: Vec<Panel> = ask(i, |a| panels_in.iter().map(|p| panel_vm(p, a, i.answers.get(s(p, "id")), &cx)).collect());
     let flow = scroll_flow.then(|| {
         let g = &areas.grid;
         let band = i.edit.as_ref().map(|e| {
@@ -518,6 +524,15 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
         });
         Flow { scroll: scroll.0, max: scroll.1, band, bar }
     });
+    // 下の段から開いた面の中身は、図が作った物（図が替わって中身が無くなれば面も出さない）
+    let pop = if i.pop == Some(pop::Kind::Lots) {
+        panels
+            .iter_mut()
+            .find_map(|x| if let Body::Lots(f) = &mut x.body { f.face.take() } else { None })
+            .map(|f| pop::Pop::Lots(Box::new(f)))
+    } else {
+        pop
+    };
     // ④ 置き方の知らせ: 組んでいるパネルを描いた大きさで、選んだ置き方がきついか（今の画面の kfit）
     let ktight = compose
         .and_then(|c| panels.iter().find(|x| x.id == c.id))
@@ -638,6 +653,7 @@ pub fn ask<R>(i: &DashIn, f: impl FnOnce(&slice::Ask) -> R) -> R {
         picks: &memo["pick"][id.as_str()],
         quick: &memo["quick"][id.as_str()],
         win: &memo["gwin"][id.as_str()],
+        color: &memo["lcolor"][id.as_str()],
         off: pop::bar_off(&pop::bar_cfg(&memo, &id, body, i.edit.is_some())),
         can_equip: &can_equip,
     })
@@ -650,6 +666,9 @@ fn s<'a>(v: &'a Value, k: &str) -> &'a str {
 fn u(v: &Value, k: &str, def: u32) -> u32 {
     v[k].as_u64().map(|n| n as u32).unwrap_or(def)
 }
+
+/// ロットの流れの、下の段から開いている面（パネル・種類）と、色分けできる列
+type LotFace<'a> = (Option<&'a (String, super::lotflow::face::Which)>, &'a HashMap<String, Vec<String>>);
 
 /// パネルの見せる値に共通の物（升・データ元・設備グループ・スライサーの選び・答えの「いま」・字の幅）。
 struct PanelCx<'a> {
@@ -668,6 +687,8 @@ struct PanelCx<'a> {
     cats: &'a HashMap<String, Vec<String>>,
     abc: (&'a HashMap<String, String>, Option<&'a str>),
     /// ロットの流れの見え方・選んだロット・指で触れている所と、図の下に工程表を出すか
+    /// 下の段から開いている面と、色分けできる列
+    face: LotFace<'a>,
     lots: (&'a HashMap<String, super::lotflow::View>, &'a super::lotflow::pick::Pick, Option<&'a super::lotflow::pick::Hover>),
     drawer: bool,
 }
@@ -849,7 +870,7 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
         rect = r;
     }
     let raw = p;
-    let p = &win::with_view(p, a.win);
+    let p = &super::lotflow::face::with_color(&win::with_view(p, a.win), a.color, true);
     let visual = s(p, "visual");
     let d = ans.and_then(|a| a.as_ref().ok());
     let asked = a.asked(raw);
@@ -911,6 +932,10 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
         colored = p.clone();
         if let Some(v) = cx.lots.0.get(s(p, "id")) {
             v.put(&mut colored);
+        }
+        if let Some((_, which)) = cx.face.0.filter(|f| f.0 == s(p, "id")) {
+            let cols = cx.face.1.get(&super::dfilter::fields_ask(raw).to_string());
+            super::lotflow::face::put(&mut colored, *which, cols.map(Vec::as_slice));
         }
         cx.lots.1.put(&mut colored, cx.drawer, cx.lots.2.filter(|h| h.panel == s(p, "id")).map(|h| h.at));
     }

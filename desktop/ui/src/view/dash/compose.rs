@@ -294,8 +294,10 @@ impl Dashboard {
     pub(super) fn de_open(&mut self, id: &str, fresh: bool, cx: &mut Cx) {
         self.edit_on(cx);
         let srcs = sources(self);
+        let (did, memo, _, _) = self.here();
+        let colors = memo["lcolor"][did.as_str()].clone();
         let Some(e) = self.input.edit.as_mut() else { return };
-        if !e.compose_open(id, fresh, &srcs) {
+        if !e.compose_open(id, fresh, &srcs, &colors) {
             return;
         }
         if let Some(c) = e.compose.as_mut() {

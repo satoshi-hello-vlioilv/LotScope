@@ -304,12 +304,18 @@ impl Edit {
     }
 
     /// 組む所を開く（openEditor。もう同じパネルを組んでいれば開き直さない）。→ 開いたか。
-    pub fn compose_open(&mut self, id: &str, fresh: bool, sources: &[Value]) -> bool {
+    /// 組む所を開く。color ＝ この PC の色分け（覚えの lcolor の項。図と同じ色を組む所にも出し、当てると組みに残る）
+    pub fn compose_open(&mut self, id: &str, fresh: bool, sources: &[Value], color: &Value) -> bool {
         if self.compose.as_ref().is_some_and(|c| c.id == id) {
             return false;
         }
         let Some(p) = self.panel(id).cloned() else { return false };
-        self.compose = Some(super::compose::Compose::open(&p, sources, fresh));
+        let mut c = super::compose::Compose::open(&p, sources, fresh);
+        if let Some((to, base)) = super::lotflow::face::chosen(&p, color) {
+            c.p["ops"]["color"] = to.into();
+            c.color_from = Some(base.into());
+        }
+        self.compose = Some(c);
         self.sel = id.to_string();
         true
     }

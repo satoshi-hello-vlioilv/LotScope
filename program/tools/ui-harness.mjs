@@ -1274,7 +1274,7 @@ export const STATES = [
   ["dash-lotcolor-col", async (p) => { await lcPick(p, "合金"); }, "[data-next], [data-db-editmode]"],
   // 面の「ロットの状態」から LT の長さを選んだ所（短い・ふつう・長い・作業中・LT 不明の 5 色）
   ["dash-lotcolor-lt", async (p) => { await lcPick(p, "@lt"); }, "[data-next], [data-db-editmode]"],
-  // 替えたまま面を開き直した所（「↺ 組んだ色（鋳造番号ごと）に戻す」が出る）
+  // 替えたまま面を開き直した所（「⟲ 組んだ色（鋳造番号ごと）に戻す」が出る）
   ["dash-lotcolor-back", async (p) => { await lcPop(p); }, "[data-next], [data-db-editmode]"],
   ["dash-lotcolor-edit", async (p) => {
     await dashEdit(p);

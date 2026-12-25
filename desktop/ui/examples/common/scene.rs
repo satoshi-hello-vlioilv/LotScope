@@ -239,6 +239,9 @@ pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str
     if let Some((id, by)) = step.strip_prefix("drag:").and_then(|t| t.split_once('|')) {
         return drag(cx, win, id, by);
     }
+    if let Some((id, n)) = step.strip_prefix("wheel:").and_then(|t| t.split_once('|')) {
+        return wheel(cx, win, id, n);
+    }
     if let Some(t) = step.strip_prefix("dnd:") {
         return dnd(cx, win, t);
     }
@@ -428,6 +431,31 @@ fn drag(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, id: &str, by: &
         MouseUpEvent { button: MouseButton::Left, position: to, modifiers: Modifiers::default(), click_count: 1 }.to_platform_input(),
     )?;
     cx.run_until_parked();
+    let errors = settle(cx);
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join(" / "))
+    }
+}
+
+/// ホイール（wheel:名前|n。押せる物の真ん中で n 目盛り。−は奥へ〈拡大〉。今の画面の deltaY と同じ向き）
+fn wheel(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, id: &str, n: &str) -> Result<(), String> {
+    use gpui::{InputEvent, Modifiers, MouseMoveEvent, ScrollDelta, ScrollEvent};
+    let n: i32 = n.trim().parse().map_err(|_| format!("回す量が読めません: {n}"))?;
+    for _ in 0..n.abs() {
+        draw(cx, win);
+        let at = shown(cx, win, id)?;
+        let delta = ScrollDelta::Lines(gpui::point(0., -3. * n.signum() as f32));
+        let mv = MouseMoveEvent { position: at, pressed_button: None, modifiers: Modifiers::default() }.to_platform_input();
+        let turn = ScrollEvent { position: at, delta, ..Default::default() }.to_platform_input();
+        for e in [mv, turn] {
+            cx.update_window(win, |_, window, cx| {
+                window.dispatch_event(e, cx);
+            })
+            .map_err(|e| format!("回せません: {e}"))?;
+        }
+    }
     let errors = settle(cx);
     if errors.is_empty() {
         Ok(())

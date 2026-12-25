@@ -416,13 +416,7 @@ impl Dashboard {
             .border_1()
             .border_color(hex(pal::POP_LINE))
             .rounded_b(u(10.))
-            .shadow(vec![BoxShadow {
-                color: alpha(0x142332, 0.18),
-                offset: point(px(-6.), px(10.)),
-                blur_radius: px(24.),
-                spread_radius: px(0.),
-                inset: false,
-            }])
+            .shadow(vec![crate::widgets::drop_shadow(-6., 10., 24., alpha(0x142332, 0.18))])
             .pt(u(6.))
             .pb(u(8.))
             .text_size(u(13.))

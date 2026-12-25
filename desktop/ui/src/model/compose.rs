@@ -253,6 +253,8 @@ pub struct Compose {
     pub sel: Option<String>,
     /// データを作業実績に替えてから当てる見本（カラムを読み終えたら当てる。use_example）
     pub pending_ex: Option<String>,
+    /// カラムを読み終えたら、計算列を新しく作る面を開く（部品の列の初めの形はカラムから決まる）
+    pub pending_calc: bool,
     /// 値の計算の段: 読めない式の理由（値の番号 → 理由。直すまで出す）・割る数の面と基準の数を値にする面・基準の数ごとの例と総計
     pub pc_bad: std::collections::BTreeMap<usize, String>,
     pub per_pop: Option<super::pcalc::PerPop>,
@@ -269,6 +271,8 @@ pub struct Compose {
     pub eg_sets: Vec<Value>,
     /// ABC の線の読めない字（線の番号・わけ。直すまで出す）
     pub lim_bad: Option<(usize, String)>,
+    /// ロットの流れの色分けを「色 ▾」で替えて見ているときの、組みの色（p の色は替えた色）
+    pub color_from: Option<String>,
 }
 
 fn s<'a>(v: &'a Value, k: &str) -> &'a str {

@@ -5,6 +5,7 @@
 //! 段・棒の太さ・レーンの間は、パネルに入る大きい方を探す。入らなければ出す順の前から描くか、図を縦に送る。
 //! 描く側（view::lotflow）は、ここで決めた置き場のとおりに描くだけ。
 
+pub mod face;
 pub mod foot;
 pub mod hit;
 pub mod pick;
@@ -136,6 +137,8 @@ pub enum Role {
     LowKey,
     /// 下の段が入らないときの、棒の数の意味
     LowNote,
+    /// 目盛りをなぞると拡大できる手がかり
+    Hint,
 }
 
 impl Role {
@@ -249,6 +252,13 @@ pub enum Item {
         w: f32,
         open: bool,
     },
+    /// 拡大中の、上の端の帯（元の範囲と、いま見ている窓〈on〉）
+    Over {
+        x: f32,
+        y: f32,
+        w: f32,
+        on: bool,
+    },
     /// y は字の並び線。色は役で決まらない物だけ
     Text {
         x: f32,
@@ -318,6 +328,10 @@ pub struct Flow {
     pub ax: f32,
     pub lw: f32,
     pub tw: f32,
+    /// 横の範囲（いま見ている範囲・元の範囲）と、拡大しているときの札の字
+    #[serde(skip)]
+    pub range: Range,
+    pub zoom: Option<String>,
     /// 縦に送るときの、レーンの所の見える高さ
     pub view: Option<f32>,
     pub lanes: Vec<Lane>,
@@ -345,6 +359,9 @@ pub struct Flow {
     pub keys: Vec<(Key, String)>,
     /// 描いたロットの数（順の名・描いた数・全部の数。全部を描いたときは無い）
     pub shown: Option<(String, usize, usize)>,
+    /// 「色 ▾」の札と、下の段から開いている面
+    pub color: face::Button,
+    pub face: Option<face::Face>,
     pub note: Option<FitNote>,
     /// 低いパネルで下の段が入らない（0 … 入る・1 … 記号の凡例を出さない・2 … 下の段も出さず、描いた数だけを名前の欄の上に出す）
     pub low: u8,
@@ -471,7 +488,8 @@ fn lt_bins(lots: &[L]) -> ([String; 5], Vec<usize>) {
     let q = |k: usize| if xs.is_empty() { 0. } else { xs[(k * xs.len() / 3).min(xs.len() - 1)] };
     let (t1, t2) = (q(1), q(2));
     let (a, b) = (lt_text(Some(t1)), lt_text(Some(t2)));
-    let names = [format!("短い 〜{a}"), format!("ふつう {a}〜{b}"), format!("長い {b}〜"), "まだ流れている途中".into(), "LT 不明".into()];
+    let names =
+        [format!("短い 〜{a}"), format!("ふつう {a}〜{b}"), format!("長い {b}〜"), "途中（まだ流れている）".into(), "LT 不明".into()];
     let of = |l: &L| match (l.state.as_str(), l.lead) {
         ("run", _) => 3,
         ("done", Some(x)) if x < t1 => 0,
@@ -520,6 +538,9 @@ struct Scene<'a> {
     heads: bool,
     x0: f64,
     x1: f64,
+    range: Range,
+    /// 拡大中の、上の端の帯の高さ（拡大していなければ 0）
+    ov: f32,
     ax: f32,
     /// 時刻の目盛りの字の下の線
     ty: f32,
@@ -710,6 +731,14 @@ fn scene<'a>(p: &'a Value, d: &'a Value, all: &'a [L], w: f32, measure: Measure<
     if !elapsed {
         x0 -= pad;
     }
+    // なぞって決めた範囲（View::put。元の範囲より広くはならない）
+    let full = (x0, x1);
+    if let (Some(a), Some(b)) = (exp["zoom"][0].as_f64(), exp["zoom"][1].as_f64()) {
+        (x0, x1) = (a, b);
+    }
+    let range = Range { at: (x0, x1), full, x: (0., 0.) };
+    // 拡大中の札と元の範囲の帯の段。日付の段と重ねない（日の境の線が何日か分からなかった）
+    let ov = if range.zoomed() { 20. } else { 0. };
     let mut batch: HashMap<&str, usize> = HashMap::new();
     for st in all.iter().flat_map(|l| &l.steps).filter(|_| !elapsed) {
         *batch.entry(st.batch.as_str()).or_default() += 1;
@@ -740,8 +769,11 @@ fn scene<'a>(p: &'a Value, d: &'a Value, all: &'a [L], w: f32, measure: Measure<
         heads,
         x0,
         x1,
-        ty: TY,
+        range,
+        ov,
+        ty: TY + ov,
         ax: 32.
+            + ov
             + if heads {
                 26.
             } else if foldable {
@@ -803,6 +835,8 @@ struct Unit {
     next: f64,
     fold: bool,
     vis: Vec<(f64, f64)>,
+    /// 拡大した範囲の外（段を増やさない・描かない）
+    out: bool,
 }
 
 impl Unit {
@@ -926,6 +960,7 @@ fn layout_at(sc: &Scene, lots: Vec<usize>, avail: f64, pad: f64) -> Layout {
                     next: sc.xr(),
                     fold: false,
                     vis: vec![],
+                    out: b < sc.lw as f64 || a > sc.xr(),
                 });
                 by.insert(&st.batch, units.len() - 1);
                 units.len() - 1
@@ -934,7 +969,7 @@ fn layout_at(sc: &Scene, lots: Vec<usize>, avail: f64, pad: f64) -> Layout {
         }
         unit_of.push(row);
     }
-    let mut seq: Vec<usize> = (0..units.len()).collect();
+    let mut seq: Vec<usize> = (0..units.len()).filter(|i| !units[*i].out).collect();
     seq.sort_by(|i, j| units[*i].ta.total_cmp(&units[*j].ta).then_with(|| units[*i].a.total_cmp(&units[*j].a)));
     // 段ごとの（終わりの時刻か x・終わりの x・最後の棒）
     let mut tracks: HashMap<Band, Vec<(f64, f64, usize)>> = HashMap::new();
@@ -1072,7 +1107,7 @@ fn fold(sc: &Scene, units: &mut [Unit], rows: &mut HashMap<Band, usize>) -> Vec<
         if *n < 2 || !sc.folds(band.0) {
             continue;
         }
-        let mut us: Vec<usize> = (0..units.len()).filter(|i| units[*i].band == *band).collect();
+        let mut us: Vec<usize> = (0..units.len()).filter(|i| units[*i].band == *band && !units[*i].out).collect();
         us.sort_by(|i, j| units[*i].a.total_cmp(&units[*j].a).then_with(|| units[*i].ta.total_cmp(&units[*j].ta)));
         let spans: Vec<(f64, f64)> = us.iter().map(|i| (units[*i].a, units[*i].b)).collect();
         for (k, i) in us.iter().enumerate() {
@@ -1353,9 +1388,26 @@ fn axis(sc: &Scene, l: &Layout, g: &mut Vec<Item>) {
     let w = |t: &str, fs: f32, b: bool| (sc.measure)(t, fs, b) as f64;
     let per_h = sc.tw as f64 / ((sc.x1 - sc.x0) / HOUR);
     // 左の端は、拡大できる手がかり（名前の欄の上。なぞって拡大する段で書く）の字の続きに見えない所から
-    let hint =
-        ["↔ なぞって拡大", "↔ 拡大"].into_iter().map(|t| 8. + w(t, 11., true)).find(|e| *e <= lw - if sc.elapsed { 23. } else { 6. });
-    let from = (lw - 8.).max(hint.map_or(f64::NEG_INFINITY, |e| e + 14.));
+    let zoomed = sc.range.zoomed();
+    let hint = ["↔ なぞって拡大", "↔ 拡大"]
+        .into_iter()
+        .map(|t| (t, 8. + w(t, 11., true)))
+        .find(|(_, e)| !zoomed && *e <= lw - if sc.elapsed { 23. } else { 6. });
+    let from = (lw - 8.).max(hint.map_or(f64::NEG_INFINITY, |(_, e)| e + 14.));
+    if let Some((t, _)) = hint {
+        g.push(text(8., ty, At::Start, Role::Hint, t));
+    }
+    // 拡大中は、左上の札の右に元の範囲の帯と、いま見ている窓（全体のどこを見ているか）
+    let chip =
+        if zoomed { lw + 2. + w(&format!("拡大中 {}⟲ 元の範囲", zoom_text(sc)), 12., true) + 30. } else { f64::NEG_INFINITY };
+    let day_y = 11. + sc.ov as f64;
+    if zoomed {
+        let (ox, (f0, f1)) = (lw.max(chip + 6.), sc.range.full);
+        let (ow, y) = ((xr - ox).max(0.), sc.ov - 14.);
+        let wx = |t: f64| ox + (t - f0) / (f1 - f0) * ow;
+        g.push(Item::Over { x: ox as f32, y, w: ow as f32, on: false });
+        g.push(Item::Over { x: wx(sc.x0) as f32, y, w: (wx(sc.x1) - wx(sc.x0)).max(4.) as f32, on: true });
+    }
     let inside = |x: f64, t: &str| {
         let half = w(t, 12., false) / 2.;
         x - half >= from && x + half <= xr
@@ -1373,9 +1425,12 @@ fn axis(sc: &Scene, l: &Layout, g: &mut Vec<Item>) {
             }
             h += step;
         }
+        // 名前の欄が狭くて手がかりが入らないときは、軸の説明に続けて言う
         let word = "ロットごとに最初の作業開始を 0 にそろえた経過時間";
-        if xr - lw >= w(word, 12., true) {
-            g.push(text(lw, 11., At::Start, Role::Day, word));
+        let more = format!("{word}（目盛りをなぞって拡大）");
+        let says = [more.as_str(), word].into_iter().skip((zoomed || hint.is_some()) as usize);
+        if let Some(t) = says.into_iter().find(|t| xr - lw >= w(t, 12., true)) {
+            g.push(text(lw, day_y, At::Start, Role::Day, t));
         }
         return;
     }
@@ -1427,7 +1482,7 @@ fn axis(sc: &Scene, l: &Layout, g: &mut Vec<Item>) {
             // 日付の字は、次の日の線と「いま」の字の手前までに入る形で。入らなければ出さない
             let room = sc.x(sc.x1.min(t + days as f64 * DAY)).min(if now.is_some_and(|n| n > x) { day_l } else { f64::INFINITY }) - x - 4.;
             if let Some(lb) = forms(t).into_iter().find(|s| last_day != Some(t) && w(s, 12., true) <= room) {
-                g.push(text(x + 3., 11., At::Start, Role::Day, lb));
+                g.push(text(x + 3., day_y, At::Start, Role::Day, lb));
             }
         }
         let lb = h.to_string();
@@ -1439,11 +1494,11 @@ fn axis(sc: &Scene, l: &Layout, g: &mut Vec<Item>) {
     let next = sc.x((sc.x0 / DAY).floor() * DAY + DAY);
     let first = forms(sc.x0).remove(0);
     if next - lw > w(&first, 12., true) + 10. {
-        g.push(text(lw + 2., 11., At::Start, Role::Day, first));
+        g.push(text(lw + 2., day_y, At::Start, Role::Day, first));
     }
     if let Some(x) = now {
         g.push(line(x, sc.ty + 4., Rule::Now));
-        g.push(text(x - 3., 11., At::End, Role::Now, now_word));
+        g.push(text(x - 3., day_y, At::End, Role::Now, now_word));
     }
 }
 
@@ -1462,7 +1517,10 @@ fn key_heads(sc: &Scene, l: &Layout, xr: f64, g: &mut Vec<Item>) {
         }
     }
     first.sort_by(|a, b| a.1.total_cmp(&b.1));
-    first.retain(|f| f.1 <= sc.xr() && f.1 >= sc.lw as f64);
+    // 拡大した範囲の左から続く値は、いちばん後に入った 1 つだけを左の端に
+    let lw = sc.lw as f64;
+    let before = first.iter().rfind(|f| f.1 < lw).map(|f| f.2);
+    first.retain(|f| f.1 <= sc.xr() && (f.1 >= lw || Some(f.2) == before));
     // 名の入らなかった数も出す（黙って抜けると、描いていないように見える）。その字の入る所が残らなければ、下の段の名をその分だけ手前で止める
     // 「いま」の線にも重ねない
     let end = sc.now.map(|t| sc.x(t) - 4.).unwrap_or(xr).min(xr);
@@ -1501,8 +1559,8 @@ fn head_words(sc: &Scene, first: &[(&str, f64, usize)], xrs: [f64; 2], end: f64,
             let w = (sc.measure)(word, 11., true) as f64;
             // 前の字に少し重なるだけなら、右へずらして同じ段に置く
             let place = |r: f64, xr: f64| {
-                let (x1, edge) = (x0.min(xr - w), r + 6.);
-                if x1 < x0 - 48. {
+                let (x1, edge) = (x0.max(sc.lw as f64).min(xr - w), r + 6.);
+                if x0 >= sc.lw as f64 && x1 < x0 - 48. {
                     None
                 } else if x1 >= edge {
                     Some(x1)
@@ -1574,7 +1632,13 @@ fn lot(sc: &Scene, l: &Layout, k: usize, placed: &mut Vec<Placed>, hits: &mut Hi
     let mut marks = vec![];
     let mut prev: Option<usize> = None;
     for (i, st) in lot.steps.iter().enumerate() {
-        if let Some(j) = prev.filter(|j| lot.steps[*j].end.is_some()) {
+        let (lw, from) = (sc.lw as f64, prev.filter(|j| lot.steps[*j].end.is_some()));
+        // 拡大した範囲の外だけを通る糸は描かない
+        let seen = |j: &usize| {
+            let (a, b) = (us[*j].b, us[*j].b.max(us[i].a));
+            !(b <= lw || a >= xr)
+        };
+        if let Some(j) = from.filter(seen) {
             let (p, q) = (us[j], us[i]);
             let (y0, y1) = (l.y(p) as f32, l.y(q) as f32);
             let curve = sc.curve && (y1 - y0).abs() >= 0.5;
@@ -1593,6 +1657,9 @@ fn lot(sc: &Scene, l: &Layout, k: usize, placed: &mut Vec<Placed>, hits: &mut Hi
         }
     }
     for (i, (st, u)) in lot.steps.iter().zip(&us).enumerate() {
+        if u.out {
+            continue;
+        }
         let cy = l.y(u);
         let color = if sc.mode == Color::Step { sc.step_color(u.lane) } else { c };
         let (a, b) = (u.a.max(sc.lw as f64), u.b.min(xr));
@@ -1794,7 +1861,7 @@ fn hidden(sc: &Scene, l: &Layout) -> Vec<Item> {
 /// 隠れた作業を、帯ごとに近い物どうしでまとめる
 fn near<'l>(sc: &Scene, l: &'l Layout) -> Vec<(Band, Near<'l>)> {
     let mut by: Vec<(Band, Near)> = vec![];
-    for u in l.units.iter().filter(|u| u.fold && u.vis_w() < HID) {
+    for u in l.units.iter().filter(|u| u.fold && !u.out && u.vis_w() < HID) {
         let x = u.a.clamp(sc.lw as f64, sc.xr());
         let i = by.iter().position(|q| q.0 == u.band).unwrap_or_else(|| {
             by.push((u.band, vec![]));
@@ -1822,7 +1889,7 @@ fn legend(sc: &Scene) -> (Vec<(Vec<u32>, String)>, usize) {
             cut(here.map(|i| one(sc.colors[i], &sc.groups[i])).collect())
         }
         Color::Col => cut(sc.groups.iter().zip(&sc.colors).map(|(g, c)| one(*c, g)).collect()),
-        _ if sc.by_key => (vec![(ALT2.to_vec(), format!("隣の{}を 2 色で交互", sc.keys[0]))], 0),
+        _ if sc.by_key => (vec![(ALT2.to_vec(), format!("隣の{}を 2 色で{}", sc.keys[0], foot::ALT))], 0),
         // 色を使い切らない本数なら、色ごとの名を言う（合金をキーにすると 4 色で、どの色がどれか分からなかった）
         _ if sc.groups.len() <= LEGEND_MAX => {
             let name = |k: &String| sc.all.iter().find(|l| l.key == *k).map_or(k.clone(), |l| l.parts.join(" "));
@@ -1851,7 +1918,7 @@ fn keys(sc: &Scene, l: &Layout, lots: &[Lot], thread: bool, w: f32) -> Vec<(Key,
             out.push((k, t.into()));
         }
     };
-    let any = |f: &dyn Fn(&Unit) -> bool| l.units.iter().any(f);
+    let any = |f: &dyn Fn(&Unit) -> bool| l.units.iter().filter(|u| !u.out).any(f);
     let steps = |f: &dyn Fn(&Step) -> bool| l.lots.iter().any(|i| sc.all[*i].steps.iter().any(f));
     let (word, skip) = told(lots);
     let of = if skip { "同じ作業のロット（· は省略）" } else { "同じ作業のロット" };
@@ -1996,10 +2063,27 @@ pub fn flow(p: &Value, d: &Value, w: f32, h: f32, measure: Measure) -> Flow {
     let shown = (n < count || sc.front).then(|| (order.to_string(), n, count));
     let cue = if over { rest(l.lane_y.iter().map(|(y, h)| (*y as f32, *h as f32)), sc.ax + view as f32, false) } else { String::new() };
     let word = |t: &str| measure(t, 12., true);
+    let color = face::button(&sc, p);
     let foot = foot::foot(
         &sc,
-        &foot::Row { w, legend: &legend, legend_more, shown: shown.as_ref(), note: note.as_ref(), cue: &cue, det: focus.is_some() },
+        &foot::Row {
+            w,
+            legend: &legend,
+            legend_more,
+            brief: match sc.mode {
+                Color::Lt => true,
+                Color::Step | Color::Col => false,
+                _ => sc.by_key,
+            },
+            shown: shown.as_ref(),
+            note: note.as_ref(),
+            cue: &cue,
+            color: &color,
+            det: focus.is_some(),
+        },
     );
+    let folded: &[String] = if let Some(foot::Picked::Set { more, .. }) = &foot.pick { more } else { &[] };
+    let face = face::face(&sc, p, &l.lots, folded);
     let tall = l.bottom as f32 + 2.;
     // 糸が横 1px に 1 本より多い図は、その分だけ淡くする（合金のような値をキーにすると、糸が灰色の帯になって棒も読めなかった）
     let strands: usize = l.lots.iter().map(|i| all[*i].steps.len().saturating_sub(1)).sum();
@@ -2078,6 +2162,10 @@ pub fn flow(p: &Value, d: &Value, w: f32, h: f32, measure: Measure) -> Flow {
         ax: sc.ax,
         lw: sc.lw,
         tw: sc.tw,
+        color,
+        face,
+        zoom: sc.range.zoomed().then(|| zoom_text(&sc)),
+        range: Range { x: (sc.lw, sc.lw + sc.tw), ..sc.range },
         view: (over || clip).then(|| (view as f32).max(LANE as f32 * 2.)),
         lanes,
         head,
@@ -2140,26 +2228,84 @@ pub fn badge(d: &Value) -> Badge {
 }
 
 /// この画面のあいだだけの見え方（レーンを広げる・まとめる・前から描く）。組みの選び・期間・条件を替えたら始めの形に戻る
+/// 横の範囲（秒。経過時間の軸では、ロットごとの始まりから）
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Range {
+    pub at: (f64, f64),
+    pub full: (f64, f64),
+    /// 図の左右の端（図の x）
+    pub x: (f32, f32),
+}
+
+/// 横の範囲はこれより狭くしない（30 分）
+const ZOOM_MIN: f64 = 1800.;
+/// ホイールの 1 目盛りで見る範囲を縮める割合（戻すと逆数）
+const WHEEL: f32 = 0.6;
+
+impl Range {
+    pub fn zoomed(&self) -> bool {
+        self.at != self.full
+    }
+
+    /// 図の x（a〜b）を横の範囲いっぱいにする（なぞった所）。元の範囲より広げない
+    pub fn zoom_to(&self, a: f32, b: f32) -> Act {
+        let ((x0, x1), (l, r)) = (self.at, self.x);
+        let t = |x: f32| x0 + ((x - l) / (r - l).max(1.)) as f64 * (x1 - x0);
+        let (mut lo, mut hi) = (t(a.min(b)), t(a.max(b)));
+        if hi - lo < ZOOM_MIN {
+            let m = (lo + hi) / 2.;
+            (lo, hi) = (m - ZOOM_MIN / 2., m + ZOOM_MIN / 2.);
+        }
+        let (f0, f1) = self.full;
+        (lo, hi) = (lo.max(f0), hi.min(f1));
+        Act::Zoom((hi - lo < f1 - f0 - 0.001).then_some((lo, hi)))
+    }
+
+    /// ホイール: 指の所（x）を中心に、1 目盛りずつ拡大・縮小
+    pub fn zoom_by(&self, x: f32, closer: bool) -> Act {
+        let k = if closer { WHEEL } else { 1. / WHEEL };
+        self.zoom_to(x - (x - self.x.0) * k, x + (self.x.1 - x) * k)
+    }
+}
+
+/// 拡大した範囲の字（時刻の軸は日時・経過時間の軸は時間）
+fn zoom_text(sc: &Scene) -> String {
+    use super::gantt::hm;
+    if sc.elapsed {
+        return format!("{}h〜{}h", (sc.x0 / HOUR).round(), (sc.x1 / HOUR).round());
+    }
+    let same = (sc.x0 / DAY).floor() == (sc.x1 / DAY).floor();
+    let to = if same { String::new() } else { format!("{} ", day_text(sc.x1)) };
+    format!("{} {}〜{to}{}", day_text(sc.x0), hm(sc.x0), hm(sc.x1))
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct View {
     sig: Value,
     all: Option<bool>,
     lanes: BTreeMap<usize, bool>,
     front: bool,
+    zoom: Option<(f64, f64)>,
 }
 
-/// 図の中で押した物（広げるか・前から描くか）
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// 図の中で押した物（広げるか・前から描くか・横の範囲〈None は元の範囲〉）
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Act {
     Lane(usize, bool),
     All(bool),
     Front(bool),
+    Zoom(Option<(f64, f64)>),
 }
 
 impl View {
     /// 見え方の印（これが替わったら始めの形に戻す）
     fn sig(p: &Value) -> Value {
-        json!([p["ops"], p["period"], p["filters"], p["source"]])
+        // 色分けは置き場を替えないので、替えても広げた形・拡大した範囲を残す
+        let mut ops = p["ops"].clone();
+        if let Some(o) = ops.as_object_mut() {
+            o.remove("color");
+        }
+        json!([ops, p["period"], p["filters"], p["source"]])
     }
 
     pub fn act(&mut self, p: &Value, a: Act) {
@@ -2176,6 +2322,7 @@ impl View {
                 self.lanes.clear();
             }
             Act::Front(on) => self.front = on,
+            Act::Zoom(z) => self.zoom = z,
         }
     }
 
@@ -2186,6 +2333,7 @@ impl View {
             p["_lg"]["all"] = json!(self.all);
             p["_lg"]["lanes"] = lanes.into();
             p["_lg"]["front"] = self.front.into();
+            p["_lg"]["zoom"] = json!(self.zoom);
         }
     }
 }
@@ -2972,12 +3120,144 @@ mod tests {
         v.act(&p, Act::Lane(1, true));
         v.act(&p, Act::Front(true));
         v.put(&mut p);
-        assert_eq!(p["_lg"], json!({"all": null, "lanes": {"1": true}, "front": true}));
+        assert_eq!(p["_lg"], json!({"all": null, "lanes": {"1": true}, "front": true, "zoom": null}));
         let mut q = panel(json!({"fit": "all", "axis": "elapsed"}));
         v.put(&mut q);
         assert!(q["_lg"].is_null());
         v.act(&q, Act::All(false));
         v.put(&mut q);
-        assert_eq!(q["_lg"], json!({"all": false, "lanes": {}, "front": false}));
+        assert_eq!(q["_lg"], json!({"all": false, "lanes": {}, "front": false, "zoom": null}));
+    }
+
+    /// なぞった範囲・ホイールで拡大しても、元の範囲の外へ出ず、30 分より狭くならない。元まで広がれば拡大をやめる
+    #[test]
+    fn zoom_stays_inside_the_whole_range() {
+        let full = (0., 100. * HOUR);
+        let r = Range { at: full, full, x: (100., 900.) };
+        assert_eq!(r.zoom_to(300., 500.), Act::Zoom(Some((25. * HOUR, 50. * HOUR))));
+        assert_eq!(r.zoom_to(500., 300.), r.zoom_to(300., 500.));
+        assert_eq!(r.zoom_to(0., 300.), Act::Zoom(Some((0., 25. * HOUR))));
+        let Act::Zoom(Some((a, b))) = r.zoom_to(500., 501.) else { panic!("狭いなぞりでも拡大する") };
+        assert_eq!(b - a, ZOOM_MIN);
+        // 指の所の時刻は動かない
+        let Act::Zoom(Some((a, b))) = r.zoom_by(300., true) else { panic!("ホイールで拡大する") };
+        assert!(((a + (b - a) * 0.25) / HOUR - 25.).abs() < 0.01, "{a} {b}");
+        let near = Range { at: (HOUR, 99. * HOUR), ..r };
+        assert_eq!(near.zoom_by(500., false), Act::Zoom(None));
+    }
+
+    /// 拡大した図は、範囲の外の棒を描かず、いまの範囲と元の範囲の帯を出す
+    #[test]
+    fn a_zoomed_chart_draws_only_the_range() {
+        let d = answer(24);
+        let mut p = panel(json!({}));
+        let base = flow(&p, &d, 900., 400., &est);
+        let Act::Zoom(Some((a, b))) = base.range.zoom_to(base.range.x.0 + 100., base.range.x.0 + 250.) else { panic!("拡大する") };
+        p["_lg"]["zoom"] = json!([a, b]);
+        let f = flow(&p, &d, 900., 400., &est);
+        let beads = |f: &Flow| -> Vec<(f32, f32)> {
+            let one = |i: &Item| if let Item::Bead { x, w, .. } = i { Some((*x, x + w)) } else { None };
+            f.lots.iter().flat_map(|l| l.items.iter().filter_map(one)).collect()
+        };
+        let (l, r) = f.range.x;
+        assert!(f.zoom.is_some() && base.zoom.is_none());
+        assert!(!beads(&f).is_empty() && beads(&f).len() < beads(&base).len());
+        assert!(beads(&f).iter().all(|(x0, x1)| *x0 >= l - 0.5 && *x1 <= r + 0.5), "{:?}", beads(&f));
+        assert_eq!(f.head.iter().filter(|i| matches!(i, Item::Over { .. })).count(), 2);
+    }
+
+    /// 一覧は、図に描いていないロットの全部・札で畳んだロットの全部を出す（漏れも重なりも無い）
+    #[test]
+    fn lists_hold_every_lot_that_is_not_shown() {
+        use face::{Face, LotRow};
+        let d = answer(60);
+        let mut p = panel(json!({"axis": "elapsed"}));
+        let rows = |f: &Flow| -> Vec<LotRow> {
+            if let Some(Face::List(l)) = &f.face {
+                l.rows.clone()
+            } else {
+                vec![]
+            }
+        };
+        p["_lg"]["face"] = "rest".into();
+        let f = flow(&p, &d, 900., 240., &est);
+        let mut all: Vec<String> = rows(&f).into_iter().map(|r| r.key).collect();
+        assert!(!all.is_empty() && !f.lots.is_empty());
+        all.extend(f.lots.iter().map(|l| l.key.clone()));
+        all.sort();
+        all.dedup();
+        assert_eq!((all.len(), rows(&f).len() + f.lots.len()), (60, 60));
+        let keys: Vec<Value> = d["lots"].as_array().unwrap().iter().take(20).map(|l| l["key"].clone()).collect();
+        p["_lg"] = json!({"face": "hid", "pick": {"keys": keys, "focus": keys[0], "why": "Find", "drawer": false}});
+        let f = flow(&p, &d, 900., 400., &est);
+        let Some(foot::Picked::Set { mems, .. }) = &f.foot.pick else { panic!("何本もの札") };
+        let mut all: Vec<String> = rows(&f).into_iter().map(|r| r.key).collect();
+        assert!(!all.is_empty() && !mems.is_empty());
+        all.extend(mems.iter().map(|m| m.0.clone()));
+        all.sort();
+        let mut want: Vec<String> = keys.iter().map(|k| k.as_str().unwrap().to_string()).collect();
+        want.sort();
+        assert_eq!(all, want);
+    }
+
+    /// 下の段が入らないほど狭いときは、選んでいなくても色の凡例を畳む（前は「前から描く」の口がパネルの外に切れた。版 3.193.0）
+    #[test]
+    fn a_narrow_scrolling_panel_folds_the_color_key() {
+        let p = panel(json!({"fit": "all"}));
+        let n = |w: f32| flow(&p, &answer(60), w, 240., &est).foot.legend_n;
+        assert_eq!((n(900.), n(400.)), (1, 0));
+    }
+
+    /// 下の段は、何の色分けか・何色が何かを、探す欄の広さ・範囲の字・順の名より先に残す（低いパネルで、図に多い色の意味が「ほか 3」に隠れていた）
+    #[test]
+    fn a_narrow_foot_keeps_what_the_colors_mean() {
+        let p = panel(json!({"color": "@lt"}));
+        let mut d = answer(60);
+        for (i, l) in d["lots"].as_array_mut().unwrap().iter_mut().enumerate() {
+            l["lead"] = (600 + i * 30).into();
+        }
+        let full = flow(&p, &d, 1400., 240., &est).foot;
+        assert!(full.named && !full.brief && full.legend_n > 1, "{full:?}");
+        let (mut brief, mut thin) = (0, 0);
+        for w in (400..1400).step_by(20) {
+            let f = flow(&p, &d, w as f32, 240., &est).foot;
+            brief += (f.brief && f.named && f.legend_n == full.legend_n) as u32;
+            if f.legend_n > 0 && (f.legend_n < full.legend_n || !f.named) {
+                thin += 1;
+                assert!(f.brief && !f.order && f.find_w < foot::FIND, "{w}: {f:?}");
+            }
+        }
+        assert!(brief > 0 && thin > 0, "{brief} {thin}");
+    }
+
+    /// 選んでいないとき、入る幅があるのに、凡例も色分けの名も両方消すことはない
+    #[test]
+    fn a_low_panel_always_says_the_coloring() {
+        let p = panel(json!({"fit": "all", "color": "@step"}));
+        let mut only = 0;
+        for w in (300..900).step_by(4) {
+            let f = flow(&p, &answer(60), w as f32, 240., &est).foot;
+            only += (f.named && f.legend_n == 0) as u32;
+            // 名 1 つ分の空きがあるかは、名を出す形が 1 度でも入った幅から上で見る
+            assert!(f.named || f.legend_n > 0 || only == 0, "{w}: {f:?}");
+        }
+        assert!(only > 0);
+    }
+
+    /// 拡大中も、初めの日と日の境の日付が、札の下の段に出る（札が日付を隠していた）
+    #[test]
+    fn a_zoomed_axis_keeps_every_date() {
+        let d = answer(24);
+        let mut p = panel(json!({}));
+        let base = flow(&p, &d, 900., 400., &est);
+        let Act::Zoom(Some((a, b))) = base.range.zoom_to(base.range.x.0 + 100., base.range.x.0 + 400.) else { panic!("拡大する") };
+        p["_lg"]["zoom"] = json!([a, b]);
+        let f = flow(&p, &d, 900., 400., &est);
+        let lines = f.head.iter().filter(|i| matches!(i, Item::Line { kind: Rule::Day, .. })).count();
+        let day = |i: &Item| if let Item::Text { x, y, role: Role::Day, .. } = i { Some((*x, *y)) } else { None };
+        let days: Vec<(f32, f32)> = f.head.iter().filter_map(day).collect();
+        assert!(lines > 0 && days.len() >= lines, "{lines} {days:?}");
+        // 札は図の左の上の端から始まる。いちばん左の日付も、その下の段にある
+        assert!(days.iter().any(|(x, _)| *x < f.range.x.0 + 40.) && days.iter().all(|(_, y)| *y >= 30.), "{days:?}");
     }
 }

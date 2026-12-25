@@ -7,9 +7,11 @@ use super::gantt::{paint_stripes, vline};
 use super::look::{polyline, Ink};
 use super::panel::{note, Hit, Nums, HALO};
 use crate::model::gantt::At;
-use crate::model::lotflow::foot::{shown_text, Picked, GAP, HINT, LEGEND_GAP};
+use crate::model::lotflow::face::{Button, Which};
+use crate::model::lotflow::foot::{short_name, shown_text, Foot, Picked, GAP, HINT, LEGEND_GAP, OVER, OVER_MARK};
 use crate::model::lotflow::pick::Press;
 use crate::model::lotflow::steps::SPLIT;
+use crate::model::lotflow::LT_COLORS;
 use crate::model::lotflow::{
     rest, Act, FitNote, Flow, Item, Key, Lane, Lot, Role, Rule, CUE, CURVE, FOOT_ROW, KEY_ROW, REST_ROW, SWATCH_GAP, TINY,
 };
@@ -43,9 +45,16 @@ fn by(ink: Ink, (day, night): (u32, u32)) -> Hsla {
 
 fn text_color(r: Role, ink: Ink) -> Hsla {
     hex(match r {
-        Role::Tick | Role::Head | Role::HeadSub | Role::LowNote | Role::Arrow | Role::Conc | Role::Wait | Role::WaitTight | Role::Band => {
-            ink.muted
-        }
+        Role::Tick
+        | Role::Head
+        | Role::HeadSub
+        | Role::LowNote
+        | Role::Arrow
+        | Role::Conc
+        | Role::Hint
+        | Role::Wait
+        | Role::WaitTight
+        | Role::Band => ink.muted,
         Role::Now if ink.night() => 0xf0a199,
         Role::Now => NOW.1,
         Role::Count | Role::CountChip => pal::ON_FILL,
@@ -172,7 +181,7 @@ fn beads(t: &Flow, dy: f32, ink: Ink, panel: &str) -> impl IntoElement {
                         }
                         if let Ok(path) = path.build() {
                             // 長い待ちの糸は、図を斜めに横切って重なるので、さらに淡く
-                            let quiet = if x1 - x0 > long { thread * LONG } else { thread };
+                            let quiet = if x1.min(clip.1) - x0 > long { thread * LONG } else { thread };
                             window.paint_path(
                                 path,
                                 if up { alpha(*color, if lead { 1. } else { MATE.1 }) } else { gray.opacity(quiet * faint) },
@@ -310,7 +319,13 @@ fn lane(l: &Lane, dy: f32, follow: f32, ink: Ink, nums: &mut Nums, mut row: Row)
 
 /// 目盛りの帯（日と時刻・鋳造の字・すべて広げる・右の欄の見出し）
 fn band(t: &Flow, ink: Ink, nums: &mut Nums, mut row: Row) -> Row {
+    // 目盛りの帯（なぞる所。押すのは図の全体〈lot_area〉が受ける。道具が引けるように置き場だけ控える）
+    let bg = if t.zoom.is_some() { by(ink, ALT) } else { alpha(0, 0.) };
+    row = row.child(rect(t.lw, 0., t.tw, t.ax - 2., bg), Some(probe::id("lg-plot", Some(nums.panel))));
     for it in &t.head {
+        if let Item::Over { x, y, w, on } = it {
+            row = row.child(rect(*x, *y, *w, 5., by(ink, if *on { GRAY } else { GRID })).rounded(u(2.5)), None);
+        }
         if let Item::ExpAll { y, w, open } = it {
             let d = rect(6., *y, *w, 20., hex(ink.surface)).rounded(u(10.)).border_1().border_color(hex(ink.line));
             let key = nums.panel.to_string();
@@ -319,6 +334,13 @@ fn band(t: &Flow, ink: Ink, nums: &mut Nums, mut row: Row) -> Row {
         for d in words(it, 0., ink) {
             row = row.child(d, None);
         }
+    }
+    if let Some(z) = &t.zoom {
+        let d = div().absolute().left(u(t.lw + 2.)).top_0().h(u(18.)).px(u(6.)).flex().items_center().gap(u(8.)).rounded(u(4.));
+        let d = d.border_1().border_color(hex(pal::AMBER_LINE)).bg(hex(pal::AMBER_PALE)).text_color(hex(pal::INK)).whitespace_nowrap();
+        let back = div().font_weight(FontWeight::EXTRA_BOLD).text_color(hex(pal::AMBER_INK)).child("⟲ 元の範囲");
+        let d = d.text_size(u(12.)).font_weight(FontWeight::BOLD).child(format!("拡大中 {z}")).child(back);
+        row = press(nums, row, d, Act::Zoom(None), "lg-unzoom", nums.panel.to_string());
     }
     row
 }
@@ -450,13 +472,41 @@ fn legend(t: &Flow, ink: Ink) -> Div {
     let swatch = |c: &u32| div().flex_none().w(u(12.)).h(u(10.)).rounded(u(2.)).bg(hex(*c));
     let item = |(cs, name): &(Vec<u32>, String)| {
         let marks = div().flex().flex_none().gap(u(SWATCH_GAP)).children(cs.iter().map(swatch));
-        div().flex().flex_none().items_center().gap(u(4.)).child(marks).child(name.clone())
+        let name = if t.foot.brief { short_name(name) } else { name };
+        div().flex().flex_none().items_center().gap(u(4.)).child(marks).child(name.to_string())
     };
     let more = t.legend.len() - t.legend_n + t.legend_more;
     let d = div().flex().flex_none().items_center().gap(u(LEGEND_GAP)).font_weight(FontWeight::BOLD).text_color(hex(ink.ink));
     d.children(t.legend[..t.legend_n].iter().map(item)).when(more > 0, |d| {
         d.child(div().flex_none().font_weight(FontWeight::NORMAL).text_color(hex(ink.muted)).child(format!("ほか {more}")))
     })
+}
+
+/// 面を開く口の ▾
+fn drop_mark(ink: Ink) -> Div {
+    div().flex_none().ml(u(4.)).text_size(u(10.)).text_color(hex(ink.muted)).child("▾")
+}
+
+/// 下の段から面を開く口
+fn open(nums: &mut Nums, row: Row, d: Div, which: Which) -> Row {
+    let id = probe::id(which.probe(), Some(nums.panel));
+    row.child((nums.hook)(d.hover(|s| s.border_color(hex(GRAY.0))), Hit::LotFace(which), &id), Some(id))
+}
+
+/// 「色 〈色分けの名〉 ▾」（この PC で替えている間は青い地と「この PC」の字）
+fn color_btn(b: &Button, f: &Foot, ink: Ink) -> Div {
+    let over = b.over && !ink.night();
+    let (edge, bg) = if over { (pal::INFO_INK, pal::INFO_SOFT) } else { (ink.line, ink.surface) };
+    let dots = [LT_COLORS[0], LT_COLORS[2], LT_COLORS[3]].into_iter().enumerate();
+    let dots = dots.map(|(i, c)| div().size(u(7.)).rounded(u(999.)).bg(hex(c)).when(i > 0, |d| d.ml(u(-2.))));
+    let d = div().flex().flex_none().items_center().gap(u(5.)).h(u(24.)).px(u(8.)).rounded(u(4.)).border_1();
+    let d = d.border_color(hex(edge)).bg(hex(bg)).text_color(hex(if over { pal::MUTED } else { ink.muted }));
+    let d = d.child(div().flex().flex_none().children(dots)).child("色");
+    let name = div().flex_none().font_weight(FontWeight::BOLD).text_color(hex(if over { pal::INK } else { ink.ink }));
+    let tag = div().flex_none().px(u(4.)).py(u(1.)).rounded(u(3.)).bg(hex(pal::SURFACE)).text_size(u(11.)).font_weight(FontWeight::BOLD);
+    d.when(f.named, |d| d.child(name.child(b.name.clone())))
+        .when(b.over, |d| d.child(tag.text_color(hex(pal::INFO_INK)).child(if f.tag { OVER } else { OVER_MARK })))
+        .child("▾")
 }
 
 /// 選んだロットの札（1 本ならその色の枠に LT まで、何本もなら数と 1 本ずつの札。どちらも × で外す）
@@ -490,8 +540,10 @@ fn picked(p: &Picked, ink: Ink, nums: &mut Nums) -> Div {
                 let el = (nums.hook)(d.hover(|s| s.border_color(hex(GRAY.0))), Hit::Pick(Press::One(key.clone())), &id);
                 row = row.child(el, Some(id));
             }
-            if *more > 0 {
-                row = row.child(bold(format!("＋{more}")).px(u(4.)).text_color(hex(ink.muted)), None);
+            if !more.is_empty() {
+                let d = div().flex().flex_none().items_center().h(u(20.)).px(u(6.)).rounded(u(4.)).border_1();
+                let d = d.border_color(hex(ink.line)).bg(hex(ink.surface)).font_weight(FontWeight::BOLD);
+                row = open(nums, row, d.child(format!("＋{}", more.len())).child(drop_mark(ink)), Which::Hid);
             }
             super::lotsteps::unpick(nums, row, ink, "").done()
         }
@@ -504,6 +556,7 @@ fn foot(t: &Flow, cue: &str, ink: Ink, nums: &mut Nums) -> Div {
     let mut row = Row::new(div().flex().flex_none().items_center().gap(u(GAP)).h(u(FOOT_ROW)).overflow_hidden());
     let id = probe::id("lg-find", Some(nums.panel));
     row = row.child((nums.hook)(div(), Hit::LotFind(f.find_w, !f.miss.is_empty()), &id), Some(id));
+    row = open(nums, row, color_btn(&t.color, f, ink), Which::Color);
     if t.foot.legend_n > 0 {
         row = row.child(legend(t, ink), None);
     }
@@ -517,10 +570,18 @@ fn foot(t: &Flow, cue: &str, ink: Ink, nums: &mut Nums) -> Div {
     if let Some(p) = &f.pick {
         row = row.child(picked(p, ink, nums), None);
     }
-    row = row.child(div().flex_1(), None);
+    // 伸びる物の左右の間が二重にならないように、間を 1 つ引く（段の幅の数え方〈foot::foot〉と同じに）
+    row = row.child(div().flex_1().ml(u(-GAP)), None);
     if let Some((order, n, all)) = &t.shown {
-        let d = div().flex_none().font_weight(FontWeight::BOLD).text_color(hex(ink.ink)).child(shown_text(order, *n, *all, f.order));
-        row = row.child(d, None);
+        let d = div().flex().flex_none().items_center().font_weight(FontWeight::BOLD).text_color(hex(ink.ink));
+        let d = d.child(shown_text(order, *n, *all, f.order));
+        // 描いていないロットがあれば、その一覧を開く口
+        row = if n < all {
+            let d = d.h(u(24.)).px(u(6.)).rounded(u(4.)).border_1().border_color(hex(ink.line)).bg(hex(ink.surface));
+            open(nums, row, d.child(drop_mark(ink)), Which::Rest)
+        } else {
+            row.child(d, None)
+        };
     }
     let btn = |h: f32, t: &str| {
         let d = div().flex().flex_none().items_center().h(u(h)).border_1().bg(hex(ink.surface)).text_size(u(12.));
@@ -595,7 +656,7 @@ pub fn flow(t: &Flow, w: f32, ink: Ink, scroll: Option<&(ScrollHandle, ScrollHan
         let id = probe::id("lg-area", Some(nums.panel));
         let hot = t.lots.iter().any(|l| l.hot);
         let body = body.absolute().top_0().left_0().w(u(w)).h(u(h)).when(hot, |d| d.cursor_pointer());
-        let el = (nums.hook)(body, Hit::LotArea(Area { hits: t.hits.clone(), ax: t.ax, scrolls }), &id);
+        let el = (nums.hook)(body, Hit::LotArea(Area { hits: t.hits.clone(), ax: t.ax, scrolls, range: t.range }), &id);
         Row::new(frame()).child(el, Some(id))
     };
     let Some((view, sc)) = t.view.zip(scroll.map(|s| &s.0)) else {
