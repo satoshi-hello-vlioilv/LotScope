@@ -157,6 +157,7 @@ pub fn reset_ui_state(b: &dyn ls_ui::Backend) {
 
 /// 描き直させ、押せる物の置き場の控え（ls_ui::probe::Probes）をいちばん新しい描画の物にする。
 fn draw(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle) {
+    ls_ui::probe::set_deep();
     cx.update(|cx| cx.set_global(ls_ui::probe::Probes::default()));
     cx.update_window(win, |_, window, cx| {
         window.refresh();

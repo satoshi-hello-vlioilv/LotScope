@@ -119,7 +119,8 @@ try {
     // 1 回の作業にまとめた棒（×n）を持つロットを押す（押したロットの ×n が薄くならないかも見る）
     const first = await p.$eval(P("lot"), (x) => (x.querySelector(".lg-lot:has(.lg-n)") || x.querySelector(".lg-lot")).dataset.lgLot);
     await p.click(`${P("lot")} .lg-lot[data-lg-lot="${first}"] .lg-bead`); await sleep(400);
-    const picked = await p.$eval(P("lot"), (x) => ({ has: !!x.querySelector(".lg-svg.has-pick"), pick: x.querySelector(".lg-lot.is-pick")?.dataset.lgLot, foot: x.querySelector(".lg-pick")?.textContent || "" }));
+    const picked = await p.$eval(P("lot"), (x) => ({ has: !!x.querySelector(".lg-svg.has-pick"), pick: x.querySelector(".lg-lot.is-pick")?.dataset.lgLot, foot: x.querySelector(".lg-pick")?.textContent || "",
+      lt: (x.querySelector(".lg-det .lg-tname small") || x.querySelector(".lg-pick"))?.textContent || "" }));
     const fl = a.lots.find((l) => l.key === first);
     // 押した棒と同じロットの棒は、どの工程でも濃いまま（ほかのロットは薄い）。通った工程の数だけある
     const lit = await p.$eval(P("lot"), (x, k) => {
@@ -138,7 +139,7 @@ try {
     // 同じロットは、並びの違うパネル（始まった順・LT の長い順）でも同じ色
     const fills = await p.$$eval(`${P("lot")} .lg-lot.is-pick .lg-bead, ${P("lotel")} .lg-lot.is-pick .lg-bead`, (xs) => [...new Set(xs.map((x) => x.getAttribute("fill")))]);
     check(`${tag} 5. 押したロットの色は、どちらのパネルでも同じ`, fills.length === 1, fills);
-    check(`${tag} 5. 押したロットが選んだままになり、下の段にキーの組と LT`, picked.has && picked.pick === first && fl && fl.parts.every((x) => picked.foot.includes(x)) && /LT/.test(picked.foot), [picked, first]);
+    check(`${tag} 5. 押したロットが選んだままになり、下の段にキーの組と、引き出しの頭（引き出しが無ければ下の段）に LT`, picked.has && picked.pick === first && fl && fl.parts.every((x) => picked.foot.includes(x)) && /LT/.test(picked.lt), [picked, first]);
     await p.click(`${P("lot")} [data-lg-unpick]`); await sleep(400);
     check(`${tag} 5. × で選んだロットが外れる（どのパネルでも）`, await p.$$eval(`${P("lot")}, ${P("lotel")}`, (xs) => xs.every((x) => !x.querySelector(".lg-svg.has-pick") && !x.querySelector(".lg-pick"))), "");
     await p.click(`${P("lot")} .lg-lot[data-lg-lot="${first}"] .lg-bead`); await sleep(400);
@@ -252,8 +253,8 @@ try {
     // 13. 選んだロットの工程表
     await p.evaluate((l) => Dashboard._setLayout(l), LAYOUT2); await settle(p);
     const tabText = () => p.$eval(P("steps"), (x) => `${[...x.querySelectorAll("thead th")].map((h) => h.firstChild.textContent).join("・")}｜${(x.querySelector(".lg-tab-empty")?.textContent || "").trim()}`), empty = await tabText();
-    check(`${tag} 13. 選ぶ前は表の見出しと「上のガントでロットを押すと、ここに工程表が出ます」（と、ほかの選び方の一言）`,
-      empty.startsWith("工程・開始・終了・作業・待ち・時間の内訳｜上のガントでロットを押すと、ここに工程表が出ます") && empty.includes("キーで探す"), empty);
+    check(`${tag} 13. 選ぶ前は表の見出しと「上のガントでロットを押すと、ここに工程表が出ます」（と、何が出るかの一言）`,
+      empty.startsWith("工程・開始・終了・作業・待ち・時間の内訳｜上のガントでロットを押すと、ここに工程表が出ます") && empty.includes("待ちの長い所に ▲"), empty);
     const a2 = await answer(p, "lot"), batchOf = (s) => a2.lots.filter((l) => l.steps.some((t) => t[2] === s[2] && t[0] === s[0] && (t[1] || "") === (s[1] || "") && t[5] === s[5])).length;
     // 工程の多い・まとめた作業のあるロットを、探す欄で選ぶ
     const tl = a2.lots.filter((l) => l.steps.some((s) => batchOf(s) > 1)).sort((x, y) => y.steps.length - x.steps.length)[0];

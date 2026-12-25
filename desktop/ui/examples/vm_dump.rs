@@ -120,14 +120,14 @@ fn dump(sc: &scene::Scene, w: f32, h: f32, steps: &[String]) -> Result<(Value, V
 }
 
 /// 押せる物の形の崩れ（評価関数。段 G2c-4a の採点で、同じ行の長い添え書きに押されて選ぶ欄が幅 0 に潰れたのを、字の突き合わせが見逃した）。
-/// narrow: 幅か高さが 4px 未満に潰れた押せる物（押せる数 dr= の棒は値の大きさなので除く）。cut: 見えている範囲（送る箱の切り抜き）と縦では重なるのに、横に 4px より外へはみ出た押せる物
+/// narrow: 幅か高さが 4px 未満に潰れた押せる物（押せる数 dr= の棒とロットの流れの棒 lg-lot= は値の大きさなので除く）。cut: 見えている範囲（送る箱の切り抜き）と縦では重なるのに、横に 4px より外へはみ出た押せる物
 /// （縦の送りは人が送れば見えるが、横に切れた物は見えないまま。横に送れる所〈probe の Row::sideways〉の物は除く。4px までは札の内の余白が欠けるだけで字は欠けない〈1280 の編集の表の計のセルが 2px〉）。
 /// どちらも名前の並び（cut は、はみ出した幅を添える）。
 fn layout_faults(p: &ls_ui::probe::Probes) -> Value {
     let (mut narrow, mut cut) = (Vec::new(), Vec::new());
     for (id, b) in &p.0 {
         // 押せる数（dr=。view::panel::dr_id）は棒の長さ・高さが値なので、小さな値の棒は細くて当たり前（潰れではない）
-        let value = id.starts_with("dr=");
+        let value = id.starts_with("dr=") || id.starts_with("lg-lot=");
         if !value && (b.size.width < px(4.) || b.size.height < px(4.)) {
             narrow.push(id.clone());
             continue;

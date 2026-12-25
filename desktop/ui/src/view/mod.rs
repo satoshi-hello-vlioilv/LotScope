@@ -11,6 +11,7 @@ pub mod header;
 pub mod long;
 pub mod look;
 pub mod lotflow;
+pub mod lotsteps;
 pub mod menu;
 pub mod panel;
 pub mod pop;

@@ -118,6 +118,9 @@ pub struct DashIn {
     pub abc_open: Option<String>,
     /// ロットの流れの見え方（パネルの id → 広げる・前から描く。この画面のあいだだけ）
     pub lots: HashMap<String, super::lotflow::View>,
+    /// 選んだロット（どのロットの流れのパネルにも映す）と、指で触れている所
+    pub pick: super::lotflow::pick::Pick,
+    pub lot_hot: Option<super::lotflow::pick::Hover>,
     /// 開いている明細の窓の状態（一時の表示。覚えない）
     pub drill: Option<super::drill::State>,
     /// 編集の状態（段 G2c。編集の間は、この組みを見せて数える）
@@ -249,6 +252,8 @@ pub enum Body {
     Abc(super::abc::Abc),
     /// ロットの流れ（段 G2c-4h）
     Lots(super::lotflow::Flow),
+    /// 選んだロットの工程表（段 G2c-4h-2）
+    Steps(super::lotflow::steps::Sheet),
     /// バブル（段 G2c-3 の前に移した形。利用者の求め 2026-12-17）
     Bubble(super::bubble::Bubble),
     /// 表・詰め方・列に分けた表ごとの列の幅
@@ -347,6 +352,7 @@ fn fig(p: &Value, d: &Value, (w, h, grow): (f32, f32, f32), meta: &str, srcs: &[
         "lotgantt" if s(&p["ops"], "view") != "steps" => {
             Body::Lots(super::lotflow::flow(p, d, w.floor().max(60.), h.floor().max(40.), measure))
         }
+        "lotgantt" => Body::Steps(super::lotflow::steps::sheet(p, d, w.floor().max(60.), h.floor().max(40.), measure)),
         "board" => {
             let b = board::board(p, d);
             let two = b.heads.iter().any(|h| !h.cols.is_empty());
@@ -363,7 +369,6 @@ fn fig(p: &Value, d: &Value, (w, h, grow): (f32, f32, f32), meta: &str, srcs: &[
             let ws = board::table_widths(&b, &f, w, measure);
             Body::Board(b, f, ws)
         }
-        "lotgantt" => Body::Later("選んだロットの工程表".into()),
         v => Body::Later(panel::visual_name(v).to_string()),
     };
     (body, foot)
@@ -490,7 +495,9 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
         win: i.win.as_ref().filter(|_| i.pop == Some(pop::Kind::Win)),
         cats: &i.cats,
         abc: (&i.abc_eq, i.abc_open.as_deref()),
-        lots: &i.lots,
+        lots: (&i.lots, &i.pick, i.lot_hot.as_ref()),
+        // 工程表のパネルが同じボードにあるときは、図の下に同じ表を出さない
+        drawer: !panels_in.iter().any(super::lotflow::steps::is_sheet),
     };
     let panels: Vec<Panel> = ask(i, |a| panels_in.iter().map(|p| panel_vm(p, a, i.answers.get(s(p, "id")), &cx)).collect());
     let flow = scroll_flow.then(|| {
@@ -660,7 +667,9 @@ struct PanelCx<'a> {
     win: Option<&'a win::WinIn>,
     cats: &'a HashMap<String, Vec<String>>,
     abc: (&'a HashMap<String, String>, Option<&'a str>),
-    lots: &'a HashMap<String, super::lotflow::View>,
+    /// ロットの流れの見え方・選んだロット・指で触れている所と、図の下に工程表を出すか
+    lots: (&'a HashMap<String, super::lotflow::View>, &'a super::lotflow::pick::Pick, Option<&'a super::lotflow::pick::Hover>),
+    drawer: bool,
 }
 
 /// スライサーが効いている印の字（パネルの題の横の札）: 「前日→今日・CR ライン・合金 A1100」。
@@ -898,9 +907,12 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
             colored["_eq"] = e.as_str().into();
         }
     }
-    if let Some(v) = cx.lots.get(s(p, "id")).filter(|_| visual == "lotgantt") {
+    if visual == "lotgantt" {
         colored = p.clone();
-        v.put(&mut colored);
+        if let Some(v) = cx.lots.0.get(s(p, "id")) {
+            v.put(&mut colored);
+        }
+        cx.lots.1.put(&mut colored, cx.drawer, cx.lots.2.filter(|h| h.panel == s(p, "id")).map(|h| h.at));
     }
     let shown = if colored.is_null() { p } else { &colored };
     // 中身を高さ h で描く（図と下の知らせ〈.db-pf〉）
