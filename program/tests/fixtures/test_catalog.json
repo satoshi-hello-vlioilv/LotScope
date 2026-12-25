@@ -1877,6 +1877,12 @@
    "runs": [
     "ui-all"
    ]
+  },
+  "program/tools/ui-eval-fleet.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
   }
  },
  "removed": {
@@ -3036,6 +3042,30 @@
   "desktop/ui/src/model/linkedit.rs#side_names_do_not_repeat_the_role": {
    "why": "役割の名とデータの名が同じ字で重ならない",
    "mutation": "版 3.194.0 に流した: データの名に「のデータ」を付けない → side_names_do_not_repeat_the_role が FAILED"
+  },
+  "desktop/src/orders.rs#a_ban_and_an_update_live_side_by_side": {
+   "why": "使用の禁止と更新の指示が 1 台で共に生き、片方を外しても残る。読めないファイルの上に書かない",
+   "mutation": "2026-12-25 禁止を外すと更新の指示も消す形にすると落ちる"
+  },
+  "desktop/src/orders.rs#an_unreachable_share_keeps_the_last_confirmed_order": {
+   "why": "共有を外して禁止を抜けられず、許可に戻れば控えも消える",
+   "mutation": "2026-12-25 届かないときに指示なしとみなすと落ちる"
+  },
+  "desktop/src/orders.rs#only_live_orders_take_effect": {
+   "why": "開発者は止めない・配る版への指示だけが効く",
+   "mutation": "2026-12-25 開発者にも禁止を効かせると落ちる"
+  },
+  "desktop/src/orders.rs#a_banned_pc_can_only_ask_about_itself": {
+   "why": "禁止の間に答える道の表と、断る言葉",
+   "mutation": "2026-12-25 一覧の道を開けておくと落ちる"
+  },
+  "desktop/src/lot/tests.rs#an_admin_bans_and_updates_another_pc": {
+   "why": "管理する PC の指示が共有を通って相手の心拍と門に届き、出せない相手（自分・開発者・前の版・最新・権限なし）を断る",
+   "mutation": "2026-12-25 最新の PC にも更新の指示を出すと落ちる"
+  },
+  "desktop/src/shell.rs#a_banned_pc_is_refused_before_every_route": {
+   "why": "止められた PC は、開いた直後から全部の /api が 403（符号で書いた道も）",
+   "mutation": "2026-12-25 門の道を見ないと落ちる"
   }
  }
 }

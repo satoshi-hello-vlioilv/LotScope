@@ -2571,6 +2571,92 @@ fn the_window_answers_the_heartbeat_and_presence() {
 }
 
 #[test]
+fn an_admin_bans_and_updates_another_pc() {
+    // 版 3.195.0: 管理する PC の指示（POST /api/presence/order）→ 共有の orders → 受けた PC の心拍の答えと門（shell::answer）までを通す
+    let dir = TestWork::new(std::env::temp_dir().join(format!("da-lot-order-{}", std::process::id())));
+    let share = dir.join("share");
+    std::fs::create_dir_all(dir.join("data")).unwrap();
+    std::fs::create_dir_all(&share).unwrap();
+    let row = |id: i64, login: &str, role: &str| json!({"id": id, "ログインID": login, "PC名": "", "権限区分": role});
+    let rows = [row(1, "boss", "メンテナンス者"), row(2, "sato", "一般ユーザー"), row(3, "dev", "開発者")];
+    std::fs::write(share.join("access_permissions.json"), json!({"schema": 1, "revision": 1, "rows": rows}).to_string()).unwrap();
+    let pc = |login: &str, name: &str, version: &str| {
+        let local = dir.join(name);
+        std::fs::create_dir_all(&local).unwrap();
+        let conf = json!({"who": {"login": login, "pc": name, "pcSource": "", "key": format!("{name}@{login}")},
+                          "place": {"shareDir": share, "shared": ["access_permissions", "tab_access"], "data": dir.join("data"),
+                                    "defaults": dir.join("defaults"), "cache": local.join("master_cache"),
+                                    "presence": share.join("presence_tpa"), "lockTtl": 20.0}});
+        let lot = Lot::new(local.join("db_cache"));
+        lot.presence.set_version(version);
+        lot.presence.set_inline_beat(true);
+        (lot, conf, local)
+    };
+    let (boss, cb, lb) = pc("boss", "PC-0", "3.196.0");
+    let (sato, cs, ls) = pc("sato", "PC-1", "3.195.0");
+    let (old, co, _) = pc("sato", "PC-2", "3.194.0");
+    let (dev, cd, _) = pc("dev", "PC-9", "3.195.0");
+    let asks = |c: &Value| {
+        let c = c.clone();
+        move || Ok(json!({"source": "", "lists": {"hidden": []}, "access": c.clone()}))
+    };
+    let (ab, a_s, ao, ad) = (asks(&cb), asks(&cs), asks(&co), asks(&cd));
+    for (l, a) in [(&boss, &ab), (&sato, &a_s), (&old, &ao), (&dev, &ad)] {
+        assert_eq!(l.heartbeat_with(a).unwrap().1.get("order"), None, "指示が無ければ鍵ごと出さない");
+    }
+    let order = |l: &Lot, a: &dyn Fn() -> Result<Value, String>, act: &str, keys: Value| {
+        let body = json!({"act": act, "keys": keys, "reason": "移動"}).to_string();
+        l.handle_body_with("POST", "/api/presence/order", "", body.as_bytes(), &a).expect("窓が答える")
+    };
+    // 配る版が決まっていなければ更新させられない
+    assert_eq!(order(&boss, &ab, "update", json!(["PC-1@sato"])).1["kind"], "no_release");
+    for l in [&lb, &ls] {
+        std::fs::write(l.join("want.json"), json!({"version": "3.196.0"}).to_string()).unwrap();
+    }
+    // だれに出せるか: 自分・開発者は止められない。一般ユーザーは指示できない。止めた PC・前の版・最新の PC は更新から外れる
+    assert_eq!(order(&boss, &ab, "ban", json!(["PC-0@boss"])).0, 409, "自分");
+    assert_eq!(order(&boss, &ab, "ban", json!(["PC-9@dev"])).0, 409, "開発者");
+    assert_eq!(order(&sato, &a_s, "ban", json!(["PC-0@boss"])).0, 403, "一般ユーザー");
+    assert_eq!(order(&boss, &ab, "update", json!(["PC-2@sato"])).1["kind"], "too_old");
+    let (st, v) = order(&boss, &ab, "update", json!(["PC-1@sato", "PC-2@sato", "PC-0@boss", "PC-7@x", "PC-1@sato"]));
+    assert_eq!((st, v["done"].clone(), v["skipped"].as_array().map(Vec::len)), (200, json!(["PC-1@sato"]), Some(3)), "{v}");
+    assert_eq!(order(&boss, &ab, "ban", json!(["PC-1@sato"])).0, 200);
+    // 受けた PC: 心拍の答えに出て、門が断る（心拍・自分のことは答える）
+    let fresh = Lot::new(ls.join("db_cache"));
+    fresh.presence.set_version("3.195.0");
+    fresh.presence.set_inline_beat(true);
+    let v = fresh.heartbeat_with(&a_s).unwrap().1;
+    assert_eq!((v["order"]["ban"]["by"].as_str(), v["order"].get("update")), (Some("boss"), None), "止めている間は更新を数えない: {v}");
+    assert!(fresh.banned().is_some() && boss.banned().is_none());
+    // 一覧: 止めた PC の記録は消せない。許可に戻すと、更新の指示だけが残る
+    let (_, v) = boss.handle_body_with("GET", "/api/presence", "", b"", &ab).unwrap();
+    let it = |v: &Value, k: &str| v["fleet"]["items"].as_array().unwrap().iter().find(|x| x["key"] == k).cloned().unwrap();
+    assert_eq!(it(&v, "PC-1@sato")["order"]["ban"]["reason"], "移動");
+    assert!(it(&v, "PC-2@sato").get("order").is_none());
+    let (st, _) = boss.handle_body_with("POST", "/api/presence/forget", "", br#"{"key": "PC-1@sato"}"#, &ab).unwrap();
+    assert_eq!(st, 409, "止めている PC の記録は消せない");
+    assert_eq!(order(&boss, &ab, "unban", json!(["PC-1@sato"])).0, 200);
+    let back = Lot::new(ls.join("db_cache"));
+    back.presence.set_version("3.195.0");
+    back.presence.set_inline_beat(true);
+    let v = back.heartbeat_with(&a_s).unwrap().1;
+    assert_eq!((v["order"]["update"]["version"].as_str(), v["order"]["update"]["graceSec"].as_i64()), (Some("3.196.0"), Some(300)), "{v}");
+    assert!(back.banned().is_none());
+    // 配る版で開き直した: 指示は効き終わる
+    std::fs::write(
+        ls.join("order.json"),
+        json!({"key": "PC-1@sato", "role": "一般ユーザー", "order": {"ban": {"by": "boss"}}}).to_string(),
+    )
+    .unwrap();
+    let again = Lot::new(ls.join("db_cache"));
+    again.presence.set_version("3.196.0");
+    again.presence.set_inline_beat(true);
+    assert!(again.banned().is_some(), "開いた直後は前の控え");
+    assert_eq!(again.heartbeat_with(&a_s).unwrap().1.get("order"), None, "許可に戻り、配る版にもなった");
+    assert!(again.banned().is_none());
+}
+
+#[test]
 fn the_first_heartbeat_answer_does_not_depend_on_the_count_it_starts() {
     // 版 3.133.0: 心拍の答えは、同じ心拍が立てた数え（裏の糸）に左右されない。前は糸を立てた直後に答えたので、主の糸が数 ms 止まると
     // 裏の糸が先に数え終えて version に値が入り、止まらなければ null と揺れた（main.rs の突き合わせの試験が負荷の下で約 35% 落ちた）。

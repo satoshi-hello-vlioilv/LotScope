@@ -123,7 +123,7 @@ header{height:var(--header-h);padding:0 18px;
 
 /* ---------- layout(1画面に収める基準) ---------- */
 .layout{display:grid;grid-template-columns:var(--left-w) minmax(0,1fr);gap:var(--gap);padding:var(--gap);
-  height:calc(100vh - var(--header-h));min-height:0}
+  height:calc(100vh - var(--header-h) - var(--bar-h,0px));min-height:0}
 @media(max-width:1024px){
   html,body{overflow:auto}
   .layout{grid-template-columns:1fr;height:auto}
@@ -542,6 +542,21 @@ td.edit select.auto{appearance:none;-webkit-appearance:none;padding-right:24px}
 .hstat #conn:focus-visible{outline:2px solid #ffe2a8;outline-offset:-2px}
 .hstat #conn:focus:not(:focus-visible){outline:none}
 .revoked-bar{position:sticky;top:0;z-index:40;padding:8px 18px;background:var(--danger-bg);color:#8f2a1d;border-bottom:1px solid var(--danger-line);font-size:var(--fs-sm);font-weight:700}
+/* 管理する人からの指示（版 3.195.0）: 使用の禁止は画面を覆う。更新は見出しの上の帯（窓の上にも出し、マスタ管理などは帯の下から始める） */
+.ban-cover{position:fixed;inset:0;z-index:3900;display:grid;place-items:center;padding:16px;background:var(--bg);outline:0}
+.ban-card{box-sizing:border-box;width:560px;max-width:100%;padding:26px 32px;border:1px solid var(--line);border-top:5px solid var(--danger);border-radius:12px;background:var(--surface);box-shadow:0 10px 40px var(--pop-shadow);font-size:14px;line-height:1.8}
+.ban-card h2{display:flex;gap:10px;margin:0 0 8px;font-size:21px} .ban-card h2 span{color:var(--danger)}
+.ban-card p{margin:0}
+.ban-card dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:14px 0;padding:12px 14px;border-radius:8px;background:var(--surface-3)}
+.ban-card dt{color:var(--muted)} .ban-card dd{margin:0;font-weight:700;overflow-wrap:anywhere}
+.ban-card .ban-dirty{margin-bottom:14px;color:var(--warn-ink);font-weight:700}
+.ban-acts{display:flex;gap:8px} .ban-acts button{height:34px;padding:0 16px}
+.upd-band{position:relative;z-index:3800;flex:none;box-sizing:border-box;display:flex;align-items:center;gap:12px;height:46px;padding:0 18px;background:var(--amber-pale);border-bottom:2px solid var(--amber-line);color:var(--amber-ink);font-size:14px;white-space:nowrap}
+.upd-band b{font-size:15px}
+.upd-band .upd-why{min-width:0;overflow:hidden;text-overflow:ellipsis} .upd-band .upd-sp{flex:1}
+.upd-band time{min-width:2.6em;text-align:right;font-size:20px;font-weight:800;font-variant-numeric:tabular-nums}
+.upd-band button{flex:none;height:32px;padding:0 14px;font-size:13px}
+body.has-order .master-overlay{top:46px}
 .cl-card{width:min(640px,94vw)}
 .cl-sub{padding:10px 18px 0;color:var(--muted);font-size:var(--fs-sm);line-height:1.6}
 .cl-sub b{color:var(--warn-ink)}

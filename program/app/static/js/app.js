@@ -298,16 +298,115 @@ $("#meChip").onclick = () => {
   pop.classList.remove("hidden");
   mePopOff = TPA.dismissable(pop, closeMePop, { keep: $("#meChip") });
 };
+/* 見出しの上下の帯（切断・更新の指示）の高さを画面の高さから引く（引かないと、一覧の下の段が窓の外へ出る。版 3.195.0） */
+function fitBars() {
+  const h = [$("#revokedBar"), $("#updBand")].reduce((a, el) => a + (el ? el.offsetHeight : 0), 0);
+  document.body.style.setProperty("--bar-h", `${h}px`);
+}
 function paintRevoked(r) {
   const bar = $("#revokedBar");
   bar.classList.toggle("hidden", !r);
   if (r) bar.textContent = `この PC は ${r.by || "管理する人"}${r.byPc ? `（${r.byPc}）` : ""} により一時的に切断されています（あと約 ${Math.ceil((r.remainingSec || 0) / 60)} 分）。`
     + "そのあいだマスタは読むだけです。" + (r.reason ? ` 理由: ${r.reason}` : "");
+  fitBars();
 }
 function paintBeat(d) {
   state.versionNotice = (d && d.version) || null;
   paintVersionNotice();
   if (d && "revoked" in d) paintRevoked(d.revoked);
+  const o = (d && d.order) || {};
+  paintBan(o.ban || null);
+  takeUpdateOrder(o.update || null);
+}
+/* ---------------- 管理する人からの指示（版 3.195.0。心拍の答えの order。決めるのはサーバーの orders.rs） ----------------
+   使用の禁止: 画面を覆う（窓もほかの道の問い合わせを断る）。許可に戻れば覆いは自動で消える。保存していない変更は捨てない:
+   残っていれば覆いを取るだけ、無ければ読み直して始めからそろえる */
+const orderBy = (o) => `${o.by || "管理する人"}${o.byPc ? `（${o.byPc}）` : ""}`;
+const BAN_QUIT = "使用の禁止で閉じる";
+function paintBan(b) {
+  const old = $("#banCover"), sig = b ? JSON.stringify([b.by, b.at, b.reason]) : "";
+  if (!b) {
+    if (!old) return;
+    document.querySelectorAll("[data-ban-inert]").forEach((el) => { el.inert = false; el.removeAttribute("data-ban-inert"); });
+    old.remove();
+    if (!TPA.unsaved.pending("*").length) location.reload(); else TPA.toast("使用が許可に戻りました", { rest: "続きから保存できます" });
+    return;
+  }
+  if (old && old.dataset.sig === sig) return;
+  if (old) old.remove();
+  const me = state.me || {}, el = document.createElement("div"), dirty = TPA.unsaved.pending("*").length > 0;
+  el.id = "banCover"; el.className = "ban-cover"; el.dataset.sig = sig; el.tabIndex = -1;
+  el.setAttribute("role", "alertdialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-labelledby", "banTitle");
+  el.innerHTML = `<div class="ban-card"><h2 id="banTitle"><span aria-hidden="true">⊘</span>使用を止められています</h2>
+    <p>この PC とログインID の組では、いまアプリを使えません。使うには、止めた人に連絡してください。許可に戻ると、この画面は自動で消えます。</p>
+    <dl><dt>止めた人</dt><dd>${esc(orderBy(b))}</dd><dt>日時</dt><dd>${esc(String(b.at || "").slice(0, 16).replace("T", " ").replaceAll("-", "/"))}</dd>
+      <dt>理由</dt><dd>${esc(b.reason || "（書かれていません）")}</dd><dt>対象</dt><dd>${esc(me.pcName || "-")} ／ ${esc(me.loginId || "-")}</dd></dl>
+    ${dirty ? '<p class="ban-dirty">保存していない変更があります。閉じると失われます。許可に戻れば、続きから保存できます。</p>' : ""}
+    <div class="ban-acts"><button type="button" class="btn-primary" data-ban="again">いま確かめ直す</button>
+      <button type="button" class="pv-btn" data-ban="quit">${dirty ? "変更を捨てて閉じる" : "アプリを閉じる"}</button></div></div>`;
+  [...document.body.children].forEach((c) => { if (!c.inert) { c.inert = true; c.setAttribute("data-ban-inert", ""); } });     // 後ろは押せない・キーも届かない
+  document.body.appendChild(el);
+  el.querySelector("[data-ban=again]").onclick = () => beatNow && beatNow();
+  el.querySelector("[data-ban=quit]").onclick = () => quit(BAN_QUIT);
+  el.focus();
+}
+/* 配る版への更新: 見出しの上の帯で知らせ、5 分後（1 回だけ 5 分延ばせる）に開き直す。残りはこの窓の覚え（sessionStorage）で数える。
+   新しい版をまだ取り込めていなければ待つ（取り込めてから 1 分は知らせる）。保存していない変更があれば、答えるまで開き直さない */
+const UPD_KEY = "tpa.order.update", UPD_AGAIN_MS = 5 * 60000;
+let updOrder = null, updTick = null, updAsk = 0, updCheck = 0;
+function takeUpdateOrder(o) {
+  if (!o) {
+    if (!updOrder) return;
+    updOrder = null; clearInterval(updTick); updTick = null;
+    $("#updBand")?.remove(); document.body.classList.remove("has-order"); fitBars();
+    return;
+  }
+  if (updOrder && updOrder.at === o.at && updOrder.version === o.version) return;
+  updOrder = o; updAsk = 0;
+  const s = TPA.session.get(UPD_KEY, null);
+  if (!s || s.at !== o.at || s.version !== o.version) TPA.session.set(UPD_KEY, { at: o.at, version: o.version, until: Date.now() + (o.graceSec || 300) * 1000, more: false, ready: false });
+  else TPA.session.set(UPD_KEY, { ...s, until: Math.max(s.until, Date.now() + 60000) });          // 読み直し・禁止の後に戻ったとき: 1 分は知らせてから
+  if (!updTick) updTick = setInterval(tickUpdateOrder, 1000);
+  tickUpdateOrder();
+}
+function tickUpdateOrder() {
+  const o = updOrder, s = TPA.session.get(UPD_KEY, null), u = state.update || {}, now = Date.now();
+  if (!o || !s || state.quitting) return;
+  const ready = u.state === "ready" && u.ready === o.version;
+  if (ready && !s.ready) { s.ready = true; s.until = Math.max(s.until, now + 60000); TPA.session.set(UPD_KEY, s); }
+  if (!ready && now > updCheck) { updCheck = now + 60000; checkUpdateNow(); }
+  const left = Math.max(0, Math.ceil((s.until - now) / 1000)), phase = !ready ? (u.state === "error" ? "error" : "wait") : left ? "count" : "ask";
+  paintUpdateOrder(o, phase, left, s.more);
+  if (phase !== "ask" || now < updAsk || window.__tpaQuitting || document.querySelector(".us-overlay")) return;
+  updAsk = now + UPD_AGAIN_MS;                                // 「戻る」を選んだら、帯を残して 5 分後にもう一度聞く
+  applyUpdate($("#updBand [data-upd=go]"));
+}
+function paintUpdateOrder(o, phase, left, more) {
+  let el = $("#updBand");
+  if (!el) {
+    el = document.createElement("div"); el.id = "updBand"; el.className = "upd-band"; el.setAttribute("role", "alert");
+    document.body.prepend(el); document.body.classList.add("has-order"); fitBars();
+  }
+  const sig = [o.at, phase, more].join("|");
+  if (el.dataset.sig !== sig) {
+    el.dataset.sig = sig;
+    const why = `${orderBy(o)} の指示${o.reason ? `・理由: ${o.reason}` : ""}`;
+    const text = { wait: "新しい版を取り込んでいます。終わると残り時間が出ます", error: "新しい版を取り込めません。取り込めるまで、このまま使えます", ask: "保存していない変更の答えを待っています" }[phase];
+    const go = '<button type="button" class="btn-primary" data-upd="go">保存を確かめて今すぐ更新</button>';
+    el.innerHTML = `<span aria-hidden="true">↻</span><b>${esc(o.version)} へ更新します</b><span class="upd-why" title="${esc(why)}">${esc(why)}</span><span class="upd-sp"></span>`
+      + (phase === "count" ? `<span>自動で開き直すまで</span><time></time>${more ? "" : '<button type="button" class="pv-btn" data-upd="more">5 分延ばす（1 回だけ）</button>'}${go}`
+        : `<span>${text}</span>${phase === "ask" ? go : '<button type="button" class="pv-btn" data-upd="how">取り込みの様子</button>'}`);
+    el.querySelectorAll("[data-upd]").forEach((b) => { b.onclick = () => updateOrderAct(b.dataset.upd, b); });
+  }
+  if (phase === "count") el.querySelector("time").textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+}
+function updateOrderAct(act, btn) {
+  if (act === "go") applyUpdate(btn);
+  if (act === "how") openChangelog();
+  if (act !== "more") return;
+  const s = TPA.session.get(UPD_KEY, null);
+  if (s && !s.more) TPA.session.set(UPD_KEY, { ...s, until: s.until + 5 * 60000, more: true });
+  tickUpdateOrder();
 }
 function paintVersionNotice() {
   const v = state.versionNotice, u = state.update, btn = $("#verNew");
@@ -595,7 +694,7 @@ document.addEventListener("tpa:masters-changed", () => {          // マスタ�
 /* ---------------- 心拍（利用状況・接続） ----------------
    数秒ごとに /api/heartbeat へ送る。答えで「接続 ●」と、見出しの版の札（新しい版あり・切断）を決める。
    以前は、ブラウザを閉じたかを推し量ってサーバーを止めるのにも使っていた（版 3.0.0 で外した。窓を閉じれば中身も終わる）。 */
-let hbTimer = null, hbFailCount = 0;
+let hbTimer = null, hbFailCount = 0, beatNow = null;
 function startHeartbeat() {
   const interval = Math.max(1, +((state.config || {}).heartbeat_interval_seconds || 3)) * 1000;
   const beat = async () => {
@@ -610,6 +709,7 @@ function startHeartbeat() {
       hbFailCount++; if (hbFailCount >= 2) setConn(false);
     }
   };
+  beatNow = beat;
   beat();
   hbTimer = setInterval(beat, interval);
 }
@@ -1801,7 +1901,9 @@ $("#exportCsv").onclick = () => {
    画面の状態は閉じる前に覚え、次に開けば同じ所から続けられるので確かめない（版 3.19.0）。ただし保存していない設定の変更（マスタ・
    ダッシュボードの編集・表示列の窓など）は覚えないので、あれば聞く（版 3.43.0） */
 async function quit(what = "アプリを終了する") {
-  if (!(await TPA.unsaved.leave("*", what))) return;
+  const cover = $("#banCover");              // 使用の禁止の間は保存できないので、聞く窓（保存して進む）は出さない。捨てて閉じるのは、覆いのボタンだけ
+  if (cover && what !== BAN_QUIT && TPA.unsaved.pending("*").length) { cover.querySelector("[data-ban=quit]").focus(); return; }
+  if (!cover && !(await TPA.unsaved.leave("*", what))) return;
   state.quitting = true; window.__tpaQuitting = true;
   if (hbTimer) clearInterval(hbTimer);
   TPA.saveUiState();

@@ -588,9 +588,9 @@ function ago(iso) {
 }
 const hours = (sec) => (sec >= 3600 ? `${(sec / 3600).toFixed(1)} 時間` : `${Math.round((sec || 0) / 60)} 分`);
 /* 利用状況のタブの中の切り替え（PC ごとの状況・使用の履歴）。いま見ている方を濃くする */
-function presenceViews(active) {
+function presenceViews(active, extra = "") {
   return `<div class="pz-views" role="tablist" aria-label="利用状況の見方">${[["status", "PC ごとの状況"], ["history", "使用の履歴"]].map(([k, t]) =>
-    `<button class="pz-view${k === active ? " on" : ""}" role="tab" aria-selected="${k === active}" data-view="${k}">${t}</button>`).join("")}</div>`;
+    `<button class="pz-view${k === active ? " on" : ""}" role="tab" aria-selected="${k === active}" data-view="${k}">${t}</button>`).join("")}${extra}</div>`;
 }
 function bindPresenceViews(box) {
   box.querySelectorAll(".pz-view").forEach((b) => { b.onclick = () => { mstate.presenceView = b.dataset.view; mstate.historyKey = ""; renderPresence(); }; });
@@ -599,55 +599,146 @@ function renderPresence() {
   clearInterval(mstate.presenceTimer);
   return mstate.presenceView === "history" ? renderHistory() : renderPresenceStatus();
 }
+/* 並べ替え（版 3.195.0）: 見出しを押すとその列で並べ、もう一度押すと逆に。初めの向きは列ごと（使った日・回数・時間は多い・新しい方から。
+   使用の許可は止めている PC から）。同じ値の中は、使っている PC → PC名の順。この PC に覚える */
+const PZ_TEXT = new Intl.Collator("ja", { numeric: true, sensitivity: "base" });
+const pzRole = (x) => ((mstate.data.presence || {}).roles || []).indexOf(x.role);        // 権限の強い順（順はサーバーの答えの roles）
+const PZ_COLS = [
+  { k: "pc", t: "PC名", d: 1, by: (a, b) => PZ_TEXT.compare(a.pc || "", b.pc || "") },
+  { k: "login", t: "ログインID", d: 1, by: (a, b) => PZ_TEXT.compare(a.login || "", b.login || "") },
+  { k: "role", t: "権限区分", d: 1, by: (a, b) => pzRole(a) - pzRole(b) },
+  { k: "allow", t: "使用の許可", d: 1, by: (a, b) => pzAllow(a) - pzAllow(b) },
+  { k: "last", t: "最後に使った", d: -1, by: (a, b) => (a.online - b.online) || String(a.lastAt || "").localeCompare(String(b.lastAt || "")) },
+  { k: "ver", t: "版", d: 1, by: (a, b) => cmpVer(a.version || "0.0.0", b.version || "0.0.0") },
+  { k: "count", t: "回数", d: -1, num: true, by: (a, b) => (a.sessions || 0) - (b.sessions || 0) },
+  { k: "time", t: "時間", d: -1, num: true, by: (a, b) => (a.totalSec || 0) - (b.totalSec || 0) },
+];
+const pzOrder = (x) => x.order || {};
+const pzAllow = (x) => (pzOrder(x).ban ? 0 : x.revoked ? 1 : 2);
+const PZ_SORT = "tpa.presence.sort";
+function pzSort() {
+  const s = TPA.local.get(PZ_SORT, null);
+  return s && PZ_COLS.some((c) => c.k === s.k) ? { k: s.k, d: s.d < 0 ? -1 : 1 } : { k: "ver", d: 1 };
+}
+function pzSorted(items) {
+  const s = pzSort(), col = PZ_COLS.find((c) => c.k === s.k);
+  return items.slice().sort((a, b) => s.d * col.by(a, b) || b.online - a.online || PZ_COLS[0].by(a, b) || PZ_COLS[1].by(a, b));
+}
+const PZ_FILTERS = {
+  all: ["すべて", () => true], online: ["いま使っている", (x) => x.online],
+  banned: ["使用禁止", (x) => !!pzOrder(x).ban], outdated: ["要更新", (x) => x.outdated],
+};
+/* 指示（使用の禁止・更新）を読むのは、この版から。前の版の PC には、次に開いて配る版になったときから効く */
+const ORDER_SINCE = "3.195.0";
+const pzOld = (x) => cmpVer(x.version || "0.0.0", ORDER_SINCE) < 0;
+/** 版のそばに出す 1 言: ok 最新 / skip 対象外 / ban 禁止中 / wait 更新待ち / old 次に開くと更新 / go 更新させられる / none 要更新（まだ指示できない） */
+function pzVer(x, d) {
+  if (!x.counted) return "skip";
+  if (!x.outdated) return "ok";
+  if (pzOrder(x).ban) return "ban";
+  if (!d.fleet.distributed) return "none";
+  if (pzOld(x)) return "old";
+  return pzOrder(x).update ? "wait" : (d.can || {}).canDisconnect ? "go" : "none";
+}
+const pzStamp = (o) => `${o.by || "管理する人"}${o.byPc ? `（${o.byPc}）` : ""}・${String(o.at || "").slice(0, 16).replace("T", " ").replaceAll("-", "/")}${o.reason ? `・理由: ${o.reason}` : ""}`;
+function pzVerCell(x, d) {
+  const key = escapeHtml(x.key), to = escapeHtml(d.fleet.latest || ""), t = (cls, text, title) => `<span class="pz-t ${cls}" title="${escapeHtml(title)}">${text}</span>`;
+  const kind = pzVer(x, d);
+  return `<span class="pz-ver">${escapeHtml(x.version || "-")}</span>` + {
+    ok: () => t("is-ok", "✓ 最新", "いまの配る版です"),
+    skip: () => t("", "対象外", "開発者の PC は試しの版を使うので最新版に数えません"),
+    ban: () => (pzOld(x) ? t("is-warn", "次に開くと禁止", `版 ${ORDER_SINCE} より前の PC は禁止の指示を読みません。次に開き直して ${to} になったときから止まります`)
+      : t("", "禁止中", "使用を許可に戻してから更新させられます")),
+    none: () => t("is-warn", "要更新", `最新版は ${to}。「アプリの配布」で配る版を決めると、ここから更新させられます`),
+    old: () => t("is-warn", "次に開くと更新", `版 ${ORDER_SINCE} より前の PC には、開いたままの更新の指示が届きません。次に開き直したとき ${to} になります`),
+    wait: () => t("is-wait", "更新待ち", `${pzStamp(x.order.update)}。相手が ${to} で開き直すと消えます`)
+      + `<button type="button" class="pz-lk" data-pz="cancel" data-key="${key}">取り消す</button>`,
+    go: () => `<button type="button" class="pz-up" data-pz="update" data-key="${key}" title="${to} への更新を指示します（確かめの欄が出ます）">↻ 更新させる</button>`,
+  }[kind]();
+}
+/* 使用の許可のスイッチ。状態はスイッチの字だけで言う（許可・切断中・禁止。横に物を足すと列が広がり、低い画面で「履歴」が隠れた）:
+   許可 → 止め方を選ぶ欄・切断中 → すぐ解く・禁止 → すぐ許可に戻す。開発者は切断だけ（使っているとき） */
+function pzAllowCell(x, d) {
+  const can = d.can || {}, ban = pzOrder(x).ban, dev = x.role === "開発者", may = dev ? can.canDisconnectDeveloper : can.canDisconnect;
+  if (x.key === d.me || (dev && !x.revoked && !(x.online && may))) {
+    const own = x.key === d.me ? "自分の PC の使用は止められません" : "開発者の PC の使用は止められません（全員が締め出されて戻せなくなるのを防ぐため）";
+    return `<span class="pz-always" title="${own}">いつも許可</span>`;
+  }
+  const cut = x.revoked && `${x.revoked.by} が切断・あと約 ${Math.ceil(x.revoked.remainingSec / 60)} 分（マスタに書けません）。押すとすぐ解きます`;
+  const [act, cls, text, why] = ban ? ["unban", "is-ban", "禁止", `${pzStamp(ban)}。押すと許可に戻します`] : cut ? ["allow", "is-cut", "切断中", cut]
+    : dev ? ["cut", "on", "許可", "押すと、5 分だけの切断（マスタに書けなくする）を選べます。開発者の使用の禁止はできません"]
+      : ["ban", "on", "許可", "押すと、使用の禁止か、5 分だけの切断（マスタに書けなくする）を選べます"];
+  return `<button type="button" class="sr-sw pz-sw ${cls}" role="switch" aria-checked="${!ban}" aria-label="${escapeHtml(x.pc)} の使用の許可（いまは${text}）"
+    data-pz="${act}" data-key="${escapeHtml(x.key)}"${may ? "" : " disabled"} title="${escapeHtml(why)}"><i></i><span>${text}</span></button>`;
+}
+function pzActs(x, d) {
+  const key = escapeHtml(x.key), gone = !x.online && (d.can || {}).canForget && !pzOrder(x).ban;
+  return `<button type="button" class="pz-lk" data-hist="${key}" title="この PC・ログインID の使用の履歴（いつ・どの版で・何分）">履歴</button>`
+    + `<button type="button" class="pz-lk is-del" data-pz="forget" data-key="${key}"${gone ? ' title="この PC の記録と使用の履歴を消します"' : " hidden"}>記録を消す</button>`;
+}
+/** 要更新の内訳（更新させられない台数とその理由） */
+function pzWhy(items, d) {
+  const n = (k) => items.filter((x) => pzVer(x, d) === k).length;
+  return [["wait", "更新待ち"], ["old", "次に開くと更新"], ["ban", "禁止中"], ["none", "配る版が未決定"]].filter(([k]) => n(k)).map(([k, t]) => `${t} ${n(k)}`).join("・");
+}
 async function renderPresenceStatus() {
   const box = $("#masterSettings");
   const res = await masterRequest("/api/presence");
+  if (mstate.tab !== "presence" || mstate.presenceView !== "status") return;     // 待っている間にほかの所へ移った
   if (!res.ok) { box.innerHTML = `<p class="ps-loading">${escapeHtml(res.data.error || "利用状況を読めませんでした。")}</p>`; return; }
-  const d = res.data, fl = d.fleet, can = d.can || {};
+  const d = res.data, fl = d.fleet;
   mstate.data.presence = d;
-  const f = mstate.presenceFilter;
-  const items = fl.items.filter((x) => f === "all" || (f === "online" && x.online) || (f === "outdated" && x.outdated));
-  const verState = (x) => !x.counted ? chip("対象外", "c-plain", "開発者の PC は試しの版を使うので最新版に数えません")
-    : x.outdated ? chip("要更新", "c-warn", `最新版は ${fl.latest}`) : chip("最新", "c-meter");
-  const acts = (x) => {
-    const b = [];
-    if (x.revoked) b.push(`<button class="pz-btn" data-pz="allow" data-key="${escapeHtml(x.key)}">切断を解く</button>`);
-    else if (x.online && x.key !== d.me && (x.role === "開発者" ? can.canDisconnectDeveloper : can.canDisconnect))
-      b.push(`<button class="pz-btn danger" data-pz="cut" data-key="${escapeHtml(x.key)}">切断</button>`);
-    if (!x.online && can.canForget) b.push(`<button class="pz-btn" data-pz="forget" data-key="${escapeHtml(x.key)}">記録を消す</button>`);
-    b.unshift(`<button class="pz-btn" data-hist="${escapeHtml(x.key)}" title="この PC・ログインID の使用の履歴（いつ・どの版で・何分）">履歴</button>`);
-    return b.join("");
+  const f = PZ_FILTERS[mstate.presenceFilter] ? mstate.presenceFilter : "all", sort = pzSort();
+  const items = pzSorted(fl.items.filter(PZ_FILTERS[f][1])), go = fl.items.filter((x) => pzVer(x, d) === "go");
+  const card = (k) => {
+    const n = fl.items.filter(PZ_FILTERS[k][1]).length, warn = k === "outdated" && n, why = warn ? pzWhy(fl.items, d) : "";
+    return `<div class="pz-card${k === f ? " is-on" : ""}${warn ? " is-warn" : ""}"><button type="button" class="pz-cardb" data-f="${k}" aria-pressed="${k === f}"
+      title="${k === "all" ? "すべての PC を出します" : `「${PZ_FILTERS[k][0]}」の PC だけを出します（もう一度押すと、すべて）`}"><span>${PZ_FILTERS[k][0]}</span><b>${n}<i>台</i></b>
+      ${why ? `<small>${why}</small>` : ""}</button>${warn && go.length ? `<button type="button" class="pz-btn dz-go pz-go" data-pz="update-all">↻ ${go.length} 台を更新させる…</button>` : ""}</div>`;
   };
-  box.innerHTML = presenceViews("status") + `
-    <div class="pz-summary">
-      <div class="pz-kpi"><span>最新版</span><b>${escapeHtml(fl.latest || "-")}</b></div>
-      <div class="pz-kpi"><span>いま使っている</span><b>${fl.online}</b><i>台</i></div>
-      <div class="pz-kpi${fl.outdated ? " warn" : ""}"><span>要更新</span><b>${fl.outdated}</b><i>台</i></div>
-      <div class="pz-kpi"><span>記録</span><b>${fl.total}</b><i>台</i></div>
-      <p class="pz-where">${d.shared ? "共有フォルダ" : "この PC の中だけ（共有フォルダが決まっていません）"}: <code>${escapeHtml(d.dir)}</code>・
-        最新版は、使っている人たち（開発者を除く）の版のうちいちばん新しいもの。${d.readable ? "" : "<b>記録を読めませんでした。</b>"}</p>
-    </div>
-    <div class="pz-filter" role="tablist">${[["all", "すべて"], ["online", "いま使っている"], ["outdated", "要更新だけ"]].map(([k, t]) =>
-      `<button class="pz-f${k === f ? " on" : ""}" data-f="${k}">${t}</button>`).join("")}</div>
-    <div class="master-table-wrap pz-wrap"><table class="master-table pz-table">
-      <thead><tr><th>状態</th><th>PC名</th><th>ログインID</th><th>権限区分</th><th>版</th><th>最後</th><th>回数・時間</th><th class="grow"></th></tr></thead>
-      <tbody>${items.map((x) => `<tr class="${x.key === d.me ? "is-me" : ""}">
-        <td>${x.revoked ? chip("切断中", "c-off", `${x.revoked.by} が切断・あと約 ${Math.ceil(x.revoked.remainingSec / 60)} 分`) : x.online ? chip("● 使用中", "c-on") : '<span class="m-none">使っていない</span>'}</td>
+  const head = PZ_COLS.map((c) => {
+    const on = c.k === sort.k;
+    return `<th class="${c.num ? "is-num" : ""}" aria-sort="${on ? (sort.d > 0 ? "ascending" : "descending") : "none"}"><button type="button" class="pz-th${on ? " is-on" : ""}" data-sort="${c.k}"
+      title="「${c.t}」で並べ替えます">${c.t}<i aria-hidden="true">${on ? (sort.d > 0 ? "▲" : "▼") : "↕"}</i></button></th>`;
+  }).join("");
+  const focus = document.activeElement && box.contains(document.activeElement) ? pzFocusKey(document.activeElement) : "";
+  const where = `記録の置き場: ${d.shared ? "共有フォルダ" : "この PC の中だけ（共有フォルダが決まっていません）"}`;
+  const latest = fl.distributed ? ["配る版", "「アプリの配布」で決めた版"] : ["最新版", "使っている版のうち最も新しい物"];
+  box.innerHTML = presenceViews("status", `<span class="pz-place" title="${escapeHtml(`${where} ${d.dir}`)}">${where} <code>${escapeHtml(d.dir)}</code>${
+    d.readable ? "" : "<b>記録を読めませんでした。</b>"}</span>`) + `
+    <div class="pz-cards">${["all", "online", "banned", "outdated"].map(card).join("")}
+      <div class="pz-card is-ver"><span>${latest[0]}</span><b>${escapeHtml(fl.latest || "-")}</b><small>${latest[1]}</small></div></div>
+    <div class="master-table-wrap pz-wrap"><table class="master-table pz-table pz-users">
+      <thead><tr>${head}<th aria-label="操作"></th></tr></thead>
+      <tbody>${items.map((x) => `<tr class="${x.key === d.me ? "is-me" : ""}${pzOrder(x).ban ? " is-banned" : ""}">
         <td><b class="m-name">${escapeHtml(x.pc || "-")}</b>${x.key === d.me ? '<span class="m-chip c-me">あなた</span>' : ""}</td>
         <td><span class="m-ident">${escapeHtml(x.login || "-")}</span></td>
         <td>${cellHtml({ kind: "role" }, x.role)}</td>
-        <td><span class="pz-ver">${escapeHtml(x.version || "-")}</span> ${verState(x)}</td>
-        <td title="${escapeHtml(x.lastAt || "")}">${ago(x.lastAt)}</td>
-        <td>${x.sessions || 0} 回・${hours(x.totalSec)}</td>
-        <td class="pz-acts">${acts(x)}</td></tr>`).join("")}</tbody></table>
-      ${items.length ? "" : '<div class="master-empty">該当する PC はありません。</div>'}</div>`;
-  box.querySelectorAll(".pz-f").forEach((b) => { b.onclick = () => { mstate.presenceFilter = b.dataset.f; renderPresence(); }; });
-  box.querySelectorAll(".pz-btn[data-pz]").forEach((b) => { b.onclick = () => presenceAct(b.dataset.pz, b.dataset.key, b); });
-  box.querySelectorAll(".pz-btn[data-hist]").forEach((b) => { b.onclick = () => { mstate.presenceView = "history"; mstate.historyKey = b.dataset.hist; mstate.historyLimit = 300; renderPresence(); }; });
+        <td>${pzAllowCell(x, d)}</td>
+        <td title="${escapeHtml(x.lastAt || "")}">${x.online ? chip("● 使用中", "c-on") : ago(x.lastAt)}</td>
+        <td><span class="pz-line">${pzVerCell(x, d)}</span></td>
+        <td class="num">${(x.sessions || 0).toLocaleString()} 回</td><td class="num">${hours(x.totalSec)}</td>
+        <td class="pz-acts">${pzActs(x, d)}</td></tr>`).join("")}</tbody></table>
+      ${items.length ? "" : `<div class="master-empty">${f === "all" ? "まだ記録がありません。" : `「${PZ_FILTERS[f][0]}」の PC はありません。`}</div>`}</div>`;
+  box.querySelectorAll("[data-f]").forEach((b) => { b.onclick = () => { mstate.presenceFilter = b.dataset.f === f ? "all" : b.dataset.f; renderPresence(); }; });
+  box.querySelectorAll("[data-sort]").forEach((b) => { b.onclick = () => {
+    const c = PZ_COLS.find((x) => x.k === b.dataset.sort);
+    TPA.local.set(PZ_SORT, { k: c.k, d: c.k === sort.k ? -sort.d : c.d });
+    renderPresence();
+  }; });
+  box.querySelectorAll("[data-pz]").forEach((b) => { b.onclick = () => presenceAct(b.dataset.pz, b.dataset.key, b); });
+  box.querySelectorAll("[data-hist]").forEach((b) => { b.onclick = () => { mstate.presenceView = "history"; mstate.historyKey = b.dataset.hist; mstate.historyLimit = 300; renderPresence(); }; });
   bindPresenceViews(box);
+  if (focus) [...box.querySelectorAll("button")].find((b) => pzFocusKey(b) === focus)?.focus({ preventScroll: true });
   clearInterval(mstate.presenceTimer);
-  mstate.presenceTimer = setInterval(() => { if (mstate.tab === "presence" && mstate.presenceView === "status" && !$("#masterOverlay").classList.contains("hidden")) renderPresence(); }, 10000);
+  mstate.presenceTimer = setInterval(() => {
+    const shown = mstate.tab === "presence" && mstate.presenceView === "status" && !$("#masterOverlay").classList.contains("hidden");
+    if (shown && !document.querySelector(".pz-pop")) renderPresence();             // 確かめの欄を開いている間は描き直さない
+  }, 10000);
 }
+/** 描き直しても同じボタンへ焦点を戻すための名（許可のスイッチは、押すと役が替わるので 1 つの名に） */
+const pzFocusKey = (b) => ["f", "sort", "hist", "view"].filter((k) => b.dataset[k]).map((k) => `${k}:${b.dataset[k]}`).join("")
+  || (b.dataset.pz ? `${b.classList.contains("pz-sw") ? "sw" : b.dataset.pz}:${b.dataset.key || ""}` : "");
 
 /* ---------------- 使用の履歴（起動ごと: いつ・だれ・どの PC・どの版・何分） ----------------
    新しい順。同じ日は日付を薄くして、日の区切りを目で追えるようにする。版が前の使い始めから変わった行には「更新」の札。
@@ -1694,28 +1785,70 @@ function releaseNotice(cls, text) {
 
 /* 意味のある札（色は cls）。title は乗せたときの説明（任意） */
 function chip(t, cls, title = "") { return `<span class="m-chip ${cls}"${title ? ` title="${escapeHtml(title)}"` : ""}>${escapeHtml(t)}</span>`; }
+/* 利用状況の操作。元に戻せるもの（許可に戻す・切断を解く・更新の取り消し）はすぐに、相手の作業を止めるもの（禁止・切断・更新）は確かめの欄で */
 async function presenceAct(kind, key, btn) {
-  const url = { cut: "/api/presence/disconnect", allow: "/api/presence/allow", forget: "/api/presence/forget" }[kind];
-  let body = { key };
-  if (kind === "cut") {
-    // 切断は理由を添えて確かめる（その場の欄。相手の画面の帯に出る）
-    const cell = btn.closest("td");
-    clearInterval(mstate.presenceTimer);
-    cell.innerHTML = `<input class="pz-reason" placeholder="理由（相手の画面に出ます）" maxlength="200">
-      <button class="pz-btn danger" data-go="1">切断する</button><button class="pz-btn" data-no="1">やめる</button>`;
-    cell.querySelector(".pz-reason").focus();
-    cell.querySelector("[data-no]").onclick = () => renderPresence();
-    cell.querySelector("[data-go]").onclick = async () => {
-      body.reason = cell.querySelector(".pz-reason").value;
-      const r = await masterRequest(url, TPA.json("POST", body));
-      if (!r.ok) fail(r.data.error || "切断できませんでした。");
-      renderPresence();
-    };
-    return;
-  }
-  const r = await masterRequest(url, TPA.json("POST", body));
+  const d = mstate.data.presence, x = d.fleet.items.find((i) => i.key === key);
+  if (kind === "ban" || kind === "cut") return askBan(x, d, btn);
+  if (kind === "update" || kind === "update-all") return askUpdate(x ? [x] : d.fleet.items.filter((i) => pzVer(i, d) === "go"), d, btn, !x);
+  if (kind === "unban" || kind === "cancel") return sendOrder(kind, [key], "", kind === "unban" ? `${x.pc} の使用を許可に戻しました` : `${x.pc} の更新の指示を取り消しました`);
+  const r = await masterRequest({ allow: "/api/presence/allow", forget: "/api/presence/forget" }[kind], TPA.json("POST", { key }));
   if (!r.ok) fail(r.data.error || "できませんでした。");
-  renderPresence();
+  return renderPresence();
+}
+async function sendOrder(act, keys, reason, said) {
+  const r = await masterRequest("/api/presence/order", TPA.json("POST", { act, keys, reason }));
+  const left = (r.data.skipped || []).length;
+  if (!r.ok) fail(r.data.error || "指示できませんでした。");
+  else TPA.toast(said, { rest: left ? `${left} 台は見送りました（${r.data.skipped[0].why}）` : "" });
+  return renderPresence();
+}
+/* 確かめの欄（押した物のそばに 1 つだけ。Esc・外を押すと閉じる）。body: 中身・onGo(理由, 欄): 決めたとき */
+function pzPop(anchor, title, body, go, onGo) {
+  document.querySelector(".pz-pop")?.remove();
+  const el = document.createElement("div");
+  el.className = "pz-pop"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", title);
+  el.innerHTML = `<h5>${escapeHtml(title)}</h5>${body}<input type="text" id="pzReason" class="pz-reason" maxlength="200" placeholder="理由（任意・相手の画面に出ます）" aria-label="理由">
+    <div class="pz-pop-ft"><button type="button" class="pv-btn" data-no>やめる</button><button type="button" class="${go.cls}" data-go>${escapeHtml(go.label)}</button></div>`;
+  document.body.appendChild(el);
+  const name = pzFocusKey(anchor);           // 決めた後は一覧が描き直されているので、同じ名のボタンへ焦点を戻す
+  const gone = () => { el.remove(); [...$("#masterSettings").querySelectorAll("button")].find((b) => pzFocusKey(b) === name)?.focus({ preventScroll: true }); };
+  const off = TPA.dismissable(el, gone, { keep: anchor }), close = () => { off(); gone(); };
+  el.querySelector("[data-no]").onclick = close;
+  el.querySelector("[data-go]").onclick = async (e) => { e.currentTarget.disabled = true; await onGo(el.querySelector(".pz-reason").value.trim(), el); close(); };
+  TPA.placeBelow(el, anchor);
+  (el.querySelector("input[type=radio]:checked") || el.querySelector(".pz-reason")).focus();
+  return el;
+}
+/* 使用を止める: 禁止（許可に戻すまで）か、切断（5 分だけマスタに書けなくする。使っている PC だけ） */
+function askBan(x, d, btn) {
+  const dev = x.role === "開発者", canCut = x.online && !x.revoked;
+  const opt = (v, t, s, on) => `<label class="pz-opt"><input type="radio" name="pzban" value="${v}"${on ? " checked" : ""}><b>${t}</b><small>${s}</small></label>`;
+  const old = pzOld(x) ? `<p class="pz-note">この PC の版（${escapeHtml(x.version || "-")}）は禁止の指示を読みません。次に開いて新しい版になったときから止まります。</p>` : "";
+  const body = (dev ? "" : opt("ban", "使用を禁止する", "許可に戻すまで、この PC とログインID の組ではアプリを使えず、相手の保存していない変更も保存できません。", true) + old)
+    + (canCut ? opt("cut", "5 分だけマスタに書けなくする（切断）", "画面は見られます。5 分で自動で戻ります。", dev) : "");
+  const look = { ban: ["使用を禁止する", "pz-danger"], cut: ["5 分だけ切断する", "pz-btn dz-go"] }, first = look[dev ? "cut" : "ban"];
+  const el = pzPop(btn, `${x.pc} ／ ${x.login} の使用を止めますか`, body, { label: first[0], cls: first[1] }, async (reason, pop) => {
+    if (pop.querySelector("[name=pzban]:checked").value === "ban") return sendOrder("ban", [x.key], reason, `${x.pc} の使用を禁止しました`);
+    const r = await masterRequest("/api/presence/disconnect", TPA.json("POST", { key: x.key, reason }));
+    if (!r.ok) fail(r.data.error || "切断できませんでした。");
+    return renderPresence();
+  });
+  el.addEventListener("change", (e) => {
+    const now = look[e.target.value]; if (!now) return;
+    Object.assign(el.querySelector("[data-go]"), { textContent: now[0], className: now[1] });
+  });
+}
+/* 配る版へ更新させる: だれが・いつ更新になるか、外れる PC とその理由を先に見せる */
+function askUpdate(list, d, btn, all) {
+  const to = d.fleet.latest, on = list.filter((x) => x.online), off = list.filter((x) => !x.online), pcs = (xs) => xs.map((x) => `<span>${escapeHtml(x.pc)}</span>`).join("");
+  const left = all ? [["wait", "更新待ち"], ["ban", "使用禁止中"], ["old", "次に開くと更新"]].flatMap(([k, t]) => d.fleet.items.filter((x) => pzVer(x, d) === k).map((x) => [x.pc, t])) : [];
+  const part = (t, xs, s) => (xs.length ? `<dt>${t} ${xs.length} 台</dt><dd><div class="pz-pcs">${pcs(xs)}</div><small>${s}</small></dd>` : "");
+  const body = `<dl>${part("使用中", on, "相手の画面に知らせ、5 分後に開き直します（相手は 1 回だけ 5 分延ばせます）。保存していない変更があれば、相手が答えるまで待ちます。")}
+    ${part("使っていない", off, "次に開いたとき、すぐに更新します。")}
+    ${left.length ? `<dt class="is-left">外れる ${left.length} 台</dt><dd class="is-left"><div class="pz-pcs">${
+      left.map(([pc, t]) => `<span>${escapeHtml(pc)}（${t}）</span>`).join("")}</div></dd>` : ""}</dl>`;
+  pzPop(btn, `${list.length} 台を ${to} へ更新させますか`, body, { label: `${list.length} 台を更新させる`, cls: "pz-btn dz-go" },
+    (reason) => sendOrder("update", list.map((x) => x.key), reason, `${list.length} 台に ${to} への更新を指示しました`));
 }
 
 /* 値の見せ方: 意味のある札にして、読まずに見分けられるようにする（未設定は目立たせ、「なし」は淡く）。 */

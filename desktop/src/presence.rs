@@ -6,6 +6,7 @@
 //!     history/<key>.json  … 使った記録の要約（初めて・最後・回数・使った時間・版の移り変わり）
 //!     sessions/<key>/<年-月>.json … 使用の履歴（起動ごとに 始め・終わり・使った時間・版・権限区分）
 //!     settings.json       … 履歴を残す日数（管理する人が書く）
+//!     orders/<key>.json   … 使用の禁止・配る版への更新の指示（版 3.195.0。管理する人が書く。src/orders.rs）
 //! 1 つのファイルを書くのはその PC だけ。読めないファイルは「無い」ではなく「読めない」（消さない）。
 //! 時刻はどれも `Clock` から取る（試験 tests/presence_parity.rs が焼いた表と同じ時計を当てる）。
 //! 前の版との違い（害の無い物）: 閉じたときに使い終わりを書く（前の版は書かなかった）・利用状況の画面の readable はいつも true
@@ -13,6 +14,7 @@
 //! resolve も見る）・書いたファイルの鍵の並びは字の順（前の版は足した順。読む側は並びを問わない）。
 
 use crate::access::{self, key_ok, revocation, Place};
+use crate::orders::{self, Order};
 use crate::pyfmt;
 use crate::worksum::{py_int_of, py_str, truthy};
 use chrono::{Duration as Days, NaiveDate, NaiveDateTime};
@@ -85,13 +87,13 @@ fn secs(a: NaiveDateTime, b: NaiveDateTime) -> f64 {
 // ---------------------------------------------------------------- ファイル
 
 /// presence._read_json: 無い・読めない（{"_unreadable": True}）・読めた
-enum Doc {
+pub(crate) enum Doc {
     Missing,
     Bad,
     Ok(Value),
 }
 
-fn read(path: &Path) -> Doc {
+pub(crate) fn read(path: &Path) -> Doc {
     match std::fs::read(path) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Doc::Missing,
         Err(_) => Doc::Bad,
@@ -180,7 +182,7 @@ pub fn write_json_atomic(path: &Path, data: &Value, indent: &[u8], budget: f64) 
     res
 }
 
-fn json_files(d: &Path) -> Vec<PathBuf> {
+pub(crate) fn json_files(d: &Path) -> Vec<PathBuf> {
     let Ok(rd) = std::fs::read_dir(d) else { return vec![] };
     rd.flatten()
         .map(|e| e.path())
@@ -188,7 +190,7 @@ fn json_files(d: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-fn stem(p: &Path) -> String {
+pub(crate) fn stem(p: &Path) -> String {
     p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
@@ -366,6 +368,8 @@ pub struct Presence {
     /// 中身（program）の置き場。書く版は書くたびにここから読む（更新で入れ替わる。update::program_version）
     program: Mutex<Option<PathBuf>>,
     who: Mutex<Who>,
+    /// この PC への指示（使用の禁止・更新。版 3.195.0）
+    own: orders::Own,
 }
 
 impl Presence {
@@ -383,6 +387,7 @@ impl Presence {
             version: Mutex::new(String::new()),
             program: Mutex::default(),
             who: Mutex::default(),
+            own: orders::Own::default(),
         }
     }
 
@@ -932,7 +937,38 @@ impl Presence {
 
     /// 心拍の答え（routes/system._presence_beat）
     pub fn answer(&self, me: &Value) -> Value {
-        json!({"version": self.version_notice(me["flags"]["role"].as_str().unwrap_or("")), "revoked": me["revoked"]})
+        let role = me["flags"]["role"].as_str().unwrap_or("");
+        let mut v = json!({"version": self.version_notice(role), "revoked": me["revoked"]});
+        // この PC への指示（版 3.195.0。無ければ鍵ごと出さない）
+        if let Some(key) = me["key"].as_str().filter(|k| !k.is_empty()) {
+            let o = self.own.refresh(self.dir().as_deref(), &self.local_root, key, role, self.secs_now());
+            if let Some(mut o) = self.effective(&o, role, &self.app_version()) {
+                // 止めている間は、相手は保存できない: 更新は許可に戻してから数え始める（一覧には 2 つとも出す）
+                if o["ban"].is_object() {
+                    o.as_object_mut().unwrap().remove("update");
+                }
+                v["order"] = o;
+            }
+        }
+        v
+    }
+
+    /// 効いている指示だけ {ban?, update?}（どれも無ければ None）
+    fn effective(&self, o: &Order, role: &str, version: &str) -> Option<Value> {
+        let mut out = Map::new();
+        if let Some(b) = orders::ban(o, role) {
+            out.insert("ban".into(), b);
+        }
+        if let Some(mut u) = orders::update(o, version, self.distributed_version().as_deref()) {
+            u["graceSec"] = json!(orders::GRACE_SEC);
+            out.insert("update".into(), u);
+        }
+        (!out.is_empty()).then_some(Value::Object(out))
+    }
+
+    /// この PC の使用が止められているか（問い合わせごとの門。共有は読まない）
+    pub fn banned(&self) -> Option<Value> {
+        self.own.banned(&self.local_root)
     }
 
     /// 心拍の答え（窓。版 3.111.0）: answer に中身（Python）の様子（いつも absent。前の版の画面が読む）を添える
@@ -960,6 +996,10 @@ impl Presence {
         }
         let mut keys: Vec<String> = online.iter().map(|x| x.0.clone()).collect();
         keys.extend(hist.iter().map(|x| x.0.clone()).filter(|k| !online.iter().any(|o| o.0 == *k)));
+        // 指示のある PC は、記録が無くても出す（許可に戻す口が消えない）
+        let ordered = self.dir().map(|d| orders::all(&d)).unwrap_or_default();
+        let known: Vec<String> = ordered.iter().filter(|(_, o)| o.contains_key("ban")).map(|x| x.0.clone()).collect();
+        keys.extend(known.into_iter().filter(|k| !online.iter().any(|o| o.0 == *k) && !hist.iter().any(|h| h.0 == *k)));
         let latest = self.latest_version(rows);
         let dist = latest.is_some() && self.distributed_version() == latest;
         let now = self.now();
@@ -969,7 +1009,8 @@ impl Presence {
         for k in &keys {
             let o = online.iter().find(|x| x.0 == *k).map(|x| &x.1);
             let empty = Map::new();
-            let h = hist.iter().find(|x| x.0 == *k).map(|x| &x.1).unwrap_or(&empty);
+            let order = ordered.iter().find(|x| x.0 == *k).map(|x| &x.1);
+            let h = hist.iter().find(|x| x.0 == *k).map(|x| &x.1).or(order).unwrap_or(&empty);
             let base = o.unwrap_or(h);
             let (login, pc) = (base.get("login").cloned().unwrap_or(json!("")), base.get("pc").cloned().unwrap_or(json!("")));
             let role = role_of(rows, &py_str(&login), &py_str(&pc));
@@ -977,7 +1018,8 @@ impl Presence {
             let ver = ver.cloned().unwrap_or(json!(""));
             let counted = role != LATEST_EXCLUDED_ROLE;
             let last_at = o.and_then(|o| o.get("at")).filter(|v| truthy(v)).cloned().unwrap_or_else(|| get(h, "lastAt"));
-            items.push(json!({
+            let order = order.and_then(|o| self.effective(o, &role, &text(Some(&ver))));
+            let mut item = json!({
                 "key": k, "login": login, "pc": pc, "role": role, "version": ver,
                 "online": o.is_some(), "idleSec": o.map(|o| get(o, "idleSec")).unwrap_or(Value::Null),
                 "since": o.map(|o| get(o, "since")).unwrap_or(Value::Null),
@@ -987,7 +1029,11 @@ impl Presence {
                 "outdated": counted && behind(latest.as_deref(), &text(Some(&ver)), dist),
                 "revoked": revocation(dir.as_deref(), k, now),
                 "python": o.and_then(|o| o.get("python")).cloned().unwrap_or(Value::Null),
-            }));
+            });
+            if let Some(o) = order {
+                item["order"] = o;
+            }
+            items.push(item);
         }
         items.sort_by(|a, b| {
             let key = |x: &Value| {
@@ -1027,7 +1073,74 @@ impl Presence {
         }
         let _ = std::fs::remove_dir_all(dir.join(SESSIONS_DIR).join(key));
         self.clear_revocation(key);
+        orders::clear(&dir, key);
         true
+    }
+
+    /// 使用の禁止・許可、配る版への更新・取り消し（版 3.195.0）。{act, keys, reason} → {ok, done: [鍵], skipped: [{key, why}], version}。
+    /// 1 台も当てられなければ、最初の 1 台の理由で断る
+    fn order(&self, me: &Value, role: &str, rows: &[Map<String, Value>], b: &Map<String, Value>) -> (u16, Value) {
+        let no = |st: u16, kind: &str, why: String| (st, json!({"error": why, "kind": kind}));
+        if !access::role_can(role, "presence:disconnect", "") {
+            return no(403, "forbidden", format!("この PC の権限区分（{role}）では、ほかの PC に指示できません。"));
+        }
+        let act = text(b.get("act"));
+        if !matches!(act.as_str(), "ban" | "unban" | "update" | "cancel") {
+            return no(400, "invalid", "何をするかが分かりません（act）。".into());
+        }
+        let mut keys: Vec<String> = vec![];
+        for k in b.get("keys").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
+            if !keys.iter().any(|x| x == k) {
+                keys.push(k.to_string());
+            }
+        }
+        if keys.is_empty() || keys.len() > ORDER_KEYS_MAX {
+            return no(400, "invalid", "PC を選んでください。".into());
+        }
+        let Some(dir) = self.dir() else { return no(503, "unavailable", "利用状況の置き場が決まっていません。".into()) };
+        let target = self.distributed_version();
+        if act == "update" && target.is_none() {
+            let why = "配る版が決まっていません。先に「アプリの配布」で配る版を決めてください。";
+            return no(409, "no_release", why.into());
+        }
+        let fl = self.fleet(rows);
+        let items = fl["items"].as_array().cloned().unwrap_or_default();
+        let stamp = orders::stamp(&text(me.get("login")), &text(me.get("pc")), &text(b.get("reason")), &iso(self.now()));
+        let (mut done, mut skipped, mut first) = (vec![], vec![], None);
+        for key in keys {
+            let t = items.iter().find(|x| x["key"] == json!(key));
+            let refused = match t {
+                None => Some((404, "not_found", "その PC の記録がありません。".to_string())),
+                Some(t) => order_refusal(&act, t, role, &key, &text(me.get("key"))),
+            };
+            let refused = refused.or_else(|| {
+                let t = t?;
+                let (what, v) = match act.as_str() {
+                    "ban" => ("ban", Some(stamp.clone())),
+                    "unban" => ("ban", None),
+                    "update" => {
+                        let mut u = stamp.clone();
+                        u["version"] = json!(target);
+                        ("update", Some(u))
+                    }
+                    _ => ("update", None),
+                };
+                let up = dir.parent().is_some_and(Path::exists);
+                let ok = up && orders::set(&dir, &key, &text(t.get("login")), &text(t.get("pc")), what, v);
+                (!ok).then(|| (503, "unavailable", "指示を書けませんでした（共有フォルダを確かめてください）。".to_string()))
+            });
+            match refused {
+                None => done.push(key),
+                Some((st, kind, why)) => {
+                    skipped.push(json!({"key": key, "why": why}));
+                    first.get_or_insert((st, kind, why));
+                }
+            }
+        }
+        match (done.is_empty(), first) {
+            (true, Some((st, kind, why))) => no(st, kind, why),
+            _ => (200, json!({"ok": true, "done": done, "skipped": skipped, "version": target})),
+        }
     }
 
     // ---------------------------------------------------------------- 道（前の版の access の利用状況）
@@ -1106,6 +1219,10 @@ impl Presence {
                         if !access::role_can(&role, "presence:forget", "") {
                             return deny(format!("この PC の権限区分（{role}）では記録を消せません。"));
                         }
+                        if t["order"]["ban"].is_object() {
+                            let why = "使用を止めている PC の記録は消せません（許可に戻してから消してください）。";
+                            return Some((409, json!({"error": why, "kind": "conflict"})));
+                        }
                         if t["online"] == true {
                             return Some((
                                 409,
@@ -1117,6 +1234,7 @@ impl Presence {
                 }
                 Some((200, json!({"ok": true})))
             }
+            ("POST", "/api/presence/order") => Some(self.order(me, &role, &rows, &body()?)),
             ("GET", "/api/presence/sessions") => {
                 if caps["canViewPresence"] != true {
                     return deny(format!("この PC の権限区分（{role}）では利用状況を見られません。"));
@@ -1168,6 +1286,37 @@ impl Presence {
     }
 }
 
+/// 1 回の指示で選べる台数の上限
+const ORDER_KEYS_MAX: usize = 1000;
+
+/// その PC（利用状況の 1 行 t）へその指示を出せない理由（出せれば None）
+fn order_refusal(act: &str, t: &Value, role: &str, key: &str, mine: &str) -> Option<(u16, &'static str, String)> {
+    let t_role = t["role"].as_str().unwrap_or("");
+    let no = |kind, why: &str| Some((if kind == "forbidden" { 403 } else { 409 }, kind, why.to_string()));
+    if act == "ban" && key == mine {
+        return no("conflict", "自分の PC の使用は止められません。");
+    }
+    if act == "ban" && t_role == access::ROLE_DEVELOPER {
+        return no("conflict", "開発者の PC の使用は止められません。");
+    }
+    if !access::role_can(role, "presence:disconnect", t_role) {
+        return no("forbidden", &format!("この PC の権限区分（{role}）では{t_role}の PC に指示できません。"));
+    }
+    if act != "update" {
+        return None;
+    }
+    if t["order"]["ban"].is_object() {
+        return no("conflict", "使用を止めています（許可に戻してから更新させてください）。");
+    }
+    if t["outdated"] != true {
+        return no("conflict", "更新は要りません（配る版と同じか、数えない PC です）。");
+    }
+    if version_key(t["version"].as_str().unwrap_or("")) < version_key(orders::FIRST_VERSION) {
+        return no("too_old", "この版は更新の指示に対応していません（次に開き直したとき、配る版になります）。");
+    }
+    None
+}
+
 /// 画面から来た日数 → 整数（presence.parse_history_days）
 pub fn parse_history_days(v: Option<&Value>) -> Result<i64, String> {
     let (lo, hi) = HISTORY_DAYS_RANGE;
@@ -1179,7 +1328,7 @@ pub fn parse_history_days(v: Option<&Value>) -> Result<i64, String> {
     Ok(n)
 }
 
-/// 利用状況の道か（窓が受け持つ 7 本。心拍は別）
+/// 利用状況の道か（窓が受け持つ 8 本。心拍は別）
 pub fn is_route(method: &str, path: &str) -> bool {
     matches!(
         (method, path),
@@ -1190,6 +1339,7 @@ pub fn is_route(method: &str, path: &str) -> bool {
                 "/api/presence/disconnect"
                     | "/api/presence/allow"
                     | "/api/presence/forget"
+                    | "/api/presence/order"
                     | "/api/presence/retention"
                     | "/api/presence/prune"
             )

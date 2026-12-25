@@ -755,6 +755,7 @@
     "ui-eval-drill.mjs",
     "ui-eval-dslicer.mjs",
     "ui-eval-excel.mjs",
+    "ui-eval-fleet.mjs",
     "ui-eval-formats.mjs",
     "ui-eval-json.mjs",
     "ui-eval-linkcalc.mjs",
@@ -788,6 +789,7 @@
     "ui-harness.mjs"
    ],
    "TPA.app.pollUpdate": [
+    "ui-eval-fleet.mjs",
     "ui-eval-recommend.mjs",
     "ui-harness.mjs"
    ],
