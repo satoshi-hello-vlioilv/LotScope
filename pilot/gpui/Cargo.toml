@@ -1,0 +1,16 @@
+# GPUI の試作（ロットの流れのパネル）。窓（desktop/）のワークスペースとは別。窓の組み立て・試験には入らない。
+[workspace]
+resolver = "2"
+members = ["model", "gpui-view", "ref-view"]
+
+[workspace.package]
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[profile.release]
+debug = "line-tables-only"
+
+[patch.crates-io]
+# GPUI の README の勧め（Linux: 待ちの呼び戻しが入力・描画を飢えさせない／EGL の失敗で落ちない）
+calloop = { git = "https://github.com/zed-industries/calloop", rev = "3759371fee14c40066d64777e2a36b6ffcc22590" }

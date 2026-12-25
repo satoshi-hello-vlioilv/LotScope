@@ -1,0 +1,5 @@
+/target/
+# 測った物のうち、撮った元の画（作り直せる）は置かない。表・数・並べた画・違いの画だけを置く
+/results/*/*-gpui.png
+/results/*/*-webview.png
+/results/*/_*

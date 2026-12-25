@@ -1,0 +1,12 @@
+[package]
+name = "lotflow-gpui"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui = "0.3.0"
+gpui_platform = { version = "0.3.0", features = ["x11"] }
+lotflow-model = { path = "../model" }
+serde_json = "1"
