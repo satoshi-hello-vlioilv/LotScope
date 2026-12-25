@@ -3,7 +3,7 @@
 use super::look::{mark, Ink};
 use super::panel::{dashed, dr_rect, in_label, night_line, note, ref_label, with_legend, Nums, HALO, THIN};
 use crate::model::long::{Long, Role, GROUP_FS, TAG_FS};
-use crate::theme::{dash as dc, u};
+use crate::theme::{dash as dc, u, zoom};
 use crate::widgets::{alpha, hex, rect, text_at, Align};
 use gpui::prelude::*;
 use gpui::{div, Div, FontWeight, Window};
@@ -17,7 +17,7 @@ const NOTHING: u32 = 0x66727e;
 
 /// 図と凡例の段（低い図は、知らせも凡例と同じ段）。
 pub fn long(t: &Long, w: f32, window: &Window, ink: Ink, style: &str, nums: &mut Nums) -> Div {
-    let chart = chart(t, w, window.scale_factor(), ink, style, nums);
+    let chart = chart(t, w, window.scale_factor() * zoom(), ink, style, nums);
     with_legend(chart, &t.legend, t.legend_below, &t.note, w, window, ink)
 }
 

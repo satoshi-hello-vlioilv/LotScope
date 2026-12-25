@@ -168,8 +168,8 @@ pub fn fit_rows(panel: &Value, d: &Value, fit: usize) -> (Vec<Vec<String>>, Stri
     // 全部見る手を言う（上位 n で切った・縦棒の 80 本の限りで切ったときは、大きくしても増えない）
     if panel["top"].as_u64().unwrap_or(0) == 0 && fit < super::column::MAX_ROWS {
         span = match span.strip_suffix('）') {
-            Some(head) => format!("{head}。大きくすると増えます）"),
-            None => "（大きくすると増えます）".into(),
+            Some(head) => format!("{head}。広げると出ます）"),
+            None => "（広げると出ます）".into(),
         };
     }
     let how = match s(panel, "sort") {
@@ -292,7 +292,7 @@ pub fn drawn(panel: &Value, d: &Value) -> Vec<Drawn> {
     }
     let ms = arr(&d["measures"]);
     let fm = ser_fmt(&panel["fmt"], ms);
-    let colors = super::look::series_colors(panel);
+    let colors = super::trend::ser_colors(panel, d);
     let at = |i: usize| colors[i % colors.len()];
     let visual = shape_of(s(panel, "visual"), d);
     let nr = arr(&d["dims"]["rows"]).len();
@@ -355,7 +355,7 @@ fn kinds(visual: &str, d: &Value, fm: &Value, out: &mut [Drawn]) {
         ser.extend(ms.iter().enumerate().map(|(j, m)| {
             // 2 つ目からと、足せない数え方（平均など）の棒は線
             let k = if j > 0 || (kind0 == "bar" && !ADDITIVE.contains(&s(m, "agg"))) { "line" } else { kind0 };
-            (k, if j == 0 { "left" } else { "right" }, false, false)
+            (k, if j == 0 || super::trend::one_axis(d, j) { "left" } else { "right" }, false, false)
         }));
     }
     let combo = visual == "combo";

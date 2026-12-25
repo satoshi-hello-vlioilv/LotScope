@@ -5,8 +5,8 @@
 //! 並びのとおりに描くだけ（見せる値の書き出し〈vm_dump〉も同じ並びを今の画面の DOM と突き合わせる）。
 
 use super::panel::{
-    arr, axis_fs, cat_colors_in, cell, extent, fixed_range, frac_of, is_time_dim, js_len, js_sort, label, label_fmt, label_mode, nice_max,
-    num_of, panel_fmt, ref_cut, ref_lines, ref_names, ref_pad, s, signed_scale, value_range, RefLine,
+    arr, axis_fs, cat_colors_in, cell, extent, fixed_range, frac_of, is_pct, is_time_dim, js_len, js_sort, label, label_fmt, label_mode,
+    nice_max, num_of, panel_fmt, ref_cut, ref_lines, ref_names, ref_pad, s, signed_scale, value_range, RefLine,
 };
 use super::screen::Measure;
 use super::{fmt, look, series};
@@ -304,7 +304,7 @@ pub(super) fn whole_top(vals: impl IntoIterator<Item = f64>, max: f64, lo: f64) 
 
 /// 縦の目盛りの字（割合 f の所の値）。
 pub(super) fn head_fmt(nf: &fmt::Fm, lo: f64, max: f64, f: f32) -> String {
-    nf.nf(lo + (max - lo) * f as f64)
+    nf.tag(lo + (max - lo) * f as f64)
 }
 
 /// 棒の中に入る字か（字数 × 6.2 + 2 が棒の幅まで）。
@@ -414,6 +414,69 @@ pub struct Text {
     pub plate: bool,
 }
 
+/// 合わせたデータの値の短い名（今の画面の shortNames）: 目標・実績・差・達成率・データの名（「実績の実績本数」→「実績」）。
+/// 同じ名になる物は元の名のまま → (元の名, 短い名)。
+pub fn short_names(p: &Value, ms: &[Value]) -> Vec<(String, String)> {
+    let one = |m: &Value| {
+        let name = series::name(ms, m);
+        let own = |i: u64| !s(&p["link"]["sides"][i as usize], "title").is_empty();
+        match m["role"].as_str() {
+            Some("target") => "目標".into(),
+            Some("actual") => "実績".into(),
+            Some("diff") => "差".into(),
+            Some("rate") => "達成率".into(),
+            Some("") if !m["side"].as_u64().is_some_and(own) => name.split('の').next().unwrap_or_default().to_string(),
+            _ => name,
+        }
+    };
+    let xs: Vec<String> = ms.iter().map(one).collect();
+    let alone = |x: &String| xs.iter().filter(|y| *y == x).count() == 1;
+    ms.iter().zip(&xs).map(|(m, x)| (series::name(ms, m), x)).map(|(n, x)| (n.clone(), if alone(x) { x.clone() } else { n })).collect()
+}
+
+/// 目標と実績が同じ物を数えているか（sameTail。「目標：実績の実績本数」と「実績：実績の実績本数」は、役割だけが違う）。
+pub fn same_tail(ms: &[Value]) -> bool {
+    let xs: Vec<String> = ms.iter().filter(|m| matches!(s(m, "role"), "target" | "actual")).map(|m| series::name(ms, m)).collect();
+    let tail = |x: &String| x.split_once('：').map_or(x.as_str(), |t| t.1).trim_end_matches("（積み上げ）").to_string();
+    xs.len() > 1 && xs.iter().all(|x| tail(x) == tail(&xs[0]))
+}
+
+/// 1 段に入りきらない凡例（合わせたデータの図。今の画面の fitLegend）: まず短い名に替え、それでも入らなければ
+/// 名前の途中で切らず、入る所まで出して「ほか N」。
+/// brief … 入っても短い名にする（same_tail）。
+pub fn fit_legend(legend: &mut Vec<Leg>, w: f32, measure: Measure, names: &[(String, String)], brief: bool) {
+    // 詰めた形（印と字の間 3・線の印 11・項目の間 4 から）の幅
+    let wide = |xs: &[Leg]| -> f32 {
+        let one = |x: &Leg| {
+            (measure)(&x.name, 12., x.mark == LegMark::Cap).ceil() + if matches!(x.mark, LegMark::Cap | LegMark::More) { 0. } else { 14. }
+        };
+        xs.iter().map(one).sum::<f32>() + 4. * xs.len().saturating_sub(1) as f32
+    };
+    if legend.is_empty() || (!brief && wide(legend) <= w) {
+        return;
+    }
+    for x in legend.iter_mut() {
+        let side = ["（左）", "（右）"].into_iter().find(|t| x.name.ends_with(t)).unwrap_or("");
+        let own = x.name[..x.name.len() - side.len()].to_string();
+        if let Some((_, short)) = names.iter().find(|n| n.0 == own) {
+            x.name = format!("{short}{side}");
+        }
+    }
+    if wide(legend) <= w {
+        return;
+    }
+    let more = |n: usize| Leg { name: format!("ほか {n}"), color: 0, mark: LegMark::More, form: DotForm::Round };
+    let all = legend.len();
+    while legend.len() > 1 {
+        legend.pop();
+        legend.push(more(all - legend.len()));
+        if wide(legend) <= w || legend.len() == 2 {
+            return;
+        }
+        legend.pop();
+    }
+}
+
 /// 凡例の印（今の画面の legendItem: 棒の四角・線・見出し〈cap〉）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -424,6 +487,8 @@ pub enum LegMark {
     Dash,
     Short,
     Cap,
+    /// 入りきらない分の数（「ほか 2」。印は無い）
+    More,
 }
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
@@ -530,10 +595,10 @@ pub const LEGEND_H: f32 = 20.;
 /// 積み上げ棒に重ねる全体の線の色（棒の色と混ざらない濃い色。2 つ目からの値の順: 今の画面の LINE_INK の INK・ALERT・MUTED）
 const LINE_INK: [u32; 3] = [0x33404d, 0xc9564a, 0x6b7680];
 /// データどうしの計算があるときの、元の数の色（側ごと）と計算の色（dashboard.css の --lc-side-*・--lc-ink-*）
-const LC_SIDE: [u32; 4] = [0x5a6f77, 0x4f7296, 0x7a6a9c, 0x4f7d62];
+pub const LC_SIDE: [u32; 4] = [0x5a6f77, 0x4f7296, 0x7a6a9c, 0x4f7d62];
 const LC_INK: [u32; 4] = [0xa8640f, 0xa83a52, 0x1f6f8b, 0x6a3fa0];
 /// 別のデータを合わせた答えの役割の色（今の画面の ROLE_COLOR: 目標＝紫・実績＝青緑・差＝灰・達成率＝黄土）
-fn role_color(role: &str) -> u32 {
+pub fn role_color(role: &str) -> u32 {
     match role {
         "target" => 0x7658ae,
         "actual" => 0x2f7d78,
@@ -674,6 +739,14 @@ pub(super) fn ser_colors(panel: &Value, d: &Value) -> Vec<u32> {
     ms.iter().enumerate().map(of).collect()
 }
 
+/// j 番目の値を 1 つ目と同じ（左の）目盛りで描くか。別のデータを合わせた答え: 目標と実績は同じ目盛り・達成率は右。
+/// データどうしの計算（版 3.183.0）は、1 つ目も同じ単位の計算のときだけ同じ目盛り。
+pub(super) fn one_axis(d: &Value, j: usize) -> bool {
+    let ms = arr(&d["measures"]);
+    let same_calc = |m: &Value| s(&ms[0], "role") == "calc" && s(&ms[0], "utext") == s(m, "utext");
+    super::slice::truthy(&d["link"]) && s(&ms[j], "role") != "rate" && (s(&ms[j], "role") != "calc" || same_calc(&ms[j]))
+}
+
 /// 列の葉の系列の色: 種類（8 つまで）の系列は名前で決まる色（色の組を選んだ・別のデータと合わせたときは系列の色: catColor）、
 /// ほかは系列の色を off 番目から（手で並べた設備は決まった並びの番号で）。
 pub(super) fn col_colors(panel: &Value, d: &Value, names: &[String], off: usize) -> Vec<u32> {
@@ -704,9 +777,7 @@ fn series_of(panel: &Value, d: &Value, mode: &str, paths: &[Vec<&str>], cat: boo
     let colors = ser_colors(panel, d);
     let at = |i: usize| colors[i % colors.len()];
     let additive = |m: &Value| series::ADDITIVE.contains(&s(m, "agg")) && !super::slice::truthy(&m["show"]);
-    // 別のデータを合わせた答え: 目標と実績は同じ目盛り・達成率は右。データどうしの計算（版 3.183.0）は、1 つ目も同じ単位の計算のときだけ同じ目盛り
-    let same_calc = |m: &Value| s(m0, "role") == "calc" && s(m0, "utext") == s(m, "utext");
-    let one_axis = |j: usize| link && s(&ms[j], "role") != "rate" && (s(&ms[j], "role") != "calc" || same_calc(&ms[j]));
+    let one_axis = |j: usize| one_axis(d, j);
     let cols = series::col_leaves(d);
     let nc = arr(&d["dims"]["cols"]).len();
     // 積み上げ棒＋折れ線（版 3.148.0）: 列の段があり値が 2 つ以上なら、1 つ目の値を列ごとに積み、2 つ目からの値は全体の折れ線を右の目盛りに重ねる
@@ -812,8 +883,9 @@ pub(super) fn lf_of(panel: &Value, d: &Value) -> impl Fn(f64, &str) -> String {
     let ms: Vec<Value> = arr(&d["measures"]).to_vec();
     let at = (panel["body"]["chartAt"].as_u64().unwrap_or(0) as usize).min(ms.len().saturating_sub(1));
     move |v: f64, name: &str| {
-        let m = ms.iter().find(|m| !m["dec"].is_null() && series::name(&ms, m) == name).or(ms.get(at));
-        label_fmt(&fm, m.unwrap_or(&Value::Null)).nf(v)
+        let (own, base) = (ms.iter().find(|m| series::name(&ms, m) == name), ms.get(at).unwrap_or(&Value::Null));
+        let f = label_fmt(&fm, own.filter(|m| !m["dec"].is_null()).unwrap_or(base));
+        fmt::Fm { suffix: label_fmt(&fm, own.unwrap_or(base)).suffix, ..f }.tag(v)
     }
 }
 
@@ -874,19 +946,31 @@ fn spots(
         .chain(ud.iter().flat_map(|p| [near / 2., -near / 2., near, -near].map(|dx| (cx + dx, p.1))))
         .collect();
     let ok = |p: &&(f32, f32)| free(at(p));
+    // 棒の中の札は、色の縁の分だけ点から離す
+    let inner = if low { [(cx, cy + 18.), (cx, cy - 10.)] } else { [(cx, cy - 10.), (cx, cy + 18.)] };
     tries
         .iter()
         .filter(|p| ok(p) && bar(at(p)).is_none())
-        .chain(ud.iter().filter(|p| ok(p) && bar(at(p)) == Some(true)))
+        .chain(inner.iter().filter(|p| ok(p) && bar(at(p)) == Some(true)))
         .map(|p| (*p, false))
         .collect()
 }
 
-/// 線の札を置く番: いちばん高い点・ほかの点・1 つも置けなかった系列の最後の手（下に敷いてでも）。
+/// 率だけの目盛りの左の余白（字に % が付く: 「4,000%」の頭が切れた）。
+pub(super) const PCT_PL: f32 = 54.;
+
+/// その側の目盛りが率だけか。
+fn side_pct(series: &[Ser], ms: &[Value], right: bool) -> bool {
+    let mut on = series.iter().filter(|q| q.right == right).peekable();
+    on.peek().is_some() && on.all(|q| is_pct(&ms[q.j]))
+}
+
+/// 線の札を置く番: いちばん高い点・ほかの点・1 つも置けなかった系列の、線にも棒の端にも掛からない所・最後の手（下に敷いてでも）。
 #[derive(Clone, Copy, PartialEq)]
 enum Turn {
     Peak,
     Rest,
+    Clean,
     Last,
 }
 
@@ -975,15 +1059,14 @@ fn in_bar_y(top: f32, base: f32, clear: impl Fn(f32) -> bool) -> Option<f32> {
     (0..=20).map(|k| top + k as f32 * 2.).take_while(|b| *b <= base - 3.).find(|b| clear(*b))
 }
 
-/// 何本おきに数値ラベルを出すか（今の画面の thinOf: いちばん長い字の幅 ÷ 1 日の幅）。
+/// 何本おきに数値ラベルを出すか（今の画面の thinOf: いちばん長い字の幅 ÷ 1 日の幅。% は 2 字分）。
 fn thin_of(v: &[Option<f64>], slot: f32, text: impl Fn(f64) -> String) -> usize {
-    let widest = v.iter().flatten().filter(|x| **x != 0.).map(|x| js_len(&text(*x)) as f32 * 6.2 + 4.).fold(0., f32::max);
+    let widest =
+        v.iter().flatten().filter(|x| **x != 0.).map(|x| js_len(&text(*x).replace('%', "00")) as f32 * 6.2 + 4.).fold(0., f32::max);
     ((widest / slot.max(1.)).ceil() as usize).max(1)
 }
 
-/// grow … 組んでいる間に縮めた分の高さ（確定後の高さ − h。縮めていなければ 0）。今の画面は図を確定後の大きさで描いてから縮めて見せるので、
-/// 縦の目盛りの数は確定後の描く所の高さで決める（横棒の行の数と同じ）。置き場は h のまま。
-pub fn trend(panel: &Value, d: &Value, w: f32, h: f32, grow: f32, measure: Measure) -> Trend {
+pub fn trend(panel: &Value, d: &Value, w: f32, h: f32, measure: Measure) -> Trend {
     let fm = &panel["fmt"];
     let ms = arr(&d["measures"]);
     let mode = match s(panel, "visual") {
@@ -1004,7 +1087,7 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32, grow: f32, measure: Measu
     let (series, colors) = series_of(panel, d, mode, &paths, cat);
     // 凡例（今の画面の chart の wantLegend・gh）: 書式でなしにしていない・列の段か値が 2 つ以上・確定後の高さ 120 以上。図の高さは凡例の段の分だけ低い（60 まで）
     let named = !cat && area_named(&series, fm, h);
-    let want_legend = !named && s(fm, "legend") != "none" && (nc > 0 || ms.len() > 1) && h + grow >= 120.;
+    let want_legend = !named && s(fm, "legend") != "none" && (nc > 0 || ms.len() > 1) && h >= 120.;
     let h = (h - if want_legend { LEGEND_H } else { 0. }).max(60.);
     let styled = |c: u32| colors.contains(&c);
     let has_right = series.iter().any(|q| q.right);
@@ -1012,7 +1095,7 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32, grow: f32, measure: Measu
     let fs = axis_fs(panel);
     let base_pr = if has_right { 56. } else { 16. };
     let (pl, (pr, name_off), pt) = (
-        44.,
+        if side_pct(&series, ms, false) { PCT_PL } else { 44. },
         ref_pad(fm, base_pr, has_right, fs),
         if months {
             30.
@@ -1100,16 +1183,20 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32, grow: f32, measure: Measu
     let whole = |right: bool, max: f64, lo: f64| {
         whole_top(series.iter().filter(|q| q.right == right).flat_map(|q| q.v.iter().flatten().copied()), max, lo)
     };
-    let (fr, rfr) = (fr_of(ih + grow, whole(false, max, lo)), fr_of(ih + grow, whole(true, rmax, rlo)));
+    let (fr, rfr) = (fr_of(ih, whole(false, max, lo)), fr_of(ih, whole(true, rmax, rlo)));
     // 縦の目盛り（trendAxes）: 左の目盛りの系列があれば左・右の目盛りの系列があれば右
-    let nf = panel_fmt(fm);
+    // 率（%）の系列だけの側は、目盛りにも % を付ける
+    let nf_of = |right: bool| {
+        let pct = side_pct(&series, ms, right);
+        fmt::Fm { suffix: pct.then(|| "%".into()), ..panel_fmt(fm) }
+    };
     // 負にならない値（ロット数 など）の側には、0 をそろえるために延ばした負の目盛りの字を出さない（「-20 本」と出た）
     let tick = |right: bool, lo: f64, max: f64, f: f32| {
         let neg = series.iter().filter(|q| q.right == right).any(|q| q.v.iter().flatten().any(|v| *v < 0.));
         if !neg && lo + (max - lo) * (f as f64) < 0. {
             String::new()
         } else {
-            head_fmt(&nf, lo, max, f)
+            head_fmt(&nf_of(right), lo, max, f)
         }
     };
     let left = !has_right || series.iter().any(|q| !q.right);
@@ -1383,7 +1470,7 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32, grow: f32, measure: Measu
         .collect();
     // 札には 2px の白い縁がある: 棒の頭のすぐ上に置けば頭を欠き、棒の幅いっぱいに置けば棒が上下 2 つに見えた
     let on_bar = |b: B| bar_boxes.iter().any(|o| hits((b.0, b.1, b.2, b.3 + 2.), o));
-    let in_bar = |b: B| bar_boxes.iter().any(|o| o.0 <= b.0 - 4. && b.1 + 4. <= o.1 && o.2 <= b.2 && b.3 <= o.3);
+    let in_bar = |b: B| bar_boxes.iter().any(|o| o.0 <= b.0 - 4. && b.1 + 4. <= o.1 && o.2 <= b.2 - 3. && b.3 <= o.3);
     let mut shown: Vec<(usize, u64)> = Vec::new();
     // 1 点の札を置く → 置けたか（同じ値の系列の札が済んでいれば置けたのと同じ）。
     let mut place = |qi: usize, v: f64, i: usize, turn: Turn| -> bool {
@@ -1399,11 +1486,20 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32, grow: f32, measure: Measu
         let low = pos == "below" || (pos != "top" && !others.is_empty() && others.iter().all(|o| v < *o));
         let txt = lf(v, &q.name);
         // 自動は最初の日より左・最後の日より右へ逃がさない（左の端の日の札が左へ逃げ、目盛りの数に見えた）
-        let auto = turn != Turn::Last && !matches!(&*pos, "top" | "below");
+        let auto = !matches!(turn, Turn::Clean | Turn::Last) && !matches!(&*pos, "top" | "below");
         // 線が 5 本以上なら、すぐ下（40px まで）に別の線の点がある札を点の下に置かない（下の点の値に見えた）
         let under = line_q.len() >= 5
             && lines.iter().any(|&r| series[r].v[i].is_some_and(|o| (cy + 0.5..cy + 40.).contains(&y(o, series[r].right))));
-        let out = |b: B| auto && ((b.0 + b.1) / 2. < x(0) - 0.5 || (b.0 + b.1) / 2. > x(n - 1) + 0.5 || under && b.3 - 2. > cy);
+        let clean = turn == Turn::Clean;
+        // 右の目盛りがあれば、字の右の端を描く所の中に収める（「3.2万%」が右の「4万%」に触れた。全角と % は 2 つ分）
+        let wide = (js_len(&txt) + txt.chars().filter(|c| !matches!(c, ' '..='~') || *c == '%').count()) as f32 * 3.2 + 2.;
+        let lim = if has_right { pl + iw - wide } else { f32::INFINITY };
+        let x0 = x(i).min(lim);
+        let out = |b: B| {
+            (b.0 + b.1) / 2. > lim + 0.5
+                || clean && on_bar(b) && !in_bar(b)
+                || auto && ((b.0 + b.1) / 2. < x(0) - 0.5 || (b.0 + b.1) / 2. > x(n - 1) + 0.5 || under && b.3 - 2. > cy)
+        };
         let side = if auto {
             ""
         } else if low {
@@ -1411,20 +1507,32 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32, grow: f32, measure: Measu
         } else {
             "top"
         };
-        let mut order = spots(x(i), cy, &txt, low, side, |b| !(crosses(&segs, b) || out(b)), |b| on_bar(b).then(|| in_bar(b)));
+        let mut order = spots(x0, cy, &txt, low, side, |b| !(crosses(&segs, b) || out(b)), |b| on_bar(b).then(|| in_bar(b)));
+        order.retain(|o| !(clean && o.1));
         // いちばん高い点が棒の中にあって置けないときは、その棒の値の札の上へ（低い点だけに値が付き、最大が読めなかった）
         let in_col = |o: &&B| o.0 < x(i) && x(i) < o.1 && o.2 <= cy && cy <= o.3;
-        if turn == Turn::Peak && auto && bar_boxes.iter().any(|o| in_col(&o)) {
+        // ほかの線の点がその上にある日は飛ばさない（合計の 114 が積の点の上に乗り、積の値に見えた）
+        let above = || lines.iter().any(|&r| r != qi && series[r].v[i].is_some_and(|o| y(o, series[r].right) < cy));
+        if turn == Turn::Peak && auto && !above() && bar_boxes.iter().any(|o| in_col(&o)) {
             let b = label_box(&txt, x(i), 0.);
             let over = placed.iter().chain(&bar_boxes).filter(|o| o.0 < b.1 && o.1 > b.0).map(|o| o.2).fold(f32::MAX, f32::min);
-            if !crosses(&segs, label_box(&txt, x(i), over - 5.)) {
-                order.push(((x(i), over - 5.), false));
+            if !crosses(&segs, label_box(&txt, x0, over - 5.)) {
+                order.push(((x0, over - 5.), false));
             }
         }
         let top = (pt - 18.01).max(0.); // 上の端の値の札も入る
         let at = order.into_iter().find(|(p, _)| label_at(&mut placed, p.0, p.1, &txt, w, top, base0 - 3.)); // 底の線に掛けない
         if let Some((p, plate)) = at {
-            labels.push(Text { text: txt, x: p.0, y: p.1, color: if same { None } else { tint }, inside: false, plate });
+            // 棒の中の札は、棒の数と同じ形（系列の色の地に白い字）。白い縁の字は棒・線・点と重なって読みにくかった
+            let inside = !plate && in_bar(label_box(&txt, p.0, p.1));
+            let color = if inside {
+                Some(super::look::text_ink(q.color))
+            } else if same {
+                None
+            } else {
+                tint
+            };
+            labels.push(Text { text: txt, x: p.0, y: p.1, color, inside, plate });
             if same {
                 shown.push((i, v.to_bits()));
             }
@@ -1452,7 +1560,7 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32, grow: f32, measure: Measu
         if more == 0 && !done && line_q.len() < 5 {
             let mut pts: Vec<(f64, usize)> = (0..n).filter_map(on).collect();
             pts.sort_by(|a, b| b.0.total_cmp(&a.0));
-            pts.iter().any(|(v, i)| place(qi, *v, *i, Turn::Last));
+            let _ = [Turn::Clean, Turn::Last].iter().any(|t| pts.iter().any(|(v, i)| place(qi, *v, *i, *t)));
         }
     }
     // 横の札（trendTicks）: 間引く（1 札 70px・傾けた字は 18px）
@@ -1523,8 +1631,8 @@ mod tests {
     use serde_json::json;
 
     /// 字の幅は見積もりで組む（窓の字体に頼らない）。
-    fn trend(p: &Value, d: &Value, w: f32, h: f32, grow: f32) -> Trend {
-        super::trend(p, d, w, h, grow, &estimate)
+    fn trend(p: &Value, d: &Value, w: f32, h: f32) -> Trend {
+        super::trend(p, d, w, h, &estimate)
     }
 
     /// 日付 9/20〜9/30 の行と、値の並び（1 つ目の値だけ）。
@@ -1560,7 +1668,7 @@ mod tests {
             "dims": {"rows": [{"column": "@workday", "part": ""}, {"column": "@equip"}], "cols": []},
             "measures": [{"agg": "avg", "column": "重量"}]
         });
-        let t = trend(&json!({"source": "work"}), &d, 678., 309., 0.);
+        let t = trend(&json!({"source": "work"}), &d, 678., 309.);
         assert_eq!(t.series[0].v, [Some(25.), Some(12.)], "平均の小計は 25（葉の和 40 ではない）");
         let keys: Vec<&Key> = t.shapes.iter().filter_map(|s| if let Shape::Dot { key, .. } = s { key.as_ref() } else { None }).collect();
         assert_eq!(keys[0].r, ["2026-09-20"]);
@@ -1578,7 +1686,7 @@ mod tests {
             "dims": {"rows": [{"column": "作業日", "part": "ym"}, {"column": "作業日", "part": "date"}], "cols": []},
             "measures": [{"agg": "count", "column": ""}]
         });
-        let t = trend(&json!({"source": "work"}), &d, 678., 309., 0.);
+        let t = trend(&json!({"source": "work"}), &d, 678., 309.);
         assert_eq!((t.n, t.layout.pt), (4, 30.), "無い日（9/30・10/1）も並べる");
         assert_eq!(t.series[0].v, [Some(3.), Some(0.), Some(0.), Some(5.)]);
         assert_eq!(t.months.iter().map(|m| m.1.as_str()).collect::<Vec<_>>(), ["2026年9月", "2026年10月"]);
@@ -1586,7 +1694,7 @@ mod tests {
         assert!(rects(&t).iter().all(|r| r.0.is_none()), "2 段の鍵の日には明細を付けない");
         // 1 日だけの月の名前も、描く所の内側に収める
         let one = json!({"cells": [cell("2026-09-30", 3.), cell("2026-10-20", 3.)], "dims": d["dims"], "measures": d["measures"]});
-        let t = trend(&json!({"source": "work"}), &one, 678., 309., 0.);
+        let t = trend(&json!({"source": "work"}), &one, 678., 309.);
         assert_eq!(t.months[0].0, t.layout.pl + 42.);
         // 作業日の年月は「月で区切った日」にしない（日の段は part の無い作業日だけ）
         let dim = |a: &str, b: &str| json!({"dims": {"rows": [{"column": "@workday", "part": a}, {"column": "@workday", "part": b}]}});
@@ -1625,7 +1733,7 @@ mod tests {
             .chain([json!({"c": [], "r": ["2026-10-02"], "v": [32]}), json!({"c": [], "r": [], "v": [300]})])
             .collect();
         let d = json!({"cells": cells, "dims": {"rows": [{"column": "@workday", "part": ""}], "cols": []}, "measures": [{"agg": "lots"}]});
-        let t = trend(&json!({"source": "work"}), &d, 678., 309., 0.);
+        let t = trend(&json!({"source": "work"}), &d, 678., 309.);
         assert_eq!(t.n, 13, "9/20〜10/2 を 1 日ずつ（欠けた 10/1 も軸に残す）");
         assert_eq!((t.series.len(), t.series[0].mark), (1, Mark::Bar));
         assert_eq!(t.series[0].v[11], Some(0.), "足し上げる数え方の無い日は 0");
@@ -1648,7 +1756,6 @@ mod tests {
 
     /// 横軸の日付の形と字の向き（段 G2c-3c-2。今の画面の tickText・tiltPad・trendTicks）: 札の字は書式の日付の形・
     /// 傾けると下を札の字数の分だけ空け（45° は 1 字 5.5px・90° は 8px）、間引きを詰める（1 札 18px）。
-    /// 組んでいる間の目盛りの数は確定後の高さ（grow を足す）で決める（今の画面は確定後の大きさで描いて縮める）。
     #[test]
     fn trend_dates_tilt_like_the_web() {
         assert_eq!(tick_text("2026-10-02", "date", "mdw"), "10/2(金)");
@@ -1668,20 +1775,20 @@ mod tests {
         assert_eq!(tilt_pad(&["日".into()], 0), 0.);
 
         let d = days(|d| Some(d as f64), "lots");
-        let t = trend(&json!({"source": "work", "fmt": {"xdate": "mdw", "xrot": "45"}}), &d, 678., 309., 0.);
+        let t = trend(&json!({"source": "work", "fmt": {"xdate": "mdw", "xrot": "45"}}), &d, 678., 309.);
         assert_eq!((t.rot, t.layout.pb), (45, 26. + 38.5));
         assert!(t.xticks.iter().all(|x| !x.is_empty()), "傾けると 1 札 18px なので 11 日すべてに札");
         assert_eq!(t.xticks[0], "9/20(日)");
-        let t = trend(&json!({"source": "work", "fmt": {"xdate": "ymd", "xrot": 90}}), &d, 678., 309., 0.);
+        let t = trend(&json!({"source": "work", "fmt": {"xdate": "ymd", "xrot": 90}}), &d, 678., 309.);
         assert_eq!((t.rot, t.layout.pb, t.xticks[10].as_str()), (90, 26. + 72., "2026/9/30"));
-        // 目盛りの数: 描く高さ 102px は 3 本・確定後に 10px 伸びる（112px）なら 5 本
+        // 目盛りの数: 描く高さ 102px は 3 本・112px なら 5 本
         let p = json!({"source": "work"});
-        assert_eq!(trend(&p, &d, 678., 150., 0.).ticks.len(), 3);
-        assert_eq!(trend(&p, &d, 678., 150., 10.).ticks.len(), 5);
+        assert_eq!(trend(&p, &d, 678., 150.).ticks.len(), 3);
+        assert_eq!(trend(&p, &d, 678., 160.).ticks.len(), 5);
         // 年月の段は、最初の月から最後の月まで間も空けて並べる（今の画面の axisOf）
         let cells = [json!({"c": [], "r": ["2026-07"], "v": [3]}), json!({"c": [], "r": ["2026-10"], "v": [5]})];
         let ym = json!({"cells": cells, "dims": {"rows": [{"column": "日付", "part": "ym"}], "cols": []}, "measures": [{"agg": "lots"}]});
-        let t = trend(&p, &ym, 678., 309., 0.);
+        let t = trend(&p, &ym, 678., 309.);
         assert_eq!(t.xticks, ["26/07", "26/08", "26/09", "26/10"]);
         assert_eq!(t.series[0].v, [Some(3.), Some(0.), Some(0.), Some(5.)]);
     }
@@ -1692,7 +1799,7 @@ mod tests {
     fn trend_follows_the_chart_format() {
         let d = days(|d| Some(d as f64), "lots");
         let fm = json!({"ymin": 10, "ymax": 50, "grid": false, "labels": "both", "refs": [{"value": 30, "label": "目安"}, {"value": 100}]});
-        let t = trend(&json!({"source": "work", "fmt": fm}), &d, 678., 309., 0.);
+        let t = trend(&json!({"source": "work", "fmt": fm}), &d, 678., 309.);
         assert_eq!((t.lo, t.max, t.grid), (10., 50., false));
         assert_eq!(t.ticks.iter().map(|t| t.1.as_str()).collect::<Vec<_>>(), ["10", "20", "30", "40", "50"]);
         // 縦の位置は範囲に留める（今の画面の y も clamp）ので、範囲の外（100）の基準線は上の端に描く
@@ -1701,13 +1808,13 @@ mod tests {
         // 数値ラベルが両方: 棒の中に入る日は中だけ（同じ数を上に重ねない。段 G2c-3c-2）・入らない低い棒は上
         let x0 = t.layout.x(0, 11);
         assert!(t.insides.iter().any(|x| x.text == "20" && x.x == x0) && !labs(&t).iter().any(|l| l.1 .0 == x0));
-        let low = trend(&json!({"source": "work", "fmt": fm}), &d, 678., 100., 0.);
+        let low = trend(&json!({"source": "work", "fmt": fm}), &d, 678., 100.);
         assert!(!low.insides.iter().any(|x| x.x == x0) && labs(&low).iter().any(|l| l == &("20", (x0, low.y(20., false) - 5.))));
         assert_eq!(t.y(5., false), t.layout.pt + t.layout.ih, "下の端より小さい値は底に留める");
         let ms = arr(&d["measures"]);
         let name = series::name(ms, &ms[0]);
         let off = json!({"visual": "time", "source": "work", "fmt": {"series": {name.clone(): {"label": "off", "kind": "line"}}}});
-        let t = trend(&off, &d, 678., 309., 0.);
+        let t = trend(&off, &d, 678., 309.);
         assert!(t.labels.is_empty(), "系列の数値を出さない");
         assert_eq!(t.series[0].mark, Mark::Line);
     }
@@ -1721,10 +1828,10 @@ mod tests {
         let ms = arr(&d["measures"]);
         let name = series::name(ms, &ms[0]);
         let ser = |f: Value| json!({"visual": "time", "source": "work", "fmt": {"ymax": 100, "series": {name.clone(): f}}});
-        let t = trend(&json!({"visual": "time", "source": "work"}), &d, 678., 309., 0.);
+        let t = trend(&json!({"visual": "time", "source": "work"}), &d, 678., 309.);
         let q = &t.series[0];
         assert_eq!((q.mark, q.dash, q.right, t.layout.pr), (Mark::Bar, false, false, 16.));
-        let t = trend(&ser(json!({"kind": "line", "dash": true, "axis": "right"})), &d, 678., 309., 0.);
+        let t = trend(&ser(json!({"kind": "line", "dash": true, "axis": "right"})), &d, 678., 309.);
         let q = &t.series[0];
         assert_eq!((q.mark, q.dash, q.right, t.layout.pr, t.layout.iw), (Mark::Line, true, true, 56., 678. - 44. - 56.));
         assert_eq!(t.rmax, 40., "右の目盛りは書式の縦軸の範囲（ymax 100）でなく 0 からのきりの良い最大");
@@ -1735,19 +1842,19 @@ mod tests {
         let lines: Vec<&Shape> = t.shapes.iter().filter(|s| matches!(s, Shape::Line { .. })).collect();
         assert!(matches!(lines[..], [Shape::Line { dash: true, halo: false, width: 2.2, .. }]));
         assert_eq!(t.shapes.iter().filter(|s| matches!(s, Shape::Dot { r: 2.8, .. })).count(), 11);
-        let t = trend(&ser(json!({"kind": "area"})), &d, 678., 309., 0.);
+        let t = trend(&ser(json!({"kind": "area"})), &d, 678., 309.);
         assert_eq!(t.series[0].mark, Mark::Area);
         assert!(matches!(t.shapes[0], Shape::Fill { op: 0.3, .. }), "面は線の前・1 系列は .3");
         // 線のラベル: どの日にも置き、点の真上（-7）か真下（+15）・ほかは横。字の枠は線の脚に掛からない
-        let t = trend(&ser(json!({"kind": "line"})), &d, 678., 309., 0.);
+        let t = trend(&ser(json!({"kind": "line"})), &d, 678., 309.);
         assert_eq!(t.labels.len(), 11);
         assert!(labs(&t).contains(&("20", (t.layout.x(0, 11), t.y(20., false) - 7.))));
         assert!(t.labels.iter().all(|x| x.color.is_none()), "系列が 1 つなら字は値の色");
-        let t = trend(&ser(json!({"kind": "line", "label": "below"})), &d, 678., 309., 0.);
+        let t = trend(&ser(json!({"kind": "line", "label": "below"})), &d, 678., 309.);
         assert!(labs(&t).contains(&("20", (t.layout.x(0, 11), t.y(20., false) + 15.))), "書式で下");
         // 足し上げない数え方（平均）の欠けた日は値が無い（0 にしない）。棒でなく線（今の画面の trendSeries）・線はそこで切る
         let avg = days(|d| (d != 25).then_some(d as f64), "avg");
-        let t = trend(&json!({"visual": "time", "source": "work"}), &avg, 678., 309., 0.);
+        let t = trend(&json!({"visual": "time", "source": "work"}), &avg, 678., 309.);
         assert_eq!(t.series[0].mark, Mark::Line);
         assert_eq!(t.series[0].v.iter().map(Option::is_none).collect::<Vec<_>>(), (20..=30).map(|d| d == 25).collect::<Vec<_>>());
         assert_eq!(t.shapes.iter().filter(|s| matches!(s, Shape::Line { .. })).count(), 2, "欠けた日で 2 本に切る");
@@ -1764,7 +1871,7 @@ mod tests {
             let sf = json!({name.clone(): {"kind": kind}});
             json!({"source": "work", "fmt": {"ymax": 40, "labels": labels, "refs": [{"value": 29, "label": "目安"}], "series": sf}})
         };
-        let t = trend(&p("top", ""), &d, 678., 309., 0.);
+        let t = trend(&p("top", ""), &d, 678., 309.);
         let (x0, x1) = (t.layout.pl, 678. - t.layout.pr);
         assert!((t.layout.pr - 52.46).abs() < 1e-3 && (t.layout.cut - 36.46).abs() < 1e-3);
         let r = &t.refs[0];
@@ -1776,10 +1883,10 @@ mod tests {
             let lw = js_len(text) as f32 * 6.4 + 4.;
             assert!(r.segs.iter().all(|s| s.1 <= x - lw / 2. || s.0 >= x + lw / 2.), "{text} を横切る ({x}, {y})");
         }
-        let none = trend(&p("none", ""), &d, 678., 309., 0.);
+        let none = trend(&p("none", ""), &d, 678., 309.);
         assert_eq!(none.refs[0].segs, [(none.layout.pl, 678. - none.layout.pr)], "値の札が無ければ切らない");
         // 線の系列で札を出さなければ、点の枠があっても切らない
-        let t = trend(&p("none", "line"), &d, 678., 309., 0.);
+        let t = trend(&p("none", "line"), &d, 678., 309.);
         assert!(t.shapes.iter().any(|s| matches!(s, Shape::Dot { .. })) && t.refs[0].segs.len() == 1);
     }
 
@@ -1822,7 +1929,7 @@ mod tests {
         // 図の中でも: 谷の日は真上を線の脚が通るので下に置く（山の日は上）
         let d = days(|d| Some(if d % 2 == 0 { 30. } else { 5. }), "lots");
         let name = series::name(arr(&d["measures"]), &d["measures"][0]);
-        let t = trend(&json!({"source": "work", "fmt": {"labels": "top", "series": {name: {"kind": "line"}}}}), &d, 678., 309., 0.);
+        let t = trend(&json!({"source": "work", "fmt": {"labels": "top", "series": {name: {"kind": "line"}}}}), &d, 678., 309.);
         for (i, v) in t.series[0].v.iter().enumerate() {
             let (x, y) = (t.layout.x(i, t.n), t.y(v.unwrap(), false));
             let l = t.labels.iter().find(|l| (l.x - x).abs() < 1.).expect("どの日にも札");
@@ -1852,7 +1959,7 @@ mod tests {
         // 自動: 線を避けられる所が無ければ候補なし（札を線の上に敷かない）。横の候補は棒に乗らない（隣の日の値に見える）
         assert!(spots(50., 100., "12", false, "", |_| false, |_| None).is_empty());
         let o = spots(50., 100., "12", false, "", |_| true, |_| Some(true));
-        assert_eq!(o, [((50., 93.), false), ((50., 115.), false)], "棒の中なら自分の日の上・下だけ");
+        assert_eq!(o, [((50., 90.), false), ((50., 118.), false)], "棒の中なら自分の日の上・下だけ");
         assert!(spots(50., 100., "12", false, "", |_| true, |_| Some(false)).is_empty(), "棒に掛かるのに収まらないなら出さない");
         let up = spots(50., 100., "12", false, "", |_| true, |b| (b.3 + 2. > 94.5).then_some(false));
         assert_eq!(up[0], ((50., 90.), false), "棒の頭に縁が掛かるなら 3px 上げる");
@@ -1885,7 +1992,7 @@ mod tests {
     fn column_series_stack_with_a_total_line() {
         let d = split(json!([{"agg": "lots"}, {"agg": "avg", "column": "重量"}]));
         let p = json!({"visual": "time", "source": "work"});
-        let t = trend(&p, &d, 678., 309., 0.);
+        let t = trend(&p, &d, 678., 309.);
         let ser: Vec<(&str, Mark, bool, bool, bool)> =
             t.series.iter().map(|q| (q.name.as_str(), q.mark, q.right, q.stacked, q.extra)).collect();
         let avg = series::name(arr(&d["measures"]), &d["measures"][1]);
@@ -1952,7 +2059,7 @@ mod tests {
             .collect();
         let d = json!({"cells": cells, "dims": {"rows": [{"column": "@workday", "part": ""}], "cols": []}, "measures": ms});
         for (w, h) in (0..60).map(|k| (400. + (k % 10) as f32 * 32., 140. + (k / 10) as f32 * 36.)) {
-            let t = trend(&json!({"visual": "time", "source": "work"}), &d, w, h, 0.);
+            let t = trend(&json!({"visual": "time", "source": "work"}), &d, w, h);
             let pts: Vec<(f32, f32)> = t.series[1].v.iter().enumerate().map(|(i, v)| (t.layout.x(i, t.n), t.y(v.unwrap(), true))).collect();
             let bars: Vec<B> = (0..t.n)
                 .map(|i| {
@@ -1999,7 +2106,7 @@ mod tests {
         // 図でも: 並べ替えた B・A の答え（split）の色が、決まった順（A・B）のときの色のまま
         let mut d = split(json!([{"agg": "lots"}]));
         d["dims"]["cols"] = json!([{"column": "@equip", "part": ""}]);
-        let t = trend(&json!({"visual": "time", "source": "work", "eorder": ["B", "A"], "_eqs": ["A", "B"]}), &d, 678., 309., 0.);
+        let t = trend(&json!({"visual": "time", "source": "work", "eorder": ["B", "A"], "_eqs": ["A", "B"]}), &d, 678., 309.);
         let pal = look::series_colors(&json!({"source": "work"}));
         assert_eq!(t.series.iter().map(|q| (q.name.as_str(), q.color)).collect::<Vec<_>>(), [("B", pal[2]), ("A", pal[1])]);
     }
@@ -2007,7 +2114,7 @@ mod tests {
     /// 積み上げの段は、上に段が続けば 1px 空けて境を見せる（いちばん上の段は空けない: 計の高さは変わらない）。
     #[test]
     fn stacked_segments_have_a_seam() {
-        let t = trend(&json!({"visual": "time", "source": "work"}), &split(json!([{"agg": "lots"}])), 678., 309., 0.);
+        let t = trend(&json!({"visual": "time", "source": "work"}), &split(json!([{"agg": "lots"}])), 678., 309.);
         let boxes: Vec<(&Key, f32, f32)> = t
             .shapes
             .iter()
@@ -2026,7 +2133,7 @@ mod tests {
             .map(|i| json!({"c": [], "r": [format!("2026-{:02}-{:02}", 8 + i / 30, 1 + i % 30)], "v": [100, 20000 + (i * 7 % 11) * 1000]}))
             .collect();
         let d = json!({"cells": cells, "dims": {"rows": [{"column": "@workday", "part": ""}], "cols": []}, "measures": ms});
-        let t = trend(&json!({"visual": "time", "source": "work"}), &d, 520., 200., 0.);
+        let t = trend(&json!({"visual": "time", "source": "work"}), &d, 520., 200.);
         let line: Vec<&str> = t.labels.iter().filter(|l| l.color == Some(t.series[1].color)).map(|l| l.text.as_str()).collect();
         assert_eq!(line, ["3万"], "{:?}", t.labels);
     }
@@ -2038,7 +2145,7 @@ mod tests {
         let at = |v0: f64| {
             let cells: Vec<Value> = (20..=30).map(|d| json!({"c": [], "r": [format!("2026-09-{d}")], "v": [d, v0]})).collect();
             let d = json!({"cells": cells, "dims": {"rows": [{"column": "@workday", "part": ""}], "cols": []}, "measures": ms.clone()});
-            trend(&json!({"visual": "time", "source": "work"}), &d, 330., 309., 0.)
+            trend(&json!({"visual": "time", "source": "work"}), &d, 330., 309.)
         };
         // 右の端の日の札が、右の目盛りの字（1 段 100,000 の並び）の高さのすぐ下・すぐ上に来る値
         for v0 in [387_654., 295_123., 262_345., 305_432.] {
@@ -2061,22 +2168,22 @@ mod tests {
     fn column_series_legend_and_lines() {
         let d = split(json!([{"agg": "lots"}]));
         let p = |fm: Value| json!({"visual": "time", "source": "work", "fmt": fm});
-        let t = trend(&p(json!({})), &d, 678., 309., 0.);
+        let t = trend(&p(json!({})), &d, 678., 309.);
         assert_eq!(t.legend.iter().map(|l| l.name.as_str()).collect::<Vec<_>>(), ["B", "A"]);
         assert!(!t.legend_below && t.rticks.is_empty());
-        assert!(trend(&p(json!({"legend": "none"})), &d, 678., 309., 0.).legend.is_empty());
-        assert!(trend(&p(json!({})), &d, 678., 119., 0.).legend.is_empty());
-        assert!(!trend(&p(json!({})), &d, 678., 112., 8.).legend.is_empty(), "縮めた枠は確定後の高さで決める");
-        assert!(trend(&p(json!({"legend": "bottom"})), &d, 678., 309., 0.).legend_below);
+        assert!(trend(&p(json!({"legend": "none"})), &d, 678., 309.).legend.is_empty());
+        assert!(trend(&p(json!({})), &d, 678., 119.).legend.is_empty());
+        assert!(!trend(&p(json!({})), &d, 678., 120.).legend.is_empty());
+        assert!(trend(&p(json!({"legend": "bottom"})), &d, 678., 309.).legend_below);
         // 名前に決めた色が列の種類の色より先・色の組を選べば系列の色（列の葉の順に 2 つ目から）
-        let t = trend(&p(json!({"colors": {"A": "#123456"}})), &d, 678., 309., 0.);
+        let t = trend(&p(json!({"colors": {"A": "#123456"}})), &d, 678., 309.);
         assert_eq!(t.series[1].color, 0x123456);
         let pal = p(json!({"palette": "blue"}));
-        let t = trend(&pal, &d, 678., 309., 0.);
+        let t = trend(&pal, &d, 678., 309.);
         let colors = look::series_colors(&pal);
         assert_eq!((t.series[0].color, t.series[1].color), (colors[1], colors[2]));
         let avg = split(json!([{"agg": "avg", "column": "重量"}]));
-        let t = trend(&p(json!({})), &avg, 678., 309., 0.);
+        let t = trend(&p(json!({})), &avg, 678., 309.);
         assert!(t.series.iter().all(|q| q.mark == Mark::Line && !q.stacked));
         assert_eq!(t.series[0].v[2], None, "足し上げない数え方の無い日は値なし");
         assert!(rects(&t).is_empty());
@@ -2089,12 +2196,12 @@ mod tests {
         let ms = json!([{"agg": "lots"}, {"agg": "sum", "column": "重量"}, {"agg": "count"}]);
         let cells: Vec<Value> = (20..=22).map(|d| json!({"c": [], "r": [format!("2026-09-{d}")], "v": [d, d * 100, d * 2]})).collect();
         let d = json!({"cells": cells, "dims": {"rows": [{"column": "@workday", "part": ""}], "cols": []}, "measures": ms});
-        let t = trend(&json!({"visual": "combo", "source": "work"}), &d, 678., 309., 0.);
+        let t = trend(&json!({"visual": "combo", "source": "work"}), &d, 678., 309.);
         let sides: Vec<(Mark, bool)> = t.series.iter().map(|q| (q.mark, q.right)).collect();
         assert_eq!(sides, [(Mark::Bar, false), (Mark::Line, true), (Mark::Line, false)]);
         let names: Vec<String> = t.series.iter().map(|q| q.name.clone()).collect();
         let fm = json!({"series": {names[2].clone(): {"kind": "bar"}}});
-        let t = trend(&json!({"visual": "combo", "source": "work", "fmt": fm}), &d, 678., 309., 0.);
+        let t = trend(&json!({"visual": "combo", "source": "work", "fmt": fm}), &d, 678., 309.);
         let bars: Vec<(f32, f32)> = t
             .shapes
             .iter()
@@ -2127,7 +2234,7 @@ mod tests {
             "cells": [c("2026-05", json!([1, null, null])), c("2026-07", json!([3, 100, 3.])), c("2026-09", json!([null, 50, null]))],
             "measures": [{"agg": "lots", "role": "", "name": "不良", "side": 0}, {"agg": "lots", "role": "", "name": "作業", "side": 1},
                 {"agg": "avg", "role": "calc", "name": "不良率", "utext": "%"}]});
-        let t = trend(&json!({"visual": "time", "source": "src:q"}), &d, 678., 309., 0.);
+        let t = trend(&json!({"visual": "time", "source": "src:q"}), &d, 678., 309.);
         assert_eq!(t.series.iter().map(|q| q.right).collect::<Vec<_>>(), [false, false, true]);
         assert_eq!(t.series.iter().map(|q| q.color).collect::<Vec<_>>(), [0x5a6f77, 0x4f7296, 0xa8640f]);
         assert_eq!(t.series[0].v, [Some(1.), Some(0.), Some(3.), None, None]);
@@ -2137,7 +2244,7 @@ mod tests {
         let mut two = d.clone();
         let calc = |n: &str, u: &str| json!({"agg": "avg", "role": "calc", "name": n, "utext": u});
         two["measures"] = json!([calc("a", "%"), calc("b", "%"), calc("c", "本")]);
-        let t = trend(&json!({"visual": "line"}), &two, 678., 309., 0.);
+        let t = trend(&json!({"visual": "line"}), &two, 678., 309.);
         assert_eq!(t.series.iter().map(|q| q.right).collect::<Vec<_>>(), [false, false, true]);
     }
 
@@ -2147,7 +2254,7 @@ mod tests {
         let c = |m: &str, a: f64, b: f64| json!({"r": [m], "c": [], "v": [a, b]});
         let d = json!({"dims": {"rows": [{"column": "日", "part": "ym"}], "cols": []},
             "cells": [c("2026-05", 120., -1.5), c("2026-06", -40., 2.)], "measures": [{"agg": "sum", "column": "x"}, {"agg": "avg", "column": "y"}]});
-        let t = trend(&json!({"visual": "time", "source": "work"}), &d, 678., 309., 0.);
+        let t = trend(&json!({"visual": "time", "source": "work"}), &d, 678., 309.);
         assert_eq!((t.lo, t.max, t.rlo, t.rmax), (-50., 150., -2., 6.));
         assert!((t.y(0., true) - t.zero).abs() < 1e-3 && (t.y(0., false) - t.zero).abs() < 1e-3);
         let Shape::Rect { y, h, .. } = &t.shapes[1] else { panic!() };
@@ -2171,7 +2278,7 @@ mod tests {
     #[test]
     fn many_lines_differ_by_dot_form() {
         let names = ["A", "B", "C", "D", "E", "F", "G", "H", "I"];
-        let t = trend(&json!({"visual": "line", "source": "work"}), &by_equip(&names, 3, |k, i| (k + i) as f64), 900., 309., 0.);
+        let t = trend(&json!({"visual": "line", "source": "work"}), &by_equip(&names, 3, |k, i| (k + i) as f64), 900., 309.);
         let want: Vec<DotForm> = (0..9).map(|k| [DotForm::Round, DotForm::Square, DotForm::Tri][k / 4]).collect();
         assert_eq!(t.legend.iter().map(|l| l.form).collect::<Vec<_>>(), want);
         let dots: Vec<DotForm> = t.shapes.iter().filter_map(|s| if let Shape::Dot { form, .. } = s { Some(*form) } else { None }).collect();
@@ -2182,7 +2289,7 @@ mod tests {
     #[test]
     fn peak_label_comes_first() {
         let d = by_equip(&["A"], 24, |_, i| if i == 7 { 3210. } else { 1000. + i as f64 });
-        let t = trend(&json!({"visual": "line", "source": "work"}), &d, 420., 200., 0.);
+        let t = trend(&json!({"visual": "line", "source": "work"}), &d, 420., 200.);
         assert!(t.labels.len() < 24, "札は間引かれている");
         assert_eq!((t.labels[0].text.as_str(), t.labels[0].x), ("3,210", t.layout.x(7, 24)));
     }
@@ -2211,7 +2318,7 @@ mod tests {
     #[test]
     fn area_labels_clear_the_slopes() {
         let d = by_equip(&["A", "B"], 5, |_, i| if i == 2 { 1. } else { 40. });
-        let t = trend(&json!({"visual": "stackarea", "source": "work"}), &d, 300., 309., 0.);
+        let t = trend(&json!({"visual": "stackarea", "source": "work"}), &d, 300., 309.);
         let low = t.labels.iter().find(|l| l.x == t.layout.x(2, 5)).unwrap();
         assert!(low.y < t.y(2., false) - 20., "{} {}", low.y, t.y(2., false));
         let top = t.labels.iter().find(|l| l.x == t.layout.x(0, 5)).unwrap();
@@ -2222,14 +2329,14 @@ mod tests {
     #[test]
     fn peak_at_the_top_edge_keeps_its_label() {
         let d = by_equip(&["A"], 6, |_, i| [2., 1., 5., 1., 1., 2.][i]);
-        let t = trend(&json!({"visual": "line", "source": "work", "fmt": {"ymax": 5}}), &d, 300., 140., 0.);
+        let t = trend(&json!({"visual": "line", "source": "work", "fmt": {"ymax": 5}}), &d, 300., 140.);
         assert!(t.labels.iter().any(|l| l.text == "5"));
         // 書式で下に付けた低い線（札が底の線のすぐ上に来る高さをひととおり）
         let name = series::name(arr(&d["measures"]), &d["measures"][0]);
         for v in 8..24 {
             let d = by_equip(&["A"], 6, |_, _| v as f64);
             let p = json!({"visual": "line", "source": "work", "fmt": {"ymax": 100, "series": {"A": {"label": "below"}, name.clone(): {"label": "below"}}}});
-            let t = trend(&p, &d, 300., 160., 0.);
+            let t = trend(&p, &d, 300., 160.);
             assert!(!t.labels.is_empty() && t.labels.iter().all(|l| l.y + 2. < t.layout.pt + t.layout.ih), "{v}: {:?}", t.labels);
         }
     }
@@ -2240,7 +2347,7 @@ mod tests {
         let c = |m: &str, a: f64, b: f64| json!({"r": [m], "c": [], "v": [a, b]});
         let d = json!({"dims": {"rows": [{"column": "日", "part": "ym"}], "cols": []},
             "cells": [c("2026-05", 32., -0.6), c("2026-06", 20., -0.5)], "measures": [{"agg": "lots"}, {"agg": "avg", "column": "y"}]});
-        let t = trend(&json!({"visual": "time", "source": "work"}), &d, 678., 309., 0.);
+        let t = trend(&json!({"visual": "time", "source": "work"}), &d, 678., 309.);
         let minus = |x: &[(f32, String)]| x.iter().filter(|k| k.1.starts_with('-')).count();
         assert!(t.lo < 0. && minus(&t.ticks) == 0 && minus(&t.rticks) > 0, "{:?} {:?}", t.ticks, t.rticks);
     }
@@ -2252,7 +2359,7 @@ mod tests {
         let names = ["A", "B", "C", "D", "E", "F", "G", "H", "I"];
         for (a, b) in [(7, 5), (5, 4), (4, 7), (2, 5), (8, 3), (1, 2)] {
             let d = by_equip(&names, 6, |k, i| ((i * a + k * b) % 9) as f64);
-            let t = trend(&json!({"visual": "line", "source": "work"}), &d, 330., 120., 0.);
+            let t = trend(&json!({"visual": "line", "source": "work"}), &d, 330., 120.);
             let off = |x: f32| (0..6).map(|i| (x - t.layout.x(i, 6)).abs()).fold(f32::MAX, f32::min);
             assert!(t.labels.iter().all(|l| !l.plate && off(l.x) < 9.), "{a} {b}: {:?}", t.labels);
         }
@@ -2263,10 +2370,10 @@ mod tests {
     fn area_layers_carry_their_names() {
         let v = |k: usize, i: usize| if k == 0 { 1. } else { [2., 2., 9., 2., 2.][i] };
         let d = by_equip(&["A", "B"], 5, v);
-        let t = trend(&json!({"visual": "stackarea", "source": "work"}), &d, 400., 110., 0.);
+        let t = trend(&json!({"visual": "stackarea", "source": "work"}), &d, 400., 110.);
         assert_eq!(t.insides.iter().map(|x| (&*x.text, x.x)).collect::<Vec<_>>(), [("B", t.layout.x(2, 5))]);
         let both = json!({"visual": "stackarea", "source": "work", "fmt": {"labels": "both"}});
-        assert!(trend(&both, &d, 400., 110., 0.).insides.iter().all(|x| x.text != "B"));
+        assert!(trend(&both, &d, 400., 110.).insides.iter().all(|x| x.text != "B"));
         // 日の間の真ん中がいちばん広く空く形と、名前の幅の中で薄くなる所を避ける形
         let x = |i: usize| i as f32 * 40.;
         assert_eq!(band_name("A", 3, x, |i| [40., 10., 10.][i], |_| 50.), Some((60., 34.)));
@@ -2279,7 +2386,7 @@ mod tests {
     fn thin_layers_are_named_at_the_right() {
         let names = ["A", "B", "C", "D", "E", "F"];
         let d = by_equip(&names, 5, |k, i| if k == 1 { [2., 2., 30., 2., 2.][i] } else { 1. });
-        let area = |fmt: Value, h: f32| trend(&json!({"visual": "stackarea", "source": "work", "fmt": fmt}), &d, 400., h, 0.);
+        let area = |fmt: Value, h: f32| trend(&json!({"visual": "stackarea", "source": "work", "fmt": fmt}), &d, 400., h);
         let t = area(json!({}), 130.);
         assert!(t.legend.is_empty());
         assert_eq!(t.insides.iter().map(|x| &*x.text).collect::<Vec<_>>(), ["B"]);
@@ -2311,7 +2418,7 @@ mod tests {
                 }
             });
             let fmt = json!({"series": {"A": {"label": "off"}}});
-            let t = trend(&json!({"visual": "line", "source": "work", "fmt": fmt}), &d, 330., 150., 0.);
+            let t = trend(&json!({"visual": "line", "source": "work", "fmt": fmt}), &d, 330., 150.);
             let low = |l: &Text| l.text == "5" && l.y > trend_y(&t.layout, t.lo, t.max, false, 5.);
             t.labels.iter().any(low)
         };
@@ -2329,9 +2436,127 @@ mod tests {
             .collect();
         let d = json!({"cells": cells, "dims": {"rows": [{"column": "@workday", "part": ""}], "cols": []},
             "measures": [{"agg": "lots"}, {"agg": "sum", "column": "重量"}]});
-        let t = trend(&json!({"visual": "combo", "source": "work"}), &d, 160., 240., 0.);
+        let t = trend(&json!({"visual": "combo", "source": "work"}), &d, 160., 240.);
         let at = |s: &str| t.labels.iter().find(|l| l.text == s).map(|l| (l.x, l.y)).unwrap_or_else(|| panic!("{s}: {:?}", t.labels));
         let (bar, peak) = (at("32"), at("300"));
         assert!(bar.0 == peak.0 && peak.1 < bar.1 - 11., "{bar:?} {peak:?}");
+    }
+
+    /// 合わせたデータの図: 目標と実績は左・達成率は右。計算は単位が同じときだけ同じ目盛り。色は役割と計算で分ける。
+    #[test]
+    fn linked_series_share_an_axis_only_when_comparable() {
+        let d = |ms: Value| json!({"link": {}, "measures": ms});
+        let t = d(json!([{"role": "target"}, {"role": "actual"}, {"role": "rate"}]));
+        assert_eq!([one_axis(&t, 1), one_axis(&t, 2)], [true, false]);
+        let c = d(json!([{"role": "", "side": 0}, {"role": "", "side": 1}, {"role": "calc", "calc": 0, "utext": "%"}]));
+        assert_eq!([one_axis(&c, 1), one_axis(&c, 2)], [true, false]);
+        let c2 = d(json!([{"role": "calc", "utext": "%"}, {"role": "calc", "utext": "%"}, {"role": "calc", "utext": "本"}]));
+        assert_eq!([one_axis(&c2, 1), one_axis(&c2, 2)], [true, false]);
+        assert!(!one_axis(&json!({"measures": [{}, {}]}), 1), "ふつうのパネルの 2 つ目は右");
+        assert_eq!(ser_colors(&json!({}), &c), [LC_SIDE[0], LC_SIDE[1], LC_INK[0]]);
+    }
+
+    /// 入りきらない凡例は、名前の途中で切らずに「ほか N」にまとめる。1 つ目は必ず残す。
+    #[test]
+    fn a_long_legend_says_how_many_are_left() {
+        let all = || -> Vec<Leg> {
+            let leg = |n: &str| Leg { name: n.into(), color: 1, mark: LegMark::Line, form: DotForm::Round };
+            ["目標：実績の本数", "実績：実績の本数", "差", "達成率"].map(leg).into()
+        };
+        let names = |w: f32| {
+            let mut l = all();
+            fit_legend(&mut l, w, &estimate, &[], false);
+            l.iter().map(|x| x.name.clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(names(900.).len(), 4);
+        assert_eq!(names(270.), ["目標：実績の本数", "実績：実績の本数", "ほか 2"]);
+        assert_eq!(names(20.), ["目標：実績の本数", "ほか 3"]);
+    }
+
+    /// 入りきらない凡例は、まず短い名（役割・データの名）に替えて全部を残す。同じ名になる物は元の名のまま。
+    #[test]
+    fn a_long_legend_first_uses_short_names() {
+        let ms = json!([{"name": "目標：実績の実績本数", "role": "target", "side": 0}, {"name": "実績：実績の実績本数", "role": "actual", "side": 1},
+            {"name": "達成率（実績÷目標 %）", "role": "rate"}]);
+        let names = short_names(&json!({"link": {"sides": [{}, {}]}}), arr(&ms));
+        assert_eq!(names.iter().map(|x| x.1.as_str()).collect::<Vec<_>>(), ["目標", "実績", "達成率"]);
+        let leg = |n: &str| Leg { name: n.into(), color: 1, mark: LegMark::Line, form: DotForm::Round };
+        let mut l: Vec<Leg> = ["目標：実績の実績本数（左）", "実績：実績の実績本数（左）", "達成率（実績÷目標 %）（右）"].map(leg).into();
+        fit_legend(&mut l, 300., &estimate, &names, false);
+        assert_eq!(l.iter().map(|x| x.name.as_str()).collect::<Vec<_>>(), ["目標（左）", "実績（左）", "達成率（右）"]);
+        let same = json!([{"name": "実績の本数", "role": "", "side": 0}, {"name": "実績の重量", "role": "", "side": 1}]);
+        assert_eq!(short_names(&json!({"link": {"sides": [{}, {}]}}), arr(&same))[0].1, "実績の本数");
+    }
+
+    /// 2 つのデータと計算の、作業日ごとの答え。
+    fn linked<const N: usize>(rows: &[[f64; N]], ms: Value) -> Value {
+        let cells: Vec<Value> =
+            rows.iter().enumerate().map(|(i, v)| json!({"r": [format!("2026-09-{}", 20 + i)], "c": [], "v": v.to_vec()})).collect();
+        json!({"cells": cells, "dims": {"rows": [{"column": "@workday", "part": ""}], "cols": []}, "link": {}, "measures": ms})
+    }
+
+    /// 率の札と、率だけの側の目盛りに % を付ける（3,700.0 が件数に見えた）。本数の側には付けない。
+    #[test]
+    fn rates_carry_a_percent_sign() {
+        let mut d = linked(
+            &[[111., 3., 3700., 0.], [90., 3., 3000., 0.]],
+            json!([{"name": "a", "role": "", "side": 0, "agg": "lots"}, {"name": "b", "role": "", "side": 1, "agg": "lots"},
+                {"name": "率", "role": "calc", "calc": 0, "utext": "%", "dec": 1}]),
+        );
+        let p = json!({"source": "work", "visual": "time", "fmt": {"labels": "top"}});
+        let t = trend(&p, &d, 678., 309.);
+        assert!(t.rticks.iter().all(|x| x.1.ends_with('%')) && t.ticks.iter().all(|x| !x.1.ends_with('%')));
+        assert!(t.labels.iter().any(|x| x.text == "3,700.0%") && t.labels.iter().any(|x| x.text == "111"));
+        assert_eq!(t.layout.pl, 44.);
+        // 率だけの図: 左の目盛りにも付き、余白を広げる
+        d["measures"] = json!([{"name": "率", "role": "calc", "calc": 0, "utext": "%", "dec": 1}]);
+        let t = trend(&p, &d, 678., 309.);
+        assert!(t.ticks.iter().all(|x| x.1.ends_with('%')) && t.layout.pl == PCT_PL);
+    }
+
+    /// 山の札は、同じ日のほかの線の点より上へ飛ばさない（合計の 114 が積の点の上に乗り、積の値に見えた）。
+    #[test]
+    fn a_peak_label_never_sits_above_another_line() {
+        let d = linked(
+            &[[60., 10., 70., 90.], [100., 14., 85., 160.], [70., 9., 60., 100.]],
+            json!([{"name": "a", "role": "", "side": 0, "agg": "lots"}, {"name": "b", "role": "", "side": 1, "agg": "lots"},
+                {"name": "c", "role": "", "side": 2, "agg": "lots"}, {"name": "e", "role": "", "side": 3, "agg": "lots"}]),
+        );
+        let t = trend(&json!({"source": "work", "visual": "time", "fmt": {"labels": "top"}}), &d, 330., 309.);
+        let y = |v: f64| t.layout.pt + t.layout.ih * (1. - (v / t.max) as f32);
+        for l in t.labels.iter().filter(|l| l.text == "85") {
+            assert!(l.y > y(160.), "85 の札 {} が 160 の点 {} より上", l.y, y(160.));
+        }
+    }
+
+    /// 目標と実績が同じ物を数えているときは、入っても短い名（「目標：実績の実績本数」と「実績：実績の実績本数」は読み迷う）。
+    #[test]
+    fn roles_that_count_the_same_thing_get_short_names() {
+        let ms = |a: &str, b: &str| json!([{"name": a, "role": "target", "side": 0}, {"name": b, "role": "actual", "side": 1}]);
+        let same = ms("目標：実績の実績本数", "実績：実績の実績本数（積み上げ）");
+        assert!(same_tail(arr(&same)) && !same_tail(arr(&ms("目標：実績の実績本数", "実績：仕掛のロット数"))));
+        let names = short_names(&json!({"link": {"sides": [{}, {}]}}), arr(&same));
+        let leg = || vec![Leg { name: "目標：実績の実績本数".into(), color: 1, mark: LegMark::Line, form: DotForm::Round }];
+        let (mut a, mut b) = (leg(), leg());
+        fit_legend(&mut a, 900., &estimate, &names, true);
+        fit_legend(&mut b, 900., &estimate, &names, false);
+        assert_eq!((a[0].name.as_str(), b[0].name.as_str()), ("目標", "目標：実績の実績本数"));
+    }
+
+    /// 線の札は、棒の中では系列の色の地に白い字・右の目盛りの字に触れない（「3.2万%」が「4万%」に触れた）。
+    #[test]
+    fn line_labels_in_bars_and_near_the_right_axis() {
+        let d = linked(
+            &[[100., 3., 10.], [90., 2., 10.], [95., 3., 10.], [80., 2., 32000.]],
+            json!([{"name": "a", "role": "", "side": 0, "agg": "lots"}, {"name": "b", "role": "", "side": 1, "agg": "lots"},
+                {"name": "率", "role": "calc", "calc": 0, "utext": "%", "dec": 1}]),
+        );
+        let p = json!({"source": "work", "visual": "time", "fmt": {"labels": "top", "scale": "man"}});
+        let t = trend(&p, &d, 330., 309.);
+        assert!(t.labels.iter().any(|l| l.inside && matches!(l.text.as_str(), "3" | "2")), "{:?}", t.labels);
+        let edge = t.layout.pl + t.layout.iw;
+        let wide = |s: &str| s.chars().map(|c| if c.is_ascii() && c != '%' { 6.4 } else { 12.8 }).sum::<f32>() / 2.;
+        let over = |l: &&Text| l.text.ends_with('%') && l.x + wide(&l.text) > edge + 0.5;
+        assert!(t.labels.iter().any(|l| l.text.ends_with('%')) && !t.labels.iter().any(|l| over(&l)), "{edge} {:?}", t.labels);
     }
 }

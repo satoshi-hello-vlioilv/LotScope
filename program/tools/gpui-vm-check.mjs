@@ -143,7 +143,7 @@ const webSel = (name) => {
   // デザインのタブ（段 G2c-3a）: 枠と数字の形はラジオを札に見せた物（GPUI は de-frame=<鍵>・de-kpilook=<鍵>）。押すのは札（label）
   // 書式のタブ（段 G2c-3b）の札も同じ（分類・負の数・横・縦・字の大きさ。段 G2c-3c のグラフの数値・横軸の字の向き・凡例・字）
   // 設備の欄（段 G2c-4a）の出し方・グループの決め方・並びの札も（GPUI は de-split=<鍵>・de-egsrc=<鍵>・de-eord=<hand か def〈決まった順〉>）
-  const radio = /^de-(frame|kpilook|ltspan|ltavg|fncat|fnneg|falign|fvalign|fnsize|flabels|fxrot|flegend|fsize|split|egsrc|eord|oqty|rankby|ospan|olots|oorder|ofit|oaxis|omerge|othread|oview)=(.*)$/.exec(name);
+  const radio = /^de-(frame|kpilook|ltspan|ltavg|fncat|fnneg|falign|fvalign|fnsize|flabels|fxrot|flegend|fsize|split|egsrc|eord|oqty|rankby|ospan|olots|oorder|ofit|oaxis|omerge|othread|oview|linkmode|role-\d|build-\d|lcpct-\d|lconly)=(.*)$/.exec(name);
   if (radio && radio[1] === "olots") radio[1] = "opick";
   if (radio) return `#dbEditor label:has(> input[name="de-${radio[1]}"][value=${JSON.stringify(radio[1] === "eord" && radio[2] === "def" ? "" : radio[2])}])`;
   // 設備の並びの ↑↓（GPUI は de-eomove=<i>:<-1 か 1>）・グループの設備の札と名前（de-egm=<k>:<設備>・de-eggname=<k>）
@@ -175,6 +175,11 @@ const webSel = (name) => {
     return { kind: `#deCalcFb [data-kind="${v}"]`, col: `${at} >> select`, val: `${at} >> input`, op: `#deCalcFb [data-k="op.${v}"]`, dec: '#deCalcFb [data-k="decimals"]',
       drop: `#deCalcFb [data-drop="${v}"]`, add: "#deCalcFb [data-add]", apply: `#deCalcFb [data-apply="${v}"]` }[k] || `#deCalcFb [data-k="${k}"]`;
   }
+  // 合わせるデータ（段 G2c-4i）: カードの「組む ›」（de-lnkgo=<番号>）・計算の選ぶ欄（lc-side=<計算>:<前 0 か後ろ 1>）・式に差し込む札（lc-key=<計算>:<札>）・ほかは data-lc-*
+  if (name.startsWith("de-lnkgo=")) return `#deData [data-de-tab="${name.slice(9)}"]`;
+  const lc = /^lc-(side|key)=(\d+):(.*)$/.exec(name);
+  if (lc) return lc[1] === "side" ? `#deData [data-lc-side="${lc[2]}"][data-k="${lc[3]}"]` : `#deData [data-lc-key=${JSON.stringify(lc[3])}][data-i="${lc[2]}"]`;
+  if (/^lc-(kind|dec|name|text|unit|add|del|cut)=/.test(name)) return `#deData ${stepSel(name)}`;
   const deFixed = { "de-calcname": "#deCalcName", "de-calcexpr": "#deCalcExpr", "de-calcparts": ".de-fbwrap > summary", "de-title": "#deTitle", "de-search": "#deSearch", "de-fdiv": "[data-de-funit]" }[name];
   if (name.startsWith("de-nex=")) return `#dbEditor [data-de-nex] >> nth=${+name.slice(7)}`;
   if (deFixed) return `#dbEditor ${deFixed}`;
@@ -420,8 +425,8 @@ function textOf(vm) {
     const [kind, v] = Object.entries(b)[0];
     const k = (r) => JSON.stringify({ r, c: [], m: 0 });
     // 同じ大きさで並べた値（段 G2c-3b 後半。今の画面の kpiPair の DR(i)）は、値ごとに m を数える
-    if (kind === "Kpi" && v.pair) return v.pair.items.flatMap((x, i) => (x.dr ? [JSON.stringify({ r: [], c: [], m: i })] : []));
-    if (kind === "Kpi") return v.dr ? [k([])] : [];
+    if (kind === "Kpi" && v.pair) return v.pair.items.flatMap((x, i) => (x.dr ? [JSON.stringify({ r: [], c: [], m: v.at[i] })] : []));
+    if (kind === "Kpi") return v.dr ? [JSON.stringify({ r: [], c: [], m: v.at[0] })] : [];
     if (kind === "Facets") return v.items.flatMap((x) => drs(x.body).map((y) => JSON.stringify({ ...JSON.parse(y), f: x.name })));
     if (kind === "Bars") return v[0].empty ? [] : v[0].rows.flatMap((r) => r.cells.map((c) => JSON.stringify({ r: r.key, c: c.c, m: v[0].m })));
     // 時の縦棒（段 G2c-4b-1）: 押せる印（棒・点）ごとに {r: [日], c: 列の葉, m: 値の番号}
@@ -472,8 +477,27 @@ function opsText(x, typed) {
     default: return y;
   }
 }
+/** 合わせるデータの所（段 G2c-4i。webCompose の lnk と同じ形）。typed … 名前・計算ごとの名前 4・式 4・単位 4 */
+function linkOf(v, data, typed) {
+  const seg = (xs) => xs.map(([, n, on]) => `${n}${on ? "*" : ""}`).join(",");
+  const W = v.whole, L = W && W.Link, C = W && W.Calc, sd = v.side, both = L && L.both ? "" : "-";
+  const part = (p) => `${p.label}(${p.num})`;
+  const band = (b, i) => `${b.bad ? "!" : ""}${b.parts ? part(b.parts[0]) : `［${typed[5 + i]}］(${b.raw[1]})`}〔${b.kind}〕${b.parts ? part(b.parts[1]) : ""}＝${typed[1 + i]}(${b.ans}${b.ans_unit})`
+    + `|${[b.warn, b.why].filter(Boolean).join(" ")}|${b.raw ? (b.pct ? "%" : "数") : ""}|${b.pct ? "" : typed[9 + i]}|${b.dec}`;
+  const tabs = [...v.tabs.map((t) => `${t.name}|${t.small}${t.bad ? ` ⚠ ${t.bad}` : ""}${t.on ? "*" : ""}`), ...(v.more && v.tabs.length ? ["＋ データ"] : [])];
+  const foot = sd ? `${sd.left ? "" : "-"}← 左へ,${sd.right ? "" : "-"}右へ →,${sd.del ? "" : "-"}このデータを外す` : "";
+  if (!data) return { tabs, foot };
+  return { tabs, foot, modes: seg(v.modes), side: sd ? `${sd.calc ? "" : seg(sd.roles)}|${typed[0]}|${sd.placeholder}|${seg(sd.builds)}|${sd.hint}` : "",
+    cards: L ? L.cards.map((c) => `${c.title}|${seg(c.roles)}|${c.axis}|${c.val}|${seg(c.builds)}|${c.place.join("")}`)
+      : C ? C.cards.map((c) => `${c.no}${c.name}|${c.meta}|${c.total}${c.whole}|${seg(c.builds)}`) : [],
+    extra: L ? `差（実績−目標）${L.diff ? "*" : ""}${both},達成率（実績÷目標 %）${L.rate ? "*" : ""}${both}` : "",
+    axis: C && C.axis ? `${C.axis[0]}${C.axis[1] ? `${C.axis[1][1]}にそろえる` : ""}` : "",
+    graph: C ? `${C.only ? "計算だけ*,元の数も" : "計算だけ,元の数も*"}|${C.graph}` : "", bands: C ? C.bands.map(band) : [], full: C ? C.full : false };
+}
 function composeOf(v, tag, typed) {
   if (!v) return null;
+  const lk = typed.slice(-13);     // 終わりの 13 個は合わせるデータの欄（linkOf）
+  typed = typed.slice(0, -13);
   const f = v.fields;
   const fields = !f || f === "Wait" ? "wait" : f.Err != null ? [`none:${f.Err}`] : (() => {
     const { rows, fx, fx_at, raw_at, hint } = f.Rows, out = [];
@@ -497,10 +521,10 @@ function composeOf(v, tag, typed) {
   return {
     size: `${+v.w.toFixed(2)},${+v.fw.toFixed(2)}`, title: typed[8], placeholder: v.placeholder, tabs: v.tabs.map((t) => `${t.name}${t.on ? "*" : ""}${t.dot ? "•" : ""}`), fields,
     steps: data ? v.steps.map((x) => `${x.no}${x.name}${x.small}`) : [],
-    link: data && v.link_pick, source: data ? (v.sources.find((x) => x[0] === v.source) || [, ""])[1] : "", basis: data ? v.basis || "" : "",
+    lnk: linkOf(v.link, data, lk), source: data && !v.link.whole ? (v.sources.find((x) => x[0] === v.source) || [, ""])[1] : "", basis: data && !v.link.whole ? v.basis || "" : "",
     // 数字の文（「全体の … を出す」）は行・列の枠を描かない（形を数字に替えても行の段は残る。今の画面の sentenceHtml と同じ）
     sent: data && st ? { kpi: st.kpi, rows: st.kpi ? [] : st.rows.map((c) => `${c.name}|${c.part || ""}`), cols: st.kpi ? [] : st.cols.map((c) => `${c.name}|${c.part || ""}`),
-      vals: st.vals.map((m) => `${m.name}|${m.agg || ""}|${m.show}|${parOf(m, m.i, typed)}`), swap: st.kpi ? "" : st.swap ? "on" : "off", addbase: st.add_base, sub: st.sub ? `${st.sub[0]}${st.sub[1] ? "*" : ""}` : "" } : null,
+      vals: st.vals.map((m) => `${m.name}|${m.agg || ""}|${m.show}|${parOf(m, m.i, typed)}`), swap: st.kpi || st.side ? "" : st.swap ? "on" : "off", addbase: st.add_base, sub: st.sub ? `${st.sub[0]}${st.sub[1] ? "*" : ""}` : "" } : null,
     period: data && pr ? { kind: pr.name, n: pr.n ? `${typed[10]}${pr.n[1]}` : "", range: pr.range ? `${typed[12]}〜${typed[13]}` : "",
       col: pr.col ? (pr.col[1].find((x) => x[0] === pr.col[0]) || [, "（日付の列がありません）"])[1] : "" } : null,
     conds: data ? v.conds.map(([c, t]) => `${c}|${t}`) : [], sort: data && v.sort ? `${{ "": "決まった順（名前・日付）", desc: "値の大きい順", asc: "値の小さい順" }[v.sort[0]]}|${typed[11]}` : "",
@@ -952,8 +976,10 @@ function webText() {
   const de = $("#dbEditor");
   const compose = de && $(".de-head", de) && de.offsetWidth ? (() => {
     const sel = (x) => (x && x.selectedOptions[0] ? tx(x.selectedOptions[0]) : "");
+    // 合わせたデータの「全体」の札: カラム・文・期間は隠れている（前の札の字が残っている）
+    const whole = de.classList.contains("is-link") && de.classList.contains("is-whole");
     const fl = $("#deFields", de);
-    const fields = $("[data-de-fwait]", fl) ? "wait" : [...fl.children].flatMap((c) => (c.matches(".fx-head.is-raw") ? ["§raw"]
+    const fields = whole || $("[data-de-fwait]", fl) ? "wait" : [...fl.children].flatMap((c) => (c.matches(".fx-head.is-raw") ? ["§raw"]
       : c.matches(".fx-head") ? [`§fx${$(".fx-n", c) ? `${tx($(".fx-n", c))}|${tx($(".fx-fold", c))}|${tx($("small", c))}|` : ""}${tx($(".fx-add", c))}`]
       : c.matches(".de-ophint") ? [`hint:${tx(c)}`]
       // 稼働の形の札（色・キー・品種）: 計算列の印「式 ✎」は名前の中
@@ -963,20 +989,39 @@ function webText() {
     const data = !!$('.de-pane[data-pane="data"]', de)?.offsetParent;
     const se = $("#deSent .pv-sent", de), chip = (c, k) => `${tx($("b", c))}|${sel($(`select[data-de-${k}]`, c))}`;
     const sw = se && $("[data-de-swap]", se), sb = se && $("[data-de-sub]", de);
-    const sent = data && se ? { kpi: tx($(":scope > .pv-w", se)) === "全体の", rows: $$('.pv-slot[data-role="rows"] .pv-chip', se).map((c) => chip(c, "part")),
+    const sent = data && se && !whole ? { kpi: tx($(":scope > .pv-w", se)) === "全体の", rows: $$('.pv-slot[data-role="rows"] .pv-chip', se).map((c) => chip(c, "part")),
       cols: $$('.pv-slot[data-role="cols"] .pv-chip', se).map((c) => chip(c, "part")),
       vals: $$('.pv-slot[data-role="vals"] .pv-chip', se).map((c) => [tx($("b", c)), sel($("select[data-de-agg]", c)), sel($("select[data-de-show]", c)),
         $$(".de-par", c).map((l) => `${tx(l)}${$("input", l).value}`).join(",")].join("|")),
       swap: sw ? (sw.disabled ? "off" : "on") : "", addbase: !!$("[data-de-addbase]", se), sub: sb ? `${tx(sb.closest("label"))}${sb.checked ? "*" : ""}` : "" } : null;
     const pk = $("[data-de-pkind]", de), pn = $("[data-de-pn]", de), pf = $("[data-de-pfrom]", de);
-    const period = data && pk ? { kind: sel(pk), n: pn ? `${pn.value}${pn.nextSibling && pn.nextSibling.nodeType === 3 ? pn.nextSibling.textContent : ""}` : "",
+    const period = data && pk && !whole ? { kind: sel(pk), n: pn ? `${pn.value}${pn.nextSibling && pn.nextSibling.nodeType === 3 ? pn.nextSibling.textContent : ""}` : "",
       range: pf ? `${pf.value}〜${$("[data-de-pto]", de).value}` : "", col: sel($("[data-de-pcol]", de)) } : null;
     const so = $("#deSort [data-de-sort]", de), sl = $("#deSlice [data-de-slice]", de), ti = $("#deTitle", de);
     // 組む所とカラムの欄の幅（段 G2c-2b-3。applySize が書く style.width と --de-fw）
     const size = `${parseFloat(de.style.width) || 0},${parseFloat(de.style.getPropertyValue("--de-fw")) || 0}`;
     return { size, title: ti.value, placeholder: ti.placeholder, tabs: $$("#dePtabs .de-ptab", de).map((b) => `${tx(b)}${b.classList.contains("on") ? "*" : ""}${$(".de-pdot", b) ? "•" : ""}`), fields,
       steps: data ? $$(".de-step", de).filter((x) => x.offsetParent).map(tx) : [],
-      link: data && !!$("#deData [data-de-linkmode]", de), source: data ? sel($("[data-de-src]", de)) : "", basis: data ? sel($("[data-de-basis]", de)) : "",
+      lnk: (() => {
+        const segs = (x) => $$(".de-seg", x).map((l) => `${tx(l)}${$("input", l).checked ? "*" : ""}`).join(",");
+        const segsOf = (n) => { const i = $(`input[name="de-${n}"]`, de); return i ? segs(i.closest(".de-segs")) : ""; };
+        const dis = (b) => `${b.disabled ? "-" : ""}${tx(b)}`, dd = $("#deData", de), st = $("[data-de-stitle]", dd), of = (x, a) => $(`[data-lc-out="${a}"]`, x);
+        const stRow = st && st.closest(".de-row"), side = st && $(".de-tab.on.is-side", de);
+        const tabs = $$(".de-tab", de).map((t) => (t.matches(".is-add") ? tx(t) : `${tx($(".de-tabn", t)) || t.firstChild.textContent}|${tx($("small", t))}${t.classList.contains("on") ? "*" : ""}`));
+        const foot = $$("#deGacts button", de).map(dis).join(",");
+        if (!data) return { tabs, foot };
+        const link = $$(".de-lnkcard", dd).map((c) => { const [r, b] = $$(".de-lnkrow", c); return [tx($(".de-lcnm", c)), segs(r), ...$$(".de-lnkkv b", c).map(tx), segs(b), tx($(".de-lnkwhere", c))].join("|"); });
+        const calc = $$(".de-lccard", dd).map((c) => `${tx($(".de-lcno", c))}${tx($(".de-lcnm", c))}|${tx($(".de-lcmeta", c))}|${$(".de-lct > span", c).textContent}|${segs(c)}`);
+        const bands = $$("[data-lc-band]", dd).map((b, i) => {
+          const two = $$("[data-lc-side]", b), t = $("[data-lc-text]", b), u = $("[data-lc-unit]", b), p = $(`input[name="de-lcpct-${i}"]:checked`, b), n = (k) => tx(of(b, `v${k}-${i}`));
+          return `${b.classList.contains("is-bad") ? "!" : ""}${t ? `［${t.value}］(${n(0)})` : `${sel(two[0])}(${n(0)})`}〔${$("[data-lc-kind]", b).value}〕${t ? "" : `${sel(two[1])}(${n(1)})`}`
+            + `＝${$("[data-lc-name]", b).value}(${of(b, `ans-${i}`).textContent})|${tx(of(b, `why-${i}`))}|${p ? tx(p.closest("label")) : ""}|${u ? u.value : ""}|${$("[data-lc-dec]", b).value}`;
+        });
+        const ax = $(".de-lcaxis", dd);
+        return { tabs, foot, modes: segsOf("linkmode"), side: side ? `${segs(stRow)}|${st.value}|${st.placeholder}|${segs(stRow.nextElementSibling)}|${tx($("small.de-hint", stRow.nextElementSibling))}` : "",
+          cards: [...link, ...calc], extra: $$("[data-de-extra]", dd).map((x) => `${tx(x.closest("label"))}${x.checked ? "*" : ""}${x.disabled ? "-" : ""}`).join(","), axis: ax ? ax.textContent : "",
+          graph: $('[name="de-lconly"]', dd) ? `${segsOf("lconly")}|${tx(of(dd, "graph"))}` : "", bands, full: !!$("[data-lc-add]:disabled", dd) };
+      })(), source: data ? sel($("[data-de-src]", de)) : "", basis: data ? sel($("[data-de-basis]", de)) : "",
       sent, period, conds: data ? $$("#deCond .df-chip", de).map((c) => { const b = tx($("b", c)); return `${b}|${tx($(".df-chipb", c)).slice(b.length)}`; }) : [],
       sort: data && so ? `${sel(so)}|${$("#deSort [data-de-top]", de).value}` : "", slice: data && sl ? sl.checked : null, tag: tx($(".db-ftag")),
       ex: data && $(".cp-ex", de) ? { open: $(".cp-ex", de).dataset.open === "true",
@@ -1004,7 +1049,7 @@ function webText() {
         const say = (x) => (x.matches("select") ? `〔${sel(x)}〕` : x.matches("input") ? (/^(radio|checkbox)$/.test(x.type) ? (x.checked ? "*" : "") : `［${x.value}］`) : [...x.childNodes].map((c) => (c.nodeType === 3 ? c.textContent : say(c))).join("").trim());
         return $$(".de-ops", de).flatMap((b) => [...b.children]).map((r) => (r.matches(".de-row") ? `${tx($(".de-l", r))}|${[...r.childNodes].filter((c) => c !== $(".de-l", r)).map((c) => (c.nodeType === 3 ? c.textContent.trim() : say(c))).join("")}` : tx(r)));
       })(),
-      calc: data ? webCalc($("#deSent .pc-band", de)) : null, cpop: data ? webCpop($("#dePerPop")) : null,
+      calc: data && !whole ? webCalc($("#deSent .pc-band", de)) : null, cpop: data ? webCpop($("#dePerPop")) : null,
       vis: (() => {
         const vf = $(".de-vfit", de), grid = $(".de-vis", de);
         if (!data || !vf || !vf.offsetParent) return null;

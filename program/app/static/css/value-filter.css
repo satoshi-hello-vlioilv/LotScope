@@ -3,7 +3,12 @@
 .vf-pop{position:fixed;z-index:60;width:356px;max-width:calc(100vw - 16px);max-height:min(620px,calc(100vh - 16px));display:flex;flex-direction:column;gap:8px;
   padding:12px;border:1px solid var(--pop-line);border-radius:10px;background:var(--surface);box-shadow:0 12px 32px var(--pop-shadow);color:var(--ink);font-size:var(--fs-sm)}
 .vf-pop > *{flex-shrink:0}
-.vf-pop > .vf-list{flex-shrink:1;min-height:120px}    /* 窓が低いときは値の並びだけが縮む（OK はいつも見える） */
+/* 窓が低いときは、値の並び（3 行まで）と条件（1 つ分まで。中を送る）だけが縮む。OK の行はいつも面の中に見える */
+.vf-pop > .vf-list{flex-shrink:1;min-height:124px}
+.vf-pop > .vf-conds.is-open{flex-shrink:1;min-height:104px;display:flex;flex-direction:column}
+.vf-pop > .vf-conds > .vf-ctog{flex:none}
+.vf-pop > .vf-conds > .vf-cbody{min-height:0;overflow:auto}
+.vf-cbody > *{flex-shrink:0}
 .vf-embed{display:flex;flex-direction:column;gap:8px;min-width:0}
 .vf-head{display:flex;align-items:baseline;gap:8px;min-width:0;padding-bottom:6px;border-bottom:1px solid var(--line-soft)}
 .vf-head b{font-size:var(--fs-md);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

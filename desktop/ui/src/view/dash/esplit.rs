@@ -473,8 +473,8 @@ impl Dashboard {
         cx.notify();
         let Some(to) = d.to.filter(|_| d.on) else { return };
         let Some(c) = self.de() else { return };
-        let all = c.eq.all_now(&c.p).map(<[_]>::to_vec);
-        if es::eo_drop(&mut c.p, all.as_deref(), &d.name, to) {
+        let all = c.eq.all_now(c.t()).map(<[_]>::to_vec);
+        if es::eo_drop(c.t_mut(), all.as_deref(), &d.name, to) {
             self.de_changed(cx);
             self.de_sync(window, cx);
         }
@@ -515,42 +515,42 @@ impl Dashboard {
                 c.eq.open = !c.eq.open;
                 changed = false;
             }
-            EqAct::All => es::set_equips(&mut c.p, Vec::new()),
+            EqAct::All => es::set_equips(c.t_mut(), Vec::new()),
             EqAct::Ck(v) => {
-                let items = c.eq.items_now(&c.p).map(<[_]>::to_vec).unwrap_or_default();
-                es::toggle_equip(&mut c.p, &items, &v);
+                let items = c.eq.items_now(c.t()).map(<[_]>::to_vec).unwrap_or_default();
+                es::toggle_equip(c.t_mut(), &items, &v);
             }
             EqAct::Eord(hand) => {
                 // 手で並べる: 並べる設備を読んでから、いまの並びで始める（今の画面の loadEoAll → eorderKeys）
-                if hand && c.eq.need_all(&c.p) {
+                if hand && c.eq.need_all(c.t()) {
                     self.eq_load_all(true, cx);
                     return;
                 }
-                let all = c.eq.all_now(&c.p).map(<[_]>::to_vec);
-                msg = es::set_eord(&mut c.p, hand, all.as_deref()).map(str::to_string);
+                let all = c.eq.all_now(c.t()).map(<[_]>::to_vec);
+                msg = es::set_eord(c.t_mut(), hand, all.as_deref()).map(str::to_string);
             }
             EqAct::Move(i, d) => {
-                let all = c.eq.all_now(&c.p).map(<[_]>::to_vec);
-                changed = es::eo_move(&mut c.p, all.as_deref(), i, d);
+                let all = c.eq.all_now(c.t()).map(<[_]>::to_vec);
+                changed = es::eo_move(c.t_mut(), all.as_deref(), i, d);
             }
             EqAct::Split(v) => {
                 let sets = c.eg_sets.clone();
-                es::set_split(&mut c.p, &v, &sets);
+                es::set_split(c.t_mut(), &v, &sets);
             }
             EqAct::Src(v) => {
                 let sets = c.eg_sets.clone();
-                es::set_egsrc(&mut c.p, &v, &sets);
+                es::set_egsrc(c.t_mut(), &v, &sets);
             }
             EqAct::GAdd => {
-                if let Err(e) = es::eg_add(&mut c.p) {
+                if let Err(e) = es::eg_add(c.t_mut()) {
                     msg = Some(e);
                     changed = false;
                 }
             }
-            EqAct::GDel(k) => es::eg_del(&mut c.p, k),
-            EqAct::GMember(k, n) => es::eg_member(&mut c.p, k, &n),
+            EqAct::GDel(k) => es::eg_del(c.t_mut(), k),
+            EqAct::GMember(k, n) => es::eg_member(c.t_mut(), k, &n),
             EqAct::Put(role) => {
-                if let Err(e) = es::eq_put(&mut c.p, &role, crate::model::compose::MAX_DIMS) {
+                if let Err(e) = es::eq_put(c.t_mut(), &role, crate::model::compose::MAX_DIMS) {
                     msg = Some(e);
                     changed = false;
                 }
@@ -570,11 +570,11 @@ impl Dashboard {
     /// 要る物を読む（設備の候補: 開いている・このパネルでグループを作る / 並べる設備: 手で並べている）。
     pub(super) fn eq_load(&mut self, cx: &mut Cx) {
         let Some(c) = self.input.edit.as_ref().and_then(|e| e.compose.as_ref()) else { return };
-        if c.eq.want_items(&c.p) {
+        if c.eq.want_items(c.t()) {
             self.eq_load_items(cx);
         }
         let Some(c) = self.input.edit.as_ref().and_then(|e| e.compose.as_ref()) else { return };
-        if c.eq.want_all(&c.p) {
+        if c.eq.want_all(c.t()) {
             self.eq_load_all(false, cx);
         }
     }
@@ -582,9 +582,9 @@ impl Dashboard {
     /// 設備の候補を読む（loadEquips: 期間・条件の件数つき。並びは絞らないその元のすべて）。
     fn eq_load_items(&mut self, cx: &mut Cx) {
         let Some(c) = self.de() else { return };
-        let key = es::EqState::items_key(&c.p);
+        let key = es::EqState::items_key(c.t());
         c.eq.asked = key.clone();
-        let (all, d) = crate::model::dfilter::equip_asks(&c.p);
+        let (all, d) = crate::model::dfilter::equip_asks(c.t());
         let a = crate::api::api(cx);
         let all = all.map(|b| a.send(cx, "POST", "/api/dashboard/query", String::new(), b));
         let d = a.send(cx, "POST", "/api/dashboard/query", String::new(), d);
@@ -600,7 +600,7 @@ impl Dashboard {
             };
             let _ = this.update(cx, |me, cx| {
                 let Some(c) = me.de() else { return };
-                let p = c.p.clone();
+                let p = c.t().clone();
                 c.eq.take_items(&p, &key, items);
                 c.eq.asked.clear();
                 cx.notify();
@@ -612,9 +612,9 @@ impl Dashboard {
     /// 並べる設備を読む（loadEoAll: 期間・条件で絞らない）。start: 読んだら手で並べるを始める（data-de-eord=hand の続き）。
     fn eq_load_all(&mut self, start: bool, cx: &mut Cx) {
         let Some(c) = self.de() else { return };
-        let key = es::EqState::all_key(&c.p);
+        let key = es::EqState::all_key(c.t());
         c.eq.asked_all = key.clone();
-        let ask = es::EqState::all_ask(&c.p);
+        let ask = es::EqState::all_ask(c.t());
         let t = crate::api::api(cx).send(cx, "POST", "/api/dashboard/query", String::new(), ask);
         cx.spawn(async move |this, cx| {
             let r = t.await;
@@ -622,12 +622,12 @@ impl Dashboard {
                 r.map(|d| crate::model::dfilter::equips_of(None, &d).into_iter().map(|x| x.value).collect()).unwrap_or_default();
             let _ = this.update(cx, |me, cx| {
                 let Some(c) = me.de() else { return };
-                let p = c.p.clone();
+                let p = c.t().clone();
                 c.eq.take_all(&p, &key, all);
                 c.eq.asked_all.clear();
                 if start {
-                    let all = c.eq.all_now(&c.p).map(<[_]>::to_vec);
-                    let m = es::set_eord(&mut c.p, true, all.as_deref());
+                    let all = c.eq.all_now(c.t()).map(<[_]>::to_vec);
+                    let m = es::set_eord(c.t_mut(), true, all.as_deref());
                     me.de_changed(cx);
                     if let Some(m) = m {
                         me.say(m, cx);

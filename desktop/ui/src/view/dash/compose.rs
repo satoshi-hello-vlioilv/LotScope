@@ -79,8 +79,9 @@ pub enum DeAct {
     FDel(String),
     /// カラムの検索の字を消す（今の画面の type=search の ×）
     ClearSearch,
-    /// 後の段の所（何をかの言葉・移す段）
-    Later(&'static str, &'static str),
+    /// 合わせるデータと計算（view::dash::linkedit）・式の欄に差し込む札
+    Link(crate::model::linkedit::Act),
+    LinkKey(usize, &'static str),
     /// このパネルだけの列を作る・直す（view::dash::fcalc）
     Calc(super::fcalc::CalcAct),
     /// 値の計算の段・割る数と基準の数の面（view::dash::pcalc）
@@ -160,6 +161,11 @@ pub struct DeFields {
     pub fbsep: Entity<InputState>,
     pub fbcount: Entity<InputState>,
     pub fbstart: Entity<InputState>,
+    /// 合わせるデータの名前と、計算ごとの名前・式・単位
+    pub stitle: Entity<InputState>,
+    pub lcname: [Entity<InputState>; crate::model::link::MAX],
+    pub lctext: [Entity<InputState>; crate::model::link::MAX],
+    pub lcunit: [Entity<InputState>; crate::model::link::MAX],
 }
 
 /// Field::De の番号の区切り（値ごとの欄は 6 つずつ）。
@@ -190,7 +196,11 @@ pub const DE_FBV: usize = DE_CNAME + 2;
 pub const DE_FBSEP: usize = DE_FBV + super::fcalc::TERMS;
 pub const DE_FBCOUNT: usize = DE_FBSEP + 1;
 pub const DE_FBSTART: usize = DE_FBSEP + 2;
-pub const DE_N: usize = DE_FBSEP + 3;
+pub const DE_STITLE: usize = DE_FBSEP + 3;
+pub const DE_LCNAME: usize = DE_STITLE + 1;
+pub const DE_LCTEXT: usize = DE_LCNAME + crate::model::link::MAX;
+pub const DE_LCUNIT: usize = DE_LCTEXT + crate::model::link::MAX;
+pub const DE_N: usize = DE_LCUNIT + crate::model::link::MAX;
 
 impl DeFields {
     pub fn all(&self) -> Vec<&Entity<InputState>> {
@@ -209,7 +219,10 @@ impl DeFields {
             .chain(&self.lim)
             .chain([&self.cname, &self.cexpr])
             .chain(&self.fbv)
-            .chain([&self.fbsep, &self.fbcount, &self.fbstart])
+            .chain([&self.fbsep, &self.fbcount, &self.fbstart, &self.stitle])
+            .chain(&self.lcname)
+            .chain(&self.lctext)
+            .chain(&self.lcunit)
             .collect()
     }
 
@@ -231,7 +244,9 @@ impl DeFields {
         let lim = std::array::from_fn(|_| one());
         let (cname, cexpr) = (one(), one());
         let fbv = std::array::from_fn(|_| one());
-        let (fbsep, fbcount, fbstart) = (one(), one(), one());
+        let (fbsep, fbcount, fbstart, stitle) = (one(), one(), one(), one());
+        let mut calcs = || std::array::from_fn(|_| one());
+        let (lcname, lctext, lcunit) = (calcs(), calcs(), calcs());
         Self {
             title,
             search,
@@ -268,6 +283,10 @@ impl DeFields {
             fbsep,
             fbcount,
             fbstart,
+            stitle,
+            lcname,
+            lctext,
+            lcunit,
         }
     }
 }
@@ -284,7 +303,7 @@ fn mval(v: &Value) -> String {
     }
 }
 
-fn sources(me: &Dashboard) -> Vec<Value> {
+pub(super) fn sources(me: &Dashboard) -> Vec<Value> {
     me.input.sources.as_ref().and_then(|s| s["items"].as_array().cloned()).unwrap_or_default()
 }
 
@@ -322,7 +341,7 @@ impl Dashboard {
     pub(super) fn de_sync(&mut self, window: &mut Window, cx: &mut Cx) {
         let Some(c) = self.input.edit.as_ref().and_then(|e| e.compose.as_ref()) else { return };
         let p = &c.p;
-        let pr = &p["period"];
+        let pr = &c.t()["period"];
         let vals = [
             p["title"].as_str().unwrap_or("").to_string(),
             c.q.clone(),
@@ -374,6 +393,7 @@ impl Dashboard {
         if let Some(c) = self.de() {
             c.pc_bad.clear();
         }
+        self.link_sync(window, cx);
         let de = &self.fields.de;
         let mut sets: Vec<(Entity<InputState>, String)> = [&de.rn, &de.rfrom, &de.rto].into_iter().cloned().zip(ref_vals).collect();
         sets.extend(de.lim.iter().cloned().zip(lim_vals).enumerate().filter(|(i, _)| Some(*i) != bad).map(|x| x.1));
@@ -439,15 +459,16 @@ impl Dashboard {
 
     /// カラムを読む（loadFields。読んでいる間に組むパネルかデータが替わったら捨てる）。
     fn de_load(&mut self, cx: &mut Cx) {
-        let Some(c) = self.input.edit.as_ref().and_then(|e| e.compose.as_ref()) else { return };
+        let Some(c) = self.de() else { return };
         let ask = c.fields_ask();
-        let (id, src) = (c.id.clone(), c.p["source"].clone());
+        c.asked = ask.clone();
+        let (id, asked) = (c.id.clone(), ask.clone());
         let task = api(cx).send(cx, "POST", "/api/dashboard/fields", String::new(), ask);
         cx.spawn(async move |this, cx| {
             let r = task.await;
             let _ = this.update(cx, |me, cx| {
                 let Some(c) = me.input.edit.as_mut().and_then(|e| e.compose.as_mut()) else { return };
-                if c.id != id || c.p["source"] != src {
+                if c.id != id || c.asked != asked {
                     return;
                 }
                 match r {
@@ -466,6 +487,16 @@ impl Dashboard {
                     }
                     Ok(d) => c.err = d["error"].as_str().unwrap_or("カラムを読めませんでした").to_string(),
                     Err(e) => c.err = e,
+                }
+                // 合わせ始めた 2 つ目のデータの軸などは、カラムを読んでから決める（読めなかったときも、決まる分だけ決める）
+                let srcs = sources(me);
+                let done = me.de().map(|c| c.link_loaded(&srcs)).unwrap_or_default();
+                if done.changed {
+                    me.de_resync = true;
+                    me.de_changed(cx);
+                }
+                if let Some(m) = done.msg {
+                    me.say(&m, cx);
                 }
                 cx.notify();
             });
@@ -581,6 +612,10 @@ impl Dashboard {
         }
         self.chip_key = None;
         self.pc_back = None;
+        // 待っている計算の字を、押した物より先に当てる
+        if !matches!(a, DeAct::LinkKey(..)) {
+            self.lc_flush(window, cx);
+        }
         let today = crate::model::screen::today(&self.input);
         // 基準線を足すときだけ、いまの答え（足す値を描いた値から決める: fmttab::ref_pick）
         let ref_ans = matches!(a, DeAct::Ref(crate::model::fmttab::RefChange::Add))
@@ -667,6 +702,11 @@ impl Dashboard {
                 "de-pcol" => c.set_period_col(&v),
                 "de-sort" => c.set_sort(&v),
                 "de-rkind" => opstab::set_ref_kind(&mut c.p, &v, &today),
+                n if n.starts_with("lc-") => {
+                    let srcs = sources(self);
+                    let Some(c) = self.de() else { return };
+                    c.link_pick(n, &v, &srcs);
+                }
                 n if opstab::SELECTS.contains(&n) => opstab::set(&mut c.p, n, &v),
                 "de-ltfy" => crate::model::ltkind::set_opt(&mut c.p, "fy", &v),
                 "de-egset" => crate::model::esplit::set_egset(&mut c.p, &v),
@@ -805,9 +845,12 @@ impl Dashboard {
                     return;
                 }
             }
-            DeAct::Later(what, stage) => {
-                self.say(&format!("{what}は、後の段（{stage}）で移します"), cx);
-                cx.notify();
+            DeAct::Link(a) => {
+                self.link_act(a, window, cx);
+                return;
+            }
+            DeAct::LinkKey(i, k) => {
+                self.link_key(i, k, window, cx);
                 return;
             }
         }
@@ -830,8 +873,10 @@ impl Dashboard {
         self.after_de(Some(msg), true, true, window, cx);
     }
 
-    fn after_de(&mut self, msg: Option<String>, changed: bool, reload: bool, window: &mut Window, cx: &mut Cx) {
-        if changed {
+    pub(super) fn after_de(&mut self, msg: Option<String>, changed: bool, reload: bool, window: &mut Window, cx: &mut Cx) {
+        // 合わせるデータの軸がカラムを読んでから決まる間は、軸の無い組みで引かない（読み終えたときに引く: de_load）
+        let wait = self.de().is_some_and(|c| c.link.after.is_some());
+        if changed && !wait {
             self.de_changed(cx);
         }
         self.de_sync(window, cx);
@@ -919,7 +964,9 @@ impl Dashboard {
                 }),
             )
             .child(self.de_head(v, cx))
-            .child(self.de_tabs(v, cx))
+            .children(self.de_sidetabs(&v.link, cx))
+            // 中身が 1 種類（合わせるデータの札）なら、選ぶ物が無いのでタブを出さない（今の画面の #dePtabs の hidden）
+            .children((v.tabs.len() > 1).then(|| self.de_tabs(v, cx)))
             .child(self.de_body(v, w - v.fw - 34. - MAIN_PL, cx))
             .children(calc)
             // 左の縁（.de-wgrip: 8px 幅の高さいっぱい）
@@ -1026,7 +1073,7 @@ impl Dashboard {
         }
         // 次の節に押し上げられた見出しは、右の欄の上の端で切る（前はタブの帯まで白く覆った）
         let pinned = self.de_pinned().map(|(k, y)| {
-            let step = de_step(&v.steps[k])
+            let step = de_step(step_of(v, k))
                 .id("de-pinned")
                 .absolute()
                 .top(u(y))
@@ -1525,7 +1572,7 @@ impl Dashboard {
 
     /// 右の欄の中身を節ごとの塊（見出しの節の番号と中身）で返す。塊ごとに送りの位置が分かり、いまいる節の見出しを上に貼れる（de_pinned）。
     fn de_main(&mut self, v: &Vm, main_w: f32, cx: &mut Cx) -> Vec<(Option<usize>, Div)> {
-        let sec = |k: usize| div().flex().flex_col().gap(u(10.)).child(de_step(&v.steps[k]));
+        let sec = |k: usize| div().flex().flex_col().gap(u(10.)).child(de_step(step_of(v, k)));
         let mut out = Vec::new();
         let mut m = sec(0);
         if !v.later.is_empty() {
@@ -1537,20 +1584,19 @@ impl Dashboard {
             return out;
         }
         // ① データ
-        if v.link_pick {
-            let segs = Row::new(segs_box())
-                .child(seg("1 つのデータ", true, (0, 2)), None)
-                .child(
-                    press(
-                        seg("別のデータと合わせる（目標と実績）", false, (1, 2)),
-                        "de-linkmode=link",
-                        DeAct::Later("別のデータと合わせる所", "G2c-4"),
-                        cx,
-                    ),
-                    Some(probe::id("de-linkmode", Some("link"))),
-                )
-                .done();
-            m = m.child(de_row("数える物", div().items_center()).child(segs, None).done());
+        if !v.link.modes.is_empty() {
+            m = m.child(self.de_linkpick(&v.link.modes, cx));
+        }
+        // 合わせたデータの「全体」: ① 合わせ方（計算する組みは データと計算）と ② 形だけ
+        if let Some(w) = &v.link.whole {
+            out.push((Some(0), m.child(self.de_whole(w, v.w - 22. - MAIN_PL, cx))));
+            if let Some(x) = &v.vis {
+                out.push((Some(2), sec(2).child(self.de_vis(x, cx))));
+            }
+            return out;
+        }
+        if let Some(x) = &v.link.side {
+            m = m.child(self.de_side(x, cx));
         }
         let src_name = v.sources.iter().find(|x| x.0 == v.source).map(|x| x.1.clone()).unwrap_or_default();
         let mut data =
@@ -1621,11 +1667,12 @@ impl Dashboard {
         }
         // ③ 形・④ 置き方（数字のパネルのとき。model::kpilay::klay）
         out.push((Some(1), m));
-        m = sec(2);
         if let Some(x) = &v.vis {
-            m = m.child(self.de_vis(x, cx));
+            out.push((Some(2), sec(2).child(self.de_vis(x, cx))));
         }
-        out.push((Some(2), m));
+        if let Some(x) = &v.link.side {
+            out.push((None, self.de_sidefoot(x, cx)));
+        }
         if let Some(k) = &v.klay {
             out.push((Some(3), sec(3).child(self.de_klay(k, cx))));
         }
@@ -1670,7 +1717,7 @@ impl Dashboard {
                 .whitespace_nowrap()
                 .hover(move |st| st.border_color(hex(pal::H_INPUT)))
                 .child(path_icon(crate::model::visual::icon(&f.k), 17., hex(ico)))
-                .child(f.n.clone());
+                .child(bar_name(&f.n, ink));
             let id = probe::id(name, Some(&f.k));
             (press(b, &id, DeAct::Vis(f.k.clone()), cx), id)
         };
@@ -1735,7 +1782,9 @@ impl Dashboard {
             row1 = row1.child(words("全体の"), None);
         } else {
             let rs = Some(crate::view::dnd::slot_name("de", Role::Rows).into());
-            row1 = row1.child(self.dim_slot("rows", &s.rows, "左の札の［行］", cx), rs).child(words("ごとに、"), None);
+            row1 = row1
+                .child(self.dim_slot("rows", &s.rows, "左の札の［行］", cx), rs)
+                .child(words(if s.side { "ごとの" } else { "ごとに、" }), None);
             let sw = div()
                 .flex()
                 .items_center()
@@ -1750,7 +1799,9 @@ impl Dashboard {
                 .font_weight(FontWeight::BOLD)
                 .child(div().text_size(u(14.)).text_color(hex(PV_COL)).child("⇄"))
                 .child("入れ替え");
-            row1 = if s.swap {
+            row1 = if s.side {
+                row1
+            } else if s.swap {
                 row1.child(
                     press(sw.hover(|x| x.border_color(hex(PV_COL)).bg(hex(0xeef1fb))), "de-swap", DeAct::Swap, cx),
                     Some(probe::id("de-swap", None)),
@@ -1759,14 +1810,16 @@ impl Dashboard {
                 row1.child(sw.opacity(0.45), None)
             };
             let cs = Some(crate::view::dnd::slot_name("de", Role::Cols).into());
-            row1 = row1.child(self.dim_slot("cols", &s.cols, "＋ 列", cx), cs).child(words("別の"), None);
+            if !s.side {
+                row1 = row1.child(self.dim_slot("cols", &s.cols, "＋ 列", cx), cs).child(words("別の"), None);
+            }
         }
         let mut vals = Row::new(self.dnd_slot(slot(), "de", Role::Vals));
         if s.vals.is_empty() {
             vals = vals.child(ph("ロット数"), None);
         }
         for (i, m) in s.vals.iter().map(|m| (m.i, m)) {
-            vals = vals.child(self.val_chip(i, m, cx), Some(crate::view::dnd::chip_name("de", Role::Vals, i).into()));
+            vals = vals.child(self.val_chip(i, m, !s.side, cx), Some(crate::view::dnd::chip_name("de", Role::Vals, i).into()));
         }
         if s.add_base {
             let b = div()
@@ -1786,7 +1839,9 @@ impl Dashboard {
             vals = vals.child(press(b, "de-addbase", DeAct::Pc(super::pcalc::PcAct::AddBase), cx), Some(probe::id("de-addbase", None)));
         }
         let vs = Some(crate::view::dnd::slot_name("de", Role::Vals).into());
-        let row2 = Row::new(div().flex().flex_wrap().items_center().gap(u(6.))).child(vals.done(), vs).child(words("を出す"), None);
+        let row2 = Row::new(div().flex().flex_wrap().items_center().gap(u(6.)))
+            .child(vals.done(), vs)
+            .child(words(if s.side { "を合わせる" } else { "を出す" }), None);
         let mut sent = div()
             .flex()
             .flex_col()
@@ -1838,13 +1893,14 @@ impl Dashboard {
         d.done()
     }
 
-    fn val_chip(&mut self, i: usize, m: &mc::VChip, cx: &mut Cx) -> Div {
+    fn val_chip(&mut self, i: usize, m: &mc::VChip, can_x: bool, cx: &mut Cx) -> Div {
         // p%点・Cpk の欄がある札は幅の上限を広げる（280 のままだと欄が札の外へはみ出し、行が折り返さない。今の画面は札が縮んで名前が消える）
         let wide = if m.par.is_empty() { 280. } else { 520. };
         let bg = if m.base { 0x5c6b78 } else { PV_VAL };
-        let mut ch = self
-            .dnd_chip(pv_chip(bg).max_w(u(wide)), ("de", Role::Vals, i), &m.name, bg, cx)
-            .child(div().child(line(m.name.clone())), None);
+        let ch = pv_chip(bg).max_w(u(wide));
+        // 合わせるデータの値は 1 つに決まっている: つまむ印も × も出さない（can_x が偽）
+        let ch = if can_x { self.dnd_chip(ch, ("de", Role::Vals, i), &m.name, bg, cx) } else { Row::new(ch) };
+        let mut ch = ch.child(div().child(line(m.name.clone())), None);
         if let Some(a) = &m.agg {
             let name = format!("de-agg={i}");
             ch = ch.child(self.chip_sel(&name, a, cx), Some(name.clone().into()));
@@ -1854,6 +1910,9 @@ impl Dashboard {
         }
         let name = format!("de-show={i}");
         ch = ch.child(self.chip_sel(&name, &m.show, cx), Some(name.clone().into()));
+        if !can_x {
+            return ch.done();
+        }
         let x = format!("de-mx={i}");
         ch.child(chip_x(&x, DeAct::Mx(i), cx), Some(x.clone().into())).done()
     }
@@ -2196,6 +2255,17 @@ pub(super) fn hint_small(t: &str) -> Div {
     hint(t).flex_none()
 }
 
+/// 形の名。「X̄」の上の線は、重ねる字（U+0304）の置き場が字体で外れて見えなくなるので、X の上に引く。
+fn bar_name(n: &str, ink: u32) -> Div {
+    match n.strip_prefix("X\u{304}") {
+        Some(rest) => {
+            let bar = div().absolute().top(u(2.5)).left(u(0.5)).right(u(0.5)).h(u(1.2)).bg(hex(ink));
+            div().flex().child(div().relative().child("X").child(bar)).child(rest.to_string())
+        }
+        None => div().child(n.to_string()),
+    }
+}
+
 fn none_line(t: &str) -> Div {
     div().p(u(8.)).text_color(hex(pal::MUTED)).child(t.to_string())
 }
@@ -2445,6 +2515,11 @@ impl Dashboard {
 }
 
 /// 節の見出し（今の画面の .de-step: 丸い番号・太い名前・淡い添え書き・下の 2px の線）。
+/// k 番の段（0 データ・1 数え方・2 形・3 置き方）の見出し。番号は見えている段の順。
+fn step_of(v: &Vm, k: usize) -> &mc::Step {
+    v.steps.iter().find(|s| s.at == k).unwrap_or(&v.steps[0])
+}
+
 fn de_step(s: &mc::Step) -> Div {
     div()
         .flex()
@@ -2459,6 +2534,8 @@ fn de_step(s: &mc::Step) -> Div {
             div()
                 .flex()
                 .flex_none()
+                .relative()
+                .bottom(u(2.))
                 .items_center()
                 .justify_center()
                 .size(u(20.))
@@ -2466,6 +2543,8 @@ fn de_step(s: &mc::Step) -> Div {
                 .bg(hex(pal::H_INPUT))
                 .text_color(hex(pal::ON_FILL))
                 .text_size(u(12.))
+                .font_weight(FontWeight::EXTRA_BOLD)
+                .pb(u(1.6))
                 .child(s.no.to_string()),
         )
         .child(div().text_size(u(15.)).font_weight(FontWeight::EXTRA_BOLD).child(s.name.clone()))

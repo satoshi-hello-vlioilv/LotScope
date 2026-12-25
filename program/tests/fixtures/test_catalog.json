@@ -1871,6 +1871,12 @@
    "runs": [
     "ui-all"
    ]
+  },
+  "program/tools/ui-eval-popfit.mjs": {
+   "kind": "守る",
+   "runs": [
+    "ui-all"
+   ]
   }
  },
  "removed": {
@@ -2962,6 +2968,74 @@
   "desktop/ui/src/widgets.rs#a_shadow_spreads_as_in_css": {
    "why": "浮かぶ面・メニュー・パネルの影が、今の画面（CSS）と同じ広がりか。GPUI のぼかしは標準偏差で、CSS の数をそのまま渡すと 2 倍に広がり、面の下の札まで灰色に染めた",
    "mutation": "drop_shadow の blur / 2. を blur に → FAILED（2026-12-25）"
+  },
+  "desktop/ui/src/model/linkedit.rs#choosing_calc_gives_a_rate_at_once": {
+   "why": "「計算する」を選ぶだけで、違うデータを同じ区切りの軸でそろえて率が出る。並べるへ戻しても計算は覚え、1 つのデータで元に戻る",
+   "mutation": "版 3.194.0 に流した: 並べるへ戻すときに計算を覚えない → choosing_calc_gives_a_rate_at_once が FAILED"
+  },
+  "desktop/ui/src/model/linkedit.rs#a_half_written_formula_keeps_the_last_one": {
+   "why": "書きかけの式は組みに入れず、前の式のままパネルに出し、当てるときに知らせる",
+   "mutation": "版 3.194.0 に流した: 書きかけの計算の名を集めない → a_half_written_formula_keeps_the_last_one が FAILED"
+  },
+  "desktop/ui/src/model/linkedit.rs#moving_a_data_keeps_what_the_formula_means": {
+   "why": "データを動かすと式の番号も付いて行く。外したデータを使う計算は、選び直すまで前の答えを出さない",
+   "mutation": "版 3.194.0 に流した: 動かしたときに式の番号を付け直さない → moving_a_data_keeps_what_the_formula_means が FAILED"
+  },
+  "desktop/ui/src/model/linkedit.rs#target_and_actual_are_one_each": {
+   "why": "目標と実績は 1 つずつ。両方あるときだけ差と達成率を足せる",
+   "mutation": "版 3.194.0 に流した: 前の目標を比べるに戻さない → target_and_actual_are_one_each が FAILED"
+  },
+  "desktop/ui/src/model/link.rs#one_value_figures_ask_for_the_calc": {
+   "why": "値を 1 つしか描けない形で、見たい率の代わりに元の数を描かない",
+   "mutation": "版 3.194.0 に流した: 計算だけを尋ねない → one_value_figures_ask_for_the_calc が FAILED"
+  },
+  "desktop/ui/src/model/kpilay.rs#a_calc_comes_first_with_the_numbers_it_used": {
+   "why": "数字のパネルは計算を大きく先に出し、並べる元の数は割り算が合う数にする",
+   "mutation": "版 3.194.0 に流した: 元の数を全部の計のまま出す（panel.rs の kpi_order） → a_calc_comes_first_with_the_numbers_it_used が FAILED"
+  },
+  "desktop/ui/src/model/trend.rs#linked_series_share_an_axis_only_when_comparable": {
+   "why": "比べられない数（率と本数）を同じ目盛りに載せない。目標と実績は同じ目盛り",
+   "mutation": "版 3.194.0 に流した: 達成率も左の目盛りに載せる → linked_series_share_an_axis_only_when_comparable が FAILED"
+  },
+  "desktop/ui/src/model/trend.rs#a_long_legend_says_how_many_are_left": {
+   "why": "入りきらない凡例を名前の途中で切らず、残りの数を言う",
+   "mutation": "版 3.194.0 に流した: 「ほか N」を足さない → a_long_legend_says_how_many_are_left が FAILED"
+  },
+  "desktop/ui/src/model/trend.rs#a_long_legend_first_uses_short_names": {
+   "why": "足したばかりの系列の名を「ほか 1」に畳まず、短い名で全部を見せる",
+   "mutation": "版 3.194.0 に流した: 短い名に替えない → a_long_legend_first_uses_short_names が FAILED"
+  },
+  "desktop/ui/src/model/trend.rs#rates_carry_a_percent_sign": {
+   "why": "率の数を件数と読ませない。目盛りの % で左の頭が切れないように余白を広げる",
+   "mutation": "版 3.194.0 に流した: 札と目盛りに % を付けない（fmt.rs の tag） → rates_carry_a_percent_sign が FAILED"
+  },
+  "desktop/ui/src/model/trend.rs#a_peak_label_never_sits_above_another_line": {
+   "why": "札が、ほかの線の点の値に見える所へ飛ばない",
+   "mutation": "版 3.194.0 に流した: ほかの線の点の上へも飛ばす → a_peak_label_never_sits_above_another_line が FAILED"
+  },
+  "desktop/ui/src/model/link.rs#a_calc_alone_is_named_under_the_figure": {
+   "why": "計算だけの図が何の数かを言う",
+   "mutation": "版 3.194.0 に流した: 値が 1 つのときは知らせない → a_calc_alone_is_named_under_the_figure が FAILED"
+  },
+  "desktop/ui/src/model/linkedit.rs#cards_say_what_the_figure_draws": {
+   "why": "カードの言葉と図の形が食い違わない",
+   "mutation": "版 3.194.0 に流した: 役割で棒・線を決める → cards_say_what_the_figure_draws が FAILED"
+  },
+  "desktop/ui/src/theme.rs#zoom_scales_only_inside": {
+   "why": "組んでいるパネルの縮めが、ほかの所の大きさに漏れない",
+   "mutation": "版 3.194.0 に流した: 縮めを掛けない → zoom_scales_only_inside が FAILED"
+  },
+  "desktop/ui/src/model/trend.rs#roles_that_count_the_same_thing_get_short_names": {
+   "why": "目標と実績が同じ物を数える図の凡例を、役割だけで読めるようにする",
+   "mutation": "版 3.194.0 に流した: 入る凡例は短くしない → roles_that_count_the_same_thing_get_short_names が FAILED"
+  },
+  "desktop/ui/src/model/trend.rs#line_labels_in_bars_and_near_the_right_axis": {
+   "why": "棒の根元の小さい数を読めるようにし、端の札を右の目盛りの数と混ぜない",
+   "mutation": "版 3.194.0 に流した: 右の端に収めない → line_labels_in_bars_and_near_the_right_axis が FAILED"
+  },
+  "desktop/ui/src/model/linkedit.rs#side_names_do_not_repeat_the_role": {
+   "why": "役割の名とデータの名が同じ字で重ならない",
+   "mutation": "版 3.194.0 に流した: データの名に「のデータ」を付けない → side_names_do_not_repeat_the_role が FAILED"
   }
  }
 }

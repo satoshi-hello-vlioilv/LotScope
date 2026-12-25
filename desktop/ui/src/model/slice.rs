@@ -230,7 +230,7 @@ impl Ask<'_> {
         let sliced = slice(p, slice_of(p, self.slice, self.off), self.can_equip);
         let merged = merge(&sliced, &self.quick[s(p, "id")]);
         let seen = super::win::with_view(&with_picks(&merged, &pick_filters(self.panels, p, self.picks)), self.win);
-        super::lotflow::face::with_color(&seen, self.color, false)
+        super::link::with_calc(super::lotflow::face::with_color(&seen, self.color, false))
     }
 
     /// 帯のスライサーがこのパネルに効くか → (期間, 設備)。

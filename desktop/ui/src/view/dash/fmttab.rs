@@ -22,7 +22,7 @@ const GL: f32 = 84.;
 const GL2: f32 = 48.;
 const GAP: f32 = 8.;
 /// グラフの節（数値と軸・凡例と基準線）の行の間（Web は .de-row を間なしで積む。欄の高さ 30 がそのまま行の送り）
-const SEC_ROW_GAP: f32 = 0.;
+const SEC_ROW_GAP: f32 = 8.;
 const NTX: f32 = 132.;
 const UNIT_W: f32 = 216.;
 const FS: f32 = 13.;

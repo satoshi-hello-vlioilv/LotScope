@@ -71,6 +71,8 @@
     const { side, ink } = calcColors(), calc = ms.some((x) => x.role === "calc");
     return ms.map((x) => (x.role === "calc" ? ink[(x.calc || 0) % 4] : calc && !x.role ? side[(x.side || 0) % 4] : ROLE_COLOR[x.role]) || ROLE_COLOR.diff);
   };
+  /** 役割（目標・実績）の後ろに置くデータの名（版 3.194.0）: 役割の「実績」と元の「実績」が同じ字で重なったので「実績のデータ」と言う */
+  const dataOf = (n) => (!n || n.endsWith("データ") ? n : `${n}のデータ`);
   const measName = (m) => (m.role != null && m.name ? m.name : C.measLabel(m));
   /** 見出し・数字の名前に出す字（版 3.92.0）: 計算の式を出さない値は式を外す（系列の色・書式の鍵は measName のまま） */
   const headName = (m) => (m.role != null && m.name ? m.name : C.measHead(m));
@@ -344,11 +346,11 @@
       const fit = swap ? 80 : kind === "heat" ? Math.max(2, Math.floor((H - 30) / 12)) : fitCount(kind, W, H, m0.nc ? m0.cols.filter((c) => c.type === "data").length : 1);
       const t = trimRows(m0, p, fit);
       m = t.m;
-      const grows = !p.top && fit < 80, hint = t.span ? t.span.replace(/）$/, grows ? "。大きくすると増えます）" : "）") : grows ? "（大きくすると増えます）" : "";      // 上位 n・80 本の限りで切ったときは、大きくしても増えない
+      const grows = !p.top && fit < 80, hint = t.span ? t.span.replace(/）$/, grows ? "。広げると出ます）" : "）") : grows ? "（広げると出ます）" : "";      // 上位 n・80 本の限りで切ったときは、大きくしても増えない
       if (t.rest) note = `${p.sort ? (p.sort === "desc" ? "大きい順" : "小さい順") + "に " : t.newest ? "新しい方の " : ""}${t.total - t.rest} / ${t.total} ${t.unit}を描いています${hint}`;
       if (swap) note = ["行の 1 段目が日付でないので縦棒", note].filter(Boolean).join("・");
     }
-    if (d.link && d.measures.length > 1 && (C.get(kind) || {}).one) note = [note, `「${d.measures[0].name}」だけを描いています`].filter(Boolean).join("・");
+    if (d.link && (C.get(kind) || {}).one) note = [note, oneNote(d)].filter(Boolean).join("・");
     // 凡例を描く高さ（列の段・値が 2 つ以上のときだけ。低いパネルでは出さない）
     const fm = serFmt(p.fmt, d.measures);
     const lb = (p.fmt || {}).labels || ((p.body || {}).labels === false ? "none" : "top");
@@ -386,14 +388,31 @@
     const legend = wantLegend ? `<div class="dp-legend${legTight ? " is-tight" : ""}" style="--lg:${legGap}px">${legNote ? (out.legend || "").replace(/<small class="pv-cnote">/g, '<small class="pv-cnote dp-lnote">') : (out.legend || "").replace(/<small class="pv-cnote">[\s\S]*?<\/small>/g, "")}</div>` : "";
     const cls = `dp-chart${fm.grid === false ? " no-grid" : ""}${fm.size ? ` fs-${fm.size}` : ""}`;
     box.innerHTML = legBottom ? `<div class="${cls}">${out.svg}${sideOk ? out.side : ""}</div>${legend}` : `${legend}<div class="${cls}">${out.svg}${sideOk ? out.side : ""}</div>`;
-    if (link) fitLegend(box.querySelector(".dp-legend"));
+    if (link) fitLegend(box.querySelector(".dp-legend"), shortNames(p, d.measures), sameTail(d.measures));
     return [note, legNote && wantLegend ? "" : out.note || ""].filter(Boolean).join("・");   // 形からの知らせ（ウォーターフォールの「計の棒は出しません」など）も下に
   }
 
-  /** 1 段に入りきらない凡例: 名前の途中で切らず、入る所まで出して「ほか N」（指を置けば残りの名前。版 3.183.0。データを 4 つまで合わせる図） */
-  function fitLegend(leg) {
+  /** 合わせたデータの値の短い名（版 3.194.0）: 目標・実績・差・達成率・データの名（「実績の実績本数」→「実績」）。同じ名になる物は元の名のまま → [元の名, 短い名] */
+  const ROLE_SHORT = { target: "目標", actual: "実績", diff: "差", rate: "達成率" };
+  function shortNames(p, ms) {
+    const name = seriesNamer(ms), sides = (p.link || {}).sides || [];
+    const one = (m) => ROLE_SHORT[m.role] || (m.role === "" && !(sides[m.side] || {}).title ? name(m).replace(/の.*$/, "") : name(m)), xs = ms.map(one);
+    return ms.map((m, i) => [name(m), xs.indexOf(xs[i]) === xs.lastIndexOf(xs[i]) ? xs[i] : name(m)]);
+  }
+  /** 目標と実績が同じ物を数えているか（「目標：実績の実績本数」と「実績：実績の実績本数」は、役割だけが違う）。そのときは入っても短い名にする */
+  const sameTail = (ms) => { const xs = ms.filter((m) => m.role === "target" || m.role === "actual")
+    .map((m) => headName(m).replace(/^.*?：|（積み上げ）$/g, "")); return xs.length > 1 && xs.every((x) => x === xs[0]); };
+  /** 1 段に入りきらない凡例: まず短い名に替え（版 3.194.0。足したばかりの達成率の名が「ほか 1」に畳まれた）、それでも入らなければ
+      名前の途中で切らず、入る所まで出して「ほか N」（指を置けば残りの名前。版 3.183.0。データを 4 つまで合わせる図） */
+  function fitLegend(leg, names, brief) {
     const row = leg && (leg.querySelector(".pv-legend") || leg), it = row ? [...row.children] : [];
-    if (!it.length || row.scrollWidth <= leg.clientWidth) return;
+    if (!it.length || (!brief && row.scrollWidth <= leg.clientWidth)) return;
+    it.forEach((x) => { const t = x.lastChild, n = t && names.find(([a]) => t.textContent === a || t.textContent === `${a}（左）` || t.textContent === `${a}（右）`);
+      if (n && n[1] !== n[0]) { x.title = n[0]; t.textContent = n[1] + t.textContent.slice(n[0].length); } });
+    leg.classList.remove("is-tight"); leg.style.setProperty("--lg", "12px");
+    if (row.scrollWidth <= leg.clientWidth) return;
+    leg.classList.add("is-tight"); leg.style.setProperty("--lg", "4px");
+    if (row.scrollWidth <= leg.clientWidth) return;
     const more = document.createElement("small"), end = () => leg.getBoundingClientRect().right, cut = [];
     more.className = "dp-lmore"; row.appendChild(more);
     while (it.length > 1 && (more.textContent = `ほか ${cut.length}`, more.getBoundingClientRect().right > end())) { const x = it.pop(); cut.unshift(x.textContent.trim()); x.remove(); }
@@ -465,10 +484,10 @@
     }
     return hidden;
   }
-  const moreText = (n, what) => (n ? `ほか ${n} ${what}（大きくすると増えます）` : "");
+  const moreText = (n, what) => (n ? `ほか ${n} ${what}（広げると出ます）` : "");
   /** 出さなかった列と行の知らせ（[数, 単位, 古い方か] の並び） */
   const restText = (xs) => { const on = xs.filter((x) => x[0]), old = on.some((x) => x[2]);
-    return on.length ? `${on.map((x) => `${x[2] ? "古い方の" : "ほか"} ${x[0]} ${x[1]}`).join("・")}${old ? "は省いています" : ""}（大きくすると増えます）` : ""; };
+    return on.length ? `${on.map((x) => `${x[2] ? "古い" : "ほか"} ${x[0]} ${x[1]}`).join("・")}${old ? "は省略" : ""}（広げると出ます）` : ""; };
 
   /* ---- 合わせた表（visual board。版 3.38.0）。行の段（既定は設備）を共通にして、列のまとまり（それぞれほかのパネルと同じ組み方で数えた答え）を
      横に並べる。版 3.36.0 の「設備ごとの仕掛と前日の実績」は、この形の標準の組み（仕掛ロット数〈棒〉＋前日の直ごとの実績本数〈濃淡・計・0 本の印〉）。
@@ -756,9 +775,9 @@
       sec.querySelectorAll("[data-dr]").forEach((x) => { x.dataset.dr = JSON.stringify({ ...JSON.parse(x.dataset.dr), f: shown[i].name }); });
     });
     // 小さな表は、何を省いたか（列か行か・日付なら古い方）を言う。直し方は、後ろの「ほか n 設備」と 1 回だけ言う
-    const kinds = ["列", "行"].filter((k) => notes.some((x) => x.includes(` ${k}`))).map((k) => (notes.some((x) => new RegExp(`古い方の \\d+ ${k}`).test(x)) ? "古い" : "") + k);
-    if (kinds.length) cut = `入らない${kinds.join("・")}は省いています${fs.length > shown.length ? "" : "（大きくすると増えます）"}`;
-    return [cut, ...marks, fs.length > shown.length ? `ほか ${fs.length - shown.length} 設備（大きくすると増えます）` : ""].filter(Boolean).join("・");
+    const kinds = ["列", "行"].filter((k) => notes.some((x) => x.includes(` ${k}`))).map((k) => (notes.some((x) => new RegExp(`古い \\d+ ${k}`).test(x)) ? "古い" : "") + k);
+    if (kinds.length) cut = `入らない${kinds.join("・")}は省略${fs.length > shown.length ? "" : "（広げると出ます）"}`;
+    return [cut, ...marks, fs.length > shown.length ? `ほか ${fs.length - shown.length} 設備（広げると出ます）` : ""].filter(Boolean).join("・");
   }
 
   /** パネルの中身を描く（sub: 数字の形の下に出す添え書き〈期間・元〉）→ 下に出す知らせの字（描かなかった行など） */
@@ -814,13 +833,30 @@
     return chart(box, p, d, W, H);
   }
 
+  /** 値を 1 つしか描けない形の知らせ: 何を描いているか（計算だけの図は、題にも軸にも計算の名が出なかった。版 3.194.0） */
+  function oneNote(d) {
+    const m = d.measures[0], many = d.measures.length > 1, calc = m.role === "calc";
+    return many || calc ? `「${m.name}${calc && m.utext ? `（${m.utext}）` : ""}」${many ? "だけ" : ""}を描いています` : "";
+  }
+
+  /** 組む所のカードの「グラフのどこに出るか」（版 3.194.0）: i 番目のデータをいま何で描くか（棒・線・面。推移の形のほかは ""）。
+      前は役割で決め打ちで、目標を ② に替えると、カードは「棒」・図は線と食い違った */
+  function sideKind(p, d, i) {
+    const m = ((p.link.sides[i] || {}).measure) || { agg: "lots" }, v = p.visual, ms = (d && d.measures) || [];
+    if (!TREND.has(v)) return "";
+    const base = v === "combo" ? (i ? "line" : "bar") : i || v === "line" ? "line" : v === "time" ? (C.ADDITIVE.has(m.agg) && !m.show ? "bar" : "line") : "area";
+    const own = ms[i] && ms[i].side === i ? ((serFmt(p.fmt, ms).series || {})[seriesNamer(ms)(ms[i])] || {}).kind : "";
+    return { bar: "棒", line: "線", area: "面" }[own || base] || "";
+  }
+
   /** パネルの知らせ（読めなかった設備・効かない条件・ロット数の注意）。見出しの ⚠ の札に出す（中身の上に被せない） */
   function notes(d) {
     const out = [];
     const all = [...(d.failed || []), ...(d.skipped || [])], bad = all.filter((x) => x.kind !== "copying"), wait = all.filter((x) => x.kind === "copying");
+    const names = (xs) => [...new Set(xs.map((x) => x.name))].join("・");      // 合わせたデータがどちらも読めない設備は 1 回だけ
     // 入れた直後など、共有から写している最中の設備は「読めない」ではなく待ち（写し終えると数に入る。画面は 4 秒ごとに引き直す。版 3.46.0）
-    if (wait.length) out.push(`写しています（写し終えると数に入ります）: ${wait.map((x) => x.name).join("・")}`);
-    if (bad.length) out.push(`読めない設備: ${bad.map((x) => x.name).join("・")}`);
+    if (wait.length) out.push(`写しています（写し終えると数に入ります）: ${names(wait)}`);
+    if (bad.length) out.push(`読めない設備: ${names(bad)}`);
     if ((d.ignoredFilters || []).length) out.push(`効かない条件（表に無い列）: ${d.ignoredFilters.join("・")}`);
     if (d.equipIgnored) out.push("このデータは設備を見分けられないので、設備の選び・まとめは効きません（データ元で設備の列を決めてください）");
     if (d.note) out.push(d.note);
@@ -851,6 +887,6 @@
   const periodNFor = (old, kind) => { const u = PERIOD_N[kind]; if (!u) return old && old.n ? old.n : 7;
     const ou = PERIOD_N[old && old.kind]; return ou && ou[0] === u[0] ? periodN({ kind, n: old.n }) : u[2]; };
 
-  window.DashPanels = { shapeOf, wholeTables, stackable, flatAnswer, withOther, trimRows, PERIOD_KINDS, PERIOD_N, periodN, periodWord, periodNInput, periodNFor, ROLE_COLOR, linkColors, render, calcd, autoUnit, board, notes, periodText, measName, headName, seriesNamer, serAliases, serFmt, dimName, md, colorOf, kindOf, groupTitle, unitOf, boardKeys, boardTree, NONE_GROUP, SOURCE_COLOR, PALETTES, seriesColors, drawnColor: (id, name) => (drawn.get(id) || new Map()).get(name),
+  window.DashPanels = { sideKind, dataOf, shapeOf, wholeTables, stackable, flatAnswer, withOther, trimRows, PERIOD_KINDS, PERIOD_N, periodN, periodWord, periodNInput, periodNFor, ROLE_COLOR, linkColors, render, calcd, autoUnit, board, notes, periodText, measName, headName, seriesNamer, serAliases, serFmt, dimName, md, colorOf, kindOf, groupTitle, unitOf, boardKeys, boardTree, NONE_GROUP, SOURCE_COLOR, PALETTES, seriesColors, drawnColor: (id, name) => (drawn.get(id) || new Map()).get(name),
     drawnSeries: (id, name) => (drawnSer.get(id) || new Map()).get(name) || null };
 })();

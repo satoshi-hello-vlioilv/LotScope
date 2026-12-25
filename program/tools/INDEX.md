@@ -4,7 +4,7 @@
 
 <!-- catalog-index（python program/tools/catalog.py --write-index が目録・道具の頭のコメント・STATES から作る。手で直さない） -->
 
-評価関数（本物の画面で流す ui-eval-* 89 本。ui-all.mjs が全部を流す。〔CI〕は CI の ui-eval の仕事・〔check-all〕は check-all.sh --ui でも流れる。説明は各ファイルの頭のコメントの 1 行目、確かめの全部はファイルの頭のコメント）:
+評価関数（本物の画面で流す ui-eval-* 90 本。ui-all.mjs が全部を流す。〔CI〕は CI の ui-eval の仕事・〔check-all〕は check-all.sh --ui でも流れる。説明は各ファイルの頭のコメントの 1 行目、確かめの全部はファイルの頭のコメント）:
 
 - `ui-eval-abcrank.mjs`（版 3.51.0）: ABC 分析を A・B・C の 3 つに限らず、A からアルファベットを付ける。
 - `ui-eval-allrows.mjs`（版 3.56.0）〔CI〕: 一覧とカードで、絞り込み・並べ替えに当たる全部の行を、ページで止まらずに見られる。
@@ -70,6 +70,7 @@
 - `ui-eval-pivot-month.mjs`（版 3.26.0）: 集計表・グラフの 月ごと・月で区切る・月を ◀ ▶ で送る・数値ラベル・組み方のプリセット
 - `ui-eval-pivot.mjs`（版 3.23.0）: 集計表・グラフと、作業実績の右の日・直の表の「合計する列」、表示の状態の保存。
 - `ui-eval-pivotdnd.mjs`（版 3.50.0）: 行・列・値の札を引いて組み替える。
+- `ui-eval-popfit.mjs`（版 3.194.0）: 絞り込みの面が、窓の大きさ・開く所・中身の量によらず見切れないか。
 - `ui-eval-popovers.mjs`（版 3.28.0）: 道具の行から開く浮かぶ面が、画面に収まり横に送らずに読めるか。
 - `ui-eval-profile.mjs`（版 3.32.1）: 表示の設定の書き出し。
 - `ui-eval-qualitygroup.mjs`（版 3.122.0）: 品質データもほかのデータ元と同じ汎用のデータに。

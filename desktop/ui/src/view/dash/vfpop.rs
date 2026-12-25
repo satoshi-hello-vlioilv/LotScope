@@ -18,7 +18,7 @@ impl Dashboard {
     /// 持ち主の今の条件の並び（無ければ None: 持ち主が閉じた）。
     fn vfp_filters(&self, owner: Owner) -> Option<Value> {
         match owner {
-            Owner::Compose => self.input.edit.as_ref()?.compose.as_ref().map(|c| c.p["filters"].clone()),
+            Owner::Compose => self.input.edit.as_ref()?.compose.as_ref().map(|c| c.t()["filters"].clone()),
         }
     }
 
@@ -28,11 +28,11 @@ impl Dashboard {
             Owner::Compose => {
                 let Some(c) = self.input.edit.as_ref().and_then(|e| e.compose.as_ref()) else { return };
                 let date = c.field(col).is_some_and(|f| crate::model::slice::truthy(&f["date"]));
-                let pop = PopIn::open(owner, col, date, &c.p["filters"]);
+                let pop = PopIn::open(owner, col, date, &c.t()["filters"]);
                 // その列の条件を除いた組みに当たる行の値と件数（今の画面の Q.valuesOf(ask, col, {date})）
-                let mut p = c.p.clone();
+                let mut p = c.t().clone();
                 p["filters"] =
-                    json!(c.p["filters"].as_array().into_iter().flatten().filter(|f| f["column"] != col).cloned().collect::<Vec<_>>());
+                    json!(c.t()["filters"].as_array().into_iter().flatten().filter(|f| f["column"] != col).cloned().collect::<Vec<_>>());
                 (pop, df::values_ask(&p, col, date, "", &json!({})))
             }
         };
@@ -74,7 +74,7 @@ impl Dashboard {
         match v.owner {
             Owner::Compose => {
                 if let Some(c) = self.input.edit.as_mut().and_then(|e| e.compose.as_mut()) {
-                    c.p["filters"] = next;
+                    c.t_mut()["filters"] = next;
                 }
                 self.de_after_cond(window, cx);
             }

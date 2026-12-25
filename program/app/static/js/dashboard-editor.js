@@ -565,6 +565,9 @@
     delete p.link; gi = -1; t = p; LE.reset();
   }
   const keyText = (k) => (k ? dimLabel(k) + (k.part ? `（${(k.column === "@workday" ? WORKDAY_NAME : PART_NAME)[k.part] || k.part}）` : "") : "（軸を選ぶ）");
+  /** データの札の 2 段目: 役割があれば付けた名か元のデータ・無ければ元のデータ。計算では 1 段目が元の名なので、数える値を言う（同じ字を 2 度言わない） */
+  const sideSmall = (g) => { const src = (srcOf(g.source) || {}).name || "";
+    return g.title && (g.role || LE.on()) ? (g.role ? g.title : src) : LE.on() && !g.role ? P.headName(g.measure || { agg: "lots" }) : P.dataOf(src); };
   const sideName = (i) => { const x = (p.link.sides || [])[i] || {}; return x.title || (srcOf(x.source) || {}).name || "データ"; };
   /** 「計算する」（違うデータの数どうしの計算。版 3.183.0。dashboard-linkedit.js） */
   const LE = TPA.linkEdit({ panel: () => p, answer: () => host && host.answer && host.answer(), name: sideName, builds: BUILDS,
@@ -581,15 +584,20 @@
     const ss = p.link.sides, ex = new Set(p.link.extra || []), n = "①②③④";
     const both = ss.some((x) => x.role === "target") && ss.some((x) => x.role === "actual");
     const diag = ["diag45", "scatter"].includes(p.visual);
-    const where = (r) => (r === "target" ? (diag ? "→ 45度線の<b>横軸</b>" : "→ グラフの<b>棒</b>") : r === "actual" ? (diag ? "→ 45度線の<b>縦軸</b>" : "→ グラフの<b>線</b>") : "→ 並べて比べる");
-    const cards = ss.map((x, i) => `<div class="de-lnkcard" style="--rc:${ROLE_COLOR[x.role || ""]}"><button type="button" class="de-lnk-go" data-de-tab="${i}" title="このデータを組む">${n[i]} ${esc(x.title || (srcOf(x.source) || {}).name || "")}</button>`
+    const where = (r, i) => {
+      const ax = diag && { target: "横軸", actual: "縦軸" }[r], k = P.sideKind(p, host.answer && host.answer(), i);
+      return ax ? `→ 45度線の<b>${ax}</b>` : k ? `→ グラフの<b>${k}</b>` : "→ 並べて比べる";
+    };
+    const cards = ss.map((x, i) => `<div class="de-lnkcard" style="--rc:${ROLE_COLOR[x.role || ""]}"><div class="de-lcch"><b class="de-lcnm">${n[i]} ${esc(x.title || P.dataOf((srcOf(x.source) || {}).name || ""))}</b>`
+      + `<button type="button" class="de-lcgo" data-de-tab="${i}" aria-label="${n[i]} を組む">組む ›</button></div>`
       + `<div class="de-lnkrow">${segs(`role-${i}`, ROLES, x.role || "", "役割")}</div>`
       + `<div class="de-lnkkv"><span>軸</span><b>${esc(keyText(x.key))}</b><span>値</span><b>${esc(P.headName(x.measure || { agg: "lots" }))}</b></div>`
-      + `<div class="de-lnkrow">${segs(`build-${i}`, BUILDS, x.build || "as", "作り方")}</div><div class="de-lnkwhere">${where(x.role || "")}</div></div>`).join("");
+      + `<div class="de-lnkrow">${segs(`build-${i}`, BUILDS, x.build || "as", "作り方")}</div><div class="de-lnkwhere">${where(x.role || "", i)}</div></div>`).join("");
     return linkPick() + `<div class="de-row de-top"><span class="de-l">合わせ方</span><div class="de-lnk"><div class="de-lnkc">${cards}</div>`
-      + `<small class="de-hint">軸の値（日・年月・設備名・字）が同じ行をそろえます。カードの名前を押すと、そのデータを組みます</small></div></div>`
+      + `<small class="de-hint">軸の値（日・年月・設備名・字）が同じ行をそろえます。「組む ›」で、そのデータの元・軸・値を組みます</small></div></div>`
       + `<div class="de-row"><span class="de-l">足す値</span><label class="pv-ck"${both ? "" : ' title="目標と実績を 1 つずつ決めると使えます"'}><input type="checkbox" data-de-extra="diff"${ex.has("diff") ? " checked" : ""}${both ? "" : " disabled"}>差（実績−目標）</label>`
-      + `<label class="pv-ck"><input type="checkbox" data-de-extra="rate"${ex.has("rate") ? " checked" : ""}${both ? "" : " disabled"}>達成率（実績÷目標 %）</label></div>`;
+      + `<label class="pv-ck"><input type="checkbox" data-de-extra="rate"${ex.has("rate") ? " checked" : ""}${both ? "" : " disabled"}>達成率（実績÷目標 %）</label>`
+      + `${both ? "" : '<small class="de-hint">目標と実績を 1 つずつ決めると使えます</small>'}</div>`;
   }
   function addGroup() {
     const gs = parts(), what = isLink() ? "合わせるデータ" : "列のまとまり";
@@ -1283,7 +1291,7 @@
     return window.PivotCalc.html(t.body.measures, { name: (m) => P.measName({ ...m, expr: undefined, per: undefined }), answer: a && a.cells && !inGroup() && !inSide() ? a : null, num: (v, m) => C.numText(v, C.measFmt(p.fmt || {}, m)),
       names: baseNames(), per: perHtml, skip: (m) => m.agg === "base" && !!ltKind(),
       // 値ごとの単位と見出しの式（版 3.92.0）。単位の欄の薄い字は、いま付いている単位（パネルの書式の字・数字の自動の単位）
-      units: true, unitHint: (m) => { const lit = (p.fmt || {}).num && N.bare ? String(p.fmt.num).replace(N.bare(p.fmt.num), "") : ""; return (p.fmt || {}).utext ?? (lit.replace(/["\\]/g, "").trim() || P.autoUnit({ ...p, fmt: {} }, m)); } }).replace(/<\/div>$/, `${note}</div>`);
+      units: true, unitHint: (m) => { const lit = (p.fmt || {}).num && N.bare ? String(p.fmt.num).replace(N.bare(p.fmt.num), "") : ""; return (p.fmt || {}).utext ?? (lit.replace(/["\\]/g, "").trim() || P.autoUnit({ ...p, source: t.source || p.source, fmt: {} }, m)); } }).replace(/<\/div>$/, `${note}</div>`);
   }
   /** 答えが届いたら、段の変わり方（総計）だけを描き直す（打っている欄はそのまま） */
   function paintCalc0() {
@@ -1854,9 +1862,9 @@
       const role = (r) => (ROLES.find((y) => y[0] === r) || [, ""])[1];
       return `<div class="de-tabs" role="tablist" aria-label="合わせるデータ"><button type="button" role="tab" class="de-tab${gi < 0 ? " on" : ""}" aria-selected="${gi < 0}" data-de-tab="-1">`
         + `全体<small>${LE.on() ? `計算・形${LE.bad().length ? ` <b class="de-tabbad" title="書きかけの計算があります">⚠ ${LE.bad().length}</b>` : ""}` : "合わせ方・形"}</small></button>`
-        + p.link.sides.map((g, i) => `<button type="button" role="tab" class="de-tab is-side${gi === i ? " on" : ""}" aria-selected="${gi === i}" data-de-tab="${i}" style="--gc:${ROLE_COLOR[g.role || ""]}"><i aria-hidden="true"></i>`
+        + p.link.sides.map((g, i) => `<button type="button" role="tab" class="de-tab is-side${gi === i ? " on" : ""}" aria-selected="${gi === i}" data-de-tab="${i}" style="--gc:${LE.on() ? `var(--lc-side-${i + 1})` : ROLE_COLOR[g.role || ""]}"><i aria-hidden="true"></i>`
           + `<span class="de-tabn">${n[i]} ${esc(g.role ? role(g.role) : LE.on() ? sideName(i) : g.title || "比べる")}</span>`
-          + `<small>${esc(g.title && g.role ? g.title : (srcOf(g.source) || {}).name || "")}</small></button>`).join("")
+          + `<small>${esc(sideSmall(g))}</small></button>`).join("")
         + (p.link.sides.length < MAX_GROUPS ? '<button type="button" class="de-tab is-add" data-de-gadd title="合わせるデータを足します（4 つまで）">＋ データ</button>' : "") + "</div>";
     }
     return `<div class="de-tabs" role="tablist" aria-label="合わせた表の組み"><button type="button" role="tab" class="de-tab${gi < 0 ? " on" : ""}" aria-selected="${gi < 0}" data-de-tab="-1">表全体<small>行・並び</small></button>`
@@ -1933,7 +1941,7 @@
     let drag = null;
     el.addEventListener("pointerdown", (e) => {
       const g = e.target.closest(".de-wgrip,.de-split"); if (!g || e.button !== 0) return;
-      e.preventDefault(); g.setPointerCapture(e.pointerId);
+      e.preventDefault(); g.setPointerCapture(e.pointerId); g.focus({ preventScroll: true });   // 押した後も ← → で動かせる（前は Tab で来たときだけ）
       const f = fit(sizes());
       drag = { g, x: e.clientX, w: f.w, fw: f.fw, wide: g.classList.contains("de-wgrip") };
       document.body.classList.add("de-sizing");
@@ -2079,7 +2087,7 @@
       if (!typingIn("#deCond")) $("#deCond").innerHTML = condHtml();
       if (!typingIn("#deSort")) $("#deSort").innerHTML = sortHtml();
     }
-    if (!typingIn("#deLook")) $("#deLook").innerHTML = whole ? "" : lookHtml();
+    if (!typingIn("#deLook")) $("#deLook").innerHTML = whole && isBoard() ? "" : lookHtml();
     $("#deSlice").innerHTML = !whole && !inGroup() && !inSide() ? sliceRow() : "";
     const o2 = $("#deOps2"), tail = !whole && !inGroup() && p.visual === "lotgantt" ? opsHtml(true) : "";
     window.PivotCalc.keepFocus(o2, () => { o2.innerHTML = tail; });

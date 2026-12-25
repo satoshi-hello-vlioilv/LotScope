@@ -506,7 +506,7 @@ impl Compose {
 
     /// 作る面を開く（openCalc。名前が空なら新しく作る）。
     pub fn calc_open(&mut self, name: &str, kind: &'static str) {
-        let expr = text(&self.p["calc"]["formulas"], name).to_string();
+        let expr = text(&self.t()["calc"]["formulas"], name).to_string();
         self.calc =
             Some(CalcEdit { was: name.into(), name: name.into(), parts: expr.is_empty(), expr, spec: Spec::default(), kind, sure: false });
         let spec = blank(kind, &self.calc_cols());
@@ -564,18 +564,18 @@ impl Compose {
         }
         let c = self.calc.take()?;
         let (name, was) = (c.name.trim().to_string(), c.was);
-        let mut own = own_of(&self.p["calc"]);
+        let mut own = own_of(&self.t()["calc"]);
         own.shift_remove(&was);
         if !remove {
             own.insert(name.clone(), json!(c.expr.trim()));
         }
         if !was.is_empty() {
-            swap_column(&mut self.p, &was, (!remove).then_some(name.as_str()));
+            swap_column(self.t_mut(), &was, (!remove).then_some(name.as_str()));
         }
-        let mut formulas = self.p["calc"]["formulas"].as_object().cloned().unwrap_or_default();
+        let mut formulas = self.t()["calc"]["formulas"].as_object().cloned().unwrap_or_default();
         formulas.shift_remove(&was);
         formulas.extend(own.clone());
-        let mut calc = if self.p["calc"].is_object() { self.p["calc"].clone() } else { json!({"names": {}}) };
+        let mut calc = if self.t()["calc"].is_object() { self.t()["calc"].clone() } else { json!({"names": {}}) };
         calc["formulas"] = Value::Object(formulas);
         if let Some(o) = calc.as_object_mut() {
             o.shift_remove("own");
@@ -583,7 +583,7 @@ impl Compose {
                 o.insert("own".into(), json!(own.keys().collect::<Vec<_>>()));
             }
         }
-        self.p["calc"] = calc;
+        self.t_mut()["calc"] = calc;
         self.fields = None;
         Some(match (remove, was.is_empty()) {
             (true, _) => format!("計算列「{was}」を消しました"),

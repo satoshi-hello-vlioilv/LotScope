@@ -24,7 +24,7 @@ for (const [k, title, want] of table.names) same(`${k}・${title} の名前`, L.
 for (const [k] of L.PRESETS) same(`${k} を鍵に戻す`, L.presetOf(L.preset(k)), k);
 const used = { terms: { "①": 199, "②": 2964 }, span: "2026/06〜2026/10", miss: [["②", "2026/05", 1]] }, num = (v) => v.toLocaleString("ja-JP");
 same("計に使った数", L.sumText({ expr: "①÷②" }, used, num), "199 ÷ 2,964");
-same("計の範囲", JSON.stringify(L.spanText(used)), JSON.stringify({ span: "26/06〜26/10 の月ごとの数の計", why: "26/05は②が無い", none: false }));
+same("計の範囲", JSON.stringify(L.spanText(used)), JSON.stringify({ span: "26/06〜26/10 の月ごとの計", why: "26/05は②が無い", none: false }));
 same("そろう日付が無い", L.spanText({ none: true, miss: [] }).none, true);
 same("同じ所が無いデータは 1 つにまとめる", L.spanText({ span: "2026/06〜2026/10", miss: [["②", "2026/05", 1], ["④", "2026/05", 1], ["③", "2026/04", 2]] }).why, "26/05は②④が無い・26/04 など 2 つは③が無い");
 bad.forEach((x) => console.log("NG", x));

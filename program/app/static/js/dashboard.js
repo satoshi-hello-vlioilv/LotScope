@@ -524,7 +524,7 @@
     const name = (k) => (S.sources.find((x) => x.key === k) || {}).name || k;
     if (p.link && (p.link.sides || []).length) {     // 別のデータを合わせたパネル（版 3.40.0）: データごとの役割・元・作り方
       const role = { target: "目標", actual: "実績" };
-      return p.link.sides.map((x) => `${role[x.role] ? role[x.role] + " " : ""}${x.title || name(x.source)}${x.build === "cum" ? "（積み上げ）" : ""}`).join(" ／ ");
+      return p.link.sides.map((x) => `${role[x.role] ? `${role[x.role]}：${x.title || P.dataOf(name(x.source))}` : x.title || name(x.source)}${x.build === "cum" ? "（積み上げ）" : ""}`).join(" ／ ");
     }
     const src = name(p.source) || (a && a.d && a.d.sourceName);
     const equip = p.equip ? ((S.sources.find((x) => x.key === "work") || {}).equips || []).find((e) => e.key === p.equip)?.name

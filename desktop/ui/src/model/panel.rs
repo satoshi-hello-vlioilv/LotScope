@@ -86,12 +86,18 @@ pub fn meas_fmt(fm: &Value, m: &Value) -> fmt::Fm {
     }
 }
 
-/// 値の札の書式（lf）: 値ごとの桁があればその桁（パネルの書式が桁・書式コードを決めていれば、そちら）。単位の字は付けない。
+/// 値の札の書式（lf）: 値ごとの桁があればその桁（パネルの書式が桁・書式コードを決めていれば、そちら）。単位の字は率の % だけ付ける（tag で書く）。
 pub fn label_fmt(fm: &Value, m: &Value) -> fmt::Fm {
-    match m["dec"].as_u64() {
-        Some(_) => fmt::Fm { suffix: None, ..meas_fmt(fm, &serde_json::json!({"dec": m["dec"]})) },
+    let f = match m["dec"].as_u64() {
+        Some(_) => meas_fmt(fm, &serde_json::json!({"dec": m["dec"]})),
         None => panel_fmt(fm),
-    }
+    };
+    fmt::Fm { suffix: is_pct(m).then(|| "%".into()), ..f }
+}
+
+/// 別のデータを合わせた答えの率（達成率・計算の %）か。値の札と、率だけの目盛りに % を付ける（3,700.0 が件数に見えた）。
+pub(super) fn is_pct(m: &Value) -> bool {
+    s(m, "role") == "rate" || (s(m, "role") == "calc" && s(m, "utext") == "%")
 }
 
 /// 種類の色（catColors）: 名前の並び（字の順に並べた物）→ 名前ごとの色。名前の字から決まる色で、同じ図に同じ色は出さない。
@@ -162,6 +168,8 @@ pub struct Kpi {
     pub size: f32,
     /// 明細を開ける（数がある。今の画面の DR(0)）
     pub dr: bool,
+    /// 見せる順の値の番号（明細の鍵の m。データどうしの計算が先）
+    pub at: Vec<usize>,
     /// 目標に対する進み（書式の数字の形が棒かメーターで、目標と数があるとき）
     pub target: Option<Target>,
     /// 数の字の色（書式コードの [赤] など〈今の画面の numHtml〉→ 書式の字の色〈ncolor〉。無ければ枠の字の色）
@@ -254,10 +262,38 @@ fn target(panel: &Value, m0: &Value, v: f64, w: f32, h: f32) -> Option<Target> {
     })
 }
 
+/// 数字の形で見せる順（今の画面の kpiOrder）: データどうしの計算（不良率など）があれば計算を先（大きい数）、元の数は後
+/// → (値の番号, 値, 計算に使った期間)。計算がそろう期間だけの計なら、並べる元の数もその計に使った数にする。
+fn kpi_order(d: &Value) -> (Vec<usize>, Vec<Value>, String) {
+    let all = arr(&d["measures"]);
+    let v = cell(d, &[], &[]).map(|v| v.to_vec());
+    let is_calc = |i: &usize| s(&all[*i], "role") == "calc";
+    let ord: Vec<usize> = (0..all.len()).filter(is_calc).chain((0..all.len()).filter(|i| !is_calc(i))).collect();
+    let used = all
+        .iter()
+        .filter(|m| s(m, "role") == "calc")
+        .filter_map(|m| m["calc"].as_u64())
+        .map(|i| &d["link"]["calcs"][i as usize])
+        .find(|u| !s(u, "span").is_empty());
+    let vals = v.map(|v| {
+        ord.iter()
+            .map(|&i| {
+                let own = v.get(i).cloned().unwrap_or(Value::Null);
+                let term =
+                    all[i]["side"].as_u64().filter(|_| !is_calc(&i)).and_then(|k| lotscope_core::layout_clean::SIDE_MARKS.get(k as usize));
+                used.zip(term).map(|(u, k)| &u["terms"][*k]).filter(|t| !t.is_null()).cloned().unwrap_or(own)
+            })
+            .collect()
+    });
+    (ord, vals.unwrap_or_default(), used.map(|u| super::link::span_text(u).span).unwrap_or_default())
+}
+
 pub fn kpi(panel: &Value, d: &Value, meta: String, w: f32, h: f32, measure: super::screen::Measure) -> Kpi {
-    let vals = cell(d, &[], &[]).map(|v| v.to_vec()).unwrap_or_default();
+    let (at, vals, span) = kpi_order(d);
+    let ms: Vec<Value> = at.iter().map(|&i| d["measures"][i].clone()).collect();
+    let meta = [span, meta].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join("　");
     let main = num_of(vals.first());
-    let m0 = &d["measures"][0];
+    let m0 = ms.first().unwrap_or(&Value::Null);
     let fm0 = fmt::Fm { suffix: None, ..meas_fmt(&panel["fmt"], m0) }; // 単位の字は下の小さな字で 1 回だけ
     let text = main.map(|v| fm0.text(v)).unwrap_or_else(|| "–".into());
     let unit = unit(panel, m0);
@@ -270,7 +306,7 @@ pub fn kpi(panel: &Value, d: &Value, meta: String, w: f32, h: f32, measure: supe
         0.92
     } else if room < 100. {
         0.9
-    } else if arr(&d["measures"]).len() > 1 {
+    } else if vals.len() > 1 {
         0.42
     } else {
         0.56
@@ -282,7 +318,6 @@ pub fn kpi(panel: &Value, d: &Value, meta: String, w: f32, h: f32, measure: supe
     // 字の色は書式コードの色が先・次に書式の字の色（今の画面は強調の枠で書式の字の色が効かない〈.is-emph .dp-num の方が強い〉。
     // GPUI は選んだ色を効かせる。GPUI_PLAN 段 G2c-3b）
     let color = main.and_then(|v| fm0.color(v)).or_else(|| look::hex_of(&fm["ncolor"]));
-    let ms = arr(&d["measures"]);
     let ncolor = look::hex_of(&fm["ncolor"]);
     // 2 つ以上の値を並べる形（3 つまで。値ごとの単位〈suffix〉は外し、単位は数の後ろの小さな字で）
     let pair = (matches!(s(fm, "kpair"), "side" | "stack") && vals.len() > 1).then(|| kpilay::KPair {
@@ -334,6 +369,7 @@ pub fn kpi(panel: &Value, d: &Value, meta: String, w: f32, h: f32, measure: supe
         row,
         size,
         dr: main.is_some() && target.is_none(),
+        at,
         target,
         color,
         align: s(fm, "align").into(),
@@ -621,12 +657,6 @@ pub(super) fn ref_lines(fm: &Value, at: impl Fn(f64) -> f32) -> Vec<RefLine> {
 
 /// 横棒（今の画面の barChart の横の形）。h … 図の欄の高さ（凡例の段も含む）。
 pub fn bars(panel: &Value, d: &Value, h: f32) -> Bars {
-    bars_grown(panel, d, h, 0.)
-}
-
-/// 組んでいる間に縮めた横棒。grow … 縮めた分の高さ（行の数と凡例の要る高さは確定後の h + grow で、名の札が全部入るかは描く h で決める）。
-pub fn bars_grown(panel: &Value, d: &Value, shown: f32, grow: f32) -> Bars {
-    let h = shown + grow;
     use super::{column, series, trend};
     let (fm, ms) = (&panel["fmt"], arr(&d["measures"]));
     let nr = arr(&d["dims"]["rows"]).len();
@@ -666,7 +696,7 @@ pub fn bars_grown(panel: &Value, d: &Value, shown: f32, grow: f32) -> Bars {
                     let n = v.unwrap_or(0.);
                     BarCell {
                         v: n,
-                        text: lf.nf(n),
+                        text: lf.tag(n),
                         tag: if named { format!("{} ", q.name) } else { String::new() },
                         color: own.unwrap_or(q.color),
                         c: q.c.clone(),
@@ -687,7 +717,7 @@ pub fn bars_grown(panel: &Value, d: &Value, shown: f32, grow: f32) -> Bars {
     let all_named = named && !inside && list.iter().all(&on) && {
         let band = if arr(&fm["refs"]).is_empty() { 0. } else { REF_BAND };
         let (n, k) = (rows.len(), list.len());
-        (shown - 8. - band) / n as f32 * group_fill(n, k) / k as f32 >= if list.iter().any(|q| wide(&q.name)) { 14.5 } else { 9. }
+        (h - 8. - band) / n as f32 * group_fill(n, k) / k as f32 >= if list.iter().any(|q| wide(&q.name)) { 14.5 } else { 9. }
     };
     let want_legend = s(fm, "legend") != "none" && !all_named && (split || ms.len() > 1) && h >= if split { 120. } else { 150. };
     let leg = |q: column::Bar| trend::Leg { name: q.name, color: q.color, mark: trend::LegMark::Bar, form: trend::DotForm::Round };
@@ -859,7 +889,7 @@ mod tests {
         assert_eq!((b.max, b.strong, b.note.as_str()), (800., true, ""));
         // 入りきらない（H 80 → 3 行）: 大きい順の頭から・下の知らせ
         let b = bars(&p, &wip_class(), 80.);
-        assert_eq!((b.rows.len(), b.note.as_str()), (3, "大きい順に 3 / 5 行を描いています（大きくすると増えます）"));
+        assert_eq!((b.rows.len(), b.note.as_str()), (3, "大きい順に 3 / 5 行を描いています（広げると出ます）"));
         let l = bar_layout(678., 436., 5, 1, 44., false, 0.);
         assert_eq!((l.pl, l.iw, l.pt, l.rt), (60., 566., 4., 4.));
         assert!((l.rh - 85.6).abs() < 1e-3 && (l.bh - 27.392).abs() < 1e-3);
@@ -1165,7 +1195,7 @@ mod tests {
         let kana = ["厚", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M"];
         assert_eq!((legend(&kana, 200., json!({})), legend(&kana, 206., json!({}))), (13, 0));
         assert_eq!(legend(&abc[..4], 300., json!({})), 4);
-        // 凡例を省いた図では、どの棒にも札が置ける（名の無い棒が残らない）。縮めて描くときは描く高さで決める
+        // 凡例を省いた図では、どの棒にも札が置ける（名の無い棒が残らない）
         for names in [&abc[..5], &kana[..5]] {
             for rows in [1usize, 3] {
                 let keys: Vec<String> = (0..rows).map(|r| format!("r{r}")).collect();
@@ -1174,13 +1204,11 @@ mod tests {
                 let d = json!({"cells": cells, "dims": {"rows": [{"column": "p", "part": ""}], "cols": [{"column": "q", "part": ""}]},
                     "labels": [{}, {}], "measures": [{"agg": "lots"}], "orders": [keys, names]});
                 for h in (125..330).step_by(3) {
-                    for grow in [0., 40.] {
-                        let mut b = bars_grown(&json!({"visual": "bar"}), &d, h as f32, grow);
-                        let l = bar_layout(500., h as f32, b.rows.len(), 5, 40., false, 60.);
-                        place_bars(&mut b, &l);
-                        let all = b.rows.iter().flat_map(|r| &r.cells).all(|c| c.at.is_some());
-                        assert!(all || !b.legend.is_empty(), "{names:?} {rows} {h} {grow}");
-                    }
+                    let mut b = bars(&json!({"visual": "bar"}), &d, h as f32);
+                    let l = bar_layout(500., h as f32, b.rows.len(), 5, 40., false, 60.);
+                    place_bars(&mut b, &l);
+                    let all = b.rows.iter().flat_map(|r| &r.cells).all(|c| c.at.is_some());
+                    assert!(all || !b.legend.is_empty(), "{names:?} {rows} {h}");
                 }
             }
         }

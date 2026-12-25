@@ -11,7 +11,7 @@ use crate::model::kpilay as kl;
 use crate::model::panel::{js_len, BarLayout, Bars, Kpi, RefLine, Target};
 use crate::model::screen::{Body, EditVm, Panel};
 use crate::model::trend::{self, DotForm, Key, Leg, LegMark, Shape, Trend, LEGEND_H};
-use crate::theme::{dash as dc, fs, pal, u};
+use crate::theme::{dash as dc, fs, pal, u, zoom};
 use crate::widgets::{alpha, hex, icon, line, rect, shadow_sm, text_at, text_w, Align, Icon};
 use gpui::prelude::*;
 use gpui::{div, AnyElement, Div, FontWeight, Window};
@@ -559,7 +559,7 @@ fn facets(f: &Facets, window: &Window, ink: Ink, style: &str, nums: &mut Nums) -
         return note("当たる設備がありません（設備・条件・期間を見直してください）", ink);
     }
     // 画素へ切り下げて 1 画素引く（並べる所の始まりが画素の途中だと、幅だけ切り下げても端の枠の線が欄の外へ出て切れた）
-    let sf = window.scale_factor();
+    let sf = window.scale_factor() * zoom();
     let snap = |v: f32, px: f32| ((v * sf).floor() - px) / sf;
     let mut cells = f.items.iter().enumerate().map(|(i, x)| {
         // 切り下げは行の右端の 1 つだけ（全部を切り下げると、列の数だけ積もってパネルの右が空いた）。前の枠の端数の分も 1 画素よけて引く
@@ -643,6 +643,7 @@ fn kpi(k: &Kpi, w: f32, h: f32, ink: Ink, nums: &mut Nums) -> Div {
                         .child(unit.to_string()),
                 )
             });
+        let i = k.at.get(i).copied().unwrap_or(i);
         if !dr {
             return d.into_any_element();
         }
@@ -918,7 +919,7 @@ fn bars(b: &Bars, l: &BarLayout, w: f32, window: &Window, ink: Ink, style: &str,
     if b.empty {
         return div().size_full().relative().child(note("当たる行がありません（条件・期間を見直してください）", ink));
     }
-    let chart = bars_chart(b, l, window.scale_factor(), ink, style, nums);
+    let chart = bars_chart(b, l, window.scale_factor() * zoom(), ink, style, nums);
     with_legend(chart, &b.legend, b.legend_below, "", w, window, ink)
 }
 
@@ -1000,7 +1001,7 @@ pub(super) fn dr_rect(d: Div) -> Div {
 
 /// 時の縦棒（段 G2c-4b-1。今の画面の trendChart）: 凡例の段（書式で下でなければ図の上）と図。
 fn trend(t: &Trend, w: f32, window: &Window, ink: Ink, style: &str, nums: &mut Nums) -> Div {
-    let chart = trend_chart(t, w, window.scale_factor(), ink, style, nums);
+    let chart = trend_chart(t, w, window.scale_factor() * zoom(), ink, style, nums);
     with_legend(chart, &t.legend, t.legend_below, "", w, window, ink)
 }
 
@@ -1029,7 +1030,7 @@ fn legend_row(items: &[Leg], w: f32, window: &Window, ink: Ink) -> Div {
         .iter()
         .map(|it| {
             let mark = match it.mark {
-                LegMark::Cap => 0.,
+                LegMark::Cap | LegMark::More => 0.,
                 LegMark::Line | LegMark::Dash | LegMark::Short => 21.,
                 LegMark::Bar => 16.,
             };
@@ -1057,6 +1058,7 @@ fn legend_row(items: &[Leg], w: f32, window: &Window, ink: Ink) -> Div {
                     d
                 }
             }
+            LegMark::More => div().flex_none().text_color(hex(ink.muted)).child(it.name.clone()),
             m => {
                 let (len, sh) = if m != LegMark::Bar { (if tight { 11. } else { 16. }, 3.) } else { (11., 11.) };
                 let sw = div().flex_none().w(u(len)).h(u(sh)).rounded(u(2.)).mr(u(own)).relative().top(u(0.5));
@@ -1212,7 +1214,8 @@ fn trend_chart(t: &Trend, w: f32, scale: f32, ink: Ink, style: &str, nums: &mut 
             text_at(name.clone(), *x, t.name_y, 11.5, 320., Align::Middle).font_weight(FontWeight::EXTRA_BOLD).text_color(hex(ink.month));
         g = g.child(nm, None);
     }
-    let lw = |s: &str| js_len(s) as f32 * 6.4 + 4.;
+    // 全角の字と % は 2 つ分（「100%」が「10…」に切れた）
+    let lw = |s: &str| (js_len(s) + s.chars().filter(|c| !c.is_ascii() || *c == '%').count()) as f32 * 6.4 + 4.;
     for x in &t.insides {
         // 縦棒の中の字は、棒の色を濃くした縁取り（今の画面の .pv-in。明るい緑の棒の上の白い字は、縁が無いと読みにくい）
         if let Some(c) = x.color {

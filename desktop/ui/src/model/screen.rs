@@ -203,6 +203,8 @@ pub struct EditVm {
 pub struct Panel {
     pub id: String,
     pub rect: grid::Rect,
+    /// 見せるときの縮め（組んでいる焦点の枠が空きに入らないとき 1 より小さい。置き場 x・y は縮めた後の窓の座標・ほかはどれも縮める前の大きさ）
+    pub zoom: f32,
     pub title: String,
     /// 題の中で、スライサーの期間に置き換えた所（バイトの範囲。淡い藍の地で見せる）
     pub title_mark: Option<std::ops::Range<usize>>,
@@ -282,9 +284,9 @@ fn name_refs(t: &mut super::trend::Trend, measure: Measure) {
     t.refs.iter_mut().for_each(|r| r.tw = measure(&r.text, fs, true) + 4.);
 }
 
-/// 答え 1 つを図にする（図と下の知らせ）。(w, h, grow) … 幅・高さ・組んでいる間に縮めた分の高さ。meta … 数字の添え書き。
+/// 答え 1 つを図にする（図と下の知らせ）。(w, h) … 幅・高さ。meta … 数字の添え書き。
 /// 設備ごとに並べる形は、設備ごとの答えで自分を呼ぶ。
-fn fig(p: &Value, d: &Value, (w, h, grow): (f32, f32, f32), meta: &str, srcs: &[Value], measure: Measure) -> (Body, String) {
+fn fig(p: &Value, d: &Value, (w, h): (f32, f32), meta: &str, srcs: &[Value], measure: Measure) -> (Body, String) {
     let visual = s(p, "visual");
     let mut foot = String::new();
     if d["facets"].is_array() {
@@ -299,7 +301,7 @@ fn fig(p: &Value, d: &Value, (w, h, grow): (f32, f32, f32), meta: &str, srcs: &[
                 return (Body::Kpi(k), String::new());
             }
             // 組んでいる間に縮めた分も、図の高さの割合で分ける（小さい図の凡例が、縮めた間だけ消えた）
-            fig(one, a, ((cw - facet::PAD_W).max(60.), (ch - facet::PAD_H).max(40.), grow * ch / h.max(1.)), "", srcs, measure)
+            fig(one, a, ((cw - facet::PAD_W).max(60.), (ch - facet::PAD_H).max(40.)), "", srcs, measure)
         });
         foot = f.more.clone();
         return (Body::Facets(f), foot);
@@ -314,7 +316,7 @@ fn fig(p: &Value, d: &Value, (w, h, grow): (f32, f32, f32), meta: &str, srcs: &[
         }
         "kpi" => Body::Kpi(panel::kpi(p, d, meta.to_string(), w, h, measure)),
         "bar" => {
-            let mut b = panel::bars_grown(p, d, h, grow);
+            let mut b = panel::bars(p, d, h);
             let longest = b.rows.iter().map(|r| measure(&r.name, b.fs, false)).fold(0., f32::max);
             b.refs.iter_mut().for_each(|r| r.tw = measure(&r.text, b.fs, true) + 4.);
             let fig = (h - if b.legend.is_empty() { 0. } else { super::trend::LEGEND_H }).max(60.);
@@ -327,20 +329,24 @@ fn fig(p: &Value, d: &Value, (w, h, grow): (f32, f32, f32), meta: &str, srcs: &[
         }
         // 時系列を選んでも行の 1 段目が時の段でなければ縦棒（今の画面と同じ）
         "column" | "time" if visual == "column" || !super::trend::is_time(d) => {
-            let (mut t, note) = super::column::column(p, d, w, h, grow, measure);
+            let (mut t, note) = super::column::column(p, d, w, h, measure);
             name_refs(&mut t, measure);
             foot = note;
             Body::Trend(t)
         }
         "time" | "line" | "area" | "combo" | "stackarea" => {
             let q = dash::with_eqs(p, srcs);
-            let mut t = super::trend::trend(&q, d, w, h, grow, measure);
+            let mut t = super::trend::trend(&q, d, w, h, measure);
             name_refs(&mut t, measure);
             foot = super::trend::below_note(d);
+            if super::slice::truthy(&d["link"]) {
+                let ms = panel::arr(&d["measures"]);
+                super::trend::fit_legend(&mut t.legend, w, measure, &super::trend::short_names(p, ms), super::trend::same_tail(ms));
+            }
             Body::Trend(t)
         }
         "longterm" | "capacity" => {
-            let (mut t, note) = super::long::long(p, d, w.floor().max(60.), h.floor().max(40.), grow, measure);
+            let (mut t, note) = super::long::long(p, d, w.floor().max(60.), h.floor().max(40.), measure);
             t.refs.iter_mut().for_each(|r| r.tw = measure(&r.text, t.fs, true) + 4.);
             foot = note;
             Body::Long(t)
@@ -367,13 +373,19 @@ fn fig(p: &Value, d: &Value, (w, h, grow): (f32, f32, f32), meta: &str, srcs: &[
                 two,
             );
             if f.hidden > 0 {
-                foot = format!("ほか {} {}（大きくすると増えます）", f.hidden, if b.row_name == "設備" { "設備" } else { "行" });
+                foot = format!("ほか {} {}（広げると出ます）", f.hidden, if b.row_name == "設備" { "設備" } else { "行" });
             }
             let ws = board::table_widths(&b, &f, w, measure);
             Body::Board(b, f, ws)
         }
         v => Body::Later(panel::visual_name(v).to_string()),
     };
+    // 横棒・縦棒の知らせは切った数の後ろ・長期推移の知らせは前に付ける（今の画面の note と out.note の順）
+    let one = super::link::one_note(visual, d);
+    if !one.is_empty() {
+        let xs = if matches!(visual, "longterm" | "capacity") { [one, foot] } else { [foot, one] };
+        foot = xs.into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join("・");
+    }
     (body, foot)
 }
 
@@ -485,7 +497,14 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
         let g = &areas.grid;
         let ed = super::compose::width(win_w, i.ui_state.as_ref(), c.sizing).0;
         let ((x, y, w, h), z) = super::compose::focus((r.w, r.h), (g.x, g.y, g.w, g.h), ed, win_w);
-        Some((c.id.as_str(), grid::Rect { x, y, w, h }, super::compose::focus_tag((r.w, r.h), z, s(&c.p, "visual"))))
+        // 中身は確定後の大きさ（r）で組み、z 倍に縮めて見せる（view の theme::zoomed。今の画面の transform: scale と同じ）
+        Some((
+            c.id.as_str(),
+            grid::Rect { x, y, w: r.w, h: r.h },
+            z,
+            grid::Rect { x, y: y + h + 8., w, h: 22. },
+            super::compose::focus_tag((r.w, r.h), z),
+        ))
     });
     let cx = PanelCx {
         grid: &areas.layout,
@@ -496,7 +515,7 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
         today: &today,
         measure,
         edit: i.edit.as_ref(),
-        focus: focus.as_ref().map(|f| (f.0, f.1)),
+        focus: focus.as_ref().map(|f| (f.0, f.1, f.2)),
         win: i.win.as_ref().filter(|_| i.pop == Some(pop::Kind::Win)),
         cats: &i.cats,
         abc: (&i.abc_eq, i.abc_open.as_deref()),
@@ -572,27 +591,32 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
             let own = i.edit.as_ref().map(|e| super::compose::own_list(&e.layout)).unwrap_or_else(super::compose::own_default);
             let ans = i.answers.get(&c.id).and_then(|a| a.as_ref().ok());
             let plain = c.plain();
+            let side = c.side.is_some();
             let v = c.vm(&srcs, super::compose::width(win_w, i.ui_state.as_ref(), c.sizing));
+            let has_fields = v.fields.is_some();
             let folded = i.ui_state.as_ref().is_some_and(super::compose::fx_folded);
             super::compose::Vm {
                 sel_w: super::compose::sel_widths(c, &srcs, ans, measure),
                 fields: if folded { v.fields.is_some().then(|| c.fields_vm(true)) } else { v.fields },
                 calc: c.calc_vm(),
                 examples: c.examples_vm(ex_open),
-                band: if plain { c.band(ans, &i.raws, &own) } else { None },
+                band: if plain || side { c.band(ans.filter(|_| !side), &i.raws, &own) } else { None },
                 per_pop: if plain { c.pop_vm(&own) } else { None },
                 fmt: (c.pane == "fmt" && !c.is_ops()).then(|| super::fmttab::tab(&c.p, ans)),
-                klay: (v.steps.len() > 3).then(|| super::kpilay::klay(&c.p, &ktight)),
+                klay: v.steps.iter().any(|x| x.at == 3).then(|| super::kpilay::klay(&c.p, &ktight)),
                 ops: super::opstab::vm(c, ans, merged),
-                equip: if v.link_pick {
-                    super::esplit::eq_vm(&c.p, can_equip(c.p["source"].as_str().unwrap_or("")), &c.eq, &c.eg_sets)
+                link: if c.is_board() { Default::default() } else { c.link_vm(ans, &srcs) },
+                equip: if has_fields {
+                    let eq = super::esplit::eq_vm(c.t(), can_equip(c.t()["source"].as_str().unwrap_or("")), &c.eq, &c.eg_sets);
+                    // 合わせるデータは設備を選ぶだけ（並び・出し方は合わせた図に効かない）
+                    super::esplit::EqVm { order: eq.order.filter(|_| !side), split: eq.split.filter(|_| !side), ..eq }
                 } else {
                     Default::default()
                 },
                 ..v
             }
         }),
-        focus_tag: focus.map(|(_, r, t)| (grid::Rect { x: r.x, y: r.y + r.h + 8., w: r.w, h: 22. }, t)),
+        focus_tag: focus.map(|(.., r, t)| (r, t)),
     }
 }
 
@@ -680,8 +704,8 @@ struct PanelCx<'a> {
     today: &'a str,
     measure: Measure<'a>,
     edit: Option<&'a super::edit::Edit>,
-    /// 組む所を開いているとき: 組んでいるパネルの id と、組む所の左の空きに置く焦点の枠（focusFrame）
-    focus: Option<(&'a str, grid::Rect)>,
+    /// 組む所を開いているとき: 組んでいるパネルの id と、組む所の左の空きに置く焦点の枠（focusFrame。大きさは確定後）と縮め
+    focus: Option<(&'a str, grid::Rect, f32)>,
     /// 開いている横の範囲の面（その札を押した形にする）と、色分けの色を決めた区分の順
     win: Option<&'a win::WinIn>,
     cats: &'a HashMap<String, Vec<String>>,
@@ -863,11 +887,11 @@ fn head_fit(h: &HeadParts, measure: Measure) -> HeadFit {
 fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: &PanelCx) -> Panel {
     let (srcs, measure) = (cx.srcs, cx.measure);
     let mut rect = grid::place(cx.grid, cx.rows, u(p, "x", 0), u(p, "y", 0), u(p, "w", 1).max(1), u(p, "h", 1).max(1));
-    // 組んでいて縮めた焦点の枠: 置き場と大きさは縮めた枠、何を出すか（入る数）は確定後の大きさで決める（今の画面は確定後の大きさで
-    // 描いてから transform で縮める。前は縮めた枠で数え、1280 で横棒が確定後より 2 本少なく、札の「並びは確定後と同じ」が成り立たなかった）
-    let laid = rect;
-    if let Some((_, r)) = cx.focus.filter(|f| f.0 == s(p, "id")) {
-        rect = r;
+    // 組んでいる焦点の枠: 確定後の大きさで組み、見せるときに縮める（今の画面の transform: scale と同じ。版 3.194.0。前は縮めた枠で図を
+    // 組み直し、字だけが元の大きさで残って、1280 で数値の札が線や棒の頭を消した）
+    let mut zoom = 1.;
+    if let Some((_, r, z)) = cx.focus.filter(|f| f.0 == s(p, "id")) {
+        (rect, zoom) = (r, z);
     }
     let raw = p;
     let p = &super::lotflow::face::with_color(&win::with_view(p, a.win), a.color, true);
@@ -911,8 +935,6 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
     let row = if win.is_some() { win::ROW_H - if sub.is_empty() { 0. } else { grid::SUB_H } } else { 0. };
     let own = d.and_then(|d| win::badge(p, d));
     let (body_w, body_h) = (body_w + dw, (grid::body_raw(&rect, !sub.is_empty()).1 - row).max(0.).round() + dh);
-    // 確定後の中身が縮めた中身より高い分（縮めていなければ 0）
-    let grow = (grid::body(&laid, !sub.is_empty()).1 - row.round() - body_h).max(0.);
     let quick_h = quick_rows_h(&quick, body_w, measure);
     // 色分けのあるガントは、前に決めた区分の色を渡す
     let mut colored = Value::Null;
@@ -944,7 +966,7 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
     let draw = |h: f32| -> (Body, String) {
         match (ans, d) {
             (Some(Err(e)), _) => (Body::Error(e.clone()), String::new()),
-            (Some(_), Some(d)) => fig(shown, d, (body_w, h, grow), &meta, srcs, measure),
+            (Some(_), Some(d)) => fig(shown, d, (body_w, h), &meta, srcs, measure),
             _ => (Body::Wait, String::new()),
         }
     };
@@ -1011,6 +1033,7 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
     Panel {
         id: s(p, "id").to_string(),
         rect,
+        zoom,
         title,
         title_mark,
         badge,

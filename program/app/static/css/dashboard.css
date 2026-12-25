@@ -45,6 +45,7 @@
 .db-editing{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:999px;background:var(--amber-soft);border:1px solid var(--amber-line);color:var(--amber-ink);font-size:12.5px;font-weight:800}
 .db-armed{color:#8a2a1c;font-weight:700;font-size:12.5px}
 .pv-btn.is-danger{color:#a3322a}
+.pv-btn.is-danger:disabled{color:var(--muted)}   /* 押せないあいだは赤くしない（押せるように見えた） */
 .pv-btn.is-danger:hover:not(:disabled){border-color:#c0392b;color:#8a2a1c}
 .pv-btn.is-armed{background:#fbe7e3;border-color:#c0392b;color:#8a2a1c}
 .db-tools .btn-primary,.db-tools .btn-ghost{height:30px}
@@ -136,7 +137,7 @@ body.db-dragging{cursor:grabbing;user-select:none}
 .dp-num small{font-size:max(12px,.32em);color:var(--muted);margin-left:.18em;font-weight:700;letter-spacing:0}
 .dp-ksub{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px}
 .dp-ksub span{display:inline-flex;gap:6px;align-items:baseline}
-.dp-ksub small{color:var(--muted)}
+.dp-ksub small{font-size:12px;color:var(--muted)}
 .dp-ksub b{font-variant-numeric:tabular-nums}
 .dp-legend{height:20px;overflow:hidden;white-space:nowrap;display:flex;align-items:center}
 .dp-legend>*{flex:none}
@@ -293,7 +294,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .de-tab small{font-size:11px;font-weight:600;color:var(--muted)}
 .de-tab i{position:absolute;left:0;right:0;top:0;height:4px;background:var(--gc)}
 .de-tab.on{background:var(--surface);color:var(--ink);box-shadow:inset 0 -3px 0 var(--h-input);z-index:1}
-.de-tab.is-add{justify-content:center;flex-direction:row;margin-left:8px;border-radius:8px 8px 0 0;color:var(--h-input);background:transparent;border-style:dashed}
+.de-tab.is-add{justify-content:center;align-items:center;flex-direction:row;margin-left:8px;border-radius:8px 8px 0 0;color:var(--h-input);background:transparent;border-style:dashed}
 /* 形の札 1 枚と「形を変える…」（合わせた表の表全体） */
 .de-form .de-formcard{flex:0 0 auto;min-width:180px;justify-content:flex-start;cursor:default}
 #deVis{display:flex;flex-direction:column;gap:8px}
@@ -501,6 +502,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .de-pane{display:flex;flex-direction:column;gap:10px}
 .de-pane[hidden]{display:none}
 .de-sec{border:1px solid var(--line-soft,#e3e8ee);border-radius:10px;padding:8px 10px 10px;background:color-mix(in srgb,var(--surface) 70%,#f4f7fa)}
+.de-fmt .de-sec > .de-row + .de-row{margin-top:8px}      /* 欄の枠どうしが接していた（版 3.194.0） */
 .de-sec h4{margin:0 0 8px;font-size:13px;font-weight:800;color:var(--ink);display:flex;gap:8px;align-items:baseline}
 .de-sec h4 small{font-weight:600;color:var(--muted);font-size:12px}
 .de-themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(70px,1fr));gap:5px}
@@ -631,8 +633,6 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .de-lnkt thead th{font-size:11.5px;color:var(--muted);font-weight:700}
 .de-lnkt tbody tr{box-shadow:inset 4px 0 0 var(--rc)}
 .de-lnkt tbody th{padding-left:10px}
-.de-lnk-go{border:0;background:none;padding:0;font:inherit;font-weight:800;color:var(--ink);cursor:pointer;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
-.de-lnk-go:hover{color:var(--h-input)}
 .de-lnkt .de-seg{height:24px;padding:0 7px;font-size:12px}
 /* 小計は入切の札（2026-10-dashlink の 3 回目で決めた S3）。② の枠の中の文と同じ左の線にそろえる */
 .de-subrow{margin:8px 0 0;padding-left:12px}
@@ -655,11 +655,14 @@ body.de-sizing{user-select:none;cursor:col-resize}
   --lc-ink-1:#a8640f;--lc-ink-2:#a83a52;--lc-ink-3:#1f6f8b;--lc-ink-4:#6a3fa0;
   --lc-text:#80500a;--lc-edge:#d9bd86;--lc-bar:#b5822a;--lc-bad-edge:#d9a5a1;--lc-bad:#b3372f;--lc-bad-soft:#fdf6f5;--lc-bad-text:#a2322b;--lc-mark:#3f6591;
 }
-.de-row:has(>.de-lcstack),.de-row:has(>.de-lcstack)+.de-row{margin-top:10px}
+/* 段どうしの間（版 3.194.0: 目標と比べる組と、データの札の段が、間 0 でくっついていた） */
+.de-row:has(>:is(.de-lcstack,.de-lnk)),.de-row:has(>:is(.de-lcstack,.de-lnk))+.de-row,#deData > .de-row + .de-row{margin-top:10px}
 .de-lcsel:focus,.de-lcin:focus{outline:none;border-color:var(--edit-focus);box-shadow:0 0 0 3px var(--focus-ring)}
 .de-lcstack{display:flex;flex-direction:column;gap:8px;flex:1;min-width:0}
 .de-lccards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.de-lccard{display:flex;flex-direction:column;gap:5px;min-width:0;padding:8px 11px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.de-lccard{display:flex;flex-direction:column;gap:5px;min-width:0;padding:8px 11px 8px 15px;border:1px solid var(--line);border-radius:10px;background:var(--surface);
+  box-shadow:inset 5px 0 0 var(--rc)}      /* 左の帯は図の線・棒の色（版 3.194.0） */
+.de-lnkcard .de-lcch{width:100%}
 .de-lcch{display:flex;align-items:center;gap:7px;min-width:0}
 .de-lcno{font-size:17px;line-height:1;color:var(--lc-mark)}
 .de-lcnm{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -675,7 +678,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .de-lcb.is-bad{border-color:var(--lc-bad-edge);border-left-color:var(--lc-bad);background:var(--lc-bad-soft)}
 .de-lcl{display:grid;grid-template-columns:minmax(0,150px) auto minmax(0,150px) minmax(18px,1fr) 124px auto;align-items:start;gap:6px}
 .de-lcl:has(.is-wide){grid-template-columns:auto minmax(0,1fr) auto 124px auto}
-.de-lco{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0}
+.de-lco{display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0}
 .de-lco.is-ans{align-items:flex-end}
 .de-lcsel,.de-lcin{height:30px;border:1px solid var(--edit-line);border-radius:7px;background:var(--edit-field);font:inherit;font-size:13px;font-weight:700;color:var(--ink)}
 .de-lcsel{field-sizing:content;max-width:100%;padding:0 6px;cursor:pointer}
@@ -691,9 +694,12 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .de-lcans{font-size:21px;font-weight:800;line-height:1.15;color:var(--lc-text);white-space:nowrap;font-variant-numeric:tabular-nums}
 .de-lcans small:empty{display:none}
 .de-lcans small{margin-left:4px;font-size:14px}
-.de-lcf{display:flex;align-items:center;gap:8px;min-height:26px;padding-right:38px}
+.de-lcf{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:4px 8px;min-height:26px;padding-right:38px}      /* 知らせは語の途中で折らず、入らなければ 1 行を使う（版 3.194.0） */
+.de-lcset{display:flex;flex:none;align-items:center;gap:8px}      /* 数の書き方の欄は 1 つのまとまりで折り返す */
 .de-lcf .de-seg{height:26px;padding:0 9px;font-size:12px}
-.de-lcwhy{flex:1;min-width:0;font-size:12px;color:var(--muted)}
+.de-lcwhy{flex:1 1 max-content;min-width:0;font-size:12px;color:var(--muted)}
+.de-segs.is-off .de-seg{cursor:default;color:var(--disabled-ink)}
+.de-segs.is-off .de-seg.on{background:var(--surface-4);color:var(--muted)}
 .de-lcwarn{font-size:12.5px;font-weight:700;color:var(--lc-bad-text)}
 .de-lch{font-size:12px;color:var(--muted);white-space:nowrap}
 .de-lckeys,.de-lcfoot{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
@@ -701,7 +707,9 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .de-tabbad{color:var(--lc-bad-text)}
 .de-lckeys button,.de-lcadd{height:28px;border:1px solid var(--line);border-radius:7px;background:var(--surface);font:inherit;font-weight:700;color:var(--ink);cursor:pointer}
 .de-lckeys button{min-width:30px;font-size:14px}
-.de-lcadd{padding:0 9px;border-style:dashed;font-size:12.5px;color:var(--lc-mark)}
+.de-lcadd,.de-tab.is-add{border:1px dashed color-mix(in srgb,var(--h-input) 45%,var(--line))}
+.de-tab.is-add{border-bottom:0}
+.de-lcadd{padding:0 9px;font-size:12.5px;color:var(--lc-mark)}
 .de-lckeys button:hover,.de-lcadd:hover:not(:disabled){border-color:var(--lc-mark);background:var(--input-soft)}
 .de-lcadd:disabled{opacity:.5;cursor:default}
 /* 出し方の札は 1 段に（1280 で「グループ合算」が 2 段目へ落ちた）: 札を詰め、字は折らない */

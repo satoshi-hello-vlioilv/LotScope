@@ -20,6 +20,7 @@ mod filter;
 mod flow;
 mod fmttab;
 mod klay;
+mod linkedit;
 mod lots;
 mod pcalc;
 mod vfpop;
@@ -32,7 +33,7 @@ use crate::model::slice::{self, Act};
 use crate::model::{boards, grid, menu};
 use crate::probe::{self, Row};
 use crate::theme::{fs, pal, u, HEADER_H};
-use crate::widgets::{btn, chip, hex, icon, icon_btn, line, shadow_sm, text_w, Icon};
+use crate::widgets::{btn, chip, hex, icon, icon_btn, line, shadow_sm, text_w, Icon, Zoomed};
 pub use drill::DdAct;
 use gpui::prelude::*;
 use gpui::{
@@ -77,6 +78,8 @@ pub struct Dashboard {
     dd_pick: Option<String>,
     dd_area: Rc<Cell<f32>>,
     dd_focus: FocusHandle,
+    /// 組んでいるパネルの縮め（組んでいなければ 1。指の所を図の座標に戻す）
+    comp_zoom: f32,
     dd_drag: bool,
     /// 明細の窓で 1 回目に押した物の名前（ダブルクリックは 2 回とも同じ物を押したときだけ。窓を開いた押下の続きを拾わない）
     dd_click1: Option<SharedString>,
@@ -112,6 +115,8 @@ pub struct Dashboard {
     /// 割る数・基準の数の面（Esc で閉じる）と、値の計算の欄の読めない式を知らせるまでの待ち（打っている途中は責めない）
     pc_focus: FocusHandle,
     pc_wait: Option<Task<()>>,
+    /// 合わせるデータの欄に打った字を当てるまでの待ち（欄の番号と待つ仕事）
+    lc_wait: Option<(usize, gpui::Task<()>)>,
     /// 割る数・基準の数の面の並びの送り（作った数を作ったら、その行まで送る）
     pc_scroll: gpui::ScrollHandle,
     /// ロットの流れ（dash/lots.rs）のパネルごとの物: 図と工程表の送った所・探す欄（最後に入れた字）・キーを受ける所・描いた物の置き場
@@ -277,6 +282,7 @@ impl Dashboard {
             dd_pick: None,
             dd_area: Rc::new(Cell::new(0.)),
             dd_focus: cx.focus_handle(),
+            comp_zoom: 1.,
             dd_drag: false,
             dd_click1: None,
             dd_geo: Default::default(),
@@ -301,6 +307,7 @@ impl Dashboard {
             de_resync: false,
             pc_focus: cx.focus_handle(),
             pc_wait: None,
+            lc_wait: None,
             pc_scroll: gpui::ScrollHandle::new(),
             lot_scroll: Default::default(),
             lot_find: Default::default(),
@@ -400,6 +407,19 @@ impl Dashboard {
                 Field::De(compose::DE_FBCOUNT | compose::DE_FBSTART) => {
                     InputState::new(window, cx).validate(|t, _| t.len() <= 4 && t.chars().all(|c| c.is_ascii_digit()))
                 }
+                // 合わせるデータの名前・計算の名前（40 字）・式（120 字）・単位（8 字）
+                Field::De(compose::DE_STITLE) => {
+                    InputState::new(window, cx).validate(|t, _| t.chars().count() <= crate::model::linkedit::NAME_MAX)
+                }
+                Field::De(i) if i >= compose::DE_LCUNIT => {
+                    InputState::new(window, cx).placeholder("なし").validate(|t, _| t.chars().count() <= crate::model::linkedit::UNIT_MAX)
+                }
+                Field::De(i) if i >= compose::DE_LCTEXT => {
+                    InputState::new(window, cx).placeholder("① ÷ ②").validate(|t, _| t.chars().count() <= crate::model::linkedit::TEXT_MAX)
+                }
+                Field::De(i) if i >= compose::DE_LCNAME => InputState::new(window, cx)
+                    .placeholder("計算の名前")
+                    .validate(|t, _| t.chars().count() <= crate::model::linkedit::NAME_MAX),
                 Field::De(i) if i >= compose::DE_FBV => InputState::new(window, cx),
                 Field::De(_) => InputState::new(window, cx).placeholder("例: 日・%").validate(|t, _| t.chars().count() <= 6),
             });
@@ -409,7 +429,10 @@ impl Dashboard {
                 // 出た: 値の計算の単位・p・規格は出たときに当てる（今の画面の change）
                 InputEvent::Blur => {
                     if let Field::De(i) = f {
-                        if (compose::DE_LIM..compose::DE_CNAME).contains(&i) {
+                        if i >= compose::DE_STITLE {
+                            me.lc_flush(window, cx);
+                            me.link_sync(window, cx);
+                        } else if (compose::DE_LIM..compose::DE_CNAME).contains(&i) {
                             me.lim_field(i - compose::DE_LIM, window, cx);
                         } else {
                             me.pc_blur(i, window, cx);
@@ -470,6 +493,7 @@ impl Dashboard {
             Field::Search | Field::Cv(_) | Field::Pn => self.df_field(f, window, cx),
             Field::Fq => self.dd_fq(cx),
             Field::De(i) if (compose::DE_EXPR..compose::DE_TARGET).contains(&i) => self.pc_field(i, enter, window, cx),
+            Field::De(i) if i >= compose::DE_STITLE => self.link_field(i, enter, window, cx),
             Field::De(i) if i >= compose::DE_CNAME => self.calc_field(i, enter, window, cx),
             Field::De(i) if (compose::DE_LIM..compose::DE_CNAME).contains(&i) => {
                 if enter {
@@ -1732,10 +1756,13 @@ impl Render for Dashboard {
             .collect();
         self.lot_fields(&lots.iter().map(|l| l.0.clone()).collect::<Vec<_>>(), window, cx);
         self.lot_drawn = lots.into_iter().collect();
+        let mut comp_zoom = 1.;
         for p in &vm.panels {
             let rect = p.rect;
             let mut p = p.clone();
-            p.rect.y -= HEADER_H;
+            // 置き場は縮めた後の座標なので、縮めて描く分を戻しておく
+            let z = p.zoom;
+            (p.rect.x, p.rect.y) = (p.rect.x / z, (p.rect.y - HEADER_H) / z);
             let id = p.id.clone();
             let scroll = matches!(&p.body, screen::Body::Lots(_) | screen::Body::Steps(_))
                 .then(|| self.lot_scroll.entry(id.clone()).or_default().clone());
@@ -1821,7 +1848,7 @@ impl Render for Dashboard {
                 .into_any_element()
             };
             let mid = id.clone();
-            let mut el = panel::render(&p, radius, window, ed, scroll.as_ref(), &mut hook).on_mouse_down(
+            let mut el = crate::theme::zoomed(z, || panel::render(&p, radius, window, ed, scroll.as_ref(), &mut hook)).on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |me, e: &gpui::MouseDownEvent, w, cx| {
                     cx.stop_propagation();
@@ -1852,11 +1879,13 @@ impl Render for Dashboard {
                 }]);
             }
             if focused {
-                focus_el = Some(el.into_any_element());
+                comp_zoom = z;
+                focus_el = Some(Zoomed::new(z, el).into_any_element());
                 continue;
             }
             prow = prow.child(el);
         }
+        self.comp_zoom = comp_zoom;
         if let Some((_, Some(g))) = ed.map(|ev| self.edit_grid(ev, cx)) {
             prow = prow.child(g);
         }

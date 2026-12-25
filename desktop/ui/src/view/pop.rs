@@ -32,7 +32,7 @@ pub fn render(p: &Pop, win_w: f32, win_h: f32, f: &Fields, cx: &mut Cx) -> Div {
     match p {
         Pop::Board(b) => super::boards::render(b, win_w, cx),
         Pop::PickWait => pop_box(420.).child(div().text_color(hex(pal::MUTED)).child("設備を数えています…")),
-        Pop::Pick(k) => pick(k, cx),
+        Pop::Pick(k) => pick(k, win_h, cx),
         Pop::Date(c) => date(c, f, cx),
         Pop::SetSave(v) => set_save(v, f, cx),
         Pop::SaveAs(v) => save_as(v, f, cx),
@@ -44,7 +44,7 @@ pub fn render(p: &Pop, win_w: f32, win_h: f32, f: &Fields, cx: &mut Cx) -> Div {
     }
 }
 
-fn pick(k: &Pick, cx: &mut Cx) -> Div {
+fn pick(k: &Pick, win_h: f32, cx: &mut Cx) -> Div {
     let mut list = div().flex().flex_col().gap(u(8.)).p(u(2.));
     for g in &k.groups {
         let names: Vec<String> = g.members.iter().map(|m| m.0.clone()).collect();
@@ -88,7 +88,7 @@ fn pick(k: &Pick, cx: &mut Cx) -> Div {
         }
     }
     pop_box(420.)
-        .max_h(u(560.))
+        .max_h(u((win_h - 16.).min(560.)))
         .child(pop_head("設備で絞る", "選んだ設備だけを数えます（どれも選ばなければ、すべての設備）"))
         .children((!k.sets.is_empty()).then(|| sets.done()))
         .child(div().id("ds-list").flex_1().min_h_0().overflow_y_scroll().child(list))

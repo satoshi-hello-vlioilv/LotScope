@@ -283,7 +283,8 @@ fn bits(bs: &[Bit]) -> Div {
 }
 
 /// 浮かぶ「値で絞る」の面（今の画面の ValueFilter.open の .vf-pop: 幅 356・見出し〈列と状態〉・部品・下のボタン）。
-/// 窓が低いときは値の並びだけが縮む（OK はいつも見える）。
+/// 窓が低いときは、値の並び（3 行まで）と条件（1 つ分まで。中を送る）だけが縮む。OK の行はいつも面の中に見える（前は高さを数で見積もり、
+/// 条件を 2 つ開くと OK が面の下へはみ出した。版 3.194.0）。
 pub fn vf_pop(v: &PopView, f: &Fields, win_h: f32, cx: &mut Cx) -> Div {
     let head = div()
         .flex()
@@ -295,8 +296,6 @@ pub fn vf_pop(v: &PopView, f: &Fields, win_h: f32, cx: &mut Cx) -> Div {
         .border_color(hex(pal::LINE_SOFT))
         .child(line(v.label.clone()).flex_1().text_size(u(14.)).font_weight(FontWeight::BOLD))
         .child(div().flex_none().text_size(u(12.)).text_color(hex(pal::MUTED)).child(v.state.clone()));
-    let conds_open = v.vf.conds.as_ref().is_some_and(|c| c.open);
-    let items_h = (win_h - 16. - if conds_open { 360. } else { 260. } - if v.ok { 0. } else { 22. }).clamp(60., 300.);
     let mut foot = Row::new(div().flex().flex_none().items_center().gap(u(6.)).pt(u(4.)));
     let clear = ghost_btn("絞り込みを外す");
     foot = if v.clear {
@@ -318,8 +317,8 @@ pub fn vf_pop(v: &PopView, f: &Fields, win_h: f32, cx: &mut Cx) -> Div {
         (!v.ok).then(|| div().flex_none().text_size(u(12.)).text_color(hex(pal::WARN_INK)).child("値を 1 つ以上選ぶと OK を押せます"));
     pop_box(356.)
         .max_h(u((win_h - 16.).min(620.)))
-        .child(head)
-        .child(vf_render(&v.vf, false, false, v.sel.as_deref(), f, items_h, cx))
+        .child(head.flex_none())
+        .child(vf_render(&v.vf, false, false, v.sel.as_deref(), f, 300., cx).flex_shrink(1.).min_h_0())
         .children(why)
         .child(foot.done())
 }
@@ -344,9 +343,18 @@ fn vf_render(v: &VfView, eq: bool, embed: bool, sel: Option<&str>, f: &Fields, i
             .child("いまの選びに足す");
         search = search.child(act(d, "vf-addmode", a(VfAct::AddMode(!add)), cx), Some(probe::id("vf-addmode", None)));
     }
-    out = out.child(search.done());
+    out = out.child(search.done().flex_none());
     // 値の並び（.vf-list: 枠・角丸 8。（すべて選択）の段と、値の行〈チェック・字・件数の帯と数〉）
-    let mut list = div().flex().flex_col().rounded(u(8.)).border_1().border_color(hex(pal::LINE)).overflow_hidden().text_size(u(13.));
+    // 浮かぶ面では、低い窓のとき並びと条件が縮む（並びは 3 行ぶんまで）。埋め込みの形は面ごと送るので縮めない
+    let fit = |d: Div, min: f32| if embed { d.flex_none() } else { d.flex_shrink(1.).min_h(u(min)) };
+    let mut list = fit(div(), if v.wait || !v.err.is_empty() { 40. } else { 34. + 28. * v.rows.len().clamp(1, 3) as f32 + 6. })
+        .flex()
+        .flex_col()
+        .rounded(u(8.))
+        .border_1()
+        .border_color(hex(pal::LINE))
+        .overflow_hidden()
+        .text_size(u(13.));
     if !v.err.is_empty() {
         list = list.child(div().p(u(10.)).text_color(hex(pal::DANGER)).child(v.err.clone()));
     } else if v.wait {
@@ -365,7 +373,9 @@ fn vf_render(v: &VfView, eq: bool, embed: bool, sel: Option<&str>, f: &Fields, i
             .child(vf_check(v.all == Check::On, v.all == Check::Mixed))
             .child(v.all_label.clone());
         let all_on = v.all != Check::On;
-        list = list.child(Row::new(div()).child(act(head, "vf-all", a(VfAct::All(all_on)), cx), Some(probe::id("vf-all", None))).done());
+        list = list.child(
+            Row::new(div().flex_none()).child(act(head, "vf-all", a(VfAct::All(all_on)), cx), Some(probe::id("vf-all", None))).done(),
+        );
         let mut items = Row::new(div().flex().flex_col());
         if v.rows.is_empty() {
             items = items.child(div().p(u(10.)).text_color(hex(pal::MUTED)).child("当たる値がありません"), None);
@@ -406,7 +416,13 @@ fn vf_render(v: &VfView, eq: bool, embed: bool, sel: Option<&str>, f: &Fields, i
             items = items.child(act(row, &id, a(VfAct::V(r.value.clone(), !r.on)), cx), Some(id));
         }
         list = list.child(
-            div().id(if eq { "vf-items-eq" } else { "vf-items" }).py(u(2.)).max_h(u(items_h)).overflow_y_scroll().child(items.done()),
+            div()
+                .id(if eq { "vf-items-eq" } else { "vf-items" })
+                .py(u(2.))
+                .max_h(u(items_h))
+                .min_h_0()
+                .overflow_y_scroll()
+                .child(items.done()),
         );
     }
     out = out.child(list);
@@ -423,7 +439,7 @@ fn vf_render(v: &VfView, eq: bool, embed: bool, sel: Option<&str>, f: &Fields, i
             .child("条件で絞る")
             .child(div().ml_auto().text_size(u(11.)).text_color(hex(pal::MUTED)).font_weight(FontWeight::NORMAL).child(c.small.clone()));
         let mut bx = Row::new(
-            div()
+            fit(div(), if c.open { 104. } else { 32. })
                 .flex()
                 .flex_col()
                 .rounded(u(8.))
@@ -512,7 +528,7 @@ fn vf_render(v: &VfView, eq: bool, embed: bool, sel: Option<&str>, f: &Fields, i
                     .child(add.clone());
                 body = body.child(act(b.self_start(), "vf-cadd", a(VfAct::CAdd), cx), Some(probe::id("vf-cadd", None)));
             }
-            bx = bx.child(body.done(), None);
+            bx = bx.child(div().id("vf-cbody").min_h_0().overflow_y_scroll().child(body.done()), None);
         }
         out = out.child(bx.done());
     }

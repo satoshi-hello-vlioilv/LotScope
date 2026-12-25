@@ -322,6 +322,24 @@ pub fn meta_text(panel: &Value, d: Option<&Value>, sources: &[Value], groups: &[
         return String::new();
     }
     let name = |k: &str| sources.iter().find(|x| s(x, "key") == k).map(|x| s(x, "name").to_string()).unwrap_or_else(|| k.to_string());
+    let sides = arr(&panel["link"]["sides"]);
+    if !sides.is_empty() {
+        // 別のデータを合わせたパネル: データごとの役割・元・作り方
+        let one = |x: &Value| {
+            let role = match s(x, "role") {
+                "target" => "目標：",
+                "actual" => "実績：",
+                _ => "",
+            };
+            let title = match s(x, "title") {
+                "" if role.is_empty() => name(s(x, "source")),
+                "" => super::linkedit::data_of(&name(s(x, "source"))),
+                t => t.to_string(),
+            };
+            format!("{role}{title}{}", if s(x, "build") == "cum" { "（積み上げ）" } else { "" })
+        };
+        return sides.iter().map(one).collect::<Vec<_>>().join(" ／ ");
+    }
     let src = s(panel, "source");
     let mut src_name = name(src);
     if src_name.is_empty() {
@@ -376,8 +394,16 @@ pub fn meta_text(panel: &Value, d: Option<&Value>, sources: &[Value], groups: &[
 pub fn notes(d: &Value) -> Vec<String> {
     let mut out = Vec::new();
     let all: Vec<&Value> = arr(&d["failed"]).iter().chain(arr(&d["skipped"])).collect();
-    let names =
-        |copying: bool| all.iter().filter(|x| (s(x, "kind") == "copying") == copying).map(|x| s(x, "name")).collect::<Vec<_>>().join("・");
+    // 合わせたデータがどちらも読めない設備は 1 回だけ
+    let names = |copying: bool| {
+        let mut out: Vec<&str> = Vec::new();
+        for n in all.iter().filter(|x| (s(x, "kind") == "copying") == copying).map(|x| s(x, "name")) {
+            if !out.contains(&n) {
+                out.push(n);
+            }
+        }
+        out.join("・")
+    };
     let (wait, bad) = (names(true), names(false));
     if !wait.is_empty() {
         out.push(format!("写しています（写し終えると数に入ります）: {wait}"));

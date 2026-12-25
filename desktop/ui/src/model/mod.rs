@@ -21,6 +21,8 @@ pub mod fmttab;
 pub mod gantt;
 pub mod grid;
 pub mod kpilay;
+pub mod link;
+pub mod linkedit;
 pub mod long;
 pub mod look;
 pub mod lotflow;

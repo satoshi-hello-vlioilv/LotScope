@@ -184,14 +184,7 @@
       （1280×720 で、値と条件の段の下が下のボタンの行に隠れた: 2026-10-colfilter の作った後の採点） */
   function place() {
     if (!el || !st) return;
-    el.style.maxHeight = ""; el.style.top = "";
-    TPA.placeBelow(el, st.anchor);
-    const floor = Math.round(document.querySelector("body > header")?.getBoundingClientRect().bottom || 0) + 8;
-    const need = el.scrollHeight, top = el.getBoundingClientRect().top;
-    if (need > innerHeight - top - 8) {
-      const t = Math.max(floor, innerHeight - need - 8);
-      el.style.top = `${t}px`; el.style.maxHeight = `${innerHeight - t - 8}px`;
-    }
+    TPA.placeFit(el, { anchor: st.anchor, floor: Math.round(document.querySelector("body > header")?.getBoundingClientRect().bottom || 0) + 8 });
   }
   const emit = () => { clearTimeout(emit.t); const q = TPA.clone(st.q); emit.t = setTimeout(() => { emit.t = 0; if (st) st.onChange(q); }, 200); };
   const sel = (attr, opts, cur, label) => `<select class="df-sel" ${attr} aria-label="${esc(label)}">${opts.map(([k, n]) => `<option value="${esc(k)}"${k === cur ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>`;

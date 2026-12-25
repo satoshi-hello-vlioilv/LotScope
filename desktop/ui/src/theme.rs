@@ -178,9 +178,36 @@ pub fn apply(cx: &mut App) {
     t.colors.popover_foreground = c(pal::INK);
 }
 
-/// px の短い書き方（画面のコードで `u(8.)`）。
+thread_local! {
+    /// いま描いている所の縮め（CSS の transform: scale と同じ。組んでいるパネルだけが 1 より小さくなる）
+    static ZOOM: std::cell::Cell<f32> = const { std::cell::Cell::new(1.) };
+}
+
+/// px の短い書き方（画面のコードで `u(8.)`）。縮めて見せる所（zoomed の中）では、縮めた長さ。
 pub fn u(v: f32) -> Pixels {
-    px(v)
+    px(v * zoom())
+}
+
+/// いま描いている所の縮め
+pub fn zoom() -> f32 {
+    ZOOM.with(|z| z.get())
+}
+
+/// f の中の u を z 倍にする（組んでいるパネルを、確定後の大きさで組んだまま縮めて見せる。字・線・間がどれも同じ割合で縮むので、
+/// 字の置き場は確定後と替わらない。置いた後に描く canvas の分は widgets::Zoomed が受け持つ）
+pub fn zoomed<R>(z: f32, f: impl FnOnce() -> R) -> R {
+    let old = ZOOM.with(|c| c.replace(z));
+    let out = f();
+    ZOOM.with(|c| c.set(old));
+    out
+}
+
+/// 地 a に字の色 b を t だけ混ぜる（CSS の color-mix(in srgb)）。
+pub fn mix(a: u32, b: u32, t: f32) -> u32 {
+    [16, 8, 0].iter().fold(0, |acc, sh| {
+        let (x, y) = (((a >> sh) & 255) as f32, ((b >> sh) & 255) as f32);
+        acc | (((x + (y - x) * t).round() as u32) << sh)
+    })
 }
 
 #[cfg(test)]
@@ -271,5 +298,12 @@ mod tests {
             )),
             "dashboard-panels.js の SOURCE_COLOR"
         );
+    }
+
+    /// 組んでいるパネルの縮め: 中の u だけが縮み、出たら元に戻る。
+    #[test]
+    fn zoom_scales_only_inside() {
+        assert_eq!(zoomed(0.5, || (u(10.), zoomed(0.8, || u(10.)))), (px(5.), px(8.)));
+        assert_eq!(u(10.), px(10.));
     }
 }
