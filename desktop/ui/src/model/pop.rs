@@ -39,6 +39,8 @@ pub enum Kind {
     Vf,
     /// 稼働のガントの横の範囲を決める面（状態は DashIn.win）
     Win,
+    /// ロットの流れの下の段から開く面（一覧・色分け。状態は DashIn.lot_face）
+    Lots,
 }
 
 /// 帯の出す物（今の画面の PART_KEYS）と、面の言葉（名前・中身）。
@@ -397,6 +399,8 @@ pub enum Pop {
     Filter(Box<super::dfilter::DfPop>),
     Vf(Box<super::vfilter::PopView>),
     Win(Box<super::win::WinPop>),
+    /// ロットの流れの一覧・色分け
+    Lots(Box<super::lotflow::face::Face>),
 }
 
 /// 日付で決めた期間の短い字（帯の札と同じ）。

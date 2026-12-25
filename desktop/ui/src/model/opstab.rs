@@ -96,7 +96,7 @@ const LOT_PICK: &str = "［キー］を押した列の値で 1 ロットを見�
 const LOT_HINT: &str = "縦は工程（上から流れの順）、横は時刻。棒は作業した時間、線は次の工程までの待ち。期間の前後 62 日まで読み、期間の外の工程も棒にします。リードタイム（LT）＝ 最初の作業開始〜最後の作業終了。待ち ＝ LT − 工程の時間。右の欄で色の付いた待ちは、平均がいちばん長い工程。";
 const LOT_STEPS_HINT: &str = "同じ画面のロットの流れのガントで押した（下の段の「キーで探す」で選んだ）ロットの工程を、ガントと同じ工程の順に 1 行ずつ出します。待ち ＝ それまでの工程の最も遅い作業終了〜その工程の作業開始。工程の平均の待ちより長い所に ▲。×n はその作業に入ったロットの数で、押すとガントで全部が浮きます。対象・キー・期間・条件は、ガントのパネルとそろえてください（そろわないと、選んだロットがこの表に入らないことがあります）。";
 /// LT の長さで色分けする選びの名前
-const LT_NAME: &str = "LT の長さ（短い・ふつう・長い・作業中）";
+const LT_NAME: &str = "LT の長さ（短い・ふつう・長い・途中）";
 
 /// この段で組める稼働の形か。
 pub fn ported(p: &Value) -> bool {
@@ -175,6 +175,13 @@ fn pickable(f: &Value) -> bool {
     !truthy(&f["date"])
         && !["年月日", "日時", "時分秒", "時刻"].iter().any(|w| c.contains(w))
         && (!truthy(&f["numeric"]) || (1..=60).contains(&kinds))
+}
+
+/// 色分けに使える列の名（値の種類が 60 まで。keys の列は除く）
+pub fn few_cols(fs: &Value, keys: &Value) -> Vec<String> {
+    let keys = arr(keys);
+    let ok = |f: &&Value| few(f) && !truthy(&f["error"]) && !keys.contains(&f["column"]);
+    arr(fs).iter().filter(ok).map(|f| s(f, "column").to_string()).collect()
 }
 
 fn few(f: &Value) -> bool {
@@ -427,7 +434,23 @@ fn lot_vm(c: &Compose, ans: Option<&Value>, start: Vec<Ctl>, end: Vec<Ctl>, sel:
         };
         rows.push(("同じ時刻", if let Some(t) = hint { hinted(merge, t) } else { merge }));
         rows.push(("待ちの線", seg("de-othread", "thread", &[("", "直線"), ("curve", "滑らか")])));
-        rows.push(("色分け", vec![sel("de-ocolor")]));
+        // パネルの「色 ▾」で替えて見ている間は、組みの色と、当てると残ることを添える
+        let from = c.color_from.as_deref().filter(|f| *f != s(o, "color"));
+        let color = vec![sel("de-ocolor")];
+        rows.push((
+            "色分け",
+            if let Some(f) = from {
+                let had = keys(&c.p);
+                let name = match (f, had.as_slice()) {
+                    ("", [k, _, ..]) => format!("{k}ごと"),
+                    ("", _) => "ロットごと".into(),
+                    (f, _) => super::lotflow::face::color_name(f, ""),
+                };
+                hinted(color, &format!("パネルの「色 ▾」で替えて見ている色です（組みは「{name}」）。当てると組みに残ります"))
+            } else {
+                color
+            },
+        ));
         rows.push(("棒の名", vec![sel("de-olabel")]));
     }
     let parts = LOT_PARTS.into_iter().filter(|_| !steps).collect();

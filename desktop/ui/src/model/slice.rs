@@ -218,6 +218,8 @@ pub struct Ask<'a> {
     pub quick: &'a Value,
     /// 稼働のガントの横の範囲（この PC の見え方 gwin）
     pub win: &'a Value,
+    /// ロットの流れの色分け（この PC の見え方 lcolor）
+    pub color: &'a Value,
     /// 帯を出さない（効きもしない）
     pub off: bool,
     pub can_equip: &'a dyn Fn(&str) -> bool,
@@ -227,7 +229,8 @@ impl Ask<'_> {
     pub fn asked(&self, p: &Value) -> Value {
         let sliced = slice(p, slice_of(p, self.slice, self.off), self.can_equip);
         let merged = merge(&sliced, &self.quick[s(p, "id")]);
-        super::win::with_view(&with_picks(&merged, &pick_filters(self.panels, p, self.picks)), self.win)
+        let seen = super::win::with_view(&with_picks(&merged, &pick_filters(self.panels, p, self.picks)), self.win);
+        super::lotflow::face::with_color(&seen, self.color, false)
     }
 
     /// 帯のスライサーがこのパネルに効くか → (期間, 設備)。

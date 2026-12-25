@@ -77,7 +77,7 @@ impl Ink {
 }
 
 fn shade(a: f32, y: f32, blur: f32) -> BoxShadow {
-    BoxShadow { color: alpha(SHADE, a), offset: point(px(0.), u(y)), blur_radius: u(blur), spread_radius: px(0.), inset: false }
+    BoxShadow { color: alpha(SHADE, a), offset: point(px(0.), u(y)), blur_radius: u(blur / 2.), spread_radius: px(0.), inset: false }
 }
 
 /// パネルの面に枠と地を当てる（.db-p.is-frame-*）。edit … 編集の面（枠の線は編集の枠 1.5 が上書きするので、帯・線・縁の色は見ているときだけ。
@@ -270,10 +270,15 @@ pub fn style_icon(c: u32, style: &str) -> Div {
 
 /// 枠の見本（.de-frame i: 18×14・角 3・白い地・淡い縁と小さな影。枠ごとに帯・線・地・影・夜）。
 pub fn frame_icon(frame: &str) -> Div {
-    let i =
-        div().flex_none().w(u(18.)).h(u(14.)).rounded(u(3.)).bg(hex(pal::SURFACE)).border_1().border_color(hex(ICON_LINE)).shadow(vec![
-            BoxShadow { color: alpha(0, 0.08), offset: point(px(0.), u(1.)), blur_radius: u(2.), spread_radius: px(0.), inset: false },
-        ]);
+    let i = div()
+        .flex_none()
+        .w(u(18.))
+        .h(u(14.))
+        .rounded(u(3.))
+        .bg(hex(pal::SURFACE))
+        .border_1()
+        .border_color(hex(ICON_LINE))
+        .shadow(vec![crate::widgets::drop_shadow(0., 1., 2., alpha(0, 0.08))]);
     match frame {
         "emph" => i.bg(hex(0xe6eef7)).border_color(hex(0x9db5d2)),
         "accent" => i.border_l(u(4.)).border_color(hex(pal::H_INPUT)),

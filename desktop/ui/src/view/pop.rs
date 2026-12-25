@@ -38,6 +38,7 @@ pub fn render(p: &Pop, win_w: f32, win_h: f32, f: &Fields, cx: &mut Cx) -> Div {
         Pop::SaveAs(v) => save_as(v, f, cx),
         Pop::Filter(v) => super::dfilter::render(v, f, win_h, cx),
         Pop::Vf(v) => super::dfilter::vf_pop(v, f, win_h, cx),
+        Pop::Lots(v) => super::lotface::render(v, cx),
         Pop::Win(v) => super::win::pop(v, f, cx),
         Pop::Cfg(c) => cfg(c, cx),
     }

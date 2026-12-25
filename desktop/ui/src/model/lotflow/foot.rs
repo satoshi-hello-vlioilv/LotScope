@@ -7,9 +7,17 @@ use serde::Serialize;
 
 /// 探す欄の幅（ふつう・詰めた形の下限）と、段の中の間
 pub const FIND: f32 = 118.;
-const FIND_MIN: f32 = 88.;
+const FIND_MIN: f32 = 80.;
+/// 溢れと見ない端数（今の画面の spill と同じ。入る入らないの境で、画面の倍率の丸めで畳み方が変わらないように）
+const SPILL: f32 = 0.5;
 pub const GAP: f32 = 12.;
 pub const LEGEND_GAP: f32 = 10.;
+/// この PC で色を替えている印
+pub const OVER: &str = "⟲ この PC";
+/// 狭いときの印（OVER の頭の字だけ。戻す口「⟲ 組んだ色…に戻す」と同じ字。青い地だけにしない）
+pub const OVER_MARK: &str = "⟲";
+/// 隣どうしを 2 色で分ける凡例の、短い形（何を分けるかは「色 ▾」の名が、何色かは見本が言う）
+pub const ALT: &str = "交互";
 pub const HINT: &str = "ロットを押すと選び、ほかの工程の同じロットも浮きます";
 
 /// 選んだロットの札
@@ -26,7 +34,8 @@ pub enum Picked {
         word: String,
         n: usize,
         mems: Vec<(String, String, bool)>,
-        more: usize,
+        /// 畳んだ札のキー（「＋n ▾」）
+        more: Vec<String>,
     },
 }
 
@@ -43,6 +52,12 @@ pub struct Foot {
     pub legend_n: usize,
     /// 描いた数に順の名を付けるか
     pub order: bool,
+    /// 色の凡例を短い名（short_name）で出すか
+    pub brief: bool,
+    /// 「色 ▾」に色分けの名を出すか
+    pub named: bool,
+    /// 「色 ▾」の替えた印を「この PC」の字で出すか（畳むと OVER_MARK の 1 字）
+    pub tag: bool,
 }
 
 /// 段に並べる物
@@ -50,27 +65,43 @@ pub(super) struct Row<'a> {
     pub w: f32,
     pub legend: &'a [(Vec<u32>, String)],
     pub legend_more: usize,
+    /// 凡例の名に短い形があるか（LT の長さの範囲・隣どうしの 2 色）
+    pub brief: bool,
     pub shown: Option<&'a (String, usize, usize)>,
     pub note: Option<&'a FitNote>,
     /// 「▼ あと n レーン」の字
     pub cue: &'a str,
+    pub color: &'a super::face::Button,
     /// 引き出しを出すか（頭が LT を言うので、札では繰り返さない）
     pub det: bool,
 }
 
 impl Row<'_> {
-    fn legend_w(&self, sc: &Scene, k: usize) -> f32 {
+    fn legend_w(&self, sc: &Scene, k: usize, brief: bool) -> f32 {
         let word = |t: &str| (sc.measure)(t, 12., true);
-        let one = |(cs, t): &(Vec<u32>, String)| cs.len() as f32 * 12. + (cs.len() as f32 - 1.) * SWATCH_GAP + 4. + word(t);
+        let one = |(cs, t): &(Vec<u32>, String)| {
+            cs.len() as f32 * 12. + (cs.len() as f32 - 1.) * SWATCH_GAP + 4. + word(if brief { short_name(t) } else { t })
+        };
         let more = self.legend.len() - k + self.legend_more;
         let rest = if more > 0 { LEGEND_GAP + (sc.measure)(&format!("ほか {more}"), 12., false) } else { 0. };
         self.legend[..k].iter().map(one).sum::<f32>() + LEGEND_GAP * k.saturating_sub(1) as f32 + rest
     }
 
+    /// 「色 ▾」の幅（左の間も。余白 8・枠 1・点 17・間 5。名と「この PC」の印）
+    fn color_w(&self, sc: &Scene, named: bool, tag: bool) -> f32 {
+        let plain = |t: &str| (sc.measure)(t, 12., false);
+        let name = if named { 5. + (sc.measure)(&self.color.name, 12., true) } else { 0. };
+        let tag = if self.color.over { 5. + 8. + (sc.measure)(if tag { OVER } else { OVER_MARK }, 11., true) } else { 0. };
+        GAP + 18. + 17. + 5. + plain("色") + name + tag + 5. + plain("▾")
+    }
+
     /// 右の物（描いた数・前から描く）の幅（左の間も）
     fn right_w(&self, sc: &Scene, order: bool) -> f32 {
         let word = |t: &str| (sc.measure)(t, 12., true);
-        let shown = |(o, n, all): &(String, usize, usize)| GAP + word(&shown_text(o, *n, *all, order));
+        // 描いていないロットがあれば、一覧を開く口（余白 6・枠 1・▾）
+        let shown = |(o, n, all): &(String, usize, usize)| {
+            GAP + word(&shown_text(o, *n, *all, order)) + if n < all { 14. + 4. + (sc.measure)("▾", 10., true) } else { 0. }
+        };
         let note = match self.note {
             Some(FitNote::All(t)) => {
                 let cue = if self.cue.is_empty() { 0. } else { word(self.cue) + 8. };
@@ -81,6 +112,15 @@ impl Row<'_> {
         };
         self.shown.map_or(0., shown) + note
     }
+}
+
+/// 凡例の短い名（「短い 〜23.0h」→「短い」・「途中（まだ流れている）」→「途中」・「隣の鋳造番号を 2 色で交互」→「交互」）。
+/// 値の名をそのまま出す凡例には使わない（Row.brief）
+pub fn short_name(t: &str) -> &str {
+    if t.ends_with(ALT) {
+        return ALT;
+    }
+    t.split([' ', '（']).next().unwrap_or(t)
 }
 
 pub fn shown_text(order: &str, n: usize, all: usize, with: bool) -> String {
@@ -97,7 +137,15 @@ pub(super) fn foot(sc: &Scene, row: &Row) -> Foot {
     let plain = |t: &str| (sc.measure)(t, 12., false);
     let at = |k: &String| sc.all.iter().position(|l| l.key == *k);
     let set: Vec<usize> = pick.keys.iter().filter_map(at).collect();
-    let mut f = Foot { find: pick.find.clone(), find_w: FIND, legend_n: row.legend.len(), order: true, ..Default::default() };
+    let mut f = Foot {
+        find: pick.find.clone(),
+        find_w: FIND,
+        legend_n: row.legend.len(),
+        order: true,
+        named: true,
+        tag: true,
+        ..Default::default()
+    };
     if !pick.miss.is_empty() {
         f.miss = format!("「{}」に当たるロットはありません（この期間・条件のロットから探します）", pick.miss);
     }
@@ -113,7 +161,7 @@ pub(super) fn foot(sc: &Scene, row: &Row) -> Foot {
         12. + 10. + 6. + word(&name(l)) + if l.split { 6. + word(SPLIT) } else { 0. } + if lt_w > 0. { 6. + lt_w } else { 0. } + 6. + 24.
     };
     let head_w = |said: bool| 12. + if said { word(pick.word()) + 4. } else { 0. } + word(&count) + 6. + 24.;
-    let more_w = |n: usize| if n > 0 { word(&format!("＋{n}")) + 20. } else { 0. };
+    let more_w = |n: usize| if n > 0 { word(&format!("＋{n}")) + 14. + 4. + (sc.measure)("▾", 10., true) + 6. } else { 0. };
     let set_w = |said: bool, r: &std::ops::Range<usize>| {
         head_w(said) + sizes[r.clone()].iter().sum::<f32>() + 6. * r.len() as f32 + more_w(sizes.len() - r.len())
     };
@@ -131,23 +179,42 @@ pub(super) fn foot(sc: &Scene, row: &Row) -> Foot {
             0.
         } + if f.miss.is_empty() { 0. } else { GAP + word(&f.miss) }
             + if f.hint { GAP + plain(HINT) } else { 0. };
-        let legend = if f.legend_n > 0 { GAP + row.legend_w(sc, f.legend_n) } else { 0. };
-        f.find_w + legend + area + row.right_w(sc, f.order)
+        let legend = if f.legend_n > 0 { GAP + row.legend_w(sc, f.legend_n, f.brief) } else { 0. };
+        f.find_w + row.color_w(sc, f.named, f.tag) + legend + area + row.right_w(sc, f.order)
     };
-    let bad = |f: &Foot, said: bool, mems: &std::ops::Range<usize>| need(f, said, mems) > row.w;
-    // 使い方の一言 → 色の凡例を後ろから（1 つは残す）→ 札の言い方 → 札を入るだけ → 探す欄 → 描いた数の順の名 → 色の凡例
+    let find_w = |f: &Foot| (plain(if f.find.is_empty() { "キーで探す" } else { &f.find }) + 18.).clamp(FIND_MIN, FIND);
+    let bad = |f: &Foot, said: bool, mems: &std::ops::Range<usize>| need(f, said, mems) > row.w + SPILL;
+    // 使い方の一言 → 凡例の範囲の字 →（選んでいなければ）探す欄・描いた数の順の名 →「この PC」→ 色の凡例を後ろから（1 つは残す）→ 色分けの名 → 札の言い方 → 札を入るだけ → 探す欄 → 描いた数の順の名 → 色の凡例
     if bad(&f, said, &mems) {
         f.hint = false;
     }
+    if bad(&f, said, &mems) {
+        f.brief = row.brief;
+    }
+    // 何色が何かと、何で色分けしたかは、探す欄の広さと順の名より先に残す（図に多い色の意味が「ほか 3」に隠れていた）
+    if pick.keys.is_empty() && f.miss.is_empty() {
+        if bad(&f, said, &mems) {
+            f.find_w = find_w(&f);
+        }
+        if bad(&f, said, &mems) {
+            f.order = false;
+        }
+    }
+    if bad(&f, said, &mems) {
+        f.tag = false;
+    }
     while f.legend_n > 1 && bad(&f, said, &mems) {
         f.legend_n -= 1;
+    }
+    if bad(&f, said, &mems) {
+        f.named = false;
     }
     if one.is_none() && bad(&f, said, &mems) {
         said = false;
     }
     let thin = |f: &Foot, said: bool| {
         // 札のほかの物を除いた幅（畳んだ数の口の分も）
-        let room = row.w - need(f, said, &(on..on)) + more_w(sizes.len());
+        let room = row.w + SPILL - need(f, said, &(on..on)) + more_w(sizes.len());
         let all = 0..sizes.len();
         if sizes.is_empty() || !bad(f, said, &all) {
             all
@@ -159,16 +226,20 @@ pub(super) fn foot(sc: &Scene, row: &Row) -> Foot {
         mems = thin(&f, said);
     }
     if bad(&f, said, &mems) {
-        f.find_w = (plain(if f.find.is_empty() { "キーで探す" } else { &f.find }) + 14.).clamp(FIND_MIN, FIND);
+        f.find_w = find_w(&f);
         mems = thin(&f, said);
     }
     if bad(&f, said, &mems) {
         f.order = false;
         mems = thin(&f, said);
     }
-    if bad(&f, said, &mems) && !(pick.keys.is_empty() && f.miss.is_empty()) {
+    if bad(&f, said, &mems) {
         f.legend_n = 0;
         mems = thin(&f, said);
+        // 凡例を外して空いたら、色分けの名を戻す（見本も名も無いと、何の色か分からない）
+        let named = f.named;
+        f.named = true;
+        f.named = named || !bad(&f, said, &mems);
     }
     for short in [full.split('・').next().unwrap_or(""), ""] {
         if bad(&f, said, &mems) {
@@ -182,7 +253,7 @@ pub(super) fn foot(sc: &Scene, row: &Row) -> Foot {
         (!pick.keys.is_empty()).then(|| Picked::Set {
             word: if said { pick.word().into() } else { String::new() },
             n: pick.keys.len(),
-            more: sizes.len() - mems.len(),
+            more: (0..sizes.len()).filter(|i| !mems.contains(i)).map(|i| sc.all[set[i]].key.clone()).collect(),
             mems: mems.map(|i| (sc.all[set[i]].key.clone(), names[i].clone(), i == on)).collect(),
         })
     };

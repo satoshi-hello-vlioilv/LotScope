@@ -10,6 +10,7 @@ pub mod gantt;
 pub mod header;
 pub mod long;
 pub mod look;
+pub mod lotface;
 pub mod lotflow;
 pub mod lotsteps;
 pub mod menu;

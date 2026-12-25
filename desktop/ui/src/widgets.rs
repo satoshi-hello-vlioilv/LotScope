@@ -39,15 +39,15 @@ pub fn text_w(window: &Window, t: &str, size: f32, bold: bool) -> f32 {
     window.text_system().shape_line(SharedString::from(t.to_string()), px(size), &[run], None).width.as_f32()
 }
 
+/// 落とす影を CSS の box-shadow（横 縦 ぼかし 色）と同じ数で。GPUI の blur_radius は標準偏差そのもの、CSS のぼかしは標準偏差の 2 倍なので半分にする
+/// （CSS の数をそのまま渡すと 2 倍に広がり、面の下の札まで灰色に染めた。版 3.193.0）。
+pub fn drop_shadow(x: f32, y: f32, blur: f32, color: Hsla) -> BoxShadow {
+    BoxShadow { color, offset: point(px(x), px(y)), blur_radius: px(blur / 2.), spread_radius: px(0.), inset: false }
+}
+
 /// 小さな影（CSS の --shadow-sm: 0 1px 3px rgba(20,40,55,.06)）。
 pub fn shadow_sm() -> Vec<BoxShadow> {
-    vec![BoxShadow {
-        color: alpha(0x142837, 0.06),
-        offset: point(px(0.), px(1.)),
-        blur_radius: px(3.),
-        spread_radius: px(0.),
-        inset: false,
-    }]
+    vec![drop_shadow(0., 1., 3., alpha(0x142837, 0.06))]
 }
 
 /// 絵の種類（16 の升の線の絵。今の画面の SVG と同じ形。タブの印は templates/index.html と app.js の *_ICON）。
@@ -608,13 +608,7 @@ pub fn pop_box(w: f32) -> Div {
         .border_1()
         .border_color(hex(pal::POP_LINE))
         .rounded(u(10.))
-        .shadow(vec![BoxShadow {
-            color: alpha(0x0c2230, 0.22),
-            offset: point(px(0.), px(10.)),
-            blur_radius: px(28.),
-            spread_radius: px(0.),
-            inset: false,
-        }])
+        .shadow(vec![drop_shadow(0., 10., 28., alpha(0x0c2230, 0.22))])
         .text_size(u(13.))
         .text_color(hex(pal::INK))
 }
@@ -829,4 +823,16 @@ pub fn select_opt(label: impl Into<SharedString>, on: bool) -> Div {
 /// 選びの段の見出し（optgroup）。
 pub fn select_group(label: impl Into<SharedString>) -> Div {
     div().px(u(10.)).pt(u(6.)).pb(u(2.)).text_size(u(11.5)).font_weight(FontWeight::BOLD).text_color(hex(pal::MUTED)).child(label.into())
+}
+
+#[cfg(test)]
+mod shadow_tests {
+    use super::*;
+
+    /// 影のぼかしは CSS の数で渡す。GPUI は標準偏差で描くので半分（そのまま渡すと 2 倍に広がる）
+    #[test]
+    fn a_shadow_spreads_as_in_css() {
+        let s = drop_shadow(0., 10., 28., hex(0));
+        assert_eq!((s.blur_radius, s.offset.y, s.spread_radius), (px(14.), px(10.), px(0.)));
+    }
 }

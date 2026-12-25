@@ -174,13 +174,7 @@ pub fn render(v: &View, c: &Ctx, window: &Window, cx: &mut Cx) -> Stateful<Div> 
         .bg(hex(pal::SURFACE))
         .rounded(u(12.))
         .overflow_hidden()
-        .shadow(vec![BoxShadow {
-            color: alpha(0x0a1423, 0.35),
-            offset: point(px(0.), px(18.)),
-            blur_radius: px(48.),
-            spread_radius: px(0.),
-            inset: false,
-        }])
+        .shadow(vec![crate::widgets::drop_shadow(0., 18., 48., alpha(0x0a1423, 0.35))])
         .child(head(v, c, cx))
         .child(main);
     div()

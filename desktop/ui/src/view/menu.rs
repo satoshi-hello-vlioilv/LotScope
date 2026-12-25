@@ -7,7 +7,7 @@ use crate::probe::{self, Row};
 use crate::theme::{pal, u};
 use crate::widgets::{alpha, glyph_icon, hex, icon, line};
 use gpui::prelude::*;
-use gpui::{div, point, px, BoxShadow, Context, Div, FontWeight};
+use gpui::{div, px, Context, Div, FontWeight};
 
 pub fn render(m: &Menu, cx: &mut Context<Dashboard>) -> Div {
     if m.more {
@@ -24,13 +24,7 @@ pub fn render(m: &Menu, cx: &mut Context<Dashboard>) -> Div {
             .border_1()
             .border_color(hex(pal::POP_LINE))
             .rounded(u(10.))
-            .shadow(vec![BoxShadow {
-                color: alpha(0x0c2230, 0.22),
-                offset: point(px(0.), px(18.)),
-                blur_radius: px(44.),
-                spread_radius: px(0.),
-                inset: false,
-            }])
+            .shadow(vec![crate::widgets::drop_shadow(0., 18., 44., alpha(0x0c2230, 0.22))])
             .text_size(u(13.))
             .text_color(hex(pal::INK)),
     );
@@ -125,13 +119,7 @@ fn more(m: &Menu, cx: &mut Context<Dashboard>) -> Div {
             .border_1()
             .border_color(hex(pal::POP_LINE))
             .rounded(u(10.))
-            .shadow(vec![BoxShadow {
-                color: alpha(0x0c2230, 0.22),
-                offset: point(px(0.), px(18.)),
-                blur_radius: px(44.),
-                spread_radius: px(0.),
-                inset: false,
-            }])
+            .shadow(vec![crate::widgets::drop_shadow(0., 18., 44., alpha(0x0c2230, 0.22))])
             .text_color(hex(pal::INK)),
     );
     for r in &m.rows {

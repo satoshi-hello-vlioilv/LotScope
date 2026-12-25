@@ -66,7 +66,7 @@ if (ONLY) {
 }
 /** ロットの流れの下の段の選んだロットの所（探す欄の字・当たらない一言・使い方・札）と、工程表（頭・行の字）。GPUI の見せる値から */
 const gPick = (f) => { const p = f.pick && (f.pick.One || f.pick.Set);
-  return [f.find, f.miss, f.hint ? "使い方" : "", !p ? "" : f.pick.One ? `${p.name}${p.split ? "⚠" : ""}${p.lt}` : `${p.word}${p.n}:${p.mems.map((m) => m[1] + (m[2] ? "*" : "")).join(",")}${p.more ? `＋${p.more}` : ""}`].join("|"); };
+  return [f.find, f.miss, f.hint ? "使い方" : "", !p ? "" : f.pick.One ? `${p.name}${p.split ? "⚠" : ""}${p.lt}` : `${p.word}${p.n}:${p.mems.map((m) => m[1] + (m[2] ? "*" : "")).join(",")}${p.more.length ? `＋${p.more.length}` : ""}`].join("|"); };
 const gSteps = (s, show, lt) => ({ head: [s.name, lt ? s.lt : "", s.split ? "⚠" : "", show[2] ? (s.long ? `長い待ち${s.long[0]}工程・計${s.long[1]}` : "長い待ちなし") : "", show[1] ? `凡例${show[0] ? "＋" : ""}` : ""].join("|"),
   rows: s.rows.map((r) => [r.name + (r.n > 1 ? `×${r.n}` : ""), ...r.cells.slice(0, 3), (r.long ? "▲" : "") + r.cells[3], r.bar.map((x) => (x * 100).toFixed(1)).join("+")].join("|")) });
 /** 手順の字（「名=値」・「名」）→ 今の画面の印の選び方 */
@@ -106,6 +106,13 @@ const webSel = (name) => {
       one: `:nth-child(${n} of .lg-mem:not([hidden]))`, focus: `:nth-child(${n} of .lg-ttab:not([hidden]))`, step: `.lg-tstep .lg-tgo${lp[3] === "prev" ? ":first-child" : ":last-child"}`,
       unpick: `${lp[3] ? ".lg-det" : ".og-foot"} [data-lg-unpick]`, batch: `tbody tr:nth-child(${n}) .lg-batch`, more: ".lg-tmore" }[lp[1]]}`;
   }
+  // 目盛りの帯（なぞる・ホイール・ダブルクリック）・拡大中の札・下の段の口（描いた数・畳んだ札・色）と、開いた面の行（段 G2c-4h-3。lg-row=<ロットのキー〈間は空き〉>・lc-pick=<色分け>）
+  const lz = /^(lg-(?:plot|unzoom|shown|hid)|lc-open)=(.+)$/.exec(name);
+  if (lz) return `#dashGrid .db-p[data-id=${JSON.stringify(lz[2])}] ${{ "lg-plot": ".lg-plot", "lg-unzoom": "[data-lg-unzoom]", "lg-shown": "[data-lg-shown]", "lg-hid": "[data-lg-hid]", "lc-open": "[data-lc-open]" }[lz[1]]}`;
+  if (name.startsWith("lg-row=")) return `.lg-rest [data-lg-one="${name.slice(7).replaceAll(" ", "\u001f")}"]`;
+  if (name.startsWith("lc-pick=")) return `.lgc-pop .lgc-it[data-lc-pick=${JSON.stringify(name.slice(8))}]`;
+  if (name === "lc-back") return ".lgc-pop .lgc-back";
+  if (name === "lc-calc") return ".lgc-pop [data-lc-calc]";
   if (name.startsWith("ow-")) return `.ow-pop ${stepSel(name)}`;
   // 数の印（段 G2b。GPUI は dr=<パネル>|<印の字>）
   if (name.startsWith("dr=")) { const at = name.indexOf("|"); return `#dashGrid .db-p[data-id=${JSON.stringify(name.slice(3, at))}] [data-dr=${JSON.stringify(name.slice(at + 1))}]`; }
@@ -305,6 +312,8 @@ function textOf(vm) {
         scroll: !!v.view, legend: v.low === 2 ? "" : v.legend.map(([cs, t]) => `${cs.map(hx).join("+")}${t}`).join("|"), keys: `${v.keys.map(([k, t]) => `${k.Word || k.Name || ""}${t}`).join("")}`,
         lowkey: T(v.head, "LowKey", "LowNote").join(""), shown: v.low === 2 ? T(v.head, "Low").join("") : v.shown ? `${v.shown[0]}に ${v.shown[1]}／${v.shown[2]} ロット` : "", note: v.note === "Front" ? "↕ 全部描く" : v.note ? `${v.note.All}前から描く` : "",
         pick: v.low === 2 ? "" : gPick(v.foot), sel: [v.lots.filter((l) => l.on).length, v.lots.filter((l) => l.on).flatMap((l) => l.items).filter((x) => x.Wait).length].join(","),
+        hint: T(v.head, "Hint").join(""), zoom: v.zoom ? `拡大中 ${v.zoom}⟲ 元の範囲` : "", over: v.head.filter((x) => x.Over).map((x) => `${Math.round(x.Over.x)}+${Math.round(x.Over.w)}`).join(","),
+        color: v.low === 2 ? "" : `色${v.foot.named ? ` ${v.color.name}` : ""}${v.color.over ? (v.foot.tag ? "・この PC" : "・⟲") : ""}${v.foot.brief && v.foot.legend_n ? "・短い名" : ""}`,
         drawer: v.drawer ? gSteps(v.drawer.steps, v.drawer.show, true) : null, tip: v.tip.join("|") };
     }
     // 工程表のパネル（版 3.192.0）
@@ -358,6 +367,10 @@ function textOf(vm) {
       groups: v.groups.map((g) => ({ name: g.name, count: g.name ? g.count : "", mark: g.name ? (g.mixed ? "~" : g.all ? "*" : "") : "", members: g.members.map(([m, on]) => `${m}${on ? "*" : ""}`) })) };
     // 打つ欄は欄の中の字そのもの（vm_dump の typed。今の画面の type=date の value は 2026-10-01 の形、GPUI の欄は 2026/10/01 と見せる）
     const day = (t) => t.replaceAll("/", "-");
+    // ロットの流れの下の段から開く面（段 G2c-4h-3）
+    const way = (x) => `${x.name}${x.sub ? `|${x.sub}` : ""}${x.on ? "*" : ""}${x.colors.length ? `:${x.colors.map(hx).join("+")}` : ""}`;
+    if (v.List) return { kind: "LotList", head: v.List.head, rows: v.List.rows.map((r) => `${hx(r.color)}${r.name}|${r.lt}`) };
+    if (v.Color) return { kind: "LotColor", back: v.Color.back ? v.Color.back[1] : "", keys: v.Color.keys.map(way), state: v.Color.state.map(way), cols: v.Color.cols ? v.Color.cols.map(way) : "wait" };
     if (k === "Win") return { kind: k, title: v.title, rows: v.rows.map(([n, cs]) => `${n}:${cs.map(owChip).join(",")}`),
       edges: v.edges.map((e, i) => `${e.name}:${day(typed[i])} ${e.time}:${e.steps.map((c) => c.text).join(",")}`), at: v.at == null ? "" : (v.at * 100).toFixed(1), say: v.say };
     if (k === "Date") return { kind: k, title: v.title, first: v.first, days: v.days.map((x) => `${x.n}${x.end ? "E" : x.inside ? "I" : ""}${x.today ? "T" : ""}`), say: v.say, from: day(typed[0]), to: day(typed[1]), clear: v.range };
@@ -640,6 +653,7 @@ function drillOf(v, rows) {
 function webText() {
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const tx = (el) => (el ? el.textContent : "");
+  const rgbHex = (c) => `#${c.match(/\d+/g).slice(0, 3).map((y) => (+y).toString(16).padStart(2, "0")).join("")}`;
   const shown = (el) => !!el && !el.hidden && getComputedStyle(el).display !== "none";
   const tabs = $$(".screen-tabs .screen-tab").filter((b) => shown(b) && !b.classList.contains("tab-more")).map((b) => tx($(".tab-name", b)));
   const mb = $("#modeBadge");
@@ -697,6 +711,13 @@ function webText() {
     pop = { kind: "Date", title: tx($(".ds-calh b", pe)), first: $$(".ds-cal > span", pe).length,
       days: $$(".ds-day", pe).map((b) => `${b.textContent}${b.classList.contains("is-end") ? "E" : b.classList.contains("is-in") ? "I" : ""}${b.classList.contains("is-today") ? "T" : ""}`),
       say: tx($(".ds-calsay", pe)), from: $("[data-ds-from]", pe).value, to: $("[data-ds-to]", pe).value, clear: !!$("[data-ds-dateclear]", pe) };
+  } else if ($(".lg-rest")) {
+    pop = { kind: "LotList", head: tx($(".lg-rest-h")), rows: $$(".lg-rest [data-lg-one]").map((b) => `${rgbHex(getComputedStyle($("i", b)).backgroundColor)}${tx($("b", b))}|${tx($("small", b))}`) };
+  } else if (pe && pe.classList.contains("lgc-pop")) {
+    const way = (b) => { const s = $("span", b), sm = $("small", s), pv = $$(".lgc-pv i", b);
+      return `${tx(s.firstChild)}${sm ? `|${tx(sm)}` : ""}${b.classList.contains("on") ? "*" : ""}${pv.length ? `:${pv.map((i) => rgbHex(getComputedStyle(i).backgroundColor)).join("+")}` : ""}`; };
+    const of = (c) => $$(`.lgc-s${c} .lgc-it`, pe).map(way);
+    pop = { kind: "LotColor", back: tx($(".lgc-back", pe)), keys: of("k"), state: of("s"), cols: /読んでいます/.test(tx($(".lgc-sc", pe))) ? "wait" : of("c") };
   } else if (pe && pe.classList.contains("ow-pop")) {
     // 稼働のガントの横の範囲を決める面（段 G2c-4f）
     const lab = (r) => tx($(".ow-l", r)), rows = $$(".ow-row", pe), i = $(".ow-bar i", pe);
@@ -825,8 +846,10 @@ function webText() {
       return { kind: "Lots", head: [...$$(".og-tick, .og-dayl", sv), ...$$("text.og-nowl", sv), ...$$(".lg-head, .lg-headn", sv), ...$$(".lg-expallt", sv)].map(tx), avghead: t("text.og-head").join(""), lanes: $$(".lg-lane", sv).map(lane), bands: t(".lg-bandn"),
         counts: $$(".lg-n", sv).filter(shown).map(tx).sort(), labels: t(".lg-lab").sort(), marks: [n(".lg-grid"), n(".og-day"), n(".og-now"), sv.classList.contains("is-nostr") ? 0 : n(".lg-str"), bead.length, n("rect.og-run"), n(".lg-open"), n(".lg-end"), n(".lg-cov")].join(","),
         at: bead.map((x) => ["x", "y", "width", "height"].map((k) => nx(x, k)).join(" ")).sort().slice(0, 24), colors: [...new Set(bead.map((x) => x.getAttribute("fill").toLowerCase()))].sort().join(","), scroll: !!$(".lg-scroll", lw),
-        legend: (shown(ft) ? $$(".lg-cleg > span[title]", lw) : []).map((x) => `${$$("i", x).map((i) => hex6(i.style.backgroundColor)).join("+")}${tx(x)}`).join("|"), keys: $$(".lg-keyrow .og-key > span", lw).filter((x) => x.getClientRects().length).map(tx).join(""), lowkey: $$(".lg-lleg, .lg-note", lw).map(tx).join(""), shown: tx($(".lg-lown:not(.lg-lleg)", sv) || $(".lg-shown", ft)).replace("▾", ""), note: tx($(".lg-allon, .lg-allbtn", ft)).replace(/^▼ あと \d+ レーン/, ""),
+        legend: (shown(ft) ? $$(".lg-cleg > span[title]:not(.lgc-more)", lw) : []).map((x) => `${$$("i", x).map((i) => hex6(i.style.backgroundColor)).join("+")}${tx(x)}`).join("|"), keys: $$(".lg-keyrow .og-key > span", lw).filter((x) => x.getClientRects().length).map(tx).join(""), lowkey: $$(".lg-lleg, .lg-note", lw).map(tx).join(""), shown: tx($(".lg-lown:not(.lg-lleg)", sv) || $(".lg-shown", ft)).replace("▾", ""), note: tx($(".lg-allon, .lg-allbtn", ft)).replace(/^▼ あと \d+ レーン/, ""),
         pick: shown(ft) ? lgPk(ft) : "", sel: [$$(".lg-lot.is-pick", sv).length, sv.classList.contains("is-one") ? n(".lg-lot.is-pick .lg-wm") : 0].join(","),
+        hint: t(".lg-zhint").join(""), zoom: tx($("[data-lg-unzoom]", lw)), over: $$(".lg-ov, .lg-ovw", sv).map((x) => `${nx(x, "x")}+${nx(x, "width")}`).join(","),
+        color: shown(ft) && $(".lgc-btn", ft) ? `色${seenT($(".lgc-btn b", ft)) ? ` ${tx($(".lgc-btn b", ft))}` : ""}${$(".lgc-tag", ft) ? ($(".lgc-tag.is-short", ft) ? "・⟲" : "・この PC") : ""}${$(".lg-cleg.is-short:not([hidden]) .lgc-rng", ft) ? "・短い名" : ""}` : "",
         drawer: $(".lg-det", lw) ? lgT($(".lg-det", lw)) : null, tip: $$(".lg-tip:not([hidden]) > *").filter(shown).map(tx).join("|") };
     }
     const og = $(".og-svg", p);
@@ -1088,6 +1111,25 @@ function diff(a, b, at = "", out = []) {
   return out;
 }
 
+/** 拡大した図は、図の幅（字の幅が画面と GPUI で 1% ほど違う）の 1px がそのまま範囲の数分になり、棒の置き場・端で切れる棒の数・帯の左の端が
+    数 px ずれる。拡大中の図だけ、数 px の内なら同じと見て、GPUI の側を画面の字にそろえてから比べる（範囲の時刻・色・字の中身は今までどおり比べる） */
+function eased(web, gpui) {
+  const g = structuredClone(gpui);
+  (web.panels || []).forEach((w, i) => {
+    const a = w.body, b = g.panels?.[i]?.body, nums = (t) => String(t).split(/[ +,]/).map(Number);
+    if (!a?.zoom || !b?.zoom) return;
+    const near = (x, y, k) => { const p = nums(x), q = nums(y); return p.length === q.length && p.every((v, j) => Math.abs(v - q[j]) <= k); };
+    if (near(a.over, b.over, 6)) b.over = a.over;
+    if (near(a.marks, b.marks, 1)) b.marks = a.marks;
+    // 棒は左から決まった本数だけ書くので、並びの端の 1〜2 本は入れ替わる
+    const rest = [...b.at], lone = a.at.filter((x) => { const j = rest.findIndex((y) => near(x, y, 3)); if (j >= 0) rest.splice(j, 1); return j < 0; });
+    if (lone.length <= 2) b.at = a.at;
+    const more = [...b.labels], miss = a.labels.filter((x) => { const j = more.indexOf(x); if (j >= 0) more.splice(j, 1); return j < 0; });
+    if (miss.length + more.length <= 1) b.labels = a.labels;
+  });
+  return g;
+}
+
 // GPUI の見せる値を書き出す
 sweepStale();
 const WORK = ownedWork("tpa-vmcheck-");
@@ -1228,6 +1270,15 @@ async function web(s, flow) {
           await settled(page);
           continue;
         }
+        // wheel:名前|n は要素の真ん中でホイールを n 目盛り（−は奥へ〈拡大〉。段 G2c-4h-3）
+        if (st.startsWith("wheel:")) {
+          const [name, n] = st.slice(6).split("|"), el = page.locator(webSel(name)).first(), box = (await el.count()) ? await el.boundingBox() : null;
+          if (!box) { missing = st; break; }
+          await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+          for (let i = 0; i < Math.abs(+n); i++) { await page.mouse.wheel(0, 100 * Math.sign(+n)); await sleep(120); }
+          await settled(page);
+          continue;
+        }
         // drag:名前|dx,dy は引いて置く（段 G2c-1）: 要素の真ん中で押し、升の dx 列・dy 段ぶんを 5 回に分けて動かして離す
         // （升の間は #dashGrid の 1 列目・1 段目の大きさ＋すき間。GPUI の場面の drag: と同じ）
         if (st.startsWith("drag:")) {
@@ -1276,7 +1327,7 @@ async function web(s, flow) {
       if (WEB_SHOTS) { fs.mkdirSync(WEB_SHOTS, { recursive: true }); await page.screenshot({ path: path.join(WEB_SHOTS, `web-act${ACT_NO.get(a.name)}-${s}.png`) }); }
       const web = deep({ ...await page.evaluate(webText), ...clipOf(await page.evaluate(() => window.vmClip || "")) });
       const g = gpuiActs[s][a.name];
-      const ds = missing ? [{ at: "", web: `押す所「${missing}」がありません` }] : g ? kept(a, s, diff(web, g)) : [{ at: "", gpui: "vm_dump が書いていません" }];
+      const ds = missing ? [{ at: "", web: `押す所「${missing}」がありません` }] : g ? kept(a, s, diff(web, eased(web, g))) : [{ at: "", gpui: "vm_dump が書いていません" }];
       check(`${s}: 押す操作「${a.name}」（${a.steps.join(" → ")}${a.web ? `／Web は ${a.web.join(" → ")}` : ""}）の後の字が Web の画面と同じ`, ds.length === 0, ds.slice(0, 12));
       await page.context().close();
     }

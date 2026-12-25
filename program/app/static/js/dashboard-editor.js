@@ -654,18 +654,19 @@
     const ok = calcEdit.name.trim() && chk && chk.ok && !dup;
     // 決めるボタンが押せないときは、何をすれば押せるかを横に言う（版 3.186.0。新しい画面の fcalc::why と同じ）
     const why = ok ? "" : dup ? "別の名前にすると" : !chk ? (calcEdit.name.trim() ? "式を入れると" : "名前と式を入れると") : !chk.ok ? "式を直すと" : "名前を入れると";
+    const eg = calcEdit.kind === "if" ? ["例: 板厚の区分", '例: if([板厚] >= 3, "厚", "薄")'] : ["例: 板厚の差", "例: [出側板厚] - [入側板厚]"];
     return `<div class="de-calc" role="dialog" aria-label="計算列を作る"><div class="de-calchead"><b>${calcEdit.was ? "計算列を直す" : "計算列を作る"}</b><small>このパネルだけの列です。左のカラムの札に並び、行・列・値・条件に使えます</small></div>`
-      + `<label class="de-row"><span class="de-l">名前</span><input id="deCalcName" value="${esc(calcEdit.name)}" maxlength="60" placeholder="例: 板厚の差" aria-label="計算列の名前"></label>`
-      + `<div class="de-row de-top"><span class="de-l">式</span><textarea id="deCalcExpr" rows="2" spellcheck="false" placeholder="例: [出側板厚] - [入側板厚]" aria-label="式">${esc(calcEdit.expr)}</textarea></div>`
+      + `<label class="de-row"><span class="de-l">名前</span><input id="deCalcName" value="${esc(calcEdit.name)}" maxlength="60" placeholder="${eg[0]}" aria-label="計算列の名前"></label>`
+      + `<div class="de-row de-top"><span class="de-l">式</span><textarea id="deCalcExpr" rows="2" spellcheck="false" placeholder="${esc(eg[1])}" aria-label="式">${esc(calcEdit.expr)}</textarea></div>`
       + `<div class="de-row"><span class="de-l"></span><small class="de-hint${chk && !chk.ok ? " is-warn" : ""}" id="deCalcMsg">${dup ? "同じ名前の列があります。別の名前にしてください" : chk ? (chk.ok ? "✓ 読める式です" : esc(chk.error)) : "列は [名前]。＋ − × ÷・文字は '…'。下の部品で組み、「式にする」を押すとここに入ります"}</small></div>`
       + `<details class="de-fbwrap"${calcEdit.expr ? "" : " open"}><summary>部品から作る（式ビルダー）</summary><div class="fb" id="deCalcFb"></div></details>`
       + `<div class="de-calcacts">${calcEdit.was ? '<button type="button" class="pv-btn is-danger" data-de-calcdel>この計算列を消す</button>' : ""}<span class="db-sp"></span>`
       + `<small class="de-hint" id="deCalcWhy">${why && why + (calcEdit.was ? "直せます" : "作れます")}</small>`
       + `<button type="button" class="btn-ghost" data-de-calcx>やめる</button><button type="button" class="btn-primary" data-de-calcok${ok ? "" : " disabled"}>${calcEdit.was ? "直す" : "作る"}</button></div></div>`;
   }
-  function openCalc(name = "") {
+  function openCalc(name = "", kind = "calc") {   // kind ＝ 部品の始まりの形（色分けからは「条件で分ける」）
     const own = ownOf(t.calc);
-    calcEdit = { was: name, name, expr: name ? own[name] || ctx.formulas[name] || "" : "" };
+    calcEdit = { was: name, name, kind, expr: name ? own[name] || ctx.formulas[name] || "" : "" };
     paintCalc();
   }
   function paintCalc() {
@@ -673,7 +674,7 @@
     box.innerHTML = calcHtml(); box.hidden = !calcEdit;
     if (!calcEdit) return;
     const fb = $("#deCalcFb");
-    if (fb && window.FormulaBuilder) window.FormulaBuilder.mount(fb, { kind: "calc", kinds: ["calc", "if", "join", "cut", "fill", "round", "count", "span"],
+    if (fb && window.FormulaBuilder) window.FormulaBuilder.mount(fb, { kind: calcEdit.kind, kinds: ["calc", "if", "join", "cut", "fill", "round", "count", "span"],
       columns: () => ((fields && fields.fields) || []).filter((f) => !f.error && f.column !== calcEdit.was).map((f) => f.column), preview: () => [],
       apply: (f, how) => { const ta = $("#deCalcExpr"); calcEdit.expr = how === "insert" ? ta.value.slice(0, ta.selectionStart) + f + ta.value.slice(ta.selectionEnd) : f; paintCalc(); } });
     const n = $("#deCalcName"); if (n && !calcEdit.name) n.focus();
@@ -2657,7 +2658,7 @@
       if (lifted) { setLtKind(lifted); host.toast(`割る数のある長期推移を「実力・${LT_KINDS.find((y) => y[0] === lifted)[1]}」の形にしました（年の棒と平均線は Σ出来高 ÷ Σ${C.CAP_BASE[lifted]}）`); }
       const ti = $("#deTitle");
       if (ti) { ti.focus({ preventScroll: true }); ti.setSelectionRange(0, 0); ti.scrollLeft = 0; }   // 字の頭から見せる（欄が狭いと末尾へ送られて頭が欠ける）
-      if (h.calc) openCalc("");   // パネルの「色 ▾」の「＋ 区分の列を式で作る…」から（区分の列を作り、色分けで選ぶ）
+      if (h.calc) openCalc("", "if");   // パネルの「色 ▾」の「＋ 区分の列を式で作る…」から（区分の列を作り、色分けで選ぶ）
     },
     close() { perPop = null; ownEdit = null; paintPop(); const el = $("#dbEditor"); if (el) { el.hidden = true; el.innerHTML = ""; } host = null; p = null; t = null; LE.reset(); },
     isOpen: () => !!p,

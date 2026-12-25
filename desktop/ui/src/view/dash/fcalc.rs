@@ -10,7 +10,7 @@ use crate::probe::{self, Row};
 use crate::theme::{pal, u};
 use crate::widgets::{alpha, edit_field, ghost_btn, hex, line, path_icon, primary_btn, primary_btn_off};
 use gpui::prelude::*;
-use gpui::{div, point, px, AnyElement, BoxShadow, Div, FontWeight, SharedString, Stateful, Window};
+use gpui::{div, AnyElement, Div, FontWeight, SharedString, Stateful, Window};
 use serde_json::json;
 
 /// 作る面で押した物。
@@ -18,6 +18,8 @@ use serde_json::json;
 pub enum CalcAct {
     /// 開く（空は新しく作る・名前なら直す）・やめる・作る／直す・消す（2 度押す）
     Open(String),
+    /// 区分の列を新しく作る（「条件で分ける」から始める。ロットの流れの色分けの面から）
+    Split,
     Close,
     Save,
     Del,
@@ -56,10 +58,15 @@ impl Dashboard {
     pub(super) fn calc_act(&mut self, a: CalcAct, window: &mut Window, cx: &mut Cx) {
         let Some(c) = self.de() else { return };
         match a {
-            CalcAct::Open(name) => {
-                c.calc_open(&name);
+            CalcAct::Open(_) | CalcAct::Split => {
+                let split = a == CalcAct::Split;
+                let name = if let CalcAct::Open(n) = &a { n.as_str() } else { "" };
+                c.calc_open(name, if split { "if" } else { "calc" });
                 self.calc_fill(window, cx);
+                let (eg_name, eg) = if split { fc::EG_SPLIT } else { fc::EG };
+                self.fields.de.cexpr.clone().update(cx, |s, cx| s.set_placeholder(eg, window, cx));
                 let st = self.fields.de.cname.clone();
+                st.update(cx, |s, cx| s.set_placeholder(eg_name, window, cx));
                 st.update(cx, |s, cx| s.focus(window, cx));
             }
             CalcAct::Close => c.calc = None,
@@ -104,7 +111,7 @@ impl Dashboard {
                 let Some(e) = c.calc.as_mut() else { return };
                 let f = fc::build(&e.spec);
                 // 式にしたら部品は畳み、式の欄を見せる（今の画面と同じ。部品は初めの形に戻る）
-                (e.parts, e.spec) = (false, fc::blank("calc", &cols));
+                (e.parts, e.spec) = (false, fc::blank(e.kind, &cols));
                 let st = self.fields.de.cexpr.clone();
                 st.update(cx, |s, cx| if insert { s.insert(f, window, cx) } else { s.set_value(f, window, cx) });
                 let v = st.read(cx).value().to_string();
@@ -265,13 +272,7 @@ impl Dashboard {
             .border_1()
             .border_color(hex(pal::POP_LINE))
             .bg(hex(pal::SURFACE))
-            .shadow(vec![BoxShadow {
-                color: alpha(0x142332, 0.18),
-                offset: point(px(0.), px(10.)),
-                blur_radius: px(28.),
-                spread_radius: px(0.),
-                inset: false,
-            }])
+            .shadow(vec![crate::widgets::drop_shadow(0., 10., 28., alpha(0x142332, 0.18))])
             .occlude()
             .on_key_down(cx.listener(|me: &mut Dashboard, e: &gpui::KeyDownEvent, w, cx| {
                 if e.keystroke.key == "escape" {

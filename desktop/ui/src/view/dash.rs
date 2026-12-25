@@ -121,6 +121,9 @@ pub struct Dashboard {
     lot_drawn: std::collections::HashMap<String, Rc<crate::model::lotflow::hit::Hits>>,
     /// ロットを押した所（窓の座標）。指が動くまで説明を出さない
     lot_still: Option<(f32, f32)>,
+    /// 目盛りをなぞっている所と、なぞった直後か（離しを選びにしない）
+    lot_sweep: Option<lots::Sweep>,
+    lot_dragged: bool,
     /// Esc で閉じた面を開いた札（割る数の札は Some(値の番号)・足す札は None）。次に何かを押すまで焦点の輪を描く（今の画面の焦点の戻り）
     pc_back: Option<Option<usize>>,
     /// 組む所の選ぶ欄の幅（見せる値の sel_w を描くたびに写す）
@@ -304,6 +307,8 @@ impl Dashboard {
             lot_focus: Default::default(),
             lot_drawn: Default::default(),
             lot_still: None,
+            lot_sweep: None,
+            lot_dragged: false,
             pc_back: None,
             de_sel_w: Default::default(),
             de_scroll: gpui::ScrollHandle::new(),
@@ -389,9 +394,9 @@ impl Dashboard {
                     .validate(|t, _| t.chars().count() <= crate::model::esplit::NAME_MAX),
                 // このパネルだけの列: 名前（60 字）・式・部品の値・区切り・数（空のときの案内は描く側が重ねる）
                 Field::De(compose::DE_CNAME) => InputState::new(window, cx)
-                    .placeholder("例: 板厚の差")
+                    .placeholder(crate::model::fcalc::EG.0)
                     .validate(|t, _| t.chars().count() <= crate::model::fcalc::NAME_MAX),
-                Field::De(compose::DE_CEXPR) => InputState::new(window, cx).placeholder("例: [出側板厚] - [入側板厚]"),
+                Field::De(compose::DE_CEXPR) => InputState::new(window, cx).placeholder(crate::model::fcalc::EG.1),
                 Field::De(compose::DE_FBCOUNT | compose::DE_FBSTART) => {
                     InputState::new(window, cx).validate(|t, _| t.len() <= 4 && t.chars().all(|c| c.is_ascii_digit()))
                 }
@@ -706,6 +711,7 @@ impl Dashboard {
         self.input.pop = None;
         self.input.vfp = None;
         self.input.win = None;
+        self.input.lot_face = None;
         self.pop_at = None;
         self.input.confirm.clear();
         cx.notify();
@@ -1360,13 +1366,17 @@ impl Render for Dashboard {
         if std::mem::take(&mut self.de_resync) {
             self.de_sync(window, cx);
         }
+        if self.de().is_some_and(|c| c.fields.is_some() && std::mem::take(&mut c.pending_calc)) {
+            self.calc_act(fcalc::CalcAct::Split, window, cx);
+        }
         let focused = (self.fields.all().into_iter().chain(self.fields.de.all()))
             .find(|s| gpui::Focusable::focus_handle(s.read(cx), cx).is_focused(window))
             .map(|s| s.entity_id());
         self.fields.focused = focused;
         let size = window.viewport_size();
         let (ww, wh) = (size.width.as_f32(), size.height.as_f32());
-        let measure = |t: &str, z: f32, b: bool| text_w(window, t, z, b);
+        // GPUI は字の箱を 1px に切り上げて置く。端数のまま足すと、札の多い段で数え方が数 px 足りなくなる
+        let measure = |t: &str, z: f32, b: bool| text_w(window, t, z, b).ceil();
         let vm = self.view_model(ww, wh, &measure);
         self.scol_sync(&vm, window, cx);
 
@@ -1745,7 +1755,7 @@ impl Render for Dashboard {
                     return d.into_any_element();
                 }
                 let mut el = d.id(SharedString::from(name.to_string())).cursor_pointer();
-                if ed.is_some() {
+                if ed.is_some() || matches!(hit, panel::Hit::Lot(crate::model::lotflow::Act::Zoom(_))) {
                     // 見出しのボタンの押下は、見出しで引く（動かす）に渡さない
                     el = el.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
                 }
@@ -1787,6 +1797,7 @@ impl Render for Dashboard {
                     }
                     panel::Hit::EqList => {}
                     panel::Hit::Lot(a) => me.lot_act(&pid, *a, cx),
+                    panel::Hit::LotFace(k) => me.lot_face(&pid, *k, w, cx),
                     panel::Hit::Pick(at) => {
                         // 入り所を図へ（探す欄に残さない。続けて ↑↓ で隣のロットへ動ける）
                         if let Some(f) = me.lot_focus.get(&pid) {
@@ -2004,9 +2015,23 @@ impl Render for Dashboard {
                     }
                 }));
             // 面は札の下 6px（入らなければ上）・窓の端から 8px は空ける（今の画面の placeBelow）
+            // 下の段から開く面は、札の上に（図の下の端から下のパネルに被さらない。入らなければ下）
+            let up = self.input.pop == Some(Kind::Lots);
+            // 窓の右の半分にある札（描いた数・＋n）からは、右の端をそろえて左へ広げる（パネルの外へ出さない。今の画面の一覧と同じ）
+            let right = up && at.right() > px(ww / 2.);
+            let (corner, side, gap) = match (up, right) {
+                (true, true) => (Anchor::TopRight, Anchor::BottomRight, -6.),
+                (true, false) => (Anchor::TopLeft, Anchor::BottomLeft, -6.),
+                _ => (Anchor::BottomLeft, Anchor::TopLeft, 6.),
+            };
             root = root.child(
                 deferred(
-                    anchored().attach(at, Anchor::BottomLeft).offset(point(px(0.), px(6.))).snap_to_window_with_margin(px(8.)).child(body),
+                    anchored()
+                        .anchor(side)
+                        .attach(at, corner)
+                        .offset(point(px(0.), px(gap)))
+                        .snap_to_window_with_margin(px(8.))
+                        .child(body),
                 )
                 .with_priority(1),
             );

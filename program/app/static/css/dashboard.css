@@ -1037,8 +1037,8 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .lg-allon button:hover,.lg-allbtn:hover{border-color:var(--info-ink)}
 .lg-rest{position:absolute;right:6px;bottom:28px;z-index:5;width:min(340px,90%);max-height:min(280px,80%);display:flex;flex-direction:column;border:1px solid var(--pop-line);border-radius:6px;
   background:var(--surface);box-shadow:0 6px 18px var(--pop-shadow)}
-.lg-rest-h{margin:0;padding:6px 10px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--line)}
-.lg-rest-l{overflow:auto;padding:4px}
+.lg-rest-h{margin:0;padding:6px 10px;font-size:12.5px;font-weight:700;border-bottom:1px solid var(--line)}
+.lg-rest-l{overflow:auto;padding:4px;max-height:236px;box-sizing:border-box}   /* 9 行と 3 分の 2: のぞく行が、続きのあることを言う */
 .lg-rest-l button{display:flex;align-items:center;gap:8px;width:100%;height:24px;padding:0 6px;border:0;border-radius:4px;background:none;color:var(--ink);font:inherit;font-size:12.5px;cursor:pointer;text-align:left}
 .lg-rest-l button:hover,.lg-rest-l button:focus-visible{background:var(--surface-4);outline:none}
 .lg-rest-l i{width:10px;height:10px;border-radius:2px;background:var(--lc);flex:none}
@@ -1076,6 +1076,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .og-leg.lg-cleg{color:var(--ink);font-weight:600;flex:0 1 auto;min-width:0}
 .og-leg.lg-cleg i{width:12px;height:10px}
 .lgc-more{color:var(--muted);font-weight:400}
+.lg-cleg > span > span{display:inline}.lgc-rng{font-style:normal;white-space:pre}.is-short .lgc-rng,.lgc-tag.is-short > span{display:none}
 .lg-wrap > .og-foot[hidden],.lg-keyrow[hidden]{display:none}
 .lg-lown{font-size:12px;font-weight:700;color:var(--ink);fill:currentColor}
 .lg-keyrow{flex:none;display:flex;align-items:center;height:16px;margin-top:4px;overflow:hidden;white-space:nowrap;font-size:11.5px;color:var(--muted)}
@@ -1092,7 +1093,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .lgc-ss{grid-area:s}
 .lgc-sc{grid-area:c;align-self:stretch;border-left:1px solid var(--line-soft)}
 .lgc-h{padding:0 14px 4px;color:var(--muted);font-size:12px;font-weight:700}
-.lgc-cols{max-height:236px;overflow-y:auto}
+.lgc-cols{height:236px;overflow-y:auto}   /* 高さは決めておく: 列を読み終えたとき・列の数で面の高さが変わると、上に開いた面の行が指の下からずれる（版 3.193.0） */
 .lgc-it{display:flex;align-items:center;gap:8px;width:100%;min-height:28px;padding:3px 14px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .lgc-it:hover,.lgc-it:focus-visible{background:var(--surface-4);outline:none}
 .lgc-it span{min-width:0;line-height:1.35}
@@ -1109,7 +1110,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .lgc-foot small{color:var(--muted);font-size:12px}
 .lg-find{flex:0 0 auto;width:118px;height:24px;box-sizing:border-box;padding:0 6px;border:1px solid var(--line);border-radius:4px;font:inherit;color:var(--ink);background:var(--surface)}
 .lg-find:focus{outline:none;border-color:var(--edit-focus);box-shadow:inset 0 0 0 1px var(--edit-focus)}   /* 輪は内側に（パネルの左の端で欠ける） */
-.lg-find.is-short{width:auto;min-width:88px;max-width:118px;padding:0 4px;field-sizing:content}
+.lg-find.is-short{width:auto;min-width:80px;max-width:118px;field-sizing:content}
 .lg-find.is-miss{border-color:var(--danger);background:var(--danger-bg)}
 .lg-pick.is-set{--lc:var(--lg-gray)}
 .is-short .lg-sx{display:none}
