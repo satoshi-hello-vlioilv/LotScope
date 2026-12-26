@@ -64,7 +64,8 @@ pub fn abc(t: &Abc, w: f32, h: f32, ink: Ink, nums: &mut Nums) -> Div {
         g = g.child(div().absolute().left_0().top(u(y)).h(u(NOTE_H)).child(omitted(&t.note, ink)));
     }
     if let Some(p) = &t.chart {
-        g = g.child(div().absolute().left_0().top(u(t.top)).w(u(p.w)).h(u(p.h)).child(pareto(p, ink)));
+        let chart = nums.tips(div().relative().w(u(p.w)).h(u(p.h)).child(pareto(p, ink)), p.tips.clone());
+        g = g.child(div().absolute().left_0().top(u(t.top)).w(u(p.w)).h(u(p.h)).child(chart));
     }
     g = g.child(table(t, ink));
     if !t.foot.is_empty() {

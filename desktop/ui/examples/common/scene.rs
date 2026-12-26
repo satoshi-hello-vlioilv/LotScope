@@ -275,7 +275,16 @@ pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str
         let (shift, key) = key.strip_prefix("shift+").map_or((false, key), |k| (true, k));
         let ks = Keystroke { modifiers: Modifiers { alt, shift, ..Modifiers::default() }, key: key.to_string(), key_char: None };
         cx.update_window(win, |_, window, cx| {
-            window.dispatch_event(KeyDownEvent { keystroke: ks, is_held: false, prefer_character_input: false }.to_platform_input(), cx);
+            window.dispatch_event(
+                KeyDownEvent { keystroke: ks.clone(), is_held: false, prefer_character_input: false }.to_platform_input(),
+                cx,
+            );
+        })
+        .map_err(|e| format!("押せません: {e}"))?;
+        draw(cx, win);
+        // 放すと、焦点のあるボタンが押される（Enter・Space）
+        cx.update_window(win, |_, window, cx| {
+            window.dispatch_event(gpui::KeyUpEvent { keystroke: ks }.to_platform_input(), cx);
         })
         .map_err(|e| format!("押せません: {e}"))?;
     } else {
@@ -285,7 +294,18 @@ pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str
             (_, _, Some(id)) => (MouseButton::Left, id, 0),
             _ => (MouseButton::Left, step, 1),
         };
-        let at = shown(cx, win, id)?;
+        // hover:tips=パネル~字 は、図の中の、説明にその字のある物に指を置く
+        let (id, word) = if times == 0 { id.split_once('~').map_or((id, None), |(a, w)| (a, Some(w))) } else { (id, None) };
+        let mut at = shown(cx, win, id)?;
+        if let Some(w) = word {
+            let found = cx.update(|cx| {
+                let p = cx.global::<ls_ui::probe::Probes>();
+                let z = p.3.get(id)?.iter().find(|z| z.text.contains(w))?;
+                Some((p.0.get(id)?.origin, z.area.spot()))
+            });
+            let (o, (x, y)) = found.ok_or_else(|| format!("説明に「{w}」のある物が「{id}」にありません"))?;
+            at = gpui::point(o.x + gpui::px(x), o.y + gpui::px(y));
+        }
         // 押す前に指を動かす（人と同じ手。今の画面の Playwright の click も動かしてから押すので、押した所のホバーの形も同じになる）
         cx.update_window(win, |_, window, cx| {
             let mv = gpui::MouseMoveEvent { position: at, pressed_button: None, modifiers: Modifiers::default() };

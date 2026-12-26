@@ -378,8 +378,8 @@ pub enum Shape {
     /// 棒（積み上げの 1 段も）: 左上・幅・高さ・色・不透明度・明細の鍵・題・スタイルを当てるか（色が系列の色のときだけ: 今の画面の ST.apply は
     /// 系列の色〈ctx.colors〉で塗った印だけに当てる。列の種類の色・全体の線の墨には当てない）
     Rect { x: f32, y: f32, w: f32, h: f32, color: u32, op: f32, key: Option<Key>, title: String, styled: bool },
-    /// 面（点の並びで囲む）
-    Fill { pts: Vec<(f32, f32)>, color: u32, op: f32 },
+    /// 面（点の並びで囲む。title … 積み上げ面の層の名。ほかの面は空）
+    Fill { pts: Vec<(f32, f32)>, color: u32, op: f32, title: String },
     /// 線（値の無い日で切った 1 本。破線・白い縁〈積み上げに重ねる全体の線〉・スタイルを当てるか〈太い線は 3.6〉）
     Line { pts: Vec<(f32, f32)>, color: u32, width: f32, dash: bool, halo: bool, styled: bool },
     /// 点（形は DotForm）
@@ -1260,7 +1260,7 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32, measure: Measure) -> Tren
         for (q, acc, hi, at) in &layers {
             let mut pts: Vec<(f32, f32)> = (0..n).map(|i| (x(i), y(hi[i], q.right))).collect();
             pts.extend((0..n).rev().map(|i| (x(i), y(acc[i], q.right))));
-            shapes.push(Shape::Fill { pts, color: q.color, op: 0.78 });
+            shapes.push(Shape::Fill { pts, color: q.color, op: 0.78, title: q.name.clone() });
             for i in 0..n {
                 let (v, txt) = (q.v[i].unwrap_or(0.), lf(q.v[i].unwrap_or(0.), &q.name));
                 let hgt = y(acc[i], q.right) - y(hi[i], q.right);
@@ -1335,7 +1335,7 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32, measure: Measure) -> Tren
             let mut pts = vec![(on[0].0, zero(series[qi].right))];
             pts.extend(&on);
             pts.push((on[on.len() - 1].0, zero(series[qi].right)));
-            shapes.push(Shape::Fill { pts, color: series[qi].color, op: if series.len() > 1 { 0.22 } else { 0.3 } });
+            shapes.push(Shape::Fill { pts, color: series[qi].color, op: if series.len() > 1 { 0.22 } else { 0.3 }, title: String::new() });
         }
     }
     for (k, &qi) in lines.iter().enumerate() {

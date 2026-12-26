@@ -20,6 +20,7 @@
 //    （押した札が正しい操作につながっているか・覚えの書き方・引き直しの組みまで。焼いた答えにも acts として残す）
 // 7. 押せる物の形の崩れ（版 3.181.0）: 起こした画面と筋書きごとの後に、幅か高さが 4px 未満に潰れた押せる物・見えている範囲から横に 4px より外へはみ出た物が無いこと
 // 全部合えば終了コード 0。合わない所は、大きさ・場所・Web の字・GPUI の字を出す
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -72,6 +73,9 @@ const gSteps = (s, show, lt) => ({ head: [s.name, lt ? s.lt : "", s.split ? "⚠
 /** 手順の字（「名=値」・「名」）→ 今の画面の印の選び方 */
 /** 打つ欄・押せる物のうち data-* の印の無い物（GPUI の名前 → 今の画面の要素。無ければ null で、data-* の印で探す） */
 const webSel = (name) => {
+  // 図の箱（tips=<パネル>。設備ごとに並べた図は tips=<パネル>|<設備>）
+  const tb = /^tips=([^|]+)(?:\|(.+))?$/.exec(name);
+  if (tb) return `#dashGrid .db-p[data-id=${JSON.stringify(tb[1])}] ${tb[2] ? `.dp-facet:has(h4[title^=${JSON.stringify(tb[2])}]) ` : ""}:is(.dp-chart svg, svg.og-svg, svg.oa-chart)`;
   const fixed = { "db-setname": ".db-pop #dbSetName", "db-setstdck": ".db-pop #dbSetStd", "db-savename": ".db-pop #dbSaveName", "db-savestdck": ".db-pop #dbSaveStd",
     "db-unstar": ".db-pop #dbUnstar", "db-rows": "#dashBar [data-db-rows]",
     // 組む所の左の縁とカラムの欄の境（段 G2c-2b-3。印は class だけ）
@@ -472,11 +476,13 @@ function textOf(vm) {
   const fl = d.flow, fb = fl && fl.bar;
   const flow = fl && { band: fl.band ? fl.band[1] || "＋ パネル最後のパネルの右か下に足します" : "",
     bar: fb ? (fb.end ? `${fb.total} 枚を全部見ています${fb.top ? "" : "↑ いちばん上へ"}` : `↓ 下にあと ${fb.below} 枚`) : "" };
-  return { head, bar: { picker, tabs, when: e ? "" : d.when, off: !e && d.slicer_off ? "スライサー OFF" : "", edit: !d.none && !e }, ed, flow, none, slicer, pop, menu,
+  // 指を置いた図の物の説明（最後の手順が hover: のとき）と、パネルごとの説明の字（並びは問わず、同じ字は 1 つに。段 G2c-5b）
+  const tip = d.tip ? d.tip.lines.join("\n") : "";
+  return { focus: vm.focus, tip, head, bar: { picker, tabs, when: e ? "" : d.when, off: !e && d.slicer_off ? "スライサー OFF" : "", edit: !d.none && !e }, ed, flow, none, slicer, pop, menu,
     drill: drillOf(d.drill, d.drill_rows), compose: composeOf(d.compose, d.focus_tag, typed.slice(0, -1)),
     // パネルは読む順（段・列の順）に並べて比べる（今の画面の要素の並びは作った順で、消して戻すと終わりに回る）
     panels: [...d.panels].sort((a, b) => a.at[1] - b.at[1] || a.at[0] - b.at[0]).map((p) => ({ title: p.title, badge: p.badge, own: ownOf(p.own), sub: p.sub + p.flat_note, flat: p.flat ? p.flat[1].map((w, i) => `${w}${(i === 1) === p.flat[0] ? "*" : ""}`).join("|") : "", win: winBarOf(p.win), warn: warn(p.warn), foot: p.foot, filt: p.filt, quick: p.quick.map((x) => x[1]), body: body(p.body),
-      ink: inkOf(p), drs: drs(p.body).sort(), tools: tool(p.tools), at: p.at.join(",") })) };
+      ink: inkOf(p), drs: drs(p.body).sort(), tips: [...new Set(vm.tips[p.id])].sort(), tools: tool(p.tools), at: p.at.join(",") })) };
 }
 
 /** 組む所（段 G2c-2）の見せる値 → 字の形（webCompose と同じ形）。typed の 8〜13 は組む所の打つ欄（題・検索・期間の数・上位・から・まで）。
@@ -949,7 +955,7 @@ function webText() {
     return { title: tx($(".db-ph h3", p)), badge: tx($(".db-ph .db-sbadge", p)), own: $$(".db-ph :is(.og-badge, .og-nbadge)", p).filter(shown).map(seen), sub: shown(sub) ? tx($(".ow-meta", sub) || sub) : "",
       flat: $$(".db-ph .db-flat button", p).map((x) => `${tx(x)}${x.classList.contains("on") ? "*" : ""}`).join("|"),
       win: [...(sub ? sub.querySelectorAll(".ow-chips :is(.ow-cl, .ow-sep, button)") : [])].map((x) => (x.className === "ow-sep" ? "|" : x.tagName === "BUTTON" ? owBtn(x) : tx(x))), warn: tx($(".db-ph .db-warnb", p)), foot: shown(foot) ? tx(foot) : "",
-      filt: tx($(".db-ph [data-db-filter]", p)), quick: $$(".db-pq .db-qchip", p).map(own), body: b, ink: inkOf(p, b.kind), drs: $$("[data-dr]", p).filter((x) => !x.closest(".pv-table tr[hidden]")).map((x) => x.dataset.dr).sort(),
+      filt: tx($(".db-ph [data-db-filter]", p)), quick: $$(".db-pq .db-qchip", p).map(own), body: b, ink: inkOf(p, b.kind), drs: $$("[data-dr]", p).filter((x) => !x.closest(".pv-table tr[hidden]")).map((x) => x.dataset.dr).sort(), tips: [...new Set($$("svg title", p).map((x) => x.textContent))].sort(),
       tools: $(".db-ph [data-db-more]", p) ? "⋯" : $(".db-ph [data-db-dup]", p) ? `edit${$(".db-ph [data-db-del].is-armed", p) ? "!" : ""}` : $(".db-ph [data-db-editing]", p) ? "組んでいます" : "組む", at: at(p) };
   });
   // 明細の窓（段 G2b）
@@ -1184,7 +1190,18 @@ function webText() {
           })() : null };
       })() };
   })() : null;
-  return { head, bar, ed, flow, none, slicer, pop, menu, drill, panels, compose };
+  return { focus: "", tip: window.vmTip || "", head, bar, ed, flow, none, slicer, pop, menu, drill, panels, compose };
+}
+
+/** 図の中の、説明に字 w のある物の上の点（窓の座標）。真ん中（線は端から 2 入った所）に別の物が重なっていれば、箱の中を探す。無ければ null */
+function tipSpot(svg, w) {
+  const t = [...svg.querySelectorAll("title")].find((x) => x.textContent.includes(w)), e = t && t.parentElement;
+  if (!e) return null;
+  const r = e.getBoundingClientRect(), on = (p) => { const h = document.elementFromPoint(...p); return h && (h === e || e.contains(h)); };
+  const line = /^(path|line)$/i.test(e.tagName) && e.getPointAtLength(2), m = e.getScreenCTM();
+  const ps = [line ? [line.x * m.a + m.e, line.y * m.d + m.f] : [r.x + r.width / 2, r.y + r.height / 2]];
+  for (let i = 1; i < 20; i++) for (let j = 1; j < 20; j++) ps.push([r.x + r.width * i / 20, r.y + r.height * j / 20]);
+  return ps.find(on) || null;
 }
 
 /** 字の形を正規化（空白・時刻）。Web の「…」で切った字は、GPUI の字の頭と合えば同じに */
@@ -1403,7 +1420,8 @@ async function web(s, flow) {
         // dbl:名前 はダブルクリック（段 G2b。数の印・明細の列の行・節）
         // hover:名前 は指を置くだけ（押さない。ホバーの形を撮って見る筋書き）
         const right = st.startsWith("right:"), dbl = st.startsWith("dbl:"), hov = st.startsWith("hover:");
-        const name = right ? st.slice(6) : dbl ? st.slice(4) : hov ? st.slice(6) : st;
+        const [hname, word] = hov ? st.slice(6).split("~") : [];   // hover:tips=パネル~字 は、図の中の、説明にその字のある物に指を置く
+        const name = right ? st.slice(6) : dbl ? st.slice(4) : hov ? hname : st;
         let el;
         if (webSel(name)) el = page.locator(webSel(name)).first();
         else if (name.startsWith("panel=")) el = page.locator(`#dashGrid .db-p[data-id=${JSON.stringify(name.slice(6))}] .db-ph h3`).first();
@@ -1418,7 +1436,16 @@ async function web(s, flow) {
           el = (await inPop.count()) ? inPop : page.locator(`#dashScreen ${stepSel(name)}`).locator("visible=true").first();
         }
         if (!(await el.count())) { missing = st; break; }
-        if (hov) await el.hover(); else if (dbl) await el.dblclick(); else await el.click(right ? { button: "right" } : {});
+        await page.evaluate(() => { window.vmTip = ""; });
+        if (hov) {
+          const b = await el.boundingBox(), at = word ? await el.evaluate(tipSpot, word) : [b.x + b.width / 2, b.y + b.height / 2];
+          if (word && at) await page.mouse.move(...at); else await el.hover();
+          await page.evaluate(([x, y]) => {
+            let e = document.elementFromPoint(x, y);
+            if (!e || !e.closest("#dashGrid .db-p svg")) return;
+            for (; e && e.tagName.toLowerCase() !== "svg"; e = e.parentElement) { const t = [...e.children].find((c) => c.tagName.toLowerCase() === "title"); if (t) { window.vmTip = t.textContent; return; } }
+          }, at || [0, 0]);
+        } else if (dbl) await el.dblclick(); else await el.click(right ? { button: "right" } : {});
         await sleep(150);
         await emitted(page);
         await settled(page);
@@ -1427,8 +1454,19 @@ async function web(s, flow) {
       if (WEB_SHOTS) { fs.mkdirSync(WEB_SHOTS, { recursive: true }); await page.screenshot({ path: path.join(WEB_SHOTS, `web-act${ACT_NO.get(a.name)}-${s}.png`) }); }
       const seen = await page.evaluate(webText);
       if (asked != null) seen.pop = { kind: "Title", value: asked };
+      // Tab で進んだ筋書きは、いま焦点のある所も（パネルは db-p=<id>・操作は押せる物の名前）
+      const tabbed = (a.web || a.steps).some((x) => /^key:.*tab$/.test(x));
+      if (tabbed) seen.focus = await page.evaluate(() => {
+        const e = document.activeElement, p = e && e.closest("#dashGrid .db-p");
+        if (!p) return "";
+        if (e === p) return `db-p=${p.dataset.id}`;
+        const k = Object.keys(e.dataset).find((x) => x.startsWith("db"));
+        return k ? `${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}=${p.dataset.id}` : e.tagName;
+      });
       const web = deep({ ...seen, ...clipOf(await page.evaluate(() => window.vmClip || "")) });
       const g = gpuiActs[s][a.name];
+      // 図に指を置く筋書きは、説明が出ていること（どちらも空では、何も比べていない）
+      if (/^hover:tips=/.test(a.steps.at(-1))) { check(`${s}: 「${a.name}」で説明が出る（${web.tip.replace(/\n/g, "｜")}）`, web.tip !== "", [{ at: ".tip", web: "説明が出ません（手順の字が図の説明に無いか、別の物の下に隠れています）" }]); }
       const ds = missing ? [{ at: "", web: `押す所「${missing}」がありません` }] : g ? kept(a, s, diff(web, eased(web, g))) : [{ at: "", gpui: "vm_dump が書いていません" }];
       check(`${s}: 押す操作「${a.name}」（${a.steps.join(" → ")}${a.web ? `／Web は ${a.web.join(" → ")}` : ""}）の後の字が Web の画面と同じ`, ds.length === 0, ds.slice(0, 12));
       await page.context().close();
@@ -1454,7 +1492,9 @@ const stale = [...ACTS.acts.flatMap((a, i) => (a.differs || []).flatMap((d) => (
   ...(ONLY ? [] : ALL_DIFFERS.filter((d) => !usedDiffers.has(d)).map((d) => ({ at: `（表の頭）${d.at}` })))];
 check("differs に、もう要らない物が無い", stale.length === 0, stale, 1e6);
 // 焼いた答えと比べる（--bless は、Web と合ったときだけ書く）。版の番号は版を上げるたびに替わるので伏せる
-const baked0 = (g) => ({ ...g, head: { ...g.head, version: "*" } });
+// パネルごとの説明の字は、焼くときは数と指紋だけに（Web とは毎回、字そのもので比べる。全部を焼くと表が倍の大きさになる）
+const sum = (xs) => (xs.length ? `${xs.length}:${crypto.createHash("sha256").update(JSON.stringify(xs)).digest("hex").slice(0, 12)}` : "");
+const baked0 = (g) => ({ ...g, head: { ...g.head, version: "*" }, panels: g.panels.map((p) => ({ ...p, tips: sum(p.tips) })) });
 for (const s of SIZES) gpui[s] = baked0(gpui[s]);
 for (const s of ACTS.sizes) for (const a of actsOf(s)) if (gpuiActs[s][a.name]) gpuiActs[s][a.name] = baked0(gpuiActs[s][a.name]);
 if (BLESS) {

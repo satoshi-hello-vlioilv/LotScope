@@ -121,6 +121,8 @@ pub struct DashIn {
     /// 選んだロット（どのロットの流れのパネルにも映す）と、指で触れている所
     pub pick: super::lotflow::pick::Pick,
     pub lot_hot: Option<super::lotflow::pick::Hover>,
+    /// 図に指を置いて出している説明
+    pub tip: Option<super::tip::Tip>,
     /// ロットの流れの下の段から開いている面（パネル・種類。pop が Lots のとき）と、色分けできる列（読む物ごと）
     pub lot_face: Option<(String, super::lotflow::face::Which)>,
     pub lot_cols: HashMap<String, Vec<String>>,
@@ -167,6 +169,8 @@ pub struct Dash {
     /// 組む所（段 G2c-2。今の画面の #dbEditor）と、組んでいるパネルの下の札（.db-ftag: 置き場と字）
     pub compose: Option<super::compose::Vm>,
     pub focus_tag: Option<(grid::Rect, String)>,
+    /// 図に指を置いたときの説明の札（面・右クリックのメニュー・明細の窓を開いている間は出さない）
+    pub tip: Option<super::tip::Tip>,
 }
 
 /// 縦に並べる型の見せる値（今の画面の paintFlow・paintScrollState）。
@@ -579,6 +583,7 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
         picker: dash::picker(list, cur),
         set_bar: boards::set_bar(list, sets, set.as_deref(), cur),
         menu: i.menu.clone(),
+        tip: i.tip.clone().filter(|_| i.pop.is_none() && i.menu.is_none() && i.drill.is_none()),
         when: i.at.map(|(h, m)| dash::when(h, m)).unwrap_or_default(),
         slicer,
         pop,

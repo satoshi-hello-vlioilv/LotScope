@@ -9,6 +9,7 @@ use super::numfmt::to_fixed;
 use super::panel::{arr, s};
 use super::screen::Measure;
 use super::slice::truthy;
+use super::tip::{Area, Zone};
 use super::trend::fit_w;
 use serde::Serialize;
 use serde_json::Value;
@@ -149,6 +150,8 @@ pub struct Pareto {
     pub bars: Vec<(f32, f32, f32, f32, u32)>,
     pub line: Vec<(f32, f32)>,
     pub texts: Vec<Label>,
+    /// 指を置いたときの説明（段の線・棒。今の画面の並び）
+    pub tips: Vec<Zone>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -762,11 +765,18 @@ fn pareto(
             last = ty;
         }
     }
+    let line_tip =
+        |(i, v): (usize, &f64)| Zone::new(Area::Line(l, yc(*v), l + iw, yc(*v)), format!("{} の線 {}%", rank_name(i), pct_text(*v)));
+    let mut tips: Vec<Zone> = lims.iter().enumerate().map(line_tip).collect();
     let mut bars = vec![];
     for (i, x) in items.iter().enumerate() {
         let bh = ((f(x, "qty") / max) as f32 * ih).max(0.);
         let x0 = l + i as f32 * bw;
         bars.push((x0 + bw * 0.14, t + ih - bh, bw * 0.72, bh, fill(x)));
+        let key = Some(s(x, "key")).filter(|k| !k.is_empty()).unwrap_or("（空欄）");
+        let rank = if ranks.is_some() { format!("{}・", s(x, "rank")) } else { String::new() };
+        let tip = format!("{key}: {rank}構成比 {}%・累積 {}%", to_fixed(f(x, "share"), 1), to_fixed(f(x, "cum"), 1));
+        tips.push(Zone::new(Area::Rect(x0 + bw * 0.14, t + ih - bh, bw * 0.72, bh), tip));
         if bw >= 24. {
             let ps = if lines > 1 { parts(x) } else { vec![s(x, "key").to_string()] };
             for (k, v) in ps.iter().take(lines).enumerate() {
@@ -791,6 +801,7 @@ fn pareto(
         bars,
         line: items.iter().enumerate().map(|(i, x)| (l + (i as f32 + 0.5) * bw, yc(f(x, "cum")))).collect(),
         texts,
+        tips,
     }
 }
 
@@ -909,6 +920,10 @@ mod tests {
         let c = a.chart.unwrap();
         assert!(c.bars.iter().all(|b| b.0 >= 0. && b.0 + b.2 <= c.w && b.1 >= 0. && b.1 + b.3 <= c.h), "{:?}", c.bars);
         assert_eq!((c.line.len(), c.lims.len()), (2, 2));
+        // 指を置いた説明: 段の線 → 棒の順に、描いた物の数だけ
+        let tips: Vec<&str> = c.tips.iter().map(|z| z.text.as_str()).collect();
+        assert_eq!(tips.len(), 4);
+        assert!(tips[0].starts_with("A の線 ") && tips[2].contains("構成比 ") && tips[2].contains("%・累積 "), "{tips:?}");
         // 目盛りの字は左の端から出ない（幅は字から決める）
         for t in c.texts.iter().filter(|t| t.anchor == Anchor::End) {
             assert!(t.x - est(&t.text, AX, false) >= -0.5, "{t:?}");

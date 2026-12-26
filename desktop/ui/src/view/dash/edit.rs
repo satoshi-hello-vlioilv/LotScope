@@ -362,6 +362,11 @@ impl Dashboard {
             (_, true, _, true) => Some("se"),
             _ => None,
         };
+        // どこを押しても、そのパネルを選ぶ
+        if let Some(e) = self.input.edit.as_mut().filter(|e| e.sel != id) {
+            e.sel = id.into();
+            cx.notify();
+        }
         // 見出しの段（枠・上の余白 8・題の段 26）の外は、四隅でなければ引かない
         if dir.is_none() && y - rect.y > 1.5 + grid::PANEL_PAD_Y + grid::HEAD_H {
             return;
@@ -407,7 +412,8 @@ impl Dashboard {
 
     /// キー（今の画面の onKey の編集の枝）: Ctrl+Z 元に戻す・選んだパネルを 矢印 動かす／Shift＋矢印 右下の角／Alt＋Shift＋矢印 左上の角・
     /// Enter 組む・Delete 消す。受けたら true。
-    pub(super) fn edit_key(&mut self, ev: &KeyDownEvent, cx: &mut Cx) -> bool {
+    /// panel … 焦点のあるパネル（空なら選んだパネル）
+    pub(super) fn edit_key(&mut self, ev: &KeyDownEvent, panel: &str, cx: &mut Cx) -> bool {
         let k = &ev.keystroke;
         let Some(e) = self.input.edit.as_mut() else { return false };
         // 組んでいる間は、グリッドのキー（動かす・大きさ・組む・消す・元に戻す）を使わない（今の画面は幕がグリッドを覆う）
@@ -418,7 +424,7 @@ impl Dashboard {
             self.edit_undo(cx);
             return true;
         }
-        let id = e.sel.clone();
+        let id = if panel.is_empty() { e.sel.clone() } else { panel.to_string() };
         let Some(p) = e.panel(&id) else { return false };
         let r = me::R::of(p);
         let step = match k.key.as_str() {

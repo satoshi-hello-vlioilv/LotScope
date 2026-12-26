@@ -32,6 +32,7 @@ use std::sync::Arc;
 pub fn install(cx: &mut App, backend: Arc<dyn Backend>) {
     gpui_component::init(cx);
     theme::apply(cx);
+    view::dash::install(cx);
     cx.set_global(Api::new(backend));
     // 押せる物の置き場の控え（面を札の下に出すため。評価関数も同じ控えを読む）
     cx.set_global(probe::Probes::default());

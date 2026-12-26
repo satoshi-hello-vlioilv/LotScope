@@ -8,6 +8,7 @@
 use super::look::color_dist;
 use super::panel::{arr, axis_fs, cat_colors_base, cell, js_sort, label_mode, num_of, panel_fmt, ref_lines, s, RefLine};
 use super::screen::Measure;
+use super::tip::{Area, Zone};
 use super::trend::{few_colors, fit_w, fr_of, lf_of, ser_colors, DotForm, Leg, LegMark, LEGEND_H};
 use super::{fmt, look, series};
 use serde_json::{json, Value};
@@ -299,6 +300,8 @@ pub struct Long {
     pub refs: Vec<RefLine>,
     /// 目盛りの後の字（今の画面の SVG の並び: 棒ごとの字 → 区切りの見出し → 平均線の札 → 棒の上の値。基準線の名前は refs）
     pub texts: Vec<Text>,
+    /// 棒と基準線のほかの、指を置いたときの説明（データの無い年の「なし」・平均線）
+    pub tips: Vec<Zone>,
     pub legend: Vec<Leg>,
     pub legend_below: bool,
     /// 凡例の段に並べる知らせ（低い図だけ。ほかは下の知らせの段）
@@ -458,6 +461,7 @@ pub fn long(panel: &Value, d: &Value, w: f32, full: f32, measure: Measure) -> (L
         lines: Vec::new(),
         refs: Vec::new(),
         texts: Vec::new(),
+        tips: Vec::new(),
         legend: Vec::new(),
         // 凡例は下（既定）。上は書式で決めたときだけ
         legend_below: matches!(s(fm, "legend"), "" | "auto" | "bottom"),
@@ -569,7 +573,9 @@ pub fn long(panel: &Value, d: &Value, w: f32, full: f32, measure: Measure) -> (L
         };
         if b.none {
             let text = fit_w("なし", (gw - 2.).max(16.), fs, false, measure);
-            t.texts.push(Text { text, x: cx, y: y_of(0.) - 5., role: Role::Nothing, color: None });
+            let (w, y) = (measure(&text, 11., false), y_of(0.) - 5.);
+            t.tips.push(Zone::new(Area::Rect(cx - w / 2., y - 11., w, 15.), format!("{}: 期間の中ですが、データがありません", b.label)));
+            t.texts.push(Text { text, x: cx, y, role: Role::Nothing, color: None });
         } else if group {
             // 実力で系列が 2 つ以上: 並べる（率は足せない）
             let sw = bw / ser.len() as f32;
@@ -797,6 +803,12 @@ pub fn long(panel: &Value, d: &Value, w: f32, full: f32, measure: Measure) -> (L
             t.note = std::mem::take(&mut note);
         }
     }
+    // 指を置いたときの線の印は、札の後ろを通す（低い図では札が線に掛かる）
+    let tags = |y: f32| boxes.iter().filter(move |b| b.2 < y + 3. && y - 1. < b.3).map(|b| (b.0, b.1)).collect();
+    t.tips.extend(avgs.iter().map(|l| Zone {
+        under: tags(l.line.y),
+        ..Zone::new(Area::Line(l.line.x0, l.line.y, l.line.x1, l.line.y), format!("{}: {}", l.text, fmt::num(l.v)))
+    }));
     t.lines = avgs.into_iter().map(|l| l.line).collect();
     (t, note)
 }
@@ -959,6 +971,22 @@ mod tests {
             }
         }
         assert!(seen > 60, "札が出た図 {seen}");
+    }
+
+    /// 指を置いた説明: 棒のほかに、データの無い年・平均線・基準線にも字がある（段 G2c-5b）
+    #[test]
+    fn lines_and_empty_years_have_tips() {
+        let est = |t: &str, z: f32, _: bool| t.chars().count() as f32 * z;
+        let mut d = answer();
+        d["period"]["ranges"][0]["from"] = json!("2024-01-01");
+        let p = json!({"visual": "longterm", "source": "work", "fmt": {"refs": [{"value": 1200, "label": "目標"}, {"value": 90}]}});
+        let (t, _) = long(&p, &d, 900., 300., &est);
+        let zs = super::super::tip::long(&t);
+        for want in ["2024年: 期間の中ですが、データがありません", "2026年の月平均（9 か月）: 100", "目標 1,200", "基準 90"]
+        {
+            assert!(zs.iter().any(|z| z.text == want), "{want}: {:?}", zs.iter().map(|z| &z.text).collect::<Vec<_>>());
+        }
+        assert_eq!(zs.iter().filter(|z| z.text.contains("か月）")).count(), t.lines.len(), "線ごとに 1 つ");
     }
 
     #[test]
