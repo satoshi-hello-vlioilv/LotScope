@@ -724,10 +724,16 @@ impl Render for ListView {
         // 縦の送り棒の溝はいつも空けておく（件数で列の見える幅が替わらない）
         let gutter = div().absolute().top(u(HEAD)).right_0().bottom_0().w(u(BAR + 1.)).rounded_br(u(7.)).bg(hex(pal::SURFACE_4));
         let mut body = Row::new(div().relative().flex().flex_col());
+        // 丸めた角から、下の行の字がのぞかないように白を敷く
+        let under = div().absolute().right_0().bottom_0().size(u(BAR)).bg(hex(pal::SURFACE));
         if vm.note.is_empty() {
             let content = div().relative().w(u(all_w)).h(u(all_h)).children(self.rows(&vm, part.clone(), sx, pad));
             let scroller = div().id("ll-grid").w(u(bw)).h(u(bh)).overflow_scroll().track_scroll(&self.scroll).child(content);
-            body = body.child(self.head(&vm, part, sx, pad, cx), None).child(scroller, Some("ll-grid".into())).child(gutter, None);
+            body = body
+                .child(self.head(&vm, part, sx, pad, cx), None)
+                .child(scroller, Some("ll-grid".into()))
+                .child(under, None)
+                .child(gutter, None);
             for b in [self.bar(true, (bh, all_h), cx), self.bar(false, (bw, all_w), cx)].into_iter().flatten() {
                 body = body.child(b, None);
             }
