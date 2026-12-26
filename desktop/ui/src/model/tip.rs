@@ -58,6 +58,9 @@ pub struct Tip {
     pub panel: String,
     pub win: (f32, f32),
     pub lines: Vec<String>,
+    /// 図の箱の名（probe）と、指の下の物の形（縁を付けて、どれの説明かを示す）
+    pub chart: String,
+    pub area: Area,
 }
 
 fn inside(a: &Area, (px, py): (f32, f32)) -> bool {
@@ -91,6 +94,13 @@ pub fn at(zones: &[Zone], p: (f32, f32)) -> Option<usize> {
             inside(&Area::Rect(x - dx, y - dy, w + dx * 2., h + dy * 2.), p)
         })
     })
+}
+
+/// 縁を付ける物: 指の下の物。線は、数の字をよけて切れていても全部の切れ（同じ字の線）
+pub fn marked<'a>(zones: &'a [Zone], t: &'a Tip) -> impl Iterator<Item = &'a Area> {
+    let line = |a: &Area| matches!(a, Area::Line(..));
+    let text = t.lines.join("\n");
+    zones.iter().filter(move |z| z.area == t.area || (line(&t.area) && line(&z.area) && z.text == text)).map(|z| &z.area)
 }
 
 fn near_dot(zones: &[Zone], (px, py): (f32, f32)) -> Option<usize> {
@@ -203,6 +213,14 @@ mod tests {
         assert_eq!(say(210., 97.), Some("低い棒"), "低い棒は 6 の高さに広げて当てる");
         assert_eq!(say(210., 90.), None);
         assert_eq!(say(150., 50.), None);
+    }
+
+    #[test]
+    fn a_cut_line_is_marked_whole() {
+        let zs = [z(Area::Line(0., 9., 5., 9.), "目安"), z(Area::Line(9., 9., 20., 9.), "目安"), z(Area::Rect(0., 0., 5., 5.), "目安")];
+        let t = Tip { panel: String::new(), win: (0., 0.), lines: vec!["目安".into()], chart: String::new(), area: zs[0].area.clone() };
+        assert_eq!(marked(&zs, &t).count(), 2, "切れた線は 2 つとも・同じ字の棒は別");
+        assert_eq!(marked(&zs, &Tip { area: zs[2].area.clone(), ..t }).count(), 1);
     }
 
     #[test]

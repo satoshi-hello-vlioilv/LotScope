@@ -35,9 +35,16 @@ impl Dashboard {
             return;
         }
         let hit = self.in_chart(id, name, e.position, cx).and_then(|p| tip::at(zones, p));
-        let lines: Option<Vec<String>> = hit.map(|i| zones[i].text.split('\n').map(str::to_string).collect());
-        if self.input.tip.as_ref().map(|t| (t.panel.as_str(), &t.lines)) != lines.as_ref().map(|l| (id, l)) {
-            self.input.tip = lines.map(|lines| Tip { panel: id.into(), win, lines });
+        let on = |t: &Tip, z: &Zone| t.chart == name && t.area == z.area && t.lines.iter().map(String::as_str).eq(z.text.split('\n'));
+        let z = hit.map(|i| &zones[i]);
+        let same = match (&self.input.tip, z) {
+            (Some(t), Some(z)) => on(t, z),
+            (None, None) => true,
+            _ => false,
+        };
+        if !same {
+            let lines = |z: &Zone| z.text.split('\n').map(str::to_string).collect();
+            self.input.tip = z.map(|z| Tip { panel: id.into(), win, lines: lines(z), chart: name.into(), area: z.area.clone() });
             cx.notify();
         }
     }
@@ -48,7 +55,9 @@ impl Dashboard {
         if cx.has_global::<probe::Probes>() {
             cx.global_mut::<probe::Probes>().3.insert(key.clone(), zones.clone());
         }
-        d.id(SharedString::from(name.to_string()))
+        let on = self.input.tip.as_ref().filter(|t| t.chart == name).map(|t| tip::marked(&zones, t));
+        d.children(on.into_iter().flatten().filter_map(mark))
+            .id(SharedString::from(name.to_string()))
             .on_mouse_move(cx.listener(move |me, e: &MouseMoveEvent, _, cx| me.tip_move(&pid, &key, &zones, e, cx)))
             .on_hover(cx.listener(|me, on: &bool, _, cx| {
                 if !on && me.input.tip.take().is_some() {
@@ -62,6 +71,25 @@ impl Dashboard {
                 }
             }))
             .into_any_element()
+    }
+}
+
+/// 指の下の物の縁（白を挟んだ濃い線。棒の色・重なった円の中でも見分けがつく）。面は囲みが層の境と紛れるので付けない（層の名が説明に出る）
+fn mark(a: &tip::Area) -> Option<gpui::Div> {
+    let ring = |x: f32, y: f32, w: f32, h: f32, r: f32| {
+        let inner = div().size_full().border(u(1.)).border_color(hex(0xffffff)).rounded(u((r - 1.5).max(0.)));
+        div().absolute().left(u(x)).top(u(y)).w(u(w)).h(u(h)).border(u(1.5)).border_color(hex(pal::INK)).rounded(u(r)).child(inner)
+    };
+    match *a {
+        tip::Area::Rect(x, y, w, h) => Some(ring(x - 1.5, y - 1.5, w + 3., h + 3., 2.)),
+        tip::Area::Dot(x, y, r) => Some(ring(x - r - 1.5, y - r - 1.5, 2. * r + 3., 2. * r + 3., r + 1.5)),
+        // 線は、同じ所に太い帯を薄く敷く
+        tip::Area::Line(x0, y0, x1, y1) => {
+            let (w, h) = ((x1 - x0).abs(), (y1 - y0).abs());
+            let d = div().absolute().left(u(x0.min(x1) - 2.)).top(u(y0.min(y1) - 2.)).w(u(w + 4.)).h(u(h + 4.));
+            Some(d.bg(crate::widgets::alpha(pal::INK, 0.22)))
+        }
+        tip::Area::Poly(_) => None,
     }
 }
 

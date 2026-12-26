@@ -366,7 +366,10 @@ pub fn render(
             .whitespace_nowrap();
         let label = label.to_string();
         if quiet {
-            d.border_color(gpui::transparent_black()).hover(|s| s.border_color(hex(ink.btn.1)).bg(hex(ink.btn.0))).child(label)
+            d.border_color(gpui::transparent_black())
+                .bg(hex(ink.surface))
+                .hover(|s| s.border_color(hex(ink.btn.1)).bg(hex(ink.btn.0)))
+                .child(label)
         } else if on {
             // 効いている（.db-filt.is-on: 淡い藍の地・藍の枠と字）
             d.border_color(hex(pal::H_INPUT))
