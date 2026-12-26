@@ -554,6 +554,7 @@
   {"name": "設備で積み上げた長期推移の板を置く（書き込み。後の筋書きで消す）", "steps": ["db-editmode", "db-edit=workDays", "de-formmore", "de-eqput=cols", "de-vis=longterm", "de-apply", "db-saveas", "type:db-savename=長期の板", "db-dosave", "db-leave"], "sizes": ["1728x1152"]},
   {"name": "設備で積み上げた長期推移を合計で見る", "steps": ["db-flat=workDays:1"], "sizes": ["1728x1152"]},
   {"name": "長期推移の板を消す", "steps": ["db-pick", "db-remove", "db-remove"], "sizes": ["1728x1152"]},
-  {"name": "設備で積み上げた長期推移（狭いと、札に名のある平均線を凡例から外す）", "steps": ["db-editmode", "db-edit=workDays", "de-formmore", "de-eqput=cols", "de-vis=longterm", "de-apply"]}
+  {"name": "設備で積み上げた長期推移（狭いと、札に名のある平均線を凡例から外す）", "steps": ["db-editmode", "db-edit=workDays", "de-formmore", "de-eqput=cols", "de-vis=longterm", "de-apply"]},
+  {"name": "期間の数に上限を超えた数を打つと、欄も上限の数に直る", "steps": ["db-editmode", "db-edit=wipClass", "pick:de-pkind|years", "type:de-pn=99", "key:enter"]}
   ]
 }

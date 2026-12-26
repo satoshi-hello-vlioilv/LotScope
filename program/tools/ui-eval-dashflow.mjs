@@ -132,7 +132,7 @@ try {
   await p.click("[data-db-leave]").catch(() => {}); await p.click("[data-db-discard]").catch(() => {}); await sleep(300);
   await p.evaluate((l) => Dashboard._setLayout(l), NARROW); await sleep(1200); await waitDash(p); await sleep(500);
   const nd = await p.evaluate(() => { const el = document.querySelector('#dashGrid .db-p[data-id="d"]'); return { foot: el.querySelector(".db-pf")?.textContent || "", ticks: [...el.querySelectorAll("svg text")].map((t) => t.textContent) }; });
-  check(`⑦ 幅に入らない日付の棒は新しい方を残す（添え書き「${nd.foot.trim()}」）`, /新しい方の \d+ \/ \d+ を描いています/.test(nd.foot) && nd.ticks.includes("10/2"), nd);
+  check(`⑦ 幅に入らない日付の棒は新しい方を残す（添え書き「${nd.foot.trim()}」）`, /新しい方の \d+ \/ \d+ 日を描いています/.test(nd.foot) && nd.ticks.includes("10/2"), nd);
   check("画面のエラーが無い", errors.length === 0, errors);
 } finally {
   await app.close();

@@ -444,9 +444,13 @@ impl Dashboard {
             });
             subs.push(cx.subscribe_in(&st, window, move |me, _, ev: &InputEvent, window, cx| match ev {
                 InputEvent::Change => me.on_field(f, false, window, cx),
-                InputEvent::PressEnter { .. } => me.on_field(f, true, window, cx),
+                InputEvent::PressEnter { .. } => {
+                    me.on_field(f, true, window, cx);
+                    me.tidy_count(f, window, cx);
+                }
                 // 出た: 値の計算の単位・p・規格は出たときに当てる（今の画面の change）
                 InputEvent::Blur => {
+                    me.tidy_count(f, window, cx);
                     if let Field::De(i) = f {
                         if i >= compose::DE_GTITLE {
                             me.board_sync(window, cx);
@@ -565,6 +569,23 @@ impl Dashboard {
     pub fn typed(&self, cx: &gpui::App) -> Vec<String> {
         let f = &self.fields;
         f.all().into_iter().chain(f.de.all()).chain([&f.title]).map(|f| f.read(cx).value().to_string()).collect()
+    }
+
+    /// 数の欄（期間の n・上位）を出た・Enter を押したとき、欄の字を当てた数にそろえる（上限を超えた 99 が欄に残り、使う数の 10 と食い違った）。
+    fn tidy_count(&mut self, f: Field, window: &mut Window, cx: &mut Context<Self>) {
+        let n = |pr: &Value| pr.is_object().then(|| crate::model::dfilter::period_n(pr));
+        let c = self.input.edit.as_ref().and_then(|e| e.compose.as_ref());
+        let (st, v) = match f {
+            Field::Pn => (&self.fields.pn, self.input.filter.as_ref().and_then(|x| n(&x.q["period"]))),
+            Field::De(2) => (&self.fields.de.pn, c.and_then(|c| n(&c.t()["period"]))),
+            Field::De(3) => (&self.fields.de.top, c.map(|c| c.p["top"].as_i64().unwrap_or(0))),
+            Field::De(compose::DE_RN) => (&self.fields.de.rn, c.and_then(|c| n(&c.p["ops"]["refPeriod"]))),
+            _ => return,
+        };
+        let (st, Some(v)) = (st.clone(), v.map(|v| v.to_string())) else { return };
+        if st.read(cx).value() != v.as_str() {
+            Self::set_field(&st, &v, window, cx);
+        }
     }
 
     /// 打つ欄に値を入れる（打った知らせは出さない）。
