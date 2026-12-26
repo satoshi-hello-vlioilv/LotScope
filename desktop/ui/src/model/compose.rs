@@ -4,8 +4,7 @@
 //! パネルだけ引き直す。「当てる」は組む前の形を元に戻すの履歴に残してから p を当て、「やめる」は組む前に戻す（足したばかりなら足したのも取り消す）。
 //! 段 G2c-2a で移した物: 枠（題・やめる／当てる・中身のタブ）・カラムの欄（検索・行／列／値の札）・① データ・② 数え方の文（行・列・値の札と
 //! まとめ方・集計のしかた・表し方・入れ替え・小計）・期間・並べ方と上位・連動・組んでいるパネルの焦点の枠。
-//! 後の段: 条件の面・設備の段・値の計算・見本・基準の数・引いて置く（G2c-2b）、形・書式・デザイン（G2c-3）、
-//! 合わせた表・別のデータと合わせる・稼働の形・このパネルだけの列（G2c-4）。後の段の所は、押すとそう知らせる（何も起きない形にしない）。
+//! ほかの形の組み方は、それぞれの係（link・board・opstab・boardedit・linkedit・fmttab・look）と、値の計算 pcalc・条件 dfilter にある。
 
 use serde::Serialize;
 use serde_json::{json, Map, Value};
@@ -356,7 +355,7 @@ impl Compose {
         !self.is_ops() && !self.is_board() && !matches!(self.visual(), "kpi" | "none")
     }
 
-    /// この段で組める形か（合わせた表・別のデータと合わせる・稼働の形は後の段 G2c-4）。
+    /// ふつうの形か（合わせた表・別のデータと合わせる・稼働の形でない）。
     pub fn plain(&self) -> bool {
         !self.is_board() && !self.is_link() && !self.is_ops()
     }
@@ -1573,8 +1572,6 @@ pub struct Vm {
     pub pane: String,
     pub fields: Option<Fields>,
     pub steps: Vec<Step>,
-    /// この段では組めない形の知らせ（合わせた表・稼働の形 など）
-    pub later: String,
     /// ① 数える物（1 つのデータか）とデータの選び（鍵・名前・置き場が無い）・いまのデータ・作業日の数え方
     pub link: super::linkedit::Vm,
     /// 合わせた表（表全体の行・並びか、まとまりの見せ方と足。行の並びはいまの答えから `screen` が入れる）
@@ -1884,7 +1881,6 @@ impl Compose {
         }
         let steps =
             steps.into_iter().enumerate().map(|(i, (at, n, sm))| Step { at, no: i + 1, name: n.into(), small: sm.into() }).collect();
-        let later = if open || whole { String::new() } else { "この形の組み方は、後の段（G2c-4）で移します".into() };
         let src = s(self.t(), "source").to_string();
         let design = (pane == "design" && !side).then(|| super::look::design(&self.p, self.chartish()));
         Vm {
@@ -1896,7 +1892,6 @@ impl Compose {
             pane,
             fields: open.then(|| self.fields_vm(false)),
             steps,
-            later,
             link: Default::default(),
             board: Default::default(),
             sources: sources
@@ -2095,7 +2090,7 @@ mod tests {
     }
 
     /// 形を選ぶ（setVisual）: 行の段が要る形は向く段を入れ、数の値が要る形は数のカラムの平均を足す（数でない値は外す。今の画面と同じ）。
-    /// 稼働の形は期間（前日）を入れ、長期推移は直近 3 年。合わせた表は後の段。
+    /// 稼働の形は期間（前日）を入れ、長期推移は直近 3 年。
     #[test]
     fn 形を選ぶと要る物を足す() {
         let mut c = open();

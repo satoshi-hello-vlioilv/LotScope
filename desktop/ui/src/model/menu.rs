@@ -21,10 +21,12 @@ pub enum Act {
     Edit(String),
     Title(String),
     Dup(String),
+    /// パネルをコピー（この PC に覚える）
     CopyPanel(String),
     Remove(String),
     AddPanel,
-    Paste,
+    /// 写したパネルを置く（true は右クリックした升から・false は空いた所）
+    Paste(bool),
     Undo,
     RefreshAll,
     ShotScreen,
@@ -161,10 +163,25 @@ impl Room<'_> {
     }
 }
 
+/// 貼り付けの所に要る物: 空いた所があるか（複製・貼り付け）と、写したパネルの名前（無ければ空）。
+#[derive(Clone, Copy, Default)]
+pub struct Paste<'a> {
+    pub room: bool,
+    pub clip: &'a str,
+}
+
 /// パネルの右クリック（見ているとき）。dr: 数の上で押した（押した数の名前〈model::drill::menu_name〉。空なら名前を添えない）・
 /// table: 表の値をコピーできるか（表のパネル）。
 /// flat_on は積み上げを合計にしているか（None は編集のとき: 明細と積み上げの項目を出さない。dr も渡さない）。
-pub fn panel_menu(p: &Value, answer: &Value, dr: Option<&str>, quick: usize, flat_on: Option<bool>, table: bool, room: bool) -> Vec<Row> {
+pub fn panel_menu(
+    p: &Value,
+    answer: &Value,
+    dr: Option<&str>,
+    quick: usize,
+    flat_on: Option<bool>,
+    table: bool,
+    Paste { room, clip }: Paste,
+) -> Vec<Row> {
     let id = p["id"].as_str().unwrap_or("").to_string();
     let mut rows = vec![Row::Group("見る".into())];
     if let Some(name) = dr {
@@ -206,6 +223,10 @@ pub fn panel_menu(p: &Value, answer: &Value, dr: Option<&str>, quick: usize, fla
     rows.push(Row::Item(
         item("⎘", "パネルをコピー", Act::CopyPanel(id.clone())).why("ほかのダッシュボードにも貼り付けられます（右クリック →「貼り付け」）"),
     ));
+    if !clip.is_empty() {
+        let why = if room { "空いた所に置きます" } else { "空きがありません" };
+        rows.push(Row::Item(item("📋", format!("貼り付け「{clip}」"), Act::Paste(false)).off(!room).why(why)));
+    }
     rows.push(Row::Sep);
     let mut del = item("🗑", "このパネルを消す", Act::Remove(id)).key("Delete").why("元に戻す（Ctrl+Z）で戻せます");
     del.danger = true;
@@ -228,7 +249,8 @@ pub fn more_menu(id: &str, armed: bool) -> Vec<Row> {
 }
 
 /// edit は編集のとき（元に戻すが押せる〈undo〉・「編集に入る」を出さない）。
-pub fn grid_menu(free: bool, room: bool, edit: bool, undo: bool) -> Vec<Row> {
+/// clip は写したパネルの名前（無ければ空）。
+pub fn grid_menu(free: bool, room: bool, edit: bool, undo: bool, clip: &str) -> Vec<Row> {
     let mut rows = vec![
         Row::Group("パネル".into()),
         Row::Item(item("＋", if free { "ここにパネルを足す" } else { "パネルを足す" }, Act::AddPanel).off(!room).why(if room {
@@ -236,7 +258,16 @@ pub fn grid_menu(free: bool, room: bool, edit: bool, undo: bool) -> Vec<Row> {
         } else {
             "空きがありません（段を増やす）"
         })),
-        Row::Item(item("📋", "貼り付け", Act::Paste).off(true).why("パネルの右クリックで写せます")),
+        Row::Item(
+            item("📋", if clip.is_empty() { "貼り付け".into() } else { format!("貼り付け「{clip}」") }, Act::Paste(free))
+                .off(clip.is_empty() || !room)
+                .why(match (clip.is_empty(), room, free) {
+                    (true, ..) => "パネルの右クリックで写せます",
+                    (_, false, _) => "空きがありません",
+                    (.., true) => "ここに置きます",
+                    _ => "空いた所に置きます",
+                }),
+        ),
         Row::Item(item("↶", "元に戻す", Act::Undo).key("Ctrl+Z").off(!(edit && undo))),
         Row::Group("画面".into()),
         Row::Item(item("↻", "すべて引き直す", Act::RefreshAll)),
@@ -285,7 +316,7 @@ mod tests {
         let sc = Room { panels: &ps[..1], rows: 2, scroll: true, scroll_rows: 1200, max_h: 16 };
         assert_eq!(sc.free_spot(4, 2), Some((0, 2, 4, 2)));
 
-        let m = panel_menu(&json!({"id": "a", "visual": "kpi"}), &json!({}), None, 2, Some(false), false, false);
+        let m = panel_menu(&json!({"id": "a", "visual": "kpi"}), &json!({}), None, 2, Some(false), false, Paste::default());
         let labels: Vec<String> = m
             .iter()
             .map(|r| match r {
@@ -297,8 +328,27 @@ mod tests {
         assert_eq!(labels[..4], ["[見る]", "このパネルを引き直す", "絞り込みを直す（2）…", "絞り込みを外す"]);
         assert!(labels.contains(&"表の値をコピー（×）".to_string()) && labels.contains(&"複製（×）".to_string()));
         assert_eq!(quick_count(&json!({"equips": ["A"], "filters": [{"column": "a"}, {"column": "a"}, {"column": "b"}]})), 3);
-        let m = panel_menu(&json!({"id": "a", "visual": "kpi"}), &json!({}), Some("L-1 231"), 0, Some(false), false, false);
+        let m = panel_menu(&json!({"id": "a", "visual": "kpi"}), &json!({}), Some("L-1 231"), 0, Some(false), false, Paste::default());
         assert!(matches!(&m[1], Row::Item(i) if i.label == "この数の明細を見る（L-1 231）" && i.act == Act::Drill("a".into())));
         assert!(stackable(&json!({"visual": "stack"}), &json!({"dims": {"cols": ["x"]}})));
+    }
+
+    /// 貼り付けは、写した物があるときだけパネルのメニューに出る。空きが無ければ押せない
+    #[test]
+    fn paste_rows_follow_the_clip_and_the_room() {
+        let find = |rows: &[Row]| {
+            rows.iter().find_map(|r| match r {
+                Row::Item(i) if matches!(i.act, Act::Paste(_)) => Some((i.label.clone(), i.disabled, i.act.clone())),
+                _ => None,
+            })
+        };
+        let panel =
+            |room, clip| find(&panel_menu(&json!({"id": "a", "visual": "kpi"}), &json!({}), None, 0, None, false, Paste { room, clip }));
+        assert_eq!(panel(true, ""), None);
+        assert_eq!(panel(true, "本数"), Some(("貼り付け「本数」".into(), false, Act::Paste(false))));
+        assert_eq!(panel(false, "本数").map(|x| x.1), Some(true));
+        assert_eq!(find(&grid_menu(true, true, true, false, "")), Some(("貼り付け".into(), true, Act::Paste(true))));
+        assert_eq!(find(&grid_menu(true, true, true, false, "本数")), Some(("貼り付け「本数」".into(), false, Act::Paste(true))));
+        assert_eq!(find(&grid_menu(false, false, true, false, "本数")), Some(("貼り付け「本数」".into(), true, Act::Paste(false))));
     }
 }

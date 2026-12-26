@@ -54,7 +54,10 @@ impl Dashboard {
         }
         let (cur, _) = screen::current(&self.input);
         let Some(cur) = cur else { return false };
-        self.input.edit = Some(Edit::begin(&cur["body"], self.lim()));
+        let mut e = Edit::begin(&cur["body"], self.lim());
+        // 右クリックのメニューから入ったら、押したパネルを選んだ形で始まる（どのパネルへの操作かを見失わない）
+        e.sel = std::mem::take(&mut self.touched);
+        self.input.edit = Some(e);
         self.input.drill = None;
         self.input.menu = None;
         self.rows_open = false;
@@ -529,6 +532,8 @@ impl Dashboard {
                 .child(icon(kind, 16., hex(ink)))
                 .child(word);
             d = if on { d.bg(hex(pal::H_INPUT)).font_weight(FontWeight::BOLD) } else { d.hover(|s| s.bg(hex(pal::INPUT_SOFT))) };
+            // 丸い枠は中の地を切らないので、端の角を合わせる
+            d = if scroll { d.rounded_r(u(8.)) } else { d.rounded_l(u(8.)) };
             if scroll {
                 d = d.border_l_1().border_color(hex(pal::LINE));
             }
@@ -705,6 +710,8 @@ impl Dashboard {
     /// 空いたマスと、引いている所の影（グリッドの上。窓の座標から見出し帯の高さを引いて置く）。
     pub(super) fn edit_grid(&self, v: &EditVm, cx: &mut Cx) -> (Div, Option<Div>) {
         let mut cells = Row::new(div().absolute().top_0().left_0().size_full());
+        // 右クリックのメニューが開いている間は、押したマスの色を残す（「ここにパネルを足す」の「ここ」）
+        let hot = self.input.menu.as_ref().filter(|m| m.panel.is_empty()).and_then(|_| self.menu_cell());
         for (x, y, r) in &v.cells {
             let id = probe::id("db-cell", Some(&format!("{x},{y}")));
             let (x, y) = (*x, *y);
@@ -721,6 +728,7 @@ impl Dashboard {
                 .border_color(hex(0xc9d4de))
                 .opacity(0.75)
                 .cursor_pointer()
+                .when(hot == Some((x, y)), |d| d.border_color(hex(pal::H_INPUT)).bg(hex(pal::INPUT_SOFT)).opacity(1.))
                 .hover(|s| s.border_color(hex(pal::H_INPUT)).bg(hex(pal::INPUT_SOFT)).opacity(1.))
                 .on_click(cx.listener(move |me: &mut Self, _: &gpui::ClickEvent, _, cx| me.edit_add(Add::At(x, y), cx)));
             cells = cells.child(c, Some(id));

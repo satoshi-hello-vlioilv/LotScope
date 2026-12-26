@@ -40,7 +40,7 @@ fn has_period(o: &Value) -> bool {
 }
 
 /// パネルの数える元（合わせた表はまとまり・合わせたデータは側・ほかはパネル自身）。
-fn parts(p: &Value) -> Vec<&Value> {
+pub(super) fn parts(p: &Value) -> Vec<&Value> {
     if s(p, "visual") == "board" {
         arr(&p["groups"]).iter().collect()
     } else if truthy(&p["link"]) {

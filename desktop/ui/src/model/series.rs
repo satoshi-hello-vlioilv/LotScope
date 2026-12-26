@@ -417,6 +417,22 @@ fn peak_of(d: &Value, nc: usize, i: usize) -> f64 {
         .fold(0., |a: f64, v| a.max(v.abs()))
 }
 
+/// 積み上げを一時的に合計にした答え（今の画面の flatAnswer: 列の段を外す。列の段の頭が空の数〈その行の全体〉は答えにいつもある）。
+pub fn flat(d: &Value) -> Value {
+    let nr = d["dims"]["rows"].as_array().map_or(0, Vec::len);
+    let mut x = d.clone();
+    x["dims"]["cols"] = serde_json::json!([]);
+    if let Some(a) = x["cells"].as_array_mut() {
+        a.retain(|c| c["c"].as_array().is_none_or(Vec::is_empty));
+    }
+    for k in ["orders", "labels"] {
+        if let Some(a) = x[k].as_array_mut() {
+            a.truncate(nr);
+        }
+    }
+    x
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -491,5 +507,17 @@ mod tests {
         let of = |v: &str| drawn(&json!({"visual": v, "source": "lot"}), &d);
         assert_eq!(of("time"), of("column"));
         assert_eq!(of("time").iter().map(|q| (q.name.as_str(), q.kind)).collect::<Vec<_>>(), [("a", None), ("b", None)]);
+    }
+
+    /// 合計にした答え: 列の段を外し、その行の全体の数（列の段の頭が空の数）だけを残す
+    #[test]
+    fn flat_keeps_the_whole_of_each_row() {
+        let d = serde_json::json!({"dims": {"rows": ["日"], "cols": ["直"]}, "orders": [["$1"], ["$a", "$b"]], "labels": [{"$1": "1"}, {}],
+            "cells": [{"r": ["$1"], "c": ["$a"], "v": [2]}, {"r": ["$1"], "c": ["$b"], "v": [3]}, {"r": ["$1"], "c": [], "v": [5]}, {"r": [], "c": [], "v": [5]}]});
+        let x = flat(&d);
+        assert_eq!(x["cells"].as_array().unwrap().len(), 2);
+        assert_eq!(x["cells"][0]["v"][0], 5);
+        assert_eq!((x["dims"]["cols"].as_array().unwrap().len(), x["orders"].as_array().unwrap().len()), (0, 1));
+        assert_eq!(x["labels"].as_array().unwrap().len(), 1);
     }
 }

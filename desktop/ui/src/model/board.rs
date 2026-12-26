@@ -117,6 +117,8 @@ pub struct RowH {
     pub inner: bool,
     /// 読めない・設備が無い訳の行（字は 12px のままなので、表の字が小さいとこの行だけ高い: .db-ng）
     pub ng: bool,
+    /// 「0 本」の印のある行（印の字は 11.5px のままなので、表の字が 11px だとこの行だけ高い: .db-flag）
+    pub flag: bool,
 }
 
 /// 小さな線の絵の大きさ
@@ -125,6 +127,15 @@ pub const SPARK: (f32, f32) = (120., 20.);
 const GROUP_PAD: f32 = 5. + 4. + 1.;
 /// 読めない訳の字の大きさ（.db-ng。表の字の大きさで変わらない）
 pub const NG_FS: f32 = 12.;
+
+/// 「0 本」の印の字の大きさ（.db-flag。表の字の大きさで変わらない）
+const FLAG_FS: f32 = 11.5;
+
+/// 「0 本」の印の行の高さ: 字の下の線でそろえて置くので、表の字が印より小さいときだけ、ずれた分も高い（今の画面で測ると 11px の表は 1px 高く、
+/// 11.5px の表は変わらない）。
+fn flag_h(fs: f32) -> f32 {
+    FLAG_FS * 1.4 + (FLAG_FS - fs).max(0.) * 0.6
+}
 
 /// 見出し（列・設備グループ）の字の大きさ。表の字を詰めても 11px より小さくしない。
 pub fn head_fs(fs: f32) -> f32 {
@@ -140,7 +151,8 @@ impl RowH {
         let line = if self.spark { (fs * 1.4).max(SPARK.1) } else { fs * 1.4 };
         let heat = if self.heat { fs * 1.4 + 2. } else { 0. };
         let ng = if self.ng { NG_FS * 1.4 } else { 0. };
-        line.max(heat).max(ng) + 2. * pv + 1.
+        let flag = if self.flag { flag_h(fs) } else { 0. };
+        line.max(heat).max(ng).max(flag) + 2. * pv + 1.
     }
 }
 
@@ -159,6 +171,7 @@ impl Row {
             group: self.group.is_some(),
             inner: self.inner,
             ng: self.parts.iter().any(|p| matches!(p, Part::Error(_) | Part::Failed(_))),
+            flag: self.cells().any(|c| matches!(c.kind, Kind::Sum(Some(_)) | Kind::NoBar(_))),
         }
     }
 
@@ -1049,7 +1062,7 @@ pub fn widths(b: &Board, rows: &[&Row], f: &Fit, w: f32, measure: super::screen:
                     Kind::Spark(_) => SPARK.0,
                     Kind::Na | Kind::Plain => text,
                     Kind::Sum(flag) => {
-                        let flag = flag.as_ref().map_or(0., |fl| st.flag_ml + measure(fl, 11.5, true) + 2. * st.flag_pad);
+                        let flag = flag.as_ref().map_or(0., |fl| st.flag_ml + measure(fl, FLAG_FS, true) + 2. * st.flag_pad);
                         measure(&c.text, fs, true) + flag
                     }
                 }
@@ -1300,6 +1313,12 @@ mod tests {
         // 訳の行は 12px の字の高さを残す（11px の表で 1.4px 高い）
         assert!((RowH { ng: true, ..Default::default() }.height(11., 2.) - RowH::default().height(11., 2.) - 1.4).abs() < 0.01);
         assert_eq!(RowH { ng: true, ..Default::default() }.height(15., 5.), RowH::default().height(15., 5.));
+        // 「0 本」の印の行も同じ（11px の表で 1px 高い。12px の表では変わらない）
+        let flag = RowH { flag: true, ..Default::default() };
+        assert!((flag.height(11., 2.) - RowH::default().height(11., 2.) - 1.).abs() < 0.01);
+        for (fs, pv) in [(11.5, 2.), (12., 3.)] {
+            assert_eq!(flag.height(fs, pv), RowH::default().height(fs, pv));
+        }
         // 濃淡の札の無い行は 2px 低い（実績がまだ 0 の「今日」: 13 行・使える高さ 435 は 13px で入る〈札の無い 13 行は 421.8、札のある 13 行は 447.8〉。札のある行なら 12px）
         assert_eq!(fit(712., 435., sizes(&Value::Null), &[RowH::default(); 13], true).fs, 13.);
         assert_eq!(fit(712., 435., sizes(&Value::Null), &tall, true).fs, 12.);

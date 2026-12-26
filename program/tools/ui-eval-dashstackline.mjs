@@ -93,7 +93,8 @@ try {
   check("⑤ 行が種類の段（設備）でも、積み上げ棒と折れ線が出る", !cat.none && cat.rects.length > 0 && cat.dots.length > 0, { none: cat.none, rects: (cat.rects || []).length, dots: (cat.dots || []).length, text: cat.text });
   // ⑥ 件数を左の目盛りに（系列の書式）
   const left = await show(p, panel({ visual: "combo", fmt: { series: { "件数": { axis: "left" } } } }));
-  const rightT = (left.texts || []).filter((t) => t.x0 > left.W - 60);
+  // 右の目盛りの数だけを見る（横軸の右端の日付「26/10」は目盛りではない）
+  const rightT = (left.texts || []).filter((t) => t.x0 > left.W - 60 && /^[\d,.]+(万|億|%)?$/.test(t.s));
   check("⑥ 系列の書式で件数を左の目盛りにすると、右の目盛りは出ない", !left.none && rightT.length === 0 && left.dots.length > 0, { rightT: rightT.map((t) => t.s), none: left.none });
   check("頁の誤りが無い", !errors.length, errors);
 } catch (e) {

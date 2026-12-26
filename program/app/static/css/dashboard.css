@@ -1485,7 +1485,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .sp-v i{position:absolute;left:0;bottom:0;height:3px;background:#9db6cc;pointer-events:none}
 .sp-v.on{background:var(--h-input);border-color:var(--h-input);color:var(--on-fill)}.sp-v.on .sp-n{color:#e4ecf4}.sp-v.on i{background:#9fc0df}
 .sp-v.is-out{color:var(--h-meta);background:#f6f8fa}
-.sp-foot{margin-top:auto;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sp-foot{flex:none;margin-top:auto;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 /* 版 3.70.0（作った後の採点の 2 回目）: 書式のタブの囲みの中で表示形式の札が右へはみ出さないよう詰める・デザインのタブの札は升をそろえる */
 #dbEditor .de-sec .de-ngrid{grid-template-columns:70px max-content 48px minmax(0,1fr);gap:8px}
@@ -1823,7 +1823,7 @@ body.dd2-on{overflow:hidden}
 .db-flat button+button{border-left:1px solid var(--line)}
 .db-flat button.on{background:var(--h-input);color:var(--on-fill);cursor:default}
 .dp-chart{position:relative}
-.db-flatnote{display:inline-flex;align-items:center;height:18px;padding:0 8px;margin-left:8px;border-radius:9px;background:#e8eef6;color:#1d4e89;font-size:11.5px;font-weight:700;vertical-align:middle}
+.db-flatnote{position:relative;top:1px;display:inline-flex;align-items:center;height:16px;padding:0 8px;margin-left:8px;border-radius:9px;background:#e8eef6;color:#1d4e89;font-size:11.5px;font-weight:700;vertical-align:middle}
 .dp-legend .dp-lnote{display:block;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;margin-left:10px;color:var(--muted);font-size:12px}
 /* 長期推移の見るもの（版 3.139.0。② 数え方の頭に小さなカード 5 枚: 量か、出来高 ÷ あたりの基準の実力か。採点「設備の実力の入口を 1 つに」（program/docs/SCORING_RECORDS.md の行） の 2 回目の I） */
 .lt-purpose{margin:0 0 8px;padding:7px 10px 8px;border:1px solid #c9d3dc;border-radius:10px;background:color-mix(in srgb,var(--surface) 82%,#eef3f7)}

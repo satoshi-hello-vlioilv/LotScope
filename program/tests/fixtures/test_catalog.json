@@ -3130,6 +3130,54 @@
   "desktop/ui/src/model/boardedit.rs#leaving_a_board_tells_which_groups_go": {
    "why": "形を替えて外れるまとまりと戻し方を断る（黙って消さない）",
    "mutation": "2026-12-25 まとまりが 2 つのとき断りを返さないと落ちる"
+  },
+  "desktop/ui/src/model/edit.rs#pastes_where_pressed_or_free": {
+   "why": "写したパネルは押したマスから入る大きさで、無ければ空いた所へ置く",
+   "mutation": "2026-12-26 小さくして入れる大きさを試さないと落ちる"
+  },
+  "desktop/ui/src/model/edit.rs#slicer_panel_makes_room": {
+   "why": "列の値で絞るパネルは、空きが無ければ下に段を足して置く（段の上限まで）",
+   "mutation": "2026-12-26 段を足せるのに断ると落ちる"
+  },
+  "desktop/ui/src/model/series.rs#flat_keeps_the_whole_of_each_row": {
+   "why": "積み上げを合計で見るときは、列の段を外して段ごとの計の数だけを残す",
+   "mutation": "2026-12-26 列ごとの数を残すと落ちる"
+  },
+  "desktop/ui/src/model/spanel.rs#cards_order_and_words": {
+   "why": "値の札は多い順・空欄は最後・選びと効く先の字",
+   "mutation": "2026-12-26 空欄を最後にしないと落ちる"
+  },
+  "desktop/ui/src/model/spanel.rs#press_toggles_and_forgets_empty": {
+   "why": "値の札は押すたびに選ぶ・外すが替わり、空の選びは覚えから消える",
+   "mutation": "2026-12-26 空の選びを残すと落ちる"
+  },
+  "desktop/ui/src/model/spanel.rs#picks_a_column_with_few_kinds": {
+   "why": "足すときの列は、2〜30 種類の文字の列のうち種類の少ない物",
+   "mutation": "2026-12-26 種類の多い列から選ぶと落ちる"
+  },
+  "desktop/ui/src/model/spanel.rs#reach_counts_the_same_source": {
+   "why": "効く先は同じデータで従うパネルの数・足すときのデータはいちばん多く使われている物",
+   "mutation": "2026-12-26 使われているデータを見ずに選ぶと落ちる"
+  },
+  "desktop/ui/src/model/board.rs#fit_matches_the_web": {
+   "why": "表の詰め方（字・余白・隠す行）が今の画面と同じ。「0 本」の印の行の高さも",
+   "mutation": "2026-12-26 「0 本」の印の行の高さを数えないと落ちる"
+  },
+  "desktop/ui/src/model/menu.rs#paste_rows_follow_the_clip_and_the_room": {
+   "why": "貼り付けの行は、写した物と空きがあるときだけ押せ、押せない訳を言う",
+   "mutation": "2026-12-26 空きが無くても押せるようにすると落ちる"
+  },
+  "desktop/ui/src/model/spanel.rs#cards_fill_then_split": {
+   "why": "値の札は枠の高さに広げ、入らなければ名前と数が入る限り列を分け、次に知らせの行を譲る",
+   "mutation": "2026-12-26 知らせの行を札に譲らないと落ちる"
+  },
+  "desktop/ui/src/model/long.rs#a_full_legend_drops_lines_named_on_the_chart": {
+   "why": "詰めても入らない凡例は、線の札に名のある平均線を外して系列の名を全部残す",
+   "mutation": "2026-12-26 狭くても平均線を凡例に残すと落ちる"
+  },
+  "desktop/ui/src/model/fmt.rs#a_range_in_one_year_says_the_year_once": {
+   "why": "明細の札の期間は同じ年なら年を 1 度だけ言い、年をまたぐ期間はそのまま",
+   "mutation": "2026-12-26 年をまたぐ期間も縮めると落ちる"
   }
  }
 }

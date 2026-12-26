@@ -17,5 +17,6 @@ pub mod menu;
 pub mod panel;
 pub mod pop;
 pub mod ptable;
+pub mod spanel;
 pub mod table;
 pub mod win;

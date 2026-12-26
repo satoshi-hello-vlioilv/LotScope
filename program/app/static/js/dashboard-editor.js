@@ -2378,7 +2378,7 @@
       setLims(vs);
     }],
     [D.is("[data-de-pfrom],[data-de-pto]"), (x) => { t.period[x.matches("[data-de-pfrom]") ? "from" : "to"] = x.value; changed(false); }],
-    [D.is("[data-de-pn]"), (x) => { t.period.n = P.periodN({ ...t.period, n: x.value }); changed(false); }],
+    [D.is("[data-de-pn]"), (x) => { x.value = t.period.n = P.periodN({ ...t.period, n: x.value }); changed(false); }],
     [D.is("[data-de-sort]"), (x) => { p.sort = x.value; changed(false); }],
     [D.is("[data-de-emph]"), (x) => { p.emph = x.checked; changed(false); }],
     [D.is("[data-de-frame]"), (x) => { if (x.value === "card") delete p.frame; else p.frame = x.value; p.emph = x.value === "emph"; changed(false); }],

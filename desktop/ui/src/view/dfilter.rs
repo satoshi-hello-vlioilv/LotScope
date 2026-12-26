@@ -11,8 +11,8 @@ use crate::model::vfilter::{Bit, Check, PopView, VfView};
 use crate::probe::{self, Row};
 use crate::theme::{pal, u};
 use crate::widgets::{
-    checkbox_in, ghost_btn, hex, line, link_btn, plain_field, pop_box, primary_btn, primary_btn_off, select_box, select_group, select_list,
-    select_opt,
+    checkbox_in, ghost_btn, ghost_off, hex, line, link_btn, plain_field, pop_box, primary_btn, primary_btn_off, select_box, select_group,
+    select_list, select_opt,
 };
 use gpui::prelude::*;
 use gpui::{div, Context, Div, FontWeight, SharedString};
@@ -42,6 +42,8 @@ pub enum DfAct {
     /// 完了・すべて外す
     Close,
     Clear,
+    /// この PC の絞り込みを、組んだ条件へ移す（編集のとき。保存すると全員に効く）
+    ToConds,
     /// 絞っている列の札を押す（その列を直す）・× で外す
     FCol(String),
     FDel(String),
@@ -251,14 +253,26 @@ pub fn render(v: &DfPop, f: &Fields, win_h: f32, cx: &mut Cx) -> Div {
         mid = mid.child(x.done());
     }
     // 下のボタン（すべて外す・完了。面が窓より高く中を送るときも見えたまま）
-    let clear = if v.clear { ghost_btn("すべて外す") } else { ghost_btn("すべて外す").opacity(0.5) };
+    let clear = if v.clear { ghost_btn("すべて外す") } else { ghost_off("すべて外す") };
     let mut acts = Row::new(div().flex().flex_none().items_center().gap(u(6.)).pt(u(8.)).border_t_1().border_color(hex(pal::LINE_SOFT)));
     acts = if v.clear {
         acts.child(act(clear, "df-clear", DfAct::Clear, cx), Some(probe::id("df-clear", None)))
     } else {
         acts.child(clear, Some(probe::id("df-clear", None)))
     };
-    acts = acts.child(div().flex_1(), None).child(act(ghost_btn("完了"), "df-close", DfAct::Close, cx), Some(probe::id("df-close", None)));
+    // 外す（左）と進める・閉じる（右）を離す
+    acts = acts.child(div().flex_1(), None);
+    if v.to_conds {
+        let id = probe::id("df-move", None);
+        let word = "パネルの条件にする";
+        let b = if v.clear {
+            act(ghost_btn(word), "df-move", DfAct::ToConds, cx).into_any_element()
+        } else {
+            ghost_off(word).into_any_element()
+        };
+        acts = acts.child(b, Some(id));
+    }
+    acts = acts.child(act(ghost_btn("完了"), "df-close", DfAct::Close, cx), Some(probe::id("df-close", None)));
     pop_box(460.).max_h(u(win_h - 16.)).child(top).child(mid).child(acts.done())
 }
 
@@ -301,7 +315,7 @@ pub fn vf_pop(v: &PopView, f: &Fields, win_h: f32, cx: &mut Cx) -> Div {
     foot = if v.clear {
         foot.child(act(clear, "vf-clear", DfAct::PopClear, cx), Some(probe::id("vf-clear", None)))
     } else {
-        foot.child(clear.opacity(0.5), Some(probe::id("vf-clear", None)))
+        foot.child(ghost_off("絞り込みを外す"), Some(probe::id("vf-clear", None)))
     };
     foot = foot
         .child(div().flex_1(), None)

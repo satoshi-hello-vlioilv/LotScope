@@ -281,7 +281,7 @@
       emit(); paint(); return;
     }
     if (x.matches("[data-df-pcol]")) { st.q.period.column = x.value; emit(); return; }
-    if (x.matches("[data-df-pn]")) { st.q.period.n = P.periodN({ ...st.q.period, n: x.value }); emit(); }
+    if (x.matches("[data-df-pn]")) { x.value = st.q.period.n = P.periodN({ ...st.q.period, n: x.value }); emit(); }
   }
 
   window.DashFilter = { open, close, merge, slice, sliceHits, chips, drop, isEmpty, checklistHtml, equipsOf, valuesOf, fieldsOf, pickable, fewCols, byColumn, colText, isOpen: () => !!el };

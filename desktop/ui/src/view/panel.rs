@@ -62,6 +62,9 @@ pub enum Hit {
     StepsEnd,
     LotArea(super::dash::Area),
     LotFind(f32, bool),
+    /// パネルのスライサーの値の札（None は「× 選びを外す」）・見出しの「積み上げ｜合計」（true は合計）
+    Spv(Option<String>),
+    Flat(bool),
     /// 数（明細を開く印）
     Dr(Dr),
     /// 見出しの道具（段 G2c）: 組む（見ているときは編集に入る）・複製・消す（もう一度押すと消える）・狭いパネルの ⋯
@@ -70,6 +73,9 @@ pub enum Hit {
     Del,
     More,
 }
+
+/// 合計で見ている間の知らせの地と字（.db-flatnote）
+const FLAT_NOTE: (u32, u32) = (0xe8eef6, 0x1d4e89);
 
 /// 編集の線の色（dashboard.css の .db-screen.is-edit .db-p の枠・.db-rz の角の印 #9aa7b2）。
 const EDIT_LINE: u32 = 0xc9d4de;
@@ -254,7 +260,9 @@ pub fn render(
                     .child(n.clone()),
             )
             .when(!unit.is_empty(), |d| {
-                d.child(div().text_size(u(12.)).font_weight(FontWeight::BOLD).text_color(hex(ink.muted)).child(unit.clone()))
+                // 和字の下の端は数字より下に出るので、数の下の端にそろえて 1.5 上げる
+                let w = div().relative().top(u(-1.5)).text_size(u(12.)).font_weight(FontWeight::BOLD).text_color(hex(ink.muted));
+                d.child(w.child(unit.clone()))
             });
         head = head.child(num, None);
     }
@@ -289,6 +297,30 @@ pub fn render(
             b = b.child(div().flex_none().font_weight(FontWeight::NORMAL).child(w.more.clone()));
         }
         head = head.child(b, None);
+    }
+    if let Some((on, words)) = p.flat {
+        // 「積み上げ｜合計」（.db-flat: いまの見せ方が濃い）
+        let mut b = crate::probe::Row::new(
+            div().flex().flex_none().rounded(u(6.)).border_1().border_color(hex(ink.btn.1)).bg(hex(ink.btn.0)).overflow_hidden(),
+        );
+        for (i, w) in words.into_iter().enumerate() {
+            let (this, name) = (i == 1, crate::probe::id("db-flat", Some(&format!("{}:{i}", p.id))));
+            let d = div()
+                .flex()
+                .items_center()
+                .h(u(22.))
+                .px(u(9.))
+                .text_size(u(12.))
+                .font_weight(FontWeight::BOLD)
+                .text_color(hex(ink.btn.2))
+                .when(this, |d| d.border_l_1().border_color(hex(ink.btn.1)))
+                .when(this == on, |d| d.bg(hex(pal::H_INPUT)).text_color(hex(pal::ON_FILL)))
+                // 丸い枠は中の地を切らないので、端の角を合わせる
+                .map(|d| if this { d.rounded_r(u(5.)) } else { d.rounded_l(u(5.)) })
+                .child(w);
+            b = b.child(hook(d, Hit::Flat(this), &name), Some(name));
+        }
+        head = head.child(b.done(), None);
     }
     let pbtn = |label: &str, quiet: bool, on: bool| {
         let d = div()
@@ -439,9 +471,9 @@ pub fn render(
                 .left_0()
                 .right_0()
                 .h(u(4.))
-                .rounded_tl(u(radius - 1.))
-                .rounded_tr(u(radius - 1.))
-                .bg(hex(dc::EMPH_BAR)),
+                .overflow_hidden()
+                // 角の丸みは高さの半分までに詰められるので、丸みの入る高さの帯を上の 4px だけ見せる
+                .child(div().h(u(2. * radius)).rounded(u(radius - 1.)).bg(hex(dc::EMPH_BAR))),
         );
     }
     card = card.child(head.done());
@@ -450,18 +482,38 @@ pub fn render(
             let id = crate::probe::id("ow-bar", Some(&format!("{}:{key}", p.id)));
             (hook(d, Hit::Win(key.to_string()), &id), id)
         }));
-    } else if !p.sub.is_empty() {
-        card = card.child(
-            line(p.sub.clone())
-                .flex_none()
-                .mt(u(-2.))
-                .mb(u(2.))
-                .ml(u(17.))
-                .h(u(16.8))
-                .text_size(u(12.))
-                .line_height(u(16.8))
-                .text_color(hex(ink.muted)),
-        );
+    } else if !p.sub.is_empty() || !p.flat_note.is_empty() {
+        let mut row = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(u(8.))
+            .mt(u(-2.))
+            .mb(u(2.))
+            .ml(u(17.))
+            .h(u(16.8))
+            .text_size(u(12.))
+            .line_height(u(16.8))
+            .text_color(hex(ink.muted))
+            .child(line(p.sub.clone()));
+        if !p.flat_note.is_empty() {
+            // 合計で見ている間の知らせ（.db-flatnote）
+            row = row.child(
+                div()
+                    .flex_none()
+                    .px(u(8.))
+                    .relative()
+                    .top(u(1.5))
+                    .line_height(u(15.))
+                    .rounded(u(9.))
+                    .bg(hex(FLAT_NOTE.0))
+                    .text_size(u(11.5))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(hex(FLAT_NOTE.1))
+                    .child(p.flat_note.clone()),
+            );
+        }
+        card = card.child(row);
     }
     // この PC の絞り込みの札（.db-pq: 見出しの下・左 17・2 段まで。× で 1 つずつ外す）
     if !p.quick.is_empty() {
@@ -521,6 +573,7 @@ pub fn render(
             Body::Bars(..) | Body::Trend(_) | Body::Long(_) | Body::Bubble(_) => {
                 body.child(chart(&p.body, p.body_w, window, ink, &p.look.style, &mut nums))
             }
+            Body::Slicer(t) => body.child(super::spanel::render(t, ink, &mut nums)),
             Body::Gantt(t) => body.child(super::gantt::gantt(t, p.body_w, ink)),
             Body::Lots(t) => body.child(super::lotflow::flow(t, p.body_w, ink, scroll, &mut nums)),
             Body::Steps(t) => body.child(super::lotsteps::sheet(t, p.body_w, p.body_h, scroll.map(|s| &s.1), ink, &mut nums)),

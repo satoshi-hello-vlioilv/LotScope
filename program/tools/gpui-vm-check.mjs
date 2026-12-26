@@ -79,6 +79,10 @@ const webSel = (name) => {
   if (fixed) return fixed;
   if (name.startsWith("db-setscope=")) return `.db-pop .db-radio:has(input[name="dbSetScope"][value=${JSON.stringify(name.slice(12))}])`;
   if (name.startsWith("db-scope=")) return `.db-pop .db-radio:has(input[name="dbScope"][value=${JSON.stringify(name.slice(9))}])`;
+  // パネルのスライサーの値の札・選びを外す（GPUI は db-spv=<パネル>:<値>・db-spclear=<パネル>）と、見出しの「積み上げ｜合計」（db-flat=<パネル>:<0 か 1>。版 3.197.0）
+  const sp = /^db-(spv|flat)=([^:]+):(.*)$/.exec(name);
+  if (sp) return `#dashGrid .db-p[data-id=${JSON.stringify(sp[2])}] [data-db-${sp[1]}=${JSON.stringify(sp[3])}]`;
+  if (name.startsWith("db-spclear=")) return `#dashGrid .db-p[data-id=${JSON.stringify(name.slice(11))}] [data-db-spclear]`;
   // 編集のモード（段 G2c-1）: パネルの組む・複製・消す・⋯（GPUI は db-edit=<パネル> など）・四隅（db-rz=<パネル>:<向き>）・空いたマス（db-cell=x,y）
   const pb = /^db-(edit|dup|del|more)=(.*)$/.exec(name);
   if (pb) return `#dashGrid .db-p[data-id=${JSON.stringify(pb[2])}] .db-ph [data-db-${pb[1]}]`;
@@ -327,6 +331,9 @@ function textOf(vm) {
         color: v.low === 2 ? "" : `色${v.foot.named ? ` ${v.color.name}` : ""}${v.color.over ? (v.foot.tag ? "・この PC" : "・⟲") : ""}${v.foot.brief && v.foot.legend_n ? "・短い名" : ""}`,
         drawer: v.drawer ? gSteps(v.drawer.steps, v.drawer.show, true) : null, tip: v.tip.join("|") };
     }
+    // パネルのスライサー（版 3.197.0）: 頭の字・値の札（* 選んだ・~ ほかを選んでいる）と量の棒・列の数と札の高さ・効く先
+    if (kind === "Slicer") return !v.cards.length ? { kind } : { kind, head: v.picked ? `${v.picked} / ${v.cards.length} を選んでいます× 選びを外す` : `すべて（${v.cards.length}）`,
+      cards: v.cards.map((c) => `${c.label}|${c.num}|${c.pct}${c.on ? "*" : c.out ? "~" : ""}`), size: `${v.cols}|${v.h}`, foot: v.foot };
     // 工程表のパネル（版 3.192.0）
     if (kind === "Steps") return v.empty ? { kind: "Empty", text: v.empty } : { kind, say: v.say.join(""), table: v.steps ? gSteps(v.steps, v.show, v.lt) : null,
       tabs: v.tabs ? [v.tabs.word, ...v.tabs.tabs.map((x) => `${x[1]}${x[2] ? "*" : ""}`), v.tabs.go ? `‹${v.tabs.go[1]}／${v.tabs.go[2]}›` : ""].join("|") : "" };
@@ -383,6 +390,8 @@ function textOf(vm) {
     const [k, v] = Object.entries(p)[0];
     if (k === "Pick") return { kind: k, sets: v.sets.map((n) => `${n}${n === v.set ? "*" : ""}`),
       groups: v.groups.map((g) => ({ name: g.name, count: g.name ? g.count : "", mark: g.name ? (g.mixed ? "~" : g.all ? "*" : "") : "", members: g.members.map(([m, on]) => `${m}${on ? "*" : ""}`) })) };
+    // 題を変える（版 3.197.0）: 今の画面は prompt。開いたときの字を比べる（手順の dialog=!）
+    if (k === "Title") return { kind: k, value: typed.at(-1) };
     // 打つ欄は欄の中の字そのもの（vm_dump の typed。今の画面の type=date の value は 2026-10-01 の形、GPUI の欄は 2026/10/01 と見せる）
     const day = (t) => t.replaceAll("/", "-");
     // ロットの流れの下の段から開く面（段 G2c-4h-3）
@@ -464,9 +473,9 @@ function textOf(vm) {
   const flow = fl && { band: fl.band ? fl.band[1] || "＋ パネル最後のパネルの右か下に足します" : "",
     bar: fb ? (fb.end ? `${fb.total} 枚を全部見ています${fb.top ? "" : "↑ いちばん上へ"}` : `↓ 下にあと ${fb.below} 枚`) : "" };
   return { head, bar: { picker, tabs, when: e ? "" : d.when, off: !e && d.slicer_off ? "スライサー OFF" : "", edit: !d.none && !e }, ed, flow, none, slicer, pop, menu,
-    drill: drillOf(d.drill, d.drill_rows), compose: composeOf(d.compose, d.focus_tag, typed),
+    drill: drillOf(d.drill, d.drill_rows), compose: composeOf(d.compose, d.focus_tag, typed.slice(0, -1)),
     // パネルは読む順（段・列の順）に並べて比べる（今の画面の要素の並びは作った順で、消して戻すと終わりに回る）
-    panels: [...d.panels].sort((a, b) => a.at[1] - b.at[1] || a.at[0] - b.at[0]).map((p) => ({ title: p.title, badge: p.badge, own: ownOf(p.own), sub: p.sub, win: winBarOf(p.win), warn: warn(p.warn), foot: p.foot, filt: p.filt, quick: p.quick.map((x) => x[1]), body: body(p.body),
+    panels: [...d.panels].sort((a, b) => a.at[1] - b.at[1] || a.at[0] - b.at[0]).map((p) => ({ title: p.title, badge: p.badge, own: ownOf(p.own), sub: p.sub + p.flat_note, flat: p.flat ? p.flat[1].map((w, i) => `${w}${(i === 1) === p.flat[0] ? "*" : ""}`).join("|") : "", win: winBarOf(p.win), warn: warn(p.warn), foot: p.foot, filt: p.filt, quick: p.quick.map((x) => x[1]), body: body(p.body),
       ink: inkOf(p), drs: drs(p.body).sort(), tools: tool(p.tools), at: p.at.join(",") })) };
 }
 
@@ -827,6 +836,9 @@ function webText() {
     return `${frame}|${p.style.getPropertyValue("--pc").trim().toLowerCase()}|${marks.join(",")}`;
   };
   const body = (p) => {
+    const sp = $(".sp-list", p), spw = $(".sp-head", p);
+    if (spw) return { kind: "Slicer", head: tx(spw), cards: $$(".sp-v", p).map((b) => `${tx($("span", b))}|${tx($(".sp-n", b))}|${Math.round(parseFloat($("i", b).style.width))}${b.classList.contains("on") ? "*" : b.classList.contains("is-out") ? "~" : ""}`),
+      size: `${getComputedStyle(sp).gridTemplateColumns.split(" ").length}|${$(".sp-v", sp).offsetHeight}`, foot: tx($(".sp-foot", p)) };
     const fc = $$(".dp-facet", p);
     if (fc.length) return { kind: "Facets", items: fc.map((f) => { const num = $(".dp-num", f); return `${tx($("h4", f))}|${num ? own(num) + tx($("small", num)) : JSON.stringify(body($(".dp-fbox", f)))}`; }) };
     // 数字の形（段 G2c-3a）: 目標までの棒（低いパネルは 1 行の形）とメーター
@@ -935,6 +947,7 @@ function webText() {
     const sub = $(".db-psub", p), foot = $(".db-pf", p);
     const b = body(p);
     return { title: tx($(".db-ph h3", p)), badge: tx($(".db-ph .db-sbadge", p)), own: $$(".db-ph :is(.og-badge, .og-nbadge)", p).filter(shown).map(seen), sub: shown(sub) ? tx($(".ow-meta", sub) || sub) : "",
+      flat: $$(".db-ph .db-flat button", p).map((x) => `${tx(x)}${x.classList.contains("on") ? "*" : ""}`).join("|"),
       win: [...(sub ? sub.querySelectorAll(".ow-chips :is(.ow-cl, .ow-sep, button)") : [])].map((x) => (x.className === "ow-sep" ? "|" : x.tagName === "BUTTON" ? owBtn(x) : tx(x))), warn: tx($(".db-ph .db-warnb", p)), foot: shown(foot) ? tx(foot) : "",
       filt: tx($(".db-ph [data-db-filter]", p)), quick: $$(".db-pq .db-qchip", p).map(own), body: b, ink: inkOf(p, b.kind), drs: $$("[data-dr]", p).filter((x) => !x.closest(".pv-table tr[hidden]")).map((x) => x.dataset.dr).sort(),
       tools: $(".db-ph [data-db-more]", p) ? "⋯" : $(".db-ph [data-db-dup]", p) ? `edit${$(".db-ph [data-db-del].is-armed", p) ? "!" : ""}` : $(".db-ph [data-db-editing]", p) ? "組んでいます" : "組む", at: at(p) };
@@ -1291,7 +1304,7 @@ async function web(s, flow) {
       const page = watch(await h.newPage("light", parseView(s), { screen: "dash", ready: settled }), a.name);
       await page.evaluate(() => { navigator.clipboard.writeText = async (t) => { window.vmClip = t; }; });   // 写した字を控える
       if (!WEB_SHOTS && a === acts[0]) await fontsOk(page, s);
-      let missing = "";
+      let missing = "", asked = null;
       // web: 今の画面の不具合で同じ手では意図の着地点へ行けない筋書きは、Web だけ別の手順で押す（筋書きの why）
       for (const st of a.web || a.steps) {
         // key:名前 はキーを 1 つ（Esc）。right:panel=<id> はパネルの題を右クリック。menu=<字> は右クリックのメニューの項目
@@ -1351,6 +1364,12 @@ async function web(s, flow) {
           await settled(page);
           continue;
         }
+        // dialog=字 は、次に出る窓（prompt。題を変える）へ字を入れて OK（dialog=! は、出たときの字を控えてやめる）
+        if (st.startsWith("dialog=")) {
+          const text = st.slice(7);
+          page.once("dialog", (d) => { if (text === "!") { asked = d.defaultValue(); return d.dismiss(); } return d.accept(text); });
+          continue;
+        }
         // wheel:名前|n は要素の真ん中でホイールを n 目盛り（−は奥へ〈拡大〉。段 G2c-4h-3）
         if (st.startsWith("wheel:")) {
           const [name, n] = st.slice(6).split("|"), el = page.locator(webSel(name)).first(), box = (await el.count()) ? await el.boundingBox() : null;
@@ -1406,7 +1425,9 @@ async function web(s, flow) {
       }
       await sleep(300);
       if (WEB_SHOTS) { fs.mkdirSync(WEB_SHOTS, { recursive: true }); await page.screenshot({ path: path.join(WEB_SHOTS, `web-act${ACT_NO.get(a.name)}-${s}.png`) }); }
-      const web = deep({ ...await page.evaluate(webText), ...clipOf(await page.evaluate(() => window.vmClip || "")) });
+      const seen = await page.evaluate(webText);
+      if (asked != null) seen.pop = { kind: "Title", value: asked };
+      const web = deep({ ...seen, ...clipOf(await page.evaluate(() => window.vmClip || "")) });
       const g = gpuiActs[s][a.name];
       const ds = missing ? [{ at: "", web: `押す所「${missing}」がありません` }] : g ? kept(a, s, diff(web, eased(web, g))) : [{ at: "", gpui: "vm_dump が書いていません" }];
       check(`${s}: 押す操作「${a.name}」（${a.steps.join(" → ")}${a.web ? `／Web は ${a.web.join(" → ")}` : ""}）の後の字が Web の画面と同じ`, ds.length === 0, ds.slice(0, 12));

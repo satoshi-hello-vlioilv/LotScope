@@ -908,12 +908,20 @@ fn rows_box(r: &RowsView, c: &Ctx, tree_w: f32, window: &Window, cx: &mut Cx) ->
     }
 }
 
+/// 行の表の縦の送り棒の溝の幅。
+const VBAR_W: f32 = 10.;
+
 /// 明細の行の面: 題・行の数・確かめ・条件の札・端の札・行の表・計・一覧で開く／Excel／コピー。
 fn rows_table(bx: Div, t: &Table, c: &Ctx, tree_w: f32, window: &Window, cx: &mut Cx) -> Div {
     let st = c.st;
     // 表の見える幅（窓の幅から: 余白 14・12・列 232・間 10・階層 tree_w・間 10・面の枠 1・余白 12・表の枠 1）
-    let tw_w = (c.ww - 28. - 2. * MAIN_PAD - FIELDS_W - 2. * GAP - tree_w - 2. - 24. - 2.).max(100.);
     let rows = &st.rv.rows;
+    // 表の高さ: 置ける高さ（前の描画で測った）から、計 30・間 6・下の段 2＋30 と枠 1 を引き、行の倍数に
+    let area = if c.area.get() > 0. { c.area.get() } else { (c.wh - 330.).max(200.) };
+    let n = md::fit_rows(area - 30. - 6. - 32. - 1., ROW_H, rows.len());
+    // 縦に送る表は、右に送り棒の溝を取る（最後の列の数字に重ねない）
+    let gutter = if rows.len() > n { VBAR_W } else { 0. };
+    let tw_w = (c.ww - 28. - 2. * MAIN_PAD - FIELDS_W - 2. * GAP - tree_w - 2. - 24. - 2. - gutter).max(100.);
     // 列の幅（見出しと初めの 200 行の字の幅。読んだ行が変わるまで覚える）
     let key = (st.rv.ask, rows.len().min(200), st.rv.sort.clone(), st.rv.desc);
     let (widths, lead) = {
@@ -935,9 +943,6 @@ fn rows_table(bx: Div, t: &Table, c: &Ctx, tree_w: f32, window: &Window, cx: &mu
     };
     let total = lead + widths.iter().sum::<f32>();
     let max_x = (total - tw_w).max(0.);
-    // 表の高さ: 置ける高さ（前の描画で測った）から、計 30・間 6・下の段 2＋30 と枠 1 を引き、行の倍数に
-    let area = if c.area.get() > 0. { c.area.get() } else { (c.wh - 330.).max(200.) };
-    let n = md::fit_rows(area - 30. - 6. - 32. - 1., ROW_H, rows.len());
     let sx = st.rv.sx.clamp(0., max_x);
     let sy = st.rv.sy;
     let (left, right) = md::outside(&widths, lead, sx, tw_w);
@@ -1178,25 +1183,29 @@ fn grid(t: &Table, widths: &[f32], lead: f32, tw_w: f32, n: usize, sx: f32, sy: 
             let (dx, dy) = if e.modifiers.shift && dx == 0. { (-dy, 0.) } else { (-dx, -dy) };
             me.dd_scroll(dx, dy, cx);
         }));
+    let gutter = if rows.len() > n { VBAR_W } else { 0. };
     // 右・下に続く印（薄い影）
     if sx < max_x - 1. {
-        tw = tw.child(div().absolute().top_0().right_0().bottom_0().w(u(22.)).bg(linear_gradient(
+        tw = tw.child(div().absolute().top_0().right(u(gutter)).bottom_0().w(u(22.)).bg(linear_gradient(
             90.,
             linear_color_stop(alpha(0xffffff, 0.), 0.),
             linear_color_stop(alpha(0x1f2d3a, 0.13), 1.),
         )));
     }
     if sy < max_y - 1. {
-        tw = tw.child(div().absolute().left_0().right_0().bottom_0().h(u(10.)).bg(linear_gradient(
+        tw = tw.child(div().absolute().left_0().right(u(gutter)).bottom_0().h(u(10.)).bg(linear_gradient(
             180.,
             linear_color_stop(alpha(0x1f2d3a, 0.), 0.),
             linear_color_stop(alpha(0x1f2d3a, 0.1), 1.),
         )));
+    }
+    if gutter > 0. {
         // 縦の位置（細いつまみ。ホイールで送る）
         let body_h = n as f32 * ROW_H;
         let th = (body_h * n as f32 / rows.len().max(1) as f32).clamp(24., body_h);
         let y = ROW_H + (sy / max_y.max(1.)) * (body_h - th);
-        tw = tw.child(div().absolute().right(u(2.)).top(u(y)).w(u(5.)).h(u(th)).rounded(u(3.)).bg(alpha(0x8ea3ba, 0.7)));
+        let trough = div().absolute().right_0().top_0().bottom_0().w(u(VBAR_W)).bg(hex(0xf3f6f9)).border_l_1().border_color(hex(0xdbe2ea));
+        tw = tw.child(trough.child(div().absolute().right(u(2.)).top(u(y)).w(u(5.)).h(u(th)).rounded(u(3.)).bg(hex(0x8ea3ba))));
     }
     let mut tbox = div().relative().flex().flex_col().flex_none().min_w_0().child(tw);
     // 細い送り棒（表の下の縁に重ねる）
