@@ -722,7 +722,7 @@ impl Render for ListView {
         }
 
         // 縦の送り棒の溝はいつも空けておく（件数で列の見える幅が替わらない）
-        let gutter = div().absolute().top(u(HEAD)).right_0().bottom_0().w(u(BAR + 1.)).bg(hex(pal::SURFACE_4));
+        let gutter = div().absolute().top(u(HEAD)).right_0().bottom_0().w(u(BAR + 1.)).rounded_br(u(7.)).bg(hex(pal::SURFACE_4));
         let mut body = Row::new(div().relative().flex().flex_col());
         if vm.note.is_empty() {
             let content = div().relative().w(u(all_w)).h(u(all_h)).children(self.rows(&vm, part.clone(), sx, pad));

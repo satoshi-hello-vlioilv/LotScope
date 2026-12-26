@@ -17,6 +17,8 @@ const AUTO: (f32, f32) = (30., 320.);
 const LENS_W: f32 = 22.;
 /// セルの左右の余白の既定と上限。
 const PAD: (f32, f32) = (10., 14.);
+/// この幅（全角 12 字ほど）までの値は、少ししか無くても「…」にしない（今の画面の WHOLE_W）
+const WHOLE: f32 = 170.;
 /// 覚えておくページの数（超えたら、見ている所から遠いページを捨てる）。
 const KEEP: usize = 40;
 
@@ -80,7 +82,8 @@ impl Layout {
         }
     }
 
-    /// 決めた幅。無ければ、見出しと先頭 40 行の字から決める（数の列はいちばん長い数・字の列は長い 1 割を「…」に任せる）。
+    /// 決めた幅。無ければ、見出しと先頭 40 行の字から決める（数の列はいちばん長い数・字の列は、WHOLE までの短い値は切らず、
+    /// 長い文だけ長い 1 割を「…」に任せる）。
     fn width(&self, c: &str, rows: &[Value], pad: f32, measure: Measure) -> (f32, bool) {
         if let Some(w) = self.0["widths"][c].as_f64().filter(|w| *w > 0.) {
             return (w as f32, true);
@@ -91,7 +94,8 @@ impl Layout {
         let filled: Vec<&str> = texts.iter().map(|t| t.trim()).filter(|t| !t.is_empty()).collect();
         let numeric = !filled.is_empty() && filled.iter().filter(|t| numeral(t)).count() * 10 >= filled.len() * 8;
         let at = if numeric { ws.len().saturating_sub(1) } else { (ws.len() * 9 / 10).min(ws.len().saturating_sub(1)) };
-        let body = ws.get(at).copied().unwrap_or(0.) + pad * 2. + 4.;
+        let short = ws.iter().rev().find(|w| **w <= WHOLE).copied().unwrap_or(0.);
+        let body = ws.get(at).copied().unwrap_or(0.).max(short) + pad * 2. + 4.;
         let head = measure(self.label(c), 13., true) + pad * 2. + 10.;
         (body.max(head).clamp(AUTO.0, AUTO.1).round(), false)
     }
@@ -357,11 +361,11 @@ mod tests {
     fn list_width_keeps_numbers_whole() {
         let m: Measure = &|t, _, _| t.chars().count() as f32 * 10.;
         let l = Layout::default();
-        let row =
-            |i: usize| json!({"数": if i == 0 { 123456789012_i64 } else { 5 }, "字": if i == 0 { "とても長い字の値です" } else { "短" }});
+        let row = |i: usize| json!({"数": if i == 0 { 123456789012_i64 } else { 5 }, "字": if i == 0 { "一行に収まらないくらい長い長い説明の文" } else { "短い値" }, "札": if i == 0 { "ＣＲ２" } else { "L" }});
         let rows: Vec<Value> = (0..20).map(row).collect();
         assert_eq!(l.width("数", &rows, 10., m).0, 144., "数は途中で切らない");
-        assert_eq!(l.width("字", &rows, 10., m).0, 40., "字は長い 1 割を「…」に任せる");
+        assert_eq!(l.width("字", &rows, 10., m).0, 54., "長い文は長い 1 割を「…」に任せる");
+        assert_eq!(l.width("札", &rows, 10., m).0, 54., "短い値は、少なくても切らない");
         assert_eq!(Layout(json!({"widths": {"数": 55}})).width("数", &rows, 10., m), (55., true));
     }
 

@@ -3228,7 +3228,7 @@
    "mutation": "版 3.199.0 に流した: 隠した列にロット番号が入っていても出す決まりを外す → list_columns_follow_the_saved_order が FAILED"
   },
   "desktop/ui/src/model/list.rs#list_width_keeps_numbers_whole": {
-   "why": "版 3.199.0（GPUI の段 G3-1）: 数の列はいちばん長い数に幅を合わせて途中で切らず、字の列は長い 1 割を「…」に任せる",
+   "why": "版 3.199.0（GPUI の段 G3-1）: 数の列と短い値は幅を合わせて途中で切らず、長い文だけ長い 1 割を「…」に任せる",
    "mutation": "版 3.199.0 に流した: 数の列も長い 1 割を「…」に任せる → list_width_keeps_numbers_whole が FAILED"
   },
   "desktop/ui/src/model/list.rs#only_the_seen_columns_are_drawn": {
