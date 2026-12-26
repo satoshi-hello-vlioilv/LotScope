@@ -260,7 +260,9 @@ pub fn render(
                     .child(n.clone()),
             )
             .when(!unit.is_empty(), |d| {
-                d.child(div().text_size(u(12.)).font_weight(FontWeight::BOLD).text_color(hex(ink.muted)).child(unit.clone()))
+                // 和字の下の端は数字より下に出るので、数の下の端にそろえて 1.5 上げる
+                let w = div().relative().top(u(-1.5)).text_size(u(12.)).font_weight(FontWeight::BOLD).text_color(hex(ink.muted));
+                d.child(w.child(unit.clone()))
             });
         head = head.child(num, None);
     }
@@ -469,9 +471,9 @@ pub fn render(
                 .left_0()
                 .right_0()
                 .h(u(4.))
-                .rounded_tl(u(radius - 1.))
-                .rounded_tr(u(radius - 1.))
-                .bg(hex(dc::EMPH_BAR)),
+                .overflow_hidden()
+                // 角の丸みは高さの半分までに詰められるので、丸みの入る高さの帯を上の 4px だけ見せる
+                .child(div().h(u(2. * radius)).rounded(u(radius - 1.)).bg(hex(dc::EMPH_BAR))),
         );
     }
     card = card.child(head.done());
@@ -500,6 +502,9 @@ pub fn render(
                 div()
                     .flex_none()
                     .px(u(8.))
+                    .relative()
+                    .top(u(1.5))
+                    .line_height(u(15.))
                     .rounded(u(9.))
                     .bg(hex(FLAT_NOTE.0))
                     .text_size(u(11.5))

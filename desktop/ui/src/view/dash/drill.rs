@@ -58,6 +58,8 @@ impl Dashboard {
         self.dd_pick = None;
         self.dd_click1 = None;
         self.dd_area.set(0.);
+        // 窓を開く前の知らせ（「棒を押すと…」）は、窓の頭に持ち込まない
+        self.msg = None;
         self.input.drill = Some(State::new(sp));
         let fq = self.fields.fq.clone();
         Self::set_field(&fq, "", window, cx);

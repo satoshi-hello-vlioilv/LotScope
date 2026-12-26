@@ -806,7 +806,7 @@ fn primary_shape(label: impl Into<SharedString>) -> Div {
         .child(label.into())
 }
 
-pub fn ghost_btn(label: impl Into<SharedString>) -> Div {
+fn ghost(label: impl Into<SharedString>) -> Div {
     div()
         .flex()
         .flex_none()
@@ -816,12 +816,19 @@ pub fn ghost_btn(label: impl Into<SharedString>) -> Div {
         .rounded(u(8.))
         .border_1()
         .border_color(hex(pal::LINE))
-        .bg(hex(pal::SURFACE))
-        .text_color(hex(pal::H_META))
         .text_size(u(fs::SM))
         .font_weight(FontWeight::BOLD)
-        .hover(|s| s.bg(hex(pal::SURFACE_4)).border_color(hex(0xc7d2da)))
         .child(label.into())
+}
+
+/// 押せないときの ghost_btn（淡い灰の地に、読める濃さの字。薄めると字が読めなくなる）。
+pub fn ghost_off(label: impl Into<SharedString>) -> Div {
+    ghost(label).bg(hex(pal::PLAIN_SOFT)).text_color(hex(pal::DISABLED))
+}
+
+/// 地の白い、枠だけのボタン。
+pub fn ghost_btn(label: impl Into<SharedString>) -> Div {
+    ghost(label).bg(hex(pal::SURFACE)).text_color(hex(pal::H_META)).hover(|s| s.bg(hex(pal::SURFACE_4)).border_color(hex(0xc7d2da)))
 }
 
 pub fn link_btn(label: impl Into<SharedString>) -> Div {

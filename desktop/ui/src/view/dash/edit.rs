@@ -532,6 +532,8 @@ impl Dashboard {
                 .child(icon(kind, 16., hex(ink)))
                 .child(word);
             d = if on { d.bg(hex(pal::H_INPUT)).font_weight(FontWeight::BOLD) } else { d.hover(|s| s.bg(hex(pal::INPUT_SOFT))) };
+            // 丸い枠は中の地を切らないので、端の角を合わせる
+            d = if scroll { d.rounded_r(u(8.)) } else { d.rounded_l(u(8.)) };
             if scroll {
                 d = d.border_l_1().border_color(hex(pal::LINE));
             }

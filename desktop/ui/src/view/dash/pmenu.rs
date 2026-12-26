@@ -6,6 +6,7 @@ use super::Dashboard;
 use crate::api::api;
 use crate::model::pop::Kind;
 use crate::model::{compose, grid, spanel};
+use crate::probe;
 use gpui::{point, px, Bounds, Context, Window};
 use serde_json::{json, Value};
 
@@ -14,6 +15,8 @@ type Cx<'a> = Context<'a, Dashboard>;
 /// 写したパネル {panel, w, h, name} の覚えの名前（今の画面と同じ。ほかのダッシュボードにも貼り付けられる）
 const CLIP: &str = "tpa.dash.clip.v1";
 const TITLE_MAX: usize = 60;
+/// 見出しの下の添え書きの 1 行ぶん
+const SUB_H: f32 = 18.;
 
 impl Dashboard {
     fn srcs(&self) -> Vec<Value> {
@@ -54,13 +57,16 @@ impl Dashboard {
         cx.notify();
     }
 
-    /// 「題を変える…」: 右クリックした所に、いまの題を全部選んだ欄を出す（そのまま打てば替わる）。
+    /// 「題を変える…」: 右クリックした所の、見出しの下に、いまの題を全部選んだ欄を出す（そのまま打てば替わる）。
     pub(super) fn title_open(&mut self, id: &str, window: &mut Window, cx: &mut Cx) {
         let Some(p) = self.panel_of(id) else { return };
         let name = self.name_of(&p);
         let (x, y) = self.menu_x_y;
         self.input.title = id.to_string();
-        self.pop_at = Some(Bounds { origin: point(px(x), px(y)), size: Default::default() });
+        // 面は見出しの下から（変えるパネルの題と添え書きを隠さない）
+        let head = cx.try_global::<probe::Probes>().and_then(|p| p.0.get(probe::id("panel", Some(id)).as_ref()).copied());
+        let y = head.map_or(px(y), |b| b.bottom() + px(SUB_H));
+        self.pop_at = Some(Bounds { origin: point(px(x), y), size: Default::default() });
         self.input.pop = Some(Kind::Title);
         Self::set_field(&self.fields.title.clone(), &name, window, cx);
         self.fields.title.update(cx, |s, cx| {
