@@ -250,6 +250,8 @@ pub struct Compose {
     pub sel: Option<String>,
     /// データを作業実績に替えてから当てる見本（カラムを読み終えたら当てる。use_example）
     pub pending_ex: Option<String>,
+    /// 合わせた表から替える形（1 つ目のまとまりのカラムを読み終えてから当てる）。
+    pub pending_vis: Option<String>,
     /// カラムを読み終えたら、計算列を新しく作る面を開く（部品の列の初めの形はカラムから決まる）
     pub pending_calc: bool,
     /// 値の計算の段: 読めない式の理由（値の番号 → 理由。直すまで出す）・割る数の面と基準の数を値にする面・基準の数ごとの例と総計
@@ -450,7 +452,11 @@ impl Compose {
 
     /// 行・列の段に入れる／外す（addDim）。押した段にもうあれば外す。→ 知らせ（入れられないとき）。
     pub fn add_dim(&mut self, role: &str, col: &str) -> Result<(), String> {
-        if self.side.is_some() {
+        if self.in_group() && role == "rows" {
+            // 行の段は表全体で 1 つ（「表全体」で決める）
+            return Ok(());
+        }
+        if self.in_side() {
             // 合わせるデータの軸は 1 つ（押した物に替える）。列の段は無い
             if role == "rows" {
                 let had = arr(&self.body()["rows"]).iter().any(|d| s(d, "column") == col);
@@ -464,10 +470,13 @@ impl Compose {
             self.list_mut(role).retain(|d| s(d, "column") != col);
             return Ok(());
         }
-        if arr(&self.body()[role]).len() >= MAX_DIMS {
-            return Err(format!("{}の段は {MAX_DIMS} つまでです", if role == "rows" { "行" } else { "列" }));
+        let max = if self.in_group() { super::boardedit::MAX_COLS } else { MAX_DIMS };
+        if arr(&self.body()[role]).len() >= max {
+            return Err(format!("{}の段は {max} つまでです", if role == "rows" { "行" } else { "列" }));
         }
-        self.list_mut(other).retain(|d| s(d, "column") != col);
+        if !self.in_group() {
+            self.list_mut(other).retain(|d| s(d, "column") != col);
+        }
         let part = self.default_part(col);
         self.list_mut(role).push(json!({"column": col, "part": part}));
         if self.visual() == "kpi" && role == "rows" {
@@ -510,7 +519,7 @@ impl Compose {
             c => json!({"agg": "distinct", "column": c}),
         };
         if self.side.is_some() {
-            // 合わせるデータの値は 1 つ（押した物に替える）
+            // 合わせるデータ・まとまりの値は 1 つ（押した物に替える）
             *self.list_mut("measures") = vec![m];
             return Ok(());
         }
@@ -547,8 +556,11 @@ impl Compose {
         dnd::Lists { rows: arr(&b["rows"]).to_vec(), cols: arr(&b["cols"]).to_vec(), vals: arr(&b["measures"]).to_vec() }
     }
 
-    /// 枠ごとに置ける数（合わせるデータは軸 1 つ・値 1 つ。合わせた表の縛りは、それを移す段〈G2c-4〉で足す）。
+    /// 枠ごとに置ける数（合わせるデータは軸 1 つ・値 1 つ。合わせた表のまとまりは列 2 つ・値 1 つ）。
     pub fn dnd_max(&self) -> dnd::Max {
+        if self.in_group() {
+            return dnd::Max::of(1, super::boardedit::MAX_COLS, 1);
+        }
         if self.side.is_some() {
             return dnd::Max::of(1, 0, 1);
         }
@@ -557,7 +569,9 @@ impl Compose {
 
     /// 置ける枠（数字〈全体の〉は値だけ。文が出ている形だけ引ける: 今の画面の canDrop・canDrag）。
     pub fn dnd_roles(&self) -> Vec<dnd::Role> {
-        if self.side.is_some() {
+        if self.in_group() {
+            vec![dnd::Role::Cols, dnd::Role::Vals]
+        } else if self.side.is_some() {
             vec![dnd::Role::Rows, dnd::Role::Vals]
         } else if !self.plain() {
             Vec::new()
@@ -631,6 +645,7 @@ impl Compose {
             return false;
         }
         let keep = s(&self.t()["period"], "column") == "@workday" && key == "work";
+        let group = self.in_group();
         let p = self.t_mut();
         p["source"] = json!(key);
         p["equip"] = json!("");
@@ -644,13 +659,16 @@ impl Compose {
             o.remove("eorder");
             o.remove("egroup");
         }
-        p["body"]["rows"] = json!([]);
+        if !group {
+            // まとまりの行の段は表全体の物
+            p["body"]["rows"] = json!([]);
+        }
         p["body"]["cols"] = json!([]);
         p["body"]["measures"] = json!([{"agg": "lots"}]);
         if !matches!(s(p, "visual"), "kpi" | "none") {
             p["visual"] = json!("kpi");
         }
-        if self.side.is_some() {
+        if self.in_side() {
             // 軸は、読み終えたカラムから、ほかのデータと同じ種類の物を入れる
             self.link.after = Some(super::linkedit::After::Key);
         }
@@ -736,6 +754,16 @@ impl Compose {
     pub fn drop_filter(&mut self, col: &str) {
         let keep: Vec<Value> = arr(&self.t()["filters"]).iter().filter(|f| s(f, "column") != col).cloned().collect();
         self.t_mut()["filters"] = json!(keep);
+    }
+
+    /// 組む物のデータが替わって、カラムを読み直すか（読み直すなら、前のデータのカラムを外す）。
+    fn stale(&mut self) -> bool {
+        let stale = self.asked != self.fields_ask();
+        if stale {
+            self.fields = None;
+            self.err.clear();
+        }
+        stale
     }
 
     /// カラムを読む問い合わせ（loadFields: データ・設備・このパネルの計算列。時刻の列も読む）。
@@ -1020,17 +1048,30 @@ impl Compose {
         }
     }
 
-    /// ③ 形の見せる値（合わせるデータの札では出さない: 形は全体で決める。合わせた表は後の段 G2c-4）。
+    /// ③ 形の見せる値（合わせるデータ・まとまりの札では出さない: 形は全体で決める）。
     pub fn vis_vm(&self) -> Option<super::visual::Vis> {
-        (!self.is_board() && self.side.is_none())
-            .then(|| super::visual::vis(self.visual(), &self.fit_info(), self.is_ops(), self.form_open))
+        self.side.is_none().then(|| super::visual::vis(self.visual(), &self.fit_info(), self.is_ops(), self.form_open))
     }
 
     /// 形を選ぶ（setVisual）→（カラムを読み直すか・知らせ）。行の段が要る形は向く段を 1 つ入れ、数の値が要る形は数のカラムの平均を足す。
-    /// 合わせた表と、設備の実力から長期推移へ戻すのは後の段（G2c-4）。
     pub fn set_visual(&mut self, k: &str) -> (bool, Option<String>) {
         if k == "board" {
-            return (false, Some("合わせた表の組み方は、後の段（G2c-4）で移します".into()));
+            if self.is_link() {
+                self.unlink();
+            }
+            let msg = self.board_begin();
+            return (self.stale(), msg);
+        }
+        if self.is_board() {
+            // 1 つ目のまとまりの組みで、ふつうのパネルに戻してから
+            let said = self.board_end();
+            if self.stale() {
+                // 足りない値・段はカラムから選ぶので、読み終えてから替える
+                self.pending_vis = Some(k.to_string());
+                return (true, said);
+            }
+            let (reload, msg) = self.set_visual(k);
+            return (reload, msg.or(said));
         }
         // 設備の実力は長期推移の「見るもの」の 1 つ（値・割る数・行の段をそろえる）
         if k == "capacity" {
@@ -1365,7 +1406,7 @@ pub fn auto_title(x: &Value, sources: &[Value]) -> String {
                 return "合わせた表".into();
             }
             let rows = if x["rows"].is_object() { dim_label(&x["rows"]) } else { "設備".into() };
-            let names: Vec<String> = gs.iter().map(|g| s(g, "title").to_string()).collect();
+            let names: Vec<String> = gs.iter().map(|g| super::board::group_title(g, None)).collect();
             return format!("{rows}ごとの{}", names.join("と"));
         }
         _ => {}
@@ -1500,6 +1541,8 @@ pub struct VChip {
 pub struct Sent {
     /// 合わせるデータの文（［軸］ごとの［値］を合わせる。入れ替え・列の段・値の × は無い）
     pub side: bool,
+    /// 合わせた表のまとまりの文（行の段は表全体の物で動かせない。入れ替え・値の × は無い）
+    pub group: bool,
     pub kpi: bool,
     pub rows: Vec<Chip>,
     pub cols: Vec<Chip>,
@@ -1534,6 +1577,8 @@ pub struct Vm {
     pub later: String,
     /// ① 数える物（1 つのデータか）とデータの選び（鍵・名前・置き場が無い）・いまのデータ・作業日の数え方
     pub link: super::linkedit::Vm,
+    /// 合わせた表（表全体の行・並びか、まとまりの見せ方と足。行の並びはいまの答えから `screen` が入れる）
+    pub board: super::boardedit::Vm,
     pub sources: Vec<(String, String, bool)>,
     pub source: String,
     pub basis: Option<String>,
@@ -1609,7 +1654,8 @@ impl Compose {
             return super::opstab::fields(self);
         }
         let b = self.body();
-        let side = self.side.is_some();
+        // 合わせるデータには列の段が無く、まとまりの行の段は表全体で決める
+        let (side, group) = (self.in_side(), self.in_group());
         let used = |c: &str| {
             if arr(&b["rows"]).iter().any(|d| s(d, "column") == c) {
                 "rows"
@@ -1628,11 +1674,12 @@ impl Compose {
             rows.push(FRow {
                 key: s(x, "column").into(),
                 name: s(x, "name").into(),
-                sub: s(x, "hint").into(),
+                // 括弧の中（どこで決めるか）は、今の画面では指を乗せたとき
+                sub: s(x, "hint").split('（').next().unwrap_or_default().into(),
                 special: true,
                 used: !u.is_empty(),
                 off: false,
-                btns: [Some(u == "rows"), (!side).then_some(u == "cols"), None],
+                btns: [(!group).then_some(u == "rows"), (!side).then_some(u == "cols"), None],
                 fx: None,
                 word: None,
             });
@@ -1640,7 +1687,7 @@ impl Compose {
         if hit("ロット数 件数") {
             let work = s(self.t(), "source") == "work";
             for (key, name, sub, agg) in [
-                ("@lots", "ロット数", if work { "作業の数（作業開始が同じ行は 1）" } else { "重複の無いロット番号" }, "lots"),
+                ("@lots", "ロット数", if work { "作業開始が同じ行は 1 本" } else { "重複の無いロット番号" }, "lots"),
                 ("@count", "件数", "行の数", "count"),
             ] {
                 rows.push(FRow {
@@ -1679,7 +1726,11 @@ impl Compose {
                 special: false,
                 used: !off && (!u.is_empty() || any_val),
                 off,
-                btns: if off { [None, None, None] } else { [Some(u == "rows"), (!side).then_some(u == "cols"), Some(any_val)] },
+                btns: if off {
+                    [None, None, None]
+                } else {
+                    [(!group).then_some(u == "rows"), (!side).then_some(u == "cols"), Some(any_val)]
+                },
                 fx,
                 word: None,
             }
@@ -1745,17 +1796,18 @@ impl Compose {
             })
             .collect();
         let rows = dim("rows");
+        let (side, group) = (self.in_side(), self.in_group());
         let sub = (self.visual() == "none" && rows.len() > 1).then(|| (format!("{}ごとの小計を出す", rows[0].name), truthy(&b["sub"])));
-        let side = self.side.is_some();
         let sub = sub.filter(|_| !self.is_link());
         Sent {
             side,
+            group,
             kpi: s(self.t(), "visual") == "kpi",
             rows,
             cols: dim("cols"),
             vals,
             swap: !arr(&b["cols"]).is_empty(),
-            add_base: !lt && !side,
+            add_base: !lt && !side && !group,
             sub,
         }
     }
@@ -1785,7 +1837,7 @@ impl Compose {
         let plain = self.plain();
         // データ・期間・条件・連動は、稼働の形でも同じ欄
         let side = self.side.is_some();
-        let whole = self.is_link() && !side;
+        let whole = self.is_whole();
         let open = plain || side || super::opstab::ported(&self.p);
         let fm = &self.p["fmt"];
         let design_keys = ["style", "palette", "pcolors"];
@@ -1801,8 +1853,11 @@ impl Compose {
             ("data", "データと数え方", false),
             ("design", "デザイン", frame != "card" || design_keys.iter().any(|k| !fm[*k].is_null())),
         ];
-        if side {
+        if self.in_side() {
             tabs.truncate(1); // デザインと書式は、合わせた全体で決める
+        } else if side {
+            // まとまりのデザインは見せ方と色（パネルの枠と書式は、表全体で決める）
+            tabs[1].2 = !matches!(s(&self.p["groups"][self.side_at().unwrap_or(0)], "look"), "" | "num");
         } else if !self.is_ops() {
             tabs.push(("fmt", "書式", fm_keys.iter().any(|k| !design_keys.contains(&k.as_str()) && *k != "kpi" && *k != "target")));
         }
@@ -1811,7 +1866,10 @@ impl Compose {
         let kpi_on = plain && self.visual() == "kpi" && !matches!(s(fm, "kpi"), "bar" | "gauge");
         // 合わせたデータの「全体」は ① を合わせ方（計算する組みは データと計算）にし ② を出さない。データの札は ③ を出さない（形は全体で決める）
         let mut steps = vec![(0, "データ", "何を数えるか"), (1, "数え方", "行・列・値・期間・条件"), (2, "形", "どう描くか")];
-        if whole {
+        if self.is_board() {
+            // 合わせた表は番号の段を出さない（形・行・並びか、データ・列・値・条件だけ）
+            steps.clear();
+        } else if whole {
             let first = if self.calc_on() {
                 (0, "データと計算", "違うデータの数を同じ軸でそろえ、率などを出す")
             } else {
@@ -1826,15 +1884,9 @@ impl Compose {
         }
         let steps =
             steps.into_iter().enumerate().map(|(i, (at, n, sm))| Step { at, no: i + 1, name: n.into(), small: sm.into() }).collect();
-        let later = if open || whole {
-            String::new()
-        } else if self.is_board() {
-            "合わせた表の組み方は、後の段（G2c-4）で移します".into()
-        } else {
-            "この形の組み方は、後の段（G2c-4）で移します".into()
-        };
+        let later = if open || whole { String::new() } else { "この形の組み方は、後の段（G2c-4）で移します".into() };
         let src = s(self.t(), "source").to_string();
-        let design = (pane == "design").then(|| super::look::design(&self.p, self.chartish()));
+        let design = (pane == "design" && !side).then(|| super::look::design(&self.p, self.chartish()));
         Vm {
             w,
             fw,
@@ -1846,6 +1898,7 @@ impl Compose {
             steps,
             later,
             link: Default::default(),
+            board: Default::default(),
             sources: sources
                 .iter()
                 .map(|x| {
@@ -1869,7 +1922,7 @@ impl Compose {
                 Vec::new()
             },
             sort: (plain && self.visual() != "kpi").then(|| (s(&self.p, "sort").to_string(), self.p["top"].as_i64().unwrap_or(0))),
-            slice: (open && !side).then(|| !truthy(&self.p["noslice"])),
+            slice: ((open || self.is_board()) && !side).then(|| !truthy(&self.p["noslice"])),
             sel: self.sel.clone(),
             sel_w: Default::default(),
             lt: if plain { self.lt_vm() } else { None },
@@ -1906,6 +1959,7 @@ pub fn sel_widths(
         .iter()
         .chain(super::fmttab::SELECTS.iter())
         .chain(super::opstab::SELECTS.iter())
+        .chain(super::boardedit::SELECTS.iter())
         .map(|n| {
             let list = opts(c, n, sources, ans).0;
             let empty = (list.is_empty() && *n == "de-pcol").then_some(NO_DATE_COL);
@@ -1973,7 +2027,7 @@ pub fn opts(c: &Compose, name: &str, sources: &[Value], ans: Option<&Value>) -> 
             if let Some((list, cur)) = c.link_opts(name, sources) {
                 return (plain(list), cur);
             }
-            if let Some(x) = super::opstab::opts(c, name, ans) {
+            if let Some(x) = super::opstab::opts(c, name, ans).or_else(|| c.board_opts(name)) {
                 return x;
             }
             if let Some((list, cur)) = super::fmttab::opts(&c.p, name) {
@@ -2076,9 +2130,6 @@ mod tests {
         let (reload, msg) = c.set_visual("abc");
         assert!(reload && c.fields.is_none() && c.p["equip"].is_null() && c.p["period"].is_null());
         assert_eq!(msg.as_deref(), Some("稼働は作業実績から数えるので、データを作業実績にしました"));
-        let mut c = open();
-        assert!(c.set_visual("board").1.is_some_and(|m| m.contains("G2c-4")));
-        assert_eq!(c.visual(), "kpi");
         // 向く形の組み方（fitInfo）
         let mut c = open();
         c.set_visual("bubble");
@@ -2323,7 +2374,7 @@ mod tests {
         let w = sel_widths(&c, &[], None, &m);
         assert_eq!(w.keys().map(String::as_str).collect::<Vec<_>>(), {
             let mut k: Vec<_> =
-                SELECTS.iter().chain(super::super::fmttab::SELECTS.iter()).chain(super::super::opstab::SELECTS.iter()).copied().collect();
+                [&SELECTS[..], &super::super::fmttab::SELECTS, &super::super::opstab::SELECTS, &super::super::boardedit::SELECTS].concat();
             k.sort();
             k
         });

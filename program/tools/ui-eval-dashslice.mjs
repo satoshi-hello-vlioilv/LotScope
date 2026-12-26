@@ -62,11 +62,26 @@ try {
   a = await lab();
   const l1 = a.lines.find((l) => a.sw["L-1"] === l.c), l2 = a.lines.find((l) => a.sw["L-2"] === l.c), cr = a.lines.find((l) => a.sw.CR1 === l.c);
   check("① 系列ごと: L-1 は出さない・CR1 は付いたまま・L-2 は破線", l1.n === 0 && cr.n >= 3 && l2.n >= 1 && l2.dash && !cr.dash, a.lines);
-  const below = await p.evaluate((sel) => { const svg = document.querySelector(`${sel} .dp-chart svg`); const c = document.querySelector('#dbEditor [data-de-scol="L-2"]').value;
-    const pts = [...svg.querySelectorAll("circle")].filter((x) => x.getAttribute("stroke") === c).map((x) => [+x.getAttribute("cx"), +x.getAttribute("cy")]);
-    const ts = [...svg.querySelectorAll("text.pv-vl")].filter((t) => t.style.getPropertyValue("--vn") === c).map((t) => [+t.getAttribute("x"), +t.getAttribute("y")]);
-    return ts.filter(([x, y]) => { const pt = pts.find((q) => Math.abs(q[0] - x) < 0.5); return pt && y > pt[1]; }).length / Math.max(1, ts.length); }, P("workDays"));
-  check("① L-2 の数値は点の下（重なる所だけ上へ逃げる）", below >= 0.6, below);
+  // 下に決めた数は点の下（真下か、その右・左）。上にあるのは、下の 3 か所のどこも、線の脚・ほかの点・ほかの数・底の線でふさがっているときだけ
+  const below = await p.evaluate((sel) => {
+    const svg = document.querySelector(`${sel} .dp-chart svg`), c = document.querySelector('#dbEditor [data-de-scol="L-2"]').value, num = (e, k) => +e.getAttribute(k);
+    const line = {}; svg.querySelectorAll("circle").forEach((x) => (line[x.getAttribute("stroke")] = line[x.getAttribute("stroke")] || []).push([num(x, "cx"), num(x, "cy")]));
+    const pts = Object.values(line).flat(), segs = Object.values(line).flatMap((q) => q.slice(1).map((b, i) => [...q[i], ...b]));
+    const box = (x, y, w) => ({ x0: x - w / 2, x1: x + w / 2, y0: y - 11, y1: y + 2 }), wide = (e) => e.textContent.length * 6.4 + 4;
+    const all = [...svg.querySelectorAll("text.pv-vl")], floor = Math.max(...pts.map((q) => q[1]));
+    const hit = (b, me) => b.y1 > floor + 2 || pts.some(([x, y]) => x + 3.5 > b.x0 && x - 3.5 < b.x1 && y + 3.5 > b.y0 && y - 3.5 < b.y1)
+      || all.some((o) => { const q = box(num(o, "x"), num(o, "y"), wide(o)); return o !== me && b.x0 < q.x1 && q.x0 < b.x1 && b.y0 < q.y1 && q.y0 < b.y1; })
+      || segs.some(([ax, ay, bx, by]) => { for (let s = 0; s <= 1; s += 0.01) { const x = ax + (bx - ax) * s, y = ay + (by - ay) * s; if (x > b.x0 - 1 && x < b.x1 + 1 && y > b.y0 - 1 && y < b.y1 + 1) return true; } return false; });
+    const out = { below: 0, up: 0, free: [] };
+    all.filter((t) => t.style.getPropertyValue("--vn") === c).forEach((t) => {
+      const w = wide(t), [px, py] = line[c].reduce((m, q) => (Math.abs(q[0] - num(t, "x")) < Math.abs(m[0] - num(t, "x")) ? q : m));
+      if (num(t, "y") > py) { out.below += 1; return; }
+      out.up += 1;
+      if ([[0, 15], [w / 2 + 6, 13], [-w / 2 - 6, 13]].some(([dx, dy]) => !hit(box(px + dx, py + dy, w), t))) out.free.push([t.textContent, Math.round(px)]);
+    });
+    return out;
+  }, P("workDays"));
+  check("① L-2 の数値は点の下（上へ逃げるのは、下が線・点・底でふさがっている所だけ）", below.below >= 3 && !below.free.length, below);
   // ② 組む所の外枠
   const pane = await p.evaluate(async () => {
     const pane = document.querySelector("#dbEditor"), head = pane.querySelector(".de-head"), out = { over: pane.scrollHeight - pane.clientHeight, moved: [] };

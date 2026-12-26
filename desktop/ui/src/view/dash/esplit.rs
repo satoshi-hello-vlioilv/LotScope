@@ -43,6 +43,10 @@ const EO_NO: u32 = 0x5a6f77;
 /// 置き場（左・上・幅・高さ）。
 type Rect4 = (f32, f32, f32, f32);
 
+/// 置けない所の写しの枠と字（.de-ghost.is-bad）
+const GHOST_BAD: u32 = 0xc0392b;
+const GHOST_BAD_INK: u32 = 0x8a2a1c;
+
 fn act(a: EqAct) -> DeAct {
     DeAct::Eq(a)
 }
@@ -272,6 +276,13 @@ impl Dashboard {
 
     /// 出し方の行（札と説明と「設備を行に置く・列に置く」、または置いた所の知らせ）と、その下のまとめ方の行。
     fn eq_split(&mut self, mut col: Div, sp: &EqSplit, inner: f32, cx: &mut Cx) -> Div {
+        if let Some(m) = &sp.mode {
+            // 合わせた表: 行は設備と決まっているので、まとめ方だけを選ぶ
+            let sel = self.de_select("de-egmode", m, 220., cx);
+            col = col
+                .child(de_row("まとめる", div().items_center()).sub().line(LabelLine::First).child(sel, Some("de-egmode".into())).done());
+            return self.eq_groups(col, sp, inner, cx);
+        }
         if !sp.placed.is_empty() {
             return col.child(de_row("出し方", div().items_center()).sub().child(hint(&sp.placed), None).done());
         }
@@ -325,6 +336,11 @@ impl Dashboard {
         }
         let bx = div().flex().flex_col().gap(u(5.)).flex_1().min_w_0().child(chips.done()).child(hint(&sp.why)).child(put.done());
         col = col.child(de_row("出し方", div().items_start()).sub().line(LabelLine::First).child(bx, None).done());
+        self.eq_groups(col, sp, inner, cx)
+    }
+
+    /// まとめ方の中身（グループの決め方・合算の名前・このパネルで作るグループ・マスタの組・入らない設備）。
+    fn eq_groups(&mut self, mut col: Div, sp: &EqSplit, inner: f32, cx: &mut Cx) -> Div {
         if let Some(src) = &sp.src {
             let mut segs = Row::new(segs_box());
             for (i, (k, n)) in es::EG_SRCS.iter().enumerate() {
@@ -361,9 +377,7 @@ impl Dashboard {
                 .hover(|s| s.border_color(hex(pal::H_INPUT)))
                 .child("＋ グループ");
             let mut r = de_row("", div().items_center()).sub().child(press(add, "de-egadd", act(EqAct::GAdd), cx), Some("de-egadd".into()));
-            if sp.counting {
-                r = r.child(hint("設備を数えています…"), None);
-            }
+            r = r.child(hint(if sp.counting { "設備を数えています…" } else { "設備の札を押すと、グループに入ります" }), None);
             col = col.child(r.done());
         }
         if let Some(m) = &sp.master {
@@ -437,23 +451,43 @@ impl Dashboard {
     /// 設備の欄で押した物（組みを直し、要る物〈設備の候補・並べる設備〉を読む）。
     /// 並びの ⋮⋮（左ボタンで下げて 5px 動かすと引き始める。今の画面の data-de-eogrip）。
     fn eo_grip(&self, name: &str, i: usize, cx: &mut Cx) -> gpui::Stateful<Div> {
+        self.eo_grip_of(name, i, es::EoWhat::Equip, cx)
+    }
+
+    /// 何の並びか（設備・合わせた表の行・行のグループ）を決めた ⋮⋮。
+    pub(super) fn eo_grip_of(&self, name: &str, i: usize, what: es::EoWhat, cx: &mut Cx) -> gpui::Stateful<Div> {
         let n = name.to_string();
-        div().id(SharedString::from(format!("de-eogrip-{i}"))).px(u(2.)).cursor_grab().text_color(hex(EO_GRIP)).child("⋮⋮").on_mouse_down(
-            gpui::MouseButton::Left,
-            cx.listener(move |me, e: &gpui::MouseDownEvent, _, cx| {
-                cx.stop_propagation();
-                me.eo_drag = Some(es::EoDrag::new(&n, i, e.position.x.as_f32(), e.position.y.as_f32()));
-                cx.notify();
-            }),
-        )
+        div()
+            .id(SharedString::from(format!("de-eogrip-{}-{name}", what.key())))
+            .px(u(2.))
+            .cursor_grab()
+            .text_color(hex(EO_GRIP))
+            .child("⋮⋮")
+            .on_mouse_down(
+                gpui::MouseButton::Left,
+                cx.listener(move |me, e: &gpui::MouseDownEvent, _, cx| {
+                    cx.stop_propagation();
+                    me.eo_drag = Some(es::EoDrag::new(&n, i, what.clone(), e.position.x.as_f32(), e.position.y.as_f32()));
+                    cx.notify();
+                }),
+            )
+    }
+
+    /// 引いている元の札か（点線の空きにする）。
+    pub(super) fn eo_src(&self, what: &es::EoWhat, name: &str) -> bool {
+        self.eo_drag.as_ref().is_some_and(|d| d.on && d.name == name && d.what == *what)
     }
 
     /// 並びの札と表の置き場（描いた所の控えから。札は並びの順）。
     fn eo_rects(&self, cx: &Cx) -> (Vec<Rect4>, Option<Rect4>) {
         let Some(p) = cx.try_global::<probe::Probes>() else { return (Vec::new(), None) };
         let r = |b: &gpui::Bounds<gpui::Pixels>| (b.origin.x.as_f32(), b.origin.y.as_f32(), b.size.width.as_f32(), b.size.height.as_f32());
-        let rows = (0..).map_while(|i| p.0.get(&format!("de-eorow={i}")).map(r)).collect();
-        (rows, p.0.get("de-eordlist").map(r))
+        let of = |k: &str, xs: &[String]| xs.iter().map_while(|x| p.0.get(&format!("{k}={x}")).map(r)).collect();
+        match self.eo_drag.as_ref().map(|d| &d.what) {
+            Some(es::EoWhat::Row(keys)) => (of("de-row", keys), p.0.get("de-rows").map(r)),
+            Some(es::EoWhat::Group(names)) => (of("de-rgrp", names), p.0.get("de-rows").map(r)),
+            _ => ((0..).map_while(|i| p.0.get(&format!("de-eorow={i}")).map(r)).collect(), p.0.get("de-eordlist").map(r)),
+        }
     }
 
     fn eo_move(&mut self, x: f32, y: f32, pressed: bool, window: &mut Window, cx: &mut Cx) {
@@ -472,6 +506,10 @@ impl Dashboard {
         let Some(d) = self.eo_drag.take() else { return };
         cx.notify();
         let Some(to) = d.to.filter(|_| d.on) else { return };
+        if d.what != es::EoWhat::Equip {
+            self.board_drop(&d, to, window, cx);
+            return;
+        }
         let Some(c) = self.de() else { return };
         let all = c.eq.all_now(c.t()).map(<[_]>::to_vec);
         if es::eo_drop(c.t_mut(), all.as_deref(), &d.name, to) {
@@ -493,12 +531,41 @@ impl Dashboard {
                 let _ = me2.update(cx, |me, cx| me.eo_up(w, cx));
             },
         );
-        let (rows, _) = self.eo_rects(cx);
+        let (rows, list) = self.eo_rects(cx);
+        // 合わせた表の行は、札の写しを並びの右に出し、入る番目（置けない所なら、置ける所）を言う（並びと入る所の線を隠さない）
+        let ghost = list.filter(|_| d.on && d.what != es::EoWhat::Equip).map(|(l, _, w, _)| {
+            let (to, ok) = self.board_ghost(d);
+            div()
+                .absolute()
+                .left(gpui::px(l + w + 12.))
+                .top(gpui::px(d.at.1 - 15.))
+                .flex()
+                .items_center()
+                .gap(u(10.))
+                .h(u(30.))
+                .px(u(10.))
+                .rounded(u(8.))
+                .border_1()
+                .border_color(hex(if ok { pal::H_INPUT } else { GHOST_BAD }))
+                .bg(hex(pal::SURFACE))
+                .shadow(crate::widgets::shadow_sm())
+                .text_size(u(13.))
+                .whitespace_nowrap()
+                .child(div().font_weight(FontWeight::BOLD).text_color(hex(pal::INK)).child(format!("⋮⋮ {}", d.name)))
+                .child(
+                    div()
+                        .text_size(u(12.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(hex(if ok { pal::H_INPUT } else { GHOST_BAD_INK }))
+                        .child(to),
+                )
+        });
         let line =
             d.to.filter(|_| d.on)
                 .and_then(|to| es::eo_line(&rows, d.from, to))
                 .map(|(l, t, w)| div().absolute().left(u(l)).top(u(t)).w(u(w)).h(u(3.)).rounded(u(2.)).bg(hex(crate::view::dnd::ON_LINE)));
-        let layer = div().absolute().top_0().left_0().size_full().when(d.on, |x| x.cursor_grabbing()).child(listen).children(line);
+        let layer =
+            div().absolute().top_0().left_0().size_full().when(d.on, |x| x.cursor_grabbing()).child(listen).children(line).children(ghost);
         Some(
             gpui::deferred(gpui::anchored().position(gpui::point(gpui::px(0.), gpui::px(0.))).child(layer))
                 .with_priority(4)
@@ -517,7 +584,7 @@ impl Dashboard {
             }
             EqAct::All => es::set_equips(c.t_mut(), Vec::new()),
             EqAct::Ck(v) => {
-                let items = c.eq.items_now(c.t()).map(<[_]>::to_vec).unwrap_or_default();
+                let items = c.eq.items_now(&c.eq_host()).map(<[_]>::to_vec).unwrap_or_default();
                 es::toggle_equip(c.t_mut(), &items, &v);
             }
             EqAct::Eord(hand) => {
@@ -570,7 +637,7 @@ impl Dashboard {
     /// 要る物を読む（設備の候補: 開いている・このパネルでグループを作る / 並べる設備: 手で並べている）。
     pub(super) fn eq_load(&mut self, cx: &mut Cx) {
         let Some(c) = self.input.edit.as_ref().and_then(|e| e.compose.as_ref()) else { return };
-        if c.eq.want_items(c.t()) {
+        if c.eq.want_items(&c.eq_host()) {
             self.eq_load_items(cx);
         }
         let Some(c) = self.input.edit.as_ref().and_then(|e| e.compose.as_ref()) else { return };
@@ -582,9 +649,12 @@ impl Dashboard {
     /// 設備の候補を読む（loadEquips: 期間・条件の件数つき。並びは絞らないその元のすべて）。
     fn eq_load_items(&mut self, cx: &mut Cx) {
         let Some(c) = self.de() else { return };
-        let key = es::EqState::items_key(c.t());
+        let key = es::EqState::items_key(&c.eq_host());
         c.eq.asked = key.clone();
-        let (all, d) = crate::model::dfilter::equip_asks(c.t());
+        // 数えるのは eq_host の元と条件（合わせた表の形のままだと、数える側がまとまりを探す。loadEquips の visual: "none" と同じ）
+        let mut host = c.eq_host().into_owned();
+        host["visual"] = serde_json::json!("none");
+        let (all, d) = crate::model::dfilter::equip_asks(&host);
         let a = crate::api::api(cx);
         let all = all.map(|b| a.send(cx, "POST", "/api/dashboard/query", String::new(), b));
         let d = a.send(cx, "POST", "/api/dashboard/query", String::new(), d);
@@ -600,7 +670,7 @@ impl Dashboard {
             };
             let _ = this.update(cx, |me, cx| {
                 let Some(c) = me.de() else { return };
-                let p = c.t().clone();
+                let p = c.eq_host().into_owned();
                 c.eq.take_items(&p, &key, items);
                 c.eq.asked.clear();
                 cx.notify();

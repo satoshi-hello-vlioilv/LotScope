@@ -387,7 +387,8 @@
   }
   function setVisual(k) {
     if (k === "board") { if (isLink()) unlink(); toBoard(); return; }
-    if (isBoard()) fromBoard();
+    // 合わせた表の「表全体」ではカラムを読んでいないので、1 つ目のまとまりのカラムを読み終えてから形を替える（前は欄が「読んでいます」のまま止まった）
+    if (isBoard()) { fromBoard(); loadFields().then(() => setVisual(k)); return; }
     if (OPS_KINDS.includes(k)) {           // 稼働を見る形: 作業実績（作業開始と作業終了）で数える。ガント・ロットの流れは期間が要る（無ければ前日）
       if (isLink()) unlink();
       p.visual = k; p.ops = p.ops || {};
@@ -482,23 +483,40 @@
   function toBoard() {
     if (isBoard()) return;
     const b = p.body || {};
+    // 題に前の行の段の名（「仕掛区分ごとの…」）があれば自動の題に戻す（行は設備になる）
+    if ((b.rows || []).some((d) => (p.title || "").includes(`${dimLabel(d)}ごと`))) p.title = "";
     const g = { title: "", source: p.source, equip: p.equip || "", filters: p.filters || [], search: p.search || "", period: p.period || null, basis: p.basis || "work",
-      ...(p.calc ? { calc: p.calc } : {}), measure: (b.measures || [])[0] || { agg: "lots" }, cols: (b.cols || []).slice(0, MAX_GROUP_COLS), look: "num", total: true, zero: false, color: "" };
+      ...(p.calc ? { calc: p.calc } : {}), measure: (b.measures || [])[0] || { agg: "lots" },
+      cols: (b.cols || []).slice(0, MAX_GROUP_COLS), look: (b.cols || []).length ? "num" : "bar", total: true, zero: false, color: "" };
     ["source", "equip", "filters", "search", "period", "basis", "calc", "body", "sort", "top"].forEach((k) => delete p[k]);
     Object.assign(p, { visual: "board", rows: { column: "@equip", part: "" }, groups: [g], order: { by: "value", group: 0, dir: "desc", list: [], hide: [] } });
     host.toast("合わせた表にしました。行は設備です（「表全体」で変えられます）");
     gi = 0; t = groupView(p.groups[0]); changed(); loadFields();
+    const m = $("#dbEditor .de-main"); if (m) m.scrollTop = 0;     // 段の並びが替わるので、最初の段から
   }
+  /** 行の札のまとまりの台数: 表の見出しは見えている行だけなので、隠した数を添える（「8 台・隠した 1」） */
+  const rowCount = (xs) => { const h = xs.filter((x) => x.hidden).length; return `${xs.length - h} 台${h ? `・隠した ${h}` : ""}`; };
   /** 合わせた表 → ふつうのパネル（1 つ目のまとまりの組みで） */
   function fromBoard() {
     const g = p.groups[0] || { source: "work", measure: { agg: "lots" }, cols: [] };
+    // 描けるのは 1 つ目のまとまりだけ: 外れるまとまりと戻し方を断り、両方の名の入った題は自動に戻す（黙って消えていた。版 3.196.0）
+    if (p.groups.length > 1) {
+      const names = p.groups.map((x, i) => `${"①②③④"[i]}「${x.title || P.groupTitle(x, null)}」`);
+      host.toast(`${names[0]}だけで描きます。${names.slice(1).join("")}は外れました（「やめる」で、組む前の表に戻せます）`);
+      p.title = "";
+    }
     Object.assign(p, { source: g.source, equip: g.equip || "", filters: g.filters || [], search: g.search || "", period: g.period || null, basis: g.basis || "work",
-      ...(g.calc ? { calc: g.calc } : {}), body: { rows: [p.rows || { column: "@equip", part: "" }], cols: g.cols || [], measures: [g.measure], grand: false, labels: true, chartAt: 0 }, sort: "desc", top: 0 });
+      ...(g.calc ? { calc: g.calc } : {}),
+      body: { rows: [p.rows || { column: "@equip", part: "" }], cols: g.cols || [], measures: [g.measure], grand: false, labels: true, chartAt: 0 }, visual: "none", sort: "desc", top: 0 });
     ["rows", "groups", "order", "legacy"].forEach((k) => delete p[k]);
     gi = -1; t = p;
   }
+  const fullTab = (what) => `<span class="de-tab is-add is-full">＋ ${what}<small>4 つまで</small></span>`;
   async function setSource(key, equip = "") {
     if (key === t.source && equip === t.equip) return;
+    // まとまりの見出しに前のデータの名があれば、見出しも自動に戻す（前は「仕掛ロット数」の下に品質の数が出た）
+    const was = inGroup() && !inSide() ? (srcOf(t.source) || {}).name : "";
+    if (was && key !== t.source && (p.groups[gi].title || "").includes(was)) p.groups[gi].title = "";
     const keepPeriod = t.period && t.period.column === "@workday" && key === "work";
     Object.assign(t, { source: key, equip, equips: [], filters: [], search: "", period: keepPeriod ? t.period : null });
     eoAll = null; delete p.eorder;          // 設備の並びは元ごと（ほかの元の設備の名前は持ち越さない）
@@ -619,7 +637,7 @@
     if (gs.length <= (isLink() ? 2 : 1)) { host.toast(isLink() ? "合わせるデータは 2 つ以上要ります（やめるときは「全体」の「合わせるのをやめる」）" : "まとまりは 1 つ以上要ります（表をやめるときは、ほかの形を選びます）"); return; }
     const calc = isLink() && LE.on(); gs.splice(i, 1);
     if (calc) LE.moved((k) => (k === i ? -1 : k > i ? k - 1 : k));
-    if (p.order) p.order.group = Math.min(p.order.group, gs.length - 1);
+    if (p.order) p.order.group = Math.min(p.order.group - (p.order.group > i ? 1 : 0), gs.length - 1);   // 並びの元は同じまとまりを指し続ける（前は 1 つ後ろへずれた）
     gi = -1; t = p; changed(false);
   }
   /** 行の鍵の並び（いまの答えから。隠した行も・グループの順）→ [{key, hidden, group}] */
@@ -794,11 +812,11 @@
     const colBtn = (c, on) => (inSide() ? "<i></i>" : btn("cols", c, on));
     const meas = (agg, col = "") => b.measures.some((m) => m.agg === agg && (m.column || "") === col);
     const ql = q.trim().toLowerCase(), hit = (n) => !ql || n.toLowerCase().includes(ql);
-    let html = special().filter((x) => hit(x.name)).map((x) => `<div class="pv-f is-special${used(x.column) ? " is-used" : ""}" title="${esc(x.hint || "")}"${fa(x.column, dimRoles)}><span><b>${esc(x.name)}</b><small>${esc(x.hint || "")}</small></span>`
-      + `${rowBtn(x.column, used(x.column) === "rows")}${colBtn(x.column, used(x.column) === "cols")}<i></i></div>`).join("");
+    let html = special().filter((x) => hit(x.name)).map((x) => `<div class="pv-f is-special${used(x.column) ? " is-used" : ""}" title="${esc(x.hint || "")}"${fa(x.column, dimRoles)}><span><b>${esc(x.name)}</b></span>`
+      + `${rowBtn(x.column, used(x.column) === "rows")}${colBtn(x.column, used(x.column) === "cols")}<i></i><small>${esc((x.hint || "").split("（")[0])}</small></div>`).join("");
     if (hit("ロット数 件数")) {
-      html += `<div class="pv-f is-special${meas("lots") ? " is-used" : ""}"${fa("@lots", ["vals"])}><span><b>ロット数</b><small>${isWork() ? "作業の数（作業開始が同じ行は 1）" : "重複の無いロット番号"}</small></span><i></i><i></i>${btn("vals", "@lots", meas("lots"))}</div>`
-        + `<div class="pv-f is-special${meas("count") ? " is-used" : ""}"${fa("@count", ["vals"])}><span><b>件数</b><small>行の数</small></span><i></i><i></i>${btn("vals", "@count", meas("count"))}</div>`;
+      html += `<div class="pv-f is-special${meas("lots") ? " is-used" : ""}"${fa("@lots", ["vals"])}><span><b>ロット数</b></span><i></i><i></i>${btn("vals", "@lots", meas("lots"))}<small>${isWork() ? "作業開始が同じ行は 1 本" : "重複の無いロット番号"}</small></div>`
+        + `<div class="pv-f is-special${meas("count") ? " is-used" : ""}"${fa("@count", ["vals"])}><span><b>件数</b></span><i></i><i></i>${btn("vals", "@count", meas("count"))}<small>行の数</small></div>`;
     }
     const jxc = jsonCols();   // JSON の列を分けた表の足した列（版 3.120.0）: 札の頭に「›」を付けて先に並べる
     const subOf = (f) => (f.date ? "日付" : f.numeric ? `数${f.many ? "" : ` · ${f.kinds} 種類`}` : f.many ? "1,000 種類以上" : (f.blankOnly ? "空欄だけ" : `${f.kinds} 種類`));
@@ -1430,13 +1448,15 @@
     const limits = g.look === "signal" ? `<div class="de-row"><span class="de-l"></span><label class="pv-ck">注意<input type="number" step="any" data-de-lwarn value="${lim.warn ?? ""}" class="de-n2" aria-label="注意のしきい値"></label>`
       + `<label class="pv-ck">要対応<input type="number" step="any" data-de-lalert value="${lim.alert ?? ""}" class="de-n2" aria-label="要対応のしきい値"></label>`
       + `<select data-de-ldir aria-label="悪い向き"><option value="high"${lim.dir !== "low" ? " selected" : ""}>大きいほど悪い</option><option value="low"${lim.dir === "low" ? " selected" : ""}>小さいほど悪い</option></select></div>` : "";
+    // 積み上げ帯は列ごとの色・数だけの見せ方は色を使わないので、色は選ばせない
+    const noColor = (g.look === "stack" && hasCols) || ["num", "share", "signal"].includes(g.look);
     // 見せ方の札（8 つ）は、パネルの見せ方（枠）と同じ絵つきの札。字は折らず、入らなければ札ごと次の段へ（作った後の採点の指摘）
     const lookChips = `<span class="de-frames de-looks" role="radiogroup" aria-label="見せ方">${looks.map(([k, n, tip]) => `<label class="de-frame${g.look === k ? " on" : ""}" title="${esc(tip)}"><input type="radio" name="de-look" value="${k}" data-de-look${g.look === k ? " checked" : ""}><i class="lk lk-${k}" aria-hidden="true"></i>${esc(n)}</label>`).join("")}</span>`;
     return `<div class="de-row de-top"><span class="de-l">見せ方</span>${lookChips}</div>`
-      + `<div class="de-row"><span class="de-l">色</span><span class="de-sws" aria-label="色">${colors}</span></div>${limits}`
+      + (noColor ? "" : `<div class="de-row"><span class="de-l">色</span><span class="de-sws" aria-label="色">${colors}</span></div>`) + limits
       + `<div class="de-row"><span class="de-l"></span>${hasCols ? `<label class="pv-ck"><input type="checkbox" data-de-total${g.total ? " checked" : ""}>計の列</label>` : ""}`
       + `<label class="pv-ck" title="ほかのまとまりに数があるのに、このまとまりが 0 の行に印を付け、表の上に名前を出します"><input type="checkbox" data-de-zero${g.zero ? " checked" : ""}>0 の行に印</label>`
-      + `<label class="pv-ck de-gt">見出し<input data-de-gtitle value="${esc(g.title || "")}" placeholder="${esc(P.groupTitle(g, null))}" maxlength="40" aria-label="まとまりの見出し"></label></div>`;
+      + `<label class="pv-ck de-gt">見出し<input data-de-gtitle value="${esc(g.title || "")}" placeholder="${esc(P.groupTitle({ ...g, title: "" }, null))}" maxlength="40" aria-label="まとまりの見出し"></label></div>`;
   }
   /** ダッシュボードのスライサーに従うか（版 3.41.0） */
   const sliceRow = () => `<div class="de-row"><span class="de-l">連動</span><label class="pv-ck" title="道具の行のスライサー（期間・設備）で、このパネルも切り替えます。外すと、組んだ期間・設備のまま"><input type="checkbox" data-de-slice${p.noslice ? "" : " checked"}>ダッシュボードのスライサーに従う</label></div>`;
@@ -1534,7 +1554,10 @@
     const fm = p.fmt || {}, frame = p.frame || (p.emph ? "emph" : "card");
     const has = { data: true, design: !!($("#deTheme").innerHTML || $("#deLook").innerHTML || $("#deDesign").innerHTML), fmt: !!$("#deFmt").innerHTML };
     if (!has[pane]) pane = "data";
-    const dot = { design: frame !== "card" || DESIGN_KEYS.some((k) => fm[k] != null), fmt: Object.keys(fm).some((k) => !DESIGN_KEYS.includes(k) && k !== "kpi" && k !== "target") };
+    // 合わせた表のまとまりは見せ方、ほか（合わせるデータの札も）はパネルのデザイン
+    const look = isBoard() && gi >= 0 ? p.groups[gi].look : null;
+    const dot = { design: look != null ? !!look && look !== "num" : frame !== "card" || DESIGN_KEYS.some((k) => fm[k] != null),
+      fmt: Object.keys(fm).some((k) => !DESIGN_KEYS.includes(k) && k !== "kpi" && k !== "target") };
     const names = [["data", "データと数え方"], ["design", "デザイン"], ["fmt", "書式"]];
     $("#dePtabs").innerHTML = names.filter(([k]) => has[k]).map(([k, n]) => `<button type="button" role="tab" class="de-ptab${pane === k ? " on" : ""}" aria-selected="${pane === k}" data-de-pane="${k}">${n}${dot[k] ? '<i class="de-pdot" title="既定から変えています" aria-label="既定から変えています"></i>' : ""}</button>`).join("");
     $("#dePtabs").hidden = Object.values(has).filter(Boolean).length < 2;
@@ -1827,7 +1850,7 @@
       body += (eg.groups || []).map((g, k) => `<div class="de-eg" data-k="${k}"><input data-de-eggname value="${esc(g.name)}" maxlength="40" aria-label="グループの名前" placeholder="グループ ${k + 1}">`
         + `<span class="de-egm">${(all.length ? all : g.members || []).map((n) => `<button type="button" class="sh-eq" data-de-egm="${esc(n)}" aria-pressed="${(g.members || []).includes(n)}"${used.has(n) && used.get(n) !== k ? ` title="グループ ${used.get(n) + 1} にも入っています（先のグループで数えます）"` : ""}>${esc(n)}</button>`).join("")}</span>`
         + `<button type="button" class="icon-btn" data-de-egdel="${k}" aria-label="グループ「${esc(g.name)}」を外す">×</button></div>`).join("")
-        + `<div class="de-row"><span class="de-l"></span><button type="button" class="pv-btn" data-de-egadd>＋ グループ</button>${eqItems ? "" : '<small class="de-hint">設備を数えています…</small>'}</div>`;
+        + `<div class="de-row"><span class="de-l"></span><button type="button" class="pv-btn" data-de-egadd>＋ グループ</button><small class="de-hint">${eqItems ? "設備の札を押すと、グループに入ります" : "設備を数えています…"}</small></div>`;
     }
     if (eg.mode === "master") {
       const cur = sets.find((x) => x.name === eg.set);
@@ -1838,7 +1861,7 @@
     const rest = eg.mode === "panel" || eg.mode === "master" ? `<div class="de-row"><span class="de-l"></span><label class="pv-ck">グループに入らない設備<select data-de-egrest>${EG_RESTS.map(([k, n]) => `<option value="${k}"${(eg.rest || "keep") === k ? " selected" : ""}>${n}</option>`).join("")}</select></label></div>` : "";
     if (placed) return `<div class="de-row"><span class="de-l">出し方</span>${put}</div>`;
     const why = isBoard() ? "" : `<small class="de-hint de-splitwhy">${esc((SPLITS.find((x) => x[0] === cur) || [, , ""])[2])}</small>`;
-    return `<div class="de-row de-top"><span class="de-l">${isBoard() ? "まとめる" : "出し方"}</span><div class="de-splitbox">${chips}${why}${put}</div></div>${body}${rest}`;
+    return `<div class="de-row${isBoard() ? "" : " de-top"}"><span class="de-l">${isBoard() ? "まとめる" : "出し方"}</span><div class="de-splitbox">${chips}${why}${put}</div></div>${body}${rest}`;
   }
   const RULE_WORD = { prefix: "で始まる", suffix: "で終わる", contains: "を含む", equals: "と同じ", regex: "に当たる" };
   const ruleText = (r) => `「${r.value}」${RULE_WORD[r.op] || ""}`;
@@ -1865,11 +1888,11 @@
         + p.link.sides.map((g, i) => `<button type="button" role="tab" class="de-tab is-side${gi === i ? " on" : ""}" aria-selected="${gi === i}" data-de-tab="${i}" style="--gc:${LE.on() ? `var(--lc-side-${i + 1})` : ROLE_COLOR[g.role || ""]}"><i aria-hidden="true"></i>`
           + `<span class="de-tabn">${n[i]} ${esc(g.role ? role(g.role) : LE.on() ? sideName(i) : g.title || "比べる")}</span>`
           + `<small>${esc(sideSmall(g))}</small></button>`).join("")
-        + (p.link.sides.length < MAX_GROUPS ? '<button type="button" class="de-tab is-add" data-de-gadd title="合わせるデータを足します（4 つまで）">＋ データ</button>' : "") + "</div>";
+        + (p.link.sides.length < MAX_GROUPS ? '<button type="button" class="de-tab is-add" data-de-gadd title="合わせるデータを足します（4 つまで）">＋ データ</button>' : fullTab("データ")) + "</div>";
     }
     return `<div class="de-tabs" role="tablist" aria-label="合わせた表の組み"><button type="button" role="tab" class="de-tab${gi < 0 ? " on" : ""}" aria-selected="${gi < 0}" data-de-tab="-1">表全体<small>行・並び</small></button>`
       + p.groups.map((g, i) => `<button type="button" role="tab" class="de-tab${gi === i ? " on" : ""}" aria-selected="${gi === i}" data-de-tab="${i}" style="--gc:${g.color || P.colorOf(g.source)}"><i aria-hidden="true"></i>${n[i]} ${esc(g.title || P.groupTitle(g, null))}<small>${esc((srcOf(g.source) || {}).name || "")}</small></button>`).join("")
-      + (p.groups.length < MAX_GROUPS ? '<button type="button" class="de-tab is-add" data-de-gadd title="データの数を横に足します（4 つまで）">＋ まとまり</button>' : "") + "</div>";
+      + (p.groups.length < MAX_GROUPS ? '<button type="button" class="de-tab is-add" data-de-gadd title="データの数を横に足します（4 つまで）">＋ まとまり</button>' : fullTab("まとまり")) + "</div>";
   }
   /** 表全体: 行の段・並び・隠す行（行の札。⋮⋮ を引くか ↑↓ で手で並べる） */
   function boardHtml() {
@@ -1886,15 +1909,16 @@
       + `<label class="pv-ck"><input type="checkbox" data-de-rshow${x.hidden ? "" : " checked"}>出す</label></li>`;
     const list = !keys.length ? '<li class="de-hint">数え終えると、行がここに並びます</li>'
       : groups.map((g) => (g.name ? `<li class="de-rgrp${g.name === P.NONE_GROUP ? " is-none" : ""}" data-de-rgrp="${esc(g.name)}">`
-        + `<div class="de-rgh">${g.name === P.NONE_GROUP ? '<span class="de-grip is-off" aria-hidden="true"></span>' : '<span class="de-grip" data-de-grip title="引いてグループごと並べる" aria-hidden="true">⋮⋮</span>'}<b>${esc(g.name)}</b><small>${g.items.length} 台</small></div>`
+        + `<div class="de-rgh">${g.name === P.NONE_GROUP ? '<span class="de-grip is-off" aria-hidden="true"></span>' : '<span class="de-grip" data-de-grip title="引いてグループごと並べる" aria-hidden="true">⋮⋮</span>'}<b>${esc(g.name)}</b><small>${rowCount(g.items)}</small></div>`
         + `<ol class="de-rsub">${g.items.map((x, k) => item(x, k, g.items.length)).join("")}</ol></li>` : g.items.map((x, k) => item(x, k, g.items.length)).join(""))).join("");
     const sets = host.egroupSets ? host.egroupSets() : [];
     const tree = p.rows.column === "@equip" && sets.length ? `<div class="de-row"><label class="de-l">見出し</label><select data-de-btree aria-label="行を設備グループの見出しの下にまとめる">`
-      + `<option value="">まとめない</option>${sets.map((x) => `<option${x.name === p.order.tree ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select><small class="de-hint">設備グループの見出しの下に行をまとめます（表にも見出しが出ます）</small></div>` : "";
-    return `<div class="de-row"><label class="de-l">行</label>${rowsSel}<small class="de-hint">どのまとまりも、この段でそろえます</small></div>`
+      + `<option value="">付けない</option>${sets.map((x) => `<option${x.name === p.order.tree ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select><small class="de-hint">設備グループの見出しの下に行をまとめます（表にも見出しが出ます）</small></div>` : "";
+    // 並びとその中身（行の順）を隣に置き、上から 行 → 設備 → 連動 → 見出し → 並び → 行の順
+    return `<div class="de-row"><label class="de-l">行</label>${rowsSel}<small class="de-hint">どのまとまりも、この段でそろえます</small></div>${sliceRow()}${tree}`
       + `<div class="de-row"><label class="de-l">並び</label><select data-de-border aria-label="行の並び">${by.map(([k, nm]) => `<option value="${k}"${k === cur ? " selected" : ""}>${nm}</option>`).join("")}</select>`
       + (o.by === "value" ? `<select data-de-bgroup aria-label="どのまとまりの計で">${p.groups.map((g, i) => `<option value="${i}"${o.group === i ? " selected" : ""}>${n[i]} ${esc(g.title || P.groupTitle(g, null))}の計</option>`).join("")}</select>` : "")
-      + `</div>${tree}${sliceRow()}<div class="de-row de-top"><span class="de-l"></span><ol class="de-rows${groups.some((g) => g.name) ? " is-tree" : ""}" aria-label="行（⋮⋮ を引いて並べる・出すを外すと隠す）">${list}</ol></div>`;
+      + `</div><div class="de-row de-top"><span class="de-l">行の順</span><ol class="de-rows${groups.some((g) => g.name) ? " is-tree" : ""}" aria-label="行（⋮⋮ を引いて並べる・出すを外すと隠す）">${list}</ol></div>`;
   }
   function groupActsHtml() {
     if (!inGroup()) return "";
@@ -2018,7 +2042,17 @@
   /** 描き直しは入れ子にしない（版 3.186.0）: 打ちかけの欄を作り直すと、欄が外れるときに change が割り込み、その受け手がまた描き直す。
       外側は外れた後の欄をもう一度外そうとして誤りで止まり、続きの欄が古いままになった。割り込みは覚えておき、終わってから描き直す */
   let painting = false, again = null;
+  // 打った欄を離れて（change）ボタンを押したとき: 押している間に描き直すと、押したボタンが消えて押した事が届かない。
+  // 描くのは離した後に（押した先の仕事がすぐ描けば、それで済む）。選ぶ欄は離した合図が来ないので見ない
+  let pressing = false, owed = null;
+  const press = (e) => {
+    pressing = !!e.target.closest("button, label, a");
+    if (pressing) ["pointerup", "pointercancel"].forEach((k) => window.addEventListener(k, released, { once: true, capture: true }));
+  };
+  function released() { setTimeout(() => { pressing = false; if (owed !== null && p) paint(owed); }, 0); }
   function paint(repaintFields = true) {
+    if (pressing && leaving) { owed = owed || repaintFields; return; }
+    owed = null;
     if (painting) { again = again || repaintFields; return; }
     painting = true;
     try {
@@ -2087,7 +2121,7 @@
       if (!typingIn("#deCond")) $("#deCond").innerHTML = condHtml();
       if (!typingIn("#deSort")) $("#deSort").innerHTML = sortHtml();
     }
-    if (!typingIn("#deLook")) $("#deLook").innerHTML = whole && isBoard() ? "" : lookHtml();
+    if (!typingIn("#deLook")) $("#deLook").innerHTML = lookHtml();   // 合わせた表の「表全体」でもパネルの枠は選べる（前は消していて、選ぶ所が無かった）
     $("#deSlice").innerHTML = !whole && !inGroup() && !inSide() ? sliceRow() : "";
     const o2 = $("#deOps2"), tail = !whole && !inGroup() && p.visual === "lotgantt" ? opsHtml(true) : "";
     window.PivotCalc.keepFocus(o2, () => { o2.innerHTML = tail; });
@@ -2097,7 +2131,7 @@
     paintPanes();
     $("#deGacts").innerHTML = groupActsHtml();
     // 表全体: 設備の選び・まとめは、行の段（設備）の選びのすぐ下（どちらも行の段に効く）
-    if (whole && isBoard()) { const b = $("#deBoard"), first = b && b.querySelector(".de-row"); if (first && !b.querySelector("[data-de-egmode]")) first.insertAdjacentHTML("afterend", equipHtml() + egroupHtml()); }
+    if (whole && isBoard()) { const b = $("#deBoard"), first = b && b.querySelector(".de-row"); if (first && !b.querySelector("[data-de-egmode]")) first.insertAdjacentHTML("afterend", subHtml(equipHtml() + egroupHtml())); }
     if ((eqOpen || (p.egroup && p.egroup.mode === "panel")) && !eqItems) loadEquips();
     if ((p.eorder || []).length && !eoAll) loadEoAll();
   }
@@ -2452,7 +2486,8 @@
     [D.is("[data-de-total]"), (x) => { p.groups[gi].total = x.checked; changed(false); }],
     [D.is("[data-de-zero]"), (x) => { p.groups[gi].zero = x.checked; changed(false); }],
     [D.is("[data-de-gtitle]"), (x) => { p.groups[gi].title = x.value.trim().slice(0, 40); changed(false); }],
-    [D.is("[data-de-border]"), (x) => { const [by, dir] = x.value.split(":"); Object.assign(p.order, { by, ...(dir ? { dir } : {}) }); if (by === "manual" && !p.order.list.length) p.order.list = rowKeys().map((r) => r.key); changed(false); }],
+    [D.is("[data-de-border]"), (x) => { const [by, dir] = x.value.split(":"); if (by === "manual" && !p.order.list.length) p.order.list = rowKeys().map((r) => r.key);   // いまの見え方の並びから（前は手で並べる形にしてから読み、元の並びになった）
+      Object.assign(p.order, { by, ...(dir ? { dir } : {}) }); changed(false); }],
     [D.is("[data-de-slice]"), (x) => { if (x.checked) delete p.noslice; else p.noslice = true; changed(false); }],
     [D.is("[data-de-btree]"), (x) => { if (x.value) p.order.tree = x.value; else { delete p.order.tree; delete p.order.glist; } changed(false); }],
     [D.is("[data-de-bgroup]"), (x) => { p.order.group = +x.value; changed(false); }],
@@ -2462,6 +2497,8 @@
 
   function bind(el) {
     bindDnd(el);
+    el.addEventListener("pointerdown", press, true);
+    el.addEventListener("click", () => { pressing = false; }, true);
     el.addEventListener("mousedown", (e) => { if (e.target.closest("[data-lc-key]")) e.preventDefault(); });    // 式に入れる札: 式の欄の字の位置を失わない
     el.addEventListener("click", (e) => {
       const b = e.target.closest("button"); if (!b || !p) return;

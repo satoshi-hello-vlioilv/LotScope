@@ -3066,6 +3066,70 @@
   "desktop/src/shell.rs#a_banned_pc_is_refused_before_every_route": {
    "why": "止められた PC は、開いた直後から全部の /api が 403（符号で書いた道も）",
    "mutation": "2026-12-25 門の道を見ないと落ちる"
+  },
+  "desktop/ui/src/model/board.rs#split_keeps_the_columns_and_repeats_the_group": {
+   "why": "分けても入らない表は分けた列のまま隠し、途中から始まる列は見出しを繰り返す",
+   "mutation": "2026-12-25 続きの見出しを置かないと落ちる"
+  },
+  "desktop/ui/src/model/board.rs#looks_match_the_web": {
+   "why": "まとまりの見せ方 8 つのセルが今の画面と同じ値になる",
+   "mutation": "2026-12-25 割合の見せ方を無くすと落ちる"
+  },
+  "desktop/ui/src/model/board.rs#groups_the_rows_under_headings": {
+   "why": "設備グループの見出しの並び・台数・グループなし・隠した行",
+   "mutation": "2026-12-25 見出しの手の並びを見ないと落ちる"
+  },
+  "desktop/ui/src/model/boardedit.rs#board_and_back_keeps_the_first_group": {
+   "why": "合わせた表にして戻しても 1 つ目のまとまりの組みが残り、カラムを読んでから形を替える",
+   "mutation": "2026-12-25 読み終えてから当てる形を覚えないと落ちる"
+  },
+  "desktop/ui/src/model/boardedit.rs#groups_move_with_the_order_they_carry": {
+   "why": "まとまりを動かす・外すと、並びの元は同じまとまりを指し続ける",
+   "mutation": "2026-12-25 外したときに並びの元をずらさないと落ちる"
+  },
+  "desktop/ui/src/model/boardedit.rs#rows_move_from_the_order_on_screen": {
+   "why": "行の ↑↓・引いて置く・隠すは、いま見えている並びから始まる",
+   "mutation": "2026-12-25 同じ所へ置いても並びを変えたとみなすと落ちる"
+  },
+  "desktop/ui/src/model/boardedit.rs#looks_limits_and_picks": {
+   "why": "見せ方・しきい値・見出し・設備のまとめ・並びの選び",
+   "mutation": "2026-12-25 手で並べるがいまの並びから始まらないと落ちる"
+  },
+  "desktop/ui/src/model/boardedit.rs#rows_stay_inside_their_heading": {
+   "why": "行は見出しの中で、見出しはグループごと動く",
+   "mutation": "2026-12-25 見出しの境を見ないと落ちる"
+  },
+  "desktop/ui/src/model/board.rs#same_names_and_missing_rows_read_the_same": {
+   "why": "同じ題は番号つき・同じ元の添え書きは 1 回・データに無い行はどの見せ方でも「–」",
+   "mutation": "2026-12-25 無い行を 0 と同じに描くと落ちる"
+  },
+  "desktop/ui/src/model/board.rs#marks_line_up_whatever_the_digits": {
+   "why": "棒・点・信号の後の数はまとまりで同じ幅・見出しの字は 11px 以上",
+   "mutation": "2026-12-25 見出しの字の下限を外すと落ちる"
+  },
+  "desktop/ui/src/model/board.rs#widths_narrow_in_the_web_order": {
+   "why": "表の幅を詰める順・数の列は同じ幅・高さで 11 にした字を戻さない",
+   "mutation": "2026-12-25 数の列を同じ幅にそろえないと落ちる"
+  },
+  "desktop/ui/src/model/boardedit.rs#a_title_naming_the_old_data_goes_with_it": {
+   "why": "データを替えると前のデータの名の入った見出しは自動に戻る",
+   "mutation": "2026-12-25 名を含む見出しを戻さないと落ちる"
+  },
+  "desktop/ui/src/model/board.rs#rows_without_a_number_sink_and_are_told": {
+   "why": "数の無い行はどちらの向きでも下・隠れた読めない設備は知らせに出る",
+   "mutation": "2026-12-25 数の無い行を 0 として並べると落ちる"
+  },
+  "desktop/ui/src/model/boardedit.rs#a_title_naming_the_old_rows_goes_with_them": {
+   "why": "合わせた表にすると前の行の段の名の入った題は自動に戻る",
+   "mutation": "2026-12-25 題を自動に戻さないと落ちる"
+  },
+  "desktop/ui/src/model/board.rs#zero_marks_hidden_rows_and_limits_are_told": {
+   "why": "列の段が無くても 0 の印・隠した行の断り・信号のしきい値が出る",
+   "mutation": "2026-12-25 列の段の無いまとまりで印を出さないと落ちる"
+  },
+  "desktop/ui/src/model/boardedit.rs#leaving_a_board_tells_which_groups_go": {
+   "why": "形を替えて外れるまとまりと戻し方を断る（黙って消さない）",
+   "mutation": "2026-12-25 まとまりが 2 つのとき断りを返さないと落ちる"
   }
  }
 }

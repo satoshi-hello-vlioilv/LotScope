@@ -143,13 +143,19 @@ const webSel = (name) => {
   // デザインのタブ（段 G2c-3a）: 枠と数字の形はラジオを札に見せた物（GPUI は de-frame=<鍵>・de-kpilook=<鍵>）。押すのは札（label）
   // 書式のタブ（段 G2c-3b）の札も同じ（分類・負の数・横・縦・字の大きさ。段 G2c-3c のグラフの数値・横軸の字の向き・凡例・字）
   // 設備の欄（段 G2c-4a）の出し方・グループの決め方・並びの札も（GPUI は de-split=<鍵>・de-egsrc=<鍵>・de-eord=<hand か def〈決まった順〉>）
-  const radio = /^de-(frame|kpilook|ltspan|ltavg|fncat|fnneg|falign|fvalign|fnsize|flabels|fxrot|flegend|fsize|split|egsrc|eord|oqty|rankby|ospan|olots|oorder|ofit|oaxis|omerge|othread|oview|linkmode|role-\d|build-\d|lcpct-\d|lconly)=(.*)$/.exec(name);
+  const radio = /^de-(frame|kpilook|ltspan|ltavg|fncat|fnneg|falign|fvalign|fnsize|flabels|fxrot|flegend|fsize|split|egsrc|eord|oqty|rankby|ospan|olots|oorder|ofit|oaxis|omerge|othread|oview|linkmode|role-\d|build-\d|lcpct-\d|lconly|look)=(.*)$/.exec(name);
   if (radio && radio[1] === "olots") radio[1] = "opick";
   if (radio) return `#dbEditor label:has(> input[name="de-${radio[1]}"][value=${JSON.stringify(radio[1] === "eord" && radio[2] === "def" ? "" : radio[2])}])`;
   // 設備の並びの ↑↓（GPUI は de-eomove=<i>:<-1 か 1>）・グループの設備の札と名前（de-egm=<k>:<設備>・de-eggname=<k>）
   const eom = /^de-eomove=(\d+):(-?1)$/.exec(name);
   if (eom) return `#dbEditor [data-de-eomove="${eom[1]}"][data-d="${eom[2]}"]`;
   // 設備の並びの ⋮⋮ と行（GPUI は de-eogrip=<i>・de-eorow=<i>。引いて並べる dnd: の元と先）
+  // 合わせた表（版 3.196.0。GPUI は行の鍵で名付ける: de-row・de-grip・de-rup・de-rdown・de-rshow=<行>・de-rgrp・de-ggrip=<見出し>・de-look=<見せ方>・de-color=<色>）
+  const bd = /^de-(row|grip|rup|rdown|rshow|rgrp|ggrip|color)=(.*)$/.exec(name);
+  if (bd) {
+    const q = JSON.stringify(bd[2]), r = `#deBoard [data-de-row=${q}]`, g = `#deBoard [data-de-rgrp=${q}]`;
+    return { row: r, rgrp: g, grip: `${r} [data-de-grip]`, ggrip: `${g} > .de-rgh [data-de-grip]`, color: `#deLook [data-de-color=${q}]` }[bd[1]] || `${r} [data-de-${bd[1]}]`;
+  }
   const eog = /^de-eo(grip|row)=(\d+)$/.exec(name);
   if (eog) return `#dbEditor .de-eord > li:nth-child(${+eog[2] + 1})${eog[1] === "grip" ? " [data-de-eogrip]" : ""}`;
   const egm = /^de-egm=(\d+):(.*)$/.exec(name);
@@ -334,14 +340,21 @@ function textOf(vm) {
       align: `${v.align}|${v.plain ? "off" : ""}` };
     if (kind === "Board") {
       const [b, f] = v;
+      // セル（版 3.196.0 から見せ方 kind と字 text の組）: 信号は印（●▲✕）と字・計は字と 0 の印
       const cell = (c) => {
-        if (typeof c === "string") return { Zero: "0", Na: "–" }[c];
-        const [k, x] = Object.entries(c)[0];
-        return k === "Sum" ? `${x.text}${x.flag || ""}` : x.text;
+        const [k, x] = typeof c.kind === "string" ? [c.kind] : Object.entries(c.kind)[0];
+        return k === "Sig" ? `${{ Ok: "●", Warn: "▲", Alert: "✕" }[x]}${c.text}` : k === "Sum" ? `${c.text}${x || ""}` : k === "NoBar" ? `${x}${c.text}` : k === "Stack" ? x.map((s) => s[2] + s[3]).join("") : c.text;
       };
       const part = (p) => { const [k, x] = Object.entries(p)[0]; return k === "Cells" ? x.map(cell) : [x]; };
-      return { kind, fs: String(f.fs), flags: b.flags.map(([a, c]) => `${a}${c}`), meta: b.meta, heads: b.heads.map((g) => `${g.title}${g.total}`), cols: b.heads.flatMap((g) => (g.cols.length ? [...g.cols, ...(g.sum ? ["計"] : [])] : [])),
-        rows: b.rows.slice(0, f.per * f.k).map((r) => [r.name, ...r.parts.flatMap(part)]) };
+      // 設備グループの見出しの行（▸）は、列に分けた 2 本目からの頭に「（続き）」で繰り返す（model::board の chunks と同じ）
+      const line = (r) => (r.group ? [`▸${r.name}`, r.group.count] : [r.name, ...r.parts.flatMap(part)]);
+      const rows = f.cuts.flatMap((cut, i) => {
+        const c = b.rows.slice(i * f.per, (i + 1) * f.per);
+        const head = i && c[0].inner ? b.rows.slice(0, i * f.per).filter((r) => r.group).slice(-1) : [];
+        return [...head.map((r) => line({ ...r, name: `${r.name}（続き）` })), ...c.slice(0, cut).map(line)];
+      });
+      return { kind, fs: String(f.fs), flags: b.flags.map(([a, c]) => `${a}${c}`), meta: b.meta, heads: b.heads.map((g) => `${g.title}${g.total}${g.lim}`), cols: b.heads.flatMap((g) => (g.cols.length ? [...g.cols, ...(g.sum ? ["計"] : [])] : [])),
+        rows };
     }
     return { kind, value: v };
   };
@@ -434,7 +447,7 @@ function textOf(vm) {
     // 長期推移（版 3.188.0）: 押せる棒の鍵の字そのまま（{r,c,m} か、年の棒・実力の rs・avg・span・v）
     if (kind === "Long") return v.rects.map((r) => r.key).filter(Boolean);
     if (kind === "Table") return v.rows.flatMap((r) => r.cells.map((c) => c.dr).filter(Boolean));
-    if (kind === "Board") return [...v[0].heads.map((h) => h.dr).filter(Boolean), ...v[0].rows.flatMap((r) => r.dr.flat().filter(Boolean))];
+    if (kind === "Board") return [...v[0].heads.map((h) => h.dr).filter(Boolean), ...v[0].rows.flatMap((r) => r.parts.flatMap((p) => (p.Cells || []).map((c) => c.dr)).filter(Boolean))];
     return [];
   };
   // 編集のモード（段 G2c-1）: 1 段目のやめる／確かめの段・並べ方・段の数（「段n|選べない数」）か枚数・スライサー ▾ と効いているスライサーの札・元に戻す・状態・
@@ -478,14 +491,14 @@ function opsText(x, typed) {
   }
 }
 /** 合わせるデータの所（段 G2c-4i。webCompose の lnk と同じ形）。typed … 名前・計算ごとの名前 4・式 4・単位 4 */
-function linkOf(v, data, typed) {
+function linkOf(v, data, typed, gv) {
   const seg = (xs) => xs.map(([, n, on]) => `${n}${on ? "*" : ""}`).join(",");
   const W = v.whole, L = W && W.Link, C = W && W.Calc, sd = v.side, both = L && L.both ? "" : "-";
   const part = (p) => `${p.label}(${p.num})`;
   const band = (b, i) => `${b.bad ? "!" : ""}${b.parts ? part(b.parts[0]) : `［${typed[5 + i]}］(${b.raw[1]})`}〔${b.kind}〕${b.parts ? part(b.parts[1]) : ""}＝${typed[1 + i]}(${b.ans}${b.ans_unit})`
     + `|${[b.warn, b.why].filter(Boolean).join(" ")}|${b.raw ? (b.pct ? "%" : "数") : ""}|${b.pct ? "" : typed[9 + i]}|${b.dec}`;
-  const tabs = [...v.tabs.map((t) => `${t.name}|${t.small}${t.bad ? ` ⚠ ${t.bad}` : ""}${t.on ? "*" : ""}`), ...(v.more && v.tabs.length ? ["＋ データ"] : [])];
-  const foot = sd ? `${sd.left ? "" : "-"}← 左へ,${sd.right ? "" : "-"}右へ →,${sd.del ? "" : "-"}このデータを外す` : "";
+  const tabs = [...v.tabs.map((t) => `${t.name}|${t.small}${t.bad ? ` ⚠ ${t.bad}` : ""}${t.on ? "*" : ""}`), ...(!v.tabs.length ? [] : v.more ? [v.add] : [`${v.add}4 つまで`])];
+  const ft = sd || gv, foot = ft ? `${ft.left ? "" : "-"}← 左へ,${ft.right ? "" : "-"}右へ →,${ft.del ? "" : "-"}この${gv ? "まとまり" : "データ"}を外す` : "";
   if (!data) return { tabs, foot };
   return { tabs, foot, modes: seg(v.modes), side: sd ? `${sd.calc ? "" : seg(sd.roles)}|${typed[0]}|${sd.placeholder}|${seg(sd.builds)}|${sd.hint}` : "",
     cards: L ? L.cards.map((c) => `${c.title}|${seg(c.roles)}|${c.axis}|${c.val}|${seg(c.builds)}|${c.place.join("")}`)
@@ -494,10 +507,19 @@ function linkOf(v, data, typed) {
     axis: C && C.axis ? `${C.axis[0]}${C.axis[1] ? `${C.axis[1][1]}にそろえる` : ""}` : "",
     graph: C ? `${C.only ? "計算だけ*,元の数も" : "計算だけ,元の数も*"}|${C.graph}` : "", bands: C ? C.bands.map(band) : [], full: C ? C.full : false };
 }
+/** 合わせた表の組む所（版 3.196.0。webCompose の board と同じ形）: 表全体〈行・並び・見出し・行の札「名前|隠す-|押せる↑↓」〉と、まとまりの見せ方の節 */
+function boardOf(v, pane, typed) {
+  const w = v.whole, g = v.group;
+  if (w && pane === "data") return { rows: w.rows, by: w.by, group: w.group || "", tree: w.tree == null ? "" : w.tree,
+    list: w.list.flatMap((x) => [...(x.name ? [`▸${x.name}|${((h) => `${x.items.length - h} 台${h ? `・隠した ${h}` : ""}`)(x.items.filter((r) => r.hidden).length)}${x.none ? "|なし" : ""}`] : []), ...x.items.map((r) => `${r.key}|${r.hidden ? "隠す" : ""}|${r.up ? "↑" : ""}${r.down ? "↓" : ""}`)]) };
+  if (g && pane === "design") return { looks: g.looks.map(([, n, on]) => `${n}${on ? "*" : ""}`).join(","), colors: g.colors.map(([k, c, on]) => `${k ? "" : "自"}#${c.toString(16).padStart(6, "0")}${on ? "*" : ""}`).join(","),
+    limits: g.limits ? `${typed[1]}|${typed[2]}|${g.limits}` : "", total: g.total == null ? "" : g.total ? "計の列*" : "計の列", zero: g.zero, title: typed[0], placeholder: g.placeholder };
+  return null;
+}
 function composeOf(v, tag, typed) {
   if (!v) return null;
-  const lk = typed.slice(-13);     // 終わりの 13 個は合わせるデータの欄（linkOf）
-  typed = typed.slice(0, -13);
+  const bd = typed.slice(-3), lk = typed.slice(-16, -3);     // 終わりの 3 個は合わせた表のまとまりの欄（boardOf）・その前の 13 個は合わせるデータの欄（linkOf）
+  typed = typed.slice(0, -16);
   const f = v.fields;
   const fields = !f || f === "Wait" ? "wait" : f.Err != null ? [`none:${f.Err}`] : (() => {
     const { rows, fx, fx_at, raw_at, hint } = f.Rows, out = [];
@@ -521,10 +543,10 @@ function composeOf(v, tag, typed) {
   return {
     size: `${+v.w.toFixed(2)},${+v.fw.toFixed(2)}`, title: typed[8], placeholder: v.placeholder, tabs: v.tabs.map((t) => `${t.name}${t.on ? "*" : ""}${t.dot ? "•" : ""}`), fields,
     steps: data ? v.steps.map((x) => `${x.no}${x.name}${x.small}`) : [],
-    lnk: linkOf(v.link, data, lk), source: data && !v.link.whole ? (v.sources.find((x) => x[0] === v.source) || [, ""])[1] : "", basis: data && !v.link.whole ? v.basis || "" : "",
+    lnk: linkOf(v.link, data, lk, v.board.group), board: boardOf(v.board, v.pane, bd), source: data && !v.link.whole ? (v.sources.find((x) => x[0] === v.source) || [, ""])[1] : "", basis: data && !v.link.whole ? v.basis || "" : "",
     // 数字の文（「全体の … を出す」）は行・列の枠を描かない（形を数字に替えても行の段は残る。今の画面の sentenceHtml と同じ）
     sent: data && st ? { kpi: st.kpi, rows: st.kpi ? [] : st.rows.map((c) => `${c.name}|${c.part || ""}`), cols: st.kpi ? [] : st.cols.map((c) => `${c.name}|${c.part || ""}`),
-      vals: st.vals.map((m) => `${m.name}|${m.agg || ""}|${m.show}|${parOf(m, m.i, typed)}`), swap: st.kpi || st.side ? "" : st.swap ? "on" : "off", addbase: st.add_base, sub: st.sub ? `${st.sub[0]}${st.sub[1] ? "*" : ""}` : "" } : null,
+      vals: st.vals.map((m) => `${m.name}|${m.agg || ""}|${m.show}|${parOf(m, m.i, typed)}`), swap: st.kpi || st.side || st.group ? "" : st.swap ? "on" : "off", addbase: st.add_base, sub: st.sub ? `${st.sub[0]}${st.sub[1] ? "*" : ""}` : "" } : null,
     period: data && pr ? { kind: pr.name, n: pr.n ? `${typed[10]}${pr.n[1]}` : "", range: pr.range ? `${typed[12]}〜${typed[13]}` : "",
       col: pr.col ? (pr.col[1].find((x) => x[0] === pr.col[0]) || [, "（日付の列がありません）"])[1] : "" } : null,
     conds: data ? v.conds.map(([c, t]) => `${c}|${t}`) : [], sort: data && v.sort ? `${{ "": "決まった順（名前・日付）", desc: "値の大きい順", asc: "値の小さい順" }[v.sort[0]]}|${typed[11]}` : "",
@@ -539,7 +561,7 @@ function composeOf(v, tag, typed) {
     fx: v.calc ? makeOf(v.calc, typed.slice(-13)) : null,
     calc: data && v.band ? calcOf(v.band, typed) : null, cpop: data && v.per_pop ? cpopOf(v.per_pop, typed) : null,
     // ③ 形（版 3.172.0）: いまの形・すべての形のボタンの字・向く形・開いているときの目的ごとの並び「まとまり|名前,名前*」（* は選んでいる形）
-    vis: data && v.vis ? { cur: v.vis.cur ? v.vis.cur.n : "", more: v.vis.open ? "閉じる" : `すべての形（${v.vis.all}）…`, fit: v.vis.fit.map((f) => f.n),
+    vis: data && v.vis ? { cur: v.vis.cur ? v.vis.cur.n : "", more: v.vis.open ? "閉じる" : v.vis.hint ? "形を変える…" : `すべての形（${v.vis.all}）…`, hint: v.vis.hint, fit: v.vis.fit.map((f) => f.n),
       grid: v.vis.grid.map(([g, xs]) => `${g}|${xs.map((f) => `${f.n}${f.on ? "*" : ""}`).join(",")}`) } : null,
     // ④ 置き方（段 G2c-3b 後半）: 2 段の見本の札「名前」と印（* は選んでいる・- は押せない〈値が 1 つ〉）・段の名前の添え書き・きつい形の知らせ
     klay: data && v.klay ? { pair: v.klay.pair.map((c) => `${c.name}${c.on ? "*" : ""}${!v.klay.two && c.key ? "-" : ""}`).join(","),
@@ -570,7 +592,7 @@ function equipOf(x, typed) {
     box: !k.open ? null : k.items == null ? "wait" : { all: `${k.picked ? "" : "*"}${k.picked ? `|${k.picked} を選んでいます` : ""}`,
       items: k.items.map((i) => `${i.label || "（空欄）"}|${i.n}${i.on ? "*" : ""}`), more: k.more ? `ほか ${k.more}（検索で絞ってください）` : "" },
     order: o ? `${o.hand ? "手で並べる" : "決まった順"}|${o.hint}` : "", keys: o && o.hand ? o.keys || "wait" : null,
-    split: !sp ? null : sp.placed ? { placed: sp.placed } : {
+    split: !sp ? null : sp.mode != null ? { mode: sp.mode, sum: sp.sum ? typed[62] : null, rest: sp.rest ?? null } : sp.placed ? { placed: sp.placed } : {
       chips: sp.chips.map((c) => `${c.name}${c.on ? "*" : ""}`).join(","), why: sp.why,
       src: sp.src == null ? null : ({ panel: "このパネルで作る", master: "設備グループのマスタ" }[sp.src] || ""),
       sum: sp.sum ? `${typed[62]}|${sp.sum[1]}` : null,
@@ -836,7 +858,7 @@ function webText() {
       const bh = $(".db-boardhead", p);
       const head1 = $$("thead tr:first-child th", tb[0]).slice(1).map((th) => tx(th));
       const cols = $$("thead tr:nth-child(2) th", tb[0]).map((th) => tx(th));
-      const rows = tb.flatMap((t) => $$("tbody tr", t).filter((tr) => !tr.hidden && !tr.classList.contains("db-gtr")).map((tr) => [tx($("th", tr)), ...$$("td", tr).map((td) => tx(td.classList.contains("db-lots") ? $("b", td) : td))]));
+      const rows = tb.flatMap((t) => $$("tbody tr", t).filter((tr) => !tr.hidden).map((tr) => tr.matches(".db-gtr") ? [`▸${tx($("span", tr))}`, tx($("small", tr))] : [tx($("th", tr)), ...$$("td", tr).map((td) => tx(td))]));
       return { kind: "Board", fs: String(parseFloat(getComputedStyle(tb[0]).fontSize)), flags: $$(".db-warn", bh).map(tx), meta: tx($(".db-meta", bh)), heads: head1, cols, rows };
     }
     const pt = $(".dp-tbl .pv-table", p);
@@ -977,14 +999,14 @@ function webText() {
   const compose = de && $(".de-head", de) && de.offsetWidth ? (() => {
     const sel = (x) => (x && x.selectedOptions[0] ? tx(x.selectedOptions[0]) : "");
     // 合わせたデータの「全体」の札: カラム・文・期間は隠れている（前の札の字が残っている）
-    const whole = de.classList.contains("is-link") && de.classList.contains("is-whole");
+    const whole = de.classList.contains("is-whole");
     const fl = $("#deFields", de);
     const fields = whole || $("[data-de-fwait]", fl) ? "wait" : [...fl.children].flatMap((c) => (c.matches(".fx-head.is-raw") ? ["§raw"]
       : c.matches(".fx-head") ? [`§fx${$(".fx-n", c) ? `${tx($(".fx-n", c))}|${tx($(".fx-fold", c))}|${tx($("small", c))}|` : ""}${tx($(".fx-add", c))}`]
       : c.matches(".de-ophint") ? [`hint:${tx(c)}`]
       // 稼働の形の札（色・キー・品種）: 計算列の印「式 ✎」は名前の中
-      : $("[data-de-opick], [data-de-okeyp]", c) || ($(".sx-calc", c) && !$(".pv-r", c)) ? [`${c.querySelector("b").firstChild.textContent}${$("[data-de-calcopen]", c) ? "✎" : ""}|${tx($(":scope > span > small", c))}|${$$(".pv-r", c).map((b) => `${tx(b)}${b.classList.contains("on") ? "*" : ""}`).join("")}`]
-      : c.matches(".pv-f") ? [`${c.classList.contains("is-off") ? "-" : ""}${tx($(":scope > span > b", c))}${tx($(":scope > span > [data-de-calcopen]", c))}|${tx($(".fx-l", c) || $(":scope > span > small", c))}|${$$(".pv-r", c).map((b) => `${tx(b)}${b.classList.contains("on") ? "*" : ""}`).join("")}`]
+      : $("[data-de-opick], [data-de-okeyp]", c) || ($(".sx-calc", c) && !$(".pv-r", c)) ? [`${c.querySelector("b").firstChild.textContent}${$("[data-de-calcopen]", c) ? "✎" : ""}|${tx($(":scope > span > small, :scope > small", c))}|${$$(".pv-r", c).map((b) => `${tx(b)}${b.classList.contains("on") ? "*" : ""}`).join("")}`]
+      : c.matches(".pv-f") ? [`${c.classList.contains("is-off") ? "-" : ""}${tx($(":scope > span > b", c))}${tx($(":scope > span > [data-de-calcopen]", c))}|${tx($(".fx-l", c) || $(":scope > span > small, :scope > small", c))}|${$$(".pv-r", c).map((b) => `${tx(b)}${b.classList.contains("on") ? "*" : ""}`).join("")}`]
       : c.matches(".pv-none") ? [`none:${tx(c)}`] : []));
     const data = !!$('.de-pane[data-pane="data"]', de)?.offsetParent;
     const se = $("#deSent .pv-sent", de), chip = (c, k) => `${tx($("b", c))}|${sel($(`select[data-de-${k}]`, c))}`;
@@ -997,7 +1019,7 @@ function webText() {
     const pk = $("[data-de-pkind]", de), pn = $("[data-de-pn]", de), pf = $("[data-de-pfrom]", de);
     const period = data && pk && !whole ? { kind: sel(pk), n: pn ? `${pn.value}${pn.nextSibling && pn.nextSibling.nodeType === 3 ? pn.nextSibling.textContent : ""}` : "",
       range: pf ? `${pf.value}〜${$("[data-de-pto]", de).value}` : "", col: sel($("[data-de-pcol]", de)) } : null;
-    const so = $("#deSort [data-de-sort]", de), sl = $("#deSlice [data-de-slice]", de), ti = $("#deTitle", de);
+    const so = $("#deSort [data-de-sort]", de), sl = $("#deSlice [data-de-slice], #deBoard [data-de-slice]", de), ti = $("#deTitle", de);
     // 組む所とカラムの欄の幅（段 G2c-2b-3。applySize が書く style.width と --de-fw）
     const size = `${parseFloat(de.style.width) || 0},${parseFloat(de.style.getPropertyValue("--de-fw")) || 0}`;
     return { size, title: ti.value, placeholder: ti.placeholder, tabs: $$("#dePtabs .de-ptab", de).map((b) => `${tx(b)}${b.classList.contains("on") ? "*" : ""}${$(".de-pdot", b) ? "•" : ""}`), fields,
@@ -1007,7 +1029,7 @@ function webText() {
         const segsOf = (n) => { const i = $(`input[name="de-${n}"]`, de); return i ? segs(i.closest(".de-segs")) : ""; };
         const dis = (b) => `${b.disabled ? "-" : ""}${tx(b)}`, dd = $("#deData", de), st = $("[data-de-stitle]", dd), of = (x, a) => $(`[data-lc-out="${a}"]`, x);
         const stRow = st && st.closest(".de-row"), side = st && $(".de-tab.on.is-side", de);
-        const tabs = $$(".de-tab", de).map((t) => (t.matches(".is-add") ? tx(t) : `${tx($(".de-tabn", t)) || t.firstChild.textContent}|${tx($("small", t))}${t.classList.contains("on") ? "*" : ""}`));
+        const tabs = $$(".de-tab", de).map((t) => (t.matches(".is-add") ? tx(t) : `${tx($(".de-tabn", t)) || [...t.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join("").trim()}|${tx($("small", t))}${t.classList.contains("on") ? "*" : ""}`));
         const foot = $$("#deGacts button", de).map(dis).join(",");
         if (!data) return { tabs, foot };
         const link = $$(".de-lnkcard", dd).map((c) => { const [r, b] = $$(".de-lnkrow", c); return [tx($(".de-lcnm", c)), segs(r), ...$$(".de-lnkkv b", c).map(tx), segs(b), tx($(".de-lnkwhere", c))].join("|"); });
@@ -1021,7 +1043,19 @@ function webText() {
         return { tabs, foot, modes: segsOf("linkmode"), side: side ? `${segs(stRow)}|${st.value}|${st.placeholder}|${segs(stRow.nextElementSibling)}|${tx($("small.de-hint", stRow.nextElementSibling))}` : "",
           cards: [...link, ...calc], extra: $$("[data-de-extra]", dd).map((x) => `${tx(x.closest("label"))}${x.checked ? "*" : ""}${x.disabled ? "-" : ""}`).join(","), axis: ax ? ax.textContent : "",
           graph: $('[name="de-lconly"]', dd) ? `${segsOf("lconly")}|${tx(of(dd, "graph"))}` : "", bands, full: !!$("[data-lc-add]:disabled", dd) };
-      })(), source: data ? sel($("[data-de-src]", de)) : "", basis: data ? sel($("[data-de-basis]", de)) : "",
+      })(), source: data && !whole ? sel($("[data-de-src]", de)) : "", basis: data && !whole ? sel($("[data-de-basis]", de)) : "",
+      // 合わせた表の組む所（版 3.196.0。boardOf と同じ形）
+      board: (() => {
+        const br = $("[data-de-brows]", de), lk = $("input[data-de-look]", de), pick = (k) => { const x = $(`#dbEditor [data-de-${k}]`); return x ? sel(x) : ""; };
+        if (data && whole && br) return { rows: sel(br), by: pick("border"), group: pick("bgroup"), tree: pick("btree"), list: $$("#deBoard .de-rgrp, #deBoard .de-rowi", de).map((x) => (x.matches(".de-rgrp")
+          ? `▸${tx($(".de-rgh b", x))}|${tx($(".de-rgh small", x))}${x.matches(".is-none") ? "|なし" : ""}`
+          : `${x.dataset.deRow}|${x.matches(".is-hidden") ? "隠す" : ""}|${$("[data-de-rup]", x).disabled ? "" : "↑"}${$("[data-de-rdown]", x).disabled ? "" : "↓"}`)) };
+        if (!lk || !lk.closest(".de-pane").offsetParent) return null;
+        const w = $("[data-de-lwarn]", de), t = $("[data-de-total]", de), g = $("[data-de-gtitle]", de);
+        return { looks: $$("#deLook .de-looks .de-frame", de).map((l) => `${tx(l)}${l.classList.contains("on") ? "*" : ""}`).join(","),
+          colors: $$("#deLook .de-sw", de).map((b) => `${tx(b)}${/#[0-9a-f]{6}/i.exec(b.getAttribute("style"))[0].toLowerCase()}${b.classList.contains("on") ? "*" : ""}`).join(","),
+          limits: w ? `${w.value}|${$("[data-de-lalert]", de).value}|${pick("ldir")}` : "", total: t ? `計の列${t.checked ? "*" : ""}` : "", zero: $("[data-de-zero]", de).checked, title: g.value, placeholder: g.placeholder };
+      })(),
       sent, period, conds: data ? $$("#deCond .df-chip", de).map((c) => { const b = tx($("b", c)); return `${b}|${tx($(".df-chipb", c)).slice(b.length)}`; }) : [],
       sort: data && so ? `${sel(so)}|${$("#deSort [data-de-top]", de).value}` : "", slice: data && sl ? sl.checked : null, tag: tx($(".db-ftag")),
       ex: data && $(".cp-ex", de) ? { open: $(".cp-ex", de).dataset.open === "true",
@@ -1051,10 +1085,10 @@ function webText() {
       })(),
       calc: data && !whole ? webCalc($("#deSent .pc-band", de)) : null, cpop: data ? webCpop($("#dePerPop")) : null,
       vis: (() => {
-        const vf = $(".de-vfit", de), grid = $(".de-vis", de);
+        const vf = $(".de-vfit, .de-form", de), grid = $(".de-vis", de);
         if (!data || !vf || !vf.offsetParent) return null;
         const name = (b) => tx($("span", b));
-        return { cur: tx($(".pv-cbtn.on span", vf)), more: tx($(".de-vall", vf)), fit: $$(".pv-cbtn:not(.on)", vf).map(name),
+        return { cur: tx($(".pv-cbtn.on span", vf)), more: tx($("[data-de-formmore]", vf)), hint: tx($("small.de-hint", vf)), fit: $$(".pv-cbtn:not(.on)", vf).map(name),
           grid: grid && grid.dataset.open === "true" ? $$(".de-vrow", grid).map((r) => `${tx($(".de-vg", r))}|${$$(".pv-cbtn", r).map((b) => `${name(b)}${b.classList.contains("on") ? "*" : ""}`).join(",")}`) : [] };
       })(),
       // ① の設備の欄（段 G2c-4a。equipOf と同じ形）
@@ -1074,12 +1108,12 @@ function webText() {
             items: $$(".df-it", box).map((l) => `${tx($("span", l))}|${tx($("small", l))}${$("input", l).checked ? "*" : ""}`), more: more ? tx(more) : "" } : "wait",
           order: eoRow ? `${tx($("label.on", eoRow))}|${tx($(":scope > small.de-hint", eoRow))}` : "",
           keys: hand ? (ol ? $$("li b", ol).map(tx) : "wait") : null,
-          split: !putHint && !chips.length ? null : !chips.length ? { placed: tx(putHint) } : {
+          split: $("[data-de-egmode]", de) ? { mode: sel($("[data-de-egmode]", de)), sum: egname ? egname.value : null, rest: egrest ? sel(egrest) : null } : !putHint && !chips.length ? null : !chips.length ? { placed: tx(putHint) } : {
             chips: chips.map(on).join(","), why: tx($(".de-splitwhy", de)),
             src: $("input[data-de-egsrc]", de) ? tx($("label.on:has(> input[data-de-egsrc])", de)) : null,
             sum: egname ? `${egname.value}|${tx(egname.closest(".de-row").querySelector("small.de-hint"))}` : null,
             groups: $$(".de-eg", de).length || addRow ? $$(".de-eg", de).map((g) => `${$("[data-de-eggname]", g).value}|${$$("[data-de-egm]", g).map((b) => `${b.dataset.deEgm}${b.getAttribute("aria-pressed") === "true" ? "*" : ""}${b.title ? "!" : ""}`).join(",")}`) : null,
-            counting: !!(addRow && $("small.de-hint", addRow)),
+            counting: /数えています/.test(tx(addRow && $("small.de-hint", addRow))),
             master: egset ? `${sel(egset)}|${$$(".de-egprev > span", de).map((s) => `${tx($("b", s))}:${tx(s).slice(tx($("b", s)).length)}`).join("/")}` : null,
             rest: egrest ? sel(egrest) : null } };
       })(),
@@ -1094,7 +1128,7 @@ function webText() {
       // デザインのタブ（段 G2c-3a。designOf と同じ形）
       design: (() => {
         const dp = $('.de-pane[data-pane="design"]', de);
-        if (!dp || !dp.offsetParent) return null;
+        if (!dp || !dp.offsetParent || $("[data-de-look]", dp)) return null;   // まとまりの見せ方の節は board で読む
         const on = (x, n) => `${n}${x.classList.contains("on") ? "*" : ""}`;
         const sw = (b) => $$("span i", b).map((i) => /#[0-9a-f]{6}/i.exec(i.getAttribute("style") || "")[0].toLowerCase()).join("");
         const tg = $("[data-de-target]", dp), pcs = $$(".de-pc input[type=color]", dp), add = $("[data-de-paladd]", dp);
@@ -1242,7 +1276,7 @@ const start = (flow) => (starting = starting.then(() => { process.env.TPA_UI_FLO
 async function web(s, flow) {
  const h = await start(flow), acts = inScene(s, flow);
  // 画面の誤り（pageerror）は、字が合っていても落とす（版 3.186.0。前は記録に 1 行出るだけで、組む所の描き直しの誤りを何版も見逃した）
- const errs = [], watch = (page, at) => { page.on("pageerror", (e) => errs.push(`${at}: ${e.message}`)); return page; };
+ const errs = [], watch = (page, at) => { page.on("pageerror", (e) => errs.push(`${at}: ${e.message}${(((e.stack || "").match(/[\w.-]+\.js[^)\s]*:\d+:\d+/) || [""])[0]).replace(/^(.)/, " @$1")}`)); return page; };
  try {
   if (!flow && SIZES.includes(s)) {
     const page = watch(await h.newPage("light", parseView(s), { screen: "dash" }), "起こした画面");
@@ -1287,6 +1321,8 @@ async function web(s, flow) {
           // 先が数（+60・-120）なら、下げた所から横へその px だけ（境を引いて幅を変える）
           const dx = /^[-+]?\d+(\.\d+)?$/.test(to) ? +to : null;
           const a = page.locator(webSel(from)).first(), b = dx == null ? page.locator(webSel(to)).first() : null;
+          // 札が欄の下に隠れていれば、人と同じく見える所まで送ってから引く（1280 では札の説明が折り返して下がる）
+          if (await a.count()) await a.scrollIntoViewIfNeeded();
           const ba = (await a.count()) ? await a.boundingBox() : null, bb = b && (await b.count()) ? await b.boundingBox() : null;
           if (!ba || (dx == null && !bb)) { missing = st; break; }
           const x0 = from.includes("-chip=") || from.includes("-f=") ? ba.x + 12 : ba.x + ba.width / 2, y0 = ba.y + ba.height / 2;

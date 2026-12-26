@@ -365,16 +365,9 @@ fn fig(p: &Value, d: &Value, (w, h): (f32, f32), meta: &str, srcs: &[Value], mea
         "board" => {
             let b = board::board(p, d);
             let two = b.heads.iter().any(|h| !h.cols.is_empty());
-            let f = board::fit(
-                w,
-                h - BOARD_HEAD,
-                super::ptable::sizes(&p["fmt"]),
-                &b.rows.iter().map(board::Row::tall).collect::<Vec<_>>(),
-                two,
-            );
-            if f.hidden > 0 {
-                foot = format!("ほか {} {}（広げると出ます）", f.hidden, if b.row_name == "設備" { "設備" } else { "行" });
-            }
+            let hs: Vec<board::RowH> = b.rows.iter().map(board::Row::h).collect();
+            let f = board::fit(w, h - BOARD_HEAD, super::ptable::sizes(&p["fmt"]), &hs, two);
+            foot = board::more_text(&b, &f);
             let ws = board::table_widths(&b, &f, w, measure);
             Body::Board(b, f, ws)
         }
@@ -605,8 +598,11 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
                 fmt: (c.pane == "fmt" && !c.is_ops()).then(|| super::fmttab::tab(&c.p, ans)),
                 klay: v.steps.iter().any(|x| x.at == 3).then(|| super::kpilay::klay(&c.p, &ktight)),
                 ops: super::opstab::vm(c, ans, merged),
-                link: if c.is_board() { Default::default() } else { c.link_vm(ans, &srcs) },
-                equip: if has_fields {
+                link: if c.is_board() { c.board_tabs(&srcs) } else { c.link_vm(ans, &srcs) },
+                board: c.board_vm(ans),
+                equip: if c.board_whole() {
+                    super::esplit::eq_vm(&c.eq_host(), c.p["rows"]["column"] == "@equip", &c.eq, &c.eg_sets)
+                } else if has_fields {
                     let eq = super::esplit::eq_vm(c.t(), can_equip(c.t()["source"].as_str().unwrap_or("")), &c.eq, &c.eg_sets);
                     // 合わせるデータは設備を選ぶだけ（並び・出し方は合わせた図に効かない）
                     super::esplit::EqVm { order: eq.order.filter(|_| !side), split: eq.split.filter(|_| !side), ..eq }

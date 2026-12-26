@@ -21,6 +21,13 @@ pub const SPLITS: [(&str, &str, &str, &str); 4] = [
 ];
 /// グループの決め方・グループに入らない設備（EG_SRCS・EG_RESTS）。
 pub const EG_SRCS: [(&str, &str); 2] = [("panel", "このパネルで作る"), ("master", "設備グループのマスタ")];
+/// 合わせた表の行のまとめ方（鍵・名前。egmode）。
+pub const EG_MODES: [(&str, &str); 4] = [
+    ("", "まとめない（1 台ずつ）"),
+    ("sum", "選んだ設備を合算して 1 つに"),
+    ("panel", "このパネルでグループを作って合算"),
+    ("master", "設備グループのマスタから合算"),
+];
 pub const EG_RESTS: [(&str, &str); 3] = [("keep", "そのまま 1 台ずつ出す"), ("other", "「その他の設備」にまとめる"), ("hide", "出さない")];
 /// 並びの札（決まった順・手で並べる）。
 pub const EORDS: [(&str, &str, &str); 2] = [
@@ -232,6 +239,8 @@ pub struct EgMaster {
 /// 出し方の行。設備を行・列に置いていれば、その知らせだけ（placed）。
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct EqSplit {
+    /// 合わせた表の行のまとめ方の字（表では札の代わりに選ぶ欄で出す）
+    pub mode: Option<String>,
     pub placed: String,
     pub chips: Vec<SplitChip>,
     pub why: String,
@@ -299,17 +308,23 @@ pub fn eq_vm(p: &Value, can: bool, st: &EqState, sets: &[Value]) -> EqVm {
         // 並べる設備がまだ無い（数えている）間は None（今の画面は「設備を数えています…」）
         keys: if hand { Some(eorder_keys(p, st.all_now(p))).filter(|k| !k.is_empty()) } else { None },
     };
-    EqVm { pick: Some(pick), order: Some(order), split: (!ops).then(|| split_vm(p, &list, items, sets)) }
+    // 合わせた表の並びは、行の並びの欄で決める
+    let order = (s(p, "visual") != "board").then_some(order);
+    EqVm { pick: Some(pick), order, split: (!ops).then(|| split_vm(p, &list, items, sets)) }
 }
 
 fn split_vm(p: &Value, list: &[String], items: Option<&[Val]>, sets: &[Value]) -> EqSplit {
     let body = &p["body"];
+    // 合わせた表の行は設備と決まっている（置いた所の知らせは要らない）
+    let board = s(p, "visual") == "board";
     let placed = ["rows", "cols"]
         .iter()
+        .filter(|_| !board)
         .find_map(|r| arr(&body[*r]).iter().find(|d| matches!(s(d, "column"), "@equip" | "@egroup")).map(|d| (*r, d)));
     if let Some((role, d)) = placed {
         let at = if role == "rows" { "行" } else { "列" };
         return EqSplit {
+            mode: None,
             placed: format!("設備は「{at}」に置いています（{}ごとに出ます）", super::compose::dim_label(d)),
             chips: Vec::new(),
             why: String::new(),
@@ -326,6 +341,7 @@ fn split_vm(p: &Value, list: &[String], items: Option<&[Val]>, sets: &[Value]) -
     let cur = split_of(p);
     let chips = SPLITS
         .iter()
+        .filter(|_| !board)
         .map(|(k, n, tip, ico)| SplitChip {
             key: k.to_string(),
             name: n.to_string(),
@@ -334,7 +350,7 @@ fn split_vm(p: &Value, list: &[String], items: Option<&[Val]>, sets: &[Value]) -
             on: cur == *k,
         })
         .collect();
-    let why = SPLITS.iter().find(|x| x.0 == cur).map(|x| x.2).unwrap_or("").to_string();
+    let why = SPLITS.iter().find(|x| !board && x.0 == cur).map(|x| x.2).unwrap_or("").to_string();
     let groups = (mode == "panel").then(|| {
         let all: Vec<String> = items.map(|it| it.iter().map(|x| x.value.clone()).collect()).unwrap_or_default();
         let gs = arr(&eg["groups"]);
@@ -381,10 +397,11 @@ fn split_vm(p: &Value, list: &[String], items: Option<&[Val]>, sets: &[Value]) -
         EgMaster { sets: sets.iter().map(|x| s(x, "name").to_string()).collect(), cur: cur_set.to_string(), prev }
     });
     EqSplit {
+        mode: board.then(|| EG_MODES.iter().find(|x| x.0 == mode).unwrap_or(&EG_MODES[0]).1.to_string()),
         placed: String::new(),
         chips,
         why,
-        src: (cur == "group").then(|| mode.to_string()),
+        src: (!board && cur == "group").then(|| mode.to_string()),
         sum: (mode == "sum").then(|| (s(eg, "name").to_string(), format!("{}を 1 つの行（値）にします", eq_text(list)))),
         counting: mode == "panel" && items.is_none(),
         groups,
@@ -570,6 +587,7 @@ pub fn eo_drop(p: &mut Value, all: Option<&[String]>, name: &str, to: usize) -> 
 /// 並びの ⋮⋮ を引いている物（今の画面の eoDragStart の ed8）。from は引いている設備の番号・to は入る所（引いている札を除いた並びの番号。外なら None）。
 #[derive(Clone, Debug, PartialEq)]
 pub struct EoDrag {
+    pub what: EoWhat,
     pub name: String,
     pub from: usize,
     pub start: (f32, f32),
@@ -579,12 +597,30 @@ pub struct EoDrag {
     pub to: Option<usize>,
 }
 
+/// 引いて並べる物: 設備の並び・合わせた表の行（同じグループの札の鍵）・行のグループ（見出しの名前。「グループなし」は入れない）。
+#[derive(Clone, Debug, PartialEq)]
+pub enum EoWhat {
+    Equip,
+    Row(Vec<String>),
+    Group(Vec<String>),
+}
+
+impl EoWhat {
+    pub fn key(&self) -> &'static str {
+        match self {
+            Self::Equip => "eq",
+            Self::Row(_) => "row",
+            Self::Group(_) => "grp",
+        }
+    }
+}
+
 /// 引き始める指の動き（px）。
 pub const EO_START: f32 = 5.;
 
 impl EoDrag {
-    pub fn new(name: &str, from: usize, x: f32, y: f32) -> Self {
-        Self { name: name.to_string(), from, start: (x, y), at: (x, y), on: false, to: None }
+    pub fn new(name: &str, from: usize, what: EoWhat, x: f32, y: f32) -> Self {
+        Self { what, name: name.to_string(), from, start: (x, y), at: (x, y), on: false, to: None }
     }
 
     /// 指が動いた。rows は並びの札の置き場（左・上・幅・高さ。並びの順）、list は表の置き場。→ 描き直しが要るか。
@@ -790,7 +826,7 @@ mod tests {
         // 1 段組みの 3 つの札（幅 300・高さ 26）
         let rows: Vec<_> = (0..3).map(|i| (10., 100. + 26. * i as f32, 300., 26.)).collect();
         let list = Some((10., 100., 300., 78.));
-        let mut d = EoDrag::new("A", 0, 50., 113.);
+        let mut d = EoDrag::new("A", 0, EoWhat::Equip, 50., 113.);
         assert!(!d.moved(52., 115., &rows, list), "5px 未満は引かない");
         assert!(!d.on && d.to.is_none());
         // B の真ん中（139）より下 → B の後ろ（A を除いた並びの 1）

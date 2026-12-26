@@ -47,7 +47,9 @@ impl Dashboard {
         let a = api(cx);
         let board_keys = (p["visual"] == "board")
             .then(|| match self.input.answers.get(id) {
-                Some(Ok(d)) => Some(crate::model::board::board(&p, d).rows.into_iter().map(|r| r.name).collect::<Vec<_>>()),
+                Some(Ok(d)) => Some(
+                    crate::model::board::board(&p, d).rows.into_iter().filter(|r| r.group.is_none()).map(|r| r.name).collect::<Vec<_>>(),
+                ),
                 _ => None,
             })
             .flatten();

@@ -228,8 +228,22 @@ impl Compose {
         self.link = State { calcs: arr(&self.p["link"]["calcs"]).iter().map(Calc::read).collect(), ..Default::default() };
     }
 
-    /// 組んだ写しを、パネルのそのデータへ書き戻す（pushGroup。外へ渡す前に呼ぶ）。
+    /// 合わせるデータの札を組んでいるか（合わせた表のまとまりは in_group）。
+    pub fn in_side(&self) -> bool {
+        self.side.is_some() && !self.is_board()
+    }
+
+    /// 札で組む物を分けた組みの「全体」か（合わせたデータの全体・合わせた表の表全体。カラムと文は無い）。
+    pub fn is_whole(&self) -> bool {
+        self.side.is_none() && (self.is_link() || self.is_board())
+    }
+
+    /// 組んだ写しを、パネルのそのデータ（まとまり）へ書き戻す（pushGroup。外へ渡す前に呼ぶ）。
     pub fn push_side(&mut self) {
+        if self.is_board() {
+            self.push_group();
+            return;
+        }
         let Some((i, t)) = self.side.clone() else { return };
         let Some(g) = self.side_mut(i).and_then(Value::as_object_mut) else { return };
         for k in ["source", "equip", "filters", "search", "period", "basis"] {
@@ -247,9 +261,12 @@ impl Compose {
     }
 
     /// 組む物を替える（select）。カラムの読み直しは呼ぶ側が fields_ask の違いで決める。
-    fn select(&mut self, i: Option<usize>) {
+    pub(super) fn select(&mut self, i: Option<usize>) {
         self.push_side();
-        self.side = i.and_then(|i| self.sides().get(i).map(|g| (i, side_view(g))));
+        self.side = i.and_then(|i| {
+            let v = if self.is_board() { self.view_group(i) } else { self.sides().get(i).map(side_view) };
+            v.map(|v| (i, v))
+        });
         self.q.clear();
         self.eq.reset();
         self.pc_bad.clear();
@@ -549,6 +566,17 @@ impl Compose {
                 self.select(i);
                 changed = false;
             }
+            Act::SideAdd if self.is_board() => {
+                if let Err(m) = self.group_add() {
+                    return Done { msg: Some(m), ..Default::default() };
+                }
+            }
+            Act::SideMove(d) if self.is_board() => changed = self.group_shift(d),
+            Act::SideDel if self.is_board() => {
+                if let Err(m) = self.group_del() {
+                    return Done { msg: Some(m), ..Default::default() };
+                }
+            }
             Act::SideAdd => {
                 let n = self.sides().len();
                 if n >= MAX_SIDES {
@@ -657,8 +685,7 @@ impl Compose {
             }
         }
         // 組む物のデータが替わったら、カラムを読み直す（全体の札はカラムを使わない）
-        let whole = self.is_link() && self.side.is_none();
-        let reload = !whole && self.asked != self.fields_ask();
+        let reload = !self.is_whole() && self.asked != self.fields_ask();
         if reload {
             self.fields = None;
             self.err.clear();
@@ -810,7 +837,7 @@ fn segs(list: &[(&'static str, &'static str)], cur: &str) -> Vec<Seg> {
 }
 
 /// 札（全体・データ ①〜④）。
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Tab {
     /// None は全体
     pub i: Option<usize>,
@@ -823,6 +850,8 @@ pub struct Tab {
     pub calc: bool,
     /// 書きかけの計算の数（全体の札だけ）
     pub bad: usize,
+    /// 帯の色（合わせた表のまとまり。無ければ役割か、図のデータごとの色）
+    pub color: Option<u32>,
 }
 
 /// 合わせ方のカード（並べる・目標と比べる）。
@@ -923,6 +952,8 @@ pub struct Vm {
     pub modes: Vec<Seg>,
     pub tabs: Vec<Tab>,
     pub more: bool,
+    /// 足す札の字
+    pub add: &'static str,
     pub whole: Option<Whole>,
     pub side: Option<Side>,
 }
@@ -1170,6 +1201,7 @@ impl Compose {
             role: String::new(),
             calc: on,
             bad: if on { self.link.calcs.iter().filter(|c| !c.error.is_empty()).count() } else { 0 },
+            color: None,
         };
         let sides = self.sides().iter().enumerate().map(|(i, g)| {
             let (role, title) = (s(g, "role"), s(g, "title"));
@@ -1194,6 +1226,7 @@ impl Compose {
                 role: role.into(),
                 calc: on,
                 bad: 0,
+                color: None,
             }
         });
         let n = self.sides().len();
@@ -1217,6 +1250,7 @@ impl Compose {
             modes,
             tabs: std::iter::once(head).chain(sides).collect(),
             more: n < MAX_SIDES,
+            add: "＋ データ",
             whole: at.is_none().then(|| self.whole_vm(d, sources)),
             side,
         }
