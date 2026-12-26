@@ -480,6 +480,8 @@ pub struct RefLine {
     pub at: f32,
     pub color: u32,
     pub text: String,
+    /// 指を置いたときの説明（「目標 20」。名前が無ければ「基準 20」）
+    pub tip: String,
     /// 字の幅（太字。描く所が測って入れる。白い縁の代わりの板の幅）
     pub tw: f32,
     /// 線を引く所（時の縦棒は横の区間・横棒は縦の区間。値の札の所で切る: ref_gaps。空なら端から端まで）
@@ -635,6 +637,12 @@ fn ref_text(fm: &Value, r: &Value, nf: &fmt::Fm) -> String {
     format!("{l}{}{}{}", if l.is_empty() { "" } else { " " }, nf.nf(v), if out { "（枠の外）" } else { "" })
 }
 
+/// 基準線の説明（今の画面の線の title）。
+pub(super) fn ref_tip(r: &Value) -> String {
+    let l = s(r, "label");
+    format!("{} {}", if l.is_empty() { "基準" } else { l }, fmt::num(r["value"].as_f64().unwrap_or(0.)))
+}
+
 pub(super) fn ref_lines(fm: &Value, at: impl Fn(f64) -> f32) -> Vec<RefLine> {
     let nf = panel_fmt(fm);
     arr(&fm["refs"])
@@ -646,6 +654,7 @@ pub(super) fn ref_lines(fm: &Value, at: impl Fn(f64) -> f32) -> Vec<RefLine> {
                 at: at(v),
                 color: look::hex_of(&r["color"]).unwrap_or(REF_ALERT),
                 text: ref_text(fm, r, &nf),
+                tip: ref_tip(r),
                 tw: 0.,
                 segs: Vec::new(),
                 tx: 0.,
@@ -1061,7 +1070,8 @@ mod tests {
         assert_eq!(ref_gaps(0., 100., &[(10., 20.), (15., 30.), (50., 60.)]), [(0., 8.), (32., 48.), (62., 100.)]);
         assert_eq!(ref_gaps(0., 100., &[(-10., 120.)]), []);
         assert_eq!(ref_gaps(0., 100., &[(10., 40.), (15., 20.)]), [(0., 8.), (42., 100.)], "中に入る札で戻らない");
-        let line = |at: f32| RefLine { v: 0., at, color: 0, text: String::new(), tw: 0., segs: Vec::new(), tx: 0., ty: 0. };
+        let line =
+            |at: f32| RefLine { v: 0., at, color: 0, text: String::new(), tip: String::new(), tw: 0., segs: Vec::new(), tx: 0., ty: 0. };
         let mut refs = vec![line(105.), line(100.), line(300.)];
         ref_names(&mut refs, 600.);
         assert_eq!(refs.iter().map(|r| (r.tx, r.ty)).collect::<Vec<_>>(), [(600., 117.), (600., 104.), (600., 304.)]);

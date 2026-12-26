@@ -555,6 +555,21 @@
   {"name": "設備で積み上げた長期推移を合計で見る", "steps": ["db-flat=workDays:1"], "sizes": ["1728x1152"]},
   {"name": "長期推移の板を消す", "steps": ["db-pick", "db-remove", "db-remove"], "sizes": ["1728x1152"]},
   {"name": "設備で積み上げた長期推移（狭いと、札に名のある平均線を凡例から外す）", "steps": ["db-editmode", "db-edit=workDays", "de-formmore", "de-eqput=cols", "de-vis=longterm", "de-apply"]},
-  {"name": "期間の数に上限を超えた数を打つと、欄も上限の数に直る", "steps": ["db-editmode", "db-edit=wipClass", "pick:de-pkind|years", "type:de-pn=99", "key:enter"]}
+  {"name": "期間の数に上限を超えた数を打つと、欄も上限の数に直る", "steps": ["db-editmode", "db-edit=wipClass", "pick:de-pkind|years", "type:de-pn=99", "key:enter"]},
+  {"name": "図の説明: 時の縦棒に指を置く", "steps": ["hover:tips=workDays~09/26"]},
+  {"name": "図の説明: 横棒に指を置く", "steps": ["hover:tips=wipClass~生産"]},
+  {"name": "図の説明: 時の縦棒の基準線に指を置く", "steps": ["db-editmode", "db-edit=workDays", "de-pane=fmt", "de-refadd", "type:de-refv=0=20", "type:de-refl=0=目安", "de-apply", "hover:tips=workDays~目安"]},
+  {"name": "図の説明: 積み上げ面の層に指を置く", "steps": ["db-editmode", "db-edit=workDays", "de-eqput=cols", "de-formmore", "de-vis=stackarea", "de-apply", "hover:tips=workDays~CR1"]},
+  {"name": "図の説明: 設備ごとに並べた折れ線の点に指を置く", "steps": ["db-editmode", "db-edit=workDays", "de-split=facet", "de-formmore", "de-vis=line", "de-apply", "hover:tips=workDays|ANF~09/25"]},
+  {"name": "図の説明: 長期推移の平均線に指を置く", "steps": ["db-editmode", "db-edit=workDays", "de-formmore", "de-eqput=cols", "de-vis=longterm", "de-apply", "hover:tips=workDays~月平均"]},
+  {"name": "図の説明: バブルの円に指を置く", "steps": ["db-editmode", "db-edit=workDays", "de-formmore", "de-vis=bubble", "de-apply", "hover:tips=workDays~09/26"]},
+  {"name": "図の説明: 稼働のガントの棒に指を置く", "steps": ["db-editmode", "db-edit=workDays", "de-formmore", "de-vis=gantt", "de-apply", "hover:tips=workDays~本に分割"]},
+  {"name": "図の説明: ABC 分析の棒に指を置く", "steps": ["db-editmode", "db-del=board", "db-del=board", "db-del=wipClass", "db-del=wipClass", "drag:db-rz=workDays:se|6,0", "drag:db-rz=workDays:nw|0,-4", "db-edit=workDays", "de-formmore", "de-vis=abc", "pick:de-ocls|合金", "de-apply", "hover:tips=workDays~A3004"]},
+  {"name": "図の説明: ABC 分析の段の線に指を置く", "steps": ["db-editmode", "db-del=board", "db-del=board", "db-del=wipClass", "db-del=wipClass", "drag:db-rz=workDays:se|6,0", "drag:db-rz=workDays:nw|0,-4", "db-edit=workDays", "de-formmore", "de-vis=abc", "pick:de-ocls|合金", "de-apply", "hover:tips=workDays~の線"]},
+  {"name": "キー: パネルの操作を Tab でたどる", "steps": ["db-editmode", "tips=wipClass", "key:tab", "key:tab"]},
+  {"name": "キー: Tab で来た複製を Enter で押す", "steps": ["db-editmode", "tips=wipClass", "key:tab", "key:tab", "key:tab", "key:enter"]},
+  {"name": "キー: 次のパネルへ Tab で進み、Shift+Tab で戻る", "steps": ["db-editmode", "tips=wipClass", "key:tab", "key:tab", "key:tab", "key:tab", "key:tab", "key:shift+tab"]},
+  {"name": "キー: Tab で来たパネルを Delete で消す（1 回目は確かめ）", "steps": ["db-editmode", "tips=wipClass", "key:tab", "key:tab", "key:tab", "key:tab", "key:tab", "key:delete"]},
+  {"name": "キー: 見ているときに Tab でパネルをたどる", "steps": ["db-filter=wipClass", "key:escape", "key:tab"]}
   ]
 }

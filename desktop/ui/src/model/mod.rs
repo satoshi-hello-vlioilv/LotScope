@@ -40,6 +40,7 @@ pub mod series;
 pub mod slice;
 pub mod spanel;
 pub mod tabs;
+pub mod tip;
 pub mod trend;
 pub mod vfilter;
 pub mod visual;

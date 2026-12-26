@@ -18,6 +18,7 @@ const NOTHING: u32 = 0x66727e;
 /// 図と凡例の段（低い図は、知らせも凡例と同じ段）。
 pub fn long(t: &Long, w: f32, window: &Window, ink: Ink, style: &str, nums: &mut Nums) -> Div {
     let chart = chart(t, w, window.scale_factor() * zoom(), ink, style, nums);
+    let chart = nums.tips(chart, crate::model::tip::long(t));
     with_legend(chart, &t.legend, t.legend_below, &t.note, w, window, ink)
 }
 

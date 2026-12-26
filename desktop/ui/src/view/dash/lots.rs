@@ -7,12 +7,6 @@ use crate::model::lotflow::pick::{Hover, Press};
 use crate::model::lotflow::{Act, Range};
 use gpui::{MouseMoveEvent, Pixels, Point};
 
-/// 押した後、指がこれだけ動くまで説明を出さない（指の下に来た物の説明が図を覆わない）
-const STILL: f32 = 4.;
-/// 説明の札の幅の上限・指からの間
-const TIP_W: f32 = 360.;
-const TIP_GAP: f32 = 14.;
-
 /// 図の置き場の読み方: 目盛りの帯の高さ・縦に送る図か
 #[derive(Clone, Debug)]
 pub struct Area {
@@ -134,9 +128,8 @@ impl Dashboard {
 
     /// 窓の座標 → 図の座標と、留めた目盛りの帯の上か
     fn lot_at(&self, id: &str, a: &Area, e: Point<Pixels>, cx: &Context<Self>) -> Option<(f32, f32, bool)> {
-        let b = cx.try_global::<probe::Probes>()?.0.get(&format!("lg-area={id}")).copied()?;
+        let (x, y) = self.in_chart(id, &format!("lg-area={id}"), e, cx)?;
         let k = if self.input.edit.as_ref().and_then(|e| e.compose.as_ref()).is_some_and(|c| c.id == id) { self.comp_zoom } else { 1. };
-        let (x, y) = (f32::from(e.x - b.origin.x) / k, f32::from(e.y - b.origin.y) / k);
         let band = a.scrolls && y < a.ax;
         let top = if a.scrolls && !band { self.lot_scroll.get(id).map_or(0., |s| -f32::from(s.0.offset().y) / k) } else { 0. };
         Some((x, y + top, band))
@@ -175,10 +168,9 @@ impl Dashboard {
     /// 触れた物が替わったときだけ描き直す
     fn lot_move(&mut self, id: &str, a: &Area, e: &MouseMoveEvent, cx: &mut Context<Self>) {
         let win = (f32::from(e.position.x), f32::from(e.position.y));
-        if e.dragging() || self.lot_still.is_some_and(|s| (s.0 - win.0).hypot(s.1 - win.1) < STILL) {
+        if e.dragging() || self.still(win) {
             return;
         }
-        self.lot_still = None;
         let old = self.input.lot_hot.as_ref().filter(|h| h.panel == id).and_then(|h| a.hits.at((h.at.0, h.at.1), h.at.2));
         let new = self.lot_hit(id, a, e.position, cx);
         if old != new {
@@ -349,26 +341,11 @@ impl Dashboard {
         }))
     }
 
-    /// 触れた物の説明の札（窓の端では内側へ寄せる）
-    pub(super) fn lot_tip(&self, vm: &screen::Dash, (ww, wh): (f32, f32), window: &Window) -> Option<gpui::Div> {
+    /// 触れた物の説明の札
+    pub(super) fn lot_tip(&self, vm: &screen::Dash, size: (f32, f32), window: &Window) -> Option<gpui::Div> {
         let hot = self.input.lot_hot.as_ref()?;
         let p = vm.panels.iter().find(|p| p.id == hot.panel)?;
         let screen::Body::Lots(f) = &p.body else { return None };
-        if f.tip.is_empty() {
-            return None;
-        }
-        let wide = f.tip.iter().enumerate().map(|(i, t)| text_w(window, t, if i == 0 { 12.5 } else { 12. }, i == 0)).fold(0., f32::max);
-        let w = (wide + 21.).ceil().min(TIP_W);
-        let rows: f32 = f.tip.iter().map(|t| (text_w(window, t, 12.5, false) / (TIP_W - 24.)).ceil().max(1.)).sum();
-        let h = rows * 18. + 14.;
-        let (x, y) = hot.win;
-        let left = if x + TIP_GAP + w > ww - 4. { (x - TIP_GAP - w).max(4.) } else { x + TIP_GAP };
-        let top = if y + TIP_GAP + h > wh - 4. { (y - TIP_GAP - h).max(4.) } else { y + TIP_GAP };
-        let line = |(i, t): (usize, &String)| {
-            div().text_size(u(if i == 0 { 12.5 } else { 12. })).when(i == 0, |d| d.font_weight(FontWeight::BOLD)).child(t.clone())
-        };
-        let d = div().absolute().left(u(left)).top(u(top - HEADER_H)).w(u(w)).flex().flex_col().px(u(9.)).py(u(6.)).rounded(u(6.));
-        let d = d.border_1().border_color(hex(pal::POP_LINE)).bg(hex(pal::SURFACE)).text_color(hex(pal::INK)).line_height(u(18.));
-        Some(d.shadow(shadow_sm()).children(f.tip.iter().enumerate().map(line)))
+        (!f.tip.is_empty()).then(|| super::tips::card(&f.tip, hot.win, size, window))
     }
 }

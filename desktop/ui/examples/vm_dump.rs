@@ -116,12 +116,22 @@ fn dump(sc: &scene::Scene, w: f32, h: f32, steps: &[String]) -> Result<(Value, V
     }
     scene::redraw(&mut cx, win.into());
     let f = frame.borrow().clone().ok_or("画面がありません")?;
+    // Tab で進んだ筋書きは、いま焦点のある所の名前も（今の画面の document.activeElement と比べる）
+    let tabbed = steps.iter().any(|s| s.starts_with("key:") && s.ends_with("tab"));
+    let focus = cx.update_window(win.into(), |_, window, cx| f.read(cx).dash.read(cx).focus_name(window)).unwrap_or_default();
+    let focus = if tabbed { focus } else { String::new() };
     Ok(cx.update(|cx| {
         let me = f.read(cx);
         let d = me.dash.read(cx);
         let lay = layout_faults(cx.global::<ls_ui::probe::Probes>());
         let clip = cx.read_from_clipboard().and_then(|c| c.text()).unwrap_or_default();
-        (json!({"head": me.head(), "dash": d.view_model(w, h, &mono), "typed": d.typed(cx), "clip": clip}), lay)
+        let dash = d.view_model(w, h, &mono);
+        // 図に指を置いたときの説明（パネルごと。段 G2c-5b）
+        let tip = |p: &ls_ui::model::screen::Panel| {
+            (p.id.clone(), ls_ui::model::tip::all(&p.body).into_iter().map(|z| z.text).collect::<Vec<_>>())
+        };
+        let tips: std::collections::BTreeMap<_, _> = dash.panels.iter().map(tip).collect();
+        (json!({"head": me.head(), "tips": tips, "dash": dash, "typed": d.typed(cx), "clip": clip, "focus": focus}), lay)
     }))
 }
 

@@ -10,6 +10,7 @@ use crate::model::facet::{self, Facets};
 use crate::model::kpilay as kl;
 use crate::model::panel::{js_len, BarLayout, Bars, Kpi, RefLine, Target};
 use crate::model::screen::{Body, EditVm, Panel};
+use crate::model::tip;
 use crate::model::trend::{self, DotForm, Key, Leg, LegMark, Shape, Trend, LEGEND_H};
 use crate::theme::{dash as dc, fs, pal, u, zoom};
 use crate::widgets::{alpha, hex, icon, line, rect, shadow_sm, text_at, text_w, Align, Icon};
@@ -62,6 +63,8 @@ pub enum Hit {
     StepsEnd,
     LotArea(super::dash::Area),
     LotFind(f32, bool),
+    /// 図の全体（指を置くと、下の物の説明を出す）
+    Tips(std::rc::Rc<Vec<crate::model::tip::Zone>>),
     /// パネルのスライサーの値の札（None は「× 選びを外す」）・見出しの「積み上げ｜合計」（true は合計）
     Spv(Option<String>),
     Flat(bool),
@@ -72,6 +75,21 @@ pub enum Hit {
     Dup,
     Del,
     More,
+}
+
+impl Hit {
+    /// 絵だけの操作の説明（指を置くと出る。今の画面の title）。字のある札には要らない
+    pub fn hint(&self, editing: bool) -> Option<&'static str> {
+        Some(match self {
+            Hit::Filter => "このパネルだけを、設備・期間・値で絞ります（この PC の見え方）",
+            Hit::Edit if editing => "このパネルを組む（Enter）",
+            Hit::Edit => "このパネルを組み直す（編集に入ります）",
+            Hit::Dup => "同じパネルを空いた所に足す",
+            Hit::Del => "このパネルを消す（Delete。もう一度押すと消えます）",
+            Hit::More => "このパネルの操作（組む・複製・消す）",
+            _ => return None,
+        })
+    }
 }
 
 /// 合計で見ている間の知らせの地と字（.db-flatnote）
@@ -172,6 +190,16 @@ pub struct Nums<'a, 'b> {
 }
 
 impl Nums<'_, '_> {
+    /// 図の箱に、指を置いたときの説明を付ける（箱の左上が zones の座標の元）。
+    pub fn tips(&mut self, chart: Div, zones: Vec<crate::model::tip::Zone>) -> Div {
+        if zones.is_empty() {
+            return chart;
+        }
+        let id = format!("tips={}{}", self.panel, self.facet.map(|f| format!("|{f}")).unwrap_or_default());
+        let el = (self.hook)(chart, Hit::Tips(std::rc::Rc::new(zones)), &id);
+        crate::probe::Row::new(div().flex_none().w_full()).child(el, Some(id.into())).done()
+    }
+
     /// 押せる数を作る（名前と、描く物）。
     pub fn wrap(&mut self, d: Div, key: String, text: String, row: String) -> (AnyElement, gpui::SharedString) {
         let key = match self.facet {
@@ -574,7 +602,7 @@ pub fn render(
                 body.child(chart(&p.body, p.body_w, window, ink, &p.look.style, &mut nums))
             }
             Body::Slicer(t) => body.child(super::spanel::render(t, ink, &mut nums)),
-            Body::Gantt(t) => body.child(super::gantt::gantt(t, p.body_w, ink)),
+            Body::Gantt(t) => body.child(super::gantt::gantt(t, p.body_w, ink, &mut nums)),
             Body::Lots(t) => body.child(super::lotflow::flow(t, p.body_w, ink, scroll, &mut nums)),
             Body::Steps(t) => body.child(super::lotsteps::sheet(t, p.body_w, p.body_h, scroll.map(|s| &s.1), ink, &mut nums)),
             Body::Abc(t) => body.child(super::abc::abc(t, p.body_w, p.body_h, ink, &mut nums)),
@@ -601,7 +629,7 @@ fn chart(b: &Body, w: f32, window: &Window, ink: Ink, style: &str, nums: &mut Nu
         Body::Bars(b, l) => bars(b, l, w, window, ink, style, nums),
         Body::Trend(t) => trend(t, w, window, ink, style, nums),
         Body::Long(t) => super::long::long(t, w, window, ink, style, nums),
-        Body::Bubble(b) => bubble(b, window, ink),
+        Body::Bubble(b) => bubble(b, window, ink, nums),
         _ => div(),
     }
 }
@@ -973,6 +1001,7 @@ fn bars(b: &Bars, l: &BarLayout, w: f32, window: &Window, ink: Ink, style: &str,
         return div().size_full().relative().child(note("当たる行がありません（条件・期間を見直してください）", ink));
     }
     let chart = bars_chart(b, l, window.scale_factor() * zoom(), ink, style, nums);
+    let chart = nums.tips(chart, tip::bars(b, l));
     with_legend(chart, &b.legend, b.legend_below, "", w, window, ink)
 }
 
@@ -1055,6 +1084,7 @@ pub(super) fn dr_rect(d: Div) -> Div {
 /// 時の縦棒（段 G2c-4b-1。今の画面の trendChart）: 凡例の段（書式で下でなければ図の上）と図。
 fn trend(t: &Trend, w: f32, window: &Window, ink: Ink, style: &str, nums: &mut Nums) -> Div {
     let chart = trend_chart(t, w, window.scale_factor() * zoom(), ink, style, nums);
+    let chart = nums.tips(chart, tip::trend(t));
     with_legend(chart, &t.legend, t.legend_below, "", w, window, ink)
 }
 
@@ -1195,7 +1225,7 @@ fn trend_chart(t: &Trend, w: f32, scale: f32, ink: Ink, style: &str, nums: &mut 
                     None => g.child(bar, None),
                 };
             }
-            Shape::Fill { pts, color, op } => {
+            Shape::Fill { pts, color, op, .. } => {
                 g = g.child(div().absolute().size_full().child(polygon(pts.clone(), alpha(*color, *op))), None);
             }
             Shape::Line { pts, color, width, dash, halo, styled } => {
@@ -1360,11 +1390,11 @@ fn dashed_v(x: f32, y0: f32, y1: f32, color: gpui::Hsla) -> Vec<Div> {
 
 /// バブル: 補助線と目盛り（縦・横）・基準線・円（不透明度 .45 の地と縁）・名前・軸の名前・凡例の段。
 /// 縦軸の名前は、今の画面の左の回した字（rotate -90）の所へ、1 字ずつ積む縦書きで置く（GPUI の字は回せない。GPUI_PLAN の「GPUI に同じ物が無い所」）。
-fn bubble(b: &Bubble, window: &Window, ink: Ink) -> Div {
+fn bubble(b: &Bubble, window: &Window, ink: Ink, nums: &mut Nums) -> Div {
     // 凡例の段（高さ 20。書式の凡例が「下」でなければ図の上: 今の画面の .dp-legend）
     let legend = (!b.legend.is_empty())
         .then(|| div().flex_none().h(u(20.)).flex().items_center().text_size(u(12.)).text_color(hex(ink.meta)).child(b.legend.clone()));
-    let chart = bubble_chart(b, window, ink);
+    let chart = nums.tips(bubble_chart(b, window, ink), tip::bubble(b));
     let mut col = div().size_full().flex().flex_col();
     match legend {
         Some(l) if b.legend_below => col = col.child(chart).child(l),

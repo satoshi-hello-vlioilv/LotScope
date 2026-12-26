@@ -1,7 +1,7 @@
 //! 稼働のガントの図（段 G2c-4f。今の画面の DashOps.gantt）。置き場と字は model::gantt が決め、ここは描くだけ。
 
 use super::look::Ink;
-use super::panel::{note, HALO};
+use super::panel::{note, Nums, HALO};
 use crate::model::gantt::{At, Fill, Gantt, Item, Mark, Role, Rule, FOOT_H, WORK};
 use crate::theme::{pal, u};
 use crate::widgets::{alpha, hex, rect, text_at, Align};
@@ -125,7 +125,7 @@ fn apart(prev: Option<f32>, x: f32, w: f32, edge: f32) -> (f32, f32) {
 }
 
 /// 図と下の段（記号の凡例・色の凡例）。
-pub fn gantt(t: &Gantt, w: f32, ink: Ink) -> Div {
+pub fn gantt(t: &Gantt, w: f32, ink: Ink, nums: &mut Nums) -> Div {
     if !t.empty.is_empty() {
         return note(&t.empty, ink);
     }
@@ -219,6 +219,7 @@ pub fn gantt(t: &Gantt, w: f32, ink: Ink) -> Div {
         .text_color(hex(if ink.night() { ink.muted } else { pal::MUTED }))
         .child(group(&t.keys))
         .when(!t.legend.is_empty(), |d| d.child(group(&t.legend)));
+    let g = nums.tips(g, crate::model::tip::gantt(t));
     div().relative().size_full().child(g).child(foot)
 }
 

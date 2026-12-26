@@ -46,6 +46,7 @@ pub struct Ref {
     pub y: f32,
     pub color: u32,
     pub text: String,
+    pub tip: String,
 }
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
@@ -244,6 +245,7 @@ pub fn bubble(panel: &Value, d: &Value, w: f32, h: f32) -> Bubble {
                     y,
                     color: hex(&r["color"]).unwrap_or(ALERT),
                     text: format!("{l}{}{}", if l.is_empty() { "" } else { " " }, nfm.nf(v)),
+                    tip: super::panel::ref_tip(r),
                 }
             })
         })

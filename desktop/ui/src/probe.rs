@@ -13,9 +13,15 @@ use gpui::{App, Bounds, Div, Global, Pixels, SharedString};
 use std::collections::{HashMap, HashSet};
 
 /// 名前 → 置き場（いちばん新しく描いた所）と、名前 → 描いた時に見えていた範囲（切り抜き）と、横に送れる所（`Row::sideways`）に並べた名前。
+/// 終わりは、図の箱の名前 → 説明の出る物の並び（道具が、説明の字で指す物へ指を置く）。
 /// 横に送れる所の物は、見えている範囲の横の外にあっても送れば見える（形の崩れの評価関数〈examples/vm_dump.rs の layout_faults〉が横に切れたと数えない）。
 #[derive(Default)]
-pub struct Probes(pub HashMap<String, Bounds<Pixels>>, pub HashMap<String, Bounds<Pixels>>, pub HashSet<String>);
+pub struct Probes(
+    pub HashMap<String, Bounds<Pixels>>,
+    pub HashMap<String, Bounds<Pixels>>,
+    pub HashSet<String>,
+    pub HashMap<String, std::rc::Rc<Vec<crate::model::tip::Zone>>>,
+);
 
 impl Global for Probes {}
 

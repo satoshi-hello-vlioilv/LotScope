@@ -25,6 +25,9 @@ mod linkedit;
 mod lots;
 mod pcalc;
 mod pmenu;
+mod stops;
+pub use stops::install;
+mod tips;
 mod vfpop;
 mod win;
 use crate::api::{api, q, Res};
@@ -97,6 +100,10 @@ pub struct Dashboard {
     saving: bool,
     drag_at: Option<edit::DragAt>,
     ed_focus: FocusHandle,
+    /// Tab で来る所の焦点（パネル・押せる物の名前。名前が空ならパネル）
+    stops: RefCell<std::collections::HashMap<(String, String), FocusHandle>>,
+    /// 面を開いた操作（閉じたら焦点をここへ戻す）
+    opener: Option<(String, String)>,
     /// 組む所の境の焦点（0: カラムの欄と右の境・1: 左の縁）と、引いている所
     grip_focus: [FocusHandle; 2],
     de_sizing: Option<de_size::Sizing>,
@@ -305,6 +312,8 @@ impl Dashboard {
             saving: false,
             drag_at: None,
             ed_focus: cx.focus_handle(),
+            stops: RefCell::default(),
+            opener: None,
             grip_focus: [cx.focus_handle(), cx.focus_handle()],
             de_sizing: None,
             grip_on: [false; 2],
@@ -1375,6 +1384,8 @@ impl Dashboard {
                     crate::model::gantt::remember(&mut me.input.cats, p, d);
                 }
                 me.input.answers.insert(id.clone(), r);
+                // 図が替わったので、前の図の物の説明は片付ける（指を動かせば今の図の説明が出る）
+                me.input.tip = me.input.tip.take().filter(|t| t.panel != id);
                 cx.notify();
                 if again {
                     let n = me.tries.entry(id.clone()).or_insert(0);
@@ -1423,11 +1434,6 @@ impl Dashboard {
 }
 
 /// 「スライサー ▾」の札: 面を開いている間は、藍の枠と薄い藍の地（今の画面の aria-expanded）。
-/// 編集のキーを受ける所に入る（パネルを押したとき）。
-fn window_focus(me: &mut Dashboard, w: &mut Window, cx: &mut Context<Dashboard>) {
-    w.focus(&me.ed_focus, cx);
-}
-
 fn cfg_open(b: gpui::Div, open: bool) -> gpui::Div {
     if open {
         b.border_color(hex(pal::H_INPUT)).bg(hex(pal::INPUT_SOFT))
@@ -1807,6 +1813,8 @@ impl Render for Dashboard {
             .collect();
         self.lot_fields(&lots.iter().map(|l| l.0.clone()).collect::<Vec<_>>(), window, cx);
         self.lot_drawn = lots.into_iter().collect();
+        self.focus_back(window, cx);
+        self.keep_stops(&vm.panels.iter().map(|p| p.id.as_str()).collect::<Vec<_>>());
         let mut comp_zoom = 1.;
         for p in &vm.panels {
             let rect = p.rect;
@@ -1825,6 +1833,7 @@ impl Render for Dashboard {
                     panel::Hit::LotArea(a) => {
                         return this.lot_area(d.id(SharedString::from(name.to_string())), &pid, a, cx).into_any_element()
                     }
+                    panel::Hit::Tips(zones) => return this.tip_area(d, &pid, name, zones, cx),
                     panel::Hit::LotFind(w, miss) => return this.lot_find_box(&pid, w, miss, win, cx).into_any_element(),
                     hit => hit,
                 };
@@ -1833,6 +1842,13 @@ impl Render for Dashboard {
                     return d.into_any_element();
                 }
                 let mut el = d.id(SharedString::from(name.to_string())).cursor_pointer();
+                // 数（表のセル・棒）は多いので Tab では来ない（今の画面と同じ。明細は押すか右クリックから）
+                if !matches!(hit, panel::Hit::Dr(_) | panel::Hit::EqList) {
+                    el = this.stop_btn(el, &pid, name, cx);
+                }
+                if let Some(t) = hit.hint(ed.is_some()) {
+                    el = el.tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(t).build(w, cx));
+                }
                 if ed.is_some() || matches!(hit, panel::Hit::Lot(crate::model::lotflow::Act::Zoom(_))) {
                     // 見出しのボタンの押下は、見出しで引く（動かす）に渡さない
                     el = el.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
@@ -1860,42 +1876,46 @@ impl Render for Dashboard {
                         }),
                     );
                 }
-                el.on_click(cx.listener(move |me, _: &gpui::ClickEvent, w, cx| match &hit {
-                    panel::Hit::Filter => me.open_filter(&pid, w, cx),
-                    panel::Hit::QDrop(k) => me.qdrop(&pid, k, cx),
-                    panel::Hit::Win(k) => me.win_chip(&pid, k, w, cx),
-                    panel::Hit::Eq(name) => {
-                        me.input.abc_eq.insert(pid.clone(), name.clone());
-                        me.input.abc_open = None;
-                        cx.notify();
-                    }
-                    panel::Hit::EqOpen => {
-                        me.input.abc_open = (me.input.abc_open.as_ref() != Some(&pid)).then(|| pid.clone());
-                        cx.notify();
-                    }
-                    panel::Hit::EqList => {}
-                    panel::Hit::Lot(a) => me.lot_act(&pid, *a, cx),
-                    panel::Hit::LotFace(k) => me.lot_face(&pid, *k, w, cx),
-                    panel::Hit::Pick(at) => {
-                        // 入り所を図へ（探す欄に残さない。続けて ↑↓ で隣のロットへ動ける）
-                        if let Some(f) = me.lot_focus.get(&pid) {
-                            w.focus(f, cx);
+                let opener = (pid.clone(), name.to_string());
+                el.on_click(cx.listener(move |me, _: &gpui::ClickEvent, w, cx| {
+                    me.opener = Some(opener.clone());
+                    match &hit {
+                        panel::Hit::Filter => me.open_filter(&pid, w, cx),
+                        panel::Hit::QDrop(k) => me.qdrop(&pid, k, cx),
+                        panel::Hit::Win(k) => me.win_chip(&pid, k, w, cx),
+                        panel::Hit::Eq(name) => {
+                            me.input.abc_eq.insert(pid.clone(), name.clone());
+                            me.input.abc_open = None;
+                            cx.notify();
                         }
-                        me.lot_press(&pid, at.clone(), cx)
-                    }
-                    panel::Hit::StepsEnd => me.lot_steps_end(&pid, cx),
-                    panel::Hit::LotArea(_) | panel::Hit::LotFind(..) => {}
-                    // 押す・ダブルクリック（2 回目は同じ数なので何もしない）で明細を開く
-                    panel::Hit::Dr(dr) => me.open_drill(&pid, dr, w, cx),
-                    panel::Hit::Spv(v) => me.slicer_press(&pid, v.as_deref(), cx),
-                    panel::Hit::Flat(on) => me.set_flat(&pid, *on, cx),
-                    panel::Hit::Edit => me.edit_panel(&pid, cx),
-                    panel::Hit::Dup => me.edit_dup(&pid, cx),
-                    panel::Hit::Del => me.edit_del(&pid, false, cx),
-                    panel::Hit::More => {
-                        let b = cx.try_global::<probe::Probes>().and_then(|p| p.0.get(&format!("db-more={pid}")).copied());
-                        let (x, y) = b.map(|b| (b.origin.x.as_f32(), (b.origin.y + b.size.height).as_f32() + 4.)).unwrap_or((0., 0.));
-                        me.open_more(&pid, x, y, w, cx);
+                        panel::Hit::EqOpen => {
+                            me.input.abc_open = (me.input.abc_open.as_ref() != Some(&pid)).then(|| pid.clone());
+                            cx.notify();
+                        }
+                        panel::Hit::EqList => {}
+                        panel::Hit::Lot(a) => me.lot_act(&pid, *a, cx),
+                        panel::Hit::LotFace(k) => me.lot_face(&pid, *k, w, cx),
+                        panel::Hit::Pick(at) => {
+                            // 入り所を図へ（探す欄に残さない。続けて ↑↓ で隣のロットへ動ける）
+                            if let Some(f) = me.lot_focus.get(&pid) {
+                                w.focus(f, cx);
+                            }
+                            me.lot_press(&pid, at.clone(), cx)
+                        }
+                        panel::Hit::StepsEnd => me.lot_steps_end(&pid, cx),
+                        panel::Hit::LotArea(_) | panel::Hit::LotFind(..) | panel::Hit::Tips(_) => {}
+                        // 押す・ダブルクリック（2 回目は同じ数なので何もしない）で明細を開く
+                        panel::Hit::Dr(dr) => me.open_drill(&pid, dr, w, cx),
+                        panel::Hit::Spv(v) => me.slicer_press(&pid, v.as_deref(), cx),
+                        panel::Hit::Flat(on) => me.set_flat(&pid, *on, cx),
+                        panel::Hit::Edit => me.edit_panel(&pid, cx),
+                        panel::Hit::Dup => me.edit_dup(&pid, cx),
+                        panel::Hit::Del => me.edit_del(&pid, false, cx),
+                        panel::Hit::More => {
+                            let b = cx.try_global::<probe::Probes>().and_then(|p| p.0.get(&format!("db-more={pid}")).copied());
+                            let (x, y) = b.map(|b| (b.origin.x.as_f32(), (b.origin.y + b.size.height).as_f32() + 4.)).unwrap_or((0., 0.));
+                            me.open_more(&pid, x, y, w, cx);
+                        }
                     }
                 }))
                 .into_any_element()
@@ -1910,13 +1930,14 @@ impl Render for Dashboard {
                     }
                 }),
             );
+            el = self.stop_panel(el, &p.id, rect, cx);
             let focused = composing.as_deref() == Some(p.id.as_str());
             if ed.is_some() && !focused {
                 // 見出しで動かす・四隅で大きさ（今の画面の onDown）
                 el = el.on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |me, e: &gpui::MouseDownEvent, w, cx| {
-                        window_focus(me, w, cx);
+                        me.focus_panel(&id, w, cx);
                         me.edit_down(&id, rect, e.position.x.as_f32(), e.position.y.as_f32(), cx);
                     }),
                 );
@@ -1980,7 +2001,7 @@ impl Render for Dashboard {
                 .track_focus(&self.ed_focus)
                 .on_key_down(cx.listener(|me, e: &gpui::KeyDownEvent, w, cx| {
                     // 札を引いている・選んでいるときの Esc とキー（組む所）が先
-                    if (e.keystroke.key == "escape" && me.dnd_esc(cx)) || me.dnd_key("de", e, w, cx) || me.edit_key(e, cx) {
+                    if (e.keystroke.key == "escape" && me.dnd_esc(cx)) || me.dnd_key("de", e, w, cx) || me.edit_key(e, "", cx) {
                         cx.stop_propagation();
                     }
                 }))
@@ -2159,6 +2180,7 @@ impl Render for Dashboard {
         }
         // 触れたロットの説明（面・明細の窓を開いている間は出さない）
         let tip = self.lot_tip(&vm, (ww, wh), window).filter(|_| vm.pop.is_none() && vm.menu.is_none() && vm.drill.is_none());
+        let tip = tip.or_else(|| vm.tip.as_ref().map(|t| tips::card(&t.lines, t.win, (ww, wh), window)));
         root = root.children(tip.map(|t| deferred(t).with_priority(1)));
         // 札を引いている間の層（浮かぶ札・差し込む線と、窓のどこでも指を受ける所。明細の窓より上）
         root.children(self.dnd_layer(cx)).children(self.de_size_layer(cx)).children(self.eo_layer(cx))
