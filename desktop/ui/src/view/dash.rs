@@ -88,6 +88,8 @@ pub struct Dashboard {
     dd_geo: Rc<RefCell<super::drill::Geo>>,
     hint_queued: bool,
     menu_dr: Option<(String, panel::Dr)>,
+    /// 右クリックしたパネル（編集に入ると、このパネルを選んだ形で始まる）
+    touched: String,
     /// 右クリックした所（窓の座標。グリッドのメニューの「ここにパネルを足す」）
     menu_x_y: (f32, f32),
     /// 編集（dash/edit.rs）: 段の数の選ぶ欄が開いている・保存している・引き始めた所・キーを受ける所
@@ -297,6 +299,7 @@ impl Dashboard {
             dd_geo: Default::default(),
             hint_queued: false,
             menu_dr: None,
+            touched: String::new(),
             menu_x_y: (0., 0.),
             rows_open: false,
             saving: false,
@@ -1223,6 +1226,7 @@ impl Dashboard {
         if let Some(e) = self.input.edit.as_mut().filter(|_| !panel.is_empty()) {
             e.sel = panel.to_string();
         }
+        self.touched = panel.to_string();
         self.menu_x_y = (x, y);
         self.menu_dr = dr.map(|d| (panel.to_string(), d));
         self.input.menu = Some(menu::Menu { head, panel: panel.to_string(), rows, x, y, more: false });

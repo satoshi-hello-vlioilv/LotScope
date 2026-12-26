@@ -54,7 +54,10 @@ impl Dashboard {
         }
         let (cur, _) = screen::current(&self.input);
         let Some(cur) = cur else { return false };
-        self.input.edit = Some(Edit::begin(&cur["body"], self.lim()));
+        let mut e = Edit::begin(&cur["body"], self.lim());
+        // 右クリックのメニューから入ったら、押したパネルを選んだ形で始まる（どのパネルへの操作かを見失わない）
+        e.sel = std::mem::take(&mut self.touched);
+        self.input.edit = Some(e);
         self.input.drill = None;
         self.input.menu = None;
         self.rows_open = false;

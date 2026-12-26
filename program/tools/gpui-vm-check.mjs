@@ -473,7 +473,7 @@ function textOf(vm) {
   const flow = fl && { band: fl.band ? fl.band[1] || "＋ パネル最後のパネルの右か下に足します" : "",
     bar: fb ? (fb.end ? `${fb.total} 枚を全部見ています${fb.top ? "" : "↑ いちばん上へ"}` : `↓ 下にあと ${fb.below} 枚`) : "" };
   return { head, bar: { picker, tabs, when: e ? "" : d.when, off: !e && d.slicer_off ? "スライサー OFF" : "", edit: !d.none && !e }, ed, flow, none, slicer, pop, menu,
-    drill: drillOf(d.drill, d.drill_rows), compose: composeOf(d.compose, d.focus_tag, typed),
+    drill: drillOf(d.drill, d.drill_rows), compose: composeOf(d.compose, d.focus_tag, typed.slice(0, -1)),
     // パネルは読む順（段・列の順）に並べて比べる（今の画面の要素の並びは作った順で、消して戻すと終わりに回る）
     panels: [...d.panels].sort((a, b) => a.at[1] - b.at[1] || a.at[0] - b.at[0]).map((p) => ({ title: p.title, badge: p.badge, own: ownOf(p.own), sub: p.sub + p.flat_note, flat: p.flat ? p.flat[1].map((w, i) => `${w}${(i === 1) === p.flat[0] ? "*" : ""}`).join("|") : "", win: winBarOf(p.win), warn: warn(p.warn), foot: p.foot, filt: p.filt, quick: p.quick.map((x) => x[1]), body: body(p.body),
       ink: inkOf(p), drs: drs(p.body).sort(), tools: tool(p.tools), at: p.at.join(",") })) };
@@ -837,7 +837,7 @@ function webText() {
   };
   const body = (p) => {
     const sp = $(".sp-list", p), spw = $(".sp-head", p);
-    if (spw) return { kind: "Slicer", head: tx(spw), cards: $$(".sp-v", p).map((b) => `${tx($("span", b))}|${tx($("em", b))}|${Math.round(parseFloat($("i", b).style.width))}${b.classList.contains("on") ? "*" : b.classList.contains("is-out") ? "~" : ""}`),
+    if (spw) return { kind: "Slicer", head: tx(spw), cards: $$(".sp-v", p).map((b) => `${tx($("span", b))}|${tx($(".sp-n", b))}|${Math.round(parseFloat($("i", b).style.width))}${b.classList.contains("on") ? "*" : b.classList.contains("is-out") ? "~" : ""}`),
       size: `${getComputedStyle(sp).gridTemplateColumns.split(" ").length}|${$(".sp-v", sp).offsetHeight}`, foot: tx($(".sp-foot", p)) };
     const fc = $$(".dp-facet", p);
     if (fc.length) return { kind: "Facets", items: fc.map((f) => { const num = $(".dp-num", f); return `${tx($("h4", f))}|${num ? own(num) + tx($("small", num)) : JSON.stringify(body($(".dp-fbox", f)))}`; }) };

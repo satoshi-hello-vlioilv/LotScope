@@ -822,24 +822,30 @@
     return d.facets ? { ...d, facets: d.facets.map((f) => ({ ...f, answer: one(f.answer) })), [CALCD]: true } : one(d);
   }
   /** パネルのスライサー（版 3.52.0。visual slicer。2026-10-dslicer の G）: 行の段 1 つ目の値ごとに、件数と量の棒を持つ札を縦に 1 列で並べる。
-      札はパネルの高さに広げ（28〜56px）、入らなければ幅がある時だけ 2 列、それでも入らなければ中で送る。
+      札はパネルの高さに広げ（26〜56px）、入らなければ名前と数が入る限り列を分け、次に下の知らせの行を札に譲り、それでも入らなければ中で送る。
       押した値（p._picked）は濃い地。押すと dashboard.js が選びを覚え、同じデータのほかのパネル（p._hits 枚）を絞る */
   function slicer(box, p, d, W, H) {
     const lab = (d.labels || [])[0] || {}, cnt = new Map((d.cells || []).filter((c) => c.r.length === 1).map((c) => [c.r[0], c.v[0]]));
     const items = ((d.orders || [])[0] || []).map((k) => ({ value: k === "" ? "" : k[0] === "$" ? k.slice(1) : String(lab[k] ?? k), label: k === "" ? "（空欄）" : String(lab[k] ?? k), n: +cnt.get(k) || 0 })).sort((a, b) => (a.value === "") - (b.value === "") || b.n - a.n || a.label.localeCompare(b.label, "ja", { numeric: true }));   // 多い順（自分の選びでは数が変わらないので、押しても並びが動かない）
     if (!items.length) { box.innerHTML = '<p class="dp-empty">値がありません（データ・条件を見直してください）</p>'; return ""; }
     const picked = new Set(p._picked || []), max = Math.max(1, ...items.map((x) => x.n)), fm = (v) => C.fmt(v);
-    const room = H - 26 - (p._hits != null ? 22 : 0), gap = 6;
-    let cols = 1, h = Math.floor((room - gap * (items.length - 1)) / items.length);
-    if (h < 28 && W >= 420) { cols = 2; h = Math.floor((room - gap * (Math.ceil(items.length / 2) - 1)) / Math.ceil(items.length / 2)); }
-    h = Math.max(28, Math.min(56, h));
+    const gap = 6, wide = (t) => [...t].reduce((a, c) => a + (c < "\u0100" || (c >= "\uff61" && c <= "\uff9f") ? 7.5 : 13), 0);
+    const need = Math.max(...items.map((x) => wide(x.label) + wide(fm(x.n)) + 30)), most = Math.max(1, Math.floor((W + gap) / (need + gap)));
+    const tall = (c, foot) => { const rows = Math.ceil(items.length / c); return Math.floor((H - 26 - (foot ? 23 : 0) - gap * (rows - 1)) / rows); };
+    // 知らせの行を出せる形から順に、札が 26px 以上になる列の数を探す（効く先が無い知らせは、札が入らなくても残す）
+    let cols = 0, foot = p._hits != null;
+    const seek = () => { for (let c = 1; c <= most && !cols; c++) if (tall(c, foot) >= 26) cols = c; };
+    seek();
+    if (!cols && p._hits) { foot = false; seek(); }
+    const h = Math.max(26, Math.min(56, tall(cols || most, foot)));
+    cols = cols || most;
     const head = `<div class="sp-head"><span>${picked.size ? `<b>${picked.size}</b> / ${items.length} を選んでいます` : `すべて（${items.length}）`}</span>`
       + (picked.size ? '<button type="button" class="sp-clear" data-db-spclear title="選びを外して、すべてに戻します">× 選びを外す</button>' : "") + "</div>";
     const cards = items.map((x) => { const on = picked.has(x.value);
       return `<button type="button" class="sp-v${on ? " on" : ""}${picked.size && !on ? " is-out" : ""}" data-db-spv="${esc(x.value)}" aria-pressed="${on}" title="${esc(x.label)}: ${esc(fm(x.n))}（押すと選ぶ・もう一度で外す）">`
         + `<span class="sp-l">${esc(x.label)}</span><span class="sp-n">${esc(fm(x.n))}</span><i style="width:${Math.round(x.n / max * 100)}%" aria-hidden="true"></i></button>`; }).join("");
-    const foot = p._hits != null ? `<div class="sp-foot">${p._hits ? `同じデータ（${esc(p._srcName || "")}）の ${p._hits} 枚のパネルに効きます` : "同じデータのパネルがありません（効く先がありません）"}</div>` : "";
-    box.innerHTML = `<div class="sp-wrap">${head}<div class="sp-list" style="--sp-cols:${cols};--sp-h:${h}px" role="group" aria-label="値で絞る">${cards}</div>${foot}</div>`;
+    const say = foot ? `<div class="sp-foot">${p._hits ? `同じデータ（${esc(p._srcName || "")}）の ${p._hits} 枚のパネルに効きます` : "同じデータのパネルがありません（効く先がありません）"}</div>` : "";
+    box.innerHTML = `<div class="sp-wrap">${head}<div class="sp-list" style="--sp-cols:${cols};--sp-h:${h}px" role="group" aria-label="値で絞る">${cards}</div>${say}</div>`;
     return "";
   }
   /** 途中の月（版 3.103.0。採点の指摘 7）: 基準の数を数えた答えの月の段で、終わりまで数えていない月の札に「途中（10/1〜10/2）」を添える */

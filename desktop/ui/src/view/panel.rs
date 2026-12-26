@@ -313,6 +313,8 @@ pub fn render(
                 .text_color(hex(ink.btn.2))
                 .when(this, |d| d.border_l_1().border_color(hex(ink.btn.1)))
                 .when(this == on, |d| d.bg(hex(pal::H_INPUT)).text_color(hex(pal::ON_FILL)))
+                // 丸い枠は中の地を切らないので、端の角を合わせる
+                .map(|d| if this { d.rounded_r(u(5.)) } else { d.rounded_l(u(5.)) })
                 .child(w);
             b = b.child(hook(d, Hit::Flat(this), &name), Some(name));
         }

@@ -260,12 +260,14 @@ pub fn render(v: &DfPop, f: &Fields, win_h: f32, cx: &mut Cx) -> Div {
     } else {
         acts.child(clear, Some(probe::id("df-clear", None)))
     };
+    // 外す（左）と進める・閉じる（右）を離す
+    acts = acts.child(div().flex_1(), None);
     if v.to_conds {
         let id = probe::id("df-move", None);
         let b = ghost_btn("パネルの条件にする");
         acts = if v.clear { acts.child(act(b, "df-move", DfAct::ToConds, cx), Some(id)) } else { acts.child(b.opacity(0.5), Some(id)) };
     }
-    acts = acts.child(div().flex_1(), None).child(act(ghost_btn("完了"), "df-close", DfAct::Close, cx), Some(probe::id("df-close", None)));
+    acts = acts.child(act(ghost_btn("完了"), "df-close", DfAct::Close, cx), Some(probe::id("df-close", None)));
     pop_box(460.).max_h(u(win_h - 16.)).child(top).child(mid).child(acts.done())
 }
 

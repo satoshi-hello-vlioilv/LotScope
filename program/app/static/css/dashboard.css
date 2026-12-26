@@ -1485,7 +1485,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .sp-v i{position:absolute;left:0;bottom:0;height:3px;background:#9db6cc;pointer-events:none}
 .sp-v.on{background:var(--h-input);border-color:var(--h-input);color:var(--on-fill)}.sp-v.on .sp-n{color:#e4ecf4}.sp-v.on i{background:#9fc0df}
 .sp-v.is-out{color:var(--h-meta);background:#f6f8fa}
-.sp-foot{margin-top:auto;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sp-foot{flex:none;margin-top:auto;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 /* 版 3.70.0（作った後の採点の 2 回目）: 書式のタブの囲みの中で表示形式の札が右へはみ出さないよう詰める・デザインのタブの札は升をそろえる */
 #dbEditor .de-sec .de-ngrid{grid-template-columns:70px max-content 48px minmax(0,1fr);gap:8px}

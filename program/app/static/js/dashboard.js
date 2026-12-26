@@ -169,9 +169,12 @@
       : "積み上げを一時的に合計（棒 1 本）にします。合計の棒を押すと、内訳をまとめた明細を開きます。保存はされません";
     return `<span class="db-flat" role="radiogroup" aria-label="棒の見せ方" title="${esc(tip)}"><button type="button" role="radio" aria-checked="${!on}" class="${on ? "" : "on"}" data-db-flat="0">${w0}</button><button type="button" role="radio" aria-checked="${on}" class="${on ? "on" : ""}" data-db-flat="1">${w1}</button></span>`;
   }
+  /** そのデータを数えていて、スライサーに従うパネル（合わせた表はまとまりのどれか・合わせたデータは側のどれか） */
+  const followers = (src, me = "") => (S.layout ? S.layout.panels : [])
+    .filter((x) => x.id !== me && !x.noslice && (x.visual === "board" ? x.groups || [] : x.link ? x.link.sides || [] : [x]).some((o) => o.source === src)).length;
   /** スライサーのパネルを描くときの組み（選んだ値・効くパネルの数・データの名前を添える） */
   const slicerView = (p) => (p.visual !== "slicer" ? p : { ...p, _picked: pickOf(p.id), _srcName: (S.sources.find((x) => x.key === p.source) || {}).name || "",
-    _hits: (S.layout ? S.layout.panels : []).filter((x) => x.id !== p.id && !x.noslice && (x.visual === "board" ? x.groups || [] : x.link ? x.link.sides || [] : [x]).some((o) => o.source === p.source)).length });
+    _hits: followers(p.source, p.id) });
   /* 日付の暦（版 3.52.0）: 見ている月と、押した始めの日（終わりを待っている） */
   const cal = { month: "", from: "" };
   function openCal() {
@@ -1357,7 +1360,9 @@
     if (!roomForMore()) return;
     if (!spot && !isScroll() && S.layout.rows + 3 <= S.rowsRange[1]) { const y = S.layout.rows; commit((L) => { L.rows += 3; }); spot = freeSpot(3, 3) || { x: 0, y, w: 3, h: 3 }; }
     if (!spot) { say("空きがありません。パネルを小さくするか、段を減らしたパネルを消してください"); return; }
-    const src = (S.sources.find((x) => x.place) || S.sources[0] || {}).key || "work";
+    // いちばん多くのパネルが使っているデータから（押せばすぐ効く。前はどのパネルも使わないデータで始まり「効く先がありません」と出た）
+    const most = S.sources.map((x) => [x.key, followers(x.key)]).sort((a, b) => b[1] - a[1])[0];
+    const src = most && most[1] ? most[0] : (S.sources.find((x) => x.place) || S.sources[0] || {}).key || "work";
     let col = "";
     try {
       const r = await fetch("/api/dashboard/fields", TPA.json("POST", { source: src }));
@@ -1629,8 +1634,9 @@
     spot = spot || freeSpot(c.w, c.h);
     if (!spot) { say("空きがありません。パネルを小さくするか、段を増やしてください"); return; }
     const p = { ...TPA.clone(c.panel), id: newId(), ...spot };
+    S.sel = p.id;      // 描き直す前に選ぶ（後で選ぶと、枠が前に選んだパネルに残った）
     commit((L) => L.panels.push(p), `「${titleOf(p)}」を貼り付けました（元に戻す で戻せます）`);
-    S.sel = p.id; focusPanel(p.id);
+    focusPanel(p.id);
   }
   /** 押した所のマス（グリッドの外なら null） */
   function cellAt(x, y) {

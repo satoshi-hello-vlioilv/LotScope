@@ -1,5 +1,6 @@
 //! パネルのスライサー（今の画面の dashboard-panels.js の slicer）: 行の段 1 つ目の値ごとに、件数と量の棒を持つ札を縦に並べる。
-//! 札はパネルの高さに広げ（28〜56）、入らなければ幅がある時だけ 2 列、それでも入らなければ中で送る。
+//! 札はパネルの高さに広げ（26〜56）、入らなければ名前と数が入る限り列を分け、次に下の知らせの行を札に譲り、
+//! それでも入らなければ中で送る。
 
 use super::fmt;
 use super::slice;
@@ -28,12 +29,31 @@ pub struct Spanel {
     pub foot: String,
 }
 
-/// 頭（字 20）と間・下の知らせの分（今の画面の 26 と 22）と、札の間
+/// 頭（字 20）と間・下の知らせの分（今の画面の 26 と 23）と、札の間
 const HEAD: f32 = 26.;
-const FOOT: f32 = 22.;
+const FOOT: f32 = 23.;
 pub const GAP: f32 = 6.;
-const CARD_H: (f32, f32) = (28., 56.);
-const TWO_COLS: f32 = 420.;
+const CARD_H: (f32, f32) = (26., 56.);
+/// 札の左右の余白・枠・名前と数の間
+const CARD_PAD: f32 = 30.;
+
+/// 字の幅の見積もり（13px の字。半角 7.5・全角 13）。列の数を決めるだけで、描く幅ではない。
+fn wide(t: &str) -> f32 {
+    t.chars().map(|c| if c < '\u{100}' || ('\u{ff61}'..='\u{ff9f}').contains(&c) { 7.5 } else { 13. }).sum()
+}
+
+/// 札の並べ方（列の数・札の高さ・知らせの行を出すか）。n は札の数・need は札 1 枚に要る幅・keep は知らせを必ず出す（効く先が無いとき）。
+fn grid(n: usize, need: f32, w: f32, h: f32, keep: bool) -> (usize, f32, bool) {
+    let most = (((w + GAP) / (need + GAP)).floor() as usize).max(1);
+    let tall = |cols: usize, foot: bool| {
+        let rows = n.div_ceil(cols).max(1) as f32;
+        ((h - HEAD - if foot { FOOT } else { 0. } - GAP * (rows - 1.)) / rows).floor()
+    };
+    let foots: &[bool] = if keep { &[true] } else { &[true, false] };
+    let hit = foots.iter().find_map(|&f| (1..=most).find(|&c| tall(c, f) >= CARD_H.0).map(|c| (c, f)));
+    let (cols, foot) = hit.unwrap_or((most, keep));
+    (cols, tall(cols, foot).clamp(CARD_H.0, CARD_H.1), foot)
+}
 
 fn s<'a>(v: &'a Value, k: &str) -> &'a str {
     v[k].as_str().unwrap_or("")
@@ -43,13 +63,24 @@ fn arr(v: &Value) -> &[Value] {
     v.as_array().map(Vec::as_slice).unwrap_or(&[])
 }
 
+/// そのデータを数えていて、スライサーに従うパネルの数（me は数えない）。
+fn followers(src: &str, me: &str, panels: &[Value]) -> usize {
+    let on = |x: &&Value| s(x, "id") != me && !slice::truthy(&x["noslice"]) && slice::parts(x).iter().any(|o| s(o, "source") == src);
+    panels.iter().filter(on).count()
+}
+
+/// 足すときのデータ: いちばん多くのパネルが使っている物（同じ数なら先の物。押せばすぐ効く）。どれも使っていなければ、位置のあるデータ。
+pub fn first_source(panels: &[Value], srcs: &[Value]) -> String {
+    let use_of = |x: &Value| followers(s(x, "key"), "", panels);
+    let most = srcs.iter().map(use_of).max().unwrap_or(0);
+    let hit = srcs.iter().find(|x| if most > 0 { use_of(x) == most } else { slice::truthy(&x["place"]) });
+    hit.or(srcs.first()).map(|x| s(x, "key")).filter(|k| !k.is_empty()).unwrap_or("work").to_string()
+}
+
 /// 選びの効く先（同じデータの、スライサーに従うパネルの数）と、データの名前。
 pub fn reach(p: &Value, panels: &[Value], srcs: &[Value]) -> (usize, String) {
     let src = s(p, "source");
-    let n = panels
-        .iter()
-        .filter(|x| x["id"] != p["id"] && !slice::truthy(&x["noslice"]) && slice::parts(x).iter().any(|o| s(o, "source") == src))
-        .count();
+    let n = followers(src, s(p, "id"), panels);
     let name = srcs.iter().find(|x| s(x, "key") == src).map(|x| s(x, "name")).unwrap_or("");
     (n, name.to_string())
 }
@@ -79,13 +110,8 @@ pub fn spanel(d: &Value, picked: &Value, (hits, src): &(usize, String), w: f32, 
     });
     let on: Vec<&str> = arr(picked).iter().filter_map(Value::as_str).collect();
     let max = items.iter().map(|x| x.2).fold(1., f64::max);
-    let room = h - HEAD - FOOT;
-    let tall = |rows: usize| ((room - GAP * (rows as f32 - 1.)) / rows as f32).floor();
-    let n = items.len().max(1);
-    let (mut cols, mut ch) = (1, tall(n));
-    if ch < CARD_H.0 && w >= TWO_COLS {
-        (cols, ch) = (2, tall(n.div_ceil(2)));
-    }
+    let need = items.iter().map(|x| wide(&x.1) + wide(&fmt::num(x.2)) + CARD_PAD).fold(0., f32::max);
+    let (cols, ch, foot) = grid(items.len(), need, w, h, *hits == 0);
     Spanel {
         cards: items
             .into_iter()
@@ -97,8 +123,10 @@ pub fn spanel(d: &Value, picked: &Value, (hits, src): &(usize, String), w: f32, 
             .collect(),
         picked: on.len(),
         cols,
-        h: ch.clamp(CARD_H.0, CARD_H.1),
-        foot: if *hits > 0 {
+        h: ch,
+        foot: if !foot {
+            String::new()
+        } else if *hits > 0 {
             format!("同じデータ（{src}）の {hits} 枚のパネルに効きます")
         } else {
             "同じデータのパネルがありません（効く先がありません）".into()
@@ -204,9 +232,13 @@ mod tests {
         };
         assert_eq!(at(3, 300., 400.), (1, 56.));
         assert_eq!(at(6, 300., 280.), (1, 33.));
-        assert_eq!(at(10, 300., 280.), (1, 28.), "狭ければ 1 列で送る");
-        assert_eq!(at(10, 500., 280.), (2, 41.));
-        assert_eq!(at(30, 500., 280.), (2, 28.));
+        assert_eq!(at(10, 80., 280.), (1, 26.), "名前と数が 2 列に入らない幅は 1 列で送る");
+        assert_eq!(at(10, 300., 280.), (2, 41.));
+        // 低い枠: 知らせの行を札に譲る（効く先が無い知らせは残す）
+        assert_eq!(grid(3, 110., 305., 92., false), (2, 30., false));
+        assert_eq!(grid(4, 90., 305., 92., false), (2, 30., false), "3 列でも段は同じ 2 つなので、広い 2 列");
+        assert_eq!(grid(3, 110., 305., 92., true), (2, 26., true));
+        assert_eq!(grid(3, 110., 305., 120., false), (2, 32., true));
     }
 
     #[test]
@@ -241,5 +273,9 @@ mod tests {
             json!({"id": "b", "visual": "board", "groups": [{"source": "b"}, {"source": "a"}]}),
         ];
         assert_eq!(reach(&ps[0], &ps, &[json!({"key": "a", "name": "実績"})]), (2, "実績".into()));
+        let srcs = [json!({"key": "q", "place": true}), json!({"key": "b"}), json!({"key": "a"})];
+        assert_eq!(first_source(&ps, &srcs), "a", "いちばん多く使われているデータ");
+        assert_eq!(first_source(&ps[3..], &srcs), "b", "使っているのは b だけ");
+        assert_eq!(first_source(&[], &srcs), "q", "どれも使っていなければ、位置のあるデータ");
     }
 }

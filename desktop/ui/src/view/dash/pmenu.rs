@@ -128,9 +128,7 @@ impl Dashboard {
     /// 「＋ 列の値で絞るパネルを足す…」: 編集に入り、種類の少ない列を値の札にしたパネルを足して、組む所を開く。
     pub(super) fn add_slicer_panel(&mut self, cx: &mut Cx) {
         self.edit_on(cx);
-        let srcs = self.srcs();
-        let first = srcs.iter().find(|x| crate::model::slice::truthy(&x["place"])).or(srcs.first());
-        let src = first.and_then(|x| x["key"].as_str()).unwrap_or("work").to_string();
+        let src = spanel::first_source(&self.panels(), &self.srcs());
         let task = api(cx).send(cx, "POST", "/api/dashboard/fields", String::new(), json!({ "source": src }));
         cx.spawn(async move |this, cx| {
             let col = spanel::first_column(&task.await.unwrap_or(Value::Null));

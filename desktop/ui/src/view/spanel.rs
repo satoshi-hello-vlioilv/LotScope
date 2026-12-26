@@ -41,7 +41,17 @@ fn card(c: &Card, h: f32) -> Div {
         .hover(|s| s.border_color(hex(pal::H_INPUT)))
         .child(line(c.label.clone()).flex_1())
         .child(div().flex_none().text_color(hex(num)).child(c.num.clone()))
-        .child(div().absolute().left_0().bottom_0().h(u(3.)).w(relative(c.pct / 100.)).bg(hex(bar)))
+        .child(
+            div()
+                .absolute()
+                .left_0()
+                .bottom_0()
+                .h(u(3.))
+                .w(relative(c.pct / 100.))
+                .bg(hex(bar))
+                .rounded_bl(u(6.))
+                .when(c.pct > 99., |d| d.rounded_br(u(6.))),
+        )
 }
 
 pub fn render(v: &Spanel, ink: Ink, nums: &mut Nums) -> Div {
@@ -83,13 +93,9 @@ pub fn render(v: &Spanel, ink: Ink, nums: &mut Nums) -> Div {
         }
         list = list.child(row.done());
     }
-    div()
-        .flex()
-        .flex_col()
-        .size_full()
-        .gap(u(GAP))
-        .child(head.done())
-        .child(list)
-        .child(div().flex_1())
-        .child(line(v.foot.clone()).flex_none().text_size(u(12.)).text_color(hex(ink.muted)))
+    let out = div().flex().flex_col().size_full().gap(u(GAP)).child(head.done()).child(list);
+    if v.foot.is_empty() {
+        return out;
+    }
+    out.child(line(v.foot.clone()).flex_none().mt_auto().h(u(16.)).line_height(u(16.)).text_size(u(12.)).text_color(hex(ink.muted)))
 }

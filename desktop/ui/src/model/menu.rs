@@ -342,13 +342,13 @@ mod tests {
                 _ => None,
             })
         };
-        let panel = |room, clip| {
-            find(&panel_menu(&json!({"id": "a", "visual": "kpi"}), &json!({}), None, 0, None, false, Paste { room, clip }))
-        };
+        let panel =
+            |room, clip| find(&panel_menu(&json!({"id": "a", "visual": "kpi"}), &json!({}), None, 0, None, false, Paste { room, clip }));
         assert_eq!(panel(true, ""), None);
         assert_eq!(panel(true, "本数"), Some(("貼り付け「本数」".into(), false, Act::Paste(false))));
         assert_eq!(panel(false, "本数").map(|x| x.1), Some(true));
         assert_eq!(find(&grid_menu(true, true, true, false, "")), Some(("貼り付け".into(), true, Act::Paste(true))));
         assert_eq!(find(&grid_menu(true, true, true, false, "本数")), Some(("貼り付け「本数」".into(), false, Act::Paste(true))));
+        assert_eq!(find(&grid_menu(false, false, true, false, "本数")), Some(("貼り付け「本数」".into(), true, Act::Paste(false))));
     }
 }
