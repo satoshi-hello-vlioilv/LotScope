@@ -1079,9 +1079,9 @@ pub(super) fn ref_label(r: &RefLine, x: f32, base: f32, fs: f32, al: Align, ink:
 /// 押せる数のホバーの色（今の画面の #e0a030）。
 const DR_HOVER: u32 = 0xe0a030;
 
-/// グラフの押せる棒（指の形・ホバーで橙の縁 2px）。
+/// グラフの押せる棒（指の形。指の下の物の縁は、押せない物も同じ形で dash::tips が付ける。ここでも縁を付けると二重になる）。
 pub(super) fn dr_rect(d: Div) -> Div {
-    d.cursor_pointer().hover(|s| s.border_2().border_color(hex(DR_HOVER)))
+    d.cursor_pointer()
 }
 
 /// 時の縦棒（段 G2c-4b-1。今の画面の trendChart）: 凡例の段（書式で下でなければ図の上）と図。

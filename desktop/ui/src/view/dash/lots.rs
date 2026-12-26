@@ -346,6 +346,6 @@ impl Dashboard {
         let hot = self.input.lot_hot.as_ref()?;
         let p = vm.panels.iter().find(|p| p.id == hot.panel)?;
         let screen::Body::Lots(f) = &p.body else { return None };
-        (!f.tip.is_empty()).then(|| super::tips::card(&f.tip, hot.win, size, window))
+        (!f.tip.is_empty()).then(|| super::tips::card(&f.tip, hot.win, size, (0., f32::MAX), window))
     }
 }

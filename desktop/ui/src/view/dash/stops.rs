@@ -7,9 +7,10 @@ use gpui::KeyDownEvent;
 /// 焦点の輪の色（操作の藍。琥珀の --focus-ring は白地で薄く、いまどこにいるかを見失う）
 const RING: u32 = pal::H_INPUT;
 
-fn ring(spread: f32, a: f32) -> Vec<gpui::BoxShadow> {
+/// inset … 内側に描く（ボタンは見出しの箱が外を切るので、外の輪は上下と右が消える）
+fn ring(spread: f32, a: f32, inset: bool) -> Vec<gpui::BoxShadow> {
     let color = crate::widgets::alpha(RING, a);
-    vec![gpui::BoxShadow { color, offset: point(px(0.), px(0.)), blur_radius: px(0.), spread_radius: u(spread), inset: false }]
+    vec![gpui::BoxShadow { color, offset: point(px(0.), px(0.)), blur_radius: px(0.), spread_radius: u(spread), inset }]
 }
 
 impl Dashboard {
@@ -38,7 +39,7 @@ impl Dashboard {
         }
         let h = self.stop(panel, name, cx);
         // Enter・Space は押すこと（パネルのキー〈Enter で組む〉へ渡さない）
-        el.track_focus(&h).focus_visible(|s| s.border_color(hex(RING)).shadow(ring(2., 0.45))).on_key_down(|e: &KeyDownEvent, _, cx| {
+        el.track_focus(&h).focus_visible(|s| s.border_color(hex(RING)).shadow(ring(2., 1., true))).on_key_down(|e: &KeyDownEvent, _, cx| {
             if matches!(e.keystroke.key.as_str(), "enter" | "space") {
                 cx.stop_propagation();
             }
@@ -52,7 +53,7 @@ impl Dashboard {
         }
         let h = self.stop(id, "", cx);
         let (pid, me_h) = (id.to_string(), h.clone());
-        el.track_focus(&h).focus_visible(|s| s.shadow(ring(3., 0.6))).on_key_down(cx.listener(move |me, e: &KeyDownEvent, w, cx| {
+        el.track_focus(&h).focus_visible(|s| s.shadow(ring(3., 0.6, false))).on_key_down(cx.listener(move |me, e: &KeyDownEvent, w, cx| {
             if !me_h.is_focused(w) {
                 return;
             }

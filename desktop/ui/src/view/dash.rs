@@ -2180,7 +2180,7 @@ impl Render for Dashboard {
         }
         // 触れたロットの説明（面・明細の窓を開いている間は出さない）
         let tip = self.lot_tip(&vm, (ww, wh), window).filter(|_| vm.pop.is_none() && vm.menu.is_none() && vm.drill.is_none());
-        let tip = tip.or_else(|| vm.tip.as_ref().map(|t| tips::card(&t.lines, t.win, (ww, wh), window)));
+        let tip = tip.or_else(|| vm.tip.as_ref().map(|t| tips::card(&t.lines, t.win, (ww, wh), t.span, window)));
         root = root.children(tip.map(|t| deferred(t).with_priority(1)));
         // 札を引いている間の層（浮かぶ札・差し込む線と、窓のどこでも指を受ける所。明細の窓より上）
         root.children(self.dnd_layer(cx)).children(self.de_size_layer(cx)).children(self.eo_layer(cx))

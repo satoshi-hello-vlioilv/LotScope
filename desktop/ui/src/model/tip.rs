@@ -61,6 +61,8 @@ pub struct Tip {
     /// 図の箱の名（probe）と、指の下の物の形（縁を付けて、どれの説明かを示す）
     pub chart: String,
     pub area: Area,
+    /// 図の上の端と、下の目盛りの字の上の端（窓の座標。札が目盛りを隠さない側を決める）
+    pub span: (f32, f32),
 }
 
 fn inside(a: &Area, (px, py): (f32, f32)) -> bool {
@@ -218,7 +220,14 @@ mod tests {
     #[test]
     fn a_cut_line_is_marked_whole() {
         let zs = [z(Area::Line(0., 9., 5., 9.), "目安"), z(Area::Line(9., 9., 20., 9.), "目安"), z(Area::Rect(0., 0., 5., 5.), "目安")];
-        let t = Tip { panel: String::new(), win: (0., 0.), lines: vec!["目安".into()], chart: String::new(), area: zs[0].area.clone() };
+        let t = Tip {
+            panel: String::new(),
+            win: (0., 0.),
+            lines: vec!["目安".into()],
+            chart: String::new(),
+            area: zs[0].area.clone(),
+            span: (0., 0.),
+        };
         assert_eq!(marked(&zs, &t).count(), 2, "切れた線は 2 つとも・同じ字の棒は別");
         assert_eq!(marked(&zs, &Tip { area: zs[2].area.clone(), ..t }).count(), 1);
     }
