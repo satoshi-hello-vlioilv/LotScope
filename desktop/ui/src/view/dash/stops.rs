@@ -53,18 +53,20 @@ impl Dashboard {
         }
         let h = self.stop(id, "", cx);
         let (pid, me_h) = (id.to_string(), h.clone());
-        el.track_focus(&h).focus_visible(|s| s.shadow(ring(3., 0.6, false))).on_key_down(cx.listener(move |me, e: &KeyDownEvent, w, cx| {
-            if !me_h.is_focused(w) {
-                return;
-            }
-            let k = &e.keystroke;
-            if k.key == "menu" || (k.modifiers.shift && k.key == "f10") {
-                me.open_menu(&pid, r.x + 24., r.y + 30., None, w, cx);
-            } else if !me.edit_key(e, &pid, cx) {
-                return;
-            }
-            cx.stop_propagation();
-        }))
+        el.track_focus(&h).focus_visible(|s| s.shadow(ring(3., 0.85, false))).on_key_down(cx.listener(
+            move |me, e: &KeyDownEvent, w, cx| {
+                if !me_h.is_focused(w) {
+                    return;
+                }
+                let k = &e.keystroke;
+                if k.key == "menu" || (k.modifiers.shift && k.key == "f10") {
+                    me.open_menu(&pid, r.x + 24., r.y + 30., None, w, cx);
+                } else if !me.edit_key(e, &pid, cx) {
+                    return;
+                }
+                cx.stop_propagation();
+            },
+        ))
     }
 
     /// パネルを押したとき、そのパネルに焦点を（続けてキーで動かせる・Tab でその操作へ進める）

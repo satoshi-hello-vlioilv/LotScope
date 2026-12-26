@@ -803,9 +803,12 @@ pub fn long(panel: &Value, d: &Value, w: f32, full: f32, measure: Measure) -> (L
             t.note = std::mem::take(&mut note);
         }
     }
-    t.tips.extend(
-        avgs.iter().map(|l| Zone::new(Area::Line(l.line.x0, l.line.y, l.line.x1, l.line.y), format!("{}: {}", l.text, fmt::num(l.v)))),
-    );
+    // 指を置いたときの線の印は、札の後ろを通す（低い図では札が線に掛かる）
+    let tags = |y: f32| boxes.iter().filter(move |b| b.2 < y + 3. && y - 1. < b.3).map(|b| (b.0, b.1)).collect();
+    t.tips.extend(avgs.iter().map(|l| Zone {
+        under: tags(l.line.y),
+        ..Zone::new(Area::Line(l.line.x0, l.line.y, l.line.x1, l.line.y), format!("{}: {}", l.text, fmt::num(l.v)))
+    }));
     t.lines = avgs.into_iter().map(|l| l.line).collect();
     (t, note)
 }

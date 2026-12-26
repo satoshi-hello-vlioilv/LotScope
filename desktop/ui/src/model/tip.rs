@@ -29,11 +29,13 @@ pub enum Area {
 pub struct Zone {
     pub area: Area,
     pub text: String,
+    /// 横の線の、名の札が載っている区間（左の端と右の端。線は札の後ろを通る）
+    pub under: Vec<(f32, f32)>,
 }
 
 impl Zone {
     pub fn new(area: Area, text: impl Into<String>) -> Self {
-        Self { area, text: text.into() }
+        Self { area, text: text.into(), under: Vec::new() }
     }
 }
 
@@ -98,11 +100,24 @@ pub fn at(zones: &[Zone], p: (f32, f32)) -> Option<usize> {
     })
 }
 
-/// 縁を付ける物: 指の下の物。線は、数の字をよけて切れていても全部の切れ（同じ字の線）
-pub fn marked<'a>(zones: &'a [Zone], t: &'a Tip) -> impl Iterator<Item = &'a Area> {
+/// 縁を付ける形: 指の下の物。線は、数の字をよけて切れていても全部の切れ（同じ字の線）に付け、線に載る名の札の所は空ける
+pub fn marked(zones: &[Zone], t: &Tip) -> Vec<Area> {
     let line = |a: &Area| matches!(a, Area::Line(..));
     let text = t.lines.join("\n");
-    zones.iter().filter(move |z| z.area == t.area || (line(&t.area) && line(&z.area) && z.text == text)).map(|z| &z.area)
+    let on = zones.iter().filter(|z| z.area == t.area || (line(&t.area) && line(&z.area) && z.text == text));
+    on.flat_map(|z| match z.area {
+        Area::Line(x0, y, x1, y1) if y == y1 => around(x0, x1, &z.under).into_iter().map(|(a, b)| Area::Line(a, y, b, y)).collect(),
+        _ => vec![z.area.clone()],
+    })
+    .collect()
+}
+
+/// 横の区間から、札の区間を抜いた残り。
+fn around(x0: f32, x1: f32, tags: &[(f32, f32)]) -> Vec<(f32, f32)> {
+    tags.iter().fold(vec![(x0, x1)], |rest, &(a, b)| {
+        let cut = |(l, r): (f32, f32)| if a >= r || b <= l { vec![(l, r)] } else { vec![(l, a), (b, r)] };
+        rest.into_iter().flat_map(cut).filter(|(l, r)| r > l).collect()
+    })
 }
 
 fn near_dot(zones: &[Zone], (px, py): (f32, f32)) -> Option<usize> {
@@ -228,8 +243,23 @@ mod tests {
             area: zs[0].area.clone(),
             span: (0., 0.),
         };
-        assert_eq!(marked(&zs, &t).count(), 2, "切れた線は 2 つとも・同じ字の棒は別");
-        assert_eq!(marked(&zs, &Tip { area: zs[2].area.clone(), ..t }).count(), 1);
+        assert_eq!(marked(&zs, &t).len(), 2, "切れた線は 2 つとも・同じ字の棒は別");
+        assert_eq!(marked(&zs, &Tip { area: zs[2].area.clone(), ..t }).len(), 1);
+    }
+
+    #[test]
+    fn a_marked_line_goes_behind_the_name_tag() {
+        let mut l = z(Area::Line(0., 9., 100., 9.), "月平均");
+        l.under = vec![(4., 40.), (90., 120.)];
+        let t = Tip {
+            panel: String::new(),
+            win: (0., 0.),
+            lines: vec!["月平均".into()],
+            chart: String::new(),
+            area: l.area.clone(),
+            span: (0., 0.),
+        };
+        assert_eq!(marked(&[l], &t), [Area::Line(0., 9., 4., 9.), Area::Line(40., 9., 90., 9.)]);
     }
 
     #[test]

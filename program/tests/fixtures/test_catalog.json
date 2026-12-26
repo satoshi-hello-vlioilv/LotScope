@@ -3198,6 +3198,10 @@
   "desktop/ui/src/model/tip.rs#a_cut_line_is_marked_whole": {
    "why": "版 3.198.0: 指の下の物に付ける縁は、数の字をよけて切れた基準線では全部の切れに付き、同じ字の棒には付かない",
    "mutation": "版 3.198.0 に流した: 同じ字の線を集めない（指の下の切れだけ）→ a_cut_line_is_marked_whole が FAILED"
+  },
+  "desktop/ui/src/model/tip.rs#a_marked_line_goes_behind_the_name_tag": {
+   "why": "版 3.198.0: 指を置いた線の印は、線に載る名の札の後ろを通る（低い図で、印が札の字を切った）",
+   "mutation": "版 3.198.0 に流した: 札の区間を抜かずに端から端まで → a_marked_line_goes_behind_the_name_tag が FAILED"
   }
  }
 }

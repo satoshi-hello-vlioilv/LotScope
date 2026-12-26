@@ -60,7 +60,7 @@ impl Dashboard {
             cx.global_mut::<probe::Probes>().3.insert(key.clone(), zones.clone());
         }
         let on = self.input.tip.as_ref().filter(|t| t.chart == name).map(|t| tip::marked(&zones, t));
-        d.children(on.into_iter().flatten().map(mark))
+        d.children(on.into_iter().flatten().map(|a| mark(&a)))
             .id(SharedString::from(name.to_string()))
             .on_mouse_move(cx.listener(move |me, e: &MouseMoveEvent, _, cx| me.tip_move(&pid, &key, &zones, e, cx)))
             .on_hover(cx.listener(|me, on: &bool, _, cx| {
