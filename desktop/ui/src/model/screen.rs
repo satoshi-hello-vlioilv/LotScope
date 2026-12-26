@@ -357,6 +357,7 @@ fn fig(p: &Value, d: &Value, (w, h): (f32, f32), meta: &str, srcs: &[Value], mea
         "longterm" | "capacity" => {
             let (mut t, note) = super::long::long(p, d, w.floor().max(60.), h.floor().max(40.), measure);
             t.refs.iter_mut().for_each(|r| r.tw = measure(&r.text, t.fs, true) + 4.);
+            super::trend::fit_legend(&mut t.legend, w, measure, &[], false);
             foot = note;
             Body::Long(t)
         }

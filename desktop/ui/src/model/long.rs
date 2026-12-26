@@ -780,10 +780,15 @@ pub fn long(panel: &Value, d: &Value, w: f32, full: f32, measure: Measure) -> (L
         let bars_w: f32 = ser.iter().map(|q| tw(&q.name) + 28.).sum();
         // 図の幅に入らなければ、線の名を短い名に
         let short = bars_w + avgs.iter().map(|l| tw(&name(l, false)) + 28.).sum::<f32>() > w;
+        // 詰めても（印と字 14・間 4）入らなければ、線の札に名のある線は凡例から外す（最後の名が途中で切れた）
+        let tight = ser.iter().map(|q| tw(&q.name) + 18.).sum::<f32>() + avgs.iter().map(|l| tw(&name(l, short)) + 18.).sum::<f32>();
+        let named = tight > w;
         let leg = |name: String, color: u32, mark: LegMark| Leg { name, color, mark, form: DotForm::Round };
         t.legend = ser.iter().map(|q| leg(q.name.clone(), q.color, LegMark::Bar)).collect();
         t.legend.extend(
-            avgs.iter().map(|l| leg(name(l, short), l.line.color, if l.line.dash.0 > 4. { LegMark::Dash } else { LegMark::Short })),
+            avgs.iter()
+                .filter(|l| l.in_legend || !named)
+                .map(|l| leg(name(l, short), l.line.color, if l.line.dash.0 > 4. { LegMark::Dash } else { LegMark::Short })),
         );
         // 低い図は、知らせを凡例と同じ段に（入りきるときだけ。図の高さを 1 段分空ける）
         let all: String = t.legend.iter().map(|l| l.name.as_str()).collect();
@@ -961,5 +966,19 @@ mod tests {
         let m = |t: &str, z: f32, _: bool| t.chars().count() as f32 * z;
         let (_, note) = long(&json!({"visual": "longterm", "source": "work"}), &answer(), 420., 300., &m);
         assert_eq!(note, "※ 2025年は 1 か月の月平均・※ 10月は途中なので、2026年の月平均に入れていません");
+    }
+
+    /// 詰めても入らない凡例は、線の札に名のある平均線を外して系列の名を全部残す（前は最後の「2026年の月平均」が途中で切れた）。
+    #[test]
+    fn a_full_legend_drops_lines_named_on_the_chart() {
+        let names = ["ANF", "CAL", "CR1", "CR2", "DL2", "HOT"];
+        let cells: Vec<Value> = names.iter().map(|n| json!({"r": ["2026-09-20"], "c": [n], "v": [5]})).collect();
+        let d = json!({"dims": {"rows": [{"column": "@workday", "part": ""}], "cols": [{"column": "@equip"}]},
+            "measures": [{"agg": "lots"}], "cells": cells});
+        let est = |t: &str, z: f32, _: bool| t.chars().map(|c| if c.is_ascii() { 0.55 } else { 1. }).sum::<f32>() * z;
+        let p = json!({"visual": "longterm", "source": "work"});
+        let legend = |w: f32| long(&p, &d, w, 300., &est).0.legend.into_iter().map(|l| l.name).collect::<Vec<_>>();
+        assert_eq!(legend(900.).len(), 7, "広ければ平均線も");
+        assert_eq!(legend(300.), names);
     }
 }

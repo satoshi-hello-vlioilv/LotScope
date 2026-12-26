@@ -710,6 +710,8 @@ impl Dashboard {
     /// 空いたマスと、引いている所の影（グリッドの上。窓の座標から見出し帯の高さを引いて置く）。
     pub(super) fn edit_grid(&self, v: &EditVm, cx: &mut Cx) -> (Div, Option<Div>) {
         let mut cells = Row::new(div().absolute().top_0().left_0().size_full());
+        // 右クリックのメニューが開いている間は、押したマスの色を残す（「ここにパネルを足す」の「ここ」）
+        let hot = self.input.menu.as_ref().filter(|m| m.panel.is_empty()).and_then(|_| self.menu_cell());
         for (x, y, r) in &v.cells {
             let id = probe::id("db-cell", Some(&format!("{x},{y}")));
             let (x, y) = (*x, *y);
@@ -726,6 +728,7 @@ impl Dashboard {
                 .border_color(hex(0xc9d4de))
                 .opacity(0.75)
                 .cursor_pointer()
+                .when(hot == Some((x, y)), |d| d.border_color(hex(pal::H_INPUT)).bg(hex(pal::INPUT_SOFT)).opacity(1.))
                 .hover(|s| s.border_color(hex(pal::H_INPUT)).bg(hex(pal::INPUT_SOFT)).opacity(1.))
                 .on_click(cx.listener(move |me: &mut Self, _: &gpui::ClickEvent, _, cx| me.edit_add(Add::At(x, y), cx)));
             cells = cells.child(c, Some(id));

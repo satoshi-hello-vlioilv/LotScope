@@ -823,7 +823,8 @@ fn ghost(label: impl Into<SharedString>) -> Div {
 
 /// 押せないときの ghost_btn（淡い灰の地に、読める濃さの字。薄めると字が読めなくなる）。
 pub fn ghost_off(label: impl Into<SharedString>) -> Div {
-    ghost(label).bg(hex(pal::PLAIN_SOFT)).text_color(hex(pal::DISABLED))
+    // 枠と太字は押せるボタンだけに（押せる隣のボタンより目立たせない）
+    ghost(label).border_color(hex(pal::PLAIN_SOFT)).bg(hex(pal::PLAIN_SOFT)).font_weight(FontWeight::NORMAL).text_color(hex(pal::DISABLED))
 }
 
 /// 地の白い、枠だけのボタン。

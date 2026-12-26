@@ -1169,6 +1169,9 @@
     const legW = (ls) => series.concat(ls).reduce((a, x) => a + textW(x.name, 12) + 28, 0);
     let lnames = lines.map((l) => ({ name: l.inLegend ? `${l.text} ${vt(l.v)}` : l.text, color: l.color, dash: l.leg }));
     if (legW(lnames) > W) lnames = lines.map((l) => ({ name: l.inLegend ? `${l.short} ${vt(l.v)}` : l.short, color: l.color, dash: l.leg }));
+    // 詰めても（印と字 14・間 4）入らなければ、線の札に名のある線は凡例から外す（版 3.197.0。最後の名が途中で切れた）
+    const tight = [...series, ...lnames].reduce((a, q) => a + textW(q.name, 12) + 18, 0);
+    if (tight > W) lnames = lnames.filter((_, i) => lines[i].inLegend);
     const legend = legendHtml(series.map((q) => [q.name, q.color, "bar"]).concat(lnames.map((l) => [l.name, l.color, l.dash])));
     const more = cap && m.nc ? m.cols.filter((c) => c.type === "data").length - series.length : 0;
     const part = bars.find((b) => b.partial);

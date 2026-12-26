@@ -388,7 +388,7 @@
     const legend = wantLegend ? `<div class="dp-legend${legTight ? " is-tight" : ""}" style="--lg:${legGap}px">${legNote ? (out.legend || "").replace(/<small class="pv-cnote">/g, '<small class="pv-cnote dp-lnote">') : (out.legend || "").replace(/<small class="pv-cnote">[\s\S]*?<\/small>/g, "")}</div>` : "";
     const cls = `dp-chart${fm.grid === false ? " no-grid" : ""}${fm.size ? ` fs-${fm.size}` : ""}`;
     box.innerHTML = legBottom ? `<div class="${cls}">${out.svg}${sideOk ? out.side : ""}</div>${legend}` : `${legend}<div class="${cls}">${out.svg}${sideOk ? out.side : ""}</div>`;
-    if (link) fitLegend(box.querySelector(".dp-legend"), shortNames(p, d.measures), sameTail(d.measures));
+    if (link || LONG.has(kind)) fitLegend(box.querySelector(".dp-legend"), link ? shortNames(p, d.measures) : [], link && sameTail(d.measures));
     return [note, legNote && wantLegend ? "" : out.note || ""].filter(Boolean).join("・");   // 形からの知らせ（ウォーターフォールの「計の棒は出しません」など）も下に
   }
 
