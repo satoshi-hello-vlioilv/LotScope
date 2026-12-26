@@ -61,6 +61,9 @@ impl Frame {
             self.list = Some(cx.new(|cx| ListView::new(window, cx)));
         }
         self.selected = screen.to_string();
+        if let Some(l) = self.list.as_ref().filter(|_| screen == "list") {
+            l.update(cx, |l, cx| l.focus(window, cx));
+        }
         cx.notify();
     }
 

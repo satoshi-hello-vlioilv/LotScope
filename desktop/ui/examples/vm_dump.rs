@@ -2,7 +2,7 @@
 //! Web の画面との突き合わせ（program/tools/gpui-vm-check.mjs）が読む。あわせて、画面が中身の答えの字を読み直す時間を測る。
 //!
 //!     cd desktop && cargo build --example ui_serve && cargo run -p lotscope-ui --example vm_dump -- <出力.json> [--sizes 1728x1152,1536x864,1280x720]
-//!         [--acts program/tests/fixtures/gpui_dash_acts.json]
+//!         [--acts program/tests/fixtures/gpui_dash_acts.json〈一覧は gpui_list_acts.json。program/tools/gpui-list-check.mjs が読む〉]
 //!
 //! 場面は撮影（examples/shoot.rs）と同じ物（examples/common/scene.rs）。字の幅は `mono`（gpui-vm-check.mjs が今の画面に
 //! 見せる字体〈等幅の Liberation Mono と Noto Sans CJK JP〉の幅の表）で測る（PC の字体によらず同じ値で、幅のきわの物も今の画面と同じ側に落ちる）。
@@ -131,7 +131,8 @@ fn dump(sc: &scene::Scene, w: f32, h: f32, steps: &[String]) -> Result<(Value, V
             (p.id.clone(), ls_ui::model::tip::all(&p.body).into_iter().map(|z| z.text).collect::<Vec<_>>())
         };
         let tips: std::collections::BTreeMap<_, _> = dash.panels.iter().map(tip).collect();
-        (json!({"head": me.head(), "tips": tips, "dash": dash, "typed": d.typed(cx), "clip": clip, "focus": focus}), lay)
+        let list = me.list.as_ref().filter(|_| me.selected == "list").map(|l| l.read(cx).shown((w, h), &mono));
+        (json!({"head": me.head(), "tips": tips, "dash": dash, "list": list, "typed": d.typed(cx), "clip": clip, "focus": focus}), lay)
     }))
 }
 

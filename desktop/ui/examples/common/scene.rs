@@ -231,7 +231,7 @@ fn shown(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, id: &str) -> R
 /// 「right:名前」は右ボタン（右クリックのメニュー）、「key:escape」はキーを 1 つ押す（開いている面・メニューを閉じる）、
 /// 「type:名前=字」は打つ欄を押して中身を全部選び、消してから 1 字ずつ打つ（今の画面の fill と同じく中身を入れ替える。字が空なら消すだけ。
 /// 名前と字は最後の「=」で分ける: type:vf-val=0=ab）、「pick:名前|値」は選ぶ欄を押して開き、選び（opt:名前|値）を押す（今の画面の selectOption）、
-/// 「dbl:名前」は同じ所を 2 回続けて押す（2 回目は押した回数 2。今の画面の dblclick）、「hover:名前」は指を置くだけ（押さない。今の画面の hover）、
+/// 「shift:名前」は Shift を押したまま押す、「dbl:名前」は同じ所を 2 回続けて押す（2 回目は押した回数 2。今の画面の dblclick）、「hover:名前」は指を置くだけ（押さない。今の画面の hover）、
 /// 「drag:名前|dx,dy」は名前の真ん中を左ボタンで下げ、dx・dy 升（グリッドの升と間の大きさ。db-grid=<段の数> の置き場から出す）だけ引いて放す
 /// （段 G2c の編集: 見出しで動かす・四隅で大きさ。今の画面は mouse.down → move〈5 回に分けて〉→ up）
 pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str) -> Result<(), String> {
@@ -292,8 +292,9 @@ pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str
             (Some(id), _, _) => (MouseButton::Right, id, 1),
             (_, Some(id), _) => (MouseButton::Left, id, 2),
             (_, _, Some(id)) => (MouseButton::Left, id, 0),
-            _ => (MouseButton::Left, step, 1),
+            _ => (MouseButton::Left, step.strip_prefix("shift:").unwrap_or(step), 1),
         };
+        let held = Modifiers { shift: step.starts_with("shift:"), ..Modifiers::default() };
         // hover:tips=パネル~字 は、図の中の、説明にその字のある物に指を置く
         let (id, word) = if times == 0 { id.split_once('~').map_or((id, None), |(a, w)| (a, Some(w))) } else { (id, None) };
         let mut at = shown(cx, win, id)?;
@@ -314,9 +315,9 @@ pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str
         .map_err(|e| format!("動かせません: {e}"))?;
         for click_count in 1..=times {
             cx.update_window(win, |_, window, cx| {
-                let down = MouseDownEvent { button, position: at, modifiers: Modifiers::default(), click_count, first_mouse: false };
+                let down = MouseDownEvent { button, position: at, modifiers: held, click_count, first_mouse: false };
                 window.dispatch_event(down.to_platform_input(), cx);
-                let up = MouseUpEvent { button, position: at, modifiers: Modifiers::default(), click_count };
+                let up = MouseUpEvent { button, position: at, modifiers: held, click_count };
                 window.dispatch_event(up.to_platform_input(), cx);
             })
             .map_err(|e| format!("押せません: {e}"))?;
@@ -351,7 +352,10 @@ fn dnd(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, t: &str) -> Resu
         a
     };
     // 先が数（+60・-120）なら、下げた所から横へその px だけ（境を引いて幅を変える。段 G2c-2b-3）
-    let dst = if let Ok(dx) = to.parse::<f32>() {
+    // y+900 は、下げた所から縦へ（送り棒のつまみ。段 G3-1）
+    let dst = if let Some(dy) = to.strip_prefix('y').and_then(|t| t.parse::<f32>().ok()) {
+        gpui::point(a.x, a.y + px(dy))
+    } else if let Ok(dx) = to.parse::<f32>() {
         gpui::point(a.x + px(dx), a.y)
     } else {
         shown(cx, win, to)?;

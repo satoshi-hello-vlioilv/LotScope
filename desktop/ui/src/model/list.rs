@@ -116,6 +116,18 @@ impl Layout {
     }
 }
 
+/// 横に sx だけ送った幅 w の窓に、少しでも見えている列の番号。
+pub fn seen_cols(cols: &[Col], sx: f32, w: f32) -> Range<usize> {
+    let ends = |x: &mut f32, c: &Col| {
+        *x += c.width;
+        Some(*x)
+    };
+    let ends: Vec<f32> = cols.iter().scan(0., ends).collect();
+    let from = ends.partition_point(|e| *e <= sx);
+    let to = ends.partition_point(|e| *e < sx + w);
+    from..(to + 1).min(cols.len()).max(from)
+}
+
 /// セルの字（元の値のまま。空は空の字）。数は今の画面と同じく、小数の誤差を見せず（有効 12 桁）、大きな整数は JavaScript の数の字。
 pub fn text(row: &Value, c: &str) -> String {
     match &row[c] {
@@ -351,6 +363,18 @@ mod tests {
         assert_eq!(l.width("数", &rows, 10., m).0, 144., "数は途中で切らない");
         assert_eq!(l.width("字", &rows, 10., m).0, 40., "字は長い 1 割を「…」に任せる");
         assert_eq!(Layout(json!({"widths": {"数": 55}})).width("数", &rows, 10., m), (55., true));
+    }
+
+    #[test]
+    fn only_the_seen_columns_are_drawn() {
+        let names = cols("あ い う え");
+        let l = Layout(json!({"widths": {"あ": 100, "い": 100, "う": 100, "え": 100}}));
+        let cs = l.cols(&names, "", &[], &[], 10., &|_, _, _| 0.);
+        assert_eq!(seen_cols(&cs, 0., 150.), 0..2);
+        assert_eq!(seen_cols(&cs, 100., 100.), 1..2, "ちょうど端の列は描かない");
+        assert_eq!(seen_cols(&cs, 99., 102.), 0..3, "1px でも見える列は描く");
+        assert_eq!(seen_cols(&cs, 300., 500.), 3..4);
+        assert_eq!(seen_cols(&[], 0., 100.), 0..0);
     }
 
     #[test]
