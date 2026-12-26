@@ -8,6 +8,7 @@
 
 use super::{dfilter as vdf, panel, pop as vpop};
 
+mod boardedit;
 mod compose;
 mod de_size;
 mod design;
@@ -111,6 +112,8 @@ pub struct Dashboard {
     drag_pt: (f32, f32),
     edge_task: Option<Task<()>>,
     /// 組む所（dash/compose.rs）: 打つ欄を次に描くときに組みの字にそろえる（開いた所には窓が無い）
+    /// 次に並べるときに、③ 形の節が見える所へ送る（段の並びが替わる操作の後）
+    de_to_form: bool,
     de_resync: bool,
     /// 割る数・基準の数の面（Esc で閉じる）と、値の計算の欄の読めない式を知らせるまでの待ち（打っている途中は責めない）
     pc_focus: FocusHandle,
@@ -304,6 +307,7 @@ impl Dashboard {
             flow_view: None,
             drag_pt: (0., 0.),
             edge_task: None,
+            de_to_form: false,
             de_resync: false,
             pc_focus: cx.focus_handle(),
             pc_wait: None,
@@ -411,6 +415,12 @@ impl Dashboard {
                 Field::De(compose::DE_STITLE) => {
                     InputState::new(window, cx).validate(|t, _| t.chars().count() <= crate::model::linkedit::NAME_MAX)
                 }
+                // 合わせた表のまとまり: 見出し（40 字。空の案内は自動の名前）と、信号のしきい値（数の字）
+                Field::De(compose::DE_GTITLE) => {
+                    InputState::new(window, cx).validate(|t, _| t.chars().count() <= crate::model::boardedit::TITLE_MAX)
+                }
+                Field::De(i) if i > compose::DE_GTITLE => InputState::new(window, cx)
+                    .validate(|t, _| t.len() <= 24 && t.chars().all(|c| c.is_ascii_digit() || ".-+eE".contains(c))),
                 Field::De(i) if i >= compose::DE_LCUNIT => {
                     InputState::new(window, cx).placeholder("なし").validate(|t, _| t.chars().count() <= crate::model::linkedit::UNIT_MAX)
                 }
@@ -429,7 +439,9 @@ impl Dashboard {
                 // 出た: 値の計算の単位・p・規格は出たときに当てる（今の画面の change）
                 InputEvent::Blur => {
                     if let Field::De(i) = f {
-                        if i >= compose::DE_STITLE {
+                        if i >= compose::DE_GTITLE {
+                            me.board_sync(window, cx);
+                        } else if i >= compose::DE_STITLE {
                             me.lc_flush(window, cx);
                             me.link_sync(window, cx);
                         } else if (compose::DE_LIM..compose::DE_CNAME).contains(&i) {
@@ -493,6 +505,7 @@ impl Dashboard {
             Field::Search | Field::Cv(_) | Field::Pn => self.df_field(f, window, cx),
             Field::Fq => self.dd_fq(cx),
             Field::De(i) if (compose::DE_EXPR..compose::DE_TARGET).contains(&i) => self.pc_field(i, enter, window, cx),
+            Field::De(i) if i >= compose::DE_GTITLE => self.board_field(i, cx),
             Field::De(i) if i >= compose::DE_STITLE => self.link_field(i, enter, window, cx),
             Field::De(i) if i >= compose::DE_CNAME => self.calc_field(i, enter, window, cx),
             Field::De(i) if (compose::DE_LIM..compose::DE_CNAME).contains(&i) => {

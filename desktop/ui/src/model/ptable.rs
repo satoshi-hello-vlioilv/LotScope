@@ -131,7 +131,7 @@ pub fn grown(pv: f32, spare: f32, trs: usize) -> Option<f32> {
 }
 
 /// 段の名前（dimName）。
-fn dim_name(x: &Value, p: &Value) -> String {
+pub(super) fn dim_name(x: &Value, p: &Value) -> String {
     let part = s(x, "part");
     let word = |k: &str| {
         let n = match k {

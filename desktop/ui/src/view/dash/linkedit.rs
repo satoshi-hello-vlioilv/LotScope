@@ -103,8 +103,9 @@ impl Dashboard {
                 .when(!t.on, |d| d.hover(|s| s.text_color(hex(pal::H_INPUT))))
                 .when(t.i.is_some(), |d| {
                     // 角の丸い帯: 丸い板の上に、4px 下げて札の地を重ねる（薄い帯のままだと角が欠けて見えた）
-                    let bar = div().absolute().left_0().right_0().top_0().h(u(16.)).bg(hex(match t.i {
-                        Some(i) if t.calc => LC_SIDE[i],
+                    let bar = div().absolute().left_0().right_0().top_0().h(u(16.)).bg(hex(match (t.color, t.i) {
+                        (Some(c), _) => c,
+                        (_, Some(i)) if t.calc => LC_SIDE[i],
                         _ => role_color(&t.role),
                     }));
                     let bar = bar.when(k + 1 == n, |d| d.rounded_tr(u(7.)));
@@ -134,8 +135,22 @@ impl Dashboard {
                 .font_weight(FontWeight::EXTRA_BOLD)
                 .text_color(hex(pal::H_INPUT))
                 .hover(|s| s.bg(hex(pal::INPUT_SOFT)))
-                .child("＋ データ");
+                .child(v.add);
             row = row.child(press(d, &id, DeAct::Link(Act::SideAdd), cx), Some(id));
+        } else {
+            // 足せないときも札を残し、訳を言う（前は理由なく消えた）
+            let d = div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .self_stretch()
+                .gap(u(6.))
+                .ml(u(8.))
+                .px(u(12.))
+                .text_size(u(12.5))
+                .font_weight(FontWeight::EXTRA_BOLD);
+            let d = d.rounded_t(u(8.)).border_1().border_b_0().border_dashed().border_color(hex(pal::LINE)).text_color(hex(pal::MUTED));
+            row = row.child(d.child(v.add).child(div().text_size(u(11.5)).font_weight(FontWeight::SEMIBOLD).child("4 つまで")), None);
         }
         Some(row.done())
     }
@@ -532,14 +547,15 @@ impl Dashboard {
     }
 
     /// データの札の足（左右へ動かす・外す）。
-    pub(super) fn de_sidefoot(&mut self, v: &Side, cx: &mut Cx) -> Div {
+    /// on は（左へ・右へ・外す）の順に押せるか。
+    pub(super) fn de_sidefoot(&mut self, on: (bool, bool, bool), board: bool, cx: &mut Cx) -> Div {
         let mut r = de_row("", div().items_center());
         for (id, t, on, a) in [
-            (probe::id("de-gmove", Some("-1")), "← 左へ", v.left, Act::SideMove(-1)),
-            (probe::id("de-gmove", Some("1")), "右へ →", v.right, Act::SideMove(1)),
-            (probe::id("de-gdel", None), "このデータを外す", v.del, Act::SideDel),
+            (probe::id("de-gmove", Some("-1")), "← 左へ".into(), on.0, Act::SideMove(-1)),
+            (probe::id("de-gmove", Some("1")), "右へ →".into(), on.1, Act::SideMove(1)),
+            (probe::id("de-gdel", None), super::boardedit::del_word(board), on.2, Act::SideDel),
         ] {
-            let d = small_btn(t).when(on && a == Act::SideDel, |d| d.text_color(hex(LC_BAD_TEXT)));
+            let d = small_btn(&t).when(on && a == Act::SideDel, |d| d.text_color(hex(LC_BAD_TEXT)));
             r = if on { r.child(press(d, &id, DeAct::Link(a), cx), Some(id)) } else { r.child(off_btn(d), None) };
         }
         div().pt(u(8.)).border_t_1().border_color(hex(pal::LINE)).child(r.done())

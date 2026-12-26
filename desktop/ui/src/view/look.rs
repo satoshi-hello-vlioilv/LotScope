@@ -36,6 +36,12 @@ pub struct Ink {
     pub rule: f32,
     /// 見出しの小さなボタンの地・縁・字（.db-pbtn。夜は #283544・#3a4756・#dbe3ea）
     pub btn: (u32, u32, u32),
+    /// 表のグループの見出しの地（.db-gtr）
+    pub head: u32,
+    /// 合わせた表の読めない訳・0 の行の名前（.db-ng・.db-warn）、設備が無い訳（.db-na）、棒の地
+    pub alert: u32,
+    pub note: u32,
+    pub track: u32,
 }
 
 impl Ink {
@@ -53,6 +59,10 @@ impl Ink {
                 month: 0xb9c5d0,
                 rule: 0.45,
                 btn: (0x283544, 0x3a4756, 0xdbe3ea),
+                head: 0x283544,
+                alert: 0xe29d95,
+                note: 0xa9b6c2,
+                track: 0x3a444e,
             }
         } else {
             Self {
@@ -67,6 +77,10 @@ impl Ink {
                 month: dc::MONTH_NAME,
                 rule: 1.,
                 btn: (pal::SURFACE, pal::LINE, pal::H_META),
+                head: pal::SURFACE_1,
+                alert: dc::ZERO_INK,
+                note: dc::NOTE_INK,
+                track: pal::SURFACE_4,
             }
         }
     }

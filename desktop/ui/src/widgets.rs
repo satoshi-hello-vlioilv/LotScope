@@ -228,10 +228,11 @@ pub fn icon(kind: Icon, size: f32, color: Hsla) -> impl IntoElement {
     canvas(
         |_, _, _| {},
         move |b, _, window, _| {
-            let k = size / 16.;
+            // 置いた大きさから（縮めて見せる所では枠と一緒に縮む）
+            let k = f32::from(b.size.width) / 16.;
             let o = b.origin;
             let p = |x: f32, y: f32| point(o.x + px(x * k), o.y + px(y * k));
-            let mut line = PathBuilder::stroke(px(width * k.max(0.8)));
+            let mut line = PathBuilder::stroke(px(width * k.max(0.8 * crate::theme::zoom())));
             let poly = |line: &mut PathBuilder, pts: &[(f32, f32)], shut: bool| {
                 line.move_to(p(pts[0].0, pts[0].1));
                 for &(x, y) in &pts[1..] {

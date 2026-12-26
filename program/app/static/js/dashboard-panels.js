@@ -505,8 +505,13 @@
       const name = PERIOD_N[pr.kind] ? periodWord(pr) : pr.kind === "range" ? "" : pr.name, span = r.from === r.to ? md(r.from) : `${md(r.from)}〜${md(r.to)}`;
       return `${name ? name + " " : ""}${span} の${word}${pr.column === "@workday" ? `（${g.basis === "cal" ? "太陽暦" : "現場歴"}）` : ""}`;
     }
-    return `${(a && a.sourceName) || ""}${a && a.sourceName ? "の" : ""}${word}`;
+    const src = (a && a.sourceName) || "";
+    return src && !word.startsWith(src) ? `${src}の${word}` : word;     // 「実績の実績本数」と重ねない
   }
+  /** 表の見出しの題: 同じ題のまとまりがあるときは、どの見出しにも組む所の札と同じ番号を前に付ける */
+  const headTitles = (gs, as) => gs.map((g, i) => groupTitle(g, (as || [])[i])).map((t, i, all) => (new Set(all).size < all.length ? `${"①②③④"[i]} ${t}` : t));
+  /** 読めない設備のセルの字（狭いまとまりでも切れない長さ。全文は指を乗せたとき） */
+  const SHORT = { copying: "写しています…", missing: "ファイルなし" };
   /** 1 つのまとまりの答え → {rows: Map(行の鍵 → {label, v: [列ごとの値], total}), cols: [{key, label}], total, missing: Set, failed: Map, none} */
   function groupModel(g, a, rowDim) {
     const out = { rows: new Map(), cols: [], total: null, failed: new Map(), parts: null, none: 0, err: a && a.error ? a : null };
@@ -530,7 +535,7 @@
       out.rows.set(label, { key: k, v: out.cols.map((c) => (cellOf(a, [k], c.path) || [null])[0]), total: (cellOf(a, [k], []) || [null])[0] });
     }
     out.total = (cellOf(a, [], []) || [null])[0];
-    (a.failed || []).concat(a.skipped || []).forEach((f) => out.failed.set(f.name, f.kind === "copying" ? "写しています…" : f.error));
+    (a.failed || []).concat(a.skipped || []).forEach((f) => out.failed.set(f.name, { short: SHORT[f.kind] || "読めません", why: f.kind === "copying" ? "写しています…" : f.error }));
     if (a.parts) out.parts = new Set(a.parts.map((x) => x.name));
     return out;
   }
@@ -544,7 +549,9 @@
       return shown.sort((a, b) => at(a) - at(b) || name(a, b));
     }
     const m = models[Math.min(o.group || 0, models.length - 1)], val = (k) => { const r = m && m.rows.get(k); return r && r.total != null ? r.total : 0; };
-    return shown.sort((a, b) => (o.dir === "asc" ? val(a) - val(b) : val(b) - val(a)) || name(a, b));
+    // 数の無い行（読めない・そのデータに無い）は、どちらの向きでも下に（前は小さい順で 0 と 1 の間に混ざった）
+    const gone = (k) => (m && !m.rows.has(k) && (m.failed.has(k) || !(m.parts && m.parts.has(k))) ? 1 : 0);
+    return shown.sort((a, b) => gone(a) - gone(b) || (o.dir === "asc" ? val(a) - val(b) : val(b) - val(a)) || name(a, b));
   }
   const NONE_GROUP = "（グループなし）";
   /** 並べた行の鍵を設備グループ（order.tree。答えの d.tree）の見出しの下にまとめる → [{name, keys, none}]（まとめないなら 1 つ・name ""）。
@@ -596,56 +603,70 @@
     };
     const SIG = { ok: ["●", "よい"], warn: ["▲", "注意"], alert: ["✕", "要対応"] };
     /** 1 つの数の札（見せ方ごと）。mx … その段の最大・base … 割合の分母 */
-    const valHtml = (g, v, mx, base) => {
+    const valHtml = (g, v, mx, base, all) => {
       const n = v || 0;
+      // 印の後の数は、まとまりのいちばん長い数の幅にそろえる（前は桁の数で棒・点の始まりが行ごとにずれ、大小を読み違えた）
+      const lined = () => `<span class="db-dn" style="min-width:${Math.max(...all.map((x) => fmtN(x || 0, g).length))}ch">${fmtH(n, g)}</span>`;
       if (g.look === "heat" && n) return `<span style="--h:${(0.1 + 0.35 * n / mx).toFixed(2)}">${fmtH(n, g)}</span>`;
-      if (g.look === "bar" && n) return `<span class="db-mini"><i style="width:${(n / mx * 100).toFixed(1)}%"></i></span>${fmtH(n, g)}`;
-      if (g.look === "dot") return `<span class="db-dotl"><i style="left:${(n / mx * 100).toFixed(1)}%"></i></span>${fmtH(n, g)}`;
+      if (g.look === "bar" && n) return `<span class="db-mini"><i style="width:${(n / mx * 100).toFixed(1)}%"></i></span>${lined()}`;
+      if (g.look === "dot") return `<span class="db-dotl"><i style="left:${(n / mx * 100).toFixed(1)}%"></i></span>${lined()}`;
       if (g.look === "share") return base ? `<span title="${esc(fmtN(n, g))}">${(Math.round(n / base * 1000) / 10).toFixed(1)}%</span>` : "–";
-      if (g.look === "signal") { const lv = levelOf(g, n); return lv ? `<span class="db-sig is-${lv}" title="${SIG[lv][1]}">${SIG[lv][0]}</span>${fmtH(n, g)}` : fmtH(n, g); }
+      if (g.look === "signal") { const lv = levelOf(g, n); return lv ? `<span class="db-sig is-${lv}" title="${SIG[lv][1]}">${SIG[lv][0]}</span>${lined()}` : fmtH(n, g); }
       return fmtH(n, g);
     };
     // 明細の鍵（版 3.126.0）: まとまり g の行の鍵・列の鍵
     const bd = (gi, r, c) => (r ? ` data-dr="${esc(JSON.stringify({ g: gi, r: [r.key], c, m: 0 }))}"` : "");
     const groupCells = (g, gi, k) => {
-      const m = models[gi], r = m.rows.get(k), col = groupColor(g), grp = gi ? " db-grp" : "";
+      const m = models[gi], r = m.rows.get(k), col = groupColor(g), grp = gi ? " db-grp" : "", bar = g.look === "bar" || g.look === "stack";
+      const side = m.cols.length || bar ? "" : " is-num";      // 数だけのまとまりでは、訳も数の側へ寄せる
+      const zero = flags[gi].includes(k) ? `<em class="db-flag" title="ほかのまとまりに数があるのに、${esc(groupTitle(g, d.groups[gi]))}が 0 でした">0 ${unitOf(g)}</em>` : "";
       if (m.err) return `<td class="db-ng${grp}" colspan="${span(gi)}">${gi === 0 || k === order[0] ? esc(m.err.error) : ""}</td>`;
       // 読めなかった設備（版 3.149.0）: 1 行（絵＋短い理由）。全文は title と、見出しの注意の面。前は 3 行に折り返して行の高さを崩した
-      if (m.failed.has(k)) { const why = String(m.failed.get(k)); return `<td class="db-ng${grp}" colspan="${span(gi)}" title="${esc(why)}"><span class="db-ngt">`
+      if (m.failed.has(k)) { const { short, why } = m.failed.get(k); return `<td class="db-ng${side}${grp}" colspan="${span(gi)}" title="${esc(why)}"><span class="db-ngt">`
         + `<svg class="db-wi" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 14.8 13.6H1.2z"/><path d="M8 6.2v3.6"/><circle cx="8" cy="11.6" r=".6"/></svg>`
-        + `<span>${esc(why)}</span></span></td>`; }
-      if (!r && m.parts && !m.parts.has(k)) return `<td class="db-na${grp}" colspan="${span(gi)}">${esc((d.groups[gi] || {}).sourceName || "")}の${rowDim === "@equip" ? "設備" : "行"}にありません</td>`;
+        + `<span>${esc(short)}</span></span></td>`; }
+      if (!r && m.parts && !m.parts.has(k)) return `<td class="db-na${side}${grp}" colspan="${span(gi)}">${esc((d.groups[gi] || {}).sourceName || "")}の${rowDim === "@equip" ? "設備" : "行"}にありません</td>`;
+      // データにその行が無い（0 とは違う）: どの見せ方でも「–」。設備の一覧のあるデータ（実績）で数の無い設備は 0
+      const gone = !r && !m.parts, NA = "–";
       const maxOf = (vals) => Math.max(1, ...vals.filter((v) => typeof v === "number"));
       const totals = [...m.rows.values()].map((x) => x.total);
       if (!m.cols.length) {
         const v = r ? r.total : 0;
-        if (g.look === "bar" || g.look === "stack") {
+        if (bar) {
           const mx = maxOf(totals);
-          return `<td class="db-lots${grp}" style="--gc:${col}"${v ? bd(gi, r, []) : ""}><div><span class="db-bar"><i style="width:${((v || 0) / mx * 100).toFixed(1)}%"></i></span><b>${v ? fmtH(v, g) : "–"}</b></div></td>`;
+          return `<td class="db-lots${grp}" style="--gc:${col}"${v ? bd(gi, r, []) : ""}><div>${zero ? `<span class="db-nobar">${zero}</span>` : `<span class="db-bar"><i style="width:${((v || 0) / mx * 100).toFixed(1)}%"></i></span>`}<b>${gone ? NA : fmtH(v || 0, g)}</b></div></td>`;
         }
+        if (zero) return `<td class="num db-s db-zero${grp}">${gone ? NA : fmtH(0, g)}${zero}</td>`;
+        if (gone) return `<td class="num db-s is-na${grp}">${NA}</td>`;
         const sum = totals.reduce((a, x) => a + (x || 0), 0);
-        return `<td class="num db-s${grp}${v ? "" : " is-zero"} db-l-${g.look}" style="--gc:${col}"${v ? bd(gi, r, []) : ""}>${valHtml(g, v, maxOf(totals), sum)}</td>`;
+        return `<td class="num db-s${grp}${v ? "" : " is-zero"} db-l-${g.look}" style="--gc:${col}"${v ? bd(gi, r, []) : ""}>${valHtml(g, v, maxOf(totals), sum, totals)}</td>`;
       }
-      const t = r ? r.total || 0 : 0;
-      const sumCell = g.total ? `<td class="num db-sum"${t ? bd(gi, r, []) : ""}>${fmtH(t, g)}${flags[gi].includes(k) ? `<em class="db-flag" title="ほかのまとまりに数があるのに、${esc(groupTitle(g, d.groups[gi]))}が 0 でした">0 ${unitOf(g)}</em>` : ""}</td>` : "";
+      const t = r ? r.total || 0 : 0, own = m.shiftsOf && m.shiftsOf.get(k);
+      const noShift = (c) => !!(own && own.size && !own.has(c.label) && (d.groups[gi].shifts || []).includes(c.label));   // その設備の勤務体系に無い直
+      const sumCell = g.total ? `<td class="num db-sum"${t ? bd(gi, r, []) : ""}>${gone ? NA : fmtH(t, g)}${zero}</td>` : "";
+      if (gone && g.look !== "stack") return m.cols.slice(0, folded(gi) ? 1 : Infinity).map((c, ci) => `<td class="num db-s is-na${ci ? "" : grp}">${NA}</td>`).join("") + sumCell;
       if (folded(gi)) {
         const vs = m.cols.map((c, ci) => (r ? r.v[ci] || 0 : 0));
         if (g.look === "stack") {
           const mx = maxOf(totals);
-          const segs = vs.map((v, ci) => (v ? `<i style="width:${(v / mx * 100).toFixed(2)}%;background:${SEG[ci % SEG.length]}" title="${esc(m.cols[ci].label)} ${esc(fmtN(v, g))}"></i>` : "")).join("");
+          const segs = vs.map((v, ci) => (v ? `<i style="width:${(v / mx * 100).toFixed(2)}%;background:${SEG[ci % SEG.length]};color:${window.DashOps.onFill(SEG[ci % SEG.length])}" title="${esc(m.cols[ci].label)} ${esc(fmtN(v, g))}"><b>${esc(fmtN(v, g))}</b><small>${esc(m.cols[ci].label)}</small></i>` : "")).join("");
           return `<td class="db-stk${grp}"><span class="db-stack">${segs}</span></td>${sumCell}`;
         }
         const mx = maxOf(vs), w = 120, h = 20, step = vs.length > 1 ? w / (vs.length - 1) : 0;
-        const pts = vs.map((v, i) => `${(i * step).toFixed(1)},${(h - 2 - (v / mx) * (h - 4)).toFixed(1)}`).join(" ");
-        return `<td class="db-spk${grp}"><svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="${esc(m.cols.map((c, i) => `${c.label} ${fmtN(vs[i], g)}`).join("・"))}"><polyline points="${pts}" fill="none" stroke="${col}" stroke-width="1.8"/><circle cx="${((vs.length - 1) * step).toFixed(1)}" cy="${(h - 2 - (vs[vs.length - 1] / mx) * (h - 4)).toFixed(1)}" r="2.4" fill="${col}"/></svg></td>${sumCell}`;
+        // 勤務体系に無い直は 0 ではないので、線を切る（続きの点が 1 つだけなら短い横の線）
+        const at = (v, i) => [i * step, h - 2 - (v / mx) * (h - 4)], runs = [[]];
+        vs.forEach((v, i) => { if (noShift(m.cols[i])) runs.push([]); else runs[runs.length - 1].push(at(v, i)); });
+        const on = runs.filter((x) => x.length), end = on.length ? on[on.length - 1][on[on.length - 1].length - 1] : at(0, 0);
+        const lines = on.map((q) => (q.length > 1 ? q : [[q[0][0] - 2, q[0][1]], [q[0][0] + 2, q[0][1]]]).map((o) => o.map((n) => n.toFixed(1)).join(",")).join(" "))
+          .map((o) => `<polyline points="${o}" fill="none" stroke="${col}" stroke-width="1.8"/>`).join("");
+        return `<td class="db-spk${grp}"><svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="${esc(m.cols.map((c, i) => `${c.label} ${noShift(c) ? NA : fmtN(vs[i], g)}`).join("・"))}">${lines}<circle cx="${end[0].toFixed(1)}" cy="${end[1].toFixed(1)}" r="2.4" fill="${col}"/></svg></td>${sumCell}`;
       }
-      const mx = maxOf([...m.rows.values()].flatMap((x) => x.v));
+      const every = [...m.rows.values()].flatMap((x) => x.v), mx = maxOf(every);
       const cells = m.cols.map((c, ci) => {
         const v = r ? r.v[ci] : 0, gl = ci ? "" : grp;
-        const own = m.shiftsOf && m.shiftsOf.get(k);
-        if (own && own.size && !own.has(c.label) && (d.groups[gi].shifts || []).includes(c.label)) return `<td class="num db-s is-na${gl}" title="この設備の勤務体系に無い直">–</td>`;
+        if (noShift(c)) return `<td class="num db-s is-na${gl}" title="この設備の勤務体系に無い直">–</td>`;
         const n = v || 0;
-        return `<td class="num db-s${gl}${n ? "" : " is-zero"} db-l-${g.look}" style="--gc:${col}"${n && !String(c.path[0]).startsWith("\u0000") ? bd(gi, r, c.path) : ""}>${valHtml(g, n, mx, t)}</td>`;
+        return `<td class="num db-s${gl}${n ? "" : " is-zero"} db-l-${g.look}" style="--gc:${col}"${n && !String(c.path[0]).startsWith("\u0000") ? bd(gi, r, c.path) : ""}>${valHtml(g, n, mx, t, every)}</td>`;
       }).join("");
       return cells + sumCell;
     };
@@ -654,10 +675,13 @@
     // 設備グループの見出しの行（版 3.41.0）: グループの名前と台数。行の頭は字下げ（どのグループの設備か、形で分かる）
     const rowList = tree.flatMap((t) => (t.name ? [`<tr class="db-gtr${t.none ? " is-none" : ""}"><th colspan="${allCols}" scope="rowgroup"><span>${esc(t.name)}</span><small>${t.keys.length} 台</small></th></tr>`] : [])
       .concat(t.keys.map((k) => `<tr${t.name ? ' class="db-gin"' : ""}><th scope="row">${esc(k)}</th>${gs.map((g, gi) => groupCells(g, gi, k)).join("")}</tr>`)));
+    const titles = headTitles(gs, d.groups);
+    // 信号の印の意味: しきい値を見出しに添える（「▲20〜 ✕30〜」。小さいほど悪いなら「▲〜20」）
+    const limText = (g) => { const L = (g.look === "signal" && g.limits) || {}, one = (v, s) => (v == null ? "" : ` ${s}${L.dir === "low" ? `〜${fmtN(v, g)}` : `${fmtN(v, g)}〜`}`); const x = one(L.warn, "▲") + one(L.alert, "✕"); return x && `<i class="db-lim">${x}</i>`; };
     const head1 = gs.map((g, gi) => {
       const m = models[gi], a = (d.groups || [])[gi] || {}, cls = gi ? "db-grp" : "";
       const tip = [a.sourceName, ...(a.mirrors || []).slice(0, 1).map((x) => x && x.at ? `元 ${ago(x.at)}` : ""), m.none ? `${rowDim === "@equip" ? "設備なし" : "空欄"} ${C.fmt(m.none)}` : ""].filter(Boolean).join("・");
-      return `<th class="${cls}${m.cols.length ? "" : (g.look === "bar" || g.look === "stack" ? " db-lots" : " num")}" colspan="${span(gi)}"${m.cols.length ? "" : ' rowspan="2"'} title="${esc(tip)}">${esc(groupTitle(g, a))}<small${m.total ? ` data-dr="${esc(JSON.stringify({ g: gi, r: [], c: [], m: 0 }))}"` : ""}>計 ${m.total == null ? "–" : fmtN(m.total)}${unitOf(g) ? ` ${unitOf(g)}` : ""}</small></th>`;
+      return `<th class="${cls}${m.cols.length ? "" : (g.look === "bar" || g.look === "stack" ? " db-lots" : " num")}" colspan="${span(gi)}"${m.cols.length ? "" : ' rowspan="2"'} title="${esc(tip)}">${esc(titles[gi])}<small${m.total ? ` data-dr="${esc(JSON.stringify({ g: gi, r: [], c: [], m: 0 }))}"` : ""}>計 ${m.total == null ? "–" : fmtN(m.total)}${unitOf(g) ? ` ${unitOf(g)}` : ""}${limText(g)}</small></th>`;
     }).join("");
     const head2 = gs.map((g, gi) => {
       const m = models[gi];
@@ -669,7 +693,11 @@
     const thead = `<thead><tr><th rowspan="2">${esc(rowName)}</th>${head1}</tr><tr>${head2}</tr></thead>`;
     const warn = gs.map((g, gi) => (flags[gi].length ? `<span class="db-warn" title="ほかのまとまりに数があるのに、${esc(groupTitle(g, d.groups[gi]))}が 0 だった${rowDim === "@equip" ? "設備" : "行"}"><b>${esc(groupTitle(g, d.groups[gi]).replace(/ .*$/, ""))} 0 ${unitOf(g)}</b>${flags[gi].map(esc).join("・")}</span>` : "")).join("");
     // まとまりごとの添え書き（元・設備なし・条件の数。ふつうのパネルの添え書きと同じ「条件 n」）
-    const meta = models.map((m, gi) => { const a = (d.groups || [])[gi] || {}, at = (a.mirrors || [])[0], nf = (gs[gi].filters || []).length; return `${esc(a.sourceName || "")}${at && at.at ? ` 元 ${esc(ago(at.at))}` : ""}${m.none ? `・${rowDim === "@equip" ? "設備なし" : "空欄"} ${C.fmt(m.none)}` : ""}${nf ? `・条件 ${nf}` : ""}`; }).filter(Boolean).join("　");
+    // 同じデータを並べたまとまりの同じ添え書きは 1 回だけ（前は同じ時刻が 3 つ並び、右の端が切れた）
+    // 隠した行は計に入ったままなので、数と名前を断る（見えている行の和と計が合わないのを、数え間違いに見せない）
+    const hid = ((p.order || {}).hide || []).filter((k) => keys.includes(k));
+    const hidText = hid.length ? [`隠した${rowDim === "@equip" ? "設備" : "行"} ${hid.length}（${hid.slice(0, 2).map(esc).join("・")}${hid.length > 2 ? " ほか" : ""}。計には含む）`] : [];
+    const meta = [...hidText, ...new Set(models.map((m, gi) => { const a = (d.groups || [])[gi] || {}, at = (a.mirrors || [])[0], nf = (gs[gi].filters || []).length; return `${esc(a.sourceName || "")}${at && at.at ? ` 元 ${esc(ago(at.at))}` : ""}${m.none ? `・${rowDim === "@equip" ? "設備なし" : "空欄"} ${C.fmt(m.none)}` : ""}${nf ? `・条件 ${nf}` : ""}`; }).filter(Boolean))].join("　");
     box.innerHTML = `<div class="db-boardhead">${warn}<span class="db-sp"></span><small class="db-meta" title="${esc(meta)}">${meta}</small></div><div class="dp-flow"></div>`;
     const head = box.querySelector(".db-boardhead"), flow = box.querySelector(".dp-flow"), avail = H - (head ? head.offsetHeight + 4 : 0);
     flow.style.maxHeight = avail + "px";
@@ -686,11 +714,14 @@
       const headAt = (j) => { for (let x = j; x >= 0; x--) if (rowList[x].startsWith('<tr class="db-gtr')) return rowList[x].replace("</span>", "（続き）</span>"); return ""; };
       flow.innerHTML = Array.from({ length: k }, (_, i) => { const a = i * per, cont = a > 0 && rowList[a] && rowList[a].startsWith('<tr class="db-gin"') ? headAt(a) : "";
         return `<div class="dp-tbl"><table class="db-table">${thead}<tbody>${cont}${rowList.slice(a, (i + 1) * per).join("")}</tbody></table></div>`; }).join("");
-      fitWidth(flow);
+      flow.classList.remove("is-narrow", "is-narrower");   // 高さで字を決めてから、幅で詰める（前は先に幅で詰め、入る 12px の表まで 11.5px にした）
       if (!shrink(flow, avail)) { fitWidth(flow); return ""; }
     }
     fitWidth(flow);
-    return moreText([...flow.querySelectorAll(".dp-tbl")].reduce((a, t) => a + fitRows(t, avail), 0), rowDim === "@equip" ? "設備" : "行");
+    const more = moreText([...flow.querySelectorAll(".dp-tbl")].reduce((a, t) => a + fitRows(t, avail), 0), rowDim === "@equip" ? "設備" : "行");
+    // 隠れた行に読めない設備があれば、名前と訳を知らせに添える（表のどこにも出ないまま見落とさない）
+    const lost = [...flow.querySelectorAll("tr[hidden]")].filter((tr) => tr.querySelector(".db-ngt")).map((tr) => `${tr.cells[0].textContent} ${tr.querySelector(".db-ngt").textContent}`);
+    return lost.length ? `${more}・⚠ ${lost.join("・")}` : more;
   }
   /** 表の幅がパネルに入らなければ、詰める段（is-narrow → is-narrower）を 1 つずつ当てる */
   function fitWidth(flow) {
@@ -708,7 +739,7 @@
   function shrink(wrap, H, fitW) {
     const nz = wrap.closest("[data-nz]"), sizes = (nz && TBL_FROM[nz.dataset.nz]) || TBL_FS;   // 書式の字の大きさ（版 3.187.0。前は表で効かなかった）
     const tbs = [...wrap.querySelectorAll("table")];
-    const set = (fs, pv) => tbs.forEach((tb) => { tb.style.fontSize = fs + "px"; tb.style.setProperty("--dp-pad", `${pv}px ${fs >= 13 ? 8 : 6}px`); });
+    const set = (fs, pv) => tbs.forEach((tb) => { tb.style.fontSize = fs + "px"; tb.style.setProperty("--tfs", fs + "px"); tb.style.setProperty("--dp-pad", `${pv}px ${fs >= 13 ? 8 : 6}px`); });
     for (const fs of sizes) {
       const pv = fs >= 14 ? 5 : fs >= 13 ? 4 : fs >= 12 ? 3 : 2;
       set(fs, pv);

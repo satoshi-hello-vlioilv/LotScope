@@ -166,10 +166,12 @@ body.db-dragging{cursor:grabbing;user-select:none}
 .db-warn b{display:inline-block;padding:0 8px;border-radius:999px;background:#fbe7e3}
 .db-table{border-collapse:collapse;width:100%;font-size:13.5px}
 .db-table th,.db-table td{padding:var(--dp-pad,5px 10px);border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
-.db-table thead th{font-size:.92em;color:var(--muted)}
+.db-table thead th{font-size:max(11px,.92em);color:var(--muted)}
 .db-table thead small{display:block;font-weight:700;color:var(--ink);font-size:1em}
 .db-table .num{text-align:right;font-variant-numeric:tabular-nums}
 .db-table td.db-ng{font-size:12px;color:#7a2d22;max-width:0}   /* 1 行・全文は title（max-width:0 は colspan のセルで省略記号を効かせる定番） */
+.db-table td.is-num{text-align:right}.db-table td.is-num .db-ngt{justify-content:flex-end}
+.db-table .db-zero{font-weight:700}.db-table .db-nobar{flex:1;text-align:right}
 .db-ngt{display:flex;align-items:center;gap:6px;min-width:0}
 .db-ngt > span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .db-wi{width:14px;height:14px;flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}
@@ -183,9 +185,10 @@ body.db-dragging{cursor:grabbing;user-select:none}
 .db-bar{background:var(--surface-4);border-radius:4px;overflow:hidden}
 .db-bar i{display:block;height:100%;border-radius:4px;background:var(--gc,var(--h-input))}
 .db-table .db-s{width:68px}
-.db-table .db-s > span{display:inline-block;min-width:2.2em;padding:1px 6px;border-radius:4px;background:color-mix(in srgb,var(--gc,#2f7d78) calc(var(--h,0) * 100%),transparent)}   /* まとまりの色の濃淡（作業実績＝青緑） */
+.db-table .db-s.db-l-heat > span{display:inline-block;min-width:2.2em;padding:1px 6px;border-radius:4px;background:color-mix(in srgb,var(--gc,#2f7d78) calc(var(--h,0) * 100%),transparent)}   /* まとまりの色の濃淡（作業実績＝青緑） */
 .db-table td.is-zero,.db-table td.is-na,.db-table td.db-na{color:#5f6e7c}
 .db-table .db-sum{width:90px;font-weight:700}
+.dp-flow .db-table .db-sum.db-sum{padding-left:14px}   /* 列の数と計の数を続けて読ませない */
 .db-flag{display:inline-block;margin-left:6px;padding:0 6px;border-radius:999px;background:#fbe7e3;color:#7a2d22;font-style:normal;font-size:11.5px;font-weight:700}
 
 /* ---- 浮かぶ面（ダッシュボードを選ぶ・名前を付けて保存・1 枚の表の条件） ---- */
@@ -296,7 +299,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .de-tab.on{background:var(--surface);color:var(--ink);box-shadow:inset 0 -3px 0 var(--h-input);z-index:1}
 .de-tab.is-add{justify-content:center;align-items:center;flex-direction:row;margin-left:8px;border-radius:8px 8px 0 0;color:var(--h-input);background:transparent;border-style:dashed}
 /* 形の札 1 枚と「形を変える…」（合わせた表の表全体） */
-.de-form .de-formcard{flex:0 0 auto;min-width:180px;justify-content:flex-start;cursor:default}
+.de-form .de-formcard{flex:0 0 auto;justify-content:flex-start;cursor:default}
 #deVis{display:flex;flex-direction:column;gap:8px}
 .de-segs{display:inline-flex;border:1px solid var(--edit-line);border-radius:7px;overflow:hidden}
 .de-seg{display:inline-flex;align-items:center;height:28px;padding:0 10px;font-size:12.5px;font-weight:700;color:var(--h-meta);cursor:pointer;background:var(--edit-field)}
@@ -315,14 +318,22 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .de-rows{list-style:none;margin:0;padding:0;flex:1;min-width:0;max-width:380px;display:grid;grid-template-columns:minmax(0,1fr);gap:4px;counter-reset:rk}
 .de-rowi{display:flex;align-items:center;gap:6px;height:30px;padding:0 6px;border:1px solid var(--line);border-radius:7px;background:var(--surface);cursor:grab;counter-increment:rk}
 .de-rowi::before{content:counter(rk);width:1.6em;text-align:right;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
-#deBoard .de-row .de-hint{flex-basis:100%;margin-left:60px}
+/* 段の間を空ける・一言は欄の右に続ける（前は段どうしが接し、一言だけが下の段に落ちた） */
+#dbEditor.is-board .de-pane > div:empty,#dbEditor.is-board #deGacts:empty{display:none}   /* 空の入れ物の間だけが残って、上と下が空いていた */
+#dbEditor input[type=checkbox],.ds-part input{accent-color:var(--h-input)}
+#dbEditor .de-row :is(input:not([type=checkbox]),select):focus-visible{outline:none;border-color:var(--edit-focus);box-shadow:0 0 0 3px var(--focus-ring)}
+.de-fields .pv-f.is-special > small{grid-column:1/-1;white-space:normal;line-height:1.35}   /* 説明は札の幅いっぱい・折り返して全部見せる */
+#deBoard .de-sub > * + *,#dbEditor.is-board :is(#deData .de-sub > * + *,#deData > .de-row + .de-sub,#deCond > .de-row:first-child:not(:only-child)),#deCond > .de-row + .de-row{margin-top:8px}
+#deBoard > * + *,#deLook > .de-row + .de-row,#deBoard .de-sub > .de-row + .de-row{margin-top:8px}
+#deBoard select[data-de-egmode]{align-self:flex-start;flex:0 1 auto;width:auto}
+#deLook input[data-de-gtitle]{max-width:200px}
 .de-rowi b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
 .de-rowi .icon-btn{width:22px;height:22px;font-size:12px}
 .de-rowi.is-hidden{background:var(--surface-3)}.de-rowi.is-hidden b{color:var(--muted);text-decoration:line-through}
 .de-rowi.is-over{border-color:var(--h-input);box-shadow:0 -2px 0 var(--h-input)}
 .de-rowi.is-drag{opacity:.5}
 .de-grip{color:var(--muted);font-size:12px;letter-spacing:-2px}
-.pv-chip.is-fixed{opacity:.8}
+.pv-chip.is-fixed{cursor:default;padding-right:9px}
 .de-vis{grid-template-columns:repeat(4,minmax(0,1fr))}
 .db-editor-pane.is-whole .de-body,#dbEditor.is-whole .de-body{grid-template-columns:minmax(0,1fr)}
 /* 幅が足りないとき（組む所を開いて大きく出したパネル・狭い窓）: 列の幅 → 字と余白 → 棒の順に詰める（board の fitWidth。右の列〈直の外・計〉が切れない） */
@@ -330,10 +341,12 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .dp-flow.is-narrow .db-table .db-lots{min-width:96px}
 .dp-flow.is-narrow .db-table td.db-lots > div{gap:6px}
 .dp-flow.is-narrow .db-table .db-s{width:auto}
-.dp-flow.is-narrow .db-table .db-s > span{min-width:1.6em;padding:1px 4px}
+.dp-flow.is-narrow .db-table .db-s.db-l-heat > span{min-width:1.6em;padding:1px 4px}
+.dp-flow.is-narrow .db-table .db-stk{min-width:96px}
 .dp-flow.is-narrow .db-table .db-sum{width:auto}
+.dp-flow.is-narrow .db-table{--dotw:36px}
 .dp-flow.is-narrow .db-table th,.dp-flow.is-narrow .db-table td{padding-left:5px;padding-right:5px}
-.dp-flow.is-narrower .db-table{font-size:11.5px !important}
+.dp-flow.is-narrower .db-table{font-size:min(11.5px,var(--tfs,11.5px)) !important}   /* 高さに合わせて 11px にした表は大きく戻さない（下が切れる） */
 .dp-flow.is-narrower .db-table .db-lots{min-width:64px}
 .dp-flow.is-narrower .db-table th,.dp-flow.is-narrower .db-table td{padding-left:3px;padding-right:3px}
 .dp-flow.is-narrower .db-table .db-flag{margin-left:3px;padding:0 4px}
@@ -350,6 +363,13 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .db-p.is-frame-wash{background:linear-gradient(160deg,color-mix(in srgb,var(--pc,var(--h-input)) 16%,var(--surface)) 0%,var(--surface) 62%);border-color:color-mix(in srgb,var(--pc,var(--h-input)) 26%,transparent)}
 .db-p.is-frame-night{--surface:#1d2733;--ink:#eef3f7;--muted:#a9b6c2;--line:#3a4756;--h-meta:#c2ccd6;background:#1d2733;border-color:#1d2733;color:#eef3f7}
 .db-p.is-frame-night h3{color:#eef3f7}
+.db-p.is-frame-night .db-gtr th{background:color-mix(in srgb,var(--surface),var(--ink) 7%);border-top-color:var(--line)}   /* 夜の枠: 設備グループの見出しも暗い地に（前は明るい地に明るい字だった） */
+/* 夜の枠の合わせた表: 0 の行の名前・読めない訳・信号の印は明るい色に、棒の地は暗く（前は暗い地に暗い赤で読めず、棒の地だけが白く光った） */
+.db-p.is-frame-night :is(.db-warn,td.db-ng){color:color-mix(in srgb,var(--danger-bg) 55%,var(--danger))}
+.db-p.is-frame-night .db-warn b{color:#7a2d22}
+.db-p.is-frame-night .db-table td.db-na{color:var(--muted)}
+.db-p.is-frame-night .db-table{--surface-4:color-mix(in srgb,var(--surface),var(--ink) 14%)}
+.db-p.is-frame-night .db-sig{color:color-mix(in srgb,var(--sg),var(--ink) 45%)}
 .db-p.is-frame-night .pv-table{--h-meta:color-mix(in srgb,var(--surface),var(--ink) 22%);--surface-2:color-mix(in srgb,var(--surface),var(--ink) 7%);--line-soft:color-mix(in srgb,var(--surface),var(--ink) 14%)}
 .db-p.is-frame-night .pv-table td.pv-stc{background:var(--surface-2)}
 .db-p.is-frame-night .pv-table td.pv-gtc{background:color-mix(in srgb,var(--surface),var(--ink) 12%)}
@@ -386,14 +406,19 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .dp-grate{display:flex;align-items:baseline;gap:10px;font-size:13px;flex-wrap:wrap;justify-content:center}
 .dp-grate small{color:var(--muted);font-size:12px}
 /* 合わせた表: 点と数・信号・積み上げ帯・小さな線 */
-.db-table .db-dotl{position:relative;display:inline-block;width:44px;height:2px;background:var(--line);vertical-align:middle;margin-right:8px}
+.db-table .db-dotl{position:relative;display:inline-block;width:var(--dotw,44px);height:2px;background:var(--line);vertical-align:middle;margin-right:8px}
 .db-table .db-dotl i{position:absolute;top:-4px;width:9px;height:9px;margin-left:-4.5px;border-radius:50%;background:var(--gc,var(--h-input))}
 .db-sig{display:inline-block;width:1.3em;margin-right:4px;font-weight:800;text-align:center}
-.db-sig.is-ok{color:#1d6b46}.db-sig.is-warn{color:#9a6400}.db-sig.is-alert{color:#b3261e}
+.db-sig{color:var(--sg)}.db-sig.is-ok{--sg:#1d6b46}.db-sig.is-warn{--sg:#9a6400}.db-sig.is-alert{--sg:#b3261e}
 .db-table .db-stk{min-width:200px}
-.db-stack{display:flex;height:.95em;border-radius:4px;overflow:hidden;background:var(--surface-4);gap:2px}
-.db-stack i{display:block;height:100%}
-.db-table .db-spk svg{display:block}
+.db-table .db-dn{display:inline-block;text-align:right}
+.db-table .db-s .db-dotl{margin-left:10px;margin-right:12px}   /* 左の列の数と、点の線の始まりを離す */
+.db-stack{display:flex;height:1.35em;border-radius:4px;overflow:hidden;background:var(--surface-4);gap:2px}
+/* 区切りの中の字: 数 → 列の名の順に、幅に入る分だけ（入らない物は 2 段目へ折れて隠れる）。色だけで見分けさせない */
+.db-stack i{display:flex;flex-flow:row-reverse wrap;justify-content:center;column-gap:3px;height:100%;overflow:hidden;font-style:normal;font-size:max(11px,.85em);line-height:1.6}
+.db-stack i::before{content:"";width:0;height:100%;margin-left:-3px}
+.db-stack i > *{display:flex;align-items:center;height:100%;flex:none;white-space:nowrap;font-size:1em;line-height:1}
+.db-table .db-spk svg{display:block;overflow:visible}   /* 終わりの点を半分に切らない */
 .db-table th.db-key{font-weight:600}
 .db-table th.db-key span{display:inline-flex;align-items:center;gap:4px;margin-right:10px;color:var(--muted)}
 .db-table th.db-key span i{width:9px;height:9px;border-radius:2px;display:inline-block}
@@ -613,8 +638,8 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .lk-stack{background:linear-gradient(90deg,#3a6db0 0 35%,#c27a1e 35% 62%,#159483 62% 82%,#e4e9ee 82%) center/100% 6px no-repeat #fff!important}
 .lk-dot{background:linear-gradient(#c9d4de,#c9d4de) center/100% 1px no-repeat #fff!important}
 .lk-dot::after{content:"";position:absolute;left:58%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:var(--h-input)}
-.lk-signal::after{content:"●";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:9px;color:#1d6b46}
-.lk-spark{background:linear-gradient(135deg,transparent 46%,var(--h-input) 46% 56%,transparent 56%) 0 0/50% 100% repeat-x #fff!important}
+.lk-signal::after{content:"";position:absolute;inset:0;margin:auto;width:7px;height:7px;border-radius:50%;background:var(--ok-ink,#1d6b46)}
+.lk-spark::after{content:"";position:absolute;inset:2px 3px;background:var(--h-input);clip-path:polygon(0 70%,32% 12%,62% 56%,100% 0,100% 24%,62% 86%,32% 42%,0 100%)}
 
 /* ---- 版 3.40.0: 設備の出し方・別のデータを合わせる ---- */
 /* 設備の出し方（重ねる・並べる・合算・グループで合算）: 絵つきの札＋選んだ物の説明＋「行に置く・列に置く」 */
@@ -709,6 +734,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .de-lckeys button{min-width:30px;font-size:14px}
 .de-lcadd,.de-tab.is-add{border:1px dashed color-mix(in srgb,var(--h-input) 45%,var(--line))}
 .de-tab.is-add{border-bottom:0}
+.de-tab.is-full{cursor:default;gap:6px;color:var(--muted)}
 .de-lcadd{padding:0 9px;font-size:12.5px;color:var(--lc-mark)}
 .de-lckeys button:hover,.de-lcadd:hover:not(:disabled){border-color:var(--lc-mark);background:var(--input-soft)}
 .de-lcadd:disabled{opacity:.5;cursor:default}
@@ -789,9 +815,11 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .de-grip.is-off{width:14px}
 .de-rsub{list-style:none;margin:0 6px 0 22px;padding:0 0 0 8px;border-left:2px solid #c7d5e6;display:grid;gap:4px;position:relative;counter-reset:none}
 /* 表の設備グループの見出しの行・字下げ */
-.db-table tr.db-gtr th{text-align:left;background:var(--surface-1,#f4f7fa);color:var(--h-meta);font-size:.92em;padding-top:5px;padding-bottom:4px;border-top:1.5px solid #c7d5e6}
+.db-table tr.db-gtr th{text-align:left;background:var(--surface-1,#f4f7fa);color:var(--h-meta);font-size:max(11px,.92em);padding-top:5px;padding-bottom:4px;border-top:1.5px solid #c7d5e6}
+.db-table tr.db-gtr th{box-shadow:inset 0 1px 0 var(--line)}     /* まとまりの境の線を行の線より太く */
 .db-table tr.db-gtr th span{font-weight:800;color:var(--ink)}
-.db-table tr.db-gtr th small{margin-left:8px;font-weight:600;color:var(--muted)}
+.db-table thead small .db-lim{margin-left:8px;font-style:normal;font-weight:400;color:var(--muted)}     /* しきい値は計の一部に見せない */
+.db-table tr.db-gtr th small{margin-left:8px;font-size:1em;font-weight:600;color:var(--muted)}
 .db-table tr.db-gtr.is-none th span{color:var(--muted)}
 .db-table tr.db-gin th[scope=row]{padding-left:18px}
 .ds-bar.is-compact{gap:8px}
@@ -1425,7 +1453,7 @@ body.de-sizing{user-select:none;cursor:col-resize}
 .ds-ph{display:flex;align-items:baseline;gap:8px;margin:12px 0 4px;font-size:12px;font-weight:800;color:var(--h-meta)}
 .ds-ph small{font-weight:600;color:var(--muted)}
 .ds-part{display:grid;grid-template-columns:18px 3.2em 1fr;align-items:center;gap:6px;height:28px;font-size:13px;cursor:pointer}
-.ds-part input{accent-color:var(--h-input);margin:0}.ds-part small{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ds-part input{margin:0}.ds-part small{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ds-part.is-dim{opacity:.55;cursor:default}
 .ds-pnote{margin:0 0 6px;font-size:12px;line-height:1.5;color:var(--muted)}
 .ds-addp{width:100%;height:30px;border:1px dashed #8aa0b6;border-radius:8px;background:var(--surface);font:inherit;font-size:12.5px;font-weight:700;color:var(--h-input);cursor:pointer}
@@ -1463,8 +1491,9 @@ body.de-sizing{user-select:none;cursor:col-resize}
 #dbEditor .de-sec .de-ngrid{grid-template-columns:70px max-content 48px minmax(0,1fr);gap:8px}
 #dbEditor .de-sec .de-ngrid .de-seg{padding:0 6px}
 .de-pane .de-themes{grid-template-columns:repeat(4,minmax(0,1fr))}
-#deLook .de-frames:not(.de-splits){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
-#deLook .de-frames:not(.de-splits) .de-frame{min-width:0}
+#deLook .de-frames:not(.de-splits,.de-looks){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+#deLook .de-frames:not(.de-splits,.de-looks) .de-frame{min-width:0}
+#deLook .de-looks .de-frame{flex:0 0 auto}
 .de-pane .de-palg.is-mono .de-pals{grid-template-columns:repeat(5,minmax(0,1fr))}
 .de-pane .de-palg.is-mono .de-pal{white-space:nowrap;padding:0 6px 0 5px}
 .de-pane .de-palg.is-mono .de-pal span i:nth-child(n+5){display:none}

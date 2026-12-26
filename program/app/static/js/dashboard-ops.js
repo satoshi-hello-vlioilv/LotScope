@@ -2323,5 +2323,5 @@
     const next = winAct(b, winState(pEl));
     if (next !== undefined) winEmit(pEl, next);
   });
-  window.DashOps = { gantt, abc, lotgantt, badge, RANK, rankStyle, rankName, winOn, winText, winBar, tightMeta, LT_NAME, ltBins, lgAutoWord };
+  window.DashOps = { onFill, gantt, abc, lotgantt, badge, RANK, rankStyle, rankName, winOn, winText, winBar, tightMeta, LT_NAME, ltBins, lgAutoWord };
 })();

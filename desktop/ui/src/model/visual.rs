@@ -207,6 +207,8 @@ pub struct Vis {
     pub all: usize,
     pub open: bool,
     pub grid: Vec<(String, Vec<Form>)>,
+    /// いまの形の一言（合わせた表だけ。向く形の代わりに出す）
+    pub hint: &'static str,
 }
 
 /// 見せる値（visual はいまの形・ops は稼働の形か・open は「すべての形」を開いているか）。
@@ -218,7 +220,10 @@ pub fn vis(visual: &str, f: &Fit, ops: bool, open: bool) -> Vis {
     let all: Vec<&Def> = EXTRA.iter().chain(&OPS).chain(defs().filter(|x| x.k != "none")).collect();
     let cur = all.iter().find(|x| is_on(x)).map(|x| form(x));
     // 今の画面の isOps(x) は形の登録に visual が無いので常に偽（稼働の形も「行が無いとき向く」で並ぶ）
-    let fit = if ops {
+    let board = visual == "board";
+    let fit = if board {
+        Vec::new()
+    } else if ops {
         OPS.iter().filter(|x| x.k != visual).map(form).collect()
     } else {
         all.iter().filter(|x| !is_on(x) && x.k != "board" && x.k != "slicer" && x.fits(f)).take(4).map(|x| form(x)).collect()
@@ -232,7 +237,7 @@ pub fn vis(visual: &str, f: &Fit, ops: bool, open: bool) -> Vis {
     } else {
         Vec::new()
     };
-    Vis { cur, fit, all: all.len(), open, grid }
+    Vis { cur, fit, all: all.len(), open, grid, hint: if board { "行をそろえて、データの数を横に並べる" } else { "" } }
 }
 
 #[cfg(test)]

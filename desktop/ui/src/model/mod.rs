@@ -4,6 +4,7 @@
 
 pub mod abc;
 pub mod board;
+pub mod boardedit;
 pub mod boards;
 pub mod bubble;
 pub mod column;
