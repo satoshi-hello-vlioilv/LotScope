@@ -508,4 +508,16 @@ mod tests {
         assert_eq!(of("time"), of("column"));
         assert_eq!(of("time").iter().map(|q| (q.name.as_str(), q.kind)).collect::<Vec<_>>(), [("a", None), ("b", None)]);
     }
+
+    /// 合計にした答え: 列の段を外し、その行の全体の数（列の段の頭が空の数）だけを残す
+    #[test]
+    fn flat_keeps_the_whole_of_each_row() {
+        let d = serde_json::json!({"dims": {"rows": ["日"], "cols": ["直"]}, "orders": [["$1"], ["$a", "$b"]], "labels": [{"$1": "1"}, {}],
+            "cells": [{"r": ["$1"], "c": ["$a"], "v": [2]}, {"r": ["$1"], "c": ["$b"], "v": [3]}, {"r": ["$1"], "c": [], "v": [5]}, {"r": [], "c": [], "v": [5]}]});
+        let x = flat(&d);
+        assert_eq!(x["cells"].as_array().unwrap().len(), 2);
+        assert_eq!(x["cells"][0]["v"][0], 5);
+        assert_eq!((x["dims"]["cols"].as_array().unwrap().len(), x["orders"].as_array().unwrap().len()), (0, 1));
+        assert_eq!(x["labels"].as_array().unwrap().len(), 1);
+    }
 }

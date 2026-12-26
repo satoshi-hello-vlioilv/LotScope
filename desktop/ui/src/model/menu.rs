@@ -332,4 +332,23 @@ mod tests {
         assert!(matches!(&m[1], Row::Item(i) if i.label == "この数の明細を見る（L-1 231）" && i.act == Act::Drill("a".into())));
         assert!(stackable(&json!({"visual": "stack"}), &json!({"dims": {"cols": ["x"]}})));
     }
+
+    /// 貼り付けは、写した物があるときだけパネルのメニューに出る。空きが無ければ押せない
+    #[test]
+    fn paste_rows_follow_the_clip_and_the_room() {
+        let find = |rows: &[Row]| {
+            rows.iter().find_map(|r| match r {
+                Row::Item(i) if matches!(i.act, Act::Paste(_)) => Some((i.label.clone(), i.disabled, i.act.clone())),
+                _ => None,
+            })
+        };
+        let panel = |room, clip| {
+            find(&panel_menu(&json!({"id": "a", "visual": "kpi"}), &json!({}), None, 0, None, false, Paste { room, clip }))
+        };
+        assert_eq!(panel(true, ""), None);
+        assert_eq!(panel(true, "本数"), Some(("貼り付け「本数」".into(), false, Act::Paste(false))));
+        assert_eq!(panel(false, "本数").map(|x| x.1), Some(true));
+        assert_eq!(find(&grid_menu(true, true, true, false, "")), Some(("貼り付け".into(), true, Act::Paste(true))));
+        assert_eq!(find(&grid_menu(true, true, true, false, "本数")), Some(("貼り付け「本数」".into(), false, Act::Paste(true))));
+    }
 }
