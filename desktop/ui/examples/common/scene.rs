@@ -243,7 +243,10 @@ pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str
         return wheel(cx, win, id, n);
     }
     if let Some(t) = step.strip_prefix("dnd:") {
-        return dnd(cx, win, t);
+        return dnd(cx, win, t, false);
+    }
+    if let Some(t) = step.strip_prefix("hold:") {
+        return dnd(cx, win, t, true);
     }
     if let Some((id, value)) = step.strip_prefix("pick:").and_then(|t| t.split_once('|')) {
         click(cx, win, id)?;
@@ -334,8 +337,8 @@ pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str
 
 /// 札を引いて別の所へ置く（dnd:元>先 か dnd:元>先|所。段 G2c-2b-3）。先の所は 真ん中（既定）・left（左の端から 4px。札なら左 1/4）・
 /// right（札の右 1/4）・end（枠の右の端から 6px）。先が数（dnd:de-split>+60）なら、下げた所から横へその px だけ。
-/// 元の真ん中で下げ、5 回に分けて動かして放す（今の画面の page.mouse と同じ手）。
-fn dnd(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, t: &str) -> Result<(), String> {
+/// 元の真ん中で下げ、5 回に分けて動かして放す（今の画面の page.mouse と同じ手）。hold は放さない（引いている途中の見た目。手順は「hold:元>先」）。
+fn dnd(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, t: &str, hold: bool) -> Result<(), String> {
     use gpui::{px, InputEvent, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent};
     draw(cx, win);
     let (from, rest) = t.split_once('>').ok_or_else(|| format!("引く所が読めません: {t}"))?;
@@ -394,6 +397,9 @@ fn dnd(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, t: &str) -> Resu
         )?;
         cx.run_until_parked();
         draw(cx, win);
+    }
+    if hold {
+        return Ok(());
     }
     send(
         cx,

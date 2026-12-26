@@ -37,6 +37,10 @@ pub struct Col {
     pub lot: bool,
     /// 並べ替え（何番目か・大きい順か）
     pub sort: Option<(usize, bool)>,
+    /// 幅を固定している（見出しの端を引いても変わらない）
+    pub locked: bool,
+    /// 目印の色（この窓だけ）
+    pub tint: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
@@ -51,7 +55,20 @@ impl Layout {
         Self(super::tabs::memo(ui_state, "tpa.lotlist.layout.v1")[format!("lotlist:{table}")].clone())
     }
 
-    fn list(&self, k: &str) -> Vec<&str> {
+    pub(super) fn from_value(v: Value) -> Self {
+        Self(v)
+    }
+
+    pub(super) fn value(&self) -> &Value {
+        &self.0
+    }
+
+    /// 手で決めた幅。
+    pub fn hand(&self, c: &str) -> Option<f32> {
+        self.0["widths"][c].as_f64().filter(|w| *w > 0.).map(|w| super::listcols::hand_width(w as f32))
+    }
+
+    pub(super) fn list(&self, k: &str) -> Vec<&str> {
         self.0[k].as_array().into_iter().flatten().filter_map(Value::as_str).collect()
     }
 
@@ -59,9 +76,15 @@ impl Layout {
         self.0["names"][c].as_str().filter(|n| !n.is_empty()).unwrap_or(c)
     }
 
-    /// 出す列を並びの順に。覚えに無い列は後ろ、ロット番号はまだ並べていないときだけ先頭で、隠せない。
+    /// 出す列を並びの順に。ロット番号は隠せない。
     pub fn visible(&self, cols: &[String], lot: &str) -> Vec<String> {
-        let (order, hidden) = (self.list("order"), self.list("hidden"));
+        let hidden = self.list("hidden");
+        self.arranged(cols, lot).into_iter().filter(|c| c == lot || !hidden.contains(&c.as_str())).collect()
+    }
+
+    /// 隠した列も入れた並び。覚えに無い列は後ろ、ロット番号はまだ並べていないときだけ先頭。
+    pub(super) fn arranged(&self, cols: &[String], lot: &str) -> Vec<String> {
+        let order = self.list("order");
         let mut seen = HashSet::new();
         let known = |c: &&str| cols.iter().any(|x| x == c);
         let mut out: Vec<&str> = order.iter().copied().filter(known).chain(cols.iter().map(String::as_str)).collect();
@@ -72,7 +95,7 @@ impl Layout {
                 out.insert(0, c);
             }
         }
-        out.into_iter().filter(|c| *c == lot || !hidden.contains(c)).map(str::to_string).collect()
+        out.into_iter().map(str::to_string).collect()
     }
 
     fn right(&self, c: &str) -> bool {
@@ -85,8 +108,8 @@ impl Layout {
     /// 決めた幅。無ければ、見出しと先頭 40 行の字から決める（数の列はいちばん長い数・字の列は、WHOLE までの短い値は切らず、
     /// 長い文だけ長い 1 割を「…」に任せる）。
     fn width(&self, c: &str, rows: &[Value], pad: f32, measure: Measure) -> (f32, bool) {
-        if let Some(w) = self.0["widths"][c].as_f64().filter(|w| *w > 0.) {
-            return (w as f32, true);
+        if let Some(w) = self.hand(c) {
+            return (w, true);
         }
         let texts: Vec<String> = rows.iter().take(40).map(|r| text(r, c)).collect();
         let mut ws: Vec<f32> = texts.iter().map(|t| measure(t, 13.5, false)).collect();
@@ -113,6 +136,8 @@ impl Layout {
                     right: self.right(&c),
                     lot: is_lot,
                     sort: sorts.iter().position(|s| s.column == c).map(|i| (i, sorts[i].desc)),
+                    locked: self.locked(&c),
+                    tint: None,
                     key: c,
                 }
             })

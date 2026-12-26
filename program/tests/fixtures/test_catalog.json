@@ -3262,6 +3262,22 @@
   "desktop/ui/src/model/list.rs#query_carries_search_and_sorts": {
    "why": "版 3.199.0（GPUI の段 G3-1）: 問い合わせに、表・検索・並べ替え・ページを付ける",
    "mutation": "版 3.199.0 に流した: 並べ替えを問い合わせに付けない → query_carries_search_and_sorts が FAILED"
+  },
+  "desktop/ui/src/model/listcols.rs#a_moved_column_keeps_the_hidden_and_made_ones": {
+   "why": "版 3.200.0（GPUI の段 G3-2a）: 見出しを引いて並びを替えても、隠した列・今の画面で作った計算列の置き場と、ほかの見せ方を失わない",
+   "mutation": "版 3.200.0 に流した: 並びに計算列を入れない／置く所の左右を逆にする → a_moved_column_keeps_the_hidden_and_made_ones が FAILED"
+  },
+  "desktop/ui/src/model/listcols.rs#head_menu_acts_change_the_kept_layout": {
+   "why": "版 3.200.0（GPUI の段 G3-2a）: 右クリックで隠す・出す・固定・自動の後の覚え。ロット番号と最後の 1 列は隠せず、ほかの表の覚えは残る",
+   "mutation": "版 3.200.0 に流した: 「内容に合わせる」で固定を解かない → head_menu_acts_change_the_kept_layout が FAILED"
+  },
+  "desktop/ui/src/model/listcols.rs#head_menu_words": {
+   "why": "版 3.200.0（GPUI の段 G3-2a）: 右クリックの面の言葉（幅の決まり方・色・隠した列）と、色の付いた見出しの字の読める色",
+   "mutation": "版 3.200.0 に流した: 見出しの字をいつも白にする → head_menu_words が FAILED"
+  },
+  "desktop/ui/src/model/listcols.rs#a_dragged_head_lands_by_the_half_under_the_finger": {
+   "why": "版 3.200.0（GPUI の段 G3-2a）: 引いた見出しは指の下の列の左右どちらかに入り、横に送った後は、左に留まる先頭の列の下に潜った列を選ばない",
+   "mutation": "版 3.200.0 に流した: 横に送った後も先頭の列を特別に扱わない → a_dragged_head_lands_by_the_half_under_the_finger が FAILED"
   }
  }
 }
