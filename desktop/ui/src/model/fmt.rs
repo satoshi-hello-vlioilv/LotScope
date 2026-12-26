@@ -203,6 +203,18 @@ pub fn span(from: &str, to: &str) -> String {
     }
 }
 
+/// 字の中の同じ年の期間を短く: "直近 14 日 2026-09-20〜2026-10-03" → "直近 14 日 2026/9/20〜10/3"（年をまたぐ期間はそのまま）。
+pub fn short_range(t: &str) -> String {
+    let day = |x: &str| x.len() == 10 && x.bytes().enumerate().all(|(i, b)| if i == 4 || i == 7 { b == b'-' } else { b.is_ascii_digit() });
+    let short = || {
+        let (a, b) = t.split_once('〜')?;
+        let (head, from) = a.split_at_checked(a.len().checked_sub(10)?)?;
+        let (to, tail) = b.split_at_checked(10)?;
+        (day(from) && day(to) && from[..4] == to[..4]).then(|| format!("{head}{}/{}〜{}{tail}", &from[..4], md(from), md(to)))
+    };
+    short().unwrap_or_else(|| t.to_string())
+}
+
 /// UNIX 秒 → この PC の地域の時刻の "M/D HH:MM"（写しの時刻。0 なら空）。
 pub fn ago(sec: f64) -> String {
     use chrono::{Datelike, Local, TimeZone, Timelike};
@@ -276,6 +288,15 @@ pub(crate) fn round_dec(v: f64, digits: usize, from: Digits) -> (bool, String, S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 明細の札の期間: 同じ年は年を 1 度だけ・年をまたぐ期間と期間でない字はそのまま。
+    #[test]
+    fn a_range_in_one_year_says_the_year_once() {
+        assert_eq!(short_range("直近 14 日 2026-09-20〜2026-10-03"), "直近 14 日 2026/9/20〜10/3");
+        for t in ["2025-12-20〜2026-01-03", "前日 2026-10-02", "L-1〜L-3", "〜", ""] {
+            assert_eq!(short_range(t), t);
+        }
+    }
 
     /// 字は今の画面（Chromium の toLocaleString("ja-JP")・toFixed）で確かめた物。
     #[test]

@@ -1229,7 +1229,7 @@ fn rows(st: &State) -> RowsView {
     let conds = arr(&a["conds"])
         .iter()
         .filter(|c| s(c, "what") != "データ")
-        .map(|c| Cond { what: s(c, "what").into(), value: js_str(&c["value"]), from: s(c, "from").into() })
+        .map(|c| Cond { what: s(c, "what").into(), value: super::fmt::short_range(&js_str(&c["value"])), from: s(c, "from").into() })
         .collect();
     let notes = if deep { Vec::new() } else { arr(&a["notes"]).iter().map(js_str).collect() };
     let parts = arr(&a["parts"]);

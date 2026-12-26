@@ -150,6 +150,8 @@
   }
 
   /* ---------------- 描く ---------------- */
+  /** 札の期間は、同じ年なら短く: 2026-09-20〜2026-10-03 → 2026/9/20〜10/3（1280 で終わりの日と「あと n 列」が切れた。版 3.197.0） */
+  const shortRange = (t) => String(t == null ? "" : t).replace(/(\d{4})-(\d\d)-(\d\d)〜\1-(\d\d)-(\d\d)/, (_, y, m, d, m2, d2) => `${y}/${+m}/${+d}〜${+m2}/${+d2}`);
   function cellName(s) {
     const a = s.ans || {};
     const cs = (a.conds || []).filter((c) => c.from === "cell").map((c) => c.value);
@@ -311,7 +313,7 @@
     if (!a) { inn.innerHTML = rv.err ? `<p class="dd-msg is-err">${esc(rv.err)}</p>` : '<p class="dd-msg">元の行を読んでいます…</p>'; return; }
     if (a.unsupported) { inn.innerHTML = `<div class="dd-ttl"><h2>${esc(s.shownText || s.title)}</h2></div><p class="dd-msg is-no">${esc(a.unsupported)}</p>`; return; }
     const { cols, empty } = columnsOf(rv), rows = rv.rows;
-    const conds = (a.conds || []).filter((c) => c.what !== "データ").map((c) => `<span class="dd-c${c.from === "cell" ? " is-cell" : c.from === "path" ? " is-path" : ""}" title="${c.from === "cell" ? "この数の行・列" : c.from === "path" ? "分析で絞った所" : c.from === "filter" ? "パネルの条件" : "パネル・スライサーの決まり"}"><i>${esc(c.what)}</i>${esc(c.value)}</span>`).join("");
+    const conds = (a.conds || []).filter((c) => c.what !== "データ").map((c) => `<span class="dd-c${c.from === "cell" ? " is-cell" : c.from === "path" ? " is-path" : ""}" title="${c.from === "cell" ? "この数の行・列" : c.from === "path" ? "分析で絞った所" : c.from === "filter" ? "パネルの条件" : "パネル・スライサーの決まり"}"><i>${esc(c.what)}</i>${esc(shortRange(c.value))}</span>`).join("");
     const notes = s.path.length || s.sel ? "" : (a.notes || []).map((n) => `<p class="dd-note">${esc(n)}</p>`).join("");
     const one = a.parts && a.parts.length === 1 && Array.isArray(a.parts[0].rowids);
     const why = !one ? (a.parts && a.parts.length > 1 ? "設備をまたぐ明細は、一覧の 1 つの画面に入りません（Excel に出力で全部の行を出せます）" : "この表は行の番号が無いので、一覧で同じ行を開けません") : "";

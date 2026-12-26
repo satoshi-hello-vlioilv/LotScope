@@ -3174,6 +3174,10 @@
   "desktop/ui/src/model/long.rs#a_full_legend_drops_lines_named_on_the_chart": {
    "why": "詰めても入らない凡例は、線の札に名のある平均線を外して系列の名を全部残す",
    "mutation": "2026-12-26 狭くても平均線を凡例に残すと落ちる"
+  },
+  "desktop/ui/src/model/fmt.rs#a_range_in_one_year_says_the_year_once": {
+   "why": "明細の札の期間は同じ年なら年を 1 度だけ言い、年をまたぐ期間はそのまま",
+   "mutation": "2026-12-26 年をまたぐ期間も縮めると落ちる"
   }
  }
 }
