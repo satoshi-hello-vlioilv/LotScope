@@ -8,6 +8,7 @@ pub mod dnd;
 pub mod drill;
 pub mod gantt;
 pub mod header;
+pub mod list;
 pub mod long;
 pub mod look;
 pub mod lotface;

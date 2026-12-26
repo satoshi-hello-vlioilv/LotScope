@@ -26,20 +26,24 @@ fn parse_size(s: &str) -> Option<(f32, f32)> {
 /// 撮る状態（ダッシュボード〈最初の画面〉と、押す操作の筋書き act<n>）。
 const STATES: [&str; 1] = ["dash"];
 
-/// 押す操作の筋書き（gpui_dash_acts.json の acts）。
-fn acts() -> Vec<serde_json::Value> {
-    let f = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../program/tests/fixtures/gpui_dash_acts.json");
+/// 押す操作の筋書き（gpui_<画面>_acts.json の acts）。
+fn acts(screen: &str) -> Vec<serde_json::Value> {
+    let f = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../program/tests/fixtures/gpui_{screen}_acts.json"));
     let doc: serde_json::Value =
         serde_json::from_slice(&std::fs::read(f).expect("筋書きの表が読めません")).expect("筋書きの表が JSON ではありません");
     doc["acts"].as_array().cloned().unwrap_or_default()
 }
 
-/// 状態の手順（dash は無し・act<n> は筋書きの手順。知らない状態は None）。
-fn steps_of(state: &str, acts: &[serde_json::Value]) -> Option<Vec<String>> {
+/// 状態の手順（dash は無し・act<n> はダッシュボード、list<n> は一覧の筋書きの手順。知らない状態は None）。
+fn steps_of(state: &str, [dash, list]: &[Vec<serde_json::Value>; 2]) -> Option<Vec<String>> {
     if STATES.contains(&state) {
         return Some(Vec::new());
     }
-    let n: usize = state.strip_prefix("act")?.parse().ok()?;
+    let (acts, n) = match state.strip_prefix("list") {
+        Some(n) => (list, n),
+        None => (dash, state.strip_prefix("act")?),
+    };
+    let n: usize = n.parse().ok()?;
     let a = acts.get(n.checked_sub(1)?)?;
     Some(a["steps"].as_array()?.iter().filter_map(|s| s.as_str().map(str::to_string)).collect())
 }
@@ -51,9 +55,9 @@ fn main() {
     let sizes: Vec<(f32, f32)> =
         arg("--sizes").unwrap_or_else(|| "1728x1152,1536x864,1280x720".into()).split(',').filter_map(parse_size).collect();
     let states: Vec<String> = arg("--states").unwrap_or_else(|| STATES.join(",")).split(',').map(str::to_string).collect();
-    let acts = acts();
+    let acts = [acts("dash"), acts("list")];
     if let Some(bad) = states.iter().find(|s| steps_of(s, &acts).is_none()) {
-        eprintln!("知らない状態です: {bad}（撮れる状態: {}・act1〜act{}）", STATES.join("・"), acts.len());
+        eprintln!("知らない状態です: {bad}（撮れる状態: {}・act1〜act{}・list1〜list{}）", STATES.join("・"), acts[0].len(), acts[1].len());
         std::process::exit(2);
     }
     let variant =

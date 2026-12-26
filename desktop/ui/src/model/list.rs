@@ -116,10 +116,16 @@ impl Layout {
     }
 }
 
-/// セルの字（元の値のまま。空は空の字）。
+/// セルの字（元の値のまま。空は空の字）。数は今の画面と同じく、小数の誤差を見せず（有効 12 桁）、大きな整数は JavaScript の数の字。
 pub fn text(row: &Value, c: &str) -> String {
     match &row[c] {
         Value::Null => String::new(),
+        Value::Number(n) => match n.as_f64() {
+            Some(f) if f.fract() != 0. => js_str(&json!(format!("{f:.11e}").parse::<f64>().unwrap_or(f))),
+            // 2 の 53 乗を超える整数は、JavaScript の数と同じ値に丸める（-0 は 0）
+            Some(f) if f.abs() < 1e21 => format!("{}", if f == 0. { 0. } else { f }),
+            _ => js_str(&row[c]),
+        },
         v => js_str(v),
     }
 }
@@ -196,8 +202,71 @@ pub fn query(table: &str, search: &str, sorts: &[Sort], page: usize, size: usize
 /// 覚えに並べ替えを書く（tpa.lotlist.sorts.v1 の、この表のぶん。空なら消す）。
 pub fn keep_sorts(all: &Value, table: &str, sorts: &[Sort]) -> Value {
     let mut m: Map<String, Value> = all.as_object().cloned().unwrap_or_default();
-    m.insert(table.to_string(), sorts_json(sorts));
+    if sorts.is_empty() {
+        m.remove(table);
+    } else {
+        m.insert(table.to_string(), sorts_json(sorts));
+    }
     Value::Object(m)
+}
+
+/// 元データの札（字・強め方）。loaded は、いま出している一覧を読んだときの写しの時刻（copiedAt）。
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
+pub enum Mood {
+    Plain,
+    /// 新しい版を取り込んだ（押すと表示を更新）
+    New,
+    Warn,
+}
+
+/// 時刻の札の字（月/日 時:分。この PC の時計）。
+fn hm(sec: f64) -> String {
+    use chrono::{Datelike, Local, TimeZone, Timelike};
+    match Local.timestamp_opt(sec as i64, 0).single() {
+        Some(t) if sec != 0. => format!("{}/{:02} {:02}:{:02}", t.month(), t.day(), t.hour(), t.minute()),
+        _ => String::new(),
+    }
+}
+
+/// データの古さ（48 時間未満は時間で・ほかは日で）。
+fn age(h: f64) -> String {
+    if h < 48. {
+        format!("{}時間前", (h + 0.5).floor())
+    } else {
+        format!("{}日前", (h / 24.).floor())
+    }
+}
+
+pub fn fresh(source: &Value, loaded: Option<f64>) -> (String, Mood) {
+    if !source.is_object() {
+        return ("元データ 確認中".into(), Mood::Plain);
+    }
+    let on = |k: &str| source[k].as_bool() == Some(true);
+    let at = hm(source["at"].as_f64().unwrap_or(0.));
+    let newer = loaded.zip(source["copiedAt"].as_f64()).is_some_and(|(l, c)| c > l + 0.5);
+    if on("stale") {
+        let old = source["ageHours"].as_f64().map(age).unwrap_or_default();
+        (format!("元データが古い {at}（{old}）"), Mood::Warn)
+    } else if !on("mirrored") {
+        let t = if on("unreachable") {
+            "共有に届きません（写しもまだありません）"
+        } else {
+            "共有から手元へ写しています（写し終えると一覧が出ます）"
+        };
+        (t.into(), Mood::Warn)
+    } else if newer {
+        (format!("新しい版を取り込みました（{at}）・押すと表示を更新"), Mood::New)
+    } else if on("unreachable") {
+        (format!("共有に届きません・前の写し（{at}）を表示中"), Mood::Warn)
+    } else {
+        (format!("元データ {at}"), Mood::Plain)
+    }
+}
+
+/// 並べ替えの札の字（「重量 ▼ › 板厚 ▲」）。
+pub fn sort_words(sorts: &[Sort], layout: &Layout) -> String {
+    let one = |s: &Sort| format!("{} {}", layout.label(&s.column), if s.desc { "▼" } else { "▲" });
+    sorts.iter().map(one).collect::<Vec<_>>().join(" › ")
 }
 
 /// 読んだページ（とびとび）。行の番号は 0 から、ページの番号も 0 から。
@@ -285,6 +354,16 @@ mod tests {
     }
 
     #[test]
+    fn cell_words_match_the_web() {
+        let t = |v: Value| text(&json!({"a": v}), "a");
+        assert_eq!(t(json!(0.1 + 0.2)), "0.3", "小数の誤差を見せない");
+        assert_eq!(t(json!(4963.914811584558)), "4963.91481158");
+        assert_eq!(t(json!(-0.0)), "0");
+        assert_eq!(t(json!(12345678901234567_i64)), "12345678901234568", "Web の画面と同じ値");
+        assert_eq!((t(json!(1415.0)), t(json!("1e-05")), t(Value::Null)), ("1415".into(), "1e-05".into(), String::new()));
+    }
+
+    #[test]
     fn numerals() {
         for t in ["1", "-1,234.5", ".5", "1e-05", "+3E+2"] {
             assert!(numeral(t), "{t}");
@@ -305,6 +384,17 @@ mod tests {
         assert_eq!(click_sort(&two, "重量", false).unwrap(), vec![Sort { column: "重量".into(), desc: false }], "ただ押すと、その列だけ");
         let four = click_sort(&click_sort(&two, "c", true).unwrap(), "d", true).unwrap();
         assert!(click_sort(&four, "e", true).is_err(), "上限は 4 つ");
+    }
+
+    #[test]
+    fn fresh_words() {
+        let src = |v: Value| fresh(&v, Some(100.)).1;
+        assert_eq!(src(json!({"mirrored": true, "at": 1.0, "copiedAt": 100.0})), Mood::Plain);
+        assert_eq!(src(json!({"mirrored": true, "at": 1.0, "copiedAt": 101.0})), Mood::New);
+        assert_eq!(src(json!({"mirrored": false})), Mood::Warn);
+        let (t, m) = fresh(&json!({"mirrored": true, "stale": true, "ageHours": 50.0}), None);
+        assert!(t.ends_with("（2日前）") && m == Mood::Warn, "{t}");
+        assert_eq!(fresh(&Value::Null, None).0, "元データ 確認中");
     }
 
     #[test]
