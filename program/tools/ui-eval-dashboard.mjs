@@ -192,7 +192,10 @@ try {
   const head8 = await p.evaluate((sel) => document.querySelector(`${sel} thead tr:first-child th[colspan] small`)?.textContent, P("board"));
   check(`⑧ ① の条件（製造材質 ＝ A1100）で、① の計がサーバーと同じ（${want8}）に減る`, num(head8) === want8 && want8 < wipTotal, { head8, want8 });
   const meta8 = await p.evaluate((sel) => document.querySelector(`${sel} .db-meta`)?.textContent || "", P("board"));
-  check("⑧ 表の上の添え書きで、条件が効いていると分かる（① の所に「条件 1」・② には出ない）", /^[^　]*条件 1/.test(meta8) && !/　.*条件/.test(meta8), { meta8 });
+  // 添え書きは全角の空きで区切る。頭に隠した設備の知らせ（版 3.196.0）、続いてまとまりごと（① 仕掛・② 実績）
+  const [hid8, ...of8] = meta8.split("　");
+  check("⑧ 表の上の添え書きの頭で、隠した設備（XYZ）が分かる", /^隠した設備 1（XYZ/.test(hid8), { meta8 });
+  check("⑧ 表の上の添え書きで、条件が効いていると分かる（① の所に「条件 1」・② には出ない）", of8.length === 2 && /条件 1$/.test(of8[0]) && !/条件/.test(of8[1]), { meta8 });
   await p.click("[data-de-apply]"); await sleep(800);
   const b8 = (await layout(p)).panels.find((x) => x.id === "board");
   check("⑧ 当てると組みに入る（名前の順・隠す XYZ・① は数だけ・条件 1 つ）",
