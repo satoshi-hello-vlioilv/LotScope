@@ -1,0 +1,769 @@
+//! 品質の一覧（段 G3-1: 検索・件数・元データの時刻・表・並べ替え）。決まりは model::list、ここは描くことと問い合わせ。
+//!
+//! 表は見えている行だけを描く。送る箱（GPUI の overflow_scroll）の中に全部の行の高さの箱を置き、見えている行だけをその位置に置く。
+//! 見出しと左に固定した列は、横に送った分だけ戻して同じ所に留める。まだ読んでいない行は、そのページを尋ねて、届くまで空けておく。
+
+use crate::api::{api, Res};
+use crate::memo;
+use crate::model::list::{self, Col, Layout, Mood, Pages, Sort};
+use crate::model::tabs;
+use crate::probe::{self, Row};
+use crate::theme::{fs, pal, u, GAP, HEADER_H, RADIUS};
+use crate::widgets::{
+    alpha, drop_list, edit_field, hex, line, path_icon, primary_btn, select_box, select_list, select_opt, shadow_sm, text_w,
+};
+use gpui::prelude::*;
+use gpui::{div, px, Context, Div, Entity, FontWeight, MouseButton, Pixels, Point, ScrollHandle, Task, Window};
+use gpui_component::input::{InputEvent, InputState};
+use serde_json::Value;
+use std::ops::Range;
+use std::time::Duration;
+
+/// 1 行・見出しの高さ（今の画面の行間「ふつう」）
+const ROW: f32 = 28.;
+const HEAD: f32 = 27.;
+/// 一度に読む行の数（1 ページ）
+const PAGE: usize = 500;
+/// 検索を打ち終えてから引くまで
+const DEBOUNCE: Duration = Duration::from_millis(280);
+/// 共有から手元へ写している間、引き直すまで
+const RETRY: Duration = Duration::from_secs(4);
+/// 元データの新しい版を確かめる間
+const POLL: Duration = Duration::from_secs(20);
+/// 送り棒の溝
+const BAR: f32 = 12.;
+/// 虫眼鏡（検索の欄）
+const LENS: &str = "M13.9 8.5A5.4 5.4 0 1 1 3.1 8.5A5.4 5.4 0 1 1 13.9 8.5M12.6 12.6L17.5 17.5";
+/// 当たる行が無い・読めないときの知らせの地（今の画面の .ll-note）
+const NOTE: u32 = 0xfff6e6;
+/// 縞・乗せた行（今の画面の一覧と同じ色）
+const ODD: u32 = 0xfafcfd;
+const HOVER: u32 = 0xeef6f8;
+
+/// 引いている送り棒（縦か・つかんだ所の、つまみの頭からの距離）
+#[derive(Clone, Copy)]
+struct Grip {
+    vertical: bool,
+    from: f32,
+}
+
+pub struct ListView {
+    ui_state: Value,
+    pub table: String,
+    names: Vec<String>,
+    lot: String,
+    source: Value,
+    loaded: Option<f64>,
+    pub sorts: Vec<Sort>,
+    pub search: String,
+    /// 読めない訳と、いま写している途中か（待てば出る）
+    error: String,
+    copying: bool,
+    tables: Vec<String>,
+    pick_table: bool,
+    pages: Pages,
+    /// 列の並びと幅（先頭のページの字を測って決める。読み直すまで替わらないので、描くたびに測らない）
+    cols: Vec<Col>,
+    /// 問い合わせの番号（追い越された古い答えを捨てる）
+    seq: usize,
+    busy: bool,
+    /// 次に読み直したとき、いちばん上へ戻さず、いまの所に留まる
+    stay: bool,
+    field: Entity<InputState>,
+    timer: Option<Task<()>>,
+    scroll: ScrollHandle,
+    grip: Option<Grip>,
+    /// 言うことがあるとき、件数の行に出す（並べ替えのキーの上限 など）
+    say: String,
+}
+
+/// 見せる値（Web の画面の DOM の字と突き合わせる）。
+#[derive(serde::Serialize)]
+pub struct Vm {
+    pub count: String,
+    pub table: String,
+    pub fresh: (String, Mood),
+    pub sorts: String,
+    pub cols: Vec<Col>,
+    /// 見えている行の番号と、列ごとの字（読んでいない行は None）
+    pub rows: Vec<(usize, Option<Vec<String>>)>,
+    pub note: String,
+}
+
+impl ListView {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let field = cx.new(|cx| InputState::new(window, cx).placeholder("一覧を検索"));
+        cx.subscribe_in(&field, window, |me, st, ev: &InputEvent, _, cx| {
+            let wait = match ev {
+                InputEvent::Change => DEBOUNCE,
+                InputEvent::PressEnter { .. } => Duration::ZERO,
+                _ => return,
+            };
+            let text = st.read(cx).value().trim().to_string();
+            if text != me.search {
+                me.search_later(text, wait, cx);
+            }
+        })
+        .detach();
+        cx.spawn(async move |this, cx| loop {
+            cx.background_executor().timer(POLL).await;
+            let Ok(task) = this.update(cx, |me, cx| {
+                let q = crate::api::q(&[("table", &me.table)]);
+                api(cx).send_keep(cx, "GET", "/api/lotlist/source", q, Value::Null)
+            }) else {
+                return;
+            };
+            if let Ok(d) = task.await {
+                let _ = this.update(cx, |me, cx| {
+                    let s = if d["source"].is_object() { &d["source"] } else { &d };
+                    if d["error"].is_null() && *s != me.source {
+                        me.source = s.clone();
+                        cx.notify();
+                    }
+                });
+            }
+        })
+        .detach();
+        let first = api(cx).get(cx, "/api/ui-state", String::new());
+        cx.spawn(async move |this, cx| {
+            let got = first.await;
+            let _ = this.update(cx, |me, cx| {
+                me.ui_state = got.unwrap_or(Value::Null);
+                me.table = tabs::memo(&me.ui_state, "tpa.lotlist.table.v1").as_str().unwrap_or("").to_string();
+                me.sorts = me.kept();
+                me.reload(cx);
+            });
+        })
+        .detach();
+        Self {
+            ui_state: Value::Null,
+            table: String::new(),
+            names: Vec::new(),
+            lot: String::new(),
+            source: Value::Null,
+            loaded: None,
+            sorts: Vec::new(),
+            search: String::new(),
+            error: String::new(),
+            copying: false,
+            tables: Vec::new(),
+            pick_table: false,
+            pages: Pages::new(PAGE),
+            cols: Vec::new(),
+            seq: 0,
+            busy: true,
+            stay: false,
+            field,
+            timer: None,
+            scroll: ScrollHandle::new(),
+            grip: None,
+            say: String::new(),
+        }
+    }
+
+    /// すぐ打てるように、検索の欄へ焦点を移す（タブで開いたとき）。
+    pub fn focus(&self, window: &mut Window, cx: &mut Context<Self>) {
+        self.field.update(cx, |f, cx| f.focus(window, cx));
+    }
+
+    /// この表の覚えた並べ替え。
+    fn kept(&self) -> Vec<Sort> {
+        let mut s = list::sorts_of(&tabs::memo(&self.ui_state, "tpa.lotlist.sorts.v1")[&self.table]);
+        s.truncate(list::MAX_SORTS);
+        s
+    }
+
+    fn search_later(&mut self, text: String, wait: Duration, cx: &mut Context<Self>) {
+        let hold = api(cx).hold();
+        self.timer = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(wait).await;
+            let _ = this.update(cx, |me, cx| {
+                me.search = text;
+                me.reload(cx);
+            });
+            drop(hold);
+        }));
+    }
+
+    /// 条件が変わった: いちばん上から読み直す（届くまでは前の表を出したまま、淡くする）。
+    fn reload(&mut self, cx: &mut Context<Self>) {
+        self.seq += 1;
+        self.busy = true;
+        self.say.clear();
+        self.ask(0, cx);
+        cx.notify();
+    }
+
+    fn ask(&mut self, page: usize, cx: &mut Context<Self>) {
+        let seq = self.seq;
+        let q = list::query(&self.table, &self.search, &self.sorts, page + 1, PAGE);
+        let task = api(cx).send_keep(cx, "GET", "/api/lotlist", q, Value::Null);
+        cx.spawn(async move |this, cx| {
+            let got = task.await;
+            let _ = this.update(cx, |me, cx| {
+                if seq == me.seq {
+                    me.take(page, got, cx);
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn take(&mut self, page: usize, got: Res<Value>, cx: &mut Context<Self>) {
+        let first = self.busy;
+        let mut d = match got {
+            Ok(d) if d["error"].is_null() => d,
+            other => {
+                let d = other.unwrap_or_else(|e| serde_json::json!({"error": e}));
+                let words = d["error"].as_str().unwrap_or("").to_string();
+                if first {
+                    self.copying = d["kind"] == "copying";
+                    if self.copying {
+                        self.retry(cx);
+                    }
+                    self.error = words;
+                    self.busy = false;
+                    self.pages = Pages::new(PAGE);
+                } else {
+                    self.fail_later(page, cx);
+                    self.say = format!("続きを読めませんでした: {words}");
+                }
+                return;
+            }
+        };
+        let rows = match d["rows"].take() {
+            Value::Array(a) => a,
+            _ => Vec::new(),
+        };
+        if !first {
+            if d["source"]["copiedAt"].as_f64() != self.loaded {
+                // 送っている間に新しい版を取り込んだ: 前の版の行と混ぜず、いまの所のまま読み直す
+                self.stay = true;
+                return self.reload(cx);
+            }
+            self.say.clear();
+            self.pages.put(page, rows);
+            return;
+        }
+        self.busy = false;
+        self.error.clear();
+        self.copying = false;
+        let words = |k: &str| d[k].as_array().into_iter().flatten().filter_map(|c| c.as_str().map(str::to_string)).collect::<Vec<_>>();
+        self.tables = words("tables");
+        self.names = words("columns");
+        let text = |k: &str| d[k].as_str().unwrap_or("").to_string();
+        let guessed = self.table.is_empty();
+        self.table = text("table");
+        self.lot = text("lotColumn");
+        self.sorts = list::sorts_of(&d["sorts"]);
+        self.source = d["source"].take();
+        self.loaded = self.source["copiedAt"].as_f64();
+        self.pages = Pages::new(PAGE);
+        self.pages.count = d["count"].as_u64().unwrap_or(0) as usize;
+        self.pages.put(0, rows);
+        self.cols.clear();
+        if !std::mem::take(&mut self.stay) {
+            self.scroll.set_offset(Point { x: self.scroll.offset().x, y: px(0.) });
+        }
+        // 表が初めて決まったら、その表の覚えた並べ替えで引き直す
+        if guessed && !self.kept().is_empty() {
+            self.sorts = self.kept();
+            self.reload(cx);
+        }
+    }
+
+    /// 読めなかった続きのページは、間を空けてから尋ね直す（すぐ尋ねると、共有が切れている間ずっと問い合わせ続ける）。
+    fn fail_later(&mut self, page: usize, cx: &mut Context<Self>) {
+        let seq = self.seq;
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(RETRY).await;
+            let _ = this.update(cx, |me, cx| {
+                if seq == me.seq {
+                    me.pages.fail(page);
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// 写し終えるのを待って引き直す（待つ間に条件が変わったら、そちらの問い合わせに任せる）。
+    fn retry(&mut self, cx: &mut Context<Self>) {
+        let seq = self.seq;
+        self.timer = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(RETRY).await;
+            let _ = this.update(cx, |me, cx| {
+                if seq == me.seq {
+                    me.reload(cx);
+                }
+            });
+        }));
+    }
+
+    /// 表を替える（並べ替えは、その表の覚えに入れ替わる。検索はそのまま）。
+    fn choose(&mut self, table: String, cx: &mut Context<Self>) {
+        self.pick_table = false;
+        if table != self.table {
+            self.table = table;
+            memo::set(cx, &mut self.ui_state, "tpa.lotlist.table.v1", &Value::from(self.table.as_str()));
+            self.sorts = self.kept();
+            self.reload(cx);
+        }
+        cx.notify();
+    }
+
+    /// 検索を外して全件を見る。
+    fn clear(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.search.clear();
+        self.field.update(cx, |f, cx| f.set_value("", window, cx));
+        self.reload(cx);
+    }
+
+    pub fn press_head(&mut self, column: &str, shift: bool, cx: &mut Context<Self>) {
+        match list::click_sort(&self.sorts, column, shift) {
+            Ok(s) => self.set_sorts(s, cx),
+            Err(e) => {
+                self.say = e;
+                cx.notify();
+            }
+        }
+    }
+
+    fn set_sorts(&mut self, sorts: Vec<Sort>, cx: &mut Context<Self>) {
+        self.sorts = sorts;
+        let key = "tpa.lotlist.sorts.v1";
+        let all = list::keep_sorts(&tabs::memo(&self.ui_state, key), &self.table, &self.sorts);
+        memo::set(cx, &mut self.ui_state, key, &all);
+        self.reload(cx);
+    }
+
+    /// 共有に新しい版があるか確かめて読み直す（新しい版を取り込んであれば、表示を更新するだけ）。
+    fn refresh(&mut self, cx: &mut Context<Self>) {
+        if list::fresh(&self.source, self.loaded).1 == Mood::New {
+            return self.reload(cx);
+        }
+        let task = api(cx).send_keep(cx, "POST", "/api/lotlist/refresh", String::new(), Value::Null);
+        cx.spawn(async move |this, cx| {
+            let got = task.await;
+            let _ = this.update(cx, |me, cx| {
+                if let Some(e) = got.as_ref().map_or_else(|e| Some(e.clone()), |d| d["error"].as_str().map(str::to_string)) {
+                    me.say = e;
+                    cx.notify();
+                } else {
+                    me.reload(cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// 見えている行の番号（上下の端は、欠けて見える行も入れる）。
+    fn seen(&self, h: f32) -> Range<usize> {
+        let top = (-self.scroll.offset().y.as_f32()).max(0.);
+        let from = (top / ROW) as usize;
+        from.min(self.pages.count)..(((top + h) / ROW).ceil() as usize).min(self.pages.count)
+    }
+
+    /// いま窓に見えている物の見せる値（突き合わせの道具が読む）。
+    pub fn shown(&self, win: (f32, f32), measure: crate::model::screen::Measure) -> Vm {
+        let cols = self.columns(measure);
+        let all = 0..cols.len();
+        self.view_model(self.seen(Self::body(win).1), cols, all)
+    }
+
+    fn columns(&self, measure: crate::model::screen::Measure) -> Vec<Col> {
+        let pad = list::cell_pad(&self.ui_state);
+        Layout::of(&self.ui_state, &self.table).cols(&self.names, &self.lot, self.pages.first(), &self.sorts, pad, measure)
+    }
+
+    /// seen の行・part の列の字まで（描く所は、窓に見えている列だけ）。
+    fn view_model(&self, seen: Range<usize>, cols: Vec<Col>, part: Range<usize>) -> Vm {
+        let layout = Layout::of(&self.ui_state, &self.table);
+        let texts = |r: &Value| cols[part.clone()].iter().map(|c| list::text(r, &c.key)).collect::<Vec<_>>();
+        let rows = seen.map(|i| (i, self.pages.row(i).map(texts))).collect();
+        let note = if !self.error.is_empty() {
+            let head = if self.copying {
+                "共有から手元へ写しています。写し終えると一覧が出ます。"
+            } else {
+                "品質異常を読めませんでした。"
+            };
+            format!("{head}{}", self.error)
+        } else if self.names.is_empty() {
+            "品質データを読んでいます…".into()
+        } else if self.pages.count > 0 {
+            String::new()
+        } else if self.search.is_empty() {
+            "この表に行がありません。".into()
+        } else {
+            format!("検索・絞り込みに当たる行がありません。いま効いているもの: 一覧を検索「{}」", self.search)
+        };
+        Vm {
+            count: format!("全 {}件", crate::model::fmt::num(self.pages.count as f64)),
+            table: self.table.clone(),
+            fresh: list::fresh(&self.source, self.loaded),
+            sorts: list::sort_words(&self.sorts, &layout),
+            cols,
+            rows,
+            note,
+        }
+    }
+
+    /// 表の箱の大きさ（窓の大きさから。上の段と件数の行の分を引く）。
+    fn body(win: (f32, f32)) -> (f32, f32) {
+        let top = HEADER_H + GAP + 12. + 46. + 40.;
+        (win.0 - 2. * GAP - 34., (win.1 - top - GAP - 16. - HEAD).max(ROW))
+    }
+
+    fn head(&self, vm: &Vm, part: Range<usize>, sx: f32, pad: f32, cx: &mut Context<Self>) -> Div {
+        // 左に固定した先頭の列は、横に送った後だけ別に描く。ほかの列はその右から（左上の丸い角に、下へ潜った列を出さない）
+        let still = vm.cols.first().filter(|_| sx > 0.);
+        let from = still.map_or(0., |c| c.width);
+        let mut row = Row::new(div().absolute().top_0().left(u(-sx - from)).h(u(HEAD)).flex()).sideways();
+        let cell = |c: &Col, cx: &mut Context<Self>| {
+            let key = c.key.clone();
+            div()
+                .id(gpui::ElementId::Name(format!("lh-{key}").into()))
+                .relative()
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .w(u(c.width))
+                .h(u(HEAD))
+                // 並べ替えの印は、左右の余白を使って置く（列名を「…」に縮めない）
+                .px(u(if c.sort.is_some() { 3. } else { pad }))
+                .when(vm.cols.first() == Some(c), |d| d.rounded_tl(u(7.)))
+                .border_r_1()
+                .border_color(alpha(pal::ON_FILL, 0.18))
+                .bg(hex(if c.lot { pal::H_INPUT } else { pal::H_META }))
+                .text_color(hex(pal::ON_FILL))
+                .text_size(u(13.))
+                .font_weight(FontWeight::BOLD)
+                .cursor_pointer()
+                .hover(|s| s.opacity(0.88))
+                .child(div().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().child(c.label.clone()))
+                .when_some(c.sort, |d, (n, desc)| {
+                    // 並べ替えている列: 琥珀の下線と、向き（2 つ以上なら順番も）
+                    let n = if self.sorts.len() > 1 { (n + 1).to_string() } else { String::new() };
+                    let mark = format!("{}{n}", if desc { "▼" } else { "▲" });
+                    d.child(div().absolute().left_0().right_0().bottom_0().h(u(3.)).bg(hex(pal::ACCENT)))
+                        .child(div().flex_none().ml(u(2.)).text_size(u(10.5)).child(mark))
+                })
+                .on_click(cx.listener(move |me, ev: &gpui::ClickEvent, _, cx| me.press_head(&key, ev.modifiers().shift, cx)))
+        };
+        // 見えている列だけを、中身の行と同じ置き方で（左の列の分は 1 つの空き。列ごとに置くと画素の丸めが積もり、中身とずれる）
+        let before = vm.cols[..part.start].iter().map(|c| c.width).sum::<f32>();
+        row = row.child(div().flex_none().w(u(before)), None);
+        for c in &vm.cols[part] {
+            row = row.child(cell(c, cx), Some(probe::id("lh", Some(&c.key))));
+        }
+        // 列は右の溝（縦の送り棒の上）の手前で切る。右上の丸い角に、切れない四角の列を重ねない
+        let out = div().absolute().top_0().left(u(from)).right(u(BAR)).h(u(HEAD)).overflow_hidden().child(row.done());
+        let still = still.map(|c| div().absolute().top_0().left_0().child(cell(c, cx)));
+        div().relative().flex_none().h(u(HEAD)).w_full().rounded_t(u(7.)).bg(hex(pal::H_META)).child(out).children(still)
+    }
+
+    fn cell(c: &Col, text: &str, pad: f32) -> Div {
+        let d = div().flex_none().w(u(c.width)).h_full().px(u(pad)).flex().items_center().border_b_1().border_color(hex(pal::LINE_SOFT));
+        let d = if c.right { d.justify_end() } else { d };
+        let t = div().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().child(text.to_string());
+        // ロット番号は、押すと計算へ取り込むのを移す段（G5）まで、押せる印（下線・虫眼鏡）を付けない
+        d.child(if c.lot { t.text_size(u(14.)).font_weight(FontWeight::EXTRA_BOLD).text_color(hex(pal::H_INPUT)) } else { t })
+    }
+
+    fn rows(&self, vm: &Vm, part: Range<usize>, sx: f32, pad: f32) -> Vec<Div> {
+        let width = |cs: &[Col]| cs.iter().map(|c| c.width).sum::<f32>();
+        let (before, all) = (width(&vm.cols[..part.start]), width(&vm.cols));
+        let one = |(i, texts): &(usize, Option<Vec<String>>)| {
+            let bg = hex(if i % 2 == 1 { ODD } else { pal::SURFACE });
+            let row = div().absolute().left_0().top(u(*i as f32 * ROW)).w(u(all)).h(u(ROW)).flex().bg(bg).hover(|s| s.bg(hex(HOVER)));
+            let Some(texts) = texts else {
+                return row.border_b_1().border_color(hex(pal::LINE_SOFT));
+            };
+            let cells = vm.cols[part.clone()].iter().zip(texts).map(|(c, t)| Self::cell(c, t, pad));
+            let row = row.child(div().flex_none().w(u(before))).children(cells);
+            let still = vm.cols.first().filter(|_| sx > 0.).zip(self.pages.row(*i)).map(|(c, r)| {
+                let edge = div().absolute().top_0().left(u(sx)).h_full().border_r_1().border_color(hex(pal::LINE)).bg(bg);
+                edge.child(Self::cell(c, &list::text(r, &c.key), pad))
+            });
+            row.children(still)
+        };
+        vm.rows.iter().map(one).collect()
+    }
+
+    /// 溝の長さ。縦と横の溝が角で重ならないよう、縦は横の棒があるときその分、横はいつも縦の溝の分だけ短い。
+    fn track(&self, vertical: bool, see: f32) -> f32 {
+        if vertical && self.scroll.max_offset().x.as_f32() < 0.5 {
+            see
+        } else {
+            see - BAR
+        }
+    }
+
+    /// 送り棒 1 本。(see, all) は見える長さと全部の長さ。
+    fn bar(&self, vertical: bool, (see, all): (f32, f32), cx: &mut Context<Self>) -> Option<Div> {
+        let id = if vertical { "ll-vbar" } else { "ll-hbar" };
+        if all <= see + 0.5 {
+            return None;
+        }
+        let len = self.track(vertical, see);
+        let o = self.scroll.offset();
+        let at = -(if vertical { o.y } else { o.x }).as_f32();
+        let thumb = (len * see / all).max(32.);
+        let pos = (at / (all - see)).clamp(0., 1.) * (len - thumb);
+        let t = div().absolute().rounded(u(999.)).bg(hex(pal::FAINT)).hover(|s| s.bg(hex(pal::MUTED)));
+        let track = div().absolute().bg(hex(pal::SURFACE_4)).occlude();
+        let (track, t) = if vertical {
+            (track.top(u(HEAD)).right_0().w(u(BAR)).h(u(len)), t.top(u(pos)).left(u(2.)).w(u(BAR - 4.)).h(u(thumb)))
+        } else {
+            (track.left_0().bottom_0().h(u(BAR)).w(u(len)), t.left(u(pos)).top(u(2.)).h(u(BAR - 4.)).w(u(thumb)))
+        };
+        let start = if vertical { self.scroll.bounds().top() } else { self.scroll.bounds().left() }.as_f32();
+        Some(Row::new(track).child(t, Some(id.into())).done().on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |me, ev: &gpui::MouseDownEvent, _, cx| {
+                let p = if vertical { ev.position.y } else { ev.position.x }.as_f32() - start;
+                // つまみの上ならつかんだ所のまま、溝ならつまみの真ん中をそこへ
+                let from = if (pos..=pos + thumb).contains(&p) { p - pos } else { thumb / 2. };
+                me.grip = Some(Grip { vertical, from });
+                me.pull(ev.position, cx);
+            }),
+        ))
+    }
+
+    /// 表を選ぶ欄（表が 2 つ以上あるときだけ出す）。
+    fn table_pick(&self, cx: &mut Context<Self>) -> Div {
+        let sel = select_box(self.table.clone(), self.pick_table).id("ll-table").h(u(26.)).cursor_pointer().on_click(cx.listener(
+            |me, _, _, cx| {
+                me.pick_table = !me.pick_table;
+                cx.notify();
+            },
+        ));
+        let word = line("表").flex_none().text_size(u(12.5)).font_weight(FontWeight::BOLD).text_color(hex(pal::MUTED));
+        let mut d = Row::new(div().relative().flex_none().min_w(u(110.))).child(sel, Some("llTable".into()));
+        if self.pick_table {
+            let mut list = Row::new(div().flex().flex_col());
+            for t in &self.tables {
+                let id: gpui::SharedString = format!("opt:llTable|{t}").into();
+                let to = t.clone();
+                let opt = select_opt(t.clone(), *t == self.table)
+                    .id(id.clone())
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |me, _, _, cx| me.choose(to.clone(), cx)));
+                list = list.child(opt, Some(id));
+            }
+            let close = cx.listener(|me, _: &gpui::MouseDownEvent, _, cx| {
+                me.pick_table = false;
+                cx.notify();
+            });
+            let list = select_list().id("ll-tables").occlude().min_w(u(160.)).max_h(u(320.)).overflow_y_scroll().child(list.done());
+            let at = div().absolute().left_0().top(u(28.)).child(drop_list(26., list.on_mouse_down_out(close), 1));
+            d = d.child(at, None);
+        }
+        div().flex().flex_none().items_center().gap(u(6.)).child(word).child(d.done())
+    }
+
+    /// 表の代わりの知らせと、次にする事のボタン。
+    fn note(&self, words: &str, cx: &mut Context<Self>) -> Div {
+        // 1 文目（何が起きたか）を太く、続き（訳・いま効いているもの）をその下に
+        let (head, rest) = words.split_once('。').map_or((words.to_string(), ""), |(a, b)| (format!("{a}。"), b));
+        let text = div()
+            .flex()
+            .flex_col()
+            .gap(u(4.))
+            .child(div().font_weight(FontWeight::BOLD).child(head))
+            .when(!rest.is_empty(), |d| d.child(rest.to_string()));
+        let mut d = Row::new(
+            div()
+                .flex()
+                .flex_col()
+                .items_start()
+                .gap(u(12.))
+                .m(u(18.))
+                .px(u(18.))
+                .py(u(16.))
+                .max_w(u(880.))
+                .rounded(u(9.))
+                .bg(hex(NOTE))
+                .text_color(hex(pal::WARN_INK)),
+        )
+        .child(text, None);
+        if !self.error.is_empty() && !self.copying {
+            let b = primary_btn("共有から読み直す").id("ll-again").on_click(cx.listener(|me, _, _, cx| me.refresh(cx)));
+            d = d.child(b, Some("ll-refresh".into()));
+        } else if self.error.is_empty() && !self.search.is_empty() && !self.names.is_empty() {
+            let b = primary_btn("条件を外して全件を見る").id("ll-clear").on_click(cx.listener(|me, _, window, cx| me.clear(window, cx)));
+            d = d.child(b, Some("ll-clear-all".into()));
+        }
+        d.done()
+    }
+
+    /// 送り棒を引いている間、窓のどこへ動いても付いて行き、放したら終わる（棒の外・見出しの帯の上でも）。
+    fn holding(cx: &mut Context<Self>) -> impl IntoElement {
+        let me = cx.entity();
+        let paint = move |_, _: (), window: &mut Window, _: &mut gpui::App| {
+            window.on_mouse_event({
+                let me = me.clone();
+                move |ev: &gpui::MouseMoveEvent, phase, _, cx| {
+                    if phase == gpui::DispatchPhase::Capture {
+                        me.update(cx, |me, cx| match ev.pressed_button {
+                            Some(MouseButton::Left) => me.pull(ev.position, cx),
+                            _ => me.grip = None,
+                        });
+                    }
+                }
+            });
+            window.on_mouse_event(move |_: &gpui::MouseUpEvent, _, _, cx| {
+                me.update(cx, |me, cx| {
+                    me.grip = None;
+                    cx.notify();
+                })
+            });
+        };
+        gpui::canvas(|_, _, _| (), paint).absolute().size_0()
+    }
+
+    /// つまみを引いた所へ送る。
+    fn pull(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
+        let Some(g) = self.grip else { return };
+        let (b, max, mut o) = (self.scroll.bounds(), self.scroll.max_offset(), self.scroll.offset());
+        let (p, see, most) = if g.vertical {
+            ((at.y - b.top()).as_f32(), b.size.height.as_f32(), max.y.as_f32())
+        } else {
+            ((at.x - b.left()).as_f32(), b.size.width.as_f32(), max.x.as_f32())
+        };
+        let len = self.track(g.vertical, see);
+        let thumb = (len * see / (see + most)).max(32.);
+        let to = px(-((p - g.from) / (len - thumb).max(1.)).clamp(0., 1.) * most);
+        if g.vertical {
+            o.y = to;
+        } else {
+            o.x = to;
+        }
+        self.scroll.set_offset(o);
+        cx.notify();
+    }
+}
+
+impl Render for ListView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let size = window.viewport_size();
+        let (bw, bh) = Self::body((size.width.as_f32(), size.height.as_f32()));
+        let seen = self.seen(bh);
+        if !self.busy {
+            for p in self.pages.want(seen.clone()) {
+                self.ask(p, cx);
+            }
+        }
+        if self.cols.is_empty() && !self.names.is_empty() {
+            self.cols = self.columns(&|t, z, b| text_w(window, t, z, b));
+        }
+        // 見出しを押した直後（答えを待つ間）も、新しい並びの印を出す
+        for c in &mut self.cols {
+            c.sort = self.sorts.iter().position(|s| s.column == c.key).map(|i| (i, self.sorts[i].desc));
+        }
+        let sx = -self.scroll.offset().x.as_f32();
+        let part = list::seen_cols(&self.cols, sx, bw);
+        let vm = self.view_model(seen, self.cols.clone(), part.clone());
+        let pad = list::cell_pad(&self.ui_state);
+        // 送り棒の溝は中身の上に重なるので、そのぶん送れるようにする（いちばん下の行・右の列が隠れない）
+        let (row_w, row_h) = (vm.cols.iter().map(|c| c.width).sum::<f32>(), self.pages.count as f32 * ROW);
+        let (all_w, all_h) = (row_w + BAR, if row_w + BAR > bw { row_h + BAR } else { row_h });
+        let focused = gpui::Focusable::focus_handle(self.field.read(cx), cx).is_focused(window);
+
+        let lens = div().absolute().left(u(9.)).top(u(6.)).size(u(16.)).child(path_icon(LENS, 16., hex(pal::MUTED)));
+        let search = Row::new(div().flex().items_center().h(u(44.)).px(u(10.)).rounded(u(8.)).bg(hex(0xedf6f5)))
+            .child(edit_field(&self.field, 30., 13.5, focused, true).relative().w(u(300.)).pl(u(30.)).child(lens), Some("llSearch".into()))
+            .done();
+        let (fresh, mood) = vm.fresh.clone();
+        let (bg, edge, ink) = match mood {
+            Mood::Plain => (pal::SURFACE_3, pal::LINE, pal::INK),
+            Mood::New => (pal::ACCENT, pal::ACCENT, pal::ACCENT_INK),
+            Mood::Warn => (pal::DANGER_BG, pal::DANGER_LINE, pal::DANGER),
+        };
+        let chip = |id: &'static str| {
+            div().id(id).flex().flex_none().items_center().h(u(26.)).px(u(14.)).rounded(u(999.)).border_1().cursor_pointer()
+        };
+        let mut status = Row::new(div().flex().items_center().gap(u(12.)).h(u(40.)).px(u(2.)).text_size(u(fs::MD)))
+            .child(line(vm.count.clone()).font_weight(FontWeight::EXTRA_BOLD), Some("llCount".into()));
+        if self.tables.len() > 1 {
+            status = status.child(self.table_pick(cx), None);
+        }
+        status = status.child(
+            chip("ll-fresh")
+                .bg(hex(bg))
+                .border_color(hex(edge))
+                .text_color(hex(ink))
+                .text_size(u(fs::SM))
+                .font_weight(FontWeight::BOLD)
+                .child(line(fresh))
+                .on_click(cx.listener(|me, _, _, cx| me.refresh(cx))),
+            Some("llFresh".into()),
+        );
+        if !vm.sorts.is_empty() {
+            status = status.child(
+                chip("ll-soff")
+                    .gap(u(8.))
+                    .bg(hex(pal::INPUT_SOFT))
+                    .border_color(hex(pal::LINE))
+                    .text_size(u(fs::SM))
+                    .child(line(format!("並べ替え {}", vm.sorts)))
+                    .child(line("× 外す").text_color(hex(pal::H_INPUT)).font_weight(FontWeight::BOLD))
+                    .on_click(cx.listener(|me, _, _, cx| me.set_sorts(Vec::new(), cx))),
+                Some("llSortOff".into()),
+            );
+        }
+        if self.pages.loading() {
+            status = status.child(line("続きを読んでいます").text_color(hex(pal::MUTED)).text_size(u(fs::SM)), None);
+        }
+        if !self.say.is_empty() {
+            status = status.child(line(self.say.clone()).text_color(hex(pal::DANGER)).text_size(u(fs::SM)), None);
+        }
+
+        // 縦の送り棒の溝はいつも空けておく（件数で列の見える幅が替わらない）
+        let gutter = div().absolute().top(u(HEAD)).right_0().bottom_0().w(u(BAR + 1.)).rounded_br(u(7.)).bg(hex(pal::SURFACE_4));
+        let mut body = Row::new(div().relative().flex().flex_col());
+        // 丸めた角から、下の行の字がのぞかないように白を敷く
+        let under = div().absolute().right_0().bottom_0().size(u(BAR)).bg(hex(pal::SURFACE));
+        if vm.note.is_empty() {
+            let content = div().relative().w(u(all_w)).h(u(all_h)).children(self.rows(&vm, part.clone(), sx, pad));
+            let scroller = div().id("ll-grid").w(u(bw)).h(u(bh)).overflow_scroll().track_scroll(&self.scroll).child(content);
+            body = body
+                .child(self.head(&vm, part, sx, pad, cx), None)
+                .child(scroller, Some("ll-grid".into()))
+                .child(under, None)
+                .child(gutter, None);
+            for b in [self.bar(true, (bh, all_h), cx), self.bar(false, (bw, all_w), cx)].into_iter().flatten() {
+                body = body.child(b, None);
+            }
+        } else {
+            // 当たる行が無くても見出しは残す（何の表を見ているか・並べ替えが分かる）
+            if !vm.cols.is_empty() {
+                body = body.child(self.head(&vm, part, sx, pad, cx), None);
+            }
+            body = body.child(self.note(&vm.note, cx), None);
+        }
+        let grid = div()
+            .w(u(bw + 2.))
+            .h(u(bh + HEAD + 2.))
+            .border_1()
+            .border_color(hex(pal::LINE))
+            .rounded(u(8.))
+            .overflow_hidden()
+            .text_size(u(13.5))
+            .when(self.busy && !self.names.is_empty(), |d| d.opacity(0.55))
+            .child(body.done());
+        let panel = div()
+            .size_full()
+            .bg(hex(pal::SURFACE))
+            .rounded(u(RADIUS))
+            .shadow(shadow_sm())
+            .px(u(16.))
+            .pt(u(12.))
+            .child(search)
+            .child(status.done())
+            .child(grid);
+        div().size_full().p(u(GAP)).child(panel).children(self.grip.map(|_| Self::holding(cx)))
+    }
+}

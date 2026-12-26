@@ -6,7 +6,7 @@
 use crate::api::{api, Res};
 use crate::model::screen::{self, HeadIn};
 use crate::theme::{fs, pal, u};
-use crate::view::{dash::Dashboard, header};
+use crate::view::{dash::Dashboard, header, list::ListView};
 use crate::widgets::hex;
 use gpui::prelude::*;
 use gpui::{div, Context, Entity, Window};
@@ -17,6 +17,8 @@ pub struct Frame {
     /// 選んだ画面（段 G1 はダッシュボードだけを移した）
     pub selected: String,
     pub dash: Entity<Dashboard>,
+    /// 品質の一覧（初めて開くときに作る。タブを行き来しても、検索・並べ替え・送った所はそのまま）
+    pub list: Option<Entity<ListView>>,
 }
 
 impl Frame {
@@ -50,7 +52,19 @@ impl Frame {
         })
         .detach();
         let dash = cx.new(|cx| Dashboard::new(window, cx));
-        Self { input: HeadIn::default(), selected: "dash".into(), dash }
+        Self { input: HeadIn::default(), selected: "dash".into(), dash, list: None }
+    }
+
+    /// 画面を替える（まだ移していない画面は替えない）。
+    pub fn show(&mut self, screen: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if screen == "list" && self.list.is_none() {
+            self.list = Some(cx.new(|cx| ListView::new(window, cx)));
+        }
+        self.selected = screen.to_string();
+        if let Some(l) = self.list.as_ref().filter(|_| screen == "list") {
+            l.update(cx, |l, cx| l.focus(window, cx));
+        }
+        cx.notify();
     }
 
     /// 見出し帯の見せる値。
@@ -60,9 +74,17 @@ impl Frame {
 }
 
 impl Render for Frame {
-    fn render(&mut self, window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let w = window.viewport_size().width.as_f32();
         let h = self.head();
+        let me = cx.entity().downgrade();
+        let on_tab: header::OnTab = std::rc::Rc::new(move |s, window, cx| {
+            let _ = me.update(cx, |me, cx| me.show(s, window, cx));
+        });
+        let body = match (self.selected.as_str(), &self.list) {
+            ("list", Some(l)) => l.clone().into_any_element(),
+            _ => self.dash.clone().into_any_element(),
+        };
         div()
             .size_full()
             .flex()
@@ -71,7 +93,7 @@ impl Render for Frame {
             .font_family(crate::theme::ui_font())
             .text_size(u(fs::MD))
             .text_color(hex(pal::INK))
-            .child(header::render(&h, &self.selected, w, window))
-            .child(div().flex_1().min_h_0().child(self.dash.clone()))
+            .child(header::render(&h, &self.selected, w, window, on_tab))
+            .child(div().flex_1().min_h_0().child(body))
     }
 }

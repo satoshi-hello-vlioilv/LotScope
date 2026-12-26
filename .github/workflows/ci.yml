@@ -109,6 +109,8 @@ jobs:
         run: |
           (cd desktop && cargo build --locked -q -p lotscope-ui --example vm_dump)
           node program/tools/gpui-vm-check.mjs
+      - name: 画面の GPUI の一覧を Web の画面と突き合わせる（gpui-list-check）
+        run: node program/tools/gpui-list-check.mjs
       - name: 画面の GPUI の撮影を成果物に
         if: always()
         uses: actions/upload-artifact@v4

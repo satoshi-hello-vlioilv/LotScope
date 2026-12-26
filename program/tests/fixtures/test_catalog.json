@@ -1883,6 +1883,26 @@
    "runs": [
     "ui-all"
    ]
+  },
+  "program/tools/gpui-list-check.mjs": {
+   "kind": "守る",
+   "runs": [
+    "check-all:gpui-list",
+    "ci:ci.yml:画面の GPUI の一覧を Web の画面と突き合わせる（gpui-list-check）"
+   ]
+  },
+  "program/tools/gpui-fonts.mjs": {
+   "kind": "道具",
+   "runs": [
+    "used-by:program/tools/gpui-vm-check.mjs",
+    "used-by:program/tools/gpui-list-check.mjs"
+   ]
+  },
+  "desktop/ui/examples/list_speed.rs": {
+   "kind": "道具",
+   "runs": [
+    "manual:program/docs/GPUI_PLAN.md"
+   ]
   }
  },
  "removed": {
@@ -3202,6 +3222,46 @@
   "desktop/ui/src/model/tip.rs#a_marked_line_goes_behind_the_name_tag": {
    "why": "版 3.198.0: 指を置いた線の印は、線に載る名の札の後ろを通る（低い図で、印が札の字を切った）",
    "mutation": "版 3.198.0 に流した: 札の区間を抜かずに端から端まで → a_marked_line_goes_behind_the_name_tag が FAILED"
+  },
+  "desktop/ui/src/model/list.rs#list_columns_follow_the_saved_order": {
+   "why": "版 3.199.0（GPUI の段 G3-1）: 一覧の列は覚えた順に並び、ロット番号の列は隠す設定でも必ず出す（今の画面と同じ）",
+   "mutation": "版 3.199.0 に流した: 隠した列にロット番号が入っていても出す決まりを外す → list_columns_follow_the_saved_order が FAILED"
+  },
+  "desktop/ui/src/model/list.rs#list_width_keeps_numbers_whole": {
+   "why": "版 3.199.0（GPUI の段 G3-1）: 数の列と短い値は幅を合わせて途中で切らず、長い文だけ長い 1 割を「…」に任せる",
+   "mutation": "版 3.199.0 に流した: 数の列も長い 1 割を「…」に任せる → list_width_keeps_numbers_whole が FAILED"
+  },
+  "desktop/ui/src/model/list.rs#only_the_seen_columns_are_drawn": {
+   "why": "版 3.199.0（GPUI の段 G3-1）: 横に送ったとき、1px でも見える列は描き、見えない列は描かない（40 列の表を描く時間を半分以下に縮めた決まり）",
+   "mutation": "版 3.199.0 に流した: ちょうど端の列も描く → only_the_seen_columns_are_drawn が FAILED"
+  },
+  "desktop/ui/src/model/list.rs#cell_words_match_the_web": {
+   "why": "版 3.199.0（GPUI の段 G3-1）: セルの字は今の画面と同じ: 小数の誤差を見せない・大きな整数は JavaScript の数・-0 は 0",
+   "mutation": "版 3.199.0 に流した: 小数の誤差をそのまま出す（有効 17 桁） → cell_words_match_the_web が FAILED"
+  },
+  "desktop/ui/src/model/list.rs#numerals": {
+   "why": "版 3.199.0（GPUI の段 G3-1）: 数と読む字の決まり（指数・桁区切り。日付や「1.」は数でない）",
+   "mutation": "版 3.199.0 に流した: 指数の付いた数を数と読まない → numerals が FAILED"
+  },
+  "desktop/ui/src/model/list.rs#head_click_goes_round": {
+   "why": "版 3.199.0（GPUI の段 G3-1）: 見出しを押すと 小さい順 → 大きい順 → 外す。Shift は足し、上限は 4 つ",
+   "mutation": "版 3.199.0 に流した: 3 回目で外さない → head_click_goes_round が FAILED"
+  },
+  "desktop/ui/src/model/list.rs#fresh_words": {
+   "why": "版 3.199.0（GPUI の段 G3-1）: 元データの札: 古い・写している・新しい版・ふつう の字と強め方",
+   "mutation": "版 3.199.0 に流した: 取り込んだ新しい版を見分けない（0.5 秒 → 5 秒） → fresh_words が FAILED"
+  },
+  "desktop/ui/src/model/list.rs#only_the_seen_pages_are_read": {
+   "why": "版 3.199.0（GPUI の段 G3-1）: 見えている行のページだけを 1 回ずつ尋ねる（全部の行を読まない・同じページを何度も尋ねない）",
+   "mutation": "版 3.199.0 に流した: 尋ねている最中のページを覚えない → only_the_seen_pages_are_read が FAILED"
+  },
+  "desktop/ui/src/model/list.rs#far_pages_are_dropped_but_the_first_stays": {
+   "why": "版 3.199.0（GPUI の段 G3-1）: 遠いページは捨てるが、列の幅を決める先頭のページは残す",
+   "mutation": "版 3.199.0 に流した: 先頭のページも捨てる → far_pages_are_dropped_but_the_first_stays が FAILED"
+  },
+  "desktop/ui/src/model/list.rs#query_carries_search_and_sorts": {
+   "why": "版 3.199.0（GPUI の段 G3-1）: 問い合わせに、表・検索・並べ替え・ページを付ける",
+   "mutation": "版 3.199.0 に流した: 並べ替えを問い合わせに付けない → query_carries_search_and_sorts が FAILED"
   }
  }
 }

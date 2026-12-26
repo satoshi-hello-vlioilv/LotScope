@@ -3,6 +3,7 @@
 
 use crate::model::screen::Head;
 use crate::model::tabs::{Role, Tab};
+use crate::probe::{self, Row};
 use crate::theme::{fs, head as hc, pal, u, HEADER_H};
 use crate::widgets::{hex, icon, text_w, white};
 use gpui::prelude::*;
@@ -80,7 +81,13 @@ fn right_w(window: &Window, h: &Head, narrow: bool) -> f32 {
     8. + parts.iter().sum::<f32>() + 8. * (parts.len() - 1) as f32
 }
 
-pub fn render(h: &Head, selected: &str, win_w: f32, window: &Window) -> AnyElement {
+/// タブを押したときにする事（画面の名前を渡す）
+pub type OnTab = std::rc::Rc<dyn Fn(&str, &mut Window, &mut gpui::App)>;
+
+/// 新しい画面へ移した画面（ほかのタブは、移すまで押しても替わらない）
+pub const MOVED: [&str; 2] = ["dash", "list"];
+
+pub fn render(h: &Head, selected: &str, win_w: f32, window: &Window, on_tab: OnTab) -> AnyElement {
     let narrow = win_w <= 1440.;
     let side = if narrow { 12. } else { 18. };
     let name_w = text_w(window, &h.name, fs::XL, true);
@@ -158,10 +165,14 @@ pub fn render(h: &Head, selected: &str, win_w: f32, window: &Window) -> AnyEleme
             d.child(t.name.clone())
         }
     };
-    let mut nav = div().flex().items_end().h_full().gap(u(m.gap)).ml(u(m.margin)).mr_auto().flex_shrink(1.).min_w_0();
+    let mut nav = Row::new(div().flex().items_end().h_full().gap(u(m.gap)).ml(u(m.margin)).mr_auto().flex_shrink(1.).min_w_0());
     for (i, t) in h.tabs.iter().enumerate() {
         if !hidden.contains(&i) {
-            nav = nav.child(tab(t, true));
+            let (go, to) = (on_tab.clone(), t.screen.clone());
+            let on = MOVED.contains(&to.as_str());
+            let id = probe::id("tab", Some(&t.screen));
+            let e = tab(t, true).id(id.clone());
+            nav = nav.child(e.when(on, |e| e.cursor_pointer().on_click(move |_, window, cx| go(&to, window, cx))), Some(id));
         }
     }
     if !hidden.is_empty() {
@@ -169,7 +180,7 @@ pub fn render(h: &Head, selected: &str, win_w: f32, window: &Window) -> AnyEleme
             Tab {
                 screen: String::new(), name: format!("ほか {} ▾", hidden.len()), renamed: false, icon: crate::model::tabs::Icon::Grp
             };
-        nav = nav.child(tab(&more, false));
+        nav = nav.child(tab(&more, false), None);
     }
 
     let ps = pills(h, narrow);
@@ -286,7 +297,7 @@ pub fn render(h: &Head, selected: &str, win_w: f32, window: &Window) -> AnyEleme
         .bg(linear_gradient(110., linear_color_stop(rgb(pal::HEAD_FROM), 0.), linear_color_stop(rgb(pal::HEAD_TO), 1.)))
         .text_color(hex(pal::ON_FILL))
         .child(brand)
-        .child(nav)
+        .child(nav.done())
         .child(right)
         .into_any_element()
 }

@@ -1,0 +1,21 @@
+{
+ "about": "品質の一覧（段 G3）の押す操作の筋書き。手順の形は gpui_dash_acts.json と同じ（道具 desktop/ui/examples/common/scene.rs の click）。撮る状態の名は list<番号>（1 から）",
+ "sizes": ["1728x1152", "1536x864", "1280x720"],
+ "acts": [
+  {"name": "一覧を開く", "steps": ["tab=list"]},
+  {"name": "見出しを押して小さい順に", "steps": ["tab=list", "lh=重量"]},
+  {"name": "もう一度押して大きい順に", "steps": ["tab=list", "lh=重量", "lh=重量"]},
+  {"name": "3 回押すと元の順", "steps": ["tab=list", "lh=重量", "lh=重量", "lh=重量"]},
+  {"name": "Shift で並べ替えのキーを足す", "steps": ["tab=list", "lh=設備", "shift:lh=重量", "shift:lh=重量"]},
+  {"name": "並べ替えの札で外す", "steps": ["tab=list", "lh=板幅", "llSortOff"], "web": ["tab=list", "lh=板幅", "lh=板幅", "lh=板幅"], "why": "今の画面は並べ替えの札を浮かぶ面の中に持つ。外した後の形だけを比べる"},
+  {"name": "検索で絞る", "steps": ["tab=list", "type:llSearch=L0011"]},
+  {"name": "当たらない検索", "steps": ["tab=list", "type:llSearch=無い字"]},
+  {"name": "ダッシュボードへ戻って、また開いても並びはそのまま", "steps": ["tab=list", "lh=重量", "tab=dash", "tab=list"]},
+  {"name": "当たらない検索から、条件を外して全件へ", "steps": ["tab=list", "type:llSearch=無い字", "ll-clear-all"]},
+  {"name": "下へ少し送る", "steps": ["tab=list", "wheel:ll-grid|6"]},
+  {"name": "つまみを引いて、いちばん下まで送る", "steps": ["tab=list", "dnd:ll-vbar>y+3000"]},
+  {"name": "並べ替えて、いちばん下まで送る", "steps": ["tab=list", "lh=発生日", "dnd:ll-vbar>y+3000"]},
+  {"name": "横へ送っても、ロット番号は左に残る", "steps": ["tab=list", "dnd:ll-hbar>+400"]},
+  {"name": "別の表に替える", "steps": ["tab=list", "pick:llTable|保留"]}
+ ]
+}
