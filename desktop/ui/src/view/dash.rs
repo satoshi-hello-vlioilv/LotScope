@@ -24,6 +24,7 @@ mod klay;
 mod linkedit;
 mod lots;
 mod pcalc;
+mod pmenu;
 mod vfpop;
 mod win;
 use crate::api::{api, q, Res};
@@ -153,6 +154,8 @@ pub struct Fields {
     pub pn: Entity<InputState>,
     /// 明細の窓: 列を探す
     pub fq: Entity<InputState>,
+    /// パネルの題（右クリックの「題を変える…」）
+    pub title: Entity<InputState>,
     /// 組む所: 題・カラムの検索・期間の数・上位・日付で決めるのから／まで
     pub de: compose::DeFields,
     /// 自分の色を選ぶ面（デザインのタブの色の組。10 色まで: model::look::CUSTOM_MAX）
@@ -187,6 +190,7 @@ enum Field {
     Cv(usize),
     Pn,
     Fq,
+    Title,
     /// 組む所の打つ欄（DeFields の並び）
     De(usize),
 }
@@ -222,6 +226,8 @@ pub enum PopAct {
     /// 名前を付けて保存（段 G2c）: 保存（data-db-dosave）・負ける★を外す印（#dbUnstar。true は外さない）
     SaveAsGo,
     KeepStar(bool),
+    /// 題を変える面の「題を変える」
+    TitleGo,
     /// ダッシュボードを選ぶ面の押せる物（名前は今の画面の data-* の印: db-open=<id>・db-set=<id>・db-std・db-remove など）
     Key(String),
 }
@@ -342,7 +348,7 @@ impl Dashboard {
                 Field::Cv(_) => InputState::new(window, cx),
                 Field::Fq => InputState::new(window, cx).placeholder("列を探す"),
                 // 組む所: 題は 60 字まで（今の画面の maxlength="60"）・期間の数と上位は数字だけ・日付は年/月/日
-                Field::De(0) => InputState::new(window, cx).validate(|t, _| t.chars().count() <= 60),
+                Field::Title | Field::De(0) => InputState::new(window, cx).validate(|t, _| t.chars().count() <= 60),
                 Field::De(1) => InputState::new(window, cx).placeholder("カラムを検索"),
                 Field::De(2) | Field::De(3) => InputState::new(window, cx).validate(|t, _| t.chars().all(|c| c.is_ascii_digit())),
                 Field::De(4 | 5) => InputState::new(window, cx).placeholder("年/月/日"),
@@ -464,6 +470,7 @@ impl Dashboard {
         let cv = [make(Field::Cv(0), window, cx), make(Field::Cv(1), window, cx)];
         let pn = make(Field::Pn, window, cx);
         let fq = make(Field::Fq, window, cx);
+        let title = make(Field::Title, window, cx);
         let de = compose::DeFields::from_vec((0..compose::DE_N).map(|i| make(Field::De(i), window, cx)).collect());
         // 自分の色を選ぶ面: 選んで決めた色を、その番号の色に当てる（今の画面の input type=color の change）
         let own = (0..crate::model::look::CUSTOM_MAX)
@@ -495,7 +502,7 @@ impl Dashboard {
                 st
             })
             .collect();
-        Fields { from, to, name, search, cv, pn, fq, de, own, ncolor, scol, focused: None, _subs: subs }
+        Fields { from, to, name, search, cv, pn, fq, title, de, own, ncolor, scol, focused: None, _subs: subs }
     }
 
     /// 打つ欄が変わった（enter は Enter を押した）。暦は 2026-10-01 か 2026/10/01 の形で、打っている間は月と日が 2 桁そろった時に、
@@ -504,6 +511,7 @@ impl Dashboard {
         match f {
             Field::Search | Field::Cv(_) | Field::Pn => self.df_field(f, window, cx),
             Field::Fq => self.dd_fq(cx),
+            Field::Title if enter => self.pop_act(PopAct::TitleGo, window, cx),
             Field::De(i) if (compose::DE_EXPR..compose::DE_TARGET).contains(&i) => self.pc_field(i, enter, window, cx),
             Field::De(i) if i >= compose::DE_GTITLE => self.board_field(i, cx),
             Field::De(i) if i >= compose::DE_STITLE => self.link_field(i, enter, window, cx),
@@ -550,10 +558,10 @@ impl Dashboard {
     }
 
     /// 打つ欄の今の字（から・まで・セットの名前・値を検索・条件の値 2 つ・期間の数・列を探す、続けて組む所の題・カラムの検索・期間の数・
-    /// 上位・から・まで。突き合わせが読む）。
+    /// 上位・から・まで、いちばん後ろにパネルの題。突き合わせが読む）。
     pub fn typed(&self, cx: &gpui::App) -> Vec<String> {
         let f = &self.fields;
-        f.all().into_iter().chain(f.de.all()).map(|f| f.read(cx).value().to_string()).collect()
+        f.all().into_iter().chain(f.de.all()).chain([&f.title]).map(|f| f.read(cx).value().to_string()).collect()
     }
 
     /// 打つ欄に値を入れる（打った知らせは出さない）。
@@ -720,8 +728,9 @@ impl Dashboard {
             PopAct::Win(k) => self.win_pop(&k, window, cx),
             PopAct::AddPanel => {
                 self.close_pop(cx);
-                self.say("列の値で絞るパネルを足す所（組む所）は、後の段（G2c）で移します", cx);
+                self.add_slicer_panel(cx);
             }
+            PopAct::TitleGo => self.title_go(cx),
         }
     }
 
@@ -776,6 +785,7 @@ impl Dashboard {
         self.input.drill = None;
         self.input.edit = None;
         self.drag_at = None;
+        self.input.flat.clear();
         self.input.scroll = 0.;
         let list = self.list();
         let std = boards::id_text(&list["standardId"]);
@@ -1173,6 +1183,7 @@ impl Dashboard {
         let did = crate::model::dash::id_of(cur);
         let edit = self.input.edit.is_some();
         let dr = dr.filter(|_| !edit);
+        let clip = self.clip()["name"].as_str().unwrap_or("").to_string();
         let panels: Vec<Value> = body["panels"].as_array().cloned().unwrap_or_default();
         let room = menu::Room {
             panels: &panels,
@@ -1187,10 +1198,8 @@ impl Dashboard {
             let table = matches!(p["visual"].as_str(), Some("board" | "none")) && !ans.is_null();
             let fits = room.free_spot(p["w"].as_i64().unwrap_or(4), p["h"].as_i64().unwrap_or(2)).is_some();
             let name = dr.as_ref().map(|d| crate::model::drill::menu_name(&d.row, &d.text));
-            (
-                p["title"].as_str().unwrap_or("").to_string(),
-                menu::panel_menu(p, &ans, name.as_deref(), quick, (!edit).then_some(false), table, fits),
-            )
+            let flat = (!edit).then(|| self.input.flat.contains(panel));
+            (self.name_of(p), menu::panel_menu(p, &ans, name.as_deref(), quick, flat, table, menu::Paste { room: fits, clip: &clip }))
         } else {
             let free = self.grid.and_then(|g| grid::cell_at(&g.0, g.1, x, y)).is_some_and(|(c, r)| {
                 !panels.iter().any(|p| {
@@ -1205,6 +1214,7 @@ impl Dashboard {
                     room.free_spot(1, 1).is_some(),
                     edit,
                     self.input.edit.as_ref().is_some_and(|e| !e.history.is_empty()),
+                    &clip,
                 ),
             )
         };
@@ -1274,15 +1284,17 @@ impl Dashboard {
             }
             M::Filter(id) => self.open_filter(&id, _window, cx),
             M::CopyTable(id) => self.copy_table(&id, cx),
-            M::Flat(_) => self.say("積み上げを一時的に合計にする所は、積み上げのグラフと一緒に後の段（G4）で移します", cx),
+            M::Flat(id) => {
+                let on = !self.input.flat.contains(&id);
+                self.set_flat(&id, on, cx)
+            }
             M::CopyImage(_) | M::SaveImage(_) | M::ShotScreen => self.say("画像に写す所は、後の段で移します", cx),
             M::Edit(id) => self.edit_panel(&id, cx),
             M::Dup(id) => self.edit_dup(&id, cx),
             M::Remove(id) => self.edit_del(&id, true, cx),
             M::AddPanel => {
                 // 押した升が空いていればそこへ、ほかは空いた所へ（今の画面の gridMenu の addPanel(free ? at : null)）
-                let (x, y) = self.menu_x_y;
-                let at = self.grid.and_then(|g| grid::cell_at(&g.0, g.1, x, y)).map(|(c, r)| (c as i64, r as i64));
+                let at = self.menu_cell();
                 self.edit_on(cx);
                 let free = at.filter(|(c, r)| {
                     self.input.edit.as_ref().is_some_and(|e| e.fits(&crate::model::edit::R { x: *c, y: *r, w: 1, h: 1 }, ""))
@@ -1291,8 +1303,9 @@ impl Dashboard {
             }
             M::Undo => self.edit_undo(cx),
             M::EnterEdit => self.edit_enter(cx),
-            M::Title(_) => self.say("題を変える所は、組む所と一緒に次の段（G2c-2）で移します", cx),
-            M::CopyPanel(_) | M::Paste => self.say("パネルをコピー・貼り付けは、後の段で移します", cx),
+            M::Title(id) => self.title_open(&id, _window, cx),
+            M::CopyPanel(id) => self.copy_panel(&id, cx),
+            M::Paste(here) => self.paste_panel(here, cx),
         }
         cx.notify();
     }
@@ -1406,7 +1419,7 @@ impl Render for Dashboard {
         if self.de().is_some_and(|c| c.fields.is_some() && std::mem::take(&mut c.pending_calc)) {
             self.calc_act(fcalc::CalcAct::Split, window, cx);
         }
-        let focused = (self.fields.all().into_iter().chain(self.fields.de.all()))
+        let focused = (self.fields.all().into_iter().chain(self.fields.de.all()).chain([&self.fields.title]))
             .find(|s| gpui::Focusable::focus_handle(s.read(cx), cx).is_focused(window))
             .map(|s| s.entity_id());
         self.fields.focused = focused;
@@ -1849,6 +1862,8 @@ impl Render for Dashboard {
                     panel::Hit::LotArea(_) | panel::Hit::LotFind(..) => {}
                     // 押す・ダブルクリック（2 回目は同じ数なので何もしない）で明細を開く
                     panel::Hit::Dr(dr) => me.open_drill(&pid, dr, w, cx),
+                    panel::Hit::Spv(v) => me.slicer_press(&pid, v.as_deref(), cx),
+                    panel::Hit::Flat(on) => me.set_flat(&pid, *on, cx),
                     panel::Hit::Edit => me.edit_panel(&pid, cx),
                     panel::Hit::Dup => me.edit_dup(&pid, cx),
                     panel::Hit::Del => me.edit_del(&pid, false, cx),

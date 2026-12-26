@@ -124,6 +124,10 @@ pub struct DashIn {
     /// ロットの流れの下の段から開いている面（パネル・種類。pop が Lots のとき）と、色分けできる列（読む物ごと）
     pub lot_face: Option<(String, super::lotflow::face::Which)>,
     pub lot_cols: HashMap<String, Vec<String>>,
+    /// 積み上げを一時的に合計で見ているパネル（保存しない・覚えない。ほかのダッシュボードを開くと戻る）
+    pub flat: std::collections::BTreeSet<String>,
+    /// 題を変えているパネル（pop が Title のとき）
+    pub title: String,
     /// 開いている明細の窓の状態（一時の表示。覚えない）
     pub drill: Option<super::drill::State>,
     /// 編集の状態（段 G2c。編集の間は、この組みを見せて数える）
@@ -236,6 +240,9 @@ pub struct Panel {
     pub filt: String,
     /// 見出しの道具（見ているとき・編集・狭いパネルの ⋯）
     pub tools: super::edit::Tools,
+    /// 「積み上げ｜合計」の札（合計にしているか・2 つの字）と、合計で見ている間の知らせ（添え書きの右）
+    pub flat: Option<(bool, [&'static str; 2])>,
+    pub flat_note: String,
     /// 数を見出しに置く（数字のパネルの中身が字の下限より低いとき。数と単位）
     pub head_num: Option<(String, String)>,
     /// 升の置き場（列・段・幅・高さ）
@@ -267,6 +274,8 @@ pub enum Body {
     Table(super::ptable::Table),
     /// 設備ごとに並べる（esplit の facets）
     Facets(facet::Facets),
+    /// パネルのスライサー（値の札）
+    Slicer(super::spanel::Spanel),
     /// 段 G1 でまだ移していない形（形の名前）
     Later(String),
 }
@@ -452,7 +461,7 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
         pop::Kind::SetSave => pop::Pop::SetSave(boards::set_save(list, sets, set.as_deref(), cur, &i.save)),
         pop::Kind::SaveAs => pop::Pop::SaveAs(boards::save_as(list, &i.save)),
         pop::Kind::Filter => match (&i.filter, i.filter.as_ref().and_then(|f| panels_in.iter().find(|p| s(p, "id") == f.panel))) {
-            (Some(f), Some(p)) => pop::Pop::Filter(Box::new(super::dfilter::pop(f, p))),
+            (Some(f), Some(p)) => pop::Pop::Filter(Box::new(super::dfilter::pop(f, p, i.edit.is_some()))),
             _ => pop::Pop::PickWait,
         },
         pop::Kind::Vf => match &i.vfp {
@@ -465,6 +474,14 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
         },
         // 中身は図が作る（下で図から移す）
         pop::Kind::Lots => pop::Pop::PickWait,
+        pop::Kind::Title => match panels_in.iter().find(|p| s(p, "id") == i.title) {
+            Some(p) => pop::Pop::Title(pop::TitlePop {
+                head: "題を変える".into(),
+                note: "空にすると、組みから自動で付けます".into(),
+                auto: super::compose::auto_title(p, &srcs),
+            }),
+            None => pop::Pop::PickWait,
+        },
         pop::Kind::Cfg => {
             pop::Pop::Cfg(pop::cfg_pop(&cfg, i.edit.is_some(), panels_in.iter().filter(|p| s(p, "visual") == "slicer").count()))
         }
@@ -509,6 +526,8 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
         measure,
         edit: i.edit.as_ref(),
         focus: focus.as_ref().map(|f| (f.0, f.1, f.2)),
+        flat: &i.flat,
+        slicer: (panels_in, &memo["pick"][id.as_str()]),
         win: i.win.as_ref().filter(|_| i.pop == Some(pop::Kind::Win)),
         cats: &i.cats,
         abc: (&i.abc_eq, i.abc_open.as_deref()),
@@ -702,6 +721,9 @@ struct PanelCx<'a> {
     edit: Option<&'a super::edit::Edit>,
     /// 組む所を開いているとき: 組んでいるパネルの id と、組む所の左の空きに置く焦点の枠（focusFrame。大きさは確定後）と縮め
     focus: Option<(&'a str, grid::Rect, f32)>,
+    flat: &'a std::collections::BTreeSet<String>,
+    /// パネルのスライサーの、効く先を数えるパネルの並びと、選んだ値（パネルの id → 値）
+    slicer: (&'a [Value], &'a Value),
     /// 開いている横の範囲の面（その札を押した形にする）と、色分けの色を決めた区分の順
     win: Option<&'a win::WinIn>,
     cats: &'a HashMap<String, Vec<String>>,
@@ -751,6 +773,7 @@ struct HeadParts<'a> {
     filt: &'a str,
     tools: &'a super::edit::Tools,
     num: Option<&'a (String, String)>,
+    flat: Option<[&'static str; 2]>,
 }
 
 /// 見出しの畳み（paintPanel の folds の順）。
@@ -837,6 +860,10 @@ fn head_fit(h: &HeadParts, measure: Measure) -> HeadFit {
             }
             items.push(natural.min(if shrinks { cap } else { f32::MAX }));
         }
+        if let Some(w) = h.flat {
+            // .db-flat: 2 つの札（左右の余白 9・字 12 太字）・間の線 1・外の枠 1
+            items.push(w.iter().map(|t| measure(t, 12., true) + 18.).sum::<f32>() + 3.);
+        }
         items.extend(tools.iter().copied());
         let total: f32 = items.iter().sum::<f32>() + 8. * (items.len() - 1) as f32;
         // 入らない分は、縮む物（題〈下限 3em〉と注意の札）が幅に比べて分け合う（flex-shrink: 1）。今の画面と同じく、
@@ -918,7 +945,10 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
     // 枠（見せ方）が変える余白（色の帯・上の線）の分だけ中身を広げる／縮める
     let look = super::look::look(p);
     let (dw, dh) = super::look::body_delta(&look.frame, cx.edit.is_some());
-    let body_w = grid::body(&rect, !sub.is_empty()).0;
+    let flat = d.filter(|d| super::menu::stackable(p, d)).map(|_| cx.flat.contains(s(p, "id")));
+    // 添え書きの段があるか（合計で見ている間の知らせも、この段の右に置く）
+    let subbed = |sub: &str| !sub.is_empty() || flat == Some(true);
+    let body_w = grid::body(&rect, subbed(&sub)).0;
     // 稼働のガントは、添え書きの行の右に横の範囲の札（行は札の高さになる）
     let win = d.filter(|d| visual == "gantt" && s(d, "kind") == "gantt").map(|d| {
         let open = cx.win.filter(|w| w.panel == s(p, "id")).map(|w| w.fix);
@@ -930,8 +960,15 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
     });
     let row = if win.is_some() { win::ROW_H - if sub.is_empty() { 0. } else { grid::SUB_H } } else { 0. };
     let own = d.and_then(|d| win::badge(p, d));
-    let (body_w, body_h) = (body_w + dw, (grid::body_raw(&rect, !sub.is_empty()).1 - row).max(0.).round() + dh);
+    let (body_w, body_h) = (body_w + dw, (grid::body_raw(&rect, subbed(&sub)).1 - row).max(0.).round() + dh);
     let quick_h = quick_rows_h(&quick, body_w, measure);
+    let calm = d.filter(|_| flat == Some(true)).map(super::series::flat);
+    let flat_note = match (flat == Some(true), visual) {
+        (false, _) => "",
+        (_, "capacity") => "全体で表示中（一時的）",
+        _ => "合計で表示中（一時的）",
+    };
+    let flat = flat.filter(|_| cx.edit.is_none()).map(|on| (on, flat_words(visual)));
     // 色分けのあるガントは、前に決めた区分の色を渡す
     let mut colored = Value::Null;
     if let Some(c) = cx.cats.get(&super::gantt::cats_key(p)).filter(|_| visual == "gantt") {
@@ -962,7 +999,12 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
     let draw = |h: f32| -> (Body, String) {
         match (ans, d) {
             (Some(Err(e)), _) => (Body::Error(e.clone()), String::new()),
-            (Some(_), Some(d)) => fig(shown, d, (body_w, h), &meta, srcs, measure),
+            (Some(_), Some(d)) if visual == "slicer" => {
+                let (panels, picks) = cx.slicer;
+                let to = super::spanel::reach(raw, panels, srcs);
+                (Body::Slicer(super::spanel::spanel(d, &picks[s(p, "id")], &to, body_w.floor(), h.floor())), String::new())
+            }
+            (Some(_), Some(d)) => fig(shown, calm.as_ref().unwrap_or(d), (body_w, h), &meta, srcs, measure),
             _ => (Body::Wait, String::new()),
         }
     };
@@ -970,7 +1012,7 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
     // 下の知らせの段（.db-pf）の分だけ中身が低くなる: 今の画面と同じく、新しい高さ（clientHeight。整数）でもう一度描く。
     // 描き直した知らせが空なら、前の知らせのまま（今の画面の dashboard.js の again）
     if !foot.is_empty() && ans.is_some_and(|a| a.is_ok()) {
-        let raw_h = grid::body_raw(&rect, !sub.is_empty()).1 - row + dh;
+        let raw_h = grid::body_raw(&rect, subbed(&sub)).1 - row + dh;
         let (b2, f2) = draw((raw_h - quick_h - grid::FOOT_H).max(0.).round());
         body = b2;
         if !f2.is_empty() {
@@ -1001,6 +1043,7 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
             filt: &filt,
             tools: &tools,
             num: head_num.as_ref(),
+            flat: flat.map(|f| f.1),
         },
         measure,
     );
@@ -1050,7 +1093,18 @@ fn panel_vm(p: &Value, a: &slice::Ask, ans: Option<&Result<Value, String>>, cx: 
         filt,
         tools,
         head_num,
+        flat,
+        flat_note: flat_note.into(),
         at: [u(p, "x", 0) as i64, u(p, "y", 0) as i64, u(p, "w", 1) as i64, u(p, "h", 1) as i64],
+    }
+}
+
+/// 「積み上げ｜合計」の 2 つの字（設備の実力は「並べる｜全体」）。
+fn flat_words(visual: &str) -> [&'static str; 2] {
+    if visual == "capacity" {
+        ["並べる", "全体"]
+    } else {
+        ["積み上げ", "合計"]
     }
 }
 
@@ -1183,6 +1237,7 @@ mod tests {
             filt: "絞る",
             tools: &crate::model::edit::Tools::View,
             num: None,
+            flat: None,
         };
         let fit = |pw, t| head_fit(&h(pw, t), &estimate);
         assert_eq!(
@@ -1209,6 +1264,7 @@ mod tests {
             filt: "絞る",
             tools: &crate::model::edit::Tools::View,
             num: None,
+            flat: None,
         };
         assert!(head_fit(&narrow, &estimate).badge_icon);
     }
@@ -1229,6 +1285,7 @@ mod tests {
             filt: "",
             tools: &tools,
             num: None,
+            flat: None,
         };
         let need =
             9. + estimate("前日の実績本数", 14., true) + (7. + 14. + 5. + estimate("読めない設備", 12., true) + 9.) + 4. * 28. + 8. * 7.;
@@ -1263,6 +1320,7 @@ mod tests {
                 filt: "",
                 tools,
                 num: None,
+                flat: None,
             };
             head_fit(&h, &estimate)
         };

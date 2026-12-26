@@ -38,10 +38,8 @@ pub const TOP: f32 = 54.;
 /// 組む所の言葉の段の字（.de-row の字・.pv-w）
 const ROW_FS: f32 = 13.;
 
-/// 後の段で移す所の知らせ（押すとそう言う。何も起きない形にしない）。
 /// 数の字の色を決めていないときの選ぶ面の色（今の画面の input type=color の既定 #1f2933）。
 const NCOLOR_DEFAULT: u32 = 0x1f2933;
-const LATER_3: &str = "書式・置き方の中身は、後の段（G2c-3b）で移します";
 
 /// 組む所で押した物。
 #[derive(Clone, Debug, PartialEq)]
@@ -1117,7 +1115,7 @@ impl Dashboard {
             ("data", _) => self.de_main(v, main_w, cx),
             ("design", Some(d)) => self.de_design(d, v.w - 22. - MAIN_PL, cx).into_iter().map(|d| (None, d)).collect(),
             ("fmt", _) if v.fmt.is_some() => self.de_fmt(v, cx).into_iter().map(|d| (None, d)).collect(),
-            _ => vec![(None, div().child(hint(LATER_3)))],
+            _ => vec![],
         };
         self.de_secs = secs.iter().map(|x| x.0).collect();
         if std::mem::take(&mut self.de_to_form) {
@@ -1636,14 +1634,6 @@ impl Dashboard {
             return vec![(None, self.de_board(v, w, main_w, cx))];
         }
         let mut m = sec(0);
-        if !v.later.is_empty() {
-            // 稼働の形・長期推移は組み方が後の段（G2c-4）でも、③ 形でほかの形へ戻れる
-            out.push((Some(0), m.child(hint(&v.later))));
-            if let Some(x) = &v.vis {
-                out.push((Some(2), sec(2).child(self.de_vis(x, cx))));
-            }
-            return out;
-        }
         // ① データ
         if !v.link.modes.is_empty() {
             m = m.child(self.de_linkpick(&v.link.modes, cx));

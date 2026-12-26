@@ -41,6 +41,8 @@ pub enum Kind {
     Win,
     /// ロットの流れの下の段から開く面（一覧・色分け。状態は DashIn.lot_face）
     Lots,
+    /// パネルの題を変える（パネルは DashIn.title）
+    Title,
 }
 
 /// 帯の出す物（今の画面の PART_KEYS）と、面の言葉（名前・中身）。
@@ -401,6 +403,16 @@ pub enum Pop {
     Win(Box<super::win::WinPop>),
     /// ロットの流れの一覧・色分け
     Lots(Box<super::lotflow::face::Face>),
+    Title(TitlePop),
+}
+
+/// パネルの題を変える面（今の画面は prompt。言葉は同じ）。
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct TitlePop {
+    pub head: String,
+    pub note: String,
+    /// 組みから付ける題（欄が空のときに淡く見せる）
+    pub auto: String,
 }
 
 /// 日付で決めた期間の短い字（帯の札と同じ）。

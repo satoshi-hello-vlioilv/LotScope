@@ -453,6 +453,71 @@ impl Edit {
         Ok(nid)
     }
 
+    /// 写したパネルを置く（at の升から・無ければ空いた所。大きさは写した時のまま、入らなければ小さく。今の画面の paste）。→ 置いたパネルの id か、知らせ。
+    pub fn paste(&mut self, clip: &Value, at: Option<(i64, i64)>) -> Result<String, String> {
+        if let Some(m) = self.full() {
+            return Err(m);
+        }
+        let n = |k: &str, d: i64| clip[k].as_i64().filter(|v| *v > 0).unwrap_or(d);
+        let (w, h) = (n("w", 4), n("h", 2));
+        let here = at.and_then(|(x, y)| {
+            [(w, h), (w.min(4), h.min(2)), (2, 2), (2, 1), (1, 1)].map(|(w, h)| R { x, y, w, h }).into_iter().find(|r| self.fits(r, ""))
+        });
+        let Some(spot) = here.or_else(|| self.free_spot(w, h)) else {
+            return Err("空きがありません。パネルを小さくするか、段を増やしてください".into());
+        };
+        let mut p = clip["panel"].clone();
+        if !p.is_object() {
+            return Err(String::new());
+        }
+        let id = self.new_id();
+        p["id"] = json!(id);
+        spot.put(&mut p);
+        self.commit(|l| l["panels"].as_array_mut().expect("panels").push(p));
+        self.sel = id.clone();
+        Ok(id)
+    }
+
+    /// 列の値で絞るパネルの置き場（今の画面の addSlicerPanel の前半）。空きが無ければ、下に段を 3 つ足す。→ 置き場か、知らせ。
+    fn slicer_spot(&mut self) -> Result<R, String> {
+        if let Some(m) = self.full() {
+            return Err(m);
+        }
+        if let Some(r) = self.free_spot(3, 3) {
+            return Ok(r);
+        }
+        let y = self.rows();
+        if self.is_scroll() || y + 3 > self.lim.rows_max {
+            return Err("空きがありません。パネルを小さくするか、段を減らしたパネルを消してください".into());
+        }
+        self.commit(|l| l["rows"] = json!(y + 3));
+        Ok(R { x: 0, y, w: 3, h: 3 })
+    }
+
+    /// 列の値で絞るパネルを足す（col が空なら、列は組む所で選ぶ）。→ 足したパネルの id か、知らせ。
+    pub fn add_slicer(&mut self, src: &str, col: &str) -> Result<String, String> {
+        let spot = self.slicer_spot()?;
+        let id = self.new_id();
+        let rows = if col.is_empty() { json!([]) } else { json!([{ "column": col }]) };
+        let mut p = json!({"id": id, "title": "", "visual": "slicer", "source": src, "equip": "",
+            "body": {"rows": rows, "cols": [], "measures": [{"agg": "lots"}], "grand": false, "labels": true},
+            "filters": [], "search": "", "period": null, "sort": "", "top": 0, "basis": "work"});
+        spot.put(&mut p);
+        self.commit(|l| l["panels"].as_array_mut().expect("panels").push(p));
+        self.sel = id.clone();
+        Ok(id)
+    }
+
+    /// パネル 1 枚を直す（元に戻すで戻せる）。
+    pub fn alter(&mut self, id: &str, f: impl FnOnce(&mut Value)) {
+        let id = id.to_string();
+        self.commit(|l| {
+            if let Some(p) = l["panels"].as_array_mut().into_iter().flatten().find(|p| p["id"].as_str() == Some(id.as_str())) {
+                f(p);
+            }
+        });
+    }
+
     /// 消す（1 回目はもう一度押すと消える印・2 回目で消す）。消したら true。
     pub fn remove(&mut self, id: &str) -> bool {
         let key = format!("del:{id}");
@@ -748,6 +813,34 @@ mod tests {
         let lim = Limits { max_fit: 1, ..Limits::default() };
         let mut g = Edit::begin(&lay(&[("x", 0, 0, 1, 1)], 4), lim);
         assert_eq!(g.add(Add::Free, "work"), Err("パネルは 1 枚までです。もっと並べるときは「縦に並べる」にしてください".into()));
+    }
+
+    /// 写したパネルは押した升から（入らなければ小さく）・無ければ空いた所へ。元のパネルの id は使わない
+    #[test]
+    fn pastes_where_pressed_or_free() {
+        let mut e = Edit::begin(&lay(&[("p1", 0, 0, 6, 2)], 4), Limits::default());
+        let clip = json!({"panel": {"title": "写し", "visual": "kpi"}, "w": 6, "h": 2, "name": "写し"});
+        let id = e.paste(&clip, Some((10, 0))).unwrap();
+        let p = e.panel(&id).unwrap().clone();
+        assert_eq!((R::of(&p), p["title"].as_str()), (R { x: 10, y: 0, w: 2, h: 2 }, Some("写し")));
+        let id = e.paste(&clip, None).unwrap();
+        assert_eq!(R::of(e.panel(&id).unwrap()), R { x: 0, y: 2, w: 6, h: 2 });
+        assert!(e.undo() && e.panel(&id).is_none());
+        assert!(e.paste(&Value::Null, None).is_err(), "写した物が無ければ置かない");
+    }
+
+    /// 列の値で絞るパネル: 空いた所 → 無ければ段を 3 つ足して左下 → 段の上限なら知らせ
+    #[test]
+    fn slicer_panel_makes_room() {
+        let lim = || Limits { rows_max: 7, ..Default::default() };
+        let mut e = Edit::begin(&lay(&[("p1", 0, 0, 12, 4)], 4), lim());
+        let id = e.add_slicer("lot", "区分").unwrap();
+        let p = e.panel(&id).unwrap().clone();
+        assert_eq!((e.rows(), R::of(&p)), (7, R { x: 0, y: 4, w: 3, h: 3 }));
+        assert_eq!((p["visual"].as_str(), &p["body"]["rows"]), (Some("slicer"), &json!([{"column": "区分"}])));
+        let mut e = Edit::begin(&lay(&[("p1", 0, 0, 12, 5)], 5), lim());
+        assert!(e.add_slicer("lot", "").unwrap_err().starts_with("空きがありません"));
+        assert_eq!(e.rows(), 5);
     }
 
     #[test]

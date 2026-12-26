@@ -41,6 +41,7 @@ pub fn render(p: &Pop, win_w: f32, win_h: f32, f: &Fields, cx: &mut Cx) -> Div {
         Pop::Lots(v) => super::lotface::render(v, cx),
         Pop::Win(v) => super::win::pop(v, f, cx),
         Pop::Cfg(c) => cfg(c, cx),
+        Pop::Title(v) => title(v, f, cx),
     }
 }
 
@@ -324,6 +325,25 @@ fn save_as(v: &SaveAs, f: &Fields, cx: &mut Cx) -> Div {
         b = b.child(div().text_size(u(12.5)).text_color(hex(0xa3322a)).child(v.err.clone()));
     }
     b
+}
+
+/// パネルの題を変える（題の欄・やめる・題を変える。Enter でも決まる）。空の欄には、組みから付ける題を淡く見せる
+fn title(v: &crate::model::pop::TitlePop, f: &Fields, cx: &mut Cx) -> Div {
+    let go = probe::id("db-dotitle", None);
+    pop_box(360.)
+        .child(pop_head(v.head.clone(), v.note.clone()))
+        .child(
+            Row::new(div())
+                .child(text_field(&f.title, 30., 13.5, f.ring(&f.title)).font_weight(FontWeight::BOLD), Some(probe::id("db-title", None)))
+                .done(),
+        )
+        .child(
+            Row::new(pop_acts())
+                .child(div().flex_1(), None)
+                .child(press(ghost_btn("やめる"), probe::id("db-notitle", None), PopAct::Close, cx), Some(probe::id("db-notitle", None)))
+                .child(press(primary_btn("題を変える"), go.clone(), PopAct::TitleGo, cx), Some(go))
+                .done(),
+        )
 }
 
 /// 「セットとして保存…」（.db-savepop 540: 名前・置き場の 3 つの札・★・保存。今の画面の setSaveHtml）。

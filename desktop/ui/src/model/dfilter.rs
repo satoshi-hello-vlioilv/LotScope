@@ -352,6 +352,8 @@ pub struct DfPop {
     pub vf: Option<VfView>,
     pub sel: Option<String>,
     pub clear: bool,
+    /// 「パネルの条件にする」を出す（編集のとき。押せるのは絞り込みがあるとき）
+    pub to_conds: bool,
 }
 
 /// 期間で絞る日付の列（作業実績は作業日も）。
@@ -387,7 +389,7 @@ pub fn set_kind(d: &DfIn, p: &Value, kind: &str) -> Value {
     json!({"column": col, "kind": kind, "n": period_n_for(old, kind)})
 }
 
-pub fn pop(d: &DfIn, p: &Value) -> DfPop {
+pub fn pop(d: &DfIn, p: &Value, edit: bool) -> DfPop {
     let q = &d.q;
     let pr = &q["period"];
     let kind = s(&pr["kind"]).to_string();
@@ -448,6 +450,7 @@ pub fn pop(d: &DfIn, p: &Value) -> DfPop {
         vf: if d.col.is_empty() { None } else { d.vf.as_ref().map(Vf::view) },
         sel: d.sel.clone(),
         clear: !is_empty(q),
+        to_conds: edit,
     }
 }
 
@@ -506,7 +509,7 @@ mod tests {
     fn pop_sections() {
         let p = json!({"visual": "bar", "source": "work"});
         let mut d = DfIn { q: start(&Value::Null), has_equip: true, ..Default::default() };
-        let v = pop(&d, &p);
+        let v = pop(&d, &p, false);
         assert_eq!((v.status.as_str(), v.on, v.clear), ("絞っていません", false, false));
         assert_eq!(v.eq.as_ref().unwrap().sum, "すべての設備");
         assert_eq!(v.per.as_ref().unwrap().0.sum, "組んだ期間のまま", "作業実績は作業日で期間を選べる");
@@ -515,13 +518,14 @@ mod tests {
             Some(json!({"fields": [{"column": "日付", "date": true}, {"column": "式", "calc": true}, {"column": "壊れ", "error": "x"}]}));
         d.q["period"] = set_kind(&d, &p, "days");
         d.q["filters"] = json!([{"column": "式", "op": "empty", "value": ""}]);
-        let v = pop(&d, &p);
+        let v = pop(&d, &p, false);
         assert_eq!(v.status, "2 項目が効いています");
         let (s, b) = v.per.unwrap();
         assert_eq!((s.sum.as_str(), b.n.clone(), b.col.as_str()), ("直近 7 日", Some(("7".into(), "日".into())), "@workday"));
         assert_eq!(b.cols.unwrap(), [("@workday".to_string(), "作業日".to_string()), ("日付".into(), "日付".into())]);
         assert_eq!(v.cols.unwrap().iter().map(|x| x.1.as_str()).collect::<Vec<_>>(), ["列を選ぶ…", "日付", "式（式）  ●"]);
         assert_eq!(v.chips, [FChip { col: "式".into(), rest: "が空欄".into(), on: false }]);
-        assert!(pop(&d, &json!({"visual": "board"})).per.is_none(), "合わせた表は期間の段を出さない");
+        assert!(pop(&d, &json!({"visual": "board"}), true).to_conds);
+        assert!(pop(&d, &json!({"visual": "board"}), false).per.is_none(), "合わせた表は期間の段を出さない");
     }
 }

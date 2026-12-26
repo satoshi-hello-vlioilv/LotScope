@@ -42,6 +42,8 @@ pub enum DfAct {
     /// 完了・すべて外す
     Close,
     Clear,
+    /// この PC の絞り込みを、組んだ条件へ移す（編集のとき。保存すると全員に効く）
+    ToConds,
     /// 絞っている列の札を押す（その列を直す）・× で外す
     FCol(String),
     FDel(String),
@@ -258,6 +260,11 @@ pub fn render(v: &DfPop, f: &Fields, win_h: f32, cx: &mut Cx) -> Div {
     } else {
         acts.child(clear, Some(probe::id("df-clear", None)))
     };
+    if v.to_conds {
+        let id = probe::id("df-move", None);
+        let b = ghost_btn("パネルの条件にする");
+        acts = if v.clear { acts.child(act(b, "df-move", DfAct::ToConds, cx), Some(id)) } else { acts.child(b.opacity(0.5), Some(id)) };
+    }
     acts = acts.child(div().flex_1(), None).child(act(ghost_btn("完了"), "df-close", DfAct::Close, cx), Some(probe::id("df-close", None)));
     pop_box(460.).max_h(u(win_h - 16.)).child(top).child(mid).child(acts.done())
 }

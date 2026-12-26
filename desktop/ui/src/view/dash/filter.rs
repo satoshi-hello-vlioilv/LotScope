@@ -316,6 +316,7 @@ impl Dashboard {
         match a {
             DfAct::Sec(k) => self.df_open_sec(&k, window, cx),
             DfAct::Close => self.close_pop(cx),
+            DfAct::ToConds => return self.df_to_conds(cx),
             DfAct::Clear => {
                 f.q = df::start(&Value::Null);
                 f.col.clear();
@@ -396,6 +397,20 @@ impl Dashboard {
             DfAct::PopOk | DfAct::PopCancel | DfAct::PopClear => {}
         }
         cx.notify();
+    }
+
+    /// 「パネルの条件にする」: この PC の絞り込みを外し、同じ条件を組みに入れる（今の画面の onMove）。
+    fn df_to_conds(&mut self, cx: &mut Context<Self>) {
+        self.close_pop(cx);
+        let Some(id) = self.input.filter.as_ref().map(|f| f.panel.clone()) else { return };
+        let (did, memo, _, _) = self.here();
+        let mut mine = memo["quick"][did.as_str()].as_object().cloned().unwrap_or_default();
+        let Some(q) = mine.remove(&id) else { return };
+        if let Some(e) = self.input.edit.as_mut() {
+            e.alter(&id, |p| *p = slice::merge(p, &q));
+        }
+        self.remember(slice::put(&memo, "quick", &did, Some(Value::Object(mine))), cx);
+        self.edit_after(Some("絞り込みをパネルの条件にしました（保存すると全員に効きます）"), cx);
     }
 
     /// パネルの絞り込みの札の ×（data-db-qdrop）。

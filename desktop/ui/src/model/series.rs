@@ -417,6 +417,22 @@ fn peak_of(d: &Value, nc: usize, i: usize) -> f64 {
         .fold(0., |a: f64, v| a.max(v.abs()))
 }
 
+/// 積み上げを一時的に合計にした答え（今の画面の flatAnswer: 列の段を外す。列の段の頭が空の数〈その行の全体〉は答えにいつもある）。
+pub fn flat(d: &Value) -> Value {
+    let nr = d["dims"]["rows"].as_array().map_or(0, Vec::len);
+    let mut x = d.clone();
+    x["dims"]["cols"] = serde_json::json!([]);
+    if let Some(a) = x["cells"].as_array_mut() {
+        a.retain(|c| c["c"].as_array().is_none_or(Vec::is_empty));
+    }
+    for k in ["orders", "labels"] {
+        if let Some(a) = x[k].as_array_mut() {
+            a.truncate(nr);
+        }
+    }
+    x
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
