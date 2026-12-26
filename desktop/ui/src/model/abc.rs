@@ -920,6 +920,10 @@ mod tests {
         let c = a.chart.unwrap();
         assert!(c.bars.iter().all(|b| b.0 >= 0. && b.0 + b.2 <= c.w && b.1 >= 0. && b.1 + b.3 <= c.h), "{:?}", c.bars);
         assert_eq!((c.line.len(), c.lims.len()), (2, 2));
+        // 指を置いた説明: 段の線 → 棒の順に、描いた物の数だけ
+        let tips: Vec<&str> = c.tips.iter().map(|z| z.text.as_str()).collect();
+        assert_eq!(tips.len(), 4);
+        assert!(tips[0].starts_with("A の線 ") && tips[2].contains("構成比 ") && tips[2].contains("%・累積 "), "{tips:?}");
         // 目盛りの字は左の端から出ない（幅は字から決める）
         for t in c.texts.iter().filter(|t| t.anchor == Anchor::End) {
             assert!(t.x - est(&t.text, AX, false) >= -0.5, "{t:?}");

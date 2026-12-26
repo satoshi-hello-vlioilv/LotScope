@@ -1496,3 +1496,21 @@ fn composing(ink: Ink) -> gpui::Div {
         .whitespace_nowrap()
         .child("組んでいます")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Hit;
+
+    /// 絵だけの操作の説明は、今の画面のボタンの title と同じ字（どちらかだけを直すと落ちる）
+    #[test]
+    fn tool_hints_match_the_web() {
+        let web = include_str!("../../../../program/app/static/js/dashboard.js");
+        for (hit, editing) in
+            [(Hit::Filter, true), (Hit::Edit, true), (Hit::Edit, false), (Hit::Dup, true), (Hit::Del, true), (Hit::More, true)]
+        {
+            let t = hit.hint(editing).unwrap();
+            assert!(web.contains(&format!("\"{t}\"")), "{t}");
+        }
+        assert!(Hit::Eq(String::new()).hint(true).is_none(), "字のある札には要らない");
+    }
+}

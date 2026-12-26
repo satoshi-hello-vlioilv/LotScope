@@ -970,6 +970,22 @@ mod tests {
         assert!(seen > 60, "札が出た図 {seen}");
     }
 
+    /// 指を置いた説明: 棒のほかに、データの無い年・平均線・基準線にも字がある（段 G2c-5b）
+    #[test]
+    fn lines_and_empty_years_have_tips() {
+        let est = |t: &str, z: f32, _: bool| t.chars().count() as f32 * z;
+        let mut d = answer();
+        d["period"]["ranges"][0]["from"] = json!("2024-01-01");
+        let p = json!({"visual": "longterm", "source": "work", "fmt": {"refs": [{"value": 1200, "label": "目標"}, {"value": 90}]}});
+        let (t, _) = long(&p, &d, 900., 300., &est);
+        let zs = super::super::tip::long(&t);
+        for want in ["2024年: 期間の中ですが、データがありません", "2026年の月平均（9 か月）: 100", "目標 1,200", "基準 90"]
+        {
+            assert!(zs.iter().any(|z| z.text == want), "{want}: {:?}", zs.iter().map(|z| &z.text).collect::<Vec<_>>());
+        }
+        assert_eq!(zs.iter().filter(|z| z.text.contains("か月）")).count(), t.lines.len(), "線ごとに 1 つ");
+    }
+
     #[test]
     fn 途中の月のわけは一回だけ言う() {
         let m = |t: &str, z: f32, _: bool| t.chars().count() as f32 * z;

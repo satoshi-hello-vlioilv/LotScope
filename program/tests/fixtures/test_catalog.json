@@ -2744,8 +2744,8 @@
    "mutation": "版 3.190.0 に流した: 2 つの列をいつも 1 列につなぐ → two_columns_split_when_there_is_room が FAILED"
   },
   "desktop/ui/src/model/abc.rs#pareto_stays_inside_its_box": {
-   "why": "版 3.190.0: パレート図の棒と目盛りの字が図の箱から出ない・低い所では図を出さない",
-   "mutation": "版 3.190.0 に流した: 低い所でもパレート図を出す → pareto_stays_inside_its_box が FAILED"
+   "why": "版 3.190.0: パレート図の棒と目盛りの字が図の箱から出ない・低い所では図を出さない。版 3.198.0 から、段の線と棒に指を置いた説明が描いた物の数だけあることも",
+   "mutation": "版 3.190.0 に流した: 低い所でもパレート図を出す → pareto_stays_inside_its_box が FAILED。版 3.198.0 に流した: 段の線の説明を作らない → FAILED"
   },
   "desktop/ui/src/model/opstab.rs#abc_columns_and_lines": {
    "why": "版 3.190.0: ABC 分析の組み方（品種の列は 4 つまで・線は小さい順・同じ線は足さない・最後の 1 本は外さない・出す項目・係数の期間）",
@@ -3178,6 +3178,22 @@
   "desktop/ui/src/model/fmt.rs#a_range_in_one_year_says_the_year_once": {
    "why": "明細の札の期間は同じ年なら年を 1 度だけ言い、年をまたぐ期間はそのまま",
    "mutation": "2026-12-26 年をまたぐ期間も縮めると落ちる"
+  },
+  "desktop/ui/src/model/tip.rs#the_thing_on_top_answers_first": {
+   "why": "版 3.198.0（GPUI の段 G2c-5b）: 図に指を置いた説明は、重なった物のうち後に描いた物（上にある物）を答え、線は 3px・低い棒は 6px に広げて当てる",
+   "mutation": "版 3.198.0 に流した: 前から探す（rposition → position）・低い棒を広げない（THIN = 0）→ どちらも the_thing_on_top_answers_first が FAILED"
+  },
+  "desktop/ui/src/model/tip.rs#a_dot_near_the_finger_wins_over_an_area": {
+   "why": "版 3.198.0: 小さい点は縁の外 6px まで当て、積み上げ面の上でも近くの点を先に答える（面に隠れて点の数が読めなくならない）",
+   "mutation": "版 3.198.0 に流した: 点の近さを 0 にする（DOT_NEAR = 0）・面の上で点を見ない → どちらも a_dot_near_the_finger_wins_over_an_area が FAILED"
+  },
+  "desktop/ui/src/model/long.rs#lines_and_empty_years_have_tips": {
+   "why": "版 3.198.0: 長期推移の図で、データの無い年・平均線・基準線にも指を置いた説明がある（名前の無い基準線は「基準」）",
+   "mutation": "版 3.198.0 に流した: 棒のほかの説明を並びに足さない・名前の無い基準線の「基準」を外す → どちらも lines_and_empty_years_have_tips が FAILED"
+  },
+  "desktop/ui/src/view/panel.rs#tool_hints_match_the_web": {
+   "why": "版 3.198.0: 絵だけの操作（絞る・組む・複製・消す・⋯）に指を置いた説明が、今の画面のボタンの title と同じ字",
+   "mutation": "版 3.198.0 に流した: 複製の説明を「同じパネルを足す」に替える → tool_hints_match_the_web が FAILED"
   }
  }
 }
