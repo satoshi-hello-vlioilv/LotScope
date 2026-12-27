@@ -69,10 +69,15 @@ pub struct Sort {
     pub desc: bool,
 }
 
+/// 覚えと、置いたカードの設計で使う、表の名。
+pub fn target(table: &str) -> String {
+    format!("lotlist:{table}")
+}
+
 impl Layout {
     /// 覚えの字（GET /api/ui-state の keys）と表の名から。
     pub fn of(ui_state: &Value, table: &str) -> Self {
-        Self(super::tabs::memo(ui_state, "tpa.lotlist.layout.v1")[format!("lotlist:{table}")].clone())
+        Self(super::tabs::memo(ui_state, "tpa.lotlist.layout.v1")[target(table)].clone())
     }
 
     pub(super) fn from_value(v: Value) -> Self {
@@ -113,7 +118,7 @@ impl Layout {
     }
 
     /// 隠した列も入れた並び。覚えに無い列は後ろ、ロット番号はまだ並べていないときだけ先頭。
-    pub(super) fn arranged(&self, cols: &[String], lot: &str) -> Vec<String> {
+    pub fn arranged(&self, cols: &[String], lot: &str) -> Vec<String> {
         let order = self.list("order");
         let mut seen = HashSet::new();
         let known = |c: &&str| cols.iter().any(|x| x == c);
@@ -351,6 +356,12 @@ impl Pages {
 
     pub fn first(&self) -> &[Value] {
         self.got.get(&0).map(Vec::as_slice).unwrap_or(&[])
+    }
+
+    /// 読んである行のうち、当たる行の番号。
+    pub fn alike(&self, hit: impl Fn(&Value) -> bool) -> Vec<usize> {
+        let rows = self.got.iter().flat_map(|(p, rows)| rows.iter().enumerate().map(move |(k, r)| (p * self.size + k, r)));
+        rows.filter(|(_, r)| hit(r)).map(|(i, _)| i).collect()
     }
 
     /// 見えている行に要る、まだ読んでも尋ねてもいないページ。返したページは尋ねている最中にする。

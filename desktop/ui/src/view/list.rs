@@ -112,6 +112,7 @@ pub struct ListView {
     pub(super) slicer: super::listslicer::Slicer,
     /// まとめる段（描く行の並び・見出しの中身）
     pub(super) group: super::listgroup::Group,
+    pub(super) card: super::listcard::Cards,
     /// 件数の段にしばらく出す知らせと、その番号
     pub(super) told: (String, u32),
     pub(super) focus: gpui::FocusHandle,
@@ -156,6 +157,8 @@ pub struct Vm {
     pub marks: Vec<listmark::Seen>,
     pub paint: Vec<String>,
     pub mark: Option<super::listmark::Vm>,
+    /// 開いているカード（開いた順）
+    pub cards: Vec<super::listcard::Vm>,
 }
 
 impl ListView {
@@ -239,6 +242,7 @@ impl ListView {
             mark,
             slicer: Default::default(),
             group: Default::default(),
+            card: Default::default(),
             told: Default::default(),
             focus: cx.focus_handle(),
             say: String::new(),
@@ -345,6 +349,7 @@ impl ListView {
             self.say.clear();
             self.pages.put(page, rows);
             self.mark.hits.take(&d, page * PAGE, false);
+            self.cards_seek(false);
             return;
         }
         self.busy = false;
@@ -372,6 +377,7 @@ impl ListView {
         self.pages.put(0, rows);
         self.mark.hits.take(&d, 0, true);
         self.take_runs(d["runs"].take());
+        self.cards_seek(true);
         // 中身が入れ替わった（並べ替え・検索）: 件数や列の幅が同じでも、行の高さは測り直す
         self.rows_of = None;
         self.cols.clear();
@@ -429,9 +435,15 @@ impl ListView {
             self.cond.fs = self.kept_conds();
             self.slicer_reset();
             self.mark_reset();
+            self.card.clear();
             self.reload(cx);
         }
         cx.notify();
+    }
+
+    /// 検索・条件・スライサーのどれかで行を絞っている。
+    pub(super) fn narrowed(&self) -> bool {
+        !self.search.is_empty() || !self.cond.fs.is_empty() || self.slicing()
     }
 
     /// 検索と条件を外して全件を見る。
@@ -500,6 +512,7 @@ impl ListView {
             filter: self.cond.pop_view(),
             slicer: self.slicer_vm(cx),
             mark: self.mark_vm(),
+            cards: self.card_vms(),
             ..self.view_model(self.seen(self.body(win).1), cols, all)
         }
     }
@@ -560,7 +573,7 @@ impl ListView {
             "品質データを読んでいます…".into()
         } else if self.pages.count > 0 {
             String::new()
-        } else if self.search.is_empty() && self.cond.fs.is_empty() && !self.slicing() {
+        } else if !self.narrowed() {
             "この表に行がありません。".into()
         } else {
             let search = (!self.search.is_empty()).then(|| format!("一覧を検索「{}」", self.search));
@@ -579,6 +592,7 @@ impl ListView {
             marks: self.mark_seen(),
             paint,
             mark: None,
+            cards: Vec::new(),
             cols,
             rows,
             note,
@@ -599,7 +613,10 @@ impl ListView {
     /// スライサーが無いときの表の中身の大きさ。
     pub(super) fn slicer_room(&self, win: (f32, f32)) -> (f32, f32) {
         let top = HEADER_H + GAP + 12. + 46. + 40.;
-        (win.0 - 2. * GAP - 34., win.1 - top - GAP - 16. - self.look().head_h() - FROW - self.band_takes() - self.mark_takes())
+        (
+            win.0 - 2. * GAP - 34.,
+            win.1 - top - GAP - 16. - self.look().head_h() - FROW - self.band_takes() - self.mark_takes() - self.card_takes(),
+        )
     }
 
     /// 表の箱の大きさ（窓の大きさから。上の段と件数の行の分を引く）。
@@ -777,7 +794,13 @@ impl ListView {
             };
             let mark = |k: usize, c: &Col| (deco(c), if k == 0 { self.indent(&e) } else { 0. }, &group);
             let row = div().absolute().left_0().top(u(top)).w(u(all)).h(u(end - top)).flex().group(group.clone());
-            let row = row.bg(bg).hover(|s| s.bg(hex(HOVER)));
+            let at = e.row;
+            let open = move |me: &mut Self, ev: &gpui::MouseDownEvent, w: &mut Window, cx: &mut Context<Self>| {
+                if ev.click_count == 2 {
+                    me.card_open(at, ev.modifiers.control, w, cx);
+                }
+            };
+            let row = row.bg(bg).hover(|s| s.bg(hex(HOVER))).on_mouse_down(MouseButton::Left, cx.listener(open));
             let paint = self.mark.hits.paint(e.row, &rules);
             let Some(texts) = texts else {
                 return row.border_b_1().border_color(hex(pal::LINE_SOFT)).into_any_element();
@@ -789,14 +812,14 @@ impl ListView {
             if still.is_empty() {
                 // 送る前も、どこまで留まるかを境の線で見せる
                 let row = row.children((!held.is_empty()).then(|| edge().left_0().w(u(width(held)))));
-                return row.children(lines()).children(Self::mark_bar(&paint)).into_any_element();
+                return row.children(lines()).children(Self::mark_bar(&paint)).children(self.card_line(e.row, sx)).into_any_element();
             }
             let over = self.pages.row(e.row).map(|r| {
                 let cells = still.iter().enumerate().map(|(k, c)| Self::cell(c, &layout.shown(r, &c.key), vm.look, mark(k, c), &paint));
                 let over = edge().left(u(sx)).flex().bg(bg).group_hover(group.clone(), |s| s.bg(hex(HOVER))).children(cells);
                 over.children(Self::child_line(&e)).children(Self::mark_bar(&paint))
             });
-            row.children(over).children(self.cut_line(&e)).into_any_element()
+            row.children(over).children(self.cut_line(&e)).children(self.card_line(e.row, sx)).into_any_element()
         };
         vm.rows.iter().map(one).collect()
     }
@@ -969,6 +992,7 @@ impl Render for ListView {
         if !self.busy {
             let shape = &self.group.shape;
             let rows = seen.clone().map(|i| shape.entry(i)).filter(|e| e.head.is_none()).map(|e| e.row);
+            let rows: Vec<usize> = rows.chain(self.card.waits()).collect();
             for p in self.pages.want(rows) {
                 self.ask(p, cx);
             }
@@ -1117,6 +1141,18 @@ impl Render for ListView {
                 window.scale_factor() * crate::theme::zoom(),
                 cx,
             ));
+            // 道具が行を押せるように、行の左の端の置き場を控える
+            let marks = probe::deep().then(|| {
+                let mut d = Row::new(div().absolute().top_0().left(u(sx)).w(u(120.)));
+                for (i, _) in &vm.rows {
+                    let e = self.group.shape.entry(*i);
+                    let (top, end) = (self.rows.top(*i), self.rows.top(i + 1));
+                    let at = div().absolute().top(u(top)).w_full().h(u(end - top));
+                    d = d.child(at, e.head.is_none().then(|| probe::id("lr", Some(&e.row.to_string()))));
+                }
+                d.done()
+            });
+            let content = content.children(marks);
             let scroller = div().id("ll-grid").w(u(bw)).h(u(bh)).overflow_scroll().track_scroll(&self.scroll).child(content);
             body = body
                 .child(self.head_row(&vm, part, sx, window, cx), None)
@@ -1154,6 +1190,7 @@ impl Render for ListView {
             .child(status.done())
             .children(self.mark_band(Self::band_room(size.width.as_f32()), window, cx))
             .children(self.group_band(Self::band_room(size.width.as_f32()), window, cx))
+            .children(self.card_band(cx))
             .child(self.with_slicer(grid.into_any_element(), (bw + 2., bh + high + 2.), window, cx));
         div()
             .size_full()
@@ -1162,7 +1199,8 @@ impl Render for ListView {
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|me, e: &gpui::KeyDownEvent, w, cx| {
                 let key = e.keystroke.key.as_str();
-                if key == "escape" && (me.cond_esc(w, cx) || me.mark_esc(w, cx) || me.slicer_esc(cx) || me.group_esc(cx))
+                if key == "escape"
+                    && (me.cond_esc(w, cx) || me.mark_esc(w, cx) || me.slicer_esc(cx) || me.group_esc(cx) || me.card_esc(w, cx))
                     || me.look_key(key, cx)
                     || key == "escape" && me.head_esc(cx)
                 {
@@ -1172,6 +1210,7 @@ impl Render for ListView {
             .child(panel)
             .children(self.grip.map(|_| Self::holding(cx)))
             .children(self.head_over(bh, cx))
+            .children(self.card_boxes(window, cx))
             .children(self.panel_box(window, cx))
             .children(self.head_menu_box(cx))
             .children(self.cond_pop(window, cx))

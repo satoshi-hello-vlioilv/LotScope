@@ -390,6 +390,15 @@ pub fn svg_path_read(d: &str) -> (Vec<Seg>, usize) {
 
 /// 形の絵（今の画面の .pv-ico: 20×20 の SVG の道を、線の太さ 1.7・端と角を丸めて描く）。d は model::visual の icon の字。
 pub fn path_icon(d: &'static str, size: f32, color: Hsla) -> impl IntoElement {
+    path_art(d, size, color, false)
+}
+
+/// 中を塗った絵（道は閉じておく）。
+pub fn path_fill(d: &'static str, size: f32, color: Hsla) -> impl IntoElement {
+    path_art(d, size, color, true)
+}
+
+fn path_art(d: &'static str, size: f32, color: Hsla, fill: bool) -> impl IntoElement {
     canvas(
         |_, _, _| {},
         move |b, _, window, _| {
@@ -402,7 +411,7 @@ pub fn path_icon(d: &'static str, size: f32, color: Hsla) -> impl IntoElement {
                 line_join: gpui::LineJoin::Round,
                 ..Default::default()
             });
-            let mut line = PathBuilder::stroke(px(1.7 * k)).with_style(style);
+            let mut line = if fill { PathBuilder::fill() } else { PathBuilder::stroke(px(1.7 * k)).with_style(style) };
             for s in svg_path(d) {
                 match s {
                     Seg::Move(x, y) => line.move_to(p((x, y))),

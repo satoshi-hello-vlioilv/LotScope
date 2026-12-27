@@ -10,6 +10,7 @@ pub mod drill;
 pub mod gantt;
 pub mod header;
 pub mod list;
+mod listcard;
 mod listcond;
 mod listgroup;
 mod listhead;

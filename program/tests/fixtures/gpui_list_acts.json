@@ -182,6 +182,25 @@
   {"name": "色付け: まとめた表の中でも色が付く", "steps": ["tab=list", "llGroupBtn", "lg-add=設備", "llMarkBtn", "pick:mk-col=0|設備", "type:mk-val=0=CR1", "mk-dtone=blue", "mk-go", "key:escape"], "web": ["tab=list", "llViewBtn", "pick:llPageSize|2000", "pick:llLvAdd|設備", "llViewBtn", "llMarkBtn", "pick:mk-col=0|設備", "type:mk-val=0=CR1", "mk-dtone=blue", "mk-go", "key:escape"], "why": "今の画面は「表の見せ方」の面で段を足す（全部の行を一度に読ませて比べる）"},
   {"name": "色付け: 条件を直す", "steps": ["tab=list", "llMarkBtn", "pick:mk-col=0|重量", "pick:mk-op=0|gte", "type:mk-val=0=5000", "mk-go", "mk-edit=0", "type:mk-val=0=5500", "mk-go"], "web": ["tab=list", "llMarkBtn", "pick:mk-col=0|重量", "pick:mk-op=0|gte", "type:mk-val=0=5500", "mk-go"], "why": "今の画面は条件を直せない（作り直す）ので、直した後と同じ組を作って比べる"},
   {"name": "色付け: 2 つ目の組の列を選んでいる", "steps": ["tab=list", "llMarkBtn", "pick:mk-col=0|重量", "pick:mk-op=0|gte", "type:mk-val=0=5000", "mk-go", "mk-col=0"], "web": ["tab=list", "llMarkBtn", "pick:mk-col=0|重量", "pick:mk-op=0|gte", "type:mk-val=0=5000", "mk-go"], "why": "今の画面の選びは、ブラウザーの並びなので比べない"},
-  {"name": "色付け: 条件が 2 つの組が上の組に隠れる", "steps": ["tab=list", "llMarkBtn", "pick:mk-col=0|重量", "pick:mk-op=0|gte", "type:mk-val=0=5000", "mk-add", "pick:mk-op=1|lt", "type:mk-val=1=5500", "mk-go", "pick:mk-col=0|重量", "pick:mk-op=0|gte", "type:mk-val=0=4000", "mk-dtone=amber", "mk-go", "mk-up=1"], "web": ["tab=list", "llMarkBtn", "pick:mk-col=0|重量", "pick:mk-op=0|gte", "type:mk-val=0=5000", "mk-add", "pick:mk-col=1|重量", "pick:mk-op=1|lt", "type:mk-val=1=5500", "mk-go", "pick:mk-col=0|重量", "pick:mk-op=0|gte", "type:mk-val=0=4000", "mk-dtone=amber", "mk-go", "mk-up=1", "mk-dtone=green"], "why": "足した条件の列は、新しい画面では前の条件と同じ列から始まる。次の組の色は、新しい画面では空いている色から選び直す"}
+  {"name": "色付け: 条件が 2 つの組が上の組に隠れる", "steps": ["tab=list", "llMarkBtn", "pick:mk-col=0|重量", "pick:mk-op=0|gte", "type:mk-val=0=5000", "mk-add", "pick:mk-op=1|lt", "type:mk-val=1=5500", "mk-go", "pick:mk-col=0|重量", "pick:mk-op=0|gte", "type:mk-val=0=4000", "mk-dtone=amber", "mk-go", "mk-up=1"], "web": ["tab=list", "llMarkBtn", "pick:mk-col=0|重量", "pick:mk-op=0|gte", "type:mk-val=0=5000", "mk-add", "pick:mk-col=1|重量", "pick:mk-op=1|lt", "type:mk-val=1=5500", "mk-go", "pick:mk-col=0|重量", "pick:mk-op=0|gte", "type:mk-val=0=4000", "mk-dtone=amber", "mk-go", "mk-up=1", "mk-dtone=green"], "why": "足した条件の列は、新しい画面では前の条件と同じ列から始まる。次の組の色は、新しい画面では空いている色から選び直す"},
+  {"name": "カード: 行をダブルクリックして開く", "steps": ["tab=list", "dbl:lr=2"]},
+  {"name": "カード: 次の行・同じロットの行", "steps": ["tab=list", "dbl:lr=2", "cd-next=0", "cd-next=0", "key:left"]},
+  {"name": "カード: 残して 2 枚目を開き、違いを強調", "steps": ["tab=list", "dbl:lr=1", "cd-pin=0", "dbl:lr=4", "sh-diff"]},
+  {"name": "カード: 3 枚を横に並べる", "steps": ["tab=list", "dbl:lr=1", "cdbl:lr=4", "cdbl:lr=6", "sh-lay", "lay=row"]},
+  {"name": "カード: 並べ方を選ぶ面", "steps": ["tab=list", "dbl:lr=1", "cdbl:lr=4", "sh-lay"]},
+  {"name": "カード: 重ねて、奥のカードを前へ", "steps": ["tab=list", "dbl:lr=1", "cdbl:lr=4", "cdbl:lr=6", "sh-lay", "lay=stack", "sh-front=0"]},
+  {"name": "カード: タブで分ける", "steps": ["tab=list", "dbl:lr=2", "pick:cd-design=0|タブで分ける", "cd-tab=0|検査", "key:ctrl+pagedown"]},
+  {"name": "カード: 畳める見出しを開く", "steps": ["tab=list", "dbl:lr=2", "pick:cd-design=0|畳める見出し", "cv=0|そのほか", "cv=0|製造条件"]},
+  {"name": "カード: 日付をまとめる", "steps": ["tab=list", "dbl:lr=2", "pick:cd-design=0|日付をまとめる"]},
+  {"name": "カード: 要点", "steps": ["tab=list", "dbl:lr=2", "pick:cd-design=0|要点"]},
+  {"name": "カード: 明細", "steps": ["tab=list", "dbl:lr=2", "pick:cd-design=0|明細"]},
+  {"name": "カード: フォーム", "steps": ["tab=list", "dbl:lr=2", "pick:cd-design=0|フォーム"]},
+  {"name": "カード: 6 列で空欄を隠す", "steps": ["tab=list", "dbl:lr=2", "pick:cd-design=0|6 列", "cd-hide=0"]},
+  {"name": "カード: デザインを選ぶ欄を開く", "steps": ["tab=list", "dbl:lr=2", "cd-design=0"]},
+  {"name": "カード: 絞り込んで一覧から消えた行", "steps": ["tab=list", "dbl:lr=2", "type:llSearch=CR2"]},
+  {"name": "カード: 閉じる", "steps": ["tab=list", "dbl:lr=1", "cdbl:lr=4", "cd-x=1", "key:escape"]},
+  {"name": "カード: 棚で残す・前へ・閉じる", "steps": ["tab=list", "dbl:lr=1", "cdbl:lr=4", "sh-pin=0", "sh-front=0", "sh-x=1"]},
+  {"name": "カード: 棚の全部閉じる", "steps": ["tab=list", "dbl:lr=1", "cdbl:lr=4", "sh-all"]},
+  {"name": "カード: 頭を引いて動かし、閉じて開き直す", "steps": ["tab=list", "dbl:lr=2", "key:alt+left", "key:alt+shift+up", "dnd:cd-lot=0>-150", "cd-x=0", "dbl:lr=3"], "web": ["tab=list", "dbl:lr=3"], "why": "置き場は画面ごとに違う（値だけを比べる）"}
  ]
 }

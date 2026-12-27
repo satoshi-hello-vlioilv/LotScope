@@ -3452,6 +3452,34 @@
   "desktop/ui/src/model/listmark.rs#only_finished_conditions_are_sent": {
    "why": "版 3.209.0（GPUI の段 G3-4c）: 列と値の揃った条件だけを、前後の空白を除いて中身へ送る",
    "mutation": "版 3.209.0 に流した: 値の前後の空白を除かない → only_finished_conditions_are_sent が FAILED"
+  },
+  "desktop/ui/src/model/cardform.rs#builtins_group_columns_by_their_names": {
+   "why": "版 3.210.0（GPUI の段 G3-5a）: カードの組み込みの設計が、列の名の意味と末尾の番号・「_」の頭でまとまる",
+   "mutation": "版 3.210.0 に流した: 末尾の番号で同じまとまりを見つけない → builtins_group_columns_by_their_names が FAILED"
+  },
+  "desktop/ui/src/model/cardform.rs#a_folded_section_closes_up_to_the_next_one": {
+   "why": "版 3.210.0（GPUI の段 G3-5a）: 畳んだ見出しの下は次の見出しまで隠れて詰まり、置いた人が畳んだ形は覚えが無ければそのまま",
+   "mutation": "版 3.210.0 に流した: 覚えの無い見出しをいつも開く → a_folded_section_closes_up_to_the_next_one が FAILED"
+  },
+  "desktop/ui/src/model/cardform.rs#dates_come_in_order_with_the_days_between": {
+   "why": "版 3.210.0（GPUI の段 G3-5a）: 日付のまとまりは古い順に並び、間の日数・時間が出て、読めない値は後ろ",
+   "mutation": "版 3.210.0 に流した: 日付の順に並べ替えない → dates_come_in_order_with_the_days_between が FAILED"
+  },
+  "desktop/ui/src/model/cards.rs#cards_stay_on_the_screen": {
+   "why": "版 3.210.0（GPUI の段 G3-5a）: カードの置き場は画面に収まり、2 枚目は前のカードの見出しを残してずれ、棚の下から始まる",
+   "mutation": "版 3.210.0 に流した: 縮めきれないときも右下へずらす → cards_stay_on_the_screen が FAILED"
+  },
+  "desktop/ui/src/model/cards.rs#tiles_fill_the_area_without_getting_too_small": {
+   "why": "版 3.210.0（GPUI の段 G3-5a）: 並べ方は一覧の下いっぱいに敷き、細すぎる並べ方は格子に替わる",
+   "mutation": "版 3.210.0 に流した: 小さすぎる並べ方を格子に替えない → tiles_fill_the_area_without_getting_too_small が FAILED"
+  },
+  "desktop/ui/src/model/cards.rs#empty_items_leave_no_hole_and_folds_are_kept": {
+   "why": "版 3.210.0（GPUI の段 G3-5a）: 空欄を隠すと空いた段が詰まり、見出しだけの段は低く、畳みはデザインごとに覚える",
+   "mutation": "版 3.210.0 に流した: 空欄を隠した後の段を詰めない → empty_items_leave_no_hole_and_folds_are_kept が FAILED"
+  },
+  "desktop/ui/src/model/cards.rs#long_values_shrink_then_wrap": {
+   "why": "版 3.210.0（GPUI の段 G3-5a）: 長い値は 11px まで縮めて 1 行に収め、高い項目だけ折り返し、日時は T と 00 秒を省く",
+   "mutation": "版 3.210.0 に流した: 1 段の高さで入らない値も折り返す → long_values_shrink_then_wrap が FAILED"
   }
  }
 }
