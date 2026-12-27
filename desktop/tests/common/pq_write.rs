@@ -66,7 +66,7 @@ pub fn sqlite_to_parquet(src: &Path, table: &str, dst: &Path, row_group: usize) 
     let c = rusqlite::Connection::open_with_flags(src, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|e| e.to_string())?;
     let cols: Vec<String> = {
         let st = c.prepare(&format!("SELECT * FROM {} LIMIT 0", q(table))).map_err(|e| e.to_string())?;
-        st.column_names().into_iter().map(String::from).collect()
+        st.column_names().map(String::from).collect()
     };
     let mut kinds = vec![];
     let mut mixed = vec![];

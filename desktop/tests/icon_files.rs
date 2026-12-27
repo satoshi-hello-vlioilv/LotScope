@@ -1,5 +1,5 @@
-//! 焼いたアイコンの絵（版 3.119.0 から凍った絵。組むたびには描かない）が、Windows の読める .ico と 256px の PNG か。
-//! .ico は大きさごとの PNG（16〜256px・32bit）を持ち、起動画面の絵（splash/icon.png）は窓の絵（icons/icon.png）と同じ 256px の PNG。
+//! 焼いたアイコンの絵（program/tools/icon-build.mjs が焼く。組むたびには描かない）が、Windows の読める .ico と 256px の PNG か。
+//! .ico は大きさごとの PNG（16〜256px・32bit）を持ち、起動画面のコイル（splash/coil.svg）はアイコンの元の絵（icons/icon.svg）と同じ金属の色。
 
 use std::path::PathBuf;
 
@@ -32,9 +32,19 @@ fn the_icon_holds_every_size_as_png() {
     }
 }
 
+/// SVG の中の、コイルの胴の金属の色の並び（linearGradient "side"）
+fn metal(svg: &str) -> Vec<&str> {
+    let from = svg.find("id=\"side\"").expect("コイルの胴の色が無い");
+    let side = &svg[from..from + svg[from..].find("</linearGradient>").unwrap()];
+    side.split("stop-color=\"").skip(1).map(|s| s.split('"').next().unwrap()).collect()
+}
+
 #[test]
-fn the_window_and_splash_pictures_are_the_same_256px_png() {
-    let (win, splash) = (read("icons/icon.png"), read("splash/icon.png"));
-    assert_eq!(png_head(&win), (256, 256, 8, 6));
-    assert_eq!(win, splash, "起動画面の絵は窓の絵と同じ");
+fn the_splash_shows_the_same_coil_as_the_icon() {
+    assert_eq!(png_head(&read("icons/icon.png")), (256, 256, 8, 6), "窓の絵");
+    let text = |rel: &str| String::from_utf8(read(rel)).unwrap();
+    let (page, coil, icon) = (text("splash/index.html"), text("splash/coil.svg"), text("icons/icon.svg"));
+    assert!(page.contains("href=\"coil.svg\""), "起動画面がコイルの絵を指していない");
+    assert!(metal(&coil).len() > 4, "金属の色の数");
+    assert_eq!(metal(&coil), metal(&icon), "起動画面のコイルとアイコンのコイルの色");
 }

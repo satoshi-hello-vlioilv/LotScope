@@ -933,7 +933,7 @@ fn read_rows(path: &Path, table: &str) -> Result<(Vec<String>, Rows), String> {
     use rusqlite::types::ValueRef;
     let c = crate::lotlist::connect_ro(path)?;
     let mut st = c.prepare(&format!("SELECT * FROM {}", crate::lotlist::qi(table))).map_err(|e| e.to_string())?;
-    let cols: Vec<String> = st.column_names().iter().map(|s| s.to_string()).collect();
+    let cols: Vec<String> = st.column_names().map(str::to_string).collect();
     let mut q = st.query([]).map_err(|e| e.to_string())?;
     let mut out = vec![];
     while let Some(r) = q.next().map_err(|e| e.to_string())? {

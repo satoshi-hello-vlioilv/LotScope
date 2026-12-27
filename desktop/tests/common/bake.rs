@@ -407,6 +407,35 @@ fn near_times(t: &str) -> String {
         .into_owned()
 }
 
+/// 今に近い日時（near_times）と、今日から 3 日の内の日付だけの字（作業日・前日の答え）を、今からのずれにする
+fn near_dates(t: &str) -> String {
+    let today = chrono::Local::now().date_naive();
+    let near = |c: &regex::Captures| {
+        let d = chrono::NaiveDate::from_ymd_opt(c[1].parse().ok()?, c[3].parse().ok()?, c[5].parse().ok()?)?;
+        let off = (d - today).num_days();
+        (off.abs() <= 3).then(|| format!("@DAY{off:+}{}", &c[2]))
+    };
+    compiled().1.replace_all(&near_times(t), |c: &regex::Captures| near(c).unwrap_or_else(|| c[0].to_string())).into_owned()
+}
+
+/// 焼いた答えを、比べる今の日付で読む（版 3.201.0）。場面の固定の日付（作り物の予定表の 2026/12/30 など）は、焼いた日には今から遠く
+/// 字のまま表に残るが、その日が近づくと窓の答えの側だけが @DAY・@T になり、コードが同じでも落ちた（2026-12-27 から 1/2 まで）。
+/// 表の側にも同じ決まりを当てる（日付が違えばずれも違うので、比べの厳しさは変わらない）
+pub fn read_today(v: &Value, extra_keys: &[String]) -> Value {
+    let keys: Vec<&str> =
+        rules()["timeKeys"].as_array().unwrap().iter().filter_map(Value::as_str).chain(extra_keys.iter().map(String::as_str)).collect();
+    fn go(v: &Value, key: &str, keys: &[&str]) -> Value {
+        match v {
+            Value::String(t) => Value::String(near_dates(t)),
+            Value::Number(n) if keys.contains(&key) => n.as_f64().and_then(near_epoch).map_or_else(|| v.clone(), Value::String),
+            Value::Array(a) => Value::Array(a.iter().map(|x| go(x, key, keys)).collect()),
+            Value::Object(o) => Value::Object(o.iter().map(|(k, x)| (near_dates(k), go(x, k, keys))).collect()),
+            _ => v.clone(),
+        }
+    }
+    go(v, "", &keys)
+}
+
 /// 時刻の数（秒・ミリ秒の 1970 年からの数）が今に近ければ「@T(epoch|今からの秒)」
 fn near_epoch(x: f64) -> Option<String> {
     let now = now_secs();
@@ -439,7 +468,7 @@ pub fn settle_with(v: &Value, ctx: &Ctx, extra_keys: &[String], drop: Option<&st
         .filter(|k| Some(*k) != drop)
         .collect();
     let names: Vec<&str> = name_keys().into_iter().filter(|k| Some(*k) != drop).collect();
-    let (all, day_re) = compiled();
+    let (all, _) = compiled();
     let forms: Vec<&(regex::Regex, String)> = all.iter().filter(|(_, to)| Some(to.as_str()) != drop).collect();
     let near = drop != Some("near");
     let stamp = drop != Some("@BUILD");
@@ -448,7 +477,6 @@ pub fn settle_with(v: &Value, ctx: &Ctx, extra_keys: &[String], drop: Option<&st
     let who_key = drop != Some("who.key");
     // 名乗りの表の pc がこの PC の名前（ホスト名）そのもののときだけ @HOST に（名乗りを決めていない場面。鍵も @HOST で作り直す）
     let host = drop != Some("@HOST");
-    let today = chrono::Local::now().date_naive();
     let s = |t: &str| -> String {
         // 大きな整数の印（起動ごとの乱数つき）は @HELD: に。書いた人の言葉の「PC／名前 が」の名前は @USER に
         let mut t = ctx.sub_slash(t).replace(lotscope_core::held::mark(), "@HELD:");
@@ -470,18 +498,9 @@ pub fn settle_with(v: &Value, ctx: &Ctx, extra_keys: &[String], drop: Option<&st
             }
         }
         if near {
-            t = near_times(&t);
+            t = near_dates(&t);
         }
-        // 今日から 3 日の内の日付だけの字は今日からのずれで持つ（作業日・前日の答え）
-        day_re
-            .replace_all(&t, |c: &regex::Captures| {
-                let d = chrono::NaiveDate::from_ymd_opt(c[1].parse().unwrap_or(0), c[3].parse().unwrap_or(0), c[5].parse().unwrap_or(0));
-                match d {
-                    Some(d) if near && (d - today).num_days().abs() <= 3 => format!("@DAY{:+}{}", (d - today).num_days(), &c[2]),
-                    _ => c[0].to_string(),
-                }
-            })
-            .into_owned()
+        t
     };
     struct Cx<'a> {
         keys: &'a [&'a str],
@@ -1745,7 +1764,7 @@ impl Bake {
 
     /// 比べる相手の答え: 焼いた表の答え（そろえた形）
     pub fn want(&self, key: &str) -> Value {
-        self.table_answer(key).unwrap_or_else(|| json!({"<表に無い歩>": key}))
+        self.table_answer(key).map_or_else(|| json!({"<表に無い歩>": key}), |t| read_today(&t, &self.keys))
     }
 
     /// (状態, 本文) の形の want
@@ -1765,7 +1784,7 @@ impl Bake {
             // 測るだけ（表と比べない PC）: 表と違う歩を記す（ここでは落とさない。表だけの形〈Baked〉は試験そのものの比べが落とす）
             let d = match self.table_answer(&key) {
                 None => Some("<表に無い歩>".to_string()),
-                Some(t) => diff_tol(&t, &g, ""),
+                Some(t) => diff_tol(&read_today(&t, &self.keys), &g, ""),
             };
             if let Some(d) = d {
                 // got: そろえた後の窓の答えそのもの（版 3.117.3。tools/bless.py --take-nt が nt の表の答えに取り込む）
@@ -1779,7 +1798,7 @@ impl Bake {
             match self.table_answer(&key) {
                 None => self.bad.push(format!("表に無い歩（表が古い。tools/bless.py で焼き直す）: {key}")),
                 Some(t) => {
-                    if let Some(d) = diff_tol(&t, &g, &key) {
+                    if let Some(d) = diff_tol(&read_today(&t, &self.keys), &g, &key) {
                         self.bad.push(format!("焼いた表と違う: {}", cut(&d)));
                     }
                 }

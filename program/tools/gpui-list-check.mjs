@@ -4,7 +4,7 @@
 //
 // 筋書きの表 program/tests/fixtures/gpui_list_acts.json の筋書きごとに、両方の画面で同じ印を押し、押した後の字を大きさごとに比べる:
 // 1. 件数・元データの札・選んでいる表・当たる行が無い知らせ
-// 2. 列の並び・見出しの名前・並べ替えの向き・幅（字体をそろえて測る。差は 1px まで: ちょうど 0.5px の丸めが、測る側の小さな誤差で分かれる）
+// 2. 列の並び・見出しの名前・並べ替えの向き・幅の固定・目印の色・見出しの右クリックの面・幅（字体をそろえて測る。差は 1px まで: ちょうど 0.5px の丸めが、測る側の小さな誤差で分かれる）
 // 3. GPUI の窓に見えている行（番号と、列ごとの字）。Web は同じ番号の行まで送って読む
 // 4. 押せる物の形の崩れ（vm_dump の layout）
 // 5. 焼いた答え program/tests/fixtures/gpui_vm_list.json（--bless で、Web と合ったときだけ書く。行は数と指紋。G8 で Web の画面を消しても残る）
@@ -37,26 +37,50 @@ function diff(web, gpui, at = "") {
 }
 /** 列の幅の 1px までの差は、同じとみなす */
 const eased = (w, g) => ({ ...w, cols: w.cols.map((c, i) => { const x = g.cols[i]?.[3]; return [...c.slice(0, 3), Math.abs(c[3] - x) <= 1 ? x : c[3]]; }) });
+/** 右クリックの面の、比べる物（隠した列だけの面は今の画面に無い） */
+const menuOf = (m) => (m && m.col ? { head: m.head, width: m.col.width, locked: m.col.locked, tint: m.col.tint, tinted: m.col.tinted, hidden: m.hidden.map((h) => h[1]) } : null);
 /** GPUI の見せる値を、比べる形に */
 const gOf = (v) => ({ count: v.count, fresh: clock(v.fresh[0]), table: v.table, note: v.note,
-  cols: v.cols.map((c) => [c.label, c.sort ? (c.sort[1] ? "desc" : "asc") : "", c.lot, Math.round(c.width)]), rows: Object.fromEntries(v.rows) });
+  cols: v.cols.map((c) => [c.label, c.sort ? (c.sort[1] ? "desc" : "asc") : "", c.lot, Math.round(c.width)]),
+  locked: v.cols.filter((c) => c.locked).map((c) => c.label), tints: Object.fromEntries(v.cols.filter((c) => c.tint != null).map((c) => [c.label, c.tint])), menu: menuOf(v.menu), rows: Object.fromEntries(v.rows.map(([i, r]) => [i, r && r.map((x) => x.trim())])) });
 
 /** Web の印（GPUI の押せる物の名前 → 今の画面の要素） */
 const sel = (name) => {
   const i = name.indexOf("="), k = i < 0 ? name : name.slice(0, i), v = JSON.stringify(name.slice(i + 1));
   return { tab: `.screen-tabs [data-screen=${v}]`, lh: `#llHead th[data-col=${v}] .th-in`, llSearch: "#llSearch", llTable: "#llTable", "ll-clear-all": "[data-ll-clear-all]" }[k] || null;
 };
+/** 見出しの右クリックの面の中（目印の色は名前で引く） */
+const inMenu = (name) => {
+  const [k, v] = [name.slice(0, name.indexOf("=")), JSON.stringify(name.slice(name.indexOf("=") + 1))];
+  return { cm: `.ll-colmenu [data-a=${v}]`, "cm-show": `.ll-colmenu [data-show=${v}]`, "cm-tint": `.ll-colmenu .cm-tint[aria-label=${v}]`, lw: `#llHead th[data-col=${v}] .col-resize` }[k] || null;
+};
+/** 引いて置く（先の決まりは道具 scene.rs の dnd と同じ: +60 は横へ、|left・|right は先の左の端・右 1/4。hold は放さない） */
+async function drag(page, rest, hold) {
+  const [from, to0] = rest.split(">"), [to, at] = to0.split("|"), box = async (n) => page.locator(sel(n) || inMenu(n)).first().boundingBox();
+  const a = await box(from), x = a.x + a.width / 2, y = a.y + a.height / 2, b = /^[+-]/.test(to) ? null : await box(to);
+  const dx = b ? { left: b.x + 4, right: b.x + b.width * 0.75 }[at] ?? b.x + b.width / 2 : x + Number(to);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  for (let i = 1; i <= 5; i++) await page.mouse.move(x + ((dx - x) * i) / 5, y);
+  if (hold) return;
+  await page.mouse.up();
+  await sleep(400);   // 今の画面は、幅を放してから 0.3 秒後に確かめる
+}
 const calm = async (page) => { await sleep(400); await page.waitForFunction(() => !document.querySelector("#lotListScreen.is-loading"), null, { timeout: 30000 }); await sleep(150); };
 async function press(page, st) {
-  const [, kind, rest] = st.match(/^(?:(type|pick|shift|wheel|dnd):)?(.*)$/);
+  const [, kind, rest] = st.match(/^(?:(type|pick|shift|wheel|dnd|hold|right|dbl|key):)?(.*)$/);
   // 送るのは、比べるときに GPUI と同じ行まで送って読むので、ここではしない（送る量の決まりは画面ごとに違う）
-  if (kind === "wheel" || kind === "dnd") return;
+  if (kind === "wheel" || (kind === "dnd" && /^ll-.bar/.test(rest))) return;
+  if (kind === "dnd" || kind === "hold") { await drag(page, rest, kind === "hold"); await calm(page); return; }
+  if (kind === "key") { await page.keyboard.press({ escape: "Escape" }[rest]); await calm(page); return; }
   const at = kind === "type" ? rest.lastIndexOf("=") : kind === "pick" ? rest.indexOf("|") : rest.length, name = rest.slice(0, at), text = rest.slice(at + 1);
-  const css = sel(name);
+  const css = sel(name) || inMenu(name);
   if (!css || !(await page.locator(css).count())) throw new Error(`押す所「${st}」がありません`);
   const el = page.locator(css).first();
   if (kind === "type") await el.fill(text);
   else if (kind === "pick") await el.selectOption(text);
+  else if (kind === "right") await el.click({ button: "right" });
+  else if (kind === "dbl") await el.dblclick();
   else await el.click(kind === "shift" ? { modifiers: ["Shift"] } : {});
   await calm(page);
 }
@@ -65,10 +89,16 @@ async function webOf(page, want) {
   const top = await page.evaluate(() => {
     const t = (e) => (e && !e.hidden ? e.textContent.replace(/\s+/g, " ").trim() : ""), $ = (s) => document.querySelector(s);
     const w = [...document.querySelectorAll("#llCols col")].map((c) => Math.round(parseFloat(c.style.width)));
-    const note = $("#llNote");
-    return { count: t($("#llCount")), fresh: t($("#llFresh")), table: $("#llTable").value,
+    const note = $("#llNote"), heads = [...document.querySelectorAll("#llHead tr:first-child th")], name = (th) => t(th.querySelector(".th-in"));
+    const tinted = Object.values(JSON.parse(sessionStorage.getItem("tpa.lotlist.tint.v1") || "{}"))[0] || {};
+    const rgb = (th) => getComputedStyle(th).backgroundColor.match(/\d+/g).slice(0, 3).reduce((a, v) => a * 256 + +v, 0);
+    const m = $(".ll-colmenu"), lab = (k) => [...m.querySelectorAll(".cm-label")].map((e) => t(e)).find((x) => x.startsWith(k)) || "", on = m && [...m.querySelectorAll(".cm-tint")].findIndex((b) => b.classList.contains("is-on"));
+    const menu = m && { head: t(m.querySelector(".cm-head")), width: lab("幅: ").slice(3), locked: t(m.querySelector("[data-a=lock]")) === "幅の固定を解く", tint: on < 0 ? null : on,
+      tinted: +(t(m.querySelector("[data-a=untintAll]")).match(/（(\d+)列/)?.[1] || 0), hidden: [...m.querySelectorAll("[data-show]")].map((b) => t(b).slice(1, -4)) };
+    return { menu, locked: heads.filter((th) => th.querySelector(".is-locked")).map(name), tints: Object.fromEntries(heads.filter((th) => th.dataset.col in tinted).map((th) => [name(th), rgb(th)])),
+      count: t($("#llCount")), fresh: t($("#llFresh")), table: $("#llTable").value,
       note: note.hidden ? "" : [...note.childNodes].filter((x) => !(x.className || "").includes("ll-note-acts")).map((x) => x.textContent).join("").trim(),
-      cols: [...document.querySelectorAll("#llHead tr:first-child th")].map((th, i) => [t(th.querySelector(".th-in")), th.dataset.sort || "", th.classList.contains("ll-lotcol"), w[i]]) };
+      cols: heads.map((th, i) => [name(th), th.dataset.sort || "", th.classList.contains("ll-lotcol"), w[i]]) };
   });
   const rows = {};
   for (const i of want) {

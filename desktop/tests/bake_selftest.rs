@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::bake::{diff_tol, materialize, settle, settle_with, snapshot, unpack_table, Bake, Ctx, Mode};
+use common::bake::{diff_tol, materialize, read_today, settle, settle_with, snapshot, unpack_table, Bake, Ctx, Mode};
 use serde_json::{json, Value};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
@@ -263,6 +263,28 @@ fn only_times_near_now_are_settled_and_their_shape_and_value_are_kept() {
     differ(json!({"t": now_epoch()}), json!({"t": now_epoch() - 30.0}), "時刻の鍵でない数はそのまま");
     same(json!({"at": now_epoch()}), json!({"at": now_epoch() - 40.0}), "時刻の鍵の今に近い数");
     differ(json!({"at": now_epoch()}), json!({"at": now_epoch() - 4000.0}), "時刻の鍵の数でも秒の差が TOL を超えれば違う");
+}
+
+#[test]
+fn a_fixed_date_in_the_baked_table_still_matches_when_that_day_comes_near() {
+    // 版 3.201.0: 場面の固定の日付（作り物の予定表の 2026/12/30）は、焼いた日には遠いので表に字のまま残る。その日が近づいても同じ答えは同じ・
+    // 1 日や 2 時間ずれた答えは違う（変異: read_today を素通しにすると、近い日の同じ答えが落ちる）
+    let base = common::work("bake-fixed-date");
+    let ctx = Ctx::new(&base);
+    let (day, hour) = (24 * 3600, 3600);
+    for ahead in [-3 * day, -day, 0, day, 3 * day, 10 * day] {
+        for shape in ["%Y/%m/%d %H:%M:%S", "%Y-%m-%d"] {
+            let baked = json!({"v": at(ahead, shape)});
+            let differs = |got: String| diff_tol(&read_today(&baked, &[]), &settle(&json!({"v": got}), &ctx, &[]), "").is_some();
+            assert!(!differs(at(ahead, shape)), "{ahead} 秒先の固定の日付（{shape}）");
+            assert!(differs(at(ahead + day, shape)), "1 日ずれた答え（{shape}）");
+            assert!(shape.len() < 10 || differs(at(ahead + 2 * hour, shape)), "2 時間ずれた答え");
+        }
+        // 時刻の鍵の数（更新時刻）も同じ
+        let (t, epoch) = (now_epoch() + ahead as f64, |x: f64| json!({"at": x}));
+        let differs = |got: f64| diff_tol(&read_today(&epoch(t), &[]), &settle(&epoch(got), &ctx, &[]), "").is_some();
+        assert!(!differs(t) && differs(t + 2.0 * hour as f64), "{ahead} 秒先の固定の更新時刻の数");
+    }
 }
 
 #[test]
