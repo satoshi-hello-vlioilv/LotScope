@@ -8,7 +8,7 @@ use crate::api::api;
 use crate::model::dfilter as df;
 use crate::model::pop::Kind;
 use crate::model::vfilter::{Answer, Owner, PopIn};
-use crate::view::dfilter::{DfAct, VfAct};
+use crate::view::dfilter::{press_vf, type_vf, DfAct};
 use gpui::{Context, Window};
 use serde_json::{json, Value};
 
@@ -19,6 +19,7 @@ impl Dashboard {
     fn vfp_filters(&self, owner: Owner) -> Option<Value> {
         match owner {
             Owner::Compose => self.input.edit.as_ref()?.compose.as_ref().map(|c| c.t()["filters"].clone()),
+            Owner::List => None,
         }
     }
 
@@ -35,6 +36,7 @@ impl Dashboard {
                     json!(c.t()["filters"].as_array().into_iter().flatten().filter(|f| f["column"] != col).cloned().collect::<Vec<_>>());
                 (pop, df::values_ask(&p, col, date, "", &json!({})))
             }
+            Owner::List => return,
         };
         let date = pop.vf.date;
         self.df_flush_now(cx);
@@ -78,6 +80,7 @@ impl Dashboard {
                 }
                 self.de_after_cond(window, cx);
             }
+            Owner::List => {}
         }
     }
 
@@ -100,16 +103,7 @@ impl Dashboard {
                 self.df_sync(window, cx);
             }
             DfAct::Vf(_, a) => {
-                let x = &mut p.vf;
-                match a {
-                    VfAct::All(on) => x.toggle_all(on),
-                    VfAct::V(v, on) => x.toggle(&v, on),
-                    VfAct::AddMode(on) => x.add = on,
-                    VfAct::CTog => x.cond_toggle(),
-                    VfAct::CAdd => x.cond_add(),
-                    VfAct::CDel(i) => x.cond_del(i),
-                    VfAct::Clear => x.clear(),
-                }
+                press_vf(&mut p.vf, a);
                 self.df_sync(window, cx);
             }
             _ => {}
@@ -120,14 +114,8 @@ impl Dashboard {
     /// 打つ欄（値を検索・条件の値）が変わった。面の中だけ描き直す（OK まで持ち主に渡さない）。
     pub(super) fn vfp_field(&mut self, text: String, cond: Option<usize>, cx: &mut Cx) {
         let Some(v) = self.input.vfp.as_mut().map(|p| &mut p.vf) else { return };
-        match cond {
-            None if v.search != text => v.set_search(&text),
-            Some(i) => match v.conds.get_mut(i) {
-                Some(c) if c.value != text => c.value = text,
-                _ => return,
-            },
-            _ => return,
+        if type_vf(v, cond, text) {
+            cx.notify();
         }
-        cx.notify();
     }
 }

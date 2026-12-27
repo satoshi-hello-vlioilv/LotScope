@@ -5,17 +5,115 @@
 //! 選びは「opt:欄の名前|値」。浮かぶ「値で絞る」の面（.vf-pop。組む所の条件）も、同じ部品で描く（vf_pop）。
 
 use super::dash::{Dashboard, Fields, PopAct};
-use super::pop::press;
 use crate::model::dfilter::{DfPop, Opts, Sec};
-use crate::model::vfilter::{Bit, Check, PopView, VfView};
+use crate::model::vfilter::{self as vfm, Bit, Check, PopView, Vf, VfView};
 use crate::probe::{self, Row};
 use crate::theme::{pal, u};
 use crate::widgets::{
-    checkbox_in, ghost_btn, ghost_off, hex, line, link_btn, plain_field, pop_box, primary_btn, primary_btn_off, select_box, select_group,
-    select_list, select_opt,
+    checkbox_in, ghost_btn, ghost_off, hex, line, link_btn, plain_field, pop_box, primary_btn, primary_btn_off, ringed, select_box,
+    select_group, select_list, select_opt,
 };
 use gpui::prelude::*;
-use gpui::{div, Context, Div, FontWeight, SharedString};
+use gpui::{div, Context, Div, Entity, EntityId, FontWeight, SharedString, Window};
+use gpui_component::input::InputState;
+
+/// 「値で絞る」の部品を置く画面（ダッシュボード・一覧）。押した物を受ける。
+pub trait Host: Sized + 'static {
+    fn vf_act(&mut self, a: DfAct, window: &mut Window, cx: &mut Context<Self>);
+}
+
+impl Host for Dashboard {
+    fn vf_act(&mut self, a: DfAct, window: &mut Window, cx: &mut Context<Self>) {
+        self.pop_act(PopAct::Df(a), window, cx)
+    }
+}
+
+/// 部品の打つ欄（値を検索・条件の値 2 つ）と、いま入っている欄。
+pub struct Typed<'a> {
+    pub search: &'a Entity<InputState>,
+    pub cv: &'a [Entity<InputState>; 2],
+    pub focused: Option<EntityId>,
+}
+
+impl Typed<'_> {
+    fn ring(&self, st: &Entity<InputState>) -> bool {
+        self.focused == Some(st.entity_id())
+    }
+
+    /// 打つ欄（焦点の輪は、面のほかの部品と同じ藍緑）。
+    fn field(&self, st: &Entity<InputState>) -> Div {
+        let d = plain_field(st, 30., 13., false);
+        if self.ring(st) {
+            ringed(d, pal::H_XFER)
+        } else {
+            d
+        }
+    }
+}
+
+pub(super) fn typed(f: &Fields) -> Typed<'_> {
+    Typed { search: &f.search, cv: &f.cv, focused: f.focused }
+}
+
+/// 部品の値を打つ欄へ写す（欄の案内と、値の要らない比べ方で打てなくするのも）。
+pub fn sync_fields<H: 'static>(
+    search: &Entity<InputState>,
+    cv: &[Entity<InputState>; 2],
+    v: Option<&Vf>,
+    window: &mut Window,
+    cx: &mut Context<H>,
+) {
+    let text = v.map(|v| v.search.clone()).unwrap_or_default();
+    let conds: Vec<(String, String)> = v.map(|v| v.conds.iter().map(|c| (c.value.clone(), c.op.clone())).collect()).unwrap_or_default();
+    search.update(cx, |s, cx| {
+        if s.value() != text {
+            s.set_value(text, window, cx);
+        }
+    });
+    for (i, st) in cv.iter().enumerate() {
+        let (val, op) = conds.get(i).cloned().unwrap_or_default();
+        st.update(cx, |s, cx| {
+            if s.value() != val {
+                s.set_value(val, window, cx);
+            }
+            let hint = if vfm::rel_unit(&op).is_some() {
+                "数（例: 7）"
+            } else if vfm::is_text_op(&op) {
+                "値（* ? が使えます）"
+            } else {
+                "値"
+            };
+            s.set_placeholder(hint, window, cx);
+            s.set_disabled(vfm::no_value_op(&op), cx);
+        });
+    }
+}
+
+/// 部品の中で押した物を、部品の状態へ。
+pub fn press_vf(x: &mut Vf, a: VfAct) {
+    match a {
+        VfAct::All(on) => x.toggle_all(on),
+        VfAct::V(v, on) => x.toggle(&v, on),
+        VfAct::AddMode(on) => x.add = on,
+        VfAct::CTog => x.cond_toggle(),
+        VfAct::CAdd => x.cond_add(),
+        VfAct::CDel(i) => x.cond_del(i),
+        VfAct::Clear => x.clear(),
+    }
+}
+
+/// 打つ欄の字を部品の状態へ（which … 条件の番号。無ければ値の検索）。変わったら true。
+pub fn type_vf(v: &mut Vf, which: Option<usize>, text: String) -> bool {
+    match which {
+        None if v.search != text => v.set_search(&text),
+        Some(i) => match v.conds.get_mut(i) {
+            Some(c) if c.value != text => c.value = text,
+            _ => return false,
+        },
+        _ => return false,
+    }
+    true
+}
 
 type Cx<'a> = Context<'a, Dashboard>;
 
@@ -54,11 +152,14 @@ pub enum DfAct {
     /// 浮かぶ「値で絞る」の面の下のボタン（OK・キャンセル・絞り込みを外す）
     PopOk,
     PopCancel,
+    /// 一覧の列の並べ替え（asc・desc・無し）
+    Sort(&'static str),
     PopClear,
 }
 
-fn act(d: Div, name: &str, a: DfAct, cx: &mut Cx) -> gpui::Stateful<Div> {
-    press(d, SharedString::from(name.to_string()), PopAct::Df(a), cx)
+fn act<H: Host>(d: Div, name: &str, a: DfAct, cx: &mut Context<H>) -> gpui::Stateful<Div> {
+    let id = SharedString::from(name.to_string());
+    d.id(id).cursor_pointer().on_click(cx.listener(move |me: &mut H, _: &gpui::ClickEvent, w: &mut Window, cx| me.vf_act(a.clone(), w, cx)))
 }
 
 /// 選ぶ欄と、開いているときの選びの並び（groups: 段の見出しの字〈無ければ段なし〉）。
@@ -73,7 +174,7 @@ fn select(name: &str, opts: &[(String, String, String)], cur: &str, open: bool, 
 }
 
 /// 選びの並び（段の見出し・選び。押す名前は「opt:欄の名前|値」）。
-fn opt_list(name: &str, opts: &[(String, String, String)], cur: &str, cx: &mut Cx) -> gpui::Stateful<Div> {
+fn opt_list<H: Host>(name: &str, opts: &[(String, String, String)], cur: &str, cx: &mut Context<H>) -> gpui::Stateful<Div> {
     let mut list = Row::new(div().flex().flex_col());
     let mut group = "";
     for (k, n, g) in opts {
@@ -204,7 +305,7 @@ pub fn render(v: &DfPop, f: &Fields, win_h: f32, cx: &mut Cx) -> Div {
         let mut x = Row::new(sec()).child(sec_head("eq", s, cx), Some(probe::id("df-sec", Some("eq"))));
         if s.open {
             let inner = match &v.vf_eq {
-                Some(vf) => vf_render(vf, true, true, v.sel.as_deref(), f, items_h, cx),
+                Some(vf) => vf_render(vf, true, true, v.sel.as_deref(), &typed(f), items_h, cx),
                 None => div().text_size(u(12.5)).text_color(hex(pal::MUTED)).child("設備を数えています…"),
             };
             x = x.child(body().child(embed_box(inner)), None);
@@ -246,7 +347,7 @@ pub fn render(v: &DfPop, f: &Fields, win_h: f32, cx: &mut Cx) -> Div {
                 None => b.child(div().text_size(u(12.5)).text_color(hex(pal::MUTED)).child("カラムを読んでいます…")),
             };
             if let Some(vf) = &v.vf {
-                b = b.child(embed_box(vf_render(vf, false, true, v.sel.as_deref(), f, items_h, cx)));
+                b = b.child(embed_box(vf_render(vf, false, true, v.sel.as_deref(), &typed(f), items_h, cx)));
             }
             x = x.child(b, None);
         }
@@ -299,7 +400,10 @@ fn bits(bs: &[Bit]) -> Div {
 /// 浮かぶ「値で絞る」の面（今の画面の ValueFilter.open の .vf-pop: 幅 356・見出し〈列と状態〉・部品・下のボタン）。
 /// 窓が低いときは、値の並び（3 行まで）と条件（1 つ分まで。中を送る）だけが縮む。OK の行はいつも面の中に見える（前は高さを数で見積もり、
 /// 条件を 2 つ開くと OK が面の下へはみ出した。版 3.194.0）。
-pub fn vf_pop(v: &PopView, f: &Fields, win_h: f32, cx: &mut Cx) -> Div {
+pub fn vf_pop<H: Host>(v: &PopView, f: &Typed, win_h: f32, cx: &mut Context<H>) -> Div {
+    // OK を押せない訳は、いつも空けてある見出しの右で言う（行を足すと値の並びが縮む〈採点 2026-12-gpui-g3-3a-filter〉）
+    let (state, ink) =
+        if v.ok { (v.state.clone(), pal::MUTED) } else { ("値を 1 つ以上選ぶと OK を押せます".into(), pal::WARN_INK) };
     let head = div()
         .flex()
         .items_baseline()
@@ -309,7 +413,7 @@ pub fn vf_pop(v: &PopView, f: &Fields, win_h: f32, cx: &mut Cx) -> Div {
         .border_b_1()
         .border_color(hex(pal::LINE_SOFT))
         .child(line(v.label.clone()).flex_1().text_size(u(14.)).font_weight(FontWeight::BOLD))
-        .child(div().flex_none().text_size(u(12.)).text_color(hex(pal::MUTED)).child(v.state.clone()));
+        .child(div().flex_none().text_size(u(12.)).text_color(hex(ink)).child(state));
     let mut foot = Row::new(div().flex().flex_none().items_center().gap(u(6.)).pt(u(4.)));
     let clear = ghost_btn("絞り込みを外す");
     foot = if v.clear {
@@ -326,26 +430,45 @@ pub fn vf_pop(v: &PopView, f: &Fields, win_h: f32, cx: &mut Cx) -> Div {
     } else {
         foot.child(ok, Some(probe::id("vf-ok", None)))
     };
-    // OK を押せない訳を OK のすぐ上で言う（今の画面は押せないだけで訳を言わない〈採点 2026-12-gpui-g2c-cond〉）
-    let why =
-        (!v.ok).then(|| div().flex_none().text_size(u(12.)).text_color(hex(pal::WARN_INK)).child("値を 1 つ以上選ぶと OK を押せます"));
     pop_box(356.)
         .max_h(u((win_h - 16.).min(620.)))
         .child(head.flex_none())
+        .children(v.list.as_ref().map(|l| of_list(l, cx)))
         .child(vf_render(&v.vf, false, false, v.sel.as_deref(), f, 300., cx).flex_shrink(1.).min_h_0())
-        .children(why)
         .child(foot.done())
+}
+
+/// 一覧の列だけの段: 並べ替え（押すとすぐ効く）と、この列の固定の条件。
+fn of_list<H: Host>(l: &vfm::OfList, cx: &mut Context<H>) -> Div {
+    let mut d = Row::new(div().flex().gap(u(6.)));
+    for (dir, word) in [("asc", "▲ 小さい順"), ("desc", "▼ 大きい順"), ("", "並べ替えを外す")] {
+        if dir.is_empty() && l.sort.is_empty() {
+            continue;
+        }
+        let on = !dir.is_empty() && l.sort == dir;
+        let b = div().flex().flex_1().items_center().justify_center().h(u(28.)).rounded(u(6.)).border_1().text_size(u(13.));
+        let b = if on {
+            b.bg(hex(pal::LL_PALE)).border_color(hex(pal::H_XFER)).text_color(hex(pal::LL_TEAL_DARK)).font_weight(FontWeight::BOLD)
+        } else {
+            b.bg(hex(pal::SURFACE_2)).border_color(hex(pal::LINE)).hover(|s| s.border_color(hex(pal::H_XFER)))
+        };
+        let id = probe::id("vf-sort", Some(dir));
+        d = d.child(act(b.child(line(word)), &id, DfAct::Sort(dir), cx), Some(id));
+    }
+    let fixed = div().px(u(8.)).py(u(4.)).rounded(u(6.)).bg(hex(pal::AMBER_PALE)).text_color(hex(pal::AMBER_INK)).text_size(u(12.));
+    let fixed = (!l.locked.is_empty()).then(|| fixed.child(format!("固定: {}", l.locked)));
+    div().flex().flex_none().flex_col().gap(u(8.)).child(d.done()).children(fixed)
 }
 
 /// 値で絞る部品。eq: 設備の段の部品（押した物を DfAct::Vf(true, …) で返す）。embed: 面の中に埋め込む形（下に状態と「この列の絞り込みを外す」。
 /// 浮かぶ面は状態を見出しに出し、外すのは下のボタン）。
 #[allow(clippy::too_many_arguments)]
-fn vf_render(v: &VfView, eq: bool, embed: bool, sel: Option<&str>, f: &Fields, items_h: f32, cx: &mut Cx) -> Div {
+fn vf_render<H: Host>(v: &VfView, eq: bool, embed: bool, sel: Option<&str>, f: &Typed, items_h: f32, cx: &mut Context<H>) -> Div {
     let a = |x: VfAct| DfAct::Vf(eq, x);
     let mut out = div().flex().flex_col().gap(u(8.)).min_w_0();
     // 検索（検索しているあいだは「いまの選びに足す」）
     let mut search = Row::new(div().flex().flex_col().gap(u(4.)));
-    search = search.child(plain_field(&f.search, 30., 13., f.ring(&f.search)), Some(probe::id("vf-search", None)));
+    search = search.child(f.field(f.search), Some(probe::id("vf-search", None)));
     if let Some(add) = v.add {
         let d = div()
             .flex()
@@ -440,6 +563,7 @@ fn vf_render(v: &VfView, eq: bool, embed: bool, sel: Option<&str>, f: &Fields, i
         );
     }
     out = out.child(list);
+    out = out.children(v.more.clone().map(|t| div().flex_none().text_size(u(12.)).text_color(hex(pal::MUTED)).child(t)));
     // 条件で絞る（.vf-conds）
     if let Some(c) = &v.conds {
         let tog = div()
@@ -490,7 +614,7 @@ fn vf_render(v: &VfView, eq: bool, embed: bool, sel: Option<&str>, f: &Fields, i
                     )),
                     Some(opn.clone()),
                 );
-                let fld = f.cv.get(i).map(|st| plain_field(st, 30., 13., f.ring(st))).unwrap_or_else(div);
+                let fld = f.cv.get(i).map(|st| f.field(st)).unwrap_or_else(div);
                 line_r = line_r.child(fld.flex_1().when(r.off, |x| x.opacity(0.5)), Some(probe::id("vf-val", Some(&i.to_string()))));
                 let x = div()
                     .flex()
@@ -542,7 +666,7 @@ fn vf_render(v: &VfView, eq: bool, embed: bool, sel: Option<&str>, f: &Fields, i
                     .child(add.clone());
                 body = body.child(act(b.self_start(), "vf-cadd", a(VfAct::CAdd), cx), Some(probe::id("vf-cadd", None)));
             }
-            bx = bx.child(div().id("vf-cbody").min_h_0().overflow_y_scroll().child(body.done()), None);
+            bx = bx.child(div().id("vf-cbody").min_h_0().mt(u(-4.)).pt(u(4.)).overflow_y_scroll().child(body.done()), None);
         }
         out = out.child(bx.done());
     }

@@ -47,7 +47,13 @@ jobs:
   # 画面の GPUI の箱（desktop/ui。版 3.155.0。段取りは program/docs/GPUI_PLAN.md）。作業区の default-members の外なので -p で流す。
   # 中身の確かめ（desktop の仕事）と別の仕事にする: GPUI の段が落ちても中身の試験・窓の通しは流れ、冷えた GPUI の組み立て（初回 約 15 分）が
   # desktop の仕事の上限 120 分を食わない。控えの鍵も分ける（GPUI の約 540 の部品で desktop の控えを押し出さない）。
+  # 版 3.205.0 から 4 つに分けて並べる: box（書式・試験・撮影・自己診断・一覧の突き合わせ）と、ダッシュボードの突き合わせを画面の大きさごとに 3 つ。
+  # 1 つの仕事で流すと、筋書きが増えて 75 分を超え（版 3.203.0 の PR）、上限の 90 分に近づいた
   gpui:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [box, 1728x1152, 1536x864, 1280x720]
     runs-on: ubuntu-latest
     # 見込み（版 3.178.0 の実測）: 部品と組み立て・試験・撮影 約 3 分（rust-cache が効いたとき）・Chromium 約 1 分・突き合わせ（gpui-vm-check。
     # 押す操作の筋書き 255 本×3 つの大きさ）約 45〜58 分（GPUI の見せる値を出す 13〜22 分・Web の画面を 3 つの大きさで 1 つ 11〜12 分。runner の速さで 1.5 倍ほど揺れる）。
@@ -82,19 +88,26 @@ jobs:
           key: gpui
       # 試験: 中身の表の鍵が GPUI と同じ組み立てでも字の順（vendor/serde_json）・色が今の CSS と同じ
       - name: 画面の GPUI の箱（書式・lint・試験）
+        if: matrix.part == 'box'
         working-directory: desktop
         run: |
           cargo fmt --check -p lotscope-ui
           cargo clippy --locked -p lotscope-ui --all-targets -- -D warnings
           cargo test --locked -p lotscope-ui
-      # 撮影の道具は読み込みが済むまで待ち（上限 30 秒）、時間切れ・失敗の答えがあれば終了コード 1。画像は成果物に残す
-      - name: 画面の GPUI の撮影（窓を出さずに描く）
+      - name: 画面の答えの係と、GPUI の見せる値を書き出す道具
         working-directory: desktop
         run: |
           cargo build --locked --example ui_serve
+          cargo build --locked -q -p lotscope-ui --example vm_dump
+      # 撮影の道具は読み込みが済むまで待ち（上限 30 秒）、時間切れ・失敗の答えがあれば終了コード 1。画像は成果物に残す
+      - name: 画面の GPUI の撮影（窓を出さずに描く）
+        if: matrix.part == 'box'
+        working-directory: desktop
+        run: |
           cargo run --locked -q -p lotscope-ui --example shoot -- "$RUNNER_TEMP/gpui-shots"
       # 自己診断（examples/diag。本物の窓を画面の無い X に出し、起動の速さ・字体・拡大率を測る。Windows は desktop.yml の gpui-dev）
       - name: 画面の GPUI の自己診断（本物の窓・画面の無い X）
+        if: matrix.part == 'box'
         working-directory: desktop
         run: |
           cargo build --locked -q -p lotscope-ui --example diag
@@ -106,13 +119,13 @@ jobs:
           npm install -g playwright@1.63.0
           npx -y playwright@1.63.0 install --with-deps chromium
       - name: 画面の GPUI の見せる値を Web の画面と突き合わせる（gpui-vm-check）
-        run: |
-          (cd desktop && cargo build --locked -q -p lotscope-ui --example vm_dump)
-          node program/tools/gpui-vm-check.mjs
+        if: matrix.part != 'box'
+        run: node program/tools/gpui-vm-check.mjs ${{ matrix.part }}
       - name: 画面の GPUI の一覧を Web の画面と突き合わせる（gpui-list-check）
+        if: matrix.part == 'box'
         run: node program/tools/gpui-list-check.mjs
       - name: 画面の GPUI の撮影を成果物に
-        if: always()
+        if: always() && matrix.part == 'box'
         uses: actions/upload-artifact@v4
         with:
           name: gpui-shots

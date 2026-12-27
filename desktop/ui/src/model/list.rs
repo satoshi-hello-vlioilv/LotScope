@@ -79,7 +79,7 @@ impl Layout {
         Self(v)
     }
 
-    pub(super) fn value(&self) -> &Value {
+    pub fn value(&self) -> &Value {
         &self.0
     }
 
@@ -252,7 +252,7 @@ pub fn sorts_of(v: &Value) -> Vec<Sort> {
 }
 
 /// 1 ページの問い合わせの字（GET /api/lotlist）。page は 1 から。
-pub fn query(table: &str, search: &str, sorts: &[Sort], page: usize, size: usize) -> String {
+pub fn query(table: &str, search: &str, filters: &str, sorts: &[Sort], page: usize, size: usize) -> String {
     let (page, size, sort) = (page.to_string(), size.to_string(), sorts_json(sorts).to_string());
     let mut q = Vec::new();
     if !table.is_empty() {
@@ -260,6 +260,9 @@ pub fn query(table: &str, search: &str, sorts: &[Sort], page: usize, size: usize
     }
     if !search.is_empty() {
         q.push(("search", search));
+    }
+    if !filters.is_empty() {
+        q.push(("filters", filters));
     }
     q.push(("page", &page));
     q.push(("page_size", &size));
@@ -510,10 +513,10 @@ mod tests {
         let s = [Sort { column: "a".into(), desc: true }];
         let back = |q: String| lotscope_core::shell::percent_decode(&q);
         assert_eq!(
-            back(query("仕掛", "L1", &s, 2, 500)),
-            r#"table=仕掛&search=L1&page=2&page_size=500&sorts=[{"column":"a","dir":"desc"}]"#
+            back(query("仕掛", "L1", "[1]", &s, 2, 500)),
+            r#"table=仕掛&search=L1&filters=[1]&page=2&page_size=500&sorts=[{"column":"a","dir":"desc"}]"#
         );
-        assert_eq!(query("", "", &[], 1, 500), "page=1&page_size=500");
+        assert_eq!(query("", "", "", &[], 1, 500), "page=1&page_size=500");
         assert_eq!(sorts_of(&sorts_json(&s)), s);
     }
 }

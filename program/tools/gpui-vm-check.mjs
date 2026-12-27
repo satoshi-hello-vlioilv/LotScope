@@ -64,8 +64,10 @@ const ACT_NO = new Map(ACTS.acts.map((a, i) => [a.name, i + 1]));
 if (ONLY) {
   if (BLESS) { console.log("NG  --only と --bless は一緒に使えません（焼いた答えは全部の筋書きで書く）"); process.exit(1); }
   ACTS.acts = ACTS.acts.filter((a) => ONLY.split("|").some((w) => a.name.includes(w)));
-  ACTS.sizes = ACTS.sizes.filter((s) => SIZES.includes(s));
 }
+// 指した大きさだけを流す（CI は大きさごとに仕事を分ける）。焼くのは全部の大きさで
+if (BLESS && ACTS.sizes.some((s) => !SIZES.includes(s))) { console.log("NG  大きさを絞ったまま --bless はできません（焼いた答えは全部の大きさで書く）"); process.exit(1); }
+ACTS.sizes = ACTS.sizes.filter((s) => SIZES.includes(s));
 /** ロットの流れの下の段の選んだロットの所（探す欄の字・当たらない一言・使い方・札）と、工程表（頭・行の字）。GPUI の見せる値から */
 const gPick = (f) => { const p = f.pick && (f.pick.One || f.pick.Set);
   return [f.find, f.miss, f.hint ? "使い方" : "", !p ? "" : f.pick.One ? `${p.name}${p.split ? "⚠" : ""}${p.lt}` : `${p.word}${p.n}:${p.mems.map((m) => m[1] + (m[2] ? "*" : "")).join(",")}${p.more.length ? `＋${p.more.length}` : ""}`].join("|"); };

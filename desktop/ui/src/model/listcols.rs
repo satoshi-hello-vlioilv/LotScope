@@ -167,6 +167,8 @@ pub struct HeadCol {
     pub tint: Option<usize>,
     /// 色を付けた列の数
     pub tinted: usize,
+    /// この列で絞り込んでいる（「この列の絞り込みを外す」を出す）
+    pub filtered: bool,
 }
 
 pub fn head_menu(l: &Layout, cols: &[String], lot: &str, tints: &Tints, col: Option<&str>) -> HeadMenu {
@@ -188,6 +190,7 @@ pub fn head_menu(l: &Layout, cols: &[String], lot: &str, tints: &Tints, col: Opt
             auto: !l.locked(c) && l.hand(c).is_none(),
             tint: tints.get(c).copied(),
             tinted: tints.len(),
+            filtered: false,
         }),
     }
 }

@@ -9,7 +9,7 @@ use crate::model::dfilter::{self as df, DfIn};
 use crate::model::pop::Kind;
 use crate::model::slice;
 use crate::model::vfilter::{self as vf, Vf};
-use crate::view::dfilter::{DfAct, VfAct};
+use crate::view::dfilter::{sync_fields, DfAct, VfAct};
 use gpui::{Context, Window};
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -171,34 +171,11 @@ impl Dashboard {
                 _ => None,
             })
         };
-        let search = v.map(|v| v.search.clone()).unwrap_or_default();
-        let conds: Vec<(String, String)> = v.map(|v| v.conds.iter().map(|c| (c.value.clone(), c.op.clone())).collect()).unwrap_or_default();
         let n = self.input.filter.as_ref().map(|f| df::period_n(&f.q["period"])).unwrap_or(0);
-        let fields = (self.fields.search.clone(), self.fields.cv.clone(), self.fields.pn.clone());
-        fields.0.update(cx, |s, cx| {
-            if s.value() != search {
-                s.set_value(search, window, cx);
-            }
-        });
-        for (i, st) in fields.1.iter().enumerate() {
-            let (val, op) = conds.get(i).cloned().unwrap_or_default();
-            st.update(cx, |s, cx| {
-                if s.value() != val {
-                    s.set_value(val, window, cx);
-                }
-                let hint = if vf::rel_unit(&op).is_some() {
-                    "数（例: 7）"
-                } else if vf::is_text_op(&op) {
-                    "値（* ? が使えます）"
-                } else {
-                    "値"
-                };
-                s.set_placeholder(hint, window, cx);
-                s.set_disabled(vf::no_value_op(&op), cx);
-            });
-        }
+        let (search, cv, pn) = (self.fields.search.clone(), self.fields.cv.clone(), self.fields.pn.clone());
+        sync_fields(&search, &cv, v, window, cx);
         let n = if n > 0 { n.to_string() } else { String::new() };
-        fields.2.update(cx, |s, cx| {
+        pn.update(cx, |s, cx| {
             if s.value() != n {
                 s.set_value(n, window, cx);
             }
@@ -394,7 +371,7 @@ impl Dashboard {
                 }
             }
             // 浮かぶ面の下のボタン（パネルを絞る面には無い）
-            DfAct::PopOk | DfAct::PopCancel | DfAct::PopClear => {}
+            DfAct::PopOk | DfAct::PopCancel | DfAct::PopClear | DfAct::Sort(_) => {}
         }
         cx.notify();
     }

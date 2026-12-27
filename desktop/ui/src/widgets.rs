@@ -711,11 +711,17 @@ pub fn checkbox_in(on: bool, mixed: bool, off: bool, color: u32, size: f32) -> D
 /// 今の画面は Chromium の既定の黒い太い輪で、面の淡い調子から浮いていた〈採点 2026-12-gpui-g2c-cond〉）。
 pub fn plain_field(state: &Entity<InputState>, h: f32, size: f32, focused: bool) -> Div {
     let d = field_box(state, h, size, false).bg(hex(pal::SURFACE)).rounded(u(6.)).border_color(hex(pal::LINE));
-    if !focused {
-        return d;
+    if focused {
+        ringed(d, pal::H_INPUT)
+    } else {
+        d
     }
-    d.border_color(hex(pal::H_INPUT)).shadow(vec![BoxShadow {
-        color: alpha(pal::H_INPUT, 0.18),
+}
+
+/// 焦点の輪（枠と、外へ 3px の薄い色）。
+pub fn ringed(d: Div, color: u32) -> Div {
+    d.border_color(hex(color)).shadow(vec![BoxShadow {
+        color: alpha(color, 0.18),
         offset: point(px(0.), px(0.)),
         blur_radius: px(0.),
         spread_radius: u(3.),
@@ -762,9 +768,14 @@ fn field_box(state: &Entity<InputState>, h: f32, size: f32, clean: bool) -> Div 
 
 /// 丸の選び（ラジオ。13 の丸・選んでいると藍の丸に白い点。off は押せない灰色）。
 pub fn radio(on: bool, off: bool) -> Div {
+    radio_in(on, off, pal::H_INPUT)
+}
+
+/// 選びの丸（入れたときの色を決める。一覧の面は緑）。
+pub fn radio_in(on: bool, off: bool, ink: u32) -> Div {
     let d = div().flex().flex_none().items_center().justify_center().size(u(13.)).rounded(u(999.)).border_1();
     if on {
-        let fill = if off { 0xababab } else { pal::H_INPUT };
+        let fill = if off { 0xababab } else { ink };
         d.bg(hex(fill)).border_color(hex(fill)).child(div().size(u(5.)).rounded(u(999.)).bg(hex(pal::ON_FILL)))
     } else {
         d.bg(hex(if off { 0xf5f5f5 } else { pal::SURFACE })).border_color(hex(if off { 0xc4c4c4 } else { 0x767676 }))
@@ -773,13 +784,18 @@ pub fn radio(on: bool, off: bool) -> Div {
 
 /// 切り替えの札（.ds-switch: 36×20 の丸薬。入れると藍で丸が右）。
 pub fn switch(on: bool) -> Div {
+    switch_in(on, pal::H_INPUT)
+}
+
+/// 切り替えの札（入れたときの色を決める）。
+pub fn switch_in(on: bool, ink: u32) -> Div {
     div()
         .relative()
         .flex_none()
         .w(u(36.))
         .h(u(20.))
         .rounded(u(999.))
-        .bg(hex(if on { pal::H_INPUT } else { 0xa9b4bd }))
+        .bg(hex(if on { ink } else { 0xa9b4bd }))
         .child(div().absolute().top(u(2.)).left(u(if on { 18. } else { 2. })).size(u(16.)).rounded(u(999.)).bg(hex(0xffffff)))
 }
 
