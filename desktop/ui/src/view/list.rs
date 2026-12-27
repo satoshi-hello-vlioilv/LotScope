@@ -89,7 +89,7 @@ pub struct ListView {
     busy: bool,
     /// 次に読み直したとき、いちばん上へ戻さず、いまの所に留まる
     stay: bool,
-    field: Entity<InputState>,
+    pub(super) field: Entity<InputState>,
     timer: Option<Task<()>>,
     pub(super) scroll: ScrollHandle,
     grip: Option<Grip>,
@@ -236,7 +236,7 @@ impl ListView {
 
     /// この表の覚えた並べ替え。
     fn kept(&self) -> Vec<Sort> {
-        let mut s = list::sorts_of(&tabs::memo(&self.ui_state, "tpa.lotlist.sorts.v1")[&self.table]);
+        let mut s = list::sorts_of(&tabs::memo(&self.ui_state, list::SORTS)[&self.table]);
         s.truncate(list::MAX_SORTS);
         s
     }
@@ -251,6 +251,11 @@ impl ListView {
             });
             drop(hold);
         }));
+    }
+
+    /// 打ちかけの検索をやめる（検索を別の所で入れ替えるとき）。
+    pub(super) fn stop_search(&mut self) {
+        self.timer = None;
     }
 
     /// 条件が変わった: いちばん上から読み直す（届くまでは前の表を出したまま、淡くする）。
@@ -412,9 +417,8 @@ impl ListView {
 
     pub(super) fn set_sorts(&mut self, sorts: Vec<Sort>, cx: &mut Context<Self>) {
         self.sorts = sorts;
-        let key = "tpa.lotlist.sorts.v1";
-        let all = list::keep_sorts(&tabs::memo(&self.ui_state, key), &self.table, &self.sorts);
-        memo::set(cx, &mut self.ui_state, key, &all);
+        let all = list::keep_sorts(&tabs::memo(&self.ui_state, list::SORTS), &self.table, &self.sorts);
+        memo::set(cx, &mut self.ui_state, list::SORTS, &all);
         self.reload(cx);
     }
 

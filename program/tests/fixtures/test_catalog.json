@@ -3392,6 +3392,18 @@
   "desktop/ui/src/model/listslicer.rs#the_top_pane_fits_what_it_holds": {
    "why": "版 3.205.0（GPUI の段 G3-3b・3c）: 上に置いた面は中身に合わせた高さになり、引いて決めた高さがあればそちらが勝つ。値の行の高さは行の送りと同じ（数 px だけ送れる形にしない）",
    "mutation": "版 3.205.0 に流した: 引いて決めた高さを使わない → the_top_pane_fits_what_it_holds が FAILED"
+  },
+  "desktop/ui/src/model/listview.rs#a_view_brings_the_whole_shape_back": {
+   "why": "版 3.206.0（GPUI の段 G3-3d）: 保存した見方を呼び出すと、条件・並べ替え・まとめ・スライサーと開き閉じ・検索がまるごと保存した形に戻る。固定の条件は保存に入れない",
+   "mutation": "版 3.206.0 に流した: 固定の条件も保存に入れる → a_view_brings_the_whole_shape_back が FAILED"
+  },
+  "desktop/ui/src/model/listview.rs#unknown_columns_and_missing_cards_do_not_break_the_list": {
+   "why": "版 3.206.0（GPUI の段 G3-3d）: この表に無い列の並べ替えは入れず、固定と同じ条件は重ねず、札の無い古い見方はいまの札の選びだけを外す。入らなかった物を「変更あり」に数えない",
+   "mutation": "版 3.206.0 に流した: 無い列の並べ替えも入れる → unknown_columns_and_missing_cards_do_not_break_the_list が FAILED"
+  },
+  "desktop/ui/src/model/listview.rs#saving_over_keeps_what_this_screen_does_not_know": {
+   "why": "版 3.206.0（GPUI の段 G3-3d）: いまの形で上書きしても、名と、この画面がまだ知らない項（集計表など）は残る。ほかの見方と同じ名には付け直さない。名の長さと数の上限を守る",
+   "mutation": "版 3.206.0 に流した: 上書きのときに id と名のほかを捨てる → saving_over_keeps_what_this_screen_does_not_know が FAILED"
   }
  }
 }

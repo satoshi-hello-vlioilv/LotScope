@@ -16,6 +16,7 @@ mod listlook;
 mod listpreset;
 mod listslicer;
 mod listtime;
+mod listviews;
 pub mod long;
 pub mod look;
 pub mod lotface;

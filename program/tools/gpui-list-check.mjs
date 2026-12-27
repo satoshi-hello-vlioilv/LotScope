@@ -60,7 +60,7 @@ const slicerOf = (s) => s && { ...s, cards: s.cards.map((c) => ({ ...c, say: /^(
 // 当たる行が無いときの知らせは、スライサーの選びも書く（今の画面は書かないので外して比べる）
 const gOf = (v) => ({ count: v.count, fresh: clock(v.fresh[0]), table: v.table, note: v.sliced.reduce((t, x) => t.replace(` ／ ${x}`, ""), v.note),
   cols: v.cols.map((c) => [c.label, c.sort ? (c.sort[1] ? "desc" : "asc") : "", c.lot, Math.round(c.width)]),
-  locked: v.cols.filter((c) => c.locked).map((c) => c.label), tints: Object.fromEntries(v.cols.filter((c) => c.tint != null).map((c) => [c.label, c.tint])), menu: menuOf(v.menu), panel: panelOf(v.panel), look: v.look, view: viewOf(v.view), conds: v.conds.map((c) => `${c.column} ${c.words}`), short: v.short, filter: filterOf(v.filter), preset: v.preset, slicer: slicerOf(v.slicer), sliced: v.sliced, rows: Object.fromEntries(v.rows.map(([i, r]) => [i, r && r.map((x) => x.trim())])) });
+  locked: v.cols.filter((c) => c.locked).map((c) => c.label), tints: Object.fromEntries(v.cols.filter((c) => c.tint != null).map((c) => [c.label, c.tint])), menu: menuOf(v.menu), panel: panelOf(v.panel), look: v.look, view: viewOf(v.view), conds: v.conds.map((c) => `${c.column} ${c.words}`), short: v.short, filter: filterOf(v.filter), preset: { ...v.preset, menu: v.preset.menu && v.preset.menu.map(([a, b, c]) => [a, b.replace(/（いまの形のまま.*/, ""), c]) }, slicer: slicerOf(v.slicer), sliced: v.sliced, rows: Object.fromEntries(v.rows.map(([i, r]) => [i, r && r.map((x) => x.trim())])) });
 
 /** Web の印（GPUI の押せる物の名前 → 今の画面の要素） */
 const sel = (name) => {
@@ -85,7 +85,8 @@ const inFilter = (name) => {
 const inPreset = (name) => {
   const [k, v] = name.split("="), nth = (s) => `:nth-match(${s}, ${+v + 1})`;
   return { llPresetBtn: "#llPresetBtn", llPresetManage: "#llPresetManage", llPresetModalClose: "#llPresetModalClose", "cond-save": `[data-cond-save="${v}"]`, pk: nth("[data-preset-key]"),
-    "pm-group": nth("#llPresetRows .ll-pm-group"), "pm-lock": nth("#llPresetRows .ll-pm-lock"), "pm-apply": nth("#llPresetRows .ll-pm-apply"), "pm-del": nth("#llPresetRows .ll-pm-del") }[k] || null;
+    "pm-group": nth("#llPresetRows .ll-pm-group"), "pm-lock": nth("#llPresetRows .ll-pm-lock"), "pm-apply": nth("#llPresetRows .ll-pm-apply"), "pm-del": nth("#llPresetRows .ll-pm-del"),
+    llViewSave: "#llViewSave", "vw-name": nth("#llViewRows .ll-pm-vname"), "vw-apply": nth("#llViewRows .ll-pm-vapply"), "vw-put": nth("#llViewRows .ll-pm-vput"), "vw-del": nth("#llViewRows .ll-pm-vdel") }[k] || null;
 };
 /** スライサーの面（足す所は選びの欄なので press で選ぶ。0 件・並び・札の並びは ⋯ の面の中） */
 const inSlicer = (name) => {
@@ -118,7 +119,7 @@ async function press(page, st) {
   const css = sel(name) || inMenu(name) || inPreset(name) || inFilter(name) || inSlicer(name);
   if (!css || !(await page.locator(css).count())) throw new Error(`押す所「${st}」がありません`);
   const el = page.locator(css).first();
-  if (kind === "ask") { page.once("dialog", (d) => d.accept(text)); await el.click(); }
+  if (kind === "ask") { const yes = (d) => d.accept(text); page.on("dialog", yes); await el.click(); page.off("dialog", yes); }
   else if (kind === "type") await el.fill(text);
   else if (kind === "pick") await (text.startsWith("期間:") ? el.evaluate((s, v) => { s.selectedIndex = [...s.options].findIndex((o) => o.value === v && o.dataset.kind === "time"); s.dispatchEvent(new Event("change", { bubbles: true })); }, text.slice(3)) : el.selectOption(text));
   // 帯の中へ送ってから（横に送った先の列の ▾ は、送り終えた所を押す）
@@ -160,11 +161,12 @@ async function webOf(page, want) {
       rows: [...F.querySelectorAll(".vf-it")].map((l) => `${t(l.querySelector(".vf-lab"))}${t(l.querySelector(".vf-n b"))}${l.querySelector("input").checked ? "*" : ""}${l.classList.contains("is-zero") ? "0" : ""}`), err: of(".vf-err"), more: of(".vf-more"),
       conds: cd && { open: cd.classList.contains("is-open"), small: t(cd.querySelector(".vf-ctog small")), rows: [...cd.querySelectorAll(".vf-crow")].map((r) => `${r.querySelector("[data-vf-op]").value}|${r.querySelector("[data-vf-val]").value}|${r.querySelector("[data-vf-val]").disabled ? "-" : ""}|${t(r.querySelector(".vf-read"))}`),
         add: t(cd.querySelector("[data-vf-cadd]")) }, ok: !F.querySelector("[data-vf-ok]").disabled, clear: !F.querySelector("[data-vf-clear]").disabled };
-    // プリセットのボタン・切り替えの面・登録した条件の窓（保存した見方はまだ移していないので外す）
+    // プリセットのボタン・切り替えの面・登録した条件の窓
     const M = $(".fb-preset-menu"), D = $("#llPresetModal"), keys = new Set(conds);
     const preset = { name: t($("#llPresetName")), note: t($("#llPresetNote")),
       menu: M && [...M.querySelectorAll("[data-preset-key]")].map((b) => [t(b.querySelector(".fb-preset-label")), t(b.querySelector(".fb-preset-sub")).replace(/（保存した見方は.*/, ""), b.classList.contains("is-current")]),
-      edit: D && !D.hidden ? [...D.querySelectorAll("#llPresetRows tr[data-id]")].map((r) => ({ name: t(r.querySelector(".ll-pm-cond")), group: r.querySelector(".ll-pm-group").value, always: r.querySelector(".ll-pm-lock").checked, on: keys.has(t(r.querySelector(".ll-pm-cond"))) })) : null };
+      edit: D && !D.hidden ? [...D.querySelectorAll("#llPresetRows tr[data-id]")].map((r) => ({ name: t(r.querySelector(".ll-pm-cond")), group: r.querySelector(".ll-pm-group").value, always: r.querySelector(".ll-pm-lock").checked, on: keys.has(t(r.querySelector(".ll-pm-cond"))) })) : null,
+      now: M && [...M.querySelectorAll(".fb-preset-tags i")].map(t), views: D && !D.hidden ? [...D.querySelectorAll("#llViewRows tr[data-id]")].map((r) => [r.querySelector(".ll-pm-vname").value, [...r.querySelectorAll(".ll-pm-tags i")].map(t).join("・")]) : null };
     // 開いているスライサーの札と、効いている札の字
     const S = $("#llSlicer"), first = (e) => (e ? e.firstChild.textContent.trim() : ""), star = (e, c) => (e.classList.contains(c) ? "*" : "");
     const slicer = S && !S.hidden ? { place: S.querySelector(".sx-place [aria-checked=true]").dataset.place, size: parseFloat(S.style.flexBasis), zoom: parseInt(t(S.querySelector(".sx-zoombtn b"))),

@@ -11,6 +11,7 @@ use std::ops::Range;
 
 /// 並べ替えのキーの上限（中身の決まりと同じ）。
 pub const MAX_SORTS: usize = 4;
+pub const SORTS: &str = "tpa.lotlist.sorts.v1";
 /// 列の幅を中身から決めるときの下限と上限。
 const AUTO: (f32, f32) = (30., 320.);
 /// ロット番号の横の虫眼鏡のぶん。
@@ -241,7 +242,7 @@ pub fn click_sort(sorts: &[Sort], column: &str, shift: bool) -> Result<Vec<Sort>
     Ok(out)
 }
 
-fn sorts_json(sorts: &[Sort]) -> Value {
+pub(super) fn sorts_json(sorts: &[Sort]) -> Value {
     sorts.iter().map(|s| json!({"column": s.column, "dir": if s.desc { "desc" } else { "asc" }})).collect()
 }
 
