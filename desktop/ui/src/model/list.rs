@@ -32,7 +32,9 @@ pub struct Col {
     pub key: String,
     pub label: String,
     pub width: f32,
-    pub right: bool,
+    /// データと見出しの揃え
+    pub align: Side,
+    pub head: Side,
     /// ロット番号の列（押せる・虫眼鏡が付く）
     pub lot: bool,
     /// 並べ替え（何番目か・大きい順か）
@@ -41,6 +43,26 @@ pub struct Col {
     pub locked: bool,
     /// 目印の色（この窓だけ）
     pub tint: Option<u32>,
+}
+
+/// 揃え。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Side {
+    Left,
+    Center,
+    Right,
+}
+
+impl Side {
+    fn of(t: &str) -> Option<Self> {
+        Some(match t {
+            "left" => Self::Left,
+            "center" => Self::Center,
+            "right" => Self::Right,
+            _ => return None,
+        })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
@@ -98,11 +120,15 @@ impl Layout {
         out.into_iter().map(str::to_string).collect()
     }
 
-    fn right(&self, c: &str) -> bool {
-        match self.0["aligns"][c]["data"].as_str().filter(|a| !a.is_empty()) {
-            Some(a) => a == "right",
-            None => self.0["formats"][c]["kind"].as_str() == Some("number"),
-        }
+    /// データと見出しの揃え（決めていなければ、数の書式の列は右・ほかは左、見出しは中央）。
+    pub fn sides(&self, c: &str) -> (Side, Side) {
+        let a = |k: &str| self.0["aligns"][c][k].as_str().unwrap_or("");
+        let data = Side::of(a("data")).unwrap_or(match self.0["formats"][c]["kind"].as_str() {
+            Some("number") => Side::Right,
+            _ => Side::Left,
+        });
+        let head = if a("head") == "follow" { data } else { Side::of(a("head")).unwrap_or(Side::Center) };
+        (data, head)
     }
 
     /// 決めた幅。無ければ、見出しと先頭 40 行の字から決める（数の列はいちばん長い数・字の列は、WHOLE までの短い値は切らず、
@@ -130,10 +156,12 @@ impl Layout {
             .map(|c| {
                 let (w, fixed) = self.width(&c, rows, pad, measure);
                 let is_lot = c == lot;
+                let (align, head) = self.sides(&c);
                 Col {
                     label: self.label(&c).to_string(),
                     width: w + if is_lot && !fixed { LENS_W } else { 0. },
-                    right: self.right(&c),
+                    align,
+                    head,
                     lot: is_lot,
                     sort: sorts.iter().position(|s| s.column == c).map(|i| (i, sorts[i].desc)),
                     locked: self.locked(&c),

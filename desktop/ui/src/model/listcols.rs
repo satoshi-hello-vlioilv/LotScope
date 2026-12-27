@@ -3,6 +3,7 @@
 //! 直した形は、今の画面と同じ覚え tpa.lotlist.layout.v1 に書く。まだ GPUI に無い項（書式・読み替え・計算列 など）は、読んだまま残す。
 //! 色だけは覚えに書かない（今の画面も、列を動かすときの一時の目印。窓を閉じると消える）。
 
+use super::colpanel::Spot;
 use super::list::{Col, Layout};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, HashSet};
@@ -61,7 +62,7 @@ impl Layout {
     }
 
     /// 列を全部、並びの順に（隠した列・計算列も。計算列を落とすと、今の画面で作った列の置き場が消える）。
-    fn ordered(&self, cols: &[String], lot: &str) -> Vec<String> {
+    pub fn ordered(&self, cols: &[String], lot: &str) -> Vec<String> {
         let mut all = cols.to_vec();
         let made = self.value()["formulas"].as_object().into_iter().flat_map(Map::keys);
         all.extend(made.filter(|c| !cols.contains(c)).cloned());
@@ -74,7 +75,7 @@ impl Layout {
         self.ordered(cols, lot).into_iter().filter(|c| c != lot && h.contains(&c.as_str()) && cols.contains(c)).collect()
     }
 
-    fn with(&self, k: &str, v: Value) -> Self {
+    pub(super) fn with(&self, k: &str, v: Value) -> Self {
         let mut m = self.value().as_object().cloned().unwrap_or_default();
         for (names, empty) in [(&LISTS[..], json!([])), (&MAPS[..], json!({}))] {
             for n in names {
@@ -88,7 +89,7 @@ impl Layout {
     }
 
     /// 並びの項 k から c を外す（add なら終わりに足す）。
-    fn mark(&self, k: &str, c: &str, add: bool) -> Self {
+    pub(super) fn mark(&self, k: &str, c: &str, add: bool) -> Self {
         let mut l: Vec<&str> = self.list(k).into_iter().filter(|x| *x != c).collect();
         if add {
             l.push(c);
@@ -108,11 +109,7 @@ impl Layout {
 
     /// 列 c を to の前（after なら後ろ）へ移す。同じ所へは None。
     pub fn moved(&self, cols: &[String], lot: &str, c: &str, to: &str, after: bool) -> Option<Self> {
-        let old = self.ordered(cols, lot);
-        let mut order: Vec<String> = old.iter().filter(|x| *x != c).cloned().collect();
-        let at = order.iter().position(|x| x == to)?;
-        order.insert(at + usize::from(after), c.to_string());
-        (order != old).then(|| self.with("order", json!(order)))
+        self.placed(cols, lot, &[c], &Spot::By(to.to_string(), after))
     }
 
     /// 右クリックの項目を当てる（色は別。最後の 1 列・ロット番号は隠せない）。
@@ -250,6 +247,7 @@ pub fn prune(t: &mut Tints, cols: &[String]) {
 
 #[cfg(test)]
 mod tests {
+    use super::super::list::Side;
     use super::*;
 
     fn cols(t: &str) -> Vec<String> {
@@ -259,7 +257,17 @@ mod tests {
         Layout::from_value(v)
     }
     fn col(w: f32) -> Col {
-        Col { key: String::new(), label: String::new(), width: w, right: false, lot: false, sort: None, locked: false, tint: None }
+        Col {
+            key: String::new(),
+            label: String::new(),
+            width: w,
+            align: Side::Left,
+            head: Side::Center,
+            lot: false,
+            sort: None,
+            locked: false,
+            tint: None,
+        }
     }
 
     #[test]

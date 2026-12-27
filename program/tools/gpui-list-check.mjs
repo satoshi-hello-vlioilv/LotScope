@@ -39,15 +39,25 @@ function diff(web, gpui, at = "") {
 const eased = (w, g) => ({ ...w, cols: w.cols.map((c, i) => { const x = g.cols[i]?.[3]; return [...c.slice(0, 3), Math.abs(c[3] - x) <= 1 ? x : c[3]]; }) });
 /** 右クリックの面の、比べる物（隠した列だけの面は今の画面に無い） */
 const menuOf = (m) => (m && m.col ? { head: m.head, width: m.col.width, locked: m.col.locked, tint: m.col.tint, tinted: m.col.tinted, hidden: m.hidden.map((h) => h[1]) } : null);
+/** 「表示列」の窓の、比べる物（作り方・変換表・書き出しなど、まだ移していない段は比べない。列の右クリックの面は、移した項目だけ） */
+const LATER = /作り方|新しい列|複製|削除|式を外す/;
+const panelOf = (p) => { if (!p) return null; const [v, m] = p, d = v.detail;
+  return { title: v.title, chips: v.chips.map((c) => c.slice(1)), q: v.q || "", all: v.all, count: v.count, note: v.note, presets: v.presets, ask: v.ask,
+    lines: v.lines.map((l) => [l.key, l.name, l.sel, l.focus, l.shown, l.made, l.changes.join("・"), l.sample ?? "（値のある行がありません）"]),
+    detail: d && { label: d.label, have: d.have, kind: d.kind, look: d.look, wide: d.wide, note: d.wide_note, width: d.width, data: d.data, head: d.head },
+    menu: m && [m.head, ...m.rows.flatMap((r) => (r.Item ? [[r.Item.label, r.Item.disabled]] : []))] }; };
 /** GPUI の見せる値を、比べる形に */
 const gOf = (v) => ({ count: v.count, fresh: clock(v.fresh[0]), table: v.table, note: v.note,
   cols: v.cols.map((c) => [c.label, c.sort ? (c.sort[1] ? "desc" : "asc") : "", c.lot, Math.round(c.width)]),
-  locked: v.cols.filter((c) => c.locked).map((c) => c.label), tints: Object.fromEntries(v.cols.filter((c) => c.tint != null).map((c) => [c.label, c.tint])), menu: menuOf(v.menu), rows: Object.fromEntries(v.rows.map(([i, r]) => [i, r && r.map((x) => x.trim())])) });
+  locked: v.cols.filter((c) => c.locked).map((c) => c.label), tints: Object.fromEntries(v.cols.filter((c) => c.tint != null).map((c) => [c.label, c.tint])), menu: menuOf(v.menu), panel: panelOf(v.panel), rows: Object.fromEntries(v.rows.map(([i, r]) => [i, r && r.map((x) => x.trim())])) });
 
 /** Web の印（GPUI の押せる物の名前 → 今の画面の要素） */
 const sel = (name) => {
   const i = name.indexOf("="), k = i < 0 ? name : name.slice(0, i), v = JSON.stringify(name.slice(i + 1));
-  return { tab: `.screen-tabs [data-screen=${v}]`, lh: `#llHead th[data-col=${v}] .th-in`, llSearch: "#llSearch", llTable: "#llTable", "ll-clear-all": "[data-ll-clear-all]" }[k] || null;
+  return { tab: `.screen-tabs [data-screen=${v}]`, lh: `#llHead th[data-col=${v}] .th-in`, llSearch: "#llSearch", llTable: "#llTable", "ll-clear-all": "[data-ll-clear-all]",
+    lc: `#lcList li[data-col=${v}]`, lcn: `#lcList li[data-col=${v}] .lc-name`, lcv: `#lcList li[data-col=${v}] .lc-vis`, "lc-chip": `#lcChips [data-chip=${i > 0 && name.slice(i + 1) === "all" ? '""' : v}]`,
+    lcW: `input[name=lcW][value=${v}]`, lcAD: `input[name=lcAD][value=${v}]`, lcAH: `input[name=lcAH][value=${v}]`, "lc-step": `.lc-step[data-step=${v}] h4`, lcInl: "#lcList .lc-inl input",
+    lcClearq: "[data-clearq]", us: `.us-card [data-us=${v}]`, menu: `.tpa-menu button:has-text(${v})` }[k] || (/^(ll|lc)[A-Z]\w+$/.test(k) ? `#${k}` : null);
 };
 /** 見出しの右クリックの面の中（目印の色は名前で引く） */
 const inMenu = (name) => {
@@ -61,27 +71,29 @@ async function drag(page, rest, hold) {
   const dx = b ? { left: b.x + 4, right: b.x + b.width * 0.75 }[at] ?? b.x + b.width / 2 : x + Number(to);
   await page.mouse.move(x, y);
   await page.mouse.down();
-  for (let i = 1; i <= 5; i++) await page.mouse.move(x + ((dx - x) * i) / 5, y);
+  const dy = b && /^lc/.test(to) ? b.y + b.height * (at === "low" ? 0.75 : 0.5) : y;
+  for (let i = 1; i <= 5; i++) await page.mouse.move(x + ((dx - x) * i) / 5, y + ((dy - y) * i) / 5);
   if (hold) return;
   await page.mouse.up();
   await sleep(400);   // 今の画面は、幅を放してから 0.3 秒後に確かめる
 }
 const calm = async (page) => { await sleep(400); await page.waitForFunction(() => !document.querySelector("#lotListScreen.is-loading"), null, { timeout: 30000 }); await sleep(150); };
 async function press(page, st) {
-  const [, kind, rest] = st.match(/^(?:(type|pick|shift|wheel|dnd|hold|right|dbl|key):)?(.*)$/);
+  const [, kind, rest] = st.match(/^(?:(type|pick|ask|shift|ctrl|wheel|dnd|hold|right|dbl|key):)?(.*)$/);
   // 送るのは、比べるときに GPUI と同じ行まで送って読むので、ここではしない（送る量の決まりは画面ごとに違う）
   if (kind === "wheel" || (kind === "dnd" && /^ll-.bar/.test(rest))) return;
   if (kind === "dnd" || kind === "hold") { await drag(page, rest, kind === "hold"); await calm(page); return; }
-  if (kind === "key") { await page.keyboard.press({ escape: "Escape" }[rest]); await calm(page); return; }
-  const at = kind === "type" ? rest.lastIndexOf("=") : kind === "pick" ? rest.indexOf("|") : rest.length, name = rest.slice(0, at), text = rest.slice(at + 1);
+  if (kind === "key") { await page.keyboard.press({ escape: "Escape", enter: "Enter", f2: "F2", up: "ArrowUp", down: "ArrowDown", "alt+up": "Alt+ArrowUp", "alt+down": "Alt+ArrowDown", "shift+f10": "Shift+F10" }[rest]); await calm(page); return; }
+  const at = kind === "type" || kind === "ask" ? rest.lastIndexOf("=") : kind === "pick" ? rest.indexOf("|") : rest.length, name = rest.slice(0, at), text = rest.slice(at + 1);
   const css = sel(name) || inMenu(name);
   if (!css || !(await page.locator(css).count())) throw new Error(`押す所「${st}」がありません`);
   const el = page.locator(css).first();
-  if (kind === "type") await el.fill(text);
+  if (kind === "ask") { page.once("dialog", (d) => d.accept(text)); await el.click(); }
+  else if (kind === "type") await el.fill(text);
   else if (kind === "pick") await el.selectOption(text);
   else if (kind === "right") await el.click({ button: "right" });
   else if (kind === "dbl") await el.dblclick();
-  else await el.click(kind === "shift" ? { modifiers: ["Shift"] } : {});
+  else await el.click({ shift: { modifiers: ["Shift"] }, ctrl: { modifiers: ["Control"] } }[kind] || {});
   await calm(page);
 }
 /** 今の画面の字。want は GPUI に見えている行の番号 */
@@ -95,11 +107,20 @@ async function webOf(page, want) {
     const m = $(".ll-colmenu"), lab = (k) => [...m.querySelectorAll(".cm-label")].map((e) => t(e)).find((x) => x.startsWith(k)) || "", on = m && [...m.querySelectorAll(".cm-tint")].findIndex((b) => b.classList.contains("is-on"));
     const menu = m && { head: t(m.querySelector(".cm-head")), width: lab("幅: ").slice(3), locked: t(m.querySelector("[data-a=lock]")) === "幅の固定を解く", tint: on < 0 ? null : on,
       tinted: +(t(m.querySelector("[data-a=untintAll]")).match(/（(\d+)列/)?.[1] || 0), hidden: [...m.querySelectorAll("[data-show]")].map((b) => t(b).slice(1, -4)) };
-    return { menu, locked: heads.filter((th) => th.querySelector(".is-locked")).map(name), tints: Object.fromEntries(heads.filter((th) => th.dataset.col in tinted).map((th) => [name(th), rgb(th)])),
+    const P = $("#llColumnPanel"), up = P && !P.hidden, tm = $(".tpa-menu"), ck = (n) => $(`input[name=${n}]:checked`)?.value ?? "", tip = (e, k) => (e ? e.title.replace(/^変えたこと: /, "") : k);
+    const card = up && $("#lcDetail .lc-card"), dd = (k) => t([...card.querySelectorAll("dt")].find((e) => t(e) === k)?.nextElementSibling), now = up && $(".lc-step[data-step=look] .lc-now");
+    const panel = up ? { title: t($("#lcTitle")), chips: [...document.querySelectorAll("#lcChips [data-chip]")].map((b) => [t(b), b.classList.contains("is-on")]), q: t($("#lcChips .lc-q")).replace(/ ?× 外す$/, ""),
+      all: [$("#lcAll").checked, $("#lcAll").indeterminate], count: t($("#lcCount")), note: t($("#lcNote")), presets: [...$("#lcPresetSel").options].slice(1).map((o) => o.value), ask: !!$(".us-card"),
+      lines: [...document.querySelectorAll("#lcList li[data-col]")].map((li) => [li.dataset.col, li.querySelector(".lc-inl input")?.value ?? t(li.querySelector(".lc-inl")), li.classList.contains("is-sel"), li.classList.contains("is-focus"),
+        li.querySelector(".lc-vis").checked, !!li.querySelector(".is-calc"), tip(li.querySelector(".lc-chg"), ""), t(li.querySelector(".lc-sample"))]),
+      detail: { label: t(card.querySelector(".lc-cardhead b")), have: dd("値のある行"), kind: dd("値の種類"), look: [t(now), now.classList.contains("is-set")], wide: ck("lcW"), note: t($(".lc-step[data-step=look] .lc-hint")), width: $("#lcWidth").value, data: ck("lcAD"), head: ck("lcAH") },
+      menu: tm && [t(tm.firstElementChild), ...[...tm.querySelectorAll("button")].map((b) => [[...b.querySelector("span").childNodes].filter((x) => x.nodeType === 3).map((x) => x.data).join(""), b.disabled])] } : null;
+    return { menu, panel, locked: heads.filter((th) => th.querySelector(".is-locked")).map(name), tints: Object.fromEntries(heads.filter((th) => th.dataset.col in tinted).map((th) => [name(th), rgb(th)])),
       count: t($("#llCount")), fresh: t($("#llFresh")), table: $("#llTable").value,
       note: note.hidden ? "" : [...note.childNodes].filter((x) => !(x.className || "").includes("ll-note-acts")).map((x) => x.textContent).join("").trim(),
       cols: heads.map((th, i) => [name(th), th.dataset.sort || "", th.classList.contains("ll-lotcol"), w[i]]) };
   });
+  if (top.panel?.menu) top.panel.menu = top.panel.menu.filter((x) => !LATER.test(x[0]));
   const rows = {};
   for (const i of want) {
     const read = () => page.evaluate((k) => { const tr = document.querySelector(`#llBody tr[data-i="${k}"]`); return tr && [...tr.cells].map((c) => (c.querySelector(".ll-lot") || c).textContent.trim()); }, i);

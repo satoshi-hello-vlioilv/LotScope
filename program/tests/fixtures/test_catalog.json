@@ -3288,6 +3288,42 @@
   "desktop/tests/bake_selftest.rs#a_fixed_date_in_the_baked_table_still_matches_when_that_day_comes_near": {
    "why": "版 3.201.0: 場面の固定の日付（作り物の予定表の 2026/12/30 など）は、焼いた日には遠いので表に字のまま残る。その日の 3 日前になると窓の答えの側だけが @DAY・@T になり、コードが同じでも焼いた本 schedule が 2026-12-27 から落ちた。表の側にも同じ決まりを当てる read_today を見る",
    "mutation": "版 3.201.0 に流した: tests/common/bake.rs の read_today を素通し（v.clone() を返す）にする → a_fixed_date_in_the_baked_table_still_matches_when_that_day_comes_near が FAILED"
+  },
+  "desktop/ui/src/model/colpanel.rs#several_columns_move_together": {
+   "why": "版 3.202.0（GPUI の段 G3-2b）: 「表示列」の窓で、離れて選んだ列もまとめて上下・端・引いた先へ動かす。動かないときは覚えを書かない",
+   "mutation": "版 3.202.0 に流した: 置く所を 1 つずらす → several_columns_move_together が FAILED"
+  },
+  "desktop/ui/src/model/colpanel.rs#looks_are_kept_reset_and_compared": {
+   "why": "版 3.202.0（GPUI の段 G3-2b）: 表示名・幅の決め方・揃えの下書きと、戻す（1 列・全部）。固定した幅と作った列は残り、入れ直しただけなら「変えた」にしない",
+   "mutation": "版 3.202.0 に流した: 「幅を内容に合わせる」で固定した列の幅も外す → looks_are_kept_reset_and_compared が FAILED"
+  },
+  "desktop/ui/src/model/colpanel.rs#the_list_is_narrowed_and_selected": {
+   "why": "版 3.202.0（GPUI の段 G3-2b）: 名前と札で絞る・Ctrl／Shift で選ぶ・まとめて出す隠す。絞って見えない列は操作の相手にしない",
+   "mutation": "版 3.202.0 に流した: 選んでいる行を押すと選びが 1 列に戻る → the_list_is_narrowed_and_selected が FAILED"
+  },
+  "desktop/ui/src/model/colpanel.rs#row_menu_items": {
+   "why": "版 3.202.0（GPUI の段 G3-2b）: 列の右クリックの面で、できないこと（ロット番号を隠す・端でさらに動かす）を押せなくする",
+   "mutation": "版 3.202.0 に流した: いちばん下の列でも「1 つ下へ」を押せる → row_menu_items が FAILED"
+  },
+  "desktop/ui/src/model/colpanel.rs#presets_are_per_table_and_skip_unknown_columns": {
+   "why": "版 3.202.0（GPUI の段 G3-2b）: 保存した設定は表ごと・同じ名前は上書き。読み込むとき、この表に無い列は飛ばして数を伝える",
+   "mutation": "版 3.202.0 に流した: ほかの表の同じ名前の設定も消す → presets_are_per_table_and_skip_unknown_columns が FAILED"
+  },
+  "desktop/ui/src/model/colpanel.rs#values_are_told_apart": {
+   "why": "版 3.202.0（GPUI の段 G3-2b）: 値の種類の見立て（日付らしい・数値らしい・文字が多い）と、日付の形の読み方",
+   "mutation": "版 3.202.0 に流した: 8 割の境を 9 割にする → values_are_told_apart が FAILED"
+  },
+  "desktop/ui/src/model/colpanel.rs#the_window_stays_on_the_screen": {
+   "why": "版 3.202.0（GPUI の段 G3-2b）: 窓が見出しの帯を覆わず画面に収まる・左と上の縁を引いても反対の縁は動かない",
+   "mutation": "版 3.202.0 に流した: 左の縁を下限の幅で止めない／画面が小さくなったとき、見出しの帯に重ねる → the_window_stays_on_the_screen が FAILED"
+  },
+  "desktop/ui/src/model/colpanel.rs#dragged_rows_and_typed_widths": {
+   "why": "版 3.202.0（GPUI の段 G3-2b）: 引いた行が入る所（行の上半分・下半分）と、打った幅の丸め",
+   "mutation": "版 3.202.0 に流した: 下半分でも行の前に入れる → dragged_rows_and_typed_widths が FAILED"
+  },
+  "desktop/ui/src/model/colpanel.rs#the_scroll_bar_follows_and_moves_the_list": {
+   "why": "版 3.202.0（GPUI の段 G3-2b）: 列の一覧の送り棒が、見ている所と合う・長い一覧でもつかめる・端より先へ送らない",
+   "mutation": "版 3.202.0 に流した: つまみの長さの下限を外す → the_scroll_bar_follows_and_moves_the_list が FAILED"
   }
  }
 }

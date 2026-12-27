@@ -35,7 +35,7 @@ pub enum Act {
 
 /// 項目 1 つ。
 #[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct Item {
+pub struct Item<A = Act> {
     pub icon: String,
     pub label: String,
     /// 右に添えるキー（Enter・Delete）
@@ -46,23 +46,23 @@ pub struct Item {
     pub danger: bool,
     /// もう一度押すと効く形（「⋯」の面の消すの 1 回目の後）
     pub armed: bool,
-    pub act: Act,
+    pub act: A,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
-pub enum Row {
+pub enum Row<A = Act> {
     Group(String),
     Sep,
-    Item(Item),
+    Item(Item<A>),
 }
 
 /// メニュー（いちばん上の太字・項目・押した所〈窓の座標〉）。
 #[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct Menu {
+pub struct Menu<A = Act> {
     pub head: String,
     /// どのパネルのメニューか（その枠を色で見せる。パネルの外なら空）
     pub panel: String,
-    pub rows: Vec<Row>,
+    pub rows: Vec<Row<A>>,
     pub x: f32,
     pub y: f32,
     /// 狭いパネルの「⋯」の面（今の画面の .db-morepop: 見出しと絵の無い短い一覧。消すは 2 回押す）
@@ -70,28 +70,42 @@ pub struct Menu {
 }
 
 fn item(icon: &str, label: impl Into<String>, act: Act) -> Item {
-    Item {
-        icon: icon.into(),
-        label: label.into(),
-        key: String::new(),
-        disabled: false,
-        why: String::new(),
-        danger: false,
-        armed: false,
-        act,
+    Item::new(icon, label, act)
+}
+
+impl<A: Clone> Menu<A> {
+    /// 押せる項目のすること（上から。キーで選ぶ番号と同じ並び）。
+    pub fn acts(&self) -> Vec<A> {
+        let on = |r: &Row<A>| match r {
+            Row::Item(i) if !i.disabled => Some(i.act.clone()),
+            _ => None,
+        };
+        self.rows.iter().filter_map(on).collect()
     }
 }
 
-impl Item {
-    fn why(mut self, t: &str) -> Self {
+impl<A> Item<A> {
+    pub fn new(icon: &str, label: impl Into<String>, act: A) -> Self {
+        Self {
+            icon: icon.into(),
+            label: label.into(),
+            key: String::new(),
+            disabled: false,
+            why: String::new(),
+            danger: false,
+            armed: false,
+            act,
+        }
+    }
+    pub fn why(mut self, t: &str) -> Self {
         self.why = t.into();
         self
     }
-    fn off(mut self, off: bool) -> Self {
+    pub fn off(mut self, off: bool) -> Self {
         self.disabled = off;
         self
     }
-    fn key(mut self, k: &str) -> Self {
+    pub fn key(mut self, k: &str) -> Self {
         self.key = k.into();
         self
     }

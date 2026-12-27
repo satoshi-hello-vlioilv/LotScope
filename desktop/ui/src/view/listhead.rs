@@ -61,12 +61,21 @@ pub struct Head {
 }
 
 impl ListView {
-    fn layout(&self) -> Layout {
-        Layout::of(&self.ui_state, &self.table)
+    /// いまの見せ方（「表示列」の窓を開いている間は、その下書き）。
+    pub(super) fn layout(&self) -> Layout {
+        self.panel.as_ref().map_or_else(|| self.saved_layout(), |p| p.s.draft.clone())
+    }
+
+    /// 見出しで直した形を残す（「表示列」の窓を開いている間は、その下書きに。保存は窓の「保存」で）。
+    fn keep(&mut self, l: &Layout, cx: &mut Context<Self>) {
+        if self.panel.is_some() {
+            return self.draft(cx, |s, _| s.draft = l.clone());
+        }
+        self.write_layout(l, cx);
     }
 
     /// 直した形を覚えに書き、列を並べ直す（行は読み直さない）。
-    fn keep(&mut self, l: &Layout, cx: &mut Context<Self>) {
+    pub(super) fn write_layout(&mut self, l: &Layout, cx: &mut Context<Self>) {
         let all = l.kept(&tabs::memo(&self.ui_state, KEY), &self.table);
         memo::set(cx, &mut self.ui_state, KEY, &all);
         self.cols.clear();
@@ -333,6 +342,10 @@ impl ListView {
     }
 
     fn item(&self, id: String, words: &str, a: Act, cx: &mut Context<Self>) -> impl IntoElement {
+        Self::item_box(id, words).on_click(cx.listener(move |me, _, _, cx| me.head_act(&a, cx)))
+    }
+
+    fn item_box(id: String, words: &str) -> gpui::Stateful<Div> {
         div()
             .id(gpui::ElementId::Name(id.into()))
             .flex()
@@ -343,7 +356,6 @@ impl ListView {
             .cursor_pointer()
             .hover(|s| s.bg(hex(pal::LL_PALE)))
             .child(div().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().child(words.to_string()))
-            .on_click(cx.listener(move |me, _, _, cx| me.head_act(&a, cx)))
     }
 
     fn menu_body(&self, m: &HeadMenu, cx: &mut Context<Self>) -> Div {
@@ -414,6 +426,16 @@ impl ListView {
             let rule = div().flex_none().mx(u(8.)).my(u(4.)).h(px(1.)).bg(hex(pal::LINE_SOFT));
             d = d.child(rule, None);
             d = d.child(self.item("cm-showAll".into(), "すべての列を表示", Act::ShowAll, cx), Some(named("showAll")));
+        }
+        if let Some(c) = &m.col {
+            let key = c.key.clone();
+            let open = Self::item_box("cm-panel".into(), "表示列の設定を開く…").on_click(cx.listener(move |me, _, w, cx| {
+                me.head.menu = None;
+                me.last_col = Some(key.clone());
+                me.open_panel(w, cx);
+            }));
+            d = d.child(div().flex_none().mx(u(8.)).my(u(4.)).h(px(1.)).bg(hex(pal::LINE_SOFT)), None);
+            d = d.child(open, Some(named("panel")));
         }
         d.done()
     }

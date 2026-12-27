@@ -2,6 +2,7 @@
 
 pub mod abc;
 pub mod boards;
+mod colpanel;
 pub mod dash;
 pub mod dfilter;
 pub mod dnd;

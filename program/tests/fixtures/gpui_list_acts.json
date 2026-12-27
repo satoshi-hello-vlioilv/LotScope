@@ -38,6 +38,26 @@
   {"name": "色を付けた列の右クリックの面", "steps": ["tab=list", "right:lh=設備", "cm-tint=橙", "right:lh=設備"]},
   {"name": "すべての色を外す", "steps": ["tab=list", "right:lh=設備", "cm-tint=橙", "right:lh=板幅", "cm-tint=青緑", "right:lh=設備", "cm=untintAll"]},
   {"name": "「隠している列」の札を開く", "steps": ["tab=list", "right:lh=設備", "cm=hide", "right:lh=重量", "cm=hide", "llHidden"], "web": ["tab=list", "right:lh=設備", "cm=hide", "right:lh=重量", "cm=hide"], "why": "今の画面は「隠している列」の札を持たない。面の下の表の形だけを比べる"},
-  {"name": "「隠している列」の札から出す", "steps": ["tab=list", "right:lh=設備", "cm=hide", "llHidden", "cm-show=設備"], "web": ["tab=list", "right:lh=設備", "cm=hide", "right:lh=ロット番号", "cm-show=設備"], "why": "今の画面は「隠している列」の札を持たない（見出しの右クリックか「表示列」の窓から戻す）。戻した後の形を比べる"}
+  {"name": "「隠している列」の札から出す", "steps": ["tab=list", "right:lh=設備", "cm=hide", "llHidden", "cm-show=設備"], "web": ["tab=list", "right:lh=設備", "cm=hide", "right:lh=ロット番号", "cm-show=設備"], "why": "今の画面は「隠している列」の札を持たない（見出しの右クリックか「表示列」の窓から戻す）。戻した後の形を比べる"},
+  {"name": "「表示列」の窓を開く", "steps": ["tab=list", "llColBtn"]},
+  {"name": "窓: 表示名を決めて見出しに映す", "steps": ["tab=list", "llColBtn", "lcn=板幅", "type:lcName=はば", "key:enter"]},
+  {"name": "窓: 名前で絞り、まとめて隠す", "steps": ["tab=list", "llColBtn", "type:lcFilter=板", "lcAll"]},
+  {"name": "窓: 絞りを外し、非表示の札で見る", "steps": ["tab=list", "llColBtn", "lcv=設備", "lcv=重量", "lc-chip=hidden"]},
+  {"name": "窓: 引いて並べ替える", "steps": ["tab=list", "llColBtn", "dnd:lcn=設備>lcn=ロット番号|low"]},
+  {"name": "窓: 2 列を引いている途中", "steps": ["tab=list", "llColBtn", "lcn=設備", "ctrl:lcn=板幅", "hold:lcn=設備>lcn=客先|low"], "web": ["tab=list", "llColBtn", "lcn=設備", "ctrl:lcn=板幅", "lcn=設備"], "why": "今の画面は、放してから右の札を替える（新しい画面は押した時）。引いている途中の窓の字は、押して放した後と同じ"},
+  {"name": "窓: 2 列を選んで右クリック", "steps": ["tab=list", "llColBtn", "lcn=設備", "ctrl:lcn=板幅", "right:lcn=設備"]},
+  {"name": "窓: 2 列をまとめていちばん上へ", "steps": ["tab=list", "llColBtn", "lcn=設備", "ctrl:lcn=板幅", "right:lcn=設備", "menu=いちばん上へ"]},
+  {"name": "窓: 1 列の右クリックの面", "steps": ["tab=list", "llColBtn", "right:lcn=設備"]},
+  {"name": "窓: F2 で表示名を直し、Alt+↑ で動かす", "steps": ["tab=list", "llColBtn", "lcn=板幅", "key:f2", "type:lcInl=幅", "key:enter", "lcn=板幅", "key:alt+up"]},
+  {"name": "窓: 右クリックの面をキーで開き、↓ と Enter で選ぶ", "steps": ["tab=list", "llColBtn", "lcn=設備", "key:shift+f10", "key:down", "key:enter"]},
+  {"name": "窓: 幅を固定・右ぞろえ", "steps": ["tab=list", "llColBtn", "lcn=設備", "lcW=locked", "type:lcWidth=150", "key:enter", "lcAD=right", "lcAH=follow"]},
+  {"name": "窓: 手の幅を内容に合わせる", "steps": ["tab=list", "dnd:lw=設備>+60", "llColBtn", "lcFitAll"]},
+  {"name": "窓: 直して閉じると聞く", "steps": ["tab=list", "llColBtn", "lcv=設備", "lcClose"]},
+  {"name": "窓: 聞かれて保存して進む", "steps": ["tab=list", "llColBtn", "lcv=設備", "lcClose", "us=save"]},
+  {"name": "窓: 聞かれて保存せずに進む", "steps": ["tab=list", "llColBtn", "lcv=設備", "lcClose", "us=discard"]},
+  {"name": "窓: 既定に戻す", "steps": ["tab=list", "right:lh=設備", "cm=hide", "llColBtn", "lcReset"]},
+  {"name": "窓: 保存する", "steps": ["tab=list", "llColBtn", "lcn=板幅", "lcAH=left", "lcv=重量", "lcSave"]},
+  {"name": "窓: 形に名前を付けて登録し、読み込む", "steps": ["tab=list", "llColBtn", "lcv=設備", "lcMore", "type:lcPresetName=出荷", "lcPresetSave", "lcReset", "lcMore", "pick:lcPresetSel|出荷"], "web": ["tab=list", "llColBtn", "lcv=設備", "lcMore", "ask:lcPresetSave=出荷", "lcReset", "lcMore", "pick:lcPresetSel|出荷"], "why": "今の画面は名前を別の小窓（prompt）で聞く。新しい画面は同じ面の欄に打つ"},
+  {"name": "見出しの右クリックから窓を開く", "steps": ["tab=list", "right:lh=設備", "cm=panel"]}
  ]
 }

@@ -7,12 +7,23 @@ use crate::probe::{self, Row};
 use crate::theme::{pal, u};
 use crate::widgets::{alpha, glyph_icon, hex, icon, line};
 use gpui::prelude::*;
-use gpui::{div, px, Context, Div, FontWeight};
+use gpui::{div, px, Context, Div, FontWeight, Window};
 
 pub fn render(m: &Menu, cx: &mut Context<Dashboard>) -> Div {
     if m.more {
-        return more(m, cx);
+        more(m, cx)
+    } else {
+        rows(m, None, |me: &mut Dashboard, a, w, cx| me.menu_act(a, w, cx), cx)
     }
+}
+
+/// 項目の並び（hot はキーで選んでいる項目。押せる項目だけを数えた番号）。押した項目は act に渡す（ダッシュボードのほかの画面も同じ形で使う）。
+pub fn rows<V: 'static, A: Clone + 'static>(
+    m: &Menu<A>,
+    hot: Option<usize>,
+    act: fn(&mut V, A, &mut Window, &mut Context<V>),
+    cx: &mut Context<V>,
+) -> Div {
     let mut d = Row::new(
         div()
             .flex()
@@ -29,6 +40,7 @@ pub fn render(m: &Menu, cx: &mut Context<Dashboard>) -> Div {
             .text_color(hex(pal::INK)),
     );
     let has_head = !m.head.is_empty();
+    let mut nth = 0;
     if has_head {
         d = d.child(line(m.head.clone()).mx(u(8.)).mt(u(4.)).mb(u(5.)).font_weight(FontWeight::EXTRA_BOLD), None);
     }
@@ -89,11 +101,14 @@ pub fn render(m: &Menu, cx: &mut Context<Dashboard>) -> Div {
                 } else {
                     let hover = if it.danger { 0xfdecea } else { pal::LL_PALE };
                     let a = it.act.clone();
+                    let on = hot == Some(nth);
+                    nth += 1;
                     let b = b
                         .id(id.clone())
+                        .when(on, |s| s.bg(hex(hover)))
                         .cursor_pointer()
                         .hover(move |s| s.bg(hex(hover)))
-                        .on_click(cx.listener(move |me: &mut Dashboard, _: &gpui::ClickEvent, w, cx| me.menu_act(a.clone(), w, cx)));
+                        .on_click(cx.listener(move |me: &mut V, _: &gpui::ClickEvent, w, cx| act(me, a.clone(), w, cx)));
                     d = d.child(b, Some(id));
                 }
             }
