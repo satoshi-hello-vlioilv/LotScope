@@ -3324,6 +3324,26 @@
   "desktop/ui/src/model/colpanel.rs#the_scroll_bar_follows_and_moves_the_list": {
    "why": "版 3.202.0（GPUI の段 G3-2b）: 列の一覧の送り棒が、見ている所と合う・長い一覧でもつかめる・端より先へ送らない",
    "mutation": "版 3.202.0 に流した: つまみの長さの下限を外す → the_scroll_bar_follows_and_moves_the_list が FAILED"
+  },
+  "desktop/ui/src/model/listlook.rs#the_look_reads_and_keeps_what_the_other_screen_keeps": {
+   "why": "版 3.203.0（GPUI の段 G3-2c）: 一覧の余白・行間・切り方・固定を、今の画面と同じ覚えから読み、同じ形で書く（おかしな覚えは決めた形に戻す）",
+   "mutation": "版 3.203.0 に流した: 余白の上限で留めない → the_look_reads_and_keeps_what_the_other_screen_keeps が FAILED"
+  },
+  "desktop/ui/src/model/listlook.rs#frozen_columns_leave_room_to_scroll": {
+   "why": "版 3.203.0（GPUI の段 G3-2c）: 左に固定する列は、横に送れる列が残る分だけ留める",
+   "mutation": "版 3.203.0 に流した: 窓の幅を見ずに留める → frozen_columns_leave_room_to_scroll が FAILED"
+  },
+  "desktop/ui/src/model/listlook.rs#keys_move_each_choice_and_stop_at_the_ends": {
+   "why": "版 3.203.0（GPUI の段 G3-2c）: 「表の見せ方」の選びを ← → のキーで 1 つずつ動かし、端で止まる。どの詰め具合でもない形からは「ふつう」へ",
+   "mutation": "版 3.203.0 に流した: 端で止めない → keys_move_each_choice_and_stop_at_the_ends が FAILED"
+  },
+  "desktop/ui/src/model/listlook.rs#rows_of_different_heights_stay_where_they_were": {
+   "why": "版 3.203.0（GPUI の段 G3-2c）: 折り返して行の高さが違っても、行の位置が合い、高さが替わっても見ていた行が動かない",
+   "mutation": "版 3.203.0 に流した: 前の割合を使わず行の頭に合わせる → rows_of_different_heights_stay_where_they_were が FAILED"
+  },
+  "desktop/ui/src/model/listlook.rs#the_sample_is_a_long_value_but_not_too_long": {
+   "why": "版 3.203.0（GPUI の段 G3-2c）: 見本には長めの値（32 字まで）を使い、固定できる列は 4 つまで",
+   "mutation": "版 3.203.0 に流した: 32 字の上限を外す → the_sample_is_a_long_value_but_not_too_long が FAILED"
   }
  }
 }

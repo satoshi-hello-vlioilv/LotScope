@@ -27,6 +27,7 @@ pub mod link;
 pub mod linkedit;
 pub mod list;
 pub mod listcols;
+pub mod listlook;
 pub mod long;
 pub mod look;
 pub mod lotflow;

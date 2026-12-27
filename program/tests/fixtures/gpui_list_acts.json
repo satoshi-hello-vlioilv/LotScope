@@ -58,6 +58,16 @@
   {"name": "窓: 既定に戻す", "steps": ["tab=list", "right:lh=設備", "cm=hide", "llColBtn", "lcReset"]},
   {"name": "窓: 保存する", "steps": ["tab=list", "llColBtn", "lcn=板幅", "lcAH=left", "lcv=重量", "lcSave"]},
   {"name": "窓: 形に名前を付けて登録し、読み込む", "steps": ["tab=list", "llColBtn", "lcv=設備", "lcMore", "type:lcPresetName=出荷", "lcPresetSave", "lcReset", "lcMore", "pick:lcPresetSel|出荷"], "web": ["tab=list", "llColBtn", "lcv=設備", "lcMore", "ask:lcPresetSave=出荷", "lcReset", "lcMore", "pick:lcPresetSel|出荷"], "why": "今の画面は名前を別の小窓（prompt）で聞く。新しい画面は同じ面の欄に打つ"},
-  {"name": "見出しの右クリックから窓を開く", "steps": ["tab=list", "right:lh=設備", "cm=panel"]}
+  {"name": "見出しの右クリックから窓を開く", "steps": ["tab=list", "right:lh=設備", "cm=panel"]},
+  {"name": "見せ方: 面を開く", "steps": ["tab=list", "llViewBtn"]},
+  {"name": "見せ方: 最も詰める", "steps": ["tab=list", "llViewBtn", "vm-pack=最も詰める"]},
+  {"name": "見せ方: 余白を右の端まで引き、← で 1 つ詰める", "steps": ["tab=list", "llViewBtn", "dnd:llCellPad>+400", "key:left"]},
+  {"name": "見せ方: いちばん広い行間で 3 列を固定し、横へ送る", "steps": ["tab=list", "llViewBtn", "vm-gap=5", "vm-fz=3", "llViewBtn", "dnd:ll-hbar>+300", "wheel:ll-grid|6"], "web": ["tab=list", "llViewBtn", "key:right", "key:right", "vm-fz=3", "llViewBtn"], "why": "今の画面の行間はつまみ（開くと焦点があるので → で 2 つ広げる）。新しい画面は 5 つの選び"},
+  {"name": "見せ方: 折り返して全部出す", "steps": ["tab=list", "dnd:lw=設備>-50", "llViewBtn", "vm-ov=wrap"]},
+  {"name": "見せ方: 折り返して下へ送る", "steps": ["tab=list", "dnd:lw=設備>-50", "llViewBtn", "vm-ov=wrap", "llViewBtn", "wheel:ll-grid|30"]},
+  {"name": "見せ方: 固定しない", "steps": ["tab=list", "llViewBtn", "vm-fz=0", "llViewBtn", "dnd:ll-hbar>+300"]},
+  {"name": "見せ方: キーだけで決める", "steps": ["tab=list", "llViewBtn", "key:down", "key:right", "key:down", "key:right", "key:down", "key:right", "key:down", "key:right", "key:down", "key:right"], "web": ["tab=list", "llViewBtn", "key:right", "vm-pack=詰める", "llCellPad", "key:left", "key:left", "vm-ov=clip", "vm-fz=2"], "why": "新しい画面は ↑↓ で段・←→ で選びを移す。今の画面は同じ形を、押す所とつまみのキーで作る（面を開くと行間のつまみに焦点がある）"},
+  {"name": "見せ方: 折り返したまま並べ替える", "steps": ["tab=list", "dnd:lw=設備>-50", "llViewBtn", "vm-ov=wrap", "llViewBtn", "lh=重量"]},
+  {"name": "見せ方: ふつうに戻す", "steps": ["tab=list", "llViewBtn", "vm-pack=詰める", "vm-fz=2", "vmReset"], "web": ["tab=list", "llViewBtn", "vm-pack=詰める", "vm-fz=2", "vm-pack=ふつう", "vm-fz=1"], "why": "今の画面には「ふつうに戻す」が無いので、1 つずつ戻す"}
  ]
 }

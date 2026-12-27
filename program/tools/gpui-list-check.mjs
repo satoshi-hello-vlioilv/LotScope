@@ -46,10 +46,12 @@ const panelOf = (p) => { if (!p) return null; const [v, m] = p, d = v.detail;
     lines: v.lines.map((l) => [l.key, l.name, l.sel, l.focus, l.shown, l.made, l.changes.join("・"), l.sample ?? "（値のある行がありません）"]),
     detail: d && { label: d.label, have: d.have, kind: d.kind, look: d.look, wide: d.wide, note: d.wide_note, width: d.width, data: d.data, head: d.head },
     menu: m && [m.head, ...m.rows.flatMap((r) => (r.Item ? [[r.Item.label, r.Item.disabled]] : []))] }; };
+/** 「表の見せ方」の面の、比べる物（並び・まとめ と そのほか は、まだ移していない） */
+const viewOf = (v) => (v ? { pad: v.look.pad, gap: v.look.gap, over: v.look.over, pack: v.pack ?? -1, none: v.look.freeze === 0, heads: v.heads, sample: v.sample } : null);
 /** GPUI の見せる値を、比べる形に */
 const gOf = (v) => ({ count: v.count, fresh: clock(v.fresh[0]), table: v.table, note: v.note,
   cols: v.cols.map((c) => [c.label, c.sort ? (c.sort[1] ? "desc" : "asc") : "", c.lot, Math.round(c.width)]),
-  locked: v.cols.filter((c) => c.locked).map((c) => c.label), tints: Object.fromEntries(v.cols.filter((c) => c.tint != null).map((c) => [c.label, c.tint])), menu: menuOf(v.menu), panel: panelOf(v.panel), rows: Object.fromEntries(v.rows.map(([i, r]) => [i, r && r.map((x) => x.trim())])) });
+  locked: v.cols.filter((c) => c.locked).map((c) => c.label), tints: Object.fromEntries(v.cols.filter((c) => c.tint != null).map((c) => [c.label, c.tint])), menu: menuOf(v.menu), panel: panelOf(v.panel), look: v.look, view: viewOf(v.view), rows: Object.fromEntries(v.rows.map(([i, r]) => [i, r && r.map((x) => x.trim())])) });
 
 /** Web の印（GPUI の押せる物の名前 → 今の画面の要素） */
 const sel = (name) => {
@@ -57,7 +59,7 @@ const sel = (name) => {
   return { tab: `.screen-tabs [data-screen=${v}]`, lh: `#llHead th[data-col=${v}] .th-in`, llSearch: "#llSearch", llTable: "#llTable", "ll-clear-all": "[data-ll-clear-all]",
     lc: `#lcList li[data-col=${v}]`, lcn: `#lcList li[data-col=${v}] .lc-name`, lcv: `#lcList li[data-col=${v}] .lc-vis`, "lc-chip": `#lcChips [data-chip=${i > 0 && name.slice(i + 1) === "all" ? '""' : v}]`,
     lcW: `input[name=lcW][value=${v}]`, lcAD: `input[name=lcAD][value=${v}]`, lcAH: `input[name=lcAH][value=${v}]`, "lc-step": `.lc-step[data-step=${v}] h4`, lcInl: "#lcList .lc-inl input",
-    lcClearq: "[data-clearq]", us: `.us-card [data-us=${v}]`, menu: `.tpa-menu button:has-text(${v})` }[k] || (/^(ll|lc)[A-Z]\w+$/.test(k) ? `#${k}` : null);
+    lcClearq: "[data-clearq]", "vm-pack": `[data-pack="${{ ゆったり: "roomy", ふつう: "normal", 詰める: "tight", 最も詰める: "tightest" }[name.slice(i + 1)]}"]`, "vm-ov": `#llViewMenu [data-ov=${v}]`, "vm-fz": `[data-freeze=${v}]`, us: `.us-card [data-us=${v}]`, menu: `.tpa-menu button:has-text(${v})` }[k] || (/^(ll|lc)[A-Z]\w+$/.test(k) ? `#${k}` : null);
 };
 /** 見出しの右クリックの面の中（目印の色は名前で引く） */
 const inMenu = (name) => {
@@ -83,7 +85,7 @@ async function press(page, st) {
   // 送るのは、比べるときに GPUI と同じ行まで送って読むので、ここではしない（送る量の決まりは画面ごとに違う）
   if (kind === "wheel" || (kind === "dnd" && /^ll-.bar/.test(rest))) return;
   if (kind === "dnd" || kind === "hold") { await drag(page, rest, kind === "hold"); await calm(page); return; }
-  if (kind === "key") { await page.keyboard.press({ escape: "Escape", enter: "Enter", f2: "F2", up: "ArrowUp", down: "ArrowDown", "alt+up": "Alt+ArrowUp", "alt+down": "Alt+ArrowDown", "shift+f10": "Shift+F10" }[rest]); await calm(page); return; }
+  if (kind === "key") { await page.keyboard.press({ escape: "Escape", enter: "Enter", f2: "F2", up: "ArrowUp", left: "ArrowLeft", right: "ArrowRight", down: "ArrowDown", "alt+up": "Alt+ArrowUp", "alt+down": "Alt+ArrowDown", "shift+f10": "Shift+F10" }[rest]); await calm(page); return; }
   const at = kind === "type" || kind === "ask" ? rest.lastIndexOf("=") : kind === "pick" ? rest.indexOf("|") : rest.length, name = rest.slice(0, at), text = rest.slice(at + 1);
   const css = sel(name) || inMenu(name);
   if (!css || !(await page.locator(css).count())) throw new Error(`押す所「${st}」がありません`);
@@ -115,7 +117,12 @@ async function webOf(page, want) {
         li.querySelector(".lc-vis").checked, !!li.querySelector(".is-calc"), tip(li.querySelector(".lc-chg"), ""), t(li.querySelector(".lc-sample"))]),
       detail: { label: t(card.querySelector(".lc-cardhead b")), have: dd("値のある行"), kind: dd("値の種類"), look: [t(now), now.classList.contains("is-set")], wide: ck("lcW"), note: t($(".lc-step[data-step=look] .lc-hint")), width: $("#lcWidth").value, data: ck("lcAD"), head: ck("lcAH") },
       menu: tm && [t(tm.firstElementChild), ...[...tm.querySelectorAll("button")].map((b) => [[...b.querySelector("span").childNodes].filter((x) => x.nodeType === 3).map((x) => x.data).join(""), b.disabled])] } : null;
-    return { menu, panel, locked: heads.filter((th) => th.querySelector(".is-locked")).map(name), tints: Object.fromEntries(heads.filter((th) => th.dataset.col in tinted).map((th) => [name(th), rgb(th)])),
+    // 一覧に効いている見せ方（当たっている CSS から読む）と、開いている「表の見せ方」の面
+    const G = $("#llGrid"), at = (k) => parseFloat(getComputedStyle(G).getPropertyValue(k)), V = $("#llViewMenu"), picked = (s) => [...V.querySelectorAll(s)].findIndex((b) => b.getAttribute("aria-checked") === "true");
+    const look = { pad: at("--ll-cell-padx"), over: G.dataset.overflow || "ellipsis", gap: [1, 2, 4, 7, 11].indexOf(at("--ll-row-pad")), freeze: heads.filter((th) => getComputedStyle(th).left !== "auto").length };
+    const view = V && !V.hidden ? { pad: +V.querySelector("#llCellPad").value, gap: +V.querySelector("#llGap").value - 1, over: ["ellipsis", "clip", "wrap"][picked("button[data-ov]")], pack: picked("[data-pack]"),
+      none: V.querySelector("[data-freeze='0']").getAttribute("aria-pressed") === "true", heads: [...V.querySelectorAll(".vm-fz")].map((b) => [t(b).replace("📌", "").trim(), b.classList.contains("is-on"), !b.disabled]), sample: t(V.querySelector(".is-now .vm-cell")) } : null;
+    return { look, view, menu, panel, locked: heads.filter((th) => th.querySelector(".is-locked")).map(name), tints: Object.fromEntries(heads.filter((th) => th.dataset.col in tinted).map((th) => [name(th), rgb(th)])),
       count: t($("#llCount")), fresh: t($("#llFresh")), table: $("#llTable").value,
       note: note.hidden ? "" : [...note.childNodes].filter((x) => !(x.className || "").includes("ll-note-acts")).map((x) => x.textContent).join("").trim(),
       cols: heads.map((th, i) => [name(th), th.dataset.sort || "", th.classList.contains("ll-lotcol"), w[i]]) };

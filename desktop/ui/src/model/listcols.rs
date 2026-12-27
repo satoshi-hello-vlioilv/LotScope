@@ -215,20 +215,19 @@ pub fn ink_on(bg: u32) -> u32 {
 }
 
 /// 引いている見出しを置く所: 指の下の列と、その真ん中より右か。x は見えている表の左の端から。sx は横に送った量
-/// （送っている間、先頭の列は左に留まるので、その上では先頭の列）。
-pub fn drop_at(cols: &[Col], sx: f32, x: f32) -> Option<(usize, bool)> {
-    let first = cols.first()?;
-    if sx > 0. && x < first.width {
-        return Some((0, x > first.width / 2.));
-    }
-    let mut left = -sx;
-    for (i, c) in cols.iter().enumerate() {
-        if x < left + c.width {
-            return Some((i, x > left + c.width / 2.));
+/// （送っている間、先頭の still 列は左に留まるので、その上では留まっている列）。
+pub fn drop_at(cols: &[Col], still: usize, sx: f32, x: f32) -> Option<(usize, bool)> {
+    let last = cols.len().checked_sub(1)?;
+    let hit = |mut left: f32, cols: &[Col]| {
+        for (i, c) in cols.iter().enumerate() {
+            if x < left + c.width {
+                return Some((i, x > left + c.width / 2.));
+            }
+            left += c.width;
         }
-        left += c.width;
-    }
-    Some((cols.len() - 1, true))
+        None
+    };
+    hit(0., &cols[..still.min(cols.len())]).or_else(|| hit(-sx, cols)).or(Some((last, true)))
 }
 
 /// 引いている指が表の左右の端に近いとき、横へ送る量（1 回分。端に近いほど速い）。
@@ -328,13 +327,15 @@ mod tests {
     #[test]
     fn a_dragged_head_lands_by_the_half_under_the_finger() {
         let c = [col(100.), col(50.), col(60.)];
-        assert_eq!(drop_at(&c, 0., 40.), Some((0, false)));
-        assert_eq!(drop_at(&c, 0., 130.), Some((1, true)));
-        assert_eq!(drop_at(&c, 0., 999.), Some((2, true)));
+        assert_eq!(drop_at(&c, 1, 0., 40.), Some((0, false)));
+        assert_eq!(drop_at(&c, 1, 0., 130.), Some((1, true)));
+        assert_eq!(drop_at(&c, 1, 0., 999.), Some((2, true)));
         // 横に 80 送った: 先頭の列の下に潜った 2 列目は選ばない
-        assert_eq!(drop_at(&c, 80., 60.), Some((0, true)));
-        assert_eq!(drop_at(&c, 80., 110.), Some((2, true)));
-        assert_eq!(drop_at(&[], 0., 0.), None);
+        assert_eq!(drop_at(&c, 1, 80., 60.), Some((0, true)));
+        assert_eq!(drop_at(&c, 1, 80., 110.), Some((2, true)));
+        // 留める列が無ければ、送った先の列。2 つ留めれば、2 つ目の上はその列
+        assert_eq!((drop_at(&c, 0, 80., 60.), drop_at(&c, 2, 80., 110.)), (Some((1, true)), Some((1, false))));
+        assert_eq!(drop_at(&[], 1, 0., 0.), None);
         assert_eq!(edge_scroll(500., 1000.), 0.);
         assert!(edge_scroll(990., 1000.) > 10. && edge_scroll(-20., 1000.) == -18.);
     }

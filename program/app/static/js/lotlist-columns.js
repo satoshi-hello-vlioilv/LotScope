@@ -403,6 +403,9 @@
       const up = () => {
         document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", up);
         document.body.classList.remove("ll-resizing");
+        // 幅を引いて見出しの上で放したとき、その押下を並べ替えにしない
+        const eat = (ev) => ev.stopPropagation();
+        document.addEventListener("click", eat, { capture: true, once: true }); setTimeout(() => document.removeEventListener("click", eat, true));
         const w = (live[t] && live[t].widths || {})[c];
         setTimeout(() => { release(t); if (w) patch(t, { widths: Object.assign({}, get(t).widths, { [c]: w }) }); ctx.rerender(); }, GRIP_SETTLE_MS);
       };
