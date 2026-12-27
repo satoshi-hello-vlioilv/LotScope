@@ -54,10 +54,13 @@ const filterOf = (p) => { if (!p) return null; const v = p.vf, c = v.conds;
   return { head: `${p.label}|${p.state}`, sort: p.list.sort, locked: p.list.locked, search: v.search, add: v.add, all: v.wait || v.err ? "" : `${v.all_label}${{ On: "*", Mixed: "~", Off: "" }[v.all]}`,
     rows: v.rows.map((r) => `${r.label}${r.count ?? ""}${r.on ? "*" : ""}${r.zero ? "0" : ""}`), err: v.err, more: v.more || "",
     conds: c && { open: c.open, small: c.small, rows: c.open ? c.rows.map((r) => `${r.op}|${r.value}|${r.off ? "-" : ""}|${said(r.read)}${r.hits || ""}`) : [], add: c.open ? c.add || "" : "" }, ok: p.ok, clear: p.clear }; };
+/** スライサーの、比べる物（値が無い札の知らせは今の画面に無い。知らせの句点は見ない） */
+const slicerOf = (s) => s && { ...s, cards: s.cards.map((c) => ({ ...c, say: /^(値がありません|当てはまる値)/.test(c.say) ? "" : c.say.replace(/。$/, "") })) };
 /** GPUI の見せる値を、比べる形に */
-const gOf = (v) => ({ count: v.count, fresh: clock(v.fresh[0]), table: v.table, note: v.note,
+// 当たる行が無いときの知らせは、スライサーの選びも書く（今の画面は書かないので外して比べる）
+const gOf = (v) => ({ count: v.count, fresh: clock(v.fresh[0]), table: v.table, note: v.sliced.reduce((t, x) => t.replace(` ／ ${x}`, ""), v.note),
   cols: v.cols.map((c) => [c.label, c.sort ? (c.sort[1] ? "desc" : "asc") : "", c.lot, Math.round(c.width)]),
-  locked: v.cols.filter((c) => c.locked).map((c) => c.label), tints: Object.fromEntries(v.cols.filter((c) => c.tint != null).map((c) => [c.label, c.tint])), menu: menuOf(v.menu), panel: panelOf(v.panel), look: v.look, view: viewOf(v.view), conds: v.conds.map((c) => `${c.column} ${c.words}`), short: v.short, filter: filterOf(v.filter), rows: Object.fromEntries(v.rows.map(([i, r]) => [i, r && r.map((x) => x.trim())])) });
+  locked: v.cols.filter((c) => c.locked).map((c) => c.label), tints: Object.fromEntries(v.cols.filter((c) => c.tint != null).map((c) => [c.label, c.tint])), menu: menuOf(v.menu), panel: panelOf(v.panel), look: v.look, view: viewOf(v.view), conds: v.conds.map((c) => `${c.column} ${c.words}`), short: v.short, filter: filterOf(v.filter), preset: v.preset, slicer: slicerOf(v.slicer), sliced: v.sliced, rows: Object.fromEntries(v.rows.map(([i, r]) => [i, r && r.map((x) => x.trim())])) });
 
 /** Web の印（GPUI の押せる物の名前 → 今の画面の要素） */
 const sel = (name) => {
@@ -78,14 +81,27 @@ const inFilter = (name) => {
   return { lf: `#llHead th[data-fcol=${q}] .ll-fbtn`, llCondBtn: "#llCondBtn", condx: `[data-cond-x=${q}]`, llClearFilters: "#llClearFilters", "vf-v": `.vf-pop [data-vf-v=${q}]`, "vf-sort": `.vf-pop [data-vf-sort=${q}]`,
     "vf-op": `.vf-crow[data-i=${q}] [data-vf-op]`, "vf-val": `.vf-crow[data-i=${q}] [data-vf-val]`, "vf-cdel": `[data-vf-cdel=${q}]` }[k] || (/^vf-/.test(k) ? `.vf-pop [data-${k}]` : null);
 };
+/** プリセットのボタン・切り替えの面・登録した条件の窓（登録の印は毎回変わるので、並びの番号で引く） */
+const inPreset = (name) => {
+  const [k, v] = name.split("="), nth = (s) => `:nth-match(${s}, ${+v + 1})`;
+  return { llPresetBtn: "#llPresetBtn", llPresetManage: "#llPresetManage", llPresetModalClose: "#llPresetModalClose", "cond-save": `[data-cond-save="${v}"]`, pk: nth("[data-preset-key]"),
+    "pm-group": nth("#llPresetRows .ll-pm-group"), "pm-lock": nth("#llPresetRows .ll-pm-lock"), "pm-apply": nth("#llPresetRows .ll-pm-apply"), "pm-del": nth("#llPresetRows .ll-pm-del") }[k] || null;
+};
+/** スライサーの面（足す所は選びの欄なので press で選ぶ。0 件・並び・札の並びは ⋯ の面の中） */
+const inSlicer = (name) => {
+  const [k, v] = name.split(/=(.*)/s), q = JSON.stringify(v ?? ""), card = (c, s) => `.sx-card[data-col=${JSON.stringify(c)}] ${s}`, [c, x] = (v ?? "").split(/\|(.*)/s);
+  return { llSlicerBtn: "#llSlicerBtn", "sx-close": "#llSlicer [data-close]", "sx-to": `#llSlicer [data-place=${q}]`, "sx-v": card(c, `.sx-v[data-v=${JSON.stringify(x ?? "")}]`), "sx-all": card(v, "[data-all]"), "sx-clr": card(v, "[data-clr]"), "sx-rm": card(v, "[data-rm]"),
+    "sx-ord": card(v, "[data-order-clear]"), "sx-q": card(v, ".sx-q"), "sx-show0": card(v, "[data-show0]"), "sx-menu": card(v, "[data-menu]"), "sx-grip": card(v, ".sx-grip"), "sx-vgrip": card(c, `.sx-v[data-v=${JSON.stringify(x ?? "")}] .sx-vgrip`), "sx-zoombtn": "#llSlicer [data-zoom]", "sx-zoom": `.sx-zoompop [data-${{ up: "zp", down: "zm", reset: "z100" }[v]}]`, "sx-card": `.sx-card[data-col=${q}]`, "sx-edge": "#llSlicerEdge", "sx-m": `.sx-menu button:has-text(${q})`,
+    "tl-range": card(v, "[data-tl-edit]"), "tl-from": card(v, "[data-tl-from]"), "tl-to": card(v, "[data-tl-to]"), "tl-lo": card(v, '[data-tl-h="lo"]'), "tl-hi": card(v, '[data-tl-h="hi"]'), "tl-bin": card(c, `[data-tl-bin="${x}"]`) }[k] || null;
+};
 /** 引いて置く（先の決まりは道具 scene.rs の dnd と同じ: +60 は横へ、|left・|right は先の左の端・右 1/4。hold は放さない） */
 async function drag(page, rest, hold) {
-  const [from, to0] = rest.split(">"), [to, at] = to0.split("|"), box = async (n) => page.locator(sel(n) || inMenu(n)).first().boundingBox();
+  const [from, to0] = rest.split(">"), [, to, at] = to0.match(/^(.*?)(?:\|(left|right|end|low))?$/), box = async (n) => page.locator(sel(n) || inMenu(n) || inSlicer(n)).first().boundingBox();
   const a = await box(from), x = a.x + a.width / 2, y = a.y + a.height / 2, b = /^[+-]/.test(to) ? null : await box(to);
   const dx = b ? { left: b.x + 4, right: b.x + b.width * 0.75 }[at] ?? b.x + b.width / 2 : x + Number(to);
   await page.mouse.move(x, y);
   await page.mouse.down();
-  const dy = b && /^lc/.test(to) ? b.y + b.height * (at === "low" ? 0.75 : 0.5) : y;
+  const dy = b && /^(lc|sx)/.test(to) ? b.y + b.height * (at === "low" ? 0.75 : 0.5) : y;
   for (let i = 1; i <= 5; i++) await page.mouse.move(x + ((dx - x) * i) / 5, y + ((dy - y) * i) / 5);
   if (hold) return;
   await page.mouse.up();
@@ -99,12 +115,12 @@ async function press(page, st) {
   if (kind === "dnd" || kind === "hold") { await drag(page, rest, kind === "hold"); await calm(page); return; }
   if (kind === "key") { await page.keyboard.press({ escape: "Escape", enter: "Enter", f2: "F2", up: "ArrowUp", left: "ArrowLeft", right: "ArrowRight", down: "ArrowDown", "alt+up": "Alt+ArrowUp", "alt+down": "Alt+ArrowDown", "shift+f10": "Shift+F10" }[rest]); await calm(page); return; }
   const at = kind === "type" || kind === "ask" ? rest.lastIndexOf("=") : kind === "pick" ? rest.indexOf("|") : rest.length, name = rest.slice(0, at), text = rest.slice(at + 1);
-  const css = sel(name) || inMenu(name) || inFilter(name);
+  const css = sel(name) || inMenu(name) || inPreset(name) || inFilter(name) || inSlicer(name);
   if (!css || !(await page.locator(css).count())) throw new Error(`押す所「${st}」がありません`);
   const el = page.locator(css).first();
   if (kind === "ask") { page.once("dialog", (d) => d.accept(text)); await el.click(); }
   else if (kind === "type") await el.fill(text);
-  else if (kind === "pick") await el.selectOption(text);
+  else if (kind === "pick") await (text.startsWith("期間:") ? el.evaluate((s, v) => { s.selectedIndex = [...s.options].findIndex((o) => o.value === v && o.dataset.kind === "time"); s.dispatchEvent(new Event("change", { bubbles: true })); }, text.slice(3)) : el.selectOption(text));
   // 帯の中へ送ってから（横に送った先の列の ▾ は、送り終えた所を押す）
   else if (/^lf=/.test(name)) { await el.scrollIntoViewIfNeeded(); await el.click(); }
   else if (kind === "right") await el.click({ button: "right" });
@@ -144,7 +160,20 @@ async function webOf(page, want) {
       rows: [...F.querySelectorAll(".vf-it")].map((l) => `${t(l.querySelector(".vf-lab"))}${t(l.querySelector(".vf-n b"))}${l.querySelector("input").checked ? "*" : ""}${l.classList.contains("is-zero") ? "0" : ""}`), err: of(".vf-err"), more: of(".vf-more"),
       conds: cd && { open: cd.classList.contains("is-open"), small: t(cd.querySelector(".vf-ctog small")), rows: [...cd.querySelectorAll(".vf-crow")].map((r) => `${r.querySelector("[data-vf-op]").value}|${r.querySelector("[data-vf-val]").value}|${r.querySelector("[data-vf-val]").disabled ? "-" : ""}|${t(r.querySelector(".vf-read"))}`),
         add: t(cd.querySelector("[data-vf-cadd]")) }, ok: !F.querySelector("[data-vf-ok]").disabled, clear: !F.querySelector("[data-vf-clear]").disabled };
-    return { conds, short, filter, look, view, menu, panel, locked: heads.filter((th) => th.querySelector(".is-locked")).map(name), tints: Object.fromEntries(heads.filter((th) => th.dataset.col in tinted).map((th) => [name(th), rgb(th)])),
+    // プリセットのボタン・切り替えの面・登録した条件の窓（保存した見方はまだ移していないので外す）
+    const M = $(".fb-preset-menu"), D = $("#llPresetModal"), keys = new Set(conds);
+    const preset = { name: t($("#llPresetName")), note: t($("#llPresetNote")),
+      menu: M && [...M.querySelectorAll("[data-preset-key]")].map((b) => [t(b.querySelector(".fb-preset-label")), t(b.querySelector(".fb-preset-sub")).replace(/（保存した見方は.*/, ""), b.classList.contains("is-current")]),
+      edit: D && !D.hidden ? [...D.querySelectorAll("#llPresetRows tr[data-id]")].map((r) => ({ name: t(r.querySelector(".ll-pm-cond")), group: r.querySelector(".ll-pm-group").value, always: r.querySelector(".ll-pm-lock").checked, on: keys.has(t(r.querySelector(".ll-pm-cond"))) })) : null };
+    // 開いているスライサーの札と、効いている札の字
+    const S = $("#llSlicer"), first = (e) => (e ? e.firstChild.textContent.trim() : ""), star = (e, c) => (e.classList.contains(c) ? "*" : "");
+    const slicer = S && !S.hidden ? { place: S.querySelector(".sx-place [aria-checked=true]").dataset.place, size: parseFloat(S.style.flexBasis), zoom: parseInt(t(S.querySelector(".sx-zoombtn b"))),
+      cards: [...S.querySelectorAll(".sx-card")].map((c) => { const q = (s) => c.querySelector(s), time = "time" in c.dataset, all = q("[data-all]");
+        return { column: c.dataset.col, label: first(q(".sx-ch > b")), time, on: t(q(".sx-clr")).replace(/ ×$/, ""), order: first(q("[data-order-clear]")), zero: +(t(q(".sx-zero")).match(/^0 件 (\d+)/)?.[1] || 0), all: all ? (c.classList.contains("is-one") ? "1 つだけ" : t(all.querySelector(":scope > i"))) : "",
+          rows: [...c.querySelectorAll(".sx-v[data-v]:not([hidden])")].map((r) => `${t(r.querySelector("em"))}|${r.dataset.n}${star(r, "is-on")}`), range: t(q(".tl-range b")), note: t(q(".tl-sum")),
+          bars: [...c.querySelectorAll("[data-tl-bin]")].map((b) => `${b.title.split("\n")[0].replace(/：(\d+) 件$/, "|$1")}${star(b, "on")}`), axis: [...c.querySelectorAll(".tl-axis span")].map((s) => s.textContent), say: t(q(".sx-more")).replace(/。$/, "").replace(/^日付と読めない値が ([\d,]+) 件あります（期間を決めると外れます）$/, "日付でない $1 件は、絞ると外れます") }; }) } : null;
+    const sliced = [...document.querySelectorAll("#llSlicerSum .sx-chip")].map((c) => { const x = c.cloneNode(true); x.querySelector("button").remove(); return t(x); });
+    return { slicer, sliced, preset, conds, short, filter, look, view, menu, panel, locked: heads.filter((th) => th.querySelector(".is-locked")).map(name), tints: Object.fromEntries(heads.filter((th) => th.dataset.col in tinted).map((th) => [name(th), rgb(th)])),
       count: t($("#llCount")), fresh: t($("#llFresh")), table: $("#llTable").value,
       note: note.hidden ? "" : [...note.childNodes].filter((x) => !(x.className || "").includes("ll-note-acts")).map((x) => x.textContent).join("").trim(),
       cols: heads.map((th, i) => [name(th), th.dataset.sort || "", th.classList.contains("ll-lotcol"), w[i]]) };

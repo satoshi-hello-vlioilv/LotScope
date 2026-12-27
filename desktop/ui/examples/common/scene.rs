@@ -342,7 +342,8 @@ fn dnd(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, t: &str, hold: b
     use gpui::{px, InputEvent, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent};
     draw(cx, win);
     let (from, rest) = t.split_once('>').ok_or_else(|| format!("引く所が読めません: {t}"))?;
-    let (to, at) = rest.split_once('|').unwrap_or((rest, ""));
+    // 名前の値にも | が入る（スライサーの「列|値」）ので、所の名だけを切り出す
+    let (to, at) = rest.rsplit_once('|').filter(|x| ["left", "right", "end", "low"].contains(&x.1)).unwrap_or((rest, ""));
     let a = shown(cx, win, from)?;
     // 札とカラムの行は名前の字（左から 12px）で下げる（真ん中はまとめ方の選ぶ欄や、狭い窓では行・列・値のボタンに当たり、
     // ボタンの上では引き始めない。今の画面の筋書きも同じ所）

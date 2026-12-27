@@ -29,6 +29,8 @@ pub mod list;
 pub mod listcols;
 pub mod listcond;
 pub mod listlook;
+pub mod listpreset;
+pub mod listslicer;
 pub mod long;
 pub mod look;
 pub mod lotflow;

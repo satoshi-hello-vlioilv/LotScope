@@ -13,12 +13,12 @@ pub fn locked(f: &Value) -> bool {
     f["locked"] == true
 }
 
-fn same(a: &Value, b: &Value) -> bool {
+pub fn same(a: &Value, b: &Value) -> bool {
     ["column", "op", "value"].iter().all(|k| a[*k] == b[*k])
 }
 
 /// 覚える・送る形（固定の印を外す）。
-fn plain(f: &Value) -> Value {
+pub fn plain(f: &Value) -> Value {
     let mut f = f.clone();
     if let Some(m) = f.as_object_mut() {
         m.remove("locked");

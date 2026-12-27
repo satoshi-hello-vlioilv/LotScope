@@ -131,7 +131,7 @@ fn dump(sc: &scene::Scene, w: f32, h: f32, steps: &[String]) -> Result<(Value, V
             (p.id.clone(), ls_ui::model::tip::all(&p.body).into_iter().map(|z| z.text).collect::<Vec<_>>())
         };
         let tips: std::collections::BTreeMap<_, _> = dash.panels.iter().map(tip).collect();
-        let list = me.list.as_ref().filter(|_| me.selected == "list").map(|l| l.read(cx).shown((w, h), &mono));
+        let list = me.list.as_ref().filter(|_| me.selected == "list").map(|l| l.read(cx).shown((w, h), cx, &mono));
         (json!({"head": me.head(), "tips": tips, "dash": dash, "list": list, "typed": d.typed(cx), "clip": clip, "focus": focus}), lay)
     }))
 }

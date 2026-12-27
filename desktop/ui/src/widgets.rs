@@ -768,9 +768,14 @@ fn field_box(state: &Entity<InputState>, h: f32, size: f32, clean: bool) -> Div 
 
 /// 丸の選び（ラジオ。13 の丸・選んでいると藍の丸に白い点。off は押せない灰色）。
 pub fn radio(on: bool, off: bool) -> Div {
+    radio_in(on, off, pal::H_INPUT)
+}
+
+/// 選びの丸（入れたときの色を決める。一覧の面は緑）。
+pub fn radio_in(on: bool, off: bool, ink: u32) -> Div {
     let d = div().flex().flex_none().items_center().justify_center().size(u(13.)).rounded(u(999.)).border_1();
     if on {
-        let fill = if off { 0xababab } else { pal::H_INPUT };
+        let fill = if off { 0xababab } else { ink };
         d.bg(hex(fill)).border_color(hex(fill)).child(div().size(u(5.)).rounded(u(999.)).bg(hex(pal::ON_FILL)))
     } else {
         d.bg(hex(if off { 0xf5f5f5 } else { pal::SURFACE })).border_color(hex(if off { 0xc4c4c4 } else { 0x767676 }))
@@ -779,13 +784,18 @@ pub fn radio(on: bool, off: bool) -> Div {
 
 /// 切り替えの札（.ds-switch: 36×20 の丸薬。入れると藍で丸が右）。
 pub fn switch(on: bool) -> Div {
+    switch_in(on, pal::H_INPUT)
+}
+
+/// 切り替えの札（入れたときの色を決める）。
+pub fn switch_in(on: bool, ink: u32) -> Div {
     div()
         .relative()
         .flex_none()
         .w(u(36.))
         .h(u(20.))
         .rounded(u(999.))
-        .bg(hex(if on { pal::H_INPUT } else { 0xa9b4bd }))
+        .bg(hex(if on { ink } else { 0xa9b4bd }))
         .child(div().absolute().top(u(2.)).left(u(if on { 18. } else { 2. })).size(u(16.)).rounded(u(999.)).bg(hex(0xffffff)))
 }
 

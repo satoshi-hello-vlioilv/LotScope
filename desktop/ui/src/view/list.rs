@@ -105,6 +105,8 @@ pub struct ListView {
     pub(super) look_pop: Option<Pop>,
     /// 絞り込み（条件・開いている面）
     pub(super) cond: Cond,
+    pub(super) preset: super::listpreset::Preset,
+    pub(super) slicer: super::listslicer::Slicer,
     /// 件数の段にしばらく出す知らせと、その番号
     pub(super) told: (String, u32),
     pub(super) focus: gpui::FocusHandle,
@@ -136,6 +138,11 @@ pub struct Vm {
     pub conds: Vec<Chip>,
     pub short: Vec<String>,
     pub filter: Option<PopView>,
+    /// プリセットのボタンと、開いている面
+    pub preset: crate::model::listpreset::Vm,
+    /// 開いているスライサーと、効いている札の字
+    pub slicer: Option<crate::model::listslicer::Vm>,
+    pub sliced: Vec<String>,
 }
 
 impl ListView {
@@ -172,7 +179,7 @@ impl ListView {
             }
         })
         .detach();
-        let cond = Cond::new(window, cx);
+        let (cond, preset) = (Cond::new(window, cx), super::listpreset::Preset::new(window, cx));
         let first = api(cx).get(cx, "/api/ui-state", String::new());
         cx.spawn(async move |this, cx| {
             let got = first.await;
@@ -214,6 +221,8 @@ impl ListView {
             rows_of: None,
             look_pop: None,
             cond,
+            preset,
+            slicer: Default::default(),
             told: Default::default(),
             focus: cx.focus_handle(),
             say: String::new(),
@@ -250,12 +259,13 @@ impl ListView {
         self.busy = true;
         self.say.clear();
         self.ask(0, cx);
+        self.slicer_refresh(cx);
         cx.notify();
     }
 
     fn ask(&mut self, page: usize, cx: &mut Context<Self>) {
         let seq = self.seq;
-        let q = list::query(&self.table, &self.search, &lc::sent(&self.cond.fs, ""), &self.sorts, page + 1, PAGE);
+        let q = list::query(&self.table, &self.search, &self.sent_all("", ""), &self.sorts, page + 1, PAGE);
         let task = api(cx).send_keep(cx, "GET", "/api/lotlist", q, Value::Null);
         cx.spawn(async move |this, cx| {
             let got = task.await;
@@ -332,9 +342,11 @@ impl ListView {
         // 表が初めて決まったら、その表の覚えた並べ替えと条件で引き直す
         if guessed {
             let (sorts, fs) = (self.kept(), self.kept_conds());
-            if !sorts.is_empty() || !fs.is_empty() {
+            if !sorts.is_empty() || !fs.is_empty() || self.slicing() {
                 (self.sorts, self.cond.fs) = (sorts, fs);
                 self.reload(cx);
+            } else {
+                self.slicer_refresh(cx);
             }
         }
     }
@@ -375,6 +387,7 @@ impl ListView {
             memo::set(cx, &mut self.ui_state, "tpa.lotlist.table.v1", &Value::from(self.table.as_str()));
             self.sorts = self.kept();
             self.cond.fs = self.kept_conds();
+            self.slicer_reset();
             self.reload(cx);
         }
         cx.notify();
@@ -436,10 +449,15 @@ impl ListView {
     }
 
     /// いま窓に見えている物の見せる値（突き合わせの道具が読む）。
-    pub fn shown(&self, win: (f32, f32), measure: crate::model::screen::Measure) -> Vm {
+    pub fn shown(&self, win: (f32, f32), cx: &gpui::App, measure: crate::model::screen::Measure) -> Vm {
         let cols = self.columns(measure);
         let all = 0..cols.len();
-        Vm { panel: self.panel_vm(), filter: self.cond.pop_view(), ..self.view_model(self.seen(self.body(win).1), cols, all) }
+        Vm {
+            panel: self.panel_vm(),
+            filter: self.cond.pop_view(),
+            slicer: self.slicer_vm(cx),
+            ..self.view_model(self.seen(self.body(win).1), cols, all)
+        }
     }
 
     fn columns(&self, measure: crate::model::screen::Measure) -> Vec<Col> {
@@ -468,11 +486,13 @@ impl ListView {
             "品質データを読んでいます…".into()
         } else if self.pages.count > 0 {
             String::new()
-        } else if self.search.is_empty() && self.cond.fs.is_empty() {
+        } else if self.search.is_empty() && self.cond.fs.is_empty() && !self.slicing() {
             "この表に行がありません。".into()
         } else {
             let search = (!self.search.is_empty()).then(|| format!("一覧を検索「{}」", self.search));
-            let on: Vec<String> = search.into_iter().chain(self.cond.fs.iter().map(crate::model::vfilter::cond_label)).collect();
+            let sliced = self.slicer_words().into_iter().map(|(_, l, t)| format!("{l}: {t}"));
+            let on: Vec<String> =
+                search.into_iter().chain(self.cond.fs.iter().map(crate::model::vfilter::cond_label)).chain(sliced).collect();
             format!("検索・絞り込みに当たる行がありません。いま効いているもの: {}", on.join(" ／ "))
         };
         Vm {
@@ -491,14 +511,24 @@ impl ListView {
             conds: self.cond_chips(),
             short,
             filter: None,
+            preset: self.preset_vm(),
+            slicer: None,
+            sliced: self.slicer_words().into_iter().map(|(_, l, t)| format!("{l}: {t}")).collect(),
         }
+    }
+
+    /// スライサーが無いときの表の中身の大きさ。
+    pub(super) fn slicer_room(&self, win: (f32, f32)) -> (f32, f32) {
+        let top = HEADER_H + GAP + 12. + 46. + 40.;
+        (win.0 - 2. * GAP - 34., win.1 - top - GAP - 16. - self.look().head_h() - FROW)
     }
 
     /// 表の箱の大きさ（窓の大きさから。上の段と件数の行の分を引く）。
     fn body(&self, win: (f32, f32)) -> (f32, f32) {
         let l = self.look();
-        let top = HEADER_H + GAP + 12. + 46. + 40.;
-        (win.0 - 2. * GAP - 34., (win.1 - top - GAP - 16. - l.head_h() - FROW).max(l.row_h()))
+        let (w, h) = self.slicer_room(win);
+        let (dw, dh) = self.slicer_takes(w, h);
+        (w - dw, (h - dh).max(l.row_h()))
     }
 
     fn head_row(&self, vm: &Vm, part: Range<usize>, sx: f32, window: &Window, cx: &mut Context<Self>) -> Div {
@@ -509,7 +539,7 @@ impl ListView {
         let mut row = Row::new(div().absolute().top_0().left(u(-sx - from)).h(u(high + FROW)).flex()).sideways();
         let cell = |c: &Col, cx: &mut Context<Self>| {
             let key = c.key.clone();
-            let on = self.cond.fs.iter().any(|f| f["column"] == c.key.as_str());
+            let on = self.cond.fs.iter().any(|f| f["column"] == c.key.as_str()) || self.sliced(&c.key).is_some();
             let bg = c.tint.unwrap_or(match (on, c.lot) {
                 (true, _) => pal::H_XFER,
                 (_, true) => pal::H_INPUT,
@@ -810,6 +840,7 @@ impl ListView {
 impl Render for ListView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_panel(window, cx);
+        self.slicer_sync(window, cx);
         let size = window.viewport_size();
         let (bw, bh) = self.body((size.width.as_f32(), size.height.as_f32()));
         if self.cols.is_empty() && !self.names.is_empty() {
@@ -838,7 +869,7 @@ impl Render for ListView {
         let lens = div().absolute().left(u(9.)).top(u(6.)).size(u(16.)).child(path_icon(LENS, 16., hex(pal::MUTED)));
         let search = Row::new(div().flex().items_center().h(u(44.)).px(u(10.)).rounded(u(8.)).bg(hex(0xedf6f5)))
             .child(edit_field(&self.field, 30., 13.5, focused, true).relative().w(u(300.)).pl(u(30.)).child(lens), Some("llSearch".into()))
-            .child(self.cond_bar(bw - 332., window, cx), None)
+            .child(self.cond_bar(size.width.as_f32() - 2. * GAP - 34. - 332., window, cx), None)
             .done();
         let (fresh, mood) = vm.fresh.clone();
         let (bg, edge, ink) = match mood {
@@ -923,7 +954,12 @@ impl Render for ListView {
             .tooltip(|w, cx| gpui_component::tooltip::Tooltip::new("余白・行間・入り切らない字・左に固定する列を決めます").build(w, cx))
             .on_click(cx.listener(|me, _, w, cx| me.toggle_look(w, cx)));
         let looks = Row::new(div().relative().flex_none()).child(looks, Some("llViewBtn".into())).done().children(self.look_box(cx));
-        status = status.child(div().flex_1(), None).child(cols, Some("llColBtn".into())).child(looks, None);
+        let slice = self.slicer_btn(chip("ll-slicer"), cx);
+        status = status
+            .child(div().flex_1(), None)
+            .child(slice, Some("llSlicerBtn".into()))
+            .child(cols, Some("llColBtn".into()))
+            .child(looks, None);
 
         // 縦の送り棒の溝はいつも空けておく（件数で列の見える幅が替わらない）
         let gutter = div().absolute().top(u(high)).right_0().bottom_0().w(u(BAR + 1.)).rounded_br(u(7.)).bg(hex(pal::SURFACE_4));
@@ -972,7 +1008,7 @@ impl Render for ListView {
             .pt(u(12.))
             .child(search)
             .child(status.done())
-            .child(grid);
+            .child(self.with_slicer(grid.into_any_element(), (bw + 2., bh + high + 2.), window, cx));
         div()
             .size_full()
             .relative()
@@ -980,7 +1016,10 @@ impl Render for ListView {
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|me, e: &gpui::KeyDownEvent, w, cx| {
                 let key = e.keystroke.key.as_str();
-                if key == "escape" && me.cond_esc(w, cx) || me.look_key(key, cx) || key == "escape" && me.head_esc(cx) {
+                if key == "escape" && (me.cond_esc(w, cx) || me.slicer_esc(cx))
+                    || me.look_key(key, cx)
+                    || key == "escape" && me.head_esc(cx)
+                {
                     cx.stop_propagation();
                 }
             }))
@@ -990,5 +1029,6 @@ impl Render for ListView {
             .children(self.panel_box(window, cx))
             .children(self.head_menu_box(cx))
             .children(self.cond_pop(window, cx))
+            .children(self.slicer_over(cx))
     }
 }

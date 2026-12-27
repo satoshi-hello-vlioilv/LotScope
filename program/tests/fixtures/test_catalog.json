@@ -3360,6 +3360,38 @@
   "desktop/ui/src/model/listcond.rs#chips_stop_before_they_spill": {
    "why": "版 3.204.0（GPUI の段 G3-3a）: 条件の札は段に入る分だけ出し、入らない分は「ほか n」に回す（はみ出さない）",
    "mutation": "版 3.204.0 に流した: 札の間を数えない → chips_stop_before_they_spill が FAILED"
+  },
+  "desktop/ui/src/model/listpreset.rs#switching_takes_out_only_what_the_last_one_put_in": {
+   "why": "版 3.205.0（GPUI の段 G3-3b・3c）: プリセットを切り替えると、前のプリセットが入れた条件だけが外れ、手で足した条件と固定の条件は残る。もう効いている条件は重ねない",
+   "mutation": "版 3.205.0 に流した: 固定の条件かを見ずに外す → switching_takes_out_only_what_the_last_one_put_in が FAILED"
+  },
+  "desktop/ui/src/model/listpreset.rs#a_condition_is_registered_once_per_table": {
+   "why": "版 3.205.0（GPUI の段 G3-3b・3c）: 同じ条件は 1 つの表に 1 度だけ登録し、別の表には別に登録できる。数の上限を超えない",
+   "mutation": "版 3.205.0 に流した: 登録済みかを見ない → a_condition_is_registered_once_per_table が FAILED"
+  },
+  "desktop/ui/src/model/listpreset.rs#always_on_locks_now_and_letting_go_keeps_the_condition": {
+   "why": "版 3.205.0（GPUI の段 G3-3b・3c）: 固定にすると今の条件にも印が付き、固定をやめても条件は残る",
+   "mutation": "版 3.205.0 に流した: 固定が付いているかを id と一緒に見ない → always_on_locks_now_and_letting_go_keeps_the_condition が FAILED"
+  },
+  "desktop/ui/src/model/listslicer.rs#values_line_up_as_the_card_says": {
+   "why": "版 3.205.0（GPUI の段 G3-3b・3c）: 札の値の並び（値の順・件数の順・逆順・手で並べた順）が札の決まりどおりで、同じ件数は値の順・空欄は最後",
+   "mutation": "版 3.205.0 に流した: 件数の多い順を少ない順にする → values_line_up_as_the_card_says が FAILED"
+  },
+  "desktop/ui/src/model/listslicer.rs#picking_all_works_on_what_is_in_sight": {
+   "why": "版 3.205.0（GPUI の段 G3-3b・3c）: （すべて）は探して見えている値だけに効き、選んだ 0 件の値は隠さない。1 つだけ選ぶ札は入れ替わる",
+   "mutation": "版 3.205.0 に流した: 全部選んでいるかの見分けを逆にする → picking_all_works_on_what_is_in_sight が FAILED"
+  },
+  "desktop/ui/src/model/listslicer.rs#a_card_becomes_a_filter_and_the_memo_keeps_what_it_does_not_know": {
+   "why": "版 3.205.0（GPUI の段 G3-3b・3c）: 札の件数を数える絞り込みからは自分の列だけを除き、知らない列の札と知らない覚えは消さない",
+   "mutation": "版 3.205.0 に流した: 自分の列を除かない → a_card_becomes_a_filter_and_the_memo_keeps_what_it_does_not_know が FAILED"
+  },
+  "desktop/ui/src/model/listslicer.rs#the_period_snaps_to_the_bars": {
+   "why": "版 3.205.0（GPUI の段 G3-3b・3c）: 期間は柱の境目に吸い付き、端まで広げた側は限らない",
+   "mutation": "版 3.205.0 に流した: 終わりの端を限らない見分けを外す → the_period_snaps_to_the_bars が FAILED"
+  },
+  "desktop/ui/src/model/listslicer.rs#the_top_pane_fits_what_it_holds": {
+   "why": "版 3.205.0（GPUI の段 G3-3b・3c）: 上に置いた面は中身に合わせた高さになり、引いて決めた高さがあればそちらが勝つ。値の行の高さは行の送りと同じ（数 px だけ送れる形にしない）",
+   "mutation": "版 3.205.0 に流した: 引いて決めた高さを使わない → the_top_pane_fits_what_it_holds が FAILED"
   }
  }
 }

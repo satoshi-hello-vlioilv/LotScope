@@ -23,6 +23,11 @@ use serde_json::Value;
 
 type Cx<'a> = Context<'a, ListView>;
 
+/// その名の押す物の上を押したか（面を開いたボタンをもう一度押したときに、外を押した扱いで閉じてから開き直さない）。
+pub(super) fn pressed(name: &str, e: &MouseDownEvent, cx: &gpui::App) -> bool {
+    cx.try_global::<probe::Probes>().and_then(|p| p.0.get(name)).is_some_and(|b| b.contains(&e.position))
+}
+
 /// 見出しの下の、列ごとの ▾ の段の高さ。
 pub(super) const FROW: f32 = 22.;
 /// ▾ の段の地（見出しと中身の間）
@@ -122,7 +127,7 @@ impl ListView {
     }
 
     /// 条件を替えて読み直す（表ごとに覚える）。
-    fn set_conds(&mut self, fs: Vec<Value>, cx: &mut Cx) {
+    pub(super) fn set_conds(&mut self, fs: Vec<Value>, cx: &mut Cx) {
         self.cond.fs = fs;
         self.cond.sure = None;
         let all = lc::keep(&tabs::memo(&self.ui_state, lc::ACTIVE), &self.table, &self.cond.fs);
@@ -139,6 +144,7 @@ impl ListView {
 
     /// 条件をすべて外す（固定の物も。開き直すと戻る）。
     pub(super) fn drop_conds(&mut self, cx: &mut Cx) {
+        self.slicer_clear(cx);
         self.set_conds(Vec::new(), cx);
     }
 
@@ -165,6 +171,9 @@ impl ListView {
 
     /// 開いている面を閉じる（Esc）。閉じたら true。
     pub(super) fn cond_esc(&mut self, window: &mut Window, cx: &mut Cx) -> bool {
+        if self.preset_esc(window, cx) {
+            return true;
+        }
         let on = self.cond.pop.is_some() || self.cond.menu;
         if on {
             self.cond_close(window, cx);
@@ -194,7 +203,7 @@ impl ListView {
         self.head.menu = None;
         self.cond_sync(window, cx);
         self.cond.search.update(cx, |s, cx| s.focus(window, cx));
-        let (key, but) = (lc::round_key(&layout.value()["formats"][column]), lc::sent(&self.cond.fs, column));
+        let (key, but) = (lc::round_key(&layout.value()["formats"][column]), self.sent_all(column, ""));
         let given = [("table", self.table.as_str()), ("column", column), ("key", &key), ("search", &self.search), ("filters", &but)];
         let q = crate::api::q(&given.into_iter().filter(|x| !x.1.is_empty()).collect::<Vec<_>>());
         let task = api(cx).send_keep(cx, "GET", "/api/lotlist/slicer", q, Value::Null);
@@ -233,19 +242,36 @@ impl ListView {
     /// 見出しの下の ▾（絞っている列は、何で絞っているかの短い字も）。
     pub(super) fn cond_cell(&self, c: &Col, window: &Window, cx: &mut Cx) -> gpui::Stateful<Div> {
         let (words, fixed) = (lc::short(&self.cond.fs, &c.key), lc::fixed(&self.cond.fs, &c.key));
-        let on = !words.is_empty() || !fixed.is_empty();
+        let sliced = self.sliced(&c.key);
+        let on = !words.is_empty() || !fixed.is_empty() || sliced.is_some();
         let open = self.cond.pop.as_ref().is_some_and(|p| p.0.column == c.key);
         let (bg, ink) = if on { (pal::LL_PALE, pal::LL_TEAL_DARK) } else { (FBG, pal::H_META) };
         let (key, press) = (c.key.clone(), c.key.clone());
-        let tip = if on {
+        let by = sliced.as_ref().map(|s| format!("スライサーで絞り込んでいます: {}", s[0]));
+        let tip = if words.is_empty() && fixed.is_empty() && on {
+            format!("{}\n押すと、さらに条件を足せます", by.unwrap_or_default())
+        } else if on {
+            let by = by.map(|t| format!("\n{t}")).unwrap_or_default();
             let lock = if fixed.is_empty() { String::new() } else { format!("\n固定（いつも適用）: {fixed}") };
-            format!("この列で絞り込んでいます: {words}{lock}\n押すと直せます")
+            format!("この列で絞り込んでいます: {words}{lock}{by}\n押すと直せます")
         } else {
             "押すと、値を選んで絞れます（条件・並べ替えも）".to_string()
         };
         // 幅に入り切らない字は、切れた端を見せずに短く言い替える（中身は札と説明で）
         let fits = |t: &str| text_w(window, t, 12., true) <= c.width - 23.;
-        let seen = if words.is_empty() && on {
+        // スライサーだけで絞っている列は、スライサーの印と字
+        let mine = sliced.filter(|_| words.is_empty() && fixed.is_empty());
+        // 印と一緒では入らない狭い列は、印を出さずに字を読めるように出す（何で絞ったかは説明に書く）
+        let room = |t: &String| text_w(window, t, 12., true) <= c.width - 37.;
+        let icon = mine.as_ref().is_some_and(|m| room(&m[0]) || !fits(&m[0]) && m.iter().any(room));
+        let icon = icon.then(|| crate::widgets::path_icon(super::listslicer::ICON, 11., hex(pal::LL_TEAL_DARK)));
+        let seen = if let Some(m) = mine {
+            if icon.is_some() {
+                m.into_iter().find(room).unwrap_or_default()
+            } else {
+                m.into_iter().find(|t| fits(t)).unwrap_or_else(|| "絞込".to_string())
+            }
+        } else if words.is_empty() && on {
             "固定".to_string()
         } else if fits(&words) {
             words.clone()
@@ -272,6 +298,7 @@ impl ListView {
             .text_size(u(12.))
             .cursor_pointer()
             .hover(move |s| s.bg(hex(if on { pal::LL_PALE } else { FBG_ON })))
+            .children(icon)
             .when(on, |d| d.child(line(seen.clone()).flex_1().font_weight(FontWeight::BOLD)))
             .child(mark)
             .tooltip(move |w, cx| Tooltip::new(tip.clone()).build(w, cx))
@@ -293,9 +320,21 @@ impl ListView {
     /// 条件の札（列の見出しと条件の字。押すと直す・× で外す）。
     fn chip(&self, i: usize, c: &Chip, wide: bool, cx: &mut Cx) -> Div {
         let sure = self.cond.sure == Some(i);
+        let sliced = i >= self.cond.fs.len();
         let (bg, edge) = if c.locked { (pal::AMBER_PALE, pal::AMBER_LINE) } else { (pal::LL_PALE, pal::H_XFER) };
         let (pre, key) = (if wide { "cond" } else { "chip" }, c.column.clone());
-        let tip = format!("{} {}{}", c.label, c.words, if c.locked { "\nいつも適用（固定）の条件です" } else { "\n押すと直せます" });
+        let tip = format!(
+            "{} {}{}",
+            c.label,
+            c.words,
+            if c.locked {
+                "\nいつも適用（固定）の条件です"
+            } else if sliced {
+                "\nスライサーで選んでいます"
+            } else {
+                "\n押すと直せます"
+            }
+        );
         let body = div()
             .id((if wide { "ll-cond" } else { "ll-chip" }, i))
             .flex()
@@ -307,14 +346,14 @@ impl ListView {
             .child(line(c.label.clone()).flex_none().max_w(u(if wide { 180. } else { 110. })).text_color(hex(pal::MUTED)))
             .child(line(c.words.clone()).flex_1().font_weight(FontWeight::BOLD).text_color(hex(pal::LL_TEAL_DARK)))
             .tooltip(move |w, cx| Tooltip::new(tip.clone()).build(w, cx))
-            .when(!c.locked, |d| {
+            .when(!c.locked && !sliced, |d| {
                 d.cursor_pointer().on_click(cx.listener(move |me, e: &gpui::ClickEvent, w, cx| {
                     let at = point(e.position().x - px(30.), e.position().y + px(18.));
                     me.cond_open(&key, at, w, cx);
                 }))
             });
         let word = if sure { "外す" } else { "×" };
-        let locked = c.locked;
+        let (locked, col) = (c.locked, c.column.clone());
         let x = div()
             .id((if wide { "ll-condx" } else { "ll-chipx" }, i))
             .flex()
@@ -336,6 +375,9 @@ impl ListView {
                     (me.cond.sure, me.cond.menu) = (Some(i), true);
                     return cx.notify();
                 }
+                if sliced {
+                    return me.fix_card(&col, |c, _| crate::model::listslicer::cleared(c), cx);
+                }
                 let mut fs = me.cond.fs.clone();
                 if i < fs.len() {
                     fs.remove(i);
@@ -343,14 +385,20 @@ impl ListView {
                 me.set_conds(fs, cx);
             }));
         let n = i.to_string();
-        Row::new(div().flex().flex_none().items_center().gap(u(4.)).h(u(28.)).pl(u(10.)).pr(u(3.)).rounded(u(999.)))
-            .child(body, Some(probe::id(pre, Some(&n))))
-            .child(x, Some(probe::id(&format!("{pre}x"), Some(&n))))
-            .done()
-            .border_1()
-            .border_color(hex(edge))
-            .bg(hex(bg))
-            .text_size(u(12.5))
+        let mut d = Row::new(div().flex().flex_none().items_center().gap(u(4.)).h(u(28.)).pl(u(10.)).pr(u(3.)).rounded(u(999.)))
+            .child(body, Some(probe::id(pre, Some(&n))));
+        if wide && !locked && !sliced {
+            let (star, name) = self.star(i, cx);
+            d = d.child(star, name);
+        }
+        d.child(x, Some(probe::id(&format!("{pre}x"), Some(&n)))).done().border_1().border_color(hex(edge)).bg(hex(bg)).text_size(u(12.5))
+    }
+
+    /// 帯に並べる札: 条件の後ろに、スライサーの選び（番号は条件の数から続く）。
+    fn all_chips(&self) -> Vec<Chip> {
+        let mut all = self.cond_chips();
+        all.extend(self.slicer_words().into_iter().map(|(column, label, words)| Chip { column, label, words, locked: false }));
+        all
     }
 
     pub(super) fn cond_chips(&self) -> Vec<Chip> {
@@ -360,8 +408,10 @@ impl ListView {
 
     /// 検索の段の右: 「条件 n ▾」（一覧と、まとめて外す）と、入るだけの札・入らない数。
     pub(super) fn cond_bar(&self, room: f32, window: &mut Window, cx: &mut Cx) -> Div {
-        let all = self.cond_chips();
-        let mut d = Row::new(div().relative().flex().flex_1().min_w_0().items_center().gap(u(GAP)).pl(u(12.)));
+        let all = self.all_chips();
+        let (preset, taken) = self.preset_bar(window, cx);
+        let room = room - taken - GAP;
+        let mut d = Row::new(div().relative().flex().flex_1().min_w_0().items_center().gap(u(GAP)).pl(u(12.))).child(preset, None);
         if all.is_empty() {
             let tip = line("見出しの下の ▾ から、値や条件で絞れます").text_size(u(12.5)).text_color(hex(pal::MUTED));
             return d.child(tip, None).done();
@@ -421,13 +471,16 @@ impl ListView {
             let off = link_btn(words).id("ll-condoff").cursor_pointer().on_click(cx.listener(|me, _, _, cx| {
                 let left = me.cond.fs.iter().filter(|f| lc::locked(f)).cloned().collect();
                 me.cond.menu = false;
+                me.slicer_clear(cx);
                 me.set_conds(left, cx);
             }));
-            b = b.child(Row::new(div().flex()).child(off, Some("llClearFilters".into())).done());
+            let hint = line("☆ 登録すると「プリセット」で切り替えられます").flex_1().text_size(u(12.)).text_color(hex(pal::MUTED));
+            b = b.child(
+                Row::new(div().flex().items_center().gap(u(12.))).child(hint, None).child(off, Some("llClearFilters".into())).done(),
+            );
         }
         let close = cx.listener(|me, e: &MouseDownEvent, _, cx| {
-            let btn = cx.try_global::<probe::Probes>().and_then(|p| p.0.get("llCondBtn").copied());
-            if !btn.is_some_and(|b| b.contains(&e.position)) {
+            if !pressed("llCondBtn", e, cx) {
                 (me.cond.menu, me.cond.sure) = (false, None);
                 cx.notify();
             }
