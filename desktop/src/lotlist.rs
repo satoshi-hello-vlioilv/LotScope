@@ -225,7 +225,7 @@ pub fn add_functions(c: &Connection) -> Result<(), String> {
     add("Val", 1, utf8, |ctx| Ok(SqlValue::Real(pyfmt::val(&py_of(ctx.get_raw(0))))))?;
     add("Nz", 2, utf8, |ctx| {
         let v = ctx.get_raw(0);
-        Ok(SqlValue::from(if v == ValueRef::Null { ctx.get_raw(1) } else { v }))
+        Ok(SqlValue::try_from(if v == ValueRef::Null { ctx.get_raw(1) } else { v })?)
     })?;
     add("ToDate", 1, utf8 | FunctionFlags::SQLITE_DETERMINISTIC, |ctx| {
         Ok(pyfmt::to_date(&py_of(ctx.get_raw(0))).map(SqlValue::Text).unwrap_or(SqlValue::Null))

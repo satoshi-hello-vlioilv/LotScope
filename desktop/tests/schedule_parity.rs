@@ -43,6 +43,24 @@ fn norm(v: &Value, rs: &str, py: &str) -> Value {
     }
 }
 
+/// 更新時刻が年に使えない場面（1970 年より前・3000 年から後）の予定日時は、窓が「今の年」（現場の時刻）を付ける。表は 2026 年に焼いたので、
+/// この場面だけ今の年を焼いた年に読み替えて比べる（版 3.201.0。年が明けると、コードが同じでも落ちた。更新時刻のある場面の年はそのまま比べる）
+fn baked_year(name: &str, mut v: Value) -> Value {
+    let year = (chrono::Utc::now() + chrono::TimeDelta::hours(9)).format("%Y").to_string();
+    if !name.starts_with("1970 年より前") || year == "2026" {
+        return v;
+    }
+    // 状態の指紋（sig）は年を含む中身の SHA-1 なので、年が替わった後は比べない（中身そのものは下で比べる）
+    for state in v.as_object_mut().into_iter().flatten().filter(|(k, _)| k.starts_with("SD-") && k.ends_with(".state.json")).map(|(_, x)| x)
+    {
+        assert!(state["sig"].as_str().is_some_and(|s| s.len() == 40), "指紋の形");
+        state["sig"] = json!("87586af424df628cfacfef362da028fb4b08cd9f");
+    }
+    let day = |mark: &str, y: &str| format!("{y}-10-03{mark}");
+    let text = v.to_string().replace(&day(" ", &year), &day(" ", "2026")).replace(&day("T", &year), &day("T", "2026"));
+    serde_json::from_str(&text).unwrap()
+}
+
 /// 置き場の世代（表の中身）と状態のファイル（oracle の files と同じ形）
 fn files(root: &Path) -> Map<String, Value> {
     let mut out = Map::new();
@@ -55,7 +73,7 @@ fn files(root: &Path) -> Map<String, Value> {
             let c = rusqlite::Connection::open(&p).unwrap();
             let t: String = c.query_row("SELECT name FROM sqlite_master WHERE type='table'", [], |r| r.get(0)).unwrap();
             let mut st = c.prepare(&format!("SELECT * FROM \"{t}\"")).unwrap();
-            let cols: Vec<String> = st.column_names().iter().map(|s| s.to_string()).collect();
+            let cols: Vec<String> = st.column_names().map(str::to_string).collect();
             let rows: Vec<Value> = st
                 .query_map([], |r| {
                     Ok(Value::Array(
@@ -171,7 +189,7 @@ fn schedule_matches_table() {
             }
             let key = format!("{name} #{i}");
             let w = bk.want_step(&key);
-            let (want, got) = (norm(&w.1, rs, py), norm(&relay(&v), rs, py));
+            let (want, got) = (norm(&w.1, rs, py), baked_year(name, norm(&relay(&v), rs, py)));
             bk.note_step(&key, st, status, &got);
             let (want, got) = (bk.s(&want), bk.s(&got));
             if status as i64 != w.0 || common::diff(&want, &got, "").is_some() {
@@ -204,7 +222,7 @@ fn schedule_matches_table() {
         };
         let fkey = format!("{name} ファイル");
         let fp = bk.want(&fkey);
-        let fr = view(relay(&Value::Object(files(Path::new(rs)))).as_object().unwrap());
+        let fr = baked_year(name, view(relay(&Value::Object(files(Path::new(rs)))).as_object().unwrap()));
         bk.note_files(&fkey, &fr);
         let (fp, fr) = (bk.s(&fp).as_object().cloned().unwrap_or_default(), bk.s(&fr).as_object().cloned().unwrap_or_default());
         let keys = |m: &Map<String, Value>| m.keys().cloned().collect::<Vec<_>>();

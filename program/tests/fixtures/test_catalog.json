@@ -1903,6 +1903,12 @@
    "runs": [
     "manual:program/docs/GPUI_PLAN.md"
    ]
+  },
+  "program/tools/icon-build.mjs": {
+   "kind": "道具",
+   "runs": [
+    "manual:desktop/tests/icon_files.rs"
+   ]
   }
  },
  "removed": {
@@ -3278,6 +3284,10 @@
   "desktop/ui/src/model/listcols.rs#a_dragged_head_lands_by_the_half_under_the_finger": {
    "why": "版 3.200.0（GPUI の段 G3-2a）: 引いた見出しは指の下の列の左右どちらかに入り、横に送った後は、左に留まる先頭の列の下に潜った列を選ばない",
    "mutation": "版 3.200.0 に流した: 横に送った後も先頭の列を特別に扱わない → a_dragged_head_lands_by_the_half_under_the_finger が FAILED"
+  },
+  "desktop/tests/bake_selftest.rs#a_fixed_date_in_the_baked_table_still_matches_when_that_day_comes_near": {
+   "why": "版 3.201.0: 場面の固定の日付（作り物の予定表の 2026/12/30 など）は、焼いた日には遠いので表に字のまま残る。その日の 3 日前になると窓の答えの側だけが @DAY・@T になり、コードが同じでも焼いた本 schedule が 2026-12-27 から落ちた。表の側にも同じ決まりを当てる read_today を見る",
+   "mutation": "版 3.201.0 に流した: tests/common/bake.rs の read_today を素通し（v.clone() を返す）にする → a_fixed_date_in_the_baked_table_still_matches_when_that_day_comes_near が FAILED"
   }
  }
 }
