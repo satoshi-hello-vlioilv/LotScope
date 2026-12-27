@@ -316,6 +316,26 @@ if (COVERAGE) process.once("exit", covWrite);   // close を呼ばずに終わ�
 /** 頁の通りを取り出す（walk の状態ごとに呼ぶ。測っていなければ何もしない） */
 export const covTake = async (page) => { await covOf.get(page)?.take(); };
 
+/** 頁が送って、まだ返っていない頼み（/api/）。newPage が見張り始める */
+const OPEN = new WeakMap();
+const watchApi = (page) => {
+  const open = new Set(), done = (r) => open.delete(r);
+  OPEN.set(page, open);
+  page.on("request", (r) => { if (new URL(r.url()).pathname.startsWith("/api/")) open.add(r); });
+  page.on("requestfinished", done);
+  page.on("requestfailed", done);
+};
+/** 送った頼みが全部返るまで待つ（書き込みの返事の後に続く読み直しも。間が 60ms 空いたら済んだと見る）。画面に「待っている」印の出ない書き込み
+    〈セットを消す: 面を先に閉じ、返事が来てから並びを読み直す〉は、印だけを待つと前の表示を読む。返事を 1.5 秒遅らせて確かめた（版 3.210.0） */
+export async function answered(page, timeout = 30000) {
+  const open = OPEN.get(page), end = Date.now() + timeout;
+  for (let still = 0; still < 60;) {
+    if (Date.now() > end) throw new Error(`返らない頼みがあります: ${[...open].map((r) => `${r.method()} ${r.url()}`).join("・")}`);
+    await sleep(20);
+    still = open.size ? 0 : still + 20;
+  }
+}
+
 /** サーバーとブラウザーを起こす。{ browser, newPage(テーマ, 大きさ), close() } */
 export async function launch() {
   const { base, stop } = await startServer();
@@ -348,6 +368,7 @@ export async function launch() {
       const saved = await (await context.request.get(`${base}/api/ui-state`)).json();
       await context.request.post(`${base}/api/ui-state`, { data: { changed: {}, removed: Object.keys(saved.keys) } });
       const page = await context.newPage();
+      watchApi(page);
       page.on("pageerror", (e) => console.warn(`[${theme}] page error: ${e.message}`));
       if (COVERAGE) {
         const cov = await covAttach(page, (rel) => { try { return fs.readFileSync(path.resolve(PROGRAM, "..", rel), "utf8"); } catch { return null; } });

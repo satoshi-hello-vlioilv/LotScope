@@ -27,7 +27,7 @@ import os from "node:os";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
-const { launch, parseView, sleep, sweepStale, ownedWork, removeWork, PROGRAM } = await import("./ui-harness.mjs");
+const { launch, answered, parseView, sleep, sweepStale, ownedWork, removeWork, PROGRAM } = await import("./ui-harness.mjs");
 import { fontConf, fontsOk } from "./gpui-fonts.mjs";
 
 const argv = process.argv.slice(2);
@@ -214,7 +214,7 @@ const stepSel = (s) => { const i = s.indexOf("="); return i < 0 ? `[data-${s}]` 
 /** 押した後に読み込みが済むまで待つ（ui-harness の waitDash は、パネルが 1 枚以上あるのを待つ。ダッシュボードを一覧から全部外すと
     パネルが 0 枚になるので、ここでは「引き直した時刻〈hh:mm の数。refresh が組みを描いて問い合わせを始めた後に書く〉か、1 つも無いときの知らせ〈.db-none。このときは引き直さない〉が出て、
     待っているパネルが無い」を待つ） */
-const settled = (page) => page.waitForFunction(() => (!!document.querySelector("#dashBar .db-when")?.textContent.trim() || !!document.querySelector("#dashGrid .db-none")
+const settled = async (page) => { await answered(page); return page.waitForFunction(() => (!!document.querySelector("#dashBar .db-when")?.textContent.trim() || !!document.querySelector("#dashGrid .db-none")
   // 編集のモード（段 G2c-1）の道具の段には時刻を出さない（2 段目があれば描き終えている）
   || !!document.querySelector("#dashBar .db-r2"))
   && [...document.querySelectorAll("#dashGrid .db-p")].every((p) => !p.dataset.wait)
@@ -228,7 +228,7 @@ const settled = (page) => page.waitForFunction(() => (!!document.querySelector("
   // 浮かぶ「値で絞る」の面（段 G2c-2b）: 値を数えている間（.vf-wait）は待つ
   && !document.querySelector(".vf-pop .vf-wait")
   // 明細の窓（段 G2b）: 元の行を読んでいる間（.dd-msg・.dd-wait の「読んでいます」）は待つ
-  && ![...document.querySelectorAll("#dashDrill .dd-msg, #dashDrill .dd-wait")].some((x) => /読んでいます/.test(x.textContent)), null, { timeout: 30000 });
+  && ![...document.querySelectorAll("#dashDrill .dd-msg, #dashDrill .dd-wait")].some((x) => /読んでいます/.test(x.textContent)), null, { timeout: 30000 }); };
 
 /** パネルを絞る面が開いていれば、変更が効くまで待つ（今の画面は値で絞る部品が 120ms〈打つ字は 350ms〉、面がさらに 200ms 待ってから
     パネルを引き直す。GPUI は面の字をその場で描き直し、引き直しは 300ms 後。どちらも効き終えた形で比べる） */

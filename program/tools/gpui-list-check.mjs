@@ -15,7 +15,7 @@ import path from "node:path";
 import os from "node:os";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { launch, parseView, sleep, ownedWork, removeWork, PROGRAM } from "./ui-harness.mjs";
+import { launch, answered, parseView, sleep, ownedWork, removeWork, PROGRAM } from "./ui-harness.mjs";
 import { fontConf, fontsOk } from "./gpui-fonts.mjs";
 
 const argv = process.argv.slice(2), arg = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : null; };
@@ -138,7 +138,7 @@ async function drag(page, rest, hold) {
   await page.mouse.up();
   await sleep(400);   // 今の画面は、幅を放してから 0.3 秒後に確かめる
 }
-const calm = async (page) => { await sleep(400); await page.waitForFunction(() => !document.querySelector("#lotListScreen.is-loading") && !document.querySelector(".vf-pop .vf-wait"), null, { timeout: 30000 }); await sleep(150); };
+const calm = async (page) => { await sleep(400); await answered(page); await page.waitForFunction(() => !document.querySelector("#lotListScreen.is-loading") && !document.querySelector(".vf-pop .vf-wait"), null, { timeout: 30000 }); await sleep(150); };
 async function press(page, st) {
   const [, kind, rest] = st.match(/^(?:(type|pick|ask|shift|ctrl|wheel|dnd|hold|right|dbl|cdbl|key):)?(.*)$/);
   // 送るのは、比べるときに GPUI と同じ行まで送って読むので、ここではしない（送る量の決まりは画面ごとに違う）
