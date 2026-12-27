@@ -400,6 +400,9 @@ impl ListView {
                 let off = Self::item_box("cm-unfilter".into(), "この列の絞り込みを外す");
                 d = d.child(off.on_click(cx.listener(move |me, _, _, cx| me.cond_drop(&k, cx))), Some(named("unfilter")));
             }
+            let k = key();
+            let mark = Self::item_box("cm-mark".into(), "条件で色を付ける…");
+            d = d.child(mark.on_click(cx.listener(move |me, _, w, cx| me.mark_open(&k, w, cx))), Some(named("mark")));
             d = d.child(div().flex_none().mx(u(8.)).my(u(4.)).h(px(1.)).bg(hex(pal::LINE_SOFT)), None);
             if c.lot {
                 let why = "この列は隠せません（検索に使うため）";

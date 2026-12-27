@@ -878,6 +878,14 @@ pub fn select_list() -> Div {
     div().flex().flex_col().py(u(4.)).rounded(u(7.)).border_1().border_color(hex(pal::LINE)).bg(hex(pal::SURFACE)).shadow(shadow_sm())
 }
 
+/// 欄の下の端 under から窓の下までのうち、題や探す欄（used）を除いた残りに、選びの行（select_opt）を切らずに入れる高さ。
+pub fn rows_high(window: &Window, under: f32, used: f32) -> f32 {
+    let dpi = window.scale_factor() * crate::theme::zoom();
+    let row = (26. * dpi).floor() / dpi;
+    let room = (window.viewport_size().height.as_f32() - under) / crate::theme::zoom() - used;
+    (room / row).floor().max(5.) * row
+}
+
 /// 長い並び: high まで伸ばし、入り切らなければ右にいつも送り棒を出す（続きがあるのが、送る前から見える）。
 pub fn long_list(list: gpui::Stateful<Div>, scroll: &gpui::ScrollHandle, high: f32) -> Div {
     use gpui_component::scroll::{Scrollbar, ScrollbarMode};

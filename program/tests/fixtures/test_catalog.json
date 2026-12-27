@@ -3440,6 +3440,18 @@
   "desktop/ui/src/model/arrange.rs#repeats_become_one_block": {
    "why": "版 3.208.0（GPUI の段 G3-4b）: 繰り返しを省くと、まとまりの頭だけに値と件数が出て、続く行は面になる",
    "mutation": "版 3.208.0 に流した: まとまりの頭も省く → repeats_become_one_block が FAILED"
+  },
+  "desktop/ui/src/model/listmark.rs#rules_are_read_and_kept_like_the_web": {
+   "why": "版 3.209.0（GPUI の段 G3-4c）: 色付けの組の覚え（条件・色・当てる所・使うか）を今の画面と同じ形で読み書きし、ほかの表の分は触らない",
+   "mutation": "版 3.209.0 に流した: 当てる所の書いていない組を行全体にする → rules_are_read_and_kept_like_the_web が FAILED"
+  },
+  "desktop/ui/src/model/listmark.rs#the_upper_rule_wins_where_two_hit": {
+   "why": "版 3.209.0（GPUI の段 G3-4c）: 2 つの組が当たった所は上の組の色になり、色・順・使う／使わないは持っている答えのまま替わり、条件を替えた組は答えが届くまで塗らない",
+   "mutation": "版 3.209.0 に流した: 下の組の色を採る → the_upper_rule_wins_where_two_hit が FAILED"
+  },
+  "desktop/ui/src/model/listmark.rs#only_finished_conditions_are_sent": {
+   "why": "版 3.209.0（GPUI の段 G3-4c）: 列と値の揃った条件だけを、前後の空白を除いて中身へ送る",
+   "mutation": "版 3.209.0 に流した: 値の前後の空白を除かない → only_finished_conditions_are_sent が FAILED"
   }
  }
 }

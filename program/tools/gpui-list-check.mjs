@@ -63,8 +63,10 @@ const slicerOf = (s) => s && { ...s, cards: s.cards.map((c) => ({ ...c, say: /^(
 const gOf = (v) => ({ count: v.count, fresh: clock(v.fresh[0]), table: v.table, note: v.sliced.reduce((t, x) => t.replace(` ／ ${x}`, ""), v.note),
   cols: v.cols.map((c) => [c.label, c.sort ? (c.sort[1] ? "desc" : "asc") : v.group?.levels.some((l) => l[0] === c.label && l[1] === "≡") ? "first" : "", c.lot, Math.round(c.width)]),
   locked: v.cols.filter((c) => c.locked).map((c) => c.label), tints: Object.fromEntries(v.cols.filter((c) => c.tint != null).map((c) => [c.label, c.tint])), menu: menuOf(v.menu), panel: panelOf(v.panel), look: v.look, view: viewOf(v.view), conds: v.conds.map((c) => `${c.column} ${c.words}`), short: v.short, filter: filterOf(v.filter), preset: { ...v.preset, menu: v.preset.menu && v.preset.menu.map(([a, b, c]) => [a, b.replace(/（いまの形のまま.*/, ""), c]) }, slicer: slicerOf(v.slicer), sliced: v.sliced, group: v.group && v.group.levels.map((l) => l.join(" ")),
+  // 色付けの組（無ければ項ごと出さない）と、開いている面の作りかけ（当たる行の先読みは今の画面に無い）
+  ...(v.marks.length ? { marks: v.marks.map((m) => [m.words, m.tone, m.row, m.on, m.count == null ? "" : m.count.toLocaleString("en")]) } : {}), ...(v.mark ? { mark: { conds: v.mark.conds, tone: v.mark.tone, row: v.mark.row, ok: v.mark.ok } } : {}),
   // まとめている間は、行の名（見出しは g 番号・行は r 番号）ごとに、形（見出しの深さ・省いた面・切れ目の線）と字
-  rows: Object.fromEntries(v.rows.map(([i, r], k) => [v.group ? v.group.at[k] : i, r && [...(v.group ? [v.group.rows[k]] : []), ...r.map((x) => x.trim())]])) });
+  rows: Object.fromEntries(v.rows.map(([i, r], k) => [v.group ? v.group.at[k] : i, r && [...(v.group ? [v.group.rows[k]] : []), ...r.map((x) => x.trim()), ...(v.paint[k] ? [v.paint[k]] : [])]])) });
 
 /** Web の印（GPUI の押せる物の名前 → 今の画面の要素） */
 const sel = (name) => {
@@ -104,6 +106,13 @@ const inGroup = (name) => {
   const [k, v] = name.split("="), q = JSON.stringify(v ?? "");
   return { gtab: "#llActiveTabs [data-kind=group]", look: `#llViewMenu [data-look=${q}]`, gall: `#llGroupBar [data-gall=${q}]`, gdir: `#llGroupBar [data-gdir=${q}]`, gx: `#llGroupBar [data-gx=${q}]`, gh: `#llBody tr[data-g=${q}] .ll-gtog`, lvd: `#llLevels .vm-lv[data-col=${JSON.stringify((v ?? "").split("|")[0])}] [data-lv-dir="${(v ?? "").split("|")[1]}"]` }[k] || null;
 };
+/** 色付け（今の画面は件数の横の「効いている物」のタブに凡例、「色付け」の面に組の並び） */
+const inMark = (name) => {
+  const [k, v] = name.split("="), nth = (s, i) => `:nth-match(${s}, ${+i + 1})`, item = (i, s) => `${nth("#llMarkMenu .mk-item", i)} ${s}`, at = k.match(/^(mk-tone|mk-to)(\d+)$/), cond = (s) => `.mk-cond[data-ci="${v}"] ${s}`;
+  if (at) return item(at[2], at[1] === "mk-to" ? "[data-mk-target]" : `[data-mk-tone=${v}]`);
+  return { mtab: "#llActiveTabs [data-kind=marks]", "mk-col": cond("[data-c-col]"), "mk-op": cond("[data-c-op]"), "mk-val": cond("[data-c-val]"), "mk-cx": cond("[data-c-x]"), "mk-add": "[data-c-add]", "mk-dtone": `[data-d-tone=${v}]`, "mk-dto": "[data-d-target]", "mk-go": "[data-mk-make]",
+    "mk-on": item(v, "[data-mk-on]"), "mk-up": item(v, "[data-mk-up]"), "mk-x": item(v, "[data-mk-x]"), "mk-chip": nth("#llMarkSum .mk-chip", v) }[k] || null;
+};
 /** 引いて置く（先の決まりは道具 scene.rs の dnd と同じ: +60 は横へ、|left・|right は先の左の端・右 1/4。hold は放さない） */
 async function drag(page, rest, hold) {
   const [from, to0] = rest.split(">"), [, to, at] = to0.match(/^(.*?)(?:\|(left|right|end|low))?$/), box = async (n) => page.locator(sel(n) || inMenu(n) || inSlicer(n)).first().boundingBox();
@@ -125,7 +134,7 @@ async function press(page, st) {
   if (kind === "dnd" || kind === "hold") { await drag(page, rest, kind === "hold"); await calm(page); return; }
   if (kind === "key") { await page.keyboard.press({ escape: "Escape", enter: "Enter", f2: "F2", up: "ArrowUp", left: "ArrowLeft", right: "ArrowRight", down: "ArrowDown", "alt+up": "Alt+ArrowUp", "alt+down": "Alt+ArrowDown", "shift+f10": "Shift+F10" }[rest]); await calm(page); return; }
   const at = kind === "type" || kind === "ask" ? rest.lastIndexOf("=") : kind === "pick" ? rest.indexOf("|") : rest.length, name = rest.slice(0, at), text = rest.slice(at + 1);
-  const css = sel(name) || inMenu(name) || inPreset(name) || inFilter(name) || inSlicer(name) || inGroup(name);
+  const css = sel(name) || inMenu(name) || inPreset(name) || inFilter(name) || inSlicer(name) || inGroup(name) || inMark(name);
   if (!css || !(await page.locator(css).count())) throw new Error(`押す所「${st}」がありません`);
   const el = page.locator(css).first();
   if (kind === "ask") { const yes = (d) => d.accept(text); page.on("dialog", yes); await el.click(); page.off("dialog", yes); }
@@ -189,7 +198,10 @@ async function webOf(page, want, at) {
           bars: [...c.querySelectorAll("[data-tl-bin]")].map((b) => `${b.title.split("\n")[0].replace(/：(\d+) 件$/, "|$1")}${star(b, "on")}`), axis: [...c.querySelectorAll(".tl-axis span")].map((s) => s.textContent), say: t(q(".sx-more")).replace(/。$/, "").replace(/^日付と読めない値が ([\d,]+) 件あります（期間を決めると外れます）$/, "日付でない $1 件は、絞ると外れます") }; }) } : null;
     const sliced = [...document.querySelectorAll("#llSlicerSum .sx-chip")].map((c) => { const x = c.cloneNode(true); x.querySelector("button").remove(); return t(x); });
     const gb = $("#llGroupBar"), group = gb.hidden ? null : [...gb.querySelectorAll(".ll-glv")].map((l) => `${l.childNodes[1].textContent} ${t(l.querySelector("[data-gdir]"))}`);
-    return { group, slicer, sliced, preset, conds, short, filter, look, view, menu, panel, locked: heads.filter((th) => th.querySelector(".is-locked")).map(name), tints: Object.fromEntries(heads.filter((th) => th.dataset.col in tinted).map((th) => [name(th), rgb(th)])),
+    // 色付けの組（凡例の札）と、開いている面の作りかけ
+    const marks = [...document.querySelectorAll("#llMarkSum .mk-chip")].map((c) => [t(c.querySelector(".mk-chip-t")), c.className.match(/mk-(red|amber|green|blue|violet|gray)/)[1], c.title.includes("（行全体・"), !c.classList.contains("is-off"), t(c.querySelector("i"))]);
+    const K = $("#llMarkMenu"), mark = K && !K.hidden ? { conds: [...K.querySelectorAll(".mk-cond")].map((c) => [c.querySelector("[data-c-col]").value, c.querySelector("[data-c-op]").value, c.querySelector("[data-c-val]").value]), tone: K.querySelector("[data-d-tone][aria-checked=true]").dataset.dTone, row: K.querySelector("[data-d-target]").value === "row", ok: !K.querySelector("[data-mk-make]").disabled } : null;
+    return { ...(marks.length ? { marks } : {}), ...(mark ? { mark } : {}), group, slicer, sliced, preset, conds, short, filter, look, view, menu, panel, locked: heads.filter((th) => th.querySelector(".is-locked")).map(name), tints: Object.fromEntries(heads.filter((th) => th.dataset.col in tinted).map((th) => [name(th), rgb(th)])),
       count: t($("#llCount")), fresh: t($("#llFresh")), table: $("#llTable").value,
       note: note.hidden ? "" : [...note.childNodes].filter((x) => !(x.className || "").includes("ll-note-acts")).map((x) => x.textContent).join("").trim(),
       cols: heads.map((th, i) => [name(th), th.dataset.sort || "", th.classList.contains("ll-lotcol"), w[i]]) };
@@ -199,12 +211,15 @@ async function webOf(page, want, at) {
   for (const i of want) {
     const read = () => page.evaluate((k) => {
       const tr = document.querySelector(/^g/.test(k) ? `#llBody tr[data-g="${k.slice(1)}"]` : `#llBody tr[data-i="${k.replace("r", "")}"]`), t = (e) => e.textContent.replace(/\s+/g, " ").trim();
-      if (!tr || !/^[gr]/.test(k)) return tr && [...tr.cells].map((c) => (c.querySelector(".ll-lot") || c).textContent.trim());
+      if (!tr) return tr;
       const names = [...document.querySelectorAll("#llHead tr:first-child th")].map((th) => t(th.querySelector(".th-in"))), cells = [...tr.cells];
+      const tone = (e) => e.className.match(/mk-(red|amber|green|blue|violet|gray)/)?.[1];
+      const paint = [...(tr.classList.contains("mk-row") ? [`行 ${tone(tr)}`] : []), ...cells.flatMap((c, i) => (c.classList.contains("mk-cell") ? [`${names[i]} ${tone(c)}`] : []))].join("・");
+      if (!/^[gr]/.test(k)) return [...cells.map((c) => (c.querySelector(".ll-lot") || c).textContent.trim()), ...(paint ? [paint] : [])];
       if (tr.dataset.g) return [`${tr.getAttribute("aria-expanded") === "true" ? "▾" : "▸"}${tr.dataset.depth}`, ...cells.map((c, i) => (i ? t(c) : [".ll-gk", ".ll-gv, .ll-lot", ".ll-gn"].map((s) => t(c.querySelector(s))).join(" ")))];
       const deco = cells.flatMap((c, i) => (c.classList.contains("ll-rep") ? [`|${names[i]} 省く`] : c.classList.contains("ll-btop") ? [`|${names[i]} ${c.querySelector(".ll-bn")?.textContent ?? "1件"}`] : []));
       const cut = [0, 1, 2].filter((d) => tr.classList.contains(`gb-${d}`)).map((d) => `|線${d}`);
-      return [[(tr.dataset.anc || "").split(" ").filter(Boolean).length, ...deco, ...cut].join(""), ...cells.map((c) => { const x = c.cloneNode(true); x.querySelectorAll(".ll-bn, .ll-bnone").forEach((e) => e.remove()); return (x.querySelector(".ll-lot") || x).textContent.trim(); })];
+      return [[(tr.dataset.anc || "").split(" ").filter(Boolean).length, ...deco, ...cut].join(""), ...cells.map((c) => { const x = c.cloneNode(true); x.querySelectorAll(".ll-bn, .ll-bnone").forEach((e) => e.remove()); return (x.querySelector(".ll-lot") || x).textContent.trim(); }), ...(paint ? [paint] : [])];
     }, i);
     let got = await read();
     for (let k = 0; !got && k < 20; k++) {

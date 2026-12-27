@@ -543,9 +543,15 @@ impl ListView {
 
     /// 段に足せる列（一覧と同じ並びで、隠している列もその後ろに）のうち、探す字の当たる物。
     fn addable(&self, cx: &gpui::App) -> Vec<String> {
-        let (a, l) = (self.arrange(), self.layout());
-        let q = self.group.find.as_ref().map_or(String::new(), |s| s.read(cx).value().trim().to_lowercase());
-        let hit = |c: &String| !a.has(c) && [c, l.label(c)].iter().any(|t| t.to_lowercase().contains(&q));
+        let a = self.arrange();
+        let q = self.group.find.as_ref().map_or(String::new(), |s| s.read(cx).value().to_string());
+        self.columns_named(&q).into_iter().filter(|c| !a.has(c)).collect()
+    }
+
+    /// 名（表示名・元の名）に q を含む列（一覧と同じ並びで、隠している列もその後ろに）。
+    pub(super) fn columns_named(&self, q: &str) -> Vec<String> {
+        let (l, q) = (self.layout(), q.trim().to_lowercase());
+        let hit = |c: &String| [c, l.label(c)].iter().any(|t| t.to_lowercase().contains(&q));
         l.visible(&self.names, &self.lot).into_iter().chain(l.hidden(&self.names, &self.lot)).filter(hit).collect()
     }
 
@@ -566,10 +572,7 @@ impl ListView {
             n => format!("{} 段目に足す列", n + 1),
         };
         // 窓の下の端の近くまで伸ばす（題・探す欄・余白を除いた残りに、行を切らずに入るだけ）
-        let dpi = window.scale_factor() * crate::theme::zoom();
-        let row = (26. * dpi).floor() / dpi;
-        let room = (window.viewport_size().height.as_f32() - self.group.under) / crate::theme::zoom() - 92.;
-        let most = (room / row).floor().max(5.) * row;
+        let most = crate::widgets::rows_high(window, self.group.under, 92.);
         let full = a.levels.len() >= MAX_SORTS;
         let list = crate::widgets::long_list(div().id("lg-picks").child(list.done()), &self.group.pick, most);
         let picks = list;
