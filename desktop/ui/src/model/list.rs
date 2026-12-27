@@ -15,8 +15,6 @@ pub const MAX_SORTS: usize = 4;
 const AUTO: (f32, f32) = (30., 320.);
 /// ロット番号の横の虫眼鏡のぶん。
 const LENS_W: f32 = 22.;
-/// セルの左右の余白の既定と上限。
-const PAD: (f32, f32) = (10., 14.);
 /// この幅（全角 12 字ほど）までの値は、少ししか無くても「…」にしない（今の画面の WHOLE_W）
 const WHOLE: f32 = 170.;
 /// 覚えておくページの数（超えたら、見ている所から遠いページを捨てる）。
@@ -32,7 +30,9 @@ pub struct Col {
     pub key: String,
     pub label: String,
     pub width: f32,
-    pub right: bool,
+    /// データと見出しの揃え
+    pub align: Side,
+    pub head: Side,
     /// ロット番号の列（押せる・虫眼鏡が付く）
     pub lot: bool,
     /// 並べ替え（何番目か・大きい順か）
@@ -41,6 +41,26 @@ pub struct Col {
     pub locked: bool,
     /// 目印の色（この窓だけ）
     pub tint: Option<u32>,
+}
+
+/// 揃え。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Side {
+    Left,
+    Center,
+    Right,
+}
+
+impl Side {
+    fn of(t: &str) -> Option<Self> {
+        Some(match t {
+            "left" => Self::Left,
+            "center" => Self::Center,
+            "right" => Self::Right,
+            _ => return None,
+        })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
@@ -98,11 +118,15 @@ impl Layout {
         out.into_iter().map(str::to_string).collect()
     }
 
-    fn right(&self, c: &str) -> bool {
-        match self.0["aligns"][c]["data"].as_str().filter(|a| !a.is_empty()) {
-            Some(a) => a == "right",
-            None => self.0["formats"][c]["kind"].as_str() == Some("number"),
-        }
+    /// データと見出しの揃え（決めていなければ、数の書式の列は右・ほかは左、見出しは中央）。
+    pub fn sides(&self, c: &str) -> (Side, Side) {
+        let a = |k: &str| self.0["aligns"][c][k].as_str().unwrap_or("");
+        let data = Side::of(a("data")).unwrap_or(match self.0["formats"][c]["kind"].as_str() {
+            Some("number") => Side::Right,
+            _ => Side::Left,
+        });
+        let head = if a("head") == "follow" { data } else { Side::of(a("head")).unwrap_or(Side::Center) };
+        (data, head)
     }
 
     /// 決めた幅。無ければ、見出しと先頭 40 行の字から決める（数の列はいちばん長い数・字の列は、WHOLE までの短い値は切らず、
@@ -130,10 +154,12 @@ impl Layout {
             .map(|c| {
                 let (w, fixed) = self.width(&c, rows, pad, measure);
                 let is_lot = c == lot;
+                let (align, head) = self.sides(&c);
                 Col {
                     label: self.label(&c).to_string(),
                     width: w + if is_lot && !fixed { LENS_W } else { 0. },
-                    right: self.right(&c),
+                    align,
+                    head,
                     lot: is_lot,
                     sort: sorts.iter().position(|s| s.column == c).map(|i| (i, sorts[i].desc)),
                     locked: self.locked(&c),
@@ -157,7 +183,7 @@ pub fn seen_cols(cols: &[Col], sx: f32, w: f32) -> Range<usize> {
     from..(to + 1).min(cols.len()).max(from)
 }
 
-/// セルの字（元の値のまま。空は空の字）。数は今の画面と同じく、小数の誤差を見せず（有効 12 桁）、大きな整数は JavaScript の数の字。
+/// セルの字（元の値のまま。空は空の字。改行とタブは、今の画面と同じく空白 1 つ: 行の高さを測る字と描く字をそろえる）。数は今の画面と同じく、小数の誤差を見せず（有効 12 桁）、大きな整数は JavaScript の数の字。
 pub fn text(row: &Value, c: &str) -> String {
     match &row[c] {
         Value::Null => String::new(),
@@ -167,7 +193,15 @@ pub fn text(row: &Value, c: &str) -> String {
             Some(f) if f.abs() < 1e21 => format!("{}", if f == 0. { 0. } else { f }),
             _ => js_str(&row[c]),
         },
-        v => js_str(v),
+        v => {
+            let t = js_str(v);
+            let brk = ['\r', '\n', '\t'];
+            if t.contains(brk) {
+                t.split(brk).filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" ")
+            } else {
+                t
+            }
+        }
     }
 }
 
@@ -185,11 +219,6 @@ fn numeral(t: &str) -> bool {
         None => head(m) && m.ends_with(|c: char| c.is_ascii_digit()),
     };
     body && e.is_none_or(digits)
-}
-
-/// セルの左右の余白（覚え tpa.lotlist.cellPad.v1）。
-pub fn cell_pad(ui_state: &Value) -> f32 {
-    super::tabs::memo(ui_state, "tpa.lotlist.cellPad.v1").as_f64().map_or(PAD.0, |v| (v as f32).clamp(0., PAD.1))
 }
 
 /// 見出しを押した後の並べ替え: 小さい順 → 大きい順 → 外す。shift は、ほかのキーを残してその列だけを回す。上限を超えて足すときは言葉を返す。
@@ -409,6 +438,7 @@ mod tests {
     #[test]
     fn cell_words_match_the_web() {
         let t = |v: Value| text(&json!({"a": v}), "a");
+        assert_eq!((t(json!("要確認\r\n再検査\t済\n")), t(json!(" 元の 空白 "))), ("要確認 再検査 済".into(), " 元の 空白 ".into()));
         assert_eq!(t(json!(0.1 + 0.2)), "0.3", "小数の誤差を見せない");
         assert_eq!(t(json!(4963.914811584558)), "4963.91481158");
         assert_eq!(t(json!(-0.0)), "0");

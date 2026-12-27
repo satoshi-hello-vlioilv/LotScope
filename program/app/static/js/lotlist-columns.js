@@ -403,6 +403,9 @@
       const up = () => {
         document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", up);
         document.body.classList.remove("ll-resizing");
+        // 幅を引いて見出しの上で放したとき、その押下を並べ替えにしない
+        const eat = (ev) => ev.stopPropagation();
+        document.addEventListener("click", eat, { capture: true, once: true }); setTimeout(() => document.removeEventListener("click", eat, true));
         const w = (live[t] && live[t].widths || {})[c];
         setTimeout(() => { release(t); if (w) patch(t, { widths: Object.assign({}, get(t).widths, { [c]: w }) }); ctx.rerender(); }, GRIP_SETTLE_MS);
       };
@@ -515,7 +518,7 @@
       else if (a === "untintAll") clearTints(t);
       else if (b.dataset.show) patch(t, { hidden: L.hidden.filter((k) => k !== b.dataset.show) });
       else if (a === "showAll") patch(t, { hidden: [] });
-      else if (a === "panel") { closeMenu(); openPanel(); return; }
+      else if (a === "panel") { closeMenu(); focusCol = c; openPanel(); return; }
       else if (a === "filter") { closeMenu(); ctx.filter.open(c, x, y); return; }
       else if (a === "unfilter") { closeMenu(); ctx.filter.clear(c); return; }
       else if (a === "group" || a === "ungroup") { closeMenu(); if (a === "group") ctx.levels.add(c); else ctx.levels.remove(c); return; }

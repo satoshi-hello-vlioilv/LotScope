@@ -231,7 +231,7 @@ fn shown(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, id: &str) -> R
 /// 「right:名前」は右ボタン（右クリックのメニュー）、「key:escape」はキーを 1 つ押す（開いている面・メニューを閉じる）、
 /// 「type:名前=字」は打つ欄を押して中身を全部選び、消してから 1 字ずつ打つ（今の画面の fill と同じく中身を入れ替える。字が空なら消すだけ。
 /// 名前と字は最後の「=」で分ける: type:vf-val=0=ab）、「pick:名前|値」は選ぶ欄を押して開き、選び（opt:名前|値）を押す（今の画面の selectOption）、
-/// 「shift:名前」は Shift を押したまま押す、「dbl:名前」は同じ所を 2 回続けて押す（2 回目は押した回数 2。今の画面の dblclick）、「hover:名前」は指を置くだけ（押さない。今の画面の hover）、
+/// 「shift:名前」は Shift を、「ctrl:名前」は Ctrl を押したまま押す、「dbl:名前」は同じ所を 2 回続けて押す（2 回目は押した回数 2。今の画面の dblclick）、「hover:名前」は指を置くだけ（押さない。今の画面の hover）、
 /// 「drag:名前|dx,dy」は名前の真ん中を左ボタンで下げ、dx・dy 升（グリッドの升と間の大きさ。db-grid=<段の数> の置き場から出す）だけ引いて放す
 /// （段 G2c の編集: 見出しで動かす・四隅で大きさ。今の画面は mouse.down → move〈5 回に分けて〉→ up）
 pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str) -> Result<(), String> {
@@ -295,9 +295,9 @@ pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str
             (Some(id), _, _) => (MouseButton::Right, id, 1),
             (_, Some(id), _) => (MouseButton::Left, id, 2),
             (_, _, Some(id)) => (MouseButton::Left, id, 0),
-            _ => (MouseButton::Left, step.strip_prefix("shift:").unwrap_or(step), 1),
+            _ => (MouseButton::Left, step.strip_prefix("shift:").or(step.strip_prefix("ctrl:")).unwrap_or(step), 1),
         };
-        let held = Modifiers { shift: step.starts_with("shift:"), ..Modifiers::default() };
+        let held = Modifiers { shift: step.starts_with("shift:"), control: step.starts_with("ctrl:"), ..Modifiers::default() };
         // hover:tips=パネル~字 は、図の中の、説明にその字のある物に指を置く
         let (id, word) = if times == 0 { id.split_once('~').map_or((id, None), |(a, w)| (a, Some(w))) } else { (id, None) };
         let mut at = shown(cx, win, id)?;
@@ -336,7 +336,7 @@ pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str
 }
 
 /// 札を引いて別の所へ置く（dnd:元>先 か dnd:元>先|所。段 G2c-2b-3）。先の所は 真ん中（既定）・left（左の端から 4px。札なら左 1/4）・
-/// right（札の右 1/4）・end（枠の右の端から 6px）。先が数（dnd:de-split>+60）なら、下げた所から横へその px だけ。
+/// right（札の右 1/4）・end（枠の右の端から 6px）・low（行の下 1/4）。先が数（dnd:de-split>+60）なら、下げた所から横へその px だけ。
 /// 元の真ん中で下げ、5 回に分けて動かして放す（今の画面の page.mouse と同じ手）。hold は放さない（引いている途中の見た目。手順は「hold:元>先」）。
 fn dnd(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, t: &str, hold: bool) -> Result<(), String> {
     use gpui::{px, InputEvent, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent};
@@ -374,7 +374,7 @@ fn dnd(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, t: &str, hold: b
             "end" => l + w - px(6.),
             _ => b.center().x,
         };
-        gpui::point(x, cy)
+        gpui::point(x, if at == "low" { b.origin.y + b.size.height * 0.75 } else { cy })
     };
     let send = |cx: &mut HeadlessAppContext, e: gpui::PlatformInput| {
         cx.update_window(win, |_, window, cx| {

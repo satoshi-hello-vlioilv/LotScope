@@ -2,7 +2,7 @@
 //! 「隠している列」の札。決まりは model::listcols。直した形は放した時・押した時に覚えへ書く。
 
 use super::dnd::{listen, src_mark, ON_LINE};
-use super::list::{ListView, BAR, HEAD};
+use super::list::{ListView, BAR};
 use crate::memo;
 use crate::model::list::{Col, Layout};
 use crate::model::listcols::{self, Act, HeadMenu, Tints, TINTS};
@@ -33,7 +33,7 @@ const LOCK: &str = "M4 10H16V18H4ZM5 12H15M5 14H15M5 16H15M6.5 10V6.5A3.5 3.5 0 
 pub(super) fn drag_dots(ink: u32, group: gpui::SharedString) -> Div {
     let dot = || div().size(u(2.)).rounded(u(1.)).bg(hex(ink));
     let col = || div().flex().flex_col().justify_between().h(u(10.)).children((0..3).map(|_| dot()));
-    let d = div().absolute().left(u(2.)).top(u((HEAD - 10.) / 2.)).w(u(5.)).flex().justify_between();
+    let d = div().absolute().left(u(2.)).top_0().bottom_0().w(u(5.)).flex().items_center().justify_between();
     d.opacity(0.).group_hover(group, |s| s.opacity(0.8)).child(col()).child(col())
 }
 
@@ -61,12 +61,21 @@ pub struct Head {
 }
 
 impl ListView {
-    fn layout(&self) -> Layout {
-        Layout::of(&self.ui_state, &self.table)
+    /// いまの見せ方（「表示列」の窓を開いている間は、その下書き）。
+    pub(super) fn layout(&self) -> Layout {
+        self.panel.as_ref().map_or_else(|| self.saved_layout(), |p| p.s.draft.clone())
+    }
+
+    /// 見出しで直した形を残す（「表示列」の窓を開いている間は、その下書きに。保存は窓の「保存」で）。
+    fn keep(&mut self, l: &Layout, cx: &mut Context<Self>) {
+        if self.panel.is_some() {
+            return self.draft(cx, |s, _| s.draft = l.clone());
+        }
+        self.write_layout(l, cx);
     }
 
     /// 直した形を覚えに書き、列を並べ直す（行は読み直さない）。
-    fn keep(&mut self, l: &Layout, cx: &mut Context<Self>) {
+    pub(super) fn write_layout(&mut self, l: &Layout, cx: &mut Context<Self>) {
         let all = l.kept(&tabs::memo(&self.ui_state, KEY), &self.table);
         memo::set(cx, &mut self.ui_state, KEY, &all);
         self.cols.clear();
@@ -96,7 +105,7 @@ impl ListView {
         let ink = listcols::ink_on(c.tint.unwrap_or(pal::H_META));
         let rest = if on { hex(pal::ACCENT) } else { alpha(ink, 0.28) };
         // 固定した列は、引く棒の代わりに錠を出す（引けないことが、乗せなくても分かる）
-        let lock = div().absolute().right(u(2.)).top(u((HEAD - 13.) / 2.)).size(u(13.)).child(path_icon(LOCK, 13., hex(ink)));
+        let lock = div().absolute().right(u(2.)).top_0().bottom_0().flex().items_center().child(path_icon(LOCK, 13., hex(ink)));
         let bar = div().absolute().right(u(3.)).top(u(6.)).bottom(u(6.)).w(u(2.)).rounded(u(1.)).bg(rest);
         let tip = if locked {
             "この列は幅を固定しています（右クリックで解けます）"
@@ -177,9 +186,10 @@ impl ListView {
 
     /// 指の下の置く所を決め直す（表を横へ送った後も）。
     fn aim(&mut self) {
+        let still = self.still();
         let (sx, left) = (-self.scroll.offset().x.as_f32(), self.scroll.bounds().left());
         if let Some(l) = self.head.lift.as_mut().filter(|l| l.on) {
-            l.to = listcols::drop_at(&self.cols, sx, (l.at.x - left).as_f32());
+            l.to = listcols::drop_at(&self.cols, still, sx, (l.at.x - left).as_f32());
         }
     }
 
@@ -248,18 +258,19 @@ impl ListView {
         }
         let Some(l) = self.head.lift.as_ref().filter(|l| l.on) else { return out };
         let b = self.scroll.bounds();
-        let (left, top) = (b.left().as_f32(), b.top().as_f32() - HEADER_H - HEAD);
+        let head = self.look().head_h();
+        let (left, top) = (b.left().as_f32(), b.top().as_f32() - HEADER_H - head);
         let moving = l.to.filter(|(i, _)| self.cols.get(*i).is_some_and(|c| c.key != l.key));
         if let Some((i, after)) = moving {
-            // 横に送っている間の先頭の列は左に留まる
-            let sx = if i == 0 { 0. } else { -self.scroll.offset().x.as_f32() };
+            // 横に送っている間も、固定した列は左に留まる
+            let sx = if i < self.still() { 0. } else { -self.scroll.offset().x.as_f32() };
             let x = self.cols[..i + usize::from(after)].iter().map(|c| c.width).sum::<f32>() - sx;
             let x = (left + x).clamp(left, left + b.size.width.as_f32());
             // 見出しの上は明るい琥珀、行の上は藍緑（どちらの地でも沈まない）。横の送り棒の手前で止める
             let h = if self.scroll.max_offset().x > px(0.5) { h - BAR } else { h };
             let line = |y: f32, h: f32, c: u32| div().absolute().left(u(x - 1.5)).top(u(y)).w(u(3.)).h(u(h)).bg(hex(c));
-            out.push(line(top, HEAD, pal::ACCENT).into_any_element());
-            out.push(line(top + HEAD, h, ON_LINE).into_any_element());
+            out.push(line(top, head, pal::ACCENT).into_any_element());
+            out.push(line(top + head, h, ON_LINE).into_any_element());
         }
         let name = self.cols.iter().find(|c| c.key == l.key).map(|c| c.label.clone()).unwrap_or_default();
         out.push(
@@ -333,6 +344,10 @@ impl ListView {
     }
 
     fn item(&self, id: String, words: &str, a: Act, cx: &mut Context<Self>) -> impl IntoElement {
+        Self::item_box(id, words).on_click(cx.listener(move |me, _, _, cx| me.head_act(&a, cx)))
+    }
+
+    fn item_box(id: String, words: &str) -> gpui::Stateful<Div> {
         div()
             .id(gpui::ElementId::Name(id.into()))
             .flex()
@@ -343,7 +358,6 @@ impl ListView {
             .cursor_pointer()
             .hover(|s| s.bg(hex(pal::LL_PALE)))
             .child(div().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().child(words.to_string()))
-            .on_click(cx.listener(move |me, _, _, cx| me.head_act(&a, cx)))
     }
 
     fn menu_body(&self, m: &HeadMenu, cx: &mut Context<Self>) -> Div {
@@ -414,6 +428,16 @@ impl ListView {
             let rule = div().flex_none().mx(u(8.)).my(u(4.)).h(px(1.)).bg(hex(pal::LINE_SOFT));
             d = d.child(rule, None);
             d = d.child(self.item("cm-showAll".into(), "すべての列を表示", Act::ShowAll, cx), Some(named("showAll")));
+        }
+        if let Some(c) = &m.col {
+            let key = c.key.clone();
+            let open = Self::item_box("cm-panel".into(), "表示列の設定を開く…").on_click(cx.listener(move |me, _, w, cx| {
+                me.head.menu = None;
+                me.last_col = Some(key.clone());
+                me.open_panel(w, cx);
+            }));
+            d = d.child(div().flex_none().mx(u(8.)).my(u(4.)).h(px(1.)).bg(hex(pal::LINE_SOFT)), None);
+            d = d.child(open, Some(named("panel")));
         }
         d.done()
     }

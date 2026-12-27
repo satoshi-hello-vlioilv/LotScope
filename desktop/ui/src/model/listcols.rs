@@ -3,6 +3,7 @@
 //! 直した形は、今の画面と同じ覚え tpa.lotlist.layout.v1 に書く。まだ GPUI に無い項（書式・読み替え・計算列 など）は、読んだまま残す。
 //! 色だけは覚えに書かない（今の画面も、列を動かすときの一時の目印。窓を閉じると消える）。
 
+use super::colpanel::Spot;
 use super::list::{Col, Layout};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, HashSet};
@@ -61,7 +62,7 @@ impl Layout {
     }
 
     /// 列を全部、並びの順に（隠した列・計算列も。計算列を落とすと、今の画面で作った列の置き場が消える）。
-    fn ordered(&self, cols: &[String], lot: &str) -> Vec<String> {
+    pub fn ordered(&self, cols: &[String], lot: &str) -> Vec<String> {
         let mut all = cols.to_vec();
         let made = self.value()["formulas"].as_object().into_iter().flat_map(Map::keys);
         all.extend(made.filter(|c| !cols.contains(c)).cloned());
@@ -74,7 +75,7 @@ impl Layout {
         self.ordered(cols, lot).into_iter().filter(|c| c != lot && h.contains(&c.as_str()) && cols.contains(c)).collect()
     }
 
-    fn with(&self, k: &str, v: Value) -> Self {
+    pub(super) fn with(&self, k: &str, v: Value) -> Self {
         let mut m = self.value().as_object().cloned().unwrap_or_default();
         for (names, empty) in [(&LISTS[..], json!([])), (&MAPS[..], json!({}))] {
             for n in names {
@@ -88,7 +89,7 @@ impl Layout {
     }
 
     /// 並びの項 k から c を外す（add なら終わりに足す）。
-    fn mark(&self, k: &str, c: &str, add: bool) -> Self {
+    pub(super) fn mark(&self, k: &str, c: &str, add: bool) -> Self {
         let mut l: Vec<&str> = self.list(k).into_iter().filter(|x| *x != c).collect();
         if add {
             l.push(c);
@@ -108,11 +109,7 @@ impl Layout {
 
     /// 列 c を to の前（after なら後ろ）へ移す。同じ所へは None。
     pub fn moved(&self, cols: &[String], lot: &str, c: &str, to: &str, after: bool) -> Option<Self> {
-        let old = self.ordered(cols, lot);
-        let mut order: Vec<String> = old.iter().filter(|x| *x != c).cloned().collect();
-        let at = order.iter().position(|x| x == to)?;
-        order.insert(at + usize::from(after), c.to_string());
-        (order != old).then(|| self.with("order", json!(order)))
+        self.placed(cols, lot, &[c], &Spot::By(to.to_string(), after))
     }
 
     /// 右クリックの項目を当てる（色は別。最後の 1 列・ロット番号は隠せない）。
@@ -218,20 +215,19 @@ pub fn ink_on(bg: u32) -> u32 {
 }
 
 /// 引いている見出しを置く所: 指の下の列と、その真ん中より右か。x は見えている表の左の端から。sx は横に送った量
-/// （送っている間、先頭の列は左に留まるので、その上では先頭の列）。
-pub fn drop_at(cols: &[Col], sx: f32, x: f32) -> Option<(usize, bool)> {
-    let first = cols.first()?;
-    if sx > 0. && x < first.width {
-        return Some((0, x > first.width / 2.));
-    }
-    let mut left = -sx;
-    for (i, c) in cols.iter().enumerate() {
-        if x < left + c.width {
-            return Some((i, x > left + c.width / 2.));
+/// （送っている間、先頭の still 列は左に留まるので、その上では留まっている列）。
+pub fn drop_at(cols: &[Col], still: usize, sx: f32, x: f32) -> Option<(usize, bool)> {
+    let last = cols.len().checked_sub(1)?;
+    let hit = |mut left: f32, cols: &[Col]| {
+        for (i, c) in cols.iter().enumerate() {
+            if x < left + c.width {
+                return Some((i, x > left + c.width / 2.));
+            }
+            left += c.width;
         }
-        left += c.width;
-    }
-    Some((cols.len() - 1, true))
+        None
+    };
+    hit(0., &cols[..still.min(cols.len())]).or_else(|| hit(-sx, cols)).or(Some((last, true)))
 }
 
 /// 引いている指が表の左右の端に近いとき、横へ送る量（1 回分。端に近いほど速い）。
@@ -250,6 +246,7 @@ pub fn prune(t: &mut Tints, cols: &[String]) {
 
 #[cfg(test)]
 mod tests {
+    use super::super::list::Side;
     use super::*;
 
     fn cols(t: &str) -> Vec<String> {
@@ -259,7 +256,17 @@ mod tests {
         Layout::from_value(v)
     }
     fn col(w: f32) -> Col {
-        Col { key: String::new(), label: String::new(), width: w, right: false, lot: false, sort: None, locked: false, tint: None }
+        Col {
+            key: String::new(),
+            label: String::new(),
+            width: w,
+            align: Side::Left,
+            head: Side::Center,
+            lot: false,
+            sort: None,
+            locked: false,
+            tint: None,
+        }
     }
 
     #[test]
@@ -320,13 +327,15 @@ mod tests {
     #[test]
     fn a_dragged_head_lands_by_the_half_under_the_finger() {
         let c = [col(100.), col(50.), col(60.)];
-        assert_eq!(drop_at(&c, 0., 40.), Some((0, false)));
-        assert_eq!(drop_at(&c, 0., 130.), Some((1, true)));
-        assert_eq!(drop_at(&c, 0., 999.), Some((2, true)));
+        assert_eq!(drop_at(&c, 1, 0., 40.), Some((0, false)));
+        assert_eq!(drop_at(&c, 1, 0., 130.), Some((1, true)));
+        assert_eq!(drop_at(&c, 1, 0., 999.), Some((2, true)));
         // 横に 80 送った: 先頭の列の下に潜った 2 列目は選ばない
-        assert_eq!(drop_at(&c, 80., 60.), Some((0, true)));
-        assert_eq!(drop_at(&c, 80., 110.), Some((2, true)));
-        assert_eq!(drop_at(&[], 0., 0.), None);
+        assert_eq!(drop_at(&c, 1, 80., 60.), Some((0, true)));
+        assert_eq!(drop_at(&c, 1, 80., 110.), Some((2, true)));
+        // 留める列が無ければ、送った先の列。2 つ留めれば、2 つ目の上はその列
+        assert_eq!((drop_at(&c, 0, 80., 60.), drop_at(&c, 2, 80., 110.)), (Some((1, true)), Some((1, false))));
+        assert_eq!(drop_at(&[], 1, 0., 0.), None);
         assert_eq!(edge_scroll(500., 1000.), 0.);
         assert!(edge_scroll(990., 1000.) > 10. && edge_scroll(-20., 1000.) == -18.);
     }
