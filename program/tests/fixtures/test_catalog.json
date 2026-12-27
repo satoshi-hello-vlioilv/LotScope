@@ -3405,17 +3405,41 @@
    "why": "版 3.206.0（GPUI の段 G3-3d）: いまの形で上書きしても、名と、この画面がまだ知らない項（集計表など）は残る。ほかの見方と同じ名には付け直さない。名の長さと数の上限を守る",
    "mutation": "版 3.206.0 に流した: 上書きのときに id と名のほかを捨てる → saving_over_keeps_what_this_screen_does_not_know が FAILED"
   },
-  "desktop/ui/src/model/colfmt.rs#values_read_as_the_format_says": {
-   "why": "版 3.207.0（GPUI の段 G3-4a）: 列の書式（数値・日付と時刻・文字）を当てた字が今の画面と同じで、読めない値は元のまま出る",
-   "mutation": "版 3.207.0 に流した: 文字の書式で前後の字を付けない → values_read_as_the_format_says が FAILED"
-  },
-  "desktop/ui/src/model/colfmt.rs#a_format_changes_one_part_and_goes_away_as_it_is": {
-   "why": "版 3.207.0（GPUI の段 G3-4a）: 書式の 1 か所だけを変えてもほかの決めは残り、種類を「そのまま」に戻すと書式が無くなる",
-   "mutation": "版 3.207.0 に流した: 種類が空でも書式を残す → a_format_changes_one_part_and_goes_away_as_it_is が FAILED"
-  },
   "desktop/ui/src/model/colpanel.rs#the_format_step_shows_what_the_list_will_show": {
    "why": "版 3.207.0（GPUI の段 G3-4a）: 値の整え方の段が、元の値と一覧に出る値の対・読めない値の数を見せる。左の表の元の値は、書式で字が変わったときだけ出す",
    "mutation": "版 3.207.0 に流した: 字が変わらなくても元の値を出す → the_format_step_shows_what_the_list_will_show が FAILED"
+  },
+  "desktop/src/colfmt.rs#values_read_as_the_format_says": {
+   "why": "版 3.207.0（GPUI の段 G3-4a）: 列の書式（数値・日付と時刻・文字）を当てた字が今の画面と同じで、読めない値は元のまま出る",
+   "mutation": "版 3.207.0 に流した: 文字の書式で前後の字を付けない → values_read_as_the_format_says が FAILED"
+  },
+  "desktop/src/colfmt.rs#a_format_changes_one_part_and_goes_away_as_it_is": {
+   "why": "版 3.207.0（GPUI の段 G3-4a）: 書式の 1 か所だけを変えてもほかの決めは残り、種類を「そのまま」に戻すと書式が無くなる",
+   "mutation": "版 3.207.0 に流した: 種類が空でも書式を残す → a_format_changes_one_part_and_goes_away_as_it_is が FAILED"
+  },
+  "desktop/src/gather.rs#rows_with_the_same_words_come_together": {
+   "why": "版 3.208.0（GPUI の段 G3-4b）: 見えている字が同じ行を、最初に出た順のまま 1 か所に集める。ロット番号は大小と空白の違いを同じとみなし、番号の無い行はまとめない",
+   "mutation": "版 3.208.0 に流した: 番号の無い行も 1 つにまとめる → rows_with_the_same_words_come_together が FAILED"
+  },
+  "desktop/src/gather.rs#pages_and_heads_follow_the_gathered_order": {
+   "why": "版 3.208.0（GPUI の段 G3-4b）: 集めた並びのページと、見出しの「何通り」が、書式の後の字で数えた物になる（表でもビューでも同じ）",
+   "mutation": "版 3.208.0 に流した: ロットを大小のまま数える → pages_and_heads_follow_the_gathered_order が FAILED"
+  },
+  "desktop/ui/src/model/arrange.rs#levels_are_read_kept_and_sent": {
+   "why": "版 3.208.0（GPUI の段 G3-4b）: 段と見せ方の覚えが今の画面と同じ形で、段が先・見出しの並べ替えが後に、合わせて 4 つまで中身へ送られる",
+   "mutation": "版 3.208.0 に流した: 送る並べ替えに ≡（並べ替えの順）の段も入れる → levels_are_read_kept_and_sent が FAILED"
+  },
+  "desktop/ui/src/model/arrange.rs#rounded_values_are_sorted_as_shown": {
+   "why": "版 3.208.0（GPUI の段 G3-4b）: 丸めて見せる列は、丸めた値・日付の形に合わせた並べ替えの鍵を送る",
+   "mutation": "版 3.208.0 に流した: 年月の形でも日の鍵を送る → rounded_values_are_sorted_as_shown が FAILED"
+  },
+  "desktop/ui/src/model/arrange.rs#heads_wrap_runs_of_two_or_more": {
+   "why": "版 3.208.0（GPUI の段 G3-4b）: 2 行以上のまとまりに見出しが付き、畳むと中の行が消え、行の番号から見せている所を引ける",
+   "mutation": "版 3.208.0 に流した: 1 行だけのまとまりにも見出しを付ける → heads_wrap_runs_of_two_or_more が FAILED"
+  },
+  "desktop/ui/src/model/arrange.rs#repeats_become_one_block": {
+   "why": "版 3.208.0（GPUI の段 G3-4b）: 繰り返しを省くと、まとまりの頭だけに値と件数が出て、続く行は面になる",
+   "mutation": "版 3.208.0 に流した: まとまりの頭も省く → repeats_become_one_block が FAILED"
   }
  }
 }

@@ -1,7 +1,7 @@
 //! 列の書式（段 G3-4a。今の画面の lotlist-columns.js の formatValue・parseDateTime・formatDate・formatSummary と同じ字）。
 //! 読めない値は元の字のまま出す（書式のせいで値が消えない）。覚えは layout.v1 の formats[列] の {kind, decimals, thousands, pattern, prefix, suffix}。
 
-use super::fmt;
+use crate::jsnum;
 use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, Timelike};
 use serde_json::{json, Value};
 
@@ -157,7 +157,7 @@ pub fn apply(f: &Value, raw: &str) -> String {
     }
     match word(f, "kind") {
         "number" => number(raw).map(|v| {
-            let t = decimals(f).map_or_else(|| fmt::upto(v, 20), |n| fmt::fixed(v, n));
+            let t = decimals(f).map_or_else(|| jsnum::upto(v, 20), |n| jsnum::fixed(v, n));
             wrap(&if f["thousands"] == true { t } else { t.replace(',', "") })
         }),
         "datetime" => parse(raw).map(|t| wrap(&date_text(t, word(f, "pattern")))),

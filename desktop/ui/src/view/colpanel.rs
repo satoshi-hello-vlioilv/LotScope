@@ -237,8 +237,8 @@ impl ListView {
     }
 
     /// 件数の段に、しばらく出す知らせ。
-    fn tell(&mut self, words: &str, cx: &mut Cx) {
-        self.told = (words.to_string(), self.told.1 + 1);
+    pub(super) fn tell(&mut self, words: impl Into<String>, cx: &mut Cx) {
+        self.told = (words.into(), self.told.1 + 1);
         let n = self.told.1;
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(TOLD).await;

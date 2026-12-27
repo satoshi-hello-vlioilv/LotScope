@@ -878,6 +878,19 @@ pub fn select_list() -> Div {
     div().flex().flex_col().py(u(4.)).rounded(u(7.)).border_1().border_color(hex(pal::LINE)).bg(hex(pal::SURFACE)).shadow(shadow_sm())
 }
 
+/// 長い並び: high まで伸ばし、入り切らなければ右にいつも送り棒を出す（続きがあるのが、送る前から見える）。
+pub fn long_list(list: gpui::Stateful<Div>, scroll: &gpui::ScrollHandle, high: f32) -> Div {
+    use gpui_component::scroll::{Scrollbar, ScrollbarMode};
+    let bar = Scrollbar::vertical(scroll).id("long-list").mode(ScrollbarMode::Always).styles(|s| {
+        s.track(|t| t.width(u(10.)).bg(hex(pal::SURFACE_4)).border_color(hex(pal::SURFACE_4)))
+            .thumb(|t| t.width(u(6.)).bg(hex(pal::FAINT)))
+            .thumb_hover(|t| t.width(u(6.)).bg(hex(pal::MUTED)))
+            .thumb_active(|t| t.width(u(6.)).bg(hex(pal::MUTED)))
+    });
+    let list = list.max_h(u(high)).pr(u(10.)).overflow_y_scroll().track_scroll(scroll);
+    div().relative().flex().flex_col().child(list).child(div().absolute().inset_0().child(bar))
+}
+
 /// 選びの並びを、欄（高さ h）のすぐ下に浮かべる。下に入らなければ欄の上へ出す（欄を覆うと、開いた所の指の下に選びが来て、
 /// 続けて押すと違う物を選ぶ）。欄の左下・2 下の、大きさの無い箱の子に置く。
 pub fn drop_list(h: f32, list: impl IntoElement, priority: usize) -> AnyElement {

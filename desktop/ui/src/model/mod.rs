@@ -3,11 +3,18 @@
 //! 今の画面（Web）の DOM の字と突き合わせる（program/tools/gpui-vm-check.mjs）。
 
 pub mod abc;
+// 一覧の字の決まり（セルの字・列の書式）は、中身（lotscope_core）と同じソースを使う。serde_json の型が中身とこの箱で違うので、
+// 型ごとに組む（中身は大きな整数のために写しの serde_json を使う）
+#[path = "../../../src/cell.rs"]
+pub mod cell;
+#[path = "../../../src/colfmt.rs"]
+pub mod colfmt;
+
+pub mod arrange;
 pub mod board;
 pub mod boardedit;
 pub mod boards;
 pub mod bubble;
-pub mod colfmt;
 pub mod colpanel;
 pub mod column;
 pub mod compose;

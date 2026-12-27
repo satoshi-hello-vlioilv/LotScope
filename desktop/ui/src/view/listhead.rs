@@ -328,6 +328,8 @@ impl ListView {
         let mut m = listcols::head_menu(&self.layout(), &self.names, &self.lot, &self.head.tints, col.as_deref());
         if let Some(c) = &mut m.col {
             c.filtered = !listcond::of(&self.cond.fs, &c.key).is_empty();
+            let a = self.arrange();
+            (c.grouped, c.levels) = (a.has(&c.key), a.levels.len());
         }
         Some(m)
     }
@@ -404,6 +406,25 @@ impl ListView {
                 d = d.child(div().px(u(8.)).py(u(6.)).text_color(hex(pal::DISABLED)).child(why), None);
             } else {
                 d = d.child(self.item("cm-hide".into(), "この列を隠す", Act::Hide(key()), cx), Some(named("hide")));
+            }
+            // まとめる段に足す・外す
+            let k = key();
+            if c.grouped {
+                let off = Self::item_box("cm-ungroup".into(), "この列のまとめを外す").on_click(cx.listener(move |me, _, _, cx| {
+                    me.head.menu = None;
+                    me.drop_level(&k, cx);
+                }));
+                d = d.child(off, Some(named("ungroup")));
+            } else if c.levels < crate::model::list::MAX_SORTS {
+                let words = match c.levels {
+                    0 => "この列でまとめる".to_string(),
+                    n => format!("この列でまとめる（{}段目に足す）", n + 1),
+                };
+                let on = Self::item_box("cm-group".into(), &words).on_click(cx.listener(move |me, _, _, cx| {
+                    me.head.menu = None;
+                    me.add_level(&k, cx);
+                }));
+                d = d.child(on, Some(named("group")));
             }
             d = d.child(label(format!("幅: {}", c.width)), None);
             if !c.auto {
