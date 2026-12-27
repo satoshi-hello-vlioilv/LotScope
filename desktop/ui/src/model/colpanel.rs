@@ -4,6 +4,7 @@
 //! （違いがあれば、捨てる前に聞く）。窓を開いている間の見出しの操作（幅・並び・隠す）も同じ下書きに入る。
 //! 列の作り方・変換表・値の整え方・読み替え・書き出しは、後の段（G3-4・G3-6・G3-7）で移す。覚えにあるその項は、読んだまま残す。
 
+use super::colfmt;
 use super::fmt::num;
 use super::list::{self, Layout};
 use super::listcols::hand_width;
@@ -13,6 +14,10 @@ use std::collections::HashSet;
 
 /// 表示名の長さの上限。
 const NAME: usize = 40;
+/// 書式の打つ欄（日付の形・単位の前と後）の項と、空のときの例
+pub const FORMAT_KEYS: [(&str, &str); 3] = [("pattern", "yyyy/MM/dd"), ("prefix", "前（例: ¥）"), ("suffix", "後（例: mm）")];
+/// 値の整え方の段で、元の値と出る字を並べて見せる数
+const TRIES: usize = 3;
 
 /// 並びの動かし先。
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
@@ -144,6 +149,16 @@ impl Layout {
         self.with("aligns", Value::Object(m))
     }
 
+    /// 列の書式の項 k を v に（種類を「そのまま」にすると書式ごと外す）。
+    pub fn formatted(&self, c: &str, k: &str, v: Value) -> Self {
+        let mut m = self.map("formats");
+        match colfmt::changed(self.format(c), k, v) {
+            Some(f) => drop(m.insert(c.into(), f)),
+            None => drop(m.remove(c)),
+        }
+        self.with("formats", Value::Object(m))
+    }
+
     pub fn wide(&self, c: &str) -> Wide {
         match (self.locked(c), self.hand(c)) {
             (true, _) => Wide::Locked,
@@ -248,8 +263,9 @@ impl Layout {
         if !made && v["formulas"][c].as_str().is_some_and(|f| !f.trim().is_empty()) {
             out.push("作り方（式で作り替え）".into());
         }
-        if v["formats"][c]["kind"].as_str().is_some_and(|k| !k.is_empty()) {
-            out.push("値の整え方".into());
+        let f = colfmt::summary(self.format(c));
+        if !f.is_empty() {
+            out.push(format!("値の整え方（{f}）"));
         }
         if let Some(r) = v["rules"][c].as_str().filter(|r| !r.is_empty()) {
             out.push(format!("読み替え（「{r}」）"));
@@ -290,6 +306,23 @@ pub enum Then {
     Table(String),
 }
 
+/// 右の札の段。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step {
+    Look,
+    Fmt,
+}
+
+impl Step {
+    pub fn key(self) -> &'static str {
+        ["look", "fmt"][self as usize]
+    }
+
+    pub fn word(self) -> &'static str {
+        ["見せ方", "値の整え方"][self as usize]
+    }
+}
+
 /// 窓の状態。
 #[derive(Clone, Debug)]
 pub struct State {
@@ -301,8 +334,8 @@ pub struct State {
     anchor: Option<String>,
     /// 右の札に出している列
     pub focus: Option<String>,
-    /// ① 見せ方の段を開いている
-    pub step: bool,
+    /// 開いている段（1 つだけ）
+    pub step: Option<Step>,
     /// 「保存した設定」の面・選んだ設定・消す前のもう一度
     pub more: bool,
     pub preset: String,
@@ -330,7 +363,7 @@ impl State {
             chip: Chip::All,
             sel: HashSet::new(),
             anchor: None,
-            step: true,
+            step: Some(Step::Look),
             more: false,
             preset: String::new(),
             armed: false,
@@ -466,8 +499,9 @@ pub struct Line {
     pub lot: bool,
     pub made: bool,
     pub changes: Vec<String>,
-    /// 値のある最初の行の値（無ければ None）
+    /// 値のある最初の行の、一覧に出る字（無ければ None）と、書式で替わったときの元の値
     pub sample: Option<String>,
+    pub was: Option<String>,
 }
 
 /// 右の札。
@@ -486,8 +520,29 @@ pub struct Detail {
     pub width: String,
     pub data: String,
     pub head: String,
+    /// 値の整え方の段の見出しに出す今の値と、段の中身
+    pub fmt: (String, bool),
+    pub format: Format,
     /// 新しい画面でまだ直せない設定が付いている
     pub later: Vec<String>,
+}
+
+/// 値の整え方の段の中身。
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct Format {
+    pub kind: String,
+    /// 小数の桁（"" はそのまま）
+    pub decimals: String,
+    pub thousands: bool,
+    pub pattern: String,
+    /// 選べる日付の形と、この列の値をその形にした字
+    pub patterns: Vec<(&'static str, String)>,
+    pub prefix: String,
+    pub suffix: String,
+    /// 元の値と、一覧に出る字（違う値を先頭から TRIES 件）
+    pub tries: Vec<(String, String)>,
+    /// 選んだ種類で読めない値の数の断り（空は、全部読める）
+    pub unread: String,
 }
 
 /// 窓の見せる値。
@@ -523,6 +578,7 @@ pub fn view(s: &State, saved: &Layout, table: &str, presets: Vec<String>, d: Dat
     ];
     // 0 件の札は出さない（選んでいる札は、外せるように残す）
     let chips = chips.into_iter().filter(|(c, _, n)| *c == Chip::All || *n > 0 || *c == s.chip);
+    let raw = |c: &str| d.rows.iter().map(|r| list::text(r, c)).find(|t| !t.trim().is_empty());
     let line = |c: &String| Line {
         name: Some(l.label(c)).filter(|n| n != c).unwrap_or("").to_string(),
         sel: s.sel.contains(c),
@@ -531,7 +587,8 @@ pub fn view(s: &State, saved: &Layout, table: &str, presets: Vec<String>, d: Dat
         lot: c == d.lot,
         made: l.made(c, d.cols),
         changes: l.changes(c, l.made(c, d.cols)),
-        sample: d.rows.iter().map(|r| list::text(r, c)).find(|t| !t.trim().is_empty()),
+        was: raw(c).filter(|t| colfmt::apply(l.format(c), t) != *t),
+        sample: raw(c).map(|t| colfmt::apply(l.format(c), &t)),
         key: c.clone(),
     };
     let q = s.q.trim();
@@ -570,7 +627,7 @@ fn detail(l: &Layout, c: &str, d: Data) -> Detail {
     let part = if d.rows.len() < d.count { "読み込んだ行・" } else { "" };
     let n = |v: usize| num(v as f64);
     let mut later = l.changes(c, made);
-    later.retain(|t| !t.starts_with("見せ方"));
+    later.retain(|t| !t.starts_with("見せ方") && !t.starts_with("値の整え方"));
     Detail {
         label: l.label(c).to_string(),
         made,
@@ -583,8 +640,42 @@ fn detail(l: &Layout, c: &str, d: Data) -> Detail {
         width: l.hand(c).map(|w| format!("{w:.0}")).unwrap_or_default(),
         data: a("data"),
         head: a("head"),
+        fmt: Some(colfmt::summary(l.format(c))).filter(|t| !t.is_empty()).map_or_else(|| ("そのまま".into(), false), |t| (t, true)),
+        format: format_of(l.format(c), vals),
         later,
         key: c.to_string(),
+    }
+}
+
+fn format_of(f: &Value, vals: Vec<String>) -> Format {
+    let word = |k: &str| f[k].as_str().unwrap_or("").to_string();
+    let kind = f["kind"].as_str().unwrap_or("");
+    let bad = vals.iter().filter(|v| !colfmt::reads(kind, v)).count();
+    let what = if kind == "number" { "数" } else { "日付" };
+    let unread = match bad {
+        0 => String::new(),
+        n if n == vals.len() => format!("{what}に読める値が見つからないので、元の値のまま出します"),
+        n => format!("読み込んだ {} 件のうち {} 件は{what}に読めないので、元の値のまま出します", num(vals.len() as f64), num(n as f64)),
+    };
+    let mut tries: Vec<(String, String)> = Vec::new();
+    for v in vals {
+        if tries.len() < TRIES && tries.iter().all(|t| t.0 != v) {
+            let out = colfmt::apply(f, &v);
+            tries.push((v, out));
+        }
+    }
+    // 読める日付が無い列は、形の字だけを見せる
+    let day = tries.iter().find_map(|t| colfmt::parse(&t.0));
+    Format {
+        kind: word("kind"),
+        decimals: colfmt::decimals(f).map(|n| n.to_string()).unwrap_or_default(),
+        thousands: f["thousands"] == true,
+        pattern: Some(word("pattern")).filter(|p| !p.is_empty()).unwrap_or_else(|| colfmt::PATTERNS[0].into()),
+        patterns: colfmt::PATTERNS.iter().map(|p| (*p, day.map(|t| colfmt::date_text(t, p)).unwrap_or_default())).collect(),
+        prefix: word("prefix"),
+        suffix: word("suffix"),
+        tries,
+        unread,
     }
 }
 
@@ -894,6 +985,39 @@ mod tests {
         s.q = "abc".into();
         assert_eq!(s.targets(d), cols("c"));
         assert_eq!(view(&s, &l, "表", vec![], d).count, "1 / 5 列");
+    }
+
+    #[test]
+    fn the_format_step_shows_what_the_list_will_show() {
+        let (c, rows) = (cols("lot a b"), [json!({"a": 7.5, "b": "2026/10/2"}), json!({"a": 7.5}), json!({"a": "x"}), json!({"a": 1234})]);
+        let d = data(&c, &rows);
+        let l = lay(json!({"rules": {"a": "判定"}}));
+        let f = l.formatted("a", "kind", "number".into()).formatted("a", "decimals", "0".into()).formatted("a", "thousands", true.into());
+        let mut s = State::open(f.clone(), d, Some("a"));
+        let vm = view(&s, &l, "表", vec![], d);
+        assert_eq!((vm.lines[1].was.as_deref(), vm.lines[1].sample.as_deref()), (Some("7.5"), Some("8")));
+        assert_eq!(
+            (vm.lines[2].was.as_deref(), vm.lines[2].sample.as_deref()),
+            (None, Some("2026/10/2")),
+            "替わらない値に元の値は添えない"
+        );
+        let t = vm.detail.unwrap();
+        assert_eq!(t.fmt, ("数値・小数0桁・3桁区切り".into(), true));
+        let pairs = |t: &Format| t.tries.iter().map(|(a, b)| format!("{a}>{b}")).collect::<Vec<_>>().join(" ");
+        assert_eq!(pairs(&t.format), "7.5>8 x>x 1234>1,234", "違う値だけを並べ、読めない値は元のまま");
+        assert_eq!(t.later, ["読み替え（「判定」）"], "ここで直せる物は「まだ変えられない」と言わない");
+        assert_eq!(f.shown(&rows[3], "a"), "1,234", "一覧も同じ字");
+        assert_eq!(t.format.unread, "読み込んだ 4 件のうち 1 件は数に読めないので、元の値のまま出します");
+        let b = f.formatted("b", "kind", "number".into());
+        let b = view(&State::open(b.clone(), d, Some("b")), &b, "表", vec![], d).detail.unwrap();
+        assert!(b.format.unread.starts_with("数に読める値が見つからない"));
+        // 日付の形は、この列の値で見せる
+        s.focus = Some("b".into());
+        let b = view(&s, &l, "表", vec![], d).detail.unwrap();
+        assert_eq!((b.fmt.1, b.format.patterns[5].clone()), (false, ("M月d日", "10月2日".into())));
+        // 「そのまま」へ戻すと、書式ごと外れて元の形と同じになる
+        s.draft = f.formatted("a", "kind", "".into());
+        assert!(!s.dirty(&l));
     }
 
     #[test]

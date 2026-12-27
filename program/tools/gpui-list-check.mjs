@@ -43,8 +43,8 @@ const menuOf = (m) => (m && m.col ? { head: m.head, width: m.col.width, locked: 
 const LATER = /作り方|新しい列|複製|削除|式を外す/;
 const panelOf = (p) => { if (!p) return null; const [v, m] = p, d = v.detail;
   return { title: v.title, chips: v.chips.map((c) => c.slice(1)), q: v.q || "", all: v.all, count: v.count, note: v.note, presets: v.presets, ask: v.ask,
-    lines: v.lines.map((l) => [l.key, l.name, l.sel, l.focus, l.shown, l.made, l.changes.join("・"), l.sample ?? "（値のある行がありません）"]),
-    detail: d && { label: d.label, have: d.have, kind: d.kind, look: d.look, wide: d.wide, note: d.wide_note, width: d.width, data: d.data, head: d.head },
+    lines: v.lines.map((l) => [l.key, l.name, l.sel, l.focus, l.shown, l.made, l.changes.join("・"), [l.was, l.sample ?? "（値のある行がありません）"].filter((t) => t != null).join(" ")]),
+    detail: d && { label: d.label, have: d.have, kind: d.kind, look: d.look, wide: d.wide, note: d.wide_note, width: d.width, data: d.data, head: d.head, fmt: d.fmt, format: d.made ? null : (({ patterns, unread, ...f }) => f)(d.format) },
     menu: m && [m.head, ...m.rows.flatMap((r) => (r.Item ? [[r.Item.label, r.Item.disabled]] : []))] }; };
 /** 「表の見せ方」の面の、比べる物（並び・まとめ と そのほか は、まだ移していない） */
 const viewOf = (v) => (v ? { pad: v.look.pad, gap: v.look.gap, over: v.look.over, pack: v.pack ?? -1, none: v.look.freeze === 0, heads: v.heads, sample: v.sample } : null);
@@ -67,7 +67,7 @@ const sel = (name) => {
   const i = name.indexOf("="), k = i < 0 ? name : name.slice(0, i), v = JSON.stringify(name.slice(i + 1));
   return { tab: `.screen-tabs [data-screen=${v}]`, lh: `#llHead th[data-col=${v}] .th-in`, llSearch: "#llSearch", llTable: "#llTable", "ll-clear-all": "[data-ll-clear-all]",
     lc: `#lcList li[data-col=${v}]`, lcn: `#lcList li[data-col=${v}] .lc-name`, lcv: `#lcList li[data-col=${v}] .lc-vis`, "lc-chip": `#lcChips [data-chip=${i > 0 && name.slice(i + 1) === "all" ? '""' : v}]`,
-    lcW: `input[name=lcW][value=${v}]`, lcAD: `input[name=lcAD][value=${v}]`, lcAH: `input[name=lcAH][value=${v}]`, "lc-step": `.lc-step[data-step=${v}] h4`, lcInl: "#lcList .lc-inl input",
+    lcW: `input[name=lcW][value=${v}]`, lcAD: `input[name=lcAD][value=${v}]`, lcAH: `input[name=lcAH][value=${v}]`, lcK: `input[name=lcK][value=${v}]`, lcDec: "#lcDec", "lc-step": `.lc-step[data-step=${v}] h4`, lcInl: "#lcList .lc-inl input",
     lcClearq: "[data-clearq]", "vm-pack": `[data-pack="${{ ゆったり: "roomy", ふつう: "normal", 詰める: "tight", 最も詰める: "tightest" }[name.slice(i + 1)]}"]`, "vm-ov": `#llViewMenu [data-ov=${v}]`, "vm-fz": `[data-freeze=${v}]`, us: `.us-card [data-us=${v}]`, menu: `.tpa-menu button:has-text(${v})` }[k] || (/^(ll|lc)[A-Z]\w+$/.test(k) ? `#${k}` : null);
 };
 /** 見出しの右クリックの面の中（目印の色は名前で引く） */
@@ -120,6 +120,7 @@ async function press(page, st) {
   if (!css || !(await page.locator(css).count())) throw new Error(`押す所「${st}」がありません`);
   const el = page.locator(css).first();
   if (kind === "ask") { const yes = (d) => d.accept(text); page.on("dialog", yes); await el.click(); page.off("dialog", yes); }
+  else if (/^lcDec=/.test(name)) await el.selectOption(name.slice(6));   // 今の画面は選びの欄
   else if (kind === "type") await el.fill(text);
   else if (kind === "pick") await (text.startsWith("期間:") ? el.evaluate((s, v) => { s.selectedIndex = [...s.options].findIndex((o) => o.value === v && o.dataset.kind === "time"); s.dispatchEvent(new Event("change", { bubbles: true })); }, text.slice(3)) : el.selectOption(text));
   // 帯の中へ送ってから（横に送った先の列の ▾ は、送り終えた所を押す）
@@ -142,11 +143,14 @@ async function webOf(page, want) {
       filtered: !!m.querySelector("[data-a=unfilter]"), tinted: +(t(m.querySelector("[data-a=untintAll]")).match(/（(\d+)列/)?.[1] || 0), hidden: [...m.querySelectorAll("[data-show]")].map((b) => t(b).slice(1, -4)) };
     const P = $("#llColumnPanel"), up = P && !P.hidden, tm = $(".tpa-menu"), ck = (n) => $(`input[name=${n}]:checked`)?.value ?? "", tip = (e, k) => (e ? e.title.replace(/^変えたこと: /, "") : k);
     const card = up && $("#lcDetail .lc-card"), dd = (k) => t([...card.querySelectorAll("dt")].find((e) => t(e) === k)?.nextElementSibling), now = up && $(".lc-step[data-step=look] .lc-now");
+    const li0 = (k) => !!document.querySelector(`#lcList li.is-focus .${k}`);
     const panel = up ? { title: t($("#lcTitle")), chips: [...document.querySelectorAll("#lcChips [data-chip]")].map((b) => [t(b), b.classList.contains("is-on")]), q: t($("#lcChips .lc-q")).replace(/ ?× 外す$/, ""),
       all: [$("#lcAll").checked, $("#lcAll").indeterminate], count: t($("#lcCount")), note: t($("#lcNote")), presets: [...$("#lcPresetSel").options].slice(1).map((o) => o.value), ask: !!$(".us-card"),
       lines: [...document.querySelectorAll("#lcList li[data-col]")].map((li) => [li.dataset.col, li.querySelector(".lc-inl input")?.value ?? t(li.querySelector(".lc-inl")), li.classList.contains("is-sel"), li.classList.contains("is-focus"),
         li.querySelector(".lc-vis").checked, !!li.querySelector(".is-calc"), tip(li.querySelector(".lc-chg"), ""), t(li.querySelector(".lc-sample"))]),
-      detail: { label: t(card.querySelector(".lc-cardhead b")), have: dd("値のある行"), kind: dd("値の種類"), look: [t(now), now.classList.contains("is-set")], wide: ck("lcW"), note: t($(".lc-step[data-step=look] .lc-hint")), width: $("#lcWidth").value, data: ck("lcAD"), head: ck("lcAH") },
+      detail: { label: t(card.querySelector(".lc-cardhead b")), have: dd("値のある行"), kind: dd("値の種類"), look: [t(now), now.classList.contains("is-set")], wide: ck("lcW"), note: t($(".lc-step[data-step=look] .lc-hint")), width: $("#lcWidth").value, data: ck("lcAD"), head: ck("lcAH"), fmt: [t($(".lc-step[data-step=fmt] .lc-now")), $(".lc-step[data-step=fmt] .lc-now").classList.contains("is-set")],
+        format: li0("is-calc") ? null : { kind: ck("lcK"), decimals: $("#lcDec")?.value ?? "", thousands: !!$("#lcThou")?.checked, pattern: $("#lcPattern")?.value ?? "yyyy/MM/dd", prefix: $("#lcPre")?.value ?? "", suffix: $("#lcSuf")?.value ?? "",
+          tries: [...document.querySelectorAll(".lc-step[data-step=result] tr")].slice(1).map((r) => [t(r.cells[0]), t(r.cells[2]).replace(/ 変わりません$/, "")]) } },
       menu: tm && [t(tm.firstElementChild), ...[...tm.querySelectorAll("button")].map((b) => [[...b.querySelector("span").childNodes].filter((x) => x.nodeType === 3).map((x) => x.data).join(""), b.disabled])] } : null;
     // 一覧に効いている見せ方（当たっている CSS から読む）と、開いている「表の見せ方」の面
     const G = $("#llGrid"), at = (k) => parseFloat(getComputedStyle(G).getPropertyValue(k)), V = $("#llViewMenu"), picked = (s) => [...V.querySelectorAll(s)].findIndex((b) => b.getAttribute("aria-checked") === "true");

@@ -3404,6 +3404,18 @@
   "desktop/ui/src/model/listview.rs#saving_over_keeps_what_this_screen_does_not_know": {
    "why": "版 3.206.0（GPUI の段 G3-3d）: いまの形で上書きしても、名と、この画面がまだ知らない項（集計表など）は残る。ほかの見方と同じ名には付け直さない。名の長さと数の上限を守る",
    "mutation": "版 3.206.0 に流した: 上書きのときに id と名のほかを捨てる → saving_over_keeps_what_this_screen_does_not_know が FAILED"
+  },
+  "desktop/ui/src/model/colfmt.rs#values_read_as_the_format_says": {
+   "why": "版 3.207.0（GPUI の段 G3-4a）: 列の書式（数値・日付と時刻・文字）を当てた字が今の画面と同じで、読めない値は元のまま出る",
+   "mutation": "版 3.207.0 に流した: 文字の書式で前後の字を付けない → values_read_as_the_format_says が FAILED"
+  },
+  "desktop/ui/src/model/colfmt.rs#a_format_changes_one_part_and_goes_away_as_it_is": {
+   "why": "版 3.207.0（GPUI の段 G3-4a）: 書式の 1 か所だけを変えてもほかの決めは残り、種類を「そのまま」に戻すと書式が無くなる",
+   "mutation": "版 3.207.0 に流した: 種類が空でも書式を残す → a_format_changes_one_part_and_goes_away_as_it_is が FAILED"
+  },
+  "desktop/ui/src/model/colpanel.rs#the_format_step_shows_what_the_list_will_show": {
+   "why": "版 3.207.0（GPUI の段 G3-4a）: 値の整え方の段が、元の値と一覧に出る値の対・読めない値の数を見せる。左の表の元の値は、書式で字が変わったときだけ出す",
+   "mutation": "版 3.207.0 に流した: 字が変わらなくても元の値を出す → the_format_step_shows_what_the_list_will_show が FAILED"
   }
  }
 }

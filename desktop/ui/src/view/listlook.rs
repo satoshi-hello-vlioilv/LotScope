@@ -5,7 +5,6 @@
 use super::dnd::listen;
 use super::list::ListView;
 use crate::memo;
-use crate::model::list;
 use crate::model::listlook::{self as look, Look, Over, Rows, Vm};
 use crate::probe::{self, Probes, Row};
 use crate::theme::{pal, u, ui_font};
@@ -77,6 +76,7 @@ impl ListView {
             let pad = 2. * f32::from(l.pad);
             let (mut plain, mut lot) = (wraps(w, 13.5, false), wraps(w, 14., true));
             // 測ると見える行が替わるので、替わらなくなるまで（多くて 3 回）
+            let layout = self.layout();
             for _ in 0..3 {
                 let seen = self.rows.seen(to, h);
                 let want = seen.start / CHUNK..=seen.end.max(1).saturating_sub(1) / CHUNK;
@@ -91,7 +91,7 @@ impl ListView {
                     let tall = (p * CHUNK..end).map(|i| {
                         let Some(r) = pages.row(i) else { return l.row_h() };
                         let n = cols.iter().map(|c| {
-                            let t = list::text(r, &c.key);
+                            let t = layout.shown(r, &c.key);
                             if c.lot {
                                 lot(&t, c.width - pad)
                             } else {
@@ -174,7 +174,8 @@ impl ListView {
 
     pub(super) fn look_vm(&self) -> Option<Vm> {
         self.look_pop.as_ref()?;
-        let texts = |r: &serde_json::Value| self.cols.iter().take(30).map(|c| list::text(r, &c.key)).collect::<Vec<_>>();
+        let layout = self.layout();
+        let texts = |r: &serde_json::Value| self.cols.iter().take(30).map(|c| layout.shown(r, &c.key)).collect::<Vec<_>>();
         let rows = self.pages.first().iter().take(40).flat_map(texts).collect::<Vec<_>>();
         Some(look::view(self.look(), &self.cols, look::sample(rows.iter().map(String::as_str))))
     }

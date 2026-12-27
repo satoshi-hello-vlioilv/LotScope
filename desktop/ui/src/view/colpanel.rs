@@ -1,20 +1,21 @@
 //! 「表示列」の窓（段 G3-2b。今の画面の #llColumnPanel）。決まりは model::colpanel、ここは描くことと、押した・打った・引いたことを渡すだけ。
 //!
 //! 一覧の上に浮かぶ窓: 頭を引いて動かし、縁を引いて大きさを変える（置き場はこの PC に覚える）。左は列の一覧（引いて並べ替え・まとめて選ぶ・
-//! 表示名をその場で）、右は選んだ列の見せ方、足は 保存した設定・既定に戻す・保存。
+//! 表示名をその場で）、右は選んだ列の見せ方と値の整え方、足は 保存した設定・既定に戻す・保存。
 
 use super::dnd::listen;
 use super::list::ListView;
 use crate::memo;
-use crate::model::colpanel::{self as cp, Chip, Data, Detail, Line, Rect, RowAct, Spot, State, Then, Vm, Wide};
+use crate::model::colfmt::{DECIMALS, KINDS};
+use crate::model::colpanel::{self as cp, Chip, Data, Detail, Line, Rect, RowAct, Spot, State, Step, Then, Vm, Wide};
 use crate::model::list::Layout;
 use crate::model::menu::Menu;
 use crate::model::tabs;
 use crate::probe::{self, Probes, Row};
 use crate::theme::{pal, u, HEADER_H};
 use crate::widgets::{
-    alpha, checkbox, chip_box, drop_shadow, ghost_btn, ghost_off, hex, line, path_icon, plain_field, primary_btn, radio, select_box,
-    select_list, select_opt,
+    alpha, checkbox, chip_box, drop_list, drop_shadow, ghost_btn, ghost_off, hex, line, path_icon, plain_field, primary_btn, radio,
+    select_box, select_list, select_opt,
 };
 use gpui::prelude::*;
 use gpui::{
@@ -54,6 +55,8 @@ struct Fields {
     row: Entity<InputState>,
     card: Entity<InputState>,
     width: Entity<InputState>,
+    /// 日付の形・単位（前・後）
+    fmt: [Entity<InputState>; 3],
     preset: Entity<InputState>,
     of: Option<String>,
     /// 下書きか列が替わった: 次に描くときに入れ直す（入れ直すまでの字は、打った字とみなさない）
@@ -93,7 +96,7 @@ pub struct ColPanel {
     hot: Option<usize>,
     /// 次に描くとき、右に出している列の行が見えるまで送る
     show: bool,
-    pick: bool,
+    pick: Option<&'static str>,
 }
 
 fn screen(w: &Window) -> (f32, f32) {
@@ -146,7 +149,8 @@ impl ListView {
             }
             cx.notify();
         })];
-        for f in [&row, &card, &width] {
+        let fmt = [cp::FORMAT_KEYS[0].1, cp::FORMAT_KEYS[1].1, cp::FORMAT_KEYS[2].1].map(|ph| new(ph, w, cx));
+        for f in [&row, &card, &width].into_iter().chain(&fmt) {
             subs.push(cx.subscribe_in(f, w, |me, _, ev: &InputEvent, w, cx| match ev {
                 InputEvent::Blur => me.flush(cx),
                 InputEvent::PressEnter { .. } => {
@@ -167,7 +171,7 @@ impl ListView {
         self.head_esc(cx);
         self.panel = Some(ColPanel {
             s,
-            f: Fields { q, row, card, width, preset, of: None, stale: true, rename: false, _subs: subs },
+            f: Fields { q, row, card, width, fmt, preset, of: None, stale: true, rename: false, _subs: subs },
             rect: cp::place(&tabs::memo(&self.ui_state, RECT), screen(w), HEADER_H),
             screen: screen(w),
             grab: None,
@@ -179,7 +183,7 @@ impl ListView {
             menu: None,
             hot: None,
             show: true,
-            pick: false,
+            pick: None,
         });
         cx.notify();
     }
@@ -256,7 +260,7 @@ impl ListView {
             let was = p.s.draft.clone();
             f(&mut p.s, d);
             p.f.stale = true;
-            p.pick = false;
+            p.pick = None;
             p.menu = None;
             if was != p.s.draft {
                 self.cols.clear();
@@ -280,6 +284,12 @@ impl ListView {
         }
         if let Some(w) = cp::typed_width(&read(&p.f.width, cx)).filter(|w| l.wide(&c) != Wide::Auto && l.hand(&c) != Some(*w)) {
             next = Some(next.unwrap_or_else(|| l.clone()).sized(&c, Some(w)));
+        }
+        for (f, (k, _)) in p.f.fmt.iter().zip(cp::FORMAT_KEYS) {
+            let (t, l) = (read(f, cx), next.as_ref().unwrap_or(l));
+            if l.format(&c)["kind"].is_string() && l.format(&c)[k].as_str().unwrap_or("") != t {
+                next = Some(l.formatted(&c, k, t.into()));
+            }
         }
         // 使えない字・丸めると同じ幅は、欄を今の値へ戻す
         let kept = l.hand(&c).map(|v| format!("{v:.0}")).unwrap_or_default();
@@ -325,6 +335,10 @@ impl ListView {
                 });
             }
             p.f.width.update(cx, |f, cx| f.set_value(wide, w, cx));
+            for (f, (k, _)) in p.f.fmt.iter().zip(cp::FORMAT_KEYS) {
+                let v = l.format(&c)[k].as_str().unwrap_or("").to_string();
+                f.update(cx, |f, cx| f.set_value(v, w, cx));
+            }
         }
         if std::mem::take(&mut p.f.rename) {
             p.f.row.update(cx, |f, cx| {
@@ -401,7 +415,7 @@ impl ListView {
                 if !matches!(edge, "bar" | "side") {
                     p.rect = r;
                 }
-            } else if p.lift.take().is_some_and(|l| l.on) || p.menu.take().is_some() || std::mem::take(&mut p.pick) {
+            } else if p.lift.take().is_some_and(|l| l.on) || p.menu.take().is_some() || p.pick.take().is_some() {
             } else if in_name {
                 p.f.stale = true;
                 w.focus(&p.focus.clone(), cx);
@@ -882,10 +896,15 @@ impl ListView {
             }
             None => line(l.name.clone()).into_any_element(),
         };
-        let smp = match &l.sample {
-            Some(t) => line(t.clone()).text_size(u(12.5)).text_color(hex(pal::H_META)),
-            None if l.made => line("（新しい画面ではまだ出せません）").text_size(u(12.)).text_color(hex(pal::MUTED)),
-            None => line("（値のある行がありません）").text_size(u(12.)).text_color(hex(pal::MUTED)),
+        let smp = match (&l.sample, &l.was) {
+            // 書式で替わった値は、元の値を消した線で前に添える
+            (Some(t), was) => {
+                let was = was.as_ref().map(|t| line(t.clone()).min_w_0().line_through().text_color(hex(pal::MUTED)));
+                let now = line(t.clone()).flex_shrink_0().max_w(gpui::relative(0.7)).text_color(hex(pal::H_META));
+                div().flex().items_center().gap(u(6.)).min_w_0().text_size(u(12.5)).children(was).child(now)
+            }
+            _ if l.made => line("（新しい画面ではまだ出せません）").text_size(u(12.)).text_color(hex(pal::MUTED)),
+            _ => line("（値のある行がありません）").text_size(u(12.)).text_color(hex(pal::MUTED)),
         };
         let bg = if l.sel { pal::LL_PALE } else { pal::SURFACE };
         let d = div().relative().flex_none().h(u(LINE_H)).border_b_1().border_color(hex(pal::LINE_SOFT)).bg(hex(bg));
@@ -957,16 +976,37 @@ impl ListView {
         let top = frame().px(u(12.)).py(u(8.));
         let top = top.child(line(d.label.clone()).text_size(u(15.)).font_weight(FontWeight::BOLD)).child(info);
 
-        let (words, set) = d.look.clone();
-        let now = line(words).ml_auto().max_w(u(300.)).px(u(8.)).py(u(2.)).rounded(u(999.)).text_size(u(12.));
-        let now = if set {
+        let mut out = div().child(top);
+        for (step, now) in [(Step::Look, &d.look), (Step::Fmt, &d.fmt)] {
+            let mut part = Row::new(frame()).child(self.step_head(step, now, cx), Some(probe::id("lc-step", Some(step.key()))));
+            if p.s.step == Some(step) {
+                let body = match step {
+                    Step::Look => self.look_fields(d, w, cx),
+                    Step::Fmt => self.fmt_fields(d, w, cx),
+                };
+                part = part.child(body.flex().flex_col().gap(u(10.)).px(u(12.)).pb(u(12.)), None);
+            }
+            out = out.child(part.done());
+        }
+        if !d.later.is_empty() {
+            let t =
+                format!("この列には {} も付いています。いまの新しい画面では変えられません（付けた設定は残ります）。", d.later.join("・"));
+            out = out.child(div().px(u(4.)).text_size(u(12.)).line_height(u(18.)).text_color(hex(pal::MUTED)).child(t));
+        }
+        out
+    }
+
+    /// 段の見出し（右に今の値。押すと開き、開いている段を押すと畳む）。
+    fn step_head(&self, step: Step, (words, set): &(String, bool), cx: &mut Cx) -> Stateful<Div> {
+        let open = self.panel.as_ref().is_some_and(|p| p.s.step == Some(step));
+        let now = line(words.clone()).ml_auto().max_w(u(300.)).px(u(8.)).py(u(2.)).rounded(u(999.)).text_size(u(12.));
+        let now = if *set {
             now.bg(hex(pal::INPUT_SOFT)).text_color(hex(pal::H_INPUT)).font_weight(FontWeight::BOLD)
         } else {
             now.text_color(hex(pal::MUTED)).font_weight(FontWeight::NORMAL)
         };
-        let step = p.s.step;
-        let head = div()
-            .id("lc-step")
+        div()
+            .id(step.word())
             .flex()
             .items_center()
             .gap(u(6.))
@@ -977,38 +1017,15 @@ impl ListView {
             .text_size(u(13.5))
             .font_weight(FontWeight::BOLD)
             .hover(|s| s.bg(hex(pal::SURFACE_2)))
-            .child(div().flex_none().child("見せ方"))
+            .child(div().flex_none().child(step.word()))
             .child(now)
-            .child(div().flex_none().w(u(12.)).text_size(u(10.)).text_color(hex(pal::MUTED)).child(if step { "▴" } else { "▾" }))
-            .on_click(cx.listener(|me, _, _, cx| me.draft(cx, |s, _| s.step = !s.step)));
-        let mut look = Row::new(frame()).child(head, Some("lc-step=look".into()));
-        if step {
-            look = look.child(self.look_fields(d, w, cx), None);
-        }
-        let mut out = div().child(top).child(look.done());
-        if !d.later.is_empty() {
-            let t =
-                format!("この列には {} も付いています。いまの新しい画面では変えられません（付けた設定は残ります）。", d.later.join("・"));
-            out = out.child(div().px(u(4.)).text_size(u(12.)).line_height(u(18.)).text_color(hex(pal::MUTED)).child(t));
-        }
-        out
+            .child(div().flex_none().w(u(12.)).text_size(u(10.)).text_color(hex(pal::MUTED)).child(if open { "▴" } else { "▾" }))
+            .on_click(cx.listener(move |me, _, _, cx| me.draft(cx, |s, _| s.step = (!open).then_some(step))))
     }
 
     fn look_fields(&self, d: &Detail, w: &Window, cx: &mut Cx) -> Div {
         let Some(p) = &self.panel else { return div() };
         let on = |f: &Entity<InputState>, cx: &Cx| gpui::Focusable::focus_handle(f.read(cx), cx).is_focused(w);
-        let label = |t: &'static str| div().flex_none().w(u(90.)).text_color(hex(pal::MUTED)).font_weight(FontWeight::BOLD).child(t);
-        let pick = |id: String, words: &str, sel: bool, f: Box<dyn Fn(&mut State) + 'static>, cx: &mut Cx| {
-            let d = div().flex().flex_none().items_center().gap(u(5.)).h(u(24.)).child(radio(sel, false)).child(line(words.to_string()));
-            let d = d.id(SharedString::from(id)).cursor_pointer();
-            d.on_click(cx.listener(move |me, _, _, cx| {
-                me.draft(cx, |s, _| {
-                    f(s);
-                    s.note.clear();
-                })
-            }))
-        };
-        let band = || div().flex().flex_wrap().items_center().gap_x(u(12.)).gap_y(u(4.));
         let name = plain_field(&p.f.card, 28., 13., on(&p.f.card, cx)).flex_1().min_w_0();
         let name = Row::new(band()).child(label("表示名"), None).child(name, Some("lcName".into())).done();
         let mut wide = Row::new(band()).child(label("幅"), None);
@@ -1018,7 +1035,7 @@ impl ListView {
             let c = d.key.clone();
             let id = probe::id("lcW", Some(["auto", "manual", "locked"][k as usize]));
             let f = Box::new(move |s: &mut State| s.draft = s.draft.widened(&c, k, now));
-            wide = wide.child(pick(id.to_string(), words, d.wide == k, f, cx), Some(id));
+            wide = wide.child(choice(&id, words, d.wide == k, f, cx), Some(id));
         }
         if d.wide == Wide::Auto {
             let auto = div().flex().items_center().h(u(28.)).w(u(64.)).px(u(8.)).rounded(u(6.)).bg(hex(pal::SURFACE_4));
@@ -1034,20 +1051,130 @@ impl ListView {
                 let (c, k) = (d.key.clone(), *k);
                 let id = probe::id(tag, Some(k));
                 let f = Box::new(move |s: &mut State| s.draft = s.draft.aligned(&c, part, k));
-                r = r.child(pick(id.to_string(), words, now == k, f, cx), Some(id));
+                r = r.child(choice(&id, words, now == k, f, cx), Some(id));
             }
             r.done()
         };
         div()
-            .flex()
-            .flex_col()
-            .gap(u(10.))
-            .px(u(12.))
-            .pb(u(12.))
             .child(name)
             .child(div().flex().flex_col().gap(u(3.)).child(wide).child(note))
             .child(sides("データの揃え", "data", "lcAD", &cp::DATA_SIDES, &d.data, cx))
             .child(sides("見出しの揃え", "head", "lcAH", &cp::HEAD_SIDES, &d.head, cx))
+    }
+
+    /// 値の整え方: 種類・（数なら）小数桁と 3 桁区切り・（日付なら）形・単位と、元の値 → 一覧に出る値。
+    fn fmt_fields(&self, d: &Detail, w: &Window, cx: &mut Cx) -> Div {
+        let Some(p) = &self.panel else { return div() };
+        let f = &d.format;
+        let on = |f: &Entity<InputState>, cx: &Cx| gpui::Focusable::focus_handle(f.read(cx), cx).is_focused(w);
+        let set = |k: &'static str, v: serde_json::Value| -> Change {
+            let c = d.key.clone();
+            Box::new(move |s: &mut State| s.draft = s.draft.formatted(&c, k, v.clone()))
+        };
+        let mut kinds = Row::new(band()).child(label("種類"), None);
+        for (k, words) in KINDS {
+            let id = probe::id("lcK", Some(k));
+            kinds = kinds.child(choice(&id, words, f.kind == k, set("kind", k.into()), cx), Some(id));
+        }
+        let mut out = div().child(kinds.done());
+        let typed = |i: usize, wide: f32, cx: &Cx| plain_field(&p.f.fmt[i], 28., 13., on(&p.f.fmt[i], cx)).w(u(wide));
+        if f.kind == "number" {
+            let mut dec = Row::new(div().flex().flex_none().gap(u(3.)));
+            for (v, words) in
+                std::iter::once((String::new(), "元の桁".to_string())).chain((0..=DECIMALS).map(|n| (n.to_string(), n.to_string())))
+            {
+                let id = probe::id("lcDec", Some(&v));
+                let sel = f.decimals == v;
+                let b = div().flex().items_center().justify_center().h(u(26.)).min_w(u(26.)).px(u(7.)).rounded(u(6.)).border_1();
+                let b = if sel {
+                    b.bg(hex(pal::INPUT_SOFT)).border_color(hex(pal::H_INPUT)).text_color(hex(pal::H_INPUT)).font_weight(FontWeight::BOLD)
+                } else {
+                    b.border_color(hex(pal::LINE)).hover(|s| s.bg(hex(pal::SURFACE_4)))
+                };
+                let to = set("decimals", v.into());
+                let b = b.id(id.clone()).cursor_pointer().child(line(words));
+                dec = dec.child(b.on_click(cx.listener(move |me, _, _, cx| change(me, &to, cx))), Some(id));
+            }
+            let dec = band().child(label("小数の桁")).child(dec.done());
+            let to = set("thousands", (!f.thousands).into());
+            let b = div().id("lcThou").flex().flex_none().items_center().gap(u(6.)).h(u(24.)).cursor_pointer();
+            let b = b.child(checkbox(f.thousands, false, false)).child(line("3 桁ごとに区切る（1,234）"));
+            let thou = Row::new(band())
+                .child(label("桁の区切り"), None)
+                .child(b.on_click(cx.listener(move |me, _, _, cx| change(me, &to, cx))), Some("lcThou".into()));
+            out = out.child(dec).child(thou.done());
+        }
+        if f.kind == "datetime" {
+            let note = "y=年 M=月 d=日 H=時 m=分 s=秒 ddd=曜日（2 つ重ねると 0 埋め）";
+            let row = Row::new(band())
+                .child(label("形"), None)
+                .child(self.pattern_pick(d, cx), None)
+                .child(typed(0, 190., cx), Some("lcPattern".into()));
+            let note = div().pl(u(102.)).text_size(u(12.)).line_height(u(18.)).text_color(hex(pal::MUTED)).child(note);
+            out = out.child(div().flex().flex_col().gap(u(3.)).child(row.done()).child(note));
+        } else if !f.kind.is_empty() {
+            let row = Row::new(band())
+                .child(label(if f.kind == "text" { "前後の字" } else { "単位" }), None)
+                .child(typed(1, 110., cx), Some("lcPre".into()))
+                .child(div().text_color(hex(pal::MUTED)).child("値"), None)
+                .child(typed(2, 110., cx), Some("lcSuf".into()));
+            out = out.child(row.done());
+        }
+        let why = div().text_size(u(12.)).line_height(u(18.)).text_color(hex(pal::WARN_INK)).child(f.unread.clone());
+        out.when(!f.unread.is_empty(), |d| d.child(why)).child(tries(&f.tries))
+    }
+
+    /// 日付の形の選び（並びには、この列の値をその形にした字を添える）。
+    fn pattern_pick(&self, d: &Detail, cx: &mut Cx) -> Div {
+        let (f, open) = (&d.format, self.panel.as_ref().is_some_and(|p| p.pick == Some("pattern")));
+        let now = f.patterns.iter().find(|p| p.0 == f.pattern);
+        let words = now.map_or("自分で決めた形", |p| if p.1.is_empty() { p.0 } else { &p.1 });
+        let sel = select_box(words.to_string(), open).id("lcPreset").h(u(28.)).w(u(170.)).cursor_pointer();
+        let sel = sel.on_click(cx.listener(|me, _, _, cx| {
+            me.flush(cx);
+            if let Some(p) = &mut me.panel {
+                p.pick = if p.pick.is_some() { None } else { Some("pattern") };
+            }
+            cx.notify();
+        }));
+        let out = Row::new(div().relative().flex_none()).child(sel, Some("lcPreset".into()));
+        if !open {
+            return out.done();
+        }
+        let mut list = Row::new(div().flex().flex_col());
+        for (k, eg) in &f.patterns {
+            let id = SharedString::from(format!("opt:lcPreset|{k}"));
+            let (c, k) = (d.key.clone(), *k);
+            let words = if eg.is_empty() { k } else { eg };
+            let opt = select_opt(words.to_string(), k == f.pattern).id(id.clone()).cursor_pointer();
+            let opt = opt.child(div().flex_none().text_size(u(12.)).font_weight(FontWeight::NORMAL).text_color(hex(pal::MUTED)).child(k));
+            let opt =
+                opt.on_click(cx.listener(move |me, _, _, cx| me.draft(cx, |s, _| s.draft = s.draft.formatted(&c, "pattern", k.into()))));
+            list = list.child(opt, Some(id));
+        }
+        // 並びに無い形は、右の欄に打つ
+        let own = select_opt("自分で決める…", now.is_none()).id("own").cursor_pointer().on_click(cx.listener(|me, _, w, cx| {
+            if let Some(p) = &mut me.panel {
+                p.pick = None;
+                p.f.fmt[0].update(cx, |f, cx| {
+                    f.focus(w, cx);
+                    f.select_all(w, cx);
+                });
+            }
+            cx.notify();
+        }));
+        let own = own.border_t_1().border_color(hex(pal::LINE_SOFT));
+        let list = list.child(own, Some("opt:lcPreset|".into()));
+        let list =
+            select_list().occlude().min_w(u(330.)).child(list.done()).on_mouse_down_out(cx.listener(|me, e: &MouseDownEvent, _, cx| {
+                // 欄の上の押下は、欄の側（開く／閉じる）に任せる
+                let on = cx.try_global::<Probes>().and_then(|p| p.0.get("lcPreset").copied()).is_some_and(|b| b.contains(&e.position));
+                if let Some(p) = me.panel.as_mut().filter(|_| !on) {
+                    p.pick = None;
+                    cx.notify();
+                }
+            }));
+        out.done().child(div().absolute().left_0().bottom(u(-2.)).child(drop_list(28., list, 3)))
     }
 
     /// 足: 保存した設定・数・知らせ・既定に戻す・保存。
@@ -1114,16 +1241,16 @@ impl ListView {
             ("", _) => "選ぶと読み込みます".to_string(),
             (n, _) => n.to_string(),
         };
-        let sel = select_box(now, p.pick).id("lc-psel").when(!none, |d| {
+        let sel = select_box(now, p.pick == Some("preset")).id("lc-psel").when(!none, |d| {
             d.cursor_pointer().on_click(cx.listener(|me, _, _, cx| {
                 if let Some(p) = &mut me.panel {
-                    p.pick = !p.pick;
+                    p.pick = if p.pick.is_some() { None } else { Some("preset") };
                 }
                 cx.notify();
             }))
         });
         let mut pick = Row::new(div().relative().flex_1().min_w_0()).child(sel, Some("lcPresetSel".into()));
-        if p.pick {
+        if p.pick == Some("preset") {
             let mut list = Row::new(div().flex().flex_col());
             for n in &vm.presets {
                 let id = SharedString::from(format!("opt:lcPresetSel|{n}"));
@@ -1154,7 +1281,7 @@ impl ListView {
                     let on =
                         cx.try_global::<Probes>().and_then(|p| p.0.get("lcPresetSel").copied()).is_some_and(|b| b.contains(&e.position));
                     if let Some(p) = me.panel.as_mut().filter(|_| !on) {
-                        p.pick = false;
+                        p.pick = None;
                         cx.notify();
                     }
                 }));
@@ -1179,7 +1306,7 @@ impl ListView {
         let row = || Row::new(div().flex().items_center().gap(u(6.)));
         let close = cx.listener(|me, e: &MouseDownEvent, _, cx| {
             let on = cx.try_global::<Probes>().and_then(|p| p.0.get("lcMore").copied()).is_some_and(|b| b.contains(&e.position));
-            if let Some(p) = me.panel.as_mut().filter(|p| !on && !p.pick) {
+            if let Some(p) = me.panel.as_mut().filter(|p| !on && p.pick.is_none()) {
                 p.s.more = false;
                 p.s.armed = false;
                 cx.notify();
@@ -1261,6 +1388,57 @@ impl ListView {
 }
 
 /// 焦点の枠。
+/// 段の中の 1 行と、その頭の名。
+fn band() -> Div {
+    div().flex().flex_wrap().items_center().gap_x(u(12.)).gap_y(u(4.))
+}
+
+fn label(t: &'static str) -> Div {
+    div().flex_none().w(u(90.)).text_color(hex(pal::MUTED)).font_weight(FontWeight::BOLD).child(t)
+}
+
+/// 下書きの替え方（段の中の選び・チェックが渡す）。
+type Change = Box<dyn Fn(&mut State)>;
+
+fn change(me: &mut ListView, f: &Change, cx: &mut Cx) {
+    me.draft(cx, |s, _| {
+        f(s);
+        s.note.clear();
+    });
+}
+
+/// 1 つだけ選ぶ選び（丸と言葉）。
+fn choice(id: &SharedString, words: &str, sel: bool, f: Change, cx: &mut Cx) -> Stateful<Div> {
+    let d = div().flex().flex_none().items_center().gap(u(5.)).h(u(24.)).child(radio(sel, false)).child(line(words.to_string()));
+    d.id(id.clone()).cursor_pointer().on_click(cx.listener(move |me, _, _, cx| change(me, &f, cx)))
+}
+
+/// 元の値 → 一覧に出る値。替わる値は濃く、替わらない値はそう言う。
+fn tries(all: &[(String, String)]) -> Div {
+    let cell = |t: &str| line(t.to_string()).flex_1().min_w_0();
+    let row = || div().flex().items_center().gap(u(8.)).min_h(u(26.)).px(u(10.));
+    let head = row().bg(hex(HEAD_BG)).text_size(u(12.)).font_weight(FontWeight::BOLD).text_color(hex(pal::MUTED));
+    let out = div().rounded(u(7.)).border_1().border_color(hex(pal::LINE_SOFT)).overflow_hidden();
+    let out = out.child(head.child(cell("元の値")).child(div().w(u(14.))).child(cell("一覧に出る値")));
+    if all.is_empty() {
+        return out.child(row().text_color(hex(pal::MUTED)).child("この列には、まだ値がありません"));
+    }
+    out.children(all.iter().map(|(from, to)| {
+        let same = from == to;
+        let to = if same {
+            cell("変わりません").text_color(hex(pal::MUTED))
+        } else {
+            cell(to).font_weight(FontWeight::BOLD).text_color(hex(pal::H_INPUT))
+        };
+        row()
+            .border_t_1()
+            .border_color(hex(pal::LINE_SOFT))
+            .child(cell(from))
+            .child(div().w(u(14.)).text_color(hex(pal::MUTED)).child("→"))
+            .child(to)
+    }))
+}
+
 fn focus_ring() -> gpui::BoxShadow {
     gpui::BoxShadow { spread_radius: px(3.), ..drop_shadow(0., 0., 0., alpha(pal::H_INPUT, 0.55)) }
 }

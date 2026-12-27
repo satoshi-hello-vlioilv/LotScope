@@ -476,7 +476,7 @@ impl ListView {
     /// seen の行・part の列の字まで（描く所は、窓に見えている列だけ）。
     fn view_model(&self, seen: Range<usize>, cols: Vec<Col>, part: Range<usize>) -> Vm {
         let layout = self.layout();
-        let texts = |r: &Value| cols[part.clone()].iter().map(|c| list::text(r, &c.key)).collect::<Vec<_>>();
+        let texts = |r: &Value| cols[part.clone()].iter().map(|c| layout.shown(r, &c.key)).collect::<Vec<_>>();
         let rows = seen.map(|i| (i, self.pages.row(i).map(texts))).collect();
         let short = cols.iter().map(|c| lc::short(&self.cond.fs, &c.key)).collect();
         let note = if !self.error.is_empty() {
@@ -662,6 +662,7 @@ impl ListView {
         let held = &vm.cols[..self.still()];
         let still = if sx > 0. { held } else { &[] };
         let snap = |y: f32| (y * dpi).round() / dpi;
+        let layout = self.layout();
         let one = |(i, texts): &(usize, Option<Vec<String>>)| {
             let bg = hex(if i % 2 == 1 { ODD } else { pal::SURFACE });
             let (top, end) = (snap(self.rows.top(*i)), snap(self.rows.top(i + 1)));
@@ -679,7 +680,7 @@ impl ListView {
                 return row.children((!held.is_empty()).then(|| edge().left_0().w(u(width(held)))));
             }
             let over = self.pages.row(*i).map(|r| {
-                let cells = still.iter().map(|c| Self::cell(c, &list::text(r, &c.key), vm.look));
+                let cells = still.iter().map(|c| Self::cell(c, &layout.shown(r, &c.key), vm.look));
                 edge().left(u(sx)).flex().bg(bg).group_hover(group, |s| s.bg(hex(HOVER))).children(cells)
             });
             row.children(over)

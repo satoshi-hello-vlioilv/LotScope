@@ -7,6 +7,7 @@ pub mod board;
 pub mod boardedit;
 pub mod boards;
 pub mod bubble;
+pub mod colfmt;
 pub mod colpanel;
 pub mod column;
 pub mod compose;
