@@ -51,9 +51,9 @@ pub fn op_label(op: &str) -> String {
 fn op_short(op: &str) -> String {
     match op {
         "gt" => ">".into(),
-        "gte" => ">=".into(),
+        "gte" => "≧".into(),
         "lt" => "<".into(),
-        "lte" => "<=".into(),
+        "lte" => "≦".into(),
         _ => op_label(op),
     }
 }
@@ -370,6 +370,8 @@ pub struct Vf {
     /// 日付の列（今日から数える比べ方を出す）・条件を使わない（設備の選び: ops []）
     pub date: bool,
     pub no_ops: bool,
+    /// 値が多くて途中までしか並べていない（一覧の列）
+    pub more: bool,
 }
 
 impl Vf {
@@ -558,7 +560,7 @@ impl Vf {
         let pick_n = r.as_ref().and_then(|r| r.picked.as_ref().map(|p| p.len()));
         let state = match (pick_n, &self.values) {
             (Some(n), _) => format!("{} を選んでいます", comma(n as i64)),
-            (None, Some(v)) => format!("{} 種類", comma(v.len() as i64)),
+            (None, Some(v)) => format!("{}{} 種類", comma(v.len() as i64), if self.more { "+" } else { "" }),
             (None, None) => String::new(),
         };
         let list = self.shown();
@@ -629,6 +631,10 @@ impl Vf {
             all,
             rows,
             conds,
+            more: self.more.then(|| {
+                let n = self.values.as_ref().map_or(0, Vec::len);
+                format!("値が多いので、先頭の {} だけを出しています。検索で絞ってください", comma(n as i64))
+            }),
             state,
             clear: self.active(),
         }
@@ -688,6 +694,9 @@ pub struct VfView {
     pub all_label: String,
     pub all: Check,
     pub rows: Vec<VfRow>,
+    /// 値が多くて途中までのときの知らせ
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub more: Option<String>,
     pub conds: Option<CondView>,
     pub state: String,
     /// 「この列の絞り込みを外す」を出す
@@ -724,10 +733,18 @@ pub fn to_filters(column: &str, r: &Answer, key: &str) -> Vec<Value> {
 
 /* ---- 浮かぶ面（今の画面の ValueFilter.open） ---- */
 
-/// 浮かぶ面を開いた所（OK の答えをどこへ入れるか）。組む所の条件（段 G2c-2b）。一覧の列（G3）もここに足す。
+/// 浮かぶ面を開いた所（OK の答えをどこへ入れるか）。組む所の条件（段 G2c-2b）・一覧の列（段 G3-3）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum Owner {
     Compose,
+    List,
+}
+
+/// 一覧の列から開いたときだけ出す物: 並べ替え（いまの向き asc・desc・無し）と、この列の固定の条件。
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct OfList {
+    pub sort: &'static str,
+    pub locked: String,
 }
 
 /// 浮かぶ「値で絞る」の面の状態（見出しの列・開く前に絞っていたか・部品・開いている比べ方の欄）。
@@ -740,6 +757,7 @@ pub struct PopIn {
     pub had: bool,
     pub vf: Vf,
     pub sel: Option<String>,
+    pub list: Option<OfList>,
 }
 
 impl PopIn {
@@ -747,7 +765,7 @@ impl PopIn {
     pub fn open(owner: Owner, column: &str, date: bool, filters: &Value) -> Self {
         let (picked, conds) = from_filters(column, filters);
         let had = filters.as_array().into_iter().flatten().any(|f| s(&f["column"]) == column);
-        PopIn { owner, column: column.into(), label: column.into(), had, vf: Vf::new(picked, conds, date, false), sel: None }
+        PopIn { owner, column: column.into(), label: column.into(), had, vf: Vf::new(picked, conds, date, false), sel: None, list: None }
     }
 
     /// 見せる値。
@@ -755,12 +773,25 @@ impl PopIn {
         let v = self.vf.view();
         // OK は、値を読み終えて 1 つも選んでいないときだけ押せない（どれも選ばないと 0 件になる）
         let none = self.vf.values.is_some() && self.vf.result().picked.is_some_and(|p| p.is_empty());
-        PopView { label: self.label.clone(), state: v.state.clone(), clear: self.had || v.clear, ok: !none, sel: self.sel.clone(), vf: v }
+        PopView {
+            label: self.label.clone(),
+            state: v.state.clone(),
+            clear: self.had || v.clear,
+            ok: !none,
+            sel: self.sel.clone(),
+            list: self.list.clone(),
+            vf: v,
+        }
+    }
+
+    /// 答え → この列の条件（key … 値のまとめ方）。
+    pub fn answer(&self, r: &Answer, key: &str) -> Vec<Value> {
+        to_filters(&self.column, r, key)
     }
 
     /// OK の答え（持ち主の条件のうち、この列の物を入れ替える。列の並びは保つ: 直した列はもとの位置に）。
     pub fn apply_to(&self, filters: &Value, r: &Answer) -> Value {
-        replace_column(filters, &self.column, to_filters(&self.column, r, if self.vf.date { "date" } else { "" }))
+        replace_column(filters, &self.column, self.answer(r, if self.vf.date { "date" } else { "" }))
     }
 }
 
@@ -783,6 +814,8 @@ pub struct PopView {
     pub ok: bool,
     pub clear: bool,
     pub sel: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub list: Option<OfList>,
 }
 
 #[cfg(test)]
@@ -861,7 +894,7 @@ mod tests {
     fn labels() {
         assert_eq!(cond_label(&json!({"column": "a", "op": "in", "value": "[\"x\",\"\",\"z\"]"})), "a = x・（空欄） ほか 1");
         assert_eq!(cond_label(&json!({"column": "a", "op": "within_days", "value": "0"})), "a 0日以内（今日）");
-        assert_eq!(cond_label(&json!({"column": "a", "op": "gte", "value": "3"})), "a >= 3");
+        assert_eq!(cond_label(&json!({"column": "a", "op": "gte", "value": "3"})), "a ≧ 3");
         assert_eq!(cond_label(&json!({"column": "a", "op": "starts", "value": "C"})), "a 「C」で始まる");
         let fs = json!([{"column": "a", "op": "in", "value": "[\"x\"]"}, {"column": "b", "op": "empty", "value": ""}, {"column": "a", "op": "eq", "value": "q"}]);
         let by = by_column(&fs);

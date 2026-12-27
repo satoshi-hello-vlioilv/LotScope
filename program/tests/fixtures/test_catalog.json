@@ -3344,6 +3344,22 @@
   "desktop/ui/src/model/listlook.rs#the_sample_is_a_long_value_but_not_too_long": {
    "why": "版 3.203.0（GPUI の段 G3-2c）: 見本には長めの値（32 字まで）を使い、固定できる列は 4 つまで",
    "mutation": "版 3.203.0 に流した: 32 字の上限を外す → the_sample_is_a_long_value_but_not_too_long が FAILED"
+  },
+  "desktop/ui/src/model/listcond.rs#always_on_conditions_come_back_and_are_not_kept": {
+   "why": "版 3.204.0（GPUI の段 G3-3a）: いつも適用（固定）の条件は表を開くたびに入り、覚えには書かない（送る字にも固定の印を載せない）",
+   "mutation": "版 3.204.0 に流した: 固定の条件も覚えに書く → always_on_conditions_come_back_and_are_not_kept が FAILED"
+  },
+  "desktop/ui/src/model/listcond.rs#changing_one_column_leaves_the_rest": {
+   "why": "版 3.204.0（GPUI の段 G3-3a）: 1 つの列の条件を直しても、ほかの列と固定の条件が消えない。狭い列の短い字は種類か条件の数",
+   "mutation": "版 3.204.0 に流した: 固定の条件も入れ替えで消す → changing_one_column_leaves_the_rest が FAILED"
+  },
+  "desktop/ui/src/model/listcond.rs#values_are_counted_as_they_are_shown": {
+   "why": "版 3.204.0（GPUI の段 G3-3a）: 値の候補は、列の書式で見せるのと同じ丸め方でまとめて数え、時刻まで見せる書式はまとめない",
+   "mutation": "版 3.204.0 に流した: 「時」だけを見せる書式を日にまとめる → values_are_counted_as_they_are_shown が FAILED"
+  },
+  "desktop/ui/src/model/listcond.rs#chips_stop_before_they_spill": {
+   "why": "版 3.204.0（GPUI の段 G3-3a）: 条件の札は段に入る分だけ出し、入らない分は「ほか n」に回す（はみ出さない）",
+   "mutation": "版 3.204.0 に流した: 札の間を数えない → chips_stop_before_they_spill が FAILED"
   }
  }
 }

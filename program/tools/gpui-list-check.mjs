@@ -38,7 +38,7 @@ function diff(web, gpui, at = "") {
 /** 列の幅の 1px までの差は、同じとみなす */
 const eased = (w, g) => ({ ...w, cols: w.cols.map((c, i) => { const x = g.cols[i]?.[3]; return [...c.slice(0, 3), Math.abs(c[3] - x) <= 1 ? x : c[3]]; }) });
 /** 右クリックの面の、比べる物（隠した列だけの面は今の画面に無い） */
-const menuOf = (m) => (m && m.col ? { head: m.head, width: m.col.width, locked: m.col.locked, tint: m.col.tint, tinted: m.col.tinted, hidden: m.hidden.map((h) => h[1]) } : null);
+const menuOf = (m) => (m && m.col ? { head: m.head, width: m.col.width, locked: m.col.locked, tint: m.col.tint, tinted: m.col.tinted, filtered: m.col.filtered, hidden: m.hidden.map((h) => h[1]) } : null);
 /** 「表示列」の窓の、比べる物（作り方・変換表・書き出しなど、まだ移していない段は比べない。列の右クリックの面は、移した項目だけ） */
 const LATER = /作り方|新しい列|複製|削除|式を外す/;
 const panelOf = (p) => { if (!p) return null; const [v, m] = p, d = v.detail;
@@ -48,10 +48,16 @@ const panelOf = (p) => { if (!p) return null; const [v, m] = p, d = v.detail;
     menu: m && [m.head, ...m.rows.flatMap((r) => (r.Item ? [[r.Item.label, r.Item.disabled]] : []))] }; };
 /** 「表の見せ方」の面の、比べる物（並び・まとめ と そのほか は、まだ移していない） */
 const viewOf = (v) => (v ? { pad: v.look.pad, gap: v.look.gap, over: v.look.over, pack: v.pack ?? -1, none: v.look.freeze === 0, heads: v.heads, sample: v.sample } : null);
+/** 「値で絞る」の面の、比べる物 */
+const said = (bits) => (bits || []).map((b) => Object.values(b)[0]).join("").replace(/\s+/g, " ").trim();
+const filterOf = (p) => { if (!p) return null; const v = p.vf, c = v.conds;
+  return { head: `${p.label}|${p.state}`, sort: p.list.sort, locked: p.list.locked, search: v.search, add: v.add, all: v.wait || v.err ? "" : `${v.all_label}${{ On: "*", Mixed: "~", Off: "" }[v.all]}`,
+    rows: v.rows.map((r) => `${r.label}${r.count ?? ""}${r.on ? "*" : ""}${r.zero ? "0" : ""}`), err: v.err, more: v.more || "",
+    conds: c && { open: c.open, small: c.small, rows: c.open ? c.rows.map((r) => `${r.op}|${r.value}|${r.off ? "-" : ""}|${said(r.read)}${r.hits || ""}`) : [], add: c.open ? c.add || "" : "" }, ok: p.ok, clear: p.clear }; };
 /** GPUI の見せる値を、比べる形に */
 const gOf = (v) => ({ count: v.count, fresh: clock(v.fresh[0]), table: v.table, note: v.note,
   cols: v.cols.map((c) => [c.label, c.sort ? (c.sort[1] ? "desc" : "asc") : "", c.lot, Math.round(c.width)]),
-  locked: v.cols.filter((c) => c.locked).map((c) => c.label), tints: Object.fromEntries(v.cols.filter((c) => c.tint != null).map((c) => [c.label, c.tint])), menu: menuOf(v.menu), panel: panelOf(v.panel), look: v.look, view: viewOf(v.view), rows: Object.fromEntries(v.rows.map(([i, r]) => [i, r && r.map((x) => x.trim())])) });
+  locked: v.cols.filter((c) => c.locked).map((c) => c.label), tints: Object.fromEntries(v.cols.filter((c) => c.tint != null).map((c) => [c.label, c.tint])), menu: menuOf(v.menu), panel: panelOf(v.panel), look: v.look, view: viewOf(v.view), conds: v.conds.map((c) => `${c.column} ${c.words}`), short: v.short, filter: filterOf(v.filter), rows: Object.fromEntries(v.rows.map(([i, r]) => [i, r && r.map((x) => x.trim())])) });
 
 /** Web の印（GPUI の押せる物の名前 → 今の画面の要素） */
 const sel = (name) => {
@@ -66,6 +72,12 @@ const inMenu = (name) => {
   const [k, v] = [name.slice(0, name.indexOf("=")), JSON.stringify(name.slice(name.indexOf("=") + 1))];
   return { cm: `.ll-colmenu [data-a=${v}]`, "cm-show": `.ll-colmenu [data-show=${v}]`, "cm-tint": `.ll-colmenu .cm-tint[aria-label=${v}]`, lw: `#llHead th[data-col=${v}] .col-resize` }[k] || null;
 };
+/** 見出しの下の ▾・「値で絞る」の面の中・効いている条件 */
+const inFilter = (name) => {
+  const [k, v] = name.split(/=(.*)/s), q = JSON.stringify(v ?? "");
+  return { lf: `#llHead th[data-fcol=${q}] .ll-fbtn`, llCondBtn: "#llCondBtn", condx: `[data-cond-x=${q}]`, llClearFilters: "#llClearFilters", "vf-v": `.vf-pop [data-vf-v=${q}]`, "vf-sort": `.vf-pop [data-vf-sort=${q}]`,
+    "vf-op": `.vf-crow[data-i=${q}] [data-vf-op]`, "vf-val": `.vf-crow[data-i=${q}] [data-vf-val]`, "vf-cdel": `[data-vf-cdel=${q}]` }[k] || (/^vf-/.test(k) ? `.vf-pop [data-${k}]` : null);
+};
 /** 引いて置く（先の決まりは道具 scene.rs の dnd と同じ: +60 は横へ、|left・|right は先の左の端・右 1/4。hold は放さない） */
 async function drag(page, rest, hold) {
   const [from, to0] = rest.split(">"), [to, at] = to0.split("|"), box = async (n) => page.locator(sel(n) || inMenu(n)).first().boundingBox();
@@ -79,7 +91,7 @@ async function drag(page, rest, hold) {
   await page.mouse.up();
   await sleep(400);   // 今の画面は、幅を放してから 0.3 秒後に確かめる
 }
-const calm = async (page) => { await sleep(400); await page.waitForFunction(() => !document.querySelector("#lotListScreen.is-loading"), null, { timeout: 30000 }); await sleep(150); };
+const calm = async (page) => { await sleep(400); await page.waitForFunction(() => !document.querySelector("#lotListScreen.is-loading") && !document.querySelector(".vf-pop .vf-wait"), null, { timeout: 30000 }); await sleep(150); };
 async function press(page, st) {
   const [, kind, rest] = st.match(/^(?:(type|pick|ask|shift|ctrl|wheel|dnd|hold|right|dbl|key):)?(.*)$/);
   // 送るのは、比べるときに GPUI と同じ行まで送って読むので、ここではしない（送る量の決まりは画面ごとに違う）
@@ -87,12 +99,14 @@ async function press(page, st) {
   if (kind === "dnd" || kind === "hold") { await drag(page, rest, kind === "hold"); await calm(page); return; }
   if (kind === "key") { await page.keyboard.press({ escape: "Escape", enter: "Enter", f2: "F2", up: "ArrowUp", left: "ArrowLeft", right: "ArrowRight", down: "ArrowDown", "alt+up": "Alt+ArrowUp", "alt+down": "Alt+ArrowDown", "shift+f10": "Shift+F10" }[rest]); await calm(page); return; }
   const at = kind === "type" || kind === "ask" ? rest.lastIndexOf("=") : kind === "pick" ? rest.indexOf("|") : rest.length, name = rest.slice(0, at), text = rest.slice(at + 1);
-  const css = sel(name) || inMenu(name);
+  const css = sel(name) || inMenu(name) || inFilter(name);
   if (!css || !(await page.locator(css).count())) throw new Error(`押す所「${st}」がありません`);
   const el = page.locator(css).first();
   if (kind === "ask") { page.once("dialog", (d) => d.accept(text)); await el.click(); }
   else if (kind === "type") await el.fill(text);
   else if (kind === "pick") await el.selectOption(text);
+  // 帯の中へ送ってから（横に送った先の列の ▾ は、送り終えた所を押す）
+  else if (/^lf=/.test(name)) { await el.scrollIntoViewIfNeeded(); await el.click(); }
   else if (kind === "right") await el.click({ button: "right" });
   else if (kind === "dbl") await el.dblclick();
   else await el.click({ shift: { modifiers: ["Shift"] }, ctrl: { modifiers: ["Control"] } }[kind] || {});
@@ -108,7 +122,7 @@ async function webOf(page, want) {
     const rgb = (th) => getComputedStyle(th).backgroundColor.match(/\d+/g).slice(0, 3).reduce((a, v) => a * 256 + +v, 0);
     const m = $(".ll-colmenu"), lab = (k) => [...m.querySelectorAll(".cm-label")].map((e) => t(e)).find((x) => x.startsWith(k)) || "", on = m && [...m.querySelectorAll(".cm-tint")].findIndex((b) => b.classList.contains("is-on"));
     const menu = m && { head: t(m.querySelector(".cm-head")), width: lab("幅: ").slice(3), locked: t(m.querySelector("[data-a=lock]")) === "幅の固定を解く", tint: on < 0 ? null : on,
-      tinted: +(t(m.querySelector("[data-a=untintAll]")).match(/（(\d+)列/)?.[1] || 0), hidden: [...m.querySelectorAll("[data-show]")].map((b) => t(b).slice(1, -4)) };
+      filtered: !!m.querySelector("[data-a=unfilter]"), tinted: +(t(m.querySelector("[data-a=untintAll]")).match(/（(\d+)列/)?.[1] || 0), hidden: [...m.querySelectorAll("[data-show]")].map((b) => t(b).slice(1, -4)) };
     const P = $("#llColumnPanel"), up = P && !P.hidden, tm = $(".tpa-menu"), ck = (n) => $(`input[name=${n}]:checked`)?.value ?? "", tip = (e, k) => (e ? e.title.replace(/^変えたこと: /, "") : k);
     const card = up && $("#lcDetail .lc-card"), dd = (k) => t([...card.querySelectorAll("dt")].find((e) => t(e) === k)?.nextElementSibling), now = up && $(".lc-step[data-step=look] .lc-now");
     const panel = up ? { title: t($("#lcTitle")), chips: [...document.querySelectorAll("#lcChips [data-chip]")].map((b) => [t(b), b.classList.contains("is-on")]), q: t($("#lcChips .lc-q")).replace(/ ?× 外す$/, ""),
@@ -122,7 +136,15 @@ async function webOf(page, want) {
     const look = { pad: at("--ll-cell-padx"), over: G.dataset.overflow || "ellipsis", gap: [1, 2, 4, 7, 11].indexOf(at("--ll-row-pad")), freeze: heads.filter((th) => getComputedStyle(th).left !== "auto").length };
     const view = V && !V.hidden ? { pad: +V.querySelector("#llCellPad").value, gap: +V.querySelector("#llGap").value - 1, over: ["ellipsis", "clip", "wrap"][picked("button[data-ov]")], pack: picked("[data-pack]"),
       none: V.querySelector("[data-freeze='0']").getAttribute("aria-pressed") === "true", heads: [...V.querySelectorAll(".vm-fz")].map((b) => [t(b).replace("📌", "").trim(), b.classList.contains("is-on"), !b.disabled]), sample: t(V.querySelector(".is-now .vm-cell")) } : null;
-    return { look, view, menu, panel, locked: heads.filter((th) => th.querySelector(".is-locked")).map(name), tints: Object.fromEntries(heads.filter((th) => th.dataset.col in tinted).map((th) => [name(th), rgb(th)])),
+    // 効いている条件（ボタンの説明の行）・見出しの下の段の字・開いている「値で絞る」の面
+    const conds = $("#llCondBtn").title.split("\n").slice(1, -1), short = [...document.querySelectorAll("#llHead .ll-frow th")].map((th) => t(th.querySelector("span")));
+    const F = $(".vf-pop"), all = F && F.querySelector("[data-vf-all]"), cd = F && F.querySelector(".vf-conds"), of = (s) => t(F.querySelector(s));
+    const filter = F && { head: `${of(".vf-head b")}|${of(".vf-state")}`, sort: F.querySelector("[data-vf-sort].on")?.dataset.vfSort ?? "", locked: of(".vf-locked").replace(/^固定: /, ""),
+      search: F.querySelector("[data-vf-search]").value, add: F.querySelector("[data-vf-addmode]")?.checked ?? null, all: all ? `${t(all.parentNode)}${all.checked ? "*" : all.indeterminate ? "~" : ""}` : "",
+      rows: [...F.querySelectorAll(".vf-it")].map((l) => `${t(l.querySelector(".vf-lab"))}${t(l.querySelector(".vf-n b"))}${l.querySelector("input").checked ? "*" : ""}${l.classList.contains("is-zero") ? "0" : ""}`), err: of(".vf-err"), more: of(".vf-more"),
+      conds: cd && { open: cd.classList.contains("is-open"), small: t(cd.querySelector(".vf-ctog small")), rows: [...cd.querySelectorAll(".vf-crow")].map((r) => `${r.querySelector("[data-vf-op]").value}|${r.querySelector("[data-vf-val]").value}|${r.querySelector("[data-vf-val]").disabled ? "-" : ""}|${t(r.querySelector(".vf-read"))}`),
+        add: t(cd.querySelector("[data-vf-cadd]")) }, ok: !F.querySelector("[data-vf-ok]").disabled, clear: !F.querySelector("[data-vf-clear]").disabled };
+    return { conds, short, filter, look, view, menu, panel, locked: heads.filter((th) => th.querySelector(".is-locked")).map(name), tints: Object.fromEntries(heads.filter((th) => th.dataset.col in tinted).map((th) => [name(th), rgb(th)])),
       count: t($("#llCount")), fresh: t($("#llFresh")), table: $("#llTable").value,
       note: note.hidden ? "" : [...note.childNodes].filter((x) => !(x.className || "").includes("ll-note-acts")).map((x) => x.textContent).join("").trim(),
       cols: heads.map((th, i) => [name(th), th.dataset.sort || "", th.classList.contains("ll-lotcol"), w[i]]) };

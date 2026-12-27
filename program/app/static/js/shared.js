@@ -168,7 +168,7 @@
     ["within_days", "日以内（今日から）", "日付"], ["within_weeks", "週間以内（今日から）", "日付"], ["within_months", "か月以内（今日から）", "日付"], ["within_years", "年以内（今日から）", "日付"],
   ];
   const OP_GROUPS = { 字: "字で比べる（* ? が使えます）", 数: "数で比べる", 空欄: "空かどうか", 日付: "日付（今日から）" };
-  const OP_SIGN = { gt: ">", gte: ">=", lt: "<", lte: "<=" };
+  const OP_SIGN = { gt: ">", gte: "≧", lt: "<", lte: "≦" };
   const TEXT_OPS = new Set(FILTER_OPS.filter((x) => x[2] === "字").map((x) => x[0]));
   const REL_UNIT = { within_days: "日", within_weeks: "週間", within_months: "か月", within_years: "年" };
   const opLabel = (op) => (FILTER_OPS.find((x) => x[0] === op) || [op, op])[1];
@@ -184,7 +184,7 @@
   /** 値を選ぶ条件（op "in"。値の並びの JSON）の短い字: 「CR1・CR2 ほか 3」（版 3.45.0。列の値のチェックで絞る） */
   const inText = (f) => { let v = []; if (f.op === "tuple_in") v = f.names || []; else try { v = JSON.parse(f.value || "[]"); } catch (_) { /* 読めない並び */ } v = Array.isArray(v) ? v.map((x) => (x === "" ? "（空欄）" : String(x))) : [];
     return v.length ? v.slice(0, 2).join("・") + (v.length > 2 ? ` ほか ${v.length - 2}` : "") : "（どれも選んでいません）"; };
-  /** 条件の短い字（「列 中身」の形。中身は 字:「CR」で始まらない・一致: = 汚れ（値を選ぶ条件と同じ記号）・数: >= 3000・空欄: が空欄） */
+  /** 条件の短い字（「列 中身」の形。中身は 字:「CR」で始まらない・一致: = 汚れ（値を選ぶ条件と同じ記号）・数: ≧ 3000・空欄: が空欄） */
   const condLabel = (f) => (f.op === "in" || f.op === "tuple_in" ? `${f.column} = ${inText(f)}` : f.op in REL_UNIT ? `${f.column} ${relText(f)}`
     : noValueOp(f.op) ? `${f.column} ${opLabel(f.op)}` : f.op === "eq" || f.op === "neq" ? `${f.column} ${f.op === "eq" ? "=" : "≠"} ${f.value}`
     : TEXT_OPS.has(f.op) ? `${f.column} 「${f.value}」${opLabel(f.op)}` : `${f.column} ${opShort(f.op)} ${f.value}`);

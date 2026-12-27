@@ -6,6 +6,7 @@ use super::list::{ListView, BAR};
 use crate::memo;
 use crate::model::list::{Col, Layout};
 use crate::model::listcols::{self, Act, HeadMenu, Tints, TINTS};
+use crate::model::listcond;
 use crate::model::tabs;
 use crate::probe::{self, Row};
 use crate::theme::{fs, pal, u, HEADER_H};
@@ -57,7 +58,7 @@ pub struct Head {
     /// 見出しを引いた後の、放した所の押下を並べ替え〈昇順・降順〉にしない
     pub moved: bool,
     /// 開いている面（右クリックした列。「隠している列」の札からなら無い）と、出す所
-    menu: Option<(Option<String>, Point<Pixels>)>,
+    pub(super) menu: Option<(Option<String>, Point<Pixels>)>,
 }
 
 impl ListView {
@@ -258,7 +259,7 @@ impl ListView {
         }
         let Some(l) = self.head.lift.as_ref().filter(|l| l.on) else { return out };
         let b = self.scroll.bounds();
-        let head = self.look().head_h();
+        let head = self.look().head_h() + super::listcond::FROW;
         let (left, top) = (b.left().as_f32(), b.top().as_f32() - HEADER_H - head);
         let moving = l.to.filter(|(i, _)| self.cols.get(*i).is_some_and(|c| c.key != l.key));
         if let Some((i, after)) = moving {
@@ -324,7 +325,11 @@ impl ListView {
     /// いま開いている面の見せる値。
     pub fn head_menu(&self) -> Option<HeadMenu> {
         let (col, _) = self.head.menu.as_ref()?;
-        Some(listcols::head_menu(&self.layout(), &self.names, &self.lot, &self.head.tints, col.as_deref()))
+        let mut m = listcols::head_menu(&self.layout(), &self.names, &self.lot, &self.head.tints, col.as_deref());
+        if let Some(c) = &mut m.col {
+            c.filtered = !listcond::of(&self.cond.fs, &c.key).is_empty();
+        }
+        Some(m)
     }
 
     /// 右クリックの面（いちばん上に浮かべる。外を押す・Esc で閉じる）。
@@ -384,6 +389,16 @@ impl ListView {
         let named = |k: &str| probe::id("cm", Some(k));
         if let Some(c) = &m.col {
             let key = || c.key.clone();
+            let (k, at) = (key(), self.head.menu.as_ref().map(|m| m.1).unwrap_or_default());
+            let pick =
+                Self::item_box("cm-filter".into(), "値で絞る…").on_click(cx.listener(move |me, _, w, cx| me.cond_open(&k, at, w, cx)));
+            d = d.child(pick, Some(named("filter")));
+            if c.filtered {
+                let k = key();
+                let off = Self::item_box("cm-unfilter".into(), "この列の絞り込みを外す");
+                d = d.child(off.on_click(cx.listener(move |me, _, _, cx| me.cond_drop(&k, cx))), Some(named("unfilter")));
+            }
+            d = d.child(div().flex_none().mx(u(8.)).my(u(4.)).h(px(1.)).bg(hex(pal::LINE_SOFT)), None);
             if c.lot {
                 let why = "この列は隠せません（検索に使うため）";
                 d = d.child(div().px(u(8.)).py(u(6.)).text_color(hex(pal::DISABLED)).child(why), None);

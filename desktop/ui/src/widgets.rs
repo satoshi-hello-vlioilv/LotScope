@@ -711,11 +711,17 @@ pub fn checkbox_in(on: bool, mixed: bool, off: bool, color: u32, size: f32) -> D
 /// 今の画面は Chromium の既定の黒い太い輪で、面の淡い調子から浮いていた〈採点 2026-12-gpui-g2c-cond〉）。
 pub fn plain_field(state: &Entity<InputState>, h: f32, size: f32, focused: bool) -> Div {
     let d = field_box(state, h, size, false).bg(hex(pal::SURFACE)).rounded(u(6.)).border_color(hex(pal::LINE));
-    if !focused {
-        return d;
+    if focused {
+        ringed(d, pal::H_INPUT)
+    } else {
+        d
     }
-    d.border_color(hex(pal::H_INPUT)).shadow(vec![BoxShadow {
-        color: alpha(pal::H_INPUT, 0.18),
+}
+
+/// 焦点の輪（枠と、外へ 3px の薄い色）。
+pub fn ringed(d: Div, color: u32) -> Div {
+    d.border_color(hex(color)).shadow(vec![BoxShadow {
+        color: alpha(color, 0.18),
         offset: point(px(0.), px(0.)),
         blur_radius: px(0.),
         spread_radius: u(3.),
