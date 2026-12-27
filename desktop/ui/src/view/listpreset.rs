@@ -5,7 +5,8 @@ use super::list::ListView;
 use super::listcond::pressed;
 use crate::memo;
 use crate::model::listcond as lc;
-use crate::model::listpreset::{self as lp, Entry, Line, Vm};
+use crate::model::listpreset::{self as lp, Entry, Kind, Line, Vm};
+use crate::model::listview as lv;
 use crate::model::tabs;
 use crate::probe::{self, Row};
 use crate::theme::{pal, u};
@@ -20,13 +21,39 @@ type Cx<'a> = Context<'a, ListView>;
 
 /// ボタンの名の幅の上限・面の幅・整える並びの列の幅（組み合わせ・固定・足す・削除）
 const NAME: f32 = 150.;
-const POP: f32 = 560.;
-const COLS: [f32; 4] = [150., 44., 62., 66.];
+const POP: f32 = 716.;
+pub(super) const MOVED: &str = "変更あり";
+const COLS: [f32; 4] = [150., 44., 66., 66.];
 
 #[derive(Clone, Copy, PartialEq)]
-enum Open {
+pub(super) enum Open {
     Pick,
     Edit,
+}
+
+/// 整える行の右のボタンの形（幅を決めて、上下の行と並びをそろえる）。
+fn row_box(t: &'static str, w: f32) -> Div {
+    let d = div().flex().flex_none().items_center().justify_center().w(u(w)).h(u(26.)).rounded(u(7.)).border_1();
+    d.border_color(hex(pal::LINE)).bg(hex(pal::SURFACE)).text_size(u(12.5)).text_color(hex(pal::H_META)).child(t)
+}
+
+pub(super) fn row_btn(t: &'static str, w: f32) -> Div {
+    row_box(t, w).hover(|s| s.bg(hex(pal::SURFACE_4)))
+}
+
+/// 「削除」と、確かめの「削除する」。
+pub(super) fn del_btn(sure: bool, w: f32) -> Div {
+    let red = |d: Div| d.bg(hex(pal::DANGER_BG)).text_color(hex(pal::DANGER)).border_color(hex(pal::DANGER)).font_weight(FontWeight::BOLD);
+    row_box(if sure { "削除する" } else { "削除" }, w)
+        .when(sure, red)
+        .hover(|s| s.bg(hex(pal::DANGER_BG)).text_color(hex(pal::DANGER)).border_color(hex(pal::DANGER)))
+}
+
+/// 見方の名を打っている所。
+#[derive(Clone, PartialEq)]
+pub(super) enum Title {
+    New,
+    Of(String),
 }
 
 /// プリセットの面でしている事。
@@ -34,8 +61,13 @@ pub struct Preset {
     open: Option<Open>,
     /// 組み合わせの名を打っている登録・消すかを確かめている登録
     naming: Option<String>,
-    sure: Option<String>,
+    pub(super) sure: Option<String>,
     field: Entity<InputState>,
+    /// 見方の名（新しく残す・付け直す）
+    pub(super) title: Option<Title>,
+    pub(super) name: Entity<InputState>,
+    /// 済んだ事の知らせ（見方の id・字・うまくいったか）
+    pub(super) done: Option<(String, String, bool)>,
 }
 
 impl Preset {
@@ -52,7 +84,24 @@ impl Preset {
             }
         })
         .detach();
-        Self { open: None, naming: None, sure: None, field }
+        let name = cx.new(|cx| InputState::new(window, cx).placeholder("名前（例: 朝の確認）"));
+        cx.subscribe_in(&name, window, |me: &mut ListView, _, ev: &InputEvent, w, cx| match ev {
+            InputEvent::PressEnter { .. } => {
+                me.view_named(cx);
+                if me.preset.title.is_none() {
+                    w.focus(&me.focus, cx);
+                }
+            }
+            // 付け直しは、ほかを押したら決める（新しく残す方は、押すまで残さない）
+            InputEvent::Blur if me.preset.title != Some(Title::New) => me.view_named(cx),
+            InputEvent::Change => {
+                me.preset.sure = None;
+                cx.notify();
+            }
+            _ => {}
+        })
+        .detach();
+        Self { open: None, naming: None, sure: None, field, title: None, name, done: None }
     }
 }
 
@@ -61,34 +110,53 @@ impl ListView {
         tabs::memo(&self.ui_state, lc::PRESETS)
     }
 
+    pub(super) fn preset_entries(&self) -> Vec<Entry> {
+        lp::entries(&self.presets(), &tabs::memo(&self.ui_state, lv::VIEWS), &self.table)
+    }
+
     fn preset_lines(&self) -> Vec<Line> {
         lp::lines(&self.presets(), &self.table, &self.cond.fs)
     }
 
     pub(super) fn preset_vm(&self) -> Vm {
-        let all = lp::entries(&self.presets(), &self.table);
+        let all = self.preset_entries();
         let memo = tabs::memo(&self.ui_state, lp::SELECTED);
         let now = lp::current(&memo, &self.table, &all);
-        let off = now.map_or(0, |e| lp::off(e, &self.cond.fs));
-        let none = ("なし".to_string(), "プリセットの条件を入れません".to_string(), now.is_none());
+        let off = now.filter(|e| e.kind != Kind::View).map_or(0, |e| lp::off(e, &self.cond.fs));
+        let shape = self.shape();
+        let moved = now.is_some_and(|e| !self.view_moved(e).is_empty());
+        let (pick, edit) = (self.preset.open == Some(Open::Pick), self.preset.open == Some(Open::Edit));
+        let leave = if now.is_some_and(|e| e.kind == Kind::View) { "（いまの形のまま、見方だけ外します）" } else { "" };
+        let none = ("なし".to_string(), format!("プリセットの条件を入れません{leave}"), now.is_none());
         let rows = || all.iter().map(|e| (e.name.clone(), lp::inside(e), now.is_some_and(|n| n.key == e.key)));
         Vm {
             name: now.map_or("なし".into(), |e| e.name.clone()),
-            note: if off > 0 { format!("{off}件外し中") } else { String::new() },
-            menu: (self.preset.open == Some(Open::Pick)).then(|| std::iter::once(none).chain(rows()).collect()),
-            edit: (self.preset.open == Some(Open::Edit)).then(|| self.preset_lines()),
+            note: match off {
+                _ if moved => MOVED.into(),
+                0 => String::new(),
+                n => format!("{n}件外し中"),
+            },
+            menu: pick.then(|| std::iter::once(none).chain(rows()).collect()),
+            edit: edit.then(|| self.preset_lines()),
+            now: pick.then(|| lv::tags(&lv::captured(&shape, &self.table))),
+            views: edit.then(|| all.iter().filter(|e| e.kind == Kind::View).map(|e| (e.name.clone(), lp::inside(e))).collect()),
         }
     }
 
-    fn preset_show(&mut self, open: Option<Open>, cx: &mut Cx) {
-        (self.preset.open, self.preset.naming, self.preset.sure) = (open, None, None);
+    pub(super) fn preset_close(&mut self, cx: &mut Cx) {
+        self.preset_show(None, cx);
+    }
+
+    pub(super) fn preset_show(&mut self, open: Option<Open>, cx: &mut Cx) {
+        (self.preset.open, self.preset.naming, self.preset.sure, self.preset.title) = (open, None, None, None);
+        self.preset.done = None;
         cx.notify();
     }
 
     /// Esc: 名を打つのをやめる → 面を閉じる。閉じたら true。
     pub(super) fn preset_esc(&mut self, window: &mut Window, cx: &mut Cx) -> bool {
         let had = self.preset.open.is_some();
-        let next = if self.preset.naming.is_some() { self.preset.open } else { None };
+        let next = if self.preset.naming.is_some() || self.preset.title.is_some() { self.preset.open } else { None };
         if had {
             self.preset_show(next, cx);
             window.focus(&self.focus, cx);
@@ -97,14 +165,22 @@ impl ListView {
     }
 
     /// 切り替える（前の物の条件は外し、手で足した条件と固定の条件は残す）。
-    fn preset_switch(&mut self, to: Option<Entry>, cx: &mut Cx) {
-        let all = lp::entries(&self.presets(), &self.table);
+    pub(super) fn preset_switch(&mut self, to: Option<Entry>, window: &mut Window, cx: &mut Cx) {
+        let all = self.preset_entries();
         let memo = tabs::memo(&self.ui_state, lp::SELECTED);
         let fs = lp::switched(&self.cond.fs, lp::current(&memo, &self.table, &all), to.as_ref());
-        let next = lp::select(&memo, &self.table, to.as_ref().map_or("", |e| &e.key));
-        memo::set(cx, &mut self.ui_state, lp::SELECTED, &next);
+        self.preset_select(to.as_ref().map_or("", |e| &e.key), cx);
         self.preset_show(None, cx);
+        if let Some(e) = to.filter(|e| e.kind == Kind::View) {
+            return self.view_apply(&e.view, window, cx);
+        }
         self.set_conds(fs, cx);
+    }
+
+    /// 選んでいる物の覚えを替える（空の鍵は「なし」）。
+    pub(super) fn preset_select(&mut self, key: &str, cx: &mut Cx) {
+        let next = lp::select(&tabs::memo(&self.ui_state, lp::SELECTED), &self.table, key);
+        memo::set(cx, &mut self.ui_state, lp::SELECTED, &next);
     }
 
     fn preset_keep(&mut self, all: &Value, cx: &mut Cx) {
@@ -182,13 +258,19 @@ impl ListView {
 
     fn preset_pop(&self, vm: &Vm, window: &Window, cx: &mut Cx) -> Option<AnyElement> {
         let edit = self.preset.open? == Open::Edit;
-        let some = lp::of(&self.presets(), &self.table).next().is_some();
+        let some = !self.preset_entries().is_empty();
         let (title, note, turn) = if !some {
-            ("プリセット", "登録した条件に、押すだけで切り替えられます", "")
+            ("プリセット", "登録した条件や、保存した見方に、押すだけで切り替えられます", "")
         } else if edit {
-            ("登録した条件を整える", "同じ名を付けた条件は、まとめて切り替えられます", "‹ 切り替えへ戻る")
+            // あるものだけを名指す（見方だけのとき・条件だけのとき・両方）
+            let note = match (vm.views.as_ref().is_some_and(|v| !v.is_empty()), vm.edit.as_ref().is_some_and(|e| !e.is_empty())) {
+                (true, false) => "見方の名前・上書き・削除",
+                (false, _) => "条件の組み合わせ・固定・削除",
+                _ => "見方の名前・上書きと、条件の組み合わせ・固定",
+            };
+            ("プリセットを整える", note, "‹ 切り替えへ戻る")
         } else {
-            ("プリセット", "押すと切り替わります（足すのではなく入れ替え）", "組み合わせ・固定を整える")
+            ("プリセット", "押すと切り替わります（足すのではなく入れ替え）", "名前や組み合わせを整える")
         };
         let turn = link_btn(turn).id("ll-pturn").cursor_pointer().on_click(cx.listener(move |me, _, _, cx| {
             me.preset_show(Some(if edit { Open::Pick } else { Open::Edit }), cx);
@@ -201,15 +283,28 @@ impl ListView {
         }
         let body = match (&vm.menu, &vm.edit) {
             _ if !some => {
-                let how = "登録した条件はまだありません。列の ▾ で絞ってから、「条件 ▾」の並びの「☆ 登録」を押すと、ここに並びます。";
+                let how = "まだ何もありません。いまの形を下のボタンで保存するか、「条件 ▾」の並びの「☆ 登録」で条件を登録すると、ここに並びます。";
                 div().text_color(hex(pal::MUTED)).line_height(u(20.)).child(how)
             }
             (Some(rows), _) => self.preset_picks(rows, cx),
-            (_, Some(rows)) => self.preset_edits(rows, window, cx),
+            (_, Some(rows)) => {
+                let views = self.view_edits(vm, window, cx);
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(u(10.))
+                    .children(views)
+                    .children((!rows.is_empty()).then(|| self.preset_edits(rows, window, cx)))
+            }
             _ => div(),
         };
         let mut b = pop_box(POP).child(head.done()).child(div().id("ll-plist").max_h(u(400.)).overflow_y_scroll().child(body));
-        if some && edit {
+        // 整える面で全部消したときも、保存するボタンを出す（案内の先が要る）
+        let now = vm.now.clone().or_else(|| (!some).then(|| lv::tags(&lv::captured(&self.shape(), &self.table))));
+        if let Some(now) = &now {
+            b = b.child(self.view_now(now, vm, window, cx));
+        }
+        if vm.edit.as_ref().is_some_and(|e| !e.is_empty()) {
             let t = "「固定」にした条件は、この表を開くたびに入り、切り替えても入ったままです";
             b = b.child(
                 div().pt(u(8.)).border_t_1().border_color(hex(pal::LINE_SOFT)).text_size(u(12.)).text_color(hex(pal::MUTED)).child(t),
@@ -230,27 +325,32 @@ impl ListView {
 
     /// 切り替える物の並び（なし → 組み合わせ → 1 件ずつ）。
     fn preset_picks(&self, rows: &[(String, String, bool)], cx: &mut Cx) -> Div {
-        let all = lp::entries(&self.presets(), &self.table);
+        let all = self.preset_entries();
         let mut out = Row::new(div().flex().flex_col().gap(u(2.)));
         let mut last = None;
         for (i, (name, inside, on)) in rows.iter().enumerate() {
             let e = i.checked_sub(1).and_then(|i| all.get(i)).cloned();
-            let kind = e.as_ref().map(|e| e.group);
+            let kind = e.as_ref().map(|e| e.kind);
             if kind != last {
-                let t = if kind == Some(true) { "組み合わせ" } else { "登録した条件（1 件ずつ）" };
+                let t = match kind {
+                    Some(Kind::View) => "保存した見方（条件・並べ替えなどがまるごと、その形になります）",
+                    Some(Kind::Group) => "組み合わせ",
+                    _ => "登録した条件（1 件ずつ）",
+                };
                 let t = div().pt(u(8.)).pb(u(2.)).text_size(u(12.)).font_weight(FontWeight::BOLD).text_color(hex(pal::MUTED)).child(t);
                 out = out.child(t, None);
                 last = kind;
             }
             // 1 件ずつの物は、名と中身が同じ字になるので、中身は組み合わせだけに
-            let inside = (kind != Some(false) || !inside.ends_with(name.as_str())).then(|| inside.clone());
+            let inside = (kind != Some(Kind::One) || !inside.ends_with(name.as_str())).then(|| inside.clone());
             let r =
                 div().id(("ll-pk", i)).flex().items_center().gap(u(9.)).min_h(u(32.)).px(u(8.)).py(u(4.)).rounded(u(7.)).cursor_pointer();
             let r = r.when(*on, |d| d.bg(hex(pal::LL_PALE))).hover(|s| s.bg(hex(pal::SURFACE_4)));
             let words = div().flex().flex_col().flex_1().min_w_0().child(line(name.clone()).font_weight(FontWeight::BOLD));
             let words = words.children(inside.map(|t| line(t).text_size(u(12.)).text_color(hex(pal::MUTED))));
             // 選んでいる物から外した条件（この行をもう 1 回押すと、また入る）
-            let left = e.as_ref().filter(|_| *on).map(|e| (e.group, lp::missing(e, &self.cond.fs))).filter(|t| !t.1.is_empty());
+            let one = e.as_ref().filter(|e| e.kind != Kind::View);
+            let left = one.filter(|_| *on).map(|e| (e.kind == Kind::Group, lp::missing(e, &self.cond.fs))).filter(|t| !t.1.is_empty());
             let words = words.children(left.map(|(group, t)| {
                 let what = if group {
                     format!("外し中: {t}（この行を押すと戻る）")
@@ -259,8 +359,15 @@ impl ListView {
                 };
                 div().text_size(u(12.)).line_height(u(18.)).text_color(hex(pal::AMBER_INK)).child(what)
             }));
+            // 保存した形から変えているときは、戻し方を添える
+            let moved = e.as_ref().filter(|_| *on).map(|e| self.view_moved(e)).filter(|m| !m.is_empty());
+            let words = words.children(moved.map(|m| {
+                let t = format!("いまは「{}」を変えています（この行を押すと、保存した形に戻る）", m.join("・"));
+                div().text_size(u(12.)).line_height(u(18.)).text_color(hex(pal::AMBER_INK)).child(t)
+            }));
+            let words = words.children(e.as_ref().and_then(|e| self.view_done(e)));
             // 選んでいなくても効いている物は、わけを添える
-            let live = e.as_ref().filter(|_| !*on).and_then(|e| lp::live(e, &self.cond.fs)).map(|t| {
+            let live = one.filter(|_| !*on).and_then(|e| lp::live(e, &self.cond.fs)).map(|t| {
                 let ink = if t == "固定" { pal::AMBER_INK } else { pal::LL_TEAL_DARK };
                 div().flex_none().text_size(u(12.)).text_color(hex(ink)).child(t)
             });
@@ -268,7 +375,7 @@ impl ListView {
                 .child(radio_in(*on, false, pal::H_XFER))
                 .child(words)
                 .children(live)
-                .on_click(cx.listener(move |me, _, _, cx| me.preset_switch(e.clone(), cx)));
+                .on_click(cx.listener(move |me, _, w, cx| me.preset_switch(e.clone(), w, cx)));
             out = out.child(r, Some(probe::id("pk", Some(&i.to_string()))));
         }
         out.done()
@@ -295,7 +402,7 @@ impl ListView {
 
     /// 打っている間に出す、もうある組み合わせの名（押すと入る）。
     fn preset_names(&self, cx: &mut Cx) -> Option<Div> {
-        let names = lp::entries(&self.presets(), &self.table).into_iter().filter(|e| e.group).map(|e| e.name).collect::<Vec<_>>();
+        let names = self.preset_entries().into_iter().filter(|e| e.kind == Kind::Group).map(|e| e.name).collect::<Vec<_>>();
         if names.is_empty() {
             return None;
         }
@@ -355,12 +462,11 @@ impl ListView {
             me.preset_fix(&all, &id, cx);
         }));
         d = d.child(lock, name("pm-lock"));
-        let act = |t: &'static str| div().flex().items_center().h(u(26.)).child(t);
         if l.on {
-            d = d.child(act("適用中").w(u(COLS[2])).text_size(u(12.)).text_color(hex(pal::LL_TEAL_DARK)), None);
+            d = d.child(div().flex_none().w(u(COLS[2])).text_size(u(12.)).text_color(hex(pal::LL_TEAL_DARK)).child("適用中"), None);
         } else {
             let conds = l.conds.clone();
-            let b = link_btn("足す").id(("ll-pma", i)).w(u(COLS[2])).cursor_pointer();
+            let b = row_btn("足す", COLS[2]).id(("ll-pma", i)).cursor_pointer();
             let b = b.on_click(cx.listener(move |me, _, _, cx| {
                 let mut fs = me.cond.fs.clone();
                 lp::add(&mut fs, &conds);
@@ -369,11 +475,7 @@ impl ListView {
             d = d.child(b, name("pm-apply"));
         }
         let (id, sure) = (l.id.clone(), self.preset.sure.as_deref() == Some(l.id.as_str()));
-        let del =
-            act(if sure { "削除する" } else { "削除" }).id(("ll-pmd", i)).w(u(COLS[3])).justify_center().rounded(u(6.)).cursor_pointer();
-        let del = del.text_color(hex(if sure { pal::DANGER } else { pal::MUTED }));
-        let del = del.hover(|s| s.bg(hex(pal::DANGER_BG)).text_color(hex(pal::DANGER)));
-        let del = del.when(sure, |d| d.bg(hex(pal::DANGER_BG)).font_weight(FontWeight::BOLD)).on_click(cx.listener(move |me, _, _, cx| {
+        let del = del_btn(sure, COLS[3]).id(("ll-pmd", i)).cursor_pointer().on_click(cx.listener(move |me, _, _, cx| {
             if me.preset.sure.as_deref() != Some(id.as_str()) {
                 (me.preset.sure, me.preset.naming) = (Some(id.clone()), None);
                 return cx.notify();

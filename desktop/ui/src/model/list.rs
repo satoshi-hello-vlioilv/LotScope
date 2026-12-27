@@ -11,6 +11,7 @@ use std::ops::Range;
 
 /// 並べ替えのキーの上限（中身の決まりと同じ）。
 pub const MAX_SORTS: usize = 4;
+pub const SORTS: &str = "tpa.lotlist.sorts.v1";
 /// 列の幅を中身から決めるときの下限と上限。
 const AUTO: (f32, f32) = (30., 320.);
 /// ロット番号の横の虫眼鏡のぶん。
@@ -96,6 +97,16 @@ impl Layout {
         self.0["names"][c].as_str().filter(|n| !n.is_empty()).unwrap_or(c)
     }
 
+    /// 列の書式（無ければ null）。
+    pub fn format(&self, c: &str) -> &Value {
+        &self.0["formats"][c]
+    }
+
+    /// セルに出す字（列の書式を当てた字）。
+    pub fn shown(&self, row: &Value, c: &str) -> String {
+        super::colfmt::apply(self.format(c), &text(row, c))
+    }
+
     /// 出す列を並びの順に。ロット番号は隠せない。
     pub fn visible(&self, cols: &[String], lot: &str) -> Vec<String> {
         let hidden = self.list("hidden");
@@ -121,7 +132,7 @@ impl Layout {
     /// データと見出しの揃え（決めていなければ、数の書式の列は右・ほかは左、見出しは中央）。
     pub fn sides(&self, c: &str) -> (Side, Side) {
         let a = |k: &str| self.0["aligns"][c][k].as_str().unwrap_or("");
-        let data = Side::of(a("data")).unwrap_or(match self.0["formats"][c]["kind"].as_str() {
+        let data = Side::of(a("data")).unwrap_or(match self.format(c)["kind"].as_str() {
             Some("number") => Side::Right,
             _ => Side::Left,
         });
@@ -135,7 +146,7 @@ impl Layout {
         if let Some(w) = self.hand(c) {
             return (w, true);
         }
-        let texts: Vec<String> = rows.iter().take(40).map(|r| text(r, c)).collect();
+        let texts: Vec<String> = rows.iter().take(40).map(|r| self.shown(r, c)).collect();
         let mut ws: Vec<f32> = texts.iter().map(|t| measure(t, 13.5, false)).collect();
         ws.sort_by(f32::total_cmp);
         let filled: Vec<&str> = texts.iter().map(|t| t.trim()).filter(|t| !t.is_empty()).collect();
@@ -241,7 +252,7 @@ pub fn click_sort(sorts: &[Sort], column: &str, shift: bool) -> Result<Vec<Sort>
     Ok(out)
 }
 
-fn sorts_json(sorts: &[Sort]) -> Value {
+pub(super) fn sorts_json(sorts: &[Sort]) -> Value {
     sorts.iter().map(|s| json!({"column": s.column, "dir": if s.desc { "desc" } else { "asc" }})).collect()
 }
 

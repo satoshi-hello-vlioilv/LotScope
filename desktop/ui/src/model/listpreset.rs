@@ -29,35 +29,46 @@ pub fn of<'a>(presets: &'a Value, table: &'a str) -> impl Iterator<Item = &'a Va
     presets.as_array().into_iter().flatten().filter(move |p| p["table"] == table)
 }
 
-/// 切り替える物 1 つ（組み合わせ、または登録した条件 1 件）。
-#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+/// 切り替える物の種類（保存した見方は、まるごと入れ替わる）。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Kind {
+    View,
+    Group,
+    One,
+}
+
+/// 切り替える物 1 つ（保存した見方・組み合わせ・登録した条件 1 件）。
+#[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
     pub key: String,
     pub name: String,
-    pub group: bool,
-    #[serde(skip)]
+    pub kind: Kind,
     pub conds: Vec<Value>,
+    /// 保存した見方の中身（ほかは null）
+    pub view: Value,
 }
 
-/// 切り替えに並べる物: 組み合わせ（最初に出てきた順）→ 1 件ずつ。
-pub fn entries(presets: &Value, table: &str) -> Vec<Entry> {
-    let mut out: Vec<Entry> = Vec::new();
+/// 切り替えに並べる物: 保存した見方 → 組み合わせ（最初に出てきた順）→ 1 件ずつ。
+pub fn entries(presets: &Value, views: &Value, table: &str) -> Vec<Entry> {
+    let make = |kind, head: &str, id: &str, name: String, p: &Value| Entry {
+        key: format!("{head}:{id}"),
+        name,
+        kind,
+        conds: filters(p),
+        view: if kind == Kind::View { p.clone() } else { Value::Null },
+    };
+    let mut out: Vec<Entry> = of(views, table).map(|v| make(Kind::View, "v", &text(v, "id"), text(v, "name"), v)).collect();
     for p in of(presets, table) {
         let g = text(p, "group");
         if g.is_empty() {
             continue;
         }
-        match out.iter_mut().find(|e| e.name == g) {
+        match out.iter_mut().find(|e| e.kind == Kind::Group && e.name == g) {
             Some(e) => e.conds.extend(filters(p)),
-            None => out.push(Entry { key: format!("g:{g}"), name: g, group: true, conds: filters(p) }),
+            None => out.push(make(Kind::Group, "g", &g, g.clone(), p)),
         }
     }
-    out.extend(of(presets, table).map(|p| Entry {
-        key: format!("p:{}", text(p, "id")),
-        name: text(p, "name"),
-        group: false,
-        conds: filters(p),
-    }));
+    out.extend(of(presets, table).map(|p| make(Kind::One, "p", &text(p, "id"), text(p, "name"), p)));
     out
 }
 
@@ -78,8 +89,9 @@ pub fn select(memo: &Value, table: &str, key: &str) -> Value {
 }
 
 /// 切り替えた後の条件: 前の物の条件を外し、次の物の条件を入れる。手で足した条件と固定の条件はそのまま。
+/// 保存した見方から離れるときは、いまの形のまま（外さない）。
 pub fn switched(fs: &[Value], from: Option<&Entry>, to: Option<&Entry>) -> Vec<Value> {
-    let drop = from.map_or(&[][..], |e| &e.conds);
+    let drop = from.filter(|e| e.kind != Kind::View).map_or(&[][..], |e| &e.conds);
     let mut out: Vec<Value> = fs.iter().filter(|f| locked(f) || !holds(drop, f)).cloned().collect();
     add(&mut out, to.map_or(&[][..], |e| &e.conds));
     out
@@ -119,8 +131,11 @@ pub fn saved<'a>(presets: &'a Value, table: &'a str, f: &Value) -> Option<&'a Va
     of(presets, table).find(|p| matches!(p["filters"].as_array().map(Vec::as_slice), Some([x]) if same(x, f)))
 }
 
-/// 「2条件 ／ 設備 = CR1 ・ 重量 ≧ 5」（切り替える物の中身）。
+/// 「2条件 ／ 設備 = CR1 ・ 重量 ≧ 5」（切り替える物の中身。保存した見方は、入っている物の数）。
 pub fn inside(e: &Entry) -> String {
+    if e.kind == Kind::View {
+        return super::listview::tags(&e.view).join("・");
+    }
     let words: Vec<String> = e.conds.iter().map(vf::cond_label).collect();
     format!("{}条件 ／ {}", e.conds.len(), words.join(" ・ "))
 }
@@ -156,6 +171,9 @@ pub struct Vm {
     /// 切り替えの並び: 名・中身・選んでいるか（先頭は「なし」）
     pub menu: Option<Vec<(String, String, bool)>>,
     pub edit: Option<Vec<Line>>,
+    /// いまの形に入っている物（切り替えの面）と、整える見方（名・入っている物）
+    pub now: Option<Vec<String>>,
+    pub views: Option<Vec<(String, String)>>,
 }
 
 /// 条件を 1 つ登録する（もうあれば何もしない）。新しい物を先頭に。
@@ -222,9 +240,17 @@ mod tests {
             {"id": "c", "name": "合金 = A", "table": "仕掛", "filters": [eq("合金", "A")], "group": ""}])
     }
 
+    fn views() -> Value {
+        json!([{"id": "v", "name": "朝", "table": "仕掛", "filters": [eq("客先", "Z")]}, {"id": "w", "name": "昼", "table": "別の表"}])
+    }
+
     #[test]
     fn switching_takes_out_only_what_the_last_one_put_in() {
-        let e = entries(&all(), "仕掛");
+        let mut e = entries(&all(), &views(), "仕掛");
+        // 見方から離れるときは、その条件を外さない
+        let v = e.remove(0);
+        assert_eq!((v.key.as_str(), v.kind, inside(&v).starts_with("条件 1・")), ("v:v", Kind::View, true));
+        assert_eq!(switched(&v.conds, Some(&v), None), v.conds);
         let see: Vec<_> = e.iter().map(|e| (e.key.as_str(), e.conds.len())).collect();
         assert_eq!(see, [("g:朝", 2), ("p:a", 1), ("p:b", 1), ("p:c", 1)]);
         let mut fixed = eq("設備", "CR1");
@@ -267,6 +293,6 @@ mod tests {
         assert_eq!(settled(&[eq("設備", "CR1")], &two, "仕掛", "a").len(), 1, "手で外したほかの固定は入れ直さない");
         let g = grouped(&all(), "c", &format!(" {} ", "あ".repeat(50)));
         assert_eq!(g[3]["group"].as_str().unwrap().chars().count(), GROUP);
-        assert_eq!(entries(&removed(&all(), "a"), "仕掛")[0].conds.len(), 1);
+        assert_eq!(entries(&removed(&all(), "a"), &Value::Null, "仕掛")[0].conds.len(), 1);
     }
 }

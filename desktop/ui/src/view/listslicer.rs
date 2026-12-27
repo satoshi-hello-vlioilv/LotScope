@@ -95,7 +95,7 @@ impl ListView {
         sl::cards(&self.slicer_memo(), &self.table)
     }
 
-    fn known(&self, column: &str) -> bool {
+    pub(super) fn known(&self, column: &str) -> bool {
         self.names.is_empty() || self.names.iter().any(|n| n == column)
     }
 
@@ -113,6 +113,11 @@ impl ListView {
 
     pub(super) fn slicing(&self) -> bool {
         !sl::filters(&self.cards(), "", |c| self.known(c)).is_empty()
+    }
+
+    /// 引いている途中の形を捨てる（覚えを別の所で書き換えたとき）。
+    pub(super) fn slicer_undraft(&mut self) {
+        self.slicer.draft = None;
     }
 
     fn keep_slicer(&mut self, m: &Value, cx: &mut Cx) {
