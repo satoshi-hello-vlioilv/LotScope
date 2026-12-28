@@ -1,6 +1,6 @@
 [package]
 name = "lotscope-ui"
-version = "3.211.0"
+version = "3.213.0"
 description = "LotScope の画面（GPUI）。今の WebView の画面（program/app/static）を段ごとに移す（段 G0 から。進め方は program/docs/GPUI_PLAN.md）"
 edition = "2021"
 rust-version = "1.100"
@@ -24,6 +24,10 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 serde = { version = "1", features = ["derive"] }
 # この PC の地域の時刻（写しの時刻・引き直した時刻の字）
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+# Excel（.xlsx）は XML を zip にまとめた物（model::xlsx。中身と同じ版）
+zip = { version = "9", default-features = false, features = ["deflate"] }
+# 利用者の「ダウンロード」のフォルダ（書き出したファイルの置き場。save.rs。窓の Tauri と同じ版）
+dirs = "7"
 
 [dev-dependencies]
 # 撮影の道具（examples/shoot.rs）: 窓を出さずに描いて PNG にする（wgpu の描き手・試しの仕組み）

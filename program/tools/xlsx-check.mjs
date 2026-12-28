@@ -1,9 +1,11 @@
 // 評価関数（開発用）: Excel（.xlsx）を組む部品（static/js/xlsx-writer.js）が、正しい .xlsx を書くか。
 //   node program/tools/xlsx-check.mjs [出力.xlsx]
+//   node program/tools/xlsx-check.mjs --write     新しい画面と同じ事例の表 xlsx_cases.json を書き直す
 // 日本語・空・数（先頭の 0 は字のまま）・記号（& < > "）・使えない字・長い表（列 30・行 2000）・同じシート名・色付け（セルと行の塗り。版 3.21.0）を書き、
 // 桁（版 3.50.1）: 列ごとの小数の桁を表示形式で書き、値は丸めない。
 // Python の標準の zipfile と xml で読み戻して、セルの値・型・見出しの固定・オートフィルター・シート名を突き合わせる。
 // 書いた .xlsx を残したいときは出力の場所を渡す（Excel で開いて見るため）。全部合えば終了コード 0。
+import { unzip } from "./xlsx-parts.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -30,6 +32,25 @@ const sheets = [
   { name: "桁", rows: [["設備", "重量t", "本数"], ["CR1", 972.3654, 1234.4], ["CR2", 17.9824, 5]], digits: [null, 1, 0] },
 ];
 const bytes = await ctx.XlsxWriter.build(sheets);
+// 新しい画面（GPUI。desktop/ui/src/model/xlsx.rs）と同じ事例の表（版 3.212.0）: 部品が書いた zip の中の字を、1 つずつのファイルで比べる。
+// 部品を直して答えが変わったら --write で書き直す（Rust の model::xlsx の試験が同じ表を見る）
+const CASES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../tests/fixtures/xlsx_cases.json");
+const EXTRA = [
+  { name: "空の表と名前", sheets: [{ name: "a/b[c]:*?", rows: [] }, { name: "", rows: [["見出しだけ"]] }, { name: "'引用'", rows: [["a", "b"], ["1"]] },
+    { name: "三十一字を超える長い名前のシートは切る".repeat(3), rows: [["a"], ["x"]] }, { name: "三十一字を超える長い名前のシートは切る".repeat(3), rows: [["a"], ["x"]] }] },
+  { name: "幅と数", sheets: [{ name: "幅", rows: [["ｶﾅ", "漢字の見出し", "長い"], ["ｱｲｳｴｵｶｷｸｹｺ", "全角と half", "あ".repeat(80)], [0.1, -0, 1e21], [null, "0.10", "1e+10"]], digits: [6, 2, 9] }] },
+];
+{
+  const plain = (s) => ({ ...s, ...(s.paint ? { paint: s.rows.map((r, i) => r.map((_, c) => s.paint(i, c))) } : {}) });
+  const cases = [];
+  for (const c of [{ name: "一覧・条件・色付け・桁", sheets: sheets.filter((s) => s.rows !== big) }, ...EXTRA]) {
+    cases.push({ name: c.name, sheets: c.sheets.map(plain), files: unzip(await ctx.XlsxWriter.build(c.sheets)) });
+  }
+  const text = JSON.stringify({ note: "今の画面の xlsx-writer.js が書いた答え（node program/tools/xlsx-check.mjs --write で書き直す）", cases }, null, 1) + "\n";
+  if (process.argv.includes("--write")) { fs.writeFileSync(CASES, text); console.log(`書きました: ${CASES}`); process.exit(0); }
+  if (!fs.existsSync(CASES) || fs.readFileSync(CASES, "utf8") !== text) { console.log("NG 事例の表 xlsx_cases.json が今の部品の答えと違う（--write で書き直し、Rust の model::xlsx も合わせる）"); process.exit(1); }
+  console.log("OK 事例の表 xlsx_cases.json は今の部品の答えと同じ");
+}
 // 出力の場所を渡さないときは自分で作った一時フォルダに書き、終わるとき（落ちた回も）に消す（版 3.134.0。前は /tmp に xlsx-* を毎回 1 つ残した）
 const tmp = process.argv[2] ? null : fs.mkdtempSync(path.join(os.tmpdir(), "xlsx-"));
 if (tmp) process.on("exit", () => fs.rmSync(tmp, { recursive: true, force: true }));

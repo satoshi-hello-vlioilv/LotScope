@@ -21,6 +21,8 @@ type Cx<'a> = Context<'a, ListView>;
 
 /// ボタンの名の幅の上限・面の幅・整える並びの列の幅（組み合わせ・固定・足す・削除）
 const NAME: f32 = 150.;
+/// 表示の設定の面の幅（説明が 1〜2 字だけ折れない）
+const SET: f32 = 800.;
 const POP: f32 = 716.;
 pub(super) const MOVED: &str = "変更あり";
 const COLS: [f32; 4] = [150., 44., 66., 66.];
@@ -29,6 +31,8 @@ const COLS: [f32; 4] = [150., 44., 66., 66.];
 pub(super) enum Open {
     Pick,
     Edit,
+    /// 表示の設定（この PC の見せ方の全部）のファイル・初期設定
+    Set,
 }
 
 /// 整える行の右のボタンの形（幅を決めて、上下の行と並びをそろえる）。
@@ -68,6 +72,8 @@ pub struct Preset {
     pub(super) name: Entity<InputState>,
     /// 済んだ事の知らせ（見方の id・字・うまくいったか）
     pub(super) done: Option<(String, String, bool)>,
+    /// 配られている初期設定（表示の設定の面を開いたときに読む）
+    pub(super) profile: Option<crate::model::setfile::Profile>,
 }
 
 impl Preset {
@@ -101,7 +107,7 @@ impl Preset {
             _ => {}
         })
         .detach();
-        Self { open: None, naming: None, sure: None, field, title: None, name, done: None }
+        Self { open: None, naming: None, sure: None, field, title: None, name, done: None, profile: None }
     }
 }
 
@@ -138,6 +144,7 @@ impl ListView {
             },
             menu: pick.then(|| std::iter::once(none).chain(rows()).collect()),
             edit: edit.then(|| self.preset_lines()),
+            set: self.preset.open.filter(|o| *o == Open::Set).and_then(|_| self.set_vm()),
             now: pick.then(|| lv::tags(&lv::captured(&shape, &self.table))),
             views: edit.then(|| all.iter().filter(|e| e.kind == Kind::View).map(|e| (e.name.clone(), lp::inside(e))).collect()),
         }
@@ -156,7 +163,13 @@ impl ListView {
     /// Esc: 名を打つのをやめる → 面を閉じる。閉じたら true。
     pub(super) fn preset_esc(&mut self, window: &mut Window, cx: &mut Cx) -> bool {
         let had = self.preset.open.is_some();
-        let next = if self.preset.naming.is_some() || self.preset.title.is_some() { self.preset.open } else { None };
+        let next = if self.preset.open == Some(Open::Set) && self.preset.sure.is_some() {
+            Some(Open::Set)
+        } else if self.preset.naming.is_some() || self.preset.title.is_some() {
+            self.preset.open
+        } else {
+            None
+        };
         if had {
             self.preset_show(next, cx);
             window.focus(&self.focus, cx);
@@ -257,9 +270,12 @@ impl ListView {
     }
 
     fn preset_pop(&self, vm: &Vm, window: &Window, cx: &mut Cx) -> Option<AnyElement> {
-        let edit = self.preset.open? == Open::Edit;
+        let open = self.preset.open?;
+        let (edit, set) = (open == Open::Edit, open == Open::Set);
         let some = !self.preset_entries().is_empty();
-        let (title, note, turn) = if !some {
+        let (title, note, turn) = if set {
+            ("表示の設定", "この PC の一覧の見せ方を、まとめて書き出す・読み込む・戻す", "‹ プリセットへ戻る")
+        } else if !some {
             ("プリセット", "登録した条件や、保存した見方に、押すだけで切り替えられます", "")
         } else if edit {
             // あるものだけを名指す（見方だけのとき・条件だけのとき・両方）
@@ -273,15 +289,16 @@ impl ListView {
             ("プリセット", "押すと切り替わります（足すのではなく入れ替え）", "名前や組み合わせを整える")
         };
         let turn = link_btn(turn).id("ll-pturn").cursor_pointer().on_click(cx.listener(move |me, _, _, cx| {
-            me.preset_show(Some(if edit { Open::Pick } else { Open::Edit }), cx);
+            me.preset_show(Some(if edit || set { Open::Pick } else { Open::Edit }), cx);
         }));
         let mut head = Row::new(div().flex().items_baseline().gap(u(8.)))
             .child(line(title).flex_none().text_size(u(14.)).font_weight(FontWeight::BOLD), None)
             .child(line(note).flex_1().text_size(u(12.)).text_color(hex(pal::MUTED)), None);
-        if some {
+        if some || set {
             head = head.child(turn, Some("llPresetManage".into()));
         }
         let body = match (&vm.menu, &vm.edit) {
+            _ if set => self.set_body(cx),
             _ if !some => {
                 let how = "まだ何もありません。いまの形を下のボタンで保存するか、「条件 ▾」の並びの「☆ 登録」で条件を登録すると、ここに並びます。";
                 div().text_color(hex(pal::MUTED)).line_height(u(20.)).child(how)
@@ -298,9 +315,11 @@ impl ListView {
             }
             _ => div(),
         };
-        let mut b = pop_box(POP).child(head.done()).child(div().id("ll-plist").max_h(u(400.)).overflow_y_scroll().child(body));
+        let mut b = pop_box(if set { SET } else { POP })
+            .child(head.done())
+            .child(div().id("ll-plist").max_h(u(400.)).overflow_y_scroll().child(body));
         // 整える面で全部消したときも、保存するボタンを出す（案内の先が要る）
-        let now = vm.now.clone().or_else(|| (!some).then(|| lv::tags(&lv::captured(&self.shape(), &self.table))));
+        let now = vm.now.clone().or_else(|| (!some && !set).then(|| lv::tags(&lv::captured(&self.shape(), &self.table))));
         if let Some(now) = &now {
             b = b.child(self.view_now(now, vm, window, cx));
         }
@@ -309,6 +328,13 @@ impl ListView {
             b = b.child(
                 div().pt(u(8.)).border_t_1().border_color(hex(pal::LINE_SOFT)).text_size(u(12.)).text_color(hex(pal::MUTED)).child(t),
             );
+        }
+        if !set {
+            let go = ghost_btn("表示の設定 ›").h(u(28.)).px(u(10.)).text_size(u(12.5)).id("ll-pset").cursor_pointer();
+            let go = go.on_click(cx.listener(|me, _, _, cx| me.set_open(cx)));
+            let row = Row::new(div().flex().items_center().gap(u(10.)).pt(u(8.)).border_t_1().border_color(hex(pal::LINE_SOFT)));
+            let what = line("この PC の見せ方の全部を、書き出す・読み込む・初期設定に戻す").text_size(u(12.)).text_color(hex(pal::MUTED));
+            b = b.child(row.child(go, Some("llProfileBtn".into())).child(what, None).done());
         }
         let close = cx.listener(|me, e: &MouseDownEvent, _, cx| {
             if !pressed("llPresetBtn", e, cx) {

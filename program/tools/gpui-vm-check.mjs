@@ -24,6 +24,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import { comparable, exported, unzip } from "./xlsx-parts.mjs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
@@ -1293,7 +1294,7 @@ async function web(s, flow) {
       const page = watch(await h.newPage("light", parseView(s), { screen: "dash", ready: settled }), a.name);
       await page.evaluate(() => { navigator.clipboard.writeText = async (t) => { window.vmClip = t; }; });   // 写した字を控える
       if (!WEB_SHOTS && a === acts[0]) await fontsOk(page, s);
-      let missing = "", asked = null;
+      let missing = "", asked = null, saved = null;
       // web: 今の画面の不具合で同じ手では意図の着地点へ行けない筋書きは、Web だけ別の手順で押す（筋書きの why）
       for (const st of a.web || a.steps) {
         // key:名前 はキーを 1 つ（Esc）。right:panel=<id> はパネルの題を右クリック。menu=<字> は右クリックのメニューの項目
@@ -1417,7 +1418,8 @@ async function web(s, flow) {
             if (!e || !e.closest("#dashGrid .db-p svg")) return;
             for (; e && e.tagName.toLowerCase() !== "svg"; e = e.parentElement) { const t = [...e.children].find((c) => c.tagName.toLowerCase() === "title"); if (t) { window.vmTip = t.textContent; return; } }
           }, at || [0, 0]);
-        } else if (dbl) await el.dblclick(); else await el.click(right ? { button: "right" } : {});
+        } else if (name === "dd-xlsx") { const f = await exported(page, el, WEB_SHOTS); saved = comparable(f.name, unzip(f.bytes)); }
+        else if (dbl) await el.dblclick(); else await el.click(right ? { button: "right" } : {});
         await sleep(150);
         await emitted(page);
         await settled(page);
@@ -1439,6 +1441,11 @@ async function web(s, flow) {
       const g = gpuiActs[s][a.name];
       // 図に指を置く筋書きは、説明が出ていること（どちらも空では、何も比べていない）
       if (/^hover:tips=/.test(a.steps.at(-1))) { check(`${s}: 「${a.name}」で説明が出る（${web.tip.replace(/\n/g, "｜")}）`, web.tip !== "", [{ at: ".tip", web: "説明が出ません（手順の字が図の説明に無いか、別の物の下に隠れています）" }]); }
+      // 書き出した Excel（版 3.212.0）: ファイルの名前と、中のファイルの字
+      if (saved) {
+        const files = (dump.acts[s]?.[a.name]?.files || []).map((f) => comparable(f.name, f.files));
+        check(`${s}: 「${a.name}」で書き出した Excel の名前と中身が Web の画面と同じ（${saved.name}）`, files.length === 1 && JSON.stringify(files[0]) === JSON.stringify(saved), files.length === 1 ? diff(saved, files[0]).slice(0, 6) : [{ at: "", gpui: `${files.length} 個` }]);
+      }
       const ds = missing ? [{ at: "", web: `押す所「${missing}」がありません` }] : g ? kept(a, s, diff(web, eased(web, g))) : [{ at: "", gpui: "vm_dump が書いていません" }];
       check(`${s}: 押す操作「${a.name}」（${a.steps.join(" → ")}${a.web ? `／Web は ${a.web.join(" → ")}` : ""}）の後の字が Web の画面と同じ`, ds.length === 0, ds.slice(0, 12));
       await page.context().close();

@@ -5,6 +5,7 @@
 
 use super::colpanel::ColPanel;
 use super::listcond::{Cond, FROW};
+use super::listdrill::Drill;
 use super::listhead::Head;
 use super::listlook::Pop;
 use crate::api::{api, Res};
@@ -25,6 +26,7 @@ use crate::widgets::{
     alpha, drop_list, edit_field, hex, line, path_icon, primary_btn, select_box, select_list, select_opt, shadow_sm, text_w,
 };
 use gpui::prelude::*;
+use gpui::EventEmitter;
 use gpui::{div, px, Context, Div, Entity, FontWeight, MouseButton, Pixels, Point, ScrollHandle, Task, Window};
 use gpui_component::input::{InputEvent, InputState};
 use serde_json::Value;
@@ -69,12 +71,22 @@ pub(super) fn side(d: Div, s: Side) -> Div {
 
 pub(super) type RowsOf = (usize, usize, Option<f64>, Vec<f32>);
 
+/// 画面の根に頼むこと。
+pub enum Ev {
+    /// 表示の設定が入れ替わった: 一覧を開き直し、この言葉を出す（あれば、元に戻す物も）
+    Reopen(String, Option<Box<super::listset::Back>>),
+    /// ダッシュボードへ戻る
+    Dash,
+}
+
+impl EventEmitter<Ev> for ListView {}
+
 pub struct ListView {
     pub(super) ui_state: Value,
     pub table: String,
     pub(super) names: Vec<String>,
     pub(super) lot: String,
-    source: Value,
+    pub(super) source: Value,
     pub(super) loaded: Option<f64>,
     pub sorts: Vec<Sort>,
     pub search: String,
@@ -88,7 +100,7 @@ pub struct ListView {
     pub(super) cols: Vec<Col>,
     /// 問い合わせの番号（追い越された古い答えを捨てる）
     pub(super) seq: usize,
-    busy: bool,
+    pub(super) busy: bool,
     /// 次に読み直したとき、いちばん上へ戻さず、いまの所に留まる
     pub(super) stay: bool,
     pub(super) field: Entity<InputState>,
@@ -98,7 +110,7 @@ pub struct ListView {
     /// 見出しでしている事（幅・並べ替え・右クリックの面・目印の色）
     pub(super) head: Head,
     /// 開いている「表示列」の窓と、前に開いたときに右に出していた列
-    pub(super) panel: Option<ColPanel>,
+    pub(crate) panel: Option<ColPanel>,
     pub(super) last_col: Option<String>,
     /// 行の高さと位置と、それを決めた時の 行間・行の数・元データの時刻・列の幅（折り返すときだけ）
     pub(super) rows: Rows,
@@ -113,11 +125,17 @@ pub struct ListView {
     /// まとめる段（描く行の並び・見出しの中身）
     pub(super) group: super::listgroup::Group,
     pub(super) card: super::listcard::Cards,
+    /// 明細の一時の絞り（ダッシュボードの数の元の行）
+    pub(super) drill: Option<Drill>,
+    /// どこまで書き出すかを聞いている所
+    pub(super) asking: Option<super::listset::At>,
+    /// 設定のファイルを読めなかった訳（押した面の足元に出す。面は開いたまま）
+    pub(super) unread: Option<(super::listset::At, String)>,
     /// 件数の段にしばらく出す知らせと、その番号
     pub(super) told: (String, u32),
     pub(super) focus: gpui::FocusHandle,
     /// 言うことがあるとき、件数の行に出す（並べ替えのキーの上限 など）
-    say: String,
+    pub(super) say: String,
 }
 
 /// 見せる値（Web の画面の DOM の字と突き合わせる）。
@@ -150,6 +168,9 @@ pub struct Vm {
     pub preset: crate::model::listpreset::Vm,
     /// 開いているスライサーと、効いている札の字
     pub slicer: Option<crate::model::listslicer::Vm>,
+    /// 明細から開いているときの、どの数の元の行か
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub drill: Option<String>,
     pub sliced: Vec<String>,
     /// まとめる段（まとめている間だけ）
     pub group: Option<super::listgroup::Vm>,
@@ -202,7 +223,9 @@ impl ListView {
             let got = first.await;
             let _ = this.update(cx, |me, cx| {
                 me.ui_state = got.unwrap_or(Value::Null);
-                me.table = tabs::memo(&me.ui_state, "tpa.lotlist.table.v1").as_str().unwrap_or("").to_string();
+                if me.drill.is_none() || me.table.is_empty() {
+                    me.table = tabs::memo(&me.ui_state, "tpa.lotlist.table.v1").as_str().unwrap_or("").to_string();
+                }
                 me.sorts = me.kept();
                 me.cond.fs = me.kept_conds();
                 me.reload(cx);
@@ -243,6 +266,9 @@ impl ListView {
             slicer: Default::default(),
             group: Default::default(),
             card: Default::default(),
+            drill: None,
+            asking: None,
+            unread: None,
             told: Default::default(),
             focus: cx.focus_handle(),
             say: String::new(),
@@ -352,6 +378,9 @@ impl ListView {
             self.cards_seek(false);
             return;
         }
+        if self.drill_stale(d["source"]["copiedAt"].as_f64(), cx) {
+            return;
+        }
         self.busy = false;
         self.error.clear();
         self.copying = false;
@@ -428,17 +457,24 @@ impl ListView {
     /// 表を替える（並べ替えは、その表の覚えに入れ替わる。検索はそのまま）。
     pub(super) fn choose(&mut self, table: String, cx: &mut Context<Self>) {
         self.pick_table = false;
-        if table != self.table && !self.ce_holds(cx) {
-            self.table = table;
-            memo::set(cx, &mut self.ui_state, "tpa.lotlist.table.v1", &Value::from(self.table.as_str()));
-            self.sorts = self.kept();
-            self.cond.fs = self.kept_conds();
-            self.slicer_reset();
-            self.mark_reset();
-            self.card.clear();
+        if table != self.table && !self.ce_holds("表を替えて", cx) {
+            memo::set(cx, &mut self.ui_state, "tpa.lotlist.table.v1", &Value::from(table.as_str()));
+            // 明細の元の行の番号は、前の表の物
+            self.drill = None;
+            self.turn_table(table);
             self.reload(cx);
         }
         cx.notify();
+    }
+
+    /// 出す表を替える（並べ替えと条件は、その表の覚えに入れ替わる）。
+    pub(super) fn turn_table(&mut self, table: String) {
+        self.table = table;
+        self.sorts = self.kept();
+        self.cond.fs = self.kept_conds();
+        self.slicer_reset();
+        self.mark_reset();
+        self.card.clear();
     }
 
     /// 検索・条件・スライサーのどれかで行を絞っている。
@@ -606,6 +642,7 @@ impl ListView {
             filter: None,
             preset: self.preset_vm(),
             slicer: None,
+            drill: self.drill.as_ref().map(Drill::words),
             sliced: self.slicer_words().into_iter().map(|(_, l, t)| format!("{l}: {t}")).collect(),
         }
     }
@@ -615,7 +652,16 @@ impl ListView {
         let top = HEADER_H + GAP + 12. + 46. + 40.;
         (
             win.0 - 2. * GAP - 34.,
-            win.1 - top - GAP - 16. - self.look().head_h() - FROW - self.band_takes() - self.mark_takes() - self.card_takes(),
+            win.1
+                - top
+                - GAP
+                - 16.
+                - self.look().head_h()
+                - FROW
+                - self.band_takes()
+                - self.drill_takes()
+                - self.mark_takes()
+                - self.card_takes(),
         )
     }
 
@@ -1023,10 +1069,13 @@ impl Render for ListView {
             Mood::New => (pal::ACCENT, pal::ACCENT, pal::ACCENT_INK),
             Mood::Warn => (pal::DANGER_BG, pal::DANGER_LINE, pal::DANGER),
         };
+        // 狭い窓では余白を詰めて、並べ替えの列の名と右の道具の字を残す
+        let narrow = size.width.as_f32() < 1400.;
+        let (gap, pad) = if narrow { (6., 9.) } else { (12., 14.) };
         let chip = |id: &'static str| {
-            div().id(id).flex().flex_none().items_center().h(u(26.)).px(u(14.)).rounded(u(999.)).border_1().cursor_pointer()
+            div().id(id).flex().flex_none().items_center().h(u(26.)).px(u(pad)).rounded(u(999.)).border_1().cursor_pointer()
         };
-        let mut status = Row::new(div().flex().items_center().gap(u(12.)).h(u(40.)).px(u(2.)).text_size(u(fs::MD)))
+        let mut status = Row::new(div().flex().items_center().gap(u(gap)).h(u(40.)).px(u(2.)).text_size(u(fs::MD)))
             .child(line(vm.count.clone()).flex_none().font_weight(FontWeight::EXTRA_BOLD), Some("llCount".into()));
         if self.tables.len() > 1 {
             status = status.child(self.table_pick(cx), None);
@@ -1043,7 +1092,6 @@ impl Render for ListView {
             Some("llFresh".into()),
         );
         if !vm.sorts.is_empty() || !vm.idle.is_empty() {
-            let narrow = size.width.as_f32() < 1400.;
             let head = match (vm.group.is_some(), narrow) {
                 (true, true) => "中は",
                 (true, false) => "その中の並べ替え",
@@ -1127,7 +1175,8 @@ impl Render for ListView {
             .child(self.group_btn(chip("ll-group"), window, cx), None)
             .child(self.mark_btn(chip("ll-mark"), window, cx), None)
             .child(cols, Some("llColBtn".into()))
-            .child(looks, None);
+            .child(looks, None)
+            .child(self.excel_btn(chip("ll-excel"), cx), Some("llExcelBtn".into()));
 
         // 縦の送り棒の溝はいつも空けておく（件数で列の見える幅が替わらない）
         let gutter = div().absolute().top(u(high)).right_0().bottom_0().w(u(BAR + 1.)).rounded_br(u(7.)).bg(hex(pal::SURFACE_4));
@@ -1187,6 +1236,7 @@ impl Render for ListView {
             .shadow(shadow_sm())
             .px(u(16.))
             .pt(u(12.))
+            .children(self.drill_band(cx))
             .child(search)
             .child(status.done())
             .children(self.mark_band(Self::band_room(size.width.as_f32()), window, cx))

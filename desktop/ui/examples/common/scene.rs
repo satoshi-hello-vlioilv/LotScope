@@ -42,6 +42,8 @@ impl ls_ui::Backend for SceneBackend {
 pub struct Scene {
     child: Child,
     pub backend: Arc<dyn ls_ui::Backend>,
+    /// 書き出したファイルを置くフォルダ（利用者の「ダウンロード」の代わり）
+    pub out: PathBuf,
 }
 
 impl Scene {
@@ -71,7 +73,7 @@ impl Scene {
         };
         let (lot, _) = shell::lot_for(env, &program);
         let static_dir = lotscope_core::page::static_dir(&program);
-        Self { child, backend: Arc::new(SceneBackend { lot, program, static_dir }) }
+        Self { child, backend: Arc::new(SceneBackend { lot, program, static_dir }), out: work.join("ダウンロード") }
     }
 }
 
@@ -143,6 +145,36 @@ pub fn look(cx: &mut HeadlessAppContext) {
         cx.advance_clock(Duration::from_millis(50));
         cx.run_until_parked();
     }
+}
+
+/// 前の筋書きで書き出したファイルを消し、書き出す先を場面のフォルダにする（ls_ui::install の後に呼ぶ）。
+pub fn save_to(cx: &mut gpui::App, dir: &Path) {
+    let _ = std::fs::remove_dir_all(dir);
+    ls_ui::save::install(cx, Some(dir.to_path_buf()));
+}
+
+/// 書き出したファイル（設定は JSON の中身、Excel は中のファイルの字も）。
+pub fn saved(dir: &Path) -> serde_json::Value {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).collect();
+    files.sort();
+    let one = |p: &PathBuf| {
+        let name = p.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        // 設定のファイル（JSON）は、中身をそのまま
+        if name.ends_with(".json") {
+            let text = std::fs::read(p).expect("書き出したファイルを開けません");
+            return serde_json::json!({"name": name, "json": serde_json::from_slice::<serde_json::Value>(&text).expect("JSON ではありません")});
+        }
+        let mut z = zip::ZipArchive::new(std::fs::File::open(p).expect("書き出したファイルを開けません")).expect("zip ではありません");
+        let parts: Vec<(String, String)> = (0..z.len())
+            .map(|i| {
+                let mut f = z.by_index(i).expect("zip の中を読めません");
+                let text = std::io::read_to_string(&mut f).expect("字ではありません");
+                (f.name().expect("名前が読めません").to_string(), text)
+            })
+            .collect();
+        serde_json::json!({"name": name, "files": parts})
+    };
+    files.iter().map(one).collect()
 }
 
 /// 覚えの控え（/api/ui-state）を空にする（今の撮影 ui-harness.mjs が頁を開くたびに消すのと同じ。筋書きごとに前の選びを持ち越さない）。
@@ -244,8 +276,29 @@ fn shown(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, id: &str) -> R
 /// 「shift:名前」は Shift を、「ctrl:名前」は Ctrl を押したまま押す、「dbl:名前」は同じ所を 2 回続けて押す（2 回目は押した回数 2。今の画面の dblclick）、「hover:名前」は指を置くだけ（押さない。今の画面の hover）、
 /// 「drag:名前|dx,dy」は名前の真ん中を左ボタンで下げ、dx・dy 升（グリッドの升と間の大きさ。db-grid=<段の数> の置き場から出す）だけ引いて放す
 /// （段 G2c の編集: 見出しで動かす・四隅で大きさ。今の画面は mouse.down → move〈5 回に分けて〉→ up）
+/// 「file:名前|字」は、次に設定のファイルを選ぶ所で、この名前と中身のファイルを選んだことにする（押さない）
 pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str) -> Result<(), String> {
     use gpui::{InputEvent, KeyDownEvent, Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent};
+    // 書き出しの途中・失敗の知らせ（場面ではすぐ終わり、失敗もしないので、知らせだけを出して撮る）
+    if let Some(kind) = step.strip_prefix("save:") {
+        return cx.update(|cx| {
+            let turn = ls_ui::save::begin(cx, "Excel に出力しています").ok_or("書き出している途中です")?;
+            if kind == "fail" {
+                ls_ui::save::fail(cx, turn, "C:\\Users\\user\\Downloads に書き込めませんでした（ディスクの空きが足りません）。空きと書き込みの権限を確かめて、もう一度出力してください。".into());
+            } else {
+                ls_ui::save::step(cx, turn, "行を読んでいます 15,000 / 48,210 件".into(), 0.31);
+            }
+            Ok(())
+        });
+    }
+    // 次に選ぶファイル（場面では選ぶ窓が出ない）: file:名前|中身の字
+    if let Some((name, text)) = step.strip_prefix("file:").and_then(|t| t.split_once('|')) {
+        let path = std::env::temp_dir().join(format!("tpa-pick-{}", std::process::id())).join(name);
+        std::fs::create_dir_all(path.parent().expect("名前の上にフォルダがある")).map_err(|e| e.to_string())?;
+        std::fs::write(&path, text).map_err(|e| e.to_string())?;
+        cx.update(|cx| ls_ui::save::give(cx, path));
+        return Ok(());
+    }
     if let Some((id, by)) = step.strip_prefix("drag:").and_then(|t| t.split_once('|')) {
         return drag(cx, win, id, by);
     }

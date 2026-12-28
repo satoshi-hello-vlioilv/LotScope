@@ -4,7 +4,7 @@
 //! 1.5 秒まとめて POST /api/ui-state（{changed: {名前: 字}, removed: [名前]}）で送る（今の画面と同じ控えを読み書きするので、
 //! 今の画面で覚えた選びが GPUI でも出る・その逆も）。送り終えるまでは問い合わせの口に「待っている」と数える（撮影の道具が途中を撮らない）。
 
-use crate::api::{api, Hold};
+use crate::api::{api, Hold, Res};
 use gpui::{App, Global, Task};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
@@ -52,14 +52,31 @@ fn touch(cx: &mut App, name: &str, text: Option<String>) {
     let _old = s.hold.replace(hold);
 }
 
+/// 名前の組 names を values に入れ替え（values に無い名前は消す）、送り終えるまで待てる形で返す。手元の控えは、読み直して替える。
+pub fn replace(cx: &mut App, ui_state: &Value, names: &[String], values: &Map<String, Value>) -> Task<Res<Value>> {
+    for k in names {
+        let (old, new) = (ui_state["keys"][k].as_str(), values.get(k).and_then(Value::as_str));
+        if old != new {
+            touch(cx, k, new.map(str::to_string));
+        }
+    }
+    send(cx).unwrap_or_else(|| Task::ready(Ok(Value::Null)))
+}
+
 /// 送っていない名前を今すぐ送る。
 pub fn flush(cx: &mut App) {
+    if let Some(t) = send(cx) {
+        t.detach();
+    }
+}
+
+fn send(cx: &mut App) -> Option<Task<Res<Value>>> {
     let s = cx.default_global::<Sync>();
     let pending = std::mem::take(&mut s.pending);
     s.timer = None;
     let hold = s.hold.take();
     if pending.is_empty() {
-        return;
+        return None;
     }
     let mut changed = Map::new();
     let mut removed = Vec::new();
@@ -72,10 +89,9 @@ pub fn flush(cx: &mut App) {
         }
     }
     let task = api(cx).send(cx, "POST", "/api/ui-state", String::new(), json!({"changed": changed, "removed": removed}));
-    cx.background_executor()
-        .spawn(async move {
-            let _ = task.await;
-            drop(hold);
-        })
-        .detach();
+    Some(cx.background_executor().spawn(async move {
+        let got = task.await;
+        drop(hold);
+        got
+    }))
 }

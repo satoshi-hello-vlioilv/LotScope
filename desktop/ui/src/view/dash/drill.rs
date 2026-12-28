@@ -2,9 +2,11 @@
 //! 状態と見せる値は model::drill が決める。ここは押した物を状態の変え方へつなぎ、問い合わせ（POST /api/dashboard/drill）を送って答えを返すだけ。
 //! 明細は一時の表示（覚えない・保存しない）。覚えるのは「数を押すと明細を見られる」の知らせを出したかだけ（tpa.drill.hint.v1）。
 
-use super::Dashboard;
+use super::{Dashboard, OpenList};
 use crate::api::api;
 use crate::model::drill::{self as md, Esc, Load, State};
+use crate::save;
+use crate::view::listdrill::Drill;
 use crate::view::panel::Dr;
 use gpui::{Context, SharedString, Window};
 use serde_json::{json, Value};
@@ -256,7 +258,7 @@ impl Dashboard {
                 },
             },
             DdAct::List => {
-                self.say("一覧で開く所は、一覧を移す段（G3）で移します", cx);
+                self.dd_list(cx);
                 return;
             }
             DdAct::Copy => {
@@ -264,12 +266,36 @@ impl Dashboard {
                 return;
             }
             DdAct::Xlsx => {
-                self.say("Excel に出力する所は、Excel の書き出しを移す段（G3）で移します（いまはコピーで Excel に貼れます）", cx);
+                self.dd_excel(cx);
                 return;
             }
         };
         let _ = window;
         self.dd_load(l, cx);
+    }
+
+    /// 元の行だけを品質の一覧で開く（1 つの表から来た明細だけ。ほかの一覧は、まだ新しい画面に無い）。
+    fn dd_list(&mut self, cx: &mut Context<Self>) {
+        let Some(st) = self.input.drill.as_ref() else { return };
+        let ans = st.rv.ans.clone().unwrap_or_default();
+        let drill = match ans["parts"].as_array().map(Vec::as_slice) {
+            Some([p]) if ans["source"].as_str().unwrap_or("lot") == "lot" => {
+                let total = crate::jsnum::num(ans["total"].as_f64().unwrap_or(0.));
+                Drill::new(p, st.spec.title.clone(), st.scope_name(), total)
+            }
+            _ => None,
+        };
+        let Some(d) = drill else {
+            return self.say("この明細は一覧で開けません", cx);
+        };
+        self.input.drill = None;
+        cx.emit(OpenList(d));
+        cx.notify();
+    }
+
+    /// 明細の窓が開いているか。
+    pub fn drilling(&self) -> bool {
+        self.input.drill.is_some()
     }
 
     /// 開いている選ぶ欄か。
@@ -325,40 +351,71 @@ impl Dashboard {
         self.dd_drag = false;
     }
 
-    /// この明細の全部の行を、タブ区切りでクリップボードへ（今の画面の exportRows("copy")。5000 行ずつ・50000 行まで読む）。
+    /// この明細の全部の行を、タブ区切りでクリップボードへ（今の画面の exportRows("copy")）。
     fn dd_copy(&mut self, cx: &mut Context<Self>) {
-        let Some(st) = self.input.drill.as_ref() else { return };
-        let Some(a) = st.rv.ans.clone().filter(|a| a["unsupported"].is_null()) else { return };
-        let total = (a["total"].as_u64().unwrap_or(0) as usize).min(50_000);
-        let (cols, _) = md::columns_of(&st.rv);
-        let mut rows = st.rv.rows.clone();
-        let st2 = st.clone();
-        let a2 = api(cx);
+        let Some(st) = self.input.drill.clone().filter(md::State::has_rows) else { return };
+        let (api, total) = (api(cx), st.total());
         cx.spawn(async move |this, cx| {
-            while rows.len() < total {
-                let mut s = st2.clone();
-                let (_, body) = s.begin_rows(rows.len());
-                let mut body = body;
-                body["drill"]["limit"] = json!(5000);
-                let task = cx.update(|cx| a2.send(cx, "POST", "/api/dashboard/drill", String::new(), body));
-                match task.await {
-                    Ok(d) if d["rows"].as_array().is_some_and(|r| !r.is_empty()) => {
-                        rows.extend(d["rows"].as_array().cloned().unwrap_or_default())
-                    }
-                    _ => break,
-                }
-            }
-            let clean = |t: String| t.split(['\t', '\r', '\n']).filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" ");
-            let head = cols.iter().map(|c| clean(c.name.clone())).collect::<Vec<_>>().join("\t");
-            let text = |v: &Value| if v.is_null() { String::new() } else { clean(md::js_str(v)) };
-            let body: Vec<String> = rows.iter().map(|r| cols.iter().map(|c| text(&r[c.at])).collect::<Vec<_>>().join("\t")).collect();
-            let n = body.len();
-            let tsv = std::iter::once(head).chain(body).collect::<Vec<_>>().join("\n");
+            let rows = all_rows(&st, total.min(MOST), &api, cx, |_, _| true).await;
             let _ = this.update(cx, |me, cx| {
-                cx.write_to_clipboard(gpui::ClipboardItem::new_string(tsv));
-                me.say(&format!("明細 {} 行をコピーしました（Excel に貼り付けられます）", crate::model::fmt::num(n as f64)), cx);
+                let Ok(rows) = rows else {
+                    return me.say("行を読めなかったため、コピーしませんでした。もう一度押してください", cx);
+                };
+                cx.write_to_clipboard(gpui::ClipboardItem::new_string(st.tsv(&rows)));
+                let n = crate::jsnum::num(rows.len() as f64);
+                me.say(&format!("明細 {n} 行をコピーしました（Excel に貼り付けられます）"), cx);
             });
         })
         .detach();
     }
+
+    /// この明細の全部の行と、どの数の明細かを、Excel に出す（今の画面の exportRows）。
+    fn dd_excel(&mut self, cx: &mut Context<Self>) {
+        let Some(st) = self.input.drill.clone().filter(md::State::has_rows) else { return };
+        let Some(turn) = save::begin(cx, "明細を Excel に出力しています") else { return };
+        let (api, hold, total, now) = (api(cx), api(cx).hold(), st.total(), chrono::Local::now());
+        cx.spawn(async move |_, cx| {
+            let _hold = hold;
+            let step = |n: usize, cx: &mut gpui::AsyncApp| {
+                let (a, b) = (crate::jsnum::num(n as f64), crate::jsnum::num(total as f64));
+                cx.update(|cx| save::step(cx, turn, format!("行を読んでいます {a} / {b} 行"), n as f32 / total.max(1) as f32))
+            };
+            let rows = match all_rows(&st, total.min(MOST), &api, cx, step).await {
+                Ok(r) => r,
+                // やめた（知らせは閉じてある）なら、fail は何も出さない
+                Err(e) => return cx.update(|cx| save::fail(cx, turn, format!("明細の行を読めませんでした: {e}"))),
+            };
+            let app = cx.update(|cx| api.get(cx, "/api/config", String::new())).await.unwrap_or_default();
+            let name = st.file_name(app["app"]["name"].as_str().unwrap_or("LotScope"), &now.format("%Y%m%d_%H%M").to_string());
+            let when = now.format("%Y/%-m/%-d %-H:%M:%S").to_string();
+            save::excel(cx, turn, name, move || st.sheets(rows, when)).await;
+        })
+        .detach();
+    }
+}
+
+/// 書き出す行の上限
+const MOST: usize = 50_000;
+
+/// 明細の行を total 行まで読む（読んである分の続きから、5000 行ずつ）。step が偽を返したらやめる。
+async fn all_rows(
+    st: &md::State,
+    total: usize,
+    api: &crate::api::Api,
+    cx: &mut gpui::AsyncApp,
+    step: impl Fn(usize, &mut gpui::AsyncApp) -> bool,
+) -> Result<Vec<Value>, String> {
+    let mut rows = st.rv.rows.clone();
+    while rows.len() < total {
+        if !step(rows.len(), cx) {
+            return Err(String::new());
+        }
+        let body = st.rows_body(rows.len(), 5000);
+        let task = cx.update(|cx| api.send(cx, "POST", "/api/dashboard/drill", String::new(), body));
+        match task.await?["rows"].take() {
+            Value::Array(got) if !got.is_empty() => rows.extend(got),
+            _ => return Err("続きの行がありません（元データが替わったかもしれません）".into()),
+        }
+    }
+    Ok(rows)
 }

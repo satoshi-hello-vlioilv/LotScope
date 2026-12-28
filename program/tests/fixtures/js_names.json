@@ -780,7 +780,8 @@
     "ui-eval-virtual.mjs",
     "ui-eval-waterfall.mjs",
     "ui-eval-worklog-heal.mjs",
-    "ui-harness.mjs"
+    "ui-harness.mjs",
+    "xlsx-parts.mjs"
    ],
    "TPA.app.SCREENS": [
     "ui-eval-qualitygroup.mjs"

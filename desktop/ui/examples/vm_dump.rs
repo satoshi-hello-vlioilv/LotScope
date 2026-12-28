@@ -96,12 +96,13 @@ fn dump(sc: &scene::Scene, w: f32, h: f32, steps: &[String]) -> Result<(Value, V
     let font = ls_ui::theme::ui_font();
     let ts = Arc::new(gpui_wgpu::CosmicTextSystem::new(&font));
     let mut cx = HeadlessAppContext::with_platform(ts, Arc::new(ls_ui::Assets), gpui_platform::current_headless_renderer);
-    let b = sc.backend.clone();
+    let (b, out) = (sc.backend.clone(), sc.out.clone());
     let frame = std::rc::Rc::new(std::cell::RefCell::new(None));
     let slot = frame.clone();
     let win = cx
         .open_window(size(px(w), px(h)), move |window, cx| {
             ls_ui::install(cx, b);
+            scene::save_to(cx, &out);
             let (f, root) = ls_ui::frame_view(window, cx);
             *slot.borrow_mut() = Some(f);
             root
@@ -120,6 +121,7 @@ fn dump(sc: &scene::Scene, w: f32, h: f32, steps: &[String]) -> Result<(Value, V
     let tabbed = steps.iter().any(|s| s.starts_with("key:") && s.ends_with("tab"));
     let focus = cx.update_window(win.into(), |_, window, cx| f.read(cx).dash.read(cx).focus_name(window)).unwrap_or_default();
     let focus = if tabbed { focus } else { String::new() };
+    let files = scene::saved(&sc.out);
     Ok(cx.update(|cx| {
         let me = f.read(cx);
         let d = me.dash.read(cx);
@@ -132,7 +134,7 @@ fn dump(sc: &scene::Scene, w: f32, h: f32, steps: &[String]) -> Result<(Value, V
         };
         let tips: std::collections::BTreeMap<_, _> = dash.panels.iter().map(tip).collect();
         let list = me.list.as_ref().filter(|_| me.selected == "list").map(|l| l.read(cx).shown((w, h), cx, &mono));
-        (json!({"head": me.head(), "tips": tips, "dash": dash, "list": list, "typed": d.typed(cx), "clip": clip, "focus": focus}), lay)
+        (json!({"head": me.head(), "tips": tips, "dash": dash, "list": list, "typed": d.typed(cx), "clip": clip, "focus": focus, "files": files}), lay)
     }))
 }
 

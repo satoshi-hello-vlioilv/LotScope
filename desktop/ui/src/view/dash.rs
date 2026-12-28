@@ -6,6 +6,7 @@
 //! 段 G2 で絞りの段の札（期間・月送り・設備グループ・すべて・× 外す）を移した（覚えは tpa.dash.v1。memo が控えへ送る）。
 //! まだ移していない物（画像に写す・一覧で開く）を押すと、道具の段の知らせにそう言う（何も起きない形にしない）。
 
+use super::listdrill::Drill;
 use super::{dfilter as vdf, panel, pop as vpop};
 
 mod boardedit;
@@ -55,6 +56,11 @@ use std::time::Duration;
 /// 写している間の引き直しの間（dashboard.js の RETRY_MS）と、出ているあいだの引き直しの間（POLL_MS）。
 const RETRY: Duration = Duration::from_millis(1500);
 const POLL: Duration = Duration::from_secs(60);
+
+/// 明細の元の行を、品質の一覧で開く（画面の根が受ける）。
+pub struct OpenList(pub Drill);
+
+impl gpui::EventEmitter<OpenList> for Dashboard {}
 
 pub struct Dashboard {
     input: DashIn,

@@ -88,6 +88,15 @@ impl Layout {
         Self::from_value(Value::Object(m))
     }
 
+    /// 決まった項だけを、空の項も埋めて（書き出す・よその設定を取り込む）。
+    pub fn full(&self) -> Value {
+        let pick = |names: &[&str], empty: Value| -> Vec<(String, Value)> {
+            let one = |n: &&str| (n.to_string(), Some(&self.value()[*n]).filter(|v| !v.is_null()).unwrap_or(&empty).clone());
+            names.iter().map(one).collect()
+        };
+        Value::Object(pick(&LISTS, json!([])).into_iter().chain(pick(&MAPS, json!({}))).collect())
+    }
+
     /// 並びの項 k から c を外す（add なら終わりに足す）。
     pub(super) fn mark(&self, k: &str, c: &str, add: bool) -> Self {
         let mut l: Vec<&str> = self.list(k).into_iter().filter(|x| *x != c).collect();

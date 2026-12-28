@@ -19,6 +19,7 @@ use crate::pyfmt;
 use crate::worksum::{py_int_of, py_str, truthy};
 use chrono::{Duration as Days, NaiveDate, NaiveDateTime};
 use serde_json::{json, Map, Value};
+use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -1354,24 +1355,34 @@ pub mod ui_state {
 
     const PREFIX: &str = "tpa.";
     const MAX_BYTES: usize = 4 * 1024 * 1024;
-    /// 控えを開けないときに待つ合計の秒
-    const READ_BUDGET: f64 = 1.0;
-    static LOCK: Mutex<()> = Mutex::new(());
+    /// 控えを開けない・置き換えられないときに待つ合計の秒
+    const BUDGET: f64 = 1.0;
+
+    /// 控えの版と中身
+    type State = (PyInt, Map<String, Value>);
+
+    /// 控えの錠と、この窓が最後に読めた・書けた控え（置き場ごと。開けない間の読みはこれで答える。版 3.213.0）
+    static LAST: Mutex<BTreeMap<PathBuf, State>> = Mutex::new(BTreeMap::new());
+
+    fn lock() -> std::sync::MutexGuard<'static, BTreeMap<PathBuf, State>> {
+        LAST.lock().unwrap_or_else(|e| e.into_inner())
+    }
 
     pub fn path(local_root: &Path) -> PathBuf {
         local_root.join("ui_state.json")
     }
 
-    /// 控えのファイルの中身。無ければ Ok(None)。開けないときは READ_BUDGET 秒まで待って読み直し、それでも駄目なら Err
+    /// 控えのファイルの中身。無ければ Ok(None)。開けないときは BUDGET 秒まで待って読み直し、それでも駄目なら Err
     /// （版 3.211.0。前はどの失敗も「設定が無い」と読み、そのまま重ねて書くと前の設定が消えた。Windows では置き換えた直後の
-    /// ファイルをほかの物〈ウイルスの検査など〉が掴み、少しの間だけ開けないことがある）
-    fn bytes(local_root: &Path) -> std::io::Result<Option<Vec<u8>>> {
+    /// ファイルをほかの物〈ウイルスの検査など〉が掴み、少しの間だけ開けないことがある）。
+    /// had: この窓が前に読めた・書けた控えがある（「無い」と見えても、置き換えの途中かもしれないので同じだけ待つ。本当に消えていれば Ok(None)）
+    fn bytes(local_root: &Path, had: bool) -> std::io::Result<Option<Vec<u8>>> {
         let (p, mut delay, mut waited) = (path(local_root), 0.02_f64, 0.0_f64);
         loop {
             match std::fs::read(&p) {
                 Ok(b) => return Ok(Some(b)),
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-                Err(e) if waited >= READ_BUDGET => return Err(e),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound && (!had || waited >= BUDGET) => return Ok(None),
+                Err(e) if waited >= BUDGET => return Err(e),
                 Err(_) => {
                     std::thread::sleep(std::time::Duration::from_secs_f64(delay));
                     waited += delay;
@@ -1394,13 +1405,19 @@ pub mod ui_state {
         }
     }
 
-    /// → {"rev", "keys"}。無い・壊れているときは空（ui_state.load）。開けないときは Err（呼ぶ側は LOCK を持つ）。
+    /// → {"rev", "keys"}。無い・壊れているときは空（ui_state.load）。開けないときは Err（呼ぶ側は錠〈lock〉を持つ）。
     /// 版は桁のまま（大きな整数も丸めない。pyfmt::PyInt）
-    fn read(local_root: &Path) -> std::io::Result<(PyInt, Map<String, Value>)> {
-        Ok(bytes(local_root)?.map_or_else(|| (PyInt::Small(0), Map::new()), |b| parsed(&b)))
+    fn read(local_root: &Path, last: &mut BTreeMap<PathBuf, State>) -> std::io::Result<State> {
+        let Some(b) = bytes(local_root, last.contains_key(local_root))? else {
+            last.remove(local_root);
+            return Ok((PyInt::Small(0), Map::new()));
+        };
+        let got = parsed(&b);
+        last.insert(local_root.to_path_buf(), got.clone());
+        Ok(got)
     }
 
-    fn parsed(b: &[u8]) -> (PyInt, Map<String, Value>) {
+    fn parsed(b: &[u8]) -> State {
         let empty = (PyInt::Small(0), Map::new());
         let Some(d) = doc(b) else { return empty };
         let keys: Map<String, Value> = match d.get("keys") {
@@ -1422,10 +1439,12 @@ pub mod ui_state {
         (rev, keys)
     }
 
-    /// 開けないままのときは空（画面は版が進んでいなければ手元の設定を使い続ける。書く方は post が断る）
+    /// 開けないままのときは、この窓が最後に読めた・書けた控え（版 3.213.0。前は「設定が無い」と答えた）。それも無ければ空
+    /// （画面は版が進んでいなければ手元の設定を使い続ける。書く方は post が断る）
     pub fn load(local_root: &Path) -> Value {
-        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let (rev, keys) = read(local_root).unwrap_or((PyInt::Small(0), Map::new()));
+        let mut last = lock();
+        let (rev, keys) =
+            read(local_root, &mut last).unwrap_or_else(|_| last.get(local_root).cloned().unwrap_or((PyInt::Small(0), Map::new())));
         json!({"rev": crate::held::int_value(&rev), "keys": keys})
     }
 
@@ -1449,8 +1468,8 @@ pub mod ui_state {
         let (Some(Value::Object(changed)), Value::Array(removed)) = (changed, &removed) else {
             return bad("changed・removed の形が違います。");
         };
-        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let (rev, mut keys) = match read(local_root) {
+        let mut last = lock();
+        let (rev, mut keys) = match read(local_root, &mut last) {
             Ok(x) => x,
             Err(e) => {
                 let e = format!("画面の設定の控えを読めないため、書きませんでした（{e}）。");
@@ -1472,9 +1491,14 @@ pub mod ui_state {
         if text.len() + 2 * lone > MAX_BYTES {
             return bad("画面の設定が大きすぎます。");
         }
-        let rev = crate::held::int_value(&rev.succ());
-        if let Err(e) = write_json_atomic(&path(local_root), &json!({"rev": rev, "keys": keys}), b"", 0.0) {
+        let next = rev.succ();
+        let rev = crate::held::int_value(&next);
+        let doc = json!({"rev": rev, "keys": keys});
+        if let Err(e) = write_json_atomic(&path(local_root), &doc, b"", BUDGET) {
             return Some((500, json!({"error": e.to_string(), "kind": "error"})));
+        }
+        if let Value::Object(keys) = keys {
+            last.insert(local_root.to_path_buf(), (next, keys));
         }
         Some((200, json!({"rev": rev})))
     }
@@ -1549,6 +1573,21 @@ mod tests {
         std::fs::create_dir(&p).unwrap();
         let (st, v) = ui_state::post(&d, br#"{"changed": {"tpa.new": "2"}}"#).unwrap();
         assert_eq!((st, v["error"].as_str().unwrap().starts_with("画面の設定の控えを読めないため、書きませんでした")), (500, true), "{v}");
+        // 読む方は、この窓が最後に書けた控えを答える（版 3.213.0。Windows の CI で、書いた直後の控えが 1 秒を越えて開けず「設定が無い」と答えた）
+        let mine = json!({"rev": 8, "keys": {"tpa.mine": "色と列幅", "tpa.new": "1"}});
+        assert_eq!(ui_state::load(&d), mine, "開けない間は最後の控え");
+        // 書いた直後に一瞬だけ「無い」と見えても、待って読み直す
+        std::fs::remove_dir(&p).unwrap();
+        let q = p.clone();
+        let back = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            std::fs::write(&q, r#"{"rev": 9, "keys": {"tpa.mine": "別の窓"}}"#).unwrap();
+        });
+        assert_eq!(ui_state::load(&d), json!({"rev": 9, "keys": {"tpa.mine": "別の窓"}}), "一瞬だけ無い");
+        back.join().unwrap();
+        // 本当に消したら空（覚えた控えで生き返らせない）
+        std::fs::remove_file(&p).unwrap();
+        assert_eq!(ui_state::load(&d), json!({"rev": 0, "keys": {}}), "消した控えは空");
         let _ = std::fs::remove_dir_all(&d);
     }
 

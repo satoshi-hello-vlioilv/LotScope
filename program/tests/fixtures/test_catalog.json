@@ -1898,6 +1898,14 @@
     "used-by:program/tools/gpui-list-check.mjs"
    ]
   },
+  "program/tools/xlsx-parts.mjs": {
+   "kind": "道具",
+   "runs": [
+    "used-by:program/tools/gpui-vm-check.mjs",
+    "used-by:program/tools/gpui-list-check.mjs",
+    "used-by:program/tools/xlsx-check.mjs"
+   ]
+  },
   "desktop/ui/examples/list_speed.rs": {
    "kind": "道具",
    "runs": [
@@ -3526,8 +3534,36 @@
    "mutation": "項目を覆うかを見ない形（open がいつも真）にすると落ちる"
   },
   "desktop/src/presence.rs#unreadable_is_not_empty": {
-   "why": "版 3.211.0（Windows の CI の更新の通しで見つけた）: 画面の設定の控え（ui_state.json）を開けないとき、「設定が無い」と読んでいた。読んだ答えが空になり、その一瞬に保存が重なると、前の設定を消した形で書く。少し待って読み直し（合計 1 秒）、それでも開けなければ書かずに 500 で断る",
-   "mutation": "版 3.211.0 に流した: 直す前の作り（std::fs::read の失敗をどれも空と読む）で流す → lib の presence::tests::unreadable_is_not_empty が FAILED（left: 500・right: 200, rev 8）"
+   "why": "版 3.211.0（Windows の CI の更新の通しで見つけた）: 画面の設定の控え（ui_state.json）を開けないとき、「設定が無い」と読んでいた。読んだ答えが空になり、その一瞬に保存が重なると、前の設定を消した形で書く。少し待って読み直し（合計 1 秒）、それでも開けなければ書かずに 500 で断る。版 3.213.0: 1 秒を越えて開けない間の読みは、この窓が最後に読めた・書けた控えを答える（また Windows の CI で、書いた直後に「設定が無い」と答えた）。消した控えは生き返らせない",
+   "mutation": "版 3.211.0 に流した: 直す前の作り（std::fs::read の失敗をどれも空と読む）で流す → lib の presence::tests::unreadable_is_not_empty が FAILED（left: 500・right: 200, rev 8）。版 3.213.0 に流した: 開けないとき覚えた控えの代わりに空を返す → FAILED（「開けない間は最後の控え」）・前に書いた控えが無いと見えたとき待たない → FAILED（「一瞬だけ無い」）・消えた控えを覚えた物で答える → FAILED（「消した控えは空」）"
+  },
+  "desktop/ui/src/model/xlsx.rs#same_files_as_the_web": {
+   "why": "書き出す Excel の中身（シート・スタイル・色・幅・名前）が、今の画面の xlsx-writer.js と 1 字も違わない（事例の表 xlsx_cases.json は xlsx-check.mjs --write が今の画面の道具から作る）",
+   "mutation": "色付けの塗りの番号をいつも 0 にすると落ちる"
+  },
+  "desktop/ui/src/model/xlsx.rs#numbers_only_when_they_come_back_the_same": {
+   "why": "元の字に戻る数だけを数のセルに書く（007・16 桁・全角は字のまま）。窓の答えの 5.0 は「5」の字に",
+   "mutation": "読める数を全部数にする形と、窓の答えの数をそのまま字にする形のどちらでも落ちる"
+  },
+  "desktop/ui/src/save.rs#never_overwrites_a_file": {
+   "why": "同じ名前のファイルを上書きせず「名前 (1).xlsx」に置く。名前に使えない字は _ に",
+   "mutation": "create_new を create に替えると、2 つ目が 1 つ目を上書きして落ちる"
+  },
+  "desktop/ui/src/model/setfile.rs#a_file_says_what_is_wrong": {
+   "why": "設定のファイルを今の画面と同じ形（字下げ 1 字・kind・version・items）で書き、読めない・種類が違う・空のファイルを、訳の分かる言葉で断る",
+   "mutation": "種類（kind）を見ないようにすると落ちる"
+  },
+  "desktop/ui/src/model/setfile.rs#only_display_names_are_taken": {
+   "why": "表示の設定のファイルから、配られた名前の一覧にある物だけを取り、ほかの名前で PC の覚えを書き換えない",
+   "mutation": "名前の一覧で選ぶのを外すと落ちる"
+  },
+  "desktop/ui/src/model/setfile.rs#orders_skip_columns_the_table_lacks": {
+   "why": "並び・まとめを読むとき、この表に無い列は飛ばして数え、ほかの表の分はそのまま覚え、この表の分が無い 2 件以上のファイルは当てない",
+   "mutation": "無い列を飛ばさないと落ちる。この表の分が無くても先頭を当てるようにしても落ちる"
+  },
+  "desktop/ui/src/model/setfile.rs#columns_of_other_lists_are_kept_whole": {
+   "why": "表示列を読むとき、この一覧の分は下書きに、ほかの一覧の分は知っている項目だけの全部の形で覚えに足し、この一覧の覚えは替えない",
+   "mutation": "ほかの一覧の分を読んだ形のまま覚えると落ちる"
   }
  }
 }

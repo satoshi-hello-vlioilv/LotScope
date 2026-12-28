@@ -570,6 +570,7 @@
   {"name": "キー: Tab で来た複製を Enter で押す", "steps": ["db-editmode", "tips=wipClass", "key:tab", "key:tab", "key:tab", "key:enter"]},
   {"name": "キー: 次のパネルへ Tab で進み、Shift+Tab で戻る", "steps": ["db-editmode", "tips=wipClass", "key:tab", "key:tab", "key:tab", "key:tab", "key:tab", "key:shift+tab"]},
   {"name": "キー: Tab で来たパネルを Delete で消す（1 回目は確かめ）", "steps": ["db-editmode", "tips=wipClass", "key:tab", "key:tab", "key:tab", "key:tab", "key:tab", "key:delete"]},
-  {"name": "キー: 見ているときに Tab でパネルをたどる", "steps": ["db-filter=wipClass", "key:escape", "key:tab"]}
+  {"name": "キー: 見ているときに Tab でパネルをたどる", "steps": ["db-filter=wipClass", "key:escape", "key:tab"]},
+  {"name": "明細を絞って Excel に出す", "steps": ["dr=board|{\"g\":0,\"r\":[\"L-1\"],\"c\":[],\"m\":0}", "dd-sb=納入先", "dd-node=[\"納入先B\"]", "dd-xlsx"]}
   ]
 }

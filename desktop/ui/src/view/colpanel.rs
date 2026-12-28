@@ -5,6 +5,7 @@
 
 use super::dnd::listen;
 use super::list::ListView;
+use super::listset::At;
 use crate::memo;
 use crate::model::colfmt::{DECIMALS, KINDS};
 use crate::model::colpanel::{self as cp, Chip, Data, Detail, Line, Rect, RowAct, Spot, State, Step, Then, Vm, Wide};
@@ -102,6 +103,14 @@ pub struct ColPanel {
 fn screen(w: &Window) -> (f32, f32) {
     let s = w.viewport_size();
     (s.width.as_f32(), s.height.as_f32())
+}
+
+impl ColPanel {
+    /// 画面の左の端・下の端から、窓までの空き。
+    pub fn room(&self) -> (f32, f32) {
+        let ((x, y, _, h), (_, sh)) = (self.rect, self.screen);
+        (x.max(0.), (sh - y - h).max(0.))
+    }
 }
 
 fn owned(v: &[String]) -> Vec<&str> {
@@ -237,7 +246,7 @@ impl ListView {
     }
 
     /// 件数の段に、しばらく出す知らせ。
-    pub(super) fn tell(&mut self, words: impl Into<String>, cx: &mut Cx) {
+    pub fn tell(&mut self, words: impl Into<String>, cx: &mut Cx) {
         self.told = (words.into(), self.told.1 + 1);
         let n = self.told.1;
         cx.spawn(async move |this, cx| {
@@ -1143,14 +1152,17 @@ impl ListView {
     /// 足: 保存した設定・数・知らせ・既定に戻す・保存。
     fn foot(&self, vm: &Vm, w: &Window, cx: &mut Cx) -> Div {
         let more = self.panel.as_ref().is_some_and(|p| p.s.more);
-        let open = ghost_btn(if more { "保存した設定 ▴" } else { "保存した設定 ▾" }).id("lc-more").cursor_pointer().on_click(cx.listener(
-            |me, _, _, cx| {
+        let open = ghost_btn(if more { "保存した設定・書き出し ▴" } else { "保存した設定・書き出し ▾" })
+            .id("lc-more")
+            .cursor_pointer()
+            .on_click(cx.listener(|me, _, _, cx| {
+                me.asking = None;
+                me.unread = None;
                 me.draft(cx, |s, _| {
                     s.more = !s.more;
                     s.armed = false;
                 })
-            },
-        ));
+            }));
         let mut left = Row::new(div().relative().flex_none()).child(open, Some("lcMore".into()));
         if more {
             left = left.child(self.preset_box(vm, w, cx), None);
@@ -1297,6 +1309,7 @@ impl ListView {
                     .child(save, Some("lcPresetSave".into()))
                     .done(),
             )
+            .child(self.io_foot(At::Columns, "表示列の設定ファイル", cx))
             .on_mouse_down_out(close);
         div().absolute().left_0().bottom(u(36.)).child(deferred(body).with_priority(1)).into_any_element()
     }

@@ -1,0 +1,335 @@
+{
+ "note": "今の画面の xlsx-writer.js が書いた答え（node program/tools/xlsx-check.mjs --write で書き直す）",
+ "cases": [
+  {
+   "name": "一覧・条件・色付け・桁",
+   "sheets": [
+    {
+     "name": "一覧",
+     "rows": [
+      [
+       "ロット番号",
+       "重量",
+       "備考",
+       "板厚"
+      ],
+      [
+       "L0001C1",
+       "1200.5",
+       "速度落とし & 再確認 <要>",
+       "007"
+      ],
+      [
+       "L0002C2",
+       "",
+       "\"引用\"",
+       "0.3"
+      ],
+      [
+       "L0003C3",
+       "-12",
+       "制御字\u0001あり",
+       "1e-05"
+      ],
+      [
+       "L0004C4",
+       "12345678901234567",
+       "",
+       "abc"
+      ]
+     ]
+    },
+    {
+     "name": "出力の条件",
+     "header": false,
+     "rows": [
+      [
+       "一覧",
+       "品質異常"
+      ],
+      [
+       "条件",
+       "設備 ＝ CR1"
+      ]
+     ]
+    },
+    {
+     "name": "色付け",
+     "rows": [
+      [
+       "ロット番号",
+       "重量",
+       "不良名"
+      ],
+      [
+       "L1",
+       "3500",
+       "汚れ"
+      ],
+      [
+       "L2",
+       "100",
+       "キズ"
+      ],
+      [
+       "L3",
+       "4000",
+       ""
+      ]
+     ],
+     "paint": [
+      [
+       null,
+       null,
+       null
+      ],
+      [
+       null,
+       null,
+       {
+        "tone": "red",
+        "whole": false
+       }
+      ],
+      [
+       null,
+       null,
+       null
+      ],
+      [
+       {
+        "tone": "amber",
+        "whole": true
+       },
+       {
+        "tone": "amber",
+        "whole": true
+       },
+       {
+        "tone": "amber",
+        "whole": true
+       }
+      ]
+     ]
+    },
+    {
+     "name": "桁",
+     "rows": [
+      [
+       "設備",
+       "重量t",
+       "本数"
+      ],
+      [
+       "CR1",
+       972.3654,
+       1234.4
+      ],
+      [
+       "CR2",
+       17.9824,
+       5
+      ]
+     ],
+     "digits": [
+      null,
+      1,
+      0
+     ]
+    }
+   ],
+   "files": [
+    [
+     "[Content_Types].xml",
+     "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/><Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/><Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/><Override PartName=\"/xl/worksheets/sheet2.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/><Override PartName=\"/xl/worksheets/sheet3.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/><Override PartName=\"/xl/worksheets/sheet4.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/></Types>"
+    ],
+    [
+     "_rels/.rels",
+     "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>"
+    ],
+    [
+     "xl/workbook.xml",
+     "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"一覧\" sheetId=\"1\" r:id=\"rId1\"/><sheet name=\"出力の条件\" sheetId=\"2\" r:id=\"rId2\"/><sheet name=\"色付け\" sheetId=\"3\" r:id=\"rId3\"/><sheet name=\"桁\" sheetId=\"4\" r:id=\"rId4\"/></sheets><definedNames><definedName name=\"_xlnm._FilterDatabase\" localSheetId=\"0\" hidden=\"1\">'一覧'!$A$1:$D$5</definedName><definedName name=\"_xlnm._FilterDatabase\" localSheetId=\"2\" hidden=\"1\">'色付け'!$A$1:$C$4</definedName><definedName name=\"_xlnm._FilterDatabase\" localSheetId=\"3\" hidden=\"1\">'桁'!$A$1:$C$3</definedName></definedNames></workbook>"
+    ],
+    [
+     "xl/_rels/workbook.xml.rels",
+     "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet2.xml\"/><Relationship Id=\"rId3\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet3.xml\"/><Relationship Id=\"rId4\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet4.xml\"/><Relationship Id=\"rId5\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/></Relationships>"
+    ],
+    [
+     "xl/styles.xml",
+     "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><numFmts count=\"6\"><numFmt numFmtId=\"165\" formatCode=\"#,##0.0\"/><numFmt numFmtId=\"166\" formatCode=\"#,##0.00\"/><numFmt numFmtId=\"167\" formatCode=\"#,##0.000\"/><numFmt numFmtId=\"168\" formatCode=\"#,##0.0000\"/><numFmt numFmtId=\"169\" formatCode=\"#,##0.00000\"/><numFmt numFmtId=\"170\" formatCode=\"#,##0.000000\"/></numFmts><fonts count=\"8\"><font><sz val=\"11\"/><name val=\"Yu Gothic\"/><family val=\"3\"/><charset val=\"128\"/></font><font><b/><sz val=\"11\"/><name val=\"Yu Gothic\"/><family val=\"3\"/><charset val=\"128\"/></font><font><b/><sz val=\"11\"/><color rgb=\"FFA52A1F\"/><name val=\"Yu Gothic\"/><family val=\"3\"/><charset val=\"128\"/></font><font><b/><sz val=\"11\"/><color rgb=\"FF7A5200\"/><name val=\"Yu Gothic\"/><family val=\"3\"/><charset val=\"128\"/></font><font><b/><sz val=\"11\"/><color rgb=\"FF1D6B3A\"/><name val=\"Yu Gothic\"/><family val=\"3\"/><charset val=\"128\"/></font><font><b/><sz val=\"11\"/><color rgb=\"FF1F4F8A\"/><name val=\"Yu Gothic\"/><family val=\"3\"/><charset val=\"128\"/></font><font><b/><sz val=\"11\"/><color rgb=\"FF5A3592\"/><name val=\"Yu Gothic\"/><family val=\"3\"/><charset val=\"128\"/></font><font><b/><sz val=\"11\"/><color rgb=\"FF5F6B77\"/><name val=\"Yu Gothic\"/><family val=\"3\"/><charset val=\"128\"/></font></fonts><fills count=\"9\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFDCE6EE\"/><bgColor indexed=\"64\"/></patternFill></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFFDE4E1\"/><bgColor indexed=\"64\"/></patternFill></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFFFF1CF\"/><bgColor indexed=\"64\"/></patternFill></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFDDF3E4\"/><bgColor indexed=\"64\"/></patternFill></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFE1ECFB\"/><bgColor indexed=\"64\"/></patternFill></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFEFE6FB\"/><bgColor indexed=\"64\"/></patternFill></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFEEF1F4\"/><bgColor indexed=\"64\"/></patternFill></fill></fills><borders count=\"2\"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style=\"thin\"><color rgb=\"FF8EA3B4\"/></bottom><diagonal/></border></borders><cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs><cellXfs count=\"21\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/><xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"/><xf numFmtId=\"0\" fontId=\"2\" fillId=\"3\" borderId=\"0\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\"/><xf numFmtId=\"0\" fontId=\"3\" fillId=\"4\" borderId=\"0\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\"/><xf numFmtId=\"0\" fontId=\"4\" fillId=\"5\" borderId=\"0\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\"/><xf numFmtId=\"0\" fontId=\"5\" fillId=\"6\" borderId=\"0\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\"/><xf numFmtId=\"0\" fontId=\"6\" fillId=\"7\" borderId=\"0\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\"/><xf numFmtId=\"0\" fontId=\"7\" fillId=\"8\" borderId=\"0\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\"/><xf numFmtId=\"0\" fontId=\"0\" fillId=\"3\" borderId=\"0\" xfId=\"0\" applyFill=\"1\"/><xf numFmtId=\"0\" fontId=\"0\" fillId=\"4\" borderId=\"0\" xfId=\"0\" applyFill=\"1\"/><xf numFmtId=\"0\" fontId=\"0\" fillId=\"5\" borderId=\"0\" xfId=\"0\" applyFill=\"1\"/><xf numFmtId=\"0\" fontId=\"0\" fillId=\"6\" borderId=\"0\" xfId=\"0\" applyFill=\"1\"/><xf numFmtId=\"0\" fontId=\"0\" fillId=\"7\" borderId=\"0\" xfId=\"0\" applyFill=\"1\"/><xf numFmtId=\"0\" fontId=\"0\" fillId=\"8\" borderId=\"0\" xfId=\"0\" applyFill=\"1\"/><xf numFmtId=\"3\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/><xf numFmtId=\"165\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/><xf numFmtId=\"166\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/><xf numFmtId=\"167\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/><xf numFmtId=\"168\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/><xf numFmtId=\"169\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/><xf numFmtId=\"170\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/></cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles></styleSheet>"
+    ],
+    [
+     "xl/worksheets/sheet1.xml",
+     "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetViews><sheetView workbookViewId=\"0\"><pane ySplit=\"1\" topLeftCell=\"A2\" activePane=\"bottomLeft\" state=\"frozen\"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight=\"15\"/><cols><col min=\"1\" max=\"1\" width=\"12\" customWidth=\"1\"/><col min=\"2\" max=\"2\" width=\"19\" customWidth=\"1\"/><col min=\"3\" max=\"3\" width=\"26\" customWidth=\"1\"/><col min=\"4\" max=\"4\" width=\"8\" customWidth=\"1\"/></cols><sheetData><row r=\"1\"><c r=\"A1\" s=\"1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">ロット番号</t></is></c><c r=\"B1\" s=\"1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">重量</t></is></c><c r=\"C1\" s=\"1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">備考</t></is></c><c r=\"D1\" s=\"1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">板厚</t></is></c></row><row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t xml:space=\"preserve\">L0001C1</t></is></c><c r=\"B2\"><v>1200.5</v></c><c r=\"C2\" t=\"inlineStr\"><is><t xml:space=\"preserve\">速度落とし &amp; 再確認 &lt;要&gt;</t></is></c><c r=\"D2\" t=\"inlineStr\"><is><t xml:space=\"preserve\">007</t></is></c></row><row r=\"3\"><c r=\"A3\" t=\"inlineStr\"><is><t xml:space=\"preserve\">L0002C2</t></is></c><c r=\"C3\" t=\"inlineStr\"><is><t xml:space=\"preserve\">&quot;引用&quot;</t></is></c><c r=\"D3\"><v>0.3</v></c></row><row r=\"4\"><c r=\"A4\" t=\"inlineStr\"><is><t xml:space=\"preserve\">L0003C3</t></is></c><c r=\"B4\"><v>-12</v></c><c r=\"C4\" t=\"inlineStr\"><is><t xml:space=\"preserve\">制御字あり</t></is></c><c r=\"D4\"><v>1e-05</v></c></row><row r=\"5\"><c r=\"A5\" t=\"inlineStr\"><is><t xml:space=\"preserve\">L0004C4</t></is></c><c r=\"B5\" t=\"inlineStr\"><is><t xml:space=\"preserve\">12345678901234567</t></is></c><c r=\"D5\" t=\"inlineStr\"><is><t xml:space=\"preserve\">abc</t></is></c></row></sheetData><autoFilter ref=\"A1:D5\"/></worksheet>"
+    ],
+    [
+     "xl/worksheets/sheet2.xml",
+     "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetViews><sheetView workbookViewId=\"0\"/></sheetViews><sheetFormatPr defaultRowHeight=\"15\"/><cols><col min=\"1\" max=\"1\" width=\"8\" customWidth=\"1\"/><col min=\"2\" max=\"2\" width=\"13\" customWidth=\"1\"/></cols><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">一覧</t></is></c><c r=\"B1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">品質異常</t></is></c></row><row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t xml:space=\"preserve\">条件</t></is></c><c r=\"B2\" t=\"inlineStr\"><is><t xml:space=\"preserve\">設備 ＝ CR1</t></is></c></row></sheetData></worksheet>"
+    ],
+    [
+     "xl/worksheets/sheet3.xml",
+     "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetViews><sheetView workbookViewId=\"0\"><pane ySplit=\"1\" topLeftCell=\"A2\" activePane=\"bottomLeft\" state=\"frozen\"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight=\"15\"/><cols><col min=\"1\" max=\"1\" width=\"12\" customWidth=\"1\"/><col min=\"2\" max=\"2\" width=\"8\" customWidth=\"1\"/><col min=\"3\" max=\"3\" width=\"8\" customWidth=\"1\"/></cols><sheetData><row r=\"1\"><c r=\"A1\" s=\"1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">ロット番号</t></is></c><c r=\"B1\" s=\"1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">重量</t></is></c><c r=\"C1\" s=\"1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">不良名</t></is></c></row><row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t xml:space=\"preserve\">L1</t></is></c><c r=\"B2\"><v>3500</v></c><c r=\"C2\" s=\"2\" t=\"inlineStr\"><is><t xml:space=\"preserve\">汚れ</t></is></c></row><row r=\"3\"><c r=\"A3\" t=\"inlineStr\"><is><t xml:space=\"preserve\">L2</t></is></c><c r=\"B3\"><v>100</v></c><c r=\"C3\" t=\"inlineStr\"><is><t xml:space=\"preserve\">キズ</t></is></c></row><row r=\"4\"><c r=\"A4\" s=\"9\" t=\"inlineStr\"><is><t xml:space=\"preserve\">L3</t></is></c><c r=\"B4\" s=\"9\"><v>4000</v></c><c r=\"C4\" s=\"9\"/></row></sheetData><autoFilter ref=\"A1:C4\"/></worksheet>"
+    ],
+    [
+     "xl/worksheets/sheet4.xml",
+     "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetViews><sheetView workbookViewId=\"0\"><pane ySplit=\"1\" topLeftCell=\"A2\" activePane=\"bottomLeft\" state=\"frozen\"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight=\"15\"/><cols><col min=\"1\" max=\"1\" width=\"8\" customWidth=\"1\"/><col min=\"2\" max=\"2\" width=\"10\" customWidth=\"1\"/><col min=\"3\" max=\"3\" width=\"8\" customWidth=\"1\"/></cols><sheetData><row r=\"1\"><c r=\"A1\" s=\"1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">設備</t></is></c><c r=\"B1\" s=\"1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">重量t</t></is></c><c r=\"C1\" s=\"1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">本数</t></is></c></row><row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t xml:space=\"preserve\">CR1</t></is></c><c r=\"B2\" s=\"15\"><v>972.3654</v></c><c r=\"C2\" s=\"14\"><v>1234.4</v></c></row><row r=\"3\"><c r=\"A3\" t=\"inlineStr\"><is><t xml:space=\"preserve\">CR2</t></is></c><c r=\"B3\" s=\"15\"><v>17.9824</v></c><c r=\"C3\" s=\"14\"><v>5</v></c></row></sheetData><autoFilter ref=\"A1:C3\"/></worksheet>"
+    ]
+   ]
+  },
+  {
+   "name": "空の表と名前",
+   "sheets": [
+    {
+     "name": "a/b[c]:*?",
+     "rows": []
+    },
+    {
+     "name": "",
+     "rows": [
+      [
+       "見出しだけ"
+      ]
+     ]
+    },
+    {
+     "name": "'引用'",
+     "rows": [
+      [
+       "a",
+       "b"
+      ],
+      [
+       "1"
+      ]
+     ]
+    },
+    {
+     "name": "三十一字を超える長い名前のシートは切る三十一字を超える長い名前のシートは切る三十一字を超える長い名前のシートは切る",
+     "rows": [
+      [
+       "a"
+      ],
+      [
+       "x"
+      ]
+     ]
+    },
+    {
+     "name": "三十一字を超える長い名前のシートは切る三十一字を超える長い名前のシートは切る三十一字を超える長い名前のシートは切る",
+     "rows": [
+      [
+       "a"
+      ],
+      [
+       "x"
+      ]
+     ]
+    }
+   ],
+   "files": [
+    [
+     "[Content_Types].xml",
+     "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/><Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/><Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/><Override PartName=\"/xl/worksheets/sheet2.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/><Override PartName=\"/xl/worksheets/sheet3.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/><Override PartName=\"/xl/worksheets/sheet4.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/><Override PartName=\"/xl/worksheets/sheet5.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/></Types>"
+    ],
+    [
+     "_rels/.rels",
+     "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>"
+    ],
+    [
+     "xl/workbook.xml",
+     "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"abc\" sheetId=\"1\" r:id=\"rId1\"/><sheet name=\"Sheet2\" sheetId=\"2\" r:id=\"rId2\"/><sheet name=\"'引用'\" sheetId=\"3\" r:id=\"rId3\"/><sheet name=\"三十一字を超える長い名前のシートは切る三十一字を超える長い名前\" sheetId=\"4\" r:id=\"rId4\"/><sheet name=\"三十一字を超える長い名前のシートは切る三十一字を超える(2)\" sheetId=\"5\" r:id=\"rId5\"/></sheets><definedNames><definedName name=\"_xlnm._FilterDatabase\" localSheetId=\"2\" hidden=\"1\">'''引用'''!$A$1:$B$2</definedName><definedName name=\"_xlnm._FilterDatabase\" localSheetId=\"3\" hidden=\"1\">'三十一字を超える長い名前のシートは切る三十一字を超える長い名前'!$A$1:$A$2</definedName><definedName name=\"_xlnm._FilterDatabase\" localSheetId=\"4\" hidden=\"1\">'三十一字を超える長い名前のシートは切る三十一字を超える(2)'!$A$1:$A$2</definedName></definedNames></workbook>"
+    ],
+    [
+     "xl/_rels/workbook.xml.rels",
+     "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet2.xml\"/><Relationship Id=\"rId3\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet3.xml\"/><Relationship Id=\"rId4\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet4.xml\"/><Relationship Id=\"rId5\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet5.xml\"/><Relationship Id=\"rId6\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/></Relationships>"
+    ],
+    [
+     "xl/styles.xml",
+     "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><numFmts count=\"6\"><numFmt numFmtId=\"165\" formatCode=\"#,##0.0\"/><numFmt numFmtId=\"166\" formatCode=\"#,##0.00\"/><numFmt numFmtId=\"167\" formatCode=\"#,##0.000\"/><numFmt numFmtId=\"168\" formatCode=\"#,##0.0000\"/><numFmt numFmtId=\"169\" formatCode=\"#,##0.00000\"/><numFmt numFmtId=\"170\" formatCode=\"#,##0.000000\"/></numFmts><fonts count=\"8\"><font><sz val=\"11\"/><name val=\"Yu Gothic\"/><family val=\"3\"/><charset val=\"128\"/></font><font><b/><sz val=\"11\"/><name val=\"Yu Gothic\"/><family val=\"3\"/><charset val=\"128\"/></font><font><b/><sz val=\"11\"/><color rgb=\"FFA52A1F\"/><name val=\"Yu Gothic\"/><family val=\"3\"/><charset val=\"128\"/></font><font><b/><sz val=\"11\"/><color rgb=\"FF7A5200\"/><name val=\"Yu Gothic\"/><family val=\"3\"/><charset val=\"128\"/></font><font><b/><sz val=\"11\"/><color rgb=\"FF1D6B3A\"/><name val=\"Yu Gothic\"/><family val=\"3\"/><charset val=\"128\"/></font><font><b/><sz val=\"11\"/><color rgb=\"FF1F4F8A\"/><name val=\"Yu Gothic\"/><family val=\"3\"/><charset val=\"128\"/></font><font><b/><sz val=\"11\"/><color rgb=\"FF5A3592\"/><name val=\"Yu Gothic\"/><family val=\"3\"/><charset val=\"128\"/></font><font><b/><sz val=\"11\"/><color rgb=\"FF5F6B77\"/><name val=\"Yu Gothic\"/><family val=\"3\"/><charset val=\"128\"/></font></fonts><fills count=\"9\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFDCE6EE\"/><bgColor indexed=\"64\"/></patternFill></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFFDE4E1\"/><bgColor indexed=\"64\"/></patternFill></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFFFF1CF\"/><bgColor indexed=\"64\"/></patternFill></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFDDF3E4\"/><bgColor indexed=\"64\"/></patternFill></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFE1ECFB\"/><bgColor indexed=\"64\"/></patternFill></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFEFE6FB\"/><bgColor indexed=\"64\"/></patternFill></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFEEF1F4\"/><bgColor indexed=\"64\"/></patternFill></fill></fills><borders count=\"2\"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style=\"thin\"><color rgb=\"FF8EA3B4\"/></bottom><diagonal/></border></borders><cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs><cellXfs count=\"21\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/><xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"/><xf numFmtId=\"0\" fontId=\"2\" fillId=\"3\" borderId=\"0\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\"/><xf numFmtId=\"0\" fontId=\"3\" fillId=\"4\" borderId=\"0\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\"/><xf numFmtId=\"0\" fontId=\"4\" fillId=\"5\" borderId=\"0\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\"/><xf numFmtId=\"0\" fontId=\"5\" fillId=\"6\" borderId=\"0\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\"/><xf numFmtId=\"0\" fontId=\"6\" fillId=\"7\" borderId=\"0\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\"/><xf numFmtId=\"0\" fontId=\"7\" fillId=\"8\" borderId=\"0\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\"/><xf numFmtId=\"0\" fontId=\"0\" fillId=\"3\" borderId=\"0\" xfId=\"0\" applyFill=\"1\"/><xf numFmtId=\"0\" fontId=\"0\" fillId=\"4\" borderId=\"0\" xfId=\"0\" applyFill=\"1\"/><xf numFmtId=\"0\" fontId=\"0\" fillId=\"5\" borderId=\"0\" xfId=\"0\" applyFill=\"1\"/><xf numFmtId=\"0\" fontId=\"0\" fillId=\"6\" borderId=\"0\" xfId=\"0\" applyFill=\"1\"/><xf numFmtId=\"0\" fontId=\"0\" fillId=\"7\" borderId=\"0\" xfId=\"0\" applyFill=\"1\"/><xf numFmtId=\"0\" fontId=\"0\" fillId=\"8\" borderId=\"0\" xfId=\"0\" applyFill=\"1\"/><xf numFmtId=\"3\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/><xf numFmtId=\"165\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/><xf numFmtId=\"166\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/><xf numFmtId=\"167\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/><xf numFmtId=\"168\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/><xf numFmtId=\"169\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/><xf numFmtId=\"170\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/></cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles></styleSheet>"
+    ],
+    [
+     "xl/worksheets/sheet1.xml",
+     "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetViews><sheetView workbookViewId=\"0\"/></sheetViews><sheetFormatPr defaultRowHeight=\"15\"/><cols><col min=\"1\" max=\"1\" width=\"8\" customWidth=\"1\"/></cols><sheetData></sheetData></worksheet>"
+    ],
+    [
+     "xl/worksheets/sheet2.xml",
+     "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetViews><sheetView workbookViewId=\"0\"><pane ySplit=\"1\" topLeftCell=\"A2\" activePane=\"bottomLeft\" state=\"frozen\"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight=\"15\"/><cols><col min=\"1\" max=\"1\" width=\"12\" customWidth=\"1\"/></cols><sheetData><row r=\"1\"><c r=\"A1\" s=\"1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">見出しだけ</t></is></c></row></sheetData></worksheet>"
+    ],
+    [
+     "xl/worksheets/sheet3.xml",
+     "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetViews><sheetView workbookViewId=\"0\"><pane ySplit=\"1\" topLeftCell=\"A2\" activePane=\"bottomLeft\" state=\"frozen\"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight=\"15\"/><cols><col min=\"1\" max=\"1\" width=\"8\" customWidth=\"1\"/><col min=\"2\" max=\"2\" width=\"8\" customWidth=\"1\"/></cols><sheetData><row r=\"1\"><c r=\"A1\" s=\"1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">a</t></is></c><c r=\"B1\" s=\"1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">b</t></is></c></row><row r=\"2\"><c r=\"A2\"><v>1</v></c></row></sheetData><autoFilter ref=\"A1:B2\"/></worksheet>"
+    ],
+    [
+     "xl/worksheets/sheet4.xml",
+     "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetViews><sheetView workbookViewId=\"0\"><pane ySplit=\"1\" topLeftCell=\"A2\" activePane=\"bottomLeft\" state=\"frozen\"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight=\"15\"/><cols><col min=\"1\" max=\"1\" width=\"8\" customWidth=\"1\"/></cols><sheetData><row r=\"1\"><c r=\"A1\" s=\"1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">a</t></is></c></row><row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t xml:space=\"preserve\">x</t></is></c></row></sheetData><autoFilter ref=\"A1:A2\"/></worksheet>"
+    ],
+    [
+     "xl/worksheets/sheet5.xml",
+     "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetViews><sheetView workbookViewId=\"0\"><pane ySplit=\"1\" topLeftCell=\"A2\" activePane=\"bottomLeft\" state=\"frozen\"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight=\"15\"/><cols><col min=\"1\" max=\"1\" width=\"8\" customWidth=\"1\"/></cols><sheetData><row r=\"1\"><c r=\"A1\" s=\"1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">a</t></is></c></row><row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t xml:space=\"preserve\">x</t></is></c></row></sheetData><autoFilter ref=\"A1:A2\"/></worksheet>"
+    ]
+   ]
+  },
+  {
+   "name": "幅と数",
+   "sheets": [
+    {
+     "name": "幅",
+     "rows": [
+      [
+       "ｶﾅ",
+       "漢字の見出し",
+       "長い"
+      ],
+      [
+       "ｱｲｳｴｵｶｷｸｹｺ",
+       "全角と half",
+       "ああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ"
+      ],
+      [
+       0.1,
+       0,
+       1e+21
+      ],
+      [
+       null,
+       "0.10",
+       "1e+10"
+      ]
+     ],
+     "digits": [
+      6,
+      2,
+      9
+     ]
+    }
+   ],
+   "files": [
+    [
+     "[Content_Types].xml",
+     "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/><Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/><Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/></Types>"
+    ],
+    [
+     "_rels/.rels",
+     "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>"
+    ],
+    [
+     "xl/workbook.xml",
+     "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"幅\" sheetId=\"1\" r:id=\"rId1\"/></sheets><definedNames><definedName name=\"_xlnm._FilterDatabase\" localSheetId=\"0\" hidden=\"1\">'幅'!$A$1:$C$4</definedName></definedNames></workbook>"
+    ],
+    [
+     "xl/_rels/workbook.xml.rels",
+     "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/></Relationships>"
+    ],
+    [
+     "xl/styles.xml",
+     "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><numFmts count=\"6\"><numFmt numFmtId=\"165\" formatCode=\"#,##0.0\"/><numFmt numFmtId=\"166\" formatCode=\"#,##0.00\"/><numFmt numFmtId=\"167\" formatCode=\"#,##0.000\"/><numFmt numFmtId=\"168\" formatCode=\"#,##0.0000\"/><numFmt numFmtId=\"169\" formatCode=\"#,##0.00000\"/><numFmt numFmtId=\"170\" formatCode=\"#,##0.000000\"/></numFmts><fonts count=\"8\"><font><sz val=\"11\"/><name val=\"Yu Gothic\"/><family val=\"3\"/><charset val=\"128\"/></font><font><b/><sz val=\"11\"/><name val=\"Yu Gothic\"/><family val=\"3\"/><charset val=\"128\"/></font><font><b/><sz val=\"11\"/><color rgb=\"FFA52A1F\"/><name val=\"Yu Gothic\"/><family val=\"3\"/><charset val=\"128\"/></font><font><b/><sz val=\"11\"/><color rgb=\"FF7A5200\"/><name val=\"Yu Gothic\"/><family val=\"3\"/><charset val=\"128\"/></font><font><b/><sz val=\"11\"/><color rgb=\"FF1D6B3A\"/><name val=\"Yu Gothic\"/><family val=\"3\"/><charset val=\"128\"/></font><font><b/><sz val=\"11\"/><color rgb=\"FF1F4F8A\"/><name val=\"Yu Gothic\"/><family val=\"3\"/><charset val=\"128\"/></font><font><b/><sz val=\"11\"/><color rgb=\"FF5A3592\"/><name val=\"Yu Gothic\"/><family val=\"3\"/><charset val=\"128\"/></font><font><b/><sz val=\"11\"/><color rgb=\"FF5F6B77\"/><name val=\"Yu Gothic\"/><family val=\"3\"/><charset val=\"128\"/></font></fonts><fills count=\"9\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFDCE6EE\"/><bgColor indexed=\"64\"/></patternFill></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFFDE4E1\"/><bgColor indexed=\"64\"/></patternFill></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFFFF1CF\"/><bgColor indexed=\"64\"/></patternFill></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFDDF3E4\"/><bgColor indexed=\"64\"/></patternFill></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFE1ECFB\"/><bgColor indexed=\"64\"/></patternFill></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFEFE6FB\"/><bgColor indexed=\"64\"/></patternFill></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFEEF1F4\"/><bgColor indexed=\"64\"/></patternFill></fill></fills><borders count=\"2\"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style=\"thin\"><color rgb=\"FF8EA3B4\"/></bottom><diagonal/></border></borders><cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs><cellXfs count=\"21\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/><xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"/><xf numFmtId=\"0\" fontId=\"2\" fillId=\"3\" borderId=\"0\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\"/><xf numFmtId=\"0\" fontId=\"3\" fillId=\"4\" borderId=\"0\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\"/><xf numFmtId=\"0\" fontId=\"4\" fillId=\"5\" borderId=\"0\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\"/><xf numFmtId=\"0\" fontId=\"5\" fillId=\"6\" borderId=\"0\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\"/><xf numFmtId=\"0\" fontId=\"6\" fillId=\"7\" borderId=\"0\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\"/><xf numFmtId=\"0\" fontId=\"7\" fillId=\"8\" borderId=\"0\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\"/><xf numFmtId=\"0\" fontId=\"0\" fillId=\"3\" borderId=\"0\" xfId=\"0\" applyFill=\"1\"/><xf numFmtId=\"0\" fontId=\"0\" fillId=\"4\" borderId=\"0\" xfId=\"0\" applyFill=\"1\"/><xf numFmtId=\"0\" fontId=\"0\" fillId=\"5\" borderId=\"0\" xfId=\"0\" applyFill=\"1\"/><xf numFmtId=\"0\" fontId=\"0\" fillId=\"6\" borderId=\"0\" xfId=\"0\" applyFill=\"1\"/><xf numFmtId=\"0\" fontId=\"0\" fillId=\"7\" borderId=\"0\" xfId=\"0\" applyFill=\"1\"/><xf numFmtId=\"0\" fontId=\"0\" fillId=\"8\" borderId=\"0\" xfId=\"0\" applyFill=\"1\"/><xf numFmtId=\"3\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/><xf numFmtId=\"165\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/><xf numFmtId=\"166\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/><xf numFmtId=\"167\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/><xf numFmtId=\"168\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/><xf numFmtId=\"169\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/><xf numFmtId=\"170\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/></cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles></styleSheet>"
+    ],
+    [
+     "xl/worksheets/sheet1.xml",
+     "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetViews><sheetView workbookViewId=\"0\"><pane ySplit=\"1\" topLeftCell=\"A2\" activePane=\"bottomLeft\" state=\"frozen\"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight=\"15\"/><cols><col min=\"1\" max=\"1\" width=\"12\" customWidth=\"1\"/><col min=\"2\" max=\"2\" width=\"14\" customWidth=\"1\"/><col min=\"3\" max=\"3\" width=\"60\" customWidth=\"1\"/></cols><sheetData><row r=\"1\"><c r=\"A1\" s=\"1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">ｶﾅ</t></is></c><c r=\"B1\" s=\"1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">漢字の見出し</t></is></c><c r=\"C1\" s=\"1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">長い</t></is></c></row><row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t xml:space=\"preserve\">ｱｲｳｴｵｶｷｸｹｺ</t></is></c><c r=\"B2\" t=\"inlineStr\"><is><t xml:space=\"preserve\">全角と half</t></is></c><c r=\"C2\" t=\"inlineStr\"><is><t xml:space=\"preserve\">ああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ</t></is></c></row><row r=\"3\"><c r=\"A3\" s=\"20\"><v>0.1</v></c><c r=\"B3\" s=\"16\"><v>0</v></c><c r=\"C3\" s=\"20\"><v>1e+21</v></c></row><row r=\"4\"><c r=\"B4\"><v>0.10</v></c><c r=\"C4\"><v>1e+10</v></c></row></sheetData><autoFilter ref=\"A1:C4\"/></worksheet>"
+    ]
+   ]
+  }
+ ]
+}

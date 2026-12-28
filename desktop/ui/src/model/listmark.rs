@@ -95,7 +95,7 @@ impl Rule {
         self.conds.iter().any(|f| !names.iter().any(|n| f["column"] == n.as_str()))
     }
 
-    fn live(&self) -> bool {
+    pub fn live(&self) -> bool {
         self.on && !self.conds.is_empty()
     }
 }

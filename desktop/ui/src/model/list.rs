@@ -236,7 +236,7 @@ pub fn click_sort(sorts: &[Sort], column: &str, shift: bool) -> Result<Vec<Sort>
     Ok(out)
 }
 
-pub(super) fn sorts_json(sorts: &[Sort]) -> Value {
+pub fn sorts_json(sorts: &[Sort]) -> Value {
     sorts.iter().map(|s| json!({"column": s.column, "dir": if s.desc { "desc" } else { "asc" }})).collect()
 }
 
@@ -286,7 +286,7 @@ pub enum Mood {
 }
 
 /// 時刻の札の字（月/日 時:分。この PC の時計）。
-fn hm(sec: f64) -> String {
+pub fn hm(sec: f64) -> String {
     use chrono::{Datelike, Local, TimeZone, Timelike};
     match Local.timestamp_opt(sec as i64, 0).single() {
         Some(t) if sec != 0. => format!("{}/{:02} {:02}:{:02}", t.month(), t.day(), t.hour(), t.minute()),
