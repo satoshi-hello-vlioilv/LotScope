@@ -198,23 +198,36 @@ impl ListView {
         let sort = self.sorts.iter().find(|s| s.column == column).map_or("", |s| if s.desc { "desc" } else { "asc" });
         let fixed = self.cond.fs.iter().filter(|f| f["column"] == column && lc::locked(f)).map(lc::words);
         p.list = Some(OfList { sort, locked: fixed.collect::<Vec<_>>().join("・") });
+        // 計算列は、式が使う元の列の値の組で数える（比べ方の条件は、サーバーが式を持たないので出さない）
+        let made = layout.made(column, &self.raw);
+        let uses = if made { self.made.ask(column) } else { Ok(String::new()) };
+        if made {
+            p.vf.no_ops = true;
+            p.made = Some(Default::default());
+            p.vf.err = uses.clone().err().unwrap_or_default();
+        }
         self.cond.pop = Some((p, at));
         self.cond.menu = false;
         self.head.menu = None;
         self.cond_sync(window, cx);
         self.cond.search.update(cx, |s, cx| s.focus(window, cx));
+        let Ok(uses) = uses else { return cx.notify() };
         let (key, but) = (lc::round_key(&layout.value()["formats"][column]), self.sent_all(column, ""));
-        let given = [("table", self.table.as_str()), ("column", column), ("key", &key), ("search", &self.search), ("filters", &but)];
+        let which = if made { ("columns", uses.as_str()) } else { ("column", column) };
+        let key = if made { "" } else { &key };
+        let given = [("table", self.table.as_str()), which, ("key", key), ("search", &self.search), ("filters", &but)];
         let q = crate::api::q(&given.into_iter().filter(|x| !x.1.is_empty()).collect::<Vec<_>>());
         let task = api(cx).send_keep(cx, "GET", "/api/lotlist/slicer", q, Value::Null);
         let want = column.to_string();
         cx.spawn(async move |this, cx| {
             let got = task.await;
             let _ = this.update(cx, |me, cx| {
+                let combos = got.as_ref().ok().filter(|_| made).map(|d| me.made.combos(&me.layout(), &want, d));
                 let Some((p, _)) = me.cond.pop.as_mut().filter(|p| p.0.column == want) else { return };
                 match got {
                     Ok(d) if d["error"].is_null() => {
-                        let (values, more) = lc::values_of(&d);
+                        let (values, more) = combos.as_ref().map_or_else(|| lc::values_of(&d), lc::made_values);
+                        p.made = combos;
                         (p.vf.values, p.vf.more) = (Some(values), more);
                         // 数えている間に打った検索は、届いた値から選び直す
                         let typed = p.vf.search.clone();
@@ -278,6 +291,9 @@ impl ListView {
         } else {
             lc::brief(&self.cond.fs, &c.key).into_iter().find(|t| fits(t)).unwrap_or_else(|| "絞込".to_string())
         };
+        // 式の列の札（絞り込みの字と一緒に入るときだけ。入らない列は見出しの説明で分かる）
+        let fx =
+            self.made.over(&c.key).filter(|_| !on || text_w(window, &seen, 12., true) <= c.width - if icon.is_some() { 58. } else { 44. });
         let mark = div().flex_none().text_size(u(10.)).child(if open { "▴" } else { "▾" });
         div()
             .id(gpui::ElementId::Name(format!("lf-{key}").into()))
@@ -298,6 +314,8 @@ impl ListView {
             .text_size(u(12.))
             .cursor_pointer()
             .hover(move |s| s.bg(hex(if on { pal::LL_PALE } else { FBG_ON })))
+            .children(fx.map(crate::widgets::fx_tag))
+            .when(!on, |d| d.child(div().flex_1()))
             .children(icon)
             .when(on, |d| d.child(line(seen.clone()).flex_1().font_weight(FontWeight::BOLD)))
             .child(mark)

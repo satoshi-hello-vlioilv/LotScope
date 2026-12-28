@@ -2224,6 +2224,10 @@ fn bound(v: Option<&Value>) -> Option<f64> {
 }
 
 impl Tables {
+    /// 変換表の JSON の字から（別の JSON の作りを使う画面の箱が渡す）。読めなければ空
+    pub fn from_text(t: &str) -> Tables {
+        serde_json::from_str(t).map(|v| Tables::from_json(&v)).unwrap_or_default()
+    }
     /// マスタの変換表（{名前: {inputs, rows, other}}。前の版と同じ形）
     pub fn from_json(v: &Value) -> Tables {
         let mut out = HashMap::new();

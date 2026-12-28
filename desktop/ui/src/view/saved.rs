@@ -184,5 +184,6 @@ pub fn over(side: Side, cx: &App) -> Option<AnyElement> {
         Side::Panel(left, foot) => at.left(px(left) + u(16.)).bottom(px(foot) + u(PANEL_FOOT)),
         Side::Corner => at.right(u(24.)).bottom(u(24.)),
     };
-    Some(deferred(at.child(card)).with_priority(9).into_any_element())
+    // 後から開いた面（右クリックの面・選びの並び・聞く窓は 2 から）は、知らせの上に出す
+    Some(deferred(at.child(card)).with_priority(1).into_any_element())
 }

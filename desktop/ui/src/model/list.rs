@@ -354,6 +354,11 @@ impl Pages {
         self.got.get(&(i / self.size))?.get(i % self.size)
     }
 
+    /// 読んである行のそれぞれに（計算列の値を書き直す）。
+    pub fn each(&mut self, f: impl FnMut(&mut Value)) {
+        self.got.values_mut().flatten().for_each(f);
+    }
+
     pub fn first(&self) -> &[Value] {
         self.got.get(&0).map(Vec::as_slice).unwrap_or(&[])
     }

@@ -47,11 +47,17 @@ function diff(web, gpui, at = "") {
 const eased = (w, g) => { const wide = (i, c) => g.group && (!i || g.group.some((l) => c[0] === l.slice(0, -1).trim()));
   // 表示列のファイルを読んだ結果は、今の画面は窓の足元の 1 行、新しい画面はほかの設定と同じ知らせ（view/saved.rs）に出す
   const panel = w.panel && /^読み込(みました（|めませんでした)/.test(w.panel.note) ? { panel: { ...w.panel, note: g.panel?.note } } : {};
+  // 列を作った・消した・式を外したことは、新しい画面だけが足元で言う（式に誤りのある断りも）
+  if (panel.panel == null && w.panel && /(作りました|元に戻しました|既定に戻しました|削除しました|外しました)/.test(g.panel?.note ?? "")) panel.panel = { ...w.panel, note: g.panel.note };
+  // 戻せることは、今の画面は言葉で、新しい画面は知らせの隣の「元に戻す」で伝える
+  if (panel.panel == null && w.panel && g.panel) panel.panel = { ...w.panel, note: w.panel.note.replace("（保存するまでは元に戻せます）", "") };
   return { ...w, ...panel, cols: w.cols.map((c, i) => { const x = g.cols[i]?.[3]; return [...c.slice(0, 3), Math.abs(c[3] - x) <= 1 || wide(i, c) ? x : c[3]]; }) }; };
 /** 右クリックの面の、比べる物（隠した列だけの面は今の画面に無い） */
 const menuOf = (m) => (m && m.col ? { head: m.head, width: m.col.width, locked: m.col.locked, tint: m.col.tint, tinted: m.col.tinted, filtered: m.col.filtered, hidden: m.hidden.map((h) => h[1]) } : null);
-/** 「表示列」の窓の、比べる物（作り方・変換表・書き出しなど、まだ移していない段は比べない。列の右クリックの面は、移した項目だけ） */
-const LATER = /作り方|新しい列|複製|削除|式を外す/;
+/** 「表示列」の窓の、比べる物（読み替え・変換表など、まだ移していない段は比べない） */
+// 右クリックの面の言葉の違い（今の画面は、式を小窓で書くので「…」が付く）を、新しい画面の言葉にそろえる
+const SAME = [["作り方を開く", "式を直す"], ["作り方を作る", "式を書く"], ["作り方（式）を付ける", "式で値を作り替える"], [/^選んだ作った列 (\d+) 列を削除$/, "作った列を削除（$1）"], ["削除できる列がありません", "作った列を削除"]];
+const worded = ([n, ...x]) => [SAME.reduce((t, [a, b]) => t.replace(a, b), n.replace(/…$/, "")), ...x];
 const panelOf = (p) => { if (!p) return null; const [v, m] = p, d = v.detail;
   return { title: v.title, chips: v.chips.map((c) => c.slice(1)), q: v.q || "", all: v.all, count: v.count, note: v.note, presets: v.presets, ask: v.ask,
     lines: v.lines.map((l) => [l.key, l.name, l.sel, l.focus, l.shown, l.made, l.changes.join("・"), [l.was, l.sample ?? "（値のある行がありません）"].filter((t) => t != null).join(" ")]),
@@ -283,7 +289,7 @@ async function webOf(page, want, at) {
       note: note.hidden ? "" : [...note.childNodes].filter((x) => !(x.className || "").includes("ll-note-acts")).map((x) => x.textContent).join("").trim(),
       cols: heads.map((th, i) => [name(th), th.dataset.sort || "", th.classList.contains("ll-lotcol"), w[i]]) };
   });
-  if (top.panel?.menu) top.panel.menu = top.panel.menu.filter((x) => !LATER.test(x[0]));
+  if (top.panel?.menu) top.panel.menu = top.panel.menu.map((x) => (Array.isArray(x) ? worded(x) : x));
   const rows = {};
   for (const i of want) {
     const read = () => page.evaluate((k) => {

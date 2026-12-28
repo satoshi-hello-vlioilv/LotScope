@@ -9,6 +9,7 @@ use crate::memo;
 use crate::model::colpanel::Roll;
 use crate::model::listcond as lc;
 use crate::model::listslicer::{self as sl, CardVm, Got, Val, Vm, ROW, SEE, STEP};
+use crate::model::made::Combos;
 use crate::model::tabs;
 use crate::probe::{self, Probes, Row};
 use crate::theme::{pal, u, zoomed};
@@ -70,6 +71,8 @@ enum Pop {
 #[derive(Default)]
 pub struct Slicer {
     pub(super) got: HashMap<String, Got>,
+    /// 計算列の札の値の組（選びを、元の列の値の組の条件にして送る）
+    made: HashMap<String, Combos>,
     seq: usize,
     /// 値を探す欄（列ごと。描く前に作る）
     find: HashMap<String, Entity<InputState>>,
@@ -107,7 +110,7 @@ impl ListView {
     /// 一覧へ渡す条件の字: 条件（but の列は除く）とスライサー（own の列の札は除く）。
     pub(super) fn sent_all(&self, but: &str, own: &str) -> String {
         let mut fs: Vec<Value> = self.cond.fs.iter().filter(|f| but.is_empty() || f["column"] != but).cloned().collect();
-        fs.extend(sl::filters(&self.cards(), own, |c| self.known(c)));
+        fs.extend(self.slices(own));
         // 値を数えるとき（ある列を除くとき）は、今の画面と同じく明細の絞りを入れない
         fs.extend(self.drill.as_ref().filter(|_| but.is_empty() && own.is_empty()).map(|d| d.filter()));
         lc::sent(&fs, "")
@@ -115,6 +118,20 @@ impl ListView {
 
     pub(super) fn slicing(&self) -> bool {
         !sl::filters(&self.cards(), "", |c| self.known(c)).is_empty()
+    }
+
+    fn is_made(&self, column: &str) -> bool {
+        self.layout().made(column, &self.raw)
+    }
+
+    /// 札の選びの条件。計算列の選びは、値の組を読めてから入れる（読めたら一覧を読み直す）。
+    fn slices(&self, own: &str) -> Vec<Value> {
+        let all = sl::filters(&self.cards(), own, |c| self.known(c));
+        let one = |f: Value| match f["column"].as_str().filter(|c| self.is_made(c)) {
+            Some(c) => self.slicer.made.get(c).map(|m| m.filter(c, &crate::model::vfilter::in_values(&f))),
+            None => Some(f),
+        };
+        all.into_iter().filter_map(one).collect()
     }
 
     /// 引いている途中の形を捨てる（覚えを別の所で書き換えたとき）。
@@ -188,8 +205,19 @@ impl ListView {
     }
 
     fn slicer_ask(&mut self, column: String, key: String, time: bool, cx: &mut Cx) {
+        let made = self.is_made(&column);
+        let uses = match if made { self.made.ask(&column) } else { Ok(String::new()) } {
+            Ok(u) => u,
+            Err(why) => {
+                self.slicer.made.remove(&column);
+                self.slicer.got.insert(column, Got::Bad(why));
+                return;
+            }
+        };
         let (seq, fs) = (self.slicer.seq, self.sent_all("", &column));
-        let given = [("table", self.table.as_str()), ("column", &column), ("key", &key), ("search", &self.search), ("filters", &fs)];
+        let which = if made { ("columns", uses.as_str()) } else { ("column", column.as_str()) };
+        let sent = if made { "" } else { key.as_str() };
+        let given = [("table", self.table.as_str()), which, ("key", sent), ("search", &self.search), ("filters", &fs)];
         let q = crate::api::q(&given.into_iter().filter(|x| !x.1.is_empty()).collect::<Vec<_>>());
         let task = api(cx).send_keep(cx, "GET", "/api/lotlist/slicer", q, Value::Null);
         cx.spawn(async move |this, cx| {
@@ -203,6 +231,18 @@ impl ListView {
                     // 日付が多すぎるときは、月ごとに数え直す
                     Ok(d) if time && key == "date" && d["truncated"] == true => return me.slicer_ask(column, "month".into(), true, cx),
                     Ok(d) if time => Got::Time(sl::points(&d, key == "date")),
+                    Ok(d) if made => {
+                        let was = me.slices("");
+                        let c = me.made.combos(&me.layout(), &column, &d);
+                        let got = sl::made_values(&c);
+                        me.slicer.made.insert(column.clone(), c);
+                        if was != me.slices("") {
+                            // 選びの条件が、いま決まった・式が替わった
+                            me.slicer.got.insert(column, got);
+                            return me.reload(cx);
+                        }
+                        got
+                    }
                     Ok(d) => sl::values(&d),
                     Err(e) => Got::Bad(e),
                 };
@@ -679,12 +719,14 @@ impl ListView {
         let free = |c: &&String| !used.iter().any(|x| x["column"] == c.as_str());
         // 値で選ぶ列と、期間で選ぶ日付の列を横に並べる（縦に続けると、期間の組が下に隠れて気づけない）
         let part = |time: bool, title: &'static str, cx: &mut Cx| {
-            let names: Vec<&String> = self.names.iter().filter(free).filter(|c| !time || self.cond.dates.contains(c)).collect();
+            let can = |c: &&String| !time || self.cond.dates.contains(c);
+            let names: Vec<&String> = self.names.iter().filter(free).filter(can).collect();
             let mut list = Row::new(div().flex().flex_col());
             for c in &names {
                 let id = probe::id(if time { "sx-addt" } else { "sx-addv" }, Some(c));
                 let (column, key) = (c.to_string(), lc::round_key(&layout.value()["formats"][c.as_str()]));
-                let opt = select_opt(layout.label(c).to_string(), false).id(id.clone()).cursor_pointer();
+                let words = format!("{}{}", layout.label(c), if layout.made(c, &self.raw) { "（式）" } else { "" });
+                let opt = select_opt(words, false).id(id.clone()).cursor_pointer();
                 let opt = opt.on_click(cx.listener(move |me, _, _, cx| {
                     let mut cs = me.cards();
                     cs.push(sl::new_card(&column, &key, time));

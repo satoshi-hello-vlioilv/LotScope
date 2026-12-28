@@ -547,6 +547,11 @@ pub fn values(d: &Value) -> Got {
     Got::Values(d["values"].as_array().into_iter().flatten().map(one).collect(), d["truncated"] == true)
 }
 
+/// 計算列の値。
+pub fn made_values(c: &super::made::Combos) -> Got {
+    Got::Values(c.vals.iter().map(|v| Val { value: v.value.clone(), count: v.count, all: v.all }).collect(), c.cut)
+}
+
 /// 「（すべて）」の印と数。
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
 pub struct All {

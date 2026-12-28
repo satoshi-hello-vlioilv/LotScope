@@ -2,13 +2,15 @@
 //!
 //! 直した形は下書き（`State::draft`。表 1 つの見せ方まるごと）に入れ、一覧にはすぐ映す。「保存」で覚えに書き、閉じると捨てる
 //! （違いがあれば、捨てる前に聞く）。窓を開いている間の見出しの操作（幅・並び・隠す）も同じ下書きに入る。
-//! 列の作り方・変換表・値の整え方・読み替え・書き出しは、後の段（G3-4・G3-6・G3-7）で移す。覚えにあるその項は、読んだまま残す。
+//! 式の列はここで作る・直す・消す（計算は model::made）。組み立て・読み替え・変換表は後の段（G3-7b〜7d）で移す。覚えにあるその項は、読んだまま残す。
 
 use super::colfmt;
+use super::fcalc::{self, Term};
 use super::fmt::num;
 use super::list::{self, Layout};
 use super::listcols::hand_width;
 use super::menu::{Item, Menu, Row};
+use lotscope_core::formula::check;
 use serde_json::{json, Map, Value};
 use std::collections::HashSet;
 
@@ -185,6 +187,120 @@ impl Layout {
         (self.with("widths", Value::Object(m)), n)
     }
 
+    /// 列 c の式を expr に（元のデータの列で空なら、式を外す）。組み立て・ルールで作った印は外れる。
+    pub fn written(&self, c: &str, expr: &str, cols: &[String]) -> Self {
+        let mut m = self.map("formulas");
+        if m.get(c).and_then(Value::as_str).unwrap_or("") == expr {
+            return self.clone();
+        }
+        if expr.trim().is_empty() && !self.made(c, cols) {
+            m.remove(c);
+        } else {
+            m.insert(c.into(), expr.into());
+        }
+        let mut l = self.with("formulas", Value::Object(m));
+        for k in ["builds", "ruleCols"] {
+            let mut m = l.map(k);
+            if m.remove(c).is_some() {
+                l = l.with(k, Value::Object(m));
+            }
+        }
+        l
+    }
+
+    /// 式の列を 1 つ作り、after のすぐ右（無ければ末尾）へ置く。同じ名前があれば 2・3… を付ける。copy は、作り方と整え方を写す列。
+    pub fn with_made(&self, name: &str, expr: &str, after: Option<&str>, copy: Option<&str>, d: Data) -> (Self, String) {
+        let mut order = self.ordered(d.cols, d.lot);
+        let name: String = name.trim().chars().take(NAME).collect();
+        let free = |n: &String| !order.contains(n);
+        let name = Some(name.clone()).filter(free).or_else(|| (2..).map(|i| format!("{name}{i}")).find(free)).unwrap_or(name);
+        let at = after.and_then(|a| order.iter().position(|c| c == a)).map_or(order.len(), |i| i + 1);
+        order.insert(at, name.clone());
+        let mut m = self.map("formulas");
+        m.insert(name.clone(), expr.into());
+        let mut l = self.with("order", json!(order)).with("formulas", Value::Object(m));
+        for k in copy.iter().flat_map(|_| ["builds", "formats", "aligns", "rules", "ruleCols"]) {
+            let mut m = l.map(k);
+            if let Some(v) = copy.and_then(|c| m.get(c)).cloned() {
+                m.insert(name.clone(), v);
+                l = l.with(k, Value::Object(m));
+            }
+        }
+        (l, name)
+    }
+
+    /// 作った列を消す（覚えの全部の項から）。
+    pub fn without(&self, gone: &[String]) -> Self {
+        let mut l = self.clone();
+        for (k, v) in self.value().as_object().into_iter().flatten() {
+            let kept = match v {
+                Value::Array(a) => {
+                    Value::Array(a.iter().filter(|x| !x.as_str().is_some_and(|x| gone.iter().any(|g| g == x))).cloned().collect())
+                }
+                Value::Object(m) => {
+                    Value::Object(m.iter().filter(|(c, _)| !gone.contains(c)).map(|(c, x)| (c.clone(), x.clone())).collect())
+                }
+                _ => continue,
+            };
+            l = l.with(k, kept);
+        }
+        l
+    }
+
+    /// 新しく作った列に付けた表示名を、列の名そのものにする（保存する前だけ。もう使われている名・式に書けない名は、表示名のまま）。
+    /// 替えた列を (前の名, 新しい名) で返す。held は、ほかの覚えが前の名を使っているか。
+    pub fn settled(&self, saved: &Self, cols: &[String], held: impl Fn(&str) -> bool) -> (Self, Vec<(String, String)>) {
+        let mut l = self.clone();
+        let mut moved = Vec::new();
+        for c in self.map("formulas").keys() {
+            let name = self.label(c).to_string();
+            let taken = cols.contains(&name) || l.value()["formulas"].get(&name).is_some() || name == "この列" || name.contains(['[', ']']);
+            if !self.fresh(c, saved, cols) || name == *c || taken || held(c) {
+                continue;
+            }
+            l = l.renamed(c, "");
+            let word = |x: &Value| if x.as_str() == Some(c) { json!(name) } else { x.clone() };
+            let (old, new) = (format!("[{c}]"), format!("[{name}]"));
+            for (k, v) in l.clone().value().as_object().into_iter().flatten() {
+                let v = match v {
+                    Value::Array(a) => Value::Array(a.iter().map(word).collect()),
+                    Value::Object(m) => {
+                        let text = |x: &Value| match x.as_str().filter(|_| k == "formulas") {
+                            Some(t) => json!(t.replace(&old, &new)),
+                            None => x.clone(),
+                        };
+                        Value::Object(m.iter().map(|(x, v)| (if x == c { name.clone() } else { x.clone() }, text(v))).collect())
+                    }
+                    _ => continue,
+                };
+                l = l.with(k, v);
+            }
+            moved.push((c.clone(), name));
+        }
+        (l, moved)
+    }
+
+    /// まだ保存していない、作った列か。
+    pub fn fresh(&self, c: &str, saved: &Self, cols: &[String]) -> bool {
+        self.made(c, cols) && saved.value()["formulas"].get(c).is_none()
+    }
+
+    /// 式に誤りがあって、保存してある式から替わっている列（保存する前に直してもらう）。
+    fn broken(&self, saved: &Self) -> Vec<String> {
+        let all = self.map("formulas");
+        let bad = |c: &str, f: &Value| {
+            f != &saved.value()["formulas"][c] && f.as_str().is_some_and(|f| !f.trim().is_empty() && check(f).is_err())
+        };
+        all.iter().filter(|(c, f)| bad(c, f)).map(|(c, _)| c.clone()).collect()
+    }
+
+    /// 式で c を使っている列（表示名で書いた物も）。
+    fn users(&self, c: &str) -> Vec<String> {
+        let all = self.map("formulas");
+        let reads = |f: &Value| f.as_str().and_then(|f| check(f).ok()).is_some_and(|u| u.iter().any(|x| x == c || x == self.label(c)));
+        all.iter().filter(|(k, f)| *k != c && reads(f)).map(|(k, _)| self.label(k).to_string()).collect()
+    }
+
     /// 1 列の見せ方・整え方を戻す（作り方と並び・表示は残す）。
     pub fn plain_col(&self, c: &str) -> Self {
         let mut l = self.mark("locks", c, false);
@@ -310,16 +426,17 @@ pub enum Then {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
     Look,
+    Made,
     Fmt,
 }
 
 impl Step {
     pub fn key(self) -> &'static str {
-        ["look", "fmt"][self as usize]
+        ["look", "fx", "fmt"][self as usize]
     }
 
     pub fn word(self) -> &'static str {
-        ["見せ方", "値の整え方"][self as usize]
+        ["見せ方", "この列の作り方", "値の整え方"][self as usize]
     }
 }
 
@@ -341,7 +458,22 @@ pub struct State {
     pub preset: String,
     pub armed: bool,
     pub note: String,
+    /// 知らせに出している操作の前（知らせが替わったら、戻す相手も無い）
+    undo: Option<Box<Undo>>,
     pub ask: Option<Then>,
+    /// 誤りがあるので保存を断った列と、そのときの式（直したら言わない）
+    refused: Option<(String, Value)>,
+    /// 式の欄に打っている間（引数がまだ足りないことを、誤りと言わない）
+    pub writing: bool,
+}
+
+/// 操作の前の、下書きと選び。
+#[derive(Clone, Debug)]
+struct Undo {
+    note: String,
+    draft: Layout,
+    sel: HashSet<String>,
+    focus: Option<String>,
 }
 
 /// 並びの材料（元のデータの列・ロット番号の列・読んだ行・全部の件数）。
@@ -356,20 +488,48 @@ pub struct Data<'a> {
 impl State {
     pub fn open(l: Layout, d: Data, focus: Option<&str>) -> Self {
         let focus = focus.filter(|c| l.ordered(d.cols, d.lot).iter().any(|x| x == c)).map(str::to_string);
+        let focus = focus.or_else(|| l.visible(d.cols, d.lot).into_iter().next());
+        let made = focus.as_ref().is_some_and(|c| l.made(c, d.cols));
         Self {
-            focus: focus.or_else(|| l.visible(d.cols, d.lot).into_iter().next()),
+            focus,
             draft: l,
             q: String::new(),
             chip: Chip::All,
             sel: HashSet::new(),
             anchor: None,
-            step: Some(Step::Look),
+            step: Some(if made { Step::Made } else { Step::Look }),
             more: false,
             preset: String::new(),
             armed: false,
             note: String::new(),
+            undo: None,
             ask: None,
+            refused: None,
+            writing: false,
         }
+    }
+
+    /// 下書きを替えたことを知らせ、1 回で戻せるようにする。
+    fn say(&mut self, note: String, was: (Layout, HashSet<String>, Option<String>)) {
+        let (draft, sel, focus) = was;
+        self.undo = Some(Box::new(Undo { note: note.clone(), draft, sel, focus }));
+        self.note = note;
+    }
+
+    fn now(&self) -> (Layout, HashSet<String>, Option<String>) {
+        (self.draft.clone(), self.sel.clone(), self.focus.clone())
+    }
+
+    /// いま知らせている操作を戻せるか。
+    fn can_undo(&self) -> bool {
+        self.undo.as_ref().is_some_and(|u| u.note == self.note)
+    }
+
+    /// 知らせに出している操作を戻す。
+    pub fn undo(&mut self) {
+        let Some(u) = self.undo.take().filter(|u| u.note == self.note) else { return };
+        (self.draft, self.sel, self.focus) = (u.draft, u.sel, u.focus);
+        self.note = "元に戻しました".into();
     }
 
     /// 覚えと本当に違うか（同じ値を入れ直しただけなら違わない）。
@@ -449,20 +609,99 @@ impl State {
     }
 
     pub fn fit(&mut self, d: Data) {
+        let was = self.now();
         let (l, n) = self.draft.fitted(&self.listed(d));
         self.draft = l;
-        self.note = format!("{n}列の幅を内容に合わせました（保存するまでは元に戻せます）");
+        self.say(format!("{n}列の幅を内容に合わせました"), was);
+    }
+
+    /// 式の列を作り、作り方の段を開く（after のすぐ右。無ければ、右に出している列の右）。
+    pub fn add(&mut self, name: &str, expr: &str, after: Option<&str>, copy: Option<&str>, d: Data) {
+        let was = self.now();
+        let after = after.or(self.focus.as_deref()).map(str::to_string);
+        let (l, name) = self.draft.with_made(name, expr, after.as_deref(), copy, d);
+        self.draft = l;
+        // 作った列が、絞りで見えないことが無いように
+        (self.chip, self.q) = (Chip::All, String::new());
+        self.only(&name);
+        self.step = Some(Step::Made);
+        self.say(format!("「{name}」を作りました"), was);
+    }
+
+    /// 保存できない式の列があれば、その列の作り方の段を開く。
+    pub fn halted(&mut self, saved: &Layout) -> bool {
+        let Some(c) = self.draft.broken(saved).into_iter().next() else { return false };
+        (self.chip, self.q) = (Chip::All, String::new());
+        self.only(&c);
+        self.refused = Some((c.clone(), self.draft.value()["formulas"][&c].clone()));
+        self.step = Some(Step::Made);
+        self.ask = None;
+        self.note.clear();
+        true
+    }
+
+    /// 誤りのある式のままなので保存を断ったところか（直し始めたら言わない）。
+    fn refusing(&self) -> bool {
+        self.refused.as_ref().is_some_and(|(c, f)| &self.draft.value()["formulas"][c] == f)
+    }
+
+    /// 右に出している列の式が、書いている途中か（何を書くと使えるか）。
+    fn short(&self, c: &str) -> Option<String> {
+        if !self.writing || self.focus.as_deref() != Some(c) || self.refusing() {
+            return None;
+        }
+        missing(self.draft.value()["formulas"][c].as_str()?)
+    }
+
+    /// 右の札を別の列へ替えた後、開いておく段（作った列は作り方・元の列は見せ方。値の整え方は、列を替えても開いたまま）。
+    pub fn turned(&mut self, was: Option<&str>, d: Data) {
+        let made = |c: Option<&str>| c.is_some_and(|c| self.draft.made(c, d.cols));
+        let (old, now) = (made(was), made(self.focus.as_deref()));
+        if old != now && matches!(self.step, Some(Step::Look | Step::Made)) {
+            self.step = Some(if now { Step::Made } else { Step::Look });
+        }
+    }
+
+    /// 見せ方を既定に戻す。
+    pub fn reset(&mut self) {
+        let was = self.now();
+        self.draft = self.draft.cleared();
+        self.say("既定に戻しました".into(), was);
+    }
+
+    /// 作った列を消す。右の札は、消した所にある列へ。
+    pub fn drop_made(&mut self, cs: &[String], d: Data) {
+        let gone: Vec<String> = cs.iter().filter(|c| self.draft.made(c, d.cols)).cloned().collect();
+        let Some(first) = gone.first() else { return };
+        let was = self.now();
+        let at = self.listed(d).iter().position(|c| c == first).unwrap_or(0);
+        let mut users: Vec<String> = gone.iter().flat_map(|c| self.draft.users(c)).collect();
+        users.retain(|u| !gone.iter().any(|g| self.draft.label(g) == u));
+        let what = if gone.len() == 1 { format!("「{}」", self.draft.label(first)) } else { format!("{} 列", gone.len()) };
+        self.draft = self.draft.without(&gone);
+        self.sel.clear();
+        let left = self.listed(d);
+        if let Some(c) = left.get(at).or(left.last()) {
+            self.only(c);
+        }
+        let used = if users.is_empty() {
+            String::new()
+        } else {
+            format!("。「{}」の式が使っていたので、直してください", users.join("」「"))
+        };
+        self.say(format!("{what}を削除しました{used}"), was);
     }
 
     /// 保存した設定を読み込む。
     pub fn load(&mut self, p: &Value, d: Data) {
+        let was = self.now();
         let name = p["name"].as_str().unwrap_or("");
         let (l, skipped) = self.draft.applied(&p["body"], d.cols);
         self.draft = l;
         self.preset = name.into();
         self.armed = false;
         let more = if skipped > 0 { format!("（{skipped}列ぶんは飛ばしました）") } else { String::new() };
-        self.note = format!("「{name}」を読み込みました{more}");
+        self.say(format!("「{name}」を読み込みました{more}"), was);
     }
 }
 
@@ -487,10 +726,32 @@ pub fn preset_name(t: &str) -> String {
     t.trim().chars().take(NAME).collect()
 }
 
+/// 引数が足りないだけの式なら、あと幾つ要るか。
+fn missing(f: &str) -> Option<String> {
+    let e = check(f).err()?.message();
+    if e.contains("[ ] が閉じて") {
+        return Some("列の名前を ] で閉じると使えます".into());
+    }
+    if e == ") が必要です" {
+        return Some("かっこを ) で閉じると使えます".into());
+    }
+    if e.contains("途中で終わって") {
+        return Some("続きを書くと使えます".into());
+    }
+    if e.contains("引用符が閉じて") {
+        return Some("文字を引用符で閉じると使えます".into());
+    }
+    let (_, rest) = e.split_once("は引数が")?;
+    let num = |t: &str| t.chars().take_while(char::is_ascii_digit).collect::<String>().parse::<usize>().ok();
+    num(rest)?.checked_sub(num(rest.split_once('（')?.1)?).filter(|n| *n > 0).map(|n| format!("かっこの中に、あと {n} つ入れてください"))
+}
+
 /// 左の一覧の 1 行。
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Line {
     pub key: String,
+    /// 見せる名（まだ保存していない作った列は、付けた名前）
+    pub title: String,
     /// 付けた表示名（無ければ空）
     pub name: String,
     pub sel: bool,
@@ -502,6 +763,10 @@ pub struct Line {
     /// 値のある最初の行の、一覧に出る字（無ければ None）と、書式で替わったときの元の値
     pub sample: Option<String>,
     pub was: Option<String>,
+    /// 元のデータの列を、式で作り替えている
+    pub over: bool,
+    /// 式に誤りがある
+    pub bad: bool,
 }
 
 /// 右の札。
@@ -509,6 +774,8 @@ pub struct Line {
 pub struct Detail {
     pub key: String,
     pub label: String,
+    /// まだ保存していない、作った列
+    pub fresh: bool,
     pub made: bool,
     pub lot: bool,
     pub have: String,
@@ -523,8 +790,44 @@ pub struct Detail {
     /// 値の整え方の段の見出しに出す今の値と、段の中身
     pub fmt: (String, bool),
     pub format: Format,
+    /// 作り方の段の見出しに出す今の値と、段の中身
+    pub fx: (String, bool),
+    pub calc: Calc,
     /// 新しい画面でまだ直せない設定が付いている
     pub later: Vec<String>,
+}
+
+/// 答えの表で、使った値を列ごとに分けて見せる数。
+const SPLIT: usize = 2;
+/// 向く列かを見る行の数。
+const SEEN: usize = 50;
+
+/// 作り方の段の中身。
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct Calc {
+    pub expr: String,
+    /// 式の読みの答え（使っている列・誤りの訳・まだ無いときの手引き）と、その気分
+    pub words: String,
+    pub mood: Mood,
+    /// 答えの表の左の見出し（式が使う列。使っていなければ空。3 列からは 1 つにまとめる）
+    pub from_head: Vec<String>,
+    /// 時間の差だけの式なら、答えの単位
+    pub unit: &'static str,
+    /// 式が使う列の値と、式の答え（読んだ行の先頭から TRIES 件）
+    pub tries: Vec<(Vec<String>, String)>,
+    /// 組み立て・ルールで作った式を打ち直すときの断り
+    pub from: String,
+    /// この列を使っている式の列
+    pub users: Vec<String>,
+}
+
+/// 式の読みの気分。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum Mood {
+    None,
+    Good,
+    Warn,
+    Bad,
 }
 
 /// 値の整え方の段の中身。
@@ -556,6 +859,12 @@ pub struct Vm {
     pub lines: Vec<Line>,
     pub count: String,
     pub note: String,
+    /// 知らせている操作を、1 回で戻せる
+    pub undo: bool,
+    /// 知らせは、式が書きかけだという断り
+    pub half: bool,
+    /// 式に誤りのある列の断り（操作の知らせが無ければ出す）
+    pub wrong: String,
     pub detail: Option<Detail>,
     pub presets: Vec<String>,
     pub preset: String,
@@ -579,14 +888,19 @@ pub fn view(s: &State, saved: &Layout, table: &str, presets: Vec<String>, d: Dat
     // 0 件の札は出さない（選んでいる札は、外せるように残す）
     let chips = chips.into_iter().filter(|(c, _, n)| *c == Chip::All || *n > 0 || *c == s.chip);
     let raw = |c: &str| d.rows.iter().map(|r| list::text(r, c)).find(|t| !t.trim().is_empty());
+    let fx = |c: &str| l.value()["formulas"][c].as_str().filter(|f| !f.trim().is_empty());
     let line = |c: &String| Line {
+        title: if l.fresh(c, saved, d.cols) { l.label(c).to_string() } else { c.clone() },
+        over: !l.made(c, d.cols) && fx(c).is_some(),
+        bad: fx(c).is_some_and(|f| check(f).is_err()) && s.short(c).is_none(),
         name: Some(l.label(c)).filter(|n| n != c).unwrap_or("").to_string(),
         sel: s.sel.contains(c),
         focus: s.focus.as_ref() == Some(c),
         shown: out(c),
         lot: c == d.lot,
         made: l.made(c, d.cols),
-        changes: l.changes(c, l.made(c, d.cols)),
+        // 新しい列に付けた名前は、表示名ではなく列の名になるので、「変えた」に数えない
+        changes: if l.fresh(c, saved, d.cols) { l.renamed(c, "").changes(c, true) } else { l.changes(c, l.made(c, d.cols)) },
         was: raw(c).filter(|t| colfmt::apply(l.format(c), t) != *t),
         sample: raw(c).map(|t| colfmt::apply(l.format(c), &t)),
         key: c.clone(),
@@ -598,12 +912,29 @@ pub fn view(s: &State, saved: &Layout, table: &str, presets: Vec<String>, d: Dat
     } else {
         String::new()
     };
-    let note = if s.note.is_empty() && s.dirty(saved) {
+    let short = s.focus.as_ref().filter(|c| s.note.is_empty() && s.short(c).is_some());
+    let half = short.is_some();
+    let note = if let Some(c) = short {
+        format!("「{}」の式が書きかけです（書き終えると保存できます）", l.label(c))
+    } else if s.note.is_empty() && s.dirty(saved) {
         "一覧に反映しています（保存すると次に開いたときも同じ形で出ます）".into()
     } else {
         s.note.clone()
     };
+    let broken = |c: &&String| fx(c).is_some_and(|f| check(f).is_err()) && s.short(c).is_none();
+    let wrong: Vec<String> = all.iter().filter(broken).map(|c| format!("「{}」", l.label(c))).collect();
+    let wrong = if wrong.is_empty() || !s.note.is_empty() {
+        String::new()
+    } else {
+        let tail = if l.broken(saved).is_empty() {
+            "あるため、空欄で出ています"
+        } else {
+            "あります（直すと保存できます）"
+        };
+        format!("{}{}の式に誤りが{tail}", if s.refusing() { "保存していません。" } else { "" }, wrong.concat())
+    };
     Vm {
+        wrong,
         title: format!("表示列の設定（品質データ：{table}）"),
         chips: chips.map(|(c, w, n)| (c, format!("{w} {n}"), s.chip == c)).collect(),
         q: (!q.is_empty()).then(|| format!("「{q}」で絞り込み中（{}列中{}列）", all.len(), cols.len())),
@@ -611,30 +942,55 @@ pub fn view(s: &State, saved: &Layout, table: &str, presets: Vec<String>, d: Dat
         lines: cols.iter().map(line).collect(),
         count: format!("{shown} / {} 列{picked}", all.len()),
         note,
-        detail: s.focus.as_ref().filter(|c| all.contains(c)).map(|c| detail(l, c, d)),
+        undo: s.can_undo(),
+        half,
+        detail: s.focus.as_ref().filter(|c| all.contains(c)).map(|c| {
+            let mut x = detail(l, c, d);
+            x.fresh = l.fresh(c, saved, d.cols);
+            if x.fresh {
+                x.look = look_word(&l.renamed(c, ""), c);
+            }
+            if let Some(t) = s.short(c) {
+                x.fx.0 = "書きかけ".into();
+                (x.calc.words, x.calc.mood) = (t, Mood::None);
+            }
+            x
+        }),
         presets,
         preset: s.preset.clone(),
         ask: s.ask.is_some(),
     }
 }
 
+fn look_word(l: &Layout, c: &str) -> (String, bool) {
+    l.look(c).map_or_else(|| ("自動".into(), false), |t| (t, true))
+}
+
 fn detail(l: &Layout, c: &str, d: Data) -> Detail {
     let vals: Vec<String> = d.rows.iter().map(|r| list::text(r, c)).filter(|t| !t.trim().is_empty()).collect();
     let made = l.made(c, d.cols);
-    let look = l.look(c);
     let wide = l.wide(c);
     let a = |k: &str| l.value()["aligns"][c][k].as_str().unwrap_or("").to_string();
     let part = if d.rows.len() < d.count { "読み込んだ行・" } else { "" };
     let n = |v: usize| num(v as f64);
     let mut later = l.changes(c, made);
-    later.retain(|t| !t.starts_with("見せ方") && !t.starts_with("値の整え方"));
+    later.retain(|t| t.starts_with("読み替え"));
+    let calc = calc_of(l, c, d);
+    let fx = match (made, calc.mood) {
+        (false, Mood::None) => ("元の値のまま".to_string(), false),
+        (true, Mood::None) => ("式を入れてください".into(), true),
+        (_, Mood::Bad) => ("式に誤り".into(), true),
+        (true, _) => ("式で作る列".into(), true),
+        (false, _) => ("式で作り替え".into(), true),
+    };
     Detail {
+        fresh: false,
         label: l.label(c).to_string(),
         made,
         lot: c == d.lot,
         have: format!("{} / {}（{part}空欄 {}）", n(vals.len()), n(d.rows.len()), n(d.rows.len() - vals.len())),
         kind: kind(&vals),
-        look: look.map_or_else(|| ("自動".into(), false), |t| (t, true)),
+        look: look_word(l, c),
         wide,
         wide_note: wide.note(),
         width: l.hand(c).map(|w| format!("{w:.0}")).unwrap_or_default(),
@@ -643,8 +999,96 @@ fn detail(l: &Layout, c: &str, d: Data) -> Detail {
         fmt: Some(colfmt::summary(l.format(c))).filter(|t| !t.is_empty()).map_or_else(|| ("そのまま".into(), false), |t| (t, true)),
         format: format_of(l.format(c), vals),
         later,
+        fx,
+        calc,
         key: c.to_string(),
     }
+}
+
+/// 式の後ろに余りがあるとき、どの字の前で切れたか（そこまでは式として読める、いちばん長い頭を探す）と直し方。
+pub fn hint(expr: &str) -> Option<String> {
+    let cuts = expr.char_indices().map(|(i, _)| i).filter(|i| *i > 0).rev();
+    let at = cuts.filter(|i| expr[*i..].starts_with(|c: char| !c.is_whitespace())).find(|i| {
+        // 数・名前の途中では切らない
+        let word = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || matches!(c, '.' | '_'));
+        !(word(expr[..*i].chars().last()) && word(expr[*i..].chars().next())) && check(&expr[..*i]).is_ok()
+    })?;
+    let rest = expr[at..].trim_end();
+    let end = match rest.chars().next()? {
+        ')' => return Some("「)」が 1 つ多く付いています".into()),
+        // 記号から始まる余りは、つなぐ記号の抜けではない
+        c if !(c.is_alphanumeric() || matches!(c, '[' | '(' | '\'' | '"')) => return None,
+        '[' => rest.find(']').map_or(rest.len(), |i| i + 1),
+        _ => rest.find(|c: char| c.is_whitespace() || matches!(c, '[' | '(' | ')')).filter(|i| *i > 0).unwrap_or(rest.len()),
+    };
+    Some(format!("「{}」の前に、+ - * / などのつなぐ記号を入れてください", &rest[..end]))
+}
+
+/// 時間の差（datediff）だけの式の、答えの単位。
+fn unit(f: &str) -> &'static str {
+    let f = f.trim().replace('"', "'");
+    if !f.starts_with("datediff(") || f.matches('(').count() != 1 {
+        return "";
+    }
+    let last = f.rsplit(',').next().unwrap_or("").trim();
+    [("'d')", "日"), ("'h')", "時間"), ("'m')", "分"), ("'s')", "秒")].iter().find(|u| u.0 == last).map_or("", |u| u.1)
+}
+
+fn calc_of(l: &Layout, c: &str, d: Data) -> Calc {
+    let word = |k: &str| l.value()[k][c].as_str().unwrap_or("").to_string();
+    let (expr, made) = (word("formulas"), l.made(c, d.cols));
+    let names = l.value()["names"].as_object();
+    let known = |x: &String| {
+        x == "この列" && !made
+            || d.cols.contains(x)
+            || l.value()["formulas"].get(x).is_some()
+            || names.into_iter().flatten().any(|(_, n)| n.as_str() == Some(x))
+    };
+    let list = |v: &[String]| v.iter().map(|x| format!("[{x}]")).collect::<Vec<_>>().join("・");
+    let (words, mood) = match check(&expr) {
+        _ if expr.trim().is_empty() && made => ("式を書くと、下に答えが出ます。例: [重量] / 1000".to_string(), Mood::None),
+        _ if expr.trim().is_empty() => ("いまは元の値のまま。式を書くと、この列の値を作り替えます（[この列] は元の値）".into(), Mood::None),
+        Err(e) => (e.message(), Mood::Bad),
+        Ok(u) => {
+            let lost: Vec<String> = u.iter().filter(|x| !known(x)).cloned().collect();
+            match (lost.is_empty(), u.is_empty()) {
+                (false, _) => (format!("{} という列がありません（空欄として計算します）", list(&lost)), Mood::Warn),
+                (_, true) => ("使える式です（列は使っていません）".into(), Mood::Good),
+                _ => (format!("使える式です（使っている列: {}）", list(&u)), Mood::Good),
+            }
+        }
+    };
+    let rows = d.rows.iter().take(if matches!(mood, Mood::Good | Mood::Warn) { TRIES } else { 0 });
+    // 式が使う列の値（この列は、作り替える前の値。1 列だけなら名前は見出しに出す）
+    let used = check(&expr).unwrap_or_default();
+    let col = |x: &str| match x {
+        "この列" => c.to_string(),
+        x if d.cols.contains(&x.to_string()) => x.to_string(),
+        x => names.into_iter().flatten().find(|(_, n)| n.as_str() == Some(x)).map_or(x, |(k, _)| k).to_string(),
+    };
+    let named = |x: &str| if col(x) == c { "元の値".to_string() } else { x.to_string() };
+    let read = |r: &Value, x: &str| match col(x) {
+        k if k == c => super::cell::words(super::made::before(r, c)),
+        k => list::text(r, &k),
+    };
+    let gave = |r: &Value| match &used[..] {
+        all if all.len() <= SPLIT => all.iter().map(|x| read(r, x)).collect(),
+        all => vec![all.iter().map(|x| format!("{} {}", named(x), read(r, x))).collect::<Vec<_>>().join("・")],
+    };
+    let from_head = if used.len() <= SPLIT { used.iter().map(|x| named(x)).collect() } else { vec!["使った値".into()] };
+    let from = match (word("ruleCols"), l.value()["builds"][c].is_array()) {
+        (r, _) if !r.is_empty() => format!("ルール「{r}」で作った列です。式を打ち直すと、ルールとのつながりが外れます"),
+        (_, true) => "組み立てて作った式です。式を打ち直すと、組み立ての形では開けなくなります".into(),
+        _ => String::new(),
+    };
+    let tries: Vec<(Vec<String>, String)> = rows.map(|r| (gave(r), list::text(r, c))).collect();
+    // 読める式でも、答えが出ていなければ、そう言う
+    let (words, mood) = if mood == Mood::Good && !tries.is_empty() && tries.iter().all(|t| t.1.trim().is_empty()) {
+        (format!("式は読めましたが、先頭 {} 件の答えはどれも空欄です。使う列と条件を見直してください", tries.len()), Mood::Warn)
+    } else {
+        (words, mood)
+    };
+    Calc { unit: unit(&expr), words, mood, from_head, tries, from, users: l.users(c), expr }
 }
 
 fn format_of(f: &Value, vals: Vec<String>) -> Format {
@@ -677,6 +1121,44 @@ fn format_of(f: &Value, vals: Vec<String>) -> Format {
         tries,
         unread,
     }
+}
+
+/// 式の形の始まりの式。形に向く列を入れ、条件は先頭の行の値を境にする（入れてすぐ、答えの出方が見えるように）。cols は (名前, 値を読む列)。
+pub fn started(form: &str, cols: Vec<(String, String)>, rows: &[Value]) -> String {
+    let cols = suited(form, cols, rows);
+    let names: Vec<String> = cols.iter().map(|c| c.0.clone()).collect();
+    let mut spec = fcalc::blank(form, &names);
+    let first = cols.first().and_then(|c| rows.iter().map(|r| list::text(r, &c.1)).find(|t| !t.trim().is_empty()));
+    if let ("if", Some(v)) = (form, &first) {
+        // 数は、先頭の値を切りのよい数（いちばん上の桁だけ）に下げた境目から
+        let num = v.trim().parse::<f64>().ok().filter(|n| n.is_finite());
+        if num.is_some() {
+            spec.cmp = ">=".into();
+        }
+        let v = match num {
+            Some(n) if n >= 10. => (n / 10f64.powf(n.log10().floor())).floor() * 10f64.powf(n.log10().floor()),
+            _ => 0.,
+        };
+        let v = if v > 0. { v.to_string() } else { first.unwrap_or_default().trim().to_string() };
+        (spec.terms[1], spec.terms[3]) = (Term::val(&v), Term::val("×"));
+    }
+    fcalc::build(&spec)
+}
+
+/// 形に向く列を前に並べる（計算・丸め・条件は数、時間の差は日付。ほかの形は並びのまま）。
+fn suited(form: &str, cols: Vec<(String, String)>, rows: &[Value]) -> Vec<(String, String)> {
+    let want = match form {
+        "calc" | "round" | "if" => "数値",
+        "span" => "日付",
+        _ => "",
+    };
+    let fits = |c: &str| {
+        let vals: Vec<String> = rows.iter().take(SEEN).map(|r| list::text(r, c)).filter(|t| !t.trim().is_empty()).collect();
+        kind(&vals).starts_with(want)
+    };
+    let (mut yes, no): (Vec<_>, Vec<_>) = cols.into_iter().partition(|(_, c)| want.is_empty() || fits(c));
+    yes.extend(no);
+    yes
 }
 
 /// 値の種類の見立て（8 割を超えて日付・数なら、そう言う）。
@@ -725,6 +1207,21 @@ pub enum RowAct {
     Rename(String),
     Move(Vec<String>, Spot),
     Reset(String),
+    /// 作り方の段を開く・この列を読む列を右に作る・複製・作った列を消す・式を外す
+    Fx(String),
+    New(String),
+    Copy(String),
+    Drop(Vec<String>),
+    Clear(String),
+}
+
+/// 作った列を消す項目（cs が空なら、消せない訳を添えて押せない形）。
+fn drop_item(cs: Vec<String>, many: bool) -> Row<RowAct> {
+    let words = if many && !cs.is_empty() { format!("作った列を削除（{}）", cs.len()) } else { "この列を削除".into() };
+    let none = cs.is_empty();
+    let mut i = Item::new("🗑", if none && many { "作った列を削除".into() } else { words }, RowAct::Drop(cs)).key("Delete");
+    i.danger = !none;
+    Row::Item(i.off(none).why("元データの列は消せません。「隠す」で一覧から外せます"))
 }
 
 /// 右クリックの面（2 つ以上選んでいて、その中の行なら、まとめての操作）。
@@ -750,6 +1247,8 @@ pub fn menu(s: &State, c: &str, x: f32, y: f32, d: Data) -> Menu<RowAct> {
             group("並び"),
             item("↥", "いちばん上へ".into(), "", false, "", go(&cs, Spot::Top)),
             item("↧", "いちばん下へ".into(), "", false, "", go(&cs, Spot::Bottom)),
+            Row::Sep,
+            drop_item(cs.iter().filter(|c| l.made(c, d.cols)).cloned().collect(), true),
         ];
         return made(rows, head);
     }
@@ -758,10 +1257,16 @@ pub fn menu(s: &State, c: &str, x: f32, y: f32, d: Data) -> Menu<RowAct> {
     let ord = l.ordered(d.cols, d.lot);
     let i = ord.iter().position(|x| x == c).unwrap_or(0);
     let (top, end) = (i == 0, i + 1 >= ord.len());
-    let changed = !l.changes(c, made_col).is_empty();
+    let changed = l.changes(c, made_col).iter().any(|t| !t.starts_with("作り方"));
     let why = if lot { "ロット番号の列は押して検索するので、隠せません" } else { "" };
     let (icon, words) = if hid { ("＋", "一覧に出す") } else { ("－", "一覧から隠す") };
-    let rows = vec![
+    let fx = l.value()["formulas"][c].as_str().is_some_and(|f| !f.trim().is_empty());
+    let write = match (fx, made_col) {
+        (true, _) => "式を直す",
+        (_, true) => "式を書く",
+        _ => "式で値を作り替える",
+    };
+    let mut rows = vec![
         group("表示"),
         item(icon, words.into(), "", lot, why, RowAct::Hide(one.to_vec(), !hid)),
         item("✎", "表示名を変える".into(), "F2", false, "", RowAct::Rename(c.into())),
@@ -770,9 +1275,20 @@ pub fn menu(s: &State, c: &str, x: f32, y: f32, d: Data) -> Menu<RowAct> {
         item("↑", "1 つ上へ".into(), "Alt+↑", top, "", go(&one, Spot::Up)),
         item("↓", "1 つ下へ".into(), "Alt+↓", end, "", go(&one, Spot::Down)),
         item("↧", "いちばん下へ".into(), "", end, "", go(&one, Spot::Bottom)),
-        group("整える"),
+        group("作る・整える"),
+        item("ƒ", write.into(), "", false, "", RowAct::Fx(c.into())),
+        item("＋", "この列から新しい列を作る".into(), "", false, "", RowAct::New(c.into())),
         item("↺", "見せ方・整え方を戻す".into(), "", !changed, "変えていません", RowAct::Reset(c.into())),
     ];
+    if made_col {
+        rows.insert(rows.len() - 1, item("⧉", "この列を複製".into(), "", false, "", RowAct::Copy(c.into())));
+    }
+    rows.push(Row::Sep);
+    rows.push(if fx && !made_col {
+        item("⌫", "式を外す（元の値に戻す）".into(), "", false, "", RowAct::Clear(c.into()))
+    } else {
+        drop_item(if made_col { one.to_vec() } else { Vec::new() }, false)
+    });
     made(rows, format!("{}{}", l.label(c), if made_col { "（作った列）" } else { "" }))
 }
 
@@ -1016,6 +1532,180 @@ mod tests {
     }
 
     #[test]
+    fn columns_are_made_copied_and_dropped() {
+        let c = cols("lot a b");
+        let d = data(&c, &[]);
+        let l = lay(json!({"names": {"a": "重さ"}, "formulas": {"計算列": "1"}, "formats": {"計算列": {"kind": "number"}}}));
+        let mut s = State::open(l, d, Some("a"));
+        (s.q, s.chip) = ("重".into(), Chip::Src);
+        s.add("計算列", "", None, None, d);
+        assert_eq!((s.listed(d), s.focus.as_deref()), (cols("lot a 計算列2 b 計算列"), Some("計算列2")), "右に出している列のすぐ右");
+        assert_eq!(s.step, Some(Step::Made));
+        s.draft = s.draft.written("計算列2", "[重さ] * 2", &c);
+        s.add("写し", "[計算列2]", Some("計算列"), Some("計算列"), d);
+        assert_eq!(s.draft.value()["formats"]["写し"], json!({"kind": "number"}));
+        assert_eq!(s.draft.users("a"), ["計算列2"], "表示名で書いた式も数える");
+        s.drop_made(&cols("計算列2 a"), d);
+        assert_eq!(s.listed(d), cols("lot a b 計算列 写し"), "元のデータの列は消さない");
+        assert_eq!((s.focus.as_deref(), s.draft.value()["order"].clone()), (Some("b"), json!(["lot", "a", "b", "計算列", "写し"])));
+        assert!(s.note.contains("「写し」の式が使っていた"), "{}", s.note);
+    }
+
+    /// 知らせている操作だけを、1 回で戻す（下書き・選び・右の札とも。別の知らせに替わったら戻さない）
+    #[test]
+    fn the_announced_change_can_be_undone_once() {
+        let c = cols("lot a b");
+        let d = data(&c, &[]);
+        let mut s = State::open(lay(json!({"names": {"a": "重さ"}})), d, Some("a"));
+        s.add("計", "[a]", None, None, d);
+        s.drop_made(&cols("計"), d);
+        assert!(s.can_undo());
+        s.undo();
+        assert_eq!((s.focus.as_deref(), s.draft.value()["formulas"]["計"].as_str()), (Some("計"), Some("[a]")));
+        assert_eq!((s.note.as_str(), s.can_undo()), ("元に戻しました", false));
+        s.reset();
+        assert_eq!((s.draft.label("a"), s.can_undo()), ("a", true));
+        s.undo();
+        assert_eq!(s.draft.label("a"), "重さ");
+        s.reset();
+        s.press("b", false, false, d);
+        s.undo();
+        assert_eq!((s.draft.label("a"), s.focus.as_deref()), ("a", Some("b")), "次の操作の後は、古い戻しが効かない");
+    }
+
+    /// 引数を書いている途中は、誤りと言わずに、あと幾つ要るかを言う（欄を出たら誤り）。誤りのある式は保存の前に開く
+    #[test]
+    fn a_formula_being_written_is_not_called_broken() {
+        let c = cols("lot a b");
+        let (saved, old) = (lay(json!({})), lay(json!({"formulas": {"z": "[a"}})));
+        let mut s = State::open(lay(json!({"formulas": {"z": "split([a])"}})), data(&c, &[]), Some("z"));
+        let seen = |s: &State| {
+            let v = view(s, &saved, "仕掛", vec![], data(&c, &[]));
+            let d = v.detail.unwrap();
+            (d.calc.words, d.calc.mood, v.lines.last().unwrap().bad, v.wrong)
+        };
+        s.writing = true;
+        assert_eq!(seen(&s), ("かっこの中に、あと 2 つ入れてください".into(), Mood::None, false, String::new()));
+        s.writing = false;
+        assert_eq!((seen(&s).1, seen(&s).2, seen(&s).3.contains("直すと保存できます")), (Mood::Bad, true, true));
+        s.only("a");
+        assert!(s.halted(&saved) && s.focus.as_deref() == Some("z"));
+        assert!(seen(&s).3.starts_with("保存していません。"));
+        s.writing = true;
+        assert_eq!(seen(&s).1, Mood::Bad, "欄に打ち込む形のまま保存を押しても、断りを出す");
+        s.writing = false;
+        s.draft = s.draft.written("z", "split([b])", &c);
+        assert!(seen(&s).3.starts_with("「z」"), "直し始めたら、断ったことは言わない");
+        s.draft = old.clone();
+        assert!(!s.halted(&old), "前から誤りのある式は、ほかの直しの保存を止めない");
+        let hint = |t: &str| hint(t).unwrap_or_default();
+        assert_eq!(hint("[重量] 1000"), "「1000」の前に、+ - * / などのつなぐ記号を入れてください");
+        assert!(hint("[重量] [板幅] + 1").starts_with("「[板幅]」の前に"));
+        assert_eq!((hint("([重量] + 1))"), hint("[重量] +")), ("「)」が 1 つ多く付いています".into(), String::new()));
+        assert_eq!((unit("datediff([a], [b], 'm')"), unit("datediff([a], [b], 'm') / 60"), unit("[a]")), ("分", "", ""));
+        assert_eq!((missing("left(1, 2, 3)"), missing("1 2")), (None, None));
+        assert!(missing("mid(1)").unwrap().contains("あと 1 つ") && missing("[a").unwrap().contains(']') && missing("'a").is_some());
+        assert!(missing("1 +").unwrap().contains("続き") && missing("round(1, 2").unwrap().contains(')'));
+    }
+
+    /// 作った列に付けた名前は、保存するときに列の名になる（使われている名・式に書けない名・ほかの覚えが使う列は、表示名のまま）
+    #[test]
+    fn a_new_column_is_saved_under_its_name() {
+        let c = cols("lot a b");
+        let l = lay(json!({
+            "formulas": {"x": "[a]", "y": "[x] + 1", "z": "1", "w": "2"},
+            "names": {"x": "トン", "y": "a", "z": "[だめ]", "w": "使う"},
+            "order": ["lot", "x", "a"], "formats": {"x": {"kind": "number"}}, "hidden": ["x"],
+        }));
+        let (out, moved) = l.settled(&lay(json!({})), &c, |c| c == "w");
+        assert_eq!(moved, [("x".to_string(), "トン".to_string())]);
+        let v = out.value();
+        assert_eq!(v["formulas"], json!({"トン": "[a]", "y": "[トン] + 1", "z": "1", "w": "2"}));
+        assert_eq!(
+            (&v["order"], &v["hidden"], &v["formats"]["トン"]),
+            (&json!(["lot", "トン", "a"]), &json!(["トン"]), &json!({"kind": "number"}))
+        );
+        assert_eq!(v["names"], json!({"y": "a", "z": "[だめ]", "w": "使う"}));
+        assert!(l.settled(&l, &c, |_| false).1.is_empty(), "保存してある列の名は替えない");
+    }
+
+    /// 式の形は、形に向く列と値で始まる。答えが全部空なら、そう言う
+    #[test]
+    fn a_form_starts_with_columns_that_fit() {
+        let rows = [json!({"lot": "L1", "a": 7, "t": "2026/1/2", "u": "2026/1/3"}), json!({"lot": "L2", "a": 3, "t": "2026/1/2", "u": ""})];
+        let all = || ["lot", "a", "t", "u"].map(|c| (c.to_string(), c.to_string())).to_vec();
+        assert_eq!(started("if", all(), &rows), "if([a] >= 7, '○', '×')");
+        assert_eq!(started("if", all(), &[json!({"a": "3705.3"})]), "if([a] >= 3000, '○', '×')", "境目は切りのよい数");
+        assert!(started("span", all(), &rows).contains("[t], [u]"));
+        assert!(started("round", all(), &rows).contains("[a]"));
+        assert!(started("cut", all(), &rows).contains("[lot]"));
+        let c = cols("lot a t u");
+        let d = detail(&lay(json!({"formulas": {"z": "[a] + [t]"}})), "z", data(&c, &rows));
+        assert_eq!(
+            (d.calc.mood, d.calc.from_head, d.calc.tries[0].0.clone()),
+            (Mood::Warn, cols("a t"), vec!["7".to_string(), "2026/1/2".to_string()])
+        );
+    }
+
+    /// 作った列へ替えたら式が見え、元の列へ戻したら見せ方が見える。値の整え方は開いたまま
+    #[test]
+    fn the_step_that_opens_fits_the_column() {
+        let c = cols("lot a");
+        let mut s = State::open(lay(json!({"formulas": {"z": "[a]"}})), data(&c, &[]), Some("z"));
+        assert_eq!(s.step, Some(Step::Made));
+        let go = |s: &mut State, to: &str| {
+            let was = s.focus.clone();
+            s.only(to);
+            s.turned(was.as_deref(), data(&c, &[]));
+            s.step
+        };
+        assert_eq!((go(&mut s, "a"), go(&mut s, "z")), (Some(Step::Look), Some(Step::Made)));
+        s.step = Some(Step::Fmt);
+        assert_eq!((go(&mut s, "a"), go(&mut s, "z")), (Some(Step::Fmt), Some(Step::Fmt)));
+        s.only("a");
+        s.step = Some(Step::Made);
+        assert_eq!(go(&mut s, "lot"), Some(Step::Made), "同じ種類の列の間では替えない");
+    }
+
+    /// 誤りのある列は左の並びでも分かり、作り替えた列には印が付く
+    #[test]
+    fn broken_and_rewritten_columns_are_marked_in_the_lines() {
+        let c = cols("lot a b");
+        let l = lay(json!({"formulas": {"z": "[a", "a": "[この列] * 2", "b": " "}}));
+        let mut s = State::open(l.clone(), data(&c, &[]), None);
+        let v = view(&s, &l, "仕掛", vec![], data(&c, &[]));
+        let marks: Vec<_> = v.lines.iter().map(|x| (x.key.as_str(), x.over, x.bad)).collect();
+        assert_eq!(marks, [("lot", false, false), ("a", true, false), ("b", false, false), ("z", false, true)]);
+        assert!(v.wrong.contains("「z」") && !v.undo);
+        s.fit(data(&c, &[]));
+        let v = view(&s, &l, "仕掛", vec![], data(&c, &[]));
+        assert!(v.undo && v.wrong.is_empty(), "操作の知らせと戻すボタンを、断りで隠さない");
+    }
+
+    #[test]
+    fn the_making_step_reads_the_formula() {
+        let c = cols("lot a b");
+        let rows = [json!({"lot": "1", "a": 7})];
+        let l = lay(json!({"formulas": {"z": "[a] + [無い]", "y": "[a", "x": ""}, "builds": {"z": [{}]}, "ruleCols": {"y": "色"}}));
+        let at = |c: &str, l: &Layout| detail(l, c, data(&cols("lot a b"), &rows));
+        let z = at("z", &l);
+        assert_eq!((z.calc.mood, z.calc.words.as_str()), (Mood::Warn, "[無い] という列がありません（空欄として計算します）"));
+        assert!(z.calc.from.starts_with("組み立てて") && at("y", &l).calc.from.contains("「色」"));
+        assert_eq!((at("y", &l).fx.0.as_str(), at("y", &l).calc.tries.len()), ("式に誤り", 0));
+        assert_eq!((at("x", &l).fx, at("a", &l).fx), (("式を入れてください".into(), true), ("元の値のまま".into(), false)));
+        // 打ち直すと、組み立て・ルールの印は外れる。元の列は、空にすると式ごと外れる
+        let l = l.written("z", "[a]", &c).written("y", "[a]", &c).written("a", "[この列] * 2", &c);
+        assert_eq!((&l.value()["builds"], &l.value()["ruleCols"]), (&json!({}), &json!({})));
+        let a = at("a", &l);
+        assert_eq!((a.calc.mood, a.calc.tries[0].0[0].as_str(), a.calc.users), (Mood::Good, "7", cols("z y")));
+        let l = l.written("a", " ", &c).written("z", "", &c);
+        assert_eq!((l.value()["formulas"].get("a"), &l.value()["formulas"]["z"]), (None, &json!("")));
+        let m = menu(&State::open(l.clone(), data(&c, &rows), None), "z", 0., 0., data(&c, &rows));
+        assert!(m.acts().contains(&RowAct::Drop(cols("z"))));
+        assert!(!menu(&State::open(l, data(&c, &rows), None), "a", 0., 0., data(&c, &rows)).acts().contains(&RowAct::Drop(cols("a"))));
+    }
+
+    #[test]
     fn the_format_step_shows_what_the_list_will_show() {
         let (c, rows) = (cols("lot a b"), [json!({"a": 7.5, "b": "2026/10/2"}), json!({"a": 7.5}), json!({"a": "x"}), json!({"a": 1234})]);
         let d = data(&c, &rows);
@@ -1060,7 +1750,7 @@ mod tests {
             };
             menu(s, k, 0., 0., d).rows.into_iter().filter_map(one).collect::<Vec<_>>().join(" ")
         };
-        assert_eq!(words(&s, "lot"), "一覧から隠す× 表示名を変える いちばん上へ× 1 つ上へ× 1 つ下へ いちばん下へ 見せ方・整え方を戻す×");
+        assert_eq!(words(&s, "lot"), "一覧から隠す× 表示名を変える いちばん上へ× 1 つ上へ× 1 つ下へ いちばん下へ 式で値を作り替える この列から新しい列を作る 見せ方・整え方を戻す× この列を削除×");
         assert!(words(&s, "b").starts_with("一覧に出す 表示名を変える いちばん上へ 1 つ上へ 1 つ下へ×"));
         s.sel = cols("lot a b").into_iter().collect();
         let go = |at, k| step(3, at, k);
@@ -1068,7 +1758,7 @@ mod tests {
         assert_eq!((go(None, "x"), step(0, None, "down")), (None, None));
         // キーで選ぶ番号は、押せる項目だけを数える
         assert_eq!(menu(&s, "lot", 0., 0., d).acts().len(), 4);
-        assert_eq!(words(&s, "a"), "選んだ列をすべて出す（1） 選んだ列をすべて隠す（1） いちばん上へ いちばん下へ");
+        assert_eq!(words(&s, "a"), "選んだ列をすべて出す（1） 選んだ列をすべて隠す（1） いちばん上へ いちばん下へ 作った列を削除×");
     }
 
     #[test]

@@ -17,6 +17,7 @@ use crate::model::listcols::{self, HeadMenu, TINTS};
 use crate::model::listcond::{self as lc, Chip};
 use crate::model::listlook::{self, Look, Over, Rows};
 use crate::model::listmark::{self, Paint, Rule};
+use crate::model::made::{self, Made};
 use crate::model::menu::Menu;
 use crate::model::tabs;
 use crate::model::vfilter::PopView;
@@ -36,6 +37,10 @@ use std::time::Duration;
 /// 一度に読む行の数（1 ページ）
 pub(super) const PAGE: usize = 500;
 /// 検索を打ち終えてから引くまで
+/// 式を打ち終わったとみて、計算列の並べ替え・絞り込みを読み直すまでの間
+/// 式の列の見出しの地（下の段の fx の札と一緒に、元のデータの列と見分ける）。
+const MADE_HEAD: u32 = 0x5b6b86;
+const MADE_WAIT: Duration = Duration::from_millis(500);
 const DEBOUNCE: Duration = Duration::from_millis(280);
 /// 共有から手元へ写している間、引き直すまで
 const RETRY: Duration = Duration::from_secs(4);
@@ -96,6 +101,10 @@ pub struct ListView {
     tables: Vec<String>,
     pick_table: bool,
     pub(super) pages: Pages,
+    /// 元のデータの列（`names` は、これに式で作った列を足した物）と、式の列の計算
+    pub(super) raw: Vec<String>,
+    pub(super) made: Made,
+    remade: usize,
     /// 列の並びと幅（先頭のページの字を測って決める。読み直すまで替わらないので、描くたびに測らない）
     pub(super) cols: Vec<Col>,
     /// 問い合わせの番号（追い越された古い答えを捨てる）
@@ -216,6 +225,18 @@ impl ListView {
             }
         })
         .detach();
+        // 変換表（式の conv が引く）。届いたら、読んである行を計算し直す
+        let tables = api(cx).get(cx, "/api/masters/conversions", String::new());
+        cx.spawn(async move |this, cx| {
+            if let Ok(d) = tables.await {
+                let _ = this.update(cx, |me, cx| {
+                    me.made.use_tables(made::tables(&d));
+                    me.refill();
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
         let (cond, preset) = (Cond::new(window, cx), super::listpreset::Preset::new(window, cx));
         let mark = super::listmark::Marks::new(window, cx);
         let first = api(cx).get(cx, "/api/ui-state", String::new());
@@ -246,6 +267,9 @@ impl ListView {
             tables: Vec::new(),
             pick_table: false,
             pages: Pages::new(PAGE),
+            raw: Vec::new(),
+            made: Made::default(),
+            remade: 0,
             cols: Vec::new(),
             seq: 0,
             busy: true,
@@ -317,7 +341,12 @@ impl ListView {
 
     /// 1 ページの問い合わせ（並べ替え・まとめる段・more も入れる）。
     pub(super) fn page_query(&self, page: usize, size: usize, more: Vec<(&'static str, String)>) -> String {
-        let mut all = self.arrange().sent(&self.sorts, &self.layout());
+        let layout = self.layout();
+        let mut all = self.arrange().sent(&self.sorts, &layout);
+        // 計算列で並べ替えるときは、その式を添える（窓の答えの係が同じ式で計算して並べる）
+        let order = self.order();
+        let keys: Vec<&str> = order.iter().map(|s| s.column.as_str()).collect();
+        all.extend(made::asked(&layout, &self.raw, &keys).map(|c| ("calc", c.to_string())));
         all.extend(more);
         list::query(&self.table, &self.search, &self.sent_all("", ""), &all, page + 1, size)
     }
@@ -362,7 +391,7 @@ impl ListView {
                 return;
             }
         };
-        let rows = match d["rows"].take() {
+        let mut rows = match d["rows"].take() {
             Value::Array(a) => a,
             _ => Vec::new(),
         };
@@ -373,6 +402,7 @@ impl ListView {
                 return self.reload(cx);
             }
             self.say.clear();
+            rows.iter_mut().for_each(|r| self.made.fill(r));
             self.pages.put(page, rows);
             self.mark.hits.take(&d, page * PAGE, false);
             self.cards_seek(false);
@@ -386,12 +416,16 @@ impl ListView {
         self.copying = false;
         let words = |k: &str| d[k].as_array().into_iter().flatten().filter_map(|c| c.as_str().map(str::to_string)).collect::<Vec<_>>();
         self.tables = words("tables");
-        self.names = words("columns");
+        self.raw = words("columns");
         self.cond.dates = words("dateColumns");
         let text = |k: &str| d[k].as_str().unwrap_or("").to_string();
         let guessed = self.table.is_empty();
         self.table = text("table");
         self.lot = text("lotColumn");
+        let layout = self.layout();
+        self.names = Made::columns(&layout, &self.raw);
+        self.made.renew(&layout, &self.raw);
+        rows.iter_mut().for_each(|r| self.made.fill(r));
         if self.arrange().on() {
             // 答えの並べ替えには段も入っている。見出しで決めた分は、この表に無い列だけを落とす
             let names = &self.names;
@@ -424,6 +458,37 @@ impl ListView {
                 self.slicer_refresh(cx);
             }
         }
+    }
+
+    /// 式や表示名が替わっていたら、列を並べ直し、読んである行の計算列の値を書き直す。
+    pub(super) fn remake(&mut self, cx: &mut Context<Self>) {
+        let layout = self.layout();
+        self.names = Made::columns(&layout, &self.raw);
+        if self.made.renew(&layout, &self.raw) {
+            self.refill();
+            // 計算列で並べている・絞っているときは、打ち終わるのを待って読み直す
+            let by = |c: &str| layout.made(c, &self.raw);
+            if self.order().iter().any(|s| by(&s.column)) || self.cards().iter().any(|c| c["column"].as_str().is_some_and(by)) {
+                self.remade += 1;
+                let n = self.remade;
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(MADE_WAIT).await;
+                    let _ = this.update(cx, |me, cx| {
+                        if me.remade == n {
+                            me.reload(cx)
+                        }
+                    });
+                })
+                .detach();
+            }
+        }
+    }
+
+    fn refill(&mut self) {
+        let made = &self.made;
+        self.pages.each(|r| made.fill(r));
+        self.cols.clear();
+        self.rows_of = None;
     }
 
     /// 読めなかった続きのページは、間を空けてから尋ね直す（すぐ尋ねると、共有が切れている間ずっと問い合わせ続ける）。
@@ -683,9 +748,11 @@ impl ListView {
         let cell = |c: &Col, cx: &mut Context<Self>| {
             let key = c.key.clone();
             let on = self.cond.fs.iter().any(|f| f["column"] == c.key.as_str()) || self.sliced(&c.key).is_some();
+            let made = self.made.over(&c.key);
             let bg = c.tint.unwrap_or(match (on, c.lot) {
                 (true, _) => pal::H_XFER,
                 (_, true) => pal::H_INPUT,
+                _ if made.is_some() => MADE_HEAD,
                 _ => pal::H_META,
             });
             let group: gpui::SharedString = format!("lhg-{key}").into();
@@ -698,7 +765,12 @@ impl ListView {
             } else {
                 "押すと並べ替え（Shift で条件を足す）"
             };
-            let tip = format!("{}{from}\n{act}・引くと列を移動・右クリックで隠す・幅・色", c.label);
+            let how = match made {
+                Some(true) => "\n元の列の値を、式で作り替えています",
+                Some(false) => "\n式で作った列（元のデータにはありません）",
+                None => "",
+            };
+            let tip = format!("{}{from}{how}\n{act}・引くと列を移動・右クリックで隠す・幅・色", c.label);
             // 並びの印: 向き（2 つ以上なら順番も）・≡（並べ替えの順に集めている段）
             let turn = |(n, desc): (usize, bool)| {
                 format!("{}{}", if desc { "▼" } else { "▲" }, if order > 1 { (n + 1).to_string() } else { String::new() })
@@ -1026,6 +1098,9 @@ impl ListView {
 
 impl Render for ListView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.cols.is_empty() {
+            self.remake(cx);
+        }
         self.sync_panel(window, cx);
         self.slicer_sync(window, cx);
         let size = window.viewport_size();

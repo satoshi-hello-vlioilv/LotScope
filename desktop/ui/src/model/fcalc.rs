@@ -55,7 +55,7 @@ impl Term {
     fn col(c: &str) -> Self {
         Self { col: c.into(), ..Default::default() }
     }
-    fn val(v: &str) -> Self {
+    pub fn val(v: &str) -> Self {
         Self { val: v.into(), ..Default::default() }
     }
 

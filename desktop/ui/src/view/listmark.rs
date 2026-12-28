@@ -162,7 +162,7 @@ impl ListView {
     }
 
     pub(super) fn mark_seen(&self) -> Vec<Seen> {
-        lm::seen(&self.marks(), &self.mark.hits, &self.names)
+        lm::seen(&self.marks(), &self.mark.hits, &self.raw)
     }
 
     pub(super) fn mark_vm(&self) -> Option<Vm> {
@@ -390,7 +390,7 @@ impl ListView {
             let (conds, tone) = (e.conds.clone(), Some(e.tone));
             me.set_draft(Draft { conds, tone, row: e.row, edit: Some(e.id.clone()), count: None }, w, cx);
         }));
-        let count = match (r.missing(&self.names), self.mark.hits.count(r).filter(|_| on)) {
+        let count = match (r.missing(&self.raw), self.mark.hits.count(r).filter(|_| on)) {
             (true, _) => line("この表に無い列").text_color(hex(pal::WARN_INK)),
             (_, Some(n)) if self.mark.hits.under(r, &self.marks()) => {
                 line(format!("{}件・隠れています", num(n as f64))).text_color(hex(pal::WARN_INK))
@@ -497,7 +497,7 @@ impl ListView {
                 }
             }
         });
-        let find = (!op && self.names.len() > 12).then(|| {
+        let find = (!op && self.raw.len() > 12).then(|| {
             let st = &self.mark.find;
             let on = gpui::Focusable::focus_handle(st.read(cx), cx).is_focused(window);
             Row::new(div().px(u(8.)).pt(u(5.)).pb(u(6.))).child(plain_field(st, 28., 13., on), Some("mk-find".into())).done()
