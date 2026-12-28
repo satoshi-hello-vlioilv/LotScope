@@ -3548,6 +3548,22 @@
   "desktop/ui/src/save.rs#never_overwrites_a_file": {
    "why": "同じ名前のファイルを上書きせず「名前 (1).xlsx」に置く。名前に使えない字は _ に",
    "mutation": "create_new を create に替えると、2 つ目が 1 つ目を上書きして落ちる"
+  },
+  "desktop/ui/src/model/setfile.rs#a_file_says_what_is_wrong": {
+   "why": "設定のファイルを今の画面と同じ形（字下げ 1 字・kind・version・items）で書き、読めない・種類が違う・空のファイルを、訳の分かる言葉で断る",
+   "mutation": "種類（kind）を見ないようにすると落ちる"
+  },
+  "desktop/ui/src/model/setfile.rs#only_display_names_are_taken": {
+   "why": "表示の設定のファイルから、配られた名前の一覧にある物だけを取り、ほかの名前で PC の覚えを書き換えない",
+   "mutation": "名前の一覧で選ぶのを外すと落ちる"
+  },
+  "desktop/ui/src/model/setfile.rs#orders_skip_columns_the_table_lacks": {
+   "why": "並び・まとめを読むとき、この表に無い列は飛ばして数え、ほかの表の分はそのまま覚え、この表の分が無い 2 件以上のファイルは当てない",
+   "mutation": "無い列を飛ばさないと落ちる。この表の分が無くても先頭を当てるようにしても落ちる"
+  },
+  "desktop/ui/src/model/setfile.rs#columns_of_other_lists_are_kept_whole": {
+   "why": "表示列を読むとき、この一覧の分は下書きに、ほかの一覧の分は知っている項目だけの全部の形で覚えに足し、この一覧の覚えは替えない",
+   "mutation": "ほかの一覧の分を読んだ形のまま覚えると落ちる"
   }
  }
 }

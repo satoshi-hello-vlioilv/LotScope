@@ -238,11 +238,12 @@ impl ListView {
     }
 
     /// 表を替える前に: 保存していない変更があれば止めて、道具の段で聞く。
-    pub(super) fn ce_holds(&mut self, cx: &mut Cx) -> bool {
+    /// then: 保存か捨てた後にすること（「表を替えて」）
+    pub(super) fn ce_holds(&mut self, then: &str, cx: &mut Cx) -> bool {
         if self.card.edit.is_none() || self.ce_leave(Leave::End, cx) {
             return false;
         }
-        self.tell("カードのデザインに、保存していない変更があります。保存するか捨ててから、表を替えてください", cx);
+        self.tell(format!("カードのデザインに、保存していない変更があります。保存するか捨ててから、{then}ください"), cx);
         true
     }
 

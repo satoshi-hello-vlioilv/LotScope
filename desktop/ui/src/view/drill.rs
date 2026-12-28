@@ -1294,15 +1294,16 @@ fn foot(t: &Table, cx: &mut Cx) -> Div {
         .font_weight(FontWeight::BOLD)
         .whitespace_nowrap()
         .child("一覧で開く ›");
-    // 押せないときは色を抜く（今の画面の .btn-primary:disabled。字を薄くせず、押せそうに見せない）
-    let list: AnyElement = if t.list_ok {
+    // 押せないときは色を抜く（今の画面の .btn-primary:disabled。字を薄くせず、押せそうに見せない）。訳は指を置くと出る
+    let why = t.list_why.clone();
+    let list = if t.list_here {
         press(list.bg(hex(pal::ACCENT)).text_color(hex(pal::ACCENT_INK)).hover(|s| s.bg(hex(0xd69720))), "dd-list", DdAct::List, cx)
-            .into_any_element()
     } else {
-        list.bg(hex(pal::SURFACE_4)).text_color(hex(pal::DISABLED)).into_any_element()
+        list.bg(hex(pal::SURFACE_4)).text_color(hex(pal::DISABLED)).id("dd-list")
     };
+    let list = list.tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(why.clone()).build(w, cx));
     let mut d = Row::new(div().flex().flex_none().items_center().gap(u(8.)).mt(u(2.)))
-        .child(list, t.list_ok.then(|| "dd-list".into()))
+        .child(list, t.list_here.then(|| "dd-list".into()))
         .child(
             press(super::saved::excel_look(div().flex_none().h(u(30.)).px(u(12.)), crate::save::busy(cx)), "dd-xlsx", DdAct::Xlsx, cx),
             Some("dd-xlsx".into()),

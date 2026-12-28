@@ -174,6 +174,9 @@ pub struct Vm {
     /// いまの形に入っている物（切り替えの面）と、整える見方（名・入っている物）
     pub now: Option<Vec<String>>,
     pub views: Option<Vec<(String, String)>>,
+    /// 表示の設定の面: 題・説明・押せるか
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub set: Option<Vec<(String, String, bool)>>,
 }
 
 /// 条件を 1 つ登録する（もうあれば何もしない）。新しい物を先頭に。

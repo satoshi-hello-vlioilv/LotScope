@@ -2,10 +2,11 @@
 //! 状態と見せる値は model::drill が決める。ここは押した物を状態の変え方へつなぎ、問い合わせ（POST /api/dashboard/drill）を送って答えを返すだけ。
 //! 明細は一時の表示（覚えない・保存しない）。覚えるのは「数を押すと明細を見られる」の知らせを出したかだけ（tpa.drill.hint.v1）。
 
-use super::Dashboard;
+use super::{Dashboard, OpenList};
 use crate::api::api;
 use crate::model::drill::{self as md, Esc, Load, State};
 use crate::save;
+use crate::view::listdrill::Drill;
 use crate::view::panel::Dr;
 use gpui::{Context, SharedString, Window};
 use serde_json::{json, Value};
@@ -257,7 +258,7 @@ impl Dashboard {
                 },
             },
             DdAct::List => {
-                self.say("一覧で開く所は、一覧を移す段（G3）で移します", cx);
+                self.dd_list(cx);
                 return;
             }
             DdAct::Copy => {
@@ -271,6 +272,25 @@ impl Dashboard {
         };
         let _ = window;
         self.dd_load(l, cx);
+    }
+
+    /// 元の行だけを品質の一覧で開く（1 つの表から来た明細だけ。ほかの一覧は、まだ新しい画面に無い）。
+    fn dd_list(&mut self, cx: &mut Context<Self>) {
+        let Some(st) = self.input.drill.as_ref() else { return };
+        let ans = st.rv.ans.clone().unwrap_or_default();
+        let drill = match ans["parts"].as_array().map(Vec::as_slice) {
+            Some([p]) if ans["source"].as_str().unwrap_or("lot") == "lot" => {
+                let total = crate::jsnum::num(ans["total"].as_f64().unwrap_or(0.));
+                Drill::new(p, st.spec.title.clone(), st.scope_name(), total)
+            }
+            _ => None,
+        };
+        let Some(d) = drill else {
+            return self.say("この明細は一覧で開けません", cx);
+        };
+        self.input.drill = None;
+        cx.emit(OpenList(d));
+        cx.notify();
     }
 
     /// 明細の窓が開いているか。

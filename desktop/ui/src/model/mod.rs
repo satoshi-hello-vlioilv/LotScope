@@ -58,6 +58,7 @@ pub mod pop;
 pub mod ptable;
 pub mod screen;
 pub mod series;
+pub mod setfile;
 pub mod slice;
 pub mod spanel;
 pub mod tabs;

@@ -153,11 +153,17 @@ pub fn save_to(cx: &mut gpui::App, dir: &Path) {
     ls_ui::save::install(cx, Some(dir.to_path_buf()));
 }
 
-/// 書き出したファイル（Excel は中のファイルの字も）。
+/// 書き出したファイル（設定は JSON の中身、Excel は中のファイルの字も）。
 pub fn saved(dir: &Path) -> serde_json::Value {
     let mut files: Vec<PathBuf> = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).collect();
     files.sort();
     let one = |p: &PathBuf| {
+        let name = p.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        // 設定のファイル（JSON）は、中身をそのまま
+        if name.ends_with(".json") {
+            let text = std::fs::read(p).expect("書き出したファイルを開けません");
+            return serde_json::json!({"name": name, "json": serde_json::from_slice::<serde_json::Value>(&text).expect("JSON ではありません")});
+        }
         let mut z = zip::ZipArchive::new(std::fs::File::open(p).expect("書き出したファイルを開けません")).expect("zip ではありません");
         let parts: Vec<(String, String)> = (0..z.len())
             .map(|i| {
@@ -166,7 +172,7 @@ pub fn saved(dir: &Path) -> serde_json::Value {
                 (f.name().expect("名前が読めません").to_string(), text)
             })
             .collect();
-        serde_json::json!({"name": p.file_name().unwrap_or_default().to_string_lossy(), "files": parts})
+        serde_json::json!({"name": name, "files": parts})
     };
     files.iter().map(one).collect()
 }
@@ -270,6 +276,7 @@ fn shown(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, id: &str) -> R
 /// 「shift:名前」は Shift を、「ctrl:名前」は Ctrl を押したまま押す、「dbl:名前」は同じ所を 2 回続けて押す（2 回目は押した回数 2。今の画面の dblclick）、「hover:名前」は指を置くだけ（押さない。今の画面の hover）、
 /// 「drag:名前|dx,dy」は名前の真ん中を左ボタンで下げ、dx・dy 升（グリッドの升と間の大きさ。db-grid=<段の数> の置き場から出す）だけ引いて放す
 /// （段 G2c の編集: 見出しで動かす・四隅で大きさ。今の画面は mouse.down → move〈5 回に分けて〉→ up）
+/// 「file:名前|字」は、次に設定のファイルを選ぶ所で、この名前と中身のファイルを選んだことにする（押さない）
 pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str) -> Result<(), String> {
     use gpui::{InputEvent, KeyDownEvent, Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent};
     // 書き出しの途中・失敗の知らせ（場面ではすぐ終わり、失敗もしないので、知らせだけを出して撮る）
@@ -283,6 +290,14 @@ pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str
             }
             Ok(())
         });
+    }
+    // 次に選ぶファイル（場面では選ぶ窓が出ない）: file:名前|中身の字
+    if let Some((name, text)) = step.strip_prefix("file:").and_then(|t| t.split_once('|')) {
+        let path = std::env::temp_dir().join(format!("tpa-pick-{}", std::process::id())).join(name);
+        std::fs::create_dir_all(path.parent().expect("名前の上にフォルダがある")).map_err(|e| e.to_string())?;
+        std::fs::write(&path, text).map_err(|e| e.to_string())?;
+        cx.update(|cx| ls_ui::save::give(cx, path));
+        return Ok(());
     }
     if let Some((id, by)) = step.strip_prefix("drag:").and_then(|t| t.split_once('|')) {
         return drag(cx, win, id, by);

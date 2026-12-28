@@ -236,7 +236,7 @@ pub fn click_sort(sorts: &[Sort], column: &str, shift: bool) -> Result<Vec<Sort>
     Ok(out)
 }
 
-pub(super) fn sorts_json(sorts: &[Sort]) -> Value {
+pub fn sorts_json(sorts: &[Sort]) -> Value {
     sorts.iter().map(|s| json!({"column": s.column, "dir": if s.desc { "desc" } else { "asc" }})).collect()
 }
 

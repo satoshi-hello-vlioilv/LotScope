@@ -2,6 +2,7 @@
 //   unzip(バイト列) → [[中のファイルの名, 字], …]（zip に入れた順。Python の標準の zipfile で読む）
 //   exported(頁, ボタン, 撮るか) → 今の画面でボタンを押して受けた { name, bytes }（名前は画面が渡した字。headless は日本語の名前を「download」と返すため）
 //   comparable(名前, unzip の答え) → 書き出した時刻と作業フォルダの道をそろえた物（シートは行ごとに分け、違う行がすぐ分かる）
+//   setting(名前, 字) → 書き出した設定のファイル（JSON）を比べる形に（書いた時刻をそろえる）
 // 使い手: xlsx-check.mjs・gpui-list-check.mjs・gpui-vm-check.mjs
 import { execFileSync } from "node:child_process";
 import { download } from "./ui-harness.mjs";
@@ -17,6 +18,8 @@ export const exported = async (page, button, shot) => {
   return { ...f, name: await page.evaluate(() => window.vmFile) };
 };
 
+const stamped = (d) => ({ ...d, savedAt: /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(d.savedAt) ? "時刻" : d.savedAt });
+export const setting = (name, d) => ({ name, json: stamped(typeof d === "string" ? JSON.parse(d) : d) });
 const calm = (t) => t.replace(/\d{4}\/\d+\/\d+ \d+:\d\d(:\d\d)?(?=<)/g, "年月日 時分").replace(/>[^<>]*[\\/]([^<>\\/]+)（[^<>]* の版）/g, ">$1（版）");
 export const comparable = (name, files) => ({
   name: name.replace(/\d{8}[-_]\d{4}(?= \(\d+\)\.|\.)/, "年月日-時分"),

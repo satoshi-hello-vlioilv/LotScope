@@ -774,7 +774,7 @@ impl State {
         }
     }
 
-    fn scope_name(&self) -> String {
+    pub fn scope_name(&self) -> String {
         match &self.sel {
             Some(sel) => sel.iter().map(key_text).collect::<Vec<_>>().join(" › "),
             None if !self.path.is_empty() => self.path.iter().map(|p| key_text(&p.value)).collect::<Vec<_>>().join(" › "),
@@ -936,6 +936,8 @@ pub struct Table {
     pub sum_right: String,
     /// 一覧で開けるか・開けない理由
     pub list_ok: bool,
+    /// その一覧が、もう新しい画面にあるか（いまは品質データだけ）
+    pub list_here: bool,
     pub list_why: String,
     pub loading: bool,
 }
@@ -1276,8 +1278,11 @@ fn rows(st: &State) -> RowsView {
     let notes = if deep { Vec::new() } else { arr(&a["notes"]).iter().map(js_str).collect() };
     let parts = arr(&a["parts"]);
     let one = parts.len() == 1 && parts[0]["rowids"].is_array();
-    let why = if one {
-        String::new()
+    let here = one && a["source"].as_str().unwrap_or("lot") == "lot";
+    let why = if here {
+        "同じ行を、一覧の画面で一時の絞りとして開きます（一覧の覚えは変えません）".into()
+    } else if one {
+        format!("「{}」の一覧は、まだこの画面にありません（Excel に出力で全部の行を出せます）", js_str(&a["sourceName"]))
     } else if parts.len() > 1 {
         "設備をまたぐ明細は、一覧の 1 つの画面に入りません（Excel に出力で全部の行を出せます）".into()
     } else {
@@ -1300,6 +1305,7 @@ fn rows(st: &State) -> RowsView {
         cols,
         empty,
         list_ok: one,
+        list_here: here,
         list_why: why,
         loading: rv.loading,
     }))

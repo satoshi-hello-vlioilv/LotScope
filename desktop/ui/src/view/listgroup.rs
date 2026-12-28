@@ -4,6 +4,7 @@
 //! 表を見ながら 1 押しで替える。見出しの件数と「n通り」は、中身が絞った行の全部から数えて返す。
 
 use super::list::{ListView, BAR, PAGE};
+use super::listset::At;
 use crate::api::api;
 use crate::memo;
 use crate::model::arrange::{self, Arrange, Deco, Dir, Entry, Shape, LOOKS};
@@ -507,7 +508,11 @@ impl ListView {
             st
         });
         let find = find.clone();
+        // 済んだ知らせは右下に残っていて、低い窓では面の足元のボタンに被る
+        crate::save::settled(cx);
         self.group.pop = if self.group.pop == Some(p) { None } else { Some(p) };
+        self.asking = None;
+        self.unread = None;
         // 列を選ぶ面を開いたら、すぐ打って探せる
         if matches!(self.group.pop, Some(Pop::Pick | Pop::More)) && self.arrange().levels.len() < MAX_SORTS {
             find.update(cx, |s, cx| {
@@ -541,6 +546,11 @@ impl ListView {
         }
     }
 
+    /// 並び・まとめを読み込んだので、面を閉じて表を見せる。
+    pub(super) fn group_shut(&mut self) {
+        self.group.pop = None;
+    }
+
     /// 段に足せる列（一覧と同じ並びで、隠している列もその後ろに）のうち、探す字の当たる物。
     fn addable(&self, cx: &gpui::App) -> Vec<String> {
         let a = self.arrange();
@@ -572,11 +582,13 @@ impl ListView {
             n => format!("{} 段目に足す列", n + 1),
         };
         // 窓の下の端の近くまで伸ばす（題・探す欄・余白を除いた残りに、行を切らずに入るだけ）
-        let most = crate::widgets::rows_high(window, self.group.under, 92.);
+        // 読めなかった訳が足元に出ている間は、その分だけ並びを縮める（面が上へずれて、開いたボタンに重ならないように）
+        let bad = self.unread.as_ref().map_or(0., |(_, t)| 6. + 18. * (1 + t.chars().count().div_ceil(16)) as f32);
+        let most = crate::widgets::rows_high(window, self.group.under, if name == "llGroupBtn" { 172. + bad } else { 92. });
         let full = a.levels.len() >= MAX_SORTS;
         let list = crate::widgets::long_list(div().id("lg-picks").child(list.done()), &self.group.pick, most);
         let picks = list;
-        let list = select_list().id("lg-pick").occlude().w(u(230.)).child(select_group(title));
+        let list = select_list().id("lg-pick").occlude().w(u(250.)).child(select_group(title));
         let list = if full {
             list.child(line("帯の × で段を外すと、足せます").px(u(10.)).py(u(6.)).text_size(u(fs::SM)).text_color(hex(pal::H_META)))
         } else {
@@ -589,7 +601,9 @@ impl ListView {
                 .then(|| line("当たる列がありません").px(u(10.)).py(u(6.)).text_size(u(fs::SM)).text_color(hex(pal::MUTED)));
             list.children(find).child(picks).children(none)
         };
-        let list = list.on_mouse_down_out(Self::pop_shut(name, cx));
+        // 足元に、段・見せ方・並びのファイル（まとめていない間も届くように、ここに置く）
+        let foot = (name == "llGroupBtn").then(|| self.io_foot(At::Order, "並び・まとめの設定ファイル", cx).mt(u(6.)).mx(u(10.)).mb(u(6.)));
+        let list = list.children(foot).on_mouse_down_out(Self::pop_shut(name, cx));
         div().absolute().left_0().top(u(h + 2.)).child(drop_list(h, list, 2))
     }
 

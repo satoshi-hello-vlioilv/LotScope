@@ -6,7 +6,7 @@ use crate::save::{self, Note};
 use crate::theme::{fs, pal, u};
 use crate::widgets::{alpha, hex, line, path_icon};
 use gpui::prelude::*;
-use gpui::{deferred, div, relative, AnyElement, App, BoxShadow, Div, FontWeight, SharedString, Stateful};
+use gpui::{deferred, div, px, relative, AnyElement, App, BoxShadow, Div, FontWeight, SharedString, Stateful};
 use serde_json::json;
 
 const W: f32 = 440.;
@@ -66,16 +66,28 @@ const DRILL_LEFT: f32 = 280.;
 /// 明細の窓の、表の合計の段の上の端まで（合計を隠さない）
 const DRILL_FOOT: f32 = 64.;
 
-/// 窓の下に浮かべる知らせ（無ければ None）。右下に出す。明細の窓では右下に押したばかりのボタンの段があるので、左の表の側に出す。
-pub fn over(drill: bool, cx: &App) -> Option<AnyElement> {
+/// 列の窓の、「保存」の段の上の端まで
+const PANEL_FOOT: f32 = 72.;
+
+/// 知らせの置き場。右下に出すのが基本で、そこに押すボタンの段がある窓では、段を隠さない所へよける。
+#[derive(Clone, Copy, PartialEq)]
+pub enum Side {
+    Corner,
+    /// 明細の窓: 左の表の側
+    Drill,
+    /// 一覧の「表示列」の窓（画面の左の端・下の端から窓までの空き）: 足元の段の上の、列の並びの側（右の札を隠さない）
+    Panel(f32, f32),
+}
+
+/// 窓の下に浮かべる知らせ（無ければ None）。
+pub fn over(side: Side, cx: &App) -> Option<AnyElement> {
     let note = save::note(cx)?;
     let (edge, ink, head): (u32, u32, SharedString) = match &note {
         Note::Busy { title, .. } => (pal::H_INPUT, pal::INK, title.clone().into()),
-        Note::Done { path, .. } => {
-            let name = path.file_name().unwrap_or_default().to_string_lossy();
-            (pal::OK, pal::OK, format!("✓ 書き出しました「{name}」").into())
-        }
+        Note::Done { .. } => (pal::OK, pal::OK, "✓ 書き出しました".into()),
         Note::Fail(_) => (pal::DANGER, pal::DANGER, "✕ 書き出せませんでした".into()),
+        Note::Read { ok: true, title, .. } => (pal::OK, pal::OK, format!("✓ {title}").into()),
+        Note::Read { title, .. } => (pal::DANGER, pal::DANGER, format!("✕ {title}").into()),
     };
     let head = div().pr(u(26.)).text_size(u(13.5)).font_weight(FontWeight::BOLD).text_color(hex(ink)).child(head);
     let close = div()
@@ -108,15 +120,20 @@ pub fn over(drill: bool, cx: &App) -> Option<AnyElement> {
         Note::Done { path, msg } => {
             // 名前は題に出ているので、場所はフォルダだけ（写すのは全文）
             let dir = path.parent().unwrap_or(path).display().to_string();
+            let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            let name = line(name).overflow_hidden().text_ellipsis().text_size(u(13.)).font_weight(FontWeight::BOLD);
             let path = path.display().to_string();
             let place = div()
+                .flex()
+                .gap(u(8.))
                 .rounded(u(5.))
                 .bg(hex(pal::SURFACE_4))
                 .px(u(7.))
                 .py(u(3.))
                 .font_family(crate::theme::mono_font())
                 .text_size(u(12.5))
-                .child(dir);
+                .child(small("置いた場所").flex_none().font_family(crate::theme::ui_font()))
+                .child(div().min_w_0().child(dir));
             let to = path.clone();
             let open = button("saved-reveal", "フォルダを開く", true).on_click(move |_, _, cx| reveal(to.clone(), cx));
             let copy = button("saved-copy", "パスをコピー", false).on_click(move |_, _, cx| {
@@ -127,29 +144,45 @@ pub fn over(drill: bool, cx: &App) -> Option<AnyElement> {
                 .child(open, Some("saved-reveal".into()))
                 .child(copy, Some("saved-copy".into()))
                 .child(small(msg).text_color(hex(if msg.starts_with('✓') { pal::OK } else { pal::DANGER })), None);
-            body = body.child(small("置いた場所"), None).child(place, None).child(acts.done(), None);
+            body = body.child(name, None).child(place, None).child(acts.done(), None);
         }
         Note::Fail(words) => body = body.child(div().child(words.clone()), None),
+        Note::Read { words, undo, .. } => {
+            if !words.is_empty() {
+                body = body.child(div().child(words.clone()), None);
+            }
+            if *undo {
+                let b = button("saved-undo", "元に戻す", false).on_click(|_, _, cx| save::undo(cx));
+                body = body.child(Row::new(div().flex().mt(u(2.))).child(b, Some("saved-undo".into())).done(), None);
+            }
+        }
     }
     // 途中は「やめる」だけ（× と 2 つ並べると、閉じるだけなのか止まるのか迷う）
     let busy = matches!(note, Note::Busy { .. });
     // Row は子の番号で置き場を控えるので、× は別の Row に
-    let inner = Row::new(div().relative().ml(u(4.)).rounded_l(u(7.)).rounded_r(u(9.)).bg(hex(pal::SURFACE))).child(body.done(), None);
+    let inner = Row::new(div().relative().ml(u(4.))).child(body.done(), None);
     let inner = if busy { inner } else { inner.child(close, Some("saved-x".into())) };
     let shadow = BoxShadow { offset: gpui::point(u(0.), u(14.)), blur_radius: u(36.), ..crate::widgets::shadow_sm()[0].clone() };
-    // 地の色が左の 4px に見えて、知らせの種類の帯になる
+    // 左の 4px が知らせの種類の帯
+    let edge = div().absolute().left(u(5.)).top(u(11.)).bottom(u(11.)).w(u(4.)).rounded(u(2.)).bg(hex(edge));
     let card = div()
         .w(u(W))
         .occlude()
-        .bg(hex(edge))
+        .relative()
+        .bg(hex(pal::SURFACE))
         .border_1()
         .border_color(hex(pal::LINE))
         .rounded(u(10.))
         .shadow(vec![BoxShadow { color: alpha(0x142837, 0.22), ..shadow }])
         .text_size(u(12.5))
         .text_color(hex(pal::INK))
+        .child(edge)
         .child(inner.done());
     let at = div().absolute();
-    let at = if drill { at.left(u(DRILL_LEFT)).bottom(u(DRILL_FOOT)) } else { at.right(u(24.)).bottom(u(24.)) };
+    let at = match side {
+        Side::Drill => at.left(u(DRILL_LEFT)).bottom(u(DRILL_FOOT)),
+        Side::Panel(left, foot) => at.left(px(left) + u(16.)).bottom(px(foot) + u(PANEL_FOOT)),
+        Side::Corner => at.right(u(24.)).bottom(u(24.)),
+    };
     Some(deferred(at.child(card)).with_priority(9).into_any_element())
 }
