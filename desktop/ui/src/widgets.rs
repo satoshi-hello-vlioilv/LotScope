@@ -945,6 +945,25 @@ pub fn select_opt(label: impl Into<SharedString>, on: bool) -> Div {
     d.child(div().flex_none().w(u(12.)).child(if on { "✓" } else { "" })).child(line(label.into()).flex_1())
 }
 
+/// 項を足す・外す札（.fb-add は破線・.fb-x は実線）。
+pub fn dashed(t: &str, add: bool) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .h(u(26.))
+        .px(u(if add { 8. } else { 6. }))
+        .rounded(u(6.))
+        .border_1()
+        .when(add, |d| d.border_dashed())
+        .border_color(hex(0xb9c9d6))
+        .bg(hex(pal::SURFACE))
+        .text_size(u(12.))
+        .text_color(hex(if add { pal::H_INPUT } else { pal::MUTED }))
+        .hover(|s| s.border_color(hex(pal::H_INPUT)))
+        .child(t.to_string())
+}
+
 /// 選ぶ物が決まっていない並びの 1 つ（印の場所を空けない）。
 pub fn pick_opt(label: impl Into<SharedString>) -> Div {
     let d = div().flex().items_center().gap(u(6.)).min_h(u(26.)).px(u(10.)).text_size(u(13.)).text_color(hex(pal::INK));

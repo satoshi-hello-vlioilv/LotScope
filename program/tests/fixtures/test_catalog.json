@@ -3620,6 +3620,54 @@
   "desktop/ui/src/model/fxfuncs.rs#functions_are_found_by_what_they_do": {
    "why": "版 3.214.0（GPUI の段 G3-7a）: 関数を、使いみちの字でも探せる",
    "mutation": "版 3.214.0 に流した: 説明の字で探さない → functions_are_found_by_what_they_do が FAILED"
+  },
+  "desktop/ui/src/model/rules.rs#rules_answer_like_the_web": {
+   "why": "版 3.215.0（GPUI の段 G3-7c）: 読み替えルールの条件（14 の比べ方・かつ／または・かっこ・式）を式に直した字が、今の画面の lotlist-rules.js と同じ",
+   "mutation": "版 3.215.0 に流した: 空欄かを、空白を除かずに見る → rules_answer_like_the_web が FAILED"
+  },
+  "desktop/ui/src/model/rules.rs#a_rule_gives_the_first_row_that_fits_with_its_color": {
+   "why": "版 3.215.0（GPUI の段 G3-7c）: 上から順に見て、最初に当てはまった行の字と色だけを使う。知らない色は付けない",
+   "mutation": "版 3.215.0 に流した: 知らない色にも色を付ける → a_rule_gives_the_first_row_that_fits_with_its_color が FAILED"
+  },
+  "desktop/ui/src/model/rules.rs#conditions_are_read_in_words_and_edited_in_place": {
+   "why": "版 3.215.0（GPUI の段 G3-7c）: 条件の読み方（かつ が先に結ぶ所を ［ ］ で示す）と、深いかっこの中の条件を足す・消す・包む",
+   "mutation": "版 3.215.0 に流した: かつ が先に結ぶ所を ［ ］ で示さない → conditions_are_read_in_words_and_edited_in_place が FAILED"
+  },
+  "desktop/ui/src/model/ruled.rs#a_rule_is_built_and_tried_on_the_loaded_rows": {
+   "why": "版 3.215.0（GPUI の段 G3-7c）: ルールを組みながら読み込んだ行で試した件数・字が替わり、名前なし・同じ名前・誤りのある式は、直す欄を指して断る",
+   "mutation": "版 3.215.0 に流した: 足した行を「どれにも当てはまらないとき」の下に置く → a_rule_is_built_and_tried_on_the_loaded_rows が FAILED"
+  },
+  "desktop/ui/src/model/ruled.rs#fields_follow_the_tree": {
+   "why": "版 3.215.0（GPUI の段 G3-7c）: 打つ欄が条件の入れ子と 1 対 1。元の値の無い列（ルールで作る列）には「この列」を出さない",
+   "mutation": "版 3.215.0 に流した: 元の値の無い列でも「この列」を左辺にする → fields_follow_the_tree が FAILED"
+  },
+  "desktop/ui/src/model/ruled.rs#a_column_made_by_a_rule_follows_the_rule": {
+   "why": "版 3.215.0（GPUI の段 G3-7c）: ルールで作る列は、ルールを直すと式も替わる。元のデータの列は式で作り替えない",
+   "mutation": "版 3.215.0 に流した: 元のデータの列までルールの式で作り替える → a_column_made_by_a_rule_follows_the_rule が FAILED"
+  },
+  "desktop/ui/src/model/made.rs#rules_decide_what_the_list_shows": {
+   "why": "版 3.215.0（GPUI の段 G3-7c）: 一覧の字・並べ替え・絞り込みが、読み替えの前と後を取り違えない（「表示の値」で比べるときは書式の後の字）",
+   "mutation": "版 3.215.0 に流した: 「表示の値」で比べるときに元の値で比べる → rules_decide_what_the_list_shows が FAILED"
+  },
+  "desktop/ui/src/model/fcalc.rs#the_sentence_breaks_between_phrases": {
+   "why": "版 3.215.0（GPUI の段 G3-7b）: 部品の文は、句の切れ目でだけ折り返す（計算の印と次の項を離さない）",
+   "mutation": "版 3.215.0 に流した: 計算の印と、続く項の間で折り返す → the_sentence_breaks_between_phrases が FAILED"
+  },
+  "desktop/ui/src/model/colpanel.rs#parts_and_the_formula_stay_together": {
+   "why": "版 3.215.0（GPUI の段 G3-7b）: 部品を直すと、式の中の同じ所だけが替わる（前後に書いた字は残る）",
+   "mutation": "版 3.215.0 に流した: 形を替えたとき、前に入れた部品を残したまま差し込む → parts_and_the_formula_stay_together が FAILED"
+  },
+  "desktop/ui/src/model/fcalc.rs#what_the_sentence_leaves_unsaid_is_noted": {
+   "why": "版 3.215.0（GPUI の段 G3-7b）: 文に出ない決まり（空の項は 0 とみなす 等）を、当たるときだけ添える",
+   "mutation": "版 3.215.0 に流した: 空欄を出す形でも「空の項」と言う → what_the_sentence_leaves_unsaid_is_noted が FAILED"
+  },
+  "desktop/ui/src/model/colpanel.rs#a_rule_turns_into_the_same_formula": {
+   "why": "版 3.215.0（GPUI の段 G3-7c）: 「式に替える」は読み替えを外してから同じ意味の式を入れ、1 回で元に戻せる",
+   "mutation": "版 3.215.0 に流した: 式に替えても読み替えを外さない（二重に読み替わる） → a_rule_turns_into_the_same_formula が FAILED"
+  },
+  "desktop/ui/src/model/colpanel.rs#a_new_column_takes_the_name_of_its_rule": {
+   "why": "版 3.215.0（GPUI の段 G3-7c）: ルールで作った新しい列は、名が無ければルールの名になる（手で付けた名・保存した列・同じ名があるときは替えない）",
+   "mutation": "版 3.215.0 に流した: 手で付けた名も、ルールの名で上書きする → a_new_column_takes_the_name_of_its_rule が FAILED"
   }
  }
 }

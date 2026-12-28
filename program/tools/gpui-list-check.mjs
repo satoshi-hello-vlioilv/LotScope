@@ -51,6 +51,9 @@ const eased = (w, g) => { const wide = (i, c) => g.group && (!i || g.group.some(
   if (panel.panel == null && w.panel && /(作りました|元に戻しました|既定に戻しました|削除しました|外しました)/.test(g.panel?.note ?? "")) panel.panel = { ...w.panel, note: g.panel.note };
   // 戻せることは、今の画面は言葉で、新しい画面は知らせの隣の「元に戻す」で伝える
   if (panel.panel == null && w.panel && g.panel) panel.panel = { ...w.panel, note: w.panel.note.replace("（保存するまでは元に戻せます）", "") };
+  // ルールで作る列の「値のある行・値の種類」: 今の画面は全部の行をサーバーに尋ねて数え、新しい画面は読み込んだ行で試した件数を作り方の段に出す
+  const d = (panel.panel ?? w.panel)?.detail;
+  if (/^ルールで決まる/.test(d?.kind ?? "") && g.panel?.detail?.kind === "ルールで決まる値") panel.panel = { ...(panel.panel ?? w.panel), detail: { ...d, kind: g.panel.detail.kind, have: g.panel.detail.have } };
   return { ...w, ...panel, cols: w.cols.map((c, i) => { const x = g.cols[i]?.[3]; return [...c.slice(0, 3), Math.abs(c[3] - x) <= 1 || wide(i, c) ? x : c[3]]; }) }; };
 /** 右クリックの面の、比べる物（隠した列だけの面は今の画面に無い） */
 const menuOf = (m) => (m && m.col ? { head: m.head, width: m.col.width, locked: m.col.locked, tint: m.col.tint, tinted: m.col.tinted, filtered: m.col.filtered, hidden: m.hidden.map((h) => h[1]) } : null);
@@ -79,7 +82,7 @@ const noDay = ([n, ...x]) => (n === "初期設定に戻す" ? [n] : [n, ...x]);
 // 当たる行が無いときの知らせは、スライサーの選びも書く（今の画面は書かないので外して比べる）
 const gOf = (v) => ({ count: v.count, fresh: clock(v.fresh[0]), table: v.table, note: v.sliced.reduce((t, x) => t.replace(` ／ ${x}`, ""), v.note),
   cols: v.cols.map((c) => [c.label, c.sort ? (c.sort[1] ? "desc" : "asc") : v.group?.levels.some((l) => l[0] === c.label && l[1] === "≡") ? "first" : "", c.lot, Math.round(c.width)]),
-  locked: v.cols.filter((c) => c.locked).map((c) => c.label), tints: Object.fromEntries(v.cols.filter((c) => c.tint != null).map((c) => [c.label, c.tint])), menu: menuOf(v.menu), panel: panelOf(v.panel), look: v.look, view: viewOf(v.view), conds: v.conds.map((c) => `${c.column} ${c.words}`), short: v.short, filter: filterOf(v.filter), preset: { ...v.preset, ...(v.preset.set ? { set: v.preset.set.map(noDay) } : {}), menu: v.preset.menu && v.preset.menu.map(([a, b, c]) => [a, b.replace(/（いまの形のまま.*/, ""), c]) }, slicer: slicerOf(v.slicer), sliced: v.sliced, group: v.group && v.group.levels.map((l) => l.join(" ")),
+  locked: v.cols.filter((c) => c.locked).map((c) => c.label), tints: Object.fromEntries(v.cols.filter((c) => c.tint != null).map((c) => [c.label, c.tint])), menu: menuOf(v.menu), panel: panelOf(v.panel), ...(v.ruling ? { ruling: v.ruling } : {}), look: v.look, view: viewOf(v.view), conds: v.conds.map((c) => `${c.column} ${c.words}`), short: v.short, filter: filterOf(v.filter), preset: { ...v.preset, ...(v.preset.set ? { set: v.preset.set.map(noDay) } : {}), menu: v.preset.menu && v.preset.menu.map(([a, b, c]) => [a, b.replace(/（いまの形のまま.*/, ""), c]) }, slicer: slicerOf(v.slicer), sliced: v.sliced, group: v.group && v.group.levels.map((l) => l.join(" ")),
   // 色付けの組（無ければ項ごと出さない）と、開いている面の作りかけ（当たる行の先読みは今の画面に無い）
   ...(v.marks.length ? { marks: v.marks.map((m) => [m.words, m.tone, m.row, m.on, m.count == null ? "" : m.count.toLocaleString("en")]) } : {}), ...(v.mark ? { mark: { conds: v.mark.conds, tone: v.mark.tone, row: v.mark.row, ok: v.mark.ok } } : {}),
   // まとめている間は、行の名（見出しは g 番号・行は r 番号）ごとに、形（見出しの深さ・省いた面・切れ目の線）と字
@@ -284,7 +287,8 @@ async function webOf(page, want, at) {
     const cards = wins.map((e) => { const q = (s) => e.querySelector(s), d = q("[data-cf=pick]"); return { ...editing(e), lot: t(q("[data-k=lot]")), sub: t(q("[data-k=sub]")).replace(/^この行はいまの一覧にありません.*/, "一覧にない行"), pinned: e.classList.contains("is-pinned"), front: +e.style.zIndex === high,
       sibs: [...e.querySelectorAll("[data-k=sibs] button")].map((b) => b.dataset.i).join(","), tabs: [...e.querySelectorAll(".cfv-tab")].map((b) => `${b.firstChild.textContent} ${t(b.querySelector("small"))}${b.getAttribute("aria-selected") === "true" ? "*" : ""}`), design: d ? d.selectedOptions[0].text.replace(/（[^（]*）$/, "") : q(".cf-name").title, hide: !!q("[data-k=hideEmpty]")?.checked, cells: [...e.querySelectorAll(".cfv-i")].map(cell) }; });
     const drill = t($(".ll-drsay")).replace(/ ?だけを出しています.*/, "");
-    return { ...(drill ? { drill } : {}), ...(cards.length ? { cards } : {}), ...(marks.length ? { marks } : {}), ...(mark ? { mark } : {}), group, slicer, sliced, preset, conds, short, filter, look, view, menu, panel, locked: heads.filter((th) => th.querySelector(".is-locked")).map(name), tints: Object.fromEntries(heads.filter((th) => th.dataset.col in tinted).map((th) => [name(th), rgb(th)])),
+    const ruling = up ? [...document.querySelectorAll("#lcDetail .lc-rrows li:not(.lc-empty)")].map((li) => [t(li.querySelector(".lc-rread")), t(li.querySelector(".lc-rval")).replace("（空欄）", ""), li.querySelector(".lc-rval").className.match(/cell-(\w+)/)?.[1] ?? ""]) : [];
+    return { ...(drill ? { drill } : {}), ...(ruling.length ? { ruling } : {}), ...(cards.length ? { cards } : {}), ...(marks.length ? { marks } : {}), ...(mark ? { mark } : {}), group, slicer, sliced, preset, conds, short, filter, look, view, menu, panel, locked: heads.filter((th) => th.querySelector(".is-locked")).map(name), tints: Object.fromEntries(heads.filter((th) => th.dataset.col in tinted).map((th) => [name(th), rgb(th)])),
       count: t($("#llCount")), fresh: t($("#llFresh")), table: $("#llTable").value,
       note: note.hidden ? "" : [...note.childNodes].filter((x) => !(x.className || "").includes("ll-note-acts")).map((x) => x.textContent).join("").trim(),
       cols: heads.map((th, i) => [name(th), th.dataset.sort || "", th.classList.contains("ll-lotcol"), w[i]]) };
@@ -297,7 +301,8 @@ async function webOf(page, want, at) {
       if (!tr) return tr;
       const names = [...document.querySelectorAll("#llHead tr:first-child th")].map((th) => t(th.querySelector(".th-in"))), cells = [...tr.cells];
       const tone = (e) => e.className.match(/mk-(red|amber|green|blue|violet|gray)/)?.[1];
-      const paint = [...(tr.classList.contains("mk-row") ? [`行 ${tone(tr)}`] : []), ...cells.flatMap((c, i) => (c.classList.contains("mk-cell") ? [`${names[i]} ${tone(c)}`] : []))].join("・");
+      const read = cells.flatMap((c, i) => { const x = c.className.match(/(?:^| )cell-(\w+)/); return x ? [`${names[i]} 字 ${x[1]}`] : []; });
+      const paint = [...(tr.classList.contains("mk-row") ? [`行 ${tone(tr)}`] : []), ...cells.flatMap((c, i) => (c.classList.contains("mk-cell") ? [`${names[i]} ${tone(c)}`] : [])), ...read].join("・");
       if (!/^[gr]/.test(k)) return [...cells.map((c) => (c.querySelector(".ll-lot") || c).textContent.trim()), ...(paint ? [paint] : [])];
       if (tr.dataset.g) return [`${tr.getAttribute("aria-expanded") === "true" ? "▾" : "▸"}${tr.dataset.depth}`, ...cells.map((c, i) => (i ? t(c) : [".ll-gk", ".ll-gv, .ll-lot", ".ll-gn"].map((s) => t(c.querySelector(s))).join(" ")))];
       const deco = cells.flatMap((c, i) => (c.classList.contains("ll-rep") ? [`|${names[i]} 省く`] : c.classList.contains("ll-btop") ? [`|${names[i]} ${c.querySelector(".ll-bn")?.textContent ?? "1件"}`] : []));

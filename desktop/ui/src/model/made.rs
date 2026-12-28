@@ -7,12 +7,13 @@ use lotscope_core::formula::{js_num_text, text_of, Calc, CalcColumns, Tables, V}
 use serde_json::{json, Value};
 
 use super::list::Layout;
+use super::rules::{Hit, Rule, SELF};
 use std::collections::HashMap;
 
 /// 作り替える前の値を取っておく鍵（列の名前に使えない字）。
 const BEFORE: &str = "\u{0}before";
-/// 式の中で「この列の、作り替える前の値」を指す名。
-const SELF: &str = "[この列]";
+/// 読み替えルールの答え（列 → [出す字か null, 色]）を書いておく鍵。
+const SEEN: &str = "\u{0}seen";
 
 /// 値を数えるときに、サーバーへ尋ねられる元の列の数（値の組で尋ねる）と、渡せる値の組の数。
 const USES: usize = 4;
@@ -34,6 +35,22 @@ pub struct Made {
     set: Option<CalcColumns>,
     fx: Vec<Fx>,
     tables: Tables,
+    /// 読み替えルールの覚えと、列に付いたルール
+    book: Value,
+    rules: Vec<(String, Rule)>,
+    /// 読み替えルールが見る書式と、表示名 → 列
+    layout: Option<Layout>,
+    named: HashMap<String, String>,
+}
+
+/// 読み替えルールが決めた、出す字（ルールが決めていなければ None）。
+pub fn seen<'a>(row: &'a Value, c: &str) -> Option<&'a str> {
+    row.get(SEEN)?.get(c)?.get(0)?.as_str()
+}
+
+/// 読み替えルールの色（ok・ng・warn・muted。無ければ空）。
+pub fn color<'a>(row: &'a Value, c: &str) -> &'a str {
+    row.get(SEEN).and_then(|s| s.get(c)?.get(1)?.as_str()).unwrap_or("")
 }
 
 fn value_of(v: &Value) -> V {
@@ -68,9 +85,26 @@ impl Made {
         json!([source, l.value()["formulas"], l.value()["names"]])
     }
 
+    /// 列に付いている読み替えルール（列・ルールの中身）と、比べる値に効く書式。
+    fn rules_key(&self, l: &Layout) -> Value {
+        let on = l.value()["rules"].as_object().into_iter().flatten();
+        let on: Vec<_> = on.filter_map(|(c, n)| Some((c, self.book.get(n.as_str()?).filter(|b| b["rows"].is_array())?))).collect();
+        let shown = on.iter().any(|(_, b)| b["self"] == "shown");
+        if on.is_empty() {
+            Value::Null
+        } else {
+            json!([on, if shown { l.value()["formats"].clone() } else { Value::Null }])
+        }
+    }
+
+    /// 読み替えルールの覚え（名前 → {rows, self}）が届いた・替わった。
+    pub fn use_rules(&mut self, book: Value) {
+        self.book = book;
+    }
+
     /// 列か式か表示名が替わっていたら作り直す。替わったら true（読んである行に書き直す）。
     pub fn renew(&mut self, l: &Layout, source: &[String]) -> bool {
-        let key = Self::key_of(l, source);
+        let key = json!([Self::key_of(l, source), self.rules_key(l)]);
         if key == self.key {
             return false;
         }
@@ -81,7 +115,7 @@ impl Made {
 
     /// 同じ計算をもう 1 つ（書き出しの間に、画面の式が替わっても混ざらないように）。
     pub fn again(&self, l: &Layout, source: &[String]) -> Self {
-        let mut m = Self { tables: self.tables.clone(), ..Self::default() };
+        let mut m = Self { tables: self.tables.clone(), book: self.book.clone(), ..Self::default() };
         m.renew(l, source);
         m
     }
@@ -98,7 +132,11 @@ impl Made {
 
     fn build(&mut self, l: &Layout, source: &[String]) {
         let names = l.value()["names"].as_object().into_iter().flatten();
-        let names = names.filter_map(|(c, n)| Some((c.clone(), n.as_str()?.to_string()))).collect();
+        let names: Vec<(String, String)> = names.filter_map(|(c, n)| Some((c.clone(), n.as_str()?.to_string()))).collect();
+        self.named = names.iter().map(|(c, n)| (n.clone(), c.clone())).collect();
+        let on = l.value()["rules"].as_object().into_iter().flatten();
+        self.rules = on.filter_map(|(c, n)| Some((c.clone(), Rule::new(self.book.get(n.as_str()?)?)))).collect();
+        self.layout = (!self.rules.is_empty()).then(|| l.clone());
         let formulas = formulas(l, source);
         let cols: Vec<String> = formulas.iter().map(|(c, _)| c.clone()).collect();
         let set = CalcColumns::new(&Calc { formulas, names, equips: Vec::new() }, source);
@@ -115,6 +153,43 @@ impl Made {
 
     /// 1 行に、式の答えを書き足す（前に書いた分は、元の値に戻してから）。
     pub fn fill(&self, row: &mut Value) {
+        self.count(row);
+        self.read(row);
+    }
+
+    /// 読み替えルールに当たった列の、出す字と色を書き足す。式の答えが出てから。
+    fn read(&self, row: &mut Value) {
+        let mut seen = serde_json::Map::new();
+        for (c, r) in &self.rules {
+            let Some(l) = &self.layout else { continue };
+            if let Some(Hit { text, color, .. }) = self.hit(l, c, r, false, row) {
+                seen.insert(c.clone(), json!([Some(text).filter(|t| !t.is_empty()), color]));
+            }
+        }
+        if let Some(m) = row.as_object_mut() {
+            m.remove(SEEN);
+            if !seen.is_empty() {
+                m.insert(SEEN.into(), seen.into());
+            }
+        }
+    }
+
+    /// 行 row の列 c に、ルール r のどの行が当たるか。none は、c に元の値が無い（値そのものをルールで作る）。
+    pub fn hit(&self, l: &Layout, c: &str, r: &Rule, none: bool, row: &Value) -> Option<Hit> {
+        let look = |k: &str| {
+            let own = format!("[{k}]") == SELF;
+            let k = if own { c } else { k };
+            let k = if row.get(k).is_some() { k } else { self.named.get(k).map_or(k, String::as_str) };
+            match r.shown {
+                _ if none && k == c => V::Null,
+                true => V::text(&l.formatted_text(row, k)),
+                false => value_of(&row[k]),
+            }
+        };
+        r.hit(&look, &self.tables)
+    }
+
+    fn count(&self, row: &mut Value) {
         let Some(m) = row.as_object_mut() else { return };
         if let Some(Value::Object(old)) = m.remove(BEFORE) {
             for (c, v) in old {
@@ -291,6 +366,35 @@ mod tests {
         Made::default().fill(&mut row);
         assert_eq!(row, json!({"重量": "3", "板厚": 2}), "式が無くなれば元の行に戻る");
         assert_eq!((m.uses("計"), m.uses("誤り")), (Some(&source[..]), None));
+    }
+
+    /// 読み替えルールは、式の答えに付き、出す字と色を決める。ルールを替えると、元の字に戻る
+    #[test]
+    fn rules_decide_what_the_list_shows() {
+        let num = |v: &str| json!({"kind": "value", "value": v});
+        let row = |side: Value, v: &str, text: &str, color: &str| json!({"conditions": [{"left": side, "op": "ge", "right": num(v)}], "text": text, "color": color});
+        let me = || json!({"kind": "self"});
+        let book = json!({"重さ": {"rows": [row(me(), "6", "重い", "ng"), row(json!({"kind": "column", "column": "おもさ"}), "2", "", "ok")]},
+            "見た目": {"self": "shown", "rows": [row(me(), "2.2", "多", "")]}});
+        let l = Layout::from_value(json!({"names": {"重量": "おもさ"}, "formulas": {"倍": "[重量] * 2"},
+            "rules": {"倍": "重さ", "重量": "見た目", "板厚": "無いルール"}, "formats": {"重量": {"kind": "number", "decimals": 0}}}));
+        let mut m = Made::default();
+        m.use_rules(book);
+        assert!(m.renew(&l, &cols("重量 板厚")));
+        let rows = [3., 2.4, 1.].map(|w| {
+            let mut r = json!({"重量": w, "板厚": 9});
+            m.fill(&mut r);
+            [l.shown(&r, "倍"), color(&r, "倍").into(), l.shown(&r, "重量"), l.shown(&r, "板厚")]
+        });
+        assert_eq!(rows[0], ["重い", "ng", "多", "9"]);
+        assert_eq!(rows[1], ["4.8", "ok", "2", "9"], "出す字が空なら元の値のまま、色だけ付く。表示の値は 2 なので当たらない");
+        assert_eq!(rows[2], ["2", "", "1", "9"]);
+        let mut r = json!({"重量": 3});
+        m.fill(&mut r);
+        m.use_rules(json!({}));
+        assert!(m.renew(&l, &cols("重量 板厚")), "ルールの中身が替わったら作り直す");
+        m.fill(&mut r);
+        assert_eq!((l.shown(&r, "倍"), color(&r, "倍")), ("6".into(), ""));
     }
 
     #[test]

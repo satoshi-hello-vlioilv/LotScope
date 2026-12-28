@@ -5,10 +5,10 @@
 use super::compose::{de_row, hint, press, Cx, DeAct, LabelLine, DE_CEXPR, DE_CNAME, DE_FBCOUNT, DE_FBSEP, DE_FBSTART, DE_FBV};
 use super::Dashboard;
 use crate::model::compose::{FxHead, FxLine, FX_KEY};
-use crate::model::fcalc::{self as fc, CalcVm, Part, PartsVm, Slot};
+use crate::model::fcalc::{self as fc, CalcVm, Part, PartsVm, Slot, TERMS};
 use crate::probe::{self, Row};
 use crate::theme::{pal, u};
-use crate::widgets::{alpha, edit_field, ghost_btn, hex, line, path_icon, primary_btn, primary_btn_off};
+use crate::widgets::{alpha, dashed, edit_field, ghost_btn, hex, line, path_icon, primary_btn, primary_btn_off};
 use gpui::prelude::*;
 use gpui::{div, AnyElement, Div, FontWeight, SharedString, Stateful, Window};
 use serde_json::json;
@@ -35,8 +35,6 @@ pub enum CalcAct {
     Fix,
 }
 
-/// 1 つの部品の打つ欄の数（部品の値の欄は項ごとに 1 つ）。項はこの数まで足せる。
-pub const TERMS: usize = 8;
 const OK_LINE: u32 = 0x3d7a4a;
 
 fn act(a: CalcAct) -> DeAct {
@@ -100,8 +98,7 @@ impl Dashboard {
                 if let Some(e) = c.calc.as_mut() {
                     match a {
                         CalcAct::DropTerm(i) => fc::drop_term(&mut e.spec, i),
-                        _ if e.spec.terms.len() < TERMS => fc::add_term(&mut e.spec),
-                        _ => {}
+                        _ => fc::add_term(&mut e.spec),
                     }
                 }
                 self.calc_fill(window, cx);
@@ -306,20 +303,12 @@ impl Dashboard {
             let id = probe::id("fb-kind", Some(k));
             kinds = kinds.child(press(d, &id, act(CalcAct::Kind(k)), cx), Some(id));
         }
-        // 離さない組（列の欄と値の欄・「小数」「区切り」とその欄）は 1 つの箱に入れ、組ごとに折り返す
         let new = || Row::new(div().flex().flex_none().items_center().gap(u(6.)));
         let mut s = div().flex().flex_wrap().items_center().gap(u(6.));
-        let mut it = p.sentence.iter().peekable();
-        while let Some(part) = it.next() {
-            let (e, id) = self.calc_part(part, cx);
-            let mut g = new().child(e, id);
-            let pair = match (part, it.peek()) {
-                (Part::Pick { slot: Slot::Col(_), .. }, Some(Part::Type { slot: Slot::Val(_), .. })) => true,
-                (Part::Word { text }, Some(_)) => matches!(text.as_str(), "小数" | "区切り"),
-                _ => false,
-            };
-            if let Some(n) = it.next_if(|_| pair) {
-                let (e, id) = self.calc_part(n, cx);
+        for group in fc::pairs(&p.sentence) {
+            let mut g = new();
+            for part in group {
+                let (e, id) = self.calc_part(part, cx);
                 g = g.child(e, id);
             }
             s = s.child(g.done());
@@ -398,24 +387,18 @@ impl Dashboard {
             }
             Part::Pick { slot, text } => {
                 let name = fc::pick_name(slot);
-                // 列の欄はそろった幅（値を打つ項は狭く）・ほかは字の幅
-                let w = match slot {
-                    Slot::Col(_) if part_typed(text) => 104.,
-                    Slot::Col(_) => 170.,
-                    _ => text.chars().count() as f32 * 13. + 34.,
-                };
-                (self.de_select(&name, text, w, cx).into_any_element(), Some(name.into()))
+                (self.de_select(&name, text, fc::part_w(part), cx).into_any_element(), Some(name.into()))
             }
             Part::Type { slot, hint, text } => {
                 let fd = &self.fields.de;
-                let (st, id, w) = match slot {
-                    Slot::Val(i) => (fd.fbv[*i].clone(), format!("fb-val={i}"), if hint.chars().count() > 5 { 130. } else { 96. }),
-                    Slot::Sep => (fd.fbsep.clone(), "fb-sep".into(), 56.),
-                    Slot::Start => (fd.fbstart.clone(), "fb-start".into(), 56.),
-                    _ => (fd.fbcount.clone(), "fb-count".into(), 56.),
+                let (st, id) = match slot {
+                    Slot::Val(i) => (fd.fbv[*i].clone(), format!("fb-val={i}")),
+                    Slot::Sep => (fd.fbsep.clone(), "fb-sep".into()),
+                    Slot::Start => (fd.fbstart.clone(), "fb-start".into()),
+                    _ => (fd.fbcount.clone(), "fb-count".into()),
                 };
                 let ring = self.fields.ring(&st);
-                let f = edit_field(&st, 30., 13., ring, false).relative().flex_none().w(u(w)).when(text.is_empty(), |d| {
+                let f = edit_field(&st, 30., 13., ring, false).relative().flex_none().w(u(fc::part_w(part))).when(text.is_empty(), |d| {
                     // 空のときの案内（placeholder）
                     let t = div().absolute().left(u(8.)).top_0().bottom_0().flex().items_center().text_size(u(12.));
                     d.child(t.text_color(hex(pal::MUTED)).child(hint.clone()))
@@ -509,11 +492,6 @@ impl Dashboard {
     }
 }
 
-/// 列の欄が「値を打つ…」か（列を選んでいない項）。
-fn part_typed(text: &str) -> bool {
-    text == "値を打つ…"
-}
-
 /// 消すボタン（1 度押したら地も赤く。指を乗せても危ない色のまま）。
 fn danger_btn(sure: bool, label: &'static str) -> Div {
     div()
@@ -531,23 +509,4 @@ fn danger_btn(sure: bool, label: &'static str) -> Div {
         .font_weight(FontWeight::BOLD)
         .hover(|s| s.bg(hex(pal::DANGER_BG)).border_color(hex(pal::DANGER)))
         .child(label)
-}
-
-/// 項を足す・外す札（.fb-add は破線・.fb-x は実線）。
-fn dashed(t: &str, add: bool) -> Div {
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .h(u(26.))
-        .px(u(if add { 8. } else { 6. }))
-        .rounded(u(6.))
-        .border_1()
-        .when(add, |d| d.border_dashed())
-        .border_color(hex(0xb9c9d6))
-        .bg(hex(pal::SURFACE))
-        .text_size(u(12.))
-        .text_color(hex(if add { pal::H_INPUT } else { pal::MUTED }))
-        .hover(|s| s.border_color(hex(pal::H_INPUT)))
-        .child(t.to_string())
 }

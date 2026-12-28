@@ -5,7 +5,7 @@
 //! 式の列はここで作る・直す・消す（計算は model::made）。組み立て・読み替え・変換表は後の段（G3-7b〜7d）で移す。覚えにあるその項は、読んだまま残す。
 
 use super::colfmt;
-use super::fcalc::{self, Term};
+use super::fcalc::{self, Part, Spec, Term};
 use super::fmt::num;
 use super::list::{self, Layout};
 use super::listcols::hand_width;
@@ -427,16 +427,17 @@ pub enum Then {
 pub enum Step {
     Look,
     Made,
+    Rule,
     Fmt,
 }
 
 impl Step {
     pub fn key(self) -> &'static str {
-        ["look", "fx", "fmt"][self as usize]
+        ["look", "fx", "rule", "fmt"][self as usize]
     }
 
     pub fn word(self) -> &'static str {
-        ["見せ方", "この列の作り方", "値の整え方"][self as usize]
+        ["見せ方", "この列の作り方", "読み替え", "値の整え方"][self as usize]
     }
 }
 
@@ -444,6 +445,8 @@ impl Step {
 #[derive(Clone, Debug)]
 pub struct State {
     pub draft: Layout,
+    /// 部品から組み立てている式（式の欄を手で直したら、組み立ては外れる）
+    parts: Option<Parts>,
     pub q: String,
     pub chip: Chip,
     /// 選んでいる列（右クリック・動かすの相手）と、Shift の始まり
@@ -465,6 +468,34 @@ pub struct State {
     refused: Option<(String, Value)>,
     /// 式の欄に打っている間（引数がまだ足りないことを、誤りと言わない）
     pub writing: bool,
+}
+
+/// 部品からの組み立て: どの列の式か・部品・差し込んだ所の前と後ろの字。
+#[derive(Clone, Debug, PartialEq)]
+pub struct Parts {
+    of: String,
+    pub spec: Spec,
+    around: (String, String),
+}
+
+impl Parts {
+    /// 組み立てた式。計算の途中に差し込んだ計算は、先に決まるようにかっこで包む。
+    pub fn formula(&self) -> String {
+        let (before, after) = &self.around;
+        let near = |c: Option<char>| c.is_some_and(|c| "+-*/%&".contains(c));
+        let mut spec = self.spec.clone();
+        if matches!(spec.kind.as_str(), "calc" | "join") && spec.terms.iter().any(|t| !t.empty()) {
+            // 足したばかりの空の項は、答えを変えない
+            spec.terms.retain(|t| !t.empty());
+        }
+        let inner = fcalc::build(&spec);
+        let bare = spec.kind == "calc" && spec.terms.len() > 1 && spec.decimals.is_empty();
+        if bare && (near(before.trim_end().chars().last()) || near(after.trim_start().chars().next())) {
+            format!("{before}({inner}){after}")
+        } else {
+            format!("{before}{inner}{after}")
+        }
+    }
 }
 
 /// 操作の前の、下書きと選び。
@@ -493,6 +524,7 @@ impl State {
         Self {
             focus,
             draft: l,
+            parts: None,
             q: String::new(),
             chip: Chip::All,
             sel: HashSet::new(),
@@ -507,6 +539,69 @@ impl State {
             refused: None,
             writing: false,
         }
+    }
+
+    /// いま組み立てている部品（式の欄が、組み立てた式のままのときだけ）。
+    pub fn parts(&self) -> Option<&Parts> {
+        let p = self.parts.as_ref().filter(|p| self.focus.as_ref() == Some(&p.of))?;
+        (self.draft.value()["formulas"][&p.of].as_str() == Some(p.formula().as_str())).then_some(p)
+    }
+
+    /// 右の列の式を、部品から組み立てたか（その後で式を直接直していても）。
+    pub fn composed(&self) -> bool {
+        self.parts.as_ref().is_some_and(|p| self.focus.as_ref() == Some(&p.of))
+    }
+
+    /// 部品の文に添える断り: 文だけでは分からないこと・差し込んだ所の前後の式・式を直接直して文を閉じたこと。
+    fn parts_notes(&self) -> Vec<String> {
+        let Some(p) = self.parts() else {
+            let of = self.parts.as_ref().filter(|p| self.focus.as_ref() == Some(&p.of));
+            let typed = of.is_some_and(|p| !self.draft.value()["formulas"][&p.of].as_str().unwrap_or("").trim().is_empty());
+            return typed
+                .then(|| "式を直接直したので、部品の文は閉じました（「式の形」から組み立て直せます）".into())
+                .into_iter()
+                .collect();
+        };
+        let (before, after) = (p.around.0.trim(), p.around.1.trim());
+        let inside = !(before.is_empty() && after.is_empty());
+        let around =
+            inside.then(|| format!("この文の答えを、書いてある式に入れています: {before} （文の答え） {after}").trim_end().to_string());
+        around.into_iter().chain(fcalc::notes(&p.spec).into_iter().map(str::to_string)).collect()
+    }
+
+    /// 式の形を選んだ: 組み立てている間は部品を取り替え、そうでなければ字を打つ所（around の間）に差し込む。→ 組み立てた式
+    pub fn compose(&mut self, spec: Spec, around: (String, String)) -> Option<String> {
+        let around = self.parts().map_or(around, |p| p.around.clone());
+        self.parts = Some(Parts { of: self.focus.clone()?, spec, around });
+        self.parts.as_ref().map(Parts::formula)
+    }
+
+    /// 部品を直す。→ 組み立てた式（変わらなければ None）
+    pub fn recompose(&mut self, f: impl FnOnce(&mut Spec)) -> Option<String> {
+        self.parts()?;
+        let p = self.parts.as_mut()?;
+        let was = p.spec.clone();
+        f(&mut p.spec);
+        (p.spec != was).then(|| p.formula())
+    }
+
+    /// ルールで作る新しい列に、まだ名が無ければルールの名を付ける（同じ名の列があれば付けない）。
+    pub fn named_after(&mut self, rule: &str, saved: &Layout, d: Data) {
+        let Some(c) = self.focus.clone() else { return };
+        let l = &self.draft;
+        let plain = l.maker(&c) == Some(rule) && l.fresh(&c, saved, d.cols) && l.label(&c) == c;
+        if plain && l.arranged(d.cols, d.lot).iter().all(|x| x != rule && l.label(x) != rule) {
+            self.draft = l.renamed(&c, rule);
+        }
+    }
+
+    /// 読み替えを外し、同じ意味の式をこの列の作り方に入れる。
+    pub fn formulated(&mut self, expr: &str, note: String, d: Data) {
+        let Some(c) = self.focus.clone() else { return };
+        let was = (self.draft.clone(), self.sel.clone(), self.focus.clone());
+        self.draft = self.draft.ruled(&c, "").written(&c, expr, d.cols);
+        self.step = Some(Step::Made);
+        self.say(note, was);
     }
 
     /// 下書きを替えたことを知らせ、1 回で戻せるようにする。
@@ -793,8 +888,14 @@ pub struct Detail {
     /// 作り方の段の見出しに出す今の値と、段の中身
     pub fx: (String, bool),
     pub calc: Calc,
-    /// 新しい画面でまだ直せない設定が付いている
-    pub later: Vec<String>,
+    /// 部品から組み立てている間の、形の名と文
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parts: Option<(&'static str, Vec<Part>)>,
+    /// 部品の文に添える断り
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub parts_note: Vec<String>,
+    /// 読み替えの段の見出しに出す今の値
+    pub read: (String, bool),
 }
 
 /// 答えの表で、使った値を列ごとに分けて見せる数。
@@ -887,7 +988,7 @@ pub fn view(s: &State, saved: &Layout, table: &str, presets: Vec<String>, d: Dat
     ];
     // 0 件の札は出さない（選んでいる札は、外せるように残す）
     let chips = chips.into_iter().filter(|(c, _, n)| *c == Chip::All || *n > 0 || *c == s.chip);
-    let raw = |c: &str| d.rows.iter().map(|r| list::text(r, c)).find(|t| !t.trim().is_empty());
+    let first = |c: &str| d.rows.iter().find(|r| !list::text(r, c).trim().is_empty());
     let fx = |c: &str| l.value()["formulas"][c].as_str().filter(|f| !f.trim().is_empty());
     let line = |c: &String| Line {
         title: if l.fresh(c, saved, d.cols) { l.label(c).to_string() } else { c.clone() },
@@ -901,8 +1002,8 @@ pub fn view(s: &State, saved: &Layout, table: &str, presets: Vec<String>, d: Dat
         made: l.made(c, d.cols),
         // 新しい列に付けた名前は、表示名ではなく列の名になるので、「変えた」に数えない
         changes: if l.fresh(c, saved, d.cols) { l.renamed(c, "").changes(c, true) } else { l.changes(c, l.made(c, d.cols)) },
-        was: raw(c).filter(|t| colfmt::apply(l.format(c), t) != *t),
-        sample: raw(c).map(|t| colfmt::apply(l.format(c), &t)),
+        was: first(c).map(|r| (list::text(r, c), l.shown(r, c))).filter(|(was, now)| was != now).map(|x| x.0),
+        sample: first(c).map(|r| l.shown(r, c)),
         key: c.clone(),
     };
     let q = s.q.trim();
@@ -946,6 +1047,12 @@ pub fn view(s: &State, saved: &Layout, table: &str, presets: Vec<String>, d: Dat
         half,
         detail: s.focus.as_ref().filter(|c| all.contains(c)).map(|c| {
             let mut x = detail(l, c, d);
+            x.parts_note = s.parts_notes();
+            x.parts = s.parts().map(|p| {
+                let cols: Vec<String> = fx_cols(l, d.cols, d.lot, c).into_iter().map(|c| c.0).collect();
+                let name = fcalc::KINDS.iter().find(|k| k.0 == p.spec.kind).map_or("", |k| k.1);
+                (name, fcalc::sentence(&p.spec, &cols))
+            });
             x.fresh = l.fresh(c, saved, d.cols);
             if x.fresh {
                 x.look = look_word(&l.renamed(c, ""), c);
@@ -973,23 +1080,24 @@ fn detail(l: &Layout, c: &str, d: Data) -> Detail {
     let a = |k: &str| l.value()["aligns"][c][k].as_str().unwrap_or("").to_string();
     let part = if d.rows.len() < d.count { "読み込んだ行・" } else { "" };
     let n = |v: usize| num(v as f64);
-    let mut later = l.changes(c, made);
-    later.retain(|t| t.starts_with("読み替え"));
     let calc = calc_of(l, c, d);
     let fx = match (made, calc.mood) {
         (false, Mood::None) => ("元の値のまま".to_string(), false),
         (true, Mood::None) => ("式を入れてください".into(), true),
         (_, Mood::Bad) => ("式に誤り".into(), true),
+        _ if l.maker(c).is_some() => (format!("ルール「{}」", l.maker(c).unwrap_or("")), true),
         (true, _) => ("式で作る列".into(), true),
         (false, _) => ("式で作り替え".into(), true),
     };
     Detail {
+        parts: None,
+        parts_note: Vec::new(),
         fresh: false,
         label: l.label(c).to_string(),
         made,
         lot: c == d.lot,
         have: format!("{} / {}（{part}空欄 {}）", n(vals.len()), n(d.rows.len()), n(d.rows.len() - vals.len())),
-        kind: kind(&vals),
+        kind: if l.maker(c).is_some() { "ルールで決まる値" } else { kind(&vals) },
         look: look_word(l, c),
         wide,
         wide_note: wide.note(),
@@ -997,8 +1105,11 @@ fn detail(l: &Layout, c: &str, d: Data) -> Detail {
         data: a("data"),
         head: a("head"),
         fmt: Some(colfmt::summary(l.format(c))).filter(|t| !t.is_empty()).map_or_else(|| ("そのまま".into(), false), |t| (t, true)),
-        format: format_of(l.format(c), vals),
-        later,
+        format: format_of(
+            l.format(c),
+            d.rows.iter().map(|r| (list::text(r, c), l.shown(r, c))).filter(|t| !t.0.trim().is_empty()).collect(),
+        ),
+        read: l.reader(c).map_or_else(|| ("しない".into(), false), |n| (n.into(), true)),
         fx,
         calc,
         key: c.to_string(),
@@ -1091,10 +1202,11 @@ fn calc_of(l: &Layout, c: &str, d: Data) -> Calc {
     Calc { unit: unit(&expr), words, mood, from_head, tries, from, users: l.users(c), expr }
 }
 
-fn format_of(f: &Value, vals: Vec<String>) -> Format {
+/// 値の整え方の段。vals は元の値と、一覧に出る字（読み替えに当たれば、その字）。
+fn format_of(f: &Value, vals: Vec<(String, String)>) -> Format {
     let word = |k: &str| f[k].as_str().unwrap_or("").to_string();
     let kind = f["kind"].as_str().unwrap_or("");
-    let bad = vals.iter().filter(|v| !colfmt::reads(kind, v)).count();
+    let bad = vals.iter().filter(|v| !colfmt::reads(kind, &v.0)).count();
     let what = if kind == "number" { "数" } else { "日付" };
     let unread = match bad {
         0 => String::new(),
@@ -1103,9 +1215,8 @@ fn format_of(f: &Value, vals: Vec<String>) -> Format {
     };
     let mut tries: Vec<(String, String)> = Vec::new();
     for v in vals {
-        if tries.len() < TRIES && tries.iter().all(|t| t.0 != v) {
-            let out = colfmt::apply(f, &v);
-            tries.push((v, out));
+        if tries.len() < TRIES && tries.iter().all(|t| t.0 != v.0) {
+            tries.push(v);
         }
     }
     // 読める日付が無い列は、形の字だけを見せる
@@ -1123,8 +1234,20 @@ fn format_of(f: &Value, vals: Vec<String>) -> Format {
     }
 }
 
-/// 式の形の始まりの式。形に向く列を入れ、条件は先頭の行の値を境にする（入れてすぐ、答えの出方が見えるように）。cols は (名前, 値を読む列)。
-pub fn started(form: &str, cols: Vec<(String, String)>, rows: &[Value]) -> String {
+/// 式に入れられる列: 式での名と、添える元の名（作り替える元の列は、作り替える前の値が先頭）。
+pub fn fx_cols(l: &Layout, names: &[String], lot: &str, own: &str) -> Vec<(String, String)> {
+    let me = (!l.made(own, names)).then(|| ("この列".to_string(), "作り替える前の値".to_string()));
+    let rest = l.arranged(names, lot).into_iter().filter(|c| c != own);
+    let one = |c: String| {
+        let name = l.label(&c).to_string();
+        let note = if name == c { String::new() } else { c };
+        (name, note)
+    };
+    me.into_iter().chain(rest.map(one)).collect()
+}
+
+/// 式の形の始まりの組み立て。形に向く列を入れ、条件は先頭の行の値を境にする（入れてすぐ、答えの出方が見えるように）。cols は (名前, 値を読む列)。
+pub fn begun(form: &str, cols: Vec<(String, String)>, rows: &[Value]) -> Spec {
     let cols = suited(form, cols, rows);
     let names: Vec<String> = cols.iter().map(|c| c.0.clone()).collect();
     let mut spec = fcalc::blank(form, &names);
@@ -1142,7 +1265,7 @@ pub fn started(form: &str, cols: Vec<(String, String)>, rows: &[Value]) -> Strin
         let v = if v > 0. { v.to_string() } else { first.unwrap_or_default().trim().to_string() };
         (spec.terms[1], spec.terms[3]) = (Term::val(&v), Term::val("×"));
     }
-    fcalc::build(&spec)
+    spec
 }
 
 /// 形に向く列を前に並べる（計算・丸め・条件は数、時間の差は日付。ほかの形は並びのまま）。
@@ -1629,16 +1752,75 @@ mod tests {
         assert!(l.settled(&l, &c, |_| false).1.is_empty(), "保存してある列の名は替えない");
     }
 
+    /// 部品の文と式の欄はいつも同じ式を指す。手で直した式には、部品を出さない
+    #[test]
+    fn a_new_column_takes_the_name_of_its_rule() {
+        let c = cols("lot a b");
+        let l = lay(json!({"formulas": {"計算列": ""}, "ruleCols": {"計算列": "区分"}}));
+        let named = |l: &Layout, rule: &str, saved: &Layout| {
+            let mut s = State::open(l.clone(), data(&c, &[]), Some("計算列"));
+            s.named_after(rule, saved, data(&c, &[]));
+            s.draft.label("計算列").to_string()
+        };
+        let none = Layout::default();
+        assert_eq!(named(&l, "区分", &none), "区分");
+        assert_eq!(named(&l, "区分", &l), "計算列", "保存した列の名は替えない");
+        assert_eq!(named(&l.renamed("計算列", "手で付けた名"), "区分", &none), "手で付けた名");
+        let same = lay(json!({"formulas": {"計算列": ""}, "ruleCols": {"計算列": "a"}}));
+        assert_eq!(named(&same, "a", &none), "計算列", "同じ名の列があれば付けない");
+    }
+
+    #[test]
+    fn a_rule_turns_into_the_same_formula() {
+        let c = cols("lot a b");
+        let l = lay(json!({"rules": {"a": "重さ"}}));
+        let mut s = State::open(l.clone(), data(&c, &[]), Some("a"));
+        s.formulated("if([この列] = '1', '重い', [この列])", "入れました".into(), data(&c, &[]));
+        let v = s.draft.value();
+        assert_eq!(
+            (s.draft.reader("a"), &v["formulas"]["a"]),
+            (None, &json!("if([この列] = '1', '重い', [この列])")),
+            "二重に読み替えない"
+        );
+        assert_eq!((s.step, s.note.as_str()), (Some(Step::Made), "入れました"));
+        s.undo();
+        assert!(s.draft == l, "1 回で元のルールに戻る");
+    }
+
+    #[test]
+    fn parts_and_the_formula_stay_together() {
+        let c = cols("lot a b");
+        let l = lay(json!({"formulas": {"z": ""}}));
+        let mut s = State::open(l, data(&c, &[]), Some("z"));
+        let put = |s: &mut State, t: Option<String>| s.draft = s.draft.written("z", &t.unwrap(), &cols("lot a b"));
+        let calc = || begun("calc", vec![("a".into(), "a".into()), ("b".into(), "b".into())], &[]);
+        let t = s.compose(calc(), ("2 * ".into(), String::new()));
+        assert_eq!(t.as_deref(), Some("2 * ([a] + [b])"), "計算の途中に入れた計算は先に決まる");
+        put(&mut s, t);
+        let t = s.recompose(fcalc::add_term);
+        assert_eq!(t.as_deref(), Some("2 * ([a] + [b])"), "足したばかりの空の項は、答えを変えない");
+        assert_eq!(s.parts().unwrap().spec.terms.len(), 3);
+        let t = s.compose(fcalc::blank("cut", &c), ("x".into(), "y".into()));
+        assert_eq!(t.as_deref(), Some("2 * left([lot], 2)"), "形を替えると、同じ所の部品だけ替わる");
+        put(&mut s, t);
+        assert_eq!(s.recompose(|_| {}), None, "変わらなければ書かない");
+        assert_eq!(view(&s, &s.draft, "仕掛", vec![], data(&c, &[])).detail.unwrap().parts.unwrap().0, "文字を取り出す");
+        put(&mut s, Some("2 * left([lot], 3)".into()));
+        assert!(s.parts().is_none() && s.recompose(fcalc::add_term).is_none(), "手で直したら、組み立ては外れる");
+        assert_eq!(s.compose(calc(), Default::default()).as_deref(), Some("[a] + [b]"), "外れた後は、字を打つ所に差し込む");
+    }
+
     /// 式の形は、形に向く列と値で始まる。答えが全部空なら、そう言う
     #[test]
     fn a_form_starts_with_columns_that_fit() {
         let rows = [json!({"lot": "L1", "a": 7, "t": "2026/1/2", "u": "2026/1/3"}), json!({"lot": "L2", "a": 3, "t": "2026/1/2", "u": ""})];
         let all = || ["lot", "a", "t", "u"].map(|c| (c.to_string(), c.to_string())).to_vec();
-        assert_eq!(started("if", all(), &rows), "if([a] >= 7, '○', '×')");
-        assert_eq!(started("if", all(), &[json!({"a": "3705.3"})]), "if([a] >= 3000, '○', '×')", "境目は切りのよい数");
-        assert!(started("span", all(), &rows).contains("[t], [u]"));
-        assert!(started("round", all(), &rows).contains("[a]"));
-        assert!(started("cut", all(), &rows).contains("[lot]"));
+        let eg = |form: &str, cols, rows: &[Value]| fcalc::build(&begun(form, cols, rows));
+        assert_eq!(eg("if", all(), &rows), "if([a] >= 7, '○', '×')");
+        assert_eq!(eg("if", all(), &[json!({"a": "3705.3"})]), "if([a] >= 3000, '○', '×')", "境目は切りのよい数");
+        assert!(eg("span", all(), &rows).contains("[t], [u]"));
+        assert!(eg("round", all(), &rows).contains("[a]"));
+        assert!(eg("cut", all(), &rows).contains("[lot]"));
         let c = cols("lot a t u");
         let d = detail(&lay(json!({"formulas": {"z": "[a] + [t]"}})), "z", data(&c, &rows));
         assert_eq!(
@@ -1723,8 +1905,19 @@ mod tests {
         assert_eq!(t.fmt, ("数値・小数0桁・3桁区切り".into(), true));
         let pairs = |t: &Format| t.tries.iter().map(|(a, b)| format!("{a}>{b}")).collect::<Vec<_>>().join(" ");
         assert_eq!(pairs(&t.format), "7.5>8 x>x 1234>1,234", "違う値だけを並べ、読めない値は元のまま");
-        assert_eq!(t.later, ["読み替え（「判定」）"], "ここで直せる物は「まだ変えられない」と言わない");
+        assert_eq!(t.read, ("判定".into(), true));
         assert_eq!(f.shown(&rows[3], "a"), "1,234", "一覧も同じ字");
+        // 読み替えに当たった値は、読み替えた字で見せる
+        let book = json!({"判定": {"rows": [{"conditions": [{"left": {"kind": "self"}, "op": "eq", "right": {"kind": "value", "value": "1234"}}], "text": "重い"}]}});
+        let mut hit = rows.to_vec();
+        let mut made = super::super::made::Made::default();
+        made.use_rules(book);
+        made.renew(&f, &c);
+        hit.iter_mut().for_each(|r| made.fill(r));
+        let r = view(&s, &l, "表", vec![], data(&c, &hit));
+        assert_eq!(pairs(&r.detail.unwrap().format), "7.5>8 x>x 1234>重い");
+        let r = view(&s, &l, "表", vec![], data(&c, &hit[3..]));
+        assert_eq!((r.lines[1].was.as_deref(), r.lines[1].sample.as_deref()), (Some("1234"), Some("重い")));
         assert_eq!(t.format.unread, "読み込んだ 4 件のうち 1 件は数に読めないので、元の値のまま出します");
         let b = f.formatted("b", "kind", "number".into());
         let b = view(&State::open(b.clone(), d, Some("b")), &b, "表", vec![], d).detail.unwrap();

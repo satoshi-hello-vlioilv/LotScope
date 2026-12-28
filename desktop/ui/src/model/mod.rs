@@ -58,6 +58,8 @@ pub mod panel;
 pub mod pcalc;
 pub mod pop;
 pub mod ptable;
+pub mod ruled;
+pub mod rules;
 pub mod screen;
 pub mod series;
 pub mod setfile;

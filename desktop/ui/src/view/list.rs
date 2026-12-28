@@ -19,6 +19,7 @@ use crate::model::listlook::{self, Look, Over, Rows};
 use crate::model::listmark::{self, Paint, Rule};
 use crate::model::made::{self, Made};
 use crate::model::menu::Menu;
+use crate::model::rules;
 use crate::model::tabs;
 use crate::model::vfilter::PopView;
 use crate::probe::{self, Row};
@@ -166,6 +167,9 @@ pub struct Vm {
     pub menu: Option<HeadMenu>,
     /// 開いている「表示列」の窓と、その右クリックの面
     pub panel: Option<(crate::model::colpanel::Vm, Option<Menu<RowAct>>)>,
+    /// ルールで作る列の段に見せている、ルールの行（読み方・出す字・色）
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub ruling: Vec<(String, String, String)>,
     /// 一覧に効いている見せ方と、開いている「表の見せ方」の面
     pub look: Look,
     pub view: Option<listlook::Vm>,
@@ -424,7 +428,7 @@ impl ListView {
         self.lot = text("lotColumn");
         let layout = self.layout();
         self.names = Made::columns(&layout, &self.raw);
-        self.made.renew(&layout, &self.raw);
+        self.renew(&layout);
         rows.iter_mut().for_each(|r| self.made.fill(r));
         if self.arrange().on() {
             // 答えの並べ替えには段も入っている。見出しで決めた分は、この表に無い列だけを落とす
@@ -464,7 +468,7 @@ impl ListView {
     pub(super) fn remake(&mut self, cx: &mut Context<Self>) {
         let layout = self.layout();
         self.names = Made::columns(&layout, &self.raw);
-        if self.made.renew(&layout, &self.raw) {
+        if self.renew(&layout) {
             self.refill();
             // 計算列で並べている・絞っているときは、打ち終わるのを待って読み直す
             let by = |c: &str| layout.made(c, &self.raw);
@@ -482,6 +486,12 @@ impl ListView {
                 .detach();
             }
         }
+    }
+
+    /// いまの式・読み替えルールで計算し直す支度。替わっていたら true。
+    fn renew(&mut self, layout: &list::Layout) -> bool {
+        self.made.use_rules(tabs::memo(&self.ui_state, rules::KEY));
+        self.made.renew(layout, &self.raw)
     }
 
     fn refill(&mut self) {
@@ -610,6 +620,7 @@ impl ListView {
         let all = 0..cols.len();
         Vm {
             panel: self.panel_vm(),
+            ruling: self.ruling_words(),
             filter: self.cond.pop_view(),
             slicer: self.slicer_vm(cx),
             mark: self.mark_vm(),
@@ -650,11 +661,12 @@ impl ListView {
         let rules = self.marks();
         let color = |i: usize| {
             let e = shape.entry(i);
-            if e.head.is_some() || rules.is_empty() {
-                String::new()
-            } else {
-                self.paint_words(e.row, &rules)
+            if e.head.is_some() {
+                return String::new();
             }
+            let read = self.pages.row(e.row).into_iter().flat_map(|r| self.cols.iter().map(move |c| (c, made::color(r, &c.key))));
+            let read = read.filter(|x| !x.1.is_empty()).map(|(c, t)| format!("{} 字 {t}", c.label));
+            Some(self.paint_words(e.row, &rules)).filter(|t| !t.is_empty()).into_iter().chain(read).collect::<Vec<_>>().join("・")
         };
         let paint = seen.clone().map(color).collect();
         let rows = seen.map(row).collect();
@@ -700,6 +712,7 @@ impl ListView {
             hidden: layout.hidden(&self.names, &self.lot).iter().map(|c| layout.label(c).to_string()).collect(),
             menu: self.head_menu(),
             panel: None,
+            ruling: Vec::new(),
             look: self.look(),
             view: self.look_vm(),
             conds: self.cond_chips(),
@@ -852,7 +865,7 @@ impl ListView {
     }
 
     /// セル 1 つ。mark: まとめによる見え方・字下げ・行の束の名（1 列目だけ字下げする）。paint: 行の色付け。
-    fn cell(c: &Col, text: &str, l: Look, mark: (Deco, f32, &gpui::SharedString), paint: &Paint) -> Div {
+    fn cell(c: &Col, text: &str, l: Look, mark: (Deco, f32, &gpui::SharedString), (paint, color): (&Paint, &str)) -> Div {
         let pad = f32::from(l.pad);
         let d =
             div().flex_none().w(u(c.width)).h_full().pl(u(pad + mark.1)).pr(u(pad)).flex().border_b_1().border_color(hex(pal::LINE_SOFT));
@@ -878,9 +891,12 @@ impl ListView {
         let t = if c.lot { t.text_size(u(14.)).font_weight(FontWeight::EXTRA_BOLD).text_color(hex(pal::H_INPUT)) } else { t };
         // 色付け: セルの色は字も替えて太く、行の色は地だけ（セルの組と重なったら、セルの色を見せる）
         let tone = paint.cell(&c.key);
+        // 読み替えルールの色は、色付けに当たっていないセルだけ
+        let read = rules::tone(color).filter(|_| tone.is_none() && !matches!(mark.0, Deco::Rep(_)));
+        let t = t.when_some(read, |t, (ink, bold, _)| t.text_color(hex(ink)).when(bold, |t| t.font_weight(FontWeight::BOLD)));
         let t = t.when_some(tone, |t, x| t.text_color(hex(x.ink)).font_weight(FontWeight::BOLD));
         let d = Self::deco_cell(d, t, &mark.0, mark.2.clone());
-        d.when_some(tone.map(|t| t.bg).or(paint.row.map(|t| t.bg)), |d, bg| d.bg(hex(bg)))
+        d.when_some(tone.map(|t| t.bg).or(read.and_then(|r| r.2)).or(paint.row.map(|t| t.bg)), |d, bg| d.bg(hex(bg)))
     }
 
     /// 見えている行を、その行の所に置く。描く列は part だけ（左の列の分は空き）。左に固定した列は、横に送った後だけ上に重ねる。
@@ -923,7 +939,12 @@ impl ListView {
             let Some(texts) = texts else {
                 return row.border_b_1().border_color(hex(pal::LINE_SOFT)).into_any_element();
             };
-            let cells = part.clone().zip(texts).map(|(k, t)| Self::cell(&vm.cols[k], t, vm.look, mark(k, &vm.cols[k]), &paint));
+            let line = self.pages.row(e.row);
+            let seen = |c: &Col| line.map_or("", |r| made::color(r, &c.key));
+            let cells = part
+                .clone()
+                .zip(texts)
+                .map(|(k, t)| Self::cell(&vm.cols[k], t, vm.look, mark(k, &vm.cols[k]), (&paint, seen(&vm.cols[k]))));
             let row = row.child(div().flex_none().w(u(before))).children(cells);
             let lines = || [self.cut_line(&e), Self::child_line(&e)].into_iter().flatten();
             let edge = || div().absolute().top_0().h_full().border_r_1().border_color(hex(pal::LINE));
@@ -933,7 +954,10 @@ impl ListView {
                 return row.children(lines()).children(Self::mark_bar(&paint)).children(self.card_line(e.row, sx)).into_any_element();
             }
             let over = self.pages.row(e.row).map(|r| {
-                let cells = still.iter().enumerate().map(|(k, c)| Self::cell(c, &layout.shown(r, &c.key), vm.look, mark(k, c), &paint));
+                let cells = still
+                    .iter()
+                    .enumerate()
+                    .map(|(k, c)| Self::cell(c, &layout.shown(r, &c.key), vm.look, mark(k, c), (&paint, made::color(r, &c.key))));
                 let over = edge().left(u(sx)).flex().bg(bg).group_hover(group.clone(), |s| s.bg(hex(HOVER))).children(cells);
                 over.children(Self::child_line(&e)).children(Self::mark_bar(&paint))
             });

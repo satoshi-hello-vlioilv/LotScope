@@ -20,6 +20,9 @@ const WHOLE: f32 = 170.;
 /// 覚えておくページの数（超えたら、見ている所から遠いページを捨てる）。
 const KEEP: usize = 40;
 
+/// 見せ方の覚えの名（表ごと）。
+pub const LAYOUTS: &str = "tpa.lotlist.layout.v1";
+
 /// 列の並び・幅・名前など（覚え tpa.lotlist.layout.v1 の、この表のぶん）。
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Layout(Value);
@@ -77,7 +80,7 @@ pub fn target(table: &str) -> String {
 impl Layout {
     /// 覚えの字（GET /api/ui-state の keys）と表の名から。
     pub fn of(ui_state: &Value, table: &str) -> Self {
-        Self(super::tabs::memo(ui_state, "tpa.lotlist.layout.v1")[target(table)].clone())
+        Self(super::tabs::memo(ui_state, LAYOUTS)[target(table)].clone())
     }
 
     pub(super) fn from_value(v: Value) -> Self {
@@ -106,8 +109,13 @@ impl Layout {
         &self.0["formats"][c]
     }
 
-    /// セルに出す字（列の書式を当てた字）。
+    /// セルに出す字（読み替えルールが決めた字か、列の書式を当てた字）。
     pub fn shown(&self, row: &Value, c: &str) -> String {
+        super::made::seen(row, c).map_or_else(|| self.formatted_text(row, c), str::to_string)
+    }
+
+    /// 列の書式を当てた字（読み替える前）。
+    pub fn formatted_text(&self, row: &Value, c: &str) -> String {
         super::colfmt::apply(self.format(c), &text(row, c))
     }
 

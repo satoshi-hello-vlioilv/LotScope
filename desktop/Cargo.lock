@@ -4863,7 +4863,7 @@ dependencies = [
 
 [[package]]
 name = "lotscope-desktop"
-version = "3.214.0"
+version = "3.215.0"
 dependencies = [
  "arrow-array",
  "arrow-buffer",
@@ -4905,7 +4905,7 @@ dependencies = [
 
 [[package]]
 name = "lotscope-ui"
-version = "3.214.0"
+version = "3.215.0"
 dependencies = [
  "chrono",
  "dirs 7.0.0",

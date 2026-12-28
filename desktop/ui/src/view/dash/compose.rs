@@ -157,7 +157,7 @@ pub struct DeFields {
     /// このパネルだけの列を作る面: 名前・式と、部品の値（項ごと）・区切り・文字数・何文字目から
     pub cname: Entity<InputState>,
     pub cexpr: Entity<InputState>,
-    pub fbv: [Entity<InputState>; super::fcalc::TERMS],
+    pub fbv: [Entity<InputState>; crate::model::fcalc::TERMS],
     pub fbsep: Entity<InputState>,
     pub fbcount: Entity<InputState>,
     pub fbstart: Entity<InputState>,
@@ -197,7 +197,7 @@ pub const DE_LIM: usize = DE_RN + 3;
 pub const DE_CNAME: usize = DE_LIM + opstab::LIMS_MAX;
 pub const DE_CEXPR: usize = DE_CNAME + 1;
 pub const DE_FBV: usize = DE_CNAME + 2;
-pub const DE_FBSEP: usize = DE_FBV + super::fcalc::TERMS;
+pub const DE_FBSEP: usize = DE_FBV + crate::model::fcalc::TERMS;
 pub const DE_FBCOUNT: usize = DE_FBSEP + 1;
 pub const DE_FBSTART: usize = DE_FBSEP + 2;
 pub const DE_STITLE: usize = DE_FBSEP + 3;
