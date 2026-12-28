@@ -390,6 +390,15 @@ pub fn svg_path_read(d: &str) -> (Vec<Seg>, usize) {
 
 /// 形の絵（今の画面の .pv-ico: 20×20 の SVG の道を、線の太さ 1.7・端と角を丸めて描く）。d は model::visual の icon の字。
 pub fn path_icon(d: &'static str, size: f32, color: Hsla) -> impl IntoElement {
+    path_art(d, size, color, false)
+}
+
+/// 中を塗った絵（道は閉じておく）。
+pub fn path_fill(d: &'static str, size: f32, color: Hsla) -> impl IntoElement {
+    path_art(d, size, color, true)
+}
+
+fn path_art(d: &'static str, size: f32, color: Hsla, fill: bool) -> impl IntoElement {
     canvas(
         |_, _, _| {},
         move |b, _, window, _| {
@@ -402,7 +411,7 @@ pub fn path_icon(d: &'static str, size: f32, color: Hsla) -> impl IntoElement {
                 line_join: gpui::LineJoin::Round,
                 ..Default::default()
             });
-            let mut line = PathBuilder::stroke(px(1.7 * k)).with_style(style);
+            let mut line = if fill { PathBuilder::fill() } else { PathBuilder::stroke(px(1.7 * k)).with_style(style) };
             for s in svg_path(d) {
                 match s {
                     Seg::Move(x, y) => line.move_to(p((x, y))),
@@ -878,14 +887,45 @@ pub fn select_list() -> Div {
     div().flex().flex_col().py(u(4.)).rounded(u(7.)).border_1().border_color(hex(pal::LINE)).bg(hex(pal::SURFACE)).shadow(shadow_sm())
 }
 
+/// 欄の下の端 under から窓の下までのうち、題や探す欄（used）を除いた残りに、選びの行（select_opt）を切らずに入れる高さ。
+pub fn rows_high(window: &Window, under: f32, used: f32) -> f32 {
+    let dpi = window.scale_factor() * crate::theme::zoom();
+    let row = (26. * dpi).floor() / dpi;
+    let room = (window.viewport_size().height.as_f32() - under) / crate::theme::zoom() - used;
+    (room / row).floor().max(5.) * row
+}
+
+/// 長い並び: high まで伸ばし、入り切らなければ右にいつも送り棒を出す（続きがあるのが、送る前から見える）。
+pub fn long_list(list: gpui::Stateful<Div>, scroll: &gpui::ScrollHandle, high: f32) -> Div {
+    use gpui_component::scroll::{Scrollbar, ScrollbarMode};
+    let bar = Scrollbar::vertical(scroll).id("long-list").mode(ScrollbarMode::Always).styles(|s| {
+        s.track(|t| t.width(u(10.)).bg(hex(pal::SURFACE_4)).border_color(hex(pal::SURFACE_4)))
+            .thumb(|t| t.width(u(6.)).bg(hex(pal::FAINT)))
+            .thumb_hover(|t| t.width(u(6.)).bg(hex(pal::MUTED)))
+            .thumb_active(|t| t.width(u(6.)).bg(hex(pal::MUTED)))
+    });
+    let list = list.max_h(u(high)).pr(u(10.)).overflow_y_scroll().track_scroll(scroll);
+    div().relative().flex().flex_col().child(list).child(div().absolute().inset_0().child(bar))
+}
+
 /// 選びの並びを、欄（高さ h）のすぐ下に浮かべる。下に入らなければ欄の上へ出す（欄を覆うと、開いた所の指の下に選びが来て、
 /// 続けて押すと違う物を選ぶ）。欄の左下・2 下の、大きさの無い箱の子に置く。
 pub fn drop_list(h: f32, list: impl IntoElement, priority: usize) -> AnyElement {
+    drop_at(h, list, priority, false)
+}
+
+/// 右の端を欄の右の端にそろえて浮かべる（欄の右下の、大きさの無い箱の子に置く）。
+pub fn drop_right(h: f32, list: impl IntoElement, priority: usize) -> AnyElement {
+    drop_at(h, list, priority, true)
+}
+
+fn drop_at(h: f32, list: impl IntoElement, priority: usize, right: bool) -> AnyElement {
     let field = Bounds::new(point(px(0.), u(-h - 2.)), size(px(1.), u(h)));
     deferred(
         anchored()
             .position_mode(AnchoredPositionMode::Local)
-            .attach(field, Anchor::BottomLeft)
+            .attach(field, if right { Anchor::BottomRight } else { Anchor::BottomLeft })
+            .anchor(if right { Anchor::TopRight } else { Anchor::TopLeft })
             .offset(point(px(0.), u(2.)))
             .snap_to_window_with_margin(px(8.))
             .child(list),

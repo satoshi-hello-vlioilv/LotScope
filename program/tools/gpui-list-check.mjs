@@ -1,5 +1,6 @@
 // 評価関数（開発用。版 3.199.0。GPUI 移し 段 G3）: GPUI の一覧の見せる値を、今の Web の画面の DOM の字と突き合わせる。
-//   node program/tools/gpui-list-check.mjs [--bless] [--only 字] [--web-shots フォルダ]
+//   node program/tools/gpui-list-check.mjs [大きさ…] [--bless] [--only 字] [--web-shots フォルダ]
+//   大きさ（1728x1152 など）を渡すと、その大きさだけを比べる（CI は大きさごとに分けて並べる）。無ければ全部
 // 前に組んでおく物: cd desktop && cargo build --example ui_serve && cargo build -p lotscope-ui --example vm_dump（TPA_VM_DUMP で替えられる）
 //
 // 筋書きの表 program/tests/fixtures/gpui_list_acts.json の筋書きごとに、両方の画面で同じ印を押し、押した後の字を大きさごとに比べる:
@@ -15,7 +16,7 @@ import path from "node:path";
 import os from "node:os";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { launch, parseView, sleep, ownedWork, removeWork, PROGRAM } from "./ui-harness.mjs";
+import { launch, answered, parseView, sleep, ownedWork, removeWork, PROGRAM } from "./ui-harness.mjs";
 import { fontConf, fontsOk } from "./gpui-fonts.mjs";
 
 const argv = process.argv.slice(2), arg = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : null; };
@@ -25,6 +26,11 @@ const DESKTOP = path.resolve(PROGRAM, "..", "desktop");
 const EXE = process.env.TPA_VM_DUMP || path.join(DESKTOP, "target", "debug", "examples", os.platform() === "win32" ? "vm_dump.exe" : "vm_dump");
 const DOC = JSON.parse(fs.readFileSync(ACTS_FILE, "utf8")), ACTS = DOC.acts.filter((a) => !ONLY || a.name.includes(ONLY));
 if (BLESS && ONLY) { console.log("NG  --only と --bless は一緒に使えません（焼いた答えは全部の筋書きで書く）"); process.exit(1); }
+
+const ALL = DOC.sizes, SIZES = argv.filter((a) => /^\d+x\d+$/.test(a));
+if (SIZES.some((s) => !ALL.includes(s))) { console.log(`NG  筋書きの表に無い大きさ: ${SIZES.filter((s) => !ALL.includes(s)).join("・")}（ある物: ${ALL.join("・")}）`); process.exit(1); }
+if (SIZES.length) DOC.sizes = SIZES;
+if (BLESS && SIZES.length) { console.log("NG  大きさと --bless は一緒に使えません（焼いた答えは全部の大きさで書く）"); process.exit(1); }
 
 let n = 0, bad = 0;
 const check = (name, ds) => { n++; if (ds.length) { bad++; console.log(`NG  ${name}\n    ${JSON.stringify(ds.slice(0, 8)).slice(0, 1600)}`); } else console.log(`OK  ${name}`); };
@@ -36,7 +42,9 @@ function diff(web, gpui, at = "") {
   return web === gpui ? [] : [{ at, web, gpui }];
 }
 /** 列の幅の 1px までの差は、同じとみなす */
-const eased = (w, g) => ({ ...w, cols: w.cols.map((c, i) => { const x = g.cols[i]?.[3]; return [...c.slice(0, 3), Math.abs(c[3] - x) <= 1 ? x : c[3]]; }) });
+// まとめている間は、1 列目（見出しの字・字下げ）と段の列（太い字・件数）を、どちらも中身が入る幅まで広げる（広げ方が違うので比べない）
+const eased = (w, g) => { const wide = (i, c) => g.group && (!i || g.group.some((l) => c[0] === l.slice(0, -1).trim()));
+  return { ...w, cols: w.cols.map((c, i) => { const x = g.cols[i]?.[3]; return [...c.slice(0, 3), Math.abs(c[3] - x) <= 1 || wide(i, c) ? x : c[3]]; }) }; };
 /** 右クリックの面の、比べる物（隠した列だけの面は今の画面に無い） */
 const menuOf = (m) => (m && m.col ? { head: m.head, width: m.col.width, locked: m.col.locked, tint: m.col.tint, tinted: m.col.tinted, filtered: m.col.filtered, hidden: m.hidden.map((h) => h[1]) } : null);
 /** 「表示列」の窓の、比べる物（作り方・変換表・書き出しなど、まだ移していない段は比べない。列の右クリックの面は、移した項目だけ） */
@@ -59,8 +67,13 @@ const slicerOf = (s) => s && { ...s, cards: s.cards.map((c) => ({ ...c, say: /^(
 /** GPUI の見せる値を、比べる形に */
 // 当たる行が無いときの知らせは、スライサーの選びも書く（今の画面は書かないので外して比べる）
 const gOf = (v) => ({ count: v.count, fresh: clock(v.fresh[0]), table: v.table, note: v.sliced.reduce((t, x) => t.replace(` ／ ${x}`, ""), v.note),
-  cols: v.cols.map((c) => [c.label, c.sort ? (c.sort[1] ? "desc" : "asc") : "", c.lot, Math.round(c.width)]),
-  locked: v.cols.filter((c) => c.locked).map((c) => c.label), tints: Object.fromEntries(v.cols.filter((c) => c.tint != null).map((c) => [c.label, c.tint])), menu: menuOf(v.menu), panel: panelOf(v.panel), look: v.look, view: viewOf(v.view), conds: v.conds.map((c) => `${c.column} ${c.words}`), short: v.short, filter: filterOf(v.filter), preset: { ...v.preset, menu: v.preset.menu && v.preset.menu.map(([a, b, c]) => [a, b.replace(/（いまの形のまま.*/, ""), c]) }, slicer: slicerOf(v.slicer), sliced: v.sliced, rows: Object.fromEntries(v.rows.map(([i, r]) => [i, r && r.map((x) => x.trim())])) });
+  cols: v.cols.map((c) => [c.label, c.sort ? (c.sort[1] ? "desc" : "asc") : v.group?.levels.some((l) => l[0] === c.label && l[1] === "≡") ? "first" : "", c.lot, Math.round(c.width)]),
+  locked: v.cols.filter((c) => c.locked).map((c) => c.label), tints: Object.fromEntries(v.cols.filter((c) => c.tint != null).map((c) => [c.label, c.tint])), menu: menuOf(v.menu), panel: panelOf(v.panel), look: v.look, view: viewOf(v.view), conds: v.conds.map((c) => `${c.column} ${c.words}`), short: v.short, filter: filterOf(v.filter), preset: { ...v.preset, menu: v.preset.menu && v.preset.menu.map(([a, b, c]) => [a, b.replace(/（いまの形のまま.*/, ""), c]) }, slicer: slicerOf(v.slicer), sliced: v.sliced, group: v.group && v.group.levels.map((l) => l.join(" ")),
+  // 色付けの組（無ければ項ごと出さない）と、開いている面の作りかけ（当たる行の先読みは今の画面に無い）
+  ...(v.marks.length ? { marks: v.marks.map((m) => [m.words, m.tone, m.row, m.on, m.count == null ? "" : m.count.toLocaleString("en")]) } : {}), ...(v.mark ? { mark: { conds: v.mark.conds, tone: v.mark.tone, row: v.mark.row, ok: v.mark.ok } } : {}),
+  // まとめている間は、行の名（見出しは g 番号・行は r 番号）ごとに、形（見出しの深さ・省いた面・切れ目の線）と字
+  ...(v.cards.length ? { cards: cardsOf(v.cards) } : {}),
+  rows: Object.fromEntries(v.rows.map(([i, r], k) => [v.group ? v.group.at[k] : i, r && [...(v.group ? [v.group.rows[k]] : []), ...r.map((x) => x.trim()), ...(v.paint[k] ? [v.paint[k]] : [])]])) });
 
 /** Web の印（GPUI の押せる物の名前 → 今の画面の要素） */
 const sel = (name) => {
@@ -68,7 +81,7 @@ const sel = (name) => {
   return { tab: `.screen-tabs [data-screen=${v}]`, lh: `#llHead th[data-col=${v}] .th-in`, llSearch: "#llSearch", llTable: "#llTable", "ll-clear-all": "[data-ll-clear-all]",
     lc: `#lcList li[data-col=${v}]`, lcn: `#lcList li[data-col=${v}] .lc-name`, lcv: `#lcList li[data-col=${v}] .lc-vis`, "lc-chip": `#lcChips [data-chip=${i > 0 && name.slice(i + 1) === "all" ? '""' : v}]`,
     lcW: `input[name=lcW][value=${v}]`, lcAD: `input[name=lcAD][value=${v}]`, lcAH: `input[name=lcAH][value=${v}]`, lcK: `input[name=lcK][value=${v}]`, lcDec: "#lcDec", "lc-step": `.lc-step[data-step=${v}] h4`, lcInl: "#lcList .lc-inl input",
-    lcClearq: "[data-clearq]", "vm-pack": `[data-pack="${{ ゆったり: "roomy", ふつう: "normal", 詰める: "tight", 最も詰める: "tightest" }[name.slice(i + 1)]}"]`, "vm-ov": `#llViewMenu [data-ov=${v}]`, "vm-fz": `[data-freeze=${v}]`, us: `.us-card [data-us=${v}]`, menu: `.tpa-menu button:has-text(${v})` }[k] || (/^(ll|lc)[A-Z]\w+$/.test(k) ? `#${k}` : null);
+    lcClearq: "[data-clearq]", "vm-pack": `[data-pack="${{ ゆったり: "roomy", ふつう: "normal", 詰める: "tight", 最も詰める: "tightest" }[name.slice(i + 1)]}"]`, "vm-ov": `#llViewMenu [data-ov=${v}]`, "vm-fz": `[data-freeze=${v}]`, us: `.us-card [data-us=${v}]`, menu: `.tpa-menu button:not([disabled]):has-text(${v})` }[k] || (/^(ll|lc)[A-Z]\w+$/.test(k) ? `#${k}` : null);
 };
 /** 見出しの右クリックの面の中（目印の色は名前で引く） */
 const inMenu = (name) => {
@@ -95,9 +108,45 @@ const inSlicer = (name) => {
     "sx-ord": card(v, "[data-order-clear]"), "sx-q": card(v, ".sx-q"), "sx-show0": card(v, "[data-show0]"), "sx-menu": card(v, "[data-menu]"), "sx-grip": card(v, ".sx-grip"), "sx-vgrip": card(c, `.sx-v[data-v=${JSON.stringify(x ?? "")}] .sx-vgrip`), "sx-zoombtn": "#llSlicer [data-zoom]", "sx-zoom": `.sx-zoompop [data-${{ up: "zp", down: "zm", reset: "z100" }[v]}]`, "sx-card": `.sx-card[data-col=${q}]`, "sx-edge": "#llSlicerEdge", "sx-m": `.sx-menu button:has-text(${q})`,
     "tl-range": card(v, "[data-tl-edit]"), "tl-from": card(v, "[data-tl-from]"), "tl-to": card(v, "[data-tl-to]"), "tl-lo": card(v, '[data-tl-h="lo"]'), "tl-hi": card(v, '[data-tl-h="hi"]'), "tl-bin": card(c, `[data-tl-bin="${x}"]`) }[k] || null;
 };
+/** まとめる段（今の画面は「表の見せ方」の面と、件数の横の帯。見出し行は番号で引く） */
+const inGroup = (name) => {
+  const [k, v] = name.split("="), q = JSON.stringify(v ?? "");
+  return { gtab: "#llActiveTabs [data-kind=group]", look: `#llViewMenu [data-look=${q}]`, gall: `#llGroupBar [data-gall=${q}]`, gdir: `#llGroupBar [data-gdir=${q}]`, gx: `#llGroupBar [data-gx=${q}]`, gh: `#llBody tr[data-g=${q}] .ll-gtog`, lvd: `#llLevels .vm-lv[data-col=${JSON.stringify((v ?? "").split("|")[0])}] [data-lv-dir="${(v ?? "").split("|")[1]}"]` }[k] || null;
+};
+/** 色付け（今の画面は件数の横の「効いている物」のタブに凡例、「色付け」の面に組の並び） */
+const inMark = (name) => {
+  const [k, v] = name.split("="), nth = (s, i) => `:nth-match(${s}, ${+i + 1})`, item = (i, s) => `${nth("#llMarkMenu .mk-item", i)} ${s}`, at = k.match(/^(mk-tone|mk-to)(\d+)$/), cond = (s) => `.mk-cond[data-ci="${v}"] ${s}`;
+  if (at) return item(at[2], at[1] === "mk-to" ? "[data-mk-target]" : `[data-mk-tone=${v}]`);
+  return { mtab: "#llActiveTabs [data-kind=marks]", "mk-col": cond("[data-c-col]"), "mk-op": cond("[data-c-op]"), "mk-val": cond("[data-c-val]"), "mk-cx": cond("[data-c-x]"), "mk-add": "[data-c-add]", "mk-dtone": `[data-d-tone=${v}]`, "mk-dto": "[data-d-target]", "mk-go": "[data-mk-make]",
+    "mk-on": item(v, "[data-mk-on]"), "mk-up": item(v, "[data-mk-up]"), "mk-x": item(v, "[data-mk-x]"), "mk-chip": nth("#llMarkSum .mk-chip", v) }[k] || null;
+};
+/** カード（k は開いた順の番号。今の画面の窓は開いた順に並ぶ） */
+const inCard = (name) => {
+  const [k, v = ""] = name.split(/=(.*)/s), [c, x] = v.split(/\|(.*)/s), box = (s) => `:nth-match(.ll-cardwin, ${+c + 1}) ${s}`, shelf = (a) => `#llCardShelf [data-sh=${a}][data-k="${v}"]`;
+  return { lr: `#llBody tr[data-i="${v}"] td:nth-child(2)`, "cd-pin": box("[data-card=pin]"), "cd-prev": box("[data-card=prev]"), "cd-next": box("[data-card=next]"), "cd-x": box("[data-card=close]"), "cd-hide": box("[data-k=hideEmpty]"),
+    "cd-design": box("[data-cf=pick]"), "cd-sib": box(`[data-k=sibs] button:nth-of-type(${x})`), "cd-tab": box(`.cfv-tab[title^=${JSON.stringify(`${x}（`)}]`), cv: `${box(`.cfv-sec.is-fold:has-text(${JSON.stringify(x ?? "")})`)}, ${box(`.cfv-i:has(> .cfv-l:text-is(${JSON.stringify(x ?? "")}))`)}`,
+    "sh-pin": shelf("pin"), "sh-front": shelf("front"), "sh-x": shelf("x"), "sh-lay": "#llCardShelf [data-sh=lay]", "sh-diff": "#llCardShelf [data-sh=diff]", "sh-all": "#llCardShelf [data-sh=all]", lay: `.lk-laymenu [data-lay="${v}"]` }[k] || null;
+};
+/** カードの設計を直す所（今の画面は、足す・保存の選びがメニュー） */
+const inCardEdit = (name) => {
+  const [k, v = ""] = name.split(/=(.*)/s), q = JSON.stringify(v), side = (s) => `.cf-side ${s}`, st = (p, a, x) => `${p} [data-${a}=${k.slice(3)}][data-v="${x}"]`;
+  if (/^ci-(fs|bold|color|bg|align|border|lab)$/.test(k)) return st(".cf-side", "st", v);
+  if (/^cl-/.test(k)) return st(".cf-look", "lk", v);
+  if (k === "ce-add" && v) return `.tpa-menu button > span:text-matches("^${v}(（|…|$)")`;
+  return { "cd-edit": `:nth-match(.ll-cardwin, ${+v + 1}) [data-cf=edit]`, "ce-add": "[data-cf=add]", "ce-look": "[data-cf=look]", "ce-undo": "[data-cf=undo]", "ce-save": "[data-cf=save]", "ce-done": "[data-cf=done]",
+    "ce-tab": "[data-tabadd]", "ce-tabname": ".cfv-tabin", "ce-tabx": ".cfv-tab[aria-selected=true] .cfv-tabx", "ce-rz": `.cfv-i.is-sel [data-rz=${v}]`, "ce-ask-drop": "[data-us=discard]", menu: `.tpa-menu button:not([disabled]):has-text(${q})`,
+    "ci-label": side("[data-sd=label]"), "ci-text": side("[data-sd=text]"), "ci-expr": side("[data-sd=expr]"), "ci-col": side("[data-sd=col]"), "ci-tab": side("[data-sd=tab]"), "ci-shut": side("[data-sd=shut]"), "ci-fold": side("[data-sd=fold]"),
+    "cs-name": "[data-sv=name]", "cs-std": "[data-sv=std]", "cs-ok": "[data-sv=ok]" }[k] || null;
+};
+/** カードの見せる値 */
+const KIND = { field: "", combo: "式 ", text: "字 ", section: "■ ", dates: "日付 " };
+const editOf = (e) => ({ name: e.name, dirty: e.dirty, undo: e.undo, sel: e.sel, at: e.at.map(([n, ...r]) => `${n} ${r}`), ask: e.ask,
+  side: e.side && { head: e.side.head, label: e.side.label, what: e.side.what, note: e.side.note, fold: e.side.head.startsWith("見出し") || e.side.head.startsWith("畳める") ? e.side.fold : null, st: Object.values({ ...e.side.st, lab: /^(列|組み)/.test(e.side.head) ? e.side.st.lab : "" }).join("|") } });
+const cardsOf = (l) => l.map((c) => ({ ...(c.edit ? { edit: editOf(c.edit) } : {}), lot: c.lot, sub: c.sub.replace(/^.*（開いたときの値）$/, "一覧にない行"), pinned: c.pinned, front: c.front, sibs: c.sibs.join(","), tabs: c.tabs.map(([n, k, on]) => `${n} ${k}${on ? "*" : ""}`), design: c.design, hide: c.hide,
+  cells: c.cells.map((x) => `${KIND[x.kind]}${x.kind === "section" ? x.text : `${x.label}=${x.dates ? x.dates.map((d) => `${d.gap ? `${d.gap} ` : ""}${d.label} ${d.text.trim() || "—"}`).join("・") : x.text.replace(/\s+/g, " ").trim() || "—"}`}${x.diff ? " 違い" : ""}${x.open == null || c.edit ? "" : x.open ? " 開" : " 閉"}`) }));
 /** 引いて置く（先の決まりは道具 scene.rs の dnd と同じ: +60 は横へ、|left・|right は先の左の端・右 1/4。hold は放さない） */
 async function drag(page, rest, hold) {
-  const [from, to0] = rest.split(">"), [, to, at] = to0.match(/^(.*?)(?:\|(left|right|end|low))?$/), box = async (n) => page.locator(sel(n) || inMenu(n) || inSlicer(n)).first().boundingBox();
+  const [from, to0] = rest.split(">"), [, to, at] = to0.match(/^(.*?)(?:\|(left|right|end|low))?$/), box = async (n) => page.locator(sel(n) || inMenu(n) || inSlicer(n) || inCard(n) || inCardEdit(n)).first().boundingBox();
   const a = await box(from), x = a.x + a.width / 2, y = a.y + a.height / 2, b = /^[+-]/.test(to) ? null : await box(to);
   const dx = b ? { left: b.x + 4, right: b.x + b.width * 0.75 }[at] ?? b.x + b.width / 2 : x + Number(to);
   await page.mouse.move(x, y);
@@ -108,19 +157,24 @@ async function drag(page, rest, hold) {
   await page.mouse.up();
   await sleep(400);   // 今の画面は、幅を放してから 0.3 秒後に確かめる
 }
-const calm = async (page) => { await sleep(400); await page.waitForFunction(() => !document.querySelector("#lotListScreen.is-loading") && !document.querySelector(".vf-pop .vf-wait"), null, { timeout: 30000 }); await sleep(150); };
+const calm = async (page) => { await sleep(400); await answered(page); await page.waitForFunction(() => !document.querySelector("#lotListScreen.is-loading") && !document.querySelector(".vf-pop .vf-wait"), null, { timeout: 30000 }); await sleep(150); };
 async function press(page, st) {
-  const [, kind, rest] = st.match(/^(?:(type|pick|ask|shift|ctrl|wheel|dnd|hold|right|dbl|key):)?(.*)$/);
+  const [, kind, rest] = st.match(/^(?:(type|pick|ask|shift|ctrl|wheel|dnd|hold|right|dbl|cdbl|key):)?(.*)$/);
   // 送るのは、比べるときに GPUI と同じ行まで送って読むので、ここではしない（送る量の決まりは画面ごとに違う）
   if (kind === "wheel" || (kind === "dnd" && /^ll-.bar/.test(rest))) return;
   if (kind === "dnd" || kind === "hold") { await drag(page, rest, kind === "hold"); await calm(page); return; }
-  if (kind === "key") { await page.keyboard.press({ escape: "Escape", enter: "Enter", f2: "F2", up: "ArrowUp", left: "ArrowLeft", right: "ArrowRight", down: "ArrowDown", "alt+up": "Alt+ArrowUp", "alt+down": "Alt+ArrowDown", "shift+f10": "Shift+F10" }[rest]); await calm(page); return; }
+  if (kind === "key") { await page.keyboard.press({ escape: "Escape", enter: "Enter", f2: "F2", up: "ArrowUp", left: "ArrowLeft", right: "ArrowRight", down: "ArrowDown", "alt+up": "Alt+ArrowUp", "alt+down": "Alt+ArrowDown", "shift+f10": "Shift+F10", "ctrl+pagedown": "Control+PageDown", "ctrl+pageup": "Control+PageUp", delete: "Delete", "shift+left": "Shift+ArrowLeft", "alt+shift+left": "Alt+Shift+ArrowLeft", "ctrl+z": "Control+z", "ctrl+s": "Control+s" }[rest]); await calm(page); return; }
   const at = kind === "type" || kind === "ask" ? rest.lastIndexOf("=") : kind === "pick" ? rest.indexOf("|") : rest.length, name = rest.slice(0, at), text = rest.slice(at + 1);
-  const css = sel(name) || inMenu(name) || inPreset(name) || inFilter(name) || inSlicer(name);
+  const css = sel(name) || inMenu(name) || inPreset(name) || inFilter(name) || inSlicer(name) || inGroup(name) || inMark(name) || inCard(name) || inCardEdit(name);
   if (!css || !(await page.locator(css).count())) throw new Error(`押す所「${st}」がありません`);
   const el = page.locator(css).first();
   if (kind === "ask") { const yes = (d) => d.accept(text); page.on("dialog", yes); await el.click(); page.off("dialog", yes); }
   else if (/^lcDec=/.test(name)) await el.selectOption(name.slice(6));   // 今の画面は選びの欄
+  // 行の上はカードが覆うことがあるので、押した事だけを伝える
+  else if (/^lr=/.test(name)) await el.dispatchEvent("dblclick", { ctrlKey: kind === "cdbl" });
+  // 今の画面では、2 枚目のカードがカードの棚を覆う
+  else if (/^(sh-|cd-|ce-tabx)/.test(name) && !kind) await el.dispatchEvent("click");
+  else if (/^cd-design=/.test(name)) await el.selectOption(await el.evaluate((s, t) => [...s.options].find((o) => o.text.startsWith(`${t}（`)).value, text));
   else if (kind === "type") await el.fill(text);
   else if (kind === "pick") await (text.startsWith("期間:") ? el.evaluate((s, v) => { s.selectedIndex = [...s.options].findIndex((o) => o.value === v && o.dataset.kind === "time"); s.dispatchEvent(new Event("change", { bubbles: true })); }, text.slice(3)) : el.selectOption(text));
   // 帯の中へ送ってから（横に送った先の列の ▾ は、送り終えた所を押す）
@@ -131,7 +185,7 @@ async function press(page, st) {
   await calm(page);
 }
 /** 今の画面の字。want は GPUI に見えている行の番号 */
-async function webOf(page, want) {
+async function webOf(page, want, at) {
   const top = await page.evaluate(() => {
     const t = (e) => (e && !e.hidden ? e.textContent.replace(/\s+/g, " ").trim() : ""), $ = (s) => document.querySelector(s);
     const w = [...document.querySelectorAll("#llCols col")].map((c) => Math.round(parseFloat(c.style.width)));
@@ -179,7 +233,21 @@ async function webOf(page, want) {
           rows: [...c.querySelectorAll(".sx-v[data-v]:not([hidden])")].map((r) => `${t(r.querySelector("em"))}|${r.dataset.n}${star(r, "is-on")}`), range: t(q(".tl-range b")), note: t(q(".tl-sum")),
           bars: [...c.querySelectorAll("[data-tl-bin]")].map((b) => `${b.title.split("\n")[0].replace(/：(\d+) 件$/, "|$1")}${star(b, "on")}`), axis: [...c.querySelectorAll(".tl-axis span")].map((s) => s.textContent), say: t(q(".sx-more")).replace(/。$/, "").replace(/^日付と読めない値が ([\d,]+) 件あります（期間を決めると外れます）$/, "日付でない $1 件は、絞ると外れます") }; }) } : null;
     const sliced = [...document.querySelectorAll("#llSlicerSum .sx-chip")].map((c) => { const x = c.cloneNode(true); x.querySelector("button").remove(); return t(x); });
-    return { slicer, sliced, preset, conds, short, filter, look, view, menu, panel, locked: heads.filter((th) => th.querySelector(".is-locked")).map(name), tints: Object.fromEntries(heads.filter((th) => th.dataset.col in tinted).map((th) => [name(th), rgb(th)])),
+    const gb = $("#llGroupBar"), group = gb.hidden ? null : [...gb.querySelectorAll(".ll-glv")].map((l) => `${l.childNodes[1].textContent} ${t(l.querySelector("[data-gdir]"))}`);
+    // 色付けの組（凡例の札）と、開いている面の作りかけ
+    const marks = [...document.querySelectorAll("#llMarkSum .mk-chip")].map((c) => [t(c.querySelector(".mk-chip-t")), c.className.match(/mk-(red|amber|green|blue|violet|gray)/)[1], c.title.includes("（行全体・"), !c.classList.contains("is-off"), t(c.querySelector("i"))]);
+    const K = $("#llMarkMenu"), mark = K && !K.hidden ? { conds: [...K.querySelectorAll(".mk-cond")].map((c) => [c.querySelector("[data-c-col]").value, c.querySelector("[data-c-op]").value, c.querySelector("[data-c-val]").value]), tone: K.querySelector("[data-d-tone][aria-checked=true]").dataset.dTone, row: K.querySelector("[data-d-target]").value === "row", ok: !K.querySelector("[data-mk-make]").disabled } : null;
+    const wins = [...document.querySelectorAll(".ll-cardwin")], high = Math.max(...wins.map((e) => +e.style.zIndex)), word = (e, cut) => { const x = e.cloneNode(true); x.querySelectorAll(cut).forEach((y) => y.remove()); return t(x); };
+    const cell = (e) => { const k = e.className.match(/k-(\w+)/)[1], f = e.querySelector("[data-fold]"), days = () => [...e.querySelectorAll(".cfv-dates > li")].reduce((a, li) => (li.matches(".cfv-gap") ? { ...a, gap: `${t(li)} ` } : { gap: "", l: [...a.l, `${a.gap}${t(li.querySelector("small"))} ${t(li.querySelector("b"))}`] }), { gap: "", l: [] }).l.join("・");
+      return `${{ field: "", combo: "式 ", text: "字 ", section: "■ ", dates: "日付 " }[k]}${k === "section" ? word(e.querySelector(".cfv-sec"), "i, small") : `${word(e.querySelector(".cfv-l"), ".cfv-diff, .cfv-tag")}=${k === "dates" ? days() : t(e.querySelector(".cfv-v"))}`}${e.classList.contains("is-diff") ? " 違い" : ""}${f ? (f.getAttribute("aria-expanded") === "true" ? " 開" : " 閉") : ""}`; };
+    const spotOf = (e) => { const [x, w] = e.style.gridColumn.match(/\d+/g), [y, h] = e.style.gridRow.match(/\d+/g); return `${x - 1},${y - 1},${w},${h}`; }, nameOf = (e) => (e.matches(".k-section") ? word(e.querySelector(".cfv-sec"), "i, small") : e.matches(".k-text") ? t(e) : word(e.querySelector(".cfv-l"), ".cfv-diff, .cfv-tag"));
+    const CF = $(".cf-side"), sd = (k) => CF.querySelector(`[data-sd=${k}]`), pressed = (k) => CF.querySelector(`[data-st=${k}][aria-pressed=true]`)?.dataset.v ?? "", hint = CF && CF.querySelector(".cf-hint");
+    const sideOf = CF && { head: t(CF.querySelector("header b")), label: sd("label")?.value || "", what: sd("col")?.value ?? sd("expr")?.value ?? sd("text")?.value ?? [...CF.querySelectorAll("[data-sd=dcol]:checked")].map((x) => x.value).join("・"), note: hint ? (hint.matches(".is-ng") ? t(hint) : t(hint.querySelector("b")).replace("（空）", "")) : "",
+      fold: sd("fold") ? [sd("fold").checked, sd("shut").checked] : null, st: ["fs", "bold", "color", "bg", "align", "lab", "border"].map(pressed).join("|") };
+    const editing = (e) => { const n = e.querySelector(".cf-name"); if (!n) return {}; const all = [...e.querySelectorAll(".cfv-i")], on = all.find((x) => x.matches(".is-sel")); return { edit: { name: n.title, dirty: !!n.querySelector("i"), undo: !e.querySelector("[data-cf=undo]").disabled, sel: on ? nameOf(on) : "", at: all.map((x) => `${nameOf(x)} ${spotOf(x)}`), ask: !!$(".us-card"), side: sideOf } }; };
+    const cards = wins.map((e) => { const q = (s) => e.querySelector(s), d = q("[data-cf=pick]"); return { ...editing(e), lot: t(q("[data-k=lot]")), sub: t(q("[data-k=sub]")).replace(/^この行はいまの一覧にありません.*/, "一覧にない行"), pinned: e.classList.contains("is-pinned"), front: +e.style.zIndex === high,
+      sibs: [...e.querySelectorAll("[data-k=sibs] button")].map((b) => b.dataset.i).join(","), tabs: [...e.querySelectorAll(".cfv-tab")].map((b) => `${b.firstChild.textContent} ${t(b.querySelector("small"))}${b.getAttribute("aria-selected") === "true" ? "*" : ""}`), design: d ? d.selectedOptions[0].text.replace(/（[^（]*）$/, "") : q(".cf-name").title, hide: !!q("[data-k=hideEmpty]")?.checked, cells: [...e.querySelectorAll(".cfv-i")].map(cell) }; });
+    return { ...(cards.length ? { cards } : {}), ...(marks.length ? { marks } : {}), ...(mark ? { mark } : {}), group, slicer, sliced, preset, conds, short, filter, look, view, menu, panel, locked: heads.filter((th) => th.querySelector(".is-locked")).map(name), tints: Object.fromEntries(heads.filter((th) => th.dataset.col in tinted).map((th) => [name(th), rgb(th)])),
       count: t($("#llCount")), fresh: t($("#llFresh")), table: $("#llTable").value,
       note: note.hidden ? "" : [...note.childNodes].filter((x) => !(x.className || "").includes("ll-note-acts")).map((x) => x.textContent).join("").trim(),
       cols: heads.map((th, i) => [name(th), th.dataset.sort || "", th.classList.contains("ll-lotcol"), w[i]]) };
@@ -187,10 +255,21 @@ async function webOf(page, want) {
   if (top.panel?.menu) top.panel.menu = top.panel.menu.filter((x) => !LATER.test(x[0]));
   const rows = {};
   for (const i of want) {
-    const read = () => page.evaluate((k) => { const tr = document.querySelector(`#llBody tr[data-i="${k}"]`); return tr && [...tr.cells].map((c) => (c.querySelector(".ll-lot") || c).textContent.trim()); }, i);
+    const read = () => page.evaluate((k) => {
+      const tr = document.querySelector(/^g/.test(k) ? `#llBody tr[data-g="${k.slice(1)}"]` : `#llBody tr[data-i="${k.replace("r", "")}"]`), t = (e) => e.textContent.replace(/\s+/g, " ").trim();
+      if (!tr) return tr;
+      const names = [...document.querySelectorAll("#llHead tr:first-child th")].map((th) => t(th.querySelector(".th-in"))), cells = [...tr.cells];
+      const tone = (e) => e.className.match(/mk-(red|amber|green|blue|violet|gray)/)?.[1];
+      const paint = [...(tr.classList.contains("mk-row") ? [`行 ${tone(tr)}`] : []), ...cells.flatMap((c, i) => (c.classList.contains("mk-cell") ? [`${names[i]} ${tone(c)}`] : []))].join("・");
+      if (!/^[gr]/.test(k)) return [...cells.map((c) => (c.querySelector(".ll-lot") || c).textContent.trim()), ...(paint ? [paint] : [])];
+      if (tr.dataset.g) return [`${tr.getAttribute("aria-expanded") === "true" ? "▾" : "▸"}${tr.dataset.depth}`, ...cells.map((c, i) => (i ? t(c) : [".ll-gk", ".ll-gv, .ll-lot", ".ll-gn"].map((s) => t(c.querySelector(s))).join(" ")))];
+      const deco = cells.flatMap((c, i) => (c.classList.contains("ll-rep") ? [`|${names[i]} 省く`] : c.classList.contains("ll-btop") ? [`|${names[i]} ${c.querySelector(".ll-bn")?.textContent ?? "1件"}`] : []));
+      const cut = [0, 1, 2].filter((d) => tr.classList.contains(`gb-${d}`)).map((d) => `|線${d}`);
+      return [[(tr.dataset.anc || "").split(" ").filter(Boolean).length, ...deco, ...cut].join(""), ...cells.map((c) => { const x = c.cloneNode(true); x.querySelectorAll(".ll-bn, .ll-bnone").forEach((e) => e.remove()); return (x.querySelector(".ll-lot") || x).textContent.trim(); }), ...(paint ? [paint] : [])];
+    }, i);
     let got = await read();
     for (let k = 0; !got && k < 20; k++) {
-      await page.evaluate((r) => { const w = document.querySelector(".ll-grid-wrap"); w.scrollTop = r * w.scrollHeight; }, i / Math.max(1, +top.count.replace(/\D/g, "")));
+      await page.evaluate((r) => { const w = document.querySelector(".ll-grid-wrap"); w.scrollTop = r * w.scrollHeight; }, at(i, +top.count.replace(/\D/g, "")));
       await sleep(150);
       got = await read();
     }
@@ -222,7 +301,7 @@ try {
         first = false;
         for (const st of a.web || a.steps) await press(page, st);
         if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, `web-list${DOC.acts.indexOf(a) + 1}-${s}.png`) }); }
-        const g = gOf(v), w = await webOf(page, Object.keys(g.rows));
+        const g = gOf(v), w = await webOf(page, Object.keys(g.rows), (i, n) => (v.group ? (v.group.from + v.group.at.indexOf(i)) / v.group.total : i / Math.max(1, n)));
         check(`${s}: 「${a.name}」（${a.steps.join(" → ")}）の後の字が Web の画面と同じ（列 ${g.cols.length}・行 ${Object.keys(g.rows).length}）`, diff(eased(w, g), g));
         const sum = crypto.createHash("sha256").update(JSON.stringify(g.rows)).digest("hex").slice(0, 12), rows = Object.keys(g.rows);
         const b = ((keep[s] ||= {})[a.name] = { ...g, rows: rows.length ? `${rows[0]}〜${rows.at(-1)}:${sum}` : "" });

@@ -153,6 +153,16 @@ pub fn reset_ui_state(b: &dyn ls_ui::Backend) {
     let body = serde_json::to_vec(&serde_json::json!({"changed": {}, "removed": removed})).unwrap();
     let r = b.call("POST", "/api/ui-state", "", &body);
     assert!(r.status < 400, "覚えの控えを消せません: {}", String::from_utf8_lossy(&r.body));
+    reset_card_forms(b);
+}
+
+/// 前の筋書きで置いた、一覧のカードの設計を消す（一覧の表は仕掛）。
+fn reset_card_forms(b: &dyn ls_ui::Backend) {
+    let r = b.call("GET", "/api/card-forms", "source=card%3Alotlist%3A%E4%BB%95%E6%8E%9B", b"");
+    let v: serde_json::Value = serde_json::from_slice(&r.body).unwrap_or_default();
+    for x in v["items"].as_array().into_iter().flatten() {
+        b.call("DELETE", &format!("/api/card-forms/{}", x["id"]), &format!("rev={}", x["rev"]), b"{}");
+    }
 }
 
 /// 描き直させ、押せる物の置き場の控え（ls_ui::probe::Probes）をいちばん新しい描画の物にする。
@@ -276,7 +286,8 @@ pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str
         // 「key:alt+right」は Alt を押したまま（札を動かすキー。今の画面の Alt+ArrowRight）・「key:shift+right」は Shift を押したまま（境を大きく動かす）
         let (alt, key) = key.strip_prefix("alt+").map_or((false, key), |k| (true, k));
         let (shift, key) = key.strip_prefix("shift+").map_or((false, key), |k| (true, k));
-        let ks = Keystroke { modifiers: Modifiers { alt, shift, ..Modifiers::default() }, key: key.to_string(), key_char: None };
+        let (control, key) = key.strip_prefix("ctrl+").map_or((false, key), |k| (true, k));
+        let ks = Keystroke { modifiers: Modifiers { alt, shift, control, ..Modifiers::default() }, key: key.to_string(), key_char: None };
         cx.update_window(win, |_, window, cx| {
             window.dispatch_event(
                 KeyDownEvent { keystroke: ks.clone(), is_held: false, prefer_character_input: false }.to_platform_input(),
@@ -293,11 +304,17 @@ pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str
     } else {
         let (button, id, times) = match (step.strip_prefix("right:"), step.strip_prefix("dbl:"), step.strip_prefix("hover:")) {
             (Some(id), _, _) => (MouseButton::Right, id, 1),
+            // cdbl は Ctrl を押したままのダブルクリック
             (_, Some(id), _) => (MouseButton::Left, id, 2),
+            _ if step.starts_with("cdbl:") => (MouseButton::Left, &step[5..], 2),
             (_, _, Some(id)) => (MouseButton::Left, id, 0),
             _ => (MouseButton::Left, step.strip_prefix("shift:").or(step.strip_prefix("ctrl:")).unwrap_or(step), 1),
         };
-        let held = Modifiers { shift: step.starts_with("shift:"), control: step.starts_with("ctrl:"), ..Modifiers::default() };
+        let held = Modifiers {
+            shift: step.starts_with("shift:"),
+            control: step.starts_with("ctrl:") || step.starts_with("cdbl:"),
+            ..Modifiers::default()
+        };
         // hover:tips=パネル~字 は、図の中の、説明にその字のある物に指を置く
         let (id, word) = if times == 0 { id.split_once('~').map_or((id, None), |(a, w)| (a, Some(w))) } else { (id, None) };
         let mut at = shown(cx, win, id)?;

@@ -5,6 +5,7 @@
 //! 答えが同じことは desktop/tests/lotlist_parity.rs が焼いた表（desktop/tests/baked）と比べて確かめる。
 
 use crate::formula::{self, Tables};
+use crate::gather;
 use crate::pyfmt::{self, Py};
 use crate::worksum::Grouping;
 use chrono::{Datelike, Duration as Days, NaiveDate};
@@ -116,6 +117,11 @@ pub struct Args {
     pub marks: String,
     /// 計算列（表示列の設定の式 {formulas, names} の JSON）。並べ替えに計算列を使う（版 3.59.0。式は src/formula.rs）
     pub calc: String,
+    /// まとめる段（列の名の JSON の並び）・列の書式（列 → 書式の JSON）・中身を数えるまとまり（始まりと行の数の JSON の並び）。
+    /// 段があれば、行は段の値ごとに集めた並びで返す（gather.rs。新しい画面の一覧）
+    pub levels: String,
+    pub formats: String,
+    pub heads: String,
 }
 
 impl Args {
@@ -133,6 +139,9 @@ impl Args {
                 "group" => a.group = v == "1",
                 "marks" => a.marks = v,
                 "calc" => a.calc = v,
+                "levels" => a.levels = v,
+                "formats" => a.formats = v,
+                "heads" => a.heads = v,
                 _ => {}
             }
         }
@@ -193,7 +202,7 @@ pub fn py_of(v: ValueRef<'_>) -> Py<'_> {
 }
 
 /// 一覧の答えに入れる値（バイナリは大きさだけ。前の版と同じ）。
-fn json_of(v: ValueRef<'_>) -> Value {
+pub(crate) fn json_of(v: ValueRef<'_>) -> Value {
     match v {
         ValueRef::Null => Value::Null,
         ValueRef::Integer(i) => json!(i),
@@ -1353,7 +1362,24 @@ pub fn query(
     // start = (page - 1) * size。i64 を超えると「datatype mismatch」（503。前の版と同じ答え。前の版は OFFSET の字が小数に読まれた）
     let start = page.and_then(|p| (p - 1).checked_mul(size));
     let mut out = Map::new();
-    let (rows, first, last) = if plan.is_some() || (a.group && !lot.is_empty()) {
+    let levels = gather::Plan::of(&a.levels, &a.formats, &cs, &lot).filter(|_| plan.is_none());
+    let (rows, first, last) = if let Some(lv) = levels {
+        let rid = rowid_name(&c, &t, &raw_cs);
+        let from = gather::From { c: &c, path, table: &t, cs: &raw_cs, wh: &wh, order: &order, params: &params, rid };
+        let all = from.arranged(&lv)?;
+        if a.heads.is_empty() {
+            let start = start.ok_or("datatype mismatch")?;
+            let rows = from.page(&all, start as usize, size as usize)?;
+            if start == 0 {
+                out.insert("runs".into(), all.runs_json());
+            }
+            let fl = if rows.is_empty() { (0, 0) } else { (start + 1, start + rows.len() as i64) };
+            (rows, fl.0, fl.1)
+        } else {
+            out.insert("heads".into(), Value::Array(from.heads(&lv, &all, &a.heads)?));
+            (vec![], 0, 0)
+        }
+    } else if plan.is_some() || (a.group && !lot.is_empty()) {
         let (key, lead) = match &plan {
             Some(p) => (p.key.clone(), p.lead.clone()),
             None => (lot_key(&lot), vec![]),

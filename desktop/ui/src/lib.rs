@@ -13,6 +13,9 @@
 /// 部品の絵の置き場（撮影の道具と窓が、アプリを作るときに渡す。無いと gpui-component の絵〈入力欄の × など〉が描かれない）。
 pub use gpui_kit_assets::Assets;
 
+// 数の字は、中身と同じ物（model の colfmt・fmt が使う）
+pub use lotscope_core::jsnum;
+
 pub mod api;
 pub mod memo;
 pub mod model;

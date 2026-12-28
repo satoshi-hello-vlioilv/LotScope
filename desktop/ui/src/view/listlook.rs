@@ -63,12 +63,13 @@ impl ListView {
         let l = self.look();
         let wrap = l.over == Over::Wrap;
         let widths = if wrap { self.cols.iter().map(|c| c.width).collect() } else { Vec::new() };
-        let key = (l.gap, self.pages.count, self.loaded, widths);
+        let count = self.group.shape.count(self.pages.count);
+        let key = (l.gap, count, self.loaded, widths);
         let mut o = self.scroll.offset();
         let y = -o.y.as_f32();
         let old = self.rows.clone();
         if self.rows_of.as_ref() != Some(&key) {
-            self.rows = Rows::new(self.pages.count, l.row_h(), CHUNK);
+            self.rows = Rows::new(count, l.row_h(), CHUNK);
             self.rows_of = Some(key);
         }
         let mut to = self.rows.keep(&old, y);
@@ -77,20 +78,26 @@ impl ListView {
             let (mut plain, mut lot) = (wraps(w, 13.5, false), wraps(w, 14., true));
             // 測ると見える行が替わるので、替わらなくなるまで（多くて 3 回）
             let layout = self.layout();
+            let shape = &self.group.shape;
+            let read = |i: usize| shape.entry(i).head.is_some() || self.pages.row(shape.entry(i).row).is_some();
             for _ in 0..3 {
                 let seen = self.rows.seen(to, h);
                 let want = seen.start / CHUNK..=seen.end.max(1).saturating_sub(1) / CHUNK;
-                let new = want.filter(|p| !self.rows.measured(*p) && self.pages.row(p * CHUNK).is_some()).collect::<Vec<_>>();
+                let new =
+                    want.filter(|p| !self.rows.measured(*p) && (p * CHUNK..((p + 1) * CHUNK).min(count)).all(read)).collect::<Vec<_>>();
                 if new.is_empty() {
                     break;
                 }
                 let was = self.rows.clone();
                 for p in new {
                     let (cols, pages) = (&self.cols, &self.pages);
-                    let end = ((p + 1) * CHUNK).min(pages.count);
+                    let end = ((p + 1) * CHUNK).min(count);
                     let tall = (p * CHUNK..end).map(|i| {
-                        let Some(r) = pages.row(i) else { return l.row_h() };
-                        let n = cols.iter().map(|c| {
+                        let e = shape.entry(i);
+                        let Some(r) = pages.row(e.row).filter(|_| e.head.is_none()) else { return l.row_h() };
+                        let ind = self.indent(&e);
+                        let n = cols.iter().enumerate().map(|(k, c)| {
+                            let pad = if k == 0 { pad + ind } else { pad };
                             let t = layout.shown(r, &c.key);
                             if c.lot {
                                 lot(&t, c.width - pad)

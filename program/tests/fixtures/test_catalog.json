@@ -3405,17 +3405,129 @@
    "why": "版 3.206.0（GPUI の段 G3-3d）: いまの形で上書きしても、名と、この画面がまだ知らない項（集計表など）は残る。ほかの見方と同じ名には付け直さない。名の長さと数の上限を守る",
    "mutation": "版 3.206.0 に流した: 上書きのときに id と名のほかを捨てる → saving_over_keeps_what_this_screen_does_not_know が FAILED"
   },
-  "desktop/ui/src/model/colfmt.rs#values_read_as_the_format_says": {
-   "why": "版 3.207.0（GPUI の段 G3-4a）: 列の書式（数値・日付と時刻・文字）を当てた字が今の画面と同じで、読めない値は元のまま出る",
-   "mutation": "版 3.207.0 に流した: 文字の書式で前後の字を付けない → values_read_as_the_format_says が FAILED"
-  },
-  "desktop/ui/src/model/colfmt.rs#a_format_changes_one_part_and_goes_away_as_it_is": {
-   "why": "版 3.207.0（GPUI の段 G3-4a）: 書式の 1 か所だけを変えてもほかの決めは残り、種類を「そのまま」に戻すと書式が無くなる",
-   "mutation": "版 3.207.0 に流した: 種類が空でも書式を残す → a_format_changes_one_part_and_goes_away_as_it_is が FAILED"
-  },
   "desktop/ui/src/model/colpanel.rs#the_format_step_shows_what_the_list_will_show": {
    "why": "版 3.207.0（GPUI の段 G3-4a）: 値の整え方の段が、元の値と一覧に出る値の対・読めない値の数を見せる。左の表の元の値は、書式で字が変わったときだけ出す",
    "mutation": "版 3.207.0 に流した: 字が変わらなくても元の値を出す → the_format_step_shows_what_the_list_will_show が FAILED"
+  },
+  "desktop/src/colfmt.rs#values_read_as_the_format_says": {
+   "why": "版 3.207.0（GPUI の段 G3-4a）: 列の書式（数値・日付と時刻・文字）を当てた字が今の画面と同じで、読めない値は元のまま出る",
+   "mutation": "版 3.207.0 に流した: 文字の書式で前後の字を付けない → values_read_as_the_format_says が FAILED"
+  },
+  "desktop/src/colfmt.rs#a_format_changes_one_part_and_goes_away_as_it_is": {
+   "why": "版 3.207.0（GPUI の段 G3-4a）: 書式の 1 か所だけを変えてもほかの決めは残り、種類を「そのまま」に戻すと書式が無くなる",
+   "mutation": "版 3.207.0 に流した: 種類が空でも書式を残す → a_format_changes_one_part_and_goes_away_as_it_is が FAILED"
+  },
+  "desktop/src/gather.rs#rows_with_the_same_words_come_together": {
+   "why": "版 3.208.0（GPUI の段 G3-4b）: 見えている字が同じ行を、最初に出た順のまま 1 か所に集める。ロット番号は大小と空白の違いを同じとみなし、番号の無い行はまとめない",
+   "mutation": "版 3.208.0 に流した: 番号の無い行も 1 つにまとめる → rows_with_the_same_words_come_together が FAILED"
+  },
+  "desktop/src/gather.rs#pages_and_heads_follow_the_gathered_order": {
+   "why": "版 3.208.0（GPUI の段 G3-4b）: 集めた並びのページと、見出しの「何通り」が、書式の後の字で数えた物になる（表でもビューでも同じ）",
+   "mutation": "版 3.208.0 に流した: ロットを大小のまま数える → pages_and_heads_follow_the_gathered_order が FAILED"
+  },
+  "desktop/ui/src/model/arrange.rs#levels_are_read_kept_and_sent": {
+   "why": "版 3.208.0（GPUI の段 G3-4b）: 段と見せ方の覚えが今の画面と同じ形で、段が先・見出しの並べ替えが後に、合わせて 4 つまで中身へ送られる",
+   "mutation": "版 3.208.0 に流した: 送る並べ替えに ≡（並べ替えの順）の段も入れる → levels_are_read_kept_and_sent が FAILED"
+  },
+  "desktop/ui/src/model/arrange.rs#rounded_values_are_sorted_as_shown": {
+   "why": "版 3.208.0（GPUI の段 G3-4b）: 丸めて見せる列は、丸めた値・日付の形に合わせた並べ替えの鍵を送る",
+   "mutation": "版 3.208.0 に流した: 年月の形でも日の鍵を送る → rounded_values_are_sorted_as_shown が FAILED"
+  },
+  "desktop/ui/src/model/arrange.rs#heads_wrap_runs_of_two_or_more": {
+   "why": "版 3.208.0（GPUI の段 G3-4b）: 2 行以上のまとまりに見出しが付き、畳むと中の行が消え、行の番号から見せている所を引ける",
+   "mutation": "版 3.208.0 に流した: 1 行だけのまとまりにも見出しを付ける → heads_wrap_runs_of_two_or_more が FAILED"
+  },
+  "desktop/ui/src/model/arrange.rs#repeats_become_one_block": {
+   "why": "版 3.208.0（GPUI の段 G3-4b）: 繰り返しを省くと、まとまりの頭だけに値と件数が出て、続く行は面になる",
+   "mutation": "版 3.208.0 に流した: まとまりの頭も省く → repeats_become_one_block が FAILED"
+  },
+  "desktop/ui/src/model/listmark.rs#rules_are_read_and_kept_like_the_web": {
+   "why": "版 3.209.0（GPUI の段 G3-4c）: 色付けの組の覚え（条件・色・当てる所・使うか）を今の画面と同じ形で読み書きし、ほかの表の分は触らない",
+   "mutation": "版 3.209.0 に流した: 当てる所の書いていない組を行全体にする → rules_are_read_and_kept_like_the_web が FAILED"
+  },
+  "desktop/ui/src/model/listmark.rs#the_upper_rule_wins_where_two_hit": {
+   "why": "版 3.209.0（GPUI の段 G3-4c）: 2 つの組が当たった所は上の組の色になり、色・順・使う／使わないは持っている答えのまま替わり、条件を替えた組は答えが届くまで塗らない",
+   "mutation": "版 3.209.0 に流した: 下の組の色を採る → the_upper_rule_wins_where_two_hit が FAILED"
+  },
+  "desktop/ui/src/model/listmark.rs#only_finished_conditions_are_sent": {
+   "why": "版 3.209.0（GPUI の段 G3-4c）: 列と値の揃った条件だけを、前後の空白を除いて中身へ送る",
+   "mutation": "版 3.209.0 に流した: 値の前後の空白を除かない → only_finished_conditions_are_sent が FAILED"
+  },
+  "desktop/ui/src/model/cardform.rs#builtins_group_columns_by_their_names": {
+   "why": "版 3.210.0（GPUI の段 G3-5a）: カードの組み込みの設計が、列の名の意味と末尾の番号・「_」の頭でまとまる",
+   "mutation": "版 3.210.0 に流した: 末尾の番号で同じまとまりを見つけない → builtins_group_columns_by_their_names が FAILED"
+  },
+  "desktop/ui/src/model/cardform.rs#a_folded_section_closes_up_to_the_next_one": {
+   "why": "版 3.210.0（GPUI の段 G3-5a）: 畳んだ見出しの下は次の見出しまで隠れて詰まり、置いた人が畳んだ形は覚えが無ければそのまま",
+   "mutation": "版 3.210.0 に流した: 覚えの無い見出しをいつも開く → a_folded_section_closes_up_to_the_next_one が FAILED"
+  },
+  "desktop/ui/src/model/cardform.rs#dates_come_in_order_with_the_days_between": {
+   "why": "版 3.210.0（GPUI の段 G3-5a）: 日付のまとまりは古い順に並び、間の日数・時間が出て、読めない値は後ろ",
+   "mutation": "版 3.210.0 に流した: 日付の順に並べ替えない → dates_come_in_order_with_the_days_between が FAILED"
+  },
+  "desktop/ui/src/model/cards.rs#cards_stay_on_the_screen": {
+   "why": "版 3.210.0（GPUI の段 G3-5a）: カードの置き場は画面に収まり、2 枚目は前のカードの見出しを残してずれ、棚の下から始まる",
+   "mutation": "版 3.210.0 に流した: 縮めきれないときも右下へずらす → cards_stay_on_the_screen が FAILED"
+  },
+  "desktop/ui/src/model/cards.rs#tiles_fill_the_area_without_getting_too_small": {
+   "why": "版 3.210.0（GPUI の段 G3-5a）: 並べ方は一覧の下いっぱいに敷き、細すぎる並べ方は格子に替わる",
+   "mutation": "版 3.210.0 に流した: 小さすぎる並べ方を格子に替えない → tiles_fill_the_area_without_getting_too_small が FAILED"
+  },
+  "desktop/ui/src/model/cards.rs#empty_items_leave_no_hole_and_folds_are_kept": {
+   "why": "版 3.210.0（GPUI の段 G3-5a）: 空欄を隠すと空いた段が詰まり、見出しだけの段は低く、畳みはデザインごとに覚える",
+   "mutation": "版 3.210.0 に流した: 空欄を隠した後の段を詰めない → empty_items_leave_no_hole_and_folds_are_kept が FAILED"
+  },
+  "desktop/ui/src/model/cards.rs#long_values_shrink_then_wrap": {
+   "why": "版 3.210.0（GPUI の段 G3-5a）: 長い値は 11px まで縮めて 1 行に収め、高い項目だけ折り返し、日時は T と 00 秒を省く",
+   "mutation": "版 3.210.0 に流した: 1 段の高さで入らない値も折り返す → long_values_shrink_then_wrap が FAILED"
+  },
+  "desktop/ui/src/model/cardedit.rs#items_move_and_grow_without_running_into_others": {
+   "why": "版 3.211.0（GPUI の段 G3-5b）: カードの項目は方眼の中で動き、ほかの項目と重なる所には置けず、1 手ずつ元に戻る",
+   "mutation": "版 3.211.0 に流した: ほかの項目との重なりを見ない → items_move_and_grow_without_running_into_others が FAILED"
+  },
+  "desktop/ui/src/model/cardedit.rs#new_items_go_to_the_first_free_place": {
+   "why": "版 3.211.0（GPUI の段 G3-5b）: 足した項目は、上から見て最初の空いた所に置かれて選ばれる",
+   "mutation": "版 3.211.0 に流した: ほかの項目との重なりを見ない → new_items_go_to_the_first_free_place が FAILED"
+  },
+  "desktop/ui/src/model/cardedit.rs#typing_on_in_one_field_is_one_step_back": {
+   "why": "版 3.211.0（GPUI の段 G3-5b）: 同じ欄に続けて打った字は 1 手で戻り、替わらない手は控えない",
+   "mutation": "版 3.211.0 に流した: 打つたびに控える → typing_on_in_one_field_is_one_step_back が FAILED"
+  },
+  "desktop/ui/src/model/cardedit.rs#a_removed_tab_hands_its_items_over": {
+   "why": "版 3.211.0（GPUI の段 G3-5b）: 外したタブの項目は先頭のタブの空いた所へ移り、1 枚になればタブが無い形に戻る",
+   "mutation": "版 3.211.0 に流した: 1 枚になっても項目のタブの印を残す → a_removed_tab_hands_its_items_over が FAILED"
+  },
+  "desktop/ui/src/model/cardedit.rs#changing_the_grid_keeps_the_shape": {
+   "why": "版 3.211.0（GPUI の段 G3-5b）: 方眼の数を替えても、項目の幅の割合と並びが保たれる",
+   "mutation": "版 3.211.0 に流した: 方眼の数だけ替えて項目を直さない → changing_the_grid_keeps_the_shape が FAILED"
+  },
+  "desktop/ui/src/model/cardedit.rs#combined_items_are_worked_out_by_the_core": {
+   "why": "版 3.211.0（GPUI の段 G3-5b）: 組み合わせた項目の答えは中身の式の決まりで出て、読めない式は訳が返る",
+   "mutation": "版 3.211.0 に流した: 字の列を空として渡す → combined_items_are_worked_out_by_the_core が FAILED"
+  },
+  "desktop/ui/src/model/cardedit.rs#a_same_name_in_the_same_home_is_overwritten": {
+   "why": "版 3.211.0（GPUI の段 G3-5b）: 名前を付けて保存は、同じ置き場の同じ名前だけを上書きする",
+   "mutation": "版 3.211.0 に流した: 置き場と書けるかを見ずに名前だけで上書きする → a_same_name_in_the_same_home_is_overwritten が FAILED"
+  },
+  "desktop/ui/src/model/cardedit.rs#a_date_group_never_becomes_empty": {
+   "why": "版 3.211.0（GPUI の段 G3-5b）: 日付のまとまりの列は表の並びの順に入り、最後の 1 つは外れない",
+   "mutation": "版 3.211.0 に流した: 空になる外し方も通す → a_date_group_never_becomes_empty が FAILED"
+  },
+  "desktop/ui/src/model/cards.rs#neighbours_grow_into_the_hidden_places": {
+   "why": "版 3.211.0（GPUI の段 G3-5b）: 空欄を隠した横の穴は、同じ段の隣の項目が広がって埋める",
+   "mutation": "版 3.211.0 に流した: 左へは広げない → neighbours_grow_into_the_hidden_places が FAILED"
+  },
+  "desktop/ui/src/model/cardedit.rs#the_side_stays_clear_of_the_corners": {
+   "why": "横いっぱいの項目を直すとき、項目の面が四隅のつまみを覆わない所（上・下・無ければいつもの所）に出る",
+   "mutation": "左右に掛かるかを見ない形にすると、掛からない項目でも上へ出て落ちる"
+  },
+  "desktop/ui/src/model/cardedit.rs#the_side_fits_between_the_lot_and_the_buttons": {
+   "why": "項目の面がカードの頭に掛かるとき、ロット番号と右のボタン（残す・◀・▶・×）の間へ収め、選んだ項目も覆わない（採点の 5 回目で見つかった重なり）",
+   "mutation": "項目を覆うかを見ない形（open がいつも真）にすると落ちる"
+  },
+  "desktop/src/presence.rs#unreadable_is_not_empty": {
+   "why": "版 3.211.0（Windows の CI の更新の通しで見つけた）: 画面の設定の控え（ui_state.json）を開けないとき、「設定が無い」と読んでいた。読んだ答えが空になり、その一瞬に保存が重なると、前の設定を消した形で書く。少し待って読み直し（合計 1 秒）、それでも開けなければ書かずに 500 で断る",
+   "mutation": "版 3.211.0 に流した: 直す前の作り（std::fs::read の失敗をどれも空と読む）で流す → lib の presence::tests::unreadable_is_not_empty が FAILED（left: 500・right: 200, rev 8）"
   }
  }
 }

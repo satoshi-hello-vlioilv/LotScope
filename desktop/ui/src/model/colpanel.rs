@@ -815,13 +815,41 @@ pub fn inside((x, y, w, h): Rect, screen: (f32, f32), top: f32) -> Rect {
     (x.min(screen.0 - w).max(0.), y.min(screen.1 - h), w, h)
 }
 
-/// つかんだ所（窓の頭なら動かす・縁なら大きさ）で、指が (dx, dy) 動いた後の置き場。画面の端へは 8 で吸い付く。
-pub fn dragged(r: Rect, edge: &str, (dx, dy): (f32, f32), screen: (f32, f32), top: f32) -> Rect {
+/// 浮く窓を動かせる範囲: 画面の大きさ・上の端・いちばん小さい大きさ・吸い付く線（画面の端と、ほかの窓の辺）。
+pub struct Frame {
+    screen: (f32, f32),
+    top: f32,
+    least: (f32, f32),
+    xs: Vec<f32>,
+    ys: Vec<f32>,
+}
+
+impl Frame {
+    pub fn new(screen: (f32, f32), top: f32, least: (f32, f32)) -> Self {
+        Self { screen, top, least, xs: vec![0., screen.0], ys: vec![top, screen.1] }
+    }
+
+    /// ほかの窓の辺へも吸い付く。
+    pub fn beside(mut self, others: impl Iterator<Item = Rect>) -> Self {
+        for (x, y, w, h) in others {
+            self.xs.extend([x, x + w]);
+            self.ys.extend([y, y + h]);
+        }
+        self
+    }
+}
+
+/// つかんだ所（窓の頭なら動かす・縁なら大きさ）で、指が (dx, dy) 動いた後の置き場。線へは 8 で吸い付く。
+pub fn dragged(r: Rect, edge: &str, (dx, dy): (f32, f32), f: &Frame) -> Rect {
     let (mut x, mut y, mut w, mut h) = r;
-    let stick = |v: f32, ends: [f32; 2]| ends.into_iter().find(|e| (e - v).abs() <= 8.).unwrap_or(v);
-    let (xs, ys) = ([0., screen.0], [top, screen.1]);
+    let (screen, top, least, xs, ys) = (f.screen, f.top, f.least, &f.xs, &f.ys);
+    let far = |v: f32| move |e: &f32| (e - v).abs();
+    let stick = |v: f32, ends: &[f32]| {
+        let near = ends.iter().copied().filter(|e| far(v)(e) <= 8.);
+        near.min_by(|a, b| far(v)(a).total_cmp(&far(v)(b))).unwrap_or(v)
+    };
     if edge == "move" {
-        let near = |at: f32, len: f32, ends: [f32; 2]| match stick(at, ends) {
+        let near = |at: f32, len: f32, ends: &[f32]| match stick(at, ends) {
             v if v != at => v,
             _ => stick(at + len, ends) - len,
         };
@@ -831,17 +859,17 @@ pub fn dragged(r: Rect, edge: &str, (dx, dy): (f32, f32), screen: (f32, f32), to
     }
     let (right, foot) = (x + w, y + h);
     if edge.contains('e') {
-        w = (stick(right + dx, xs) - x).max(LEAST.0);
+        w = (stick(right + dx, xs) - x).max(least.0);
     }
     if edge.contains('s') {
-        h = (stick(foot + dy, ys) - y).max(LEAST.1);
+        h = (stick(foot + dy, ys) - y).max(least.1);
     }
     if edge.contains('w') {
-        x = stick(x + dx, xs).min(right - LEAST.0).max(0.);
+        x = stick(x + dx, xs).min(right - least.0).max(0.);
         w = right - x;
     }
     if edge.contains('n') {
-        y = stick(y + dy, ys).min(foot - LEAST.1).max(top);
+        y = stick(y + dy, ys).min(foot - least.1).max(top);
         h = foot - y;
     }
     (x, y, w, h)
@@ -1083,11 +1111,15 @@ mod tests {
         assert_eq!(inside((700., 500., 1000., 600.), small, 54.), (280., 120., 1000., 600.));
         assert_eq!(inside((0., 60., 1400., 900.), small, 54.), (0., 54., 1280., 666.));
         let r = (100., 100., 900., 500.);
-        assert_eq!(dragged(r, "move", (50., 20.), big, 54.), (150., 120., 900., 500.));
-        assert_eq!(dragged(r, "move", (-95., -900.), big, 54.), (0., 54., 900., 500.));
-        assert_eq!(dragged(r, "se", (40., 30.), big, 54.), (100., 100., 940., 530.));
+        let f = Frame::new(big, 54., LEAST);
+        assert_eq!(dragged(r, "move", (50., 20.), &f), (150., 120., 900., 500.));
+        assert_eq!(dragged(r, "move", (-95., -900.), &f), (0., 54., 900., 500.));
+        assert_eq!(dragged(r, "se", (40., 30.), &f), (100., 100., 940., 530.));
         // 左・上の縁は、反対の縁を動かさない（下限で止まる）
-        assert_eq!(dragged(r, "nw", (500., 500.), big, 54.), (180., 140., 820., 460.));
+        assert_eq!(dragged(r, "nw", (500., 500.), &f), (180., 140., 820., 460.));
+        // ほかの窓の辺には、近い方へ吸い付く
+        let f = f.beside([(1003., 0., 300., 300.), (1009., 0., 50., 50.)].into_iter());
+        assert_eq!(dragged(r, "e", (5., 0.), &f), (100., 100., 903., 500.));
     }
 
     #[test]

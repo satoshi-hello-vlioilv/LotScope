@@ -237,8 +237,8 @@ impl ListView {
     }
 
     /// 件数の段に、しばらく出す知らせ。
-    fn tell(&mut self, words: &str, cx: &mut Cx) {
-        self.told = (words.to_string(), self.told.1 + 1);
+    pub(super) fn tell(&mut self, words: impl Into<String>, cx: &mut Cx) {
+        self.told = (words.into(), self.told.1 + 1);
         let n = self.told.1;
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(TOLD).await;
@@ -488,7 +488,8 @@ impl ListView {
             return cx.notify();
         }
         if let Some((edge, from, r)) = p.grab {
-            p.rect = cp::dragged(r, edge, ((at.x - from.x).as_f32(), (at.y - from.y).as_f32()), screen(w), HEADER_H);
+            p.rect =
+                cp::dragged(r, edge, ((at.x - from.x).as_f32(), (at.y - from.y).as_f32()), &cp::Frame::new(screen(w), HEADER_H, cp::LEAST));
             return cx.notify();
         }
         let Some(l) = &mut p.lift else { return };
@@ -618,7 +619,7 @@ impl ListView {
             .child(div().flex().flex_1().min_h_0().child(left).child(Self::rolled(right, &p.side, "side", w, cx).bg(hex(pal::SURFACE_1))))
             .child(self.foot(&vm, w, cx))
             .child(div().absolute().right(u(3.)).bottom(u(3.)).child(path_icon("M18 4L4 18M18 11L11 18", 11., hex(pal::MUTED))))
-            .children(self.edges(cx));
+            .children(edges(|d, e| d.on_mouse_down(MouseButton::Left, self.grab(e, cx))));
         let mut out = div().absolute().inset_0().child(boxed);
         if p.grab.is_some() || p.lift.is_some() {
             let (a, b) = (cx.entity(), cx.entity());
@@ -652,21 +653,7 @@ impl ListView {
 
     /// 窓の頭（引いて動かす）。
     fn panel_head(&self, vm: &Vm, cx: &mut Cx) -> Div {
-        let x = div()
-            .id("lc-close")
-            .flex()
-            .flex_none()
-            .items_center()
-            .justify_center()
-            .size(u(30.))
-            .rounded(u(999.))
-            .border_1()
-            .border_color(alpha(pal::ON_FILL, 0.5))
-            .bg(alpha(pal::ON_FILL, 0.12))
-            .text_size(u(18.))
-            .cursor_pointer()
-            .hover(|s| s.bg(alpha(pal::ON_FILL, 0.24)))
-            .child("×")
+        let x = round_btn("lc-close", "×", false)
             .tooltip(|w, cx| Tooltip::new("閉じる（保存していない変更があれば、どうするかを聞きます）").build(w, cx))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(cx.listener(|me, _, w, cx| me.leave_panel(Then::Close, w, cx)));
@@ -677,9 +664,7 @@ impl ListView {
             .min_w_0()
             .child(div().text_size(u(11.5)).text_color(alpha(pal::ON_FILL, 0.8)).child("一覧の見せ方"))
             .child(line(vm.title.clone()).text_size(u(17.)).font_weight(FontWeight::BOLD));
-        let d = div().flex().flex_none().items_center().gap(u(12.)).px(u(16.)).py(u(10.)).rounded_t(u(11.)).text_color(hex(pal::ON_FILL));
-        let bar = linear_gradient(110., linear_color_stop(hex(pal::HEAD_FROM), 0.), linear_color_stop(hex(pal::HEAD_TO), 1.));
-        let d = d.bg(bar).cursor(CursorStyle::OpenHand).on_mouse_down(MouseButton::Left, self.grab("move", cx));
+        let d = float_head().gap(u(12.)).px(u(16.)).py(u(10.)).on_mouse_down(MouseButton::Left, self.grab("move", cx));
         Row::new(d).child(words, Some("lc-head".into())).child(x, Some("lcClose".into())).done()
     }
 
@@ -695,28 +680,6 @@ impl ListView {
                 cx.notify();
             });
         }
-    }
-
-    /// 縁と隅の、大きさを変える所。
-    fn edges(&self, cx: &mut Cx) -> Vec<Div> {
-        let at = |edge: &'static str, c: CursorStyle, cx: &mut Cx| {
-            let d = div().absolute().cursor(c).on_mouse_down(MouseButton::Left, self.grab(edge, cx));
-            let d = if edge.contains('n') { d.top_0() } else { d.bottom_0() };
-            let d = match edge {
-                "e" | "w" => d.top_0().w(u(5.)),
-                "n" | "s" => d.left_0().right_0().h(u(5.)),
-                _ => d.size(u(12.)),
-            };
-            if edge.contains('e') {
-                d.right_0()
-            } else if edge.contains('w') {
-                d.left_0()
-            } else {
-                d
-            }
-        };
-        use CursorStyle::{ResizeLeftRight as H, ResizeUpDown as V, ResizeUpLeftDownRight as A, ResizeUpRightDownLeft as B};
-        [("n", V), ("s", V), ("e", H), ("w", H), ("nw", A), ("se", A), ("ne", B), ("sw", B)].map(|(e, c)| at(e, c, cx)).into()
     }
 
     /// 絞る欄・幅を合わせる・状態の札。
@@ -1389,6 +1352,54 @@ impl ListView {
 
 /// 焦点の枠。
 /// 段の中の 1 行と、その頭の名。
+/// 浮く窓の頭（掴んで動かす所）。
+pub(super) fn float_head() -> Div {
+    let bar = linear_gradient(110., linear_color_stop(hex(pal::HEAD_FROM), 0.), linear_color_stop(hex(pal::HEAD_TO), 1.));
+    div().flex().flex_none().items_center().rounded_t(u(11.)).text_color(hex(pal::ON_FILL)).bg(bar).cursor(CursorStyle::OpenHand)
+}
+
+/// 浮く窓の頭の、丸いボタン（on: 入っている。白い地に藍の字）。
+pub(super) fn round_btn(id: impl Into<gpui::ElementId>, label: &'static str, on: bool) -> Stateful<Div> {
+    let (bg, over) = if on { (hex(pal::SURFACE), hex(pal::INPUT_SOFT)) } else { (alpha(pal::ON_FILL, 0.12), alpha(pal::ON_FILL, 0.24)) };
+    div()
+        .id(id)
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .size(u(30.))
+        .rounded(u(999.))
+        .border_1()
+        .border_color(alpha(pal::ON_FILL, 0.5))
+        .bg(bg)
+        .text_size(u(18.))
+        .cursor_pointer()
+        .hover(move |s| s.bg(over))
+        .child(label)
+}
+
+/// 浮く窓の縁と隅の、大きさを変える所（hold が押したときの手を付ける）。
+pub(super) fn edges(mut hold: impl FnMut(Div, &'static str) -> Div) -> Vec<Div> {
+    let mut at = |edge: &'static str, c: CursorStyle| {
+        let d = hold(div().absolute().cursor(c), edge);
+        let d = if edge.contains('n') { d.top_0() } else { d.bottom_0() };
+        let d = match edge {
+            "e" | "w" => d.top_0().w(u(5.)),
+            "n" | "s" => d.left_0().right_0().h(u(5.)),
+            _ => d.size(u(12.)),
+        };
+        if edge.contains('e') {
+            d.right_0()
+        } else if edge.contains('w') {
+            d.left_0()
+        } else {
+            d
+        }
+    };
+    use CursorStyle::{ResizeLeftRight as H, ResizeUpDown as V, ResizeUpLeftDownRight as A, ResizeUpRightDownLeft as B};
+    [("n", V), ("s", V), ("e", H), ("w", H), ("nw", A), ("se", A), ("ne", B), ("sw", B)].map(|(e, c)| at(e, c)).into()
+}
+
 fn band() -> Div {
     div().flex().flex_wrap().items_center().gap_x(u(12.)).gap_y(u(4.))
 }

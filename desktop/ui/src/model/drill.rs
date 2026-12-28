@@ -32,21 +32,7 @@ fn arr(v: &Value) -> &[Value] {
     v.as_array().map(Vec::as_slice).unwrap_or(&[])
 }
 
-/// JavaScript の String(v)（数は読み戻せるいちばん短い字・整数は小数点なし）。
-pub fn js_str(v: &Value) -> String {
-    match v {
-        Value::Null => "null".into(),
-        Value::String(t) => t.clone(),
-        Value::Number(n) => match (n.as_i64(), n.as_f64()) {
-            (Some(i), _) => i.to_string(),
-            (None, Some(f)) if f.fract() == 0. && f.abs() < 1e21 => format!("{f:.0}"),
-            (None, Some(f)) => f.to_string(),
-            _ => n.to_string(),
-        },
-        Value::Bool(b) => b.to_string(),
-        x => x.to_string(),
-    }
-}
+pub use super::cell::js_str;
 
 /// 数の印（今の画面の data-dr の字。JSON.stringify と同じ並び: 合わせた表は g が先）。
 pub fn key(g: Option<usize>, r: &[Value], c: &[Value], m: usize) -> String {

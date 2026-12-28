@@ -22,6 +22,7 @@ fn args(case: &Value) -> Args {
         group: s("group").as_deref() == Some("1"),
         marks: s("marks").unwrap_or_default(),
         calc: s("calc").unwrap_or_default(),
+        ..Args::default()
     }
 }
 

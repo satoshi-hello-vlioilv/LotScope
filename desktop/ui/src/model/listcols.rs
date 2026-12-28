@@ -129,7 +129,7 @@ impl Layout {
     /// 覚え全部の、この表のぶんを替えた物。
     pub fn kept(&self, all: &Value, table: &str) -> Value {
         let mut m = all.as_object().cloned().unwrap_or_default();
-        m.insert(format!("lotlist:{table}"), self.value().clone());
+        m.insert(super::list::target(table), self.value().clone());
         Value::Object(m)
     }
 }
@@ -169,6 +169,9 @@ pub struct HeadCol {
     pub tinted: usize,
     /// この列で絞り込んでいる（「この列の絞り込みを外す」を出す）
     pub filtered: bool,
+    /// この列でまとめている・いまの段の数
+    pub grouped: bool,
+    pub levels: usize,
 }
 
 pub fn head_menu(l: &Layout, cols: &[String], lot: &str, tints: &Tints, col: Option<&str>) -> HeadMenu {
@@ -191,6 +194,8 @@ pub fn head_menu(l: &Layout, cols: &[String], lot: &str, tints: &Tints, col: Opt
             tint: tints.get(c).copied(),
             tinted: tints.len(),
             filtered: false,
+            grouped: false,
+            levels: 0,
         }),
     }
 }

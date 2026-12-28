@@ -3,10 +3,9 @@
 //! 今の画面は、離れた所へ送ると、間のページを順に全部読んでから見せる（10 万行のいちばん下まで 約 12 秒）。ここでは見えている所の
 //! ページだけを読む（`Pages`。1 ページ 約 50 ms）。並べ替え・絞り込みは中身が全部の行に当てるので、どのページから読んでも並びは同じ。
 
-use super::drill::js_str;
 use super::screen::Measure;
 use serde_json::{json, Map, Value};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::ops::Range;
 
 /// 並べ替えのキーの上限（中身の決まりと同じ）。
@@ -70,10 +69,15 @@ pub struct Sort {
     pub desc: bool,
 }
 
+/// 覚えと、置いたカードの設計で使う、表の名。
+pub fn target(table: &str) -> String {
+    format!("lotlist:{table}")
+}
+
 impl Layout {
     /// 覚えの字（GET /api/ui-state の keys）と表の名から。
     pub fn of(ui_state: &Value, table: &str) -> Self {
-        Self(super::tabs::memo(ui_state, "tpa.lotlist.layout.v1")[format!("lotlist:{table}")].clone())
+        Self(super::tabs::memo(ui_state, "tpa.lotlist.layout.v1")[target(table)].clone())
     }
 
     pub(super) fn from_value(v: Value) -> Self {
@@ -114,7 +118,7 @@ impl Layout {
     }
 
     /// 隠した列も入れた並び。覚えに無い列は後ろ、ロット番号はまだ並べていないときだけ先頭。
-    pub(super) fn arranged(&self, cols: &[String], lot: &str) -> Vec<String> {
+    pub fn arranged(&self, cols: &[String], lot: &str) -> Vec<String> {
         let order = self.list("order");
         let mut seen = HashSet::new();
         let known = |c: &&str| cols.iter().any(|x| x == c);
@@ -194,27 +198,7 @@ pub fn seen_cols(cols: &[Col], sx: f32, w: f32) -> Range<usize> {
     from..(to + 1).min(cols.len()).max(from)
 }
 
-/// セルの字（元の値のまま。空は空の字。改行とタブは、今の画面と同じく空白 1 つ: 行の高さを測る字と描く字をそろえる）。数は今の画面と同じく、小数の誤差を見せず（有効 12 桁）、大きな整数は JavaScript の数の字。
-pub fn text(row: &Value, c: &str) -> String {
-    match &row[c] {
-        Value::Null => String::new(),
-        Value::Number(n) => match n.as_f64() {
-            Some(f) if f.fract() != 0. => js_str(&json!(format!("{f:.11e}").parse::<f64>().unwrap_or(f))),
-            // 2 の 53 乗を超える整数は、JavaScript の数と同じ値に丸める（-0 は 0）
-            Some(f) if f.abs() < 1e21 => format!("{}", if f == 0. { 0. } else { f }),
-            _ => js_str(&row[c]),
-        },
-        v => {
-            let t = js_str(v);
-            let brk = ['\r', '\n', '\t'];
-            if t.contains(brk) {
-                t.split(brk).filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" ")
-            } else {
-                t
-            }
-        }
-    }
-}
+pub use super::cell::text;
 
 /// 数に読める字（`[-+]?[\d,]*\.?\d+(e[-+]?\d+)?`）。
 fn numeral(t: &str) -> bool {
@@ -262,9 +246,9 @@ pub fn sorts_of(v: &Value) -> Vec<Sort> {
     v.as_array().into_iter().flatten().filter_map(one).collect()
 }
 
-/// 1 ページの問い合わせの字（GET /api/lotlist）。page は 1 から。
-pub fn query(table: &str, search: &str, filters: &str, sorts: &[Sort], page: usize, size: usize) -> String {
-    let (page, size, sort) = (page.to_string(), size.to_string(), sorts_json(sorts).to_string());
+/// 1 ページの問い合わせの字（GET /api/lotlist）。page は 1 から。more: 並べ替えと、まとめる段（arrange の sent）。
+pub fn query(table: &str, search: &str, filters: &str, more: &[(&str, String)], page: usize, size: usize) -> String {
+    let (page, size) = (page.to_string(), size.to_string());
     let mut q = Vec::new();
     if !table.is_empty() {
         q.push(("table", table));
@@ -277,9 +261,7 @@ pub fn query(table: &str, search: &str, filters: &str, sorts: &[Sort], page: usi
     }
     q.push(("page", &page));
     q.push(("page_size", &size));
-    if !sorts.is_empty() {
-        q.push(("sorts", &sort));
-    }
+    q.extend(more.iter().map(|(k, v)| (*k, v.as_str())));
     crate::api::q(&q)
 }
 
@@ -376,14 +358,16 @@ impl Pages {
         self.got.get(&0).map(Vec::as_slice).unwrap_or(&[])
     }
 
+    /// 読んである行のうち、当たる行の番号。
+    pub fn alike(&self, hit: impl Fn(&Value) -> bool) -> Vec<usize> {
+        let rows = self.got.iter().flat_map(|(p, rows)| rows.iter().enumerate().map(move |(k, r)| (p * self.size + k, r)));
+        rows.filter(|(_, r)| hit(r)).map(|(i, _)| i).collect()
+    }
+
     /// 見えている行に要る、まだ読んでも尋ねてもいないページ。返したページは尋ねている最中にする。
-    pub fn want(&mut self, seen: Range<usize>) -> Vec<usize> {
-        let end = seen.end.min(self.count);
-        if seen.start >= end {
-            return Vec::new();
-        }
-        let pages = seen.start / self.size..=(end - 1) / self.size;
-        let new: Vec<usize> = pages.filter(|p| !self.got.contains_key(p) && !self.asked.contains(p)).collect();
+    pub fn want(&mut self, rows: impl IntoIterator<Item = usize>) -> Vec<usize> {
+        let pages: BTreeSet<usize> = rows.into_iter().filter(|i| *i < self.count).map(|i| i / self.size).collect();
+        let new: Vec<usize> = pages.into_iter().filter(|p| !self.got.contains_key(p) && !self.asked.contains(p)).collect();
         self.asked.extend(&new);
         new
     }
@@ -524,7 +508,7 @@ mod tests {
         let s = [Sort { column: "a".into(), desc: true }];
         let back = |q: String| lotscope_core::shell::percent_decode(&q);
         assert_eq!(
-            back(query("仕掛", "L1", "[1]", &s, 2, 500)),
+            back(query("仕掛", "L1", "[1]", &[("sorts", sorts_json(&s).to_string())], 2, 500)),
             r#"table=仕掛&search=L1&filters=[1]&page=2&page_size=500&sorts=[{"column":"a","dir":"desc"}]"#
         );
         assert_eq!(query("", "", "", &[], 1, 500), "page=1&page_size=500");

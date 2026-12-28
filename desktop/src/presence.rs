@@ -1354,17 +1354,37 @@ pub mod ui_state {
 
     const PREFIX: &str = "tpa.";
     const MAX_BYTES: usize = 4 * 1024 * 1024;
+    /// 控えを開けないときに待つ合計の秒
+    const READ_BUDGET: f64 = 1.0;
     static LOCK: Mutex<()> = Mutex::new(());
 
     pub fn path(local_root: &Path) -> PathBuf {
         local_root.join("ui_state.json")
     }
 
+    /// 控えのファイルの中身。無ければ Ok(None)。開けないときは READ_BUDGET 秒まで待って読み直し、それでも駄目なら Err
+    /// （版 3.211.0。前はどの失敗も「設定が無い」と読み、そのまま重ねて書くと前の設定が消えた。Windows では置き換えた直後の
+    /// ファイルをほかの物〈ウイルスの検査など〉が掴み、少しの間だけ開けないことがある）
+    fn bytes(local_root: &Path) -> std::io::Result<Option<Vec<u8>>> {
+        let (p, mut delay, mut waited) = (path(local_root), 0.02_f64, 0.0_f64);
+        loop {
+            match std::fs::read(&p) {
+                Ok(b) => return Ok(Some(b)),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+                Err(e) if waited >= READ_BUDGET => return Err(e),
+                Err(_) => {
+                    std::thread::sleep(std::time::Duration::from_secs_f64(delay));
+                    waited += delay;
+                    delay = (delay * 2.0).min(0.2);
+                }
+            }
+        }
+    }
+
     /// 控えの字を json.loads の決まりで読む（前の版と同じ。版 3.113.0。採点の指摘 3）: src/held.rs の J で、i64 に入らない版・字の大きな整数・
     /// 入れ子 128 段以上・対の無い代用字も読む。UTF-8 でない・BOM・JSON でないときは None
-    fn doc(local_root: &Path) -> Option<Map<String, Value>> {
-        let b = std::fs::read(path(local_root)).ok()?;
-        let t = std::str::from_utf8(&b).ok()?;
+    fn doc(b: &[u8]) -> Option<Map<String, Value>> {
+        let t = std::str::from_utf8(b).ok()?;
         if t.starts_with('\u{feff}') {
             return None; // json.loads は BOM を読めない（ValueError）
         }
@@ -1374,10 +1394,15 @@ pub mod ui_state {
         }
     }
 
-    /// → {"rev", "keys"}。無い・壊れているときは空（ui_state.load）。版は桁のまま（大きな整数も丸めない。pyfmt::PyInt）
-    fn read(local_root: &Path) -> (PyInt, Map<String, Value>) {
+    /// → {"rev", "keys"}。無い・壊れているときは空（ui_state.load）。開けないときは Err（呼ぶ側は LOCK を持つ）。
+    /// 版は桁のまま（大きな整数も丸めない。pyfmt::PyInt）
+    fn read(local_root: &Path) -> std::io::Result<(PyInt, Map<String, Value>)> {
+        Ok(bytes(local_root)?.map_or_else(|| (PyInt::Small(0), Map::new()), |b| parsed(&b)))
+    }
+
+    fn parsed(b: &[u8]) -> (PyInt, Map<String, Value>) {
         let empty = (PyInt::Small(0), Map::new());
-        let Some(d) = doc(local_root) else { return empty };
+        let Some(d) = doc(b) else { return empty };
         let keys: Map<String, Value> = match d.get("keys") {
             // 字の値だけ（持っている値〈大きな整数・NaN〉は数なので入れない）
             Some(Value::Object(k)) => {
@@ -1397,8 +1422,10 @@ pub mod ui_state {
         (rev, keys)
     }
 
+    /// 開けないままのときは空（画面は版が進んでいなければ手元の設定を使い続ける。書く方は post が断る）
     pub fn load(local_root: &Path) -> Value {
-        let (rev, keys) = read(local_root);
+        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (rev, keys) = read(local_root).unwrap_or((PyInt::Small(0), Map::new()));
         json!({"rev": crate::held::int_value(&rev), "keys": keys})
     }
 
@@ -1423,7 +1450,13 @@ pub mod ui_state {
             return bad("changed・removed の形が違います。");
         };
         let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let (rev, mut keys) = read(local_root);
+        let (rev, mut keys) = match read(local_root) {
+            Ok(x) => x,
+            Err(e) => {
+                let e = format!("画面の設定の控えを読めないため、書きませんでした（{e}）。");
+                return Some((500, json!({"error": e, "kind": "error"})));
+            }
+        };
         for (k, v) in changed {
             if k.starts_with(PREFIX) && v.is_string() {
                 keys.insert(k.clone(), v.clone());
@@ -1487,6 +1520,36 @@ mod tests {
             "{\n \"a\": [\n  1,\n  {\n   \"b\": \"日本\"\n  }\n ],\n \"c\": {}\n}\n"
         );
         assert_eq!(String::from_utf8(dumps_indent(&json!({"rev": 1, "keys": {}}), b"")).unwrap(), "{\n\"keys\": {},\n\"rev\": 1\n}\n");
+    }
+
+    #[test]
+    fn unreadable_is_not_empty() {
+        // 読めない（開けない）控えを「設定が無い」と読んで上書きしない（版 3.211.0。Windows の CI で、置き換えの直後に開けず空に読んだ）
+        let d = std::env::temp_dir().join(format!("da-uistate-unit-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let p = ui_state::path(&d);
+        assert_eq!(ui_state::load(&d), json!({"rev": 0, "keys": {}}), "まだ無い控えは空");
+        let mine = r#"{"rev": 7, "keys": {"tpa.mine": "色と列幅"}}"#;
+        // 一瞬だけ開けない: 待って読み直す（0.2 秒の間、フォルダに置き換えて開けない形を作る）
+        std::fs::create_dir(&p).unwrap();
+        let (q, tmp) = (p.clone(), d.join("mine.tmp"));
+        std::fs::write(&tmp, mine).unwrap();
+        let back = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            std::fs::remove_dir(&q).unwrap();
+            std::fs::rename(&tmp, &q).unwrap();
+        });
+        let (st, v) = ui_state::post(&d, r#"{"changed": {"tpa.new": "1"}}"#.as_bytes()).unwrap();
+        back.join().unwrap();
+        assert_eq!((st, v), (200, json!({"rev": 8})));
+        assert_eq!(ui_state::load(&d)["keys"], json!({"tpa.mine": "色と列幅", "tpa.new": "1"}), "前の設定が残る");
+        // ずっと開けない: 書かずに断る（画面は送れなかった名前を次に送り直す）
+        std::fs::remove_file(&p).unwrap();
+        std::fs::create_dir(&p).unwrap();
+        let (st, v) = ui_state::post(&d, br#"{"changed": {"tpa.new": "2"}}"#).unwrap();
+        assert_eq!((st, v["error"].as_str().unwrap().starts_with("画面の設定の控えを読めないため、書きませんでした")), (500, true), "{v}");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

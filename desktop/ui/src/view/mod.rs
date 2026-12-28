@@ -2,6 +2,7 @@
 
 pub mod abc;
 pub mod boards;
+mod cardedit;
 mod colpanel;
 pub mod dash;
 pub mod dfilter;
@@ -10,9 +11,12 @@ pub mod drill;
 pub mod gantt;
 pub mod header;
 pub mod list;
+mod listcard;
 mod listcond;
+mod listgroup;
 mod listhead;
 mod listlook;
+mod listmark;
 mod listpreset;
 mod listslicer;
 mod listtime;
