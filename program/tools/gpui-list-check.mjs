@@ -7,7 +7,7 @@
 // 1. 件数・元データの札・選んでいる表・当たる行が無い知らせ
 // 2. 列の並び・見出しの名前・並べ替えの向き・幅の固定・目印の色・見出しの右クリックの面・幅（字体をそろえて測る。差は 1px まで: ちょうど 0.5px の丸めが、測る側の小さな誤差で分かれる）
 // 3. GPUI の窓に見えている行（番号と、列ごとの字）。Web は同じ番号の行まで送って読む
-// 4. 押せる物の形の崩れ（vm_dump の layout）
+// 4. 押せる物の形の崩れ（vm_dump の layout）・書き出した Excel のファイルの名前と中身（xlsx-parts.mjs。書き出した時刻はそろえる）
 // 5. 焼いた答え program/tests/fixtures/gpui_vm_list.json（--bless で、Web と合ったときだけ書く。行は数と指紋。G8 で Web の画面を消しても残る）
 // 筋書きに web（Web だけの手順）を書くときは理由 why が要る。全部合えば終了コード 0
 import crypto from "node:crypto";
@@ -18,6 +18,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { launch, answered, parseView, sleep, ownedWork, removeWork, PROGRAM } from "./ui-harness.mjs";
 import { fontConf, fontsOk } from "./gpui-fonts.mjs";
+import { comparable, exported, unzip } from "./xlsx-parts.mjs";
 
 const argv = process.argv.slice(2), arg = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : null; };
 const BLESS = argv.includes("--bless"), ONLY = arg("--only"), SHOTS = arg("--web-shots") && path.resolve(arg("--web-shots"));
@@ -158,6 +159,8 @@ async function drag(page, rest, hold) {
   await sleep(400);   // 今の画面は、幅を放してから 0.3 秒後に確かめる
 }
 const calm = async (page) => { await sleep(400); await answered(page); await page.waitForFunction(() => !document.querySelector("#lotListScreen.is-loading") && !document.querySelector(".vf-pop .vf-wait"), null, { timeout: 30000 }); await sleep(150); };
+/** 頁ごとの、書き出した Excel（名前と中身） */
+const SAVED = new Map();
 async function press(page, st) {
   const [, kind, rest] = st.match(/^(?:(type|pick|ask|shift|ctrl|wheel|dnd|hold|right|dbl|cdbl|key):)?(.*)$/);
   // 送るのは、比べるときに GPUI と同じ行まで送って読むので、ここではしない（送る量の決まりは画面ごとに違う）
@@ -168,7 +171,8 @@ async function press(page, st) {
   const css = sel(name) || inMenu(name) || inPreset(name) || inFilter(name) || inSlicer(name) || inGroup(name) || inMark(name) || inCard(name) || inCardEdit(name);
   if (!css || !(await page.locator(css).count())) throw new Error(`押す所「${st}」がありません`);
   const el = page.locator(css).first();
-  if (kind === "ask") { const yes = (d) => d.accept(text); page.on("dialog", yes); await el.click(); page.off("dialog", yes); }
+  if (name === "llExcelBtn") { const f = await exported(page, el, SHOTS); SAVED.set(page, comparable(f.name, unzip(f.bytes))); }
+  else if (kind === "ask") { const yes = (d) => d.accept(text); page.on("dialog", yes); await el.click(); page.off("dialog", yes); }
   else if (/^lcDec=/.test(name)) await el.selectOption(name.slice(6));   // 今の画面は選びの欄
   // 行の上はカードが覆うことがあるので、押した事だけを伝える
   else if (/^lr=/.test(name)) await el.dispatchEvent("dblclick", { ctrlKey: kind === "cdbl" });
@@ -303,6 +307,8 @@ try {
         if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, `web-list${DOC.acts.indexOf(a) + 1}-${s}.png`) }); }
         const g = gOf(v), w = await webOf(page, Object.keys(g.rows), (i, n) => (v.group ? (v.group.from + v.group.at.indexOf(i)) / v.group.total : i / Math.max(1, n)));
         check(`${s}: 「${a.name}」（${a.steps.join(" → ")}）の後の字が Web の画面と同じ（列 ${g.cols.length}・行 ${Object.keys(g.rows).length}）`, diff(eased(w, g), g));
+        const files = (dump.acts[s][a.name].files || []).map((f) => comparable(f.name, f.files)), theirs = SAVED.get(page);
+        if (theirs || files.length) check(`${s}: 「${a.name}」で書き出した Excel の名前と中身が Web の画面と同じ（${files[0]?.name}・${files[0]?.files["xl/worksheets/sheet1.xml"].length - 1} 行）`, files.length === 1 ? diff(theirs, files[0]) : [{ at: "", gpui: `${files.length} 個` }]);
         const sum = crypto.createHash("sha256").update(JSON.stringify(g.rows)).digest("hex").slice(0, 12), rows = Object.keys(g.rows);
         const b = ((keep[s] ||= {})[a.name] = { ...g, rows: rows.length ? `${rows[0]}〜${rows.at(-1)}:${sum}` : "" });
         if (!BLESS) check(`${s}: 「${a.name}」が焼いた答えと同じ`, baked.acts[s]?.[a.name] ? diff(baked.acts[s][a.name], b) : [{ at: "", web: "焼いた答えがありません（--bless）" }]);

@@ -74,7 +74,7 @@ pub struct ListView {
     pub table: String,
     pub(super) names: Vec<String>,
     pub(super) lot: String,
-    source: Value,
+    pub(super) source: Value,
     pub(super) loaded: Option<f64>,
     pub sorts: Vec<Sort>,
     pub search: String,
@@ -88,7 +88,7 @@ pub struct ListView {
     pub(super) cols: Vec<Col>,
     /// 問い合わせの番号（追い越された古い答えを捨てる）
     pub(super) seq: usize,
-    busy: bool,
+    pub(super) busy: bool,
     /// 次に読み直したとき、いちばん上へ戻さず、いまの所に留まる
     pub(super) stay: bool,
     pub(super) field: Entity<InputState>,
@@ -1023,10 +1023,13 @@ impl Render for ListView {
             Mood::New => (pal::ACCENT, pal::ACCENT, pal::ACCENT_INK),
             Mood::Warn => (pal::DANGER_BG, pal::DANGER_LINE, pal::DANGER),
         };
+        // 狭い窓では余白を詰めて、並べ替えの列の名と右の道具の字を残す
+        let narrow = size.width.as_f32() < 1400.;
+        let (gap, pad) = if narrow { (6., 9.) } else { (12., 14.) };
         let chip = |id: &'static str| {
-            div().id(id).flex().flex_none().items_center().h(u(26.)).px(u(14.)).rounded(u(999.)).border_1().cursor_pointer()
+            div().id(id).flex().flex_none().items_center().h(u(26.)).px(u(pad)).rounded(u(999.)).border_1().cursor_pointer()
         };
-        let mut status = Row::new(div().flex().items_center().gap(u(12.)).h(u(40.)).px(u(2.)).text_size(u(fs::MD)))
+        let mut status = Row::new(div().flex().items_center().gap(u(gap)).h(u(40.)).px(u(2.)).text_size(u(fs::MD)))
             .child(line(vm.count.clone()).flex_none().font_weight(FontWeight::EXTRA_BOLD), Some("llCount".into()));
         if self.tables.len() > 1 {
             status = status.child(self.table_pick(cx), None);
@@ -1043,7 +1046,6 @@ impl Render for ListView {
             Some("llFresh".into()),
         );
         if !vm.sorts.is_empty() || !vm.idle.is_empty() {
-            let narrow = size.width.as_f32() < 1400.;
             let head = match (vm.group.is_some(), narrow) {
                 (true, true) => "中は",
                 (true, false) => "その中の並べ替え",
@@ -1127,7 +1129,8 @@ impl Render for ListView {
             .child(self.group_btn(chip("ll-group"), window, cx), None)
             .child(self.mark_btn(chip("ll-mark"), window, cx), None)
             .child(cols, Some("llColBtn".into()))
-            .child(looks, None);
+            .child(looks, None)
+            .child(self.excel_btn(chip("ll-excel"), cx), Some("llExcelBtn".into()));
 
         // 縦の送り棒の溝はいつも空けておく（件数で列の見える幅が替わらない）
         let gutter = div().absolute().top(u(high)).right_0().bottom_0().w(u(BAR + 1.)).rounded_br(u(7.)).bg(hex(pal::SURFACE_4));

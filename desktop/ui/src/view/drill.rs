@@ -1303,7 +1303,10 @@ fn foot(t: &Table, cx: &mut Cx) -> Div {
     };
     let mut d = Row::new(div().flex().flex_none().items_center().gap(u(8.)).mt(u(2.)))
         .child(list, t.list_ok.then(|| "dd-list".into()))
-        .child(press(pv_btn("↓ Excel に出力", 30.).px(u(12.)), "dd-xlsx", DdAct::Xlsx, cx), Some("dd-xlsx".into()))
+        .child(
+            press(super::saved::excel_look(div().flex_none().h(u(30.)).px(u(12.)), crate::save::busy(cx)), "dd-xlsx", DdAct::Xlsx, cx),
+            Some("dd-xlsx".into()),
+        )
         .child(press(pv_btn("コピー", 30.).px(u(12.)), "dd-copy", DdAct::Copy, cx), Some("dd-copy".into()));
     if t.loading {
         d = d.child(div().text_size(u(12.)).text_color(hex(0x5d6b78)).child("読んでいます…"), None);

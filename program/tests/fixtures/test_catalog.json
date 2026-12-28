@@ -1898,6 +1898,14 @@
     "used-by:program/tools/gpui-list-check.mjs"
    ]
   },
+  "program/tools/xlsx-parts.mjs": {
+   "kind": "道具",
+   "runs": [
+    "used-by:program/tools/gpui-vm-check.mjs",
+    "used-by:program/tools/gpui-list-check.mjs",
+    "used-by:program/tools/xlsx-check.mjs"
+   ]
+  },
   "desktop/ui/examples/list_speed.rs": {
    "kind": "道具",
    "runs": [
@@ -3528,6 +3536,18 @@
   "desktop/src/presence.rs#unreadable_is_not_empty": {
    "why": "版 3.211.0（Windows の CI の更新の通しで見つけた）: 画面の設定の控え（ui_state.json）を開けないとき、「設定が無い」と読んでいた。読んだ答えが空になり、その一瞬に保存が重なると、前の設定を消した形で書く。少し待って読み直し（合計 1 秒）、それでも開けなければ書かずに 500 で断る",
    "mutation": "版 3.211.0 に流した: 直す前の作り（std::fs::read の失敗をどれも空と読む）で流す → lib の presence::tests::unreadable_is_not_empty が FAILED（left: 500・right: 200, rev 8）"
+  },
+  "desktop/ui/src/model/xlsx.rs#same_files_as_the_web": {
+   "why": "書き出す Excel の中身（シート・スタイル・色・幅・名前）が、今の画面の xlsx-writer.js と 1 字も違わない（事例の表 xlsx_cases.json は xlsx-check.mjs --write が今の画面の道具から作る）",
+   "mutation": "色付けの塗りの番号をいつも 0 にすると落ちる"
+  },
+  "desktop/ui/src/model/xlsx.rs#numbers_only_when_they_come_back_the_same": {
+   "why": "元の字に戻る数だけを数のセルに書く（007・16 桁・全角は字のまま）。窓の答えの 5.0 は「5」の字に",
+   "mutation": "読める数を全部数にする形と、窓の答えの数をそのまま字にする形のどちらでも落ちる"
+  },
+  "desktop/ui/src/save.rs#never_overwrites_a_file": {
+   "why": "同じ名前のファイルを上書きせず「名前 (1).xlsx」に置く。名前に使えない字は _ に",
+   "mutation": "create_new を create に替えると、2 つ目が 1 つ目を上書きして落ちる"
   }
  }
 }

@@ -449,11 +449,67 @@ impl State {
             self.rv.rows.clear();
             self.rv.sy = 0.;
         }
+        (self.rv.ask, self.rows_body(offset, PAGE))
+    }
+
+    /// いまの段の行を offset から limit 行読む問い合わせの中身。
+    pub fn rows_body(&self, offset: usize, limit: usize) -> Value {
         let mut path = self.path_conds();
         if let Some(sel) = &self.sel {
             path.extend(self.node_conds(sel));
         }
-        (self.rv.ask, self.body(path, &[], offset, PAGE))
+        self.body(path, &[], offset, limit)
+    }
+
+    /// 書き出せる行の表が出ているか。
+    pub fn has_rows(&self) -> bool {
+        self.rv.ans.as_ref().is_some_and(|a| a["unsupported"].is_null())
+    }
+
+    /// 行の数（読んでいない分も）。
+    pub fn total(&self) -> usize {
+        self.rv.ans.as_ref().and_then(|a| a["total"].as_u64()).unwrap_or(0) as usize
+    }
+
+    /// タブ区切りの字（Excel に貼る）。
+    pub fn tsv(&self, rows: &[Value]) -> String {
+        let clean = |t: String| t.split(['\t', '\r', '\n']).filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" ");
+        let text = |v: &Value| if v.is_null() { String::new() } else { clean(js_str(v)) };
+        let (cols, _) = columns_of(&self.rv);
+        let head = cols.iter().map(|c| clean(c.name.clone())).collect::<Vec<_>>().join("\t");
+        let body = rows.iter().map(|r| cols.iter().map(|c| text(&r[c.at])).collect::<Vec<_>>().join("\t"));
+        std::iter::once(head).chain(body).collect::<Vec<_>>().join("\n")
+    }
+
+    /// Excel のシート（明細・明細の条件）。when は出力した日時。
+    pub fn sheets(&self, rows: Vec<Value>, when: String) -> Vec<super::xlsx::Sheet> {
+        let (cols, _) = columns_of(&self.rv);
+        let n = rows.len();
+        let head = cols.iter().map(|c| Value::from(c.name.clone())).collect();
+        let body = rows.into_iter().map(|r| cols.iter().map(|c| r[c.at].clone()).collect());
+        let a = self.rv.ans.as_ref().unwrap_or(&Value::Null);
+        let mut conds: Vec<Vec<Value>> = vec![
+            vec!["項目".into(), "値".into()],
+            vec!["パネル".into(), self.spec.title.clone().into()],
+            vec!["数".into(), self.cell_name().into()],
+        ];
+        conds.extend(arr(&a["conds"]).iter().map(|c| vec![c["what"].clone(), c["value"].clone()]));
+        for c in self.node_conds(self.sel.as_deref().unwrap_or_default()) {
+            conds.push(vec![col_name(s(&c, "column")).into(), key_text(&c["value"]).into()]);
+        }
+        conds.push(vec!["行の数".into(), a["total"].clone()]);
+        if n < self.total() {
+            conds.push(vec!["出した行".into(), format!("先頭の {n} 行").into()]);
+        }
+        conds.push(vec!["出力".into(), when.into()]);
+        let sheet = |name: &str, rows| super::xlsx::Sheet { name: name.into(), rows, head: true, ..Default::default() };
+        vec![sheet("明細", std::iter::once(head).chain(body).collect()), sheet("明細の条件", conds)]
+    }
+
+    /// Excel のファイルの名前。
+    pub fn file_name(&self, app: &str, stamp: &str) -> String {
+        let safe = |t: &str| super::xlsx::cut(&crate::save::safe(t), 40);
+        format!("{}_明細_{}_{}_{stamp}.xlsx", safe(app), safe(&self.spec.title), safe(&self.scope_name()))
     }
 
     pub fn got_rows(&mut self, my: u64, offset: usize, r: Result<Value, String>) {

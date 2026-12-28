@@ -53,6 +53,9 @@ pub mod pal {
     /// 押せない物の字（--disabled-ink）と、メニューの乗せた行の地（--ll-pale）
     pub const DISABLED: u32 = MUTED;
     pub const LL_PALE: u32 = 0xe5f3f1;
+    /// Excel に出す（緑の枠・指を置いた地）
+    pub const LL_XL_LINE: u32 = 0x9cc9ad;
+    pub const LL_XL_BG: u32 = 0xeaf5ee;
     /// 藍緑の濃い字（--ll-teal-dark）と、読み方の字（--ro-ink）
     pub const LL_TEAL_DARK: u32 = 0x1f5f5b;
     pub const RO_INK: u32 = 0x2c3a46;

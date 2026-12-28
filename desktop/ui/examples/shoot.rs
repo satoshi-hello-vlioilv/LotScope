@@ -1,7 +1,7 @@
 //! 画面の撮影（窓を出さずに描いて PNG にする。採点・見比べ・Web の画面との突き合わせに使う）。
 //!
 //!     cd desktop && cargo build --example ui_serve && cargo run -p lotscope-ui --example shoot -- <出力フォルダ> \
-//!         [--sizes 1728x1152,1536x864,1280x720] [--states dash] [--variant 案.json]
+//!         [--sizes 1728x1152,1536x864,1280x720] [--states dash] [--variant 案.json] [--more 筋書きの並び.json]
 //!
 //! 場面は今の画面の撮影（program/tools/ui-harness.mjs）と同じ物（examples/common/scene.rs）。読み込みが済むまで（問い合わせが全部
 //! 答え、写している間の引き直しも済むまで。上限 30 秒）待って撮り、時間切れ・失敗の答えがあれば終了コード 1。
@@ -55,7 +55,14 @@ fn main() {
     let sizes: Vec<(f32, f32)> =
         arg("--sizes").unwrap_or_else(|| "1728x1152,1536x864,1280x720".into()).split(',').filter_map(parse_size).collect();
     let states: Vec<String> = arg("--states").unwrap_or_else(|| STATES.join(",")).split(',').map(str::to_string).collect();
-    let acts = [acts("dash"), acts("list")];
+    let mut acts = [acts("dash"), acts("list")];
+    // 表に無い手順も撮る（一覧の筋書きの後ろに足す: 状態 list<表の数＋n>）
+    if let Some(f) = arg("--more") {
+        let more: Vec<serde_json::Value> =
+            serde_json::from_slice(&std::fs::read(f).expect("--more が読めません")).expect("JSON ではありません");
+        println!("--more は list{} から", acts[1].len() + 1);
+        acts[1].extend(more);
+    }
     if let Some(bad) = states.iter().find(|s| steps_of(s, &acts).is_none()) {
         eprintln!("知らない状態です: {bad}（撮れる状態: {}・act1〜act{}・list1〜list{}）", STATES.join("・"), acts[0].len(), acts[1].len());
         std::process::exit(2);
@@ -73,10 +80,11 @@ fn main() {
             scene::reset_ui_state(sc.backend.as_ref());
             let ts = Arc::new(gpui_wgpu::CosmicTextSystem::new(&font));
             let mut cx = HeadlessAppContext::with_platform(ts, Arc::new(ls_ui::Assets), gpui_platform::current_headless_renderer);
-            let (b, v) = (sc.backend.clone(), variant.clone());
+            let (b, v, saves) = (sc.backend.clone(), variant.clone(), sc.out.clone());
             let win = cx
                 .open_window(size(px(w), px(h)), move |window, cx| {
                     ls_ui::install(cx, b);
+                    scene::save_to(cx, &saves);
                     if let Some(v) = v {
                         cx.set_global(v);
                     }

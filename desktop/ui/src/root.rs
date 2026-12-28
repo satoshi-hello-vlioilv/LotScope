@@ -81,11 +81,13 @@ impl Render for Frame {
         let on_tab: header::OnTab = std::rc::Rc::new(move |s, window, cx| {
             let _ = me.update(cx, |me, cx| me.show(s, window, cx));
         });
+        let drill = self.selected == "dash" && self.dash.read(cx).drilling();
         let body = match (self.selected.as_str(), &self.list) {
             ("list", Some(l)) => l.clone().into_any_element(),
             _ => self.dash.clone().into_any_element(),
         };
         div()
+            .relative()
             .size_full()
             .flex()
             .flex_col()
@@ -95,5 +97,6 @@ impl Render for Frame {
             .text_color(hex(pal::INK))
             .child(header::render(&h, &self.selected, w, window, on_tab))
             .child(div().flex_1().min_h_0().child(body))
+            .children(crate::view::saved::over(drill, cx))
     }
 }

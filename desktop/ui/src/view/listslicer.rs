@@ -100,7 +100,7 @@ impl ListView {
     }
 
     /// 出している札（表に無い列〈計算列〉の札は、覚えには残して出さない）。
-    fn shown_cards(&self) -> Vec<Value> {
+    pub(super) fn shown_cards(&self) -> Vec<Value> {
         self.cards().into_iter().filter(|c| c["column"].as_str().is_some_and(|c| self.known(c))).collect()
     }
 

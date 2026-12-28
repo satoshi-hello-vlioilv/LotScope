@@ -1,0 +1,24 @@
+// 確かめの部品（開発用。版 3.212.0）: 書き出した .xlsx を、今の画面と新しい画面（GPUI）で突き合わせる形にする。
+//   unzip(バイト列) → [[中のファイルの名, 字], …]（zip に入れた順。Python の標準の zipfile で読む）
+//   exported(頁, ボタン, 撮るか) → 今の画面でボタンを押して受けた { name, bytes }（名前は画面が渡した字。headless は日本語の名前を「download」と返すため）
+//   comparable(名前, unzip の答え) → 書き出した時刻と作業フォルダの道をそろえた物（シートは行ごとに分け、違う行がすぐ分かる）
+// 使い手: xlsx-check.mjs・gpui-list-check.mjs・gpui-vm-check.mjs
+import { execFileSync } from "node:child_process";
+import { download } from "./ui-harness.mjs";
+
+const PY = "import io,json,sys,zipfile\nz=zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read()))\nprint(json.dumps([[n,z.read(n).decode()] for n in z.namelist()]))";
+export const unzip = (bytes) => JSON.parse(execFileSync("python3", ["-c", PY], { input: bytes, encoding: "utf8", maxBuffer: 1 << 28 }));
+
+export const exported = async (page, button, shot) => {
+  await page.evaluate(() => { const go = TPA.download; TPA.download = (b, name, ...rest) => { window.vmFile = name; TPA.download = go; return go(b, name, ...rest); }; });
+  const f = await download(page, () => button.click());
+  // 撮るときは、窓（デスクトップ版）が置いた場所を伝えた後の知らせも出す（main.rs の on_download と同じ合図）
+  if (shot) await page.evaluate(() => dispatchEvent(new CustomEvent("tpa:saved", { detail: { ok: true, path: `C:\\Users\\user\\Downloads\\${window.vmFile}` } })));
+  return { ...f, name: await page.evaluate(() => window.vmFile) };
+};
+
+const calm = (t) => t.replace(/\d{4}\/\d+\/\d+ \d+:\d\d(:\d\d)?(?=<)/g, "年月日 時分").replace(/>[^<>]*[\\/]([^<>\\/]+)（[^<>]* の版）/g, ">$1（版）");
+export const comparable = (name, files) => ({
+  name: name.replace(/\d{8}[-_]\d{4}(?= \(\d+\)\.|\.)/, "年月日-時分"),
+  files: Object.fromEntries(files.map(([n, t]) => [n, calm(t).split(/(?=<row )/)])),
+});
