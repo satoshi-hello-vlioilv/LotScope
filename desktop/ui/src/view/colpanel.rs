@@ -31,6 +31,7 @@ use gpui_component::input::{InputEvent, InputState, Textarea, TextareaState};
 use gpui_component::tooltip::Tooltip;
 use std::time::Duration;
 
+mod conv;
 mod rule;
 
 type Cx<'a> = Context<'a, ListView>;
@@ -126,6 +127,9 @@ pub struct ColPanel {
     rule: Option<rule::RuleUi>,
     /// 右の列の値を、式ではなくルールで作る
     making: bool,
+    /// 変換表の選びを開いている・当てないと決めた表
+    conv_open: bool,
+    conv_off: Vec<String>,
     /// 右の列に付いたルールの、行ごとの件数（何から数えたかと一緒に覚える）
     ruling: Option<(rule::Of, ruled::Vm)>,
 }
@@ -292,6 +296,8 @@ impl ListView {
             write: false,
             rule: None,
             making: false,
+            conv_open: false,
+            conv_off: Vec::new(),
             ruling: None,
         });
         cx.notify();
@@ -873,7 +879,13 @@ impl ListView {
         let left = div().flex().flex_col().min_h_0().h_full().border_r_1().border_color(hex(pal::LINE));
         // 左 1.25・右 1 の割り（右は 360 より狭くしない）
         let lw = ((pw - 2.) * 1.25 / 2.25).max(420.);
-        let left = left.w(u(lw)).flex_none().child(self.tools(&vm, w, cx)).child(self.line_head(&vm, cx)).child(self.lines(&vm, w, cx));
+        let left = left
+            .w(u(lw))
+            .flex_none()
+            .child(self.tools(&vm, w, cx))
+            .children(self.conv_strip(cx))
+            .child(self.line_head(&vm, cx))
+            .child(self.lines(&vm, w, cx));
         let right = div()
             .id("lc-right")
             .size_full()
@@ -1158,15 +1170,17 @@ impl ListView {
         let grip = div().flex().gap(u(3.)).justify_center().child(dots()).child(dots());
         let ball = |c: u32| div().flex_none().size(u(8.)).rounded(u(999.)).bg(hex(c));
         let mut name = div().flex().items_center().gap(u(6.)).child({
-            let words = match (l.made, l.over) {
-                (true, _) => "計算・操作（この画面で作った列）",
-                (_, true) => "元データの列の値を、式で作り替えています",
-                _ => "元データ",
+            let words = match (&l.conv, l.made, l.over) {
+                (Some(t), true, _) => format!("変換表「{t}」で足した列"),
+                (Some(t), ..) => format!("元データの列の値を、変換表「{t}」で作り替えています"),
+                (_, true, _) => "計算・操作（この画面で作った列）".into(),
+                (_, _, true) => "元データの列の値を、式で作り替えています".into(),
+                _ => "元データ".to_string(),
             };
             // 式の列は fx の札（色だけで分けない）。元の列の丸も同じ幅に置き、名前の頭をそろえる
             let d = div().flex().flex_none().w(u(18.)).justify_center().id(SharedString::from(format!("lck-{}", l.key)));
             let d = d.child(if l.made || l.over { fx_tag(l.over) } else { ball(pal::H_INPUT) });
-            d.tooltip(move |w, cx| Tooltip::new(words).build(w, cx))
+            d.tooltip(move |w, cx| Tooltip::new(words.clone()).build(w, cx))
         });
         name = name.child(
             div()
@@ -1178,6 +1192,12 @@ impl ListView {
                 .text_color(hex(if shown { pal::INK } else { pal::MUTED }))
                 .child(l.title.clone()),
         );
+        if let Some(t) = &l.conv {
+            let tag = div().flex_none().px(u(5.)).rounded(u(4.)).bg(hex(pal::SURFACE_4)).text_size(u(11.)).text_color(hex(pal::H_META));
+            // 表と列が違う名なら、表の名も言う
+            let words = if *t == l.key { "変換表".into() } else { format!("変換表 {t}") };
+            name = name.child(tag.child(words));
+        }
         if l.changes.iter().any(|t| !t.starts_with("作り方")) {
             let tip = format!("変えたこと: {}", l.changes.join("・"));
             let mark = ball(pal::ACCENT).border_1().border_color(hex(pal::AMBER_LINE));
@@ -1203,7 +1223,7 @@ impl ListView {
                 div().flex().items_center().gap(u(6.)).min_w_0().text_size(u(12.5)).children(was).child(now)
             }
             _ if l.bad => line("式に誤りがあります").text_size(u(12.)).font_weight(FontWeight::BOLD).text_color(hex(pal::DANGER)),
-            _ if l.made => line("（まだ答えがありません）").text_size(u(12.)).text_color(hex(pal::MUTED)),
+            _ if l.made => line("（どの行も空欄です）").text_size(u(12.)).text_color(hex(pal::MUTED)),
             _ => line("（値のある行がありません）").text_size(u(12.)).text_color(hex(pal::MUTED)),
         };
         let bg = if l.sel { pal::LL_PALE } else { pal::SURFACE };
@@ -1411,18 +1431,11 @@ impl ListView {
         let rows = p.f.fx.read(cx).value().split('\n').map(|t| (text_w(w, t, 13.5, false) / 440.).ceil().max(1.)).sum::<f32>();
         // 部品から組み立てている間は、式は読むだけなので 1 行から（答えの表が、低い画面でも見えるように）
         let rows = rows.clamp(if p.s.composed() { 1. } else { 2. }, 6.);
-        // 1 行のときも、字の上下の余白の分は取る
-        let high = (22. * rows).max(36.);
+        // 部品の行の高さ（20）と上下の余白（8 ずつ）。足りないと、全部見えている式にも送りの棒が出る
+        let high = 20. * rows + 16.;
         let area = Textarea::new(&p.f.fx).appearance(false).h(u(high)).w_full().text_size(u(13.5));
-        let area = div()
-            .h(u(high + if rows > 1. { 6. } else { 0. }))
-            .px(u(2.))
-            .py(u(2.))
-            .border_1()
-            .border_color(hex(edge))
-            .rounded(u(6.))
-            .bg(hex(pal::SURFACE))
-            .child(area);
+        let area =
+            div().h(u(high + 6.)).px(u(2.)).py(u(2.)).border_1().border_color(hex(edge)).rounded(u(6.)).bg(hex(pal::SURFACE)).child(area);
         let bad = k.mood == Mood::Bad;
         let area = area.when(on, |d| if bad { ringed(d, pal::DANGER) } else { d.shadow(vec![focus_ring()]) });
         let area = Row::new(div()).child(area, Some("lcFx".into())).done();

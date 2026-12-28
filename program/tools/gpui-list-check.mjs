@@ -48,7 +48,7 @@ const eased = (w, g) => { const wide = (i, c) => g.group && (!i || g.group.some(
   // 表示列のファイルを読んだ結果は、今の画面は窓の足元の 1 行、新しい画面はほかの設定と同じ知らせ（view/saved.rs）に出す
   const panel = w.panel && /^読み込(みました（|めませんでした)/.test(w.panel.note) ? { panel: { ...w.panel, note: g.panel?.note } } : {};
   // 列を作った・消した・式を外したことは、新しい画面だけが足元で言う（式に誤りのある断りも）
-  if (panel.panel == null && w.panel && /(作りました|元に戻しました|既定に戻しました|削除しました|外しました)/.test(g.panel?.note ?? "")) panel.panel = { ...w.panel, note: g.panel.note };
+  if (panel.panel == null && w.panel && /(作りました|変換表を \d+ つ当てました|元に戻しました|既定に戻しました|削除しました|外しました)/.test(g.panel?.note ?? "")) panel.panel = { ...w.panel, note: g.panel.note };
   // 戻せることは、今の画面は言葉で、新しい画面は知らせの隣の「元に戻す」で伝える
   if (panel.panel == null && w.panel && g.panel) panel.panel = { ...w.panel, note: w.panel.note.replace("（保存するまでは元に戻せます）", "") };
   // ルールで作る列の「値のある行・値の種類」: 今の画面は全部の行をサーバーに尋ねて数え、新しい画面は読み込んだ行で試した件数を作り方の段に出す
@@ -132,6 +132,8 @@ const inSlicer = (name) => {
     "sx-ord": card(v, "[data-order-clear]"), "sx-q": card(v, ".sx-q"), "sx-show0": card(v, "[data-show0]"), "sx-menu": card(v, "[data-menu]"), "sx-grip": card(v, ".sx-grip"), "sx-vgrip": card(c, `.sx-v[data-v=${JSON.stringify(x ?? "")}] .sx-vgrip`), "sx-zoombtn": "#llSlicer [data-zoom]", "sx-zoom": `.sx-zoompop [data-${{ up: "zp", down: "zm", reset: "z100" }[v]}]`, "sx-card": `.sx-card[data-col=${q}]`, "sx-edge": "#llSlicerEdge", "sx-m": `.sx-menu button:has-text(${q})`,
     "tl-range": card(v, "[data-tl-edit]"), "tl-from": card(v, "[data-tl-from]"), "tl-to": card(v, "[data-tl-to]"), "tl-lo": card(v, '[data-tl-h="lo"]'), "tl-hi": card(v, '[data-tl-h="hi"]'), "tl-bin": card(c, `[data-tl-bin="${x}"]`) }[k] || null;
 };
+/** 「表示列」の窓の変換表の帯 */
+const inConv = (name) => { const [k, v] = name.split(/=(.*)/s); return { lcConvGo: "#lcConv [data-cv-apply]", lcConvMore: "#lcConv [data-cv-more]", lcCv: `#lcConv [data-cv-pick=${JSON.stringify(v ?? "")}]` }[k] || null; };
 /** まとめる段（今の画面は「表の見せ方」の面と、件数の横の帯。見出し行は番号で引く） */
 const inGroup = (name) => {
   const [k, v] = name.split("="), q = JSON.stringify(v ?? "");
@@ -192,7 +194,7 @@ async function press(page, st) {
   if (kind === "dnd" || kind === "hold") { await drag(page, rest, kind === "hold"); await calm(page); return; }
   if (kind === "key") { await page.keyboard.press({ escape: "Escape", enter: "Enter", f2: "F2", up: "ArrowUp", left: "ArrowLeft", right: "ArrowRight", down: "ArrowDown", "alt+up": "Alt+ArrowUp", "alt+down": "Alt+ArrowDown", "shift+f10": "Shift+F10", "ctrl+pagedown": "Control+PageDown", "ctrl+pageup": "Control+PageUp", delete: "Delete", "shift+left": "Shift+ArrowLeft", "alt+shift+left": "Alt+Shift+ArrowLeft", "ctrl+z": "Control+z", "ctrl+s": "Control+s" }[rest]); await calm(page); return; }
   const at = kind === "type" || kind === "ask" ? rest.lastIndexOf("=") : kind === "pick" ? rest.indexOf("|") : rest.length, name = rest.slice(0, at), text = rest.slice(at + 1);
-  const css = sel(name) || inMenu(name) || inPreset(name) || inFilter(name) || inSlicer(name) || inGroup(name) || inMark(name) || inCard(name) || inCardEdit(name) || inSet(name);
+  const css = inConv(name) || sel(name) || inMenu(name) || inPreset(name) || inFilter(name) || inSlicer(name) || inGroup(name) || inMark(name) || inCard(name) || inCardEdit(name) || inSet(name);
   if (/^dr=/.test(name)) await page.waitForSelector(css, { state: "attached", timeout: 60000 });
   if (!css || !(await page.locator(css).count())) throw new Error(`押す所「${st}」がありません`);
   const el = page.locator(css).first();

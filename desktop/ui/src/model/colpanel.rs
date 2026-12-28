@@ -5,6 +5,7 @@
 //! 式の列はここで作る・直す・消す（計算は model::made）。組み立て・読み替え・変換表は後の段（G3-7b〜7d）で移す。覚えにあるその項は、読んだまま残す。
 
 use super::colfmt;
+use super::conv;
 use super::fcalc::{self, Part, Spec, Term};
 use super::fmt::num;
 use super::list::{self, Layout};
@@ -595,6 +596,22 @@ impl State {
         }
     }
 
+    /// 変換表をこの表の列に当てる（off は外した表）。
+    pub fn convert(&mut self, items: &[Value], off: &[String], d: Data) {
+        let was = self.now();
+        let order = self.draft.ordered(d.cols, d.lot);
+        let plans = conv::plans(items, off, &order, &self.draft.value()["formulas"]);
+        if !plans.iter().any(conv::Plan::ready) {
+            return;
+        }
+        self.draft = conv::applied(&self.draft, &plans, order, d.cols);
+        // 当てた列を右に出す（答えをその場で見られるように）
+        let mut new = plans.iter().filter(|p| p.ready()).flat_map(|p| p.targets.iter().map(|t| &t.column));
+        self.focus = self.draft.ordered(d.cols, d.lot).into_iter().find(|c| new.clone().any(|x| x == c)).or_else(|| new.next().cloned());
+        self.sel.clear();
+        self.say(conv::told(&plans), was);
+    }
+
     /// 読み替えを外し、同じ意味の式をこの列の作り方に入れる。
     pub fn formulated(&mut self, expr: &str, note: String, d: Data) {
         let Some(c) = self.focus.clone() else { return };
@@ -862,6 +879,8 @@ pub struct Line {
     pub over: bool,
     /// 式に誤りがある
     pub bad: bool,
+    /// 値を引いている変換表
+    pub conv: Option<String>,
 }
 
 /// 右の札。
@@ -999,6 +1018,7 @@ pub fn view(s: &State, saved: &Layout, table: &str, presets: Vec<String>, d: Dat
         focus: s.focus.as_ref() == Some(c),
         shown: out(c),
         lot: c == d.lot,
+        conv: fx(c).and_then(conv::used).map(str::to_string),
         made: l.made(c, d.cols),
         // 新しい列に付けた名前は、表示名ではなく列の名になるので、「変えた」に数えない
         changes: if l.fresh(c, saved, d.cols) { l.renamed(c, "").changes(c, true) } else { l.changes(c, l.made(c, d.cols)) },
@@ -1085,6 +1105,7 @@ fn detail(l: &Layout, c: &str, d: Data) -> Detail {
         (false, Mood::None) => ("元の値のまま".to_string(), false),
         (true, Mood::None) => ("式を入れてください".into(), true),
         (_, Mood::Bad) => ("式に誤り".into(), true),
+        _ if conv::used(&calc.expr).is_some() => (format!("変換表「{}」", conv::used(&calc.expr).unwrap_or("")), true),
         _ if l.maker(c).is_some() => (format!("ルール「{}」", l.maker(c).unwrap_or("")), true),
         (true, _) => ("式で作る列".into(), true),
         (false, _) => ("式で作り替え".into(), true),
@@ -1184,9 +1205,14 @@ fn calc_of(l: &Layout, c: &str, d: Data) -> Calc {
     };
     let gave = |r: &Value| match &used[..] {
         all if all.len() <= SPLIT => all.iter().map(|x| read(r, x)).collect(),
-        all => vec![all.iter().map(|x| format!("{} {}", named(x), read(r, x))).collect::<Vec<_>>().join("・")],
+        // 列が多ければ値だけを並べる（列の名は、すぐ上の「使っている列」に同じ順で出ている）
+        all => {
+            let words = all.iter().map(|x| Some(read(r, x)).filter(|t| !t.is_empty()).unwrap_or("空欄".into()));
+            vec![words.collect::<Vec<_>>().join("・")]
+        }
     };
-    let from_head = if used.len() <= SPLIT { used.iter().map(|x| named(x)).collect() } else { vec!["使った値".into()] };
+    let from_head =
+        if used.len() <= SPLIT { used.iter().map(|x| named(x)).collect() } else { vec!["使った値（上の列の順）".into()] };
     let from = match (word("ruleCols"), l.value()["builds"][c].is_array()) {
         (r, _) if !r.is_empty() => format!("ルール「{r}」で作った列です。式を打ち直すと、ルールとのつながりが外れます"),
         (_, true) => "組み立てて作った式です。式を打ち直すと、組み立ての形では開けなくなります".into(),

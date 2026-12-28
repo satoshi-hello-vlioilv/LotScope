@@ -3668,6 +3668,22 @@
   "desktop/ui/src/model/colpanel.rs#a_new_column_takes_the_name_of_its_rule": {
    "why": "版 3.215.0（GPUI の段 G3-7c）: ルールで作った新しい列は、名が無ければルールの名になる（手で付けた名・保存した列・同じ名があるときは替えない）",
    "mutation": "版 3.215.0 に流した: 手で付けた名も、ルールの名で上書きする → a_new_column_takes_the_name_of_its_rule が FAILED"
+  },
+  "desktop/ui/src/model/conv.rs#tables_find_their_columns_like_the_web": {
+   "why": "版 3.216.0（GPUI の段 G3-7d）: 変換表を一覧の列に当てる計画（列の名の見比べ・作り替える／足す・入れ子の表）が、今の画面の conversions.js と同じ",
+   "mutation": "版 3.216.0 に流した: 半角・全角の違う列の名を見つけない → tables_find_their_columns_like_the_web が FAILED"
+  },
+  "desktop/ui/src/model/conv.rs#applying_puts_columns_in_place_and_only_once": {
+   "why": "版 3.216.0（GPUI の段 G3-7d）: 当てると、作り替えは同じ列の式に、足す列は決めた置き場に入る。もう当てた表は数えない",
+   "mutation": "版 3.216.0 に流した: 当てた表を、もう一度当てられる物として数える → applying_puts_columns_in_place_and_only_once が FAILED"
+  },
+  "desktop/ui/src/model/conv.rs#the_strip_counts_only_what_is_picked": {
+   "why": "版 3.216.0（GPUI の段 G3-7d）: 帯の数とボタンの字は、選んだ表だけを数える。当てられない表は足りない列を言う",
+   "mutation": "版 3.216.0 に流した: 外した表の列まで数える → the_strip_counts_only_what_is_picked が FAILED"
+  },
+  "desktop/ui/src/model/conv.rs#a_table_is_told_in_a_few_words": {
+   "why": "版 3.216.0（GPUI の段 G3-7d）: 選ぶ行に、表の中身を短く言う（コードの組・出す値の並び・式）",
+   "mutation": "版 3.216.0 に流した: 空欄にする組を、何も書かずに見せる → a_table_is_told_in_a_few_words が FAILED"
   }
  }
 }

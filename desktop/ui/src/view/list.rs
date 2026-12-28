@@ -105,6 +105,8 @@ pub struct ListView {
     /// 元のデータの列（`names` は、これに式で作った列を足した物）と、式の列の計算
     pub(super) raw: Vec<String>,
     pub(super) made: Made,
+    /// マスタの変換表
+    pub(super) convs: Vec<Value>,
     remade: usize,
     /// 列の並びと幅（先頭のページの字を測って決める。読み直すまで替わらないので、描くたびに測らない）
     pub(super) cols: Vec<Col>,
@@ -235,6 +237,7 @@ impl ListView {
             if let Ok(d) = tables.await {
                 let _ = this.update(cx, |me, cx| {
                     me.made.use_tables(made::tables(&d));
+                    me.convs = d["items"].as_array().cloned().unwrap_or_default();
                     me.refill();
                     cx.notify();
                 });
@@ -273,6 +276,7 @@ impl ListView {
             pages: Pages::new(PAGE),
             raw: Vec::new(),
             made: Made::default(),
+            convs: Vec::new(),
             remade: 0,
             cols: Vec::new(),
             seq: 0,
