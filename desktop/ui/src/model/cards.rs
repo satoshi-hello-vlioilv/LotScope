@@ -11,6 +11,8 @@ use std::collections::BTreeSet;
 /// 開ける枚数・ずらして重ねる幅・いちばん小さい大きさ
 pub const MAX: usize = 8;
 const CASCADE: f32 = 44.;
+/// 組み合わせた項目の式が読めないときに出す字
+pub const UNREAD: &str = "（式を読めません）";
 pub const LEAST: (f32, f32) = (300., 220.);
 /// 並べ方（名前・絵の札の説明）
 pub const LAYS: [(&str, &str, &str); 5] = [
@@ -133,9 +135,21 @@ fn kind_of<S: serde::Serializer>(it: &Item, s: S) -> Result<S::Ok, S::Error> {
 pub struct Seen<'a> {
     pub text: &'a dyn Fn(&str) -> String,
     pub label: &'a dyn Fn(&str) -> String,
+    pub calc: &'a dyn Fn(&str) -> Result<String, String>,
     pub diff: &'a BTreeSet<String>,
     /// 空欄の項目を隠す
     pub hide: bool,
+}
+
+/// 項目の名前（付けた名前 → 列の見出し）。
+pub fn label(it: &Item, of: &dyn Fn(&str) -> String) -> String {
+    match it.kind {
+        _ if !it.label.is_empty() => it.label.clone(),
+        Kind::Field => of(&it.col),
+        Kind::Combo => "組み合わせ".into(),
+        Kind::Dates => "日付".into(),
+        Kind::Text | Kind::Section => String::new(),
+    }
 }
 
 /// いまのタブに出す項目と、使う段の数。
@@ -148,17 +162,10 @@ pub fn cells(body: &Body, tab: &str, shut: &BTreeSet<String>, see: &Seen) -> (Ve
         let text = match it.kind {
             Kind::Field => (see.text)(&it.col),
             Kind::Dates => dates.iter().map(|d| d.text.as_str()).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" "),
-            // 組み合わせの式は、計算列を移す段（G3-7）で
-            Kind::Combo => "（式の項目は、まだこの画面では出せません）".into(),
+            Kind::Combo => (see.calc)(&it.expr).unwrap_or_else(|_| UNREAD.into()),
             Kind::Text | Kind::Section => it.text.clone(),
         };
-        let label = match it.kind {
-            _ if !it.label.is_empty() => it.label.clone(),
-            Kind::Field => (see.label)(&it.col),
-            Kind::Combo => "組み合わせ".into(),
-            Kind::Dates => "日付".into(),
-            Kind::Text | Kind::Section => String::new(),
-        };
+        let label = label(it, see.label);
         let plain = matches!(it.kind, Kind::Section | Kind::Text);
         let fold = it.kind == Kind::Section && it.fold;
         (plain || !see.hide || !text.trim().is_empty()).then(|| Cell {
@@ -172,14 +179,39 @@ pub fn cells(body: &Body, tab: &str, shut: &BTreeSet<String>, see: &Seen) -> (Ve
             it: (*it).clone(),
         })
     };
-    let mut out: Vec<Cell> = list.iter().filter(|it| !folds.hides(it)).filter_map(one).collect();
+    let seen: Vec<&&Item> = list.iter().filter(|it| !folds.hides(it)).collect();
+    let mut out: Vec<Cell> = seen.iter().copied().filter_map(one).collect();
     if see.hide {
+        let gone: Vec<&Item> = seen.iter().map(|it| **it).filter(|it| !out.iter().any(|c| c.it.id == it.id)).collect();
+        widen(&mut out, &gone, body.cols, &folds);
         // 空欄を隠して空いた段は詰める
         let used: BTreeSet<usize> = out.iter().flat_map(|c| c.y..c.y + c.it.h.max(1)).collect();
         out.iter_mut().for_each(|c| c.y = used.range(..c.y).count());
     }
     let rows = out.iter().map(|c| c.y + c.it.h.max(1)).max().unwrap_or(0);
     (out, rows)
+}
+
+/// 空欄を隠して空いた横の穴を、同じ段の隣の項目が広がって埋める（右へ、次に左へ）。
+fn widen(out: &mut [Cell], gone: &[&Item], cols: usize, folds: &Folds) {
+    let high = |it: &Item| it.h.max(1);
+    let hole = |x: usize, y: usize| gone.iter().any(|g| (g.x..g.x + g.w).contains(&x) && (0..high(g)).any(|r| folds.y(g.y + r) == y));
+    for k in 0..out.len() {
+        if out[k].it.kind == Kind::Section {
+            continue;
+        }
+        let free = |out: &[Cell], x: usize| {
+            let (y, h) = (out[k].y, high(&out[k].it));
+            let held = |y: usize| out.iter().any(|c| (c.it.x..c.it.x + c.it.w).contains(&x) && (c.y..c.y + high(&c.it)).contains(&y));
+            (y..y + h).all(|y| hole(x, y) && !held(y))
+        };
+        while out[k].it.x + out[k].it.w < cols && free(out, out[k].it.x + out[k].it.w) {
+            out[k].it.w += 1;
+        }
+        while out[k].it.x > 0 && free(out, out[k].it.x - 1) {
+            (out[k].it.x, out[k].it.w) = (out[k].it.x - 1, out[k].it.w + 1);
+        }
+    }
 }
 
 /// 日時の短い字（2025-01-13T08:15:00 → 2025-01-13 08:15。00 でない秒は残す）。日時でなければ None。
@@ -255,7 +287,7 @@ mod tests {
         let text = |c: &str| if ["重量", "幅", "長さ"].contains(&c) { String::new() } else { format!("{c}の値") };
         let label = |c: &str| format!("「{c}」");
         let diff = BTreeSet::from(["設備".to_string()]);
-        let see = |hide| Seen { text: &text, label: &label, diff: &diff, hide };
+        let see = |hide| Seen { text: &text, label: &label, calc: &|_| Ok(String::new()), diff: &diff, hide };
         let mine = fold(&Value::Null, "k", &b, &b.items[0].id);
         let shut = b.shut(&mine["k"]);
         let (all, rows) = cells(&b, "", &shut, &see(false));
@@ -270,6 +302,22 @@ mod tests {
         );
         assert!(some.iter().any(|c| c.diff && c.label == "「設備」") && rows > 0 && less > 0);
         assert!(b.shut(&fold(&mine, "k", &b, &b.items[0].id)["k"]).iter().all(|id| *id != b.items[0].id));
+    }
+
+    #[test]
+    fn neighbours_grow_into_the_hidden_places() {
+        let one = |col: &str, x, y| Item { id: col.into(), col: col.into(), x, y, w: 4, h: 1, ..Item::default() };
+        let b = Body { items: vec![one("a", 0, 0), one("b", 4, 0), one("c", 8, 0), one("d", 0, 1), one("e", 4, 1)], ..Body::default() };
+        let spots = |empty: &[&str]| {
+            let text = |c: &str| if empty.contains(&c) { String::new() } else { c.to_string() };
+            let calc = |_: &str| Ok(String::new());
+            let see = Seen { text: &text, label: &|c| c.into(), calc: &calc, diff: &BTreeSet::new(), hide: true };
+            let (out, _) = cells(&b, "", &BTreeSet::new(), &see);
+            out.iter().map(|c| (c.it.col.clone(), c.it.x, c.it.w)).filter(|c| c.0 != "d" && c.0 != "e").collect::<Vec<_>>()
+        };
+        assert_eq!(spots(&["b"]), [("a".to_string(), 0, 8), ("c".to_string(), 8, 4)]);
+        assert_eq!(spots(&["a", "c"]), [("b".to_string(), 0, 12)]);
+        assert_eq!(spots(&["e"]).len(), 3, "もとから空いている所へは広げない");
     }
 
     #[test]

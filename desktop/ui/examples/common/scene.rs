@@ -153,6 +153,16 @@ pub fn reset_ui_state(b: &dyn ls_ui::Backend) {
     let body = serde_json::to_vec(&serde_json::json!({"changed": {}, "removed": removed})).unwrap();
     let r = b.call("POST", "/api/ui-state", "", &body);
     assert!(r.status < 400, "覚えの控えを消せません: {}", String::from_utf8_lossy(&r.body));
+    reset_card_forms(b);
+}
+
+/// 前の筋書きで置いた、一覧のカードの設計を消す（一覧の表は仕掛）。
+fn reset_card_forms(b: &dyn ls_ui::Backend) {
+    let r = b.call("GET", "/api/card-forms", "source=card%3Alotlist%3A%E4%BB%95%E6%8E%9B", b"");
+    let v: serde_json::Value = serde_json::from_slice(&r.body).unwrap_or_default();
+    for x in v["items"].as_array().into_iter().flatten() {
+        b.call("DELETE", &format!("/api/card-forms/{}", x["id"]), &format!("rev={}", x["rev"]), b"{}");
+    }
 }
 
 /// 描き直させ、押せる物の置き場の控え（ls_ui::probe::Probes）をいちばん新しい描画の物にする。

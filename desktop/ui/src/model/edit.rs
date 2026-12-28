@@ -26,7 +26,7 @@ impl R {
         let n = |k: &str, d: i64| p[k].as_i64().unwrap_or(d);
         R { x: n("x", 0), y: n("y", 0), w: n("w", 1).max(1), h: n("h", 1).max(1) }
     }
-    fn overlaps(&self, o: &R) -> bool {
+    pub fn overlaps(&self, o: &R) -> bool {
         self.x < o.x + o.w && o.x < self.x + self.w && self.y < o.y + o.h && o.y < self.y + self.h
     }
     pub fn put(&self, p: &mut Value) {

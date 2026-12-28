@@ -81,7 +81,7 @@ const sel = (name) => {
   return { tab: `.screen-tabs [data-screen=${v}]`, lh: `#llHead th[data-col=${v}] .th-in`, llSearch: "#llSearch", llTable: "#llTable", "ll-clear-all": "[data-ll-clear-all]",
     lc: `#lcList li[data-col=${v}]`, lcn: `#lcList li[data-col=${v}] .lc-name`, lcv: `#lcList li[data-col=${v}] .lc-vis`, "lc-chip": `#lcChips [data-chip=${i > 0 && name.slice(i + 1) === "all" ? '""' : v}]`,
     lcW: `input[name=lcW][value=${v}]`, lcAD: `input[name=lcAD][value=${v}]`, lcAH: `input[name=lcAH][value=${v}]`, lcK: `input[name=lcK][value=${v}]`, lcDec: "#lcDec", "lc-step": `.lc-step[data-step=${v}] h4`, lcInl: "#lcList .lc-inl input",
-    lcClearq: "[data-clearq]", "vm-pack": `[data-pack="${{ ゆったり: "roomy", ふつう: "normal", 詰める: "tight", 最も詰める: "tightest" }[name.slice(i + 1)]}"]`, "vm-ov": `#llViewMenu [data-ov=${v}]`, "vm-fz": `[data-freeze=${v}]`, us: `.us-card [data-us=${v}]`, menu: `.tpa-menu button:has-text(${v})` }[k] || (/^(ll|lc)[A-Z]\w+$/.test(k) ? `#${k}` : null);
+    lcClearq: "[data-clearq]", "vm-pack": `[data-pack="${{ ゆったり: "roomy", ふつう: "normal", 詰める: "tight", 最も詰める: "tightest" }[name.slice(i + 1)]}"]`, "vm-ov": `#llViewMenu [data-ov=${v}]`, "vm-fz": `[data-freeze=${v}]`, us: `.us-card [data-us=${v}]`, menu: `.tpa-menu button:not([disabled]):has-text(${v})` }[k] || (/^(ll|lc)[A-Z]\w+$/.test(k) ? `#${k}` : null);
 };
 /** 見出しの右クリックの面の中（目印の色は名前で引く） */
 const inMenu = (name) => {
@@ -124,16 +124,29 @@ const inMark = (name) => {
 const inCard = (name) => {
   const [k, v = ""] = name.split(/=(.*)/s), [c, x] = v.split(/\|(.*)/s), box = (s) => `:nth-match(.ll-cardwin, ${+c + 1}) ${s}`, shelf = (a) => `#llCardShelf [data-sh=${a}][data-k="${v}"]`;
   return { lr: `#llBody tr[data-i="${v}"] td:nth-child(2)`, "cd-pin": box("[data-card=pin]"), "cd-prev": box("[data-card=prev]"), "cd-next": box("[data-card=next]"), "cd-x": box("[data-card=close]"), "cd-hide": box("[data-k=hideEmpty]"),
-    "cd-design": box("[data-cf=pick]"), "cd-sib": box(`[data-k=sibs] button:nth-of-type(${x})`), "cd-tab": box(`.cfv-tab[title^=${JSON.stringify(`${x}（`)}]`), cv: box(`.cfv-sec.is-fold:has-text(${JSON.stringify(x ?? "")})`),
+    "cd-design": box("[data-cf=pick]"), "cd-sib": box(`[data-k=sibs] button:nth-of-type(${x})`), "cd-tab": box(`.cfv-tab[title^=${JSON.stringify(`${x}（`)}]`), cv: `${box(`.cfv-sec.is-fold:has-text(${JSON.stringify(x ?? "")})`)}, ${box(`.cfv-i:has(> .cfv-l:text-is(${JSON.stringify(x ?? "")}))`)}`,
     "sh-pin": shelf("pin"), "sh-front": shelf("front"), "sh-x": shelf("x"), "sh-lay": "#llCardShelf [data-sh=lay]", "sh-diff": "#llCardShelf [data-sh=diff]", "sh-all": "#llCardShelf [data-sh=all]", lay: `.lk-laymenu [data-lay="${v}"]` }[k] || null;
+};
+/** カードの設計を直す所（今の画面は、足す・保存の選びがメニュー） */
+const inCardEdit = (name) => {
+  const [k, v = ""] = name.split(/=(.*)/s), q = JSON.stringify(v), side = (s) => `.cf-side ${s}`, st = (p, a, x) => `${p} [data-${a}=${k.slice(3)}][data-v="${x}"]`;
+  if (/^ci-(fs|bold|color|bg|align|border|lab)$/.test(k)) return st(".cf-side", "st", v);
+  if (/^cl-/.test(k)) return st(".cf-look", "lk", v);
+  if (k === "ce-add" && v) return `.tpa-menu button > span:text-matches("^${v}(（|…|$)")`;
+  return { "cd-edit": `:nth-match(.ll-cardwin, ${+v + 1}) [data-cf=edit]`, "ce-add": "[data-cf=add]", "ce-look": "[data-cf=look]", "ce-undo": "[data-cf=undo]", "ce-save": "[data-cf=save]", "ce-done": "[data-cf=done]",
+    "ce-tab": "[data-tabadd]", "ce-tabname": ".cfv-tabin", "ce-tabx": ".cfv-tab[aria-selected=true] .cfv-tabx", "ce-rz": `.cfv-i.is-sel [data-rz=${v}]`, "ce-ask-drop": "[data-us=discard]", menu: `.tpa-menu button:not([disabled]):has-text(${q})`,
+    "ci-label": side("[data-sd=label]"), "ci-text": side("[data-sd=text]"), "ci-expr": side("[data-sd=expr]"), "ci-col": side("[data-sd=col]"), "ci-tab": side("[data-sd=tab]"), "ci-shut": side("[data-sd=shut]"), "ci-fold": side("[data-sd=fold]"),
+    "cs-name": "[data-sv=name]", "cs-std": "[data-sv=std]", "cs-ok": "[data-sv=ok]" }[k] || null;
 };
 /** カードの見せる値 */
 const KIND = { field: "", combo: "式 ", text: "字 ", section: "■ ", dates: "日付 " };
-const cardsOf = (l) => l.map((c) => ({ lot: c.lot, sub: c.sub.replace(/^.*（開いたときの値）$/, "一覧にない行"), pinned: c.pinned, front: c.front, sibs: c.sibs.join(","), tabs: c.tabs.map(([n, k, on]) => `${n} ${k}${on ? "*" : ""}`), design: c.design, hide: c.hide,
-  cells: c.cells.map((x) => `${KIND[x.kind]}${x.kind === "section" ? x.text : `${x.label}=${x.dates ? x.dates.map((d) => `${d.gap ? `${d.gap} ` : ""}${d.label} ${d.text.trim() || "—"}`).join("・") : x.text.replace(/\s+/g, " ").trim() || "—"}`}${x.diff ? " 違い" : ""}${x.open == null ? "" : x.open ? " 開" : " 閉"}`) }));
+const editOf = (e) => ({ name: e.name, dirty: e.dirty, undo: e.undo, sel: e.sel, at: e.at.map(([n, ...r]) => `${n} ${r}`), ask: e.ask,
+  side: e.side && { head: e.side.head, label: e.side.label, what: e.side.what, note: e.side.note, fold: e.side.head.startsWith("見出し") || e.side.head.startsWith("畳める") ? e.side.fold : null, st: Object.values({ ...e.side.st, lab: /^(列|組み)/.test(e.side.head) ? e.side.st.lab : "" }).join("|") } });
+const cardsOf = (l) => l.map((c) => ({ ...(c.edit ? { edit: editOf(c.edit) } : {}), lot: c.lot, sub: c.sub.replace(/^.*（開いたときの値）$/, "一覧にない行"), pinned: c.pinned, front: c.front, sibs: c.sibs.join(","), tabs: c.tabs.map(([n, k, on]) => `${n} ${k}${on ? "*" : ""}`), design: c.design, hide: c.hide,
+  cells: c.cells.map((x) => `${KIND[x.kind]}${x.kind === "section" ? x.text : `${x.label}=${x.dates ? x.dates.map((d) => `${d.gap ? `${d.gap} ` : ""}${d.label} ${d.text.trim() || "—"}`).join("・") : x.text.replace(/\s+/g, " ").trim() || "—"}`}${x.diff ? " 違い" : ""}${x.open == null || c.edit ? "" : x.open ? " 開" : " 閉"}`) }));
 /** 引いて置く（先の決まりは道具 scene.rs の dnd と同じ: +60 は横へ、|left・|right は先の左の端・右 1/4。hold は放さない） */
 async function drag(page, rest, hold) {
-  const [from, to0] = rest.split(">"), [, to, at] = to0.match(/^(.*?)(?:\|(left|right|end|low))?$/), box = async (n) => page.locator(sel(n) || inMenu(n) || inSlicer(n)).first().boundingBox();
+  const [from, to0] = rest.split(">"), [, to, at] = to0.match(/^(.*?)(?:\|(left|right|end|low))?$/), box = async (n) => page.locator(sel(n) || inMenu(n) || inSlicer(n) || inCard(n) || inCardEdit(n)).first().boundingBox();
   const a = await box(from), x = a.x + a.width / 2, y = a.y + a.height / 2, b = /^[+-]/.test(to) ? null : await box(to);
   const dx = b ? { left: b.x + 4, right: b.x + b.width * 0.75 }[at] ?? b.x + b.width / 2 : x + Number(to);
   await page.mouse.move(x, y);
@@ -150,9 +163,9 @@ async function press(page, st) {
   // 送るのは、比べるときに GPUI と同じ行まで送って読むので、ここではしない（送る量の決まりは画面ごとに違う）
   if (kind === "wheel" || (kind === "dnd" && /^ll-.bar/.test(rest))) return;
   if (kind === "dnd" || kind === "hold") { await drag(page, rest, kind === "hold"); await calm(page); return; }
-  if (kind === "key") { await page.keyboard.press({ escape: "Escape", enter: "Enter", f2: "F2", up: "ArrowUp", left: "ArrowLeft", right: "ArrowRight", down: "ArrowDown", "alt+up": "Alt+ArrowUp", "alt+down": "Alt+ArrowDown", "shift+f10": "Shift+F10", "ctrl+pagedown": "Control+PageDown", "ctrl+pageup": "Control+PageUp" }[rest]); await calm(page); return; }
+  if (kind === "key") { await page.keyboard.press({ escape: "Escape", enter: "Enter", f2: "F2", up: "ArrowUp", left: "ArrowLeft", right: "ArrowRight", down: "ArrowDown", "alt+up": "Alt+ArrowUp", "alt+down": "Alt+ArrowDown", "shift+f10": "Shift+F10", "ctrl+pagedown": "Control+PageDown", "ctrl+pageup": "Control+PageUp", delete: "Delete", "shift+left": "Shift+ArrowLeft", "alt+shift+left": "Alt+Shift+ArrowLeft", "ctrl+z": "Control+z", "ctrl+s": "Control+s" }[rest]); await calm(page); return; }
   const at = kind === "type" || kind === "ask" ? rest.lastIndexOf("=") : kind === "pick" ? rest.indexOf("|") : rest.length, name = rest.slice(0, at), text = rest.slice(at + 1);
-  const css = sel(name) || inMenu(name) || inPreset(name) || inFilter(name) || inSlicer(name) || inGroup(name) || inMark(name) || inCard(name);
+  const css = sel(name) || inMenu(name) || inPreset(name) || inFilter(name) || inSlicer(name) || inGroup(name) || inMark(name) || inCard(name) || inCardEdit(name);
   if (!css || !(await page.locator(css).count())) throw new Error(`押す所「${st}」がありません`);
   const el = page.locator(css).first();
   if (kind === "ask") { const yes = (d) => d.accept(text); page.on("dialog", yes); await el.click(); page.off("dialog", yes); }
@@ -160,7 +173,7 @@ async function press(page, st) {
   // 行の上はカードが覆うことがあるので、押した事だけを伝える
   else if (/^lr=/.test(name)) await el.dispatchEvent("dblclick", { ctrlKey: kind === "cdbl" });
   // 今の画面では、2 枚目のカードがカードの棚を覆う
-  else if (/^(sh-|cd-)/.test(name) && !kind) await el.dispatchEvent("click");
+  else if (/^(sh-|cd-|ce-tabx)/.test(name) && !kind) await el.dispatchEvent("click");
   else if (/^cd-design=/.test(name)) await el.selectOption(await el.evaluate((s, t) => [...s.options].find((o) => o.text.startsWith(`${t}（`)).value, text));
   else if (kind === "type") await el.fill(text);
   else if (kind === "pick") await (text.startsWith("期間:") ? el.evaluate((s, v) => { s.selectedIndex = [...s.options].findIndex((o) => o.value === v && o.dataset.kind === "time"); s.dispatchEvent(new Event("change", { bubbles: true })); }, text.slice(3)) : el.selectOption(text));
@@ -226,9 +239,14 @@ async function webOf(page, want, at) {
     const K = $("#llMarkMenu"), mark = K && !K.hidden ? { conds: [...K.querySelectorAll(".mk-cond")].map((c) => [c.querySelector("[data-c-col]").value, c.querySelector("[data-c-op]").value, c.querySelector("[data-c-val]").value]), tone: K.querySelector("[data-d-tone][aria-checked=true]").dataset.dTone, row: K.querySelector("[data-d-target]").value === "row", ok: !K.querySelector("[data-mk-make]").disabled } : null;
     const wins = [...document.querySelectorAll(".ll-cardwin")], high = Math.max(...wins.map((e) => +e.style.zIndex)), word = (e, cut) => { const x = e.cloneNode(true); x.querySelectorAll(cut).forEach((y) => y.remove()); return t(x); };
     const cell = (e) => { const k = e.className.match(/k-(\w+)/)[1], f = e.querySelector("[data-fold]"), days = () => [...e.querySelectorAll(".cfv-dates > li")].reduce((a, li) => (li.matches(".cfv-gap") ? { ...a, gap: `${t(li)} ` } : { gap: "", l: [...a.l, `${a.gap}${t(li.querySelector("small"))} ${t(li.querySelector("b"))}`] }), { gap: "", l: [] }).l.join("・");
-      return `${{ field: "", combo: "式 ", text: "字 ", section: "■ ", dates: "日付 " }[k]}${k === "section" ? word(e.querySelector(".cfv-sec"), "i, small") : `${word(e.querySelector(".cfv-l"), ".cfv-diff")}=${k === "dates" ? days() : t(e.querySelector(".cfv-v"))}`}${e.classList.contains("is-diff") ? " 違い" : ""}${f ? (f.getAttribute("aria-expanded") === "true" ? " 開" : " 閉") : ""}`; };
-    const cards = wins.map((e) => { const q = (s) => e.querySelector(s), d = q("[data-cf=pick]"); return { lot: t(q("[data-k=lot]")), sub: t(q("[data-k=sub]")).replace(/^この行はいまの一覧にありません.*/, "一覧にない行"), pinned: e.classList.contains("is-pinned"), front: +e.style.zIndex === high,
-      sibs: [...e.querySelectorAll("[data-k=sibs] button")].map((b) => b.dataset.i).join(","), tabs: [...e.querySelectorAll(".cfv-tab")].map((b) => `${b.firstChild.textContent} ${t(b.querySelector("small"))}${b.getAttribute("aria-selected") === "true" ? "*" : ""}`), design: d.selectedOptions[0].text.replace(/（[^（]*）$/, ""), hide: q("[data-k=hideEmpty]").checked, cells: [...e.querySelectorAll(".cfv-i")].map(cell) }; });
+      return `${{ field: "", combo: "式 ", text: "字 ", section: "■ ", dates: "日付 " }[k]}${k === "section" ? word(e.querySelector(".cfv-sec"), "i, small") : `${word(e.querySelector(".cfv-l"), ".cfv-diff, .cfv-tag")}=${k === "dates" ? days() : t(e.querySelector(".cfv-v"))}`}${e.classList.contains("is-diff") ? " 違い" : ""}${f ? (f.getAttribute("aria-expanded") === "true" ? " 開" : " 閉") : ""}`; };
+    const spotOf = (e) => { const [x, w] = e.style.gridColumn.match(/\d+/g), [y, h] = e.style.gridRow.match(/\d+/g); return `${x - 1},${y - 1},${w},${h}`; }, nameOf = (e) => (e.matches(".k-section") ? word(e.querySelector(".cfv-sec"), "i, small") : e.matches(".k-text") ? t(e) : word(e.querySelector(".cfv-l"), ".cfv-diff, .cfv-tag"));
+    const CF = $(".cf-side"), sd = (k) => CF.querySelector(`[data-sd=${k}]`), pressed = (k) => CF.querySelector(`[data-st=${k}][aria-pressed=true]`)?.dataset.v ?? "", hint = CF && CF.querySelector(".cf-hint");
+    const sideOf = CF && { head: t(CF.querySelector("header b")), label: sd("label")?.value || "", what: sd("col")?.value ?? sd("expr")?.value ?? sd("text")?.value ?? [...CF.querySelectorAll("[data-sd=dcol]:checked")].map((x) => x.value).join("・"), note: hint ? (hint.matches(".is-ng") ? t(hint) : t(hint.querySelector("b")).replace("（空）", "")) : "",
+      fold: sd("fold") ? [sd("fold").checked, sd("shut").checked] : null, st: ["fs", "bold", "color", "bg", "align", "lab", "border"].map(pressed).join("|") };
+    const editing = (e) => { const n = e.querySelector(".cf-name"); if (!n) return {}; const all = [...e.querySelectorAll(".cfv-i")], on = all.find((x) => x.matches(".is-sel")); return { edit: { name: n.title, dirty: !!n.querySelector("i"), undo: !e.querySelector("[data-cf=undo]").disabled, sel: on ? nameOf(on) : "", at: all.map((x) => `${nameOf(x)} ${spotOf(x)}`), ask: !!$(".us-card"), side: sideOf } }; };
+    const cards = wins.map((e) => { const q = (s) => e.querySelector(s), d = q("[data-cf=pick]"); return { ...editing(e), lot: t(q("[data-k=lot]")), sub: t(q("[data-k=sub]")).replace(/^この行はいまの一覧にありません.*/, "一覧にない行"), pinned: e.classList.contains("is-pinned"), front: +e.style.zIndex === high,
+      sibs: [...e.querySelectorAll("[data-k=sibs] button")].map((b) => b.dataset.i).join(","), tabs: [...e.querySelectorAll(".cfv-tab")].map((b) => `${b.firstChild.textContent} ${t(b.querySelector("small"))}${b.getAttribute("aria-selected") === "true" ? "*" : ""}`), design: d ? d.selectedOptions[0].text.replace(/（[^（]*）$/, "") : q(".cf-name").title, hide: !!q("[data-k=hideEmpty]")?.checked, cells: [...e.querySelectorAll(".cfv-i")].map(cell) }; });
     return { ...(cards.length ? { cards } : {}), ...(marks.length ? { marks } : {}), ...(mark ? { mark } : {}), group, slicer, sliced, preset, conds, short, filter, look, view, menu, panel, locked: heads.filter((th) => th.querySelector(".is-locked")).map(name), tints: Object.fromEntries(heads.filter((th) => th.dataset.col in tinted).map((th) => [name(th), rgb(th)])),
       count: t($("#llCount")), fresh: t($("#llFresh")), table: $("#llTable").value,
       note: note.hidden ? "" : [...note.childNodes].filter((x) => !(x.className || "").includes("ll-note-acts")).map((x) => x.textContent).join("").trim(),

@@ -3480,6 +3480,54 @@
   "desktop/ui/src/model/cards.rs#long_values_shrink_then_wrap": {
    "why": "版 3.210.0（GPUI の段 G3-5a）: 長い値は 11px まで縮めて 1 行に収め、高い項目だけ折り返し、日時は T と 00 秒を省く",
    "mutation": "版 3.210.0 に流した: 1 段の高さで入らない値も折り返す → long_values_shrink_then_wrap が FAILED"
+  },
+  "desktop/ui/src/model/cardedit.rs#items_move_and_grow_without_running_into_others": {
+   "why": "版 3.211.0（GPUI の段 G3-5b）: カードの項目は方眼の中で動き、ほかの項目と重なる所には置けず、1 手ずつ元に戻る",
+   "mutation": "版 3.211.0 に流した: ほかの項目との重なりを見ない → items_move_and_grow_without_running_into_others が FAILED"
+  },
+  "desktop/ui/src/model/cardedit.rs#new_items_go_to_the_first_free_place": {
+   "why": "版 3.211.0（GPUI の段 G3-5b）: 足した項目は、上から見て最初の空いた所に置かれて選ばれる",
+   "mutation": "版 3.211.0 に流した: ほかの項目との重なりを見ない → new_items_go_to_the_first_free_place が FAILED"
+  },
+  "desktop/ui/src/model/cardedit.rs#typing_on_in_one_field_is_one_step_back": {
+   "why": "版 3.211.0（GPUI の段 G3-5b）: 同じ欄に続けて打った字は 1 手で戻り、替わらない手は控えない",
+   "mutation": "版 3.211.0 に流した: 打つたびに控える → typing_on_in_one_field_is_one_step_back が FAILED"
+  },
+  "desktop/ui/src/model/cardedit.rs#a_removed_tab_hands_its_items_over": {
+   "why": "版 3.211.0（GPUI の段 G3-5b）: 外したタブの項目は先頭のタブの空いた所へ移り、1 枚になればタブが無い形に戻る",
+   "mutation": "版 3.211.0 に流した: 1 枚になっても項目のタブの印を残す → a_removed_tab_hands_its_items_over が FAILED"
+  },
+  "desktop/ui/src/model/cardedit.rs#changing_the_grid_keeps_the_shape": {
+   "why": "版 3.211.0（GPUI の段 G3-5b）: 方眼の数を替えても、項目の幅の割合と並びが保たれる",
+   "mutation": "版 3.211.0 に流した: 方眼の数だけ替えて項目を直さない → changing_the_grid_keeps_the_shape が FAILED"
+  },
+  "desktop/ui/src/model/cardedit.rs#combined_items_are_worked_out_by_the_core": {
+   "why": "版 3.211.0（GPUI の段 G3-5b）: 組み合わせた項目の答えは中身の式の決まりで出て、読めない式は訳が返る",
+   "mutation": "版 3.211.0 に流した: 字の列を空として渡す → combined_items_are_worked_out_by_the_core が FAILED"
+  },
+  "desktop/ui/src/model/cardedit.rs#a_same_name_in_the_same_home_is_overwritten": {
+   "why": "版 3.211.0（GPUI の段 G3-5b）: 名前を付けて保存は、同じ置き場の同じ名前だけを上書きする",
+   "mutation": "版 3.211.0 に流した: 置き場と書けるかを見ずに名前だけで上書きする → a_same_name_in_the_same_home_is_overwritten が FAILED"
+  },
+  "desktop/ui/src/model/cardedit.rs#a_date_group_never_becomes_empty": {
+   "why": "版 3.211.0（GPUI の段 G3-5b）: 日付のまとまりの列は表の並びの順に入り、最後の 1 つは外れない",
+   "mutation": "版 3.211.0 に流した: 空になる外し方も通す → a_date_group_never_becomes_empty が FAILED"
+  },
+  "desktop/ui/src/model/cards.rs#neighbours_grow_into_the_hidden_places": {
+   "why": "版 3.211.0（GPUI の段 G3-5b）: 空欄を隠した横の穴は、同じ段の隣の項目が広がって埋める",
+   "mutation": "版 3.211.0 に流した: 左へは広げない → neighbours_grow_into_the_hidden_places が FAILED"
+  },
+  "desktop/ui/src/model/cardedit.rs#the_side_stays_clear_of_the_corners": {
+   "why": "横いっぱいの項目を直すとき、項目の面が四隅のつまみを覆わない所（上・下・無ければいつもの所）に出る",
+   "mutation": "左右に掛かるかを見ない形にすると、掛からない項目でも上へ出て落ちる"
+  },
+  "desktop/ui/src/model/cardedit.rs#the_side_fits_between_the_lot_and_the_buttons": {
+   "why": "項目の面がカードの頭に掛かるとき、ロット番号と右のボタン（残す・◀・▶・×）の間へ収め、選んだ項目も覆わない（採点の 5 回目で見つかった重なり）",
+   "mutation": "項目を覆うかを見ない形（open がいつも真）にすると落ちる"
+  },
+  "desktop/src/presence.rs#unreadable_is_not_empty": {
+   "why": "版 3.211.0（Windows の CI の更新の通しで見つけた）: 画面の設定の控え（ui_state.json）を開けないとき、「設定が無い」と読んでいた。読んだ答えが空になり、その一瞬に保存が重なると、前の設定を消した形で書く。少し待って読み直し（合計 1 秒）、それでも開けなければ書かずに 500 で断る",
+   "mutation": "版 3.211.0 に流した: 直す前の作り（std::fs::read の失敗をどれも空と読む）で流す → lib の presence::tests::unreadable_is_not_empty が FAILED（left: 500・right: 200, rev 8）"
   }
  }
 }

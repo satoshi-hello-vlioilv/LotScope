@@ -3,6 +3,7 @@
 //! 今の画面（Web）の DOM の字と突き合わせる（program/tools/gpui-vm-check.mjs）。
 
 pub mod abc;
+pub mod cardedit;
 pub mod cardform;
 pub mod cards;
 // 一覧の字の決まり（セルの字・列の書式）は、中身（lotscope_core）と同じソースを使う。serde_json の型が中身とこの箱で違うので、

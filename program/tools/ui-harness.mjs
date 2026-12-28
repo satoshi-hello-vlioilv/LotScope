@@ -367,6 +367,9 @@ export async function launch() {
       // 前の頁で変えた画面の設定（サーバーの控え。スライサー・並びなど）を消して、まっさらから始める（案どうしで混ざらない）
       const saved = await (await context.request.get(`${base}/api/ui-state`)).json();
       await context.request.post(`${base}/api/ui-state`, { data: { changed: {}, removed: Object.keys(saved.keys) } });
+      // 前の頁で置いた、一覧のカードの設計も消す
+      const forms = await (await context.request.get(`${base}/api/card-forms?source=${encodeURIComponent("card:lotlist:仕掛")}`)).json();
+      for (const x of forms.items || []) await context.request.delete(`${base}/api/card-forms/${x.id}?rev=${x.rev}`, { data: {} });
       const page = await context.newPage();
       watchApi(page);
       page.on("pageerror", (e) => console.warn(`[${theme}] page error: ${e.message}`));

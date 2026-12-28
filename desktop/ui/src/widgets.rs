@@ -911,11 +911,21 @@ pub fn long_list(list: gpui::Stateful<Div>, scroll: &gpui::ScrollHandle, high: f
 /// 選びの並びを、欄（高さ h）のすぐ下に浮かべる。下に入らなければ欄の上へ出す（欄を覆うと、開いた所の指の下に選びが来て、
 /// 続けて押すと違う物を選ぶ）。欄の左下・2 下の、大きさの無い箱の子に置く。
 pub fn drop_list(h: f32, list: impl IntoElement, priority: usize) -> AnyElement {
+    drop_at(h, list, priority, false)
+}
+
+/// 右の端を欄の右の端にそろえて浮かべる（欄の右下の、大きさの無い箱の子に置く）。
+pub fn drop_right(h: f32, list: impl IntoElement, priority: usize) -> AnyElement {
+    drop_at(h, list, priority, true)
+}
+
+fn drop_at(h: f32, list: impl IntoElement, priority: usize, right: bool) -> AnyElement {
     let field = Bounds::new(point(px(0.), u(-h - 2.)), size(px(1.), u(h)));
     deferred(
         anchored()
             .position_mode(AnchoredPositionMode::Local)
-            .attach(field, Anchor::BottomLeft)
+            .attach(field, if right { Anchor::BottomRight } else { Anchor::BottomLeft })
+            .anchor(if right { Anchor::TopRight } else { Anchor::TopLeft })
             .offset(point(px(0.), u(2.)))
             .snap_to_window_with_margin(px(8.))
             .child(list),

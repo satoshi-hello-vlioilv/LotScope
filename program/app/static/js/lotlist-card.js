@@ -317,8 +317,9 @@
   }
   async function stopEdit(force = false) {
     if (!ED) return true;
+    const card = ED.card;      // 「保存せずに進む」は、聞いている間に ED を空にする
     if (!force && dirty() && !(await TPA.unsaved.leave("list", "デザインを直すのを終える"))) return false;
-    const card = ED.card; ED = null; closeSide();
+    ED = null; closeSide();
     renderAll(); card.el.focus({ preventScroll: true });
     return true;
   }

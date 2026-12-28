@@ -3,12 +3,14 @@
 //! 決まり（置き場・並べ方・項目の見せる値）は model::cards、設計の形は model::cardform。ここは描くことと、押した・引いたことを渡すだけ。
 //! 後ろの一覧は触れたまま。「残す」にしたカードは残り、次のダブルクリックは新しいカードに開く（Ctrl＋ダブルクリックはいつも新しく）。
 
+use super::cardedit::{Edit, Leave, MORE};
 use super::colpanel::{edges, float_head, round_btn};
 use super::dnd::listen;
 use super::list::ListView;
 use super::listgroup::BAND;
 use crate::api::{api, q};
 use crate::memo;
+use crate::model::cardedit as ce;
 use crate::model::cardform::{builtins, Body, Design, Kind, Style};
 use crate::model::cards::{self, Cell, Seen};
 use crate::model::colpanel::{dragged, inside, Frame, Rect};
@@ -19,8 +21,8 @@ use crate::model::tabs;
 use crate::probe::{self, Row};
 use crate::theme::{fs, mix, pal, u, GAP, HEADER_H};
 use crate::widgets::{
-    alpha, checkbox, drop_list, drop_shadow, hex, line, long_list, path_fill, path_icon, pop_box, rows_high, select_box, select_group,
-    select_list, select_opt, text_w,
+    alpha, checkbox, drop_list, drop_shadow, ghost_btn, hex, line, long_list, path_fill, path_icon, pop_box, rows_high, select_box,
+    select_group, select_list, select_opt, text_w,
 };
 use gpui::prelude::*;
 use gpui::{
@@ -41,7 +43,7 @@ const DIFF: &str = "tpa.lotlist.cardDiff.v1";
 const PICK: &str = "tpa.lotlist.cardForm.v1";
 const FOLD: &str = "tpa.lotlist.cardFold.v1";
 /// 頭・タブ・足の段の高さと、本文の余白（横・縦）
-const HEAD: f32 = 42.;
+pub(super) const HEAD: f32 = 42.;
 const TABS: f32 = 36.;
 const FOOT: f32 = 42.;
 const PAD: (f32, f32) = (14., 10.);
@@ -55,7 +57,7 @@ const PIN_FILL: &str = "M8 3L12 3L12 8.5L14.5 12L5.5 12L8 8.5Z";
 const PIN_TILT: &str = "M12.8 2.9L17.1 7.2M13.5 3.6L9.6 7.5L5.4 8.2L11.8 14.6L12.5 10.4L16.4 6.5M8.6 11.4L4.7 15.3";
 
 /// 色の鍵 → 色（字・地・見出しの線）
-fn ink_of(key: &str) -> u32 {
+pub(super) fn ink_of(key: &str) -> u32 {
     match key {
         "muted" => pal::MUTED,
         "blue" => 0x2b5a8a,
@@ -67,7 +69,7 @@ fn ink_of(key: &str) -> u32 {
         _ => pal::INK,
     }
 }
-fn bg_of(key: &str) -> u32 {
+pub(super) fn bg_of(key: &str) -> u32 {
     match key {
         "pale" => 0xf6f9fb,
         "blue" => 0xeaf1fa,
@@ -79,7 +81,7 @@ fn bg_of(key: &str) -> u32 {
         _ => pal::SURFACE,
     }
 }
-fn accent_of(key: &str) -> u32 {
+pub(super) fn accent_of(key: &str) -> u32 {
     match key {
         "teal" => 0x2f7d78,
         "green" => 0x3f7d55,
@@ -90,26 +92,57 @@ fn accent_of(key: &str) -> u32 {
     }
 }
 
-struct Card {
-    no: u32,
+pub(super) struct Card {
+    pub no: u32,
     /// 出している行（一覧から消えても、開いたときの値のまま）と、一覧での番号
-    row: Value,
+    pub row: Value,
     idx: Option<usize>,
     /// 読んでいない行へ進んだ: 届いたら出す
     wait: Option<usize>,
     sibs: Vec<usize>,
     pinned: bool,
     z: u32,
-    rect: Rect,
-    tab: String,
-    focus: FocusHandle,
-    scroll: ScrollHandle,
+    pub rect: Rect,
+    pub tab: String,
+    pub focus: FocusHandle,
+    pub scroll: ScrollHandle,
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Pop {
+pub(super) enum Pop {
     Design(u32),
     Lays,
+    /// 直しているカード: 項目を足す・全体の見栄え・保存
+    Add(u32),
+    Look(u32),
+    Save(u32),
+}
+
+/// 項目を置く所の寸法。
+pub(super) struct Plan {
+    /// 左の余白・横の間・縦の間・上の余白・1 升の幅（間を含む）
+    pub side: f32,
+    pub gx: f32,
+    pub gap: f32,
+    pub top: f32,
+    pub unit: f32,
+    tops: Vec<f32>,
+    row: f32,
+    /// 中身の高さ
+    all: f32,
+}
+
+impl Plan {
+    /// 段の上の位置（無い段は、ふつうの高さで続くとして）。
+    pub fn at(&self, y: usize) -> f32 {
+        let last = self.tops.len() - 1;
+        self.tops[y.min(last)] + y.saturating_sub(last) as f32 * self.row
+    }
+
+    /// 高さ px にいちばん近い段の境。
+    pub fn row_at(&self, px: f32) -> usize {
+        (0..).find(|y| px < (self.at(*y) + self.at(*y + 1)) / 2.).unwrap_or(0)
+    }
 }
 
 /// 置いた設計（表ごと）
@@ -117,25 +150,31 @@ enum Pop {
 struct Forms {
     list: Vec<Design>,
     standard: String,
+    /// 置ける所を決める物（ログイン ID・共有へ書けるか）
+    head: Value,
 }
 
 /// 開いているカードの全体。
 #[derive(Default)]
 pub(super) struct Cards {
-    open: Vec<Card>,
+    pub open: Vec<Card>,
     serial: u32,
     z: u32,
     forms: BTreeMap<String, Forms>,
     grab: Option<(u32, &'static str, Point<Pixels>, Rect)>,
-    pop: Option<Pop>,
+    pub pop: Option<Pop>,
     pick: ScrollHandle,
     screen: (f32, f32),
+    /// 設計を直している所・前のカードへ焦点を戻す印・次に直し始めるカード
+    pub edit: Option<Edit>,
+    pub refocus: bool,
+    pub start: Option<u32>,
 }
 
 impl Cards {
     pub fn clear(&mut self) {
         self.open.clear();
-        self.pop = None;
+        (self.pop, self.edit) = (None, None);
     }
 
     /// まだ読んでいない、カードが待っている行。
@@ -147,11 +186,11 @@ impl Cards {
         self.open.iter().max_by_key(|c| c.z)
     }
 
-    fn at(&mut self, no: u32) -> Option<&mut Card> {
+    pub fn at(&mut self, no: u32) -> Option<&mut Card> {
         self.open.iter_mut().find(|c| c.no == no)
     }
 
-    fn raise(&mut self, no: u32) {
+    pub fn raise(&mut self, no: u32) {
         self.z += 1;
         let z = self.z;
         if let Some(c) = self.at(no) {
@@ -165,6 +204,9 @@ impl Cards {
 pub struct Vm {
     pub lot: String,
     pub sub: String,
+    /// 狭い頭に出す短い形（「5 行目」）
+    #[serde(skip)]
+    row: String,
     pub pinned: bool,
     pub front: bool,
     /// 同じロットの行（一覧の番号）
@@ -173,6 +215,8 @@ pub struct Vm {
     pub design: String,
     pub hide: bool,
     pub cells: Vec<Cell>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub edit: Option<ce::Vm>,
     #[serde(skip)]
     rows: usize,
     #[serde(skip)]
@@ -181,14 +225,14 @@ pub struct Vm {
     tab_ids: Vec<String>,
 }
 
-fn screen(w: &Window) -> (f32, f32) {
+pub(super) fn screen(w: &Window) -> (f32, f32) {
     let s = w.viewport_size();
     (s.width.as_f32(), s.height.as_f32())
 }
 
 impl ListView {
     /// この表のカードの設計の鍵（覚えと、置いた設計の両方で使う）。
-    fn card_key(&self) -> String {
+    pub(super) fn card_key(&self) -> String {
         crate::model::list::target(&self.table)
     }
 
@@ -323,7 +367,16 @@ impl ListView {
         }
     }
 
-    fn card_close(&mut self, no: u32, w: &mut Window, cx: &mut Cx) {
+    /// 閉じる（直している途中で変更があれば、先に聞く）。
+    fn card_close(&mut self, no: u32, cx: &mut Cx) {
+        if self.ce_of(no).is_some() {
+            self.ce_leave(Leave::Close(no), cx);
+        } else {
+            self.card_shut(no, cx);
+        }
+    }
+
+    pub(super) fn card_shut(&mut self, no: u32, cx: &mut Cx) {
         if let [last] = &self.card.open[..] {
             let r = last.rect;
             self.card_keep(r, cx);
@@ -338,19 +391,22 @@ impl ListView {
                 (c.rect.1, c.rect.3) = (c.rect.1 - by, c.rect.3 + by);
             }
         }
-        let next = self.card.front().map_or(self.focus.clone(), |c| c.focus.clone());
-        w.focus(&next, cx);
+        self.card.refocus = true;
         cx.notify();
     }
 
-    /// Esc: 開いている面 → 前のカードの順に閉じる。
-    pub(super) fn card_esc(&mut self, w: &mut Window, cx: &mut Cx) -> bool {
+    /// Esc: 開いている面 → 直している所 → 前のカードの順に閉じる。
+    pub(super) fn card_esc(&mut self, cx: &mut Cx) -> bool {
         if self.card.pop.take().is_some() {
+            self.card.refocus = true;
             cx.notify();
             return true;
         }
         let Some(no) = self.card.front().map(|c| c.no) else { return false };
-        self.card_close(no, w, cx);
+        if self.ce_of(no).is_some() {
+            return self.ce_esc(cx);
+        }
+        self.card_close(no, cx);
         true
     }
 
@@ -377,7 +433,12 @@ impl ListView {
     fn card_key_down(&mut self, no: u32, e: &KeyDownEvent, w: &mut Window, cx: &mut Cx) -> bool {
         let (k, m) = (e.keystroke.key.as_str(), e.keystroke.modifiers);
         if k == "escape" {
-            return self.card_esc(w, cx);
+            return self.card_esc(cx);
+        }
+        if self.ce_of(no).is_some() {
+            if let Some(done) = self.ce_key(e, w, cx) {
+                return done;
+            }
         }
         if m.control && matches!(k, "pageup" | "pagedown") {
             self.card_tab(no, if k == "pageup" { -1 } else { 1 }, cx);
@@ -417,10 +478,19 @@ impl ListView {
     /// 置いた設計を読む（表ごとに 1 回）。
     fn card_forms(&mut self, cx: &mut Cx) {
         let key = self.card_key();
-        if self.card.forms.contains_key(&key) {
-            return;
+        let mut first = false;
+        self.card.forms.entry(key).or_insert_with(|| {
+            first = true;
+            Forms::default()
+        });
+        if first {
+            self.card_load(|_, _| {}, cx);
         }
-        self.card.forms.insert(key.clone(), Forms::default());
+    }
+
+    /// 置いた設計を読み直して、届いたら after。
+    pub(super) fn card_load(&mut self, after: impl FnOnce(&mut Self, &mut Cx) + 'static, cx: &mut Cx) {
+        let key = self.card_key();
         let task = api(cx).send_keep(cx, "GET", "/api/card-forms", q(&[("source", &format!("card:{key}"))]), Value::Null);
         cx.spawn(async move |this, cx| {
             let Ok(d) = task.await else { return };
@@ -433,9 +503,14 @@ impl ListView {
                     scope: scope_name(x["scope"].as_str().unwrap_or("")).into(),
                     standard: x["standard"].as_bool().unwrap_or(false),
                     body: Body::read(&x["body"]),
+                    home: x["scope"].as_str().unwrap_or("").into(),
+                    edit: x["canEdit"].as_bool().unwrap_or(false),
+                    rev: x["rev"].as_i64().unwrap_or(0),
                 };
                 let list = d["items"].as_array().into_iter().flatten().map(one).collect();
-                me.card.forms.insert(key, Forms { list, standard: id(&d["standardId"]) });
+                let standard = id(&d["standardId"]);
+                me.card.forms.insert(key, Forms { list, standard, head: d });
+                after(me, cx);
                 cx.notify();
             });
         })
@@ -455,12 +530,16 @@ impl ListView {
     }
 
     /// 選べる設計（置いた物 → 組み込み）。
-    fn designs(&self) -> Vec<Design> {
+    pub(super) fn designs(&self) -> Vec<Design> {
         let own = self.card.forms.get(&self.card_key()).map(|f| f.list.clone()).unwrap_or_default();
         own.into_iter().chain(builtins(&self.card_cols(), &self.cond.dates)).collect()
     }
 
-    fn design_now<'a>(&self, all: &'a [Design]) -> Option<&'a Design> {
+    pub(super) fn ce_head(&self) -> &Value {
+        self.card.forms.get(&self.card_key()).map_or(&Value::Null, |f| &f.head)
+    }
+
+    pub(super) fn design_now<'a>(&self, all: &'a [Design]) -> Option<&'a Design> {
         let key = self.card_key();
         let mine = tabs::memo(&self.ui_state, PICK)[&key].as_str().unwrap_or("").to_string();
         let std = self.card.forms.get(&key).map_or("", |f| f.standard.as_str());
@@ -468,7 +547,7 @@ impl ListView {
         by(&mine).or(by(std)).or(by("b:standard"))
     }
 
-    fn design_pick(&mut self, id: &str, cx: &mut Cx) {
+    pub(super) fn design_pick(&mut self, id: &str, cx: &mut Cx) {
         let mut all = tabs::memo(&self.ui_state, PICK);
         if !all.is_object() {
             all = json!({});
@@ -516,9 +595,10 @@ impl ListView {
     fn card_tab(&mut self, no: u32, by: isize, cx: &mut Cx) {
         let all = self.designs();
         let Some(d) = self.design_now(&all) else { return };
-        let ts = d.body.tabs();
+        let body = self.ce_of(no).map_or(&d.body, |e| &e.d.body).clone();
+        let ts = body.tabs();
         let Some(c) = self.card.at(no).filter(|_| !ts.is_empty()) else { return };
-        let now = d.body.tab_of(&c.tab);
+        let now = body.tab_of(&c.tab);
         let k = ts.iter().position(|t| t.id == now).unwrap_or(0) as isize;
         c.tab = ts[(k + by).rem_euclid(ts.len() as isize) as usize].id.clone();
         cx.notify();
@@ -541,10 +621,16 @@ impl ListView {
         let shut = d.body.shut(&tabs::memo(&self.ui_state, FOLD)[self.fold_key(&d.id)]);
         let (hide, front) = (self.card_hides(), self.card.front().map(|c| c.no));
         let one = |c: &Card| {
-            let see = Seen { text: &|k| l.shown(&c.row, k), label: &|k| l.label(k).to_string(), diff: &diff, hide };
-            let (cells, rows) = cards::cells(&d.body, &c.tab, &shut, &see);
-            let now = d.body.tab_of(&c.tab);
-            let held = |id: &str| d.body.in_tab(id).iter().filter(|it| it.kind != Kind::Section).count();
+            // 直しているカードは下書きを、畳まず・空欄も隠さずに出し、下に空いた段を足す
+            let edit = self.ce_of(c.no).map(|e| &e.d.body);
+            let (body, none) = (edit.unwrap_or(&d.body), BTreeSet::new());
+            let (hide, shut) = if edit.is_some() { (false, &none) } else { (hide, &shut) };
+            let calc = |x: &str| self.ce_calc(x, &c.row);
+            let see = Seen { text: &|k| l.shown(&c.row, k), label: &|k| l.label(k).to_string(), calc: &calc, diff: &diff, hide };
+            let (cells, rows) = cards::cells(body, &c.tab, shut, &see);
+            let rows = if edit.is_some() { rows + MORE } else { rows };
+            let now = body.tab_of(&c.tab);
+            let held = |id: &str| body.in_tab(id).iter().filter(|it| it.kind != Kind::Section).count();
             let lot = raw(&c.row, &self.lot);
             let sub = match c.idx {
                 Some(i) => format!("{} / {} 行目", num((i + 1) as f64), num(self.pages.count as f64)),
@@ -554,16 +640,18 @@ impl ListView {
             Vm {
                 lot: if lot.trim().is_empty() { "（ロット番号なし）".into() } else { lot },
                 sub,
+                row: c.idx.map_or(String::new(), |i| format!("{} 行目", num((i + 1) as f64))),
                 pinned: c.pinned,
                 front: front == Some(c.no),
                 sibs: if c.sibs.len() > 1 { c.sibs.clone() } else { Vec::new() },
-                tabs: d.body.tabs().iter().map(|t| (t.name.clone(), held(&t.id), t.id == now)).collect(),
-                tab_ids: d.body.tabs().iter().map(|t| t.id.clone()).collect(),
-                design: d.name.clone(),
+                tabs: body.tabs().iter().map(|t| (t.name.clone(), held(&t.id), t.id == now)).collect(),
+                edit: self.ce_vm(c.no),
+                tab_ids: body.tabs().iter().map(|t| t.id.clone()).collect(),
+                design: self.ce_of(c.no).map_or(&d.name, |e| &e.d.from.name).clone(),
                 hide,
                 cells,
                 rows,
-                body: Body { items: Vec::new(), tabs: Vec::new(), ..d.body.clone() },
+                body: Body { items: Vec::new(), tabs: Vec::new(), ..body.clone() },
             }
         };
         self.card.open.iter().map(one).collect()
@@ -642,7 +730,7 @@ impl ListView {
             let name = name.tooltip(tip("このカードを前に出します")).on_click(cx.listener(move |me, _, w, cx| me.card_front(no, w, cx)));
             let x = div().id(id("sh-x")).flex().items_center().pl(u(4.)).pr(u(9.)).h_full().cursor_pointer().child("×");
             let x = x.text_color(hex(pal::MUTED)).tooltip(tip("このカードを閉じます"));
-            let x = x.on_click(cx.listener(move |me, _, w, cx| me.card_close(no, w, cx)));
+            let x = x.on_click(cx.listener(move |me, _, _, cx| me.card_close(no, cx)));
             let chip = div().flex().flex_none().items_center().h(u(26.)).rounded(u(999.)).border(px(if on { 2. } else { 1. }));
             let chip = chip.border_color(hex(if on { pal::H_INPUT } else { 0xc9d8e8 })).bg(hex(pal::SURFACE)).text_size(u(fs::SM));
             let chip = chip.font_weight(FontWeight::BOLD).text_color(hex(pal::H_INPUT));
@@ -676,16 +764,14 @@ impl ListView {
             memo::set(cx, &mut me.ui_state, DIFF, &json!(on));
             cx.notify();
         }));
-        let all = btn("sh-all", false).child(line("全部閉じる")).on_click(cx.listener(|me, _, w, cx| {
-            me.card.clear();
-            w.focus(&me.focus.clone(), cx);
-            cx.notify();
+        let all = btn("sh-all", false).child(line("全部閉じる")).on_click(cx.listener(|me, _, _, cx| {
+            me.ce_leave(Leave::All, cx);
         }));
         let d = d.child(div().flex_1(), None).child(lays, None).child(diff, Some("sh-diff".into())).child(all, Some("sh-all".into()));
         Some(d.sideways().done().bg(hex(0xf4f8fc)))
     }
 
-    fn card_pop(&mut self, p: Pop, cx: &mut Cx) {
+    pub(super) fn card_pop(&mut self, p: Pop, cx: &mut Cx) {
         self.card.pop = if self.card.pop == Some(p) { None } else { Some(p) };
         cx.notify();
     }
@@ -725,7 +811,7 @@ impl ListView {
     }
 
     /// 面の外を押したら閉じる（開いたボタンの上は、ボタンに任せる）。
-    fn pop_off(&self, btn: impl Into<SharedString>, cx: &mut Cx) -> Hand {
+    pub(super) fn pop_off(&self, btn: impl Into<SharedString>, cx: &mut Cx) -> Hand {
         let btn = btn.into();
         Box::new(cx.listener(move |me, e: &MouseDownEvent, _, cx| {
             let b = cx.try_global::<probe::Probes>().and_then(|p| p.0.get(btn.as_ref()).copied());
@@ -739,6 +825,13 @@ impl ListView {
     /* ---------- カードの窓 ---------- */
 
     pub(super) fn card_boxes(&mut self, w: &mut Window, cx: &mut Cx) -> Option<AnyElement> {
+        if let Some(no) = self.card.start.take() {
+            self.ce_start(no, w, cx);
+        }
+        if std::mem::take(&mut self.card.refocus) {
+            let next = self.card.front().map_or(&self.focus, |c| &c.focus).clone();
+            w.focus(&next, cx);
+        }
         if self.card.open.is_empty() {
             return None;
         }
@@ -752,6 +845,10 @@ impl ListView {
         let mut out = div().absolute().inset_0();
         for k in order {
             out = out.child(self.card_box(k, &vms[k], w, cx));
+        }
+        out = out.children(self.ce_side(&vms, w, cx));
+        if self.ce_dragging() {
+            out = out.child(self.ce_listen(cx));
         }
         if self.card.grab.is_some() {
             let (a, b) = (cx.entity(), cx.entity());
@@ -768,7 +865,9 @@ impl ListView {
         let (no, (x, y, cw, ch)) = (c.no, c.rect);
         let edge = if vm.pinned || vm.front && self.card.open.len() > 1 { pal::H_INPUT } else { 0x9fb4c2 };
         let tabs = !vm.tabs.is_empty();
-        let high = ch - 2. - HEAD - FOOT - if tabs { TABS } else { 0. };
+        let edit = self.ce_of(no);
+        let foot = if edit.is_some() { Self::ce_bar_high(cw) } else { FOOT };
+        let high = ch - 2. - HEAD - foot - if tabs { TABS } else { 0. };
         div()
             .absolute()
             .left(u(x))
@@ -786,6 +885,8 @@ impl ListView {
                 }
                 cx.notify();
             }))
+            // 描き直す前に放しても、掴んだままにしない
+            .on_mouse_up(MouseButton::Left, cx.listener(|me, _, _, cx| me.ce_drop(cx)))
             .on_key_down(cx.listener(move |me, e: &KeyDownEvent, w, cx| {
                 if me.card_key_down(no, e, w, cx) {
                     cx.stop_propagation();
@@ -800,9 +901,12 @@ impl ListView {
             .text_size(u(13.))
             .text_color(hex(pal::INK))
             .child(self.card_head(k, vm, w, cx))
-            .children(tabs.then(|| self.card_tabs(k, vm, cx)))
+            .children(tabs.then(|| self.card_tabs(k, vm, w, cx)))
             .child(self.card_body(k, vm, (cw - 2., high), w, cx))
-            .child(self.card_foot(k, vm, w, cx))
+            .child(match edit {
+                Some(e) => self.ce_bar(e, cw, w, cx),
+                None => self.card_foot(k, vm, w, cx),
+            })
             .child(corner())
             .children(edges(|d, e| d.on_mouse_down(MouseButton::Left, self.card_grab(no, e, cx))))
     }
@@ -824,6 +928,8 @@ impl ListView {
         }
         if show.sub {
             d = d.child(sub, None);
+        } else if show.row && !vm.row.is_empty() {
+            d = d.child(line(vm.row.clone()).flex_none().text_size(u(12.5)).text_color(faint), None);
         }
         if show.sibs > 0 {
             // 多いときは、いま見ている行のまわりだけ
@@ -867,13 +973,14 @@ impl ListView {
         let back = step("cd-prev", "◀", "一覧の前の行（←）", -1, at.is_some_and(|i| i > 0), cx);
         let next = step("cd-next", "▶", "一覧の次の行（→）", 1, at.is_some_and(|i| i + 1 < self.pages.count), cx);
         let x = stop(round_btn(eid("cd-x"), "×", false)).tooltip(tip("このカードを閉じる（Esc）"));
-        let x = x.on_click(cx.listener(move |me, _, w, cx| me.card_close(no, w, cx)));
+        let x = x.on_click(cx.listener(move |me, _, _, cx| me.card_close(no, cx)));
         let d = d.child(div().flex_1(), None).child(pin, named("cd-pin")).child(back, named("cd-prev")).child(next, named("cd-next"));
         d.child(x, named("cd-x")).sideways().done().on_mouse_down(MouseButton::Left, self.card_grab(no, "move", cx))
     }
 
-    fn card_tabs(&self, k: usize, vm: &Vm, cx: &mut Cx) -> Div {
+    fn card_tabs(&self, k: usize, vm: &Vm, w: &Window, cx: &mut Cx) -> Div {
         let no = self.card.open[k].no;
+        let edit = vm.edit.is_some();
         let row = div().flex().flex_none().h(u(TABS)).px(u(10.)).border_b_1().border_color(hex(pal::LINE)).overflow_hidden();
         let mut row = Row::new(row);
         for (i, ((name, n, on), id)) in vm.tabs.iter().zip(&vm.tab_ids).enumerate() {
@@ -884,6 +991,10 @@ impl ListView {
             } else {
                 count.bg(hex(pal::INPUT_SOFT)).text_color(hex(pal::H_INPUT))
             };
+            if let Some(f) = self.ce_tab_field(id, w, cx).filter(|_| edit) {
+                row = row.child(div().px(u(6.)).child(f), Some("ce-tabname".into()));
+                continue;
+            }
             let id = id.clone();
             let t = div().id((SharedString::from(format!("cd-tab{no}")), i)).flex().items_center().gap(u(6.)).h_full().px(u(12.));
             let t = t.border_b_3().border_color(line_c).text_size(u(13.5)).text_color(hex(ink)).cursor_pointer();
@@ -897,15 +1008,38 @@ impl ListView {
                 cx.notify();
             }));
             row = row.child(t, Some(probe::id("cd-tab", Some(&format!("{k}|{name}")))));
+            if edit && *on {
+                // いまのタブだけに、名前を変える・外すを付ける
+                let small = |id: &'static str, t: &'static str| {
+                    let d = div().id(id).flex().items_center().h_full().px(u(6.)).text_size(u(12.)).cursor_pointer();
+                    let d = d.border_b_3().border_color(alpha(pal::SURFACE, 0.));
+                    d.text_color(hex(pal::MUTED)).hover(|s| s.bg(hex(pal::INPUT_SOFT)).text_color(hex(pal::INK))).child(line(t))
+                };
+                let (a, b) = (vm.tab_ids[i].clone(), vm.tab_ids[i].clone());
+                let name = small("ce-tabre", "名前を変える").tooltip(tip("このタブの名前を変えます"));
+                let name = name.on_click(cx.listener(move |me, _, w, cx| me.ce_rename(&a, w, cx)));
+                let x = small("ce-tabx", "×").tooltip(tip("このタブを外します（中の項目は隣のタブへ移ります）"));
+                let x = x.on_click(cx.listener(move |me, _, _, cx| me.ce_drop_tab(&b, cx)));
+                row = row.child(name, Some("ce-tabre".into())).child(x, Some("ce-tabx".into()));
+            }
+        }
+        if edit && vm.tabs.len() < ce::TABS {
+            let add =
+                div().id("ce-tab").flex().items_center().h_full().px(u(12.)).text_size(u(13.)).cursor_pointer().child(line("＋ タブ"));
+            let add = add.border_b_3().border_color(alpha(pal::SURFACE, 0.));
+            let add = add.font_weight(FontWeight::BOLD).text_color(hex(pal::H_INPUT)).hover(|s| s.bg(hex(pal::INPUT_SOFT)));
+            row = row.child(add.on_click(cx.listener(|me, _, w, cx| me.ce_add_tab(w, cx))), Some("ce-tab".into()));
         }
         row.sideways().done()
     }
 
     fn card_foot(&self, k: usize, vm: &Vm, w: &Window, cx: &mut Cx) -> Div {
-        let (no, key) = (self.card.open[k].no, k.to_string());
+        let (no, key, wide) = (self.card.open[k].no, k.to_string(), self.card.open[k].rect.2);
+        // 狭いカードでは「デザイン」の字を省き、選ぶ欄を縮める（「デザインを直す」がカードの外へ出ない）
+        let (named, pick_w) = (wide >= 560., (wide - 284.).clamp(110., 200.));
         let open = self.card.pop == Some(Pop::Design(no));
         let all = if open { self.designs() } else { Vec::new() };
-        let sel = select_box(vm.design.clone(), open).id(SharedString::from(format!("cd-design{no}"))).w(u(200.)).cursor_pointer();
+        let sel = select_box(vm.design.clone(), open).id(SharedString::from(format!("cd-design{no}"))).w(u(pick_w)).cursor_pointer();
         let sel = sel.on_click(cx.listener(move |me, _, _, cx| me.card_pop(Pop::Design(no), cx)));
         let field = probe::id("cd-design", Some(&key));
         let mut d = Row::new(div().relative().flex_none()).child(sel, Some(field.clone())).done();
@@ -941,18 +1075,32 @@ impl ListView {
             .items_center()
             .gap(u(8.))
             .h(u(FOOT))
-            .px(u(PAD.0))
+            .pl(u(PAD.0))
+            // 右下の角は、大きさを変えるつまみの分を空ける
+            .pr(u(18.))
             .border_t_1()
             .border_color(hex(pal::LINE))
             .rounded_b(u(11.));
-        let row = Row::new(row.bg(hex(pal::SURFACE_2))).child(word("デザイン"), None).child(d, None);
-        row.child(div().w(u(6.)), None).child(hide, Some(probe::id("cd-hide", Some(&key)))).sideways().done()
+        let mut row = Row::new(row.bg(hex(pal::SURFACE_2)));
+        if named {
+            row = row.child(word("デザイン"), None);
+        }
+        let row = row.child(d, None);
+        let edit = ghost_btn("デザインを直す").h(u(28.)).px(u(11.)).id(SharedString::from(format!("cd-edit{no}"))).cursor_pointer();
+        let edit = edit.tooltip(tip("項目の場所・大きさ・見た目を、このカードの上で直します"));
+        let edit = edit.on_click(cx.listener(move |me, _, w, cx| me.ce_start(no, w, cx)));
+        let row = row.child(hide, Some(probe::id("cd-hide", Some(&key)))).child(div().flex_1(), None);
+        row.child(edit, Some(probe::id("cd-edit", Some(&key)))).sideways().done()
     }
 
     /* ---------- 項目 ---------- */
 
-    fn card_body(&self, k: usize, vm: &Vm, (cw, high): (f32, f32), w: &Window, cx: &mut Cx) -> Div {
+    /// 項目を置く寸法（中の幅と高さは、カードの大きさから）。
+    pub(super) fn card_plan(&self, k: usize, vm: &Vm) -> Plan {
         let (c, b) = (&self.card.open[k], &vm.body);
+        let (cw, ch) = (c.rect.2 - 2., c.rect.3);
+        let foot = if vm.edit.is_some() { Self::ce_bar_high(c.rect.2) } else { FOOT };
+        let high = ch - 2. - HEAD - foot - if vm.tabs.is_empty() { 0. } else { TABS };
         let gap: f32 = match b.theme.density.as_str() {
             "compact" => 4.,
             "roomy" => 12.,
@@ -967,17 +1115,27 @@ impl ListView {
         // 送り棒の溝は、はみ出すときだけ空ける
         let wide = cw - 2. * side - if all > high { 10. } else { 0. };
         let unit = (wide + gx) / b.cols.max(1) as f32;
-        let mut inner = Row::new(div().relative().w(u(cw - 10.)).h(u(all)));
+        Plan { side, gx, gap, top, unit, tops, row: b.row as f32 + gap, all }
+    }
+
+    fn card_body(&self, k: usize, vm: &Vm, (cw, high): (f32, f32), w: &Window, cx: &mut Cx) -> Div {
+        let (c, b, p) = (&self.card.open[k], &vm.body, self.card_plan(k, vm));
+        let Plan { side, gx, gap, top, unit, all, .. } = p;
+        let edit = vm.edit.is_some();
+        let mut inner = Row::new(div().relative().w(u(cw - 10.)).h(u(if edit { all.max(high) } else { all })));
+        inner = inner.child(div().absolute().inset_0().children(edit.then(|| self.ce_grid(&p, b.cols, vm.cells.is_empty()))), None);
         for x in &vm.cells {
             let it = &x.it;
-            let (from, to) = (tops[x.y], tops[(x.y + it.h.max(1)).min(vm.rows)]);
+            let (from, to) = (p.at(x.y), p.at((x.y + it.h.max(1)).min(vm.rows)));
             let size = (unit * it.w.max(1) as f32 - gx, to - from - gap);
             let d = self.card_cell(k, x, b, size, w, cx);
             let d = div().absolute().left(u(side + unit * it.x as f32)).top(u(top + from)).w(u(size.0)).h(u(size.1)).child(d);
+            let d = d.children(edit.then(|| self.ce_grip(k, it, cx)));
             let name = if it.kind == Kind::Section { &x.text } else { &x.label };
             inner = inner.child(d, Some(probe::id("cv", Some(&format!("{k}|{name}")))));
         }
-        let none = vm.cells.is_empty().then(|| div().p(u(18.)).text_color(hex(pal::MUTED)).child("値のある項目がありません。"));
+        let inner = inner.child(div().children(self.ce_ghost(&p).filter(|_| edit)), None);
+        let none = (vm.cells.is_empty() && !edit).then(|| div().p(u(18.)).text_color(hex(pal::MUTED)).child("値のある項目がありません。"));
         let list = div().id(SharedString::from(format!("cd-body{}", c.no))).h(u(high)).child(inner.done()).children(none);
         div().flex_none().h(u(high)).bg(hex(pal::SURFACE_2)).child(long_list(list, &c.scroll, high))
     }
@@ -988,13 +1146,20 @@ impl ListView {
         let r = b.theme.radius as f32;
         let ink = if st.color.is_empty() { None } else { Some(ink_of(&st.color)) };
         if it.kind == Kind::Section {
-            let size = if matches!(st.fs.as_str(), "l" | "xl") { 15. } else { 12.5 };
-            let d = div().size_full().flex().items_end();
-            let h = div().flex().w_full().items_center().gap(u(6.)).pb(u(3.)).px(u(2.)).border_b_2().border_color(hex(mix(
-                pal::SURFACE_2,
-                acc,
-                0.35,
-            )));
+            let size = match st.fs.as_str() {
+                "s" => 11.5,
+                "l" => 15.,
+                "xl" => 17.,
+                _ => 12.5,
+            };
+            let d = div().size_full().flex().items_end().line_height(u(size * 1.25));
+            let h = aligned(div().flex().w_full(), &st.align)
+                .items_center()
+                .gap(u(6.))
+                .pb(u(3.))
+                .px(u(2.))
+                .border_b_2()
+                .border_color(hex(mix(pal::SURFACE_2, acc, 0.35)));
             let h = h.text_size(u(size)).font_weight(FontWeight::EXTRA_BOLD).text_color(hex(ink.unwrap_or(acc)));
             let Some(open) = x.open else { return d.child(h.child(line(x.text.clone()))).into_any_element() };
             let id = it.id.clone();
@@ -1002,7 +1167,10 @@ impl ListView {
                 line(format!("{n} 項目を畳んでいます")).text_size(u(11.5)).font_weight(FontWeight::NORMAL).text_color(hex(pal::MUTED))
             });
             let h = h.id(SharedString::from(format!("cd-fold{k}-{id}"))).cursor_pointer().hover(|s| s.bg(hex(pal::INPUT_SOFT)));
-            let h = h.child(line(if open { "▼" } else { "▶" }).text_size(u(9.))).child(line(x.text.clone())).children(held);
+            // 直している間は開いて見せるので、はじめは畳む印を字で添える
+            let shut = (it.shut && self.ce_of(self.card.open[k].no).is_some())
+                .then(|| line("はじめは畳む").text_size(u(11.5)).font_weight(FontWeight::NORMAL).text_color(hex(pal::MUTED)));
+            let h = h.child(line(if open { "▼" } else { "▶" }).text_size(u(9.))).child(line(x.text.clone())).children(held).children(shut);
             let h = h.tooltip(tip("押すたびに畳む・開く（この PC に覚えます）"));
             return d.child(h.on_click(cx.listener(move |me, _, _, cx| me.card_fold(&id, cx)))).into_any_element();
         }
@@ -1046,7 +1214,10 @@ impl ListView {
             .pl(u(left))
             .children(bar.map(|c| div().absolute().left(u(-1.)).top(u(r.min(6.))).bottom(u(r.min(6.))).w(u(4.)).rounded(u(2.)).bg(hex(c))));
         if it.kind == Kind::Text {
-            return boxed.items_center().text_size(u(13.5)).child(div().min_w_0().child(x.text.clone())).into_any_element();
+            return aligned(boxed, &st.align)
+                .items_center()
+                .child(part_of(div().min_w_0(), st).when(st.bold, |d| d.font_weight(FontWeight::BOLD)).child(x.text.clone()))
+                .into_any_element();
         }
         let label = |size: f32| {
             let l = div().flex().flex_none().min_w_0().items_center().gap(u(6.)).text_size(u(size)).font_weight(FontWeight::BOLD);
@@ -1054,7 +1225,7 @@ impl ListView {
             l.text_color(hex(pal::MUTED)).child(line(word).min_w_0().text_ellipsis()).children(x.diff.then(diff_chip))
         };
         if it.kind == Kind::Dates {
-            return boxed.flex_col().justify_center().gap(u(4.)).child(label(12.)).child(date_row(x, acc)).into_any_element();
+            return boxed.flex_col().justify_center().gap(u(4.)).child(label(12.)).child(date_row(x, acc, st)).into_any_element();
         }
         let (body, cut) = value_box(x, st, acc, (size.0 - left - px_ - 2. * thick, size.1 - 2. * thick - 3.), &label, w, boxed);
         // 縮めた・折り返した値は、指を置くと元の字で読める
@@ -1068,6 +1239,8 @@ impl ListView {
 struct Head {
     of: bool,
     sub: bool,
+    /// sub を省いても残す、短い「5 行目」
+    row: bool,
     pin: bool,
     word: bool,
     sibs: usize,
@@ -1075,15 +1248,29 @@ struct Head {
 
 impl Head {
     fn fit(vm: &Vm, n: usize, wide: f32, w: &Window) -> Self {
-        let mut h = Self { of: n > 1, sub: true, pin: true, word: true, sibs: vm.sibs.len().min(SIBS) };
+        let mut h = Self { of: n > 1, sub: true, row: false, pin: true, word: true, sibs: vm.sibs.len().min(SIBS) };
         let word = |on: bool, t: &str, size: f32| if on { text_w(w, t, size, true) + 10. } else { 0. };
         let used = |h: &Self| {
             let sibs = if h.sibs > 0 { word(h.word, "同じロット 88 行", 12.) + h.sibs as f32 * 31. + 6. } else { 0. };
             let pin = 46. + word(h.pin, if vm.pinned { "残しています" } else { "残す" }, 12.5);
-            22. + word(true, &vm.lot, 18.) + word(h.of, "8 / 8 枚", 12.) + word(h.sub, &vm.sub, 12.5) + sibs + pin + 3. * 40. + 10.
+            22. + word(true, &vm.lot, 18.)
+                + word(h.of, "8 / 8 枚", 12.)
+                + word(h.sub, &vm.sub, 12.5)
+                + word(h.row, &vm.row, 12.5)
+                + sibs
+                + pin
+                + 3. * 40.
+                + 10.
         };
-        let cuts: [fn(&mut Self); 6] =
-            [|h| h.of = false, |h| h.sub = false, |h| h.pin = false, |h| h.word = false, |h| h.sibs = h.sibs.min(3), |h| h.sibs = 0];
+        let cuts: [fn(&mut Self); 7] = [
+            |h| h.of = false,
+            |h| (h.sub, h.row) = (false, true),
+            |h| h.pin = false,
+            |h| h.word = false,
+            |h| h.sibs = h.sibs.min(3),
+            |h| h.sibs = 0,
+            |h| h.row = false,
+        ];
         for cut in cuts {
             if used(&h) <= wide {
                 break;
@@ -1121,7 +1308,7 @@ fn pin_tip(on: bool) -> &'static str {
     }
 }
 
-fn tip(words: impl Into<SharedString>) -> impl Fn(&mut Window, &mut gpui::App) -> gpui::AnyView + 'static {
+pub(super) fn tip(words: impl Into<SharedString>) -> impl Fn(&mut Window, &mut gpui::App) -> gpui::AnyView + 'static {
     let words = words.into();
     move |w, cx| Tooltip::new(words.clone()).build(w, cx)
 }
@@ -1132,8 +1319,8 @@ fn diff_chip() -> Div {
 }
 
 /// 日付のまとまり: 日付の順の札と、間の日数。
-fn date_row(x: &Cell, acc: u32) -> Div {
-    let mut d = div().flex().flex_wrap().items_center().gap(u(4.));
+fn date_row(x: &Cell, acc: u32, st: &Style) -> Div {
+    let mut d = aligned(div(), &st.align).flex().flex_wrap().items_center().gap(u(4.));
     for p in &x.dates {
         if !p.gap.is_empty() {
             let gap = div().flex().flex_none().gap(u(3.)).px(u(2.)).text_size(u(11.5)).text_color(hex(pal::MUTED));
@@ -1151,10 +1338,30 @@ fn date_row(x: &Cell, acc: u32) -> Div {
             .rounded(u(7.))
             .bg(hex(pal::SURFACE_2));
         let c = c.child(line(p.label.clone()).text_size(u(11.)).font_weight(FontWeight::BOLD).text_color(hex(pal::MUTED)));
-        let t = line(if none { "—".to_string() } else { p.text.clone() }).text_size(u(13.5)).font_weight(FontWeight::BOLD);
-        d = d.child(c.child(t.text_color(hex(if none { pal::FAINT } else { pal::INK }))));
+        let t = part_of(line(if none { "—".to_string() } else { p.text.clone() }), st).font_weight(FontWeight::BOLD);
+        d = d.child(c.child(t.when(none, |t| t.text_color(hex(pal::FAINT)))));
     }
     d
+}
+
+/// 揃え（左・中・右）を、横に並べる箱に。
+fn aligned(d: Div, align: &str) -> Div {
+    match align {
+        "center" => d.justify_center(),
+        "right" => d.justify_end(),
+        _ => d,
+    }
+}
+
+/// 決まった文と、日付のまとまりの日付の字（大きさ・色）。
+fn part_of(d: Div, st: &Style) -> Div {
+    let size = match st.fs.as_str() {
+        "s" => 12.,
+        "l" => 16.,
+        "xl" => 20.,
+        _ => 13.5,
+    };
+    d.text_size(u(size)).text_color(hex(if st.color.is_empty() { pal::INK } else { ink_of(&st.color) }))
 }
 
 /// 名前と値を、置き方（上・下・枠の上・左・両端・札・続ける・出さない）で組む。返す bool は、値を縮めた・折り返したか。
@@ -1192,7 +1399,13 @@ fn value_box(x: &Cell, st: &Style, acc: u32, (wide, high): (f32, f32), label: &d
     let v = div().min_w_0().max_w_full().text_size(u(size)).line_height(u(if wrap { size * cards::LINE } else { base * 1.25 }));
     let v = v.font_weight(if st.bold { FontWeight::EXTRA_BOLD } else { FontWeight::SEMIBOLD });
     let v = if wrap { v.max_h(u(high)).overflow_hidden() } else { v.whitespace_nowrap().overflow_hidden().text_ellipsis() };
-    let ink = if st.color.is_empty() { pal::INK } else { ink_of(&st.color) };
+    let ink = if x.it.kind == Kind::Combo && x.text == cards::UNREAD {
+        pal::DANGER
+    } else if st.color.is_empty() {
+        pal::INK
+    } else {
+        ink_of(&st.color)
+    };
     let v =
         if empty { v.font_weight(FontWeight::NORMAL).text_color(hex(pal::FAINT)).child("—") } else { v.text_color(hex(ink)).child(text) };
     let cut = !empty && (wrap || size < base);

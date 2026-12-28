@@ -428,7 +428,7 @@ impl ListView {
     /// 表を替える（並べ替えは、その表の覚えに入れ替わる。検索はそのまま）。
     pub(super) fn choose(&mut self, table: String, cx: &mut Context<Self>) {
         self.pick_table = false;
-        if table != self.table {
+        if table != self.table && !self.ce_holds(cx) {
             self.table = table;
             memo::set(cx, &mut self.ui_state, "tpa.lotlist.table.v1", &Value::from(self.table.as_str()));
             self.sorts = self.kept();
@@ -1084,7 +1084,8 @@ impl Render for ListView {
             status = status.child(line(self.say.clone()).text_color(hex(pal::DANGER)).text_size(u(fs::SM)), None);
         }
 
-        if !self.told.0.is_empty() {
+        // カードを直している間の知らせは、直しているカードの足元に出す（目のある所）
+        if !self.told.0.is_empty() && self.card.edit.is_none() {
             let ok = line(self.told.0.clone()).text_color(hex(pal::LL_TEAL_DARK)).text_size(u(fs::SM)).font_weight(FontWeight::BOLD);
             status = status.child(ok, Some("llTold".into()));
         }
@@ -1199,8 +1200,7 @@ impl Render for ListView {
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|me, e: &gpui::KeyDownEvent, w, cx| {
                 let key = e.keystroke.key.as_str();
-                if key == "escape"
-                    && (me.cond_esc(w, cx) || me.mark_esc(w, cx) || me.slicer_esc(cx) || me.group_esc(cx) || me.card_esc(w, cx))
+                if key == "escape" && (me.cond_esc(w, cx) || me.mark_esc(w, cx) || me.slicer_esc(cx) || me.group_esc(cx) || me.card_esc(cx))
                     || me.look_key(key, cx)
                     || key == "escape" && me.head_esc(cx)
                 {

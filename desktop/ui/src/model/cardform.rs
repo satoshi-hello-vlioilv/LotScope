@@ -23,6 +23,11 @@ fn has(c: &str, words: &[&str]) -> bool {
     words.iter().any(|w| c.contains(w))
 }
 
+/// 長い字の入る列。
+pub fn long(c: &str) -> bool {
+    has(c, &LONG)
+}
+
 /// 名前から見て日付の列。
 pub fn date_like(c: &str) -> bool {
     has(c, &DATE_WORDS) || c.ends_with('日')
@@ -294,7 +299,7 @@ fn families(cols: &[String]) -> Vec<(String, Vec<(String, String)>)> {
 }
 
 /// 選べる設計（組み込み・置いた物）。
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Design {
     pub id: String,
     pub name: String,
@@ -303,6 +308,10 @@ pub struct Design {
     pub scope: String,
     pub standard: bool,
     pub body: Body,
+    /// 置いた物: 置き場の鍵・上書きできるか・版の番号
+    pub home: String,
+    pub edit: bool,
+    pub rev: i64,
 }
 
 /// 組み込みを組む係（項目の名を通しの番号で付ける。描くたびに変わらない）。
@@ -333,12 +342,17 @@ fn big() -> Style {
     st(|s| (s.fs, s.bold) = ("l".into(), true))
 }
 
-/// いちばん先に見る物（不良名）だけ赤く大きく。
+/// いちばん先に見る物（不良名。無ければ先頭）を大きく。赤いのは不良名だけ。
 fn emphasize(items: &mut [Item]) {
-    let k = items.iter().position(|x| has(&x.col, &["不良名", "異常名", "不良"])).unwrap_or(0);
-    if let Some(it) = items.get_mut(k) {
-        it.st = Style { color: "red".into(), ..big() };
+    let k = items.iter().position(|x| bad(&x.col));
+    if let Some(it) = items.get_mut(k.unwrap_or(0)) {
+        it.st = Style { color: if k.is_some() { "red" } else { "" }.into(), ..big() };
     }
+}
+
+/// 赤く出す列（不良の名）。
+fn bad(c: &str) -> bool {
+    has(c, &["不良名", "異常名", "不良"])
 }
 
 fn grouped(list: &[String]) -> Vec<(&'static str, Vec<String>)> {
@@ -365,7 +379,7 @@ impl Maker {
     fn flow(&mut self, list: &[(String, String)], per: usize, y0: usize, st: &Style, span: usize) -> Flow {
         let (mut out, mut x, mut y, w) = (Vec::new(), 0, y0, span / per);
         for (col, label) in list {
-            let long = has(col, &LONG);
+            let long = long(col);
             if long && x > 0 {
                 (x, y) = (0, y + 1);
             }
@@ -450,7 +464,7 @@ pub fn builtins(cols: &[String], dates: &[String]) -> Vec<Design> {
     let fold = m.sectioned(cols, true, 0).0;
     let rest = m.plain(cols.get(3..).unwrap_or(&[]), 4, 3, &Style::default(), 12).0;
     let key = |(i, c): (usize, &String), m: &mut Maker| {
-        let st = Style { fs: "xl".into(), bold: true, color: if i > 0 { "" } else { "red" }.into(), ..Style::default() };
+        let st = Style { fs: "xl".into(), bold: true, color: if i == 0 && bad(c) { "red" } else { "" }.into(), ..Style::default() };
         Item { id: m.id(), col: c.clone(), x: i * 4, w: 4, h: 2, st, ..Item::default() }
     };
     let mut keys: Vec<Item> = cols.iter().take(3).enumerate().map(|x| key(x, &mut m)).collect();
@@ -495,6 +509,7 @@ pub fn builtins(cols: &[String], dates: &[String]) -> Vec<Design> {
         scope: "組み込み".into(),
         standard: false,
         body,
+        ..Design::default()
     };
     all.into_iter().map(one).collect()
 }
