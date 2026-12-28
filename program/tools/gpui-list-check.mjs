@@ -1,5 +1,6 @@
 // 評価関数（開発用。版 3.199.0。GPUI 移し 段 G3）: GPUI の一覧の見せる値を、今の Web の画面の DOM の字と突き合わせる。
-//   node program/tools/gpui-list-check.mjs [--bless] [--only 字] [--web-shots フォルダ]
+//   node program/tools/gpui-list-check.mjs [大きさ…] [--bless] [--only 字] [--web-shots フォルダ]
+//   大きさ（1728x1152 など）を渡すと、その大きさだけを比べる（CI は大きさごとに分けて並べる）。無ければ全部
 // 前に組んでおく物: cd desktop && cargo build --example ui_serve && cargo build -p lotscope-ui --example vm_dump（TPA_VM_DUMP で替えられる）
 //
 // 筋書きの表 program/tests/fixtures/gpui_list_acts.json の筋書きごとに、両方の画面で同じ印を押し、押した後の字を大きさごとに比べる:
@@ -25,6 +26,11 @@ const DESKTOP = path.resolve(PROGRAM, "..", "desktop");
 const EXE = process.env.TPA_VM_DUMP || path.join(DESKTOP, "target", "debug", "examples", os.platform() === "win32" ? "vm_dump.exe" : "vm_dump");
 const DOC = JSON.parse(fs.readFileSync(ACTS_FILE, "utf8")), ACTS = DOC.acts.filter((a) => !ONLY || a.name.includes(ONLY));
 if (BLESS && ONLY) { console.log("NG  --only と --bless は一緒に使えません（焼いた答えは全部の筋書きで書く）"); process.exit(1); }
+
+const ALL = DOC.sizes, SIZES = argv.filter((a) => /^\d+x\d+$/.test(a));
+if (SIZES.some((s) => !ALL.includes(s))) { console.log(`NG  筋書きの表に無い大きさ: ${SIZES.filter((s) => !ALL.includes(s)).join("・")}（ある物: ${ALL.join("・")}）`); process.exit(1); }
+if (SIZES.length) DOC.sizes = SIZES;
+if (BLESS && SIZES.length) { console.log("NG  大きさと --bless は一緒に使えません（焼いた答えは全部の大きさで書く）"); process.exit(1); }
 
 let n = 0, bad = 0;
 const check = (name, ds) => { n++; if (ds.length) { bad++; console.log(`NG  ${name}\n    ${JSON.stringify(ds.slice(0, 8)).slice(0, 1600)}`); } else console.log(`OK  ${name}`); };
