@@ -758,6 +758,8 @@ pub struct PopIn {
     pub vf: Vf,
     pub sel: Option<String>,
     pub list: Option<OfList>,
+    /// 計算列の値（元の列の値の組で絞る）
+    pub made: Option<super::made::Combos>,
 }
 
 impl PopIn {
@@ -765,7 +767,16 @@ impl PopIn {
     pub fn open(owner: Owner, column: &str, date: bool, filters: &Value) -> Self {
         let (picked, conds) = from_filters(column, filters);
         let had = filters.as_array().into_iter().flatten().any(|f| s(&f["column"]) == column);
-        PopIn { owner, column: column.into(), label: column.into(), had, vf: Vf::new(picked, conds, date, false), sel: None, list: None }
+        PopIn {
+            owner,
+            column: column.into(),
+            label: column.into(),
+            had,
+            vf: Vf::new(picked, conds, date, false),
+            sel: None,
+            list: None,
+            made: None,
+        }
     }
 
     /// 見せる値。
@@ -777,7 +788,8 @@ impl PopIn {
             label: self.label.clone(),
             state: v.state.clone(),
             clear: self.had || v.clear,
-            ok: !none,
+            // 計算列は、値の組を読み終えるまで選びを当てられない
+            ok: !none && !(self.made.as_ref().is_some_and(super::made::Combos::wait) && self.vf.result().picked.is_some()),
             sel: self.sel.clone(),
             list: self.list.clone(),
             vf: v,
@@ -786,7 +798,10 @@ impl PopIn {
 
     /// 答え → この列の条件（key … 値のまとめ方）。
     pub fn answer(&self, r: &Answer, key: &str) -> Vec<Value> {
-        to_filters(&self.column, r, key)
+        match (&self.made, &r.picked) {
+            (Some(m), Some(p)) => vec![m.filter(&self.column, p)],
+            _ => to_filters(&self.column, r, key),
+        }
     }
 
     /// OK の答え（持ち主の条件のうち、この列の物を入れ替える。列の並びは保つ: 直した列はもとの位置に）。

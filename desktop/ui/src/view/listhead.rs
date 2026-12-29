@@ -17,7 +17,7 @@ use gpui_component::tooltip::Tooltip;
 use std::time::Duration;
 
 /// 覚えの名。
-pub(super) const KEY: &str = "tpa.lotlist.layout.v1";
+pub(super) const KEY: &str = crate::model::list::LAYOUTS;
 /// 見出しを引き始める指の動き（押しただけ・少しぶれた押下は並べ替え〈昇順・降順〉のまま）。
 const START: f32 = 5.;
 /// 表の端で引いている間、横へ送る間隔。

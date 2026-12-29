@@ -20,6 +20,8 @@ pub mod pal {
     pub const INK: u32 = 0x1b2733;
     pub const MUTED: u32 = 0x5d6b77;
     pub const FAINT: u32 = 0x8995a0;
+    /// 目立たせない値の字（白い地で 4.5 以上の明暗の差）
+    pub const QUIET: u32 = 0x6b7883;
     pub const ON_FILL: u32 = 0xffffff;
     // データの種類（見出しの色帯・グラフの系列）: 入力・仕掛＝藍、転写・作業実績＝青緑、ピッチ＝緑、基礎＝灰藍
     pub const H_INPUT: u32 = 0x3f6591;

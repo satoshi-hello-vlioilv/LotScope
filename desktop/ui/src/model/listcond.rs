@@ -134,6 +134,11 @@ pub fn values_of(d: &Value) -> (Vec<Val>, bool) {
     (d["values"].as_array().into_iter().flatten().map(one).collect(), d["truncated"] == true)
 }
 
+/// 計算列の値の並び。
+pub fn made_values(c: &super::made::Combos) -> (Vec<Val>, bool) {
+    (c.vals.iter().map(|v| Val { value: v.value.clone(), label: v.value.clone(), count: Some(v.count) }).collect(), c.cut)
+}
+
 /// 条件の並びの 1 つ（列の見出し・条件の字・固定か）。
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Chip {

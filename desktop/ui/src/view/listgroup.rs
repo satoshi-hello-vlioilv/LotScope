@@ -102,7 +102,7 @@ pub struct Vm {
 
 impl ListView {
     pub(super) fn arrange(&self) -> Arrange {
-        Arrange::of(&self.ui_state, &self.table, &self.names, &self.lot)
+        Arrange::of(&self.ui_state, &self.table, &self.raw, &self.lot)
     }
 
     /// 効いている並べ替え（段が先。見出しの印に使う）。
@@ -562,7 +562,7 @@ impl ListView {
     pub(super) fn columns_named(&self, q: &str) -> Vec<String> {
         let (l, q) = (self.layout(), q.trim().to_lowercase());
         let hit = |c: &String| [c, l.label(c)].iter().any(|t| t.to_lowercase().contains(&q));
-        l.visible(&self.names, &self.lot).into_iter().chain(l.hidden(&self.names, &self.lot)).filter(hit).collect()
+        l.visible(&self.raw, &self.lot).into_iter().chain(l.hidden(&self.raw, &self.lot)).filter(hit).collect()
     }
 
     /// 段に足す列の並び（欄の高さ h のすぐ下に出す）。

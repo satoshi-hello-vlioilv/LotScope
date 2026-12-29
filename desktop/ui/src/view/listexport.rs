@@ -83,6 +83,7 @@ impl ListView {
             (0..total.div_ceil(le::PAGE)).map(|p| self.page_query(p, le::PAGE, more.clone().into_iter().collect())).collect();
         let layout = self.layout();
         let cols = layout.visible(&self.names, &self.lot);
+        let made = self.made.again(&layout, &self.raw);
         let mut job =
             Job { title: String::new(), cols, layout, lot: self.lot.clone(), rules, hits, rows: Vec::new(), conds: self.export_words() };
         let (api, hold, loaded) = (api(cx), api(cx).hold(), self.loaded);
@@ -105,7 +106,8 @@ impl ListView {
                     }
                     Ok(mut d) => {
                         job.hits.take(&d, p * le::PAGE, false);
-                        if let Value::Array(rows) = d["rows"].take() {
+                        if let Value::Array(mut rows) = d["rows"].take() {
+                            rows.iter_mut().for_each(|r| made.fill(r));
                             job.rows.extend(rows);
                         }
                         continue;

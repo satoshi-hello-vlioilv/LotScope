@@ -3564,6 +3564,126 @@
   "desktop/ui/src/model/setfile.rs#columns_of_other_lists_are_kept_whole": {
    "why": "表示列を読むとき、この一覧の分は下書きに、ほかの一覧の分は知っている項目だけの全部の形で覚えに足し、この一覧の覚えは替えない",
    "mutation": "ほかの一覧の分を読んだ形のまま覚えると落ちる"
+  },
+  "desktop/ui/src/model/made.rs#made_columns_answer_like_the_window": {
+   "why": "版 3.214.0（GPUI の段 G3-7a）: 計算列の答えが窓の式の係と同じ（小数の誤差は 10 桁で丸める・作り替えた列は [この列] に元の値を渡す）",
+   "mutation": "版 3.214.0 に流した: 小数の誤差を丸めない → made_columns_answer_like_the_window が FAILED"
+  },
+  "desktop/ui/src/model/made.rs#made_values_are_counted_by_what_the_list_shows": {
+   "why": "版 3.214.0（GPUI の段 G3-7a）: 絞り込みの値の候補は、一覧に出る字（書式を当てた後）で数える",
+   "mutation": "版 3.214.0 に流した: 値を数えるときに書式を当てない → made_values_are_counted_by_what_the_list_shows が FAILED"
+  },
+  "desktop/ui/src/model/made.rs#made_columns_ask_the_server_with_what_they_read": {
+   "why": "版 3.214.0（GPUI の段 G3-7a）: 計算列の絞り・並べ替えは、式が使う列の値の組を窓に尋ねる。使う列が多すぎれば、できないと言う",
+   "mutation": "版 3.214.0 に流した: ほかの計算列を表示名で使う式で、その列の式を一緒に渡さない → made_columns_ask_the_server_with_what_they_read が FAILED"
+  },
+  "desktop/ui/src/model/colpanel.rs#columns_are_made_copied_and_dropped": {
+   "why": "版 3.214.0（GPUI の段 G3-7a）: 作った列はすぐ見える（絞りを外す）・複製と削除で名前と並びが壊れない",
+   "mutation": "版 3.214.0 に流した: 列を作ったときに絞りを外さない → columns_are_made_copied_and_dropped が FAILED"
+  },
+  "desktop/ui/src/model/colpanel.rs#the_making_step_reads_the_formula": {
+   "why": "版 3.214.0（GPUI の段 G3-7a）: 「この列の作り方」の段の札が、式の様子（元の値のまま・式で作る・作り替え・誤り）を言う",
+   "mutation": "版 3.214.0 に流した: 誤りのある式を「式で作る列」と言う → the_making_step_reads_the_formula が FAILED"
+  },
+  "desktop/ui/src/model/colpanel.rs#the_announced_change_can_be_undone_once": {
+   "why": "版 3.214.0（GPUI の段 G3-7a）: 「元に戻す」は、いま出ている知らせの変更だけを戻す",
+   "mutation": "版 3.214.0 に流した: 別の知らせに替わった後も戻す → the_announced_change_can_be_undone_once が FAILED"
+  },
+  "desktop/ui/src/model/colpanel.rs#broken_and_rewritten_columns_are_marked_in_the_lines": {
+   "why": "版 3.214.0（GPUI の段 G3-7a）: 左の一覧で、作った列・作り替えた列・式に誤りのある列が見分けられる",
+   "mutation": "版 3.214.0 に流した: 作った列にも作り替えの印を付ける → broken_and_rewritten_columns_are_marked_in_the_lines が FAILED"
+  },
+  "desktop/ui/src/model/colpanel.rs#a_formula_being_written_is_not_called_broken": {
+   "why": "版 3.214.0（GPUI の段 G3-7a）: 書いている途中の式を誤りと言わない。誤りなら、どの字の前に何が要るかを言う",
+   "mutation": "版 3.214.0 に流した: 打っていない間も「書きかけ」と言う → a_formula_being_written_is_not_called_broken が FAILED"
+  },
+  "desktop/ui/src/model/colpanel.rs#a_new_column_is_saved_under_its_name": {
+   "why": "版 3.214.0（GPUI の段 G3-7a）: 新しい列は、付けた名前で保存する。ほかの覚えが使う名前とはぶつけない",
+   "mutation": "版 3.214.0 に流した: ほかの覚えが使う列の名も替える → a_new_column_is_saved_under_its_name が FAILED"
+  },
+  "desktop/ui/src/model/colpanel.rs#a_form_starts_with_columns_that_fit": {
+   "why": "版 3.214.0（GPUI の段 G3-7a）: 「式の形」は、形に合う種類の列（時間の差なら日付）で始まる",
+   "mutation": "版 3.214.0 に流した: 「時間の差」を、並びの先頭の列で始める → a_form_starts_with_columns_that_fit が FAILED"
+  },
+  "desktop/ui/src/model/colpanel.rs#the_step_that_opens_fits_the_column": {
+   "why": "版 3.214.0（GPUI の段 G3-7a）: 作った列を選ぶと「この列の作り方」、元の列なら「見せ方」が開く",
+   "mutation": "版 3.214.0 に流した: 作った列を選んでも「見せ方」を開く → the_step_that_opens_fits_the_column が FAILED"
+  },
+  "desktop/ui/src/model/fxfuncs.rs#the_functions_are_the_ones_the_window_knows": {
+   "why": "版 3.214.0（GPUI の段 G3-7a）: 関数の一覧が、窓の式の係と今の画面の候補に、過不足なくそろう",
+   "mutation": "版 3.214.0 に流した: 関数を 1 つ書き忘れる → the_functions_are_the_ones_the_window_knows が FAILED"
+  },
+  "desktop/ui/src/model/fxfuncs.rs#the_function_being_written_is_found_at_the_caret": {
+   "why": "版 3.214.0（GPUI の段 G3-7a）: カーソルの所で書いている関数の説明を出す（列の名前・字の中のかっこは数えない）",
+   "mutation": "版 3.214.0 に流した: 列の名前の中のかっこを数える → the_function_being_written_is_found_at_the_caret が FAILED"
+  },
+  "desktop/ui/src/model/fxfuncs.rs#functions_are_found_by_what_they_do": {
+   "why": "版 3.214.0（GPUI の段 G3-7a）: 関数を、使いみちの字でも探せる",
+   "mutation": "版 3.214.0 に流した: 説明の字で探さない → functions_are_found_by_what_they_do が FAILED"
+  },
+  "desktop/ui/src/model/rules.rs#rules_answer_like_the_web": {
+   "why": "版 3.215.0（GPUI の段 G3-7c）: 読み替えルールの条件（14 の比べ方・かつ／または・かっこ・式）を式に直した字が、今の画面の lotlist-rules.js と同じ",
+   "mutation": "版 3.215.0 に流した: 空欄かを、空白を除かずに見る → rules_answer_like_the_web が FAILED"
+  },
+  "desktop/ui/src/model/rules.rs#a_rule_gives_the_first_row_that_fits_with_its_color": {
+   "why": "版 3.215.0（GPUI の段 G3-7c）: 上から順に見て、最初に当てはまった行の字と色だけを使う。知らない色は付けない",
+   "mutation": "版 3.215.0 に流した: 知らない色にも色を付ける → a_rule_gives_the_first_row_that_fits_with_its_color が FAILED"
+  },
+  "desktop/ui/src/model/rules.rs#conditions_are_read_in_words_and_edited_in_place": {
+   "why": "版 3.215.0（GPUI の段 G3-7c）: 条件の読み方（かつ が先に結ぶ所を ［ ］ で示す）と、深いかっこの中の条件を足す・消す・包む",
+   "mutation": "版 3.215.0 に流した: かつ が先に結ぶ所を ［ ］ で示さない → conditions_are_read_in_words_and_edited_in_place が FAILED"
+  },
+  "desktop/ui/src/model/ruled.rs#a_rule_is_built_and_tried_on_the_loaded_rows": {
+   "why": "版 3.215.0（GPUI の段 G3-7c）: ルールを組みながら読み込んだ行で試した件数・字が替わり、名前なし・同じ名前・誤りのある式は、直す欄を指して断る",
+   "mutation": "版 3.215.0 に流した: 足した行を「どれにも当てはまらないとき」の下に置く → a_rule_is_built_and_tried_on_the_loaded_rows が FAILED"
+  },
+  "desktop/ui/src/model/ruled.rs#fields_follow_the_tree": {
+   "why": "版 3.215.0（GPUI の段 G3-7c）: 打つ欄が条件の入れ子と 1 対 1。元の値の無い列（ルールで作る列）には「この列」を出さない",
+   "mutation": "版 3.215.0 に流した: 元の値の無い列でも「この列」を左辺にする → fields_follow_the_tree が FAILED"
+  },
+  "desktop/ui/src/model/ruled.rs#a_column_made_by_a_rule_follows_the_rule": {
+   "why": "版 3.215.0（GPUI の段 G3-7c）: ルールで作る列は、ルールを直すと式も替わる。元のデータの列は式で作り替えない",
+   "mutation": "版 3.215.0 に流した: 元のデータの列までルールの式で作り替える → a_column_made_by_a_rule_follows_the_rule が FAILED"
+  },
+  "desktop/ui/src/model/made.rs#rules_decide_what_the_list_shows": {
+   "why": "版 3.215.0（GPUI の段 G3-7c）: 一覧の字・並べ替え・絞り込みが、読み替えの前と後を取り違えない（「表示の値」で比べるときは書式の後の字）",
+   "mutation": "版 3.215.0 に流した: 「表示の値」で比べるときに元の値で比べる → rules_decide_what_the_list_shows が FAILED"
+  },
+  "desktop/ui/src/model/fcalc.rs#the_sentence_breaks_between_phrases": {
+   "why": "版 3.215.0（GPUI の段 G3-7b）: 部品の文は、句の切れ目でだけ折り返す（計算の印と次の項を離さない）",
+   "mutation": "版 3.215.0 に流した: 計算の印と、続く項の間で折り返す → the_sentence_breaks_between_phrases が FAILED"
+  },
+  "desktop/ui/src/model/colpanel.rs#parts_and_the_formula_stay_together": {
+   "why": "版 3.215.0（GPUI の段 G3-7b）: 部品を直すと、式の中の同じ所だけが替わる（前後に書いた字は残る）",
+   "mutation": "版 3.215.0 に流した: 形を替えたとき、前に入れた部品を残したまま差し込む → parts_and_the_formula_stay_together が FAILED"
+  },
+  "desktop/ui/src/model/fcalc.rs#what_the_sentence_leaves_unsaid_is_noted": {
+   "why": "版 3.215.0（GPUI の段 G3-7b）: 文に出ない決まり（空の項は 0 とみなす 等）を、当たるときだけ添える",
+   "mutation": "版 3.215.0 に流した: 空欄を出す形でも「空の項」と言う → what_the_sentence_leaves_unsaid_is_noted が FAILED"
+  },
+  "desktop/ui/src/model/colpanel.rs#a_rule_turns_into_the_same_formula": {
+   "why": "版 3.215.0（GPUI の段 G3-7c）: 「式に替える」は読み替えを外してから同じ意味の式を入れ、1 回で元に戻せる",
+   "mutation": "版 3.215.0 に流した: 式に替えても読み替えを外さない（二重に読み替わる） → a_rule_turns_into_the_same_formula が FAILED"
+  },
+  "desktop/ui/src/model/colpanel.rs#a_new_column_takes_the_name_of_its_rule": {
+   "why": "版 3.215.0（GPUI の段 G3-7c）: ルールで作った新しい列は、名が無ければルールの名になる（手で付けた名・保存した列・同じ名があるときは替えない）",
+   "mutation": "版 3.215.0 に流した: 手で付けた名も、ルールの名で上書きする → a_new_column_takes_the_name_of_its_rule が FAILED"
+  },
+  "desktop/ui/src/model/conv.rs#tables_find_their_columns_like_the_web": {
+   "why": "版 3.216.0（GPUI の段 G3-7d）: 変換表を一覧の列に当てる計画（列の名の見比べ・作り替える／足す・入れ子の表）が、今の画面の conversions.js と同じ",
+   "mutation": "版 3.216.0 に流した: 半角・全角の違う列の名を見つけない → tables_find_their_columns_like_the_web が FAILED"
+  },
+  "desktop/ui/src/model/conv.rs#applying_puts_columns_in_place_and_only_once": {
+   "why": "版 3.216.0（GPUI の段 G3-7d）: 当てると、作り替えは同じ列の式に、足す列は決めた置き場に入る。もう当てた表は数えない",
+   "mutation": "版 3.216.0 に流した: 当てた表を、もう一度当てられる物として数える → applying_puts_columns_in_place_and_only_once が FAILED"
+  },
+  "desktop/ui/src/model/conv.rs#the_strip_counts_only_what_is_picked": {
+   "why": "版 3.216.0（GPUI の段 G3-7d）: 帯の数とボタンの字は、選んだ表だけを数える。当てられない表は足りない列を言う",
+   "mutation": "版 3.216.0 に流した: 外した表の列まで数える → the_strip_counts_only_what_is_picked が FAILED"
+  },
+  "desktop/ui/src/model/conv.rs#a_table_is_told_in_a_few_words": {
+   "why": "版 3.216.0（GPUI の段 G3-7d）: 選ぶ行に、表の中身を短く言う（コードの組・出す値の並び・式）",
+   "mutation": "版 3.216.0 に流した: 空欄にする組を、何も書かずに見せる → a_table_is_told_in_a_few_words が FAILED"
   }
  }
 }

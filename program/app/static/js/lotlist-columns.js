@@ -135,7 +135,7 @@
         if (key === self) return row[key];
         if (key in l.formulas && String(l.formulas[key]).trim()) {
           const c = compiled(l.formulas[key]);
-          if (c) return c.run(Object.assign({}, row));      // 計算列から計算列は1段だけ（輪にならないように）
+          if (c) return c.run(Object.assign({}, row, { [SELF]: row[key] }));      // 計算列から計算列は1段だけ（輪にならないように）。作り替えた列の [この列] は、その列の元の値（版 3.214.0）
         }
         return row[key];
       },

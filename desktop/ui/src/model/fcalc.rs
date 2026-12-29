@@ -21,6 +21,10 @@ pub const KINDS: [(&str, &str, &str); 8] = [
     ("count", "文字を数える", "文字数・ある字が何回出てくるか・バイト数（全角 2・半角 1）を数えます"),
     ("span", "時間の差", "2 つの日時の差を、分・時間・日で出します（例: 作業開始から作業終了までの分）"),
 ];
+/// 列の代わりに、値を打つ。
+pub const TYPED: &str = "値を打つ…";
+/// 項はこの数まで足せる（値の欄も同じ数）。
+pub const TERMS: usize = 8;
 type Opts = &'static [(&'static str, &'static str)];
 const OPS: Opts = &[("+", "＋"), ("-", "−"), ("*", "×"), ("/", "÷")];
 const CMPS: Opts = &[
@@ -55,8 +59,12 @@ impl Term {
     fn col(c: &str) -> Self {
         Self { col: c.into(), ..Default::default() }
     }
-    fn val(v: &str) -> Self {
+    pub fn val(v: &str) -> Self {
         Self { val: v.into(), ..Default::default() }
+    }
+
+    pub fn empty(&self) -> bool {
+        self.col.is_empty() && self.val.is_empty()
     }
 
     /// 項 → 式の字。列は [名前]。値は数に読めれば数、ほかは文字。
@@ -255,7 +263,7 @@ pub fn slot(name: &str) -> Option<Slot> {
 pub fn options(s: &Spec, slot: &Slot, cols: &[String]) -> Vec<(String, String)> {
     let of = |o: Opts| o.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
     match slot {
-        Slot::Col(_) => [(String::new(), "値を打つ…".to_string())].into_iter().chain(cols.iter().map(|c| (c.clone(), c.clone()))).collect(),
+        Slot::Col(_) => [(String::new(), TYPED.to_string())].into_iter().chain(cols.iter().map(|c| (c.clone(), c.clone()))).collect(),
         Slot::Op(_) => of(OPS),
         Slot::Cmp => of(CMPS),
         Slot::How => of(if s.kind == "cut" { CUTS } else { COUNTS }),
@@ -311,6 +319,9 @@ pub fn set(s: &mut Spec, slot: &Slot, v: &str) {
 
 /// 項を足す（calc・join だけ）。
 pub fn add_term(s: &mut Spec) {
+    if s.terms.len() >= TERMS {
+        return;
+    }
     let op = if s.kind == "calc" { "+" } else { "" };
     s.terms.push(Term { op: op.into(), ..Default::default() });
 }
@@ -320,6 +331,42 @@ pub fn drop_term(s: &mut Spec, i: usize) {
     if i > 1 && i < s.terms.len() {
         s.terms.remove(i);
     }
+}
+
+/// 選ぶ欄の幅（列の欄はそろえ、値を打つ項は狭く。ほかは字の幅）・打つ欄の幅。
+pub fn part_w(p: &Part) -> f32 {
+    match p {
+        Part::Pick { slot: Slot::Col(_), text } => [170., 104.][usize::from(text == TYPED)],
+        Part::Pick { text, .. } => text.chars().count() as f32 * 13. + 34.,
+        Part::Type { slot: Slot::Val(_), hint, .. } => [96., 130.][usize::from(hint.chars().count() > 5)],
+        _ => 56.,
+    }
+}
+
+/// 文だけでは分からないことの断り: まだ式に入っていない空の項・先に決まる計算。
+pub fn notes(s: &Spec) -> Vec<&'static str> {
+    let full: Vec<&Term> = s.terms.iter().filter(|t| !t.empty()).collect();
+    let calc = s.kind == "calc";
+    let any = |ops: &str| full.iter().skip(1).any(|t| if t.op.is_empty() { ops.contains('+') } else { ops.contains(&t.op) });
+    let blank = (calc || s.kind == "join") && full.len() < s.terms.len();
+    let first = calc && any("*/%") && any("+-");
+    [(blank, "空の項は、まだ式に入れていません"), (first, "× ÷ を、＋ − より先に計算します")].iter().filter(|x| x.0).map(|x| x.1).collect()
+}
+
+/// 次の欄を導く字。
+const LEADS: [&str; 6] = ["もし", "なら", "そうでなければ", "小数", "区切り", "（数える字"];
+
+/// 文を、離さない組に分ける（組ごとに折り返す）。続きを導く字と計算の印は次の欄に、ほかの字・比べ方・× は前の欄に付ける。
+pub fn pairs(s: &[Part]) -> Vec<&[Part]> {
+    let stay = |a: &Part, b: &Part| match (a, b) {
+        (Part::Pick { slot: Slot::Col(_), .. }, Part::Type { slot: Slot::Val(_), .. }) => true,
+        (Part::Pick { slot: Slot::Op(_), .. }, _) => true,
+        (Part::Word { text }, _) if LEADS.contains(&text.as_str()) => true,
+        (_, Part::Word { text }) => !LEADS.contains(&text.as_str()),
+        (_, Part::Pick { slot: Slot::Cmp, .. } | Part::Drop { .. }) => true,
+        _ => false,
+    };
+    s.chunk_by(stay).collect()
 }
 
 /// 文の部品の並び（sentenceHtml）。
@@ -353,7 +400,9 @@ pub fn sentence(s: &Spec, cols: &[String]) -> Vec<Part> {
                     out.push(Part::Drop { i });
                 }
             }
-            out.push(Part::Add { text: if calc { "＋ 項を足す" } else { "＋ 足す" }.into() });
+            if s.terms.len() < TERMS {
+                out.push(Part::Add { text: if calc { "＋ 項を足す" } else { "＋ 足す" }.into() });
+            }
             if calc {
                 out.extend([word("小数"), pick(Slot::Decimals)]);
             } else {
@@ -749,6 +798,41 @@ mod tests {
         assert_eq!(words(&blank("fill", &cols)), "〔甲〕が空なら〔値を打つ…〕［-］を出す");
         assert_eq!(words(&blank("round", &cols)), "〔甲〕を小数〔1桁〕に丸める");
         assert_eq!(words(&blank("span", &cols)), "〔甲〕から〔乙〕までを〔分〕で");
+    }
+
+    /// 折り返しても「が」「で」「×」で行が始まらず、「なら」「そうでなければ」は次の欄と並ぶ
+    #[test]
+    fn what_the_sentence_leaves_unsaid_is_noted() {
+        let t = |v: &str, op: &str| Term { op: op.into(), ..Term::val(v) };
+        let spec = |kind: &str, terms: Vec<Term>| Spec { kind: kind.into(), terms, ..Default::default() };
+        assert_eq!(notes(&spec("calc", vec![t("1", ""), t("2", "+"), t("3", "/")])), ["× ÷ を、＋ − より先に計算します"]);
+        assert_eq!(notes(&spec("calc", vec![t("1", "+"), t("2", "*"), t("", "+")])), ["空の項は、まだ式に入れていません"]);
+        assert_eq!(notes(&spec("join", vec![t("1", ""), t("", "")])).len(), 1);
+        assert!(notes(&spec("if", vec![t("", ""); 4])).is_empty(), "空欄を出す形では、空が答え");
+    }
+
+    #[test]
+    fn the_sentence_breaks_between_phrases() {
+        let c = ["a".to_string(), "b".to_string()];
+        let phrases = |k: &str| {
+            let s = sentence(&blank(k, &c), &c);
+            let word = |p: &Part| match p {
+                Part::Word { text } | Part::Add { text } => text.clone(),
+                Part::Pick { text, .. } => format!("〔{text}〕"),
+                Part::Type { text, .. } => format!("［{text}］"),
+                Part::Drop { .. } => "×".into(),
+            };
+            pairs(&s).iter().map(|g| g.iter().map(word).collect::<String>()).collect::<Vec<_>>().join("/")
+        };
+        assert_eq!(phrases("if"), "もし〔a〕が/〔値を打つ…〕［］〔と同じ〕/なら〔値を打つ…〕［○］/そうでなければ〔値を打つ…〕［］");
+        assert_eq!(phrases("span"), "〔a〕から/〔b〕までを/〔分〕で");
+        assert_eq!(phrases("calc"), "〔a〕/〔＋〕〔b〕/＋ 項を足す/小数〔そのまま〕");
+        let mut s = blank("calc", &c);
+        (0..20).for_each(|_| add_term(&mut s));
+        let all = sentence(&s, &c);
+        assert_eq!(s.terms.len(), TERMS);
+        assert!(!all.iter().any(|p| matches!(p, Part::Add { .. })), "足せる数まで足したら、足す札を出さない");
+        assert!(matches!(pairs(&all)[2], [Part::Pick { slot: Slot::Op(2), .. }, .., Part::Drop { i: 2 }]));
     }
 
     fn panel() -> Compose {
