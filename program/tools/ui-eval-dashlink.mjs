@@ -124,6 +124,8 @@ try {
   });
   for (const [name, go] of [["ダッシュボード", null], ["品質異常", "#tabList"], ["マスタ管理", "#masterBtn"]]) {
     if (go) { await p.click(go).catch(() => p.evaluate((s) => document.querySelector(s).click(), go)); await sleep(2500); }
+    const file = await p.evaluate(() => Hardcopy.fileName());   // 版 3.217.0: 前は、どの画面でも「画面」になっていた
+    if (name !== "マスタ管理") check(`⑥ ${name}の画像のファイルの名に、選んでいるタブの名前が入る（${file}）`, file.includes(`_${await p.$eval('.screen-tabs [aria-selected="true"] .tab-name', (x) => x.textContent.trim())}_2`) && !file.includes("_画面_"), file);
     const r = await shoot().catch((e) => ({ error: String(e) }));
     check(`⑥ ${name}を窓の大きさの PNG にできる（白紙でない）`, r.type === "image/png" && r.w === r.want[0] && r.h === r.want[1] && r.dark > 200, r);
   }

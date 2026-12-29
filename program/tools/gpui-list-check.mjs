@@ -18,7 +18,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { launch, answered, parseView, sleep, upload, ownedWork, removeWork, PROGRAM } from "./ui-harness.mjs";
 import { fontConf, fontsOk } from "./gpui-fonts.mjs";
-import { comparable, exported, setting, unzip } from "./xlsx-parts.mjs";
+import { comparable, exported, samePicture, setting, unzip, watchPictures } from "./xlsx-parts.mjs";
 
 const argv = process.argv.slice(2), arg = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : null; };
 const BLESS = argv.includes("--bless"), ONLY = arg("--only"), SHOTS = arg("--web-shots") && path.resolve(arg("--web-shots"));
@@ -192,7 +192,7 @@ async function press(page, st) {
   // 送るのは、比べるときに GPUI と同じ行まで送って読むので、ここではしない（送る量の決まりは画面ごとに違う）
   if (kind === "wheel" || (kind === "dnd" && /^ll-.bar/.test(rest))) return;
   if (kind === "dnd" || kind === "hold") { await drag(page, rest, kind === "hold"); await calm(page); return; }
-  if (kind === "key") { await page.keyboard.press({ escape: "Escape", enter: "Enter", f2: "F2", up: "ArrowUp", left: "ArrowLeft", right: "ArrowRight", down: "ArrowDown", "alt+up": "Alt+ArrowUp", "alt+down": "Alt+ArrowDown", "shift+f10": "Shift+F10", "ctrl+pagedown": "Control+PageDown", "ctrl+pageup": "Control+PageUp", delete: "Delete", "shift+left": "Shift+ArrowLeft", "alt+shift+left": "Alt+Shift+ArrowLeft", "ctrl+z": "Control+z", "ctrl+s": "Control+s" }[rest]); await calm(page); return; }
+  if (kind === "key") { await page.keyboard.press({ escape: "Escape", enter: "Enter", f2: "F2", up: "ArrowUp", left: "ArrowLeft", right: "ArrowRight", down: "ArrowDown", "alt+up": "Alt+ArrowUp", "alt+down": "Alt+ArrowDown", "shift+f10": "Shift+F10", "ctrl+pagedown": "Control+PageDown", "ctrl+pageup": "Control+PageUp", delete: "Delete", "shift+left": "Shift+ArrowLeft", "alt+shift+left": "Alt+Shift+ArrowLeft", "ctrl+z": "Control+z", "ctrl+s": "Control+s", "shift+ctrl+s": "Control+Shift+s" }[rest]); await calm(page); return; }
   const at = kind === "type" || kind === "ask" ? rest.lastIndexOf("=") : kind === "pick" ? rest.indexOf("|") : rest.length, name = rest.slice(0, at), text = rest.slice(at + 1);
   const css = inConv(name) || sel(name) || inMenu(name) || inPreset(name) || inFilter(name) || inSlicer(name) || inGroup(name) || inMark(name) || inCard(name) || inCardEdit(name) || inSet(name);
   if (/^dr=/.test(name)) await page.waitForSelector(css, { state: "attached", timeout: 60000 });
@@ -343,12 +343,15 @@ try {
         page.on("pageerror", (e) => errs.push(`${a.name}: ${e.message}`));
         if (first && !SHOTS) await fontsOk(page, s);
         first = false;
+        await watchPictures(page);
         for (const st of a.web || a.steps) await press(page, st);
         if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, `web-list${DOC.acts.indexOf(a) + 1}-${s}.png`) }); }
         const g = gOf(v), w = await webOf(page, Object.keys(g.rows), (i, n) => (v.group ? (v.group.from + v.group.at.indexOf(i)) / v.group.total : i / Math.max(1, n)));
         check(`${s}: 「${a.name}」（${a.steps.join(" → ")}）の後の字が Web の画面と同じ（列 ${g.cols.length}・行 ${Object.keys(g.rows).length}）`, diff(eased(w, g), g));
-        const files = (dump.acts[s][a.name].files || []).map((f) => (f.json ? setting(f.name, f.json) : comparable(f.name, f.files))), theirs = SAVED.get(page);
+        const files = (dump.acts[s][a.name].files || []).filter((f) => !f.image).map((f) => (f.json ? setting(f.name, f.json) : comparable(f.name, f.files))), theirs = SAVED.get(page);
         if (theirs || files.length) check(`${s}: 「${a.name}」で書き出したファイルの名前と中身が Web の画面と同じ（${files[0]?.name}${files[0]?.files ? `・${files[0].files["xl/worksheets/sheet1.xml"].length - 1} 行` : ""}）`, files.length === 1 ? diff(theirs, files[0]) : [{ at: "", gpui: `${files.length} 個` }]);
+        const pic = await samePicture(page, dump.acts[s][a.name].files || []);
+        if (pic) check(`${s}: 「${a.name}」で置いた画像の名前と大きさが Web の画面と同じ（${pic.name}）`, pic.diff);
         const sum = crypto.createHash("sha256").update(JSON.stringify(g.rows)).digest("hex").slice(0, 12), rows = Object.keys(g.rows);
         const b = ((keep[s] ||= {})[a.name] = { ...g, rows: rows.length ? `${rows[0]}〜${rows.at(-1)}:${sum}` : "" });
         if (!BLESS) check(`${s}: 「${a.name}」が焼いた答えと同じ`, baked.acts[s]?.[a.name] ? diff(baked.acts[s][a.name], b) : [{ at: "", web: "焼いた答えがありません（--bless）" }]);

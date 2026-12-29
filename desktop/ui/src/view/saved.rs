@@ -9,7 +9,7 @@ use gpui::prelude::*;
 use gpui::{deferred, div, px, relative, AnyElement, App, BoxShadow, Div, FontWeight, SharedString, Stateful};
 use serde_json::json;
 
-const W: f32 = 440.;
+pub(super) const W: f32 = 440.;
 
 /// 下向きの矢印と受け皿（書き出す）
 const DOWN: &str = "M10 2.5V12.5M6.3 8.8L10 12.5L13.7 8.8M3.8 15.6H16.2";
@@ -77,15 +77,20 @@ pub enum Side {
     Drill,
     /// 一覧の「表示列」の窓（画面の左の端・下の端から窓までの空き）: 足元の段の上の、列の並びの側（右の札を隠さない）
     Panel(f32, f32),
+    /// カードを直しているとき（画面の下の端から、足元のボタンの段の上の端まで）
+    Above(f32),
 }
 
 /// 窓の下に浮かべる知らせ（無ければ None）。
 pub fn over(side: Side, cx: &App) -> Option<AnyElement> {
-    let note = save::note(cx)?;
+    // 画面を写す間だけは出さない
+    let note = save::note(cx).filter(|_| !crate::shot::hiding(cx))?;
     let (edge, ink, head): (u32, u32, SharedString) = match &note {
         Note::Busy { title, .. } => (pal::H_INPUT, pal::INK, title.clone().into()),
-        Note::Done { .. } => (pal::OK, pal::OK, "✓ 書き出しました".into()),
-        Note::Fail(_) => (pal::DANGER, pal::DANGER, "✕ 書き出せませんでした".into()),
+        Note::Done { head, why, .. } if why.is_empty() => (pal::OK, pal::OK, format!("✓ {head}").into()),
+        // 頼みと違う形で置いた
+        Note::Done { head, .. } => (pal::AMBER_LINE, pal::WARN_INK, format!("⚠ {head}").into()),
+        Note::Fail { head, .. } => (pal::DANGER, pal::DANGER, format!("✕ {head}").into()),
         Note::Read { ok: true, title, .. } => (pal::OK, pal::OK, format!("✓ {title}").into()),
         Note::Read { title, .. } => (pal::DANGER, pal::DANGER, format!("✕ {title}").into()),
     };
@@ -117,11 +122,15 @@ pub fn over(side: Side, cx: &App) -> Option<AnyElement> {
                 .child(div().h(u(6.)).rounded(u(3.)).bg(hex(pal::SURFACE_4)).child(bar), None)
                 .child(foot.child(stop, Some("saved-stop".into())).done(), None);
         }
-        Note::Done { path, msg } => {
+        Note::Done { why, path, msg, .. } => {
+            if !why.is_empty() {
+                body = body.child(div().child(why.clone()), None);
+            }
             // 名前は題に出ているので、場所はフォルダだけ（写すのは全文）
             let dir = path.parent().unwrap_or(path).display().to_string();
             let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
-            let name = line(name).overflow_hidden().text_ellipsis().text_size(u(13.)).font_weight(FontWeight::BOLD);
+            // 終わりの時刻と拡張子まで読めるように、長い名前は折り返す
+            let name = div().child(name).text_size(u(13.)).font_weight(FontWeight::BOLD);
             let path = path.display().to_string();
             let place = div()
                 .flex()
@@ -146,7 +155,7 @@ pub fn over(side: Side, cx: &App) -> Option<AnyElement> {
                 .child(small(msg).text_color(hex(if msg.starts_with('✓') { pal::OK } else { pal::DANGER })), None);
             body = body.child(name, None).child(place, None).child(acts.done(), None);
         }
-        Note::Fail(words) => body = body.child(div().child(words.clone()), None),
+        Note::Fail { words, .. } => body = body.child(div().child(words.clone()), None),
         Note::Read { words, undo, .. } => {
             if !words.is_empty() {
                 body = body.child(div().child(words.clone()), None);
@@ -156,6 +165,12 @@ pub fn over(side: Side, cx: &App) -> Option<AnyElement> {
                 body = body.child(Row::new(div().flex().mt(u(2.))).child(b, Some("saved-undo".into())).done(), None);
             }
         }
+    }
+    let aside = save::aside(cx).to_string();
+    let hue =
+        [('✓', pal::OK), ('⚠', pal::WARN_INK), ('…', pal::H_META)].iter().find(|(c, _)| aside.starts_with(*c)).map_or(pal::DANGER, |h| h.1);
+    if !aside.is_empty() {
+        body = body.child(div().text_color(hex(hue)).child(aside), None);
     }
     // 途中は「やめる」だけ（× と 2 つ並べると、閉じるだけなのか止まるのか迷う）
     let busy = matches!(note, Note::Busy { .. });
@@ -182,6 +197,7 @@ pub fn over(side: Side, cx: &App) -> Option<AnyElement> {
     let at = match side {
         Side::Drill => at.left(u(DRILL_LEFT)).bottom(u(DRILL_FOOT)),
         Side::Panel(left, foot) => at.left(px(left) + u(16.)).bottom(px(foot) + u(PANEL_FOOT)),
+        Side::Above(foot) => at.right(u(24.)).bottom(px(foot) + u(12.)),
         Side::Corner => at.right(u(24.)).bottom(u(24.)),
     };
     // 後から開いた面（右クリックの面・選びの並び・聞く窓は 2 から）は、知らせの上に出す

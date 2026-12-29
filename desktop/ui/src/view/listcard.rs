@@ -45,7 +45,7 @@ const FOLD: &str = "tpa.lotlist.cardFold.v1";
 /// 頭・タブ・足の段の高さと、本文の余白（横・縦）
 pub(super) const HEAD: f32 = 42.;
 const TABS: f32 = 36.;
-const FOOT: f32 = 42.;
+pub(super) const FOOT: f32 = 42.;
 const PAD: (f32, f32) = (14., 10.);
 /// 同じロットの行の札を並べる数
 const SIBS: usize = 9;

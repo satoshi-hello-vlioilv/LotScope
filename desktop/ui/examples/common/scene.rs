@@ -153,8 +153,23 @@ pub fn save_to(cx: &mut gpui::App, dir: &Path) {
     ls_ui::save::install(cx, Some(dir.to_path_buf()));
 }
 
+/// 画面が写した画像（クリップボード・置いたファイル）。
+pub fn pictures(cx: &mut HeadlessAppContext, dir: &Path) -> Vec<(&'static str, Vec<u8>)> {
+    let clip = cx.update(|cx| cx.read_from_clipboard()).into_iter().flat_map(|c| c.into_entries());
+    let clip = clip.filter_map(|e| if let gpui::ClipboardEntry::Image(i) = e { Some(("clip", i.bytes)) } else { None });
+    let files = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path());
+    let files = files.filter(|p| p.extension().is_some_and(|x| x == "png")).filter_map(|p| std::fs::read(p).ok()).map(|b| ("file", b));
+    clip.chain(files).collect()
+}
+
+/// 画像の大きさ（窓の拡大率で割った、論理の px）。
+pub fn logical(png: &[u8], scale: f32) -> [u32; 2] {
+    let img = image::load_from_memory(png).expect("画像ではありません");
+    [img.width(), img.height()].map(|v| (v as f32 / scale).round() as u32)
+}
+
 /// 書き出したファイル（設定は JSON の中身、Excel は中のファイルの字も）。
-pub fn saved(dir: &Path) -> serde_json::Value {
+pub fn saved(dir: &Path, scale: f32) -> serde_json::Value {
     let mut files: Vec<PathBuf> = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).collect();
     files.sort();
     let one = |p: &PathBuf| {
@@ -163,6 +178,10 @@ pub fn saved(dir: &Path) -> serde_json::Value {
         if name.ends_with(".json") {
             let text = std::fs::read(p).expect("書き出したファイルを開けません");
             return serde_json::json!({"name": name, "json": serde_json::from_slice::<serde_json::Value>(&text).expect("JSON ではありません")});
+        }
+        // 画像は、大きさ
+        if name.ends_with(".png") {
+            return serde_json::json!({"name": name, "image": logical(&std::fs::read(p).expect("書き出したファイルを開けません"), scale)});
         }
         let mut z = zip::ZipArchive::new(std::fs::File::open(p).expect("書き出したファイルを開けません")).expect("zip ではありません");
         let parts: Vec<(String, String)> = (0..z.len())
@@ -276,6 +295,7 @@ fn shown(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, id: &str) -> R
 /// 「shift:名前」は Shift を、「ctrl:名前」は Ctrl を押したまま押す、「dbl:名前」は同じ所を 2 回続けて押す（2 回目は押した回数 2。今の画面の dblclick）、「hover:名前」は指を置くだけ（押さない。今の画面の hover）、
 /// 「drag:名前|dx,dy」は名前の真ん中を左ボタンで下げ、dx・dy 升（グリッドの升と間の大きさ。db-grid=<段の数> の置き場から出す）だけ引いて放す
 /// （段 G2c の編集: 見出しで動かす・四隅で大きさ。今の画面は mouse.down → move〈5 回に分けて〉→ up）
+/// 「clip:fail」は、この後クリップボードに画像を入れられない PC の形にする（押さない）
 /// 「file:名前|字」は、次に設定のファイルを選ぶ所で、この名前と中身のファイルを選んだことにする（押さない）
 pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str) -> Result<(), String> {
     use gpui::{InputEvent, KeyDownEvent, Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent};
@@ -290,6 +310,11 @@ pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str
             }
             Ok(())
         });
+    }
+    // クリップボードに入れられない PC の形（画像のコピーが保存に替わる）
+    if step == "clip:fail" {
+        cx.update(|cx| cx.global_mut::<ls_ui::shot::Shots>().put = |_, _, _| gpui::Task::ready(Err("使用中です".into())));
+        return Ok(());
     }
     // 次に選ぶファイル（場面では選ぶ窓が出ない）: file:名前|中身の字
     if let Some((name, text)) = step.strip_prefix("file:").and_then(|t| t.split_once('|')) {

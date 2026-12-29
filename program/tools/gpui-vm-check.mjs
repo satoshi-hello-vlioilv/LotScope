@@ -24,7 +24,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { comparable, exported, unzip } from "./xlsx-parts.mjs";
+import { comparable, exported, unzip, near, pictureOf, samePicture, watchPictures } from "./xlsx-parts.mjs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
@@ -1292,7 +1292,7 @@ async function web(s, flow) {
   if (ACTS.sizes.includes(s)) {
     for (const a of acts) {
       const page = watch(await h.newPage("light", parseView(s), { screen: "dash", ready: settled }), a.name);
-      await page.evaluate(() => { navigator.clipboard.writeText = async (t) => { window.vmClip = t; }; });   // 写した字を控える
+      await watchPictures(page);
       if (!WEB_SHOTS && a === acts[0]) await fontsOk(page, s);
       let missing = "", asked = null, saved = null;
       // web: 今の画面の不具合で同じ手では意図の着地点へ行けない筋書きは、Web だけ別の手順で押す（筋書きの why）
@@ -1309,9 +1309,11 @@ async function web(s, flow) {
           await settled(page);
           continue;
         }
+        // clip:fail は、クリップボードに画像を入れられない PC の形（この後のコピーは保存に替わる）
+        if (st === "clip:fail") { await page.evaluate(() => { navigator.clipboard.write = async () => { throw new Error("使用中"); }; }); continue; }
         // key:名 は 1 つのキー（key:alt+right は Alt を押したまま。札を動かすキー〈段 G2c-2b-3〉。key:shift+right は境を大きく動かす）
         if (st.startsWith("key:")) {
-          const KEY = { right: "ArrowRight", left: "ArrowLeft", up: "ArrowUp", down: "ArrowDown", alt: "Alt", shift: "Shift" };
+          const KEY = { right: "ArrowRight", left: "ArrowLeft", up: "ArrowUp", down: "ArrowDown", alt: "Alt", shift: "Shift", ctrl: "Control" };
           await page.keyboard.press(st.slice(4).split("+").map((k) => KEY[k] || k.replace(/^./, (c) => c.toUpperCase())).join("+"));
           await sleep(150); await emitted(page); await settled(page);
           continue;
@@ -1425,7 +1427,7 @@ async function web(s, flow) {
         await settled(page);
       }
       await sleep(300);
-      if (WEB_SHOTS) { fs.mkdirSync(WEB_SHOTS, { recursive: true }); await page.screenshot({ path: path.join(WEB_SHOTS, `web-act${ACT_NO.get(a.name)}-${s}.png`) }); }
+      if (WEB_SHOTS) { fs.mkdirSync(WEB_SHOTS, { recursive: true }); await page.screenshot({ path: path.join(WEB_SHOTS, `web-act${ACT_NO.get(a.name)}-${s}.png`) }); const { pic } = await pictureOf(page); if (pic) fs.writeFileSync(path.join(WEB_SHOTS, `web-act${ACT_NO.get(a.name)}-${s}-pic.png`), Buffer.from(pic, "base64")); }
       const seen = await page.evaluate(webText);
       if (asked != null) seen.pop = { kind: "Title", value: asked };
       // Tab で進んだ筋書きは、いま焦点のある所も（パネルは db-p=<id>・操作は押せる物の名前）
@@ -1437,10 +1439,15 @@ async function web(s, flow) {
         const k = Object.keys(e.dataset).find((x) => x.startsWith("db"));
         return k ? `${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}=${p.dataset.id}` : e.tagName;
       });
-      const web = deep({ ...seen, ...clipOf(await page.evaluate(() => window.vmClip || "")) });
+      const web = deep({ ...seen, ...clipOf((await pictureOf(page)).clip) });
       const g = gpuiActs[s][a.name];
       // 図に指を置く筋書きは、説明が出ていること（どちらも空では、何も比べていない）
       if (/^hover:tips=/.test(a.steps.at(-1))) { check(`${s}: 「${a.name}」で説明が出る（${web.tip.replace(/\n/g, "｜")}）`, web.tip !== "", [{ at: ".tip", web: "説明が出ません（手順の字が図の説明に無いか、別の物の下に隠れています）" }]); }
+      // 写した画像（段 G3-8）
+      const px = (t) => (/^画像 (\d+)×(\d+)$/.exec(t || "") || []).slice(1).map(Number);
+      const pic = await samePicture(page, dump.acts[s]?.[a.name]?.files || []);
+      if (pic) check(`${s}: 「${a.name}」で置いた画像の名前と大きさが Web の画面と同じ（${pic.name}）`, pic.ok, pic.diff);
+      if (g && near(px(web.clip?.[0]), px(g.clip?.[0]))) web.clip = g.clip;
       // 書き出した Excel（版 3.212.0）: ファイルの名前と、中のファイルの字
       if (saved) {
         const files = (dump.acts[s]?.[a.name]?.files || []).map((f) => comparable(f.name, f.files));

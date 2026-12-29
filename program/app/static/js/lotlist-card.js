@@ -105,7 +105,7 @@
       if (ED && ED.card === card && (e.ctrlKey || e.metaKey) && !e.target.closest("input,select,textarea")) {     // 直しているとき: Ctrl＋Z・Ctrl＋S
         const k = e.key.toLowerCase();
         if (k === "z") { e.preventDefault(); formAction(card, "undo"); return; }
-        if (k === "s") { e.preventDefault(); if (canOverwrite()) saveOver(); else saveAsPop($('[data-cf="save"]', el)); return; }
+        if (k === "s" && !e.shiftKey) { e.preventDefault(); if (canOverwrite()) saveOver(); else saveAsPop($('[data-cf="save"]', el)); return; }
       }
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (ED && ED.card === card) { if (side) closeSide(); else stopEdit(); return; } closeCard(card); return; }
       if (e.ctrlKey && (e.key === "PageDown" || e.key === "PageUp")) { e.preventDefault(); nextTab(card, e.key === "PageDown" ? 1 : -1); return; }   // 隣のタブ

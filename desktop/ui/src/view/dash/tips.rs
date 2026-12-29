@@ -63,6 +63,8 @@ impl Dashboard {
         d.children(on.into_iter().flatten().map(|a| mark(&a)))
             .id(SharedString::from(name.to_string()))
             .on_mouse_move(cx.listener(move |me, e: &MouseMoveEvent, _, cx| me.tip_move(&pid, &key, &zones, e, cx)))
+            // キーを押しても説明を残す（Ctrl+Shift+S で、見えているまま画像にする）
+            .hover_listener_mode(gpui::HoverListenerMode::InputModalityIndependent)
             .on_hover(cx.listener(|me, on: &bool, _, cx| {
                 if !on && me.input.tip.take().is_some() {
                     cx.notify();

@@ -571,6 +571,13 @@
   {"name": "キー: 次のパネルへ Tab で進み、Shift+Tab で戻る", "steps": ["db-editmode", "tips=wipClass", "key:tab", "key:tab", "key:tab", "key:tab", "key:tab", "key:shift+tab"]},
   {"name": "キー: Tab で来たパネルを Delete で消す（1 回目は確かめ）", "steps": ["db-editmode", "tips=wipClass", "key:tab", "key:tab", "key:tab", "key:tab", "key:tab", "key:delete"]},
   {"name": "キー: 見ているときに Tab でパネルをたどる", "steps": ["db-filter=wipClass", "key:escape", "key:tab"]},
-  {"name": "明細を絞って Excel に出す", "steps": ["dr=board|{\"g\":0,\"r\":[\"L-1\"],\"c\":[],\"m\":0}", "dd-sb=納入先", "dd-node=[\"納入先B\"]", "dd-xlsx"]}
+  {"name": "明細を絞って Excel に出す", "steps": ["dr=board|{\"g\":0,\"r\":[\"L-1\"],\"c\":[],\"m\":0}", "dd-sb=納入先", "dd-node=[\"納入先B\"]", "dd-xlsx"]},
+  {"name": "パネルの画像をコピー", "steps": ["right:panel=workDays", "menu=パネルの画像をコピー"]},
+  {"name": "パネルの画像を保存（題の空白は抜く）", "steps": ["right:panel=board", "menu=パネルの画像を保存"]},
+  {"name": "パネルの画像をコピー: クリップボードに入れられない PC では保存に替わる", "steps": ["clip:fail", "right:panel=workDays", "menu=パネルの画像をコピー"]},
+  {"name": "知らせに重なるパネルを、続けてコピー（前の知らせは写らない）", "steps": ["right:panel=board", "menu=パネルの画像をコピー", "right:panel=board", "menu=パネルの画像をコピー"]},
+  {"name": "画面の画像をコピー（空いたマスの右クリックから）", "steps": ["db-editmode", "db-del=workTotal", "db-del=workTotal", "right:db-cell=4,0", "menu=画面の画像をコピー"]},
+  {"name": "図の説明を出したまま、画面を画像で保存（説明は消えない）", "steps": ["hover:tips=wipClass~生産", "key:shift+ctrl+s"]},
+  {"name": "画面を画像で保存（Ctrl+Shift+S）", "steps": ["key:shift+ctrl+s"]}
   ]
 }

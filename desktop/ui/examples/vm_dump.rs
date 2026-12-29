@@ -121,12 +121,18 @@ fn dump(sc: &scene::Scene, w: f32, h: f32, steps: &[String]) -> Result<(Value, V
     let tabbed = steps.iter().any(|s| s.starts_with("key:") && s.ends_with("tab"));
     let focus = cx.update_window(win.into(), |_, window, cx| f.read(cx).dash.read(cx).focus_name(window)).unwrap_or_default();
     let focus = if tabbed { focus } else { String::new() };
-    let files = scene::saved(&sc.out);
+    let scale = cx.update_window(win.into(), |_, window, _| window.scale_factor()).unwrap_or(1.);
+    let files = scene::saved(&sc.out, scale);
+    // コピーしたパネルの画像は、いま見えているパネルと同じ画素（切り出す所がずれず、知らせや指の下の色が写り込んでいない）
+    if let [.., right, "menu=パネルの画像をコピー"] = steps.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        let id = right.strip_prefix("right:panel=").ok_or("パネルの右クリックではありません")?;
+        same_as_screen(&mut cx, win.into(), id, scale)?;
+    }
     Ok(cx.update(|cx| {
         let me = f.read(cx);
         let d = me.dash.read(cx);
         let lay = layout_faults(cx.global::<ls_ui::probe::Probes>());
-        let clip = cx.read_from_clipboard().and_then(|c| c.text()).unwrap_or_default();
+        let clip = cx.read_from_clipboard().map(|c| pasted(&c, scale)).unwrap_or_default();
         let dash = d.view_model(w, h, &mono);
         // 図に指を置いたときの説明（パネルごと。段 G2c-5b）
         let tip = |p: &ls_ui::model::screen::Panel| {
@@ -234,4 +240,39 @@ fn main() {
     if failed > 0 {
         std::process::exit(1);
     }
+}
+
+/// クリップボードの画像が、画面のパネル id の所と同じか（保存に替わったときは比べない）。
+fn same_as_screen(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, id: &str, scale: f32) -> Result<(), String> {
+    let clip = cx.update(|cx| cx.read_from_clipboard()).into_iter().flat_map(|c| c.into_entries());
+    let Some(png) = clip.into_iter().find_map(|e| if let gpui::ClipboardEntry::Image(i) = e { Some(i.bytes) } else { None }) else {
+        return Ok(());
+    };
+    let pic = image::load_from_memory(&png).map_err(|e| e.to_string())?.to_rgba8();
+    // 知らせを閉じ、指を窓の外へやった画面と比べる（写す間は、どちらも画像に入れない）
+    cx.update(ls_ui::save::close);
+    let away = gpui::MouseMoveEvent { position: gpui::point(gpui::px(-1.), gpui::px(-1.)), ..Default::default() };
+    cx.update_window(win, |_, window, cx| window.dispatch_event(gpui::PlatformInput::MouseMove(away), cx)).map_err(|e| e.to_string())?;
+    cx.run_until_parked();
+    let screen = cx.capture_screenshot(win).map_err(|e| e.to_string())?;
+    let at =
+        cx.update(|cx| cx.global::<ls_ui::probe::Probes>().0.get(ls_ui::shot::area(id).as_ref()).copied()).ok_or("パネルがありません")?;
+    let [x, y] = [at.left(), at.top()].map(|v| (v.as_f32() * scale).floor() as u32);
+    let bad = pic.enumerate_pixels().filter(|(i, j, p)| p.0[..3] != screen.get_pixel(x + i, y + j).0[..3]).count();
+    if bad > 0 {
+        return Err(format!("写した画像が、画面のパネルと {bad} 画素違います"));
+    }
+    Ok(())
+}
+
+/// クリップボードの中身（字。画像は「画像 幅×高さ」。論理の px）。
+fn pasted(item: &gpui::ClipboardItem, scale: f32) -> String {
+    let image = item.entries().iter().find_map(|e| match e {
+        gpui::ClipboardEntry::Image(i) => {
+            let [w, h] = scene::logical(&i.bytes, scale);
+            Some(format!("画像 {w}×{h}"))
+        }
+        _ => None,
+    });
+    image.or_else(|| item.text()).unwrap_or_default()
 }

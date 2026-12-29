@@ -5,6 +5,7 @@
 
 use crate::api::{api, Res};
 use crate::model::screen::{self, HeadIn};
+use crate::shot::{self, Ask, To};
 use crate::theme::{fs, pal, u};
 use crate::view::dash::{Dashboard, OpenList};
 use crate::view::{
@@ -24,6 +25,8 @@ pub struct Frame {
     pub dash: Entity<Dashboard>,
     /// 品質の一覧（初めて開くときに作る。タブを行き来しても、検索・並べ替え・送った所はそのまま）
     pub list: Option<Entity<ListView>>,
+    /// どこにも焦点が無いときの置き場（キーを離した知らせを受ける）
+    base: gpui::FocusHandle,
 }
 
 impl Frame {
@@ -64,7 +67,34 @@ impl Frame {
             }
         })
         .detach();
-        Self { input: HeadIn::default(), selected: "dash".into(), dash, list: None }
+        cx.subscribe_in(&dash, window, |me, _, ev: &Ask, window, cx| {
+            me.shoot(Ask { to: ev.to, panel: ev.panel.clone(), still: ev.still }, window, cx)
+        })
+        .detach();
+        // どこに焦点があっても効くキー: Ctrl+Shift+S ＝ 見えている画面を画像で保存（打つ欄や、Ctrl+S で保存する所には渡さない）
+        let base = cx.focus_handle();
+        let (me, handle) = (cx.weak_entity(), base.clone());
+        cx.intercept_keystrokes(move |e, window, cx| {
+            let m = &e.keystroke.modifiers;
+            if m.control && m.shift && !m.alt && e.keystroke.key == "s" {
+                cx.stop_propagation();
+                if window.focused(cx).is_none() {
+                    window.focus(&base, cx);
+                }
+                if shot::pressed(cx) {
+                    let _ = me.update(cx, |me, cx| me.shoot(Ask { to: To::File, panel: None, still: true }, window, cx));
+                }
+            }
+        })
+        .detach();
+        Self { input: HeadIn::default(), selected: "dash".into(), dash, list: None, base: handle }
+    }
+
+    /// 画面かパネル 1 枚を画像に写す。
+    fn shoot(&mut self, ask: Ask, window: &mut Window, cx: &mut Context<Self>) {
+        let head = self.head();
+        let screen = head.tabs.iter().find(|t| t.screen == self.selected).map_or("画面", |t| t.name.as_str());
+        shot::take(ask, &head.name, screen, window.window_handle(), cx);
     }
 
     /// 画面を替える（まだ移していない画面は替えない）。
@@ -112,10 +142,10 @@ impl Render for Frame {
         });
         let side = match (self.selected.as_str(), &self.list) {
             ("dash", _) if self.dash.read(cx).drilling() => Side::Drill,
-            ("list", Some(l)) => l.read(cx).panel.as_ref().map_or(Side::Corner, |p| {
-                let (left, foot) = p.room();
-                Side::Panel(left, foot)
-            }),
+            ("list", Some(l)) => {
+                let s = window.viewport_size();
+                l.read(cx).note_side((s.width.as_f32(), s.height.as_f32()))
+            }
             _ => Side::Corner,
         };
         let body = match (self.selected.as_str(), &self.list) {
@@ -125,6 +155,12 @@ impl Render for Frame {
         div()
             .relative()
             .size_full()
+            .track_focus(&self.base)
+            .capture_key_up(|e, _, cx| {
+                if e.keystroke.key == "s" {
+                    shot::released(cx);
+                }
+            })
             .flex()
             .flex_col()
             .bg(hex(pal::BG))
