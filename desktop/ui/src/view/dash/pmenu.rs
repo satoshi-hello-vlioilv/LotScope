@@ -31,7 +31,7 @@ impl Dashboard {
         }
     }
 
-    fn panel_of(&self, id: &str) -> Option<Value> {
+    pub(super) fn panel_of(&self, id: &str) -> Option<Value> {
         self.panels().into_iter().find(|p| p["id"].as_str() == Some(id))
     }
 

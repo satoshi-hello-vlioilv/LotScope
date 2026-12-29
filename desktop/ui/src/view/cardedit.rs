@@ -5,7 +5,8 @@
 
 use super::dnd::listen;
 use super::list::ListView;
-use super::listcard::{accent_of, bg_of, ink_of, screen, tip, Card, Plan, Pop, HEAD};
+use super::listcard::{accent_of, bg_of, ink_of, screen, tip, Card, Plan, Pop, FOOT, HEAD};
+use super::saved;
 use crate::api::{api, q};
 use crate::model::boards::scope_opts;
 use crate::model::cardedit::{self as ce, calc, Draft, New, Opts, Side, Vm};
@@ -37,6 +38,8 @@ const LEAST: f32 = 400.;
 /// 項目の面の幅・名の幅・カードとの間
 const SIDE: f32 = 344.;
 const NAME: f32 = 72.;
+/// 書き出しの知らせの高さの目安（これより上にあるカードの足元は、知らせと重ならない）
+const NOTE: f32 = 260.;
 /// 式の書き方の例（空のときは欄の中に、書いた後は指を置くと出す）。
 const EXAMPLE: &str = "例: [合金] + ' / ' + [調質]\n+ は数なら足し、字ならつなぎます";
 const APART: f32 = 14.;
@@ -821,6 +824,22 @@ impl ListView {
         let tag = tag.text_size(u(12.)).font_weight(FontWeight::BOLD);
         let b = b.border_2().border_dashed().border_color(hex(ink)).bg(alpha(mix(pal::SURFACE, ink, 0.14), 0.98));
         Some(b.flex().items_center().justify_center().child(tag))
+    }
+
+    /// 書き出しの知らせの置き場（列の窓や、直しているカードの足元の段を隠さない所へよける）。
+    pub fn note_side(&self, see: (f32, f32)) -> saved::Side {
+        if let Some(p) = &self.panel {
+            let (left, foot) = p.room();
+            return saved::Side::Panel(left, foot);
+        }
+        // 右下の知らせの幅にかかるカードの、足元の段（直しているカードは道具の段）のいちばん高い所
+        let edit = self.card.edit.as_ref().map(|e| e.no);
+        let foots = self.card.open.iter().filter(|c| c.rect.0 + c.rect.2 > see.0 - saved::W).map(|c| {
+            let (_, y, w, h) = c.rect;
+            (see.1 - y - h).max(0.) + if edit == Some(c.no) { Self::ce_bar_high(w) } else { FOOT }
+        });
+        // 画面の上の方に置いたカードは、知らせと重ならない
+        foots.filter(|f| *f < NOTE).reduce(f32::max).map_or(saved::Side::Corner, saved::Side::Above)
     }
 
     /* ---------- 道具の段 ---------- */

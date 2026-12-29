@@ -3,6 +3,7 @@
 //   exported(頁, ボタン, 撮るか) → 今の画面でボタンを押して受けた { name, bytes }（名前は画面が渡した字。headless は日本語の名前を「download」と返すため）
 //   comparable(名前, unzip の答え) → 書き出した時刻と作業フォルダの道をそろえた物（シートは行ごとに分け、違う行がすぐ分かる）
 //   setting(名前, 字) → 書き出した設定のファイル（JSON）を比べる形に（書いた時刻をそろえる）
+//   watchPictures(頁)・samePicture(頁, GPUI のファイル) → 写した画像の名前と大きさを比べる（版 3.217.0）
 // 使い手: xlsx-check.mjs・gpui-list-check.mjs・gpui-vm-check.mjs
 import { execFileSync } from "node:child_process";
 import { download } from "./ui-harness.mjs";
@@ -25,3 +26,28 @@ export const comparable = (name, files) => ({
   name: name.replace(/\d{8}[-_]\d{4}(?= \(\d+\)\.|\.)/, "年月日-時分"),
   files: Object.fromEntries(files.map(([n, t]) => [n, calm(t).split(/(?=<row )/)])),
 });
+
+// 今の画面が写した字と画像（「画像 幅×高さ」）を window.vmClip・vmPic に、置いた画像を vmPng に控える（置かない。GPUI の側は scene.rs の saved・logical）
+export const watchPictures = (page) => page.evaluate(() => {
+  const shape = async (blob) => {
+    const b = await createImageBitmap(blob), a = new Uint8Array(await blob.arrayBuffer());
+    window.vmPic = btoa(Array.from(a, (c) => String.fromCharCode(c)).join(""));
+    return [b.width, b.height].map((v) => Math.round(v / devicePixelRatio));   // 窓の拡大率が違っても比べられる形（論理の px）
+  };
+  navigator.clipboard.writeText = async (t) => { window.vmClip = t; };
+  navigator.clipboard.write = async ([it]) => { window.vmClip = `画像 ${(await shape(await it.getType("image/png"))).join("×")}`; };
+  const go = TPA.download;
+  TPA.download = async (b, name, ...rest) => { if (!/\.png$/.test(name)) return go(b, name, ...rest); window.vmPng = { name, image: await shape(b) }; };
+});
+export const pictureOf = (page) => page.evaluate(() => ({ clip: window.vmClip || "", pic: window.vmPic }));
+// 切り出しの端の丸め方が違うので 2px まで同じとみなす
+export const near = (p, q) => p.length === 2 && p.every((v, i) => Math.abs(v - q[i]) <= 2);
+// 置いた画像を比べる（どちらにも無ければ null。名前の時刻は抜く。今の画面が写し終わるのは、押した少し後）
+export async function samePicture(page, files) {
+  const pics = files.filter((f) => f.image), bare = (f) => f.name.replace(/\d{8}_\d{6}/, "");
+  if (pics.length) await page.waitForFunction(() => window.vmPng, null, { timeout: 10000 }).catch(() => {});
+  const web = await page.evaluate(() => window.vmPng);
+  if (!web && !pics.length) return null;
+  const ok = !!web && pics.length === 1 && bare(web) === bare(pics[0]) && near(web.image, pics[0].image);
+  return { ok, name: `${pics[0]?.name} ${pics[0]?.image.join("×")}`, diff: ok ? [] : [{ at: "", web: JSON.stringify(web), gpui: JSON.stringify(pics) }] };
+}

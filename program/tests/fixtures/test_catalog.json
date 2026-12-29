@@ -3684,6 +3684,34 @@
   "desktop/ui/src/model/conv.rs#a_table_is_told_in_a_few_words": {
    "why": "版 3.216.0（GPUI の段 G3-7d）: 選ぶ行に、表の中身を短く言う（コードの組・出す値の並び・式）",
    "mutation": "版 3.216.0 に流した: 空欄にする組を、何も書かずに見せる → a_table_is_told_in_a_few_words が FAILED"
+  },
+  "desktop/ui/src/shot.rs#cuts_the_panel_at_any_scale": {
+   "why": "版 3.217.0（GPUI の段 G3-8）: 拡大率が 1・1.25・1.5 のどれでも、パネルの枠を欠かさずに切り出す。はみ出した所は切り、見えていないパネルは失敗にする",
+   "mutation": "版 3.217.0 に流した: 右の端を切り捨てる（枠の線が欠ける） → cuts_the_panel_at_any_scale が FAILED"
+  },
+  "desktop/ui/src/shot.rs#a_blank_picture_is_a_failure": {
+   "why": "版 3.217.0（GPUI の段 G3-8）: 何も描かれていない絵は失敗にする（白紙の画像を渡さない）",
+   "mutation": "版 3.217.0 に流した: 何も描かれていない絵を、そのまま渡す → a_blank_picture_is_a_failure が FAILED"
+  },
+  "desktop/ui/src/shot.rs#names_the_file_like_the_web": {
+   "why": "版 3.217.0（GPUI の段 G3-8）: 画像のファイルの名が、今の画面の hardcopy.js と同じ（アプリ_画面_パネル_日_時刻）",
+   "mutation": "版 3.217.0 に流した: 名前の空白を残す → names_the_file_like_the_web が FAILED"
+  },
+  "desktop/ui/src/shot.rs#writes_a_png": {
+   "why": "版 3.217.0（GPUI の段 G3-8）: 写した絵が、そのまま読み戻せる PNG になる",
+   "mutation": "版 3.217.0 に流した: PNG の頭の印を落とす → writes_a_png が FAILED"
+  },
+  "desktop/ui/src/shot.rs#test_support_stays_here": {
+   "why": "版 3.217.0（GPUI の段 G3-8）: 製品にも入る GPUI の試しの仕組みを、写す所（shot.rs）のほかから使わない",
+   "mutation": "版 3.217.0 に流した: 写す所のほかのファイルに、試しの仕組みの名を書く → test_support_stays_here が FAILED"
+  },
+  "desktop/ui/src/shot.rs#a_held_key_takes_one_picture": {
+   "why": "版 3.217.0（GPUI の段 G3-8）: キーを押し続けても 1 枚だけ写し、離して押し直せばすぐ写す",
+   "mutation": "版 3.217.0 に流した: 繰り返しの始まりの 1 秒を、押し直しと見る（押し続けると何枚も写す） → a_held_key_takes_one_picture が FAILED"
+  },
+  "desktop/ui/src/save.rs#a_short_word_never_hides_what_is_needed": {
+   "why": "版 3.217.0（GPUI の段 G3-8）: すぐ下がる知らせ（コピーしました）で、書き出しの途中・元に戻す・置いた場所・失敗の訳を消さない",
+   "mutation": "版 3.217.0 に流した: すぐ下がる知らせで、置いた場所と失敗の訳を消す → a_short_word_never_hides_what_is_needed が FAILED"
   }
  }
 }

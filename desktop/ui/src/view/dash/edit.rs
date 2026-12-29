@@ -495,7 +495,7 @@ impl Dashboard {
                 .child("編集中"),
             None,
         );
-        if let Some(m) = &self.msg {
+        if let Some(m) = self.msg_now(cx) {
             r1 = r1.child(line(m.clone()).text_size(u(fs::SM)).text_color(hex(pal::H_META)), None);
         }
         r1 = r1.child(div().flex_1(), None);

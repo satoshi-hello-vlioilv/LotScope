@@ -22,6 +22,7 @@ pub mod model;
 pub mod probe;
 pub mod root;
 pub mod save;
+pub mod shot;
 pub mod theme;
 pub mod variant;
 pub mod view;
@@ -41,6 +42,7 @@ pub fn install(cx: &mut App, backend: Arc<dyn Backend>) {
     // 押せる物の置き場の控え（面を札の下に出すため。評価関数も同じ控えを読む）
     cx.set_global(probe::Probes::default());
     save::install(cx, save::downloads());
+    shot::install(cx);
 }
 
 pub use root::Frame;

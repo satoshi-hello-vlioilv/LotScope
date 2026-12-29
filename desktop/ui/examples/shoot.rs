@@ -115,6 +115,10 @@ fn main() {
                     let f = out.join(format!("{tag}.png"));
                     img.save(&f).expect("画像を書けません");
                     println!("{}", f.display());
+                    // 画面が写した画像（クリップボード・置いたファイル。段 G3-8）も並べて置く
+                    for (kind, png) in scene::pictures(&mut cx, &sc.out) {
+                        std::fs::write(out.join(format!("{tag}-{kind}.png")), png).expect("画像を書けません");
+                    }
                 }
                 Err(e) => {
                     eprintln!("{tag}: 撮れません: {e}");

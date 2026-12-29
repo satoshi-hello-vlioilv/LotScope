@@ -38,6 +38,7 @@ use crate::model::screen::{self, DashIn};
 use crate::model::slice::{self, Act};
 use crate::model::{boards, grid, menu};
 use crate::probe::{self, Row};
+use crate::shot::{self, Ask, To};
 use crate::theme::{fs, pal, u, HEADER_H};
 use crate::widgets::{btn, chip, hex, icon, icon_btn, line, shadow_sm, text_w, Icon, Zoomed};
 pub use drill::DdAct;
@@ -61,6 +62,7 @@ const POLL: Duration = Duration::from_secs(60);
 pub struct OpenList(pub Drill);
 
 impl gpui::EventEmitter<OpenList> for Dashboard {}
+impl gpui::EventEmitter<Ask> for Dashboard {}
 
 pub struct Dashboard {
     input: DashIn,
@@ -1328,7 +1330,9 @@ impl Dashboard {
                 let on = !self.input.flat.contains(&id);
                 self.set_flat(&id, on, cx)
             }
-            M::CopyImage(_) | M::SaveImage(_) | M::ShotScreen => self.say("画像に写す所は、後の段で移します", cx),
+            M::CopyImage(id) => self.shot(To::Clip, Some(&id), cx),
+            M::SaveImage(id) => self.shot(To::File, Some(&id), cx),
+            M::ShotScreen => self.shot(To::Clip, None, cx),
             M::Edit(id) => self.edit_panel(&id, cx),
             M::Dup(id) => self.edit_dup(&id, cx),
             M::Remove(id) => self.edit_del(&id, true, cx),
@@ -1348,6 +1352,12 @@ impl Dashboard {
             M::Paste(here) => self.paste_panel(here, cx),
         }
         cx.notify();
+    }
+
+    /// 画面かパネル 1 枚を画像に写す（受けるのは画面の根）。
+    fn shot(&mut self, to: To, id: Option<&str>, cx: &mut Context<Self>) {
+        let panel = id.and_then(|id| self.panel_of(id)).map(|p| (p["id"].as_str().unwrap_or("").to_string(), self.name_of(&p)));
+        cx.emit(Ask { to, panel, still: false });
     }
 
     /// 表の値をタブ区切りでクリップボードへ（今の画面の tableTsv: 見出しの段・列の札・行ごとの名前とセルの字）。
@@ -1416,6 +1426,11 @@ impl Dashboard {
             });
         })
         .detach();
+    }
+
+    /// いま出す知らせ（画面を写す間は出さない）。
+    fn msg_now(&self, cx: &gpui::App) -> Option<&SharedString> {
+        self.msg.as_ref().filter(|_| !crate::shot::hiding(cx))
     }
 
     /// 道具の段の知らせを出す（6 秒で消える）。
@@ -1592,7 +1607,7 @@ impl Render for Dashboard {
             Some(ev) => self.edit_tools(&ev.bar, pick, cx),
             None => {
                 let mut tools = div().flex().items_center().gap(u(8.)).h(u(34.)).flex_none().child(pick);
-                if let Some(m) = &self.msg {
+                if let Some(m) = self.msg_now(cx) {
                     tools = tools.child(line(m.clone()).text_size(u(fs::SM)).text_color(hex(pal::H_META)));
                 }
                 tools = tools.child(div().flex_1());
@@ -1822,6 +1837,8 @@ impl Render for Dashboard {
         self.focus_back(window, cx);
         self.keep_stops(&vm.panels.iter().map(|p| p.id.as_str()).collect::<Vec<_>>());
         let mut comp_zoom = 1.;
+        // 置き場の名前（db-p=<id>。画像に写す所が、切り出す範囲に使う）
+        let mut cards = Row::new(div().absolute().top_0().left_0().size_full());
         for p in &vm.panels {
             let rect = p.rect;
             let mut p = p.clone();
@@ -1960,11 +1977,13 @@ impl Render for Dashboard {
             }
             if focused {
                 comp_zoom = z;
-                focus_el = Some(Zoomed::new(z, el).into_any_element());
+                let card = Row::new(div().absolute().top_0().left_0().size_full());
+                focus_el = Some(card.child(Zoomed::new(z, el), Some(shot::area(&p.id))).done().into_any_element());
                 continue;
             }
-            prow = prow.child(el);
+            cards = cards.child(el, Some(shot::area(&p.id)));
         }
+        prow = prow.child(cards.done());
         self.comp_zoom = comp_zoom;
         if let Some((_, Some(g))) = ed.map(|ev| self.edit_grid(ev, cx)) {
             prow = prow.child(g);
@@ -2151,7 +2170,7 @@ impl Render for Dashboard {
                 st,
                 pick: self.dd_pick.as_deref(),
                 // 「数を押すと明細を見られる」の案内は、明細を開いた後の窓では言い直さない（今の画面も道具の段だけに出す）
-                msg: self.msg.clone().filter(|m| m.as_ref() != crate::model::drill::HINT),
+                msg: self.msg_now(cx).cloned().filter(|m| m.as_ref() != crate::model::drill::HINT),
                 fields: &self.fields,
                 area: self.dd_area.clone(),
                 geo: self.dd_geo.clone(),

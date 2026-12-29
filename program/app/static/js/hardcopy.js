@@ -14,7 +14,7 @@
   const stamp = (d = new Date()) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
   const when = (d = new Date()) => `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   /** いま出ている画面の名前（見出しのタブの選ばれている物） */
-  const screenName = () => ((document.querySelector('.tab[aria-selected="true"], [role="tab"].on, .tab.on') || {}).textContent || "").trim().replace(/\s+/g, " ") || "画面";
+  const screenName = () => ((document.querySelector('.screen-tabs [aria-selected="true"] .tab-name') || {}).textContent || "").trim().replace(/\s+/g, " ") || "画面";
   // アプリの名前は見出しの名前（brand.json から。コードにじかに書かない）
   const appName = () => ((document.querySelector(".brand h1") || {}).textContent || document.title || "app").trim().split(/\s/)[0];
 

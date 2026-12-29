@@ -1,6 +1,6 @@
 [package]
 name = "lotscope-ui"
-version = "3.216.0"
+version = "3.217.0"
 description = "LotScope の画面（GPUI）。今の WebView の画面（program/app/static）を段ごとに移す（段 G0 から。進め方は program/docs/GPUI_PLAN.md）"
 edition = "2021"
 rust-version = "1.100"
@@ -16,7 +16,8 @@ path = "src/lib.rs"
 lotscope_core = { package = "lotscope-desktop", path = "..", default-features = false }
 # GPUI（Zed の GPU 描画の画面の仕組み。crates.io の写し gpui-pre）と、その上の部品集（入力欄〈日本語の IME〉・選ぶ欄 など）。
 # 版は手引き program/docs/GPUI_PORTING_GUIDE.md と同じに固定（GPUI は 0.x で版ごとに使い方が変わる）
-gpui = { package = "gpui-pre", version = "=0.3.16" }
+# test-support は、描いた画面を画像に写す口（render_to_image）のため（使うのは src/shot.rs だけ。窓を作る段では gpui_platform にも要る）
+gpui = { package = "gpui-pre", version = "=0.3.16", features = ["test-support"] }
 gpui-kit-assets = { version = "=0.13.0", default-features = false, features = ["gpui-pre"] }
 gpui-component = "=0.13.0"
 serde_json = { version = "1", features = ["float_roundtrip"] }
@@ -28,9 +29,14 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 # 利用者の「ダウンロード」のフォルダ（書き出したファイルの置き場。save.rs。窓の Tauri と同じ版）
 dirs = "7"
+# 写した画面を切り出して PNG にする（shot.rs。GPUI と同じ版）
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+# 画像をクリップボードへ（PNG と DIB の 2 つの形。GPUI の口は PNG だけで、入れられなかったことも分からない）
+[target.'cfg(windows)'.dependencies]
+arboard = { version = "3.6", default-features = false, features = ["image-data"] }
 
 [dev-dependencies]
 # 撮影の道具（examples/shoot.rs）: 窓を出さずに描いて PNG にする（wgpu の描き手・試しの仕組み）
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.16", default-features = false, features = ["font-kit", "wayland", "x11", "test-support"] }
 gpui_wgpu = { package = "gpui-pre-wgpu", version = "=0.3.16" }
-image = { version = "0.25", default-features = false, features = ["png"] }
