@@ -79,6 +79,11 @@ impl Row {
         self
     }
 
+    /// 子を続けて足す。
+    pub fn children<E: gpui::IntoElement>(self, es: impl IntoIterator<Item = (E, Option<SharedString>)>) -> Self {
+        es.into_iter().fold(self, |r, (e, id)| r.child(e, id))
+    }
+
     /// 子が横に送れる所に並ぶ（例: 明細の行の表の見出し。表は横に sx だけ送る）。
     pub fn sideways(mut self) -> Self {
         self.side = true;

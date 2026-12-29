@@ -31,14 +31,23 @@
   const C = window.LotListPivotCharts, { fmt, dayAt, isDay } = C;   // グラフの形の登録と描き方（lotlist-pivot-charts.js）
   const MAX_DIMS = 3, MAX_MEASURES = 4;
   const DND = window.PivotDnd;      // 札を引いて組み替える（版 3.50.0。pivot-dnd.js）
-  let host = null, fields = null, fieldsSig = "", answer = null, seq = 0, fq = "", timer = 0, resizeObs = null;
+  let host = null, fields = null, fieldsSig = "", answer = null, seq = 0, fq = "", rawFor = "", timer = 0, resizeObs = null;
 
   /* ---- 覚え ---- */
   const all = () => TPA.local.get(KEY, {});
   // split: 月で区切る（日の段の上に同じ列の年月の段を足し、表に月の小計・グラフに月の境目）・labels: グラフに数値・month: 選んだ月（"" は全部）
   const blank = () => ({ view: "list", rows: [], cols: [], measures: [], chart: "time", sub: true, grand: true, chartAt: 0, split: false, labels: false, month: "", preset: null });
   const st = () => Object.assign(blank(), all()[host.scope()] || {});
-  function save(patch) { const a = all(); a[host.scope()] = Object.assign(st(), patch); TPA.local.set(KEY, a); }
+  function save(patch) {
+    const a = all(), s = st();
+    // グラフにする値は、番号でなく値に付いて動く（前の値を外すと、図が黙って隣の値に替わった）。集計だけを替えた値は同じ所のまま
+    const was = patch.measures && patch.chartAt == null ? s.measures[s.chartAt || 0] : null;
+    if (was) {
+      const col = (x) => (x || {}).column || "", k = patch.measures.findIndex((x) => x.agg === was.agg && col(x) === col(was));
+      if (k >= 0 || patch.measures.length !== s.measures.length) patch = { ...patch, chartAt: Math.max(k, 0) };
+    }
+    a[host.scope()] = Object.assign(s, patch); TPA.local.set(KEY, a);
+  }
   const isOn = () => !!host && st().view === "pivot";
 
   /* ---- カラムの手がかり（値の種類の数・数の列か・日付の列か）。範囲と表が替わったら読み直す ---- */
@@ -230,6 +239,10 @@
     paint(answer, "", true);
     if (!s.rows.length) { answer = null; if (me === seq) paint(null); return; }
     const qs = query();
+    // 計算の前の総計は、同じ写し・同じ計算列・同じ絞り込み・同じ月の物だけを使う
+    const q = new URLSearchParams(qs); ["rows", "cols", "measures", "calc", "box"].forEach((k) => q.delete(k));
+    const now = `${fieldsSig}|${q}|${q.get("month") ? st().rows[0].column : ""}`;
+    if (rawFor !== now) { window.PivotCalc.forget(); rawFor = now; }
     try {
       const r = await fetch(`${host.api()}/pivot?${qs}`, { cache: "no-store" });
       const d = await r.json().catch(() => ({}));
@@ -252,7 +265,7 @@
   /* ---- 描く ---- */
   function fieldsHtml(s) {
     const used = (c) => (s.rows.some((d) => d.column === c) ? "rows" : s.cols.some((d) => d.column === c) ? "cols" : "");
-    const meas = (agg, col = "") => s.measures.some((m) => m.agg === agg && m.column === col);
+    const meas = (agg) => s.measures.some((m) => m.agg === agg);   // 件数・ロット数の値には列の名が無い（"" と比べていて、入れても札が押した形にならなかった）
     const anyVal = (c) => s.measures.some((m) => m.column === c);
     const ql = ($("#llPvSearch")?.value || "").trim().toLowerCase();
     const hit = (name) => !ql || name.toLowerCase().includes(ql);
@@ -300,7 +313,9 @@
   /** 行と列を入れ替える札（版 3.50.0。列に段があるときだけ押せる: 列が空のまま入れ替えると行が空になり、何も出ない） */
   const swapBtn = (rows, cols, attr) => `<button type="button" class="pv-swap" aria-label="行と列を入れ替える" ${attr}${cols.length ? "" : " disabled"} title="${cols.length ? "行の段と列の段を入れ替えます" : "列に段を入れると、行と入れ替えられます"}"><i aria-hidden="true">⇄</i><span class="pv-swl">入れ替え</span></button>`;
   /** 値の計算の段（版 3.50.0。pivot-calc.js。文のすぐ下） */
-  const calcHtml = (s) => window.PivotCalc.html(s.measures, { name: (m) => C.measLabel({ ...m, expr: undefined }, host.label), answer, num: (v, m) => C.numText(v, C.measFmt({}, m)) });
+  const calcNum = (v, m, j) => (j == null || m.dec != null || !answer
+    ? C.numText(v, C.measFmt({}, m)) : C.numAs(v, C.measFmt({}, m), answer.cells.map((c) => c.v[j])));
+  const calcHtml = (s) => window.PivotCalc.html(s.measures, { name: (m) => C.measLabel({ ...m, expr: undefined }, host.label), answer, num: calcNum });
   function sentenceHtml(s) {
     const slot = (role, html, ph) => `<span class="pv-slot" data-role="${role}">${html || `<span class="pv-ph">${ph}</span>`}</span>`;
     return `<div class="pv-sent">${slot("rows", s.rows.map((d, i) => dimChip(d, "rows", i)).join(""), "左の札の［行］を押す")}<span class="pv-w">ごとに、</span>${swapBtn(s.rows, s.cols, "data-pv-swap")}`
@@ -426,7 +441,8 @@
   const monthSeq = () => ((answer && answer.months) || []).concat([""]);
   function setMonth(k) { save({ month: k }); refresh(true); }
   function optsHtml(s, d, chart) {
-    const lab = chart ? `<label class="pv-ck"><input type="checkbox" data-pv-opt="labels"${s.labels ? " checked" : ""}>数値ラベル</label>` : "";
+    // 列の段の無い横棒は、いつも棒の右に数を書く（入れても外しても同じなので出さない）
+    const lab = chart && !(s.chart === "bar" && !s.cols.length) ? `<label class="pv-ck"><input type="checkbox" data-pv-opt="labels"${s.labels ? " checked" : ""}>数値ラベル</label>` : "";
     if (!canMonth(s) || !d) return lab ? `<span class="pv-copts">${lab}</span>` : "";
     const months = d.months || [], seq = months.concat([""]), i = seq.indexOf(s.month);
     const list = s.month && !months.includes(s.month) ? months.concat([s.month]) : months;
@@ -592,12 +608,12 @@
     const W = Math.max(600, box.clientWidth - 20);
     // 種類の色（版 3.121.0）: 種類の少ない段の値は名前で決まる色（ダッシュボードのパネルと同じ決め方。同じ 厚・薄 は同じ色）
     const dataRows = m.rows.filter((r) => r.type === "data").map((r) => m.rowName(r));
-    const rowColor = !m.nc ? C.fewColors(d.dims.rows, dataRows) : null;
+    const rowColor = !m.nc && dataRows.length > 1 ? C.fewColors(d.dims.rows, dataRows) : null;
     const catColor = C.fewColors(d.dims.cols, m.cols.filter((c) => c.type === "data").map((c) => m.colName(c)));
     const { svg, legend = "", side = "" } = C.draw(s.chart, { m, d, s, W, measName, dimName, label: host.label, rowColor, catColor });
-    const def = C.get(s.chart), j = Math.min(s.chartAt || 0, d.measures.length - 1);
+    const j = Math.min(s.chartAt || 0, d.measures.length - 1);
     // グラフにする値（値が 2 つ以上で、1 つの値を描く形のとき）
-    const pickMeas = def && def.one && d.measures.length > 1 && !(m.nc === 0 && s.chart === "stack") ? `<label class="pv-ck">グラフにする値<select data-pv-chartat>${d.measures.map((x, k) => `<option value="${k}"${k === j ? " selected" : ""}>${esc(measName(x))}</option>`).join("")}</select></label>` : "";
+    const pickMeas = C.oneValue(s.chart, d) && d.measures.length > 1 && !(m.nc === 0 && s.chart === "stack") ? `<label class="pv-ck">グラフにする値<select data-pv-chartat>${d.measures.map((x, k) => `<option value="${k}"${k === j ? " selected" : ""}>${esc(measName(x))}</option>`).join("")}</select></label>` : "";
     box.innerHTML = `<div class="pv-chead">${legend}${pickMeas}${optsHtml(s, d, true)}</div><div class="pv-cbody">${svg}${side}</div>`;
     if (!resizeObs && typeof ResizeObserver !== "undefined") {
       let w0 = box.clientWidth;

@@ -127,6 +127,13 @@ pub struct Item {
     pub head: Option<bool>,
 }
 
+impl Item {
+    /// 計算も小数の桁も決めていない（誤りも無い）。
+    pub fn plain(&self) -> bool {
+        self.bad.is_none() && self.out.is_none() && self.quick.is_none() && self.dec.is_none()
+    }
+}
+
 /// 値の計算の段（.pc-band）。all_head は式のある値が 2 つ以上のときの「すべての値で見出しに式を出す」、note は灰の札の知らせ。
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Band {
@@ -167,13 +174,21 @@ impl Compose {
         // 合わせるデータは割る数を持たない（割るのは「計算する」の式）
         let side = self.side.is_some();
         let fm = &self.p["fmt"];
-        let num = |v: f64, m: &Value| panel::meas_fmt(fm, m).text(v);
+        // 一覧の集計表の計算した後の数は、表と同じ桁（札だけ 623.884・表は 623.88 になった）
+        let auto = |j: usize| {
+            let vals = ans.into_iter().flat_map(|a| arr(&a["cells"])).filter_map(|c| c["v"][j].as_f64());
+            super::ptable::auto_digits(vals)
+        };
+        let num = |v: f64, m: &Value, after: Option<usize>| match after {
+            Some(j) if self.list && m["dec"].is_null() => panel::meas_fmt(fm, m).text_auto(v, auto(j)),
+            _ => panel::meas_fmt(fm, m).text(v),
+        };
         let items = ms
             .iter()
             .enumerate()
             .filter(|(_, m)| !lt || s(m, "agg") != "base")
             .map(|(j, m)| {
-                let ex = num_expr::compile_with(s(m, "expr"), Some(&names), true).ok().flatten();
+                let ex = num_expr::compile_with(s(m, "expr"), (!self.list).then_some(&names[..]), true).ok().flatten();
                 Item {
                     i: j,
                     name: bare_name(m),
@@ -181,7 +196,7 @@ impl Compose {
                     out: prev(m, j, ans, raws, ex.as_ref(), &num),
                     quick: QUICK.iter().find(|q| **q == cur(m)).map(|q| q.to_string()),
                     dec: m["dec"].as_u64(),
-                    per: (s(m, "agg") != "base" && !lt && !side).then(|| s(m, "per").to_string()),
+                    per: (s(m, "agg") != "base" && !lt && !side && !self.list).then(|| s(m, "per").to_string()),
                     unit_ph: if m["utext"].is_null() {
                         let hint = match &fm["utext"] {
                             Value::String(t) => t.clone(),
@@ -195,14 +210,15 @@ impl Compose {
                     } else {
                         "なし".into()
                     },
-                    head: super::slice::truthy(&m["expr"]).then(|| super::slice::truthy(&m["hideExpr"])),
+                    head: (!self.list && super::slice::truthy(&m["expr"])).then(|| super::slice::truthy(&m["hideExpr"])),
                 }
             })
             .collect();
         let exprs = ms.iter().filter(|m| super::slice::truthy(&m["expr"])).count();
         Some(Band {
             items,
-            all_head: (exprs >= 2).then(|| ms.iter().all(|m| !super::slice::truthy(&m["expr"]) || !super::slice::truthy(&m["hideExpr"]))),
+            all_head: (exprs >= 2 && !self.list)
+                .then(|| ms.iter().all(|m| !super::slice::truthy(&m["expr"]) || !super::slice::truthy(&m["hideExpr"]))),
             note: !lt && ms.iter().any(|m| s(m, "agg") == "base"),
         })
     }
@@ -216,7 +232,7 @@ fn prev(
     d: Option<&Value>,
     raws: &Raws,
     ex: Option<&num_expr::Expr>,
-    num: &dyn Fn(f64, &Value) -> String,
+    num: &dyn Fn(f64, &Value, Option<usize>) -> String,
 ) -> Option<Out> {
     let expr = s(m, "expr");
     let truthy = super::slice::truthy;
@@ -241,16 +257,16 @@ fn prev(
             }
         }
         let after = after?;
-        return Some(Out { before: before.map(|b| num(b, &bare)), after: num(after, m) });
+        return Some(Out { before: before.map(|b| num(b, &bare, None)), after: num(after, m, Some(j)) });
     }
     let has_name = expr.contains('[') || expr.contains('［');
     let raw = if shown || has_name { None } else { raws.get(&raw_key(m)).copied() };
     if let (Some(r), Some(e)) = (raw, ex) {
         let mut b = m.clone();
         b.as_object_mut().map(|o| o.remove("dec"));
-        return Some(Out { before: Some(num(r, &b)), after: e.apply(r).map(|t| num(t, m)).unwrap_or_else(|| "–".into()) });
+        return Some(Out { before: Some(num(r, &b, None)), after: e.apply(r).map(|t| num(t, m, Some(j))).unwrap_or_else(|| "–".into()) });
     }
-    after.map(|a| Out { before: None, after: num(a, m) })
+    after.map(|a| Out { before: None, after: num(a, m, Some(j)) })
 }
 
 /* ---- 値の計算の直し方 ---- */
@@ -264,6 +280,14 @@ pub fn jnum(x: f64) -> Value {
     }
 }
 
+/// いつも 0 で割る式の知らせ（読めるが、図も表も空になる）。
+const BY_ZERO: &str = "0 で割るので計算できません";
+
+/// どの数を入れても 0 で割る式か（基準の数を読む式は、数が決まるまで分からない）。
+fn by_zero(txt: &str, e: &num_expr::Expr) -> bool {
+    !txt.contains(['[', '［']) && e.apply(1.).is_none() && e.apply(2.5).is_none()
+}
+
 impl Compose {
     fn meas_mut(&mut self, i: usize) -> Option<&mut Map<String, Value>> {
         self.t_mut()["body"]["measures"].get_mut(i).and_then(Value::as_object_mut)
@@ -274,11 +298,13 @@ impl Compose {
     pub fn set_expr(&mut self, i: usize, txt: &str, own: &Value) -> Result<bool, String> {
         let txt = txt.trim();
         let names = base_names(own);
-        if let Err(e) = num_expr::compile_with(txt, Some(&names), true) {
+        let read = num_expr::compile_with(txt, (!self.list).then_some(&names[..]), true);
+        if let Err(e) = read.and_then(|e| e.filter(|e| by_zero(txt, e)).map_or(Ok(()), |_| Err(BY_ZERO.to_string()))) {
             self.pc_bad.insert(i, e.clone());
             return Err(e);
         }
         self.pc_bad.remove(&i);
+        let list = self.list;
         let Some(m) = self.meas_mut(i) else { return Ok(false) };
         if m.get("expr").and_then(Value::as_str).unwrap_or("") == txt {
             return Ok(false);
@@ -287,7 +313,8 @@ impl Compose {
             m.remove("expr");
             m.remove("hideExpr");
         } else {
-            if !m.get("expr").is_some_and(super::slice::truthy) {
+            // 一覧の集計表の見出しは、いつも式を言う（見出しの切り替えが無い）
+            if !list && !m.get("expr").is_some_and(super::slice::truthy) {
                 m.insert("hideExpr".into(), json!(true));
             }
             m.insert("expr".into(), json!(txt));
@@ -301,6 +328,20 @@ impl Compose {
         let v = if on { "" } else { q };
         let _ = self.set_expr(i, v, own);
         v.to_string()
+    }
+
+    /// 打っている式を当てる。→ 変わったか（None: 読めない字だが、打っている途中〈「÷」だけ など〉なのでまだ責めずに待つ。待つ間の後に now で呼ぶ）。
+    /// now は Enter・欄を出た。前から理由が出ていれば、字に合わせてすぐ直す。
+    pub fn typed(&mut self, i: usize, v: &str, now: bool, own: &Value) -> Option<bool> {
+        let had = self.pc_bad.contains_key(&i);
+        match self.set_expr(i, v, own) {
+            Ok(changed) => Some(changed),
+            Err(_) if now || had => Some(false),
+            Err(_) => {
+                self.pc_bad.remove(&i);
+                None
+            }
+        }
     }
 
     /// 小数の桁（None は自動。0〜6 に収める）。
@@ -768,6 +809,32 @@ mod tests {
         Compose::open(&json!({"id": "p", "visual": "time", "source": "work", "body": {"rows": [], "measures": ms}}), &[], false)
     }
 
+    /// 読めない式の知らせは、その値の物: 値を外す・並べ替える・集計を替えると、隣の値の誤りには移らない。
+    #[test]
+    fn a_bad_expr_never_moves_to_its_neighbour() {
+        let own = own_default();
+        let bad = || {
+            let mut x = c(json!([{"agg": "sum", "column": "重量"}, {"agg": "sum", "column": "板幅"}]));
+            assert!(x.set_expr(0, "÷", &own).is_err());
+            x
+        };
+        let mut x = bad();
+        x.remove_value(0);
+        assert!(x.pc_bad.is_empty(), "外した");
+        let mut x = bad();
+        let mut l = x.dnd_lists();
+        l.vals.reverse();
+        x.set_lists(l);
+        assert!(x.pc_bad.is_empty(), "並べ替えた");
+        let mut x = bad();
+        x.set_agg(0, "avg");
+        assert!(x.pc_bad.is_empty(), "集計を替えた");
+        let mut x = bad();
+        let l = x.dnd_lists();
+        x.set_lists(l);
+        assert!(x.pc_bad.contains_key(&0), "行・列だけを動かしたら残る");
+    }
+
     #[test]
     fn expr_sets_hides_and_clears() {
         let own = own_default();
@@ -908,5 +975,26 @@ mod tests {
         assert!(v.fixed[0].on);
         assert_eq!(v.none, Some(true));
         assert_eq!(v.title, "「ロット数」を割る数（あたり）");
+    }
+
+    /// いつも 0 で割る式は当てずに、わけを言う（図も表も、理由なしに空になった）。0 にならない数もある式は当てる。
+    #[test]
+    fn a_calc_that_always_divides_by_zero_is_refused() {
+        let mut x = Compose { list: true, p: json!({"body": {"measures": [{"agg": "sum", "column": "重量"}]}}), ..Default::default() };
+        assert_eq!(x.set_expr(0, "÷0", &Value::Null), Err(BY_ZERO.to_string()));
+        assert!(x.pc_bad.contains_key(&0) && x.p["body"]["measures"][0]["expr"].is_null());
+        assert_eq!(x.set_expr(0, "100÷(x-1)", &Value::Null), Ok(true));
+    }
+
+    /// 一覧の集計表の札は、表と同じ桁で書く。
+    #[test]
+    fn the_total_in_the_band_has_the_digits_of_the_table() {
+        let ms = json!([{"agg": "sum", "column": "重量", "expr": "÷1000"}]);
+        let d = json!({"measures": ms, "cells": [{"r": ["a"], "c": [], "v": [12.3456]}, {"r": [], "c": [], "v": [623.884]}]});
+        let mut x = Compose { list: true, p: json!({"body": {"measures": ms}}), ..Default::default() };
+        let after = |x: &Compose| x.band(Some(&d), &Raws::new(), &Value::Null).unwrap().items[0].out.clone().unwrap().after;
+        assert_eq!(after(&x), "623.88");
+        x.list = false;
+        assert_eq!(after(&x), "623.884");
     }
 }

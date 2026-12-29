@@ -2,7 +2,7 @@
 //! 行の葉ごとに、列の葉（無ければ 1 つの値）の棒を横に並べる。時系列を選んでも行の 1 段目が時の段でないときの形でもある
 //! （今の画面と同じ）。描く物の形は時の縦棒（trend::Trend）と同じで、描く側（view::panel の trend）も同じ。
 
-use super::panel::{arr, axis_fs, bar_scale, cell, frac_of, is_pct, js_len, label_fmt, label_mode, num_of, panel_fmt, ref_lines, s};
+use super::panel::{arr, axis_fs, bar_scale, cell, frac_of, is_pct, js_len, label, label_fmt, label_mode, num_of, panel_fmt, ref_lines, s};
 use super::screen::Measure;
 use super::trend::{self, cat_axis, fr_of, head_fmt, in_fit, DotForm, Key, Leg, LegMark, Shape, Text, Trend, TrendLayout, LEGEND_H};
 use super::{fmt, series};
@@ -58,10 +58,40 @@ pub(super) fn values_of(d: &Value, rows: &[Vec<String>], list: &[Bar], j: usize)
         .collect()
 }
 
+/// 1 つの項目に入りきらない数の系列は、多い順に FEW_BARS 個だけ描く（並びはそのまま・色は描く分だけで付け直す。棒が軸の外へはみ出し、色も見分けられなかった）。
+/// 多い順は、描く行でなく全部の行で決める（窓の幅で描く行が変わっても、同じ列が同じ色で出る）。most … 一覧の集計表で描く上限。
+/// → 描く系列と、減らした知らせ。
+fn fit_bars(panel: &Value, d: &Value, (list, j, most): (Vec<Bar>, usize, usize), gw: f32) -> (Vec<Bar>, String) {
+    let room = ((gw * BAR_PART / 2.).floor() as usize).max(1);
+    // 一覧の集計表は、入っても色の見分けられる数まで（同じ色が繰り返した）
+    let room = if super::slice::truthy(&panel["list"]) { room.min(most) } else { room };
+    let all = list.len();
+    if all <= room {
+        return (list, String::new());
+    }
+    let keep = room.min(FEW_BARS);
+    let mut sums = vec![0f64; all];
+    values_of(d, &series::row_leaves(d), &list, j)
+        .iter()
+        .for_each(|r| r.iter().zip(&mut sums).for_each(|(v, s)| *s += v.unwrap_or(0.).abs()));
+    let mut order: Vec<usize> = (0..all).collect();
+    order.sort_by(|a, b| sums[*b].total_cmp(&sums[*a]));
+    order.truncate(keep);
+    let mut out: Vec<Bar> = list.into_iter().enumerate().filter(|(i, _)| order.contains(i)).map(|x| x.1).collect();
+    let names: Vec<String> = out.iter().map(|b| b.name.clone()).collect();
+    let (sfm, colors) = (series::ser_fmt(&panel["fmt"], arr(&d["measures"])), trend::col_colors(panel, d, &names, 0));
+    out.iter_mut().zip(colors).for_each(|(b, c)| b.color = series::color_of(&sfm, &b.name).unwrap_or(c));
+    (out, format!("列は多い順に {keep} / {all} を描いています"))
+}
+const FEW_BARS: usize = 8;
+/// 項目の幅のうち、棒に使える割合
+const BAR_PART: f32 = 0.9;
+
 /// 目盛りの範囲を決める行: 並びのまま切った図は、描かなかった行も入れる（ANF の 1 だけが並ぶと、どれも端まで伸びて多く見えた）。
 pub(super) fn span_rows(panel: &Value, d: &Value, rows: &[Vec<String>]) -> Vec<Vec<String>> {
     let plain = s(panel, "sort").is_empty() && panel["top"].as_u64().unwrap_or(0) == 0;
-    if plain {
+    // 一覧の集計表は種類が何百にもなり、図は 1 つだけなので、描いた行に合わせる（描かない行の大きい値で、棒が低くなった）
+    if plain && !super::slice::truthy(&panel["list"]) {
         series::row_leaves(d)
     } else {
         rows.to_vec()
@@ -76,22 +106,71 @@ pub fn column(panel: &Value, d: &Value, w: f32, h: f32, measure: Measure) -> (Tr
     let cols = series::col_leaves(d);
     // 入る数だけ描く（1 本 26px まで）。時系列の代わりのときは 80 本までで、縦棒で描くわけも言う
     let fit = if own { (((w - 54.) / 26.).floor() as usize).max(2) } else { MAX_ROWS };
-    let (rows, cut) = series::fit_rows(panel, d, fit);
+    // 列の段があるときは、行を減らしてでも 1 つの項目に FEW_BARS 本まで並べる（行を全部描くと、列が 1 種類しか描けない）
+    let fit = fit.min((((w - 54.) * BAR_PART / 2. / cols.len().clamp(1, FEW_BARS) as f32).floor() as usize).max(2));
+    let (mut rows, mut cut) = series::fit_rows(panel, d, fit);
+    if super::slice::truthy(&panel["list"]) {
+        // 一覧の集計表は、上の段（設備など）の切れ目で切る（端の組が 1 本だけになり、名も出なかった）。減りすぎるときは切らない
+        let k = whole_groups(&rows, &series::row_leaves(d));
+        if k < rows.len() {
+            (rows, cut) = series::fit_rows(panel, d, k);
+        }
+    }
     let note = [if own { "" } else { NOT_TIME }, &cut].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join("・");
     let rows = &rows[..rows.len().min(MAX_ROWS)];
     let j = (panel["body"]["chartAt"].as_u64().unwrap_or(0) as usize).min(ms.len().saturating_sub(1));
-    let want_legend =
-        s(fm, "legend") != "none" && (!cols.is_empty() || ms.len() > 1) && h >= if own && cols.is_empty() { 150. } else { 120. };
-    let h = (h - if want_legend { LEGEND_H } else { 0. }).max(60.);
+    let in_list = super::slice::truthy(&panel["list"]);
+    let many = s(fm, "legend") != "none" && (!cols.is_empty() || ms.len() > 1);
+    let want_legend = many
+        && h >= match () {
+            _ if own && cols.is_empty() => 150.,
+            // 一覧の集計表は、低い図でも 1 段は残す（何の色か分からなくなる）
+            _ if in_list => 96.,
+            _ => 120.,
+        };
     let (top_lbl, inside) = label_mode(panel);
     let (fs, n) = (axis_fs(panel), rows.len());
-    let bands = series::up_bands(d, rows);
+    let days = series::up_bands(d, rows);
+    let tops = if in_list && days.is_empty() { series::top_bands(d, rows) } else { Vec::new() };
+    let split = !tops.is_empty();
+    let bands = if split { tops } else { days };
     let pl = if ms.get(j).is_some_and(is_pct) { trend::PCT_PL } else { 44. };
     let (pl, pr, pt) = (pl, 10., if top_lbl { 22. } else { 12. } + if bands.is_empty() { 0. } else { BAND_H });
     let iw = w - pl - pr;
     let xd = s(fm, "xdate");
     let bare = |p: &Vec<String>| series::day_name(d, p, xd).filter(|_| !bands.is_empty());
-    let names: Vec<String> = rows.iter().map(|p| bare(p).unwrap_or_else(|| series::cat_name(d, p, xd))).collect();
+    let below = |p: &Vec<String>| p[1..].iter().enumerate().map(|(i, k)| label(d, 1 + i, k)).collect::<Vec<_>>().join(" / ");
+    let name_of = |p: &Vec<String>| if split { below(p) } else { bare(p).unwrap_or_else(|| series::cat_name(d, p, xd)) };
+    let names: Vec<String> = rows.iter().map(name_of).collect();
+    let gw = iw / n.max(1) as f32;
+    // 一覧の集計表は、1 段に入らない凡例を 2 段（高い図は 3 段）まで折る（色の名を隠さない）
+    let most = match h {
+        h if h >= 260. => 3,
+        h if h >= 150. => 2,
+        _ => 1,
+    };
+    let mut keep = FEW_BARS;
+    let (list, few, legend) = loop {
+        let (list, few) = fit_bars(panel, d, (bars_of(panel, d, j), j, keep), gw);
+        let legend: Vec<Leg> = if want_legend {
+            list.iter().map(|b| Leg { name: b.name.clone(), color: b.color, mark: LegMark::Bar, form: DotForm::Round }).collect()
+        } else {
+            Vec::new()
+        };
+        if !in_list {
+            break (list, few, vec![legend]);
+        }
+        // 名が凡例に入りきらないなら、入る数まで系列を減らす（「ほか 4」の棒の色が何か、分からなかった）
+        let legend = trend::wrap_legend(legend, w, most, measure);
+        if keep <= 2 || cols.is_empty() || !legend.iter().flatten().any(|l| l.mark == LegMark::More) {
+            break (list, few, legend);
+        }
+        keep = keep.min(list.len()) - 1;
+    };
+    let mut rows_of = legend.into_iter();
+    let (legend, legend_more) = (rows_of.next().unwrap_or_default(), rows_of.collect::<Vec<_>>());
+    let legs = usize::from(!legend.is_empty()) + legend_more.len();
+    let h = (h - LEGEND_H * legs as f32).max(60.);
     // 上の段の帯があれば日付は帯ごとに数え始め、もう少し立てれば全部入るなら 60° に
     let starts: Vec<usize> = bands.iter().map(|b| b.0).collect();
     let axis = |rot: u16| cat_axis(&names, pl, iw, h, fs, rot, &starts, measure);
@@ -99,12 +178,26 @@ pub fn column(panel: &Value, d: &Value, w: f32, h: f32, measure: Measure) -> (Tr
     if !bands.is_empty() && ca.every > 1 && trend::x_rot(fm) == 0 {
         ca = Some(axis(60)).filter(|c| c.every == 1).unwrap_or(ca);
     }
+    // 目盛りの字が切れるなら、いちばん下の段は書かず、まとまりの名前を真ん中に 1 回ずつ（同じ字が切れて並ぶと、どれか分からない）
+    let mids = if split && ca.ticks.iter().any(|t| t.ends_with('…')) { series::mid_bands(d, rows) } else { Vec::new() };
+    let coarse = !mids.is_empty();
+    if coarse {
+        let mut ticks = vec![String::new(); n];
+        for (a, b, name) in &mids {
+            let t = trend::fit_w(name, gw * (b - a + 1) as f32 - 6., fs, false, measure);
+            ticks[(a + b) / 2] = if t == *name || t.chars().count() > 2 { t } else { String::new() };
+        }
+        ca = trend::CatAxis { extra: 0., rot: 0, every: 1, ticks };
+    }
+    let low = arr(&d["dims"]["rows"]).last().filter(|_| coarse).map(super::compose::dim_label);
+    // 凡例も置けない低い図は、色の名も
+    let hints: Vec<String> = low.into_iter().chain((in_list && many && !want_legend).then(|| "色の名".to_string())).collect();
+    let low = if hints.is_empty() { String::new() } else { format!("{}は棒を指すと出ます", hints.join("と")) };
     let pb = 30. + ca.extra;
     let ih = h - pt - pb;
     let sfm = series::ser_fmt(fm, ms);
-    let list = bars_of(panel, d, j);
+    let note = [note.as_str(), &few, &low].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join("・");
     let k = list.len();
-    let gw = iw / n.max(1) as f32;
     let bw = (gw * 0.8 / k as f32).clamp(2., 36.);
     let layout = TrendLayout { pl, pr, pt, pb, iw, ih, bw, cut: 0. };
     let t = Trend { rot: ca.rot, legend_below: s(fm, "legend") == "bottom", column: true, ..Trend::blank(n, layout, fs, fm, h) };
@@ -176,11 +269,6 @@ pub fn column(panel: &Value, d: &Value, w: f32, h: f32, measure: Measure) -> (Tr
     // 基準線: 描く所の外の線は描かない・名前は線の右の端の上（今の画面の refLines）
     let mut refs: Vec<_> = ref_lines(fm, |v| base - ih * frac_of(v, lo, max));
     refs.iter_mut().for_each(|r| (r.segs, r.tx, r.ty) = (vec![(pl, w - pr)], w - pr - 2., r.at - 4.));
-    let legend = if want_legend {
-        list.iter().map(|b| Leg { name: b.name.clone(), color: b.color, mark: LegMark::Bar, form: DotForm::Round }).collect()
-    } else {
-        Vec::new()
-    };
     // 上の段（設備など）の境の点線と名前（月で区切った日の図と同じ見た目。帯に 1 字も入らなければ名前は出さない）
     let seps: Vec<f32> = bands.iter().skip(1).map(|b| pl + gw * b.0 as f32).collect();
     let labels = pick_labels(cands, &shapes, &seps);
@@ -207,6 +295,7 @@ pub fn column(panel: &Value, d: &Value, w: f32, h: f32, measure: Measure) -> (Tr
             labels,
             refs,
             legend,
+            legend_more,
             seps,
             months,
             name_y: pt - if top_lbl { 20. } else { 8. },
@@ -214,6 +303,19 @@ pub fn column(panel: &Value, d: &Value, w: f32, h: f32, measure: Measure) -> (Tr
         },
         note,
     )
+}
+
+/// 描く行のうち、端の組（1 段目が同じ行）が途中で切れていれば、その組を除いた行の数（描く行の 3 分の 2 を下回るなら、そのまま）。
+fn whole_groups(rows: &[Vec<String>], all: &[Vec<String>]) -> usize {
+    let n = rows.len();
+    let Some(last) = rows.last().filter(|r| r.len() > 1) else { return n };
+    let count = |v: &[Vec<String>]| v.iter().filter(|r| r[0] == last[0]).count();
+    let part = count(rows);
+    if part < count(all) && (n - part) * 3 >= n * 2 {
+        n - part
+    } else {
+        n
+    }
 }
 
 /// 棒の上の値の札を選ぶ（今の画面の barLabels）。大きい値から順に置き、先に置いた札・隣の棒・設備の境の線に掛かる札は書かない。境の線に近い札は 3px まで離し、
@@ -295,6 +397,137 @@ mod tests {
         assert_eq!((r.len(), r[1].2.c.clone(), r[2].1), (4, vec!["薄".to_string()], 0.));
         assert_eq!(r[1].0 - r[0].0, t.layout.bw);
         assert_eq!(t.legend.iter().map(|l| l.name.as_str()).collect::<Vec<_>>(), ["厚", "薄"]);
+    }
+
+    /// 列の種類が多すぎる縦棒は、多い順に 8 つだけ描く（軸の外へはみ出さない・色が重ならない・減らしたことを言う）。
+    #[test]
+    fn too_many_column_series_keep_the_largest() {
+        let names: Vec<String> = (0..120).map(|i| format!("C{i:03}")).collect();
+        let cells: Vec<Value> = ["A", "B"]
+            .iter()
+            .flat_map(|r| names.iter().enumerate().map(move |(i, c)| json!({"r": [r], "c": [c], "v": [i as f64]})))
+            .collect();
+        let d = json!({
+            "cells": cells, "measures": [{"agg": "count", "column": ""}], "orders": [["A", "B"], names],
+            "dims": {"rows": [{"column": "設備名"}], "cols": [{"column": "区分"}]}
+        });
+        let (t, note) = column(&json!({"visual": "column", "source": "work"}), &d, 354., 240., &estimate);
+        assert_eq!(t.legend.iter().map(|l| l.name.as_str()).collect::<Vec<_>>()[..2], ["C112", "C113"], "多い 8 つ・並びはそのまま");
+        let mut colors: Vec<u32> = t.legend.iter().map(|l| l.color).collect();
+        colors.sort_unstable();
+        colors.dedup();
+        assert_eq!((t.legend.len(), colors.len(), note.as_str()), (8, 8, "列は多い順に 8 / 120 を描いています"));
+        assert!(rects(&t).iter().all(|r| r.0 >= t.layout.pl && r.0 + t.layout.bw <= 354. - t.layout.pr), "棒は軸の内側");
+    }
+
+    /// 一覧の集計表は、入っても 8 つまで（同じ色が繰り返した）。ダッシュボードは入る分を全部。
+    #[test]
+    fn list_columns_draw_at_most_eight() {
+        let names: Vec<String> = (0..12).map(|i| format!("C{i:02}")).collect();
+        let cells: Vec<Value> = names.iter().enumerate().map(|(i, c)| json!({"r": ["A"], "c": [c], "v": [i as f64 + 1.]})).collect();
+        let d = json!({"cells": cells, "measures": [{"agg": "count", "column": ""}], "orders": [["A"], names],
+            "dims": {"rows": [{"column": "設備名"}], "cols": [{"column": "区分"}]}});
+        let of = |list: bool| column(&json!({"visual": "column", "source": "lot", "list": list}), &d, 900., 240., &estimate).0.legend.len();
+        assert_eq!((of(true), of(false)), (8, 12));
+    }
+
+    /// 一覧の集計表の低い図は、凡例に名の入る数まで系列を減らす（「ほか 4」の棒の色が何か、画面に出ていなかった）。
+    #[test]
+    fn list_columns_never_draw_an_unnamed_series() {
+        let names: Vec<String> = (0..12).map(|i| format!("とても長い名前{i:02}")).collect();
+        let cells: Vec<Value> = names.iter().enumerate().map(|(i, c)| json!({"r": ["A"], "c": [c], "v": [i as f64 + 1.]})).collect();
+        let d = json!({"cells": cells, "measures": [{"agg": "count", "column": ""}], "orders": [["A"], names],
+            "dims": {"rows": [{"column": "設備名"}], "cols": [{"column": "区分"}]}});
+        let (t, note) = column(&json!({"visual": "column", "source": "lot", "list": true}), &d, 400., 120., &estimate);
+        let named = t.legend.iter().chain(t.legend_more.iter().flatten()).filter(|l| l.mark == LegMark::Bar).count();
+        assert!((2..8).contains(&named) && t.legend.iter().all(|l| l.mark != LegMark::More), "{named}");
+        assert_eq!(note, format!("列は多い順に {named} / 12 を描いています"));
+    }
+
+    /// 列の「多い順」は、描く行でなく全部の行の合計で決める（窓の幅で、出る列と色が替わった）。
+    #[test]
+    fn the_largest_columns_come_from_all_rows() {
+        let (rows, names) =
+            ((0..60).map(|i| format!("R{i:02}")).collect::<Vec<_>>(), (0..12).map(|i| format!("C{i:02}")).collect::<Vec<_>>());
+        let cells: Vec<Value> = rows
+            .iter()
+            .enumerate()
+            .flat_map(|(r, a)| {
+                names.iter().enumerate().map(move |(c, b)| json!({"r": [a], "c": [b], "v": [if r < 5 { c + 1 } else { 20 - c }]}))
+            })
+            .collect();
+        let d = json!({"cells": cells, "measures": [{"agg": "count", "column": ""}], "orders": [rows, names],
+            "dims": {"rows": [{"column": "設備名"}], "cols": [{"column": "区分"}]}});
+        let of = |w: f32| {
+            let t = column(&json!({"visual": "column", "source": "lot", "list": true}), &d, w, 300., &estimate).0;
+            t.legend.iter().chain(t.legend_more.iter().flatten()).map(|l| (l.name.clone(), l.color)).collect::<Vec<_>>()
+        };
+        assert_eq!((of(400.), of(400.)[0].0.as_str()), (of(1400.), "C00"));
+    }
+
+    /// 一覧の集計表の図は、描いた行だけで目盛りを決め、無い口（広げる）を言わない。ダッシュボードは描かない行も入れる。
+    #[test]
+    fn list_columns_scale_to_the_drawn_rows() {
+        let names: Vec<String> = (0..90).map(|i| format!("E{i:02}")).collect();
+        let cells: Vec<Value> =
+            names.iter().enumerate().map(|(i, n)| json!({"r": [n], "c": [], "v": [if i == 89 { 19. } else { 5. }]})).collect();
+        let dims = json!({"rows": [{"column": "x"}], "cols": []});
+        let d = json!({"cells": cells, "dims": dims, "measures": [{"agg": "count", "column": ""}], "orders": [names]});
+        let of = |list: bool| column(&json!({"visual": "column", "list": list}), &d, 300., 240., &estimate);
+        let ((a, near), (b, far)) = (of(true), of(false));
+        assert!(a.max < 10. && b.max >= 19., "{} {}", a.max, b.max);
+        assert!(!near.contains("広げる") && far.contains("広げる"), "{near} / {far}");
+    }
+
+    /// 一覧の集計表の縦棒は、段が 2 つ以上なら 1 段目を帯の名前にし（横の目盛りは下の段だけ）、入らない凡例は 2 段目へ。
+    #[test]
+    fn list_columns_name_the_top_level_once() {
+        let rows: Vec<Vec<String>> =
+            ["CR1", "DL2"].iter().flat_map(|a| ["A1100", "A3004"].map(|b| vec![a.to_string(), b.to_string()])).collect();
+        let cs: Vec<String> = (0..8).map(|i| format!("不良の名{i}")).collect();
+        let cells: Vec<Value> = rows.iter().flat_map(|r| cs.iter().map(move |c| json!({"r": r, "c": [c], "v": [3.]}))).collect();
+        let d = json!({
+            "cells": cells, "measures": [{"agg": "count", "column": ""}], "orders": [["CR1", "DL2"], ["A1100", "A3004"], cs],
+            "dims": {"rows": [{"column": "設備"}, {"column": "合金"}], "cols": [{"column": "不良名"}]}
+        });
+        let of = |list: bool| column(&json!({"visual": "column", "list": list}), &d, 600., 300., &estimate).0;
+        let (near, far) = (of(true), of(false));
+        assert_eq!(near.months.iter().map(|m| m.1.as_str()).collect::<Vec<_>>(), ["CR1", "DL2"]);
+        assert!(near.xticks.iter().all(|t| !t.contains("CR1")) && near.xticks[0].starts_with("A1100"), "{:?}", near.xticks);
+        assert_eq!((near.legend.len() + near.legend_more.concat().len(), near.h), (8, 300. - 2. * LEGEND_H));
+        assert!(!near.legend.is_empty() && near.legend_more.len() == 1);
+        assert_eq!((far.legend.len(), far.legend_more.len(), far.months.len()), (8, 0, 0), "ダッシュボードは今までどおり");
+    }
+
+    /// 目盛りの字が切れる細かさでは、いちばん下の段を書かず、まとまりの名前を 1 回ずつ書く（わけも言う）。
+    #[test]
+    fn crowded_ticks_fall_back_to_the_group_names() {
+        let rows: Vec<Vec<String>> =
+            (0..16).map(|i| vec![["CR1", "DL2"][i / 8].into(), ["A1100", "A3004"][i / 4 % 2].into(), format!("客{}", i % 4)]).collect();
+        let cells: Vec<Value> = rows.iter().map(|r| json!({"r": r, "c": [], "v": [3.]})).collect();
+        let order = |k: usize| {
+            rows.iter().map(|r| r[k].clone()).fold(Vec::new(), |mut o: Vec<String>, x| {
+                if !o.contains(&x) {
+                    o.push(x);
+                }
+                o
+            })
+        };
+        let d = json!({
+            "cells": cells, "measures": [{"agg": "count", "column": ""}], "orders": [order(0), order(1), order(2)],
+            "dims": {"rows": [{"column": "設備"}, {"column": "合金"}, {"column": "客先"}], "cols": []}
+        });
+        let (t, note) = column(&json!({"visual": "column", "list": true}), &d, 480., 150., &estimate);
+        let shown: Vec<(usize, &str)> = t.xticks.iter().enumerate().filter(|x| !x.1.is_empty()).map(|x| (x.0, x.1.as_str())).collect();
+        assert_eq!(shown, [(1, "A1100"), (5, "A3004"), (9, "A1100"), (13, "A3004")]);
+        assert_eq!((t.rot, note.contains("客先は棒を指すと出ます")), (0, true));
+        let (t, note) = column(&json!({"visual": "column", "list": true}), &d, 900., 600., &estimate);
+        assert!(
+            !note.contains("棒を指すと") && t.xticks[0].contains("客0"),
+            "全部入る大きさなら、下の段も書く {:?} {} {note}",
+            t.xticks,
+            t.rot
+        );
     }
 
     /// 時系列の代わりの縦棒は 80 本まで。切った数を言う。
@@ -416,5 +649,18 @@ mod tests {
         assert!((r[1].1 - l.ih * 0.15).abs() < 1e-2, "{r:?}");
         let y = t.labels.iter().find(|x| x.text == "-3").unwrap().y;
         assert!((y - (t.zero + l.ih * 0.15 + 13.)).abs() < 1e-2);
+    }
+
+    /// 行を幅で切るときは、設備の切れ目で切る（端の設備が 1 本だけになり、名も出なかった）。
+    #[test]
+    fn a_cut_ends_at_a_whole_group() {
+        let of = |n: usize| (0..n).map(|i| vec![format!("設備{}", i / 3), format!("{}", i % 3)]).collect::<Vec<_>>();
+        let all = of(24);
+        assert_eq!(whole_groups(&of(19), &all), 18);
+        assert_eq!(whole_groups(&of(18), &all), 18);
+        assert_eq!(whole_groups(&of(24), &all), 24);
+        assert_eq!(whole_groups(&of(5), &all), 5, "減りすぎるなら切らない");
+        let one: Vec<_> = (0..9).map(|i| vec![i.to_string()]).collect();
+        assert_eq!(whole_groups(&one[..4], &one), 4);
     }
 }

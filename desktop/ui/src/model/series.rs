@@ -166,7 +166,8 @@ pub fn fit_rows(panel: &Value, d: &Value, fit: usize) -> (Vec<Vec<String>>, Stri
         span = format!("（{who}{cut}{more}）");
     }
     // 全部見る手を言う（上位 n で切った・縦棒の 80 本の限りで切ったときは、大きくしても増えない）
-    if panel["top"].as_u64().unwrap_or(0) == 0 && fit < super::column::MAX_ROWS {
+    // （一覧の集計表の図は、広げる口が無いので言わない）
+    if panel["top"].as_u64().unwrap_or(0) == 0 && !super::slice::truthy(&panel["list"]) && fit < super::column::MAX_ROWS {
         span = match span.strip_suffix('）') {
             Some(head) => format!("{head}。広げると出ます）"),
             None => "（広げると出ます）".into(),
@@ -218,9 +219,33 @@ pub fn up_bands(d: &Value, rows: &[Vec<String>]) -> Vec<(usize, usize, String)> 
     if !rows.first().is_some_and(|p| p.len() > 1 && day_name(d, p, "").is_some()) {
         return Vec::new();
     }
+    runs_of(rows, |p| leaf_name(d, &p[..p.len() - 1], 0))
+}
+
+/// 1 段目の名前の帯（一覧の集計表の縦棒: 段が 2 つ以上で、下の段が日付でないとき。上の段まで横の目盛りに書くと、字が切れて
+/// 同じ字が並ぶ）。
+pub fn top_bands(d: &Value, rows: &[Vec<String>]) -> Vec<(usize, usize, String)> {
+    if !rows.first().is_some_and(|p| p.len() > 1) {
+        return Vec::new();
+    }
+    runs_of(rows, |p| leaf_name(d, &p[..1], 0))
+}
+
+/// 1 段目と、いちばん下の段の間の段の帯（上の段の帯の中のまとまり。段が 3 つ以上のとき）。
+pub fn mid_bands(d: &Value, rows: &[Vec<String>]) -> Vec<(usize, usize, String)> {
+    if !rows.first().is_some_and(|p| p.len() > 2) {
+        return Vec::new();
+    }
+    // 名前は上の段まで入れて比べる（隣の設備の同じ合金を 1 つにしない）
+    let mid = |p: &[String]| p[1..p.len() - 1].iter().enumerate().map(|(i, k)| label(d, 1 + i, k)).collect::<Vec<_>>().join(" / ");
+    let runs = runs_of(rows, |p| leaf_name(d, &p[..p.len() - 1], 0));
+    runs.into_iter().map(|(a, b, _)| (a, b, mid(&rows[a]))).collect()
+}
+
+fn runs_of(rows: &[Vec<String>], name_of: impl Fn(&[String]) -> String) -> Vec<(usize, usize, String)> {
     let mut out: Vec<(usize, usize, String)> = Vec::new();
     for (i, p) in rows.iter().enumerate() {
-        let name = leaf_name(d, &p[..p.len() - 1], 0);
+        let name = name_of(p);
         match out.iter().position(|b| b.2 == name) {
             Some(k) if k + 1 == out.len() => out[k].1 = i,
             Some(_) => return Vec::new(),
@@ -242,12 +267,14 @@ pub fn row_colors(panel: &Value, d: &Value) -> Option<Vec<(String, u32)>> {
     let nc = arr(&d["dims"]["cols"]).len();
     let leaves = row_leaves(d);
     let r0 = rows_dim.first();
-    let few = rows_dim.len() == 1
-        && nc == 0
-        && r0.is_some_and(|r| !s(r, "column").starts_with('@') && !is_time_dim(r))
-        && leaves.len() <= FEW_MAX;
+    // 一覧の集計表は色の数まで（今の画面の fewColors: 色が足りないと、別の名前が同じ色になる）。ダッシュボードは 8 つまで（今の画面と同じ）
+    let most = if panel["list"] == true { crate::theme::dash::CAT.len() } else { FEW_MAX };
+    let few =
+        rows_dim.len() == 1 && nc == 0 && r0.is_some_and(|r| !s(r, "column").starts_with('@') && !is_time_dim(r)) && leaves.len() <= most;
     let pal = super::look::palette_of(&panel["fmt"]);
     let by_pal = pal.is_some() && nc == 0 && PAL_ROW.contains(&s(panel, "visual"));
+    // 一覧の集計表で 1 つだけに絞った行は、名前の色にしない（絞っただけで棒の色が替わった）
+    let few = few && !(panel["list"] == true && leaves.len() == 1);
     if !(few || by_pal) || leaves.is_empty() {
         return None;
     }
@@ -470,6 +497,29 @@ mod tests {
         // 平均（足し上げない値）は線
         let d2 = json!({"cells": [], "dims": {"cols": [], "rows": [{"column": "@workday", "part": ""}]}, "measures": [{"agg": "avg", "column": "重量"}]});
         assert_eq!(drawn(&t, &d2)[0].kind, Some("line"));
+    }
+
+    /// 行の名前の色: 一覧の集計表は色の数（6）まで（7 つ目からは 1 色。別の名前が同じ色にならない）。ダッシュボードは 8 つまで。
+    #[test]
+    fn list_rows_never_share_a_color() {
+        let of = |n: usize, list: bool| {
+            let cells: Vec<Value> = (0..n).map(|i| json!({"c": [], "r": [format!("設備{i}")], "v": [1]})).collect();
+            let orders: Vec<String> = (0..n).map(|i| format!("設備{i}")).collect();
+            let d = json!({"cells": cells, "dims": {"cols": [], "rows": [{"column": "設備", "part": ""}]}, "measures": [{"agg": "count"}], "orders": [orders]});
+            row_colors(&json!({"visual": "column", "source": "lot", "list": list, "fmt": {}}), &d)
+        };
+        let six = of(6, true).unwrap();
+        assert!(six.iter().enumerate().all(|(i, a)| six[..i].iter().all(|b| a.1 != b.1)), "{six:?}");
+        assert_eq!((of(7, true), of(8, false).map(|x| x.len())), (None, Some(8)));
+    }
+
+    /// 一覧の集計表で 1 つだけに絞った行は、名前の色にしない（絞っただけで棒の色が替わった）。ダッシュボードは名前の色のまま。
+    #[test]
+    fn one_row_keeps_the_color_of_the_series() {
+        let d = json!({"cells": [{"c": [], "r": ["CR1"], "v": [1]}], "dims": {"cols": [], "rows": [{"column": "設備", "part": ""}]},
+            "measures": [{"agg": "count"}], "orders": [["CR1"]]});
+        let of = |list: bool| row_colors(&json!({"visual": "column", "source": "lot", "list": list, "fmt": {}}), &d).is_some();
+        assert_eq!((of(true), of(false)), (false, true));
     }
 
     /// 時系列を選んでも行の 1 段目が時の段でなければ縦棒で描くので、系列の形も目盛りも言わない（今の画面と同じ）。

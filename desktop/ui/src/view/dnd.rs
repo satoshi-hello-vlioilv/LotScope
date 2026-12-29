@@ -1,4 +1,4 @@
-//! 札を引いて置く部品（段 G2c-2b-3・版 3.175.0）。組む所（`view::dash::compose`）と明細（`view::drill`）が同じ形で使う
+//! 札を引いて置く部品（段 G2c-2b-3・版 3.175.0）。組む所（`view::dash::compose`）・明細（`view::drill`）・一覧の集計表（`view::listpivot`）が同じ形で使う
 //! （今の画面の static/js/pivot-dnd.js の attach）。動かす決まりは `model::dnd`。
 //!
 //! - 引ける物: 枠の中の札（印 `{頭}-chip=役:番号`）と、カラムの欄の札（置ける役）。押して 5px 動かすと引き始める（押しただけでは何も起きない）
@@ -7,13 +7,14 @@
 //! - 指の位置は描いた置き場の控え（`probe::Probes`）から読む（窓の座標）。指の動きと放すは、窓のどこでも受ける
 //!   （組む所の面・明細の窓は下の物への指を遮る〈occlude〉ので、根の要素の on_mouse_move では届かない）
 
-use crate::model::dnd::{self, Role, Src, To};
+use crate::model::dnd::{self, Key, Lists, Max, Role, Src, To};
 use crate::probe::{Probes, Row};
 use crate::theme::{fs, pal, u};
 use crate::widgets::hex;
 use gpui::prelude::*;
 use gpui::{
-    canvas, div, point, px, App, Bounds, DispatchPhase, Div, FontWeight, MouseButton, MouseMoveEvent, MouseUpEvent, Pixels, Window,
+    canvas, deferred, div, point, px, AnyElement, App, Bounds, Context, DispatchPhase, Div, FocusHandle, FontWeight, MouseButton,
+    MouseMoveEvent, MouseUpEvent, Pixels, Window,
 };
 
 /// 置ける枠の淡い青（.is-drop-ok）・指の下の藍緑（.is-drop-on。--ll-teal-dark・--ll-pale）・外す所の赤（.is-trash-on）・カラムの札の浮かぶ地（.pv-fghost）。
@@ -256,10 +257,146 @@ pub fn listen(
 /// キーボードで選んでいる札（頭・役・番号。今の画面は札に焦点〈tabindex〉）。
 pub type ChipKey = (&'static str, Role, usize);
 
-type Cx<'a> = gpui::Context<'a, crate::view::dash::Dashboard>;
+/// 引いて置く状態（引いている物・キーボードで選んでいる札・引いた後の押下を 1 回止める印）。持つ画面ごとに 1 つ。
+#[derive(Default)]
+pub struct State {
+    pub drag: Option<Drag>,
+    pub key: Option<ChipKey>,
+    eat: bool,
+}
 
-fn drag_in<'a>(drag: Option<&'a Drag>, scope: &str) -> Option<&'a Drag> {
-    drag.filter(|d| d.scope == scope)
+/// 頭ごとのいまの枠・置ける数・描いている枠（役と札の数）。
+pub type Now = (Lists, Max, Vec<(Role, usize)>);
+
+/// 札を引いて置ける画面（ダッシュボード〈組む所 de・明細 dd〉と一覧の集計表 pv）。上の 6 つを持てば、引く・置く・キーで動かすは同じに動く。
+pub trait Host: Render + Sized {
+    fn dnd(&self) -> &State;
+    fn dnd_mut(&mut self) -> &mut State;
+    fn dnd_now(&self, scope: &str) -> Option<Now>;
+    /// キーを受ける所（打つ欄に焦点が残っていると、Delete が欄の字を消す）
+    fn dnd_focus(&self, scope: &str) -> &FocusHandle;
+    /// 置く・外すを当てる
+    fn dnd_apply(&mut self, scope: &'static str, src: &Src, at: (Option<To>, bool), window: &mut Window, cx: &mut Context<Self>);
+    /// キーで組み替えた枠を当てる
+    fn dnd_set(&mut self, scope: &'static str, l: Lists, msg: Option<String>, window: &mut Window, cx: &mut Context<Self>);
+    /// 動かせない訳を知らせる
+    fn dnd_say(&mut self, msg: &str, cx: &mut Context<Self>);
+
+    /// 札・カラムの札の上で左ボタンを下げた（まだ引かない。5px 動いたら引き始める）。札ならキーボードの選びにもする。
+    fn dnd_down(&mut self, scope: &'static str, src: Src, ghost: Ghost, (x, y): (f32, f32), window: &mut Window, cx: &mut Context<Self>) {
+        let Some((_, _, slots)) = self.dnd_now(scope) else { return };
+        window.focus(self.dnd_focus(scope), cx);
+        let st = self.dnd_mut();
+        st.key = match src {
+            Src::Chip { role, i } => Some((scope, role, i)),
+            Src::Col { .. } => None,
+        };
+        st.drag = Some(Drag::new(scope, src, ghost.0, ghost.1, x, y, slots));
+        cx.notify();
+    }
+
+    /// 指が動いた（窓のどこでも）。ボタンが上がっていれば放したことにする。
+    fn dnd_move(&mut self, x: f32, y: f32, pressed: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if !pressed {
+            return self.dnd_up(window, cx);
+        }
+        let Some(d) = self.dnd_mut().drag.as_mut() else { return };
+        if cx.try_global::<Probes>().is_some_and(|p| d.moved(x, y, p)) {
+            cx.notify();
+        }
+    }
+
+    /// 放した。引いていれば置く（引いた後に同じ所で起きる押下〈click〉は効かせない）。
+    fn dnd_up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(d) = self.dnd_mut().drag.take() else { return };
+        cx.notify();
+        if !d.on {
+            return;
+        }
+        self.dnd_mut().eat = true;
+        let me = cx.entity().downgrade();
+        cx.defer(move |cx| {
+            let _ = me.update(cx, |me, _| me.dnd_mut().eat = false);
+        });
+        self.dnd_mut().key = None;
+        self.dnd_apply(d.scope, &d.src, (d.to, d.trash), window, cx);
+    }
+
+    /// 押下が引いた後のものか（引いた後の 1 回だけ、押す所の働きを止める）。
+    fn dnd_ate(&mut self) -> bool {
+        std::mem::take(&mut self.dnd_mut().eat)
+    }
+
+    /// Esc: 引いていればやめる・選んだ札があれば外す。→ 受けたか。
+    fn dnd_cancel(&mut self, cx: &mut Context<Self>) -> bool {
+        let st = self.dnd_mut();
+        let took = st.drag.take().is_some_and(|d| d.on) || st.key.take().is_some();
+        if took {
+            cx.notify();
+        }
+        took
+    }
+
+    /// 選んだ札のキー（Alt＋← → … 同じ枠の前・後へ／Alt＋↑ ↓ … 行 ⇔ 列／Delete・Backspace … 外す）。→ 受けたか。
+    fn dnd_key(&mut self, scope: &str, e: &gpui::KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some((s, role, i)) = self.dnd().key.filter(|k| k.0 == scope) else { return false };
+        let Some((lists, max, slots)) = self.dnd_now(s) else { return false };
+        let k = &e.keystroke;
+        let alt = k.modifiers.alt;
+        let (moved, at) = match k.key.as_str() {
+            "delete" | "backspace" if !alt => {
+                (dnd::remove(&lists, role, i).map(|l| dnd::Moved { lists: Some(l), msg: String::new() }), Some((role, i.saturating_sub(1))))
+            }
+            "left" | "right" | "up" | "down" if alt => {
+                let key = match k.key.as_str() {
+                    "left" => Key::Left,
+                    "right" => Key::Right,
+                    _ => Key::Swap,
+                };
+                match dnd::key_move(&lists, role, i, key, max) {
+                    // 行 ⇔ 列は、相手の枠が描かれているときだけ（数字〈全体の〉・明細には列が無い）
+                    Some((_, to, _)) if key == Key::Swap && !slots.iter().any(|x| x.0 == to) => (None, None),
+                    Some((m, to, n)) => (Some(m), Some((to, n))),
+                    None => (None, None),
+                }
+            }
+            _ => return false,
+        };
+        let Some(m) = moved else { return true };
+        if let Some(l) = m.lists {
+            let n = |r: Role| l.get(r).len();
+            self.dnd_mut().key = at.filter(|(r, _)| n(*r) > 0).map(|(r, k)| (s, r, k.min(n(r) - 1)));
+            self.dnd_set(s, l, (!m.msg.is_empty()).then_some(m.msg), window, cx);
+        } else if !m.msg.is_empty() {
+            self.dnd_say(&m.msg, cx);
+        }
+        true
+    }
+
+    /// 引いている間の層（窓のどこでも指を受ける見えない要素と、浮かぶ札・差し込む線。明細の窓より上）。
+    fn dnd_layer(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let d = self.dnd().drag.as_ref()?;
+        let me = cx.entity().downgrade();
+        let me2 = me.clone();
+        let listen = listen(
+            move |x, y, pressed, w, cx| {
+                let _ = me.update(cx, |me, cx| me.dnd_move(x, y, pressed, w, cx));
+            },
+            move |w, cx| {
+                let _ = me2.update(cx, |me, cx| me.dnd_up(w, cx));
+            },
+        );
+        let over = cx.try_global::<Probes>().and_then(|p| d.overlay(p));
+        let layer = div().absolute().top_0().left_0().size_full().child(listen).children(over);
+        Some(deferred(gpui::anchored().position(point(px(0.), px(0.))).child(layer)).with_priority(4).into_any_element())
+    }
+}
+
+impl State {
+    /// その頭の中で引いている物
+    fn of(&self, scope: &str) -> Option<&Drag> {
+        self.drag.as_ref().filter(|d| d.scope == scope)
+    }
 }
 
 /// 浮かぶ札の字と色（引いている間、指に付いて動く）。
@@ -272,10 +409,10 @@ fn pos(e: &gpui::MouseDownEvent) -> (f32, f32) {
 /// 枠の中の札（at: 頭・役・番号）: 左ボタンで引く・押すとキーボードで選ぶ（焦点の枠）・引いている元は淡く。
 /// d は子の無い Div。左の点の印を名前の無い最初の子に入れた Row を返す（呼ぶ側は名前・選ぶ欄・× を続けて足す。
 /// 印を Div の子にすると、Row の名前が 1 つずつ前の子にずれる〈表し方を押すと名前の字を押していた。gpui-vm-check で見つけた〉）。
-pub fn chip(d: Div, drag: Option<&Drag>, key: Option<ChipKey>, at: ChipKey, label: &str, color: u32, cx: &mut Cx) -> Row {
+pub fn chip<H: Host>(d: Div, st: &State, at: ChipKey, label: &str, color: u32, cx: &mut Context<H>) -> Row {
     let (scope, role, i) = at;
-    let d = src_mark(d, drag_in(drag, scope).is_some_and(|x| x.is_chip(role, i)));
-    let d = if key == Some(at) { chip_ring(d) } else { d };
+    let d = src_mark(d, st.of(scope).is_some_and(|x| x.is_chip(role, i)));
+    let d = if st.key == Some(at) { chip_ring(d) } else { d };
     let label = label.to_string();
     let d = d.cursor(gpui::CursorStyle::OpenHand).on_mouse_down(
         MouseButton::Left,
@@ -308,11 +445,12 @@ fn grip() -> Div {
 }
 
 /// カラムの欄の札: 左ボタンで引く（置ける役だけ）・引いている元は淡く。
-pub fn field(d: Div, drag: Option<&Drag>, scope: &'static str, key: &str, roles: Vec<Role>, label: &str, cx: &mut Cx) -> Div {
+pub fn field<H: Host>(d: Div, st: &State, at: (&'static str, &str), roles: Vec<Role>, label: &str, cx: &mut Context<H>) -> Div {
+    let (scope, key) = at;
     if roles.is_empty() {
         return d;
     }
-    let d = src_mark(d, drag_in(drag, scope).is_some_and(|x| x.is_col(key)));
+    let d = src_mark(d, st.of(scope).is_some_and(|x| x.is_col(key)));
     let (key, label) = (key.to_string(), label.to_string());
     d.on_mouse_down(
         MouseButton::Left,
@@ -324,13 +462,13 @@ pub fn field(d: Div, drag: Option<&Drag>, scope: &'static str, key: &str, roles:
 }
 
 /// 置く枠の印（置ける・指の下・置けない）。
-pub fn slot(d: Div, drag: Option<&Drag>, scope: &str, role: Role) -> Div {
-    slot_mark(d, drag_in(drag, scope).map_or(Mark::Off, |x| x.mark(role)))
+pub fn slot(d: Div, st: &State, scope: &str, role: Role) -> Div {
+    slot_mark(d, st.of(scope).map_or(Mark::Off, |x| x.mark(role)))
 }
 
 /// 外す所（カラムの欄）の印。
-pub fn trash(d: Div, drag: Option<&Drag>, scope: &str) -> Div {
-    trash_mark(d, drag_in(drag, scope).is_some_and(Drag::trash_on))
+pub fn trash(d: Div, st: &State, scope: &str) -> Div {
+    trash_mark(d, st.of(scope).is_some_and(Drag::trash_on))
 }
 
 /// 札の中のボタン・選ぶ欄・打つ欄の押下は、札を引く・選ぶに渡さない（今の画面も select・input・button の上では引き始めない）。

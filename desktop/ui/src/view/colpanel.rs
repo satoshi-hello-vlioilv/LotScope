@@ -1008,6 +1008,16 @@ impl ListView {
         }
     }
 
+    /// 式で作る列を足し、式の段を出す。
+    pub(super) fn add_made(&mut self, cx: &mut Cx) {
+        self.draft(cx, |s, d| s.add("計算列", "", None, None, d));
+        if let Some(p) = &mut self.panel {
+            (p.write, p.show) = (true, true);
+            // 絞りの欄の字も外す（作った列が見えるように）
+            p.f.stale = true;
+        }
+    }
+
     /// 絞る欄・幅を合わせる・状態の札。
     fn tools(&self, vm: &Vm, w: &Window, cx: &mut Cx) -> Div {
         let Some(p) = &self.panel else { return div() };
@@ -1026,14 +1036,7 @@ impl ListView {
             .id("lc-add")
             .cursor_pointer();
         let add = add.tooltip(|w, cx| Tooltip::new("式で作る列を、右に出している列のすぐ右に足します").build(w, cx));
-        let add = add.on_click(cx.listener(|me, _, _, cx| {
-            me.draft(cx, |s, d| s.add("計算列", "", None, None, d));
-            if let Some(p) = &mut me.panel {
-                (p.write, p.show) = (true, true);
-                // 絞りの欄の字も外す（作った列が見えるように）
-                p.f.stale = true;
-            }
-        }));
+        let add = add.on_click(cx.listener(|me, _, _, cx| me.add_made(cx)));
         let top = Row::new(div().flex().items_center().gap(u(6.)).px(u(12.)).pt(u(10.)).pb(u(6.)));
         let top = top.child(add, Some("lcAddCol".into())).child(q, Some("lcFilter".into())).child(fit, Some("lcFitAll".into())).done();
         let mut chips = Row::new(div().flex().flex_wrap().items_center().gap(u(5.)).px(u(12.)).pb(u(8.)));

@@ -3712,6 +3712,162 @@
   "desktop/ui/src/save.rs#a_short_word_never_hides_what_is_needed": {
    "why": "版 3.217.0（GPUI の段 G3-8）: すぐ下がる知らせ（コピーしました）で、書き出しの途中・元に戻す・置いた場所・失敗の訳を消さない",
    "mutation": "版 3.217.0 に流した: すぐ下がる知らせで、置いた場所と失敗の訳を消す → a_short_word_never_hides_what_is_needed が FAILED"
+  },
+  "desktop/ui/src/model/pivot.rs#表ごとに組み方を覚える": {
+   "why": "版 3.218.0（GPUI の段 G4-1）: 集計表の組み方は表ごとに覚え、ほかの表の分と知らない印を消さない",
+   "mutation": "版 3.218.0 に流した: 覚えを書くとき、知らない印を捨てる → 表ごとに組み方を覚える が FAILED"
+  },
+  "desktop/ui/src/model/pivot.rs#問い合わせの字": {
+   "why": "版 3.218.0（GPUI の段 G4-1）: 集計の頼み方（値が無ければ件数・月で区切る・月・箱ひげの数の列）が今の画面と同じ",
+   "mutation": "版 3.218.0 に流した: 月で区切っても、年月の段を足さない → 問い合わせの字 が FAILED"
+  },
+  "desktop/ui/src/model/pivot.rs#カラムの役": {
+   "why": "版 3.218.0（GPUI の段 G4-1）: 日付・量・種類の少ない列を、今の画面と同じ決まりで選ぶ",
+   "mutation": "版 3.218.0 に流した: 1 種類だけの列も「種類の少ない列」に入れる → カラムの役 が FAILED"
+  },
+  "desktop/ui/src/model/pivot.rs#形に足りない物を入れる": {
+   "why": "版 3.218.0（GPUI の段 G4-1）: グラフの形を選ぶと、足りない段と値を入れて知らせる。入れられないときは何も変えない",
+   "mutation": "版 3.218.0 に流した: ヒストグラムの区間の段を、次の形にも残す → 形に足りない物を入れる が FAILED"
+  },
+  "desktop/ui/src/model/pivot.rs#月を送る": {
+   "why": "版 3.218.0（GPUI の段 G4-1）: ◀ ▶ は「すべての月」から遡り、答えに無い月を選んでいても選びに残る",
+   "mutation": "版 3.218.0 に流した: 答えに無い月を、選びから落とす → 月を送る が FAILED"
+  },
+  "desktop/ui/src/model/pivot.rs#一覧の値の決まり": {
+   "why": "版 3.218.0（GPUI の段 G4-1）: 一覧の集計表の値は 4 つまで。集計を替えると計算を外す。数でない列は値に置けない",
+   "mutation": "版 3.218.0 に流した: 値を 5 つまで置けるようにする → 一覧の値の決まり が FAILED"
+  },
+  "desktop/ui/src/model/pivot.rs#知らせと下の行": {
+   "why": "版 3.218.0（GPUI の段 G4-1）: 種類が多くて切った数を知らせ、下の行に何を数えたかを言う",
+   "mutation": "版 3.218.0 に流した: 切った知らせを出さない → 知らせと下の行 が FAILED"
+  },
+  "desktop/ui/src/model/ptable.rs#送る表は全部を持ち見えている分だけ描く": {
+   "why": "版 3.218.0（GPUI の段 G4-1）: 送れる表は切らずに全部の行を持ち、見えている分だけを描く。上へ送られた見出しは先頭の行に出す",
+   "mutation": "版 3.218.0 に流した: 見えない行と列まで描く → 送る表は全部を持ち見えている分だけ描く が FAILED"
+  },
+  "desktop/ui/src/model/listview.rs#a_view_brings_the_pivot_back": {
+   "why": "版 3.218.0（GPUI の段 G4-1）: 見方を呼び出すと集計表の組み方も戻る。集計表の無い古い見方は、いまの組み方のまま",
+   "mutation": "版 3.218.0 に流した: 集計表の無い古い見方を呼ぶと、いまの組み方を消す → a_view_brings_the_pivot_back が FAILED"
+  },
+  "desktop/ui/src/model/series.rs#list_rows_never_share_a_color": {
+   "why": "版 3.218.0（GPUI の段 G4-1）: 一覧の集計表の図で、別の名前が同じ色にならない（色の数を超えたら 1 色）",
+   "mutation": "版 3.218.0 に流した: 一覧の集計表でも 8 つまで名前の色にする → list_rows_never_share_a_color が FAILED"
+  },
+  "desktop/ui/src/model/trend.rs#many_month_names_never_overlap": {
+   "why": "版 3.218.0（GPUI の段 G4-1）: 月が何十も並ぶ図の月の名前は、短い字にし、重なる物は出さない",
+   "mutation": "版 3.218.0 に流した: 重なる月の名前も全部出す → many_month_names_never_overlap が FAILED"
+  },
+  "desktop/ui/src/model/column.rs#too_many_column_series_keep_the_largest": {
+   "why": "版 3.218.0（GPUI の段 G4-1）: 列の種類が多すぎる縦棒は、多い順に 8 つだけを軸の内側に、別の色で描き、減らしたことを言う",
+   "mutation": "版 3.218.0 に流した: 入りきらない系列も全部描く → too_many_column_series_keep_the_largest が FAILED"
+  },
+  "desktop/ui/src/model/pcalc.rs#a_bad_expr_never_moves_to_its_neighbour": {
+   "why": "版 3.218.0（GPUI の段 G4-1）: 読めない式の知らせは、値を外す・並べ替える・集計を替えても、隣の値に移らない",
+   "mutation": "版 3.218.0 に流した: 値を外しても、式の誤りを番号のまま残す → a_bad_expr_never_moves_to_its_neighbour が FAILED"
+  },
+  "desktop/ui/src/model/pivot.rs#day_ticks_say_the_year_only_across_years": {
+   "why": "版 3.218.0（GPUI の段 G4-1）: 年をまたぐ日の図は、横の目盛りに年も書く",
+   "mutation": "版 3.218.0 に流した: 年をまたいでも月/日だけにする → day_ticks_say_the_year_only_across_years が FAILED"
+  },
+  "desktop/ui/src/model/pivot.rs#totals_before_the_calc_belong_to_one_filter": {
+   "why": "版 3.218.0（GPUI の段 G4-1）: 計算の前の総計は、同じ写し・計算列・絞り込み・月の物だけを使う",
+   "mutation": "版 3.218.0 に流した: 計算列の式を替えても、替える前の総計を残す → totals_before_the_calc_belong_to_one_filter が FAILED"
+  },
+  "desktop/ui/src/model/pivot.rs#the_drawn_value_can_be_chosen_when_only_one_is_drawn": {
+   "why": "版 3.218.0（GPUI の段 G4-1）: 値を 1 つだけ描く図では、描く値を選ぶ欄を出す（行の 1 段目が日付でない時系列も）",
+   "mutation": "版 3.218.0 に流した: 日付でない時系列で、描く値を選ぶ欄を出さない → the_drawn_value_can_be_chosen_when_only_one_is_drawn が FAILED"
+  },
+  "desktop/ui/src/model/pivot.rs#a_picked_month_without_rows_can_be_left": {
+   "why": "版 3.218.0（GPUI の段 G4-1）: 月を選んだまま当たる行が無くなっても、すべての月へ戻せる",
+   "mutation": "版 3.218.0 に流した: 当たる行が無いと、月の欄ごと消す → a_picked_month_without_rows_can_be_left が FAILED"
+  },
+  "desktop/ui/src/model/ptable.rs#the_grand_total_stays_in_sight": {
+   "why": "版 3.218.0（GPUI の段 G4-1）: 表の総計は、送っても見えている下の端に留まる",
+   "mutation": "版 3.218.0 に流した: 総計を留めない → the_grand_total_stays_in_sight が FAILED"
+  },
+  "desktop/ui/src/model/ptable.rs#a_table_under_the_chart_fills_the_width": {
+   "why": "版 3.218.0（GPUI の段 G4-1）: 図の下に積む表は枠いっぱいの幅で、図と右の端をそろえる",
+   "mutation": "版 3.218.0 に流した: 図の下の表も字の幅のままにする → a_table_under_the_chart_fills_the_width が FAILED"
+  },
+  "desktop/ui/src/model/column.rs#list_columns_scale_to_the_drawn_rows": {
+   "why": "版 3.218.0（GPUI の段 G4-1）: 一覧の集計表の縦棒は描いた行だけで目盛りを決め、無い口を言わない",
+   "mutation": "版 3.218.0 に流した: 描かない行の値も縦の目盛りに入れる → list_columns_scale_to_the_drawn_rows が FAILED"
+  },
+  "desktop/ui/src/model/column.rs#list_columns_name_the_top_level_once": {
+   "why": "版 3.218.0（GPUI の段 G4-1）: 段が 2 つ以上の縦棒は 1 段目を帯の名前にし、入らない凡例は 2 段目へ",
+   "mutation": "版 3.218.0 に流した: 1 段目を帯の名前にしない → list_columns_name_the_top_level_once が FAILED"
+  },
+  "desktop/ui/src/model/column.rs#crowded_ticks_fall_back_to_the_group_names": {
+   "why": "版 3.218.0（GPUI の段 G4-1）: 目盛りの字が切れる縦棒は、まとまりの名前を 1 回ずつ書く",
+   "mutation": "版 3.218.0 に流した: 切れる字も、いちばん下の段まで書く → crowded_ticks_fall_back_to_the_group_names が FAILED"
+  },
+  "desktop/ui/src/model/pivot.rs#totals_before_the_calc_follow_the_month_really_sent": {
+   "why": "版 3.218.0（GPUI の段 G4-1）: 計算の前の総計の印は、実際に送る月とその列で作る",
+   "mutation": "版 3.218.0 に流した: 送らない月も、送ったことにして覚えを残す → totals_before_the_calc_follow_the_month_really_sent が FAILED"
+  },
+  "desktop/ui/src/model/pivot.rs#the_old_answer_keeps_its_own_shape_while_waiting": {
+   "why": "版 3.218.0（GPUI の段 G4-1）: 答えを待つ間は、前の答えを前の組み方のまま描く",
+   "mutation": "版 3.218.0 に流した: 答えを待つ間も新しい組み方で描く → the_old_answer_keeps_its_own_shape_while_waiting が FAILED"
+  },
+  "desktop/ui/src/model/pcalc.rs#a_calc_that_always_divides_by_zero_is_refused": {
+   "why": "版 3.218.0（GPUI の段 G4-1）: いつも 0 で割る式は当てずに、わけを言う",
+   "mutation": "版 3.218.0 に流した: いつも 0 で割る式も当てる → a_calc_that_always_divides_by_zero_is_refused が FAILED"
+  },
+  "desktop/ui/src/model/pcalc.rs#the_total_in_the_band_has_the_digits_of_the_table": {
+   "why": "版 3.218.0（GPUI の段 G4-1）: 一覧の集計表の札は、表と同じ桁で書く",
+   "mutation": "版 3.218.0 に流した: 札の桁を表にそろえない → the_total_in_the_band_has_the_digits_of_the_table が FAILED"
+  },
+  "desktop/ui/src/model/pivot.rs#the_drawn_value_follows_its_value": {
+   "why": "版 3.218.0（GPUI の段 G4-1）: グラフにする値は番号でなく値に付いて動く（前の値を外しても、図が隣の値に替わらない）",
+   "mutation": "版 3.218.0 に流した: グラフにする値の番号を付け直さない → the_drawn_value_follows_its_value が FAILED"
+  },
+  "desktop/ui/src/model/series.rs#one_row_keeps_the_color_of_the_series": {
+   "why": "版 3.218.0（GPUI の段 G4-1）: 一覧の集計表は、1 行だけに絞っても棒の色が替わらない",
+   "mutation": "版 3.218.0 に流した: 1 行だけのときも名前の色にする → one_row_keeps_the_color_of_the_series が FAILED"
+  },
+  "desktop/ui/src/model/pivot.rs#a_bar_without_columns_hides_the_label_box": {
+   "why": "版 3.218.0（GPUI の段 G4-1）: いつも数を書く横棒では、効かない「数値ラベル」を出さない",
+   "mutation": "版 3.218.0 に流した: 列の段の無い横棒でも「数値ラベル」を出す → a_bar_without_columns_hides_the_label_box が FAILED"
+  },
+  "desktop/ui/src/model/column.rs#list_columns_draw_at_most_eight": {
+   "why": "版 3.218.0（GPUI の段 G4-1）: 一覧の集計表の縦棒は、色の見分けられる 8 つまで",
+   "mutation": "版 3.218.0 に流した: 一覧の集計表でも入る分を全部描く → list_columns_draw_at_most_eight が FAILED"
+  },
+  "desktop/ui/src/model/panel.rs#a_note_breaks_between_its_parts": {
+   "why": "版 3.218.0（GPUI の段 G4-1）: 図の下の知らせは「・」の後ろで折る（1 字だけ次の段に落ちない）",
+   "mutation": "版 3.218.0 に流した: 「・」で折らない → a_note_breaks_between_its_parts が FAILED"
+  },
+  "desktop/ui/src/model/ptable.rs#the_row_totals_stay_in_sight": {
+   "why": "版 3.218.0（GPUI の段 G4-1）: 行の総計の列は、送っても見えている右の端に留まり、下に潜る列は書かない",
+   "mutation": "版 3.218.0 に流した: 行の総計の列を留めない → the_row_totals_stay_in_sight が FAILED"
+  },
+  "desktop/ui/src/model/panel.rs#list_bars_with_labels_show_every_number": {
+   "why": "版 3.218.0（GPUI の段 G4-1）: 一覧の集計表で数値ラベルを付けた横棒は、どの棒にも数が出る",
+   "mutation": "版 3.218.0 に流した: 数値ラベルを付けても棒を細いままにする → list_bars_with_labels_show_every_number が FAILED"
+  },
+  "desktop/ui/src/model/column.rs#list_columns_never_draw_an_unnamed_series": {
+   "why": "版 3.218.0（GPUI の段 G4-1）: 一覧の集計表の低い図は、凡例に名の入る数まで系列を減らす",
+   "mutation": "版 3.218.0 に流した: 名が凡例に入らない系列も描く → list_columns_never_draw_an_unnamed_series が FAILED"
+  },
+  "desktop/ui/src/model/column.rs#the_largest_columns_come_from_all_rows": {
+   "why": "版 3.218.0（GPUI の段 G4-1）: 列の多い順は全部の行の合計で決める（窓の幅で出る列と色が替わらない）",
+   "mutation": "版 3.218.0 に流した: 多い順を先頭の行だけで決める → the_largest_columns_come_from_all_rows が FAILED"
+  },
+  "desktop/ui/src/model/trend.rs#list_labels_never_sit_on_the_next_bar": {
+   "why": "版 3.218.0（GPUI の段 G4-1）: 一覧の集計表の数値ラベルは、隣の棒に掛からない",
+   "mutation": "版 3.218.0 に流した: 隣の棒に掛かる数も書く → list_labels_never_sit_on_the_next_bar が FAILED"
+  },
+  "desktop/ui/src/model/pivot.rs#a_long_note_is_cut_at_a_phrase": {
+   "why": "版 3.218.0（GPUI の段 G4-1）: 狭い幅の知らせは、語の途中で折らずに短くする",
+   "mutation": "版 3.218.0 に流した: 前置きを省かない → a_long_note_is_cut_at_a_phrase が FAILED"
+  },
+  "desktop/ui/src/model/column.rs#a_cut_ends_at_a_whole_group": {
+   "why": "版 3.218.0（GPUI の段 G4-1）: 縦棒の行を幅で切るときは、上の段の切れ目で切る",
+   "mutation": "版 3.218.0 に流した: 組の途中で切る → a_cut_ends_at_a_whole_group が FAILED"
+  },
+  "desktop/ui/src/model/pivot.rs#what_a_form_added_is_told_to_the_end": {
+   "why": "版 3.218.0（GPUI の段 G4-1）: 形を選んで足した物の知らせは、狭い幅でも終わりまで読める",
+   "mutation": "版 3.218.0 に流した: かっこから後ろを全部省く → what_a_form_added_is_told_to_the_end が FAILED"
   }
  }
 }

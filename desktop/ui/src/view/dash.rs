@@ -24,7 +24,7 @@ mod fmttab;
 mod klay;
 mod linkedit;
 mod lots;
-mod pcalc;
+pub(in crate::view) mod pcalc;
 mod pmenu;
 mod stops;
 pub use stops::install;
@@ -40,6 +40,7 @@ use crate::model::{boards, grid, menu};
 use crate::probe::{self, Row};
 use crate::shot::{self, Ask, To};
 use crate::theme::{fs, pal, u, HEADER_H};
+use crate::view::dnd::Host as _;
 use crate::widgets::{btn, chip, hex, icon, icon_btn, line, shadow_sm, text_w, Icon, Zoomed};
 pub use drill::DdAct;
 use gpui::prelude::*;
@@ -118,9 +119,7 @@ pub struct Dashboard {
     /// 描く時に焦点がある境（grip_focus と同じ並び）
     grip_on: [bool; 2],
     /// 札を引いて置く（dash/dnd.rs）: 引いている物・引いた後の押下を 1 回止める・キーボードで選んでいる札
-    dnd: Option<crate::view::dnd::Drag>,
-    dnd_eat: bool,
-    chip_key: Option<dnd::ChipKey>,
+    dnd: crate::view::dnd::State,
     /// 設備の並びの ⋮⋮ を引いている物（dash/esplit.rs）
     eo_drag: Option<crate::model::esplit::EoDrag>,
     /// 縦に並べる型のグリッドを送れる分と、見える箱（描くたびに見せる値から写す。ホイールで送る分を収める・引いている間に端で送る）
@@ -325,9 +324,7 @@ impl Dashboard {
             grip_focus: [cx.focus_handle(), cx.focus_handle()],
             de_sizing: None,
             grip_on: [false; 2],
-            dnd: None,
-            dnd_eat: false,
-            chip_key: None,
+            dnd: Default::default(),
             eo_drag: None,
             flow_max: 0.,
             flow_view: None,
@@ -2176,8 +2173,7 @@ impl Render for Dashboard {
                 geo: self.dd_geo.clone(),
                 ww,
                 wh,
-                drag: self.dnd.as_ref(),
-                chip_key: self.chip_key,
+                dnd: &self.dnd,
             };
             let body = super::drill::render(dv, &c, window, cx)
                 .track_focus(&self.dd_focus)
@@ -2205,7 +2201,7 @@ impl Render for Dashboard {
         }
         // 触れたロットの説明（面・明細の窓を開いている間は出さない）
         let tip = self.lot_tip(&vm, (ww, wh), window).filter(|_| vm.pop.is_none() && vm.menu.is_none() && vm.drill.is_none());
-        let tip = tip.or_else(|| vm.tip.as_ref().map(|t| tips::card(&t.lines, t.win, (ww, wh), t.span, window)));
+        let tip = tip.or_else(|| vm.tip.as_ref().map(|t| crate::view::tips::card(&t.lines, t.win, (ww, wh), t.span, window)));
         root = root.children(tip.map(|t| deferred(t).with_priority(1)));
         // 札を引いている間の層（浮かぶ札・差し込む線と、窓のどこでも指を受ける所。明細の窓より上）
         root.children(self.dnd_layer(cx)).children(self.de_size_layer(cx)).children(self.eo_layer(cx))

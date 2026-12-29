@@ -8,13 +8,14 @@
 //! 打つ欄: 式は読める字になったらすぐ当て、読めない字は 0.6 秒待つか Enter・欄を出たときに理由を出す（打っている途中は責めない）。
 //! 単位・p・規格は Enter か欄を出たときに当てる（今の画面の change）。
 
-use super::compose::{press, Cx, DeAct, DE_EXPR, DE_LSL, DE_OWN, DE_P, DE_UNIT, DE_USL, PV_VAL};
+use super::compose::{press, Cx, DeAct, DE_EXPR, DE_LSL, DE_OWN, DE_P, DE_UNIT, DE_USL};
 use super::Dashboard;
 use crate::api::api;
 use crate::model::compose::{self as mc, BASE_FIXED};
-use crate::model::pcalc::{Band, FormVm, Item, Nums, Out, PopItem, PopVm, DECS, QUICK};
+use crate::model::pcalc::{Band, FormVm, Item, Nums, PopItem, PopVm};
 use crate::probe::{self, Row};
 use crate::theme::{pal, u};
+use crate::view::pvparts::{self as pv, quick_btn, seg_box, seg_btn, BAD_INK, BAND_INK, BAND_RULE, LABEL, PV_VAL};
 use crate::widgets::{alpha, checkbox, edit_field, hex, line, plain_field, primary_btn};
 use gpui::prelude::*;
 use gpui::{div, point, px, AnyElement, BoxShadow, Div, Entity, FontWeight, SharedString, Stateful, Window};
@@ -23,15 +24,6 @@ use serde_json::Value;
 use std::time::Duration;
 
 /// 値の段の色（lotlist-pivot.css: 地 --pv-val-bg・枠・見出しの茶・区切りの破線・小数と見出しの選んだ濃い灰・読めない式の赤）。
-const BAND_BG: u32 = 0xfbf3e4;
-const BAND_LINE: u32 = 0xecdcbc;
-const BAND_INK: u32 = 0x6b4a10;
-const BAND_RULE: u32 = 0xe2cfa6;
-const SEG_ON: u32 = 0x41525f;
-const LABEL: u32 = 0x56616b;
-const BAD_LINE: u32 = 0xc9564a;
-const BAD_BG: u32 = 0xfdf1ef;
-const BAD_INK: u32 = 0xa5372c;
 /// 割る数の札（.pc-per: 破線の茶の枠・選んだら実線と淡い琥珀の地）
 const PER_LINE: u32 = 0xc9a96a;
 const PER_ON_BG: u32 = 0xfff7e6;
@@ -44,7 +36,7 @@ const HAVE_INK: u32 = 0x8a96a2;
 const HAVE_DOT: u32 = 0xc3cbd3;
 const HAVE_BG: u32 = 0xe6ebf0;
 /// 読めない式を知らせるまでの待ち（今の画面の setTimeout 600）
-const BAD_WAIT: Duration = Duration::from_millis(600);
+pub(in crate::view) const BAD_WAIT: Duration = Duration::from_millis(600);
 
 /// 値の計算の段と面で押した物。
 #[derive(Clone, Debug, PartialEq)]
@@ -222,13 +214,10 @@ impl Dashboard {
         self.pc_wait = None;
         let own = own_of(self);
         let Some(c) = self.de() else { return };
-        let had = c.pc_bad.contains_key(&j);
-        match c.set_expr(j, v, &own) {
-            Ok(true) => self.de_changed(cx),
-            Ok(false) => {}
-            Err(_) if now || had => {}
-            Err(_) => {
-                c.pc_bad.remove(&j);
+        match c.typed(j, v, now, &own) {
+            Some(true) => self.de_changed(cx),
+            Some(false) => {}
+            None => {
                 let v = v.to_string();
                 self.pc_wait = Some(cx.spawn(async move |this, cx| {
                     cx.background_executor().timer(BAD_WAIT).await;
@@ -298,20 +287,7 @@ impl Dashboard {
 
     /// 値の計算の段（.pc-band）。open は面を開いている札（Some(Some(値の番号))・Some(None) は足す面）。
     pub(super) fn pc_band(&mut self, b: &Band, open: Option<Option<usize>>, cx: &mut Cx) -> Div {
-        let mut d = Row::new(
-            div()
-                .flex()
-                .flex_col()
-                .gap(u(6.))
-                .px(u(10.))
-                .py(u(7.))
-                .rounded(u(10.))
-                .border_1()
-                .border_color(hex(BAND_LINE))
-                .bg(hex(BAND_BG))
-                .text_size(u(12.5)),
-        )
-        .child(div().text_size(u(12.)).font_weight(FontWeight::EXTRA_BOLD).text_color(hex(BAND_INK)).child("値の計算"), None);
+        let mut d = Row::new(pv::band_box()).child(pv::band_title(), None);
         for it in &b.items {
             d = d.child(self.pc_item(it, open == Some(Some(it.i)), cx), None);
         }
@@ -345,35 +321,7 @@ impl Dashboard {
         let i = it.i;
         let (ex_st, un_st) = (self.fields.de.mexpr[i].clone(), self.fields.de.munit[i].clone());
         let (ex_ring, un_ring) = (self.fields.ring(&ex_st), self.fields.ring(&un_st));
-        let mut r = Row::new(div().flex().flex_wrap().items_center().gap_x(u(8.)).gap_y(u(4.)));
-        r = r.child(div().flex_none().font_weight(FontWeight::EXTRA_BOLD).text_color(hex(pal::INK)).child(it.name.clone()), None);
-        let mut ex = edit_field(&ex_st, 26., 13., ex_ring, false).w(u(92.)).flex_none();
-        if it.bad.is_some() {
-            ex = ex.border_color(hex(BAD_LINE)).bg(hex(BAD_BG));
-        }
-        r = r.child(ex, Some(probe::id("pc-in", Some(&i.to_string()))));
-        if let Some(e) = &it.bad {
-            r = r.child(div().flex_none().font_weight(FontWeight::BOLD).text_color(hex(BAD_INK)).child(e.clone()), None);
-        } else if let Some(o) = &it.out {
-            r = r.child(out_pill(o), None);
-        }
-        // よく使う計算（押すと当てる・当てている札をもう一度押すと外す）
-        let mut qs = Row::new(div().flex().flex_none().gap(u(4.)));
-        for q in QUICK {
-            let on = it.quick.as_deref() == Some(q);
-            let id = probe::id("pc-q", Some(&format!("{i}:{q}")));
-            qs = qs.child(press(quick_btn(q, on), &id, DeAct::Pc(PcAct::Quick(i, q)), cx), Some(id));
-        }
-        r = r.child(qs.done(), None);
-        // 小数の桁（自動・整数・1桁・2桁・3桁）
-        let mut decs = Row::new(seg_box());
-        for (k, (dg, t)) in DECS.iter().enumerate() {
-            let key = dg.map(|d| d.to_string()).unwrap_or_default();
-            let id = probe::id("pc-dec", Some(&format!("{i}:{key}")));
-            decs = decs.child(press(seg_btn(t, it.dec == *dg, k, DECS.len()), &id, DeAct::Pc(PcAct::Dec(i, *dg)), cx), Some(id));
-        }
-        let dg = div().flex().flex_none().items_center().gap(u(6.)).child(div().text_color(hex(LABEL)).child("小数")).child(decs.done());
-        r = r.child(dg, None);
+        let mut r = pv::band_item(it, &ex_st, (ex_ring, None), cx);
         if let Some(per) = &it.per {
             let id = probe::id("de-per", Some(&i.to_string()));
             r = r.child(press(per_btn(per, open || self.pc_back == Some(Some(i))), &id, DeAct::Pc(PcAct::Per(i)), cx), Some(id));
@@ -639,68 +587,6 @@ impl Dashboard {
             .done();
         div().id("cp-form").flex().flex_col().min_h_0().overflow_y_scroll().child(form).child(ft)
     }
-}
-
-/// 変わり方の丸薬（.pc-out: 前 → 後・前が分からなければ「計 後」）。
-fn out_pill(o: &Out) -> Div {
-    let p = div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap(u(5.))
-        .px(u(10.))
-        .py(u(2.))
-        .rounded(u(999.))
-        .bg(hex(pal::LL_PALE))
-        .text_color(hex(pal::LL_TEAL_DARK))
-        .font_weight(FontWeight::BOLD);
-    match &o.before {
-        Some(b) => p.child(b.clone()).child(div().font_weight(FontWeight::NORMAL).text_color(hex(LABEL)).child("→")).child(o.after.clone()),
-        None => p.child(format!("計 {}", o.after)),
-    }
-}
-
-/// よく使う計算の札（.pc-q: 丸薬・高さ 24・当てている札は琥珀の地）。作った数の式に名前を差し込む札も同じ形。
-fn quick_btn(t: &str, on: bool) -> Div {
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .h(u(24.))
-        .px(u(8.))
-        .rounded(u(999.))
-        .border_1()
-        .border_color(hex(if on { PV_VAL } else { pal::LINE }))
-        .bg(hex(if on { PV_VAL } else { pal::SURFACE }))
-        .font_family(crate::theme::mono_font())
-        .text_size(u(12.))
-        .text_color(hex(if on { pal::ON_FILL } else { pal::INK }))
-        .when(!on, |d| d.hover(|s| s.border_color(hex(PV_VAL)).text_color(hex(BAND_INK))))
-        .child(t.to_string())
-}
-
-/// 選びの並び（.pc-dec・.pc-head: 枠・角 7）。枠で子を切らない（切ると、送る箱の外にある子の押す所の切り抜きが空になる）。
-/// 角は端の子が丸める（seg_btn）。
-fn seg_box() -> Div {
-    div().flex().flex_none().rounded(u(7.)).border_1().border_color(hex(pal::LINE)).bg(hex(pal::SURFACE))
-}
-
-/// 選びの並びの k 番目（n 個のうち。高さ 24・12px・太くしない・選んだ札は濃い灰）。左の線は 2 つ目から・端の子は枠の内の角で丸める。
-fn seg_btn(t: &str, on: bool, k: usize, n: usize) -> Div {
-    const IN: f32 = 6.;
-    div()
-        .when(k == 0, |d| d.rounded_l(u(IN)))
-        .when(k + 1 == n, |d| d.rounded_r(u(IN)))
-        .flex()
-        .items_center()
-        .h(u(24.))
-        .px(u(7.))
-        .text_size(u(12.))
-        .bg(hex(if on { SEG_ON } else { pal::SURFACE }))
-        .text_color(hex(if on { pal::ON_FILL } else { pal::H_META }))
-        .when(k > 0, |d| d.border_l_1().border_color(hex(pal::LINE)))
-        .when(!on, |d| d.hover(|s| s.bg(hex(pal::SURFACE_1))))
-        .child(t.to_string())
 }
 
 /// 割る数の札（.pc-per: ÷ 名前 ▾。割っていなければ破線の「基準」。面を開いている間は藍の輪）。

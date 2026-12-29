@@ -431,7 +431,13 @@ impl ListView {
         let room = room - taken - GAP;
         let mut d = Row::new(div().relative().flex().flex_1().min_w_0().items_center().gap(u(GAP)).pl(u(12.))).child(preset, None);
         if all.is_empty() {
-            let tip = line("見出しの下の ▾ から、値や条件で絞れます").text_size(u(12.5)).text_color(hex(pal::MUTED));
+            // 集計表には見出しの下の ▾ が無いので、絞れる所を言う
+            let say = if self.pivoting() {
+                "条件は、［一覧］の見出しの下の ▾ か、右の［スライサー］で付けます"
+            } else {
+                "見出しの下の ▾ から、値や条件で絞れます"
+            };
+            let tip = line(say).text_size(u(12.5)).text_color(hex(pal::MUTED));
             return d.child(tip, None).done();
         }
         let wide = |c: &Chip, window: &mut Window| {

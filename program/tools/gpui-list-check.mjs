@@ -86,8 +86,14 @@ const gOf = (v) => ({ count: v.count, fresh: clock(v.fresh[0]), table: v.table, 
   // 色付けの組（無ければ項ごと出さない）と、開いている面の作りかけ（当たる行の先読みは今の画面に無い）
   ...(v.marks.length ? { marks: v.marks.map((m) => [m.words, m.tone, m.row, m.on, m.count == null ? "" : m.count.toLocaleString("en")]) } : {}), ...(v.mark ? { mark: { conds: v.mark.conds, tone: v.mark.tone, row: v.mark.row, ok: v.mark.ok } } : {}),
   // まとめている間は、行の名（見出しは g 番号・行は r 番号）ごとに、形（見出しの深さ・省いた面・切れ目の線）と字
-  ...(v.cards.length ? { cards: cardsOf(v.cards) } : {}), ...(v.drill ? { drill: v.drill } : {}),
-  rows: Object.fromEntries(v.rows.map(([i, r], k) => [v.group ? v.group.at[k] : i, r && [...(v.group ? [v.group.rows[k]] : []), ...r.map((x) => x.trim()), ...(v.paint[k] ? [v.paint[k]] : [])]])) });
+  ...(v.cards.length ? { cards: cardsOf(v.cards) } : {}), ...(v.drill ? { drill: v.drill } : {}), ...(v.pivot ? { pivot: pivotOf(v.pivot) } : {}),
+  rows: v.pivot ? {} : Object.fromEntries(v.rows.map(([i, r], k) => [v.group ? v.group.at[k] : i, r && [...(v.group ? [v.group.rows[k]] : []), ...r.map((x) => x.trim()), ...(v.paint[k] ? [v.paint[k]] : [])]])) });
+
+/** 集計表・グラフ: 文・カラムの札（入れた役に *）・値の計算・形・月・表の見出しと初めの 30 行・下の行。見ていないときは項ごと出さない */
+const pivotOf = (p) => ({ fields: p.fields.Rows.rows.map((r) => `${r.name}|${r.sub}|${["行", "列", "値"].filter((_, i) => r.btns[i] != null).map((w, _, l) => `${w}${r.btns[["行", "列", "値"].indexOf(w)] ? "*" : ""}`).join("")}`),
+  sent: [p.sent.rows.map((c) => [c.name, c.part].filter(Boolean).join(" ")), p.sent.cols.map((c) => [c.name, c.part].filter(Boolean).join(" ")), p.sent.vals.map((c) => [c.name, c.agg].filter(Boolean).join(" "))], swap: p.sent.swap, sub: p.sub, grand: p.grand, clear: p.clear,
+  band: (p.band?.items || []).map((x) => [x.name, x.bad || (x.out ? `${x.out.before}→${x.out.after}` : ""), x.quick || "", x.dec == null ? "" : String(x.dec)]), chart: p.chart.n, picks: p.picks.map(([g, l]) => `${g}: ${l.map((x) => `${x.form.n}${x.form.on ? "*" : ""}${x.fit ? " 向く" : ""}`).join("・")}`),
+  at: p.at && p.at[1][p.at[0]], labels: p.labels, split: p.split, months: p.months && { cur: p.months.list.find((x) => x[0] === p.months.cur)[1], n: p.months.list.length, prev: p.months.prev != null, next: p.months.next != null }, notes: p.notes, empty: p.empty, hint: p.hint, table: p.table ?? null });
 
 /** Web の印（GPUI の押せる物の名前 → 今の画面の要素） */
 const sel = (name) => {
@@ -132,6 +138,13 @@ const inSlicer = (name) => {
     "sx-ord": card(v, "[data-order-clear]"), "sx-q": card(v, ".sx-q"), "sx-show0": card(v, "[data-show0]"), "sx-menu": card(v, "[data-menu]"), "sx-grip": card(v, ".sx-grip"), "sx-vgrip": card(c, `.sx-v[data-v=${JSON.stringify(x ?? "")}] .sx-vgrip`), "sx-zoombtn": "#llSlicer [data-zoom]", "sx-zoom": `.sx-zoompop [data-${{ up: "zp", down: "zm", reset: "z100" }[v]}]`, "sx-card": `.sx-card[data-col=${q}]`, "sx-edge": "#llSlicerEdge", "sx-m": `.sx-menu button:has-text(${q})`,
     "tl-range": card(v, "[data-tl-edit]"), "tl-from": card(v, "[data-tl-from]"), "tl-to": card(v, "[data-tl-to]"), "tl-lo": card(v, '[data-tl-h="lo"]'), "tl-hi": card(v, '[data-tl-h="hi"]'), "tl-bin": card(c, `[data-tl-bin="${x}"]`) }[k] || null;
 };
+/** 集計表・グラフ（選ぶ欄は selectOption で選ぶ。札は「役:番号」） */
+const inPivot = (name) => {
+  const [k, v = ""] = name.split(/=(.*)/s), [role, i] = v.split(":"), q = JSON.stringify(v), at = v.split(/\|(.*)/s), chip = (r) => `.pv-slot[data-role=${r}] .pv-chip`;
+  return { "pv-view": `[data-pv-view=${q}]`, "pv-add": `#lotListScreen [data-pv-add=${at[0]}][data-col=${JSON.stringify(at[1] ?? "")}]`, "pv-x": `[data-pv-x=${role}][data-i="${i}"]`, "pv-mx": `[data-pv-mx="${v}"]`, "pv-swap": "[data-pv-swap]", "pv-clear": "[data-pv-clear]", "pv-opt": `[data-pv-opt=${v}]`,
+    "pv-part": `[data-pv-part=${role}][data-i="${i}"]`, "pv-agg": `[data-pv-agg="${v}"]`, "pv-month": "[data-pv-month]", "pv-mprev": '[data-pv-mstep="-1"]', "pv-mnext": '[data-pv-mstep="1"]', "pv-at": "[data-pv-chartat]", "pv-pick": "#llPvChartBtn", "pv-form": `[data-pv-chart=${q}]`, "pv-search": "#llPvSearch",
+    "pv-slot": `.pv-slot[data-role=${v}]`, "pv-chip": `:nth-match(${chip(role)}, ${+i + 1})`, "pv-f": `.pv-f[data-dnd-col=${q}]`, "pc-in": `#llPvHead [data-pc-in="${v}"]`, "pc-q": `#llPvHead [data-pc-qi="${role}"][data-pc-q=${JSON.stringify(i ?? "")}]`, "pc-dec": `#llPvHead [data-pc-di="${role}"][data-pc-dec="${i}"]` }[k] || null;
+};
 /** 「表示列」の窓の変換表の帯 */
 const inConv = (name) => { const [k, v] = name.split(/=(.*)/s); return { lcConvGo: "#lcConv [data-cv-apply]", lcConvMore: "#lcConv [data-cv-more]", lcCv: `#lcConv [data-cv-pick=${JSON.stringify(v ?? "")}]` }[k] || null; };
 /** まとめる段（今の画面は「表の見せ方」の面と、件数の横の帯。見出し行は番号で引く） */
@@ -172,12 +185,13 @@ const cardsOf = (l) => l.map((c) => ({ ...(c.edit ? { edit: editOf(c.edit) } : {
   cells: c.cells.map((x) => `${KIND[x.kind]}${x.kind === "section" ? x.text : `${x.label}=${x.dates ? x.dates.map((d) => `${d.gap ? `${d.gap} ` : ""}${d.label} ${d.text.trim() || "—"}`).join("・") : x.text.replace(/\s+/g, " ").trim() || "—"}`}${x.diff ? " 違い" : ""}${x.open == null || c.edit ? "" : x.open ? " 開" : " 閉"}`) }));
 /** 引いて置く（先の決まりは道具 scene.rs の dnd と同じ: +60 は横へ、|left・|right は先の左の端・右 1/4。hold は放さない） */
 async function drag(page, rest, hold) {
-  const [from, to0] = rest.split(">"), [, to, at] = to0.match(/^(.*?)(?:\|(left|right|end|low))?$/), box = async (n) => page.locator(sel(n) || inMenu(n) || inSlicer(n) || inCard(n) || inCardEdit(n)).first().boundingBox();
-  const a = await box(from), x = a.x + a.width / 2, y = a.y + a.height / 2, b = /^[+-]/.test(to) ? null : await box(to);
+  const [from, to0] = rest.split(">"), [, to, at] = to0.match(/^(.*?)(?:\|(left|right|end|low))?$/), box = async (n) => page.locator(inPivot(n) || sel(n) || inMenu(n) || inSlicer(n) || inCard(n) || inCardEdit(n)).first().boundingBox();
+  if (/^pv-f=/.test(from)) await page.locator(inPivot(from)).scrollIntoViewIfNeeded();
+  const a = await box(from), x = /^pv-(chip|f)=/.test(from) ? a.x + 12 : a.x + a.width / 2, y = a.y + a.height / 2, b = /^[+-]/.test(to) ? null : await box(to);
   const dx = b ? { left: b.x + 4, right: b.x + b.width * 0.75 }[at] ?? b.x + b.width / 2 : x + Number(to);
   await page.mouse.move(x, y);
   await page.mouse.down();
-  const dy = b && /^(lc|sx)/.test(to) ? b.y + b.height * (at === "low" ? 0.75 : 0.5) : y;
+  const dy = b && /^(lc|sx|pv)/.test(to) ? b.y + b.height * (at === "low" ? 0.75 : 0.5) : y;
   for (let i = 1; i <= 5; i++) await page.mouse.move(x + ((dx - x) * i) / 5, y + ((dy - y) * i) / 5);
   if (hold) return;
   await page.mouse.up();
@@ -194,7 +208,7 @@ async function press(page, st) {
   if (kind === "dnd" || kind === "hold") { await drag(page, rest, kind === "hold"); await calm(page); return; }
   if (kind === "key") { await page.keyboard.press({ escape: "Escape", enter: "Enter", f2: "F2", up: "ArrowUp", left: "ArrowLeft", right: "ArrowRight", down: "ArrowDown", "alt+up": "Alt+ArrowUp", "alt+down": "Alt+ArrowDown", "shift+f10": "Shift+F10", "ctrl+pagedown": "Control+PageDown", "ctrl+pageup": "Control+PageUp", delete: "Delete", "shift+left": "Shift+ArrowLeft", "alt+shift+left": "Alt+Shift+ArrowLeft", "ctrl+z": "Control+z", "ctrl+s": "Control+s", "shift+ctrl+s": "Control+Shift+s" }[rest]); await calm(page); return; }
   const at = kind === "type" || kind === "ask" ? rest.lastIndexOf("=") : kind === "pick" ? rest.indexOf("|") : rest.length, name = rest.slice(0, at), text = rest.slice(at + 1);
-  const css = inConv(name) || sel(name) || inMenu(name) || inPreset(name) || inFilter(name) || inSlicer(name) || inGroup(name) || inMark(name) || inCard(name) || inCardEdit(name) || inSet(name);
+  const css = inPivot(name) || inConv(name) || sel(name) || inMenu(name) || inPreset(name) || inFilter(name) || inSlicer(name) || inGroup(name) || inMark(name) || inCard(name) || inCardEdit(name) || inSet(name);
   if (/^dr=/.test(name)) await page.waitForSelector(css, { state: "attached", timeout: 60000 });
   if (!css || !(await page.locator(css).count())) throw new Error(`押す所「${st}」がありません`);
   const el = page.locator(css).first();
@@ -224,6 +238,20 @@ async function press(page, st) {
   page.off("dialog", yes);
   await calm(page);
 }
+/** 今の画面の集計表・グラフ（見ていなければ null） */
+const pivotWeb = (page) => page.evaluate(() => {
+  const P = document.querySelector("#llPivot"), t = (e) => (e ? e.textContent.replace(/\s+/g, " ").trim() : ""), $ = (s) => P.querySelector(s), all = (s, r = P) => [...r.querySelectorAll(s)];
+  if (!P || P.hidden || !$("#llPvHead")) return null;
+  const chip = (c) => { const s = c.querySelector("select"); return [t(c.querySelector("b")), s ? s.selectedOptions[0].text : ""].filter(Boolean).join(" "); }, ck = (k) => $(`[data-pv-opt=${k}]`)?.checked ?? null, msg = $("#llPvMsg"), mo = $("[data-pv-month]"), at = $("[data-pv-chartat]"), pop = document.querySelector(".pv-cgrp") && [...document.querySelectorAll(".pv-cgrp")];
+  const T = $(".pv-table"), own = (e) => [...e.childNodes].filter((x) => x.nodeName !== "SMALL").map((x) => x.textContent).join("").trim();
+  return { fields: all("#llPvFields .pv-f").map((f) => `${t(f.querySelector("b"))}|${t(f.querySelector("small") || f.querySelector(".fx-l .nw"))}|${all("button.pv-r", f).map((b) => t(b) + (b.classList.contains("on") ? "*" : "")).join("")}`),
+    sent: ["rows", "cols", "vals"].map((r) => all(`.pv-slot[data-role=${r}] .pv-chip`).map(chip)), swap: !$("[data-pv-swap]").disabled, sub: ck("sub"), grand: ck("grand"), clear: !$("[data-pv-clear]").disabled,
+    band: all("#llPvHead .pc-item").map((x) => [t(x.querySelector(".pc-name")), t(x.querySelector(".pc-out")).replace(/ ?→ ?/, "→"), t(x.querySelector(".pc-q.on")), x.querySelector(".pc-dec .on")?.dataset.pcDec ?? ""]), chart: t($("#llPvChartBtn b")),
+    picks: pop ? pop.map((g) => `${t(g.querySelector(".pv-cgn"))}: ${[...g.querySelectorAll(".pv-cbtn")].map((b) => `${t(b.querySelector("span"))}${b.classList.contains("on") ? "*" : ""}${b.querySelector("i, .pv-fit") ? " 向く" : ""}`).join("・")}`) : [],
+    at: at ? at.selectedOptions[0].text : null, labels: ck("labels"), split: ck("split"), months: mo && { cur: mo.selectedOptions[0].text, n: mo.options.length, prev: !$('[data-pv-mstep="-1"]').disabled, next: !$('[data-pv-mstep="1"]').disabled },
+    notes: msg.hidden ? [] : msg.innerHTML.split("<br>").map((x) => x.replace(/<[^>]*>/g, "").trim()), empty: !!$(".pv-empty"), hint: t($(".pv-hint")).replace(/ ・ [\d.,]+ ?ms$/, ""),
+    table: T && { heads: all("thead th", T).map((h) => [own(h), t(h.querySelector("small"))]), count: all("tbody tr", T).length, rows: all("tbody tr", T).slice(0, 30).map((r) => [...r.cells].map(t)) } };
+});
 /** 今の画面の字。want は GPUI に見えている行の番号 */
 async function webOf(page, want, at) {
   const top = await page.evaluate(() => {
@@ -319,7 +347,8 @@ async function webOf(page, want, at) {
     }
     rows[i] = got;
   }
-  return { ...top, fresh: clock(top.fresh), rows };
+  const pivot = await pivotWeb(page);
+  return { ...top, fresh: clock(top.fresh), rows, ...(pivot ? { pivot } : {}) };
 }
 
 const WORK = ownedWork("tpa-listcheck-");

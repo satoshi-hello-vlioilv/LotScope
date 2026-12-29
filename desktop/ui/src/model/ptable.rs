@@ -8,7 +8,7 @@ use super::slice::truthy;
 use super::{fmt, series};
 use serde::Serialize;
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// 行・列の葉の種類（全体・データ・小計・総計・その他）。
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -53,7 +53,7 @@ pub struct Name {
     pub end: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Cell {
     pub text: String,
     /// 書式コードの色（[赤] など）
@@ -208,6 +208,20 @@ struct Full<'a> {
     /// 値ごとの、表でそろえる小数の桁（autoDigits）
     auto: Vec<Option<usize>>,
     add: Vec<bool>,
+    /// 値ごとの書式
+    fms: Vec<fmt::Fm>,
+    /// 明細の鍵を付けるか（押して明細を開ける表だけ）
+    keys: bool,
+}
+
+/// 表でそろえる小数の桁（autoDigits: 整数だけなら None・いちばん大きい数が 1,000 以上なら 1・1 以上なら 2・ほかは 3）。
+pub(super) fn auto_digits(vals: impl Iterator<Item = f64>) -> Option<usize> {
+    let (top, frac) = vals.filter(|v| v.is_finite()).fold((0f64, false), |(top, frac), v| (top.max(v.abs()), frac || v.fract() != 0.));
+    frac.then_some(match top {
+        t if t >= 1000. => 1,
+        t if t >= 1. => 2,
+        _ => 3,
+    })
 }
 
 fn keys(v: &Value) -> Vec<&str> {
@@ -229,6 +243,8 @@ impl<'a> Full<'a> {
             kept: vec![],
             cells: arr(&d["cells"]).iter().map(|x| ((keys(&x["r"]), keys(&x["c"])), arr(&x["v"]))).collect(),
             auto: vec![],
+            keys: true,
+            fms: ms.iter().map(|m| meas_fmt(&p["fmt"], m)).collect(),
             add: ms.iter().map(|m| series::ADDITIVE.contains(&s(m, "agg")) && !truthy(&m["show"])).collect(),
         };
         f.trim();
@@ -237,8 +253,6 @@ impl<'a> Full<'a> {
     }
 
     fn at(&self, r: &[String], c: &[String], j: usize) -> Option<&'a Value> {
-        let k = |p: &[String]| -> Vec<String> { p.to_vec() };
-        let (r, c) = (k(r), k(c));
         let key = (r.iter().map(String::as_str).collect::<Vec<_>>(), c.iter().map(String::as_str).collect::<Vec<_>>());
         self.cells.get(&key).and_then(|v| v.get(j)).filter(|v| !v.is_null())
     }
@@ -278,22 +292,26 @@ impl<'a> Full<'a> {
         }
     }
 
-    /// 表でそろえる小数の桁（autoDigits: 整数だけなら None・いちばん大きい数が 1,000 以上なら 1・1 以上なら 2・ほかは 3）。
+    /// 値 j の、表でそろえる小数の桁。
     fn digits(&self, j: usize) -> Option<usize> {
-        let (mut top, mut frac) = (0f64, false);
-        for r in &self.rows {
-            for c in &self.cols {
-                if let Some(v) = self.value(r, c, j).as_f64().filter(|v| v.is_finite()) {
-                    top = top.max(v.abs());
-                    frac |= v.fract() != 0.;
+        let mut vals: Vec<f64> = Vec::new();
+        let mut see = |v: Option<f64>| vals.extend(v);
+        if self.cut.is_empty() {
+            // 切っていない表は、答えにある値だけを見る（行 × 列のほとんどが空の、大きい表で重くしない）
+            let set = |ls: &'_ [Leaf]| -> HashSet<Vec<String>> { ls.iter().map(|x| x.path.clone()).collect() };
+            let (rows, cols) = (set(&self.rows), set(&self.cols));
+            let own = |k: &[&str]| k.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+            for ((r, c), v) in &self.cells {
+                if rows.contains(&own(r)) && cols.contains(&own(c)) {
+                    see(v.get(j).and_then(Value::as_f64));
                 }
             }
+        } else {
+            for r in &self.rows {
+                self.cols.iter().for_each(|c| see(self.value(r, c, j).as_f64()));
+            }
         }
-        frac.then_some(match top {
-            t if t >= 1000. => 1,
-            t if t >= 1. => 2,
-            _ => 3,
-        })
+        auto_digits(vals.into_iter())
     }
 
     fn row_label(&self, lv: usize, k: &str) -> String {
@@ -316,14 +334,41 @@ impl<'a> Full<'a> {
     fn cell(&self, r: &Leaf, c: &Leaf, j: usize) -> Cell {
         let v = self.value(r, c, j);
         if v.is_null() {
-            return Cell { text: "–".into(), color: None, dr: None };
+            // 送る表〈一覧の集計表〉は空のまま（今の画面と同じ。何百行もの「–」は数を探しにくくする）
+            return Cell { text: if self.keys { "–" } else { "" }.into(), color: None, dr: None };
         }
-        let fm = meas_fmt(&self.p["fmt"], &self.d["measures"][j]);
+        Cell { dr: self.keys.then(|| self.key(r, c, j)), ..self.text(&v, j) }
+    }
+
+    /// 値 j の数の字と色。
+    fn text(&self, v: &Value, j: usize) -> Cell {
+        let fm = &self.fms[j];
         let (text, color) = match v.as_f64() {
             Some(n) => (fm.text_auto(n, self.auto[j]), fm.color(n)),
             None => (v.as_str().map_or_else(|| v.to_string(), str::to_string), None),
         };
-        Cell { text, color, dr: Some(self.key(r, c, j)) }
+        Cell { text, color, dr: None }
+    }
+
+    /// 空でないセルだけを行ごとに（値の列の番号の順）。答えにある値だけを回る（行 × 列のほとんどが空の、大きい表で止まらない）。
+    /// 上位 N で切らない表だけ（一覧の集計表）。
+    fn filled(&self, sh: &Shown) -> Vec<Vec<(usize, Cell)>> {
+        let at = |ls: &[Leaf]| -> HashMap<Vec<String>, usize> { ls.iter().enumerate().map(|(i, l)| (l.path.clone(), i)).collect() };
+        let (rows, cols) = (at(&self.rows), at(&sh.cols));
+        let own = |k: &[&str]| k.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        let mut out = vec![Vec::new(); self.rows.len()];
+        for ((r, c), v) in &self.cells {
+            let (Some(i), Some(k)) = (rows.get(&own(r)), cols.get(&own(c))) else { continue };
+            out[*i].extend(v.iter().take(sh.m).enumerate().filter(|(_, v)| !v.is_null()).map(|(j, v)| (k * sh.m + j, self.text(v, j))));
+        }
+        out.iter_mut().for_each(|r| r.sort_by_key(|x| x.0));
+        out
+    }
+
+    /// 表の行（出す列の分のセル）。
+    fn line(&self, r: &Leaf, sh: &Shown) -> Line {
+        let cells = sh.cols.iter().flat_map(|c| (0..sh.m).map(move |j| (c, j))).map(|(c, j)| self.cell(r, c, j)).collect();
+        Line { leaf: r.clone(), names: self.names(r), cells }
     }
 
     /// 行の見出しの字（上の段から。1 つにまとめる行〈小計・総計・その他・全体〉は 1 つ）。
@@ -515,6 +560,161 @@ fn rest_text(xs: &[(usize, &str, bool)]) -> String {
     format!("{t}{}（広げると出ます）", if on.iter().any(|x| x.2) { "は省略" } else { "" })
 }
 
+/// 縦と横に送る表（一覧の集計表。パネルの表と違って切らない）。セルは空でない分だけを 1 回作り、描くのは見えている所だけ。
+#[derive(Clone, Debug, PartialEq)]
+pub struct Sheet {
+    /// 見出しと行（セルは入れない。cells に持つ）
+    pub t: Table,
+    /// 行ごとの、空でないセル（値の列の番号の順）
+    pub cells: Vec<Vec<(usize, Cell)>>,
+    /// 行の見出しの幅の合計
+    pub left: f32,
+    /// 行ごとの上端（見出しの下から。終わりに全部の高さ）と、値の列ごとの左端（終わりに全部の幅）
+    pub ys: Vec<f32>,
+    pub xs: Vec<f32>,
+    /// 行と列の種類の数（小計・総計を除く）
+    pub size: (usize, usize),
+}
+
+/// 送る表の字と、行の上下・セルの左右の余白（lotlist-pivot.css の .pv-table: 12.5px・4px 10px）。
+const SHEET: (f32, f32, f32) = (12.5, 4., 10.);
+/// 余った幅を列へ配る限り（中身の幅の何倍まで。広げ過ぎると、名前と数が離れて読みにくい）。
+const STRETCH: f32 = 1.6;
+
+/// 列ごとにいちばん長い字だけを集めた行（ふつうの字と太字）。幅を測る字を減らす（行が何千もある表で重くしない）。
+fn widest(ls: &[Line], cells: &[Vec<(usize, Cell)>], ncol: usize) -> Vec<Line> {
+    let long = |t: &str| t.lines().map(|l| super::screen::estimate(l, 1., false)).fold(0., f32::max);
+    let mut out: Vec<Line> = Vec::new();
+    for l in ls {
+        let bold = matches!(l.leaf.kind, Kind::Sub | Kind::Grand);
+        let same = |x: &&mut Line| matches!(x.leaf.kind, Kind::Sub | Kind::Grand) == bold && x.names.len() == l.names.len();
+        let Some(x) = out.iter_mut().find(same) else {
+            out.push(Line { leaf: l.leaf.clone(), names: l.names.clone(), cells: vec![Cell::default(); ncol] });
+            continue;
+        };
+        for (a, b) in x.names.iter_mut().zip(&l.names).filter(|(a, b)| long(b) > long(a)) {
+            a.clone_from(b);
+        }
+    }
+    let sum = |k: Kind| matches!(k, Kind::Sub | Kind::Grand);
+    for (l, row) in ls.iter().zip(cells) {
+        let Some(x) = out.iter_mut().find(|x| sum(x.leaf.kind) == sum(l.leaf.kind)) else { continue };
+        for (k, c) in row.iter().filter(|(k, c)| long(&c.text) > long(&x.cells[*k].text)).collect::<Vec<_>>() {
+            x.cells[*k].text.clone_from(&c.text);
+        }
+    }
+    out
+}
+
+/// 図の右に並べる表の幅の上限（置ける幅に対する割合）・並べたときに図に残す幅・図と表の間。
+const SIDE_PART: f32 = 0.55;
+const CHART_W_MIN: f32 = 440.;
+pub const SIDE_GAP: f32 = 8.;
+
+/// 幅 need の表を、幅 w の所で図の右に並べるか（広い表は図の下に積む）。
+pub fn beside(need: f32, w: f32) -> bool {
+    need <= w * SIDE_PART && w - need - SIDE_GAP >= CHART_W_MIN
+}
+
+/// 送る表を組む（w は置く幅。図があるとき、図の下に積む広さの表は、図の枠と右の端がそろうように幅いっぱいにする）。行が無ければ None。
+pub fn sheet(p: &Value, d: &Value, w: f32, measure: Measure) -> Option<Sheet> {
+    let mut f = Full::new(p, d);
+    f.keys = false;
+    let n = |ls: &[Leaf]| ls.iter().filter(|r| matches!(r.kind, Kind::Data | Kind::All)).count();
+    let size = (n(&f.rows), n(&f.cols));
+    if size.0 == 0 {
+        return None;
+    }
+    let sh = f.shown(None, false);
+    let (hc, nrows) = heads(&f, &sh);
+    let (fs, pv, ph) = SHEET;
+    let ls: Vec<Line> = f.rows.iter().map(|r| Line { leaf: r.clone(), names: f.names(r), cells: Vec::new() }).collect();
+    let cells = f.filled(&sh);
+    let ncol = sh.cols.len() * sh.m;
+    let widths = col_widths(&f, &hc, &widest(&ls, &cells, ncol), ncol, (fs, ph), measure);
+    let total: f32 = widths.0.iter().chain(&widths.1).sum();
+    let own = w.min(total * STRETCH);
+    let to = if s(p, "visual") == "none" || beside(own, w) { own } else { w };
+    let t = place(p, &sh, (hc, nrows), &ls, widths, (fs, pv, ph), to);
+    let sums = |xs: &mut dyn Iterator<Item = f32>| {
+        let mut at = vec![0.];
+        xs.for_each(|x| at.push(at[at.len() - 1] + x));
+        at
+    };
+    let left = t.heads[0].w;
+    Some(Sheet { left, ys: sums(&mut t.rows.iter().map(|r| r.h)), xs: sums(&mut t.cols.iter().map(|c| c.0)), size, cells, t })
+}
+
+/// 空のセル。
+pub static BLANK: Cell = Cell { text: String::new(), color: None, dr: None };
+
+/// 行のセル（空でない分だけ持つ並び）から、値の列 k のセル。
+pub fn cell_at(row: &[(usize, Cell)], k: usize) -> &Cell {
+    row.binary_search_by_key(&k, |x| x.0).map_or(&BLANK, |i| &row[i].1)
+}
+
+impl Sheet {
+    /// 表の全部の幅と高さ。
+    pub fn whole(&self) -> (f32, f32) {
+        let end = |v: &[f32]| v.last().copied().unwrap_or(0.);
+        (self.left + end(&self.xs), self.t.head_h + end(&self.ys))
+    }
+
+    /// 総計の行を、見えている下の端に留めるか（送り切るまで隠れている総計を、いつも見せる）。→ 行の番号と上端（見出しの下から）。
+    pub fn pinned(&self, sy: f32, h: f32) -> Option<(usize, f32)> {
+        let i = self.t.rows.len().checked_sub(1).filter(|i| *i > 0 && self.t.rows[*i].kind == Kind::Grand)?;
+        let at = sy + h - self.t.head_h - self.t.rows[i].h;
+        (self.ys[i] > at + 0.5 && at > sy).then_some((i, at))
+    }
+
+    /// 行の総計の列を、見えている右の端に留めるか（送り切るまで隠れている行の総計を、いつも見せる）。→ 始まりの列の番号と、ずらす幅（負）。
+    /// 値が多くて総計の列だけで場所の 4 割を超えるときは留めない。
+    pub fn pinned_cols(&self, sx: f32, w: f32) -> Option<(usize, f32)> {
+        let n = self.t.cols.len();
+        let from = n - self.t.cols.iter().rev().take_while(|c| c.1 == Kind::Grand).count();
+        let shift = sx + w - self.left - self.xs[n];
+        (from > 0 && from < n && shift < -0.5 && self.xs[n] - self.xs[from] <= (w - self.left) * 0.4).then_some((from, shift))
+    }
+
+    /// 右の端（end … 見えている幅か、留めた行の総計の左の端。行の見出しから）までに、全部が見えている列。途中で切れる列は数が別の数に読めるので、字を書かない。
+    /// 1 つも入らないほど狭ければ全部（何も書かない表にしない）。
+    pub fn whole_cols(&self, sx: f32, end: f32) -> std::ops::Range<usize> {
+        let n = self.t.cols.len();
+        let from = self.xs[..n].partition_point(|a| *a < sx - 0.5);
+        let to = self.xs[1..].partition_point(|b| *b <= end + 0.5);
+        if from < to {
+            from..to
+        } else {
+            0..n
+        }
+    }
+
+    /// 留めた総計（pinned）に、ほとんど隠れない行か（字の半分だけが見える行は描かない）。
+    pub fn clear_of(&self, i: usize, (total, at): (usize, f32)) -> bool {
+        i != total && at - self.ys[i] >= self.t.rows[i].h * 0.8
+    }
+
+    /// 送った分（sx・sy）と見えている大きさから、描く行と列の番号。
+    pub fn seen(&self, (sx, sy): (f32, f32), (w, h): (f32, f32)) -> (std::ops::Range<usize>, std::ops::Range<usize>) {
+        let cut = |v: &[f32], a: f32, b: f32| {
+            let n = v.len() - 1;
+            let from = v[1..].partition_point(|e| *e <= a).min(n);
+            from..v[..n].partition_point(|s| *s < b).max(from)
+        };
+        (cut(&self.ys, sy, sy + h - self.t.head_h), cut(&self.xs, sx, sx + w - self.left))
+    }
+
+    /// いちばん上に見える行に出す、上の段の見出し（始まりの行が上へ送られていても、何の行かが分かるように）。
+    pub fn top_names(&self, i: usize) -> Vec<Name> {
+        let mut names = self.t.rows[i].names.clone();
+        for (lv, n) in names.iter_mut().enumerate().filter(|(_, n)| n.text.is_empty()) {
+            let start = self.t.rows[..i].iter().rev().find_map(|r| r.names.get(lv).filter(|x| !x.text.is_empty()));
+            n.text = start.map(|x| x.text.clone()).unwrap_or_default();
+        }
+        names
+    }
+}
+
 /// 表を組む（図と下の知らせ）。
 pub fn table(p: &Value, d: &Value, w: f32, h: f32, measure: Measure) -> (Table, String) {
     let f = Full::new(p, d);
@@ -530,14 +730,7 @@ pub fn table(p: &Value, d: &Value, w: f32, h: f32, measure: Measure) -> (Table, 
     // 字を作って測るのは、いちばん小さい字でも見える行だけ（行が何千もある表で重くしない）
     let most = ((h / (11. * LINE + 5.)).ceil() as usize + 1).min(body);
     let pick = |n: usize| -> Vec<usize> { if old_rows { body - n..body } else { 0..n }.chain(body..f.rows.len()).collect() };
-    let lines_of = |sh: &Shown, n: usize| -> Vec<Line> {
-        let line = |i: usize| {
-            let r = &f.rows[i];
-            let cells = sh.cols.iter().flat_map(|c| (0..sh.m).map(move |j| (c, j))).map(|(c, j)| f.cell(r, c, j)).collect();
-            Line { leaf: r.clone(), names: f.names(r), cells }
-        };
-        pick(n).into_iter().map(line).collect()
-    };
+    let lines_of = |sh: &Shown, n: usize| -> Vec<Line> { pick(n).into_iter().map(|i| f.line(&f.rows[i], sh)).collect() };
     // 全部の行の高さ（描かない行も入れる）
     let all_h = |hc: &[HeadCell], nrows: usize, fs: f32, pv: f32| {
         let rows: f32 = f.rows.iter().map(|r| row_h(r.kind, &f.names(r), fs, pv)).sum();
@@ -589,8 +782,7 @@ pub fn table(p: &Value, d: &Value, w: f32, h: f32, measure: Measure) -> (Table, 
     let (hc, nrows) = heads(&f, &sh);
     let ncol = sh.cols.len() * sh.m;
     let (fs, pv, ok) = shrink(&hc, nrows, &lines_of(&sh, most), ncol);
-    let hs = head_rows(&hc, nrows, fs, pv);
-    let head_h: f32 = hs.iter().sum();
+    let head_h: f32 = head_rows(&hc, nrows, fs, pv).iter().sum();
     let mut n = body;
     if !ok {
         n = most;
@@ -604,7 +796,31 @@ pub fn table(p: &Value, d: &Value, w: f32, h: f32, measure: Measure) -> (Table, 
     }
     let ls = lines_of(&sh, n);
     let ph = pads(fs).1;
-    let (mut nw, mut cw) = col_widths(&f, &hc, &ls, ncol, (fs, ph), measure);
+    let widths = col_widths(&f, &hc, &ls, ncol, (fs, ph), measure);
+    let t = place(p, &sh, (hc, nrows), &ls, widths, (fs, pv, ph), w);
+    // 総計の列の計算（不良率など）が、そろう期間だけの計のとき: 使った数と期間を言う
+    let sums = if super::slice::truthy(&p["link"]) && super::slice::truthy(&p["body"]["grand"]) {
+        super::link::spans(d, &super::fmt::num)
+    } else {
+        Vec::new()
+    };
+    let sums = sums.into_iter().map(|(name, sum, short)| format!("総計の{name}＝{sum}（{short}）"));
+    let rest = rest_text(&[(hidden_cols, "列", old_cols), (body - n, "行", old_rows)]);
+    (t, sums.chain((!rest.is_empty()).then_some(rest)).collect::<Vec<_>>().join("・"))
+}
+
+/// 見出しと行を、決まった字の大きさと幅で並べる（w より狭ければ、余った幅を列へ配る）。
+fn place(
+    p: &Value,
+    sh: &Shown,
+    (hc, nrows): (Vec<HeadCell>, usize),
+    ls: &[Line],
+    (mut nw, mut cw): (Vec<f32>, Vec<f32>),
+    (fs, pv, ph): (f32, f32, f32),
+    w: f32,
+) -> Table {
+    let hs = head_rows(&hc, nrows, fs, pv);
+    let head_h: f32 = hs.iter().sum();
     // 余った幅は、全部の列へ幅の比で（表は width:100%）
     let total: f32 = nw.iter().chain(&cw).sum();
     if total < w {
@@ -638,7 +854,7 @@ pub fn table(p: &Value, d: &Value, w: f32, h: f32, measure: Measure) -> (Table, 
         .collect();
     let cols = sh.cols.iter().flat_map(|c| (0..sh.m).map(|_| c.kind)).enumerate().map(|(i, k)| (cw[i], k)).collect();
     let fm = &p["fmt"];
-    let t = Table {
+    Table {
         fs,
         pv,
         ph,
@@ -650,16 +866,7 @@ pub fn table(p: &Value, d: &Value, w: f32, h: f32, measure: Measure) -> (Table, 
         plain: s(fm, "bold") == "off",
         ncolor: super::look::hex_of(&fm["ncolor"]),
         empty: "",
-    };
-    // 総計の列の計算（不良率など）が、そろう期間だけの計のとき: 使った数と期間を言う
-    let sums = if super::slice::truthy(&p["link"]) && super::slice::truthy(&p["body"]["grand"]) {
-        super::link::spans(d, &super::fmt::num)
-    } else {
-        Vec::new()
-    };
-    let sums = sums.into_iter().map(|(name, sum, short)| format!("総計の{name}＝{sum}（{short}）"));
-    let rest = rest_text(&[(hidden_cols, "列", old_cols), (body - n, "行", old_rows)]);
-    (t, sums.chain((!rest.is_empty()).then_some(rest)).collect::<Vec<_>>().join("・"))
+    }
 }
 
 /// 表の値をタブ区切りに（今の画面の tableTsv）: 出さなかった列・行も全部。列をまたぐ見出しは始めの列だけに書き、縦にまとめた行の見出しは
@@ -746,6 +953,41 @@ mod tests {
         json!({"dims": {"rows": rows, "cols": cols}, "measures": [{"agg": "lots"}], "cells": cells, "orders": orders, "labels": vec![json!({}); nr + nc]})
     }
 
+    /// 送る表: 切らずに全部の行と列を持ち、見えている分だけの番号を答える。縦にまとめた見出しは、始まりが上へ送られても先頭の行に出す。
+    #[test]
+    fn 送る表は全部を持ち見えている分だけ描く() {
+        let rk: Vec<Vec<String>> = (0..40).map(|i| vec![format!("g{}", i / 20), format!("r{i:02}")]).collect();
+        let ck = ks(&["a", "b", "c"]);
+        let d = ans(json!([{"column": "x"}, {"column": "y"}]), json!([{"column": "z"}]), &rk, &ck, |r, c| (r * 10 + c) as f64);
+        let p = json!({"body": {"sub": true, "grand": true}});
+        let s = sheet(&p, &d, 4000., &estimate).unwrap();
+        // 40 行＋小計 2＋総計・3 列＋総計
+        assert_eq!((s.t.rows.len(), s.t.cols.len(), s.size), (43, 4, (40, 3)));
+        assert!(s.cells.iter().flatten().all(|c| c.1.dr.is_none()));
+        // 空でないセルだけを持ち、どのセルの字も 1 つずつ引いた物と同じ
+        let mut f = Full::new(&p, &d);
+        f.keys = false;
+        let sh = f.shown(None, false);
+        for (i, r) in f.rows.iter().enumerate() {
+            f.line(r, &sh).cells.iter().enumerate().for_each(|(k, c)| assert_eq!(cell_at(&s.cells[i], k), c, "{i} {k}"));
+        }
+        assert!(s.cells.iter().flatten().all(|c| !c.1.text.is_empty()) && s.t.rows.iter().all(|r| r.cells.is_empty()));
+        let (w, h) = s.whole();
+        assert!(w < 4000. && (h - s.t.head_h - s.t.rows.iter().map(|r| r.h).sum::<f32>()).abs() < 0.1);
+        // 送る前は初めから・終わりまで送ると終わりまで・間は見える分だけ
+        let see = s.t.head_h + 100.;
+        assert_eq!(s.seen((0., 0.), (w, see)).0.start, 0);
+        assert_eq!(s.seen((0., h - see), (w, see)).0.end, 43);
+        let (rows, cols) = s.seen((0., s.ys[5] + 1.), (s.left + 1., see));
+        assert_eq!((rows.start, cols), (5, 0..1));
+        assert!(rows.len() < 7, "{rows:?}");
+        assert_eq!(
+            (s.t.rows[5].names[0].text.as_str(), s.top_names(5)[0].text.as_str(), s.top_names(5)[1].text.as_str()),
+            ("", "g0", "r05")
+        );
+        assert!(sheet(&p, &json!({"dims": {"rows": [{"column": "x"}], "cols": []}, "measures": [{"agg": "count"}], "cells": [], "orders": [[]], "labels": [{}]}), 100., &estimate).is_none());
+    }
+
     fn ks(xs: &[&str]) -> Vec<Vec<String>> {
         xs.iter().map(|x| x.split('/').map(String::from).collect()).collect()
     }
@@ -759,6 +1001,56 @@ mod tests {
             .iter()
             .map(|r| r.names.iter().map(|n| n.text.clone()).chain(r.cells.iter().map(|c| c.text.clone())).collect::<Vec<_>>().join("|"))
             .collect()
+    }
+
+    /// 行の総計の列は、送り切るまで見えている右の端に留める（総計の列だけの表・総計の列が広すぎる表は留めない）。
+    #[test]
+    fn the_row_totals_stay_in_sight() {
+        let ck: Vec<Vec<String>> = (0..20).map(|i| vec![format!("C{i:02}")]).collect();
+        let d = ans(json!([{"column": "x"}]), json!([{"column": "y"}]), &ks(&["a", "b"]), &ck, |i, j| (i + j) as f64);
+        let s = sheet(&json!({"body": {"sub": true, "grand": true}}), &d, 400., &estimate).unwrap();
+        let w = 400.;
+        let (from, shift) = s.pinned_cols(0., w).unwrap();
+        assert_eq!(from, 20);
+        assert!((s.left + s.xs[21] + shift - w).abs() < 0.1, "右の端に来る");
+        let edge = s.xs[from] + shift;
+        let r = s.whole_cols(0., edge);
+        assert!(r.start == 0 && s.xs[r.end] <= edge + 0.5 && s.xs[r.end + 1] > edge, "掛かる列は書かない: {r:?}");
+        assert_eq!(s.whole_cols(10., edge + 10.).start, 1, "左へ半分送られた列も書かない");
+        assert_eq!(s.whole_cols(0., 5.), 0..21, "1 つも入らない所では全部書く");
+        assert_eq!(s.pinned_cols(s.whole().0 - w, w), None, "送り切ったら元の所");
+        assert_eq!(s.pinned_cols(0., s.left + 60.), None, "狭い所では留めない");
+        let one = ans(json!([{"column": "x"}]), json!([]), &ks(&["a", "b"]), &[vec![]], |i, _| i as f64);
+        assert_eq!(sheet(&json!({"body": {"grand": true}}), &one, 400., &estimate).unwrap().pinned_cols(0., 50.), None);
+    }
+
+    /// 総計は、送り切るまで見えている下の端に留め、送り切ったら元の所にある。留めた総計に掛かる行は描かない。
+    #[test]
+    fn the_grand_total_stays_in_sight() {
+        let rk: Vec<Vec<String>> = (0..20).map(|i| vec![format!("R{i:02}")]).collect();
+        let d = ans(json!([{"column": "x"}]), json!([]), &rk, &[vec![]], |i, _| i as f64);
+        let p = json!({"visual": "time", "body": {"grand": true}});
+        let s = sheet(&p, &d, 300., &estimate).unwrap();
+        let (all, last) = (s.whole().1, s.t.rows.len() - 1);
+        let (i, at) = s.pinned(0., 200.).unwrap();
+        assert_eq!((i, at + s.t.head_h + s.t.rows[i].h), (last, 200.));
+        assert!(s.clear_of(0, (i, at)) && !s.clear_of(last, (i, at)));
+        assert!((0..last).all(|k| s.clear_of(k, (i, at)) == (s.ys[k] + s.t.rows[k].h * 0.8 <= at)));
+        assert_eq!((s.pinned(all - 200., 200.), s.pinned(0., all)), (None, None));
+        let none = sheet(&json!({"visual": "time", "body": {}}), &d, 300., &estimate).unwrap();
+        assert_eq!(none.pinned(0., 200.), None, "総計の無い表");
+    }
+
+    /// 図の下に積む表は枠いっぱいの幅・右に並べる表と、表だけの形は、字に合わせた幅。
+    #[test]
+    fn a_table_under_the_chart_fills_the_width() {
+        let ck: Vec<Vec<String>> = (0..7).map(|i| vec![format!("種類{i}")]).collect();
+        let (rows, cols) = (json!([{"column": "x"}]), json!([{"column": "y"}]));
+        let wide = ans(rows.clone(), cols, &[vec!["A".into()]], &ck, |_, _| 1.);
+        let slim = ans(rows, json!([]), &[vec!["A".into()]], &[vec![]], |_, _| 1.);
+        let w = |v: &str, d: &Value| sheet(&json!({"visual": v, "body": {}}), d, 900., &estimate).unwrap().whole().0;
+        assert_eq!(w("time", &wide).round(), 900.);
+        assert!(w("none", &wide) < 900. && beside(w("time", &slim), 900.));
     }
 
     #[test]

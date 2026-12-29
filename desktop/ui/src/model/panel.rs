@@ -449,10 +449,35 @@ pub struct Bars {
 
 /// 入る行の数（fitCount の横の形: 1 行 17px。k … 1 行に並べる系列の数。2 つからは棒が 6px〈棒ごとに名を書く NAMED からは、数字の高さが入る 9px〉より細くならない数にする）。
 pub fn bar_fit(h: f32, k: usize) -> usize {
+    rows_in(h, k, None)
+}
+
+fn rows_in(h: f32, k: usize, own: Option<f32>) -> usize {
+    (((h - 28.) / bar_row(k, own)).floor() as i64).max(if k > 1 { 1 } else { 2 }) as usize
+}
+
+/// 一覧の集計表の図の、棒 1 本の高さ（図は縦に送れるので、入る数に合わせて細くしない）: 字を書かなければ細く、数値ラベルを付ければ、
+/// どの棒にも数が入る高さ（細いと、半分の棒にしか数が出なかった）。ダッシュボードは None。
+fn bar_high(panel: &Value) -> Option<f32> {
+    super::slice::truthy(&panel["list"]).then(|| if label_mode(panel).0 { 12. } else { 5. })
+}
+
+/// 横棒 1 行の、少なくとも要る高さ。
+fn bar_row(k: usize, own: Option<f32>) -> f32 {
     if k > 1 {
-        return (((h - 28.) / (k as f32 * if k < NAMED { 6. } else { 9. } / group_fill(2, k)).max(17.)).floor() as i64).max(1) as usize;
+        (k as f32 * own.unwrap_or(if k < NAMED { 6. } else { 9. }) / group_fill(2, k)).max(17.)
+    } else {
+        17.
     }
-    (((h - 28.) / 17.).floor() as i64).max(2) as usize
+}
+
+/// 横棒の全部の行（MAX_ROWS まで）を描くのに要る高さ（凡例の段も入れて。縦に送れる図の中身の高さ）。
+pub fn bars_need(panel: &Value, d: &Value) -> f32 {
+    use super::{column, series, trend};
+    let k = series::col_leaves(d).len().max(1);
+    let n = series::row_leaves(d).len().min(column::MAX_ROWS);
+    // 端数で 1 行落ちないように 1 足す
+    29. + bar_row(k, bar_high(panel)) * n as f32 + if k > 1 { trend::LEGEND_H } else { 0. }
 }
 
 /// 数値ラベルを付けるか（書式の labels が無ければ組みの body.labels。既定は付ける）。
@@ -673,7 +698,7 @@ pub fn bars(panel: &Value, d: &Value, h: f32) -> Bars {
     let split = !arr(&d["dims"]["cols"]).is_empty();
     let j = (panel["body"]["chartAt"].as_u64().unwrap_or(0) as usize).min(ms.len().max(1) - 1);
     let list = if ms.is_empty() { Vec::new() } else { column::bars_of(panel, d, j) };
-    let (rows, note) = if nr > 0 { series::fit_rows(panel, d, bar_fit(h, list.len())) } else { Default::default() };
+    let (rows, note) = if nr > 0 { series::fit_rows(panel, d, rows_in(h, list.len(), bar_high(panel))) } else { Default::default() };
     if rows.is_empty() || ms.is_empty() {
         return Bars { max: 1., fs: AX_FS, empty: true, ..Bars::default() };
     }
@@ -689,7 +714,8 @@ pub fn bars(panel: &Value, d: &Value, h: f32) -> Bars {
     let calc = s(&ms[j], "role") == "calc";
     // 1 つの系列は目盛りの代わりに、数値ラベルを付けない形でも値を書く（書式の「なし」・系列の「出さない」は書かない）
     let on = |q: &column::Bar| s(&sfm["series"][q.name.as_str()], "label") != "off" && (strong || (one && s(fm, "labels") != "none"));
-    let named = strong && list.len() >= NAMED && list.iter().all(|q| name_w(&q.name) <= 90.);
+    // 一覧の集計表は凡例を出すので、棒の札は数だけ（名を付けると、隣の棒の数と重なった）
+    let named = !super::slice::truthy(&panel["list"]) && strong && list.len() >= NAMED && list.iter().all(|q| name_w(&q.name) <= 90.);
     let xd = s(fm, "xdate");
     let out = rows
         .iter()
@@ -860,6 +886,24 @@ fn group_fill(n: usize, k: usize) -> f32 {
 /// 横棒で基準線の名前のために上に空ける帯の高さ（Web の REF_BAND と同じ）
 pub const REF_BAND: f32 = 14.;
 
+/// 図の下の知らせを、幅 w に入る段に分ける。「・」の後ろで折る（字の途中で折ると、「す」だけが次の段に落ちた）。分けると段が増える
+/// なら、分けずに折り返す。→ 段と、段の数。
+pub fn note_lines(t: &str, w: f32, width: &dyn Fn(&str) -> f32) -> (Vec<String>, usize) {
+    let mut out: Vec<String> = Vec::new();
+    for part in t.split_inclusive('・') {
+        match out.last_mut() {
+            Some(l) if width(&format!("{l}{part}")) <= w => l.push_str(part),
+            _ => out.push(part.to_string()),
+        }
+    }
+    out.retain(|l| !l.is_empty());
+    let plain = (width(t) / w).ceil() as usize;
+    if out.len() > plain || out.iter().any(|l| width(l) > w) {
+        out = vec![t.to_string()];
+    }
+    (out, plain)
+}
+
 #[cfg(test)]
 mod tests {
     /// 字の幅の見積もり（数字・英字は 0.6em・ほかは 1em）。
@@ -944,6 +988,21 @@ mod tests {
         let c = cat_colors(&["a".into(), "g".into()]);
         assert_ne!(c[0].1, c[1].1);
         assert_eq!(bar_fit(436., 1), 24);
+        // 全部の行を描くのに要る高さは、入る行の数と同じ物差し
+        for (n, k) in [(8, 7), (30, 1), (3, 2)] {
+            let keys = |c: &str, n: usize| (0..n).map(|i| format!("{c}{i}")).collect::<Vec<_>>();
+            let cells: Vec<Value> = keys("r", n)
+                .iter()
+                .flat_map(|r| keys("c", k).into_iter().map(move |c| json!({"r": [r], "c": if k > 1 { vec![c] } else { vec![] }, "v": [1]})))
+                .collect();
+            let cols = if k > 1 { json!([{"column": "y"}]) } else { json!([]) };
+            let d = json!({"cells": cells, "dims": {"rows": [{"column": "x"}], "cols": cols}, "orders": [keys("r", n), keys("c", k)], "measures": [{"agg": "count"}]});
+            let h = bars_need(&json!({"list": true}), &d);
+            let slim = bars_need(&json!({"list": true, "body": {"labels": false}}), &d);
+            assert!(slim <= h && (k < NAMED || slim < h * 0.8), "字の無い棒は細くてよい");
+            let fit = |h: f32| rows_in(h, k, bar_high(&json!({"list": true})));
+            assert!(fit(h) >= n && fit(h - super::super::trend::LEGEND_H - 20.) < n, "{n}×{k}: {h}");
+        }
         assert_eq!(bar_fit(20., 1), 2);
         // 列で分けた棒は 6px（名を書く 5 つからは 9px）より細くしない（4 なら 1 行 28px・11 なら 105px）
         assert_eq!((bar_fit(340., 11), bar_fit(160., 11), bar_fit(340., 4), bar_fit(340., 2)), (2, 1, 11, 18));
@@ -1190,6 +1249,26 @@ mod tests {
         assert_eq!(b.rows[0].cells.iter().map(|c| c.at.is_some()).collect::<Vec<_>>(), [false, false, false, false, true]);
     }
 
+    /// 一覧の集計表で数値ラベルを付けた横棒は、全部の行を描く高さなら、どの棒にも数が出る（半分の棒にしか出なかった）。
+    #[test]
+    fn list_bars_with_labels_show_every_number() {
+        let keys = |c: &str, n: usize| (0..n).map(|i| format!("{c}{i}")).collect::<Vec<_>>();
+        for k in [2, 4, 7, 11] {
+            let cells: Vec<Value> = (0..8 * k)
+                .map(|i| json!({"r": [format!("r{}", i / k)], "c": [format!("異物{}", i % k)], "v": [(i * 7) % 40 + 1]}))
+                .collect();
+            let d = json!({"cells": cells, "dims": {"rows": [{"column": "x"}], "cols": [{"column": "y"}]}, "measures": [{"agg": "count"}],
+                "labels": [{}, {}], "orders": [keys("r", 8), keys("異物", k)]});
+            let p = json!({"visual": "bar", "list": true, "body": {"labels": true}});
+            let h = bars_need(&p, &d) - super::super::trend::LEGEND_H;
+            let mut b = bars(&p, &d, h);
+            let l = bar_layout(500., h, b.rows.len(), k, 40., false, 0.);
+            place_bars(&mut b, &l);
+            let all: Vec<&BarCell> = b.rows.iter().flat_map(|r| &r.cells).collect();
+            assert!(all.len() == 8 * k && all.iter().all(|c| c.at.is_some() && c.tag.is_empty()) && !b.legend.is_empty(), "{k}");
+        }
+    }
+
     /// どの棒の札にも名を書ける横棒は凡例を省く。棒が細い・名の字が高い・札を出さない系列がある・棒の中に値を書く図では省かない。
     #[test]
     fn named_bars_need_no_legend() {
@@ -1236,5 +1315,16 @@ mod tests {
             "measures": [{"agg": "lots"}], "orders": [names]});
         let max = |sort: &str| bars(&json!({"visual": "bar", "sort": sort}), &d, 100.).max;
         assert_eq!((max(""), max("asc")), (8., 1.));
+    }
+
+    /// 図の下の知らせは「・」の後ろで折る（1 字だけ次の段に落ちない）。
+    #[test]
+    fn a_note_breaks_between_its_parts() {
+        let w = |t: &str| t.chars().count() as f32;
+        let own = |ls: &[&str], n: usize| (ls.iter().map(|x| x.to_string()).collect::<Vec<_>>(), n);
+        assert_eq!(note_lines("あいうえお・かきくけこ・さしす", 12., &w), own(&["あいうえお・かきくけこ・", "さしす"], 2));
+        assert_eq!(note_lines("あいうえお", 12., &w), own(&["あいうえお"], 1));
+        // 分けると 3 段になるなら、2 段のまま折り返す
+        assert_eq!(note_lines("あいうえお・かきくけこ・さしすせそ", 10., &w), own(&["あいうえお・かきくけこ・さしすせそ"], 2));
     }
 }

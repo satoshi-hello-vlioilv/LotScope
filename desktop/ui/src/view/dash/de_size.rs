@@ -158,7 +158,7 @@ impl Dashboard {
     /// → 窓の幅で止めたときの知らせ
     pub(super) fn de_fit_names(&mut self, window: &mut Window, cx: &mut Cx) -> Option<String> {
         let f = self.de_fitted(window);
-        let folded = self.input.ui_state.as_ref().is_some_and(mc::fx_folded);
+        let folded = self.input.ui_state.as_ref().is_some_and(|u| mc::fx_folded(u, "dash"));
         let c = self.de()?;
         let rows = c.field_names(folded);
         if rows.is_empty() {
