@@ -15,7 +15,7 @@ pub(super) const W: f32 = 440.;
 const DOWN: &str = "M10 2.5V12.5M6.3 8.8L10 12.5L13.7 8.8M3.8 15.6H16.2";
 
 /// 「Excel に出力」の見た目（一覧でも明細でも同じ形・同じ色）。off なら押せない形（地を灰色にして、隣の押せるボタンと見分ける）。
-pub fn excel_look<D: Styled + ParentElement + InteractiveElement>(d: D, off: bool) -> D {
+pub fn excel_look<D: Styled + ParentElement + InteractiveElement>(d: D, label: &'static str, off: bool) -> D {
     let ink = if off { pal::DISABLED } else { pal::OK };
     let d = d
         .flex()
@@ -29,7 +29,7 @@ pub fn excel_look<D: Styled + ParentElement + InteractiveElement>(d: D, off: boo
         .text_size(u(fs::SM))
         .font_weight(FontWeight::BOLD)
         .child(path_icon(DOWN, 14., hex(ink)))
-        .child(line("Excel に出力"));
+        .child(line(label));
     if off {
         d.cursor_default()
     } else {

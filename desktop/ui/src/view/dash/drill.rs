@@ -6,6 +6,7 @@ use super::{Dashboard, OpenList};
 use crate::api::api;
 use crate::model::drill::{self as md, Esc, Load, State};
 use crate::save;
+use crate::view::dnd::Host as _;
 use crate::view::listdrill::Drill;
 use crate::view::panel::Dr;
 use gpui::{Context, SharedString, Window};
@@ -194,7 +195,7 @@ impl Dashboard {
         if self.dnd_ate() {
             return;
         }
-        self.chip_key = None;
+        self.dnd.key = None;
         if !matches!(a, DdAct::Sel(_)) {
             self.dd_pick = None;
         }

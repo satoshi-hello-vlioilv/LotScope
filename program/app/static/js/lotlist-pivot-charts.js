@@ -63,7 +63,7 @@
       let k = cs.length;
       while (k > 1 && textW(cs.slice(0, k).join(""), px) > w) k--;
       if (k >= cs.length) break;
-      const brk = cs.slice(0, k).map((ch, i) => (/[\s・･\-_/（(]/.test(ch) ? i : -1)).filter((i) => i >= k * 0.4).pop();
+      const brk = cs.slice(0, k).map((ch, i) => (/[\s・･\-_/〜（(]/.test(ch) ? i : -1)).filter((i) => i >= k * 0.4).pop();
       if (brk != null && brk > 0) k = /[（(]/.test(cs[brk]) ? brk : brk + 1;
       out.push(cs.slice(0, k).join("").trimEnd());
       cs = [...cs.slice(k).join("").trimStart()];
@@ -351,6 +351,8 @@
   const dayAt = (d) => { const r = d.dims.rows; return r.length > 1 && r[0].part === "ym" && r[1].column === r[0].column && isDay(r[1]) ? 1 : 0; };
   const isTimeDim = (x) => !!x && (x.column === "@workday" || TIME_PARTS.has(x.part));
   const isTime = (d) => isTimeDim(d.dims.rows[dayAt(d)]);
+  /** 値を 1 つだけ描く図か（1 つの値を描く形・行の 1 段目が日付でなく縦棒で描く時系列） */
+  const oneValue = (kind, d) => !!(byKey.get(kind) || {}).one || (kind === "time" && !isTime(d));
   /** 月に分けられる時の段か（年月・年月日・作業日〈日・年月〉。長期推移の向く組み方） */
   const isMonthDim = (x) => !!x && (x.column === "@workday" ? x.part !== "year" : x.part === "ym" || x.part === "date");
   const dataRows = (m) => m.rows.filter((r) => r.type === "data" && r.path.length);
@@ -1965,6 +1967,8 @@
     const top = Math.max(...ns.map(Math.abs));
     return top >= 1000 ? 1 : top >= 1 ? 2 : 3;
   }
+  /** 表と同じ桁の数の字（vals … 表に並ぶ、その値の数） */
+  function numAs(v, fm, vals) { TDIG = autoDigits(vals); try { return numText(v, fm); } finally { TDIG = null; } }
   function tableHtml(m, d, { measName, dimName, num = fmt, drill = false }) {
     // 明細の鍵（版 3.126.0。ダッシュボードの表のパネル）: セル・小計・総計・その他（上位に入った行の葉を keep に）
     const keep = drill && rows0(m).some((r) => r.type === "other") ? rows0(m).filter((r) => r.type === "data").map((r) => r.path) : null;
@@ -2133,6 +2137,6 @@
   /** 札の吹き出し: 名前・式（全部） */
   const fxTip = (name, formula, bad) => `${name}（計算列。一覧の表示列で作った列）\n= ${formula}${bad ? "\n式が読めません。表示列の「この列の作り方」で直してください" : ""}`;
 
-  window.LotListPivotCharts = { DEFS, barsNamed, areaNamed, longModel, ltOpts, capPick, CAP_BASE, CAP_UNIT, GROUPS, get: (k) => byKey.get(k), draw, iconSvg, fmt, short, numText, numHtml, textW, fitW, AGGS, SHOWS, aggOf, measLabel, measHead, perHead, exprText, measFmt, dayAt, isDay, isTimeDim, isMonthDim, ADDITIVE, COLORS, buildModel, tableHtml, autoDigits, CAT, catColors, fewColors,
+  window.LotListPivotCharts = { DEFS, barsNamed, areaNamed, longModel, ltOpts, capPick, CAP_BASE, CAP_UNIT, GROUPS, get: (k) => byKey.get(k), oneValue, draw, iconSvg, fmt, short, numText, numAs, numHtml, textW, fitW, AGGS, SHOWS, aggOf, measLabel, measHead, perHead, exprText, measFmt, dayAt, isDay, isTimeDim, isMonthDim, ADDITIVE, COLORS, buildModel, tableHtml, autoDigits, CAT, catColors, fewColors,
     fx: { head: fxHead, rawHead: fxRawHead, line: fxLine, tip: fxTip, MARK: FX_MARK, folded: fxFolded, setFolded: setFxFolded } };
 })();

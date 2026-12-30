@@ -297,9 +297,9 @@ fn name_refs(t: &mut super::trend::Trend, measure: Measure) {
     t.refs.iter_mut().for_each(|r| r.tw = measure(&r.text, fs, true) + 4.);
 }
 
-/// 答え 1 つを図にする（図と下の知らせ）。(w, h) … 幅・高さ。meta … 数字の添え書き。
+/// 答え 1 つを図にする（図と下の知らせ。ダッシュボードのパネルと、一覧の集計表の図）。(w, h) … 幅・高さ。meta … 数字の添え書き。
 /// 設備ごとに並べる形は、設備ごとの答えで自分を呼ぶ。
-fn fig(p: &Value, d: &Value, (w, h): (f32, f32), meta: &str, srcs: &[Value], measure: Measure) -> (Body, String) {
+pub fn fig(p: &Value, d: &Value, (w, h): (f32, f32), meta: &str, srcs: &[Value], measure: Measure) -> (Body, String) {
     let visual = s(p, "visual");
     let mut foot = String::new();
     if d["facets"].is_array() {
@@ -352,6 +352,25 @@ fn fig(p: &Value, d: &Value, (w, h): (f32, f32), meta: &str, srcs: &[Value], mea
             let mut t = super::trend::trend(&q, d, w, h, measure);
             name_refs(&mut t, measure);
             foot = super::trend::below_note(d);
+            if super::slice::truthy(&p["list"]) {
+                // 1 段に入らない凡例は 2 段に折り、その分だけ図を低くする（「ほか 1」の線が何か、分からなかった）
+                let rows = |l: Vec<super::trend::Leg>| super::trend::wrap_legend(l, w, if h >= 150. { 2 } else { 1 }, measure);
+                let mut legs = rows(std::mem::take(&mut t.legend));
+                if legs.len() > 1 {
+                    t = super::trend::trend(&q, d, w, h - super::trend::LEGEND_H * (legs.len() - 1) as f32, measure);
+                    name_refs(&mut t, measure);
+                    legs = rows(std::mem::take(&mut t.legend));
+                }
+                // 点が画素より密な線は細く（太い線が面のようにつながり、棒もほかの線も隠した）
+                let points = panel::arr(&d["orders"][0]).len();
+                for x in t.shapes.iter_mut().filter(|_| points as f32 > w * 0.6) {
+                    if let super::trend::Shape::Line { width, halo, .. } = x {
+                        (*width, *halo) = (width.min(1.), false);
+                    }
+                }
+                let mut legs = legs.into_iter();
+                (t.legend, t.legend_more) = (legs.next().unwrap_or_default(), legs.collect());
+            }
             if super::slice::truthy(&d["link"]) {
                 let ms = panel::arr(&d["measures"]);
                 super::trend::fit_legend(&mut t.legend, w, measure, &super::trend::short_names(p, ms), super::trend::same_tail(ms));
@@ -612,7 +631,7 @@ pub fn dash(i: &DashIn, win_w: f32, win_h: f32, header_h: f32, measure: Measure)
             let side = c.side.is_some();
             let v = c.vm(&srcs, super::compose::width(win_w, i.ui_state.as_ref(), c.sizing));
             let has_fields = v.fields.is_some();
-            let folded = i.ui_state.as_ref().is_some_and(super::compose::fx_folded);
+            let folded = i.ui_state.as_ref().is_some_and(|u| super::compose::fx_folded(u, "dash"));
             super::compose::Vm {
                 sel_w: super::compose::sel_widths(c, &srcs, ans, measure),
                 fields: if folded { v.fields.is_some().then(|| c.fields_vm(true)) } else { v.fields },

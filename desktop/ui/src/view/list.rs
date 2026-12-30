@@ -37,11 +37,13 @@ use std::time::Duration;
 
 /// 一度に読む行の数（1 ページ）
 pub(super) const PAGE: usize = 500;
-/// 検索を打ち終えてから引くまで
-/// 式を打ち終わったとみて、計算列の並べ替え・絞り込みを読み直すまでの間
 /// 式の列の見出しの地（下の段の fx の札と一緒に、元のデータの列と見分ける）。
 const MADE_HEAD: u32 = 0x5b6b86;
+/// 式を打ち終わったとみて、計算列の並べ替え・絞り込みを読み直すまでの間
 const MADE_WAIT: Duration = Duration::from_millis(500);
+/// 狭い窓で、検索の段の右の端に出す知らせの、いちばん広い幅（条件の札は、その左に納める）。
+const NEWS_W: f32 = 440.;
+/// 検索を打ち終えてから引くまで
 const DEBOUNCE: Duration = Duration::from_millis(280);
 /// 共有から手元へ写している間、引き直すまで
 const RETRY: Duration = Duration::from_secs(4);
@@ -137,6 +139,8 @@ pub struct ListView {
     /// まとめる段（描く行の並び・見出しの中身）
     pub(super) group: super::listgroup::Group,
     pub(super) card: super::listcard::Cards,
+    /// 集計表・グラフ
+    pub(super) pivot: super::listpivot::Pane,
     /// 明細の一時の絞り（ダッシュボードの数の元の行）
     pub(super) drill: Option<Drill>,
     /// どこまで書き出すかを聞いている所
@@ -195,6 +199,9 @@ pub struct Vm {
     pub mark: Option<super::listmark::Vm>,
     /// 開いているカード（開いた順）
     pub cards: Vec<super::listcard::Vm>,
+    /// 集計表・グラフ（見ているときだけ）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pivot: Option<Value>,
 }
 
 impl ListView {
@@ -256,6 +263,7 @@ impl ListView {
                 }
                 me.sorts = me.kept();
                 me.cond.fs = me.kept_conds();
+                me.pivot_load();
                 me.reload(cx);
             });
         })
@@ -299,6 +307,7 @@ impl ListView {
             group: Default::default(),
             card: Default::default(),
             drill: None,
+            pivot: super::listpivot::Pane::new(window, cx),
             asking: None,
             unread: None,
             told: Default::default(),
@@ -343,6 +352,9 @@ impl ListView {
         self.say.clear();
         self.mark.hits.begin(&self.marks());
         self.ask(0, cx);
+        // 集計表は、列が分かっていれば一覧と並べて頼む（初めて開いた表は、列の届いた後〈take〉）
+        self.pivot.asked = false;
+        self.pivot_ask(Duration::ZERO, cx);
         self.slicer_refresh(cx);
         cx.notify();
     }
@@ -389,6 +401,7 @@ impl ListView {
                     if self.copying {
                         self.retry(cx);
                     }
+                    self.pivot_fail(words.clone());
                     self.error = words;
                     self.busy = false;
                     self.pages = Pages::new(PAGE);
@@ -425,6 +438,7 @@ impl ListView {
         let words = |k: &str| d[k].as_array().into_iter().flatten().filter_map(|c| c.as_str().map(str::to_string)).collect::<Vec<_>>();
         self.tables = words("tables");
         self.raw = words("columns");
+        self.pivot.unknown = false;
         self.cond.dates = words("dateColumns");
         let text = |k: &str| d[k].as_str().unwrap_or("").to_string();
         let guessed = self.table.is_empty();
@@ -456,6 +470,14 @@ impl ListView {
         if !std::mem::take(&mut self.stay) {
             self.scroll.set_offset(Point { x: self.scroll.offset().x, y: px(0.) });
         }
+        if !self.pivot.asked {
+            if guessed {
+                self.pivot_load();
+            }
+            self.pivot_ask(Duration::ZERO, cx);
+        } else {
+            self.pivot_fresh(cx);
+        }
         // 表が初めて決まったら、その表の覚えた並べ替えと条件で引き直す
         if guessed {
             let (sorts, fs) = (self.kept(), self.kept_conds());
@@ -472,7 +494,10 @@ impl ListView {
     pub(super) fn remake(&mut self, cx: &mut Context<Self>) {
         let layout = self.layout();
         self.names = Made::columns(&layout, &self.raw);
-        if self.renew(&layout) {
+        let made = self.renew(&layout);
+        // 集計表を見ていない間も（戻ったとき、左のカラムだけ前の名前のままになった）
+        self.pivot_rename(cx);
+        if made {
             self.refill();
             // 計算列で並べている・絞っているときは、打ち終わるのを待って読み直す
             let by = |c: &str| layout.made(c, &self.raw);
@@ -554,6 +579,8 @@ impl ListView {
         self.slicer_reset();
         self.mark_reset();
         self.card.clear();
+        self.pivot_load();
+        self.pivot.unknown = true;
     }
 
     /// 検索・条件・スライサーのどれかで行を絞っている。
@@ -562,7 +589,7 @@ impl ListView {
     }
 
     /// 検索と条件を外して全件を見る。
-    fn clear(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn clear(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.search.clear();
         self.field.update(cx, |f, cx| f.set_value("", window, cx));
         self.drop_conds(cx);
@@ -629,6 +656,7 @@ impl ListView {
             slicer: self.slicer_vm(cx),
             mark: self.mark_vm(),
             cards: self.card_vms(),
+            pivot: self.pivot_out(),
             ..self.view_model(self.seen(self.body(win).1), cols, all)
         }
     }
@@ -710,6 +738,7 @@ impl ListView {
             paint,
             mark: None,
             cards: Vec::new(),
+            pivot: None,
             cols,
             rows,
             note,
@@ -732,6 +761,9 @@ impl ListView {
     /// スライサーが無いときの表の中身の大きさ。
     pub(super) fn slicer_room(&self, win: (f32, f32)) -> (f32, f32) {
         let top = HEADER_H + GAP + 12. + 46. + 40.;
+        if self.pivoting() {
+            return (win.0 - 2. * GAP - 34., win.1 - top - GAP - 16. - self.drill_takes());
+        }
         (
             win.0 - 2. * GAP - 34.,
             win.1
@@ -972,32 +1004,52 @@ impl ListView {
 
     /// 溝の長さ。縦と横の溝が角で重ならないよう、縦は横の棒があるときその分、横はいつも縦の溝の分だけ短い。
     fn track(&self, vertical: bool, see: f32) -> f32 {
-        if vertical && self.scroll.max_offset().x.as_f32() < 0.5 {
+        if vertical && self.grid().max_offset().x.as_f32() < 0.5 {
             see
         } else {
             see - BAR
         }
     }
 
+    /// いま送っている表（一覧か、集計表）。
+    fn grid(&self) -> &ScrollHandle {
+        if self.pivoting() {
+            &self.pivot.scroll
+        } else {
+            &self.scroll
+        }
+    }
+
+    /// 一覧の道具の、開いている面を閉じる（一覧と集計表を替えるとき）。
+    pub(super) fn shut_tools(&mut self, cx: &mut Context<Self>) {
+        self.look_pop = None;
+        self.head_esc(cx);
+        self.group_esc(cx);
+        self.slicer_esc(cx);
+    }
+
     /// 送り棒 1 本。(see, all) は見える長さと全部の長さ。
-    fn bar(&self, vertical: bool, (see, all): (f32, f32), cx: &mut Context<Self>) -> Option<Div> {
+    pub(super) fn bar(&self, vertical: bool, (see, all): (f32, f32), cx: &mut Context<Self>) -> Option<Div> {
         let id = if vertical { "ll-vbar" } else { "ll-hbar" };
         if all <= see + 0.5 {
             return None;
         }
         let len = self.track(vertical, see);
-        let o = self.scroll.offset();
+        let o = self.grid().offset();
         let at = -(if vertical { o.y } else { o.x }).as_f32();
         let thumb = (len * see / all).max(32.);
         let pos = (at / (all - see)).clamp(0., 1.) * (len - thumb);
         let t = div().absolute().rounded(u(999.)).bg(hex(pal::FAINT)).hover(|s| s.bg(hex(pal::MUTED)));
         let track = div().absolute().bg(hex(pal::SURFACE_4)).occlude();
         let (track, t) = if vertical {
-            (track.top(u(self.look().head_h() + FROW)).right_0().w(u(BAR)).h(u(len)), t.top(u(pos)).left(u(2.)).w(u(BAR - 4.)).h(u(thumb)))
+            (
+                track.top(u(if self.pivoting() { 0. } else { self.look().head_h() + FROW })).right_0().w(u(BAR)).h(u(len)),
+                t.top(u(pos)).left(u(2.)).w(u(BAR - 4.)).h(u(thumb)),
+            )
         } else {
             (track.left_0().bottom_0().h(u(BAR)).w(u(len)), t.left(u(pos)).top(u(2.)).h(u(BAR - 4.)).w(u(thumb)))
         };
-        let start = if vertical { self.scroll.bounds().top() } else { self.scroll.bounds().left() }.as_f32();
+        let start = if vertical { self.grid().bounds().top() } else { self.grid().bounds().left() }.as_f32();
         Some(Row::new(track).child(t, Some(id.into())).done().on_mouse_down(
             MouseButton::Left,
             cx.listener(move |me, ev: &gpui::MouseDownEvent, _, cx| {
@@ -1011,7 +1063,25 @@ impl ListView {
     }
 
     /// 表を選ぶ欄（表が 2 つ以上あるときだけ出す）。
-    fn table_pick(&self, cx: &mut Context<Self>) -> Div {
+    /// いまの知らせ（続きを読んでいる・読めなかった・済んだ事）と字の幅。1 つだけ、困った事を先に。
+    fn news(&self, window: &Window) -> Option<(Div, f32)> {
+        // カードを直している間の知らせは、直しているカードの足元に出す（目のある所）
+        let told = !self.told.0.is_empty() && self.card.edit.is_none() && self.pivot_said().is_none();
+        let (t, ink, bold) = if !self.say.is_empty() {
+            (self.say.clone(), pal::DANGER, false)
+        } else if told {
+            (self.told.0.clone(), pal::LL_TEAL_DARK, true)
+        } else if self.pages.loading() {
+            ("続きを読んでいます".to_string(), pal::MUTED, false)
+        } else {
+            return None;
+        };
+        let w = text_w(window, &t, fs::SM, bold);
+        let d = line(t).text_ellipsis().text_color(hex(ink)).text_size(u(fs::SM));
+        Some((if bold { d.font_weight(FontWeight::BOLD) } else { d }, w))
+    }
+
+    fn table_pick(&self, narrow: bool, cx: &mut Context<Self>) -> Div {
         let sel = select_box(self.table.clone(), self.pick_table).id("ll-table").h(u(26.)).cursor_pointer().on_click(cx.listener(
             |me, _, _, cx| {
                 me.pick_table = !me.pick_table;
@@ -1039,7 +1109,7 @@ impl ListView {
             let at = div().absolute().left_0().top(u(28.)).child(drop_list(26., list.on_mouse_down_out(close), 1));
             d = d.child(at, None);
         }
-        div().flex().flex_none().items_center().gap(u(6.)).child(word).child(d.done())
+        div().flex().flex_none().items_center().gap(u(6.)).children((!narrow).then_some(word)).child(d.done())
     }
 
     /// 表の代わりの知らせと、次にする事のボタン。
@@ -1105,7 +1175,8 @@ impl ListView {
     /// つまみを引いた所へ送る。
     fn pull(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
         let Some(g) = self.grip else { return };
-        let (b, max, mut o) = (self.scroll.bounds(), self.scroll.max_offset(), self.scroll.offset());
+        let at_grid = self.grid().clone();
+        let (b, max, mut o) = (at_grid.bounds(), at_grid.max_offset(), at_grid.offset());
         let (p, see, most) = if g.vertical {
             ((at.y - b.top()).as_f32(), b.size.height.as_f32(), max.y.as_f32())
         } else {
@@ -1119,7 +1190,7 @@ impl ListView {
         } else {
             o.x = to;
         }
-        self.scroll.set_offset(o);
+        at_grid.set_offset(o);
         cx.notify();
     }
 }
@@ -1131,6 +1202,7 @@ impl Render for ListView {
         }
         self.sync_panel(window, cx);
         self.slicer_sync(window, cx);
+        self.pivot_sync(window, cx);
         let size = window.viewport_size();
         let (bw, bh) = self.body((size.width.as_f32(), size.height.as_f32()));
         if self.cols.is_empty() && !self.names.is_empty() {
@@ -1162,9 +1234,15 @@ impl Render for ListView {
         let focused = gpui::Focusable::focus_handle(self.field.read(cx), cx).is_focused(window);
 
         let lens = div().absolute().left(u(9.)).top(u(6.)).size(u(16.)).child(path_icon(LENS, 16., hex(pal::MUTED)));
+        let narrow = size.width.as_f32() < 1400.;
+        // 狭い窓では件数の段が道具で埋まるので、知らせは検索の段の右の端に出す
+        let mut news = self.news(window);
+        let beside = if narrow { news.take() } else { None };
+        let taken = beside.as_ref().map_or(0., |n| (n.1 + 14.).min(NEWS_W));
         let search = Row::new(div().flex().items_center().h(u(44.)).px(u(10.)).rounded(u(8.)).bg(hex(0xedf6f5)))
             .child(edit_field(&self.field, 30., 13.5, focused, true).relative().w(u(300.)).pl(u(30.)).child(lens), Some("llSearch".into()))
-            .child(self.cond_bar(size.width.as_f32() - 2. * GAP - 34. - 332., window, cx), None)
+            .child(self.cond_bar(size.width.as_f32() - 2. * GAP - 34. - 332. - taken, window, cx), None)
+            .children(beside.map(|n| (n.0.w(u(taken - 10.)).text_right(), Some("llTold".into()))))
             .done();
         let (fresh, mood) = vm.fresh.clone();
         let (bg, edge, ink) = match mood {
@@ -1172,16 +1250,26 @@ impl Render for ListView {
             Mood::New => (pal::ACCENT, pal::ACCENT, pal::ACCENT_INK),
             Mood::Warn => (pal::DANGER_BG, pal::DANGER_LINE, pal::DANGER),
         };
+        // 並べ替え・隠した列・まとめ・色付け・行の見せ方は一覧の行の物なので、集計表では出さない
+        let flat = !self.pivoting();
+        let hidden = if flat { self.layout().hidden(&self.names, &self.lot).len() } else { 0 };
         // 狭い窓では余白を詰めて、並べ替えの列の名と右の道具の字を残す
-        let narrow = size.width.as_f32() < 1400.;
-        let (gap, pad) = if narrow { (6., 9.) } else { (12., 14.) };
+        let tight = narrow && hidden > 0;
+        let (gap, pad) = if tight {
+            (6., 8.)
+        } else if narrow {
+            (6., 9.)
+        } else {
+            (12., 14.)
+        };
         let chip = |id: &'static str| {
             div().id(id).flex().flex_none().items_center().h(u(26.)).px(u(pad)).rounded(u(999.)).border_1().cursor_pointer()
         };
         let mut status = Row::new(div().flex().items_center().gap(u(gap)).h(u(40.)).px(u(2.)).text_size(u(fs::MD)))
-            .child(line(vm.count.clone()).flex_none().font_weight(FontWeight::EXTRA_BOLD), Some("llCount".into()));
+            .child(line(vm.count.clone()).flex_none().font_weight(FontWeight::EXTRA_BOLD), Some("llCount".into()))
+            .child(self.pivot_switch(cx), None);
         if self.tables.len() > 1 {
-            status = status.child(self.table_pick(cx), None);
+            status = status.child(self.table_pick(narrow, cx), None);
         }
         status = status.child(
             chip("ll-fresh")
@@ -1194,17 +1282,24 @@ impl Render for ListView {
                 .on_click(cx.listener(|me, _, _, cx| me.refresh(cx))),
             Some("llFresh".into()),
         );
-        if !vm.sorts.is_empty() || !vm.idle.is_empty() {
+        if flat && (!vm.sorts.is_empty() || !vm.idle.is_empty()) {
+            // 狭い窓で「非表示」の札と並ぶときは「並び ×」だけ（どの列かは見出しの ▲▼ と、指を置いた説明で分かる）
             let head = match (vm.group.is_some(), narrow) {
                 (true, true) => "中は",
                 (true, false) => "その中の並べ替え",
                 _ => "並べ替え",
             };
-            // 狭い窓では訳を短くし、それでも入らない分は「…」（全文は指を置くと出る）
-            let why = if narrow { "" } else { "（段と合わせて 4 つまで）" };
-            let on = (!vm.sorts.is_empty()).then(|| line(format!("{head} {}", vm.sorts)).min_w_0().text_ellipsis());
-            let idle =
-                (!vm.idle.is_empty()).then(|| line(format!("{} は効きません{why}", vm.idle)).flex_none().text_color(hex(pal::WARN_INK)));
+            // 入らない分は「…」（全文と、効かない訳は指を置くと出る）
+            let (on, idle) = if tight {
+                // 効かない並べ替えがあるときは、色だけでなく「!」でも知らせる
+                let (word, ink) = if vm.idle.is_empty() { ("並び", pal::INK) } else { ("並び !", pal::WARN_INK) };
+                (Some(line(word).flex_none().text_color(hex(ink))), None)
+            } else {
+                let on = (!vm.sorts.is_empty()).then(|| line(format!("{head} {}", vm.sorts)).min_w_0().text_ellipsis());
+                let idle = (!vm.idle.is_empty())
+                    .then(|| line(format!("無効: {}", vm.idle)).min_w_0().text_ellipsis().text_color(hex(pal::WARN_INK)));
+                (on, idle)
+            };
             let mut full = if vm.sorts.is_empty() { String::new() } else { format!("{head} {}", vm.sorts) };
             if !vm.idle.is_empty() {
                 full += "　並べ替えは、まとめる段と合わせて 4 つまでです。段を外すと効きます";
@@ -1220,25 +1315,22 @@ impl Render for ListView {
                     .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(full.clone()).build(w, cx))
                     .children(on)
                     .children(idle)
-                    .child(line("× 外す").flex_none().text_color(hex(pal::H_INPUT)).font_weight(FontWeight::BOLD))
+                    .child(
+                        line(if tight || (narrow && !vm.idle.is_empty()) { "×" } else { "× 外す" })
+                            .flex_none()
+                            .text_color(hex(pal::H_INPUT))
+                            .font_weight(FontWeight::BOLD),
+                    )
                     .on_click(cx.listener(|me, _, _, cx| me.set_sorts(Vec::new(), cx))),
                 Some("llSortOff".into()),
             );
         }
-        if let Some(c) = self.hidden_chip(chip("ll-hidden"), cx) {
+        if hidden > 0 {
+            let c = self.hidden_chip(chip("ll-hidden"), hidden, narrow, cx);
             status = status.child(c, Some("llHidden".into()));
         }
-        if self.pages.loading() {
-            status = status.child(line("続きを読んでいます").text_color(hex(pal::MUTED)).text_size(u(fs::SM)), None);
-        }
-        if !self.say.is_empty() {
-            status = status.child(line(self.say.clone()).text_color(hex(pal::DANGER)).text_size(u(fs::SM)), None);
-        }
-
-        // カードを直している間の知らせは、直しているカードの足元に出す（目のある所）
-        if !self.told.0.is_empty() && self.card.edit.is_none() {
-            let ok = line(self.told.0.clone()).text_color(hex(pal::LL_TEAL_DARK)).text_size(u(fs::SM)).font_weight(FontWeight::BOLD);
-            status = status.child(ok, Some("llTold".into()));
+        if let Some(n) = news.take() {
+            status = status.child(n.0.min_w_0(), Some("llTold".into()));
         }
 
         // 右の端: 列の出し方・並び・幅・名前をまとめて直す窓
@@ -1272,15 +1364,17 @@ impl Render for ListView {
             .on_click(cx.listener(|me, _, w, cx| me.toggle_look(w, cx)));
         let looks = Row::new(div().relative().flex_none()).child(looks, Some("llViewBtn".into())).done().children(self.look_box(cx));
         let slice = self.slicer_btn(chip("ll-slicer"), cx);
-        status = status
-            .child(div().flex_1(), None)
-            .child(slice, Some("llSlicerBtn".into()))
-            .child(self.group_btn(chip("ll-group"), window, cx), None)
-            .child(self.mark_btn(chip("ll-mark"), window, cx), None)
-            .child(cols, Some("llColBtn".into()))
-            .child(looks, None)
-            .child(self.excel_btn(chip("ll-excel"), cx), Some("llExcelBtn".into()));
+        status = status.child(div().flex_1(), None).child(slice, Some("llSlicerBtn".into()));
+        if flat {
+            status =
+                status.child(self.group_btn(chip("ll-group"), window, cx), None).child(self.mark_btn(chip("ll-mark"), window, cx), None);
+        }
+        status = status.child(cols, Some("llColBtn".into()));
+        if flat {
+            status = status.child(looks, None).child(self.excel_btn(chip("ll-excel"), narrow, cx), Some("llExcelBtn".into()));
+        }
 
+        let pivot = if flat { None } else { Some(self.pivot_box((bw + 2., bh + 2.), window, cx)) };
         // 縦の送り棒の溝はいつも空けておく（件数で列の見える幅が替わらない）
         let gutter = div().absolute().top(u(high)).right_0().bottom_0().w(u(BAR + 1.)).rounded_br(u(7.)).bg(hex(pal::SURFACE_4));
         let mut body = Row::new(div().relative().flex().flex_col());
@@ -1342,10 +1436,14 @@ impl Render for ListView {
             .children(self.drill_band(cx))
             .child(search)
             .child(status.done())
-            .children(self.mark_band(Self::band_room(size.width.as_f32()), window, cx))
-            .children(self.group_band(Self::band_room(size.width.as_f32()), window, cx))
-            .children(self.card_band(cx))
-            .child(self.with_slicer(grid.into_any_element(), (bw + 2., bh + high + 2.), window, cx));
+            .map(|d| match pivot {
+                Some(p) => d.child(self.with_slicer(p, (bw + 2., bh + 2.), window, cx)),
+                None => d
+                    .children(self.mark_band(Self::band_room(size.width.as_f32()), window, cx))
+                    .children(self.group_band(Self::band_room(size.width.as_f32()), window, cx))
+                    .children(self.card_band(cx))
+                    .child(self.with_slicer(grid.into_any_element(), (bw + 2., bh + high + 2.), window, cx)),
+            });
         div()
             .size_full()
             .relative()
@@ -1353,7 +1451,13 @@ impl Render for ListView {
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|me, e: &gpui::KeyDownEvent, w, cx| {
                 let key = e.keystroke.key.as_str();
-                if key == "escape" && (me.cond_esc(w, cx) || me.mark_esc(w, cx) || me.slicer_esc(cx) || me.group_esc(cx) || me.card_esc(cx))
+                if key == "escape"
+                    && (me.pivot_esc(cx)
+                        || me.cond_esc(w, cx)
+                        || me.mark_esc(w, cx)
+                        || me.slicer_esc(cx)
+                        || me.group_esc(cx)
+                        || me.card_esc(cx))
                     || me.look_key(key, cx)
                     || key == "escape" && me.head_esc(cx)
                 {
@@ -1369,5 +1473,6 @@ impl Render for ListView {
             .children(self.cond_pop(window, cx))
             .children(self.slicer_over(cx))
             .children(self.group_over(cx))
+            .children(self.pivot_over(window, cx))
     }
 }

@@ -22,7 +22,7 @@ pub(super) fn title(cx: &mut gpui::App) -> gpui::Task<String> {
 }
 
 impl ListView {
-    pub(super) fn excel_btn(&self, chip: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
+    pub(super) fn excel_btn(&self, chip: Stateful<Div>, narrow: bool, cx: &mut Context<Self>) -> Stateful<Div> {
         // 出す行が無ければ、押す前に分かる形にする
         let none = !self.busy && self.pages.count == 0;
         let off = none || save::busy(cx);
@@ -31,7 +31,7 @@ impl ListView {
         } else {
             "いまの検索・条件・スライサー・並びに当たる全件を、表示列の見え方のまま Excel に出します"
         };
-        super::saved::excel_look(chip, off)
+        super::saved::excel_look(chip, if narrow { "Excel" } else { "Excel に出力" }, off)
             .tooltip(move |w, cx| Tooltip::new(tip).build(w, cx))
             .when(!off, |d| d.on_click(cx.listener(|me, _, _, cx| me.excel(cx))))
     }

@@ -35,13 +35,13 @@
       // 前の数は前の数の自然な桁（後の桁〈本/直の 2 桁〉を当てない。作った後の採点: 322.00本）・単位は「/直」を外した字
       const bare = { ...m, dec: undefined, utext: m.utext == null ? undefined : String(m.utext).replace(/\/.*$/, "") };
       if (after == null) return "";
-      return before != null ? `<span class="pc-prev" title="総計: 計算の前 → 割った後">${esc(num(before, bare))}<i aria-hidden="true">→</i>${esc(num(after, m))}</span>`
-        : `<span class="pc-prev" title="割った後の総計">計 ${esc(num(after, m))}</span>`;
+      return before != null ? `<span class="pc-prev" title="総計: 計算の前 → 割った後">${esc(num(before, bare))}<i aria-hidden="true">→</i>${esc(num(after, m, j))}</span>`
+        : `<span class="pc-prev" title="割った後の総計">計 ${esc(num(after, m, j))}</span>`;
     }
     const raw = m.show || /[[［]/.test(m.expr) ? null : raws.get(keyOf(m));     // 基準の数を読む式（［稼働直］）はセルごとに違うので、後の総計だけ
-    if (raw != null && ex.fn) { const to = ex.fn(raw); return `<span class="pc-prev" title="総計: 計算の前 → 後">${esc(num(raw, { ...m, dec: undefined }))}<i aria-hidden="true">→</i>${to == null ? "–" : esc(num(to, m))}</span>`; }
+    if (raw != null && ex.fn) { const to = ex.fn(raw); return `<span class="pc-prev" title="総計: 計算の前 → 後">${esc(num(raw, { ...m, dec: undefined }))}<i aria-hidden="true">→</i>${to == null ? "–" : esc(num(to, m, j))}</span>`; }
     const after = grandOf(d, j);
-    return after != null ? `<span class="pc-prev" title="計算した後の総計">計 ${esc(num(after, m))}</span>` : "";
+    return after != null ? `<span class="pc-prev" title="計算した後の総計">計 ${esc(num(after, m, j))}</span>` : "";
   }
   /** 段の HTML。opt: name(m) 値の名前・answer 答え・num(v, m) 数の字 */
   function html(measures, opt) {
@@ -91,8 +91,10 @@
     if (root._pcSet) { root._pcSet = set; return; }
     root._pcSet = set;
     const timers = new Map();
+    // いつも 0 で割る式は当てずに、わけを言う（図も表も、理由なしに空になった）。基準の数を読む式は、数が決まるまで分からない
+    const byZero = (v) => { const f = !/[[［]/.test(v) && N() ? N().expr(v).fn : null; return f && f(1) == null && f(2.5) == null ? "0 で割るので計算できません" : ""; };
     const apply = (el) => {
-      const i = +el.dataset.pcIn, err = root._pcSet(i, el.value);
+      const i = +el.dataset.pcIn, err = byZero(el.value) || root._pcSet(i, el.value);
       el.classList.toggle("is-bad", !!err);
       const out = root.querySelector(`[data-pc-out="${i}"]`);
       if (err && out) out.innerHTML = `<em class="pc-bad">${esc(err)}</em>`;
@@ -140,5 +142,7 @@
     if (b.value !== sel[2]) b.value = sel[2];   // 打った字（まだ当てていない字）を残す
     b.focus(); try { b.setSelectionRange(sel[0], sel[1]); } catch (_) { /* 選べない欄 */ }
   }
-  window.PivotCalc = { html, bind, remember, keepFocus, QUICK, DECS };
+  /** 覚えた総計を捨てる（絞り込みが替わった: 絞る前の総計を「計算の前」に出さない） */
+  const forget = () => raws.clear();
+  window.PivotCalc = { html, bind, remember, forget, keepFocus, QUICK, DECS };
 })();

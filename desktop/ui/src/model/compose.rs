@@ -16,6 +16,9 @@ use super::panel::is_time_dim;
 /// 行・列の段と値の数の上限（MAX_DIMS・MAX_MEASURES）。
 pub const MAX_DIMS: usize = 3;
 pub const MAX_MEASURES: usize = 6;
+/// 一覧の集計表の値の数の上限と、選べる集計のしかたの数（AGGS の初めの 4 つ: 合計・平均・最小・最大）。
+pub const LIST_MEASURES: usize = 4;
+const LIST_AGGS: usize = 4;
 
 /// まとめ方（DATE_PARTS・NUM_PARTS・WORKDAY_PARTS と PART_NAME・WORKDAY_NAME）。
 const DATE_PARTS: [&str; 7] = ["date", "ym", "year", "month", "weekday", "hour", ""];
@@ -230,6 +233,8 @@ pub fn focus_tag(r: (f32, f32), z: f32) -> String {
 /// 組む所の状態（host・p・fields・q・pane。開いている選ぶ欄 sel は描く側の状態だが、見せる値に要るのでここに持つ）。
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Compose {
+    /// 一覧の集計表・グラフを組んでいるか（パネルではない: 値は空でもよく 4 つまで・集計は 4 つ・割る数と単位は無い。model::pivot）
+    pub list: bool,
     /// 組んでいるパネルの id
     pub id: String,
     /// 組む前の形（editBase。やめる・当てるの前に戻す）
@@ -388,11 +393,11 @@ impl Compose {
         self.all_fields().iter().find(|f| s(f, "column") == c)
     }
 
-    fn is_date(&self, c: &str) -> bool {
+    pub(super) fn is_date(&self, c: &str) -> bool {
         c == "@workday" || self.field(c).is_some_and(|f| truthy(&f["date"]))
     }
 
-    fn is_num(&self, c: &str) -> bool {
+    pub(super) fn is_num(&self, c: &str) -> bool {
         self.field(c).is_some_and(|f| truthy(&f["numeric"]))
     }
 
@@ -433,7 +438,7 @@ impl Compose {
     }
 
     /// 段に入れたときのまとめ方（defaultPart）。
-    fn default_part(&self, c: &str) -> String {
+    pub(super) fn default_part(&self, c: &str) -> String {
         if c == "@egroup" {
             return self.eg_sets().into_iter().next().unwrap_or_default();
         }
@@ -496,8 +501,14 @@ impl Compose {
 
     /// 段の札のまとめ方を替える（data-de-part）。
     pub fn set_part(&mut self, role: &str, i: usize, part: &str) {
+        let list = self.list;
         if let Some(d) = self.list_mut(role).get_mut(i) {
-            d["part"] = json!(part);
+            if list {
+                // 前の区間の幅は、替えたまとめ方には使えない
+                *d = json!({"column": d["column"], "part": part});
+            } else {
+                d["part"] = json!(part);
+            }
         }
     }
 
@@ -510,11 +521,34 @@ impl Compose {
     }
 
     /// 値の札の［値］を押した（列 → 合計か種類の数・@lots ロット数・@count 件数）。もうあれば外す。→ 知らせ。
+    /// 一覧の集計表のグラフにする値（値を外す・並べ替える前に控える）。
+    fn charted(&self) -> Option<Value> {
+        let b = self.body();
+        arr(&b["measures"]).get(b["chartAt"].as_u64()? as usize).filter(|_| self.list).cloned()
+    }
+
+    /// 控えた値がいまある所へ、グラフにする値の番号を付け直す（その値を外したら 1 つ目）。
+    fn follow(&mut self, was: Option<Value>) {
+        let Some(w) = was else { return };
+        let same = |x: &Value| x["agg"] == w["agg"] && s(x, "column") == s(&w, "column");
+        let at = arr(&self.body()["measures"]).iter().position(same).unwrap_or(0);
+        self.p["body"]["chartAt"] = json!(at);
+    }
+
     pub fn add_value(&mut self, col: &str) -> Result<(), String> {
+        let was = self.charted();
+        let done = self.put_value(col);
+        self.follow(was);
+        done
+    }
+
+    fn put_value(&mut self, col: &str) -> Result<(), String> {
         let m = match col {
             "@lots" => json!({"agg": "lots"}),
             "@count" => json!({"agg": "count"}),
             c if self.is_num(c) => json!({"agg": "sum", "column": c}),
+            // 一覧の集計表は、数でない列を値にできない
+            _ if self.list => return Ok(()),
             c => json!({"agg": "distinct", "column": c}),
         };
         if self.side.is_some() {
@@ -524,15 +558,13 @@ impl Compose {
         }
         let same = |x: &Value| x["agg"] == m["agg"] && s(x, "column") == s(&m, "column");
         if arr(&self.body()["measures"]).iter().any(same) {
-            let l = self.list_mut("measures");
-            l.retain(|x| !same(x));
-            if l.is_empty() {
-                l.push(json!({"agg": "lots"}));
-            }
+            self.list_mut("measures").retain(|x| !same(x));
+            self.lots_if_empty();
             return Ok(());
         }
-        if arr(&self.body()["measures"]).len() >= MAX_MEASURES {
-            return Err(format!("値は {MAX_MEASURES} つまでです"));
+        let max = self.max_values();
+        if arr(&self.body()["measures"]).len() >= max {
+            return Err(format!("値は {max} つまでです"));
         }
         self.list_mut("measures").push(m);
         Ok(())
@@ -540,12 +572,30 @@ impl Compose {
 
     /// 値の札を外す（data-de-mx。0 になったらロット数に戻す）。
     pub fn remove_value(&mut self, i: usize) {
+        let was = self.charted();
         let l = self.list_mut("measures");
         if i < l.len() {
             l.remove(i);
+            // 式の誤りは値の番号で覚えているので、番号がずれたら捨てる（隣の値の誤りに見えた）
+            self.pc_bad.clear();
         }
-        if l.is_empty() {
-            l.push(json!({"agg": "lots"}));
+        self.lots_if_empty();
+        self.follow(was);
+    }
+
+    /// 値の数の上限。
+    fn max_values(&self) -> usize {
+        if self.list {
+            LIST_MEASURES
+        } else {
+            MAX_MEASURES
+        }
+    }
+
+    /// 値が無くなったらロット数を数える（一覧の集計表は空のまま。件数を数える）。
+    fn lots_if_empty(&mut self) {
+        if !self.list && arr(&self.body()["measures"]).is_empty() {
+            self.list_mut("measures").push(json!({"agg": "lots"}));
         }
     }
 
@@ -563,7 +613,7 @@ impl Compose {
         if self.side.is_some() {
             return dnd::Max::of(1, 0, 1);
         }
-        dnd::Max::of(MAX_DIMS, MAX_DIMS, MAX_MEASURES)
+        dnd::Max::of(MAX_DIMS, MAX_DIMS, self.max_values())
     }
 
     /// 置ける枠（数字〈全体の〉は値だけ。文が出ている形だけ引ける: 今の画面の canDrop・canDrag）。
@@ -596,9 +646,15 @@ impl Compose {
     pub fn set_lists(&mut self, l: dnd::Lists) {
         let had_rows = !arr(&self.body()["rows"]).is_empty();
         let has_rows = !l.rows.is_empty();
+        let was = self.charted();
         *self.list_mut("rows") = l.rows;
         *self.list_mut("cols") = l.cols;
-        *self.list_mut("measures") = if l.vals.is_empty() { vec![json!({"agg": "lots"})] } else { l.vals };
+        if *self.list_mut("measures") != l.vals {
+            *self.list_mut("measures") = l.vals;
+            self.pc_bad.clear();
+        }
+        self.lots_if_empty();
+        self.follow(was);
         if self.side.is_none() && self.visual() == "kpi" && has_rows && !had_rows {
             let r0 = arr(&self.body()["rows"]).first().cloned().unwrap_or_default();
             self.p["visual"] = json!(if is_time_dim(&r0) { "time" } else { "column" });
@@ -619,7 +675,14 @@ impl Compose {
 
     /// 集計のしかたを替える（data-de-agg）。→ 知らせ（Cpk は規格が要る）。
     pub fn set_agg(&mut self, i: usize, agg: &str) -> Option<String> {
+        let list = self.list;
+        self.pc_bad.remove(&i);
         let m = self.list_mut("measures").get_mut(i)?;
+        if list {
+            // 計算と桁は、替える前の集計に合わせて決めた物
+            *m = json!({"agg": agg, "column": m["column"]});
+            return None;
+        }
         m["agg"] = json!(agg);
         if agg == "pct" && !truthy(&m["p"]) {
             m["p"] = json!(90);
@@ -1030,7 +1093,7 @@ impl Compose {
         }
         let b = self.body();
         let rows = arr(&b["rows"]);
-        let lots = [json!({"agg": "lots"})];
+        let lots = [json!({"agg": if self.list { "count" } else { "lots" }})];
         let ms = if arr(&b["measures"]).is_empty() { &lots[..] } else { arr(&b["measures"]) };
         let r0 = rows.first();
         super::visual::Fit {
@@ -1454,8 +1517,18 @@ pub struct FRow {
 pub const FX_KEY: &str = "tpa.calcfold.v1";
 
 /// 計算列のまとまりを畳んでいるか。
-pub fn fx_folded(ui_state: &Value) -> bool {
-    super::tabs::memo(ui_state, FX_KEY)["dash"] == json!(true)
+pub fn fx_folded(ui_state: &Value, at: &str) -> bool {
+    super::tabs::memo(ui_state, FX_KEY)[at] == json!(true)
+}
+
+/// 畳む／開くを替えた後の覚え（ほかの画面の分は残す）。
+pub fn fx_fold(ui_state: &Value, at: &str) -> Value {
+    let mut m = super::tabs::memo(ui_state, FX_KEY);
+    if !m.is_object() {
+        m = json!({});
+    }
+    m[at] = json!(m[at] != json!(true));
+    m
 }
 
 /// 計算列のまとまりの見出し（.fx-head: 使える列の数・読めない列の数・畳んでいるか）。
@@ -1468,11 +1541,11 @@ pub struct FxHead {
 
 impl FxHead {
     /// 添え書き（畳んでいるときは、何列を畳んでいるかだけ）。
-    pub fn sub(&self) -> String {
+    pub fn sub(&self, word: &str) -> String {
         if self.folded {
             format!("{} 列を畳んでいます", self.n + self.bad)
         } else {
-            "一覧で作った列・このパネルの列".into()
+            word.into()
         }
     }
 }
@@ -1700,7 +1773,8 @@ impl Compose {
                 });
             }
         }
-        let shown: Vec<&Value> = arr(&fd["fields"]).iter().filter(|f| hit(s(f, "column"))).collect();
+        let label = |f: &Value| if self.list { s(f, "label") } else { s(f, "column") }.to_string();
+        let shown: Vec<&Value> = arr(&fd["fields"]).iter().filter(|f| hit(s(f, "column")) || hit(&label(f))).collect();
         let mut calcs: Vec<&Value> = shown.iter().copied().filter(|f| truthy(&f["calc"])).collect();
         calcs.sort_by_key(|f| truthy(&f["error"]));
         let field_row = |f: &Value| {
@@ -1718,7 +1792,7 @@ impl Compose {
             });
             FRow {
                 key: c.into(),
-                name: c.into(),
+                name: label(f),
                 sub: if off { format!("{}（一覧の「表示列」で直す）", s(f, "error")) } else { field_sub(f) },
                 special: false,
                 used: !off && (!u.is_empty() || any_val),
@@ -1726,7 +1800,8 @@ impl Compose {
                 btns: if off {
                     [None, None, None]
                 } else {
-                    [(!group).then_some(u == "rows"), (!side).then_some(u == "cols"), Some(any_val)]
+                    let val = !self.list || truthy(&f["numeric"]);
+                    [(!group).then_some(u == "rows"), (!side).then_some(u == "cols"), val.then_some(any_val)]
                 },
                 fx,
                 word: None,
@@ -1752,7 +1827,7 @@ impl Compose {
     }
 
     /// ② の文（sentenceHtml。小計は表で行の段が 2 つ以上のとき）。
-    fn sent_vm(&self) -> Sent {
+    pub(super) fn sent_vm(&self) -> Sent {
         let b = self.body();
         let dim = |role: &str| -> Vec<Chip> {
             arr(&b[role])
@@ -1782,7 +1857,12 @@ impl Compose {
                         _ => s(m, "column").into(),
                     },
                     agg: (!matches!(agg, "count" | "lots" | "base")).then(|| agg_name(agg).to_string()),
-                    show: if truthy(&m["show"]) { show_name(s(m, "show")).to_string() } else { "表し方".into() },
+                    show: match s(m, "show") {
+                        // 一覧の集計表には表し方が無い
+                        _ if self.list => String::new(),
+                        "" => "表し方".into(),
+                        k => show_name(k).to_string(),
+                    },
                     base,
                     par: match agg {
                         "pct" => vec!["p"],
@@ -2039,8 +2119,9 @@ pub fn opts(c: &Compose, name: &str, sources: &[Value], ans: Option<&Value>) -> 
                 let num = c.is_num(s(m, "column"));
                 let mut v = Vec::new();
                 for (g, gn) in AGG_GROUPS {
-                    for a in AGGS.iter().filter(|a| a.2 == g && (num || a.3)) {
-                        v.push((a.0.to_string(), a.1.to_string(), false, Some(gn.to_string())));
+                    let most = if c.list { LIST_AGGS } else { AGGS.len() };
+                    for a in AGGS[..most].iter().filter(|a| a.2 == g && (num || a.3)) {
+                        v.push((a.0.to_string(), a.1.to_string(), false, (!c.list).then(|| gn.to_string())));
                     }
                 }
                 return (v, s(m, "agg").into());

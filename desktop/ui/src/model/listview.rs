@@ -1,11 +1,12 @@
 //! 一覧の「保存した見方」（段 G3-3d）: 条件・並べ替え・まとめ・スライサー・検索をまるごと名前で残し、呼び出す。
 //!
 //! 覚えは今の画面と同じ tpa.lotlist.views.v1（全部の表の 1 つの並び。{id, name, table, savedAt, filters, sorts, arrange, slicer, slicerOpen, search}）。
-//! まだ移していない物（pivot・work）は、読んだまま残す。「いつも適用（固定）」の条件は入れない。
+//! pivot は集計表・グラフの組み方。まだ移していない物（work）は、読んだまま残す。「いつも適用（固定）」の条件は入れない。
 
 use super::list::{sorts_json, sorts_of, Sort, MAX_SORTS};
 use super::listcond::{locked, plain};
 use super::listslicer as sl;
+use super::pivot::Pivot;
 use serde_json::{json, Map, Value};
 
 pub const VIEWS: &str = "tpa.lotlist.views.v1";
@@ -14,7 +15,7 @@ pub const ARRANGE: &str = "tpa.lotlist.arrange.v1";
 const MOST: usize = 200;
 const NAME: usize = 40;
 /// 見方に入る物の名（札の並びと同じ順。札はこの名で始まる）
-pub const KINDS: [&str; 5] = ["条件", "並べ替え", "まとめ", "スライサー", "検索"];
+pub const KINDS: [&str; 6] = ["条件", "並べ替え", "まとめ", "スライサー", "検索", "集計表・グラフ"];
 
 fn list(v: &Value) -> &[Value] {
     v.as_array().map_or(&[], Vec::as_slice)
@@ -28,6 +29,8 @@ pub struct Shape {
     pub arrange: Value,
     pub slicer: Value,
     pub search: String,
+    /// 集計表の、この表の組み方
+    pub pivot: Value,
 }
 
 /// 札の、残す項（選んでいないときの空の並びは書かない）。
@@ -64,6 +67,7 @@ pub fn captured(s: &Shape, table: &str) -> Value {
         "slicer": sl::cards(&s.slicer, table).iter().map(card).collect::<Vec<_>>(),
         "slicerOpen": sl::open(&s.slicer),
         "search": s.search,
+        "pivot": s.pivot,
     })
 }
 
@@ -98,7 +102,7 @@ pub fn differs(v: &Value, s: &Shape, table: &str, known: impl Fn(&str) -> bool) 
         let mut cards: Vec<Value> =
             cards.iter().filter(|c| sl::active(c)).map(|c| json!([c["column"], c["sel"], c["from"], c["to"]])).collect();
         cards.push(json!(sl::open(&s.slicer)));
-        [json!(conds), sorts_json(&s.sorts), json!(levels(&s.arrange[table])), json!(cards), json!(s.search)]
+        [json!(conds), sorts_json(&s.sorts), json!(levels(&s.arrange[table])), json!(cards), json!(s.search), Pivot::sign(&s.pivot)]
     };
     let (then, now) = (sig(&applied(v, s, table, known)), sig(s));
     KINDS.into_iter().zip(then.iter().zip(&now)).filter(|(_, (a, b))| a != b).map(|(k, _)| k).collect()
@@ -140,7 +144,9 @@ pub fn applied(v: &Value, s: &Shape, table: &str, known: impl Fn(&str) -> bool) 
     if let Some(on) = v["slicerOpen"].as_bool() {
         slicer = sl::keep_open(&slicer, on);
     }
-    Shape { conds, sorts, arrange, slicer, search: v["search"].as_str().unwrap_or("").to_string() }
+    // 集計表の無い古い見方は、いまの組み方のまま
+    let pivot = if v["pivot"].is_object() { v["pivot"].clone() } else { s.pivot.clone() };
+    Shape { conds, sorts, arrange, slicer, search: v["search"].as_str().unwrap_or("").to_string(), pivot }
 }
 
 /// 名の形をそろえる（空なら残せない）。
@@ -211,6 +217,7 @@ mod tests {
             slicer: json!({"open": {"lot": true}, "tables": {"仕掛": [
                 {"column": "設備", "key": "", "sel": ["L-1"], "hide0": true}, {"column": "検査日", "kind": "time", "sel": [], "from": "2026-01-01"}]}}),
             search: "L00".into(),
+            pivot: Value::Null,
         }
     }
 
@@ -235,6 +242,23 @@ mod tests {
     }
 
     #[test]
+    fn a_view_brings_the_pivot_back() {
+        let mut s = shape();
+        s.pivot = json!({"view": "pivot", "rows": [{"column": "設備"}], "cols": [], "measures": [], "chart": "bar"});
+        let v = captured(&s, T);
+        assert_eq!(tags(&v).last().map(String::as_str), Some("集計表・グラフ"));
+        assert!(differs(&v, &s, T, |_| true).is_empty());
+        let mut now = shape();
+        assert_eq!(differs(&v, &now, T, |_| true), ["集計表・グラフ"], "一覧に戻していたら、変更あり");
+        now = applied(&v, &now, T, |_| true);
+        assert_eq!(now.pivot, s.pivot);
+        let mut old = v.clone();
+        old.as_object_mut().unwrap().remove("pivot");
+        assert_eq!(applied(&old, &s, T, |_| true).pivot, s.pivot, "集計表の無い古い見方は、いまの組み方のまま");
+        assert!(differs(&old, &s, T, |_| true).is_empty());
+    }
+
+    #[test]
     fn unknown_columns_and_missing_cards_do_not_break_the_list() {
         let v = json!({"filters": [eq("設備", "CR1")], "sorts": [{"column": "無い", "dir": "asc"}], "slicer": []});
         let s = applied(&v, &shape(), T, |c| c != "無い");
@@ -252,7 +276,14 @@ mod tests {
         let mut all = added(&json!([{"id": "z", "name": "朝", "table": "別"}]), T, "a", "朝", &now, "t1");
         all[0]["pivot"] = json!({"view": "pivot"});
         assert_eq!(named(&all, T, "朝").map(|v| &v["id"]), Some(&json!("a")));
-        let empty = Shape { conds: vec![], sorts: vec![], arrange: Value::Null, slicer: Value::Null, search: String::new() };
+        let empty = Shape {
+            conds: vec![],
+            sorts: vec![],
+            arrange: Value::Null,
+            slicer: Value::Null,
+            search: String::new(),
+            pivot: all[0]["pivot"].clone(),
+        };
         let all = overwritten(&all, "a", &captured(&empty, T), "t2");
         assert_eq!((&all[0]["name"], &all[0]["savedAt"], &all[0]["filters"]), (&json!("朝"), &json!("t2"), &json!([])));
         assert_eq!(tags(&all[0]).last().map(String::as_str), Some("集計表・グラフ"));

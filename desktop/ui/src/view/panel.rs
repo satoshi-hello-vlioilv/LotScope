@@ -627,7 +627,7 @@ pub(super) fn note(t: &str, ink: Ink) -> Div {
 }
 
 /// グラフ 1 つ（幅 w。パネルの中身でも、設備ごとに並べた小さな図でも同じ）。
-fn chart(b: &Body, w: f32, window: &Window, ink: Ink, style: &str, nums: &mut Nums) -> Div {
+pub(super) fn chart(b: &Body, w: f32, window: &Window, ink: Ink, style: &str, nums: &mut Nums) -> Div {
     match b {
         Body::Bars(b, l) => bars(b, l, w, window, ink, style, nums),
         Body::Trend(t) => trend(t, w, window, ink, style, nums),
@@ -1088,6 +1088,7 @@ pub(super) fn dr_rect(d: Div) -> Div {
 fn trend(t: &Trend, w: f32, window: &Window, ink: Ink, style: &str, nums: &mut Nums) -> Div {
     let chart = trend_chart(t, w, window.scale_factor() * zoom(), ink, style, nums);
     let chart = nums.tips(chart, tip::trend(t));
+    let chart = t.legend_more.iter().rev().fold(chart, |c, l| with_legend(c, l, t.legend_below, "", w, window, ink));
     with_legend(chart, &t.legend, t.legend_below, "", w, window, ink)
 }
 
@@ -1267,7 +1268,8 @@ fn trend_chart(t: &Trend, w: f32, scale: f32, ink: Ink, style: &str, nums: &mut 
         }
     }
     let slot = l.iw / n.max(1) as f32;
-    let every = t.xticks.iter().skip(1).position(|x| !x.is_empty()).map(|i| i + 1).unwrap_or(n.max(1));
+    let mut shown = t.xticks.iter().enumerate().filter(|x| !x.1.is_empty()).map(|x| x.0);
+    let every = shown.next().zip(shown.next()).map_or(n.max(1), |(a, b)| b - a);
     for (i, tick) in t.xticks.iter().enumerate() {
         if tick.is_empty() {
             continue;
@@ -1289,7 +1291,8 @@ fn trend_chart(t: &Trend, w: f32, scale: f32, ink: Ink, style: &str, nums: &mut 
     g = g.child(rect(l.pl, t.zero, w - l.pr - l.pl, 1., alpha(dc::BASE_LINE, ink.rule)), None);
     // 月で区切った日の図・上の段（設備など）のある縦棒: 境目の縦の点線（.pv-msep: 3 引いて 3 空ける）と、上の月の名前（.pv-mname）
     for x in &t.seps {
-        let mut y = t.name_y - 10.;
+        // 名前の段には引かない（短くした名前の字に重なった）
+        let mut y = t.name_y + 4.;
         while y < base {
             g = g.child(rect(x - 0.5, y, 1., 3f32.min(base - y), hex(dc::MONTH_SEP)), None);
             y += 6.;

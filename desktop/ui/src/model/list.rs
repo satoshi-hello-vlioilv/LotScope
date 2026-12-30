@@ -254,19 +254,15 @@ pub fn sorts_of(v: &Value) -> Vec<Sort> {
     v.as_array().into_iter().flatten().filter_map(one).collect()
 }
 
+/// どの行か（表・検索・条件）。一覧と集計表が同じ物を使う。
+pub fn narrow<'a>(table: &'a str, search: &'a str, filters: &'a str) -> Vec<(&'static str, &'a str)> {
+    [("table", table), ("search", search), ("filters", filters)].into_iter().filter(|x| !x.1.is_empty()).collect()
+}
+
 /// 1 ページの問い合わせの字（GET /api/lotlist）。page は 1 から。more: 並べ替えと、まとめる段（arrange の sent）。
 pub fn query(table: &str, search: &str, filters: &str, more: &[(&str, String)], page: usize, size: usize) -> String {
     let (page, size) = (page.to_string(), size.to_string());
-    let mut q = Vec::new();
-    if !table.is_empty() {
-        q.push(("table", table));
-    }
-    if !search.is_empty() {
-        q.push(("search", search));
-    }
-    if !filters.is_empty() {
-        q.push(("filters", filters));
-    }
+    let mut q = narrow(table, search, filters);
     q.push(("page", &page));
     q.push(("page_size", &size));
     q.extend(more.iter().map(|(k, v)| (*k, v.as_str())));

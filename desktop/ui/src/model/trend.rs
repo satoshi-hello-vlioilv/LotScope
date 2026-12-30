@@ -199,7 +199,8 @@ fn wrap_n(t: &str, w: f32, lines: usize, px: f32, measure: Measure) -> Vec<Strin
             break;
         }
         let open = |c: char| matches!(c, '（' | '(');
-        let brk = (0..k).rev().find(|&i| i as f32 >= k as f32 * 0.4 && (cs[i].is_whitespace() || open(cs[i]) || "・･-_/".contains(cs[i])));
+        let brk =
+            (0..k).rev().find(|&i| i as f32 >= k as f32 * 0.4 && (cs[i].is_whitespace() || open(cs[i]) || "・･-_/〜".contains(cs[i])));
         if let Some(b) = brk.filter(|b| *b > 0) {
             k = if open(cs[b]) { b } else { b + 1 };
         }
@@ -326,11 +327,32 @@ fn month_bands(axis: &[String], l: &TrendLayout, w: f32) -> (Vec<f32>, Vec<(f32,
         }
         let k = ym(i);
         let name = format!("{}年{}月", k.get(..4).unwrap_or(k), k.get(5..).and_then(|m| m.parse::<u32>().ok()).unwrap_or(0));
-        let half = js_len(&name) as f32 * 6.;
-        names.push((((l.x(from, n) + l.x(i, n)) / 2.).max(l.pl + half).min(w - l.pr - half), name));
+        names.push(((l.x(from, n) + l.x(i, n)) / 2., name));
         from = i + 1;
     }
-    (seps, names)
+    (seps, spread(names, (l.pl, w - l.pr)))
+}
+
+/// 月の名前を、重ならないように置く: 描く所に収め、隣と重なるなら短い字（24/4）にし、それでも重なる名は出さない
+/// （月が 30 も並ぶと、名前が全部重なって読めなかった）。
+fn spread(names: Vec<(f32, String)>, (left, right): (f32, f32)) -> Vec<(f32, String)> {
+    let half = |t: &str| js_len(t) as f32 * 6.;
+    let put = |(x, t): &(f32, String)| (x.max(left + half(t)).min(right - half(t)), t.clone());
+    let near = |a: &(f32, String), b: &(f32, String), px: f32| b.0 - a.0 < (half(&a.1) + half(&b.1)) * px / 6. + 2.;
+    let full: Vec<_> = names.iter().map(put).collect();
+    if !full.windows(2).any(|p| near(&p[0], &p[1], 5.)) {
+        return full;
+    }
+    let brief = |t: &str| t.get(2..).unwrap_or(t).replace('年', "/").replace('月', "");
+    let mut out: Vec<(f32, String)> = Vec::new();
+    for (x, t) in names {
+        let one = put(&(x, brief(&t)));
+        // 数字は全角の半分の幅
+        if out.last().is_none_or(|a| !near(a, &one, 3.6)) {
+            out.push(one);
+        }
+    }
+    out
 }
 
 /// 系列の形（今の画面の trendSeries の kind: bar・stack・line・area・sarea）。
@@ -444,6 +466,28 @@ pub fn same_tail(ms: &[Value]) -> bool {
 /// 1 段に入りきらない凡例（合わせたデータの図。今の画面の fitLegend）: まず短い名に替え、それでも入らなければ
 /// 名前の途中で切らず、入る所まで出して「ほか N」。
 /// brief … 入っても短い名にする（same_tail）。
+/// 1 段に入らない凡例を、most 段までに分ける（最後の段に入りきらない分は fit_legend で「ほか N」に）。
+pub(super) fn wrap_legend(legend: Vec<Leg>, w: f32, most: usize, measure: Measure) -> Vec<Vec<Leg>> {
+    let mut rows: Vec<Vec<Leg>> = Vec::new();
+    let mut x = 0.;
+    for l in legend {
+        let own = (measure)(&l.name, 12., false).ceil() + 17.;
+        let full = rows.len() >= most;
+        match rows.last_mut() {
+            Some(row) if x + own <= w || full => row.push(l),
+            _ => {
+                x = 0.;
+                rows.push(vec![l]);
+            }
+        }
+        x += own + 12.;
+    }
+    if let Some(row) = rows.last_mut() {
+        fit_legend(row, w, measure, &[], false);
+    }
+    rows
+}
+
 pub fn fit_legend(legend: &mut Vec<Leg>, w: f32, measure: Measure, names: &[(String, String)], brief: bool) {
     // 詰めた形（印と字の間 3・線の印 11・項目の間 4 から）の幅
     let wide = |xs: &[Leg]| -> f32 {
@@ -537,6 +581,8 @@ pub struct Trend {
     pub outs: Vec<OutName>,
     /// 凡例（列の段か値が 2 つ以上で、高さ 150 以上・書式でなしにしていない）と、図の下に置くか（書式の凡例「下」）
     pub legend: Vec<Leg>,
+    /// 1 段に入らない凡例の 2 段目から（一覧の集計表の縦棒だけ）
+    pub legend_more: Vec<Vec<Leg>>,
     pub legend_below: bool,
     /// 縦棒（column）の図か（基準線の名前を線の右の端の上に、右寄せで置く）
     pub column: bool,
@@ -573,6 +619,7 @@ impl Trend {
             labels: Vec::new(),
             outs: Vec::new(),
             legend: Vec::new(),
+            legend_more: Vec::new(),
             legend_below: false,
             column: false,
             h,
@@ -1419,7 +1466,19 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32, measure: Measure) -> Tren
             let near = [i.checked_sub(1), Some(i + 1).filter(|k| *k < n)];
             near.into_iter().flatten().map(edge).fold(at(i), f32::min)
         };
-        for (i, v) in lv.iter().enumerate() {
+        // 一覧の集計表は、高い棒から順に、隣の棒に掛からない数だけを書く（隣の月の棒に乗り、どの棒の数か読み違えた）
+        let in_list = super::slice::truthy(&panel["list"]) && first_stack != Some(Mark::Sarea);
+        let mut order: Vec<usize> = (0..lv.len()).collect();
+        if in_list {
+            order.sort_by(|a, b| lv[*b].unwrap_or(0.).abs().total_cmp(&lv[*a].unwrap_or(0.).abs()).then(a.cmp(b)));
+        }
+        let covers = |i: usize, b: B| {
+            (0..n).any(|k| {
+                k != i && lv[k].is_some_and(|v| v != 0. && hits(b, &(x(k) - bw / 2., x(k) + bw / 2., y(v, lr).min(z0), y(v, lr).max(z0))))
+            })
+        };
+        let thin = if in_list { 1 } else { thin };
+        for (i, v) in order.into_iter().map(|i| (i, &lv[i])) {
             let v = v.unwrap_or(0.);
             if v == 0. || i % thin != 0 || (stacked.is_empty() && in_done[i]) {
                 continue;
@@ -1427,6 +1486,9 @@ pub fn trend(panel: &Value, d: &Value, w: f32, h: f32, measure: Measure) -> Tren
             // 負の棒は、棒の先（下）に
             let txt = lf(v, &lname);
             let ly = if v < 0. { y(v, lr) + 13. } else { roof(i, js_len(&txt) as f32 * 3.2 + 2.) - 5. };
+            if in_list && covers(i, label_box(&txt, x(i), ly)) {
+                continue;
+            }
             // 線（2 つ目の値）の点がラベルの所を通るなら、ラベルは棒の中へ（入らなければ出さない）
             let hit = v > 0.
                 && (lines.iter().any(|&qi| series[qi].v[i].is_some_and(|lvv| (y(lvv, series[qi].right) - (ly - 4.)).abs() < 13.))
@@ -1677,6 +1739,24 @@ mod tests {
         assert_eq!(below_note(&json!({"dims": {"rows": [{"column": "@workday", "part": ""}]}})), "");
     }
 
+    /// 月が何十も並ぶ図の月の名前は、短い字にして、重なる物は出さない（全部重なって読めなかった）。
+    #[test]
+    fn many_month_names_never_overlap() {
+        let of = |n: usize| {
+            spread(
+                (0..n).map(|i| (44. + 1000. * (i as f32 + 0.5) / n as f32, format!("20{}年{}月", 24 + i / 12, i % 12 + 1))).collect(),
+                (44., 1044.),
+            )
+        };
+        assert_eq!(of(3).iter().map(|x| x.1.as_str()).collect::<Vec<_>>(), ["2024年1月", "2024年2月", "2024年3月"]);
+        for n in [16, 29, 60] {
+            let got = of(n);
+            assert!(got[0].1 == "24/1" && got.len() >= 14, "{n}: {got:?}");
+            let w = |t: &str| estimate(t, 11.5, true) / 2.;
+            assert!(got.windows(2).all(|p| p[0].0 + w(&p[0].1) < p[1].0 - w(&p[1].1)), "{n}: {got:?}");
+        }
+    }
+
     /// 月で区切った日: 日を横に並べ、月の境目の線と名前を出す。明細の鍵は付けない。
     #[test]
     fn trend_split_by_month_has_bands() {
@@ -1710,6 +1790,7 @@ mod tests {
         let c = cat_axis(&names(&["第一工場・焼鈍炉", "CR2"]), 44., 150., 200., 11., 0, &[], &estimate);
         assert_eq!((c.extra, c.rot), (13., 0));
         assert_eq!(c.ticks, names(&["第一工場・\n焼鈍炉", "CR2"]), "中黒の後ろで折る");
+        assert_eq!(wrap_n("1000〜1500", 60., 2, 11., &super::super::screen::estimate), ["1000〜", "1500"], "区間は「〜」の後ろで折る");
         let long = "とても長い名前の設備のグループの名前";
         let c = cat_axis(&names(&[long, long, long, long]), 44., 200., 200., 11., 0, &[], &estimate);
         assert_eq!(c.rot, 35);
@@ -2558,5 +2639,26 @@ mod tests {
         let wide = |s: &str| s.chars().map(|c| if c.is_ascii() && c != '%' { 6.4 } else { 12.8 }).sum::<f32>() / 2.;
         let over = |l: &&Text| l.text.ends_with('%') && l.x + wide(&l.text) > edge + 0.5;
         assert!(t.labels.iter().any(|l| l.text.ends_with('%')) && !t.labels.iter().any(|l| over(&l)), "{edge} {:?}", t.labels);
+    }
+
+    /// 一覧の集計表の数値ラベルは、隣の棒に掛からない（隣の月の棒に乗り、どの棒の数か読み違えた）。いちばん高い棒には必ず付く。
+    #[test]
+    fn list_labels_never_sit_on_the_next_bar() {
+        let v = |i: usize| ((i * 37) % 23 * 10_000 + 5_000) as f64;
+        let days: Vec<String> = (0..32).map(|i| format!("{}-{:02}", 2024 + i / 12, i % 12 + 1)).collect();
+        let cells: Vec<Value> = days.iter().enumerate().map(|(i, d)| json!({"r": [d], "c": [], "v": [v(i)]})).collect();
+        let d = json!({"cells": cells, "dims": {"rows": [{"column": "発生日", "part": "ym"}], "cols": []},
+            "measures": [{"agg": "sum", "column": "重量"}], "orders": [days], "labels": [{}]});
+        let t = trend(&json!({"visual": "time", "source": "lot", "list": true, "body": {"labels": true}}), &d, 380., 300.);
+        let (lo, n) = (&t.layout, 32);
+        let top = |i: usize| lo.pt + lo.ih * (1. - (v(i) / t.max) as f32);
+        assert!(t.labels.len() >= 2, "{:?}", t.labels);
+        for l in &t.labels {
+            let half = js_len(&l.text) as f32 * 3.2;
+            let bad = (0..n).filter(|i| (lo.x(*i, n) - l.x).abs() > 1. && (lo.x(*i, n) - l.x).abs() < half && top(*i) < l.y - 1.).count();
+            assert_eq!(bad, 0, "{l:?}");
+        }
+        let high = (0..n).max_by(|a, b| v(*a).total_cmp(&v(*b))).unwrap();
+        assert!(t.labels.iter().any(|l| (l.x - lo.x(high, n)).abs() < 1.));
     }
 }

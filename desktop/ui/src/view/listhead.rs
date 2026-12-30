@@ -297,8 +297,7 @@ impl ListView {
     }
 
     /// 「隠している列」の札（隠した列があるときだけ）。押すと、戻せる列の並ぶ面。
-    pub(super) fn hidden_chip(&self, chip: gpui::Stateful<Div>, cx: &mut Context<Self>) -> Option<gpui::Stateful<Div>> {
-        let n = self.layout().hidden(&self.names, &self.lot).len();
+    pub(super) fn hidden_chip(&self, chip: gpui::Stateful<Div>, n: usize, narrow: bool, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
         let open = |me: &mut Self, w: &mut gpui::Window, cx: &mut Context<Self>| {
             if me.head.menu.take().is_some() {
                 return cx.notify();
@@ -309,17 +308,15 @@ impl ListView {
             w.focus(&me.focus, cx);
             cx.notify();
         };
-        (n > 0).then(|| {
-            chip.gap(u(8.))
-                .bg(hex(pal::SURFACE_3))
-                .border_color(hex(pal::LINE))
-                .text_size(u(fs::SM))
-                .font_weight(FontWeight::BOLD)
-                .hover(|s| s.bg(hex(pal::SURFACE_4)))
-                .child(line(format!("隠している列 {n}")))
-                .child(line("▼").text_size(u(8.)).text_color(hex(pal::MUTED)))
-                .on_click(cx.listener(move |me, _, w, cx| open(me, w, cx)))
-        })
+        chip.gap(u(8.))
+            .bg(hex(pal::SURFACE_3))
+            .border_color(hex(pal::LINE))
+            .text_size(u(fs::SM))
+            .font_weight(FontWeight::BOLD)
+            .hover(|s| s.bg(hex(pal::SURFACE_4)))
+            .child(line(format!("{} {n}", if narrow { "非表示" } else { "隠している列" })))
+            .child(line("▼").text_size(u(8.)).text_color(hex(pal::MUTED)))
+            .on_click(cx.listener(move |me, _, w, cx| open(me, w, cx)))
     }
 
     /// いま開いている面の見せる値。

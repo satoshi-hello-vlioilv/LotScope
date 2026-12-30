@@ -57,6 +57,7 @@ pub mod numfmt;
 pub mod opstab;
 pub mod panel;
 pub mod pcalc;
+pub mod pivot;
 pub mod pop;
 pub mod ptable;
 pub mod ruled;

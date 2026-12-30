@@ -52,8 +52,7 @@ pub struct Ctx<'a> {
     pub ww: f32,
     pub wh: f32,
     /// 札を引いている物・キーボードで選んでいる札（段 G2c-2b-3。引いて置く部品 `view::dnd`）
-    pub drag: Option<&'a crate::view::dnd::Drag>,
-    pub chip_key: Option<crate::view::dnd::ChipKey>,
+    pub dnd: &'a dnd::State,
 }
 
 // 今の画面の色（dashboard.css の .dd2・.dd-*。この窓だけで使う）
@@ -326,7 +325,7 @@ fn fields(list: &[Field], hidden: usize, c: &Ctx, window: &Window, cx: &mut Cx) 
         )
         .child(search_box(f, cx))
         .child(div().id("dd-fl").flex_1().min_h_0().overflow_y_scroll().child(items.done()));
-    let mut d = dnd::trash(aside, c.drag, "dd");
+    let mut d = dnd::trash(aside, c.dnd, "dd");
     if hidden > 0 {
         d = d.child(
             div()
@@ -398,7 +397,7 @@ fn field(x: &Field, c: &Ctx, _window: &Window, cx: &mut Cx) -> (AnyElement, Shar
                 .child(x.info.clone()),
         );
     // 列は引いて「分ける」（数の列は「数える」にも）へ置ける（今の画面の dd2-f の data-dnd-roles）
-    let row_box = dnd::field(div(), c.drag, "dd", &x.col, c.st.dnd_col_roles(&x.col), &x.name, cx);
+    let row_box = dnd::field(div(), c.dnd, ("dd", &x.col), c.st.dnd_col_roles(&x.col), &x.name, cx);
     let row = Row::new(
         row_box
             .flex()
@@ -513,11 +512,11 @@ fn slot_label(t: &str, sub: &str) -> Div {
 fn setup(s: &Setup, c: &Ctx, cx: &mut Cx) -> Div {
     let (pick, st) = (c.pick, c.st);
     let list = |n: &str, cx: &mut Cx| if pick == Some(n) { pick_list(n, s, st, cx) } else { None };
-    let mut g = Row::new(dnd::slot(slot().min_w(u(240.)), c.drag, "dd", Role::Rows));
+    let mut g = Row::new(dnd::slot(slot().min_w(u(240.)), c.dnd, "dd", Role::Rows));
     for (i, ch) in s.chips.iter().enumerate() {
         let part_id = format!("dd-part={i}");
         let rm = format!("dd-rm={i}");
-        let chip_box = dnd::chip(pv_chip(PV_ROW), c.drag, c.chip_key, ("dd", Role::Rows, i), &ch.name, PV_ROW, cx);
+        let chip_box = dnd::chip(pv_chip(PV_ROW), c.dnd, ("dd", Role::Rows, i), &ch.name, PV_ROW, cx);
         let mut c = chip_box
             .child(
                 div()
@@ -576,7 +575,7 @@ fn setup(s: &Setup, c: &Ctx, cx: &mut Cx) -> Div {
     // 数えるの札は、合計・平均の列のときだけ引ける（行の数・ロット数は動かす物が無い。今の画面の chipAttrs の on）
     let vbox = pv_chip(PV_VAL).pl(u(3.));
     let vbox = if st.dnd_val_on() {
-        dnd::chip(vbox, c.drag, c.chip_key, ("dd", Role::Vals, 0), s.vcol.as_deref().unwrap_or(""), PV_VAL, cx)
+        dnd::chip(vbox, c.dnd, ("dd", Role::Vals, 0), s.vcol.as_deref().unwrap_or(""), PV_VAL, cx)
     } else {
         Row::new(vbox)
     };
@@ -587,7 +586,7 @@ fn setup(s: &Setup, c: &Ctx, cx: &mut Cx) -> Div {
         v = v.child(chip_x("dd-vx", DdAct::Vx, cx), Some("dd-vx".into()));
     }
     let mut l2 = Row::new(div().flex().items_center().gap(u(8.)).min_w_0()).child(slot_label("数える", ""), None).child(
-        Row::new(dnd::slot(slot(), c.drag, "dd", Role::Vals)).child(v.done(), Some(dnd::chip_name("dd", Role::Vals, 0).into())).done(),
+        Row::new(dnd::slot(slot(), c.dnd, "dd", Role::Vals)).child(v.done(), Some(dnd::chip_name("dd", Role::Vals, 0).into())).done(),
         Some(dnd::slot_name("dd", Role::Vals).into()),
     );
     if s.all {
@@ -1305,7 +1304,12 @@ fn foot(t: &Table, cx: &mut Cx) -> Div {
     let mut d = Row::new(div().flex().flex_none().items_center().gap(u(8.)).mt(u(2.)))
         .child(list, t.list_here.then(|| "dd-list".into()))
         .child(
-            press(super::saved::excel_look(div().flex_none().h(u(30.)).px(u(12.)), crate::save::busy(cx)), "dd-xlsx", DdAct::Xlsx, cx),
+            press(
+                super::saved::excel_look(div().flex_none().h(u(30.)).px(u(12.)), "Excel に出力", crate::save::busy(cx)),
+                "dd-xlsx",
+                DdAct::Xlsx,
+                cx,
+            ),
             Some("dd-xlsx".into()),
         )
         .child(press(pv_btn("コピー", 30.).px(u(12.)), "dd-copy", DdAct::Copy, cx), Some("dd-copy".into()));

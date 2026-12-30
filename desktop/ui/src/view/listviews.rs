@@ -38,6 +38,7 @@ impl ListView {
             arrange: tabs::memo(&self.ui_state, lv::ARRANGE),
             slicer: self.slicer_memo(),
             search: self.search.clone(),
+            pivot: self.pivot.p.state(),
         }
     }
 
@@ -83,6 +84,7 @@ impl ListView {
                 memo::set(cx, &mut self.ui_state, k, v);
             }
         }
+        self.pivot_put(&s.pivot, cx);
         self.slicer_undraft();
         self.set_conds(s.conds, cx);
     }

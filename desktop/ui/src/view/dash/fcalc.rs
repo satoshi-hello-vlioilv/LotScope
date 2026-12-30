@@ -4,11 +4,11 @@
 
 use super::compose::{de_row, hint, press, Cx, DeAct, LabelLine, DE_CEXPR, DE_CNAME, DE_FBCOUNT, DE_FBSEP, DE_FBSTART, DE_FBV};
 use super::Dashboard;
-use crate::model::compose::{FxHead, FxLine, FX_KEY};
+use crate::model::compose::{fx_fold, FX_KEY};
 use crate::model::fcalc::{self as fc, CalcVm, Part, PartsVm, Slot, TERMS};
 use crate::probe::{self, Row};
 use crate::theme::{pal, u};
-use crate::widgets::{alpha, dashed, edit_field, ghost_btn, hex, line, path_icon, primary_btn, primary_btn_off};
+use crate::widgets::{alpha, dashed, edit_field, ghost_btn, hex, primary_btn, primary_btn_off};
 use gpui::prelude::*;
 use gpui::{div, AnyElement, Div, FontWeight, SharedString, Stateful, Window};
 use serde_json::json;
@@ -119,11 +119,7 @@ impl Dashboard {
             }
             CalcAct::Fold => {
                 let ui = self.input.ui_state.get_or_insert_with(|| json!({"keys": {}, "rev": 0}));
-                let mut m = crate::model::tabs::memo(ui, FX_KEY);
-                if !m.is_object() {
-                    m = json!({});
-                }
-                m["dash"] = json!(m["dash"] != json!(true));
+                let m = fx_fold(ui, "dash");
                 crate::memo::set(cx, ui, FX_KEY, &m);
             }
             CalcAct::Fix => self.say("一覧（品質など）を開き、「表示列」の「この列の作り方」で直してください", cx),
@@ -413,82 +409,6 @@ impl Dashboard {
                 (press(dashed(text, true), "fb-add", act(CalcAct::AddTerm), cx).into_any_element(), Some("fb-add".into()))
             }
         }
-    }
-
-    /// 計算列のまとまりの見出し（.fx-head: ƒx の印・計算列 n・畳む／開く・添え書き・このパネルだけの列を作る口）。
-    pub(super) fn fx_head(&mut self, f: &FxHead, cx: &mut Cx) -> Div {
-        let link =
-            |t: &str| div().flex_none().text_size(u(12.)).font_weight(FontWeight::BOLD).text_color(hex(pal::H_INPUT)).child(t.to_string());
-        let add = press(link("＋ このパネルだけの列").underline(), "de-calcnew", act(CalcAct::Open(String::new())), cx);
-        let mut top = Row::new(div().flex().items_center().gap(u(6.))).child(super::compose::fx_mark(false), None);
-        if f.n + f.bad == 0 {
-            return top.child(add, Some("de-calcnew".into())).done().py(u(6.));
-        }
-        let n = div()
-            .flex_none()
-            .px(u(7.))
-            .rounded(u(9.))
-            .bg(hex(pal::INPUT_SOFT))
-            .text_size(u(11.5))
-            .font_weight(FontWeight::BOLD)
-            .text_color(hex(pal::H_INPUT))
-            .child(f.n.to_string());
-        top = top
-            .child(div().text_size(u(13.)).font_weight(FontWeight::BOLD).child("計算列"), None)
-            .child(n, None)
-            .child(div().flex_1(), None)
-            .child(press(link(if f.folded { "開く ▾" } else { "畳む ▴" }), "fx-fold", act(CalcAct::Fold), cx), Some("fx-fold".into()));
-        div()
-            .flex()
-            .flex_col()
-            .gap(u(2.))
-            .pt(u(6.))
-            .pb(u(2.))
-            .border_t_1()
-            .border_color(hex(pal::LINE_SOFT))
-            .child(top.done())
-            .child(div().text_size(u(11.5)).text_color(hex(pal::MUTED)).child(f.sub()))
-            .child(Row::new(div().flex()).child(add, Some("de-calcnew".into())).done())
-    }
-
-    /// 計算列の札の 2 段目（.fx-l: 式と種類。読めない式は理由と直す口）。
-    pub(super) fn fx_line(&mut self, name: &str, x: &FxLine, cx: &mut Cx) -> Div {
-        let d = div().pl(u(28.)).text_size(u(11.5)).text_color(hex(pal::MUTED));
-        if !x.bad {
-            // 式は 2 行まで（続きは …）。種類はいつも次の行（折り返した行が「·」で始まらない）
-            let code = div()
-                .line_clamp(2)
-                .text_ellipsis()
-                .font_family(crate::theme::mono_font())
-                .text_color(hex(pal::INK))
-                .child(format!("= {}", x.formula));
-            return d.child(code).child(line(x.kind.clone()));
-        }
-        let d = d.flex().flex_wrap().items_center().gap(u(4.));
-        let (id, a) = if x.mine {
-            (probe::id("de-calcopen", Some(name)), CalcAct::Open(name.into()))
-        } else {
-            (probe::id("de-fxfix", Some(name)), CalcAct::Fix)
-        };
-        let fix = div().font_weight(FontWeight::BOLD).text_color(hex(pal::H_INPUT)).underline().child(x.fix());
-        d.child(div().font_weight(FontWeight::BOLD).text_color(hex(0xa33a1c)).child("式が読めません"))
-            .child("·")
-            .child(super::dnd::keep_down(press(fix, &id, act(a), cx)))
-    }
-
-    /// 自分で作った列の名前の横の ✎（直す）。
-    pub(super) fn fx_edit(&self, name: &str, cx: &mut Cx) -> Stateful<Div> {
-        let id = probe::id("de-calcopen", Some(name));
-        let d = div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .justify_center()
-            .size(u(20.))
-            .rounded(u(5.))
-            .hover(|s| s.bg(hex(pal::INPUT_SOFT)))
-            .child(path_icon("M4 16l1-4 8-8 3 3-8 8zM11 6l3 3", 14., hex(pal::H_INPUT)));
-        super::dnd::keep_down(press(d, &id, act(CalcAct::Open(name.into())), cx))
     }
 }
 
