@@ -4,7 +4,7 @@
 use super::gantt::{self, At, Gantt, Item};
 use super::panel::{name_w, BarLayout, Bars, RefLine};
 use super::screen::Body;
-use super::trend::{Shape, Trend};
+use super::trend::{Key, Shape, Trend};
 use serde::Serialize;
 
 /// 線に触れたとみなす離れ・点の縁の外でも触れたとみなす離れ（いちばん近い点。小さい点に指を合わせる手間を減らす）
@@ -31,11 +31,14 @@ pub struct Zone {
     pub text: String,
     /// 横の線の、名の札が載っている区間（左の端と右の端。線は札の後ろを通る）
     pub under: Vec<(f32, f32)>,
+    /// 押すと開く明細（四角でない物。四角い棒は、描いた箱が自分で受ける）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key: Option<Key>,
 }
 
 impl Zone {
     pub fn new(area: Area, text: impl Into<String>) -> Self {
-        Self { area, text: text.into(), under: Vec::new() }
+        Self { area, text: text.into(), under: Vec::new(), key: None }
     }
 }
 
@@ -199,6 +202,7 @@ pub fn all(b: &Body) -> Vec<Zone> {
         Body::Bars(b, l) => bars(b, l),
         Body::Long(t) => long(t),
         Body::Bubble(b) => bubble(b),
+        Body::Plot(b) => b.zones.clone(),
         Body::Gantt(t) => gantt(t),
         Body::Abc(t) => t.chart.as_ref().map(|c| c.tips.clone()).unwrap_or_default(),
         Body::Facets(f) => f.items.iter().flat_map(|x| all(&x.body)).collect(),

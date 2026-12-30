@@ -15,7 +15,7 @@
   const DR = (j) => ` data-dr="${esc(JSON.stringify({ r: [], c: [], m: j }))}"`;
   const C = window.LotListPivotCharts;
   const PART_NAME = { date: "年月日", ym: "年月", year: "年", month: "月", weekday: "曜日", hour: "時", bin: "区間" };
-  const CATEGORY = new Set(["column", "bar", "lollipop", "pareto", "donut", "treemap", "stack", "stack100", "hstack", "hstack100", "box", "violin"]);   // 種類の段を並べる形（入る数だけ描く）
+  const CATEGORY = new Set(["column", "bar", "lollipop", "pareto", "waterfall", "donut", "treemap", "stack", "stack100", "hstack", "hstack100", "box", "violin"]);   // 種類の段を並べる形（入る数だけ描く）
   /* 色（2026-10-grid の 2 回目）: 色＝データの種類。仕掛（データ元）＝藍・作業実績＝青緑・品質データ＝琥珀（1 枚の表の仕掛の棒・実績の濃淡も同じ）。
      種類の少ない段（8 つまで。仕掛区分など）の 1 系列の棒・ドーナツは、名前ごとに決まった色（どのパネルでも同じ名前は同じ色） */
   const SOURCE_COLOR = { lot: "#b5822a", work: "#2f7d78", src: "#3f6591" };
@@ -318,9 +318,8 @@
   function fitCount(kind, W, H, k = 1) {
     if (kind === "bar" && k > 1) return Math.max(1, Math.floor((H - 28) / Math.max(17, k < 5 ? k * 6 / 0.86 : k * 9 / 0.94)));
     if (kind === "bar" || kind === "hstack" || kind === "hstack100") return Math.max(2, Math.floor((H - 28) / 17));     // 横の形: 1 行 17px（積み上げ横棒は下に目盛り）
-    if (kind === "donut") return 10;
+    if (["donut", "treemap", "pareto", "waterfall"].includes(kind)) return Infinity;     // 全体を分ける形は全部の行を渡し、入らない分は図が「その他」にまとめる（前は先頭の 10・40 行や幅に入る行だけで割合を出し、計が全体と合わなかった。版 3.219.0）
     if (kind === "box" || kind === "violin") return Math.max(2, Math.floor((W - 54) / 34));
-    if (kind === "treemap") return 40;
     return Math.max(2, Math.floor((W - 54) / 26));     // 縦棒・パレート・積み上げ: 1 本 26px まで
   }
   /* 積み上げを一時的に合計にする（版 3.136.0。利用者の要望 2026-12-03: ドリルダウンのとき、積み上げを解いて棒 1 本の合計で見たい）。
@@ -367,8 +366,8 @@
     const catColor = !link && !pal && !p._facetColor ? C.fewColors(d.dims.cols, m0.cols.filter((c) => c.type === "data").map((c) => m0.colName(c))) : null;
     const cd = d.dims.cols || [], eqCol = cd.length === 1 && /^@e(quip|group)$/.test(cd[0].column);
     const rank = eqCol ? handRank(p, m0.cols.filter((c) => c.type === "data").map((c) => m0.colName(c))) : null;
-    const out = C.draw(kind, { m, d, s, W, H: gh, measName: seriesNamer(d.measures), dimName: (x) => dimName(x, p), label: (c) => c, compact: true, colors: cols, rowColor, catColor, rank, fmt: fm, oneAxis: link, drill: true, flat: !!p._flat });
-    box._top = out.top;
+    const out = C.draw(kind, { m, d, s, W, H: gh, measName: seriesNamer(d.measures), dimName: (x) => dimName(x, p), label: (c) => c, compact: true, colors: cols, rowColor, catColor, rank, fmt: fm, oneAxis: link, drill: true, flat: !!p._flat, extent: p._extent });
+    box._top = out.top; box._reach = out.reach;
     if (!p._facetColor) { drawn.set(p.id, new Map(out.used || [])); drawnSer.set(p.id, new Map(out.ser || [])); }
     // スタイル（版 3.69.0。角丸・グラデーション・枠だけ・淡い塗り・影・太い線）: 系列・項目の色で塗った印だけに当てる
     if (fm.style) out.svg = ST.apply(out.svg, fm.style, [...cols, ...(out.used || []).map((x) => x[1])]);
@@ -768,6 +767,7 @@
       return { ...f, answer: { ...a, cells: [...a.cells, ...add], orders: [all, ...(a.orders || []).slice(1)], labels: [labels, ...(a.labels || []).slice(1)] } };
     });
   }
+  const PLOTS = new Set(["stack", "stack100", "hstack", "hstack100", "donut", "treemap", "pareto", "waterfall"]);
   function facets(box, p, d, W, H) {
     // 期間も渡す（長期推移の途中の月は期間の終わりで決まる。渡さないと、設備ごとの図だけ途中の月も月平均に入れていた。版 3.188.0）
     const fs = sameDays(p, d.facets || []).map((f) => ({ ...f, answer: { period: d.period, ...f.answer } }));
@@ -788,18 +788,26 @@
     const fm0 = p.fmt || {}, j = Math.min((p.body || {}).chartAt || 0, ((d.measures || []).length || 1) - 1);
     const leafMax = (a) => { const nr = a.dims.rows.length, nc = a.dims.cols.length; return Math.max(0, ...a.cells.filter((c) => c.r.length === nr && c.c.length === (nc && STACKS.has(p.visual) ? 0 : nc)).map((c) => +c.v[j] || 0)); };
     // 長期推移・設備の実力の棒は月の合計・割った値なので、日の値でなく描いた図の縦軸の上でそろえる（前は日の最大で切れ、8 も 14 も同じ高さに見えた。版 3.188.0）
-    const longTop = (a) => { const el = document.createElement("div"); chart(el, { ...p, esplit: "", _facetColor: C.COLORS[0] }, a, cw - 14, ch - 26); return el._top || 0; };
-    const top = Math.max(...shown.map((f) => (LONG.has(p.visual) ? longTop(f.answer) : leafMax(f.answer))), ...(fm0.refs || []).map((r) => +r.value || 0));
+    const drawn1 = (a) => { const el = document.createElement("div"); chart(el, { ...p, esplit: "", _facetColor: C.COLORS[0] }, a, cw - 14, ch - 26); return el; };
+    const longTop = (a) => drawn1(a)._top || 0;
+    // 値を 2 つ以上積む形も、描いた図の積んだ高さでそろえる（1 つの値の最大で切ると、どの棒も同じ高さになった。版 3.219.0）
+    const pileTop = (a) => Math.max(0, ...(drawn1(a)._reach || []));
+    const top = Math.max(...shown.map((f) => (LONG.has(p.visual) ? longTop : ["stack", "hstack"].includes(p.visual) ? pileTop : leafMax)(f.answer)), ...(fm0.refs || []).map((r) => +r.value || 0));
+    // 滝グラフは前の棒に積むので、1 本の大きさでなく積んだ所の端でそろえる（1 本の最大で切ると、計がどの設備も同じ高さになった。版 3.219.0）
+    const fall = p.visual === "waterfall";
+    const extent = fall ? shown.flatMap((f) => drawn1(f.answer)._reach || []) : null;
     const pal = seriesColors(p), rank = handRank(p, fs.map((f) => f.name)) || ((_, i) => i), base = (n, i) => (fm0.colors || {})[n] || pal[(rank(n, i) + 1) % pal.length];
-    const one = (f, i) => ({ ...p, esplit: "", _facetColor: base(f.name, i), fmt: { ...fm0, legend: fm0.legend || (kpiLike ? "none" : ""), ...(fm0.ymax == null && top > 0 && !kpiLike && p.visual !== "none" ? { ymax: top } : {}) } });
+    const one = (f, i) => ({ ...p, esplit: "", _facetColor: base(f.name, i), _extent: extent, fmt: { ...fm0, legend: fm0.legend || (kpiLike ? "none" : ""), ...(fm0.ymax == null && top > 0 && !kpiLike && !fall && p.visual !== "none" ? { ymax: top } : {}) } });
     if (p.visual === "none") whole.set(box.querySelector(".dp-facets"), () => fs.map((f, i) => ({ name: f.name, tb: fullTable(one(f, i), f.answer) })));
     const notes = [], marks = new Set();
     let cut = "";      // 小さな図が行を切ったときの知らせ（「新しい方の 5 / 14 を…」の頭）
     box.querySelectorAll(".dp-facet").forEach((sec, i) => {
       sec.style.setProperty("--fc0", base(shown[i].name, i));
       const nt = render(sec.querySelector(".dp-fbox"), one(shown[i], i), shown[i].answer, kpiLike ? { w: cw - 2, h: ch - 22 } : { w: cw - 14, h: ch - 26 });      // グラフは枠・余白・題の内（前は右 12px・下 4px が切れた）
-      if (!cut && nt && nt.includes(" / ")) cut = `図ごとに${nt.split(" / ")[0]} 行まで`;
+      if (!cut && nt) { const x = nt.split("・").find((t) => /^[^「]*\d \/ \d/.test(t)); if (x) cut = `図ごとに${x.split(" / ")[0]} 行まで`; }
       if (nt && p.visual === "none") notes.push(nt);
+      // 積み上げ・ドーナツなどの知らせのうち、どの設備にも言えること（数の入らない字）を 1 回だけ言う（版 3.219.0）
+      if (PLOTS.has(p.visual)) (nt || "").split("・").filter((x) => x && !/[0-9]/.test(x)).forEach((x) => marks.add(x));
       // 長期推移の目盛りの ※ のわけは、並べた図の下で 1 回だけ言う（前は ※ だけが出て、わけがどこにも無かった。版 3.188.0）
       if (LONG.has(p.visual)) (nt || "").split("・").filter((x) => x.startsWith("※")).forEach((x) => marks.add(x.replace(/は途中なので、.*$/, "は途中（月平均に含めず）")));
       // どの設備の数か（明細はその設備だけを開く。前は全部の設備を合わせた明細が開き、見せた数と合わなかった）
@@ -808,7 +816,8 @@
     // 小さな表は、何を省いたか（列か行か・日付なら古い方）を言う。直し方は、後ろの「ほか n 設備」と 1 回だけ言う
     const kinds = ["列", "行"].filter((k) => notes.some((x) => x.includes(` ${k}`))).map((k) => (notes.some((x) => new RegExp(`古い \\d+ ${k}`).test(x)) ? "古い" : "") + k);
     if (kinds.length) cut = `入らない${kinds.join("・")}は省略${fs.length > shown.length ? "" : "（広げると出ます）"}`;
-    return [cut, ...marks, fs.length > shown.length ? `ほか ${fs.length - shown.length} 設備（広げると出ます）` : ""].filter(Boolean).join("・");
+    const more = fs.length > shown.length ? `ほか ${fs.length - shown.length} 設備（広げると出ます）` : "", said = [cut, ...marks];
+    return (PLOTS.has(p.visual) ? [more, ...said] : [...said, more]).filter(Boolean).join("・");
   }
 
   /** パネルの中身を描く（sub: 数字の形の下に出す添え書き〈期間・元〉）→ 下に出す知らせの字（描かなかった行など） */

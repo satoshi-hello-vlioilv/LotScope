@@ -3868,6 +3868,270 @@
   "desktop/ui/src/model/pivot.rs#what_a_form_added_is_told_to_the_end": {
    "why": "版 3.218.0（GPUI の段 G4-1）: 形を選んで足した物の知らせは、狭い幅でも終わりまで読める",
    "mutation": "版 3.218.0 に流した: かっこから後ろを全部省く → what_a_form_added_is_told_to_the_end が FAILED"
+  },
+  "desktop/ui/src/model/plot/part.rs#shares_cover_every_row": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 割合は、いつも全部の行で割る（今の画面は、行が多いと先頭の 10・40 行だけで割合を出し、残りが分母に無かった）",
+   "mutation": "版 3.219.0 に流した: 先頭の行だけで割合を出す → shares_cover_every_row が FAILED"
+  },
+  "desktop/ui/src/model/plot/part.rs#top_n_shares_only_the_chosen_rows": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 上位 n を決めた図は、その n 行で分ける（残りは入れず、いくつ外したかを添える）",
+   "mutation": "版 3.219.0 に流した: 上位 n を見ずに全部の行で分ける → top_n_shares_only_the_chosen_rows が FAILED"
+  },
+  "desktop/ui/src/model/plot/part.rs#a_kind_keeps_its_color_across_shapes": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 一覧の集計表では、行の並びの順に色を配る（形を替えても、同じ種類は同じ色）。ダッシュボードは大きい順",
+   "mutation": "版 3.219.0 に流した: 一覧の集計表でも大きい順に色を配る → a_kind_keeps_its_color_across_shapes が FAILED"
+  },
+  "desktop/ui/src/model/plot/part.rs#tiles_fill_the_box": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: ツリーマップの四角は、箱を隙間なく埋め、面積が値の割合と同じ",
+   "mutation": "版 3.219.0 に流した: 四角を少し重ねて置く → tiles_fill_the_box が FAILED"
+  },
+  "desktop/ui/src/model/plot/part.rs#stacks_keep_the_whole": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 積み上げ: 100% は各行の割合の計が 100%。列が多いときは残りを「その他」に寄せ、行の計は変えない",
+   "mutation": "版 3.219.0 に流した: 入らない列を「その他」に入れずに捨てる → stacks_keep_the_whole が FAILED"
+  },
+  "desktop/ui/src/model/plot/part.rs#averages_are_not_shared": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 足し上げない値（平均など）では描かず、わけを言う",
+   "mutation": "版 3.219.0 に流した: 平均も割合にして描く → averages_are_not_shared が FAILED"
+  },
+  "desktop/ui/src/model/plot/part.rs#long_names_break_between_levels": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 段の多い名前は、段の切れ目で折る（字は 1 つも落とさない）",
+   "mutation": "版 3.219.0 に流した: 英数の番号も途中で折る → long_names_break_between_levels が FAILED"
+  },
+  "desktop/ui/src/model/plot/part.rs#cut_columns_still_add_up": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 列の種類が多くて切れた答え: 来なかった列の分も「その他」に入れ、棒の計は行の計（隣の表の総計）と同じ",
+   "mutation": "版 3.219.0 に流した: 来なかった列の分を「その他」に入れない → cut_columns_still_add_up が FAILED"
+  },
+  "desktop/ui/src/model/plot/part.rs#says_why_the_sum_differs": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: ロット数（重複の無い数）を足した計が表より大きいときと、描けない負の値があるときは、そう言う",
+   "mutation": "版 3.219.0 に流した: 描かない負の値を言わない → says_why_the_sum_differs が FAILED"
+  },
+  "desktop/ui/src/model/plot/part.rs#shown_values_are_not_shares": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 表し方（累計など）を当てた値は、足しても全体にならないので割合にしない。総計に対する % はできる",
+   "mutation": "版 3.219.0 に流した: 累計の値も割合にする → shown_values_are_not_shares が FAILED"
+  },
+  "desktop/ui/src/model/plot/part.rs#tiles_gather_by_the_first_level": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 段が 2 つ以上のツリーマップ: 1 段目が同じ物は同じ色で隣どうし・四角の字は 2 段目から・1 段目の名前は凡例に",
+   "mutation": "版 3.219.0 に流した: 1 段目でまとめない → tiles_gather_by_the_first_level が FAILED"
+  },
+  "desktop/ui/src/model/plot/part.rs#small_tiles_go_to_the_rest": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 名前の入らない小さい四角は並べず「その他」へ。日付は短い形で書く",
+   "mutation": "版 3.219.0 に流した: 小さい四角を寄せたことを言わない → small_tiles_go_to_the_rest が FAILED"
+  },
+  "desktop/ui/src/model/plot/part.rs#every_tile_that_can_says_its_name": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 名前の書けない四角を残さない: 入らない分は小さい方から「その他」へ。計は変わらない。1 つも入らなければ、わけを言う",
+   "mutation": "版 3.219.0 に流した: 名前の入らない四角を残す → every_tile_that_can_says_its_name が FAILED"
+  },
+  "desktop/ui/src/model/plot/rank.rs#pareto_shares_the_whole": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: パレート図: 割合と累積は全部の行で割り、入らない分は「その他」に。濃い棒は累積 80% まで",
+   "mutation": "版 3.219.0 に流した: 80% より後の棒も濃くする → pareto_shares_the_whole が FAILED"
+  },
+  "desktop/ui/src/model/plot/rank.rs#averages_are_not_summed_up": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 平均などは足せないので「その他」にまとめず、そう言う",
+   "mutation": "版 3.219.0 に流した: 平均も「その他」にまとめる → averages_are_not_summed_up が FAILED"
+  },
+  "desktop/ui/src/model/plot/rank.rs#waterfall_chains_to_the_total": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 滝グラフ: 棒は前の終わりから始まり、計は 0 から。負の値は下へ・途中を「その他」に寄せても計は同じ",
+   "mutation": "版 3.219.0 に流した: 棒を前の終わりから始めない → waterfall_chains_to_the_total が FAILED"
+  },
+  "desktop/ui/src/model/plot/rank.rs#numbers_are_never_cut": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 棒の上の値は、数の途中で切らない（「+1…」は別の数に読める）。隣と重なるときは「計」を残す",
+   "mutation": "版 3.219.0 に流した: 重なる値も全部書く → numbers_are_never_cut が FAILED"
+  },
+  "desktop/ui/src/model/plot/rank.rs#the_rest_never_flattens_the_bars": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: まとめた「その他」が大きくても、項目の棒は潰れない（目盛りは項目に合わせ、その他の棒は途中まで・知らせる）",
+   "mutation": "版 3.219.0 に流した: 目盛りを「その他」に合わせる → the_rest_never_flattens_the_bars が FAILED"
+  },
+  "desktop/ui/src/model/plot/rank.rs#values_step_over_the_line": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 累積の線が値の字に掛かるときは線の上へよける。よけると棒から離れすぎるときは None（棒の中に書く）",
+   "mutation": "版 3.219.0 に流した: 棒から離れすぎても線の上に書く → values_step_over_the_line が FAILED"
+  },
+  "desktop/ui/src/model/plot/rank.rs#the_newest_days_stay": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 日付の並びで入らない分は、新しい方を残して古い方を「それ以前」にまとめる。計は変わらない",
+   "mutation": "版 3.219.0 に流した: 日付の並びでも古い方を残す → the_newest_days_stay が FAILED"
+  },
+  "desktop/ui/src/model/plot/rank.rs#the_rest_says_its_value": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: まとめた「その他」の値は、いちばん大きいのに「計」の字や累積の線と重なって消えることがあった。棒の下の方に必ず書く",
+   "mutation": "版 3.219.0 に流した: 「その他」の値を棒の中に書かない → the_rest_says_its_value が FAILED"
+  },
+  "desktop/ui/src/model/plot/rank.rs#a_shared_first_level_is_said_once": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 1 段目が全部同じ長い名前は、横の字から省いて凡例に 1 回だけ書く（説明の字は全部の名前）。違うものが混じれば省かない",
+   "mutation": "版 3.219.0 に流した: 共通の 1 段目を省かない → a_shared_first_level_is_said_once が FAILED"
+  },
+  "desktop/ui/src/model/plot/part.rs#averages_are_not_piled": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 平均などは列の段で積まない（棒の高さが何の数でもない）。違う値を積んだときは、そう言う",
+   "mutation": "版 3.219.0 に流した: 平均も列の段で積む → averages_are_not_piled が FAILED"
+  },
+  "desktop/ui/src/model/plot/part.rs#cut_rows_still_add_up": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 行の種類が多すぎて答えに来なかった分も「その他」に入れ、計は総計と同じ",
+   "mutation": "版 3.219.0 に流した: 答えに来なかった行を「その他」に入れない → cut_rows_still_add_up が FAILED"
+  },
+  "desktop/ui/src/model/plot/part.rs#colors_are_always_named": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 低い図でも、どの色が何かが分かる（凡例を出す。入らなければ、探し方を言う）",
+   "mutation": "版 3.219.0 に流した: 凡例に入らない名前の探し方を言わない → colors_are_always_named が FAILED"
+  },
+  "desktop/ui/src/model/plot/part.rs#rings_are_the_same_size": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 並べたドーナツの輪は、名前の長さが違っても同じ大きさ",
+   "mutation": "版 3.219.0 に流した: 輪の大きさを名前の長さで決める → rings_are_the_same_size が FAILED"
+  },
+  "desktop/ui/src/model/plot/rank.rs#no_empty_praise_when_all_are_needed": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 全部の棒が濃いときは「上位 4 件で 100%」と言わない",
+   "mutation": "版 3.219.0 に流した: 全部の棒が濃くても「上位 n 件で 100%」と言う → no_empty_praise_when_all_are_needed が FAILED"
+  },
+  "desktop/ui/src/model/facet.rs#falls_share_the_stacked_top": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 滝グラフを並べるときは、1 本の大きさでなく積んだ所の端で目盛りをそろえる（切れない・同じ高さは同じ数）",
+   "mutation": "版 3.219.0 に流した: 並べた滝グラフの目盛りをそろえない → falls_share_the_stacked_top が FAILED"
+  },
+  "desktop/ui/src/model/facet.rs#shared_notes_stay_once": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 並べた図の知らせのうち、どの設備にも言えることは下に 1 回だけ残す（設備ごとに違う数は言わない）",
+   "mutation": "版 3.219.0 に流した: 設備ごとに違う数も下に言う → shared_notes_stay_once が FAILED"
+  },
+  "desktop/ui/src/model/series.rs#drawn_columns_have_the_color_of_the_chart": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 列の段の系列の色は、図に描いた色（種類は名前で決まる色）",
+   "mutation": "版 3.219.0 に流した: 書式の「系列」の色を並びの順にする → drawn_columns_have_the_color_of_the_chart が FAILED"
+  },
+  "desktop/ui/src/model/plot/part.rs#the_ring_counts_what_is_left": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: ドーナツは、右の一覧に名前の入る数まで分け、残りは件数の分かる 1 つに（色だけで名前の無い分が輪に無い）",
+   "mutation": "版 3.219.0 に流した: 一覧に名前の入らない分も輪で色分けする → the_ring_counts_what_is_left が FAILED"
+  },
+  "desktop/ui/src/model/plot/part.rs#shares_drop_the_decimals_before_the_word": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 100% 積み上げの割合は、棒に入らなければ小数を省いて書く。書けない物があれば、そう言う",
+   "mutation": "版 3.219.0 に流した: 入らなくても割合を小数で書く → shares_drop_the_decimals_before_the_word が FAILED"
+  },
+  "desktop/ui/src/model/plot/rank.rs#the_reason_fits_the_value": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 足せない・足せるのわけは、値のとおりに言う: 累計は「表し方」・総計に対する % は足して計になる。書式の縦軸の範囲は、パレート図でも効く",
+   "mutation": "版 3.219.0 に流した: 0 以下に決めた縦軸の最大も使う → the_reason_fits_the_value が FAILED"
+  },
+  "desktop/ui/src/model/plot/rank.rs#upper_dates_are_short": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 上の段が日付なら、横の字は短い日付で書く",
+   "mutation": "版 3.219.0 に流した: 上の段の日付を長いまま書く → upper_dates_are_short が FAILED"
+  },
+  "desktop/ui/src/model/facet.rs#piles_share_the_stacked_top": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 値を 2 つ以上積む図を並べるときは、積んだ高さで目盛りをそろえる（1 つの値の最大で切ると、どれも同じ高さになる）",
+   "mutation": "版 3.219.0 に流した: 積む形の目盛りを 1 つの値の最大でそろえる → piles_share_the_stacked_top が FAILED"
+  },
+  "desktop/ui/src/model/facet.rs#a_kind_has_one_color_in_every_box": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 並べた図で、同じ種類は同じ色（設備ごとに種類の並びが違っても）。色の数を超えるときは、1 つの図の中で重ならない方を採る",
+   "mutation": "版 3.219.0 に流した: 種類が色の数を超えたら、設備ごとに配る → a_kind_has_one_color_in_every_box が FAILED"
+  },
+  "desktop/ui/src/model/plot/part.rs#tiles_too_fine_go_up_a_level": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 段が細かすぎて、ほとんどが「その他」になるときは、段を上げて分け、そう言う。色は図の大きさで替わらず、1 段だけの図と同じ",
+   "mutation": "版 3.219.0 に流した: 段が細かすぎても、そのまま描く → tiles_too_fine_go_up_a_level が FAILED"
+  },
+  "desktop/ui/src/model/plot/rank.rs#missing_rows_are_said": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 答えに来る行の上限を超えたロット数: 「その他」が実際より少ないことを言い、平均の「上位 n / m 件」の m は種類の本当の数",
+   "mutation": "版 3.219.0 に流した: 「上位 n / m 件」の m を、来た行の数で言う → missing_rows_are_said が FAILED"
+  },
+  "desktop/ui/src/model/plot/rank.rs#the_line_is_the_same_in_every_box": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 並べたパレート図の線は、どの設備でも同じ色で、何の線かを下に言う",
+   "mutation": "版 3.219.0 に流した: 並べた図の線の色を、設備の色の次で決める → the_line_is_the_same_in_every_box が FAILED"
+  },
+  "desktop/ui/src/model/plot/rank.rs#the_line_goes_around_the_numbers": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 80% の破線は、値の字を貫かない",
+   "mutation": "版 3.219.0 に流した: 80% の破線を切らずに引く → the_line_goes_around_the_numbers が FAILED"
+  },
+  "desktop/ui/src/model/plot/rank.rs#top_n_says_what_the_share_is_of": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 上位 n を決めた図は、割合が描いた分の中の物だと言う",
+   "mutation": "版 3.219.0 に流した: 上位 n の割合が何の中の物かを言わない → top_n_says_what_the_share_is_of が FAILED"
+  },
+  "desktop/ui/src/model/plot/part.rs#two_kinds_are_kept_and_the_chosen_value_is_drawn": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 一覧の低い図で名前が凡例に入らなくても、2 つは色を分ける。選んだ値が平均なら、黙ってほかの値を積まない",
+   "mutation": "版 3.219.0 に流した: 内訳が 2 つでも「その他」に寄せる → two_kinds_are_kept_and_the_chosen_value_is_drawn が FAILED"
+  },
+  "desktop/ui/src/model/plot/part.rs#kinds_chosen_from_a_cut_answer_say_so": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 列の種類が多くて切れた答えから選んだ内訳は、どこから選んだかを言う",
+   "mutation": "版 3.219.0 に流した: どこから選んだかを言わない → kinds_chosen_from_a_cut_answer_say_so が FAILED"
+  },
+  "desktop/ui/src/model/column.rs#dots_are_not_covered_by_numbers": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: ロリポップの数は、隣の系列の点と棒に掛けない（点が隠れ、どの点の数か分からない）。抜けた分は、そう言う",
+   "mutation": "版 3.219.0 に流した: 隣の点に掛かる数も書く → dots_are_not_covered_by_numbers が FAILED"
+  },
+  "desktop/ui/src/model/plot/rank.rs#what_is_cut_or_missing_is_said": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 縦軸の範囲を超える棒・隣と重なって書けない値は、黙って切らず・抜かずに、そう言う。滝グラフの説明の日付は、ほかの形と同じ書き方",
+   "mutation": "版 3.219.0 に流した: 範囲を超えて切れた項目の棒を言わない → what_is_cut_or_missing_is_said が FAILED"
+  },
+  "desktop/ui/src/model/plot/part.rs#the_axis_is_not_half_empty": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 目盛りの上が大きく空かない（206 で 400 → 250）。整数の刻みになる所だけ・書式で決めた範囲はそのまま",
+   "mutation": "版 3.219.0 に流した: 上の端に 3 を使わない → the_axis_is_not_half_empty が FAILED"
+  },
+  "desktop/ui/src/model/plot/part.rs#missing_sums_are_said": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 隣と重なって書けない計は、そう言い、棒を指すと計も出る",
+   "mutation": "版 3.219.0 に流した: 書けない計を数えない → missing_sums_are_said が FAILED"
+  },
+  "desktop/ui/src/model/plot/part.rs#piles_past_the_range_say_so": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 書式で決めた範囲を超える棒は、切れ目を入れてそう言う（天井で終わる棒が、その値に見えた）。割合の積み上げは超えない",
+   "mutation": "版 3.219.0 に流した: 縦の積み上げの切れ目を入れない → piles_past_the_range_say_so が FAILED"
+  },
+  "desktop/ui/src/model/plot/rank.rs#falls_past_the_range_say_so": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 書式で決めた範囲を超える滝グラフは、そう言う",
+   "mutation": "版 3.219.0 に流した: 滝グラフの上の端を見ない → falls_past_the_range_say_so が FAILED"
+  },
+  "desktop/ui/src/model/plot/part.rs#words_on_pale_colors_are_dark": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 淡い色の上の字は濃く、ふつうの色の上は白く",
+   "mutation": "版 3.219.0 に流した: 淡い色の上も白い字 → words_on_pale_colors_are_dark が FAILED"
+  },
+  "desktop/ui/src/model/plot/part.rs#unseen_minus_is_said": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 来なかった行の計が負なら、0 より小さい値を描いていないと言う",
+   "mutation": "版 3.219.0 に流した: 来なかった負の分を言わない → unseen_minus_is_said が FAILED"
+  },
+  "desktop/ui/src/model/plot/part.rs#hints_give_way_to_the_rest": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 幅に入らない知らせは、指し方の案内から省く（「広げると出ます」を残す）",
+   "mutation": "版 3.219.0 に流した: 入らないときに案内を省かない → hints_give_way_to_the_rest が FAILED"
+  },
+  "desktop/ui/src/model/plot/rank.rs#unseen_rows_are_never_lost": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 答えの上限に届いたかは、値の無い行も数えて見る（1 行でも空だと、来なかった分が黙って落ちた）。滝グラフの計は、残りが負でも表と同じ",
+   "mutation": "版 3.219.0 に流した: 値の無い行を数えない → unseen_rows_are_never_lost が FAILED"
+  },
+  "desktop/ui/src/model/plot/rank.rs#a_steep_line_never_touches_a_number": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 急に上がる累積の線（最後の棒と大きい「その他」の間）が、値の字に触れない",
+   "mutation": "版 3.219.0 に流した: 線の掛かる所にも値を書く → a_steep_line_never_touches_a_number が FAILED"
+  },
+  "desktop/ui/src/model/plot/part.rs#the_rest_never_nets_out": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: まとめた「その他」は、正の値と負の値を差し引かない（無い数になる）。来なかった分の計が負のときも、描いていないと言う",
+   "mutation": "版 3.219.0 に流した: まとめた中の負の値を差し引く → the_rest_never_nets_out が FAILED"
+  },
+  "desktop/ui/src/model/plot/part.rs#big_families_never_share_a_color": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 1 段目の種類が色の数より多くても、大きい種類どうしは違う色で、図の大きさが違っても同じ種類は同じ色",
+   "mutation": "版 3.219.0 に流した: 色の数より多くても行の並びで配る → big_families_never_share_a_color が FAILED"
+  },
+  "desktop/ui/src/model/plot/part.rs#dated_tiles_say_the_whole_name": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 段の多いツリーマップの日付は短い形で書き、頭や終わりを省いた名前（「…通常」「9/28 /…」）を並べない",
+   "mutation": "版 3.219.0 に流した: 段の多い名前も途中で切って書く → dated_tiles_say_the_whole_name が FAILED"
+  },
+  "desktop/ui/src/model/plot/part.rs#rows_chosen_from_a_cut_answer_say_so": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 行の種類が多くて切れた答えから大きい順に選んだ図は、どこから選んだかを言う。小数の足し残り（1e-10）は「その他」にしない",
+   "mutation": "版 3.219.0 に流した: 小数の足し残りも「その他」にする → rows_chosen_from_a_cut_answer_say_so が FAILED"
+  },
+  "desktop/ui/src/model/plot/part.rs#families_around_the_palette_size_are_drawn": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 1 段目の種類が色の数の前後でも描ける（色の数より 1 つ多いと落ちた）",
+   "mutation": "版 3.219.0 に流した: 色の数より 1 つ多い種類もまとめる → families_around_the_palette_size_are_drawn が FAILED"
+  },
+  "desktop/ui/src/model/facet.rs#a_cut_is_told_from_a_name": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 行を切った知らせの頭は、名前や段をつなぐ「 / 」と取り違えない",
+   "mutation": "版 3.219.0 に流した: 名前の「 / 」も行を切った知らせと見る → a_cut_is_told_from_a_name が FAILED"
+  },
+  "desktop/ui/src/model/plot/part.rs#divided_values_are_never_added": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 割った値（÷ 稼働直・÷［稼働直］）は、割る数が行ごとに違うので足さない。列の段を積むときの % は、1 本の中で分母のそろう物だけ",
+   "mutation": "版 3.219.0 に流した: 割った値も足して割合にする・per_name と no_sum_name で計算（role=calc）を外さない → divided_values_are_never_added が FAILED"
+  },
+  "desktop/ui/src/model/plot/part.rs#shares_wear_the_percent_sign": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 割合にした値は、札にも目盛りにも % を付ける（「54.5」がロット数に読めた）",
+   "mutation": "版 3.219.0 に流した: 割合の値に % を付けない → shares_wear_the_percent_sign が FAILED"
+  },
+  "desktop/ui/src/model/plot/part.rs#rounded_shares_stop_at_one_hundred": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 丸めた割合を足して 100% をわずかに超えても、軸は 100% まで・「途中まで」と言わない",
+   "mutation": "版 3.219.0 に流した: 丸めた割合の揺れも超えたと見る → rounded_shares_stop_at_one_hundred が FAILED"
+  },
+  "desktop/ui/src/model/plot/part.rs#piles_that_start_above_zero_say_so": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 軸の最小が 0 より大きいと、下の種類が隠れる。黙って消さずに、そう言い、棒に切れ目を入れる",
+   "mutation": "版 3.219.0 に流した: 下が隠れても切れ目を入れない → piles_that_start_above_zero_say_so が FAILED"
+  },
+  "desktop/ui/src/model/plot/part.rs#deep_names_are_written_whole": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 段の多い横の字は、途中で切らない（「生産 / A3004 / 一…」では、どれか分からない）",
+   "mutation": "版 3.219.0 に流した: 字の場所を高くしない → deep_names_are_written_whole が FAILED"
+  },
+  "desktop/ui/src/model/plot/rank.rs#the_biggest_bar_keeps_its_number": {
+   "why": "版 3.219.0（GPUI の段 G4-2a）: 「計」が目盛りの上の端と同じ高さでも、隣の「その他」の数を書く。切れた答えの種類の数は、値の無い行があっても本当の数",
+   "mutation": "版 3.219.0 に流した: 計が高いと「その他」の数を書かない・切れた答えで、値のある行の数だけを種類の数と言う → the_biggest_bar_keeps_its_number が FAILED"
   }
  }
 }

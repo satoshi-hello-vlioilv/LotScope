@@ -593,9 +593,27 @@ pub(super) fn ref_top(fm: &Value, v: f64) -> f64 {
 
 /// 縦軸（横棒は横の目盛り）の上の端（topOf: 書式の ymax か、基準線も入るきりの良い最大）と下の端（lowOf: ymin が上の端より小さければ ymin、ほかは 0）。
 pub fn value_range(fm: &Value, v: f64) -> (f64, f64) {
-    let top = fm["ymax"].as_f64().unwrap_or_else(|| nice_max(ref_top(fm, v)));
+    // 0 以下の最大は、0 より大きい値を描けないので見ない（0 で割って、図が消えた）
+    let top = fm["ymax"].as_f64().filter(|t| *t > 0. || v <= 0.).unwrap_or_else(|| nice_max(ref_top(fm, v)));
     let lo = fm["ymin"].as_f64().filter(|m| *m < top).unwrap_or(0.);
     (lo, top)
+}
+
+/// きりの良い上の端の間に足す上の端（10 の何乗かを掛ける）と、目盛りを等分する数（刻みは 0.5・0.5・1）。
+pub(super) const TIGHT: [(f64, f64); 3] = [(1.5, 3.), (2.5, 5.), (3., 3.)];
+
+/// value_range の、上が大きく空かない形: きりの良い上の端（1・2・4・6・8・10 の刻み）の間の 1.5・2.5・3 も使う（最大 206 で 400 → 250）。
+/// 書式や並べた図で決めた範囲はそのまま。whole … 値がどれも整数。
+pub(super) fn tight_range(fm: &Value, v: f64, whole: bool) -> (f64, f64) {
+    let (lo, top) = value_range(fm, v);
+    let v = ref_top(fm, v);
+    if !fm["ymax"].is_null() || v <= 0. {
+        return (lo, top);
+    }
+    let e = 10f64.powf(v.log10().floor());
+    let even = |(m, n): (f64, f64)| m * e >= 3. && (m * e / n).fract() == 0. && (whole || m * e >= 25.);
+    let near = TIGHT.into_iter().filter(|x| even(*x)).map(|x| x.0 * e).find(|t| *t >= v && *t < top);
+    (lo, near.unwrap_or(top))
 }
 
 /// 値の並びの（下の端・上の端）。どちらも 0 を含む。

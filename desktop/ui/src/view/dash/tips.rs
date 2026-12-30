@@ -45,6 +45,30 @@ impl Dashboard {
             cx.global_mut::<probe::Probes>().3.insert(key.clone(), zones.clone());
         }
         let on = self.input.tip.as_ref().filter(|t| t.chart == name).map(|t| tip::marked(&zones, t));
+        // 四角でない押せる物（ドーナツの輪など）は、図の箱が受けて明細を開く（編集のときは開かない）
+        let press = zones.iter().any(|z| z.key.is_some()) && self.input.edit.is_none();
+        let over =
+            press && self.input.tip.as_ref().is_some_and(|t| t.chart == name && zones.iter().any(|z| z.key.is_some() && z.area == t.area));
+        let d = if over { d.cursor_pointer() } else { d };
+        let d = if press {
+            let (pid, key, zones) = (pid.clone(), key.clone(), zones.clone());
+            d.on_mouse_up(
+                gpui::MouseButton::Left,
+                cx.listener(move |me, e: &gpui::MouseUpEvent, w, cx| {
+                    // 押したまま引いて離したときは開かない
+                    if !me.still((f32::from(e.position.x), f32::from(e.position.y))) {
+                        return;
+                    }
+                    let at = me.in_chart(&pid, &key, e.position, cx);
+                    let z = at.and_then(|p| tip::at(&zones, p)).map(|i| &zones[i]);
+                    if let Some(dr) = z.and_then(|z| crate::view::panel::zone_dr(&key, z)) {
+                        me.open_drill(&pid, &dr, w, cx);
+                    }
+                }),
+            )
+        } else {
+            d
+        };
         d.children(on.into_iter().flatten().map(|a| mark(&a)))
             .id(SharedString::from(name.to_string()))
             .on_mouse_move(cx.listener(move |me, e: &MouseMoveEvent, _, cx| me.tip_move(&pid, &key, &zones, e, cx)))

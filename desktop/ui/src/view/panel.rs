@@ -176,6 +176,21 @@ pub struct Dr {
     pub row: String,
 }
 
+/// 設備ごとに並べた図の中の数は、印にその設備の名（f）を足す。
+fn in_facet(key: String, facet: Option<&str>) -> String {
+    match facet {
+        Some(f) => format!("{},\"f\":{}}}", key.trim_end_matches('}'), Value::String(f.to_string())),
+        None => key,
+    }
+}
+
+/// 図の中の、四角でない押せる物（ドーナツの輪など）の数の印。name … 図の箱の名（tips=パネル か tips=パネル|設備）。
+pub(super) fn zone_dr(name: &str, z: &crate::model::tip::Zone) -> Option<Dr> {
+    let k = z.key.as_ref()?;
+    let key = drill::key(None, &drill::strs(&k.r), &drill::strs(&k.c), k.m);
+    Some(Dr { key: in_facet(key, name.split_once('|').map(|x| x.1)), text: z.text.clone(), row: String::new() })
+}
+
 /// 数の印の押せる物の名前（dr=<パネル>|<印>）。
 pub fn dr_id(panel: &str, key: &str) -> String {
     format!("dr={panel}|{key}")
@@ -202,10 +217,7 @@ impl Nums<'_, '_> {
 
     /// 押せる数を作る（名前と、描く物）。
     pub fn wrap(&mut self, d: Div, key: String, text: String, row: String) -> (AnyElement, gpui::SharedString) {
-        let key = match self.facet {
-            Some(f) => format!("{},\"f\":{}}}", key.trim_end_matches('}'), Value::String(f.to_string())),
-            None => key,
-        };
+        let key = in_facet(key, self.facet);
         let id = dr_id(self.panel, &key);
         let el = (self.hook)(d, Hit::Dr(Dr { key, text, row }), &id);
         (el, id.into())
@@ -601,7 +613,7 @@ pub fn render(
                 ))
             }
             Body::Facets(f) => body.child(facets(f, window, ink, &p.look.style, &mut nums)),
-            Body::Bars(..) | Body::Trend(_) | Body::Long(_) | Body::Bubble(_) => {
+            Body::Bars(..) | Body::Trend(_) | Body::Long(_) | Body::Bubble(_) | Body::Plot(_) => {
                 body.child(chart(&p.body, p.body_w, window, ink, &p.look.style, &mut nums))
             }
             Body::Slicer(t) => body.child(super::spanel::render(t, ink, &mut nums)),
@@ -633,6 +645,7 @@ pub(super) fn chart(b: &Body, w: f32, window: &Window, ink: Ink, style: &str, nu
         Body::Trend(t) => trend(t, w, window, ink, style, nums),
         Body::Long(t) => super::long::long(t, w, window, ink, style, nums),
         Body::Bubble(b) => bubble(b, window, ink, nums),
+        Body::Plot(t) => super::plot::plot(t, w, window, ink, style, nums),
         _ => div(),
     }
 }
@@ -1180,6 +1193,7 @@ fn leg_dot(form: DotForm, len: f32, color: u32) -> Div {
         DotForm::Tri => d.child(polygon(vec![(4., 0.), (8., 8.), (0., 8.)], hex(color))),
         DotForm::Round => d.rounded(u(4.)).border(u(1.8)).border_color(hex(color)).bg(hex(0xffffff)),
         DotForm::Square => d.bg(hex(color)),
+        DotForm::Full => d.rounded(u(4.)).bg(hex(color)),
     }
 }
 
@@ -1250,6 +1264,7 @@ fn trend_chart(t: &Trend, w: f32, scale: f32, ink: Ink, style: &str, nums: &mut 
                 let dot = match form {
                     DotForm::Round => dot.rounded_full().bg(hex(ink.surface)).border(u(1.8)).border_color(hex(*color)),
                     DotForm::Square => dot.bg(hex(*color)),
+                    DotForm::Full => dot.rounded_full().bg(hex(*color)),
                     // 三角は下に描き、押す所だけを上に置く
                     DotForm::Tri => {
                         let pts = vec![(*x, y - r - 1.2), (x + r + 1., y + r + 0.2), (x - r - 1., y + r + 0.2)];
@@ -1384,7 +1399,7 @@ pub(super) fn dashed(x0: f32, x1: f32, y: f32, color: gpui::Hsla) -> Vec<Div> {
 }
 
 /// 縦の破線（横棒の基準線: 6 引いて 3 空ける。太さ 1.6）。
-fn dashed_v(x: f32, y0: f32, y1: f32, color: gpui::Hsla) -> Vec<Div> {
+pub(super) fn dashed_v(x: f32, y0: f32, y1: f32, color: gpui::Hsla) -> Vec<Div> {
     let mut out = Vec::new();
     let mut y = y0;
     while y < y1 {

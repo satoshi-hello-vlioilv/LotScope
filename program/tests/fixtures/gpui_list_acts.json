@@ -311,6 +311,13 @@
   {"name": "集計表: 一覧の計算列を値に置く", "steps": ["tab=list", "llColBtn", "lcMore", "file:列.json|{\"kind\":\"tpa-lotlist-column-layouts\",\"version\":1,\"savedAt\":\"2026-12-01T00:00:00.000Z\",\"items\":[{\"target\":\"lotlist:仕掛\",\"body\":{\"formulas\":{\"重量t\":\"round([重量] / 1000, 2)\"}}}]}", "lcImport", "lcSave", "pv-view=pivot", "pv-add=rows|設備", "pv-add=vals|重量t"]},
   {"name": "集計表: スライサーで選ぶと、表も絞られる", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|設備", "llSlicerBtn", "sx-add", "sx-addv=合金", "sx-v=合金|A5052"], "web": ["tab=list", "pv-view=pivot", "pv-add=rows|設備", "llSlicerBtn", "pick:llSlicerAdd|合金", "sx-v=合金|A5052"], "why": "今の画面は足す列を選びの欄で選ぶ。新しい画面は、値と期間を分けて並べた面から押す"},
   {"name": "道具の段: 並べ替え・まとめ・隠した列が重なる", "steps": ["tab=list", "right:lh=設備", "cm=group", "lh=重量", "right:lh=板幅", "cm=hide"], "web": ["tab=list", "llViewBtn", "pick:llPageSize|2000", "pick:llLvAdd|設備", "llViewBtn", "lh=重量", "right:lh=板幅", "cm=hide"], "why": "今の画面は「表の見せ方」の面で段を足し、件数と「何通り」を読み込んだ行の中だけで数える。全部の行を一度に読ませ、面を閉じてから比べる"},
-  {"name": "道具の段: 並べ替えと知らせが重なる", "steps": ["tab=list", "lh=重量", "llColBtn", "lcv=設備", "lcSave"]}
+  {"name": "道具の段: 並べ替えと知らせが重なる", "steps": ["tab=list", "lh=重量", "llColBtn", "lcv=設備", "lcSave"]},
+  {"name": "集計表: 図 積み上げと数値ラベル", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|設備", "pv-add=cols|不良名", "pv-pick", "pv-form=stack", "pv-opt=labels"]},
+  {"name": "集計表: 図 100% 積み上げ横棒", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|設備", "pv-add=cols|不良名", "pv-pick", "pv-form=hstack100"]},
+  {"name": "集計表: 図 ドーナツ", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|不良名", "pv-pick", "pv-form=donut"]},
+  {"name": "集計表: 図 ツリーマップ（値を件数に替える）", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|不良名", "pv-pick", "pv-form=treemap"]},
+  {"name": "集計表: 図 種類の多いパレート図", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|ロット番号", "pv-pick", "pv-form=pareto", "pv-opt=labels"]},
+  {"name": "集計表: 図 ウォーターフォール", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|不良名", "pv-pick", "pv-form=waterfall"]},
+  {"name": "集計表: 図 ロリポップを列で分ける", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|設備", "pv-add=cols|調質", "pv-pick", "pv-form=lollipop", "pv-opt=labels"]}
  ]
 }

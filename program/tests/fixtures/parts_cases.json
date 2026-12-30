@@ -93,7 +93,7 @@
    "svg": 18,
    "errs": 0,
    "fp": [
-    "33ec2c12a2f561a7"
+    "bc8ee26aceff4185"
    ]
   },
   "heat": {
@@ -114,18 +114,18 @@
   },
   "hstack": {
    "runs": 30,
-   "svg": 30,
+   "svg": 26,
    "errs": 0,
    "fp": [
-    "1533fa955ee2102c"
+    "157afa6cc19026f2"
    ]
   },
   "hstack100": {
    "runs": 30,
-   "svg": 30,
+   "svg": 26,
    "errs": 0,
    "fp": [
-    "04e195d5c3dd9b04"
+    "cda787612bdac593"
    ]
   },
   "line": {
@@ -167,7 +167,7 @@
    "svg": 30,
    "errs": 0,
    "fp": [
-    "fd827b893a82e731"
+    "2f15339b620c4a41"
    ]
   },
   "sankey": {
@@ -188,31 +188,31 @@
   },
   "stack": {
    "runs": 30,
-   "svg": 30,
+   "svg": 26,
    "errs": 0,
    "fp": [
-    "d67ab81668b88d59"
+    "6d483dbb939f5cfc"
    ]
   },
   "stack100": {
    "runs": 30,
-   "svg": 30,
+   "svg": 26,
    "errs": 0,
    "fp": [
-    "0ab7acb88d2d67fb"
+    "0c5ed15229f0a0ea"
    ]
   },
   "stackarea": {
    "runs": 300,
-   "svg": 300,
+   "svg": 278,
    "errs": 0,
    "fp": [
-    "14f6d696b243c9df",
-    "1007766a0a319d54",
-    "44f79e29c0905964",
-    "db5d28b2297744e8",
-    "570e4d150338cd0b",
-    "56670d2c6b7fcee8"
+    "ea3e59fe886b422d",
+    "9112ba9b4d576b95",
+    "c9bc4064ae34cce9",
+    "61db686b028260c8",
+    "2981d52a778e1377",
+    "db73a99e1958bc3a"
    ]
   },
   "swimlane": {
@@ -241,7 +241,7 @@
    "svg": 18,
    "errs": 0,
    "fp": [
-    "d66e6cbf9e62fdaf"
+    "8dc4d0422ec5a1a1"
    ]
   },
   "violin": {
@@ -257,7 +257,7 @@
    "svg": 30,
    "errs": 0,
    "fp": [
-    "682d5037d94694cb"
+    "aa2ff6edd66a9a9a"
    ]
   },
   "xbar": {

@@ -272,6 +272,8 @@ pub enum Body {
     Steps(super::lotflow::steps::Sheet),
     /// バブル（段 G2c-3 の前に移した形。利用者の求め 2026-12-17）
     Bubble(super::bubble::Bubble),
+    /// 下絵で描く形（積み上げ・ドーナツ・ツリーマップなど。段 G4-2）
+    Plot(super::plot::Plot),
     /// 表・詰め方・列に分けた表ごとの列の幅
     Board(board::Board, board::Fit, Vec<board::Widths>),
     /// 表だけの形（visual none）
@@ -287,9 +289,9 @@ pub enum Body {
 /// 表の中の知らせの 1 行の高さ（12px の字）。これより低い中身には字が入らない
 const LOW_LINE: f32 = 16.;
 
-/// 設備ごとに並べられる形（ほかの形は後の段）
-const FACET_OK: [&str; 12] =
-    ["kpi", "none", "bar", "column", "time", "line", "area", "combo", "stackarea", "bubble", "longterm", "capacity"];
+/// 設備ごとに並べられる形（下絵で描く図〈plot::has〉も。ほかの形は後の段）
+const FACET_OK: [&str; 13] =
+    ["kpi", "none", "bar", "column", "lollipop", "time", "line", "area", "combo", "stackarea", "bubble", "longterm", "capacity"];
 
 /// 基準線の名前の幅を測って入れる。
 fn name_refs(t: &mut super::trend::Trend, measure: Measure) {
@@ -303,7 +305,7 @@ pub fn fig(p: &Value, d: &Value, (w, h): (f32, f32), meta: &str, srcs: &[Value],
     let visual = s(p, "visual");
     let mut foot = String::new();
     if d["facets"].is_array() {
-        if !FACET_OK.contains(&visual) {
+        if !FACET_OK.contains(&visual) && !super::plot::has(visual) {
             return (Body::Later("設備ごとに並べる".into()), foot);
         }
         let f = facet::facets(p, d, w, h, |one, a, cw, ch| {
@@ -316,7 +318,7 @@ pub fn fig(p: &Value, d: &Value, (w, h): (f32, f32), meta: &str, srcs: &[Value],
             // 組んでいる間に縮めた分も、図の高さの割合で分ける（小さい図の凡例が、縮めた間だけ消えた）
             fig(one, a, ((cw - facet::PAD_W).max(60.), (ch - facet::PAD_H).max(40.)), "", srcs, measure)
         });
-        foot = f.more.clone();
+        foot = if super::plot::has(visual) { super::plot::fit_note(f.more.clone(), w, measure) } else { f.more.clone() };
         return (Body::Facets(f), foot);
     }
     let marked = super::ptable::partial_mark(d, if visual == "none" { "\n" } else { " " });
@@ -341,7 +343,7 @@ pub fn fig(p: &Value, d: &Value, (w, h): (f32, f32), meta: &str, srcs: &[Value],
             Body::Bars(b, l)
         }
         // 時系列を選んでも行の 1 段目が時の段でなければ縦棒（今の画面と同じ）
-        "column" | "time" if visual == "column" || !super::trend::is_time(d) => {
+        "column" | "lollipop" | "time" if visual != "time" || !super::trend::is_time(d) => {
             let (mut t, note) = super::column::column(p, d, w, h, measure);
             name_refs(&mut t, measure);
             foot = note;
@@ -403,6 +405,12 @@ pub fn fig(p: &Value, d: &Value, (w, h): (f32, f32), meta: &str, srcs: &[Value],
             foot = board::more_text(&b, &f);
             let ws = board::table_widths(&b, &f, w, measure);
             Body::Board(b, f, ws)
+        }
+        v if super::plot::has(v) => {
+            let (t, note) = super::plot::plot(p, d, w, h, measure);
+            // 並べた小さな図の知らせは、まとめた後にパネルの幅で見る
+            foot = if p["_many"] == true { note } else { super::plot::fit_note(note, w, measure) };
+            Body::Plot(t)
         }
         v => Body::Later(panel::visual_name(v).to_string()),
     };

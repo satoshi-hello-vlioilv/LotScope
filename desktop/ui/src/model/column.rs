@@ -2,7 +2,9 @@
 //! 行の葉ごとに、列の葉（無ければ 1 つの値）の棒を横に並べる。時系列を選んでも行の 1 段目が時の段でないときの形でもある
 //! （今の画面と同じ）。描く物の形は時の縦棒（trend::Trend）と同じで、描く側（view::panel の trend）も同じ。
 
-use super::panel::{arr, axis_fs, bar_scale, cell, frac_of, is_pct, js_len, label, label_fmt, label_mode, num_of, panel_fmt, ref_lines, s};
+use super::panel::{
+    arr, axis_fs, bar_scale, cell, frac_of, is_pct, js_len, label, label_fmt, label_mode, num_of, panel_fmt, ref_lines, s, tight_range,
+};
 use super::screen::Measure;
 use super::trend::{self, cat_axis, fr_of, head_fmt, in_fit, DotForm, Key, Leg, LegMark, Shape, Text, Trend, TrendLayout, LEGEND_H};
 use super::{fmt, series};
@@ -102,7 +104,9 @@ pub(super) fn span_rows(panel: &Value, d: &Value, rows: &[Vec<String>]) -> Vec<V
 pub fn column(panel: &Value, d: &Value, w: f32, h: f32, measure: Measure) -> (Trend, String) {
     let fm = &panel["fmt"];
     let ms = arr(&d["measures"]);
-    let own = s(panel, "visual") == "column";
+    // ロリポップは、棒の代わりに線と点で描く縦棒（軸・札・凡例の決まりは同じ）
+    let lolli = s(panel, "visual") == "lollipop";
+    let own = lolli || s(panel, "visual") == "column";
     let cols = series::col_leaves(d);
     // 入る数だけ描く（1 本 26px まで）。時系列の代わりのときは 80 本までで、縦棒で描くわけも言う
     let fit = if own { (((w - 54.) / 26.).floor() as usize).max(2) } else { MAX_ROWS };
@@ -174,7 +178,14 @@ pub fn column(panel: &Value, d: &Value, w: f32, h: f32, measure: Measure) -> (Tr
     // 上の段の帯があれば日付は帯ごとに数え始め、もう少し立てれば全部入るなら 60° に
     let starts: Vec<usize> = bands.iter().map(|b| b.0).collect();
     let axis = |rot: u16| cat_axis(&names, pl, iw, h, fs, rot, &starts, measure);
-    let mut ca = axis(trend::x_rot(fm));
+    // ロリポップは、縦の棒の図（積み上げ・滝）と同じく、横の字が切れない左の端を探す
+    let (pl, mut ca) = if lolli && bands.is_empty() {
+        trend::roomy_axis(&names, (pl, w - pr), (h, fs), trend::x_rot(fm), &starts, measure)
+    } else {
+        (pl, axis(trend::x_rot(fm)))
+    };
+    let iw = w - pl - pr;
+    let gw = iw / n.max(1) as f32;
     if !bands.is_empty() && ca.every > 1 && trend::x_rot(fm) == 0 {
         ca = Some(axis(60)).filter(|c| c.every == 1).unwrap_or(ca);
     }
@@ -206,13 +217,19 @@ pub fn column(panel: &Value, d: &Value, w: f32, h: f32, measure: Measure) -> (Tr
     }
     let vals: Vec<Vec<f64>> = values_of(d, rows, &list, j).into_iter().map(|r| r.into_iter().map(|v| v.unwrap_or(0.)).collect()).collect();
     let span: Vec<f64> = values_of(d, &span_rows(panel, d, rows), &list, j).into_iter().flatten().flatten().collect();
-    let (lo, max, zero) = bar_scale(fm, span.iter().copied());
+    let (lo, mut max, zero) = bar_scale(fm, span.iter().copied());
+    if lolli && lo >= 0. {
+        // ロリポップの上の端は、積み上げ・滝グラフと同じ決まり（形を替えても目盛りが変わらない）
+        max = tight_range(fm, span.iter().copied().fold(0., f64::max), span.iter().all(|v| v.fract() == 0.)).1;
+    }
     let row_c = if k == 1 { series::row_colors(panel, d) } else { None };
     let lf = label_fmt(fm, &ms[j]);
     let nf = fmt::Fm { suffix: lf.suffix.clone(), ..panel_fmt(fm) };
     let base = pt + ih;
     let z0 = base - ih * zero;
     let (mut shapes, mut insides, mut cands) = (Vec::new(), Vec::new(), Vec::new());
+    // 点に掛からないように、札をその分だけ離す
+    let off = if lolli { (bw / 3.).clamp(3., 7.) + 1. } else { 0. };
     for (i, p) in rows.iter().enumerate() {
         let name = series::leaf_name(d, p, 0);
         for (q, b) in list.iter().enumerate() {
@@ -227,21 +244,19 @@ pub fn column(panel: &Value, d: &Value, w: f32, h: f32, measure: Measure) -> (Tr
                 .or_else(|| row_c.as_ref().and_then(|c| c.iter().find(|(m, _)| *m == name)).map(|c| c.1))
                 .unwrap_or(b.color);
             let who = if k > 1 { format!("{name} / {}", b.name) } else { name.clone() };
-            shapes.push(Shape::Rect {
-                x,
-                y: end.min(z0),
-                w: bw,
-                h: len,
-                color,
-                op: 1.,
-                key: Some(Key { r: p.clone(), c: b.c.clone(), m: j }),
-                title: format!("{who}: {}", fmt::num(v)),
-                styled: true,
-            });
-            let txt = lf.tag(v);
+            let key = Some(Key { r: p.clone(), c: b.c.clone(), m: j });
+            let title = format!("{who}: {}", fmt::num(v));
             let mid = x + bw / 2.;
+            if lolli {
+                let r = (bw / 3.).clamp(3., 7.);
+                shapes.push(Shape::Line { pts: vec![(mid, z0), (mid, end)], color, width: 2., dash: false, halo: false, styled: false });
+                shapes.push(Shape::Dot { x: mid, y: end, r, color, form: DotForm::Full, key, title });
+            } else {
+                shapes.push(Shape::Rect { x, y: end.min(z0), w: bw, h: len, color, op: 1., key, title, styled: true });
+            }
+            let txt = lf.tag(v);
             // 棒の中に入る棒は中だけ・入らない棒は上（同じ数を 2 つ書かない）
-            if inside && v != 0. && len >= 16. && in_fit(&txt, bw) {
+            if inside && !lolli && v != 0. && len >= 16. && in_fit(&txt, bw) {
                 insides.push(Text {
                     text: txt,
                     x: mid,
@@ -261,7 +276,7 @@ pub fn column(panel: &Value, d: &Value, w: f32, h: f32, measure: Measure) -> (Tr
                 cands.push((
                     shapes.len() - 1,
                     v,
-                    Text { text: txt, x: mid, y: end + if neg { 13. } else { -4. }, color: None, inside: false, plate: false },
+                    Text { text: txt, x: mid, y: end + if neg { 13. + off } else { -4. - off }, color: None, inside: false, plate: false },
                 ));
             }
         }
@@ -271,7 +286,14 @@ pub fn column(panel: &Value, d: &Value, w: f32, h: f32, measure: Measure) -> (Tr
     refs.iter_mut().for_each(|r| (r.segs, r.tx, r.ty) = (vec![(pl, w - pr)], w - pr - 2., r.at - 4.));
     // 上の段（設備など）の境の点線と名前（月で区切った日の図と同じ見た目。帯に 1 字も入らなければ名前は出さない）
     let seps: Vec<f32> = bands.iter().skip(1).map(|b| pl + gw * b.0 as f32).collect();
+    let asked = cands.len();
     let labels = pick_labels(cands, &shapes, &seps);
+    // ロリポップで隣の点と重なって書けない数があれば、そう言う（点は棒より細く、抜けた所が数の無い点に見える）
+    let note = match note.as_str() {
+        _ if !lolli || labels.len() == asked => note,
+        "" => super::plot::NARROW_DOT.to_string(),
+        x => format!("{x}・{}", super::plot::NARROW_DOT),
+    };
     let months = bands
         .iter()
         .filter_map(|(a, b, name)| {
@@ -281,7 +303,10 @@ pub fn column(panel: &Value, d: &Value, w: f32, h: f32, measure: Measure) -> (Tr
         })
         .collect();
     let whole = trend::whole_top(span.iter().copied(), max, lo);
-    let ticks = fr_of(ih, whole).iter().map(|f| (*f, head_fmt(&nf, lo, max, *f))).collect();
+    let ticks = if lolli { super::plot::Draw::steps(ih, (lo, max), whole) } else { fr_of(ih, whole) }
+        .iter()
+        .map(|f| (*f, head_fmt(&nf, lo, max, *f)))
+        .collect();
     (
         Trend {
             empty: false,
@@ -340,6 +365,14 @@ fn pick_labels(mut cands: Vec<(usize, f64, Text)>, bars: &[Shape], seps: &[f32])
         let gap = if own { 0. } else { 2. };
         let on_bar = bars.iter().enumerate().any(|(j, b)| match b {
             Shape::Rect { x, y, w, h, .. } => j != *id && *h > 0. && hit((*x, x + w, *y, y + h), gap),
+            // ロリポップ: 隣の点・棒に掛かる数は書かない（点が隠れ、どの点の数か分からない）
+            Shape::Dot { x, y, r, .. } => j != *id && hit((x - r, x + r, y - r, y + r), 0.),
+            Shape::Line { pts, .. } => {
+                pts.iter().all(|p| p.0 == pts[0].0) && j + 1 != *id && {
+                    let (a, b) = pts.iter().fold((f32::MAX, f32::MIN), |q, p| (q.0.min(p.1), q.1.max(p.1)));
+                    hit((pts[0].0 - 1., pts[0].0 + 1., a, b), 0.)
+                }
+            }
             _ => false,
         });
         if on_bar || placed.iter().any(|b| hit(*b, 4.)) || (t.x - mid).abs() > 3. {
@@ -380,6 +413,28 @@ mod tests {
                 _ => None,
             })
             .collect()
+    }
+
+    /// ロリポップの数は、隣の系列の点と棒に掛けない（点が隠れ、どの点の数か分からない）。抜けた分は、そう言う。
+    #[test]
+    fn dots_are_not_covered_by_numbers() {
+        let kinds: Vec<String> = (0..7).map(|i| format!("種{i}")).collect();
+        let mut cells = Vec::new();
+        for r in 0..8 {
+            cells.extend(kinds.iter().enumerate().map(|(i, k)| json!({"r": [format!("設{r}")], "c": [k], "v": [20 + (i * 2 + r) % 5]})));
+        }
+        let rows: Vec<String> = (0..8).map(|r| format!("設{r}")).collect();
+        let d = json!({"cells": cells, "dims": {"rows": [{"column": "@equip"}], "cols": [{"column": "区分"}]}, "measures": [{"agg": "count"}], "orders": [rows, kinds]});
+        let (t, note) = column(&json!({"visual": "lollipop", "source": "work", "fmt": {"labels": "top"}}), &d, 700., 300., &estimate);
+        assert!(note.contains(super::super::plot::NARROW_DOT) && t.labels.len() > 4, "{note} {}", t.labels.len());
+        for l in &t.labels {
+            let half = l.text.len() as f32 * 3.2;
+            let over = t
+                .shapes
+                .iter()
+                .any(|s| matches!(s, Shape::Dot { x, y, r, .. } if (x - l.x).abs() < half + r && y + r > l.y - 9. && y - r < l.y + 1.));
+            assert!(!over, "{}", l.text);
+        }
     }
 
     #[test]
@@ -490,13 +545,15 @@ mod tests {
             "cells": cells, "measures": [{"agg": "count", "column": ""}], "orders": [["CR1", "DL2"], ["A1100", "A3004"], cs],
             "dims": {"rows": [{"column": "設備"}, {"column": "合金"}], "cols": [{"column": "不良名"}]}
         });
-        let of = |list: bool| column(&json!({"visual": "column", "list": list}), &d, 600., 300., &estimate).0;
-        let (near, far) = (of(true), of(false));
+        let of = |list: bool, w: f32| column(&json!({"visual": "column", "list": list}), &d, w, 300., &estimate).0;
+        let (near, far) = (of(true, 500.), of(false, 600.));
         assert_eq!(near.months.iter().map(|m| m.1.as_str()).collect::<Vec<_>>(), ["CR1", "DL2"]);
         assert!(near.xticks.iter().all(|t| !t.contains("CR1")) && near.xticks[0].starts_with("A1100"), "{:?}", near.xticks);
         assert_eq!((near.legend.len() + near.legend_more.concat().len(), near.h), (8, 300. - 2. * LEGEND_H));
         assert!(!near.legend.is_empty() && near.legend_more.len() == 1);
         assert_eq!((far.legend.len(), far.legend_more.len(), far.months.len()), (8, 0, 0), "ダッシュボードは今までどおり");
+        let one = of(true, 600.);
+        assert_eq!((one.legend.len(), one.legend_more.len()), (8, 0), "最後の 1 つだけなら、詰めて 1 段に");
     }
 
     /// 目盛りの字が切れる細かさでは、いちばん下の段を書かず、まとまりの名前を 1 回ずつ書く（わけも言う）。

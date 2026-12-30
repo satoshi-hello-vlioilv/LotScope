@@ -11,6 +11,7 @@
   "use strict";
   const { esc } = TPA;
   // 系列の色。ダッシュボードのパネルは draw の ctx.colors で替える（データの種類の色。描く間だけ差し替える: draw）
+  const REST = "#a9b4be";   // 「その他」の色
   let COLORS = ["#b5822a", "#2f7d78", "#4a62b0", "#c9564a", "#7658ae", "#5c8a2a", "#1f6aa8", "#8a5f18", "#5a6f77", "#d35d8e", "#0d8191", "#a5372c"];
   const ALERT = "#c9564a", WARN = "#b5822a", MUTED = "#6b7680", INK = "#33404d";
   const ADDITIVE = new Set(["count", "lots", "sum", "n"]);
@@ -188,7 +189,7 @@
   const cof = (name, fallback) => { const c = (F.colors && F.colors[name]) || fallback; if (USED && !USED.has(name)) USED.set(name, c); return c; };
   /** 縦軸の上の端（書式の ymax か、きりの良い最大）と下の端（ymin か 0）。基準線も入る高さにする（前は目標 20 の線が上の端〈6〉に貼り付き、目標が 6 に見えた。版 3.188.0） */
   const refTop = (v) => Math.max(v, ...(F.refs || []).map((r) => +r.value || 0));
-  const topOf = (v) => (F.ymax != null ? F.ymax : niceMax(refTop(v)));
+  const topOf = (v) => (F.ymax != null && (F.ymax > 0 || v <= 0) ? F.ymax : niceMax(refTop(v)));
   const lowOf = (top) => (F.ymin != null && F.ymin < top ? F.ymin : 0);
   /** 範囲の目盛り（管理図・箱ひげ・散布図）に書式の縦軸の範囲を当てる */
   function rangeFix(r) {
@@ -985,56 +986,86 @@
   /** パレート図: 行の葉を値の大きい順に並べた棒と、累積の割合の折れ線（右の目盛り 0〜100%）・80% の線。
       描き切れない分（下位）は「その他」にまとめて最後に（足し上げる値のときだけ。平均などは足せないので先頭だけ） */
   function paretoChart(ctx) {
-    const { m, d, s, W, H } = ctx, j = chartAt(ctx), add = ADDITIVE.has(d.measures[j].agg);
-    let items = dataRows(m).map((r) => ({ name: m.rowName(r), v: m.value(r, ALL, j) || 0 })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
+    const { m, d, s, W, H } = ctx, j = chartAt(ctx), add = sumsUp(d.measures[j]);
+    const own = dataRows(m).map((r) => ({ name: m.rowName(r), v: m.value(r, ALL, j) || 0, path: r.path }));
+    let items = own.filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
+    const all = kindsOf(d, own.length), kinds = all > own.length ? all : items.length;
     if (!items.length) return empty("パレート図にできる値（0 より大きい値）がありません。");
     const pl = pad(ctx, 60, 44), pr = pad(ctx, 56, 44), pt = LBL.top ? 24 : 14, iw = W - pl - pr;
     const K = Math.min(items.length, Math.max(5, Math.min(30, Math.floor(iw / 38))));
-    const total = items.reduce((a, x) => a + x.v, 0);
-    if (items.length > K) items = add ? items.slice(0, K - 1).concat([{ name: `その他（${items.length - K + 1} 件）`, v: items.slice(K - 1).reduce((a, x) => a + x.v, 0), rest: true }]) : items.slice(0, K);
+    const sum = items.reduce((a, x) => a + x.v, 0), more = unseen(ctx, j, own.length, sum), total = sum + (more ? more.v : 0);
+    items = add ? tail(items, K, more) : items.slice(0, K);
     let cum = 0;
     items.forEach((x) => { cum += x.v; x.cum = cum / total; });
     const cat = catAxis(items.map((x) => x.name), iw, H, ctx), pb = pad(ctx, 56, 30) + cat.extra, ih = H - pt - pb;
-    const max = niceMax(items[0].v), n = items.length, gw = iw / n, bw = Math.max(4, Math.min(48, gw * 0.78));
+    const max = F.ymax > 0 ? F.ymax : niceMax(items[0].v), n = items.length, gw = iw / n, bw = Math.max(4, Math.min(48, gw * 0.78));
     const y = (v) => pt + ih * (1 - v / max), yp = (p) => pt + ih * (1 - p);
     let g = axisY(pl, pt, ih, max, false, W - pr + 56, COLORS[0]);
-    [0, 0.25, 0.5, 0.75, 1].forEach((f) => { g += `<text x="${W - pr + 6}" y="${yp(f) + 4}" class="pv-ax" fill="${COLORS[1]}">${f * 100}%</text>`; });
-    g += `<line x1="${pl}" x2="${W - pr}" y1="${yp(0.8)}" y2="${yp(0.8)}" class="pv-p80"/><text x="${W - pr - 4}" y="${yp(0.8) - 4}" text-anchor="end" class="pv-ax pv-p80-t">80%</text>`;
+    if (add) [0, 0.25, 0.5, 0.75, 1].filter((f) => Math.abs(f - 0.8) * ih >= 14).forEach((f) => {
+      g += `<text x="${W - pr + 6}" y="${yp(f) + 4}" class="pv-ax" fill="${COLORS[1]}">${f * 100}%</text>`; });      // 80% と字が重なる目盛りは書かない
+    if (add) g += `<line x1="${pl}" x2="${W - pr}" y1="${yp(0.8)}" y2="${yp(0.8)}" class="pv-p80"/><text x="${W - pr + 6}" y="${yp(0.8) + 4}" class="pv-ax pv-p80-t">80%</text>`;
     const k80 = items.findIndex((x) => x.cum >= 0.8 - 1e-9);
+    // 目盛りは項目の大きさで決めるので、まとめた「その他」が目盛りを超えたら上まで描いて切れ目を入れ、数は棒の中に（前は図の上へはみ出した）
+    const broken = items.some((x) => x.rest && x.v > max);
     items.forEach((x, i) => {
-      const cx = pl + gw * (i + 0.5);
-      g += `<rect x="${cx - bw / 2}" y="${y(x.v)}" width="${bw}" height="${pt + ih - y(x.v)}" fill="${x.rest ? "#a9b4be" : cof(x.name, COLORS[0])}" opacity="${i <= k80 || x.rest ? 1 : 0.55}"><title>${esc(x.name)}: ${esc(fmt(x.v))}（${pct(x.v / total)}・累積 ${pct(x.cum)}）</title></rect>`;
+      const cx = pl + gw * (i + 0.5), over = x.v > max;
+      g += `<rect x="${cx - bw / 2}" y="${y(Math.min(x.v, max))}" width="${bw}" height="${pt + ih - y(Math.min(x.v, max))}" fill="${x.rest ? REST : cof(x.name, COLORS[0])}" opacity="${!add || i <= k80 || x.rest ? 1 : 0.55}"${x.rest ? "" : drA(x.path, [], j)}><title>${esc(x.name)}: ${esc(fmt(x.v))}${add ? `（${pct(x.v / total)}・累積 ${pct(x.cum)}）` : ""}</title></rect>`;
       if (i % cat.every === 0) g += cat.text(i, cx, H - pb + 16);
-      if (LBL.top) g += `<text x="${cx}" y="${y(x.v) - 5}" text-anchor="middle" class="pv-vl">${esc(lf(x.v))}</text>`;
-      if (LBL.inside && pt + ih - y(x.v) >= 16 && bw >= lf(x.v).length * 6.2 + 2) g += `<text x="${cx}" y="${y(x.v) + 13}" text-anchor="middle" class="pv-vl pv-in">${esc(lf(x.v))}</text>`;
+      if (over) {
+        g += `<line x1="${cx - bw / 2 - 2}" x2="${cx + bw / 2 + 2}" y1="${pt + 17}" y2="${pt + 11}" stroke="var(--surface)" stroke-width="3"/>`;
+      }
+      // まとめた「その他」の値は棒の下の方に（棒の上は累積の線が通る）。幅が足りなければ線の点の上
+      if (x.rest) {
+        const low = ih >= 24 && textW(lf(x.v), 12) <= gw - 4;
+        if (LBL.top || LBL.inside) g += `<text x="${cx}" y="${low ? pt + ih - 8 : pt - 9}" text-anchor="middle" class="pv-vl">${esc(lf(x.v))}</text>`;
+        return;
+      }
+      const inside = LBL.inside && pt + ih - y(x.v) >= 16 && bw >= lf(x.v).length * 6.2 + 2;      // 中に入る棒は中だけ（同じ数を 2 つ書かない。縦棒と同じ）
+      if (LBL.top && !inside) g += `<text x="${cx}" y="${y(x.v) - 5}" text-anchor="middle" class="pv-vl">${esc(lf(x.v))}</text>`;
+      if (inside) g += `<text x="${cx}" y="${y(x.v) + 13}" text-anchor="middle" class="pv-vl pv-in">${esc(lf(x.v))}</text>`;
     });
-    g += `<path d="${items.map((x, i) => `${i ? "L" : "M"}${(pl + gw * (i + 0.5)).toFixed(1)},${yp(x.cum).toFixed(1)}`).join("")}" fill="none" stroke="${COLORS[1]}" stroke-width="2.2"/>`;
-    items.forEach((x, i) => { g += `<circle cx="${pl + gw * (i + 0.5)}" cy="${yp(x.cum)}" r="3" fill="#fff" stroke="${COLORS[1]}" stroke-width="1.8"><title>累積 ${pct(x.cum)}</title></circle>`; });
+    if (add) g += `<path d="${items.map((x, i) => `${i ? "L" : "M"}${(pl + gw * (i + 0.5)).toFixed(1)},${yp(x.cum).toFixed(1)}`).join("")}" fill="none" stroke="${COLORS[1]}" stroke-width="2.2"/>`;
+    if (add) items.forEach((x, i) => {
+      g += `<circle cx="${pl + gw * (i + 0.5)}" cy="${yp(x.cum)}" r="3" fill="#fff" stroke="${COLORS[1]}" stroke-width="1.8"><title>累積 ${pct(x.cum)}</title></circle>`; });
     g += `<line x1="${pl}" x2="${W - pr}" y1="${pt + ih}" y2="${pt + ih}" class="pv-axis"/>`;
-    const note = `<small class="pv-cnote">大きい順・上位 ${k80 + 1} 件で ${pct(items[k80].cum)}（濃い棒）${add ? "" : "・平均などは足せないので、その他にまとめません"}</small>`;
-    return { svg: svgOf(W, H, g, "パレート図"), legend: legendHtml([[ctx.measName(d.measures[j]), COLORS[0], "bar"], ["累積の割合（右）", COLORS[1], "line"]]) + note };
+    // 全部の棒が濃いときは「上位 4 件で 100%」と言わない（上位を選ぶ役に立たない）
+    const upTo = !add ? "" : items[k80].rest ? `・上位 ${k80} 件で ${pct(k80 ? items[k80 - 1].cum : 0)}（80% には届きません）`
+      : k80 + 1 < items.length ? `・上位 ${k80 + 1} 件で ${pct(items[k80].cum)}（濃い棒）` : "";
+    const why = add ? untold(ctx, j, total, own.some((x) => x.v < 0), own.length)
+      : [kinds > items.length ? `上位 ${items.length} / ${kinds} 件` : "", `${noSumName(d.measures[j])}は足せないので、累積の割合は出しません`];
+    // 上位 n を決めた図は、その n 件で割る。全部の中の割合と読まれないように言う（「大きい順に 3 / 15 行を…」がパネルの下に出るので、並びは繰り返さない）
+    const some = +s.top > 0 && own.length < d.cells.filter((c) => c.r.length === m.nr && !c.c.length).length;
+    const say = joinNote([some && s.sort === "desc" ? upTo.replace(/^・/, "") : `大きい順${upTo}`, some && add ? "割合は、描いた分の中で" : "",
+      items.some((x) => !x.rest && x.v > max) ? PAST : broken ? "その他の棒は途中まで" : "",
+      F.ymin > 0 ? "縦軸は 0 から（最小は使いません）" : "", ...why, picked(ctx)]), note = `<small class="pv-cnote">${say}</small>`;
+    return { svg: svgOf(W, H, g, "パレート図"), legend: legendHtml([[ctx.measName(d.measures[j]), COLORS[0], "bar"], ...(add ? [["累積の割合（右）", COLORS[1], "line"]] : [])]) + note,
+      note: ctx.compact ? say : "" };
   }
 
   /** ウォーターフォール図（版 3.50.0。利用者の要望 2026-10-22 の 3）: 行の段の並びのまま、1 つ目の値（グラフにする値）を前の棒の終わりから
       積み増す（増えた分は上へ・減った分は下へ浮かせた棒）。足し上げる値（件数・ロット数・合計）なら、終わりに「計」の棒（0 から）を立てる。
       棒の間は細い点線で前の終わりとつなぐ。色は 増加・減少・計（書式の名前ごとの色で替えられる）。増減は棒の向きと数値ラベルの符号でも分かる */
+  /** 行が日付の順に並んでいるか（空欄は並びの端に来るので、日付の鍵だけで見る） */
+  const inDays = (xs) => { const ds = xs.map((x) => x.path[0]).filter((k) => /^\d/.test(k)); return ds.length > 0 && ds.every((k, i) => !i || ds[i - 1] <= k); };
   function waterfallChart(ctx) {
-    const { m, d, W, H } = ctx, j = chartAt(ctx), add = ADDITIVE.has(d.measures[j].agg) && !d.measures[j].show;
+    const { m, d, W, H } = ctx, j = chartAt(ctx), add = sumsUp(d.measures[j]);
     // 日付・作業日の段は、時系列と同じ短い形（9/21）で書く（長い形は斜めになり、隣の札や値の字に被った: 2026-10-pvdrag の作った後の採点）
     const x0 = d.dims.rows[0], tpart = m.nr === 1 && isTimeDim(x0) ? (x0.column === "@workday" ? ({ ym: "ym", year: "year" }[x0.part] || "date") : x0.part) : null;
     const nameOf = (r) => (tpart ? tickText(r.path[0], tpart) : m.rowName(r));
-    let items = dataRows(m).map((r) => ({ name: nameOf(r), v: m.value(r, ALL, j) })).filter((x) => typeof x.v === "number");
+    let items = dataRows(m).map((r) => ({ name: nameOf(r), v: m.value(r, ALL, j), path: r.path })).filter((x) => typeof x.v === "number");
     if (!items.length) return empty("ウォーターフォール図にできる値がありません。");
     const pl = pad(ctx, 64, 44), pr = pad(ctx, 20, 10), pt = LBL.top ? 26 : 14, iw = W - pl - pr;
     const K = Math.max(3, Math.min(40, Math.floor(iw / 30))) - (add ? 1 : 0);
-    if (items.length > K) {
-      const rest = items.slice(K - 1);
-      items = add ? items.slice(0, K - 1).concat([{ name: `その他（${rest.length} 件）`, v: rest.reduce((a, x) => a + x.v, 0), rest: true }]) : items.slice(0, K);
-    }
+    const more = add ? unseen(ctx, j, dataRows(m).length, items.reduce((a, x) => a + x.v, 0), true) : null;
+    if (items.length > K && add && !more && tpart && inDays(items)) {
+      // 日付の並びで入らないときは、新しい方を残して古い方をまとめる（前は先頭の古い日だけが残り、新しい日が「その他」に入った。版 3.219.0）
+      const old = items.slice(0, items.length - K + 1);
+      items = [{ name: `${old[old.length - 1].name} まで（${old.length} 件）`, v: old.reduce((a, x) => a + x.v, 0), rest: true }, ...items.slice(items.length - K + 1)];
+    } else items = add ? tail(items, K, more) : items.slice(0, K);
     let run = 0;
     const bars = items.map((x) => { const from = run; run += x.v; return { ...x, from, to: run, kind: x.v >= 0 ? "up" : "down" }; });
     if (add) bars.push({ name: "計", v: run, from: 0, to: run, kind: "total" });
-    const ends = bars.flatMap((b) => [b.from, b.to]), hi0 = Math.max(0, ...ends), lo0 = Math.min(0, ...ends);
+    const reach = bars.flatMap((b) => [b.from, b.to]), ends = [...reach, ...(ctx.extent || [])], hi0 = Math.max(0, ...ends), lo0 = Math.min(0, ...ends);
     const r = lo0 < 0 ? rangeFix(niceRange(lo0, hi0)) : null, top = r ? r.hi : topOf(hi0), lo = r ? r.lo : lowOf(top);
     const cat = catAxis(bars.map((b) => b.name), iw, H, ctx), pb = pad(ctx, 40, 24) + cat.extra, ih = H - pt - pb;
     const y = (v) => pt + ih * (1 - (v - lo) / ((top - lo) || 1)), n = bars.length, gw = iw / n, bw = Math.max(4, Math.min(56, gw * 0.7));
@@ -1045,22 +1076,25 @@
     const sign = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + lf(Math.abs(v));
     bars.forEach((b, i) => {
       const cx = pl + gw * (i + 0.5), y0 = y(Math.max(b.from, b.to)), y1 = y(Math.min(b.from, b.to)), h = Math.max(1, y1 - y0);
-      const word = b.kind === "total" ? "計" : b.kind === "up" ? "増加" : "減少";
-      g += `<rect class="pv-wf pv-wf-${b.kind}" x="${cx - bw / 2}" y="${y0}" width="${bw}" height="${h}" fill="${b.rest ? "#a9b4be" : col[b.kind]}" rx="1.5">`
-        + `<title>${esc(b.name)}: ${esc(b.kind === "total" ? fmt(b.v) : (b.v > 0 ? "+" : "") + fmt(b.v))}（${word}・${esc(fmt(b.from))} → ${esc(fmt(b.to))}）</title></rect>`;
+      const word = b.kind === "total" ? "計" : !b.v ? "増減なし" : b.kind === "up" ? "増加" : "減少";
+      g += `<rect class="pv-wf pv-wf-${b.kind}" x="${cx - bw / 2}" y="${y0}" width="${bw}" height="${h}" fill="${b.rest ? REST : col[b.kind]}" rx="1.5"${b.rest || !b.path ? "" : drA(b.path, [], j)}>`
+        + `<title>${esc(b.path && !b.rest ? m.rowName(b) : b.name)}: ${esc(b.kind === "total" ? fmt(b.v) : (b.v > 0 ? "+" : "") + fmt(b.v))}（${word}・${esc(fmt(b.from))} → ${esc(fmt(b.to))}）</title></rect>`;
       // 前の棒の終わり（＝この棒の始まり）とつなぐ点線
       if (i && b.kind !== "total") g += `<line x1="${cx - gw + bw / 2}" x2="${cx - bw / 2}" y1="${y(b.from)}" y2="${y(b.from)}" class="pv-wf-link"/>`;
       if (b.kind === "total" && i) g += `<line x1="${cx - gw + bw / 2}" x2="${cx - bw / 2}" y1="${y(b.to)}" y2="${y(b.to)}" class="pv-wf-link"/>`;
       if (i % cat.every === 0) g += cat.text(i, cx, H - pb + 16);
       const t = b.kind === "total" ? lf(b.v) : sign(b.v);
       // 値の字は増加・減少とも棒の上の端（減少の棒の下に置くと、横軸の札に被る）
-      if (LBL.top) g += `<text x="${cx}" y="${y0 - 5}" text-anchor="middle" class="pv-vl">${esc(t)}</text>`;
-      if (LBL.inside && h >= 16 && bw >= String(t).length * 6.2 + 2) g += `<text x="${cx}" y="${y0 + 13}" text-anchor="middle" class="pv-vl pv-in">${esc(t)}</text>`;
+      const inside = LBL.inside && h >= 16 && bw >= String(t).length * 6.2 + 2;
+      const low = b.rest && LBL.top && !inside && h >= 22 && textW(t, 12) + 6 <= gw * 1.3;      // まとめた分は棒の中へ（棒の上は「計」の字と重なる）
+      if (LBL.top && !inside) g += `<text x="${cx}" y="${low ? y1 - 8 : y0 - 5}" text-anchor="middle" class="pv-vl">${esc(t)}</text>`;
+      if (inside) g += `<text x="${cx}" y="${y0 + 13}" text-anchor="middle" class="pv-vl pv-in">${esc(t)}</text>`;
     });
     if (lo >= 0) g += `<line x1="${pl}" x2="${W - pr}" y1="${pt + ih}" y2="${pt + ih}" class="pv-axis"/>`;
     const legend = [["▲ 増加", col.up, "bar"], ["▼ 減少", col.down, "bar"]].concat(add ? [["計", col.total, "bar"]] : []);
-    const note = add ? "" : `${ctx.measName(d.measures[j])}は足し上げられないので、計の棒は出しません`;
-    return { svg: svgOf(W, H, g, "ウォーターフォール図"), legend: legendHtml(legend) + (note ? `<small class="pv-cnote">${esc(note)}</small>` : ""), note };
+    const cut = bars.some((b) => past(Math.max(b.from, b.to), top) || past(-Math.min(b.from, b.to), -lo)) ? PAST : "";
+    const note = joinNote([...(add ? untold(ctx, j, run, false, dataRows(m).length) : [`${ctx.measName(d.measures[j])}は足し上げられないので、計の棒は出しません`]), cut]);
+    return { svg: svgOf(W, H, g, "ウォーターフォール図"), legend: legendHtml(legend) + (note ? `<small class="pv-cnote">${esc(note)}</small>` : ""), note, reach };
   }
 
   /* ================= 長期推移・設備の実力（版 3.136.0。利用者の要望 2026-12-03） =================
@@ -1197,7 +1231,8 @@
       const pal = distinctColors([...COLORS].sort(), COLORS.length);
       const key = (nm) => String(nm).normalize("NFKC").toUpperCase(), byName = catColors(cs.map((c) => key(m.colName(c))).sort(), pal, 8);
       const series = cs.slice(0, lim).map((c) => { const nm = m.colName(c); return { name: nm, cp: c.path, mj: j, get: (r) => m.value(r, c, j), den: cap ? (r) => m.value(r, c, den) : null, color: cof(nm, CATF ? CATF(nm) : byName(key(nm))) }; });
-      if (!cap && cs.length > lim) series.push({ name: `その他（${cs.length - lim}）`, cp: null, mj: j, get: (r) => cs.slice(lim).reduce((a, c) => a + (m.value(r, c, j) || 0), 0), color: "#a9b4be" });
+      if (!cap && cs.length > lim) series.push({ name: `その他（${cs.length - lim}）`, cp: null, mj: j,
+        get: (r) => cs.slice(lim).reduce((a, c) => a + (m.value(r, c, j) || 0), 0), color: REST });
       return series;
     }
     if (cap) return [{ name: `${CAP_UNIT[o.per]}（${ctx.measName(d.measures[j])} ÷ ${CAP_BASE[o.per]}）`, cp: [], mj: j, get: (r) => m.value(r, ALL, j), den: (r) => m.value(r, ALL, den), color: cof(CAP_UNIT[o.per], COLORS[0]) }];
@@ -1376,18 +1411,32 @@
   function stackChart(ctx, share, horiz = false) {
     const { m, d, W, H } = ctx, data = dataRows(m).slice(0, 60), j = chartAt(ctx);
     let series;
+    if (m.nc && !sumsUp(d.measures[j], true)) return noShare(d.measures[j], "積み上げ", "積み上げ（内訳）は、足し上げる値（件数・ロット数・合計）で描けます。平均・最小・最大は割合にできません。");
     if (m.nc) {
       const cs = m.cols.filter((c) => c.type === "data");
       series = cs.slice(0, 12).map((c, k) => { const nm = m.colName(c); return { name: nm, cp: c.path, mj: j, get: (r) => m.value(r, c, j) || 0, color: cof(nm, CATF ? CATF(nm) : COLORS[(RANK(nm, k) + OFF) % COLORS.length]) }; });
-      if (cs.length > 12) series.push({ name: `その他（${cs.length - 12}）`, get: (r) => cs.slice(12).reduce((a, c) => a + (m.value(r, c, j) || 0), 0), color: "#a9b4be" });
+      const kinds = (d.truncated || {}).cols || 0;
+      // 答えの列は先頭の種類だけ。来た列だけを足すと、棒の計が隣の表の総計と合わない（版 3.219.0）
+      if (kinds > cs.length && sumsUp(d.measures[j], true)) series.push({ name: `その他（${kinds - Math.min(cs.length, 12)}）`,
+        get: (r) => (m.value(r, ALL, j) || 0) - cs.slice(0, 12).reduce((a, c) => a + (m.value(r, c, j) || 0), 0), color: REST });
+      else if (cs.length > 12) series.push({ name: `その他（${cs.length - 12}）`,
+        get: (r) => cs.slice(12).reduce((a, c) => a + Math.max(0, m.value(r, c, j) || 0), 0), color: REST });      // 正と負を差し引くと、無い数になる
     } else {
-      const ms = d.measures.map((x, k) => [x, k]).filter(([x]) => ADDITIVE.has(x.agg));
-      series = (ms.length > 1 ? ms : [[d.measures[j], j]]).map(([x, k], i) => { const nm = ctx.measName(x); return { name: nm, cp: [], mj: k, get: (r) => m.value(r, ALL, k) || 0, color: cof(nm, COLORS[i % COLORS.length]) }; });
+      const ms = d.measures.map((x, k) => [x, k]).filter(([x]) => sumsUp(x));
+      series = (ms.length > 1 && ms.some(([, k]) => k === j) ? ms : [[d.measures[j], j]]).map(([x, k], i) => { const nm = ctx.measName(x);
+        return { name: nm, cp: [], mj: k, get: (r) => m.value(r, ALL, k) || 0, color: cof(nm, COLORS[i % COLORS.length]) }; });
     }
     const vals = data.map((r) => series.map((q) => Math.max(0, q.get(r)))), tops = vals.map((v) => v.reduce((a, b) => a + b, 0));
     const names = data.map((r) => catName(m, d, r));
     const max = share ? 1 : topOf(Math.max(0, ...tops)), lo = share ? 0 : lowOf(max);
-    const note = (series.length < 2 ? `<small class="pv-cnote">内訳を積むには、［列］に段を入れるか、足し上げる値（件数・ロット数・合計）を 2 つ以上にしてください</small>` : "")
+    const laps = d.measures[j].agg === "lots" && sumsUp(d.measures[j], true) && m.nc && data.some((r, i) => tops[i] > (m.value(r, ALL, j) ?? Infinity) + 0.5);
+    const left = m.nc && d.measures[j].agg === "lots" && ((d.truncated || {}).cols || 0) > m.cols.filter((c) => c.type === "data").length;
+    // まとめた列の負の値・来なかった列の負の計（ロット数の負の残りは、重なりの分）
+    const below = (r) => m.nc && (m.cols.filter((c) => c.type === "data").slice(12).some((c) => m.value(r, c, j) < 0)
+      || series.some((q) => q.color === REST && !q.cp && d.measures[j].agg !== "lots" && q.get(r) < -1e-6));
+    const why = joinNote([!m.nc && series.length > 1 ? "違う値を足して積んでいます" : "", laps ? LAPS : "", left ? "その他は、出したロットを除いた数です" : "",
+      data.some((r) => below(r) || series.some((q) => q.cp && q.get(r) < 0)) ? MINUS : "", !share && tops.some((v) => past(v, max)) ? PAST : "", lo > 0 ? LOW : ""]);
+    const note = (series.length < 2 ? `<small class="pv-cnote">［列］に段を入れると積めます</small>` : "") + (why ? `<small class="pv-cnote">${why}</small>` : "")
       + (dataRows(m).length > 60 ? '<small class="pv-cnote">先頭 60 件まで描いています</small>' : "");
     const kindName = `${share ? "100% " : ""}積み上げ${horiz ? "横" : ""}棒グラフ`;
     if (horiz) {
@@ -1412,15 +1461,15 @@
         series.forEach((q, k) => {
           const raw = vals[i][k], v = share ? raw / sum : raw; if (!raw) return;
           const x0 = xOf(base), x1 = xOf(base + v);
-          g += `<rect x="${x0}" y="${by}" width="${Math.max(0, x1 - x0)}" height="${bh}" fill="${q.color}" opacity=".9"${q.cp ? drA(r.path, q.cp, q.mj) : ""}><title>${esc(m.rowName(r))} / ${esc(q.name)}: ${esc(fmt(raw))}（${pct(raw / sum)}）</title></rect>`;
+          g += `<rect x="${x0}" y="${by}" width="${Math.max(0, x1 - x0)}" height="${bh}" fill="${q.color}" opacity=".9"${q.cp ? drA(r.path, q.cp, q.mj) : ""}><title>${esc(m.rowName(r))} / ${esc(q.name)}: ${esc(fmt(raw))}（${pct(raw / sum)}・計 ${esc(fmt(tops[i]))}）</title></rect>`;
           const t = share ? pct(raw / sum) : lf(raw);
-          if (inside && bh >= 12 && x1 - x0 >= textW(t) + 6) g += `<text x="${(x0 + x1) / 2}" y="${cy + 4}" text-anchor="middle" class="pv-vl pv-in">${esc(t)}</text>`;
+          if (inside && bh >= 12 && x1 - x0 >= textW(t) + 6) g += `<text x="${(x0 + x1) / 2}" y="${cy + 4}" text-anchor="middle" class="pv-vl${q.color === REST ? "" : " pv-in"}">${esc(t)}</text>`;
           base += v;
         });
         if (!share && tops[i] && (LBL.top || series.length > 1)) g += `<text x="${xOf(tops[i]) + 5}" y="${cy + 4}" class="${LBL.top ? "pv-vl" : "pv-ax"}">${esc(lf(tops[i]))}</text>`;
       });
       g += `<line x1="${pl}" x2="${pl}" y1="${pt}" y2="${H - pb}" class="pv-axis"/>` + (share ? "" : refLinesX(xOf, rt, H - pb, pl, pl + iw));
-      return { svg: svgOf(W, H, g, kindName), legend: legendHtml(series.map((q) => [q.name, q.color, "bar"])) + note };
+      return { svg: svgOf(W, H, g, kindName), legend: legendHtml(series.map((q) => [q.name, q.color, "bar"])) + note, note: ctx.compact ? why : "", reach: share ? null : tops };
     }
     const pl = pad(ctx, 60, 44), pr = pad(ctx, 20, 10), pt = LBL.top ? 22 : 12, iw = W - pl - pr, cat = catAxis(names, iw, H, ctx);
     const pb = pad(ctx, 56, 30) + cat.extra, ih = H - pt - pb, gw = iw / Math.max(data.length, 1), bw = Math.max(4, Math.min(56, gw * 0.72));
@@ -1433,29 +1482,68 @@
       series.forEach((q, k) => {
         const raw = vals[i][k], v = share ? raw / sum : raw; if (!raw) return;
         const y1 = yOf(base + v), y0 = yOf(base);
-        g += `<rect x="${cx - bw / 2}" y="${y1}" width="${bw}" height="${Math.max(0, y0 - y1)}" fill="${q.color}" opacity=".9"${q.cp ? drA(r.path, q.cp, q.mj) : ""}><title>${esc(m.rowName(r))} / ${esc(q.name)}: ${esc(fmt(raw))}（${pct(raw / sum)}）</title></rect>`;
+        g += `<rect x="${cx - bw / 2}" y="${y1}" width="${bw}" height="${Math.max(0, y0 - y1)}" fill="${q.color}" opacity=".9"${q.cp ? drA(r.path, q.cp, q.mj) : ""}><title>${esc(m.rowName(r))} / ${esc(q.name)}: ${esc(fmt(raw))}（${pct(raw / sum)}・計 ${esc(fmt(tops[i]))}）</title></rect>`;
         const t = share ? pct(raw / sum) : lf(raw);
-        if (inside && y0 - y1 >= 13 && bw >= t.length * 6.2 + 2) g += `<text x="${cx}" y="${(y0 + y1) / 2 + 4}" text-anchor="middle" class="pv-vl pv-in">${esc(t)}</text>`;
+        if (inside && y0 - y1 >= 13 && bw >= t.length * 6.2 + 2) g += `<text x="${cx}" y="${(y0 + y1) / 2 + 4}" text-anchor="middle" class="pv-vl${q.color === REST ? "" : " pv-in"}">${esc(t)}</text>`;
         base += v;
       });
       if (LBL.top && !share && tops[i]) g += `<text x="${cx}" y="${yOf(tops[i]) - 4}" text-anchor="middle" class="pv-vl">${esc(lf(tops[i]))}</text>`;
       if (i % cat.every === 0) g += cat.text(i, cx, H - pb + 16);
     });
     g += `<line x1="${pl}" x2="${W - pr}" y1="${pt + ih}" y2="${pt + ih}" class="pv-axis"/>` + (share ? "" : refLines(yOf, pl, W - pr, pt, pt + ih));
-    return { svg: svgOf(W, H, g, kindName), legend: legendHtml(series.map((q) => [q.name, q.color, "bar"])) + note };
+    return { svg: svgOf(W, H, g, kindName), legend: legendHtml(series.map((q) => [q.name, q.color, "bar"])) + note, note: ctx.compact ? why : "", reach: share ? null : tops };
+  }
+  /** 割合の形の、大きい順の残り: most を超える分を「その他」の 1 つにまとめる（計は全部の行の計のまま） */
+  /** 割合・内訳にできる値か: 足し上げる値で、表し方（累計・前との差など）を当てていない（足して全体になるのは総計・列の計に対する % だけ。版 3.219.0） */
+  // 割る数の名前（割った値は、行ごとに割る数が違うので足せない）。別のデータと合わせた計算（率・差など）の式の［ ］は、割る数でなく元の数の名前
+  const perOf = (x) => (x.role === "calc" ? "" : x.per || (/[[［]([^\]］]+)[\]］]/.exec(x.expr || "") || [])[1] || "");
+  /** 足して全体になる値か。across … 列の段を 1 本に積むか（「行の計に対する %」は 1 本の中で足せて、「列の計に対する %」は分母が違うので足せない） */
+  const sumsUp = (x, across = false) => ADDITIVE.has(x.agg) && !perOf(x) && ["", "pct_total", across ? "pct_row" : "pct_col"].includes(x.show || "");
+  const noSumName = (x) => (x.role === "calc" ? "計算（率・差など）の値" : perOf(x) ? "割った値" : ADDITIVE.has(x.agg) ? `表し方「${(SHOWS.find((q) => q[0] === x.show) || ["", ""])[1]}」の値` : "平均など");
+  const noShare = (x, name, text) => (perOf(x) ? empty(`${name}（内訳）は、「${perOf(x)}」で割った値では描けません（足しても全体になりません）。`)
+    : ADDITIVE.has(x.agg) ? empty(`${name}（内訳）は、${noSumName(x)}では描けません（足しても全体になりません）。`) : noSum(x, name, text));
+  /** 図の数の計が、表の数と違うわけ（重なりを含むロット数・描けない負の値）。total … 描いた数の計（版 3.219.0） */
+  const LOW = "軸の最小より下は描いていません";      // 積み上げは、下の種類が隠れる
+  const PAST = "軸の範囲を超える棒は途中まで", past = (v, top) => v > top + Math.abs(top) * 1e-3;      // 書式で決めた軸の範囲を、棒が超えた
+  const LAPS = "ロット数は重なりを含みます", MINUS = "0 より小さい値は描いていません";
+  function untold({ m, d }, j, total, minus, came = 0) {
+    const w = m.value(ALL, ALL, j), x = d.measures[j], few = x.agg === "lots" && kindsOf(d, came) > came;
+    const below = !few && sumsUp(x) && kindsOf(d, came) > came && typeof w === "number" && total - w > Math.abs(w) * 1e-9 + 1e-6;      // 来なかった行の計が負
+    return [x.agg === "lots" && !x.show && typeof w === "number" && total > w + 0.5 ? `${LAPS}・重複なしは ${fmt(w)}` : "",
+      few ? "行が多く、下位の分は実際より少なめです" : "", minus || below ? MINUS : ""];
+  }
+  /** 行の種類の本当の数（答えに来るのは 2,000 まで。n … 来た行の数） */
+  const kindsOf = (d, n) => (n >= 2000 ? Math.max(n, (d.truncated || {}).rows || 0) : n);
+  /** 行の種類が多すぎて答えに来なかった分（窓の答えは 2,000 種類まで）: 総計から来た行の計を引いた残りと種類の数。上位 n を決めた図には入れない */
+  function unseen({ m, d }, j, n, sum, signed = false) {
+    const kinds = kindsOf(d, n), v = (m.value(ALL, ALL, j) || 0) - sum;      // signed … 負の残りも返す（ウォーターフォール図。ロット数の負の残りは重なりの分）
+    return sumsUp(d.measures[j]) && kinds > n && (v > Math.abs(sum) * 1e-9 + 1e-6 || (signed && v < 0 && d.measures[j].agg !== "lots")) ? { v, n: kinds - n } : null;
+  }
+  /** 行の種類が多くて切れた答えから、大きい順に選んだとき（来なかった種類に、もっと大きい物があるかもしれない。版 3.219.0） */
+  const picked = ({ m, d }) => { const n = dataRows(m).length; return kindsOf(d, n) > n ? `大きい順は、並びの先頭 ${fmt(n)} 種類の中から` : ""; };
+  const joinNote = (xs) => xs.filter(Boolean).join("・");
+  /** ツリーマップの四角 1 つに要る広さ（これより狭い分は「その他」へ。段が 1 つなら字が短い）に入る数（版 3.219.0） */
+  const tileFit = (xs, total, W, H, need) => { const k = xs.findIndex((x) => (x.v / total) * W * H < need); return (k < 0 ? xs.length : k) + 1; };
+  function tail(xs, most, more = null) {
+    if (xs.length <= most && !more) return xs;
+    const rest = xs.slice(most - 1);
+    return [...xs.slice(0, most - 1), { name: `その他（${rest.length + (more ? more.n : 0)} 件）`, v: rest.reduce((a, x) => a + x.v, 0) + (more ? more.v : 0), rest: true }];
   }
   /** ドーナツ: 行の葉の割合（グラフにする値・列は全体）。大きい順に 9 つ＋その他。真ん中に合計 */
   function donutChart(ctx) {
     const { m, d, W, H } = ctx, j = chartAt(ctx);
-    if (!ADDITIVE.has(d.measures[j].agg)) return noSum(d.measures[j], "ドーナツ", "ドーナツ（内訳）は、足し上げる値（件数・ロット数・合計）で描けます。平均・最小・最大は割合にできません。");
-    let items = dataRows(m).map((r) => ({ name: m.rowName(r), v: m.value(r, ALL, j) || 0, path: r.path })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
+    if (!sumsUp(d.measures[j])) return noShare(d.measures[j], "ドーナツ", "ドーナツ（内訳）は、足し上げる値（件数・ロット数・合計）で描けます。平均・最小・最大は割合にできません。");
+    const own = dataRows(m).map((r) => ({ name: m.rowName(r), v: m.value(r, ALL, j) || 0, path: r.path }));
+    let items = own.filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
     if (!items.length) return empty("割合にできる値（0 より大きい値）がありません。");
-    const total = items.reduce((a, x) => a + x.v, 0);
-    if (items.length > 10) items = items.slice(0, 9).concat([{ name: `その他（${items.length - 9} 件）`, v: items.slice(9).reduce((a, x) => a + x.v, 0), rest: true }]);
+    const sum = items.reduce((a, x) => a + x.v, 0), more = unseen(ctx, j, own.length, sum), total = sum + (more ? more.v : 0);
+    const why = joinNote([...untold(ctx, j, total, own.some((x) => x.v < 0), own.length), picked(ctx)]);
+    // 小さなパネルでは、右の一覧に入る数まで分け、残りは「その他」1 つに（前は下の行が黙って切れた。版 3.219.0）
+    items = tail(items, ctx.compact ? Math.max(2, Math.min(10, Math.floor(H / 17))) : 10, more);
     const R = ctx.compact ? Math.max(20, Math.min(H / 2 - 6, W / 2 - 8, 160)) : Math.min(H / 2 - 12, 140), r0 = R * 0.58, cx = R + pad(ctx, 24, 8), cy = H / 2, w = cx + R + pad(ctx, 24, 8);
     let a = -Math.PI / 2, g = "";
     items.forEach((x, i) => {
-      x.color = x.rest ? "#a9b4be" : cof(x.name, ctx.rowColor ? ctx.rowColor(x.name) : COLORS[i % COLORS.length]);
+      x.color = x.rest ? REST : cof(x.name, ctx.rowColor ? ctx.rowColor(x.name) : COLORS[i % COLORS.length]);
       const da = (x.v / total) * Math.PI * 2, b = a + da, big = da > Math.PI ? 1 : 0;
       const p = (rad, ang) => `${(cx + rad * Math.cos(ang)).toFixed(2)},${(cy + rad * Math.sin(ang)).toFixed(2)}`;
       const path = items.length === 1 ? `M${p(R, 0)}A${R},${R} 0 1 1 ${p(R, Math.PI)}A${R},${R} 0 1 1 ${p(R, 0)}M${p(r0, 0)}A${r0},${r0} 0 1 0 ${p(r0, Math.PI)}A${r0},${r0} 0 1 0 ${p(r0, 0)}Z`
@@ -1466,7 +1554,8 @@
     });
     g += `<text x="${cx}" y="${cy - 4}" text-anchor="middle" class="pv-dtot">${esc(nf(total))}</text><text x="${cx}" y="${cy + 16}" text-anchor="middle" class="pv-ax">${esc(fitW(ctx.measName(d.measures[j]), Math.max(40, (Math.min(H / 2 - 6, w / 2 - 8, 160) - 18) * 2 - textW("の計"))))}の計</text>`;
     const side = `<div class="pv-dlist">${items.map((x) => `<div><i style="--c:${x.color}"></i><span title="${esc(x.name)}">${esc(x.name)}</span><b>${esc(fmt(x.v))}</b><small>${pct(x.v / total)}</small></div>`).join("")}</div>`;
-    return { svg: svgOf(w, H, g, "ドーナツグラフ"), legend: `<small class="pv-cnote">大きい順${items.some((x) => x.rest) ? "・10 位から下は「その他」" : ""}・合計 ${esc(fmt(total))}</small>`, side };
+    return { svg: svgOf(w, H, g, "ドーナツグラフ"), legend: `<small class="pv-cnote">大きい順${items.some((x) => x.rest) ? "・10 位から下は「その他」" : ""}・合計 ${esc(fmt(total))}${why ? `・${esc(why)}` : ""}</small>`,
+      side, note: ctx.compact ? why : "" };
   }
 
   /* ================= ばらつきを見る ================= */
@@ -1593,12 +1682,27 @@
 
   /* ================= 版 3.39.0 で足した形（利用者の要望 2026-10: バイオリン図・45度線管理図など、形を増やす） ================= */
   /** ツリーマップ: 行の葉の割合を、面積の四角で（大きい順に敷き詰める。squarified）。足し上げる値のとき。入る四角に名前と値 */
+  /** ツリーマップの四角: 行の depth 段目までで分け、名前の入らない小さい分は「その他」に。半分より多くが「その他」になるなら null（段が細かすぎる。版 3.219.0） */
+  function treeItems(ctx, j, depth) {
+    const { m, d, W, H } = ctx, by = new Map(), rows = dataRows(m), top = +ctx.s.top > 0;
+    rows.forEach((r) => { const p = r.path.slice(0, depth), k = p.join(SEP);
+      by.set(k, { path: p, sum: ((by.get(k) || {}).sum || 0) + (m.value(r, ALL, j) || 0), row: depth < m.nr ? { path: p } : r }); });
+    // 段を上げた分は、答えの中のその段の小計（ロット数は、葉を足すと重なりが入る）。上位 n の図は、その n 行の計
+    const own = [...by.values()].map((x) => ({ name: m.rowName(x.row), tag: catName(m, d, x.row), v: (top ? null : m.value(x.row, ALL, j)) ?? x.sum, path: x.path }));
+    const all = own.filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
+    if (!all.length) return { none: "割合にできる値（0 より大きい値）がありません。" };
+    const sum = all.reduce((a, x) => a + x.v, 0), more = unseen(ctx, j, rows.length, sum), total = sum + (more ? more.v : 0);
+    const items = tail(all, Math.min(60, tileFit(all, total, W, H, depth > 1 ? 2000 : 900)), more), last = items[items.length - 1];
+    if (more && depth < m.nr && last.rest) last.name = "その他";      // 来なかった分がまとめた段で何種類かは分からない
+    return last.rest && last.v / total > (depth > 1 ? 0.5 : 0.95) ? null : { items, total, minus: own.some((x) => x.v < 0), came: rows.length };
+  }
   function treemapChart(ctx) {
-    const { m, d, W, H } = ctx, j = chartAt(ctx);
-    if (!ADDITIVE.has(d.measures[j].agg)) return noSum(d.measures[j], "ツリーマップ", "ツリーマップ（内訳）は、足し上げる値（件数・ロット数・合計・個数）で描けます。");
-    const items = dataRows(m).map((r) => ({ name: m.rowName(r), v: m.value(r, ALL, j) || 0 })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v).slice(0, 60);
-    if (!items.length) return empty("割合にできる値（0 より大きい値）がありません。");
-    const total = items.reduce((a, x) => a + x.v, 0), rects = [];
+    const { m, d, W, H } = ctx, j = chartAt(ctx), nr = Math.max(1, m.nr);
+    if (!sumsUp(d.measures[j])) return noShare(d.measures[j], "ツリーマップ", "ツリーマップ（内訳）は、足し上げる値（件数・ロット数・合計・個数）で描けます。");
+    let depth = nr, got = null;
+    while (!(got = treeItems(ctx, j, depth)) && depth > 1) depth--;
+    if (!got || got.none) return empty(got ? got.none : "ツリーマップは、1 つずつが小さすぎて描けません。上位だけに絞るか、段を粗くしてください。");
+    const { items, total } = got, rects = [];
     // squarified: 短い辺に沿って、縦横の比が悪くならない間は同じ列に積む
     let box = { x: 0, y: 0, w: W, h: H }, rest = items.map((x) => ({ ...x, a: x.v / total * W * H }));
     const worst = (row, side) => { const s2 = row.reduce((a, x) => a + x.a, 0); return Math.max(...row.map((x) => Math.max(side * side * x.a / (s2 * s2), s2 * s2 / (side * side * x.a)))); };
@@ -1618,15 +1722,19 @@
     }
     let g = "";
     rects.forEach((x, i) => {
-      const c = cof(x.name, ctx.rowColor ? ctx.rowColor(x.name) : COLORS[i % COLORS.length]);
-      g += `<rect x="${x.x + 1}" y="${x.y + 1}" width="${Math.max(0, x.w - 2)}" height="${Math.max(0, x.h - 2)}" rx="3" fill="${c}" opacity=".9"><title>${esc(x.name)}: ${esc(fmt(x.v))}（${pct(x.v / total)}）</title></rect>`;
+      const c = x.rest ? REST : cof(x.name, ctx.rowColor ? ctx.rowColor(x.name) : COLORS[i % COLORS.length]);
+      g += `<rect x="${x.x + 1}" y="${x.y + 1}" width="${Math.max(0, x.w - 2)}" height="${Math.max(0, x.h - 2)}" rx="3" fill="${c}" opacity=".9"${x.rest || (depth < nr && +ctx.s.top > 0) ? "" : drA(x.path, [], j)}><title>${esc(x.name)}: ${esc(fmt(x.v))}（${pct(x.v / total)}）</title></rect>`;
       if (x.w >= 46 && x.h >= 30) {
-        g += `<text x="${x.x + 7}" y="${x.y + 18}" class="pv-tm">${esc(fitW(x.name, x.w - 12, 12, 800))}</text>`;
+        g += `<text x="${x.x + 7}" y="${x.y + 18}" class="pv-tm">${esc(fitW(x.tag || x.name, x.w - 12, 12, 800))}</text>`;
         const vt = `${nf(x.v)}・${pct(x.v / total)}`, vs = x.w - 14 >= vt.length * 6.6 ? vt : x.w - 14 >= nf(x.v).length * 6.6 ? nf(x.v) : "";
         if ((LBL.top || LBL.inside || !ctx.compact) && x.h >= 46 && vs) g += `<text x="${x.x + 7}" y="${x.y + 36}" class="pv-tm is-v">${esc(vs)}</text>`;
       }
     });
-    return { svg: svgOf(W, H, g, "ツリーマップ"), legend: `<small class="pv-cnote">面積＝${esc(ctx.measName(d.measures[j]))}・合計 ${esc(fmt(total))}${dataRows(m).length > 60 ? "・大きい順に 60 件まで" : ""}</small>` };
+    const up = depth < nr ? `細かすぎるので「${d.dims.rows.slice(0, depth).map(ctx.dimName).join(" / ")}」までで分けています` : "";
+    // 「面積＝」の断りは、ダッシュボードではパネルの下の知らせに（凡例の中の断りは出さないので、面積が何かを言えなかった。版 3.219.0。パレート図も）
+    const say = joinNote([`面積＝${ctx.measName(d.measures[j])}・合計 ${fmt(total)}`, up, items.some((x) => x.rest) ? "小さい分は「その他」に" : "",
+      ...untold(ctx, j, total, got.minus, got.came), picked(ctx)]);
+    return { svg: svgOf(W, H, g, "ツリーマップ"), legend: `<small class="pv-cnote">${esc(say)}</small>`, note: ctx.compact ? say : "" };
   }
   /** バイオリン図: 行の葉ごとの数の列の分布の形（サーバーの boxes の dens: 密度）を左右に映し、中に四分位の細い箱と中央値の点 */
   function violinChart(ctx) {
@@ -1794,7 +1902,7 @@
     // 節の位置（大きい順に上から。どの段も同じ縮尺: 段の数の多い所の隙間を引いた高さで決める）
     const maxN = Math.max(...nodes.map((mp) => mp.size)), scale = (ih - gap * (maxN - 1)) / total;
     const pos = nodes.map((mp, i) => { let y = pt; const out = new Map(); [...mp.entries()].sort((a, b) => (a[0] === OTHER) - (b[0] === OTHER) || b[1] - a[1]).forEach(([k, v]) => { out.set(k, { y, h: Math.max(1.5, v * scale), v, out: 0, in: 0 }); y += Math.max(1.5, v * scale) + gap; }); return out; });
-    const colorOf = (i, k) => (k === OTHER ? "#a9b4be" : cof(name(i, k), ctx.rowColor && i === 0 ? ctx.rowColor(name(i, k)) : COLORS[[...pos[i].keys()].indexOf(k) % COLORS.length]));
+    const colorOf = (i, k) => (k === OTHER ? REST : cof(name(i, k), ctx.rowColor && i === 0 ? ctx.rowColor(name(i, k)) : COLORS[[...pos[i].keys()].indexOf(k) % COLORS.length]));
     let g = lv.names.map((n, i) => `<text x="${xs[i] + nw / 2}" y="12" text-anchor="${i === 0 ? "start" : i === K - 1 ? "end" : "middle"}" class="pv-axn">${esc(fitW(n, K === 1 ? W : (W - labW * 2) / Math.max(1, K - 1), 12, 700))}</text>`).join("");
     // 帯（大きい物を先に描くと、小さい帯が上に見える）
     [...links.entries()].sort((a, b) => b[1] - a[1]).forEach(([key, v]) => {
