@@ -5,6 +5,7 @@
 use super::compose::{meas_head, meas_label};
 use super::panel::{arr, cat_colors_in, is_time_dim, js_sort, label, s};
 use serde_json::{Map, Value};
+use std::collections::{HashMap, HashSet};
 
 /// 足し上げる集計（ADDITIVE）。
 /// 足し上げる数え方（件数・ロット数・合計・n）。時の段では無い日を 0 にし、棒にできる（平均などは線）。
@@ -89,32 +90,38 @@ fn leaves(d: &Value, key: &str, n: usize, off: usize) -> Vec<Vec<String>> {
     if n == 0 {
         return Vec::new();
     }
-    let mut have: Vec<Vec<String>> = Vec::new();
-    for c in arr(&d["cells"]) {
-        let p: Vec<String> = arr(&c[key]).iter().map(|k| k.as_str().unwrap_or("").to_string()).collect();
-        if p.len() == n && !have.contains(&p) {
+    let mut seen: HashSet<Vec<&str>> = HashSet::new();
+    let mut have: Vec<Vec<&str>> = Vec::new();
+    for c in arr(&d["cells"]).iter().filter(|c| arr(&c[key]).len() == n) {
+        let p: Vec<&str> = arr(&c[key]).iter().map(|k| k.as_str().unwrap_or("")).collect();
+        if seen.insert(p.clone()) {
             have.push(p);
         }
     }
-    let rank = |p: &Vec<String>| {
-        p.iter()
-            .enumerate()
-            .map(|(i, k)| arr(&d["orders"][off + i]).iter().position(|o| o.as_str() == Some(k)).unwrap_or(usize::MAX))
-            .collect::<Vec<_>>()
+    // 段ごとの、鍵 → 並びの番号（同じ鍵が 2 つあれば先の番号）
+    let order = |i: usize| -> HashMap<&str, usize> {
+        arr(&d["orders"][off + i]).iter().enumerate().rev().filter_map(|(k, o)| Some((o.as_str()?, k))).collect()
     };
-    have.sort_by_cached_key(rank);
-    have
+    let orders: Vec<_> = (0..n).map(order).collect();
+    have.sort_by_cached_key(|p| p.iter().zip(&orders).map(|(k, o)| o.get(k).copied().unwrap_or(usize::MAX)).collect::<Vec<_>>());
+    have.into_iter().map(|p| p.into_iter().map(String::from).collect()).collect()
 }
 
 /// 行の葉を、グラフと同じに並べ替えて（大きい順・小さい順。同じ値は元の並び）上位 N に切る（今の画面の trimRows。
 /// 入る数〈fit〉は描く所の高さで決まるので、ここでは切らない）。値はグラフにする値（chartAt）。
 fn trim_rows(panel: &Value, d: &Value, rows: &mut Vec<Vec<String>>) {
     let j = (panel["body"]["chartAt"].as_u64().unwrap_or(0) as usize).min(arr(&d["measures"]).len().saturating_sub(1));
-    let val = |p: &Vec<String>| {
-        let r: Vec<&str> = p.iter().map(String::as_str).collect();
-        super::panel::cell(d, &r, &[]).and_then(|v| v.get(j)).and_then(Value::as_f64).unwrap_or(0.)
-    };
-    match s(panel, "sort") {
+    let how = s(panel, "sort");
+    // 行ごとの計は 1 回だけ引く（比べるたびに答えの升を頭から探すと、行の多い表で重い）
+    let mut sums: HashMap<Vec<&str>, f64> = HashMap::new();
+    if matches!(how, "desc" | "asc") {
+        for x in arr(&d["cells"]).iter().filter(|x| arr(&x["c"]).is_empty()) {
+            let r = arr(&x["r"]).iter().filter_map(Value::as_str).collect();
+            sums.insert(r, x["v"].get(j).and_then(Value::as_f64).unwrap_or(0.));
+        }
+    }
+    let val = |p: &Vec<String>| sums.get(&p.iter().map(String::as_str).collect::<Vec<_>>()).copied().unwrap_or(0.);
+    match how {
         "desc" => rows.sort_by(|a, b| val(b).total_cmp(&val(a))),
         "asc" => rows.sort_by(|a, b| val(a).total_cmp(&val(b))),
         _ => {}
@@ -201,7 +208,9 @@ fn row_unit(d: &Value) -> &'static str {
 /// いちばん下の段が時の段なら、その短い形（10/2。tickLabel）。
 pub fn day_name(d: &Value, p: &[String], xd: &str) -> Option<String> {
     let (k, x) = (p.last()?, &d["dims"]["rows"][p.len() - 1]);
-    is_time_dim(x).then(|| super::trend::tick_text(k, super::trend::time_part(x), xd))
+    let text = is_time_dim(x).then(|| super::trend::tick_text(k, super::trend::time_part(x), xd))?;
+    // 日付の無い行（空欄）は、札の字のまま（字の無い棒になっていた）
+    Some(if text.is_empty() { label(d, p.len() - 1, k) } else { text })
 }
 
 /// 行の葉の横の字（catName）: いちばん下の段が時の段なら短い形（10/2。上の段があれば「ANF 10/2」）、ほかは行の名前。
@@ -211,6 +220,12 @@ pub fn cat_name(d: &Value, p: &[String], xd: &str) -> String {
         Some(t) => t,
         None => leaf_name(d, p, 0),
     }
+}
+
+/// 行の葉の off 段目からの名前。どの段の日付も短い形で書く（「2026/09/28(月) / 通常」は狭い所で切れて、どの日か分からない）。
+pub fn short_leaf(d: &Value, p: &[String], off: usize, xd: &str) -> String {
+    let one = |i: usize| day_name(d, &p[..=i], xd).unwrap_or_else(|| label(d, i, &p[i]));
+    (off..p.len()).map(one).collect::<Vec<_>>().join(" / ")
 }
 
 /// 縦棒の上の段の帯（upBands）: 行が「設備など → 日付」で、上の段が 1 続きずつ並ぶときの（始め・終わり・名前）。
@@ -326,7 +341,10 @@ pub fn drawn(panel: &Value, d: &Value) -> Vec<Drawn> {
     let cols = col_leaves(d);
     let named = |n: String, c: u32| Drawn { color: color_of(&fm, &n).unwrap_or(c), name: n, kind: None, axis: None };
     let mut out: Vec<Drawn> = if !cols.is_empty() {
-        cols.iter().take(COL_SERIES_MAX).enumerate().map(|(i, p)| named(leaf_name(d, p, nr), at(i))).collect()
+        // 図と同じ色（種類は名前で決まる色。前は並びの順の色で、書式の「系列」の色の四角が図と違った。版 3.219.0）
+        let names: Vec<String> = cols.iter().map(|p| leaf_name(d, p, nr)).collect();
+        let colors = super::trend::col_colors(panel, d, &names, usize::from(combo_vis(visual)));
+        names.into_iter().zip(colors).take(COL_SERIES_MAX).map(|(n, c)| named(n, c)).collect()
     } else {
         let mut rows = row_leaves(d);
         trim_rows(panel, d, &mut rows);
@@ -557,6 +575,19 @@ mod tests {
         let of = |v: &str| drawn(&json!({"visual": v, "source": "lot"}), &d);
         assert_eq!(of("time"), of("column"));
         assert_eq!(of("time").iter().map(|q| (q.name.as_str(), q.kind)).collect::<Vec<_>>(), [("a", None), ("b", None)]);
+    }
+
+    /// 列の段の系列の色は、図に描いた色（種類は名前で決まる色）。
+    #[test]
+    fn drawn_columns_have_the_color_of_the_chart() {
+        let cell = |c: &str| json!({"c": [c], "r": ["a"], "v": [10]});
+        let d = json!({"cells": [cell("厚"), cell("薄")], "dims": {"cols": [{"column": "区分", "part": ""}], "rows": [{"column": "x", "part": ""}]},
+            "measures": [{"agg": "lots"}], "orders": [["a"], ["厚", "薄"]]});
+        let p = json!({"visual": "stack", "source": "lot"});
+        let names: Vec<String> = vec!["厚".into(), "薄".into()];
+        let got: Vec<u32> = drawn(&p, &d).iter().map(|x| x.color).collect();
+        assert_eq!(got, super::super::trend::col_colors(&p, &d, &names, 0));
+        assert_ne!(got[0], super::super::look::series_colors(&p)[0], "並びの順の色ではない");
     }
 
     /// 合計にした答え: 列の段を外し、その行の全体の数（列の段の頭が空の数）だけを残す

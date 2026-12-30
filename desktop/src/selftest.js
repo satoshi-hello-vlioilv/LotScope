@@ -9,6 +9,10 @@
    名前は固定の字で、desktop/bundle/selftest_names.json の 1 か所と同じ（desktop/bundle/test_bundle.py が過不足を見る。verify.py が読む）。
    節ごとに part() で守る: 1 つの節の例外は「例外: 節の名前」の 1 項目になり、後ろの節は流れる。 */
 (async () => {
+  // 1 つの画面で 1 回だけ流す（版 3.219.0）: WebView2 は読み終えた知らせを 2 回出すことがあり、2 つ重なると、片方の後片付けが
+  // もう片方の試しの控え（tpa.selftestBig）を消して「控えが消えた」と落ちていた
+  if (window.__tpaSelftest) return;
+  window.__tpaSelftest = true;
   const res = [];
   const t0 = performance.now();
   const sleep = (ms) => new Promise((done) => setTimeout(done, ms));

@@ -209,6 +209,9 @@
       "lotlist-profile.js",
       "app.js"
      ],
+     "__tpaSelftest": [
+      "desktop/src/selftest.js"
+     ],
      "openMasterAt": [
       "master.js"
      ]

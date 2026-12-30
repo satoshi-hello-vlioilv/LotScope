@@ -32,6 +32,7 @@ pub mod lotflow;
 pub mod lotsteps;
 pub mod menu;
 pub mod panel;
+mod plot;
 pub mod pop;
 pub mod ptable;
 pub mod pvparts;

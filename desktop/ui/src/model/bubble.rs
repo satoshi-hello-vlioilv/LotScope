@@ -103,7 +103,7 @@ fn js_round(x: f64) -> f64 {
 }
 
 /// 書式の縦軸の範囲（rangeFix: ymin・ymax を決めていれば、その範囲の内の目盛りだけ）。
-fn range_fix(fm: &Value, r: (f64, f64, Vec<f64>)) -> (f64, f64, Vec<f64>) {
+pub(super) fn range_fix(fm: &Value, r: (f64, f64, Vec<f64>)) -> (f64, f64, Vec<f64>) {
     let (ymin, ymax) = (fm["ymin"].as_f64(), fm["ymax"].as_f64());
     if ymin.is_none() && ymax.is_none() {
         return r;

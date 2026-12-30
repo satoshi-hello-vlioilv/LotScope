@@ -3,7 +3,7 @@
 
 use super::panel::{arr, is_time_dim, num_of, s};
 use super::screen::Body;
-use super::{look, series, trend};
+use super::{look, plot, series, trend};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 
@@ -143,11 +143,30 @@ pub fn facets(panel: &Value, d: &Value, w: f32, h: f32, draw: impl Fn(&Value, &V
     one["esplit"] = json!("");
     // 長期推移・設備の実力の棒は月の合計・割った値なので、日の値でなく描いた図の縦軸の上でそろえる
     let long = matches!(s(panel, "visual"), "longterm" | "capacity");
+    let pile = matches!(s(panel, "visual"), "stack" | "hstack"); // 値を 2 つ以上積む形は、積んだ高さでそろえる
     let high = |f: &Value| match long.then(|| draw(&one, &f["answer"], cw, ch).0) {
         Some(Body::Long(t)) => t.top,
+        _ if pile => plot::pile_top(panel, &f["answer"]),
         _ => leaf_max(panel, &f["answer"], j),
     };
     let top = fs.iter().take(shown).map(high).fold(0., f64::max);
+    // 滝グラフは前の棒に積むので、1 本の大きさでなく積んだ所の端でそろえる（1 本の最大で切ると、計がどの設備も同じ高さになった）
+    let fall = s(panel, "visual") == "waterfall";
+    one["_many"] = json!(true); // 並べた図は、どれも同じ割り付けにする（ドーナツの輪の大きさ）
+                                // 同じ種類は、どの設備の図でも同じ色（色の数を超えたら淡い色で 2 周目まで。それでも足りなければ 1 つの図の中で色が重なるので、設備ごとに配る）
+    let mut kinds: Vec<String> = Vec::new();
+    for k in fs.iter().take(shown).flat_map(|f| plot::kinds(panel, &f["answer"])) {
+        if !kinds.contains(&k) {
+            kinds.push(k);
+        }
+    }
+    if (2..=pal.len() * 2).contains(&kinds.len()) {
+        one["_kinds"] = json!(kinds);
+    }
+    if fall {
+        let ends = fs.iter().take(shown).map(|f| plot::reach(panel, &f["answer"])).fold((0f64, 0f64), |a, b| (a.0.min(b.0), a.1.max(b.1)));
+        one["_extent"] = json!([ends.0, ends.1]);
+    }
     let top = super::panel::ref_top(&panel["fmt"], top);
     if !one["fmt"].is_object() {
         one["fmt"] = json!({});
@@ -155,7 +174,7 @@ pub fn facets(panel: &Value, d: &Value, w: f32, h: f32, draw: impl Fn(&Value, &V
     if kpi && s(&one["fmt"], "legend").is_empty() {
         one["fmt"]["legend"] = json!("none");
     }
-    if !kpi && s(panel, "visual") != "none" && one["fmt"]["ymax"].is_null() && top > 0. {
+    if !kpi && !fall && s(panel, "visual") != "none" && one["fmt"]["ymax"].is_null() && top > 0. {
         one["fmt"]["ymax"] = json!(top);
     }
     let mut cut = String::new(); // 小さな図が行を切ったときの知らせ（「新しい方の 5 / 14 を…」の頭）
@@ -164,7 +183,7 @@ pub fn facets(panel: &Value, d: &Value, w: f32, h: f32, draw: impl Fn(&Value, &V
         .map(|i| {
             one["_facetColor"] = json!(look::hex_text(color(i)));
             let (body, note) = draw(&one, &fs[i]["answer"], cw, ch);
-            if let (true, Some((head, _))) = (cut.is_empty(), note.split_once(" / ")) {
+            if let (true, Some(head)) = (cut.is_empty(), rows_cut(&note)) {
                 cut = format!("図ごとに{head} 行まで");
             }
             // 長期推移の目盛りの ※ のわけは、並べた図の下で 1 回だけ言う（前は ※ だけが出て、わけがどこにも無かった）
@@ -172,6 +191,14 @@ pub fn facets(panel: &Value, d: &Value, w: f32, h: f32, draw: impl Fn(&Value, &V
                 let x = x.split_once("は途中なので、").map_or(x.to_string(), |(m, _)| format!("{m}は途中（月平均に含めず）"));
                 if !marks.contains(&x) {
                     marks.push(x);
+                }
+            }
+            // 下絵の図の知らせのうち、どの設備にも言えること（数の入らない字）を 1 回だけ言う
+            for x in
+                note.split('・').filter(|x| plot::has(s(panel, "visual")) && !x.is_empty() && !x.contains(|k: char| k.is_ascii_digit()))
+            {
+                if !marks.iter().any(|m| m == x) {
+                    marks.push(x.to_string());
                 }
             }
             if s(panel, "visual") == "none" {
@@ -185,8 +212,17 @@ pub fn facets(panel: &Value, d: &Value, w: f32, h: f32, draw: impl Fn(&Value, &V
         cut = format!("入らない{t}は省略{}", if fs.len() > shown { "" } else { "（広げると出ます）" });
     }
     let more = if fs.len() > shown { format!("ほか {} 設備（広げると出ます）", fs.len() - shown) } else { String::new() };
-    let more = [cut].into_iter().chain(marks).chain([more]).filter(|x| !x.is_empty()).collect::<Vec<_>>().join("・");
+    // 下絵の図の知らせは長くなりやすいので、切れても残る先頭に「ほか n 設備」を置く
+    let (first, last) = if plot::has(s(panel, "visual")) { (more, String::new()) } else { (String::new(), more) };
+    let more = [first, cut].into_iter().chain(marks).chain([last]).filter(|x| !x.is_empty()).collect::<Vec<_>>().join("・");
     Facets { cols, cw, ch, items, more }
+}
+
+/// 行を切った知らせ（「新しい方の 5 / 14 を…」）の頭（「新しい方の 5」）。名前や段のつなぎの「 / 」（「作業日 / 作業者」）とは、前後の数で見分ける。
+fn rows_cut(note: &str) -> Option<&str> {
+    let digit = |k: Option<char>| k.is_some_and(|k| k.is_ascii_digit());
+    let of = |x: &str| x.split_once(" / ").is_some_and(|(a, b)| digit(a.chars().last()) && digit(b.chars().next()) && !a.contains('「'));
+    note.split('・').find(|x| of(x)).and_then(|x| x.split(" / ").next())
 }
 
 /// 明細に渡す組み: 並べた図の数なら、その設備だけに絞る（印の f）。
@@ -202,6 +238,16 @@ pub fn only(asked: &Value, equip: Option<&str>) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 行を切った知らせの頭は、名前や段をつなぐ「 / 」と取り違えない。
+    #[test]
+    fn a_cut_is_told_from_a_name() {
+        assert_eq!(rows_cut("新しい方の 5 / 14 を描いています"), Some("新しい方の 5"));
+        assert_eq!(rows_cut("大きい順・上位 4 / 14 件・平均は足せません"), Some("上位 4"));
+        assert_eq!(rows_cut("面積＝件数・細かすぎるので「作業日 / 作業者」までで分けています"), None);
+        assert_eq!(rows_cut("色＝作業日 / 作業者"), None);
+        assert_eq!(rows_cut("「板厚 0.5 / 1 級」までで分けています"), None);
+    }
 
     /// 設備ごとに並べる格子（答えは今の画面の facets を node で流した値）。
     #[test]
@@ -354,5 +400,112 @@ mod tests {
         assert_eq!(t(&["", old]).as_deref(), Some("古い行"), "列を省いていないのに列と言わない");
         assert_eq!(t(&["ほか 3 列（広げると出ます）"]).as_deref(), Some("列"));
         assert_eq!(t(&["ほか 3 列・古い 2 行は省略（広げると出ます）"]).as_deref(), Some("列・古い行"));
+    }
+
+    /// 滝グラフを並べるときは、1 本の大きさでなく積んだ所の端で目盛りをそろえる（切れない・同じ高さは同じ数）。
+    #[test]
+    fn falls_share_the_stacked_top() {
+        let one = |vals: &[i64]| {
+            let k = |i: usize| format!("行{i}");
+            let cells: Vec<Value> = vals.iter().enumerate().map(|(i, v)| json!({"r": [k(i)], "c": [], "v": [v]})).collect();
+            json!({"cells": cells, "dims": {"rows": [{"column": "工程", "part": ""}], "cols": []}, "measures": [{"agg": "count"}],
+                "orders": [(0..vals.len()).map(k).collect::<Vec<_>>()]})
+        };
+        let d = json!({"facets": [{"name": "A", "answer": one(&[3, 3, 3])}, {"name": "B", "answer": one(&[9, 9, 10])}]});
+        let p = json!({"visual": "waterfall", "source": "lot", "fmt": {"labels": "top"}});
+        let wide = |t: &str, fs: f32, _: bool| t.chars().count() as f32 * fs * 0.6;
+        let f = facets(&p, &d, 700., 240., |a, b, w, h| {
+            let (g, note) = plot::plot(a, b, w, h, &wide);
+            (Body::Plot(g), note)
+        });
+        let total = |i: usize| match &f.items[i].body {
+            Body::Plot(g) => g
+                .marks
+                .iter()
+                .filter_map(|m| if let plot::Mark::Box { h, title, .. } = m { title.starts_with("計").then_some(*h) } else { None })
+                .next()
+                .unwrap(),
+            _ => unreachable!("滝グラフ"),
+        };
+        assert!((total(1) / total(0) - 28. / 9.).abs() < 0.05, "{} {}", total(0), total(1));
+    }
+
+    /// 値を 2 つ以上積む図を並べるときは、積んだ高さで目盛りをそろえる（1 つの値の最大で切ると、どれも同じ高さになる）。
+    #[test]
+    fn piles_share_the_stacked_top() {
+        let one = |a: i64, b: i64| {
+            json!({"cells": [{"r": ["x"], "c": [], "v": [a, b]}], "dims": {"rows": [{"column": "工程", "part": ""}], "cols": []},
+                "measures": [{"agg": "count"}, {"agg": "sum", "column": "数"}], "orders": [["x"]]})
+        };
+        let d = json!({"facets": [{"name": "A", "answer": one(2, 4)}, {"name": "B", "answer": one(3, 9)}], "measures": [{"agg": "count"}, {"agg": "sum"}]});
+        let p = json!({"visual": "stack", "source": "lot", "fmt": {}});
+        let wide = |t: &str, fs: f32, _: bool| t.chars().count() as f32 * fs * 0.6;
+        let f = facets(&p, &d, 700., 240., |a, b, w, h| {
+            let (g, note) = plot::plot(a, b, w, h, &wide);
+            (Body::Plot(g), note)
+        });
+        let high = |i: usize| match &f.items[i].body {
+            Body::Plot(g) => {
+                g.marks.iter().filter_map(|m| if let plot::Mark::Box { h, styled: true, .. } = m { Some(*h) } else { None }).sum::<f32>()
+            }
+            _ => unreachable!("積み上げ"),
+        };
+        assert!((high(1) / high(0) - 2.).abs() < 0.02, "{} {}", high(0), high(1));
+    }
+
+    /// 並べた図で、同じ種類は同じ色（設備ごとに種類の並びが違っても）。色の数を超えるときは、1 つの図の中で重ならない方を採る。
+    #[test]
+    fn a_kind_has_one_color_in_every_box() {
+        let one = |names: &[String]| {
+            let cells: Vec<Value> = names.iter().enumerate().map(|(i, n)| json!({"r": [n], "c": [], "v": [90 - i]})).collect();
+            json!({"cells": cells, "dims": {"rows": [{"column": "作業者", "part": ""}], "cols": []}, "measures": [{"agg": "count"}], "orders": [names]})
+        };
+        let mark = |n: &[usize]| n.iter().map(|i| format!("者{i:02}")).collect::<Vec<_>>();
+        let wide = |t: &str, fs: f32, _: bool| t.chars().count() as f32 * fs * 0.6;
+        for v in ["donut", "treemap"] {
+            let d = json!({"facets": [{"name": "A", "answer": one(&mark(&[1, 2, 3]))}, {"name": "B", "answer": one(&mark(&[3, 1]))}]});
+            let f = facets(&json!({"visual": v, "source": "lot", "fmt": {}}), &d, 700., 240., |a, b, w, h| {
+                (Body::Plot(plot::plot(a, b, w, h, &wide).0), String::new())
+            });
+            let of = |i: usize, name: &str| {
+                let Body::Plot(g) = &f.items[i].body else { unreachable!("下絵の図") };
+                let k = g.zones.iter().position(|z| z.text.starts_with(name)).unwrap();
+                let tones = g.marks.iter().filter_map(|m| match m {
+                    plot::Mark::Area { tone, .. } | plot::Mark::Box { tone, styled: true, .. } => Some(*tone),
+                    _ => None,
+                });
+                tones.collect::<Vec<_>>()[k]
+            };
+            assert_eq!((of(0, "者01"), of(0, "者03")), (of(1, "者01"), of(1, "者03")), "{v}");
+            assert_ne!(of(0, "者01"), of(0, "者03"));
+        }
+        // 種類が色の数（12 前後）を超えても、2 周目の淡い色で、どの図でも同じ色・違う種類は違う色
+        let d = json!({"facets": [{"name": "A", "answer": one(&mark(&[1, 2, 3, 4, 5, 6, 7])) }, {"name": "B", "answer": one(&mark(&[8, 9, 10, 11, 12, 13, 14, 15, 7]))},
+            {"name": "C", "answer": one(&mark(&[15, 1]))}]});
+        let f = facets(&json!({"visual": "donut", "source": "lot", "fmt": {}}), &d, 1200., 260., |a, b, w, h| {
+            (Body::Plot(plot::plot(a, b, w, h, &wide).0), String::new())
+        });
+        let mut seen: std::collections::HashMap<String, plot::Tone> = Default::default();
+        for i in &f.items {
+            let Body::Plot(g) = &i.body else { unreachable!("下絵の図") };
+            let tones = g.marks.iter().filter_map(|m| if let plot::Mark::Area { tone, .. } = m { Some(*tone) } else { None });
+            for (z, t) in g.zones.iter().zip(tones).filter(|(z, _)| z.text.starts_with('者')) {
+                let name = z.text.split(':').next().unwrap().to_string();
+                assert_eq!(*seen.entry(name.clone()).or_insert(t), t, "{name}");
+            }
+        }
+        let tones: Vec<_> = seen.values().collect();
+        assert!(seen.len() > 12 && tones.iter().enumerate().all(|(i, t)| !tones[..i].contains(t)), "{seen:?}");
+    }
+
+    /// 並べた図の知らせのうち、どの設備にも言えることは下に 1 回だけ残す（設備ごとに違う数は言わない）。
+    #[test]
+    fn shared_notes_stay_once() {
+        let one = json!({"cells": [{"r": ["a"], "c": [], "v": [1]}], "dims": {"rows": [{"column": "工程", "part": ""}], "cols": []}, "measures": [{"agg": "count"}]});
+        let d = json!({"facets": [{"name": "A", "answer": one}, {"name": "B", "answer": one}]});
+        let p = json!({"visual": "pareto", "source": "lot", "fmt": {}});
+        let f =
+            facets(&p, &d, 700., 240., |_, _, _, _| (Body::Later(String::new()), "大きい順・上位 3 件で 80%・その他の棒は途中まで".into()));
+        assert_eq!(f.more, "大きい順・その他の棒は途中まで");
     }
 }

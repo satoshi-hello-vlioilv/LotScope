@@ -255,6 +255,33 @@ pub(super) fn cat_axis(names: &[String], pl: f32, iw: f32, h: f32, px: f32, rot:
     CatAxis { extra: ((8. + l * sn + px * cs + 2.).ceil() - 24.).max(0.), rot: deg, every, ticks: ticks.collect() }
 }
 
+/// 切れない置き方を探す cat_axis（(x0, x1) … 図の左と右の端）。切れる間は、図の左を空ける → 段の区切りを詰める → 字の場所を高くする。
+/// 返すのは、新しい左の端と置き方。
+pub(super) fn roomy_axis(
+    names: &[String],
+    (x0, x1): (f32, f32),
+    (h, px): (f32, f32),
+    rot: u16,
+    starts: &[usize],
+    measure: Measure,
+) -> (f32, CatAxis) {
+    let cut = |a: &CatAxis| a.ticks.iter().filter(|t| t.ends_with('…')).count();
+    let mut best = (x0, cat_axis(names, x0, x1 - x0, h, px, rot, starts, measure));
+    let tight: Vec<String> = names.iter().map(|t| t.replace(" / ", "/")).collect();
+    for (names, h) in [(names, h), (&tight[..], h), (&tight[..], h * 1.35)] {
+        for more in [0., 12., 24., 36., 48.] {
+            if cut(&best.1) == 0 {
+                return best;
+            }
+            let next = cat_axis(names, x0 + more, x1 - x0 - more, h, px, rot, starts, measure);
+            if cut(&next) < cut(&best.1) {
+                best = (x0 + more, next);
+            }
+        }
+    }
+    best
+}
+
 /// 書く刻み: 帯ごとに数え始めて every おき（次の帯の頭に近すぎる所と、前の帯が短くて近すぎる頭は書かない）。
 fn band_ticks(n: usize, every: usize, starts: &[usize]) -> Vec<bool> {
     let mut out = vec![false; n];
@@ -275,7 +302,7 @@ fn band_ticks(n: usize, every: usize, starts: &[usize]) -> Vec<bool> {
 /// 縦の目盛りの割合（axisFr）: 描く所の高さで 5・3・2 本。
 /// whole … 値がどれも整数の図の上の端（whole_top）。4 等分では 1.5 本・4.5 本になる上の端は、整数になる刻みで。
 /// 等分の割合（1〜5 等分）。
-const EVEN: [&[f32]; 5] =
+pub(super) const EVEN: [&[f32]; 5] =
     [&[0., 1.], &[0., 0.5, 1.], &[0., 1. / 3., 2. / 3., 1.], &[0., 0.25, 0.5, 0.75, 1.], &[0., 0.2, 0.4, 0.6, 0.8, 1.]];
 pub(super) fn fr_of(ih: f32, whole: f64) -> &'static [f32] {
     // 整数だけの図は、上の端を割り切れる数で分ける（4 等分では 1.5 本・2.5 本になった）
@@ -416,6 +443,8 @@ pub enum DotForm {
     Round,
     Square,
     Tri,
+    /// 系列の色で塗った丸（ロリポップの点）
+    Full,
 }
 
 impl DotForm {
@@ -482,20 +511,35 @@ pub(super) fn wrap_legend(legend: Vec<Leg>, w: f32, most: usize, measure: Measur
         }
         x += own + 12.;
     }
+    // 最後の 1 つだけが次の段に落ちるときは、間を詰めて 1 段に収める。それでも入らなければ、前の段から 1 つ送る（1 つだけの段は見落とす）
+    if rows.last().is_some_and(|r| rows.len() > 1 && r.len() == 1) {
+        let all: Vec<Leg> = rows.iter().flatten().cloned().collect();
+        if rows.len() == 2 && tight_w(&all, 6., measure) <= w {
+            return vec![all];
+        }
+        let k = rows.len() - 2;
+        let n = rows[k].len();
+        if n > 2 {
+            let moved = rows[k].split_off(n - 1);
+            rows[k + 1].splice(0..0, moved);
+        }
+    }
     if let Some(row) = rows.last_mut() {
         fit_legend(row, w, measure, &[], false);
     }
     rows
 }
 
-pub fn fit_legend(legend: &mut Vec<Leg>, w: f32, measure: Measure, names: &[(String, String)], brief: bool) {
-    // 詰めた形（印と字の間 3・線の印 11・項目の間 4 から）の幅
-    let wide = |xs: &[Leg]| -> f32 {
-        let one = |x: &Leg| {
-            (measure)(&x.name, 12., x.mark == LegMark::Cap).ceil() + if matches!(x.mark, LegMark::Cap | LegMark::More) { 0. } else { 14. }
-        };
-        xs.iter().map(one).sum::<f32>() + 4. * xs.len().saturating_sub(1) as f32
+/// 詰めた形（印と字の間 3・線の印 11・項目の間 gap）の凡例 1 段の幅。
+fn tight_w(xs: &[Leg], gap: f32, measure: Measure) -> f32 {
+    let one = |x: &Leg| {
+        (measure)(&x.name, 12., x.mark == LegMark::Cap).ceil() + if matches!(x.mark, LegMark::Cap | LegMark::More) { 0. } else { 14. }
     };
+    xs.iter().map(one).sum::<f32>() + gap * xs.len().saturating_sub(1) as f32
+}
+
+pub fn fit_legend(legend: &mut Vec<Leg>, w: f32, measure: Measure, names: &[(String, String)], brief: bool) {
+    let wide = |xs: &[Leg]| tight_w(xs, 4., measure);
     if legend.is_empty() || (!brief && wide(legend) <= w) {
         return;
     }

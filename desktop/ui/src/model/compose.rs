@@ -863,7 +863,7 @@ pub fn own_list(layout: &Value) -> Value {
 }
 
 /// 式の中の［名前］（varsOf。全角の括弧も）。
-fn vars_of(src: &str) -> Vec<String> {
+pub(super) fn vars_of(src: &str) -> Vec<String> {
     let t = src.replace('［', "[").replace('］', "]");
     let mut out = Vec::new();
     let mut rest = t.as_str();
@@ -1321,7 +1321,7 @@ fn agg_name(k: &str) -> &'static str {
     AGGS.iter().find(|a| a.0 == k).map(|a| a.1).unwrap_or(AGGS[0].1)
 }
 
-fn show_name(k: &str) -> &'static str {
+pub fn show_name(k: &str) -> &'static str {
     SHOWS.iter().find(|x| x.0 == k && !x.1.is_empty()).map(|x| x.1).unwrap_or("")
 }
 

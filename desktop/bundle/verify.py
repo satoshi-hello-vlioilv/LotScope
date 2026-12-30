@@ -387,6 +387,8 @@ def update(exe: Path, work: Path) -> bool:
     ok &= check(Path(info.get("program", "")).resolve() == (app / "program").resolve(), "1. この PC の app の program で動く", info.get("program"))
     ok &= check(str(local / "desktop") in str(info.get("exe", "")), "1. 窓は版ごとの写しで動く（app を掴まない）", info.get("exe"))
     ok &= check(info.get("installed") is True and info.get("version") == v0, f"1. 版 {v0}", json.dumps(info, ensure_ascii=False))
+    ran = (info.get("unanswered") or {}).get("unanswered GET /api/no-such-route")
+    ok &= check(ran == 1, "1. 自己診断は 1 つの画面で 1 回だけ流れた（重なると、試しの控えを消し合う）", f"{ran} 回")
     ok &= check(upd.get("state") == "ready" and upd.get("ready") == v1, f"1. 使っている間に {v1} を取り込んだ", json.dumps(upd, ensure_ascii=False)[:300])
     ok &= check(bundle.app_version(app / "program") == v0, "1. 取り込んでも動いている app はそのまま")
     # 1b. 配った設定に NaN があり lot_list が表でない PC（版 3.112.0。採点の指摘 1・10）: 窓は束を Python に尋ねず、更新の置き場は

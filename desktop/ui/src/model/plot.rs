@@ -1,0 +1,614 @@
+//! 図の下絵（段 G4-2）: 軸の決まりが形ごとに違う図（積み上げ・ドーナツ・ツリーマップ…）を、置き場の決まった印（四角・線・面・点・字）の
+//! 並びで表す。形ごとの関数は下絵を返すだけで、描く所（view::plot）・指を置いたときの説明・明細を開く鍵は、どの形でも同じ 1 つ。
+
+mod part;
+mod rank;
+
+use super::panel::{self, arr, axis_fs, label_fmt, label_mode, panel_fmt, ref_lines, s, RefLine};
+use super::screen::Measure;
+use super::tip::{Area, Zone};
+use super::trend::{self, CatAxis, DotForm, Key, Leg, LegMark, LEGEND_H};
+use super::{fmt, look, series, slice::truthy};
+use serde::Serialize;
+use serde_json::Value;
+use std::collections::HashMap;
+
+/// 印の色。決まった色か、枠（昼・夜）で替わる役の色。
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub enum Tone {
+    Raw(u32),
+    /// 補助線・底の線・軸の字・値の字・墨の字・地
+    Grid,
+    Base,
+    Axis,
+    Value,
+    Ink,
+    Surface,
+    /// 塗った色の上の字（白い字に、地の色を濃くした縁）
+    Over(u32),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub enum At {
+    Start,
+    Middle,
+    End,
+}
+
+/// 図の字 1 つ（y は字の下の線・w は使ってよい幅）。
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Word {
+    pub text: String,
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub fs: f32,
+    pub at: At,
+    pub bold: bool,
+    pub tone: Tone,
+    /// 傾き（度。0 は横）
+    pub rot: u16,
+}
+
+impl Word {
+    /// 細い字にして、大きさを決める。
+    pub fn plain(&mut self, fs: f32) {
+        (self.bold, self.fs) = (false, fs);
+    }
+}
+
+/// 印 1 つ。後の印が上に載る。
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub enum Mark {
+    /// 四角（r … 角の丸み・key … 押すと開く明細・styled … スタイル〈角丸・影など〉を当てる系列の棒）
+    Box {
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        r: f32,
+        tone: Tone,
+        op: f32,
+        key: Option<Key>,
+        title: String,
+        styled: bool,
+    },
+    /// 点の並びで囲んだ面
+    Area {
+        pts: Vec<(f32, f32)>,
+        tone: Tone,
+        op: f32,
+    },
+    Line {
+        pts: Vec<(f32, f32)>,
+        tone: Tone,
+        width: f32,
+    },
+    Word(Word),
+}
+
+/// 図 1 つ。
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Plot {
+    /// 描けないわけ（空なら描く）
+    pub empty: String,
+    pub w: f32,
+    pub h: f32,
+    pub marks: Vec<Mark>,
+    /// 基準線: 横（値が縦）と縦（値が横）
+    pub refs: Vec<RefLine>,
+    pub vrefs: Vec<RefLine>,
+    pub zones: Vec<Zone>,
+    /// 凡例の段（図の上。書式で「下」なら下）
+    pub legend: Vec<Vec<Leg>>,
+    pub legend_below: bool,
+}
+
+/// 下絵で描く形か（ほかの形は、それぞれの係か後の段）。
+pub fn has(visual: &str) -> bool {
+    matches!(visual, "stack" | "stack100" | "hstack" | "hstack100" | "donut" | "treemap" | "pareto" | "waterfall")
+}
+
+/// 図と、下の知らせ。
+pub fn plot(p: &Value, d: &Value, w: f32, h: f32, measure: Measure) -> (Plot, String) {
+    let c = Draw::new(p, d, (w, h), measure);
+    if arr(&d["measures"]).is_empty() || series::row_leaves(d).is_empty() {
+        return c.none(super::ptable::EMPTY);
+    }
+    match s(p, "visual") {
+        v @ ("stack" | "stack100") => part::stack(c, v == "stack100"),
+        v @ ("hstack" | "hstack100") => part::hstack(c, v == "hstack100"),
+        "donut" => part::donut(c),
+        "pareto" => rank::pareto(c),
+        "waterfall" => rank::waterfall(c),
+        _ => part::treemap(c),
+    }
+}
+
+/// 同じロットが 2 つの項目にあると、項目の数を足した計は重複の無い数より大きい
+const LAPS: &str = "ロット数は重なりを含みます";
+const MINUS: &str = "0 より小さい値は描いていません";
+/// 種類が多くて切れた答えの「その他」は、行の計（重複の無い数）から出した列を引いた残り
+const LEFT_LOTS: &str = "その他は、出したロットを除いた数です";
+/// 違う値（重量と数量など）を 1 本に積んだとき
+const MIXED: &str = "違う値を足して積んでいます";
+/// 凡例に名前が入りきらないとき
+const HINT: &str = "色の名前は、棒を指すと出ます";
+/// 行の種類が多すぎて、来なかった行の分を正しく数えられないとき
+const FEWER: &str = "行が多く、下位の分は実際より少なめです";
+/// 並べたパレート図の線の読み方
+const CUM: &str = "線は累積の割合";
+/// ロリポップの数が隣と重なって書けないとき
+pub const NARROW_DOT: &str = "書けない数は、点を指すと出ます";
+/// 棒に入らない数値ラベルがあるとき
+const NARROW: &str = "入らない数は、棒を指すと出ます";
+/// 書式で決めた軸の範囲を、棒が超えたとき
+const PAST: &str = "軸の範囲を超える棒は途中まで";
+/// 積み上げの軸の最小が 0 より大きく、下の種類が隠れるとき
+const LOW: &str = "軸の最小より下は描いていません";
+/// パレート図に、使わない縦軸の最小が決めてあるとき
+const FROM_ZERO: &str = "縦軸は 0 から（最小は使いません）";
+/// 軸の上の端を超えたか（割り切れない小数や、小数 2 桁に丸めた割合を足した揺れ〈100.01%〉は見ない）。
+fn beyond(v: f64, top: f64) -> bool {
+    v > top + top.abs() * 1e-3
+}
+
+/// 色の上の字: 薄い色（灰の「その他」・淡い 2 周目の色・パステル）の上は濃い字、ほかは白い字（濃い縁つき）。
+fn on(color: u32) -> Tone {
+    if look::white_contrast(color) < 3. {
+        Tone::Value
+    } else {
+        Tone::Over(color)
+    }
+}
+
+/// 幅に入らない知らせは、指し方の案内を短くし、見れば分かることから省く（「広げると出ます」が切れて読めなかった。数の無い四角があることは最後まで言う）。
+pub fn fit_note(note: String, w: f32, measure: Measure) -> String {
+    let mut xs: Vec<&str> = note.split('・').collect();
+    let over = |xs: &[&str]| measure(&xs.join("・"), 12., false) > w;
+    if over(&xs) {
+        xs.iter_mut().filter(|x| [NARROW, NARROW_TILE, NARROW_DOT].contains(x)).for_each(|x| *x = NARROW_ANY);
+    }
+    if over(&xs) {
+        for lead in [part::FINE, "図ごとに"] {
+            xs.iter_mut().for_each(|x| *x = x.strip_prefix(lead).unwrap_or(x));
+        }
+    }
+    for hint in [SMALL, HINT, BROKEN, CUM, NARROW_ANY] {
+        if over(&xs) {
+            xs.retain(|x| *x != hint);
+        }
+    }
+    // それでも入らなければ、終わりの物から「続きは…」に替える（途中で切れると、どんな断りかが読めない）
+    if over(&xs) {
+        xs.push(MORE);
+        while xs.len() > 2 && over(&xs) {
+            xs.remove(xs.len() - 2);
+        }
+    }
+    xs.join("・")
+}
+
+/// 入らない知らせの続きのありか
+const MORE: &str = "続きは広げると出ます";
+/// まとめた「その他」の棒を途中で切ったとき（切れ目も見える）
+const BROKEN: &str = "その他の棒は途中まで";
+/// 数が入らないときの短い断り
+const NARROW_ANY: &str = "数は指すと出ます";
+/// ツリーマップの、小さい四角をまとめたとき（灰の四角にも「その他」と書く）
+const SMALL: &str = "小さい分は「その他」に";
+/// ツリーマップの四角に数が入らないとき
+const NARROW_TILE: &str = "入らない数は、四角を指すと出ます";
+/// 答えに来る行の種類の上限（窓の答えの決まり。これより多い表は、残りが来ない）
+const ROWS_MAX: usize = 2000;
+
+pub use part::{kinds, pile_top};
+pub use rank::reach;
+
+/// 足して全体にならない値の、言い方（「平均など」か「表し方「累計」の値」）。
+fn no_sum_name(m: &Value) -> String {
+    if per_name(m).is_some() {
+        "割った値".into()
+    } else if series::ADDITIVE.contains(&s(m, "agg")) {
+        format!("表し方「{}」の値", super::compose::show_name(s(m, "show")))
+    } else {
+        "平均など".into()
+    }
+}
+
+/// 「その他」の色
+const REST: u32 = 0xa9b4be;
+
+/// 割る数の名前（「稼働直」など）。割った値は、行ごとに割る数が違うので足せない。
+fn per_name(m: &Value) -> Option<String> {
+    let per = s(m, "per");
+    if per.is_empty() {
+        super::compose::vars_of(s(m, "expr")).into_iter().next()
+    } else {
+        Some(per.to_string())
+    }
+}
+
+/// 足して全体になる値か（件数・ロット数・合計で、累計・前との差などの表し方を当てず、割ってもいない）。
+/// across … 列の段を 1 本に積むか（分母が 1 本の中でそろう「行の計に対する %」は足せて、列ごとに分母の違う「列の計に対する %」は足せない）。
+fn sums_up(m: &Value, across: bool) -> bool {
+    let show = matches!((s(m, "show"), across), ("" | "pct_total", _) | ("pct_col", false) | ("pct_row", true));
+    series::ADDITIVE.contains(&s(m, "agg")) && show && per_name(m).is_none()
+}
+
+/// 割合の字（今の画面の pct: 小数 1 桁）。
+pub fn pct(v: f64) -> String {
+    format!("{}%", super::numfmt::to_fixed((v * 1000. + 0.5).floor() / 10., 1))
+}
+
+/// 描く欄: 左・右・上・下の空きを除いた所。
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Frame {
+    pub x0: f32,
+    pub x1: f32,
+    pub y0: f32,
+    pub y1: f32,
+}
+
+impl Frame {
+    pub fn iw(&self) -> f32 {
+        self.x1 - self.x0
+    }
+    pub fn ih(&self) -> f32 {
+        self.y1 - self.y0
+    }
+}
+
+/// 図を組む係: 答え・書式と、溜めた印。
+pub(super) struct Draw<'a> {
+    pub p: &'a Value,
+    pub d: &'a Value,
+    pub w: f32,
+    pub h: f32,
+    pub measure: Measure<'a>,
+    pub fs: f32,
+    /// グラフにする値の番号・数値ラベル（上・中）・一覧の集計表の図か
+    pub j: usize,
+    pub top: bool,
+    pub inside: bool,
+    pub list: bool,
+    /// 名前ごとの色の書式
+    pub sfm: Value,
+    /// 値の札・目盛りの数の書式
+    pub lf: fmt::Fm,
+    pub nf: fmt::Fm,
+    pub out: Plot,
+    /// 答えの升（行の鍵・列の鍵 → 値の並び。行の数だけ頭から探すと、行の多い表で 2 乗に重くなる）
+    cells: Cells<'a>,
+}
+
+type Cells<'a> = HashMap<(Vec<&'a str>, Vec<&'a str>), &'a [Value]>;
+
+fn cells_of(d: &Value) -> Cells<'_> {
+    fn key(x: &Value) -> Vec<&str> {
+        arr(x).iter().filter_map(Value::as_str).collect()
+    }
+    arr(&d["cells"]).iter().map(|x| ((key(&x["r"]), key(&x["c"])), arr(&x["v"]))).collect()
+}
+
+impl<'a> Draw<'a> {
+    fn new(p: &'a Value, d: &'a Value, (w, h): (f32, f32), measure: Measure<'a>) -> Self {
+        let (fm, ms) = (&p["fmt"], arr(&d["measures"]));
+        let j = (p["body"]["chartAt"].as_u64().unwrap_or(0) as usize).min(ms.len().saturating_sub(1));
+        let (top, inside) = label_mode(p);
+        let m = ms.get(j).unwrap_or(&Value::Null);
+        let mut lf = label_fmt(fm, m);
+        if s(m, "show").starts_with("pct_") {
+            lf.suffix = Some("%".into()); // 割合の「54.5」が、ロット数に読めた
+        }
+        let nf = fmt::Fm { suffix: lf.suffix.clone(), ..panel_fmt(fm) };
+        let legend_below = s(fm, "legend") == "bottom";
+        let out = Plot {
+            empty: String::new(),
+            w,
+            h,
+            marks: Vec::new(),
+            refs: Vec::new(),
+            vrefs: Vec::new(),
+            zones: Vec::new(),
+            legend: Vec::new(),
+            legend_below,
+        };
+        Self {
+            p,
+            d,
+            w,
+            h,
+            measure,
+            fs: axis_fs(p),
+            j,
+            top,
+            inside,
+            list: truthy(&p["list"]),
+            sfm: series::ser_fmt(fm, ms),
+            lf,
+            nf,
+            out,
+            cells: cells_of(d),
+        }
+    }
+
+    pub fn none(mut self, why: &str) -> (Plot, String) {
+        self.out.empty = why.to_string();
+        (self.out, String::new())
+    }
+
+    pub fn measures(&self) -> &'a [Value] {
+        arr(&self.d["measures"])
+    }
+
+    /// 並べた図の 1 つで、種類の色を全部の設備で決めてあるか。
+    pub fn many(&self) -> bool {
+        !arr(&self.p["_kinds"]).is_empty()
+    }
+
+    /// 値の字が幅 w に入るか。
+    pub fn holds(&self, t: &str, w: f32) -> bool {
+        self.wide(t, self.fs, true) + 2. <= w
+    }
+
+    /// 足し上げる値（件数・ロット数・合計）か。割合・内訳は、足し上げない値では描けない。表し方（累計・前との差など）を当てた値も、
+    /// 足して全体になるのは、総計に対する % と、図の向きに合う計に対する % だけ（sums_up）。
+    pub fn adds(&self) -> bool {
+        let across = s(self.p, "visual").contains("stack") && !arr(&self.d["dims"]["cols"]).is_empty();
+        sums_up(&self.measures()[self.j], across)
+    }
+
+    /// 図の数の計が、表の数と違うわけ（重なりを含むロット数・描けない負の値）。total … 描いた数の計。
+    pub fn untold(&self, total: f64, minus: bool, came: usize) -> String {
+        let m = &self.measures()[self.j];
+        let whole =
+            self.value(&[], &[], self.j).filter(|w| s(m, "agg") == "lots" && s(m, "show").is_empty() && self.adds() && total > *w + 0.5);
+        let lots = whole.map_or(String::new(), |w| format!("{LAPS}・重複なしは {}", fmt::num(w)));
+        // 重複の無い総計から、重なりを含む計を引いて残りを出すので、来なかった行の分は実際より少ない
+        let few = s(m, "agg") == "lots" && self.kinds(came) > came;
+        // 来なかった行の計が負なら、描いた計が表の総計より大きい
+        let below = !few
+            && self.adds()
+            && self.kinds(came) > came
+            && self.value(&[], &[], self.j).is_some_and(|w| total - w > w.abs() * 1e-9 + 1e-6);
+        notes(&[&lots, if few { FEWER } else { "" }, if minus || below { MINUS } else { "" }])
+    }
+
+    /// 下と上の端（panel::tight_range）。whole … 値がどれも整数。
+    pub fn range(&self, v: f64, whole: bool) -> (f64, f64) {
+        // 割合を足した 100.01% で、軸の上が 150% まで空かないように
+        let v = if self.lf.suffix.is_some() && beyond(v, 100.) { v } else { v.min(if self.lf.suffix.is_some() { 100. } else { f64::MAX }) };
+        panel::tight_range(&self.p["fmt"], v, whole)
+    }
+
+    /// 縦（横棒は横）の目盛りを置く割合。上の端が 1.5・2.5・3（× 10 の何乗か）なら、刻みがきりの良い数になるように 3 つか 5 つに分ける。
+    /// len … 目盛りの並ぶ長さ・whole … 値がどれも整数の図の上の端（trend::whole_top）。
+    pub fn steps(len: f32, (lo, top): (f64, f64), whole: f64) -> &'static [f32] {
+        let m = top / 10f64.powf(top.max(1e-9).log10().floor());
+        let n = panel::TIGHT.iter().find(|x| lo == 0. && (x.0 - m).abs() < 1e-9 && (top / x.1).fract() == 0.).map_or(0, |x| x.1 as usize);
+        if n > 0 && len >= if n > 3 { 110. } else { 80. } {
+            trend::EVEN[n - 1]
+        } else {
+            trend::fr_of(len, whole)
+        }
+    }
+
+    /// 範囲を超えて途中で切れた棒の切れ目（白い斜めの線。at … 切れた端の近くの真ん中・half … 棒の太さの半分）。
+    pub fn tear(&mut self, (x, y): (f32, f32), half: f32, across: bool) {
+        let n = half + 2.;
+        let l = if across { vec![(x - 3., y + n), (x + 3., y - n)] } else { vec![(x - n, y + 3.), (x + n, y - 3.)] };
+        self.line(l, Tone::Surface, 3.);
+    }
+
+    /// 横の字の置き方（切れない所を探す: trend::roomy_axis）。
+    pub fn roomy_axis(&self, names: &[String], x0: f32, x1: f32) -> (f32, CatAxis) {
+        trend::roomy_axis(names, (x0, x1), (self.h, self.fs), trend::x_rot(&self.p["fmt"]), &[], self.measure)
+    }
+
+    /// 横の字の下までの高さ（傾けた字は、字の始まりが線に近い）。
+    pub fn below(&self, ca: &CatAxis) -> f32 {
+        ca.extra + if ca.rot > 0 { 18. } else { 24. }
+    }
+
+    /// 行の種類の本当の数（答えに来るのは ROWS_MAX まで。n … 来た行の数）。
+    pub fn kinds(&self, n: usize) -> usize {
+        self.d["truncated"]["rows"].as_u64().filter(|_| n >= ROWS_MAX).map_or(n, |k| (k as usize).max(n))
+    }
+
+    /// 描ける行の種類の数（came … 来た行・n … うち値のある行）。切れた答えでは、来なかった行の値の有る無しは分からないので、全部の種類。
+    pub fn kinds_drawn(&self, came: usize, n: usize) -> usize {
+        let all = self.kinds(came);
+        if all > came {
+            all
+        } else {
+            n
+        }
+    }
+
+    /// 行の種類が多くて切れた答えから、大きい順に選んだとき（来なかった種類に、もっと大きい物があるかもしれない）。
+    pub fn picked(&self) -> String {
+        let n = series::row_leaves(self.d).len();
+        if self.kinds(n) > n {
+            format!("大きい順は、並びの先頭 {} 種類の中から", fmt::num(n as f64))
+        } else {
+            String::new()
+        }
+    }
+
+    /// 行の種類が多すぎて答えに来なかった分: 総計から来た行の計 sum を引いた残りと、その種類の数。n … 来た行の数（値の無い行も。上位 n を決めた図は、残りを入れない）。
+    /// signed … 負の残りも返す（滝グラフ。重なりのあるロット数の負の残りは、重なりの分なので返さない）。
+    pub fn unseen(&self, n: usize, sum: f64, signed: bool) -> Option<(f64, usize)> {
+        let kinds = self.kinds(n);
+        let left = self.value(&[], &[], self.j)? - sum;
+        let below = signed && left < 0. && s(&self.measures()[self.j], "agg") != "lots";
+        // 小数を足した揺れ（1e-10 ほど）は、残りと見ない（値の無い「その他」が出た）
+        let any = left > sum.abs() * 1e-9 + 1e-6;
+        (self.adds() && kinds > n && (any || below)).then_some((left, kinds - n))
+    }
+
+    pub fn meas_name(&self) -> String {
+        series::name(self.measures(), &self.measures()[self.j])
+    }
+
+    pub fn wide(&self, t: &str, fs: f32, bold: bool) -> f32 {
+        (self.measure)(t, fs, bold)
+    }
+
+    pub fn fit(&self, t: &str, w: f32, fs: f32, bold: bool) -> String {
+        trend::fit_w(t, w, fs, bold, self.measure)
+    }
+
+    /// 名前の色（書式で決めていればその色 → 並べた図で決めた色 → own）。
+    pub fn color(&self, name: &str, own: u32) -> u32 {
+        series::color_of(&self.sfm, name).or_else(|| self.kind_color(name)).unwrap_or(own)
+    }
+
+    /// 並べた図の、どの設備でも同じになる色（種類の名前の並び _kinds の順に配る。設備ごとに配ると、同じ種類が違う色になる）。
+    fn kind_color(&self, name: &str) -> Option<u32> {
+        let i = arr(&self.p["_kinds"]).iter().position(|k| k == name)?;
+        let pal = super::look::base_colors(self.p);
+        // 種類が色の数を超えたら、2 周目は淡い色で（同じ色が、隣の図では別の種類になる取り違えを防ぐ）
+        let round = i / pal.len();
+        (round < 2).then(|| if round == 0 { pal[i] } else { super::look::lighten(pal[i % pal.len()], 0.5) })
+    }
+
+    /// 行 r・列 c の値（j 番目）。
+    pub fn value(&self, r: &[String], c: &[String], j: usize) -> Option<f64> {
+        let key = (r.iter().map(String::as_str).collect(), c.iter().map(String::as_str).collect());
+        self.cells.get(&key).and_then(|v| panel::num_of(v.get(j)))
+    }
+
+    /// 凡例を置き、残りの高さを図に渡す（書式の凡例「なし」と低い図では出さない）。入りきらない名があれば false（系列を減らして置き直す）。
+    pub fn legend(&mut self, items: Vec<Leg>) -> bool {
+        let least = if self.list { 96. } else { 150. };
+        self.legend_from(items, least)
+    }
+
+    /// least … 凡例を出すいちばん低い図の高さ。
+    pub fn legend_from(&mut self, items: Vec<Leg>, least: f32) -> bool {
+        self.h = self.out.h;
+        self.out.legend.clear();
+        if s(&self.p["fmt"], "legend") == "none" || items.is_empty() || self.h < least {
+            return true;
+        }
+        let most = match self.h {
+            h if self.list && h >= 260. => 3,
+            h if self.list && h >= 150. => 2,
+            _ => 1,
+        };
+        let rows = trend::wrap_legend(items, self.w, most, self.measure);
+        let all = !rows.iter().flatten().any(|l| l.mark == LegMark::More);
+        self.h = (self.h - LEGEND_H * rows.len() as f32).max(60.);
+        self.out.legend = rows;
+        all
+    }
+
+    pub fn word(&mut self, text: impl Into<String>, (x, y): (f32, f32), w: f32, at: At, tone: Tone) -> &mut Word {
+        let bold = !matches!(tone, Tone::Axis);
+        self.out.marks.push(Mark::Word(Word { text: text.into(), x, y, w, fs: self.fs, at, bold, tone, rot: 0 }));
+        match self.out.marks.last_mut() {
+            Some(Mark::Word(x)) => x,
+            _ => unreachable!("いま入れた字"),
+        }
+    }
+
+    /// 色の印（10×10）。
+    pub fn swatch(&mut self, (x, y): (f32, f32), color: u32) {
+        let (tone, op) = (Tone::Raw(color), 1.);
+        self.out.marks.push(Mark::Box { x, y, w: 10., h: 10., r: 2., tone, op, key: None, title: String::new(), styled: false });
+    }
+
+    /// 点（at を真ん中に、半径 r）。
+    pub fn dot(&mut self, (x, y): (f32, f32), r: f32, tone: Tone) {
+        let d = r * 2.;
+        self.out.marks.push(Mark::Box { x: x - r, y: y - r, w: d, h: d, r, tone, op: 1., key: None, title: String::new(), styled: false });
+    }
+
+    pub fn line(&mut self, pts: Vec<(f32, f32)>, tone: Tone, width: f32) {
+        self.out.marks.push(Mark::Line { pts, tone, width });
+    }
+
+    /// 系列の棒 1 つ（指を置くと title・押すと key の明細）。
+    pub fn bar(&mut self, (x, y, w, h): (f32, f32, f32, f32), color: u32, op: f32, key: Option<Key>, title: String) {
+        self.out.zones.push(Zone::new(Area::Rect(x, y, w, h), title.clone()));
+        self.out.marks.push(Mark::Box { x, y, w, h, r: 0., tone: Tone::Raw(color), op, key, title, styled: true });
+    }
+
+    /// 縦の目盛り（割合と字）と補助線。
+    pub fn y_axis(&mut self, f: &Frame, ticks: &[(f32, String)]) {
+        let grid = self.p["fmt"]["grid"].as_bool() != Some(false);
+        for (k, t) in ticks {
+            let y = f.y1 - f.ih() * k;
+            if grid {
+                self.line(vec![(f.x0, y), (f.x1, y)], Tone::Grid, 1.);
+            }
+            self.word(t.clone(), (f.x0 - 6., y + 4.), f.x0 - 8., At::End, Tone::Axis);
+        }
+    }
+
+    /// 横の目盛り（値が横に伸びる図）。端の字は描く所からはみ出さない側へ寄せる。
+    pub fn x_axis(&mut self, f: &Frame, ticks: &[(f32, String)]) {
+        let grid = self.p["fmt"]["grid"].as_bool() != Some(false);
+        for (k, t) in ticks {
+            let x = f.x0 + f.iw() * k;
+            if grid {
+                self.line(vec![(x, f.y0), (x, f.y1)], Tone::Grid, 1.);
+            }
+            let at = match *k {
+                k if k <= 0. => At::Start,
+                k if k >= 1. => At::End,
+                _ => At::Middle,
+            };
+            self.word(t.clone(), (x, f.y1 + 14.), f.iw() / 2., at, Tone::Axis);
+        }
+    }
+
+    /// 項目の名（折る・傾ける・間引くは cat_axis）と、底の線。
+    pub fn cats(&mut self, f: &Frame, ca: &CatAxis) {
+        let slot = f.iw() / ca.ticks.len().max(1) as f32;
+        for (i, t) in ca.ticks.iter().enumerate().filter(|x| !x.1.is_empty()) {
+            let x = f.x0 + slot * (i as f32 + 0.5);
+            for (k, l) in t.split('\n').enumerate() {
+                let y = f.y1 + 16. + k as f32 * (self.fs + 2.);
+                self.word(l, (x, y), (slot * ca.every as f32 - 4.).max(8.), At::Middle, Tone::Axis).rot = ca.rot;
+            }
+        }
+        self.line(vec![(f.x0, f.y1), (f.x1, f.y1)], Tone::Base, 1.);
+    }
+
+    /// 横の基準線（値が縦の図）: 名前は線の右の端の上。
+    pub fn refs(&mut self, f: &Frame, at: impl Fn(f64) -> f32) {
+        let fs = self.fs;
+        let mut refs = ref_lines(&self.p["fmt"], at);
+        for r in &mut refs {
+            r.tw = self.wide(&r.text, fs, true) + 4.;
+            (r.segs, r.tx, r.ty) = (vec![(f.x0, f.x1)], f.x1 - 2., r.at - 4.);
+            self.out.zones.push(Zone::new(Area::Line(f.x0, r.at, f.x1, r.at), r.tip.clone()));
+        }
+        self.out.refs = refs;
+    }
+
+    /// 縦の基準線（値が横の図）: 名前は上の帯（REF_BAND）の中。
+    pub fn vrefs(&mut self, f: &Frame, at: impl Fn(f64) -> f32) {
+        let fs = self.fs;
+        let mut refs = ref_lines(&self.p["fmt"], at);
+        for r in &mut refs {
+            r.tw = self.wide(&r.text, fs, true) + 4.;
+            let right = r.at + 3. + r.tw <= self.w;
+            (r.segs, r.tx, r.ty) = (vec![(f.y0 - panel::REF_BAND, f.y1)], if right { r.at + 3. } else { r.at - 3. - r.tw }, f.y0 - 4.);
+            self.out.zones.push(Zone::new(Area::Line(r.at, f.y0, r.at, f.y1), r.tip.clone()));
+        }
+        self.out.vrefs = refs;
+    }
+}
+
+/// 色の印の付いた凡例 1 つ。
+pub(super) fn leg(name: &str, color: u32) -> Leg {
+    Leg { name: name.to_string(), color, mark: LegMark::Bar, form: DotForm::Round }
+}
+
+/// 下の知らせをつなぐ（空は抜く）。
+pub(super) fn notes(xs: &[&str]) -> String {
+    xs.iter().filter(|x| !x.is_empty()).copied().collect::<Vec<_>>().join("・")
+}

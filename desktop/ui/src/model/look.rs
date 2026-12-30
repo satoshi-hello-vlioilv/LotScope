@@ -52,6 +52,13 @@ pub fn lighten(c: u32, t: f64) -> u32 {
     to_hex([r + (255. - r) * t, g + (255. - g) * t, b + (255. - b) * t])
 }
 
+/// 白い字との明るさの比（WCAG のコントラスト）。
+pub fn white_contrast(c: u32) -> f64 {
+    let lin = |x: f64| if x <= 0.04045 { x / 12.92 } else { ((x + 0.055) / 1.055).powf(2.4) };
+    let [r, g, b] = rgb(c).map(|x| lin(x / 255.));
+    1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05)
+}
+
 /// a を t（0〜1）・b を 1−t で混ぜる（CSS の color-mix(in srgb, a t, b)。枠の淡い地・色の地に使う）。
 pub fn mix(a: u32, b: u32, t: f64) -> u32 {
     let (x, y) = (rgb(a), rgb(b));
@@ -144,7 +151,15 @@ pub fn own_colors(fm: &Value) -> Vec<u32> {
 /// パネルの系列の色（seriesColors）: 色の組があればその色を頭に、残りはデータの種類の系列の色。無ければデータの種類の色を頭に。
 /// 設備ごとに並べた図は、その設備の色を頭に（_facetColor: model::facet が入れる）。
 pub fn series_colors(panel: &Value) -> Vec<u32> {
-    let own = hex_of(&panel["_facetColor"]).map(|c| vec![c]);
+    colors_from(hex_of(&panel["_facetColor"]).map(|c| vec![c]), panel)
+}
+
+/// パネルの色の組（並べた図の設備の色を頭に入れない）。
+pub fn base_colors(panel: &Value) -> Vec<u32> {
+    colors_from(None, panel)
+}
+
+fn colors_from(own: Option<Vec<u32>>, panel: &Value) -> Vec<u32> {
     let head = own.or_else(|| palette_of(&panel["fmt"])).unwrap_or_else(|| vec![super::dash::source_color(s(panel, "source"))]);
     let rest: Vec<u32> = COLORS.iter().copied().filter(|c| !head.contains(c)).collect();
     head.into_iter().chain(rest).collect()

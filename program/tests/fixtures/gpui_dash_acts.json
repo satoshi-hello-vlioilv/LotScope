@@ -578,6 +578,21 @@
   {"name": "知らせに重なるパネルを、続けてコピー（前の知らせは写らない）", "steps": ["right:panel=board", "menu=パネルの画像をコピー", "right:panel=board", "menu=パネルの画像をコピー"]},
   {"name": "画面の画像をコピー（空いたマスの右クリックから）", "steps": ["db-editmode", "db-del=workTotal", "db-del=workTotal", "right:db-cell=4,0", "menu=画面の画像をコピー"]},
   {"name": "図の説明を出したまま、画面を画像で保存（説明は消えない）", "steps": ["hover:tips=wipClass~生産", "key:shift+ctrl+s"]},
-  {"name": "画面を画像で保存（Ctrl+Shift+S）", "steps": ["key:shift+ctrl+s"]}
-  ]
+  {"name": "画面を画像で保存（Ctrl+Shift+S）", "steps": ["key:shift+ctrl+s"]},
+  {"name": "内訳の図: 積み上げ（列の段で分ける）", "steps": ["db-editmode", "db-edit=wipClass", "de-add=cols|製造材質", "de-formmore", "de-vis=stack"]},
+  {"name": "内訳の図: 100% 積み上げに数値ラベル", "steps": ["db-editmode", "db-edit=wipClass", "de-add=cols|製造材質", "de-formmore", "de-vis=stack100", "de-pane=fmt", "de-flabels=both"]},
+  {"name": "内訳の図: 積み上げ横棒を当てる", "steps": ["db-editmode", "db-edit=wipClass", "de-add=cols|製造材質", "de-formmore", "de-vis=hstack", "de-apply"]},
+  {"name": "内訳の図: 100% 積み上げ横棒を設備 × 作業日で", "steps": ["db-editmode", "db-edit=workDays", "de-eqput=cols", "de-formmore", "de-vis=hstack100"]},
+  {"name": "内訳の図: ドーナツ", "steps": ["db-editmode", "db-edit=wipClass", "de-formmore", "de-vis=donut"]},
+  {"name": "内訳の図: 行の多いドーナツ（残りはその他）", "steps": ["db-editmode", "db-edit=wipClass", "de-add=rows|製造材質", "de-add=rows|用途名", "de-formmore", "de-vis=donut", "de-apply"]},
+  {"name": "内訳の図: ツリーマップ（残りはその他）", "steps": ["db-editmode", "db-edit=wipClass", "de-add=rows|製造材質", "de-add=rows|用途名", "de-formmore", "de-vis=treemap", "de-apply"]},
+  {"name": "比べる図: パレート図（残りはその他）", "steps": ["db-editmode", "db-edit=wipClass", "de-add=rows|製造材質", "de-add=rows|用途名", "de-formmore", "de-vis=pareto", "de-apply"]},
+  {"name": "比べる図: ロリポップ", "steps": ["db-editmode", "db-edit=wipClass", "de-formmore", "de-vis=lollipop"]},
+  {"name": "内訳の図: 滝グラフ（作業日ごと）", "steps": ["db-editmode", "db-edit=workDays", "de-formmore", "de-vis=waterfall"]},
+  {"name": "内訳の図: ドーナツの上位 3", "steps": ["db-editmode", "db-edit=wipClass", "de-add=rows|製造材質", "de-formmore", "de-vis=donut", "pick:de-sort|desc", "type:de-top=3"]},
+  {"name": "内訳の図: 設備ごとに並べるドーナツ", "steps": ["db-editmode", "db-edit=workDays", "de-split=facet", "de-formmore", "de-vis=donut"]},
+  {"name": "内訳の図: 設備ごとに並べる滝グラフを当てる", "steps": ["db-editmode", "db-edit=workDays", "de-split=facet", "de-formmore", "de-vis=waterfall", "de-apply"]},
+  {"name": "比べる図: 設備ごとに並べるパレート図", "steps": ["db-editmode", "db-edit=workDays", "de-split=facet", "de-formmore", "de-vis=pareto"]},
+  {"name": "比べる図: 設備ごとに並べるロリポップ", "steps": ["db-editmode", "db-edit=workDays", "de-split=facet", "de-formmore", "de-vis=lollipop"]}
+ ]
 }

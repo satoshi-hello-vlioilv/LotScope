@@ -349,6 +349,9 @@ function textOf(vm) {
     if (kind === "Bubble") return v.empty ? { kind: "Empty" }
       : { kind, texts: [...v.yticks.map((t) => t[1]), ...v.refs.map((r) => r.text), ...v.xticks.map((t) => t[1]), ...v.names.map((n) => n.text), v.xname, v.yname],
         legend: v.legend ? `${v.legend_below ? "下" : "上"}:${v.legend}` : "" };
+    // 下絵で描く図（版 3.219.0。積み上げ・ドーナツ・パレート図…）: 割り付けは新しい画面の方が細かい（字が入る所だけに書く・一覧を並べる）ので、
+    // 図の種類と、押す所の鍵（drs）・説明（tips）・下の知らせ（foot）で比べる
+    if (kind === "Plot") return v.empty ? { kind: "Empty", text: v.empty } : { kind };
     // 表だけの形（版 3.187.0）: 字の大きさ・見出し（字と 2 段目。途中の月は 2 行）・行（見出しの字〈縦にまとめた行の続きは書かない〉とセルの字）
     if (kind === "Table") return !v.rows.length ? { kind: "Empty", text: v.empty } : { kind, fs: String(v.fs), heads: v.heads.map((h) => h.text + h.small),
       rows: v.rows.map((r) => [r.kind, ...r.names.map((n) => n.text).filter(Boolean), ...r.cells.map((c) => c.text)].join("|")),
@@ -463,6 +466,7 @@ function textOf(vm) {
     if (kind === "Trend") return v.empty ? [] : v.shapes.flatMap((s) => { const [t, x] = Object.entries(s)[0]; return x.key && (t === "Rect" || t === "Dot") ? [JSON.stringify({ r: x.key.r, c: x.key.c, m: x.key.m })] : []; });
     // 長期推移（版 3.188.0）: 押せる棒の鍵の字そのまま（{r,c,m} か、年の棒・実力の rs・avg・span・v）
     if (kind === "Long") return v.rects.map((r) => r.key).filter(Boolean);
+    if (kind === "Plot") return [...new Set([...v.marks.map((x) => x.Box && x.Box.key), ...v.zones.map((z) => z.key)].filter(Boolean).map((x) => JSON.stringify({ r: x.r, c: x.c, m: x.m })))];
     if (kind === "Table") return v.rows.flatMap((r) => r.cells.map((c) => c.dr).filter(Boolean));
     if (kind === "Board") return [...v[0].heads.map((h) => h.dr).filter(Boolean), ...v[0].rows.flatMap((r) => r.parts.flatMap((p) => (p.Cells || []).map((c) => c.dr)).filter(Boolean))];
     return [];
@@ -833,8 +837,8 @@ function webText() {
   // パネルの見せ方（段 G2c-3a）: 枠・系列の色の頭（--pc）・横棒と時の縦棒の印の色（同じ物は 1 つ。スタイルを当てた印は /スタイル）
   const FR = (window.DashStyle ? window.DashStyle.FRAMES : []).map((f) => f[0]);
   const markOf = (el) => {
-    // 線・面の点（circle）は白い地に系列の色の縁なので、縁の色で読む（段 G2c-3c-2）
-    const f = (el.tagName === "circle" ? el.getAttribute("stroke") : el.getAttribute("fill")) || "", g = /^url\(#(.+)\)$/.exec(f);
+    // 線・面の点（circle）は白い地に系列の色の縁なので、縁の色で読む（段 G2c-3c-2。ロリポップの丸は縁が無く、中を系列の色で塗る）
+    const f = (el.tagName === "circle" ? el.getAttribute("stroke") || el.getAttribute("fill") : el.getAttribute("fill")) || "", g = /^url\(#(.+)\)$/.exec(f);
     const c = g ? el.ownerSVGElement.querySelector(`[id="${g[1]}"] stop[offset="1"]`).getAttribute("stop-color") : f;
     const fo = el.getAttribute("fill-opacity");
     const st = g ? "grad" : fo === ".22" ? "outline" : fo === ".62" ? "soft" : el.getAttribute("filter") ? "shadow" : el.getAttribute("rx") === "4" ? "round" : "";
@@ -932,6 +936,7 @@ function webText() {
       const texts = $$("text", svg).map((x) => { const c = x.cloneNode(true); c.querySelectorAll("title").forEach((y) => y.remove()); return tx(c); });   // 指を置いた札（title）は絵の字でない
       // 凡例の段は図の上か下か（.dp-legend が .dp-chart の後なら下）と字
       const lg = $(".dp-legend", p), below = !!lg && !!lg.previousElementSibling && lg.previousElementSibling.matches(".dp-chart");
+      if (/^(100% )?積み上げ横?棒グラフ$|^(ドーナツグラフ|ツリーマップ|パレート図|ウォーターフォール図)$/.test(svg.getAttribute("aria-label") || "")) return { kind: "Plot" };
       if (svg.getAttribute("aria-label") === "バブルチャート") return { kind: "Bubble", texts, legend: lg ? `${below ? "下" : "上"}:${tx(lg)}` : "" };
       // 時の縦棒（trendChart）と横棒（barChart）は図の名前で見分ける（前は横の札が「9/20」の形かで見分け、横軸の日付の形を替えると外れた）
       // 基準線の線の区間の数（line は 1・path は M の数: 値の札の所で切る。G2c-3c-2）
@@ -1224,11 +1229,37 @@ function diff(a, b, at = "", out = []) {
   return out;
 }
 
+/** 下絵の図（版 3.219.0）で、新しい画面だけがすること: 名前の入らない四角を「その他」へ寄せる（ツリーマップ）・凡例に入らない名前の探し方を言う。
+    寄せた分は、件数と値の計が画面の四角と合うときだけ、同じとみなす */
+const HINT = ["色の名前は、棒を指すと出ます", "入らない数は、棒を指すと出ます", "線は累積の割合", "書けない数は、点を指すと出ます", "入らない数は、四角を指すと出ます", "数は指すと出ます"], cutFoot = (t, x) => t.split("・").filter((y) => y !== x).join("・");
+const SMALL = "小さい分は「その他」に";
+function plotEased(w, b) {
+  if (!w.foot.startsWith("面積＝")) return;
+  const read = (t) => { const m = /^(.*): ([\d,.]+)（/.exec(t), k = m && /^その他（([\d,]+) 件）$/.exec(m[1]), num = (x) => +x.replaceAll(",", ""); return m ? { t, v: num(m[2]), rest: !!k, n: k ? num(k[1]) : 1 } : null; };
+  const [a, c] = [w.tips.map(read), b.tips.map(read)], of = (xs) => xs.filter((x) => x.rest).reduce((s, x) => ({ n: s.n + x.n, v: s.v + x.v }), { n: 0, v: 0 });
+  if ([...a, ...c].some((x) => !x)) return;
+  const gone = a.filter((x) => !x.rest && !b.tips.includes(x.t)), same = gone.reduce((s, x) => ({ n: s.n + 1, v: s.v + x.v }), of(a)), got = of(c);
+  const keys = w.drs.filter((x) => !b.drs.includes(x));
+  if (!gone.length || same.n !== got.n || Math.abs(same.v - got.v) > 1e-6 || keys.length !== gone.length) return;
+  const biggest = Math.max(...gone.map((x) => x.v));
+  if (c.some((x) => !x.rest && x.v < biggest)) return;      // 寄せるのは小さい方からだけ
+  b.tips = [...b.tips.filter((_, k) => !c[k].rest), ...gone.map((x) => x.t), ...a.filter((x) => x.rest).map((x) => x.t)].sort();
+  b.drs = [...b.drs, ...keys].sort();
+  if (!w.foot.includes(SMALL)) b.foot = cutFoot(b.foot, SMALL);
+}
+
 /** 拡大した図は、図の幅（字の幅が画面と GPUI で 1% ほど違う）の 1px がそのまま範囲の数分になり、棒の置き場・端で切れる棒の数・帯の左の端が
     数 px ずれる。拡大中の図だけ、数 px の内なら同じと見て、GPUI の側を画面の字にそろえてから比べる（範囲の時刻・色・字の中身は今までどおり比べる） */
 function eased(web, gpui) {
   const g = structuredClone(gpui);
   (web.panels || []).forEach((w, i) => {
+    const to = g.panels?.[i];
+    if (typeof w.foot === "string" && typeof to?.foot === "string") {
+      HINT.filter((x) => !w.foot.includes(x)).forEach((x) => { to.foot = cutFoot(to.foot, x); });
+      for (const x of ["細かすぎるので", "図ごとに"]) if (w.foot.includes(x) && !to.foot.includes(x)) w.foot = w.foot.replace(x, "");
+      if (w.foot.includes(SMALL) && !to.foot.includes(SMALL)) w.foot = cutFoot(w.foot, SMALL);      // 幅が足りないとき、GPUI は見れば分かるこの字を省く
+    }
+    if (w.body?.kind === "Plot" && g.panels?.[i]?.body?.kind === "Plot") plotEased(w, g.panels[i]);
     const a = w.body, b = g.panels?.[i]?.body, nums = (t) => String(t).split(/[ +,]/).map(Number);
     if (!a?.zoom || !b?.zoom) return;
     const near = (x, y, k) => { const p = nums(x), q = nums(y); return p.length === q.length && p.every((v, j) => Math.abs(v - q[j]) <= k); };
