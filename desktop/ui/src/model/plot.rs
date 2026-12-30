@@ -207,7 +207,9 @@ pub use rank::reach;
 
 /// 足して全体にならない値の、言い方（「平均など」か「表し方「累計」の値」）。
 fn no_sum_name(m: &Value) -> String {
-    if per_name(m).is_some() {
+    if s(m, "role") == "calc" {
+        "計算（率・差など）の値".into()
+    } else if per_name(m).is_some() {
         "割った値".into()
     } else if series::ADDITIVE.contains(&s(m, "agg")) {
         format!("表し方「{}」の値", super::compose::show_name(s(m, "show")))
@@ -220,9 +222,12 @@ fn no_sum_name(m: &Value) -> String {
 const REST: u32 = 0xa9b4be;
 
 /// 割る数の名前（「稼働直」など）。割った値は、行ごとに割る数が違うので足せない。
+/// 別のデータと合わせた計算（率・差など）の式の［ ］は、割る数でなく元の数の名前なので、割る数とは読まない。
 fn per_name(m: &Value) -> Option<String> {
     let per = s(m, "per");
-    if per.is_empty() {
+    if s(m, "role") == "calc" {
+        None
+    } else if per.is_empty() {
         super::compose::vars_of(s(m, "expr")).into_iter().next()
     } else {
         Some(per.to_string())

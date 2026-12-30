@@ -1495,10 +1495,11 @@
   }
   /** 割合の形の、大きい順の残り: most を超える分を「その他」の 1 つにまとめる（計は全部の行の計のまま） */
   /** 割合・内訳にできる値か: 足し上げる値で、表し方（累計・前との差など）を当てていない（足して全体になるのは総計・列の計に対する % だけ。版 3.219.0） */
-  const perOf = (x) => x.per || (/[[［]([^\]］]+)[\]］]/.exec(x.expr || "") || [])[1] || "";      // 割る数の名前（割った値は、行ごとに割る数が違うので足せない）
+  // 割る数の名前（割った値は、行ごとに割る数が違うので足せない）。別のデータと合わせた計算（率・差など）の式の［ ］は、割る数でなく元の数の名前
+  const perOf = (x) => (x.role === "calc" ? "" : x.per || (/[[［]([^\]］]+)[\]］]/.exec(x.expr || "") || [])[1] || "");
   /** 足して全体になる値か。across … 列の段を 1 本に積むか（「行の計に対する %」は 1 本の中で足せて、「列の計に対する %」は分母が違うので足せない） */
   const sumsUp = (x, across = false) => ADDITIVE.has(x.agg) && !perOf(x) && ["", "pct_total", across ? "pct_row" : "pct_col"].includes(x.show || "");
-  const noSumName = (x) => (perOf(x) ? "割った値" : ADDITIVE.has(x.agg) ? `表し方「${(SHOWS.find((q) => q[0] === x.show) || ["", ""])[1]}」の値` : "平均など");
+  const noSumName = (x) => (x.role === "calc" ? "計算（率・差など）の値" : perOf(x) ? "割った値" : ADDITIVE.has(x.agg) ? `表し方「${(SHOWS.find((q) => q[0] === x.show) || ["", ""])[1]}」の値` : "平均など");
   const noShare = (x, name, text) => (perOf(x) ? empty(`${name}（内訳）は、「${perOf(x)}」で割った値では描けません（足しても全体になりません）。`)
     : ADDITIVE.has(x.agg) ? empty(`${name}（内訳）は、${noSumName(x)}では描けません（足しても全体になりません）。`) : noSum(x, name, text));
   /** 図の数の計が、表の数と違うわけ（重なりを含むロット数・描けない負の値）。total … 描いた数の計（版 3.219.0） */

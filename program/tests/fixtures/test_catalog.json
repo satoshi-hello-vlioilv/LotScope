@@ -4111,7 +4111,7 @@
   },
   "desktop/ui/src/model/plot/part.rs#divided_values_are_never_added": {
    "why": "版 3.219.0（GPUI の段 G4-2a）: 割った値（÷ 稼働直・÷［稼働直］）は、割る数が行ごとに違うので足さない。列の段を積むときの % は、1 本の中で分母のそろう物だけ",
-   "mutation": "版 3.219.0 に流した: 割った値も足して割合にする → divided_values_are_never_added が FAILED"
+   "mutation": "版 3.219.0 に流した: 割った値も足して割合にする・per_name と no_sum_name で計算（role=calc）を外さない → divided_values_are_never_added が FAILED"
   },
   "desktop/ui/src/model/plot/part.rs#shares_wear_the_percent_sign": {
    "why": "版 3.219.0（GPUI の段 G4-2a）: 割合にした値は、札にも目盛りにも % を付ける（「54.5」がロット数に読めた）",

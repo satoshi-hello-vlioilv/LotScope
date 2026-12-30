@@ -1517,6 +1517,12 @@ mod tests {
             assert!(note.contains("割った値は足せないので") && !note.contains("重なり"), "{note}");
             assert!(!tips(&draw("waterfall", &d, false, (600., 300.)).0).iter().any(|t| t.starts_with("計:")));
         }
+        // 合わせた計算（率・差など）の式の ［ ］ は元の数の名前なので、「割った値」とは言わない
+        let mut d = ans(3, 0);
+        d["measures"][0] = json!({"agg": "calc", "role": "calc", "name": "差", "expr": "［出来高］−［計画］"});
+        assert!(draw("donut", &d, false, (600., 300.)).0.empty.contains("計算（率・差など）の「差」を描けません"));
+        let note = draw("pareto", &d, false, (600., 300.)).1;
+        assert!(note.contains("計算（率・差など）の値は足せないので"), "{note}");
         for (show, ok) in [("pct_total", true), ("pct_row", true), ("pct_col", false)] {
             let mut d = ans(3, 2);
             d["measures"][0]["show"] = json!(show);
