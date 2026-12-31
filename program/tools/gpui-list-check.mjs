@@ -1,6 +1,6 @@
 // 評価関数（開発用。版 3.199.0。GPUI 移し 段 G3）: GPUI の一覧の見せる値を、今の Web の画面の DOM の字と突き合わせる。
 //   node program/tools/gpui-list-check.mjs [大きさ…] [--bless] [--only 字] [--web-shots フォルダ]
-//   大きさ（1728x1152 など）を渡すと、その大きさだけを比べる（CI は大きさごとに分けて並べる）。無ければ全部
+//   大きさ（1728x1152 など）を渡すと、その大きさだけを比べる（CI は大きさごとに分けて並べる）。--bless と渡すと、その大きさの答えだけを書き換える。無ければ全部
 // 前に組んでおく物: cd desktop && cargo build --example ui_serve && cargo build -p lotscope-ui --example vm_dump（TPA_VM_DUMP で替えられる）
 //
 // 筋書きの表 program/tests/fixtures/gpui_list_acts.json の筋書きごとに、両方の画面で同じ印を押し、押した後の字を大きさごとに比べる:
@@ -31,7 +31,6 @@ if (BLESS && ONLY) { console.log("NG  --only と --bless は一緒に使えま�
 const ALL = DOC.sizes, SIZES = argv.filter((a) => /^\d+x\d+$/.test(a));
 if (SIZES.some((s) => !ALL.includes(s))) { console.log(`NG  筋書きの表に無い大きさ: ${SIZES.filter((s) => !ALL.includes(s)).join("・")}（ある物: ${ALL.join("・")}）`); process.exit(1); }
 if (SIZES.length) DOC.sizes = SIZES;
-if (BLESS && SIZES.length) { console.log("NG  大きさと --bless は一緒に使えません（焼いた答えは全部の大きさで書く）"); process.exit(1); }
 
 let n = 0, bad = 0;
 const check = (name, ds) => { n++; if (ds.length) { bad++; console.log(`NG  ${name}\n    ${JSON.stringify(ds.slice(0, 8)).slice(0, 1600)}`); } else console.log(`OK  ${name}`); };
@@ -93,7 +92,7 @@ const gOf = (v) => ({ count: v.count, fresh: clock(v.fresh[0]), table: v.table, 
 const pivotOf = (p) => ({ fields: p.fields.Rows.rows.map((r) => `${r.name}|${r.sub}|${["行", "列", "値"].filter((_, i) => r.btns[i] != null).map((w, _, l) => `${w}${r.btns[["行", "列", "値"].indexOf(w)] ? "*" : ""}`).join("")}`),
   sent: [p.sent.rows.map((c) => [c.name, c.part].filter(Boolean).join(" ")), p.sent.cols.map((c) => [c.name, c.part].filter(Boolean).join(" ")), p.sent.vals.map((c) => [c.name, c.agg].filter(Boolean).join(" "))], swap: p.sent.swap, sub: p.sub, grand: p.grand, clear: p.clear,
   band: (p.band?.items || []).map((x) => [x.name, x.bad || (x.out ? `${x.out.before}→${x.out.after}` : ""), x.quick || "", x.dec == null ? "" : String(x.dec)]), chart: p.chart.n, picks: p.picks.map(([g, l]) => `${g}: ${l.map((x) => `${x.form.n}${x.form.on ? "*" : ""}${x.fit ? " 向く" : ""}`).join("・")}`),
-  at: p.at && p.at[1][p.at[0]], labels: p.labels, split: p.split, months: p.months && { cur: p.months.list.find((x) => x[0] === p.months.cur)[1], n: p.months.list.length, prev: p.months.prev != null, next: p.months.next != null }, notes: p.notes, empty: p.empty, hint: p.hint, table: p.table ?? null });
+  at: p.at && p.at[1][p.at[0]], labels: p.labels, bin: p.bin && [String(p.bin[0]), p.bin[1]], split: p.split, months: p.months && { cur: p.months.list.find((x) => x[0] === p.months.cur)[1], n: p.months.list.length, prev: p.months.prev != null, next: p.months.next != null }, notes: p.notes, empty: p.empty, hint: p.hint, table: p.table ?? null });
 
 /** Web の印（GPUI の押せる物の名前 → 今の画面の要素） */
 const sel = (name) => {
@@ -142,7 +141,7 @@ const inSlicer = (name) => {
 const inPivot = (name) => {
   const [k, v = ""] = name.split(/=(.*)/s), [role, i] = v.split(":"), q = JSON.stringify(v), at = v.split(/\|(.*)/s), chip = (r) => `.pv-slot[data-role=${r}] .pv-chip`;
   return { "pv-view": `[data-pv-view=${q}]`, "pv-add": `#lotListScreen [data-pv-add=${at[0]}][data-col=${JSON.stringify(at[1] ?? "")}]`, "pv-x": `[data-pv-x=${role}][data-i="${i}"]`, "pv-mx": `[data-pv-mx="${v}"]`, "pv-swap": "[data-pv-swap]", "pv-clear": "[data-pv-clear]", "pv-opt": `[data-pv-opt=${v}]`,
-    "pv-part": `[data-pv-part=${role}][data-i="${i}"]`, "pv-agg": `[data-pv-agg="${v}"]`, "pv-month": "[data-pv-month]", "pv-mprev": '[data-pv-mstep="-1"]', "pv-mnext": '[data-pv-mstep="1"]', "pv-at": "[data-pv-chartat]", "pv-pick": "#llPvChartBtn", "pv-form": `[data-pv-chart=${q}]`, "pv-search": "#llPvSearch",
+    "pv-part": `[data-pv-part=${role}][data-i="${i}"]`, "pv-agg": `[data-pv-agg="${v}"]`, "pv-month": "[data-pv-month]", "pv-mprev": '[data-pv-mstep="-1"]', "pv-mnext": '[data-pv-mstep="1"]', "pv-at": "[data-pv-chartat]", "pv-pick": "#llPvChartBtn", "pv-binw": "#llPivot [data-pv-binw]", "pv-binauto": "#llPivot [data-pv-binauto]", "pv-form": `[data-pv-chart=${q}]`, "pv-search": "#llPvSearch",
     "pv-slot": `.pv-slot[data-role=${v}]`, "pv-chip": `:nth-match(${chip(role)}, ${+i + 1})`, "pv-f": `.pv-f[data-dnd-col=${q}]`, "pc-in": `#llPvHead [data-pc-in="${v}"]`, "pc-q": `#llPvHead [data-pc-qi="${role}"][data-pc-q=${JSON.stringify(i ?? "")}]`, "pc-dec": `#llPvHead [data-pc-di="${role}"][data-pc-dec="${i}"]` }[k] || null;
 };
 /** 「表示列」の窓の変換表の帯 */
@@ -248,7 +247,7 @@ const pivotWeb = (page) => page.evaluate(() => {
     sent: ["rows", "cols", "vals"].map((r) => all(`.pv-slot[data-role=${r}] .pv-chip`).map(chip)), swap: !$("[data-pv-swap]").disabled, sub: ck("sub"), grand: ck("grand"), clear: !$("[data-pv-clear]").disabled,
     band: all("#llPvHead .pc-item").map((x) => [t(x.querySelector(".pc-name")), t(x.querySelector(".pc-out")).replace(/ ?→ ?/, "→"), t(x.querySelector(".pc-q.on")), x.querySelector(".pc-dec .on")?.dataset.pcDec ?? ""]), chart: t($("#llPvChartBtn b")),
     picks: pop ? pop.map((g) => `${t(g.querySelector(".pv-cgn"))}: ${[...g.querySelectorAll(".pv-cbtn")].map((b) => `${t(b.querySelector("span"))}${b.classList.contains("on") ? "*" : ""}${b.querySelector("i, .pv-fit") ? " 向く" : ""}`).join("・")}`) : [],
-    at: at ? at.selectedOptions[0].text : null, labels: ck("labels"), split: ck("split"), months: mo && { cur: mo.selectedOptions[0].text, n: mo.options.length, prev: !$('[data-pv-mstep="-1"]').disabled, next: !$('[data-pv-mstep="1"]').disabled },
+    at: at ? at.selectedOptions[0].text : null, labels: ck("labels"), bin: !$("[data-pv-binw]") ? null : [$("[data-pv-binw]").value, $("[data-pv-binauto]").disabled], split: ck("split"), months: mo && { cur: mo.selectedOptions[0].text, n: mo.options.length, prev: !$('[data-pv-mstep="-1"]').disabled, next: !$('[data-pv-mstep="1"]').disabled },
     notes: msg.hidden ? [] : msg.innerHTML.split("<br>").map((x) => x.replace(/<[^>]*>/g, "").trim()), empty: !!$(".pv-empty"), hint: t($(".pv-hint")).replace(/ ・ [\d.,]+ ?ms$/, ""),
     table: T && { heads: all("thead th", T).map((h) => [own(h), t(h.querySelector("small"))]), count: all("tbody tr", T).length, rows: all("tbody tr", T).slice(0, 30).map((r) => [...r.cells].map(t)) } };
 });
@@ -395,9 +394,12 @@ try {
   check("web の手順には理由（why）がある", ACTS.filter((a) => a.web && !a.why).map((a) => a.name));
   if (BLESS && !bad) {
     // 1 本の筋書きを 1 行に（列が 40 本あり、項ごとに行を分けると表が長くなる）
-    const size = (s) => ` "${s}": {\n${ACTS.map((a) => `  ${JSON.stringify(a.name)}: ${JSON.stringify(keep[s][a.name])}`).join(",\n")}\n }`;
+    const size = (s) => ` "${s}": {\n${ACTS.filter((a) => keep[s][a.name]).map((a) => `  ${JSON.stringify(a.name)}: ${JSON.stringify(keep[s][a.name])}`).join(",\n")}\n }`;
     const about = "gpui-list-check.mjs --bless が書く（GPUI の一覧の見せる値。Web の画面と合った物）。手で直さない";
-    fs.writeFileSync(BAKED, `{\n"//": ${JSON.stringify(about)},\n"acts": {\n${DOC.sizes.map(size).join(",\n")}\n}}\n`);
+    // 焼かなかった大きさは、いま書いてある答えのまま（古ければ、その大きさの突き合わせが落ちる）
+    const now = fs.existsSync(BAKED) ? JSON.parse(fs.readFileSync(BAKED, "utf8")).acts : {};
+    ALL.filter((s) => !keep[s]).forEach((s) => { keep[s] = now[s] || {}; });
+    fs.writeFileSync(BAKED, `{\n"//": ${JSON.stringify(about)},\n"acts": {\n${ALL.map(size).join(",\n")}\n}}\n`);
     console.log("焼きました: program/tests/fixtures/gpui_vm_list.json");
   } else if (BLESS) console.log("NG  Web と合わないので焼きません");
 } finally { removeWork(WORK); }

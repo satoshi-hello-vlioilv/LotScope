@@ -114,6 +114,8 @@
     const m = C.buildModel(d, s);
     return { m, s };
   }
+  /** パネルのヒートマップに描く行の数（1 行に数が入る高さ。前は日付の字が上下で触れ合った。版 3.220.0。GPUI の heat_fit と同じ式） */
+  const heatFit = (p, d, H) => Math.max(2, Math.floor((H - 26 - (H >= 120 && (p.fmt || {}).legend !== "none" ? 20 : 0) - (d.dims.cols.length > 1 ? 14 : 0)) / 15));
   /** 行の葉を並べ替え（大きい順・小さい順）、入る数（fit）か上位 N（top）に切る → {m, rest}（rest＝描かなかった行の数） */
   function trimRows(m, p, fit) {
     // 小計のある表（版 3.40.0）は、グループの下に小計が来る並びのまま（並べ替え・上位で小計の行が後ろへ回らない）
@@ -337,12 +339,17 @@
     const d = p._flat && stackable(p, d0) ? flatAnswer(d0) : d0;
     const { m: m0, s } = modelOf(p, d);
     if (!m0.rows.some((r) => r.type === "data")) { box.innerHTML = '<p class="dp-empty">当たる行がありません（条件・期間を見直してください）</p>'; return ""; }
-    let m = m0, note = "";
     const kind = p.visual;
+    // 数の無い行を先に除いてから切る（切った後に除くと、何件のうちの何件かが描いた箱と合わなかった。版 3.220.0）
+    if (["box", "violin"].includes(kind) && d.boxes && !d.even) {
+      const has = new Set(d.boxes.map((b) => JSON.stringify(b.r)));
+      m0.rows = m0.rows.filter((r) => r.type !== "data" || has.has(JSON.stringify(r.path)));
+    }
+    let m = m0, note = "";
     // 時系列なのに行の 1 段目が日付でないとき（版 3.184.0）: 縦棒と同じ並べ方・上位で 80 本まで描き、縦棒で描くわけも言う（前は並べ方が効かず、81 本目からを黙って描かなかった）
     const swap = shapeOf(p, d) !== kind;
     if (CATEGORY.has(kind) || kind === "heat" || swap) {
-      const fit = swap ? 80 : kind === "heat" ? Math.max(2, Math.floor((H - 30) / 12)) : fitCount(kind, W, H, m0.nc ? m0.cols.filter((c) => c.type === "data").length : 1);
+      const fit = swap ? 80 : kind === "heat" ? heatFit(p, d, H) : fitCount(kind, W, H, m0.nc ? m0.cols.filter((c) => c.type === "data").length : 1);
       const t = trimRows(m0, p, fit);
       m = t.m;
       const grows = !p.top && fit < 80, hint = t.span ? t.span.replace(/）$/, grows ? "。広げると出ます）" : "）") : grows ? "（広げると出ます）" : "";      // 上位 n・80 本の限りで切ったときは、大きくしても増えない
@@ -353,7 +360,7 @@
     // 凡例を描く高さ（列の段・値が 2 つ以上のときだけ。低いパネルでは出さない）
     const fm = serFmt(p.fmt, d.measures);
     const lb = (p.fmt || {}).labels || ((p.body || {}).labels === false ? "none" : "top");
-    const wantLegend = fm.legend !== "none" && !(kind === "bar" && C.barsNamed(m, H, lb, fm)) && !(kind === "stackarea" && C.areaNamed(m, d, H, fm)) && (m.nc > 0 || d.measures.length > 1 || ["bubble", "diag45", "xbar", "violin", "waterfall", "longterm", "capacity"].includes(kind)) && (H >= 150 || (H >= 120 && (TREND.has(kind) || (m.nc > 0 && ["bar", "column"].includes(kind)))) || (H >= 90 && LONG.has(kind))) && kind !== "donut" && kind !== "treemap";
+    const wantLegend = fm.legend !== "none" && !(kind === "bar" && C.barsNamed(m, H, lb, fm)) && !(kind === "stackarea" && C.areaNamed(m, d, H, fm)) && (m.nc > 0 || d.measures.length > 1 || ["bubble", "diag45", "xbar", "waterfall", "longterm", "capacity"].includes(kind)) && (H >= 150 || (H >= 120 && (TREND.has(kind) || (m.nc > 0 && ["bar", "column"].includes(kind)))) || (H >= 90 && LONG.has(kind))) && kind !== "donut" && kind !== "treemap";
     const gh = Math.max(60, H - (wantLegend ? 20 : 0));
     const colors = seriesColors(p), pal = ST.paletteOf(fm);
     const r0 = (d.dims.rows || [])[0], few = m.nr === 1 && m.nc === 0 && r0 && !r0.column.startsWith("@") && !C.isTimeDim(r0) && m0.rows.filter((r) => r.type === "data").length <= 8;   // 描けた行でなく全部の行で決める（版 3.120.0: 窓が狭いと行を減らして色が替わった）
@@ -366,7 +373,7 @@
     const catColor = !link && !pal && !p._facetColor ? C.fewColors(d.dims.cols, m0.cols.filter((c) => c.type === "data").map((c) => m0.colName(c))) : null;
     const cd = d.dims.cols || [], eqCol = cd.length === 1 && /^@e(quip|group)$/.test(cd[0].column);
     const rank = eqCol ? handRank(p, m0.cols.filter((c) => c.type === "data").map((c) => m0.colName(c))) : null;
-    const out = C.draw(kind, { m, d, s, W, H: gh, measName: seriesNamer(d.measures), dimName: (x) => dimName(x, p), label: (c) => c, compact: true, colors: cols, rowColor, catColor, rank, fmt: fm, oneAxis: link, drill: true, flat: !!p._flat, extent: p._extent });
+    const out = C.draw(kind, { m, d, s, W, H: gh, measName: seriesNamer(d.measures), dimName: (x) => dimName(x, p), label: (c) => c, compact: true, colors: cols, rowColor, catColor, rank, fmt: fm, oneAxis: link, drill: true, flat: !!p._flat, extent: p._extent, many: !!p._facetColor });
     box._top = out.top; box._reach = out.reach;
     if (!p._facetColor) { drawn.set(p.id, new Map(out.used || [])); drawnSer.set(p.id, new Map(out.ser || [])); }
     // スタイル（版 3.69.0。角丸・グラデーション・枠だけ・淡い塗り・影・太い線）: 系列・項目の色で塗った印だけに当てる
@@ -755,22 +762,40 @@
   const shapeOf = (p, d) => (p.visual === "time" && d && d.dims && !C.isTimeDim((d.dims.rows || [])[0]) ? "column" : p.visual);
   /* ---- 設備ごとに並べる（版 3.40.0。esplit facet）: 設備ごとの答え（d.facets）を、同じ形の小さな表・グラフ・数字にして格子に並べる。
      格子の列の数は、パネルの縦横の比に合う数（小さな図がなるべく正方形に近い）。入らない設備は「ほか n 設備」 ---- */
+  const FEW_KINDS = / 種類のうち先頭の分$/;
+  /** 設備ごとのヒートマップの列をそろえる（同じ横の位置が、設備によって違う材質だった。列がほとんど重ならなければ〈直の決まりが違うなど〉そろえない。版 3.220.0。GPUI の facet::same_cols と同じ） */
+  function sameCols(p, d, fs) {
+    const dims = ((fs[0] || {}).answer || {}).dims || {}, nr = (dims.rows || []).length, nc = (dims.cols || []).length, off = ((d.dims || {}).rows || []).length;
+    if (p.visual !== "heat" || !nc) return fs;
+    const leaves = (a) => new Map(a.cells.filter((c) => c.c.length === nc).map((c) => [JSON.stringify(c.c), c.c]));
+    const all = new Map(fs.flatMap((f) => [...leaves(f.answer)]));
+    if (all.size * 2 > Math.max(...fs.map((f) => leaves(f.answer).size)) * 3) return fs;
+    const swap = (a, key) => (a[key] || []).map((x, i) => (i >= nr && (d[key] || [])[off + i - nr]) || x);      // 並びと名前は、全部の設備を合わせた答えの物
+    return fs.map((f) => {
+      const a = f.answer, have = leaves(a), add = [...all].filter(([k]) => !have.has(k)).map(([, c]) => ({ r: [], c, v: a.measures.map(() => null) }));
+      return { ...f, answer: { ...a, cells: [...a.cells, ...add], orders: swap(a, "orders"), labels: swap(a, "labels") } };
+    });
+  }
   /** 設備ごとの小さな図の日付をそろえる（版 3.185.0）: ある設備だけに無い日は 0 本の行を足す（率・平均は空）。前は設備ごとに始まりと終わりの日が違い、
       同じ横の位置が違う日だった。日付 1 段の図だけ。足し上げない値の棒には足さない（0 と読める） */
   function sameDays(p, fs) {
-    const a0 = (fs[0] || {}).answer || {}, rows = (a0.dims || {}).rows || [], sums = (a0.measures || []).map((m) => ["count", "lots", "sum", "n"].includes(m.agg) && !m.show);
-    if (rows.length !== 1 || !C.isTimeDim(rows[0]) || !(TREND.has(p.visual) || (["bar", "column"].includes(p.visual) && sums.every(Boolean)))) return fs;
-    const daysOf = (f) => new Set(f.answer.cells.filter((c) => c.r.length === 1).map((c) => c.r[0]));
+    const boxes = ["box", "violin"].includes(p.visual), heat = p.visual === "heat" || boxes, a0 = (fs[0] || {}).answer || {}, rows = (a0.dims || {}).rows || [], sums = (a0.measures || []).map((m) => ["count", "lots", "sum", "n"].includes(m.agg) && !m.show);
+    if (rows.length !== 1 || !C.isTimeDim(rows[0]) || !(heat || TREND.has(p.visual) || (["bar", "column"].includes(p.visual) && sums.every(Boolean)))) return fs;
+    const daysOf = (f) => new Set((boxes ? f.answer.boxes || [] : f.answer.cells).filter((c) => c.r.length === 1).map((c) => c.r[0]));
     const all = [...new Set(fs.flatMap((f) => [...daysOf(f)]))].sort(), labels = Object.assign({}, ...fs.map((f) => (f.answer.labels || [])[0]));
     return fs.map((f) => {
-      const have = daysOf(f), a = f.answer, add = all.filter((k) => !have.has(k)).map((k) => ({ r: [k], c: [], v: sums.map((s) => (s ? 0 : null)) }));
-      return { ...f, answer: { ...a, cells: [...a.cells, ...add], orders: [all, ...(a.orders || []).slice(1)], labels: [labels, ...(a.labels || []).slice(1)] } };
+      const have = daysOf(f), a = f.answer, add = all.filter((k) => !have.has(k)).map((k) => ({ r: [k], c: [], v: sums.map((s) => (s && !heat ? 0 : null)) }));
+      const own = boxes ? a.cells.filter((c) => !c.r.length || all.includes(c.r[0])) : a.cells;        // 箱のある日だけでそろえ、無い設備は場所を空ける（版 3.220.0）
+      return { ...f, answer: { ...a, even: boxes, cells: [...own, ...add], orders: [all, ...(a.orders || []).slice(1)], labels: [labels, ...(a.labels || []).slice(1)] } };
     });
   }
-  const PLOTS = new Set(["stack", "stack100", "hstack", "hstack100", "donut", "treemap", "pareto", "waterfall"]);
+  const PLOTS = new Set(["stack", "stack100", "hstack", "hstack100", "donut", "treemap", "pareto", "waterfall", "hist", "box", "violin", "heat", "scatter"]);
+  /** 値の範囲を全部の図でそろえる形（箱ひげ・散布図は縦と横・ヒートマップは色の濃さ。平均の最大では、ひげや外れ値が切れた。版 3.220.0） */
+  const SPANS = new Set(["box", "violin", "heat", "scatter"]);
+  const joined = (xs) => (xs[0] || []).map((_, i) => (i % 2 ? Math.max : Math.min)(...xs.map((x) => x[i])));
   function facets(box, p, d, W, H) {
     // 期間も渡す（長期推移の途中の月は期間の終わりで決まる。渡さないと、設備ごとの図だけ途中の月も月平均に入れていた。版 3.188.0）
-    const fs = sameDays(p, d.facets || []).map((f) => ({ ...f, answer: { period: d.period, ...f.answer } }));
+    const fs = sameCols(p, d, sameDays(p, d.facets || [])).map((f) => ({ ...f, answer: { period: d.period, ...f.answer } }));
     if (!fs.length) { box.innerHTML = '<p class="dp-empty">当たる設備がありません（設備・条件・期間を見直してください）</p>'; return ""; }
     const kpiLike = p.visual === "kpi", minW = kpiLike ? 120 : 200, minH = kpiLike ? 64 : 120;
     let best = null;
@@ -786,28 +811,33 @@
     box.innerHTML = `<div class="dp-facets" style="--fc:${cols}">${shown.map((f, i) => `<section class="dp-facet" data-i="${i}"><h4 title="${esc(f.name)}">${esc(f.name)}</h4><div class="dp-fbox"></div></section>`).join("")}</div>`;
     // 縦軸は全部の小さな図で同じ（設備どうしを高さで比べられる。2026-10-dashlink の採点）。色は重ねるときのその設備の色
     const fm0 = p.fmt || {}, j = Math.min((p.body || {}).chartAt || 0, ((d.measures || []).length || 1) - 1);
-    const leafMax = (a) => { const nr = a.dims.rows.length, nc = a.dims.cols.length; return Math.max(0, ...a.cells.filter((c) => c.r.length === nr && c.c.length === (nc && STACKS.has(p.visual) ? 0 : nc)).map((c) => +c.v[j] || 0)); };
+    const hist = p.visual === "hist";      // 区間（1 段目）ごとの、1 つ目の値の計
+    const leafMax = (a) => { const nr = hist ? 1 : a.dims.rows.length, nc = hist ? 0 : a.dims.cols.length; 
+      return Math.max(0, ...a.cells.filter((c) => c.r.length === nr && !(hist && c.r[0] === "") && c.c.length === (nc && STACKS.has(p.visual) ? 0 : nc)).map((c) => +c.v[hist ? 0 : j] || 0)); };
     // 長期推移・設備の実力の棒は月の合計・割った値なので、日の値でなく描いた図の縦軸の上でそろえる（前は日の最大で切れ、8 も 14 も同じ高さに見えた。版 3.188.0）
     const drawn1 = (a) => { const el = document.createElement("div"); chart(el, { ...p, esplit: "", _facetColor: C.COLORS[0] }, a, cw - 14, ch - 26); return el; };
     const longTop = (a) => drawn1(a)._top || 0;
     // 値を 2 つ以上積む形も、描いた図の積んだ高さでそろえる（1 つの値の最大で切ると、どの棒も同じ高さになった。版 3.219.0）
     const pileTop = (a) => Math.max(0, ...(drawn1(a)._reach || []));
-    const top = Math.max(...shown.map((f) => (LONG.has(p.visual) ? longTop : ["stack", "hstack"].includes(p.visual) ? pileTop : leafMax)(f.answer)), ...(fm0.refs || []).map((r) => +r.value || 0));
+    const top = Math.max(...shown.map((f) => (LONG.has(p.visual) ? longTop : ["stack", "hstack"].includes(p.visual) ? pileTop : leafMax)(f.answer)),
+      ...(hist ? [] : fm0.refs || []).map((r) => +r.value || 0));
     // 滝グラフは前の棒に積むので、1 本の大きさでなく積んだ所の端でそろえる（1 本の最大で切ると、計がどの設備も同じ高さになった。版 3.219.0）
     const fall = p.visual === "waterfall";
-    const extent = fall ? shown.flatMap((f) => drawn1(f.answer)._reach || []) : null;
+    const spans = SPANS.has(p.visual) ? joined(shown.map((f) => drawn1(f.answer)._reach).filter(Boolean)) : null;
+    const extent = fall ? shown.flatMap((f) => drawn1(f.answer)._reach || []) : spans && spans.length ? spans : null;
     const pal = seriesColors(p), rank = handRank(p, fs.map((f) => f.name)) || ((_, i) => i), base = (n, i) => (fm0.colors || {})[n] || pal[(rank(n, i) + 1) % pal.length];
-    const one = (f, i) => ({ ...p, esplit: "", _facetColor: base(f.name, i), _extent: extent, fmt: { ...fm0, legend: fm0.legend || (kpiLike ? "none" : ""), ...(fm0.ymax == null && top > 0 && !kpiLike && !fall && p.visual !== "none" ? { ymax: top } : {}) } });
+    const one = (f, i) => ({ ...p, esplit: "", _facetColor: base(f.name, i), _extent: extent, fmt: { ...fm0, legend: fm0.legend || (kpiLike ? "none" : ""), ...(fm0.ymax == null && top > 0 && !kpiLike && !fall && !spans && p.visual !== "none" ? { ymax: top } : {}) } });
     if (p.visual === "none") whole.set(box.querySelector(".dp-facets"), () => fs.map((f, i) => ({ name: f.name, tb: fullTable(one(f, i), f.answer) })));
-    const notes = [], marks = new Set();
+    const notes = [], marks = new Set(), colsCut = new Set();
     let cut = "";      // 小さな図が行を切ったときの知らせ（「新しい方の 5 / 14 を…」の頭）
     box.querySelectorAll(".dp-facet").forEach((sec, i) => {
       sec.style.setProperty("--fc0", base(shown[i].name, i));
       const nt = render(sec.querySelector(".dp-fbox"), one(shown[i], i), shown[i].answer, kpiLike ? { w: cw - 2, h: ch - 22 } : { w: cw - 14, h: ch - 26 });      // グラフは枠・余白・題の内（前は右 12px・下 4px が切れた）
-      if (!cut && nt) { const x = nt.split("・").find((t) => /^[^「]*\d \/ \d/.test(t)); if (x) cut = `図ごとに${x.split(" / ")[0]} 行まで`; }
+      if (!cut && nt) { const x = nt.split("・").find((t) => /^(?!列は)[^「]*\d \/ \d/.test(t)); if (x) cut = `図ごとに${x.split(" / ")[0]} 行まで`; }
+      (nt || "").split("・").filter((t) => PLOTS.has(p.visual) && /^列は.*\d \/ \d/.test(t)).forEach((t) => colsCut.add(t));
       if (nt && p.visual === "none") notes.push(nt);
       // 積み上げ・ドーナツなどの知らせのうち、どの設備にも言えること（数の入らない字）を 1 回だけ言う（版 3.219.0）
-      if (PLOTS.has(p.visual)) (nt || "").split("・").filter((x) => x && !/[0-9]/.test(x)).forEach((x) => marks.add(x));
+      if (PLOTS.has(p.visual)) (nt || "").split("・").filter((x) => x && (FEW_KINDS.test(x) || x.includes("＝") || !/[0-9]/.test(x))).forEach((x) => marks.add(FEW_KINDS.test(x) ? "種類が多い設備は先頭の分だけ" : x));
       // 長期推移の目盛りの ※ のわけは、並べた図の下で 1 回だけ言う（前は ※ だけが出て、わけがどこにも無かった。版 3.188.0）
       if (LONG.has(p.visual)) (nt || "").split("・").filter((x) => x.startsWith("※")).forEach((x) => marks.add(x.replace(/は途中なので、.*$/, "は途中（月平均に含めず）")));
       // どの設備の数か（明細はその設備だけを開く。前は全部の設備を合わせた明細が開き、見せた数と合わなかった）
@@ -816,6 +846,8 @@
     // 小さな表は、何を省いたか（列か行か・日付なら古い方）を言う。直し方は、後ろの「ほか n 設備」と 1 回だけ言う
     const kinds = ["列", "行"].filter((k) => notes.some((x) => x.includes(` ${k}`))).map((k) => (notes.some((x) => new RegExp(`古い \\d+ ${k}`).test(x)) ? "古い" : "") + k);
     if (kinds.length) cut = `入らない${kinds.join("・")}は省略${fs.length > shown.length ? "" : "（広げると出ます）"}`;
+    // 列を切ったこと（行とは別に言う。設備で数が違えば、数は言わない。版 3.220.0）
+    if (colsCut.size) cut = [cut, colsCut.size === 1 ? [...colsCut][0] : `列は${[...colsCut][0].includes("新しい") ? "新しい方の" : "先頭の"}分だけ`].filter(Boolean).join("・");
     const more = fs.length > shown.length ? `ほか ${fs.length - shown.length} 設備（広げると出ます）` : "", said = [cut, ...marks];
     return (PLOTS.has(p.visual) ? [more, ...said] : [...said, more]).filter(Boolean).join("・");
   }

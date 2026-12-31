@@ -53,7 +53,7 @@ fn common_head(xs: &[Item]) -> String {
 type Top = (String, f32, f32, f64);
 
 /// 書けない値があれば、そう言う字を返す。
-fn write_tops(c: &mut Draw, tops: Vec<Top>) -> &'static str {
+pub(super) fn write_tops(c: &mut Draw, tops: Vec<Top>) -> &'static str {
     let wide: Vec<f32> = tops.iter().map(|t| c.wide(&t.0, c.fs, true) + 4.).collect();
     let mut ord: Vec<usize> = (0..tops.len()).collect();
     ord.sort_by(|a, b| tops[*b].3.total_cmp(&tops[*a].3));
@@ -481,7 +481,7 @@ pub(super) fn waterfall(mut c: Draw) -> (Plot, String) {
     if lo < 0. {
         c.line(vec![(f.x0, y(0.)), (f.x1, y(0.))], Tone::Base, 1.);
     }
-    c.refs(&f, y);
+    c.refs(&f, y, &[]);
     words.into_iter().for_each(|(t, at, w, tone)| {
         c.word(t, at, w, At::Middle, tone);
     });

@@ -133,7 +133,12 @@ fn trim_rows(panel: &Value, d: &Value, rows: &mut Vec<Vec<String>>) {
 
 /// 描く行の葉（trimRows）: 並べ替えて、入る数 fit か上位 N に切る。日付の並びで切るときは新しい方を残す。戻りは葉と、切ったときの知らせ。
 pub fn fit_rows(panel: &Value, d: &Value, fit: usize) -> (Vec<Vec<String>>, String) {
-    let mut rows = row_leaves(d);
+    fit_leaves(panel, d, fit, row_leaves(d))
+}
+
+/// 葉を選んでから（描く数の無い行を除くなど）、入る数に切る。
+pub fn fit_leaves(panel: &Value, d: &Value, fit: usize, mut rows: Vec<Vec<String>>) -> (Vec<Vec<String>>, String) {
+    let all = rows.clone();
     let total = rows.len();
     let newest = s(panel, "sort").is_empty()
         && panel["top"].as_u64().unwrap_or(0) == 0
@@ -150,7 +155,6 @@ pub fn fit_rows(panel: &Value, d: &Value, fit: usize) -> (Vec<Vec<String>>, Stri
     let plain = s(panel, "sort").is_empty() && panel["top"].as_u64().unwrap_or(0) == 0 && !newest;
     if plain && rows.len() < total && rows.first().is_some_and(|p| p.len() > 1 && day_name(d, p, "").is_some()) {
         let up = |p: &[String]| p[..p.len() - 1].to_vec();
-        let all = row_leaves(d);
         let end = up(&rows[rows.len() - 1]);
         let part = rows.iter().filter(|p| up(p) == end).count();
         if part <= 3 && part < rows.len() && part < all.iter().filter(|p| up(p) == end).count() {

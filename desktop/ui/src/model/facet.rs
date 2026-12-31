@@ -60,8 +60,11 @@ const STACKS: [&str; 6] = ["time", "stack", "stack100", "hstack", "hstack100", "
 /// 設備の答えのいちばん大きい値（j 番目の値の葉。積む形は列を合わせた値）。
 fn leaf_max(panel: &Value, a: &Value, j: usize) -> f64 {
     let (nr, nc) = (arr(&a["dims"]["rows"]).len(), arr(&a["dims"]["cols"]).len());
+    // ヒストグラムは、1 段目（区間）ごとの計を棒にする
+    let nr = if s(panel, "visual") == "hist" { 1 } else { nr };
     let nc = if STACKS.contains(&s(panel, "visual")) { 0 } else { nc };
-    let leaf = |x: &&Value| arr(&x["r"]).len() == nr && arr(&x["c"]).len() == nc;
+    let nc = if s(panel, "visual") == "hist" { 0 } else { nc };
+    let leaf = |x: &&Value| arr(&x["r"]).len() == nr && x["r"][0] != "" && arr(&x["c"]).len() == nc;
     arr(&a["cells"]).iter().filter(leaf).filter_map(|x| num_of(x["v"].get(j))).fold(0., f64::max)
 }
 
@@ -70,15 +73,18 @@ fn leaf_max(panel: &Value, a: &Value, j: usize) -> f64 {
 fn same_days(panel: &Value, fs: &[Value]) -> Vec<Value> {
     let a0 = &fs.first().unwrap_or(&Value::Null)["answer"];
     let (rows, vis) = (arr(&a0["dims"]["rows"]), s(panel, "visual"));
+    let boxes = matches!(vis, "box" | "violin"); // 箱のある日だけでそろえ、無い設備は場所を空ける
+    let heat = vis == "heat" || boxes; // 日付の行をそろえる（その日が無い設備の升は空）
     let sums: Vec<bool> =
         arr(&a0["measures"]).iter().map(|m| series::ADDITIVE.contains(&s(m, "agg")) && !super::slice::truthy(&m["show"])).collect();
-    let on =
-        matches!(vis, "time" | "line" | "area" | "combo" | "stackarea") || (matches!(vis, "bar" | "column") && sums.iter().all(|x| *x));
+    let on = heat
+        || matches!(vis, "time" | "line" | "area" | "combo" | "stackarea")
+        || (matches!(vis, "bar" | "column") && sums.iter().all(|x| *x));
     if rows.len() != 1 || !is_time_dim(&rows[0]) || !on {
         return fs.to_vec();
     }
     let days_of = |f: &Value| -> BTreeSet<String> {
-        let cells = arr(&f["answer"]["cells"]).iter().filter(|c| arr(&c["r"]).len() == 1);
+        let cells = arr(&f["answer"][if boxes { "boxes" } else { "cells" }]).iter().filter(|c| arr(&c["r"]).len() == 1);
         cells.filter_map(|c| c["r"][0].as_str().map(String::from)).collect()
     };
     let all: BTreeSet<String> = fs.iter().flat_map(days_of).collect();
@@ -86,12 +92,15 @@ fn same_days(panel: &Value, fs: &[Value]) -> Vec<Value> {
     for l in fs.iter().filter_map(|f| f["answer"]["labels"][0].as_object()) {
         labels.extend(l.clone());
     }
-    let zero: Vec<Value> = sums.iter().map(|s| if *s { json!(0) } else { Value::Null }).collect();
+    let zero: Vec<Value> = sums.iter().map(|s| if *s && !heat { json!(0) } else { Value::Null }).collect();
     let fill = |f: &Value| {
         let mut f = f.clone();
         let have = days_of(&f);
         let a = &mut f["answer"];
         if let Some(cells) = a["cells"].as_array_mut() {
+            if boxes {
+                cells.retain(|c| c["r"][0].as_str().is_none_or(|k| all.contains(k)));
+            }
             cells.extend(all.difference(&have).map(|k| json!({"r": [k], "c": [], "v": zero})));
         }
         for (key, v) in [("orders", json!(all)), ("labels", json!(labels))] {
@@ -99,6 +108,9 @@ fn same_days(panel: &Value, fs: &[Value]) -> Vec<Value> {
                 Some(x) if !x.is_empty() => x[0] = v,
                 _ => a[key] = json!([v]),
             }
+        }
+        if boxes {
+            a["even"] = json!(true);
         }
         f
     };
@@ -116,9 +128,46 @@ fn left_out(notes: &[String]) -> Option<String> {
     (!on.is_empty()).then(|| on.join("・"))
 }
 
+/// 設備ごとのヒートマップの列をそろえる（同じ横の位置が、設備によって違う材質だった）。その列の無い設備の升は空。
+/// 直の決まりが設備で違うなど、列がほとんど重ならないときは、そろえない（空の列ばかりになる）。
+fn same_cols(panel: &Value, whole: &Value, mut fs: Vec<Value>) -> Vec<Value> {
+    let a0 = &fs.first().unwrap_or(&Value::Null)["answer"];
+    let (nr, nc) = (arr(&a0["dims"]["rows"]).len(), arr(&a0["dims"]["cols"]).len());
+    if s(panel, "visual") != "heat" || nc == 0 {
+        return fs;
+    }
+    let own: Vec<Vec<Vec<String>>> = fs.iter().map(|f| series::col_leaves(&f["answer"])).collect();
+    let mut all: Vec<Vec<String>> = Vec::new();
+    for k in own.iter().flatten() {
+        if !all.contains(k) {
+            all.push(k.clone());
+        }
+    }
+    if all.len() * 2 > own.iter().map(Vec::len).max().unwrap_or(0) * 3 {
+        return fs;
+    }
+    // 並びと名前は、全部の設備を合わせた答えの物（行の頭に設備の段が 1 つ多い）
+    let off = arr(&whole["dims"]["rows"]).len();
+    let none: Vec<Value> = arr(&a0["measures"]).iter().map(|_| Value::Null).collect();
+    for (f, have) in fs.iter_mut().zip(&own) {
+        let a = &mut f["answer"];
+        if let Some(cells) = a["cells"].as_array_mut() {
+            cells.extend(all.iter().filter(|k| !have.contains(k)).map(|k| json!({"r": [], "c": k, "v": none})));
+        }
+        for key in ["orders", "labels"] {
+            if let Some(x) = a[key].as_array_mut() {
+                for (i, x) in x.iter_mut().skip(nr).enumerate().filter(|(i, _)| !whole[key][off + i].is_null()) {
+                    *x = whole[key][off + i].clone();
+                }
+            }
+        }
+    }
+    fs
+}
+
 /// 並べた図を作る。draw … 1 つの図（その設備だけの組み・答え・幅・高さ）を描く係（図と下の知らせ）。
 pub fn facets(panel: &Value, d: &Value, w: f32, h: f32, draw: impl Fn(&Value, &Value, f32, f32) -> (Body, String)) -> Facets {
-    let mut fs = same_days(panel, arr(&d["facets"]));
+    let mut fs = same_cols(panel, d, same_days(panel, arr(&d["facets"])));
     // 期間も渡す（長期推移の途中の月は期間の終わりで決まる。渡さないと、設備ごとの図だけ途中の月も月平均に入れていた）
     for f in &mut fs {
         if f["answer"]["period"].is_null() {
@@ -139,6 +188,8 @@ pub fn facets(panel: &Value, d: &Value, w: f32, h: f32, draw: impl Fn(&Value, &V
     // 縦軸は全部の小さな図で同じ（設備どうしを高さで比べられる）
     let ms = arr(&d["measures"]).len().max(1);
     let j = (panel["body"]["chartAt"].as_u64().unwrap_or(0) as usize).min(ms - 1);
+    let hist = s(panel, "visual") == "hist"; // 1 つ目の値を描く
+    let j = if hist { 0 } else { j };
     let mut one = panel.clone();
     one["esplit"] = json!("");
     // 長期推移・設備の実力の棒は月の合計・割った値なので、日の値でなく描いた図の縦軸の上でそろえる
@@ -167,18 +218,38 @@ pub fn facets(panel: &Value, d: &Value, w: f32, h: f32, draw: impl Fn(&Value, &V
         let ends = fs.iter().take(shown).map(|f| plot::reach(panel, &f["answer"])).fold((0f64, 0f64), |a, b| (a.0.min(b.0), a.1.max(b.1)));
         one["_extent"] = json!([ends.0, ends.1]);
     }
-    let top = super::panel::ref_top(&panel["fmt"], top);
+    // 0 から始めない軸（箱ひげ・散布図）と色の濃さは、描いた値の端でそろえる（平均の最大で切ると、ひげや外れ値が切れた）
+    // 描いていない古い日の値は入れない（物差しの上の端が、どの升にも無い数になった）
+    let spans = matches!(s(panel, "visual"), "box" | "violin" | "heat" | "scatter");
+    if s(panel, "visual") == "heat" {
+        // 列の名の高さも、いちばん高い図にそろえる（描く行の数と、行の高さの位置が同じになる）
+        let head = |f: &Value| if let Body::Plot(t) = draw(&one, &f["answer"], cw, ch).0 { t.head } else { 0. };
+        one["_head"] = json!(fs.iter().take(shown).map(head).fold(0., f32::max));
+    }
+    let reach = |f: &Value| match draw(&one, &f["answer"], cw, ch).0 {
+        Body::Plot(t) if !t.reach.is_empty() => Some(t.reach),
+        _ => None,
+    };
+    let ends: Vec<Vec<f64>> = fs.iter().take(shown).filter(|_| spans).filter_map(reach).collect();
+    if let Some(e) =
+        ends.into_iter().reduce(|a, b| (0..a.len()).map(|i| if i % 2 == 0 { a[i].min(b[i]) } else { a[i].max(b[i]) }).collect())
+    {
+        one["_extent"] = json!(e);
+    }
+    let fixed = fall || spans;
+    // ヒストグラムの基準線は横の値の物なので、縦の範囲に入れない
+    let top = if hist { top } else { super::panel::ref_top(&panel["fmt"], top) };
     if !one["fmt"].is_object() {
         one["fmt"] = json!({});
     }
     if kpi && s(&one["fmt"], "legend").is_empty() {
         one["fmt"]["legend"] = json!("none");
     }
-    if !kpi && !fall && s(panel, "visual") != "none" && one["fmt"]["ymax"].is_null() && top > 0. {
+    if !kpi && !fixed && s(panel, "visual") != "none" && one["fmt"]["ymax"].is_null() && top > 0. {
         one["fmt"]["ymax"] = json!(top);
     }
     let mut cut = String::new(); // 小さな図が行を切ったときの知らせ（「新しい方の 5 / 14 を…」の頭）
-    let (mut notes, mut marks): (Vec<String>, Vec<String>) = Default::default();
+    let (mut notes, mut marks, mut cols_cut): (Vec<String>, Vec<String>, Vec<String>) = Default::default();
     let items = (0..shown)
         .map(|i| {
             one["_facetColor"] = json!(look::hex_text(color(i)));
@@ -186,6 +257,7 @@ pub fn facets(panel: &Value, d: &Value, w: f32, h: f32, draw: impl Fn(&Value, &V
             if let (true, Some(head)) = (cut.is_empty(), rows_cut(&note)) {
                 cut = format!("図ごとに{head} 行まで");
             }
+            cols_cut.extend(note.split('・').filter(|x| x.starts_with(COLS_CUT)).map(String::from));
             // 長期推移の目盛りの ※ のわけは、並べた図の下で 1 回だけ言う（前は ※ だけが出て、わけがどこにも無かった）
             for x in note.split('・').filter(|x| long && x.starts_with('※')) {
                 let x = x.split_once("は途中なので、").map_or(x.to_string(), |(m, _)| format!("{m}は途中（月平均に含めず）"));
@@ -194,9 +266,12 @@ pub fn facets(panel: &Value, d: &Value, w: f32, h: f32, draw: impl Fn(&Value, &V
                 }
             }
             // 下絵の図の知らせのうち、どの設備にも言えること（数の入らない字）を 1 回だけ言う
-            for x in
-                note.split('・').filter(|x| plot::has(s(panel, "visual")) && !x.is_empty() && !x.contains(|k: char| k.is_ascii_digit()))
-            {
+            for x in note.split('・').filter(|x| {
+                plot::has(s(panel, "visual"))
+                    && !x.is_empty()
+                    && (x.ends_with(FEW_KINDS) || x.contains('＝') || plot::warns(x) || !x.contains(|k: char| k.is_ascii_digit()))
+            }) {
+                let x = if x.ends_with(FEW_KINDS) { "種類が多い設備は先頭の分だけ" } else { x };
                 if !marks.iter().any(|m| m == x) {
                     marks.push(x.to_string());
                 }
@@ -211,18 +286,41 @@ pub fn facets(panel: &Value, d: &Value, w: f32, h: f32, draw: impl Fn(&Value, &V
     if let Some(t) = left_out(&notes) {
         cut = format!("入らない{t}は省略{}", if fs.len() > shown { "" } else { "（広げると出ます）" });
     }
+    // 列を切ったこと（行とは別に言う。設備で数が違えば、数は言わない）
+    cols_cut.dedup();
+    if let Some(x) = cols_cut.first() {
+        let some = format!("{}{}分だけ", COLS_CUT, if x.contains("新しい") { "新しい方の" } else { "先頭の" });
+        let x = if cols_cut.len() == 1 { x.clone() } else { some };
+        cut = [cut, x].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join("・");
+    }
+    // 数がほとんど入らない図があれば、弱い方の断りは繰り返さない
+    if marks.iter().any(|x| x == plot::FEW_CELLS) {
+        marks.retain(|x| x != plot::NARROW_CELL);
+    }
     let more = if fs.len() > shown { format!("ほか {} 設備（広げると出ます）", fs.len() - shown) } else { String::new() };
     // 下絵の図の知らせは長くなりやすいので、切れても残る先頭に「ほか n 設備」を置く
     let (first, last) = if plot::has(s(panel, "visual")) { (more, String::new()) } else { (String::new(), more) };
-    let more = [first, cut].into_iter().chain(marks).chain([last]).filter(|x| !x.is_empty()).collect::<Vec<_>>().join("・");
-    Facets { cols, cw, ch, items, more }
+    Facets { cols, cw, ch, items, more: joined(first, &marks, cut, last) }
+}
+
+/// ヒートマップの列を切った知らせの始まり（「列は先頭の 11 / 30」）
+const COLS_CUT: &str = "列は";
+
+/// 種類が多くて答えに先頭の分しか来ていないときの知らせの終わり（散布図）
+const FEW_KINDS: &str = " 種類のうち先頭の分";
+
+/// 並べた図の下の知らせ: 「ほか n 設備」・描いていない分の断り・行を切ったこと・読み方の順（入らない分は終わりから落ちる）。
+fn joined(first: String, marks: &[String], cut: String, last: String) -> String {
+    let (warn, read): (Vec<_>, Vec<_>) = marks.iter().cloned().partition(|x| plot::warns(x));
+    let xs = [vec![first], warn, vec![cut], read, vec![last]].concat();
+    xs.into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join("・")
 }
 
 /// 行を切った知らせ（「新しい方の 5 / 14 を…」）の頭（「新しい方の 5」）。名前や段のつなぎの「 / 」（「作業日 / 作業者」）とは、前後の数で見分ける。
 fn rows_cut(note: &str) -> Option<&str> {
     let digit = |k: Option<char>| k.is_some_and(|k| k.is_ascii_digit());
     let of = |x: &str| x.split_once(" / ").is_some_and(|(a, b)| digit(a.chars().last()) && digit(b.chars().next()) && !a.contains('「'));
-    note.split('・').find(|x| of(x)).and_then(|x| x.split(" / ").next())
+    note.split('・').find(|x| of(x) && !x.starts_with(COLS_CUT)).and_then(|x| x.split(" / ").next())
 }
 
 /// 明細に渡す組み: 並べた図の数なら、その設備だけに絞る（印の f）。
@@ -376,6 +474,14 @@ mod tests {
         assert_eq!(days("line", "avg"), (vec![d("20", Some(2)), d("21", None), d("22", None)], 3));
         assert_eq!(days("bar", "sum").0.len(), 3);
         assert_eq!(days("bar", "avg"), (vec![d("20", Some(2))], 1));
+        // 箱ひげ図は、箱のある日だけでそろえる（数の無い 22 日は出さない）
+        let mut fs = [json!({"answer": one(&["2026-09-21", "2026-09-22"])}), json!({"answer": one(&["2026-09-20"])})];
+        fs[0]["answer"]["boxes"] = json!([{"r": ["2026-09-21"]}]);
+        fs[1]["answer"]["boxes"] = json!([{"r": ["2026-09-20"]}]);
+        for f in same_days(&json!({"visual": "box"}), &fs) {
+            assert_eq!((&f["answer"]["orders"][0], &f["answer"]["even"]), (&json!(["2026-09-20", "2026-09-21"]), &json!(true)));
+            assert_eq!(arr(&f["answer"]["cells"]).len(), 2);
+        }
         // 並べる図（facets）に渡る答えもそろっている
         let ans = |k: &str| json!({"dims": {"rows": [{"column": "@workday", "part": ""}], "cols": []}, "measures": [{"agg": "lots"}], "cells": [{"r": [k], "c": [], "v": [2]}]});
         let d = json!({"measures": [{"agg": "lots"}], "facets": [{"name": "A", "answer": ans("2026-09-21")}, {"name": "B", "answer": ans("2026-09-20")}]});
@@ -428,6 +534,66 @@ mod tests {
             _ => unreachable!("滝グラフ"),
         };
         assert!((total(1) / total(0) - 28. / 9.).abs() < 0.05, "{} {}", total(0), total(1));
+    }
+
+    /// 並べたヒートマップは、列を切ったことを行と取り違えずに言い、列の名の高さが違っても行の位置をそろえる。
+    #[test]
+    fn heat_facets_line_up_and_say_what_is_cut() {
+        assert_eq!(rows_cut("新しい方の 5 / 14 を描いています・列は先頭の 11 / 30"), Some("新しい方の 5"));
+        assert_eq!(rows_cut("列は先頭の 11 / 30"), None);
+        let days: Vec<String> = (1..=14).map(|i| format!("2026-01-{i:02}")).collect();
+        let one = |n: usize, long: &str| {
+            let ks: Vec<String> = (0..n).map(|i| format!("{}{long}", char::from(b'A' + i as u8))).collect();
+            let cells: Vec<Value> = days.iter().flat_map(|r| ks.iter().map(move |k| json!({"r": [r], "c": [k], "v": [3]}))).collect();
+            json!({"dims": {"rows": [{"column": "作業日", "part": "date"}], "cols": [{"column": "区分"}]}, "measures": [{"agg": "count"}],
+                "orders": [days, ks], "cells": cells})
+        };
+        let wide = |t: &str, fs: f32, _: bool| t.chars().count() as f32 * fs * 0.6;
+        let show = |a: Value, b: Value| {
+            let d = json!({"facets": [{"name": "A", "answer": a}, {"name": "B", "answer": b}], "measures": [{"agg": "count"}]});
+            facets(&json!({"visual": "heat", "fmt": {}}), &d, 460., 200., |a, b, w, h| {
+                let (g, note) = plot::plot(a, b, w, h, &wide);
+                (Body::Plot(g), note)
+            })
+        };
+        let f = show(one(12, "1直"), one(20, "の長い名前"));
+        let ys = |i: usize| match &f.items[i].body {
+            Body::Plot(g) => {
+                let mut v: Vec<i32> = g
+                    .zones
+                    .iter()
+                    .filter_map(|z| if let crate::model::tip::Area::Rect(_, y, _, _) = z.area { Some(y as i32) } else { None })
+                    .collect();
+                v.dedup();
+                v
+            }
+            _ => unreachable!("ヒートマップ"),
+        };
+        assert_eq!(ys(0), ys(1));
+        assert!(f.more.contains("図ごとに新しい方の") && f.more.contains("列は先頭の ") && f.more.contains(" / 20"), "{}", f.more);
+        let f = show(one(25, "1直"), one(20, "2直"));
+        assert!(f.more.contains("列は先頭の分だけ"), "{}", f.more);
+    }
+
+    /// 並べた図の軸と濃さは、描いた分の値の端でそろえる（描いていない古い日の値は入れない）。
+    #[test]
+    fn what_is_not_drawn_does_not_set_the_scale() {
+        let days: Vec<String> = (1..=14).map(|i| format!("2026-01-{i:02}")).collect();
+        let one = |k: i64| {
+            let cells: Vec<Value> =
+                days.iter().enumerate().map(|(i, r)| json!({"r": [r], "c": ["1直"], "v": [if i == 0 { 99 } else { k }]})).collect();
+            json!({"dims": {"rows": [{"column": "作業日", "part": "date"}], "cols": [{"column": "直"}]}, "measures": [{"agg": "count"}],
+                "orders": [days, ["1直"]], "cells": cells})
+        };
+        let d = json!({"facets": [{"name": "A", "answer": one(2)}, {"name": "B", "answer": one(3)}], "measures": [{"agg": "count"}]});
+        let wide = |t: &str, fs: f32, _: bool| t.chars().count() as f32 * fs * 0.6;
+        let ends = std::cell::RefCell::new(Vec::new());
+        facets(&json!({"visual": "heat", "fmt": {}}), &d, 700., 200., |a, b, w, h| {
+            ends.borrow_mut().push(a["_extent"].clone());
+            let (g, note) = plot::plot(a, b, w, h, &wide);
+            (Body::Plot(g), note)
+        });
+        assert_eq!(ends.into_inner().last(), Some(&json!([2., 3.])));
     }
 
     /// 値を 2 つ以上積む図を並べるときは、積んだ高さで目盛りをそろえる（1 つの値の最大で切ると、どれも同じ高さになる）。
@@ -507,5 +673,47 @@ mod tests {
         let f =
             facets(&p, &d, 700., 240., |_, _, _, _| (Body::Later(String::new()), "大きい順・上位 3 件で 80%・その他の棒は途中まで".into()));
         assert_eq!(f.more, "大きい順・その他の棒は途中まで");
+    }
+
+    /// 並べたヒストグラムの縦軸は、区間ごとの計（段の頭）の最大でそろえる。空欄の区間・2 つ目の値は見ない。
+    #[test]
+    fn histograms_share_the_bin_top() {
+        let d = json!({"dims": {"rows": [{"part": "bin"}, {"column": "直"}], "cols": []}, "cells": [
+            {"r": [""], "c": [], "v": [99, 1]}, {"r": ["0"], "c": [], "v": [7, 500]}, {"r": ["0", "1直"], "c": [], "v": [4, 9]}]});
+        assert_eq!(leaf_max(&json!({"visual": "hist"}), &d, 0), 7.);
+        assert_eq!(leaf_max(&json!({"visual": "column"}), &d, 0), 4.);
+    }
+
+    /// 並べたヒートマップは、どの設備の図も同じ列（全部を合わせた並び）と同じ日付の行にする。無い所は空のまま。
+    #[test]
+    fn heat_maps_share_their_columns_and_days() {
+        let dims = |rows: Value| json!({"rows": rows, "cols": [{"column": "材質", "part": ""}]});
+        let day = json!({"column": "作業日", "part": "date"});
+        let one = |cells: &[(&str, &str)]| {
+            let cells: Vec<Value> = cells.iter().map(|(r, c)| json!({"r": [r], "c": [c], "v": [1]})).collect();
+            let of = |k: &str| cells.iter().map(|x| x[k][0].clone()).collect::<Vec<_>>();
+            json!({"answer": {"dims": dims(json!([day])), "measures": [{"agg": "count"}], "orders": [of("r"), of("c")], "labels": [{}, {}], "cells": cells}})
+        };
+        let whole =
+            json!({"dims": dims(json!([{"column": "@equip"}, day])), "orders": [[], [], ["薄", "厚"]], "labels": [{}, {}, {"薄": "うす"}]});
+        let p = json!({"visual": "heat"});
+        let fs = same_cols(&p, &whole, same_days(&p, &[one(&[("2026-01-01", "厚")]), one(&[("2026-01-02", "薄"), ("2026-01-02", "厚")])]));
+        for f in &fs {
+            let a = &f["answer"];
+            assert_eq!(series::col_leaves(a), [["薄"], ["厚"]]);
+            assert_eq!(series::row_leaves(a), [["2026-01-01"], ["2026-01-02"]]);
+            assert_eq!(a["labels"][1]["薄"], "うす");
+        }
+        let apart = same_cols(&p, &whole, vec![one(&[("2026-01-01", "厚")]), one(&[("2026-01-01", "薄")])]);
+        assert_eq!(series::col_leaves(&apart[0]["answer"]), [["厚"]]);
+        assert_eq!(same_cols(&json!({"visual": "bar"}), &whole, vec![one(&[("a", "厚")])]).len(), 1);
+    }
+
+    /// 並べた図の下では、描いていない分の断りを図の読み方より先に言う（終わりに置くと、幅が足りないとき先に落ちた）。
+    #[test]
+    fn what_is_left_out_comes_first() {
+        let marks = ["太線＝中央値", plot::OUTSIDE].map(String::from);
+        let t = joined("ほか 9 設備".into(), &marks, "図ごとに 5 行まで".into(), String::new());
+        assert_eq!(t, format!("ほか 9 設備・{}・図ごとに 5 行まで・太線＝中央値", plot::OUTSIDE));
     }
 }

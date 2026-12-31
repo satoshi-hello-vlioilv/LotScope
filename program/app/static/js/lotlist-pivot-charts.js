@@ -1559,26 +1559,38 @@
   }
 
   /* ================= ばらつきを見る ================= */
+  const TOO_FINE = "区間が細かすぎて描けません。区間の幅を広げてください。";
+  /** 値の縦軸の範囲（箱ひげ・バイオリン・散布図）: 並べた図では全部の図でそろえ（ctx.extent）、基準線も入れる。
+      i … 組の番号（0 が縦・1 が横） */
+  function spanOf(ctx, lo, hi, i = 0) {
+    const e = ctx.extent || [], rs = i ? [] : (F.refs || []).map((r) => +r.value || 0);
+    return niceRange(Math.min(e[2 * i] ?? lo, ...rs), Math.max(e[2 * i + 1] ?? hi, ...rs));
+  }
+  /** 箱ひげ・バイオリンの説明の字 */
+  const boxTip = (name, b) => [`${name}（${fmt(b.n)} 件）`, `最大 ${fmt(b.max)}`, `75% ${fmt(b.q3)}`, `中央値 ${fmt(b.median)}`, `25% ${fmt(b.q1)}`,
+    `最小 ${fmt(b.min)}`, `平均 ${fmt(b.mean)}`, ...(b.outN ? [`外れ値 ${fmt(b.outN)} 件`] : [])].join("\n");
   /** ヒストグラム: 行の 1 段目が区間の列のとき。区間の幅を変えられ、横に傾向の数（平均・ばらつき・四分位） */
   function histChart(ctx) {
     const { m, d, s, W, H } = ctx, b = (d.bins || [])[0], x0 = d.dims.rows[0];
     if (!b || !x0 || x0.part !== "bin") return empty("ヒストグラムは、行の 1 段目を数のカラムの「区間」にすると描けます（グラフの形でヒストグラムを選ぶか、数のカラムの［行］を押して、まとめ方を「区間」に）。");
-    const data = m.rows.filter((r) => r.type === "data" && r.path[0] !== "");
+    // 行の段が 2 つ以上でも、区間ごとの計を 1 回だけ数える（前は下の段の最後の値で上書きした。版 3.220.0）
+    const data = [...new Set(m.rows.filter((r) => r.type === "data" && r.path[0] !== "").map((r) => r.path[0]))].map((k) => ({ path: [k] }));
     const sw = sideW(ctx), w = W - sw, pl = pad(ctx, 56, 44), pr = 16, pt = LBL.top ? 22 : 12, pb = pad(ctx, 44, 28), iw = w - pl - pr, ih = H - pt - pb;
-    const lo = b.origin, nb = Math.max(1, Math.round((b.max - lo) / b.width) + 1);
-    const counts = new Array(nb).fill(0);
-    data.forEach((r) => { const k = Math.round((Number(r.path[0]) - lo) / b.width); if (k >= 0 && k < nb) counts[k] = m.value(r, m.cols[m.cols.length - 1], 0) || 0; });
-    const max = niceMax(Math.max(1, ...counts)), bw = iw / nb;
+    const lo = b.origin, nb = Math.max(1, Math.floor((b.max - lo) / b.width + 1e-9) + 1);      // 最大の値の入る区間まで（前は空の区間が右に 1 つ出た）
+    if (nb > iw) return empty(TOO_FINE);
+    const counts = new Array(nb).fill(0), paths = [];
+    data.forEach((r) => { const k = Math.round((Number(r.path[0]) - lo) / b.width); if (k >= 0 && k < nb) { counts[k] = m.value(r, ALL, 0) || 0; paths[k] = r.path; } });
+    const max = F.ymax > 0 ? F.ymax : niceMax(Math.max(counts.every(Number.isInteger) ? 1 : 0, ...counts) || 1), bw = iw / nb;
     let g = axisY(pl, pt, ih, max, false, w + 40);
     const thin = thinOf(counts, bw);
     counts.forEach((v, i) => {
-      const h = ih * v / max;
-      g += `<rect x="${pl + bw * i + 0.5}" y="${pt + ih - h}" width="${Math.max(1, bw - 1)}" height="${h}" fill="${cof(ctx.label(b.column), COLORS[2])}"><title>${esc(fmt(lo + b.width * i))}〜${esc(fmt(lo + b.width * (i + 1)))}: ${esc(fmt(v))}</title></rect>`;
+      const h = ih * Math.min(1, v / max);
+      g += `<rect x="${pl + bw * i + 0.5}" y="${pt + ih - h}" width="${Math.max(1, bw - 1)}" height="${h}" fill="${cof(ctx.label(b.column), COLORS[2])}"${v ? drA(paths[i], [], 0) : ""}><title>${esc(fmt(lo + b.width * i))}〜${esc(fmt(lo + b.width * (i + 1)))}: ${esc(fmt(v))}</title></rect>`;
       if (LBL.top && v && i % thin === 0) g += `<text x="${pl + bw * (i + 0.5)}" y="${pt + ih - h - 4}" text-anchor="middle" class="pv-vl">${esc(nf(v))}</text>`;
     });
     const every = Math.max(1, Math.ceil(nb / Math.max(4, Math.floor(iw / 60))));
     for (let i = 0; i <= nb; i += every) g += `<text x="${pl + bw * i}" y="${H - pb + 16}" text-anchor="middle" class="pv-ax">${esc(nf(lo + b.width * i))}</text>`;
-    const st0 = (d.stats || {})[b.column];
+    const st0 = ctx.many ? null : (d.stats || {})[b.column];      // 並べた図には出さない（平均は全部の設備の物。版 3.220.0）
     if (st0 && st0.n) {   // 平均（縦の点線）と ±1σ の帯
       const xv = (v) => pl + iw * (v - lo) / (b.width * nb);
       g += `<rect x="${xv(st0.mean - st0.sd)}" y="${pt}" width="${Math.max(0, xv(st0.mean + st0.sd) - xv(st0.mean - st0.sd))}" height="${ih}" fill="#2f7d78" opacity=".08"/>`
@@ -1591,48 +1603,79 @@
       + `<label class="pv-binw">区間の幅<input type="number" min="0" step="any" value="${b.width}" data-pv-binw aria-label="区間の幅"><small>${b.auto ? "自動で決めた幅" : "決めた幅"}</small></label>`
       + `<button type="button" class="pv-link" data-pv-binauto${b.auto ? " disabled" : ""}>幅を自動に戻す</button>`
       + '<small class="pv-cnote">緑の点線は平均、淡い帯は平均±標準偏差</small></div>';
-    return { svg: svgOf(w, H, g, "ヒストグラム"), legend: "", side };
+    const say = st0 && st0.n ? joinNote([`平均 ${fmt(st0.mean)}（点線）`, `標準偏差 ${fmt(st0.sd)}（淡い帯は平均±標準偏差）`, `${fmt(st0.n)} 件`]) : "",
+      over = counts.some((v) => past(v, max)) ? PAST : "",
+      off = (F.refs || []).some((r) => r.value < lo || r.value > lo + b.width * nb) ? "範囲の外の基準線は描いていません" : "", minus = counts.some((v) => v < 0) ? MINUS : "",
+      blank = m.value({ path: [""] }, ALL, 0) ? "（空欄）は棒に入れていません" : "";
+    return { svg: svgOf(w, H, g, "ヒストグラム"), legend: "", side, note: ctx.compact ? joinNote([over, minus, off, blank, say]) : "" };
+  }
+  /** 箱ひげ図・バイオリンの 1 つずつ: 名前（説明の字と色を決める名前）・tag … 横軸の字（日付は短く）・行の鍵・b … 数の分かれ方 */
+  const RAW = "値の計算・表し方は図に当てません", NO_DAYS = "描いた日に値がありません";
+  /** 四分位・ひげ・濃さは元の数から数えるので、値の計算も表し方も当たらない（版 3.220.0 から断る） */
+  const rawNote = (d) => (d.measures.some((x) => x.column === d.box && (x.expr || x.show)) ? RAW : "");
+  const noBox = (ctx, d) => empty((d.boxes || []).length ? NO_DAYS : `「${esc(ctx.label(d.box))}」に数に読める値がありません。`);
+  /** 箱とひげの端: 行が少ないと、間を埋めた 75% が、外れ値を除いた最大より大きいことがある（25% と最小も） */
+  const boxEnds = (b) => [Math.min(b.lo, b.q1, ...b.out), Math.max(b.hi, b.q3, ...b.out)];
+  function boxItems(m, d) {
+    const byKey = new Map((d.boxes || []).map((b) => [b.r.join(SEP), b]));
+    return dataRows(m).map((r) => ({ name: m.rowName(r), tag: catName(m, d, r), path: r.path, b: byKey.get(r.path.join(SEP)) })).filter((x) => x.b || d.even).slice(0, 40);
   }
   /** 箱ひげ図: 行の葉ごとの数の列の分かれ方（サーバーの boxes: 四分位・ひげ・外れ値）。箱＝25〜75%・太線＝中央値・◆＝平均 */
   function boxChart(ctx) {
     const { m, d, s, W, H } = ctx;
     if (!d.box) return empty("箱ひげ図は、値に数のカラム（平均など）を入れると、行の段ごとのその数の分かれ方を描けます。");
-    const byKey = new Map((d.boxes || []).map((b) => [b.r.join(SEP), b]));
-    const items = dataRows(m).map((r) => ({ name: m.rowName(r), b: byKey.get(r.path.join(SEP)) })).filter((x) => x.b).slice(0, 40);
-    if (!items.length) return empty(`「${esc(ctx.label(d.box))}」に数に読める値がありません。`);
-    const pl = pad(ctx, 60, 44), pr = pad(ctx, 20, 10), pt = LBL.top ? 20 : 12, iw0 = W - pl - pr, cat = catAxis(items.map((x) => x.name), iw0, H, ctx);
+    const items = boxItems(m, d), full = items.filter((x) => x.b);
+    if (!full.length) return noBox(ctx, d);
+    const pl = pad(ctx, 60, 44), pr = pad(ctx, 20, 10), pt = LBL.top ? 20 : 12, iw0 = W - pl - pr, cat = catAxis(items.map((x) => x.tag), iw0, H, ctx);
     const pb = pad(ctx, 56, 30) + cat.extra, iw = iw0, ih = H - pt - pb, gw = iw / items.length, bw = Math.max(8, Math.min(46, gw * 0.55));
-    const r = rangeFix(niceRange(Math.min(...items.map((x) => Math.min(x.b.lo, ...x.b.out))), Math.max(...items.map((x) => Math.max(x.b.hi, ...x.b.out)))));
+    const reach = [Math.min(...full.map((x) => boxEnds(x.b)[0])), Math.max(...full.map((x) => boxEnds(x.b)[1]))];
+    const r = rangeFix(spanOf(ctx, ...reach));
     const y = (v) => pt + ih * (1 - (v - r.lo) / (r.hi - r.lo));
     let g = axisRange(r, pl, W - pr, y) + refLines(y, pl, W - pr, pt, pt + ih);
     items.forEach((x, i) => {
-      const b = x.b, cx = pl + gw * (i + 0.5), tip = `${x.name}（${b.n} 件）\n最大 ${fmt(b.max)} / 75% ${fmt(b.q3)} / 中央値 ${fmt(b.median)} / 25% ${fmt(b.q1)} / 最小 ${fmt(b.min)} / 平均 ${fmt(b.mean)}${b.outN ? ` / 外れ値 ${b.outN} 件` : ""}`;
-      g += `<g><title>${esc(tip)}</title><line x1="${cx}" x2="${cx}" y1="${y(b.hi)}" y2="${y(b.q3)}" class="pv-wh"/><line x1="${cx}" x2="${cx}" y1="${y(b.q1)}" y2="${y(b.lo)}" class="pv-wh"/>`
-        + `<line x1="${cx - bw / 4}" x2="${cx + bw / 4}" y1="${y(b.hi)}" y2="${y(b.hi)}" class="pv-wh"/><line x1="${cx - bw / 4}" x2="${cx + bw / 4}" y1="${y(b.lo)}" y2="${y(b.lo)}" class="pv-wh"/>`
+      const b = x.b, cx = pl + gw * (i + 0.5);
+      if (i % cat.every === 0) g += cat.text(i, cx, H - pb + 16);
+      if (!b) return;
+      const tip = boxTip(x.name, b), wh = (on, x1, x2, y1, y2) => (on ? `<line x1="${x1}" x2="${x2}" y1="${y(y1)}" y2="${y(y2)}" class="pv-wh"/>` : ""),
+        up = b.hi >= b.q3, dn = b.lo <= b.q1;      // 箱の外へ出るひげだけ
+      g += `<g${drA(x.path, [], chartAt(ctx))}><title>${esc(tip)}</title>`
+        + wh(up, cx, cx, b.hi, b.q3) + wh(dn, cx, cx, b.q1, b.lo)
+        + wh(up, cx - bw / 4, cx + bw / 4, b.hi, b.hi) + wh(dn, cx - bw / 4, cx + bw / 4, b.lo, b.lo)
         + `<rect x="${cx - bw / 2}" y="${y(b.q3)}" width="${bw}" height="${Math.max(1, y(b.q1) - y(b.q3))}" fill="${cof(x.name, COLORS[2])}" fill-opacity=".18" stroke="${cof(x.name, COLORS[2])}" stroke-width="1.5" rx="2"/>`
         + `<line x1="${cx - bw / 2}" x2="${cx + bw / 2}" y1="${y(b.median)}" y2="${y(b.median)}" stroke="${cof(x.name, COLORS[2])}" stroke-width="3"/>`
         + `<path d="M${cx},${y(b.mean) - 4.5}l4.5,4.5l-4.5,4.5l-4.5,-4.5z" fill="${COLORS[0]}"/></g>`;
       b.out.forEach((v) => { g += `<circle cx="${cx}" cy="${y(v)}" r="2.6" fill="#fff" stroke="${ALERT}" stroke-width="1.4"><title>${esc(x.name)}: 外れ値 ${esc(fmt(v))}</title></circle>`; });
       if (LBL.top || LBL.inside) g += `<text x="${cx + bw / 2 + 3}" y="${y(b.median) + 4}" class="pv-vl">${esc(lf(b.median))}</text>`;
-      if (i % cat.every === 0) g += cat.text(i, cx, H - pb + 16);
     });
     g += `<line x1="${pl}" x2="${W - pr}" y1="${pt + ih}" y2="${pt + ih}" class="pv-axis"/>`;
-    return { svg: svgOf(W, H, g, "箱ひげ図"), legend: `<span class="pv-legend"><span><b>${esc(ctx.label(d.box))}</b> の分かれ方</span></span><small class="pv-cnote">箱＝25〜75%・太線＝中央値・◆＝平均・ひげ＝箱の幅の 1.5 倍の内側の端・○＝外れ値${dataRows(m).length > 40 ? "・先頭 40 件まで" : ""}</small>` };
+    return { svg: svgOf(W, H, g, "箱ひげ図"), legend: `<span class="pv-legend"><span><b>${esc(ctx.label(d.box))}</b> の分かれ方</span></span><small class="pv-cnote">箱＝25〜75%・太線＝中央値・◆＝平均・ひげ＝箱の幅の 1.5 倍の内側の端・○＝外れ値${dataRows(m).length > 40 ? "・先頭 40 件まで" : ""}${rawNote(d) && `・${RAW}`}</small>`,
+      reach, note: ctx.compact ? joinNote([rawNote(d), "箱＝25〜75%・太線＝中央値・◆＝平均・○＝外れ値", full.some((x) => x.b.outN > x.b.out.length) ? "外れ値が多い箱は、遠い方から一部を描く" : ""]) : "" };
   }
 
   /* ================= 関係を見る ================= */
   /** ヒートマップ: 行の葉 × 列の葉の値（グラフにする値）を色の濃さで。字が入る幅なら数も */
   function heatChart(ctx) {
-    const { m, d, s, W } = ctx, j = chartAt(ctx), rows = dataRows(m).slice(0, 80), cols = m.nc ? m.cols.filter((c) => c.type === "data").slice(0, 40) : [ALL];
-    const vals = rows.map((r) => cols.map((c) => m.value(r, c, j)));
-    const flat = vals.flat().filter((v) => v != null), lo = Math.min(0, ...flat), hi = Math.max(...flat, lo + 1e-9);
+    const { m, d, s, W } = ctx, j = chartAt(ctx), rows = dataRows(m).slice(0, 80), allCols = m.nc ? m.cols.filter((c) => c.type === "data") : [ALL];
     // 詰めた形: 名前の字の幅だけ左を空け、行の高さをパネルの高さで割る（パネルに収める）
-    const longest = Math.max(0, ...rows.map((r) => textW(m.rowName(r))));        // 名前の字の幅を測る（版 3.47.0）
+    const longest = Math.max(0, ...rows.map((r) => textW(catName(m, d, r))));        // 名前の字の幅を測る（日付は短く）
     const pl = Math.round(Math.max(ctx.compact ? 40 : 90, Math.min(W * 0.35, longest + 16))), pt = ctx.compact ? 26 : 46;
+    // 入る列だけを描き、切ったことを言う（前は右の端の外へ黙ってはみ出した。版 3.220.0）。日付は新しい方を残す
+    const most = Math.min(40, Math.max(1, Math.floor((W - pl - 10) / (ctx.compact ? 14 : 18)))), 
+      newer = allCols.length > most && !(d.truncated || {}).cols && isTimeDim(d.dims.cols[0]);
+    const cols = newer ? allCols.slice(-most) : allCols.slice(0, most), 
+      less = allCols.length > most ? `列は${newer ? "新しい方の" : "先頭の"} ${most} / ${allCols.length}` : "";
+    const vals = rows.map((r) => cols.map((c) => m.value(r, c, j)));
+    // 空欄のまとまりは濃さの端に入れない（1 行だけ桁違いに大きいと、ほかの升がどれも同じ淡い色になった。版 3.220.0）
+    const all = vals.flatMap((vs, i) => vs.map((v, k) => ({ v, ok: ![...rows[i].path, ...(m.nc ? cols[k].path : [])].includes("") }))).filter((x) => x.v != null);
+    const flat = (all.some((x) => x.ok) ? all.filter((x) => x.ok) : all).map((x) => x.v), ex = ctx.extent || [];
+    // 足し上げない値（平均など）は、いちばん小さい値から塗る（0 から塗ると、どの升も同じ濃さに見えた。版 3.220.0）
+    const lo = Math.min(...(sumsUp(d.measures[j]) ? [0] : []), ...(ex.length ? [ex[0]] : flat)), hi = Math.max(ex.length ? ex[1] : -Infinity, ...flat, lo),
+      deep = (v) => (hi > lo ? Math.max(0, Math.min(1, (v - lo) / (hi - lo))) : 0.5);
+    const blank = all.some((x) => x.v > hi || x.v < lo) ? "（空欄）は濃さの物差しの外" : "";
     const cw = Math.max(ctx.compact ? 14 : 18, Math.min(88, (W - pl - 10) / cols.length));
     const ch = ctx.compact ? Math.max(10, Math.min(30, (ctx.H - pt - 6) / Math.max(rows.length, 1))) : rows.length > 40 ? 18 : 24;
     const H = ctx.compact ? ctx.H : pt + ch * rows.length + 8, w = pl + cw * cols.length + 10;
-    const color = (v) => { const t = (v - lo) / (hi - lo); return `hsl(174 ${Math.round(30 + 32 * t)}% ${Math.round(96 - 66 * t)}%)`; };
+    const color = (v) => { const t = deep(v); return `hsl(174 ${Math.round(30 + 32 * t)}% ${Math.round(96 - 66 * t)}%)`; };
     let g = "";
     cols.forEach((c, k) => {
       const name = m.nc ? m.colName(c) : ctx.measName(d.measures[j]), cx = pl + cw * (k + 0.5);
@@ -1640,16 +1683,16 @@
     });
     rows.forEach((r, i) => {
       const y0 = pt + ch * i;
-      g += `<text x="${pl - 8}" y="${y0 + ch / 2 + 4}" text-anchor="end" class="pv-ax">${esc(fitW(m.rowName(r), pl - 10))}</text>`;
+      g += `<text x="${pl - 8}" y="${y0 + ch / 2 + 4}" text-anchor="end" class="pv-ax">${esc(fitW(catName(m, d, r), pl - 10))}</text>`;
       cols.forEach((c, k) => {
-        const v = vals[i][k], x0 = pl + cw * k, t = v == null ? 0 : (v - lo) / (hi - lo);
-        g += `<rect x="${x0 + 0.5}" y="${y0 + 0.5}" width="${cw - 1}" height="${ch - 1}" rx="2" fill="${v == null ? "#f3f5f7" : color(v)}"><title>${esc(m.rowName(r))}${m.nc ? ` / ${esc(m.colName(c))}` : ""}: ${esc(v == null ? "なし" : fmt(v))}</title></rect>`;
+        const v = vals[i][k], x0 = pl + cw * k, t = v == null ? 0 : deep(v);
+        g += `<rect x="${x0 + 0.5}" y="${y0 + 0.5}" width="${cw - 1}" height="${ch - 1}" rx="2" fill="${v == null ? "#f3f5f7" : color(v)}"${v == null ? "" : drA(r.path, m.nc ? c.path : [], j)}><title>${esc(m.rowName(r))}${m.nc ? ` / ${esc(m.colName(c))}` : ""}: ${esc(v == null ? "なし" : fmt(v))}</title></rect>`;
         if (v != null && (LBL.top || LBL.inside || cw >= 40) && cw >= 30 && ch >= 14) g += `<text x="${x0 + cw / 2}" y="${y0 + ch / 2 + 4}" text-anchor="middle" class="pv-hv${t > 0.55 ? " is-dark" : ""}">${esc(nf(v))}</text>`;
       });
     });
     const legend = `<span class="pv-legend"><span>${esc(ctx.measName(d.measures[j]))}</span><span class="pv-ramp" style="--a:${color(lo)};--b:${color(hi)}"><small>${esc(nf(lo))}</small><i></i><small>${esc(nf(hi))}</small></span></span>`
-      + (m.nc ? "" : '<small class="pv-cnote">［列］に段を入れると、行×列の表になります</small>') + (dataRows(m).length > 80 ? '<small class="pv-cnote">先頭 80 行まで描いています</small>' : "");
-    return { svg: svgOf(w, H, g, "ヒートマップ"), legend };
+      + (m.nc ? "" : '<small class="pv-cnote">［列］に段を入れると、行×列の表になります</small>') + (dataRows(m).length > 80 ? '<small class="pv-cnote">先頭 80 行まで描いています</small>' : "") + (less || blank ? `<small class="pv-cnote">${joinNote([less, blank])}</small>` : "");
+    return { svg: svgOf(w, H, g, "ヒートマップ"), legend, reach: flat.length ? [Math.min(...flat), Math.max(...flat)] : null, note: ctx.compact ? joinNote([less, blank]) : "" };
   }
   /** 散布図: 行の葉ごとに、1 つ目の値を横・2 つ目の値を縦にした点。最小二乗の直線と相関係数 */
   function scatterChart(ctx) {
@@ -1657,16 +1700,20 @@
     if (d.measures.length < 2) return empty("散布図は、値を 2 つ入れると描けます（1 つ目＝横・2 つ目＝縦。行の葉ごとに 1 点）。");
     const pts = dataRows(m).map((r) => ({ r, x: m.value(r, ALL, 0), y: m.value(r, ALL, 1) })).filter((p) => p.x != null && p.y != null);
     if (pts.length < 2) return empty("両方の値がある点が 2 つ未満です。");
-    const sw = sideW(ctx), w = W - sw, pl = pad(ctx, 64, 48), pr = 18, pt = 14, pb = pad(ctx, 48, 30), iw = w - pl - pr, ih = H - pt - pb;
-    const rx = niceRange(Math.min(...pts.map((p) => p.x)), Math.max(...pts.map((p) => p.x))), ry = rangeFix(niceRange(Math.min(...pts.map((p) => p.y)), Math.max(...pts.map((p) => p.y))));
+    const sw = sideW(ctx), w = W - sw, pl = pad(ctx, 64, 48), pr = 18, pt = 14, pb = pad(ctx, 48, 40), iw = w - pl - pr, ih = H - pt - pb;
+    const reach = ["y", "x"].flatMap((k) => [Math.min(...pts.map((p) => p[k])), Math.max(...pts.map((p) => p[k]))]);
+    const rx = spanOf(ctx, reach[2], reach[3], 1), ry = rangeFix(spanOf(ctx, reach[0], reach[1]));
     const X = (v) => pl + iw * (v - rx.lo) / (rx.hi - rx.lo), Y = (v) => pt + ih * (1 - (v - ry.lo) / (ry.hi - ry.lo));
     let g = axisRange(ry, pl, w - pr, Y) + refLines(Y, pl, w - pr, pt, pt + ih);
     rx.ticks.forEach((t) => { g += `<line x1="${X(t)}" x2="${X(t)}" y1="${pt}" y2="${pt + ih}" class="pv-grid"/><text x="${X(t)}" y="${pt + ih + 16}" text-anchor="middle" class="pv-ax">${esc(nf(t))}</text>`; });
     const n = pts.length, mx = pts.reduce((a, p) => a + p.x, 0) / n, my = pts.reduce((a, p) => a + p.y, 0) / n;
-    const sxx = pts.reduce((a, p) => a + (p.x - mx) ** 2, 0), syy = pts.reduce((a, p) => a + (p.y - my) ** 2, 0), sxy = pts.reduce((a, p) => a + (p.x - mx) * (p.y - my), 0);
-    const slope = sxx ? sxy / sxx : 0, icpt = my - slope * mx, r = sxx && syy ? sxy / Math.sqrt(sxx * syy) : 0;
-    pts.forEach((p) => { g += `<circle cx="${X(p.x)}" cy="${Y(p.y)}" r="3.4" fill="${COLORS[2]}" fill-opacity=".55" stroke="${COLORS[2]}" stroke-width="1"><title>${esc(m.rowName(p.r))}: ${esc(fmt(p.x))}, ${esc(fmt(p.y))}</title></circle>`; });
-    if ((LBL.top || LBL.inside) && n <= 60) g += freeLabels(pts.map((p) => ({ x: X(p.x), y: Y(p.y), r: 3.4, text: clip(m.rowName(p.r), 10) })), w, H);
+    // 値が全部同じなら 0（平均の丸めの分だけ残り、意味の無い直線が出た。版 3.220.0）
+    const flat = (k, v) => (v <= n * (Math.max(...pts.map((p) => Math.abs(p[k]))) * 1e-12) ** 2 ? 0 : v);
+    const sxx = flat("x", pts.reduce((a, p) => a + (p.x - mx) ** 2, 0)), syy = flat("y", pts.reduce((a, p) => a + (p.y - my) ** 2, 0)), sxy = pts.reduce((a, p) => a + (p.x - mx) * (p.y - my), 0);
+    const slope = sxx ? sxy / sxx : 0, icpt = my - slope * mx, r = n > 2 && sxx && syy ? sxy / Math.sqrt(sxx * syy) : 0;
+    const told = n > 2 && sxx > 0 && syy > 0, all = (d.truncated || {}).rows;      // 点が 2 つだけか、どちらかの値が全部同じなら、相関は言わない（版 3.220.0）
+    pts.forEach((p) => { g += `<circle cx="${X(p.x)}" cy="${Y(p.y)}" r="3.4" fill="${COLORS[2]}" fill-opacity=".55" stroke="${COLORS[2]}" stroke-width="1"${drA(p.r.path, [], 0)}><title>${esc(m.rowName(p.r))}: ${esc(fmt(p.x))}, ${esc(fmt(p.y))}</title></circle>`; });
+    if ((LBL.top || LBL.inside) && n <= 60) g += freeLabels(pts.map((p) => ({ x: X(p.x), y: Y(p.y), r: 3.4, text: clip(catName(m, d, p.r), 10) })), w, H);
     if (sxx && n >= 3) {
       const ya = Math.max(ry.lo, Math.min(ry.hi, icpt + slope * rx.lo)), yb = Math.max(ry.lo, Math.min(ry.hi, icpt + slope * rx.hi));
       const xa = slope ? (ya - icpt) / slope : rx.lo, xb = slope ? (yb - icpt) / slope : rx.hi;
@@ -1675,9 +1722,13 @@
     const xn = ctx.measName(d.measures[0]), yn = ctx.measName(d.measures[1]);
     g += `<text x="${pl + iw / 2}" y="${H - 8}" text-anchor="middle" class="pv-axn">${esc(xn)} →</text><text transform="translate(14,${pt + ih / 2}) rotate(-90)" text-anchor="middle" class="pv-axn">${esc(yn)} →</text>`;
     const strength = Math.abs(r) >= 0.7 ? "強い" : Math.abs(r) >= 0.4 ? "中くらいの" : Math.abs(r) >= 0.2 ? "弱い" : "ほとんど無い";
-    const side = statsBox("関係の強さ", [["点の数", n], ["相関係数 r", Math.round(r * 1000) / 1000], ["R²", Math.round(r * r * 1000) / 1000], ["傾き", slope], ["切片", icpt]],
-      `${strength}${Math.abs(r) >= 0.2 ? (r > 0 ? "正の" : "負の") : ""}相関。赤の点線は最小二乗の直線（1 点＝行の葉${dataRows(m).length > n ? `・値の無い ${dataRows(m).length - n} 点は除く` : ""}）`);
-    return { svg: svgOf(w, H, g, "散布図"), legend: legendHtml([[`${xn} × ${yn}`, COLORS[2], "bar"]]), side };
+    const word = `${strength}${Math.abs(r) >= 0.2 ? (r > 0 ? "正の" : "負の") : ""}相関`;
+    if (ctx.many && told) g += `<text x="${w - pr}" y="11" text-anchor="end" class="pv-vl">r = ${fmt(Math.round(r * 1000) / 1000)}</text>`;
+    const say = joinNote([told ? `相関係数 ${fmt(Math.round(r * 1000) / 1000)}（${word}）` : "", `${fmt(n)} 点`, all ? `${fmt(all)} 種類のうち先頭の分` : "", sxx && n >= 3 ? "破線は最小二乗の直線" : ""]);
+    const side = statsBox("関係の強さ", [["点の数", n], ["相関係数 r", told ? Math.round(r * 1000) / 1000 : "—"], ["R²", told ? Math.round(r * r * 1000) / 1000 : "—"],
+      ["傾き", sxx ? slope : "—"], ["切片", sxx ? icpt : "—"]],
+      `${told ? `${word}。` : ""}赤の点線は最小二乗の直線（1 点＝行の葉${dataRows(m).length > n ? `・値の無い ${dataRows(m).length - n} 点は除く` : ""}）`);
+    return { svg: svgOf(w, H, g, "散布図"), legend: legendHtml([[`${xn} × ${yn}`, COLORS[2], "bar"]]), side, reach, note: ctx.compact ? say : "" };
   }
 
   /* ================= 版 3.39.0 で足した形（利用者の要望 2026-10: バイオリン図・45度線管理図など、形を増やす） ================= */
@@ -1740,29 +1791,30 @@
   function violinChart(ctx) {
     const { m, d, W, H } = ctx;
     if (!d.box) return empty("バイオリン図は、値に数のカラム（平均など）を入れると、行の段ごとのその数の分布の形を描けます。");
-    const byKey = new Map((d.boxes || []).map((b) => [b.r.join(SEP), b]));
-    const items = dataRows(m).map((r) => ({ name: catName(m, d, r), b: byKey.get(r.path.join(SEP)) })).filter((x) => x.b).slice(0, 40);
-    if (!items.length) return empty(`「${esc(ctx.label(d.box))}」に数に読める値がありません。`);
-    const pl = pad(ctx, 60, 44), pr = pad(ctx, 20, 10), pt = 12, iw0 = W - pl - pr, cat = catAxis(items.map((x) => x.name), iw0, H, ctx);
+    const items = boxItems(m, d), full = items.filter((x) => x.b);
+    if (!full.length) return noBox(ctx, d);
+    const pl = pad(ctx, 60, 44), pr = pad(ctx, 20, 10), pt = 12, iw0 = W - pl - pr, cat = catAxis(items.map((x) => x.tag), iw0, H, ctx);
     const pb = pad(ctx, 56, 30) + cat.extra, iw = iw0, ih = H - pt - pb, gw = iw / items.length, half = Math.max(5, Math.min(44, gw * 0.42));
-    const r = rangeFix(niceRange(Math.min(...items.map((x) => x.b.min)), Math.max(...items.map((x) => x.b.max))));
+    const reach = [Math.min(...full.map((x) => x.b.min)), Math.max(...full.map((x) => x.b.max))], r = rangeFix(spanOf(ctx, ...reach));
     const y = (v) => pt + ih * (1 - (v - r.lo) / (r.hi - r.lo));
     let g = axisRange(r, pl, W - pr, y) + refLines(y, pl, W - pr, pt, pt + ih);
     items.forEach((x, i) => {
       const b = x.b, cx = pl + gw * (i + 0.5), c = cof(x.name, COLORS[2]);
-      const tip = `${x.name}（${b.n} 件）\n最大 ${fmt(b.max)} / 75% ${fmt(b.q3)} / 中央値 ${fmt(b.median)} / 25% ${fmt(b.q1)} / 最小 ${fmt(b.min)} / 平均 ${fmt(b.mean)}`;
+      if (i % cat.every === 0) g += cat.text(i, cx, H - pb + 16);
+      if (!b) return;
+      const tip = boxTip(x.name, b), dr = drA(x.path, [], chartAt(ctx));
       if (b.dens && b.dens.d && b.dens.d.length > 1) {
         const ds = b.dens.d, k = ds.length - 1, at = (t) => b.dens.lo + (b.dens.hi - b.dens.lo) * t / k;
         const right = ds.map((v, t) => `${t ? "L" : "M"}${(cx + v * half).toFixed(1)},${y(at(t)).toFixed(1)}`).join("");
         const left = ds.map((v, t) => `L${(cx - ds[k - t] * half).toFixed(1)},${y(at(k - t)).toFixed(1)}`).join("");
-        g += `<path d="${right}${left}Z" fill="${c}" fill-opacity=".28" stroke="${c}" stroke-width="1.4"><title>${esc(tip)}</title></path>`;
-      } else g += `<line x1="${cx}" x2="${cx}" y1="${y(b.min)}" y2="${y(b.max)}" stroke="${c}" stroke-width="2"><title>${esc(tip)}</title></line>`;
+        g += `<path d="${right}${left}Z" fill="${c}" fill-opacity=".28" stroke="${c}" stroke-width="1.4"${dr}><title>${esc(tip)}</title></path>`;
+      } else g += `<line x1="${cx}" x2="${cx}" y1="${y(b.min)}" y2="${y(b.max)}" stroke="${c}" stroke-width="2"${dr}><title>${esc(tip)}</title></line>`;
       g += `<rect x="${cx - 3}" y="${y(b.q3)}" width="6" height="${Math.max(1, y(b.q1) - y(b.q3))}" fill="${INK}" rx="1.5"/><circle cx="${cx}" cy="${y(b.median)}" r="3.2" fill="#fff" stroke="${INK}" stroke-width="1.4"><title>${esc(tip)}</title></circle>`;
       if ((LBL.top || LBL.inside) && gw - half * 2 >= lf(b.median).length * 6.6 + 8) g += `<text x="${cx + half + 3}" y="${y(b.median) + 4}" class="pv-vl">${esc(lf(b.median))}</text>`;
-      if (i % cat.every === 0) g += cat.text(i, cx, H - pb + 16);
     });
     g += `<line x1="${pl}" x2="${W - pr}" y1="${pt + ih}" y2="${pt + ih}" class="pv-axis"/>`;
-    return { svg: svgOf(W, H, g, "バイオリン図"), legend: `<span class="pv-legend"><span><b>${esc(ctx.label(d.box))}</b> の分布の形</span></span><small class="pv-cnote">幅＝その値のあたりの多さ・中の黒い棒＝25〜75%・白い点＝中央値${dataRows(m).length > 40 ? "・先頭 40 件まで" : ""}</small>` };
+    return { svg: svgOf(W, H, g, "バイオリン図"), legend: `<span class="pv-legend"><span><b>${esc(ctx.label(d.box))}</b> の分布の形</span></span><small class="pv-cnote">幅＝その値のあたりの多さ・中の黒い棒＝25〜75%・白い点＝中央値${dataRows(m).length > 40 ? "・先頭 40 件まで" : ""}${rawNote(d) && `・${RAW}`}</small>`,
+      reach, note: ctx.compact ? joinNote([rawNote(d), "幅＝その値のあたりの多さ・黒い棒＝25〜75%・白い点＝中央値"]) : "" };
   }
   /* X̄-R 管理図の係数（群の大きさ n → A2・D3・D4。JIS Z 9020-2 の表） */
   const XR = { 2: [1.88, 0, 3.267], 3: [1.023, 0, 2.574], 4: [0.729, 0, 2.282], 5: [0.577, 0, 2.114], 6: [0.483, 0, 2.004], 7: [0.419, 0.076, 1.924], 8: [0.373, 0.136, 1.864],

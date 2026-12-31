@@ -84,7 +84,10 @@ pub(super) fn plot(t: &Plot, w: f32, window: &Window, ink: Ink, style: &str, num
             Mark::Line { pts, tone: c, width } if pts.len() == 2 && (pts[0].0 == pts[1].0 || pts[0].1 == pts[1].1) => {
                 let ((ax, ay), (bx, by)) = (pts[0], pts[1]);
                 let (w, h) = ((bx - ax).abs().max(*width), (by - ay).abs().max(*width));
-                g.child(crate::widgets::rect(ax.min(bx), ay.min(by), w, h, tone(*c, ink)), None)
+                // 太い線は、真ん中を値の高さに置く
+                let half = ((*width - 1.) / 2.).max(0.).floor();
+                let (dx, dy) = if ax == bx { (half, 0.) } else { (0., half) };
+                g.child(crate::widgets::rect(ax.min(bx) - dx, ay.min(by) - dy, w, h, tone(*c, ink)), None)
             }
             Mark::Line { pts, tone: c, width } => {
                 g.child(div().absolute().size_full().child(polyline(pts.clone(), *width, tone(*c, ink))), None)

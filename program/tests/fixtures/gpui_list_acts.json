@@ -318,6 +318,16 @@
   {"name": "集計表: 図 ツリーマップ（値を件数に替える）", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|不良名", "pv-pick", "pv-form=treemap"]},
   {"name": "集計表: 図 種類の多いパレート図", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|ロット番号", "pv-pick", "pv-form=pareto", "pv-opt=labels"]},
   {"name": "集計表: 図 ウォーターフォール", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|不良名", "pv-pick", "pv-form=waterfall"]},
-  {"name": "集計表: 図 ロリポップを列で分ける", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|設備", "pv-add=cols|調質", "pv-pick", "pv-form=lollipop", "pv-opt=labels"]}
+  {"name": "集計表: 図 ロリポップを列で分ける", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|設備", "pv-add=cols|調質", "pv-pick", "pv-form=lollipop", "pv-opt=labels"]},
+  {"name": "集計表: 図 ヒストグラム", "steps": ["tab=list", "pv-view=pivot", "pv-pick", "pv-form=hist"]},
+  {"name": "集計表: 図 ヒストグラムの区間の幅を決める", "steps": ["tab=list", "pv-view=pivot", "pv-pick", "pv-form=hist", "type:pv-binw=250", "key:enter", "pv-opt=labels"]},
+  {"name": "集計表: 図 ヒストグラムの幅を自動に戻す", "steps": ["tab=list", "pv-view=pivot", "pv-pick", "pv-form=hist", "type:pv-binw=1200", "key:enter", "pv-binauto"]},
+  {"name": "集計表: 図 箱ひげ図", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|設備", "pv-pick", "pv-form=box", "pv-opt=labels"]},
+  {"name": "集計表: 図 バイオリン", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|不良名", "pv-pick", "pv-form=violin"]},
+  {"name": "集計表: 図 ヒートマップ", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|設備", "pv-add=cols|不良名", "pv-pick", "pv-form=heat"]},
+  {"name": "集計表: 図 行の多いヒートマップ（縦に送る）", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|発生日", "pv-add=cols|設備", "pv-pick", "pv-form=heat"]},
+  {"name": "集計表: 図 列の多いヒートマップ", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|客先", "pv-add=cols|発生日", "pv-pick", "pv-form=heat"]},
+  {"name": "集計表: 図 散布図（ロットごと）", "steps": ["tab=list", "pv-view=pivot", "pv-pick", "pv-form=scatter"]},
+  {"name": "集計表: 図 散布図に名前を付ける", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|設備", "pv-pick", "pv-form=scatter", "pv-opt=labels"]}
  ]
 }

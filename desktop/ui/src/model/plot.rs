@@ -3,6 +3,8 @@
 
 mod part;
 mod rank;
+mod relate;
+mod spread;
 
 use super::panel::{self, arr, axis_fs, label_fmt, label_mode, panel_fmt, ref_lines, s, RefLine};
 use super::screen::Measure;
@@ -102,11 +104,40 @@ pub struct Plot {
     /// 凡例の段（図の上。書式で「下」なら下）
     pub legend: Vec<Vec<Leg>>,
     pub legend_below: bool,
+    /// 縦に送っても残す、図の上の高さ（ヒートマップの物差しと列の名）
+    pub head: f32,
+    /// 描いた値の端（下・上。散布図は横の下・上も）: 並べた図の軸と濃さを、描いた分だけでそろえる
+    #[serde(skip)]
+    pub reach: Vec<f64>,
+}
+
+impl Plot {
+    /// 上の段（y より上の印。送っても残す）と、残りに分ける。
+    pub fn split(mut self, y: f32) -> (Plot, Plot) {
+        let top = |m: &Mark| match m {
+            Mark::Box { y, .. } => *y,
+            Mark::Area { pts, .. } | Mark::Line { pts, .. } => pts.iter().map(|p| p.1).fold(f32::MAX, f32::min),
+            Mark::Word(x) => x.y,
+        };
+        let (head, mut rest): (Vec<Mark>, Vec<Mark>) = std::mem::take(&mut self.marks).into_iter().partition(|m| top(m) < y);
+        for m in &mut rest {
+            match m {
+                Mark::Box { y: at, .. } | Mark::Word(Word { y: at, .. }) => *at -= y,
+                Mark::Area { pts, .. } | Mark::Line { pts, .. } => pts.iter_mut().for_each(|p| p.1 -= y),
+            }
+        }
+        for z in &mut self.zones {
+            z.area = z.area.up(y);
+        }
+        let band = Plot { h: y, marks: head, zones: Vec::new(), refs: Vec::new(), vrefs: Vec::new(), ..self.clone() };
+        (band, Plot { h: self.h - y, marks: rest, legend: Vec::new(), ..self })
+    }
 }
 
 /// 下絵で描く形か（ほかの形は、それぞれの係か後の段）。
 pub fn has(visual: &str) -> bool {
     matches!(visual, "stack" | "stack100" | "hstack" | "hstack100" | "donut" | "treemap" | "pareto" | "waterfall")
+        || matches!(visual, "hist" | "box" | "violin" | "heat" | "scatter")
 }
 
 /// 図と、下の知らせ。
@@ -121,6 +152,10 @@ pub fn plot(p: &Value, d: &Value, w: f32, h: f32, measure: Measure) -> (Plot, St
         "donut" => part::donut(c),
         "pareto" => rank::pareto(c),
         "waterfall" => rank::waterfall(c),
+        "hist" => spread::hist(c),
+        v @ ("box" | "violin") => spread::boxes(c, v == "violin"),
+        "heat" => relate::heat(c),
+        "scatter" => relate::scatter(c),
         _ => part::treemap(c),
     }
 }
@@ -164,24 +199,79 @@ fn on(color: u32) -> Tone {
 
 /// 幅に入らない知らせは、指し方の案内を短くし、見れば分かることから省く（「広げると出ます」が切れて読めなかった。数の無い四角があることは最後まで言う）。
 pub fn fit_note(note: String, w: f32, measure: Measure) -> String {
+    fit_note_with(note, w, measure, MORE)
+}
+
+/// 「新しい方の 5 行まで」→「新しい 5 行」。
+fn newest_short(x: &str) -> String {
+    let n = x.strip_prefix("新しい方の ").and_then(|x| x.strip_suffix(" 行まで"));
+    n.map_or(x.to_string(), |n| format!("新しい {n} 行"))
+}
+
+/// 一覧の集計表の図の知らせ（図の幅は、表との境目を引いて広げる）。
+pub fn fit_note_list(note: String, w: f32, measure: Measure) -> String {
+    fit_note_with(note, w, measure, MORE_LIST)
+}
+
+fn fit_note_with(note: String, w: f32, measure: Measure, more: &str) -> String {
+    let long = measure(&note, 12., false) > w;
+    let note = if long { note.replace(spread::BAND, "（淡い帯）") } else { note };
     let mut xs: Vec<&str> = note.split('・').collect();
     let over = |xs: &[&str]| measure(&xs.join("・"), 12., false) > w;
     if over(&xs) {
-        xs.iter_mut().filter(|x| [NARROW, NARROW_TILE, NARROW_DOT].contains(x)).for_each(|x| *x = NARROW_ANY);
+        xs.iter_mut().filter(|x| [NARROW, NARROW_TILE, NARROW_DOT, NARROW_MID, NARROW_CELL].contains(x)).for_each(|x| *x = NARROW_ANY);
     }
     if over(&xs) {
         for lead in [part::FINE, "図ごとに"] {
             xs.iter_mut().for_each(|x| *x = x.strip_prefix(lead).unwrap_or(x));
         }
     }
-    for hint in [SMALL, HINT, BROKEN, CUM, NARROW_ANY] {
-        if over(&xs) {
+    let drop = |xs: &mut Vec<&str>, hint: &str| {
+        if measure(&xs.join("・"), 12., false) > w {
             xs.retain(|x| *x != hint);
         }
+    };
+    [spread::WHISK, SMALL, HINT, BROKEN, CUM].iter().for_each(|x| drop(&mut xs, x));
+    // 何件描いたかは残し、言い方だけを縮める（図の読み方の方が、広げれば出ることより先に要る）
+    for tail in DRAWN {
+        if over(&xs) {
+            xs.iter_mut().for_each(|x| *x = x.strip_suffix(tail).unwrap_or(x));
+        }
+    }
+    // 数の無い箱があることは、中央値の読み方に含めて短く言う。日付は横軸で分かり、赤い丸は見れば分かる
+    if over(&xs) && xs.contains(&NARROW_ANY) {
+        if let Some(x) = xs.iter_mut().find(|x| **x == spread::MID) {
+            *x = spread::MID_TIP;
+            xs.retain(|x| *x != NARROW_ANY);
+        }
+    }
+    // 読み方は、「＝」を省いた短い言い方で残す
+    for (a, b) in [(spread::WIDE_IS, spread::WIDE), (spread::DIA_IS, spread::DIA), (spread::DOTS_ARE, spread::DOTS)] {
+        if over(&xs) {
+            xs.iter_mut().filter(|x| **x == a).for_each(|x| *x = b);
+        }
+    }
+    let short: Vec<String> = xs.iter().map(|x| newest_short(x)).collect();
+    let read = xs.contains(&spread::MID_TIP);
+    if over(&xs) && (read || xs.contains(&spread::WIDE)) {
+        xs.iter_mut().zip(&short).for_each(|(x, s)| *x = s);
+    }
+    if read {
+        // 丸は描いてあるのに読み方が無いのがいちばん困るので、◆ の読み方を先に落とす
+        [spread::DIA, spread::DOTS].iter().for_each(|x| drop(&mut xs, x));
+    }
+    if over(&xs) {
+        xs.iter_mut().filter(|x| **x == NARROW_NAME).for_each(|x| *x = NARROW_NAME_SHORT);
+    }
+    [NARROW_NAME_SHORT, NARROW_ANY].iter().for_each(|x| drop(&mut xs, x));
+    // ほとんどの数が無い図の断りは、落とさずに短く言う
+    if over(&xs) && xs.contains(&FEW_CELLS) {
+        xs.iter_mut().filter(|x| **x == FEW_CELLS).for_each(|x| *x = NARROW_ANY);
+        drop(&mut xs, relate::BLANK_OUT);
     }
     // それでも入らなければ、終わりの物から「続きは…」に替える（途中で切れると、どんな断りかが読めない）
     if over(&xs) {
-        xs.push(MORE);
+        xs.push(more);
         while xs.len() > 2 && over(&xs) {
             xs.remove(xs.len() - 2);
         }
@@ -189,8 +279,24 @@ pub fn fit_note(note: String, w: f32, measure: Measure) -> String {
     xs.join("・")
 }
 
+/// 描いた数の知らせの、省いてよい終わり
+const DRAWN: [&str; 3] = ["を描いています（広げると出ます）", "（広げると出ます）", "を描いています"];
+/// 箱ひげ図・バイオリンの中央値が隣と重なって書けないとき
+pub const NARROW_MID: &str = "書けない中央値は、指すと出ます";
+/// ヒートマップの升に数が入らないとき
+pub const NARROW_CELL: &str = "入らない数は、升を指すと出ます";
+/// 半分より多い升に数が入らないとき（どの図でも、この断りは落とさない）
+pub const FEW_CELLS: &str = "升の数は、指すと出ます";
+
+/// 点の名前が、ほかの名前・線と重なって書けないとき
+const NARROW_NAME: &str = "書けない名前は、点を指すと出ます";
+const NARROW_NAME_SHORT: &str = "名前は指すと出ます";
+/// 図の上に 1 段で書く傾向の数の高さ
+const STRIP: f32 = 18.;
+const STRIP_GAP: f32 = 12.;
 /// 入らない知らせの続きのありか
 const MORE: &str = "続きは広げると出ます";
+const MORE_LIST: &str = "続きは幅を広げて";
 /// まとめた「その他」の棒を途中で切ったとき（切れ目も見える）
 const BROKEN: &str = "その他の棒は途中まで";
 /// 数が入らないときの短い断り
@@ -204,6 +310,22 @@ const ROWS_MAX: usize = 2000;
 
 pub use part::{kinds, pile_top};
 pub use rank::reach;
+pub use relate::heat_need;
+
+/// 描いていない分の断りか（並べた図では「ほか n 設備」のすぐ後ろに置く: 終わりに置くと、幅が足りないとき先に落ちた）。
+pub fn warns(x: &str) -> bool {
+    [OUTSIDE, PAST, LOW, MINUS, FROM_ZERO, OFF_REF, FEW_CELLS, spread::RAW, spread::NO_BLANK].contains(&x)
+}
+
+/// 赤い印（外れ値・最小二乗の直線）
+const ALERT: u32 = 0xc9564a;
+/// 書式で決めた軸の範囲の外の値があるとき
+pub(super) const OUTSIDE: &str = "軸の範囲の外は描いていません";
+/// 横の範囲の外にある縦の基準線があるとき
+const OFF_REF: &str = "範囲の外の基準線は描いていません";
+/// 横の面（傾向の数の表）の幅・1 行の高さ
+const SIDE_W: f32 = 236.;
+const SIDE_ROW: f32 = 19.;
 
 /// 足して全体にならない値の、言い方（「平均など」か「表し方「累計」の値」）。
 fn no_sum_name(m: &Value) -> String {
@@ -283,6 +405,8 @@ pub(super) struct Draw<'a> {
     pub lf: fmt::Fm,
     pub nf: fmt::Fm,
     pub out: Plot,
+    /// 傾向の数の表の、何行目からを図の横か上に書いたか（書いていなければ、どの行も下の知らせで言う）
+    told: usize,
     /// 答えの升（行の鍵・列の鍵 → 値の並び。行の数だけ頭から探すと、行の多い表で 2 乗に重くなる）
     cells: Cells<'a>,
 }
@@ -303,7 +427,8 @@ impl<'a> Draw<'a> {
         let (top, inside) = label_mode(p);
         let m = ms.get(j).unwrap_or(&Value::Null);
         let mut lf = label_fmt(fm, m);
-        if s(m, "show").starts_with("pct_") {
+        // 箱ひげ・バイオリンの数は、表し方を当てる前の元の数（板厚 1 が「1%」と出た）
+        if s(m, "show").starts_with("pct_") && !matches!(s(p, "visual"), "box" | "violin") {
             lf.suffix = Some("%".into()); // 割合の「54.5」が、ロット数に読めた
         }
         let nf = fmt::Fm { suffix: lf.suffix.clone(), ..panel_fmt(fm) };
@@ -318,6 +443,8 @@ impl<'a> Draw<'a> {
             zones: Vec::new(),
             legend: Vec::new(),
             legend_below,
+            head: 0.,
+            reach: Vec::new(),
         };
         Self {
             p,
@@ -334,6 +461,7 @@ impl<'a> Draw<'a> {
             lf,
             nf,
             out,
+            told: usize::MAX,
             cells: cells_of(d),
         }
     }
@@ -540,6 +668,90 @@ impl<'a> Draw<'a> {
         self.out.marks.push(Mark::Box { x, y, w, h, r: 0., tone: Tone::Raw(color), op, key, title, styled: true });
     }
 
+    /// 塗った四角（押せず、説明も無い）。
+    pub fn fill(&mut self, (x, y, w, h): (f32, f32, f32, f32), tone: Tone, op: f32) {
+        self.out.marks.push(Mark::Box { x, y, w, h, r: 0., tone, op, key: None, title: String::new(), styled: false });
+    }
+
+    /// 右に傾向の数の表を置き、残りの幅を図に渡す（一覧の集計表の、広い図だけ）。
+    /// 狭い図では、図の上に 1 段で書き、その高さを返す（入らない分は頭の行から除き、下の知らせで言う。said 行より後ろは除かない）。
+    pub fn side(&mut self, title: &str, rows: &[(&str, String)], said: usize) -> f32 {
+        if self.w < 760. || self.h < rows.len() as f32 * SIDE_ROW + 32. {
+            let need = |c: &Self, i: usize| -> f32 {
+                rows[i..].iter().map(|(k, v)| c.wide(k, c.fs, false) + c.wide(v, c.fs, true) + 6. + STRIP_GAP).sum::<f32>() + 8. - STRIP_GAP
+            };
+            self.told = (0..said).find(|i| need(self, *i) <= self.w).unwrap_or(said);
+            let mut x = 8.;
+            for (k, v) in &rows[self.told..] {
+                let (kw, vw) = (self.wide(k, self.fs, false) + 4., self.wide(v, self.fs, true) + 2.);
+                if x + kw + vw > self.w {
+                    break;
+                }
+                self.word(*k, (x, 12.), kw, At::Start, Tone::Axis);
+                self.word(v.clone(), (x + kw, 12.), vw, At::Start, Tone::Value);
+                x += kw + vw + STRIP_GAP;
+            }
+            return STRIP;
+        }
+        let (x0, x1) = (self.w - SIDE_W + 24., self.w - 8.);
+        let title = self.fit(title, x1 - x0, self.fs, true);
+        self.word(title, (x0, 16.), x1 - x0, At::Start, Tone::Ink);
+        for (i, (k, v)) in rows.iter().enumerate() {
+            let y = 24. + SIDE_ROW * i as f32;
+            self.line(vec![(x0, y), (x1, y)], Tone::Grid, 1.);
+            self.word(*k, (x0, y + 14.), 110., At::Start, Tone::Axis);
+            self.word(v.clone(), (x1, y + 14.), 110., At::End, Tone::Ink);
+        }
+        (self.w, self.told) = (self.w - SIDE_W, 0);
+        0.
+    }
+
+    /// 傾向の数の i 行目を、図の横か上に書いたか（書いたなら、下の知らせでは繰り返さない）。
+    pub fn told(&self, i: usize) -> bool {
+        i >= self.told
+    }
+
+    /// 縦の基準線の名前のために、上に空ける帯。
+    pub fn ref_band(&self) -> f32 {
+        if arr(&self.p["fmt"]["refs"]).is_empty() {
+            0.
+        } else {
+            panel::REF_BAND
+        }
+    }
+
+    /// 0 から始めない軸の範囲（箱ひげ・散布図）: 並べた図では全部の図の端（_extent）でそろえ、基準線も入れる。i … 0 が縦・1 が横。
+    pub fn span(&self, (lo, hi): (f64, f64), i: usize) -> (f64, f64, Vec<f64>) {
+        let ext = arr(&self.p["_extent"]);
+        let end = |k: usize, own: f64| ext.get(2 * i + k).and_then(Value::as_f64).unwrap_or(own);
+        let (mut lo, mut hi) = (end(0, lo), end(1, hi));
+        if i > 0 {
+            return super::bubble::nice_range(lo, hi);
+        }
+        for v in arr(&self.p["fmt"]["refs"]).iter().filter_map(|r| r["value"].as_f64()) {
+            (lo, hi) = (lo.min(v), hi.max(v));
+        }
+        super::bubble::range_fix(&self.p["fmt"], super::bubble::nice_range(lo, hi))
+    }
+
+    /// 縦の目盛りの字に要る、左の空き。
+    pub fn gutter(&self, r: &(f64, f64, Vec<f64>)) -> f32 {
+        let wide = r.2.iter().map(|t| self.wide(&self.nf.nf(*t), self.fs, false)).fold(0., f32::max);
+        (wide + 12.).max(44.)
+    }
+
+    /// 0 から始めない縦の目盛り（詰まるときは 1 つおき）。
+    pub fn span_axis(&mut self, f: &Frame, r: &(f64, f64, Vec<f64>)) {
+        let at = |t: f64| panel::frac_of(t, r.0, r.1);
+        let gap = match r.2.as_slice() {
+            [a, .., b] if r.2.len() > 2 => (at(*b) - at(*a)) * f.ih() / (r.2.len() - 1) as f32,
+            _ => f32::MAX,
+        };
+        let every = if gap < 16. { 2 } else { 1 };
+        let ticks: Vec<_> = r.2.iter().step_by(every).map(|t| (at(*t), self.nf.nf(*t))).collect();
+        self.y_axis(f, &ticks);
+    }
+
     /// 縦の目盛り（割合と字）と補助線。
     pub fn y_axis(&mut self, f: &Frame, ticks: &[(f32, String)]) {
         let grid = self.p["fmt"]["grid"].as_bool() != Some(false);
@@ -582,29 +794,40 @@ impl<'a> Draw<'a> {
         self.line(vec![(f.x0, f.y1), (f.x1, f.y1)], Tone::Base, 1.);
     }
 
-    /// 横の基準線（値が縦の図）: 名前は線の右の端の上。
-    pub fn refs(&mut self, f: &Frame, at: impl Fn(f64) -> f32) {
+    /// 横の基準線（値が縦の図）: 名前は線の右の端の上。near（左・右・上・下）に掛かるなら、掛かる物のいちばん少ない端（右上 → 右下 → 左上 → 左下）。
+    pub fn refs(&mut self, f: &Frame, at: impl Fn(f64) -> f32, near: &[[f32; 4]]) {
         let fs = self.fs;
         let mut refs = ref_lines(&self.p["fmt"], at);
         for r in &mut refs {
             r.tw = self.wide(&r.text, fs, true) + 4.;
-            (r.segs, r.tx, r.ty) = (vec![(f.x0, f.x1)], f.x1 - 2., r.at - 4.);
+            let (right, left, up, low) = (f.x1 - 2., f.x0 + 2. + r.tw, r.at - 4., r.at + 13.);
+            let hits = |(x, y): &(f32, f32)| {
+                let over = near.iter().filter(|q| x - r.tw < q[1] && q[0] < *x && y - 11. < q[3] && q[2] < y + 3.).count();
+                over + if *y > f.y1 { near.len() + 1 } else { 0 }
+            };
+            let spot = [(right, up), (right, low), (left, up), (left, low)].into_iter().min_by_key(hits).unwrap_or((right, up));
+            (r.segs, r.tx, r.ty) = (vec![(f.x0, f.x1)], spot.0, spot.1);
             self.out.zones.push(Zone::new(Area::Line(f.x0, r.at, f.x1, r.at), r.tip.clone()));
         }
         self.out.refs = refs;
     }
 
     /// 縦の基準線（値が横の図）: 名前は上の帯（REF_BAND）の中。
-    pub fn vrefs(&mut self, f: &Frame, at: impl Fn(f64) -> f32) {
+    pub fn vrefs(&mut self, f: &Frame, at: impl Fn(f64) -> f32) -> &'static str {
         let fs = self.fs;
         let mut refs = ref_lines(&self.p["fmt"], at);
+        let all = refs.len();
+        // 描く所の外の線は描かず、そう言う（ヒストグラムの横の範囲は、答えの値で決まる）
+        refs.retain(|r| r.at >= f.x0 - 0.5 && r.at <= f.x1 + 0.5);
         for r in &mut refs {
             r.tw = self.wide(&r.text, fs, true) + 4.;
             let right = r.at + 3. + r.tw <= self.w;
             (r.segs, r.tx, r.ty) = (vec![(f.y0 - panel::REF_BAND, f.y1)], if right { r.at + 3. } else { r.at - 3. - r.tw }, f.y0 - 4.);
             self.out.zones.push(Zone::new(Area::Line(r.at, f.y0, r.at, f.y1), r.tip.clone()));
         }
+        let off = if refs.len() < all { OFF_REF } else { "" };
         self.out.vrefs = refs;
+        off
     }
 }
 
@@ -616,4 +839,17 @@ pub(super) fn leg(name: &str, color: u32) -> Leg {
 /// 下の知らせをつなぐ（空は抜く）。
 pub(super) fn notes(xs: &[&str]) -> String {
     xs.iter().filter(|x| !x.is_empty()).copied().collect::<Vec<_>>().join("・")
+}
+
+/// 図の試験の道具: 形と答えから図と知らせを組む（p … パネルの、形のほかの設定）。
+#[cfg(test)]
+pub(super) fn drawn(p: &Value, d: &Value, (w, h): (f32, f32)) -> (Plot, String) {
+    let wide = |t: &str, fs: f32, _: bool| t.chars().map(|c| if c.is_ascii() { 0.58 } else { 1. }).sum::<f32>() * fs;
+    plot(p, d, w, h, &wide)
+}
+
+/// 図の試験の道具: 描いた字（字・横・縦）。
+#[cfg(test)]
+pub(super) fn words(p: &Plot) -> Vec<(&str, f32, f32)> {
+    p.marks.iter().filter_map(|m| if let Mark::Word(x) = m { Some((x.text.as_str(), x.x, x.y)) } else { None }).collect()
 }

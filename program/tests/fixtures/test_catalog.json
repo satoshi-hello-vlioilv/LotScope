@@ -2551,7 +2551,7 @@
   },
   "desktop/ui/src/model/facet.rs#facets_share_the_days": {
    "why": "版 3.185.0: 設備ごとの小さな図の日付を全部の設備でそろえる（始まりと終わりの日が設備ごとに違った。2 回目の採点の指摘）",
-   "mutation": "版 3.185.0 に流した: 無い日を足さない・足し上げない値の横棒にも足す・並べる図へ渡す答えをそろえない（3 通り） → facets_share_the_days が FAILED"
+   "mutation": "版 3.185.0 に流した: 無い日を足さない・足し上げない値の横棒にも足す・並べる図へ渡す答えをそろえない（3 通り） → facets_share_the_days が FAILED。版 3.220.0 に流した: 箱の無い日もそろえる日に入れる → facets_share_the_days が FAILED"
   },
   "desktop/ui/src/model/trend.rs#crowded_lines_do_not_force_a_label": {
    "why": "版 3.185.0: 線が 5 本以上なら、置く所の無い線の値を無理に出さない（点が混んだ所の横に出た数が、隣の点の値に見えた。採点の指摘）",
@@ -4132,6 +4132,166 @@
   "desktop/ui/src/model/plot/rank.rs#the_biggest_bar_keeps_its_number": {
    "why": "版 3.219.0（GPUI の段 G4-2a）: 「計」が目盛りの上の端と同じ高さでも、隣の「その他」の数を書く。切れた答えの種類の数は、値の無い行があっても本当の数",
    "mutation": "版 3.219.0 に流した: 計が高いと「その他」の数を書かない・切れた答えで、値のある行の数だけを種類の数と言う → the_biggest_bar_keeps_its_number が FAILED"
+  },
+  "desktop/ui/src/model/plot/spread.rs#bins_count_each_row_once": {
+   "why": "版 3.220.0（GPUI の段 G4-2b）: 区間の棒は段の頭の計を 1 回だけ数え、空の区間は 0 で空け、いちばん大きい値の区間も描く。空欄は区間に入れない",
+   "mutation": "版 3.220.0 に流した: 空欄の行も 0 の区間に入れる → bins_count_each_row_once が FAILED"
+  },
+  "desktop/ui/src/model/plot/spread.rs#the_mean_line_steps_aside_for_a_number": {
+   "why": "版 3.220.0（GPUI の段 G4-2b）: 平均の線は、棒の上の数の字の所で切る（字の真ん中を線が貫くと読めない）",
+   "mutation": "版 3.220.0 に流した: 平均の線を切らずに引く → the_mean_line_steps_aside_for_a_number が FAILED"
+  },
+  "desktop/ui/src/model/plot/spread.rs#boxes_reach_their_outliers": {
+   "why": "版 3.220.0（GPUI の段 G4-2b）: 箱ひげ図の縦軸は外れ値まで入れ、横は日付を短く、指した説明は曜日まで。中央値の数が隣の箱に掛かるときは書かず、そう言う",
+   "mutation": "版 3.220.0 に流した: 中央値の数を、隣の箱に掛かっても書く → boxes_reach_their_outliers が FAILED"
+  },
+  "desktop/ui/src/model/plot/relate.rs#heat_keeps_the_newest_days": {
+   "why": "版 3.220.0（GPUI の段 G4-2b）: 入らない日付の列は新しい方を残し、そう言う。答えに先頭の列しか来ていないときは、先頭から（新しい方と読めないように）",
+   "mutation": "版 3.220.0 に流した: 答えに来た先頭の列の終わりを「新しい方」と言う → heat_keeps_the_newest_days が FAILED"
+  },
+  "desktop/ui/src/model/plot/relate.rs#heat_of_averages_starts_at_the_smallest": {
+   "why": "版 3.220.0（GPUI の段 G4-2b）: 足し上げない値（平均）は、いちばん小さい値から塗る。足し上げる値は 0 から",
+   "mutation": "版 3.220.0 に流した: 平均も 0 から塗る → heat_of_averages_starts_at_the_smallest が FAILED"
+  },
+  "desktop/ui/src/model/plot/relate.rs#scatter_says_how_strong": {
+   "why": "版 3.220.0（GPUI の段 G4-2b）: 散布図の相関と直線。相関の言い方は絶対値 0.7・0.4・0.2 で替わる",
+   "mutation": "版 3.220.0 に流した: 相関 0.7 を「中くらい」と言う → scatter_says_how_strong が FAILED"
+  },
+  "desktop/ui/src/model/plot/relate.rs#names_stay_off_the_axes": {
+   "why": "版 3.220.0（GPUI の段 G4-2b）: 点の名前は軸の数字と横軸の線に掛からない所だけに置く（端の点は、左上にも置く）",
+   "mutation": "版 3.220.0 に流した: 軸の数字に掛かる所にも名前を置く → names_stay_off_the_axes が FAILED"
+  },
+  "desktop/ui/src/model/facet.rs#histograms_share_the_bin_top": {
+   "why": "版 3.220.0（GPUI の段 G4-2b）: 並べたヒストグラムの縦軸は、区間ごとの計（段の頭）の最大でそろえる。空欄の区間・2 つ目の値は見ない",
+   "mutation": "版 3.220.0 に流した: ヒストグラムも行の葉の最大でそろえる → histograms_share_the_bin_top が FAILED"
+  },
+  "desktop/ui/src/model/pivot.rs#区間の幅を決める": {
+   "why": "版 3.220.0（GPUI の段 G4-2b）: 区間の幅: 決めると行の段に入り、0・読めない字・空は自動に戻す。同じ幅なら替えない。ヒストグラムのほかでは欄が無い",
+   "mutation": "版 3.220.0 に流した: 0 以下の幅もそのまま入れる → 区間の幅を決める が FAILED"
+  },
+  "desktop/ui/src/model/plot/spread.rs#boxes_slim_down_for_their_numbers": {
+   "why": "版 3.220.0（GPUI の段 G4-2b）: 数値ラベルを付けた箱は、中央値の数が横に入る所まで細くする。それでも入らない大きい数は小数を省き、右の端も出ない",
+   "mutation": "版 3.220.0 に流した: 数値ラベルを付けても箱を細くしない → boxes_slim_down_for_their_numbers が FAILED"
+  },
+  "desktop/ui/src/model/plot/relate.rs#heat_says_every_kind": {
+   "why": "版 3.220.0（GPUI の段 G4-2b）: 種類の列の名は、1 段に入らなければ間引かずに 2 段に互い違いに書く（日付の列は間引く）",
+   "mutation": "版 3.220.0 に流した: 入らない列の名を互い違いにしない → heat_says_every_kind が FAILED"
+  },
+  "desktop/ui/src/model/plot/part.rs#how_to_read_comes_before_how_to_widen": {
+   "why": "版 3.220.0（GPUI の段 G4-2b）: 案内を省いても入らなければ、「広げると出ます」の言い方を縮めて、図の読み方を残す",
+   "mutation": "版 3.220.0 に流した: 「広げると出ます」の言い方を縮めない → how_to_read_comes_before_how_to_widen が FAILED"
+  },
+  "desktop/ui/src/model/plot/spread.rs#beyond_the_range_is_not_drawn_at_the_edge": {
+   "why": "版 3.220.0（GPUI の段 G4-2b）: 決めた縦軸の範囲を超えた分: 箱は端に寄せて描かず、棒は切れ目を付け、どちらも知らせの頭で言う",
+   "mutation": "版 3.220.0 に流した: 範囲の外の箱を端に寄せて描く → beyond_the_range_is_not_drawn_at_the_edge が FAILED"
+  },
+  "desktop/ui/src/model/plot/spread.rs#a_small_histogram_has_no_shared_mean": {
+   "why": "版 3.220.0（GPUI の段 G4-2b）: 並べたヒストグラムには、全部の設備の平均の線と帯を引かない",
+   "mutation": "版 3.220.0 に流した: 並べたヒストグラムにも全部の設備の平均を引く → a_small_histogram_has_no_shared_mean が FAILED"
+  },
+  "desktop/ui/src/model/plot/relate.rs#blanks_do_not_set_the_shade": {
+   "why": "版 3.220.0（GPUI の段 G4-2b）: 空欄のまとまりは濃さの端に入れない（1 行だけ桁違いに大きいと、ほかの升の差が見えない）。空欄だけなら入れる",
+   "mutation": "版 3.220.0 に流した: 空欄のまとまりも濃さの端に入れる → blanks_do_not_set_the_shade が FAILED"
+  },
+  "desktop/ui/src/model/plot/relate.rs#heat_says_when_a_number_is_missing": {
+   "why": "版 3.220.0（GPUI の段 G4-2b）: 数の入る升と入らない升が混じるときは、入らない分のありかを言う",
+   "mutation": "版 3.220.0 に流した: 数の入らない升があることを言わない → heat_says_when_a_number_is_missing が FAILED"
+  },
+  "desktop/ui/src/model/plot/relate.rs#heat_names_both_levels": {
+   "why": "版 3.220.0（GPUI の段 G4-2b）: 段が 2 つの列は、上の段の名を束ねて 1 回だけ書き、狭い升の下の段の名は 1 字ずつ縦に積む（どの列の名も出る）",
+   "mutation": "版 3.220.0 に流した: 上の段の名を書かない → heat_names_both_levels が FAILED"
+  },
+  "desktop/ui/src/model/plot/relate.rs#names_stay_off_the_target_line": {
+   "why": "版 3.220.0（GPUI の段 G4-2b）: 点の名前は基準線とその名前にも重ねず、書けない名前があればそう言う",
+   "mutation": "版 3.220.0 に流した: 基準線に掛かる所にも名前を置く → names_stay_off_the_target_line が FAILED"
+  },
+  "desktop/ui/src/model/facet.rs#what_is_left_out_comes_first": {
+   "why": "版 3.220.0（GPUI の段 G4-2b）: 並べた図の下では、描いていない分の断りを図の読み方より先に言う（終わりに置くと、幅が足りないとき先に落ちた）",
+   "mutation": "版 3.220.0 に流した: 断りを読み方の後ろに置く → what_is_left_out_comes_first が FAILED"
+  },
+  "desktop/ui/src/model/plot/spread.rs#a_narrow_histogram_still_shows_the_quartiles": {
+   "why": "版 3.220.0（GPUI の段 G4-2b）: 一覧の狭い図でも、四分位と最小・最大を図の上に 1 段で書く（広い図では右の表に書く）",
+   "mutation": "版 3.220.0 に流した: 狭い図に四分位を書かない → a_narrow_histogram_still_shows_the_quartiles が FAILED"
+  },
+  "desktop/ui/src/model/facet.rs#heat_maps_share_their_columns_and_days": {
+   "why": "版 3.220.0（GPUI の段 G4-2b）: 並べたヒートマップは、どの設備の図も同じ列（全部を合わせた並び）と同じ日付の行にする。無い所は空のまま",
+   "mutation": "版 3.220.0 に流した: 設備ごとの列をそろえない → heat_maps_share_their_columns_and_days が FAILED"
+  },
+  "desktop/ui/src/model/plot/relate.rs#the_target_name_steps_aside_for_a_dot": {
+   "why": "版 3.220.0（GPUI の段 G4-2b）: 基準線の名前は、点の無い端に置く",
+   "mutation": "版 3.220.0 に流した: 基準線の名前が点をよけない → the_target_name_steps_aside_for_a_dot が FAILED"
+  },
+  "desktop/ui/src/model/plot/relate.rs#no_line_through_one_place": {
+   "why": "版 3.220.0（GPUI の段 G4-2b）: 横の値がどれも同じなら（平均の丸めで少しだけ残っても）、直線も相関も出さない",
+   "mutation": "版 3.220.0 に流した: 平均の丸めの分を 0 と見ない → no_line_through_one_place が FAILED"
+  },
+  "desktop/ui/src/model/plot/relate.rs#heat_rows_keep_their_numbers": {
+   "why": "版 3.220.0（GPUI の段 G4-2b）: パネルのヒートマップの行は、数の入る高さより低くしない。入らない数があれば、どの升にも無いときも言う",
+   "mutation": "版 3.220.0 に流した: 1 行を 12px まで詰める → heat_rows_keep_their_numbers が FAILED"
+  },
+  "desktop/ui/src/model/plot/spread.rs#rows_without_numbers_take_no_place": {
+   "why": "版 3.220.0（GPUI の段 G4-2b）: 数の無い行は、入る数に切る前に除く。外れ値が一部しか来ていないときは、そう言う",
+   "mutation": "版 3.220.0 に流した: 数の無い行を除かずに切る → rows_without_numbers_take_no_place が FAILED"
+  },
+  "desktop/ui/src/model/plot/spread.rs#boxes_keep_the_raw_numbers": {
+   "why": "版 3.220.0（GPUI の段 G4-2b）: 箱の数は元の数: 表し方（%）の字を付けず、値の計算や表し方が付いていれば、当てないことを言う",
+   "mutation": "版 3.220.0 に流した: 表し方が付いていても断らない → boxes_keep_the_raw_numbers が FAILED"
+  },
+  "desktop/ui/src/model/plot/spread.rs#the_whole_box_can_be_pointed_at": {
+   "why": "版 3.220.0（GPUI の段 G4-2b）: 75% が、外れ値を除いた最大より大きい箱でも、箱の全部を指せ、ひげを箱の中に引かない",
+   "mutation": "版 3.220.0 に流した: 指す所をひげの端までにする → the_whole_box_can_be_pointed_at が FAILED"
+  },
+  "desktop/ui/src/model/plot/spread.rs#a_violin_stays_in_a_narrow_range": {
+   "why": "版 3.220.0（GPUI の段 G4-2b）: 縦軸の範囲が濃さの点の間より狭くても、バイオリンの形と 25〜75% の棒は残る",
+   "mutation": "版 3.220.0 に流した: 範囲の端の濃さを足さない → a_violin_stays_in_a_narrow_range が FAILED"
+  },
+  "desktop/ui/src/model/plot/spread.rs#an_even_day_keeps_its_place": {
+   "why": "版 3.220.0（GPUI の段 G4-2b）: 日付をそろえた答え（even）では、この設備に無い日も場所を空けて残す",
+   "mutation": "版 3.220.0 に流した: そろえた日を場所ごと除く → an_even_day_keeps_its_place が FAILED"
+  },
+  "desktop/ui/src/model/plot/relate.rs#a_line_outside_the_range_is_left_out": {
+   "why": "版 3.220.0（GPUI の段 G4-2b）: 縦の範囲を通らない直線は描かない（傾き 0 の線が、範囲の端に出た）",
+   "mutation": "版 3.220.0 に流した: 範囲を通らない直線も描く → a_line_outside_the_range_is_left_out が FAILED"
+  },
+  "desktop/ui/src/model/plot/spread.rs#the_numbers_are_said_in_one_place": {
+   "why": "版 3.220.0（GPUI の段 G4-2b）: 傾向の数は、図の上に入るなら上にだけ書き、下では線と帯の読み方だけを言う。横の範囲の外の基準線は、描かないことを言う",
+   "mutation": "版 3.220.0 に流した: 数を上に書いても下で繰り返す → the_numbers_are_said_in_one_place が FAILED"
+  },
+  "desktop/ui/src/model/plot/spread.rs#the_target_name_steps_aside_for_a_whisker": {
+   "why": "版 3.220.0（GPUI の段 G4-2b）: 基準線の名前は、ひげにも掛けない",
+   "mutation": "版 3.220.0 に流した: ひげをよける物に入れない → the_target_name_steps_aside_for_a_whisker が FAILED"
+  },
+  "desktop/ui/src/model/plot/relate.rs#a_name_stays_by_its_own_dot": {
+   "why": "版 3.220.0（GPUI の段 G4-2b）: 点の名前は、自分の点がいちばん近い所にだけ置く（別の点の真上に来た名前が、その点の名前に読めた）",
+   "mutation": "版 3.220.0 に流した: 別の点の近くにも名前を置く → a_name_stays_by_its_own_dot が FAILED"
+  },
+  "desktop/ui/src/model/plot/relate.rs#a_flat_line_reaches_both_ends": {
+   "why": "版 3.220.0（GPUI の段 G4-2b）: 縦の値がどれも同じなら（平均の丸めで少しだけ残っても）、直線は左の端から右の端まで水平に引く",
+   "mutation": "版 3.220.0 に流した: 縦の値が同じでも丸めの分の傾きを使う → a_flat_line_reaches_both_ends が FAILED"
+  },
+  "desktop/ui/src/model/facet.rs#what_is_not_drawn_does_not_set_the_scale": {
+   "why": "版 3.220.0（GPUI の段 G4-2b）: 並べた図の軸と濃さは、描いた分の値の端でそろえる（描いていない古い日の値は入れない）",
+   "mutation": "版 3.220.0 に流した: 描いていない日の値も端に入れる → what_is_not_drawn_does_not_set_the_scale が FAILED"
+  },
+  "desktop/ui/src/model/plot/relate.rs#stacked_names_can_be_told_apart": {
+   "why": "版 3.220.0（GPUI の段 G4-2b）: 縦に積む列の名は、どれも別の名に読める方の端を残す。どちらでも同じ名になるなら、間引いて全部の字を書く",
+   "mutation": "版 3.220.0 に流した: 終わりの字を残す書き方を使わない → stacked_names_can_be_told_apart が FAILED"
+  },
+  "desktop/ui/src/model/plot/relate.rs#the_ramp_stays_inside": {
+   "why": "版 3.220.0（GPUI の段 G4-2b）: 狭い図でも、濃さの物差しは、いちばん大きい数まで図の中に入れる",
+   "mutation": "版 3.220.0 に流した: 濃さの帯を縮めない → the_ramp_stays_inside が FAILED"
+  },
+  "desktop/ui/src/model/plot/relate.rs#mostly_missing_numbers_are_said": {
+   "why": "版 3.220.0（GPUI の段 G4-2b）: 半分より多い升に数が入らないときは、落とさない方の断りを言う",
+   "mutation": "版 3.220.0 に流した: ほとんどの数が無くても弱い断りにする → mostly_missing_numbers_are_said が FAILED"
+  },
+  "desktop/ui/src/model/plot/spread.rs#thin_bars_keep_numbers_off_their_neighbors": {
+   "why": "版 3.220.0（GPUI の段 G4-2b）: 細い棒の数は、隣の高い棒に掛かるなら書かない。数に読めない行があれば、棒に入れていないことを言う",
+   "mutation": "版 3.220.0 に流した: 空欄を棒に入れていないことを言わない → thin_bars_keep_numbers_off_their_neighbors が FAILED"
+  },
+  "desktop/ui/src/model/facet.rs#heat_facets_line_up_and_say_what_is_cut": {
+   "why": "版 3.220.0（GPUI の段 G4-2b）: 並べたヒートマップは、列を切ったことを行と取り違えずに言い、列の名の高さが違っても行の位置をそろえる",
+   "mutation": "版 3.220.0 に流した: 列の名の高さをそろえない → heat_facets_line_up_and_say_what_is_cut が FAILED"
   }
  }
 }
