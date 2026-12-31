@@ -16,6 +16,7 @@ use crate::model::compose::{fx_fold, fx_folded, FX_KEY};
 use crate::model::dnd::{Lists, Role, Src, To};
 use crate::model::panel::{bars_need, note_lines};
 use crate::model::pivot::{Pick, Pivot, Vm, FOLD, KEY};
+use crate::model::plot::heat_need;
 use crate::model::ptable::{beside, cell_at, sheet, Kind, Sheet};
 use crate::model::screen::{fig, Body};
 use crate::model::trend::LEGEND_H;
@@ -70,6 +71,9 @@ pub(super) struct Pane {
     dnd: dnd::State,
     focus: gpui::FocusHandle,
     search: Entity<InputState>,
+    /// ヒストグラムの区間の幅の欄と、いま入れてある字
+    bin: Entity<InputState>,
+    bin_now: String,
     /// 値の計算の式の欄（値ごと）
     exprs: Vec<Entity<InputState>>,
     /// 式の欄ごとの、いま指している値（集計と列）
@@ -112,6 +116,14 @@ impl Pane {
             }
         })
         .detach();
+        let bin = cx.new(|cx| InputState::new(window, cx));
+        cx.subscribe(&bin, |me: &mut ListView, st, ev: &InputEvent, cx| {
+            if matches!(ev, InputEvent::PressEnter { .. } | InputEvent::Blur) {
+                let t = st.read(cx).value().replace(',', "");
+                me.pivot_bin(t.trim().parse().ok(), cx);
+            }
+        })
+        .detach();
         let mut expr = |i: usize| {
             let st = cx.new(|cx| InputState::new(window, cx).placeholder("例: ÷1000"));
             cx.subscribe(&st, move |me: &mut ListView, st, ev: &InputEvent, cx| {
@@ -130,6 +142,8 @@ impl Pane {
             dnd: dnd::State::default(),
             focus: cx.focus_handle(),
             search,
+            bin,
+            bin_now: String::new(),
             exprs,
             named: vec![String::new(); crate::model::compose::LIST_MEASURES],
             scroll: ScrollHandle::new(),
@@ -164,6 +178,8 @@ enum Do {
     /// 値の計算の段を開く・畳む
     Band(bool),
     Month(String),
+    /// 区間の幅を自動に戻す
+    BinAuto,
 }
 
 fn press(d: Div, id: &str, a: Do, cx: &mut Cx) -> Stateful<Div> {
@@ -528,6 +544,16 @@ impl ListView {
         cx.notify();
     }
 
+    /// 区間の幅を決めた（None は自動）。読めない字・替わらない幅は、いまの幅の字に戻す。
+    fn pivot_bin(&mut self, w: Option<f64>, cx: &mut Cx) {
+        self.pivot.bin_now.clear();
+        if self.pivot.p.set_bin(w) {
+            self.pivot_changed(cx);
+        } else {
+            cx.notify();
+        }
+    }
+
     /// 選ぶ欄で選んだ（まとめ方・集計のしかた・グラフにする値・月）。
     fn pivot_pick(&mut self, name: &str, k: &str, cx: &mut Cx) {
         let p = &mut self.pivot.p;
@@ -572,6 +598,7 @@ impl ListView {
                 p.set_month(&k);
                 self.pivot_changed(cx);
             }
+            Do::BinAuto => self.pivot_bin(None, cx),
             Do::Pick => {
                 p.pick = !p.pick;
                 cx.notify();
@@ -622,6 +649,11 @@ impl ListView {
     pub(super) fn pivot_sync(&mut self, window: &mut Window, cx: &mut Cx) {
         if !self.pivot.p.on {
             return;
+        }
+        let width = self.pivot.p.bin().map_or(String::new(), |b| crate::model::fmt::num(b.0));
+        if self.pivot.bin_now != width {
+            self.pivot.bin.update(cx, |f, cx| f.set_value(width.clone(), window, cx));
+            self.pivot.bin_now = width;
         }
         let ms = self.pivot.p.body()["measures"].as_array().cloned().unwrap_or_default();
         for (i, st) in self.pivot.exprs.clone().iter().enumerate() {
@@ -770,7 +802,7 @@ impl ListView {
         let main = Row::new(div().flex().flex_col().flex_1().min_w_0().h(u(h)).gap(u(SPACE)))
             .child(self.pivot_sentence(&v, main_w, window, cx), None)
             .children(band.map(|b| (b, None)))
-            .child(self.pivot_forms(&v, main_w, cx), None)
+            .child(self.pivot_forms(&v, main_w, on(&self.pivot.bin, cx), cx), None)
             .children(self.pivot_said().map(|t| {
                 let brief = pivot::brief_said(t, &|x| text_w(window, x, 12.5, false) + 26. <= main_w);
                 let full = t.to_string();
@@ -888,7 +920,7 @@ impl ListView {
     }
 
     /// グラフの段（形・グラフにする値・右に数値ラベルと月）。表だけのときも同じ所に出す。
-    fn pivot_forms(&self, v: &Vm, main_w: f32, cx: &mut Cx) -> Div {
+    fn pivot_forms(&self, v: &Vm, main_w: f32, ring: bool, cx: &mut Cx) -> Div {
         let btn = div()
             .flex()
             .items_center()
@@ -917,6 +949,16 @@ impl ListView {
         if let Some((i, names)) = &v.at {
             let label = div().flex_none().text_size(u(12.5)).text_color(hex(pal::H_META)).child("グラフにする値");
             d = d.child(label, None).child(self.pivot_select("pv-at", &names[*i], cx), Some("pv-at".into()));
+        }
+        if let Some((_, auto)) = v.bin {
+            let label = div().flex_none().text_size(u(12.5)).text_color(hex(pal::H_META)).child("区間の幅");
+            let field = crate::widgets::edit_field(&self.pivot.bin, 28., 12.5, ring, false).flex_none().w(u(84.));
+            d = d.child(label, None).child(field, Some("pv-binw".into()));
+            if auto {
+                d = d.child(div().flex_none().text_size(u(12.)).text_color(hex(pal::MUTED)).child("自動"), None);
+            } else {
+                d = d.child(press(ghost_btn("自動に戻す").h(u(28.)), "pv-binauto", Do::BinAuto, cx), Some("pv-binauto".into()));
+            }
         }
         d = d.child(div().flex_1(), None);
         if let Some(on) = v.labels {
@@ -1126,15 +1168,24 @@ impl ListView {
         // 下の知らせは、図をその分だけ低く描いて下に置く
         // 横棒が枠の高さに入らないときは、入る分だけに切らず、枠の中を縦に送る（凡例は送っても残す）
         let p = self.pivot.p.panel();
-        let tall = self.pivot.p.shown.as_ref().filter(|_| p["visual"] == "bar").map(|d| bars_need(&p, d) + CARD.1).filter(|n| *n > h);
+        let tall = self.pivot.p.shown.as_ref().and_then(|d| tall_need(&p, d)).map(|n| n + CARD.1).filter(|n| *n > h);
         if let Some(n) = tall {
             let made = draw((w - SCROLL_W, n));
             let mut body = made.0.clone();
-            let legend = match &mut body {
-                Body::Bars(b, _) => std::mem::take(&mut b.legend),
-                _ => Vec::new(),
-            };
-            let top = if legend.is_empty() { 0. } else { LEGEND_H };
+            // 横棒は凡例・ヒートマップは濃さの物差しと列の名を、送っても残す
+            let (mut legend, mut head, mut top) = (Vec::new(), None, 0.);
+            match &mut body {
+                Body::Bars(b, _) => {
+                    legend = std::mem::take(&mut b.legend);
+                    top = if legend.is_empty() { 0. } else { LEGEND_H };
+                }
+                Body::Plot(t) => {
+                    top = t.head;
+                    let (a, b) = t.clone().split(top);
+                    (head, body) = (Some(Body::Plot(a)), Body::Plot(b));
+                }
+                _ => {}
+            }
             let low = if made.1.is_empty() { 0. } else { FOOT_H };
             let mut hook = |d: Div, hit: Hit, name: &str| match hit {
                 Hit::Tips(z) => self.pivot_tips(d, name, z, cx),
@@ -1143,9 +1194,13 @@ impl ListView {
             let mut hook: super::panel::Hook = &mut hook;
             let mut nums = Nums { panel: TIPS, facet: None, hook: &mut hook };
             let c = chart(&body, w - CARD.0 - SCROLL_W, window, Ink::of(""), "", &mut nums);
+            let head = head.map(|t| chart(&t, w - CARD.0 - SCROLL_W, window, Ink::of(""), "", &mut nums));
             let list = div().id("pv-chart").child(div().h(u(n - CARD.1 - top)).child(c));
             let list = long_list(list, &self.pivot.chart_at, h - CARD.1 - top - low);
-            let c = with_legend(list, &legend, false, "", w - CARD.0, window, Ink::of(""));
+            let c = match head {
+                Some(head) => div().child(head).child(list),
+                None => with_legend(list, &legend, false, "", w - CARD.0, window, Ink::of("")),
+            };
             return chart_card(w, h).child(div().h(u(h - CARD.1 - low)).child(c)).children((low > 0.).then(|| note_text(&made.1)));
         }
         let mut made = draw((w, h));
@@ -1269,6 +1324,15 @@ const FIT: (u32, u32) = (0xe0f1ee, 0x1f5a56);
 fn check(on: bool, t: &'static str, k: &'static str, cx: &mut Cx) -> Stateful<Div> {
     let d = div().flex().flex_none().items_center().gap(u(5.)).h(u(28.)).text_size(u(12.5)).text_color(hex(pal::H_META));
     press(d.child(checkbox(on, false, false)).child(line(t)), &format!("pv-opt={k}"), Do::Toggle(k), cx)
+}
+
+/// 枠の高さに入らなければ縦に送る図の、中身の高さ（ほかの形は None）。
+fn tall_need(p: &Value, d: &Value) -> Option<f32> {
+    match p["visual"].as_str()? {
+        "bar" => Some(bars_need(p, d)),
+        "heat" => Some(heat_need(p, d)),
+        _ => None,
+    }
 }
 
 /// 図の枠。

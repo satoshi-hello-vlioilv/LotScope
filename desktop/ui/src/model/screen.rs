@@ -409,7 +409,11 @@ pub fn fig(p: &Value, d: &Value, (w, h): (f32, f32), meta: &str, srcs: &[Value],
         v if super::plot::has(v) => {
             let (t, note) = super::plot::plot(p, d, w, h, measure);
             // 並べた小さな図の知らせは、まとめた後にパネルの幅で見る
-            foot = if p["_many"] == true { note } else { super::plot::fit_note(note, w, measure) };
+            foot = match () {
+                _ if p["_many"] == true => note,
+                _ if super::slice::truthy(&p["list"]) => super::plot::fit_note_list(note, w, measure),
+                _ => super::plot::fit_note(note, w, measure),
+            };
             Body::Plot(t)
         }
         v => Body::Later(panel::visual_name(v).to_string()),

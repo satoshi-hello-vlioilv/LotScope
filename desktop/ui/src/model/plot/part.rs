@@ -333,7 +333,7 @@ pub(super) fn stack(mut c: Draw, share: bool) -> (Plot, String) {
     words.extend(sums.into_iter().zip(clear).filter(|x| x.1).map(|((w, t, x, y, _), _)| (t, (x, y), w, Tone::Value)));
     c.cats(&f, &ca);
     if !share {
-        c.refs(&f, y);
+        c.refs(&f, y, &[]);
     }
     words.into_iter().for_each(|(t, at, w, tone)| {
         c.word(t, at, w, At::Middle, tone);
@@ -1270,10 +1270,31 @@ mod tests {
         let note = format!("ほか 9 設備（広げると出ます）・面積＝ロット数・{}", super::super::NARROW_TILE);
         assert_eq!(super::super::fit_note(note.clone(), 900., &wide), note);
         assert_eq!(super::super::fit_note(note.clone(), 420., &wide), "ほか 9 設備（広げると出ます）・面積＝ロット数・数は指すと出ます");
-        assert_eq!(super::super::fit_note(note, 300., &wide), "ほか 9 設備（広げると出ます）・面積＝ロット数");
+        assert_eq!(super::super::fit_note(note.clone(), 300., &wide), "ほか 9 設備・面積＝ロット数・数は指すと出ます");
+        assert_eq!(super::super::fit_note(note, 200., &wide), "ほか 9 設備・面積＝ロット数");
         // 省ける物が無ければ、断りを途中で切らずに、続きのありかを言う
         let note = "大きい順・上位 4 件で 40%・ロット数は重なりを含みます・重複なしは 1.5".to_string();
         assert_eq!(super::super::fit_note(note, 400., &wide), "大きい順・上位 4 件で 40%・続きは広げると出ます");
+    }
+
+    /// 案内を省いても入らなければ、「広げると出ます」の言い方を縮めて、図の読み方を残す。
+    #[test]
+    fn how_to_read_comes_before_how_to_widen() {
+        let wide = |t: &str, fs: f32, _: bool| t.chars().count() as f32 * fs;
+        let note = "新しい方の 12 / 13 日を描いています（広げると出ます）・箱＝25〜75%・太線＝中央値";
+        assert_eq!(super::super::fit_note(note.into(), 420., &wide), "新しい方の 12 / 13 日・箱＝25〜75%・太線＝中央値");
+        assert_eq!(super::super::fit_note(note.into(), 600., &wide), note);
+        // 数の無い箱があることは、見れば分かる読み方より残す
+        let note = format!("図ごとに新しい方の 5 行まで・◆＝平均・○＝外れ値・{}", super::super::NARROW_MID);
+        assert_eq!(super::super::fit_note(note, 270., &wide), "新しい方の 5 行まで・◆平均・○外れ値");
+        let note = format!("図ごとに新しい方の 5 行まで・太線＝中央値・○＝外れ値・{}", super::super::NARROW_MID);
+        assert_eq!(super::super::fit_note(note.clone(), 360., &wide), "新しい方の 5 行まで・太線＝中央値（指すと数）・○＝外れ値");
+        assert_eq!(super::super::fit_note(note, 300., &wide), "新しい 5 行・太線＝中央値（指すと数）・○外れ値");
+        let note = "図ごとに新しい方の 5 行まで・幅＝その値のあたりの多さ・黒い棒＝25〜75%・白い点＝中央値";
+        assert_eq!(super::super::fit_note(note.into(), 380., &wide), "新しい 5 行・幅＝多さ・黒い棒＝25〜75%・白い点＝中央値");
+        // 丸の読み方は、◆ の読み方より後まで残す
+        let note = format!("太線＝中央値・◆＝平均・○＝外れ値・{}", super::super::NARROW_MID);
+        assert_eq!(super::super::fit_note(note, 225., &wide), "太線＝中央値（指すと数）・○外れ値");
     }
 
     /// 隣と重なって書けない計は、そう言い、棒を指すと計も出る。

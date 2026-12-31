@@ -936,7 +936,7 @@ function webText() {
       const texts = $$("text", svg).map((x) => { const c = x.cloneNode(true); c.querySelectorAll("title").forEach((y) => y.remove()); return tx(c); });   // 指を置いた札（title）は絵の字でない
       // 凡例の段は図の上か下か（.dp-legend が .dp-chart の後なら下）と字
       const lg = $(".dp-legend", p), below = !!lg && !!lg.previousElementSibling && lg.previousElementSibling.matches(".dp-chart");
-      if (/^(100% )?積み上げ横?棒グラフ$|^(ドーナツグラフ|ツリーマップ|パレート図|ウォーターフォール図)$/.test(svg.getAttribute("aria-label") || "")) return { kind: "Plot" };
+      if (/^(100% )?積み上げ横?棒グラフ$|^(ドーナツグラフ|ツリーマップ|パレート図|ウォーターフォール図|ヒストグラム|箱ひげ図|バイオリン図|ヒートマップ|散布図)$/.test(svg.getAttribute("aria-label") || "")) return { kind: "Plot" };
       if (svg.getAttribute("aria-label") === "バブルチャート") return { kind: "Bubble", texts, legend: lg ? `${below ? "下" : "上"}:${tx(lg)}` : "" };
       // 時の縦棒（trendChart）と横棒（barChart）は図の名前で見分ける（前は横の札が「9/20」の形かで見分け、横軸の日付の形を替えると外れた）
       // 基準線の線の区間の数（line は 1・path は M の数: 値の札の所で切る。G2c-3c-2）
@@ -1231,7 +1231,7 @@ function diff(a, b, at = "", out = []) {
 
 /** 下絵の図（版 3.219.0）で、新しい画面だけがすること: 名前の入らない四角を「その他」へ寄せる（ツリーマップ）・凡例に入らない名前の探し方を言う。
     寄せた分は、件数と値の計が画面の四角と合うときだけ、同じとみなす */
-const HINT = ["色の名前は、棒を指すと出ます", "入らない数は、棒を指すと出ます", "線は累積の割合", "書けない数は、点を指すと出ます", "入らない数は、四角を指すと出ます", "数は指すと出ます"], cutFoot = (t, x) => t.split("・").filter((y) => y !== x).join("・");
+const HINT = ["升の数は、指すと出ます", "書けない列の名は、升を指すと出ます", "ひげ＝箱の幅の 1.5 倍の内側の端", "色の名前は、棒を指すと出ます", "入らない数は、棒を指すと出ます", "線は累積の割合", "書けない数は、点を指すと出ます", "入らない数は、四角を指すと出ます", "数は指すと出ます", "書けない中央値は、指すと出ます", "書けない数は、棒を指すと出ます", "入らない数は、升を指すと出ます", "書けない名前は、点を指すと出ます", "名前は指すと出ます"], cutFoot = (t, x) => t.split("・").filter((y) => y !== x).join("・");
 const SMALL = "小さい分は「その他」に";
 function plotEased(w, b) {
   if (!w.foot.startsWith("面積＝")) return;
@@ -1256,7 +1256,11 @@ function eased(web, gpui) {
     const to = g.panels?.[i];
     if (typeof w.foot === "string" && typeof to?.foot === "string") {
       HINT.filter((x) => !w.foot.includes(x)).forEach((x) => { to.foot = cutFoot(to.foot, x); });
-      for (const x of ["細かすぎるので", "図ごとに"]) if (w.foot.includes(x) && !to.foot.includes(x)) w.foot = w.foot.replace(x, "");
+      to.foot = to.foot.replace("太線＝中央値（指すと数）", "太線＝中央値").replace("幅＝多さ", "幅＝その値のあたりの多さ").replace("◆平均", "◆＝平均").replace("○外れ値", "○＝外れ値").replace("（淡い帯）", "（淡い帯は平均±標準偏差）").replace(/新しい (\d+) 行/, "$1 行まで");      // 数の無い箱があることを、幅が足りないときの短い形で
+      for (const x of ["細かすぎるので", "図ごとに", "新しい方の ", "・◆＝平均", "・○＝外れ値", "を描いています（広げると出ます）", "（広げると出ます）"]) if (w.foot.includes(x) && !to.foot.includes(x)) w.foot = w.foot.replace(x, "");
+      // 幅が足りないとき、GPUI は終わりの物から「続きは…」に替える（今の画面は途中で切る）。書けた所までが同じなら、同じと見る
+      const more = "・続きは広げると出ます";
+      if (to.foot.endsWith(more) && w.foot.startsWith(to.foot.slice(0, -more.length))) to.foot = w.foot;
       if (w.foot.includes(SMALL) && !to.foot.includes(SMALL)) w.foot = cutFoot(w.foot, SMALL);      // 幅が足りないとき、GPUI は見れば分かるこの字を省く
     }
     if (w.body?.kind === "Plot" && g.panels?.[i]?.body?.kind === "Plot") plotEased(w, g.panels[i]);

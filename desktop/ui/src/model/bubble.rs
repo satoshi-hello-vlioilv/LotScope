@@ -173,6 +173,51 @@ fn value(d: &Value, path: &[String], j: usize) -> Option<f64> {
         .and_then(|c| c["v"][j].as_f64())
 }
 
+/// 点の名前（freeLabels）: 点の箱とほかの名前に重ならず、area（左・右・上・下の端）を出ない物だけ。dots … (x, y, 半径)・most … 名前の字の数の上限・wide … 字の幅・
+/// round … 右上に置けないとき、左上・右下・左下・真上・真下にも置くか（そのときは、ほかの点の方が近い所には置かない: 別の点の名前に読めた）。
+pub(super) fn free_names(
+    dots: &[(f32, f32, f32)],
+    names: &[String],
+    most: usize,
+    area: [f32; 4],
+    wide: &dyn Fn(&str) -> f32,
+    round: bool,
+) -> Vec<Name> {
+    let mut boxes: Vec<[f32; 4]> = dots.iter().map(|(x, y, r)| [x - r, x + r, y - r, y + r]).collect();
+    let mut out = Vec::new();
+    // 名前の箱から点の縁までの隔たり
+    let gap = |b: &[f32; 4], (x, y, r): &(f32, f32, f32)| (b[0] - x).max(x - b[1]).max(0.).hypot((b[2] - y).max(y - b[3]).max(0.)) - r;
+    for (i, ((x, y, r), name)) in dots.iter().zip(names).enumerate() {
+        let text = clip(name, most);
+        let tw = wide(&text);
+        let at = |left: bool, low: bool| {
+            let (x0, y0) = (if left { x - r - 2. - tw } else { x + r + 2. }, if low { y + r - 1. } else { y - r - 13. });
+            [x0, x0 + tw, y0, y0 + 14.]
+        };
+        let free = |b: &[f32; 4]| {
+            b[0] >= area[0]
+                && b[1] <= area[1]
+                && b[2] >= area[2]
+                && b[3] <= area[3]
+                && !boxes.iter().any(|q| b[0] < q[1] && q[0] < b[1] && b[2] < q[3] && q[2] < b[3])
+        };
+        let mine = |b: &[f32; 4]| {
+            let others = dots.iter().take(names.len()).enumerate().filter(|(k, _)| *k != i);
+            !round || others.map(|(_, q)| gap(b, q)).fold(f32::MAX, f32::min) > gap(b, &dots[i]) + 3.
+        };
+        // 真上・真下（直線が点を斜めに通るときも、離れずに置ける）
+        let mid = |low: bool| {
+            let y0 = if low { y + r + 2. } else { y - r - 16. };
+            [x - tw / 2., x + tw / 2., y0, y0 + 14.]
+        };
+        let spots = [at(false, false), at(true, false), at(false, true), at(true, true), mid(false), mid(true)];
+        let Some(b) = spots.into_iter().take(if round { 6 } else { 1 }).find(|b| free(b) && mine(b)) else { continue };
+        boxes.push(b);
+        out.push(Name { x: b[0], y: b[3] - 2., text });
+    }
+    out
+}
+
 /// パネルの中身の幅 w・高さ h（凡例の段を含む）のバブル。
 pub fn bubble(panel: &Value, d: &Value, w: f32, h: f32) -> Bubble {
     let fm = &panel["fmt"];
@@ -277,17 +322,9 @@ pub fn bubble(panel: &Value, d: &Value, w: f32, h: f32) -> Bubble {
     // 名前（freeLabels: 円の箱とほかの名前に重ならず、図の右・上を出ない物だけ。字の幅は 1 字 11px ＋ 2）
     let lb = Some(s(fm, "labels")).filter(|l| !l.is_empty()).unwrap_or(if labels_on(panel) { "top" } else { "none" });
     if matches!(lb, "top" | "inside" | "both") && pts.len() <= 60 {
-        let mut boxes: Vec<[f32; 4]> = out.dots.iter().map(|o| [o.x - o.r, o.x + o.r, o.y - o.r, o.y + o.r]).collect();
-        for (o, (p, ..)) in out.dots.iter().zip(&pts) {
-            let text = clip(&name_of(p), 8);
-            let tw = js_len(&text) as f32 * 11. + 2.;
-            let b = [o.x + o.r + 2., o.x + o.r + 2. + tw, o.y - o.r - 13., o.y - o.r + 1.];
-            if b[1] > w || b[2] < 0. || boxes.iter().any(|q| b[0] < q[1] && q[0] < b[1] && b[2] < q[3] && q[2] < b[3]) {
-                continue;
-            }
-            boxes.push(b);
-            out.names.push(Name { x: b[0], y: b[3] - 2., text });
-        }
+        let dots: Vec<_> = out.dots.iter().map(|o| (o.x, o.y, o.r)).collect();
+        let names: Vec<String> = pts.iter().map(|(p, ..)| name_of(p)).collect();
+        out.names = free_names(&dots, &names, 8, [0., w, 0., f32::MAX], &|t| js_len(t) as f32 * 11. + 2., false);
     }
     out.xname = format!("{} →", series_name(ms, &ms[0]));
     out.yname = format!("{} →", series_name(ms, &ms[1]));

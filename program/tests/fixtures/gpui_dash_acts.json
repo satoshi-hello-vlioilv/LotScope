@@ -593,6 +593,16 @@
   {"name": "内訳の図: 設備ごとに並べるドーナツ", "steps": ["db-editmode", "db-edit=workDays", "de-split=facet", "de-formmore", "de-vis=donut"]},
   {"name": "内訳の図: 設備ごとに並べる滝グラフを当てる", "steps": ["db-editmode", "db-edit=workDays", "de-split=facet", "de-formmore", "de-vis=waterfall", "de-apply"]},
   {"name": "比べる図: 設備ごとに並べるパレート図", "steps": ["db-editmode", "db-edit=workDays", "de-split=facet", "de-formmore", "de-vis=pareto"]},
-  {"name": "比べる図: 設備ごとに並べるロリポップ", "steps": ["db-editmode", "db-edit=workDays", "de-split=facet", "de-formmore", "de-vis=lollipop"]}
+  {"name": "比べる図: 設備ごとに並べるロリポップ", "steps": ["db-editmode", "db-edit=workDays", "de-split=facet", "de-formmore", "de-vis=lollipop"]},
+  {"name": "ばらつきの図: ヒストグラム", "steps": ["db-editmode", "db-edit=workDays", "de-add=rows|出側板厚", "pick:de-part=rows:1|bin", "de-x=rows:0", "de-formmore", "de-vis=hist", "de-apply"]},
+  {"name": "ばらつきの図: 箱ひげ図", "steps": ["db-editmode", "db-edit=workDays", "de-formmore", "de-vis=box", "de-apply"]},
+  {"name": "ばらつきの図: バイオリン", "steps": ["db-editmode", "db-edit=workDays", "de-formmore", "de-vis=violin"]},
+  {"name": "関係の図: ヒートマップ", "steps": ["db-editmode", "db-edit=wipClass", "de-add=cols|製造材質", "de-formmore", "de-vis=heat", "de-apply"]},
+  {"name": "関係の図: 散布図", "steps": ["db-editmode", "db-edit=workDays", "de-formmore", "de-vis=scatter", "de-apply"]},
+  {"name": "ばらつきの図: 設備ごとに並べるヒストグラム", "steps": ["db-editmode", "db-edit=workDays", "de-split=facet", "de-add=rows|出側板厚", "pick:de-part=rows:1|bin", "de-x=rows:0", "de-formmore", "de-vis=hist", "de-apply"]},
+  {"name": "ばらつきの図: 設備ごとに並べる箱ひげ図", "steps": ["db-editmode", "db-edit=workDays", "de-split=facet", "de-formmore", "de-vis=box", "de-apply"]},
+  {"name": "ばらつきの図: 設備ごとに並べるバイオリン", "steps": ["db-editmode", "db-edit=workDays", "de-split=facet", "de-formmore", "de-vis=violin"]},
+  {"name": "関係の図: 設備ごとに並べるヒートマップ", "steps": ["db-editmode", "db-edit=workDays", "de-split=facet", "de-add=cols|@shift", "de-formmore", "de-vis=heat", "de-apply"]},
+  {"name": "関係の図: 設備ごとに並べる散布図", "steps": ["db-editmode", "db-edit=workDays", "de-split=facet", "de-formmore", "de-vis=scatter", "de-apply"]}
  ]
 }

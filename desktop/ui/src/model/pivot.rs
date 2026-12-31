@@ -110,6 +110,8 @@ pub struct Vm {
     pub labels: Option<bool>,
     pub split: Option<bool>,
     pub months: Option<Months>,
+    /// ヒストグラムの区間の幅と、自動で決めた幅か
+    pub bin: Option<(f64, bool)>,
     /// 知らせ（読めない訳・切った数）と、行が無いときか
     pub notes: Vec<String>,
     pub empty: bool,
@@ -349,6 +351,27 @@ impl Pivot {
 
     pub fn set_at(&mut self, i: usize) {
         self.comp.p["body"]["chartAt"] = json!(i);
+    }
+
+    /// ヒストグラムの、いまの区間の幅と自動か。
+    pub fn bin(&self) -> Option<(f64, bool)> {
+        let b = self.answer.as_ref().filter(|_| self.chart() == "hist")?["bins"].get(0)?;
+        Some((b["width"].as_f64()?, truthy(&b["auto"])))
+    }
+
+    /// 区間の幅を決める（None・0 以下・読めない字は自動に戻す）。→ 替わったか。
+    pub fn set_bin(&mut self, w: Option<f64>) -> bool {
+        let Some((now, auto)) = self.bin() else { return false };
+        let w = w.filter(|w| w.is_finite() && *w > 0.);
+        if w.map_or(auto, |w| w == now) {
+            return false;
+        }
+        let mut d = json!({"column": self.rows()[0]["column"], "part": "bin"});
+        if let Some(w) = w {
+            d["width"] = json!(w);
+        }
+        self.comp.p["body"]["rows"][0] = d;
+        true
     }
 
     /// カラムの役を当てる（roles）。lot は一覧のロット番号の列。
@@ -601,6 +624,7 @@ impl Pivot {
             labels: (ready && k != "none" && !(k == "bar" && no_cols)).then(|| truthy(&b["labels"])),
             split: (ready && self.can_month()).then(|| truthy(&b["split"])),
             months: if ready { self.months() } else { None },
+            bin: if ready { self.bin() } else { None },
             notes: self.notes(),
             empty: !self.has_rows(),
             busy: self.busy,
@@ -928,5 +952,21 @@ mod tests {
         assert_eq!(brief_said(t, &|_| true), t);
         assert_eq!(brief_said(t, &|x| x.chars().count() < 30), "散布図: 値を平均にしました。行は「ロット番号」にしました");
         assert_eq!(brief_said("閉じない（字", &|_| false), "閉じない（字");
+    }
+
+    /// 区間の幅: 決めると行の段に入り、0・読めない字・空は自動に戻す。同じ幅なら替えない。ヒストグラムのほかでは欄が無い。
+    #[test]
+    fn 区間の幅を決める() {
+        let mut p = pivot(json!({}));
+        assert_eq!((p.bin(), p.set_bin(Some(5.))), (None, false));
+        p.set_chart("hist", "", &|c: &str| c.to_string()).unwrap();
+        p.answer = Some(json!({"bins": [{"width": 500.0, "auto": true}]}));
+        assert_eq!(p.bin(), Some((500., true)));
+        assert!(!p.set_bin(None) && !p.set_bin(Some(500.)) && !p.set_bin(Some(-1.)));
+        assert!(p.set_bin(Some(250.)));
+        assert_eq!(p.body()["rows"], json!([{"column": "重量", "part": "bin", "width": 250.0}]));
+        p.answer = Some(json!({"bins": [{"width": 250.0, "auto": false}]}));
+        assert!(p.set_bin(Some(0.)));
+        assert_eq!(p.body()["rows"], json!([{"column": "重量", "part": "bin"}]));
     }
 }

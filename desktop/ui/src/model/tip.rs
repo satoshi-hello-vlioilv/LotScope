@@ -43,6 +43,16 @@ impl Zone {
 }
 
 impl Area {
+    /// 上へ d ずらした形。
+    pub fn up(&self, d: f32) -> Area {
+        match self {
+            Area::Rect(x, y, w, h) => Area::Rect(*x, y - d, *w, *h),
+            Area::Dot(x, y, r) => Area::Dot(*x, y - d, *r),
+            Area::Line(x0, y0, x1, y1) => Area::Line(*x0, y0 - d, *x1, y1 - d),
+            Area::Poly(ps) => Area::Poly(ps.iter().map(|p| (p.0, p.1 - d)).collect()),
+        }
+    }
+
     /// 指を置く所（道具が使う）: 箱と円は真ん中・線は端から 2 入った所（破線の切れ目を避ける）・面は頂点の重心
     pub fn spot(&self) -> (f32, f32) {
         match self {
