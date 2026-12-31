@@ -293,6 +293,8 @@ pub struct Shape {
     arrange: Arrange,
     /// 一覧の行の数
     rows: usize,
+    /// 作業でまとめた並び（段は無い）: 開いているまとまりの鍵
+    works: Option<HashSet<String>>,
 }
 
 impl Shape {
@@ -337,9 +339,53 @@ impl Shape {
         s
     }
 
+    /// 作業でまとめた並び: 作業開始が同じ行（分割したロット）は先頭の 1 行だけにし、開いた作業だけ全部の行を出す。
+    /// runs は中身の答え（[[行の数, 作業の鍵]…]。鍵の無い行は 1 行ずつ）。
+    pub fn works(runs: &Value, open: &HashSet<String>) -> Self {
+        let mut s = Self { works: Some(open.clone()), ..Self::default() };
+        for (band, r) in runs.as_array().into_iter().flatten().enumerate() {
+            let len = r[0].as_u64().unwrap_or(0) as usize;
+            let texts = vec![r[1].as_str().unwrap_or("").to_string()];
+            s.runs.push(Run { from: s.rows, texts, differs: 0, ends: vec![s.rows + len], band });
+            s.rows += len;
+        }
+        s.lay();
+        s
+    }
+
+    /// 作業の先頭の行の、ほかの行の数と、開いているか（分割の無い作業・段でまとめた並びでは None）。
+    pub fn split(&self, e: &Entry) -> Option<(usize, bool)> {
+        let (open, r) = (self.works.as_ref()?, self.runs.get(e.run)?);
+        let more = r.ends[0] - r.from - 1;
+        (e.row == r.from && more > 0).then(|| (more, open.contains(&r.texts[0])))
+    }
+
+    /// 行 row の作業の鍵。
+    pub fn work_key(&self, row: usize) -> Option<&str> {
+        self.works.as_ref()?;
+        self.runs[..self.runs.partition_point(|r| r.from <= row)].last().map(|r| r.texts[0].as_str())
+    }
+
+    /// 開いた作業の行か（2 行目から）。
+    pub fn sub(&self, e: &Entry) -> bool {
+        self.works.is_some() && self.runs.get(e.run).is_some_and(|r| e.row > r.from)
+    }
+
+    /// 分割したロットのある並びか（＋n の札の幅を取る）。
+    pub fn has_split(&self) -> bool {
+        self.works.is_some() && self.runs.iter().any(|r| r.ends[0] - r.from > 1)
+    }
+
     /// 開いているまとまりの行を並べ直す。
     fn lay(&mut self) {
         self.entries.clear();
+        if let Some(open) = &self.works {
+            for (k, r) in self.runs.iter().enumerate() {
+                let end = if open.contains(&r.texts[0]) { r.ends[0] } else { r.from + 1 };
+                self.entries.extend((r.from..end).map(|row| Entry { head: None, row, run: k, ind: 0, last: row + 1 == r.ends[0] }));
+            }
+            return;
+        }
         // 包んでいる見出しの終わりの行・次の見出し・畳んで隠している終わりの行
         let (mut over, mut g, mut hide): (Vec<usize>, usize, usize) = (Vec::new(), 0, 0);
         for (k, r) in self.runs.iter().enumerate() {
@@ -393,7 +439,7 @@ impl Shape {
     }
 
     pub fn on(&self) -> bool {
-        self.arrange.on()
+        self.works.is_some() || self.arrange.on()
     }
 
     /// 描く行の数（まとめていなければ、一覧の行の数）。
@@ -459,11 +505,14 @@ impl Shape {
     /// 見出し行を付けないときの、まとまりの切れ目の線（初めて違う段の深さ）。
     pub fn cut(&self, e: &Entry) -> Option<usize> {
         let r = self.runs.get(e.run)?;
-        (!self.arrange.heads && e.row > 0 && e.row == r.from).then_some(r.differs)
+        (self.works.is_none() && !self.arrange.heads && e.row > 0 && e.row == r.from).then_some(r.differs)
     }
 
-    /// いちばん上の段のまとまりごとの、交互の地。
-    pub fn alt(&self, e: &Entry) -> bool {
+    /// 描く行 i の交互の地（段でまとめているときは、いちばん上の段のまとまりごと）。
+    pub fn alt(&self, i: usize, e: &Entry) -> bool {
+        if !self.arrange.on() {
+            return i % 2 == 1;
+        }
         self.runs.get(e.run).is_some_and(|r| r.band % 2 == 1)
     }
 
@@ -561,6 +610,28 @@ mod tests {
         (0..s.count(rows)).map(one).collect::<Vec<_>>().join(" ")
     }
 
+    /// 作業でまとめた並び: 分割したロットは先頭の 1 行だけ。開くと、その作業の行が続く。
+    #[test]
+    fn works_fold_their_split_lots() {
+        let runs = json!([[1, "a"], [3, "b"], [1, null], [2, "c"]]);
+        let mut open = HashSet::new();
+        let s = Shape::works(&runs, &open);
+        assert!(s.on() && s.has_split());
+        assert_eq!((words(&s, 7).as_str(), s.bands()), ("0. 1 4. 5", 4));
+        assert_eq!((s.split(&s.entry(0)), s.split(&s.entry(1)), s.split(&s.entry(3))), (None, Some((2, false)), Some((1, false))));
+        assert_eq!((s.work_key(3), s.alt(1, &s.entry(1)), s.cut(&s.entry(1))), (Some("b"), true, None));
+        open.insert("b".into());
+        let s = Shape::works(&runs, &open);
+        assert_eq!(words(&s, 7), "0. 1 2 3. 4. 5");
+        assert_eq!(
+            (s.split(&s.entry(1)), s.sub(&s.entry(1)), s.sub(&s.entry(3)), s.sub(&s.entry(4))),
+            (Some((2, true)), false, true, false)
+        );
+        // 分割の無い並びと、まとめない並び
+        assert!(!Shape::works(&json!([[1, "a"]]), &open).has_split());
+        assert!(!Shape::new(&Arrange::default(), &Value::Null, "", &open).on());
+    }
+
     #[test]
     fn heads_wrap_runs_of_two_or_more() {
         let a = by(&[("設備", Dir::Asc), ("ロット", Dir::Asc)]);
@@ -569,7 +640,7 @@ mod tests {
         let mut s = Shape::new(&a, &runs, "ロット", &shut);
         assert_eq!(words(&s, 8), "0:Ax3 1:L1x2 0 1. 2. 3 0:Cx4 1:x2 4 5. 1: L3x2 6 7.");
         assert_eq!((s.over(3), s.over(1), s.over(4), s.over(5)), (vec![0, 1], vec![0], vec![0], vec![]));
-        assert_eq!((s.alt(&s.entry(0)), s.alt(&s.entry(5)), s.alt(&s.entry(6))), (false, true, false));
+        assert_eq!((s.alt(0, &s.entry(0)), s.alt(5, &s.entry(5)), s.alt(6, &s.entry(6))), (false, true, false));
         s.toggle(0, &mut shut);
         assert_eq!((words(&s, 8), s.place(2), s.place(4)), ("0:Ax3 3 0:Cx4 1:x2 4 5. 1: L3x2 6 7.".into(), 0, 2));
         assert_eq!(Shape::new(&a, &runs, "ロット", &shut), s, "読み直しても畳んだまま");

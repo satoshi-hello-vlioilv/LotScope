@@ -24,19 +24,33 @@ pub struct Job {
     pub rows: Vec<Value>,
     /// 出力の条件（項目・中身）
     pub conds: Vec<[String; 2]>,
+    /// 作業でまとめているとき: 行の頭に足す列（見出しと、行ごとの中身）と、日・直ごとのロット数のシート
+    pub work: Option<Works>,
+}
+
+/// 作業でまとめた一覧に足す物。
+pub struct Works {
+    pub heads: Vec<String>,
+    pub cells: Vec<Vec<Value>>,
+    pub sheet: Sheet,
 }
 
 impl Job {
     /// Excel のシート（when は出力した日時）。
     pub fn sheets(mut self, when: String) -> Vec<Sheet> {
-        let head = self.cols.iter().map(|c| self.layout.label(c).into()).collect();
+        let work = self.work.take();
+        let more = work.as_ref().map_or(0, |w| w.heads.len());
+        let lead = |i: usize| work.as_ref().and_then(|w| w.cells.get(i)).cloned().unwrap_or_else(|| vec![Value::from(""); more]);
+        let first = work.iter().flat_map(|w| &w.heads).cloned().map(Value::from);
+        let head = first.chain(self.cols.iter().map(|c| self.layout.label(c).into())).collect();
         // ロット番号は書式を当てず、元の字のまま
         let cell = |r: &Value, c: &String| if *c == self.lot { super::list::text(r, c) } else { self.layout.shown(r, c) };
-        let line = |r: &Value| self.cols.iter().map(|c| Value::String(cell(r, c))).collect();
-        let rows = std::iter::once(head).chain(self.rows.iter().map(line)).collect();
+        let line = |(i, r): (usize, &Value)| lead(i).into_iter().chain(self.cols.iter().map(|c| Value::String(cell(r, c)))).collect();
+        let rows = std::iter::once(head).chain(self.rows.iter().enumerate().map(line)).collect();
         let tint = |i: usize| -> Vec<Option<Tint>> {
             let p = self.hits.paint(i, &self.rules);
-            self.cols.iter().map(|c| p.cell(c).map(|t| (t.key, false)).or(p.row.map(|t| (t.key, true)))).collect()
+            let cells = self.cols.iter().map(|c| p.cell(c).map(|t| (t.key, false)).or(p.row.map(|t| (t.key, true))));
+            std::iter::repeat_n(None, more).chain(cells).collect()
         };
         let mut tints: Vec<_> = (0..self.rows.len()).map(tint).collect();
         if tints.iter().flatten().all(Option::is_none) {
@@ -46,7 +60,8 @@ impl Job {
         }
         self.conds.push(["出力した行".into(), format!("{} 行", num(self.rows.len() as f64))]);
         self.conds.push(["出力した日時".into(), when]);
-        vec![Sheet { name: self.title, rows, head: true, tints, digits: Vec::new() }, words("出力の条件", self.conds)]
+        let main = Sheet { name: self.title, rows, head: true, tints, digits: Vec::new() };
+        std::iter::once(main).chain(work.map(|w| w.sheet)).chain([words("出力の条件", self.conds)]).collect()
     }
 }
 

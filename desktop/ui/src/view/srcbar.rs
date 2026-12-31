@@ -3,12 +3,13 @@
 
 use super::list::{Ev, ListView};
 use crate::api::api;
+use crate::model::colpanel::Then;
 use crate::model::source::{self, Chip, Src};
 use crate::probe::{self, Row};
 use crate::theme::{fs, head as hc, pal, u, GAP};
 use crate::widgets::{drop_right, hex, line, primary_btn, select_list, select_opt, text_w, white};
 use gpui::prelude::*;
-use gpui::{div, linear_color_stop, linear_gradient, px, rgb, App, Context, Div, FontWeight, SharedString, Window};
+use gpui::{div, linear_color_stop, linear_gradient, px, rgb, App, Context, Div, FontWeight, MouseButton, SharedString, Window};
 use gpui_component::tooltip::Tooltip;
 use serde_json::json;
 
@@ -18,6 +19,11 @@ type Cx<'a> = Context<'a, ListView>;
 pub(super) const BAR_H: f32 = 40.;
 const CHIP_GAP: f32 = 2.;
 const BTN_H: f32 = 28.;
+/// 更新が止まった印の色と、そのぶん空ける幅
+const STALE: u32 = 0xdc7f2a;
+const STALE_W: f32 = 7.;
+const EQUIPS: &str = "設備を管理…";
+const HINT: &str = "つかんで並べ替え（選んで Ctrl＋Shift＋← → でも）";
 const MANAGE: &str = "データ元を管理…";
 const ADD: &str = "＋ データ元を足す";
 const JOIN: &str = "グループに入れる ▾";
@@ -33,7 +39,7 @@ pub(super) struct Bar {
 }
 
 /// データ元を足す・直す画面（マスタ管理）は、まだ移していない。
-fn later(cx: &mut App) {
+pub(super) fn later(cx: &mut App) {
     let words = "今の画面の「マスタ管理」の「データ元」で足す・直すと、この画面にも出ます".to_string();
     crate::save::guide(cx, "データ元は、この画面ではまだ直せません", words);
 }
@@ -47,6 +53,20 @@ fn side_btn(id: &'static str, words: &str) -> gpui::Stateful<Div> {
     let d = div().id(id).flex().flex_none().items_center().h(u(BTN_H)).mb(u(5.)).px(u(12.)).rounded(u(7.)).border_1();
     let d = d.border_color(hex(hc::BAR_LINE)).text_color(hex(pal::ON_FILL)).text_size(u(12.5)).whitespace_nowrap().cursor_pointer();
     d.hover(|s| s.bg(white(0.14)).border_color(hex(pal::ON_FILL))).child(words.to_string())
+}
+
+/// 札の、名の左右の余白と字の大きさ。
+fn chip_size(narrow: bool) -> (f32, f32) {
+    if narrow {
+        (7., 13.)
+    } else {
+        (14., 13.5)
+    }
+}
+
+/// 段の中の、押せない字。
+fn note(words: &str) -> Div {
+    div().flex_none().pb(u(9.)).text_size(u(12.5)).text_color(hex(hc::BAR_NOTE)).whitespace_nowrap().child(words.to_string())
 }
 
 /// 入り切らない札の番号（後ろから。いま開いている札は残す）。widths は札の幅、more は「ほか n 件 ▾」の幅。
@@ -70,7 +90,9 @@ fn hidden(widths: &[f32], on: Option<usize>, room: f32, more: f32) -> Vec<usize>
 impl ListView {
     /// データ元の決まりが届いた・替わった。
     pub fn set_src(&mut self, src: Src, vm: Option<source::Bar>, can_edit: bool, cx: &mut Cx) {
-        self.src = src;
+        // どの設備かは、一覧の側が決めている
+        let equip = std::mem::take(&mut self.src.equip);
+        self.src = Src { equip, ..src };
         (self.bar.vm, self.bar.can_edit) = (vm, can_edit);
         cx.notify();
     }
@@ -82,9 +104,38 @@ impl ListView {
         let bar = bar.bg(linear_gradient(110., linear_color_stop(rgb(pal::HEAD_FROM), 0.), linear_color_stop(rgb(pal::HEAD_TO), 1.)));
         let mut bar = Row::new(bar);
         let btn_w = |t: &str| text_w(window, t, 12.5, false) + 26. + if narrow { 8. } else { 12. };
-        let mut room = win - 2. * side - btn_w(MANAGE);
+        let work = self.src.is_work();
+        let mut room = win - 2. * side;
         let mut add = None;
-        match &self.bar.vm {
+        let mut manage = Some(tip(side_btn("ll-src-manage", MANAGE), "データ元を足す・外す・並べる・グループを変えます".into()));
+        if work {
+            let edit = matches!(self.equip_bar(), Some(source::Bar::Equips { edit: true, .. }));
+            let words = "実績のフォルダと、どの設備を表示するかを決めます（マスタ管理の「データ元」の「実績」）";
+            manage = edit.then(|| tip(side_btn("ll-src-manage", EQUIPS), words.into()));
+        }
+        if manage.is_some() {
+            room -= btn_w(if work { EQUIPS } else { MANAGE });
+        }
+        let vm = if work { self.equip_bar() } else { self.bar.vm.clone() };
+        match &vm {
+            Some(source::Bar::Equips { chips, edit }) => {
+                bar = bar.child(note("設備").font_weight(FontWeight::BOLD), None);
+                room -= text_w(window, "設備", 12.5, true) + if narrow { 8. } else { 12. };
+                if chips.is_empty() {
+                    bar = bar.child(note("表示できる設備がありません").flex_1(), None);
+                } else {
+                    let sort = *edit && chips.len() > 1;
+                    let (hint, all) = (text_w(window, HINT, 11.5, false) + 12., self.eqs_w(chips, narrow, window));
+                    // 案内の字は、札が全部入るときだけ
+                    let say = sort && !narrow && all + hint <= room;
+                    room -= if say { hint } else { 0. };
+                    bar = bar.child(self.chips(chips, room, narrow, window, cx), None);
+                    if say {
+                        bar = bar.child(note(HINT).text_size(u(11.5)), None);
+                    }
+                }
+            }
+            None if work => bar = bar.child(note("設備を探しています…").flex_1(), None),
             Some(source::Bar::Group(chips)) => {
                 if self.bar.can_edit {
                     room -= btn_w(ADD);
@@ -105,50 +156,110 @@ impl ListView {
         if let Some((b, id)) = add {
             bar = bar.child(b, Some(id.into()));
         }
-        let manage = tip(side_btn("ll-src-manage", MANAGE), "データ元を足す・外す・並べる・グループを変えます".into());
-        bar.child(manage.on_click(|_, _, cx| later(cx)), Some("ll-src-manage".into())).done()
+        if let Some(b) = manage {
+            bar = bar.child(b.on_click(|_, _, cx| later(cx)), Some("ll-src-manage".into()));
+        }
+        let bar = bar.done();
+        if work {
+            bar.track_focus(&self.equip.focus).on_key_down(cx.listener(|me, e, _, cx| me.equip_key(e, cx)))
+        } else {
+            bar
+        }
+    }
+
+    /// 札の幅（印の分も）。
+    fn eq_w(&self, c: &Chip, narrow: bool, window: &Window) -> f32 {
+        let (pad, size) = chip_size(narrow);
+        let mark = if c.stale { STALE_W } else { 0. } + if c.off && self.src.is_work() { 21. } else { 0. };
+        text_w(window, &c.name, size, true) + 2. * pad + 2. + mark
+    }
+
+    fn eqs_w(&self, chips: &[Chip], narrow: bool, window: &Window) -> f32 {
+        chips.iter().map(|c| self.eq_w(c, narrow, window) + CHIP_GAP).sum()
+    }
+
+    /// 札 1 枚の中身（名前と、見つからない・更新が止まった印）。
+    fn chip_face(&self, c: &Chip) -> Vec<gpui::AnyElement> {
+        let lost = self.src.is_work() && c.off;
+        let mark = div().flex().flex_none().items_center().justify_center().size(u(15.)).ml(u(6.)).rounded(u(999.)).bg(hex(pal::DANGER));
+        let mark = mark.text_size(u(10.)).font_weight(FontWeight::EXTRA_BOLD).text_color(hex(pal::ON_FILL)).child("!");
+        // 更新が止まった印は、字の右肩に（札の余白が広い窓でも、字から離れない）
+        let dot = div().absolute().top(u(-1.)).right(u(-9.)).size(u(7.)).rounded(u(999.)).bg(hex(STALE));
+        let name = div().relative().child(c.name.clone()).children(c.stale.then_some(dot));
+        let mut out = vec![name.into_any_element()];
+        out.extend(lost.then(|| mark.into_any_element()));
+        out
+    }
+
+    /// 札を押した: 実績は設備を替える・ほかはその元の一覧へ。
+    fn go_chip(&mut self, c: &Chip, w: &mut Window, cx: &mut Cx) {
+        self.bar.open = false;
+        if self.src.is_work() {
+            w.focus(&self.equip.focus, cx);
+            self.leave_panel(Then::Equip(c.screen.clone(), c.name.clone()), w, cx);
+        } else {
+            cx.emit(Ev::Go(c.screen.clone()));
+        }
     }
 
     fn chips(&self, chips: &[Chip], room: f32, narrow: bool, window: &Window, cx: &mut Cx) -> Div {
-        let (pad, size) = if narrow { (7., 13.) } else { (14., 13.5) };
-        let widths: Vec<f32> = chips.iter().map(|c| text_w(window, &c.name, size, true) + 2. * pad + 2.).collect();
-        let more = |n: usize| format!("ほか {n} 件 ▾");
+        let (pad, size) = chip_size(narrow);
+        let (work, unit) = if self.src.is_work() { (true, "台") } else { (false, "件") };
+        let widths: Vec<f32> = chips.iter().map(|c| self.eq_w(c, narrow, window)).collect();
+        let more = |n: usize| format!("ほか {n} {unit} ▾");
         let more_w = text_w(window, &more(chips.len()), 12.5, true) + 30.;
         let away = hidden(&widths, chips.iter().position(|c| c.on), room, more_w);
+        let (to, sort) = (self.equip.to(), matches!(self.equip_bar(), Some(source::Bar::Equips { edit: true, .. })));
+        let edge = || div().absolute().top(u(4.)).bottom(u(2.)).w(u(3.)).rounded(u(2.)).bg(hex(pal::ACCENT));
+        let last = (0..chips.len()).rev().find(|i| !away.contains(i));
         let mut row = Row::new(div().flex().flex_1().min_w_0().items_end().gap(u(CHIP_GAP)));
-        for c in chips.iter().enumerate().filter(|(i, _)| !away.contains(i)).map(|x| x.1) {
-            let id = probe::id("eq", Some(&c.screen));
-            let d = div().id(id).flex().flex_none().items_center().h(u(34.)).px(u(pad)).rounded_t(u(8.));
-            let d = d.text_size(u(size)).font_weight(FontWeight::BOLD).whitespace_nowrap().child(c.name.clone());
-            let d = match (c.on, c.off) {
-                (true, _) => d.bg(hex(pal::BG)).text_color(hex(pal::INK)),
-                // まだ開けない元は細い字で（色だけで分けない。訳は指を置くと出る）
-                (_, true) => d.font_weight(FontWeight::NORMAL).text_color(hex(hc::BAR_NOTE)).cursor_not_allowed(),
-                _ => {
-                    let to = c.screen.clone();
-                    let d = d.text_color(hex(hc::BAR_INK)).cursor_pointer().hover(|s| s.bg(white(0.16)).text_color(hex(pal::ON_FILL)));
-                    d.on_click(cx.listener(move |_, _, _, cx| cx.emit(Ev::Go(to.clone()))))
-                }
+        for (i, c) in chips.iter().enumerate().filter(|(i, _)| !away.contains(i)) {
+            let d = div().id(probe::id("eq", Some(&c.screen))).flex().flex_none().items_center().h(u(34.)).px(u(pad)).rounded_t(u(8.));
+            let d = d.text_size(u(size)).font_weight(FontWeight::BOLD).whitespace_nowrap().when(c.stale, move |d| d.pr(u(pad + STALE_W)));
+            let d = d.map(|d| if c.on { d.bg(hex(pal::BG)).text_color(hex(pal::INK)) } else { d.text_color(hex(hc::BAR_INK)) });
+            let d = if c.off {
+                // まだ開けない元・見つからない設備は細い字で（色だけで分けない。訳は指を置くと出る）
+                d.font_weight(FontWeight::NORMAL).text_color(hex(hc::BAR_NOTE)).cursor_not_allowed()
+            } else if c.on && !work {
+                d
+            } else {
+                let to = c.clone();
+                let d = d.cursor_pointer().when(!c.on, |d| d.hover(|s| s.bg(white(0.16)).text_color(hex(pal::ON_FILL))));
+                d.on_click(cx.listener(move |me, _, w, cx| me.go_chip(&to, w, cx)))
             };
-            row = row.child(tip(d, c.tip.clone()), Some(probe::id("eq", Some(&c.name))));
+            let key = c.screen.clone();
+            let d = d.when(work && sort, |d| {
+                d.on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |me, e: &gpui::MouseDownEvent, _, cx| me.equip_grab(&key, e.position.x.as_f32(), cx)),
+                )
+            });
+            let d = d.when(self.equip.lifted(&c.screen), |d| d.opacity(0.45)).relative().children(self.chip_face(c));
+            let at = Row::new(div().relative().flex_none()).child(tip(d, c.tip.clone()), Some(probe::id("eq", Some(&c.name)))).done();
+            let at = at.children((to == Some(i)).then(|| edge().left(u(-2.5))));
+            row = row.child(at.children((last == Some(i) && to == Some(i + 1)).then(|| edge().right(u(-2.5)))), None);
         }
         if !away.is_empty() {
             let b = side_btn("eq-more", &more(away.len())).font_weight(FontWeight::BOLD).ml(u(6.)).mb(u(4.)).px(u(10.));
             let names = away.iter().map(|i| chips[*i].name.clone()).collect::<Vec<_>>().join("・");
-            let b = tip(b, format!("入りきらないデータ元: {names}")).on_click(cx.listener(|me, _, _, cx| me.bar_flip(cx)));
+            let what = if work { "設備" } else { "データ元" };
+            let b = tip(b, format!("入りきらない{what}: {names}")).on_click(cx.listener(|me, _, _, cx| me.bar_flip(cx)));
             let mut at = Row::new(div().relative().flex_none()).child(b, Some("eq-more".into()));
             if self.bar.open {
                 let mut list = Row::new(div().flex().flex_col());
                 for c in away.iter().map(|i| &chips[*i]) {
-                    let (id, to, off) = (probe::id("eq", Some(&c.screen)), c.screen.clone(), c.off);
-                    let d = select_opt(c.name.clone(), false).id(id).min_h(u(32.));
-                    let d = d.when(off, |d| d.text_color(hex(pal::DISABLED)).cursor_not_allowed()).when(!off, |d| {
-                        d.cursor_pointer().on_click(cx.listener(move |me, _, _, cx| {
-                            me.bar.open = false;
-                            cx.emit(Ev::Go(to.clone()));
-                        }))
-                    });
-                    list = list.child(tip(d, c.tip.clone()), Some(probe::id("eq", Some(&c.name))));
+                    let (id, to) = (probe::id("eq", Some(&c.screen)), c.clone());
+                    let d = select_opt("", false).id(id).min_h(u(32.));
+                    let d = d
+                        .when(c.off, |d| d.text_color(hex(pal::MUTED)).cursor_not_allowed())
+                        .when(!c.off, |d| d.cursor_pointer().on_click(cx.listener(move |me, _, w, cx| me.go_chip(&to, w, cx))));
+                    list = list.child(
+                        tip(
+                            d.child(div().relative().flex().items_center().when(c.stale, |d| d.pr(u(12.))).children(self.chip_face(c))),
+                            c.tip.clone(),
+                        ),
+                        Some(probe::id("eq", Some(&c.name))),
+                    );
                 }
                 at = at.child(self.under(list.done(), cx), None);
             }

@@ -4504,6 +4504,70 @@
   "desktop/ui/src/model/listlook.rs#size_is_kept_per_source": {
    "why": "版 3.223.0（GPUI の段 G5-1）: 拡大は元ごとに覚え、どの刻みでも 100% に止まり、範囲の外へは出ない",
    "mutation": "版 3.223.0 に流した: 拡大を覚えるとき、ほかの元の拡大を消す → size_is_kept_per_source が FAILED"
+  },
+  "desktop/src/gather.rs#a_key_is_compared_as_it_is": {
+   "why": "版 3.224.0（GPUI の段 G5-2）: 作業の鍵でまとめるとき: 大小も空白もそのまま比べ、鍵の無い行は 1 行ずつ",
+   "mutation": "版 3.224.0 に流した: 作業の鍵の式を、列の名として囲む → a_key_is_compared_as_it_is が FAILED"
+  },
+  "desktop/ui/src/model/arrange.rs#works_fold_their_split_lots": {
+   "why": "版 3.224.0（GPUI の段 G5-2）: 作業でまとめた並び: 分割したロットは先頭の 1 行だけ。開くと、その作業の行が続く",
+   "mutation": "版 3.224.0 に流した: 開いた作業の先頭の行も、続きの行として見せる → works_fold_their_split_lots が FAILED"
+  },
+  "desktop/ui/src/model/equips.rs#next_keeps_the_place": {
+   "why": "版 3.224.0（GPUI の段 G5-2）: 開く設備: 覚えた物 → 同じ名前 → 最初の開ける物。読み直しで一瞬見えないだけなら、ほかへ移らない",
+   "mutation": "版 3.224.0 に流した: 見ている設備のファイルが一瞬見えないだけで、ほかの設備へ移る → next_keeps_the_place が FAILED"
+  },
+  "desktop/ui/src/model/equips.rs#tips_say_the_state": {
+   "why": "版 3.224.0（GPUI の段 G5-2）: 札の説明は、見つからない・更新が止まった・名前や形式が変わった事を言い分ける",
+   "mutation": "版 3.224.0 に流した: 名前の変わったファイルを、説明で言わない → tips_say_the_state が FAILED"
+  },
+  "desktop/ui/src/model/equips.rs#empty_says_what_to_do": {
+   "why": "版 3.224.0（GPUI の段 G5-2）: 選べない訳と、次にできる事（登録は、書ける人に、読めているときだけ勧める）",
+   "mutation": "版 3.224.0 に流した: フォルダに届かないときも登録を勧める → empty_says_what_to_do が FAILED"
+  },
+  "desktop/ui/src/model/equips.rs#moved_stops_at_the_ends": {
+   "why": "版 3.224.0（GPUI の段 G5-2）: 並べ替えは、動いたときだけ新しい並びを返す（端を越えたら端）",
+   "mutation": "版 3.224.0 に流した: 端を越えた所へ置く → moved_stops_at_the_ends が FAILED"
+  },
+  "desktop/ui/src/model/equips.rs#heals_only_while_unreadable": {
+   "why": "版 3.224.0（GPUI の段 G5-2）: 見つからない・届かないあいだだけ探し直す",
+   "mutation": "版 3.224.0 に流した: 写している途中を、読めないと数える → heals_only_while_unreadable が FAILED"
+  },
+  "desktop/ui/src/model/listview.rs#a_view_brings_the_work_grouping_back": {
+   "why": "版 3.224.0（GPUI の段 G5-2）: 作業でまとめる形も残る。形の無い古い見方は、いまの形のまま",
+   "mutation": "版 3.224.0 に流した: 作業実績でない一覧にも、作業でまとめる形を当てる → a_view_brings_the_work_grouping_back が FAILED"
+  },
+  "desktop/ui/src/model/pivot.rs#作業実績では作業日と直で分けられる": {
+   "why": "版 3.224.0（GPUI の段 G5-2）: 作業実績の集計表: 作業日・直が分ける列に足され、日付の数え方と作業開始の列を尋ねるときに渡す",
+   "mutation": "版 3.224.0 に流した: 作業日の名を、日付の数え方に合わせない → 作業実績では作業日と直で分けられる が FAILED"
+  },
+  "desktop/ui/src/model/source.rs#work_is_kept_per_equipment": {
+   "why": "版 3.224.0（GPUI の段 G5-2）: 実績は設備ごとに覚えを分け、問い合わせにどの設備かを添える。グループには入れない",
+   "mutation": "版 3.224.0 に流した: 実績の覚えを、設備で分けない → work_is_kept_per_equipment が FAILED"
+  },
+  "desktop/ui/src/model/work.rs#conf_is_kept_and_sent": {
+   "why": "版 3.224.0（GPUI の段 G5-2）: 覚えは範囲ごと。知らない印は残り、まとめないときは何も足さない",
+   "mutation": "版 3.224.0 に流した: 日付なしの日を、選んでいない日として尋ねる → conf_is_kept_and_sent が FAILED"
+  },
+  "desktop/ui/src/model/work.rs#table_by_day_and_shift": {
+   "why": "版 3.224.0（GPUI の段 G5-2）: 日×直の表: 直の外・時刻なしの列は、あるときだけ。0 件の日は計だけ 0・ほかは –",
+   "mutation": "版 3.224.0 に流した: 日＋直ごとでも、直の列に分けない → table_by_day_and_shift が FAILED"
+  },
+  "desktop/ui/src/model/work.rs#table_by_day": {
+   "why": "版 3.224.0（GPUI の段 G5-2）: 日ごとの表は、ロット・合計・行。直が決まっていなければ、日＋直ごとでも日ごとに出して、決め方を聞く",
+   "mutation": "版 3.224.0 に流した: 直の決まりが無くても、決め方の問いを出さない → table_by_day が FAILED"
+  },
+  "desktop/ui/src/model/work.rs#excel_has_the_same_numbers": {
+   "why": "版 3.224.0（GPUI の段 G5-2）: Excel: 一覧の頭に作業日・直・分割、別のシートに右の表と同じ数",
+   "mutation": "版 3.224.0 に流した: Excel の合計の行の計を、窓の数えた合計にしない → excel_has_the_same_numbers が FAILED"
+  },
+  "desktop/ui/src/model/lens.rs#the_url_is_the_one_the_web_opens": {
+   "why": "版 3.224.0（GPUI の段 G5-2）: ロット番号の横の虫眼鏡が開く URL は、今の画面（lotdsp-url.js）と同じ",
+   "mutation": "版 3.224.0 に流した: 鋳造番号を 7 字に切らない → the_url_is_the_one_the_web_opens が FAILED"
+  },
+  "desktop/ui/src/model/lens.rs#casting_number_and_the_switch": {
+   "why": "版 3.224.0（GPUI の段 G5-2）: 鋳造番号の列の探し方と、虫眼鏡を出す・出さないの覚え",
+   "mutation": "版 3.224.0 に流した: 出す・出さないを書くときに、ほかの機能の覚えを捨てる → casting_number_and_the_switch が FAILED"
   }
  }
 }

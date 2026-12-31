@@ -86,7 +86,8 @@ const gOf = (v) => ({ bar: barOf(v.bar), size: `${v.size}%`, count: v.count, fre
   ...(v.marks.length ? { marks: v.marks.map((m) => [m.words, m.tone, m.row, m.on, m.count == null ? "" : m.count.toLocaleString("en")]) } : {}), ...(v.mark ? { mark: { conds: v.mark.conds, tone: v.mark.tone, row: v.mark.row, ok: v.mark.ok } } : {}),
   // まとめている間は、行の名（見出しは g 番号・行は r 番号）ごとに、形（見出しの深さ・省いた面・切れ目の線）と字
   ...(v.cards.length ? { cards: cardsOf(v.cards) } : {}), ...(v.drill ? { drill: v.drill } : {}), ...(v.pivot ? { pivot: pivotOf(v.pivot) } : {}),
-  rows: v.pivot ? {} : Object.fromEntries(v.rows.map(([i, r], k) => [v.group ? v.group.at[k] : i, r && [...(v.group ? [v.group.rows[k]] : []), ...r.map((x) => x.trim()), ...(v.paint[k] ? [v.paint[k]] : [])]])) });
+  ...(v.work && !v.pivot ? { work: workOf(v.work) } : {}),
+  rows: v.pivot ? {} : Object.fromEntries(v.rows.map(([i, r], k) => [v.group ? v.group.at[k] : v.work?.at.length ? v.work.at[k] : i, r && [...(v.group ? [v.group.rows[k]] : []), ...r.map((x) => x.trim()), ...(v.paint[k] ? [v.paint[k]] : [])]])) });
 
 /** 集計表・グラフ: 文・カラムの札（入れた役に *）・値の計算・形・月・表の見出しと初めの 30 行・下の行。見ていないときは項ごと出さない */
 const pivotOf = (p) => ({ fields: p.fields.Rows.rows.map((r) => `${r.name}|${r.sub}|${["行", "列", "値"].filter((_, i) => r.btns[i] != null).map((w, _, l) => `${w}${r.btns[["行", "列", "値"].indexOf(w)] ? "*" : ""}`).join("")}`),
@@ -103,15 +104,32 @@ const sel = (name) => {
   return { tab: `.screen-tabs [data-screen=${v}]`, lh: `#llHead th[data-col=${v}] .th-in`, llSearch: "#llSearch", llTable: "#llTable", "ll-clear-all": "[data-ll-clear-all]",
     lc: `#lcList li[data-col=${v}]`, lcn: `#lcList li[data-col=${v}] .lc-name`, lcv: `#lcList li[data-col=${v}] .lc-vis`, "lc-chip": `#lcChips [data-chip=${i > 0 && name.slice(i + 1) === "all" ? '""' : v}]`,
     lcW: `input[name=lcW][value=${v}]`, lcAD: `input[name=lcAD][value=${v}]`, lcAH: `input[name=lcAH][value=${v}]`, lcK: `input[name=lcK][value=${v}]`, lcDec: "#lcDec", "lc-step": `.lc-step[data-step=${v}] h4`, lcInl: "#lcList .lc-inl input",
-    lcClearq: "[data-clearq]", "vm-pack": `[data-pack="${{ ゆったり: "roomy", ふつう: "normal", 詰める: "tight", 最も詰める: "tightest" }[name.slice(i + 1)]}"]`, "vm-ov": `#llViewMenu [data-ov=${v}]`, "vm-fz": `[data-freeze=${v}]`, us: `.us-card [data-us=${v}]`, menu: `.tpa-menu button:not([disabled]):has-text(${v})` }[k] || (/^(ll|lc)[A-Z]\w+$/.test(k) ? `#${k}` : null);
+    lcClearq: "[data-clearq]", "vm-pack": `[data-pack="${{ ゆったり: "roomy", ふつう: "normal", 詰める: "tight", 最も詰める: "tightest" }[name.slice(i + 1)]}"]`, "vm-ov": `#llViewMenu [data-ov=${v}]`, "vm-fz": `[data-freeze=${v}]`, "ll-lens": `#llBody tr[data-i=${v}] .ll-lens`, "vm-lens": "#llFeatLens", us: `.us-card [data-us=${v}]`, menu: `.tpa-menu button:not([disabled]):has-text(${v})` }[k] || (/^(ll|lc)[A-Z]\w+$/.test(k) ? `#${k}` : null);
 };
 /** 見出しの 2 段目（同じグループの元の札・グループに入れる）と、一覧の拡大の刻み */
 const inBar = (name) => {
   const [k, v = ""] = name.split(/=(.*)/s);
-  return { "vm-tick": `#llZoomSteps [data-step="${v}"]`, eq: `#llEquipBar .eq-chip:has-text(${JSON.stringify(v)})`, "ll-src-join": "[data-ll-ingroup]", "ll-src-to": `.tpa-menu button:has-text(${JSON.stringify(v)})` }[k] || null;
+  return { "wk-mode": `[data-wk-mode="${v}"]`, "wk-basis": `[data-wk-basis="${v}"]`, "wk-order": "[data-wk-order]", "wk-zero": "[data-wk-zero]", "wk-total": "[data-wk-total]", "wk-start": "[data-wk-start]", "wk-day": `[data-wk-day="${v.split("|")[0]}"]${v.includes("|") ? `[data-wk-shift="${v.split("|")[1]}"]` : ":not([data-wk-shift])"}`, "ll-plus": `#llBody tr[data-i="${v}"] .wk-plus`, "wk-unpick": "[data-wk-unpick]", "vm-tick": `#llZoomSteps [data-step="${v}"]`, eq: `#llEquipBar .eq-chip:has-text(${JSON.stringify(v)})`, "ll-src-join": "[data-ll-ingroup]", "ll-src-to": `.tpa-menu button:has-text(${JSON.stringify(v)})` }[k] || null;
 };
-/** 2 段目の、比べる物: 札の名（選んだ札に *）か、共有のファイルの名とグループに入れられるか */
-const barOf = (b) => (b?.Group ? b.Group.map((c) => c.name + (c.on ? "*" : "")) : b?.One ? [b.One.file, !!b.One.groups] : null);
+/** 2 段目の、比べる物: 札の名（選んだ札に *。設備は、見つからない札に !・更新が止まった札に ~）か、共有のファイルの名とグループに入れられるか */
+const barOf = (b) => (b?.Equips ? b.Equips.chips.map((c) => `${c.name}${c.on ? "*" : ""}${c.off ? "!" : ""}${c.stale ? "~" : ""}`) : b?.Group ? b.Group.map((c) => c.name + (c.on ? "*" : "")) : b?.One ? [b.One.file, !!b.One.groups] : null);
+/** 作業でまとめる: まとめ方・開いた分割・右の欄（題・説明・案内・表の見出しと合計と日の行〈押した所に *〉・選びの欄）。切り替えが無ければ項ごと出さない */
+const workOf = (w) => { const c = (x) => `${x.text}${x.small}${x.on ? "*" : ""}`, p = w.pane, name = (l, k) => l.find((x) => x[0] === k)?.[1] ?? k;
+  return { mode: w.mode, plus: w.plus.map(([i, n, on]) => `${i} ${on ? "－" : "＋"}${n}`), pane: p && (p.lost ? { title: p.title, start: p.start } : { title: p.title + (p.sum && `・${p.sum}の合計`), order: p.desc ? "新しい順 ▼" : "古い順 ▲", sub: p.sub, pattern: p.pattern, cal: p.cal, total: name(p.total[1], p.total[0]), ask: p.ask != null, notes: p.notes,
+    zero: p.zero, filled: p.filled, heads: p.heads.map(c), sums: p.sums.map(c), days: p.lines.map((l) => `${l.on ? "*" : ""}${l.cells.map(c).join(" ")}`), start: p.start }) }; };
+const workWeb = (page) => page.evaluate(() => {
+  const S = document.querySelector("#llWorkSwitch"), P = document.querySelector("#llWork"), t = (e) => (e ? e.textContent.replace(/\s+/g, " ").trim() : ""), all = (q, e = P) => [...e.querySelectorAll(q)];
+  if (!S || S.hidden || !S.offsetParent) return null;
+  const x = (e) => (e.matches(".wk-empty *") && e.matches("th") ? t(e) : [...e.querySelectorAll("b, small, .wk-sumv").length ? [t(e).replace(/ /g, "")] : [t(e)]][0]) + (e.matches("td.is-pick") ? "*" : "");
+  const T = P.querySelector(".wk-pv"), total = P.querySelector("[data-wk-total]"), cal = P.querySelector("[data-wk-basis][aria-checked=true]"), start = P.querySelector("[data-wk-start]"), notes = all(".wk-note").filter((e) => !e.matches(".is-ask")).map(t);
+  const starts = start && [start.value, [...start.options].map((o) => o.value).filter(Boolean)];
+  const pane = P.hidden ? null : !T ? { title: t(P.querySelector(".wk-title")), start: starts } : { title: t(P.querySelector(".wk-title")), order: t(P.querySelector("[data-wk-order]")), sub: t(P.querySelector("p.wk-sub")), pattern: t(P.querySelector(".wk-meta b")), cal: cal ? cal.dataset.wkBasis === "cal" : null,
+    total: total.value ? total.selectedOptions[0].text : "", ask: !!P.querySelector(".wk-note.is-ask"), notes, zero: P.querySelector("[data-wk-zero]").checked, filled: +t(P.querySelector(".wk-zero small")).replace(/\D/g, ""),
+    heads: [...T.querySelectorAll("thead tr:first-child th")].map(x), sums: [...T.querySelector(".wk-sum").children].map(x), days: [...T.querySelectorAll("tbody tr")].map((r) => (r.matches(".is-pick") ? "*" : "") + [...r.children].map(x).join(" ")), start: starts };
+  return { mode: S.querySelector("[data-wk-mode][aria-checked=true]").dataset.wkMode, pane, plus: [...document.querySelectorAll("#llBody .wk-plus")].map((b) => `${b.closest("tr").dataset.i} ${b.getAttribute("aria-expanded") === "true" ? "－" : "＋"}${t(b).slice(1)}`) };
+});
+/** 焼く形: 0 件の日は今日まで並ぶので、毎日変わる。作業のあった日だけにする */
+const workBaked = (w) => (w?.pane?.zero ? { ...w, pane: { ...w.pane, filled: 0, sums: ["合計", ...w.pane.sums.slice(1)], days: w.pane.days.filter((d) => !/^\S+ (– )*0( –)*$/.test(d)) } } : w);
 /** 見出しの右クリックの面の中（目印の色は名前で引く） */
 const inMenu = (name) => {
   const [k, v] = [name.slice(0, name.indexOf("=")), JSON.stringify(name.slice(name.indexOf("=") + 1))];
@@ -196,7 +214,7 @@ const cardsOf = (l) => l.map((c) => ({ ...(c.edit ? { edit: editOf(c.edit) } : {
   cells: c.cells.map((x) => `${KIND[x.kind]}${x.kind === "section" ? x.text : `${x.label}=${x.dates ? x.dates.map((d) => `${d.gap ? `${d.gap} ` : ""}${d.label} ${d.text.trim() || "—"}`).join("・") : x.text.replace(/\s+/g, " ").trim() || "—"}`}${x.diff ? " 違い" : ""}${x.open == null || c.edit ? "" : x.open ? " 開" : " 閉"}`) }));
 /** 引いて置く（先の決まりは道具 scene.rs の dnd と同じ: +60 は横へ、|left・|right は先の左の端・右 1/4。hold は放さない） */
 async function drag(page, rest, hold) {
-  const [from, to0] = rest.split(">"), [, to, at] = to0.match(/^(.*?)(?:\|(left|right|end|low))?$/), box = async (n) => page.locator(inPivot(n) || sel(n) || inMenu(n) || inSlicer(n) || inCard(n) || inCardEdit(n)).first().boundingBox();
+  const [from, to0] = rest.split(">"), [, to, at] = to0.match(/^(.*?)(?:\|(left|right|end|low))?$/), box = async (n) => page.locator(inBar(n) || inPivot(n) || sel(n) || inMenu(n) || inSlicer(n) || inCard(n) || inCardEdit(n)).first().boundingBox();
   if (/^pv-f=/.test(from)) await page.locator(inPivot(from)).scrollIntoViewIfNeeded();
   const a = await box(from), x = /^pv-(chip|f)=/.test(from) ? a.x + 12 : a.x + a.width / 2, y = a.y + a.height / 2, b = /^[+-]/.test(to) ? null : await box(to);
   const dx = b ? { left: b.x + 4, right: b.x + b.width * 0.75 }[at] ?? b.x + b.width / 2 : x + Number(to);
@@ -213,6 +231,8 @@ const calm = async (page) => { await sleep(400); await answered(page); await pag
 function ends(x) { const p = x.split(/ [·・] /); return p.length > 1 ? `${p[0]}・${p.at(-1)}` : x; }
 /** 頁ごとの、書き出したファイル（名前と中身） */
 const SAVED = new Map();
+/** 頁ごとの、開いている選びの欄 */
+const PICKING = new Map();
 async function press(page, st) {
   const [, kind, rest] = st.match(/^(?:(type|pick|ask|shift|ctrl|wheel|dnd|hold|right|dbl|cdbl|key|file):)?(.*)$/s);
   if (kind === "file") { const at = rest.indexOf("|"); GIVEN.set(page, upload(rest.slice(0, at), rest.slice(at + 1))); return; }
@@ -222,10 +242,13 @@ async function press(page, st) {
   if (kind === "key") { await page.keyboard.press({ escape: "Escape", enter: "Enter", f2: "F2", up: "ArrowUp", left: "ArrowLeft", right: "ArrowRight", down: "ArrowDown", "alt+up": "Alt+ArrowUp", "alt+down": "Alt+ArrowDown", "shift+f10": "Shift+F10", "ctrl+pagedown": "Control+PageDown", "ctrl+pageup": "Control+PageUp", delete: "Delete", "shift+left": "Shift+ArrowLeft", "alt+shift+left": "Alt+Shift+ArrowLeft", "ctrl+z": "Control+z", "ctrl+s": "Control+s", "shift+ctrl+s": "Control+Shift+s" }[rest]); await calm(page); return; }
   const at = kind === "type" || kind === "ask" ? rest.lastIndexOf("=") : kind === "pick" ? rest.indexOf("|") : rest.length, name = rest.slice(0, at), text = rest.slice(at + 1);
   // 集計表の Excel は、今の画面では集計表の段のボタン
+  if (/^wk-opt=/.test(name)) { await PICKING.get(page).selectOption(name.slice(7)); await calm(page); return; }
   const css = (name === "llExcelBtn" && (await page.locator("[data-pv-xlsx]:visible").count()) && "[data-pv-xlsx]") || inBar(name) || inPivot(name) || inConv(name) || sel(name) || inMenu(name) || inPreset(name) || inFilter(name) || inSlicer(name) || inGroup(name) || inMark(name) || inCard(name) || inCardEdit(name) || inSet(name);
   if (/^dr=/.test(name)) await page.waitForSelector(css, { state: "attached", timeout: 60000 });
   if (!css || !(await page.locator(css).count())) throw new Error(`押す所「${st}」がありません`);
   const el = page.locator(css).first();
+  // 右の欄の選びは、今の画面では選びの欄（wk-opt= で選ぶ）
+  if (/^wk-(total|start)$/.test(name)) { PICKING.set(page, el); return; }
   // 今の画面は、確かめを窓（confirm）で聞く。「ask:」で受ける
   const yes = (d) => d.accept(text);
   if (kind === "ask") page.on("dialog", yes);
@@ -276,7 +299,7 @@ async function webOf(page, want, at) {
   const top = await page.evaluate(() => {
     const t = (e) => (e && !e.hidden ? e.textContent.replace(/\s+/g, " ").trim() : ""), $ = (s) => document.querySelector(s);
     const w = [...document.querySelectorAll("#llCols col")].map((c) => Math.round(parseFloat(c.style.width)));
-    const E = $("#llEquipBar"), bar = E.dataset.kind === "grp" ? [...E.querySelectorAll(".eq-chip")].map((c) => c.textContent.trim() + (c.getAttribute("aria-selected") === "true" ? "*" : "")) : [t(E.querySelector(".eq-file")), !!E.querySelector("[data-ll-ingroup]")];
+    const E = $("#llEquipBar"), bar = E.dataset.kind === "work" ? [...E.querySelectorAll(".eq-chip")].map((c) => c.firstChild.textContent.trim() + (c.getAttribute("aria-selected") === "true" ? "*" : "") + (c.matches(".is-missing") ? "!" : "") + (c.matches(".is-stale") ? "~" : "")) : E.dataset.kind === "grp" ? [...E.querySelectorAll(".eq-chip")].map((c) => c.textContent.trim() + (c.getAttribute("aria-selected") === "true" ? "*" : "")) : [t(E.querySelector(".eq-file")), !!E.querySelector("[data-ll-ingroup]")];
     const note = $("#llNote"), heads = [...document.querySelectorAll("#llHead tr:first-child th")], name = (th) => t(th.querySelector(".th-in"));
     const tinted = Object.values(JSON.parse(sessionStorage.getItem("tpa.lotlist.tint.v1") || "{}"))[0] || {};
     const rgb = (th) => getComputedStyle(th).backgroundColor.match(/\d+/g).slice(0, 3).reduce((a, v) => a * 256 + +v, 0);
@@ -361,14 +384,24 @@ async function webOf(page, want, at) {
     }, i);
     let got = await read();
     for (let k = 0; !got && k < 20; k++) {
-      await page.evaluate((r) => { const w = document.querySelector(".ll-grid-wrap"); w.scrollTop = r * w.scrollHeight; }, at(i, +top.count.replace(/\D/g, "")));
+      await page.evaluate((r) => { const w = document.querySelector(".ll-grid-wrap"); w.scrollTop = r * w.scrollHeight; }, at(i, +top.count.match(/[\d,]+/)[0].replace(/,/g, "")));
       await sleep(150);
       got = await read();
     }
     rows[i] = got;
   }
-  const pivot = await pivotWeb(page);
-  return { ...top, fresh: clock(top.fresh), rows, ...(pivot ? { pivot } : {}) };
+  const pivot = await pivotWeb(page), work = pivot ? null : await workWeb(page);
+  // 開いた分割の札は、GPUI が見せている行の分だけを比べる
+  if (work) work.plus = work.plus.filter((x) => x.split(" ")[0] in rows);
+  return { ...top, fresh: clock(top.fresh), ...(work ? { work } : {}), rows, ...(pivot ? { pivot } : {}) };
+}
+
+/** 設備を並べ替えた筋書きの後は、名前の順に戻す（scene.rs の reset_order も同じ） */
+async function unorder(page, a) {
+  if (!a.steps.some((s) => /^dnd:eq=|^key:ctrl-shift-/.test(s))) return;
+  const at = new URL(page.url()).origin, d = await (await page.request.get(`${at}/api/worklog/files`)).json();
+  const r = await page.request.put(`${at}/api/masters/worklog/order`, { data: { keys: d.items.sort((a, b) => (a.name < b.name ? -1 : 1)).map((x) => x.key) } });
+  if (!r.ok()) throw new Error(`設備の並びを戻せません: ${await r.text()}`);
 }
 
 /** グループに入れた筋書きの後は、元のとおりに外す（場面の道具 scene.rs の reset_ui_state も同じ） */
@@ -410,9 +443,10 @@ try {
         const pic = await samePicture(page, dump.acts[s][a.name].files || []);
         if (pic) check(`${s}: 「${a.name}」で置いた画像の名前と大きさが Web の画面と同じ（${pic.name}）`, pic.diff);
         const sum = crypto.createHash("sha256").update(JSON.stringify(g.rows)).digest("hex").slice(0, 12), rows = Object.keys(g.rows);
-        const b = ((keep[s] ||= {})[a.name] = { ...g, rows: rows.length ? `${rows[0]}〜${rows.at(-1)}:${sum}` : "" });
+        const b = ((keep[s] ||= {})[a.name] = { ...g, ...(g.work ? { work: workBaked(g.work) } : {}), rows: rows.length ? `${rows[0]}〜${rows.at(-1)}:${sum}` : "" });
         if (!BLESS) check(`${s}: 「${a.name}」が焼いた答えと同じ`, baked.acts[s]?.[a.name] ? diff(baked.acts[s][a.name], b) : [{ at: "", web: "焼いた答えがありません（--bless）" }]);
         await ungroup(page, a);
+        await unorder(page, a);
         await page.context().close();
       }
     } finally {

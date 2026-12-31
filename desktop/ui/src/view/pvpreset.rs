@@ -9,6 +9,7 @@ use super::listpreset::{del_btn, row_btn};
 use crate::api::{api, q};
 use crate::model::boards::{id_text, scope_edit, ORDER};
 use crate::model::dash::scope_name;
+use crate::model::pivot::source_of;
 use crate::model::pvexport::Job;
 use crate::model::pvpreset::{body_of, Chip, Line, Presets, Vm, MOVED, NAME_MAX};
 use crate::model::visual;
@@ -219,22 +220,24 @@ impl Do {
     }
 }
 
-fn presets_query() -> String {
-    q(&[("source", "lot")])
-}
-
 impl ListView {
     /// 組み方の一覧を読む（集計表を初めて見たとき・面を開いたとき）。
     pub(super) fn kit_read(&mut self, again: bool, cx: &mut Cx) {
-        if self.pivot.kit.busy || self.pivot.kit.all.loaded && !again {
+        let source = source_of(&self.scope());
+        let have = self.pivot.kit.all.loaded && self.pivot.kit.all.source == source;
+        if self.pivot.kit.busy || have && !again {
             return;
         }
         self.pivot.kit.busy = true;
-        let task = api(cx).send_keep(cx, "GET", PATH, presets_query(), Value::Null);
+        let task = api(cx).send_keep(cx, "GET", PATH, q(&[("source", source)]), Value::Null);
         cx.spawn(async move |this, cx| {
             let got = task.await;
             let _ = this.update(cx, |me, cx| {
                 me.pivot.kit.busy = false;
+                if source != source_of(&me.scope()) {
+                    // 読んでいる間に、品質と実績を行き来した
+                    return me.kit_read(true, cx);
+                }
                 me.kit_take(got, cx);
             });
         })
@@ -247,6 +250,8 @@ impl ListView {
                 let (lot, label) = (self.lot.clone(), self.label_of());
                 let k = &mut self.pivot.kit;
                 k.all = Presets::new(d, &self.pivot.p.roles(&lot), &label);
+                k.all.source = source_of(&self.src.scope(&self.table));
+                k.all.look = json!({"basis": self.pivot.p.comp.p["basis"]});
                 if k.all.login.is_empty() && k.scope == ORDER[0] && k.all.edit_all {
                     k.scope = ORDER[1];
                 }
@@ -262,6 +267,7 @@ impl ListView {
         let (lot, label) = (self.lot.clone(), self.label_of());
         let r = self.pivot.p.roles(&lot);
         self.pivot.kit.all.fit(&r, &label);
+        self.pivot.kit.all.look = json!({"basis": self.pivot.p.comp.p["basis"]});
         self.kit_first(cx);
     }
 
@@ -284,9 +290,9 @@ impl ListView {
     /// 当てる。→ 当てたか。
     fn kit_apply(&mut self, id: &str, quiet: bool, cx: &mut Cx) -> bool {
         let label = self.label_of();
-        let cols = self.pivot.p.columns();
+        let (cols, work) = (self.pivot.p.columns(), self.pivot.p.is_work());
         let key = self.pivot.kit.all.item(id).map(|p| p.key.clone()).unwrap_or(Value::Null);
-        match self.pivot.kit.all.apply(id, &|c| cols.iter().any(|x| x == c), &label) {
+        match self.pivot.kit.all.apply(id, &|c| cols.iter().any(|x| x == c) || work && c.starts_with('@'), &label) {
             Ok(a) => {
                 self.pivot.p.wear(&a.body, &key);
                 self.pivot_changed(cx);
@@ -485,7 +491,7 @@ impl ListView {
         let mut said = format!("「{name}」を〔{}〕に保存しました", scope_name(scope));
         said += if star { "（★ 最初に当てる）" } else { "" };
         said += if quick { "。すぐに見るに出しました" } else { "" };
-        let body = json!({"name": name, "source": "lot", "scope": scope, "standard": star, "body": form.1.clone()});
+        let body = json!({"name": name, "source": source_of(&self.scope()), "scope": scope, "standard": star, "body": form.1.clone()});
         self.pivot.kit.saving = true;
         let send = Send { method: "POST", path: PATH.into(), mark: Some(form), saved: Some(name), quick, ..self.kit_put("", body, said) };
         self.kit_send(send, cx);
@@ -494,8 +500,8 @@ impl ListView {
     /// すぐに見るの並びを置く（None は全員の既定に戻す）。
     fn kit_quick(&mut self, keys: Option<Vec<String>>, said: String, cx: &mut Cx) {
         let body = match keys {
-            Some(keys) => json!({"source": "lot", "keys": keys}),
-            None => json!({"source": "lot", "reset": true}),
+            Some(keys) => json!({"source": source_of(&self.scope()), "keys": keys}),
+            None => json!({"source": source_of(&self.scope()), "reset": true}),
         };
         let send = Send { path: "/api/pivot-quick".into(), ..self.kit_put("", body, said) };
         self.kit_send(send, cx);
@@ -530,7 +536,7 @@ impl ListView {
                         w.rev += 1;
                     }
                     let keys = me.pivot.kit.all.quick.iter().cloned().chain([id_text(id)]).collect::<Vec<_>>();
-                    let body = json!({"source": "lot", "keys": keys});
+                    let body = json!({"source": source_of(&me.scope()), "keys": keys});
                     s.quick.then(|| api.send_keep(cx, "PUT", "/api/pivot-quick", String::new(), body))
                 });
                 if let Ok(Some(task)) = more {
@@ -542,7 +548,10 @@ impl ListView {
                 }
             }
             let made = s.saved.filter(|_| id.is_some());
-            let Ok(task) = this.update(cx, |_, cx| api.send_keep(cx, "GET", PATH, presets_query(), Value::Null)) else { return };
+            let Ok(task) = this.update(cx, |me, cx| api.send_keep(cx, "GET", PATH, q(&[("source", source_of(&me.scope()))]), Value::Null))
+            else {
+                return;
+            };
             let got = task.await;
             let _ = this.update(cx, |me, cx| {
                 (me.pivot.kit.busy, me.pivot.kit.saving) = (false, false);
@@ -1023,7 +1032,7 @@ impl ListView {
         let Some(d) = self.pivot.p.shown.clone().filter(|_| !self.pivot.p.busy) else { return };
         let Some(turn) = save::begin(cx, "集計表を Excel に出力しています") else { return };
         let mut job = Job { p: self.pivot.p.panel(), d, conds: self.export_conds() };
-        let (table, title) = (self.table.clone(), self.src.name.clone());
+        let (table, title) = (self.src.at(&self.table), self.src.name.clone());
         let now = chrono::Local::now();
         let hold = api(cx).hold();
         cx.spawn(async move |_, cx| {

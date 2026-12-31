@@ -325,8 +325,10 @@ impl ListView {
             self.last_col = p.s.focus;
             self.cols.clear();
         }
-        if let Then::Table(t) = then {
-            self.choose(t, cx);
+        match then {
+            Then::Table(t) => self.choose(t, cx),
+            Then::Equip(k, _) => self.pick_equip(&k, cx),
+            Then::Close => {}
         }
         cx.notify();
     }
@@ -2081,6 +2083,7 @@ impl ListView {
         let (what, go) = match &then {
             Then::Close => ("表示列の窓を閉じる".to_string(), "保存してから閉じます"),
             Then::Table(t) => (format!("表を「{t}」に替える"), "保存してから替えます"),
+            Then::Equip(_, name) => (format!("設備を「{name}」に替える"), "保存してから替えます"),
         };
         let row = |i: usize, b: Div, id: &'static str, small: &'static str| {
             let then = then.clone();

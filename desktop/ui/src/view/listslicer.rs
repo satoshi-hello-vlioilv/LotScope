@@ -4,7 +4,6 @@
 use super::dnd::listen;
 use super::list::ListView;
 use super::listcond::pressed;
-use crate::api::api;
 use crate::memo;
 use crate::model::colpanel::Roll;
 use crate::model::listcond as lc;
@@ -219,7 +218,7 @@ impl ListView {
         let sent = if made { "" } else { key.as_str() };
         let given = [("table", self.table.as_str()), which, ("key", sent), ("search", &self.search), ("filters", &fs)];
         let q = crate::api::q(&given.into_iter().filter(|x| !x.1.is_empty()).collect::<Vec<_>>());
-        let task = api(cx).send_keep(cx, "GET", &self.src.path("/slicer"), q, Value::Null);
+        let task = self.call(cx, "GET", "/slicer", q);
         cx.spawn(async move |this, cx| {
             let got = task.await;
             let _ = this.update(cx, |me, cx| {

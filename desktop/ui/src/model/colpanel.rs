@@ -421,6 +421,8 @@ pub enum Then {
     Close,
     /// この表に替える
     Table(String),
+    /// この設備（キー・名前）に替える
+    Equip(String, String),
 }
 
 /// 右の札の段。
