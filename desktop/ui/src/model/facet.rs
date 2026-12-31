@@ -74,7 +74,7 @@ fn same_days(panel: &Value, fs: &[Value]) -> Vec<Value> {
     let a0 = &fs.first().unwrap_or(&Value::Null)["answer"];
     let (rows, vis) = (arr(&a0["dims"]["rows"]), s(panel, "visual"));
     let boxes = matches!(vis, "box" | "violin"); // 箱のある日だけでそろえ、無い設備は場所を空ける
-    let heat = vis == "heat" || boxes; // 日付の行をそろえる（その日が無い設備の升は空）
+    let heat = matches!(vis, "heat" | "swimlane") || boxes; // 日付の行をそろえる（その日が無い設備の升は空）
     let sums: Vec<bool> =
         arr(&a0["measures"]).iter().map(|m| series::ADDITIVE.contains(&s(m, "agg")) && !super::slice::truthy(&m["show"])).collect();
     let on = heat
@@ -220,7 +220,7 @@ pub fn facets(panel: &Value, d: &Value, w: f32, h: f32, draw: impl Fn(&Value, &V
     }
     // 0 から始めない軸（箱ひげ・散布図）と色の濃さは、描いた値の端でそろえる（平均の最大で切ると、ひげや外れ値が切れた）
     // 描いていない古い日の値は入れない（物差しの上の端が、どの升にも無い数になった）
-    let spans = matches!(s(panel, "visual"), "box" | "violin" | "heat" | "scatter");
+    let spans = matches!(s(panel, "visual"), "box" | "violin" | "heat" | "scatter" | "control" | "xbar" | "diag45" | "swimlane");
     if s(panel, "visual") == "heat" {
         // 列の名の高さも、いちばん高い図にそろえる（描く行の数と、行の高さの位置が同じになる）
         let head = |f: &Value| if let Body::Plot(t) = draw(&one, &f["answer"], cw, ch).0 { t.head } else { 0. };
@@ -254,6 +254,7 @@ pub fn facets(panel: &Value, d: &Value, w: f32, h: f32, draw: impl Fn(&Value, &V
         .map(|i| {
             one["_facetColor"] = json!(look::hex_text(color(i)));
             let (body, note) = draw(&one, &fs[i]["answer"], cw, ch);
+            let note = days_cut(note);
             if let (true, Some(head)) = (cut.is_empty(), rows_cut(&note)) {
                 cut = format!("図ごとに{head} 行まで");
             }
@@ -266,12 +267,7 @@ pub fn facets(panel: &Value, d: &Value, w: f32, h: f32, draw: impl Fn(&Value, &V
                 }
             }
             // 下絵の図の知らせのうち、どの設備にも言えること（数の入らない字）を 1 回だけ言う
-            for x in note.split('・').filter(|x| {
-                plot::has(s(panel, "visual"))
-                    && !x.is_empty()
-                    && (x.ends_with(FEW_KINDS) || x.contains('＝') || plot::warns(x) || !x.contains(|k: char| k.is_ascii_digit()))
-            }) {
-                let x = if x.ends_with(FEW_KINDS) { "種類が多い設備は先頭の分だけ" } else { x };
+            for x in note.split('・').filter(|_| plot::has(s(panel, "visual"))).filter_map(shared) {
                 if !marks.iter().any(|m| m == x) {
                     marks.push(x.to_string());
                 }
@@ -293,6 +289,7 @@ pub fn facets(panel: &Value, d: &Value, w: f32, h: f32, draw: impl Fn(&Value, &V
         let x = if cols_cut.len() == 1 { x.clone() } else { some };
         cut = [cut, x].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join("・");
     }
+    plot::signs_first(&mut marks);
     // 数がほとんど入らない図があれば、弱い方の断りは繰り返さない
     if marks.iter().any(|x| x == plot::FEW_CELLS) {
         marks.retain(|x| x != plot::NARROW_CELL);
@@ -306,8 +303,36 @@ pub fn facets(panel: &Value, d: &Value, w: f32, h: f32, draw: impl Fn(&Value, &V
 /// ヒートマップの列を切った知らせの始まり（「列は先頭の 11 / 30」）
 const COLS_CUT: &str = "列は";
 
+/// 日を切った知らせ（スイムレーン図）の終わりと、並べた図での言い方（日の数は設備で違う）
+const NEW_DAYS: &str = "日付は新しい方の分だけ";
+
+/// 入らないレーンの知らせも、数は設備で違う。
+const LANES_CUT: &str = " レーン（広げると出ます）";
+const SOME_LANES: &str = "レーンは一部だけ";
+
+fn days_cut(note: String) -> String {
+    let say = |x: &str| match (plot::is_newest(x), x.ends_with(LANES_CUT)) {
+        (true, _) => NEW_DAYS.to_string(),
+        (_, true) => SOME_LANES.to_string(),
+        _ => x.to_string(),
+    };
+    note.split('・').map(say).collect::<Vec<_>>().join("・")
+}
+
 /// 種類が多くて答えに先頭の分しか来ていないときの知らせの終わり（散布図）
 const FEW_KINDS: &str = " 種類のうち先頭の分";
+const OLD_KINDS: &str = " 種類のうち古い方の分";
+
+/// 1 つの図の知らせのうち、どの設備にも言えること（数と線の名は設備で違うので、言わない）。
+fn shared(x: &str) -> Option<&str> {
+    let any = x.contains('＝') || plot::warns(x) || !x.contains(|k: char| k.is_ascii_digit());
+    match x {
+        x if x.ends_with(plot::OFF_LINE) => Some("軸の範囲の外の線は描いていません"),
+        x if x.ends_with(OLD_KINDS) => Some("種類が多い設備は古い方の分だけ"),
+        x if x.ends_with(FEW_KINDS) => Some("種類が多い設備は先頭の分だけ"),
+        x => Some(x).filter(|x| !x.is_empty() && any),
+    }
+}
 
 /// 並べた図の下の知らせ: 「ほか n 設備」・描いていない分の断り・行を切ったこと・読み方の順（入らない分は終わりから落ちる）。
 fn joined(first: String, marks: &[String], cut: String, last: String) -> String {
@@ -575,6 +600,45 @@ mod tests {
         assert!(f.more.contains("列は先頭の分だけ"), "{}", f.more);
     }
 
+    /// 並べたスイムレーンのレーンが日のときは、どの設備も同じ日が同じ高さに並ぶ（無い日は空けておく）。
+    #[test]
+    fn day_lanes_line_up_between_facets() {
+        let one = |days: &[&str]| {
+            let cells: Vec<Value> = days.iter().map(|k| json!({"r": [k], "c": ["1直"], "v": [3]})).collect();
+            json!({"dims": {"rows": [{"column": "作業日", "part": "date"}], "cols": [{"column": "直"}]}, "measures": [{"agg": "count"}],
+                "orders": [days, ["1直"]], "cells": cells})
+        };
+        let d = [("A", one(&["2026-09-01", "2026-09-02"])), ("B", one(&["2026-09-02", "2026-09-03"]))];
+        let fs: Vec<Value> = d.into_iter().map(|(n, a)| json!({"name": n, "answer": a})).collect();
+        let got = same_days(&json!({"visual": "swimlane"}), &fs);
+        for f in &got {
+            assert_eq!(f["answer"]["orders"][0], json!(["2026-09-01", "2026-09-02", "2026-09-03"]));
+        }
+        assert!(
+            arr(&got[1]["answer"]["cells"]).iter().any(|c| c["r"][0] == "2026-09-01" && c["v"][0].is_null()),
+            "空ける日に 0 と書かない"
+        );
+    }
+
+    /// スイムレーン図が切った日の数は設備で違うので、数でなく「新しい方の分だけ」と 1 回だけ言う（前は「…日」を「…行まで」と言った）。
+    #[test]
+    fn cut_days_are_said_once_without_numbers() {
+        let one = |n: usize| {
+            let days: Vec<String> = (0..n).map(|i| format!("2026-{:02}-{:02}", 1 + i / 28, 1 + i % 28)).collect();
+            let cells: Vec<Value> = days.iter().map(|k| json!({"r": ["1直"], "c": [k], "v": [3]})).collect();
+            json!({"dims": {"rows": [{"column": "直"}], "cols": [{"column": "作業日", "part": "date"}]}, "measures": [{"agg": "count"}],
+                "orders": [["1直"], days], "cells": cells})
+        };
+        let d = json!({"facets": [{"name": "A", "answer": one(100)}, {"name": "B", "answer": one(200)}], "measures": [{"agg": "count"}]});
+        let wide = |t: &str, fs: f32, _: bool| t.chars().count() as f32 * fs * 0.6;
+        let f = facets(&json!({"visual": "swimlane", "fmt": {}}), &d, 460., 200., |a, b, w, h| {
+            let (g, note) = plot::plot(a, b, w, h, &wide);
+            (Body::Plot(g), note)
+        });
+        assert_eq!(f.more.matches(NEW_DAYS).count(), 1, "{}", f.more);
+        assert!(!f.more.contains("行まで") && !f.more.contains("日を描いています"), "{}", f.more);
+    }
+
     /// 並べた図の軸と濃さは、描いた分の値の端でそろえる（描いていない古い日の値は入れない）。
     #[test]
     fn what_is_not_drawn_does_not_set_the_scale() {
@@ -707,6 +771,15 @@ mod tests {
         let apart = same_cols(&p, &whole, vec![one(&[("2026-01-01", "厚")]), one(&[("2026-01-01", "薄")])]);
         assert_eq!(series::col_leaves(&apart[0]["answer"]), [["厚"]]);
         assert_eq!(same_cols(&json!({"visual": "bar"}), &whole, vec![one(&[("a", "厚")])]).len(), 1);
+    }
+
+    /// 並べた図の下でも、描いていない線・まとめた段・古い方だけの分を言う（字に数があると、設備ごとの数と間違えて落としていた）。
+    #[test]
+    fn small_charts_tell_what_every_one_shares() {
+        assert_eq!(shared("−3σ の線は範囲の外"), Some("軸の範囲の外の線は描いていません"));
+        assert_eq!(shared("4 段目からは合わせて描いています"), Some("4 段目からは合わせて描いています"));
+        assert_eq!(shared("2,100 種類のうち古い方の分"), Some("種類が多い設備は古い方の分だけ"));
+        assert_eq!((shared("帯の外 2 点"), shared("")), (None, None));
     }
 
     /// 並べた図の下では、描いていない分の断りを図の読み方より先に言う（終わりに置くと、幅が足りないとき先に落ちた）。

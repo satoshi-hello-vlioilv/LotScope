@@ -621,7 +621,8 @@ impl Pivot {
             at,
             bars,
             // 列の段の無い横棒は、いつも棒の右に数を書く（入れても外しても同じなので出さない）
-            labels: (ready && k != "none" && !(k == "bar" && no_cols)).then(|| truthy(&b["labels"])),
+            labels: (ready && !matches!(k, "none" | "heat" | "swimlane" | "sankey") && !(k == "bar" && no_cols))
+                .then(|| truthy(&b["labels"])),
             split: (ready && self.can_month()).then(|| truthy(&b["split"])),
             months: if ready { self.months() } else { None },
             bin: if ready { self.bin() } else { None },

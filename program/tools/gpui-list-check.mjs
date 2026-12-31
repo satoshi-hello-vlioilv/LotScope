@@ -25,7 +25,7 @@ const BLESS = argv.includes("--bless"), ONLY = arg("--only"), SHOTS = arg("--web
 const FIX = path.join(PROGRAM, "tests", "fixtures"), BAKED = path.join(FIX, "gpui_vm_list.json"), ACTS_FILE = path.join(FIX, "gpui_list_acts.json");
 const DESKTOP = path.resolve(PROGRAM, "..", "desktop");
 const EXE = process.env.TPA_VM_DUMP || path.join(DESKTOP, "target", "debug", "examples", os.platform() === "win32" ? "vm_dump.exe" : "vm_dump");
-const DOC = JSON.parse(fs.readFileSync(ACTS_FILE, "utf8")), ACTS = DOC.acts.filter((a) => !ONLY || a.name.includes(ONLY));
+const DOC = JSON.parse(fs.readFileSync(ACTS_FILE, "utf8")), ACTS = DOC.acts.filter((a) => !ONLY || ONLY.split("|").some((x) => a.name.includes(x)));
 if (BLESS && ONLY) { console.log("NG  --only と --bless は一緒に使えません（焼いた答えは全部の筋書きで書く）"); process.exit(1); }
 
 const ALL = DOC.sizes, SIZES = argv.filter((a) => /^\d+x\d+$/.test(a));

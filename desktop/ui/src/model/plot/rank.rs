@@ -117,7 +117,7 @@ fn rest_word(c: &mut Draw, t: &str, (cx, base, h): (f32, f32, f32), gap: f32) ->
 const SIDE: f32 = 4.;
 
 /// 累積の線（と点）が、真ん中 x・下の線 y の字に掛かるか。
-fn touches(pts: &[(f32, f32)], (x, y): (f32, f32), half: f32, fs: f32) -> bool {
+pub(super) fn touches(pts: &[(f32, f32)], (x, y): (f32, f32), half: f32, fs: f32) -> bool {
     let (l, r) = (x - half - SIDE, x + half + SIDE);
     pts.windows(2).any(|p| {
         let (a, b) = (p[0], p[1]);

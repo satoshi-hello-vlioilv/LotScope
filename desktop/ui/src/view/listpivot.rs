@@ -23,7 +23,7 @@ use crate::model::trend::LEGEND_H;
 use crate::model::{list, made, pivot, tabs, tip, visual};
 use crate::probe::{Probes, Row};
 use crate::theme::{fs, pal, u, zoom};
-use crate::widgets::{checkbox, drop_list, ghost_btn, hex, line, long_list, path_icon, select_box, shadow_sm, text_w};
+use crate::widgets::{barred, checkbox, drop_list, ghost_btn, hex, line, long_list, path_icon, select_box, shadow_sm, text_w};
 use gpui::prelude::*;
 use gpui::{div, AnyElement, Context, Div, Entity, FontWeight, MouseMoveEvent, ScrollHandle, Stateful, Task, Window};
 use gpui_component::input::{InputEvent, InputState};
@@ -935,7 +935,7 @@ impl ListView {
             .font_weight(FontWeight::EXTRA_BOLD)
             .text_color(hex(pal::H_INPUT))
             .child(path_icon(visual::icon(if v.bars { "column" } else { &v.chart.k }), 17., hex(pal::H_INPUT)))
-            .child(line(if v.bars { format!("{}（縦棒）", v.chart.n) } else { v.chart.n.clone() }))
+            .child(if v.bars { line(format!("{}（縦棒）", v.chart.n)) } else { barred(&v.chart.n, pal::H_INPUT) })
             .child(line(if self.pivot.p.pick { "▴" } else { "▾" }).text_size(u(11.)));
         let btn = press(btn, "pv-pick", Do::Pick, cx);
         let btn = Row::new(div().relative().flex_none()).child(btn, Some("pv-pick".into())).done();
@@ -1030,7 +1030,7 @@ impl ListView {
                     .text_color(hex(ink))
                     .when(!f.on, |d| d.hover(|s| s.border_color(hex(pal::H_INPUT))))
                     .child(path_icon(visual::icon(&f.k), 17., hex(if f.on { pal::ON_FILL } else { pal::H_INPUT })))
-                    .child(line(f.n.clone()))
+                    .child(barred(&f.n, ink))
                     .children(p.fit.then(fit));
                 let id = format!("pv-form={}", f.k);
                 row = row.child(press(b, &id, Do::Form(f.k.clone()), cx), Some(id.into()));
@@ -1348,7 +1348,13 @@ fn note_text(t: &str) -> Div {
 /// 知らせの箱（.pv-msg）。
 fn notice(t: &str) -> Div {
     let d = div().flex_none().px(u(10.)).py(u(6.)).rounded(u(8.)).border_1().border_color(hex(pal::AMBER_LINE)).bg(hex(pal::AMBER_SOFT));
-    d.text_size(u(12.5)).text_color(hex(pal::AMBER_INK)).child(t.to_string())
+    let d = d.text_size(u(12.5)).text_color(hex(pal::AMBER_INK));
+    // 上の線を引く名の付いた知らせは、1 段の字の並びにする
+    if t.contains(crate::model::plot::BAR) {
+        d.child(barred(t, pal::AMBER_INK))
+    } else {
+        d.child(t.to_string())
+    }
 }
 
 /// まだ行が無いとき（.pv-empty）: 次にする事を言う。

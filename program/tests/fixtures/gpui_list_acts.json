@@ -328,6 +328,16 @@
   {"name": "集計表: 図 行の多いヒートマップ（縦に送る）", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|発生日", "pv-add=cols|設備", "pv-pick", "pv-form=heat"]},
   {"name": "集計表: 図 列の多いヒートマップ", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|客先", "pv-add=cols|発生日", "pv-pick", "pv-form=heat"]},
   {"name": "集計表: 図 散布図（ロットごと）", "steps": ["tab=list", "pv-view=pivot", "pv-pick", "pv-form=scatter"]},
-  {"name": "集計表: 図 散布図に名前を付ける", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|設備", "pv-pick", "pv-form=scatter", "pv-opt=labels"]}
+  {"name": "集計表: 図 散布図に名前を付ける", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|設備", "pv-pick", "pv-form=scatter", "pv-opt=labels"]},
+  {"name": "集計表: 図 管理図", "steps": ["tab=list", "pv-view=pivot", "pv-pick", "pv-form=control"]},
+  {"name": "集計表: 図 点の多い管理図に数を付ける", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|ロット番号", "pv-pick", "pv-form=control", "pv-opt=labels"]},
+  {"name": "集計表: 図 X̄-R 管理図", "steps": ["tab=list", "pv-view=pivot", "pv-pick", "pv-form=xbar", "pv-opt=labels"]},
+  {"name": "集計表: 図 45 度線管理図", "steps": ["tab=list", "pv-view=pivot", "pv-pick", "pv-form=diag45"]},
+  {"name": "集計表: 図 45 度線管理図に名前を付ける", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|設備", "pv-pick", "pv-form=diag45", "pv-opt=labels"]},
+  {"name": "集計表: 図 サンキー図", "steps": ["tab=list", "pv-view=pivot", "pv-pick", "pv-form=sankey"]},
+  {"name": "集計表: 図 3 段のサンキー図", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|設備", "pv-add=rows|不良名", "pv-add=rows|調質", "pv-pick", "pv-form=sankey"]},
+  {"name": "集計表: 図 サンキー図（行 → 列）", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|調質", "pv-add=cols|客先", "pv-pick", "pv-form=sankey"]},
+  {"name": "集計表: 図 スイムレーン", "steps": ["tab=list", "pv-view=pivot", "pv-pick", "pv-form=swimlane"]},
+  {"name": "集計表: 図 スイムレーン（種類の列）", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|設備", "pv-add=cols|不良名", "pv-pick", "pv-form=swimlane"]}
  ]
 }

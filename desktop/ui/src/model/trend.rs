@@ -134,15 +134,17 @@ fn day_label(d: &Value, at: usize, k: &str, date: bool) -> String {
     }
 }
 
-/// 日の並び: データのある最初の日から最後の日まで 1 日ずつ（2000 日まで）。
-fn day_axis(keys: &[String]) -> Vec<String> {
+/// 日の並び: データのある最初の日から最後の日まで 1 日ずつ。長ければ新しい方の 2000 日（1900/1/1 のような打ち間違いが 1 つあっても、
+/// いまの日付は残る。前は古い方から数えて、いちばん新しい日が消えた）。
+pub(super) fn day_axis(keys: &[String]) -> Vec<String> {
     use chrono::NaiveDate;
     let (Some(a), Some(b)) = (keys.first(), keys.last()) else { return Vec::new() };
     let p = |t: &str| NaiveDate::parse_from_str(t, "%Y-%m-%d").ok();
     match (p(a), p(b)) {
-        (Some(mut t), Some(end)) => {
+        (Some(a), Some(end)) => {
             let mut out = Vec::new();
-            while t <= end && out.len() < 2000 {
+            let mut t = a.max(end - chrono::Duration::days(1999));
+            while t <= end {
                 out.push(t.format("%Y-%m-%d").to_string());
                 match t.succ_opt() {
                     Some(next) => t = next,
@@ -187,7 +189,7 @@ pub(super) fn fit_w(t: &str, w: f32, px: f32, bold: bool, measure: Measure) -> S
 }
 
 /// 幅 w で折る（今の画面の wrapN。lines 段まで・最後の段は残り全部）。切れ目の字（空白・中黒・線・かっこ）があればそこで折る。
-fn wrap_n(t: &str, w: f32, lines: usize, px: f32, measure: Measure) -> Vec<String> {
+pub(super) fn wrap_n(t: &str, w: f32, lines: usize, px: f32, measure: Measure) -> Vec<String> {
     let mut cs: Vec<char> = t.chars().collect();
     let mut out: Vec<String> = Vec::new();
     while out.len() + 1 < lines && !cs.is_empty() {
@@ -240,7 +242,7 @@ pub(super) fn cat_axis(names: &[String], pl: f32, iw: f32, h: f32, px: f32, rot:
     let (sn, cs) = (deg as f32).to_radians().sin_cos();
     let room = (h * 0.42).clamp(40., 170.);
     let l = ((room - 12. - px * cs) / sn).min(need).max(px * 2.);
-    let every = ((px + 2.) / (gw * sn).max(1.)).ceil().max(1.) as usize;
+    let every = ((px + 2.) / (gw * sn).max(0.01)).ceil().max(1.) as usize;
     // 左の端: 字の上の端は傾きの分だけ左へ出る（px × sin）。図の左の端を越えない長さまで
     let room_at = |i: usize| {
         let x = pl + gw * (i as f32 + 0.5);
@@ -784,13 +786,17 @@ fn axis_of(d: &Value, at: usize) -> (Vec<String>, Option<String>) {
     let part = time_part(x0);
     keys.retain(|k| !k.is_empty());
     keys.sort();
+    (filled(keys, part), Some(part.to_string()))
+}
+
+/// 時の段の鍵（順に並んだ物）の間を、日・月の無い所も空けて埋める。ほかの形はそのまま。
+pub(super) fn filled(keys: Vec<String>, part: &str) -> Vec<String> {
     let shaped = |k: &str, n: usize| k.len() == n && k.as_bytes()[4] == b'-' && k[..4].bytes().all(|c| c.is_ascii_digit());
-    let axis = match keys.first() {
+    match keys.first() {
         Some(k) if part == "date" && shaped(k, 10) => day_axis(&keys),
         Some(k) if part == "ym" && shaped(k, 7) => month_axis(&keys),
         _ => keys,
-    };
-    (axis, Some(part.to_string()))
+    }
 }
 
 /// 年月の並び: 最初の月から最後の月まで 1 か月ずつ（600 か月まで）。
@@ -1100,7 +1106,7 @@ fn area_named(series: &[Ser], fm: &Value, h: f32) -> bool {
 }
 
 /// 右の端の名の高さ: 層の真ん中（mids。上から）に、重なる分は上下へ逃がして並べる（今の画面の outNames）。
-fn out_ys(mids: &[f32], h: f32) -> Vec<f32> {
+pub(super) fn out_ys(mids: &[f32], h: f32) -> Vec<f32> {
     let step = ((h - 12.) / mids.len().saturating_sub(1).max(1) as f32).min(13.);
     let mut at: Vec<f32> = Vec::new();
     for (i, v) in mids.iter().enumerate() {

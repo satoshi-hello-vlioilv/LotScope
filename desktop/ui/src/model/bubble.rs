@@ -123,7 +123,7 @@ fn hex(c: &Value) -> Option<u32> {
 }
 
 /// 名前を n 字まで（clip: 長ければ n−1 字と「…」。字の数は JS の length）。
-fn clip(t: &str, n: usize) -> String {
+pub(super) fn clip(t: &str, n: usize) -> String {
     if js_len(t) <= n {
         return t.to_string();
     }
@@ -203,7 +203,9 @@ pub(super) fn free_names(
         };
         let mine = |b: &[f32; 4]| {
             let others = dots.iter().take(names.len()).enumerate().filter(|(k, _)| *k != i);
-            !round || others.map(|(_, q)| gap(b, q)).fold(f32::MAX, f32::min) > gap(b, &dots[i]) + 3.
+            // 字の真ん中も、自分の点にいちばん近い（隣の点の真下に来ると、その点の名に見える）
+            let mid = |q: &(f32, f32, f32)| ((b[0] + b[1]) / 2. - q.0).hypot((b[2] + b[3]) / 2. - q.1);
+            !round || others.map(|x| x.1).all(|q| gap(b, q) > gap(b, &dots[i]) + 3. && mid(q) > mid(&dots[i]))
         };
         // 真上・真下（直線が点を斜めに通るときも、離れずに置ける）
         let mid = |low: bool| {
@@ -421,6 +423,20 @@ mod tests {
         ];
         for (a, b, lo, hi, ticks) in cases {
             assert_eq!(nice_range(a, b), (lo, hi, ticks.to_vec()), "{a}〜{b}");
+        }
+    }
+
+    /// 点の名は、字の真ん中も自分の点にいちばん近い所にだけ置く（隣の点の真下に来ると、その点の名に見えた）。
+    #[test]
+    fn a_name_is_not_under_another_dot() {
+        let dots = [(50., 50., 3.4), (80., 34., 3.4), (50., 28., 3.4), (24., 46., 3.4), (50., 74., 3.4), (24., 66., 3.4)];
+        let names: Vec<String> = (0..6).map(|i| format!("9/2{i}")).collect();
+        let put = free_names(&dots, &names, 10, [0., 200., 0., 200.], &|_| 40., true);
+        assert!(!put.is_empty());
+        for x in &put {
+            let i = names.iter().position(|n| *n == x.text).unwrap();
+            let far = |q: &(f32, f32, f32)| (x.x + 20. - q.0).hypot(x.y - 5. - q.1);
+            assert!(dots.iter().enumerate().all(|(k, q)| k == i || far(q) > far(&dots[i])), "{} {put:?}", x.text);
         }
     }
 }

@@ -442,7 +442,8 @@
   function setMonth(k) { save({ month: k }); refresh(true); }
   function optsHtml(s, d, chart) {
     // 列の段の無い横棒は、いつも棒の右に数を書く（入れても外しても同じなので出さない）
-    const lab = chart && !(s.chart === "bar" && !s.cols.length) ? `<label class="pv-ck"><input type="checkbox" data-pv-opt="labels"${s.labels ? " checked" : ""}>数値ラベル</label>` : "";
+    const fixed = /^(heat|swimlane|sankey)$/.test(s.chart) || s.chart === "bar" && !s.cols.length;
+    const lab = chart && !fixed ? `<label class="pv-ck"><input type="checkbox" data-pv-opt="labels"${s.labels ? " checked" : ""}>数値ラベル</label>` : "";
     if (!canMonth(s) || !d) return lab ? `<span class="pv-copts">${lab}</span>` : "";
     const months = d.months || [], seq = months.concat([""]), i = seq.indexOf(s.month);
     const list = s.month && !months.includes(s.month) ? months.concat([s.month]) : months;

@@ -1,6 +1,6 @@
 //! 関係を見る形: ヒートマップ（行 × 列の値を色の濃さで）・散布図（2 つの値の点と直線）。今の画面の heatChart・scatterChart と同じ数。
 
-use super::super::bubble::free_names;
+use super::super::bubble::{self, free_names};
 use super::super::panel::{self, arr, s};
 use super::super::slice::truthy;
 use super::super::tip::{Area, Zone};
@@ -330,12 +330,7 @@ pub(super) fn scatter(mut c: Draw) -> (Plot, String) {
     c.span_axis(&fr, &ry);
     let x = |v: f64| fr.x0 + fr.iw() * panel::frac_of(v, rx.0, rx.1);
     let y = |v: f64| fr.y1 - fr.ih() * panel::frac_of(v, ry.0, ry.1);
-    let ticks: Vec<(f32, String)> = rx.2.iter().map(|t| (panel::frac_of(*t, rx.0, rx.1), c.nf.nf(*t))).collect();
-    let need = ticks.iter().map(|t| c.wide(&t.1, c.fs, false)).fold(0., f32::max) + 8.;
-    let every = (need * (ticks.len().max(2) - 1) as f32 / fr.iw()).ceil().max(1.) as usize;
-    let ticks: Vec<_> = ticks.into_iter().step_by(every).collect();
-    c.x_axis(&fr, &ticks);
-    c.line(vec![(fr.x0, fr.y1), (fr.x1, fr.y1)], Tone::Base, 1.);
+    c.num_axis(&fr, &rx);
     let color = trend::ser_colors(c.p, d)[0];
     let inside = |v: f64| v >= ry.0 && v <= ry.1;
     let (mut dots, mut out) = (Vec::new(), 0);
@@ -366,29 +361,8 @@ pub(super) fn scatter(mut c: Draw) -> (Plot, String) {
     let ends = fit.as_ref().filter(|_| n >= 3).and_then(|l| c.trend_line(l, (&rx, &ry), (&x, &y)));
     let dot = |p: &(f32, f32, f32)| [p.0 - p.2, p.0 + p.2, p.1 - p.2, p.1 + p.2];
     c.refs(&fr, y, &dots.iter().map(|x| dot(&x.0)).collect::<Vec<_>>());
-    let mut unnamed = if (c.top || c.inside) && n > NAMES { super::NARROW_NAME } else { "" };
-    if (c.top || c.inside) && n <= NAMES {
-        let (mut at, names): (Vec<_>, Vec<_>) = dots.into_iter().unzip();
-        // 名前の数より後ろの点は、よけるだけの物: 直線の上に名前を載せない（線が字の下に隠れた）
-        if let Some((a, b)) = ends {
-            let n = ((b.0 - a.0).hypot(b.1 - a.1) / 5.).ceil().max(1.);
-            at.extend((0..=n as usize).map(|i| i as f32 / n).map(|t| (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t, 2.)));
-        }
-        // 基準線と、その名前も
-        for r in &c.out.refs {
-            at.extend((0..=(fr.iw() / 4.) as usize).map(|i| (fr.x0 + 4. * i as f32, r.at, 2.)));
-            at.extend((0..=(r.tw / 8.) as usize).map(|i| (r.tx - 8. * i as f32, r.ty - 5., 6.)));
-        }
-        // 軸の数字・線に掛からないように、図の枠の内に置く（右と上の余白は使ってよい）
-        let area = [fr.x0 + 2., c.w, fr.y0 - 14., fr.y1 - 1.];
-        let put = free_names(&at, &names, 10, area, &|t| c.wide(t, c.fs, true) + 2., true);
-        if put.len() < names.len() {
-            unnamed = super::NARROW_NAME;
-        }
-        for x in put {
-            c.word(x.text, (x.x, x.y), 200., At::Start, Tone::Value);
-        }
-    }
+    // 直線の上に名前を載せない（線が字の下に隠れた）
+    let unnamed = c.dot_names(&fr, dots, ends.map_or(Vec::new(), |(a, b)| along(a, b)), 0);
     let ms = c.measures();
     let (xn, yn) = (series::name(ms, &ms[0]), series::name(ms, &ms[1]));
     let xn = c.fit(&format!("{xn} →"), fr.iw(), c.fs, true);
@@ -406,7 +380,7 @@ pub(super) fn scatter(mut c: Draw) -> (Plot, String) {
     let left = series::row_leaves(d).len() - n;
     let left = if c.list && left > 0 { format!("値の無い {left} 点は除く") } else { String::new() };
     let past = if out > 0 { super::OUTSIDE } else { "" };
-    let all = d["truncated"]["rows"].as_u64().map_or(String::new(), |k| format!("{} 種類のうち先頭の分", fmt::num(k as f64)));
+    let all = c.few_rows();
     (c.out, notes(&[past, &say, &count, &all, line, &left, unnamed]))
 }
 
@@ -419,7 +393,148 @@ const DOT_R: f32 = 3.6;
 type Range = (f64, f64, Vec<f64>);
 type At2 = (f32, f32);
 
+/// 線 a〜b の上の、名前がよける所。
+pub(super) fn along(a: At2, b: At2) -> Vec<(f32, f32, f32)> {
+    let n = ((b.0 - a.0).hypot(b.1 - a.1) / 5.).ceil().max(1.);
+    (0..=n as usize).map(|i| i as f32 / n).map(|t| (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t, 2.)).collect()
+}
+
+/// 2 つの線分が交わるか（端が同じ点から出る物は、交わると見ない）。
+fn cross((a, b): (At2, At2), (c, d): (At2, At2)) -> bool {
+    let side = |p: At2, q: At2, r: At2| (q.0 - p.0) * (r.1 - p.1) - (q.1 - p.1) * (r.0 - p.0);
+    side(a, b, c) * side(a, b, d) < 0. && side(c, d, a) * side(c, d, b) < 0.
+}
+
+/// 線分が箱の中を通るか。
+fn through((a, b): (At2, At2), q: &[f32; 4]) -> bool {
+    (0..=20).map(|j| j as f32 / 20.).any(|t| {
+        let p = (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t);
+        p.0 > q[0] - 1. && p.0 < q[1] + 1. && p.1 > q[2] && p.1 < q[3]
+    })
+}
+
+/// i 番目の点の名を、離れた空きへ引き出す所: (字の箱, 引き出し線の端)。at … 点（初めの n 個）と、ほかによける物。線は、ほかの点と名（枠の右の端 right より外にある線の名も）を通さない。
+fn led_spot(
+    at: &[(f32, f32, f32)],
+    n: usize,
+    i: usize,
+    (boxes, ties): (&[[f32; 4]], &[(At2, At2)]),
+    (area, right): ([f32; 4], f32),
+    (tw, bias): (f32, f32),
+) -> Option<([f32; 4], At2)> {
+    let (x, y, _) = at[i];
+    // 点 p から線分（点 i 〜 e）までの隔たり
+    let off = |p: &(f32, f32, f32), e: At2| {
+        let (dx, dy) = (e.0 - x, e.1 - y);
+        let t = (((p.0 - x) * dx + (p.1 - y) * dy) / (dx * dx + dy * dy)).clamp(0., 1.);
+        (p.0 - x - dx * t).hypot(p.1 - y - dy * t)
+    };
+    let spot = |r: f32, k: usize| {
+        let (s, c) = (k as f32 * std::f32::consts::TAU / 24.).sin_cos();
+        let e = (x + r * c, y - r * s);
+        let x0 = if c.abs() < 0.4 {
+            e.0 - tw / 2.
+        } else if c > 0. {
+            e.0 + 2.
+        } else {
+            e.0 - 2. - tw
+        };
+        let y0 = if c.abs() < 0.4 { e.1 - if s > 0. { 14. } else { 0. } } else { e.1 - 7. };
+        ([x0, x0 + tw, y0, y0 + 14.], e)
+    };
+    let free = |(b, e): &([f32; 4], At2)| {
+        let hit = |q: &[f32; 4]| b[0] < q[1] + 2. && q[0] < b[1] + 2. && b[2] < q[3] && q[2] < b[3];
+        let cuts = |q: &[f32; 4]| through(((x, y), *e), q);
+        b[0] >= area[0] && b[1] <= area[1] && b[2] >= area[2] && b[3] <= area[3]
+            && !boxes.iter().any(|q| hit(q) || cuts(q))
+            && !ties.iter().any(|t| cross(*t, ((x, y), *e)) || through(*t, b))
+            && !at.iter().any(|(x, y, r)| hit(&[x - r - 1., x + r + 1., y - r, y + r]))
+            // 重なった点どうしは、どちらの線かを点の真ん中から出して分ける
+            && !at[..n].iter().enumerate().any(|(j, p)| j != i && off(p, *e) < p.2.min((p.0 - x).hypot(p.1 - y)) * 0.9)
+            && !at[n..].iter().any(|p| p.0 > right + 3. && off(p, *e) < p.2 + 1.)
+    };
+    // 近くの点の集まりから、外へ向かう方へ先に（引き出し線が集まりを横切らず、交わらない）
+    let near = || at[..n].iter().map(|p| (p.0 - x, p.1 - y)).filter(|p| p.0.hypot(p.1) < 60.);
+    let (ox, oy) = near().fold((0., 0.), |a, p| (a.0 - p.0, a.1 - p.1));
+    let out = ox.hypot(oy).max(1e-3);
+    let mut all: Vec<(f32, ([f32; 4], At2))> = [18f32, 26., 36., 48., 62., 80., 100., 125.]
+        .into_iter()
+        .flat_map(|r| (0..24).map(move |k| (r, k)))
+        .map(|(r, k)| {
+            let s = spot(r, k);
+            let turn = ((s.1 .0 - x) * ox + (s.1 .1 - y) * oy) / (r * out);
+            (r * (1. + bias * (1. - turn)), s)
+        })
+        .collect();
+    all.sort_by(|a, b| a.0.total_cmp(&b.0));
+    all.into_iter().map(|x| x.1).find(free)
+}
+
 impl Draw<'_> {
+    /// 点の名前を、点・clear（線の上など）・基準線・ほかの名前に掛からない所へ書く（数値ラベルを付けた図だけ）。led … 点のそばに置けない名前のうち、初めの
+    /// いくつまでを、離れた空きへ引き出し線で書くか。戻りは、書けない名前があるときの知らせ。
+    pub fn dot_names(&mut self, fr: &Frame, dots: Vec<((f32, f32, f32), String)>, clear: Vec<(f32, f32, f32)>, led: usize) -> &'static str {
+        if !self.top && !self.inside {
+            return "";
+        }
+        if dots.len() > NAMES {
+            return super::NARROW_NAME;
+        }
+        // 名前の数より後ろの点は、よけるだけの物
+        let (mut at, names): (Vec<_>, Vec<_>) = dots.into_iter().unzip();
+        at.extend(clear);
+        for r in &self.out.refs {
+            at.extend((0..=(fr.iw() / 4.) as usize).map(|i| (fr.x0 + 4. * i as f32, r.at, 2.)));
+            at.extend((0..=(r.tw / 8.) as usize).map(|i| (r.tx - 8. * i as f32, r.ty - 5., 6.)));
+        }
+        // 軸の数字・線に掛からないように、図の枠の内に置く（右と上の余白は使ってよい）
+        let area = [fr.x0 + 2., self.w, fr.y0 - 14., fr.y1 - 1.];
+        let put = free_names(&at, &names, 10, area, &|t| self.wide(t, self.fs, true) + 2., true);
+        let wide = |t: &str| self.wide(t, self.fs, true) + 2.;
+        let boxes: Vec<[f32; 4]> = put.iter().map(|x| [x.x, x.x + wide(&x.text), x.y - 12., x.y + 2.]).collect();
+        let near = |i: usize| {
+            let text = bubble::clip(&names[i], 10);
+            put.iter().any(|x| x.text == text && (x.x - at[i].0).hypot(x.y - at[i].1) < 40. + wide(&text))
+        };
+        // 外へ向かう方をどれだけ先にするかを替えて、名前を多く書ける方にする
+        let lead = |bias: f32| {
+            let (mut boxes, mut far, mut ties) = (boxes.clone(), Vec::new(), Vec::new());
+            for i in (0..names.len().min(led)).filter(|i| !near(*i)) {
+                let text = bubble::clip(&names[i], 10);
+                if let Some((b, end)) = led_spot(&at, names.len(), i, (&boxes, &ties), (area, fr.x1), (wide(&text), bias)) {
+                    boxes.push(b);
+                    ties.push(((at[i].0, at[i].1), end));
+                    far.push((text, b, (at[i].0, at[i].1), end));
+                }
+            }
+            far
+        };
+        let far = [0.5, 0.2, 0.].map(lead).into_iter().reduce(|a, b| if b.len() > a.len() { b } else { a }).unwrap_or_default();
+        let missed = put.len() + far.len() < names.len();
+        for (text, b, from, end) in far {
+            self.line(vec![from, end], Tone::Axis, 1.);
+            self.word(text, (b[0], b[3] - 2.), 200., At::Start, Tone::Value);
+        }
+        for x in put {
+            self.word(x.text, (x.x, x.y), 200., At::Start, Tone::Value);
+        }
+        if missed {
+            super::NARROW_NAME
+        } else {
+            ""
+        }
+    }
+
+    /// 横の目盛りのうち、字が重ならない分（縦横とも数の図）。
+    pub fn num_axis(&mut self, fr: &Frame, r: &Range) {
+        let ticks: Vec<(f32, String)> = r.2.iter().map(|t| (panel::frac_of(*t, r.0, r.1), self.nf.nf(*t))).collect();
+        let need = ticks.iter().map(|t| self.wide(&t.1, self.fs, false)).fold(0., f32::max) + 8.;
+        let every = (need * (ticks.len().max(2) - 1) as f32 / fr.iw()).ceil().max(1.) as usize;
+        // 端の数も、余白に入るなら線の真下に（内へ寄せると、目盛りの間がふぞろいに見える）
+        self.x_ticks(fr, &ticks.into_iter().step_by(every).collect::<Vec<_>>(), true);
+        self.line(vec![(fr.x0, fr.y1), (fr.x1, fr.y1)], Tone::Base, 1.);
+    }
+
     /// 直線（描く範囲の中だけ）と、その式。
     fn trend_line(
         &mut self,

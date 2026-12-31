@@ -258,6 +258,7 @@ pub fn kinds(p: &Value, d: &Value) -> Vec<String> {
         "stack" | "stack100" | "hstack" | "hstack100" => {
             parts(&c, MOST, &col_sums(&c)).into_iter().filter(|q| q.color != REST).map(|q| q.name).collect()
         }
+        "sankey" => super::flow::sources(&c),
         _ => Vec::new(),
     }
 }
@@ -446,7 +447,7 @@ struct Shares {
 }
 
 /// 足して全体にならない値を、内訳の形で描かないわけ。
-fn no_share(c: &Draw, shape: &str) -> String {
+pub(super) fn no_share(c: &Draw, shape: &str) -> String {
     let m = &c.measures()[c.j];
     if let Some(per) = super::per_name(m) {
         format!("{shape}（内訳）は、「{per}」で割った値では描けません（足しても全体になりません）。")
