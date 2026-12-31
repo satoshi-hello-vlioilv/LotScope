@@ -23,7 +23,8 @@ pub enum Note {
     /// うまくいかなかった訳（head は題）
     Fail { head: &'static str, words: String },
     /// 設定を入れ替えた結果（題・訳）。undo は「元に戻す」を出すか
-    Read { ok: bool, title: String, words: String, undo: bool },
+    /// ok が None は、済みでも失敗でもない案内
+    Read { ok: Option<bool>, title: String, words: String, undo: bool },
 }
 
 /// 置く場所と、いまの知らせ（窓に 1 つ）。
@@ -264,8 +265,15 @@ pub fn settings(cx: &mut App, kind: &str, items: &[Value], name: &str) {
 /// 設定を入れ替えた結果を出す（書き出している途中なら、その知らせを残す）。
 pub fn read(cx: &mut App, ok: bool, title: &str, words: String, undo: Option<Undo>) {
     if !busy(cx) {
-        put(cx, Some(Note::Read { ok, title: title.into(), words, undo: undo.is_some() }));
+        put(cx, Some(Note::Read { ok: Some(ok), title: title.into(), words, undo: undo.is_some() }));
         cx.global_mut::<Saving>().undo = undo;
+    }
+}
+
+/// 済みでも失敗でもない案内（まだ無い所を押した など）。
+pub fn guide(cx: &mut App, title: &str, words: String) {
+    if !busy(cx) {
+        put(cx, Some(Note::Read { ok: None, title: title.into(), words, undo: false }));
     }
 }
 
@@ -346,7 +354,7 @@ mod tests {
     fn a_short_word_never_hides_what_is_needed() {
         let fail = Some(Note::Fail { head: "", words: "訳".into() });
         let busy = Some(Note::Busy { title: String::new(), now: String::new(), part: 0. });
-        let read = Some(Note::Read { ok: true, title: String::new(), words: String::new(), undo: true });
+        let read = Some(Note::Read { ok: Some(true), title: String::new(), words: String::new(), undo: true });
         assert!(keeps(&busy, false, true) && keeps(&busy, false, false) && keeps(&read, true, false));
         // 置いた場所・失敗の訳は、すぐ下がる知らせでは消さない（次に置いた物の知らせには替わる）
         assert!(keeps(&fail, false, true) && !keeps(&fail, false, false));

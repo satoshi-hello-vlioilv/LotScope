@@ -10,8 +10,8 @@ use crate::model::vfilter::{self as vfm, Bit, Check, PopView, Vf, VfView};
 use crate::probe::{self, Row};
 use crate::theme::{pal, u};
 use crate::widgets::{
-    checkbox_in, ghost_btn, ghost_off, hex, line, link_btn, plain_field, pop_box, primary_btn, primary_btn_off, ringed, select_box,
-    select_group, select_list, select_opt,
+    checkbox_in, drop_list, ghost_btn, ghost_off, hex, line, link_btn, plain_field, pop_box, primary_btn, primary_btn_off, ringed,
+    select_box, select_group, select_list, select_opt,
 };
 use gpui::prelude::*;
 use gpui::{div, Context, Div, Entity, EntityId, FontWeight, SharedString, Window};
@@ -171,6 +171,18 @@ fn select(name: &str, opts: &[(String, String, String)], cur: &str, open: bool, 
         col = col.child(opt_list(name, opts, cur, cx), None);
     }
     col.done()
+}
+
+/// 選びの並びを欄（高さ 30）の下に浮かべた物。外を押したら並びだけ閉じる（欄の上は欄の側に任せる）。
+fn float_list<H: Host>(name: &SharedString, opts: &[(String, String, String)], cur: &str, cx: &mut Context<H>) -> Div {
+    let key = name.clone();
+    let out = cx.listener(move |me: &mut H, e: &gpui::MouseDownEvent, w, cx| {
+        if !super::listcond::pressed(&key, e, cx) {
+            me.vf_act(DfAct::Sel(key.to_string()), w, cx);
+        }
+    });
+    let list = opt_list(name, opts, cur, cx).occlude().on_mouse_down_out(out);
+    div().absolute().left_0().top(u(32.)).child(drop_list(30., list, 5))
 }
 
 /// 選びの並び（段の見出し・選び。押す名前は「opt:欄の名前|値」）。
@@ -605,15 +617,14 @@ fn vf_render<H: Host>(v: &VfView, eq: bool, embed: bool, sel: Option<&str>, f: &
                         None,
                     );
                 }
-                line_r = line_r.child(
-                    div().w(u(150.)).child(act(
-                        select_box(r.op_label.clone(), sel == Some(opn.as_ref())),
-                        &opn,
-                        DfAct::Sel(opn.to_string()),
-                        cx,
-                    )),
-                    Some(opn.clone()),
-                );
+                let open = sel == Some(opn.as_ref());
+                let mut at =
+                    div().relative().w(u(150.)).child(act(select_box(r.op_label.clone(), open), &opn, DfAct::Sel(opn.to_string()), cx));
+                // 選びの並びは浮かべる（面の中の低い送る箱に置くと、送る箱が二重になって下の選びに届きにくい）
+                if open {
+                    at = at.child(float_list(&opn, &ops, &r.op, cx));
+                }
+                line_r = line_r.child(at, Some(opn.clone()));
                 let fld = f.cv.get(i).map(|st| f.field(st)).unwrap_or_else(div);
                 line_r = line_r.child(fld.flex_1().when(r.off, |x| x.opacity(0.5)), Some(probe::id("vf-val", Some(&i.to_string()))));
                 let x = div()
@@ -628,10 +639,6 @@ fn vf_render<H: Host>(v: &VfView, eq: bool, embed: bool, sel: Option<&str>, f: &
                 let del = probe::id("vf-cdel", Some(&i.to_string()));
                 line_r = line_r.child(act(x, &del, a(VfAct::CDel(i)), cx), Some(del));
                 body = body.child(line_r.done(), None);
-                // 選ぶ欄が開いていれば、行の下に選びを出す
-                if sel == Some(opn.as_ref()) {
-                    body = body.child(opt_list(&opn, &ops, &r.op, cx), None);
-                }
                 if let Some(rd) = &r.read {
                     let mut l = div()
                         .flex()

@@ -43,7 +43,7 @@ impl ListView {
     }
 
     fn now_view(&self) -> Value {
-        lv::captured(&self.shape(), &self.table)
+        lv::captured(&self.shape(), &self.scope())
     }
 
     fn keep_views(&mut self, all: &Value, cx: &mut Cx) {
@@ -61,7 +61,7 @@ impl ListView {
         if e.kind != Kind::View {
             return Vec::new();
         }
-        lv::differs(&e.view, &self.shape(), &self.table, |c| self.known(c))
+        lv::differs(&e.view, &self.shape(), &self.scope(), |c| self.known(c))
     }
 
     /// その見方に済んだ事の知らせ（行の中に出す）。
@@ -73,12 +73,12 @@ impl ListView {
 
     /// 見方を呼び出す: 条件・並べ替え・まとめ・スライサー・検索を、残した形にまるごと入れ替える。
     pub(super) fn view_apply(&mut self, v: &Value, window: &mut Window, cx: &mut Cx) {
-        let s = lv::applied(v, &self.shape(), &self.table, |c| self.known(c));
+        let s = lv::applied(v, &self.shape(), &self.scope(), |c| self.known(c));
         self.stop_search();
         self.search = s.search.clone();
         self.field.update(cx, |f, cx| f.set_value(s.search, window, cx));
         self.sorts = s.sorts;
-        let sorts = keep_sorts(&tabs::memo(&self.ui_state, crate::model::list::SORTS), &self.table, &self.sorts);
+        let sorts = keep_sorts(&tabs::memo(&self.ui_state, crate::model::list::SORTS), &self.scope(), &self.sorts);
         for (k, v) in [(crate::model::list::SORTS, &sorts), (lv::ARRANGE, &s.arrange), (sl::KEY, &s.slicer)] {
             if !v.is_null() {
                 memo::set(cx, &mut self.ui_state, k, v);
@@ -102,7 +102,7 @@ impl ListView {
         let all = self.views_memo();
         match self.preset.title.take() {
             // 同じ名が 2 つ並ぶと見分けられないので、付け直さずに知らせる
-            Some(Title::Of(id)) => match lv::renamed(&all, &self.table, &id, &name) {
+            Some(Title::Of(id)) => match lv::renamed(&all, &self.scope(), &id, &name) {
                 None => {
                     self.preset.done = Some((id, format!("「{name}」はほかの見方の名なので、変えていません"), false));
                     cx.notify();
@@ -114,12 +114,12 @@ impl ListView {
                 }
             },
             Some(Title::New) => {
-                let was = lv::named(&all, &self.table, &name).and_then(|v| v["id"].as_str()).map(str::to_string);
+                let was = lv::named(&all, &self.scope(), &name).and_then(|v| v["id"].as_str()).map(str::to_string);
                 let id = was.clone().unwrap_or_else(|| format!("v{:x}", chrono::Local::now().timestamp_millis()));
                 let now = self.now_view();
                 let all = match was {
                     Some(_) => lv::overwritten(&all, &id, &now, &now_text()),
-                    None => lv::added(&all, &self.table, &id, &name, &now, &now_text()),
+                    None => lv::added(&all, &self.scope(), &id, &name, &now, &now_text()),
                 };
                 self.keep_views(&all, cx);
                 self.preset_select(&format!("v:{id}"), cx);
@@ -181,7 +181,7 @@ impl ListView {
         let mut note = None;
         if self.preset.title == Some(Title::New) {
             let name = lv::name(&self.preset.name.read(cx).value());
-            let twin = name.as_ref().is_some_and(|n| lv::named(&self.views_memo(), &self.table, n).is_some());
+            let twin = name.as_ref().is_some_and(|n| lv::named(&self.views_memo(), &self.scope(), n).is_some());
             let ok = if name.is_some() { primary_btn(if twin { "上書きする" } else { "保存" }) } else { primary_btn_off("保存") };
             // 押した時に決める（放すまで待つと、欄の焦点が先に外れる）
             let ok = ok.flex_none().cursor_pointer().on_mouse_down(MouseButton::Left, cx.listener(|me, _, _, cx| me.view_named(cx)));

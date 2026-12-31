@@ -233,7 +233,7 @@ pub(super) fn screen(w: &Window) -> (f32, f32) {
 impl ListView {
     /// この表のカードの設計の鍵（覚えと、置いた設計の両方で使う）。
     pub(super) fn card_key(&self) -> String {
-        crate::model::list::target(&self.table)
+        crate::model::source::target(&self.scope())
     }
 
     fn lot_key(&self, r: &Value) -> String {
@@ -299,7 +299,7 @@ impl ListView {
     /// 初めの置き場: 一覧のロット番号の列だけ残して、右と下はいっぱい。上の段（件数・カードの棚）は隠さない。
     fn card_area(&self, see: (f32, f32)) -> Rect {
         let sx = if self.still() > 0 { 0. } else { -self.scroll.offset().x.as_f32() };
-        let lot = self.cols.iter().position(|c| c.lot).map(|k| self.cols[..=k].iter().map(|c| c.width).sum::<f32>());
+        let lot = self.cols.iter().position(|c| c.lot).map(|k| self.cols[..=k].iter().map(|c| c.width).sum::<f32>() * self.big());
         let b = self.scroll.bounds();
         let left = (b.left().as_f32() + lot.unwrap_or(170.) - sx + 6.).max(16.).min(see.0 * 0.35).round();
         let top = self.card_top();
@@ -330,7 +330,8 @@ impl ListView {
     /// 前のカードの行が一覧に見えるところまで送る。
     fn card_follow(&mut self, i: usize) {
         let k = self.group.shape.place(i);
-        let (top, end) = (self.rows.top(k), self.rows.top(k + 1));
+        let z = self.big();
+        let (top, end) = (self.rows.top(k) * z, self.rows.top(k + 1) * z);
         let (see, mut o) = (self.scroll.bounds().size.height.as_f32(), self.scroll.offset());
         let y = -o.y.as_f32();
         if top < y || end > y + see {

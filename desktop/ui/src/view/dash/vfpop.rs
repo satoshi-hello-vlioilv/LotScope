@@ -111,6 +111,15 @@ impl Dashboard {
         cx.notify();
     }
 
+    /// 条件の比べ方の並びを浮かべているか（パネルの絞る・組む所の条件の面）。
+    pub(super) fn op_open(&self) -> bool {
+        let sel = match self.input.vfp.as_ref() {
+            Some(p) => p.sel.as_deref(),
+            None => self.input.filter.as_ref().and_then(|f| f.sel.as_deref()),
+        };
+        sel.is_some_and(|s| s.starts_with("vf-op="))
+    }
+
     /// 打つ欄（値を検索・条件の値）が変わった。面の中だけ描き直す（OK まで持ち主に渡さない）。
     pub(super) fn vfp_field(&mut self, text: String, cond: Option<usize>, cx: &mut Cx) {
         let Some(v) = self.input.vfp.as_mut().map(|p| &mut p.vf) else { return };

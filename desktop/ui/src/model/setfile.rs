@@ -121,10 +121,11 @@ fn clean(b: &Value, have: impl Fn(&str) -> bool) -> (Value, Vec<Value>, usize) {
     (json!({"levels": levels, "heads": b["heads"] != false, "suppress": b["suppress"] == true}), sorts, skipped)
 }
 
-/// ほかの表も覚えていれば、その表の名。
+/// 同じ元のほかの表も覚えていれば、その表の名。
 pub fn other_orders(ui_state: &Value, here: &str) -> Vec<String> {
-    let lot = |t: &&String| *t != here && !t.starts_with("wl:") && !t.starts_with("src:");
-    memo(ui_state, ARRANGE).as_object().into_iter().flat_map(Map::keys).filter(lot).cloned().collect()
+    let id = super::source::id_of;
+    let ours = |t: &&String| *t != here && id(t) == id(here);
+    memo(ui_state, ARRANGE).as_object().into_iter().flat_map(Map::keys).filter(ours).cloned().collect()
 }
 
 /// 覚えている表 1 つの、書き出す 1 件。

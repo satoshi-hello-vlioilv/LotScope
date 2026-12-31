@@ -180,7 +180,7 @@ fn owned(v: &[String]) -> Vec<&str> {
 impl ListView {
     /// 覚えてある見せ方（下書きは入れない）。
     pub(super) fn saved_layout(&self) -> Layout {
-        let l = Layout::of(&self.ui_state, &self.table);
+        let l = Layout::of(&self.ui_state, &self.scope());
         // ルールで作る列は、いまのルールの式で（ルールを直したら、列も替わる）
         if l.value()["ruleCols"].as_object().is_some_and(|m| !m.is_empty()) {
             return l.synced(&self.rule_book(), &self.raw);
@@ -676,13 +676,13 @@ impl ListView {
 
     fn save_preset(&mut self, cx: &mut Cx) {
         self.flush(cx);
-        let all = tabs::memo(&self.ui_state, PRESETS);
+        let (all, here) = (tabs::memo(&self.ui_state, PRESETS), self.scope());
         let Some(p) = &mut self.panel else { return };
         let typed = cp::preset_name(&p.f.preset.read(cx).value());
         if typed.is_empty() {
             return;
         }
-        let next = cp::kept_presets(&all, &self.table, &typed, Some(&p.s.draft));
+        let next = cp::kept_presets(&all, &here, &typed, Some(&p.s.draft));
         p.s.note = format!("「{typed}」として登録しました");
         p.s.preset = typed;
         p.s.armed = false;
@@ -691,12 +691,12 @@ impl ListView {
     }
 
     fn drop_preset(&mut self, cx: &mut Cx) {
-        let all = tabs::memo(&self.ui_state, PRESETS);
+        let (all, here) = (tabs::memo(&self.ui_state, PRESETS), self.scope());
         let Some(p) = &mut self.panel else { return };
         if !std::mem::replace(&mut p.s.armed, true) {
             return cx.notify();
         }
-        let next = cp::kept_presets(&all, &self.table, &p.s.preset, None);
+        let next = cp::kept_presets(&all, &here, &p.s.preset, None);
         p.s.note = format!("「{}」を消しました", p.s.preset);
         p.s.preset.clear();
         p.s.armed = false;
@@ -878,7 +878,7 @@ impl ListView {
     pub fn panel_vm(&self) -> Option<(Vm, Option<Menu<RowAct>>)> {
         let p = self.panel.as_ref()?;
         let all = tabs::memo(&self.ui_state, PRESETS);
-        let names = cp::presets(&all, &self.table).iter().filter_map(|p| p["name"].as_str().map(str::to_string)).collect();
+        let names = cp::presets(&all, &self.scope()).iter().filter_map(|p| p["name"].as_str().map(str::to_string)).collect();
         let vm = cp::view(&p.s, &self.saved_layout(), &self.table, names, self.data());
         let menu = p.menu.as_ref().map(|(c, at)| cp::menu(&p.s, c, at.x.as_f32(), at.y.as_f32(), self.data()));
         Some((vm, menu))

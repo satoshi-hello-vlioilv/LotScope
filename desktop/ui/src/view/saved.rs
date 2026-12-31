@@ -91,7 +91,8 @@ pub fn over(side: Side, cx: &App) -> Option<AnyElement> {
         // 頼みと違う形で置いた
         Note::Done { head, .. } => (pal::AMBER_LINE, pal::WARN_INK, format!("⚠ {head}").into()),
         Note::Fail { head, .. } => (pal::DANGER, pal::DANGER, format!("✕ {head}").into()),
-        Note::Read { ok: true, title, .. } => (pal::OK, pal::OK, format!("✓ {title}").into()),
+        Note::Read { ok: None, title, .. } => (pal::H_INPUT, pal::INK, title.clone().into()),
+        Note::Read { ok: Some(true), title, .. } => (pal::OK, pal::OK, format!("✓ {title}").into()),
         Note::Read { title, .. } => (pal::DANGER, pal::DANGER, format!("✕ {title}").into()),
     };
     let head = div().pr(u(26.)).text_size(u(13.5)).font_weight(FontWeight::BOLD).text_color(hex(ink)).child(head);

@@ -76,6 +76,11 @@ pub mod head {
     pub const CONN_OK: u32 = 0x9ff0c8;
     /// タブの下にある面（選んだタブは頁の地と同じ色で、下の面とつながる）
     pub const TAB_SEL: u32 = super::pal::BG;
+    /// 一覧の画面のタブの上の線・2 段目の字と枠（今の画面の .ll-equipbar）
+    pub const JOIN: u32 = 0x7fd3c9;
+    pub const BAR_INK: u32 = 0xdbe7ed;
+    pub const BAR_NOTE: u32 = 0xd3e0e7;
+    pub const BAR_LINE: u32 = 0xc9d9e0;
     /// 自分の札の枠（区分の色）: 開発者・メンテナンス者・設備作業者
     pub const ROLE_DEV: u32 = 0xb9a4ff;
     pub const ROLE_MAINT: u32 = 0x8fd3c9;

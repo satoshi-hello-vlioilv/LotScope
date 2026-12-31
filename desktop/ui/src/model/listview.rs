@@ -65,7 +65,7 @@ pub fn captured(s: &Shape, table: &str) -> Value {
         "sorts": sorts_json(&s.sorts),
         "arrange": arrange,
         "slicer": sl::cards(&s.slicer, table).iter().map(card).collect::<Vec<_>>(),
-        "slicerOpen": sl::open(&s.slicer),
+        "slicerOpen": sl::open(&s.slicer, table),
         "search": s.search,
         "pivot": s.pivot,
     })
@@ -101,7 +101,7 @@ pub fn differs(v: &Value, s: &Shape, table: &str, known: impl Fn(&str) -> bool) 
         let cards = sl::cards(&s.slicer, table);
         let mut cards: Vec<Value> =
             cards.iter().filter(|c| sl::active(c)).map(|c| json!([c["column"], c["sel"], c["from"], c["to"]])).collect();
-        cards.push(json!(sl::open(&s.slicer)));
+        cards.push(json!(sl::open(&s.slicer, table)));
         [json!(conds), sorts_json(&s.sorts), json!(levels(&s.arrange[table])), json!(cards), json!(s.search), Pivot::sign(&s.pivot)]
     };
     let (then, now) = (sig(&applied(v, s, table, known)), sig(s));
@@ -142,7 +142,7 @@ pub fn applied(v: &Value, s: &Shape, table: &str, known: impl Fn(&str) -> bool) 
     }
     let mut slicer = sl::keep_cards(&s.slicer, table, cards);
     if let Some(on) = v["slicerOpen"].as_bool() {
-        slicer = sl::keep_open(&slicer, on);
+        slicer = sl::keep_open(&slicer, table, on);
     }
     // 集計表の無い古い見方は、いまの組み方のまま
     let pivot = if v["pivot"].is_object() { v["pivot"].clone() } else { s.pivot.clone() };
@@ -234,11 +234,11 @@ mod tests {
         let mut other = shape();
         other.conds.push(eq("客先", "Z"));
         (other.sorts, other.search) = (Vec::new(), String::new());
-        other.slicer = sl::keep_open(&sl::keep_cards(&other.slicer, T, Vec::new()), false);
+        other.slicer = sl::keep_open(&sl::keep_cards(&other.slicer, T, Vec::new()), T, false);
         assert_eq!(differs(&v, &other, T, |_| true), ["条件", "並べ替え", "スライサー", "検索"], "変わった所の名");
         let back = applied(&v, &other, T, |_| true);
         assert_eq!((back.conds.len(), back.sorts.len(), back.search.as_str()), (2, 1, "L00"));
-        assert!(sl::open(&back.slicer) && differs(&v, &back, T, |_| true).is_empty());
+        assert!(sl::open(&back.slicer, T) && differs(&v, &back, T, |_| true).is_empty());
     }
 
     #[test]
@@ -265,7 +265,7 @@ mod tests {
         assert_eq!((s.conds.len(), s.sorts.len()), (1, 0), "固定と同じ条件は重ねない");
         let cs = sl::cards(&s.slicer, T);
         assert_eq!((cs.len(), cs.iter().any(sl::active)), (2, false), "札は残して選びだけ外す");
-        assert!(sl::open(&s.slicer), "開いているかの無い古い見方は、開き閉じを変えない");
+        assert!(sl::open(&s.slicer, T), "開いているかの無い古い見方は、開き閉じを変えない");
         assert_eq!(s.arrange["仕掛"]["levels"], json!([]));
         assert!(differs(&v, &s, T, |c| c != "無い").is_empty(), "固定の条件と、無い列の並べ替えは、変更に数えない");
     }

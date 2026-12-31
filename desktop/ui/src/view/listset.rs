@@ -6,7 +6,7 @@ use super::listpreset::Open;
 use crate::api::api;
 use crate::memo;
 use crate::model::setfile::{self as sf, Profile};
-use crate::model::{arrange, colpanel as cp, list, tabs};
+use crate::model::{arrange, colpanel as cp, list, source, tabs};
 use crate::probe::Row;
 use crate::save;
 use crate::theme::{fs, pal, u};
@@ -317,9 +317,9 @@ impl ListView {
     /// ほかにも覚えている物があるときの、すべての数（この一つだけなら None＝聞かない）。
     fn io_all(&self, at: At) -> Option<usize> {
         match at {
-            At::Order => Some(sf::other_orders(&self.ui_state, &self.table).len()).filter(|n| *n > 0).map(|n| n + 1),
+            At::Order => Some(sf::other_orders(&self.ui_state, &self.scope()).len()).filter(|n| *n > 0).map(|n| n + 1),
             At::Columns => {
-                let (all, here) = (self.saved_columns(), list::target(&self.table));
+                let (all, here) = (self.saved_columns(), source::target(&self.scope()));
                 let m = all.as_object()?;
                 m.keys().any(|k| *k != here).then_some(m.len())
             }
@@ -371,11 +371,11 @@ impl ListView {
                 self.group_shut();
                 // この表の分は、いま効いている形（この表に無い列の段は入れない）
                 let a = self.arrange();
-                let mut own = a.keep(&Value::Null, &self.table, &self.lot)[&self.table].take();
+                let mut own = a.keep(&Value::Null, &self.scope(), &self.lot)[self.scope()].take();
                 own["sorts"] = list::sorts_json(&self.sorts);
-                let mut items = vec![json!({"target": self.table, "body": own})];
+                let mut items = vec![json!({"target": self.scope(), "body": own})];
                 if all {
-                    items.extend(sf::other_orders(&self.ui_state, &self.table).iter().map(|t| sf::order_item(&self.ui_state, t)));
+                    items.extend(sf::other_orders(&self.ui_state, &self.scope()).iter().map(|t| sf::order_item(&self.ui_state, t)));
                 }
                 (sf::ORDER, "並び・まとめ", items)
             }
@@ -386,19 +386,14 @@ impl ListView {
                 } else {
                     self.draft(cx, |_, _| {});
                     let l = self.panel.as_ref().map(|p| p.s.draft.full()).unwrap_or_default();
-                    vec![json!({"target": list::target(&self.table), "body": l})]
+                    vec![json!({"target": source::target(&self.scope()), "body": l})]
                 };
                 (sf::COLUMNS, "表示列", items)
             }
         };
         self.more_shut();
         let place = if all { "すべて".to_string() } else { self.table.clone() };
-        let title = super::listexport::title(cx);
-        cx.spawn(async move |_, cx| {
-            let name = format!("{}_{what}_{place}.json", title.await);
-            cx.update(|cx| save::settings(cx, kind, &items, &name));
-        })
-        .detach();
+        save::settings(cx, kind, &items, &format!("{}_{what}_{place}.json", self.src.name));
         cx.notify();
     }
 
@@ -407,7 +402,7 @@ impl ListView {
         match at {
             At::Order => self.pick_then(Some(sf::ORDER), "並び・まとめ", cx, move |me, got, cx| match got {
                 Ok(items) => {
-                    let o = sf::take_orders(&me.ui_state, &items, &me.table, &me.names);
+                    let o = sf::take_orders(&me.ui_state, &items, &me.scope(), &me.names);
                     let old = [arrange::ARRANGE, list::SORTS].map(|k| match tabs::memo(&me.ui_state, k) {
                         Value::Null => json!({}),
                         v => v,
@@ -429,7 +424,7 @@ impl ListView {
                     Err(e) => return me.io_bad(at, e, cx),
                 };
                 let old = (me.saved_columns().clone(), me.panel.as_ref().map(|p| p.s.draft.clone()));
-                let (own, all) = sf::take_columns(&me.saved_columns(), &items, &list::target(&me.table));
+                let (own, all) = sf::take_columns(&me.saved_columns(), &items, &source::target(&me.scope()));
                 if let Some(all) = all {
                     memo::set(cx, &mut me.ui_state, super::listhead::KEY, &all);
                 }
@@ -466,7 +461,7 @@ impl ListView {
     fn order_set(&mut self, arrange: &Value, sorts: &Value, cx: &mut Cx) {
         memo::set(cx, &mut self.ui_state, arrange::ARRANGE, arrange);
         memo::set(cx, &mut self.ui_state, list::SORTS, sorts);
-        self.sorts = list::sorts_of(&sorts[&self.table]);
+        self.sorts = list::sorts_of(&sorts[self.scope()]);
         self.reload(cx);
     }
 

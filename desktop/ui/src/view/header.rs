@@ -84,10 +84,15 @@ fn right_w(window: &Window, h: &Head, narrow: bool) -> f32 {
 /// タブを押したときにする事（画面の名前を渡す）
 pub type OnTab = std::rc::Rc<dyn Fn(&str, &mut Window, &mut gpui::App)>;
 
-/// 新しい画面へ移した画面（ほかのタブは、移すまで押しても替わらない）
-pub const MOVED: [&str; 2] = ["dash", "list"];
-
-pub fn render(h: &Head, selected: &str, win_w: f32, window: &Window, on_tab: OnTab) -> AnyElement {
+/// 見出し帯。joined: 2 段目のある画面（一覧）を選んでいる。can: 開ける画面か（まだ移していないタブは押しても替わらない）
+pub fn render(
+    h: &Head,
+    (selected, joined): (&str, bool),
+    win_w: f32,
+    window: &Window,
+    on_tab: OnTab,
+    can: &dyn Fn(&str) -> bool,
+) -> AnyElement {
     let narrow = win_w <= 1440.;
     let side = if narrow { 12. } else { 18. };
     let name_w = text_w(window, &h.name, fs::XL, true);
@@ -150,12 +155,21 @@ pub fn render(h: &Head, selected: &str, win_w: f32, window: &Window, on_tab: OnT
             .font_weight(FontWeight::BOLD)
             .whitespace_nowrap();
         let d = if mark && m.icon > 0. {
-            d.gap(u(ICON_GAP)).child(icon(t.icon.into(), ICON, if on { hex(pal::INK) } else { white(0.82) }))
+            d.gap(u(ICON_GAP)).child(icon(
+                t.icon.into(),
+                ICON,
+                if on { hex(if joined { pal::ON_FILL } else { pal::INK }) } else { white(0.82) },
+            ))
         } else {
             d
         };
-        let d = if on {
-            d.bg(hex(hc::TAB_SEL)).text_color(hex(pal::INK))
+        // 選んだタブにも hover を付けておく: 外すと指の印の見張りも外れ、次に選びが移ったとき、古い印のまま白い字で残る
+        let d = if on && joined {
+            // 一覧の画面: 2 段目の帯へつながる（上に青緑の線）
+            let bar = div().absolute().top_0().left_0().right_0().h(u(3.)).bg(hex(hc::JOIN)).rounded_t(u(9.));
+            d.relative().text_color(hex(pal::ON_FILL)).child(bar).hover(|s| s)
+        } else if on {
+            d.bg(hex(hc::TAB_SEL)).text_color(hex(pal::INK)).hover(|s| s)
         } else {
             d.bg(white(0.08)).text_color(white(0.82)).hover(|s| s.bg(white(0.18)).text_color(hex(pal::ON_FILL)))
         };
@@ -169,7 +183,7 @@ pub fn render(h: &Head, selected: &str, win_w: f32, window: &Window, on_tab: OnT
     for (i, t) in h.tabs.iter().enumerate() {
         if !hidden.contains(&i) {
             let (go, to) = (on_tab.clone(), t.screen.clone());
-            let on = MOVED.contains(&to.as_str());
+            let on = can(&to);
             let id = probe::id("tab", Some(&t.screen));
             let e = tab(t, true).id(id.clone());
             nav = nav.child(e.when(on, |e| e.cursor_pointer().on_click(move |_, window, cx| go(&to, window, cx))), Some(id));

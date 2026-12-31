@@ -72,15 +72,10 @@ pub struct Sort {
     pub desc: bool,
 }
 
-/// 覚えと、置いたカードの設計で使う、表の名。
-pub fn target(table: &str) -> String {
-    format!("lotlist:{table}")
-}
-
 impl Layout {
     /// 覚えの字（GET /api/ui-state の keys）と表の名から。
     pub fn of(ui_state: &Value, table: &str) -> Self {
-        Self(super::tabs::memo(ui_state, LAYOUTS)[target(table)].clone())
+        Self(super::tabs::memo(ui_state, LAYOUTS)[super::source::target(table)].clone())
     }
 
     pub(super) fn from_value(v: Value) -> Self {

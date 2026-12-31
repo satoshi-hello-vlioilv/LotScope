@@ -69,6 +69,7 @@ pub mod screen;
 pub mod series;
 pub mod setfile;
 pub mod slice;
+pub mod source;
 pub mod spanel;
 pub mod tabs;
 pub mod tip;

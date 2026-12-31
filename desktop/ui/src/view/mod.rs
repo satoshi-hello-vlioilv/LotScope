@@ -38,6 +38,8 @@ pub mod ptable;
 pub mod pvparts;
 mod pvpreset;
 pub mod saved;
+mod srcbar;
+pub use srcbar::no_master;
 pub mod spanel;
 pub mod table;
 pub mod tips;

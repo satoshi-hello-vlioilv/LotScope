@@ -8,7 +8,7 @@ use crate::memo;
 use crate::model::listlook::{self as look, Look, Over, Rows, Vm};
 use crate::probe::{self, Probes, Row};
 use crate::theme::{pal, u, ui_font};
-use crate::widgets::{alpha, drop_shadow, hex, line, link_btn};
+use crate::widgets::{alpha, drop_shadow, ghost_btn, hex, line, link_btn};
 use gpui::prelude::*;
 use gpui::{anchored, deferred, div, px, Context, Div, FontWeight, LineFragment, MouseButton, MouseDownEvent, Window};
 use gpui_component::tooltip::Tooltip;
@@ -53,9 +53,51 @@ fn wraps(w: &Window, size: f32, bold: bool) -> impl FnMut(&str, f32) -> usize {
     }
 }
 
+/// 「表の見せ方」のボタンに添える、いまの拡大（100% のときは出さない）。
+pub(super) fn size_badge(z: f32) -> Div {
+    let d = div().flex_none().px(u(5.)).rounded(u(4.)).bg(hex(pal::ACCENT)).text_color(hex(pal::ACCENT_INK));
+    d.child(line(format!("{:.0}%", z * 100.)))
+}
+
+/// 横に並ぶ選びの 1 つ（n 個のうちの i 番目）。
+fn seg_part((i, n): (usize, usize), on: bool) -> Div {
+    let b = div().flex().items_center().h(u(26.)).px(u(9.)).border_1().text_size(u(12.)).cursor_pointer();
+    let b = b.when(i > 0, |b| b.ml(px(-1.))).when(i == 0, |b| b.rounded_l(u(7.))).when(i + 1 == n, |b| b.rounded_r(u(7.)));
+    if on {
+        b.bg(hex(pal::INPUT_SOFT)).border_color(hex(pal::H_INPUT)).text_color(hex(pal::H_INPUT)).font_weight(FontWeight::EXTRA_BOLD)
+    } else {
+        b.bg(hex(pal::SURFACE)).border_color(hex(pal::LINE)).hover(|s| s.bg(hex(pal::SURFACE_4)))
+    }
+}
+
 impl ListView {
     pub(super) fn look(&self) -> Look {
         Look::read(&self.ui_state)
+    }
+
+    /// 一覧の拡大（1 = 100%）。表の中の長さは拡大する前の px で持ち、窓の px とはこれで行き来する。
+    pub(super) fn big(&self) -> f32 {
+        look::size(&self.ui_state, &self.src.id) as f32 / 100.
+    }
+
+    /// 拡大を替える。いちばん上に見えている行は、同じ所に留める。
+    pub(super) fn set_size(&mut self, to: i64, cx: &mut Cx) {
+        let to = look::fit_size(to, look::tick(&self.ui_state));
+        let old = self.big();
+        if to as f32 / 100. == old {
+            return;
+        }
+        let (k, v) = look::keep_size(&self.ui_state, &self.src.id, to);
+        memo::set(cx, &mut self.ui_state, k, &v);
+        let (mut o, by) = (self.scroll.offset(), self.big() / old);
+        (o.x, o.y) = (o.x * by, o.y * by);
+        self.scroll.set_offset(o);
+        cx.notify();
+    }
+
+    /// 拡大を刻み by 個分。
+    pub(super) fn step_size(&mut self, by: i64, cx: &mut Cx) {
+        self.set_size(look::size(&self.ui_state, &self.src.id) + by * look::tick(&self.ui_state), cx);
     }
 
     /// 行の高さを、いまの見せ方・列の幅に合わせる（折り返すときは、見えているページの字を測る）。
@@ -66,7 +108,8 @@ impl ListView {
         let count = self.group.shape.count(self.pages.count);
         let key = (l.gap, count, self.loaded, widths);
         let mut o = self.scroll.offset();
-        let y = -o.y.as_f32();
+        let z = self.big();
+        let y = -o.y.as_f32() / z;
         let old = self.rows.clone();
         if self.rows_of.as_ref() != Some(&key) {
             self.rows = Rows::new(count, l.row_h(), CHUNK);
@@ -114,7 +157,7 @@ impl ListView {
             }
         }
         if (to - y).abs() > 0.01 {
-            o.y = px(-to);
+            o.y = px(-to * z);
             self.scroll.set_offset(o);
         }
     }
@@ -143,10 +186,15 @@ impl ListView {
             "escape" => self.look_pop = None,
             "up" | "down" | "left" | "right" if std::mem::take(&mut p.fresh) => p.keys = true,
             "up" => (p.row, p.keys) = (p.row.saturating_sub(1).max(top), true),
-            "down" => (p.row, p.keys) = ((p.row + 1).min(look::HOLD), true),
+            "down" => (p.row, p.keys) = ((p.row + 1).min(look::SIZE), true),
             "left" | "right" => {
                 p.keys = true;
-                let to = l.step(p.row, if key == "left" { -1 } else { 1 });
+                let by = if key == "left" { -1 } else { 1 };
+                if p.row == look::SIZE {
+                    self.step_size(by, cx);
+                    return true;
+                }
+                let to = l.step(p.row, by as isize);
                 self.keep_look(to, cx);
             }
             "enter" | "space" if p.row == look::BACK => {
@@ -201,14 +249,7 @@ impl ListView {
         for (i, (word, id)) in all.into_iter().enumerate() {
             let on = on == Some(i);
             let id = probe::id(name, Some(if id.is_empty() { word } else { id }));
-            let b = div().flex().items_center().h(u(26.)).px(u(9.)).border_1().text_size(u(12.)).cursor_pointer();
-            let b = b.when(i > 0, |b| b.ml(px(-1.))).when(i == 0, |b| b.rounded_l(u(7.))).when(i + 1 == n, |b| b.rounded_r(u(7.)));
-            let b = if on {
-                b.bg(hex(pal::INPUT_SOFT)).border_color(hex(pal::H_INPUT)).text_color(hex(pal::H_INPUT)).font_weight(FontWeight::EXTRA_BOLD)
-            } else {
-                b.bg(hex(pal::SURFACE)).border_color(hex(pal::LINE)).hover(|s| s.bg(hex(pal::SURFACE_4)))
-            };
-            let b = b.child(line(word)).id(id.clone());
+            let b = seg_part((i, n), on).child(line(word)).id(id.clone());
             d = d.child(b.on_click(cx.listener(move |me, _, _, cx| me.pick_look(row, make(me.look(), i), cx))), Some(id));
         }
         d.done()
@@ -283,6 +324,53 @@ impl ListView {
         d.done()
     }
 
+    /// 大きさ: − いまの % ＋（% を押すと 100% へ）と、1 回で動く幅。
+    fn sizes(&self, cx: &mut Cx) -> Div {
+        let (now, tick) = (look::size(&self.ui_state, &self.src.id), look::tick(&self.ui_state));
+        let mut d = Row::new(div().flex().items_center().gap(u(6.))).sideways();
+        for (k, by) in [("down", -1), ("reset", 0), ("up", 1)] {
+            let word = match by {
+                0 if now == 100 => "100%".into(),
+                0 => format!("↺ {now}%"),
+                -1 => "−".into(),
+                _ => "＋".into(),
+            };
+            let off = if by == 0 { now == 100 } else { look::fit_size(now + by * tick, tick) == now };
+            let b = ghost_btn(word).id(k).h(u(26.)).justify_center().font_weight(FontWeight::BOLD);
+            let b = b.w(u(if by == 0 { 64. } else { 30. })).px(u(0.));
+            let b = if by == 0 && now != 100 { b.bg(hex(pal::ACCENT)).text_color(hex(pal::ACCENT_INK)) } else { b };
+            let b = b.when(off && by != 0, |b| b.opacity(0.4)).when(!off, |b| {
+                b.cursor_pointer().on_click(cx.listener(move |me, _, _, cx| {
+                    if let Some(p) = &mut me.look_pop {
+                        (p.row, p.keys, p.fresh) = (look::SIZE, false, false);
+                    }
+                    if by == 0 {
+                        me.set_size(100, cx)
+                    } else {
+                        me.step_size(by, cx)
+                    }
+                }))
+            });
+            let b = b.when(by == 0 && !off, |b| b.tooltip(|w, cx| Tooltip::new("押すと 100% に戻ります").build(w, cx)));
+            d = d.child(b, Some(probe::id("vm-size", Some(k))));
+        }
+        d = d.child(line("1 回で").ml(u(4.)).text_size(u(12.)).text_color(hex(pal::MUTED)), None);
+        let n = look::TICKS.len();
+        let mut steps = Row::new(div().flex()).sideways();
+        for (i, t) in look::TICKS.into_iter().enumerate() {
+            let id = probe::id("vm-tick", Some(&t.to_string()));
+            let b = seg_part((i, n), t == tick).child(line(format!("{t}%"))).id(id.clone());
+            let pick = cx.listener(move |me, _, _, cx| {
+                let (k, v) = look::keep_tick(t);
+                memo::set(cx, &mut me.ui_state, k, &v);
+                me.set_size(look::size(&me.ui_state, &me.src.id), cx);
+                cx.notify();
+            });
+            steps = steps.child(b.on_click(pick), Some(id));
+        }
+        d.child(steps.done(), None).done()
+    }
+
     pub(super) fn look_box(&self, cx: &mut Cx) -> Option<Div> {
         let vm = self.look_vm()?;
         let l = vm.look;
@@ -353,6 +441,7 @@ impl ListView {
             .child(row(look::GAP, "行間", "", gaps))
             .child(row(usize::MAX, "見本", "同じ幅の列", Self::samples(&vm)))
             .child(row(look::HOLD, "左に固定", &held, self.holds(&vm, cx)))
+            .child(row(look::SIZE, "大きさ", "この一覧だけ", self.sizes(cx)))
             .id("ll-viewmenu")
             .occlude()
             .on_mouse_down_out(close);

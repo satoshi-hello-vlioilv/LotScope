@@ -332,7 +332,7 @@ impl ListView {
     pub(super) fn rule_vm(&self) -> Option<ruled::Vm> {
         let p = self.panel.as_ref()?;
         let r = p.rule.as_ref()?;
-        let used = ruled::used(&tabs::memo(&self.ui_state, crate::model::list::LAYOUTS), &self.table, &p.s.draft, &r.ed.name);
+        let used = ruled::used(&tabs::memo(&self.ui_state, crate::model::list::LAYOUTS), &self.scope(), &p.s.draft, &r.ed.name);
         Some(r.ed.view(&p.s.draft, &used))
     }
 

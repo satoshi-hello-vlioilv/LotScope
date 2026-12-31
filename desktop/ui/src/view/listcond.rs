@@ -123,14 +123,14 @@ impl Host for ListView {
 impl ListView {
     /// この表の覚えた条件（いつも適用する条件も入れて）。
     pub(super) fn kept_conds(&self) -> Vec<Value> {
-        lc::kept(&tabs::memo(&self.ui_state, lc::ACTIVE), &tabs::memo(&self.ui_state, lc::PRESETS), &self.table)
+        lc::kept(&tabs::memo(&self.ui_state, lc::ACTIVE), &tabs::memo(&self.ui_state, lc::PRESETS), &self.scope())
     }
 
     /// 条件を替えて読み直す（表ごとに覚える）。
     pub(super) fn set_conds(&mut self, fs: Vec<Value>, cx: &mut Cx) {
         self.cond.fs = fs;
         self.cond.sure = None;
-        let all = lc::keep(&tabs::memo(&self.ui_state, lc::ACTIVE), &self.table, &self.cond.fs);
+        let all = lc::keep(&tabs::memo(&self.ui_state, lc::ACTIVE), &self.scope(), &self.cond.fs);
         memo::set(cx, &mut self.ui_state, lc::ACTIVE, &all);
         self.reload(cx);
     }
@@ -217,7 +217,7 @@ impl ListView {
         let key = if made { "" } else { &key };
         let given = [("table", self.table.as_str()), which, ("key", key), ("search", &self.search), ("filters", &but)];
         let q = crate::api::q(&given.into_iter().filter(|x| !x.1.is_empty()).collect::<Vec<_>>());
-        let task = api(cx).send_keep(cx, "GET", "/api/lotlist/slicer", q, Value::Null);
+        let task = api(cx).send_keep(cx, "GET", &self.src.path("/slicer"), q, Value::Null);
         let want = column.to_string();
         cx.spawn(async move |this, cx| {
             let got = task.await;
@@ -247,7 +247,7 @@ impl ListView {
     pub(super) fn cond_at(&self, key: &str) -> Point<Pixels> {
         let b = self.scroll.bounds();
         let i = self.cols.iter().position(|c| c.key == key).unwrap_or(0);
-        let before = self.cols[..i].iter().map(|c| c.width).sum::<f32>();
+        let before = self.cols[..i].iter().map(|c| c.width).sum::<f32>() * self.big();
         let x = if i < self.still() { before } else { before + self.scroll.offset().x.as_f32() };
         point(b.left() + px(x.clamp(0., (b.size.width.as_f32() - 40.).max(0.))), b.top() + px(2.))
     }
@@ -435,7 +435,7 @@ impl ListView {
             let say = if self.pivoting() {
                 "条件は、［一覧］の見出しの下の ▾ か、右の［スライサー］で付けます"
             } else {
-                "見出しの下の ▾ から、値や条件で絞れます"
+                "見出しの下の ▾ から、値や条件で絞れます ・ 行をダブルクリックするとカード"
             };
             let tip = line(say).text_size(u(12.5)).text_color(hex(pal::MUTED));
             return d.child(tip, None).done();
@@ -524,6 +524,10 @@ impl ListView {
         let win = window.viewport_size().height.as_f32();
         let high = (win - at.y.as_f32()).max(476.).min(win);
         let close = cx.listener(|me, e: &MouseDownEvent, w, cx| {
+            // 比べ方の並びを浮かべている間は、並びだけが閉じる
+            if me.cond.pop.as_ref().is_some_and(|p| p.0.sel.is_some()) {
+                return;
+            }
             me.cond.shut = me.cond.pop.as_ref().map(|p| (p.0.column.clone(), e.position));
             me.cond_close(w, cx)
         });

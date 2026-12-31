@@ -1,10 +1,12 @@
-//! 画面の根（段 G1）: 見出し帯（名前・版・タブ・状態の札）と、選んだ画面（段 G1 はダッシュボード）。
+//! 画面の根: 見出し帯（名前・版・タブ・状態の札）と、選んだ画面（ダッシュボードか、元ごとの一覧）。
 //!
 //! 見出し帯は /api/build・/api/config・/api/sources・/api/access/me・/api/ui-state（と窓の /__desktop/install）を読んでから組む（権限〈me〉を読む前にデータ元だけで
 //! 組むと、ひとときマスタのタブだけが出る形になる。今の画面の読み込みの途中の形と同じ物を出さない）。
 
 use crate::api::{api, Res};
+use crate::memo;
 use crate::model::screen::{self, HeadIn};
+use crate::model::source::{Sources, Src};
 use crate::shot::{self, Ask, To};
 use crate::theme::{fs, pal, u};
 use crate::view::dash::{Dashboard, OpenList};
@@ -17,14 +19,17 @@ use crate::widgets::hex;
 use gpui::prelude::*;
 use gpui::{div, Context, Entity, Window};
 use serde_json::Value;
+use std::collections::HashMap;
 
 pub struct Frame {
     pub input: HeadIn,
-    /// 選んだ画面（段 G1 はダッシュボードだけを移した）
+    /// 選んだタブの画面の鍵（dash・list・src:…・grp:…・mst）
     pub selected: String,
+    /// 見せている一覧の元（ダッシュボード・マスタの案内のときは空）
+    at: String,
     pub dash: Entity<Dashboard>,
-    /// 品質の一覧（初めて開くときに作る。タブを行き来しても、検索・並べ替え・送った所はそのまま）
-    pub list: Option<Entity<ListView>>,
+    /// 一覧（元ごと。初めて開くときに作る。タブを行き来しても、検索・並べ替え・送った所はそのまま）
+    lists: HashMap<String, Entity<ListView>>,
     /// どこにも焦点が無いときの置き場（キーを離した知らせを受ける）
     base: gpui::FocusHandle,
 }
@@ -55,16 +60,18 @@ impl Frame {
                     ui_state: it.next().flatten(),
                     install: it.next().flatten(),
                 };
+                me.tell_lists(cx);
                 cx.notify();
             });
         })
         .detach();
         let dash = cx.new(|cx| Dashboard::new(window, cx));
         cx.subscribe_in(&dash, window, |me, _, ev: &OpenList, window, cx| {
-            me.show("list", window, cx);
-            if let Some(l) = &me.list {
-                l.update(cx, |l, cx| l.open_drill(ev.0.clone(), cx));
-            }
+            let all = me.sources();
+            let Some(src) = all.src(&ev.0.source).or_else(|| (ev.0.source == "lot").then(Src::default)) else {
+                return crate::save::read(cx, false, "この明細は一覧で開けません", "データ元が見つかりません".into(), None);
+            };
+            me.open(src, window, cx).update(cx, |l, cx| l.open_drill(ev.0.clone(), cx));
         })
         .detach();
         cx.subscribe_in(&dash, window, |me, _, ev: &Ask, window, cx| {
@@ -87,7 +94,7 @@ impl Frame {
             }
         })
         .detach();
-        Self { input: HeadIn::default(), selected: "dash".into(), dash, list: None, base: handle }
+        Self { input: HeadIn::default(), selected: "dash".into(), at: String::new(), dash, lists: HashMap::new(), base: handle }
     }
 
     /// 画面かパネル 1 枚を画像に写す。
@@ -97,18 +104,68 @@ impl Frame {
         shot::take(ask, &head.name, screen, window.window_handle(), cx);
     }
 
+    fn sources(&self) -> Sources<'_> {
+        Sources { got: self.input.sources.as_ref(), me: self.input.me.as_ref() }
+    }
+
+    /// 見せている一覧。
+    pub fn list(&self) -> Option<&Entity<ListView>> {
+        self.lists.get(&self.at)
+    }
+
+    /// タブを押した先の一覧の元（一覧の画面でなければ None）。
+    fn target(&self, screen: &str) -> Option<Src> {
+        self.sources().open(screen, self.input.ui_state.as_ref().unwrap_or(&Value::Null))
+    }
+
+    /// 開ける画面か（計算・実績・スケジュールは、まだ移していない）。マスタが 1 つも無ければ案内を出す。
+    fn can(&self, screen: &str) -> bool {
+        matches!(screen, "dash" | "mst") || self.target(screen).is_some()
+    }
+
     /// 画面を替える（まだ移していない画面は替えない）。
     pub fn show(&mut self, screen: &str, window: &mut Window, cx: &mut Context<Self>) {
-        if screen == "list" && self.list.is_none() {
-            let list = cx.new(|cx| ListView::new(window, cx));
+        if !self.can(screen) {
+            return;
+        }
+        if let Some(src) = self.target(screen) {
+            self.open(src, window, cx);
+            return;
+        }
+        self.turn(String::new(), screen.into(), cx);
+        if screen == "dash" {
+            self.dash.update(cx, |d, cx| {
+                if d.input.ui_state.as_mut().is_some_and(|ui| memo::catch_up(cx, ui)) {
+                    cx.notify();
+                }
+            });
+        }
+    }
+
+    /// 見せる一覧とタブを替える。
+    fn turn(&mut self, at: String, selected: String, cx: &mut Context<Self>) {
+        (self.at, self.selected) = (at, selected);
+        for (id, l) in &self.lists {
+            l.update(cx, |l, cx| l.wake(*id == self.at, cx));
+        }
+        cx.notify();
+    }
+
+    /// 元の一覧を開く。
+    fn open(&mut self, src: Src, window: &mut Window, cx: &mut Context<Self>) -> Entity<ListView> {
+        let id = src.id.clone();
+        if !self.lists.contains_key(&id) {
+            let list = cx.new(|cx| ListView::new(src, window, cx));
             cx.subscribe_in(&list, window, |me, _, ev, window, cx| match ev {
                 Ev::Dash => me.show("dash", window, cx),
+                Ev::Go(screen) => me.pick(screen, window, cx),
+                Ev::Sources => me.reread(cx),
                 // 部品はどれも開いたときに覚えを読むので、開き直すのがいちばん確か（今の画面と同じ）
                 Ev::Reopen(words, back) => {
-                    me.list = None;
-                    me.show("list", window, cx);
-                    let undo = me.list.as_ref().zip(back.clone()).map(|(l, back)| {
-                        let l = l.downgrade();
+                    let Some(src) = me.list().map(|l| l.read(cx).src.clone()) else { return };
+                    me.lists.clear();
+                    let l = me.open(src, window, cx).downgrade();
+                    let undo = back.clone().map(|back| {
                         Box::new(move |cx: &mut gpui::App| {
                             let _ = l.update(cx, |l, cx| l.set_back(&back, cx));
                         }) as crate::save::Undo
@@ -117,13 +174,55 @@ impl Frame {
                 }
             })
             .detach();
-            self.list = Some(list);
+            self.lists.insert(id.clone(), list);
         }
-        self.selected = screen.to_string();
-        if let Some(l) = self.list.as_ref().filter(|_| screen == "list") {
-            l.update(cx, |l, cx| l.focus(window, cx));
+        let tab = self.sources().tab(&id);
+        self.tell_lists(cx);
+        self.turn(id.clone(), tab, cx);
+        let list = self.lists[&id].clone();
+        list.update(cx, |l, cx| l.focus(window, cx));
+        list
+    }
+
+    /// 2 段目の札を押した: その元を、グループの「最後に開いた元」に覚えて開く。
+    fn pick(&mut self, screen: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(src) = self.sources().src(if screen == "list" { "lot" } else { screen }) else { return };
+        let mut ui = self.input.ui_state.take().unwrap_or(Value::Null);
+        memo::catch_up(cx, &mut ui);
+        for (k, v) in self.sources().keep_open(&src, &ui) {
+            memo::set(cx, &mut ui, k, &v);
         }
-        cx.notify();
+        self.input.ui_state = Some(ui);
+        self.open(src, window, cx);
+    }
+
+    /// 一覧に、データ元の決まりを渡す。
+    fn tell_lists(&self, cx: &mut Context<Self>) {
+        let all = self.sources();
+        let can = all.got.is_some_and(|d| d["canEdit"] == true);
+        for (id, l) in &self.lists {
+            if let Some(src) = all.src(id) {
+                let bar = all.bar(&src);
+                l.update(cx, |l, cx| l.set_src(src, bar, can, cx));
+            }
+        }
+    }
+
+    /// データ元を読み直す（グループに入れたなど）。見せている元のタブが替わったら、選んだタブも移す。
+    fn reread(&mut self, cx: &mut Context<Self>) {
+        let task = api(cx).get(cx, "/api/sources", String::new());
+        cx.spawn(async move |this, cx| {
+            let Ok(got) = task.await else { return };
+            let _ = this.update(cx, |me, cx| {
+                me.input.sources = Some(got);
+                me.tell_lists(cx);
+                if !me.at.is_empty() {
+                    me.selected = me.sources().tab(&me.at);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     /// 見出し帯の見せる値。
@@ -140,16 +239,17 @@ impl Render for Frame {
         let on_tab: header::OnTab = std::rc::Rc::new(move |s, window, cx| {
             let _ = me.update(cx, |me, cx| me.show(s, window, cx));
         });
-        let side = match (self.selected.as_str(), &self.list) {
+        let side = match (self.selected.as_str(), self.list()) {
             ("dash", _) if self.dash.read(cx).drilling() => Side::Drill,
-            ("list", Some(l)) => {
+            (_, Some(l)) => {
                 let s = window.viewport_size();
                 l.read(cx).note_side((s.width.as_f32(), s.height.as_f32()))
             }
             _ => Side::Corner,
         };
-        let body = match (self.selected.as_str(), &self.list) {
-            ("list", Some(l)) => l.clone().into_any_element(),
+        let body = match (self.selected.as_str(), self.list()) {
+            (_, Some(l)) => l.clone().into_any_element(),
+            ("mst", _) => crate::view::no_master().into_any_element(),
             _ => self.dash.clone().into_any_element(),
         };
         div()
@@ -167,7 +267,7 @@ impl Render for Frame {
             .font_family(crate::theme::ui_font())
             .text_size(u(fs::MD))
             .text_color(hex(pal::INK))
-            .child(header::render(&h, &self.selected, w, window, on_tab))
+            .child(header::render(&h, (&self.selected, self.list().is_some()), w, window, on_tab, &|s| self.can(s)))
             .child(div().flex_1().min_h_0().child(body))
             .children(crate::view::saved::over(side, cx))
     }

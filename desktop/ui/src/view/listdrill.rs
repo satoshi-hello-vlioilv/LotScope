@@ -19,6 +19,8 @@ const MOST: usize = 50_000;
 /// どの数の元の行か。
 #[derive(Clone, Debug)]
 pub struct Drill {
+    /// 一覧の元（lot・src:キー）
+    pub source: String,
     pub table: String,
     /// 元の行の番号（JSON の字）と、その数
     rowids: String,
@@ -33,11 +35,11 @@ pub struct Drill {
 
 impl Drill {
     /// 明細の答えの 1 つの元（{name, table, rowids}）から。
-    pub fn new(part: &Value, panel: String, cell: String, value: String) -> Option<Self> {
+    pub fn new(source: &str, part: &Value, panel: String, cell: String, value: String) -> Option<Self> {
         let ids = part["rowids"].as_array()?;
         let ids = &ids[..ids.len().min(MOST)];
         let table = part["table"].as_str().unwrap_or("").to_string();
-        Some(Self { table, rowids: json!(ids).to_string(), n: ids.len(), panel, cell, value, of: None })
+        Some(Self { source: source.into(), table, rowids: json!(ids).to_string(), n: ids.len(), panel, cell, value, of: None })
     }
 
     pub(super) fn filter(&self) -> Value {
