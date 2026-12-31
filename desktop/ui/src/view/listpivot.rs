@@ -68,6 +68,8 @@ type Figs = (String, Vec<((f32, f32), Rc<(Body, String)>)>);
 /// 集計表の画面の状態。
 pub(super) struct Pane {
     pub(super) p: Pivot,
+    /// 組み方のプリセット（すぐに見る・組み方 ▾）
+    pub(super) kit: super::pvpreset::Kit,
     dnd: dnd::State,
     focus: gpui::FocusHandle,
     search: Entity<InputState>,
@@ -96,6 +98,8 @@ pub(super) struct Pane {
     pub(super) unknown: bool,
     /// カラムが着く前に選んだ図の形
     form: Option<String>,
+    /// カラムが着いたら値（字なら行）に置く列（計算列の窓の「集計表で値に置く」）
+    put: Option<String>,
     /// 形を選んで足した物の知らせ（次に組み替えるまで出す）と、低い窓で値の計算の段を開いているか
     said: String,
     band: bool,
@@ -137,8 +141,10 @@ impl Pane {
             st
         };
         let exprs = (0..crate::model::compose::LIST_MEASURES).map(&mut expr).collect();
+        let kit = super::pvpreset::Kit::new(window, cx);
         Self {
             p: Pivot::default(),
+            kit,
             dnd: dnd::State::default(),
             focus: cx.focus_handle(),
             search,
@@ -157,6 +163,7 @@ impl Pane {
             asked: false,
             unknown: false,
             form: None,
+            put: None,
             said: String::new(),
             band: false,
             sent: Default::default(),
@@ -340,13 +347,13 @@ impl ListView {
         self.pivot_load();
     }
 
-    fn pivot_keep(&mut self, cx: &mut Cx) {
+    pub(super) fn pivot_keep(&mut self, cx: &mut Cx) {
         let all = self.pivot.p.keep(&tabs::memo(&self.ui_state, KEY));
         memo::set(cx, &mut self.ui_state, KEY, &all);
     }
 
     /// 知らせ（件数の行に出す）。
-    fn pivot_say(&mut self, m: &str, cx: &mut Cx) {
+    pub(super) fn pivot_say(&mut self, m: &str, cx: &mut Cx) {
         if !m.is_empty() {
             self.tell(m, cx);
         }
@@ -358,8 +365,13 @@ impl ListView {
         (self.pivot.p.on && !self.pivot.said.is_empty()).then_some(self.pivot.said.as_str())
     }
 
+    /// 集計表の上に出す知らせ（次に組み替えるまで残る）。
+    pub(super) fn pivot_note(&mut self, t: &str) {
+        self.pivot.said = t.into();
+    }
+
     /// 組み方が替わった: 覚えて、少し待ってから集計し直す（続けて押すと 1 回にまとまる）。
-    fn pivot_changed(&mut self, cx: &mut Cx) {
+    pub(super) fn pivot_changed(&mut self, cx: &mut Cx) {
         // 打ちかけの式を責めるまでの待ちは、その値の物（値を外すと、隣の値の誤りになった）
         self.pivot.bad = None;
         self.pivot.said.clear();
@@ -383,7 +395,7 @@ impl ListView {
     }
 
     /// 表示名（一覧の見出しと同じ）。
-    fn label_of(&self) -> impl Fn(&str) -> String {
+    pub(super) fn label_of(&self) -> impl Fn(&str) -> String {
         let l = self.layout();
         move |c: &str| l.label(c).to_string()
     }
@@ -398,6 +410,7 @@ impl ListView {
             self.pivot.p.busy = self.pivot.p.has_rows();
             return;
         }
+        self.kit_read(false, cx);
         self.pivot.asked = true;
         self.pivot.seq += 1;
         self.pivot.p.busy = self.pivot.p.has_rows();
@@ -418,6 +431,27 @@ impl ListView {
     pub(super) fn pivot_fresh(&mut self, cx: &mut Cx) {
         if self.pivot.sent.0 != self.pivot_sig() {
             self.pivot_ask(Duration::ZERO, cx);
+        }
+    }
+
+    /// 計算列の窓の「集計表で値に置く」: 集計表へ移り、カラムが着いたら置く。
+    pub(super) fn pivot_use(&mut self, col: String, cx: &mut Cx) {
+        self.pivot.put = Some(col);
+        self.pivot_do(Do::See(true), cx);
+    }
+
+    fn pivot_placed(&mut self, cx: &mut Cx) {
+        let Some(col) = self.pivot.put.take() else { return };
+        let (lot, label) = (self.lot.clone(), self.label_of());
+        match self.pivot.p.place(&col, &lot, &label) {
+            Ok(said) => {
+                self.pivot_changed(cx);
+                self.pivot_say(&said, cx);
+            }
+            Err(why) => {
+                self.pivot_say(&why, cx);
+                self.pivot_note(&why);
+            }
         }
     }
 
@@ -450,6 +484,8 @@ impl ListView {
                             let label = me.label_of();
                             me.pivot.p.set_fields(&d, &me.cond.dates, &label, me.pivot_calc().as_ref());
                             me.pivot.p.sig = sig;
+                            me.kit_fit(cx);
+                            me.pivot_placed(cx);
                         }
                         other => me.pivot.p.comp.err = words(other, "カラムを読めませんでした"),
                     }
@@ -460,6 +496,8 @@ impl ListView {
                 });
             })
             .detach();
+        } else {
+            self.pivot_placed(cx);
         }
         if !self.pivot.p.has_rows() {
             (self.pivot.p.answer, self.pivot.p.shown) = (None, None);
@@ -516,6 +554,7 @@ impl ListView {
         if let Some(d) = self.pivot.p.comp.fields.take() {
             let calc = self.pivot_calc();
             self.pivot.p.set_fields(&d, &self.cond.dates.clone(), &label, calc.as_ref());
+            self.kit_fit(cx);
         }
         self.pivot.turn += 1;
         // 計算列が増えた・式が替わったときだけ、カラムから読み直す（打っている間は待つ）
@@ -601,6 +640,7 @@ impl ListView {
             Do::BinAuto => self.pivot_bin(None, cx),
             Do::Pick => {
                 p.pick = !p.pick;
+                self.kit_esc();
                 cx.notify();
             }
             Do::Band(on) => {
@@ -639,6 +679,7 @@ impl ListView {
         }
         let p = &mut self.pivot.p;
         let shut = std::mem::take(&mut p.pick) || p.comp.sel.take().is_some();
+        let shut = shut || self.kit_esc();
         if shut {
             cx.notify();
         }
@@ -647,6 +688,8 @@ impl ListView {
 
     /// 式の欄を、いまの組み方の式にそろえる（打っている欄・読めない字の欄はそのまま）。
     pub(super) fn pivot_sync(&mut self, window: &mut Window, cx: &mut Cx) {
+        // 一覧へ移っても、待たせた書き込みは進める
+        self.kit_sync(window, cx);
         if !self.pivot.p.on {
             return;
         }
@@ -710,6 +753,7 @@ impl ListView {
         let kept = self.pivot.made.borrow();
         let s = kept.1.last().map(|x| &x.1).filter(|_| self.pivot.p.shown.is_some());
         let mut v = json!(self.pivot_vm(s.map_or((0, 0), |s| s.size)));
+        v["kit"] = json!(self.kit_vm());
         if let Some(s) = s {
             let heads: Vec<_> = s.t.heads.iter().map(|h| [h.text.clone(), h.small.clone()]).collect();
             let row = |(r, cells): (&crate::model::ptable::Row, &Vec<(usize, crate::model::ptable::Cell)>)| {
@@ -798,11 +842,15 @@ impl ListView {
             let shut = foldable.then(|| press(ghost_btn("畳む ▴").h(u(26.)), "pv-band", Do::Band(false), cx));
             d.children(shut.map(|x| (x, Some("pv-band".into())))).done()
         });
-        let out = if v.empty { empty_box().into_any_element() } else { self.pivot_figures(sheet.as_deref(), &v, window, cx) };
+        let out = if v.empty {
+            empty_box().children(self.kit_big(cx)).into_any_element()
+        } else {
+            self.pivot_figures(sheet.as_deref(), &v, window, cx)
+        };
         let main = Row::new(div().flex().flex_col().flex_1().min_w_0().h(u(h)).gap(u(SPACE)))
             .child(self.pivot_sentence(&v, main_w, window, cx), None)
             .children(band.map(|b| (b, None)))
-            .child(self.pivot_forms(&v, main_w, on(&self.pivot.bin, cx), cx), None)
+            .child(self.pivot_forms(&v, main_w, on(&self.pivot.bin, cx), window, cx), None)
             .children(self.pivot_said().map(|t| {
                 let brief = pivot::brief_said(t, &|x| text_w(window, x, 12.5, false) + 26. <= main_w);
                 let full = t.to_string();
@@ -920,7 +968,7 @@ impl ListView {
     }
 
     /// グラフの段（形・グラフにする値・右に数値ラベルと月）。表だけのときも同じ所に出す。
-    fn pivot_forms(&self, v: &Vm, main_w: f32, ring: bool, cx: &mut Cx) -> Div {
+    fn pivot_forms(&self, v: &Vm, main_w: f32, ring: bool, window: &Window, cx: &mut Cx) -> Div {
         let btn = div()
             .flex()
             .items_center()
@@ -943,8 +991,12 @@ impl ListView {
             let at = div().absolute().left_0().bottom(u(-2.));
             at.child(drop_list(30., self.pivot_picks(&v.picks, main_w.min(860.), cx), 2))
         });
+        // 狭い窓では頭の字を省き、すぐに見るの札に幅を渡す（図の絵と形の名で分かる）
+        let head = main_w >= 1000.;
         let mut d = Row::new(div().flex().flex_none().items_center().gap(u(12.)).h(u(32.)))
-            .child(div().flex_none().text_size(u(12.5)).font_weight(FontWeight::BOLD).text_color(hex(pal::H_META)).child("グラフ"), None)
+            .children(head.then(|| {
+                (div().flex_none().text_size(u(12.5)).font_weight(FontWeight::BOLD).text_color(hex(pal::H_META)).child("グラフ"), None)
+            }))
             .child(btn.children(pop), None);
         if let Some((i, names)) = &v.at {
             let label = div().flex_none().text_size(u(12.5)).text_color(hex(pal::H_META)).child("グラフにする値");
@@ -960,6 +1012,18 @@ impl ListView {
                 d = d.child(press(ghost_btn("自動に戻す").h(u(28.)), "pv-binauto", Do::BinAuto, cx), Some("pv-binauto".into()));
             }
         }
+        // すぐに見るの札は、この段のほかの物の残りに入るだけ
+        let w = |t: &str| text_w(window, t, 12.5, true);
+        let form = w(&v.chart.n) * 1.05 + if v.bars { w("（縦棒）") } else { 0. } + 17. + 11. + 12. + 24.;
+        let at = v.at.as_ref().map_or(0., |(i, ns)| w("グラフにする値") + w(&ns[*i]).min(190.) + 34. + 24.);
+        let bin = v.bin.map_or(0., |(_, auto)| w("区間の幅") + 84. + 36. + if auto { w("自動") } else { w("自動に戻す") + 28. });
+        let opts = v.labels.map_or(0., |_| w("数値ラベル") + 32.) + v.split.map_or(0., |_| w("月で区切る") + 32.);
+        let months = v.months.as_ref().map_or(0., |m| {
+            let now = m.list.iter().find(|x| x.0 == m.cur).map_or("", |x| x.1.as_str());
+            w(now) + 34. + 64. + 12.
+        });
+        let room = main_w - if head { w("グラフ") + 12. } else { 0. } - 12. - form - at - bin - opts - months - 12.;
+        d = d.children(self.kit_bar(room, !head, window, cx).map(|b| (b, None)));
         d = d.child(div().flex_1(), None);
         if let Some(on) = v.labels {
             d = d.child(check(on, "数値ラベル", "labels", cx), Some("pv-opt=labels".into()));
@@ -1305,7 +1369,7 @@ impl ListView {
 }
 
 /// 読めなかった訳。
-fn words(got: crate::api::Res<Value>, or: &str) -> String {
+pub(super) fn words(got: crate::api::Res<Value>, or: &str) -> String {
     let t = match &got {
         Ok(d) => d["error"].as_str().unwrap_or("").to_string(),
         Err(e) => e.to_string(),

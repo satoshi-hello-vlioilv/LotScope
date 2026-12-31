@@ -160,14 +160,14 @@
   }
   /** 当てる（p は役を当てはめた物: items()）。この表に無いカラムの段・値は外す（外した物を知らせる）。行の段が 1 つも残らなければ当てない */
   function applyPreset(p, { quiet = false } = {}) {
-    const b = p.body || {}, ok = (c) => !!c && (c.startsWith("@") ? host.isWork() || c === "@lots" || c === "@count" : !!fieldOf(c));
+    const b = p.body || {}, ok = (c) => !!c && (c.startsWith("@") ? host.isWork() || c === "@lots" || c === "@count" : !!fieldOf(c) && !fieldOf(c).error);
     const lost = [...p.missing];
     const keep = (list) => (list || []).filter((d) => (ok(d.column) ? true : (d.column && lost.push(host.label(d.column)), false)));
     const rows = keep(b.rows), cols = keep(b.cols);
     const measures = (b.measures || []).filter((m) => (m.agg === "count" || m.agg === "lots" || ok(m.column) ? true : (m.column && lost.push(host.label(m.column)), false)));
-    if (!rows.length) { host.toast(`組み方「${p.name}」の行の段（${lost.join("・") || "—"}）がこの表に無いので、当てられません`); return false; }
+    if (!rows.length) { host.toast(`組み方「${p.name}」の行の段（${[...new Set(lost)].join("・") || "—"}）がこの表に無いので、当てられません`); return false; }
     save({ ...bodyOf({ ...blank(), ...b }), rows, cols, measures, month: "", preset: p.id });
-    if (lost.length) host.toast(`組み方「${p.name}」を当てました。この表に無い ${lost.join("・")} は外しました`);
+    if (lost.length) host.toast(`組み方「${p.name}」を当てました。この表に無い ${[...new Set(lost)].join("・")} は外しました`);
     else if (!quiet) host.toast(`組み方「${p.name}」を当てました`);
     refresh(true);
     return true;
@@ -753,13 +753,15 @@
       const keys = Array.from({ length: Math.max(1, m.nr) }, (_, lv) => (r.type === "grand" ? (lv ? "" : "総計") : r.type === "sub" ? (lv < r.path.length ? m.lab(lv, r.path[lv]) : lv === r.path.length ? "小計" : "") : m.nr ? m.lab(lv, r.path[lv]) : "（全体）"));
       return keys.concat(m.cols.flatMap((c) => d.measures.map((_, j) => m.value(r, c, j))));
     });
-    const cond = [["項目", "内容"], ["集計", `${d.dims.rows.map(dimName).join(" ＞ ")}ごとに、${d.dims.cols.map(dimName).join(" ＞ ") || "（列なし）"}別の${d.measures.map(measName).join("・")}`],
-      ["数えた行", `${d.count.toLocaleString()} 行`], ...(d.month ? [["月", `${monthName(d.month)}だけ`]] : []), ...host.conditions()];
+    // 種類が多くて切った表は、Excel を見る人にも分かるようにする
+    const cut = [["rows", "行", "2,000"], ["cols", "列", "120"]].filter(([k]) => d.truncated && d.truncated[k]);
+    const cond = [["集計", `${d.dims.rows.map(dimName).join(" ＞ ")}ごとに、${d.dims.cols.map(dimName).join(" ＞ ") || "（列なし）"}別の${d.measures.map(measName).join("・")}`],
+      ["数えた行", `${d.count.toLocaleString()} 行`], ...(d.month ? [["月", `${monthName(d.month)}だけ`]] : []),
+      ...cut.map(([k, n, most]) => [`出していない${n}`, `${n}は ${d.truncated[k].toLocaleString()} 種類のうち先頭 ${most} 種類だけ`]), ...host.conditions(), ["出力した日時", window.LotListExport.when()]];
     // 桁を決めた値の列は、その桁の表示形式で書く（値は丸めない。版 3.50.1）
     const digits = Array(Math.max(1, m.nr)).fill(null).concat(m.cols.flatMap(() => d.measures.map((x) => (x.dec == null ? null : x.dec))));
-    const bytes = await window.XlsxWriter.build([{ name: "集計", rows: [head, ...rows], header: true, digits }, { name: "出力の条件", rows: cond, header: true }]);
-    const p = (n) => String(n).padStart(2, "0"), t = new Date();
-    TPA.download(new Blob([bytes], { type: window.XlsxWriter.MIME }), `${host.fileStem()}_集計_${t.getFullYear()}${p(t.getMonth() + 1)}${p(t.getDate())}_${p(t.getHours())}${p(t.getMinutes())}.xlsx`);
+    const bytes = await window.XlsxWriter.build([{ name: "集計", rows: [head, ...rows], header: true, digits }, { name: "出力の条件", rows: cond, header: false }]);
+    TPA.download(new Blob([bytes], { type: window.XlsxWriter.MIME }), `${host.fileStem()}_集計_${window.LotListExport.stamp()}.xlsx`);
   }
 
   /* ---- 一覧から ---- */
@@ -786,9 +788,10 @@
     let s = st();
     // 行が空なら、種類の少ない列（無ければ日付の列）を行に置く（行が無いと集計表は何も出さない）
     if (!s.rows.length && f.numeric) { const r = roles().$few1 || roles().$date; if (r) { save({ rows: [{ column: r, part: defaultPart(r) }] }); s = st(); } }
-    if (f.numeric) { if (!s.measures.some((m) => m.column === col)) { if (s.measures.length >= MAX_MEASURES) save({ measures: s.measures.slice(1) }); addMeasure({ agg: "sum", column: col }); } else refresh(true); }
+    let out = "";
+    if (f.numeric) { if (!s.measures.some((m) => m.column === col)) { if (s.measures.length >= MAX_MEASURES) { out = `（値は ${MAX_MEASURES} つまでなので「${measName(s.measures[0])}」を外しました）`; save({ measures: s.measures.slice(1) }); } addMeasure({ agg: "sum", column: col }); } else refresh(true); }
     else if (!s.rows.some((d) => d.column === col)) addDim("rows", col); else refresh(true);
-    host.toast(f.numeric ? `「${host.label(col)}」の合計を値に置きました` : `「${host.label(col)}」を行に置きました`);
+    host.toast(f.numeric ? `「${host.label(col)}」の合計を値に置きました${out}` : `「${host.label(col)}」を行に置きました`);
   }
   window.LotListPivot = { mount, refresh, sync, on: isOn, stateOf, setState, useCalc, _buildModel: buildModel,
     _items: () => items().map((p) => ({ id: String(p.id), name: p.name, scope: p.scope, builtin: !!p.builtin, chart: (p.body || {}).chart, missing: p.missing })),

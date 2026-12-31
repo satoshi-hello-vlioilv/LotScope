@@ -61,6 +61,8 @@ pub mod pivot;
 pub mod plot;
 pub mod pop;
 pub mod ptable;
+pub mod pvexport;
+pub mod pvpreset;
 pub mod ruled;
 pub mod rules;
 pub mod screen;

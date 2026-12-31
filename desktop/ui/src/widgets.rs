@@ -950,6 +950,14 @@ fn drop_at(h: f32, list: impl IntoElement, priority: usize, right: bool) -> AnyE
     .into_any_element()
 }
 
+/// 右の端と上の端（窓の中の位置）を決めて浮かべる（開いたボタンの幅が変わっても動かない）。
+pub fn drop_from(at: (f32, f32), list: impl IntoElement, priority: usize) -> AnyElement {
+    let at = point(u(at.0), u(at.1 + 2.));
+    deferred(anchored().position(at).anchor(Anchor::TopRight).snap_to_window_with_margin(px(8.)).child(list))
+        .with_priority(priority)
+        .into_any_element()
+}
+
 /// 選びの 1 行（いま選んでいる物は藍緑の地と ✓）。
 pub fn select_opt(label: impl Into<SharedString>, on: bool) -> Div {
     let d = div().flex().items_center().gap(u(6.)).min_h(u(26.)).px(u(10.)).text_size(u(13.)).hover(|s| s.bg(hex(pal::LL_PALE)));

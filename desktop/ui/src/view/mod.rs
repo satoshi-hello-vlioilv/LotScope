@@ -36,6 +36,7 @@ mod plot;
 pub mod pop;
 pub mod ptable;
 pub mod pvparts;
+mod pvpreset;
 pub mod saved;
 pub mod spanel;
 pub mod table;

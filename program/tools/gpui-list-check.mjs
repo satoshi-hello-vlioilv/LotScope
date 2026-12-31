@@ -92,7 +92,10 @@ const gOf = (v) => ({ count: v.count, fresh: clock(v.fresh[0]), table: v.table, 
 const pivotOf = (p) => ({ fields: p.fields.Rows.rows.map((r) => `${r.name}|${r.sub}|${["行", "列", "値"].filter((_, i) => r.btns[i] != null).map((w, _, l) => `${w}${r.btns[["行", "列", "値"].indexOf(w)] ? "*" : ""}`).join("")}`),
   sent: [p.sent.rows.map((c) => [c.name, c.part].filter(Boolean).join(" ")), p.sent.cols.map((c) => [c.name, c.part].filter(Boolean).join(" ")), p.sent.vals.map((c) => [c.name, c.agg].filter(Boolean).join(" "))], swap: p.sent.swap, sub: p.sub, grand: p.grand, clear: p.clear,
   band: (p.band?.items || []).map((x) => [x.name, x.bad || (x.out ? `${x.out.before}→${x.out.after}` : ""), x.quick || "", x.dec == null ? "" : String(x.dec)]), chart: p.chart.n, picks: p.picks.map(([g, l]) => `${g}: ${l.map((x) => `${x.form.n}${x.form.on ? "*" : ""}${x.fit ? " 向く" : ""}`).join("・")}`),
-  at: p.at && p.at[1][p.at[0]], labels: p.labels, bin: p.bin && [String(p.bin[0]), p.bin[1]], split: p.split, months: p.months && { cur: p.months.list.find((x) => x[0] === p.months.cur)[1], n: p.months.list.length, prev: p.months.prev != null, next: p.months.next != null }, notes: p.notes, empty: p.empty, hint: p.hint, table: p.table ?? null });
+  at: p.at && p.at[1][p.at[0]], labels: p.labels, bin: p.bin && [String(p.bin[0]), p.bin[1]], split: p.split, months: p.months && { cur: p.months.list.find((x) => x[0] === p.months.cur)[1], n: p.months.list.length, prev: p.months.prev != null, next: p.months.next != null }, notes: p.notes, empty: p.empty, hint: p.hint, table: p.table ?? null, ...kitOf(p.kit) });
+/** すぐに見るの札（当てた * ・変えた ~・使えない x・最初に当てる ★）と「組み方」のボタン・開いた面の節 */
+const kitOf = (k) => (k ? { quick: k.chips.map((c) => `${c.name}${c.star ? "★" : ""}${c.off ? "x" : { on: "*", moved: "~" }[c.mark] || ""}`), kit: `${k.name}${k.on ? "*" : k.name ? "（変えた）" : ""}`,
+  kits: k.secs.map((s) => [s.lines.map((l) => `${l.pin ? "☑" : "☐"}${l.name}${l.star}|${ends(l.inside)}${l.now ? "*" : ""}${l.off ? "x" : ""}${l.edit ? " 直せる" : ""}`), s.lines.length ? "" : s.empty.replace("右で", "下で")]) } : {});
 
 /** Web の印（GPUI の押せる物の名前 → 今の画面の要素） */
 const sel = (name) => {
@@ -142,7 +145,9 @@ const inPivot = (name) => {
   const [k, v = ""] = name.split(/=(.*)/s), [role, i] = v.split(":"), q = JSON.stringify(v), at = v.split(/\|(.*)/s), chip = (r) => `.pv-slot[data-role=${r}] .pv-chip`;
   return { "pv-view": `[data-pv-view=${q}]`, "pv-add": `#lotListScreen [data-pv-add=${at[0]}][data-col=${JSON.stringify(at[1] ?? "")}]`, "pv-x": `[data-pv-x=${role}][data-i="${i}"]`, "pv-mx": `[data-pv-mx="${v}"]`, "pv-swap": "[data-pv-swap]", "pv-clear": "[data-pv-clear]", "pv-opt": `[data-pv-opt=${v}]`,
     "pv-part": `[data-pv-part=${role}][data-i="${i}"]`, "pv-agg": `[data-pv-agg="${v}"]`, "pv-month": "[data-pv-month]", "pv-mprev": '[data-pv-mstep="-1"]', "pv-mnext": '[data-pv-mstep="1"]', "pv-at": "[data-pv-chartat]", "pv-pick": "#llPvChartBtn", "pv-binw": "#llPivot [data-pv-binw]", "pv-binauto": "#llPivot [data-pv-binauto]", "pv-form": `[data-pv-chart=${q}]`, "pv-search": "#llPvSearch",
-    "pv-slot": `.pv-slot[data-role=${v}]`, "pv-chip": `:nth-match(${chip(role)}, ${+i + 1})`, "pv-f": `.pv-f[data-dnd-col=${q}]`, "pc-in": `#llPvHead [data-pc-in="${v}"]`, "pc-q": `#llPvHead [data-pc-qi="${role}"][data-pc-q=${JSON.stringify(i ?? "")}]`, "pc-dec": `#llPvHead [data-pc-di="${role}"][data-pc-dec="${i}"]` }[k] || null;
+    "pv-slot": `.pv-slot[data-role=${v}]`, "pv-chip": `:nth-match(${chip(role)}, ${+i + 1})`, "pv-f": `.pv-f[data-dnd-col=${q}]`, "pv-quick": `.pv-bar [data-pv-quick=${q}]`, "pv-qpick": "#llPvPreset", "pv-papply": `[data-pv-papply=${q}]`, "pv-pin": `[data-pv-pin=${q}]`, "pv-pstd": `[data-pv-pstd=${q}]`, "pv-pover": `[data-pv-pover=${q}]`, "pv-pren": `[data-pv-pren=${q}]`, "pv-pdel": `[data-pv-pdel=${q}]`,
+    "pv-pnew": "#llPvPName", "pv-psave": "[data-pv-psave]", "pv-pscope": `[name=llPvPScope][value=${q}]`, "pv-pquick": "#llPvPQuick", "pv-pfirst": "#llPvPStd", "pv-qleft": `[data-pv-qmove=${q}][data-d="-1"]`, "pv-qright": `[data-pv-qmove=${q}][data-d="1"]`, "pv-qreset": "[data-pv-qreset]", lcFxPivot: "#lcFxPivot",
+    "pc-in": `#llPvHead [data-pc-in="${v}"]`, "pc-q": `#llPvHead [data-pc-qi="${role}"][data-pc-q=${JSON.stringify(i ?? "")}]`, "pc-dec": `#llPvHead [data-pc-di="${role}"][data-pc-dec="${i}"]` }[k] || null;
 };
 /** 「表示列」の窓の変換表の帯 */
 const inConv = (name) => { const [k, v] = name.split(/=(.*)/s); return { lcConvGo: "#lcConv [data-cv-apply]", lcConvMore: "#lcConv [data-cv-more]", lcCv: `#lcConv [data-cv-pick=${JSON.stringify(v ?? "")}]` }[k] || null; };
@@ -197,6 +202,8 @@ async function drag(page, rest, hold) {
   await sleep(400);   // 今の画面は、幅を放してから 0.3 秒後に確かめる
 }
 const calm = async (page) => { await sleep(400); await answered(page); await page.waitForFunction(() => !document.querySelector("#lotListScreen.is-loading") && !document.querySelector(".vf-pop .vf-wait"), null, { timeout: 30000 }); await sleep(150); };
+/** 組み方の中身: 今の画面は行と形だけ、新しい画面は列と値も言うので、はじめ（行）と終わり（形）を比べる */
+function ends(x) { const p = x.split(/ [·・] /); return p.length > 1 ? `${p[0]}・${p.at(-1)}` : x; }
 /** 頁ごとの、書き出したファイル（名前と中身） */
 const SAVED = new Map();
 async function press(page, st) {
@@ -207,7 +214,8 @@ async function press(page, st) {
   if (kind === "dnd" || kind === "hold") { await drag(page, rest, kind === "hold"); await calm(page); return; }
   if (kind === "key") { await page.keyboard.press({ escape: "Escape", enter: "Enter", f2: "F2", up: "ArrowUp", left: "ArrowLeft", right: "ArrowRight", down: "ArrowDown", "alt+up": "Alt+ArrowUp", "alt+down": "Alt+ArrowDown", "shift+f10": "Shift+F10", "ctrl+pagedown": "Control+PageDown", "ctrl+pageup": "Control+PageUp", delete: "Delete", "shift+left": "Shift+ArrowLeft", "alt+shift+left": "Alt+Shift+ArrowLeft", "ctrl+z": "Control+z", "ctrl+s": "Control+s", "shift+ctrl+s": "Control+Shift+s" }[rest]); await calm(page); return; }
   const at = kind === "type" || kind === "ask" ? rest.lastIndexOf("=") : kind === "pick" ? rest.indexOf("|") : rest.length, name = rest.slice(0, at), text = rest.slice(at + 1);
-  const css = inPivot(name) || inConv(name) || sel(name) || inMenu(name) || inPreset(name) || inFilter(name) || inSlicer(name) || inGroup(name) || inMark(name) || inCard(name) || inCardEdit(name) || inSet(name);
+  // 集計表の Excel は、今の画面では集計表の段のボタン
+  const css = (name === "llExcelBtn" && (await page.locator("[data-pv-xlsx]:visible").count()) && "[data-pv-xlsx]") || inPivot(name) || inConv(name) || sel(name) || inMenu(name) || inPreset(name) || inFilter(name) || inSlicer(name) || inGroup(name) || inMark(name) || inCard(name) || inCardEdit(name) || inSet(name);
   if (/^dr=/.test(name)) await page.waitForSelector(css, { state: "attached", timeout: 60000 });
   if (!css || !(await page.locator(css).count())) throw new Error(`押す所「${st}」がありません`);
   const el = page.locator(css).first();
@@ -238,10 +246,15 @@ async function press(page, st) {
   await calm(page);
 }
 /** 今の画面の集計表・グラフ（見ていなければ null） */
-const pivotWeb = (page) => page.evaluate(() => {
+const pivotWeb = (page) => page.evaluate(`(() => { ${ends}; return (${pivotRead})(); })()`);
+function pivotRead() {
   const P = document.querySelector("#llPivot"), t = (e) => (e ? e.textContent.replace(/\s+/g, " ").trim() : ""), $ = (s) => P.querySelector(s), all = (s, r = P) => [...r.querySelectorAll(s)];
   if (!P || P.hidden || !$("#llPvHead")) return null;
   const chip = (c) => { const s = c.querySelector("select"); return [t(c.querySelector("b")), s ? s.selectedOptions[0].text : ""].filter(Boolean).join(" "); }, ck = (k) => $(`[data-pv-opt=${k}]`)?.checked ?? null, msg = $("#llPvMsg"), mo = $("[data-pv-month]"), at = $("[data-pv-chartat]"), pop = document.querySelector(".pv-cgrp") && [...document.querySelectorAll(".pv-cgrp")];
+  const pre = $("#llPvPreset"), box = document.querySelector("#llPvPresetPop"), has = (e, c) => e.classList.contains(c), said = (e) => t(e.querySelector("b")).replace(/ ?[★☆]$/, ""), star = (e) => t(e.querySelector(".pv-star"));
+  const secs = box ? [...box.querySelectorAll(".pv-psec")].slice(1, -1).map((h) => { const l = []; let n = h.nextElementSibling; for (; n && has(n, "pv-pi"); n = n.nextElementSibling) l.push(n); return [l, l.length ? "" : t(n)]; }) : [];
+  const kit = { quick: all(".pv-bar .pv-quick").map((b) => `${t(b.querySelector("span"))}${star(b)}${b.disabled ? "x" : has(b, "is-on") ? "*" : has(b, "is-moved") ? "~" : ""}`), kit: t(pre.querySelector(".pv-pname")).replace(/^: /, "") + (has(pre, "is-on") ? "*" : ""),
+    kits: secs.map(([l, none]) => [l.map((r) => `${r.querySelector("[data-pv-pin]").checked ? "☑" : "☐"}${said(r)}${star(r)}|${ends(t(r.querySelector("small")))}${has(r, "is-now") ? "*" : ""}${has(r, "is-miss") ? "x" : ""}${r.querySelector(".pv-pact") ? " 直せる" : ""}`), none]) };
   const T = $(".pv-table"), own = (e) => [...e.childNodes].filter((x) => x.nodeName !== "SMALL").map((x) => x.textContent).join("").trim();
   return { fields: all("#llPvFields .pv-f").map((f) => `${t(f.querySelector("b"))}|${t(f.querySelector("small") || f.querySelector(".fx-l .nw"))}|${all("button.pv-r", f).map((b) => t(b) + (b.classList.contains("on") ? "*" : "")).join("")}`),
     sent: ["rows", "cols", "vals"].map((r) => all(`.pv-slot[data-role=${r}] .pv-chip`).map(chip)), swap: !$("[data-pv-swap]").disabled, sub: ck("sub"), grand: ck("grand"), clear: !$("[data-pv-clear]").disabled,
@@ -249,8 +262,8 @@ const pivotWeb = (page) => page.evaluate(() => {
     picks: pop ? pop.map((g) => `${t(g.querySelector(".pv-cgn"))}: ${[...g.querySelectorAll(".pv-cbtn")].map((b) => `${t(b.querySelector("span"))}${b.classList.contains("on") ? "*" : ""}${b.querySelector("i, .pv-fit") ? " 向く" : ""}`).join("・")}`) : [],
     at: at ? at.selectedOptions[0].text : null, labels: ck("labels"), bin: !$("[data-pv-binw]") ? null : [$("[data-pv-binw]").value, $("[data-pv-binauto]").disabled], split: ck("split"), months: mo && { cur: mo.selectedOptions[0].text, n: mo.options.length, prev: !$('[data-pv-mstep="-1"]').disabled, next: !$('[data-pv-mstep="1"]').disabled },
     notes: msg.hidden ? [] : msg.innerHTML.split("<br>").map((x) => x.replace(/<[^>]*>/g, "").trim()), empty: !!$(".pv-empty"), hint: t($(".pv-hint")).replace(/ ・ [\d.,]+ ?ms$/, ""),
-    table: T && { heads: all("thead th", T).map((h) => [own(h), t(h.querySelector("small"))]), count: all("tbody tr", T).length, rows: all("tbody tr", T).slice(0, 30).map((r) => [...r.cells].map(t)) } };
-});
+    table: T && { heads: all("thead th", T).map((h) => [own(h), t(h.querySelector("small"))]), count: all("tbody tr", T).length, rows: all("tbody tr", T).slice(0, 30).map((r) => [...r.cells].map(t)) }, ...kit };
+}
 /** 今の画面の字。want は GPUI に見えている行の番号 */
 async function webOf(page, want, at) {
   const top = await page.evaluate(() => {

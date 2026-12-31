@@ -370,6 +370,18 @@ impl ListView {
         true
     }
 
+    /// 計算列を集計表の値に置く: 直した分を保存して窓を閉じ、集計表へ移る（式に誤りがあれば、窓に残る）。
+    fn use_in_pivot(&mut self, cx: &mut Cx) {
+        self.flush(cx);
+        let saved = self.saved_layout();
+        if self.panel.as_ref().is_some_and(|p| p.s.dirty(&saved)) && !self.save_panel(cx) {
+            return;
+        }
+        let Some(col) = self.panel.as_ref().and_then(|p| p.s.focus.clone()) else { return };
+        self.go(Then::Close, cx);
+        self.pivot_use(col, cx);
+    }
+
     /// 件数の段に、しばらく出す知らせ。
     pub fn tell(&mut self, words: impl Into<String>, cx: &mut Cx) {
         self.told = (words.into(), self.told.1 + 1);
@@ -1495,6 +1507,18 @@ impl ListView {
             state = state.child(say(turn.into(), pal::MUTED).flex_none(), None);
         }
         out = out.when(!plain || (!d.made && !k.expr.trim().is_empty()), |out| out.child(state.done()));
+        if d.made && k.mood == Mood::Good && !k.expr.trim().is_empty() {
+            let tip = "保存して窓を閉じ、集計表・グラフで、この列を値（数なら合計）か行（字・日付）に置きます";
+            let go = ghost_btn("集計表で値に置く")
+                .h(u(26.))
+                .flex_none()
+                .id("lc-fx-pivot")
+                .on_click(cx.listener(|me, _, _, cx| me.use_in_pivot(cx)));
+            let go = go.tooltip(move |w, cx| Tooltip::new(tip).build(w, cx));
+            let row = Row::new(div().flex().items_center().gap(u(10.)));
+            let row = row.child(say("集計表・グラフと、ダッシュボードのカラムにも並びます".into(), pal::MUTED).flex_1().min_w_0(), None);
+            out = out.child(row.child(go, Some("lcFxPivot".into())).done());
+        }
         if let Some(t) = bad.then_some(&k.expr).and_then(|t| cp::hint(t)) {
             out = out.child(say(t, pal::INK));
         }
