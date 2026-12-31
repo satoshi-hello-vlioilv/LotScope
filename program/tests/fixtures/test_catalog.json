@@ -4452,6 +4452,30 @@
   "desktop/ui/src/model/plot/flow.rs#all_day_lanes_are_counted": {
    "why": "版 3.221.0（GPUI の段 G4-2c）: 日のレーンがとても多くても、全部の日数を言う（空けて並べる日は 2,000 日までなので、その数で頭打ちになった）",
    "mutation": "版 3.221.0 に流した: 全部の日数を、空けて並べた数で頭打ちにする → all_day_lanes_are_counted が FAILED"
+  },
+  "desktop/ui/src/model/pivot.rs#a_made_column_is_placed": {
+   "why": "版 3.222.0（GPUI の段 G4-3）: 計算列を置く: 数は値（合計）・行が空なら種類の少ない列も入る。字は行。もう置いてある列は二重に置かない。読めない式と、段の上限は断る",
+   "mutation": "版 3.222.0 に流した: 値がいっぱいのとき、外した値を黙っている → a_made_column_is_placed が FAILED"
+  },
+  "desktop/ui/src/model/pvexport.rs#the_whole_table_goes_out_as_numbers": {
+   "why": "版 3.222.0（GPUI の段 G4-3）: 表の全部が数のまま入り、小計・総計・桁・切った知らせも残る",
+   "mutation": "版 3.222.0 に流した: 桁の書式を、行の見出しの分ずらさない → the_whole_table_goes_out_as_numbers が FAILED"
+  },
+  "desktop/ui/src/model/pvpreset.rs#roles_take_the_columns_of_the_table": {
+   "why": "版 3.222.0（GPUI の段 G4-3）: 組み込みの組み方の役は、いま見ている表の列に当てはまる。当てはまる列が無い役は、訳を言って使えなくする",
+   "mutation": "版 3.222.0 に流した: 当てはまらない役を、使えない訳に入れない → roles_take_the_columns_of_the_table が FAILED"
+  },
+  "desktop/ui/src/model/pvpreset.rs#what_the_table_lacks_is_dropped_and_said": {
+   "why": "版 3.222.0（GPUI の段 G4-3）: この表に無いカラムの段は外して知らせ、行の段が 1 つも残らなければ当てない",
+   "mutation": "版 3.222.0 に流した: 行と値の両方に置いた列の名を 2 回言う → what_the_table_lacks_is_dropped_and_said が FAILED"
+  },
+  "desktop/ui/src/model/pvpreset.rs#the_mark_follows_what_was_changed": {
+   "why": "版 3.222.0（GPUI の段 G4-3）: 当てたままなら印・変えたら「変えた」。値の計算を足しただけでは変えたと言わない（組み方は値の計算を持たない）",
+   "mutation": "版 3.222.0 に流した: 値の計算を足しただけで「変えた」と言う → the_mark_follows_what_was_changed が FAILED"
+  },
+  "desktop/ui/src/model/pvpreset.rs#the_quick_row_can_be_arranged": {
+   "why": "版 3.222.0（GPUI の段 G4-3）: すぐに見るの並び: 押すと終わりに足す・もう一度で外す。端からは動かさない",
+   "mutation": "版 3.222.0 に流した: 終わりの札を ▼ で先頭へ回す → the_quick_row_can_be_arranged が FAILED"
   }
  }
 }

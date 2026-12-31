@@ -338,6 +338,27 @@
   {"name": "集計表: 図 3 段のサンキー図", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|設備", "pv-add=rows|不良名", "pv-add=rows|調質", "pv-pick", "pv-form=sankey"]},
   {"name": "集計表: 図 サンキー図（行 → 列）", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|調質", "pv-add=cols|客先", "pv-pick", "pv-form=sankey"]},
   {"name": "集計表: 図 スイムレーン", "steps": ["tab=list", "pv-view=pivot", "pv-pick", "pv-form=swimlane"]},
-  {"name": "集計表: 図 スイムレーン（種類の列）", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|設備", "pv-add=cols|不良名", "pv-pick", "pv-form=swimlane"]}
+  {"name": "集計表: 図 スイムレーン（種類の列）", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|設備", "pv-add=cols|不良名", "pv-pick", "pv-form=swimlane"]},
+  {"name": "組み方: すぐに見るの札で当てる", "steps": ["tab=list", "pv-view=pivot", "pv-quick=b:pareto"]},
+  {"name": "組み方: 当てたあとに変えると、札が点線", "steps": ["tab=list", "pv-view=pivot", "pv-quick=b:pareto", "pv-add=rows|客先"]},
+  {"name": "組み方: 組み方の面を開く", "steps": ["tab=list", "pv-view=pivot", "pv-qpick"]},
+  {"name": "組み方: 行を入れて組み方の面を開く", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|設備", "pv-qpick"]},
+  {"name": "組み方: 面から当てる", "steps": ["tab=list", "pv-view=pivot", "pv-qpick", "pv-papply=b:week-heat"]},
+  {"name": "組み方: 面の ☑ で、すぐに見るから外す", "steps": ["tab=list", "pv-view=pivot", "pv-qpick", "pv-pin=b:pareto"]},
+  {"name": "組み方: すぐに見るの並びを替える", "steps": ["tab=list", "pv-view=pivot", "pv-qpick", "pv-qright=0"]},
+  {"name": "組み方: すぐに見るを全員の既定に戻す", "steps": ["tab=list", "pv-view=pivot", "pv-qpick", "pv-qright=0", "pv-qreset"]},
+  {"name": "組み方: 組み方に名前を付けて保存する", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|設備", "pv-qpick", "type:pv-pnew=設備ごと", "pv-psave"]},
+  {"name": "組み方: ★ を付けて保存する", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|設備", "pv-qpick", "type:pv-pnew=設備ごと", "pv-pfirst", "pv-psave"]},
+  {"name": "組み方: すぐに見るに出さずに保存する", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|設備", "pv-qpick", "type:pv-pnew=設備ごと", "pv-pquick", "pv-psave"]},
+  {"name": "組み方: 保存したあとに変えると、その組み方に「変えた」", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|設備", "pv-qpick", "type:pv-pnew=設備ごと", "pv-psave", "pv-qpick", "pv-pick", "pv-form=bar", "pv-qpick"]},
+  {"name": "組み方: 保存した組み方を最初に当てる", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|設備", "pv-qpick", "type:pv-pnew=設備ごと", "pv-psave", "pv-pstd=1"]},
+  {"name": "組み方: 組み方を上書きする", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|設備", "pv-qpick", "type:pv-pnew=設備ごと", "pv-psave", "pv-qpick", "pv-add=rows|客先", "pv-qpick", "pv-pover=1", "pv-pover=1"], "web": ["tab=list", "pv-view=pivot", "pv-add=rows|設備", "pv-qpick", "type:pv-pnew=設備ごと", "pv-psave", "pv-qpick", "pv-add=rows|客先", "pv-qpick", "ask:pv-pover=1="], "why": "今の画面は確かめを窓で聞く。新しい画面は同じボタンをもう一度押す"},
+  {"name": "組み方: 組み方を消す", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|設備", "pv-qpick", "type:pv-pnew=設備ごと", "pv-psave", "pv-pdel=1", "pv-pdel=1"], "web": ["tab=list", "pv-view=pivot", "pv-add=rows|設備", "pv-qpick", "type:pv-pnew=設備ごと", "pv-psave", "ask:pv-pdel=1="], "why": "今の画面は確かめを窓で聞く。新しい画面は同じボタンをもう一度押す"},
+  {"name": "組み方: 名前を替える", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|設備", "pv-qpick", "type:pv-pnew=設備ごと", "pv-psave", "pv-pren=1", "type:pv-pname=設備の件数", "key:enter"], "web": ["tab=list", "pv-view=pivot", "pv-add=rows|設備", "pv-qpick", "type:pv-pnew=設備ごと", "pv-psave", "ask:pv-pren=1=設備の件数"], "why": "今の画面は名前を窓で聞く。新しい画面はその行の欄に打つ"},
+  {"name": "組み方: 名前を打って、そのまま ★ を押す", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|設備", "pv-qpick", "type:pv-pnew=設備ごと", "pv-psave", "pv-pren=1", "type:pv-pname=設備の件数", "pv-pstd=1"], "web": ["tab=list", "pv-view=pivot", "pv-add=rows|設備", "pv-qpick", "type:pv-pnew=設備ごと", "pv-psave", "ask:pv-pren=1=設備の件数", "pv-pstd=1"], "why": "今の画面は名前を窓で聞く。新しい画面はその行の欄に打つ"},
+  {"name": "集計表で値に置く: 数の計算列（行は種類の少ない列が入る）", "steps": ["tab=list", "llColBtn", "lcMore", "file:列.json|{\"kind\":\"tpa-lotlist-column-layouts\",\"version\":1,\"savedAt\":\"2026-12-01T00:00:00.000Z\",\"items\":[{\"target\":\"lotlist:仕掛\",\"body\":{\"formulas\":{\"重量t\":\"round([重量] / 1000, 2)\",\"板厚区分\":\"if([板厚] >= 1, '厚', '薄')\"}}}]}", "lcImport", "lc-chip=calc", "lcn=重量t", "lcFxPivot"]},
+  {"name": "集計表で値に置く: 字の計算列は行に置く", "steps": ["tab=list", "llColBtn", "lcMore", "file:列.json|{\"kind\":\"tpa-lotlist-column-layouts\",\"version\":1,\"savedAt\":\"2026-12-01T00:00:00.000Z\",\"items\":[{\"target\":\"lotlist:仕掛\",\"body\":{\"formulas\":{\"重量t\":\"round([重量] / 1000, 2)\",\"板厚区分\":\"if([板厚] >= 1, '厚', '薄')\"}}}]}", "lcImport", "lc-chip=calc", "lcn=板厚区分", "lcFxPivot"]},
+  {"name": "集計表の Excel: 小計と総計のある表", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|設備", "pv-add=rows|不良名", "pv-add=cols|合金", "llExcelBtn"]},
+  {"name": "集計表の Excel: 重量の合計（全部の行）", "steps": ["tab=list", "pv-view=pivot", "pv-add=rows|発生日", "pv-add=vals|重量", "llExcelBtn"]}
  ]
 }

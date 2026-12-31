@@ -1371,8 +1371,11 @@ impl Render for ListView {
         }
         status = status.child(cols, Some("llColBtn".into()));
         if flat {
-            status = status.child(looks, None).child(self.excel_btn(chip("ll-excel"), narrow, cx), Some("llExcelBtn".into()));
+            status = status.child(looks, None);
         }
+        let excel = chip("ll-excel");
+        let excel = if flat { self.excel_btn(excel, narrow, cx) } else { self.pivot_excel_btn(excel, narrow, cx) };
+        status = status.child(excel, Some("llExcelBtn".into()));
 
         let pivot = if flat { None } else { Some(self.pivot_box((bw + 2., bh + 2.), window, cx)) };
         // 縦の送り棒の溝はいつも空けておく（件数で列の見える幅が替わらない）

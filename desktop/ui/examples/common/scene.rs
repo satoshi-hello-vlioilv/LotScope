@@ -205,6 +205,19 @@ pub fn reset_ui_state(b: &dyn ls_ui::Backend) {
     let r = b.call("POST", "/api/ui-state", "", &body);
     assert!(r.status < 400, "覚えの控えを消せません: {}", String::from_utf8_lossy(&r.body));
     reset_card_forms(b);
+    reset_pivot_presets(b);
+}
+
+/// 前の筋書きで保存した集計表の組み方と、すぐに見るの選びを消す。
+fn reset_pivot_presets(b: &dyn ls_ui::Backend) {
+    let r = b.call("GET", "/api/pivot-presets", "source=lot", b"");
+    let v: serde_json::Value = serde_json::from_slice(&r.body).unwrap_or_default();
+    for x in v["items"].as_array().into_iter().flatten().filter(|x| x["id"].is_number()) {
+        b.call("DELETE", &format!("/api/pivot-presets/{}", x["id"]), &format!("rev={}", x["rev"]), b"{}");
+    }
+    if v["quickCustom"] == true {
+        b.call("PUT", "/api/pivot-quick", "", br#"{"source":"lot","reset":true}"#);
+    }
 }
 
 /// 前の筋書きで置いた、一覧のカードの設計を消す（一覧の表は仕掛）。

@@ -891,6 +891,38 @@ pub fn tsv(p: &Value, d: &Value) -> String {
     grid.iter().map(|r| r.join("\t")).collect::<Vec<_>>().join("\r\n")
 }
 
+/// 表の全部を、Excel に入れる形で（今の画面の exportXlsx）: 見出しは 1 行に畳み、行の見出しは行ごとに書き、値は数のまま。
+pub fn values(p: &Value, d: &Value) -> (Vec<String>, Vec<Vec<Value>>) {
+    let f = Full::new(p, d);
+    let ms: Vec<String> = arr(&d["measures"]).iter().map(super::compose::meas_label).collect();
+    let words = |c: &Leaf| -> Vec<String> { c.path.iter().enumerate().map(|(i, k)| f.col_label(i, k)).collect() };
+    let top = |c: &Leaf| match c.kind {
+        Kind::Grand => "総計".to_string(),
+        Kind::Sub => format!("{} 小計", words(c).join(" / ")),
+        _ => words(c).join(" / "),
+    };
+    let mut head: Vec<String> = arr(&d["dims"]["rows"]).iter().map(|x| dim_name(x, p)).collect();
+    if head.is_empty() {
+        head.push(String::new());
+    }
+    for c in &f.cols {
+        let t = top(c);
+        head.extend(ms.iter().map(|m| if t.is_empty() { m.clone() } else { format!("{t} / {m}") }));
+    }
+    let name = |r: &Leaf, lv: usize| match (r.kind, r.path.get(lv)) {
+        (Kind::Grand, _) if lv == 0 => "総計".to_string(),
+        (Kind::All, _) if lv == 0 => "（全体）".to_string(),
+        (_, Some(k)) => f.row_label(lv, k),
+        (Kind::Sub, None) if lv == r.path.len() => "小計".into(),
+        _ => String::new(),
+    };
+    let line = |r: &Leaf| {
+        let names = (0..f.nr.max(1)).map(|lv| json!(name(r, lv)));
+        names.chain(f.cols.iter().flat_map(|c| (0..ms.len()).map(move |j| (c, j))).map(|(c, j)| f.value(r, c, j))).collect()
+    };
+    (head, f.rows.iter().map(line).collect())
+}
+
 /// コピーする字（設備ごとに並べた表は、設備の名前の行と表を順に。間は 1 行空ける）。
 pub fn copy(p: &Value, d: &Value) -> String {
     let one = |a: &Value| tsv(p, partial_mark(a, "\n").as_ref().unwrap_or(a));

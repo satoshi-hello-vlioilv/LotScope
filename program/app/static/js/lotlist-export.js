@@ -108,5 +108,5 @@
     b.setAttribute("aria-busy", String(busy));
   }
   function mount(h) { host = h; $("#llExcelBtn")?.addEventListener("click", run); paint(); }
-  window.LotListExport = { mount, run };
+  window.LotListExport = { mount, run, stamp, when };
 })();

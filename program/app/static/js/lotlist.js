@@ -2427,7 +2427,7 @@
       label: (c) => window.LotListColumns.label(layoutTarget(), c),
       dateColumns: () => S.dateColumns,
       workParams: () => { if (S.src.id !== "work") return {}; const c = window.LotListWork.conf(); return { basis: c.basis, start: c.start }; },
-      conditions: () => exportConditions().filter(([k]) => k !== "並べ替え"),
+      conditions: () => exportConditions().filter(([k]) => k !== "並べ替え" && !k.startsWith("色付け: ")),   // 集計表には並びも色付けも効かない
       fileStem: () => `${S.src.fileStem}_${S.src.place(S.table)}`.replace(/[\\/:*?"<>|]/g, "_"),
       toast: (m) => flash(m),
       onView: (on) => { root.classList.toggle("is-pivot", on); $("#llPivot").hidden = !on; },

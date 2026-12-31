@@ -226,6 +226,11 @@ impl Pivot {
         self.comp.err.clear();
     }
 
+    /// この表のカラム。
+    pub fn columns(&self) -> Vec<String> {
+        self.comp.all_fields().iter().filter(|f| !truthy(&f["error"])).map(|f| s(f, "column").to_string()).collect()
+    }
+
     /// 月で区切れるか（行の 1 段目が日の段）。
     pub fn can_month(&self) -> bool {
         self.rows().first().is_some_and(is_day)
@@ -336,6 +341,62 @@ impl Pivot {
         }
         self.preset = Value::Null;
         self.comp.pc_bad.clear();
+    }
+
+    /// 組み方を当てる（body は `pvpreset::body_of` の形・key は当てた組み方の印）。月の選びは外す。
+    pub fn wear(&mut self, body: &Value, key: &Value) {
+        self.comp.p["visual"] = body["chart"].clone();
+        for (k, v) in body.as_object().into_iter().flatten().filter(|x| x.0 != "chart") {
+            self.comp.p["body"][k] = v.clone();
+        }
+        self.comp.p["body"]["month"] = json!("");
+        self.comp.pc_bad.clear();
+        self.preset = key.clone();
+    }
+
+    /// 当てた組み方の印だけを替える（いまの形で保存した・上書きした）。
+    pub fn mark(&mut self, key: &Value) {
+        self.preset = key.clone();
+    }
+
+    /// 表の列を集計表に置く（一覧の「集計表で値に置く」。今の画面の useCalc）: 数の列は合計を値に・字の列は行に。
+    /// 行が空なら、種類の少ない列（無ければ日付の列）を行に置く（行が無いと集計表は何も出さない）。→ 知らせ（Err は置けない訳）。
+    pub fn place(&mut self, col: &str, lot: &str, label: &dyn Fn(&str) -> String) -> Result<String, String> {
+        let name = label(col);
+        if !self.comp.all_fields().iter().any(|f| s(f, "column") == col && !truthy(&f["error"])) {
+            return Err(format!("「{name}」は式が読めないので集計できません"));
+        }
+        let dim = |c: &str| json!({"column": c, "part": self.comp.default_part(c)});
+        let has = |xs: &[Value]| xs.iter().any(|x| s(x, "column") == col);
+        let (mut rows, mut ms) = (self.rows().to_vec(), self.measures().to_vec());
+        let mut out = String::new();
+        let said = if self.comp.is_num(col) {
+            if rows.is_empty() {
+                let r = self.roles(lot);
+                rows.extend(r.few1.or(r.date).map(|c| dim(&c)));
+            }
+            if !has(&ms) {
+                for mut m in ms.drain(..(ms.len() + 1).saturating_sub(LIST_MEASURES)) {
+                    m["column"] = json!(label(s(&m, "column")));
+                    out = format!("（値は {LIST_MEASURES} つまでなので「{}」を外しました）", super::compose::meas_label(&m));
+                }
+                ms.push(json!({"agg": "sum", "column": col}));
+            }
+            format!("「{name}」の合計を値に置きました{out}")
+        } else {
+            let cols: Vec<Value> = arr(&self.body()["cols"]).iter().filter(|d| s(d, "column") != col).cloned().collect();
+            if !has(&rows) {
+                if rows.len() >= super::compose::MAX_DIMS {
+                    return Err(format!("行の段は {} つまでです。1 つ外してから、もう一度押してください", super::compose::MAX_DIMS));
+                }
+                rows.push(dim(col));
+            }
+            self.comp.p["body"]["cols"] = json!(cols);
+            format!("「{name}」を行に置きました")
+        };
+        self.comp.p["body"]["rows"] = json!(rows);
+        self.comp.p["body"]["measures"] = json!(ms);
+        Ok(said)
     }
 
     /// 印（sub・grand・labels・split）を入れる／外す。→ 読み直しが要るか。
@@ -886,6 +947,32 @@ mod tests {
         p.comp.fields = Some(json!({"fields": [{"column": "設備", "kinds": 8}]}));
         assert_eq!(p.set_chart("box", "", &label), Err("箱ひげ図にできる数のカラムがありません".into()));
         assert_eq!(p.chart(), "time");
+    }
+
+    /// 計算列を置く: 数は値（合計）・行が空なら種類の少ない列も入る。字は行。もう置いてある列は二重に置かない。読めない式と、段の上限は断る。
+    #[test]
+    fn a_made_column_is_placed() {
+        let label = |c: &str| c.to_string();
+        let cols = |p: &Pivot, k: &str| arr(&p.body()[k]).iter().map(|x| s(x, "column").to_string()).collect::<Vec<_>>();
+        let mut p = pivot(json!({"measures": []}));
+        assert_eq!(p.place("重量", "", &label), Ok("「重量」の合計を値に置きました".into()));
+        assert_eq!((cols(&p, "rows"), &p.body()["measures"]), (vec!["不良名".to_string()], &json!([{"agg": "sum", "column": "重量"}])));
+        p.place("重量", "", &label).unwrap();
+        assert_eq!(p.measures().len(), 1);
+        // 値がいっぱいなら、いちばん前の値を外し、外した事を言う
+        let full: Vec<Value> = ["avg", "min", "max", "median"].iter().map(|a| json!({"agg": a, "column": "板厚"})).collect();
+        let mut p = pivot(json!({"measures": full}));
+        let said = p.place("重量", "", &label).unwrap();
+        assert!(said.ends_with("（値は 4 つまでなので「板厚の平均」を外しました）") && p.measures().len() == 4, "{said}");
+        // 列に置いてある字の列は、行へ移る（同じ列を 2 か所に置かない）
+        let mut p = pivot(json!({"rows": [{"column": "不良名", "part": ""}], "cols": [{"column": "設備", "part": ""}]}));
+        assert_eq!(p.place("設備", "", &label), Ok("「設備」を行に置きました".into()));
+        assert_eq!((cols(&p, "rows"), cols(&p, "cols")), (vec!["不良名".to_string(), "設備".into()], vec![]));
+        let full: Vec<Value> = ["設備", "不良名", "発生日"].iter().map(|c| json!({"column": c, "part": ""})).collect();
+        let mut p = pivot(json!({"rows": full}));
+        assert!(p.place("客先", "", &label).unwrap_err().starts_with("行の段は 3 つまでです"));
+        assert_eq!(p.place("無い列", "", &label), Err("「無い列」は式が読めないので集計できません".into()));
+        assert_eq!(p.rows().len(), 3);
     }
 
     /// 月の送り: ◀ は「すべての月」から新しい月へ遡り、いちばん古い月で止まる。答えに無い月を選んでいても選びに残る。

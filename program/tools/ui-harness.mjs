@@ -370,6 +370,9 @@ export async function launch() {
       // 前の頁で置いた、一覧のカードの設計も消す
       const forms = await (await context.request.get(`${base}/api/card-forms?source=${encodeURIComponent("card:lotlist:仕掛")}`)).json();
       for (const x of forms.items || []) await context.request.delete(`${base}/api/card-forms/${x.id}?rev=${x.rev}`, { data: {} });
+      const kits = await (await context.request.get(`${base}/api/pivot-presets?source=lot`)).json();
+      for (const x of (kits.items || []).filter((p) => typeof p.id === "number")) await context.request.delete(`${base}/api/pivot-presets/${x.id}?rev=${x.rev}`, { data: {} });
+      if (kits.quickCustom) await context.request.put(`${base}/api/pivot-quick`, { data: { source: "lot", reset: true } });
       const page = await context.newPage();
       watchApi(page);
       page.on("pageerror", (e) => console.warn(`[${theme}] page error: ${e.message}`));

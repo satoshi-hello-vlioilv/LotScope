@@ -36,8 +36,8 @@ impl ListView {
             .when(!off, |d| d.on_click(cx.listener(|me, _, _, cx| me.excel(cx))))
     }
 
-    /// 「出力の条件」のシートの、一覧の側の行。
-    fn export_words(&self) -> Vec<[String; 2]> {
+    /// 「出力の条件」のシートの、一覧の側の行（表・検索・条件・スライサー・当たる件数）。
+    pub(super) fn export_conds(&self) -> Vec<[String; 2]> {
         let layout = self.layout();
         let or_none = |t: &str| if t.is_empty() { "（なし）".to_string() } else { t.to_string() };
         let at = Some(crate::model::list::hm(self.source["at"].as_f64().unwrap_or(0.))).filter(|t| !t.is_empty());
@@ -57,9 +57,17 @@ impl ListView {
                 [format!("スライサー: {name}"), vals()]
             });
         }
-        out.extend(le::mark_words(&self.marks()));
-        out.push(le::sort_words(&self.order(), &layout));
         out.push(["絞り込みに当たる件数".into(), format!("{} 件", num(self.pages.count as f64))]);
+        out
+    }
+
+    /// 一覧の出力には、色付けと並びも書く（当たる件数の前）。
+    fn export_words(&self) -> Vec<[String; 2]> {
+        let mut out = self.export_conds();
+        let last = out.pop();
+        out.extend(le::mark_words(&self.marks()));
+        out.push(le::sort_words(&self.order(), &self.layout()));
+        out.extend(last);
         out
     }
 
