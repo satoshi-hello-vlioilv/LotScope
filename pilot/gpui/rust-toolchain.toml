@@ -1,0 +1,4 @@
+# GPUI は Rust の最新の stable を追う（最小の版を約束しない）。窓（desktop/）は 1.97.0 に留めてあるので、試作だけ別の版で組む。
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]
