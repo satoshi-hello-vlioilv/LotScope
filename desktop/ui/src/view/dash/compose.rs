@@ -16,7 +16,9 @@ use crate::theme::{pal, u, HEADER_H};
 use crate::view::dnd::Host as _;
 use crate::view::pop::{month, MonthKey};
 use crate::view::pvparts::{self as pv, ph, pv_chip, slot, PV_ROW};
-use crate::widgets::{alpha, checkbox, drop_list, edit_field, ghost_btn, hex, icon, line, path_icon, primary_btn, select_list, Icon};
+use crate::widgets::{
+    alpha, barred, checkbox, drop_list, edit_field, ghost_btn, hex, icon, line, path_icon, primary_btn, select_list, Icon,
+};
 use gpui::prelude::*;
 use gpui::{div, px, Context, Div, Entity, FontWeight, SharedString, Stateful, Window};
 use gpui_component::input::InputState;
@@ -1763,7 +1765,7 @@ impl Dashboard {
                 .whitespace_nowrap()
                 .hover(move |st| st.border_color(hex(pal::H_INPUT)))
                 .child(path_icon(crate::model::visual::icon(&f.k), 17., hex(ico)))
-                .child(bar_name(&f.n, ink));
+                .child(barred(&f.n, ink));
             let id = probe::id(name, Some(&f.k));
             (press(b, &id, DeAct::Vis(f.k.clone()), cx), id)
         };
@@ -2177,17 +2179,6 @@ pub(super) fn icon_btn(glyph: &'static str, w: f32, h: f32, size: f32, on: bool)
 
 pub(super) fn hint_small(t: &str) -> Div {
     hint(t).flex_none()
-}
-
-/// 形の名。「X̄」の上の線は、重ねる字（U+0304）の置き場が字体で外れて見えなくなるので、X の上に引く。
-fn bar_name(n: &str, ink: u32) -> Div {
-    match n.strip_prefix("X\u{304}") {
-        Some(rest) => {
-            let bar = div().absolute().top(u(2.5)).left(u(0.5)).right(u(0.5)).h(u(1.2)).bg(hex(ink));
-            div().flex().child(div().relative().child("X").child(bar)).child(rest.to_string())
-        }
-        None => div().child(n.to_string()),
-    }
 }
 
 /// 選びの札の並び（.de-segs: 琥珀の枠・角 7）と 1 枚（.de-seg: 高さ 28・選んだ物は淡い藍）。

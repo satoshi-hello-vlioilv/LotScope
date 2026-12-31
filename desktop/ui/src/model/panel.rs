@@ -572,7 +572,7 @@ pub(super) fn ref_cut(refs: &mut [RefLine], boxes: &[(f32, f32, f32, f32)], x0: 
 }
 
 /// 警告の赤（基準線の既定の色。lotlist-pivot-charts.js の ALERT）
-const REF_ALERT: u32 = 0xc9564a;
+pub(super) const REF_ALERT: u32 = 0xc9564a;
 /// 軸と値の札の字の大きさ（.pv-ax・.pv-vl 11px。書式の字の大きさ「大」は 13px: AXPX と .dp-chart.fs-l）
 pub const AX_FS: f32 = 11.;
 const AX_FS_L: f32 = 13.;
@@ -672,12 +672,15 @@ pub fn frac_of(v: f64, lo: f64, top: f64) -> f32 {
     ((v - lo) / (top - lo)).clamp(0., 1.) as f32
 }
 
+/// 軸の範囲の外にある基準線の名の終わり
+pub const OUT_OF: &str = "（枠の外）";
+
 /// 基準線（refLines・refLinesX: 名前があれば「名前 値」、色が無ければ警告の赤）。at は値 → 置き場。
 /// 基準線の字（名前があれば「名前 値」。書式で決めた範囲の外の線は端に描くので、そう言う）。
 fn ref_text(fm: &Value, r: &Value, nf: &fmt::Fm) -> String {
     let (l, v) = (s(r, "label"), r["value"].as_f64().unwrap_or(0.));
     let out = fm["ymax"].as_f64().is_some_and(|m| v > m) || fm["ymin"].as_f64().is_some_and(|m| v < m);
-    format!("{l}{}{}{}", if l.is_empty() { "" } else { " " }, nf.nf(v), if out { "（枠の外）" } else { "" })
+    format!("{l}{}{}{}", if l.is_empty() { "" } else { " " }, nf.nf(v), if out { OUT_OF } else { "" })
 }
 
 /// 基準線の説明（今の画面の線の title）。

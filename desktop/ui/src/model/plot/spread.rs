@@ -6,7 +6,7 @@ use super::super::trend::{self, dash_runs, head_fmt, Key};
 use super::super::{fmt, series};
 use super::{notes, At, Draw, Frame, Mark, Plot, Tone, ALERT};
 use serde_json::{json, Value};
-use std::collections::HashSet;
+use std::collections::HashMap;
 
 /// 箱ひげ・バイオリンに並べる数の上限と、1 つに要る幅
 const BOXES: usize = 40;
@@ -211,6 +211,16 @@ const NO_DAYS: &str = "描いた日に値がありません";
 /// 答えに来る外れ値は 1 つの箱で 30 個まで（窓の箱ひげの数の決まり）
 const FEW_OUT: &str = "外れ値が多い箱は、遠い方から一部を描く";
 
+/// 数える列 col の値に、値の計算か表し方が付いているときの断り。
+pub(super) fn raw_note(d: &Value, col: &str) -> &'static str {
+    let changed = |m: &Value| s(m, "column") == col && (!s(m, "expr").is_empty() || !s(m, "show").is_empty());
+    if arr(&d["measures"]).iter().any(changed) {
+        RAW
+    } else {
+        ""
+    }
+}
+
 /// 箱ひげ図とバイオリン図: 行の葉ごとの、数の列の分かれ方（窓が数えた四分位・ひげ・外れ値・濃さ）。
 pub(super) fn boxes(mut c: Draw, violin: bool) -> (Plot, String) {
     let d = c.d;
@@ -224,15 +234,14 @@ pub(super) fn boxes(mut c: Draw, violin: bool) -> (Plot, String) {
     }
     let fit = (((c.w - 54.) / BOX_W).floor().max(2.) as usize).min(BOXES);
     // 数の無い行を先に除いてから切る（切った後に除くと、何件のうちの何件かが描いた箱と合わなかった）
-    let have: HashSet<Vec<&str>> = arr(&d["boxes"]).iter().map(|b| arr(&b["r"]).iter().filter_map(Value::as_str).collect()).collect();
+    let have = c.boxes();
     // 設備ごとに並べて日付をそろえた答え（even）は、この設備に無い日も場所を空けて残す
     let even = d["even"] == true;
-    let leaves =
-        series::row_leaves(d).into_iter().filter(|r| even || have.contains(&r.iter().map(String::as_str).collect::<Vec<_>>())).collect();
+    let leaves = series::row_leaves(d).into_iter().filter(|r| even || have.contains_key(r)).collect();
     let (rows, cut) = series::fit_leaves(c.p, d, fit, leaves);
     let names: Vec<String> = rows.iter().map(|r| super::rank::short_name(&c, r)).collect();
     let find = |(i, r): (usize, Vec<String>)| {
-        let b = arr(&d["boxes"]).iter().find(|b| arr(&b["r"]).iter().map(|k| k.as_str().unwrap_or("")).eq(r.iter().map(String::as_str)))?;
+        let b = *have.get(&r)?;
         Some(Item { i, name: series::leaf_name(d, &r, 0), r, b })
     };
     let xs: Vec<Item> = rows.into_iter().enumerate().filter_map(find).collect();
@@ -351,13 +360,16 @@ pub(super) fn boxes(mut c: Draw, violin: bool) -> (Plot, String) {
     let part = |x: &Item| f(x.b, "outN") > arr(&x.b["out"]).len() as f64;
     let few = if !violin && xs.iter().any(part) { FEW_OUT } else { "" };
     let how = if violin { HOW_VIOLIN } else { HOW_BOX };
-    // 数える列の値に、値の計算か表し方が付いているか
-    let changed = |m: &&Value| s(m, "column") == col && (!s(m, "expr").is_empty() || !s(m, "show").is_empty());
-    let raw = if arr(&d["measures"]).iter().find(changed).is_some() { RAW } else { "" };
+    let raw = raw_note(d, col);
     (c.out, notes(&[past, raw, &cut, how, if missed { super::NARROW_MID } else { "" }, few, if violin { "" } else { WHISK }]))
 }
 
-impl Draw<'_> {
+impl<'a> Draw<'a> {
+    /// 行の葉ごとの分かれ方（行の鍵 → 数）。
+    pub fn boxes(&self) -> HashMap<Vec<String>, &'a Value> {
+        arr(&self.d["boxes"]).iter().map(|b| (arr(&b["r"]).iter().filter_map(Value::as_str).map(String::from).collect(), b)).collect()
+    }
+
     /// バイオリン 1 つ（r … 縦軸の範囲）: 濃さの面（濃さが無ければ縦の線）・25〜75% の棒・中央値の点。
     fn violin(&mut self, b: &Value, (cx, half, color): (f32, f32, u32), y: impl Fn(f64) -> f32, r: (f64, f64)) {
         let seen = |hi: f64, lo: f64| (hi >= r.0 && lo <= r.1).then(|| (y(hi.min(r.1)), y(lo.max(r.0))));

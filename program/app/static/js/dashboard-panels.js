@@ -762,7 +762,7 @@
   const shapeOf = (p, d) => (p.visual === "time" && d && d.dims && !C.isTimeDim((d.dims.rows || [])[0]) ? "column" : p.visual);
   /* ---- 設備ごとに並べる（版 3.40.0。esplit facet）: 設備ごとの答え（d.facets）を、同じ形の小さな表・グラフ・数字にして格子に並べる。
      格子の列の数は、パネルの縦横の比に合う数（小さな図がなるべく正方形に近い）。入らない設備は「ほか n 設備」 ---- */
-  const FEW_KINDS = / 種類のうち先頭の分$/;
+  const FEW_KINDS = / 種類のうち(先頭の|古い方の)分$/, DEEPER = "4 段目からは合わせて描いています";
   /** 設備ごとのヒートマップの列をそろえる（同じ横の位置が、設備によって違う材質だった。列がほとんど重ならなければ〈直の決まりが違うなど〉そろえない。版 3.220.0。GPUI の facet::same_cols と同じ） */
   function sameCols(p, d, fs) {
     const dims = ((fs[0] || {}).answer || {}).dims || {}, nr = (dims.rows || []).length, nc = (dims.cols || []).length, off = ((d.dims || {}).rows || []).length;
@@ -779,7 +779,8 @@
   /** 設備ごとの小さな図の日付をそろえる（版 3.185.0）: ある設備だけに無い日は 0 本の行を足す（率・平均は空）。前は設備ごとに始まりと終わりの日が違い、
       同じ横の位置が違う日だった。日付 1 段の図だけ。足し上げない値の棒には足さない（0 と読める） */
   function sameDays(p, fs) {
-    const boxes = ["box", "violin"].includes(p.visual), heat = p.visual === "heat" || boxes, a0 = (fs[0] || {}).answer || {}, rows = (a0.dims || {}).rows || [], sums = (a0.measures || []).map((m) => ["count", "lots", "sum", "n"].includes(m.agg) && !m.show);
+    const boxes = ["box", "violin"].includes(p.visual), heat = ["heat", "swimlane"].includes(p.visual) || boxes, a0 = (fs[0] || {}).answer || {}, rows = (a0.dims || {}).rows || [],
+      sums = (a0.measures || []).map((m) => ["count", "lots", "sum", "n"].includes(m.agg) && !m.show);
     if (rows.length !== 1 || !C.isTimeDim(rows[0]) || !(heat || TREND.has(p.visual) || (["bar", "column"].includes(p.visual) && sums.every(Boolean)))) return fs;
     const daysOf = (f) => new Set((boxes ? f.answer.boxes || [] : f.answer.cells).filter((c) => c.r.length === 1).map((c) => c.r[0]));
     const all = [...new Set(fs.flatMap((f) => [...daysOf(f)]))].sort(), labels = Object.assign({}, ...fs.map((f) => (f.answer.labels || [])[0]));
@@ -789,9 +790,10 @@
       return { ...f, answer: { ...a, even: boxes, cells: [...own, ...add], orders: [all, ...(a.orders || []).slice(1)], labels: [labels, ...(a.labels || []).slice(1)] } };
     });
   }
-  const PLOTS = new Set(["stack", "stack100", "hstack", "hstack100", "donut", "treemap", "pareto", "waterfall", "hist", "box", "violin", "heat", "scatter"]);
-  /** 値の範囲を全部の図でそろえる形（箱ひげ・散布図は縦と横・ヒートマップは色の濃さ。平均の最大では、ひげや外れ値が切れた。版 3.220.0） */
-  const SPANS = new Set(["box", "violin", "heat", "scatter"]);
+  const PLOTS = new Set(["stack", "stack100", "hstack", "hstack100", "donut", "treemap", "pareto", "waterfall", "hist", "box", "violin", "heat", "scatter",
+    "control", "xbar", "diag45", "sankey", "swimlane"]);
+  /** 値の範囲を全部の図でそろえる形（箱ひげ・散布図は縦と横・管理図は限界の線まで・ヒートマップとスイムレーンは色の濃さ。平均の最大では、ひげや外れ値が切れた。版 3.220.0） */
+  const SPANS = new Set(["box", "violin", "heat", "scatter", "control", "xbar", "diag45", "swimlane"]);
   const joined = (xs) => (xs[0] || []).map((_, i) => (i % 2 ? Math.max : Math.min)(...xs.map((x) => x[i])));
   function facets(box, p, d, W, H) {
     // 期間も渡す（長期推移の途中の月は期間の終わりで決まる。渡さないと、設備ごとの図だけ途中の月も月平均に入れていた。版 3.188.0）
@@ -832,12 +834,14 @@
     let cut = "";      // 小さな図が行を切ったときの知らせ（「新しい方の 5 / 14 を…」の頭）
     box.querySelectorAll(".dp-facet").forEach((sec, i) => {
       sec.style.setProperty("--fc0", base(shown[i].name, i));
-      const nt = render(sec.querySelector(".dp-fbox"), one(shown[i], i), shown[i].answer, kpiLike ? { w: cw - 2, h: ch - 22 } : { w: cw - 14, h: ch - 26 });      // グラフは枠・余白・題の内（前は右 12px・下 4px が切れた）
+      const nt0 = render(sec.querySelector(".dp-fbox"), one(shown[i], i), shown[i].answer, kpiLike ? { w: cw - 2, h: ch - 22 } : { w: cw - 14, h: ch - 26 });      // グラフは枠・余白・題の内（前は右 12px・下 4px が切れた）
+      const nt = (nt0 || "").replace(/新しい方の [\d,]+ \/ [\d,]+ (?:日|か月|年|時)を描いています(?!（)/, "日付は新しい方の分だけ").replace(/ほか [\d,]+ レーン（広げると出ます）/, "レーンは一部だけ");      // 日の数は設備で違う（スイムレーン図。版 3.221.0）
       if (!cut && nt) { const x = nt.split("・").find((t) => /^(?!列は)[^「]*\d \/ \d/.test(t)); if (x) cut = `図ごとに${x.split(" / ")[0]} 行まで`; }
       (nt || "").split("・").filter((t) => PLOTS.has(p.visual) && /^列は.*\d \/ \d/.test(t)).forEach((t) => colsCut.add(t));
       if (nt && p.visual === "none") notes.push(nt);
       // 積み上げ・ドーナツなどの知らせのうち、どの設備にも言えること（数の入らない字）を 1 回だけ言う（版 3.219.0）
-      if (PLOTS.has(p.visual)) (nt || "").split("・").filter((x) => x && (FEW_KINDS.test(x) || x.includes("＝") || !/[0-9]/.test(x))).forEach((x) => marks.add(FEW_KINDS.test(x) ? "種類が多い設備は先頭の分だけ" : x));
+      if (PLOTS.has(p.visual)) (nt || "").split("・").filter((x) => x && (FEW_KINDS.test(x) || x.includes("＝") || x === DEEPER || !/[0-9]/.test(x)))
+        .forEach((x) => marks.add(FEW_KINDS.test(x) ? `種類が多い設備は${x.match(FEW_KINDS)[1]}分だけ` : x));
       // 長期推移の目盛りの ※ のわけは、並べた図の下で 1 回だけ言う（前は ※ だけが出て、わけがどこにも無かった。版 3.188.0）
       if (LONG.has(p.visual)) (nt || "").split("・").filter((x) => x.startsWith("※")).forEach((x) => marks.add(x.replace(/は途中なので、.*$/, "は途中（月平均に含めず）")));
       // どの設備の数か（明細はその設備だけを開く。前は全部の設備を合わせた明細が開き、見せた数と合わなかった）

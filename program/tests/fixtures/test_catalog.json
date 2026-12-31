@@ -4292,6 +4292,166 @@
   "desktop/ui/src/model/facet.rs#heat_facets_line_up_and_say_what_is_cut": {
    "why": "版 3.220.0（GPUI の段 G4-2b）: 並べたヒートマップは、列を切ったことを行と取り違えずに言い、列の名の高さが違っても行の位置をそろえる",
    "mutation": "版 3.220.0 に流した: 列の名の高さをそろえない → heat_facets_line_up_and_say_what_is_cut が FAILED"
+  },
+  "desktop/ui/src/model/plot/control.rs#no_limits_without_spread": {
+   "why": "版 3.221.0（GPUI の段 G4-2c）: 群の範囲がどれも 0 のときは限界を引かない（前は、平均から少しでも離れた点を全部「限界の外」にしていた）",
+   "mutation": "版 3.221.0 に流した: 散らばりが 0 でも限界を引く → no_limits_without_spread が FAILED"
+  },
+  "desktop/ui/src/model/plot/control.rs#a_blank_place_is_left_out_of_the_line": {
+   "why": "版 3.221.0（GPUI の段 G4-2c）: 並び順の決まらない（空欄）の点は、線にも限界の計算にも入れず、除いたと言う",
+   "mutation": "版 3.221.0 に流した: （空欄）の点も線に入れる → a_blank_place_is_left_out_of_the_line が FAILED"
+  },
+  "desktop/ui/src/model/plot/control.rs#points_beyond_three_sigma_are_told": {
+   "why": "版 3.221.0（GPUI の段 G4-2c）: σ は隣どうしの差の平均 ÷ 1.128・限界の外は ◆ で知らせる",
+   "mutation": "版 3.221.0 に流した: 隣どうしの差の平均をそのまま σ にする → points_beyond_three_sigma_are_told が FAILED"
+  },
+  "desktop/ui/src/model/plot/control.rs#nine_on_one_side_is_a_run": {
+   "why": "版 3.221.0（GPUI の段 G4-2c）: 中心線の同じ側に 9 点以上続く所だけを ■ で知らせる（8 点では知らせない）",
+   "mutation": "版 3.221.0 に流した: 8 点でも続きと見る → nine_on_one_side_is_a_run が FAILED"
+  },
+  "desktop/ui/src/model/plot/control.rs#xbar_limits_come_from_the_ranges": {
+   "why": "版 3.221.0（GPUI の段 G4-2c）: X̄-R の限界は、群の大きさの平均で決まる係数と R の平均から",
+   "mutation": "版 3.221.0 に流した: 群の大きさ 5 の A2 を 4 の値にする → xbar_limits_come_from_the_ranges が FAILED"
+  },
+  "desktop/ui/src/model/plot/control.rs#both_axes_of_the_diagonal_are_alike": {
+   "why": "版 3.221.0（GPUI の段 G4-2c）: 45 度線管理図は縦と横の目盛りが同じ（正方形）で、線の名が重ならない",
+   "mutation": "版 3.221.0 に流した: 線の名を、前の名の下へ逃がさない → both_axes_of_the_diagonal_are_alike が FAILED"
+  },
+  "desktop/ui/src/model/plot/flow.rs#ribbons_add_up_to_the_nodes": {
+   "why": "版 3.221.0（GPUI の段 G4-2c）: 帯は値の分だけ太く、節の高さは入る帯の計と同じ",
+   "mutation": "版 3.221.0 に流した: 節の値を、入る帯の計でなく最大にする → ribbons_add_up_to_the_nodes が FAILED"
+  },
+  "desktop/ui/src/model/plot/flow.rs#many_nodes_are_gathered": {
+   "why": "版 3.221.0（GPUI の段 G4-2c）: 節が多い段は、大きい順に入る数までと「その他」。名の字は重ならない",
+   "mutation": "版 3.221.0 に流した: 節をまとめない → many_nodes_are_gathered が FAILED"
+  },
+  "desktop/ui/src/model/plot/flow.rs#averages_do_not_flow": {
+   "why": "版 3.221.0（GPUI の段 G4-2c）: 足して全体にならない値は、流れにしない",
+   "mutation": "版 3.221.0 に流した: 平均も流れにする → averages_do_not_flow が FAILED"
+  },
+  "desktop/ui/src/model/plot/flow.rs#lanes_keep_the_gaps_between_days": {
+   "why": "版 3.221.0（GPUI の段 G4-2c）: 時の段は間の日も空けて並べ、入らない古い日は描かない",
+   "mutation": "版 3.221.0 に流した: 間の日を空けない → lanes_keep_the_gaps_between_days が FAILED"
+  },
+  "desktop/ui/src/model/plot/flow.rs#lanes_of_days_keep_the_newest": {
+   "why": "版 3.221.0（GPUI の段 G4-2c）: レーンが日のときは、名は短い日付にし、入らない分は古い日から外す",
+   "mutation": "版 3.221.0 に流した: 入らないとき新しい日を外す → lanes_of_days_keep_the_newest が FAILED"
+  },
+  "desktop/ui/src/model/plot/control.rs#factors_go_on_beyond_the_table": {
+   "why": "版 3.221.0（GPUI の段 G4-2c）: 群が 25 より大きいときの係数は、表の続きになる（n=50 の答えは統計の本の d2=4.498・d3=0.652 から）",
+   "mutation": "版 3.221.0 に流した: 25 より大きい群も 25 の係数にする → factors_go_on_beyond_the_table が FAILED"
+  },
+  "desktop/ui/src/model/plot/control.rs#equal_values_are_on_the_center": {
+   "why": "版 3.221.0（GPUI の段 G4-2c）: 同じ値だけの並びは、足し算の揺れで平均がずれても、続く所にも限界の外にもしない",
+   "mutation": "版 3.221.0 に流した: 足し算の揺れを、中心線からのずれと見る → equal_values_are_on_the_center が FAILED"
+  },
+  "desktop/ui/src/model/plot/control.rs#groups_of_one_and_uneven_groups_are_told": {
+   "why": "版 3.221.0（GPUI の段 G4-2c）: 値が 1 つの群は除いて数を言い、群の大きさがまちまちなら限界が目安だと言う。描かない範囲の図の外れは、図の名に添える",
+   "mutation": "版 3.221.0 に流した: 群の大きさがまちまちなのに言わない → groups_of_one_and_uneven_groups_are_told が FAILED"
+  },
+  "desktop/ui/src/model/plot/control.rs#few_points_cannot_be_judged": {
+   "why": "版 3.221.0（GPUI の段 G4-2c）: 点が 10 以下では、どんなに外れた点も差の平均±3σ を超えないので、「外の点はありません」と言わない。散らばりが 0 なら帯を引かない",
+   "mutation": "版 3.221.0 に流した: 点が少なくても「外の点はありません」と言う → few_points_cannot_be_judged が FAILED"
+  },
+  "desktop/ui/src/model/plot/control.rs#numbers_do_not_cut_the_limits": {
+   "why": "版 3.221.0（GPUI の段 G4-2c）: 数を書くために、中心線や管理限界の線を切らない（限界の線が消えて見えた）。書けない数があることは言う",
+   "mutation": "版 3.221.0 に流した: 限界の線の上にも数を載せる → numbers_do_not_cut_the_limits が FAILED"
+  },
+  "desktop/ui/src/model/plot/control.rs#the_largest_and_smallest_numbers_stay": {
+   "why": "版 3.221.0（GPUI の段 G4-2c）: 数が全部は書けない図でも、いちばん大きい数・小さい数は書き、書けない点があることを言う。低い図では R の図を畳んで知らせる",
+   "mutation": "版 3.221.0 に流した: いちばん大きい数・小さい数を先に書かない → the_largest_and_smallest_numbers_stay が FAILED"
+  },
+  "desktop/ui/src/model/plot/flow.rs#days_in_a_sankey_are_short": {
+   "why": "版 3.221.0（GPUI の段 G4-2c）: サンキー図の日付は短い名で書く（「2025…」で切れて、どの日か分からなかった）。年がまたがれば年も書く",
+   "mutation": "版 3.221.0 に流した: 年がまたがっても月日だけにする → days_in_a_sankey_are_short が FAILED"
+  },
+  "desktop/ui/src/model/facet.rs#day_lanes_line_up_between_facets": {
+   "why": "版 3.221.0（GPUI の段 G4-2c）: 並べたスイムレーンのレーンが日のときは、どの設備も同じ日が同じ高さに並ぶ（無い日は空けておく）",
+   "mutation": "版 3.221.0 に流した: スイムレーンの日をそろえない → day_lanes_line_up_between_facets が FAILED"
+  },
+  "desktop/ui/src/model/facet.rs#cut_days_are_said_once_without_numbers": {
+   "why": "版 3.221.0（GPUI の段 G4-2c）: スイムレーン図が切った日の数は設備で違うので、数でなく「新しい方の分だけ」と 1 回だけ言う（前は「…日」を「…行まで」と言った）",
+   "mutation": "版 3.221.0 に流した: 設備ごとの日数をそのまま並べて言う → cut_days_are_said_once_without_numbers が FAILED"
+  },
+  "desktop/ui/src/model/plot/control.rs#lines_beyond_the_axis_are_told": {
+   "why": "版 3.221.0（GPUI の段 G4-2c）: 縦軸の範囲を決めて線だけが外へ出たときも、どの線を描いていないかを言う（断り無く消えて、限界の無い図に見えた）",
+   "mutation": "版 3.221.0 に流した: 範囲の外の線を断り無く消す → lines_beyond_the_axis_are_told が FAILED"
+  },
+  "desktop/ui/src/model/plot/control.rs#plain_numbers_find_room_beside_the_line": {
+   "why": "版 3.221.0（GPUI の段 G4-2c）: 空きのある図では、ふつうの点の数も、上と下のほかに横と斜めへ置く（折れ線の谷の数が、空きがあるのに書かれなかった）",
+   "mutation": "版 3.221.0 に流した: 数を上と下にしか置かない → plain_numbers_find_room_beside_the_line が FAILED"
+  },
+  "desktop/ui/src/model/plot/control.rs#numbers_keep_off_the_other_signs": {
+   "why": "版 3.221.0（GPUI の段 G4-2c）: 込み合う図の ◆ の数は、ほかの ◆ に掛からず、ほかの ◆ の数にも見えない所へ。並べた図は、知らせる点と両端の数だけ",
+   "mutation": "版 3.221.0 に流した: ほかの ◆ の数に見える所にも置く → numbers_keep_off_the_other_signs が FAILED"
+  },
+  "desktop/ui/src/model/plot/control.rs#signs_off_the_axis_are_not_explained": {
+   "why": "版 3.221.0（GPUI の段 G4-2c）: 描いていない ◆ の読み方は出さず、軸の範囲の外だと言う（空の図に ◆ の読み方だけが残った）",
+   "mutation": "版 3.221.0 に流した: 描いていない ◆ の読み方も出す → signs_off_the_axis_are_not_explained が FAILED"
+  },
+  "desktop/ui/src/model/plot/control.rs#a_low_diagonal_tells_the_gap_beside_it": {
+   "why": "版 3.221.0（GPUI の段 G4-2c）: 低い 45 度線管理図でも、右の空きに差の平均と帯の外の数を書く",
+   "mutation": "版 3.221.0 に流した: 低い図の右に差の数を書かない → a_low_diagonal_tells_the_gap_beside_it が FAILED"
+  },
+  "desktop/ui/src/model/plot/flow.rs#lanes_with_values_come_first": {
+   "why": "版 3.221.0（GPUI の段 G4-2c）: 入らないときは、描く日に値のあるレーンを選ぶ（先頭のレーンと新しい日を別々に選ぶと、升の無い図になった）。値 0 の升も描く",
+   "mutation": "版 3.221.0 に流した: 描く日に値の無いレーンを先に選ぶ → lanes_with_values_come_first が FAILED"
+  },
+  "desktop/ui/src/model/plot/control.rs#narrow_charts_still_say_what_matters": {
+   "why": "版 3.221.0（GPUI の段 G4-2c）: 日付の行が切れたら古い方だけと言い、ふつうの数は半分も入らなければ書かず、狭い X̄-R でも限界が目安だと言う",
+   "mutation": "版 3.221.0 に流した: ふつうの数が 1 つか 2 つだけ残る → narrow_charts_still_say_what_matters が FAILED"
+  },
+  "desktop/ui/src/model/facet.rs#small_charts_tell_what_every_one_shares": {
+   "why": "版 3.221.0（GPUI の段 G4-2c）: 並べた図の下でも、描いていない線・まとめた段・古い方だけの分を言う（字に数があると、設備ごとの数と間違えて落としていた）",
+   "mutation": "版 3.221.0 に流した: 並べた図で、描いていない線の断りを捨てる → small_charts_tell_what_every_one_shares が FAILED"
+  },
+  "desktop/ui/src/model/plot/flow.rs#thin_days_keep_a_gap": {
+   "why": "版 3.221.0（GPUI の段 G4-2c）: 続いた日の細い升は、どこでも 1 画素より狭くない間を空け、画素にそろえる（間が消えると、1 本の太い帯に見えた）",
+   "mutation": "版 3.221.0 に流した: 細い升の間を空けない → thin_days_keep_a_gap が FAILED"
+  },
+  "desktop/ui/src/model/plot/flow.rs#cut_columns_are_told": {
+   "why": "版 3.221.0（GPUI の段 G4-2c）: 列の種類が多くて切れた答えには古い日しか無いので、「新しい方の」と言わない。サンキーの計は、この分の計だと言う",
+   "mutation": "版 3.221.0 に流した: 切れた答えの古い日を「新しい方の」と言う → cut_columns_are_told が FAILED"
+  },
+  "desktop/ui/src/model/bubble.rs#a_name_is_not_under_another_dot": {
+   "why": "版 3.221.0（GPUI の段 G4-2c）: 点の名は、字の真ん中も自分の点にいちばん近い所にだけ置く（隣の点の真下に来ると、その点の名に見えた）",
+   "mutation": "版 3.221.0 に流した: 字の真ん中が隣の点に近い所にも名を置く → a_name_is_not_under_another_dot が FAILED"
+  },
+  "desktop/ui/src/model/plot/flow.rs#months_and_day_lanes_keep_their_gaps": {
+   "why": "版 3.221.0（GPUI の段 G4-2c）: 横の並びの月も、日のレーンも、値の無い所を空けて置く（詰めると、続いた月・日に見える）",
+   "mutation": "版 3.221.0 に流した: 日のレーンの抜けた日を詰める → months_and_day_lanes_keep_their_gaps が FAILED"
+  },
+  "desktop/ui/src/model/plot/flow.rs#a_long_node_name_keeps_its_tail": {
+   "why": "版 3.221.0（GPUI の段 G4-2c）: 段の重なった節の名が入らないときは、後ろの段の名を残す（「（空欄）/ …」が続いて、どれか分からなかった）",
+   "mutation": "版 3.221.0 に流した: 段の重なった節の名の頭を捨てる → a_long_node_name_keeps_its_tail が FAILED"
+  },
+  "desktop/ui/src/model/plot/control.rs#numbers_stay_with_their_own_points": {
+   "why": "版 3.221.0（GPUI の段 G4-2c）: 数は、自分の点がいちばん近い所にだけ置き、限界の内の点の数を限界の外へ出さない。目安の基準線にも載せない",
+   "mutation": "版 3.221.0 に流した: 隣の点の方が近い所にも数を置く → numbers_stay_with_their_own_points が FAILED"
+  },
+  "desktop/ui/src/model/plot/control.rs#small_charts_say_why_a_line_is_missing": {
+   "why": "版 3.221.0（GPUI の段 G4-2c）: 並べた図でも、線の無いわけを言う（字に 0 があり、図ごとの数と間違えて落としていた）",
+   "mutation": "版 3.221.0 に流した: 並べた図で LCL の線が無いわけを言わない → small_charts_say_why_a_line_is_missing が FAILED"
+  },
+  "desktop/ui/src/model/plot/control.rs#numbers_stay_on_their_side_of_the_limits": {
+   "why": "版 3.221.0（GPUI の段 G4-2c）: 管理限界の内の数は、限界の線の外側に書かない",
+   "mutation": "版 3.221.0 に流した: 限界の線をまたいで数を置く → numbers_stay_on_their_side_of_the_limits が FAILED"
+  },
+  "desktop/ui/src/model/plot/control.rs#hidden_outliers_are_told": {
+   "why": "版 3.221.0（GPUI の段 G4-2c）: 軸の範囲の外に出た ◆ は、図に出ないので数を言う",
+   "mutation": "版 3.221.0 に流した: 範囲の外の ◆ の数を言わない → hidden_outliers_are_told が FAILED"
+  },
+  "desktop/ui/src/model/plot/control.rs#crowded_names_are_led_out": {
+   "why": "版 3.221.0（GPUI の段 G4-2c）: 込み合って名の書けない点は、離れた空きへ引き出し線で書く",
+   "mutation": "版 3.221.0 に流した: 込み合った点の名を引き出さない → crowded_names_are_led_out が FAILED"
+  },
+  "desktop/ui/src/model/plot/flow.rs#a_source_has_one_color_in_every_chart": {
+   "why": "版 3.221.0（GPUI の段 G4-2c）: 並べた図では、同じ区分の節をどの設備でも同じ色にする（大きい順の色の番号のままだと、設備で入れ替わった）",
+   "mutation": "版 3.221.0 に流した: 並べたサンキー図の色を、設備ごとに大きい順で配る → a_source_has_one_color_in_every_chart が FAILED"
+  },
+  "desktop/ui/src/model/plot/flow.rs#all_day_lanes_are_counted": {
+   "why": "版 3.221.0（GPUI の段 G4-2c）: 日のレーンがとても多くても、全部の日数を言う（空けて並べる日は 2,000 日までなので、その数で頭打ちになった）",
+   "mutation": "版 3.221.0 に流した: 全部の日数を、空けて並べた数で頭打ちにする → all_day_lanes_are_counted が FAILED"
   }
  }
 }

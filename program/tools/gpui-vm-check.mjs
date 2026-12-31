@@ -936,7 +936,7 @@ function webText() {
       const texts = $$("text", svg).map((x) => { const c = x.cloneNode(true); c.querySelectorAll("title").forEach((y) => y.remove()); return tx(c); });   // 指を置いた札（title）は絵の字でない
       // 凡例の段は図の上か下か（.dp-legend が .dp-chart の後なら下）と字
       const lg = $(".dp-legend", p), below = !!lg && !!lg.previousElementSibling && lg.previousElementSibling.matches(".dp-chart");
-      if (/^(100% )?積み上げ横?棒グラフ$|^(ドーナツグラフ|ツリーマップ|パレート図|ウォーターフォール図|ヒストグラム|箱ひげ図|バイオリン図|ヒートマップ|散布図)$/.test(svg.getAttribute("aria-label") || "")) return { kind: "Plot" };
+      if (/^(100% )?積み上げ横?棒グラフ$|^(ドーナツグラフ|ツリーマップ|パレート図|ウォーターフォール図|ヒストグラム|箱ひげ図|バイオリン図|ヒートマップ|散布図|管理図|X̄-R 管理図|45度線管理図|サンキー図|スイムレーン図)$/.test(svg.getAttribute("aria-label") || "")) return { kind: "Plot" };
       if (svg.getAttribute("aria-label") === "バブルチャート") return { kind: "Bubble", texts, legend: lg ? `${below ? "下" : "上"}:${tx(lg)}` : "" };
       // 時の縦棒（trendChart）と横棒（barChart）は図の名前で見分ける（前は横の札が「9/20」の形かで見分け、横軸の日付の形を替えると外れた）
       // 基準線の線の区間の数（line は 1・path は M の数: 値の札の所で切る。G2c-3c-2）
@@ -958,13 +958,14 @@ function webText() {
   const order = (p) => at(p).split(",").map(Number);
   // 題の横の札（畳んで隠した内訳は除く）・横の範囲の札（段 G2c-4f）
   const seen = (b) => [...b.childNodes].filter((n) => n.nodeType === 3 || shown(n)).map((n) => (n.nodeType === 3 ? n.textContent : seen(n))).join("");
+  const once = (on, xs) => (on ? [...new Set(xs)] : xs);      // 同じ鍵の点が 2 つある図（X̄ と R）は、GPUI の側と同じく 1 つに数える
   const panels = $$("#dashGrid .db-p").sort((a, b) => { const [ax, ay] = order(a), [bx, by] = order(b); return ay - by || ax - bx; }).map((p) => {
     const sub = $(".db-psub", p), foot = $(".db-pf", p);
     const b = body(p);
     return { title: tx($(".db-ph h3", p)), badge: tx($(".db-ph .db-sbadge", p)), own: $$(".db-ph :is(.og-badge, .og-nbadge)", p).filter(shown).map(seen), sub: shown(sub) ? tx($(".ow-meta", sub) || sub) : "",
       flat: $$(".db-ph .db-flat button", p).map((x) => `${tx(x)}${x.classList.contains("on") ? "*" : ""}`).join("|"),
       win: [...(sub ? sub.querySelectorAll(".ow-chips :is(.ow-cl, .ow-sep, button)") : [])].map((x) => (x.className === "ow-sep" ? "|" : x.tagName === "BUTTON" ? owBtn(x) : tx(x))), warn: tx($(".db-ph .db-warnb", p)), foot: shown(foot) ? tx(foot) : "",
-      filt: tx($(".db-ph [data-db-filter]", p)), quick: $$(".db-pq .db-qchip", p).map(own), body: b, ink: inkOf(p, b.kind), drs: $$("[data-dr]", p).filter((x) => !x.closest(".pv-table tr[hidden]")).map((x) => x.dataset.dr).sort(), tips: [...new Set($$("svg title", p).map((x) => x.textContent))].sort(),
+      filt: tx($(".db-ph [data-db-filter]", p)), quick: $$(".db-pq .db-qchip", p).map(own), body: b, ink: inkOf(p, b.kind), drs: once(!!$('svg[aria-label="X̄-R 管理図"]', p), $$("[data-dr]", p).filter((x) => !x.closest(".pv-table tr[hidden]")).map((x) => x.dataset.dr)).sort(), tips: [...new Set($$("svg title", p).map((x) => x.textContent))].sort(),
       tools: $(".db-ph [data-db-more]", p) ? "⋯" : $(".db-ph [data-db-dup]", p) ? `edit${$(".db-ph [data-db-del].is-armed", p) ? "!" : ""}` : $(".db-ph [data-db-editing]", p) ? "組んでいます" : "組む", at: at(p) };
   });
   // 明細の窓（段 G2b）
@@ -1261,6 +1262,8 @@ function eased(web, gpui) {
       // 幅が足りないとき、GPUI は終わりの物から「続きは…」に替える（今の画面は途中で切る）。書けた所までが同じなら、同じと見る
       const more = "・続きは広げると出ます";
       if (to.foot.endsWith(more) && w.foot.startsWith(to.foot.slice(0, -more.length))) to.foot = w.foot;
+      // 差の平均は、図の横に差の表を置けたときは表の中に書く
+      if (!to.foot.includes("差（縦−横）の平均")) w.foot = w.foot.replace(/・差（縦−横）の平均 [-\d.,]+/, "");
       if (w.foot.includes(SMALL) && !to.foot.includes(SMALL)) w.foot = cutFoot(w.foot, SMALL);      // 幅が足りないとき、GPUI は見れば分かるこの字を省く
     }
     if (w.body?.kind === "Plot" && g.panels?.[i]?.body?.kind === "Plot") plotEased(w, g.panels[i]);

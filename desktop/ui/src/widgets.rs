@@ -480,6 +480,22 @@ pub enum Align {
     End,
 }
 
+/// 平均の印「X̄」を含む字。上の線は、重ねる字（U+0304）の置き場が字体で外れて「X¯」に見えるので、前の字の上に線を引く。
+pub fn barred(t: &str, ink: u32) -> Div {
+    if !t.contains(crate::model::plot::BAR) {
+        return line(t.to_string());
+    }
+    let mut d = div().flex();
+    let mut rest = t;
+    while let Some(i) = rest.find(crate::model::plot::BAR) {
+        let at = rest[..i].char_indices().last().map_or(0, |x| x.0);
+        let bar = div().absolute().top(u(2.5)).left(u(0.5)).right(u(0.5)).h(u(1.2)).bg(hex(ink));
+        d = d.child(rest[..at].to_string()).child(div().relative().child(rest[at..i].to_string()).child(bar));
+        rest = &rest[i + crate::model::plot::BAR.len_utf8()..];
+    }
+    d.child(rest.to_string())
+}
+
 pub fn text_at(t: impl Into<SharedString>, x: f32, baseline: f32, size: f32, width: f32, align: Align) -> Div {
     let lh = size * 1.25;
     let left = match align {
