@@ -2630,7 +2630,7 @@
       "rewind_master": "-",
       "rewind_source": "auto",
       "roll_candidates": [],
-      "side_state": 0,
+      "side_state": 1,
       "thickness": 0.537,
       "total_off_back_m": 112.60815971671389,
       "total_off_front_m": 35.08416010322355,
@@ -4610,7 +4610,7 @@
       "rewind_master": "上",
       "rewind_source": "auto",
       "roll_candidates": [],
-      "side_state": 1,
+      "side_state": 0,
       "thickness": 0.536,
       "total_off_back_m": 102.16276886464985,
       "total_off_front_m": 171.38636731663829,
@@ -5990,7 +5990,7 @@
       "rewind_master": "上",
       "rewind_source": "auto",
       "roll_candidates": [],
-      "side_state": 1,
+      "side_state": 0,
       "thickness": 0.511,
       "total_off_back_m": 98.66489530583434,
       "total_off_front_m": 204.70729076209182,
@@ -6047,9 +6047,9 @@
   }
  },
  "posix": {
-  "同一工程の名前・旧い列名・全部の設定 / 乱数 29": "be7ac9869c84",
-  "設備マスタ（正しいデータ）・設定なし / 乱数 2": "ffd00be0fed9",
-  "設備マスタ（正しいデータ）・設定なし / 乱数 24": "b97fe2b1a905"
+  "同一工程の名前・旧い列名・全部の設定 / 乱数 29": "9fe08226aa89",
+  "設備マスタ（正しいデータ）・設定なし / 乱数 2": "d479051fcc5d",
+  "設備マスタ（正しいデータ）・設定なし / 乱数 24": "80fb16c779d1"
  },
  "skip": [],
  "unmade": []
