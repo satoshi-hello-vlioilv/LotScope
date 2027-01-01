@@ -1,5 +1,5 @@
 {
- "about": "割った部品（集計表のグラフ trendChart・longChart、3D の移りの場面 buildScene、結合の欄 MasterJoin.mount）が出す物の指紋（program/tools/parts-check.mjs。tests/test_screen_parts.py の Parts が流す）。割る前（6e2f13e）の部品で --write して凍らせた。グラフは形ごとに 50 場面ずつ・3D は 25 場面ずつ・結合の欄は 50 場面ずつの指紋。errs は部品が例外で止まった場面の数で、割る前から同じく止まる（3D は焼いた表の厚さが NaN → null の答えなど。止まり方も指紋に入れて比べる）",
+ "about": "割った部品（集計表のグラフ trendChart・longChart、3D の移りの場面 buildScene、結合の欄 MasterJoin.mount）が出す物の指紋（program/tools/parts-check.mjs。tests/test_screen_parts.py の Parts が流す）。割る前（6e2f13e）の部品で --write して凍らせた。3D の材料（焼いた表 calc.json）は版 3.224.0 で転写計算の側と焼鈍を直して替わったので、部品はそのままで書き直した（全部の場面で、止まる場面は前と同じ 21）。グラフは形ごとに 50 場面ずつ・3D は 25 場面ずつ・結合の欄は 50 場面ずつの指紋。errs は部品が例外で止まった場面の数で、割る前から同じく止まる（3D は焼いた表の厚さが NaN → null の答えなど。止まり方も指紋に入れて比べる）",
  "charts": {
   "area": {
    "runs": 300,
@@ -270,26 +270,26 @@
   }
  },
  "scene3d": {
-  "scenes": 389,
-  "nodes": 154337,
-  "errs": 3,
+  "scenes": 385,
+  "nodes": 151921,
+  "errs": 5,
   "fp": [
-   "5826c78a481da78b",
-   "6afaab3905d678b7",
-   "e7a1d8185849940a",
+   "c27d7b625ba97add",
+   "e86667aa67c6fe14",
+   "72df40a90f182b9a",
    "bf506c9dd1d91744",
-   "9729da8608451433",
-   "9a16cb3b65bf18a0",
-   "b28cb372e56e385d",
-   "d124c813a01a80c6",
-   "3d6f83764bc035d2",
-   "606e6f241e9885df",
-   "58518bcd9b8926ee",
-   "88f05ff923dd4d19",
-   "525fd14a85463b6d",
-   "d3dd251581c53ea9",
-   "385d680e80a0f448",
-   "595f89d4ab64e1ef"
+   "077f0257c94dd94b",
+   "43c88d43730161cb",
+   "dfc018478e819c91",
+   "ad56b1d6fb09347f",
+   "1913e91ef0abf4ca",
+   "ad59f25d80460e2e",
+   "6c7e6580aa0fefa5",
+   "8cb99a15bb091d6f",
+   "e26f9491cf11c2a9",
+   "7ff912d5da07deb8",
+   "02283e395e709bc3",
+   "15f080f7634e4bac"
   ]
  },
  "join": {

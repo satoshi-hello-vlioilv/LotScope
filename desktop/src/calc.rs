@@ -489,6 +489,28 @@ fn direction(v: Option<&Value>) -> R<String> {
     Ok(if v == "上" || v == "下" { v } else { String::new() })
 }
 
+/// 上（上巻き・上出し）か。上・下でなければ None
+fn upper(v: &str) -> Option<bool> {
+    ["下", "上"].iter().position(|x| *x == v).map(|i| i == 1)
+}
+
+/// ライン方向が右（→）か。← と → でなければ None（「-」は向きが無い）
+fn rightward(v: &str) -> Option<bool> {
+    ["←", "→"].iter().position(|x| *x == v).map(|i| i == 1)
+}
+
+/// 巻姿（版 3.224.0。利用者が確かめた表）: 巻き終わったコイルをそのまま上から出すと、操作側から見て板が右へ出るか。
+/// 上巻き・← と 下巻き・→ が右、上巻き・→ と 下巻き・← が左
+fn coil_opens_right(rewind: &str, line: &str) -> Option<bool> {
+    Some(upper(rewind)? != rightward(line)?)
+}
+
+/// 次の設備にかけるのに要る巻姿（同じ言い方）: 上出し・→ と 下出し・← が右、上出し・← と 下出し・→ が左。
+/// 前工程の巻姿と違えば、コイルを水平に 180° 回してかけるので、OS と DS が入れ替わる
+fn mount_needs_right(unwind: &str, line: &str) -> Option<bool> {
+    Some(upper(unwind)? == rightward(line)?)
+}
+
 /// 設定の calculation（無ければ空の表）。表でなければ、最初に .get を呼ぶ所で AttributeError（前の版と同じ）
 struct Calc<'a> {
     cfg: &'a Value,
@@ -708,18 +730,26 @@ pub fn calculate(cfg: &Value, m: &Masters, lot: &Value, inputs: &Value) -> R<Val
         eqs.push(eq);
     }
 
-    // ② 面・側の反転（_track_face_side）
+    // ② 面・側。面: 巻いた後にコイルの外側になる面。巻出しと巻取方向が違えば裏返る。側: OS・DS。前工程の巻姿のままではかけられず、
+    // コイルを水平に回してかける設備で入れ替わる（版 3.224.0。前はライン方向を前の行と比べるだけだった）。焼鈍は無い物として飛ばし、
+    // その前の工程の巻姿を次の設備が受け取る。巻取方向もライン方向も無い設備（KEN）は巻き替えないので、巻姿はそのまま
     let (mut face, mut side) = (0, 0);
+    let mut coil: Option<bool> = None;
     for i in 0..ps.len() {
-        if i > 0 && !eqs[i].starts_with("AN") {
-            let unwind = direction(ps[i].get("unwind"))?;
-            let rewind = direction(ps[i].get("rewind_master"))?;
-            if !unwind.is_empty() && !rewind.is_empty() && unwind != rewind {
-                face = 1 - face;
+        if !eqs[i].starts_with("AN") {
+            let (unwind, rewind) = (direction(ps[i].get("unwind"))?, direction(ps[i].get("rewind_master"))?);
+            let line = text(ps[i].get("line_direction"));
+            if i > 0 {
+                if !unwind.is_empty() && !rewind.is_empty() && unwind != rewind {
+                    face = 1 - face;
+                }
+                if matches!((coil, mount_needs_right(&unwind, &line)), (Some(has), Some(needs)) if has != needs) {
+                    side = 1 - side;
+                }
             }
-            let (pl, cl) = (text(ps[i - 1].get("line_direction")), text(ps[i].get("line_direction")));
-            if !pl.is_empty() && !cl.is_empty() && pl != cl {
-                side = 1 - side;
+            // 設備マスタに無い設備（空）は、巻き替えたかどうかも分からないので、次の設備では入れ替えない
+            if !(line == "-" && text(ps[i].get("rewind_master")) == "-") {
+                coil = coil_opens_right(&rewind, &line);
             }
         }
         ps[i].insert("face_state".into(), json!(face));
@@ -741,10 +771,13 @@ pub fn calculate(cfg: &Value, m: &Masters, lot: &Value, inputs: &Value) -> R<Val
     let is_found = |i: usize| nos[i].as_ref() == Some(&found_no);
     let mut pos: Option<f64> = None;
     let mut head_tail: i64 = 1;
+    // 焼鈍をまたぐときに受け取る、下流の（焼鈍でない）工程の位置と厚さ（版 3.224.0）。焼鈍は無い物として数えるので、焼鈍の前の工程の位置は、
+    // 焼鈍の行が無いときと同じ（前は焼鈍の行の位置をそのまま写し、前の工程のオフを足していなかった）
+    let mut down: Option<(f64, f64)> = None;
     for idx in (0..included.len()).rev() {
         let i = included[idx];
         let mut prev_pos = pos.map(fl).unwrap_or(Value::Null);
-        let (mut ratio, mut off, mut an_skip) = (1.0_f64, json!(0.0), false);
+        let (mut ratio, mut off, mut an_skip, mut moved) = (1.0_f64, json!(0.0), false, true);
         if is_found(i) {
             let av = a.unwrap_or(0.0);
             prev_pos = fl(av);
@@ -758,18 +791,31 @@ pub fn calculate(cfg: &Value, m: &Masters, lot: &Value, inputs: &Value) -> R<Val
                 x @ Value::String(s) if !crate::held::is_held(x) => pyfmt::strip(s).to_string(),
                 x => return Err(no_attr(x, "strip")),
             };
-            if ne.starts_with("AN") {
-                an_skip = true;
-            } else {
-                head_tail = 1 - head_tail;
+            an_skip = ne.starts_with("AN");
+            // 焼鈍の次へは巻き替えていないので、頭と尾は変わらない
+            let from = match (an_skip, down) {
+                (false, _) => {
+                    head_tail = 1 - head_tail;
+                    Some((pos.ok_or(Stop::Hand)?, n0(ps[next].get("thickness"))?))
+                }
+                // 焼鈍の前の工程。焼鈍が続く行と、下流が焼鈍だけ（焼鈍で見つけた）のときは、焼鈍の行の位置のまま
+                (true, Some(d)) if !eqs[i].starts_with("AN") => Some(d),
+                _ => None,
+            };
+            moved = from.is_some();
+            if let Some((p, t_next)) = from {
                 let t_row = n0(ps[i].get("thickness"))?;
-                let t_ref = if found_mode { found_t } else { n0(ps[next].get("thickness"))? };
+                let t_ref = if found_mode { found_t } else { t_next };
+                prev_pos = fl(p);
                 ratio = if t_row != 0.0 { t_ref / t_row } else { 1.0 };
                 off = if head_tail == 1 { ps[i]["total_off_front_m"].clone() } else { ps[i]["total_off_back_m"].clone() };
-                pos = Some(pos.ok_or(Stop::Hand)? * ratio + fv(&off));
+                pos = Some(p * ratio + fv(&off));
             }
         }
         let pos_f = pos.ok_or(Stop::Hand)?;
+        if !eqs[i].starts_with("AN") {
+            down = Some((pos_f, n0(ps[i].get("thickness"))?));
+        }
         let p = &ps[i];
         let other = fv(&p["after_length_m"]) - pos_f;
         let inner_len = if head_tail == 1 { pos_f } else { other };
@@ -801,7 +847,7 @@ pub fn calculate(cfg: &Value, m: &Masters, lot: &Value, inputs: &Value) -> R<Val
             None => Value::Null,
         };
         let trace = json!({"prev_pos_m": prev_pos, "ratio": fl(ratio), "off_m": off,
-                           "off_side": if an_skip { "" } else if head_tail == 1 { "頭" } else { "尾" },
+                           "off_side": if !moved { "" } else if head_tail == 1 { "頭" } else { "尾" },
                            "an_skip": an_skip, "circumference_m": fl(circumference)});
         let p = &mut ps[i];
         p.insert("trace".into(), trace);
