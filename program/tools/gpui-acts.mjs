@@ -100,7 +100,7 @@ export async function runActs({ name, what, sel, press, calm, webOf, gpuiOf, dif
           const [web, mine] = got.fit(await webOf(page, mineOf(page)));
           check(`${s}: 「${a.name}」（${a.steps.join(" → ")}）の後の字が Web の画面と同じ${got.size || ""}`, diff(web, mine));
           (keep[s] ||= {})[a.name] = got.keep;
-          if (!BLESS) check(`${s}: 「${a.name}」が焼いた答えと同じ`, baked[s]?.[a.name] ? diff(baked[s][a.name], got.keep) : [{ at: "", web: "焼いた答えがありません（--bless）" }]);
+          if (!BLESS) check(`${s}: 「${a.name}」が焼いた答えと同じ`, a.name in (baked[s] || {}) ? diff(baked[s][a.name], got.keep) : [{ at: "", web: "焼いた答えがありません（--bless）" }]);
           await page.context().close();
         }
       } finally {
@@ -110,7 +110,7 @@ export async function runActs({ name, what, sel, press, calm, webOf, gpuiOf, dif
       check(`${s}: 押せる物が潰れず、横に切れない`, Object.entries(dump.layout?.[s] || {}).flatMap(([a, l]) => [...l.narrow, ...l.cut].map((x) => `${a}: ${x}`)));
     }));
     if (BLESS && !bad) {
-      const size = (s) => ` "${s}": {\n${ACTS.filter((a) => keep[s][a.name]).map((a) => `  ${JSON.stringify(a.name)}: ${JSON.stringify(keep[s][a.name])}`).join(",\n")}\n }`;
+      const size = (s) => ` "${s}": {\n${ACTS.filter((a) => a.name in keep[s]).map((a) => `  ${JSON.stringify(a.name)}: ${JSON.stringify(keep[s][a.name])}`).join(",\n")}\n }`;
       ALL.filter((s) => !keep[s]).forEach((s) => { keep[s] = baked[s] || {}; });
       fs.writeFileSync(BAKED, `{\n"//": "gpui-${name}-check.mjs --bless が書く（GPUI の${what}の見せる値。Web の画面と合った物）。手で直さない",\n"acts": {\n${ALL.map(size).join(",\n")}\n}}\n`);
       console.log(`焼きました: program/tests/fixtures/gpui_vm_${name}.json`);
