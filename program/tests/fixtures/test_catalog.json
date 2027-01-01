@@ -5022,6 +5022,26 @@
   "desktop/ui/src/model/presence.rs#a_day_is_named_once": {
    "why": "日の区切りが分からず、いつの使用かを読み違える",
    "mutation": "版 3.235.0 に流した: 同じ日の行を見分けない → a_day_is_named_once が FAILED"
+  },
+  "desktop/ui/src/model/placeform.rs#a_place_is_a_parent_and_a_name": {
+   "why": "前の置き場を欄へ入れると、上のフォルダが空になり、選び直せない",
+   "mutation": "版 3.236.0 に流した: いちばん上の階層の道の親を空にする → a_place_is_a_parent_and_a_name が FAILED"
+  },
+  "desktop/ui/src/model/placeform.rs#the_present_place_is_known_at_once": {
+   "why": "いまの置き場を、変える先として確かめに行ってしまう",
+   "mutation": "版 3.236.0 に流した: 大文字・小文字の違いを別の場所として見る → the_present_place_is_known_at_once が FAILED"
+  },
+  "desktop/ui/src/model/placeform.rs#the_old_place_stays_in_the_picture": {
+   "why": "前の置き場が消えると誤解し、変えるのをためらう",
+   "mutation": "版 3.236.0 に流した: 同じフォルダの中で名前を変えるとき、いまの置き場を絵から落とす → the_old_place_stays_in_the_picture が FAILED"
+  },
+  "desktop/ui/src/model/placeform.rs#a_strayed_pc_is_told_how_to_return": {
+   "why": "ほかの人と違うマスタを使っていることに気付けない",
+   "mutation": "版 3.236.0 に流した: この PC だけ違う置き場でも「全員の PC で同じ」と言う → a_strayed_pc_is_told_how_to_return が FAILED"
+  },
+  "desktop/ui/src/model/placeform.rs#an_old_place_can_be_chosen_again": {
+   "why": "押しても何も変わらないボタンが並び、どれが前の置き場か迷う",
+   "mutation": "版 3.236.0 に流した: いまの置き場にも戻す手を出す → an_old_place_can_be_chosen_again が FAILED"
   }
  }
 }

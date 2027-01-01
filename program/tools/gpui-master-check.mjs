@@ -48,6 +48,9 @@ const sel = (name) => {
   if (pz) return ["pzs", "pzu", "pzf"].includes(k) ? by(pz) : `${BOX} ${pz}`;
   const ask = { pzWay: `.pz-opt [value="${v}"]`, pzReason: "#pzReason", pzNo: "[data-no]", pzYes: "[data-go]" }[k];
   if (ask) return `.pz-pop ${ask}`;
+  // マスタの置き場
+  const sp = { spParent: "#mpParent", spName: "#mpName", spPick: "#mpForm .pp-open", spGo: "#mpGo", spFollow: '[data-pin="follow"]', spPublish: '[data-pin="publish"]', spChip: `.pp-chip[data-i="${v}"]` }[k];
+  if (sp) return `${BOX} ${sp}`;
   const src = {
     pk: `[data-sh-pick="${v}"],${BOX} [data-eg-pick="${v}"],${BOX} [data-cv-pick="${v}"]`, pkNewIn: `[data-eg-newin="${v}"]`, pkTmpl: `[data-sh-tmpl="${v}"]`, pq: `[data-sh-eq="${v}"],${BOX} [data-eg-eq="${v}"]`, pa: i === "rdel" ? `[data-eg-rdel="${a}"]` : `.sh-seg[data-i="${a}"] [data-sh="${i}"]`,
     pf: k === "pf" && put.replace(/,/g, `,${BOX} `), pkNew: `[data-sh-new],${BOX} [data-eg-new],${BOX} [data-cv-new]`, pkAdd: `[data-sh-add],${BOX} [data-cv-radd]`, pkRule: "[data-eg-radd]", pkDel: `[data-sh-delete],${BOX} [data-eg-delete]`, pkSave: `[data-sh-save],${BOX} [data-eg-save],${BOX} [data-cv-save]`,
@@ -141,22 +144,17 @@ const sourcesOf = (page) => page.evaluate(() => {
     with: $("[data-jn-with]", e).value ? t($("[data-jn-with]", e).selectedOptions[0]) : "", how: $("[data-jn-how][aria-checked=true]", e)?.dataset.jnHow || "left", on: all("[data-jn-key]", e).map((k) => all("select", k).map((s) => s.value.replace("（ありません）", ""))),
     counts: all("[data-jn-how] em", e).map(num), cols: all("[data-jn-col]", e).map((c) => [c.dataset.jnCol, c.checked]), words: t($("[data-jn-res]", e)),
   });
-  const wl = $("[data-sr-wl]", sec), dlg = $(".pp-dlg");
+  const wl = $("[data-sr-wl]", sec);
   const work = wl && {
     todo: all(".wl-todo > div", wl).map((d) => [t($(".m-chip", d)), t(d.children[1]), t($("small", d)), t($("button", d)) || null]), tally: all(".wl-n", wl).map(t),
     rows: all("tr[data-id]", wl).map((r) => [$(".wl-name", r).value, $("[data-wl=vis]", r).checked, t($(".m-ident", r)), all(".m-chip", $(".wl-file", r)).map(t), ...all("td.num", r).map(t), $(".wl-table", r).value, !!$("[data-wl=relink]", r)]),
-  };
-  const side = (h) => { const out = []; for (let e = h.nextElementSibling; e && e.tagName !== "H5"; e = e.nextElementSibling) out.push({ label: t($("span", e)).replace(/^\S+ /, ""), path: t($("small", e)), on: e.classList.contains("is-on"), off: e.classList.contains("is-off") }); return [t(h), out]; };
-  const path = dlg && {
-    title: t($(".pp-hd b", dlg)), note: t($(".pp-hd small", dlg)), crumbs: all(".pp-crumb button", dlg).map(t), rows: all(".pp-row-i", dlg).map((r) => [t($(".pp-nm", r)), !r.classList.contains("is-file"), t($(".pp-mk", r)) || null]),
-    state: said($(".pp-state", dlg)), foot: all(".pp-empty", dlg).map(t).join("") || null, side: all("h5", dlg).map(side), pick: $(".pp-go", dlg).disabled ? null : $(".pp-go", dlg).title,
   };
   return {
     lead: t($(".ps-lead", box)), groups, others, menu, other,
     card: card && {
       title: t($(".sr-name b", card)), heads: all(".sr-sec", card).map((s) => [t($(".sr-sh b", s)), t($(".sr-sum", s)).replace(/[\s・]/g, "")]), open: t($(".sr-sh b", sec)),
       fields: [...all(".sr-sb label:not(.sr-wl label, .jn label)", sec).map(field), ...all(".sr-gfield", sec).map(chips)], note: all(".sr-sb > .ps-hint", sec).map(t).join(""), said: said($("[data-sr-result]", card)),
-      join: $("[data-jn-box]", sec) && all("[data-jn-i]", sec).map(join), work, path,
+      join: $("[data-jn-box]", sec) && all("[data-jn-i]", sec).map(join), work, path: null,
     },
     moved: t($("#srMoved")) || null, said: said($("#srNotice")), naming: $(".sr-ask input", box)?.value ?? null,
   };
@@ -236,6 +234,35 @@ const tabsOf = (page) => page.evaluate(() => {
     roles: all(".ta-mx thead th", box).slice(2, -1).map(t), only: $("#taOnly", box).checked, rows, none: none && none.replace("「」に当たるタブはありません。", "出さないタブ・例外のあるタブは、まだありません。"), people,
     sums: t($(".ta-sum", box)).match(/\d+/g).map(Number), dirty: !!save && !save.disabled, can: !!save, said: said.classList.contains("hidden") ? null : t(said),
     menu: m && { head: t($(".tm-head", m)), rows: all("button", m).map((b) => [t(b.children[1].firstChild), b.disabled, t($(".tm-why", b))]) },
+  };
+});
+
+/** 場所を選ぶ窓の字（GPUI の view/pathpick.rs の shown と同じ形） */
+const pathOf = (page) => page.evaluate(() => {
+  const $ = (s, r = document) => r?.querySelector(s), all = (s, r = document) => (r ? [...r.querySelectorAll(s)] : []), t = (e) => (e ? e.textContent.trim() : ""), dlg = $(".pp-dlg");
+  const state = $(".pp-state", dlg);
+  const side = (h) => { const out = []; for (let e = h.nextElementSibling; e && e.tagName !== "H5"; e = e.nextElementSibling) out.push({ label: t($("span", e)).replace(/^\S+ /, ""), path: t($("small", e)), on: e.classList.contains("is-on"), off: e.classList.contains("is-off") }); return [t(h), out]; };
+  return dlg && {
+    title: t($(".pp-hd b", dlg)), note: t($(".pp-hd small", dlg)), crumbs: all(".pp-crumb button", dlg).map(t), rows: all(".pp-row-i", dlg).map((r) => [t($(".pp-nm", r)), !r.classList.contains("is-file"), t($(".pp-mk", r)) || null]),
+    state: state?.getClientRects().length ? t(state) || null : null, foot: all(".pp-empty", dlg).map(t).join("") || null, side: all("h5", dlg).map(side), pick: $(".pp-go", dlg).disabled ? null : $(".pp-go", dlg).title,
+  };
+});
+
+/** 今の「マスタの置き場」の頁の字（GPUI の view/master/place.rs の sp_shown と同じ形） */
+const spotOf = (page) => page.evaluate(() => {
+  const $ = (s, r = document) => r?.querySelector(s), all = (s, r = document) => (r ? [...r.querySelectorAll(s)] : []), t = (e) => (e ? e.textContent.trim() : ""), own = (e) => t(e?.firstChild);
+  const box = $("#masterSettings .mp-page"), pin = $(".pin-line", box), form = $("#mpForm", box), none = $(".pin-none", pin), state = $("#mpState", form);
+  if (!box) return null;
+  const words = { follow: "この PC をそろえる", publish: "この PC の置き場を配る" };
+  return {
+    now: [t($(".mp-tag", box)), t($(".mp-where", box)), t($(".mp-now small", box))],
+    pin: { dir: t($("code", pin)), off: pin.classList.contains("is-off"), tags: all(".m-chip", pin).map((c) => [t(c), c.title]), note: [t(none), none?.title || ""], acts: all("[data-pin]", pin).map((b) => words[b.dataset.pin]) },
+    form: form && {
+      parent: $("#mpParent").value, name: $("#mpName").value, tree: all(".dz-t-root > li", form).map((r) => [own(r).replace(/^📁 /, ""), all("li", r).map((l) => [t(l).slice(0, -t($("em", l)).length || undefined).replace(/^📁 /, ""), t($("em", l))])]),
+      say: t(state), go: $("#mpGo").disabled ? null : t($("#mpGo")), chips: all(".pp-chip", form).map((c) => [t($("code", c)), t($("small", c))]),
+    },
+    why: $(".mp-why", box) ? own($(".mp-why", box)) : null,
+    hist: all(".mp-hist li", box).map((l) => [$("code", l) ? t($("code", l)) : "", t($("small", l))]), said: t($(".ps-result", box)) || null,
   };
 });
 
@@ -319,12 +346,26 @@ const histLike = (m) => {
 /** 利用状況: 結果の知らせは、今の画面が言うときだけ、印（✓）と文の終わりを除いて比べる（切断・切断を解く・記録を消すは、今の画面は何も言わない。断られた訳は別の窓で言う） */
 const fleetLike = (f, w) => f && { ...f, said: f.said && w?.said ? f.said.replace(/^✓ /, "").replace(/。(\d+ 台は見送り)/, " $1") : null };
 
+/** マスタの置き場: 変えるのを断られた言葉は、今の画面は確かめた結果の所に、GPUI は頁の上の帯に出す（確かめた結果は残す）。そろえる・配るの結果は、今の画面は言わない */
+const spotLike = (v, w) => {
+  // 全員と違う置き場のとき、今の画面は上の箱で「全員の PC で同じ」と言ってしまう・参照の窓の説明は長くて折れる（GPUI は言い分け、1 段に収める）
+  const same = (t) => t.replace("この PC だけ、全員の置き場と違う共有フォルダのマスタを使っています。", "共有フォルダに置き、全員の PC で同じマスタを使っています。").replace("置いています。まだ前の置き場を使っている PC があります。", "置き、全員の PC で同じマスタを使っています。");
+  const own = (x) => ({ ...x, now: x.now.map(same), path: x.path && { ...x.path, note: "" } });
+  if (!v || !w) return v;
+  if (!v.form) return own(v);
+  const no = v.said && w.form?.say === v.said;
+  return { ...own(v), form: no ? { ...v.form, say: w.form.say } : v.form, said: no || !w.said ? null : v.said };
+};
+
+/** 左の件数: 置き場を変えた直後、今の画面は開いた頁の件数しか出さない（GPUI は全部読み直して出す） */
+const navLike = (nav, w) => (w?.spot?.said ? nav.map((n, i) => (w.nav[i]?.[1] === "" ? [n[0], "", n[2]] : n)) : nav);
+
 /** GPUI の見せる値 → 比べる 2 つ（読めない行は Web の面の字の並びにそろえる） */
 function gpuiOf({ master: m }) {
   if (m === undefined) return null;
   const list = m?.skips?.list?.map(([row, why, summary]) => `${row}行目${summary}設備マスタ・${why}`.replace(/\s+/g, ""));
   const keep = m && steady(m);
-  return { size: m?.page ? `（行 ${m.page.rows.length}）` : m?.pair ? (m.pair.more.equips ? `（設備 ${m.pair.more.equips.length}）` : `（行 ${m.pair.more.rows.length}）`) : m?.tabs ? `（段 ${m.tabs.rows.length}）` : m?.sources ? `（元 ${m.sources.groups.flatMap((g) => g.rows).length}）` : "", keep, fit: (web) => [web && { ...web, fleet: fleetLike(web.fleet, web.fleet), pair: web.pair?.more.expr === undefined ? web.pair : pairLike(web.pair) }, keep && { ...keep, sources: softHeads(web?.sources, likeWeb(keep.sources)), pair: pairLike(keep.pair), tabs: tabsLike(keep.tabs), fleet: fleetLike(keep.fleet, web?.fleet), skips: list ? { ...m.skips, list } : m.skips }].map(histLike) };
+  return { size: m?.page ? `（行 ${m.page.rows.length}）` : m?.pair ? (m.pair.more.equips ? `（設備 ${m.pair.more.equips.length}）` : `（行 ${m.pair.more.rows.length}）`) : m?.tabs ? `（段 ${m.tabs.rows.length}）` : m?.sources ? `（元 ${m.sources.groups.flatMap((g) => g.rows).length}）` : "", keep, fit: (web) => [web && { ...web, fleet: fleetLike(web.fleet, web.fleet), spot: spotLike(web.spot, web.spot), pair: web.pair?.more.expr === undefined ? web.pair : pairLike(web.pair) }, keep && { ...keep, sources: softHeads(web?.sources, likeWeb(keep.sources)), pair: pairLike(keep.pair), tabs: tabsLike(keep.tabs), fleet: fleetLike(keep.fleet, web?.fleet), spot: spotLike(keep.spot, web?.spot), nav: navLike(keep.nav, web), skips: list ? { ...m.skips, list } : m.skips }].map(histLike) };
 }
 /** 打つ・押すのうち、今の画面だけの流し方: opt は選びの欄で選ぶ・right は右クリック・file は次に選ぶファイル */
 async function press(page, kind, rest, mine) {
@@ -336,5 +377,9 @@ async function press(page, kind, rest, mine) {
   else return false;
   return true;
 }
-const both = async (page) => { const m = await webOf(page); return m && steady({ ...m, sources: await sourcesOf(page), pair: (await pairOf(page)) || (await convOf(page)), hist: await histOf(page), tabs: await tabsOf(page), fleet: await fleetOf(page) }); };
+const both = async (page) => {
+  const m = await webOf(page), [sources, path, spot] = [await sourcesOf(page), await pathOf(page), await spotOf(page)];
+  if (sources?.card) sources.card.path = path;
+  return m && steady({ ...m, sources, pair: (await pairOf(page)) || (await convOf(page)), hist: await histOf(page), tabs: await tabsOf(page), fleet: await fleetOf(page), spot: spot && { ...spot, path } });
+};
 await runActs({ name: "master", what: "マスタ管理", sel, gpuiOf, webOf: both, press });

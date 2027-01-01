@@ -121,6 +121,11 @@ impl PathPick {
         pp::chosen(self.now.as_ref()?, self.sel, self.what.purpose)
     }
 
+    /// 選ぶ物に「使える場所」の印が付いているか（前からマスタのある置き場など）。
+    pub fn marked(&self) -> bool {
+        self.now.as_ref().is_some_and(|d| pp::marked(d, self.sel))
+    }
+
     fn choose(&mut self, cx: &mut Context<Self>) {
         if let Some(p) = self.chosen() {
             cx.emit(Ev::Picked(p));

@@ -71,6 +71,7 @@ pub mod panel;
 pub mod pathpick;
 pub mod pcalc;
 pub mod pivot;
+pub mod placeform;
 pub mod plot;
 pub mod pop;
 pub mod presence;
