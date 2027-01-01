@@ -13,8 +13,8 @@ pub const MAX_SORTS: usize = 4;
 pub const SORTS: &str = "tpa.lotlist.sorts.v1";
 /// 列の幅を中身から決めるときの下限と上限。
 const AUTO: (f32, f32) = (30., 320.);
-/// ロット番号の横の虫眼鏡のぶん。
-const LENS_W: f32 = 22.;
+/// ロット番号の横の虫眼鏡のぶん（出さない一覧では view が引く）。
+pub const LENS_W: f32 = 22.;
 /// この幅（全角 12 字ほど）までの値は、少ししか無くても「…」にしない（今の画面の WHOLE_W）
 const WHOLE: f32 = 170.;
 /// 覚えておくページの数（超えたら、見ている所から遠いページを捨てる）。
@@ -78,7 +78,7 @@ impl Layout {
         Self(super::tabs::memo(ui_state, LAYOUTS)[super::source::target(table)].clone())
     }
 
-    pub(super) fn from_value(v: Value) -> Self {
+    pub(crate) fn from_value(v: Value) -> Self {
         Self(v)
     }
 

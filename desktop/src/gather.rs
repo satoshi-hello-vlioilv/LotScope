@@ -24,9 +24,24 @@ pub struct Plan {
     pub levels: Vec<String>,
     formats: Value,
     lot: String,
+    /// 列でなく SQL の式で分けるとき（作業でまとめる）: 鍵の式と、式の関数が持つ物（勤務体系・日付の数え方）の印
+    key: Option<(String, String)>,
 }
 
 impl Plan {
+    /// 式 key の字が同じ行を 1 つにまとめる段取り（空の字の行は、どれともまとめない）。salt は、同じ式でも答えが替わる物の印。
+    pub fn by_key(key: &str, salt: String) -> Self {
+        Self { levels: vec![key.into()], formats: Value::Null, lot: key.into(), key: Some((key.into(), salt)) }
+    }
+
+    /// 段を読む SQL。
+    fn select(&self) -> String {
+        match &self.key {
+            Some((k, _)) => k.clone(),
+            None => self.levels.iter().map(|c| qi(c)).collect::<Vec<_>>().join(", "),
+        }
+    }
+
     /// 問い合わせの levels（列の名の JSON の並び）と formats（列 → 書式の JSON）から。表に無い列の段は除く。段が無ければ None。
     pub fn of(levels: &str, formats: &str, cs: &[String], lot: &str) -> Option<Self> {
         let names: Vec<String> = serde_json::from_str(levels).ok()?;
@@ -37,7 +52,7 @@ impl Plan {
             }
         }
         let formats = serde_json::from_str(formats).unwrap_or(Value::Null);
-        (!out.is_empty()).then(|| Self { levels: out, formats, lot: lot.into() })
+        (!out.is_empty()).then(|| Self { levels: out, formats, lot: lot.into(), key: None })
     }
 
     /// 列 c の値の、一覧に出る字。
@@ -48,7 +63,9 @@ impl Plan {
     /// 同じ値とみなす字（前後の空白は除く。ロット番号は大小も同じにする）。
     fn same(&self, c: &str, shown: &str) -> String {
         let t = shown.trim();
-        if c == self.lot {
+        if self.key.is_some() {
+            shown.into()
+        } else if c == self.lot {
             t.to_uppercase()
         } else {
             t.into()
@@ -126,8 +143,7 @@ impl From<'_> {
     }
 
     fn read(&self, plan: &Plan) -> Result<Arranged, String> {
-        let cols: Vec<String> = plan.levels.iter().map(|c| qi(c)).collect();
-        let cols = format!("{}, {}", self.rid.unwrap_or("0"), cols.join(", "));
+        let cols = format!("{}, {}", self.rid.unwrap_or("0"), plan.select());
         let mut rows = Vec::new();
         self.each(&cols, &format!("{}{}", self.wh, self.order), self.params, |r| {
             let id = if self.rid.is_some() { r.get(0)? } else { rows.len() as i64 };
@@ -147,7 +163,7 @@ impl From<'_> {
         let at = std::fs::metadata(self.path).and_then(|m| m.modified()).ok();
         let Some(at) = at else { return self.read(plan).map(Arc::new) };
         let formats: Vec<&Value> = plan.levels.iter().map(|c| &plan.formats[c]).collect();
-        let key = format!("{:?}", (self.path, at, self.table, self.wh, self.order, self.params, &plan.levels, formats));
+        let key = format!("{:?}", (self.path, at, self.table, self.wh, self.order, self.params, &plan.levels, &plan.key, formats));
         let held = || LAST.lock().unwrap_or_else(|e| e.into_inner());
         if let Some((_, a)) = held().iter().find(|(k, _)| *k == key) {
             return Ok(a.clone());
@@ -239,6 +255,16 @@ mod tests {
     fn plan(levels: &[&str], formats: Value) -> Plan {
         let cs = ["lot", "a", "b"].map(String::from);
         Plan::of(&json!(levels).to_string(), &formats.to_string(), &cs, "lot").unwrap()
+    }
+
+    /// 作業の鍵でまとめるとき: 大小も空白もそのまま比べ、鍵の無い行は 1 行ずつ。
+    #[test]
+    fn a_key_is_compared_as_it_is() {
+        let p = Plan::by_key("K(\"a\")", String::new());
+        let row = |i: i64, t: &str| (i, vec![t.to_string()]);
+        let a = arranged(&p, vec![row(1, "x"), row(2, "X"), row(3, ""), row(4, "x"), row(5, "")]);
+        assert_eq!((a.ids, a.runs.iter().map(|r| r.0).collect::<Vec<_>>()), (vec![1, 4, 2, 3, 5], vec![2, 1, 1, 1]));
+        assert_eq!(p.select(), "K(\"a\")", "列の名でなく式のまま読む");
     }
 
     #[test]

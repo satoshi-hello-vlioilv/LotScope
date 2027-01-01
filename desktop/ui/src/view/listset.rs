@@ -392,7 +392,7 @@ impl ListView {
             }
         };
         self.more_shut();
-        let place = if all { "すべて".to_string() } else { self.table.clone() };
+        let place = if all { "すべて".to_string() } else { self.src.at(&self.table) };
         save::settings(cx, kind, &items, &format!("{}_{what}_{place}.json", self.src.name));
         cx.notify();
     }

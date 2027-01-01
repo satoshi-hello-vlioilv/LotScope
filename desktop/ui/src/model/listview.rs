@@ -1,12 +1,13 @@
 //! 一覧の「保存した見方」（段 G3-3d）: 条件・並べ替え・まとめ・スライサー・検索をまるごと名前で残し、呼び出す。
 //!
 //! 覚えは今の画面と同じ tpa.lotlist.views.v1（全部の表の 1 つの並び。{id, name, table, savedAt, filters, sorts, arrange, slicer, slicerOpen, search}）。
-//! pivot は集計表・グラフの組み方。まだ移していない物（work）は、読んだまま残す。「いつも適用（固定）」の条件は入れない。
+//! pivot は集計表・グラフの組み方。work は作業実績の「作業でまとめる」の形。「いつも適用（固定）」の条件は入れない。
 
 use super::list::{sorts_json, sorts_of, Sort, MAX_SORTS};
 use super::listcond::{locked, plain};
 use super::listslicer as sl;
 use super::pivot::Pivot;
+use super::work::Conf;
 use serde_json::{json, Map, Value};
 
 pub const VIEWS: &str = "tpa.lotlist.views.v1";
@@ -15,7 +16,7 @@ pub const ARRANGE: &str = "tpa.lotlist.arrange.v1";
 const MOST: usize = 200;
 const NAME: usize = 40;
 /// 見方に入る物の名（札の並びと同じ順。札はこの名で始まる）
-pub const KINDS: [&str; 6] = ["条件", "並べ替え", "まとめ", "スライサー", "検索", "集計表・グラフ"];
+pub const KINDS: [&str; 7] = ["条件", "並べ替え", "まとめ", "スライサー", "検索", "集計表・グラフ", "作業でまとめる"];
 
 fn list(v: &Value) -> &[Value] {
     v.as_array().map_or(&[], Vec::as_slice)
@@ -31,6 +32,8 @@ pub struct Shape {
     pub search: String,
     /// 集計表の、この表の組み方
     pub pivot: Value,
+    /// 作業でまとめる形（作業実績だけ。ほかは空）
+    pub work: Value,
 }
 
 /// 札の、残す項（選んでいないときの空の並びは書かない）。
@@ -68,6 +71,7 @@ pub fn captured(s: &Shape, table: &str) -> Value {
         "slicerOpen": sl::open(&s.slicer, table),
         "search": s.search,
         "pivot": s.pivot,
+        "work": s.work,
     })
 }
 
@@ -88,7 +92,7 @@ pub fn tags(v: &Value) -> Vec<String> {
         out.push("集計表・グラフ".into());
     }
     if let Some(m) = v["work"]["mode"].as_str().filter(|m| !m.is_empty() && *m != "none") {
-        let total = if v["work"]["total"] == true { "・合計" } else { "" };
+        let total = if v["work"]["total"].as_str().is_some_and(|t| !t.is_empty()) { "・合計" } else { "" };
         out.push(format!("作業でまとめる: {}{total}", if m == "day" { "日ごと" } else { "日＋直ごと" }));
     }
     out
@@ -102,7 +106,15 @@ pub fn differs(v: &Value, s: &Shape, table: &str, known: impl Fn(&str) -> bool) 
         let mut cards: Vec<Value> =
             cards.iter().filter(|c| sl::active(c)).map(|c| json!([c["column"], c["sel"], c["from"], c["to"]])).collect();
         cards.push(json!(sl::open(&s.slicer, table)));
-        [json!(conds), sorts_json(&s.sorts), json!(levels(&s.arrange[table])), json!(cards), json!(s.search), Pivot::sign(&s.pivot)]
+        [
+            json!(conds),
+            sorts_json(&s.sorts),
+            json!(levels(&s.arrange[table])),
+            json!(cards),
+            json!(s.search),
+            Pivot::sign(&s.pivot),
+            s.work.clone(),
+        ]
     };
     let (then, now) = (sig(&applied(v, s, table, known)), sig(s));
     KINDS.into_iter().zip(then.iter().zip(&now)).filter(|(_, (a, b))| a != b).map(|(k, _)| k).collect()
@@ -146,7 +158,8 @@ pub fn applied(v: &Value, s: &Shape, table: &str, known: impl Fn(&str) -> bool) 
     }
     // 集計表の無い古い見方は、いまの組み方のまま
     let pivot = if v["pivot"].is_object() { v["pivot"].clone() } else { s.pivot.clone() };
-    Shape { conds, sorts, arrange, slicer, search: v["search"].as_str().unwrap_or("").to_string(), pivot }
+    let work = if s.work.is_object() { Conf::load(&json!({"x": s.work}), "x").wear(&v["work"]).view() } else { Value::Null };
+    Shape { conds, sorts, arrange, slicer, search: v["search"].as_str().unwrap_or("").to_string(), pivot, work }
 }
 
 /// 名の形をそろえる（空なら残せない）。
@@ -218,6 +231,7 @@ mod tests {
                 {"column": "設備", "key": "", "sel": ["L-1"], "hide0": true}, {"column": "検査日", "kind": "time", "sel": [], "from": "2026-01-01"}]}}),
             search: "L00".into(),
             pivot: Value::Null,
+            work: Value::Null,
         }
     }
 
@@ -258,6 +272,23 @@ mod tests {
         assert!(differs(&old, &s, T, |_| true).is_empty());
     }
 
+    /// 作業でまとめる形も残る。形の無い古い見方は、いまの形のまま。
+    #[test]
+    fn a_view_brings_the_work_grouping_back() {
+        let mut s = shape();
+        s.work = json!({"mode": "day", "basis": "work", "order": "desc", "start": "", "total": "重量", "zero": true});
+        let v = captured(&s, T);
+        assert_eq!(tags(&v).last().map(String::as_str), Some("作業でまとめる: 日ごと・合計"));
+        let mut now = shape();
+        now.work = Conf::default().view();
+        assert_eq!(differs(&v, &now, T, |_| true), ["作業でまとめる"]);
+        assert_eq!(applied(&v, &now, T, |_| true).work, s.work);
+        let mut old = v.clone();
+        old.as_object_mut().unwrap().remove("work");
+        assert_eq!(applied(&old, &s, T, |_| true).work, s.work);
+        assert!(applied(&v, &shape(), T, |_| true).work.is_null(), "作業実績でない一覧には当てない");
+    }
+
     #[test]
     fn unknown_columns_and_missing_cards_do_not_break_the_list() {
         let v = json!({"filters": [eq("設備", "CR1")], "sorts": [{"column": "無い", "dir": "asc"}], "slicer": []});
@@ -283,6 +314,7 @@ mod tests {
             slicer: Value::Null,
             search: String::new(),
             pivot: all[0]["pivot"].clone(),
+            work: Value::Null,
         };
         let all = overwritten(&all, "a", &captured(&empty, T), "t2");
         assert_eq!((&all[0]["name"], &all[0]["savedAt"], &all[0]["filters"]), (&json!("朝"), &json!("t2"), &json!([])));

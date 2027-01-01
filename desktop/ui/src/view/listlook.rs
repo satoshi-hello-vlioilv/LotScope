@@ -5,6 +5,7 @@
 use super::dnd::listen;
 use super::list::ListView;
 use crate::memo;
+use crate::model::lens;
 use crate::model::listlook::{self as look, Look, Over, Rows, Vm};
 use crate::probe::{self, Probes, Row};
 use crate::theme::{pal, u, ui_font};
@@ -186,12 +187,16 @@ impl ListView {
             "escape" => self.look_pop = None,
             "up" | "down" | "left" | "right" if std::mem::take(&mut p.fresh) => p.keys = true,
             "up" => (p.row, p.keys) = (p.row.saturating_sub(1).max(top), true),
-            "down" => (p.row, p.keys) = ((p.row + 1).min(look::SIZE), true),
+            "down" => (p.row, p.keys) = ((p.row + 1).min(look::LENS), true),
             "left" | "right" => {
                 p.keys = true;
                 let by = if key == "left" { -1 } else { 1 };
                 if p.row == look::SIZE {
                     self.step_size(by, cx);
+                    return true;
+                }
+                if p.row == look::LENS {
+                    self.set_lens(by < 0, cx);
                     return true;
                 }
                 let to = l.step(p.row, by as isize);
@@ -292,6 +297,32 @@ impl ListView {
         let plain = one("ふつう", Look::default(), false);
         let go = div().pt(u(22.)).font_weight(FontWeight::EXTRA_BOLD).text_color(hex(pal::H_INPUT)).child("→");
         div().flex().items_start().gap(u(8.)).child(plain).child(go).child(one("いま", vm.look, true))
+    }
+
+    /// ロット番号の横の虫眼鏡を出す・出さない。
+    fn set_lens(&mut self, on: bool, cx: &mut Cx) {
+        let (k, v) = lens::keep(&self.ui_state, on);
+        memo::set(cx, &mut self.ui_state, k, &v);
+        self.cols.clear();
+        cx.notify();
+    }
+
+    fn lens_seg(&self, cx: &mut Cx) -> Div {
+        let now = lens::on(&self.ui_state);
+        let mut d = Row::new(div().flex().items_center()).sideways();
+        for (i, (word, on)) in [("出す", true), ("出さない", false)].into_iter().enumerate() {
+            let id = probe::id("vm-lens", Some(if on { "1" } else { "0" }));
+            let b = seg_part((i, 2), on == now).child(line(word)).id(id.clone());
+            let pick = cx.listener(move |me, _, _, cx| {
+                if let Some(p) = &mut me.look_pop {
+                    (p.row, p.keys, p.fresh) = (look::LENS, false, false);
+                }
+                me.set_lens(on, cx);
+            });
+            d = d.child(b.on_click(pick), Some(id));
+        }
+        let small = line("押すと LotDsp でそのロットを開くだけ").ml(u(10.)).text_size(u(11.5)).text_color(hex(pal::MUTED));
+        d.child(small, None).done()
     }
 
     /// 左に固定する列: 先頭の列の札を並べ、押した列までを固定する（固定できない 5 列目からは出さない）。
@@ -442,6 +473,7 @@ impl ListView {
             .child(row(usize::MAX, "見本", "同じ幅の列", Self::samples(&vm)))
             .child(row(look::HOLD, "左に固定", &held, self.holds(&vm, cx)))
             .child(row(look::SIZE, "大きさ", "この一覧だけ", self.sizes(cx)))
+            .child(row(look::LENS, "虫眼鏡", "番号の横", self.lens_seg(cx)))
             .id("ll-viewmenu")
             .occlude()
             .on_mouse_down_out(close);

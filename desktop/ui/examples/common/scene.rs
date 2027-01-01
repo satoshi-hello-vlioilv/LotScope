@@ -207,6 +207,21 @@ pub fn reset_ui_state(b: &dyn ls_ui::Backend) {
     reset_card_forms(b);
     reset_pivot_presets(b);
     reset_groups(b);
+    reset_order(b);
+}
+
+/// 前の筋書きで並べ替えた設備を、名前の順に戻す（並びは全員で 1 つなので、次の大きさの筋書きにも残る）。
+fn reset_order(b: &dyn ls_ui::Backend) {
+    let r = b.call("GET", "/api/worklog/files", "", b"");
+    let v: serde_json::Value = serde_json::from_slice(&r.body).unwrap_or_default();
+    let mut all: Vec<_> = v["items"].as_array().into_iter().flatten().collect();
+    let name = |x: &&serde_json::Value| x["name"].as_str().map(str::to_string);
+    if !all.is_sorted_by_key(name) {
+        all.sort_by_key(name);
+        let keys: Vec<_> = all.iter().map(|x| &x["key"]).collect();
+        let r = b.call("PUT", "/api/masters/worklog/order", "", &serde_json::to_vec(&serde_json::json!({"keys": keys})).unwrap());
+        assert!(r.status < 400, "設備の並びを戻せません: {}", String::from_utf8_lossy(&r.body));
+    }
 }
 
 /// 前の筋書きでグループに入れた仕掛を、元のとおりに外す。

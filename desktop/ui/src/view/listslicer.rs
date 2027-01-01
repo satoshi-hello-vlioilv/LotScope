@@ -4,7 +4,6 @@
 use super::dnd::listen;
 use super::list::ListView;
 use super::listcond::pressed;
-use crate::api::api;
 use crate::memo;
 use crate::model::colpanel::Roll;
 use crate::model::listcond as lc;
@@ -111,7 +110,8 @@ impl ListView {
     pub(super) fn sent_all(&self, but: &str, own: &str) -> String {
         let mut fs: Vec<Value> = self.cond.fs.iter().filter(|f| but.is_empty() || f["column"] != but).cloned().collect();
         fs.extend(self.slices(own));
-        // 値を数えるとき（ある列を除くとき）は、今の画面と同じく明細の絞りを入れない
+        // 値を数えるとき（ある列を除くとき）は、今の画面と同じく、スケジュールの札の選びと明細の絞りを入れない
+        fs.extend(self.sched_conds().into_iter().filter(|_| but.is_empty() && own.is_empty()));
         fs.extend(self.drill.as_ref().filter(|_| but.is_empty() && own.is_empty()).map(|d| d.filter()));
         lc::sent(&fs, "")
     }
@@ -219,7 +219,7 @@ impl ListView {
         let sent = if made { "" } else { key.as_str() };
         let given = [("table", self.table.as_str()), which, ("key", sent), ("search", &self.search), ("filters", &fs)];
         let q = crate::api::q(&given.into_iter().filter(|x| !x.1.is_empty()).collect::<Vec<_>>());
-        let task = api(cx).send_keep(cx, "GET", &self.src.path("/slicer"), q, Value::Null);
+        let task = self.call(cx, "GET", "/slicer", q);
         cx.spawn(async move |this, cx| {
             let got = task.await;
             let _ = this.update(cx, |me, cx| {

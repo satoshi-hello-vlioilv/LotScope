@@ -5,7 +5,6 @@
 
 use super::list::{ListView, BAR, PAGE};
 use super::listset::At;
-use crate::api::api;
 use crate::memo;
 use crate::model::arrange::{self, Arrange, Deco, Dir, Entry, Shape, LOOKS};
 use crate::model::fmt::num;
@@ -75,7 +74,7 @@ pub(super) struct Group {
     /// 面を開いたボタンの下の端（面を窓の下まで伸ばすときの始まり）
     under: f32,
     /// 中身が返した切れ目と、それから作った描く行の並び
-    runs: Value,
+    pub(super) runs: Value,
     pub(super) shape: Shape,
     /// 見出しの中身（始まりの行・行の数 → 列ごとの字か「何通り」）と、尋ねている最中の物
     held: HashMap<(usize, usize), Value>,
@@ -102,12 +101,20 @@ pub struct Vm {
 
 impl ListView {
     pub(super) fn arrange(&self) -> Arrange {
+        // 作業でまとめている間は、段を使わない（段の覚えは残り、「まとめない」で戻る）
+        if self.works_on() {
+            return Arrange::default();
+        }
         Arrange::of(&self.ui_state, &self.scope(), &self.raw, &self.lot)
     }
 
     /// 効いている並べ替え（段が先。見出しの印に使う）。
     pub(super) fn order(&self) -> Vec<Sort> {
         let a = self.arrange();
+        if let Some((c, desc)) = self.work_order() {
+            let rest = self.sorts.iter().filter(|s| s.column != c).cloned();
+            return std::iter::once(Sort { column: c.clone(), desc }).chain(rest).collect();
+        }
         let own = a.levels.iter().filter(|l| l.dir != Dir::First).map(|l| Sort { column: l.column.clone(), desc: l.dir == Dir::Desc });
         let (inner, room) = a.inner(&self.sorts);
         own.chain(inner.into_iter().take(room).cloned()).collect()
@@ -155,9 +162,13 @@ impl ListView {
     }
 
     /// 描く行の並びを作り直す（列の幅も: 見出しが 1 列目に入る幅が替わる）。
-    fn group_shape(&mut self) {
+    pub(super) fn group_shape(&mut self) {
         let shut = arrange::shut(&self.ui_state, &self.scope());
-        self.group.shape = Shape::new(&self.arrange(), &self.group.runs, &self.lot, &shut);
+        self.group.shape = if self.work_order().is_some() {
+            Shape::works(&self.group.runs, &self.work.open)
+        } else {
+            Shape::new(&self.arrange(), &self.group.runs, &self.lot, &shut)
+        };
         self.rows_of = None;
         self.cols.clear();
     }
@@ -211,8 +222,11 @@ impl ListView {
 
     /// 段を足す（列の見出しの右クリックからも）。
     pub(super) fn add_level(&mut self, c: &str, cx: &mut Cx) {
-        let mut a = self.arrange();
         self.group.pop = None;
+        if self.works_on() {
+            return self.tell("作業でまとめている間は、段を使えません（「まとめない」で段に戻ります）", cx);
+        }
+        let mut a = self.arrange();
         match a.add(c) {
             Ok(()) => self.set_arrange(&a, cx),
             Err(e) => self.tell(e, cx),
@@ -247,7 +261,7 @@ impl ListView {
         self.group.asked.extend(&new);
         let seq = self.seq;
         let q = self.page_query(0, PAGE, vec![("heads", json!(new).to_string())]);
-        let task = api(cx).send_keep(cx, "GET", &self.src.api, q, Value::Null);
+        let task = self.call(cx, "GET", "", q);
         cx.spawn(async move |this, cx| {
             let got = task.await;
             let _ = this.update(cx, |me, cx| {
@@ -611,6 +625,8 @@ impl ListView {
     pub(super) fn group_btn(&self, chip: gpui::Stateful<Div>, window: &Window, cx: &mut Cx) -> Div {
         let (open, n) = (self.group.pop == Some(Pop::Pick), self.arrange().levels.len());
         let on = open || n > 0;
+        // 作業実績では、左の「まとめない・日ごと…」と言葉がぶつからないように、何でまとめるかを言う
+        let word = if self.src.is_work() { "列でまとめる" } else { "まとめる" };
         let b = chip
             .rounded(u(7.))
             .bg(hex(if on { pal::LL_PALE } else { pal::SURFACE }))
@@ -620,7 +636,7 @@ impl ListView {
             .font_weight(FontWeight::BOLD)
             .gap(u(7.))
             .hover(|s| s.border_color(hex(pal::H_XFER)))
-            .child(line(if n > 0 { format!("まとめる {n}") } else { "まとめる".into() }))
+            .child(line(if n > 0 { format!("{word} {n}") } else { word.into() }))
             .child(line(if open { "▲" } else { "▼" }).text_size(u(8.)).text_color(hex(pal::MUTED)))
             .tooltip(|w, cx| Tooltip::new("値が同じ行をまとめ、件数と共通の値を見出しに出します（4 段まで重ねられます）").build(w, cx))
             .on_click(cx.listener(|me, _, w, cx| me.group_pop(Pop::Pick, w, cx)));

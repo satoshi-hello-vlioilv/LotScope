@@ -9,6 +9,7 @@
 // ⑦ 待っている間の知らせ（版 3.117.3。利用者の報告 2026-11-21: CM1・CM2 を読んでいる間も「CM3 から取っています」としか言わず、CM3 の予定を
 //    読んでいるように見えた）: 答えを遅らせて設備を切り替え、知らせの見出しがいま読んでいる設備の名前を言う・ほかの設備の名前を言わない・
 //    予定の元は見出しでなく下の説明で「予定の元」と言う（CM3 と言わない。利用者の決め 2026-11-21: CM3 は設備の名前）・読み終えたら知らせが消える
+// ⑧ ほかの設備へ移って HOT に戻っても、設備の札・図の帯・知らせがそろう（版 3.225.0。前の設備の答えで描いた段が後から届くと、札と帯が消えていた）
 // 全部合えば終了コード 0。
 import { launch, sleep, parseView } from "./ui-harness.mjs";
 
@@ -89,6 +90,14 @@ try {
     check(`${v} ⑤ 帯の釜番の字は 8 割以上の帯に出る（帯の中か上の段）`, tl.every((x) => !x.blks || x.labelled / x.blks >= 0.8), tl);
     const hrow = await p.$eval("#llSched .sd-row", (r) => ({ sw: r.scrollWidth, cw: r.clientWidth }));
     check(`${v} ⑥ 上の段がはみ出さない（HOT）`, hrow.sw <= hrow.cw + 1, hrow);
+    // ⑧ ほかの設備へ移って戻っても、前の設備の答えで描いた段が残らない（行の全部を読む最初の 1 回だけを遅らせて、答えの順を入れ替える）
+    await p.click('#llEquipBar [data-equip="L-1"]'); await settle(p);
+    let late = true;
+    await p.route("**/api/src/sch?equip=__HOT__&page_size=2000", async (route) => { const wait = late; late = false; if (wait) await sleep(2500); await route.continue(); });
+    await p.click('#llEquipBar [data-equip="__HOT__"]'); await sleep(3500); await settle(p);
+    await p.unroute("**/api/src/sch?equip=__HOT__&page_size=2000");
+    const back = await p.$eval("#llSched", (b) => ({ eqs: [...b.querySelectorAll('[data-sd-pick^="eq:"]')].map((x) => x.dataset.sdPick).join(), lanes: b.querySelectorAll(".sd-lane").length, notes: b.querySelector(".sd-notes")?.textContent || "" }));
+    check(`${v} ⑧ HOT に戻っても、設備の札・図の帯・知らせがそろう`, back.eqs === "eq:,eq:L-1,eq:L-2,eq:L-3" && back.lanes === 3 && !back.notes.includes("列が無い"), back);
     // ⑦ 待っている間の知らせは、いま読んでいる設備を言う
     await p.route("**/api/src/sch?*", async (route) => { await sleep(1500); await route.continue(); });
     const names = { "L-2": "L-2", "L-3": "L-3", "__HOT__": "HOTコイル作業順", "L-1": "L-1" };

@@ -1739,7 +1739,10 @@ impl Compose {
         let ql = self.q.trim().to_lowercase();
         let hit = |n: &str| ql.is_empty() || n.to_lowercase().contains(&ql);
         let mut rows = Vec::new();
-        for x in arr(&fd["special"]).iter().filter(|x| hit(s(x, "name"))) {
+        // 一覧の作業実績は、作業日・直・ロット数・件数を 1 組で探す（今の画面と同じ）
+        let work = s(self.t(), "source") == "work";
+        let set = |n: &str| if self.list && work { hit("作業日 直 ロット数 件数") } else { hit(n) };
+        for x in arr(&fd["special"]).iter().filter(|x| set(s(x, "name"))) {
             let u = used(s(x, "column"));
             rows.push(FRow {
                 key: s(x, "column").into(),
@@ -1754,12 +1757,13 @@ impl Compose {
                 word: None,
             });
         }
-        if hit("ロット数 件数") {
-            let work = s(self.t(), "source") == "work";
-            for (key, name, sub, agg) in [
-                ("@lots", "ロット数", if work { "作業開始が同じ行は 1 本" } else { "重複の無いロット番号" }, "lots"),
-                ("@count", "件数", "行の数", "count"),
-            ] {
+        if set("ロット数 件数") {
+            let lots = match (work, self.list) {
+                (true, true) => "重複の無い作業開始",
+                (true, false) => "作業開始が同じ行は 1 本",
+                _ => "重複の無いロット番号",
+            };
+            for (key, name, sub, agg) in [("@lots", "ロット数", lots, "lots"), ("@count", "件数", "行の数", "count")] {
                 rows.push(FRow {
                     key: key.into(),
                     name: name.into(),

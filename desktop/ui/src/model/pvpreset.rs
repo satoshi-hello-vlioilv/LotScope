@@ -146,7 +146,7 @@ impl Item {
     }
 
     /// 中身を 1 行で（日付（年月）・縦棒 …）。
-    fn inside(&self, label: &dyn Fn(&str) -> String) -> String {
+    fn inside(&self, look: &Value, label: &dyn Fn(&str) -> String) -> String {
         let named = |d: &Value| {
             let mut d = d.clone();
             d["column"] = json!(label(s(&d, "column")));
@@ -155,7 +155,7 @@ impl Item {
         let dims = |k: &str| {
             let all: Vec<String> = arr(&self.body[k])
                 .iter()
-                .map(|d| if d["column"].is_null() { "—".to_string() } else { dim_name(&named(d), &Value::Null) })
+                .map(|d| if d["column"].is_null() { "—".to_string() } else { dim_name(&named(d), look) })
                 .collect();
             all.join(" ＞ ")
         };
@@ -201,6 +201,10 @@ pub struct Presets {
     pub skip: usize,
     /// 着いた答え（表の列が替わったら、役を当て直す）
     raw: Value,
+    /// どの元の組み方か（lot・work）
+    pub source: &'static str,
+    /// 作業日の名に添える日付の数え方（{"basis": …}）
+    pub look: Value,
 }
 
 impl Presets {
@@ -362,7 +366,7 @@ impl Presets {
             };
             let why = p.why();
             let mut tip = if why.is_empty() {
-                format!("{}\n{}（{}）を当てます", p.name, p.inside(label), scope_name(&p.scope))
+                format!("{}\n{}（{}）を当てます", p.name, p.inside(&self.look, label), scope_name(&p.scope))
             } else {
                 why.clone()
             };
@@ -378,7 +382,7 @@ impl Presets {
             id: p.id.clone(),
             name: p.name.clone(),
             chart: p.chart().into(),
-            inside: p.inside(label),
+            inside: p.inside(&self.look, label),
             now: now.is_some_and(|(n, _)| n.id == p.id),
             moved: now.is_some_and(|(n, moved)| moved && n.id == p.id),
             pin: self.quick.contains(&p.id),

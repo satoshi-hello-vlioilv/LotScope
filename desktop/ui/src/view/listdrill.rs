@@ -22,6 +22,8 @@ pub struct Drill {
     /// 一覧の元（lot・src:キー）
     pub source: String,
     pub table: String,
+    /// 実績の設備の名
+    pub equip: String,
     /// 元の行の番号（JSON の字）と、その数
     rowids: String,
     n: usize,
@@ -39,7 +41,8 @@ impl Drill {
         let ids = part["rowids"].as_array()?;
         let ids = &ids[..ids.len().min(MOST)];
         let table = part["table"].as_str().unwrap_or("").to_string();
-        Some(Self { source: source.into(), table, rowids: json!(ids).to_string(), n: ids.len(), panel, cell, value, of: None })
+        let equip = if source == "work" { part["name"].as_str().unwrap_or("").to_string() } else { String::new() };
+        Some(Self { source: source.into(), table, equip, rowids: json!(ids).to_string(), n: ids.len(), panel, cell, value, of: None })
     }
 
     pub(super) fn filter(&self) -> Value {
@@ -64,7 +67,13 @@ impl ListView {
     /// 明細の元の行だけを出す（覚えをまだ読んでいなければ、読んだ後の 1 回目から効く）。
     pub fn open_drill(&mut self, d: Drill, cx: &mut Context<Self>) {
         let table = d.table.clone();
-        if self.ui_state.is_null() {
+        if !d.equip.is_empty() {
+            if self.ce_holds("明細を一覧で開いて", cx) {
+                return;
+            }
+            self.equip_named(&d.equip.clone(), cx);
+        }
+        if self.ui_state.is_null() || self.no_equip() {
             self.table = table;
             self.drill = Some(d);
             return;

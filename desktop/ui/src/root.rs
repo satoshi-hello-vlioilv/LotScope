@@ -118,7 +118,7 @@ impl Frame {
         self.sources().open(screen, self.input.ui_state.as_ref().unwrap_or(&Value::Null))
     }
 
-    /// 開ける画面か（計算・実績・スケジュールは、まだ移していない）。マスタが 1 つも無ければ案内を出す。
+    /// 開ける画面か（計算は、まだ移していない）。マスタが 1 つも無ければ案内を出す。
     fn can(&self, screen: &str) -> bool {
         matches!(screen, "dash" | "mst") || self.target(screen).is_some()
     }
