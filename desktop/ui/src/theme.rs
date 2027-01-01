@@ -76,6 +76,8 @@ pub mod head {
     pub const CONN_OK: u32 = 0x9ff0c8;
     /// タブの下にある面（選んだタブは頁の地と同じ色で、下の面とつながる）
     pub const TAB_SEL: u32 = super::pal::BG;
+    /// 選んだ計算のタブの、ロットの札の地
+    pub const LOT_BG: u32 = 0xdfeaf5;
     /// 一覧の画面のタブの上の線・2 段目の字と枠（今の画面の .ll-equipbar）
     pub const JOIN: u32 = 0x7fd3c9;
     pub const BAR_INK: u32 = 0xdbe7ed;

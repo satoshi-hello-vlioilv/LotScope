@@ -27,7 +27,8 @@ use crate::model::vfilter::PopView;
 use crate::probe::{self, Row};
 use crate::theme::{fs, pal, u, zoomed, GAP, HEADER_H, RADIUS};
 use crate::widgets::{
-    alpha, drop_list, edit_field, ghost_btn, hex, line, path_icon, primary_btn, select_box, select_list, select_opt, shadow_sm, text_w,
+    alpha, drop_list, find_field, ghost_btn, hex, line, path_icon, primary_btn, select_box, select_list, select_opt, shadow_sm, text_w,
+    LENS,
 };
 use gpui::prelude::*;
 use gpui::EventEmitter;
@@ -56,8 +57,6 @@ pub(super) const BAR: f32 = 12.;
 /// ロット番号の横の虫眼鏡の、ふだんの淡い色と、指を置いた所の地
 const LENS_OFF: u32 = 0xc4d1df;
 const LENS_ON: u32 = 0xe6edf6;
-/// 虫眼鏡（検索の欄とロット番号の横）
-const LENS: &str = "M13.9 8.5A5.4 5.4 0 1 1 3.1 8.5A5.4 5.4 0 1 1 13.9 8.5M12.6 12.6L17.5 17.5";
 /// 列（「表示列」のボタン。20×20 の絵）
 const COLS: &str = "M3 4H17V16H3ZM8 4V16M12.5 4V16";
 /// 当たる行が無い・読めないときの知らせの地（今の画面の .ll-note）
@@ -94,9 +93,18 @@ pub enum Ev {
     Go(String),
     /// データ元の決まりを変えた: 読み直す
     Sources,
+    /// このロットを計算へ取り込む
+    Lot(String),
+    /// マスタ管理の「データ元」で、この元（か足す欄）を開く
+    Manage(super::SourceAt),
+    /// マスタ管理のこの頁を開く
+    Master(crate::model::master::Tab),
 }
 
 impl EventEmitter<Ev> for ListView {}
+
+/// セルの字を、押せる形に包む。
+type Press = Box<dyn FnOnce(Div) -> Div>;
 
 pub struct ListView {
     pub(super) ui_state: Value,
@@ -1010,7 +1018,13 @@ impl ListView {
     }
 
     /// セル 1 つ。mark: まとめによる見え方・字下げ・行の束の名（1 列目だけ字下げする）。paint: 行の色付け。
-    fn cell(c: &Col, text: &str, l: Look, mark: (Deco, f32, &gpui::SharedString), (paint, color): (&Paint, &str)) -> Div {
+    fn cell(
+        c: &Col,
+        (text, press): (&str, Option<Press>),
+        l: Look,
+        mark: (Deco, f32, &gpui::SharedString),
+        (paint, color): (&Paint, &str),
+    ) -> Div {
         let pad = f32::from(l.pad);
         let d =
             div().flex_none().w(u(c.width)).h_full().pl(u(pad + mark.1)).pr(u(pad)).flex().border_b_1().border_color(hex(pal::LINE_SOFT));
@@ -1032,7 +1046,6 @@ impl ListView {
                 (d.items_start().pt(u(l.row_pad())), t.min_w_0().line_height(u(listlook::WRAP_LH)))
             }
         };
-        // ロット番号は、押すと計算へ取り込むのを移す段（G6）まで、押せる印の下線を付けない（虫眼鏡は lens_btn）
         let t = if c.lot { t.text_size(u(14.)).font_weight(FontWeight::EXTRA_BOLD).text_color(hex(pal::H_INPUT)) } else { t };
         // 色付け: セルの色は字も替えて太く、行の色は地だけ（セルの組と重なったら、セルの色を見せる）
         let tone = paint.cell(&c.key);
@@ -1040,8 +1053,28 @@ impl ListView {
         let read = rules::tone(color).filter(|_| tone.is_none() && !matches!(mark.0, Deco::Rep(_)));
         let t = t.when_some(read, |t, (ink, bold, _)| t.text_color(hex(ink)).when(bold, |t| t.font_weight(FontWeight::BOLD)));
         let t = t.when_some(tone, |t, x| t.text_color(hex(x.ink)).font_weight(FontWeight::BOLD));
+        let t = match press {
+            Some(p) => p(t),
+            None => t,
+        };
         let d = Self::deco_cell(d, t, &mark.0, mark.2.clone());
         d.when_some(tone.map(|t| t.bg).or(read.and_then(|r| r.2)).or(paint.row.map(|t| t.bg)), |d, bg| d.bg(hex(bg)))
+    }
+
+    /// ロット番号を、押すと計算へ取り込む字にする（繰り返しで省いた字・空の字には付けない）。
+    fn lot_press(i: usize, lot: &str, cx: &mut Context<Self>) -> Option<Press> {
+        let lot = Some(lot.trim()).filter(|t| !t.is_empty())?.to_string();
+        let tip = format!("押すと「{lot}」を転写計算へ取り込みます（転写計算の「検索」と同じ）");
+        let go = cx.listener(move |_, _: &gpui::ClickEvent, _, cx| {
+            cx.stop_propagation();
+            cx.emit(Ev::Lot(lot.clone()));
+        });
+        Some(Box::new(move |t: Div| {
+            let t = t.underline().text_decoration_color(alpha(pal::H_INPUT, 0.35)).cursor_pointer().hover(|s| s.text_color(hex(0x1f3f66)));
+            let t = t.id(("ll-lot", i)).tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(tip.clone()).build(w, cx));
+            let t = t.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()).on_click(go);
+            Row::new(div().min_w_0()).child(t, Some(probe::id("ll-lot", Some(&i.to_string())))).done()
+        }))
     }
 
     /// ロット番号の横の虫眼鏡（LotDsp でそのロットを開くだけ）。ふだんは淡く、行に指を置くと濃くする。
@@ -1143,7 +1176,9 @@ impl ListView {
                 .clone()
                 .zip(texts)
                 .map(|(k, t)| {
-                    let d = Self::cell(&vm.cols[k], t, vm.look, mark(k, &vm.cols[k]), (&paint, seen(&vm.cols[k])));
+                    let c = &vm.cols[k];
+                    let press = if c.lot && !hide(c) { Self::lot_press(*i, t, cx) } else { None };
+                    let d = Self::cell(c, (t, press), vm.look, mark(k, c), (&paint, seen(c)));
                     d.children(tail(&vm.cols[k], cx))
                 })
                 .collect();
@@ -1170,7 +1205,9 @@ impl ListView {
                     .iter()
                     .enumerate()
                     .map(|(k, c)| {
-                        let d = Self::cell(c, &layout.shown(r, &c.key), vm.look, mark(k, c), (&paint, made::color(r, &c.key)));
+                        let t = layout.shown(r, &c.key);
+                        let press = if c.lot && !hide(c) { Self::lot_press(*i, &t, cx) } else { None };
+                        let d = Self::cell(c, (&t, press), vm.look, mark(k, c), (&paint, made::color(r, &c.key)));
                         d.children(tail(c, cx))
                     })
                     .collect();
@@ -1344,8 +1381,10 @@ impl ListView {
             } else {
                 (primary_btn(open), Row::new(div().flex().gap(u(8.))))
             };
-            row = row
-                .child(open.id("ll-settings").cursor_pointer().on_click(|_, _, cx| super::srcbar::later(cx)), Some("ll-settings".into()));
+            row = row.child(
+                open.id("ll-settings").cursor_pointer().on_click(cx.listener(|me, _, _, cx| me.manage(cx))),
+                Some("ll-settings".into()),
+            );
             d = d.child(row.done(), None);
         } else if !self.error.is_empty() && !self.copying {
             let b = primary_btn("共有から読み直す").id("ll-again").on_click(cx.listener(|me, _, _, cx| me.refresh(cx)));
@@ -1449,13 +1488,12 @@ impl Render for ListView {
         let (all_w, all_h) = (row_w + rail, if row_w + rail > bw { row_h + rail } else { row_h });
         let focused = gpui::Focusable::focus_handle(self.field.read(cx), cx).is_focused(window);
 
-        let lens = div().absolute().left(u(9.)).top(u(6.)).size(u(16.)).child(path_icon(LENS, 16., hex(pal::MUTED)));
         let narrow = size.width.as_f32() < 1400.;
         // 知らせは、いつも検索の段の右の端に出す（狭い窓では件数の段が道具で埋まる）
         let beside = self.news(window);
         let taken = beside.as_ref().map_or(0., |n| (n.1 + 14.).min(NEWS_W));
         let search = Row::new(div().flex().items_center().h(u(44.)).px(u(10.)).rounded(u(8.)).bg(hex(0xedf6f5)))
-            .child(edit_field(&self.field, 30., 13.5, focused, true).relative().w(u(300.)).pl(u(30.)).child(lens), Some("llSearch".into()))
+            .child(find_field(&self.field, (30., 13.5), focused, false).w(u(300.)), Some("llSearch".into()))
             .child(self.cond_bar(size.width.as_f32() - 2. * GAP - 34. - 332. - taken - self.work_switch_w(window), window, cx), None)
             .children(beside.map(|n| (n.0.w(u(taken - 12.)).mr(u(10.)).text_right(), Some("llTold".into()))))
             .children(self.work_switch(cx).map(|d| (d, None)))
@@ -1610,9 +1648,9 @@ impl Render for ListView {
             if vm.note.is_empty() {
                 let content =
                     div().relative().w(u(all_w)).h(u(all_h)).children(self.rows(&vm, part.clone(), sx, window.scale_factor() * z, cx));
-                // 道具が行を押せるように、行の左の端の置き場を控える
+                // 道具が行を押せるように、行の左の端（字の手前の、押しても何も起きない所）の置き場を控える
                 let marks = probe::deep().then(|| {
-                    let mut d = Row::new(div().absolute().top_0().left(u(sx)).w(u(120.)));
+                    let mut d = Row::new(div().absolute().top_0().left(u(sx)).w(u(16.)));
                     for (i, _) in &vm.rows {
                         let e = self.group.shape.entry(*i);
                         let (top, end) = (self.rows.top(*i), self.rows.top(i + 1));

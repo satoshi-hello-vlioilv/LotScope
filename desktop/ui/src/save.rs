@@ -248,12 +248,16 @@ pub fn wrong(cx: &mut App, words: String) {
 
 /// 設定を JSON のファイルに書き出す（すぐ終わるので、途中の知らせは出さない）。
 pub fn settings(cx: &mut App, kind: &str, items: &[Value], name: &str) {
+    text(cx, name, setfile::write(kind, items, &chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)));
+}
+
+/// 字のファイル（CSV）を書き出す（すぐ終わるので、途中の知らせは出さない）。
+pub fn text(cx: &mut App, name: &str, text: String) {
     if busy(cx) {
         return;
     }
     cx.global_mut::<Saving>().turn += 1;
     let (turn, name) = (cx.global::<Saving>().turn, safe(name));
-    let text = setfile::write(kind, items, &chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true));
     let hold = crate::api::api(cx).hold();
     cx.spawn(async move |cx| {
         place(cx, turn, name, Ok(text.into_bytes())).await;
@@ -298,10 +302,19 @@ pub fn give(cx: &mut App, path: PathBuf) {
 
 /// 設定のファイルを選んで読む。選ばずに閉じたら None。
 pub async fn pick(cx: &mut AsyncApp, kind: Option<&str>, what: &str) -> Option<Result<Vec<Value>, String>> {
+    let got = choose(cx, "読み込む").await?;
+    Some(got.and_then(|(name, b)| setfile::read(&String::from_utf8_lossy(&b), &name, kind, what)))
+}
+
+/// 選んだファイルの名と中身。
+type Chosen = (String, Vec<u8>);
+
+/// ファイルを 1 つ選んで読む（go は決めるボタンの字）。選ばずに閉じたら None。
+pub async fn choose(cx: &mut AsyncApp, go: &'static str) -> Option<Result<Chosen, String>> {
     let path = match cx.update(|cx| cx.global_mut::<Saving>().given.take()) {
         Some(p) => p,
         None => {
-            let ask = gpui::PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some("読み込む".into()) };
+            let ask = gpui::PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some(go.into()) };
             match cx.update(|cx| cx.prompt_for_paths(ask)).await {
                 Ok(Ok(got)) => got?.into_iter().next()?,
                 Ok(Err(e)) => return Some(Err(format!("ファイルを選ぶ窓を開けませんでした（{e}）"))),
@@ -312,7 +325,7 @@ pub async fn pick(cx: &mut AsyncApp, kind: Option<&str>, what: &str) -> Option<R
     let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
     let bytes = cx.background_executor().spawn(async move { std::fs::read(path) }).await;
     Some(match bytes {
-        Ok(b) => setfile::read(&String::from_utf8_lossy(&b), &name, kind, what),
+        Ok(b) => Ok((name, b)),
         Err(e) => Err(format!("「{name}」を開けませんでした（{e}）")),
     })
 }

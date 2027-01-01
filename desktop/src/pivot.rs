@@ -499,8 +499,14 @@ pub(crate) fn compile_rules(rules: Option<&Value>) -> Vec<Rule> {
     out
 }
 
-/// 設備グループの決まり（[{op, value}]）が設備名に当たるか（名前は normalize_part して比べる。版 3.102.0）。
-/// 試験だけの口（tests/equip_regex_cases.rs。版 3.147.0 から配る窓に入れない）
+/// 設備グループの決まり（比べ方・値）に、並べた設備名のどれが当たるか（名前は normalize_part して比べる。画面の札が使う）
+pub fn rules_pick<'a>(rules: &[(&str, &str)], names: impl IntoIterator<Item = &'a str>) -> Vec<bool> {
+    let rules: Vec<Value> = rules.iter().map(|(op, v)| json!({"op": op, "value": v})).collect();
+    let rules = compile_rules(Some(&json!(rules)));
+    names.into_iter().map(|n| rules_hit(&rules, &normalize_part(n))).collect()
+}
+
+/// 1 つの設備名に当たるか。試験だけの口（tests/equip_regex_cases.rs。版 3.147.0 から配る窓に入れない）
 #[cfg(any(test, feature = "testing"))]
 pub fn rules_match(rules: &Value, name: &str) -> bool {
     rules_hit(&compile_rules(Some(rules)), &normalize_part(name))

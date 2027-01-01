@@ -5,7 +5,7 @@
 //   setting(名前, 字) → 書き出した設定のファイル（JSON）を比べる形に（書いた時刻をそろえる。名前の日付は、この確かめを流している間の日付ならそろえる〈夜の 12 時をまたいでも比べられ、
 //     違う日付は違いとして残る。版 3.218.0〉）
 //   watchPictures(頁)・samePicture(頁, GPUI のファイル) → 写した画像の名前と大きさを比べる（版 3.217.0）
-// 使い手: xlsx-check.mjs・gpui-list-check.mjs・gpui-vm-check.mjs
+// 使い手: xlsx-check.mjs・gpui-list-check.mjs・gpui-vm-check.mjs・gpui-calc-check.mjs
 import { execFileSync } from "node:child_process";
 import { download } from "./ui-harness.mjs";
 

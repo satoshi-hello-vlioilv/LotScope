@@ -27,7 +27,7 @@ mod lots;
 pub(in crate::view) mod pcalc;
 mod pmenu;
 mod stops;
-pub use stops::install;
+pub use stops::{install, OwnTab};
 mod tips;
 mod vfpop;
 mod win;

@@ -743,6 +743,7 @@
     "ui-harness.mjs"
    ],
    "TPA": [
+    "gpui-calc-check.mjs",
     "ui-eval-abcrank.mjs",
     "ui-eval-calcpivot.mjs",
     "ui-eval-capacity.mjs",
@@ -790,6 +791,7 @@
     "ui-eval-qualitygroup.mjs"
    ],
    "TPA.app.importLotdspHtml": [
+    "gpui-calc-check.mjs",
     "ui-harness.mjs"
    ],
    "TPA.app.pollUpdate": [

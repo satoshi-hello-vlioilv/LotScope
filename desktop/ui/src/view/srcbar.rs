@@ -1,7 +1,10 @@
 //! 一覧の画面の見出しの 2 段目（今の画面の lotlist.js の renderGroupBar・renderOneBar）: 見出しの帯から続く暗い段に、同じグループの元の札を並べる。
 //! グループに入っていない元は、読む共有のファイルと、グループに入れる道を出す。どの一覧でも同じ高さなので、画面を替えても一覧が上下に跳ねない。
 
-use super::list::{Ev, ListView};
+use super::{
+    list::{Ev, ListView},
+    SourceAt,
+};
 use crate::api::api;
 use crate::model::colpanel::Then;
 use crate::model::source::{self, Chip, Src};
@@ -37,12 +40,6 @@ pub(super) struct Bar {
     can_edit: bool,
     open: bool,
     busy: bool,
-}
-
-/// データ元を足す・直す画面（マスタ管理）は、まだ移していない。
-pub(super) fn later(cx: &mut App) {
-    let words = "今の画面の「マスタ管理」の「データ元」で足す・直すと、この画面にも出ます".to_string();
-    crate::save::guide(cx, "データ元は、この画面ではまだ直せません", words);
 }
 
 fn tip(d: gpui::Stateful<Div>, words: String) -> gpui::Stateful<Div> {
@@ -162,7 +159,9 @@ impl ListView {
             Some(source::Bar::Group(chips)) => {
                 if self.bar.can_edit {
                     room -= btn_w(ADD);
-                    let b = side_btn("ll-src-add", ADD).on_click(|_, _, cx| later(cx));
+                    let g = self.src.group.clone();
+                    let go = cx.listener(move |_, _, _, cx| cx.emit(Ev::Manage(SourceAt::New(g.clone()))));
+                    let b = side_btn("ll-src-add", ADD).on_click(go);
                     add = Some((tip(b, "このグループに入れてデータ元を足します".into()), "ll-src-add"));
                 }
                 bar = bar.child(self.chips(chips, room, narrow, window, cx), None);
@@ -180,7 +179,7 @@ impl ListView {
             bar = bar.child(b, Some(id.into()));
         }
         if let Some(b) = manage {
-            bar = bar.child(b.on_click(|_, _, cx| later(cx)), Some("ll-src-manage".into()));
+            bar = bar.child(b.on_click(cx.listener(|me, _, _, cx| me.manage(cx))), Some("ll-src-manage".into()));
         }
         let bar = bar.done();
         if work {
@@ -376,11 +375,16 @@ impl ListView {
             let new = new.hover(|s| s.bg(hex(pal::LL_PALE))).id("ll-src-new").cursor_pointer();
             let new = new.border_t_1().border_color(hex(pal::LINE_SOFT)).on_click(cx.listener(|me, _, _, cx| {
                 me.bar_esc(cx);
-                later(cx);
+                me.manage(cx);
             }));
             at = at.child(self.under(list.child(new, Some("ll-src-new".into())).done(), cx), None);
         }
         at.done()
+    }
+
+    /// マスタ管理の「データ元」で、この元を開く。
+    pub(super) fn manage(&mut self, cx: &mut Cx) {
+        cx.emit(Ev::Manage(SourceAt::Row(self.src.key().into())));
     }
 
     /// グループに入れる（データ元の行の右クリックの「グループ（押すと移す）」と同じ口）。
@@ -411,9 +415,9 @@ impl ListView {
 }
 
 /// マスタがまだ無いときの、足し方の案内。
-pub fn no_master() -> Div {
+pub fn no_master(open: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static) -> Div {
     let p = |t: &str| div().mb(u(10.)).line_height(u(23.8)).child(t.to_string());
-    let go = primary_btn("データ元を開く…").id("ll-src-open").on_click(|_, _, cx| later(cx));
+    let go = primary_btn("データ元を開く…").id("ll-src-open").on_click(open);
     let card = div().max_w(u(640.)).px(u(28.)).py(u(24.)).rounded(u(12.)).border_1().border_color(hex(pal::LINE)).bg(hex(pal::SURFACE));
     let card = card.shadow(crate::widgets::shadow_sm()).text_color(hex(pal::INK)).text_size(u(fs::MD));
     let card =

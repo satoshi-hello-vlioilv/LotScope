@@ -1895,7 +1895,8 @@
    "kind": "道具",
    "runs": [
     "used-by:program/tools/gpui-vm-check.mjs",
-    "used-by:program/tools/gpui-list-check.mjs"
+    "used-by:program/tools/gpui-list-check.mjs",
+    "used-by:program/tools/gpui-acts.mjs"
    ]
   },
   "program/tools/xlsx-parts.mjs": {
@@ -1916,6 +1917,27 @@
    "kind": "道具",
    "runs": [
     "manual:desktop/tests/icon_files.rs"
+   ]
+  },
+  "program/tools/gpui-calc-check.mjs": {
+   "kind": "守る",
+   "runs": [
+    "check-all:gpui-calc",
+    "ci:ci.yml:画面の GPUI の転写・ピッチ計算を Web の画面と突き合わせる（gpui-calc-check）"
+   ]
+  },
+  "program/tools/gpui-acts.mjs": {
+   "kind": "道具",
+   "runs": [
+    "used-by:program/tools/gpui-calc-check.mjs",
+    "used-by:program/tools/gpui-master-check.mjs"
+   ]
+  },
+  "program/tools/gpui-master-check.mjs": {
+   "kind": "守る",
+   "runs": [
+    "check-all:gpui-master",
+    "ci:ci.yml:画面の GPUI のマスタ管理を Web の画面と突き合わせる（gpui-master-check）"
    ]
   }
  },
@@ -4600,6 +4622,318 @@
   "desktop/ui/src/model/sched.rs#long_names_go_above_in_two_rows": {
    "why": "版 3.225.0（GPUI の段 G5-3）: 帯に入らない字は上の 2 段へ。どちらにも重なる物は出さない",
    "mutation": "版 3.225.0 に流した: 帯の上の字を、隣の字に重ねて置く → long_names_go_above_in_two_rows が FAILED"
+  },
+  "desktop/ui/src/model/calc.rs#imported_rows_keep_blanks_for_the_automatic_values": {
+   "why": "取り込んだ 0 を「空欄＝自動」と読まないと、全長の計算が静かに違う値になる",
+   "mutation": "版 3.227.0 に流した: 取り込んだ後オフの 0 を、手で入れた 0 のまま残す（自動の値が使われない） → imported_rows_keep_blanks_for_the_automatic_values が FAILED"
+  },
+  "desktop/ui/src/model/calc.rs#found_equipment_prefers_the_last_meter_until_picked_by_hand": {
+   "why": "発見設備が勝手に替わると、転写距離の基準がずれる",
+   "mutation": "版 3.227.0 に流した: 手で選んだ発見設備を、セルを打つたびに自動で選び直す → found_equipment_prefers_the_last_meter_until_picked_by_hand が FAILED"
+  },
+  "desktop/ui/src/model/calc.rs#blank_cells_show_the_automatic_value": {
+   "why": "何の値で計算したかが見えないと、確かめられない",
+   "mutation": "版 3.227.0 に流した: 空欄の欄に、計算で使っている自動の値を出さない → blank_cells_show_the_automatic_value が FAILED"
+  },
+  "desktop/ui/src/model/calc.rs#rows_after_the_final_inspection_fold": {
+   "why": "畳み方が変わると、工程の終わりが分からない・足した工程が隠れる",
+   "mutation": "版 3.227.0 に流した: 検査（KEN）の後の空き行を畳まない → rows_after_the_final_inspection_fold が FAILED"
+  },
+  "desktop/ui/src/model/calc.rs#csv_writes_what_the_table_shows": {
+   "why": "CSV の列がずれたり、表と違う値が出たりすると、Excel での計算が狂う",
+   "mutation": "版 3.227.0 に流した: CSV の中の「\"」を二重にしない → csv_writes_what_the_table_shows が FAILED"
+  },
+  "desktop/ui/src/model/calc.rs#density_says_when_it_is_the_default": {
+   "why": "取り込んだ比重と既定の比重を取り違えると、全長の値を信じてしまう",
+   "mutation": "版 3.227.0 に流した: 比重が設定の既定の値のときも「既定」と言わない → density_says_when_it_is_the_default が FAILED"
+  },
+  "desktop/ui/src/model/calccol.rs#columns_follow_the_memory_inside_their_group": {
+   "why": "列の並びの覚えは今の画面と同じ鍵なので、読み違えると両方の画面で並びが崩れる",
+   "mutation": "版 3.227.0 に流した: 覚えた列の並びを当てない → columns_follow_the_memory_inside_their_group が FAILED"
+  },
+  "desktop/ui/src/model/calccol.rs#columns_move_only_inside_their_group": {
+   "why": "入力と計算の列が混ざると、色の帯とまとまりの意味が壊れる",
+   "mutation": "版 3.227.0 に流した: 列を、ほかのまとまりへも動かせるようにする → columns_move_only_inside_their_group が FAILED"
+  },
+  "desktop/ui/src/model/calccol.rs#widths_grow_or_squeeze_a_little": {
+   "why": "詰めすぎると数が切れて読み違え、詰めないと判定の列が画面の外に出る",
+   "mutation": "版 3.227.0 に流した: 大きく足りないときも、列を詰めて字を切る → widths_grow_or_squeeze_a_little が FAILED"
+  },
+  "desktop/ui/src/model/lotreport.rs#skipped_rows_are_told_by_reason": {
+   "why": "取り込まなかった行の理由と直し方が違うと、利用者が要らない設備を足す",
+   "mutation": "版 3.227.0 に流した: 設備名が空の行にも「設備を足す」と言う → skipped_rows_are_told_by_reason が FAILED"
+  },
+  "desktop/ui/src/model/lotfetch.rs#the_first_way_follows_the_settings_and_the_memory": {
+   "why": "VPN に入り直した後も、毎回 LotDsp の窓が開く",
+   "mutation": "版 3.227.0 に流した: ログインが要った覚えに期限を付けない → the_first_way_follows_the_settings_and_the_memory が FAILED"
+  },
+  "desktop/ui/src/model/lotfetch.rs#a_failure_goes_to_the_next_way_only_when_it_can_help": {
+   "why": "無いロットを打つたびに、2 つ目・3 つ目の道まで待たされる",
+   "mutation": "版 3.227.0 に流した: 該当なしでも、次の道で同じ問い合わせをやり直す → a_failure_goes_to_the_next_way_only_when_it_can_help が FAILED"
+  },
+  "desktop/ui/src/model/lotfetch.rs#steps_show_what_is_done_skipped_and_now": {
+   "why": "していないログインが「済み」に見える",
+   "mutation": "版 3.227.0 に流した: 飛ばした段階も済みの印にする → steps_show_what_is_done_skipped_and_now が FAILED"
+  },
+  "desktop/ui/src/model/lotfetch.rs#pasted_text_becomes_a_table": {
+   "why": "貼り付けた字が見出しや表の形として読まれ、行の値が消える",
+   "mutation": "版 3.227.0 に流した: 貼り付けた字の「<」を逃がさない → pasted_text_becomes_a_table が FAILED"
+  },
+  "desktop/ui/src/model/solid.rs#looking_at_a_point_puts_it_in_the_middle": {
+   "why": "引いた向きと逆に動くと、見たい所へ寄せられない",
+   "mutation": "版 3.228.0 に流した: 横へずらす向きを逆にする → looking_at_a_point_puts_it_in_the_middle が FAILED"
+  },
+  "desktop/ui/src/model/solid.rs#a_smooth_path_goes_through_its_points": {
+   "why": "矢印の先が板やコイルの端からずれると、どの工程へ進むのか読めない",
+   "mutation": "版 3.228.0 に流した: 曲線の終わりの点の重みを変える → a_smooth_path_goes_through_its_points が FAILED"
+  },
+  "desktop/ui/src/model/solid.rs#important_cards_win_and_only_overlaps_count": {
+   "why": "仮の発生設備や汚れの間隔の札が、注記に隠されて出なくなる",
+   "mutation": "版 3.228.0 に流した: 大事な順に並べず、置いた順で残す → important_cards_win_and_only_overlaps_count が FAILED"
+  },
+  "desktop/ui/src/model/raster.rs#near_things_hide_far_things": {
+   "why": "奥の板が手前のコイルの上に出ると、前後の関係が読めない",
+   "mutation": "版 3.228.0 に流した: 奥行きを比べずに塗る → near_things_hide_far_things が FAILED"
+  },
+  "desktop/ui/src/model/raster.rs#clear_faces_have_no_seams": {
+   "why": "透ける板に筋が出て、汚れの印と見間違う",
+   "mutation": "版 3.228.0 に流した: となり合う三角の境を両方が塗る → clear_faces_have_no_seams が FAILED"
+  },
+  "desktop/ui/src/model/explain.rs#the_start_is_the_most_likely_until_picked": {
+   "why": "最初に開いた説明が、見込みの低い設備の話になる",
+   "mutation": "版 3.228.0 に流した: 最も確からしい設備から始めない → the_start_is_the_most_likely_until_picked が FAILED"
+  },
+  "desktop/ui/src/model/explain.rs#earlier_offs_change_ends_at_each_rewind": {
+   "why": "前の工程のオフが頭と尾で逆に描かれ、汚れの位置を逆の端で探してしまう",
+   "mutation": "版 3.228.0 に流した: 焼鈍でも巻き替わったとみなす → earlier_offs_change_ends_at_each_rewind が FAILED"
+  },
+  "desktop/ui/src/model/explain.rs#tails_wrap_toward_the_upstream_side": {
+   "why": "テールの回り込みと先の向きが現物と逆に描かれる",
+   "mutation": "版 3.228.0 に流した: ライン方向を見ずに、巻く向きを決める → tails_wrap_toward_the_upstream_side が FAILED"
+  },
+  "desktop/ui/src/view/explain.rs#roll_names_wrap_between_names": {
+   "why": "候補ロールの札が枠から出て隠れ、名前が読めない",
+   "mutation": "版 3.228.0 に流した: 長い候補ロールの並びを折り返さない → roll_names_wrap_between_names が FAILED"
+  },
+  "desktop/ui/src/model/solid.rs#turning_keeps_the_distance_and_stays_above_the_floor": {
+   "why": "床の下や裏返った所へ回り込むと、板の上と下・頭と尾を取り違える",
+   "mutation": "版 3.228.0 に流した: 見下ろす角の限りを外す → turning_keeps_the_distance_and_stays_above_the_floor が FAILED"
+  },
+  "desktop/ui/src/model/raster.rs#things_behind_the_eye_are_cut": {
+   "why": "近づけたときに、手前の床や板が抜け落ちる",
+   "mutation": "版 3.228.0 に流した: 手前の面で切った所の点を足さない → things_behind_the_eye_are_cut が FAILED"
+  },
+  "desktop/ui/src/model/raster.rs#dashes_keep_their_length_over_corners": {
+   "why": "点線が角で詰まり、実線（移動の道）と見分けにくくなる",
+   "mutation": "版 3.228.0 に流した: 点線を角ごとに数え直す → dashes_keep_their_length_over_corners が FAILED"
+  },
+  "desktop/ui/src/model/raster.rs#long_lines_are_cut_to_the_picture": {
+   "why": "床の格子の線がコイルや板の上に出て、傷や印と見間違う",
+   "mutation": "版 3.228.0 に流した: 線を枠の中だけに切らない → long_lines_are_cut_to_the_picture が FAILED"
+  },
+  "desktop/ui/src/model/master.rs#cells_say_what_the_value_means": {
+   "why": "まだ決めていない巻取方向を「なし」と読み、設定の漏れに気づけない",
+   "mutation": "版 3.229.0 に流した: 決めていない値も「なし」と出す → cells_say_what_the_value_means が FAILED"
+  },
+  "desktop/ui/src/model/master.rs#columns_fit_the_longest_value": {
+   "why": "検索で絞るたびに列が動き、目で追っていた値を見失う",
+   "mutation": "版 3.229.0 に流した: ふつうの窓で最小の幅を持たない → columns_fit_the_longest_value が FAILED"
+  },
+  "desktop/ui/src/model/master.rs#a_save_carries_the_revision_it_read": {
+   "why": "ほかの PC が先に直した内容を、気づかずに上書きして消してしまう",
+   "mutation": "版 3.229.0 に流した: 開いたときの版を添えずに送る → a_save_carries_the_revision_it_read が FAILED"
+  },
+  "desktop/ui/src/model/master.rs#a_conflict_lists_only_what_differs": {
+   "why": "どこが食い違ったのかを、全部の欄から探すことになる",
+   "mutation": "版 3.229.0 に流した: 同じ欄も並べる → a_conflict_lists_only_what_differs が FAILED"
+  },
+  "desktop/ui/src/model/master.rs#the_strip_says_where_it_saves": {
+   "why": "共有の答えが遅いだけで保存が止まり、直せない",
+   "mutation": "版 3.229.0 に流した: 確かめている間も届かないとみなす → the_strip_says_where_it_saves が FAILED"
+  },
+  "desktop/ui/src/model/master.rs#writing_follows_the_answered_rights": {
+   "why": "使用を止めた PC が、マスタを直せるように見えてしまう",
+   "mutation": "版 3.229.0 に流した: 切断された PC でも書けるとみなす → writing_follows_the_answered_rights が FAILED"
+  },
+  "desktop/ui/src/model/master.rs#unreadable_rows_know_how_to_go": {
+   "why": "読めない権限の行を消すと、その人の権限が黙って変わる",
+   "mutation": "版 3.229.0 に流した: 権限の行も画面から消せるとみなす → unreadable_rows_know_how_to_go が FAILED"
+  },
+  "desktop/ui/src/model/master.rs#search_looks_at_the_named_columns": {
+   "why": "「L」と打っても 1 件も当たらず、登録が無いと思って同じ設備を 2 度足してしまう",
+   "mutation": "版 3.229.0 に流した: 打った字の大文字を小文字にそろえない → search_looks_at_the_named_columns が FAILED"
+  },
+  "desktop/ui/src/model/solid.rs#a_turned_view_follows_its_station": {
+   "why": "表の値を直すたびに、回して見ていた工程が絵の外へ逃げる",
+   "mutation": "版 3.229.0 に流した: 見ている所だけを動かさない → a_turned_view_follows_its_station が FAILED"
+  },
+  "desktop/ui/src/model/sources.rs#views_sit_under_their_base": {
+   "why": "結合した表がどの元から組んだ物か、一覧で見えなくなる",
+   "mutation": "版 3.230.0 に流した: └ の印を結合した表でない元に付ける → views_sit_under_their_base が FAILED"
+  },
+  "desktop/ui/src/model/sources.rs#a_search_opens_folded_groups": {
+   "why": "探した元が畳んだグループの中に隠れ、無いように見える",
+   "mutation": "版 3.230.0 に流した: 探している間も畳んだままにする → a_search_opens_folded_groups が FAILED"
+  },
+  "desktop/ui/src/model/sources.rs#a_join_names_the_partner": {
+   "why": "何と結合した表かが一覧から読めない",
+   "mutation": "版 3.230.0 に流した: 合わせた相手を出さない → a_join_names_the_partner が FAILED"
+  },
+  "desktop/ui/src/model/sources.rs#a_state_says_what_will_happen": {
+   "why": "開くと何が起きるかを取り違える",
+   "mutation": "版 3.230.0 に流した: 写す・組むの言葉を逆にする → a_state_says_what_will_happen が FAILED"
+  },
+  "desktop/ui/src/model/sources.rs#a_move_keeps_every_key": {
+   "why": "線の出た所と違う所へ並ぶ",
+   "mutation": "版 3.230.0 に流した: 後ろへ落としても前に入れる → a_move_keeps_every_key が FAILED"
+  },
+  "desktop/ui/src/model/sources.rs#leaving_the_default_group_is_marked": {
+   "why": "グループから出したマスタが、次に開くと元のグループへ戻る",
+   "mutation": "版 3.230.0 に流した: 外へ出す印を付けない → leaving_the_default_group_is_marked が FAILED"
+  },
+  "desktop/ui/src/model/sources.rs#a_menu_says_why_not": {
+   "why": "上へ・下へが、なぜ押せないか分からない",
+   "mutation": "版 3.230.0 に流した: 押せない理由を書かない → a_menu_says_why_not が FAILED"
+  },
+  "desktop/ui/src/model/srcform.rs#sections_follow_the_kind": {
+   "why": "元の接続で読む表に、効かない場所の欄が出る",
+   "mutation": "版 3.230.0 に流した: 結合した表にも接続の段を出す → sections_follow_the_kind が FAILED"
+  },
+  "desktop/ui/src/model/srcform.rs#only_changed_settings_are_sent": {
+   "why": "新しいフォルダの設備が登録されないままになる",
+   "mutation": "版 3.230.0 に流した: フォルダを替えても探し直さない → only_changed_settings_are_sent が FAILED"
+  },
+  "desktop/ui/src/model/srcform.rs#a_body_keeps_what_the_form_does_not_show": {
+   "why": "名前を直して保存しただけで、JSON を分けた列が消える",
+   "mutation": "版 3.230.0 に流した: JSON を分けた決まりを持ち越さない → a_body_keeps_what_the_form_does_not_show が FAILED"
+  },
+  "desktop/ui/src/model/srcform.rs#leaving_the_default_group_is_a_dash": {
+   "why": "グループなしを選んで保存しても、元のグループへ戻る",
+   "mutation": "版 3.230.0 に流した: グループなしの印を逆にする → leaving_the_default_group_is_a_dash が FAILED"
+  },
+  "desktop/ui/src/model/srcform.rs#a_summary_says_the_values": {
+   "why": "警告しない設定が、すぐ警告する設定に読める",
+   "mutation": "版 3.230.0 に流した: 0 を時間として書く → a_summary_says_the_values が FAILED"
+  },
+  "desktop/ui/src/model/srcform.rs#a_check_uses_the_typed_values": {
+   "why": "確かめると保存した後とで、見つかる台数が違う",
+   "mutation": "版 3.230.0 に流した: 打ち替えたファイル名の決まりを送らない → a_check_uses_the_typed_values が FAILED"
+  },
+  "desktop/ui/src/model/srcjoin.rs#same_names_become_keys": {
+   "why": "半角カナの列名の表で、鍵の見当が入らない",
+   "mutation": "版 3.230.0 に流した: 全角・半角の違いを見る → same_names_become_keys が FAILED"
+  },
+  "desktop/ui/src/model/srcjoin.rs#counts_do_not_depend_on_the_tried_way": {
+   "why": "方式を替えるたびに、ほかの方式の行の数が変わって見える",
+   "mutation": "版 3.230.0 に流した: 完全外部結合で試した答えから相手なしを引かない → counts_do_not_depend_on_the_tried_way が FAILED"
+  },
+  "desktop/ui/src/model/srcjoin.rs#later_joins_see_brought_columns": {
+   "why": "同じ名の列が 2 つ並び、どちらを鍵にしたか分からない",
+   "mutation": "版 3.230.0 に流した: 名前の重なる列に相手の名を添えない → later_joins_see_brought_columns が FAILED"
+  },
+  "desktop/ui/src/model/srcjoin.rs#at_least_one_column_is_brought": {
+   "why": "全部外したつもりが「全部持ってくる」になる",
+   "mutation": "版 3.230.0 に流した: 最後の 1 つの印も外せる → at_least_one_column_is_brought が FAILED"
+  },
+  "desktop/ui/src/model/srcjoin.rs#words_follow_the_way": {
+   "why": "行が減ることに、保存した後で気づく",
+   "mutation": "版 3.230.0 に流した: 内部結合でも「残ります」と言う → words_follow_the_way が FAILED"
+  },
+  "desktop/ui/src/model/srcjoin.rs#unfinished_joins_are_not_sent": {
+   "why": "鍵の無い結合が保存され、表が開けなくなる",
+   "mutation": "版 3.230.0 に流した: 組み終えていない結合も送る → unfinished_joins_are_not_sent が FAILED"
+  },
+  "desktop/ui/src/model/srcwork.rs#a_missing_file_offers_the_next_step": {
+   "why": "押しても選べる物が無い",
+   "mutation": "版 3.230.0 に流した: 結べるファイルが無くても次の手を出す → a_missing_file_offers_the_next_step が FAILED"
+  },
+  "desktop/ui/src/model/srcwork.rs#an_unreachable_folder_hides_file_words": {
+   "why": "共有が切れただけで、全部の設備が消えたように読める",
+   "mutation": "版 3.230.0 に流した: 届かないときもファイルの有無を言う → an_unreachable_folder_hides_file_words が FAILED"
+  },
+  "desktop/ui/src/model/srcwork.rs#a_summary_names_the_troubled": {
+   "why": "段を開くまで、直すことがあるのに気づけない",
+   "mutation": "版 3.230.0 に流した: 見つからない設備の名を出さない → a_summary_names_the_troubled が FAILED"
+  },
+  "desktop/ui/src/model/srcwork.rs#a_scan_says_what_happened": {
+   "why": "探し直した後に残った問題を見落とす",
+   "mutation": "版 3.230.0 に流した: 見つからない設備があっても気を付ける印を出さない → a_scan_says_what_happened が FAILED"
+  },
+  "desktop/ui/src/model/pathpick.rs#pasted_paths_are_tidied": {
+   "why": "ブラウザから貼った日本語の場所が見つからない",
+   "mutation": "版 3.230.0 に流した: %E5 の形を字に戻さない → pasted_paths_are_tidied が FAILED"
+  },
+  "desktop/ui/src/model/pathpick.rs#up_stops_at_the_root": {
+   "why": "開けない所（サーバーの名だけ）へ出てしまう",
+   "mutation": "版 3.230.0 に流した: 共有の根より上へ行く → up_stops_at_the_root が FAILED"
+  },
+  "desktop/ui/src/model/pathpick.rs#an_empty_field_starts_beside_a_used_place": {
+   "why": "開いたとたんに「届きません」が出る",
+   "mutation": "版 3.230.0 に流した: 届かない場所からも開く → an_empty_field_starts_beside_a_used_place が FAILED"
+  },
+  "desktop/ui/src/model/pathpick.rs#only_the_right_kind_can_be_chosen": {
+   "why": "フォルダを選んで保存し、表が開けなくなる",
+   "mutation": "版 3.230.0 に流した: ファイルの欄でフォルダも選べる → only_the_right_kind_can_be_chosen が FAILED"
+  },
+  "desktop/ui/src/model/shifts.rs#typed_times_are_tidied": {
+   "why": "数字だけで打った時刻が保存で断られる",
+   "mutation": "版 3.231.0 に流した: 「815」を時刻と読まない → typed_times_are_tidied が FAILED"
+  },
+  "desktop/ui/src/model/shifts.rs#a_night_shift_has_two_pieces": {
+   "why": "朝の時間がすき間に見える",
+   "mutation": "版 3.231.0 に流した: 夜勤の翌朝の片を描かない → a_night_shift_has_two_pieces が FAILED"
+  },
+  "desktop/ui/src/model/shifts.rs#gaps_and_overlaps_are_told": {
+   "why": "すき間の無い体系に「入らない時間」が出る",
+   "mutation": "版 3.231.0 に流した: 1 分おきに数える → gaps_and_overlaps_are_told が FAILED"
+  },
+  "desktop/ui/src/model/shifts.rs#only_crossing_shifts_send_a_day": {
+   "why": "直していない体系が「直した」になり、昼の直の日がずれる",
+   "mutation": "版 3.231.0 に流した: 跨がない区分にも数え方を送る → only_crossing_shifts_send_a_day が FAILED"
+  },
+  "desktop/ui/src/model/shifts.rs#a_template_keeps_the_typed_name": {
+   "why": "名前を打ってからテンプレートを押すと、打った名前が消える",
+   "mutation": "版 3.231.0 に流した: 付けた名前を替える → a_template_keeps_the_typed_name が FAILED"
+  },
+  "desktop/ui/src/model/egroups.rs#members_are_chosen_or_ruled": {
+   "why": "除いた設備の数が合算に入って見える",
+   "mutation": "版 3.231.0 に流した: 除いた設備も数える → members_are_chosen_or_ruled が FAILED"
+  },
+  "desktop/ui/src/model/egroups.rs#a_tap_on_a_ruled_chip_excludes_it": {
+   "why": "ルールで入る設備を外せない",
+   "mutation": "版 3.231.0 に流した: 入れると除くを取り違える → a_tap_on_a_ruled_chip_excludes_it が FAILED"
+  },
+  "desktop/ui/src/model/egroups.rs#a_rule_says_what_it_hits": {
+   "why": "打ち間違えたルールに気づけない",
+   "mutation": "版 3.231.0 に流した: 当たらないことを言わない → a_rule_says_what_it_hits が FAILED"
+  },
+  "desktop/ui/src/model/egroups.rs#empty_rules_are_not_sent": {
+   "why": "ルールを消した後に、効かない「除く」が残る",
+   "mutation": "版 3.231.0 に流した: ルールが無くても除く設備を送る → empty_rules_are_not_sent が FAILED"
+  },
+  "desktop/ui/src/model/egroups.rs#a_line_lists_equipment_and_rules": {
+   "why": "書いた設備とは別の台数が並び、数を取り違える",
+   "mutation": "版 3.231.0 に流した: ルールの無いグループにも台数を出す → a_line_lists_equipment_and_rules が FAILED"
+  },
+  "desktop/ui/src/model/tabaccess.rs#a_cell_flips_and_comes_back": {
+   "why": "決める人が自分を締め出し、戻せなくなる",
+   "mutation": "版 3.232.0 に流した: 開発者も決まりで隠す → a_cell_flips_and_comes_back が FAILED"
+  },
+  "desktop/ui/src/model/tabaccess.rs#a_group_cell_hides_all_then_shows_all": {
+   "why": "「全部出さない」を押したのに、出ているタブが残る",
+   "mutation": "版 3.232.0 に流した: 1 つでも出していなければ、全部出すにする → a_group_cell_hides_all_then_shows_all が FAILED"
+  },
+  "desktop/ui/src/model/tabaccess.rs#the_table_follows_the_search_and_the_person": {
+   "why": "当たったタブが、畳んだグループの中に隠れて見つからない",
+   "mutation": "版 3.232.0 に流した: 探している間も畳んだままにする → the_table_follows_the_search_and_the_person が FAILED"
+  },
+  "desktop/ui/src/model/tabaccess.rs#saving_writes_every_tab_with_the_revision": {
+   "why": "ほかの PC が先に変えた決まりを、黙って上書きする",
+   "mutation": "版 3.232.0 に流した: 読んだ版を送らない → saving_writes_every_tab_with_the_revision が FAILED"
+  },
+  "desktop/ui/src/model/tabaccess.rs#exceptions_are_kept_on_the_persons_row": {
+   "why": "1 つ外しただけで、ほかのタブの例外も消える",
+   "mutation": "版 3.232.0 に流した: 外すと、その人の例外を全部消す → exceptions_are_kept_on_the_persons_row が FAILED"
   }
  }
 }

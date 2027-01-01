@@ -53,6 +53,8 @@ pub struct Item<A = Act> {
 pub enum Row<A = Act> {
     Group(String),
     Sep,
+    /// いちばん下の説明（1 つが 1 行。押せない）
+    Foot(Vec<String>),
     Item(Item<A>),
 }
 
@@ -335,6 +337,7 @@ mod tests {
             .iter()
             .map(|r| match r {
                 Row::Group(g) => format!("[{g}]"),
+                Row::Foot(t) => t.concat(),
                 Row::Sep => "--".into(),
                 Row::Item(i) => format!("{}{}", i.label, if i.disabled { "（×）" } else { "" }),
             })

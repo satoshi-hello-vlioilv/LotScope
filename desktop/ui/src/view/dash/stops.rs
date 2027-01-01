@@ -98,11 +98,20 @@ impl Dashboard {
     }
 }
 
+/// Tab を自分で受ける打つ欄（計算の表のセル）。
+pub struct OwnTab(pub gpui::FocusHandle);
+
+impl gpui::Global for OwnTab {}
+
 /// Tab・Shift+Tab で次・前の所へ（窓のどこでも。部品集は決めていない）。
 pub fn install(cx: &mut gpui::App) {
     cx.intercept_keystrokes(|e, window, cx| {
         let m = &e.keystroke.modifiers;
         if e.keystroke.key != "tab" || m.control || m.alt || m.platform {
+            return;
+        }
+        // 表の打つセルは、Tab で隣のセルへ移る（自分で受ける）
+        if cx.try_global::<OwnTab>().is_some_and(|o| o.0.is_focused(window)) {
             return;
         }
         if m.shift {

@@ -122,6 +122,11 @@ fn dump(sc: &scene::Scene, w: f32, h: f32, steps: &[String]) -> Result<(Value, V
     let focus = cx.update_window(win.into(), |_, window, cx| f.read(cx).dash.read(cx).focus_name(window)).unwrap_or_default();
     let focus = if tabbed { focus } else { String::new() };
     let scale = cx.update_window(win.into(), |_, window, _| window.scale_factor()).unwrap_or(1.);
+    let calc = cx.update_window(win.into(), |_, window, cx| {
+        let me = f.read(cx);
+        (me.selected == "calc").then(|| me.calc.read(cx).shown(window, cx))
+    });
+    let calc = calc.unwrap_or_default();
     let files = scene::saved(&sc.out, scale);
     // コピーしたパネルの画像は、いま見えているパネルと同じ画素（切り出す所がずれず、知らせや指の下の色が写り込んでいない）
     if let [.., right, "menu=パネルの画像をコピー"] = steps.iter().map(String::as_str).collect::<Vec<_>>()[..] {
@@ -140,7 +145,7 @@ fn dump(sc: &scene::Scene, w: f32, h: f32, steps: &[String]) -> Result<(Value, V
         };
         let tips: std::collections::BTreeMap<_, _> = dash.panels.iter().map(tip).collect();
         let list = me.list().map(|l| l.read(cx).shown((w, h), cx, &mono));
-        (json!({"head": me.head(), "tips": tips, "dash": dash, "list": list, "typed": d.typed(cx), "clip": clip, "focus": focus, "files": files}), lay)
+        (json!({"head": me.head(), "tips": tips, "dash": dash, "list": list, "calc": calc, "master": me.master.read(cx).shown(cx), "typed": d.typed(cx), "clip": clip, "focus": focus, "files": files}), lay)
     }))
 }
 

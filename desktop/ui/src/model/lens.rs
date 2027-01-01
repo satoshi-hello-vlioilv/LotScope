@@ -39,12 +39,17 @@ pub fn cast(names: &[String], row: &Value) -> String {
     }
 }
 
+/// LotDsp の場所（設定していなければ Err に訳）。
+pub fn site(config: &Value) -> Result<String, String> {
+    match site_base(config["lotdsp_url"].as_str().unwrap_or("")) {
+        s if s.is_empty() => Err("LotDsp の場所が設定されていません（マスタ管理の「データ元」の「そのほかの接続」）".into()),
+        s => Ok(s),
+    }
+}
+
 /// 開く URL と知らせ（開けなければ Err に訳）。
 pub fn open(config: &Value, lot: &str, cast: &str) -> Result<(String, String), String> {
-    let site = site_base(config["lotdsp_url"].as_str().unwrap_or(""));
-    if site.is_empty() {
-        return Err("LotDsp の場所が設定されていません（マスタ管理の「データ元」の「そのほかの接続」）".into());
-    }
+    let site = site(config)?;
     let field = |t: &str| format!("{:<7}", t.chars().take(7).collect::<String>());
     let url = format!("{site}/#/lotdsp?linkkey={}&tab={}", enc(&format!("{}   {}", field(lot), field(cast))), TAB.0);
     let casting = if cast.is_empty() { " ".into() } else { format!("（鋳造番号 {cast}）") };
