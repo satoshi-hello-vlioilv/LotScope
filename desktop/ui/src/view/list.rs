@@ -95,6 +95,8 @@ pub enum Ev {
     Sources,
     /// このロットを計算へ取り込む
     Lot(String),
+    /// マスタ管理の「データ元」で、この元（か足す欄）を開く
+    Manage(super::SourceAt),
 }
 
 impl EventEmitter<Ev> for ListView {}
@@ -1377,8 +1379,10 @@ impl ListView {
             } else {
                 (primary_btn(open), Row::new(div().flex().gap(u(8.))))
             };
-            row = row
-                .child(open.id("ll-settings").cursor_pointer().on_click(|_, _, cx| super::srcbar::later(cx)), Some("ll-settings".into()));
+            row = row.child(
+                open.id("ll-settings").cursor_pointer().on_click(cx.listener(|me, _, _, cx| me.manage(cx))),
+                Some("ll-settings".into()),
+            );
             d = d.child(row.done(), None);
         } else if !self.error.is_empty() && !self.copying {
             let b = primary_btn("共有から読み直す").id("ll-again").on_click(cx.listener(|me, _, _, cx| me.refresh(cx)));

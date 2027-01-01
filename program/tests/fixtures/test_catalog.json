@@ -4766,6 +4766,114 @@
   "desktop/ui/src/model/solid.rs#a_turned_view_follows_its_station": {
    "why": "表の値を直すたびに、回して見ていた工程が絵の外へ逃げる",
    "mutation": "版 3.229.0 に流した: 見ている所だけを動かさない → a_turned_view_follows_its_station が FAILED"
+  },
+  "desktop/ui/src/model/sources.rs#views_sit_under_their_base": {
+   "why": "結合した表がどの元から組んだ物か、一覧で見えなくなる",
+   "mutation": "版 3.230.0 に流した: └ の印を結合した表でない元に付ける → views_sit_under_their_base が FAILED"
+  },
+  "desktop/ui/src/model/sources.rs#a_search_opens_folded_groups": {
+   "why": "探した元が畳んだグループの中に隠れ、無いように見える",
+   "mutation": "版 3.230.0 に流した: 探している間も畳んだままにする → a_search_opens_folded_groups が FAILED"
+  },
+  "desktop/ui/src/model/sources.rs#a_join_names_the_partner": {
+   "why": "何と結合した表かが一覧から読めない",
+   "mutation": "版 3.230.0 に流した: 合わせた相手を出さない → a_join_names_the_partner が FAILED"
+  },
+  "desktop/ui/src/model/sources.rs#a_state_says_what_will_happen": {
+   "why": "開くと何が起きるかを取り違える",
+   "mutation": "版 3.230.0 に流した: 写す・組むの言葉を逆にする → a_state_says_what_will_happen が FAILED"
+  },
+  "desktop/ui/src/model/sources.rs#a_move_keeps_every_key": {
+   "why": "線の出た所と違う所へ並ぶ",
+   "mutation": "版 3.230.0 に流した: 後ろへ落としても前に入れる → a_move_keeps_every_key が FAILED"
+  },
+  "desktop/ui/src/model/sources.rs#leaving_the_default_group_is_marked": {
+   "why": "グループから出したマスタが、次に開くと元のグループへ戻る",
+   "mutation": "版 3.230.0 に流した: 外へ出す印を付けない → leaving_the_default_group_is_marked が FAILED"
+  },
+  "desktop/ui/src/model/sources.rs#a_menu_says_why_not": {
+   "why": "上へ・下へが、なぜ押せないか分からない",
+   "mutation": "版 3.230.0 に流した: 押せない理由を書かない → a_menu_says_why_not が FAILED"
+  },
+  "desktop/ui/src/model/srcform.rs#sections_follow_the_kind": {
+   "why": "元の接続で読む表に、効かない場所の欄が出る",
+   "mutation": "版 3.230.0 に流した: 結合した表にも接続の段を出す → sections_follow_the_kind が FAILED"
+  },
+  "desktop/ui/src/model/srcform.rs#only_changed_settings_are_sent": {
+   "why": "新しいフォルダの設備が登録されないままになる",
+   "mutation": "版 3.230.0 に流した: フォルダを替えても探し直さない → only_changed_settings_are_sent が FAILED"
+  },
+  "desktop/ui/src/model/srcform.rs#a_body_keeps_what_the_form_does_not_show": {
+   "why": "名前を直して保存しただけで、JSON を分けた列が消える",
+   "mutation": "版 3.230.0 に流した: JSON を分けた決まりを持ち越さない → a_body_keeps_what_the_form_does_not_show が FAILED"
+  },
+  "desktop/ui/src/model/srcform.rs#leaving_the_default_group_is_a_dash": {
+   "why": "グループなしを選んで保存しても、元のグループへ戻る",
+   "mutation": "版 3.230.0 に流した: グループなしの印を逆にする → leaving_the_default_group_is_a_dash が FAILED"
+  },
+  "desktop/ui/src/model/srcform.rs#a_summary_says_the_values": {
+   "why": "警告しない設定が、すぐ警告する設定に読める",
+   "mutation": "版 3.230.0 に流した: 0 を時間として書く → a_summary_says_the_values が FAILED"
+  },
+  "desktop/ui/src/model/srcform.rs#a_check_uses_the_typed_values": {
+   "why": "確かめると保存した後とで、見つかる台数が違う",
+   "mutation": "版 3.230.0 に流した: 打ち替えたファイル名の決まりを送らない → a_check_uses_the_typed_values が FAILED"
+  },
+  "desktop/ui/src/model/srcjoin.rs#same_names_become_keys": {
+   "why": "半角カナの列名の表で、鍵の見当が入らない",
+   "mutation": "版 3.230.0 に流した: 全角・半角の違いを見る → same_names_become_keys が FAILED"
+  },
+  "desktop/ui/src/model/srcjoin.rs#counts_do_not_depend_on_the_tried_way": {
+   "why": "方式を替えるたびに、ほかの方式の行の数が変わって見える",
+   "mutation": "版 3.230.0 に流した: 完全外部結合で試した答えから相手なしを引かない → counts_do_not_depend_on_the_tried_way が FAILED"
+  },
+  "desktop/ui/src/model/srcjoin.rs#later_joins_see_brought_columns": {
+   "why": "同じ名の列が 2 つ並び、どちらを鍵にしたか分からない",
+   "mutation": "版 3.230.0 に流した: 名前の重なる列に相手の名を添えない → later_joins_see_brought_columns が FAILED"
+  },
+  "desktop/ui/src/model/srcjoin.rs#at_least_one_column_is_brought": {
+   "why": "全部外したつもりが「全部持ってくる」になる",
+   "mutation": "版 3.230.0 に流した: 最後の 1 つの印も外せる → at_least_one_column_is_brought が FAILED"
+  },
+  "desktop/ui/src/model/srcjoin.rs#words_follow_the_way": {
+   "why": "行が減ることに、保存した後で気づく",
+   "mutation": "版 3.230.0 に流した: 内部結合でも「残ります」と言う → words_follow_the_way が FAILED"
+  },
+  "desktop/ui/src/model/srcjoin.rs#unfinished_joins_are_not_sent": {
+   "why": "鍵の無い結合が保存され、表が開けなくなる",
+   "mutation": "版 3.230.0 に流した: 組み終えていない結合も送る → unfinished_joins_are_not_sent が FAILED"
+  },
+  "desktop/ui/src/model/srcwork.rs#a_missing_file_offers_the_next_step": {
+   "why": "押しても選べる物が無い",
+   "mutation": "版 3.230.0 に流した: 結べるファイルが無くても次の手を出す → a_missing_file_offers_the_next_step が FAILED"
+  },
+  "desktop/ui/src/model/srcwork.rs#an_unreachable_folder_hides_file_words": {
+   "why": "共有が切れただけで、全部の設備が消えたように読める",
+   "mutation": "版 3.230.0 に流した: 届かないときもファイルの有無を言う → an_unreachable_folder_hides_file_words が FAILED"
+  },
+  "desktop/ui/src/model/srcwork.rs#a_summary_names_the_troubled": {
+   "why": "段を開くまで、直すことがあるのに気づけない",
+   "mutation": "版 3.230.0 に流した: 見つからない設備の名を出さない → a_summary_names_the_troubled が FAILED"
+  },
+  "desktop/ui/src/model/srcwork.rs#a_scan_says_what_happened": {
+   "why": "探し直した後に残った問題を見落とす",
+   "mutation": "版 3.230.0 に流した: 見つからない設備があっても気を付ける印を出さない → a_scan_says_what_happened が FAILED"
+  },
+  "desktop/ui/src/model/pathpick.rs#pasted_paths_are_tidied": {
+   "why": "ブラウザから貼った日本語の場所が見つからない",
+   "mutation": "版 3.230.0 に流した: %E5 の形を字に戻さない → pasted_paths_are_tidied が FAILED"
+  },
+  "desktop/ui/src/model/pathpick.rs#up_stops_at_the_root": {
+   "why": "開けない所（サーバーの名だけ）へ出てしまう",
+   "mutation": "版 3.230.0 に流した: 共有の根より上へ行く → up_stops_at_the_root が FAILED"
+  },
+  "desktop/ui/src/model/pathpick.rs#an_empty_field_starts_beside_a_used_place": {
+   "why": "開いたとたんに「届きません」が出る",
+   "mutation": "版 3.230.0 に流した: 届かない場所からも開く → an_empty_field_starts_beside_a_used_place が FAILED"
+  },
+  "desktop/ui/src/model/pathpick.rs#only_the_right_kind_can_be_chosen": {
+   "why": "フォルダを選んで保存し、表が開けなくなる",
+   "mutation": "版 3.230.0 に流した: ファイルの欄でフォルダも選べる → only_the_right_kind_can_be_chosen が FAILED"
   }
  }
 }

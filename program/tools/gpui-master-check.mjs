@@ -5,15 +5,28 @@
 // 筋書きの表 program/tests/fixtures/gpui_master_acts.json の筋書きごとに、両方の画面で同じ所を押し・打ち、押した後の字を大きさごとに比べる（流れは gpui-acts.mjs）:
 // 1. 置き場の帯（手元のみ・共有・確かめ中・届かない・版と最終更新・読めない行の数と一覧）・左の頁の並びと札
 // 2. 一覧（見出し・件数・全部の行の字・選んだ行・閲覧のみ）・右の詳細（題・欄の名と値と言い添え・必須・押せるボタン・知らせ・競合の見比べ・誤り）
-// 3. 確かめの窓（保存していない変更・削除・読めない行を消す）・押せる物の形の崩れ（vm_dump の layout）
-// 4. 焼いた答え program/tests/fixtures/gpui_vm_master.json（--bless で、Web と合ったときだけ書く。G8 で Web の画面を消しても残る）
+// 3. データ元（版 3.230.0）: グループと行・行のメニュー・そのほかの接続・直す欄の 5 つの段（要約・欄・言い添え・知らせ）・結合（鍵・方式ごとの行の数・持ってくる列・
+//    当たった数の字）・実績の設備（直すこと・数・行）・場所を選ぶ窓。写した時刻・更新の時刻・一時フォルダ・場面のポートは場面ごとに違うので、印に替えて比べる
+// 4. 確かめの窓（保存していない変更・削除・読めない行を消す）・押せる物の形の崩れ（vm_dump の layout）
+// 5. 焼いた答え program/tests/fixtures/gpui_vm_master.json（--bless で、Web と合ったときだけ書く。G8 で Web の画面を消しても残る）
 // 保存・削除は場面の作り物の答え（answer:）で流す（場面のマスタは書き換えない）。全部合えば終了コード 0
 import { runActs } from "./gpui-acts.mjs";
 
 /** 押す所の名前（GPUI の probe の名）→ 今の画面の CSS */
 const sel = (name) => {
-  const [, k, v] = name.match(/^([^=]*)=?(.*)$/s);
+  const [, k, v] = name.match(/^([^=]*)=?(.*)$/s), [i, a, b] = v.split("."), BOX = "#masterSettings";
+  const field = () => (i === "c" ? `[data-sr-conn="${a}"]` : i !== "j" ? `[data-sr="${v}"]`
+    : a === "0" && b === "with" ? '[data-jn-i="0"] [data-jn-with]' : "");
+  const src = {
+    srFold: `[data-sr-fold="${v}"]`, srRename: `[data-sr-rename="${v}"]`, srInto: `[data-sr-gadd="${v}"]`, sr: `tr[data-key="${v}"]`, srEdit: `[data-sr-edit="${v}"]`, srName: ".sr-ask input", srNameOk: ".sr-ask .btn-primary",
+    othEdit: `.sr-edit[data-oth-open="${v}"]`, othField: "[data-oth]", othCheck: "[data-oth-check]", othClose: "[data-oth-close]", srSec: `[data-sr-sec="${v}"]`, srf: k === "srf" && field(), srPick: k === "srPick" && `.pp-row:has(${field()}) .pp-open`,
+    srGroupNew: "[data-sr-gnew]", srGroupName: "[data-sr-gname]", srGroupTo: `[data-sr-gpick="${v}"]`, srCheck: "[data-sr-check]", srSave: "[data-sr-save]", srClose: "[data-sr-close]",
+    jnAdd: "[data-jn-add]", jnDel: `[data-jn-i="${i}"] [data-jn-del]`, jnHow: `[data-jn-i="${i}"] [data-jn-how="${a}"]`, jnKeyDel: `[data-jn-i="${i}"] [data-jn-key="${a}"] [data-jn-delkey]`,
+  }[k];
+  if (src) return `${BOX} ${src}`;
   return {
+    tab: `.screen-tabs [data-screen="${v}"]`, "ll-src-manage": ".eq-manage[data-ll-settings]:visible", "ll-src-add": "[data-ll-addsrc]:visible", "ll-src-join": "[data-ll-ingroup]:visible", "ll-src-new": '.tpa-menu button:has-text("新しいグループ")', "ll-src-open": "#mstOpenSources",
+    masterSearch: "#masterSearch:visible,#srSearch:visible", ppUp: ".pp-dlg .pp-up", ppRow: `.pp-dlg .pp-row-i:has(.pp-nm:text-is("${v}"))`, ppGo: ".pp-dlg .pp-go",
     mta: `.ta-seg [data-ta-mode="${v}"]`, mt: `#masterTabs [data-tab="${v}"]`, mr: `#masterBody tr[data-id="${v}"]`, mf: `#masterFormBody [data-field="${v}"]`, us: `.us-card [data-us="${v}"]`, skipNote: "#masterPlace .tpa-skip",
     skipDel: `.tpa-skipmenu button[role=menuitem]:not([disabled]) >> nth=${v}`, skipNo: ".tpa-confirm [data-act=no]", skipYes: ".tpa-confirm [data-act=ok]",
   }[k] || `#${k}`;
@@ -50,10 +63,100 @@ const webOf = (page) => page.evaluate(() => {
   };
 });
 
+/** 今の「データ元」の頁の字（GPUI の view/master/sources.rs の src_shown と同じ形） */
+const sourcesOf = (page) => page.evaluate(() => {
+  const $ = (s, r = document) => r?.querySelector(s), all = (s, r = document) => (r ? [...r.querySelectorAll(s)] : []), t = (e) => (e ? e.textContent.trim() : ""), box = $("#masterSettings .sr-page");
+  if (!box) return null;
+  const on = (e) => !!e && !e.hidden && !e.classList.contains("hidden") && e.getClientRects().length > 0, said = (e) => (on(e) && t(e) ? t(e) : null), own = (e) => t(e?.firstChild);
+  const row = (r) => {
+    if (r.classList.contains("sr-formrow")) return [t($(".sr-name b", r))];
+    const nm = $(".sr-nm", r), sw = $(".sr-sw", r), skip = $(".sr-skip", nm);
+    return [`${$(".sr-tree", nm) ? "└" : ""}${t($("b", nm))}`, t($(".sr-role", nm)), t($(".sr-fname", r)), t($(".sr-state", r)), t($("span", sw)), sw.classList.contains("is-locked"), t($(".sr-jc", r)), !!$("[data-sr-grip]", r), skip ? +t(skip).match(/(\d+)$/)[1] : null];
+  };
+  const groups = [], others = [], rows = all(":scope > tbody > tr", $(".sr-table", box));
+  let g = null, other = null;
+  for (const r of rows) {
+    if (r.classList.contains("sr-oh")) g = { rows: [] };
+    else if (r.classList.contains("sr-gh")) {
+      const b = all("[data-sr-all]", r);
+      g = { name: $("[data-sr-fold]", r).dataset.srFold, note: t($("small", r)), shut: t($(".sr-gt", r)) === "▸", edit: !!$("[data-sr-gadd]", r), all: b.length ? b.map((x) => !x.disabled) : null, empty: false, rows: [] };
+      groups.push(g);
+    } else if (r.classList.contains("sr-empty")) g.empty = true;
+    else if (r.classList.contains("sr-orow")) others.push([t($(".sr-nm", r)), t($(".sr-fname", r)), !$(".sr-dflt", r)]);
+    else if ($(".sr-other", r)) {
+      const f = $("[data-oth]", r);
+      others.push([t($(".sr-name b", r))]);
+      other = { label: own($("label", r)), hint: t($(".ps-hint", r)), value: f.value, now: t($(".sr-conn-h", r)).replace(/^[^:]*: /, ""), changed: !!$(".changed", r), said: said($("[data-oth-result]", r)) };
+    } else if (!/^\+/.test($(".sr-card", r)?.dataset.key || "")) g.rows.push(row(r));
+  }
+  const m = $(".tpa-menu:not(.tpa-skipmenu)");
+  const menu = m && { head: t($(".tm-head", m)), rows: all(":scope > *:not(.tm-head,.tm-sep)", m).map((e) => (e.tagName !== "BUTTON" ? (e.className === "tm-foot" && $(".tm-fl", e) ? all(".tm-fl", e).map(t) : t(e))
+    : [own(e.children[1]), t($(".tm-ico", e)) === "✓", e.disabled, t($(".tm-why", e)) || e.title, t($("kbd", e))])) };
+  const card = $(".sr-card.is-open:not(.sr-other)", box), sec = $(".sr-sec.is-open", card);
+  const pick = (s) => all("option", s).map(t);
+  const field = (l) => {
+    const f = $("input,select", l), id = f.dataset.srConn ? `c.${f.dataset.srConn}` : f.dataset.sr;
+    return { id, label: own($("span", l)), value: f.value, hint: f.placeholder || "", note: all("small", l).map(t).join(" "), opts: f.tagName === "SELECT" ? pick(f) : null };
+  };
+  const chips = (e) => ({ id: "group", label: t($(".sr-glab", e)), value: $("[data-sr=group]", e).value, hint: "", note: "", opts: all("[data-sr-gpick]", e).map(t) });
+  const num = (e) => (/\d/.test(t(e)) ? +t(e).replace(/[^\d]/g, "") : null);
+  const join = (e) => ({
+    with: $("[data-jn-with]", e).value ? t($("[data-jn-with]", e).selectedOptions[0]) : "", how: $("[data-jn-how][aria-checked=true]", e)?.dataset.jnHow || "left", on: all("[data-jn-key]", e).map((k) => all("select", k).map((s) => s.value.replace("（ありません）", ""))),
+    counts: all("[data-jn-how] em", e).map(num), cols: all("[data-jn-col]", e).map((c) => [c.dataset.jnCol, c.checked]), words: t($("[data-jn-res]", e)),
+  });
+  const wl = $("[data-sr-wl]", sec), dlg = $(".pp-dlg");
+  const work = wl && {
+    todo: all(".wl-todo > div", wl).map((d) => [t($(".m-chip", d)), t(d.children[1]), t($("small", d)), t($("button", d)) || null]), tally: all(".wl-n", wl).map(t),
+    rows: all("tr[data-id]", wl).map((r) => [$(".wl-name", r).value, $("[data-wl=vis]", r).checked, t($(".m-ident", r)), all(".m-chip", $(".wl-file", r)).map(t), ...all("td.num", r).map(t), $(".wl-table", r).value, !!$("[data-wl=relink]", r)]),
+  };
+  const side = (h) => { const out = []; for (let e = h.nextElementSibling; e && e.tagName !== "H5"; e = e.nextElementSibling) out.push({ label: t($("span", e)).replace(/^\S+ /, ""), path: t($("small", e)), on: e.classList.contains("is-on"), off: e.classList.contains("is-off") }); return [t(h), out]; };
+  const path = dlg && {
+    title: t($(".pp-hd b", dlg)), note: t($(".pp-hd small", dlg)), crumbs: all(".pp-crumb button", dlg).map(t), rows: all(".pp-row-i", dlg).map((r) => [t($(".pp-nm", r)), !r.classList.contains("is-file"), t($(".pp-mk", r)) || null]),
+    state: said($(".pp-state", dlg)), foot: all(".pp-empty", dlg).map(t).join("") || null, side: all("h5", dlg).map(side), pick: $(".pp-go", dlg).disabled ? null : $(".pp-go", dlg).title,
+  };
+  return {
+    lead: t($(".ps-lead", box)), groups, others, menu, other,
+    card: card && {
+      title: t($(".sr-name b", card)), heads: all(".sr-sec", card).map((s) => [t($(".sr-sh b", s)), t($(".sr-sum", s)).replace(/[\s・]/g, "")]), open: t($(".sr-sh b", sec)),
+      fields: [...all(".sr-sb label:not(.sr-wl label, .jn label)", sec).map(field), ...all(".sr-gfield", sec).map(chips)], note: all(".sr-sb > .ps-hint", sec).map(t).join(""), said: said($("[data-sr-result]", card)),
+      join: $("[data-jn-box]", sec) && all("[data-jn-i]", sec).map(join), work, path,
+    },
+    moved: t($("#srMoved")) || null, said: said($("#srNotice")), naming: $(".sr-ask input", box)?.value ?? null,
+  };
+});
+
+/** 場面ごとに違う字（時刻・更新の日・一時フォルダ・ポート）を印に替える */
+const steady = (v) => JSON.parse(JSON.stringify(v).replace(/20\d\d\/\d\d\/\d\d \d\d:\d\d/g, "《日時》").replace(/\b\d{1,2}:\d\d\b/g, "《時刻》").replace(/\/tmp\/[^/"\\]+/g, "《場面》").replace(/…\/(?:ls-scene|tpa)[^/"\\]*/g, "…/《場面》").replace(/"(?:ls-scene|tpa-ui)-[^"]+"/g, '"《場面》"').replace(/\d+ ms/g, "《速さ》").replace(/127\.0\.0\.1:\d+/g, "《予定の元》"));
+/** GPUI の「データ元」の値を Web の字の形にそろえる（開いた行は名前だけ・要約は中点なしの 1 つの字・結合の知らせは 1 つの字） */
+function likeWeb(s) {
+  if (!s) return s;
+  const c = s.card, { dirty, ...card } = c || {}, open = (r) => (c && r[0].replace("└", "") === c.title ? [c.title] : r);
+  return {
+    ...s, groups: s.groups.map((g) => ({ ...g, rows: g.shut ? [] : g.rows.map(open) })), others: s.others.map((o) => (s.other && s.other.label.startsWith(o[0]) ? [o[0]] : o)),
+    card: c && { ...card, heads: c.heads.map(([h, b]) => [h, b.join("").replace(/[\s・]/g, "")]), join: c.join && c.join.map((j) => ({ ...j, words: j.words.join("") })) },
+  };
+}
+
+/** ロット番号の段の要約: 今の画面は段を閉じると、見つけた列の名を忘れて「名前で探す」に戻る（GPUI は覚えている）ので、そこだけは今の画面の字にそろえる */
+function softHeads(web, s) {
+  const was = web?.card?.heads, auto = "自動（名前で探す）";
+  if (!was || !s?.card) return s;
+  return { ...s, card: { ...s.card, heads: s.card.heads.map(([h, b], i) => [h, was[i]?.[1] === auto && b.startsWith("自動（") ? auto : b]) } };
+}
+
 /** GPUI の見せる値 → 比べる 2 つ（読めない行は Web の面の字の並びにそろえる） */
 function gpuiOf({ master: m }) {
   if (m === undefined) return null;
   const list = m?.skips?.list?.map(([row, why, summary]) => `${row}行目${summary}設備マスタ・${why}`.replace(/\s+/g, ""));
-  return { size: m?.page ? `（行 ${m.page.rows.length}）` : "", keep: m, fit: (web) => [web, list ? { ...m, skips: { ...m.skips, list } } : m] };
+  const keep = m && steady(m);
+  return { size: m?.page ? `（行 ${m.page.rows.length}）` : m?.sources ? `（元 ${m.sources.groups.flatMap((g) => g.rows).length}）` : "", keep, fit: (web) => [web, keep && { ...keep, sources: softHeads(web?.sources, likeWeb(keep.sources)), skips: list ? { ...m.skips, list } : m.skips }] };
 }
-await runActs({ name: "master", what: "マスタ管理", sel, gpuiOf, webOf, press: null });
+/** 打つ・押すのうち、今の画面だけの流し方: opt は選びの欄で選ぶ・right は右クリック */
+async function press(page, kind, rest) {
+  if (kind === "opt") { const i = rest.lastIndexOf("|"); await page.selectOption(sel(rest.slice(0, i)), rest.slice(i + 1)); }
+  else if (kind === "right") await page.click(sel(rest), { button: "right" });
+  else return false;
+  return true;
+}
+const both = async (page) => { const m = await webOf(page); return m && steady({ ...m, sources: await sourcesOf(page) }); };
+await runActs({ name: "master", what: "マスタ管理", sel, gpuiOf, webOf: both, press });

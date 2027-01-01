@@ -27,7 +27,7 @@ impl Master {
 
     fn ask_at(&mut self) -> Option<&mut usize> {
         match self.ask.as_mut()? {
-            Ask::Leave { at, .. } | Ask::Delete { at, .. } | Ask::Skip { at, .. } => Some(at),
+            Ask::Leave { at, .. } | Ask::Delete { at, .. } | Ask::Skip { at, .. } | Ask::Sure { at, .. } => Some(at),
         }
     }
 
@@ -60,7 +60,19 @@ impl Master {
             ("discard", Ask::Leave { go, .. }) => {
                 let go = *go;
                 self.edit = None;
+                self.src.close();
                 self.go(go, cx);
+            }
+            ("yes", Ask::Sure { then, .. }) => {
+                let then = then.clone();
+                self.ask = None;
+                match then {
+                    Sure::Group(g) => self.src_drop(g, cx),
+                    Sure::Other => self.other_save(Some(String::new()), None, cx),
+                    Sure::Source => self.card_drop(cx),
+                    Sure::Reset => self.card_reset(cx),
+                    Sure::Work(id) => self.work_drop(id, cx),
+                }
             }
             ("yes", Ask::Delete { id, rev, busy, .. }) => {
                 *busy = true;
@@ -114,6 +126,10 @@ impl Master {
                     (*at, *busy),
                     cx,
                 )
+            }
+            Ask::Sure { title, words, yes, at, .. } => {
+                let body = div().text_color(hex(pal::MUTED)).line_height(u(23.)).child(words.clone());
+                self.plain_card(title, body, [("やめる", "sureNo"), (yes, "sureYes")], (*at, false), cx)
             }
             Ask::Skip { s, at, busy } => {
                 let row = |k: &'static str, v: String| {
@@ -173,7 +189,7 @@ impl Master {
         let sign = sign.font_weight(FontWeight::EXTRA_BOLD).text_color(hex(pal::WARN_INK)).child("!");
         let head = div().flex().items_center().gap(u(10.)).child(sign);
         let head = head.child(div().text_size(u(16.)).font_weight(FontWeight::BOLD).child("保存していない変更があります"));
-        let list = div().mt(u(6.)).font_weight(FontWeight::BOLD).child(format!("・{}の右の詳細", self.tab.name()));
+        let list = div().mt(u(6.)).font_weight(FontWeight::BOLD).child(format!("・{}", self.dirty_name()));
         let bad =
             (!err.is_empty()).then(|| div().mt(u(8.)).text_color(hex(pal::DANGER)).font_weight(FontWeight::BOLD).child(err.to_string()));
         let body =
@@ -223,9 +239,10 @@ impl Master {
             None => Value::Null,
             Some(Ask::Leave { go, err, .. }) => {
                 let btns: Vec<_> = self.ask_btns().into_iter().map(|b| b.1.to_string()).collect();
-                json!({"title": "保存していない変更があります", "what": self.what(*go), "list": [format!("{}の右の詳細", self.tab.name())], "notes": btns, "err": err})
+                json!({"title": "保存していない変更があります", "what": self.what(*go), "list": [self.dirty_name()], "notes": btns, "err": err})
             }
             Some(Ask::Delete { words, .. }) => json!({"title": "削除の確認", "what": words}),
+            Some(Ask::Sure { title, words, .. }) => json!({"title": title, "what": words}),
             Some(Ask::Skip { s, .. }) => {
                 json!({"title": format!("{}の読めない行を消しますか", self.tab.name()), "what": [format!("{}.json の {} 行目", self.tab.file(), s.row), s.summary.clone(), s.why.clone()]})
             }

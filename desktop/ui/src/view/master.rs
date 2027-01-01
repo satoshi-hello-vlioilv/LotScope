@@ -19,6 +19,12 @@ use std::time::{Duration, Instant};
 
 mod ask;
 mod rows;
+mod sources;
+mod srcform;
+mod srcjoin;
+mod srcwork;
+
+pub use sources::Open as SourceAt;
 
 type Cx<'a> = Context<'a, Master>;
 
@@ -76,6 +82,22 @@ enum Go {
     Tab(Tab),
     Row(i64),
     New,
+    /// データ元の行（src.next）を直す欄にする・閉じる
+    Open,
+}
+
+/// 確かめてから進むこと（データ元）。
+#[derive(Clone)]
+enum Sure {
+    /// グループを消す
+    Group(String),
+    /// そのほかの接続を既定に戻す
+    Other,
+    /// 開いているデータ元を消す・既定に戻す
+    Source,
+    Reset,
+    /// 実績の設備の登録を消す
+    Work(i64),
 }
 
 /// 上に重ねる確かめの窓。
@@ -84,6 +106,8 @@ enum Ask {
     Leave { go: Go, at: usize, err: String, busy: bool },
     /// 行を消す
     Delete { id: i64, rev: Option<Value>, words: String, at: usize, busy: bool },
+    /// 題・言葉・進むボタンの字
+    Sure { title: &'static str, words: String, yes: &'static str, then: Sure, at: usize },
     /// 読めない行を消す
     Skip { s: m::Skip, at: usize, busy: bool },
 }
@@ -123,6 +147,7 @@ pub struct Master {
     roll: ScrollHandle,
     form_roll: ScrollHandle,
     poll: Option<Task<()>>,
+    src: sources::Src,
 }
 
 impl Master {
@@ -164,6 +189,7 @@ impl Master {
             roll: ScrollHandle::new(),
             form_roll: ScrollHandle::new(),
             poll: None,
+            src: sources::Src::default(),
         }
     }
 
@@ -207,10 +233,18 @@ impl Master {
     }
 
     fn close(&mut self, cx: &mut Cx) {
+        self.src.close();
         (self.on, self.poll, self.edit, self.ask, self.pick, self.skips) = (false, None, None, None, None, false);
         self.news.clear();
         cx.emit(Ev::Closed);
         cx.notify();
+    }
+
+    /// ほかの画面の「データ元を開く」から: データ元の頁を開き、その元（か足す欄）を見せる。
+    pub fn open_source(&mut self, at: Option<sources::Open>, me: Value, cx: &mut Cx) {
+        self.open(Some(Tab::Sources), me, cx);
+        self.src.aim = at;
+        self.load(Tab::Sources, cx);
     }
 
     /// 置き場の様子を読み、ほかの PC が変えたマスタを読み直す。
@@ -225,10 +259,10 @@ impl Master {
     fn placed(&mut self, got: Value, cx: &mut Cx) {
         self.place = got;
         let mut news = Vec::new();
-        for t in Tab::ALL.into_iter().filter(|t| t.def().is_some()) {
+        for t in Tab::ALL.into_iter().filter(|t| t.def().is_some() || *t == Tab::Sources) {
             let now = &self.place["masters"][t.file()];
             let same = self.revs.get(&t).is_none_or(|r| *r == now["revision"]);
-            if same || !self.rows.contains_key(&t) {
+            if same || !self.have(t) {
                 continue;
             }
             let (who, at) = (m::who(&now["updated_by"]), m::hhmm(&now["updated_at"]));
@@ -258,8 +292,11 @@ impl Master {
 
     /// 行で直すマスタを読む（答えが届くまで、前の一覧を出したまま）。
     fn load(&mut self, t: Tab, cx: &mut Cx) {
-        let Some(def) = t.def() else { return };
         self.revs.insert(t, self.place["masters"][t.file()]["revision"].clone());
+        if t == Tab::Sources {
+            return self.src_load(cx);
+        }
+        let Some(def) = t.def() else { return };
         let task = api(cx).get(cx, def.api, String::new());
         cx.spawn(async move |this, cx| {
             let got = task.await;
@@ -279,6 +316,11 @@ impl Master {
             });
         })
         .detach();
+    }
+
+    /// 読み終えたマスタか。
+    fn have(&self, t: Tab) -> bool {
+        self.rows.contains_key(&t) || (t == Tab::Sources && self.src.data.is_some())
     }
 
     /// 読み直す（保存・削除の後。自分の変更なので「読み込みました」とは言わない）。
@@ -335,7 +377,7 @@ impl Master {
     }
 
     fn dirty(&self) -> bool {
-        self.edit.as_ref().is_some_and(|e| e.vals != e.orig)
+        self.edit.as_ref().is_some_and(|e| e.vals != e.orig) || (self.tab == Tab::Sources && self.src.dirty())
     }
 
     fn can_write(&self) -> bool {
@@ -354,6 +396,7 @@ impl Master {
             Go::Tab(t) => format!("{}のタブへ移る", t.name()),
             Go::Row(_) => "ほかの行へ移る".into(),
             Go::New => "新しい行を足す".into(),
+            Go::Open => self.src_what(),
         }
     }
 
@@ -377,17 +420,19 @@ impl Master {
         match go {
             Go::Close => return self.close(cx),
             Go::Tab(t) => {
-                (self.tab, self.edit, self.sel, self.notice, self.error) = (t, None, None, None, None);
+                self.src.close();
+                (self.src.said, self.tab, self.edit, self.sel, self.notice, self.error) = (None, t, None, None, None, None);
                 self.news.clear();
                 self.roll.set_offset(gpui::point(gpui::px(0.), gpui::px(0.)));
                 // 探す字は、移ったマスタへ持ち越さない
                 self.find.clear();
                 self.due = true;
-                if t.def().is_some() && !self.rows.contains_key(&t) {
+                if t == Tab::Sources || (t.def().is_some() && !self.have(t)) {
                     self.load(t, cx);
                 }
                 self.settle(cx);
             }
+            Go::Open => self.src_opened(cx),
             Go::Row(id) => self.show(Some(id), false),
             Go::New => {
                 self.prev = self.sel;
@@ -454,7 +499,11 @@ impl Master {
                 if got["kind"] == "locked" && t0.elapsed() < LOCK_LIMIT {
                     let words = m::lock_wait(&got, what);
                     let on = this.update(cx, |me, cx| {
-                        me.notice = Some(Notice::Wait(words));
+                        if me.tab == Tab::Sources {
+                            me.src_wait(words);
+                        } else {
+                            me.notice = Some(Notice::Wait(words));
+                        }
                         cx.notify();
                     });
                     if on.is_err() {
@@ -478,6 +527,9 @@ impl Master {
 
     /// 保存する。go: 保存できたら進む先。
     fn save(&mut self, go: Option<Go>, cx: &mut Cx) {
+        if self.tab == Tab::Sources {
+            return if self.src.card.is_some() { self.card_save(go, cx) } else { self.other_save(None, go, cx) };
+        }
         let (Some(def), Some(e)) = (self.tab.def(), &self.edit) else { return };
         if self.saving || self.down() || !self.can_write() {
             return;
@@ -518,8 +570,9 @@ impl Master {
 
     /// 保存して進むつもりが保存できなかった: 詳細の知らせへ戻す。
     fn unsaved(&mut self, cx: &mut Cx) {
+        let name = self.dirty_name();
         if let Some(Ask::Leave { err, busy, at, .. }) = &mut self.ask {
-            *err = format!("「{}の右の詳細」を保存できませんでした。画面の知らせを確かめてください。", self.tab.name());
+            *err = format!("「{name}」を保存できませんでした。画面の知らせを確かめてください。");
             (*busy, *at) = (false, 2);
         }
         cx.notify();
@@ -549,6 +602,20 @@ impl Master {
                 self.reload(cx);
             }
         }
+        cx.notify();
+    }
+
+    /// 保存していない所の名前。
+    fn dirty_name(&self) -> String {
+        if self.tab == Tab::Sources {
+            self.src.dirty_name()
+        } else {
+            format!("{}の右の詳細", self.tab.name())
+        }
+    }
+
+    fn sure(&mut self, title: &'static str, words: String, yes: &'static str, then: Sure, cx: &mut Cx) {
+        (self.ask, self.due) = (Some(Ask::Sure { title, words, yes, then, at: 0 }), true);
         cx.notify();
     }
 
@@ -583,6 +650,7 @@ impl Master {
         let free = self.focus.is_focused(window);
         if self.ask.is_some() {
             self.ask_key(k.key.as_str(), k.modifiers.shift, cx);
+        } else if self.tab == Tab::Sources && self.src_key(e, free, window, cx) {
         } else {
             match k.key.as_str() {
                 "escape" if self.pick.take().is_some() => {}
@@ -623,7 +691,12 @@ impl Master {
     fn dress(&mut self, window: &mut Window, cx: &mut Cx) {
         if std::mem::take(&mut self.due) {
             self.focus.focus(window, cx);
-            let (hint, find) = (self.tab.def().map_or("", |d| d.find), self.find.clone());
+            let hint = if self.tab == Tab::Sources {
+                "名前・ファイルで探す（* ? も）"
+            } else {
+                self.tab.def().map_or("", |d| d.find)
+            };
+            let find = self.find.clone();
             self.query.update(cx, |st, cx| {
                 st.set_placeholder(hint, window, cx);
                 if st.value() != find {
@@ -688,6 +761,7 @@ impl Master {
         let side = if w < 1300. { 198. } else { 204. };
         let right = match self.tab.def() {
             Some(def) => self.rows_page(def, w - side, window, cx),
+            None if self.tab == Tab::Sources => self.src_page(w - side, window, cx),
             None => later(self.tab.name()),
         };
         let body = div().flex().flex_1().min_h_0().child(self.nav(side, cx)).child(right.flex_1().min_w_0());
@@ -849,7 +923,7 @@ impl Master {
     }
 
     /// 見せる値（評価関数が今の画面の字と突き合わせる）。
-    pub fn shown(&self) -> Value {
+    pub fn shown(&self, cx: &gpui::App) -> Value {
         if !self.on {
             return Value::Null;
         }
@@ -866,6 +940,7 @@ impl Master {
             "nav": nav,
             "skips": skips,
             "page": self.tab.def().map(|d| self.rows_shown(d)),
+            "sources": (self.tab == Tab::Sources).then(|| self.src_shown(cx)),
             "ask": self.ask_shown(),
         })
     }

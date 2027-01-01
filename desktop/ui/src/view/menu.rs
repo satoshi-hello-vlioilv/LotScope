@@ -4,7 +4,7 @@
 use super::dash::Dashboard;
 use crate::model::menu::{Menu, Row as MRow};
 use crate::probe::{self, Row};
-use crate::theme::{pal, u};
+use crate::theme::{fs, pal, u};
 use crate::widgets::{alpha, glyph_icon, hex, icon, line};
 use gpui::prelude::*;
 use gpui::{div, px, Context, Div, FontWeight, Window};
@@ -57,6 +57,10 @@ pub fn rows<V: 'static, A: Clone + 'static>(
                 d = d.child(x.child(g.clone()), None);
             }
             MRow::Sep => d = d.child(div().mx(u(6.)).my(u(5.)).h(px(1.)).bg(hex(pal::LINE_SOFT)), None),
+            MRow::Foot(t) => {
+                let x = div().mx(u(8.)).mt(u(2.)).mb(u(4.)).pl(u(24.)).text_size(u(fs::XS)).line_height(u(17.)).text_color(hex(pal::MUTED));
+                d = d.child(x.children(t.iter().map(|t| line(t.clone()))), None);
+            }
             MRow::Item(it) => {
                 let ink = if it.disabled {
                     pal::DISABLED

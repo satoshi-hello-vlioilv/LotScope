@@ -817,8 +817,9 @@ fn field_box(state: &Entity<InputState>, h: f32, size: f32, clean: bool) -> Div 
         .bg(hex(pal::EDIT_FIELD))
         .text_size(u(size))
         .text_color(hex(pal::INK))
-        // Input は自分の左右の余白（10px）と字の大きさ（text_sm）を持つので、外の枠の余白と字の大きさだけにする（今の画面の input の padding と font-size）
-        .child(Input::new(state).appearance(false).cleanable(clean).w_full().px_0().text_size(u(size)))
+        // Input は自分の左右の余白（10px）と字の大きさ（text_sm）を持つので、外の枠の余白と字の大きさだけにする（今の画面の input の padding と font-size）。
+        // 行の高さは字の大きさから決める（部品の決まった高さだと、等幅の字の下の端〈q・_〉が切れる）
+        .child(Input::new(state).appearance(false).cleanable(clean).w_full().px_0().text_size(u(size)).line_height(u(size * 1.6)))
 }
 
 /// 丸の選び（ラジオ。13 の丸・選んでいると藍の丸に白い点。off は押せない灰色）。

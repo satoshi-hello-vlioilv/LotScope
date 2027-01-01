@@ -207,6 +207,7 @@ impl Frame {
                     me.show("calc", window, cx);
                     me.calc.update(cx, |k, cx| k.search_for(lot, window, cx));
                 }
+                Ev::Manage(at) => me.manage(Some(at.clone()), cx),
                 Ev::Sources => me.reread(cx),
                 // 部品はどれも開いたときに覚えを読むので、開き直すのがいちばん確か（今の画面と同じ）
                 Ev::Reopen(words, back) => {
@@ -301,6 +302,14 @@ impl Frame {
     }
 }
 
+impl Frame {
+    /// マスタ管理の「データ元」を開く（at: 開いて見せる元か、足す欄）。
+    fn manage(&mut self, at: Option<crate::view::SourceAt>, cx: &mut Context<Self>) {
+        let who = self.input.me.clone().unwrap_or(Value::Null);
+        self.master.update(cx, |k, cx| k.open_source(at, who, cx));
+    }
+}
+
 impl Render for Frame {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let w = window.viewport_size().width.as_f32();
@@ -330,7 +339,7 @@ impl Render for Frame {
         let body = match (self.selected.as_str(), self.list()) {
             (_, Some(l)) => l.clone().into_any_element(),
             ("calc", _) => self.calc.clone().into_any_element(),
-            ("mst", _) => crate::view::no_master().into_any_element(),
+            ("mst", _) => crate::view::no_master(cx.listener(|me, _, _, cx| me.manage(None, cx))).into_any_element(),
             _ => self.dash.clone().into_any_element(),
         };
         div()
