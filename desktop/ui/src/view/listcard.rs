@@ -962,6 +962,13 @@ impl ListView {
             .children(show.pin.then(|| line(if vm.pinned { "残しています" } else { "残す" }).ml(u(5.))));
         let pin = pin.text_color(hex(ink));
         let pin = pin.tooltip(tip(pin_tip(vm.pinned))).on_click(cx.listener(move |me, _, _, cx| me.card_pin(no, cx)));
+        // 一覧でロット番号を押したときと同じ（計算へ取り込む）
+        let lot = vm.lot.clone();
+        let go = stop(round_btn(eid("cd-pick"), if show.calc { "計算画面で開く" } else { "計算" }, false));
+        let go = go.w_auto().px(u(11.)).text_size(u(12.5)).font_weight(FontWeight::BOLD).whitespace_nowrap();
+        let go = go.tooltip(tip("一覧でロット番号を押したときと同じく、計算画面でこのロットを取り込みます"));
+        let go = go.on_click(cx.listener(move |_, _, _, cx| cx.emit(super::list::Ev::Lot(lot.clone()))));
+        let go = (!vm.lot.starts_with("（ロット番号なし")).then_some(go);
         let at = c.wait.or(c.idx);
         let step = |a: &str, label: &'static str, words: &'static str, by: isize, ok: bool, cx: &mut Cx| {
             let b = stop(round_btn(eid(a), label, false)).text_size(u(11.)).tooltip(tip(words));
@@ -975,7 +982,12 @@ impl ListView {
         let next = step("cd-next", "▶", "一覧の次の行（→）", 1, at.is_some_and(|i| i + 1 < self.pages.count), cx);
         let x = stop(round_btn(eid("cd-x"), "×", false)).tooltip(tip("このカードを閉じる（Esc）"));
         let x = x.on_click(cx.listener(move |me, _, _, cx| me.card_close(no, cx)));
-        let d = d.child(div().flex_1(), None).child(pin, named("cd-pin")).child(back, named("cd-prev")).child(next, named("cd-next"));
+        let d = d.child(div().flex_1(), None).child(pin, named("cd-pin"));
+        let d = match go {
+            Some(g) => d.child(g, named("cd-pick")),
+            None => d,
+        };
+        let d = d.child(back, named("cd-prev")).child(next, named("cd-next"));
         d.child(x, named("cd-x")).sideways().done().on_mouse_down(MouseButton::Left, self.card_grab(no, "move", cx))
     }
 
@@ -1243,13 +1255,15 @@ struct Head {
     /// sub を省いても残す、短い「5 行目」
     row: bool,
     pin: bool,
+    /// 「計算画面で開く」を省かずに書くか（省けば「計算」）
+    calc: bool,
     word: bool,
     sibs: usize,
 }
 
 impl Head {
     fn fit(vm: &Vm, n: usize, wide: f32, w: &Window) -> Self {
-        let mut h = Self { of: n > 1, sub: true, row: false, pin: true, word: true, sibs: vm.sibs.len().min(SIBS) };
+        let mut h = Self { of: n > 1, sub: true, row: false, pin: true, calc: true, word: true, sibs: vm.sibs.len().min(SIBS) };
         let word = |on: bool, t: &str, size: f32| if on { text_w(w, t, size, true) + 10. } else { 0. };
         let used = |h: &Self| {
             let sibs = if h.sibs > 0 { word(h.word, "同じロット 88 行", 12.) + h.sibs as f32 * 31. + 6. } else { 0. };
@@ -1260,11 +1274,14 @@ impl Head {
                 + word(h.row, &vm.row, 12.5)
                 + sibs
                 + pin
+                + 42.
+                + text_w(w, if h.calc { "計算画面で開く" } else { "計算" }, 12.5, true)
                 + 3. * 40.
                 + 10.
         };
-        let cuts: [fn(&mut Self); 7] = [
+        let cuts: [fn(&mut Self); 8] = [
             |h| h.of = false,
+            |h| h.calc = false,
             |h| (h.sub, h.row) = (false, true),
             |h| h.pin = false,
             |h| h.word = false,

@@ -74,11 +74,18 @@ pub struct Calc {
     timer: Option<(Task<()>, Hold)>,
     /// 打つ欄に入れる字（窓が要るので、描くときに入れる）
     fill: Option<String>,
+    pub(super) ask: super::lotdsp::Ask,
 }
 
 impl Calc {
     pub fn new(window: &mut Window, cx: &mut Cx) -> Self {
         let query = cx.new(|cx| InputState::new(window, cx).placeholder("ロット番号（例: L7150C0）"));
+        cx.subscribe_in(&query, window, |me: &mut Calc, _, ev: &InputEvent, window, cx| {
+            if matches!(ev, InputEvent::PressEnter { .. }) {
+                me.search(window, cx);
+            }
+        })
+        .detach();
         let conds = Cond::ALL.map(|c| {
             let hint = if matches!(c, Cond::SoilA | Cond::SoilB) { "未入力" } else { "" };
             let st = cx.new(|cx| InputState::new(window, cx).placeholder(hint));
@@ -129,6 +136,7 @@ impl Calc {
             took: false,
             timer: None,
             fill: None,
+            ask: super::lotdsp::Ask::new(cx),
         }
     }
 
@@ -139,6 +147,7 @@ impl Calc {
         }
         self.ready = true;
         self.ui_state = ui_state.clone();
+        self.ask.config = config.clone();
         self.memo = Memo::of(ui_state);
         self.s = Sheet::new(config);
         // 覚えたロット番号は、字のまま覚えている（JSON ではない）
@@ -291,6 +300,8 @@ impl Calc {
                 let hm = chrono::Local::now().format("%H:%M").to_string();
                 me.note = Some(lotreport::note(&d["report"], &via, &hm));
                 (me.cell, me.pop, me.note_open, me.took) = (None, None, false, true);
+                me.ask.done();
+                me.ask_api_later(cx);
                 me.cands.clear();
                 memo::set_text(cx, &mut me.ui_state, LS_LOT, &no);
                 me.fill = Some(no);
@@ -327,7 +338,7 @@ impl Calc {
             "view": s.view.label(), "heads": heads, "rows": rows, "fold": f.fold.map(|b| json!([b.start, b.text])),
             "info": info, "founds": founds, "found": now, "foundTip": s.found_tip(), "thick": s.found_thickness(), "conds": conds,
             "kpis": s.kpis(), "note": note, "panel": panel, "error": self.error, "status": self.status.word(),
-            "query": self.query.read(cx).value().to_string(), "lot": s.lot_no(), "cell": self.cell,
+            "query": self.query.read(cx).value().to_string(), "lot": s.lot_no(), "cell": self.cell, "over": self.over_shown(cx),
         })
     }
 
@@ -357,9 +368,11 @@ impl Calc {
         let f = input_box(&self.query, (34., fs::LG, TextAlign::Left), on).flex_1().min_w_0().px(u(10.)).rounded(u(8.));
         let b = div().id("searchBtn").flex().flex_none().items_center().h(u(34.)).px(u(18.)).rounded(u(8.)).cursor_pointer();
         let b = b.bg(hex(pal::H_INPUT)).text_color(hex(pal::ON_FILL)).text_size(u(fs::MD)).font_weight(FontWeight::BOLD);
-        let b = b.hover(|s| s.bg(hex(0x35577f))).child("検索");
-        let b = b
-            .tooltip(|w, cx| Tooltip::new("LotDsp（ロット問い合わせ）の進度情報を読み、工程を取り込みます（Enter でも検索）").build(w, cx));
+        let b = b.hover(|s| s.bg(hex(0x35577f))).child("検索").on_click(cx.listener(|me, _, w, cx| me.search(w, cx)));
+        // 面が重なっている間は出さない（押した後の説明の字が、面の上に残る）
+        let b = b.when(!self.ask.up(), |b| {
+            b.tooltip(|w, cx| Tooltip::new("LotDsp（ロット問い合わせ）の進度情報を読み、工程を取り込みます（Enter でも検索）").build(w, cx))
+        });
         let row = Row::new(div().flex().gap(u(8.)).px(u(14.)).pt(u(10.)).pb(u(if self.note.is_some() { 7. } else { 10. })));
         let row = row.child(f, Some("query".into())).child(b, Some("searchBtn".into())).done();
         card().child(row).children(self.note.as_ref().map(|n| self.note_row(n, cx)))

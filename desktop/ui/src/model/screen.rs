@@ -32,9 +32,12 @@ pub struct HeadIn {
 pub enum Status {
     #[default]
     Idle,
+    /// LotDsp に問い合わせ中
+    Ask,
     Busy,
     Done,
     Took,
+    Stop,
     Error,
 }
 
@@ -42,9 +45,11 @@ impl Status {
     pub fn word(self) -> &'static str {
         match self {
             Status::Idle => "待機中",
+            Status::Ask => "LotDsp 取得中",
             Status::Busy => "計算中",
             Status::Done => "解析完了",
             Status::Took => "取込完了",
+            Status::Stop => "中止",
             Status::Error => "エラー",
         }
     }

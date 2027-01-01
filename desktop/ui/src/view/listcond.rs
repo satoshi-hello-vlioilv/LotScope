@@ -438,14 +438,19 @@ impl ListView {
         let mut d = Row::new(div().relative().flex().flex_1().min_w_0().items_center().gap(u(GAP)).pl(u(12.))).child(preset, None);
         if all.is_empty() {
             // 集計表には見出しの下の ▾ が無いので、絞れる所を言う
-            let say = if self.pivoting() {
-                "条件は、［一覧］の見出しの下の ▾ か、右の［スライサー］で付けます"
+            let mut says = if self.pivoting() {
+                vec!["条件は、［一覧］の見出しの下の ▾ か、右の［スライサー］で付けます"]
             } else {
-                "見出しの下の ▾ から、値や条件で絞れます ・ 行をダブルクリックするとカード"
+                vec!["見出しの下の ▾ から、値や条件で絞れます", "行をダブルクリックするとカード"]
             };
-            // 知らせが横に出て狭いときは、後ろの文を外す（途中で「…」に切らない）
-            let short = say.split_once(" ・ ").map_or(say, |x| x.0);
-            let say = [say, short].into_iter().find(|t| text_w(window, t, 12.5, false) <= room).unwrap_or_default();
+            if !self.pivoting() && !self.lot.is_empty() {
+                says.push("ロット番号を押すと計算へ取り込み");
+            }
+            // 知らせが横に出て狭いときは、後ろの文から外す（途中で「…」に切らない）
+            while !says.is_empty() && text_w(window, &says.join(" ・ "), 12.5, false) > room {
+                says.pop();
+            }
+            let say = says.join(" ・ ");
             let tip = line(say).text_size(u(12.5)).text_color(hex(pal::MUTED));
             return d.child(tip, None).done();
         }

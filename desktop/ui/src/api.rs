@@ -13,6 +13,12 @@ pub use lotscope_core::shell::Reply;
 /// 答える係。撮影の道具は「中身（Lot）＋作り物の窓」、後の段の窓は「中身＋窓のこと」を渡す。
 pub trait Backend: Send + Sync + 'static {
     fn call(&self, method: &str, path: &str, query: &str, body: &[u8]) -> Reply;
+
+    /// 答えをまだ返さない道か。製品では使わない（call が答えるまで裏の糸で待つ）。撮影の場面は糸が 1 本なので call の中では
+    /// 待てず、問い合わせ中の面を撮るときに、ここで待たせる。
+    fn waits(&self, _path: &str) -> bool {
+        false
+    }
 }
 
 /// 問い合わせの答え（失敗は利用者に見せる言葉）。
@@ -95,8 +101,19 @@ impl Api {
     /// 裏の糸で流し、数と失敗を控える（get・send の共通）。keep は失敗の答え（{"error": …} の本文）を答えとして返す（失敗に数えない）。
     fn spawn(&self, cx: &App, method: String, path: String, query: String, body: Option<Value>, keep: bool) -> Task<Res<Value>> {
         let me = self.clone();
-        me.count.started.fetch_add(1, Ordering::SeqCst);
+        // 待たせている間は「読み込み中」に数えない（撮影の道具が、問い合わせ中の面を撮れるように）
+        let waits = me.backend.waits(&path);
+        if !waits {
+            me.count.started.fetch_add(1, Ordering::SeqCst);
+        }
+        let clock = cx.background_executor().clone();
         cx.background_executor().spawn(async move {
+            if waits {
+                while me.backend.waits(&path) {
+                    clock.timer(std::time::Duration::from_millis(50)).await;
+                }
+                me.count.started.fetch_add(1, Ordering::SeqCst);
+            }
             let r = if keep {
                 let b = body.as_ref().map(|b| serde_json::to_vec(b).unwrap_or_default()).unwrap_or_default();
                 let reply = me.backend.call(&method, &path, &query, &b);

@@ -53,6 +53,7 @@ pub mod listslicer;
 pub mod listview;
 pub mod long;
 pub mod look;
+pub mod lotfetch;
 pub mod lotflow;
 pub mod lotreport;
 pub mod ltkind;

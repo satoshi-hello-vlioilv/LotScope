@@ -4647,6 +4647,22 @@
   "desktop/ui/src/model/lotreport.rs#skipped_rows_are_told_by_reason": {
    "why": "取り込まなかった行の理由と直し方が違うと、利用者が要らない設備を足す",
    "mutation": "版 3.226.0 に流した: 設備名が空の行にも「設備を足す」と言う → skipped_rows_are_told_by_reason が FAILED"
+  },
+  "desktop/ui/src/model/lotfetch.rs#the_first_way_follows_the_settings_and_the_memory": {
+   "why": "VPN に入り直した後も、毎回 LotDsp の窓が開く",
+   "mutation": "版 3.227.0 に流した: ログインが要った覚えに期限を付けない → the_first_way_follows_the_settings_and_the_memory が FAILED"
+  },
+  "desktop/ui/src/model/lotfetch.rs#a_failure_goes_to_the_next_way_only_when_it_can_help": {
+   "why": "無いロットを打つたびに、2 つ目・3 つ目の道まで待たされる",
+   "mutation": "版 3.227.0 に流した: 該当なしでも、次の道で同じ問い合わせをやり直す → a_failure_goes_to_the_next_way_only_when_it_can_help が FAILED"
+  },
+  "desktop/ui/src/model/lotfetch.rs#steps_show_what_is_done_skipped_and_now": {
+   "why": "していないログインが「済み」に見える",
+   "mutation": "版 3.227.0 に流した: 飛ばした段階も済みの印にする → steps_show_what_is_done_skipped_and_now が FAILED"
+  },
+  "desktop/ui/src/model/lotfetch.rs#pasted_text_becomes_a_table": {
+   "why": "貼り付けた字が見出しや表の形として読まれ、行の値が消える",
+   "mutation": "版 3.227.0 に流した: 貼り付けた字の「<」を逃がさない → pasted_text_becomes_a_table が FAILED"
   }
  }
 }

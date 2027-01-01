@@ -223,11 +223,11 @@ pub fn render(
         pill = match i {
             0 if h.paste => pill.bg(hex(pal::ACCENT)).text_color(hex(pal::ACCENT_INK)).rounded_l(u(999.)),
             1 => pill.text_color(hex(hc::CONN_OK)),
-            2 if h.status != Status::Idle => {
+            2 if !matches!(h.status, Status::Idle | Status::Stop) => {
                 let pill = pill.rounded_r(u(999.));
                 match h.status {
                     Status::Error => pill.bg(alpha(pal::DANGER, 0.5)).text_color(hex(pal::ON_FILL)),
-                    Status::Busy => pill.bg(hex(pal::ACCENT)).text_color(hex(pal::ACCENT_INK)),
+                    Status::Ask | Status::Busy => pill.bg(hex(pal::ACCENT)).text_color(hex(pal::ACCENT_INK)),
                     _ => pill.bg(alpha(pal::OK, 0.35)).text_color(hex(pal::ON_FILL)),
                 }
             }

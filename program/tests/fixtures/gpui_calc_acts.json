@@ -28,6 +28,22 @@
   {"name": "見出しを引いて列を動かす", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "dnd:cx-head=thickness>cx-head=weight|right"]},
   {"name": "まとまりをまたいでは動かない", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "dnd:cx-head=thickness>cx-head=unwind|left"]},
   {"name": "CSV に出す", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "exportCsv"]},
-  {"name": "ほかのタブへ行って戻る", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "tab=dash", "tab=calc"]}
+  {"name": "ほかのタブへ行って戻る", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "tab=dash", "tab=calc"]},
+  {"name": "検索: 見えない Edge で読んでいる途中", "steps": ["tab=calc", "type:query=l7150c0", "answer:/api/lots/fetch-lotdsp|200|wait", "answer:/api/lots/fetch-lotdsp/status|200|{\"busy\":true,\"stage\":\"search\",\"reused\":true}", "searchBtn", "rest:700"]},
+  {"name": "検索: 読めたロットを取り込む", "steps": ["tab=calc", "type:query=l7150c0", "answer:/api/lots/fetch-lotdsp|200|lot:L7150C0", "searchBtn"]},
+  {"name": "検索: 空の欄では読まない", "steps": ["tab=calc", "type:query=", "searchBtn"]},
+  {"name": "検索: 該当なしは、ほかの道へ回さずに言う", "steps": ["tab=calc", "type:query=l7150c0", "answer:/api/lots/fetch-lotdsp|404|{\"kind\": \"not_found\", \"error\": \"L7150C0 は LotDsp にありません\"}", "searchBtn"]},
+  {"name": "検索: ログインが要れば LotDsp の窓へ回し、そこでも読めなければ貼り付け", "steps": ["tab=calc", "type:query=l7150c0", "answer:/api/lots/fetch-lotdsp|502|{\"kind\": \"login\", \"error\": \"LotDsp の窓でログインが済みませんでした\"}", "searchBtn"]},
+  {"name": "検索: ログインの要った次は窓から始め、窓のログインを案内する", "steps": ["tab=calc", "type:query=l7150c0", "answer:/api/lots/fetch-lotdsp|502|{\"kind\": \"login\", \"error\": \"LotDsp の窓でログインが済みませんでした\"}", "searchBtn", "lotdsp-x", "answer:/api/lots/fetch-lotdsp|200|wait", "answer:/api/lots/fetch-lotdsp/status|200|{\"busy\":true,\"stage\":\"login\",\"reused\":false}", "searchBtn", "rest:700"]},
+  {"name": "検索: 中止を押すと止まるのを待つ", "steps": ["tab=calc", "type:query=l7150c0", "answer:/api/lots/fetch-lotdsp|200|wait", "answer:/api/lots/fetch-lotdsp/cancel|200|{}", "answer:/api/lots/fetch-lotdsp/status|200|{\"busy\":true,\"stage\":\"load\",\"reused\":false}", "searchBtn", "rest:700", "fetchCancel"]},
+  {"name": "検索: Esc で中止する", "steps": ["tab=calc", "type:query=l7150c0", "answer:/api/lots/fetch-lotdsp|200|wait", "answer:/api/lots/fetch-lotdsp/cancel|200|{}", "answer:/api/lots/fetch-lotdsp/status|200|{\"busy\":false}", "searchBtn", "rest:700", "key:escape", "answer:/api/lots/fetch-lotdsp|502|{\"kind\": \"cancelled\", \"error\": \"中止しました\"}", "rest:600"]},
+  {"name": "検索: 一度読めた後は API で読む", "steps": ["tab=calc", "type:query=l7150c0", "answer:/api/lots/fetch-lotdsp|200|lot:L7150C0", "answer:/api/lots/lotdsp-api/status|200|{\"ready\":true,\"enabled\":true}", "searchBtn", "rest:4500", "answer:/api/lots/fetch-lotdsp-api|200|wait", "searchBtn", "rest:400"]},
+  {"name": "検索: API で読めなければ、見えない Edge へ回す", "steps": ["tab=calc", "type:query=l7150c0", "answer:/api/lots/fetch-lotdsp|200|lot:L7150C0", "answer:/api/lots/lotdsp-api/status|200|{\"ready\":true,\"enabled\":true}", "searchBtn", "rest:4500", "answer:/api/lots/fetch-lotdsp-api|502|{\"kind\": \"error\", \"error\": \"API が答えません\"}", "searchBtn"]},
+  {"name": "貼り付け: 読めないときは、写しを貼る面を出す", "steps": ["tab=calc", "type:query=l7150c0", "answer:/api/lots/fetch-lotdsp|502|{\"kind\": \"edge\", \"error\": \"Edge が見つかりません\"}", "searchBtn"]},
+  {"name": "貼り付け: 表の無い写しは、面を出したまま訳を言う", "steps": ["tab=calc", "type:query=l7150c0", "answer:/api/lots/fetch-lotdsp|502|{\"kind\": \"edge\", \"error\": \"Edge が見つかりません\"}", "searchBtn", "clip:text|見出し\n設備\t板厚", "key:ctrl+v"]},
+  {"name": "貼り付け: 保存した HTML を選んで取り込む", "steps": ["tab=calc", "type:query=l7150c0", "answer:/api/lots/fetch-lotdsp|502|{\"kind\": \"edge\", \"error\": \"Edge が見つかりません\"}", "searchBtn", "file:進度情報.html|@L7150C0", "lotdsp-file"]},
+  {"name": "貼り付け: Esc で閉じる", "steps": ["tab=calc", "type:query=l7150c0", "answer:/api/lots/fetch-lotdsp|502|{\"kind\": \"edge\", \"error\": \"Edge が見つかりません\"}", "searchBtn", "key:escape"]},
+  {"name": "一覧: ロット番号を押すと計算へ取り込む", "steps": ["answer:/api/lots/fetch-lotdsp|200|lot:L7150C0", "tab=list", "ll-lot=0"]},
+  {"name": "一覧: カードの「計算画面で開く」", "steps": ["answer:/api/lots/fetch-lotdsp|200|lot:L7150C0", "tab=list", "dbl:lr=1", "cd-pick=0"]}
  ]
 }

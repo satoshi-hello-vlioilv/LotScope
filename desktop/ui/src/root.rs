@@ -175,6 +175,10 @@ impl Frame {
             cx.subscribe_in(&list, window, |me, _, ev, window, cx| match ev {
                 Ev::Dash => me.show("dash", window, cx),
                 Ev::Go(screen) => me.pick(screen, window, cx),
+                Ev::Lot(lot) => {
+                    me.show("calc", window, cx);
+                    me.calc.update(cx, |k, cx| k.search_for(lot, window, cx));
+                }
                 Ev::Sources => me.reread(cx),
                 // 部品はどれも開いたときに覚えを読むので、開き直すのがいちばん確か（今の画面と同じ）
                 Ev::Reopen(words, back) => {
@@ -249,7 +253,9 @@ impl Frame {
     /// 見出し帯（計算の動きと、取り込んだロットも）。
     fn head_now(&self, cx: &gpui::App) -> screen::Head {
         let k = self.calc.read(cx);
-        screen::Head { status: k.status, lot: k.s.lot_no(), ..self.head() }
+        let h = self.head();
+        let (route, paste) = k.route().unwrap_or((h.route.clone(), h.paste));
+        screen::Head { status: k.status, lot: k.s.lot_no(), route, paste, ..h }
     }
 }
 
@@ -269,6 +275,7 @@ impl Render for Frame {
             }
             _ => Side::Corner,
         };
+        let over = self.calc.update(cx, |k, cx| k.over(window, cx));
         let body = match (self.selected.as_str(), self.list()) {
             (_, Some(l)) => l.clone().into_any_element(),
             ("calc", _) => self.calc.clone().into_any_element(),
@@ -292,6 +299,7 @@ impl Render for Frame {
             .text_color(hex(pal::INK))
             .child(header::render(&h, (&self.selected, self.list().is_some()), w, window, on_tab, &|s| self.can(s)))
             .child(div().flex_1().min_h_0().child(body))
+            .children(over)
             .children(crate::view::saved::over(side, cx))
     }
 }

@@ -11,10 +11,11 @@
 use gpui::HeadlessAppContext;
 use lotscope_core::bundle::Env;
 use lotscope_core::shell::{self, Ctx, Reply, Req};
+use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// 道具の答える係: 中身（Lot）の振り分け（開発用サーバーと同じ dev_route）。窓だけが答える /__desktop/* は、Web の撮影
@@ -25,12 +26,48 @@ struct SceneBackend {
     static_dir: PathBuf,
 }
 
+/// 筋書きの作り物の答え（道の末尾 → 状態・字）。LotDsp は場面に無いので、読む道の答えをここで決める。
+static ANSWERS: Mutex<BTreeMap<String, (u16, String)>> = Mutex::new(BTreeMap::new());
+
+fn answer_of(path: &str) -> Option<(u16, String)> {
+    ANSWERS.lock().unwrap().get(path).cloned()
+}
+
+/// LotDsp の画面の写し（見本）の字。
+fn sample(lot: &str) -> Result<String, String> {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../program/tests/fixtures/lotdsp_progress_{lot}.html"));
+    std::fs::read_to_string(&file).map_err(|e| format!("見本が読めません: {e}"))
+}
+
+impl SceneBackend {
+    /// 作り物の答え。「lot:番号」は、見本を取り込んだ答えに読んだ秒（3.2）を足した物（LotDsp を読めた答えと同じ形）。
+    fn canned(&self, (status, text): (u16, String)) -> Reply {
+        use ls_ui::Backend;
+        let Some(lot) = text.strip_prefix("lot:") else {
+            return Reply { status, headers: Vec::new(), body: text.into_bytes() };
+        };
+        let ask = serde_json::json!({"html": sample(lot).expect("見本"), "lot_no": lot}).to_string();
+        let mut r = self.call("POST", "/api/lots/import-lotdsp", "", ask.as_bytes());
+        let mut v: serde_json::Value = serde_json::from_slice(&r.body).expect("取り込みの答え");
+        v["seconds"] = serde_json::json!(3.2);
+        r.body = v.to_string().into_bytes();
+        r
+    }
+}
+
 impl ls_ui::Backend for SceneBackend {
+    fn waits(&self, path: &str) -> bool {
+        answer_of(path).is_some_and(|a| a.1 == "wait")
+    }
+
     fn call(&self, method: &str, path: &str, query: &str, body: &[u8]) -> Reply {
         if method == "GET" && path == "/__desktop/install" {
             let body = std::fs::read(self.program.join("tests").join("fixtures").join("scene_install.json"))
                 .expect("scene_install.json が読めません");
             return Reply { status: 200, headers: vec![("Content-Type".into(), "application/json".into())], body };
+        }
+        if let Some(a) = answer_of(path) {
+            return self.canned(a);
         }
         let log = |_: &str| {};
         let ctx = Ctx { program: &self.program, log: &log };
@@ -150,6 +187,7 @@ pub fn look(cx: &mut HeadlessAppContext) {
 /// 前の筋書きで書き出したファイルを消し、書き出す先を場面のフォルダにする（ls_ui::install の後に呼ぶ）。
 pub fn save_to(cx: &mut gpui::App, dir: &Path) {
     let _ = std::fs::remove_dir_all(dir);
+    ANSWERS.lock().unwrap().clear();
     ls_ui::save::install(cx, Some(dir.to_path_buf()));
 }
 
@@ -340,6 +378,8 @@ fn shown(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, id: &str) -> R
 /// 「drag:名前|dx,dy」は名前の真ん中を左ボタンで下げ、dx・dy 升（グリッドの升と間の大きさ。db-grid=<段の数> の置き場から出す）だけ引いて放す
 /// （段 G2c の編集: 見出しで動かす・四隅で大きさ。今の画面は mouse.down → move〈5 回に分けて〉→ up）
 /// 「lotdsp:ロット番号|道の言葉」は、LotDsp の画面の写しの見本（tests/fixtures）を計算の画面へ取り込む（押さない）
+/// 「answer:道|状態|JSON」は、この道の問い合わせの答えを決める（JSON の所が wait なら待たせ、lot:番号 なら見本のロットを読めた答え）
+/// 「rest:ミリ秒」は間を置く、「clip:text|字」はクリップボードに字を写しておく（押さない）
 /// 「clip:fail」は、この後クリップボードに画像を入れられない PC の形にする（押さない）
 /// 「file:名前|字」は、次に設定のファイルを選ぶ所で、この名前と中身のファイルを選んだことにする（押さない）
 pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str) -> Result<(), String> {
@@ -358,12 +398,28 @@ pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str
     }
     // LotDsp の画面の写し（見本）を取り込む: lotdsp:ロット番号|読んだ道の言葉
     if let Some((lot, via)) = step.strip_prefix("lotdsp:").and_then(|t| t.split_once('|')) {
-        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../program/tests/fixtures/lotdsp_progress_{lot}.html"));
-        let html = std::fs::read_to_string(&file).map_err(|e| format!("見本が読めません: {e}"))?;
+        let html = sample(lot)?;
         let me = cx.update(|cx| cx.global::<ls_ui::root::Front>().0.upgrade()).ok_or("画面がありません")?;
         cx.update(|cx| me.read(cx).calc.clone().update(cx, |k, cx| k.import(&html, lot, via, cx)));
         let errors = settle(cx);
         return if errors.is_empty() { Ok(()) } else { Err(errors.join(" / ")) };
+    }
+    // この道の答えを決める: answer:道|状態|JSON（wait は答えを返さずに待たせる・lot:番号 は読めた答え）
+    if let Some(t) = step.strip_prefix("answer:") {
+        let [path, status, text] = t.splitn(3, '|').collect::<Vec<_>>()[..] else { return Err("answer:道|状態|字".into()) };
+        let status = status.parse().map_err(|_| "状態は数")?;
+        ANSWERS.lock().unwrap().insert(path.into(), (status, text.into()));
+        return Ok(());
+    }
+    // 間を置く（ミリ秒。段階の尋ね直し・開いた直後の「中止」を受けない間）
+    if let Some(ms) = step.strip_prefix("rest:") {
+        pump(cx, Duration::from_millis(ms.parse().map_err(|_| "ミリ秒は数")?), &|_| false);
+        return Ok(());
+    }
+    // 字を写しておく（このあと key:ctrl+v で貼る）
+    if let Some(t) = step.strip_prefix("clip:text|") {
+        cx.update(|cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string(t.into())));
+        return Ok(());
     }
     // クリップボードに入れられない PC の形（画像のコピーが保存に替わる）
     if step == "clip:fail" {
@@ -374,6 +430,8 @@ pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str
     if let Some((name, text)) = step.strip_prefix("file:").and_then(|t| t.split_once('|')) {
         let path = std::env::temp_dir().join(format!("tpa-pick-{}", std::process::id())).join(name);
         std::fs::create_dir_all(path.parent().expect("名前の上にフォルダがある")).map_err(|e| e.to_string())?;
+        // 「@番号」は LotDsp の画面の写しの見本
+        let text = text.strip_prefix('@').map_or_else(|| Ok(text.to_string()), sample)?;
         std::fs::write(&path, text).map_err(|e| e.to_string())?;
         cx.update(|cx| ls_ui::save::give(cx, path));
         return Ok(());

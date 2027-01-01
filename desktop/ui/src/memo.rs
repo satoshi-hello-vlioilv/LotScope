@@ -46,6 +46,13 @@ pub fn set_text(cx: &mut App, ui_state: &mut Value, name: &str, text: &str) {
     touch(cx, name, Some(text.into()));
 }
 
+/// 覚えを消す（覚えていなければ何もしない）。
+pub fn forget(cx: &mut App, ui_state: &mut Value, name: &str) {
+    if ui_state["keys"].as_object_mut().and_then(|k| k.remove(name)).is_some() {
+        touch(cx, name, None);
+    }
+}
+
 /// 手元の控えに、ほかの画面が書き替えた名前を写す（画面を見せるとき・読み終えたとき）。替わったら true。
 pub fn catch_up(cx: &App, ui_state: &mut Value) -> bool {
     cx.try_global::<Sync>().is_some_and(|s| overlay(ui_state, &s.latest))

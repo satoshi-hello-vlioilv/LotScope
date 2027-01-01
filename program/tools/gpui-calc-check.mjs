@@ -1,5 +1,5 @@
 // 評価関数（開発用。版 3.226.0。GPUI 移し 段 G6）: GPUI の転写・ピッチ計算の見せる値を、今の Web の画面の DOM の字と突き合わせる。
-//   node program/tools/gpui-calc-check.mjs [大きさ…] [--bless] [--only 字] [--web-shots フォルダ]
+//   node program/tools/gpui-calc-check.mjs [大きさ…] [--bless] [--only 字1|字2] [--web-shots フォルダ]
 // 前に組んでおく物: cd desktop && cargo build --example ui_serve && cargo build -p lotscope-ui --example vm_dump（TPA_VM_DUMP で替えられる）
 //
 // 筋書きの表 program/tests/fixtures/gpui_calc_acts.json の筋書きごとに、両方の画面で同じ所を押し・打ち、押した後の字を大きさごとに比べる:
@@ -21,7 +21,7 @@ const argv = process.argv.slice(2), arg = (k) => { const i = argv.indexOf(k); re
 const BLESS = argv.includes("--bless"), ONLY = arg("--only"), SHOTS = arg("--web-shots") && path.resolve(arg("--web-shots"));
 const FIX = path.join(PROGRAM, "tests", "fixtures"), BAKED = path.join(FIX, "gpui_vm_calc.json"), DESKTOP = path.resolve(PROGRAM, "..", "desktop");
 const EXE = process.env.TPA_VM_DUMP || path.join(DESKTOP, "target", "debug", "examples", os.platform() === "win32" ? "vm_dump.exe" : "vm_dump");
-const DOC = JSON.parse(fs.readFileSync(path.join(FIX, "gpui_calc_acts.json"), "utf8")), ACTS = DOC.acts.filter((a) => !ONLY || a.name.includes(ONLY));
+const DOC = JSON.parse(fs.readFileSync(path.join(FIX, "gpui_calc_acts.json"), "utf8")), ACTS = DOC.acts.filter((a) => !ONLY || ONLY.split("|").some((x) => a.name.includes(x)));
 if (BLESS && ONLY) { console.log("NG  --only と --bless は一緒に使えません（焼いた答えは全部の筋書きで書く）"); process.exit(1); }
 const ALL = DOC.sizes, SIZES = argv.filter((a) => /^\d+x\d+$/.test(a));
 if (SIZES.some((s) => !ALL.includes(s)) || !ACTS.length) { console.log(`NG  筋書きか大きさがありません（大きさ: ${ALL.join("・")}）`); process.exit(1); }
@@ -46,16 +46,41 @@ const sel = (name) => {
     "cx-cell": cell && `#wsBody [data-idx="${cell[1] - 1}"][data-key="${cell[2]}"]`, "cx-head": `#wsHead th[data-col="${v}"]`,
     "cp-on": `#colPanel input[data-col="${v}"]`, "cp-up": `#colPanel [data-move="-1"][data-col="${v}"]`, "cp-down": `#colPanel [data-move="1"][data-col="${v}"]`,
     "cp-row": `#colPanel .cp-row[data-col="${v}"]`, "cp-grip": `#colPanel .cp-row[data-col="${v}"] .cp-grip`, "cp-reset": "#colPanel .cp-reset",
+    lr: `#llBody tr[data-i="${v}"] td:nth-child(2)`, "ll-lot": `#llBody tr[data-i="${v}"] .ll-lot`, "ll-lens": `#llBody tr[data-i="${v}"] .ll-lens`, "cd-pick": ".lk-pick", "lotdsp-x": "#lotdspDialogClose",
   }[k] || `#${k}`;
 };
 const KEYS = { tab: "Tab", "shift+tab": "Shift+Tab", enter: "Enter", escape: "Escape", up: "ArrowUp", down: "ArrowDown" };
-const calm = async (page) => { await sleep(350); await answered(page); await page.waitForFunction(() => !["計算中", "取込中"].includes(document.querySelector("#status").textContent)); };
-const SAVED = new Map();
+const held = (page) => [...(PAGES.get(page)?.answers.values() || [])].some((a) => a.text === "wait");
+/** 待たせている答え（answer:…|wait）があるときは、返るのを待たない */
+const calm = async (page) => { await sleep(350); if (!held(page)) await answered(page); await page.waitForFunction(() => !["計算中", "取込中"].includes(document.querySelector("#status").textContent)); };
+const SAVED = new Map(), PAGES = new Map();
 async function press(page, st) {
-  const [, kind, rest] = st.match(/^(?:(type|pick|dnd|key|lotdsp):)?(.*)$/s);
-  if (kind === "lotdsp") {
+  const [, kind, rest] = st.match(/^(?:(type|pick|dnd|key|lotdsp|answer|rest|clip|file|dbl):)?(.*)$/s);
+  const mine = PAGES.get(page) || PAGES.set(page, { answers: new Map() }).get(page), sample = (lot) => fs.readFileSync(path.join(FIX, `lotdsp_progress_${lot}.html`), "utf-8");
+  if (kind === "answer") {
+    const [, to, status, text] = rest.match(/^([^|]*)\|(\d+)\|(.*)$/s), fresh = !mine.answers.has(to);
+    mine.answers.set(to, { status: +status, text });
+    // GPUI の場面と同じ作り物の答え: wait は決め直すまで待たせ、lot:番号 は見本を取り込んだ答えに読んだ秒を足す
+    if (fresh) await page.route((u) => u.pathname === to, async (r) => {
+      while (mine.answers.get(to).text === "wait") { if (page.isClosed()) return; await sleep(50); }
+      const a = mine.answers.get(to), lot = a.text.startsWith("lot:") && a.text.slice(4);
+      const body = lot ? JSON.stringify({ ...(await (await page.request.post(new URL("/api/lots/import-lotdsp", page.url()).href, { data: { html: sample(lot), lot_no: lot } })).json()), seconds: 3.2 }) : a.text;
+      await r.fulfill({ status: a.status, contentType: "application/json", body }).catch(() => { /* 中止した問い合わせ */ });
+    });
+    return;
+  }
+  if (kind === "rest") return sleep(+rest);
+  if (kind === "clip") { mine.clip = rest.replace(/^text\|/, ""); return; }
+  if (kind === "file") { const [name, text] = rest.split("|"); mine.file = { name, mimeType: "text/html", buffer: Buffer.from(text[0] === "@" ? sample(text.slice(1)) : text) }; return; }
+  if (rest === "lotdsp-file") await page.setInputFiles("#lotdspFile", mine.file);
+  else if (rest === "ctrl+v") await page.locator("#lotdspPaste").evaluate((e, t) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", t);
+    e.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+  }, mine.clip);
+  else if (kind === "lotdsp") {
     const [lot, via] = rest.split("|");
-    await page.evaluate(([h, l, v]) => TPA.app.importLotdspHtml(h, l, v), [fs.readFileSync(path.join(FIX, `lotdsp_progress_${lot}.html`), "utf-8"), lot, via]);
+    await page.evaluate(([h, l, v]) => TPA.app.importLotdspHtml(h, l, v), [sample(lot), lot, via]);
   } else if (kind === "key") await page.keyboard.press(KEYS[rest]);
   else if (kind === "dnd") {
     const [from, to0] = rest.split(">"), [to, at] = to0.split("|"), a = page.locator(sel(from)), b = page.locator(sel(to)), box = await b.boundingBox();
@@ -64,6 +89,7 @@ async function press(page, st) {
   } else if (kind === "type") { const i = rest.lastIndexOf("="); await page.fill(sel(rest.slice(0, i)), rest.slice(i + 1)); }
   else if (kind === "pick") { const i = rest.indexOf("|"); await page.selectOption(sel(rest.slice(0, i)), rest.slice(i + 1)); }
   else if (rest === "exportCsv") { const f = await exported(page, page.locator("#exportCsv"), SHOTS); SAVED.set(page, { name: f.name, text: f.bytes.toString() }); }
+  else if (kind === "dbl") await page.dblclick(sel(rest));
   else await page.click(sel(rest));
   await calm(page);
 }
@@ -96,6 +122,13 @@ const webOf = (page) => page.evaluate(() => {
     kpis: all(".kpi-item").filter(shown).map(kv),
     note: shown(note) ? { lot: t(note.querySelector("b")), text: t(note.querySelector(".imp-text")), chips: chips.map((c) => [t(c), c.title]), details: all("li", note).map(t), tip: (note.querySelector("summary") || note.querySelector(".imp"))?.title ?? "", open: !!note.querySelector("details[open]") } : null,
     panel: shown(panel) ? { title: t(panel.querySelector(".cp-head").firstChild), groups, moved: !panel.querySelector(".cp-reset").disabled } : null,
+    over: {
+      fetch: shown($("#fetchModal")) ? {
+        lot: t($("#fetchLot")), route: t($("#fetchRoute")), steps: all("#fetchSteps li").map((li) => ({ done: "済", skip: "飛", now: "今" }[li.className] || "") + t(li)),
+        hint: shown($("#fetchHint")) ? t($("#fetchHint")) : null, stopping: $("#fetchCancel").disabled,
+      } : null,
+      paste: shown($("#lotdspDialog")) ? { why: t($("#lotdspDialogWhy")), lot: t($("#lotdspDialogLot")) } : null,
+    },
     error: shown($("#error")) ? t($("#error")) : null, status: t($("#status")), query: $("#query").value, lot: t($("#tabCalcLot")),
   };
 });

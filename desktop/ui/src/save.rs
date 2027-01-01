@@ -302,10 +302,19 @@ pub fn give(cx: &mut App, path: PathBuf) {
 
 /// 設定のファイルを選んで読む。選ばずに閉じたら None。
 pub async fn pick(cx: &mut AsyncApp, kind: Option<&str>, what: &str) -> Option<Result<Vec<Value>, String>> {
+    let got = choose(cx, "読み込む").await?;
+    Some(got.and_then(|(name, b)| setfile::read(&String::from_utf8_lossy(&b), &name, kind, what)))
+}
+
+/// 選んだファイルの名と中身。
+type Chosen = (String, Vec<u8>);
+
+/// ファイルを 1 つ選んで読む（go は決めるボタンの字）。選ばずに閉じたら None。
+pub async fn choose(cx: &mut AsyncApp, go: &'static str) -> Option<Result<Chosen, String>> {
     let path = match cx.update(|cx| cx.global_mut::<Saving>().given.take()) {
         Some(p) => p,
         None => {
-            let ask = gpui::PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some("読み込む".into()) };
+            let ask = gpui::PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some(go.into()) };
             match cx.update(|cx| cx.prompt_for_paths(ask)).await {
                 Ok(Ok(got)) => got?.into_iter().next()?,
                 Ok(Err(e)) => return Some(Err(format!("ファイルを選ぶ窓を開けませんでした（{e}）"))),
@@ -316,7 +325,7 @@ pub async fn pick(cx: &mut AsyncApp, kind: Option<&str>, what: &str) -> Option<R
     let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
     let bytes = cx.background_executor().spawn(async move { std::fs::read(path) }).await;
     Some(match bytes {
-        Ok(b) => setfile::read(&String::from_utf8_lossy(&b), &name, kind, what),
+        Ok(b) => Ok((name, b)),
         Err(e) => Err(format!("「{name}」を開けませんでした（{e}）")),
     })
 }
