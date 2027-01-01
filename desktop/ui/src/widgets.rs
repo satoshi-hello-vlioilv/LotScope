@@ -743,6 +743,36 @@ pub fn plain_field(state: &Entity<InputState>, h: f32, size: f32, focused: bool)
     }
 }
 
+/// 横に並ぶ選びの 1 つ（n 個のうちの i 番目）。
+pub fn seg_part((i, n): (usize, usize), on: bool) -> Div {
+    let b = div().flex().items_center().h(u(26.)).px(u(9.)).border_1().text_size(u(12.)).cursor_pointer();
+    let b = b.when(i > 0, |b| b.ml(px(-1.))).when(i == 0, |b| b.rounded_l(u(7.))).when(i + 1 == n, |b| b.rounded_r(u(7.)));
+    if on {
+        b.bg(hex(pal::INPUT_SOFT)).border_color(hex(pal::H_INPUT)).text_color(hex(pal::H_INPUT)).font_weight(FontWeight::EXTRA_BOLD)
+    } else {
+        b.bg(hex(pal::SURFACE)).border_color(hex(pal::LINE)).hover(|s| s.bg(hex(pal::SURFACE_4)))
+    }
+}
+
+/// 虫眼鏡（検索の欄とロット番号の横）
+pub const LENS: &str = "M13.9 8.5A5.4 5.4 0 1 1 3.1 8.5A5.4 5.4 0 1 1 13.9 8.5M12.6 12.6L17.5 17.5";
+
+/// 検索の欄（左に虫眼鏡。字があるときだけ、右の端に消す ×）。white: 表を直す欄と並ばない所の白い地。
+pub fn find_field(state: &Entity<InputState>, (h, size): (f32, f32), focused: bool, white: bool) -> Div {
+    let d = if white {
+        let d = field_box(state, h, size, true).bg(hex(pal::SURFACE)).border_color(hex(pal::LINE));
+        if focused {
+            ringed(d, pal::H_INPUT)
+        } else {
+            d
+        }
+    } else {
+        edit_field(state, h, size, focused, true)
+    };
+    let lens = div().absolute().left(u(9.)).top(u(h / 2. - 9.)).size(u(16.)).child(path_icon(LENS, 16., hex(pal::MUTED)));
+    d.relative().pl(u(30.)).child(lens)
+}
+
 /// 焦点の輪（枠と、外へ 3px の薄い色）。
 pub fn ringed(d: Div, color: u32) -> Div {
     d.border_color(hex(color)).shadow(vec![BoxShadow {
@@ -827,6 +857,11 @@ pub fn switch_in(on: bool, ink: u32) -> Div {
 /// 主のボタン（.btn-primary: 橙の地）と、控えめなボタン（.btn-ghost: 白い地・枠）・字だけの押せる言葉（.df-link: 藍の下線）。
 pub fn primary_btn(label: impl Into<SharedString>) -> Div {
     primary_shape(label).bg(hex(pal::ACCENT)).text_color(hex(pal::ACCENT_INK)).hover(|s| s.bg(hex(0xd69720)))
+}
+
+/// 消す・戻せない手のボタン（.btn-danger: 赤の地に白い字）。
+pub fn danger_btn(label: impl Into<SharedString>) -> Div {
+    primary_shape(label).bg(hex(pal::DANGER)).text_color(hex(pal::ON_FILL)).hover(|s| s.bg(hex(0xa52f21)))
 }
 
 /// 押せない主のボタン（.btn-primary:disabled: 形は同じで、地を抜いて静かに。指を置いても変わらない）。

@@ -10,12 +10,12 @@ use crate::model::source::{Sources, Src};
 use crate::shot::{self, Ask, To};
 use crate::theme::{fs, pal, u};
 use crate::view::dash::{Dashboard, OpenList};
-use crate::view::Calc;
 use crate::view::{
     header,
     list::{Ev, ListView},
     saved::Side,
 };
+use crate::view::{Calc, Master, MasterEv};
 use crate::widgets::hex;
 use gpui::prelude::*;
 use gpui::{div, Context, Entity, Window};
@@ -30,6 +30,8 @@ pub struct Frame {
     at: String,
     pub dash: Entity<Dashboard>,
     pub calc: Entity<Calc>,
+    /// マスタ管理（窓の全体に重ねる面）
+    pub master: Entity<Master>,
     /// 一覧（元ごと。初めて開くときに作る。タブを行き来しても、検索・並べ替え・送った所はそのまま）
     lists: HashMap<String, Entity<ListView>>,
     /// どこにも焦点が無いときの置き場（キーを離した知らせを受ける）
@@ -78,6 +80,23 @@ impl Frame {
         .detach();
         let calc = cx.new(|cx| Calc::new(window, cx));
         cx.observe(&calc, |_, _, cx| cx.notify()).detach();
+        let master = cx.new(|cx| Master::new(window, cx));
+        cx.observe(&master, |_, _, cx| cx.notify()).detach();
+        cx.subscribe(&master, |me, _, ev: &MasterEv, cx| match ev {
+            MasterEv::Changed => {
+                me.calc.update(cx, |k, cx| k.masters_changed(cx));
+                if me.selected == "dash" {
+                    me.dash.update(cx, |d, cx| d.refresh(true, cx));
+                }
+            }
+            // 権限・検査計・データ元を直したかもしれない
+            MasterEv::Closed => {
+                me.reread(cx);
+                me.reread_me(cx);
+                me.calc.update(cx, |k, cx| k.masters_closed(cx));
+            }
+        })
+        .detach();
         let dash = cx.new(|cx| Dashboard::new(window, cx));
         cx.subscribe_in(&dash, window, |me, _, ev: &OpenList, window, cx| {
             let all = me.sources();
@@ -107,7 +126,16 @@ impl Frame {
             }
         })
         .detach();
-        Self { input: HeadIn::default(), selected: "dash".into(), at: String::new(), dash, calc, lists: HashMap::new(), base: handle }
+        Self {
+            input: HeadIn::default(),
+            selected: "dash".into(),
+            at: String::new(),
+            dash,
+            calc,
+            master,
+            lists: HashMap::new(),
+            base: handle,
+        }
     }
 
     /// 画面かパネル 1 枚を画像に写す。
@@ -245,6 +273,20 @@ impl Frame {
         .detach();
     }
 
+    /// この PC・このログインの権限を読み直す。
+    fn reread_me(&mut self, cx: &mut Context<Self>) {
+        let task = api(cx).get(cx, "/api/access/me", String::new());
+        cx.spawn(async move |this, cx| {
+            let Ok(got) = task.await else { return };
+            let _ = this.update(cx, |me, cx| {
+                me.input.me = Some(got);
+                me.tell_lists(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     /// 見出し帯の見せる値。
     pub fn head(&self) -> screen::Head {
         screen::head(&self.input)
@@ -267,6 +309,14 @@ impl Render for Frame {
         let on_tab: header::OnTab = std::rc::Rc::new(move |s, window, cx| {
             let _ = me.update(cx, |me, cx| me.show(s, window, cx));
         });
+        let me = cx.entity().downgrade();
+        let on_master = std::rc::Rc::new(move |_: &mut Window, cx: &mut gpui::App| {
+            let _ = me.update(cx, |me, cx| {
+                let who = me.input.me.clone().unwrap_or(Value::Null);
+                me.master.update(cx, |k, cx| k.open(None, who, cx));
+            });
+        });
+        let acts = header::Acts { tab: on_tab, master: on_master };
         let side = match (self.selected.as_str(), self.list()) {
             ("dash", _) if self.dash.read(cx).drilling() => Side::Drill,
             (_, Some(l)) => {
@@ -276,6 +326,7 @@ impl Render for Frame {
             _ => Side::Corner,
         };
         let over = self.calc.update(cx, |k, cx| k.over(window, cx));
+        let master = self.master.update(cx, |k, cx| k.over(window, cx));
         let body = match (self.selected.as_str(), self.list()) {
             (_, Some(l)) => l.clone().into_any_element(),
             ("calc", _) => self.calc.clone().into_any_element(),
@@ -297,9 +348,10 @@ impl Render for Frame {
             .font_family(crate::theme::ui_font())
             .text_size(u(fs::MD))
             .text_color(hex(pal::INK))
-            .child(header::render(&h, (&self.selected, self.list().is_some()), w, window, on_tab, &|s| self.can(s)))
+            .child(header::render(&h, (&self.selected, self.list().is_some()), w, window, acts, &|s| self.can(s)))
             .child(div().flex_1().min_h_0().child(body))
             .children(over)
+            .children(master)
             .children(crate::view::saved::over(side, cx))
     }
 }

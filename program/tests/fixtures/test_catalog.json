@@ -1895,7 +1895,8 @@
    "kind": "道具",
    "runs": [
     "used-by:program/tools/gpui-vm-check.mjs",
-    "used-by:program/tools/gpui-list-check.mjs"
+    "used-by:program/tools/gpui-list-check.mjs",
+    "used-by:program/tools/gpui-acts.mjs"
    ]
   },
   "program/tools/xlsx-parts.mjs": {
@@ -1923,6 +1924,20 @@
    "runs": [
     "check-all:gpui-calc",
     "ci:ci.yml:画面の GPUI の転写・ピッチ計算を Web の画面と突き合わせる（gpui-calc-check）"
+   ]
+  },
+  "program/tools/gpui-acts.mjs": {
+   "kind": "道具",
+   "runs": [
+    "used-by:program/tools/gpui-calc-check.mjs",
+    "used-by:program/tools/gpui-master-check.mjs"
+   ]
+  },
+  "program/tools/gpui-master-check.mjs": {
+   "kind": "守る",
+   "runs": [
+    "check-all:gpui-master",
+    "ci:ci.yml:画面の GPUI のマスタ管理を Web の画面と突き合わせる（gpui-master-check）"
    ]
   }
  },
@@ -4715,6 +4730,42 @@
   "desktop/ui/src/model/raster.rs#long_lines_are_cut_to_the_picture": {
    "why": "床の格子の線がコイルや板の上に出て、傷や印と見間違う",
    "mutation": "版 3.228.0 に流した: 線を枠の中だけに切らない → long_lines_are_cut_to_the_picture が FAILED"
+  },
+  "desktop/ui/src/model/master.rs#cells_say_what_the_value_means": {
+   "why": "まだ決めていない巻取方向を「なし」と読み、設定の漏れに気づけない",
+   "mutation": "版 3.229.0 に流した: 決めていない値も「なし」と出す → cells_say_what_the_value_means が FAILED"
+  },
+  "desktop/ui/src/model/master.rs#columns_fit_the_longest_value": {
+   "why": "検索で絞るたびに列が動き、目で追っていた値を見失う",
+   "mutation": "版 3.229.0 に流した: ふつうの窓で最小の幅を持たない → columns_fit_the_longest_value が FAILED"
+  },
+  "desktop/ui/src/model/master.rs#a_save_carries_the_revision_it_read": {
+   "why": "ほかの PC が先に直した内容を、気づかずに上書きして消してしまう",
+   "mutation": "版 3.229.0 に流した: 開いたときの版を添えずに送る → a_save_carries_the_revision_it_read が FAILED"
+  },
+  "desktop/ui/src/model/master.rs#a_conflict_lists_only_what_differs": {
+   "why": "どこが食い違ったのかを、全部の欄から探すことになる",
+   "mutation": "版 3.229.0 に流した: 同じ欄も並べる → a_conflict_lists_only_what_differs が FAILED"
+  },
+  "desktop/ui/src/model/master.rs#the_strip_says_where_it_saves": {
+   "why": "共有の答えが遅いだけで保存が止まり、直せない",
+   "mutation": "版 3.229.0 に流した: 確かめている間も届かないとみなす → the_strip_says_where_it_saves が FAILED"
+  },
+  "desktop/ui/src/model/master.rs#writing_follows_the_answered_rights": {
+   "why": "使用を止めた PC が、マスタを直せるように見えてしまう",
+   "mutation": "版 3.229.0 に流した: 切断された PC でも書けるとみなす → writing_follows_the_answered_rights が FAILED"
+  },
+  "desktop/ui/src/model/master.rs#unreadable_rows_know_how_to_go": {
+   "why": "読めない権限の行を消すと、その人の権限が黙って変わる",
+   "mutation": "版 3.229.0 に流した: 権限の行も画面から消せるとみなす → unreadable_rows_know_how_to_go が FAILED"
+  },
+  "desktop/ui/src/model/master.rs#search_looks_at_the_named_columns": {
+   "why": "「L」と打っても 1 件も当たらず、登録が無いと思って同じ設備を 2 度足してしまう",
+   "mutation": "版 3.229.0 に流した: 打った字の大文字を小文字にそろえない → search_looks_at_the_named_columns が FAILED"
+  },
+  "desktop/ui/src/model/solid.rs#a_turned_view_follows_its_station": {
+   "why": "表の値を直すたびに、回して見ていた工程が絵の外へ逃げる",
+   "mutation": "版 3.229.0 に流した: 見ている所だけを動かさない → a_turned_view_follows_its_station が FAILED"
   }
  }
 }

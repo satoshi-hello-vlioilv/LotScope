@@ -107,6 +107,7 @@
 - `formula-regex-js.mjs`（版 3.113.0）: 式の正規表現を画面の JavaScriptが読めるか。
 - `gpui-calc-check.mjs`（版 3.226.0）: GPUI の転写・ピッチ計算の見せる値を、今の Web の画面の DOM の字と突き合わせる。
 - `gpui-list-check.mjs`（版 3.199.0）: GPUI の一覧の見せる値を、今の Web の画面の DOM の字と突き合わせる。
+- `gpui-master-check.mjs`（版 3.229.0）: GPUI のマスタ管理の見せる値を、今の Web の画面の DOM の字と突き合わせる。
 - `gpui-vm-check.mjs`（版 3.156.0）: GPUI の画面の見せる値を、今の Web の画面の DOM の字と突き合わせる。
 - `js-coverage-check.mjs`（版 3.146.0）: 画面の JS の通りを測る道具 js-coverage.mjs が、枝の通った・通らないを正しく取り、取り方の崩れを見つけるか。
 - `linkcalc-check.mjs`（版 3.183.0）: 合わせたデータどうしの計算の式の決まりの評価関数: 画面の dashboard-linkcalc.js を、人の事例の表 tests/fixtures/link_expr_cas…

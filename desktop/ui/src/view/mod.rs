@@ -38,6 +38,8 @@ mod lotdsp;
 pub mod lotface;
 pub mod lotflow;
 pub mod lotsteps;
+mod master;
+pub use master::{Ev as MasterEv, Master};
 pub mod menu;
 pub mod panel;
 mod plot;

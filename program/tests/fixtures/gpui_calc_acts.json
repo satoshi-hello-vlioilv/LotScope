@@ -19,7 +19,7 @@
   {"name": "巻出を下に替える", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "pick:cx-cell=8:unwind|下"]},
   {"name": "巻取を手で決める", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "pick:cx-cell=8:rewind_master|下"]},
   {"name": "設備名を手で打って計算する", "steps": ["tab=calc", "type:cx-cell=1:equipment=L-1", "type:cx-cell=1:thickness=1.2", "type:cx-cell=1:width=1200", "type:cx-cell=1:weight=6000"]},
-  {"name": "最後の設備名を消す", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:cx-cell=10:equipment="]},
+  {"name": "最後の設備名を消す", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "wheel:cx-cell=8:equipment|1", "type:cx-cell=10:equipment="]},
   {"name": "列表示の面", "steps": ["tab=calc", "colBtn"]},
   {"name": "列を出す・隠す", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "colBtn", "cp-on=weight", "cp-on=off_front_m"]},
   {"name": "列を ▼ で動かす", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "colBtn", "cp-down=thickness"]},

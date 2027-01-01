@@ -1997,7 +1997,7 @@ function showConflict(def, mine, current, message) {
     showFormNotice("conflict", `<b>${escapeHtml(message)}</b><br>入力した内容は、新しい行として追加し直せます。
       <div class="acts"><button type="button" class="primary" id="cfAddNew">新しい行として追加し直す</button>
       <button type="button" id="cfClose">閉じて一覧を読み直す</button></div>`);
-    $("#cfAddNew").onclick = () => { mstate.editing.id = null; mstate.editing.baseRev = null; hideFormNotice();
+    $("#cfAddNew").onclick = () => { mstate.editing.id = null; mstate.editing.baseRev = null; mstate.selId = null; markSelected(); hideFormNotice();
       $("#masterFormTitle").textContent = `${def.label}に追加`; paintDetailButtons(); };
     $("#cfClose").onclick = () => { const t = mstate.editing.tab; mstate.editing = null; mstate.selId = null; reloadTab(t); };
     return;

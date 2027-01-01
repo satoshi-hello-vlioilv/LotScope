@@ -87,15 +87,25 @@ fn right_w(window: &Window, h: &Head, narrow: bool) -> f32 {
 /// タブを押したときにする事（画面の名前を渡す）
 pub type OnTab = std::rc::Rc<dyn Fn(&str, &mut Window, &mut gpui::App)>;
 
+/// 見出し帯のボタンを押したときにする事
+pub type OnPress = std::rc::Rc<dyn Fn(&mut Window, &mut gpui::App)>;
+
+/// 見出し帯で押せる物の先。
+pub struct Acts {
+    pub tab: OnTab,
+    pub master: OnPress,
+}
+
 /// 見出し帯。joined: 2 段目のある画面（一覧）を選んでいる。can: 開ける画面か（まだ移していないタブは押しても替わらない）
 pub fn render(
     h: &Head,
     (selected, joined): (&str, bool),
     win_w: f32,
     window: &Window,
-    on_tab: OnTab,
+    acts: Acts,
     can: &dyn Fn(&str) -> bool,
 ) -> AnyElement {
+    let (on_tab, on_master) = (acts.tab, acts.master);
     let narrow = win_w <= 1440.;
     let side = if narrow { 12. } else { 18. };
     let name_w = text_w(window, &h.name, fs::XL, true);
@@ -299,7 +309,8 @@ pub fn render(
         .child(div().w(u(1.)).h(u(22.)).mx(u(6.)).bg(white(0.22)))
         .child(me);
     if h.master {
-        right = right.child(ghost("マスタ管理"));
+        let b = ghost("マスタ管理").id("masterBtn").cursor_pointer().on_click(move |_, w, cx| on_master(w, cx));
+        right = right.child(crate::probe::Row::new(div()).child(b, Some("masterBtn".into())).done());
     }
     let mut app = ghost("アプリ ▾").relative();
     if h.app_dot {

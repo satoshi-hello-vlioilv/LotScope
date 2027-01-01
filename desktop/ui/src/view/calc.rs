@@ -208,6 +208,19 @@ impl Calc {
         cx.notify();
     }
 
+    /// マスタが変わった（検査計・ロール・巻取方向）: 工程があれば計算し直す。
+    pub fn masters_changed(&mut self, cx: &mut Cx) {
+        if self.s.body().is_some() {
+            self.recalc(cx);
+        }
+    }
+
+    /// マスタ管理を閉じた: 検査計の有無を引き直す（直したかもしれない）。
+    pub fn masters_closed(&mut self, cx: &mut Cx) {
+        self.s.meter.clear();
+        self.ask_meter(cx);
+    }
+
     fn recalc(&mut self, cx: &mut Cx) {
         self.seq += 1;
         let seq = self.seq;

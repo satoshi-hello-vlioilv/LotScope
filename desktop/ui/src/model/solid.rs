@@ -111,6 +111,12 @@ impl Eye {
     }
 
     /// 2 つの見方の間（e: 0〜1）。
+    /// 手で決めた向きと遠さのまま、見ている工程が was から now の前へずれた分だけ付いていく。
+    pub fn follow(self, was: Eye, now: Eye) -> Eye {
+        let by = now.to - was.to;
+        Eye { at: self.at + by, to: self.to + by }
+    }
+
     pub fn mix(self, o: Eye, e: f32) -> Eye {
         Eye { at: self.at.to(o.at, e), to: self.to.to(o.to, e) }
     }
@@ -533,6 +539,19 @@ mod tests {
         assert!((e.at.len() - 2.5).abs() < 1e-3);
         e.zoom(1000.);
         assert!((e.at.len() - 60.).abs() < 1e-2);
+    }
+
+    /// 値を直して工程の置き場がずれたら、手で回した向きと遠さのまま、同じだけ付いていく。
+    #[test]
+    fn a_turned_view_follows_its_station() {
+        let was = Eye { at: v3(0., 3., 8.), to: v3(1., 0.5, 0.) };
+        let now = Eye { at: v3(0., 4., 9.), to: v3(4., 0.5, -1.) };
+        let mut mine = was;
+        mine.turn(0.2, 0.05);
+        let got = mine.follow(was, now);
+        assert_eq!((got.to.x, got.to.y, got.to.z), (4., 0.5, -1.));
+        let (a, b) = (mine.at - mine.to, got.at - got.to);
+        assert!((a - b).len() < 1e-5, "{a:?} {b:?}");
     }
 
     /// なめらかな曲線は、与えた点を必ず通る（矢印の先がずれない）。

@@ -167,13 +167,23 @@ impl Calc {
         if let Some(no) = keep {
             story.now = no;
         }
-        let same_eye = keep.is_some();
+        let stand = |s: &Scene| keep.and_then(|no| s.eye(no, 1.));
+        let was = stand(&self.explain.scene);
         self.explain.scene = Rc::new(build(&story));
+        let now = stand(&self.explain.scene);
         self.explain.made += 1;
         self.explain.story = Some(Rc::new(story));
-        if !same_eye {
-            self.stop_tour(cx);
-            (self.explain.eye, self.explain.going, self.explain.by_hand) = (None, None, false);
+        // 値を直すと板の長さが変わり、工程の置き場もずれる。手で回していれば向きと遠さのまま付いていき、いなければ合わせ直す
+        match (was, now) {
+            (Some(was), Some(now)) if self.explain.by_hand => self.explain.eye = self.explain.eye.map(|e| e.follow(was, now)),
+            (Some(_), Some(_)) => match (self.goal(), &mut self.explain.going) {
+                (Some(to), Some(g)) => g.1 = to,
+                (to, _) => self.explain.eye = to,
+            },
+            _ => {
+                self.stop_tour(cx);
+                (self.explain.eye, self.explain.going, self.explain.by_hand) = (None, None, false);
+            }
         }
         cx.notify();
     }

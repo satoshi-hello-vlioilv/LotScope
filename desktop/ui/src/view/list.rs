@@ -27,7 +27,8 @@ use crate::model::vfilter::PopView;
 use crate::probe::{self, Row};
 use crate::theme::{fs, pal, u, zoomed, GAP, HEADER_H, RADIUS};
 use crate::widgets::{
-    alpha, drop_list, edit_field, ghost_btn, hex, line, path_icon, primary_btn, select_box, select_list, select_opt, shadow_sm, text_w,
+    alpha, drop_list, find_field, ghost_btn, hex, line, path_icon, primary_btn, select_box, select_list, select_opt, shadow_sm, text_w,
+    LENS,
 };
 use gpui::prelude::*;
 use gpui::EventEmitter;
@@ -56,8 +57,6 @@ pub(super) const BAR: f32 = 12.;
 /// ロット番号の横の虫眼鏡の、ふだんの淡い色と、指を置いた所の地
 const LENS_OFF: u32 = 0xc4d1df;
 const LENS_ON: u32 = 0xe6edf6;
-/// 虫眼鏡（検索の欄とロット番号の横）
-const LENS: &str = "M13.9 8.5A5.4 5.4 0 1 1 3.1 8.5A5.4 5.4 0 1 1 13.9 8.5M12.6 12.6L17.5 17.5";
 /// 列（「表示列」のボタン。20×20 の絵）
 const COLS: &str = "M3 4H17V16H3ZM8 4V16M12.5 4V16";
 /// 当たる行が無い・読めないときの知らせの地（今の画面の .ll-note）
@@ -1483,13 +1482,12 @@ impl Render for ListView {
         let (all_w, all_h) = (row_w + rail, if row_w + rail > bw { row_h + rail } else { row_h });
         let focused = gpui::Focusable::focus_handle(self.field.read(cx), cx).is_focused(window);
 
-        let lens = div().absolute().left(u(9.)).top(u(6.)).size(u(16.)).child(path_icon(LENS, 16., hex(pal::MUTED)));
         let narrow = size.width.as_f32() < 1400.;
         // 知らせは、いつも検索の段の右の端に出す（狭い窓では件数の段が道具で埋まる）
         let beside = self.news(window);
         let taken = beside.as_ref().map_or(0., |n| (n.1 + 14.).min(NEWS_W));
         let search = Row::new(div().flex().items_center().h(u(44.)).px(u(10.)).rounded(u(8.)).bg(hex(0xedf6f5)))
-            .child(edit_field(&self.field, 30., 13.5, focused, true).relative().w(u(300.)).pl(u(30.)).child(lens), Some("llSearch".into()))
+            .child(find_field(&self.field, (30., 13.5), focused, false).w(u(300.)), Some("llSearch".into()))
             .child(self.cond_bar(size.width.as_f32() - 2. * GAP - 34. - 332. - taken - self.work_switch_w(window), window, cx), None)
             .children(beside.map(|n| (n.0.w(u(taken - 12.)).mr(u(10.)).text_right(), Some("llTold".into()))))
             .children(self.work_switch(cx).map(|d| (d, None)))

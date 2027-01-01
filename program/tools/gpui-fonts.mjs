@@ -1,5 +1,5 @@
 // 開発用の部品（版 3.199.0 に gpui-vm-check.mjs から分けた）: Web の画面と GPUI の画面の字を突き合わせる道具が、字の幅をそろえる決まり。
-// 使い手: gpui-vm-check.mjs（ダッシュボード）・gpui-list-check.mjs（一覧）・gpui-calc-check.mjs（転写・ピッチ計算）
+// 使い手: gpui-vm-check.mjs（ダッシュボード）・gpui-list-check.mjs（一覧）・gpui-acts.mjs（転写・ピッチ計算とマスタ管理）
 import fs from "node:fs";
 import path from "node:path";
 

@@ -9,7 +9,7 @@ use crate::model::lens;
 use crate::model::listlook::{self as look, Look, Over, Rows, Vm};
 use crate::probe::{self, Probes, Row};
 use crate::theme::{pal, u, ui_font};
-use crate::widgets::{alpha, drop_shadow, ghost_btn, hex, line, link_btn};
+use crate::widgets::{alpha, drop_shadow, ghost_btn, hex, line, link_btn, seg_part};
 use gpui::prelude::*;
 use gpui::{anchored, deferred, div, px, Context, Div, FontWeight, LineFragment, MouseButton, MouseDownEvent, Window};
 use gpui_component::tooltip::Tooltip;
@@ -58,17 +58,6 @@ fn wraps(w: &Window, size: f32, bold: bool) -> impl FnMut(&str, f32) -> usize {
 pub(super) fn size_badge(z: f32) -> Div {
     let d = div().flex_none().px(u(5.)).rounded(u(4.)).bg(hex(pal::ACCENT)).text_color(hex(pal::ACCENT_INK));
     d.child(line(format!("{:.0}%", z * 100.)))
-}
-
-/// 横に並ぶ選びの 1 つ（n 個のうちの i 番目）。
-fn seg_part((i, n): (usize, usize), on: bool) -> Div {
-    let b = div().flex().items_center().h(u(26.)).px(u(9.)).border_1().text_size(u(12.)).cursor_pointer();
-    let b = b.when(i > 0, |b| b.ml(px(-1.))).when(i == 0, |b| b.rounded_l(u(7.))).when(i + 1 == n, |b| b.rounded_r(u(7.)));
-    if on {
-        b.bg(hex(pal::INPUT_SOFT)).border_color(hex(pal::H_INPUT)).text_color(hex(pal::H_INPUT)).font_weight(FontWeight::EXTRA_BOLD)
-    } else {
-        b.bg(hex(pal::SURFACE)).border_color(hex(pal::LINE)).hover(|s| s.bg(hex(pal::SURFACE_4)))
-    }
 }
 
 impl ListView {

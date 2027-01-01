@@ -60,6 +60,7 @@ pub mod lotflow;
 pub mod lotreport;
 pub mod ltkind;
 pub mod made;
+pub mod master;
 pub mod menu;
 pub mod numfmt;
 pub mod opstab;
