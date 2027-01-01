@@ -31,7 +31,7 @@ impl Master {
         let body = div().flex().flex_1().min_h_0();
         // アクセス権限の「見出しのタブ」は、表と欄の代わりに 1 枚の頁
         let body = match self.by_tabs() {
-            true => body.justify_center().child(later("見出しのタブ")),
+            true => body.child(self.ta_page(w, window, cx)),
             false => body.child(self.table(def, w - side, window, cx)).child(self.detail(def, side, window, cx)),
         };
         div().flex().flex_col().child(self.tools(window, cx)).child(body)
@@ -40,7 +40,9 @@ impl Master {
     fn tools(&self, window: &mut Window, cx: &mut Cx) -> Div {
         if self.tab == Tab::Access && self.by_tabs() {
             let d = div().flex().flex_none().items_center().h(u(52.)).px(u(18.)).border_b_1().border_color(hex(pal::LINE));
-            return d.child(self.modes(cx));
+            let r = Row::new(d.gap(u(12.))).child(self.modes(cx), None);
+            let r = r.child(self.find_box(window, cx).w(u(250.)), Some("masterSearch".into()));
+            return self.ta_tools(r, cx);
         }
         let d = div().flex().flex_none().items_center().gap(u(10.)).h(u(52.)).px(u(18.)).border_b_1().border_color(hex(pal::LINE));
         let mut r = Row::new(d);

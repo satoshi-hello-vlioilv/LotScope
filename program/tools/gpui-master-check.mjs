@@ -8,8 +8,9 @@
 // 3. データ元（版 3.230.0）: グループと行・行のメニュー・そのほかの接続・直す欄の 5 つの段（要約・欄・言い添え・知らせ）・結合（鍵・方式ごとの行の数・持ってくる列・
 //    当たった数の字）・実績の設備（直すこと・数・行）・場所を選ぶ窓。写した時刻・更新の時刻・一時フォルダ・場面のポートは場面ごとに違うので、印に替えて比べる
 // 4. 勤務体系・設備グループ（版 3.231.0）: 一覧・欄の値・設備の札（入切・ルール・除く・説明）・24 時間の帯の位置・すき間と重なりの言葉・ルールごとの当たる設備・知らせ
-// 5. 確かめの窓（保存していない変更・削除・読めない行を消す）・押せる物の形の崩れ（vm_dump の layout）
-// 6. 焼いた答え program/tests/fixtures/gpui_vm_master.json（--bless で、Web と合ったときだけ書く。G8 で Web の画面を消しても残る）
+// 5. アクセス権限の「見出しのタブ」（版 3.232.0）: 人の札・グループごとの升（全部 ✓／✕ n）・区分の升・人ごとの例外の札とメニュー・探す・絞る・畳む・まとめの数・知らせ
+// 6. 確かめの窓（保存していない変更・削除・読めない行を消す）・押せる物の形の崩れ（vm_dump の layout）
+// 7. 焼いた答え program/tests/fixtures/gpui_vm_master.json（--bless で、Web と合ったときだけ書く。G8 で Web の画面を消しても残る）
 // 保存・削除は場面の作り物の答え（answer:）で流す（場面のマスタは書き換えない）。全部合えば終了コード 0
 import { runActs } from "./gpui-acts.mjs";
 
@@ -29,9 +30,13 @@ const sel = (name) => {
     jnAdd: "[data-jn-add]", jnDel: `[data-jn-i="${i}"] [data-jn-del]`, jnHow: `[data-jn-i="${i}"] [data-jn-how="${a}"]`, jnKeyDel: `[data-jn-i="${i}"] [data-jn-key="${a}"] [data-jn-delkey]`,
   }[k];
   if (src) return `${BOX} ${src}`;
+  // 見出しのタブ: tc は升（タブ|区分）・tg はグループの升（グループ|区分）・tx は例外（タブ|人の行。+ は「＋ 例外」）
+  const cut = v.lastIndexOf("|"), [l, rr] = [v.slice(0, cut), v.slice(cut + 1)];
+  const ta = { tp: `[data-ta-person="${v}"]`, tf: `[data-ta-fold="${v}"]`, tc: `[data-ta-cell="${l}"][data-role="${rr}"]`, tg: `[data-ta-gall="${l}"][data-role="${rr}"]`, tx: rr === "+" ? `[data-ta-add="${l}"]` : `[data-ta-ex="${l}"][data-row="${rr}"]` }[k];
+  if (ta) return `${BOX} ${ta}`;
   return {
-    tab: `.screen-tabs [data-screen="${v}"]`, "ll-src-manage": ".eq-manage[data-ll-settings]:visible", "ll-src-add": "[data-ll-addsrc]:visible", "ll-src-join": "[data-ll-ingroup]:visible", "ll-src-new": '.tpa-menu button:has-text("新しいグループ")', "ll-src-open": "#mstOpenSources",
-    masterSearch: "#masterSearch:visible,#srSearch:visible", ppUp: ".pp-dlg .pp-up", ppRow: `.pp-dlg .pp-row-i:has(.pp-nm:text-is("${v}"))`, ppGo: ".pp-dlg .pp-go",
+    menu: `.tpa-menu button:not([disabled]):has-text(${JSON.stringify(v)})`, tab: `.screen-tabs [data-screen="${v}"]`, "ll-src-manage": ".eq-manage[data-ll-settings]:visible", "ll-src-add": "[data-ll-addsrc]:visible", "ll-src-join": "[data-ll-ingroup]:visible", "ll-src-new": '.tpa-menu button:has-text("新しいグループ")', "ll-src-open": "#mstOpenSources",
+    masterSearch: "#masterSearch:visible,#srSearch:visible,#taSearch:visible", ppUp: ".pp-dlg .pp-up", ppRow: `.pp-dlg .pp-row-i:has(.pp-nm:text-is("${v}"))`, ppGo: ".pp-dlg .pp-go",
     mta: `.ta-seg [data-ta-mode="${v}"]`, mt: `#masterTabs [data-tab="${v}"]`, mr: `#masterBody tr[data-id="${v}"]`, mf: `#masterFormBody [data-field="${v}"]`, us: `.us-card [data-us="${v}"]`, skipNote: "#masterPlace .tpa-skip",
     skipDel: `.tpa-skipmenu button[role=menuitem]:not([disabled]) >> nth=${v}`, skipNo: ".tpa-confirm [data-act=no]", skipYes: ".tpa-confirm [data-act=ok]",
   }[k] || `#${k}`;
@@ -148,6 +153,22 @@ const pairOf = (page) => page.evaluate(() => {
   } };
 });
 
+/** 今の「見出しのタブ」の頁の字（GPUI の view/master/tabs.rs の ta_shown と同じ形） */
+const tabsOf = (page) => page.evaluate(() => {
+  const $ = (s, r = document) => r?.querySelector(s), all = (s, r = document) => (r ? [...r.querySelectorAll(s)] : []), t = (e) => (e ? e.textContent.trim() : ""), box = $("#masterSettings .ta-page"), m = $(".tpa-menu:not(.tpa-skipmenu)");
+  if (!box) return null;
+  const said = $("#taNotice", box), save = $("#taSave", box), none = all(":scope > .ps-hint:not(.ta-foot)", box).map(t)[0] || null;
+  const rows = all(".ta-mx tbody tr", box).map((r) => (r.classList.contains("ta-g")
+    ? { group: $("[data-ta-fold]", r).dataset.taFold, n: +t($("th small", r)), shut: t($(".ta-fold", r)) === "▸", cells: all(".ta-gall", r).map(t) }
+    : { tab: t($("th", r)), listed: !r.classList.contains("is-off"), off: all("td.ta-c", r).slice(1).map((c) => t(c) === "✕"), ex: all(".ta-chip", r).map(t) }));
+  const people = all(".ta-pp", box).map((b) => [t(b.firstChild), t($("small", b)), +(t($("em", b)).match(/\d+/) || [0])[0], b.getAttribute("aria-pressed") === "true"]);
+  return {
+    roles: all(".ta-mx thead th", box).slice(2, -1).map(t), only: $("#taOnly", box).checked, rows, none: none && none.replace("「」に当たるタブはありません。", "出さないタブ・例外のあるタブは、まだありません。"), people,
+    sums: t($(".ta-sum", box)).match(/\d+/g).map(Number), dirty: !!save && !save.disabled, can: !!save, said: said.classList.contains("hidden") ? null : t(said),
+    menu: m && { head: t($(".tm-head", m)), rows: all("button", m).map((b) => [t(b.children[1].firstChild), b.disabled, t($(".tm-why", b))]) },
+  };
+});
+
 /** 場面ごとに違う字（時刻・更新の日・一時フォルダ・ポート）を印に替える */
 const steady = (v) => JSON.parse(JSON.stringify(v).replace(/20\d\d\/\d\d\/\d\d \d\d:\d\d/g, "《日時》").replace(/\b\d{1,2}:\d\d\b/g, "《時刻》").replace(/\/tmp\/[^/"\\]+/g, "《場面》").replace(/…\/(?:ls-scene|tpa)[^/"\\]*/g, "…/《場面》").replace(/"(?:ls-scene|tpa-ui)-[^"]+"/g, '"《場面》"').replace(/\d+ ms/g, "《速さ》").replace(/127\.0\.0\.1:\d+/g, "《予定の元》"));
 /** GPUI の「データ元」の値を Web の字の形にそろえる（開いた行は名前だけ・要約は中点なしの 1 つの字・結合の知らせは 1 つの字） */
@@ -175,12 +196,15 @@ function pairLike(p) {
   return { ...p, more: { ...p.more, sum: p.more.sum.replace(/\s+/g, "").replace(/・?ルールから除いた\d+/, "").replace("（）", ""), ...(p.more.set === undefined ? {} : { equips: p.more.equips.map(plain) }) } };
 }
 
+/** 見出しのタブ: メニューの項目は、名前（GPUI は「この人だけ出す」と言い切る）・押せるか・理由だけを比べる */
+const tabsLike = (v) => v && { ...v, menu: v.menu && { ...v.menu, rows: v.menu.rows.map(([a, , off, why]) => [a.replace(/^この人だけ/, "だけ"), off, why]) } };
+
 /** GPUI の見せる値 → 比べる 2 つ（読めない行は Web の面の字の並びにそろえる） */
 function gpuiOf({ master: m }) {
   if (m === undefined) return null;
   const list = m?.skips?.list?.map(([row, why, summary]) => `${row}行目${summary}設備マスタ・${why}`.replace(/\s+/g, ""));
   const keep = m && steady(m);
-  return { size: m?.page ? `（行 ${m.page.rows.length}）` : m?.pair ? `（設備 ${m.pair.more.equips.length}）` : m?.sources ? `（元 ${m.sources.groups.flatMap((g) => g.rows).length}）` : "", keep, fit: (web) => [web, keep && { ...keep, sources: softHeads(web?.sources, likeWeb(keep.sources)), pair: pairLike(keep.pair), skips: list ? { ...m.skips, list } : m.skips }] };
+  return { size: m?.page ? `（行 ${m.page.rows.length}）` : m?.pair ? `（設備 ${m.pair.more.equips.length}）` : m?.tabs ? `（段 ${m.tabs.rows.length}）` : m?.sources ? `（元 ${m.sources.groups.flatMap((g) => g.rows).length}）` : "", keep, fit: (web) => [web, keep && { ...keep, sources: softHeads(web?.sources, likeWeb(keep.sources)), pair: pairLike(keep.pair), tabs: tabsLike(keep.tabs), skips: list ? { ...m.skips, list } : m.skips }] };
 }
 /** 打つ・押すのうち、今の画面だけの流し方: opt は選びの欄で選ぶ・right は右クリック */
 async function press(page, kind, rest) {
@@ -190,5 +214,5 @@ async function press(page, kind, rest) {
   else return false;
   return true;
 }
-const both = async (page) => { const m = await webOf(page); return m && steady({ ...m, sources: await sourcesOf(page), pair: await pairOf(page) }); };
+const both = async (page) => { const m = await webOf(page); return m && steady({ ...m, sources: await sourcesOf(page), pair: await pairOf(page), tabs: await tabsOf(page) }); };
 await runActs({ name: "master", what: "マスタ管理", sel, gpuiOf, webOf: both, press });

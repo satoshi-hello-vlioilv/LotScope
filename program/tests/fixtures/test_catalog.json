@@ -4914,6 +4914,26 @@
   "desktop/ui/src/model/egroups.rs#a_line_lists_equipment_and_rules": {
    "why": "書いた設備とは別の台数が並び、数を取り違える",
    "mutation": "版 3.231.0 に流した: ルールの無いグループにも台数を出す → a_line_lists_equipment_and_rules が FAILED"
+  },
+  "desktop/ui/src/model/tabaccess.rs#a_cell_flips_and_comes_back": {
+   "why": "決める人が自分を締め出し、戻せなくなる",
+   "mutation": "版 3.232.0 に流した: 開発者も決まりで隠す → a_cell_flips_and_comes_back が FAILED"
+  },
+  "desktop/ui/src/model/tabaccess.rs#a_group_cell_hides_all_then_shows_all": {
+   "why": "「全部出さない」を押したのに、出ているタブが残る",
+   "mutation": "版 3.232.0 に流した: 1 つでも出していなければ、全部出すにする → a_group_cell_hides_all_then_shows_all が FAILED"
+  },
+  "desktop/ui/src/model/tabaccess.rs#the_table_follows_the_search_and_the_person": {
+   "why": "当たったタブが、畳んだグループの中に隠れて見つからない",
+   "mutation": "版 3.232.0 に流した: 探している間も畳んだままにする → the_table_follows_the_search_and_the_person が FAILED"
+  },
+  "desktop/ui/src/model/tabaccess.rs#saving_writes_every_tab_with_the_revision": {
+   "why": "ほかの PC が先に変えた決まりを、黙って上書きする",
+   "mutation": "版 3.232.0 に流した: 読んだ版を送らない → saving_writes_every_tab_with_the_revision が FAILED"
+  },
+  "desktop/ui/src/model/tabaccess.rs#exceptions_are_kept_on_the_persons_row": {
+   "why": "1 つ外しただけで、ほかのタブの例外も消える",
+   "mutation": "版 3.232.0 に流した: 外すと、その人の例外を全部消す → exceptions_are_kept_on_the_persons_row が FAILED"
   }
  }
 }

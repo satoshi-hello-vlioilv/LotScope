@@ -24,6 +24,7 @@ mod sources;
 mod srcform;
 mod srcjoin;
 mod srcwork;
+mod tabs;
 
 pub use sources::Open as SourceAt;
 
@@ -87,6 +88,8 @@ enum Go {
     Open,
     /// 勤務体系・設備グループの次の物（pair.next）を出す
     Pair,
+    /// アクセス権限の見方を替える（true: 見出しのタブ）
+    Modes(bool),
 }
 
 /// 確かめてから進むこと（データ元）。
@@ -154,6 +157,7 @@ pub struct Master {
     poll: Option<Task<()>>,
     src: sources::Src,
     pair: pair::Pair,
+    ta: tabs::Tabs,
 }
 
 impl Master {
@@ -197,6 +201,7 @@ impl Master {
             poll: None,
             src: sources::Src::default(),
             pair: pair::Pair::default(),
+            ta: tabs::Tabs::default(),
         }
     }
 
@@ -208,6 +213,9 @@ impl Master {
         self.tab = tab.unwrap_or(self.tab);
         if !self.tab.seen(&self.me) {
             self.tab = Tab::Equipment;
+        }
+        if self.by_tabs() {
+            self.ta_load(cx);
         }
         let task = api(cx).get(cx, "/api/access/me", String::new());
         cx.spawn(async move |this, cx| {
@@ -242,6 +250,7 @@ impl Master {
     fn close(&mut self, cx: &mut Cx) {
         self.src.close();
         self.pair.close();
+        self.ta.close();
         (self.on, self.poll, self.edit, self.ask, self.pick, self.skips) = (false, None, None, None, None, false);
         self.news.clear();
         cx.emit(Ev::Closed);
@@ -274,7 +283,7 @@ impl Master {
                 continue;
             }
             let (who, at) = (m::who(&now["updated_by"]), m::hhmm(&now["updated_at"]));
-            if t == self.tab && self.dirty() {
+            if t == self.tab && self.dirty() && !self.by_tabs() {
                 // 直している途中は読み直さない（下書きを消さない。保存するときに版を確かめる）
                 if !matches!(self.notice, Some(Notice::Conflict(..))) {
                     let words = format!(
@@ -295,6 +304,7 @@ impl Master {
         if !news.is_empty() {
             self.news = news;
         }
+        self.ta_placed(cx);
         cx.notify();
     }
 
@@ -388,7 +398,10 @@ impl Master {
     }
 
     fn dirty(&self) -> bool {
-        self.edit.as_ref().is_some_and(|e| e.vals != e.orig) || (self.tab == Tab::Sources && self.src.dirty()) || self.pair.dirty()
+        self.edit.as_ref().is_some_and(|e| e.vals != e.orig)
+            || (self.tab == Tab::Sources && self.src.dirty())
+            || self.pair.dirty()
+            || self.ta.dirty()
     }
 
     fn can_write(&self) -> bool {
@@ -409,6 +422,8 @@ impl Master {
             Go::New => "新しい行を足す".into(),
             Go::Open => self.src_what(),
             Go::Pair => self.pair_what(),
+            Go::Modes(true) => "見出しのタブの決まりへ移る".into(),
+            Go::Modes(false) => "人ごとの表へ移る".into(),
         }
     }
 
@@ -434,6 +449,7 @@ impl Master {
             Go::Tab(t) => {
                 self.src.close();
                 self.pair.close();
+                self.ta.close();
                 (self.src.said, self.tab, self.edit, self.sel, self.notice, self.error) = (None, t, None, None, None, None);
                 self.news.clear();
                 self.roll.set_offset(gpui::point(gpui::px(0.), gpui::px(0.)));
@@ -442,6 +458,19 @@ impl Master {
                 self.due = true;
                 if t.own() || (t.def().is_some() && !self.have(t)) {
                     self.load(t, cx);
+                }
+                if self.by_tabs() {
+                    self.ta_load(cx);
+                }
+                self.settle(cx);
+            }
+            Go::Modes(on) => {
+                (self.tabs, self.edit, self.notice, self.error) = (on, None, None, None);
+                self.ta.close();
+                self.find.clear();
+                self.due = true;
+                if on {
+                    self.ta_load(cx);
                 }
                 self.settle(cx);
             }
@@ -515,6 +544,8 @@ impl Master {
                     let on = this.update(cx, |me, cx| {
                         if me.tab == Tab::Sources {
                             me.src_wait(words);
+                        } else if me.by_tabs() {
+                            me.ta.say(sources::Mood::Wait, words);
                         } else if me.tab.pair() {
                             me.pair.say(sources::Mood::Wait, words);
                         } else {
@@ -548,6 +579,9 @@ impl Master {
         }
         if self.tab.pair() {
             return self.pair_save(go, cx);
+        }
+        if self.by_tabs() {
+            return self.ta_save(go, cx);
         }
         let (Some(def), Some(e)) = (self.tab.def(), &self.edit) else { return };
         if self.saving || self.down() || !self.can_write() {
@@ -630,6 +664,8 @@ impl Master {
             self.src.dirty_name()
         } else if self.tab.pair() {
             self.pair.dirty_name(self.tab)
+        } else if self.by_tabs() {
+            "見出しのタブの決まり".into()
         } else {
             format!("{}の右の詳細", self.tab.name())
         }
@@ -671,7 +707,10 @@ impl Master {
         let free = self.focus.is_focused(window);
         if self.ask.is_some() {
             self.ask_key(k.key.as_str(), k.modifiers.shift, cx);
-        } else if (self.tab == Tab::Sources && self.src_key(e, free, window, cx)) || self.pair_key(k.key.as_str()) {
+        } else if (self.tab == Tab::Sources && self.src_key(e, free, window, cx))
+            || self.pair_key(k.key.as_str())
+            || (self.by_tabs() && self.ta_key(k.key.as_str(), free, window, cx))
+        {
         } else {
             match k.key.as_str() {
                 "escape" if self.pick.take().is_some() => {}
@@ -698,22 +737,26 @@ impl Master {
 
     // ---- 描く ----
 
-    /// 打つ欄を作り、焦点をそろえる（窓が要る支度）。
+    /// アクセス権限の「見出しのタブ」を見ているか。
     fn by_tabs(&self) -> bool {
         self.tab == Tab::Access && self.tabs
     }
 
-    /// アクセス権限の見方を替える（直しかけの行は残す。保存していない変更は、頁を離れるときに聞く）。
+    /// アクセス権限の見方を替える（保存していない変更があれば、どうするかを聞いてから）。
     fn set_tabs(&mut self, on: bool, cx: &mut Cx) {
-        (self.tabs, self.pick) = (on, None);
-        cx.notify();
+        if self.tabs != on {
+            self.leave(Go::Modes(on), cx);
+        }
     }
 
+    /// 打つ欄を作り、焦点をそろえる（窓が要る支度）。
     fn dress(&mut self, window: &mut Window, cx: &mut Cx) {
         if std::mem::take(&mut self.due) {
             self.focus.focus(window, cx);
             let hint = if self.tab == Tab::Sources {
                 "名前・ファイルで探す（* ? も）"
+            } else if self.by_tabs() {
+                "タブの名前で探す（* ? も）"
             } else {
                 self.tab.def().map_or("", |d| d.find)
             };
@@ -964,6 +1007,7 @@ impl Master {
             "page": self.tab.def().map(|d| self.rows_shown(d)),
             "sources": (self.tab == Tab::Sources).then(|| self.src_shown(cx)),
             "pair": self.tab.pair().then(|| self.pair_shown()),
+            "tabs": self.ta_shown(),
             "ask": self.ask_shown(),
         })
     }

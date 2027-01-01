@@ -62,6 +62,7 @@ impl Master {
                 self.edit = None;
                 self.src.close();
                 self.pair.close();
+                self.ta.reset();
                 self.go(go, cx);
             }
             ("yes", Ask::Sure { then, .. }) => {

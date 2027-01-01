@@ -1178,7 +1178,7 @@ impl Master {
     }
 }
 
-fn menu_words(r: &MRow<Act>) -> Option<Value> {
+pub(super) fn menu_words<A>(r: &MRow<A>) -> Option<Value> {
     Some(match r {
         MRow::Sep => return None,
         MRow::Group(g) => json!(g),
