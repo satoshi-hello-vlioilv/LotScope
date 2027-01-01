@@ -23,6 +23,7 @@ const BTN_H: f32 = 28.;
 const STALE: u32 = 0xdc7f2a;
 const STALE_W: f32 = 7.;
 const EQUIPS: &str = "設備を管理…";
+const ORIGIN: &str = "予定の元の画面を開く ↗";
 const HINT: &str = "つかんで並べ替え（選んで Ctrl＋Shift＋← → でも）";
 const MANAGE: &str = "データ元を管理…";
 const ADD: &str = "＋ データ元を足す";
@@ -104,20 +105,42 @@ impl ListView {
         let bar = bar.bg(linear_gradient(110., linear_color_stop(rgb(pal::HEAD_FROM), 0.), linear_color_stop(rgb(pal::HEAD_TO), 1.)));
         let mut bar = Row::new(bar);
         let btn_w = |t: &str| text_w(window, t, 12.5, false) + 26. + if narrow { 8. } else { 12. };
-        let work = self.src.is_work();
+        // 設備を選ぶ元（実績・スケジュール）は、設備の札を一覧の側で組む
+        let (work, sched) = (self.src.by_equip(), self.src.sched);
         let mut room = win - 2. * side;
         let mut add = None;
         let mut manage = Some(tip(side_btn("ll-src-manage", MANAGE), "データ元を足す・外す・並べる・グループを変えます".into()));
         if work {
             let edit = matches!(self.equip_bar(), Some(source::Bar::Equips { edit: true, .. }));
             let words = "実績のフォルダと、どの設備を表示するかを決めます（マスタ管理の「データ元」の「実績」）";
-            manage = edit.then(|| tip(side_btn("ll-src-manage", EQUIPS), words.into()));
+            manage = (edit && !sched).then(|| tip(side_btn("ll-src-manage", EQUIPS), words.into()));
         }
         if manage.is_some() {
             room -= btn_w(if work { EQUIPS } else { MANAGE });
         }
         let vm = if work { self.equip_bar() } else { self.bar.vm.clone() };
         match &vm {
+            Some(source::Bar::Sched { chips, auto, url, group }) => {
+                if !group.is_empty() {
+                    bar = bar.child(self.group_part(group, narrow, cx), None);
+                    room -= self.eqs_w(group, narrow, window) + 14. + if narrow { 8. } else { 12. };
+                }
+                let gap = if narrow { 8. } else { 12. };
+                bar = bar.child(note("設備").font_weight(FontWeight::BOLD), None);
+                room -= text_w(window, "設備", 12.5, true) + text_w(window, auto, fs::SM, false) + 2. * gap;
+                room -= if url.is_empty() { 0. } else { btn_w(ORIGIN) };
+                bar = bar.child(self.chips(chips, room, narrow, window, cx), None);
+                let words =
+                    "この画面を開いている間、予定の元から取り直し、変わっていれば出し直します（データ元のスケジュールの「確かめる間隔」）";
+                let say = tip(note(auto).text_size(u(fs::SM)).id("sd-auto"), words.into());
+                bar = bar.child(say, Some("sd-auto".into()));
+                if !url.is_empty() {
+                    let to = url.clone();
+                    let b = side_btn("sd-origin", ORIGIN).on_click(move |_, _, cx| cx.open_url(&to));
+                    let words = format!("{} の予定の元の画面を、いつものブラウザで開きます", self.src.equip.1);
+                    bar = bar.child(tip(b, words), Some("sd-origin".into()));
+                }
+            }
             Some(source::Bar::Equips { chips, edit }) => {
                 bar = bar.child(note("設備").font_weight(FontWeight::BOLD), None);
                 room -= text_w(window, "設備", 12.5, true) + if narrow { 8. } else { 12. };
@@ -170,7 +193,9 @@ impl ListView {
     /// 札の幅（印の分も）。
     fn eq_w(&self, c: &Chip, narrow: bool, window: &Window) -> f32 {
         let (pad, size) = chip_size(narrow);
-        let mark = if c.stale { STALE_W } else { 0. } + if c.off && self.src.is_work() { 21. } else { 0. };
+        let mark = if c.stale { STALE_W } else { 0. }
+            + if c.off && self.src.is_work() { 21. } else { 0. }
+            + if c.dot.is_some() { 14. } else { 0. };
         text_w(window, &c.name, size, true) + 2. * pad + 2. + mark
     }
 
@@ -186,7 +211,9 @@ impl ListView {
         // 更新が止まった印は、字の右肩に（札の余白が広い窓でも、字から離れない）
         let dot = div().absolute().top(u(-1.)).right(u(-9.)).size(u(7.)).rounded(u(999.)).bg(hex(STALE));
         let name = div().relative().child(c.name.clone()).children(c.stale.then_some(dot));
-        let mut out = vec![name.into_any_element()];
+        let mut out = Vec::new();
+        out.extend(c.dot.map(|k| div().flex_none().size(u(8.)).mr(u(6.)).rounded(u(999.)).bg(hex(k)).into_any_element()));
+        out.push(name.into_any_element());
         out.extend(lost.then(|| mark.into_any_element()));
         out
     }
@@ -194,7 +221,7 @@ impl ListView {
     /// 札を押した: 実績は設備を替える・ほかはその元の一覧へ。
     fn go_chip(&mut self, c: &Chip, w: &mut Window, cx: &mut Cx) {
         self.bar.open = false;
-        if self.src.is_work() {
+        if self.src.by_equip() {
             w.focus(&self.equip.focus, cx);
             self.leave_panel(Then::Equip(c.screen.clone(), c.name.clone()), w, cx);
         } else {
@@ -202,9 +229,24 @@ impl ListView {
         }
     }
 
+    /// 同じグループの元の札（設備の札の左に置く）。
+    fn group_part(&self, chips: &[Chip], narrow: bool, cx: &mut Cx) -> Div {
+        let (pad, size) = chip_size(narrow);
+        let mut row = Row::new(div().flex().flex_none().items_center().gap(u(CHIP_GAP)).h(u(34.)).pr(u(13.)).border_r_1());
+        for c in chips {
+            let (id, to) = (probe::id("grp", Some(&c.screen)), c.screen.clone());
+            let d = div().id(id.clone()).flex().flex_none().items_center().h(u(26.)).px(u(pad)).rounded(u(7.)).text_size(u(size));
+            let d = d.font_weight(FontWeight::BOLD).whitespace_nowrap().text_color(hex(if c.on { pal::ON_FILL } else { hc::BAR_INK }));
+            let d = d.map(|d| if c.on { d.bg(white(0.2)) } else { d.cursor_pointer().hover(|s| s.bg(white(0.16))) });
+            let d = d.child(c.name.clone()).on_click(cx.listener(move |_, _, _, cx| cx.emit(Ev::Go(to.clone()))));
+            row = row.child(tip(d, c.tip.clone()), Some(id));
+        }
+        row.done().border_color(hex(hc::BAR_LINE))
+    }
+
     fn chips(&self, chips: &[Chip], room: f32, narrow: bool, window: &Window, cx: &mut Cx) -> Div {
         let (pad, size) = chip_size(narrow);
-        let (work, unit) = if self.src.is_work() { (true, "台") } else { (false, "件") };
+        let (work, unit) = if self.src.by_equip() { (true, "台") } else { (false, "件") };
         let widths: Vec<f32> = chips.iter().map(|c| self.eq_w(c, narrow, window)).collect();
         let more = |n: usize| format!("ほか {n} {unit} ▾");
         let more_w = text_w(window, &more(chips.len()), 12.5, true) + 30.;

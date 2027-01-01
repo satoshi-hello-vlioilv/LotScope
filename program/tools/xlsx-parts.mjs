@@ -26,7 +26,7 @@ export const setting = (name, d) => ({ name: name.replace(/\d{4}-\d\d-\d\d(?=\.j
 const calm = (t) => t.replace(/\d{4}\/\d+\/\d+ \d+:\d\d(:\d\d)?(?=<)/g, "年月日 時分").replace(/>[^<>]*[\\/]([^<>\\/]+)（[^<>]* の版）/g, ">$1（版）");
 export const comparable = (name, files) => ({
   name: name.replace(/\d{8}[-_]\d{4}(?= \(\d+\)\.|\.)/, "年月日-時分"),
-  files: Object.fromEntries(files.map(([n, t]) => [n, calm(t).split(/(?=<row )/)])),
+  files: Object.fromEntries(files.map(([n, t]) => [n, calm(t).replace(/127\.0\.0\.1:\d+/g, "127.0.0.1").split(/(?=<row )/)])),
 });
 
 // 今の画面が写した字と画像（「画像 幅×高さ」）を window.vmClip・vmPic に、置いた画像を vmPng に控える（置かない。GPUI の側は scene.rs の saved・logical）

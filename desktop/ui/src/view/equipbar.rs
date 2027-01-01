@@ -8,6 +8,7 @@ use super::list::ListView;
 use crate::api::api;
 use crate::memo;
 use crate::model::equips::{self, Empty, Equips};
+use crate::model::sched;
 use crate::model::source::{Bar, Chip};
 use crate::model::tabs;
 use crate::probe::{self, Probes};
@@ -70,13 +71,16 @@ impl Equipment {
 }
 
 impl ListView {
-    /// 実績で、まだ開く設備が決まっていない。
+    /// 設備を選ぶ元で、まだ開く設備が決まっていない。
     pub(super) fn no_equip(&self) -> bool {
-        self.src.is_work() && self.src.equip.0.is_empty()
+        self.src.by_equip() && self.src.equip.0.is_empty()
     }
 
     /// 設備の札（読むまでは None）。
     pub(super) fn equip_bar(&self) -> Option<Bar> {
+        if self.src.sched {
+            return self.sched_bar();
+        }
         let e = self.equip.got.as_ref().filter(|_| self.src.is_work())?;
         let chip = |x: &equips::Equip| Chip {
             screen: x.key.clone(),
@@ -85,12 +89,16 @@ impl ListView {
             on: x.key == self.src.equip.0,
             off: x.missing,
             stale: x.stale,
+            dot: None,
         };
         Some(Bar::Equips { chips: e.list.iter().map(chip).collect(), edit: e.edit })
     }
 
     /// 設備を読み、開く設備を決めて、一覧を引く。share は、共有の新しい版も確かめる。
     pub(super) fn equips_load(&mut self, share: bool, cx: &mut Cx) {
+        if self.src.sched {
+            return self.sched_load(cx);
+        }
         self.equip.heal = None;
         self.busy = true;
         let q = if share { crate::api::q(&[("fresh", "1")]) } else { String::new() };
@@ -129,13 +137,14 @@ impl ListView {
     }
 
     /// 設備を替え、その設備の覚えに入れ替える（引き直しは呼ぶ側）。
-    fn turn_equip(&mut self, key: &str, cx: &mut Cx) {
-        let name = self.equip.got.as_ref().and_then(|e| e.get(key)).map(|e| e.name.clone());
+    pub(super) fn turn_equip(&mut self, key: &str, cx: &mut Cx) {
+        let sched = self.src.sched;
+        let name = if sched { self.sched_name(key) } else { self.equip.got.as_ref().and_then(|e| e.get(key)).map(|e| e.name.clone()) };
         // 開ける設備が無い間も、名前は控えておく（登録を作り直した後、同じ名前の設備を開く）
         let name = name.unwrap_or_else(|| self.src.equip.1.clone());
         self.src.equip = (key.into(), name);
         if !key.is_empty() {
-            memo::set(cx, &mut self.ui_state, equips::LAST, &key.into());
+            memo::set(cx, &mut self.ui_state, if sched { sched::LAST } else { equips::LAST }, &key.into());
         }
         self.drill = None;
         self.names.clear();
@@ -143,6 +152,7 @@ impl ListView {
         self.source = Value::Null;
         self.pages.count = 0;
         self.equip_read();
+        self.sched_clear();
         self.turn_table(self.src.table(&self.ui_state));
     }
 
@@ -212,6 +222,9 @@ impl ListView {
 
     /// 表の所の案内の字（設備を選べない・読めるのを待っている）。
     pub(super) fn equip_note(&self) -> Option<String> {
+        if self.src.sched {
+            return self.sched_note();
+        }
         if !self.src.is_work() {
             return None;
         }
@@ -336,9 +349,13 @@ impl ListView {
             "right" => true,
             _ => return,
         };
-        let Some(got) = &self.equip.got else { return };
+        // 見つからない設備は飛ばす
+        let list: Vec<(String, bool)> = match self.equip_bar() {
+            Some(Bar::Equips { chips, .. } | Bar::Sched { chips, .. }) => chips.into_iter().map(|c| (c.screen, !c.off)).collect(),
+            _ => return,
+        };
         let cur = self.src.equip.0.clone();
-        let Some(i) = got.list.iter().position(|x| x.key == cur) else { return };
+        let Some(i) = list.iter().position(|x| x.0 == cur) else { return };
         let m = e.keystroke.modifiers;
         cx.stop_propagation();
         if m.control && m.shift {
@@ -346,9 +363,9 @@ impl ListView {
                 self.put_order(&cur, at, cx);
             }
         } else if !m.modified() {
-            let ok = |x: &&equips::Equip| !x.missing;
-            let to = if right { got.list[i + 1..].iter().find(ok) } else { got.list[..i].iter().rev().find(ok) };
-            if let Some(k) = to.map(|x| x.key.clone()) {
+            let ok = |x: &&(String, bool)| x.1;
+            let to = if right { list[i + 1..].iter().find(ok) } else { list[..i].iter().rev().find(ok) };
+            if let Some(k) = to.map(|x| x.0.clone()) {
                 self.equip.dragged = false;
                 self.pick_equip(&k, cx);
             }

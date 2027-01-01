@@ -67,6 +67,7 @@ pub mod pvexport;
 pub mod pvpreset;
 pub mod ruled;
 pub mod rules;
+pub mod sched;
 pub mod screen;
 pub mod series;
 pub mod setfile;

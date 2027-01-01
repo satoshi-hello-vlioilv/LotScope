@@ -4568,6 +4568,38 @@
   "desktop/ui/src/model/lens.rs#casting_number_and_the_switch": {
    "why": "版 3.224.0（GPUI の段 G5-2）: 鋳造番号の列の探し方と、虫眼鏡を出す・出さないの覚え",
    "mutation": "版 3.224.0 に流した: 出す・出さないを書くときに、ほかの機能の覚えを捨てる → casting_number_and_the_switch が FAILED"
+  },
+  "desktop/ui/src/model/source.rs#schedule_table_follows_the_equipment": {
+   "why": "版 3.225.0（GPUI の段 G5-3）: スケジュールも問い合わせにどの設備かを添える。表は設備で決まり、覚えは表ごと（設備では分けない）",
+   "mutation": "版 3.225.0 に流した: スケジュールの問い合わせに、どの設備かを添えない → schedule_table_follows_the_equipment が FAILED"
+  },
+  "desktop/ui/src/model/sched.rs#hot_comes_after_the_equipments": {
+   "why": "版 3.225.0（GPUI の段 G5-3）: 設備の並びの終わりに HOT。覚えた設備が無くなっていれば最初の設備",
+   "mutation": "版 3.225.0 に流した: 覚えた設備が無くなると、何も選ばない → hot_comes_after_the_equipments が FAILED"
+  },
+  "desktop/ui/src/model/sched.rs#rows_show_their_kind_and_the_turn_of_the_day": {
+   "why": "版 3.225.0（GPUI の段 G5-3）: 行の色と日付の境。時刻の順に並んでいないときは境を引かない",
+   "mutation": "版 3.225.0 に流した: 新しい順に並べたときも、日付の境を引く → rows_show_their_kind_and_the_turn_of_the_day が FAILED"
+  },
+  "desktop/ui/src/model/sched.rs#picks_become_conditions": {
+   "why": "版 3.225.0（GPUI の段 G5-3）: 札の選びは、設備の予定では区分 1 つ・HOT では釜番と設備をいくつでも",
+   "mutation": "版 3.225.0 に流した: 選んだ札をもう 1 回押しても外れない → picks_become_conditions が FAILED"
+  },
+  "desktop/ui/src/model/sched.rs#line_says_the_numbers_of_the_answer": {
+   "why": "版 3.225.0（GPUI の段 G5-3）: 設備の段: 次の停止は同じ日なら時刻だけ。届かないときは前の予定と知らせる",
+   "mutation": "版 3.225.0 に流した: 別の日の設備停止も、時刻だけで言う → line_says_the_numbers_of_the_answer が FAILED"
+  },
+  "desktop/ui/src/model/sched.rs#hot_counts_every_row": {
+   "why": "版 3.225.0（GPUI の段 G5-3）: HOT の段: 数は絞り込む前の全部の行で。釜番の色は早い順・釜番なしは灰",
+   "mutation": "版 3.225.0 に流した: 0 本の設備も、ほかと同じ見た目の札にする → hot_counts_every_row が FAILED"
+  },
+  "desktop/ui/src/model/sched.rs#columns_start_with_a_layout_per_table": {
+   "why": "版 3.225.0（GPUI の段 G5-3）: 列の初めの形は表ごと。予定の表だけ、前工程と次の設備を式の列で足す",
+   "mutation": "版 3.225.0 に流した: 予定と HOT の列の初めの形を取り違える → columns_start_with_a_layout_per_table が FAILED"
+  },
+  "desktop/ui/src/model/sched.rs#long_names_go_above_in_two_rows": {
+   "why": "版 3.225.0（GPUI の段 G5-3）: 帯に入らない字は上の 2 段へ。どちらにも重なる物は出さない",
+   "mutation": "版 3.225.0 に流した: 帯の上の字を、隣の字に重ねて置く → long_names_go_above_in_two_rows が FAILED"
   }
  }
 }

@@ -375,7 +375,7 @@
       S.source = d.source || S.source;
       if (!r.ok) throw Object.assign(new Error(d.error || `${S.src.title}を読めませんでした`), { kind: d.kind });
       S.table = d.table; S.tables = d.tables || []; S.columns = d.columns || []; S.rows = d.rows || [];
-      S.lotColumn = d.lotColumn || ""; S.work = d.work || null; S.schedule = d.schedule || null;
+      S.lotColumn = d.lotColumn || ""; S.work = d.work || null; S.schedule = d.schedule ? { ...d.schedule, of: S.equip } : null;
       window.LotListMarks.take(S.rows, d.marks, d.markCounts);   // 色付けの印は、並べ替える前の行の並びで行そのものに結ぶ
       if (!S.work) S.rows = clusterRows(S.rows);       // 作業でまとめた答えは、行と作業の印（work.rows）の並びを崩さない
       S.count = d.count || 0; S.lotColumn = d.lotColumn || ""; S.error = ""; S.errorKind = ""; S.failSince = 0; S.dateColumns = d.dateColumns || []; S.dateHints = d.dateHints || []; S.today = d.today || "";

@@ -324,6 +324,8 @@ const watchApi = (page) => {
   page.on("request", (r) => { if (new URL(r.url()).pathname.startsWith("/api/")) open.add(r); });
   page.on("requestfinished", done);
   page.on("requestfailed", done);
+  // 頁を読み直すと、飛んでいた頼みは前の頁と一緒に消え、終わりの合図が来ない（心拍と読み直しを重ねて 12 回中 12 回。版 3.225.0）
+  page.on("framenavigated", (f) => { if (f === page.mainFrame()) open.clear(); });
 };
 /** 送った頼みが全部返るまで待つ（書き込みの返事の後に続く読み直しも。間が 60ms 空いたら済んだと見る）。画面に「待っている」印の出ない書き込み
     〈セットを消す: 面を先に閉じ、返事が来てから並びを読み直す〉は、印だけを待つと前の表示を読む。返事を 1.5 秒遅らせて確かめた（版 3.210.0） */

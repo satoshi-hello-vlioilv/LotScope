@@ -29,7 +29,9 @@ pub struct Src {
     pub group: String,
     /// マスタ（ロットの一覧ではない）
     pub master: bool,
-    /// 実績の、いま見ている設備（キーと名前）
+    /// 設備ごとの作業予定（スケジュール）
+    pub sched: bool,
+    /// 実績・スケジュールの、いま見ている設備（キーと名前）
     pub equip: (String, String),
 }
 
@@ -44,6 +46,7 @@ impl Default for Src {
             place: String::new(),
             group: String::new(),
             master: false,
+            sched: false,
             equip: Default::default(),
         }
     }
@@ -84,6 +87,7 @@ impl Src {
             place: s(d, "place").into(),
             group: group.into(),
             master: s(d, "role") == MST,
+            sched: s(d, "kind") == "cm3",
             equip: Default::default(),
         }
     }
@@ -91,6 +95,11 @@ impl Src {
     /// 設備ごとのファイルを読む元（実績）。
     pub fn is_work(&self) -> bool {
         self.id == "work"
+    }
+
+    /// 設備を選んで見る元（実績・スケジュール）。
+    pub fn by_equip(&self) -> bool {
+        self.is_work() || self.sched
     }
 
     pub fn is_lot(&self) -> bool {
@@ -140,7 +149,7 @@ impl Src {
         format!("{}{rest}", self.api)
     }
 
-    /// 問い合わせの字に、どの設備かを添える（実績だけ）。
+    /// 問い合わせの字に、どの設備かを添える（設備を選ぶ元だけ）。
     pub fn asked(&self, q: String) -> String {
         if self.equip.0.is_empty() {
             return q;
@@ -153,9 +162,9 @@ impl Src {
         }
     }
 
-    /// いま見ている所の名（実績は「設備・表」）。
+    /// いま見ている所の名（設備を選ぶ元は「設備・表」）。
     pub fn at(&self, table: &str) -> String {
-        if self.is_work() {
+        if self.by_equip() {
             format!("{}・{table}", self.equip.1)
         } else {
             table.into()
@@ -175,8 +184,11 @@ impl Src {
         }
     }
 
-    /// 最後に見た表。
+    /// 最後に見た表（スケジュールの表は、設備で決まる）。
     pub fn table(&self, ui_state: &Value) -> String {
+        if self.sched {
+            return super::sched::table(&self.equip.0).into();
+        }
         let (name, key) = self.table_memo();
         let m = memo(ui_state, name);
         key.map_or(&m, |k| &m[k]).as_str().unwrap_or("").to_string()
@@ -192,7 +204,7 @@ impl Src {
     }
 }
 
-/// 画面に出してよく、一覧で開ける元（1 ファイルの元・品質・実績。予定〈cm3〉は、まだ移していない）。
+/// 画面に出してよく、一覧で開ける元（1 ファイルの元・品質・実績・スケジュール）。
 fn shown(d: &Value, me: Option<&Value>) -> bool {
     d["listed"] == true && !hidden(me, s(d, "key")) && (matches!(s(d, "key"), "lot" | "work") || s(d, "api").starts_with("/api/src/"))
 }
@@ -206,11 +218,6 @@ fn group_of(d: &Value) -> &str {
     }
 }
 
-/// 開ける元か（予定は設備を選ぶ段がまだ無い）。
-fn ready(d: &Value) -> bool {
-    s(d, "kind") != "cm3"
-}
-
 /// 札 1 枚。
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Chip {
@@ -218,10 +225,13 @@ pub struct Chip {
     pub name: String,
     pub tip: String,
     pub on: bool,
-    /// まだ開けない（予定）・ファイルが見つからない（実績の設備）
+    /// ファイルが見つからない（実績の設備）
     pub off: bool,
     /// 更新が止まっている（実績の設備）
     pub stale: bool,
+    /// 名の頭の点の色（スケジュールの設備）
+    #[serde(skip)]
+    pub dot: Option<u32>,
 }
 
 /// 見出しの 2 段目。
@@ -231,6 +241,8 @@ pub enum Bar {
     Group(Vec<Chip>),
     /// 実績の設備の札（並べ替えられるか）
     Equips { chips: Vec<Chip>, edit: bool },
+    /// スケジュールの設備の札（確かめる間隔の字・予定の元の画面・入っているグループの札）
+    Sched { chips: Vec<Chip>, auto: String, url: String, group: Vec<Chip> },
     /// グループに入っていない元（共有のファイルの名と場所・入れられるグループ〈元を書ける人だけ〉）
     One { file: String, place: String, groups: Option<Vec<String>>, rev: u64 },
 }
@@ -271,10 +283,10 @@ impl<'a> Sources<'a> {
             "list" => lot,
             _ => match screen.strip_prefix("grp:") {
                 Some(g) => g,
-                None => return self.def(screen).filter(|d| shown(d, self.me) && ready(d)).map(Src::of),
+                None => return self.def(screen).filter(|d| shown(d, self.me)).map(Src::of),
             },
         };
-        let all: Vec<&Value> = self.members(group).into_iter().filter(|d| ready(d)).collect();
+        let all: Vec<&Value> = self.members(group);
         let kept = memo(ui_state, GROUP)[group].as_str().map(str::to_string);
         let want = kept.or_else(|| match group {
             MST => memo(ui_state, MASTER).as_str().map(str::to_string),
@@ -308,14 +320,14 @@ impl<'a> Sources<'a> {
         if !group.is_empty() && shown(d, self.me) {
             let chip = |m: &Value| {
                 let at = if s(m, "place").is_empty() { "場所が決まっていません" } else { s(m, "place") };
-                let later = if ready(m) { "" } else { "\n新しい画面には、まだありません" };
                 Chip {
                     screen: s(m, "screen").into(),
                     name: s(m, "name").into(),
-                    tip: format!("{}（{at}）{later}", s(m, "name")),
+                    tip: format!("{}（{at}）", s(m, "name")),
                     on: s(m, "screen") == src.screen(),
-                    off: !ready(m),
+                    off: false,
                     stale: false,
+                    dot: None,
                 }
             };
             return Some(Bar::Group(self.members(group).into_iter().map(chip).collect()));
@@ -395,6 +407,17 @@ mod tests {
         assert!(matches!(all.bar(&all.src("lot").unwrap()), Some(Bar::Group(c)) if c.len() == 1));
     }
 
+    /// スケジュールも問い合わせにどの設備かを添える。表は設備で決まり、覚えは表ごと（設備では分けない）
+    #[test]
+    fn schedule_table_follows_the_equipment() {
+        let mut s = Src::of(&item("sch", "src:sch", "", json!({"kind": "cm3"})));
+        s.equip = ("L-1".into(), "L-1".into());
+        assert_eq!((s.table(&Value::Null), s.asked(String::new()), s.at("予定")), ("予定".into(), "equip=L-1".into(), "L-1・予定".into()));
+        assert_eq!((s.scope("予定"), s.by_equip(), s.is_work()), ("src:sch:予定".into(), true, false));
+        s.equip.0 = super::super::sched::HOT.into();
+        assert_eq!(s.table(&Value::Null), "HOT");
+    }
+
     /// 最後に見た表は元ごとに覚え、ほかの元の覚えを消さない
     #[test]
     fn last_table_is_kept_per_source() {
@@ -420,7 +443,7 @@ mod tests {
         assert_eq!(id("mst", &Value::Null), Some("src:m1".into()));
         assert_eq!(id("mst", &state(MASTER, json!("src:m2"))), Some("src:m2".into()));
         assert_eq!(id("mst", &state(GROUP, json!({"マスタ": "src:gone"}))), Some("src:m1".into()));
-        assert_eq!((id("src:sch", &Value::Null), id("src:x", &Value::Null)), (None, None));
+        assert_eq!((id("src:sch", &Value::Null), id("src:x", &Value::Null)), (Some("src:sch".into()), None));
         assert_eq!(
             (all.tab("lot"), all.tab("src:wip"), all.tab("src:m1"), all.tab("src:sch")),
             ("list".into(), "list".into(), "mst".into(), "src:sch".into())
@@ -448,7 +471,7 @@ mod tests {
         };
         let Bar::Group(chips) = bar(&got, "lot") else { panic!("札で並ぶはず") };
         let seen: Vec<_> = chips.iter().map(|c| (c.screen.as_str(), c.on, c.off)).collect();
-        assert_eq!(seen, [("list", true, false), ("src:sch", false, true)]);
+        assert_eq!(seen, [("list", true, false), ("src:sch", false, false)]);
         assert_eq!(chips[0].tip, "名lot（\\\\共有\\lot.sqlite3）");
         let one = |groups| Bar::One { file: "wip.sqlite3".into(), place: "\\\\共有\\wip.sqlite3".into(), groups, rev: 3 };
         assert_eq!(bar(&got, "src:wip"), one(Some(vec!["工程".into(), "マスタ".into()])));

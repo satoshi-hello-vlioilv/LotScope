@@ -38,7 +38,7 @@ impl ListView {
         let from = Some(self.source["remote"].as_str().unwrap_or("")).filter(|t| !t.is_empty()).unwrap_or("-");
         let from = format!("{from}{}", at.map(|t| format!("（{t} の版）")).unwrap_or_default());
         let mut out: Vec<[String; 2]> = vec![
-            [if self.src.is_work() { "設備・表" } else { "表" }.into(), self.src.at(&self.table)],
+            [if self.src.by_equip() { "設備・表" } else { "表" }.into(), self.src.at(&self.table)],
             ["元データ".into(), from],
             ["検索".into(), or_none(&self.search)],
         ];

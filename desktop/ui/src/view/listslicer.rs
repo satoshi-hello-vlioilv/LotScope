@@ -110,7 +110,8 @@ impl ListView {
     pub(super) fn sent_all(&self, but: &str, own: &str) -> String {
         let mut fs: Vec<Value> = self.cond.fs.iter().filter(|f| but.is_empty() || f["column"] != but).cloned().collect();
         fs.extend(self.slices(own));
-        // 値を数えるとき（ある列を除くとき）は、今の画面と同じく明細の絞りを入れない
+        // 値を数えるとき（ある列を除くとき）は、今の画面と同じく、スケジュールの札の選びと明細の絞りを入れない
+        fs.extend(self.sched_conds().into_iter().filter(|_| but.is_empty() && own.is_empty()));
         fs.extend(self.drill.as_ref().filter(|_| but.is_empty() && own.is_empty()).map(|d| d.filter()));
         lc::sent(&fs, "")
     }

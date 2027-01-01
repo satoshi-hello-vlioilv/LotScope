@@ -180,7 +180,10 @@ fn owned(v: &[String]) -> Vec<&str> {
 impl ListView {
     /// 覚えてある見せ方（下書きは入れない）。
     pub(super) fn saved_layout(&self) -> Layout {
-        let l = Layout::of(&self.ui_state, &self.scope());
+        let mut l = Layout::of(&self.ui_state, &self.scope());
+        if self.src.sched && l.value().is_null() {
+            l = Layout::from_value(crate::model::sched::columns(&self.table));
+        }
         // ルールで作る列は、いまのルールの式で（ルールを直したら、列も替わる）
         if l.value()["ruleCols"].as_object().is_some_and(|m| !m.is_empty()) {
             return l.synced(&self.rule_book(), &self.raw);

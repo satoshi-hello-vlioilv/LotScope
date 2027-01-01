@@ -103,6 +103,8 @@ pub struct ListView {
     /// 一覧の元と、見出しの 2 段目（データ元の答えが届くまで無い）
     pub src: Src,
     pub(super) bar: super::srcbar::Bar,
+    /// スケジュールの設備と、表の上の段
+    pub(super) sched: super::listsched::Sched,
     /// 実績の設備
     pub(super) equip: super::equipbar::Equipment,
     /// 見せている間だけ、新しい版を確かめに行く
@@ -225,6 +227,9 @@ pub struct Vm {
     /// 作業でまとめる: まとめ方・見えている行の「＋n」・右の欄（作業実績だけ）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub work: Option<super::listwork::Vm>,
+    /// スケジュールの上の段と、見えている行の区分の色・日付の境（スケジュールだけ）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sched: Option<super::listsched::Vm>,
     /// 集計表・グラフ（見ているときだけ）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pivot: Option<Value>,
@@ -259,6 +264,7 @@ impl ListView {
                     let s = if d["source"].is_object() { &d["source"] } else { &d };
                     if d["error"].is_null() && *s != me.source {
                         me.source = s.clone();
+                        me.sched_fresh(cx);
                         cx.notify();
                     }
                 });
@@ -289,7 +295,7 @@ impl ListView {
                 if me.drill.is_none() || me.table.is_empty() {
                     me.table = me.src.table(&me.ui_state);
                 }
-                if me.src.is_work() {
+                if me.src.by_equip() {
                     // 設備が決まってから、その設備の覚えで読む
                     return me.equips_load(false, cx);
                 }
@@ -304,6 +310,7 @@ impl ListView {
             ui_state: Value::Null,
             src,
             bar: Default::default(),
+            sched: Default::default(),
             equip: super::equipbar::Equipment::new(cx),
             awake: true,
             table: String::new(),
@@ -533,6 +540,7 @@ impl ListView {
         self.pages.count = d["count"].as_u64().unwrap_or(0) as usize;
         self.pages.put(0, rows);
         self.mark.hits.take(&d, 0, true);
+        self.sched_take(d["schedule"].take(), cx);
         self.work.d = d["work"].take();
         self.work_fresh();
         self.take_runs(d["runs"].take());
@@ -660,13 +668,14 @@ impl ListView {
 
     /// 検索・条件・スライサーのどれかで行を絞っている。
     pub(super) fn narrowed(&self) -> bool {
-        !self.search.is_empty() || !self.cond.fs.is_empty() || self.slicing() || self.work_pick().is_some()
+        !self.search.is_empty() || !self.cond.fs.is_empty() || self.slicing() || self.work_pick().is_some() || self.sched.picked()
     }
 
     /// 検索と条件を外して全件を見る。
     pub(super) fn clear(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.search.clear();
         self.field.update(cx, |f, cx| f.set_value("", window, cx));
+        self.sched_unpick();
         self.drop_conds(cx);
     }
 
@@ -695,7 +704,7 @@ impl ListView {
         if list::fresh(&self.source, self.loaded).1 == Mood::New {
             return self.reload(cx);
         }
-        if self.src.is_work() {
+        if self.src.is_work() || self.no_equip() {
             // 設備のファイルも探し直す（見つからない・届かないと覚えたままにしない）
             return self.equips_load(true, cx);
         }
@@ -830,6 +839,7 @@ impl ListView {
             idle: inner(room..usize::MAX),
             group,
             work: self.work_vm(&seen_rows),
+            sched: self.sched_vm(&seen_rows),
             marks: self.mark_seen(),
             paint,
             mark: None,
@@ -856,7 +866,7 @@ impl ListView {
 
     /// スライサーが無いときの表の中身の大きさ。
     pub(super) fn slicer_room(&self, win: (f32, f32)) -> (f32, f32) {
-        let top = HEADER_H + super::srcbar::BAR_H + GAP + 12. + 46. + 40.;
+        let top = HEADER_H + super::srcbar::BAR_H + GAP + 12. + 46. + 40. + self.sched.high;
         if self.pivoting() {
             return (win.0 - 2. * GAP - 34., win.1 - top - GAP - 16. - self.drill_takes());
         }
@@ -1093,7 +1103,10 @@ impl ListView {
         let one = |(i, texts): &(usize, Option<Vec<String>>)| {
             let e = shape.entry(*i);
             let odd = shape.alt(*i, &e);
-            let bg = hex(if odd { ODD } else { pal::SURFACE });
+            let line = self.pages.row(e.row);
+            let kind = line.and_then(|r| self.sched_row(r));
+            let ink = kind.map(|k| k.0);
+            let bg = hex(kind.and_then(|k| k.1).unwrap_or(if odd { ODD } else { pal::SURFACE }));
             let (top, end) = (snap(self.rows.top(*i)), snap(self.rows.top(i + 1)));
             if let Some(h) = e.head {
                 return self.head_line(h, (top, end - top, all), part.clone(), sx, cx);
@@ -1111,12 +1124,15 @@ impl ListView {
                     me.card_open(at, ev.modifiers.control, w, cx);
                 }
             };
-            let row = row.bg(bg).hover(|s| s.bg(hex(HOVER))).on_mouse_down(MouseButton::Left, cx.listener(open));
+            let row = row
+                .bg(bg)
+                .when_some(ink, |d, c| d.text_color(hex(c)))
+                .hover(|s| s.bg(hex(HOVER)))
+                .on_mouse_down(MouseButton::Left, cx.listener(open));
             let paint = self.mark.hits.paint(e.row, &rules);
             let Some(texts) = texts else {
                 return row.border_b_1().border_color(hex(pal::LINE_SOFT)).into_any_element();
             };
-            let line = self.pages.row(e.row);
             let seen = |c: &Col| line.map_or("", |r| made::color(r, &c.key));
             let hide = |c: &Col| matches!(deco(c), Deco::Rep(_));
             let tail = |c: &Col, cx: &mut Context<Self>| {
@@ -1133,11 +1149,21 @@ impl ListView {
                 .collect();
             let row = row.child(div().flex_none().w(u(before))).children(cells);
             let lines = || [self.cut_line(&e), Self::child_line(&e), self.work_line(&e)].into_iter().flatten();
+            // 時刻の順に並んでいるとき、日付の替わる行の上に線
+            let turns = line.is_some_and(|r| e.row > 0 && self.sched_turns(e.row, r));
+            let turns = || turns.then(|| div().absolute().left_0().top_0().w_full().h(px(2.)).bg(hex(super::listsched::DAY)));
+            let bar = || kind.and_then(|k| k.2).map(|c| div().absolute().left_0().top_0().w(u(4.)).h_full().bg(hex(c)));
             let edge = || div().absolute().top_0().h_full().border_r_1().border_color(hex(pal::LINE));
             if still.is_empty() {
                 // 送る前も、どこまで留まるかを境の線で見せる
                 let row = row.children((!held.is_empty()).then(|| edge().left_0().w(u(width(held)))));
-                return row.children(lines()).children(Self::mark_bar(&paint)).children(self.card_line(e.row, sx)).into_any_element();
+                return row
+                    .children(lines())
+                    .children(bar())
+                    .children(turns())
+                    .children(Self::mark_bar(&paint))
+                    .children(self.card_line(e.row, sx))
+                    .into_any_element();
             }
             let over = self.pages.row(e.row).map(|r| {
                 let cells: Vec<Div> = still
@@ -1149,9 +1175,10 @@ impl ListView {
                     })
                     .collect();
                 let over = edge().left(u(sx)).flex().bg(bg).group_hover(group.clone(), |s| s.bg(hex(HOVER))).children(cells);
+                let over = over.when_some(ink, |d, c| d.text_color(hex(c))).children(bar()).children(turns());
                 over.children(Self::child_line(&e)).children(self.work_line(&e)).children(Self::mark_bar(&paint))
             });
-            row.children(over).children(self.cut_line(&e)).children(self.card_line(e.row, sx)).into_any_element()
+            row.children(turns()).children(over).children(self.cut_line(&e)).children(self.card_line(e.row, sx)).into_any_element()
         };
         vm.rows.iter().map(one).collect()
     }
@@ -1304,11 +1331,11 @@ impl ListView {
         )
         .child(text, None);
         if self.no_equip() || self.src.is_work() && !self.error.is_empty() && self.source.is_null() {
-            if self.equip.waits() {
+            if if self.src.sched { self.sched_waits() } else { self.equip.waits() } {
                 return d.done();
             }
             let n = self.adoptable();
-            let open = "データ元の実績を開く";
+            let open = if self.src.sched { "データ元を開く" } else { "データ元の実績を開く" };
             let (open, mut row) = if n > 0 {
                 let b = primary_btn(format!("{n} 台を設備として登録して開く"))
                     .id("wl-adopt")
@@ -1323,7 +1350,10 @@ impl ListView {
         } else if !self.error.is_empty() && !self.copying {
             let b = primary_btn("共有から読み直す").id("ll-again").on_click(cx.listener(|me, _, _, cx| me.refresh(cx)));
             d = d.child(b, Some("ll-refresh".into()));
-        } else if self.error.is_empty() && !(self.search.is_empty() && self.cond.fs.is_empty()) && !self.names.is_empty() {
+        } else if self.error.is_empty()
+            && !(self.search.is_empty() && self.cond.fs.is_empty() && !self.sched.picked())
+            && !self.names.is_empty()
+        {
             let b = primary_btn("条件を外して全件を見る").id("ll-clear").on_click(cx.listener(|me, _, window, cx| me.clear(window, cx)));
             d = d.child(b, Some("ll-clear-all".into()));
         }
@@ -1387,6 +1417,7 @@ impl Render for ListView {
         self.slicer_sync(window, cx);
         self.pivot_sync(window, cx);
         let size = window.viewport_size();
+        self.sched_measure((size.width.as_f32(), size.height.as_f32()), window);
         let (bw, bh) = self.body((size.width.as_f32(), size.height.as_f32()));
         if self.cols.is_empty() && !self.names.is_empty() {
             self.cols = self.columns(&|t, z, b| text_w(window, t, z, b));
@@ -1635,6 +1666,7 @@ impl Render for ListView {
             .shadow(shadow_sm())
             .px(u(16.))
             .pt(u(12.))
+            .children(self.sched_strip(window, cx))
             .children(self.drill_band(cx))
             .child(search)
             .child(status.done())

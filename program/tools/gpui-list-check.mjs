@@ -86,7 +86,7 @@ const gOf = (v) => ({ bar: barOf(v.bar), size: `${v.size}%`, count: v.count, fre
   ...(v.marks.length ? { marks: v.marks.map((m) => [m.words, m.tone, m.row, m.on, m.count == null ? "" : m.count.toLocaleString("en")]) } : {}), ...(v.mark ? { mark: { conds: v.mark.conds, tone: v.mark.tone, row: v.mark.row, ok: v.mark.ok } } : {}),
   // まとめている間は、行の名（見出しは g 番号・行は r 番号）ごとに、形（見出しの深さ・省いた面・切れ目の線）と字
   ...(v.cards.length ? { cards: cardsOf(v.cards) } : {}), ...(v.drill ? { drill: v.drill } : {}), ...(v.pivot ? { pivot: pivotOf(v.pivot) } : {}),
-  ...(v.work && !v.pivot ? { work: workOf(v.work) } : {}),
+  ...(v.work && !v.pivot ? { work: workOf(v.work) } : {}), ...(v.sched ? { sched: v.pivot ? { strip: schedOf(v.sched).strip } : schedOf(v.sched) } : {}),
   rows: v.pivot ? {} : Object.fromEntries(v.rows.map(([i, r], k) => [v.group ? v.group.at[k] : v.work?.at.length ? v.work.at[k] : i, r && [...(v.group ? [v.group.rows[k]] : []), ...r.map((x) => x.trim()), ...(v.paint[k] ? [v.paint[k]] : [])]])) });
 
 /** 集計表・グラフ: 文・カラムの札（入れた役に *）・値の計算・形・月・表の見出しと初めの 30 行・下の行。見ていないときは項ごと出さない */
@@ -109,10 +109,26 @@ const sel = (name) => {
 /** 見出しの 2 段目（同じグループの元の札・グループに入れる）と、一覧の拡大の刻み */
 const inBar = (name) => {
   const [k, v = ""] = name.split(/=(.*)/s);
-  return { "wk-mode": `[data-wk-mode="${v}"]`, "wk-basis": `[data-wk-basis="${v}"]`, "wk-order": "[data-wk-order]", "wk-zero": "[data-wk-zero]", "wk-total": "[data-wk-total]", "wk-start": "[data-wk-start]", "wk-day": `[data-wk-day="${v.split("|")[0]}"]${v.includes("|") ? `[data-wk-shift="${v.split("|")[1]}"]` : ":not([data-wk-shift])"}`, "ll-plus": `#llBody tr[data-i="${v}"] .wk-plus`, "wk-unpick": "[data-wk-unpick]", "vm-tick": `#llZoomSteps [data-step="${v}"]`, eq: `#llEquipBar .eq-chip:has-text(${JSON.stringify(v)})`, "ll-src-join": "[data-ll-ingroup]", "ll-src-to": `.tpa-menu button:has-text(${JSON.stringify(v)})` }[k] || null;
+  if (k === "sd-blk") { const [eq, i] = v.split("|"); return `#llSched .sd-lane:has(.sd-ln:text-is(${JSON.stringify(eq)})) .sd-blk >> nth=${i}`; }
+  return { "sd-pick": `#llSched [data-sd-pick="${v}"]`, "sd-kama": `#llSched .sd-kama [data-sd-kama="${v}"]`, "sd-flow": "#llSched [data-sd-tl]", "wk-mode": `[data-wk-mode="${v}"]`, "wk-basis": `[data-wk-basis="${v}"]`, "wk-order": "[data-wk-order]", "wk-zero": "[data-wk-zero]", "wk-total": "[data-wk-total]", "wk-start": "[data-wk-start]", "wk-day": `[data-wk-day="${v.split("|")[0]}"]${v.includes("|") ? `[data-wk-shift="${v.split("|")[1]}"]` : ":not([data-wk-shift])"}`, "ll-plus": `#llBody tr[data-i="${v}"] .wk-plus`, "wk-unpick": "[data-wk-unpick]", "vm-tick": `#llZoomSteps [data-step="${v}"]`, eq: `#llEquipBar .eq-chip:has-text(${JSON.stringify(v)})`, "ll-src-join": "[data-ll-ingroup]", "ll-src-to": `.tpa-menu button:has-text(${JSON.stringify(v)})` }[k] || null;
 };
 /** 2 段目の、比べる物: 札の名（選んだ札に *。設備は、見つからない札に !・更新が止まった札に ~）か、共有のファイルの名とグループに入れられるか */
-const barOf = (b) => (b?.Equips ? b.Equips.chips.map((c) => `${c.name}${c.on ? "*" : ""}${c.off ? "!" : ""}${c.stale ? "~" : ""}`) : b?.Group ? b.Group.map((c) => c.name + (c.on ? "*" : "")) : b?.One ? [b.One.file, !!b.One.groups] : null);
+const barOf = (b) => (b?.Sched ? [...b.Sched.chips.map((c) => c.name + (c.on ? "*" : "")), b.Sched.auto, !!b.Sched.url] : b?.Equips ? b.Equips.chips.map((c) => `${c.name}${c.on ? "*" : ""}${c.off ? "!" : ""}${c.stale ? "~" : ""}`) : b?.Group ? b.Group.map((c) => c.name + (c.on ? "*" : "")) : b?.One ? [b.One.file, !!b.One.groups] : null);
+/** スケジュールの上の段: 主の数・札〈選んだ札に *〉・時刻〈取った時刻は回ごとに替わるので見ない〉・抜き出し方・知らせ・図〈目盛り・設備ごとの帯の字。淡い帯に -〉・釜番の札と、
+    見えている行の区分の色・日付の境 */
+const schedOf = (v) => { const s = v.strip, h = s?.hot, c = (x) => `${x.text} ${x.count} ${x.small}`.replace(/ +/g, " ").trim() + (x.on ? "*" : "");
+  return { strip: s && { lead: s.lead, label: s.label, chips: s.chips.map(c), meta: s.meta.slice(0, 2).map((m) => m[1]), down: s.down,
+    ...(h ? { rule: h.rule, notes: h.notes.join("／"), flow: h.flow && { ticks: h.flow.ticks.map((t) => t.text + (t.day ? "*" : "")), lanes: h.flow.lanes.map((l) => [l.eq, ...l.bands.map((b) => b.text + (b.dim ? "-" : ""))]) }, kama: h.kama.map(c) } : {}) },
+    kinds: v.kinds.filter(([, k, t]) => k || t).map(([i, k, t]) => `${i} ${k ?? ""}${t ? " 境" : ""}`) }; };
+const schedWeb = (page) => page.evaluate(() => {
+  const S = document.querySelector("#llSched"), t = (e) => (e ? e.textContent.replace(/\s+/g, " ").trim() : "");
+  if (S.hidden) return null;
+  const c = (b) => { const x = b.cloneNode(true), n = x.querySelector("b"), m = x.querySelector("small"); n?.remove(); m?.remove(); return `${t(x)} ${t(n)} ${t(m)}`.replace(/ +/g, " ").trim() + (b.classList.contains("is-on") ? "*" : ""); };
+  const L = S.querySelector(".sd-tl"), hot = S.dataset.mode === "hot", all = (e, q) => [...e.querySelectorAll(q)];
+  const kinds = all(document, "#llBody tr[data-i]").flatMap((tr) => { const k = tr.matches(".sd-stop") ? "Stop" : tr.matches(".sd-inspect") ? "Inspect" : tr.matches(".sd-self") ? "Own" : "", d = tr.matches(".sd-daybreak"); return k || d ? [`${tr.dataset.i} ${k}${d ? " 境" : ""}`] : []; });
+  return { strip: { lead: [t(S.querySelector(".sd-lead b")), t(S.querySelector(".sd-lead span"))], label: t(S.querySelector(".sd-row .sd-klab")), chips: all(S, ".sd-row .sd-kchip").map(c), meta: all(S, ".sd-meta b").slice(0, 2).map(t), down: !!S.querySelector(".sd-err"),
+    ...(hot ? { rule: t(S.querySelector(".sd-rule")).replace("抜き出し方: ", ""), notes: t(S.querySelector(".sd-notes")), flow: L && { ticks: all(L, ".sd-axis span").map((e) => t(e) + (e.matches(".is-day") ? "*" : "")), lanes: all(L, ".sd-lane").map((l) => [t(l.querySelector(".sd-ln")), ...all(l, ".sd-blk").map((b) => t(b) + (b.matches(".is-dim") ? "-" : ""))]) }, kama: all(S, ".sd-kama .sd-kchip").map(c) } : {}) }, kinds };
+});
 /** 作業でまとめる: まとめ方・開いた分割・右の欄（題・説明・案内・表の見出しと合計と日の行〈押した所に *〉・選びの欄）。切り替えが無ければ項ごと出さない */
 const workOf = (w) => { const c = (x) => `${x.text}${x.small}${x.on ? "*" : ""}`, p = w.pane, name = (l, k) => l.find((x) => x[0] === k)?.[1] ?? k;
   return { mode: w.mode, plus: w.plus.map(([i, n, on]) => `${i} ${on ? "－" : "＋"}${n}`), pane: p && (p.lost ? { title: p.title, start: p.start } : { title: p.title + (p.sum && `・${p.sum}の合計`), order: p.desc ? "新しい順 ▼" : "古い順 ▲", sub: p.sub, pattern: p.pattern, cal: p.cal, total: name(p.total[1], p.total[0]), ask: p.ask != null, notes: p.notes,
@@ -299,7 +315,7 @@ async function webOf(page, want, at) {
   const top = await page.evaluate(() => {
     const t = (e) => (e && !e.hidden ? e.textContent.replace(/\s+/g, " ").trim() : ""), $ = (s) => document.querySelector(s);
     const w = [...document.querySelectorAll("#llCols col")].map((c) => Math.round(parseFloat(c.style.width)));
-    const E = $("#llEquipBar"), bar = E.dataset.kind === "work" ? [...E.querySelectorAll(".eq-chip")].map((c) => c.firstChild.textContent.trim() + (c.getAttribute("aria-selected") === "true" ? "*" : "") + (c.matches(".is-missing") ? "!" : "") + (c.matches(".is-stale") ? "~" : "")) : E.dataset.kind === "grp" ? [...E.querySelectorAll(".eq-chip")].map((c) => c.textContent.trim() + (c.getAttribute("aria-selected") === "true" ? "*" : "")) : [t(E.querySelector(".eq-file")), !!E.querySelector("[data-ll-ingroup]")];
+    const E = $("#llEquipBar"), bar = E.dataset.kind === "sch" ? [...[...E.querySelectorAll(".eq-chip")].map((c) => c.textContent.trim() + (c.getAttribute("aria-selected") === "true" ? "*" : "")), t(E.querySelector(".sd-auto")), !!E.querySelector(".sd-cm3")] : E.dataset.kind === "work" ? [...E.querySelectorAll(".eq-chip")].map((c) => c.firstChild.textContent.trim() + (c.getAttribute("aria-selected") === "true" ? "*" : "") + (c.matches(".is-missing") ? "!" : "") + (c.matches(".is-stale") ? "~" : "")) : E.dataset.kind === "grp" ? [...E.querySelectorAll(".eq-chip")].map((c) => c.textContent.trim() + (c.getAttribute("aria-selected") === "true" ? "*" : "")) : [t(E.querySelector(".eq-file")), !!E.querySelector("[data-ll-ingroup]")];
     const note = $("#llNote"), heads = [...document.querySelectorAll("#llHead tr:first-child th")], name = (th) => t(th.querySelector(".th-in"));
     const tinted = Object.values(JSON.parse(sessionStorage.getItem("tpa.lotlist.tint.v1") || "{}"))[0] || {};
     const rgb = (th) => getComputedStyle(th).backgroundColor.match(/\d+/g).slice(0, 3).reduce((a, v) => a * 256 + +v, 0);
@@ -390,10 +406,12 @@ async function webOf(page, want, at) {
     }
     rows[i] = got;
   }
-  const pivot = await pivotWeb(page), work = pivot ? null : await workWeb(page);
+  const pivot = await pivotWeb(page), work = pivot ? null : await workWeb(page), sched = await schedWeb(page);
+  // 行の色は、GPUI が見せている行の分だけを比べる
+  if (sched && pivot) delete sched.kinds; else if (sched) sched.kinds = sched.kinds.filter((x) => x.split(" ")[0] in rows || `r${x.split(" ")[0]}` in rows);
   // 開いた分割の札は、GPUI が見せている行の分だけを比べる
   if (work) work.plus = work.plus.filter((x) => x.split(" ")[0] in rows);
-  return { ...top, fresh: clock(top.fresh), ...(work ? { work } : {}), rows, ...(pivot ? { pivot } : {}) };
+  return { ...top, fresh: clock(top.fresh), ...(work ? { work } : {}), ...(sched ? { sched } : {}), rows, ...(pivot ? { pivot } : {}) };
 }
 
 /** 設備を並べ替えた筋書きの後は、名前の順に戻す（scene.rs の reset_order も同じ） */

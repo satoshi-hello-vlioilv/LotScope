@@ -78,7 +78,7 @@ impl Layout {
         Self(super::tabs::memo(ui_state, LAYOUTS)[super::source::target(table)].clone())
     }
 
-    pub(super) fn from_value(v: Value) -> Self {
+    pub(crate) fn from_value(v: Value) -> Self {
         Self(v)
     }
 
