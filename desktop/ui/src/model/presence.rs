@@ -39,7 +39,7 @@ pub const COLS: [Col; 8] = [
 ];
 
 /// 版を数の組で読む（読めない所は 0）。
-fn nums(v: &Value) -> [u32; 3] {
+pub(super) fn nums(v: &Value) -> [u32; 3] {
     let mut out = [0; 3];
     for (o, t) in out.iter_mut().zip(word(v).split('.')) {
         *o = t.parse().unwrap_or(0);

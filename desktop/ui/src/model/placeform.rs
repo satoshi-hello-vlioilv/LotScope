@@ -8,7 +8,7 @@ use super::conv::{arr, word};
 use super::master::{who, Place};
 use super::pathpick::{same, tidy};
 
-const ENDS: [char; 2] = ['\\', '/'];
+pub const ENDS: [char; 2] = ['\\', '/'];
 
 /// 置き場を、上のフォルダと名前に分ける。
 pub fn split(p: &str) -> (String, String) {
@@ -78,6 +78,8 @@ pub enum Kind {
     Old,
     Copy,
     Switch,
+    /// 何も写さず、空のまま切り替える（配布の置き場だけ）
+    Empty,
     No,
 }
 
@@ -113,8 +115,11 @@ pub fn verdict(pl: &Value) -> (String, String, &'static str) {
 #[derive(Clone, PartialEq, Debug)]
 pub struct Root {
     pub path: String,
-    pub items: Vec<(String, Kind, String)>,
+    pub items: Vec<Item>,
 }
+
+/// 木の中の 1 つ（名前・種類・添える字）。
+pub type Item = (String, Kind, String);
 
 pub fn tree(cur: &str, (parent, name): (&str, &str), pl: &Value) -> Vec<Root> {
     let (at, was) = split(cur);
@@ -130,12 +135,17 @@ pub fn tree(cur: &str, (parent, name): (&str, &str), pl: &Value) -> Vec<Root> {
         _ => "使えません".into(),
     };
     let name = if name.trim().is_empty() { "（名前）" } else { name.trim() };
-    let (old, new) = ((was, Kind::Old, "いまの置き場・消さずに残す".to_string()), (name.to_string(), k, why));
+    let old = (!cur.is_empty()).then(|| (was, Kind::Old, "いまの置き場・消さずに残す".to_string()));
+    roots(at, old, to, (name.to_string(), k, why))
+}
+
+/// いまの置き場（at の中の old）と新しい置き場（to の中の new）を、同じフォルダの中なら 1 つにまとめる。
+pub fn roots(at: String, old: Option<Item>, to: String, new: Item) -> Vec<Root> {
     let root = |path: String, items| Root { path, items };
-    match () {
-        _ if cur.is_empty() => vec![root(to, vec![new])],
-        _ if !at.is_empty() && at.to_lowercase() == to.to_lowercase() => vec![root(to, vec![old, new])],
-        _ => vec![root(at, vec![old]), root(to, vec![new])],
+    match old {
+        None => vec![root(to, vec![new])],
+        Some(old) if !at.is_empty() && at.to_lowercase() == to.to_lowercase() => vec![root(to, vec![old, new])],
+        Some(old) => vec![root(at, vec![old]), root(to, vec![new])],
     }
 }
 
@@ -193,8 +203,8 @@ pub fn pin(d: &Value) -> Pin {
     let tip = format!("{} {whose} が配りました。配る版と一緒に全員の PC へ届き、各 PC は起動したとき・30 分ごとに受け取って、数秒でこの置き場へ移ります。マスタの置き場を変えると、ここも新しい置き場になります。", stamp(&p["setAt"]));
     let mut tags = vec![match (ok, mine.is_empty()) {
         (true, _) => ("✓ この PC も同じ".into(), String::new(), false),
-        (_, true) => ("この PC は別: 手元のみ".into(), "この PC の中だけ（手元のみ）".into(), true),
-        _ => (format!("この PC は別: {}", short(mine)), mine.to_string(), true),
+        (_, true) => ("この PC は手元のみ".into(), "この PC の中だけ（手元のみ）".into(), true),
+        _ => ("この PC だけ別".into(), mine.to_string(), true),
     }];
     tags.extend(count(d, dir));
     let reach = arr(&d["using"]).iter().find(|u| same(word(&u["dir"]), dir)).is_none_or(|u| u["reachable"] != false);
@@ -244,9 +254,13 @@ pub fn history(d: &Value) -> Vec<(String, String, bool)> {
 }
 
 /// 欄の下に出す、よく使う場所（名・道・前から置き場か）。いまの置き場と、欄に入っている物は出さない。
-pub fn chips(places: &[Value], parent: &str) -> Vec<(String, String, bool)> {
-    let fit = |x: &&Value| x["group"] == "app" && x["reach"] != false && x["key"] != "master" && !same(word(&x["path"]), parent);
-    places.iter().filter(fit).map(|x| (word(&x["label"]).into(), word(&x["path"]).into(), x["key"] == "oldmaster")).collect()
+pub fn chips(places: &[Value], parent: &str, mine: &str) -> Vec<(String, String, bool)> {
+    let fit = |x: &&Value| x["group"] == "app" && x["reach"] != false && x["key"] != mine && !same(word(&x["path"]), parent);
+    places
+        .iter()
+        .filter(fit)
+        .map(|x| (word(&x["label"]).into(), word(&x["path"]).into(), mine == "master" && x["key"] == "oldmaster"))
+        .collect()
 }
 
 /// 選んだ場所を欄へ入れる形（上のフォルダ・名前）。前から置き場なら分けて入れ、ふつうのフォルダなら、その中に置く（名前はそのまま）。
@@ -316,7 +330,7 @@ mod tests {
         d["dir"] = json!("\\\\sv\\b\\c\\d\\M");
         let p = pin(&d);
         assert!(about(&d).0.contains("この PC だけ"));
-        assert_eq!((p.same, p.follow, p.publish, p.tags[0].0.as_str()), (Some(false), true, true, "この PC は別: \\\\sv\\…\\d\\M"));
+        assert_eq!((p.same, p.follow, p.publish, p.tags[0].0.as_str()), (Some(false), true, true, "この PC だけ別"));
         d["using"][0]["reachable"] = json!(false);
         assert!(!pin(&d).follow);
         d["mode"] = json!("local");

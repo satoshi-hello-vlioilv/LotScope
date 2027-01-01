@@ -5042,6 +5042,26 @@
   "desktop/ui/src/model/placeform.rs#an_old_place_can_be_chosen_again": {
    "why": "押しても何も変わらないボタンが並び、どれが前の置き場か迷う",
    "mutation": "版 3.236.0 に流した: いまの置き場にも戻す手を出す → an_old_place_can_be_chosen_again が FAILED"
+  },
+  "desktop/ui/src/model/release.rs#an_older_version_is_a_way_back": {
+   "why": "前の版へ戻す手だと分からず、新しい版を配るつもりで古い版を配る",
+   "mutation": "版 3.237.0 に流した: 前の版のボタンも「この版を配る」にする → an_older_version_is_a_way_back が FAILED"
+  },
+  "desktop/ui/src/model/release.rs#the_flow_says_what_this_pc_has_to_do": {
+   "why": "開き直せば新しくなることに気付けない",
+   "mutation": "版 3.237.0 に流した: この PC が古い版でも「配る版で動いています」と言う → the_flow_says_what_this_pc_has_to_do が FAILED"
+  },
+  "desktop/ui/src/model/release.rs#a_later_look_at_the_same_place_is_no_change": {
+   "why": "開くたびに一覧が描き直されて、押そうとした行が動く",
+   "mutation": "版 3.237.0 に流した: 確かめた時刻が違うだけで、中身が変わったと見る → a_later_look_at_the_same_place_is_no_change が FAILED"
+  },
+  "desktop/ui/src/model/release.rs#progress_is_not_invented": {
+   "why": "進み具合がうそになり、終わる時を読み違える",
+   "mutation": "版 3.237.0 に流した: 写す量が分からないうちから割合を出す → progress_is_not_invented が FAILED"
+  },
+  "desktop/ui/src/model/release.rs#versions_are_drawn_only_where_they_will_be": {
+   "why": "版が写ると思って切り替え、配る版の無い置き場になる",
+   "mutation": "版 3.237.0 に流した: 写さないときも、新しい置き場の中に版を描く → versions_are_drawn_only_where_they_will_be が FAILED"
   }
  }
 }

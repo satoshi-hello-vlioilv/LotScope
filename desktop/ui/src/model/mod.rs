@@ -79,6 +79,7 @@ pub mod ptable;
 pub mod pvexport;
 pub mod pvpreset;
 pub mod raster;
+pub mod release;
 pub mod ruled;
 pub mod rules;
 pub mod sched;

@@ -18,9 +18,11 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 mod ask;
+mod bed;
 mod fleet;
 mod pair;
 mod place;
+mod release;
 mod rows;
 mod sources;
 mod srcform;
@@ -165,6 +167,7 @@ pub struct Master {
     ta: tabs::Tabs,
     fleet: fleet::Fleet,
     spot: place::Spot,
+    rel: release::Rel,
 }
 
 impl Master {
@@ -211,6 +214,7 @@ impl Master {
             ta: tabs::Tabs::default(),
             fleet: fleet::Fleet::default(),
             spot: place::Spot::default(),
+            rel: release::Rel::default(),
         }
     }
 
@@ -231,6 +235,9 @@ impl Master {
         }
         if self.tab == Tab::Place {
             self.sp_load(cx);
+        }
+        if self.tab == Tab::Release {
+            self.rl_load(false, cx);
         }
         let task = api(cx).get(cx, "/api/access/me", String::new());
         cx.spawn(async move |this, cx| {
@@ -268,6 +275,7 @@ impl Master {
         self.ta.close();
         self.fleet.close();
         self.spot.close();
+        self.rel.close();
         (self.on, self.poll, self.edit, self.ask, self.pick, self.skips) = (false, None, None, None, None, false);
         self.news.clear();
         cx.emit(Ev::Closed);
@@ -469,6 +477,7 @@ impl Master {
                 self.ta.close();
                 self.fleet.close();
                 self.spot.close();
+                self.rel.close();
                 (self.src.said, self.tab, self.edit, self.sel, self.notice, self.error) = (None, t, None, None, None, None);
                 self.news.clear();
                 self.roll.set_offset(gpui::point(gpui::px(0.), gpui::px(0.)));
@@ -486,6 +495,9 @@ impl Master {
                 }
                 if t == Tab::Place {
                     self.sp_load(cx);
+                }
+                if t == Tab::Release {
+                    self.rl_load(false, cx);
                 }
                 self.settle(cx);
             }
@@ -573,8 +585,8 @@ impl Master {
                             me.ta.say(sources::Mood::Wait, words);
                         } else if me.tab.pair() {
                             me.pair.say(sources::Mood::Wait, words);
-                        } else if me.tab == Tab::Place {
-                            me.spot.say(sources::Mood::Wait, words);
+                        } else if matches!(me.tab, Tab::Place | Tab::Release) {
+                            me.sp_say(sources::Mood::Wait, words);
                         } else {
                             me.notice = Some(Notice::Wait(words));
                         }
@@ -857,6 +869,7 @@ impl Master {
             None if self.tab.pair() => self.pair_page(w - side, window, cx),
             None if self.tab == Tab::Presence => self.fl_page(w - side, window, cx),
             None if self.tab == Tab::Place => self.sp_page(window, cx),
+            None if self.tab == Tab::Release => self.rl_page(window, cx),
             None => later(self.tab.name()),
         };
         let body = div().flex().flex_1().min_h_0().child(self.nav(side, cx)).child(right.flex_1().min_w_0());
@@ -1042,6 +1055,7 @@ impl Master {
             "tabs": self.ta_shown(),
             "fleet": (self.tab == Tab::Presence).then(|| self.fl_shown(cx)),
             "spot": (self.tab == Tab::Place).then(|| self.sp_shown(cx)),
+            "release": (self.tab == Tab::Release).then(|| self.rl_shown(cx)),
             "ask": self.ask_shown(),
         })
     }

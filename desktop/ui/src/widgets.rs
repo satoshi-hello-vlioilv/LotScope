@@ -860,6 +860,11 @@ pub fn primary_btn(label: impl Into<SharedString>) -> Div {
     primary_shape(label).bg(hex(pal::ACCENT)).text_color(hex(pal::ACCENT_INK)).hover(|s| s.bg(hex(0xd69720)))
 }
 
+/// 一覧の行・帯の中の、いま勧める手のボタン（青の塗り。橙の主のボタンは頁に 1 つだけにする）。
+pub fn blue_btn(label: impl Into<SharedString>) -> Div {
+    primary_shape(label).bg(hex(pal::H_INPUT)).text_color(hex(pal::ON_FILL)).hover(|s| s.bg(hex(0x34557b)))
+}
+
 /// 消す・戻せない手のボタン（.btn-danger: 赤の地に白い字）。
 pub fn danger_btn(label: impl Into<SharedString>) -> Div {
     primary_shape(label).bg(hex(pal::DANGER)).text_color(hex(pal::ON_FILL)).hover(|s| s.bg(hex(0xa52f21)))

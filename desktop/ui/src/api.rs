@@ -99,7 +99,7 @@ impl Api {
     }
 
     /// 裏の糸で流し、数と失敗を控える（get・send の共通）。keep は失敗の答え（{"error": …} の本文）を答えとして返す（失敗に数えない）。
-    fn spawn(&self, cx: &App, method: String, path: String, query: String, body: Option<Value>, keep: bool) -> Task<Res<Value>> {
+    fn spawn(&self, cx: &App, method: String, path: String, query: String, body: Vec<u8>, keep: bool) -> Task<Res<Value>> {
         let me = self.clone();
         // 待たせている間は「読み込み中」に数えない（撮影の道具が、問い合わせ中の面を撮れるように）
         let waits = me.backend.waits(&path);
@@ -114,16 +114,9 @@ impl Api {
                 }
                 me.count.started.fetch_add(1, Ordering::SeqCst);
             }
-            let r = if keep {
-                let b = body.as_ref().map(|b| serde_json::to_vec(b).unwrap_or_default()).unwrap_or_default();
-                let reply = me.backend.call(&method, &path, &query, &b);
-                match serde_json::from_slice::<Value>(&reply.body) {
-                    Ok(v) if v["error"].is_string() => Ok(v),
-                    _ => json_of(reply),
-                }
-            } else {
-                me.call_json(&method, &path, &query, body.as_ref())
-            };
+            let reply = me.backend.call(&method, &path, &query, &body);
+            let told = keep.then(|| serde_json::from_slice::<Value>(&reply.body).ok()).flatten().filter(|v| v["error"].is_string());
+            let r = told.map_or_else(|| json_of(reply), Ok);
             if let (Err(e), Ok(mut errs)) = (&r, me.count.errors.lock()) {
                 errs.push(format!("{method} {path}: {e}"));
             }
@@ -134,23 +127,28 @@ impl Api {
 
     /// 今の糸で答えを待つ（小さな問い合わせ・試験だけ。画面からは get・send を使う）。
     pub fn call_json(&self, method: &str, path: &str, query: &str, body: Option<&Value>) -> Res<Value> {
-        let body = body.map(|b| serde_json::to_vec(b).unwrap_or_default()).unwrap_or_default();
+        let body = body.map(bytes).unwrap_or_default();
         json_of(self.backend.call(method, path, query, &body))
     }
 
     /// GET（裏の糸で）。
     pub fn get(&self, cx: &App, path: &str, query: String) -> Task<Res<Value>> {
-        self.spawn(cx, "GET".into(), path.into(), query, None, false)
+        self.spawn(cx, "GET".into(), path.into(), query, vec![], false)
     }
 
     /// POST・PUT・DELETE など、本文の JSON を添えて（裏の糸で）。query は問い合わせの字（`q` で作る。無ければ空）。
     pub fn send(&self, cx: &App, method: &str, path: &str, query: String, body: Value) -> Task<Res<Value>> {
-        self.spawn(cx, method.into(), path.into(), query, Some(body), false)
+        self.spawn(cx, method.into(), path.into(), query, bytes(&body), false)
     }
 
     /// send と同じだが、失敗の答え（{"error": …}）も答えの本文として返す（今の画面の fetch(…).json() と同じ。言葉を画面に出す所が使う）。
     pub fn send_keep(&self, cx: &App, method: &str, path: &str, query: String, body: Value) -> Task<Res<Value>> {
-        self.spawn(cx, method.into(), path.into(), query, Some(body), true)
+        self.spawn(cx, method.into(), path.into(), query, bytes(&body), true)
+    }
+
+    /// ファイルの中身をそのまま送る（POST）。失敗の答えも、答えの本文として返す。
+    pub fn send_bytes(&self, cx: &App, path: &str, query: String, body: Vec<u8>) -> Task<Res<Value>> {
+        self.spawn(cx, "POST".into(), path.into(), query, body, true)
     }
 
     /// 後で流す問い合わせを待っている印（写している間の引き直しなど）。落とすまで「読み込み中」に数える（撮影の道具が途中の画面を撮らない）。
@@ -158,6 +156,10 @@ impl Api {
         self.count.started.fetch_add(1, Ordering::SeqCst);
         Hold(self.count.clone())
     }
+}
+
+fn bytes(v: &Value) -> Vec<u8> {
+    serde_json::to_vec(v).unwrap_or_default()
 }
 
 #[cfg(test)]

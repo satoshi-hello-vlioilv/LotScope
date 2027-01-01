@@ -11,8 +11,9 @@
 // 5. アクセス権限の「見出しのタブ」（版 3.232.0）: 人の札・グループごとの升（全部 ✓／✕ n）・区分の升・人ごとの例外の札とメニュー・探す・絞る・畳む・まとめの数・知らせ
 // 6. 変換表（版 3.233.0）: 一覧（当て方ごと・同梱のままかの札）・当て方と足す列・入力と当てる列（列のあるデータの印）・判定の行の札・条件を直す欄・試した答えと当たった行・
 //    当てる列を選ぶ面（データごとの列と値の例）・取り込む前の違い・知らせ
-// 7. 確かめの窓（保存していない変更・削除・読めない行を消す）・押せる物の形の崩れ（vm_dump の layout）
-// 8. 焼いた答え program/tests/fixtures/gpui_vm_master.json（--bless で、Web と合ったときだけ書く。G8 で Web の画面を消しても残る）
+// 7. アプリの配布（版 3.237.0）: 置き場と「いつ確かめたか」・全員のマスタの置き場・流れの 3 段・渡すアドレス・版の行と手・置いている進み・置き場を変える欄と変えた後の形・知らせ
+// 8. 確かめの窓（保存していない変更・削除・読めない行を消す）・押せる物の形の崩れ（vm_dump の layout）
+// 9. 焼いた答え program/tests/fixtures/gpui_vm_master.json（--bless で、Web と合ったときだけ書く。G8 で Web の画面を消しても残る）
 // 保存・削除は場面の作り物の答え（answer:）で流す（場面のマスタは書き換えない）。全部合えば終了コード 0
 import os from "node:os";
 import { runActs } from "./gpui-acts.mjs";
@@ -51,6 +52,10 @@ const sel = (name) => {
   // マスタの置き場
   const sp = { spParent: "#mpParent", spName: "#mpName", spPick: "#mpForm .pp-open", spGo: "#mpGo", spFollow: '[data-pin="follow"]', spPublish: '[data-pin="publish"]', spChip: `.pp-chip[data-i="${v}"]` }[k];
   if (sp) return `${BOX} ${sp}`;
+  // アプリの配布
+  const rl = { rlChange: "#dzPlaceBtn", rlZip: "#dzZip", rlCopyPath: "#dzCopy", rlGive: `[data-dist="${v}"]`, rlDel: `[data-remove="${v}"]`, rlPush: "[data-rec-on],#masterSettings [data-rec-off]",
+    rlParent: "#dzPlParent", rlName: "#dzPlName", rlPick: "#dzPlaceBox .pp-open", rlGo: "#dzPlGo", rlCopy: "#dzPlCopy", rlChip: `#dzPlaceBox .pp-chip[data-i="${v}"]` }[k];
+  if (rl) return `${BOX} ${rl}`;
   const src = {
     pk: `[data-sh-pick="${v}"],${BOX} [data-eg-pick="${v}"],${BOX} [data-cv-pick="${v}"]`, pkNewIn: `[data-eg-newin="${v}"]`, pkTmpl: `[data-sh-tmpl="${v}"]`, pq: `[data-sh-eq="${v}"],${BOX} [data-eg-eq="${v}"]`, pa: i === "rdel" ? `[data-eg-rdel="${a}"]` : `.sh-seg[data-i="${a}"] [data-sh="${i}"]`,
     pf: k === "pf" && put.replace(/,/g, `,${BOX} `), pkNew: `[data-sh-new],${BOX} [data-eg-new],${BOX} [data-cv-new]`, pkAdd: `[data-sh-add],${BOX} [data-cv-radd]`, pkRule: "[data-eg-radd]", pkDel: `[data-sh-delete],${BOX} [data-eg-delete]`, pkSave: `[data-sh-save],${BOX} [data-eg-save],${BOX} [data-cv-save]`,
@@ -258,11 +263,39 @@ const spotOf = (page) => page.evaluate(() => {
     now: [t($(".mp-tag", box)), t($(".mp-where", box)), t($(".mp-now small", box))],
     pin: { dir: t($("code", pin)), off: pin.classList.contains("is-off"), tags: all(".m-chip", pin).map((c) => [t(c), c.title]), note: [t(none), none?.title || ""], acts: all("[data-pin]", pin).map((b) => words[b.dataset.pin]) },
     form: form && {
-      parent: $("#mpParent").value, name: $("#mpName").value, tree: all(".dz-t-root > li", form).map((r) => [own(r).replace(/^📁 /, ""), all("li", r).map((l) => [t(l).slice(0, -t($("em", l)).length || undefined).replace(/^📁 /, ""), t($("em", l))])]),
+      parent: $("#mpParent").value, name: $("#mpName").value, copy: false, inside: [], tree: all(".dz-t-root > li", form).map((r) => [own(r).replace(/^📁 /, ""), all("li", r).map((l) => [t(l).slice(0, -t($("em", l)).length || undefined).replace(/^📁 /, ""), t($("em", l))])]),
       say: t(state), go: $("#mpGo").disabled ? null : t($("#mpGo")), chips: all(".pp-chip", form).map((c) => [t($("code", c)), t($("small", c))]),
     },
     why: $(".mp-why", box) ? own($(".mp-why", box)) : null,
     hist: all(".mp-hist li", box).map((l) => [$("code", l) ? t($("code", l)) : "", t($("small", l))]), said: t($(".ps-result", box)) || null,
+  };
+});
+
+/** 今の「アプリの配布」の頁の字（GPUI の view/master/release.rs の rl_shown と同じ形） */
+const releaseOf = (page) => page.evaluate(() => {
+  const $ = (s, r = document) => r?.querySelector(s), all = (s, r = document) => (r ? [...r.querySelectorAll(s)] : []), t = (e) => (e ? e.textContent.trim().replace(/\s+/g, " ") : ""), own = (e) => t(e?.firstChild);
+  const box = $("#masterSettings"), where = $(".pin-2", box), bad = $(".dz-bad", box), fresh = t($(".dz-fresh", box)), form = $("#dzPlaceBox:not([hidden])", box), none = $("#dzNoPy:not([hidden])", box), busy = $("#dzProgress", box);
+  // 「マスタの置き場」の頁にも同じ形の帯がある
+  if ((!where && !bad) || $(".mp-page", box)) return null;
+  const words = { follow: "この PC をそろえる", publish: "この PC の置き場を配る" }, pin = $(".pin-masters .pin-line", box), lone = $(".pin-none", pin);
+  const flow = all(".dz-step", box).map((li) => {
+    const now = $(":scope > span", li), chip = t($(".m-chip", now));
+    return [t($(":scope > b", li)), t(now).slice(0, chip ? -chip.length : undefined).trim().replace("（版 3.3.0 までと同じ）", ""), t($(":scope > small", li)).replace(/T(\d\d:\d\d):\d\d/, " $1"), li.classList.contains("is-pending")];
+  });
+  const item = (li) => [own(li).replace(/^📁 ?/, "") || t($(":scope > b", li)), t($(":scope > em", li))], note = $(".pin-note", where);
+  return {
+    dir: where ? t($(":scope > .pin-line code", where)) : null, ok: !!where, why: bad ? t($(":scope > b", bad).nextSibling) : null, fresh, adjusted: !!note, change: !!$("#dzPlaceBtn", box),
+    pin: pin && { dir: t($("code", pin)), off: pin.classList.contains("is-off"), tags: all(".m-chip", pin).map((c) => [t(c), c.title]), note: [t(lone), lone?.title || ""], acts: all("[data-pin]", pin).map((b) => words[b.dataset.pin]) },
+    flow, pushed: !!$(".dz-step .c-rec", box), entry: $(".dz-new code", box) ? t($(".dz-new code", box)) : null, copied: t($("#dzCopy", box)) === "コピーしました", put: !!$("#dzZip", box),
+    busy: busy && [t($(".dz-ptitle", busy)).replace("・同梱の Python", ""), $(".is-indet", busy) ? null : parseFloat($(".dz-bar i", busy).style.width) / 100, t($(".dz-pmeta", busy))],
+    rows: all(".pz-table tbody tr", box).map((r) => [t($(".pz-ver", r)), r.classList.contains("is-live"), all("td:nth-child(2) .m-chip", r).map(t), t(r.cells[2]), t(r.cells[3]), t(r.cells[4]), all("button", r.cells[5]).map(t)]),
+    problems: all(".ps-hint", box).filter((e) => t(e).startsWith("読めない物")).flatMap((e) => [...e.childNodes].filter((c) => c.nodeType === 3).map((c) => t(c).replace(/^読めない物: /, ""))), stopped: none ? [t(none), none.title] : null,
+    form: form && {
+      parent: $("#dzPlParent").value, name: $("#dzPlName").value, copy: $("#dzPlCopy").checked, tree: all(".dz-t-root > li", form).map((r) => [own(r).replace(/^📁 /, ""), all(":scope > ul > li", r).map(item)]),
+      inside: all(".dz-t-new ul li", form).filter((l) => /^📁/.test(t(l))).map((l) => [own(l).replace(/^📁 /, ""), !!$("em", l)]), say: t($("#dzPlState")), go: $("#dzPlGo").disabled ? null : t($("#dzPlGo")),
+      chips: all(".pp-chip", form).map((c) => [t($("code", c)), t($("small", c))]),
+    },
+    said: $(".dz-put .ps-result", box) ? t($(".dz-put .ps-result", box)) : null,
   };
 });
 
@@ -357,6 +390,21 @@ const spotLike = (v, w) => {
   return { ...own(v), form: no ? { ...v.form, say: w.form.say } : v.form, said: no || !w.said ? null : v.said };
 };
 
+/** アプリの配布: 届かないときの置き場の道は GPUI だけが言う・参照の窓の説明は 1 段に収めた。結果の知らせは今の画面が言うときだけ、空白と改行を除いて比べる（置き場を変えるのを断られた言葉は、
+    今の画面は欄の下に出し、GPUI は頁の上の帯に出す）・置き場を写している間の行の手は、GPUI だけが引っ込める（写している途中に版を変えさせない） */
+const releaseLike = (v, w) => {
+  if (!v || !w) return v;
+  const no = v.said && w.form && !w.said, bare = (x) => (x == null ? x : x.replace(/\s+/g, ""));
+  const idle = v.form && !v.form.go && v.rows.length && v.rows.every((r) => !r[6].length);
+  // 消すのを確かめている行は、GPUI はその手だけを出す（隣の「この版に戻す」を押し間違えない）
+  const sure = (r) => { const one = r[6].filter((t) => t.startsWith("もう一度")); return one.length ? [...r.slice(0, 6), one] : r; };
+  const flow = v.flow.map(([a, b, ...r]) => [a, b.replace("配る版が決まるまでは、置き場の", "決まるまでは、"), ...r]);   // 1 段に収めた
+  return { ...v, flow, change: v.form ? w.change : v.change, rows: idle ? v.rows.map((r, i) => [...r.slice(0, 6), w.rows[i]?.[6]]) : v.rows.map(sure), dir: v.ok ? v.dir : null, said: w.said ? bare(v.said) : null, path: v.path && { ...v.path, note: "" }, form: v.form && { ...v.form, say: no ? bare(w.form.say) : bare(v.form.say) } };
+};
+
+/** 全員の置き場の札: この PC の道は見出しの帯に出ているので、GPUI は「別の置き場」とだけ言う */
+const apart = (v) => JSON.parse(JSON.stringify(v ?? null).replace(/この PC は別: 手元のみ/g, "この PC は手元のみ").replace(/この PC は別: [^"]*/g, "この PC だけ別"));
+
 /** 左の件数: 置き場を変えた直後、今の画面は開いた頁の件数しか出さない（GPUI は全部読み直して出す） */
 const navLike = (nav, w) => (w?.spot?.said ? nav.map((n, i) => (w.nav[i]?.[1] === "" ? [n[0], "", n[2]] : n)) : nav);
 
@@ -365,11 +413,12 @@ function gpuiOf({ master: m }) {
   if (m === undefined) return null;
   const list = m?.skips?.list?.map(([row, why, summary]) => `${row}行目${summary}設備マスタ・${why}`.replace(/\s+/g, ""));
   const keep = m && steady(m);
-  return { size: m?.page ? `（行 ${m.page.rows.length}）` : m?.pair ? (m.pair.more.equips ? `（設備 ${m.pair.more.equips.length}）` : `（行 ${m.pair.more.rows.length}）`) : m?.tabs ? `（段 ${m.tabs.rows.length}）` : m?.sources ? `（元 ${m.sources.groups.flatMap((g) => g.rows).length}）` : "", keep, fit: (web) => [web && { ...web, fleet: fleetLike(web.fleet, web.fleet), spot: spotLike(web.spot, web.spot), pair: web.pair?.more.expr === undefined ? web.pair : pairLike(web.pair) }, keep && { ...keep, sources: softHeads(web?.sources, likeWeb(keep.sources)), pair: pairLike(keep.pair), tabs: tabsLike(keep.tabs), fleet: fleetLike(keep.fleet, web?.fleet), spot: spotLike(keep.spot, web?.spot), nav: navLike(keep.nav, web), skips: list ? { ...m.skips, list } : m.skips }].map(histLike) };
+  return { size: m?.page ? `（行 ${m.page.rows.length}）` : m?.pair ? (m.pair.more.equips ? `（設備 ${m.pair.more.equips.length}）` : `（行 ${m.pair.more.rows.length}）`) : m?.tabs ? `（段 ${m.tabs.rows.length}）` : m?.sources ? `（元 ${m.sources.groups.flatMap((g) => g.rows).length}）` : "", keep, fit: (web) => [web && { ...web, fleet: fleetLike(web.fleet, web.fleet), spot: apart(spotLike(web.spot, web.spot)), release: apart(releaseLike(web.release, web.release)), pair: web.pair?.more.expr === undefined ? web.pair : pairLike(web.pair) }, keep && { ...keep, sources: softHeads(web?.sources, likeWeb(keep.sources)), pair: pairLike(keep.pair), tabs: tabsLike(keep.tabs), fleet: fleetLike(keep.fleet, web?.fleet), spot: spotLike(keep.spot, web?.spot), release: releaseLike(keep.release, web?.release), nav: navLike(keep.nav, web), skips: list ? { ...m.skips, list } : m.skips }].map(histLike) };
 }
 /** 打つ・押すのうち、今の画面だけの流し方: opt は選びの欄で選ぶ・right は右クリック・file は次に選ぶファイル */
 async function press(page, kind, rest, mine) {
   if (kind === "file") { const i = rest.indexOf("|"); mine.file = { name: rest.slice(0, i), mimeType: "application/json", buffer: Buffer.from(rest.slice(i + 1)) }; }
+  else if (rest === "rlZip") await page.setInputFiles(sel(rest), mine.file);
   else if (rest === "cvImport") { const [ask] = await Promise.all([page.waitForEvent("filechooser"), page.click(sel(rest))]); await ask.setFiles(mine.file); }
   else if (kind === "opt") { const i = rest.lastIndexOf("|"); await page.selectOption(sel(rest.slice(0, i)), rest.slice(i + 1)); }
   else if (kind === "agree") page.once("dialog", (d) => d.accept());   // 今の画面の確かめは confirm（次に出る 1 つに「はい」）
@@ -378,8 +427,8 @@ async function press(page, kind, rest, mine) {
   return true;
 }
 const both = async (page) => {
-  const m = await webOf(page), [sources, path, spot] = [await sourcesOf(page), await pathOf(page), await spotOf(page)];
+  const m = await webOf(page), [sources, path, spot, release] = [await sourcesOf(page), await pathOf(page), await spotOf(page), await releaseOf(page)];
   if (sources?.card) sources.card.path = path;
-  return m && steady({ ...m, sources, pair: (await pairOf(page)) || (await convOf(page)), hist: await histOf(page), tabs: await tabsOf(page), fleet: await fleetOf(page), spot: spot && { ...spot, path } });
+  return m && steady({ ...m, sources, pair: (await pairOf(page)) || (await convOf(page)), hist: await histOf(page), tabs: await tabsOf(page), fleet: await fleetOf(page), spot: spot && { ...spot, path }, release: release && { ...release, path } });
 };
 await runActs({ name: "master", what: "マスタ管理", sel, gpuiOf, webOf: both, press });
