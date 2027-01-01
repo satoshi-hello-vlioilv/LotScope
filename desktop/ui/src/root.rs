@@ -10,6 +10,7 @@ use crate::model::source::{Sources, Src};
 use crate::shot::{self, Ask, To};
 use crate::theme::{fs, pal, u};
 use crate::view::dash::{Dashboard, OpenList};
+use crate::view::Calc;
 use crate::view::{
     header,
     list::{Ev, ListView},
@@ -28,14 +29,21 @@ pub struct Frame {
     /// 見せている一覧の元（ダッシュボード・マスタの案内のときは空）
     at: String,
     pub dash: Entity<Dashboard>,
+    pub calc: Entity<Calc>,
     /// 一覧（元ごと。初めて開くときに作る。タブを行き来しても、検索・並べ替え・送った所はそのまま）
     lists: HashMap<String, Entity<ListView>>,
     /// どこにも焦点が無いときの置き場（キーを離した知らせを受ける）
     base: gpui::FocusHandle,
 }
 
+/// いま開いている画面の枠（場面の道具が、取り込みのように押す所の無い手を渡すのに使う）。
+pub struct Front(pub gpui::WeakEntity<Frame>);
+
+impl gpui::Global for Front {}
+
 impl Frame {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        cx.set_global(Front(cx.weak_entity()));
         let a = api(cx);
         let tasks = [
             a.get(cx, "/api/build", String::new()),
@@ -45,12 +53,12 @@ impl Frame {
             a.get(cx, "/api/ui-state", String::new()),
             a.get(cx, "/__desktop/install", String::new()),
         ];
-        cx.spawn(async move |this, cx| {
+        cx.spawn_in(window, async move |this, cx| {
             let mut got: Vec<Res<Value>> = Vec::new();
             for t in tasks {
                 got.push(t.await);
             }
-            let _ = this.update(cx, |me, cx| {
+            let _ = this.update_in(cx, |me, window, cx| {
                 let mut it = got.into_iter().map(Result::ok);
                 me.input = HeadIn {
                     build: it.next().flatten(),
@@ -61,10 +69,15 @@ impl Frame {
                     install: it.next().flatten(),
                 };
                 me.tell_lists(cx);
+                if let (Some(c), Some(ui)) = (&me.input.config, &me.input.ui_state) {
+                    me.calc.update(cx, |k, cx| k.boot(c, ui, window, cx));
+                }
                 cx.notify();
             });
         })
         .detach();
+        let calc = cx.new(|cx| Calc::new(window, cx));
+        cx.observe(&calc, |_, _, cx| cx.notify()).detach();
         let dash = cx.new(|cx| Dashboard::new(window, cx));
         cx.subscribe_in(&dash, window, |me, _, ev: &OpenList, window, cx| {
             let all = me.sources();
@@ -94,7 +107,7 @@ impl Frame {
             }
         })
         .detach();
-        Self { input: HeadIn::default(), selected: "dash".into(), at: String::new(), dash, lists: HashMap::new(), base: handle }
+        Self { input: HeadIn::default(), selected: "dash".into(), at: String::new(), dash, calc, lists: HashMap::new(), base: handle }
     }
 
     /// 画面かパネル 1 枚を画像に写す。
@@ -118,9 +131,9 @@ impl Frame {
         self.sources().open(screen, self.input.ui_state.as_ref().unwrap_or(&Value::Null))
     }
 
-    /// 開ける画面か（計算は、まだ移していない）。マスタが 1 つも無ければ案内を出す。
+    /// 開ける画面か。マスタが 1 つも無ければ案内を出す。
     fn can(&self, screen: &str) -> bool {
-        matches!(screen, "dash" | "mst") || self.target(screen).is_some()
+        matches!(screen, "dash" | "calc" | "mst") || self.target(screen).is_some()
     }
 
     /// 画面を替える（まだ移していない画面は替えない）。
@@ -133,6 +146,9 @@ impl Frame {
             return;
         }
         self.turn(String::new(), screen.into(), cx);
+        if screen == "calc" {
+            self.calc.update(cx, |k, cx| k.wake(window, cx));
+        }
         if screen == "dash" {
             self.dash.update(cx, |d, cx| {
                 if d.input.ui_state.as_mut().is_some_and(|ui| memo::catch_up(cx, ui)) {
@@ -229,12 +245,18 @@ impl Frame {
     pub fn head(&self) -> screen::Head {
         screen::head(&self.input)
     }
+
+    /// 見出し帯（計算の動きと、取り込んだロットも）。
+    fn head_now(&self, cx: &gpui::App) -> screen::Head {
+        let k = self.calc.read(cx);
+        screen::Head { status: k.status, lot: k.s.lot_no(), ..self.head() }
+    }
 }
 
 impl Render for Frame {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let w = window.viewport_size().width.as_f32();
-        let h = self.head();
+        let h = self.head_now(cx);
         let me = cx.entity().downgrade();
         let on_tab: header::OnTab = std::rc::Rc::new(move |s, window, cx| {
             let _ = me.update(cx, |me, cx| me.show(s, window, cx));
@@ -249,6 +271,7 @@ impl Render for Frame {
         };
         let body = match (self.selected.as_str(), self.list()) {
             (_, Some(l)) => l.clone().into_any_element(),
+            ("calc", _) => self.calc.clone().into_any_element(),
             ("mst", _) => crate::view::no_master().into_any_element(),
             _ => self.dash.clone().into_any_element(),
         };

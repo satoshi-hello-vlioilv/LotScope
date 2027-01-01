@@ -2,8 +2,11 @@
 
 pub mod abc;
 pub mod boards;
+mod calc;
 mod cardedit;
 mod colpanel;
+pub use calc::Calc;
+mod calctable;
 pub mod dash;
 pub mod dfilter;
 pub mod dnd;

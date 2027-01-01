@@ -179,6 +179,9 @@ pub fn saved(dir: &Path, scale: f32) -> serde_json::Value {
             let text = std::fs::read(p).expect("書き出したファイルを開けません");
             return serde_json::json!({"name": name, "json": serde_json::from_slice::<serde_json::Value>(&text).expect("JSON ではありません")});
         }
+        if name.ends_with(".csv") {
+            return serde_json::json!({"name": name, "text": std::fs::read_to_string(p).expect("書き出したファイルを開けません")});
+        }
         // 画像は、大きさ
         if name.ends_with(".png") {
             return serde_json::json!({"name": name, "image": logical(&std::fs::read(p).expect("書き出したファイルを開けません"), scale)});
@@ -336,6 +339,7 @@ fn shown(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, id: &str) -> R
 /// 「shift:名前」は Shift を、「ctrl:名前」は Ctrl を押したまま押す、「dbl:名前」は同じ所を 2 回続けて押す（2 回目は押した回数 2。今の画面の dblclick）、「hover:名前」は指を置くだけ（押さない。今の画面の hover）、
 /// 「drag:名前|dx,dy」は名前の真ん中を左ボタンで下げ、dx・dy 升（グリッドの升と間の大きさ。db-grid=<段の数> の置き場から出す）だけ引いて放す
 /// （段 G2c の編集: 見出しで動かす・四隅で大きさ。今の画面は mouse.down → move〈5 回に分けて〉→ up）
+/// 「lotdsp:ロット番号|道の言葉」は、LotDsp の画面の写しの見本（tests/fixtures）を計算の画面へ取り込む（押さない）
 /// 「clip:fail」は、この後クリップボードに画像を入れられない PC の形にする（押さない）
 /// 「file:名前|字」は、次に設定のファイルを選ぶ所で、この名前と中身のファイルを選んだことにする（押さない）
 pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str) -> Result<(), String> {
@@ -351,6 +355,15 @@ pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str
             }
             Ok(())
         });
+    }
+    // LotDsp の画面の写し（見本）を取り込む: lotdsp:ロット番号|読んだ道の言葉
+    if let Some((lot, via)) = step.strip_prefix("lotdsp:").and_then(|t| t.split_once('|')) {
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../program/tests/fixtures/lotdsp_progress_{lot}.html"));
+        let html = std::fs::read_to_string(&file).map_err(|e| format!("見本が読めません: {e}"))?;
+        let me = cx.update(|cx| cx.global::<ls_ui::root::Front>().0.upgrade()).ok_or("画面がありません")?;
+        cx.update(|cx| me.read(cx).calc.clone().update(cx, |k, cx| k.import(&html, lot, via, cx)));
+        let errors = settle(cx);
+        return if errors.is_empty() { Ok(()) } else { Err(errors.join(" / ")) };
     }
     // クリップボードに入れられない PC の形（画像のコピーが保存に替わる）
     if step == "clip:fail" {

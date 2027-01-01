@@ -1,0 +1,33 @@
+{
+ "//": "gpui-calc-check.mjs が両方の画面で流す筋書き（1 行に 1 本）。手順の名は scene.rs の click と同じ",
+ "sizes": ["1728x1152", "1536x864", "1280x720"],
+ "acts": [
+  {"name": "起こした形", "steps": ["tab=calc"]},
+  {"name": "取り込む", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本"]},
+  {"name": "取り込んで汚れの位置を入れる", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73"]},
+  {"name": "汚れの間隔が合う工程", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=664.6"]},
+  {"name": "知らせの中身を開く", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "calc-note"]},
+  {"name": "ピッチ計算の表", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "view=pitch"]},
+  {"name": "ピッチを替える", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "view=pitch", "type:pitch=1570", "type:tolerance=8"]},
+  {"name": "空き行を開く", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "fold-btn"]},
+  {"name": "空き行を開いて畳む", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "fold-btn", "fold-btn"]},
+  {"name": "発見設備を手で替える", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "pick:foundEquipment|5:L-2"]},
+  {"name": "板厚を打つ", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "type:cx-cell=3:thickness=2.5"]},
+  {"name": "板厚を消す", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "type:cx-cell=9:thickness="]},
+  {"name": "自動の値を手の値に替える", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "type:cx-cell=5:off_back_m=10", "type:cx-cell=8:inner_diameter_mm=508", "key:tab"], "web": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "type:cx-cell=5:off_back_m=10", "type:cx-cell=8:inner_diameter_mm=508", "key:tab", "type:tolerance=5"], "why": "今の画面は打っていた欄を描き直さず、札と説明が前のまま残る。ほかの欄を同じ値で打って計算し直した後の形と比べる"},
+  {"name": "手の値を消して自動に戻す", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:cx-cell=8:inner_diameter_mm=508", "type:cx-cell=8:inner_diameter_mm=", "key:tab"], "web": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:cx-cell=8:inner_diameter_mm=508", "type:cx-cell=8:inner_diameter_mm=", "key:tab", "type:tolerance=5"], "why": "今の画面は打っていた欄を描き直さず、札と説明が前のまま残る。ほかの欄を同じ値で打って計算し直した後の形と比べる"},
+  {"name": "巻出を下に替える", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "pick:cx-cell=8:unwind|下"]},
+  {"name": "巻取を手で決める", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "pick:cx-cell=8:rewind_master|下"]},
+  {"name": "設備名を手で打って計算する", "steps": ["tab=calc", "type:cx-cell=1:equipment=L-1", "type:cx-cell=1:thickness=1.2", "type:cx-cell=1:width=1200", "type:cx-cell=1:weight=6000"]},
+  {"name": "最後の設備名を消す", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:cx-cell=10:equipment="]},
+  {"name": "列表示の面", "steps": ["tab=calc", "colBtn"]},
+  {"name": "列を出す・隠す", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "colBtn", "cp-on=weight", "cp-on=off_front_m"]},
+  {"name": "列を ▼ で動かす", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "colBtn", "cp-down=thickness"]},
+  {"name": "列の並びを元に戻す", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "colBtn", "cp-down=thickness", "cp-reset"]},
+  {"name": "面の行を引いて動かす", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "colBtn", "dnd:cp-grip=thickness>cp-row=weight|low"]},
+  {"name": "見出しを引いて列を動かす", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "dnd:cx-head=thickness>cx-head=weight|right"]},
+  {"name": "まとまりをまたいでは動かない", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "dnd:cx-head=thickness>cx-head=unwind|left"]},
+  {"name": "CSV に出す", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "exportCsv"]},
+  {"name": "ほかのタブへ行って戻る", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "tab=dash", "tab=calc"]}
+ ]
+}

@@ -27,6 +27,29 @@ pub struct HeadIn {
     pub install: Option<Value>,
 }
 
+/// 見出し帯の動きの札。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Status {
+    #[default]
+    Idle,
+    Busy,
+    Done,
+    Took,
+    Error,
+}
+
+impl Status {
+    pub fn word(self) -> &'static str {
+        match self {
+            Status::Idle => "待機中",
+            Status::Busy => "計算中",
+            Status::Done => "解析完了",
+            Status::Took => "取込完了",
+            Status::Error => "エラー",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Head {
     pub name: String,
@@ -43,6 +66,12 @@ pub struct Head {
     pub master: bool,
     /// 「アプリ」の点（ショートカットが欠けている。「今後たずねない」にした人には出さない。今の画面の app.js の paintAppDot）
     pub app_dot: bool,
+    /// 計算の動きの札
+    #[serde(skip)]
+    pub status: Status,
+    /// いま取り込んでいるロット（計算のタブに添える）
+    #[serde(skip)]
+    pub lot: String,
 }
 
 pub fn head(i: &HeadIn) -> Head {
@@ -67,6 +96,8 @@ pub fn head(i: &HeadIn) -> Head {
         role_name,
         master: me.is_none_or(|m| m["canOpenMaster"].as_bool() != Some(false)),
         app_dot: i.install.as_ref().is_some_and(|v| shortcut_missing(v) && v["shortcut"]["declined"].as_bool() != Some(true)),
+        status: Status::Idle,
+        lot: String::new(),
     }
 }
 

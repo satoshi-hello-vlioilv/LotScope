@@ -105,6 +105,7 @@
 - `formula-builder-check.mjs`: 式ビルダーで組み立てた物が、式の決まりで
 - `formula-parity.mjs`（版 3.38.0）: 画面の式の答えを出す。
 - `formula-regex-js.mjs`（版 3.113.0）: 式の正規表現を画面の JavaScriptが読めるか。
+- `gpui-calc-check.mjs`（版 3.226.0）: GPUI の転写・ピッチ計算の見せる値を、今の Web の画面の DOM の字と突き合わせる。
 - `gpui-list-check.mjs`（版 3.199.0）: GPUI の一覧の見せる値を、今の Web の画面の DOM の字と突き合わせる。
 - `gpui-vm-check.mjs`（版 3.156.0）: GPUI の画面の見せる値を、今の Web の画面の DOM の字と突き合わせる。
 - `js-coverage-check.mjs`（版 3.146.0）: 画面の JS の通りを測る道具 js-coverage.mjs が、枝の通った・通らないを正しく取り、取り方の崩れを見つけるか。

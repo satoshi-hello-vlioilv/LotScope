@@ -248,12 +248,16 @@ pub fn wrong(cx: &mut App, words: String) {
 
 /// 設定を JSON のファイルに書き出す（すぐ終わるので、途中の知らせは出さない）。
 pub fn settings(cx: &mut App, kind: &str, items: &[Value], name: &str) {
+    text(cx, name, setfile::write(kind, items, &chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)));
+}
+
+/// 字のファイル（CSV）を書き出す（すぐ終わるので、途中の知らせは出さない）。
+pub fn text(cx: &mut App, name: &str, text: String) {
     if busy(cx) {
         return;
     }
     cx.global_mut::<Saving>().turn += 1;
     let (turn, name) = (cx.global::<Saving>().turn, safe(name));
-    let text = setfile::write(kind, items, &chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true));
     let hold = crate::api::api(cx).hold();
     cx.spawn(async move |cx| {
         place(cx, turn, name, Ok(text.into_bytes())).await;

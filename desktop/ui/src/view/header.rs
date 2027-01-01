@@ -1,11 +1,11 @@
 //! 見出し帯（今の画面の header: 名前と版・タブ・状態の札・自分の札・マスタ管理・アプリ・終了）。寸法と色は app.css・lotlist.css と同じ。
 //! タブが帯に入りきらないときは、今の画面の fitTabs と同じ順に詰める（そのまま → 詰めた形 → 後ろのタブを「ほか N ▾」へ）。
 
-use crate::model::screen::Head;
+use crate::model::screen::{Head, Status};
 use crate::model::tabs::{Role, Tab};
 use crate::probe::{self, Row};
 use crate::theme::{fs, head as hc, pal, u, HEADER_H};
-use crate::widgets::{hex, icon, text_w, white};
+use crate::widgets::{alpha, hex, icon, text_w, white};
 use gpui::prelude::*;
 use gpui::{div, linear_color_stop, linear_gradient, rgb, AnyElement, FontWeight, Window};
 
@@ -21,6 +21,9 @@ pub struct TabMetrics {
 /// 印の大きさと、印と字の間（lotlist.css の .screen-tab svg・gap）。
 const ICON: f32 = 15.;
 const ICON_GAP: f32 = 7.;
+/// 計算のタブに添えるロットの札: 名前との間と、左右の余白
+const LOT_GAP: f32 = 6.;
+const LOT_PAD: f32 = 8.;
 
 /// 窓の幅で変わる形（@media 1680・1440）と、詰めた形（is-tight）。
 pub fn metrics(win_w: f32, tight: bool) -> TabMetrics {
@@ -67,7 +70,7 @@ pub fn fit(avail: f32, win_w: f32, names: &[f32], selected: Option<usize>, more:
 
 /// 状態の札の字（データ元・接続・動き）。narrow（1440 以下）は「データ元: 」を消す。
 fn pills(h: &Head, narrow: bool) -> [String; 3] {
-    [if narrow { h.route.clone() } else { format!("データ元: {}", h.route) }, "接続 ●".into(), "待機中".into()]
+    [if narrow { h.route.clone() } else { format!("データ元: {}", h.route) }, "接続 ●".into(), h.status.word().into()]
 }
 
 /// 右の組の幅（状態の札・区切り・自分の札・マスタ管理・アプリ・終了と、その間）。
@@ -100,7 +103,10 @@ pub fn render(
     let badge_w = text_w(window, &ver, 11., true) + 14.;
     let brand_w = if narrow { name_w.max(badge_w) } else { (name_w + 8. + badge_w).max(text_w(window, &h.subtitle, 12., false)) };
     let avail = win_w - 2. * side - brand_w - right_w(window, h, narrow);
-    let names: Vec<f32> = h.tabs.iter().map(|t| text_w(window, &t.name, fs::MD, true)).collect();
+    // 計算のタブには、取り込んだロットの札が付く
+    let lot_w = if h.lot.is_empty() { 0. } else { LOT_GAP + 2. * LOT_PAD + text_w(window, &h.lot, fs::SM, true) };
+    let names: Vec<f32> =
+        h.tabs.iter().map(|t| text_w(window, &t.name, fs::MD, true) + if t.screen == "calc" { lot_w } else { 0. }).collect();
     let sel = h.tabs.iter().position(|t| t.screen == selected);
     let (tight, hidden) = fit(avail, win_w, &names, sel, |n| text_w(window, &format!("ほか {n} ▾"), fs::MD, true));
     let m = metrics(win_w, tight);
@@ -176,7 +182,11 @@ pub fn render(
         if t.renamed {
             d.child(div().max_w(u(fs::MD * 9.)).overflow_hidden().text_ellipsis().child(t.name.clone()))
         } else {
-            d.child(t.name.clone())
+            let lot = (t.screen == "calc" && !h.lot.is_empty()).then(|| {
+                let d = div().ml(u(LOT_GAP)).px(u(LOT_PAD)).rounded(u(999.)).text_size(u(fs::SM)).line_height(u(20.));
+                if on { d.bg(hex(hc::LOT_BG)).text_color(hex(pal::H_INPUT)) } else { d.bg(white(0.16)) }.child(h.lot.clone())
+            });
+            d.child(t.name.clone()).children(lot)
         }
     };
     let mut nav = Row::new(div().flex().items_end().h_full().gap(u(m.gap)).ml(u(m.margin)).mr_auto().flex_shrink(1.).min_w_0());
@@ -213,6 +223,14 @@ pub fn render(
         pill = match i {
             0 if h.paste => pill.bg(hex(pal::ACCENT)).text_color(hex(pal::ACCENT_INK)).rounded_l(u(999.)),
             1 => pill.text_color(hex(hc::CONN_OK)),
+            2 if h.status != Status::Idle => {
+                let pill = pill.rounded_r(u(999.));
+                match h.status {
+                    Status::Error => pill.bg(alpha(pal::DANGER, 0.5)).text_color(hex(pal::ON_FILL)),
+                    Status::Busy => pill.bg(hex(pal::ACCENT)).text_color(hex(pal::ACCENT_INK)),
+                    _ => pill.bg(alpha(pal::OK, 0.35)).text_color(hex(pal::ON_FILL)),
+                }
+            }
             _ => pill.text_color(hex(hc::INK)),
         };
         if i > 0 {

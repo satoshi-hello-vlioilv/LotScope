@@ -28,8 +28,12 @@ impl Global for Sync {}
 
 /// 覚えを書き替える: 手元の控え（ui_state）を直し、変わったときだけ送る予定に入れる。
 pub fn set(cx: &mut App, ui_state: &mut Value, name: &str, v: &Value) {
-    let text = serde_json::to_string(v).unwrap_or_default();
-    if ui_state["keys"][name].as_str() == Some(text.as_str()) {
+    set_text(cx, ui_state, name, &serde_json::to_string(v).unwrap_or_default());
+}
+
+/// 字のまま覚える名前（今の画面の setRaw。JSON の字にしない）。
+pub fn set_text(cx: &mut App, ui_state: &mut Value, name: &str, text: &str) {
+    if ui_state["keys"][name].as_str() == Some(text) {
         return;
     }
     if !ui_state.is_object() {
@@ -38,8 +42,8 @@ pub fn set(cx: &mut App, ui_state: &mut Value, name: &str, v: &Value) {
     if !ui_state["keys"].is_object() {
         ui_state["keys"] = Value::Object(Map::new());
     }
-    ui_state["keys"][name] = Value::String(text.clone());
-    touch(cx, name, Some(text));
+    ui_state["keys"][name] = Value::String(text.into());
+    touch(cx, name, Some(text.into()));
 }
 
 /// 手元の控えに、ほかの画面が書き替えた名前を写す（画面を見せるとき・読み終えたとき）。替わったら true。

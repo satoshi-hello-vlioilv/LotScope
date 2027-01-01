@@ -3,6 +3,8 @@
 //! 今の画面（Web）の DOM の字と突き合わせる（program/tools/gpui-vm-check.mjs）。
 
 pub mod abc;
+pub mod calc;
+pub mod calccol;
 pub mod cardedit;
 pub mod cardform;
 pub mod cards;
@@ -52,6 +54,7 @@ pub mod listview;
 pub mod long;
 pub mod look;
 pub mod lotflow;
+pub mod lotreport;
 pub mod ltkind;
 pub mod made;
 pub mod menu;
