@@ -24,6 +24,7 @@ pub mod colpanel;
 pub mod column;
 pub mod compose;
 pub mod conv;
+pub mod convedit;
 pub mod dash;
 pub mod dfilter;
 pub mod dnd;

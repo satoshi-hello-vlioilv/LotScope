@@ -1,16 +1,20 @@
-//! 左で選び右で直すマスタ（勤務体系・設備グループ）: 一覧・直す欄・保存・削除。決まりは `model::shifts` と `model::egroups`。
+//! 左で選び右で直すマスタ（勤務体系・設備グループ・変換表）: 一覧・直す欄・保存・削除。決まりは `model::shifts`・`model::egroups`・`model::convedit`
+//! （変換表の直す欄を描くのは `conv`）。
 
 use super::sources::{said_box, Mood, Said};
 use super::*;
-use crate::model::{egroups as eg, shifts as sh};
+use crate::model::{convedit as ce, egroups as eg, shifts as sh};
 use crate::widgets::{
     dashed, drop_list, edit_field, find_field, ghost_btn, ghost_off, primary_btn, primary_btn_off, select_list, select_opt,
 };
 use gpui::{relative, FocusHandle, SharedString};
 use gpui_component::scroll::Scrollbar;
 
+mod conv;
+
 /// 左の一覧の幅。
-const SIDE: f32 = 240.;
+const SIDE: f32 = 236.;
+
 /// 欄の名の幅。
 const NAME: f32 = 110.;
 /// 段の高さ・送り棒の幅。
@@ -25,12 +29,14 @@ const DAY_NOTE: &str = "終わりが翌日になる区分で、0 時より後の
 enum Draft {
     Shift(sh::Draft),
     Group(eg::Draft),
+    Conv(Box<ce::Draft>),
 }
 
 impl Draft {
     fn of(t: Tab, v: &Value, set: &str) -> Self {
         match t {
             Tab::Shifts => Draft::Shift(sh::Draft::of(v)),
+            Tab::Conv => Draft::Conv(Box::new(ce::Draft::of(v))),
             _ => {
                 let g = eg::Draft::of(v);
                 Draft::Group(if g.id.is_none() { eg::Draft { set: set.into(), ..g } } else { g })
@@ -42,6 +48,7 @@ impl Draft {
         match self {
             Draft::Shift(d) => d.id,
             Draft::Group(d) => d.id,
+            Draft::Conv(d) => d.id,
         }
     }
 
@@ -49,6 +56,7 @@ impl Draft {
         match self {
             Draft::Shift(d) => &d.rev,
             Draft::Group(d) => &d.rev,
+            Draft::Conv(d) => &d.rev,
         }
     }
 
@@ -56,6 +64,7 @@ impl Draft {
         match self {
             Draft::Shift(d) => &d.name,
             Draft::Group(d) => &d.name,
+            Draft::Conv(d) => &d.name,
         }
     }
 
@@ -63,11 +72,12 @@ impl Draft {
         match (self, o) {
             (Draft::Shift(a), Draft::Shift(b)) => a.same(b),
             (Draft::Group(a), Draft::Group(b)) => a.same(b),
+            (Draft::Conv(a), Draft::Conv(b)) => a.same(b),
             _ => false,
         }
     }
 
-    /// 欄の値（欄の鍵は name・set・note・seg.番号.項・rule.番号）。
+    /// 欄の値（欄の鍵は name・set・note・seg.番号.項・rule.番号。変換表の鍵は ce::Draft::val）。
     fn val(&self, key: &str) -> String {
         let (head, i, part) = split(key);
         match self {
@@ -83,6 +93,7 @@ impl Draft {
                 "note" => d.note.clone(),
                 _ => d.name.clone(),
             },
+            Draft::Conv(d) => d.val((head, i, part)),
         }
     }
 
@@ -108,6 +119,7 @@ impl Draft {
                 "note" => d.note = v,
                 _ => d.name = v,
             },
+            Draft::Conv(d) => d.set((head, i, part), v),
         }
     }
 }
@@ -139,9 +151,11 @@ pub(super) struct Pair {
     pick: Option<String>,
     shut: Option<String>,
     next: Option<Next>,
-    jump: Option<&'static str>,
+    jump: Option<String>,
     roll: ScrollHandle,
     side: ScrollHandle,
+    /// 変換表だけの物（履歴・データの列・試す値・取り込む前の並び）
+    cv: conv::Extra,
 }
 
 impl Pair {
@@ -164,6 +178,7 @@ impl Pair {
         (self.now, self.pick, self.said) = (None, None, None);
         self.find.clear();
         self.ins.clear();
+        self.cv.close();
     }
 
     pub(super) fn say(&mut self, mood: Mood, words: impl Into<String>) {
@@ -174,11 +189,15 @@ impl Pair {
         let d = Draft::of(t, v, set);
         (self.now, self.pick) = (Some((d.clone(), d)), None);
         self.ins.retain(|k, _| k == "find");
+        self.cv.fresh();
     }
 
     /// 並びの変わった欄を作り直す。
     fn stale(&mut self, head: &str) {
         self.ins.retain(|k, _| !k.starts_with(head));
+        if head == "out." {
+            self.cv.outs.clear();
+        }
         self.pick = None;
     }
 
@@ -195,19 +214,37 @@ impl Pair {
             _ => None,
         }
     }
+
+    fn conv(&mut self) -> Option<&mut ce::Draft> {
+        match self.now.as_mut()? {
+            (Draft::Conv(d), _) => Some(d),
+            _ => None,
+        }
+    }
 }
 
 /// マスタの名と、まだ名の無い新しい物の名。
 fn words(t: Tab) -> (&'static str, &'static str) {
     match t {
         Tab::Shifts => ("勤務体系", "新しい勤務体系"),
+        Tab::Conv => ("変換表", "新しい表"),
         _ => ("設備グループ", "新しいグループ"),
+    }
+}
+
+/// 1 つの物の呼び方（勤務体系・グループ・表）。
+fn noun(t: Tab) -> &'static str {
+    match t {
+        Tab::Shifts => "勤務体系",
+        Tab::Conv => "表",
+        _ => "グループ",
     }
 }
 
 fn path(t: Tab) -> &'static str {
     match t {
         Tab::Shifts => "/api/masters/shifts",
+        Tab::Conv => "/api/masters/conversions",
         _ => "/api/masters/equipgroups",
     }
 }
@@ -220,6 +257,9 @@ impl Master {
     }
 
     pub(super) fn pair_load(&mut self, t: Tab, cx: &mut Cx) {
+        if t == Tab::Conv {
+            self.conv_load(cx);
+        }
         let task = api(cx).get(cx, path(t), String::new());
         cx.spawn(async move |this, cx| {
             let got = task.await;
@@ -248,14 +288,18 @@ impl Master {
         if matches!(&self.pair.now, Some((x, _)) if x.id().is_none()) && self.sel.is_none() {
             return;
         }
-        let one = items.iter().find(|x| self.sel.is_some() && x["id"].as_i64() == self.sel).or(items.first()).cloned();
+        let one = items.iter().find(|x| self.sel.is_some() && x["id"].as_i64() == self.sel).or_else(|| {
+            // 変換表は、いちばん使う判定表から見せる（今の画面と同じ）
+            items.iter().find(|x| t == Tab::Conv && x["name"] == "管理分類")
+        });
+        let one = one.or(items.first()).cloned();
         let one = one.unwrap_or(Value::Null);
         self.sel = one["id"].as_i64();
         self.pair.show(t, &one, "");
     }
 
     pub(super) fn pair_what(&self) -> String {
-        let to = if self.tab == Tab::Shifts { "勤務体系" } else { "グループ" };
+        let to = noun(self.tab);
         match self.pair.next {
             Some(Next::New(_)) => format!("新しい{to}を足す"),
             _ => format!("ほかの{to}へ移る"),
@@ -280,7 +324,7 @@ impl Master {
             Next::New(set) => {
                 self.sel = None;
                 self.pair.show(self.tab, &Value::Null, &set);
-                self.pair.jump = Some(if self.tab == Tab::Groups && set.is_empty() { "set" } else { "name" });
+                self.pair.jump = Some(if self.tab == Tab::Groups && set.is_empty() { "set" } else { "name" }.into());
             }
         }
     }
@@ -290,8 +334,12 @@ impl Master {
     fn pair_set(&mut self, key: &str, v: String, cx: &mut Cx) {
         if key == "find" {
             self.pair.find = v;
+        } else if self.pair.cv.set(key, &v) {
         } else if let Some((d, _)) = &mut self.pair.now {
             d.set(key, v);
+        }
+        if key.ends_with(".type") {
+            self.pair.stale("try."); // 比べ方を替えたら、試す欄の薄い字（値・数）も替える
         }
         cx.notify();
     }
@@ -300,7 +348,7 @@ impl Master {
         match &mut self.pair.now {
             Some((Draft::Shift(d), _)) => sh::flip(&mut d.equipment, name),
             Some((Draft::Group(d), _)) => d.tap(name),
-            None => {}
+            _ => {}
         }
         cx.notify();
     }
@@ -310,7 +358,7 @@ impl Master {
         match &self.pair.now {
             Some((Draft::Shift(d), _)) => sh::names(all, &d.equipment),
             Some((Draft::Group(d), _)) => sh::names(all, &d.equipment),
-            None => Vec::new(),
+            _ => Vec::new(),
         }
     }
 
@@ -320,6 +368,10 @@ impl Master {
         if self.saving || !self.pair_can() {
             return;
         }
+        if let Some(d) = self.pair.conv() {
+            d.shut();
+            self.pair.stale("t.");
+        }
         let (t, names) = (self.tab, self.names());
         let Some((d, _)) = &self.pair.now else { return };
         let (body, done) = match d {
@@ -328,6 +380,8 @@ impl Master {
                 (s.body(day), sh::saved(s))
             }
             Draft::Group(g) => (g.body(), g.saved(&names)),
+            // ほかの表の数は、答えで分かる
+            Draft::Conv(d) => (d.body(), String::new()),
         };
         let send = match d.id() {
             Some(id) => ("PUT", format!("{}/{id}", path(t)), String::new(), body),
@@ -339,6 +393,7 @@ impl Master {
                 return me.unsaved(cx);
             }
             me.sel = me.sel.or(got["created"].as_i64());
+            let done = if t == Tab::Conv { me.conv_saved(&got) } else { done };
             me.pair_done(done, cx);
             if let Some(go) = go {
                 me.go(go, cx);
@@ -351,8 +406,8 @@ impl Master {
     fn pair_bad(&mut self, got: &Value, cx: &mut Cx) -> bool {
         let Some(e) = got["error"].as_str().filter(|e| !e.is_empty()) else { return false };
         if got["kind"] == "conflict" {
-            let what = if self.tab == Tab::Shifts { "この勤務体系" } else { "このグループ" };
-            self.pair.say(Mood::Bad, format!("開いたあとに、ほかの PC が{what}を直しました。読み直したので、もう一度直してください。"));
+            let what = if self.tab == Tab::Conv { "変換表" } else { noun(self.tab) };
+            self.pair.say(Mood::Bad, format!("開いたあとに、ほかの PC がこの{what}を直しました。読み直したので、もう一度直してください。"));
             self.pair.now = None;
             self.reload(cx);
         } else {
@@ -372,9 +427,15 @@ impl Master {
         let Some((d, _)) = &self.pair.now else { return };
         let (title, yes) = match self.tab {
             Tab::Shifts => ("勤務体系を消しますか", "この勤務体系を消す"),
+            Tab::Conv => ("変換表を消しますか", "この表を消す"),
             _ => ("設備グループを消しますか", "このグループを消す"),
         };
-        let words = format!("{}「{}」を消します。よろしいですか？", words(self.tab).0, d.name());
+        let used = if self.tab == Tab::Conv {
+            format!("この表を使う列（conv('{}', …)）は空になります。", d.name())
+        } else {
+            String::new()
+        };
+        let words = format!("{}「{}」を消します。{used}よろしいですか？", words(self.tab).0, d.name());
         self.sure(title, words, yes, Sure::Pair, cx);
     }
 
@@ -385,7 +446,8 @@ impl Master {
         let then = move |me: &mut Self, got: Value, cx: &mut Cx| {
             if !me.pair_bad(&got, cx) {
                 me.sel = None;
-                me.pair_done(format!("✓ 「{name}」を消しました"), cx);
+                let kept = if me.conv_kept() { "（消す前の形は履歴に残しました）" } else { "" };
+                me.pair_done(format!("✓ 「{name}」を消しました{kept}"), cx);
             }
         };
         self.push(send, "削除", then, cx);
@@ -415,13 +477,19 @@ impl Master {
                 want.extend([("set", "例: ライン別"), ("name", "例: CR ライン"), ("note", "")].map(|(k, t)| (k.to_string(), t)));
                 want.extend((0..d.rules.len()).map(|i| (format!("rule.{i}"), "例: L-")));
             }
+            Draft::Conv(d) => want.extend(conv::want(d)),
         }
-        let want = want.into_iter().filter(|_| can).chain((self.tab == Tab::Groups).then(|| ("find".to_string(), "設備を探す")));
+        let mut want: Vec<_> = want.into_iter().filter(|_| can).collect();
+        match d {
+            Draft::Group(_) => want.push(("find".into(), "設備を探す")),
+            Draft::Conv(d) => want.extend(self.pair.cv.want(d, self.pair.pick.as_deref())),
+            _ => {}
+        }
         for (key, eg) in want {
             if self.pair.ins.contains_key(&key) {
                 continue;
             }
-            let v = if key == "find" { self.pair.find.clone() } else { d.val(&key) };
+            let v = if key == "find" { self.pair.find.clone() } else { self.pair.cv.val(&key).unwrap_or_else(|| d.val(&key)) };
             let st = cx.new(|cx| InputState::new(window, cx).placeholder(eg).default_value(v));
             let to = key.clone();
             cx.subscribe_in(&st, window, move |me: &mut Self, st, ev: &InputEvent, window, cx| match ev {
@@ -430,6 +498,7 @@ impl Master {
                     me.pair_set(&to, v, cx);
                 }
                 InputEvent::PressEnter { secondary: true, .. } => me.pair_save(None, cx),
+                InputEvent::PressEnter { .. } if to == "own" => me.conv_own(cx),
                 // 打ち終えた時刻は、そろえた形で見せる
                 InputEvent::Blur | InputEvent::PressEnter { .. } if to.starts_with("seg.") => {
                     let Some(v) = me.pair.now.as_ref().map(|x| x.0.val(&to)) else { return };
@@ -444,7 +513,8 @@ impl Master {
             .detach();
             self.pair.ins.insert(key, st);
         }
-        if let Some(st) = self.pair.jump.take().and_then(|k| self.pair.ins.get(k)) {
+        self.conv_dress(can, window, cx);
+        if let Some(st) = self.pair.jump.take().and_then(|k| self.pair.ins.get(&k)) {
             st.read(cx).focus_handle(cx).focus(window, cx);
         }
     }
@@ -463,12 +533,13 @@ impl Master {
         let side = self.pair_side(d, cx);
         let card = self.pair_card(d, w - 36. - SIDE - 14., window, cx);
         let card = div().flex().flex_col().flex_1().min_w_0().h_full().child(card);
-        page.child(lead).children(said).child(div().flex().flex_1().min_h_0().gap(u(14.)).child(side).child(card))
+        let come = self.conv_incoming(d, cx);
+        page.child(lead).children(said).children(come).child(div().flex().flex_1().min_h_0().gap(u(14.)).child(side).child(card))
     }
 
     fn pair_side(&self, d: &Value, cx: &mut Cx) -> Div {
         let can = self.pair_can();
-        let (kind, _) = words(self.tab);
+        let (kind, d_io) = (words(self.tab).0, d);
         let mut r = Row::new(div().flex().flex_col().gap(u(6.)));
         let add = |t: String, id: SharedString, set: String, cx: &mut Cx| -> (Btn, Option<SharedString>) {
             let b = dashed(&t, true).h(u(28.)).text_size(u(fs::SM)).id(id.clone()).cursor_pointer();
@@ -479,13 +550,18 @@ impl Master {
             let items = d["items"].as_array().map_or(&[][..], Vec::as_slice);
             for p in items {
                 let (id, name, more) = sh::line(p);
-                r = r.children([self.pair_line((id, name, more, None), cx)]);
+                r = r.children([self.pair_line((id, name, more, None), None, cx)]);
             }
             if items.is_empty() {
                 r = r.child(none("まだありません。右のテンプレートから作れます。"), None);
             }
             if can {
                 r = r.children([add("＋ 勤務体系を足す".into(), "pkNew".into(), String::new(), cx)]);
+            }
+        } else if self.tab == Tab::Conv {
+            r = self.conv_lines(d, r, cx);
+            if can {
+                r = r.children([add("＋ 変換表を足す".into(), "pkNew".into(), String::new(), cx)]);
             }
         } else {
             let sets = eg::lines(d);
@@ -496,7 +572,7 @@ impl Master {
                 let t = div().px(u(2.)).pt(u(2.)).text_size(u(fs::SM)).font_weight(FontWeight::EXTRA_BOLD).text_color(hex(pal::H_META));
                 r = r.child(t.child(line(set.clone())), None);
                 for g in groups {
-                    r = r.children([self.pair_line(g, cx)]);
+                    r = r.children([self.pair_line(g, None, cx)]);
                 }
                 if can {
                     let b = add(format!("＋ 「{set}」にグループを足す"), probe::id("pkNewIn", Some(&set)), set, cx);
@@ -510,11 +586,20 @@ impl Master {
         let head = div().flex_none().mb(u(6.)).text_size(u(fs::SM)).font_weight(FontWeight::BOLD).text_color(hex(pal::MUTED));
         let list = div().id("pk-side").flex().flex_col().min_h_0().overflow_y_scroll().track_scroll(&self.pair.side).child(r.done());
         let d = div().flex().flex_col().min_h_0().p(u(10.)).rounded(u(10.)).border_1().border_color(hex(pal::LINE));
-        let d = d.bg(hex(pal::SURFACE_2)).child(head.child(format!("登録済みの{kind}"))).child(list);
+        let d = d.bg(hex(pal::SURFACE_2)).children(self.conv_io(d_io, cx)).child(head.child(format!("登録済みの{kind}")));
+        let bar = crate::view::calctable::skin(Scrollbar::vertical(&self.pair.side).id("pk-sidebar"), pal::SURFACE_2);
+        let bar = div().absolute().top_0().bottom_0().right_0().w(u(ROLL)).child(bar);
+        let d = d.child(div().relative().flex().flex_col().min_h_0().mr(u(-ROLL)).child(list.pr(u(ROLL + 2.))).child(bar));
         div().flex().flex_col().flex_none().w(u(SIDE)).h_full().child(d)
     }
 
-    fn pair_line(&self, (id, name, more, n): (i64, String, String, Option<usize>), cx: &mut Cx) -> (Btn, Option<SharedString>) {
+    /// 一覧の 1 つ（mark: 名の右の札）。
+    fn pair_line(
+        &self,
+        (id, name, more, n): (i64, String, String, Option<usize>),
+        mark: Option<Btn>,
+        cx: &mut Cx,
+    ) -> (Btn, Option<SharedString>) {
         let on = self.sel == Some(id);
         let key = probe::id("pk", Some(&id.to_string()));
         let n = n.map(|n| div().flex_none().text_color(hex(pal::H_INPUT)).font_weight(FontWeight::BOLD).child(format!("{n} 設備")));
@@ -525,7 +610,9 @@ impl Master {
         } else {
             b.border_color(hex(pal::LINE)).bg(hex(pal::SURFACE)).hover(|s| s.border_color(hex(pal::H_INPUT)))
         };
-        let b = b.child(line(name).font_weight(FontWeight::BOLD)).child(small);
+        let name =
+            div().flex().items_baseline().justify_between().gap(u(6.)).child(line(name).font_weight(FontWeight::BOLD)).children(mark);
+        let b = b.child(name).child(small);
         let b = tip(b, more).on_click(cx.listener(move |me, _, _, cx| {
             if me.sel != Some(id) {
                 me.pair_to(Next::Row(id), cx);
@@ -536,7 +623,7 @@ impl Master {
 
     fn pair_card(&self, d: &Value, w: f32, window: &mut Window, cx: &mut Cx) -> Div {
         let Some((now, _)) = &self.pair.now else { return div() };
-        let what = if self.tab == Tab::Shifts { "体系" } else { "グループ" };
+        let what = if self.tab == Tab::Shifts { "体系" } else { noun(self.tab) };
         let head = div().flex().items_center().min_w_0().flex_1().gap(u(8.)).text_size(u(fs::MD)).text_color(hex(pal::MUTED));
         let bold = |t: String| line(t).font_weight(FontWeight::BOLD).text_color(hex(pal::INK));
         let head = match now.id() {
@@ -544,6 +631,7 @@ impl Master {
             None => head.child(bold(words(self.tab).1.into())),
         };
         let can = self.pair_can();
+        let head = if let Draft::Conv(c) = now { self.conv_name(c, window, cx) } else { head };
         let mut top = Row::new(div().flex().flex_none().items_center().gap(u(4.)).min_h(u(28.))).child(head, None);
         if let (Tab::Shifts, true, Some(list)) = (self.tab, can, d["templates"].as_array()) {
             top = top.child(div().flex_none().mr(u(4.)).text_size(u(fs::SM)).text_color(hex(pal::MUTED)).child("テンプレート:"), None);
@@ -551,17 +639,30 @@ impl Master {
                 top = top.children([self.pair_template(i, t, cx)]);
             }
         }
-        let inner = w - 34.;
+        top = top.children(self.conv_tools(now.id(), cx));
+        let inner = w - 26.;
         let form = div().flex().flex_col().gap(u(12.)).pr(u(ROLL)).child(top.done());
-        let form = match now {
-            Draft::Shift(s) => self.shift_form(form, s, inner - ROLL, window, cx),
-            Draft::Group(g) => self.group_form(form, d, g, window, cx),
+        let (form, stuck) = match now {
+            Draft::Shift(s) => (vec![self.shift_form(form, s, inner - ROLL, window, cx)], None),
+            Draft::Group(g) => (vec![self.group_form(form, d, g, window, cx)], None),
+            Draft::Conv(c) => self.conv_form(form, d, c, inner - ROLL, window, cx),
         };
-        let form = div().id("pk-form").flex().flex_col().min_h_0().overflow_y_scroll().track_scroll(&self.pair.roll).child(form);
+        let picking = self.conv_open().is_some();
+        let form = div().id("pk-form").flex().flex_col().min_h_0().overflow_y_scroll().track_scroll(&self.pair.roll).children(form);
         let bar = crate::view::calctable::skin(Scrollbar::vertical(&self.pair.roll).id("pk-roll"), pal::SURFACE);
         let bar = div().absolute().top_0().bottom_0().right_0().w(u(ROLL)).child(bar);
-        let form = div().relative().flex().flex_col().min_h_0().child(form).child(bar);
-        let card = div().relative().flex().flex_col().min_h_0().pl(u(18.)).pr(u(6.)).pt(u(12.)).rounded(u(10.)).border_1();
+        let form = div().relative().flex().flex_col().flex_1().min_h_0().child(form).children(stuck).children((!picking).then_some(bar));
+        let card = div()
+            .relative()
+            .flex()
+            .flex_col()
+            .min_h_0()
+            .when(picking, Styled::h_full)
+            .pl(u(18.))
+            .pr(u(6.))
+            .pt(u(12.))
+            .rounded(u(10.))
+            .border_1();
         let card = card.border_color(hex(pal::LINE)).bg(hex(pal::SURFACE));
         let edge = div().absolute().left(u(-1.)).top(u(10.)).bottom(u(10.)).w(u(4.)).rounded(u(2.)).bg(hex(pal::H_INPUT));
         card.child(edge).child(form).child(self.pair_foot(now, cx))
@@ -854,9 +955,11 @@ impl Master {
         }
         let (down, busy) = (self.down(), self.saving);
         if now.id().is_some() {
-            let t = if self.tab == Tab::Shifts { "この勤務体系を消す" } else { "このグループを消す" };
+            // 面を送って名の欄が隠れても、どれを直しているかが分かるように、名で言う
+            let name = self.pair.now.as_ref().map_or(now.name(), |n| n.1.name());
+            let t = format!("「{}」を消す", crate::model::xlsx::cut(name, 16));
             let b = if down {
-                tip(ghost_off(t).id("pkDel"), super::rows::DOWN)
+                tip(ghost_off(t.clone()).id("pkDel"), super::rows::DOWN)
             } else {
                 let b = ghost_btn(t).text_color(hex(pal::DANGER)).border_color(hex(pal::DANGER_LINE)).id("pkDel").cursor_pointer();
                 tip(b.on_click(cx.listener(|me, _, _, cx| me.pair_ask(cx))), "確かめてから消します")
@@ -870,6 +973,7 @@ impl Master {
                     *now = was.clone();
                 }
                 me.pair.ins.clear();
+                me.pair.cv.outs.clear();
                 me.pair.said = None;
                 cx.notify();
             }));
@@ -916,6 +1020,7 @@ impl Master {
                 let (a, b) = g.total(&names);
                 json!({"list": sets, "set": g.set, "note": g.note, "rules": rules, "sum": format!("{a}{b}"), "equips": chips})
             }
+            Draft::Conv(c) => self.conv_shown(data, c),
         };
         json!({"base": base, "more": more})
     }
@@ -1002,6 +1107,7 @@ fn day_bar(segs: &[sh::Seg], w: f32) -> Div {
 
 fn lead(t: Tab) -> &'static str {
     match t {
+        Tab::Conv => "上から順に見て、最初に当たった行の値を出します（行の中は「かつ」、セルの中は「または」）。直すと、全員の一覧にすぐ効きます。",
         Tab::Shifts => "直の時間帯を決めると、作業実績を「日＋直ごと」に数えられます（作業開始の時刻が入る直で数えます）。設備を選んだ体系は、その設備では全設備共通の体系より先に使います。",
         _ => "いくつかの設備を 1 つのグループにして、ダッシュボードで合算やグループごとの小計を出します（「出し方」の「グループ合算」、または行・列の「設備グループ」）。直すと、そのまとめ方を使うパネルにすぐ効きます。",
     }

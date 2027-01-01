@@ -9,8 +9,10 @@
 //    当たった数の字）・実績の設備（直すこと・数・行）・場所を選ぶ窓。写した時刻・更新の時刻・一時フォルダ・場面のポートは場面ごとに違うので、印に替えて比べる
 // 4. 勤務体系・設備グループ（版 3.231.0）: 一覧・欄の値・設備の札（入切・ルール・除く・説明）・24 時間の帯の位置・すき間と重なりの言葉・ルールごとの当たる設備・知らせ
 // 5. アクセス権限の「見出しのタブ」（版 3.232.0）: 人の札・グループごとの升（全部 ✓／✕ n）・区分の升・人ごとの例外の札とメニュー・探す・絞る・畳む・まとめの数・知らせ
-// 6. 確かめの窓（保存していない変更・削除・読めない行を消す）・押せる物の形の崩れ（vm_dump の layout）
-// 7. 焼いた答え program/tests/fixtures/gpui_vm_master.json（--bless で、Web と合ったときだけ書く。G8 で Web の画面を消しても残る）
+// 6. 変換表（版 3.233.0）: 一覧（当て方ごと・同梱のままかの札）・当て方と足す列・入力と当てる列（列のあるデータの印）・判定の行の札・条件を直す欄・試した答えと当たった行・
+//    当てる列を選ぶ面（データごとの列と値の例）・取り込む前の違い・知らせ
+// 7. 確かめの窓（保存していない変更・削除・読めない行を消す）・押せる物の形の崩れ（vm_dump の layout）
+// 8. 焼いた答え program/tests/fixtures/gpui_vm_master.json（--bless で、Web と合ったときだけ書く。G8 で Web の画面を消しても残る）
 // 保存・削除は場面の作り物の答え（answer:）で流す（場面のマスタは書き換えない）。全部合えば終了コード 0
 import os from "node:os";
 import { runActs } from "./gpui-acts.mjs";
@@ -21,10 +23,21 @@ const sel = (name) => {
   const field = () => (i === "c" ? `[data-sr-conn="${a}"]` : i !== "j" ? `[data-sr="${v}"]`
     : a === "0" && b === "with" ? '[data-jn-i="0"] [data-jn-with]' : "");
   // 勤務体系・設備グループ（左で選び右で直す頁）: pf は欄（name・set・note・find・seg.番号.項・rule.番号〈.op〉）、pa は行の印、pq は設備の札
-  const put = { name: "#shName:visible,#egName:visible", set: "#egSet", note: "#egNote", find: "#egSearch", seg: `.sh-seg[data-i="${a}"] .sh-${b}`, rule: `.eg-rule[data-i="${a}"] [data-eg-r${b === "op" ? "op" : "v"}]` }[i];
+  const put = { name: "#shName:visible,#egName:visible,#cvName:visible", set: "#egSet", note: "#egNote", find: "#egSearch", seg: `.sh-seg[data-i="${a}"] .sh-${b}`, rule: `.eg-rule[data-i="${a}"] [data-eg-r${b === "op" ? "op" : "v"}]` }[i];
+  // 変換表（直す頁の欄は pf・条件のセルは cvCell=行.入力・行と条件の印は pa）
+  const cv = { col: "#cvCol", other: "#cvOther", mode: "#cvMode", place: "#cvPlace", else: "#cvOtherKind", out: `[data-cv-out="${a}"]`, try: `[data-cv-try="${a}"]`, in: `[data-cv-${{ name: "iname", type: "itype", cols: "cols" }[b]}="${a}"]`,
+    t: `[data-cv-t${{ op: "op", v: "v", min: "min", max: "max" }[b]}="${a}"]` }[i];
+  const page = {
+    pf: k === "pf" && cv, pa: { ...Object.fromEntries(["up", "down", "del"].map((x) => [x, `[data-cv-${x === "del" ? "rdel" : x}="${a}"],${BOX} .sh-seg[data-i="${a}"] [data-sh="${x}"]`])), idel: `[data-cv-idel="${a}"]`, tdel: `[data-cv-tdel="${a}"]` }[i],
+    cvCell: `tr[data-r="${i}"] td.cv-cond:nth-child(${+a + 3}) button`, cvInc: `[data-cv-t${a}inc="${i}"]`, cvInput: "[data-cv-iadd]", cvOr: "[data-cv-tadd]", cvAny: "[data-cv-tany]", cvShut: "[data-cv-close]",
+    cvExport: "[data-cv-export]", cvImport: "[data-cv-import]", cvTake: "[data-cv-impgo]", cvTakeStd: "[data-cv-impstd]", cvTakeNo: "[data-cv-impno]", cvTMenu: "[data-cv-tmenu]",
+  }[k];
+  if (page) return `${BOX} ${page}`;
+  const pop = { pf: { cols: "[data-cp-q]", own: "[data-cp-own]" }[v], cvOwn: "[data-cp-add]", cvColsShut: "[data-cp-close]", cvUp: `[data-cp-up="${v}"]`, cvOff: `[data-cp-drop="${v}"]`, cvCol: `section:has(h5:has-text("${{ lot: "品質データ" }[v.split("|")[0]]}")) [data-cp-col="${v.split("|")[1]}"]` }[k];
+  if (pop) return `.cv-colpop ${pop}`;
   const src = {
-    pk: `[data-sh-pick="${v}"],${BOX} [data-eg-pick="${v}"]`, pkNewIn: `[data-eg-newin="${v}"]`, pkTmpl: `[data-sh-tmpl="${v}"]`, pq: `[data-sh-eq="${v}"],${BOX} [data-eg-eq="${v}"]`, pa: i === "rdel" ? `[data-eg-rdel="${a}"]` : `.sh-seg[data-i="${a}"] [data-sh="${i}"]`,
-    pf: k === "pf" && put.replace(/,/g, `,${BOX} `), pkNew: `[data-sh-new],${BOX} [data-eg-new]`, pkAdd: "[data-sh-add]", pkRule: "[data-eg-radd]", pkDel: `[data-sh-delete],${BOX} [data-eg-delete]`, pkSave: `[data-sh-save],${BOX} [data-eg-save]`,
+    pk: `[data-sh-pick="${v}"],${BOX} [data-eg-pick="${v}"],${BOX} [data-cv-pick="${v}"]`, pkNewIn: `[data-eg-newin="${v}"]`, pkTmpl: `[data-sh-tmpl="${v}"]`, pq: `[data-sh-eq="${v}"],${BOX} [data-eg-eq="${v}"]`, pa: i === "rdel" ? `[data-eg-rdel="${a}"]` : `.sh-seg[data-i="${a}"] [data-sh="${i}"]`,
+    pf: k === "pf" && put.replace(/,/g, `,${BOX} `), pkNew: `[data-sh-new],${BOX} [data-eg-new],${BOX} [data-cv-new]`, pkAdd: `[data-sh-add],${BOX} [data-cv-radd]`, pkRule: "[data-eg-radd]", pkDel: `[data-sh-delete],${BOX} [data-eg-delete]`, pkSave: `[data-sh-save],${BOX} [data-eg-save],${BOX} [data-cv-save]`,
     srFold: `[data-sr-fold="${v}"]`, srRename: `[data-sr-rename="${v}"]`, srInto: `[data-sr-gadd="${v}"]`, sr: `tr[data-key="${v}"]`, srEdit: `[data-sr-edit="${v}"]`, srName: ".sr-ask input", srNameOk: ".sr-ask .btn-primary",
     othEdit: `.sr-edit[data-oth-open="${v}"]`, othField: "[data-oth]", othCheck: "[data-oth-check]", othClose: "[data-oth-close]", srSec: `[data-sr-sec="${v}"]`, srf: k === "srf" && field(), srPick: k === "srPick" && `.pp-row:has(${field()}) .pp-open`,
     srGroupNew: "[data-sr-gnew]", srGroupName: "[data-sr-gname]", srGroupTo: `[data-sr-gpick="${v}"]`, srCheck: "[data-sr-check]", srSave: "[data-sr-save]", srClose: "[data-sr-close]",
@@ -154,6 +167,32 @@ const pairOf = (page) => page.evaluate(() => {
   } };
 });
 
+/** 今の「変換表」の頁の字（GPUI の view/master/pair/conv.rs の conv_shown と同じ形） */
+const convOf = (page) => page.evaluate(() => {
+  const $ = (s, r = document) => r?.querySelector(s), all = (s, r = document) => (r ? [...r.querySelectorAll(s)] : []), t = (e) => (e ? e.textContent.trim() : ""), box = $("#masterSettings .cv-page"), pop = $(".cv-colpop");
+  if (!box) return null;
+  const list = [], opt = (s) => $(s, box)?.selectedOptions[0], on = (e) => e.classList.contains("is-on"), last = t($(".cv-iostate b:nth-of-type(2)", box));
+  for (const e of $(".sh-list", box).children) {
+    if (e.className === "cv-lgrp") list.push([t(e), []]);
+    else if (e.dataset.cvPick) list.at(-1)[1].push([t($("b", e)), t($("small", e)), t($(".cv-stchip", e)), on(e)]);
+  }
+  const alias = (a) => [t($("b", a)), all(".cv-src", a).map(t)], inputs = all(".cv-in", box).map((r) => [$("[data-cv-iname]", r).value, t($("[data-cv-itype]", r).selectedOptions[0]), all(".cv-alias", r).map(alias)]);
+  const ed = $(".cv-celled", box), at = ed && t($("b", ed)).match(/^(\d+) 行目 ・ (.*)$/), v = (e, s) => $(s, e)?.value, yes = (e, s) => $(s, e).checked;
+  const test = (e) => { const op = v(e, "[data-cv-top]"); return op === "range" ? [op, v(e, "[data-cv-tmin]"), yes(e, "[data-cv-tmininc]"), v(e, "[data-cv-tmax]"), yes(e, "[data-cv-tmaxinc]")] : $("[data-cv-tv]", e) ? [op, v(e, "[data-cv-tv]")] : [op]; };
+  const ans = $(".cv-tryout", box), hit = ans && t($("small", ans)).match(/^（(\d+) 行目/), add = $("#cvCol", box), note = $("#cvNotice", box), imp = $(".cv-imp", box);
+  return {
+    base: { new: /新しい表/.test(t($(".cv-top", box))), name: v(box, "#cvName"), said: note.classList.contains("hidden") ? null : t(note), delete: !!$("[data-cv-tmenu]", box) && !!$("[data-cv-save]", box), save: !!$("[data-cv-save]", box) },
+    more: {
+      list, std: t($(".cv-iostate b", box)), last: last || null, preset: /プリセット/.test(t($(".cv-top", box))), replace: opt("#cvMode").value === "replace", add: add && [add.value, opt("#cvPlace").value],
+      other: [opt("#cvOtherKind").value, t($(".cv-other b", box))], inputs, rows: all("tr[data-r]", box).map((r) => [v(r, "[data-cv-out]"), all("td.cv-cond", r).map((c) => all(".cv-c", c).map((x) => x.textContent))]),
+      cell: ed && { at: [+at[1], at[2]], tests: all(".cv-test", ed).map(test) }, expr: t($(".cv-expr", box)) || null, try: ans && [t($("b", ans)), hit ? +hit[1] : null],
+      pop: pop && { name: t($(".cv-cphead b", pop)).replace(/^「|」に当てる列$/g, ""), mine: all(".cv-cpchosen .cv-alias b", pop).map(t),
+        srcs: all(".cv-cpsrc", pop).map((s) => [[...$("h5", s).childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join(""), all(".cv-cpi", s).map((c) => [t($("b", c).firstChild), t($("small", c)).replace("（値なし）", ""), $("input", c).checked, t($(".cv-also", c))])]) },
+      incoming: imp && all("li", imp).map((l) => [!!$(".rep", l), t($("b", l)).slice(1, -1), t(l).slice(t($(".cv-imptag", l)).length + t($("b", l)).length).trim()]),
+    },
+  };
+});
+
 /** 今の「見出しのタブ」の頁の字（GPUI の view/master/tabs.rs の ta_shown と同じ形） */
 const tabsOf = (page) => page.evaluate(() => {
   const $ = (s, r = document) => r?.querySelector(s), all = (s, r = document) => (r ? [...r.querySelectorAll(s)] : []), t = (e) => (e ? e.textContent.trim() : ""), box = $("#masterSettings .ta-page"), m = $(".tpa-menu:not(.tpa-skipmenu)");
@@ -196,6 +235,8 @@ function softHeads(web, s) {
     一度も出ない（作りの取り違え）。GPUI は出すので、そこだけ今の画面の字にそろえる */
 function pairLike(p) {
   if (!p) return p;
+  // 変換表: 一覧の要約は比べない（式だけの表・式の行を、今の画面は「（0 行）」「（式）」としか言わない。GPUI は「式で出す: …」と言う）
+  if (p.more.expr !== undefined) return { ...p, more: { ...p.more, list: p.more.list.map(([t, v]) => [t, v.map(([a, , ...c]) => [a, ...c])]) } };
   const plain = ([n, on, rule, out, tip]) => (out ? [n, on, false, false, tip.replace(/・ルールに当たるが除いています.*$/, "")] : [n, on, rule, out, tip]);
   return { ...p, more: { ...p.more, sum: p.more.sum.replace(/\s+/g, "").replace(/・?ルールから除いた\d+/, "").replace("（）", ""), ...(p.more.set === undefined ? {} : { equips: p.more.equips.map(plain) }) } };
 }
@@ -208,15 +249,17 @@ function gpuiOf({ master: m }) {
   if (m === undefined) return null;
   const list = m?.skips?.list?.map(([row, why, summary]) => `${row}行目${summary}設備マスタ・${why}`.replace(/\s+/g, ""));
   const keep = m && steady(m);
-  return { size: m?.page ? `（行 ${m.page.rows.length}）` : m?.pair ? `（設備 ${m.pair.more.equips.length}）` : m?.tabs ? `（段 ${m.tabs.rows.length}）` : m?.sources ? `（元 ${m.sources.groups.flatMap((g) => g.rows).length}）` : "", keep, fit: (web) => [web, keep && { ...keep, sources: softHeads(web?.sources, likeWeb(keep.sources)), pair: pairLike(keep.pair), tabs: tabsLike(keep.tabs), skips: list ? { ...m.skips, list } : m.skips }] };
+  return { size: m?.page ? `（行 ${m.page.rows.length}）` : m?.pair ? (m.pair.more.equips ? `（設備 ${m.pair.more.equips.length}）` : `（行 ${m.pair.more.rows.length}）`) : m?.tabs ? `（段 ${m.tabs.rows.length}）` : m?.sources ? `（元 ${m.sources.groups.flatMap((g) => g.rows).length}）` : "", keep, fit: (web) => [web && { ...web, pair: web.pair?.more.expr === undefined ? web.pair : pairLike(web.pair) }, keep && { ...keep, sources: softHeads(web?.sources, likeWeb(keep.sources)), pair: pairLike(keep.pair), tabs: tabsLike(keep.tabs), skips: list ? { ...m.skips, list } : m.skips }] };
 }
-/** 打つ・押すのうち、今の画面だけの流し方: opt は選びの欄で選ぶ・right は右クリック */
-async function press(page, kind, rest) {
-  if (kind === "opt") { const i = rest.lastIndexOf("|"); await page.selectOption(sel(rest.slice(0, i)), rest.slice(i + 1)); }
+/** 打つ・押すのうち、今の画面だけの流し方: opt は選びの欄で選ぶ・right は右クリック・file は次に選ぶファイル */
+async function press(page, kind, rest, mine) {
+  if (kind === "file") { const i = rest.indexOf("|"); mine.file = { name: rest.slice(0, i), mimeType: "application/json", buffer: Buffer.from(rest.slice(i + 1)) }; }
+  else if (rest === "cvImport") { const [ask] = await Promise.all([page.waitForEvent("filechooser"), page.click(sel(rest))]); await ask.setFiles(mine.file); }
+  else if (kind === "opt") { const i = rest.lastIndexOf("|"); await page.selectOption(sel(rest.slice(0, i)), rest.slice(i + 1)); }
   else if (kind === "agree") page.once("dialog", (d) => d.accept());   // 今の画面の確かめは confirm（次に出る 1 つに「はい」）
   else if (kind === "right") await page.click(sel(rest), { button: "right" });
   else return false;
   return true;
 }
-const both = async (page) => { const m = await webOf(page); return m && steady({ ...m, sources: await sourcesOf(page), pair: await pairOf(page), tabs: await tabsOf(page) }); };
+const both = async (page) => { const m = await webOf(page); return m && steady({ ...m, sources: await sourcesOf(page), pair: (await pairOf(page)) || (await convOf(page)), tabs: await tabsOf(page) }); };
 await runActs({ name: "master", what: "マスタ管理", sel, gpuiOf, webOf: both, press });

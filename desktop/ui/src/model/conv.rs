@@ -73,16 +73,16 @@ impl Plan {
     }
 }
 
-fn word(v: &Value) -> &str {
+pub fn word(v: &Value) -> &str {
     v.as_str().unwrap_or("")
 }
 
-fn arr(v: &Value) -> &[Value] {
+pub fn arr(v: &Value) -> &[Value] {
     v.as_array().map_or(&[], Vec::as_slice)
 }
 
 /// 名前の見比べ方（半角・全角、大文字・小文字、空白の違いを見ない）。
-fn norm(t: &str) -> String {
+pub(super) fn norm(t: &str) -> String {
     lotscope_core::access::py_nfkc_upper(t).chars().filter(|c| !c.is_whitespace()).collect()
 }
 

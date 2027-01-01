@@ -4934,6 +4934,54 @@
   "desktop/ui/src/model/tabaccess.rs#exceptions_are_kept_on_the_persons_row": {
    "why": "1 つ外しただけで、ほかのタブの例外も消える",
    "mutation": "版 3.232.0 に流した: 外すと、その人の例外を全部消す → exceptions_are_kept_on_the_persons_row が FAILED"
+  },
+  "desktop/ui/src/model/convedit.rs#a_condition_reads_as_words": {
+   "why": "条件の札が「A・B・」と、続きがあるように読める",
+   "mutation": "版 3.233.0 に流した: 最後の値の後にも「・」を付ける → a_condition_reads_as_words が FAILED"
+  },
+  "desktop/ui/src/model/convedit.rs#a_heading_breaks_between_kana_and_kanji": {
+   "why": "見出しの最後の 1 字だけが次の段に落ちて、列の名が読みにくい",
+   "mutation": "版 3.233.0 に流した: ｶﾅと漢字の境で分けない → a_heading_breaks_between_kana_and_kanji が FAILED"
+  },
+  "desktop/ui/src/model/convedit.rs#typed_values_survive_a_change_of_how": {
+   "why": "「＝」を「を含む」に替えただけで、打った値が消える",
+   "mutation": "版 3.233.0 に流した: 比べ方を替えると値を捨てる → typed_values_survive_a_change_of_how が FAILED"
+  },
+  "desktop/ui/src/model/convedit.rs#a_table_goes_back_as_it_came": {
+   "why": "何も直さずに保存しただけで、「未満」が「以下」に変わる",
+   "mutation": "版 3.233.0 に流した: 範囲の上の端を含むかを送らない → a_table_goes_back_as_it_came が FAILED"
+  },
+  "desktop/ui/src/model/convedit.rs#opening_a_cell_is_not_a_change": {
+   "why": "セルを開いて閉じただけで、空の条件が残る",
+   "mutation": "版 3.233.0 に流した: 閉じても、値の無い条件を外さない → opening_a_cell_is_not_a_change が FAILED"
+  },
+  "desktop/ui/src/model/convedit.rs#inputs_keep_their_conditions": {
+   "why": "入力を外すと、別の入力の条件が消え、残りがずれる",
+   "mutation": "版 3.233.0 に流した: 外した入力ではなく、最後の入力の条件を捨てる → inputs_keep_their_conditions が FAILED"
+  },
+  "desktop/ui/src/model/convedit.rs#a_trial_tells_the_line_it_hit": {
+   "why": "当たった行が分からないか、別の行に印が付く",
+   "mutation": "版 3.233.0 に流した: 行の番号を引く表に、出す値の表を置く → a_trial_tells_the_line_it_hit が FAILED"
+  },
+  "desktop/ui/src/model/convedit.rs#columns_are_chosen_across_sources": {
+   "why": "印の付いた列をもう一度押しても外れず、同じ列が 2 つ並ぶ",
+   "mutation": "版 3.233.0 に流した: 全角・半角の違いを別の名とみる → columns_are_chosen_across_sources が FAILED"
+  },
+  "desktop/ui/src/model/convedit.rs#an_import_says_what_it_replaces": {
+   "why": "いまの表が消える取り込みが、足す表の下に埋もれて見落とす",
+   "mutation": "版 3.233.0 に流した: 置き換える表を先に並べない → an_import_says_what_it_replaces が FAILED"
+  },
+  "desktop/ui/src/model/convedit.rs#widths_fill_the_room_in_order": {
+   "why": "出す値の長い 1 行のために、条件の列が折り返す",
+   "mutation": "版 3.233.0 に流した: 出す値が 3 分の 1 を越えて取る → widths_fill_the_room_in_order が FAILED"
+  },
+  "desktop/ui/src/model/convedit.rs#a_table_says_if_it_was_changed": {
+   "why": "バックアップを取っていないのに、取ったと読める",
+   "mutation": "版 3.233.0 に流した: 自動の記録も、手で取ったバックアップに数える → a_table_says_if_it_was_changed が FAILED"
+  },
+  "desktop/ui/src/model/convedit.rs#a_long_condition_breaks_between_values": {
+   "why": "長い条件が札の右で切れ、どの値に当たるかが読めない",
+   "mutation": "版 3.233.0 に流した: 段に入れた幅を足さない → a_long_condition_breaks_between_values が FAILED"
   }
  }
 }

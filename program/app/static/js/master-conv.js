@@ -53,7 +53,8 @@ function testText(t) {
 }
 const outText = (o) => (o === "" ? "（空欄）" : String(o));
 const isKeep = (x) => x.other === `=[${(x.inputs[0] || {}).name}]`;
-const otherKind = (x) => (isKeep(x) ? "keep" : x.other === "" ? "blank" : String(x.other).startsWith("=") ? "formula" : "text");
+let asFormula = null;   // 「式」を選んだ下書き。式の初めの形（=[入力]）は「元の値のまま」と同じ字なので、選んだことを覚えて欄を出す（版 3.233.0。前は「式」を選べなかった）
+const otherKind = (x) => (isKeep(x) ? (asFormula === x ? "formula" : "keep") : x.other === "" ? "blank" : String(x.other).startsWith("=") ? "formula" : "text");
 function blank() {
   return { id: null, name: "", inputs: [{ name: "入力", type: "text", columns: [] }], rows: [{ when: {}, out: "" }], other: "=[入力]", apply: { mode: "replace" } };
 }
@@ -516,6 +517,7 @@ function sync() {
   const mode = v("#cvMode");
   if (mode) x.apply = mode === "replace" ? { mode } : { mode, column: v("#cvCol") ?? x.apply.column ?? "", place: v("#cvPlace") || x.apply.place || "end" };
   const ok = v("#cvOtherKind"), first = (x.inputs[0] || {}).name;
+  if (ok) asFormula = ok === "formula" ? x : null;
   if (ok === "keep") x.other = `=[${first}]`;
   else if (ok === "blank") x.other = "";
   else if (ok === "text") x.other = v("#cvOther") ?? (otherKind(x) === "text" ? x.other : "その他");
@@ -652,7 +654,8 @@ async function save() {
   const x = draft, body = { name: x.name, inputs: x.inputs, rows: x.rows, other: x.other, apply: x.apply };
   const res = await withLockWait(() => masterRequest(x.id ? `/api/masters/conversions/${x.id}` : "/api/masters/conversions",
     TPA.json(x.id ? "PUT" : "POST", x.id ? { ...body, base_rev: x.rev } : body)), (r) => say("wait", lockWaitText(r, "保存", boldName)));
-  const others = Math.max(0, res.data.items.length - 1), shared = res.data.shared;
+  // 断られた答えには一覧が無い（版 3.233.0。前はここで止まり、断られた理由が画面に出なかった）
+  const others = Math.max(0, (res.data.items || []).length - 1), shared = res.data.shared;
   if (!(await after(res, `✓ <b>「${esc(x.name)}」だけ</b>を保存しました（この 1 表・${x.rows.length} 行。ほかの ${others} 表は変えていません）。`
     + `${canBackup() ? "保存する前の形は履歴に残しました。" : ""}この PC の一覧にすぐ効き${shared ? "、ほかの PC には数秒で届きます" : "ます"}`))) return;
   const id = x.id || res.data.created;

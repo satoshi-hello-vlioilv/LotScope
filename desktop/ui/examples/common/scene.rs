@@ -96,7 +96,10 @@ impl Scene {
             "窓の開発用サーバーがありません（cd desktop && cargo build --example ui_serve）: {}",
             ui_serve.display()
         );
-        let work = std::env::temp_dir().join(format!("ls-scene-{}", std::process::id()));
+        // 1 つの道具が場面を起こし直しても、前の場面の写しの係と作業フォルダを分ける
+        static NTH: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let nth = NTH.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let work = std::env::temp_dir().join(format!("ls-scene-{}-{nth}", std::process::id()));
         // 途中で止まった前の回が同じ番号のフォルダを残していることがある
         let _ = std::fs::remove_dir_all(&work);
         let now = scene_now(&program);

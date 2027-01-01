@@ -4,6 +4,7 @@
 //    （セルの条件が 2 つの所で、1 つ目の値を打ってから 2 つ目の欄を押す・出す値を打ってから次の行の出す値を押す・試すへ移る）。
 //    比べ方を替えて描き直しても、送り位置と焦点が戻る。直した値は表の札にも出る。打ってすぐ「閉じる」を押しても、押したことが消えない
 // ② 送る所の下に余白: 判定表をいちばん下まで送ったとき、最後の行の下・マスタの面の最後の部品の下に 24px 以上の空き
+// ③ 「どれにも当たらないとき」で「式」を選ぶと、式の欄が出る・保存を断られたら、その理由が画面に出る（版 3.233.0。前はどちらも出なかった）
 // 全部合えば終了コード 0。
 import { launch, sleep, parseView, masterTab } from "./ui-harness.mjs";
 
@@ -73,6 +74,17 @@ try {
   });
   check("② 判定表をいちばん下まで送ると、最後の行の下に 24px 以上の空き", gap.grid >= 24, gap);
   check("② マスタの面をいちばん下まで送ると、最後の部品の下に 24px 以上の空き", gap.box >= 24, gap);
+
+  // ③ 「式」を選べる・断られた理由が出る（同じ名前の表を足そうとする）
+  await p.click("[data-cv-new]"); await p.click("[data-us=discard]"); await sleep(300);
+  await p.selectOption("#cvOtherKind", "formula"); await sleep(300);
+  const fx = await p.evaluate(() => [document.querySelector("#cvOtherKind").value, document.querySelector("#cvOther")?.value]);
+  check("③ 「式」を選ぶと、選んだまま式の欄が出る", fx[0] === "formula" && fx[1] === "[入力]", fx);
+  await p.selectOption("#cvOtherKind", "keep"); await sleep(300);
+  check("③ 「元の値のまま」に戻すと、欄が消える", await p.$("#cvOther") == null && await p.$eval("#cvOtherKind", (e) => e.value) === "keep");
+  await p.fill("#cvName", "地取区分"); await p.click("[data-cv-save]"); await sleep(600);
+  const no = await p.$eval("#cvNotice", (e) => [e.className, e.textContent]);
+  check("③ 保存を断られたら、理由が出る", /\bng\b/.test(no[0]) && no[1].includes("地取区分"), no);
   check("頁の誤りが無い", !errors.length, errors);
 } finally {
   await app.close();
