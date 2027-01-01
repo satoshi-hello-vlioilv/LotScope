@@ -179,7 +179,7 @@ fn the_window_satisfies_the_human_table() {
     assert!(bad.is_empty(), "{} 件の食い違い:\n{}", bad.len(), bad.join("\n"));
 }
 
-// ---------------------------------------------------------------- 巻姿と焼鈍（版 3.224.0）
+// ---------------------------------------------------------------- 巻姿と焼鈍（版 3.226.0）
 
 fn masters_with(extra: &[Value]) -> Masters {
     let mut e = rows("equipment_master.json");

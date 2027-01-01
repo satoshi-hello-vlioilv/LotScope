@@ -122,6 +122,8 @@ pub struct Args {
     pub levels: String,
     pub formats: String,
     pub heads: String,
+    /// 作業でまとめるとき、行を作業の並びのまま 1 ページずつ返し、1 ページ目に作業ごとの行の数を添える（新しい画面の一覧）
+    pub runs: bool,
 }
 
 impl Args {
@@ -142,6 +144,7 @@ impl Args {
                 "levels" => a.levels = v,
                 "formats" => a.formats = v,
                 "heads" => a.heads = v,
+                "runs" => a.runs = v == "1",
                 _ => {}
             }
         }
@@ -1379,6 +1382,22 @@ pub fn query(
             out.insert("heads".into(), Value::Array(from.heads(&lv, &all, &a.heads)?));
             (vec![], 0, 0)
         }
+    } else if let (Some(p), true) = (&plan, a.runs) {
+        let salt = grouping.as_deref().map(|g| g.salt()).unwrap_or_default();
+        let mut by = p.lead.clone();
+        by.extend((!order_parts.is_empty()).then(|| order_sql(&order_parts, &lot, &exprs, &dcols)));
+        let order = format!(" ORDER BY {}", by.join(","));
+        let rid = rowid_name(&c, &t, &raw_cs);
+        let from = gather::From { c: &c, path, table: &t, cs: &raw_cs, wh: &wh, order: &order, params: &params, rid };
+        let all = from.arranged(&gather::Plan::by_key(&p.key, format!("{salt}{}", a.calc)))?;
+        let start = start.ok_or("datatype mismatch")?;
+        let rows = from.page(&all, start as usize, size as usize)?;
+        if start == 0 {
+            out.insert("runs".into(), all.runs_json());
+        }
+        out.insert("groupCount".into(), json!(all.runs.len()));
+        let fl = if rows.is_empty() { (0, 0) } else { (start + 1, start + rows.len() as i64) };
+        (rows, fl.0, fl.1)
     } else if plan.is_some() || (a.group && !lot.is_empty()) {
         let (key, lead) = match &plan {
             Some(p) => (p.key.clone(), p.lead.clone()),
@@ -1417,7 +1436,9 @@ pub fn query(
         })
         .collect();
     if let Some(g) = grouping.as_deref() {
-        out.insert("work".into(), g.extra(&c, &t, &cs, &dcols, &base.0, &base.1, &rows)?);
+        // 続きのページは、日・直ごとの数を数え直さない（1 ページ目と同じ）
+        let part = a.runs && start.is_some_and(|s| s > 0);
+        out.insert("work".into(), g.extra(&c, &t, &cs, &dcols, &base.0, &base.1, &rows, part)?);
     }
     let ml = safe_marks(&a.marks, &cs);
     if !ml.is_empty() {

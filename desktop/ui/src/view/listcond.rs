@@ -4,7 +4,6 @@
 
 use super::dfilter::{self, DfAct, Host, Typed, VfAct};
 use super::list::ListView;
-use crate::api::api;
 use crate::memo;
 use crate::model::list::{Col, Sort};
 use crate::model::listcond::{self as lc, Chip};
@@ -144,6 +143,7 @@ impl ListView {
 
     /// 条件をすべて外す（固定の物も。開き直すと戻る）。
     pub(super) fn drop_conds(&mut self, cx: &mut Cx) {
+        self.work_drop();
         self.slicer_clear(cx);
         self.set_conds(Vec::new(), cx);
     }
@@ -217,7 +217,7 @@ impl ListView {
         let key = if made { "" } else { &key };
         let given = [("table", self.table.as_str()), which, ("key", key), ("search", &self.search), ("filters", &but)];
         let q = crate::api::q(&given.into_iter().filter(|x| !x.1.is_empty()).collect::<Vec<_>>());
-        let task = api(cx).send_keep(cx, "GET", &self.src.path("/slicer"), q, Value::Null);
+        let task = self.call(cx, "GET", "/slicer", q);
         let want = column.to_string();
         cx.spawn(async move |this, cx| {
             let got = task.await;
@@ -347,6 +347,8 @@ impl ListView {
             c.words,
             if c.locked {
                 "\nいつも適用（固定）の条件です"
+            } else if c.column == super::listwork::PICK {
+                "\n右の表で押した日・直だけを出しています"
             } else if sliced {
                 "\nスライサーで選んでいます"
             } else {
@@ -393,6 +395,9 @@ impl ListView {
                     (me.cond.sure, me.cond.menu) = (Some(i), true);
                     return cx.notify();
                 }
+                if col == super::listwork::PICK {
+                    return me.work_unpick(cx);
+                }
                 if sliced {
                     return me.fix_card(&col, |c, _| crate::model::listslicer::cleared(c), cx);
                 }
@@ -416,6 +421,7 @@ impl ListView {
     fn all_chips(&self) -> Vec<Chip> {
         let mut all = self.cond_chips();
         all.extend(self.slicer_words().into_iter().map(|(column, label, words)| Chip { column, label, words, locked: false }));
+        all.extend(self.work_chip());
         all
     }
 
@@ -437,6 +443,9 @@ impl ListView {
             } else {
                 "見出しの下の ▾ から、値や条件で絞れます ・ 行をダブルクリックするとカード"
             };
+            // 知らせが横に出て狭いときは、後ろの文を外す（途中で「…」に切らない）
+            let short = say.split_once(" ・ ").map_or(say, |x| x.0);
+            let say = [say, short].into_iter().find(|t| text_w(window, t, 12.5, false) <= room).unwrap_or_default();
             let tip = line(say).text_size(u(12.5)).text_color(hex(pal::MUTED));
             return d.child(tip, None).done();
         }
@@ -495,6 +504,7 @@ impl ListView {
             let off = link_btn(words).id("ll-condoff").cursor_pointer().on_click(cx.listener(|me, _, _, cx| {
                 let left = me.cond.fs.iter().filter(|f| lc::locked(f)).cloned().collect();
                 me.cond.menu = false;
+                me.work_drop();
                 me.slicer_clear(cx);
                 me.set_conds(left, cx);
             }));

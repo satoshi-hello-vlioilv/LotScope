@@ -39,6 +39,7 @@ impl ListView {
             slicer: self.slicer_memo(),
             search: self.search.clone(),
             pivot: self.pivot.p.state(),
+            work: if self.src.is_work() { self.work_conf().view() } else { Value::Null },
         }
     }
 
@@ -83,6 +84,9 @@ impl ListView {
             if !v.is_null() {
                 memo::set(cx, &mut self.ui_state, k, v);
             }
+        }
+        if self.src.is_work() {
+            self.work_wear(&s.work, cx);
         }
         self.pivot_put(&s.pivot, cx);
         self.slicer_undraft();

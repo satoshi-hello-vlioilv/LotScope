@@ -375,7 +375,7 @@
       S.source = d.source || S.source;
       if (!r.ok) throw Object.assign(new Error(d.error || `${S.src.title}を読めませんでした`), { kind: d.kind });
       S.table = d.table; S.tables = d.tables || []; S.columns = d.columns || []; S.rows = d.rows || [];
-      S.lotColumn = d.lotColumn || ""; S.work = d.work || null; S.schedule = d.schedule || null;
+      S.lotColumn = d.lotColumn || ""; S.work = d.work || null; S.schedule = d.schedule ? { ...d.schedule, of: S.equip } : null;
       window.LotListMarks.take(S.rows, d.marks, d.markCounts);   // 色付けの印は、並べ替える前の行の並びで行そのものに結ぶ
       if (!S.work) S.rows = clusterRows(S.rows);       // 作業でまとめた答えは、行と作業の印（work.rows）の並びを崩さない
       S.count = d.count || 0; S.lotColumn = d.lotColumn || ""; S.error = ""; S.errorKind = ""; S.failSince = 0; S.dateColumns = d.dateColumns || []; S.dateHints = d.dateHints || []; S.today = d.today || "";
@@ -2363,6 +2363,11 @@
     });
   }
   /** Excel に出力の「出力の条件」（一覧の出力と集計表の出力が同じ物を使う） */
+  /** 出力に書く並び: 作業でまとめている間は、作業開始の順が先に効く */
+  function exportSorts() {
+    const c = workOn() && S.work && S.work.column;
+    return c ? [{ column: c, dir: window.LotListWork.conf().order }, ...effectiveSorts().filter((x) => x.column !== c)] : effectiveSorts();
+  }
   function exportConditions() {
     return [["一覧", S.src.title], [S.src.id === "work" || S.src.cm3 ? "設備・表" : "表", S.src.place(S.table)],
       ["元データ", `${(S.source && S.source.remote) || "-"}${S.source && S.source.at ? `（${hm(S.source.at)} の版）` : ""}`],
@@ -2370,7 +2375,7 @@
       ...(condRows().length ? condRows().map((r) => ["条件", r.kind === "adhoc" ? `列で絞り込み: ${r.label}` : condLabel(r.f)]) : [["条件", "（なし）"]]),
       ...window.LotListSlicer.summary().map(([c, v]) => [`スライサー: ${c}`, v]),
       ...window.LotListMarks.summary(),
-      ["並べ替え", effectiveSorts().map((x) => `${window.LotListColumns.label(layoutTarget(), x.column)} ${x.dir === "desc" ? "▼" : "▲"}`).join("・") || "（元の順）"],
+      ["並べ替え", exportSorts().map((x) => `${window.LotListColumns.label(layoutTarget(), x.column)} ${x.dir === "desc" ? "▼" : "▲"}`).join("・") || "（元の順）"],
       ...((S.src.id === "work" && window.LotListWork.exportInfo()?.conditions) || []),
       ["絞り込みに当たる件数", `${S.count.toLocaleString()} 件`]];
   }

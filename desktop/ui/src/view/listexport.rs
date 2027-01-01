@@ -28,13 +28,20 @@ impl ListView {
 
     /// 「出力の条件」のシートの、一覧の側の行（表・検索・条件・スライサー・当たる件数）。
     pub(super) fn export_conds(&self) -> Vec<[String; 2]> {
+        self.conds_head().into_iter().chain(self.conds_end()).collect()
+    }
+
+    fn conds_head(&self) -> Vec<[String; 2]> {
         let layout = self.layout();
         let or_none = |t: &str| if t.is_empty() { "（なし）".to_string() } else { t.to_string() };
         let at = Some(crate::model::list::hm(self.source["at"].as_f64().unwrap_or(0.))).filter(|t| !t.is_empty());
         let from = Some(self.source["remote"].as_str().unwrap_or("")).filter(|t| !t.is_empty()).unwrap_or("-");
         let from = format!("{from}{}", at.map(|t| format!("（{t} の版）")).unwrap_or_default());
-        let mut out: Vec<[String; 2]> =
-            vec![["表".into(), self.table.clone()], ["元データ".into(), from], ["検索".into(), or_none(&self.search)]];
+        let mut out: Vec<[String; 2]> = vec![
+            [if self.src.by_equip() { "設備・表" } else { "表" }.into(), self.src.at(&self.table)],
+            ["元データ".into(), from],
+            ["検索".into(), or_none(&self.search)],
+        ];
         out.extend(self.drill.as_ref().map(|d| ["明細の絞り".into(), d.words()]));
         let conds: Vec<String> = self.cond.fs.iter().map(crate::model::vfilter::cond_label).collect();
         out.extend(if conds.is_empty() { vec![or_none("")] } else { conds }.into_iter().map(|t| ["条件".into(), t]));
@@ -47,17 +54,22 @@ impl ListView {
                 [format!("スライサー: {name}"), vals()]
             });
         }
-        out.push(["絞り込みに当たる件数".into(), format!("{} 件", num(self.pages.count as f64))]);
         out
+    }
+
+    /// 出力の条件の終わり（作業でまとめる形・当たる件数）。
+    fn conds_end(&self) -> impl Iterator<Item = [String; 2]> {
+        let work = self.work_view().filter(|_| self.work_order().is_some()).map(|w| w.view().conds(&self.label_of())).unwrap_or_default();
+        let all = ["絞り込みに当たる件数".into(), format!("{} 件", num(self.pages.count as f64))];
+        work.into_iter().chain([all])
     }
 
     /// 一覧の出力には、色付けと並びも書く（当たる件数の前）。
     fn export_words(&self) -> Vec<[String; 2]> {
-        let mut out = self.export_conds();
-        let last = out.pop();
+        let mut out = self.conds_head();
         out.extend(le::mark_words(&self.marks()));
         out.push(le::sort_words(&self.order(), &self.layout()));
-        out.extend(last);
+        out.extend(self.conds_end());
         out
     }
 
@@ -77,13 +89,14 @@ impl ListView {
         let mut hits = lm::Hits::default();
         hits.begin(&rules);
         let more = Some(hits.param()).filter(|m| !m.is_empty()).map(|m| ("marks", m));
-        let asks: Vec<String> =
-            (0..total.div_ceil(le::PAGE)).map(|p| self.page_query(p, le::PAGE, more.clone().into_iter().collect())).collect();
+        let asks: Vec<String> = (0..total.div_ceil(le::PAGE))
+            .map(|p| self.src.asked(self.page_query(p, le::PAGE, more.clone().into_iter().collect())))
+            .collect();
         let layout = self.layout();
         let cols = layout.visible(&self.names, &self.lot);
         let made = self.made.again(&layout, &self.raw);
         let mut job = Job {
-            title: self.src.name.clone(),
+            title: self.src.title(),
             cols,
             layout,
             lot: self.lot.clone(),
@@ -91,10 +104,17 @@ impl ListView {
             hits,
             rows: Vec::new(),
             conds: self.export_words(),
+            work: None,
         };
+        // 作業でまとめているとき: 行ごとの日・直と、作業ごとの行の数（読みながらためる）
+        let work = self
+            .work_order()
+            .is_some()
+            .then(|| (self.work_conf(), self.work.d.clone(), self.work_pick().cloned(), self.group.runs.clone()));
+        let (mut places, label) = (Vec::new(), self.label_of());
         let (api, hold, loaded, list_api) = (api(cx), api(cx).hold(), self.loaded, self.src.api.clone());
         let now = chrono::Local::now();
-        let table = self.table.clone();
+        let (name, table) = (self.src.name.clone(), self.src.at(&self.table));
         cx.spawn(async move |_, cx| {
             let _hold = hold;
             for (p, q) in asks.into_iter().enumerate() {
@@ -112,6 +132,9 @@ impl ListView {
                     }
                     Ok(mut d) => {
                         job.hits.take(&d, p * le::PAGE, false);
+                        if let Value::Array(xs) = d["work"]["rows"].take() {
+                            places.extend(xs);
+                        }
                         if let Value::Array(mut rows) = d["rows"].take() {
                             rows.iter_mut().for_each(|r| made.fill(r));
                             job.rows.extend(rows);
@@ -122,8 +145,15 @@ impl ListView {
                 };
                 return cx.update(|cx| save::fail(cx, turn, format!("一覧を読めませんでした: {wrong}")));
             }
-            job.conds.insert(0, ["一覧".into(), job.title.clone()]);
-            let name = save::safe(&format!("{}_{table}_{}.xlsx", job.title, now.format("%Y%m%d-%H%M")));
+            if let Some((c, d, pick, runs)) = &work {
+                let w = crate::model::work::Work { c, d, pick: pick.as_ref() };
+                let len = |r: &Value| std::iter::repeat_n(r[0].as_u64().unwrap_or(1) as usize, r[0].as_u64().unwrap_or(1) as usize);
+                let lens = runs.as_array().into_iter().flatten().flat_map(len);
+                let cells = places.iter().zip(lens).map(|(x, n)| w.sheet_cells(x, n)).collect();
+                job.work = Some(le::Works { heads: w.sheet_heads(), cells, sheet: w.sheet(&label) });
+            }
+            job.conds.insert(0, ["一覧".into(), name.clone()]);
+            let name = save::safe(&format!("{name}_{table}_{}.xlsx", now.format("%Y%m%d-%H%M")));
             let when = now.format("%Y/%m/%d %H:%M").to_string();
             save::excel(cx, turn, name, move || job.sheets(when)).await;
         })

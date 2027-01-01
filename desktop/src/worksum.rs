@@ -515,6 +515,11 @@ impl Grouping {
         })
     }
 
+    /// 日・直の決め方の印（同じ SQL でも、勤務体系か日付の数え方が替わると、当たる行が替わる）。
+    pub fn salt(&self) -> String {
+        format!("{}{}", self.basis, Value::Array(self.clock.segments.iter().map(Segment::json).collect()))
+    }
+
     fn args(&self) -> String {
         format!("{}, {}", qi(&self.column), if self.time_col.is_empty() { "NULL".into() } else { qi(&self.time_col) })
     }
@@ -556,7 +561,7 @@ impl Grouping {
         Ok(Some(plan))
     }
 
-    /// 答えに足す work（ページの行の日・直と、絞り込みに当たる全部の行の日・直ごとの数）。wh・params は係の絞り込みを外した物
+    /// 答えに足す work（ページの行の日・直と、絞り込みに当たる全部の行の日・直ごとの数。part なら行の分だけ）。wh・params は係の絞り込みを外した物
     #[allow(clippy::too_many_arguments)]
     pub fn extra(
         &self,
@@ -567,6 +572,7 @@ impl Grouping {
         wh: &str,
         params: &[SqlValue],
         rows: &[Value],
+        part: bool,
     ) -> Result<Value, String> {
         let total_col = if cs.contains(&self.total) { self.total.clone() } else { String::new() };
         let mut info = Map::new();
@@ -599,6 +605,9 @@ impl Grouping {
             })
             .collect();
         info.insert("rows".into(), Value::Array(page));
+        if part {
+            return Ok(Value::Object(info));
+        }
         let t0 = Instant::now();
         let pick = |x: &str| if x.is_empty() { "NULL".to_string() } else { qi(x) };
         let sql = format!("SELECT {}, {}, {} FROM {}{wh}", qi(&self.column), pick(tc), pick(&total_col), qi(t));

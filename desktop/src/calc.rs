@@ -499,7 +499,7 @@ fn rightward(v: &str) -> Option<bool> {
     ["←", "→"].iter().position(|x| *x == v).map(|i| i == 1)
 }
 
-/// 巻姿（版 3.224.0。利用者が確かめた表）: 巻き終わったコイルをそのまま上から出すと、操作側から見て板が右へ出るか。
+/// 巻姿（版 3.226.0。利用者が確かめた表）: 巻き終わったコイルをそのまま上から出すと、操作側から見て板が右へ出るか。
 /// 上巻き・← と 下巻き・→ が右、上巻き・→ と 下巻き・← が左
 fn coil_opens_right(rewind: &str, line: &str) -> Option<bool> {
     Some(upper(rewind)? != rightward(line)?)
@@ -731,7 +731,7 @@ pub fn calculate(cfg: &Value, m: &Masters, lot: &Value, inputs: &Value) -> R<Val
     }
 
     // ② 面・側。面: 巻いた後にコイルの外側になる面。巻出しと巻取方向が違えば裏返る。側: OS・DS。前工程の巻姿のままではかけられず、
-    // コイルを水平に回してかける設備で入れ替わる（版 3.224.0。前はライン方向を前の行と比べるだけだった）。焼鈍は無い物として飛ばし、
+    // コイルを水平に回してかける設備で入れ替わる（版 3.226.0。前はライン方向を前の行と比べるだけだった）。焼鈍は無い物として飛ばし、
     // その前の工程の巻姿を次の設備が受け取る。巻取方向もライン方向も無い設備（KEN）は巻き替えないので、巻姿はそのまま
     let (mut face, mut side) = (0, 0);
     let mut coil: Option<bool> = None;
@@ -771,7 +771,7 @@ pub fn calculate(cfg: &Value, m: &Masters, lot: &Value, inputs: &Value) -> R<Val
     let is_found = |i: usize| nos[i].as_ref() == Some(&found_no);
     let mut pos: Option<f64> = None;
     let mut head_tail: i64 = 1;
-    // 焼鈍をまたぐときに受け取る、下流の（焼鈍でない）工程の位置と厚さ（版 3.224.0）。焼鈍は無い物として数えるので、焼鈍の前の工程の位置は、
+    // 焼鈍をまたぐときに受け取る、下流の（焼鈍でない）工程の位置と厚さ（版 3.226.0）。焼鈍は無い物として数えるので、焼鈍の前の工程の位置は、
     // 焼鈍の行が無いときと同じ（前は焼鈍の行の位置をそのまま写し、前の工程のオフを足していなかった）
     let mut down: Option<(f64, f64)> = None;
     for idx in (0..included.len()).rev() {

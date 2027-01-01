@@ -130,11 +130,32 @@ pub fn month_name(k: &str) -> String {
 
 /// 日の段か（isDay: 月の段をその上に足せる）。
 fn is_day(d: &Value) -> bool {
-    !s(d, "column").starts_with('@') && s(d, "part") == "date"
+    match s(d, "column") {
+        "@workday" => s(d, "part").is_empty(),
+        c => !c.starts_with('@') && s(d, "part") == "date",
+    }
 }
 
 fn comma(n: u64) -> String {
     super::fmt::num(n as f64)
+}
+
+/// 覚えの範囲から、組み方の元（作業実績か、品質などの一覧か）。
+pub fn source_of(scope: &str) -> &'static str {
+    if scope.starts_with("wl:") {
+        "work"
+    } else {
+        "lot"
+    }
+}
+
+/// 作業実績だけの段（作業日・直）。
+fn specials(basis: &str) -> Value {
+    let day = dim_name(&json!({"column": "@workday"}), &json!({"basis": basis}));
+    json!([
+        {"column": "@workday", "name": day, "hint": "作業開始の日"},
+        {"column": "@shift", "name": "直", "hint": "勤務体系の直"}
+    ])
 }
 
 /// 段・値の列の名前を、表示名に替えた物。
@@ -163,8 +184,11 @@ impl Pivot {
             };
             body.insert(k.into(), keep);
         }
-        let comp =
-            Compose { list: true, p: json!({"visual": st["chart"], "source": "lot", "fmt": {}, "body": body}), ..Default::default() };
+        let comp = Compose {
+            list: true,
+            p: json!({"visual": st["chart"], "source": source_of(scope), "fmt": {}, "body": body}),
+            ..Default::default()
+        };
         Self { on: s(&st, "view") == "pivot", scope: scope.into(), comp, preset: st["preset"].clone(), ..Default::default() }
     }
 
@@ -209,6 +233,23 @@ impl Pivot {
         s(&self.comp.p, "visual")
     }
 
+    /// 作業実績の集計表か（作業日・直の段が使える）。
+    pub fn is_work(&self) -> bool {
+        s(&self.comp.p, "source") == "work"
+    }
+
+    /// 作業開始の列と日付の数え方（作業実績だけ。問い合わせと、作業日の名に効く）。
+    pub fn set_beside(&mut self, xs: &[(&'static str, String)]) {
+        for k in ["basis", "start"] {
+            self.comp.p[k] = xs.iter().find(|x| x.0 == k).map_or(Value::Null, |x| json!(x.1));
+        }
+        if self.is_work() {
+            if let Some(f) = self.comp.fields.as_mut() {
+                f["special"] = specials(s(&self.comp.p, "basis"));
+            }
+        }
+    }
+
     pub fn has_rows(&self) -> bool {
         !self.rows().is_empty()
     }
@@ -221,7 +262,8 @@ impl Pivot {
             f["date"] = json!(dates.contains(&c) || truthy(&f["calc"]) && truthy(&f["date"]));
             f["label"] = json!(label(&c));
         }
-        self.comp.fields = Some(json!({"special": [], "fields": fs}));
+        let special = if self.is_work() { specials(s(&self.comp.p, "basis")) } else { json!([]) };
+        self.comp.fields = Some(json!({"special": special, "fields": fs}));
         self.comp.p["calc"] = calc.cloned().unwrap_or(Value::Null);
         self.comp.err.clear();
     }
@@ -254,6 +296,9 @@ impl Pivot {
             if let Some(m) = self.measures().iter().find(|m| self.is_num_measure(m)) {
                 q.push(("box", s(m, "column")));
             }
+        }
+        if self.is_work() {
+            q.extend(["basis", "start"].into_iter().map(|k| (k, s(&self.comp.p, k))).filter(|x| !x.1.is_empty()));
         }
         let calc = self.comp.p["calc"].to_string();
         if truthy(&self.comp.p["calc"]) {
@@ -331,7 +376,8 @@ impl Pivot {
         });
         let years: Vec<String> = days.into_iter().flatten().filter_map(year).collect();
         let fmt = if years.first() != years.last() { json!({"xdate": "ymd"}) } else { json!({}) };
-        json!({"visual": self.comp.p["visual"], "source": "lot", "list": true, "body": self.body(), "fmt": fmt})
+        let (source, basis) = (&self.comp.p["source"], &self.comp.p["basis"]);
+        json!({"visual": self.comp.p["visual"], "source": source, "basis": basis, "list": true, "body": self.body(), "fmt": fmt})
     }
 
     /// 全部外す（行・列・値・月）。
@@ -477,14 +523,17 @@ impl Pivot {
         let mut said: Vec<String> = Vec::new();
         let form = visual::name(k).to_string();
         let whole = |c: &String| json!({"column": c, "part": ""});
-        let word = |d: &Value| dim_name(&named(d, label), &Value::Null);
+        let word = |d: &Value| dim_name(&named(d, label), &self.comp.p);
         let avg = |c: &String| json!({"agg": "avg", "column": c});
         let count = || json!({"agg": "count"});
         let is_num = |m: &&Value| self.is_num_measure(m);
         let nums = ms.iter().filter(is_num).count();
         let is_time = |d: Option<&Value>| d.is_some_and(is_time_dim);
         let is_bin = |d: Option<&Value>| d.is_some_and(|d| s(d, "part") == "bin");
-        let time = r.date.as_ref().map(|c| json!({"column": c, "part": "date"}));
+        let time = match self.is_work() {
+            true => Some(json!({"column": "@workday", "part": ""})),
+            false => r.date.as_ref().map(|c| json!({"column": c, "part": "date"})),
+        };
         let few = r.few1.as_ref().map(whole);
         if k == "hist" && !is_bin(rows.first()) {
             let first = rows.iter().map(|d| s(d, "column")).find(|c| self.comp.is_num(c));
@@ -624,8 +673,12 @@ impl Pivot {
             "" => String::new(),
             m => format!(" ・ {}だけ", month_name(m)),
         };
+        let pattern = match s(d, "shiftPattern") {
+            "" => String::new(),
+            t => format!(" ・ 直: {t}"),
+        };
         format!(
-            "行 {} × 列 {} ・ {} ・ {} 行から（一覧と同じ絞り込み）{month}",
+            "行 {} × 列 {} ・ {} ・ {} 行から（一覧と同じ絞り込み）{month}{pattern}",
             comma(r as u64),
             comma(c as u64),
             ms.join("・"),
@@ -638,7 +691,12 @@ impl Pivot {
         let b = self.body();
         let mut sent = self.comp.sent_vm();
         for (chips, role) in [(&mut sent.rows, "rows"), (&mut sent.cols, "cols")] {
-            chips.iter_mut().zip(arr(&b[role])).for_each(|(c, d)| c.name = label(s(d, "column")));
+            chips.iter_mut().zip(arr(&b[role])).for_each(|(c, d)| {
+                c.name = match s(d, "column") {
+                    x if x.starts_with('@') => dim_name(&json!({"column": x}), &self.comp.p),
+                    x => label(x),
+                }
+            });
         }
         for v in &mut sent.vals {
             if let Some(c) = self.measures().get(v.i).map(|m| s(m, "column")).filter(|c| !c.is_empty()) {
@@ -755,6 +813,22 @@ mod tests {
         let mut p = Pivot::load(&json!({"仕掛": st}), "仕掛");
         p.set_fields(&fields(), &["発生日".into()], &same, None);
         p
+    }
+
+    /// 作業実績の集計表: 作業日・直が分ける列に足され、日付の数え方と作業開始の列を尋ねるときに渡す。
+    #[test]
+    fn 作業実績では作業日と直で分けられる() {
+        let mut p = Pivot::load(&json!({"wl:CR1": {"rows": [{"column": "@workday"}], "chart": "bar"}}), "wl:CR1");
+        assert!(p.is_work() && !pivot(json!({})).is_work());
+        p.set_beside(&[("basis", "cal".into()), ("start", "開始".into())]);
+        p.set_fields(&fields(), &["発生日".into()], &same, None);
+        let special = &p.comp.fields.as_ref().unwrap()["special"];
+        assert_eq!((special[0]["name"].as_str(), special[1]["name"].as_str()), (Some("作業日（太陽暦）"), Some("直")));
+        p.set_beside(&[("basis", "work".into())]);
+        assert_eq!(p.comp.fields.as_ref().unwrap()["special"][0]["name"], "作業日（現場歴）");
+        let q = p.query("");
+        assert!(q.contains("basis=work") && !q.contains("start="));
+        assert!(!pivot(json!({"rows": [{"column": "設備"}]})).query("").contains("basis="));
     }
 
     /// 覚え: 無い所は既定・ほかの表の分と知らない印は残る・書いて読むと同じ形。

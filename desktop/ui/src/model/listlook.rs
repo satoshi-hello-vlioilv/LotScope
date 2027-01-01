@@ -63,6 +63,7 @@ pub const OVER: usize = 3;
 pub const GAP: usize = 4;
 pub const HOLD: usize = 5;
 pub const SIZE: usize = 6;
+pub const LENS: usize = 7;
 
 const KEYS: [&str; 4] = ["tpa.lotlist.cellPad.v1", "tpa.lotlist.overflow.v1", "tpa.lotlist.freeze.v1", "tpa.lotlist.rowGap.v1"];
 /// 一覧の拡大（%。元の id ごと）と、つまみ 1 回で動く幅

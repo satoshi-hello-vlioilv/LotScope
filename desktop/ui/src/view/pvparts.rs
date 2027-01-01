@@ -525,7 +525,7 @@ pub fn search_box<H: Host>(st: &Entity<InputState>, ring: bool, cx: &mut Context
     let search = div().relative().child(edit_field(st, 28., 12.5, ring, false).pr(u(26.)));
     let id = format!("{}-searchx", H::SCOPE);
     if st.read(cx).value().is_empty() {
-        search.child(div().absolute().left(u(9.)).top(u(5.)).text_size(u(12.5)).text_color(hex(pal::FAINT)).child("カラムを検索"))
+        search.child(div().absolute().left(u(9.)).top(u(5.)).text_size(u(12.5)).text_color(hex(pal::MUTED)).child("カラムを検索"))
     } else {
         // 字があるときだけ、右の端に消す ×（藍の太字。札の × と同じ大きさ）
         let x = div()

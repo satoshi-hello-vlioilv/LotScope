@@ -110,7 +110,10 @@
   const lead = (n, unit, tip) => `<span class="sd-lead" title="${esc(tip)}"><b>${esc(n)}</b><span>${esc(unit)}</span></span>`;
   function paint(S, extra) {
     const box = $("#llSched"); if (!box) return;
-    if (!S.src.cm3 || !extra) { box.hidden = true; box.innerHTML = ""; return; }
+    // of: どの設備の答えか。設備を替えた直後は前の設備の答えなので描かない（後から届くと、新しい段を消す）。読めなかったときは段を出さない
+    const old = extra && extra.of !== S.equip;
+    if (!S.src.cm3 || !extra || (old && S.error)) { box.hidden = true; box.innerHTML = ""; return; }
+    if (old) return;
     box.hidden = false;
     box.dataset.mode = isHot(S) ? "hot" : "line";
     if (isHot(S)) { paintHot(S, extra, box); return; }
