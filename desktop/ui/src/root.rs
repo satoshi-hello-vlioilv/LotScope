@@ -208,6 +208,10 @@ impl Frame {
                     me.calc.update(cx, |k, cx| k.search_for(lot, window, cx));
                 }
                 Ev::Manage(at) => me.manage(Some(at.clone()), cx),
+                Ev::Master(tab) => {
+                    let who = me.input.me.clone().unwrap_or(Value::Null);
+                    me.master.update(cx, |k, cx| k.open(Some(*tab), who, cx));
+                }
                 Ev::Sources => me.reread(cx),
                 // 部品はどれも開いたときに覚えを読むので、開き直すのがいちばん確か（今の画面と同じ）
                 Ev::Reopen(words, back) => {

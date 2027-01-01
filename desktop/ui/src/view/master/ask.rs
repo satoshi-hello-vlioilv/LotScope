@@ -61,6 +61,7 @@ impl Master {
                 let go = *go;
                 self.edit = None;
                 self.src.close();
+                self.pair.close();
                 self.go(go, cx);
             }
             ("yes", Ask::Sure { then, .. }) => {
@@ -72,6 +73,7 @@ impl Master {
                     Sure::Source => self.card_drop(cx),
                     Sure::Reset => self.card_reset(cx),
                     Sure::Work(id) => self.work_drop(id, cx),
+                    Sure::Pair => self.pair_drop(cx),
                 }
             }
             ("yes", Ask::Delete { id, rev, busy, .. }) => {

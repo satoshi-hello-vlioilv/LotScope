@@ -97,6 +97,8 @@ pub enum Ev {
     Lot(String),
     /// マスタ管理の「データ元」で、この元（か足す欄）を開く
     Manage(super::SourceAt),
+    /// マスタ管理のこの頁を開く
+    Master(crate::model::master::Tab),
 }
 
 impl EventEmitter<Ev> for ListView {}

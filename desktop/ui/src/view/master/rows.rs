@@ -402,7 +402,7 @@ impl Master {
     }
 }
 
-const DOWN: &str = "共有フォルダに届かないため、いまは保存できません";
+pub(super) const DOWN: &str = "共有フォルダに届かないため、いまは保存できません";
 
 /// 欄の名を、名と後ろの言い添え（（空＝だれでも）など）に分ける。
 fn aside(t: &str) -> (&str, &str) {

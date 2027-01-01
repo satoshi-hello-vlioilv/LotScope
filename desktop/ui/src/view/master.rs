@@ -18,6 +18,7 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 mod ask;
+mod pair;
 mod rows;
 mod sources;
 mod srcform;
@@ -84,6 +85,8 @@ enum Go {
     New,
     /// データ元の行（src.next）を直す欄にする・閉じる
     Open,
+    /// 勤務体系・設備グループの次の物（pair.next）を出す
+    Pair,
 }
 
 /// 確かめてから進むこと（データ元）。
@@ -98,6 +101,8 @@ enum Sure {
     Reset,
     /// 実績の設備の登録を消す
     Work(i64),
+    /// 出している勤務体系・設備グループを消す
+    Pair,
 }
 
 /// 上に重ねる確かめの窓。
@@ -148,6 +153,7 @@ pub struct Master {
     form_roll: ScrollHandle,
     poll: Option<Task<()>>,
     src: sources::Src,
+    pair: pair::Pair,
 }
 
 impl Master {
@@ -190,6 +196,7 @@ impl Master {
             form_roll: ScrollHandle::new(),
             poll: None,
             src: sources::Src::default(),
+            pair: pair::Pair::default(),
         }
     }
 
@@ -234,6 +241,7 @@ impl Master {
 
     fn close(&mut self, cx: &mut Cx) {
         self.src.close();
+        self.pair.close();
         (self.on, self.poll, self.edit, self.ask, self.pick, self.skips) = (false, None, None, None, None, false);
         self.news.clear();
         cx.emit(Ev::Closed);
@@ -259,7 +267,7 @@ impl Master {
     fn placed(&mut self, got: Value, cx: &mut Cx) {
         self.place = got;
         let mut news = Vec::new();
-        for t in Tab::ALL.into_iter().filter(|t| t.def().is_some() || *t == Tab::Sources) {
+        for t in Tab::ALL.into_iter().filter(|t| t.def().is_some() || t.own()) {
             let now = &self.place["masters"][t.file()];
             let same = self.revs.get(&t).is_none_or(|r| *r == now["revision"]);
             if same || !self.have(t) {
@@ -296,6 +304,9 @@ impl Master {
         if t == Tab::Sources {
             return self.src_load(cx);
         }
+        if t.pair() {
+            return self.pair_load(t, cx);
+        }
         let Some(def) = t.def() else { return };
         let task = api(cx).get(cx, def.api, String::new());
         cx.spawn(async move |this, cx| {
@@ -320,7 +331,7 @@ impl Master {
 
     /// 読み終えたマスタか。
     fn have(&self, t: Tab) -> bool {
-        self.rows.contains_key(&t) || (t == Tab::Sources && self.src.data.is_some())
+        self.rows.contains_key(&t) || self.pair.has(t) || (t == Tab::Sources && self.src.data.is_some())
     }
 
     /// 読み直す（保存・削除の後。自分の変更なので「読み込みました」とは言わない）。
@@ -377,7 +388,7 @@ impl Master {
     }
 
     fn dirty(&self) -> bool {
-        self.edit.as_ref().is_some_and(|e| e.vals != e.orig) || (self.tab == Tab::Sources && self.src.dirty())
+        self.edit.as_ref().is_some_and(|e| e.vals != e.orig) || (self.tab == Tab::Sources && self.src.dirty()) || self.pair.dirty()
     }
 
     fn can_write(&self) -> bool {
@@ -397,6 +408,7 @@ impl Master {
             Go::Row(_) => "ほかの行へ移る".into(),
             Go::New => "新しい行を足す".into(),
             Go::Open => self.src_what(),
+            Go::Pair => self.pair_what(),
         }
     }
 
@@ -421,18 +433,20 @@ impl Master {
             Go::Close => return self.close(cx),
             Go::Tab(t) => {
                 self.src.close();
+                self.pair.close();
                 (self.src.said, self.tab, self.edit, self.sel, self.notice, self.error) = (None, t, None, None, None, None);
                 self.news.clear();
                 self.roll.set_offset(gpui::point(gpui::px(0.), gpui::px(0.)));
                 // 探す字は、移ったマスタへ持ち越さない
                 self.find.clear();
                 self.due = true;
-                if t == Tab::Sources || (t.def().is_some() && !self.have(t)) {
+                if t.own() || (t.def().is_some() && !self.have(t)) {
                     self.load(t, cx);
                 }
                 self.settle(cx);
             }
             Go::Open => self.src_opened(cx),
+            Go::Pair => self.pair_opened(),
             Go::Row(id) => self.show(Some(id), false),
             Go::New => {
                 self.prev = self.sel;
@@ -501,6 +515,8 @@ impl Master {
                     let on = this.update(cx, |me, cx| {
                         if me.tab == Tab::Sources {
                             me.src_wait(words);
+                        } else if me.tab.pair() {
+                            me.pair.say(sources::Mood::Wait, words);
                         } else {
                             me.notice = Some(Notice::Wait(words));
                         }
@@ -529,6 +545,9 @@ impl Master {
     fn save(&mut self, go: Option<Go>, cx: &mut Cx) {
         if self.tab == Tab::Sources {
             return if self.src.card.is_some() { self.card_save(go, cx) } else { self.other_save(None, go, cx) };
+        }
+        if self.tab.pair() {
+            return self.pair_save(go, cx);
         }
         let (Some(def), Some(e)) = (self.tab.def(), &self.edit) else { return };
         if self.saving || self.down() || !self.can_write() {
@@ -609,6 +628,8 @@ impl Master {
     fn dirty_name(&self) -> String {
         if self.tab == Tab::Sources {
             self.src.dirty_name()
+        } else if self.tab.pair() {
+            self.pair.dirty_name(self.tab)
         } else {
             format!("{}の右の詳細", self.tab.name())
         }
@@ -650,7 +671,7 @@ impl Master {
         let free = self.focus.is_focused(window);
         if self.ask.is_some() {
             self.ask_key(k.key.as_str(), k.modifiers.shift, cx);
-        } else if self.tab == Tab::Sources && self.src_key(e, free, window, cx) {
+        } else if (self.tab == Tab::Sources && self.src_key(e, free, window, cx)) || self.pair_key(k.key.as_str()) {
         } else {
             match k.key.as_str() {
                 "escape" if self.pick.take().is_some() => {}
@@ -762,6 +783,7 @@ impl Master {
         let right = match self.tab.def() {
             Some(def) => self.rows_page(def, w - side, window, cx),
             None if self.tab == Tab::Sources => self.src_page(w - side, window, cx),
+            None if self.tab.pair() => self.pair_page(w - side, window, cx),
             None => later(self.tab.name()),
         };
         let body = div().flex().flex_1().min_h_0().child(self.nav(side, cx)).child(right.flex_1().min_w_0());
@@ -941,6 +963,7 @@ impl Master {
             "skips": skips,
             "page": self.tab.def().map(|d| self.rows_shown(d)),
             "sources": (self.tab == Tab::Sources).then(|| self.src_shown(cx)),
+            "pair": self.tab.pair().then(|| self.pair_shown()),
             "ask": self.ask_shown(),
         })
     }

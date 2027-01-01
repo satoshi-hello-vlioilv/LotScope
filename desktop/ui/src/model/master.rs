@@ -70,6 +70,16 @@ impl Tab {
     }
 
     /// この人に見せるか（利用状況は、見られる区分だけ）。
+    /// 左で選び右で直す頁（勤務体系・設備グループ）か。
+    pub fn pair(self) -> bool {
+        matches!(self, Tab::Shifts | Tab::Groups)
+    }
+
+    /// 行の表でなく、専用の頁で直すマスタか。
+    pub fn own(self) -> bool {
+        self == Tab::Sources || self.pair()
+    }
+
     pub fn seen(self, me: &Value) -> bool {
         self != Tab::Presence || me["canViewPresence"] == true
     }

@@ -1,7 +1,7 @@
 //! 作業実績の「作業でまとめる」（段 G5-2）: 検索の段の右の端の切り替え（まとめない｜日ごと｜日＋直ごと）と、一覧の右の日・直ごとの
 //! ロット数の表と、分割したロットの「＋n」。決まりは `model::work`・行の並びは `model::arrange` の Shape::works。
 
-use super::list::ListView;
+use super::list::{Ev, ListView};
 use super::pvparts::{seg_box, seg_btn};
 use crate::api::api;
 use crate::memo;
@@ -12,7 +12,8 @@ use crate::model::work::{self, Cell, Conf, Head, Kind, Line, Pick, Work, BASIS, 
 use crate::probe::{self, Row};
 use crate::theme::{pal, u, zoom, zoomed};
 use crate::widgets::{
-    alpha, checkbox, drop_right, ghost_btn, hex, line, long_list, primary_btn, rows_high, select_box, select_list, select_opt, text_w,
+    alpha, checkbox, drop_right, ghost_btn, hex, line, link_btn, long_list, primary_btn, rows_high, select_box, select_list, select_opt,
+    text_w,
 };
 use gpui::prelude::*;
 use gpui::{div, AnyElement, Context, Div, FontWeight, MouseDownEvent, ScrollHandle, UniformListScrollHandle, Window};
@@ -424,8 +425,10 @@ impl ListView {
         }
         let put = primary_btn(format!("{TEMPLATE}を全設備に当てる")).id("wk-template").h(u(28.)).cursor_pointer();
         let put = put.on_click(cx.listener(|me, _, _, cx| me.work_template(cx)));
-        d.child(Row::new(div().flex().mt(u(6.))).child(put, Some("wk-template".into())).done())
-            .child(small("ほかの勤務体系は、今の画面の「マスタ管理」で決めます。"))
+        let more = link_btn("ほかの勤務体系を決める…").id("wk-shifts").cursor_pointer();
+        let more = more.on_click(cx.listener(|_, _, _, cx| cx.emit(Ev::Master(crate::model::master::Tab::Shifts))));
+        let acts = Row::new(div().flex().items_center().gap(u(12.)).mt(u(6.)));
+        d.child(acts.child(put, Some("wk-template".into())).child(more, Some("wk-shifts".into())).done())
     }
 
     fn work_template(&mut self, cx: &mut Cx) {

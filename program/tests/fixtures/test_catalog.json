@@ -4874,6 +4874,46 @@
   "desktop/ui/src/model/pathpick.rs#only_the_right_kind_can_be_chosen": {
    "why": "フォルダを選んで保存し、表が開けなくなる",
    "mutation": "版 3.230.0 に流した: ファイルの欄でフォルダも選べる → only_the_right_kind_can_be_chosen が FAILED"
+  },
+  "desktop/ui/src/model/shifts.rs#typed_times_are_tidied": {
+   "why": "数字だけで打った時刻が保存で断られる",
+   "mutation": "版 3.231.0 に流した: 「815」を時刻と読まない → typed_times_are_tidied が FAILED"
+  },
+  "desktop/ui/src/model/shifts.rs#a_night_shift_has_two_pieces": {
+   "why": "朝の時間がすき間に見える",
+   "mutation": "版 3.231.0 に流した: 夜勤の翌朝の片を描かない → a_night_shift_has_two_pieces が FAILED"
+  },
+  "desktop/ui/src/model/shifts.rs#gaps_and_overlaps_are_told": {
+   "why": "すき間の無い体系に「入らない時間」が出る",
+   "mutation": "版 3.231.0 に流した: 1 分おきに数える → gaps_and_overlaps_are_told が FAILED"
+  },
+  "desktop/ui/src/model/shifts.rs#only_crossing_shifts_send_a_day": {
+   "why": "直していない体系が「直した」になり、昼の直の日がずれる",
+   "mutation": "版 3.231.0 に流した: 跨がない区分にも数え方を送る → only_crossing_shifts_send_a_day が FAILED"
+  },
+  "desktop/ui/src/model/shifts.rs#a_template_keeps_the_typed_name": {
+   "why": "名前を打ってからテンプレートを押すと、打った名前が消える",
+   "mutation": "版 3.231.0 に流した: 付けた名前を替える → a_template_keeps_the_typed_name が FAILED"
+  },
+  "desktop/ui/src/model/egroups.rs#members_are_chosen_or_ruled": {
+   "why": "除いた設備の数が合算に入って見える",
+   "mutation": "版 3.231.0 に流した: 除いた設備も数える → members_are_chosen_or_ruled が FAILED"
+  },
+  "desktop/ui/src/model/egroups.rs#a_tap_on_a_ruled_chip_excludes_it": {
+   "why": "ルールで入る設備を外せない",
+   "mutation": "版 3.231.0 に流した: 入れると除くを取り違える → a_tap_on_a_ruled_chip_excludes_it が FAILED"
+  },
+  "desktop/ui/src/model/egroups.rs#a_rule_says_what_it_hits": {
+   "why": "打ち間違えたルールに気づけない",
+   "mutation": "版 3.231.0 に流した: 当たらないことを言わない → a_rule_says_what_it_hits が FAILED"
+  },
+  "desktop/ui/src/model/egroups.rs#empty_rules_are_not_sent": {
+   "why": "ルールを消した後に、効かない「除く」が残る",
+   "mutation": "版 3.231.0 に流した: ルールが無くても除く設備を送る → empty_rules_are_not_sent が FAILED"
+  },
+  "desktop/ui/src/model/egroups.rs#a_line_lists_equipment_and_rules": {
+   "why": "書いた設備とは別の台数が並び、数を取り違える",
+   "mutation": "版 3.231.0 に流した: ルールの無いグループにも台数を出す → a_line_lists_equipment_and_rules が FAILED"
   }
  }
 }
