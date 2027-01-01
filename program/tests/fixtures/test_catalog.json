@@ -4476,6 +4476,34 @@
   "desktop/ui/src/model/pvpreset.rs#the_quick_row_can_be_arranged": {
    "why": "版 3.222.0（GPUI の段 G4-3）: すぐに見るの並び: 押すと終わりに足す・もう一度で外す。端からは動かさない",
    "mutation": "版 3.222.0 に流した: 終わりの札を ▼ で先頭へ回す → the_quick_row_can_be_arranged が FAILED"
+  },
+  "desktop/ui/src/model/source.rs#scopes_keep_the_sources_apart": {
+   "why": "版 3.223.0（GPUI の段 G5-1）: 覚えの範囲と鍵は、品質は前からの名のまま、ほかの元は元の鍵つき（名前の変わった元でも離れない）",
+   "mutation": "版 3.223.0 に流した: ほかの元の覚えを、品質と同じ表の名だけの鍵にする → scopes_keep_the_sources_apart が FAILED"
+  },
+  "desktop/ui/src/model/source.rs#last_table_is_kept_per_source": {
+   "why": "版 3.223.0（GPUI の段 G5-1）: 最後に見た表は元ごとに覚え、ほかの元の覚えを消さない",
+   "mutation": "版 3.223.0 に流した: 表を覚えるとき、ほかの元の覚えを消す → last_table_is_kept_per_source が FAILED"
+  },
+  "desktop/ui/src/model/source.rs#group_tabs_open_the_last_source": {
+   "why": "版 3.223.0（GPUI の段 G5-1）: グループのタブは最後に開いた元を開き、無くなっていれば先頭。品質の入ったグループの鍵は list",
+   "mutation": "版 3.223.0 に流した: 覚えた元が無くなっていたら、先頭を開かない → group_tabs_open_the_last_source が FAILED"
+  },
+  "desktop/ui/src/model/source.rs#second_row_says_where_the_source_belongs": {
+   "why": "版 3.223.0（GPUI の段 G5-1）: 2 段目: グループの元は札で並べ、入っていない元は共有のファイルと、入れられるグループ（書ける人だけ）を言う",
+   "mutation": "版 3.223.0 に流した: データ元を書けない人にも、グループに入れるボタンを出す → second_row_says_where_the_source_belongs が FAILED"
+  },
+  "desktop/ui/src/view/srcbar.rs#chips_fold_from_the_end": {
+   "why": "版 3.223.0（GPUI の段 G5-1）: 札は後ろから「ほか n 件」へ入れる。いま開いている札は残す",
+   "mutation": "版 3.223.0 に流した: いま開いている札も「ほか n 件」へ入れる → chips_fold_from_the_end が FAILED"
+  },
+  "desktop/ui/src/memo.rs#stale_copies_catch_up": {
+   "why": "版 3.223.0（GPUI の段 G5-1）: 画面ごとの控えは、ほかの画面が書いた名前・消した名前だけを写し、残りはそのまま",
+   "mutation": "版 3.223.0 に流した: ほかの画面が消した覚えを、手元の控えに残す → stale_copies_catch_up が FAILED"
+  },
+  "desktop/ui/src/model/listlook.rs#size_is_kept_per_source": {
+   "why": "版 3.223.0（GPUI の段 G5-1）: 拡大は元ごとに覚え、どの刻みでも 100% に止まり、範囲の外へは出ない",
+   "mutation": "版 3.223.0 に流した: 拡大を覚えるとき、ほかの元の拡大を消す → size_is_kept_per_source が FAILED"
   }
  }
 }

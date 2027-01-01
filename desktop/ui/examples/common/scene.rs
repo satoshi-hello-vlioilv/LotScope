@@ -206,6 +206,19 @@ pub fn reset_ui_state(b: &dyn ls_ui::Backend) {
     assert!(r.status < 400, "覚えの控えを消せません: {}", String::from_utf8_lossy(&r.body));
     reset_card_forms(b);
     reset_pivot_presets(b);
+    reset_groups(b);
+}
+
+/// 前の筋書きでグループに入れた仕掛を、元のとおりに外す。
+fn reset_groups(b: &dyn ls_ui::Backend) {
+    let r = b.call("GET", "/api/sources", "", b"");
+    let v: serde_json::Value = serde_json::from_slice(&r.body).unwrap_or_default();
+    let wip = v["items"].as_array().into_iter().flatten().find(|x| x["key"] == "wip" && x["group"] != "");
+    if let Some(x) = wip {
+        let body = serde_json::to_vec(&serde_json::json!({"グループ": "", "base_rev": x["rev"]})).unwrap();
+        let r = b.call("POST", "/api/sources/wip/quick", "", &body);
+        assert!(r.status < 400, "仕掛をグループから外せません: {}", String::from_utf8_lossy(&r.body));
+    }
 }
 
 /// 前の筋書きで保存した集計表の組み方と、すぐに見るの選びを消す。
@@ -578,16 +591,18 @@ fn drag(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, id: &str, by: &
     }
 }
 
-/// ホイール（wheel:名前|n。押せる物の真ん中で n 目盛り。−は奥へ〈拡大〉。今の画面の deltaY と同じ向き）
+/// ホイール（wheel:名前|n。押せる物の真ん中で n 目盛り。−は奥へ〈拡大〉。今の画面の deltaY と同じ向き。wheel:ctrl+名前 は Ctrl を押したまま）
 fn wheel(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, id: &str, n: &str) -> Result<(), String> {
     use gpui::{InputEvent, Modifiers, MouseMoveEvent, ScrollDelta, ScrollEvent};
     let n: i32 = n.trim().parse().map_err(|_| format!("回す量が読めません: {n}"))?;
+    let (control, id) = id.strip_prefix("ctrl+").map_or((false, id), |id| (true, id));
+    let modifiers = Modifiers { control, ..Modifiers::default() };
     for _ in 0..n.abs() {
         draw(cx, win);
         let at = shown(cx, win, id)?;
         let delta = ScrollDelta::Lines(gpui::point(0., -3. * n.signum() as f32));
         let mv = MouseMoveEvent { position: at, pressed_button: None, modifiers: Modifiers::default() }.to_platform_input();
-        let turn = ScrollEvent { position: at, delta, ..Default::default() }.to_platform_input();
+        let turn = ScrollEvent { position: at, delta, modifiers, ..Default::default() }.to_platform_input();
         for e in [mv, turn] {
             cx.update_window(win, |_, window, cx| {
                 window.dispatch_event(e, cx);

@@ -95,7 +95,7 @@ impl ListView {
     }
 
     pub(super) fn cards(&self) -> Vec<Value> {
-        sl::cards(&self.slicer_memo(), &self.table)
+        sl::cards(&self.slicer_memo(), &self.scope())
     }
 
     pub(super) fn known(&self, column: &str) -> bool {
@@ -146,7 +146,7 @@ impl ListView {
     }
 
     fn keep_cards(&mut self, cs: Vec<Value>, cx: &mut Cx) {
-        let m = sl::keep_cards(&self.slicer_memo(), &self.table, cs);
+        let m = sl::keep_cards(&self.slicer_memo(), &self.scope(), cs);
         self.keep_slicer(&m, cx);
     }
 
@@ -176,7 +176,7 @@ impl ListView {
 
     /// 札ごとの値と件数を読む（自分の選びは除いた絞り込みで）。
     pub(super) fn slicer_refresh(&mut self, cx: &mut Cx) {
-        if !sl::open(&self.slicer_memo()) || self.names.is_empty() {
+        if !sl::open(&self.slicer_memo(), &self.scope()) || self.names.is_empty() {
             return;
         }
         self.slicer.seq += 1;
@@ -219,7 +219,7 @@ impl ListView {
         let sent = if made { "" } else { key.as_str() };
         let given = [("table", self.table.as_str()), which, ("key", sent), ("search", &self.search), ("filters", &fs)];
         let q = crate::api::q(&given.into_iter().filter(|x| !x.1.is_empty()).collect::<Vec<_>>());
-        let task = api(cx).send_keep(cx, "GET", "/api/lotlist/slicer", q, Value::Null);
+        let task = api(cx).send_keep(cx, "GET", &self.src.path("/slicer"), q, Value::Null);
         cx.spawn(async move |this, cx| {
             let got = task.await;
             let _ = this.update(cx, |me, cx| {
@@ -255,7 +255,7 @@ impl ListView {
 
     /// 描く前に: 値を探す欄をそろえる。
     pub(super) fn slicer_sync(&mut self, window: &mut Window, cx: &mut Cx) {
-        if !sl::open(&self.slicer_memo()) {
+        if !sl::open(&self.slicer_memo(), &self.scope()) {
             return;
         }
         for c in self.shown_cards().iter().filter(|c| !sl::is_time(c)) {
@@ -286,7 +286,7 @@ impl ListView {
 
     pub(super) fn slicer_vm(&self, cx: &gpui::App) -> Option<Vm> {
         let m = self.slicer_memo();
-        if !sl::open(&m) {
+        if !sl::open(&m, &self.scope()) {
             return None;
         }
         let layout = self.layout();
@@ -344,7 +344,7 @@ impl ListView {
     /// 開いている面が表から取る幅・高さ（表の箱の大きさは (w, h)）。
     pub(super) fn slicer_takes(&self, w: f32, h: f32) -> (f32, f32) {
         let m = self.slicer_memo();
-        if !sl::open(&m) {
+        if !sl::open(&m, &self.scope()) {
             return (0., 0.);
         }
         if sl::place(&m) == "top" {
@@ -357,7 +357,7 @@ impl ListView {
     pub(super) fn slicer_toggle(&mut self, cx: &mut Cx) {
         let m = self.slicer_memo();
         self.slicer.pop = None;
-        self.keep_slicer(&sl::keep_open(&m, !sl::open(&m)), cx);
+        self.keep_slicer(&sl::keep_open(&m, &self.scope(), !sl::open(&m, &self.scope())), cx);
         self.slicer_refresh(cx);
     }
 
@@ -433,7 +433,7 @@ impl ListView {
         let (lo, hi) = sl::picked(c, &bins);
         let (lo, hi) = if first { (i.min(hi), hi) } else { (lo, i.saturating_sub(1).max(lo)) };
         sl::set_time(c, &bins, lo, hi);
-        self.slicer.draft = Some(sl::keep_cards(&self.slicer_memo(), &self.table, cs));
+        self.slicer.draft = Some(sl::keep_cards(&self.slicer_memo(), &self.scope(), cs));
     }
 
     fn slicer_drop(&mut self, cx: &mut Cx) {
@@ -492,7 +492,7 @@ impl ListView {
 
     /// 件数の段の右の「スライサー 2」。
     pub(super) fn slicer_btn(&self, chip: gpui::Stateful<Div>, cx: &mut Cx) -> gpui::Stateful<Div> {
-        let (open, n) = (sl::open(&self.slicer_memo()), self.slicer_words().len());
+        let (open, n) = (sl::open(&self.slicer_memo(), &self.scope()), self.slicer_words().len());
         let ink = if open { pal::LL_TEAL_DARK } else { pal::H_META };
         let count =
             div().px(u(6.)).rounded(u(999.)).bg(hex(pal::H_XFER)).text_color(hex(pal::SURFACE)).text_size(u(11.5)).child(n.to_string());

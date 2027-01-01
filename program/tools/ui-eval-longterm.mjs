@@ -23,6 +23,7 @@
 //    見るものを 量・日量・直あたり・稼働日あたり・暦日あたり と替えると、値の割る数（換算稼働日・稼働直・稼働日・期間の日数）と形がそろい、
 //    グラフの今年の月の棒＝答えのセルのその月の 出来高 ÷ 割る数（独立の答え）で、割る数を替えると棒の数が変わる（数は最初の大きさだけ）／
 //    3 つの大きさで、棒の上の数が平均線の札に重ならない（⑥ の見た目にも足した）
+// 「今年」は答えのセルのいちばん新しい年（グラフと同じ。期間はデータの最後の日から数える。PC の時計の年で数えると、年が明けた日に落ちる）
 // 全部合えば終了コード 0。場面は過去の作業実績を足した形（TPA_UI_HISTORY=1。この道具が自分で付ける。tests/ui_window_scene.py の add_work_history）
 process.env.TPA_UI_HISTORY = "1";
 const { launch, sleep, parseView, waitDash, LONGTERM_LAYOUT, CAPKIND_LAYOUT } = await import("./ui-harness.mjs");
@@ -206,7 +207,7 @@ try {
       for (const n of [3, 5]) {
         await setLay(layOf((x) => { x.period.n = n; }));
         const t = await pastTicks();
-        const lm = await p.evaluate(() => { const a = Dashboard._state().answers.lt; return [...new Set((a.cells || []).filter((c) => c.r.length === 1).map((c) => c.r[0].slice(0, 4)))].filter((y) => +y < new Date().getFullYear()).length; });
+        const lm = await p.evaluate(() => { const a = Dashboard._state().answers.lt; return new Set((a.cells || []).filter((c) => c.r.length === 1).map((c) => c.r[0].slice(0, 4))).size - 1; });
         const none = (await chartNow(p, "lt")).none;
         check(`⑨ 直近 ${n} 年: 過去の年の目盛りが ${n - 1} つ（${t.join("・")}）・データの無い ${none} 年は「なし」・「0か月」と出さない`, t.length === n - 1 && none === n - 1 - lm && !t.some((x) => /0か月/.test(x)), { t, none, dataYears: lm });
       }
@@ -248,7 +249,7 @@ try {
       };
       /** 今年の月の棒の数と、答えのセル（行の計）の 出来高 ÷ 割る数 */
       const bars = () => p.evaluate((sel) => {
-        const a = Dashboard._state().answers.ck, y = String(new Date().getFullYear()), el = document.querySelector(sel);
+        const a = Dashboard._state().answers.ck, y = a.cells.map((c) => c.r[0] || "").sort().pop().slice(0, 4), el = document.querySelector(sel);
         const shown = Object.fromEntries([...el.querySelectorAll(".lt-bar[data-dr]")].map((r) => JSON.parse(r.dataset.dr))
           .map((k) => (k.rs && k.rs.length === 1 ? [String(k.rs[0][0]), k.v] : k.rs ? null : [String(k.r[0]), null])).filter((x) => x && x[0].startsWith(y)));
         const want = {}; for (const c of a.cells) if (c.r.length === 1 && !c.c.length && c.r[0].startsWith(y)) want[c.r[0]] = c.v.length > 1 ? (c.v[1] ? c.v[0] / c.v[1] : null) : c.v[0];

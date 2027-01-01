@@ -318,7 +318,7 @@ impl ListView {
 
     /// 覚えた組み方を読む（表が決まった・替わった・見方を呼び出した）。
     pub(super) fn pivot_load(&mut self) {
-        let p = Pivot::load(&tabs::memo(&self.ui_state, KEY), &self.table);
+        let p = Pivot::load(&tabs::memo(&self.ui_state, KEY), &self.scope());
         let q = std::mem::take(&mut self.pivot.p.comp.q);
         self.pivot.p = p;
         self.pivot.p.comp.q = q;
@@ -341,7 +341,7 @@ impl ListView {
             if !all.is_object() {
                 all = json!({});
             }
-            all[&self.table] = st.clone();
+            all[self.scope()] = st.clone();
             memo::set(cx, &mut self.ui_state, KEY, &all);
         }
         self.pivot_load();
@@ -471,7 +471,7 @@ impl ListView {
             let text = calc.as_ref().map(Value::to_string);
             let mut q = vec![("fields", "1"), ("table", self.table.as_str())];
             q.extend(text.as_deref().map(|t| ("calc", t)));
-            let task = api(cx).send_keep(cx, "GET", "/api/lotlist/pivot", crate::api::q(&q), Value::Null);
+            let task = api(cx).send_keep(cx, "GET", &self.src.path("/pivot"), crate::api::q(&q), Value::Null);
             cx.spawn(async move |this, cx| {
                 let got = task.await;
                 let _ = this.update(cx, |me, cx| {
@@ -516,7 +516,7 @@ impl ListView {
             self.pivot.chart_at.set_offset(Default::default());
         }
         self.pivot.sent = (sig, rows);
-        let task = api(cx).send_keep(cx, "GET", "/api/lotlist/pivot", self.pivot.p.query(&base), Value::Null);
+        let task = api(cx).send_keep(cx, "GET", &self.src.path("/pivot"), self.pivot.p.query(&base), Value::Null);
         cx.spawn(async move |this, cx| {
             let got = task.await;
             let _ = this.update(cx, |me, cx| {

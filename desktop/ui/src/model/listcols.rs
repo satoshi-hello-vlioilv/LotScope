@@ -138,7 +138,7 @@ impl Layout {
     /// 覚え全部の、この表のぶんを替えた物。
     pub fn kept(&self, all: &Value, table: &str) -> Value {
         let mut m = all.as_object().cloned().unwrap_or_default();
-        m.insert(super::list::target(table), self.value().clone());
+        m.insert(super::source::target(table), self.value().clone());
         Value::Object(m)
     }
 }

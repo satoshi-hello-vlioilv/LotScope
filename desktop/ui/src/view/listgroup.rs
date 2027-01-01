@@ -102,7 +102,7 @@ pub struct Vm {
 
 impl ListView {
     pub(super) fn arrange(&self) -> Arrange {
-        Arrange::of(&self.ui_state, &self.table, &self.raw, &self.lot)
+        Arrange::of(&self.ui_state, &self.scope(), &self.raw, &self.lot)
     }
 
     /// 効いている並べ替え（段が先。見出しの印に使う）。
@@ -134,7 +134,7 @@ impl ListView {
     /// 段と見せ方を替える。段が替わったら読み直し、見せ方だけなら描く行を作り直す。
     pub(super) fn set_arrange(&mut self, a: &Arrange, cx: &mut Cx) {
         let old = self.arrange();
-        let all = a.keep(&tabs::memo(&self.ui_state, arrange::ARRANGE), &self.table, &self.lot);
+        let all = a.keep(&tabs::memo(&self.ui_state, arrange::ARRANGE), &self.scope(), &self.lot);
         memo::set(cx, &mut self.ui_state, arrange::ARRANGE, &all);
         if old.levels != a.levels {
             self.reload(cx);
@@ -156,7 +156,7 @@ impl ListView {
 
     /// 描く行の並びを作り直す（列の幅も: 見出しが 1 列目に入る幅が替わる）。
     fn group_shape(&mut self) {
-        let shut = arrange::shut(&self.ui_state, &self.table);
+        let shut = arrange::shut(&self.ui_state, &self.scope());
         self.group.shape = Shape::new(&self.arrange(), &self.group.runs, &self.lot, &shut);
         self.rows_of = None;
         self.cols.clear();
@@ -164,7 +164,7 @@ impl ListView {
 
     /// いちばん上に見えている一覧の行。
     fn top_row(&self) -> usize {
-        self.group.shape.entry(self.rows.at(-self.scroll.offset().y.as_f32())).row
+        self.group.shape.entry(self.rows.at(-self.scroll.offset().y.as_f32() / self.big())).row
     }
 
     /// 一覧の行 row（畳んでいれば、その見出し）をいちばん上へ。
@@ -178,12 +178,12 @@ impl ListView {
         let mut o = self.scroll.offset();
         // 上に留める道が隠す 1 行の分だけ、手前から見せる
         let under = usize::from(!self.group.shape.over(i).is_empty());
-        o.y = px(-self.rows.top(i.saturating_sub(under)));
+        o.y = px(-self.rows.top(i.saturating_sub(under)) * self.big());
         self.scroll.set_offset(o);
     }
 
     fn keep_shut(&mut self, shut: &HashSet<String>, cx: &mut Cx) {
-        let all = arrange::keep_shut(&tabs::memo(&self.ui_state, arrange::SHUT), &self.table, shut);
+        let all = arrange::keep_shut(&tabs::memo(&self.ui_state, arrange::SHUT), &self.scope(), shut);
         memo::set(cx, &mut self.ui_state, arrange::SHUT, &all);
         self.rows_of = None;
         cx.notify();
@@ -191,7 +191,7 @@ impl ListView {
 
     /// 見出し g を開く・畳む。上に留めた道から畳んだときは、その見出しをいちばん上へ。
     fn toggle_group(&mut self, g: usize, stuck: bool, cx: &mut Cx) {
-        let mut shut = arrange::shut(&self.ui_state, &self.table);
+        let mut shut = arrange::shut(&self.ui_state, &self.scope());
         self.group.shape.toggle(g, &mut shut);
         self.keep_shut(&shut, cx);
         if stuck {
@@ -203,7 +203,7 @@ impl ListView {
 
     fn all_groups(&mut self, open: bool, cx: &mut Cx) {
         let row = self.top_row();
-        let mut shut = arrange::shut(&self.ui_state, &self.table);
+        let mut shut = arrange::shut(&self.ui_state, &self.scope());
         self.group.shape.all(open, &mut shut);
         self.keep_shut(&shut, cx);
         self.go_row(row);
@@ -247,7 +247,7 @@ impl ListView {
         self.group.asked.extend(&new);
         let seq = self.seq;
         let q = self.page_query(0, PAGE, vec![("heads", json!(new).to_string())]);
-        let task = api(cx).send_keep(cx, "GET", "/api/lotlist", q, Value::Null);
+        let task = api(cx).send_keep(cx, "GET", &self.src.api, q, Value::Null);
         cx.spawn(async move |this, cx| {
             let got = task.await;
             let _ = this.update(cx, |me, cx| {
@@ -460,7 +460,7 @@ impl ListView {
 
     /// 上に留める道: 道のすぐ下に見える行を包む見出し（その見出し行そのものが見えている間は無い）。
     fn path(&self) -> Vec<usize> {
-        let y = -self.scroll.offset().y.as_f32();
+        let y = -self.scroll.offset().y.as_f32() / self.big();
         if y < 0.5 {
             return Vec::new();
         }

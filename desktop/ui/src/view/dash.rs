@@ -66,7 +66,7 @@ impl gpui::EventEmitter<OpenList> for Dashboard {}
 impl gpui::EventEmitter<Ask> for Dashboard {}
 
 pub struct Dashboard {
-    input: DashIn,
+    pub(crate) input: DashIn,
     /// パネルの id → 引き直した回数（写している間）
     tries: std::collections::HashMap<String, u32>,
     /// パネルの id → いちばん新しく問い合わせた組み（数えるときのパネルの字。組みが変わったパネルだけ引き直す・古い答えを捨てる）
@@ -2130,6 +2130,10 @@ impl Render for Dashboard {
                     }
                 }))
                 .on_mouse_down_out(cx.listener(move |me, e: &gpui::MouseDownEvent, w, cx| {
+                    // 比べ方の並びを浮かべている間は、並びだけが閉じる（並びは面の外へはみ出すことがある）
+                    if me.op_open() {
+                        return;
+                    }
                     // パネルを絞る面は、ほかのパネルの「絞る」の押下でも閉じない（その札が閉じる。今の画面の keep の [data-db-filter]）
                     let on_filter = me.input.pop == Some(Kind::Filter)
                         && cx

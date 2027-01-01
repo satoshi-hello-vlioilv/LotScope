@@ -77,7 +77,7 @@ impl ListView {
 
     /// 直した形を覚えに書き、列を並べ直す（行は読み直さない）。
     pub(super) fn write_layout(&mut self, l: &Layout, cx: &mut Context<Self>) {
-        let all = l.kept(&tabs::memo(&self.ui_state, KEY), &self.table);
+        let all = l.kept(&tabs::memo(&self.ui_state, KEY), &self.scope());
         memo::set(cx, &mut self.ui_state, KEY, &all);
         self.cols.clear();
         cx.notify();
@@ -165,7 +165,7 @@ impl ListView {
 
     fn drag(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
         if let Some((key, x0, w0)) = &self.head.pull {
-            let w = listcols::hand_width(w0 + at.x.as_f32() - x0);
+            let w = listcols::hand_width(w0 + (at.x.as_f32() - x0) / self.big());
             if let Some(c) = self.cols.iter_mut().find(|c| c.key == *key) {
                 c.width = w;
             }
@@ -188,9 +188,10 @@ impl ListView {
     /// 指の下の置く所を決め直す（表を横へ送った後も）。
     fn aim(&mut self) {
         let still = self.still();
-        let (sx, left) = (-self.scroll.offset().x.as_f32(), self.scroll.bounds().left());
+        let z = self.big();
+        let (sx, left) = (-self.scroll.offset().x.as_f32() / z, self.scroll.bounds().left());
         if let Some(l) = self.head.lift.as_mut().filter(|l| l.on) {
-            l.to = listcols::drop_at(&self.cols, still, sx, (l.at.x - left).as_f32());
+            l.to = listcols::drop_at(&self.cols, still, sx, (l.at.x - left).as_f32() / z);
         }
     }
 
@@ -247,7 +248,7 @@ impl ListView {
         had || pulled
     }
 
-    /// 引いている間の指の受け・置く所の線・浮かぶ見出し（一覧の画面は見出しの帯の下から始まる）。h は表の高さ。
+    /// 引いている間の指の受け・置く所の線・浮かぶ見出し（一覧の画面は見出しの帯の下から始まる）。h は表の高さ（どれも窓の px）。
     pub(super) fn head_over(&self, h: f32, cx: &mut Context<Self>) -> Vec<gpui::AnyElement> {
         let mut out = Vec::new();
         if self.head.pull.is_some() || self.head.lift.is_some() {
@@ -259,13 +260,14 @@ impl ListView {
         }
         let Some(l) = self.head.lift.as_ref().filter(|l| l.on) else { return out };
         let b = self.scroll.bounds();
-        let head = self.look().head_h() + super::listcond::FROW;
+        let z = self.big();
+        let head = (self.look().head_h() + super::listcond::FROW) * z;
         let (left, top) = (b.left().as_f32(), b.top().as_f32() - HEADER_H - head);
         let moving = l.to.filter(|(i, _)| self.cols.get(*i).is_some_and(|c| c.key != l.key));
         if let Some((i, after)) = moving {
             // 横に送っている間も、固定した列は左に留まる
             let sx = if i < self.still() { 0. } else { -self.scroll.offset().x.as_f32() };
-            let x = self.cols[..i + usize::from(after)].iter().map(|c| c.width).sum::<f32>() - sx;
+            let x = self.cols[..i + usize::from(after)].iter().map(|c| c.width).sum::<f32>() * z - sx;
             let x = (left + x).clamp(left, left + b.size.width.as_f32());
             // 見出しの上は明るい琥珀、行の上は藍緑（どちらの地でも沈まない）。横の送り棒の手前で止める
             let h = if self.scroll.max_offset().x > px(0.5) { h - BAR } else { h };
@@ -286,6 +288,8 @@ impl ListView {
                 .max_w(u(280.))
                 .rounded(u(6.))
                 .bg(hex(pal::H_META))
+                .border_1()
+                .border_color(alpha(pal::ON_FILL, 0.7))
                 .shadow(vec![drop_shadow(0., 6., 16., alpha(0x0c2230, 0.28))])
                 .text_size(u(13.))
                 .font_weight(FontWeight::BOLD)

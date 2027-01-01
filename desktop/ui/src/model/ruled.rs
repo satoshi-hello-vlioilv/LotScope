@@ -517,7 +517,7 @@ impl Layout {
 
 /// ルールを使っている列（覚えの全部の表と、直している表 table の下書き）。
 pub fn used(all: &Value, table: &str, draft: &Layout, name: &str) -> Vec<String> {
-    let key = list::target(table);
+    let key = super::source::target(table);
     let mut out = Vec::new();
     let mut take = |t: &str, l: &Layout| {
         for (c, n) in l.value()["rules"].as_object().into_iter().flatten() {

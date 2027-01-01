@@ -19,6 +19,9 @@ struct Sync {
     pending: BTreeMap<String, Option<String>>,
     timer: Option<Task<()>>,
     hold: Option<Hold>,
+    /// 開いてから書き替えた名前 → 字。画面ごとの控えは、見せるときにここから新しくする（書かないと、同じ名前を持つ
+    /// ほかの画面が、前の控えからその名前を丸ごと書いて、こちらの直しを消す）
+    latest: BTreeMap<String, Option<String>>,
 }
 
 impl Global for Sync {}
@@ -39,6 +42,33 @@ pub fn set(cx: &mut App, ui_state: &mut Value, name: &str, v: &Value) {
     touch(cx, name, Some(text));
 }
 
+/// 手元の控えに、ほかの画面が書き替えた名前を写す（画面を見せるとき・読み終えたとき）。替わったら true。
+pub fn catch_up(cx: &App, ui_state: &mut Value) -> bool {
+    cx.try_global::<Sync>().is_some_and(|s| overlay(ui_state, &s.latest))
+}
+
+fn overlay(ui_state: &mut Value, latest: &BTreeMap<String, Option<String>>) -> bool {
+    if latest.is_empty() {
+        return false;
+    }
+    if !ui_state["keys"].is_object() {
+        *ui_state = json!({"keys": {}, "rev": 0});
+    }
+    let Some(keys) = ui_state["keys"].as_object_mut() else { return false };
+    let mut moved = false;
+    for (k, v) in latest {
+        let new = v.clone().map(Value::String);
+        if keys.get(k) != new.as_ref() {
+            moved = true;
+            match new {
+                Some(v) => keys.insert(k.clone(), v),
+                None => keys.remove(k),
+            };
+        }
+    }
+    moved
+}
+
 fn touch(cx: &mut App, name: &str, text: Option<String>) {
     let hold = api(cx).hold();
     let timer = cx.spawn(async move |cx| {
@@ -46,6 +76,7 @@ fn touch(cx: &mut App, name: &str, text: Option<String>) {
         cx.update(flush);
     });
     let s = cx.default_global::<Sync>();
+    s.latest.insert(name.to_string(), text.clone());
     s.pending.insert(name.to_string(), text);
     s.timer = Some(timer);
     // 前の待ちの印は、新しい印に替えてから落とす（数が 0 になる間を作らない）
@@ -94,4 +125,22 @@ fn send(cx: &mut App) -> Option<Task<Res<Value>>> {
         drop(hold);
         got
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 画面ごとの控えは、ほかの画面が書いた名前・消した名前だけを写し、残りはそのまま
+    #[test]
+    fn stale_copies_catch_up() {
+        let mut ui = json!({"keys": {"並び": "前", "消す": "1", "自分": "x"}, "rev": 4});
+        let latest = BTreeMap::from([("並び".to_string(), Some("後".to_string())), ("消す".into(), None)]);
+        assert!(overlay(&mut ui, &latest) && !overlay(&mut ui, &latest));
+        assert_eq!(ui, json!({"keys": {"並び": "後", "自分": "x"}, "rev": 4}));
+        let mut none = Value::Null;
+        assert!(!overlay(&mut none, &BTreeMap::new()) && none.is_null(), "読む前の印（null）は、書き替えが無ければ残す");
+        assert!(overlay(&mut none, &latest));
+        assert_eq!(none["keys"], json!({"並び": "後"}));
+    }
 }

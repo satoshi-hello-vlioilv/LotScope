@@ -117,17 +117,17 @@ impl ListView {
     }
 
     pub(super) fn preset_entries(&self) -> Vec<Entry> {
-        lp::entries(&self.presets(), &tabs::memo(&self.ui_state, lv::VIEWS), &self.table)
+        lp::entries(&self.presets(), &tabs::memo(&self.ui_state, lv::VIEWS), &self.scope())
     }
 
     fn preset_lines(&self) -> Vec<Line> {
-        lp::lines(&self.presets(), &self.table, &self.cond.fs)
+        lp::lines(&self.presets(), &self.scope(), &self.cond.fs)
     }
 
     pub(super) fn preset_vm(&self) -> Vm {
         let all = self.preset_entries();
         let memo = tabs::memo(&self.ui_state, lp::SELECTED);
-        let now = lp::current(&memo, &self.table, &all);
+        let now = lp::current(&memo, &self.scope(), &all);
         let off = now.filter(|e| e.kind != Kind::View).map_or(0, |e| lp::off(e, &self.cond.fs));
         let shape = self.shape();
         let moved = now.is_some_and(|e| !self.view_moved(e).is_empty());
@@ -145,7 +145,7 @@ impl ListView {
             menu: pick.then(|| std::iter::once(none).chain(rows()).collect()),
             edit: edit.then(|| self.preset_lines()),
             set: self.preset.open.filter(|o| *o == Open::Set).and_then(|_| self.set_vm()),
-            now: pick.then(|| lv::tags(&lv::captured(&shape, &self.table))),
+            now: pick.then(|| lv::tags(&lv::captured(&shape, &self.scope()))),
             views: edit.then(|| all.iter().filter(|e| e.kind == Kind::View).map(|e| (e.name.clone(), lp::inside(e))).collect()),
         }
     }
@@ -181,7 +181,7 @@ impl ListView {
     pub(super) fn preset_switch(&mut self, to: Option<Entry>, window: &mut Window, cx: &mut Cx) {
         let all = self.preset_entries();
         let memo = tabs::memo(&self.ui_state, lp::SELECTED);
-        let fs = lp::switched(&self.cond.fs, lp::current(&memo, &self.table, &all), to.as_ref());
+        let fs = lp::switched(&self.cond.fs, lp::current(&memo, &self.scope(), &all), to.as_ref());
         self.preset_select(to.as_ref().map_or("", |e| &e.key), cx);
         self.preset_show(None, cx);
         if let Some(e) = to.filter(|e| e.kind == Kind::View) {
@@ -192,7 +192,7 @@ impl ListView {
 
     /// 選んでいる物の覚えを替える（空の鍵は「なし」）。
     pub(super) fn preset_select(&mut self, key: &str, cx: &mut Cx) {
-        let next = lp::select(&tabs::memo(&self.ui_state, lp::SELECTED), &self.table, key);
+        let next = lp::select(&tabs::memo(&self.ui_state, lp::SELECTED), &self.scope(), key);
         memo::set(cx, &mut self.ui_state, lp::SELECTED, &next);
     }
 
@@ -212,7 +212,7 @@ impl ListView {
     /// 登録を直して、効いている条件の固定の印も合わせる（条件が変わったときだけ読み直す）。
     fn preset_fix(&mut self, all: &Value, id: &str, cx: &mut Cx) {
         self.preset_keep(all, cx);
-        let fs = lp::settled(&self.cond.fs, all, &self.table, id);
+        let fs = lp::settled(&self.cond.fs, all, &self.scope(), id);
         if fs != self.cond.fs {
             self.set_conds(fs, cx);
         }
@@ -220,7 +220,7 @@ impl ListView {
 
     /// 効いている条件の並びの ☆（登録する）と ★（登録済みの印。押せない）。
     pub(super) fn star(&self, i: usize, cx: &mut Cx) -> (Stateful<Div>, Option<gpui::SharedString>) {
-        let known = self.cond.fs.get(i).is_some_and(|f| lp::saved(&self.presets(), &self.table, f).is_some());
+        let known = self.cond.fs.get(i).is_some_and(|f| lp::saved(&self.presets(), &self.scope(), f).is_some());
         let d = div().id(("ll-condstar", i)).flex().flex_none().items_center().justify_center().gap(u(3.)).h(u(22.)).px(u(7.));
         let d = d.rounded(u(6.)).text_size(u(12.));
         if known {
@@ -229,7 +229,7 @@ impl ListView {
         let press = cx.listener(move |me, _, _, cx| {
             let Some(f) = me.cond.fs.get(i) else { return };
             let id = format!("p{:x}", chrono::Local::now().timestamp_millis());
-            let all = lp::save(&me.presets(), &me.table, f, &id);
+            let all = lp::save(&me.presets(), &me.scope(), f, &id);
             me.preset_keep(&all, cx);
         });
         let d = d.text_color(hex(pal::H_META)).cursor_pointer().hover(|s| s.bg(hex(pal::SURFACE))).child("☆ 登録").on_click(press);
@@ -319,7 +319,7 @@ impl ListView {
             .child(head.done())
             .child(div().id("ll-plist").max_h(u(400.)).overflow_y_scroll().child(body));
         // 整える面で全部消したときも、保存するボタンを出す（案内の先が要る）
-        let now = vm.now.clone().or_else(|| (!some && !set).then(|| lv::tags(&lv::captured(&self.shape(), &self.table))));
+        let now = vm.now.clone().or_else(|| (!some && !set).then(|| lv::tags(&lv::captured(&self.shape(), &self.scope()))));
         if let Some(now) = &now {
             b = b.child(self.view_now(now, vm, window, cx));
         }

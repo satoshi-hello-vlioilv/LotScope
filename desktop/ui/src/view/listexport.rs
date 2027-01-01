@@ -11,16 +11,6 @@ use gpui::{Context, Div, Stateful};
 use gpui_component::tooltip::Tooltip;
 use serde_json::Value;
 
-/// 一覧の名前（データ元に付けた名前）。書き出すファイルの名の頭にもする。
-pub(super) fn title(cx: &mut gpui::App) -> gpui::Task<String> {
-    let task = api(cx).get(cx, "/api/sources", String::new());
-    cx.background_executor().spawn(async move {
-        let got = task.await.unwrap_or_default();
-        let mine = got["items"].as_array().and_then(|a| a.iter().find(|d| d["key"] == "lot"));
-        mine.and_then(|d| d["name"].as_str()).unwrap_or("品質異常").to_string()
-    })
-}
-
 impl ListView {
     pub(super) fn excel_btn(&self, chip: Stateful<Div>, narrow: bool, cx: &mut Context<Self>) -> Stateful<Div> {
         // 出す行が無ければ、押す前に分かる形にする
@@ -92,9 +82,17 @@ impl ListView {
         let layout = self.layout();
         let cols = layout.visible(&self.names, &self.lot);
         let made = self.made.again(&layout, &self.raw);
-        let mut job =
-            Job { title: String::new(), cols, layout, lot: self.lot.clone(), rules, hits, rows: Vec::new(), conds: self.export_words() };
-        let (api, hold, loaded) = (api(cx), api(cx).hold(), self.loaded);
+        let mut job = Job {
+            title: self.src.name.clone(),
+            cols,
+            layout,
+            lot: self.lot.clone(),
+            rules,
+            hits,
+            rows: Vec::new(),
+            conds: self.export_words(),
+        };
+        let (api, hold, loaded, list_api) = (api(cx), api(cx).hold(), self.loaded, self.src.api.clone());
         let now = chrono::Local::now();
         let table = self.table.clone();
         cx.spawn(async move |_, cx| {
@@ -105,7 +103,7 @@ impl ListView {
                 if !go {
                     return;
                 }
-                let task = cx.update(|cx| api.send_keep(cx, "GET", "/api/lotlist", q, Value::Null));
+                let task = cx.update(|cx| api.send_keep(cx, "GET", &list_api, q, Value::Null));
                 let wrong = match task.await {
                     Ok(d) if !d["error"].is_null() => d["error"].as_str().unwrap_or("").to_string(),
                     // 途中で新しい版を取り込んだ: 前の版の行と混ぜない
@@ -124,7 +122,6 @@ impl ListView {
                 };
                 return cx.update(|cx| save::fail(cx, turn, format!("一覧を読めませんでした: {wrong}")));
             }
-            job.title = cx.update(title).await;
             job.conds.insert(0, ["一覧".into(), job.title.clone()]);
             let name = save::safe(&format!("{}_{table}_{}.xlsx", job.title, now.format("%Y%m%d-%H%M")));
             let when = now.format("%Y/%m/%d %H:%M").to_string();

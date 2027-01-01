@@ -275,14 +275,15 @@ impl Dashboard {
         self.dd_load(l, cx);
     }
 
-    /// 元の行だけを品質の一覧で開く（1 つの表から来た明細だけ。ほかの一覧は、まだ新しい画面に無い）。
+    /// 元の行だけを、その元の一覧で開く（1 つの表から来た明細だけ。実績の一覧は、まだ新しい画面に無い）。
     fn dd_list(&mut self, cx: &mut Context<Self>) {
         let Some(st) = self.input.drill.as_ref() else { return };
         let ans = st.rv.ans.clone().unwrap_or_default();
+        let from = ans["source"].as_str().unwrap_or("lot");
         let drill = match ans["parts"].as_array().map(Vec::as_slice) {
-            Some([p]) if ans["source"].as_str().unwrap_or("lot") == "lot" => {
+            Some([p]) if from == "lot" || from.starts_with("src:") => {
                 let total = crate::jsnum::num(ans["total"].as_f64().unwrap_or(0.));
-                Drill::new(p, st.spec.title.clone(), st.scope_name(), total)
+                Drill::new(from, p, st.spec.title.clone(), st.scope_name(), total)
             }
             _ => None,
         };

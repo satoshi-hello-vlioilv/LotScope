@@ -141,12 +141,12 @@ fn dot(c: u32, size: f32) -> Div {
 
 impl ListView {
     pub(super) fn marks(&self) -> Vec<Rule> {
-        lm::of(&tabs::memo(&self.ui_state, lm::KEY), &self.table)
+        lm::of(&tabs::memo(&self.ui_state, lm::KEY), &self.scope())
     }
 
     /// 組を替える。新しい条件があるときだけ、いまの所のまま読み直す。
     fn set_marks(&mut self, rules: &[Rule], cx: &mut Cx) {
-        let all = lm::keep(&tabs::memo(&self.ui_state, lm::KEY), &self.table, rules);
+        let all = lm::keep(&tabs::memo(&self.ui_state, lm::KEY), &self.scope(), rules);
         memo::set(cx, &mut self.ui_state, lm::KEY, &all);
         if self.mark.hits.lacks(rules) {
             self.stay = true;
@@ -229,7 +229,7 @@ impl ListView {
         let hold = api(cx).hold();
         self.mark.timer = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(WAIT).await;
-            let Ok(task) = this.update(cx, |_, cx| api(cx).send_keep(cx, "GET", "/api/lotlist", q, Value::Null)) else { return };
+            let Ok(task) = this.update(cx, |me, cx| api(cx).send_keep(cx, "GET", &me.src.api, q, Value::Null)) else { return };
             let got = task.await;
             let _ = this.update(cx, |me, cx| {
                 if let Some(n) = got.ok().and_then(|d| d["markCounts"][0].as_i64()) {

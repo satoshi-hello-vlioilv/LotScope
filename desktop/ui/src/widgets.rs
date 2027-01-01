@@ -402,7 +402,7 @@ fn path_art(d: &'static str, size: f32, color: Hsla, fill: bool) -> impl IntoEle
     canvas(
         |_, _, _| {},
         move |b, _, window, _| {
-            let k = size / 20.;
+            let k = b.size.width.as_f32() / 20.;
             let o = b.origin;
             let p = |(x, y): (f32, f32)| point(o.x + px(x * k), o.y + px(y * k));
             let style = gpui::PathStyle::Stroke(gpui::StrokeOptions {

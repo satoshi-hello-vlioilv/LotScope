@@ -62,8 +62,14 @@ pub const PAD: usize = 2;
 pub const OVER: usize = 3;
 pub const GAP: usize = 4;
 pub const HOLD: usize = 5;
+pub const SIZE: usize = 6;
 
 const KEYS: [&str; 4] = ["tpa.lotlist.cellPad.v1", "tpa.lotlist.overflow.v1", "tpa.lotlist.freeze.v1", "tpa.lotlist.rowGap.v1"];
+/// 一覧の拡大（%。元の id ごと）と、つまみ 1 回で動く幅
+const SIZE_KEY: &str = "tpa.lotlist.zoom.v2";
+const TICK_KEY: &str = "tpa.lotlist.zoomStep.v1";
+const SIZES: (i64, i64) = (60, 200);
+pub const TICKS: [i64; 4] = [5, 10, 20, 25];
 
 impl Look {
     pub fn read(ui_state: &Value) -> Self {
@@ -231,6 +237,35 @@ pub fn sample<'a>(texts: impl IntoIterator<Item = &'a str>) -> String {
     best.to_string()
 }
 
+/// 元 id の一覧の拡大（%）。
+pub fn size(ui_state: &Value, id: &str) -> i64 {
+    memo(ui_state, SIZE_KEY)[id].as_i64().filter(|z| (SIZES.0..=SIZES.1).contains(z)).unwrap_or(100)
+}
+
+pub fn tick(ui_state: &Value) -> i64 {
+    memo(ui_state, TICK_KEY).as_i64().filter(|s| TICKS.contains(s)).unwrap_or(10)
+}
+
+/// 刻み tick で止まれる、いちばん近い大きさ（どの刻みでも 100% に止まるように、100% から数える）。
+pub fn fit_size(to: i64, tick: i64) -> i64 {
+    let n = ((to - 100) as f64 / tick as f64).round() as i64;
+    100 + n.clamp((SIZES.0 - 100) / tick, (SIZES.1 - 100) / tick) * tick
+}
+
+/// 元 id の拡大を覚える（100% は書かない。覚えの名と、書く値）。
+pub fn keep_size(ui_state: &Value, id: &str, to: i64) -> (&'static str, Value) {
+    let mut all = memo(ui_state, SIZE_KEY).as_object().cloned().unwrap_or_default();
+    all.remove(id);
+    if to != 100 {
+        all.insert(id.into(), to.into());
+    }
+    (SIZE_KEY, all.into())
+}
+
+pub fn keep_tick(tick: i64) -> (&'static str, Value) {
+    (TICK_KEY, tick.into())
+}
+
 /// 「表の見せ方」の面の見せる値。
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Vm {
@@ -258,6 +293,18 @@ mod tests {
     }
     fn state(v: [&str; 4]) -> Value {
         json!({"keys": KEYS.iter().zip(v).filter(|x| !x.1.is_empty()).map(|(k, v)| (k.to_string(), json!(v))).collect::<serde_json::Map<_, _>>()})
+    }
+
+    /// 拡大は元ごとに覚え、どの刻みでも 100% に止まり、範囲の外へは出ない
+    #[test]
+    fn size_is_kept_per_source() {
+        let st = |v: Value| json!({"keys": {SIZE_KEY: v.to_string()}});
+        let ui = st(json!({"lot": 120, "src:wip": 900}));
+        assert_eq!((size(&ui, "lot"), size(&ui, "src:wip"), size(&Value::Null, "lot")), (120, 100, 100));
+        assert_eq!(keep_size(&ui, "src:wip", 80).1, json!({"lot": 120, "src:wip": 80}));
+        assert_eq!(keep_size(&ui, "lot", 100).1, json!({"src:wip": 900}));
+        assert_eq!([(125, 10), (300, 25), (10, 25), (96, 20), (0, 5)].map(|(to, t)| fit_size(to, t)), [130, 200, 75, 100, 60]);
+        assert_eq!((tick(&Value::Null), tick(&json!({"keys": {TICK_KEY: "25"}})), tick(&json!({"keys": {TICK_KEY: "7"}}))), (10, 25, 10));
     }
 
     #[test]

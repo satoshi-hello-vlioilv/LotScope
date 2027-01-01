@@ -8,8 +8,6 @@ use chrono::{Datelike, NaiveDate};
 use serde_json::{json, Value};
 
 pub const KEY: &str = "tpa.lotlist.slicer.v1";
-/// 開閉を覚える画面の名（品質の一覧）
-pub const SCREEN: &str = "lot";
 /// 値がこの数以上なら「値を探す」の欄を出す
 pub const SEARCH_FROM: usize = 6;
 pub const BLANK: &str = "（空欄）";
@@ -84,20 +82,20 @@ pub fn keep_cards(memo: &Value, table: &str, cs: Vec<Value>) -> Value {
 }
 
 /// 開いているか（画面ごと。古い覚えの「全体で 1 つ」は、まだ決めていない画面に引き継ぐ）。
-pub fn open(memo: &Value) -> bool {
+pub fn open(memo: &Value, scope: &str) -> bool {
     let o = &memo["open"];
     match o.as_bool() {
         Some(b) => b,
-        None => o[SCREEN].as_bool().or(o["all"].as_bool()).unwrap_or(false),
+        None => o[super::source::id_of(scope)].as_bool().or(o["all"].as_bool()).unwrap_or(false),
     }
 }
 
-pub fn keep_open(memo: &Value, on: bool) -> Value {
+pub fn keep_open(memo: &Value, scope: &str, on: bool) -> Value {
     with(memo, |m| {
         if !m["open"].is_object() {
             m["open"] = json!({"all": m["open"] == true});
         }
-        m["open"][SCREEN] = json!(on);
+        m["open"][super::source::id_of(scope)] = json!(on);
     })
 }
 
@@ -728,7 +726,8 @@ mod tests {
         let order: Vec<String> = move_card(&cs, &keys, 2, 0).iter().map(|c| s(c, "column").to_string()).collect();
         assert_eq!(order, ["板厚", "設備", "式", "日"], "出ていない札はその場所のまま");
         let memo = json!({"open": true, "zoom": 120, "place": "top", "height": 9, "tables": {"別": [1]}});
-        assert!(open(&memo) && !open(&keep_open(&memo, false)));
+        let shut = keep_open(&memo, "異常", false);
+        assert!(open(&memo, "異常") && !open(&shut, "異常") && open(&shut, "src:wip:仕掛"), "開き閉じは元ごと");
         assert_eq!((size(&memo), size(&keep_size(&memo, 9999.)), size(&keep_place(&memo, "right"))), (HEIGHT.0, HEIGHT.2, WIDTH.0));
         let m = keep_cards(&memo, "仕掛", cs.to_vec());
         assert_eq!((m["zoom"].clone(), m["tables"]["別"].clone(), cards(&m, "仕掛").len()), (json!(120), json!([1]), 4));

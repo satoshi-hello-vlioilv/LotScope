@@ -267,11 +267,12 @@ impl ListView {
 
     /// 組み方が空のまま集計表を開いたら、★ の組み方を当てる（表ごとに 1 回だけ）。
     fn kit_first(&mut self, cx: &mut Cx) {
+        let here = self.scope();
         let k = &mut self.pivot.kit;
-        if !k.all.loaded || self.pivot.p.comp.fields.is_none() || k.tried.contains(&self.table) {
+        if !k.all.loaded || self.pivot.p.comp.fields.is_none() || k.tried.contains(&here) {
             return;
         }
-        k.tried.push(self.table.clone());
+        k.tried.push(here);
         let std = k.all.standard.clone().filter(|_| !self.pivot.p.has_rows());
         if let Some(p) = std.and_then(|id| k.all.item(&id).cloned()) {
             if self.kit_apply(&p.id, true, cx) {
@@ -476,7 +477,7 @@ impl ListView {
 
     /// いまの表と形。
     fn kit_form_now(&self) -> Form {
-        (self.table.clone(), body_of(&self.pivot.p.state()))
+        (self.scope(), body_of(&self.pivot.p.state()))
     }
 
     fn kit_post(&mut self, f: Fresh, cx: &mut Cx) {
@@ -1022,12 +1023,11 @@ impl ListView {
         let Some(d) = self.pivot.p.shown.clone().filter(|_| !self.pivot.p.busy) else { return };
         let Some(turn) = save::begin(cx, "集計表を Excel に出力しています") else { return };
         let mut job = Job { p: self.pivot.p.panel(), d, conds: self.export_conds() };
-        let table = self.table.clone();
+        let (table, title) = (self.table.clone(), self.src.name.clone());
         let now = chrono::Local::now();
         let hold = api(cx).hold();
         cx.spawn(async move |_, cx| {
             let _hold = hold;
-            let title = cx.update(super::listexport::title).await;
             let name = save::safe(&format!("{title}_{table}_集計_{}.xlsx", now.format("%Y%m%d-%H%M")));
             job.conds.insert(0, ["一覧".into(), title]);
             let when = now.format("%Y/%m/%d %H:%M").to_string();
