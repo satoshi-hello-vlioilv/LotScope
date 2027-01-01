@@ -298,6 +298,7 @@ if (process.argv.includes("--write")) {
   if (ONLY.length !== 3) { console.error("--write は全部の部品で（TPA_PARTS_ONLY を外す）"); process.exit(2); }
   const about = "割った部品（集計表のグラフ trendChart・longChart、3D の移りの場面 buildScene、結合の欄 MasterJoin.mount）が出す物の指紋"
     + "（program/tools/parts-check.mjs。tests/test_screen_parts.py の Parts が流す）。割る前（6e2f13e）の部品で --write して凍らせた。"
+    + "3D の材料（焼いた表 calc.json）は版 3.226.0 で転写計算の側と焼鈍を直して替わったので、部品はそのままで書き直した（全部の場面で、止まる場面は前と同じ 21）。"
     + "グラフは形ごとに 50 場面ずつ・3D は 25 場面ずつ・結合の欄は 50 場面ずつの指紋。errs は部品が例外で止まった場面の数で、"
     + "割る前から同じく止まる（3D は焼いた表の厚さが NaN → null の答えなど。止まり方も指紋に入れて比べる）";
   fs.writeFileSync(CASES, JSON.stringify({ about, ...now }, null, 1) + "\n");

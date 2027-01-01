@@ -4625,43 +4625,43 @@
   },
   "desktop/ui/src/model/calc.rs#imported_rows_keep_blanks_for_the_automatic_values": {
    "why": "取り込んだ 0 を「空欄＝自動」と読まないと、全長の計算が静かに違う値になる",
-   "mutation": "版 3.226.0 に流した: 取り込んだ後オフの 0 を、手で入れた 0 のまま残す（自動の値が使われない） → imported_rows_keep_blanks_for_the_automatic_values が FAILED"
+   "mutation": "版 3.227.0 に流した: 取り込んだ後オフの 0 を、手で入れた 0 のまま残す（自動の値が使われない） → imported_rows_keep_blanks_for_the_automatic_values が FAILED"
   },
   "desktop/ui/src/model/calc.rs#found_equipment_prefers_the_last_meter_until_picked_by_hand": {
    "why": "発見設備が勝手に替わると、転写距離の基準がずれる",
-   "mutation": "版 3.226.0 に流した: 手で選んだ発見設備を、セルを打つたびに自動で選び直す → found_equipment_prefers_the_last_meter_until_picked_by_hand が FAILED"
+   "mutation": "版 3.227.0 に流した: 手で選んだ発見設備を、セルを打つたびに自動で選び直す → found_equipment_prefers_the_last_meter_until_picked_by_hand が FAILED"
   },
   "desktop/ui/src/model/calc.rs#blank_cells_show_the_automatic_value": {
    "why": "何の値で計算したかが見えないと、確かめられない",
-   "mutation": "版 3.226.0 に流した: 空欄の欄に、計算で使っている自動の値を出さない → blank_cells_show_the_automatic_value が FAILED"
+   "mutation": "版 3.227.0 に流した: 空欄の欄に、計算で使っている自動の値を出さない → blank_cells_show_the_automatic_value が FAILED"
   },
   "desktop/ui/src/model/calc.rs#rows_after_the_final_inspection_fold": {
    "why": "畳み方が変わると、工程の終わりが分からない・足した工程が隠れる",
-   "mutation": "版 3.226.0 に流した: 検査（KEN）の後の空き行を畳まない → rows_after_the_final_inspection_fold が FAILED"
+   "mutation": "版 3.227.0 に流した: 検査（KEN）の後の空き行を畳まない → rows_after_the_final_inspection_fold が FAILED"
   },
   "desktop/ui/src/model/calc.rs#csv_writes_what_the_table_shows": {
    "why": "CSV の列がずれたり、表と違う値が出たりすると、Excel での計算が狂う",
-   "mutation": "版 3.226.0 に流した: CSV の中の「\"」を二重にしない → csv_writes_what_the_table_shows が FAILED"
+   "mutation": "版 3.227.0 に流した: CSV の中の「\"」を二重にしない → csv_writes_what_the_table_shows が FAILED"
   },
   "desktop/ui/src/model/calc.rs#density_says_when_it_is_the_default": {
    "why": "取り込んだ比重と既定の比重を取り違えると、全長の値を信じてしまう",
-   "mutation": "版 3.226.0 に流した: 比重が設定の既定の値のときも「既定」と言わない → density_says_when_it_is_the_default が FAILED"
+   "mutation": "版 3.227.0 に流した: 比重が設定の既定の値のときも「既定」と言わない → density_says_when_it_is_the_default が FAILED"
   },
   "desktop/ui/src/model/calccol.rs#columns_follow_the_memory_inside_their_group": {
    "why": "列の並びの覚えは今の画面と同じ鍵なので、読み違えると両方の画面で並びが崩れる",
-   "mutation": "版 3.226.0 に流した: 覚えた列の並びを当てない → columns_follow_the_memory_inside_their_group が FAILED"
+   "mutation": "版 3.227.0 に流した: 覚えた列の並びを当てない → columns_follow_the_memory_inside_their_group が FAILED"
   },
   "desktop/ui/src/model/calccol.rs#columns_move_only_inside_their_group": {
    "why": "入力と計算の列が混ざると、色の帯とまとまりの意味が壊れる",
-   "mutation": "版 3.226.0 に流した: 列を、ほかのまとまりへも動かせるようにする → columns_move_only_inside_their_group が FAILED"
+   "mutation": "版 3.227.0 に流した: 列を、ほかのまとまりへも動かせるようにする → columns_move_only_inside_their_group が FAILED"
   },
   "desktop/ui/src/model/calccol.rs#widths_grow_or_squeeze_a_little": {
    "why": "詰めすぎると数が切れて読み違え、詰めないと判定の列が画面の外に出る",
-   "mutation": "版 3.226.0 に流した: 大きく足りないときも、列を詰めて字を切る → widths_grow_or_squeeze_a_little が FAILED"
+   "mutation": "版 3.227.0 に流した: 大きく足りないときも、列を詰めて字を切る → widths_grow_or_squeeze_a_little が FAILED"
   },
   "desktop/ui/src/model/lotreport.rs#skipped_rows_are_told_by_reason": {
    "why": "取り込まなかった行の理由と直し方が違うと、利用者が要らない設備を足す",
-   "mutation": "版 3.226.0 に流した: 設備名が空の行にも「設備を足す」と言う → skipped_rows_are_told_by_reason が FAILED"
+   "mutation": "版 3.227.0 に流した: 設備名が空の行にも「設備を足す」と言う → skipped_rows_are_told_by_reason が FAILED"
   },
   "desktop/ui/src/model/lotfetch.rs#the_first_way_follows_the_settings_and_the_memory": {
    "why": "VPN に入り直した後も、毎回 LotDsp の窓が開く",

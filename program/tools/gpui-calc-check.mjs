@@ -1,4 +1,4 @@
-// 評価関数（開発用。版 3.226.0。GPUI 移し 段 G6）: GPUI の転写・ピッチ計算の見せる値を、今の Web の画面の DOM の字と突き合わせる。
+// 評価関数（開発用。版 3.227.0。GPUI 移し 段 G6）: GPUI の転写・ピッチ計算の見せる値を、今の Web の画面の DOM の字と突き合わせる。
 //   node program/tools/gpui-calc-check.mjs [大きさ…] [--bless] [--only 字1|字2] [--web-shots フォルダ]
 // 前に組んでおく物: cd desktop && cargo build --example ui_serve && cargo build -p lotscope-ui --example vm_dump（TPA_VM_DUMP で替えられる）
 //
