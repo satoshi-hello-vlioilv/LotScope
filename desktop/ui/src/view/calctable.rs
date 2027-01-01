@@ -159,7 +159,7 @@ impl Calc {
 
     // ---- 右の枠 ----
 
-    pub(super) fn sheet(&self, window: &Window, cx: &mut Cx) -> AnyElement {
+    pub(super) fn sheet(&mut self, window: &Window, cx: &mut Cx) -> AnyElement {
         let d = div().relative().flex().flex_col().flex_1().min_w_0().h_full().bg(hex(pal::SURFACE)).rounded(u(RADIUS)).overflow_hidden();
         d.shadow(vec![drop_shadow(0., 4., 18., alpha(0x142837, 0.08))])
             .child(self.tools(window, cx))
@@ -168,6 +168,7 @@ impl Calc {
                 d.border_b_1().border_color(hex(pal::DANGER_LINE)).text_size(u(fs::SM)).child("⚠").child(div().flex_1().child(e))
             }))
             .child(self.table(window, cx))
+            .child(self.explain_el(window, cx))
             .into_any_element()
     }
 
@@ -185,6 +186,7 @@ impl Calc {
             };
             let t = t.child(v.label()).on_click(cx.listener(move |me, _, _, cx| {
                 (me.s.view, me.cell, me.pop) = (v, None, None);
+                me.retell(cx);
                 cx.notify();
             }));
             tabs = tabs.child(t, Some(probe::id("view", Some(v.key()))));
@@ -388,12 +390,23 @@ impl Calc {
         if let Some(b) = f.fold.as_ref().filter(|b| b.start >= f.lines.len()) {
             body = body.child(bar(b, cx));
         }
+        // 横へ送るときだけ、最後の行を送り棒の上に出す
+        let wide = full > self.room(window) + ROLL;
         // 見出しは最後に置く（行の上に描く）
         body = body.child(self.head(&at, cx).absolute().left_0().top(u(sy)));
-        let list = div().id("calc-table").size_full().overflow_scroll().track_scroll(&self.roll).child(body.pb(u(ROLL)));
+        let list = div()
+            .id("calc-table")
+            .flex_initial()
+            .w_full()
+            .min_h_0()
+            .overflow_scroll()
+            .track_scroll(&self.roll)
+            .child(body.when(wide, |d| d.pb(u(ROLL))));
         let down = skin(Scrollbar::vertical(&self.roll).id("calc-roll-y"), pal::SURFACE_4);
         let side = skin(Scrollbar::horizontal(&self.roll).id("calc-roll-x"), pal::SURFACE_4);
-        let d = div().relative().flex_1().min_h_0().child(list);
+        // 表は中身の高さまで。下の 3D が開いている間は、足りなければ表の中で送る
+        let d = div().relative().flex().flex_col().min_h(u(h * 4. + 50.));
+        let d = if self.explain.open { d.flex_initial() } else { d.flex_1() }.child(list);
         d.child(div().absolute().inset_0().child(down)).child(div().absolute().inset_0().child(side)).into_any_element()
     }
 
@@ -410,10 +423,11 @@ impl Calc {
                 }
                 x += w;
             }
-            h.max(lines * 22. + 4.)
+            h.max(lines * 20. + 2.)
         };
         // 表の上にある物（見出し帯・道具の段）と、畳みの行・送り棒
         let room = window.viewport_size().height.as_f32() / zoom() - 118. - HEAD - 30. - ROLL;
+        let room = room - if self.explain.open { super::explain::LOW } else { 40. };
         f.lines.iter().map(|l| tall(&l.cells[k])).sum::<f32>() > room
     }
 
@@ -459,8 +473,14 @@ impl Calc {
         let mut d = Row::new(div().relative().flex().min_h(u(at.h)).border_b_1().border_color(hex(pal::LINE_SOFT))).sideways();
         let mut left = Row::new(div().absolute().top_0().bottom(px(1.)).left(u(at.sx)).flex().border_r_1().border_color(hex(pal::LINE)));
         for (i, ((c, w), v)) in at.cols.iter().zip(at.ws).zip(&l.cells).enumerate() {
-            let name = c.editable().then(|| cell_id(l.no, c.key).into());
+            let name: Option<gpui::SharedString> = match c.kind {
+                Kind::No => Some(probe::id("cx-row", Some(&l.no.to_string()))),
+                _ => c.editable().then(|| cell_id(l.no, c.key).into()),
+            };
             let e = self.cell_el(c, l, v, at.fold, cx).w(u(*w)).child(veil());
+            // 打つ欄のほかを押すと、下の 3D の起点（ピッチは見る工程）が替わる
+            let no = l.no as i64;
+            let e = if !c.editable() { e.on_click(cx.listener(move |me, _, _, cx| me.row_picked(no, cx))) } else { e };
             if c.fixed() {
                 left = left.child(e, name);
                 d = d.child(div().flex_none().w(u(*w)), None);
@@ -514,19 +534,19 @@ impl Calc {
             }
             Show::Cands(all) if all.is_empty() => calm.justify_start().text_color(hex(pal::MUTED)).child("該当なし"),
             Show::Cands(all) => {
-                let mut w = Row::new(div().flex().flex_wrap().gap(u(3.)).py(u(3.)).min_w_0()).sideways();
+                let mut w = Row::new(div().flex().flex_wrap().gap_x(u(3.)).gap_y(u(2.)).py(u(2.)).min_w_0()).sideways();
                 // 全部出すと 1 画面に入らないときは、候補が多い工程を畳む
                 let many = fold && all.len() > CANDS + 1;
                 let n = if many && !self.cands.contains(&no) { CANDS } else { all.len() };
                 for (i, (t, tip)) in all.iter().take(n).enumerate() {
                     let tip = tip.clone();
                     let b = div().id(("cand", no * 256 + i)).px(u(7.)).rounded(u(6.)).border_1().border_color(hex(CAND.1)).bg(hex(CAND.0));
-                    let b = b.text_color(hex(CAND.2)).text_size(u(fs::XS)).line_height(u(17.)).whitespace_nowrap().child(t.clone());
+                    let b = b.text_color(hex(CAND.2)).text_size(u(fs::XS)).line_height(u(16.)).whitespace_nowrap().child(t.clone());
                     w = w.child(b.tooltip(move |w, cx| Tooltip::new(tip.clone()).build(w, cx)), None);
                 }
                 let more = many.then(|| {
                     let t = if n < all.len() { format!("ほか {} 本 ▾", all.len() - n) } else { "畳む ▴".into() };
-                    let b = div().id(("cand-more", no)).px(u(6.)).rounded(u(6.)).text_size(u(fs::XS)).line_height(u(19.)).cursor_pointer();
+                    let b = div().id(("cand-more", no)).px(u(6.)).rounded(u(6.)).text_size(u(fs::XS)).line_height(u(18.)).cursor_pointer();
                     let b = b.font_weight(FontWeight::BOLD).text_color(hex(pal::H_INPUT)).hover(|s| s.bg(hex(pal::INPUT_SOFT)));
                     b.child(t).on_click(cx.listener(move |me, _, _, cx| {
                         if !me.cands.remove(&no) {

@@ -12,6 +12,7 @@ pub mod dfilter;
 pub mod dnd;
 pub mod drill;
 mod equipbar;
+mod explain;
 pub mod gantt;
 pub mod header;
 pub mod list;

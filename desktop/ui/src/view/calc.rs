@@ -41,6 +41,8 @@ pub(super) const RO_BG: u32 = 0xf5f8fa;
 pub(super) enum Pop {
     Found,
     Cols,
+    /// 見る工程（3D）
+    Views,
     /// 表の選ぶセル（行・列）
     Pick(usize, &'static str),
 }
@@ -75,6 +77,7 @@ pub struct Calc {
     /// 打つ欄に入れる字（窓が要るので、描くときに入れる）
     fill: Option<String>,
     pub(super) ask: super::lotdsp::Ask,
+    pub(super) explain: super::explain::Explain,
 }
 
 impl Calc {
@@ -137,6 +140,7 @@ impl Calc {
             timer: None,
             fill: None,
             ask: super::lotdsp::Ask::new(cx),
+            explain: super::explain::Explain::new(),
         }
     }
 
@@ -149,6 +153,7 @@ impl Calc {
         self.ui_state = ui_state.clone();
         self.ask.config = config.clone();
         self.memo = Memo::of(ui_state);
+        self.explain.recall(ui_state);
         self.s = Sheet::new(config);
         // 覚えたロット番号は、字のまま覚えている（JSON ではない）
         let last = ui_state["keys"][LS_LOT].as_str().unwrap_or("").to_string();
@@ -212,6 +217,7 @@ impl Calc {
         let Some(body) = self.s.body() else {
             (self.s.result, self.status) = (None, if self.took { Status::Took } else { Status::Idle });
             self.took = false;
+            self.retell(cx);
             return;
         };
         self.status = Status::Busy;
@@ -227,7 +233,7 @@ impl Calc {
                     Ok(d) => (me.s.result, me.status) = (Some(d), if took { Status::Took } else { Status::Done }),
                     Err(e) => me.fail(e, cx),
                 }
-                cx.notify();
+                me.retell(cx);
             });
         })
         .detach();
@@ -312,8 +318,9 @@ impl Calc {
     }
 
     /// 見せる値（評価関数 gpui-calc-check が、今の画面の字と突き合わせる）。
-    pub fn shown(&self, win_w: f32, cx: &gpui::App) -> Value {
+    pub fn shown(&self, window: &Window, cx: &gpui::App) -> Value {
         let f = face(&self.s, &self.memo);
+        let win_w = window.viewport_size().width.as_f32() / crate::theme::zoom();
         let ws = widths(&f.cols, win_w - LEFT - 3. * GAP - 10.);
         let heads: Vec<_> = f.cols.iter().zip(ws).map(|(c, w)| json!([c.name, c.unit, w.round()])).collect();
         let rows: Vec<_> = f.lines.iter().map(|l| l.words(&f.cols)).collect();
@@ -338,7 +345,7 @@ impl Calc {
             "view": s.view.label(), "heads": heads, "rows": rows, "fold": f.fold.map(|b| json!([b.start, b.text])),
             "info": info, "founds": founds, "found": now, "foundTip": s.found_tip(), "thick": s.found_thickness(), "conds": conds,
             "kpis": s.kpis(), "note": note, "panel": panel, "error": self.error, "status": self.status.word(),
-            "query": self.query.read(cx).value().to_string(), "lot": s.lot_no(), "cell": self.cell, "over": self.over_shown(cx),
+            "query": self.query.read(cx).value().to_string(), "lot": s.lot_no(), "cell": self.cell, "over": self.over_shown(cx), "explain": self.explain_shown(window),
         })
     }
 
@@ -571,6 +578,6 @@ impl Render for Calc {
             self.query.update(cx, |st, cx| st.set_value(t, window, cx));
         }
         let d = div().flex().size_full().min_h_0().gap(u(GAP)).p(u(GAP)).child(self.left(window, cx));
-        d.child(self.sheet(window, cx)).when(self.drag.is_some(), |d| d.child(self.drag_ear(cx)))
+        d.child(self.sheet(window, cx)).when(self.drag.is_some(), |d| d.child(self.drag_ear(cx))).children(self.pull_ear(cx))
     }
 }

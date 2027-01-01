@@ -44,6 +44,27 @@
   {"name": "貼り付け: 保存した HTML を選んで取り込む", "steps": ["tab=calc", "type:query=l7150c0", "answer:/api/lots/fetch-lotdsp|502|{\"kind\": \"edge\", \"error\": \"Edge が見つかりません\"}", "searchBtn", "file:進度情報.html|@L7150C0", "lotdsp-file"]},
   {"name": "貼り付け: Esc で閉じる", "steps": ["tab=calc", "type:query=l7150c0", "answer:/api/lots/fetch-lotdsp|502|{\"kind\": \"edge\", \"error\": \"Edge が見つかりません\"}", "searchBtn", "key:escape"]},
   {"name": "一覧: ロット番号を押すと計算へ取り込む", "steps": ["answer:/api/lots/fetch-lotdsp|200|lot:L7150C0", "tab=list", "ll-lot=0"]},
-  {"name": "一覧: カードの「計算画面で開く」", "steps": ["answer:/api/lots/fetch-lotdsp|200|lot:L7150C0", "tab=list", "dbl:lr=1", "cd-pick=0"]}
+  {"name": "一覧: カードの「計算画面で開く」", "steps": ["answer:/api/lots/fetch-lotdsp|200|lot:L7150C0", "tab=list", "dbl:lr=1", "cd-pick=0"]},
+  {"name": "3D: 起点の説明を開く", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "key:tab", "explainTextToggle"], "web": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "key:tab", "explainTextToggle", "pick:x-view|8"], "why": "Web は枠の大きさが変わっても見る位置を直さない（GPUI は直す）ので、同じ工程をもう一度見る"},
+  {"name": "3D: 何も入れていないときの説明", "steps": ["tab=calc", "explainTextToggle"]},
+  {"name": "3D: 汚れ位置 A だけのとき", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "key:tab", "explainTextToggle"], "web": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "key:tab", "explainTextToggle", "pick:x-view|8"], "why": "Web は枠の大きさが変わっても見る位置を直さない（GPUI は直す）ので、同じ工程をもう一度見る"},
+  {"name": "3D: 畳む", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "key:tab", "explainToggle"]},
+  {"name": "3D: 畳んで開く", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "key:tab", "explainToggle", "explainToggle"]},
+  {"name": "3D: 1 つ下流を見る", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "key:tab", "x-move=1"]},
+  {"name": "3D: 起点の上流を見る", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "key:tab", "x-move=-1", "x-move=-1"]},
+  {"name": "3D: 視点を選ぶ", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "key:tab", "pick:x-view|3"]},
+  {"name": "3D: 起点をメニューで替える", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "key:tab", "x-item=5", "explainTextToggle"], "web": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "key:tab", "x-item=5", "explainTextToggle", "pick:x-view|5"], "why": "Web は枠の大きさが変わっても見る位置を直さない（GPUI は直す）ので、同じ工程をもう一度見る"},
+  {"name": "3D: 替えた起点は、見る所を変えても打っても残る", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "key:tab", "x-item=5", "x-move=1", "type:soilB=664.6"], "web": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "key:tab", "x-item=5", "x-move=1", "type:soilB=664.6", "pick:x-view|6"], "why": "Web は打つたびに見る工程を起点へ戻す（GPUI は見ている工程を保つ）ので、見る工程を選び直す"},
+  {"name": "3D: 表の行を押して起点を替える", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "key:tab", "cx-row=4", "explainTextToggle"], "web": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "key:tab", "cx-row=4", "explainTextToggle", "pick:x-view|4"], "why": "Web は枠の大きさが変わっても見る位置を直さない（GPUI は直す）ので、同じ工程をもう一度見る"},
+  {"name": "3D: 近づけると隠れた札が出る", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "key:tab", "wheel:x-stage|-6"]},
+  {"name": "3D: 離れる", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "key:tab", "wheel:x-stage|5"]},
+  {"name": "3D: 引いて回す", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "key:tab", "dnd:x-stage>+120"]},
+  {"name": "3D: 下流へ追う", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "key:tab", "x-item=6", "x-play", "rest:7200"]},
+  {"name": "3D: 下流へ追うのを止める", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "key:tab", "x-item=6", "x-play", "x-play"]},
+  {"name": "3D: ピッチの説明を開く", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "key:tab", "view=pitch", "explainTextToggle"], "web": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "key:tab", "view=pitch", "explainTextToggle", "pick:x-view|9"], "why": "Web は枠の大きさが変わっても見る位置を直さない（GPUI は直す）ので、同じ工程をもう一度見る"},
+  {"name": "3D: ピッチで工程を選ぶ", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "key:tab", "view=pitch", "x-item=7", "explainTextToggle"], "web": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "key:tab", "view=pitch", "x-item=7", "explainTextToggle", "pick:x-view|7"], "why": "Web は枠の大きさが変わっても見る位置を直さない（GPUI は直す）ので、同じ工程をもう一度見る"},
+  {"name": "3D: ピッチで表の行を押す", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "key:tab", "view=pitch", "cx-row=8"]},
+  {"name": "3D: ピッチで 1 つ上流を見る", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "key:tab", "view=pitch", "x-move=-1"]},
+  {"name": "3D: 表を替えて戻ると起点が残る", "steps": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "key:tab", "x-item=5", "view=pitch", "view=transfer"], "web": ["tab=calc", "lotdsp:L7150C0|試験の見本", "type:soilA=660", "type:soilB=663.73", "key:tab", "x-item=5", "view=pitch", "view=transfer", "pick:x-view|5"], "why": "Web は枠の大きさが変わっても見る位置を直さない（GPUI は直す）ので、同じ工程をもう一度見る"}
  ]
 }

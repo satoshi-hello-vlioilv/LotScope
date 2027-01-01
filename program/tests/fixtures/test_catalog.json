@@ -4663,6 +4663,58 @@
   "desktop/ui/src/model/lotfetch.rs#pasted_text_becomes_a_table": {
    "why": "貼り付けた字が見出しや表の形として読まれ、行の値が消える",
    "mutation": "版 3.227.0 に流した: 貼り付けた字の「<」を逃がさない → pasted_text_becomes_a_table が FAILED"
+  },
+  "desktop/ui/src/model/solid.rs#looking_at_a_point_puts_it_in_the_middle": {
+   "why": "引いた向きと逆に動くと、見たい所へ寄せられない",
+   "mutation": "版 3.228.0 に流した: 横へずらす向きを逆にする → looking_at_a_point_puts_it_in_the_middle が FAILED"
+  },
+  "desktop/ui/src/model/solid.rs#a_smooth_path_goes_through_its_points": {
+   "why": "矢印の先が板やコイルの端からずれると、どの工程へ進むのか読めない",
+   "mutation": "版 3.228.0 に流した: 曲線の終わりの点の重みを変える → a_smooth_path_goes_through_its_points が FAILED"
+  },
+  "desktop/ui/src/model/solid.rs#important_cards_win_and_only_overlaps_count": {
+   "why": "仮の発生設備や汚れの間隔の札が、注記に隠されて出なくなる",
+   "mutation": "版 3.228.0 に流した: 大事な順に並べず、置いた順で残す → important_cards_win_and_only_overlaps_count が FAILED"
+  },
+  "desktop/ui/src/model/raster.rs#near_things_hide_far_things": {
+   "why": "奥の板が手前のコイルの上に出ると、前後の関係が読めない",
+   "mutation": "版 3.228.0 に流した: 奥行きを比べずに塗る → near_things_hide_far_things が FAILED"
+  },
+  "desktop/ui/src/model/raster.rs#clear_faces_have_no_seams": {
+   "why": "透ける板に筋が出て、汚れの印と見間違う",
+   "mutation": "版 3.228.0 に流した: となり合う三角の境を両方が塗る → clear_faces_have_no_seams が FAILED"
+  },
+  "desktop/ui/src/model/explain.rs#the_start_is_the_most_likely_until_picked": {
+   "why": "最初に開いた説明が、見込みの低い設備の話になる",
+   "mutation": "版 3.228.0 に流した: 最も確からしい設備から始めない → the_start_is_the_most_likely_until_picked が FAILED"
+  },
+  "desktop/ui/src/model/explain.rs#earlier_offs_change_ends_at_each_rewind": {
+   "why": "前の工程のオフが頭と尾で逆に描かれ、汚れの位置を逆の端で探してしまう",
+   "mutation": "版 3.228.0 に流した: 焼鈍でも巻き替わったとみなす → earlier_offs_change_ends_at_each_rewind が FAILED"
+  },
+  "desktop/ui/src/model/explain.rs#tails_wrap_toward_the_upstream_side": {
+   "why": "テールの回り込みと先の向きが現物と逆に描かれる",
+   "mutation": "版 3.228.0 に流した: ライン方向を見ずに、巻く向きを決める → tails_wrap_toward_the_upstream_side が FAILED"
+  },
+  "desktop/ui/src/view/explain.rs#roll_names_wrap_between_names": {
+   "why": "候補ロールの札が枠から出て隠れ、名前が読めない",
+   "mutation": "版 3.228.0 に流した: 長い候補ロールの並びを折り返さない → roll_names_wrap_between_names が FAILED"
+  },
+  "desktop/ui/src/model/solid.rs#turning_keeps_the_distance_and_stays_above_the_floor": {
+   "why": "床の下や裏返った所へ回り込むと、板の上と下・頭と尾を取り違える",
+   "mutation": "版 3.228.0 に流した: 見下ろす角の限りを外す → turning_keeps_the_distance_and_stays_above_the_floor が FAILED"
+  },
+  "desktop/ui/src/model/raster.rs#things_behind_the_eye_are_cut": {
+   "why": "近づけたときに、手前の床や板が抜け落ちる",
+   "mutation": "版 3.228.0 に流した: 手前の面で切った所の点を足さない → things_behind_the_eye_are_cut が FAILED"
+  },
+  "desktop/ui/src/model/raster.rs#dashes_keep_their_length_over_corners": {
+   "why": "点線が角で詰まり、実線（移動の道）と見分けにくくなる",
+   "mutation": "版 3.228.0 に流した: 点線を角ごとに数え直す → dashes_keep_their_length_over_corners が FAILED"
+  },
+  "desktop/ui/src/model/raster.rs#long_lines_are_cut_to_the_picture": {
+   "why": "床の格子の線がコイルや板の上に出て、傷や印と見間違う",
+   "mutation": "版 3.228.0 に流した: 線を枠の中だけに切らない → long_lines_are_cut_to_the_picture が FAILED"
   }
  }
 }

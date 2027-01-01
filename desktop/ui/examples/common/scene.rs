@@ -413,7 +413,10 @@ pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str
     }
     // 間を置く（ミリ秒。段階の尋ね直し・開いた直後の「中止」を受けない間）
     if let Some(ms) = step.strip_prefix("rest:") {
-        pump(cx, Duration::from_millis(ms.parse().map_err(|_| "ミリ秒は数")?), &|_| false);
+        // 描くのに時間がかかる画面でも、場面の時計も同じだけ進める
+        let (rest, start) = (Duration::from_millis(ms.parse().map_err(|_| "ミリ秒は数")?), cx.background_executor().now());
+        pump(cx, rest, &|_| false);
+        pump(cx, rest * 20, &|cx| cx.background_executor().now().duration_since(start) >= rest);
         return Ok(());
     }
     // 字を写しておく（このあと key:ctrl+v で貼る）
