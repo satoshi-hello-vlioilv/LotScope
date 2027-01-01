@@ -13,7 +13,7 @@ const ROW: f32 = 42.;
 const ROLL: f32 = 10.;
 /// 余りを受ける列の最小の幅（これより狭くなるなら、列の余白を詰める）
 const GROW: f32 = 120.;
-const MONO: &str = "Consolas";
+pub(super) const MONO: &str = "Consolas";
 
 impl Master {
     /// 一覧の row 番目が見えるように送る。
@@ -433,7 +433,15 @@ fn tone(t: Tone) -> (u32, u32) {
     }
 }
 
-fn chip(t: &str, k: Tone) -> Div {
+/// 権限区分の札（どの頁でも同じ色）。
+pub(super) fn role_chip(t: &str) -> Div {
+    match m::role(t) {
+        Cell::Chip(t, k) => chip(&t, k),
+        _ => div(),
+    }
+}
+
+pub(super) fn chip(t: &str, k: Tone) -> Div {
     let (bg, ink) = tone(k);
     let d = div().flex().flex_none().items_center().h(u(22.)).px(u(9.)).rounded(u(11.)).bg(hex(bg)).text_color(hex(ink));
     d.text_size(u(fs::SM)).font_weight(FontWeight::BOLD).child(t.to_string())

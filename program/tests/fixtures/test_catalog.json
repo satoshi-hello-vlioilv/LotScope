@@ -5002,6 +5002,26 @@
   "desktop/ui/src/model/convhist.rs#the_standard_shows_where_it_will_lead": {
    "why": "標準を決める前の確かめが、逆の行の数を見せる",
    "mutation": "版 3.234.0 に流した: 今の表と同梱の行の数を取り違える → the_standard_shows_where_it_will_lead が FAILED"
+  },
+  "desktop/ui/src/model/presence.rs#versions_sort_as_numbers": {
+   "why": "3.10.0 が 3.9.0 より古い側に並び、更新の要る PC を見落とす",
+   "mutation": "版 3.235.0 に流した: 版を字として比べる → versions_sort_as_numbers が FAILED"
+  },
+  "desktop/ui/src/model/presence.rs#only_a_reachable_pc_can_be_told_to_update": {
+   "why": "届かない指示を出して、更新されたと思い込む",
+   "mutation": "版 3.235.0 に流した: 指示を読まない前の版の PC も更新させられることにする → only_a_reachable_pc_can_be_told_to_update が FAILED"
+  },
+  "desktop/ui/src/model/presence.rs#nobody_locks_everyone_out": {
+   "why": "開発者が締め出され、だれも使用の許可を戻せなくなる",
+   "mutation": "版 3.235.0 に流した: 使っていない開発者の PC も止められることにする → nobody_locks_everyone_out が FAILED"
+  },
+  "desktop/ui/src/model/presence.rs#times_read_at_a_glance": {
+   "why": "同じ記録の使った時間が、今の画面と新しい画面で違って見える",
+   "mutation": "版 3.235.0 に流した: ちょうど半端な時間の丸めを今の画面と変える → times_read_at_a_glance が FAILED"
+  },
+  "desktop/ui/src/model/presence.rs#a_day_is_named_once": {
+   "why": "日の区切りが分からず、いつの使用かを読み違える",
+   "mutation": "版 3.235.0 に流した: 同じ日の行を見分けない → a_day_is_named_once が FAILED"
   }
  }
 }

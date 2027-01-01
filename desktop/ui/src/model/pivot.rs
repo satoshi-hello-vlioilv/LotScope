@@ -136,7 +136,7 @@ fn is_day(d: &Value) -> bool {
     }
 }
 
-fn comma(n: u64) -> String {
+pub(super) fn comma(n: u64) -> String {
     super::fmt::num(n as f64)
 }
 

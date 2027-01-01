@@ -326,6 +326,18 @@ pub fn text(row: &Value, key: &str) -> String {
     }
 }
 
+/// 権限区分の札。
+pub fn role(t: &str) -> Cell {
+    let (t, tone) = match t {
+        "開発者" => (t, Tone::Dev),
+        "メンテナンス者" => (t, Tone::Teal),
+        "設備作業者" => (t, Tone::Amber),
+        "" => ("一般ユーザー", Tone::Plain),
+        _ => (t, Tone::Plain),
+    };
+    Cell::Chip(t.to_string(), tone)
+}
+
 pub fn cell(c: &Col, row: &Value) -> Cell {
     let v = text(row, c.key).trim().to_string();
     let chip = |t: &str, tone| Cell::Chip(t.to_string(), tone);
@@ -347,10 +359,7 @@ pub fn cell(c: &Col, row: &Value) -> Cell {
         (Kind::Chip, t) => chip(t, Tone::Plain),
         (Kind::Ident(any), "") => Cell::None(any),
         (Kind::Ident(_), _) => Cell::Ident(v),
-        (Kind::Role, "開発者") => chip("開発者", Tone::Dev),
-        (Kind::Role, "メンテナンス者") => chip("メンテナンス者", Tone::Teal),
-        (Kind::Role, "設備作業者") => chip("設備作業者", Tone::Amber),
-        (Kind::Role, t) => chip(if t.is_empty() { "一般ユーザー" } else { t }, Tone::Plain),
+        (Kind::Role, t) => role(t),
         (Kind::Medit, "非表示") => chip("非表示", Tone::Off),
         (Kind::Medit, "閲覧のみ") => chip("閲覧のみ", Tone::Plain),
         (Kind::Medit, "部分的編集可") => chip("部分的編集可", Tone::Info),

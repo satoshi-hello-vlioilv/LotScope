@@ -40,6 +40,14 @@ const sel = (name) => {
     cvhKeep: '[data-cvh-mk="all"]', cvhKeepOne: '[data-cvh-mk="one"]', cvhKeepName: "[data-cvh-mkname]", cvhKeepPick: '[data-cvh-mk="pick"]', cvhStdNow: "[data-cvh-stdnow]", cvhStdPre: "[data-cvb-bundled]", cvhStdYes: "[data-cvh-std]", cvhStdNo: "[data-cvh-stdno]",
   }[k];
   if (hist) return `.cvh-dlg ${hist}`;
+  // 利用状況: 一覧の押す所（pzs 許可・pzu 更新／取り消す・pzh 履歴・pzf 記録を消す）は PC の印で指す
+  const by = (act) => `${BOX} ${act}[data-key="${v}"]`;
+  const pz = {
+    pzv: `[data-view="${v}"]`, pzc: `[data-f="${v}"]`, pzt: `[data-sort="${v}"]`, pzGo: ".pz-go", pzh: `[data-hist="${v}"]`, pzAll: "#pzAll", pzMore: "#pzMore", pzDays: "#pzDays", pzDaysSave: "#pzDaysSave", pzPrune: "#pzPrune",
+  }[k] || { pzs: ".pz-sw", pzu: '.pz-line [data-pz]', pzf: '[data-pz="forget"]' }[k];
+  if (pz) return ["pzs", "pzu", "pzf"].includes(k) ? by(pz) : `${BOX} ${pz}`;
+  const ask = { pzWay: `.pz-opt [value="${v}"]`, pzReason: "#pzReason", pzNo: "[data-no]", pzYes: "[data-go]" }[k];
+  if (ask) return `.pz-pop ${ask}`;
   const src = {
     pk: `[data-sh-pick="${v}"],${BOX} [data-eg-pick="${v}"],${BOX} [data-cv-pick="${v}"]`, pkNewIn: `[data-eg-newin="${v}"]`, pkTmpl: `[data-sh-tmpl="${v}"]`, pq: `[data-sh-eq="${v}"],${BOX} [data-eg-eq="${v}"]`, pa: i === "rdel" ? `[data-eg-rdel="${a}"]` : `.sh-seg[data-i="${a}"] [data-sh="${i}"]`,
     pf: k === "pf" && put.replace(/,/g, `,${BOX} `), pkNew: `[data-sh-new],${BOX} [data-eg-new],${BOX} [data-cv-new]`, pkAdd: `[data-sh-add],${BOX} [data-cv-radd]`, pkRule: "[data-eg-radd]", pkDel: `[data-sh-delete],${BOX} [data-eg-delete]`, pkSave: `[data-sh-save],${BOX} [data-eg-save],${BOX} [data-cv-save]`,
@@ -231,6 +239,39 @@ const tabsOf = (page) => page.evaluate(() => {
   };
 });
 
+/** 今の「利用状況」の頁の字（GPUI の view/master/fleet.rs の fl_shown と同じ形） */
+const fleetOf = (page) => page.evaluate(() => {
+  const $ = (s, r = document) => r?.querySelector(s), all = (s, r = document) => (r ? [...r.querySelectorAll(s)] : []), t = (e) => (e ? e.textContent.trim().replace(/\s+/g, " ") : ""), own = (e) => t(e?.firstChild);
+  const box = $("#masterSettings"), views = $(".pz-views", box);
+  if (!views) return null;
+  const said = t($("#pzKeepMsg:not(.hidden)", box)) || t($(".tpa-toast")) || null, or = (x, none) => (x === none ? "" : x);
+  if ($(".pz-view.on", views).dataset.view === "history") {
+    const rows = all(".pz-history tbody tr", box).map((r) => {
+      const c = [...r.cells], [from, to] = t(c[1]).split("〜"), was = t($(".m-chip", c[6]));
+      return [t(c[0]), c[0].classList.contains("pz-same"), from, to === "● 使用中" ? null : to, t(c[2]), t(c[3]), t(c[4]), or(t(c[5]), "-"), t($(".pz-ver", c[6])), was ? was.replace(/^更新 (.*) →$/, "$1") : null];
+    });
+    return { hist: true, only: $(".pz-only", box) ? t($(".pz-only", box)).replace(/ の履歴だけ$/, "") : null, rows, more: !!$("#pzMore"), days: $("#pzDays")?.value ?? null, keep: parseInt(t($(".pz-keep .ps-hint b")), 10), said };
+  }
+  const place = $(".pz-place", box), pop = $(".pz-pop"), dd = (e) => e.nextElementSibling;
+  const cut = (x, ...tail) => tail.reduce((a, b) => (b ? a.slice(0, a.lastIndexOf(b)) : a), x).trim();
+  const row = (r) => {
+    const c = [...r.cells], sw = $(".pz-sw", c[3]), ver = $(".pz-t,.pz-up", c[5]), del = $('[data-pz="forget"]', r);
+    return [t($(".m-name", c[0])), !!$(".c-me", c[0]), r.classList.contains("is-banned"), t(c[1]), t(c[2]), sw ? [t(sw), !sw.disabled, sw.title] : [t(c[3]), false, $(".pz-always", c[3]).title], t(c[4]), t($(".pz-ver", c[5])),
+      t(ver).replace(/^↻ /, ""), ver.title, t(c[6]), t(c[7]), !del.hidden];
+  };
+  const ask = pop && {
+    title: t($("h5", pop)), go: t($("[data-go]", pop)),
+    ...($(".pz-opt", pop) ? { ways: all(".pz-opt", pop).map((o) => [t($("b", o)), t($("small", o)), $("input", o).checked]), note: $(".pz-note", pop) ? t($(".pz-note", pop)) : null }
+      : { parts: all("dt:not(.is-left)", pop).map((d) => [t(d), all(".pz-pcs span", dd(d)).map(t), t($("small", dd(d)))]), left: all("dd.is-left .pz-pcs span", pop).map(t) }),
+  };
+  return {
+    hist: false, place: [cut(t(place), t($("b", place)), t($("code", place))), t($("code", place)), !$("b", place)], go: t($(".pz-go", box)) || null,
+    cards: all(".pz-cardb", box).map((b) => [t($("span", b)), parseInt(t($("b", b)), 10), t($("small", b)), b.getAttribute("aria-pressed") === "true"]),
+    latest: [...$(".pz-card.is-ver", box).children].map(t), heads: all(".pz-th", box).map((b) => [own(b), b.classList.contains("is-on") ? t($("i", b)) : null]),
+    rows: all(".pz-users tbody tr", box).map(row), empty: t($(".pz-wrap .master-empty", box)) || null, pop: ask, said,
+  };
+});
+
 /** 流している PC の人の名前とホームの道（焼いた PC と CI で違う） */
 const NAME = ["LOGNAME", "USER", "LNAME", "USERNAME"].map((k) => process.env[k]).find(Boolean) || os.userInfo().username;
 const WHO = [[`"${NAME}あなた"`, '"《この人》あなた"'], [JSON.stringify(os.homedir()), '"《ホーム》"']];
@@ -275,12 +316,15 @@ const histLike = (m) => {
   return { ...m, pair: null, hist: { ...hist, msg: hist.msg && hist.msg.replace(/(読み直したので、).*$/, "$1").replace(/（表は変えていません）$/, "") } };
 };
 
+/** 利用状況: 結果の知らせは、今の画面が言うときだけ、印（✓）と文の終わりを除いて比べる（切断・切断を解く・記録を消すは、今の画面は何も言わない。断られた訳は別の窓で言う） */
+const fleetLike = (f, w) => f && { ...f, said: f.said && w?.said ? f.said.replace(/^✓ /, "").replace(/。(\d+ 台は見送り)/, " $1") : null };
+
 /** GPUI の見せる値 → 比べる 2 つ（読めない行は Web の面の字の並びにそろえる） */
 function gpuiOf({ master: m }) {
   if (m === undefined) return null;
   const list = m?.skips?.list?.map(([row, why, summary]) => `${row}行目${summary}設備マスタ・${why}`.replace(/\s+/g, ""));
   const keep = m && steady(m);
-  return { size: m?.page ? `（行 ${m.page.rows.length}）` : m?.pair ? (m.pair.more.equips ? `（設備 ${m.pair.more.equips.length}）` : `（行 ${m.pair.more.rows.length}）`) : m?.tabs ? `（段 ${m.tabs.rows.length}）` : m?.sources ? `（元 ${m.sources.groups.flatMap((g) => g.rows).length}）` : "", keep, fit: (web) => [web && { ...web, pair: web.pair?.more.expr === undefined ? web.pair : pairLike(web.pair) }, keep && { ...keep, sources: softHeads(web?.sources, likeWeb(keep.sources)), pair: pairLike(keep.pair), tabs: tabsLike(keep.tabs), skips: list ? { ...m.skips, list } : m.skips }].map(histLike) };
+  return { size: m?.page ? `（行 ${m.page.rows.length}）` : m?.pair ? (m.pair.more.equips ? `（設備 ${m.pair.more.equips.length}）` : `（行 ${m.pair.more.rows.length}）`) : m?.tabs ? `（段 ${m.tabs.rows.length}）` : m?.sources ? `（元 ${m.sources.groups.flatMap((g) => g.rows).length}）` : "", keep, fit: (web) => [web && { ...web, fleet: fleetLike(web.fleet, web.fleet), pair: web.pair?.more.expr === undefined ? web.pair : pairLike(web.pair) }, keep && { ...keep, sources: softHeads(web?.sources, likeWeb(keep.sources)), pair: pairLike(keep.pair), tabs: tabsLike(keep.tabs), fleet: fleetLike(keep.fleet, web?.fleet), skips: list ? { ...m.skips, list } : m.skips }].map(histLike) };
 }
 /** 打つ・押すのうち、今の画面だけの流し方: opt は選びの欄で選ぶ・right は右クリック・file は次に選ぶファイル */
 async function press(page, kind, rest, mine) {
@@ -292,5 +336,5 @@ async function press(page, kind, rest, mine) {
   else return false;
   return true;
 }
-const both = async (page) => { const m = await webOf(page); return m && steady({ ...m, sources: await sourcesOf(page), pair: (await pairOf(page)) || (await convOf(page)), hist: await histOf(page), tabs: await tabsOf(page) }); };
+const both = async (page) => { const m = await webOf(page); return m && steady({ ...m, sources: await sourcesOf(page), pair: (await pairOf(page)) || (await convOf(page)), hist: await histOf(page), tabs: await tabsOf(page), fleet: await fleetOf(page) }); };
 await runActs({ name: "master", what: "マスタ管理", sel, gpuiOf, webOf: both, press });

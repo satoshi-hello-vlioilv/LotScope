@@ -18,6 +18,7 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 mod ask;
+mod fleet;
 mod pair;
 mod rows;
 mod sources;
@@ -106,6 +107,9 @@ enum Sure {
     Work(i64),
     /// 出している勤務体系・設備グループを消す
     Pair,
+    /// 使わなくなった PC の記録を消す・古い履歴を整理する
+    Forget(String),
+    Prune,
 }
 
 /// 上に重ねる確かめの窓。
@@ -158,6 +162,7 @@ pub struct Master {
     src: sources::Src,
     pair: pair::Pair,
     ta: tabs::Tabs,
+    fleet: fleet::Fleet,
 }
 
 impl Master {
@@ -202,6 +207,7 @@ impl Master {
             src: sources::Src::default(),
             pair: pair::Pair::default(),
             ta: tabs::Tabs::default(),
+            fleet: fleet::Fleet::default(),
         }
     }
 
@@ -216,6 +222,9 @@ impl Master {
         }
         if self.by_tabs() {
             self.ta_load(cx);
+        }
+        if self.tab == Tab::Presence {
+            self.fl_load(cx);
         }
         let task = api(cx).get(cx, "/api/access/me", String::new());
         cx.spawn(async move |this, cx| {
@@ -251,6 +260,7 @@ impl Master {
         self.src.close();
         self.pair.close();
         self.ta.close();
+        self.fleet.close();
         (self.on, self.poll, self.edit, self.ask, self.pick, self.skips) = (false, None, None, None, None, false);
         self.news.clear();
         cx.emit(Ev::Closed);
@@ -450,6 +460,7 @@ impl Master {
                 self.src.close();
                 self.pair.close();
                 self.ta.close();
+                self.fleet.close();
                 (self.src.said, self.tab, self.edit, self.sel, self.notice, self.error) = (None, t, None, None, None, None);
                 self.news.clear();
                 self.roll.set_offset(gpui::point(gpui::px(0.), gpui::px(0.)));
@@ -461,6 +472,9 @@ impl Master {
                 }
                 if self.by_tabs() {
                     self.ta_load(cx);
+                }
+                if t == Tab::Presence {
+                    self.fl_load(cx);
                 }
                 self.settle(cx);
             }
@@ -709,6 +723,7 @@ impl Master {
             self.ask_key(k.key.as_str(), k.modifiers.shift, cx);
         } else if (self.tab == Tab::Sources && self.src_key(e, free, window, cx))
             || self.pair_key(k.key.as_str())
+            || self.fl_key(k.key.as_str())
             || (self.by_tabs() && self.ta_key(k.key.as_str(), free, window, cx))
         {
         } else {
@@ -827,6 +842,7 @@ impl Master {
             Some(def) => self.rows_page(def, w - side, window, cx),
             None if self.tab == Tab::Sources => self.src_page(w - side, window, cx),
             None if self.tab.pair() => self.pair_page(w - side, window, cx),
+            None if self.tab == Tab::Presence => self.fl_page(w - side, window, cx),
             None => later(self.tab.name()),
         };
         let body = div().flex().flex_1().min_h_0().child(self.nav(side, cx)).child(right.flex_1().min_w_0());
@@ -1010,6 +1026,7 @@ impl Master {
             "pair": self.tab.pair().then(|| self.pair_shown()),
             "hist": self.hist_shown(),
             "tabs": self.ta_shown(),
+            "fleet": (self.tab == Tab::Presence).then(|| self.fl_shown(cx)),
             "ask": self.ask_shown(),
         })
     }

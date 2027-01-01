@@ -656,7 +656,7 @@ impl Master {
 }
 
 /// 縦に送る面と、いつも見える送り棒（棒の幅は右に空ける）。list の子が、送る先（scroll_to_item）の番号になる。
-fn rolled(id: &'static str, s: &ScrollHandle, list: Div, bg: u32) -> Div {
+pub(in crate::view::master) fn rolled(id: &'static str, s: &ScrollHandle, list: Div, bg: u32) -> Div {
     let bar = crate::view::calctable::skin(Scrollbar::vertical(s).id(SharedString::from(format!("{id}-bar"))), bg);
     let bar = div().absolute().top_0().bottom_0().right_0().w(u(ROLL)).child(bar);
     let list = list.id(id).flex().flex_col().min_h_0().pr(u(ROLL + 2.)).overflow_y_scroll().track_scroll(s);

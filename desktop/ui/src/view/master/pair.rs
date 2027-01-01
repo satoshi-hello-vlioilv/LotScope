@@ -12,6 +12,7 @@ use gpui_component::scroll::Scrollbar;
 
 mod conv;
 mod hist;
+pub(super) use hist::rolled;
 
 /// 左の一覧の幅。
 const SIDE: f32 = 236.;

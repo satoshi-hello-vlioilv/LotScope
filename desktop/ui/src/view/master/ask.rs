@@ -75,6 +75,8 @@ impl Master {
                     Sure::Reset => self.card_reset(cx),
                     Sure::Work(id) => self.work_drop(id, cx),
                     Sure::Pair => self.pair_drop(cx),
+                    Sure::Forget(key) => self.fl_forget(&key, cx),
+                    Sure::Prune => self.fl_prune(cx),
                 }
             }
             ("yes", Ask::Delete { id, rev, busy, .. }) => {

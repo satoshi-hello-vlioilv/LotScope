@@ -73,6 +73,7 @@ pub mod pcalc;
 pub mod pivot;
 pub mod plot;
 pub mod pop;
+pub mod presence;
 pub mod ptable;
 pub mod pvexport;
 pub mod pvpreset;
