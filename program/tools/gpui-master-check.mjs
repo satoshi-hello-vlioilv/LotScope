@@ -30,11 +30,16 @@ const sel = (name) => {
   const page = {
     pf: k === "pf" && cv, pa: { ...Object.fromEntries(["up", "down", "del"].map((x) => [x, `[data-cv-${x === "del" ? "rdel" : x}="${a}"],${BOX} .sh-seg[data-i="${a}"] [data-sh="${x}"]`])), idel: `[data-cv-idel="${a}"]`, tdel: `[data-cv-tdel="${a}"]` }[i],
     cvCell: `tr[data-r="${i}"] td.cv-cond:nth-child(${+a + 3}) button`, cvInc: `[data-cv-t${a}inc="${i}"]`, cvInput: "[data-cv-iadd]", cvOr: "[data-cv-tadd]", cvAny: "[data-cv-tany]", cvShut: "[data-cv-close]",
-    cvExport: "[data-cv-export]", cvImport: "[data-cv-import]", cvTake: "[data-cv-impgo]", cvTakeStd: "[data-cv-impstd]", cvTakeNo: "[data-cv-impno]", cvTMenu: "[data-cv-tmenu]",
+    cvExport: "[data-cv-export]", cvImport: "[data-cv-import]", cvTake: "[data-cv-impgo]", cvTakeStd: "[data-cv-impstd]", cvTakeNo: "[data-cv-impno]", cvTMenu: "[data-cv-tmenu]", cvHist: "[data-cvb-hist]", cvHistOne: "[data-cvb-th]",
   }[k];
   if (page) return `${BOX} ${page}`;
   const pop = { pf: { cols: "[data-cp-q]", own: "[data-cp-own]" }[v], cvOwn: "[data-cp-add]", cvColsShut: "[data-cp-close]", cvUp: `[data-cp-up="${v}"]`, cvOff: `[data-cp-drop="${v}"]`, cvCol: `section:has(h5:has-text("${{ lot: "品質データ" }[v.split("|")[0]]}")) [data-cp-col="${v.split("|")[1]}"]` }[k];
   if (pop) return `.cv-colpop ${pop}`;
+  const hist = {
+    cvhPt: /^\d+$/.test(v) ? `.cvh-list .cvh-pt >> nth=${v}` : `[data-cvh-pt="${v}"]`, cvhPick: `[data-cvh-pick="${v}"]`, cvhRows: `[data-cvb-diff="${v}"]`, cvhGo: "[data-cvh-go]", cvhGoAll: "[data-cvh-goall]", cvhUndo: "[data-cvh-undo]", cvhAll: "[data-cvh-all]",
+    cvhKeep: '[data-cvh-mk="all"]', cvhKeepOne: '[data-cvh-mk="one"]', cvhKeepName: "[data-cvh-mkname]", cvhKeepPick: '[data-cvh-mk="pick"]', cvhStdNow: "[data-cvh-stdnow]", cvhStdPre: "[data-cvb-bundled]", cvhStdYes: "[data-cvh-std]", cvhStdNo: "[data-cvh-stdno]",
+  }[k];
+  if (hist) return `.cvh-dlg ${hist}`;
   const src = {
     pk: `[data-sh-pick="${v}"],${BOX} [data-eg-pick="${v}"],${BOX} [data-cv-pick="${v}"]`, pkNewIn: `[data-eg-newin="${v}"]`, pkTmpl: `[data-sh-tmpl="${v}"]`, pq: `[data-sh-eq="${v}"],${BOX} [data-eg-eq="${v}"]`, pa: i === "rdel" ? `[data-eg-rdel="${a}"]` : `.sh-seg[data-i="${a}"] [data-sh="${i}"]`,
     pf: k === "pf" && put.replace(/,/g, `,${BOX} `), pkNew: `[data-sh-new],${BOX} [data-eg-new],${BOX} [data-cv-new]`, pkAdd: `[data-sh-add],${BOX} [data-cv-radd]`, pkRule: "[data-eg-radd]", pkDel: `[data-sh-delete],${BOX} [data-eg-delete]`, pkSave: `[data-sh-save],${BOX} [data-eg-save],${BOX} [data-cv-save]`,
@@ -193,6 +198,23 @@ const convOf = (page) => page.evaluate(() => {
   };
 });
 
+/** 変換表の「履歴と戻す」の窓の字（GPUI の view/master/pair/hist.rs の hist_shown と同じ形） */
+const histOf = (page) => page.evaluate(() => {
+  const box = document.querySelector(".cvh-dlg"), $ = (s, r = box) => r?.querySelector(s), all = (s, r = box) => (r ? [...r.querySelectorAll(s)] : []), t = (e) => (e ? e.textContent.trim() : "");
+  if (!box) return null;
+  const one = (t($(".cvh-head b")).match(/^「(.*)」の履歴と戻す$/) || [])[1] ?? null, sure = $(".cvh-conf"), head = !sure && $(".cvh-dhead"), undo = $("[data-cvh-undo]"), k = one === null ? 1 : 0;
+  const card = (c) => [t($(".cvh-pt1 b", c)), t($(".cvh-k", c)), t($(".cvh-sc", c)) || null, t($(".cvh-pt2", c)), t($(".cvh-pt3", c)), c.classList.contains("is-on")];
+  const rows = (tr) => { const n = tr.nextElementSibling; return n?.classList.contains("cvh-rowsx") ? all(".cvh-rt > tbody > tr", n).map((r) => [+t(r.cells[0]), ...[...r.cells].slice(1).map(t)]) : null; };
+  const line = (tr) => [k ? $("[data-cvh-pick]", tr).checked : null, t(tr.cells[k]), t(tr.cells[k + 1]), t(tr.cells[k + 2]), t($(".cvh-st", tr)), t(tr.cells[k + 3]).slice(t($(".cvh-st", tr)).length).trim(), rows(tr)];
+  return {
+    name: one, standard: t($(".cvh-std p b:nth-of-type(3)")), msg: $(".cvh-msg") ? t($(".cvh-msg")).slice(0, undo ? -t(undo).length : undefined).trim() : null, undo: !!undo,
+    pins: all(".cvh-pins .cvh-pt").map(card), points: all(".cvh-list .cvh-pt").map(card),
+    det: head && { title: t($(".cvh-title b")), say: t($(".cvh-say")), std: $(".cvh-stdline") && all("b", $(".cvh-stdline")).map(t), go: [t($("[data-cvh-go]")), !$("[data-cvh-go]").disabled], all: t($("[data-cvh-goall]")) || null,
+      tables: all(".cvh-dt > tbody > tr:not(.cvh-rowsx):not(.cvh-samerow)").map(line), same: k ? all(".cvh-samerow .cvh-nb").map(t) : null } || null,
+    sure: sure && [/^今の表/.test(t($(".cvh-title b"))), all(".cvh-dt > tbody > tr").map((r) => [...[...r.cells].slice(0, 3).map(t), t(r.cells[3].firstChild), r.classList.contains("is-same")])],
+  };
+});
+
 /** 今の「見出しのタブ」の頁の字（GPUI の view/master/tabs.rs の ta_shown と同じ形） */
 const tabsOf = (page) => page.evaluate(() => {
   const $ = (s, r = document) => r?.querySelector(s), all = (s, r = document) => (r ? [...r.querySelectorAll(s)] : []), t = (e) => (e ? e.textContent.trim() : ""), box = $("#masterSettings .ta-page"), m = $(".tpa-menu:not(.tpa-skipmenu)");
@@ -244,12 +266,21 @@ function pairLike(p) {
 /** 見出しのタブ: メニューの項目は、名前（GPUI は「この人だけ出す」と言い切る）・押せるか・理由だけを比べる */
 const tabsLike = (v) => v && { ...v, menu: v.menu && { ...v.menu, rows: v.menu.rows.map(([a, , off, why]) => [a.replace(/^この人だけ/, "だけ"), off, why]) } };
 
+/** 「履歴と戻す」の窓が開いている間は、隠れている頁は比べない（戻した後の頁は、窓を閉じて比べる）。ほかの PC が先に直していたときの言葉は、GPUI は違いを見直すように言う */
+const histLike = (m) => {
+  if (!m?.hist) return m;
+  // 「戻す先」「今と同じです」「（表は変えていません）」は GPUI の言い方（今の画面は「戻る先」と混ざり、0 表でも「0 表が変わります」、断られた後に表がどうなったかを言わない）
+  const like = (t) => t.replaceAll("戻る先", "戻す先").replace(/0 表が変わります（同じ (\d+) 表は変わりません）/, "今と同じです（$1 表とも変わりません）");
+  const hist = JSON.parse(like(JSON.stringify(m.hist)));
+  return { ...m, pair: null, hist: { ...hist, msg: hist.msg && hist.msg.replace(/(読み直したので、).*$/, "$1").replace(/（表は変えていません）$/, "") } };
+};
+
 /** GPUI の見せる値 → 比べる 2 つ（読めない行は Web の面の字の並びにそろえる） */
 function gpuiOf({ master: m }) {
   if (m === undefined) return null;
   const list = m?.skips?.list?.map(([row, why, summary]) => `${row}行目${summary}設備マスタ・${why}`.replace(/\s+/g, ""));
   const keep = m && steady(m);
-  return { size: m?.page ? `（行 ${m.page.rows.length}）` : m?.pair ? (m.pair.more.equips ? `（設備 ${m.pair.more.equips.length}）` : `（行 ${m.pair.more.rows.length}）`) : m?.tabs ? `（段 ${m.tabs.rows.length}）` : m?.sources ? `（元 ${m.sources.groups.flatMap((g) => g.rows).length}）` : "", keep, fit: (web) => [web && { ...web, pair: web.pair?.more.expr === undefined ? web.pair : pairLike(web.pair) }, keep && { ...keep, sources: softHeads(web?.sources, likeWeb(keep.sources)), pair: pairLike(keep.pair), tabs: tabsLike(keep.tabs), skips: list ? { ...m.skips, list } : m.skips }] };
+  return { size: m?.page ? `（行 ${m.page.rows.length}）` : m?.pair ? (m.pair.more.equips ? `（設備 ${m.pair.more.equips.length}）` : `（行 ${m.pair.more.rows.length}）`) : m?.tabs ? `（段 ${m.tabs.rows.length}）` : m?.sources ? `（元 ${m.sources.groups.flatMap((g) => g.rows).length}）` : "", keep, fit: (web) => [web && { ...web, pair: web.pair?.more.expr === undefined ? web.pair : pairLike(web.pair) }, keep && { ...keep, sources: softHeads(web?.sources, likeWeb(keep.sources)), pair: pairLike(keep.pair), tabs: tabsLike(keep.tabs), skips: list ? { ...m.skips, list } : m.skips }].map(histLike) };
 }
 /** 打つ・押すのうち、今の画面だけの流し方: opt は選びの欄で選ぶ・right は右クリック・file は次に選ぶファイル */
 async function press(page, kind, rest, mine) {
@@ -261,5 +292,5 @@ async function press(page, kind, rest, mine) {
   else return false;
   return true;
 }
-const both = async (page) => { const m = await webOf(page); return m && steady({ ...m, sources: await sourcesOf(page), pair: (await pairOf(page)) || (await convOf(page)), tabs: await tabsOf(page) }); };
+const both = async (page) => { const m = await webOf(page); return m && steady({ ...m, sources: await sourcesOf(page), pair: (await pairOf(page)) || (await convOf(page)), hist: await histOf(page), tabs: await tabsOf(page) }); };
 await runActs({ name: "master", what: "マスタ管理", sel, gpuiOf, webOf: both, press });

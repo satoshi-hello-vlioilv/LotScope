@@ -836,7 +836,8 @@ impl Master {
         let d = div().absolute().inset_0().occlude().flex().items_center().justify_center().bg(alpha(0x0f1e2d, 0.55));
         let d = d.track_focus(&self.focus).on_key_down(cx.listener(|me, e: &KeyDownEvent, w, cx| me.key(e, w, cx)));
         let d = d.capture_any_mouse_down(cx.listener(|me, _, _, _| me.shut = None));
-        Some(d.child(card).children(self.ask_box(cx)).into_any_element())
+        let size = (size.width.as_f32() / z, size.height.as_f32() / z);
+        Some(d.child(card).children(self.hist_box(size, cx)).children(self.ask_box(cx)).into_any_element())
     }
 
     /// 見出しの帯: 題と、置き場の様子（どこに保存されるか）。
@@ -1007,6 +1008,7 @@ impl Master {
             "page": self.tab.def().map(|d| self.rows_shown(d)),
             "sources": (self.tab == Tab::Sources).then(|| self.src_shown(cx)),
             "pair": self.tab.pair().then(|| self.pair_shown()),
+            "hist": self.hist_shown(),
             "tabs": self.ta_shown(),
             "ask": self.ask_shown(),
         })

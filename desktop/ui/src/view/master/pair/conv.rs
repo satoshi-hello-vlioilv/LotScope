@@ -373,7 +373,7 @@ impl Master {
             let b = tip(b, "書き出したファイルを読み、同じ名前の表は置き換え、無い名前は足します（読む前に表ごとの違いを見せます）");
             r = r.child(b, Some("cvImport".into()));
         }
-        Some(b.child(r.done()))
+        Some(b.child(r.done()).children(self.hist_btn(cx)))
     }
 
     pub(super) fn conv_lines(&self, d: &Value, mut r: Row, cx: &mut Cx) -> Row {
@@ -410,11 +410,15 @@ impl Master {
         b.children(d.preset.then(|| tag("プリセット", pal::INPUT_SOFT, pal::H_INPUT)))
     }
 
-    pub(super) fn conv_tools(&self, id: Option<i64>, cx: &mut Cx) -> Option<(Btn, Option<SharedString>)> {
-        id.filter(|_| self.tab == Tab::Conv)?;
+    /// 題の段の右: この表の履歴と、この表だけの書き出し。
+    pub(super) fn conv_tools(&self, now: &Draft, cx: &mut Cx) -> Vec<(Btn, Option<SharedString>)> {
+        let Some(name) = self.pair.now.as_ref().filter(|_| self.tab == Tab::Conv && now.id().is_some()).map(|x| x.1.name()) else {
+            return Vec::new();
+        };
         let b = ghost_btn("↓ この表だけ書き出す").h(u(28.)).id("cvExportOne").cursor_pointer();
         let b = b.on_click(cx.listener(|me, _, _, cx| me.conv_export(true, cx)));
-        Some((tip(b, "いま出しているこの 1 表を、ファイル（JSON）に書き出します"), Some("cvExportOne".into())))
+        let out = (tip(b, "いま出しているこの 1 表を、ファイル（JSON）に書き出します"), Some("cvExportOne".into()));
+        self.hist_one(name, cx).into_iter().chain([out]).collect()
     }
 
     /// 当て方・足す列の名前・置き場。

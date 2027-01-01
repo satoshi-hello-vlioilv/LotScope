@@ -4982,6 +4982,26 @@
   "desktop/ui/src/model/convedit.rs#a_long_condition_breaks_between_values": {
    "why": "長い条件が札の右で切れ、どの値に当たるかが読めない",
    "mutation": "版 3.233.0 に流した: 段に入れた幅を足さない → a_long_condition_breaks_between_values が FAILED"
+  },
+  "desktop/ui/src/model/convhist.rs#the_newest_different_point_is_chosen": {
+   "why": "開いたとき、戻しても何も変わらない時点が選ばれ、自分で探すことになる",
+   "mutation": "版 3.234.0 に流した: 今と同じ時点でも、いちばん新しければ選ぶ → the_newest_different_point_is_chosen が FAILED"
+  },
+  "desktop/ui/src/model/convhist.rs#only_the_changed_tables_go_back": {
+   "why": "選んだつもりの表が戻らない、または違う表が戻る",
+   "mutation": "版 3.234.0 に流した: 1 つ外すと、ほかの印も外れる → only_the_changed_tables_go_back が FAILED"
+  },
+  "desktop/ui/src/model/convhist.rs#a_difference_reads_as_words": {
+   "why": "行が消えるのに「戻る」と読み、気づかずに戻してしまう",
+   "mutation": "版 3.234.0 に流した: 消える行と戻る行の数を取り違える → a_difference_reads_as_words が FAILED"
+  },
+  "desktop/ui/src/model/convhist.rs#a_point_says_when_who_and_how_far": {
+   "why": "全部の表が戻ると思って 1 表だけの時点を選ぶ",
+   "mutation": "版 3.234.0 に流した: 1 表だけの時点も「全体」と出す → a_point_says_when_who_and_how_far が FAILED"
+  },
+  "desktop/ui/src/model/convhist.rs#the_standard_shows_where_it_will_lead": {
+   "why": "標準を決める前の確かめが、逆の行の数を見せる",
+   "mutation": "版 3.234.0 に流した: 今の表と同梱の行の数を取り違える → the_standard_shows_where_it_will_lead が FAILED"
   }
  }
 }

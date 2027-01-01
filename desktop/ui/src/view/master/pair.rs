@@ -1,5 +1,5 @@
 //! 左で選び右で直すマスタ（勤務体系・設備グループ・変換表）: 一覧・直す欄・保存・削除。決まりは `model::shifts`・`model::egroups`・`model::convedit`
-//! （変換表の直す欄を描くのは `conv`）。
+//! （変換表の直す欄を描くのは `conv`、その「履歴と戻す」の窓は `hist`）。
 
 use super::sources::{said_box, Mood, Said};
 use super::*;
@@ -11,6 +11,7 @@ use gpui::{relative, FocusHandle, SharedString};
 use gpui_component::scroll::Scrollbar;
 
 mod conv;
+mod hist;
 
 /// 左の一覧の幅。
 const SIDE: f32 = 236.;
@@ -156,6 +157,8 @@ pub(super) struct Pair {
     side: ScrollHandle,
     /// 変換表だけの物（履歴・データの列・試す値・取り込む前の並び）
     cv: conv::Extra,
+    /// 変換表の「履歴と戻す」の窓
+    win: hist::Win,
 }
 
 impl Pair {
@@ -179,6 +182,7 @@ impl Pair {
         self.find.clear();
         self.ins.clear();
         self.cv.close();
+        self.win.close();
     }
 
     pub(super) fn say(&mut self, mood: Mood, words: impl Into<String>) {
@@ -454,7 +458,7 @@ impl Master {
     }
 
     pub(super) fn pair_key(&mut self, k: &str) -> bool {
-        k == "escape" && self.pair.pick.take().is_some()
+        self.hist_key(k) || (k == "escape" && self.pair.pick.take().is_some())
     }
 
     // ---- 支度 ----
@@ -639,7 +643,7 @@ impl Master {
                 top = top.children([self.pair_template(i, t, cx)]);
             }
         }
-        top = top.children(self.conv_tools(now.id(), cx));
+        top = top.children(self.conv_tools(now, cx));
         let inner = w - 26.;
         let form = div().flex().flex_col().gap(u(12.)).pr(u(ROLL)).child(top.done());
         let (form, stuck) = match now {
