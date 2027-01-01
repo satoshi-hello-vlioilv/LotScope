@@ -12,6 +12,7 @@
 // 6. 確かめの窓（保存していない変更・削除・読めない行を消す）・押せる物の形の崩れ（vm_dump の layout）
 // 7. 焼いた答え program/tests/fixtures/gpui_vm_master.json（--bless で、Web と合ったときだけ書く。G8 で Web の画面を消しても残る）
 // 保存・削除は場面の作り物の答え（answer:）で流す（場面のマスタは書き換えない）。全部合えば終了コード 0
+import os from "node:os";
 import { runActs } from "./gpui-acts.mjs";
 
 /** 押す所の名前（GPUI の probe の名）→ 今の画面の CSS */
@@ -169,8 +170,11 @@ const tabsOf = (page) => page.evaluate(() => {
   };
 });
 
-/** 場面ごとに違う字（時刻・更新の日・一時フォルダ・ポート）を印に替える */
-const steady = (v) => JSON.parse(JSON.stringify(v).replace(/20\d\d\/\d\d\/\d\d \d\d:\d\d/g, "《日時》").replace(/\b\d{1,2}:\d\d\b/g, "《時刻》").replace(/\/tmp\/[^/"\\]+/g, "《場面》").replace(/…\/(?:ls-scene|tpa)[^/"\\]*/g, "…/《場面》").replace(/"(?:ls-scene|tpa-ui)-[^"]+"/g, '"《場面》"').replace(/\d+ ms/g, "《速さ》").replace(/127\.0\.0\.1:\d+/g, "《予定の元》"));
+/** 流している PC の人の名前とホームの道（焼いた PC と CI で違う） */
+const NAME = ["LOGNAME", "USER", "LNAME", "USERNAME"].map((k) => process.env[k]).find(Boolean) || os.userInfo().username;
+const WHO = [[`"${NAME}あなた"`, '"《この人》あなた"'], [JSON.stringify(os.homedir()), '"《ホーム》"']];
+/** 場面ごとに違う字（人の名前・ホームの道・時刻・更新の日・一時フォルダ・ポート）を印に替える */
+const steady = (v) => JSON.parse(WHO.reduce((t, [from, to]) => t.replaceAll(from, to), JSON.stringify(v)).replace(/20\d\d\/\d\d\/\d\d \d\d:\d\d/g, "《日時》").replace(/\b\d{1,2}:\d\d\b/g, "《時刻》").replace(/\/tmp\/[^/"\\]+/g, "《場面》").replace(/…\/(?:ls-scene|tpa)[^/"\\]*/g, "…/《場面》").replace(/"(?:ls-scene|tpa-ui)-[^"]+"/g, '"《場面》"').replace(/\d+ ms/g, "《速さ》").replace(/127\.0\.0\.1:\d+/g, "《予定の元》"));
 /** GPUI の「データ元」の値を Web の字の形にそろえる（開いた行は名前だけ・要約は中点なしの 1 つの字・結合の知らせは 1 つの字） */
 function likeWeb(s) {
   if (!s) return s;
