@@ -9,7 +9,8 @@ use crate::model::menu::Menu;
 use crate::model::screen::Head;
 use crate::model::tabs::{self, Act, Prefs, Tab};
 use crate::probe::{self, Probes, Row};
-use crate::theme::{fs, u};
+use crate::stops::hold;
+use crate::theme::{fs, pal, u};
 use crate::view::dnd;
 use crate::view::header::{self, Room};
 use crate::view::lift::{self, Lift};
@@ -38,6 +39,8 @@ struct Edit {
 pub(super) struct Strip {
     /// 選んだタブの焦点
     focus: FocusHandle,
+    /// 「ほか N ▾」の焦点
+    more: FocusHandle,
     lift: Option<Lift>,
     /// 引いた後の、放した所の札の押下は、選んだことにしない
     dragged: bool,
@@ -51,7 +54,23 @@ pub(super) struct Strip {
 
 impl Strip {
     pub(super) fn new(cx: &mut Cx) -> Self {
-        Self { focus: cx.focus_handle(), lift: None, dragged: false, menu: None, hot: None, edit: None, away: Vec::new() }
+        Self {
+            focus: cx.focus_handle().tab_index(0).tab_stop(true),
+            more: cx.focus_handle().tab_index(0).tab_stop(true),
+            lift: None,
+            dragged: false,
+            menu: None,
+            hot: None,
+            edit: None,
+            away: Vec::new(),
+        }
+    }
+}
+
+impl Strip {
+    /// メニューを開いているか。
+    pub(super) fn open(&self) -> bool {
+        self.menu.is_some()
     }
 }
 
@@ -190,7 +209,7 @@ impl Frame {
         let left = b.left().as_f32();
         self.strip.menu = Some((screen.into(), (x.map_or(left, |x| left.max(x - 40.)), b.bottom().as_f32() + 2.)));
         self.strip.hot = x.is_none().then_some(0);
-        window.focus(&self.strip.focus, cx);
+        window.focus(if screen.is_empty() { &self.strip.more } else { &self.strip.focus }, cx);
         cx.notify();
     }
 
@@ -213,6 +232,10 @@ impl Frame {
                 cx.stop_propagation();
                 cx.notify();
             }
+            return;
+        }
+        // タブのキーは、選んだタブに居るときだけ（「ほか N ▾」では、Enter で開くだけ）
+        if !self.strip.focus.is_focused(window) {
             return;
         }
         let at = self.selected.clone();
@@ -279,7 +302,7 @@ impl Frame {
                 Row::new(div()).child(st, Some("tab-edit".into())).done().into_any_element()
             });
             let d = header::tab(h, t, (on, joined), &room, input).id(tab_id(&t.screen));
-            let d = d.when(on, |d| d.track_focus(&self.strip.focus).focus_visible(header::ring));
+            let d = d.when(on, |d| hold(d, &self.strip.focus, pal::ACCENT));
             let d = d.when(self.strip.lift.as_ref().is_some_and(|l| l.lifts(&t.screen)), |d| d.opacity(0.55));
             let d = if field.is_some() { d } else { self.tab_hands(d, h, t, quiet, cx) };
             let at = Row::new(div().relative().flex_none()).child(d, Some(tab_id(&t.screen))).done();
@@ -288,12 +311,12 @@ impl Frame {
         if !away.is_empty() {
             let t = header::more(away.len());
             let names = away.iter().map(|i| h.tabs[*i].name.as_str()).collect::<Vec<_>>().join("・");
-            let b = header::tab(h, &t, (false, false), &room, None).id(MORE).cursor_pointer();
+            let b = hold(header::tab(h, &t, (false, false), &room, None).id(MORE), &self.strip.more, pal::ACCENT).cursor_pointer();
             let b = b.when(!quiet, |d| d.tooltip(move |w, cx| Tooltip::new(format!("入りきらないタブ: {names}")).build(w, cx)));
-            let b = b.on_click(cx.listener(|me, _, w, cx| match me.strip.menu.take() {
+            let b = b.on_click(cx.listener(|me, e: &gpui::ClickEvent, w, cx| match me.strip.menu.take() {
                 Some((s, _)) if s.is_empty() => cx.notify(),
                 _ => {
-                    me.open_tab_menu("", Some(0.), w, cx);
+                    me.open_tab_menu("", (!e.is_keyboard()).then_some(0.), w, cx);
                 }
             }));
             nav = nav.child(b, Some(MORE.into()));
@@ -367,6 +390,15 @@ impl Frame {
             out.push(dnd::listen(moved, move |_, cx| b.update(cx, |me, cx| me.tab_drop(cx))).into_any_element());
         }
         out
+    }
+
+    /// いま焦点のある、見出しと知らせの帯の所の名前（無ければ空）。
+    pub fn focus_name(&self, window: &Window) -> String {
+        if self.strip.focus.is_focused(window) {
+            return tab_id(&self.selected).to_string();
+        }
+        let more = self.strip.more.is_focused(window).then_some(MORE);
+        more.or_else(|| self.stops.on(window)).unwrap_or_default().to_string()
     }
 
     /// 見出しのタブの見せる値（突き合わせの道具）。

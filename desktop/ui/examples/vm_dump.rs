@@ -120,7 +120,12 @@ fn dump(sc: &scene::Scene, w: f32, h: f32, steps: &[String]) -> Result<(Value, V
     let f = frame.borrow().clone().ok_or("画面がありません")?;
     // Tab で進んだ筋書きは、いま焦点のある所の名前も（今の画面の document.activeElement と比べる）
     let tabbed = steps.iter().any(|s| s.starts_with("key:") && s.ends_with("tab"));
-    let focus = cx.update_window(win.into(), |_, window, cx| f.read(cx).dash.read(cx).focus_name(window)).unwrap_or_default();
+    let focus = cx
+        .update_window(win.into(), |_, window, cx| {
+            let me = f.read(cx);
+            Some(me.focus_name(window)).filter(|n| !n.is_empty()).unwrap_or_else(|| me.dash.read(cx).focus_name(window))
+        })
+        .unwrap_or_default();
     let focus = if tabbed { focus } else { String::new() };
     let scale = cx.update_window(win.into(), |_, window, _| window.scale_factor()).unwrap_or(1.);
     let calc = cx.update_window(win.into(), |_, window, cx| {
@@ -146,7 +151,7 @@ fn dump(sc: &scene::Scene, w: f32, h: f32, steps: &[String]) -> Result<(Value, V
         };
         let tips: std::collections::BTreeMap<_, _> = dash.panels.iter().map(tip).collect();
         let list = me.list().map(|l| l.read(cx).shown((w, h), cx, &mono));
-        (json!({"head": me.head(), "tips": tips, "dash": dash, "list": list, "calc": calc, "master": me.master.read(cx).shown(cx), "strip": me.strip_shown(cx), "appbox": me.appbox_shown(cx), "typed": d.typed(cx), "clip": clip, "focus": focus, "files": files}), lay)
+        (json!({"head": me.head(), "tips": tips, "dash": dash, "list": list, "calc": calc, "master": me.master.read(cx).shown(cx), "strip": me.strip_shown(cx), "appbox": me.appbox_shown(cx), "typed": d.typed(cx), "clip": clip, "focus": focus, "files": files, "printed": cx.try_global::<scene::Printed>().map(|p| p.shown(scale))}), lay)
     }))
 }
 

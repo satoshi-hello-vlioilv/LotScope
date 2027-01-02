@@ -7,6 +7,7 @@ use crate::api::api;
 use crate::model::notice::{self as nt, About, Line, Tone};
 use crate::model::tabs;
 use crate::probe::Row;
+use crate::stops::hold_blue;
 use crate::theme::{fs, mono_font, pal, u};
 use crate::widgets::{alpha, blue_btn, ghost_btn, hex, primary_btn, primary_btn_off, rich, text_w};
 use gpui::prelude::*;
@@ -191,7 +192,10 @@ impl Frame {
             return d.child(small(primary_btn_off(LEAVING)), None).done();
         }
         let (version, ready) = (r.version.clone(), r.ready);
-        let later = tipped(small(ghost_btn("あとで")).id("recLater"), "4 時間は帯を出しません（見出しの札は残ります）");
+        let later = tipped(
+            self.held(small(ghost_btn("あとで")).border_1().id("recLater"), "recLater", cx),
+            "4 時間は帯を出しません（見出しの札は残ります）",
+        );
         let later = later.on_click(cx.listener(move |me, _, _, cx| {
             me.keep([(nt::SNOOZE, nt::snooze(&version, now()))], cx);
             cx.notify();
@@ -201,7 +205,11 @@ impl Frame {
         } else {
             ("取り込みの様子", "新しい版を取り込んでいます。様子と取り込めないときの理由は更新履歴の窓で")
         };
-        let go = tipped(small(blue_btn(words)).id("recGo"), tip).on_click(cx.listener(move |me, _, w, cx| {
+        let go = tipped(
+            hold_blue(small(blue_btn(words)).border_1().border_color(hex(pal::H_INPUT)).id("recGo"), &self.stops.of("recGo", cx)),
+            tip,
+        )
+        .on_click(cx.listener(move |me, _, w, cx| {
             if ready {
                 me.leave_for(To::Update, w, cx);
             } else {

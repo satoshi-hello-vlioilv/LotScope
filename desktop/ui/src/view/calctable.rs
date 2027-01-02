@@ -5,13 +5,13 @@
 //! - 列は見出しか「列表示」の面の行を引いて、同じまとまりの中で並べ替える
 
 use super::calc::{Calc, Cx, Pop, EDIT_BG, LEFT, RO_BG};
-use super::dash::OwnTab;
 use super::dnd::{listen, ON_LINE};
 use super::roll::{skin, ROLL};
 use crate::model::calc::{face, Face, Fold, Line, Mark, Show};
 use crate::model::calccol::{self, group_start, Col, Kind, PanelRow, View};
 use crate::probe::{self, Probes, Row};
 use crate::save;
+use crate::stops::OwnTab;
 use crate::theme::{fs, head_h, pal, u, zoom, GAP, RADIUS};
 use crate::widgets::{
     alpha, checkbox, drop_list, drop_right, drop_shadow, ghost_btn, ghost_off, hex, line, long_list, ringed, select_list, select_opt,

@@ -127,6 +127,53 @@ async fn shots(cx: &mut AsyncApp, win: AnyWindowHandle, bounds: Bounds<gpui::Pix
     (json!({"window": want, "clip": clip, "panel": panel, "file_ms": file_ms, "clip_ms": clip_ms}), errs)
 }
 
+/// 印刷の診断（Windows だけ）: 紙の代わりの絵に描いて、置き場・向き・色・見出しの字を見る。PC に「PDF に印刷」があれば、そこへも送る。→ 結果と、だめだった訳
+#[cfg(windows)]
+fn printing(out: &std::path::Path) -> (Value, Vec<String>) {
+    use ls_ui::print::{fit, win, Paper, Sheet};
+    let mut errs = Vec::new();
+    // 左上の 4 分の 1 だけ赤い、青い画面
+    let img =
+        image::RgbaImage::from_fn(1601, 1001, |x, y| image::Rgba(if x < 800 && y < 500 { [200, 30, 30, 255] } else { [20, 90, 200, 255] }));
+    let size = [img.width(), img.height()];
+    let sheet = Sheet { img, left: "LotScope　品質異常".into(), right: "2027/01/02 09:05 に印刷".into() };
+    let a4 = Paper { size: [1754, 1240], edge: [24, 24], room: [1706, 1192], dpi: [150, 150] };
+    match (win::proof(&a4, &sheet), fit(&a4, size)) {
+        (Ok(page), Some(at)) => {
+            let ink = |x: std::ops::Range<i32>, y: std::ops::Range<i32>| {
+                x.flat_map(|x| y.clone().map(move |y| (x, y))).filter(|(x, y)| page.get_pixel(*x as u32, *y as u32).0[0] < 128).count()
+            };
+            let [l, t, r, b] = at.img;
+            for (what, x, y, want) in
+                [("左上", l + 9, t + 9, [200, 30, 30]), ("右下", r - 9, b - 9, [20, 90, 200]), ("左下", l + 9, b - 9, [20, 90, 200])]
+            {
+                let p = page.get_pixel(x as u32, y as u32).0;
+                if p.iter().zip(want).any(|(a, b)| a.abs_diff(b) > 12) {
+                    errs.push(format!("印刷の絵の{what}の色が違います（{p:?}・{want:?}）"));
+                }
+            }
+            let [tl, tt, tr, tb] = at.text;
+            let words = [ink(tl..tl + 200, tt..tb), ink(tr - 200..tr, tt..tb), ink(0..tl, 0..a4.room[1]), ink(0..a4.room[0], tb..t)];
+            if words[0] < 60 || words[1] < 60 || words[2] + words[3] > 0 {
+                errs.push(format!("印刷の見出しの字が左と右に無いか、はみ出しています（{words:?}）"));
+            }
+            let _ = page.save(out.with_file_name("print.png"));
+        }
+        (page, _) => errs.push(format!("印刷の絵を描けません: {:?}", page.err())),
+    }
+    let pdf = out.with_file_name("print.pdf");
+    let sent = win::to_file("Microsoft Print to PDF", &pdf, &sheet);
+    if let Some(Err(e)) = &sent {
+        errs.push(format!("「PDF に印刷」へ送れません: {e}"));
+    }
+    (json!({"pdf": sent.map(|r| r.is_ok())}), errs)
+}
+
+#[cfg(not(windows))]
+fn printing(_: &std::path::Path) -> (Value, Vec<String>) {
+    (Value::Null, Vec::new())
+}
+
 fn main() {
     let start = Instant::now();
     let out = PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| "diag.json".into()));
@@ -160,6 +207,8 @@ fn main() {
             // 本物の窓の絵を読み戻す口は、GPUI では Windows だけにある（Linux は窓を出さない描き手で、撮影と vm_dump が見る）
             let (shot, mut wrong) =
                 if settled.is_some() && cfg!(windows) { shots(cx, win.into(), bounds).await } else { (Value::Null, Vec::new()) };
+            let (print, mut bad) = printing(&out);
+            wrong.append(&mut bad);
             let family = ls_ui::theme::ui_font().to_string();
             let report = cx.update(|cx| {
                 let installed = cx.text_system().all_font_names().contains(&family);
@@ -188,6 +237,7 @@ fn main() {
                     "font": {"family": family, "installed": installed, "regular_w": widths.map(|w| w.0), "bold_w": widths.map(|w| w.1)},
                     "scale_factor": scale,
                     "shot": shot,
+                    "print": print,
                     "os": std::env::consts::OS,
                     "errors": errs,
                 })

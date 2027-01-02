@@ -417,7 +417,7 @@ impl Frame {
                     div().flex_none().w(u(46.)).text_right().text_size(u(20.)).font_weight(FontWeight::EXTRA_BOLD).child(od::clock(left));
                 let d = d.child(div().flex_none().child(SAY_COUNT), None).child(left, None);
                 let more = (!o.more).then(|| {
-                    let b = btn(ghost_btn(MORE)).id("updMore").cursor_pointer();
+                    let b = self.held(btn(ghost_btn(MORE)).id("updMore"), "updMore", cx).cursor_pointer();
                     b.on_click(cx.listener(|me, _, w, cx| {
                         if let Some((o, _)) = &mut me.leave.order {
                             o.extend();
@@ -433,10 +433,11 @@ impl Frame {
             p => d.child(div().flex_none().child(say(p)), None),
         };
         let b = if matches!(t.phase, Phase::Count(_) | Phase::Ask) {
-            let b = btn(primary_btn(GO)).id("updGo").cursor_pointer();
+            let b = self.held(btn(primary_btn(GO)).id("updGo"), "updGo", cx).cursor_pointer();
             (b.on_click(cx.listener(|me, _, w, cx| me.leave_for(To::Update, w, cx))), "updGo")
         } else {
-            (btn(ghost_btn(HOW)).id("updHow").cursor_pointer().on_click(cx.listener(|me, _, w, cx| me.open_log(w, cx))), "updHow")
+            let b = self.held(btn(ghost_btn(HOW)).id("updHow"), "updHow", cx).cursor_pointer();
+            (b.on_click(cx.listener(|me, _, w, cx| me.open_log(w, cx))), "updHow")
         };
         Some(d.child(b.0, Some(b.1.into())).done())
     }

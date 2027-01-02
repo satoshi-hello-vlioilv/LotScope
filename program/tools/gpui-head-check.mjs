@@ -7,6 +7,7 @@
 //    見出しの右: 「アプリ」のメニュー・ショートカットの窓・更新履歴・自分の権限の面（出す字・押せるか・説明）
 //    離れる前の確かめ（版 3.241.0）: 保存していない変更の窓・使用の禁止の覆い・更新の指示の帯・終わる途中か
 //    接続と版の知らせ（版 3.240.0）: 接続の札・版の横の札・切断の帯・推奨アップデートの帯・更新履歴の窓の上の箱
+//    Tab で進んだときの焦点の所（見出しと知らせの帯）・印刷に送った 1 枚の見出しの字と絵の大きさ（版 3.242.0）
 // 2. 押せる物の形の崩れ（vm_dump の layout）
 // 3. 焼いた答え program/tests/fixtures/gpui_vm_head.json（--bless で、Web と合ったときだけ書く。G8 で Web の画面を消しても残る）
 // 全部合えば終了コード 0
@@ -22,10 +23,17 @@ const sel = (name) => {
     recLater: "[data-rec-later]", recGo: "[data-rec-go]", menu: `.tpa-menu button:has(span:text-is("${v}"))`,
   }[k] || `#${k}`;
 };
-async function press(page, kind, rest) {
+async function press(page, kind, rest, mine) {
+  if (kind === "key" && /tab$/.test(rest)) mine.tabbed = true;
   if (kind === "right") await page.click(sel(rest), { button: "right" });
   // 窓の ×（窓は閉じる前にこの知らせを画面へ出す）
   else if (rest === "close-window") await page.evaluate(() => window.dispatchEvent(new Event("tpa:close-requested")));
+  // 印刷の窓の代わり。今の画面は、印刷する 1 枚（#hcPrint）を作ってから窓を出す
+  else if (kind === "print") await page.evaluate(() => { window.__printed = []; window.print = () => {
+    const box = document.querySelector("#hcPrint"), img = box.querySelector("img"), [left, right] = [...box.querySelectorAll(".hc-cap > *")].map((e) => e.textContent);
+    window.__printed.push([left, right, [img.naturalWidth, img.naturalHeight].map((v) => v / window.devicePixelRatio)]);
+    window.dispatchEvent(new Event("afterprint"));
+  }; });
   else if (kind === "dnd" || kind === "hold") await dragTo(page, rest, sel, kind === "hold");
   else return false;
   return true;
@@ -39,7 +47,20 @@ const bake = ({ tips: [me, app], over, leave, ...a }) => {
   const ban = leave.ban && [leave.ban[0].map(([k, v]) => [k, k === "対象" ? "《この PC》 ／ 《この人》" : v]), leave.ban[1]];
   return { ...a, leave: { ...leave, ban }, tips: [me.replace(/^.* ／ .*(?=・[^・]*・マスタ編集)/, "《この人》 ／ 《この PC》"), app], over: own(over) };
 };
-const webOf = (page) => page.evaluate(() => {
+/** いま焦点のある、見出しの帯と知らせの帯の所の名前（ほかの所は空） */
+const focusOf = (page) => page.evaluate(() => {
+  const e = document.activeElement, d = e.dataset;
+  // 開いた面の中の焦点は、面の側の決まり（面は開いた所の外に置く）
+  if (document.querySelector("#mePop:not(.hidden), #appMenu:not(.hidden)")) return "";
+  if (e.closest(".screen-tabs")) return d.screen ? `tab=${d.screen}` : "tab-more";
+  if (d.upd) return { more: "updMore", go: "updGo", how: "updHow" }[d.upd];
+  return "recLater" in d ? "recLater" : "recGo" in d ? "recGo" : ["verBadge", "verNew", "meChip", "masterBtn", "appBtn", "quitBtn"].find((id) => id === e.id) || "";
+});
+/** Tab で進んだ筋書きだけ、焦点の所も比べる（GPUI の見せる値は、ほかの筋書きでは空） */
+/** 印刷した 1 枚。時刻は、形だけを見る */
+const sheets = (l) => l?.map(([left, right, size]) => [left, right.replace(/^\d{4}\/\d\d\/\d\d \d\d:\d\d/, "《時刻》"), size]);
+const webOf = async (page, mine) => { const printed = sheets(await page.evaluate(() => window.__printed)), focus = mine.tabbed && (await focusOf(page)); return { ...(await textOf(page)), ...(printed && { printed }), ...(focus && { focus }) }; };
+const textOf = (page) => page.evaluate(() => {
   const all = (s, at = document) => [...at.querySelectorAll(s)], tx = (e) => (e ? e.textContent.trim() : "");
   const tabs = all(".screen-tabs [data-screen]:not([data-denied]):not([data-ingroup])"), menu = document.querySelector(".tpa-menu"), mark = document.querySelector(".tpa-sort-mark");
   const open = (s) => { const e = document.querySelector(s); return e && !e.classList.contains("hidden") ? e : null; };
@@ -47,8 +68,7 @@ const webOf = (page) => page.evaluate(() => {
   const flat = (t) => t.replace(/\s+/g, ""), seen = (b) => b.getClientRects().length > 0;
   const am = open("#appMenu"), me = open("#mePop"), sc = open("#shortcutModal"), cl = open("#changelogModal");
   const over = () => {
-    // 「画面を印刷」は、GPUI には印刷の段で足す
-    if (am) return { menu: all("button:not(#amPrint)", am).map((b) => [tx(b.querySelector("b")), tx(b.querySelector("small")), b.disabled, b.classList.contains("is-warn")]) };
+    if (am) return { menu: all("button", am).map((b) => [tx(b.querySelector("b")), tx(b.querySelector("small")), b.disabled, b.classList.contains("is-warn")]) };
     if (me) return { me: all("dt", me).map((t) => { const d = t.nextElementSibling, s = tx(d.querySelector("small")); return [tx(t), tx(d).slice(0, tx(d).length - s.length), s]; }), note: tx(me.querySelector(".me-note")) };
     if (sc) {
       const [dir, ...paths] = all(".sc-where code", sc).map(tx), msg = sc.querySelector("#scMsg");
@@ -103,9 +123,9 @@ const told = (v) => {
 const folded = (web, got) => (v) => (web.edit === null && !(web.more && !got.more) && !(web.notice.tag && got.more < web.more) ? v : { ...v, tabs: undefined, more: undefined });
 await runActs({
   name: "head", what: "見出しの帯", sel, press, webOf,
-  gpuiOf({ strip, appbox }) {
+  gpuiOf({ strip, appbox, focus, printed }) {
     if (!strip) return null;
-    const { tips, ...tabs } = strip, got = steady({ ...tabs, tabTips: tips, ...appbox }), msg = got.over?.msg;
+    const { tips, ...tabs } = strip, got = steady({ ...tabs, tabTips: tips, ...appbox, ...(printed && { printed: sheets(printed) }), ...(focus && !focus.startsWith("db-") && { focus }) }), msg = got.over?.msg;
     if (got.over?.about?.[0]) got.over.about[0][1] = got.over.about[0][1].replace(/\s+/g, "");
     if (msg) { const [ok, words, made, no] = msg; got.over.msg = [ok, [words, ...made, ...(no.length ? ["作れなかったもの:", ...no] : [])].join("").replace(/\s+/g, "")]; }
     return { keep: bake(got), fit: (web) => [steady(web), got].map(folded(web, got)).map(after).map(told) };

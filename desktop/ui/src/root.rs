@@ -13,6 +13,7 @@ use crate::memo;
 use crate::model::screen::{self, HeadIn};
 use crate::model::source::{Sources, Src};
 use crate::shot::{self, Ask, To};
+use crate::stops::{Layer, Stops};
 use crate::theme::{fs, pal, u};
 use crate::view::dash::{Dashboard, OpenList};
 use crate::view::{
@@ -47,6 +48,8 @@ pub struct Frame {
     notice: notice::Notice,
     /// 離れる前の確かめ・管理する人からの指示
     leave: leave::Leave,
+    /// Tab で来る所（見出しのボタンと、知らせの帯のボタン）
+    stops: Stops<&'static str>,
     /// どこでも効くキー
     _keys: gpui::Subscription,
     /// どこにも焦点が無いときの置き場（キーを離した知らせを受ける）
@@ -134,7 +137,7 @@ impl Frame {
             me.shoot(Ask { to: ev.to, panel: ev.panel.clone(), still: ev.still }, window, cx)
         })
         .detach();
-        // どこに焦点があっても効くキー: Ctrl+Shift+S ＝ 見えている画面を画像で保存（打つ欄や、Ctrl+S で保存する所には渡さない）・Alt+数字 ＝ その画面へ・
+        // どこに焦点があっても効くキー: Ctrl+P ＝ 見えている画面を印刷・Ctrl+Shift+S ＝ 見えている画面を画像で保存（打つ欄や、Ctrl+S で保存する所には渡さない）・Alt+数字 ＝ その画面へ・
         // つかんでいる間の Esc ＝ 並べ替えずに戻す
         let base = cx.focus_handle();
         let (me, handle) = (cx.weak_entity(), base.clone());
@@ -146,7 +149,10 @@ impl Frame {
                 return cx.stop_propagation();
             }
             let m = &e.keystroke.modifiers;
-            if m.control && m.shift && !m.alt && e.keystroke.key == "s" {
+            if m.control && !m.shift && !m.alt && e.keystroke.key == "p" {
+                cx.stop_propagation();
+                let _ = me.update(cx, |me, cx| me.shoot(Ask { to: To::Print, panel: None, still: true }, window, cx));
+            } else if m.control && m.shift && !m.alt && e.keystroke.key == "s" {
                 cx.stop_propagation();
                 if window.focused(cx).is_none() {
                     window.focus(&base, cx);
@@ -174,6 +180,7 @@ impl Frame {
             appbox: appbox::AppBox::new(cx),
             notice: Default::default(),
             leave: Default::default(),
+            stops: Default::default(),
             _keys,
             base: handle,
         }
@@ -371,6 +378,25 @@ impl Frame {
     }
 }
 
+impl Frame {
+    /// 重ねた物があるときの、Tab の進み方（後ろの画面へ出さない）。
+    fn layer(&self, cx: &gpui::App) -> Layer {
+        let k = self.master.read(cx);
+        if self.appbox.open() || self.strip.open() || k.owns_tab() || self.list().is_some_and(|l| l.read(cx).owns_tab()) {
+            Layer::Own
+        } else if k.on {
+            Layer::Within(k.focus.clone())
+        } else {
+            Layer::None
+        }
+    }
+
+    /// 帯のボタンを、Tab で来る所にする。
+    fn held(&self, b: gpui::Stateful<gpui::Div>, id: &'static str, cx: &gpui::App) -> gpui::Stateful<gpui::Div> {
+        crate::stops::hold(b, &self.stops.of(id, cx), crate::stops::RING)
+    }
+}
+
 impl Render for Frame {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let w = window.viewport_size().width.as_f32();
@@ -403,6 +429,7 @@ impl Render for Frame {
             }
             _ => Side::Corner,
         };
+        cx.set_global(self.layer(cx));
         let top = self.band_on_top(cx);
         let (band, under) = if top { (self.order_band(cx), leave::BAND) } else { (None, 0.) };
         let over = self.calc.update(cx, |k, cx| k.over(window, cx));
@@ -416,7 +443,7 @@ impl Render for Frame {
             ("mst", _) => crate::view::no_master(cx.listener(|me, _, _, cx| me.manage(None, cx))).into_any_element(),
             _ => self.dash.clone().into_any_element(),
         };
-        div()
+        let d = div()
             .relative()
             .size_full()
             .track_focus(&self.base)
@@ -432,7 +459,7 @@ impl Render for Frame {
             .text_size(u(fs::MD))
             .text_color(hex(pal::INK))
             .children(top.then(|| div().flex_none().h(u(leave::BAND))))
-            .child(header::render(&h, w, nav, self.head_tips(&h), press))
+            .child(header::render(&h, w, nav, self.head_tips(&h), press, &|id| self.stops.of(id, cx)))
             .children(bands)
             .child(div().flex_1().min_h_0().child(body))
             .children(over)
@@ -441,6 +468,8 @@ impl Render for Frame {
             .children(master)
             .children(band.map(|d| d.absolute().top_0().left_0().right_0()))
             .children(crate::view::saved::over(side, cx))
-            .children(self.leave_over(cx))
+            .children(self.leave_over(cx));
+        self.stops.sweep();
+        d
     }
 }

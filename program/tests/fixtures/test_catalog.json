@@ -5182,6 +5182,22 @@
   "desktop/ui/src/theme.rs#the_content_starts_below_the_bands": {
    "why": "知らせの帯が出ている間も、画面のいちばん下の物が窓の外へ切れない",
    "mutation": "版 3.241.0 に流した: 帯の高さを数えない → the_content_starts_below_the_bands が FAILED"
+  },
+  "desktop/ui/src/print.rs#fits_one_landscape_sheet": {
+   "why": "紙の端で画面の端が切れない",
+   "mutation": "版 3.242.0 に流した: 余白を空けない → fits_one_landscape_sheet が FAILED"
+  },
+  "desktop/ui/src/print.rs#keeps_the_shape_on_any_paper": {
+   "why": "どのプリンターでも、画面が縦や横に伸びて刷られない",
+   "mutation": "版 3.242.0 に流した: 縦と横の点の細かさの違いを数えない → keeps_the_shape_on_any_paper が FAILED"
+  },
+  "desktop/ui/src/print.rs#refuses_what_cannot_be_printed": {
+   "why": "札のような紙へ、つぶれた絵を送らない",
+   "mutation": "版 3.242.0 に流した: 小さすぎる紙を断らない → refuses_what_cannot_be_printed が FAILED"
+  },
+  "desktop/ui/src/print.rs#says_what_and_when": {
+   "why": "刷った紙を見て、いつの画面かを間違えない",
+   "mutation": "版 3.242.0 に流した: 時刻を 12 時間で書く → says_what_and_when が FAILED"
   }
  }
 }

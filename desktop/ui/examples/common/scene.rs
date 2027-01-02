@@ -75,6 +75,22 @@ impl ls_ui::Backend for SceneBackend {
     }
 }
 
+/// 場面で印刷に送った物（見出しの左・右と、絵の大きさ）。
+#[derive(Default)]
+pub struct Printed {
+    to: String,
+    sheets: Vec<(String, String, [u32; 2])>,
+}
+
+impl Printed {
+    /// 送った物（絵の大きさは、拡大する前の px）。
+    pub fn shown(&self, scale: f32) -> Vec<(&str, &str, [f32; 2])> {
+        self.sheets.iter().map(|(l, r, s)| (l.as_str(), r.as_str(), s.map(|v| v as f32 / scale))).collect()
+    }
+}
+
+impl gpui::Global for Printed {}
+
 /// 起こした場面。落とすと台本の標準入力が閉じ、台本は窓の開発用サーバーを止めて作業フォルダを消す。
 pub struct Scene {
     child: Child,
@@ -455,6 +471,21 @@ pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str
     // クリップボードに入れられない PC の形（画像のコピーが保存に替わる）
     if step == "clip:fail" {
         cx.update(|cx| cx.global_mut::<ls_ui::shot::Shots>().put = |_, _, _| gpui::Task::ready(Err("使用中です".into())));
+        return Ok(());
+    }
+    // 印刷の窓の代わり: print:送る先（空は「キャンセル」・print:fail は印刷できない PC）。送った 1 枚は Printed に残る
+    if let Some(to) = step.strip_prefix("print:") {
+        cx.update(|cx| {
+            cx.set_global(Printed { to: to.into(), sheets: Vec::new() });
+            cx.global_mut::<ls_ui::shot::Shots>().print = |cx, _, sheet| {
+                let p = cx.global_mut::<Printed>();
+                if p.to == "fail" {
+                    return gpui::Task::ready(Err("使えるプリンターがありません".into()));
+                }
+                p.sheets.push((sheet.left, sheet.right, [sheet.img.width(), sheet.img.height()]));
+                gpui::Task::ready(Ok(Some(p.to.clone()).filter(|t| !t.is_empty())))
+            };
+        });
         return Ok(());
     }
     // 次に選ぶファイル（場面では選ぶ窓が出ない）: file:名前|中身の字

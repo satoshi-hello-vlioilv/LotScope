@@ -160,7 +160,7 @@ pub struct Master {
     news: Vec<String>,
     /// 列の幅（ふつう・詰めた形・余りを受ける列に要る幅。読み直すまで覚える）
     wide: HashMap<Tab, (Vec<f32>, Vec<f32>, f32)>,
-    focus: FocusHandle,
+    pub(crate) focus: FocusHandle,
     due: bool,
     roll: ScrollHandle,
     form_roll: ScrollHandle,

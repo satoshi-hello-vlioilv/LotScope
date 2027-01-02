@@ -27,7 +27,6 @@ mod lots;
 pub(in crate::view) mod pcalc;
 mod pmenu;
 mod stops;
-pub use stops::{install, OwnTab};
 mod tips;
 mod vfpop;
 mod win;
@@ -110,7 +109,7 @@ pub struct Dashboard {
     drag_at: Option<edit::DragAt>,
     ed_focus: FocusHandle,
     /// Tab で来る所の焦点（パネル・押せる物の名前。名前が空ならパネル）
-    stops: RefCell<std::collections::HashMap<(String, String), FocusHandle>>,
+    stops: crate::stops::Stops<(String, String)>,
     /// 面を開いた操作（閉じたら焦点をここへ戻す）
     opener: Option<(String, String)>,
     /// 組む所の境の焦点（0: カラムの欄と右の境・1: 左の縁）と、引いている所
@@ -319,7 +318,7 @@ impl Dashboard {
             saving: false,
             drag_at: None,
             ed_focus: cx.focus_handle(),
-            stops: RefCell::default(),
+            stops: Default::default(),
             opener: None,
             grip_focus: [cx.focus_handle(), cx.focus_handle()],
             de_sizing: None,

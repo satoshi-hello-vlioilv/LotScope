@@ -126,6 +126,27 @@
   {"name": "更新の指示: 今すぐ更新", "steps": ["answer:/api/heartbeat|200|{\"order\": {\"update\": {\"at\": \"2026-12-31T09:12:33\", \"version\": \"9.1.0\", \"by\": \"管理 太郎\", \"byPc\": \"PC-001\", \"reason\": \"取り込みの不具合\", \"graceSec\": 300}}}", "answer:/__desktop/update|200|{\"state\": \"ready\", \"current\": \"3.241.0\", \"ready\": \"9.1.0\", \"direction\": \"up\"}", "answer:/__desktop/update/check|200|{}", "reload", "rest:1600", "answer:/__desktop/update/apply|200|{}", "updGo"]},
   {"name": "更新の指示: 直した途中に今すぐ更新", "steps": ["answer:/api/heartbeat|200|{\"order\": {\"update\": {\"at\": \"2026-12-31T09:12:33\", \"version\": \"9.1.0\", \"by\": \"管理 太郎\", \"byPc\": \"PC-001\", \"reason\": \"取り込みの不具合\", \"graceSec\": 300}}}", "answer:/__desktop/update|200|{\"state\": \"ready\", \"current\": \"3.241.0\", \"ready\": \"9.1.0\", \"direction\": \"up\"}", "answer:/__desktop/update/check|200|{}", "reload", "rest:1600", "db-editmode", "db-del=wipTotal", "db-del=wipTotal", "updGo"]},
   {"name": "更新の指示: マスタ管理を開いている", "steps": ["answer:/api/heartbeat|200|{\"order\": {\"update\": {\"at\": \"2026-12-31T09:12:33\", \"version\": \"9.1.0\", \"by\": \"管理 太郎\", \"byPc\": \"PC-001\", \"reason\": \"\", \"graceSec\": 300}}}", "answer:/__desktop/update|200|{\"state\": \"ready\", \"current\": \"3.241.0\", \"ready\": \"9.1.0\", \"direction\": \"up\"}", "answer:/__desktop/update/check|200|{}", "reload", "rest:1600", "masterBtn"]},
-  {"name": "更新の指示: 取り下げられた", "steps": ["answer:/api/heartbeat|200|{\"order\": {\"update\": {\"at\": \"2026-12-31T09:12:33\", \"version\": \"9.1.0\", \"by\": \"管理 太郎\", \"byPc\": \"PC-001\", \"reason\": \"取り込みの不具合\", \"graceSec\": 300}}}", "answer:/__desktop/update|200|{\"state\": \"ready\", \"current\": \"3.241.0\", \"ready\": \"9.1.0\", \"direction\": \"up\"}", "answer:/__desktop/update/check|200|{}", "reload", "rest:1600", "answer:/api/heartbeat|200|{}", "rest:3600"]}
- ]
+  {"name": "更新の指示: 取り下げられた", "steps": ["answer:/api/heartbeat|200|{\"order\": {\"update\": {\"at\": \"2026-12-31T09:12:33\", \"version\": \"9.1.0\", \"by\": \"管理 太郎\", \"byPc\": \"PC-001\", \"reason\": \"取り込みの不具合\", \"graceSec\": 300}}}", "answer:/__desktop/update|200|{\"state\": \"ready\", \"current\": \"3.241.0\", \"ready\": \"9.1.0\", \"direction\": \"up\"}", "answer:/__desktop/update/check|200|{}", "reload", "rest:1600", "answer:/api/heartbeat|200|{}", "rest:3600"]},
+  {"name": "Tab: 見出しを 1 つ進む", "steps": ["key:tab"]},
+  {"name": "Tab: 見出しを 2 つ進む", "steps": ["key:tab", "key:tab"]},
+  {"name": "Tab: 見出しを 3 つ進む", "steps": ["key:tab", "key:tab", "key:tab"]},
+  {"name": "Tab: 見出しを 4 つ進む", "steps": ["key:tab", "key:tab", "key:tab", "key:tab"]},
+  {"name": "Tab: 見出しを 5 つ進む", "steps": ["key:tab", "key:tab", "key:tab", "key:tab", "key:tab"]},
+  {"name": "Tab: 見出しを 6 つ進む", "steps": ["key:tab", "key:tab", "key:tab", "key:tab", "key:tab", "key:tab"]},
+  {"name": "Tab: 1 つ戻る", "steps": ["key:tab", "key:tab", "key:tab", "key:tab", "key:shift+tab"]},
+  {"name": "Tab: Enter で更新履歴を開く", "steps": ["key:tab", "key:enter"]},
+  {"name": "Tab: 更新履歴を閉じると、元の所へ戻る", "steps": ["key:tab", "key:enter", "key:escape", "key:tab"], "web": ["key:tab", "key:tab"], "why": "今の画面は窓を閉じると焦点が消え、次の Tab が見出しの外から始まる。GPUI は開く前の所へ戻してから進む"},
+  {"name": "Tab: 選んだタブから右の札へ", "steps": ["tab=dash", "key:tab"]},
+  {"name": "Tab: 右の札を Enter で押す", "steps": ["tab=dash", "key:tab", "key:enter"]},
+  {"name": "Tab: アプリのメニューを Enter で開く", "steps": ["tab=dash", "key:tab", "key:tab", "key:tab", "key:enter"]},
+  {"name": "Tab: マスタ管理の中だけを回る", "steps": ["masterBtn", "key:tab", "key:tab", "key:tab"]},
+  {"name": "Tab: 推奨アップデートの帯へ", "steps": ["answer:/__desktop/update|200|{\"state\": \"latest\", \"current\": \"3.241.0\", \"distributed\": {\"version\": \"9.1.0\", \"setAt\": \"2026-12-30 08:00\", \"setBy\": \"管理 太郎\", \"recommended\": {\"note\": \"取り込みの不具合を直しました\"}}}", "reload", "rest:300", "tab=list", "key:shift+tab"]},
+  {"name": "Tab: 「あとで」を Enter で押す", "steps": ["answer:/__desktop/update|200|{\"state\": \"latest\", \"current\": \"3.241.0\", \"distributed\": {\"version\": \"9.1.0\", \"setAt\": \"2026-12-30 08:00\", \"setBy\": \"管理 太郎\", \"recommended\": {\"note\": \"取り込みの不具合を直しました\"}}}", "reload", "rest:300", "tab=list", "key:shift+tab", "key:shift+tab", "key:enter"]},
+  {"name": "Tab: 推奨アップデートの帯の 2 つ目", "steps": ["answer:/__desktop/update|200|{\"state\": \"latest\", \"current\": \"3.241.0\", \"distributed\": {\"version\": \"9.1.0\", \"setAt\": \"2026-12-30 08:00\", \"setBy\": \"管理 太郎\", \"recommended\": {\"note\": \"取り込みの不具合を直しました\"}}}", "reload", "rest:300", "tab=list", "key:shift+tab", "key:shift+tab"]},
+  {"name": "印刷: メニューから", "steps": ["print:PRN-3F", "appBtn", "amPrint", "rest:300"]},
+  {"name": "印刷: 一覧を Ctrl+P で", "steps": ["tab=list", "print:PRN-3F", "key:ctrl+p", "rest:300"]},
+  {"name": "印刷: 続けて 2 回", "steps": ["print:PRN-3F", "key:ctrl+p", "rest:300", "key:ctrl+p", "rest:300"]},
+  {"name": "印刷: マスタ管理を開いたまま", "steps": ["masterBtn", "print:PRN-3F", "key:ctrl+p", "rest:300"]},
+  {"name": "印刷: キャンセル", "steps": ["print:", "key:ctrl+p", "rest:300"]}
+]
 }

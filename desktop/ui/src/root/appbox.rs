@@ -66,6 +66,10 @@ impl AppBox {
     }
 
     /// 窓（後ろの画面に触らせない面）が開いているか。
+    pub(super) fn open(&self) -> bool {
+        self.over.is_some()
+    }
+
     pub(super) fn modal(&self) -> bool {
         matches!(self.over, Some(Over::Short(_) | Over::Log(_)))
     }
@@ -148,6 +152,7 @@ impl Frame {
         match a {
             Act::Shortcut => self.open_short(false, window, cx),
             Act::Changelog => self.open_log(window, cx),
+            Act::Print => self.shoot(Ask { to: To::Print, panel: None, still: false }, window, cx),
             Act::Shot => self.shoot(Ask { to: To::File, panel: None, still: false }, window, cx),
             Act::Copy => self.shoot(Ask { to: To::Clip, panel: None, still: false }, window, cx),
         }
@@ -333,7 +338,7 @@ impl Frame {
         let hot = self.appbox.hot.and_then(|i| stops.get(i).copied());
         let mut d = Row::new(Self::hung(72., 330., APP_BTN, cx).p(u(6.)).flex().flex_col().gap(u(2.)));
         for r in self.rows() {
-            if r.act == Act::Shot {
+            if r.act == Act::Print {
                 d = d.child(div().h(px(1.)).mx(u(6.)).my(u(4.)).bg(hex(pal::LINE)), None);
             }
             let id = r.act.id();

@@ -4898,7 +4898,7 @@ dependencies = [
 
 [[package]]
 name = "lotscope-desktop"
-version = "3.241.0"
+version = "3.242.0"
 dependencies = [
  "arrow-array",
  "arrow-buffer",
@@ -4940,11 +4940,12 @@ dependencies = [
 
 [[package]]
 name = "lotscope-ui"
-version = "3.241.0"
+version = "3.242.0"
 dependencies = [
  "arboard",
  "chrono",
  "dirs 7.0.0",
+ "futures-channel",
  "gpui-component",
  "gpui-kit-assets",
  "gpui-pre",
@@ -4952,8 +4953,10 @@ dependencies = [
  "gpui-pre-wgpu",
  "image",
  "lotscope-desktop",
+ "raw-window-handle",
  "serde",
  "serde_json",
+ "windows 0.62.2",
  "zip",
 ]
 

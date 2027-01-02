@@ -95,6 +95,11 @@ impl Master {
     }
 
     /// 重ねる窓（出していなければ None）。
+    /// 確かめの窓を開いている（Tab で、窓のボタンを選ぶ）。
+    pub fn owns_tab(&self) -> bool {
+        self.ask.is_some()
+    }
+
     pub(super) fn ask_box(&self, cx: &mut Cx) -> Option<Div> {
         let card = match self.ask.as_ref()? {
             Ask::Leave { card, .. } => {

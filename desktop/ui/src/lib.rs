@@ -6,6 +6,7 @@
 //!   - theme: 色と文字（今の CSS の変数と同じ値。同じ物は同じ色）
 //!   - model: 見せる値（答え → 描く物。画面の作りを知らない純粋な関数。Web の DOM の字と突き合わせる）
 //!   - view・widgets: 画面（見せる値を描くだけ）と共通の部品
+//!   - stops: Tab キーで進む所と焦点の輪
 //!   - root: 画面の根（見出し帯と、選んだ画面。段 G1 はダッシュボード）
 //!
 //! 撮影の道具（examples/shoot.rs）と、後の段の窓（exe）は、問い合わせの係を渡して（`install`）、`root_view` で画面を作る。
@@ -19,10 +20,12 @@ pub use lotscope_core::jsnum;
 pub mod api;
 pub mod memo;
 pub mod model;
+pub mod print;
 pub mod probe;
 pub mod root;
 pub mod save;
 pub mod shot;
+pub mod stops;
 pub mod theme;
 pub mod variant;
 pub mod view;
@@ -37,7 +40,7 @@ use std::sync::Arc;
 pub fn install(cx: &mut App, backend: Arc<dyn Backend>) {
     gpui_component::init(cx);
     theme::apply(cx);
-    view::dash::install(cx);
+    stops::install(cx);
     cx.set_global(Api::new(backend));
     // 押せる物の置き場の控え（面を札の下に出すため。評価関数も同じ控えを読む）
     cx.set_global(probe::Probes::default());

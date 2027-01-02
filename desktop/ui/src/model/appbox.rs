@@ -63,6 +63,7 @@ pub fn asks(install: Option<&Value>) -> bool {
 pub enum Act {
     Shortcut,
     Changelog,
+    Print,
     Shot,
     Copy,
 }
@@ -72,6 +73,7 @@ impl Act {
         match self {
             Act::Shortcut => "amShortcut",
             Act::Changelog => "amChangelog",
+            Act::Print => "amPrint",
             Act::Shot => "amShot",
             Act::Copy => "amCopy",
         }
@@ -89,7 +91,7 @@ pub struct Row {
     pub warn: bool,
 }
 
-/// 「アプリ」のメニュー。画像の 2 つの前に区切りの線を引く。
+/// 「アプリ」のメニュー。画面を写す 3 つの前に区切りの線を引く。
 pub fn menu(install: Option<&Value>, version: &str) -> Vec<Row> {
     let sub = match install {
         None => "デスクトップ版の窓で使えます".into(),
@@ -111,6 +113,7 @@ pub fn menu(install: Option<&Value>, version: &str) -> Vec<Row> {
     vec![
         short,
         row(Act::Changelog, "更新履歴", format!("いまの版 {version}")),
+        row(Act::Print, "画面を印刷…", "いま見えている画面を用紙 1 枚に（Ctrl＋P）".into()),
         row(Act::Shot, "画面を画像で保存", "ハードコピー（PNG。Ctrl＋Shift＋S）".into()),
         row(Act::Copy, "画面の画像をコピー", "Excel・メール・チャットに貼り付ける".into()),
     ]

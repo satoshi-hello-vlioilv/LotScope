@@ -2124,6 +2124,11 @@ impl ListView {
     }
 
     /// 保存していない違いがあるときに聞く箱（見出しの帯も覆い、箱のほかは押せない）。
+    /// 閉じる前の確かめを開いている（Tab で、窓のボタンを選ぶ）。
+    pub fn owns_tab(&self) -> bool {
+        self.panel.as_ref().is_some_and(|p| p.s.ask.is_some())
+    }
+
     fn ask_box(&self, vm: &Vm, w: &Window, cx: &mut Cx) -> AnyElement {
         let at = self.panel.as_ref().map_or(2, |p| p.at);
         let then = self.panel.as_ref().and_then(|p| p.s.ask.clone()).unwrap_or(Then::Close);

@@ -2,22 +2,13 @@
 //! パネル → その見出しの操作・札 → 次のパネル、と読む順に進む。Enter・Space で押す。輪はキーで動かしているときだけ出す。
 
 use super::*;
+use crate::stops::{ring, RING};
 use gpui::KeyDownEvent;
-
-/// 焦点の輪の色（操作の藍。琥珀の --focus-ring は白地で薄く、いまどこにいるかを見失う）
-const RING: u32 = pal::H_INPUT;
-
-/// inset … 内側に描く（ボタンは見出しの箱が外を切るので、外の輪は上下と右が消える）
-fn ring(spread: f32, a: f32, inset: bool) -> Vec<gpui::BoxShadow> {
-    let color = crate::widgets::alpha(RING, a);
-    vec![gpui::BoxShadow { color, offset: point(px(0.), px(0.)), blur_radius: px(0.), spread_radius: u(spread), inset }]
-}
 
 impl Dashboard {
     /// 焦点の来る所の控え（描き直しても同じ所に留まる）。
     fn stop(&self, panel: &str, name: &str, cx: &mut Context<Self>) -> FocusHandle {
-        let mut m = self.stops.borrow_mut();
-        m.entry((panel.into(), name.into())).or_insert_with(|| cx.focus_handle().tab_index(0).tab_stop(true)).clone()
+        self.stops.of((panel.into(), name.into()), cx)
     }
 
     /// 面・メニュー・明細を開いている間と組んでいる間は、後ろのパネルへ進ませない
@@ -39,7 +30,7 @@ impl Dashboard {
         }
         let h = self.stop(panel, name, cx);
         // Enter・Space は押すこと（パネルのキー〈Enter で組む〉へ渡さない）
-        el.track_focus(&h).focus_visible(|s| s.border_color(hex(RING)).shadow(ring(2., 1., true))).on_key_down(|e: &KeyDownEvent, _, cx| {
+        crate::stops::hold(el, &h, RING).on_key_down(|e: &KeyDownEvent, _, cx| {
             if matches!(e.keystroke.key.as_str(), "enter" | "space") {
                 cx.stop_propagation();
             }
@@ -53,7 +44,7 @@ impl Dashboard {
         }
         let h = self.stop(id, "", cx);
         let (pid, me_h) = (id.to_string(), h.clone());
-        el.track_focus(&h).focus_visible(|s| s.shadow(ring(3., 0.85, false))).on_key_down(cx.listener(
+        el.track_focus(&h).focus_visible(|s| s.shadow(ring(RING, 3., 0.85, false))).on_key_down(cx.listener(
             move |me, e: &KeyDownEvent, w, cx| {
                 if !me_h.is_focused(w) {
                     return;
@@ -87,39 +78,11 @@ impl Dashboard {
 
     /// 無くなったパネルの控えを忘れる
     pub(super) fn keep_stops(&self, ids: &[&str]) {
-        self.stops.borrow_mut().retain(|k, _| ids.contains(&k.0.as_str()));
+        self.stops.retain(|k| ids.contains(&k.0.as_str()));
     }
 
     /// いま焦点のある所の名前（評価関数が今の画面と比べる）: パネルは db-p=<id>・操作は押せる物の名前
     pub fn focus_name(&self, window: &Window) -> String {
-        let m = self.stops.borrow();
-        let on = m.iter().find(|(_, h)| h.is_focused(window)).map(|(k, _)| k);
-        on.map(|(p, n)| if n.is_empty() { format!("db-p={p}") } else { n.clone() }).unwrap_or_default()
+        self.stops.on(window).map(|(p, n)| if n.is_empty() { format!("db-p={p}") } else { n }).unwrap_or_default()
     }
-}
-
-/// Tab を自分で受ける打つ欄（計算の表のセル）。
-pub struct OwnTab(pub gpui::FocusHandle);
-
-impl gpui::Global for OwnTab {}
-
-/// Tab・Shift+Tab で次・前の所へ（窓のどこでも。部品集は決めていない）。
-pub fn install(cx: &mut gpui::App) {
-    cx.intercept_keystrokes(|e, window, cx| {
-        let m = &e.keystroke.modifiers;
-        if e.keystroke.key != "tab" || m.control || m.alt || m.platform {
-            return;
-        }
-        // 表の打つセルは、Tab で隣のセルへ移る（自分で受ける）
-        if cx.try_global::<OwnTab>().is_some_and(|o| o.0.is_focused(window)) {
-            return;
-        }
-        if m.shift {
-            window.focus_prev(cx);
-        } else {
-            window.focus_next(cx);
-        }
-        cx.stop_propagation();
-    })
-    .detach();
 }

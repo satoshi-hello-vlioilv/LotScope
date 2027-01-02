@@ -5,10 +5,11 @@ use crate::model::notice::{self, Kind};
 use crate::model::screen::{Head, Status};
 use crate::model::tabs::{Role, Tab};
 use crate::probe::Row;
+use crate::stops::hold;
 use crate::theme::{fs, head as hc, pal, u, HEADER_H};
 use crate::widgets::{alpha, hex, icon, text_w, white};
 use gpui::prelude::*;
-use gpui::{div, linear_color_stop, linear_gradient, rgb, AnyElement, Div, FontWeight, Window};
+use gpui::{div, linear_color_stop, linear_gradient, rgb, AnyElement, Div, FocusHandle, FontWeight, Window};
 use gpui_component::tooltip::Tooltip;
 
 /// タブの並びの寸法（左の外の余白・タブの間・タブの左右の余白・印の幅〈印 15px と字との間 7px。印を出さない形は 0〉）。
@@ -182,18 +183,6 @@ pub fn nav(m: TabMetrics) -> Div {
     div().flex().items_end().h_full().gap(u(m.gap)).ml(u(m.margin)).mr_auto().flex_shrink(1.).min_w_0()
 }
 
-/// キーで来た焦点の輪（.screen-tab:focus-visible）。
-pub fn ring(s: gpui::StyleRefinement) -> gpui::StyleRefinement {
-    s.shadow(vec![gpui::BoxShadow {
-        color: hex(pal::ACCENT),
-        offset: gpui::point(gpui::px(0.), gpui::px(0.)),
-        blur_radius: gpui::px(0.),
-        spread_radius: u(2.),
-        inset: true,
-    }])
-    .border_color(hex(pal::ACCENT))
-}
-
 /// タブ 1 枚の形。on: 選んでいる・joined: 2 段目のある画面（一覧）を選んでいる。edit: 名前を直している欄（名前の代わりに置く）。
 pub fn tab(h: &Head, t: &Tab, (on, joined): (bool, bool), room: &Room, edit: Option<AnyElement>) -> Div {
     let m = room.m;
@@ -259,12 +248,19 @@ pub enum Btn {
 pub type OnPress = std::rc::Rc<dyn Fn(Btn, &mut Window, &mut gpui::App)>;
 
 /// 見出し帯（nav: タブの並び・tips: 権限の札と「アプリ」の説明。面を開いている間は、版の札の説明も出さない）。
-pub fn render(h: &Head, win_w: f32, nav: Div, tips: Option<[String; 2]>, press: OnPress) -> AnyElement {
+pub fn render(
+    h: &Head,
+    win_w: f32,
+    nav: Div,
+    tips: Option<[String; 2]>,
+    press: OnPress,
+    stop: &dyn Fn(&'static str) -> FocusHandle,
+) -> AnyElement {
     let narrow = win_w <= 1440.;
     let [me_tip, app_tip] = tips.map_or([None, None], |t| t.map(Some));
     let hand = |d: Div, id: &'static str, b: Btn, tip: Option<String>| {
         let press = press.clone();
-        let d = d.id(id).cursor_pointer().on_click(move |_, w, cx| press(b, w, cx));
+        let d = hold(d.id(id), &stop(id), pal::ACCENT).cursor_pointer().on_click(move |_, w, cx| press(b, w, cx));
         let d = d.when_some(tip, |d, t| d.tooltip(move |w, cx| Tooltip::new(t.clone()).build(w, cx)));
         Row::new(div().flex_none()).child(d, Some(id.into())).done()
     };
@@ -282,6 +278,7 @@ pub fn render(h: &Head, win_w: f32, nav: Div, tips: Option<[String; 2]>, press: 
         .font_weight(FontWeight::BOLD)
         .opacity(0.7)
         .hover(|s| s.opacity(1.).bg(white(0.2)))
+        .focus_visible(|s| s.opacity(1.))
         .child(badge_words(h));
     let quiet = me_tip.is_some();
     let ver_tip = quiet.then(|| "更新履歴を開く".into());
