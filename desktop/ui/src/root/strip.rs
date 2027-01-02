@@ -113,7 +113,7 @@ impl Frame {
     pub(super) fn tab_digit(&mut self, digit: &str, window: &mut Window, cx: &mut Cx) -> bool {
         let to = self.head().tabs.into_iter().find(|t| t.alt == digit).map(|t| t.screen);
         // 窓の全体に重ねる面（マスタ管理）を開いている間は、後ろの画面を替えない
-        let Some(to) = to.filter(|_| !self.master.read(cx).on) else { return false };
+        let Some(to) = to.filter(|_| !self.master.read(cx).on && !self.appbox.modal()) else { return false };
         self.go_tab(&to, window, cx);
         true
     }

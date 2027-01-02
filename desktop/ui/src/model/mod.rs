@@ -15,6 +15,7 @@ pub mod cell;
 #[path = "../../../src/colfmt.rs"]
 pub mod colfmt;
 
+pub mod appbox;
 pub mod arrange;
 pub mod board;
 pub mod boardedit;

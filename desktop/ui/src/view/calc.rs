@@ -378,7 +378,7 @@ impl Calc {
         let d = d.track_scroll(&self.left_roll);
         let d = d.child(self.search_card(window, cx)).child(info_card(&self.s.infos(), tight(window)));
         let d = d.child(self.cond_card(window, cx)).child(self.kpi_card(if tight(window) { 6. } else { 10. }));
-        let bar = super::calctable::skin(Scrollbar::vertical(&self.left_roll).id("calc-left-roll"), pal::BG);
+        let bar = super::roll::skin(Scrollbar::vertical(&self.left_roll).id("calc-left-roll"), pal::BG);
         let bar = div().absolute().top_0().bottom_0().left(u(LEFT)).w(u(GAP)).child(bar);
         div().relative().flex_none().w(u(LEFT)).h_full().child(d).child(bar).into_any_element()
     }

@@ -3,10 +3,12 @@
 
 use crate::model::screen::{Head, Status};
 use crate::model::tabs::{Role, Tab};
+use crate::probe::Row;
 use crate::theme::{fs, head as hc, pal, u, HEADER_H};
 use crate::widgets::{alpha, hex, icon, text_w, white};
 use gpui::prelude::*;
 use gpui::{div, linear_color_stop, linear_gradient, rgb, AnyElement, Div, FontWeight, Window};
+use gpui_component::tooltip::Tooltip;
 
 /// タブの並びの寸法（左の外の余白・タブの間・タブの左右の余白・印の幅〈印 15px と字との間 7px。印を出さない形は 0〉）。
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -220,12 +222,31 @@ pub fn tab(h: &Head, t: &Tab, (on, joined): (bool, bool), room: &Room, edit: Opt
     }
 }
 
-/// 見出し帯のボタンを押したときにする事
-pub type OnPress = std::rc::Rc<dyn Fn(&mut Window, &mut gpui::App)>;
+/// 見出し帯のボタン（タブのほか）
+#[derive(Clone, Copy)]
+pub enum Btn {
+    /// 版の札（更新履歴）
+    Ver,
+    /// 自分の権限
+    Me,
+    Master,
+    /// 「アプリ ▾」
+    App,
+}
 
-/// 見出し帯（nav: タブの並び・on_master: マスタ管理を開く）。
-pub fn render(h: &Head, win_w: f32, nav: Div, on_master: OnPress) -> AnyElement {
+/// 見出し帯のボタンを押したときにする事
+pub type OnPress = std::rc::Rc<dyn Fn(Btn, &mut Window, &mut gpui::App)>;
+
+/// 見出し帯（nav: タブの並び・tips: 権限の札と「アプリ」の説明。面を開いている間は、版の札の説明も出さない）。
+pub fn render(h: &Head, win_w: f32, nav: Div, tips: Option<[String; 2]>, press: OnPress) -> AnyElement {
     let narrow = win_w <= 1440.;
+    let [me_tip, app_tip] = tips.map_or([None, None], |t| t.map(Some));
+    let hand = |d: Div, id: &'static str, b: Btn, tip: Option<String>| {
+        let press = press.clone();
+        let d = d.id(id).cursor_pointer().on_click(move |_, w, cx| press(b, w, cx));
+        let d = d.when_some(tip, |d, t| d.tooltip(move |w, cx| Tooltip::new(t.clone()).build(w, cx)));
+        Row::new(div().flex_none()).child(d, Some(id.into())).done()
+    };
     let badge = div()
         .flex_none()
         .px(u(6.))
@@ -239,7 +260,10 @@ pub fn render(h: &Head, win_w: f32, nav: Div, on_master: OnPress) -> AnyElement 
         .line_height(u(11.))
         .font_weight(FontWeight::BOLD)
         .opacity(0.7)
+        .hover(|s| s.opacity(1.).bg(white(0.2)))
         .child(badge_words(h));
+    let ver_tip = me_tip.is_some().then(|| "更新履歴を開く".into());
+    let badge = hand(badge, "verBadge", Btn::Ver, ver_tip);
     let title = div().text_size(u(fs::XL)).line_height(u(25.2)).font_weight(FontWeight::BOLD).whitespace_nowrap().child(h.name.clone());
     let brand = if narrow {
         div().flex().flex_col().flex_none().child(badge).child(title)
@@ -310,7 +334,9 @@ pub fn render(h: &Head, win_w: f32, nav: Div, on_master: OnPress) -> AnyElement 
         .text_color(hex(pal::ON_FILL))
         .text_size(u(fs::SM))
         .whitespace_nowrap()
+        .hover(|s| s.bg(white(0.18)))
         .child(h.role_name.clone());
+    let me = hand(me, "meChip", Btn::Me, me_tip);
     let ghost = |label: &str| {
         div()
             .flex()
@@ -354,8 +380,7 @@ pub fn render(h: &Head, win_w: f32, nav: Div, on_master: OnPress) -> AnyElement 
         .child(div().w(u(1.)).h(u(22.)).mx(u(6.)).bg(white(0.22)))
         .child(me);
     if h.master {
-        let b = ghost("マスタ管理").id("masterBtn").cursor_pointer().on_click(move |_, w, cx| on_master(w, cx));
-        right = right.child(crate::probe::Row::new(div()).child(b, Some("masterBtn".into())).done());
+        right = right.child(hand(ghost("マスタ管理"), "masterBtn", Btn::Master, None));
     }
     let mut app = ghost("アプリ ▾").relative();
     if h.app_dot {
@@ -374,7 +399,7 @@ pub fn render(h: &Head, win_w: f32, nav: Div, on_master: OnPress) -> AnyElement 
                 .child(div().size(u(9.)).rounded(u(999.)).bg(hex(pal::ACCENT))),
         );
     }
-    right = right.child(app).child(quit);
+    right = right.child(hand(app, "appBtn", Btn::App, app_tip)).child(quit);
 
     div()
         .flex()

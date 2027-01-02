@@ -3,6 +3,7 @@
 //! 見出し帯は /api/build・/api/config・/api/sources・/api/access/me・/api/ui-state（と窓の /__desktop/install）を読んでから組む（権限〈me〉を読む前にデータ元だけで
 //! 組むと、ひとときマスタのタブだけが出る形になる。今の画面の読み込みの途中の形と同じ物を出さない）。
 
+mod appbox;
 mod strip;
 
 use crate::api::{api, Res};
@@ -38,6 +39,8 @@ pub struct Frame {
     lists: HashMap<String, Entity<ListView>>,
     /// 見出しのタブ（名前・並び・メニュー）
     strip: strip::Strip,
+    /// 見出しの右の面と窓（アプリのメニュー・更新履歴など）
+    appbox: appbox::AppBox,
     /// どこにも焦点が無いときの置き場（キーを離した知らせを受ける）
     base: gpui::FocusHandle,
 }
@@ -77,6 +80,9 @@ impl Frame {
                 me.tell_lists(cx);
                 if let (Some(c), Some(ui)) = (&me.input.config, &me.input.ui_state) {
                     me.calc.update(cx, |k, cx| k.boot(c, ui, window, cx));
+                }
+                if crate::model::appbox::asks(me.input.install.as_ref()) {
+                    me.open_short(true, window, cx);
                 }
                 cx.notify();
             });
@@ -146,6 +152,7 @@ impl Frame {
             master,
             lists: HashMap::new(),
             strip: strip::Strip::new(cx),
+            appbox: appbox::AppBox::new(cx),
             base: handle,
         }
     }
@@ -339,15 +346,21 @@ impl Render for Frame {
         let w = window.viewport_size().width.as_f32();
         let h = self.head_now(cx);
         let me = cx.entity().downgrade();
-        let on_master = std::rc::Rc::new(move |_: &mut Window, cx: &mut gpui::App| {
-            let _ = me.update(cx, |me, cx| {
-                let who = me.input.me.clone().unwrap_or(Value::Null);
-                me.master.update(cx, |k, cx| k.open(None, who, cx));
+        let press = std::rc::Rc::new(move |b: header::Btn, window: &mut Window, cx: &mut gpui::App| {
+            let _ = me.update(cx, |me, cx| match b {
+                header::Btn::Master => {
+                    let who = me.input.me.clone().unwrap_or(Value::Null);
+                    me.master.update(cx, |k, cx| k.open(None, who, cx));
+                }
+                header::Btn::App => me.app_press(window, cx),
+                header::Btn::Me => me.me_press(window, cx),
+                header::Btn::Ver => me.open_log(window, cx),
             });
         });
         let joined = self.list().is_some();
         let nav = self.strip(&h, joined, w, window, cx);
         let tops = self.strip_over(cx);
+        let appbox = self.app_over(window, cx);
         let side = match (self.selected.as_str(), self.list()) {
             ("dash", _) if self.dash.read(cx).drilling() => Side::Drill,
             (_, Some(l)) => {
@@ -379,10 +392,11 @@ impl Render for Frame {
             .font_family(crate::theme::ui_font())
             .text_size(u(fs::MD))
             .text_color(hex(pal::INK))
-            .child(header::render(&h, w, nav, on_master))
+            .child(header::render(&h, w, nav, self.head_tips(&h), press))
             .child(div().flex_1().min_h_0().child(body))
             .children(over)
             .children(tops)
+            .children(appbox)
             .children(master)
             .children(crate::view::saved::over(side, cx))
     }

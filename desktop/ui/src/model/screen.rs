@@ -100,23 +100,10 @@ pub fn head(i: &HeadIn) -> Head {
         role: tabs::role(&role_name),
         role_name,
         master: me.is_none_or(|m| m["canOpenMaster"].as_bool() != Some(false)),
-        app_dot: i.install.as_ref().is_some_and(|v| shortcut_missing(v) && v["shortcut"]["declined"].as_bool() != Some(true)),
+        app_dot: i.install.as_ref().is_some_and(|v| super::appbox::missing(v) && v["shortcut"]["declined"].as_bool() != Some(true)),
         status: Status::Idle,
         lot: String::new(),
     }
-}
-
-/// ショートカットが欠けているか（アプリが入っていて、作る場所〈places〉のどれかに正しいショートカット〈links〉が無い）。
-/// 今の画面の app.js の shortcutMissing・shortcutPlaces と同じ: 斜線をそろえ、大文字小文字を見ず、場所の中にあるかで見る。
-pub fn shortcut_missing(install: &Value) -> bool {
-    let norm = |v: &Value| v.as_str().unwrap_or("").replace('/', "\\").to_lowercase();
-    let list = |k: &str| install["shortcut"][k].as_array().cloned().unwrap_or_default();
-    let links: Vec<String> = list("links").iter().map(norm).collect();
-    install["installed"].as_bool() == Some(true)
-        && list("places").iter().any(|pl| {
-            let dir = format!("{}\\", norm(pl).trim_end_matches('\\'));
-            !links.iter().any(|l| l.starts_with(&dir))
-        })
 }
 
 /// ダッシュボードの入力（問い合わせの答え）。

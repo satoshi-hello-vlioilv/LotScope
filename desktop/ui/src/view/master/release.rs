@@ -4,7 +4,6 @@
 //! - 版を置くボタンは、置いてある版の表の見出しに置く（押した結果が出る所のすぐ上）
 
 use super::bed::{Bed, Plot};
-use super::pair::rolled;
 use super::place::{note, why, HEAD};
 use super::rows::chip;
 use super::sources::{said_box, Mood, Said};
@@ -14,6 +13,7 @@ use crate::model::master::Tone;
 use crate::model::placeform as pf;
 use crate::model::release::{self as rl, Act, Fresh, Step, Ver};
 use crate::theme::mono_font;
+use crate::view::roll::rolled;
 use crate::widgets::{blue_btn, danger_btn, ghost_btn, primary_btn, primary_btn_off};
 
 const PATH: &str = "/__desktop/release";

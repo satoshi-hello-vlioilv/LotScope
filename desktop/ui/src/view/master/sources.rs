@@ -756,7 +756,7 @@ impl Master {
         let room = if foot.is_some() { 0. } else { 12. };
         let body = div().id("srRows").flex().flex_col().flex_1().mb(u(room)).min_h_0().overflow_y_scroll().track_scroll(&self.roll);
         let body = body.child(rows).children(more).on_scroll(cx.listener(|_, _, _, cx| cx.notify()));
-        let bar = crate::view::calctable::skin(Scrollbar::vertical(&self.roll).id("sr-roll"), pal::SURFACE_1);
+        let bar = crate::view::roll::skin(Scrollbar::vertical(&self.roll).id("sr-roll"), pal::SURFACE_1);
         let bar = div().absolute().top_0().bottom_0().right_0().w(u(ROLL)).child(bar);
         let body = div().relative().flex().flex_col().flex_1().min_h_0().child(body).child(bar);
         let page = page.child(self.src_tools(lead, can, window, cx)).children(self.src_note(window, cx)).children(self.src_moved(cx));

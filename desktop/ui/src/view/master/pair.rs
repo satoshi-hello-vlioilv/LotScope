@@ -12,7 +12,6 @@ use gpui_component::scroll::Scrollbar;
 
 mod conv;
 mod hist;
-pub(super) use hist::rolled;
 
 /// 左の一覧の幅。
 const SIDE: f32 = 236.;
@@ -592,7 +591,7 @@ impl Master {
         let list = div().id("pk-side").flex().flex_col().min_h_0().overflow_y_scroll().track_scroll(&self.pair.side).child(r.done());
         let d = div().flex().flex_col().min_h_0().p(u(10.)).rounded(u(10.)).border_1().border_color(hex(pal::LINE));
         let d = d.bg(hex(pal::SURFACE_2)).children(self.conv_io(d_io, cx)).child(head.child(format!("登録済みの{kind}")));
-        let bar = crate::view::calctable::skin(Scrollbar::vertical(&self.pair.side).id("pk-sidebar"), pal::SURFACE_2);
+        let bar = crate::view::roll::skin(Scrollbar::vertical(&self.pair.side).id("pk-sidebar"), pal::SURFACE_2);
         let bar = div().absolute().top_0().bottom_0().right_0().w(u(ROLL)).child(bar);
         let d = d.child(div().relative().flex().flex_col().min_h_0().mr(u(-ROLL)).child(list.pr(u(ROLL + 2.))).child(bar));
         div().flex().flex_col().flex_none().w(u(SIDE)).h_full().child(d)
@@ -654,7 +653,7 @@ impl Master {
         };
         let picking = self.conv_open().is_some();
         let form = div().id("pk-form").flex().flex_col().min_h_0().overflow_y_scroll().track_scroll(&self.pair.roll).children(form);
-        let bar = crate::view::calctable::skin(Scrollbar::vertical(&self.pair.roll).id("pk-roll"), pal::SURFACE);
+        let bar = crate::view::roll::skin(Scrollbar::vertical(&self.pair.roll).id("pk-roll"), pal::SURFACE);
         let bar = div().absolute().top_0().bottom_0().right_0().w(u(ROLL)).child(bar);
         let form = div().relative().flex().flex_col().flex_1().min_h_0().child(form).children(stuck).children((!picking).then_some(bar));
         let card = div()

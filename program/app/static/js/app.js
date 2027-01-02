@@ -629,7 +629,11 @@ async function openAppMenu() {
   appMenuOff = TPA.dismissable(m, closeAppMenu, { keep: $("#appBtn") });
   (m.querySelector("button:not(:disabled)") || m).focus();
   const fresh = await refreshInstall();                 // 開いたあいだに消された・作られたものを映す
-  if (fresh && !m.classList.contains("hidden")) paint(fresh);
+  if (fresh && !m.classList.contains("hidden")) {
+    const at = m.contains(document.activeElement) && document.activeElement.id;   // 描き直しても、選んでいた項目に焦点を残す
+    paint(fresh);
+    if (at) $("#" + at).focus();
+  }
 }
 $("#appBtn").onclick = () => ($("#appMenu").classList.contains("hidden") ? openAppMenu() : closeAppMenu());
 const closeShortcut = () => $("#shortcutModal").classList.add("hidden");

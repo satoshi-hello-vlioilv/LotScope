@@ -5094,6 +5094,34 @@
   "desktop/ui/src/view/lift.rs#lands_by_the_middle_of_each_chip": {
    "why": "右へ動かすと、線の出た所より 1 つ右へ入る",
    "mutation": "版 3.238.0 に流した: 抜いた分をずらさずに置く → lands_by_the_middle_of_each_chip が FAILED"
+  },
+  "desktop/ui/src/model/appbox.rs#places_are_named_in_the_users_words": {
+   "why": "「デスクトップ ✓」ではなく「Desktop ✓」と出て、どこのことか分からない",
+   "mutation": "版 3.239.0 に流した: 英字の Desktop をデスクトップと読まない → places_are_named_in_the_users_words が FAILED"
+  },
+  "desktop/ui/src/model/appbox.rs#the_shortcut_row_is_off_without_the_app": {
+   "why": "押しても作れない窓が開く",
+   "mutation": "版 3.239.0 に流した: アプリが無い PC でも押せるようにする → the_shortcut_row_is_off_without_the_app が FAILED"
+  },
+  "desktop/ui/src/model/appbox.rs#the_button_says_what_it_will_make": {
+   "why": "無い所に作られることが分からず、押すのをためらう",
+   "mutation": "版 3.239.0 に流した: 片方だけあるときも「作り直す」にする → the_button_says_what_it_will_make が FAILED"
+  },
+  "desktop/ui/src/model/appbox.rs#the_changelog_offers_a_shortcut_only_without_any": {
+   "why": "あるのに「ありません」と言う",
+   "mutation": "版 3.239.0 に流した: ショートカットがあっても入口を出す → the_changelog_offers_a_shortcut_only_without_any が FAILED"
+  },
+  "desktop/ui/src/model/appbox.rs#a_half_made_shortcut_is_told_as_a_failure": {
+   "why": "片方が作れていないことに気付かない",
+   "mutation": "版 3.239.0 に流した: 作れなかった物があっても成功の色で出す → a_half_made_shortcut_is_told_as_a_failure が FAILED"
+  },
+  "desktop/ui/src/model/appbox.rs#the_running_version_is_marked": {
+   "why": "どの版を使っているかを取り違える",
+   "mutation": "版 3.239.0 に流した: 違う版に「いまの版」を付ける → the_running_version_is_marked が FAILED"
+  },
+  "desktop/ui/src/model/appbox.rs#a_made_shortcut_is_told_by_its_place": {
+   "why": "作った物が場所の名ではなく長い道で出て、2 行に折れる",
+   "mutation": "版 3.239.0 に流した: 大文字小文字と斜線の違いを見分けてしまう → a_made_shortcut_is_told_by_its_place が FAILED"
   }
  }
 }

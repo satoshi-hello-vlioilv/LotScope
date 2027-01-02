@@ -7,6 +7,7 @@
 use super::*;
 use crate::model::conv as cn;
 use crate::model::convhist::{self as ch, Hist, Kind, Mode, St, Undo};
+use crate::view::roll::{rolled, ROLL};
 use crate::widgets::{checkbox_in, drop_right, link_btn};
 
 /// 左の幅。
@@ -653,14 +654,6 @@ impl Master {
         json!({"name": x.name, "standard": x.list["standard"], "msg": x.msg.as_ref().map(|m| &m.1), "undo": x.undo.is_some(),
             "pins": x.pins().map(card).collect::<Vec<_>>(), "points": x.points().iter().map(card).collect::<Vec<_>>(), "det": det, "sure": sure})
     }
-}
-
-/// 縦に送る面と、いつも見える送り棒（棒の幅は右に空ける）。list の子が、送る先（scroll_to_item）の番号になる。
-pub(in crate::view::master) fn rolled(id: &'static str, s: &ScrollHandle, list: Div, bg: u32) -> Div {
-    let bar = crate::view::calctable::skin(Scrollbar::vertical(s).id(SharedString::from(format!("{id}-bar"))), bg);
-    let bar = div().absolute().top_0().bottom_0().right_0().w(u(ROLL)).child(bar);
-    let list = list.id(id).flex().flex_col().min_h_0().pr(u(ROLL + 2.)).overflow_y_scroll().track_scroll(s);
-    div().relative().flex().flex_col().min_h_0().child(list).child(bar)
 }
 
 /// 開いた表の行の違い。

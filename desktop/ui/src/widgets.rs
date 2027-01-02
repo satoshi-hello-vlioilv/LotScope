@@ -773,6 +773,19 @@ pub fn find_field(state: &Entity<InputState>, (h, size): (f32, f32), focused: bo
     d.relative().pl(u(30.)).child(lens)
 }
 
+/// \u{1} で囲んだ所を太くした文。
+pub fn rich(t: &str) -> gpui::StyledText {
+    let (mut all, mut marks) = (String::new(), vec![]);
+    for (i, p) in t.split('\u{1}').enumerate() {
+        let from = all.len();
+        all.push_str(p);
+        if i % 2 == 1 {
+            marks.push((from..all.len(), gpui::HighlightStyle { font_weight: Some(FontWeight::EXTRA_BOLD), ..Default::default() }));
+        }
+    }
+    gpui::StyledText::new(all).with_highlights(marks)
+}
+
 /// 焦点の輪（枠と、外へ 3px の薄い色）。
 pub fn ringed(d: Div, color: u32) -> Div {
     d.border_color(hex(color)).shadow(vec![BoxShadow {

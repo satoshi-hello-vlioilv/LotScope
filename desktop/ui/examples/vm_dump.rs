@@ -93,6 +93,7 @@ fn parse_times(b: &dyn ls_ui::Backend) -> Vec<Value> {
 /// 覚えを空にして画面を起こし、読み込みが済んでから手順の名前を順に押し、見せる値を返す。
 fn dump(sc: &scene::Scene, w: f32, h: f32, steps: &[String]) -> Result<(Value, Value), String> {
     scene::reset_ui_state(sc.backend.as_ref());
+    let steps = scene::before(steps)?;
     let font = ls_ui::theme::ui_font();
     let ts = Arc::new(gpui_wgpu::CosmicTextSystem::new(&font));
     let mut cx = HeadlessAppContext::with_platform(ts, Arc::new(ls_ui::Assets), gpui_platform::current_headless_renderer);
@@ -145,7 +146,7 @@ fn dump(sc: &scene::Scene, w: f32, h: f32, steps: &[String]) -> Result<(Value, V
         };
         let tips: std::collections::BTreeMap<_, _> = dash.panels.iter().map(tip).collect();
         let list = me.list().map(|l| l.read(cx).shown((w, h), cx, &mono));
-        (json!({"head": me.head(), "tips": tips, "dash": dash, "list": list, "calc": calc, "master": me.master.read(cx).shown(cx), "strip": me.strip_shown(cx), "typed": d.typed(cx), "clip": clip, "focus": focus, "files": files}), lay)
+        (json!({"head": me.head(), "tips": tips, "dash": dash, "list": list, "calc": calc, "master": me.master.read(cx).shown(cx), "strip": me.strip_shown(cx), "appbox": me.appbox_shown(cx), "typed": d.typed(cx), "clip": clip, "focus": focus, "files": files}), lay)
     }))
 }
 

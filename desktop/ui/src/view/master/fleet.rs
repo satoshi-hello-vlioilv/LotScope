@@ -4,12 +4,12 @@
 //! - 履歴は表だけを送る（見出しと保存期間は、送っても見える）
 //! - 「記録を消す」は元に戻せないので、確かめてから消す
 
-use super::pair::rolled;
 use super::rows::{chip, role_chip, MONO};
 use super::sources::{said_box, Mood, Said};
 use super::*;
 use crate::model::master::Tone;
 use crate::model::presence::{self as pz, Act, Allow, Filter, Line, Sort, Ver};
+use crate::view::roll::rolled;
 use crate::widgets::{danger_btn, drop_from, edit_field, ghost_btn, link_btn, pop_box, primary_btn, primary_btn_off};
 use crate::widgets::{radio_in, switch_in, text_w};
 

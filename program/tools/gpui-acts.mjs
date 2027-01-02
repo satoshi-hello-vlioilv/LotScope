@@ -8,7 +8,7 @@ import path from "node:path";
 import os from "node:os";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { launch, answered, parseView, sleep, ownedWork, removeWork, PROGRAM } from "./ui-harness.mjs";
+import { launch, answered, parseView, sleep, ownedWork, removeWork, waitDash, PROGRAM } from "./ui-harness.mjs";
 import { fontConf, fontsOk } from "./gpui-fonts.mjs";
 
 const argv = process.argv.slice(2), arg = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : null; };
@@ -77,6 +77,8 @@ export async function runActs({ name, what, sel, press, calm, webOf, gpuiOf, dif
     const [, kind, rest] = st.match(/^(?:([a-z]+):)?(.*)$/s), mine = mineOf(page);
     if (kind === "answer") return answer(page, mine, rest, read);
     if (kind === "rest") return sleep(+rest);
+    // 画面を起こし直す（起こすときに読む答えを、前の手順で決めておく）
+    if (st === "reload") { await page.reload(); await waitDash(page); return wait(page); }
     const done = await press?.(page, kind, rest, mine);
     if (done === "still") return;
     if (!done) {

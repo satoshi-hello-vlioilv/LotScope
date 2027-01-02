@@ -61,13 +61,13 @@ impl ls_ui::Backend for SceneBackend {
     }
 
     fn call(&self, method: &str, path: &str, query: &str, body: &[u8]) -> Reply {
+        if let Some(a) = answer_of(path) {
+            return self.canned(a);
+        }
         if method == "GET" && path == "/__desktop/install" {
             let body = std::fs::read(self.program.join("tests").join("fixtures").join("scene_install.json"))
                 .expect("scene_install.json が読めません");
             return Reply { status: 200, headers: vec![("Content-Type".into(), "application/json".into())], body };
-        }
-        if let Some(a) = answer_of(path) {
-            return self.canned(a);
         }
         let log = |_: &str| {};
         let ctx = Ctx { program: &self.program, log: &log };
@@ -190,7 +190,6 @@ pub fn look(cx: &mut HeadlessAppContext) {
 /// 前の筋書きで書き出したファイルを消し、書き出す先を場面のフォルダにする（ls_ui::install の後に呼ぶ）。
 pub fn save_to(cx: &mut gpui::App, dir: &Path) {
     let _ = std::fs::remove_dir_all(dir);
-    ANSWERS.lock().unwrap().clear();
     ls_ui::save::install(cx, Some(dir.to_path_buf()));
 }
 
@@ -252,6 +251,24 @@ pub fn reset_ui_state(b: &dyn ls_ui::Backend) {
     reset_pivot_presets(b);
     reset_groups(b);
     reset_order(b);
+}
+
+/// 前の筋書きの作り物の答えを消し、画面を起こす前の手順（reload まで。答えを決める手順だけ）を済ませ、残りの手順を返す。
+pub fn before(steps: &[String]) -> Result<&[String], String> {
+    ANSWERS.lock().unwrap().clear();
+    let Some(n) = steps.iter().position(|s| s == "reload") else { return Ok(steps) };
+    for s in &steps[..n] {
+        canned(s.strip_prefix("answer:").ok_or("reload の前は answer: だけ")?)?;
+    }
+    Ok(&steps[n + 1..])
+}
+
+/// この道の答えを決める（道|状態|JSON）。
+fn canned(t: &str) -> Result<(), String> {
+    let [path, status, text] = t.splitn(3, '|').collect::<Vec<_>>()[..] else { return Err("answer:道|状態|字".into()) };
+    let status = status.parse().map_err(|_| "状態は数")?;
+    ANSWERS.lock().unwrap().insert(path.into(), (status, text.into()));
+    Ok(())
 }
 
 /// 前の筋書きで並べ替えた設備を、名前の順に戻す（並びは全員で 1 つなので、次の大きさの筋書きにも残る）。
@@ -377,6 +394,7 @@ fn shown(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, id: &str) -> R
 /// 「right:名前」は右ボタン（右クリックのメニュー）、「key:escape」はキーを 1 つ押す（開いている面・メニューを閉じる）、
 /// 「type:名前=字」は打つ欄を押して中身を全部選び、消してから 1 字ずつ打つ（今の画面の fill と同じく中身を入れ替える。字が空なら消すだけ。
 /// 名前と字は最後の「=」で分ける: type:vf-val=0=ab）、「pick:名前|値」は選ぶ欄を押して開き、選び（opt:名前|値）を押す（今の画面の selectOption）、
+/// 「reload」は、画面を起こし直す（前の手順で答えを決めておき、起こすときに読む物を替える。撮る道具は、起こす前に before で済ませる）。
 /// 「shift:名前」は Shift を、「ctrl:名前」は Ctrl を押したまま押す、「dbl:名前」は同じ所を 2 回続けて押す（2 回目は押した回数 2。今の画面の dblclick）、「hover:名前」は指を置くだけ（押さない。今の画面の hover）、
 /// 「drag:名前|dx,dy」は名前の真ん中を左ボタンで下げ、dx・dy 升（グリッドの升と間の大きさ。db-grid=<段の数> の置き場から出す）だけ引いて放す
 /// （段 G2c の編集: 見出しで動かす・四隅で大きさ。今の画面は mouse.down → move〈5 回に分けて〉→ up）
@@ -409,10 +427,7 @@ pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str
     }
     // この道の答えを決める: answer:道|状態|JSON（wait は答えを返さずに待たせる・lot:番号 は読めた答え）
     if let Some(t) = step.strip_prefix("answer:") {
-        let [path, status, text] = t.splitn(3, '|').collect::<Vec<_>>()[..] else { return Err("answer:道|状態|字".into()) };
-        let status = status.parse().map_err(|_| "状態は数")?;
-        ANSWERS.lock().unwrap().insert(path.into(), (status, text.into()));
-        return Ok(());
+        return canned(t);
     }
     // 間を置く（ミリ秒。段階の尋ね直し・開いた直後の「中止」を受けない間）
     if let Some(ms) = step.strip_prefix("rest:") {

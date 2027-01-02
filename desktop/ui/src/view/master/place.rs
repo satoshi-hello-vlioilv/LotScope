@@ -4,7 +4,6 @@
 //! - 結果は頁のいちばん上の帯で言い、次の手まで残す
 
 use super::bed::{Bed, Plot};
-use super::pair::rolled;
 use super::rows::chip;
 use super::sources::{said_box, Mood, Said};
 use super::*;
@@ -12,6 +11,7 @@ use crate::model::conv::{arr, word};
 use crate::model::master::Tone;
 use crate::model::placeform::{self as pf, Tag};
 use crate::theme::mono_font;
+use crate::view::roll::rolled;
 use crate::widgets::{blue_btn, ghost_btn, primary_btn_off};
 use gpui::px;
 

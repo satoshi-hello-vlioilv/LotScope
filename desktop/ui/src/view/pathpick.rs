@@ -334,7 +334,7 @@ impl PathPick {
         let foot = now.filter(|_| !self.wait).and_then(|d| pp::foot(d, self.what.purpose));
         let foot = foot.map(|t| div().px(u(8.)).py(u(8.)).text_size(u(13.)).text_color(hex(pal::MUTED)).child(t));
         let body = div().id("ppRows").flex().flex_col().flex_1().min_h_0().pr(u(10.)).overflow_y_scroll().track_scroll(&self.roll);
-        let bar = crate::view::calctable::skin(Scrollbar::vertical(&self.roll).id("pp-roll"), pal::SURFACE);
+        let bar = crate::view::roll::skin(Scrollbar::vertical(&self.roll).id("pp-roll"), pal::SURFACE);
         let bar = div().absolute().top_0().bottom_0().right_0().w(u(10.)).child(bar);
         d.child(div().relative().flex().flex_col().flex_1().min_h_0().child(body.child(r.done()).children(foot)).child(bar))
     }

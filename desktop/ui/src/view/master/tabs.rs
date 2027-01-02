@@ -249,7 +249,7 @@ impl Master {
         }
         let none = rows.is_empty().then(|| div().px(u(14.)).py(u(28.)).text_color(hex(pal::MUTED)).child(ta::empty(&self.ta_look())));
         let list = div().id("ta-list").flex().flex_col().min_h_0().overflow_y_scroll().track_scroll(&self.ta.roll);
-        let bar = crate::view::calctable::skin(Scrollbar::vertical(&self.ta.roll).id("ta-roll"), pal::SURFACE);
+        let bar = crate::view::roll::skin(Scrollbar::vertical(&self.ta.roll).id("ta-roll"), pal::SURFACE);
         let bar = div().absolute().top(u(HEAD)).bottom_0().right_0().w(u(ROLL)).child(bar);
         let card = div().relative().flex().flex_col().min_h_0().w(u(w)).rounded(u(10.)).border_1().border_color(hex(pal::LINE));
         let card = card.bg(hex(pal::SURFACE)).child(heads(&roles, ws)).child(list.child(body.done()).children(none)).child(bar);
