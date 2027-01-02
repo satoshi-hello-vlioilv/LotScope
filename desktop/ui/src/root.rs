@@ -4,6 +4,7 @@
 //! 組むと、ひとときマスタのタブだけが出る形になる。今の画面の読み込みの途中の形と同じ物を出さない）。
 
 mod appbox;
+mod leave;
 mod notice;
 mod strip;
 
@@ -44,6 +45,10 @@ pub struct Frame {
     appbox: appbox::AppBox,
     /// 接続と版の知らせ
     notice: notice::Notice,
+    /// 離れる前の確かめ・管理する人からの指示
+    leave: leave::Leave,
+    /// どこでも効くキー
+    _keys: gpui::Subscription,
     /// どこにも焦点が無いときの置き場（キーを離した知らせを受ける）
     base: gpui::FocusHandle,
 }
@@ -52,6 +57,11 @@ pub struct Frame {
 pub struct Front(pub gpui::WeakEntity<Frame>);
 
 impl gpui::Global for Front {}
+
+/// 使い終わった（窓を持つ側が、受けて閉じる）。
+pub struct Closed;
+
+impl gpui::EventEmitter<Closed> for Frame {}
 
 impl Frame {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -81,7 +91,7 @@ impl Frame {
                     install: it.next().flatten(),
                 };
                 me.tell_lists(cx);
-                me.listen(cx);
+                me.listen(window, cx);
                 if let (Some(c), Some(ui)) = (&me.input.config, &me.input.ui_state) {
                     me.calc.update(cx, |k, cx| k.boot(c, ui, window, cx));
                 }
@@ -128,7 +138,13 @@ impl Frame {
         // つかんでいる間の Esc ＝ 並べ替えずに戻す
         let base = cx.focus_handle();
         let (me, handle) = (cx.weak_entity(), base.clone());
-        cx.intercept_keystrokes(move |e, window, cx| {
+        let (shut, keys) = (me.clone(), me.clone());
+        // 窓の ×: 保存していない変更があれば聞く（終わる途中にもう一度押したら、そのまま閉じる）
+        window.on_window_should_close(cx, move |window, cx| shut.update(cx, |me, cx| me.close_asked(window, cx)).unwrap_or(true));
+        let _keys = cx.intercept_keystrokes(move |e, window, cx| {
+            if keys.update(cx, |me, cx| me.leave_key(&e.keystroke, window, cx)).unwrap_or(false) {
+                return cx.stop_propagation();
+            }
             let m = &e.keystroke.modifiers;
             if m.control && m.shift && !m.alt && e.keystroke.key == "s" {
                 cx.stop_propagation();
@@ -145,8 +161,7 @@ impl Frame {
                     cx.stop_propagation();
                 }
             }
-        })
-        .detach();
+        });
         Self {
             input: HeadIn::default(),
             selected: "dash".into(),
@@ -158,6 +173,8 @@ impl Frame {
             strip: strip::Strip::new(cx),
             appbox: appbox::AppBox::new(cx),
             notice: Default::default(),
+            leave: Default::default(),
+            _keys,
             base: handle,
         }
     }
@@ -171,6 +188,13 @@ impl Frame {
 
     fn sources(&self) -> Sources<'_> {
         Sources { got: self.input.sources.as_ref(), me: self.input.me.as_ref() }
+    }
+
+    /// 開いた一覧（名の順）。
+    fn lists_in_order(&self) -> Vec<Entity<ListView>> {
+        let mut all: Vec<_> = self.lists.iter().collect();
+        all.sort_by_key(|x| x.0);
+        all.into_iter().map(|x| x.1.clone()).collect()
     }
 
     /// 見せている一覧。
@@ -361,13 +385,16 @@ impl Render for Frame {
                 header::Btn::App => me.app_press(window, cx),
                 header::Btn::Me => me.me_press(window, cx),
                 header::Btn::Ver => me.open_log(window, cx),
+                header::Btn::Quit => me.quit("アプリを終了する", window, cx),
                 header::Btn::New => me.tag_press(window, cx),
             });
         });
         let joined = self.list().is_some();
         let nav = self.strip(&h, joined, w, window, cx);
         let tops = self.strip_over(cx);
-        let (appbox, bands) = (self.app_over(window, cx), self.bands(cx));
+        let appbox = self.app_over(window, cx);
+        let (bands, high) = self.bands(window, cx);
+        crate::theme::set_bars(high);
         let side = match (self.selected.as_str(), self.list()) {
             ("dash", _) if self.dash.read(cx).drilling() => Side::Drill,
             (_, Some(l)) => {
@@ -376,8 +403,13 @@ impl Render for Frame {
             }
             _ => Side::Corner,
         };
+        let top = self.band_on_top(cx);
+        let (band, under) = if top { (self.order_band(cx), leave::BAND) } else { (None, 0.) };
         let over = self.calc.update(cx, |k, cx| k.over(window, cx));
-        let master = self.master.update(cx, |k, cx| k.over(window, cx));
+        let master = self.master.update(cx, |k, cx| {
+            k.under = under;
+            k.over(window, cx)
+        });
         let body = match (self.selected.as_str(), self.list()) {
             (_, Some(l)) => l.clone().into_any_element(),
             ("calc", _) => self.calc.clone().into_any_element(),
@@ -399,6 +431,7 @@ impl Render for Frame {
             .font_family(crate::theme::ui_font())
             .text_size(u(fs::MD))
             .text_color(hex(pal::INK))
+            .children(top.then(|| div().flex_none().h(u(leave::BAND))))
             .child(header::render(&h, w, nav, self.head_tips(&h), press))
             .children(bands)
             .child(div().flex_1().min_h_0().child(body))
@@ -406,6 +439,8 @@ impl Render for Frame {
             .children(tops)
             .children(appbox)
             .children(master)
+            .children(band.map(|d| d.absolute().top_0().left_0().right_0()))
             .children(crate::view::saved::over(side, cx))
+            .children(self.leave_over(cx))
     }
 }

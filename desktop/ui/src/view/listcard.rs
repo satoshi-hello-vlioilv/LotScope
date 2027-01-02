@@ -19,7 +19,7 @@ use crate::model::fmt::num;
 use crate::model::list::text as raw;
 use crate::model::tabs;
 use crate::probe::{self, Row};
-use crate::theme::{fs, mix, pal, u, GAP, HEADER_H};
+use crate::theme::{fs, head_h, mix, pal, u, GAP};
 use crate::widgets::{
     alpha, checkbox, drop_list, drop_shadow, ghost_btn, hex, line, long_list, path_fill, path_icon, pop_box, rows_high, select_box,
     select_group, select_list, select_opt, text_w,
@@ -269,7 +269,7 @@ impl ListView {
     fn card_new(&mut self, w: &mut Window, cx: &mut Cx) -> u32 {
         let see = screen(w);
         let rect = match self.card.open.len() {
-            0 => cards::first(&tabs::memo(&self.ui_state, RECT), self.card_area(see), see, HEADER_H),
+            0 => cards::first(&tabs::memo(&self.ui_state, RECT), self.card_area(see), see, head_h()),
             n => {
                 // 棚の分だけ一覧が下がる
                 let top = self.card_top() + BAND - self.card_takes();
@@ -460,9 +460,9 @@ impl ListView {
             let r = if m.shift {
                 (x, y, (cw + dir.0 * by).max(cards::LEAST.0), (ch + dir.1 * by).max(cards::LEAST.1))
             } else {
-                (x + dir.0 * by, (y + dir.1 * by).max(HEADER_H), cw, ch)
+                (x + dir.0 * by, (y + dir.1 * by).max(head_h()), cw, ch)
             };
-            c.rect = inside(r, see, HEADER_H);
+            c.rect = inside(r, see, head_h());
             let r = c.rect;
             self.card_keep(r, cx);
             cx.notify();
@@ -671,7 +671,7 @@ impl ListView {
     fn card_drag(&mut self, (x, y): (f32, f32), w: &Window, cx: &mut Cx) {
         let Some((no, edge, from, r)) = self.card.grab else { return };
         let others = self.card.open.iter().filter(|c| c.no != no).map(|c| c.rect);
-        let f = Frame::new(screen(w), HEADER_H, cards::LEAST).beside(others);
+        let f = Frame::new(screen(w), head_h(), cards::LEAST).beside(others);
         if let Some(c) = self.card.at(no) {
             c.rect = dragged(r, edge, (x - from.x.as_f32(), y - from.y.as_f32()), &f);
         }
@@ -838,7 +838,7 @@ impl ListView {
         }
         let see = screen(w);
         if std::mem::replace(&mut self.card.screen, see) != see {
-            self.card.open.iter_mut().for_each(|c| c.rect = inside(c.rect, see, HEADER_H));
+            self.card.open.iter_mut().for_each(|c| c.rect = inside(c.rect, see, head_h()));
         }
         let vms = self.card_vms();
         let mut order: Vec<usize> = (0..self.card.open.len()).collect();
@@ -872,7 +872,7 @@ impl ListView {
         div()
             .absolute()
             .left(u(x))
-            .top(u(y - HEADER_H))
+            .top(u(y - head_h()))
             .w(u(cw))
             .h(u(ch))
             .flex()

@@ -993,6 +993,11 @@ pub struct Vm {
     pub ask: bool,
 }
 
+/// 窓の題。
+pub fn title(table: &str) -> String {
+    format!("表示列の設定（品質データ：{table}）")
+}
+
 pub fn view(s: &State, saved: &Layout, table: &str, presets: Vec<String>, d: Data) -> Vm {
     let l = &s.draft;
     let (all, hidden) = (l.ordered(d.cols, d.lot), l.list("hidden"));
@@ -1058,7 +1063,7 @@ pub fn view(s: &State, saved: &Layout, table: &str, presets: Vec<String>, d: Dat
     };
     Vm {
         wrong,
-        title: format!("表示列の設定（品質データ：{table}）"),
+        title: title(table),
         chips: chips.map(|(c, w, n)| (c, format!("{w} {n}"), s.chip == c)).collect(),
         q: (!q.is_empty()).then(|| format!("「{q}」で絞り込み中（{}列中{}列）", all.len(), cols.len())),
         all: s.all_box(&cols, d.lot),

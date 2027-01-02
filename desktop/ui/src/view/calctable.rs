@@ -12,7 +12,7 @@ use crate::model::calc::{face, Face, Fold, Line, Mark, Show};
 use crate::model::calccol::{self, group_start, Col, Kind, PanelRow, View};
 use crate::probe::{self, Probes, Row};
 use crate::save;
-use crate::theme::{fs, pal, u, zoom, GAP, RADIUS};
+use crate::theme::{fs, head_h, pal, u, zoom, GAP, RADIUS};
 use crate::widgets::{
     alpha, checkbox, drop_list, drop_right, drop_shadow, ghost_btn, ghost_off, hex, line, long_list, ringed, select_list, select_opt,
     text_w,
@@ -426,7 +426,7 @@ impl Calc {
             h.max(lines * 20. + 2.)
         };
         // 表の上にある物（見出し帯・道具の段）と、畳みの行・送り棒
-        let room = window.viewport_size().height.as_f32() / zoom() - 118. - HEAD - 30. - ROLL;
+        let room = window.viewport_size().height.as_f32() / zoom() - head_h() - 66. - HEAD - 30. - ROLL;
         let room = room - if self.explain.open { super::explain::LOW } else { 40. };
         f.lines.iter().map(|l| tall(&l.cells[k])).sum::<f32>() > room
     }

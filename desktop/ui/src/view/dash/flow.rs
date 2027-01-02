@@ -7,7 +7,7 @@ use crate::model::edit::Add;
 use crate::model::grid::{self, Rect};
 use crate::model::screen::Flow;
 use crate::probe::{self, Row};
-use crate::theme::{pal, u, HEADER_H};
+use crate::theme::{head_h, pal, u};
 use crate::widgets::{alpha, hex, shadow_sm};
 use gpui::prelude::*;
 use gpui::{div, px, Context, Div, FontWeight, ScrollEvent};
@@ -89,7 +89,7 @@ impl Dashboard {
         self.flow_max = f.max;
         self.flow_view = Some(g);
         self.input.scroll = f.scroll;
-        let top = g.y - HEADER_H;
+        let top = g.y - head_h();
         let mut inner = div().absolute().left(u(-g.x)).top(u(-top)).w(u(win.0)).h(u(win.1)).child(prow);
         if let Some((at, full)) = &f.band {
             inner = inner.child(add_band(at, full, cx));
@@ -145,7 +145,7 @@ impl Dashboard {
                 .child("枚");
             row = row.child(down, Some(id));
         }
-        Some(div().absolute().left(u(g.x)).w(u(g.w)).top(u(g.y + g.h + grid::FLOWBAR_H - 30. - HEADER_H)).child(row.done()))
+        Some(div().absolute().left(u(g.x)).w(u(g.w)).top(u(g.y + g.h + grid::FLOWBAR_H - 30. - head_h())).child(row.done()))
     }
 }
 
@@ -178,7 +178,7 @@ fn add_band(at: &Rect, full: &str, cx: &mut Cx) -> Div {
         div()
             .absolute()
             .left(u(at.x))
-            .top(u(at.y - HEADER_H))
+            .top(u(at.y - head_h()))
             .w(u(at.w))
             .h(u(at.h))
             .flex()

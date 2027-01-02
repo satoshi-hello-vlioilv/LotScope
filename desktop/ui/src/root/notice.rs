@@ -1,13 +1,14 @@
 //! 版と接続の知らせ: 心拍（/api/heartbeat）と更新の係（/__desktop/update）に尋ね続け、見出しの札・下の 2 つの帯（切断・推奨
 //! アップデート）・更新履歴の窓の上の箱に出す。見せる値は model::notice。
 
+use super::leave::{To, BAND};
 use super::Frame;
 use crate::api::api;
 use crate::model::notice::{self as nt, About, Line, Tone};
 use crate::model::tabs;
 use crate::probe::Row;
 use crate::theme::{fs, mono_font, pal, u};
-use crate::widgets::{alpha, blue_btn, ghost_btn, hex, primary_btn, primary_btn_off, rich};
+use crate::widgets::{alpha, blue_btn, ghost_btn, hex, primary_btn, primary_btn_off, rich, text_w};
 use gpui::prelude::*;
 use gpui::{div, Context, Div, FontWeight, Window};
 use gpui_component::tooltip::Tooltip;
@@ -20,40 +21,47 @@ type Cx<'a> = Context<'a, Frame>;
 pub(super) struct Notice {
     pub(super) known: nt::Known,
     /// 開き直しを頼んでいる（答えを待つ間・頼んだ後はこの窓が閉じる）
-    leaving: bool,
+    pub(super) leaving: bool,
     /// 更新の係に尋ねる糸（尋ね直すと、前の待ちを捨てる）
     poll: Option<gpui::Task<()>>,
+    /// 心拍の糸（始め直すと、すぐに 1 回打つ）
+    beat: Option<gpui::Task<()>>,
 }
 
-fn now() -> i64 {
+pub(super) fn now() -> i64 {
     chrono::Local::now().timestamp_millis()
 }
 
 impl Frame {
     /// 心拍と更新の係への問い合わせを始める（設定を読んだ後。間は設定の heartbeat_interval_seconds）。
-    pub(super) fn listen(&mut self, cx: &mut Cx) {
+    pub(super) fn listen(&mut self, window: &mut Window, cx: &mut Cx) {
         let every = self.input.config.as_ref().and_then(|c| c["heartbeat_interval_seconds"].as_f64()).unwrap_or(3.).max(1.);
         // 切断は、権限の答えにもある（1 つ目の心拍を待たずに言う）
-        self.notice.known.revoked = self.input.me.as_ref().map(|m| m["revoked"].clone()).unwrap_or_default();
-        cx.spawn(async move |this, cx| loop {
+        if self.notice.beat.is_none() {
+            self.notice.known.revoked = self.input.me.as_ref().map(|m| m["revoked"].clone()).unwrap_or_default();
+            self.ask_update(cx);
+        }
+        self.notice.beat = Some(cx.spawn_in(window, async move |this, cx| loop {
             let Ok(task) = this.update(cx, |_, cx| api(cx).send_keep(cx, "POST", "/api/heartbeat", String::new(), json!({}))) else {
                 return;
             };
             let got = task.await.ok().filter(|d| d.get("error").is_none());
-            let on = this.update(cx, |me, cx| {
+            let on = this.update_in(cx, |me, window, cx| {
                 me.learn(|k| k.beat(got.as_ref()), cx);
+                if let Some(d) = &got {
+                    me.orders(&d["order"], window, cx);
+                }
                 // 権限をまだ読めていなければ、心拍が通るたびに読み直す
                 if got.is_some() && me.input.me.is_none() {
                     me.reread_me(cx);
                 }
+                !me.leave.quit
             });
-            if on.is_err() {
+            if !on.unwrap_or(false) {
                 return;
             }
             cx.background_executor().timer(Duration::from_secs_f64(every)).await;
-        })
-        .detach();
-        self.ask_update(cx);
+        }));
     }
 
     /// 分かった事を覚える（変わったときだけ描き直す）。
@@ -82,8 +90,8 @@ impl Frame {
         }));
     }
 
-    /// 開き直して、取り込んだ版にする（窓はこの後に閉じる）。
-    pub(super) fn apply_update(&mut self, cx: &mut Cx) {
+    /// 開き直して、取り込んだ版にする（窓はこの後に閉じる）。保存していない変更は、先に leave_for が聞く。
+    pub(super) fn reopen(&mut self, cx: &mut Cx) {
         if std::mem::replace(&mut self.notice.leaving, true) {
             return;
         }
@@ -121,7 +129,7 @@ impl Frame {
             return cx.notify();
         }
         if nt::about(k, "").is_some_and(|a| a.go.is_some()) {
-            self.apply_update(cx);
+            self.leave_for(To::Update, window, cx);
         } else {
             self.open_log(window, cx);
         }
@@ -130,7 +138,7 @@ impl Frame {
     /// 見出しの版の横の札（開き直している間は、その事だけを言う。帯のボタンが言っていれば任せる）。
     pub(super) fn tag(&self) -> Option<nt::Tag> {
         let t = nt::tag(&self.notice.known)?;
-        Some(if self.notice.leaving && self.recommend_band().is_none() {
+        Some(if self.notice.leaving && self.recommend_band().is_none() && !self.ordered() {
             nt::Tag { words: LEAVING.into(), tip: String::new(), ..t }
         } else {
             t
@@ -151,15 +159,24 @@ impl Frame {
         }
     }
 
-    /// 見出しのすぐ下の帯（切断 → 推奨アップデート）。
-    pub(super) fn bands(&self, cx: &mut Cx) -> Vec<Div> {
+    /// 見出しのすぐ下の帯（更新の指示 → 切断 → 推奨アップデート）と、合わせた高さ（中身はその下から始まる）。
+    pub(super) fn bands(&self, window: &Window, cx: &mut Cx) -> (Vec<Div>, f32) {
+        // マスタ管理の大きな窓が開いている間、更新の指示は窓のいちばん上に出す（見出しの上に場所を空けるのは枠。中身の始まりは同じ）
+        let top = self.band_on_top(cx);
+        let order = if top { None } else { self.order_band(cx) };
         let cut = nt::revoked(&self.notice.known.revoked).map(|t| {
-            let d =
-                div().flex().flex_none().items_center().gap(u(10.)).px(u(18.)).py(u(8.)).bg(hex(pal::DANGER_BG)).text_color(hex(0x8f2a1d));
+            // 字が入り切らない窓では折り返す
+            let room = window.viewport_size().width.as_f32() - 2. * 18. - 18. - 10.;
+            let high = 16. + 18. * (text_w(window, &t, fs::SM, true) * 1.02 / room).ceil();
+            let d = div().flex().flex_none().items_center().gap(u(10.)).h(u(high)).px(u(18.)).line_height(u(18.));
+            let d = d.bg(hex(pal::DANGER_BG)).text_color(hex(0x8f2a1d));
             let d = d.border_b_1().border_color(hex(pal::DANGER_LINE)).text_size(u(fs::SM)).font_weight(FontWeight::BOLD);
-            d.child(mark("!", pal::DANGER)).child(div().flex_1().min_w_0().child(t))
+            (d.child(mark("!", pal::DANGER)).child(div().flex_1().min_w_0().child(t)), high)
         });
-        cut.into_iter().chain(self.recommend_band().map(|r| self.recommend(&r, cx))).collect()
+        let rec = self.recommend_band().map(|r| (self.recommend(&r, cx), REC));
+        let all = order.map(|d| (d, BAND)).into_iter().chain(cut).chain(rec);
+        let (all, highs): (Vec<Div>, Vec<f32>) = all.unzip();
+        (all, highs.iter().sum::<f32>() + if top { BAND } else { 0. })
     }
 
     fn recommend(&self, r: &nt::Recommend, cx: &mut Cx) -> Div {
@@ -167,7 +184,7 @@ impl Frame {
         let name =
             div().flex_none().text_color(hex(pal::H_INPUT)).font_weight(FontWeight::BOLD).child(format!("推奨アップデート {}", r.version));
         let note = div().flex_1().min_w_0().truncate().text_color(hex(0x41566c)).child(r.note.clone());
-        let d = div().flex().flex_none().items_center().gap(u(10.)).min_w_0().h(u(36.)).pl(u(18.)).pr(u(16.));
+        let d = div().flex().flex_none().items_center().gap(u(10.)).min_w_0().h(u(REC)).pl(u(18.)).pr(u(16.));
         let d = d.bg(hex(pal::INPUT_SOFT)).border_b_1().border_color(hex(0xb9cde2)).text_size(u(fs::SM));
         let d = Row::new(d).child(mark, None).child(name, None).child(note, None);
         if self.notice.leaving {
@@ -186,7 +203,7 @@ impl Frame {
         };
         let go = tipped(small(blue_btn(words)).id("recGo"), tip).on_click(cx.listener(move |me, _, w, cx| {
             if ready {
-                me.apply_update(cx);
+                me.leave_for(To::Update, w, cx);
             } else {
                 me.open_log(w, cx);
             }
@@ -214,18 +231,21 @@ impl Frame {
     }
 }
 
-const LEAVING: &str = "開き直しています…";
+/// 推奨アップデートの帯の高さ。
+const REC: f32 = 36.;
+pub(super) const LEAVING: &str = "開き直しています…";
 
 fn small(d: Div) -> Div {
     d.h(u(24.)).px(u(10.)).text_size(u(12.5))
 }
 
-fn tipped(d: gpui::Stateful<Div>, tip: &'static str) -> gpui::Stateful<Div> {
-    d.cursor_pointer().tooltip(move |w, cx| Tooltip::new(tip).build(w, cx))
+pub(super) fn tipped(d: gpui::Stateful<Div>, tip: impl Into<gpui::SharedString>) -> gpui::Stateful<Div> {
+    let tip = tip.into();
+    d.cursor_pointer().tooltip(move |w, cx| Tooltip::new(tip.clone()).build(w, cx))
 }
 
 /// 帯と箱の頭の、丸い印。
-fn mark(sign: &'static str, color: u32) -> Div {
+pub(super) fn mark(sign: &'static str, color: u32) -> Div {
     let d = div().flex().flex_none().items_center().justify_center().size(u(18.)).rounded(u(9.)).bg(hex(color));
     d.text_color(hex(pal::ON_FILL)).text_size(u(12.)).font_weight(FontWeight::BOLD).child(sign)
 }

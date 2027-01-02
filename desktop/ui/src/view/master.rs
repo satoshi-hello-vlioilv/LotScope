@@ -1,6 +1,7 @@
 //! マスタ管理（窓の全体に重ねる面。段 G7-1）: 見出しの帯（置き場の様子）・左のナビ・行で直すマスタ（一覧と右の詳細）・
 //! 保存していない変更と削除の確かめ・読めない行の面。何を見せるかは `model::master` が決める。
 
+use super::leave::{Card, Draft};
 use crate::api::api;
 use crate::model::master::{self as m, Def, Place, Put, Tab, Vals};
 use crate::probe::{self, Row};
@@ -117,8 +118,8 @@ enum Sure {
 
 /// 上に重ねる確かめの窓。
 enum Ask {
-    /// 保存していない変更（移る先・焦点の番号・言葉）
-    Leave { go: Go, at: usize, err: String, busy: bool },
+    /// 保存していない変更（移る先・確かめの窓）
+    Leave { go: Go, card: Card },
     /// 行を消す
     Delete { id: i64, rev: Option<Value>, words: String, at: usize, busy: bool },
     /// 題・言葉・進むボタンの字
@@ -129,6 +130,8 @@ enum Ask {
 
 pub struct Master {
     pub on: bool,
+    /// 上に空ける高さ（更新の指示の帯）
+    pub under: f32,
     tab: Tab,
     me: Value,
     place: Value,
@@ -183,6 +186,7 @@ impl Master {
         .detach();
         Self {
             on: false,
+            under: 0.,
             tab: Tab::Equipment,
             me: Value::Null,
             place: Value::Null,
@@ -429,6 +433,38 @@ impl Master {
             || self.ta.dirty()
     }
 
+    /// 保存していない下書き（画面の枠が、閉じる・開き直す前に聞く）。
+    pub fn drafts(&self) -> Vec<Draft> {
+        let it = Draft { name: self.dirty_name(), can: !self.down() && self.can_write(), busy: self.saving };
+        self.dirty().then_some(it).into_iter().collect()
+    }
+
+    /// 下書きを保存する（答えは drafts の busy が消えてから）。
+    pub fn keep_drafts(&mut self, cx: &mut Cx) {
+        if self.dirty() {
+            self.save(None, cx);
+        }
+    }
+
+    /// 下書きを捨てる。
+    pub fn drop_drafts(&mut self, cx: &mut Cx) {
+        self.drop_draft();
+        cx.notify();
+    }
+
+    fn drop_draft(&mut self) {
+        self.edit = None;
+        self.src.close();
+        self.pair.close();
+        self.ta.reset();
+    }
+
+    /// 出している確かめの窓を下げる（画面の枠が、代わりに全部をまとめて聞く）。
+    pub fn hush(&mut self, cx: &mut Cx) {
+        self.ask = None;
+        cx.notify();
+    }
+
     fn can_write(&self) -> bool {
         self.tab.can_write(&self.me)
     }
@@ -459,7 +495,8 @@ impl Master {
             return;
         }
         if self.dirty() {
-            self.ask = Some(Ask::Leave { go, at: 2, err: String::new(), busy: false });
+            let card = Card::new(self.what(go), vec![self.dirty_name()], !self.down() && self.can_write());
+            self.ask = Some(Ask::Leave { go, card });
             self.due = true;
             cx.notify();
         } else {
@@ -663,9 +700,8 @@ impl Master {
     /// 保存して進むつもりが保存できなかった: 詳細の知らせへ戻す。
     fn unsaved(&mut self, cx: &mut Cx) {
         let name = self.dirty_name();
-        if let Some(Ask::Leave { err, busy, at, .. }) = &mut self.ask {
-            *err = format!("「{name}」を保存できませんでした。画面の知らせを確かめてください。");
-            (*busy, *at) = (false, 2);
+        if let Some(Ask::Leave { card, .. }) = &mut self.ask {
+            card.failed(&name);
         }
         cx.notify();
     }
@@ -860,7 +896,8 @@ impl Master {
         let size = window.viewport_size();
         let z = crate::theme::zoom();
         let (w, h) = (size.width.as_f32() / z, size.height.as_f32() / z);
-        let (w, h) = ((w * 0.96).min(1480.), (h * 0.92).min(920.));
+        // 更新の指示の帯（いちばん上）の下に置く
+        let (w, h) = ((w * 0.96).min(1480.), (h * 0.92).min(h - self.under - 16.).min(920.));
         // 狭い窓では、左のマスタの並びを少し細くして一覧に場所を回す
         let side = if w < 1300. { 198. } else { 204. };
         let right = match self.tab.def() {
@@ -876,7 +913,7 @@ impl Master {
         let card = div().relative().flex().flex_col().w(u(w)).h(u(h)).rounded(u(CORNER)).bg(hex(pal::SURFACE));
         let card = card.text_color(hex(pal::INK)).text_size(u(fs::MD)).shadow(vec![drop_shadow(0., 18., 50., alpha(0x0a1e32, 0.28))]);
         let card = card.child(self.head(cx)).child(body);
-        let d = div().absolute().inset_0().occlude().flex().items_center().justify_center().bg(alpha(0x0f1e2d, 0.55));
+        let d = div().absolute().inset_0().occlude().flex().items_center().justify_center().bg(alpha(0x0f1e2d, 0.55)).pt(u(self.under));
         let d = d.track_focus(&self.focus).on_key_down(cx.listener(|me, e: &KeyDownEvent, w, cx| me.key(e, w, cx)));
         let d = d.capture_any_mouse_down(cx.listener(|me, _, _, _| me.shut = None));
         let size = (size.width.as_f32() / z, size.height.as_f32() / z);

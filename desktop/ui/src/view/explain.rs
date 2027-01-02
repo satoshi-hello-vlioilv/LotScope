@@ -459,7 +459,7 @@ impl Calc {
         if !open {
             return field;
         }
-        let (need, high) = (26. * all.len() as f32, rows_high(window, crate::theme::HEADER_H, 40.).min(26. * 12.));
+        let (need, high) = (26. * all.len() as f32, rows_high(window, crate::theme::head_h(), 40.).min(26. * 12.));
         let mut l = Row::new(div().flex().flex_col());
         for (i, (no, t)) in all.into_iter().enumerate() {
             let o = select_opt(t, no == s.now).id(("x-view-opt", i)).cursor_pointer().on_click(cx.listener(move |me, _, _, cx| {

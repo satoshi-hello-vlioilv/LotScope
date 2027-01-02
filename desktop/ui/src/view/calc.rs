@@ -494,7 +494,7 @@ impl Calc {
             };
             l = l.child(o, Some(gpui::SharedString::from(format!("opt:foundEquipment|{}", f.key))));
         }
-        let high = rows_high(window, crate::theme::HEADER_H, 40.).min(26. * 12.);
+        let high = rows_high(window, crate::theme::head_h(), 40.).min(26. * 12.);
         // 全部入るときは送り棒の溝を空けず、選んだ行の色を右の端まで伸ばす
         let l = div().id("found-opts").child(l.done());
         let l = if need > high { long_list(l, &self.pop_roll, high) } else { div().child(l) };

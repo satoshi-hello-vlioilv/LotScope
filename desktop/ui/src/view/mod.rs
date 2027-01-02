@@ -15,6 +15,7 @@ mod equipbar;
 mod explain;
 pub mod gantt;
 pub mod header;
+pub mod leave;
 pub mod lift;
 pub mod list;
 mod listcard;

@@ -247,7 +247,7 @@ impl Frame {
             "scNever" => self.never_short(window, cx),
             "scLater" | "scClose" | "clClose" => self.shut_over(window, cx),
             "clShortcut" => self.open_short(false, window, cx),
-            "clApply" => self.apply_update(cx),
+            "clApply" => self.leave_for(super::leave::To::Update, window, cx),
             _ => {
                 if let Some(r) = self.rows().into_iter().find(|r| r.act.id() == id && !r.off) {
                     self.app_act(r.act, window, cx);
@@ -493,7 +493,7 @@ impl Frame {
                 "entries": l.all.iter().map(|e| json!([e.version, e.date, e.now, e.notes])).collect::<Vec<_>>()}),
         };
         let h = self.head();
-        json!({"over": over, "tips": [ab::me_tip(self.input.me.as_ref()), ab::tip(h.app_dot)], "role": h.role_name, "dot": h.app_dot, "notice": self.notice_shown()})
+        json!({"over": over, "tips": [ab::me_tip(self.input.me.as_ref()), ab::tip(h.app_dot)], "role": h.role_name, "dot": h.app_dot, "notice": self.notice_shown(), "leave": self.leave_shown()})
     }
 }
 

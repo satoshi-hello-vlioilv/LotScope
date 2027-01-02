@@ -952,6 +952,11 @@ pub fn select_box(label: impl Into<SharedString>, open: bool) -> Div {
         .child(div().flex_none().text_size(u(10.)).text_color(hex(pal::MUTED)).child(if open { "▴" } else { "▾" }))
 }
 
+/// 上の端に色の線がある箱（確かめの窓・使用を止められたときの覆い）。線は角の丸みに沿う。
+pub fn topped(color: u32) -> Div {
+    div().rounded(u(12.)).border_t(u(4.)).border_color(hex(color)).bg(hex(pal::SURFACE)).text_color(hex(pal::INK))
+}
+
 /// 選びの並びの箱（枠・角丸 7・影・中を送る）。
 pub fn select_list() -> Div {
     div().flex().flex_col().py(u(4.)).rounded(u(7.)).border_1().border_color(hex(pal::LINE)).bg(hex(pal::SURFACE)).shadow(shadow_sm())

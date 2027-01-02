@@ -498,7 +498,7 @@ impl ListView {
         }));
         let mut field = Row::new(div().relative().flex().flex_1().min_w_0()).child(b, Some(id.into())).done();
         if open {
-            let high = rows_high(window, crate::theme::HEADER_H, 40.).min(26. * 12.);
+            let high = rows_high(window, crate::theme::head_h(), 40.).min(26. * 12.);
             let mut l = Row::new(div().flex().flex_col());
             // いちばん長い列の名が入る幅（選んだ行の太い字・✓・余白・送りの棒の分も）
             let wide = all.iter().map(|x| text_w(window, &x.1, 13., true)).fold(150., f32::max) + 62.;

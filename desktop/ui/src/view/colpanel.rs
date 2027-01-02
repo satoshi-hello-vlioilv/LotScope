@@ -4,6 +4,7 @@
 //! 表示名をその場で）、右は選んだ列の見せ方と値の整え方、足は 保存した設定・既定に戻す・保存。
 
 use super::dnd::listen;
+use super::leave::Draft;
 use super::list::ListView;
 use super::listset::At;
 use crate::memo;
@@ -16,11 +17,11 @@ use crate::model::menu::Menu;
 use crate::model::ruled;
 use crate::model::tabs;
 use crate::probe::{self, Probes, Row};
-use crate::theme::{pal, u, HEADER_H};
+use crate::theme::{head_h, pal, u};
 use crate::widgets::{
     alpha, checkbox, chip_box, dashed, drop_list, drop_right, drop_shadow, fx_tag, ghost_btn, ghost_off, hex, icon, line, link_btn,
     long_list, path_icon, pick_opt, plain_field, primary_btn, radio, ringed, select_box, select_group, select_list, select_opt, text_w,
-    Icon,
+    topped, Icon,
 };
 use gpui::prelude::*;
 use gpui::{
@@ -50,7 +51,6 @@ const TOLD: Duration = Duration::from_secs(4);
 /// 地と点の色（今の画面の .lc-listhead・.lc-row:hover・.lc-dot.is-calc・.lc-row.is-hidden・.us-card）
 const HEAD_BG: u32 = 0xf3f6f8;
 const HOVER: u32 = 0xf6fafb;
-const ASK_TOP: u32 = 0xc27a12;
 const DISCARD: u32 = 0xa33a2c;
 /// 引く印（点 2 列×3 段の代わりに、横線 3 本では並びの印と紛れるので点で描く）の色
 const GRIP: u32 = 0x66737e;
@@ -283,7 +283,7 @@ impl ListView {
         self.panel = Some(ColPanel {
             s,
             f: Fields { q, row, card, width, fx, fb, find, fmt, preset, of: None, stale: true, rename: false, _subs: subs },
-            rect: cp::place(&tabs::memo(&self.ui_state, RECT), screen(w), HEADER_H),
+            rect: cp::place(&tabs::memo(&self.ui_state, RECT), screen(w), head_h()),
             screen: screen(w),
             grab: None,
             lift: None,
@@ -348,6 +348,50 @@ impl ListView {
             p.s.ask = None;
         }
         cx.notify();
+    }
+
+    /// 保存していない下書き: 直しているルール・表示列の窓・カードのデザイン（画面の枠が、閉じる・開き直す前に聞く）。
+    pub fn drafts(&mut self, cx: &mut Cx) -> Vec<Draft> {
+        self.flush(cx);
+        let own = |name: String| Draft { name, can: true, busy: false };
+        let saved = self.saved_layout();
+        let p = self.panel.as_ref();
+        let rule = p.and_then(|p| p.rule.as_ref()).filter(|r| r.ed.dirty());
+        let rule = rule.map(|r| {
+            own(if r.ed.name.trim().is_empty() { "新しいルール".into() } else { format!("ルール「{}」", r.ed.name.trim()) })
+        });
+        let cols = p.filter(|p| p.s.dirty(&saved)).map(|_| own(cp::title(&self.table)));
+        rule.into_iter().chain(cols).chain(self.ce_draft()).collect()
+    }
+
+    /// 下書きを保存する（ルール → それを使う列 → カードのデザイン）。
+    pub fn keep_drafts(&mut self, cx: &mut Cx) {
+        self.keep_rule(cx);
+        let saved = self.saved_layout();
+        if self.panel.as_ref().is_some_and(|p| p.rule.is_none() && p.s.dirty(&saved)) {
+            self.save_panel(cx);
+        }
+        self.ce_keep(cx);
+    }
+
+    /// 出している確かめを下げる（画面の枠が、代わりに全部をまとめて聞く）。
+    pub fn hush(&mut self, cx: &mut Cx) {
+        if let Some(p) = &mut self.panel {
+            p.s.ask = None;
+            if let Some(r) = &mut p.rule {
+                r.ed.ask = None;
+            }
+        }
+        self.ce_hush();
+        cx.notify();
+    }
+
+    /// 下書きを捨てる。
+    pub fn drop_drafts(&mut self, cx: &mut Cx) {
+        if self.panel.is_some() {
+            self.go(Then::Close, cx);
+        }
+        self.ce_undo(cx);
     }
 
     /// 下書きを覚えに書く。
@@ -568,7 +612,7 @@ impl ListView {
         let Some(p) = &mut self.panel else { return };
         // 画面が小さくなったら中に収める（自分で画面の端へ寄せた置き場は、画面が変わるまで動かさない）
         if std::mem::replace(&mut p.screen, screen(w)) != p.screen {
-            p.rect = cp::inside(p.rect, p.screen, HEADER_H);
+            p.rect = cp::inside(p.rect, p.screen, head_h());
         }
         // 右に出している列の行が見えるまで送る（面の高さは、1 回描いてから分かる）
         let see = p.scroll.bounds().size.height.as_f32();
@@ -806,7 +850,7 @@ impl ListView {
         }
         if let Some((edge, from, r)) = p.grab {
             p.rect =
-                cp::dragged(r, edge, ((at.x - from.x).as_f32(), (at.y - from.y).as_f32()), &cp::Frame::new(screen(w), HEADER_H, cp::LEAST));
+                cp::dragged(r, edge, ((at.x - from.x).as_f32(), (at.y - from.y).as_f32()), &cp::Frame::new(screen(w), head_h(), cp::LEAST));
             return cx.notify();
         }
         let Some(l) = &mut p.lift else { return };
@@ -918,7 +962,7 @@ impl ListView {
         let boxed = div()
             .absolute()
             .left(u(x))
-            .top(u(y - HEADER_H))
+            .top(u(y - head_h()))
             .w(u(pw))
             .h(u(ph))
             .flex()
@@ -1288,7 +1332,7 @@ impl ListView {
         let n = vm.lines.iter().filter(|x| x.sel).count();
         let one = || vm.lines.iter().find(|x| x.key == l.key).map(|x| if x.name.is_empty() { x.key.clone() } else { x.name.clone() });
         let words = if n > 1 { format!("{n}列") } else { one().unwrap_or_default() };
-        let d = div().absolute().left(u(l.at.x.as_f32() + 12.)).top(u(l.at.y.as_f32() - HEADER_H + 8.)).px(u(10.)).py(u(4.));
+        let d = div().absolute().left(u(l.at.x.as_f32() + 12.)).top(u(l.at.y.as_f32() - head_h() + 8.)).px(u(10.)).py(u(4.));
         let d = d.rounded(u(6.)).bg(hex(pal::HEAD_FROM)).text_color(hex(pal::ON_FILL)).text_size(u(12.)).font_weight(FontWeight::BOLD);
         Some(d.shadow(vec![drop_shadow(0., 6., 16., alpha(0x0c2230, 0.28))]).child(line(words)))
     }
@@ -2114,14 +2158,9 @@ impl ListView {
             .child(format!("{what}前に、次の変更をどうしますか。"))
             .child(div().mt(u(6.)).font_weight(FontWeight::BOLD).child(format!("・{}", vm.title)))
             .child(rows);
-        let sheet = div().px(u(20.)).pt(u(16.)).pb(u(18.)).rounded(u(12.)).bg(hex(pal::SURFACE));
-        let card = div()
-            .w(u(480.))
-            .rounded(u(12.))
-            .text_color(hex(pal::INK))
-            .shadow(vec![drop_shadow(0., 18., 48., alpha(0x0a1420, 0.32))])
-            .child(div().h(u(12.)).mb(u(-8.)).rounded_t(u(12.)).bg(hex(ASK_TOP)))
-            .child(sheet.child(div().flex().items_center().gap(u(10.)).child(sign).child(head)).child(body));
+        let card = topped(pal::ASK_TOP).w(u(480.)).shadow(vec![drop_shadow(0., 18., 48., alpha(0x0a1420, 0.32))]);
+        let card = card.px(u(20.)).pt(u(14.)).pb(u(18.));
+        let card = card.child(div().flex().items_center().gap(u(10.)).child(sign).child(head)).child(body);
         let size = w.viewport_size();
         let veil =
             div().w(size.width).h(size.height).occlude().flex().items_center().justify_center().bg(alpha(0x121e2c, 0.42)).child(card);

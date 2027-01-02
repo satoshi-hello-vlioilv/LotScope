@@ -5146,6 +5146,42 @@
   "desktop/ui/src/model/notice.rs#a_cut_off_tells_who_and_how_long": {
    "why": "言った時間より前に戻ると思わせない",
    "mutation": "版 3.240.0 に流した: 残りの分を切り捨てる → a_cut_off_tells_who_and_how_long が FAILED"
+  },
+  "desktop/ui/src/model/order.rs#a_late_download_still_gets_a_minute": {
+   "why": "作業の途中で、知らせずに窓を閉じない",
+   "mutation": "版 3.241.0 に流した: 取り込めたとたんに開き直す → a_late_download_still_gets_a_minute が FAILED"
+  },
+  "desktop/ui/src/model/order.rs#the_time_can_be_extended_once": {
+   "why": "指示した更新が、いつまでも先送りにならない",
+   "mutation": "版 3.241.0 に流した: 何度でも延ばせる → the_time_can_be_extended_once が FAILED"
+  },
+  "desktop/ui/src/model/order.rs#going_back_is_left_alone_for_five_minutes": {
+   "why": "続きを直している人の手を、くり返し止めない",
+   "mutation": "版 3.241.0 に流した: 「戻る」を選んでもすぐ聞き直す → going_back_is_left_alone_for_five_minutes が FAILED"
+  },
+  "desktop/ui/src/model/order.rs#the_same_order_goes_on_counting": {
+   "why": "窓を開き直して更新を逃れられず、急に閉じもしない",
+   "mutation": "版 3.241.0 に流した: 開き直すたびに始めから数える → the_same_order_goes_on_counting が FAILED"
+  },
+  "desktop/ui/src/model/order.rs#a_ban_names_who_to_ask": {
+   "why": "止められた人が、だれに頼めばよいかを読み違えない",
+   "mutation": "版 3.241.0 に流した: PC が無いときに空のかっこを出す → a_ban_names_who_to_ask が FAILED"
+  },
+  "desktop/ui/src/view/leave.rs#enter_right_away_loses_nothing": {
+   "why": "うっかり Enter を押しても、直した所が消えない",
+   "mutation": "版 3.241.0 に流した: Enter でいちばん上の釦を押す → enter_right_away_loses_nothing が FAILED"
+  },
+  "desktop/ui/src/view/leave.rs#saving_is_offered_only_when_it_can_work": {
+   "why": "押しても失敗する釦を出さない",
+   "mutation": "版 3.241.0 に流した: 保存できないときも「保存して進む」を出す → saving_is_offered_only_when_it_can_work が FAILED"
+  },
+  "desktop/ui/src/view/leave.rs#a_failed_save_names_the_draft": {
+   "why": "保存できなかった後の Enter で、同じ失敗や消し忘れを起こさない",
+   "mutation": "版 3.241.0 に流した: 失敗しても選びが「保存して進む」のまま → a_failed_save_names_the_draft が FAILED"
+  },
+  "desktop/ui/src/theme.rs#the_content_starts_below_the_bands": {
+   "why": "知らせの帯が出ている間も、画面のいちばん下の物が窓の外へ切れない",
+   "mutation": "版 3.241.0 に流した: 帯の高さを数えない → the_content_starts_below_the_bands が FAILED"
   }
  }
 }

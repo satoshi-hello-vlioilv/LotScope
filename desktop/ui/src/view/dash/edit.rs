@@ -10,7 +10,8 @@ use crate::model::grid::{self, Rect};
 use crate::model::pop::Kind;
 use crate::model::screen::{self, EditVm};
 use crate::probe::{self, Row};
-use crate::theme::{fs, pal, u, HEADER_H};
+use crate::theme::{fs, head_h, pal, u};
+use crate::view::leave::Draft;
 use crate::widgets::{hex, icon, line, select_list, select_opt, Icon};
 use gpui::prelude::*;
 use gpui::{anchored, deferred, div, px, AnyElement, Context, Div, FontWeight, KeyDownEvent, SharedString, Window};
@@ -144,6 +145,42 @@ impl Dashboard {
         self.de_open(id, false, cx);
     }
 
+    /// 保存していない下書き（画面の枠が、閉じる・開き直す前に聞く）。組む所で直している途中の物も数える。
+    pub fn drafts(&self) -> Vec<Draft> {
+        let Some(e) = self.input.edit.as_ref().filter(|e| e.layout != e.saved && !(e.blank && e.panels().is_empty())) else {
+            return Vec::new();
+        };
+        let cur = screen::current(&self.input).0;
+        if e.blank {
+            // 置く名前がまだ無いので、ここからは保存できない（名前を付けて保存は、ダッシュボードで）
+            return vec![Draft { name: "新しいダッシュボード".into(), can: false, busy: false }];
+        }
+        let name = format!("ダッシュボード「{}」の並び・パネル", cur.and_then(|x| x["name"].as_str()).unwrap_or(""));
+        vec![Draft { name, can: me::can_save(cur, &self.list()), busy: self.saving }]
+    }
+
+    /// 下書きを保存する（答えは drafts の busy が消えてから）。
+    pub fn keep_drafts(&mut self, cx: &mut Cx) {
+        if let Some(e) = self.input.edit.as_mut() {
+            e.compose_put();
+            e.compose_apply();
+            self.edit_save(cx);
+        }
+    }
+
+    /// 下書きを捨てて、保存した並びへ戻す。
+    pub fn drop_drafts(&mut self, cx: &mut Cx) {
+        let Some(e) = self.input.edit.take() else { return };
+        self.input.answers.clear();
+        self.keys.clear();
+        if e.blank {
+            self.refresh(true, cx);
+        } else {
+            let id = screen::current(&self.input).0.map(crate::model::dash::id_of).unwrap_or_default();
+            self.open(&id, cx);
+        }
+    }
+
     /// 道具の段の押せる物。
     pub(super) fn ed_act(&mut self, a: EdAct, window: &mut Window, cx: &mut Cx) {
         let open_rows = a == EdAct::RowsOpen && !self.rows_open;
@@ -162,18 +199,7 @@ impl Dashboard {
                 e.confirm.clear();
                 cx.notify();
             }
-            EdAct::Discard => {
-                let blank = e.blank;
-                self.input.edit = None;
-                self.input.answers.clear();
-                self.keys.clear();
-                if blank {
-                    self.refresh(true, cx);
-                } else {
-                    let id = screen::current(&self.input).0.map(crate::model::dash::id_of).unwrap_or_default();
-                    self.open(&id, cx);
-                }
-            }
+            EdAct::Discard => self.drop_drafts(cx),
             EdAct::Add => self.edit_add(Add::Free, cx),
             EdAct::Flow(scroll) => {
                 let m = e.set_flow(scroll);
@@ -725,7 +751,7 @@ impl Dashboard {
                 .id(id.clone())
                 .absolute()
                 .left(u(r.x))
-                .top(u(r.y - HEADER_H))
+                .top(u(r.y - head_h()))
                 .w(u(r.w))
                 .h(u(r.h))
                 .rounded(u(8.))
@@ -744,7 +770,7 @@ impl Dashboard {
             div()
                 .absolute()
                 .left(u(r.x))
-                .top(u(r.y - HEADER_H))
+                .top(u(r.y - head_h()))
                 .w(u(r.w))
                 .h(u(r.h))
                 .flex()

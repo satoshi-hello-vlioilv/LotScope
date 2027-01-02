@@ -69,6 +69,7 @@ pub mod menu;
 pub mod notice;
 pub mod numfmt;
 pub mod opstab;
+pub mod order;
 pub mod panel;
 pub mod pathpick;
 pub mod pcalc;

@@ -251,6 +251,8 @@ pub enum Btn {
     Master,
     /// 「アプリ ▾」
     App,
+    /// 終了
+    Quit,
 }
 
 /// 見出し帯のボタンを押したときにする事
@@ -404,6 +406,7 @@ pub fn render(h: &Head, win_w: f32, nav: Div, tips: Option<[String; 2]>, press: 
         .opacity(0.85)
         .hover(|s| s.bg(hex(pal::DANGER)).border_color(hex(pal::DANGER)).opacity(1.))
         .child("終了");
+    let quit = hand(quit, "quitBtn", Btn::Quit, Some("アプリを終了します（保存していない変更があれば聞きます）".into()));
     let mut right = div()
         .flex()
         .flex_none()

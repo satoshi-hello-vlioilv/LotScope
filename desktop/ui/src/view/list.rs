@@ -25,7 +25,7 @@ use crate::model::source::Src;
 use crate::model::tabs;
 use crate::model::vfilter::PopView;
 use crate::probe::{self, Row};
-use crate::theme::{fs, pal, u, zoomed, GAP, HEADER_H, RADIUS};
+use crate::theme::{fs, head_h, pal, u, zoomed, GAP, RADIUS};
 use crate::widgets::{
     alpha, drop_list, find_field, ghost_btn, hex, line, path_icon, primary_btn, select_box, select_list, select_opt, shadow_sm, text_w,
     LENS,
@@ -874,7 +874,7 @@ impl ListView {
 
     /// スライサーが無いときの表の中身の大きさ。
     pub(super) fn slicer_room(&self, win: (f32, f32)) -> (f32, f32) {
-        let top = HEADER_H + super::srcbar::BAR_H + GAP + 12. + 46. + 40. + self.sched.high;
+        let top = head_h() + super::srcbar::BAR_H + GAP + 12. + 46. + 40. + self.sched.high;
         if self.pivoting() {
             return (win.0 - 2. * GAP - 34., win.1 - top - GAP - 16. - self.drill_takes());
         }

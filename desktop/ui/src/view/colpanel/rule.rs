@@ -262,6 +262,13 @@ impl ListView {
         cx.notify();
     }
 
+    /// 直している途中なら保存する（画面の枠が、閉じる・開き直す前に）。
+    pub(super) fn keep_rule(&mut self, cx: &mut Cx) {
+        if self.panel.as_ref().and_then(|p| p.rule.as_ref()).is_some_and(|r| r.ed.dirty()) {
+            self.save_rule(cx);
+        }
+    }
+
     /// 保存して戻り、開いた列に付ける。
     fn save_rule(&mut self, cx: &mut Cx) {
         let mut book = self.rule_book();

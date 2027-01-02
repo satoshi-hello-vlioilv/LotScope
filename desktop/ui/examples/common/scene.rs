@@ -400,7 +400,7 @@ fn shown(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, id: &str) -> R
 /// （段 G2c の編集: 見出しで動かす・四隅で大きさ。今の画面は mouse.down → move〈5 回に分けて〉→ up）
 /// 「lotdsp:ロット番号|道の言葉」は、LotDsp の画面の写しの見本（tests/fixtures）を計算の画面へ取り込む（押さない）
 /// 「answer:道|状態|JSON」は、この道の問い合わせの答えを決める（JSON の所が wait なら待たせ、lot:番号 なら見本のロットを読めた答え）
-/// 「rest:ミリ秒」は間を置く、「clip:text|字」はクリップボードに字を写しておく（押さない）
+/// 「close-window」は窓の × を押す・「rest:ミリ秒」は間を置く、「clip:text|字」はクリップボードに字を写しておく（押さない）
 /// 「clip:fail」は、この後クリップボードに画像を入れられない PC の形にする（押さない）
 /// 「file:名前|字」は、次に設定のファイルを選ぶ所で、この名前と中身のファイルを選んだことにする（押さない）
 pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str) -> Result<(), String> {
@@ -428,6 +428,16 @@ pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str
     // この道の答えを決める: answer:道|状態|JSON（wait は答えを返さずに待たせる・lot:番号 は読めた答え）
     if let Some(t) = step.strip_prefix("answer:") {
         return canned(t);
+    }
+    // 窓の ×
+    if step == "close-window" {
+        cx.update_window(win, |_, w, cx| {
+            let me = cx.global::<ls_ui::root::Front>().0.clone();
+            let _ = me.update(cx, |me, cx| me.close_asked(w, cx));
+        })
+        .map_err(|e| e.to_string())?;
+        draw(cx, win);
+        return Ok(());
     }
     // 間を置く（ミリ秒。段階の尋ね直し・開いた直後の「中止」を受けない間）
     if let Some(ms) = step.strip_prefix("rest:") {

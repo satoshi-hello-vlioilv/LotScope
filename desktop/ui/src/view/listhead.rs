@@ -9,7 +9,7 @@ use crate::model::listcols::{self, Act, HeadMenu, Tints, TINTS};
 use crate::model::listcond;
 use crate::model::tabs;
 use crate::probe::{self, Row};
-use crate::theme::{fs, pal, u, HEADER_H};
+use crate::theme::{fs, head_h, pal, u};
 use crate::widgets::{alpha, drop_shadow, hex, line, path_icon};
 use gpui::prelude::*;
 use gpui::{anchored, deferred, div, point, px, Context, CursorStyle, Div, FontWeight, MouseButton, MouseDownEvent, Pixels, Point};
@@ -262,7 +262,7 @@ impl ListView {
         let b = self.scroll.bounds();
         let z = self.big();
         let head = (self.look().head_h() + super::listcond::FROW) * z;
-        let (left, top) = (b.left().as_f32(), b.top().as_f32() - HEADER_H - head);
+        let (left, top) = (b.left().as_f32(), b.top().as_f32() - head_h() - head);
         let moving = l.to.filter(|(i, _)| self.cols.get(*i).is_some_and(|c| c.key != l.key));
         if let Some((i, after)) = moving {
             // 横に送っている間も、固定した列は左に留まる
@@ -280,7 +280,7 @@ impl ListView {
             div()
                 .absolute()
                 .left(u(l.at.x.as_f32() + 12.))
-                .top(u(l.at.y.as_f32() - HEADER_H + 10.))
+                .top(u(l.at.y.as_f32() - head_h() + 10.))
                 .flex()
                 .items_center()
                 .h(u(26.))

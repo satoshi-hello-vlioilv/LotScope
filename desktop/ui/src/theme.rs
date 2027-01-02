@@ -34,6 +34,8 @@ pub mod pal {
     // 良い・悪い・注意
     pub const OK: u32 = 0x1f7a4d;
     pub const OK_BG: u32 = 0xe0f3e8;
+    /// 確かめの窓の上の端の線
+    pub const ASK_TOP: u32 = 0xc27a12;
     pub const DANGER: u32 = 0xc0392b;
     pub const DANGER_BG: u32 = 0xfdeeec;
     pub const DANGER_LINE: u32 = 0xe6bcb6;
@@ -193,6 +195,17 @@ pub fn apply(cx: &mut App) {
 thread_local! {
     /// いま描いている所の縮め（CSS の transform: scale と同じ。組んでいるパネルだけが 1 より小さくなる）
     static ZOOM: std::cell::Cell<f32> = const { std::cell::Cell::new(1.) };
+    static BARS: std::cell::Cell<f32> = const { std::cell::Cell::new(0.) };
+}
+
+/// 画面の中身が始まる所（窓の上から）: 見出しと、その下に出ている帯（切断・推奨・更新の指示）。
+pub fn head_h() -> f32 {
+    HEADER_H + BARS.with(|b| b.get())
+}
+
+/// 見出しの下に出ている帯の高さを決める（枠が、中身を描く前に）。
+pub fn set_bars(h: f32) {
+    BARS.with(|b| b.set(h));
 }
 
 /// px の短い書き方（画面のコードで `u(8.)`）。縮めて見せる所（zoomed の中）では、縮めた長さ。
@@ -225,6 +238,15 @@ pub fn mix(a: u32, b: u32, t: f32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 見出しの下に帯が出ている間は、中身がその分だけ下から始まる（窓の下の端が切れない）。
+    #[test]
+    fn the_content_starts_below_the_bands() {
+        set_bars(46.);
+        let with = head_h();
+        set_bars(0.);
+        assert_eq!((with, head_h()), (HEADER_H + 46., HEADER_H));
+    }
 
     /// 色の値が今の画面の CSS（app.css の :root）と同じ（CSS を直してここを直し忘れると落ちる）。
     #[test]

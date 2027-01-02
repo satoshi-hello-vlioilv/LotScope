@@ -5,6 +5,7 @@
 // 筋書きの表 program/tests/fixtures/gpui_head_acts.json の筋書きごとに、両方の画面で同じ所を押し・打ち・引き、押した後の字を大きさごとに比べる（流れは gpui-acts.mjs）:
 // 1. 見出しのタブ: 並びと名前・選んだタブ・帯に入りきらない数（ほか N ▾）・指を置いたときの説明・右クリックのメニュー・名前を直している欄・つかんでいる間の差し込む線・この PC の覚え（tpa.tabs.v1）
 //    見出しの右: 「アプリ」のメニュー・ショートカットの窓・更新履歴・自分の権限の面（出す字・押せるか・説明）
+//    離れる前の確かめ（版 3.241.0）: 保存していない変更の窓・使用の禁止の覆い・更新の指示の帯・終わる途中か
 //    接続と版の知らせ（版 3.240.0）: 接続の札・版の横の札・切断の帯・推奨アップデートの帯・更新履歴の窓の上の箱
 // 2. 押せる物の形の崩れ（vm_dump の layout）
 // 3. 焼いた答え program/tests/fixtures/gpui_vm_head.json（--bless で、Web と合ったときだけ書く。G8 で Web の画面を消しても残る）
@@ -16,11 +17,15 @@ const sel = (name) => {
   const [, k, v] = name.match(/^([^=]*)=?(.*)$/s);
   return {
     tab: `.screen-tabs [data-screen="${v}"]`, "tab-more": ".screen-tabs .tab-more", "tab-edit": ".screen-tabs .tab-edit",
+    "db-editmode": "[data-db-editmode]", "db-del": `#dashGrid .db-p[data-id="${v}"] .db-ph [data-db-del]`, us: `.us-card [data-us="${v}"]`, banAgain: "[data-ban=again]", banQuit: "[data-ban=quit]",
+    updMore: "[data-upd=more]", updGo: "[data-upd=go]", updHow: "[data-upd=how]", mt: `#masterTabs [data-tab="${v}"]`, mf: `#masterFormBody [data-field="${v}"]`, lcv: `#lcList li[data-col="${v}"] .lc-vis`,
     recLater: "[data-rec-later]", recGo: "[data-rec-go]", menu: `.tpa-menu button:has(span:text-is("${v}"))`,
   }[k] || `#${k}`;
 };
 async function press(page, kind, rest) {
   if (kind === "right") await page.click(sel(rest), { button: "right" });
+  // 窓の ×（窓は閉じる前にこの知らせを画面へ出す）
+  else if (rest === "close-window") await page.evaluate(() => window.dispatchEvent(new Event("tpa:close-requested")));
   else if (kind === "dnd" || kind === "hold") await dragTo(page, rest, sel, kind === "hold");
   else return false;
   return true;
@@ -28,10 +33,11 @@ async function press(page, kind, rest) {
 /** 場面の一時フォルダの名（起こすたびに違う） */
 const steady = (v) => JSON.parse(JSON.stringify(v).replace(/\/tmp\/(tpa-ui|ls-scene)-[^/"]+/g, "（場面）"));
 /** 焼く答えの、PC と人と版で変わる字を印に替える（更新履歴の中身は版ごとに増えるので、Web と比べるだけで焼かない） */
-const bake = ({ tips: [me, app], over, ...a }) => {
+const bake = ({ tips: [me, app], over, leave, ...a }) => {
   const mark = ([k, v, more]) => ({ ログインID: [k, "《この人》", more], PC名: [k, "《この PC》", "《取り方》"], 版: [k, "《版》", more] }[k] || [k, v, more]);
   const own = (o) => o && { ...o, ...(o.me && { me: o.me.map(mark) }), ...(o.entries && { entries: o.entries.length > 0, version: "《版》" }), ...(o.menu && { menu: o.menu.map(([n, t, ...r]) => [n, t.replace(/\d+\.\d+\.\d+/, "《版》"), ...r]) }) };
-  return { ...a, tips: [me.replace(/^.* ／ .*(?=・[^・]*・マスタ編集)/, "《この人》 ／ 《この PC》"), app], over: own(over) };
+  const ban = leave.ban && [leave.ban[0].map(([k, v]) => [k, k === "対象" ? "《この PC》 ／ 《この人》" : v]), leave.ban[1]];
+  return { ...a, leave: { ...leave, ban }, tips: [me.replace(/^.* ／ .*(?=・[^・]*・マスタ編集)/, "《この人》 ／ 《この PC》"), app], over: own(over) };
 };
 const webOf = (page) => page.evaluate(() => {
   const all = (s, at = document) => [...at.querySelectorAll(s)], tx = (e) => (e ? e.textContent.trim() : "");
@@ -60,12 +66,19 @@ const webOf = (page) => page.evaluate(() => {
     }
     return null;
   };
+  const ask = document.querySelector(".us-card"), ban = document.querySelector("#banCover"), ub = document.querySelector("#updBand");
+  const leave = {
+    ask: ask && { title: tx(ask.querySelector("h3")), what: tx(ask.querySelector(".us-body p")).replace("前に、次の変更をどうしますか。", ""), list: all("li", ask).map(tx), notes: all(".us-act small", ask).map(tx), err: tx(ask.querySelector(".us-err")) },
+    ban: ban && [all("dt", ban).map((t) => [tx(t), tx(t.nextElementSibling)]), !!ban.querySelector(".ban-dirty")],
+    order: ub && [tx(ub.querySelector("b")).replace(" へ更新します", ""), tx(ub.querySelector(".upd-why")), tx(ub.querySelector(".upd-sp").nextElementSibling), all("button", ub).map(tx)],
+    going: !!window.__tpaQuitting,
+  };
   const conn = document.querySelector("#conn"), ver = document.querySelector("#verNew"), cut = open("#revokedBar"), rec = document.querySelector("#recBand:not([hidden])");
   const notice = { link: [tx(conn), conn.title.replace("バックエンドとの接続状態", "アプリ（窓）と接続中")], cut: cut && tx(cut),
     tag: ver.classList.contains("hidden") ? null : [tx(ver), /^開き直して/.test(tx(ver)) ? "" : ver.title, ver.classList.contains("is-rec") ? "Recommend" : ver.classList.contains("is-ready") ? "Ready" : "Old"],
     rec: rec && [tx(rec.querySelector("b")).replace("推奨アップデート ", ""), tx(rec.querySelector(".rec-note")), tx(rec.querySelector("[data-rec-go]")) !== "取り込みの様子"] };
   return {
-    notice, over: over(), tips: [document.querySelector("#meChip").title, document.querySelector("#appBtn").title], role: tx(document.querySelector("#meChip")), dot: !document.querySelector("#appDot").hidden,
+    notice, leave, over: over(), tips: [document.querySelector("#meChip").title, document.querySelector("#appBtn").title], role: tx(document.querySelector("#meChip")), dot: !document.querySelector("#appDot").hidden,
     tabs: tabs.filter((b) => b.getClientRects().length).map((b) => tx(b.querySelector(".tab-name")) + (b.getAttribute("aria-selected") === "true" ? "*" : "")),
     // 「最初の画面」の言い添えは、並べ替えた後は本当でないので GPUI は言わない
     tabTips: tabs.map((b) => b.title.replace("最初の画面。", "")),
@@ -82,6 +95,11 @@ const webOf = (page) => page.evaluate(() => {
     版の横の札が出て帯が詰まったときは、札と字の幅の差で GPUI のほうがタブを多く見せることがある（少なく見せたら落とす） */
 /** 作った後の窓は、GPUI は場所ごとの有無とボタンの名も直す（今の画面は、作る前の「✕ ありません」と「作る」を残す） */
 const after = (v) => (v.over?.msg ? { ...v, over: { ...v.over, places: v.over.places.length, btns: v.over.btns.length } } : v);
+/** 起動してすぐ止められた PC では、今の画面は自分の名をまだ読んでいない（「- ／ -」）。開き直している間は、GPUI の帯はその事だけを言う */
+const told = (v) => {
+  const { ban, order, ...rest } = v.leave, going = order?.[3].find((t) => /^開き直して/.test(t));
+  return { ...v, leave: { ...rest, ban: ban && [ban[0].filter(([k]) => k !== "対象"), ban[1]], order: going ? [order[0], order[1], "", [going]] : order } };
+};
 const folded = (web, got) => (v) => (web.edit === null && !(web.more && !got.more) && !(web.notice.tag && got.more < web.more) ? v : { ...v, tabs: undefined, more: undefined });
 await runActs({
   name: "head", what: "見出しの帯", sel, press, webOf,
@@ -90,6 +108,6 @@ await runActs({
     const { tips, ...tabs } = strip, got = steady({ ...tabs, tabTips: tips, ...appbox }), msg = got.over?.msg;
     if (got.over?.about?.[0]) got.over.about[0][1] = got.over.about[0][1].replace(/\s+/g, "");
     if (msg) { const [ok, words, made, no] = msg; got.over.msg = [ok, [words, ...made, ...(no.length ? ["作れなかったもの:", ...no] : [])].join("").replace(/\s+/g, "")]; }
-    return { keep: bake(got), fit: (web) => [steady(web), got].map(folded(web, got)).map(after) };
+    return { keep: bake(got), fit: (web) => [steady(web), got].map(folded(web, got)).map(after).map(told) };
   },
 });

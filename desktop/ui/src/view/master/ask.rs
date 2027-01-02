@@ -1,47 +1,26 @@
 //! マスタ管理の上に重ねる確かめの窓（保存していない変更・削除・読めない行を消す）と、読めない行の面。
 
 use super::*;
-use crate::widgets::{danger_btn, ghost_btn, primary_btn, primary_btn_off, ringed};
-use gpui::SharedString;
-
-/// 確かめの窓のボタン（名前・押した後の一言）。
-type Btn = (&'static str, SharedString);
+use crate::widgets::{danger_btn, ghost_btn, ringed};
 
 impl Master {
-    /// 確かめの窓のボタンの並び（左・上から）。
-    fn ask_btns(&self) -> Vec<Btn> {
-        match &self.ask {
-            Some(Ask::Leave { go, .. }) => {
-                let what = m::polite(&self.what(*go));
-                let save = ("save", format!("保存してから{what}").into());
-                let mut v = vec![("discard", "直した所は消えます".into()), ("back", "この画面に残ります".into())];
-                if !self.down() && self.can_write() {
-                    v.insert(0, save);
-                }
-                v
-            }
-            Some(_) => vec![("no", "".into()), ("yes", "".into())],
-            None => Vec::new(),
-        }
-    }
-
-    fn ask_at(&mut self) -> Option<&mut usize> {
-        match self.ask.as_mut()? {
-            Ask::Leave { at, .. } | Ask::Delete { at, .. } | Ask::Skip { at, .. } | Ask::Sure { at, .. } => Some(at),
-        }
-    }
-
     pub(super) fn ask_key(&mut self, key: &str, shift: bool, cx: &mut Cx) {
-        let btns = self.ask_btns();
-        let n = btns.len();
-        let Some(at) = self.ask_at() else { return };
-        *at = (*at).min(n - 1);
+        let (at, yes) = match &mut self.ask {
+            None => return,
+            Some(Ask::Leave { card, .. }) => {
+                let b = card.key(key, shift);
+                return b.into_iter().for_each(|b| self.press(b, cx));
+            }
+            Some(Ask::Delete { at, .. } | Ask::Skip { at, .. } | Ask::Sure { at, .. }) => {
+                *at = (*at).min(1);
+                (at, ["no", "yes"])
+            }
+        };
         match key {
-            "escape" => self.press(if btns[0].0 == "no" { "no" } else { "back" }, cx),
-            "tab" | "down" | "right" if !shift => *at = (*at + 1) % n,
-            "tab" | "up" | "left" => *at = (*at + n - 1) % n,
+            "escape" => self.press("no", cx),
+            "tab" | "down" | "right" | "up" | "left" => *at = 1 - *at,
             "enter" | "space" => {
-                let b = btns[*at].0;
+                let b = yes[*at];
                 self.press(b, cx);
             }
             _ => {}
@@ -51,18 +30,16 @@ impl Master {
     fn press(&mut self, b: &'static str, cx: &mut Cx) {
         let Some(ask) = &mut self.ask else { return };
         match (b, ask) {
-            (_, Ask::Leave { busy: true, .. } | Ask::Delete { busy: true, .. } | Ask::Skip { busy: true, .. }) => return,
-            ("save", Ask::Leave { go, busy, err, .. }) => {
-                (*busy, *err) = (true, String::new());
+            (_, Ask::Delete { busy: true, .. } | Ask::Skip { busy: true, .. }) => return,
+            (_, Ask::Leave { card, .. }) if card.busy => return,
+            ("save", Ask::Leave { go, card }) => {
+                card.start();
                 let go = *go;
                 self.save(Some(go), cx);
             }
             ("discard", Ask::Leave { go, .. }) => {
                 let go = *go;
-                self.edit = None;
-                self.src.close();
-                self.pair.close();
-                self.ta.reset();
+                self.drop_draft();
                 self.go(go, cx);
             }
             ("yes", Ask::Sure { then, .. }) => {
@@ -120,7 +97,12 @@ impl Master {
     /// 重ねる窓（出していなければ None）。
     pub(super) fn ask_box(&self, cx: &mut Cx) -> Option<Div> {
         let card = match self.ask.as_ref()? {
-            Ask::Leave { go, at, err, busy } => self.leave_card(*go, *at, err, *busy, cx),
+            Ask::Leave { card, .. } => {
+                let me = cx.entity().downgrade();
+                return Some(card.draw(std::rc::Rc::new(move |b, _, cx| {
+                    let _ = me.update(cx, |me, cx| me.press(b, cx));
+                })));
+            }
             Ask::Delete { words, at, busy, .. } => {
                 let wait = if let Some(Notice::Wait(t)) = &self.notice { t.clone() } else { words.clone() };
                 let body = div().text_color(hex(pal::MUTED)).line_height(u(23.)).child(wait);
@@ -172,40 +154,6 @@ impl Master {
         d.child(head).child(div().px(u(18.)).py(u(16.)).text_size(u(fs::MD)).child(body)).child(foot)
     }
 
-    fn leave_card(&self, go: Go, at: usize, err: &str, busy: bool, cx: &mut Cx) -> Div {
-        let btns = self.ask_btns();
-        let at = at.min(btns.len() - 1);
-        let rows = btns.into_iter().enumerate().map(|(i, (key, small))| {
-            let b = match key {
-                "save" if busy => primary_btn_off("保存しています…"),
-                "save" => primary_btn("保存して進む"),
-                "discard" => ghost_btn("保存せずに進む").text_color(hex(0xa33a2c)),
-                _ => ghost_btn("戻る"),
-            };
-            let b = b.h(u(34.)).justify_center().cursor_pointer();
-            let b = if at == i { ringed(b, pal::H_INPUT) } else { b };
-            let id = probe::id("us", Some(key));
-            let b = b.id(id.clone()).on_click(cx.listener(move |me, _, _, cx| me.press(key, cx)));
-            let b = Row::new(div().flex_none().w(u(150.)).flex().flex_col()).child(b, Some(id)).done();
-            let small = div().text_size(u(fs::SM)).text_color(hex(0x4b5a68)).child(small);
-            div().flex().items_center().gap(u(12.)).child(b).child(small)
-        });
-        let sign = div().flex().flex_none().items_center().justify_center().size(u(24.)).rounded(u(12.)).bg(hex(pal::AMBER_SOFT));
-        let sign = sign.font_weight(FontWeight::EXTRA_BOLD).text_color(hex(pal::WARN_INK)).child("!");
-        let head = div().flex().items_center().gap(u(10.)).child(sign);
-        let head = head.child(div().text_size(u(16.)).font_weight(FontWeight::BOLD).child("保存していない変更があります"));
-        let list = div().mt(u(6.)).font_weight(FontWeight::BOLD).child(format!("・{}", self.dirty_name()));
-        let bad =
-            (!err.is_empty()).then(|| div().mt(u(8.)).text_color(hex(pal::DANGER)).font_weight(FontWeight::BOLD).child(err.to_string()));
-        let body =
-            div().pl(u(34.)).mt(u(10.)).text_size(u(13.5)).child(format!("{}前に、次の変更をどうしますか。", self.what(go))).child(list);
-        let body = body.children(bad).child(div().flex().flex_col().gap(u(10.)).mt(u(16.)).children(rows));
-        let d =
-            div().w(u(480.)).rounded(u(CORNER)).text_color(hex(pal::INK)).shadow(vec![drop_shadow(0., 18., 48., alpha(0x0a1420, 0.32))]);
-        let d = d.child(div().h(u(12.)).mb(u(-8.)).rounded_t(u(CORNER)).bg(hex(0xc27a12)));
-        d.child(div().px(u(20.)).pt(u(14.)).pb(u(18.)).rounded(u(CORNER)).bg(hex(pal::SURFACE)).child(head).child(body))
-    }
-
     /// 読めない行の面（理由と、消せる行は ×）。
     pub(super) fn skip_list(&self, cx: &mut Cx) -> Div {
         let list = m::skips(&self.place, self.tab);
@@ -242,10 +190,7 @@ impl Master {
     pub(super) fn ask_shown(&self) -> Value {
         match &self.ask {
             None => Value::Null,
-            Some(Ask::Leave { go, err, .. }) => {
-                let btns: Vec<_> = self.ask_btns().into_iter().map(|b| b.1.to_string()).collect();
-                json!({"title": "保存していない変更があります", "what": self.what(*go), "list": [self.dirty_name()], "notes": btns, "err": err})
-            }
+            Some(Ask::Leave { card, .. }) => card.shown(),
             Some(Ask::Delete { words, .. }) => json!({"title": "削除の確認", "what": words}),
             Some(Ask::Sure { title, words, .. }) => json!({"title": title, "what": words}),
             Some(Ask::Skip { s, .. }) => {
